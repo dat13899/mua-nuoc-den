@@ -1,0 +1,605 @@
+import { ZombieConfig, ZombieType, EliteAffix, BossVariant } from './types';
+import { GameAssets } from './assets';
+import { VerletChain } from './kinematics';
+import { snapWorldPx } from './palette';
+
+export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
+  [ZombieType.WALKER]: {
+    type: ZombieType.WALKER,
+    name: 'Infected Walker',
+    description: 'Xác sống phổ biến, di chuyển theo bầy đàn bao vây.',
+    maxHealth: 65,
+    speed: 112,
+    damage: 14,
+    attackRate: 1.2,
+    radius: 16,
+    scoreValue: 20,
+    cashValue: 10,
+    bioValue: 1,
+    color: '#4a6b53',
+    headColor: '#2d4a34',
+  },
+  [ZombieType.RUNNER]: {
+    type: ZombieType.RUNNER,
+    name: 'Feral Runner',
+    description: 'Lao tới với tốc độ cực cao để ép góc người chơi.',
+    maxHealth: 42,
+    speed: 202,
+    damage: 10,
+    attackRate: 1.8,
+    radius: 14,
+    scoreValue: 30,
+    cashValue: 15,
+    bioValue: 1,
+    color: '#993b3b',
+    headColor: '#5c1d1d',
+  },
+  [ZombieType.TANK]: {
+    type: ZombieType.TANK,
+    name: 'Goliath Brute',
+    description: 'Giáp dày máu trâu, phá hủy rào chắn cực nhanh.',
+    maxHealth: 360,
+    speed: 80,
+    damage: 32,
+    attackRate: 0.9,
+    radius: 24,
+    scoreValue: 85,
+    cashValue: 40,
+    bioValue: 3,
+    color: '#334155',
+    headColor: '#1e293b',
+  },
+  [ZombieType.EXPLODER]: {
+    type: ZombieType.EXPLODER,
+    name: 'Bile Exploder',
+    description: 'Phát nổ độc AOE khi bị tiêu diệt, gây sát thương dây chuyền.',
+    maxHealth: 82,
+    speed: 134,
+    damage: 20,
+    attackRate: 1.0,
+    radius: 18,
+    scoreValue: 45,
+    cashValue: 22,
+    bioValue: 2,
+    color: '#16a34a',
+    headColor: '#14532d',
+  },
+  [ZombieType.SPITTER]: {
+    type: ZombieType.SPITTER,
+    name: 'Venom Spitter',
+    description: 'Phun cầu axít tầm xa tạo vũng độc dưới chân mục tiêu.',
+    maxHealth: 72,
+    speed: 102,
+    damage: 15,
+    attackRate: 1.0,
+    radius: 16,
+    scoreValue: 55,
+    cashValue: 25,
+    bioValue: 2,
+    color: '#65a30d',
+    headColor: '#365314',
+  },
+  [ZombieType.STALKER]: {
+    type: ZombieType.STALKER,
+    name: 'Shadow Stalker',
+    description: 'Bóng ma tàng hình mờ trong bóng tối, lộ diện khi rọi đèn pin vào.',
+    maxHealth: 58,
+    speed: 178,
+    damage: 19,
+    attackRate: 1.6,
+    radius: 15,
+    scoreValue: 65,
+    cashValue: 30,
+    bioValue: 2,
+    color: '#312e81',
+    headColor: '#1e1b4b',
+  },
+  [ZombieType.SUMMONER]: {
+    type: ZombieType.SUMMONER,
+    name: 'Necro Summoner',
+    description: 'Phát sóng triệu hồi thêm Feral Runner liên tục cho tới khi bị hạ.',
+    maxHealth: 155,
+    speed: 82,
+    damage: 16,
+    attackRate: 1.0,
+    radius: 20,
+    scoreValue: 110,
+    cashValue: 55,
+    bioValue: 4,
+    color: '#6b21a8',
+    headColor: '#3b0764',
+  },
+  [ZombieType.BOSS]: {
+    type: ZombieType.BOSS,
+    name: 'TYRANT ABOMINATION',
+    description: 'Trùm đột biến khổng lồ với chiêu Húc Đỏ (Tyrant) hoặc Mưa Axít (Overlord).',
+    maxHealth: 1850,
+    speed: 92,
+    damage: 42,
+    attackRate: 1.0,
+    radius: 34,
+    scoreValue: 550,
+    cashValue: 240,
+    bioValue: 18,
+    color: '#7f1d1d',
+    headColor: '#450a0a',
+  },
+};
+
+export interface ZombieActionResult {
+  spitTargets?: { x: number; y: number }[];
+  summonCount?: number;
+}
+
+export class Zombie {
+  id: number;
+  x: number;
+  y: number;
+  type: ZombieType;
+  config: ZombieConfig;
+  affix: EliteAffix = 'NONE';
+  bossVariant: BossVariant = 'TYRANT';
+
+  health: number;
+  maxHealth: number;
+  radius: number;
+  baseSpeed: number;
+  currentSpeed: number;
+  speedMultiplier: number = 1.0;
+
+  angle: number = 0;
+  isDead: boolean = false;
+  isBurning: boolean = false;
+  freezeTimer: number = 0;
+  stunTimer: number = 0;
+
+  knockbackX: number = 0;
+  knockbackY: number = 0;
+
+  attackCooldown: number = 0;
+  walkCycle: number = Math.random() * 10;
+  animClock: number = Math.random() * 10;
+  attackAnimTimer: number = 0;
+  hurtFlashTimer: number = 0;
+  burnFlashTimer: number = 0;
+  staggerTimer: number = 0;
+  isSlippingOnIce: boolean = false;
+  tendrilChain: VerletChain | null = null;
+
+  spitCooldown: number = 2.2;
+  summonCooldown: number = 5.5;
+
+  bossState: 'CHASE' | 'TELEGRAPH' | 'CHARGE' = 'CHASE';
+  bossStateTimer: number = 3.2;
+  bossChargeDir: { x: number; y: number } = { x: 1, y: 0 };
+
+  trail: { x: number; y: number }[] = [];
+
+  constructor(
+    id: number,
+    x: number,
+    y: number,
+    type: ZombieType,
+    healthScale: number = 1.0,
+    affix: EliteAffix = 'NONE',
+    bossVariant: BossVariant = 'TYRANT'
+  ) {
+    this.id = id;
+    this.x = x;
+    this.y = y;
+    this.type = type;
+    this.affix = affix;
+    this.bossVariant = bossVariant;
+    this.config = ZOMBIE_DEFINITIONS[type];
+
+    const eliteHpMult = affix !== 'NONE' ? 1.75 : 1.0;
+    const armorMult = affix === 'ARMORED' ? 1.35 : 1.0;
+    this.maxHealth = Math.round(this.config.maxHealth * healthScale * eliteHpMult * armorMult);
+    this.health = this.maxHealth;
+    this.radius = affix !== 'NONE' ? Math.round(this.config.radius * 1.15) : this.config.radius;
+    this.baseSpeed = affix === 'SHOCK' ? this.config.speed * 1.2 : this.config.speed;
+    this.currentSpeed = this.baseSpeed;
+    if (type === ZombieType.SUMMONER || (type === ZombieType.BOSS && bossVariant === 'OVERLORD')) {
+      this.tendrilChain = new VerletChain(5, 8.5, 0.85);
+      this.tendrilChain.reset(x, y, Math.PI);
+    }
+  }
+
+  canExecute(threshold: number = 0.3): boolean {
+    if (this.isDead || this.type === ZombieType.BOSS) return false;
+    return this.health / this.maxHealth <= threshold || this.freezeTimer > 0 || this.stunTimer > 0 || this.staggerTimer > 0;
+  }
+
+  getDisplayName(): string {
+    if (this.type === ZombieType.BOSS) {
+      return this.bossVariant === 'OVERLORD' ? 'HIVEMIND OVERLORD' : 'TYRANT ABOMINATION';
+    }
+    return this.config.name;
+  }
+
+  applyFreeze(duration: number) {
+    this.freezeTimer = Math.max(this.freezeTimer, duration);
+  }
+
+  applyStun(duration: number) {
+    this.stunTimer = Math.max(this.stunTimer, duration);
+  }
+
+  update(
+    dt: number,
+    flowDir: { x: number; y: number },
+    neighbors: Zombie[],
+    playerPos: { x: number; y: number },
+    distToPlayer: number,
+    hasLOS: boolean
+  ): ZombieActionResult {
+    const result: ZombieActionResult = {};
+    if (this.isDead) return result;
+
+    if (this.attackCooldown > 0) this.attackCooldown -= dt;
+    if (this.attackAnimTimer > 0) this.attackAnimTimer = Math.max(0, this.attackAnimTimer - dt);
+    if (this.hurtFlashTimer > 0) this.hurtFlashTimer -= dt;
+    if (this.staggerTimer > 0) this.staggerTimer = Math.max(0, this.staggerTimer - dt);
+    if (this.freezeTimer > 0) this.freezeTimer = Math.max(0, this.freezeTimer - dt);
+    if (this.tendrilChain) {
+      this.tendrilChain.update(this.x, this.y - 20, this.animClock);
+    }
+    this.animClock += dt * (this.freezeTimer > 0 ? 0.55 : 1.0);
+    if (this.stunTimer > 0) {
+      this.stunTimer = Math.max(0, this.stunTimer - dt);
+      return result;
+    }
+
+    if (this.burnFlashTimer > 0) {
+      this.burnFlashTimer -= dt;
+    } else {
+      this.isBurning = false;
+    }
+
+    if (this.type === ZombieType.RUNNER || this.type === ZombieType.STALKER || (this.type === ZombieType.BOSS && this.bossState === 'CHARGE')) {
+      this.trail.push({ x: this.x, y: this.y });
+      if (this.trail.length > 6) this.trail.shift();
+    } else if (this.trail.length > 0) {
+      this.trail.shift();
+    }
+
+    const freezeFactor = this.freezeTimer > 0 ? 0.35 : 1.0;
+
+    // BOSS STATE MACHINE
+    if (this.type === ZombieType.BOSS) {
+      this.bossStateTimer -= dt * freezeFactor;
+      if (this.bossVariant === 'TYRANT') {
+        if (this.bossState === 'TELEGRAPH') {
+          if (this.bossStateTimer > 0.25) {
+            this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+            this.bossChargeDir = { x: Math.cos(this.angle), y: Math.sin(this.angle) };
+          }
+          if (this.bossStateTimer <= 0) {
+            this.bossState = 'CHARGE';
+            this.bossStateTimer = 0.55;
+          }
+          this.speedMultiplier = 1.0;
+          return result;
+        } else if (this.bossState === 'CHARGE') {
+          const chargeSpeed = 560 * freezeFactor;
+          this.x += this.bossChargeDir.x * chargeSpeed * dt;
+          this.y += this.bossChargeDir.y * chargeSpeed * dt;
+          if (this.bossStateTimer <= 0) {
+            this.bossState = 'CHASE';
+            this.bossStateTimer = 4.2;
+          }
+          this.speedMultiplier = 1.0;
+          return result;
+        } else if (this.bossStateTimer <= 0 && distToPlayer > 140 && distToPlayer < 460 && hasLOS) {
+          this.bossState = 'TELEGRAPH';
+          this.bossStateTimer = 0.85;
+          this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+          this.bossChargeDir = { x: Math.cos(this.angle), y: Math.sin(this.angle) };
+          this.speedMultiplier = 1.0;
+          return result;
+        }
+      } else {
+        // OVERLORD: 5-way acid volley + summon runners
+        if (this.bossStateTimer <= 0) {
+          this.bossStateTimer = 4.6;
+          const baseA = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+          const targets: { x: number; y: number }[] = [];
+          for (const offset of [-0.36, -0.18, 0, 0.18, 0.36]) {
+            targets.push({
+              x: this.x + Math.cos(baseA + offset) * 280,
+              y: this.y + Math.sin(baseA + offset) * 280,
+            });
+          }
+          result.spitTargets = targets;
+          result.summonCount = 2;
+        }
+      }
+    }
+
+    // SPITTER RANGED ATTACK
+    if (this.type === ZombieType.SPITTER) {
+      this.spitCooldown -= dt * freezeFactor;
+      if (this.spitCooldown <= 0 && distToPlayer >= 130 && distToPlayer <= 420 && hasLOS) {
+        this.spitCooldown = 3.2;
+        this.attackAnimTimer = 0.42;
+        result.spitTargets = [{ x: playerPos.x, y: playerPos.y }];
+      }
+    }
+
+    // SUMMONER PACK SPAWN
+    if (this.type === ZombieType.SUMMONER) {
+      this.summonCooldown -= dt * freezeFactor;
+      if (this.summonCooldown <= 0) {
+        this.summonCooldown = 6.5;
+        this.attackAnimTimer = 0.42;
+        result.summonCount = 2;
+      }
+    }
+
+    // Separation force
+    let sepX = 0;
+    let sepY = 0;
+    let sepCount = 0;
+
+    for (const other of neighbors) {
+      if (other.id === this.id || other.isDead) continue;
+      const dx = this.x - other.x;
+      const dy = this.y - other.y;
+      const dSq = dx * dx + dy * dy;
+      const minDist = this.radius + other.radius + 6;
+
+      if (dSq < minDist * minDist && dSq > 0.001) {
+        const d = Math.sqrt(dSq);
+        sepX += (dx / d) * ((minDist - d) / minDist);
+        sepY += (dy / d) * ((minDist - d) / minDist);
+        sepCount++;
+      }
+    }
+
+    if (sepCount > 0) {
+      sepX /= sepCount;
+      sepY /= sepCount;
+    }
+
+    let forwardWeight = 1.0;
+    if ((this.type === ZombieType.SPITTER || this.type === ZombieType.SUMMONER) && distToPlayer < 270 && hasLOS) {
+      forwardWeight = 0.22;
+    }
+
+    let moveDirX = flowDir.x * forwardWeight + sepX * 1.9;
+    let moveDirY = flowDir.y * forwardWeight + sepY * 1.9;
+    const moveLen = Math.hypot(moveDirX, moveDirY);
+    if (moveLen > 0.001) {
+      moveDirX /= moveLen;
+      moveDirY /= moveLen;
+    }
+
+    const desiredAngle =
+      this.type === ZombieType.SPITTER && hasLOS
+        ? Math.atan2(playerPos.y - this.y, playerPos.x - this.x)
+        : Math.atan2(moveDirY, moveDirX);
+    let diff = desiredAngle - this.angle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    this.angle += diff * Math.min(1, dt * 12);
+
+    this.currentSpeed = this.baseSpeed * this.speedMultiplier * freezeFactor;
+    this.x += moveDirX * this.currentSpeed * dt;
+    this.y += moveDirY * this.currentSpeed * dt;
+
+    this.x += this.knockbackX * dt;
+    this.y += this.knockbackY * dt;
+    const kbDecay = Math.exp(-10 * dt);
+    this.knockbackX *= kbDecay;
+    this.knockbackY *= kbDecay;
+
+    this.walkCycle += dt * (this.currentSpeed / 18);
+    this.speedMultiplier = 1.0;
+    return result;
+  }
+
+  applyKnockback(angle: number, force: number) {
+    const resistance =
+      this.type === ZombieType.BOSS ? 0.08 : this.type === ZombieType.TANK || this.affix === 'ARMORED' ? 0.25 : 1.0;
+    this.knockbackX += Math.cos(angle) * force * resistance;
+    this.knockbackY += Math.sin(angle) * force * resistance;
+  }
+
+  takeDamage(amount: number, hitAngle?: number, knockbackForce: number = 0): boolean {
+    if (this.isDead) return false;
+
+    const dmg = this.affix === 'ARMORED' ? Math.max(1, Math.round(amount * 0.78)) : amount;
+    this.health -= dmg;
+    this.hurtFlashTimer = 0.1;
+
+    if (hitAngle !== undefined && knockbackForce > 0) {
+      this.applyKnockback(hitAngle, knockbackForce);
+    }
+
+    if (this.health <= 0) {
+      this.health = 0;
+      this.isDead = true;
+    }
+    return true;
+  }
+
+  canAttack(): boolean {
+    return this.attackCooldown <= 0 && !this.isDead && this.stunTimer <= 0;
+  }
+
+  onAttack() {
+    this.attackCooldown = 1 / this.config.attackRate;
+    this.attackAnimTimer = 0.42; // 8 frames @ 19 FPS
+  }
+
+  render(
+    ctx: CanvasRenderingContext2D,
+    playerPos?: { x: number; y: number },
+    assets?: GameAssets,
+    showExecuteReticle: boolean = false
+  ) {
+    if (this.isDead) return;
+
+    if (this.tendrilChain) {
+      this.tendrilChain.renderRibbon(
+        ctx,
+        5.5,
+        1.8,
+        this.type === ZombieType.BOSS ? '#a855f7' : '#d946ef',
+        '#e879f9',
+        0.85
+      );
+    }
+
+    if (this.type === ZombieType.BOSS && this.bossState === 'TELEGRAPH') {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.angle);
+      const pulse = 0.25 + 0.2 * Math.sin(this.bossStateTimer * 24);
+      ctx.fillStyle = `rgba(239, 68, 68, ${pulse})`;
+      ctx.fillRect(0, -this.radius, 340, this.radius * 2);
+      ctx.strokeStyle = 'rgba(248, 113, 113, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(0, -this.radius, 340, this.radius * 2);
+      ctx.restore();
+    }
+
+    // Stalker stealth alpha based on proximity to player
+    let stealthAlpha = 1.0;
+    if (this.type === ZombieType.STALKER && playerPos) {
+      const d = Math.hypot(playerPos.x - this.x, playerPos.y - this.y);
+      stealthAlpha = d > 230 ? 0.34 : 0.95;
+    }
+
+    if (this.trail.length > 1) {
+      ctx.save();
+      for (let i = 0; i < this.trail.length; i++) {
+        ctx.globalAlpha = (i / this.trail.length) * 0.32 * stealthAlpha;
+        ctx.fillStyle = this.type === ZombieType.STALKER ? '#863eb8' : '#d94a38';
+        const trSz = Math.max(4, snapWorldPx(this.radius * 0.8));
+        ctx.fillRect(snapWorldPx(this.trail[i].x - trSz * 0.5), snapWorldPx(this.trail[i].y - trSz), trSz, trSz);
+      }
+      ctx.restore();
+    }
+
+    const zx = snapWorldPx(this.x);
+    const zy = snapWorldPx(this.y);
+    const facingLeft = Math.cos(this.angle) < 0;
+
+    ctx.save();
+    ctx.globalAlpha = stealthAlpha;
+    ctx.translate(zx, zy);
+
+    // Ground contact pixel shadow & floor aura
+    const shHalf = Math.max(10, snapWorldPx(this.radius * 0.85));
+    ctx.fillStyle = 'rgba(6, 8, 18, 0.58)';
+    ctx.fillRect(-shHalf, -4, shHalf * 2, 8);
+
+    if (this.affix !== 'NONE') {
+      const auraColor =
+        this.affix === 'SHOCK'
+          ? '#2de2e6'
+          : this.affix === 'BLAZING'
+            ? '#ff7a33'
+            : this.affix === 'VAMPIRIC'
+              ? '#d96eff'
+              : '#8190ab';
+      ctx.strokeStyle = auraColor;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-shHalf - 4, -6, (shHalf + 4) * 2, 12);
+    }
+
+    if (this.type === ZombieType.BOSS && this.bossState === 'TELEGRAPH') {
+      ctx.save();
+      ctx.rotate(this.angle);
+      const pulse = 0.25 + 0.2 * Math.sin(this.bossStateTimer * 24);
+      ctx.fillStyle = `rgba(217, 74, 56, ${pulse})`;
+      ctx.fillRect(0, -this.radius, 340, this.radius * 2);
+      ctx.strokeStyle = '#ff7a33';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(0, -this.radius, 340, this.radius * 2);
+      ctx.restore();
+    }
+
+    const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
+    const hasSheet = Boolean(pSheet && GameAssets.isReady(pSheet.img));
+    // Exact 1:1 texel scale (frame * 2 world units = 1:1 native on 480x270; Boss * 4 = 2x crisp integer!)
+    const texMult = this.type === ZombieType.BOSS ? 4 : 2;
+    const drawW = (pSheet?.frameW ?? 28) * texMult;
+    const drawH = (pSheet?.frameH ?? 28) * texMult;
+    const lungeX =
+      this.staggerTimer > 0
+        ? Math.round(Math.sin(this.animClock * 40)) * 2
+        : this.attackAnimTimer > 0
+          ? (facingLeft ? -4 : 4)
+          : 0;
+    const walkFps = Math.max(8, Math.min(16, Math.round(7 + this.currentSpeed / 18)));
+    const frame = Math.floor(this.animClock * walkFps) % (pSheet?.cols ?? 4);
+
+    if (showExecuteReticle) {
+      const blink = Math.sin(this.animClock * 16) > 0;
+      ctx.strokeStyle = blink ? '#ffb838' : '#ff7a33';
+      ctx.lineWidth = 2;
+      const bw = Math.round(drawW * 0.72);
+      const bh = Math.round(drawH * 0.85);
+      ctx.strokeRect(-Math.round(bw * 0.5), -bh, bw, bh);
+    }
+
+    ctx.save();
+    ctx.translate(lungeX, 0);
+    if (facingLeft) ctx.scale(-1, 1);
+
+    if (hasSheet && pSheet) {
+      GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, frame, drawW, drawH, 2);
+    } else {
+      ctx.fillStyle = this.config.color;
+      ctx.fillRect(-12, -drawH, 24, drawH);
+    }
+
+    if (this.freezeTimer > 0) {
+      ctx.fillStyle = 'rgba(45, 226, 230, 0.44)';
+      ctx.fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), drawH - 2);
+    } else if (this.isBurning) {
+      ctx.fillStyle = 'rgba(255, 122, 51, 0.44)';
+      ctx.fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), drawH - 2);
+    }
+    if (this.hurtFlashTimer > 0) {
+      ctx.fillStyle = 'rgba(255, 240, 153, 0.65)';
+      ctx.fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), drawH - 2);
+    }
+    ctx.restore();
+    ctx.restore();
+
+    if (this.type !== ZombieType.BOSS && (this.health < this.maxHealth || this.type === ZombieType.TANK || this.affix !== 'NONE')) {
+      const barW = 28;
+      const barH = 4;
+      const barX = zx - 14;
+      const barY = zy - drawH - 6;
+      const hpPct = Math.max(0, this.health / this.maxHealth);
+
+      ctx.fillStyle = '#060812';
+      ctx.fillRect(barX - 2, barY - 2, barW + 4, barH + 4);
+      ctx.fillStyle = this.freezeTimer > 0 ? '#2de2e6' : hpPct > 0.45 ? '#64c496' : hpPct > 0.2 ? '#ffb838' : '#d94a38';
+      ctx.fillRect(barX, barY, Math.round(barW * hpPct * 0.5) * 2, barH);
+    }
+  }
+
+  /** Draws vertically flipped 1:1 pixel reflection anchored at feet for Kingdom Two Crowns water surface */
+  renderReflection(ctx: CanvasRenderingContext2D, assets?: GameAssets) {
+    if (this.isDead) return;
+    const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
+    if (!pSheet || !GameAssets.isReady(pSheet.img)) return;
+    const facingLeft = Math.cos(this.angle) < 0;
+    const texMult = this.type === ZombieType.BOSS ? 4 : 2;
+    const drawW = pSheet.frameW * texMult;
+    const drawH = pSheet.frameH * texMult;
+    const walkFps = Math.max(8, Math.min(16, Math.round(7 + this.currentSpeed / 18)));
+    const frame = Math.floor(this.animClock * walkFps) % pSheet.cols;
+
+    ctx.save();
+    ctx.translate(snapWorldPx(this.x), snapWorldPx(this.y + 4));
+    ctx.scale(facingLeft ? -1 : 1, -1);
+    GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, frame, drawW, drawH, 2);
+    ctx.restore();
+  }
+}

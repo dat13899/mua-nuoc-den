@@ -1,0 +1,459 @@
+import { Zombie } from './zombie';
+import { ZombieType, DifficultyMode, EliteAffix, BossVariant, ExtractionBeacon, WaveMutatorId } from './types';
+import { MathUtils } from './math';
+import { GameAssets } from './assets';
+import { drawPixelText, snapWorldPx } from './palette';
+
+export enum DropType {
+  MEDKIT = 'MEDKIT',
+  ARMOR = 'ARMOR',
+  AMMO = 'AMMO',
+  CASH = 'CASH',
+  WEAPON_SHOTGUN = 'WEAPON_SHOTGUN',
+  WEAPON_RIFLE = 'WEAPON_RIFLE',
+  WEAPON_GRENADE = 'WEAPON_GRENADE',
+}
+
+export interface ItemDrop {
+  id: number;
+  type: DropType;
+  x: number;
+  y: number;
+  radius: number;
+  lifeTime: number;
+  bobTimer: number;
+}
+
+const AFFIX_LIST: EliteAffix[] = ['SHOCK', 'BLAZING', 'ARMORED', 'VAMPIRIC'];
+
+export class WaveSpawner {
+  currentWave: number = 0;
+  totalZombiesInWave: number = 0;
+  zombiesRemainingToSpawn: number = 0;
+  spawnTimer: number = 0;
+  spawnInterval: number = 0.8;
+
+  isIntermission: boolean = false;
+  intermissionDuration: number = 12.0;
+  intermissionTimer: number = 0;
+  justFinishedWave: boolean = false;
+
+  private bossPendingForWave: boolean = false;
+  private eventTimer: number = 16.0;
+  private nextEventIsUplink: boolean = false;
+
+  nextZombieId: number = 1;
+  nextDropId: number = 1;
+  itemDrops: ItemDrop[] = [];
+
+  arenaWidth: number;
+  arenaHeight: number;
+  difficulty: DifficultyMode = 'STANDARD';
+
+  extractionBeacon: ExtractionBeacon | null = null;
+  extractionWindowOpen: boolean = false;
+  overstayTier: number = 0;
+  activeMutator: WaveMutatorId = 'NONE';
+
+  constructor(arenaWidth: number, arenaHeight: number, difficulty: DifficultyMode = 'STANDARD') {
+    this.arenaWidth = arenaWidth;
+    this.arenaHeight = arenaHeight;
+    this.difficulty = difficulty;
+  }
+
+  update(
+    dt: number,
+    activeZombiesCount: number,
+    playerPos: { x: number; y: number },
+    onSpawnZombie: (zombie: Zombie) => void,
+    onTriggerAirdrop?: () => void,
+    onTriggerUplink?: () => void
+  ) {
+    for (let i = this.itemDrops.length - 1; i >= 0; i--) {
+      const drop = this.itemDrops[i];
+      drop.lifeTime -= dt;
+      drop.bobTimer += dt * 4.5;
+      if (drop.lifeTime <= 0) {
+        this.itemDrops.splice(i, 1);
+      }
+    }
+
+    if (this.isIntermission) {
+      if (this.extractionWindowOpen) {
+        // During extraction window, player chooses [E] at Beacon or [Enter] to Overstay
+        return;
+      }
+      this.intermissionTimer -= dt;
+      if (this.intermissionTimer <= 0) {
+        this.startNextWave();
+      }
+      return;
+    }
+
+    // Mid-wave alternating tactical events (Airdrop <-> Blackbox Uplink Capture)
+    this.eventTimer -= dt;
+    if (this.eventTimer <= 0 && this.currentWave >= 2) {
+      this.eventTimer = 22.0;
+      if (this.nextEventIsUplink) {
+        if (onTriggerUplink) onTriggerUplink();
+      } else {
+        if (onTriggerAirdrop) onTriggerAirdrop();
+      }
+      this.nextEventIsUplink = !this.nextEventIsUplink;
+    }
+
+    if (this.zombiesRemainingToSpawn > 0) {
+      this.spawnTimer -= dt;
+      if (this.spawnTimer <= 0) {
+        this.spawnTimer = this.spawnInterval;
+        const zombie = this.generateZombie(playerPos);
+        onSpawnZombie(zombie);
+        this.zombiesRemainingToSpawn--;
+      }
+    }
+
+    if (this.currentWave > 0 && this.zombiesRemainingToSpawn === 0 && activeZombiesCount === 0) {
+      this.finishWave();
+    }
+  }
+
+  startNextWave() {
+    this.currentWave++;
+    this.isIntermission = false;
+    this.justFinishedWave = false;
+    this.extractionWindowOpen = false;
+    this.extractionBeacon = null;
+    this.bossPendingForWave = this.currentWave % 3 === 0;
+
+    const diffMult = this.difficulty === 'NIGHTMARE' ? 1.6 : this.difficulty === 'HARDCORE' ? 1.35 : 1.0;
+
+    if (this.currentWave === 1) {
+      this.totalZombiesInWave = Math.round(18 * diffMult);
+      this.spawnInterval = 0.85;
+    } else if (this.currentWave === 2) {
+      this.totalZombiesInWave = Math.round(30 * diffMult);
+      this.spawnInterval = 0.65;
+    } else if (this.currentWave === 3) {
+      this.totalZombiesInWave = Math.round(42 * diffMult);
+      this.spawnInterval = 0.54;
+    } else {
+      this.totalZombiesInWave = Math.round((46 + (this.currentWave - 3) * 20) * diffMult);
+      this.spawnInterval = Math.max(0.15, 0.52 - (this.currentWave - 3) * 0.05);
+    }
+
+    this.zombiesRemainingToSpawn = this.totalZombiesInWave;
+    this.spawnTimer = 0.25;
+  }
+
+  finishWave() {
+    this.isIntermission = true;
+    this.intermissionTimer = this.intermissionDuration;
+    this.justFinishedWave = true;
+
+    if (this.currentWave % 3 === 0) {
+      this.extractionWindowOpen = true;
+      this.extractionBeacon = {
+        x: this.arenaWidth * 0.5,
+        y: this.arenaHeight * 0.5 - 125,
+        radius: 68,
+        holdProgress: 0,
+        active: true,
+      };
+    }
+  }
+
+  holdExtractionBeacon(dt: number, playerPos: { x: number; y: number }): boolean {
+    const b = this.extractionBeacon;
+    if (!b || !b.active || !this.extractionWindowOpen) return false;
+    const dist = MathUtils.distance(playerPos.x, playerPos.y, b.x, b.y);
+    if (dist <= b.radius) {
+      b.holdProgress = Math.min(1, b.holdProgress + dt / 3.5);
+      return b.holdProgress >= 1;
+    }
+    b.holdProgress = Math.max(0, b.holdProgress - dt * 0.6);
+    return false;
+  }
+
+  skipExtraction(): WaveMutatorId {
+    this.extractionWindowOpen = false;
+    this.extractionBeacon = null;
+    this.overstayTier++;
+    const mutators: WaveMutatorId[] = [
+      'LOW_GRAVITY_GORE',
+      'ACID_STORM',
+      'HYPER_ADRENALINE',
+      'CRYO_BLACKOUT',
+    ];
+    this.activeMutator = mutators[Math.floor(Math.random() * mutators.length)];
+    this.startNextWave();
+    return this.activeMutator;
+  }
+
+  getMutatorLabel(): string {
+    switch (this.activeMutator) {
+      case 'LOW_GRAVITY_GORE': return 'OVERSTAY: TRỌNG LỰC THẤP';
+      case 'ACID_STORM': return 'OVERSTAY: BÃO AXIT';
+      case 'HYPER_ADRENALINE': return 'OVERSTAY: QUÁI TĂNG TỐC';
+      case 'CRYO_BLACKOUT': return 'OVERSTAY: MẤT ĐIỆN BĂNG GIÁ';
+      default: return '';
+    }
+  }
+
+  skipIntermission() {
+    if (this.extractionWindowOpen) {
+      return;
+    }
+    if (this.isIntermission) {
+      this.intermissionTimer = 0;
+    }
+  }
+
+  spawnMinionNear(x: number, y: number): Zombie {
+    const angle = Math.random() * Math.PI * 2;
+    const sx = MathUtils.clamp(x + Math.cos(angle) * 42, 80, this.arenaWidth - 80);
+    const sy = MathUtils.clamp(y + Math.sin(angle) * 42, 80, this.arenaHeight - 80);
+    return new Zombie(this.nextZombieId++, sx, sy, ZombieType.RUNNER, 0.85);
+  }
+
+  private pickSpawnPosition(playerPos: { x: number; y: number }): { x: number; y: number } {
+    let spawnX = 0;
+    let spawnY = 0;
+    let attempts = 0;
+
+    while (attempts < 15) {
+      const edge = Math.floor(Math.random() * 4);
+      const margin = 70;
+      if (edge === 0) {
+        spawnX = MathUtils.randomRange(margin, this.arenaWidth - margin);
+        spawnY = margin;
+      } else if (edge === 1) {
+        spawnX = MathUtils.randomRange(margin, this.arenaWidth - margin);
+        spawnY = this.arenaHeight - margin;
+      } else if (edge === 2) {
+        spawnX = margin;
+        spawnY = MathUtils.randomRange(margin, this.arenaHeight - margin);
+      } else {
+        spawnX = this.arenaWidth - margin;
+        spawnY = MathUtils.randomRange(margin, this.arenaHeight - margin);
+      }
+
+      if (MathUtils.distance(spawnX, spawnY, playerPos.x, playerPos.y) > 450) {
+        break;
+      }
+      attempts++;
+    }
+    return { x: spawnX, y: spawnY };
+  }
+
+  private generateZombie(playerPos: { x: number; y: number }): Zombie {
+    const pos = this.pickSpawnPosition(playerPos);
+    const diffHp = this.difficulty === 'NIGHTMARE' ? 1.4 : this.difficulty === 'HARDCORE' ? 1.22 : 1.0;
+    const hpScale = diffHp * (1 + Math.max(0, this.currentWave - 3) * 0.1);
+
+    if (this.bossPendingForWave && this.zombiesRemainingToSpawn <= Math.floor(this.totalZombiesInWave * 0.65)) {
+      this.bossPendingForWave = false;
+      const bossIndex = Math.floor(this.currentWave / 3);
+      const variant: BossVariant = bossIndex % 2 === 0 ? 'OVERLORD' : 'TYRANT';
+      const bossScale = hpScale * (1 + (bossIndex - 1) * 0.45);
+      return new Zombie(this.nextZombieId++, pos.x, pos.y, ZombieType.BOSS, bossScale, 'NONE', variant);
+    }
+
+    let type = ZombieType.WALKER;
+    const roll = Math.random();
+
+    if (this.currentWave === 1) {
+      type = roll < 0.18 && this.difficulty !== 'STANDARD' ? ZombieType.RUNNER : ZombieType.WALKER;
+    } else if (this.currentWave === 2) {
+      if (roll < 0.14) type = ZombieType.STALKER;
+      else if (roll < 0.42) type = ZombieType.RUNNER;
+      else type = ZombieType.WALKER;
+    } else if (this.currentWave === 3) {
+      if (roll < 0.12) type = ZombieType.TANK;
+      else if (roll < 0.24) type = ZombieType.SPITTER;
+      else if (roll < 0.36) type = ZombieType.STALKER;
+      else if (roll < 0.56) type = ZombieType.RUNNER;
+      else type = ZombieType.WALKER;
+    } else {
+      if (roll < 0.08) type = ZombieType.SUMMONER;
+      else if (roll < 0.20) type = ZombieType.TANK;
+      else if (roll < 0.33) type = ZombieType.EXPLODER;
+      else if (roll < 0.46) type = ZombieType.SPITTER;
+      else if (roll < 0.58) type = ZombieType.STALKER;
+      else if (roll < 0.78) type = ZombieType.RUNNER;
+      else type = ZombieType.WALKER;
+    }
+
+    // Elite affix chance starting Wave 2+
+    let affix: EliteAffix = 'NONE';
+    const eliteChance = this.currentWave >= 2 ? Math.min(0.18, 0.05 + (this.currentWave - 2) * 0.025) : 0;
+    if (Math.random() < eliteChance && (type === ZombieType.TANK || type === ZombieType.WALKER || type === ZombieType.RUNNER)) {
+      affix = AFFIX_LIST[Math.floor(Math.random() * AFFIX_LIST.length)];
+    }
+
+    return new Zombie(this.nextZombieId++, pos.x, pos.y, type, hpScale, affix);
+  }
+
+  rollDrop(
+    x: number,
+    y: number,
+    unlockedWeapons: { shotgun: boolean; rifle: boolean; grenade: boolean },
+    guaranteed: boolean = false
+  ) {
+    const roll = Math.random();
+    if (!guaranteed && roll > 0.23) return;
+
+    let type: DropType = DropType.CASH;
+    const subRoll = Math.random();
+
+    if (!unlockedWeapons.shotgun && this.currentWave >= 2 && subRoll < 0.22) {
+      type = DropType.WEAPON_SHOTGUN;
+    } else if (!unlockedWeapons.rifle && this.currentWave >= 3 && subRoll < 0.18) {
+      type = DropType.WEAPON_RIFLE;
+    } else if (!unlockedWeapons.grenade && this.currentWave >= 4 && subRoll < 0.14) {
+      type = DropType.WEAPON_GRENADE;
+    } else if (subRoll < 0.35) {
+      type = DropType.MEDKIT;
+    } else if (subRoll < 0.52) {
+      type = DropType.ARMOR;
+    } else if (subRoll < 0.78) {
+      type = DropType.AMMO;
+    } else {
+      type = DropType.CASH;
+    }
+
+    this.itemDrops.push({
+      id: this.nextDropId++,
+      type,
+      x,
+      y,
+      radius: 15,
+      lifeTime: 32.0,
+      bobTimer: 0,
+    });
+  }
+
+  renderExtractionBeacon(ctx: CanvasRenderingContext2D, time: number, playerPos: { x: number; y: number }) {
+    const b = this.extractionBeacon;
+    if (!b || !b.active || !this.extractionWindowOpen) return;
+
+    const near = MathUtils.distance(playerPos.x, playerPos.y, b.x, b.y) <= b.radius;
+    const pulse = 0.22 + 0.1 * Math.sin(time * 5.2);
+    const bx = snapWorldPx(b.x);
+    const by = snapWorldPx(b.y);
+    const r = snapWorldPx(b.radius);
+
+    ctx.save();
+    ctx.translate(bx, by);
+
+    ctx.fillStyle = `rgba(95, 168, 201, ${pulse.toFixed(2)})`;
+    ctx.fillRect(-r, -r, r * 2, r * 2);
+
+    ctx.strokeStyle = '#5fa8c9';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-r, -r, r * 2, r * 2);
+
+    // Pixel extraction progress gauge bar
+    if (b.holdProgress > 0) {
+      const bw = 96;
+      ctx.fillStyle = '#060812';
+      ctx.fillRect(-bw / 2 - 2, -28, bw + 4, 8);
+      ctx.fillStyle = '#6ba644';
+      ctx.fillRect(-bw / 2, -26, Math.round(bw * b.holdProgress), 4);
+    }
+
+    drawPixelText(
+      ctx,
+      b.holdProgress > 0
+        ? `EXTRACTING ${Math.floor(b.holdProgress * 100)}%`
+        : near
+          ? 'HOLD [E] TO EXTRACT'
+          : 'EXTRACTION BEACON',
+      0,
+      -8,
+      '#d0e4f7',
+      2,
+      'center',
+      true
+    );
+    drawPixelText(ctx, '[ENTER] OVERSTAY (+SHARDS)', 0, 12, '#ffb84d', 2, 'center', true);
+    ctx.restore();
+  }
+
+  renderDrops(ctx: CanvasRenderingContext2D, assets?: GameAssets) {
+    for (const drop of this.itemDrops) {
+      const bob = snapWorldPx(Math.sin(drop.bobTimer) * 4);
+      const color = this.getDropColor(drop.type);
+      const dx = snapWorldPx(drop.x);
+      const dy = snapWorldPx(drop.y + bob);
+
+      ctx.save();
+      ctx.translate(dx, dy);
+
+      // Grounded 1:1 pixel border frame instead of smooth circle
+      const half = 12;
+      ctx.fillStyle = '#060812';
+      ctx.fillRect(-half, -half, half * 2, half * 2);
+      ctx.fillStyle = color;
+      ctx.fillRect(-half, -half, half * 2, 2);
+      ctx.fillRect(-half, half - 2, half * 2, 2);
+      ctx.fillRect(-half, -half, 2, half * 2);
+      ctx.fillRect(half - 2, -half, 2, half * 2);
+
+      const dropImg =
+        drop.type === DropType.MEDKIT
+          ? assets?.pickups.medkit
+          : drop.type === DropType.ARMOR
+            ? assets?.pickups.armor
+            : drop.type === DropType.AMMO
+              ? assets?.pickups.ammo
+              : undefined;
+
+      if (GameAssets.isReady(dropImg)) {
+        ctx.drawImage(dropImg, -10, -10, 20, 20);
+      } else {
+        this.renderDropIcon(ctx, drop.type, color);
+      }
+      ctx.restore();
+    }
+  }
+
+  private getDropColor(type: DropType): string {
+    switch (type) {
+      case DropType.MEDKIT: return '#22c55e';
+      case DropType.ARMOR: return '#38bdf8';
+      case DropType.AMMO: return '#f59e0b';
+      case DropType.CASH: return '#eab308';
+      case DropType.WEAPON_SHOTGUN: return '#fb923c';
+      case DropType.WEAPON_RIFLE: return '#38bdf8';
+      case DropType.WEAPON_GRENADE: return '#f87171';
+    }
+  }
+
+  private renderDropIcon(ctx: CanvasRenderingContext2D, type: DropType, color: string) {
+    if (type === DropType.MEDKIT) {
+      ctx.fillStyle = color;
+      ctx.fillRect(-2.5, -7, 5, 14);
+      ctx.fillRect(-7, -2.5, 14, 5);
+    } else if (type === DropType.ARMOR) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, -7);
+      ctx.lineTo(6, -3);
+      ctx.lineTo(4, 6);
+      ctx.lineTo(0, 8);
+      ctx.lineTo(-4, 6);
+      ctx.lineTo(-6, -3);
+      ctx.closePath();
+      ctx.fill();
+    } else if (type === DropType.AMMO) {
+      ctx.fillStyle = color;
+      ctx.fillRect(-5, -5, 2.5, 10);
+      ctx.fillRect(-1, -5, 2.5, 10);
+      ctx.fillRect(3, -5, 2.5, 10);
+    } else if (type === DropType.CASH) {
+      drawPixelText(ctx, '$', 0, -4, color, 2, 'center', true);
+    } else {
+      drawPixelText(ctx, '*', 0, -4, color, 2, 'center', true);
+    }
+  }
+}

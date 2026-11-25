@@ -1,0 +1,88 @@
+import { AchievementDef } from './types';
+
+export const ACHIEVEMENTS: AchievementDef[] = [
+  {
+    id: 'FIRST_BLOOD',
+    name: 'Mở Màn Chiến Dịch',
+    icon: '🩸',
+    description: 'Tiêu diệt zombie đầu tiên.',
+    rewardShards: 5,
+  },
+  {
+    id: 'COMBO_15',
+    name: 'Cơn Cuồng Nộ Overdrive',
+    icon: '🔥',
+    description: 'Đạt chuỗi 15x Combo trong một lượt chơi.',
+    rewardShards: 10,
+  },
+  {
+    id: 'COMBO_30',
+    name: 'Cỗ Máy Hủy Diệt',
+    icon: '💀',
+    description: 'Đạt chuỗi 30x Combo không ngắt quãng.',
+    rewardShards: 20,
+  },
+  {
+    id: 'BARREL_BOOM',
+    name: 'Chuyên Gia Phá Hủy',
+    icon: '🛢️',
+    description: 'Tiêu diệt 25 zombie bằng thùng nổ (tổng cộng).',
+    rewardShards: 12,
+  },
+  {
+    id: 'WAVE_5',
+    name: 'Sống Sót Sector',
+    icon: '🎖️',
+    description: 'Vượt qua Wave 5.',
+    rewardShards: 15,
+  },
+  {
+    id: 'WAVE_10',
+    name: 'Huyền Thoại Sinh Tồn',
+    icon: '👑',
+    description: 'Vượt qua Wave 10.',
+    rewardShards: 35,
+  },
+  {
+    id: 'BOSS_SLAYER',
+    name: 'Thợ Săn Quái Vật',
+    icon: '⚔️',
+    description: 'Hạ gục một Tyrant hoặc Overlord Boss.',
+    rewardShards: 18,
+  },
+  {
+    id: 'UPLINK_HACKER',
+    name: 'Giải Mã Tín Hiệu',
+    icon: '📡',
+    description: 'Chiếm giữ hoàn tất một Blackbox Uplink Zone.',
+    rewardShards: 12,
+  },
+  {
+    id: 'CRYO_COMBO',
+    name: 'Kỷ Băng Hà',
+    icon: '❄️',
+    description: 'Đóng băng ít nhất 5 zombie cùng lúc bằng bình Nitơ Cryo.',
+    rewardShards: 12,
+  },
+  {
+    id: 'TESLA_SHOCK',
+    name: 'Thần Sấm Sét',
+    icon: '⚡',
+    description: 'Kích hoạt Cột Điện Shock Pylon hạ gục zombie.',
+    rewardShards: 10,
+  },
+  {
+    id: 'HEAVY_ARSENAL',
+    name: 'Kho Vũ Khí Hạng Nặng',
+    icon: '🚀',
+    description: 'Sở hữu Railgun Hyperion hoặc Vulcan Minigun.',
+    rewardShards: 15,
+  },
+  {
+    id: 'SLAYER_500',
+    name: 'Thợ Diệt Xác Sống',
+    icon: '☠️',
+    description: 'Tiêu diệt tổng cộng 500 zombie qua các trận.',
+    rewardShards: 25,
+  },
+];

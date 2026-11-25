@@ -1,0 +1,449 @@
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export enum WeaponType {
+  PISTOL = 'PISTOL',
+  SHOTGUN = 'SHOTGUN',
+  RIFLE = 'RIFLE',
+  GRENADE_LAUNCHER = 'GRENADE_LAUNCHER',
+  FLAMETHROWER = 'FLAMETHROWER',
+  TESLA_CANNON = 'TESLA_CANNON',
+  RAILGUN = 'RAILGUN',
+  MINIGUN = 'MINIGUN',
+}
+
+export interface WeaponConfig {
+  type: WeaponType;
+  name: string;
+  shortName: string;
+  description: string;
+  cost: number;
+  ammoPackCost: number;
+  ammoPackAmount: number;
+  damage: number;
+  fireRate: number;
+  magazineSize: number;
+  reloadTime: number;
+  bulletSpeed: number;
+  spread: number;
+  bulletsPerShot: number;
+  knockback: number;
+  range: number;
+  explosiveRadius?: number;
+  isFlame?: boolean;
+  isTesla?: boolean;
+  isRailgun?: boolean;
+  color: string;
+}
+
+export enum ZombieType {
+  WALKER = 'WALKER',
+  RUNNER = 'RUNNER',
+  TANK = 'TANK',
+  EXPLODER = 'EXPLODER',
+  SPITTER = 'SPITTER',
+  STALKER = 'STALKER',
+  SUMMONER = 'SUMMONER',
+  BOSS = 'BOSS',
+}
+
+export type EliteAffix = 'NONE' | 'SHOCK' | 'BLAZING' | 'ARMORED' | 'VAMPIRIC';
+
+export type BossVariant = 'TYRANT' | 'OVERLORD';
+
+export interface ZombieConfig {
+  type: ZombieType;
+  name: string;
+  description: string;
+  maxHealth: number;
+  speed: number;
+  damage: number;
+  attackRate: number;
+  radius: number;
+  scoreValue: number;
+  cashValue: number;
+  bioValue: number;
+  color: string;
+  headColor: string;
+}
+
+export enum PropType {
+  WALL = 'WALL',
+  BARREL = 'BARREL',
+  BARRICADE = 'BARRICADE',
+  MUD = 'MUD',
+}
+
+export interface WallProp {
+  id: number;
+  type: PropType.WALL;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color?: string;
+  isSubwayCar?: boolean;
+  isParapet?: boolean;
+}
+
+export interface BarrelProp {
+  id: number;
+  type: PropType.BARREL;
+  variant: 'FUEL' | 'CRYO';
+  x: number;
+  y: number;
+  spawnX: number;
+  spawnY: number;
+  radius: number;
+  health: number;
+  maxHealth: number;
+  isExploded: boolean;
+  explosionRadius: number;
+  damage: number;
+}
+
+export interface BarricadeProp {
+  id: number;
+  type: PropType.BARRICADE;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  health: number;
+  maxHealth: number;
+  isDestroyed: boolean;
+}
+
+export interface MudProp {
+  id: number;
+  type: PropType.MUD;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  slowFactor: number;
+}
+
+export interface ShockPylon {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  shockRadius: number;
+  damage: number;
+  cost: number;
+  cooldown: number;
+  maxCooldown: number;
+  flashTimer: number;
+}
+
+export interface Landmine {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  triggerRadius: number;
+  explosionRadius: number;
+  damage: number;
+  armTimer: number;
+  isDetonated: boolean;
+  pulseTimer: number;
+}
+
+export interface SentryTurret {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  angle: number;
+  range: number;
+  fireRate: number;
+  fireCooldown: number;
+  damage: number;
+  lifeTime: number;
+  maxLifeTime: number;
+  muzzleFlashTimer: number;
+}
+
+export interface ThrownGrenade {
+  id: number;
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  elapsed: number;
+  flightTime: number;
+  explosionRadius: number;
+  damage: number;
+}
+
+export interface OrbitalStrike {
+  id: number;
+  x: number;
+  y: number;
+  delay: number;
+  maxDelay: number;
+  radius: number;
+  damage: number;
+  detonated: boolean;
+}
+
+export interface UplinkZone {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  progress: number; // 0..100
+  lifeTime: number;
+  completed: boolean;
+}
+
+export interface FireZone {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  duration: number;
+  maxDuration: number;
+  dps: number;
+  tickTimer: number;
+}
+
+export interface AcidProjectile {
+  id: number;
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  elapsed: number;
+  flightTime: number;
+  damage: number;
+  poolRadius: number;
+}
+
+export interface AcidPool {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  duration: number;
+  dps: number;
+  tickTimer: number;
+}
+
+export interface SupplyCrate {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  lifeTime: number;
+  bobTimer: number;
+}
+
+export interface LaserGate {
+  id: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  switchX: number;
+  switchY: number;
+  activeTimer: number;
+  maxActiveTime: number;
+  cooldown: number;
+  maxCooldown: number;
+}
+
+export interface CryoStasisVat {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  health: number;
+  maxHealth: number;
+  isShattered: boolean;
+}
+
+export interface CarWreck {
+  id: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  alarmTimer: number;
+  maxAlarmTime: number;
+  triggered: boolean;
+  exploded: boolean;
+  pulseTimer: number;
+}
+
+export interface BlastDoor {
+  id: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  switchX: number;
+  switchY: number;
+  closedTimer: number;
+  maxClosedTime: number;
+  cooldown: number;
+  maxCooldown: number;
+}
+
+export interface SubwayTrainState {
+  enabled: boolean;
+  active: boolean;
+  warningTimer: number;
+  trainX: number;
+  trainY: number;
+  trainWidth: number;
+  trainHeight: number;
+  speed: number;
+  direction: 1 | -1;
+  cycleTimer: number;
+  cycleInterval: number;
+}
+
+export type WaveMutatorId = 'NONE' | 'LOW_GRAVITY_GORE' | 'ACID_STORM' | 'HYPER_ADRENALINE' | 'CRYO_BLACKOUT';
+
+export interface ExtractionBeacon {
+  x: number;
+  y: number;
+  radius: number;
+  holdProgress: number; // 0..1 (3.5s hold [E])
+  active: boolean;
+}
+
+export interface LightningArc {
+  points: Vec2[];
+  alpha: number;
+  color: string;
+}
+
+export interface BeamEffect {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color: string;
+  alpha: number;
+  width: number;
+}
+
+export type MapId = 'SECTOR_04' | 'BIO_LAB' | 'HIGHWAY' | 'SUBWAY_RUINS';
+
+export type WeatherType = 'ASH' | 'SPORES' | 'RAIN' | 'SPARKS';
+
+export interface MapMeta {
+  id: MapId;
+  name: string;
+  subtitle: string;
+  weather: WeatherType;
+  description: string;
+}
+
+export type OperatorId = 'VANGUARD' | 'TECHNICIAN' | 'PYRO' | 'PHANTOM';
+
+export interface OperatorConfig {
+  id: OperatorId;
+  name: string;
+  codename: string;
+  icon: string;
+  accentColor: string;
+  jacketColor: string;
+  visorColor: string;
+  passiveText: string;
+  ultimateName: string;
+  ultimateDesc: string;
+  ultimateCooldown: number;
+  baseHpBonus: number;
+  baseArmor: number;
+  baseSpeedMult: number;
+  baseCritBonus: number;
+  maxDashCharges: number;
+  extraTurrets: number;
+  extraMines: number;
+  extraGrenades: number;
+  fireImmune: boolean;
+}
+
+export type DifficultyMode = 'STANDARD' | 'HARDCORE' | 'NIGHTMARE';
+
+export type PerkId =
+  | 'HOLLOW_POINT'
+  | 'SLEIGHT_OF_HAND'
+  | 'MUD_BOOTS'
+  | 'JUGGERNAUT'
+  | 'PIERCING_ROUNDS'
+  | 'VAMPIRISM'
+  | 'ADRENALINE_DASH'
+  | 'CRITICAL_EYE'
+  | 'PYROMANIAC'
+  | 'SHIELD_BATTERY'
+  | 'TURRET_OVERCLOCK'
+  | 'CRYO_MUNITIONS';
+
+export interface PerkConfig {
+  id: PerkId;
+  name: string;
+  tag: string;
+  description: string;
+  icon: string;
+}
+
+export interface PlayerModifiers {
+  damageMult: number;
+  fireRateMult: number;
+  reloadSpeedMult: number;
+  moveSpeedMult: number;
+  mudImmune: boolean;
+  piercingCount: number;
+  lifeOnKill: number;
+  dashCooldownMult: number;
+  critChance: number;
+  critMult: number;
+  explosionScale: number;
+  turretPowerMult: number;
+  cryoOnHitChance: number;
+  fireImmune: boolean;
+}
+
+export type MetaUpgradeKey = 'hpRank' | 'armorRank' | 'cashRank' | 'critRank' | 'speedRank' | 'gearRank';
+
+export interface GameSettings {
+  shadowsEnabled: boolean;
+  weatherEnabled: boolean;
+  glPostFxEnabled: boolean;
+  shakeScale: number; // 0, 0.5, 1.0
+  bgmEnabled: boolean;
+  muted: boolean;
+}
+
+export interface MetaSaveData {
+  highScore: number;
+  bioShards: number;
+  totalKillsAllTime: number;
+  totalBossKills: number;
+  totalBarrelKills: number;
+  bestWave: number;
+  unlockedAchievements: string[];
+  upgrades: Record<MetaUpgradeKey, number>;
+  settings: GameSettings;
+}
+
+export interface AchievementDef {
+  id: string;
+  name: string;
+  icon: string;
+  description: string;
+  rewardShards: number;
+}
+
+export type TerrainProp = WallProp | BarrelProp | BarricadeProp | MudProp;

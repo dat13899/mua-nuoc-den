@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><polygon points='4,2 28,2 30,10 30,28 24,30 2,30 2,8' fill='%23ff5e3a'/><path d='M10 10h12v4H14v3h6v4h-6v5h-4z' fill='%2306070a'/></svg>"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DEADLINE: SECTOR 04 | Tactical Survival</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@500;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <main id="gameStage">
+      <canvas id="gameCanvas" tabindex="-1" aria-label="Bản đồ chiến đấu Zombie Horde"></canvas>
+      <canvas id="glCanvas" aria-hidden="true" hidden></canvas>
+      <div id="damageVignette" aria-hidden="true"></div>
+      <div id="overdriveVignette" aria-hidden="true"></div>
+      <div id="bulletTimeVignette" aria-hidden="true"></div>
+
+      <div id="liveAnnouncer" class="visually-hidden" aria-live="polite"></div>
+
+      <div id="eventBanner" class="event-banner" hidden></div>
+      <div id="achievementToast" class="achievement-toast" hidden></div>
+
+      <!-- 2026 CHAMFERED TACTICAL HUD -->
+      <div id="hudLayer" class="hud-layer">
+        <header class="hud-top">
+          <!-- Operator, Segmented Armor/HP, Dash, Ult & Currencies -->
+          <section class="hud-panel vitals-panel" aria-label="Trạng thái chiến binh">
+            <div class="operator-hud-row">
+              <div class="op-identity">
+                <img id="hudOpPortrait" class="hud-op-portrait" src="/assets/ui/portrait_vanguard.png" alt="" width="30" height="30" />
+                <span id="hudOpBadge" class="op-badge">Vanguard</span>
+              </div>
+              <div class="currencies">
+                <span class="cash-pill" title="Tín dụng mua súng & bẫy">
+                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/></svg>
+                  <span id="cashValue">$60</span>
+                </span>
+                <span class="bio-pill" title="Bio-Shards nâng cấp vĩnh viễn">
+                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 4c0 5 10 3 10 8s-10 3-10 8M17 4c0 5-10 3-10 8s10 3 10 8"/></svg>
+                  <span id="bioRunValue">0</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="vital-row">
+              <span class="vital-label armor-ico" title="Giáp Kevlar">
+                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.5-3 8.2-7 9.5-4-1.3-7-5-7-9.5V6l7-3z"/></svg>
+              </span>
+              <div class="progress-track armor-track segmented">
+                <div id="armorFill" class="progress-fill armor-fill" style="width: 100%"></div>
+              </div>
+              <span id="armorValue" class="vital-value">60 / 60</span>
+            </div>
+
+            <div class="vital-row">
+              <span class="vital-label hp-ico" title="Sinh lực">
+                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 20s-7-4.5-8.5-9A4.8 4.8 0 0 1 12 6.8 4.8 4.8 0 0 1 20.5 11C19 15.5 12 20 12 20z"/></svg>
+              </span>
+              <div class="progress-track hp-track segmented">
+                <div id="hpFill" class="progress-fill hp-fill" style="width: 100%"></div>
+              </div>
+              <span id="hpValue" class="vital-value">130 / 130</span>
+            </div>
+
+            <div class="vital-subrow">
+              <div class="dash-status">
+                <span class="badge-key">SPACE</span>
+                <span id="dashLabel" class="dash-text ready">DASH READY</span>
+              </div>
+              <div class="dash-status">
+                <span class="badge-key ult">F</span>
+                <span id="ultLabel" class="ult-text ready">ULT READY</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Wave, Objective & Boss Health Bar -->
+          <div class="center-stack">
+            <section class="hud-panel wave-panel" aria-label="Thông tin Wave">
+              <div class="wave-header">
+                <span id="waveTitle" class="wave-title">WAVE 01</span>
+                <span id="mutatorBadge" class="mutator-badge" hidden></span>
+                <span id="waveRemaining" class="wave-remaining">18 còn lại</span>
+              </div>
+              <div class="progress-track wave-track">
+                <div id="waveFill" class="progress-fill wave-fill" style="width: 100%"></div>
+              </div>
+              <div id="intermissionBar" class="intermission-bar" hidden>
+                <span id="intermissionText">Wave mới sau 12s</span>
+                <button type="button" id="skipWaveBtn" class="mini-btn accent">TRIỂN KHAI NGAY [Enter]</button>
+              </div>
+            </section>
+
+            <section id="objectivePanel" class="hud-panel objective-panel" hidden>
+              <span id="objectiveText">UPLINK SIGNAL: 0%</span>
+            </section>
+
+            <section id="bossPanel" class="hud-panel boss-panel" aria-label="Máu Boss" hidden>
+              <div class="boss-header">
+                <span id="bossName" class="boss-name">TYRANT ABOMINATION</span>
+                <span id="bossHpText" class="boss-hp-text">1850 / 1850</span>
+              </div>
+              <div class="progress-track boss-track segmented">
+                <div id="bossFill" class="progress-fill boss-fill" style="width: 100%"></div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Score, FPS Telemetry, Toolbar & Radar Minimap -->
+          <section class="hud-right" aria-label="Điểm số và Bản đồ nhỏ">
+            <div class="hud-panel score-panel">
+              <div class="score-line">
+                <span class="score-label">SCORE</span>
+                <span id="fpsBadge" class="fps-badge ok" title="Tốc độ khung hình thực tế & số quái đang hoạt động">60 FPS · 0</span>
+                <span id="scoreValue" class="score-number">0</span>
+              </div>
+              <div class="score-subline">
+                <span id="bestValue">BEST: 0</span>
+                <span id="comboBadge" class="combo-badge" hidden>2x COMBO</span>
+              </div>
+              <div class="hud-toolbar">
+                <button type="button" id="lightBtn" class="icon-btn" aria-pressed="true" title="Bật/Tắt đèn pin">
+                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 9l8-4v14l-8-4V9zM12 7l8-3v16l-8-3"/></svg>
+                </button>
+                <button type="button" id="bgmBtn" class="icon-btn" aria-pressed="true" title="Bật/Tắt nhạc nền">
+                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.2"/><circle cx="16.5" cy="16" r="2.2"/></svg>
+                </button>
+                <button type="button" id="muteBtn" class="icon-btn" aria-pressed="false" title="Tắt âm thanh">
+                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>
+                </button>
+                <button type="button" id="settingsBtn" class="icon-btn" title="Cài đặt đồ họa & âm thanh">
+                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
+                </button>
+                <button type="button" id="helpBtn" class="icon-btn" aria-expanded="false" title="Hướng dẫn phím [H]">
+                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.8.8c0 1.8-2.3 2.2-2.3 3.7"/><circle cx="12" cy="17.2" r="0.8" fill="currentColor"/></svg>
+                </button>
+                <button type="button" id="pauseBtn" class="icon-btn" title="Tạm dừng [Esc]">
+                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="minimap-frame" aria-label="Bản đồ chiến thuật">
+              <canvas id="minimapCanvas" width="160" height="120"></canvas>
+              <span class="minimap-tag">TAC-RADAR</span>
+            </div>
+          </section>
+        </header>
+
+        <aside id="controlsPanel" class="hud-panel controls-panel" hidden>
+          <div class="controls-title">PHÍM TẮT CHIẾN THUẬT</div>
+          <ul class="controls-list">
+            <li><kbd>W A S D</kbd> / <kbd>↑↓←→</kbd> Di chuyển · <kbd>Space</kbd> Dash / Phase-Parry</li>
+            <li><kbd>LMB</kbd> Bắn · <kbd>RMB / G</kbd> Lựu đạn · <kbd>V</kbd> Kết liễu Execution</li>
+            <li><kbd>F</kbd> Tuyệt chiêu Operator (Ultimate)</li>
+            <li><kbd>1–8</kbd> / <kbd>Cuộn</kbd> Đổi súng · <kbd>R</kbd> Nạp đạn (Nhấn lần 2 Active Reload)</li>
+            <li><kbd>Q</kbd> Mìn · <kbd>T</kbd> Tháp pháo · <kbd>E</kbd> Tương tác / Rút quân</li>
+            <li><kbd>B</kbd> Armory · <kbd>Esc</kbd> Tạm dừng</li>
+          </ul>
+        </aside>
+
+        <footer class="hud-bottom">
+          <!-- 8-Slot Chamfered Weapon Dock -->
+          <nav class="weapon-dock" aria-label="Kho 8 vũ khí">
+            <button type="button" class="weapon-slot active" data-slot="0">
+              <span class="slot-key">01</span>
+              <img class="gun-img" src="/assets/weapons/pistol.svg" alt="" width="40" height="20" />
+              <span class="slot-name" id="slotName0">PISTOL</span>
+              <span class="slot-ammo" id="slotAmmo0">14/∞</span>
+            </button>
+            <button type="button" class="weapon-slot locked" data-slot="1">
+              <span class="slot-key">02</span>
+              <img class="gun-img" src="/assets/weapons/shotgun.svg" alt="" width="40" height="20" />
+              <span class="slot-name" id="slotName1">SHOTGUN</span>
+              <span class="slot-ammo" id="slotAmmo1">$150</span>
+            </button>
+            <button type="button" class="weapon-slot locked" data-slot="2">
+              <span class="slot-key">03</span>
+              <img class="gun-img" src="/assets/weapons/rifle.svg" alt="" width="40" height="20" />
+              <span class="slot-name" id="slotName2">AK-47</span>
+              <span class="slot-ammo" id="slotAmmo2">$270</span>
+            </button>
+            <button type="button" class="weapon-slot locked" data-slot="3">
+              <span class="slot-key">04</span>
+              <img class="gun-img" src="/assets/weapons/grenade_launcher.svg" alt="" width="40" height="20" />
+              <span class="slot-name" id="slotName3">M79</span>
+              <span class="slot-ammo" id="slotAmmo3">$400</span>
+            </button>
+            <button type="button" class="weapon-slot locked" data-slot="4">
+              <span class="slot-key">05</span>
+              <img class="gun-img" src="/assets/weapons/flamethrower.svg" alt="" width="40" height="20" />
+              <span class="slot-name" id="slotName4">FLAMER</span>
+              <span class="slot-ammo" id="slotAmmo4">$340</span>
+            </button>
+            <button type="button" class="weapon-slot locked" data-slot="5">
+              <span class="slot-key">06</span>
+              <img class="gun-img" src="/assets/weapons/tesla_cannon.svg" alt="" width="40" height="20" />
+              <span class="slot-name" id="slotName5">TESLA</span>
+              <span class="slot-ammo" id="slotAmmo5">$480</span>
+            </button>
+            <button type="button" class="weapon-slot locked" data-slot="6">
+              <span class="slot-key">07</span>
+              <img class="gun-img" src="/assets/weapons/railgun.svg" alt="" width="40" height="20" />
+              <span class="slot-name" id="slotName6">RAILGUN</span>
+              <span class="slot-ammo" id="slotAmmo6">$620</span>
+            </button>
+            <button type="button" class="weapon-slot locked" data-slot="7">
+              <span class="slot-key">08</span>
+              <img class="gun-img" src="/assets/weapons/minigun.svg" alt="" width="40" height="20" />
+              <span class="slot-name" id="slotName7">MINIGUN</span>
+              <span class="slot-ammo" id="slotAmmo7">$740</span>
+            </button>
+          </nav>
+
+          <!-- Tactical Gear & Ultimate -->
+          <div class="hud-panel gear-panel">
+            <div class="ammo-readout">
+              <span id="activeWeaponName" class="active-weapon-name">Beretta M9</span>
+              <span id="activeAmmoText" class="active-ammo-text">14 / ∞</span>
+            </div>
+            <div class="gear-grid">
+              <button type="button" id="ultBtn" class="gear-btn ult" title="Kích hoạt Tuyệt chiêu [F]">
+                <span class="gear-key">F</span>
+                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+                <span id="ultBtnLabel">ULT</span>
+              </button>
+              <button type="button" id="grenadeBtn" class="gear-btn" title="Ném Lựu đạn [Chuột Phải hoặc G]">
+                <span class="gear-key">RMB</span>
+                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="7" y="7" width="10" height="13" rx="4"/><path d="M10 4h4v3h-4z"/></svg>
+                <span>Lựu (<span id="grenadeCount">2</span>)</span>
+              </button>
+              <button type="button" id="mineBtn" class="gear-btn" title="Đặt Mìn cảm ứng [Q]">
+                <span class="gear-key">Q</span>
+                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="13" r="5"/><circle cx="12" cy="13" r="1.8" fill="currentColor"/><path d="M12 5v3M7 8l2 2M17 8l-2 2"/></svg>
+                <span>Mìn (<span id="mineCount">2</span>)</span>
+              </button>
+              <button type="button" id="turretBtn" class="gear-btn" title="Đặt Tháp pháo [T]">
+                <span class="gear-key">T</span>
+                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="7" width="11" height="7" rx="1"/><path d="M15 9.5h6M15 12h6M9.5 14l-3.5 6M9.5 14l3.5 6"/></svg>
+                <span>Tháp (<span id="turretCount">1</span>)</span>
+              </button>
+              <button type="button" id="shopBtn" class="gear-btn accent span-2" title="Mở Cửa hàng Armory [B]">
+                <span class="gear-key">B</span>
+                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 9l9-5 9 5v10H3V9z"/><path d="M9 19v-5h6v5"/></svg>
+                <span>KHO VŨ KHÍ &amp; ARMORY</span>
+              </button>
+            </div>
+          </div>
+        </footer>
+      </div>
+    </main>
+
+    <!-- 2026 FULL-BLEED EXTRACTION COMMAND CENTER -->
+    <dialog id="startDialog" class="lobby-dialog" aria-labelledby="startTitle" closedby="none">
+      <div class="lobby-backdrop" aria-hidden="true"></div>
+      <div class="lobby-scanlines" aria-hidden="true"></div>
+      <div class="lobby-shell">
+        <header class="lobby-topbar">
+          <div class="lobby-brand">
+            <span class="modal-badge">OUTBREAK // SECTOR 04</span>
+            <h1 id="startTitle" class="lobby-title">DEADLINE: SECTOR 04</h1>
+          </div>
+          <div class="meta-stats-pill">
+            <span title="Điểm cao nhất">
+              <svg class="tac-ico amber" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 4h12v5a6 6 0 0 1-12 0V4zM12 15v5M8 20h8"/></svg>
+              <strong id="startBestScore">0</strong>
+            </span>
+            <span title="Bio-Shards">
+              <svg class="tac-ico bio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 4c0 5 10 3 10 8s-10 3-10 8M17 4c0 5-10 3-10 8s10 3 10 8"/></svg>
+              <strong id="startBioShards">0</strong>
+            </span>
+            <span title="Huy hiệu chiến dịch">
+              <svg class="tac-ico teal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="14" r="6"/><path d="M9 3h6l-2 5h-2L9 3z"/></svg>
+              <strong id="startMedals">0/12</strong>
+            </span>
+          </div>
+        </header>
+
+        <div class="lobby-columns">
+          <!-- LEFT: ACTIVE OPERATOR DOSSIER & SELECTOR -->
+          <section class="lobby-pane dossier-pane" aria-label="Hồ sơ Đặc Nhiệm">
+            <div class="pane-tag">01 // OPERATOR DOSSIER</div>
+            <div id="operatorDossier" class="operator-dossier"></div>
+            <fieldset class="selector-box compact">
+              <legend>ĐỔI ĐẶC NHIỆM</legend>
+              <div id="operatorCardsGrid" class="selector-grid op-roster"></div>
+            </fieldset>
+          </section>
+
+          <!-- RIGHT: DEPLOYMENT SECTOR & DIFFICULTY -->
+          <section class="lobby-pane briefing-pane" aria-label="Bản đồ & Mối đe dọa">
+            <fieldset class="selector-box">
+              <legend>02 // CHỌN KHU VỰC TÁC CHIẾN</legend>
+              <div id="mapCardsGrid" class="selector-grid two"></div>
+            </fieldset>
+
+            <fieldset class="difficulty-group">
+              <legend>03 // MỨC ĐỘ ĐE DỌA</legend>
+              <label class="diff-option">
+                <input type="radio" name="difficulty" value="STANDARD" checked />
+                <span><strong>STANDARD</strong><small>Cân bằng</small></span>
+              </label>
+              <label class="diff-option">
+                <input type="radio" name="difficulty" value="HARDCORE" />
+                <span><strong>HARDCORE</strong><small>+35% Bầy · +35% Shards</small></span>
+              </label>
+              <label class="diff-option">
+                <input type="radio" name="difficulty" value="NIGHTMARE" />
+                <span><strong>NIGHTMARE</strong><small>+60% Bầy · +75% Shards</small></span>
+              </label>
+            </fieldset>
+
+            <div class="modal-actions lobby-footer">
+              <div class="btn-group">
+                <button type="button" id="openLabFromStartBtn" class="secondary-btn">BIO-LAB</button>
+                <button type="button" id="openCodexFromStartBtn" class="secondary-btn">CODEX</button>
+                <button type="button" id="openSettingsFromStartBtn" class="secondary-btn" title="Cài đặt">CÀI ĐẶT</button>
+              </div>
+              <button type="button" id="deployBtn" class="primary-btn deploy-cta" autofocus>
+                <span>TRIỂN KHAI NHIỆM VỤ</span>
+                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- META BIO-LAB DIALOG -->
+    <dialog id="labDialog" aria-labelledby="labTitle" closedby="any">
+      <div class="modal-card">
+        <div class="modal-header-row">
+          <div>
+            <div class="modal-badge success">META // BIO-ENHANCEMENT</div>
+            <h1 id="labTitle" class="modal-title">PHÒNG THÍ NGHIỆM BIO-LAB</h1>
+          </div>
+          <div class="armory-balance bio">Bio-Shards: <strong id="labBioBalance">0</strong></div>
+        </div>
+        <p class="modal-subtitle">Nâng cấp gen &amp; trang bị nền vĩnh viễn cho mọi Đặc Nhiệm và mọi lượt triển khai.</p>
+        <div id="labUpgradesList" class="armory-grid"></div>
+        <div class="modal-actions end">
+          <button type="button" id="closeLabBtn" class="primary-btn" autofocus>QUAY LẠI</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- CODEX & ACHIEVEMENTS DIALOG -->
+    <dialog id="codexDialog" aria-labelledby="codexTitle" closedby="any">
+      <div class="modal-card codex-card">
+        <div class="modal-header-row">
+          <div>
+            <div class="modal-badge">DATABASE // TACTICAL CODEX</div>
+            <h1 id="codexTitle" class="modal-title">BÁCH KHOA &amp; HUY HIỆU</h1>
+          </div>
+          <div id="codexCareerStats" class="meta-stats-pill"></div>
+        </div>
+        <div class="codex-tabs" role="tablist">
+          <button type="button" class="tab-btn active" data-codex="medals">Huy Hiệu (<span id="medalCountTab">0/12</span>)</button>
+          <button type="button" class="tab-btn" data-codex="weapons">Kho Vũ Khí (8)</button>
+          <button type="button" class="tab-btn" data-codex="enemies">Quái &amp; Boss (8)</button>
+        </div>
+        <div id="codexContent" class="armory-grid"></div>
+        <div class="modal-actions end">
+          <button type="button" id="closeCodexBtn" class="primary-btn" autofocus>ĐÓNG</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- SETTINGS DIALOG -->
+    <dialog id="settingsDialog" aria-labelledby="settingsTitle" closedby="any">
+      <div class="modal-card pause-card">
+        <div class="modal-badge">SYSTEM // CONFIGURATION</div>
+        <h1 id="settingsTitle" class="modal-title">ĐỒ HỌA &amp; ÂM THANH</h1>
+        <div class="settings-list">
+          <label class="setting-row">
+            <span>Hiệu ứng GPU WebGL2 (Khúc xạ, Sương mù &amp; Bloom)</span>
+            <input type="checkbox" id="setGlPostFx" checked />
+          </label>
+          <label class="setting-row">
+            <span>Đổ bóng tường thời gian thực (Raycast Shadows)</span>
+            <input type="checkbox" id="setShadows" checked />
+          </label>
+          <label class="setting-row">
+            <span>Hiệu ứng thời tiết &amp; hạt bụi đèn pin</span>
+            <input type="checkbox" id="setWeather" checked />
+          </label>
+          <label class="setting-row">
+            <span>Nhạc nền Dark Synthwave BGM</span>
+            <input type="checkbox" id="setBgm" checked />
+          </label>
+          <label class="setting-row">
+            <span>Tắt toàn bộ âm thanh (Mute)</span>
+            <input type="checkbox" id="setMute" />
+          </label>
+          <label class="setting-row">
+            <span>Độ rung màn hình (Screen Shake)</span>
+            <select id="setShake">
+              <option value="1">100% (Mặc định)</option>
+              <option value="0.5">50% (Nhẹ)</option>
+              <option value="0">0% (Tắt)</option>
+            </select>
+          </label>
+        </div>
+        <div class="modal-actions end">
+          <button type="button" id="closeSettingsBtn" class="primary-btn" autofocus>LƯU &amp; ĐÓNG</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- WAVE CLEAR PERK DRAFT -->
+    <dialog id="perkDialog" aria-labelledby="perkTitle" closedby="none">
+      <div class="modal-card">
+        <div class="modal-badge success">WAVE CLEARED // UPLINK</div>
+        <h1 id="perkTitle" class="modal-title">CHỌN NÂNG CẤP CHIẾN THUẬT</h1>
+        <p class="modal-subtitle">Chọn 1 module kỹ năng miễn phí trước đợt tấn công tiếp theo:</p>
+        <div id="perkOptionsGrid" class="perk-grid"></div>
+      </div>
+    </dialog>
+
+    <!-- ARMORY SHOP -->
+    <dialog id="armoryDialog" aria-labelledby="armoryTitle" closedby="any">
+      <div class="modal-card">
+        <div class="modal-header-row">
+          <div>
+            <div class="modal-badge">ARMORY // FIELD SUPPLY</div>
+            <h1 id="armoryTitle" class="modal-title">KHO VŨ KHÍ, NÂNG CẤP &amp; TIẾP TẾ</h1>
+          </div>
+          <div class="armory-balance">Số dư: <strong id="armoryCash">$0</strong></div>
+        </div>
+        <div id="armoryItemsList" class="armory-grid"></div>
+        <div class="modal-actions end">
+          <button type="button" id="closeArmoryBtn" class="primary-btn" autofocus>TIẾP TỤC CHIẾN ĐẤU [Esc / B]</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- PAUSE DIALOG -->
+    <dialog id="pauseDialog" aria-labelledby="pauseTitle">
+      <div class="modal-card pause-card">
+        <div class="modal-badge">SYSTEM // STANDBY</div>
+        <h1 id="pauseTitle" class="modal-title">NHIỆM VỤ ĐANG TẠM DỪNG</h1>
+        <ul class="controls-list compact">
+          <li><kbd>W A S D</kbd> Di chuyển · <kbd>Space</kbd> Dash/Parry · <kbd>F</kbd> Ultimate</li>
+          <li><kbd>LMB</kbd> Bắn · <kbd>RMB / G</kbd> Lựu đạn · <kbd>V</kbd> Execution</li>
+          <li><kbd>1–8</kbd> / <kbd>Cuộn</kbd> Đổi súng · <kbd>R</kbd> Active Reload</li>
+          <li><kbd>Q</kbd> Mìn · <kbd>T</kbd> Tháp pháo · <kbd>E</kbd> Tương tác / Rút quân</li>
+          <li><kbd>B</kbd> Cửa hàng Armory &amp; Nâng cấp súng Lv.1–5</li>
+        </ul>
+        <div class="modal-actions stack">
+          <button type="button" id="resumeBtn" class="primary-btn" autofocus>TIẾP TỤC [Esc]</button>
+          <button type="button" id="pauseSettingsBtn" class="secondary-btn">CÀI ĐẶT HỆ THỐNG</button>
+          <button type="button" id="pauseRestartBtn" class="secondary-btn">VỀ SẢNH CHỌN NHIỆM VỤ</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- GAME OVER DIALOG -->
+    <dialog id="gameOverDialog" aria-labelledby="gameOverTitle" closedby="none">
+      <div class="modal-card gameover-card">
+        <div class="modal-badge danger">KIA // MISSION TERMINATED</div>
+        <h1 id="gameOverTitle" class="modal-title">ĐẶC NHIỆM ĐÃ HI SINH</h1>
+        <div class="stats-summary">
+          <div class="stat-box">
+            <span class="stat-lbl">WAVE ĐẠT ĐƯỢC</span>
+            <strong id="finalWave" class="stat-val">1</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-lbl">ZOMBIE ĐÃ DIỆT</span>
+            <strong id="finalKills" class="stat-val">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-lbl">TỔNG ĐIỂM</span>
+            <strong id="finalScore" class="stat-val highlight">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-lbl">BIO-SHARDS NHẬN ĐƯỢC</span>
+            <strong id="finalBioEarned" class="stat-val bio">+0</strong>
+          </div>
+        </div>
+        <p id="newRecordBanner" class="new-record" hidden>KỶ LỤC CHIẾN DỊCH MỚI</p>
+        <div class="modal-actions">
+          <button type="button" id="openLabFromOverBtn" class="secondary-btn">BIO-LAB</button>
+          <button type="button" id="backToMenuBtn" class="secondary-btn">SẢNH NHIỆM VỤ</button>
+          <button type="button" id="playAgainBtn" class="primary-btn" autofocus>CHIẾN ĐẤU LẠI</button>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

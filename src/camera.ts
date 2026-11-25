@@ -1,0 +1,157 @@
+import { Vec2 } from './types';
+import { MathUtils } from './math';
+
+export class Camera {
+  x: number = 0;
+  y: number = 0;
+  targetX: number = 0;
+  targetY: number = 0;
+  viewportWidth: number = 800;
+  viewportHeight: number = 600;
+
+  // Look-ahead offset toward mouse pointer
+  lookAheadX: number = 0;
+  lookAheadY: number = 0;
+  maxLookAhead: number = 95;
+
+  // True Low-Res Pixel Art resolution (~480x270 where 1 virtual px = 2x2 world units)
+  pixelScale: number = 0.5;
+  virtualWidth: number = 480;
+  virtualHeight: number = 270;
+
+  // Smooth zoom & recoil kick
+  zoom: number = 1.0;
+  targetZoom: number = 1.0;
+  private recoilX: number = 0;
+  private recoilY: number = 0;
+
+  // Screen shake
+  shakeIntensity: number = 0;
+  shakeDuration: number = 0;
+  shakeTimer: number = 0;
+  private currentShakeX: number = 0;
+  private currentShakeY: number = 0;
+
+  constructor(width: number, height: number) {
+    this.resize(width, height);
+  }
+
+  resize(width: number, height: number) {
+    this.viewportWidth = Math.max(1, width);
+    this.viewportHeight = Math.max(1, height);
+    // Strict 270p Kingdom Two Crowns-grade virtual vertical height (480x270 on 16:9)
+    const aspect = this.viewportWidth / this.viewportHeight;
+    this.virtualHeight = 270;
+    this.virtualWidth = Math.max(240, Math.round(this.virtualHeight * aspect));
+  }
+
+  snapTo(x: number, y: number) {
+    this.x = x;
+    this.y = y;
+    this.targetX = x;
+    this.targetY = y;
+    this.lookAheadX = 0;
+    this.lookAheadY = 0;
+  }
+
+  setTarget(x: number, y: number, mouseX?: number, mouseY?: number) {
+    if (mouseX !== undefined && mouseY !== undefined && this.viewportWidth > 0 && this.viewportHeight > 0) {
+      const normX = MathUtils.clamp((mouseX / this.viewportWidth - 0.5) * 2, -1, 1);
+      const normY = MathUtils.clamp((mouseY / this.viewportHeight - 0.5) * 2, -1, 1);
+      this.lookAheadX = normX * this.maxLookAhead;
+      this.lookAheadY = normY * this.maxLookAhead;
+    }
+    this.targetX = x + this.lookAheadX;
+    this.targetY = y + this.lookAheadY;
+  }
+
+  addShake(intensity: number, duration: number = 0.2) {
+    if (intensity >= this.shakeIntensity || this.shakeTimer <= 0) {
+      this.shakeIntensity = intensity;
+      this.shakeDuration = duration;
+      this.shakeTimer = duration;
+    }
+  }
+
+  applyRecoil(angle: number, strength: number) {
+    this.recoilX -= Math.cos(angle) * strength;
+    this.recoilY -= Math.sin(angle) * strength;
+  }
+
+  update(dt: number) {
+    // Frame-rate independent exponential smoothing
+    const smooth = 1 - Math.exp(-10 * dt);
+    this.x = MathUtils.lerp(this.x, this.targetX, smooth);
+    this.y = MathUtils.lerp(this.y, this.targetY, smooth);
+    this.zoom = MathUtils.lerp(this.zoom, this.targetZoom, 1 - Math.exp(-8 * dt));
+    const recDecay = Math.exp(-16 * dt);
+    this.recoilX *= recDecay;
+    this.recoilY *= recDecay;
+
+    if (this.shakeTimer > 0) {
+      this.shakeTimer -= dt;
+      if (this.shakeTimer <= 0) {
+        this.shakeIntensity = 0;
+        this.currentShakeX = 0;
+        this.currentShakeY = 0;
+      } else {
+        const progress = this.shakeTimer / this.shakeDuration;
+        const currentIntensity = this.shakeIntensity * progress;
+        this.currentShakeX = (Math.random() - 0.5) * currentIntensity * 2;
+        this.currentShakeY = (Math.random() - 0.5) * currentIntensity * 2;
+      }
+    }
+  }
+
+  applyTransform(ctx: CanvasRenderingContext2D) {
+    ctx.save();
+    // Rigid 0.5 world-to-virtual scale (1 virtual pixel = 2 world units -> ZERO fractional mixels!)
+    const effScale = this.pixelScale * this.zoom;
+    const camSnapX = Math.round((this.x - (this.currentShakeX + this.recoilX)) * effScale);
+    const camSnapY = Math.round((this.y - (this.currentShakeY + this.recoilY)) * effScale);
+
+    ctx.translate(Math.round(this.virtualWidth * 0.5) - camSnapX, Math.round(this.virtualHeight * 0.5) - camSnapY);
+    ctx.scale(effScale, effScale);
+  }
+
+  /** Effective world-to-virtual-pixel scale (rigid 0.5 when zoom === 1) */
+  getVirtualScale(): number {
+    return this.pixelScale * this.zoom;
+  }
+
+  restoreTransform(ctx: CanvasRenderingContext2D) {
+    ctx.restore();
+  }
+
+  screenToWorld(screenX: number, screenY: number): Vec2 {
+    const vx = (screenX / this.viewportWidth) * this.virtualWidth;
+    const vy = (screenY / this.viewportHeight) * this.virtualHeight;
+    const sc = this.getVirtualScale();
+    return {
+      x: (vx - this.virtualWidth * 0.5) / sc + this.x,
+      y: (vy - this.virtualHeight * 0.5) / sc + this.y,
+    };
+  }
+
+  worldToScreen(worldX: number, worldY: number): Vec2 {
+    const sc = this.getVirtualScale();
+    const vx = (worldX - this.x) * sc + this.virtualWidth * 0.5;
+    const vy = (worldY - this.y) * sc + this.virtualHeight * 0.5;
+    return {
+      x: (vx / this.virtualWidth) * this.viewportWidth,
+      y: (vy / this.virtualHeight) * this.viewportHeight,
+    };
+  }
+
+  isVisible(worldX: number, worldY: number, radius: number = 50): boolean {
+    const sc = this.getVirtualScale();
+    const halfW = (this.virtualWidth * 0.5) / sc;
+    const halfH = (this.virtualHeight * 0.5) / sc;
+    return (
+      worldX >= this.x - halfW - radius &&
+      worldX <= this.x + halfW + radius &&
+      worldY >= this.y - halfH - radius &&
+      worldY <= this.y + halfH + radius
+    );
+  }
+}

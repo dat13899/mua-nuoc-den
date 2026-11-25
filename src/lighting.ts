@@ -1,0 +1,517 @@
+import { TerrainManager } from './terrain';
+import { Zombie } from './zombie';
+import { ZombieType, WeatherType, WallProp } from './types';
+import { Bullet } from './bullet';
+import { Camera } from './camera';
+import { MathUtils } from './math';
+import { snapWorldPx } from './palette';
+
+export interface FlashBurst {
+  x: number;
+  y: number;
+  radius: number;
+  alpha: number;
+}
+
+interface WeatherDrop {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  alpha: number;
+}
+
+export class LightingSystem {
+  private lightCanvas: HTMLCanvasElement;
+  private lightCtx: CanvasRenderingContext2D;
+  private lightSprite: HTMLCanvasElement;
+  private glowAmber: HTMLCanvasElement;
+  private glowCyan: HTMLCanvasElement;
+  private glowCrimson: HTMLCanvasElement;
+  private nearbyWalls: WallProp[] = [];
+  private dustMotes: { x: number; y: number; vx: number; vy: number; r: number }[] = [];
+  enabled: boolean = true;
+  shadowsEnabled: boolean = true;
+  weatherEnabled: boolean = true;
+
+  private bursts: FlashBurst[] = [];
+  private weatherParticles: WeatherDrop[] = [];
+  private weatherType: WeatherType = 'ASH';
+  private lightningFlashAlpha: number = 0;
+  private nextThunderTimer: number = 14;
+
+  constructor() {
+    this.lightCanvas = document.createElement('canvas');
+    const ctx = this.lightCanvas.getContext('2d');
+    if (!ctx) throw new Error('Could not create lighting context');
+    this.lightCtx = ctx;
+
+    // Pre-bake reusable 128x128 radial light & colored bloom sprites once (0 per-frame gradients!)
+    const bakeGlow = (c0: string, c1: string) => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const gctx = c.getContext('2d');
+      if (gctx) {
+        const grad = gctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+        grad.addColorStop(0, c0);
+        grad.addColorStop(0.45, c1);
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        gctx.fillStyle = grad;
+        gctx.fillRect(0, 0, 128, 128);
+      }
+      return c;
+    };
+
+    this.lightSprite = bakeGlow('rgba(255, 255, 255, 1)', 'rgba(255, 255, 255, 0.45)');
+    this.glowAmber = bakeGlow('rgba(255, 184, 0, 0.85)', 'rgba(255, 94, 58, 0.35)');
+    this.glowCyan = bakeGlow('rgba(45, 226, 230, 0.85)', 'rgba(14, 165, 233, 0.32)');
+    this.glowCrimson = bakeGlow('rgba(255, 59, 92, 0.78)', 'rgba(185, 28, 28, 0.28)');
+
+    for (let i = 0; i < 28; i++) {
+      this.dustMotes.push({
+        x: Math.random() * 2400,
+        y: Math.random() * 1800,
+        vx: (Math.random() - 0.5) * 14,
+        vy: (Math.random() - 0.5) * 14,
+        r: 1.1 + Math.random() * 1.4,
+      });
+    }
+
+    this.initWeather('ASH');
+  }
+
+  initWeather(type: WeatherType) {
+    this.weatherType = type;
+    this.weatherParticles = [];
+    const count = type === 'RAIN' ? 95 : 55;
+    for (let i = 0; i < count; i++) {
+      this.weatherParticles.push(this.createWeatherParticle(type));
+    }
+  }
+
+  private createWeatherParticle(type: WeatherType): WeatherDrop {
+    const w = window.innerWidth || 1280;
+    const h = window.innerHeight || 800;
+    if (type === 'RAIN') {
+      return {
+        x: Math.random() * w,
+        y: Math.random() * h,
+        vx: -140,
+        vy: 620 + Math.random() * 200,
+        size: 12 + Math.random() * 8,
+        alpha: 0.2 + Math.random() * 0.25,
+      };
+    } else if (type === 'SPORES') {
+      return {
+        x: Math.random() * w,
+        y: Math.random() * h,
+        vx: (Math.random() - 0.5) * 24,
+        vy: -14 - Math.random() * 18,
+        size: 1.8 + Math.random() * 2.5,
+        alpha: 0.25 + Math.random() * 0.35,
+      };
+    } else {
+      return {
+        x: Math.random() * w,
+        y: Math.random() * h,
+        vx: 15 + Math.random() * 25,
+        vy: -22 - Math.random() * 25,
+        size: 1.5 + Math.random() * 2.2,
+        alpha: 0.25 + Math.random() * 0.45,
+      };
+    }
+  }
+
+  resize(width: number, height: number) {
+    // Stepped half-virtual resolution for crisp pixel-art light shadows
+    this.lightCanvas.width = Math.max(160, Math.floor(width * 0.5));
+    this.lightCanvas.height = Math.max(90, Math.floor(height * 0.5));
+    this.lightCtx.imageSmoothingEnabled = false;
+  }
+
+  addFlash(x: number, y: number, radius: number = 220) {
+    this.bursts.push({ x, y, radius, alpha: 1.0 });
+  }
+
+  update(dt: number, viewW: number = 1280, viewH: number = 800) {
+    for (let i = this.bursts.length - 1; i >= 0; i--) {
+      this.bursts[i].alpha -= dt * 4.5;
+      if (this.bursts[i].alpha <= 0) this.bursts.splice(i, 1);
+    }
+
+    if (this.lightningFlashAlpha > 0) {
+      this.lightningFlashAlpha = Math.max(0, this.lightningFlashAlpha - dt * 2.4);
+    }
+
+    if (this.weatherEnabled) {
+      if (this.weatherType === 'RAIN') {
+        this.nextThunderTimer -= dt;
+        if (this.nextThunderTimer <= 0) {
+          this.nextThunderTimer = 12 + Math.random() * 14;
+          this.lightningFlashAlpha = 0.28;
+        }
+      }
+
+      for (const p of this.weatherParticles) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.x < -30) p.x = viewW + 20;
+        if (p.x > viewW + 30) p.x = -20;
+        if (p.y < -30) p.y = viewH + 20;
+        if (p.y > viewH + 30) p.y = -20;
+      }
+
+      for (const m of this.dustMotes) {
+        m.x += m.vx * dt;
+        m.y += m.vy * dt;
+        if (m.x < 40) m.x = 2360;
+        if (m.x > 2360) m.x = 40;
+        if (m.y < 40) m.y = 1760;
+        if (m.y > 1760) m.y = 40;
+      }
+    }
+  }
+
+  render(
+    mainCtx: CanvasRenderingContext2D,
+    viewportW: number,
+    viewportH: number,
+    camera: Camera,
+    player: { x: number; y: number; aimAngle: number; muzzleFlashTimer: number; isDead: boolean },
+    terrain: TerrainManager,
+    zombies: Zombie[],
+    bullets: Bullet[],
+    bossActive: boolean = false,
+    campfires: { x: number; y: number }[] = []
+  ) {
+    if (this.enabled) {
+      const lw = this.lightCanvas.width;
+      const lh = this.lightCanvas.height;
+      const lctx = this.lightCtx;
+      const scaleX = lw / viewportW;
+      const scaleY = lh / viewportH;
+
+      lctx.save();
+      lctx.setTransform(1, 0, 0, 1, 0, 0);
+
+      lctx.globalCompositeOperation = 'source-over';
+      lctx.clearRect(0, 0, lw, lh);
+      lctx.fillStyle = 'rgba(4, 7, 14, 0.56)';
+      lctx.fillRect(0, 0, lw, lh);
+
+      lctx.scale(scaleX, scaleY);
+      const effScale = camera.getVirtualScale();
+      const camSnapX = Math.round(camera.x * effScale);
+      const camSnapY = Math.round(camera.y * effScale);
+      lctx.translate(Math.round(viewportW * 0.5) - camSnapX, Math.round(viewportH * 0.5) - camSnapY);
+      lctx.scale(effScale, effScale);
+      lctx.globalCompositeOperation = 'destination-out';
+
+      if (!player.isDead) {
+        this.punchRadialLight(lctx, player.x, player.y, 185, 0.92);
+        this.renderFlashlightCone(lctx, player.x, player.y, player.aimAngle, terrain.walls, camera);
+
+        if (player.muzzleFlashTimer > 0) {
+          this.punchRadialLight(
+            lctx,
+            player.x + Math.cos(player.aimAngle) * 32,
+            player.y + Math.sin(player.aimAngle) * 32,
+            235,
+            1.0
+          );
+        }
+      }
+
+      const cx = terrain.worldWidth / 2;
+      const cy = terrain.worldHeight / 2;
+      this.punchRadialLight(lctx, cx, cy, 240, 0.45);
+
+      for (const f of terrain.fireZones) {
+        this.punchRadialLight(lctx, f.x, f.y, f.radius * 2.1, Math.min(1, f.duration) * 0.9);
+      }
+
+      for (const c of campfires) {
+        if (camera.isVisible(c.x, c.y, 170)) {
+          const flk = 152 + Math.sin(performance.now() * 0.012 + c.x) * 14;
+          this.punchRadialLight(lctx, c.x, c.y - 8, flk, 0.88);
+        }
+      }
+
+      for (const u of terrain.uplinkZones) {
+        this.punchRadialLight(lctx, u.x, u.y, u.radius * 1.6, 0.72);
+      }
+
+      for (const s of terrain.orbitalStrikes) {
+        this.punchRadialLight(lctx, s.x, s.y, s.radius * 1.5, 0.85);
+      }
+
+      for (const p of terrain.shockPylons) {
+        this.punchRadialLight(lctx, p.x, p.y, p.flashTimer > 0 ? 280 : 95, p.flashTimer > 0 ? 1.0 : 0.45);
+      }
+
+      for (const t of terrain.turrets) {
+        this.punchRadialLight(lctx, t.x, t.y, t.muzzleFlashTimer > 0 ? 185 : 105, 0.58);
+      }
+
+      for (const c of terrain.supplyCrates) {
+        this.punchRadialLight(lctx, c.x, c.y, 125, 0.75);
+      }
+
+      for (const b of terrain.barrels) {
+        if (!b.isExploded && camera.isVisible(b.x, b.y, 90)) {
+          this.punchRadialLight(lctx, b.x, b.y, 70, 0.44);
+        }
+      }
+
+      for (const z of zombies) {
+        if (z.isDead || !camera.isVisible(z.x, z.y, 90)) continue;
+        if (z.type === ZombieType.EXPLODER || z.type === ZombieType.SPITTER || z.type === ZombieType.SUMMONER) {
+          this.punchRadialLight(lctx, z.x, z.y, 75, 0.48);
+        } else if (z.type === ZombieType.BOSS) {
+          this.punchRadialLight(lctx, z.x, z.y, 150, 0.72);
+        }
+      }
+
+      let bulletLights = 0;
+      for (const b of bullets) {
+        if (!b.isDead && camera.isVisible(b.x, b.y, 60)) {
+          this.punchRadialLight(lctx, b.x, b.y, b.isFlame ? 95 : 58, b.isFlame ? 0.72 : 0.45);
+          if (++bulletLights >= 22) break;
+        }
+      }
+
+      for (const burst of this.bursts) {
+        this.punchRadialLight(lctx, burst.x, burst.y, burst.radius, burst.alpha);
+      }
+
+      lctx.globalAlpha = 1.0;
+      lctx.restore();
+
+      mainCtx.save();
+      mainCtx.imageSmoothingEnabled = false;
+      mainCtx.drawImage(this.lightCanvas, 0, 0, viewportW, viewportH);
+
+      // PASS 2: 2026 Additive Volumetric Light Spill & Dust Motes inside Flashlight Cone
+      camera.applyTransform(mainCtx);
+      mainCtx.globalCompositeOperation = 'lighter';
+
+      if (!player.isDead) {
+        // Warm subtle volumetric cone glow
+        mainCtx.save();
+        mainCtx.translate(player.x, player.y);
+        mainCtx.rotate(player.aimAngle);
+        mainCtx.globalAlpha = 0.085;
+        mainCtx.fillStyle = '#cbe8ff';
+        mainCtx.beginPath();
+        mainCtx.moveTo(0, 0);
+        mainCtx.arc(0, 0, 480, -0.4, 0.4);
+        mainCtx.closePath();
+        mainCtx.fill();
+        mainCtx.restore();
+
+        if (this.weatherEnabled) {
+          mainCtx.fillStyle = '#e0f2fe';
+          for (let i = 0; i < this.dustMotes.length; i++) {
+            const m = this.dustMotes[i];
+            const dx = m.x - player.x;
+            const dy = m.y - player.y;
+            const dSq = dx * dx + dy * dy;
+            if (dSq > 500 * 500 || dSq < 900) continue;
+            let diff = Math.atan2(dy, dx) - player.aimAngle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            if (Math.abs(diff) < 0.44) {
+              mainCtx.globalAlpha = 0.35 * (1 - Math.sqrt(dSq) / 500);
+              mainCtx.fillRect(m.x, m.y, m.r * 1.4, m.r * 1.4);
+            }
+          }
+        }
+
+        if (player.muzzleFlashTimer > 0) {
+          mainCtx.globalAlpha = 0.42;
+          mainCtx.drawImage(
+            this.glowAmber,
+            player.x + Math.cos(player.aimAngle) * 32 - 110,
+            player.y + Math.sin(player.aimAngle) * 32 - 110,
+            220,
+            220
+          );
+        }
+      }
+
+      for (const f of terrain.fireZones) {
+        mainCtx.globalAlpha = Math.min(1, f.duration) * 0.24;
+        const r = f.radius * 1.5;
+        mainCtx.drawImage(this.glowAmber, f.x - r, f.y - r, r * 2, r * 2);
+      }
+
+      for (const c of campfires) {
+        if (!camera.isVisible(c.x, c.y, 150)) continue;
+        const pulse = 115 + Math.sin(performance.now() * 0.014 + c.x) * 12;
+        mainCtx.globalAlpha = 0.28;
+        mainCtx.drawImage(this.glowAmber, c.x - pulse, c.y - 8 - pulse, pulse * 2, pulse * 2);
+      }
+
+      for (const p of terrain.shockPylons) {
+        if (!camera.isVisible(p.x, p.y, 120)) continue;
+        mainCtx.globalAlpha = p.flashTimer > 0 ? 0.55 : p.cooldown <= 0 ? 0.2 : 0.06;
+        const r = p.flashTimer > 0 ? 180 : 85;
+        mainCtx.drawImage(this.glowCyan, p.x - r, p.y - r, r * 2, r * 2);
+      }
+
+      for (const b of terrain.barrels) {
+        if (!b.isExploded && camera.isVisible(b.x, b.y, 70)) {
+          mainCtx.globalAlpha = 0.16;
+          const r = 52;
+          mainCtx.drawImage(b.variant === 'CRYO' ? this.glowCyan : this.glowAmber, b.x - r, b.y - r, r * 2, r * 2);
+        }
+      }
+
+      for (const burst of this.bursts) {
+        mainCtx.globalAlpha = burst.alpha * 0.45;
+        const r = burst.radius * 1.1;
+        mainCtx.drawImage(this.glowAmber, burst.x - r, burst.y - r, r * 2, r * 2);
+      }
+
+      if (bossActive) {
+        for (const z of zombies) {
+          if (!z.isDead && z.type === ZombieType.BOSS) {
+            mainCtx.globalAlpha = 0.28;
+            mainCtx.drawImage(this.glowCrimson, z.x - 135, z.y - 135, 270, 270);
+          }
+        }
+      }
+
+      camera.restoreTransform(mainCtx);
+      mainCtx.restore();
+    }
+
+    // Weather particles overlay in screen space
+    if (this.weatherEnabled) {
+      this.renderWeather(mainCtx, viewportW, viewportH, bossActive);
+    }
+  }
+
+  private renderFlashlightCone(
+    lctx: CanvasRenderingContext2D,
+    px: number,
+    py: number,
+    aimAngle: number,
+    walls: WallProp[],
+    camera: Camera
+  ) {
+    const coneLen = 580;
+    const halfAngle = 0.45;
+
+    if (!this.shadowsEnabled) {
+      lctx.save();
+      lctx.translate(px, py);
+      lctx.rotate(aimAngle);
+      const coneGrad = lctx.createRadialGradient(0, 0, 20, 0, 0, coneLen);
+      coneGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+      coneGrad.addColorStop(0.65, 'rgba(255, 255, 255, 0.86)');
+      coneGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      lctx.fillStyle = coneGrad;
+      lctx.beginPath();
+      lctx.moveTo(0, 0);
+      lctx.arc(0, 0, coneLen, -halfAngle, halfAngle);
+      lctx.closePath();
+      lctx.fill();
+      lctx.restore();
+      return;
+    }
+
+    // Raycasted 2D visibility shadow polygon clipped to solid walls (skip low North railing parapet)
+    this.nearbyWalls.length = 0;
+    for (let i = 0; i < walls.length; i++) {
+      const w = walls[i];
+      if (w.isParapet) continue;
+      if (camera.isVisible(w.x + w.width * 0.5, w.y + w.height * 0.5, Math.max(w.width, w.height) * 0.6 + 80)) {
+        this.nearbyWalls.push(w);
+      }
+    }
+
+    const rayCount = 42;
+    const coneGrad = lctx.createRadialGradient(px, py, 20, px, py, coneLen);
+    coneGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    coneGrad.addColorStop(0.68, 'rgba(255, 255, 255, 0.88)');
+    coneGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+    lctx.save();
+    lctx.fillStyle = coneGrad;
+    lctx.beginPath();
+    lctx.moveTo(px, py);
+
+    for (let i = 0; i <= rayCount; i++) {
+      const angle = aimAngle - halfAngle + (i / rayCount) * (halfAngle * 2);
+      const ex = px + Math.cos(angle) * coneLen;
+      const ey = py + Math.sin(angle) * coneLen;
+
+      let bestT = 1.0;
+      for (let wi = 0; wi < this.nearbyWalls.length; wi++) {
+        const w = this.nearbyWalls[wi];
+        const hit = MathUtils.segmentIntersectsRect(px, py, ex, ey, w.x, w.y, w.width, w.height);
+        if (hit && hit.t < bestT) {
+          bestT = hit.t;
+        }
+      }
+      // Let flashlight illuminate slightly past wall surface (+14px) so concrete top edges remain visible!
+      const hx = px + (ex - px) * Math.min(1, bestT + 0.024);
+      const hy = py + (ey - py) * Math.min(1, bestT + 0.024);
+      lctx.lineTo(hx, hy);
+    }
+
+    lctx.closePath();
+    lctx.fill();
+    lctx.restore();
+  }
+
+  private renderWeather(ctx: CanvasRenderingContext2D, w: number, h: number, bossActive: boolean) {
+    ctx.save();
+    if (this.weatherType === 'RAIN') {
+      ctx.fillStyle = 'rgba(208, 228, 247, 0.42)';
+      for (let i = 0; i < this.weatherParticles.length; i++) {
+        const p = this.weatherParticles[i];
+        const px = Math.round(p.x);
+        const py = Math.round(p.y);
+        ctx.fillRect(px, py, 1, 3);
+        ctx.fillRect(px - 1, py + 3, 1, 3);
+      }
+
+      if (this.lightningFlashAlpha > 0) {
+        ctx.fillStyle = `rgba(208, 228, 247, ${this.lightningFlashAlpha})`;
+        ctx.fillRect(0, 0, w, h);
+      }
+    } else {
+      const color =
+        this.weatherType === 'SPORES'
+          ? '#6ba644'
+          : this.weatherType === 'SPARKS'
+            ? '#5fa8c9'
+            : '#ff7b3b';
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.44;
+      for (let i = 0; i < this.weatherParticles.length; i++) {
+        const p = this.weatherParticles[i];
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), Math.max(1, Math.round(p.size * 0.6)), Math.max(1, Math.round(p.size * 0.6)));
+      }
+    }
+
+    if (bossActive) {
+      const pulse = 0.04 + 0.04 * Math.sin(performance.now() * 0.006);
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = '#d94a38';
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    ctx.restore();
+  }
+
+  private punchRadialLight(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, strength: number) {
+    const r = snapWorldPx(radius);
+    ctx.globalAlpha = Math.max(0, Math.min(1, strength));
+    ctx.drawImage(this.lightSprite, snapWorldPx(x) - r, snapWorldPx(y) - r, r * 2, r * 2);
+  }
+}

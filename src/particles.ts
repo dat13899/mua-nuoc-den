@@ -1,0 +1,603 @@
+import { MathUtils } from './math';
+import { LightningArc, BeamEffect, Vec2 } from './types';
+import { GameAssets } from './assets';
+import { drawPixelText, drawPixelLine, snapWorldPx } from './palette';
+
+export interface SpriteVfx {
+  x: number;
+  y: number;
+  size: number;
+  age: number;
+  duration: number;
+  kind: 'explosion' | 'cryo';
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  color: string;
+  alpha: number;
+  decay: number;
+  isDead: boolean;
+}
+
+export interface ShockwaveRing {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  color: string;
+  alpha: number;
+}
+
+export interface ShellCasing {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  spin: number;
+  life: number;
+  color: string;
+}
+
+export interface FloatingText {
+  id: number;
+  text: string;
+  x: number;
+  y: number;
+  vy: number;
+  alpha: number;
+  decay: number;
+  color: string;
+  fontSize: number;
+}
+
+export interface BloodDecal {
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  alpha: number;
+}
+
+export interface RagdollDebris {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  angularVel: number;
+  radius: number;
+  color: string;
+  secondaryColor: string;
+  kind: 'CORPSE' | 'LIMB' | 'ICE_SHARD';
+  life: number;
+  maxLife: number;
+  smearDist: number;
+}
+
+export class ParticleSystem {
+  particles: Particle[] = [];
+  shockwaves: ShockwaveRing[] = [];
+  lightningArcs: LightningArc[] = [];
+  beams: BeamEffect[] = [];
+  spriteVfx: SpriteVfx[] = [];
+  casings: ShellCasing[] = [];
+  floatingTexts: FloatingText[] = [];
+  bloodDecals: BloodDecal[] = [];
+  ragdolls: RagdollDebris[] = [];
+  maxDecals: number = 550;
+  maxCasings: number = 140;
+  maxRagdolls: number = 48;
+  private decalCanvas: HTMLCanvasElement | null = null;
+  private decalCtx: CanvasRenderingContext2D | null = null;
+
+  private nextTextId: number = 1;
+
+  constructor(worldWidth: number = 2400, worldHeight: number = 1800) {
+    if (typeof document !== 'undefined') {
+      const c = document.createElement('canvas');
+      c.width = worldWidth;
+      c.height = worldHeight;
+      const dctx = c.getContext('2d');
+      if (dctx) {
+        this.decalCanvas = c;
+        this.decalCtx = dctx;
+      }
+    }
+  }
+
+  update(dt: number) {
+    if (this.particles.length > 340) {
+      this.particles.splice(0, this.particles.length - 340);
+    }
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      const drag = Math.exp(-4.5 * dt);
+      p.vx *= drag;
+      p.vy *= drag;
+      p.alpha -= p.decay * dt;
+      if (p.alpha <= 0) this.particles.splice(i, 1);
+    }
+
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const s = this.shockwaves[i];
+      s.radius = MathUtils.lerp(s.radius, s.maxRadius, 1 - Math.exp(-12 * dt));
+      s.alpha -= dt * 2.8;
+      if (s.alpha <= 0) this.shockwaves.splice(i, 1);
+    }
+
+    for (let i = this.lightningArcs.length - 1; i >= 0; i--) {
+      this.lightningArcs[i].alpha -= dt * 5.2;
+      if (this.lightningArcs[i].alpha <= 0) this.lightningArcs.splice(i, 1);
+    }
+
+    for (let i = this.beams.length - 1; i >= 0; i--) {
+      this.beams[i].alpha -= dt * 4.5;
+      if (this.beams[i].alpha <= 0) this.beams.splice(i, 1);
+    }
+
+    for (let i = this.spriteVfx.length - 1; i >= 0; i--) {
+      this.spriteVfx[i].age += dt;
+      if (this.spriteVfx[i].age >= this.spriteVfx[i].duration) {
+        this.spriteVfx.splice(i, 1);
+      }
+    }
+
+    for (let i = this.casings.length - 1; i >= 0; i--) {
+      const c = this.casings[i];
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      const drag = Math.exp(-9 * dt);
+      c.vx *= drag;
+      c.vy *= drag;
+      c.angle += c.spin * dt;
+      c.spin *= drag;
+      c.life -= dt;
+      if (c.life <= 0) this.casings.splice(i, 1);
+    }
+
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const t = this.floatingTexts[i];
+      t.y += t.vy * dt;
+      t.alpha -= t.decay * dt;
+      if (t.alpha <= 0) this.floatingTexts.splice(i, 1);
+    }
+
+    for (let i = this.ragdolls.length - 1; i >= 0; i--) {
+      const r = this.ragdolls[i];
+      r.life -= dt;
+      if (r.life <= 0) {
+        this.ragdolls.splice(i, 1);
+        continue;
+      }
+      const prevX = r.x;
+      const prevY = r.y;
+      r.x += r.vx * dt;
+      r.y += r.vy * dt;
+
+      // Perimeter wall bounce (2400x1800 safe margin 45px)
+      if (r.x < 45) {
+        r.x = 45;
+        r.vx = Math.abs(r.vx) * 0.55;
+      } else if (r.x > 2355) {
+        r.x = 2355;
+        r.vx = -Math.abs(r.vx) * 0.55;
+      }
+      if (r.y < 45) {
+        r.y = 45;
+        r.vy = Math.abs(r.vy) * 0.55;
+      } else if (r.y > 1755) {
+        r.y = 1755;
+        r.vy = -Math.abs(r.vy) * 0.55;
+      }
+
+      const speed = Math.hypot(r.vx, r.vy);
+      if (speed > 45 && r.kind !== 'ICE_SHARD') {
+        r.smearDist += speed * dt;
+        if (r.smearDist >= 11) {
+          r.smearDist = 0;
+          if (this.decalCtx) {
+            this.decalCtx.save();
+            this.decalCtx.globalAlpha = 0.42;
+            this.decalCtx.strokeStyle = r.secondaryColor;
+            this.decalCtx.lineWidth = r.kind === 'CORPSE' ? r.radius * 0.9 : r.radius * 0.55;
+            this.decalCtx.lineCap = 'round';
+            this.decalCtx.beginPath();
+            this.decalCtx.moveTo(prevX, prevY);
+            this.decalCtx.lineTo(r.x, r.y);
+            this.decalCtx.stroke();
+            this.decalCtx.restore();
+          }
+        }
+      }
+
+      const drag = Math.exp(-5.4 * dt);
+      r.vx *= drag;
+      r.vy *= drag;
+      r.angle += r.angularVel * dt;
+      r.angularVel *= drag;
+    }
+  }
+
+  spawnRagdollExplosion(
+    x: number,
+    y: number,
+    hitAngle: number,
+    force: number,
+    bodyColor: string,
+    isFrozen: boolean = false,
+    isToxic: boolean = false,
+    lowGravity: boolean = false
+  ) {
+    const bloodColor = isFrozen ? '#7dd3fc' : isToxic ? '#365314' : '#650d15';
+    const gravBoost = lowGravity ? 1.85 : 1.0;
+
+    if (this.ragdolls.length >= this.maxRagdolls) {
+      this.ragdolls.splice(0, 3);
+    }
+
+    // Main sliding corpse/torso
+    const baseSpeed = Math.min(720, Math.max(190, force)) * gravBoost;
+    this.ragdolls.push({
+      x,
+      y,
+      vx: Math.cos(hitAngle) * baseSpeed,
+      vy: Math.sin(hitAngle) * baseSpeed,
+      angle: hitAngle,
+      angularVel: MathUtils.randomRange(-14, 14),
+      radius: 10,
+      color: isFrozen ? '#38bdf8' : bodyColor,
+      secondaryColor: bloodColor,
+      kind: isFrozen ? 'ICE_SHARD' : 'CORPSE',
+      life: lowGravity ? 3.2 : 2.1,
+      maxLife: lowGravity ? 3.2 : 2.1,
+      smearDist: 0,
+    });
+
+    // Severed limbs / ice shards
+    const count = isFrozen ? 4 : 2;
+    for (let i = 0; i < count; i++) {
+      const a = hitAngle + MathUtils.randomRange(-1.1, 1.1);
+      const spd = baseSpeed * MathUtils.randomRange(0.75, 1.35);
+      this.ragdolls.push({
+        x: x + Math.cos(a) * 6,
+        y: y + Math.sin(a) * 6,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        angle: a,
+        angularVel: MathUtils.randomRange(-22, 22),
+        radius: isFrozen ? 5.5 : 4.8,
+        color: isFrozen ? '#bae6fd' : bodyColor,
+        secondaryColor: bloodColor,
+        kind: isFrozen ? 'ICE_SHARD' : 'LIMB',
+        life: 1.6,
+        maxLife: 1.6,
+        smearDist: 0,
+      });
+    }
+  }
+
+  spawnBeam(x1: number, y1: number, x2: number, y2: number, color: string = '#e879f9', width: number = 8) {
+    this.beams.push({ x1, y1, x2, y2, color, alpha: 1.0, width });
+  }
+
+  spawnCryoBurst(x: number, y: number, radius: number = 190) {
+    this.spriteVfx.push({ x, y, size: radius * 1.9, age: 0, duration: 0.64, kind: 'cryo' });
+    this.shockwaves.push({
+      x,
+      y,
+      radius: 16,
+      maxRadius: radius,
+      color: '#38bdf8',
+      alpha: 0.95,
+    });
+
+    const colors = ['#e0f2fe', '#7dd3fc', '#38bdf8', '#ffffff'];
+    for (let i = 0; i < 38; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = MathUtils.randomRange(70, 340);
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        radius: MathUtils.randomRange(3, 8),
+        color: colors[i % colors.length],
+        alpha: 1.0,
+        decay: MathUtils.randomRange(0.8, 1.8),
+        isDead: false,
+      });
+    }
+    this.addBloodDecal(x, y, radius * 0.6, 'rgba(56, 189, 248, 0.25)');
+  }
+
+  spawnLightningArc(x1: number, y1: number, x2: number, y2: number, color: string = '#22d3ee') {
+    const segments = 6;
+    const points: Vec2[] = [{ x: x1, y: y1 }];
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+
+    for (let i = 1; i < segments; i++) {
+      const t = i / segments;
+      const jitter = (Math.random() - 0.5) * Math.min(28, len * 0.22);
+      points.push({
+        x: x1 + dx * t + nx * jitter,
+        y: y1 + dy * t + ny * jitter,
+      });
+    }
+    points.push({ x: x2, y: y2 });
+    this.lightningArcs.push({ points, alpha: 1.0, color });
+  }
+
+  spawnShellCasing(x: number, y: number, gunAngle: number, color: string = '#eab308') {
+    const ejectAngle = gunAngle + Math.PI / 2 + MathUtils.randomRange(-0.4, 0.4);
+    const speed = MathUtils.randomRange(90, 170);
+    this.casings.push({
+      x,
+      y,
+      vx: Math.cos(ejectAngle) * speed,
+      vy: Math.sin(ejectAngle) * speed,
+      angle: Math.random() * Math.PI * 2,
+      spin: MathUtils.randomRange(-16, 16),
+      life: 6.0,
+      color,
+    });
+    if (this.casings.length > this.maxCasings) this.casings.shift();
+  }
+
+  spawnBloodSpurt(x: number, y: number, angle: number, count: number = 10, isGreen: boolean = false) {
+    const baseColor = isGreen ? '#22c55e' : '#dc2626';
+    const darkColor = isGreen ? '#15803d' : '#7f1d1d';
+
+    for (let i = 0; i < count; i++) {
+      const spread = (Math.random() - 0.5) * 1.1;
+      const speed = MathUtils.randomRange(70, 290);
+      const finalAngle = angle + spread;
+
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(finalAngle) * speed,
+        vy: Math.sin(finalAngle) * speed,
+        radius: MathUtils.randomRange(1.8, 4.5),
+        color: Math.random() > 0.45 ? baseColor : darkColor,
+        alpha: 1.0,
+        decay: MathUtils.randomRange(1.0, 2.0),
+        isDead: false,
+      });
+
+      if (Math.random() < 0.42) {
+        this.addBloodDecal(
+          x + Math.cos(finalAngle) * (speed * 0.11),
+          y + Math.sin(finalAngle) * (speed * 0.11),
+          MathUtils.randomRange(3.5, 9.5),
+          darkColor
+        );
+      }
+    }
+  }
+
+  addBloodDecal(x: number, y: number, radius: number, color: string) {
+    const alpha = MathUtils.randomRange(0.45, 0.78);
+    if (this.decalCtx) {
+      this.decalCtx.save();
+      this.decalCtx.globalAlpha = alpha;
+      this.decalCtx.fillStyle = color;
+      this.decalCtx.beginPath();
+      this.decalCtx.arc(x, y, radius, 0, Math.PI * 2);
+      this.decalCtx.fill();
+      this.decalCtx.restore();
+      return;
+    }
+    this.bloodDecals.push({ x, y, radius, color, alpha });
+    if (this.bloodDecals.length > this.maxDecals) this.bloodDecals.shift();
+  }
+
+  spawnExplosion(x: number, y: number, radius: number = 150, isToxic: boolean = false) {
+    this.spriteVfx.push({ x, y, size: radius * 1.95, age: 0, duration: 0.64, kind: 'explosion' });
+    this.shockwaves.push({
+      x,
+      y,
+      radius: 14,
+      maxRadius: radius,
+      color: isToxic ? '#4ade80' : '#fb923c',
+      alpha: 0.95,
+    });
+
+    const colors = isToxic
+      ? ['#4ade80', '#22c55e', '#bef264', '#ffffff']
+      : ['#f59e0b', '#ef4444', '#fde047', '#fb923c', '#ffffff'];
+
+    for (let i = 0; i < 42; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = MathUtils.randomRange(80, 420);
+      const color = colors[Math.floor(Math.random() * colors.length)];
+
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        radius: MathUtils.randomRange(4, 12),
+        color,
+        alpha: 1.0,
+        decay: MathUtils.randomRange(1.3, 2.6),
+        isDead: false,
+      });
+    }
+
+    for (let i = 0; i < 18; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = MathUtils.randomRange(25, 110);
+      this.particles.push({
+        x: x + Math.cos(angle) * 18,
+        y: y + Math.sin(angle) * 18,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        radius: MathUtils.randomRange(12, 26),
+        color: '#475569',
+        alpha: 0.65,
+        decay: MathUtils.randomRange(0.6, 1.1),
+        isDead: false,
+      });
+    }
+
+    this.addBloodDecal(x, y, radius * 0.55, isToxic ? 'rgba(20, 83, 45, 0.7)' : '#090d12');
+  }
+
+  spawnFloatingText(text: string, x: number, y: number, color: string = '#fbbf24', fontSize: number = 14) {
+    if (this.floatingTexts.length >= 42) this.floatingTexts.shift();
+    this.floatingTexts.push({
+      id: this.nextTextId++,
+      text,
+      x: x + MathUtils.randomRange(-10, 10),
+      y,
+      vy: -48,
+      alpha: 1.0,
+      decay: 1.45,
+      color,
+      fontSize,
+    });
+  }
+
+  renderDecals(ctx: CanvasRenderingContext2D, viewLeft?: number, viewTop?: number, viewW?: number, viewH?: number) {
+    if (this.decalCanvas) {
+      if (viewLeft !== undefined && viewTop !== undefined && viewW !== undefined && viewH !== undefined) {
+        const sx = Math.max(0, Math.floor(viewLeft));
+        const sy = Math.max(0, Math.floor(viewTop));
+        const sw = Math.min(this.decalCanvas.width - sx, Math.ceil(viewW + 4));
+        const sh = Math.min(this.decalCanvas.height - sy, Math.ceil(viewH + 4));
+        if (sw > 0 && sh > 0) {
+          ctx.drawImage(this.decalCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
+        }
+      } else {
+        ctx.drawImage(this.decalCanvas, 0, 0);
+      }
+    } else {
+      for (const decal of this.bloodDecals) {
+        ctx.save();
+        ctx.globalAlpha = decal.alpha;
+        ctx.fillStyle = decal.color;
+        ctx.beginPath();
+        ctx.arc(decal.x, decal.y, decal.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    for (const c of this.casings) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, c.life);
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.angle);
+      ctx.fillStyle = c.color;
+      ctx.fillRect(-3, -1.2, 6, 2.4);
+      ctx.restore();
+    }
+
+    for (let i = 0; i < this.ragdolls.length; i++) {
+      const r = this.ragdolls[i];
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, r.life / 0.65);
+      ctx.translate(r.x, r.y);
+      ctx.rotate(r.angle);
+      if (r.kind === 'ICE_SHARD') {
+        ctx.fillStyle = r.color;
+        ctx.beginPath();
+        ctx.moveTo(r.radius * 1.4, 0);
+        ctx.lineTo(-r.radius, -r.radius * 0.7);
+        ctx.lineTo(-r.radius, r.radius * 0.7);
+        ctx.closePath();
+        ctx.fill();
+      } else if (r.kind === 'CORPSE') {
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath();
+        ctx.ellipse(2, 3, r.radius * 1.15, r.radius * 0.85, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = r.color;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r.radius * 1.08, r.radius * 0.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = r.secondaryColor;
+        ctx.beginPath();
+        ctx.arc(4, 0, 4, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = r.color;
+        ctx.fillRect(-r.radius * 1.2, -2.5, r.radius * 2.4, 5);
+        ctx.fillStyle = r.secondaryColor;
+        ctx.fillRect(-r.radius * 1.2, -2.5, 4, 5);
+      }
+      ctx.restore();
+    }
+  }
+
+  renderParticles(ctx: CanvasRenderingContext2D, assets?: GameAssets) {
+    for (const v of this.spriteVfx) {
+      const sheet = v.kind === 'cryo' ? assets?.vfxSheets.cryo : assets?.vfxSheets.explosion;
+      const frame = Math.min(15, Math.floor((v.age / v.duration) * 16)); // 16 frames across 0.64s = 25 FPS!
+      if (sheet && GameAssets.isReady(sheet.img)) {
+        ctx.save();
+        ctx.translate(v.x, v.y);
+        GameAssets.drawSheetFrame(ctx, sheet, frame, v.size, v.size);
+        ctx.restore();
+      }
+    }
+
+    for (const b of this.beams) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, b.alpha);
+      drawPixelLine(ctx, b.x1, b.y1, b.x2, b.y2, b.color, 4);
+      drawPixelLine(ctx, b.x1, b.y1, b.x2, b.y2, '#ffffff', 2);
+      ctx.restore();
+    }
+
+    for (const s of this.shockwaves) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, s.alpha);
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 2;
+      const r = snapWorldPx(s.radius);
+      ctx.strokeRect(snapWorldPx(s.x) - r, snapWorldPx(s.y) - Math.round(r * 0.55), r * 2, Math.round(r * 1.1));
+      ctx.restore();
+    }
+
+    for (const arc of this.lightningArcs) {
+      if (arc.points.length < 2) continue;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, arc.alpha);
+      for (let i = 0; i < arc.points.length - 1; i++) {
+        drawPixelLine(ctx, arc.points[i].x, arc.points[i].y, arc.points[i + 1].x, arc.points[i + 1].y, arc.color, 2);
+      }
+      ctx.restore();
+    }
+
+    ctx.save();
+    for (let i = 0; i < this.particles.length; i++) {
+      const p = this.particles[i];
+      const sz = Math.max(2, snapWorldPx(p.radius * 2));
+      ctx.globalAlpha = Math.max(0, p.alpha);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(snapWorldPx(p.x - sz * 0.5), snapWorldPx(p.y - sz * 0.5), sz, sz);
+    }
+    ctx.restore();
+
+    ctx.save();
+    for (let i = 0; i < this.floatingTexts.length; i++) {
+      const t = this.floatingTexts[i];
+      ctx.globalAlpha = Math.max(0, t.alpha);
+      drawPixelText(ctx, t.text, snapWorldPx(t.x), snapWorldPx(t.y), t.color, 2, 'center', true);
+    }
+    ctx.restore();
+  }
+}
