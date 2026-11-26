@@ -249,6 +249,8 @@ export class Player {
     this.animClock += dt;
     this.barrelHeat = Math.max(0, this.barrelHeat - dt * 0.22 * this.coolMult);
     this.jamTimer = Math.max(0, this.jamTimer - dt);
+    if (this.wadeDepth > 4) this.soakT = 7;
+    else this.soakT = Math.max(0, this.soakT - dt);
     if (this.recoilOffset > 0) {
       this.recoilOffset = Math.max(0, this.recoilOffset - dt * 28);
     }
@@ -480,6 +482,8 @@ export class Player {
 
   /** World units of the body under water (tidal maps) */
   wadeDepth: number = 0;
+  /** Seconds the clothes stay soaked after leaving the water (darker trousers, dripping) */
+  soakT = 0;
   /** Paddling the xuồng ba lá over deep water */
   inSkiff: boolean = false;
 
@@ -795,6 +799,21 @@ export class Player {
         ctx.fillRect(cx, cy, 2, 4);
         ctx.fillRect(cx - 2, cy + 2, 6, 2);
       });
+      if (this.soakT > 0 && this.wadeDepth <= 0) {
+        // Soaked: trousers a shade darker, water still dripping off the hem and sleeves
+        const wet = Math.min(1, this.soakT / 3);
+        ctx.globalAlpha = 0.45 * wet;
+        ctx.fillStyle = '#0a1418';
+        ctx.fillRect(-8, -16, 16, 14);
+        ctx.globalAlpha = 1;
+        const t = performance.now() / 1000;
+        for (let i = 0; i < 3; i++) {
+          const k = (t * 1.6 + i * 0.37) % 1;
+          if (Math.random() > wet + 0.2) continue;
+          ctx.fillStyle = 'rgba(200, 230, 240, 0.85)';
+          ctx.fillRect([-8, 2, 8][i], [-14, -6, -20][i] + Math.round(k * 7) * 2, 2, 2);
+        }
+      }
       if (this.gear.jar > 0) {
         // A glass jar of fireflies on a string at the hip, blinking; dims as they tire out
         const live = Math.min(1, this.gear.jar / 20);

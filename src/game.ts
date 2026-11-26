@@ -3160,6 +3160,11 @@ export class Game {
       if (this.stepClock <= 0) {
         this.stepClock = 0.26;
         this.wildlife.step(this.player.x, this.player.y, this.player.wadeDepth > 0);
+        // Mud flats (or wet feet on any ground) take a footprint
+        if (this.player.wadeDepth <= 0 && (delta.elevationAt(this.player.x, this.player.y) < 0.5 || this.player.soakT > 0)) this.wildlife.footprint(this.player.x, this.player.y, false);
+        if (Math.hypot(this.dog.x - this.dog.prevX, this.dog.y - this.dog.prevY) > 2 && delta.depthAt(this.dog.x, this.dog.y) < 0.01 && delta.elevationAt(this.dog.x, this.dog.y) < 0.5) this.wildlife.footprint(this.dog.x, this.dog.y, true);
+        this.dog.prevX = this.dog.x;
+        this.dog.prevY = this.dog.y;
       }
     }
     this.driftTimer -= dt;
@@ -4872,6 +4877,7 @@ export class Game {
       ctx.fillRect(Math.round(a.x * 0.5) * 2 - 4, Math.round(a.y * 0.5) * 2 - h - 4, 8, 8);
     }
 
+    this.wildlife.renderPrints(ctx);
     for (const pd of this.paddies) {
       if (this.camera.isVisible(pd.x + pd.w / 2, pd.y + pd.h / 2, Math.max(pd.w, pd.h))) renderPaddy(ctx, pd, this.runClock, this.weather.wind, this.dayCycle.isNight);
     }

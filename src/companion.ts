@@ -12,6 +12,9 @@ export interface DogTarget {
 type DogState = 'FOLLOW' | 'CHASE' | 'POINT' | 'DAZED';
 
 export class Dog {
+  /** Where it was at the last footstep check (for paw prints) */
+  prevX = 0;
+  prevY = 0;
   x = 0;
   y = 0;
   private vx = 0;

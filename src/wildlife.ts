@@ -49,6 +49,9 @@ export class Wildlife {
   private puffs: Puff[] = [];
   /** Expanding rings on the water where something dropped in */
   private ripples: { x: number; y: number; t: number; big: boolean }[] = [];
+  /** Prints pressed into mud (or left by wet feet), fading over ~25 s */
+  private prints: { x: number; y: number; t: number; dog: boolean; side: number }[] = [];
+  private printSide = 1;
   private spawnT = 0;
 
   /** A few village hens that scratch around the yard by day and scatter when you run at them */
@@ -179,6 +182,7 @@ export class Wildlife {
   clear() {
     this.hyacinths = [];
     this.ripples.length = 0;
+    this.prints.length = 0;
     this.critters.length = 0;
     this.puffs.length = 0;
   }
@@ -188,6 +192,34 @@ export class Wildlife {
     if (this.ripples.length < 30) this.ripples.push({ x, y, t: 0, big });
     if (!big && this.puffs.length > 70) return;
     for (let i = 0; i < (big ? 8 : 3); i++) this.puffs.push({ x: x + (Math.random() - 0.5) * (big ? 24 : 8), y: y + 2, t: Math.random() * 0.1, wet: true, vx: (Math.random() - 0.5) * (big ? 90 : 50) });
+  }
+
+  /** Leave a print; the caller decides whether the ground takes one */
+  footprint(x: number, y: number, dog: boolean) {
+    this.printSide *= -1;
+    this.prints.push({ x: x + this.printSide * (dog ? 3 : 4), y: y + 2, t: 0, dog, side: this.printSide });
+    if (this.prints.length > 140) this.prints.shift();
+  }
+
+  /** Drawn on the ground layer, under everything that stands */
+  renderPrints(ctx: CanvasRenderingContext2D) {
+    for (const p of this.prints) {
+      const a = Math.max(0, 1 - p.t / 25) * 0.4;
+      if (a <= 0) continue;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#2a1c10';
+      const x = Math.round(p.x / 2) * 2;
+      const y = Math.round(p.y / 2) * 2;
+      if (p.dog) {
+        ctx.fillRect(x, y, 2, 2);
+        ctx.fillRect(x - 2, y - 2, 2, 2);
+        ctx.fillRect(x + 2, y - 2, 2, 2);
+      } else {
+        ctx.fillRect(x - 2, y - 2, 4, 4);
+        ctx.fillRect(x - 2, y - 6, 4, 2);
+      }
+    }
+    ctx.globalAlpha = 1;
   }
 
   /** A footstep: dust on land, spray in water */
@@ -245,6 +277,8 @@ export class Wildlife {
     }
     this.puffs = this.puffs.filter((p) => p.t < 0.45);
     for (const r of this.ripples) r.t += dt;
+    for (const p of this.prints) p.t += dt;
+    if (this.prints.length && this.prints[0].t > 25) this.prints.shift();
     this.ripples = this.ripples.filter((r) => r.t < (r.big ? 1.2 : 0.7));
   }
 
