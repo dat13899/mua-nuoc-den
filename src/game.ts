@@ -50,6 +50,7 @@ import { Village, BLUEPRINTS, BUILD_ORDER, RES_ORDER, RES_NAME, CHARMS, CHARM_OR
 import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { Wildlife } from './wildlife';
+import { placeNests, renderNest, type Nest } from './nests';
 
 type Vow = 'LIEU_MANG' | 'CUNG_SONG' | 'CANH_CHUNG' | 'DOT_DONG';
 const VOWS: Record<Vow, { name: string; desc: string; tag: string }> = {
@@ -134,6 +135,8 @@ export class Game {
   /** Nỗi Sợ, 0..100: rises in the dark, falls in light, by day and near Mực; high fear shakes your aim and shows things */
   fear = 0;
   private ghosts: { x: number; y: number; t: number; life: number }[] = [];
+  /** Sleeping Người Chìm nests guarding chests out on the mud flats */
+  private nests: Nest[] = [];
   private whisperT = 0;
   /** Heartbeat clock while Út Bóng holds her breath */
   private heartbeatTimer = 0;
@@ -883,6 +886,7 @@ export class Game {
       this.village.generate(delta, seed, (x, y) => this.placeFree(x, y, 30));
       this.dog.placeAt(delta.village.x, delta.village.y + 40);
       this.wildlife.placeHens(delta.village.x, delta.village.y + 60, 5);
+      this.nests = placeNests(3, seed + 99, delta.worldW, delta.worldH, delta.village, (x, y) => delta.elevationAt(x, y));
       this.dog.petToday = false;
       this.spawner.isIntermission = true;
       document.body.classList.add('river-hud');
@@ -1596,6 +1600,7 @@ export class Game {
       if (clicked) this.tryBuild();
     } else if (this.input.isMouseDown) {
       const shot = this.player.shoot();
+      if (shot && this.nests.length) this.alertNests(this.player.x, this.player.y, 340);
       if (shot) {
         if (shot.isRailgunShot) {
           this.fireRailgunBeam(shot.barrelPos.x, shot.barrelPos.y, this.player.aimAngle, shot.damage, shot.isCrit, shot.isAwakened);
@@ -2181,6 +2186,22 @@ export class Game {
       if (n.left <= 0) this.particles.spawnFloatingText('Hết rồi, mai quay lại', n.x, n.y - 22, '#94a3b8', 11);
       return true;
     }
+    const nest = this.nests.find((n) => !n.looted && Math.hypot(n.x - p.x, n.y - p.y) < 46);
+    if (nest) {
+      nest.looted = true;
+      const got: string[] = [];
+      for (let k = 0; k < 4; k++) {
+        const r = RES_ORDER[Math.floor(Math.random() * RES_ORDER.length)];
+        this.village.res[r]++;
+        got.push(RES_NAME[r].toLowerCase());
+      }
+      this.player.cash += 40;
+      this.sound.playPickup();
+      this.particles.spawnFloatingText(`Rương ổ: $40, ${got.join(', ')}`, nest.x, nest.y - 40, '#e8d07a', 13);
+      if (Math.random() < 0.45) this.giveCharm('Đáy rương có');
+      if (!nest.awake && Math.random() < 0.4) this.wakeNest(nest, 'Lạch cạch... cả ổ mở mắt!');
+      return true;
+    }
     const near = !this.dayCycle.isNight ? this.village.traps.find((t) => Math.hypot(t.x - p.x, t.y - p.y) < 40) : undefined;
     if (near) {
       const bp = BLUEPRINTS[near.kind as BuildKind];
@@ -2605,6 +2626,10 @@ export class Game {
 
   private updateFear(dt: number) {
     const p = this.player;
+    for (const n of this.nests) {
+      // Running right up to them is enough to stir them; walking is quiet
+      if (!n.awake && Math.hypot(n.x - p.x, n.y - p.y) < 70 && p.isDashing) this.wakeNest(n, 'Bước chân rầm rập đánh thức cả ổ!');
+    }
     const night = this.dayCycle.isNight;
     const lit = this.isInLanternLight(p.x, p.y) || this.parallax.campfires.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < 190);
     let rate: number;
@@ -2691,6 +2716,24 @@ export class Game {
     }
     ctx.globalAlpha = 1;
     this.wildlife.renderHens(ctx, this.dayCycle.isNight);
+  }
+
+  /** Noise (a gunshot, an explosion) wakes any sleeping nest within earshot */
+  private alertNests(x: number, y: number, radius: number) {
+    for (const n of this.nests) if (!n.awake && Math.hypot(n.x - x, n.y - y) < radius) this.wakeNest(n, 'Tiếng động đánh thức cả ổ Người Chìm!');
+  }
+
+  private wakeNest(n: Nest, why: string) {
+    n.awake = true;
+    for (let i = 0; i < n.sleepers; i++) {
+      const a = (i / n.sleepers) * Math.PI * 2 + n.seed;
+      const z = new Zombie(this.spawner.nextZombieId++, n.x + Math.cos(a) * 44, n.y + Math.sin(a) * 18, i === 0 ? ZombieType.TANK : i % 3 === 0 ? ZombieType.RUNNER : ZombieType.WALKER, 1);
+      z.emergeTimer = 0.6 + i * 0.1;
+      this.zombies.push(z);
+    }
+    this.sound.playBossRoar();
+    this.addShake(6, 0.3);
+    this.particles.spawnFloatingText(why, n.x, n.y - 60, '#ff8a7a', 14);
   }
 
   private explodeDrum(d: Drift) {
@@ -3657,6 +3700,7 @@ export class Game {
     allowPlayerSelfDamage: boolean = true,
     fromBarrel: boolean = false
   ) {
+    if (this.nests.length) this.alertNests(x, y, 420);
     this.sound.playExplosion();
     this.addShake(13, 0.35);
     this.lighting.addFlash(x, y, radius * 2.2);
@@ -3979,8 +4023,13 @@ export class Game {
       for (const t of this.village.traps) if (this.camera.isVisible(t.x, t.y, 60)) this.depthQueue.push(t.kind === 'DEN' ? t.y : t.y - 20, 17, t);
       this.depthQueue.push(this.dog.y, 18, this.dog);
       for (const d of this.drifts) if (this.camera.isVisible(d.x, d.y, 40)) this.depthQueue.push(d.y, 19, d);
+      for (const n of this.nests) if (this.camera.isVisible(n.x, n.y, 80)) this.depthQueue.push(n.y, 20, n);
       const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
-      if (promptNode) {
+      const promptNest = !promptPoi ? this.nests.find((n) => !n.looted && Math.hypot(n.x - this.player.x, n.y - this.player.y) < 46) : undefined;
+      if (promptNest) {
+        const s = this.camera.worldToScreen(promptNest.x, promptNest.y - 50);
+        this.promptScreen = { label: promptNest.awake ? 'LỤC RƯƠNG' : 'LỤC RƯƠNG (khẽ thôi)', x: s.x, y: s.y };
+      } else if (promptNode) {
         const s = this.camera.worldToScreen(promptNode.x, promptNode.y - 58);
         this.promptScreen = { label: this.nodeVerb(promptNode), x: s.x, y: s.y };
       } else if (this.fishing) {
@@ -4061,6 +4110,11 @@ export class Game {
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
           break;
+        case 20: {
+          const n = item.ref as Nest;
+          renderNest(ctx, n, this.runClock, !n.looted && Math.hypot(n.x - this.player.x, n.y - this.player.y) < 46);
+          break;
+        }
         case 18: {
           const wade = deltaWorld ? deltaWorld.depthAt(this.dog.x, this.dog.y) : 0;
           this.dog.render(ctx, wade);
