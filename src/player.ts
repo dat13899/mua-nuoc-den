@@ -83,7 +83,7 @@ export class Player {
   ultimateCooldownTimer: number = 0;
   bulletTimeTimer: number = 0;
   /** What the player visibly carries (set by Game each frame on river maps) */
-  gear: { bamboo: boolean; oil: boolean; charms: string[] } = { bamboo: false, oil: false, charms: [] };
+  gear: { bamboo: boolean; oil: boolean; charms: string[]; jar: number } = { bamboo: false, oil: false, charms: [], jar: 0 };
 
   weapons: WeaponInstance[] = [];
   currentWeaponIndex: number = 0;
@@ -756,6 +756,22 @@ export class Player {
         ctx.fillRect(cx, cy, 2, 4);
         ctx.fillRect(cx - 2, cy + 2, 6, 2);
       });
+      if (this.gear.jar > 0) {
+        // A glass jar of fireflies on a string at the hip, blinking; dims as they tire out
+        const live = Math.min(1, this.gear.jar / 20);
+        ctx.fillStyle = '#1a2018';
+        ctx.fillRect(4, -24, 10, 12);
+        ctx.fillStyle = 'rgba(200, 230, 220, 0.35)';
+        ctx.fillRect(6, -22, 6, 8);
+        ctx.fillStyle = '#8a6a34';
+        ctx.fillRect(4, -26, 10, 2);
+        const t = performance.now() / 1000;
+        for (let i = 0; i < 3; i++) {
+          if (Math.sin(t * (3 + i) + i * 2) < 0.2 - live) continue;
+          ctx.fillStyle = '#e8ff8a';
+          ctx.fillRect(6 + ((i * 2) % 6), -20 + ((i * 3) % 6), 2, 2);
+        }
+      }
       if (this.hurtFlashTimer > 0 && pSheet) {
         const blink = Math.floor(this.hurtFlashTimer * 24) % 2 === 0;
         GameAssets.drawTint(ctx, pSheet, 'white', animFrame, sprW, sprH, 2, blink ? 0.85 : 0.25);

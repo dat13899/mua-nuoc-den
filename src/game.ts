@@ -143,6 +143,8 @@ export class Game {
   private serpent: Serpent | null = null;
   /** Lờ traps in the shallows and câu cắm rods on the banks */
   private gear: Gear[] = [];
+  /** Seconds of light left in the firefly jar (caught on night meadows with E) */
+  private jarT = 0;
   /** Crouched in a thicket at night, unlit and quiet: the drowned lose you and search where they last saw you */
   hidden = false;
   /** Seconds until you can hide again after making noise (gunfire, dashing) */
@@ -891,6 +893,7 @@ export class Game {
     this.coconuts = [];
     this.serpent = null;
     this.gear = [];
+    this.jarT = 0;
     this.palmNuts.clear();
     this.vow = null;
     this.vowHpTaken = 0;
@@ -2276,6 +2279,13 @@ export class Game {
       this.sound.playReload();
       return true;
     }
+    // Night meadow, nothing else to do here: cup your hands and fill a jar with fireflies
+    if (this.dayCycle.isNight && this.jarT <= 0 && (this.dog.petToday || Math.hypot(this.dog.x - p.x, this.dog.y - p.y) >= 56) && this.terrain.delta.elevationAt(p.x, p.y) > 0.55) {
+      this.jarT = 90;
+      this.sound.playPickup();
+      this.particles.spawnFloatingText('Bắt được hũ đom đóm: sáng, đỡ sợ, mà hết núp được', p.x, p.y - 60, '#d8f08a', 11);
+      return true;
+    }
     if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 56) {
       this.fear = Math.max(0, this.fear - 30);
       if (this.dog.pet()) {
@@ -2927,7 +2937,9 @@ export class Game {
       if (!n.awake && Math.hypot(n.x - p.x, n.y - p.y) < 70 && p.isDashing) this.wakeNest(n, 'Bước chân rầm rập đánh thức cả ổ!');
     }
     const night = this.dayCycle.isNight;
-    const lit = this.isInLanternLight(p.x, p.y) || this.parallax.campfires.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < 190);
+    this.jarT = Math.max(0, this.jarT - dt);
+    this.player.gear.jar = this.jarT;
+    const lit = this.jarT > 0 || this.isInLanternLight(p.x, p.y) || this.parallax.campfires.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < 190);
     // Hiding: thick cover, no light on you, no noise lately. A lightning flash lights you up too.
     if (p.isDashing) this.noiseT = Math.max(this.noiseT, 1.2);
     this.noiseT = Math.max(0, this.noiseT - dt);
@@ -4397,6 +4409,9 @@ export class Game {
       } else if (!promptPoi && !this.dog.petToday && Math.hypot(this.dog.x - this.player.x, this.dog.y - this.player.y) < 56) {
         const s = this.camera.worldToScreen(this.dog.x, this.dog.y - 40);
         this.promptScreen = { label: 'VUỐT VE MỰC', x: s.x, y: s.y };
+      } else if (!promptPoi && this.dayCycle.isNight && this.jarT <= 0 && this.terrain.delta!.elevationAt(this.player.x, this.player.y) > 0.55) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'BẮT ĐOM ĐÓM', x: s.x, y: s.y };
       }
     }
     this.depthQueue.sortAndIterate((item) => {
@@ -4559,7 +4574,7 @@ export class Game {
       this.zombies,
       this.bullets,
       this.getActiveBoss() !== null,
-      this.lightPoints,
+      this.jarT > 0 ? [...this.lightPoints, { x: this.player.x, y: this.player.y - 10 }] : this.lightPoints,
       this.terrain.isNight ? this.windowLights : []
     );
 
