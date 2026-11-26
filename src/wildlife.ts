@@ -45,7 +45,9 @@ export interface Hyacinth {
 export class Wildlife {
   private critters: Critter[] = [];
   hyacinths: Hyacinth[] = [];
-  private hens: Hen[] = [];
+  hens: Hen[] = [];
+  /** Eggs laid at dawn by the hens still alive; walk over one to eat it */
+  eggs: { x: number; y: number }[] = [];
   private puffs: Puff[] = [];
   /** Expanding rings on the water where something dropped in */
   private ripples: { x: number; y: number; t: number; big: boolean }[] = [];
@@ -64,9 +66,32 @@ export class Wildlife {
     }
   }
 
+  /** Dawn: every hen still alive lays an egg where she roosted */
+  layEggs() {
+    for (const h of this.hens) if (this.eggs.length < 12) this.eggs.push({ x: h.hx + (Math.random() - 0.5) * 20, y: h.hy + 6 });
+  }
+
+  /** A drowned one caught a hen: feathers everywhere */
+  killHen(h: Hen) {
+    const i = this.hens.indexOf(h);
+    if (i < 0) return;
+    this.hens.splice(i, 1);
+    for (let k = 0; k < 8; k++) this.puffs.push({ x: h.x + (Math.random() - 0.5) * 16, y: h.y - 6, t: Math.random() * 0.1, wet: false, vx: (Math.random() - 0.5) * 80 });
+  }
+
   updateHens(dt: number, px: number, py: number, night: boolean) {
     for (const h of this.hens) {
-      if (night) continue;
+      if (night) {
+        // Roost: walk back home and sit
+        const dx = h.hx - h.x;
+        const dy = h.hy - h.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 3) {
+          h.x += (dx / d) * 40 * dt;
+          h.y += (dy / d) * 40 * dt;
+        }
+        continue;
+      }
       const dp = Math.hypot(px - h.x, py - h.y);
       if (dp < 60) {
         h.tx = h.x + ((h.x - px) / (dp || 1)) * 90;
@@ -95,7 +120,30 @@ export class Wildlife {
   }
 
   renderHens(ctx: CanvasRenderingContext2D, night: boolean) {
-    if (night) return;
+    for (const e of this.eggs) {
+      const x = Math.round(e.x / 2) * 2;
+      const y = Math.round(e.y / 2) * 2;
+      ctx.fillStyle = 'rgba(10, 14, 8, 0.3)';
+      ctx.fillRect(x - 2, y, 6, 2);
+      ctx.fillStyle = '#f0e8d8';
+      ctx.fillRect(x - 2, y - 4, 4, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x - 2, y - 4, 2, 2);
+    }
+    if (night) {
+      // Roosting: a fluffed-up lump with the head tucked in
+      for (const h of this.hens) {
+        const x = Math.round(h.x * 0.5) * 2;
+        const y = Math.round(h.y * 0.5) * 2;
+        ctx.fillStyle = 'rgba(10, 14, 8, 0.3)';
+        ctx.fillRect(x - 6, y, 12, 2);
+        ctx.fillStyle = h.brown ? '#5a3018' : '#a8a294';
+        ctx.fillRect(x - 6, y - 8, 12, 8);
+        ctx.fillStyle = '#a82a1e';
+        ctx.fillRect(x + 2, y - 10, 4, 2);
+      }
+      return;
+    }
     for (const h of this.hens) {
       const x = Math.round(h.x * 0.5) * 2;
       const y = Math.round(h.y * 0.5) * 2;
@@ -182,6 +230,7 @@ export class Wildlife {
   clear() {
     this.hyacinths = [];
     this.ripples.length = 0;
+    this.eggs.length = 0;
     this.prints.length = 0;
     this.critters.length = 0;
     this.puffs.length = 0;

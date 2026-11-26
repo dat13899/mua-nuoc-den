@@ -547,6 +547,7 @@ export class Game {
       this.stranger = null;
       this.village.regrow();
       for (const pd of this.paddies) pd.harvested = false;
+      this.wildlife.layEggs();
       this.dog.petToday = false;
       this.dawnRebuild();
       if (this.vowHpTaken > 0) {
@@ -3194,6 +3195,16 @@ export class Game {
     this.updateStranger(dt);
     this.updateMaDa(dt);
     this.updateHunger(dt);
+    {
+      const eggs = this.wildlife.eggs;
+      for (let i = eggs.length - 1; i >= 0; i--) {
+        if (Math.hypot(eggs[i].x - this.player.x, eggs[i].y - this.player.y) > 18) continue;
+        this.eat(20);
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Lượm trứng gà, luộc ăn · đỡ đói', eggs[i].x, eggs[i].y - 24, '#f0e8d8', 11);
+        eggs.splice(i, 1);
+      }
+    }
     this.updateFlood(dt);
     if (this.player.isDashing && this.player.attachments.has('BAYONET')) {
       for (const z of this.zombieGrid.queryInto(this.player.x, this.player.y, 40, this.scratchTrap)) {
@@ -3953,6 +3964,7 @@ export class Game {
 
       let seekDir: { x: number; y: number };
       let crow: Trap | null = null;
+      let hen: (typeof this.wildlife.hens)[number] | undefined;
       if (scarecrows.length && z.type !== ZombieType.BOSS && distToPlayer > 90) {
         let bd = 300 * 300;
         for (const s of scarecrows) {
@@ -3973,6 +3985,14 @@ export class Game {
       } else if (hasLure && z.type !== ZombieType.BOSS && MathUtils.distance(z.x, z.y, lureX, lureY) < 520) {
         const dLure = MathUtils.distance(z.x, z.y, lureX, lureY) || 1;
         seekDir = { x: (lureX - z.x) / dLure, y: (lureY - z.y) / dLure };
+      } else if (this.dayCycle.isNight && distToPlayer > 160 && z.type !== ZombieType.BOSS && this.wildlife.hens.length && (hen = this.wildlife.hens.find((h) => Math.abs(h.x - z.x) < 150 && Math.abs(h.y - z.y) < 150))) {
+        const dh = Math.hypot(hen.x - z.x, hen.y - z.y) || 1;
+        seekDir = { x: (hen.x - z.x) / dh, y: (hen.y - z.y) / dh };
+        if (dh < 16) {
+          this.wildlife.killHen(hen);
+          z.stunTimer = Math.max(z.stunTimer, 3); // stops to feed
+          this.particles.spawnFloatingText('Người Chìm bắt mất một con gà!', hen.x, hen.y - 30, '#ff9a7a', 11);
+        }
       } else if (this.bellT > 0 && z.type !== ZombieType.BOSS && distToPlayer > 80 && Math.hypot(this.bellX - z.x, this.bellY - z.y) < 1100) {
         const db = Math.hypot(this.bellX - z.x, this.bellY - z.y) || 1;
         seekDir = db < 40 ? { x: 0, y: 0 } : { x: (this.bellX - z.x) / db, y: (this.bellY - z.y) / db };
