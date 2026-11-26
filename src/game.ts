@@ -132,6 +132,7 @@ export class Game {
   private vow: Vow | null = null;
   private vowHpTaken = 0;
   private lanternRefresh = 0;
+  private oilDripT = 0;
   /** Nỗi Sợ, 0..100: rises in the dark, falls in light, by day and near Mực; high fear shakes your aim and shows things */
   fear = 0;
   private ghosts: { x: number; y: number; t: number; life: number }[] = [];
@@ -2240,6 +2241,25 @@ export class Game {
     if (!delta) return;
     const t01 = this.dayCycle.time01;
     const night = t01 >= 0.52 && t01 < 0.95;
+    // Oil clings to whatever wades through a slick; set one alight and it drags a trail of fire
+    // behind it, which can torch the horde behind it or your own bamboo fences
+    this.oilDripT -= dt;
+    const drip = this.oilDripT <= 0;
+    if (drip) this.oilDripT = 0.35;
+    for (const z of this.zombies) {
+      if (z.isDead) continue;
+      if (z.oilTimer > 0) z.oilTimer -= dt;
+      if (!drip) continue;
+      const cell = this.chemistry.sampleAt(z.x, z.y);
+      if (cell.surface === CHEM_OIL) z.oilTimer = 8;
+      if (z.oilTimer > 0 && (z.isBurning || cell.onFire)) {
+        z.isBurning = true;
+        z.burnFlashTimer = Math.max(z.burnFlashTimer, 0.5);
+        z.takeDamage(6);
+        if (z.isDead) this.onZombieKilled(z);
+        else this.chemistry.igniteAt(z.x, z.y, 22, 2.2);
+      }
+    }
     const traps = this.village.traps;
     for (let i = traps.length - 1; i >= 0; i--) {
       const t = traps[i];

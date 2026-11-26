@@ -151,6 +151,8 @@ export class Zombie {
   trapSlow: number = 0;
   /** Seconds it stays soaked after leaving the water */
   wetTimer: number = 0;
+  /** Seconds it stays slick with oil after wading through a slick; a burning oily one drips fire */
+  oilTimer: number = 0;
 
   angle: number = 0;
   isDead: boolean = false;

@@ -659,8 +659,42 @@ export class Player {
         ctx.fillStyle = '#8a4a22';
         ctx.fillRect(-12, -22, 4, 2);
       }
+      // Each operator's signature kit, slung on the back (behind the body)
+      const r = (c: string, x: number, y: number, w: number, h: number) => {
+        ctx.fillStyle = c;
+        ctx.fillRect(x, y, w, h);
+      };
+      const opId = this.operator.id;
+      if (opId === 'VANGUARD' && !this.gear.bamboo) {
+        // Anh Tư: a boat oar across the back, blade up over the shoulder
+        for (let s = 0; s <= 44; s += 2) r(s % 16 === 0 ? '#3a2410' : '#9a6a34', -20 + Math.round(s * 0.35) * 2 * 0.5 * 2, -60 + s + sway, 2, 2);
+        r('#2a1a0c', -24, -70 + sway, 8, 14);
+        r('#b8844a', -22, -68 + sway, 4, 10);
+        r('#d8a868', -22, -68 + sway, 2, 10);
+      } else if (opId === 'PYRO') {
+        // Cô Ba: a clay fire-pot on a cord at the hip, embers breathing inside
+        const glow = Math.floor(performance.now() / 120) % 3;
+        r('#1a0e08', -20, -28, 10, 10);
+        r('#8a4a2a', -18, -26, 6, 6);
+        r(glow === 0 ? '#ffd27a' : glow === 1 ? '#ff9a3a' : '#e85a2a', -16, -28, 2, 2);
+        r('#c8b07a', -16, -34, 2, 6);
+      }
       // Each sheet pixel is 2 world units = 1 virtual pixel; the walk frames carry their own bob
       GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, sprW, sprH, 2);
+      if (opId === 'TECHNICIAN') {
+        // Chú Bảy: a canvas tool satchel at the hip, a wrench poking out
+        r('#1a1208', -16, -26, 12, 10);
+        r('#6a5a3a', -14, -24, 8, 6);
+        r('#8a7a52', -14, -24, 8, 2);
+        r('#b8bcc0', -8, -32, 2, 8);
+        r('#b8bcc0', -10, -34, 6, 2);
+      } else if (opId === 'PHANTOM') {
+        // Út Bóng: a sheathed dagger strapped to the thigh
+        r('#0e0a08', 2, -24, 6, 14);
+        r('#7a5a3a', 4, -22, 2, 10);
+        r('#e8e0d0', 2, -26, 6, 2);
+        r('#c83a2a', 4, -30, 2, 4);
+      }
       // Charms hang from the scarf knot on a string
       this.gear.charms.forEach((col, i) => {
         const cx = -8 + i * 6;
