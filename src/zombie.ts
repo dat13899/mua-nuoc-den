@@ -446,6 +446,49 @@ export class Zombie {
   /** Seconds left of rising out of the water after spawning */
   emergeTimer: number = 0;
 
+  /** A torn nón lá, a fishing net, river weed, an anchor chain or a cowrie string: one per body, by id */
+  private renderRelic(ctx: CanvasRenderingContext2D, drawH: number) {
+    // Sheets leave a few empty rows above the head
+    const top = -drawH + 8;
+    const sway = Math.round(Math.sin(this.animClock * 6) * 1) * 2;
+    const r = (c: string, x: number, y: number, w: number, h: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(x, y, w, h);
+    };
+    switch (this.id % 7) {
+      case 2: // nón lá, split down one side, tied on with a rotten strap
+        r('#2a2214', -14, top + 2, 28, 4);
+        r('#c8b07a', -12, top + 2, 24, 2);
+        r('#a88a52', -8, top, 16, 2);
+        r('#d8c890', -4, top - 2, 8, 2);
+        r('#2a2214', 4, top, 2, 6);
+        r('#5a4a2a', -10, top + 6, 2, 8);
+        break;
+      case 3: // a fishing net draped over head and shoulders
+        for (let y = 0; y < 18; y += 4) for (let x = -12; x < 12; x += 4) r('rgba(210, 200, 170, 0.75)', x + ((y / 4) % 2) * 2, top + 6 + y, 2, 2);
+        r('#c8a860', 10, top + 22 + sway, 4, 4); // a float still knotted to it
+        break;
+      case 4: // river weed hanging off the head and arms, dripping
+        r('#2e5a24', -10, top + 4, 4, 16 + sway);
+        r('#4a7a2e', -6, top + 2, 2, 12);
+        r('#2e5a24', 8, top + 10, 4, 14 - sway);
+        r('#6a9a3a', 8, top + 10, 2, 4);
+        r('rgba(200, 230, 240, 0.7)', -10, top + 22 + ((Math.floor(this.animClock * 5) % 3) * 2), 2, 2);
+        break;
+      case 5: { // a rusted anchor chain dragging from the waist
+        const y0 = top + Math.round(drawH * 0.55);
+        for (let i = 0; i < 6; i++) r(i % 2 ? '#5a4a3a' : '#8a5a3a', -14 - i * 4, y0 + i * 2 + (i > 3 ? sway : 0), 4, 2);
+        r('#3a3028', -38, y0 + 10, 8, 4);
+        r('#3a3028', -36, y0 + 6, 2, 8);
+        break;
+      }
+      case 6: // a string of cowries and a little brass bell round the neck
+        for (let i = 0; i < 5; i++) r('#e8e0c8', -8 + i * 4, top + 18 + (i === 2 ? 2 : i % 2), 2, 2);
+        r('#c8a040', -2, top + 22, 4, 4);
+        break;
+    }
+  }
+
   render(
     ctx: CanvasRenderingContext2D,
     playerPos?: { x: number; y: number },
@@ -574,6 +617,8 @@ export class Zombie {
       else if (this.isBurning) GameAssets.drawTint(ctx, pSheet, 'fire', frame, drawW, drawH, 2, 0.35 + 0.15 * Math.sin(this.animClock * 20));
       if (this.hurtFlashTimer > 0) GameAssets.drawTint(ctx, pSheet, 'white', frame, drawW, drawH, 2, 0.85);
     }
+    // What each drowned one was wearing when the river took it (hidden under hit flashes)
+    if (hasSheet && this.type !== ZombieType.BOSS && this.hurtFlashTimer <= 0) this.renderRelic(ctx, drawH);
     ctx.restore();
     // Adapted Người Chìm wear their adaptation: soaked (fire), mud-caked (shock), bark-plated (blast), silt-armoured (lead)
     if (this.adaptation !== 'NONE') {
