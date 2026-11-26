@@ -175,9 +175,9 @@ export class WaveSpawner {
       // River nights: a bigger first horde (playtest: night 1 was too safe at the village fire)
       // Bot playtests (aim error, reaction delay): nights 1-2 cost nothing while night 3 killed, so the early
       // nights get bigger, tighter hordes and night 3 eases off a little for an even climb
-      const mult = this.currentWave === 1 ? 1.9 : this.currentWave === 2 ? 1.5 : 1.05;
+      const mult = this.currentWave === 1 ? 2.3 : this.currentWave === 2 ? 1.5 : 1.05;
       this.totalZombiesInWave = Math.round(this.totalZombiesInWave * mult);
-      this.spawnInterval = Math.max(0.22, (this.currentWave <= 2 ? 55 : 70) / this.totalZombiesInWave);
+      this.spawnInterval = Math.max(0.22, (this.currentWave === 1 ? 45 : this.currentWave === 2 ? 55 : 70) / this.totalZombiesInWave);
     }
     this.zombiesRemainingToSpawn = this.totalZombiesInWave;
     this.spawnTimer = 0.25;
@@ -303,7 +303,7 @@ export class WaveSpawner {
 
     if (this.currentWave === 1) {
       // Night 1 on the river already has a few fast waders so the first night bites a little
-      type = roll < (this.nightMode ? 0.22 : this.difficulty !== 'STANDARD' ? 0.18 : 0) ? ZombieType.RUNNER : ZombieType.WALKER;
+      type = roll < (this.nightMode ? 0.32 : this.difficulty !== 'STANDARD' ? 0.18 : 0) ? ZombieType.RUNNER : ZombieType.WALKER;
     } else if (this.currentWave === 2) {
       if (this.nightMode && roll < 0.06) type = ZombieType.TANK;
       else if (roll < 0.14) type = ZombieType.STALKER;
