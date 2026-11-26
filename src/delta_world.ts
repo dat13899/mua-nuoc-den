@@ -173,6 +173,25 @@ export class DeltaWorld {
   floodBoost: number = 0;
   /** Extra water level from a flash flood (negative while the river drains before the wave) */
   surge: number = 0;
+  /** Sluice floods: water raised locally around an open cống, falling off toward the edge of the zone */
+  floodZones: { x: number; y: number; r: number; amount: number; level: number }[] = [];
+  /** Force the water mask to redraw (a flood zone changed) */
+  waterDirty = false;
+
+  /** Extra water level a sluice flood adds here */
+  floodBoost2(x: number, y: number): number {
+    let b = 0;
+    for (const z of this.floodZones) {
+      if (z.amount <= 0 || z.level <= this.waterLine) continue;
+      const dx = x - z.x;
+      const dy = (y - z.y) * 1.3;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= z.r * z.r) continue;
+      const k = 1 - Math.sqrt(d2) / z.r;
+      b = Math.max(b, (z.level - this.waterLine) * z.amount * Math.min(1, k * 2.2));
+    }
+    return b;
+  }
 
   readonly layout: ChapterLayout;
   pois: DeltaPoi[] = [];
@@ -256,7 +275,7 @@ export class DeltaWorld {
 
   /** Water depth (0 when dry) at a world point. */
   depthAt(x: number, y: number): number {
-    return Math.max(0, this.waterLine - this.elevationAt(x, y));
+    return Math.max(0, this.waterLine + (this.floodZones.length ? this.floodBoost2(x, y) : 0) - this.elevationAt(x, y));
   }
 
   isWet(x: number, y: number): boolean {
@@ -654,7 +673,7 @@ export class DeltaWorld {
 
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        const d = line - this.elevationAt(x * WATER_RES, y * WATER_RES);
+        const d = line + (this.floodZones.length ? this.floodBoost2(x * WATER_RES, y * WATER_RES) : 0) - this.elevationAt(x * WATER_RES, y * WATER_RES);
         const b = BAYER4[(y & 3) * 4 + (x & 3)];
         let c = 0;
         if (d > 0) {
@@ -682,7 +701,10 @@ export class DeltaWorld {
 
   /** Draws the tide water in world space (call with the camera transform applied). */
   renderWater(ctx: CanvasRenderingContext2D, vLeft: number, vTop: number, vW: number, vH: number, time: number) {
-    if (!this.waterCanvas || Math.abs(this.waterDrawnLine - this.waterLine) > 0.0025) this.rebuildWater();
+    if (!this.waterCanvas || this.waterDirty || Math.abs(this.waterDrawnLine - this.waterLine) > 0.0025) {
+      this.waterDirty = false;
+      this.rebuildWater();
+    }
     if (!this.waterCanvas) return;
     ctx.save();
     ctx.imageSmoothingEnabled = false;

@@ -51,6 +51,7 @@ import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
 import { Serpent } from './serpent';
+import { placeSluices, updateSluices, renderSluice, type Sluice } from './sluice';
 import { placeTombs, renderTomb, type Tomb } from './tombs';
 import { spawnBoat, updateBoats, renderBoat, type Boat } from './boats';
 import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
@@ -164,6 +165,9 @@ export class Game {
   private tombs: Tomb[] = [];
   /** Night number the ancestors are watching over (-1 none) */
   private blessedNight = -1;
+  /** Cống: sluice gates that flood the lowland around them when opened */
+  private sluices: Sluice[] = [];
+  private sluiceRedrawT = 0;
   /** Soft-drawn rain puddles (their cells live in the chemistry grid) */
   private puddles: { x: number; y: number; r: number; life: number; max: number; seed: number }[] = [];
   /**
@@ -960,6 +964,7 @@ export class Game {
     this.puddles = [];
     this.tombs = [];
     this.blessedNight = -1;
+    this.sluices = [];
     this.floodAt = 0.28 + Math.random() * 0.12;
     this.palmNuts.clear();
     this.vow = null;
@@ -1005,6 +1010,9 @@ export class Game {
         delta.houses.some((hs) => x > hs.x - 60 && x < hs.x + hs.w + 60 && y > hs.y - 60 && y < hs.y + hs.h + 60) ||
         delta.palms.some((t) => Math.hypot(t.x - x, t.y - y) < 50) ||
         this.paddies.some((pd) => x > pd.x - 40 && x < pd.x + pd.w + 40 && y > pd.y - 40 && y < pd.y + pd.h + 70));
+      this.sluices = placeSluices(2, delta.worldW, delta.worldH, (x, y) => delta.elevationAt(x, y), (x, y) => delta.depthAt(x, y), (x, y) =>
+        Math.hypot(x - delta.village.x, y - delta.village.y) < 300 || delta.houses.some((hs) => x > hs.x - 60 && x < hs.x + hs.w + 60 && y > hs.y - 60 && y < hs.y + hs.h + 60));
+      delta.floodZones = this.sluices.map((s) => s.zone);
       this.gear = placeGear(delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y), (x, y) => Math.hypot(x - delta.village.x, y - delta.village.y) < 260 || this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 160));
       this.dog.petToday = false;
       this.spawner.isIntermission = true;
@@ -2307,6 +2315,14 @@ export class Game {
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
     const p = this.player;
+    const sluice = this.sluices.find((s) => Math.hypot(s.x - p.x, s.y - p.y) < 56);
+    if (sluice) {
+      sluice.open = !sluice.open;
+      this.sound.playReload();
+      this.addShake(3, 0.3);
+      this.particles.spawnFloatingText(sluice.open ? 'Quay mở cống · nước sông ào vô ruộng' : 'Đóng cống · nước rút dần', sluice.x, sluice.y - 80, sluice.open ? '#9fd8e8' : '#c8b890', 12);
+      return true;
+    }
     const tomb = this.tombs.find((t) => Math.hypot(t.x - p.x, t.y - p.y) < 50);
     if (tomb) {
       if (this.dayCycle.isNight) this.particles.spawnFloatingText('Đêm hôm, để sáng mai hãy thắp nhang', tomb.x, tomb.y - 60, '#c8b890', 11);
@@ -3239,6 +3255,15 @@ export class Game {
       }
     }
     this.updateFlood(dt);
+    if (this.sluices.length && updateSluices(this.sluices, dt)) {
+      // Redraw the water mask a few times a second while a sluice is filling or draining
+      this.sluiceRedrawT -= dt;
+      if (this.sluiceRedrawT <= 0) {
+        this.sluiceRedrawT = 0.4;
+        delta.waterDirty = true;
+        this.chemistry.applyTide((x, y) => delta.depthAt(x, y));
+      }
+    }
     for (const pd of this.puddles) pd.life -= dt;
     if (this.puddles.length && this.puddles[0].life <= 0) this.puddles = this.puddles.filter((pd) => pd.life > 0);
     // Rain pools in the hollows: puddles are real water cells, so they carry shock, douse fire and
@@ -4985,13 +5010,18 @@ export class Game {
       if (this.stranger && this.camera.isVisible(this.stranger.x, this.stranger.y, 60)) this.depthQueue.push(this.stranger.y, 23, this.stranger);
       for (const b of this.boats) if (this.camera.isVisible(b.x, b.y, 80)) this.depthQueue.push(b.y, 24, b);
       for (const t of this.tombs) if (this.camera.isVisible(t.x, t.y, 70)) this.depthQueue.push(t.y, 25, t);
+      for (const s of this.sluices) if (this.camera.isVisible(s.x, s.y, 80)) this.depthQueue.push(s.y, 26, s);
       const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
       const promptPaddy = !promptPoi && !this.dayCycle.isNight ? paddyAt(this.paddies, this.player.x, this.player.y) : null;
       const promptGear = !promptPoi ? this.gear.find((x) => Math.hypot(x.x - this.player.x, x.y - this.player.y) < 44) : undefined;
       const promptNest = !promptPoi && !promptGear ? this.nests.find((n) => !n.looted && Math.hypot(n.x - this.player.x, n.y - this.player.y) < 46) : undefined;
       const promptTomb = !promptPoi && !this.dayCycle.isNight ? this.tombs.find((t) => t.tendedDay !== this.nightNumber && Math.hypot(t.x - this.player.x, t.y - this.player.y) < 50) : undefined;
       const promptVendor = this.boats.find((b) => b.vendor && !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190);
-      if (promptTomb) {
+      const promptSluice = !promptPoi ? this.sluices.find((s) => Math.hypot(s.x - this.player.x, s.y - this.player.y) < 56) : undefined;
+      if (promptSluice) {
+        const s = this.camera.worldToScreen(promptSluice.x, promptSluice.y - 84);
+        this.promptScreen = { label: promptSluice.open ? 'ĐÓNG CỐNG' : 'MỞ CỐNG (xả nước vô)', x: s.x, y: s.y };
+      } else if (promptTomb) {
         const s = this.camera.worldToScreen(promptTomb.x, promptTomb.y - 70);
         this.promptScreen = { label: 'THẮP NHANG (1 dừa)', x: s.x, y: s.y };
       } else if (promptVendor) {
@@ -5095,6 +5125,11 @@ export class Game {
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
           break;
+        case 26: {
+          const s = item.ref as Sluice;
+          renderSluice(ctx, s, this.runClock, Math.hypot(s.x - this.player.x, s.y - this.player.y) < 56);
+          break;
+        }
         case 25: {
           const t = item.ref as Tomb;
           const tended = t.tendedDay === this.nightNumber || (this.dayCycle.isNight && t.tendedDay === this.nightNumber - 1);
