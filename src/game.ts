@@ -5360,7 +5360,37 @@ export class Game {
 
     // Time-of-day colour grade (before lighting so lamps stay warm; works for both the WebGL and 2D presentation paths)
     const sky = this.dayCycle.state;
-    if (sky.gradeR + sky.gradeG + sky.gradeB < 762) {
+    // Cloud shadows sliding over land, water and everyone on it by day, with the wind
+    if (this.terrain.delta) {
+      const day = this.daylight();
+      if (day > 0.25) {
+        const d = this.terrain.delta;
+        const strength = 0.16 * day * (1 + this.weather.intensity * 1.2);
+        const drift = this.runClock * (14 + this.weather.wind * 30);
+        const span = d.worldW + 900;
+        this.camera.applyTransform(ctx);
+        ctx.fillStyle = `rgba(14, 20, 30, ${strength.toFixed(3)})`;
+        for (let i = 0; i < 9; i++) {
+          const cx = ((((i * 523.7) % span) + drift) % span) - 450;
+          const cy = 200 + ((i * 337.1) % (d.worldH - 300));
+          if (!this.camera.isVisible(cx, cy, 420)) continue;
+          // Each cloud is a few overlapping soft lobes, drawn as 2px rows so it stays pixel-crisp
+          for (let k = 0; k < 4; k++) {
+            const lx = cx + Math.sin(i * 3.1 + k * 1.7) * 120;
+            const ly = cy + Math.cos(i * 2.3 + k * 2.9) * 50;
+            const rx = 110 + ((i * 41 + k * 67) % 90);
+            const ry = Math.round(rx * 0.45);
+            for (let yy = -ry; yy <= ry; yy += 2) {
+              const f = 1 - (yy * yy) / (ry * ry);
+              const half = Math.round((rx * Math.sqrt(f)) / 2) * 2;
+              ctx.fillRect(Math.round((lx - half) / 2) * 2, Math.round((ly + yy) / 2) * 2, half * 2, 2);
+            }
+          }
+        }
+        this.camera.restoreTransform(ctx);
+      }
+    }
+        if (sky.gradeR + sky.gradeG + sky.gradeB < 762) {
       ctx.save();
       ctx.globalCompositeOperation = 'multiply';
       ctx.fillStyle = `rgb(${sky.gradeR}, ${sky.gradeG}, ${sky.gradeB})`;
