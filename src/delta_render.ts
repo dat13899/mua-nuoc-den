@@ -759,7 +759,7 @@ function drawBanana(ctx: CanvasRenderingContext2D, seed: number, sway: number) {
  * back home, each keeps busy at their own trade: the healer pounds herbs in a stone mortar,
  * the fisher mends a net on its frame, the lampwright pastes paper onto lanterns on a pole.
  */
-function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number, role: string, time: number, home: boolean) {
+export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number, role: string, time: number, home: boolean) {
   const r = (c: string, rx: number, ry: number, w: number, h: number) => {
     ctx.fillStyle = c;
     ctx.fillRect(x + rx, y + ry, w, h);
@@ -858,4 +858,41 @@ function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number, role:
     r(skin, 8, -34 - dab, 4, 4);
     r('#c8b07a', 10, -40 - dab, 2, 6);
   }
+}
+
+/**
+ * A stranger at the edge of the village at night, lantern held out, calling for help. A drowned one
+ * wearing a person's shape gives itself away to a careful eye: its lantern burns a sickly green and
+ * river water keeps dripping off it.
+ */
+export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, fake: boolean) {
+  drawVillager(ctx, x, y, 'FISHER', time, false);
+  const sw = Math.round(Math.sin(time * 2.2) * 1) * 2;
+  ctx.fillStyle = '#5a3f28';
+  ctx.fillRect(x - 12, y - 22, 2, 8);
+  ctx.fillStyle = '#14100c';
+  ctx.fillRect(x - 16 + sw, y - 16, 10, 12);
+  ctx.fillStyle = fake ? '#7ae0a0' : '#ffcf6a';
+  ctx.fillRect(x - 14 + sw, y - 14, 6, 8);
+  ctx.fillStyle = fake ? 'rgba(120, 230, 170, 0.18)' : 'rgba(255, 200, 110, 0.18)';
+  ctx.fillRect(x - 22 + sw, y - 20, 22, 18);
+  ctx.fillRect(x - 18 + sw, y - 26, 14, 30);
+  if (fake) {
+    const k = (time * 1.4) % 1;
+    ctx.fillStyle = 'rgba(190, 225, 235, 0.8)';
+    ctx.fillRect(x + 4, y - 12 + Math.round(k * 10) * 2, 2, 2);
+    ctx.fillRect(x - 6, y - 8 + Math.round(((k + 0.5) % 1) * 6) * 2, 2, 2);
+    ctx.fillStyle = 'rgba(40, 60, 60, 0.5)';
+    ctx.fillRect(x - 6, y, 14, 2);
+  }
+}
+
+/** After the night lighting: the stranger's lantern flame, so its colour still reads in the dark */
+export function drawStrangerGlow(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, fake: boolean) {
+  const sw = Math.round(Math.sin(time * 2.2) * 1) * 2;
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = fake ? '#7ae0a0' : '#ffcf6a';
+  ctx.fillRect(x - 20 + sw, y - 18, 18, 14);
+  ctx.globalAlpha = 1;
+  ctx.fillRect(x - 14 + sw, y - 14, 6, 8);
 }

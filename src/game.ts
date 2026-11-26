@@ -40,7 +40,7 @@ import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
 import { nextChapter, RiverMapId } from './delta_chapters';
-import { renderPoi, renderFireflies, renderBench, renderGauge } from './delta_render';
+import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow } from './delta_render';
 import { Atmosphere } from './atmosphere';
 import { Weather } from './weather';
 import { UltFx } from './ult_fx';
@@ -152,6 +152,8 @@ export class Game {
   /** Rice paddies on the high ground */
   private paddies: Paddy[] = [];
   private paddyFireT = 0;
+  /** Khách lạ: someone at the village edge in the dead of night begging to be let in. Maybe a person. */
+  private stranger: { x: number; y: number; fake: boolean; growlT: number; callT: number } | null = null;
   private bellT = 0;
   private bellX = 0;
   private bellY = 0;
@@ -504,6 +506,7 @@ export class Game {
         omen ? 6500 : 4200
       );
     }
+    if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
     if (crossed(0.75) && this.vow === 'DOT_DONG') this.burnTheFields();
     if (crossed(0.75)) {
       const digits = ['7', '7 · 3', '7 · 3 · 1'][Math.min(2, this.nightNumber - 1)];
@@ -521,6 +524,7 @@ export class Game {
       this.adaptHorde();
       this.nightEvent = 'NONE';
       if (this.serpent && this.serpent.state !== 'DEAD') this.serpent = null;
+      this.stranger = null;
       this.village.regrow();
       for (const pd of this.paddies) pd.harvested = false;
       this.dog.petToday = false;
@@ -914,6 +918,7 @@ export class Game {
     this.bellRung = false;
     this.bellT = 0;
     this.paddies = [];
+    this.stranger = null;
     this.palmNuts.clear();
     this.vow = null;
     this.vowHpTaken = 0;
@@ -2246,6 +2251,10 @@ export class Game {
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
     const p = this.player;
+    if (this.stranger && Math.hypot(this.stranger.x - p.x, this.stranger.y - p.y) < 50) {
+      this.resolveStranger(false);
+      return true;
+    }
     const pd = !this.dayCycle.isNight ? paddyAt(this.paddies, p.x, p.y) : null;
     if (pd && !pd.burnt && !pd.harvested) {
       pd.harvested = true;
@@ -2722,6 +2731,74 @@ export class Game {
     }
   }
 
+  private spawnStranger() {
+    const d = this.terrain.delta;
+    if (!d) return;
+    for (let i = 0; i < 200; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 280 + Math.random() * 120;
+      const x = d.village.x + Math.cos(a) * r;
+      const y = d.village.y + Math.sin(a) * r * 0.7;
+      if (d.depthAt(x, y) > 0.005) continue;
+      // Later nights, the river gets cleverer at wearing faces
+      this.stranger = { x: Math.round(x / 2) * 2, y: Math.round(y / 2) * 2, fake: Math.random() < 0.4 + this.nightNumber * 0.08, growlT: 0, callT: 0 };
+      this.ui.showEventBanner('🏮 Ngoài rìa làng có ai cầm đèn đứng kêu: "Cứu tui với... cho tui vô với!"', 4200);
+      return;
+    }
+  }
+
+  private updateStranger(dt: number) {
+    const s = this.stranger;
+    if (!s) return;
+    s.callT -= dt;
+    if (s.callT <= 0) {
+      s.callT = 7 + Math.random() * 4;
+      this.particles.spawnFloatingText(Math.random() < 0.5 ? 'Cứu tui với...' : 'Cho tui vô với bà con ơi...', s.x, s.y - 56, '#e8dcc0', 10);
+    }
+    // Mực knows a drowned one by its smell
+    s.growlT -= dt;
+    if (s.fake && s.growlT <= 0 && Math.hypot(this.dog.x - s.x, this.dog.y - s.y) < 170) {
+      s.growlT = 4;
+      this.sound.playBark();
+      this.particles.spawnFloatingText('Mực gầm gừ, lông dựng đứng...', this.dog.x, this.dog.y - 34, '#f0d8a0', 11);
+    }
+  }
+
+  /** Let the stranger in (E) or shoot them; the river decides whether you were right */
+  private resolveStranger(shot: boolean) {
+    const s = this.stranger;
+    if (!s) return;
+    this.stranger = null;
+    const p = this.player;
+    if (!shot && !s.fake) {
+      p.cash += 40;
+      p.health = Math.min(p.maxHealth, p.health + 20);
+      this.fear = Math.max(0, this.fear - 25);
+      this.particles.spawnFloatingText('Người thật! Họ dúi cho mình ít tiền, cảm ơn rối rít (+$40)', s.x, s.y - 50, '#9fe8a8', 12);
+      if (Math.random() < 0.5) this.giveCharm('Khách lạ để lại');
+    } else if (!shot && s.fake) {
+      this.fear = Math.min(100, this.fear + 30);
+      this.addShake(8, 0.4);
+      this.sound.playBossRoar();
+      this.particles.spawnFloatingText('Nó không phải người!', s.x, s.y - 50, '#ff6a5a', 14);
+      const kinds = [ZombieType.RUNNER, ZombieType.WALKER, ZombieType.WALKER];
+      kinds.forEach((k, i) => {
+        const z = new Zombie(this.spawner.nextZombieId++, s.x + (i - 1) * 20, s.y + 6, k, 1);
+        z.emergeTimer = 0.3;
+        this.zombies.push(z);
+      });
+    } else if (shot && s.fake) {
+      p.cash += 25;
+      this.particles.spawnFloatingText('Bóng người rã ra thành nước sông. Đúng là Người Chìm đội lốt (+$25)', s.x, s.y - 50, '#9fd8e8', 12);
+      this.wildlife.splash(s.x, s.y, true);
+    } else {
+      this.fear = Math.min(100, this.fear + 40);
+      p.cash = Math.max(0, p.cash - 30);
+      this.particles.spawnFloatingText('Bắn nhầm người sống rồi... ($-30)', s.x, s.y - 50, '#ff8a9a', 13);
+      this.sound.playWhisper();
+    }
+  }
+
   private hitSerpent(dmg: number, x: number, y: number) {
     const sp = this.serpent;
     if (!sp || !sp.hit(dmg)) return;
@@ -2910,6 +2987,7 @@ export class Game {
     } else if (pl.jamTimer <= 0) this.jamShown = false;
     this.updateHook(dt);
     this.updateSerpent(dt);
+    this.updateStranger(dt);
     this.paddyFireT -= dt;
     if (this.paddyFireT <= 0 && this.paddies.length) {
       this.paddyFireT = 0.5;
@@ -3841,6 +3919,11 @@ export class Game {
           continue;
         }
       }
+      if (this.stranger && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, this.stranger.x, this.stranger.y, 14)) {
+        b.isDead = true;
+        this.resolveStranger(true);
+        continue;
+      }
       if (this.serpent && this.serpent.exposed) {
         const sp = this.serpent;
         const tx = sp.state === 'STRIKE' && sp.t < 0.6 ? sp.strikeX : sp.x;
@@ -4494,11 +4577,15 @@ export class Game {
       for (const n of this.nests) if (this.camera.isVisible(n.x, n.y, 80)) this.depthQueue.push(n.y, 20, n);
       if (this.serpent && this.camera.isVisible(this.serpent.x, this.serpent.y, 200)) this.depthQueue.push(this.serpent.y, 21, this.serpent);
       for (const gr of this.gear) if (this.camera.isVisible(gr.x, gr.y, 60)) this.depthQueue.push(gr.y, 22, gr);
+      if (this.stranger && this.camera.isVisible(this.stranger.x, this.stranger.y, 60)) this.depthQueue.push(this.stranger.y, 23, this.stranger);
       const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
       const promptPaddy = !promptPoi && !this.dayCycle.isNight ? paddyAt(this.paddies, this.player.x, this.player.y) : null;
       const promptGear = !promptPoi ? this.gear.find((x) => Math.hypot(x.x - this.player.x, x.y - this.player.y) < 44) : undefined;
       const promptNest = !promptPoi && !promptGear ? this.nests.find((n) => !n.looted && Math.hypot(n.x - this.player.x, n.y - this.player.y) < 46) : undefined;
-      if (promptPaddy && !promptPaddy.burnt && !promptPaddy.harvested) {
+      if (this.stranger && Math.hypot(this.stranger.x - this.player.x, this.stranger.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.stranger.x, this.stranger.y - 70);
+        this.promptScreen = { label: 'CHO VÔ LÀNG (hay bắn?)', x: s.x, y: s.y };
+      } else if (promptPaddy && !promptPaddy.burnt && !promptPaddy.harvested) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'GẶT LÚA', x: s.x, y: s.y };
       } else if (promptGear) {
@@ -4593,6 +4680,11 @@ export class Game {
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
           break;
+        case 23: {
+          const st = item.ref as { x: number; y: number; fake: boolean };
+          drawStranger(ctx, st.x, st.y, this.runClock, st.fake);
+          break;
+        }
         case 22: {
           const gr = item.ref as Gear;
           renderGear(ctx, gr, this.runClock, Math.hypot(gr.x - this.player.x, gr.y - this.player.y) < 44);
@@ -4703,6 +4795,7 @@ export class Game {
       this.camera.applyTransform(ctx);
       renderFireflies(ctx, vLeft, vTop, vW, vH, this.runClock, (x, y) => this.terrain.delta!.elevationAt(x, y));
       this.serpent?.renderGlow(ctx, this.runClock);
+      if (this.stranger) drawStrangerGlow(ctx, this.stranger.x, this.stranger.y, this.runClock, this.stranger.fake);
       this.camera.restoreTransform(ctx);
     }
     if (this.terrain.delta) {
