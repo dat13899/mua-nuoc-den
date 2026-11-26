@@ -51,6 +51,7 @@ import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
 import { Serpent } from './serpent';
+import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
 import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
 import { Wildlife } from './wildlife';
 import { placeNests, renderNest, type Nest } from './nests';
@@ -147,6 +148,9 @@ export class Game {
   private jarT = 0;
   /** Shrine bell: rung once a night, it freezes the drowned and draws them to the shrine for a while */
   private bellRung = false;
+  /** Rice paddies on the high ground */
+  private paddies: Paddy[] = [];
+  private paddyFireT = 0;
   private bellT = 0;
   private bellX = 0;
   private bellY = 0;
@@ -517,6 +521,7 @@ export class Game {
       this.nightEvent = 'NONE';
       if (this.serpent && this.serpent.state !== 'DEAD') this.serpent = null;
       this.village.regrow();
+      for (const pd of this.paddies) pd.harvested = false;
       this.dog.petToday = false;
       this.dawnRebuild();
       if (this.vowHpTaken > 0) {
@@ -907,6 +912,7 @@ export class Game {
     this.jarT = 0;
     this.bellRung = false;
     this.bellT = 0;
+    this.paddies = [];
     this.palmNuts.clear();
     this.vow = null;
     this.vowHpTaken = 0;
@@ -936,6 +942,15 @@ export class Game {
         return true;
       };
       this.nests = placeNests(3, seed + 99, delta.worldW, delta.worldH, delta.village, (x, y) => delta.elevationAt(x, y));
+      this.paddies = placePaddies(7, delta.worldW, delta.worldH, (x, y) => delta.elevationAt(x, y), (x, y, w, h) => {
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        if (Math.hypot(cx - delta.village.x, cy - delta.village.y) < 380) return true;
+        if (delta.houses.some((hs) => x < hs.x + hs.w + 80 && x + w + 80 > hs.x && y < hs.y + hs.h + 80 && y + h + 80 > hs.y)) return true;
+        if (delta.palms.some((t) => t.x > x - 30 && t.x < x + w + 30 && t.y > y - 20 && t.y < y + h + 60)) return true;
+        if (delta.pois.some((q) => q.x > x - 60 && q.x < x + w + 60 && q.y > y - 60 && q.y < y + h + 60)) return true;
+        return this.nests.some((n) => Math.hypot(n.x - cx, n.y - cy) < 200);
+      });
       this.gear = placeGear(delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y), (x, y) => Math.hypot(x - delta.village.x, y - delta.village.y) < 260 || this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 160));
       this.dog.petToday = false;
       this.spawner.isIntermission = true;
@@ -2230,6 +2245,14 @@ export class Game {
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
     const p = this.player;
+    const pd = !this.dayCycle.isNight ? paddyAt(this.paddies, p.x, p.y) : null;
+    if (pd && !pd.burnt && !pd.harvested) {
+      pd.harvested = true;
+      p.cash += 10;
+      this.sound.playPickup();
+      this.particles.spawnFloatingText('Gặt một ô lúa: +$10', p.x, p.y - 50, '#e8d07a', 12);
+      return true;
+    }
     const gr = this.gear.find((x) => Math.hypot(x.x - p.x, x.y - p.y) < 44);
     if (gr) {
       if (gr.kind === 'LO') {
@@ -2875,6 +2898,18 @@ export class Game {
     if (this.coconuts.length) this.updateCoconuts(dt);
     this.updateHook(dt);
     this.updateSerpent(dt);
+    this.paddyFireT -= dt;
+    if (this.paddyFireT <= 0 && this.paddies.length) {
+      this.paddyFireT = 0.5;
+      for (const pd of this.paddies) {
+        if (pd.burnt) continue;
+        const hit = [0.2, 0.5, 0.8].some((fx) => [0.3, 0.7].some((fy) => this.chemistry.sampleAt(pd.x + pd.w * fx, pd.y + pd.h * fy).onFire));
+        if (!hit) continue;
+        pd.burnt = true;
+        this.terrain.addFireZone(pd.x + pd.w / 2, pd.y + pd.h / 2, Math.max(pd.w, pd.h) * 0.6, 6, 50);
+        this.particles.spawnFloatingText('Cháy ruộng!', pd.x + pd.w / 2, pd.y, '#ffb04a', 13);
+      }
+    }
     if (this.gear.length) {
       updateGear(this.gear, dt, (x, y) => delta.depthAt(x, y));
       // A sunk lờ clamps the leg of whatever wades into it at night
@@ -3471,6 +3506,7 @@ export class Game {
         z.speedMultiplier *= 0.3;
       }
       if (z.wadeDepth > 0 && this.wildlife.hyacinths.length && this.wildlife.tangled(z.x, z.y)) z.speedMultiplier *= 0.5;
+      if (this.paddies.length && paddyAt(this.paddies, z.x, z.y)?.burnt === false) z.speedMultiplier *= 0.65;
 
       if (doChemTick) {
         if (zChem.onFire) {
@@ -4447,9 +4483,13 @@ export class Game {
       if (this.serpent && this.camera.isVisible(this.serpent.x, this.serpent.y, 200)) this.depthQueue.push(this.serpent.y, 21, this.serpent);
       for (const gr of this.gear) if (this.camera.isVisible(gr.x, gr.y, 60)) this.depthQueue.push(gr.y, 22, gr);
       const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
+      const promptPaddy = !promptPoi && !this.dayCycle.isNight ? paddyAt(this.paddies, this.player.x, this.player.y) : null;
       const promptGear = !promptPoi ? this.gear.find((x) => Math.hypot(x.x - this.player.x, x.y - this.player.y) < 44) : undefined;
       const promptNest = !promptPoi && !promptGear ? this.nests.find((n) => !n.looted && Math.hypot(n.x - this.player.x, n.y - this.player.y) < 46) : undefined;
-      if (promptGear) {
+      if (promptPaddy && !promptPaddy.burnt && !promptPaddy.harvested) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'GẶT LÚA', x: s.x, y: s.y };
+      } else if (promptGear) {
         const s = this.camera.worldToScreen(promptGear.x, promptGear.y - 70);
         this.promptScreen = { label: promptGear.kind === 'LO' ? (promptGear.submerged ? 'LỜ CÁ (đợi nước ròng)' : 'DỠ LỜ') : promptGear.bite < 0 ? 'GIẬT CẦN!' : 'CẦN CÂU CẮM', x: s.x, y: s.y };
       } else if (promptNest) {
@@ -4571,6 +4611,9 @@ export class Game {
       ctx.fillRect(Math.round(a.x * 0.5) * 2 - 4, Math.round(a.y * 0.5) * 2 - h - 4, 8, 8);
     }
 
+    for (const pd of this.paddies) {
+      if (this.camera.isVisible(pd.x + pd.w / 2, pd.y + pd.h / 2, Math.max(pd.w, pd.h))) renderPaddy(ctx, pd, this.runClock, this.weather.wind, this.dayCycle.isNight);
+    }
     this.wildlife.renderHyacinths(ctx, this.runClock, this.camera.x, this.camera.y, this.camera.virtualWidth / this.camera.getVirtualScale() / 2, this.camera.virtualHeight / this.camera.getVirtualScale() / 2);
     this.wildlife.render(ctx, this.runClock);
     this.renderVillageLife(ctx);
