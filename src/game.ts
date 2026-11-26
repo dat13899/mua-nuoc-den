@@ -1434,6 +1434,10 @@ export class Game {
         }
       }
     }
+    if (!this.player.inSkiff && !this.player.isDead && this.maDa <= 0) {
+      const cur = this.riverCurrent(this.player.x, this.player.y);
+      if (cur > 0) this.player.x += cur * dt;
+    }
     this.player.update(dt, () => this.terrain.resolveCollisions(this.player, true));
     this.terrain.resolveCollisions(this.player, true);
 
@@ -2845,6 +2849,18 @@ export class Game {
     return true;
   }
 
+  /**
+   * The river runs east (the way the lục bình drift). In deep water it carries whoever is wading:
+   * stronger at high tide, stronger still in a storm. 0 on land and in the shallows.
+   */
+  private riverCurrent(x: number, y: number): number {
+    const d = this.terrain.delta;
+    if (!d) return 0;
+    const depth = d.depthAt(x, y);
+    if (depth < 0.07) return 0;
+    return Math.min(1, (depth - 0.07) / 0.08) * 26 * (0.5 + d.tide) * (1 + this.weather.intensity);
+  }
+
   private updateMaDa(dt: number) {
     const p = this.player;
     if (this.maDa > 0) {
@@ -3760,6 +3776,7 @@ export class Game {
       z.speedMultiplier = Math.min(this.terrain.getMudSlowFactor(z.x, z.y), zChem.speedMult);
       const wadeDelta = this.terrain.delta;
       z.wadeDepth = wadeDelta ? Math.min(z.radius * 1.4, wadeDelta.depthAt(z.x, z.y) * 130) : 0;
+      if (wadeDelta && z.type !== ZombieType.BOSS && z.wadeDepth > 8) z.x += this.riverCurrent(z.x, z.y) * dt;
       // Người Chìm are at home in the river: deep water barely slows them, unlike the player
       if (z.wadeDepth > 0) z.speedMultiplier = Math.max(z.speedMultiplier, 0.75);
       if (z.emergeTimer > 0) {
