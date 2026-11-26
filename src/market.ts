@@ -79,12 +79,14 @@ export function renderMarketBoat(ctx: CanvasRenderingContext2D, b: MarketBoat, t
   r('#3e7a2e', 12, -20, 10, 6);
   r('#6aaa3e', 14, -22, 4, 2);
   // Cây bẹo: a tall pole at the bow with the sample hung from the top
-  r('#5a3a1e', 24, -72, 2, 64);
-  r('#8a6a34', 24, -72, 1, 64);
+  r('#1a120a', 22, -74, 6, 66);
+  r('#6a4a24', 24, -72, 2, 64);
+  r('#a8844a', 24, -72, 1, 64);
+  for (let y = -66; y < -10; y += 12) r('#3a2410', 22, y, 6, 2); // bamboo nodes
   const sw = Math.round(Math.sin(time * 1.2 + b.seed) * 1) * 2;
   const sx = 25 + sw;
   const sy = -66;
-  r('#c8b07a', sx, sy - 4, 1, 6);
+  r('#e8d8a0', sx, sy - 4, 2, 6);
   switch (b.kind) {
     case 'FOOD':
       r('#3a6a22', sx - 5, sy + 2, 10, 8);

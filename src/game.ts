@@ -548,6 +548,26 @@ export class Game {
       );
     }
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
+    // Lễ thả hoa đăng: on the evening before the last night the village sets dozens of lotus lanterns
+    // on the river; their light holds the drowned back and steadies everyone's nerve
+    if (crossed(0.46) && this.nightNumber === 2) {
+      let n = 0;
+      for (let i = 0; i < 2000 && n < 26; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 120 + Math.random() * 760;
+        const x = delta.village.x + Math.cos(a) * r;
+        const y = delta.village.y + Math.sin(a) * r * 0.8;
+        if (delta.depthAt(x, y) < 0.05) continue;
+        this.drifts.push({ id: this.driftId++, kind: 'LANTERN', x, y, vx: (Math.random() - 0.3) * 14, life: 200 + Math.random() * 60, beached: false });
+        n++;
+      }
+      if (n) {
+        this.rebuildLightPoints();
+        this.fear = Math.max(0, this.fear - 30);
+        this.sound.playAchievement();
+        this.ui.showEventBanner('🪷 Chiều xuống, cả làng ra bến thả hoa đăng cầu an. Mặt sông lấp lánh trăm đốm lửa trước đêm cuối.', 5500);
+      }
+    }
     if (crossed(0.16) && this.market.length) {
       this.market = [];
       this.particles.spawnFloatingText('Chợ nổi tan', this.player.x, this.player.y - 70, '#c8b890', 11);
