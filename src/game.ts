@@ -51,6 +51,7 @@ import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
 import { Serpent } from './serpent';
+import { MaLai } from './malai';
 import { gatherMarket, renderMarketBoat, MARKET_GOODS, type MarketBoat } from './market';
 import { placeSluices, updateSluices, renderSluice, type Sluice } from './sluice';
 import { placeTombs, renderTomb, type Tomb } from './tombs';
@@ -177,6 +178,8 @@ export class Game {
   resolve: 'NONE' | 'HOANG' | 'GAN' = 'NONE';
   /** Chợ nổi: trading boats that gather at first light after each night and leave mid-morning */
   private market: MarketBoat[] = [];
+  /** Ma lai: flying heads that hunt after midnight */
+  private maLai: MaLai[] = [];
   /** Soft-drawn rain puddles (their cells live in the chemistry grid) */
   private puddles: { x: number; y: number; r: number; life: number; max: number; seed: number }[] = [];
   /**
@@ -548,6 +551,15 @@ export class Game {
       );
     }
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
+    if (crossed(0.7) && this.nightNumber >= 1) {
+      const n = this.nightNumber >= 2 ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        this.maLai.push(new MaLai(this.player.x + Math.cos(a) * 520, this.player.y + Math.sin(a) * 380));
+      }
+      this.sound.playWhisper();
+      this.ui.showEventBanner('👁 Ngoài đồng có đốm sáng xanh bay lờ lững... Ma lai đi ăn đêm. Ở gần đèn, rào gai làm nó vướng ruột.', 5000);
+    }
     // Lễ thả hoa đăng: on the evening before the last night the village sets dozens of lotus lanterns
     // on the river; their light holds the drowned back and steadies everyone's nerve
     if (crossed(0.46) && this.nightNumber === 2) {
@@ -570,6 +582,7 @@ export class Game {
     }
     if (crossed(0.16) && this.market.length) {
       this.market = [];
+    this.maLai = [];
       this.particles.spawnFloatingText('Chợ nổi tan', this.player.x, this.player.y - 70, '#c8b890', 11);
     }
     if (crossed(0.75) && this.vow === 'DOT_DONG') this.burnTheFields();
@@ -589,6 +602,7 @@ export class Game {
       this.adaptHorde();
       this.nightEvent = 'NONE';
       if (this.serpent && this.serpent.state !== 'DEAD') this.serpent = null;
+      this.maLai = [];
       this.stranger = null;
       this.village.regrow();
       for (const pd of this.paddies) pd.harvested = false;
@@ -3319,6 +3333,29 @@ export class Game {
     this.updateHook(dt);
     this.updateSerpent(dt);
     this.updateStranger(dt);
+    if (this.maLai.length) {
+      const p = this.player;
+      const lit = this.jarT > 0 || this.player.attachments.has('LAMP') || this.isInLanternLight(p.x, p.y) || this.parallax.campfires.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < 190);
+      const snag = (x: number, y: number) =>
+        this.village.traps.some((t) => t.kind === 'CHONG' && Math.hypot(t.x - x, t.y - y) < 30) ||
+        this.terrain.barricades.some((b) => b.bamboo && !b.isDestroyed && x > b.x - 10 && x < b.x + b.width + 10 && y > b.y - 10 && y < b.y + b.height + 10);
+      for (const m of this.maLai) {
+        const was = m.state;
+        if (m.update(dt, p.x, p.y, lit, snag) && !p.isDead && !p.isDashing) {
+          if (p.takeDamage(9)) this.lastHitBy = 'ma lai';
+          this.fear = Math.min(100, this.fear + 8);
+          this.particles.spawnFloatingText('Ma lai cắn!', p.x, p.y - 50, '#ff7a6a', 12);
+        }
+        if (was !== 'SNAGGED' && m.state === 'SNAGGED') this.particles.spawnFloatingText('Ruột ma lai vướng gai!', m.x, m.y - 70, '#ffd27a', 12);
+      }
+      for (const m of this.maLai) {
+        if (m.state === 'DEAD' && m.t > 0.8) {
+          p.cash += 30;
+          this.particles.spawnFloatingText('Ma lai tan thành khói (+$30)', m.x, m.y - 60, '#9affb0', 12);
+        }
+      }
+      this.maLai = this.maLai.filter((m) => !(m.state === 'DEAD' && m.t > 0.8));
+    }
     this.updateMaDa(dt);
     this.updateHunger(dt);
     {
@@ -4442,6 +4479,15 @@ export class Game {
           continue;
         }
       }
+      if (this.maLai.length) {
+        const m = this.maLai.find((q) => q.state !== 'DEAD' && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, q.x, q.y, 16));
+        if (m) {
+          b.isDead = true;
+          m.hit(b.damage);
+          this.particles.spawnFloatingText(`-${Math.round(b.damage)}`, m.x, m.y - 60, '#e8e0c8', 10);
+          continue;
+        }
+      }
       if (this.stranger && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, this.stranger.x, this.stranger.y, 14)) {
         b.isDead = true;
         this.resolveStranger(true);
@@ -5112,6 +5158,7 @@ export class Game {
       for (const t of this.tombs) if (this.camera.isVisible(t.x, t.y, 70)) this.depthQueue.push(t.y, 25, t);
       for (const s of this.sluices) if (this.camera.isVisible(s.x, s.y, 80)) this.depthQueue.push(s.y, 26, s);
       for (const b of this.market) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 27, b);
+      for (const m of this.maLai) if (this.camera.isVisible(m.x, m.y, 80)) this.depthQueue.push(m.y, 28, m);
       const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
       const promptPaddy = !promptPoi && !this.dayCycle.isNight ? paddyAt(this.paddies, this.player.x, this.player.y) : null;
       const promptGear = !promptPoi ? this.gear.find((x) => Math.hypot(x.x - this.player.x, x.y - this.player.y) < 44) : undefined;
@@ -5230,6 +5277,9 @@ export class Game {
           break;
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
+          break;
+        case 28:
+          (item.ref as MaLai).render(ctx, this.runClock);
           break;
         case 27: {
           const b = item.ref as MarketBoat;
