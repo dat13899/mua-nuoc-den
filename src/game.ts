@@ -158,6 +158,13 @@ export class Game {
   /** No bụng, 0..100: empties over about a day and a half; fish, rice and coconuts fill it */
   hunger = 100;
   private bayonetHit = new Set<number>();
+  /**
+   * Lũ quét: once a run, on the second day, the river drains strangely low (crates lie on the bed),
+   * then a white wall of water sweeps the lowland west to east, shoving and battering all in its path.
+   */
+  private flood: { phase: 'DRAIN' | 'WAVE' | 'AFTER'; t: number; front: number } | null = null;
+  private floodDone = false;
+  private floodAt = 0.3;
   /** Xuồng plying the river by day; some are floating vendors selling hot food */
   private boats: Boat[] = [];
   private boatT = 6;
@@ -938,6 +945,9 @@ export class Game {
     this.hungerWarned = false;
     this.boats = [];
     this.boatT = 6;
+    this.flood = null;
+    this.floodDone = false;
+    this.floodAt = 0.28 + Math.random() * 0.12;
     this.palmNuts.clear();
     this.vow = null;
     this.vowHpTaken = 0;
@@ -2861,6 +2871,71 @@ export class Game {
     return Math.min(1, (depth - 0.07) / 0.08) * 26 * (0.5 + d.tide) * (1 + this.weather.intensity);
   }
 
+  private updateFlood(dt: number) {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const p = this.player;
+    if (!this.flood && !this.floodDone && this.nightNumber === 1 && !this.dayCycle.isNight && this.dayCycle.time01 > this.floodAt) {
+      this.flood = { phase: 'DRAIN', t: 0, front: -200 };
+      this.floodDone = true;
+      this.sound.playThunder();
+      this.ui.showEventBanner('🌊 Nước sông rút cạn bất thường, lộ cả đáy... Ông bà nói: nước rút kiểu này là lũ sắp về. Vơ lẹ rồi lên chỗ cao!', 6000);
+      // Things the river had swallowed lie on the bared bed
+      for (let i = 0, n = 0; i < 1500 && n < 5; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 140 + Math.random() * 900;
+        const x = p.x + Math.cos(a) * r;
+        const y = p.y + Math.sin(a) * r * 0.7;
+        const e = d.elevationAt(x, y);
+        if (e > d.waterLine - 0.02 || e < d.waterLine - 0.1) continue;
+        this.drifts.push({ id: this.driftId++, kind: 'CRATE', x, y, vx: 0, life: 40, beached: true });
+        n++;
+      }
+    }
+    const f = this.flood;
+    if (!f) return;
+    f.t += dt;
+    if (f.phase === 'DRAIN') {
+      d.surge = -0.1 * Math.min(1, f.t / 3);
+      if (f.t > 12) {
+        f.phase = 'WAVE';
+        f.t = 0;
+        this.sound.playBossRoar();
+        this.addShake(10, 1.2);
+        this.ui.showEventBanner('🌊 LŨ VỀ! Chạy lên chỗ cao!', 3000);
+      }
+    } else if (f.phase === 'WAVE') {
+      d.surge = 0.12 * Math.min(1, f.t / 2);
+      f.front += 420 * dt;
+      const inBand = (x: number, y: number) => x > f.front - 90 && x < f.front && d.elevationAt(x, y) < 0.58;
+      for (const z of this.zombies) {
+        if (z.isDead || z.type === ZombieType.BOSS || !inBand(z.x, z.y)) continue;
+        z.x += 300 * dt;
+        z.takeDamage(45 * dt);
+        z.wetTimer = 8;
+        if (z.isDead) this.onZombieKilled(z);
+      }
+      if (!p.isDead && inBand(p.x, p.y)) {
+        p.x += 260 * dt;
+        p.soakT = 7;
+        if (Math.random() < dt * 2 && p.takeDamage(6)) this.lastHitBy = 'lũ quét';
+      }
+      for (const t of this.village.traps) if (inBand(t.x, t.y) && t.kind !== 'COT_SET') t.life -= dt * 30;
+      for (const pd of this.paddies) if (pd.x < f.front && pd.x + pd.w > f.front - 90) pd.harvested = true;
+      if (f.front > d.worldW + 120) {
+        f.phase = 'AFTER';
+        f.t = 0;
+      }
+    } else {
+      // The flood water slowly drains back to the normal tide
+      d.surge = 0.12 * Math.max(0, 1 - f.t / 25);
+      if (f.t > 25) {
+        d.surge = 0;
+        this.flood = null;
+      }
+    }
+  }
+
   private updateMaDa(dt: number) {
     const p = this.player;
     if (this.maDa > 0) {
@@ -3119,6 +3194,7 @@ export class Game {
     this.updateStranger(dt);
     this.updateMaDa(dt);
     this.updateHunger(dt);
+    this.updateFlood(dt);
     if (this.player.isDashing && this.player.attachments.has('BAYONET')) {
       for (const z of this.zombieGrid.queryInto(this.player.x, this.player.y, 40, this.scratchTrap)) {
         if (z.isDead || this.bayonetHit.has(z.id) || Math.hypot(z.x - this.player.x, z.y - this.player.y) > 22 + z.radius) continue;
@@ -3413,6 +3489,29 @@ export class Game {
         for (let f = 0; f < 3; f++) ctx.fillRect(tx - 2 + f * 3, ty - (grip ? 8 : 6), 2, 2);
         ctx.fillStyle = '#5a2a2a';
         ctx.fillRect(tx - 2, ty - 4, 2, 2);
+      }
+    }
+    if (this.flood && this.flood.phase === 'WAVE' && this.terrain.delta) {
+      const d = this.terrain.delta;
+      const fx = Math.round(this.flood.front / 2) * 2;
+      if (Math.abs(fx - this.camera.x) < this.camera.virtualWidth * 2 + 200) {
+        const top = Math.round((this.camera.y - this.camera.virtualHeight * 1.2) / 4) * 4;
+        const bot = top + Math.round(this.camera.virtualHeight * 2.4);
+        for (let y = top; y < bot; y += 4) {
+          if (d.elevationAt(fx, y) >= 0.58) continue;
+          const j = Math.round(Math.sin(y * 0.11 + this.runClock * 9) * 3) * 2;
+          // churning brown water behind, a white foaming lip in front, spray thrown ahead
+          ctx.fillStyle = 'rgba(90, 80, 54, 0.85)';
+          ctx.fillRect(fx - 90 + j, y, 70, 4);
+          ctx.fillStyle = 'rgba(190, 214, 220, 0.9)';
+          ctx.fillRect(fx - 22 + j, y, 14, 4);
+          ctx.fillStyle = '#f4fbff';
+          ctx.fillRect(fx - 10 + j, y, 10, 4);
+          if ((y / 4 + Math.floor(this.runClock * 12)) % 5 === 0) {
+            ctx.fillStyle = 'rgba(240, 250, 255, 0.8)';
+            ctx.fillRect(fx + 4 + j + ((y * 7) % 13), y - 8, 4, 4);
+          }
+        }
       }
     }
     // Fear hallucinations

@@ -171,6 +171,8 @@ export class DeltaWorld {
   waterLine: number = LOW_WATER;
   /** Night number raises the peak flood a little each night */
   floodBoost: number = 0;
+  /** Extra water level from a flash flood (negative while the river drains before the wave) */
+  surge: number = 0;
 
   readonly layout: ChapterLayout;
   pois: DeltaPoi[] = [];
@@ -266,7 +268,7 @@ export class DeltaWorld {
   /** Tide follows the day: lowest at noon (0.25), highest at midnight (0.75). */
   setTime(time01: number) {
     this.tide = 0.5 - 0.5 * Math.cos((time01 - 0.25) * Math.PI * 2);
-    this.waterLine = LOW_WATER + this.tide * (0.31 + this.floodBoost);
+    this.waterLine = LOW_WATER + this.tide * (0.31 + this.floodBoost) + this.surge;
   }
 
   // ---------------------------------------------------------------- spawning
