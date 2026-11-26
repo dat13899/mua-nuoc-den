@@ -51,6 +51,7 @@ import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
 import { Serpent } from './serpent';
+import { gatherMarket, renderMarketBoat, MARKET_GOODS, type MarketBoat } from './market';
 import { placeSluices, updateSluices, renderSluice, type Sluice } from './sluice';
 import { placeTombs, renderTomb, type Tomb } from './tombs';
 import { spawnBoat, updateBoats, renderBoat, type Boat } from './boats';
@@ -174,6 +175,8 @@ export class Game {
    * slow healing) until dawn.
    */
   resolve: 'NONE' | 'HOANG' | 'GAN' = 'NONE';
+  /** Chợ nổi: trading boats that gather at first light after each night and leave mid-morning */
+  private market: MarketBoat[] = [];
   /** Soft-drawn rain puddles (their cells live in the chemistry grid) */
   private puddles: { x: number; y: number; r: number; life: number; max: number; seed: number }[] = [];
   /**
@@ -545,6 +548,10 @@ export class Game {
       );
     }
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
+    if (crossed(0.16) && this.market.length) {
+      this.market = [];
+      this.particles.spawnFloatingText('Chợ nổi tan', this.player.x, this.player.y - 70, '#c8b890', 11);
+    }
     if (crossed(0.75) && this.vow === 'DOT_DONG') this.burnTheFields();
     if (crossed(0.75)) {
       const digits = ['7', '7 · 3', '7 · 3 · 1'][Math.min(2, this.nightNumber - 1)];
@@ -567,6 +574,8 @@ export class Game {
       for (const pd of this.paddies) pd.harvested = false;
       this.resolve = 'NONE';
       this.wildlife.layEggs();
+      this.market = gatherMarket(delta.village, (x, y) => delta.depthAt(x, y) > 0.08, delta.worldW, delta.worldH);
+      if (this.market.length) this.ui.showEventBanner('⛵ Tờ mờ sáng, ghe xuồng tụ về khúc sông gần làng: chợ nổi họp rồi! Coi cây bẹo mà mua.', 5000);
       this.dog.petToday = false;
       this.dawnRebuild();
       if (this.vowHpTaken > 0) {
@@ -973,6 +982,7 @@ export class Game {
     this.blessedNight = -1;
     this.sluices = [];
     this.resolve = 'NONE';
+    this.market = [];
     this.floodAt = 0.28 + Math.random() * 0.12;
     this.palmNuts.clear();
     this.vow = null;
@@ -2338,6 +2348,28 @@ export class Game {
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
     const p = this.player;
+    const mb = this.market.find((b) => !b.sold && Math.hypot(b.x - p.x, b.y - p.y) < 190);
+    if (mb) {
+      const good = MARKET_GOODS[mb.kind];
+      if (p.cash < good.price) {
+        this.particles.spawnFloatingText(`Không đủ ${good.price}`, mb.x, mb.y - 80, '#f87171', 12);
+        return true;
+      }
+      if (mb.kind === 'GEAR' && !this.giveAttachment('Mua ở chợ nổi')) {
+        this.particles.spawnFloatingText('Súng đủ đồ chế rồi', mb.x, mb.y - 80, '#c8b890', 11);
+        return true;
+      }
+      p.cash -= good.price;
+      mb.sold = true;
+      this.sound.playPickup();
+      if (mb.kind === 'FOOD') this.eat(45);
+      else if (mb.kind === 'TRE') this.village.res.TRE += 3;
+      else if (mb.kind === 'DAU') this.village.res.DAU += 2;
+      else if (mb.kind === 'SAT') this.village.res.SAT += 2;
+      else if (mb.kind === 'CHARM') this.giveCharm('Mua ở chợ nổi');
+      this.particles.spawnFloatingText(`Mua ${good.name.toLowerCase()}: -${good.price}`, mb.x, mb.y - 80, '#e8d07a', 12);
+      return true;
+    }
     const sluice = this.sluices.find((s) => Math.hypot(s.x - p.x, s.y - p.y) < 56);
     if (sluice) {
       sluice.open = !sluice.open;
@@ -5051,6 +5083,7 @@ export class Game {
       for (const b of this.boats) if (this.camera.isVisible(b.x, b.y, 80)) this.depthQueue.push(b.y, 24, b);
       for (const t of this.tombs) if (this.camera.isVisible(t.x, t.y, 70)) this.depthQueue.push(t.y, 25, t);
       for (const s of this.sluices) if (this.camera.isVisible(s.x, s.y, 80)) this.depthQueue.push(s.y, 26, s);
+      for (const b of this.market) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 27, b);
       const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
       const promptPaddy = !promptPoi && !this.dayCycle.isNight ? paddyAt(this.paddies, this.player.x, this.player.y) : null;
       const promptGear = !promptPoi ? this.gear.find((x) => Math.hypot(x.x - this.player.x, x.y - this.player.y) < 44) : undefined;
@@ -5058,7 +5091,12 @@ export class Game {
       const promptTomb = !promptPoi && !this.dayCycle.isNight ? this.tombs.find((t) => t.tendedDay !== this.nightNumber && Math.hypot(t.x - this.player.x, t.y - this.player.y) < 50) : undefined;
       const promptVendor = this.boats.find((b) => b.vendor && !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190);
       const promptSluice = !promptPoi ? this.sluices.find((s) => Math.hypot(s.x - this.player.x, s.y - this.player.y) < 56) : undefined;
-      if (promptSluice) {
+      const promptMarket = !promptPoi ? this.market.find((b) => !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190) : undefined;
+      if (promptMarket) {
+        const g2 = MARKET_GOODS[promptMarket.kind];
+        const s = this.camera.worldToScreen(promptMarket.x + 25, promptMarket.y - 96);
+        this.promptScreen = { label: `MUA ${g2.name.toUpperCase()} ${g2.price}`, x: s.x, y: s.y };
+      } else if (promptSluice) {
         const s = this.camera.worldToScreen(promptSluice.x, promptSluice.y - 84);
         this.promptScreen = { label: promptSluice.open ? 'ĐÓNG CỐNG' : 'MỞ CỐNG (xả nước vô)', x: s.x, y: s.y };
       } else if (promptTomb) {
@@ -5165,6 +5203,11 @@ export class Game {
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
           break;
+        case 27: {
+          const b = item.ref as MarketBoat;
+          renderMarketBoat(ctx, b, this.runClock, !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190);
+          break;
+        }
         case 26: {
           const s = item.ref as Sluice;
           renderSluice(ctx, s, this.runClock, Math.hypot(s.x - this.player.x, s.y - this.player.y) < 56);
