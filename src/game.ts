@@ -158,6 +158,9 @@ export class Game {
   /** No bụng, 0..100: empties over about a day and a half; fish, rice and coconuts fill it */
   hunger = 100;
   private bayonetHit = new Set<number>();
+  private puddleT = 0;
+  /** Soft-drawn rain puddles (their cells live in the chemistry grid) */
+  private puddles: { x: number; y: number; r: number; life: number; max: number; seed: number }[] = [];
   /**
    * Lũ quét: once a run, on the second day, the river drains strangely low (crates lie on the bed),
    * then a white wall of water sweeps the lowland west to east, shoving and battering all in its path.
@@ -448,7 +451,7 @@ export class Game {
 
   /** Soaked: wading, fresh out of the water, or caught in a downpour */
   private isWet(z: Zombie): boolean {
-    return z.wadeDepth > 0 || z.wetTimer > 0 || (!!this.terrain.delta && this.weather.intensity > 0.45);
+    return z.wadeDepth > 0 || z.wetTimer > 0 || (!!this.terrain.delta && this.weather.intensity > 0.45) || (!!this.terrain.delta && this.chemistry.sampleAt(z.x, z.y).surface === CHEM_WATER);
   }
 
   /** At dawn: the horde adapts to whatever killed most of it last night. */
@@ -948,6 +951,7 @@ export class Game {
     this.boatT = 6;
     this.flood = null;
     this.floodDone = false;
+    this.puddles = [];
     this.floodAt = 0.28 + Math.random() * 0.12;
     this.palmNuts.clear();
     this.vow = null;
@@ -3206,6 +3210,31 @@ export class Game {
       }
     }
     this.updateFlood(dt);
+    for (const pd of this.puddles) pd.life -= dt;
+    if (this.puddles.length && this.puddles[0].life <= 0) this.puddles = this.puddles.filter((pd) => pd.life > 0);
+    // Rain pools in the hollows: puddles are real water cells, so they carry shock, douse fire and
+    // freeze like any other water, and dry out a while after the storm passes
+    if (this.weather.intensity > 0.35) {
+      this.puddleT -= dt * this.weather.intensity;
+      if (this.puddleT <= 0 && this.puddles.length < 14) {
+        this.puddleT = 1.6;
+        const sc = this.camera.getVirtualScale();
+        const hw = this.camera.virtualWidth / sc / 2 + 120;
+        const hh = this.camera.virtualHeight / sc / 2 + 80;
+        for (let i = 0; i < 12; i++) {
+          const x = this.camera.x + (Math.random() * 2 - 1) * hw;
+          const y = this.camera.y + (Math.random() * 2 - 1) * hh;
+          if (delta.depthAt(x, y) > 0.003 || this.chemistry.sampleAt(x, y).surface !== 0) continue;
+          // Puddles gather in low ground first
+          if (delta.elevationAt(x, y) > 0.45 + this.weather.intensity * 0.3) continue;
+          const r = 12 + Math.random() * 16;
+          const life = 40 + this.weather.intensity * 50;
+          this.chemistry.paintPuddle(x, y, r, life);
+          this.puddles.push({ x, y, r, life, max: life, seed: Math.random() * 100 });
+          break;
+        }
+      }
+    }
     this.player.mood.fear = this.fear;
     this.player.mood.hungry = this.hunger < 25;
     this.player.mood.cold = this.dayCycle.isNight && (this.player.soakT > 0 || this.player.wadeDepth > 0);
@@ -3294,7 +3323,9 @@ export class Game {
       this.stepClock -= dt;
       if (this.stepClock <= 0) {
         this.stepClock = 0.26;
-        this.wildlife.step(this.player.x, this.player.y, this.player.wadeDepth > 0);
+        const inPuddle = this.chemistry.sampleAt(this.player.x, this.player.y).surface === CHEM_WATER;
+        if (inPuddle) this.player.soakT = Math.max(this.player.soakT, 3);
+        this.wildlife.step(this.player.x, this.player.y, this.player.wadeDepth > 0 || inPuddle);
         // Mud flats (or wet feet on any ground) take a footprint
         if (this.player.wadeDepth <= 0 && (delta.elevationAt(this.player.x, this.player.y) < 0.5 || this.player.soakT > 0)) this.wildlife.footprint(this.player.x, this.player.y, false);
         if (Math.hypot(this.dog.x - this.dog.prevX, this.dog.y - this.dog.prevY) > 2 && delta.depthAt(this.dog.x, this.dog.y) < 0.01 && delta.elevationAt(this.dog.x, this.dog.y) < 0.5) this.wildlife.footprint(this.dog.x, this.dog.y, true);
@@ -5067,6 +5098,43 @@ export class Game {
       ctx.fillRect(Math.round(a.x * 0.5) * 2 - 4, Math.round(a.y * 0.5) * 2 - h - 4, 8, 8);
     }
 
+    for (const pd of this.puddles) {
+      if (!this.camera.isVisible(pd.x, pd.y, pd.r + 20)) continue;
+      // Shrinks as it dries; a dark wet rim, sky-coloured water, a sheen line and rain rings
+      const k = Math.min(1, pd.life / 8) * Math.min(1, (pd.max - pd.life) / 2 + 0.3);
+      const rx = Math.round((pd.r * k) / 2) * 2;
+      const ry = Math.round((pd.r * k * 0.55) / 2) * 2;
+      if (rx < 4) continue;
+      const cx = Math.round(pd.x / 2) * 2;
+      const cy = Math.round(pd.y / 2) * 2;
+      const night = this.dayCycle.isNight;
+      for (let yy = -ry - 2; yy <= ry + 2; yy += 2) {
+        const f = 1 - (yy * yy) / ((ry + 2) * (ry + 2));
+        if (f <= 0) continue;
+        const half = Math.round((rx + 2) * Math.sqrt(f) / 2) * 2 + (Math.round(Math.sin(pd.seed + yy * 0.7) * 1) * 2);
+        ctx.fillStyle = 'rgba(30, 22, 14, 0.5)';
+        ctx.fillRect(cx - half, cy + yy, half * 2, 2);
+        const inner = half - 4;
+        if (inner > 0 && Math.abs(yy) <= ry) {
+          ctx.fillStyle = night ? 'rgba(26, 42, 56, 0.85)' : yy < 0 ? 'rgba(84, 118, 128, 0.8)' : 'rgba(62, 92, 104, 0.8)';
+          ctx.fillRect(cx - inner, cy + yy, inner * 2, 2);
+        }
+      }
+      ctx.fillStyle = night ? 'rgba(58, 84, 104, 0.8)' : 'rgba(184, 214, 224, 0.7)';
+      ctx.fillRect(cx - Math.round(rx * 0.5 / 2) * 2, cy - Math.round(ry * 0.5 / 2) * 2, Math.round(rx * 0.6 / 2) * 2, 2);
+      if (this.weather.intensity > 0.2) {
+        const t = (this.runClock * 1.3 + pd.seed) % 1;
+        const rr = Math.round((2 + t * 8) / 2) * 2;
+        ctx.globalAlpha = 0.6 * (1 - t);
+        ctx.fillStyle = '#e8f4f8';
+        const ox = Math.round(Math.sin(pd.seed * 3) * rx * 0.4 / 2) * 2;
+        ctx.fillRect(cx + ox - rr, cy, 2, 2);
+        ctx.fillRect(cx + ox + rr, cy, 2, 2);
+        ctx.fillRect(cx + ox, cy - Math.round(rr * 0.5 / 2) * 2, 2, 2);
+        ctx.fillRect(cx + ox, cy + Math.round(rr * 0.5 / 2) * 2, 2, 2);
+        ctx.globalAlpha = 1;
+      }
+    }
     this.wildlife.renderPrints(ctx);
     for (const pd of this.paddies) {
       if (this.camera.isVisible(pd.x + pd.w / 2, pd.y + pd.h / 2, Math.max(pd.w, pd.h))) renderPaddy(ctx, pd, this.runClock, this.weather.wind, this.dayCycle.isNight);

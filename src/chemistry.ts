@@ -42,6 +42,8 @@ export class ChemistryGrid {
   readonly steamCooldown: Float32Array;
   /** Cells currently flooded by the tide (delta map); their water body is drawn by DeltaWorld */
   readonly tideOwned: Uint8Array;
+  /** Rain puddles: real water cells for the simulation, but drawn by the game as soft blobs, not tiles */
+  readonly puddle: Uint8Array;
   readonly tideDepth: Float32Array;
 
   /** 0..1 rain strength (river storms); burning cells go out faster while it pours */
@@ -72,6 +74,7 @@ export class ChemistryGrid {
     this.shockTimer = new Float32Array(total);
     this.steamCooldown = new Float32Array(total);
     this.tideOwned = new Uint8Array(total);
+    this.puddle = new Uint8Array(total);
     this.tideDepth = new Float32Array(total);
     this.bfsQueue = new Int16Array(total);
     this.bfsVisited = new Uint8Array(total);
@@ -84,6 +87,7 @@ export class ChemistryGrid {
     this.shockTimer.fill(0);
     this.steamCooldown.fill(0);
     this.tideOwned.fill(0);
+    this.puddle.fill(0);
     this.tideDepth.fill(0);
   }
 
@@ -169,6 +173,23 @@ export class ChemistryGrid {
     }
   }
 
+  /** A rain puddle: water cells flagged so the tile renderer leaves them to the game's soft drawing */
+  paintPuddle(wx: number, wy: number, radius: number, duration: number) {
+    this.paintDisc(wx, wy, radius, CHEM_WATER, duration);
+    const rSq = radius * radius;
+    const c0 = Math.max(0, Math.floor((wx - radius) / this.cellSize));
+    const c1 = Math.min(this.cols - 1, Math.floor((wx + radius) / this.cellSize));
+    const r0 = Math.max(0, Math.floor((wy - radius) / this.cellSize));
+    const r1 = Math.min(this.rows - 1, Math.floor((wy + radius) / this.cellSize));
+    for (let r = r0; r <= r1; r++) {
+      for (let col = c0; col <= c1; col++) {
+        const dx = (col + 0.5) * this.cellSize - wx;
+        const dy = (r + 0.5) * this.cellSize - wy;
+        if (dx * dx + dy * dy <= rSq) this.puddle[r * this.cols + col] = 1;
+      }
+    }
+  }
+
   paintDisc(wx: number, wy: number, radius: number, surfaceType: number, duration: number = 14) {
     const rSq = radius * radius;
     const c0 = Math.max(0, Math.floor((wx - radius) / this.cellSize));
@@ -190,6 +211,7 @@ export class ChemistryGrid {
           }
           this.surface[idx] = surfaceType;
           this.surfaceTimer[idx] = Math.max(this.surfaceTimer[idx], duration);
+          this.puddle[idx] = 0;
           if (surfaceType === CHEM_WATER || surfaceType === CHEM_ICE) {
             this.fireTimer[idx] = 0;
           }
@@ -483,7 +505,7 @@ export class ChemistryGrid {
       const y = r * cs;
       const rowOff = r * this.cols;
       for (let c = c0; c <= c1; c++) {
-        if (this.surface[rowOff + c] === CHEM_WATER) {
+        if (this.surface[rowOff + c] === CHEM_WATER && !this.puddle[rowOff + c]) {
           ctx.rect(c * cs - 2, y - 2, cs + 4, cs + 4);
         }
       }
@@ -557,8 +579,8 @@ export class ChemistryGrid {
 
         const x = c * cs;
 
-        if (s === CHEM_WATER && this.tideOwned[idx]) {
-          // Tide water body is drawn by DeltaWorld at finer resolution
+        if (s === CHEM_WATER && (this.tideOwned[idx] || this.puddle[idx])) {
+          // Tide water is drawn by DeltaWorld at finer resolution; rain puddles by the game as soft blobs
         } else if (s === CHEM_WATER) {
           // Crisp Kingdom canal body + stone embankment lip on exposed edges
           ctx.fillStyle = '#0c2b3d';
