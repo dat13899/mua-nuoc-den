@@ -51,6 +51,7 @@ import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
 import { Serpent } from './serpent';
+import { spawnBoat, updateBoats, renderBoat, type Boat } from './boats';
 import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
 import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
 import { Wildlife } from './wildlife';
@@ -156,6 +157,9 @@ export class Game {
   private maDa = 0;
   /** No bụng, 0..100: empties over about a day and a half; fish, rice and coconuts fill it */
   hunger = 100;
+  /** Xuồng plying the river by day; some are floating vendors selling hot food */
+  private boats: Boat[] = [];
+  private boatT = 6;
   private hungerTick = 0;
   private hungerWarned = false;
   private maDaT = 8;
@@ -931,6 +935,8 @@ export class Game {
     this.maDaT = 8;
     this.hunger = 100;
     this.hungerWarned = false;
+    this.boats = [];
+    this.boatT = 6;
     this.palmNuts.clear();
     this.vow = null;
     this.vowHpTaken = 0;
@@ -2266,6 +2272,21 @@ export class Game {
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
     const p = this.player;
+    const vendor = this.boats.find((b) => b.vendor && !b.sold && Math.hypot(b.x - p.x, b.y - p.y) < 190);
+    if (vendor) {
+      if (p.cash < 10) {
+        this.particles.spawnFloatingText('Không đủ $10 mua đồ ăn', vendor.x, vendor.y - 50, '#f87171', 12);
+        return true;
+      }
+      p.cash -= 10;
+      vendor.sold = true;
+      this.eat(40);
+      p.health = Math.min(p.maxHealth, p.health + 10);
+      this.sound.playPickup();
+      const dish = ['tô cháo cá nóng hổi', 'ổ bánh mì', 'gói xôi bắp', 'bịch chuối nướng'][Math.floor(Math.random() * 4)];
+      this.particles.spawnFloatingText(`Mua ${dish}: -$10, no bụng`, vendor.x, vendor.y - 50, '#e8d07a', 12);
+      return true;
+    }
     if (this.stranger && Math.hypot(this.stranger.x - p.x, this.stranger.y - p.y) < 50) {
       this.resolveStranger(false);
       return true;
@@ -3062,6 +3083,21 @@ export class Game {
     this.updateStranger(dt);
     this.updateMaDa(dt);
     this.updateHunger(dt);
+    {
+      const deep = (x: number, y: number) => delta.depthAt(x, y) > 0.08;
+      const night = this.dayCycle.isNight;
+      this.boatT -= dt;
+      if (!night && this.boatT <= 0 && this.boats.length < 2) {
+        this.boatT = 18 + Math.random() * 18;
+        const sc = this.camera.getVirtualScale();
+        const b = spawnBoat(this.camera.x, this.camera.y, this.camera.virtualWidth / sc / 2, this.camera.virtualHeight / sc / 2, deep);
+        if (b) this.boats.push(b);
+      }
+      // Boats head home at dusk
+      if (night) for (const b of this.boats) b.life = Math.min(b.life, 3);
+      updateBoats(this.boats, dt, deep, this.player.x, this.player.y);
+      this.boats = this.boats.filter((b) => b.life > 0);
+    }
     this.paddyFireT -= dt;
     if (this.paddyFireT <= 0 && this.paddies.length) {
       this.paddyFireT = 0.5;
@@ -4691,11 +4727,16 @@ export class Game {
       if (this.serpent && this.camera.isVisible(this.serpent.x, this.serpent.y, 200)) this.depthQueue.push(this.serpent.y, 21, this.serpent);
       for (const gr of this.gear) if (this.camera.isVisible(gr.x, gr.y, 60)) this.depthQueue.push(gr.y, 22, gr);
       if (this.stranger && this.camera.isVisible(this.stranger.x, this.stranger.y, 60)) this.depthQueue.push(this.stranger.y, 23, this.stranger);
+      for (const b of this.boats) if (this.camera.isVisible(b.x, b.y, 80)) this.depthQueue.push(b.y, 24, b);
       const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
       const promptPaddy = !promptPoi && !this.dayCycle.isNight ? paddyAt(this.paddies, this.player.x, this.player.y) : null;
       const promptGear = !promptPoi ? this.gear.find((x) => Math.hypot(x.x - this.player.x, x.y - this.player.y) < 44) : undefined;
       const promptNest = !promptPoi && !promptGear ? this.nests.find((n) => !n.looted && Math.hypot(n.x - this.player.x, n.y - this.player.y) < 46) : undefined;
-      if (this.stranger && Math.hypot(this.stranger.x - this.player.x, this.stranger.y - this.player.y) < 50) {
+      const promptVendor = this.boats.find((b) => b.vendor && !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190);
+      if (promptVendor) {
+        const s = this.camera.worldToScreen(promptVendor.x, promptVendor.y - 60);
+        this.promptScreen = { label: 'MUA ĐỒ ĂN $10', x: s.x, y: s.y };
+      } else if (this.stranger && Math.hypot(this.stranger.x - this.player.x, this.stranger.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.stranger.x, this.stranger.y - 70);
         this.promptScreen = { label: 'CHO VÔ LÀNG (hay bắn?)', x: s.x, y: s.y };
       } else if (promptPaddy && !promptPaddy.burnt && !promptPaddy.harvested) {
@@ -4792,6 +4833,9 @@ export class Game {
           break;
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
+          break;
+        case 24:
+          renderBoat(ctx, item.ref as Boat, this.runClock);
           break;
         case 23: {
           const st = item.ref as { x: number; y: number; fake: boolean };
