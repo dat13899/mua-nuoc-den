@@ -3494,23 +3494,42 @@ export class Game {
     if (this.flood && this.flood.phase === 'WAVE' && this.terrain.delta) {
       const d = this.terrain.delta;
       const fx = Math.round(this.flood.front / 2) * 2;
-      if (Math.abs(fx - this.camera.x) < this.camera.virtualWidth * 2 + 200) {
+      if (Math.abs(fx - this.camera.x) < this.camera.virtualWidth * 2 + 260) {
         const top = Math.round((this.camera.y - this.camera.virtualHeight * 1.2) / 4) * 4;
         const bot = top + Math.round(this.camera.virtualHeight * 2.4);
+        const t = this.runClock;
         for (let y = top; y < bot; y += 4) {
           if (d.elevationAt(fx, y) >= 0.58) continue;
-          const j = Math.round(Math.sin(y * 0.11 + this.runClock * 9) * 3) * 2;
-          // churning brown water behind, a white foaming lip in front, spray thrown ahead
-          ctx.fillStyle = 'rgba(90, 80, 54, 0.85)';
-          ctx.fillRect(fx - 90 + j, y, 70, 4);
-          ctx.fillStyle = 'rgba(190, 214, 220, 0.9)';
-          ctx.fillRect(fx - 22 + j, y, 14, 4);
-          ctx.fillStyle = '#f4fbff';
-          ctx.fillRect(fx - 10 + j, y, 10, 4);
-          if ((y / 4 + Math.floor(this.runClock * 12)) % 5 === 0) {
-            ctx.fillStyle = 'rgba(240, 250, 255, 0.8)';
-            ctx.fillRect(fx + 4 + j + ((y * 7) % 13), y - 8, 4, 4);
+          const j = Math.round(Math.sin(y * 0.09 + t * 7) * 3) * 2;
+          const h = 34 + Math.round(Math.sin(y * 0.05 + t * 3) * 4) * 2; // height of the wall at this row
+          // A wide churn of brown flood water behind the wall, streaked with foam
+          ctx.fillStyle = 'rgba(84, 74, 50, 0.9)';
+          ctx.fillRect(fx - 170 + j, y, 140, 4);
+          if ((y / 4 + Math.floor(t * 8)) % 3 === 0) {
+            ctx.fillStyle = 'rgba(200, 214, 210, 0.55)';
+            ctx.fillRect(fx - 160 + j + ((y * 13) % 90), y, 18, 2);
           }
+          // The wall itself, standing up out of the 3/4 ground: dark body, lighter face, a curling white crest
+          ctx.fillStyle = '#3a4a3e';
+          ctx.fillRect(fx - 34 + j, y - h, 26, h + 4);
+          ctx.fillStyle = '#5a7468';
+          ctx.fillRect(fx - 12 + j, y - h + 6, 10, h - 2);
+          ctx.fillStyle = '#9ab8b0';
+          ctx.fillRect(fx - 6 + j, y - h + 4, 6, h - 4);
+          ctx.fillStyle = '#e8f4f4';
+          ctx.fillRect(fx - 20 + j, y - h - 4, 20, 6);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(fx + j, y - h - 2, 8, 6); // the lip curling forward
+          ctx.fillRect(fx + 6 + j, y - h + 4, 4, 4);
+          // Spray thrown ahead and up off the crest
+          if ((y / 4 + Math.floor(t * 14)) % 4 === 0) {
+            ctx.fillStyle = 'rgba(240, 250, 255, 0.85)';
+            const k = (t * 1.7 + y * 0.013) % 1;
+            ctx.fillRect(fx + 8 + j + Math.round(k * 20) * 2, y - h - 8 - Math.round(k * 10) * 2, 4, 4);
+          }
+          // Foam boiling at the foot of the wall
+          ctx.fillStyle = 'rgba(230, 242, 244, 0.9)';
+          ctx.fillRect(fx - 8 + j, y, 18, 4);
         }
       }
     }
