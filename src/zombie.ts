@@ -133,6 +133,8 @@ export interface ZombieActionResult {
 }
 
 export class Zombie {
+  /** Which river the drowned came out of; each chapter marks them differently (set by Game per run) */
+  static chapterSkin: 'NONE' | 'MANGROVE' | 'BLACK' = 'NONE';
   id: number;
   x: number;
   y: number;
@@ -446,6 +448,66 @@ export class Zombie {
   /** Seconds left of rising out of the water after spawning */
   emergeTimer: number = 0;
 
+  /**
+   * Chapter marks. Mangrove drowned are crusted with barnacles and trail aerial roots, and some carry a
+   * ba khía crab on the shoulder; the black-water drowned weep black from every seam and their eyes burn violet.
+   */
+  private renderChapterSkin(ctx: CanvasRenderingContext2D, drawH: number) {
+    const skin = Zombie.chapterSkin;
+    if (skin === 'NONE') return;
+    const top = -drawH + 8;
+    const r = (c: string, x: number, y: number, w: number, h: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(x, y, w, h);
+    };
+    const sway = Math.round(Math.sin(this.animClock * 5 + this.id) * 1) * 2;
+    if (skin === 'MANGROVE') {
+      // Barnacle clusters on shoulders and back
+      for (const [bx, by] of [
+        [-10, 12],
+        [-6, 14],
+        [6, 10],
+        [8, 16],
+        [-8, 22],
+      ]) {
+        r('#3a3a30', bx, top + by, 4, 4);
+        r('#d8d0b8', bx, top + by, 2, 2);
+      }
+      // Mangrove roots hanging off the arms like wet rope
+      r('#4a3420', -12, top + 16, 2, 10 + sway);
+      r('#5a4428', -12, top + 24 + sway, 4, 2);
+      r('#4a3420', 10, top + 18, 2, 8 - sway);
+      // A ba khía crab clinging to the shoulder on some of them
+      if (this.id % 3 === 0) {
+        const pinch = Math.floor(this.animClock * 4) % 2;
+        r('#5a1a12', -12, top + 14, 8, 4);
+        r('#c84a2a', -12, top + 14, 8, 2);
+        r('#c84a2a', -14 - pinch * 2, top + 12, 2, 2);
+        r('#c84a2a', -4 + pinch * 2, top + 12, 2, 2);
+        r('#1a0a08', -10, top + 12, 2, 2);
+        r('#1a0a08', -6, top + 12, 2, 2);
+      }
+    } else {
+      // Black water seeping from the mouth, the eyes and the seams of the clothes, dripping off
+      r('#0a0810', -2, top + 6, 2, 6);
+      r('#0a0810', 4, top + 10, 2, 8);
+      r('#0a0810', -8, top + 16, 2, 10);
+      const k = (this.animClock * 1.3 + this.id * 0.17) % 1;
+      r('rgba(10, 8, 16, 0.9)', -8, top + 26 + Math.round(k * 10) * 2, 2, 2);
+      r('rgba(10, 8, 16, 0.9)', 4, top + 18 + Math.round(((k + 0.4) % 1) * 12) * 2, 2, 2);
+      // Violet eyes, pulsing
+      const glow = 0.6 + 0.4 * Math.sin(this.animClock * 5 + this.id);
+      ctx.globalAlpha = glow;
+      r('#c890ff', 4, top + 8, 2, 2);
+      r('#c890ff', 8, top + 8, 2, 2);
+      ctx.globalAlpha = 0.25 * glow;
+      r('#a060ff', 2, top + 6, 10, 6);
+      ctx.globalAlpha = 1;
+      // A black slick spreading at the feet
+      r('rgba(8, 6, 12, 0.45)', -10, -2, 20, 4);
+    }
+  }
+
   /** A torn nón lá, a fishing net, river weed, an anchor chain or a cowrie string: one per body, by id */
   private renderRelic(ctx: CanvasRenderingContext2D, drawH: number) {
     // Sheets leave a few empty rows above the head
@@ -618,7 +680,10 @@ export class Zombie {
       if (this.hurtFlashTimer > 0) GameAssets.drawTint(ctx, pSheet, 'white', frame, drawW, drawH, 2, 0.85);
     }
     // What each drowned one was wearing when the river took it (hidden under hit flashes)
-    if (hasSheet && this.type !== ZombieType.BOSS && this.hurtFlashTimer <= 0) this.renderRelic(ctx, drawH);
+    if (hasSheet && this.type !== ZombieType.BOSS && this.hurtFlashTimer <= 0) {
+      this.renderChapterSkin(ctx, drawH);
+      this.renderRelic(ctx, drawH);
+    }
     ctx.restore();
     // Adapted Người Chìm wear their adaptation: soaked (fire), mud-caked (shock), bark-plated (blast), silt-armoured (lead)
     if (this.adaptation !== 'NONE') {

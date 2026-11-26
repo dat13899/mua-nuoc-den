@@ -933,6 +933,7 @@ export class Game {
     this.driftTimer = 8;
     this.wildlife.clear();
     this.particles.casingSinks = null;
+    Zombie.chapterSkin = 'NONE';
     this.fear = 0;
     this.ghosts = [];
     this.coconuts = [];
@@ -981,6 +982,7 @@ export class Game {
         this.wildlife.splash(x, y, false);
         return true;
       };
+      Zombie.chapterSkin = delta.layout.id === 'RUNG_DUOC' ? 'MANGROVE' : delta.layout.id === 'DAU_NGUON' ? 'BLACK' : 'NONE';
       this.nests = placeNests(3, seed + 99, delta.worldW, delta.worldH, delta.village, (x, y) => delta.elevationAt(x, y));
       this.paddies = placePaddies(7, delta.worldW, delta.worldH, (x, y) => delta.elevationAt(x, y), (x, y, w, h) => {
         const cx = x + w / 2;
