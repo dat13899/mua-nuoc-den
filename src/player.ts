@@ -376,8 +376,8 @@ export class Player {
     weapon.onShoot(this.modifiers.fireRateMult * feverRate, this.modifiers.reloadSpeedMult);
     this.muzzleFlashTimer = 0.065;
     this.shootAnimTimer = 0.167; // 4 frames @ 24 FPS
-    // Fast-firing guns heat up a little per shot, slow heavy ones a lot
-    this.barrelHeat = Math.min(1, this.barrelHeat + (weapon.config.fireRate > 8 ? 0.035 : 0.09));
+    // Heat per shot scales with fire rate, so any gun held down jams after about five seconds
+    this.barrelHeat = Math.min(1, this.barrelHeat + 0.4 / Math.max(1, weapon.config.fireRate));
     if (this.heatJams && this.barrelHeat >= 1) {
       this.jamTimer = 1.5;
       this.barrelHeat = 0.85;
