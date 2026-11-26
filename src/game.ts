@@ -50,6 +50,7 @@ import { Village, BLUEPRINTS, BUILD_ORDER, RES_ORDER, RES_NAME, CHARMS, CHARM_OR
 import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
+import { Serpent } from './serpent';
 import { Wildlife } from './wildlife';
 import { placeNests, renderNest, type Nest } from './nests';
 
@@ -137,6 +138,8 @@ export class Game {
   /** Lao móc (Z): a rope harpoon. Yanks a drowned one to you (across your traps), drags you to a heavy one, reels in drift */
   private hook: { x: number; y: number; dx: number; dy: number; phase: 'OUT' | 'PULL' | 'BACK'; zombie: Zombie | null; drift: Drift | null; heavy: boolean; travelled: number } | null = null;
   private hookCd = 0;
+  /** Thuồng Luồng: a river serpent that hunts the waterline on some nights */
+  private serpent: Serpent | null = null;
   /** Crouched in a thicket at night, unlit and quiet: the drowned lose you and search where they last saw you */
   hidden = false;
   /** Seconds until you can hide again after making noise (gunfire, dashing) */
@@ -476,6 +479,7 @@ export class Game {
       this.village.buildMode = false;
       this.postVillageGuards();
       const omen = this.rollNightEvent();
+      this.maybeSpawnSerpent();
       this.offerVow();
       this.ui.showEventBanner(
         (this.nightNumber >= 3
@@ -500,6 +504,7 @@ export class Game {
       this.spawner.isIntermission = true;
       this.adaptHorde();
       this.nightEvent = 'NONE';
+      if (this.serpent && this.serpent.state !== 'DEAD') this.serpent = null;
       this.village.regrow();
       this.dog.petToday = false;
       this.dawnRebuild();
@@ -881,6 +886,7 @@ export class Game {
     this.fear = 0;
     this.ghosts = [];
     this.coconuts = [];
+    this.serpent = null;
     this.palmNuts.clear();
     this.vow = null;
     this.vowHpTaken = 0;
@@ -2587,6 +2593,59 @@ export class Game {
   }
 
   /** River current: crates to fish out, oil drums to shoot */
+  /** From night 2, a king tide always wakes the Thuồng Luồng; other nights, sometimes */
+  private maybeSpawnSerpent() {
+    const d = this.terrain.delta;
+    if (!d || this.nightNumber < 2 || (this.nightEvent !== 'TRIEU_CUONG' && Math.random() > 0.4)) return;
+    for (let i = 0; i < 600; i++) {
+      const x = d.village.x + (Math.random() - 0.5) * 1400;
+      const y = d.village.y + (Math.random() - 0.5) * 1000;
+      if (d.depthAt(x, y) > 0.12) {
+        this.serpent = new Serpent(x, y);
+        this.ui.showEventBanner('🐉 Có tiếng quẫy nước thật lớn ngoài sông... Thuồng Luồng thức dậy. Tránh xa mép nước!', 5000);
+        return;
+      }
+    }
+  }
+
+  private updateSerpent(dt: number) {
+    const sp = this.serpent;
+    const d = this.terrain.delta;
+    if (!sp || !d) return;
+    const p = this.player;
+    const struck = sp.update(dt, p.x, p.y, (x, y) => d.depthAt(x, y) > 0.06);
+    if (struck) {
+      this.addShake(8, 0.3);
+      this.sound.playExplosion();
+      if (Math.abs(p.x - sp.strikeX) < 40 && Math.abs(p.y - sp.strikeY) < 22 && !p.isDashing && p.takeDamage(28)) {
+        this.lastHitBy = 'Thuồng Luồng';
+        this.particles.spawnFloatingText('-28 THUỒNG LUỒNG TÁP', p.x, p.y - 40, '#ff6a5a', 13);
+      }
+      // It bites whatever stands there: drowned ones in the way get torn apart too
+      for (const z of this.zombieGrid.queryInto(sp.strikeX, sp.strikeY, 60, this.scratchTrap)) {
+        if (z.isDead || Math.abs(z.x - sp.strikeX) > 44 || Math.abs(z.y - sp.strikeY) > 26) continue;
+        z.takeDamage(160);
+        if (z.isDead) this.onZombieKilled(z);
+      }
+    }
+    if (sp.state === 'DEAD' && sp.t > 1.6) {
+      this.serpent = null;
+      p.cash += 150;
+      this.giveCharm('Bụng Thuồng Luồng nhả ra');
+      this.ui.showEventBanner('🐉 Thuồng Luồng chìm hẳn xuống đáy sông. Làng mình còn kể chuyện này lâu.', 4500);
+    }
+  }
+
+  private hitSerpent(dmg: number, x: number, y: number) {
+    const sp = this.serpent;
+    if (!sp || !sp.hit(dmg)) return;
+    this.particles.spawnFloatingText(`-${Math.round(sp.state === 'BEACHED' ? dmg * 2 : dmg)}`, x, y - 30, sp.state === 'BEACHED' ? '#ffd27a' : '#e8e0c8', 11);
+    if (sp.state === 'DEAD') {
+      this.sound.playBossRoar();
+      this.addShake(10, 0.5);
+    }
+  }
+
   private throwHook() {
     if (!this.terrain.delta || this.hook || this.player.isDead) return;
     if (this.hookCd > 0) {
@@ -2624,6 +2683,14 @@ export class Game {
         } else this.particles.spawnFloatingText(h.heavy ? 'Nặng quá — bị kéo theo!' : 'Móc dính!', z.x, z.y - 50, '#e8d07a', 11);
         this.sound.playPickup();
         break;
+      }
+      const sp = this.serpent;
+      if (h.phase === 'OUT' && sp && sp.exposed && sp.state !== 'BEACHED' && Math.hypot(sp.x - h.x, sp.y - h.y) < 40) {
+        sp.beach(p.x, p.y);
+        this.hook = null;
+        this.addShake(7, 0.3);
+        this.particles.spawnFloatingText('Lôi được Thuồng Luồng lên bờ! Bắn lẹ!', sp.x, sp.y - 70, '#ffd27a', 14);
+        return;
       }
       if (h.phase === 'OUT') {
         const d = this.drifts.find((d) => Math.hypot(d.x - h.x, d.y - h.y) < 22);
@@ -2725,6 +2792,7 @@ export class Game {
     if (!delta) return;
     if (this.coconuts.length) this.updateCoconuts(dt);
     this.updateHook(dt);
+    this.updateSerpent(dt);
     if (this.drifts.some((d) => d.kind === 'LANTERN')) {
       this.lanternRefresh -= dt;
       if (this.lanternRefresh <= 0) {
@@ -3622,6 +3690,16 @@ export class Game {
           continue;
         }
       }
+      if (this.serpent && this.serpent.exposed) {
+        const sp = this.serpent;
+        const tx = sp.state === 'STRIKE' && sp.t < 0.6 ? sp.strikeX : sp.x;
+        const ty = sp.state === 'STRIKE' && sp.t < 0.6 ? sp.strikeY : sp.y;
+        if (MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, tx, ty, 30)) {
+          b.isDead = true;
+          this.hitSerpent(b.damage, tx, ty);
+          continue;
+        }
+      }
       if (this.drifts.length) {
         const drum = this.drifts.find((d) => d.kind === 'DRUM' && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, d.x, d.y - 6, 18));
         if (drum) {
@@ -4253,6 +4331,7 @@ export class Game {
       this.depthQueue.push(this.dog.y, 18, this.dog);
       for (const d of this.drifts) if (this.camera.isVisible(d.x, d.y, 40)) this.depthQueue.push(d.y, 19, d);
       for (const n of this.nests) if (this.camera.isVisible(n.x, n.y, 80)) this.depthQueue.push(n.y, 20, n);
+      if (this.serpent && this.camera.isVisible(this.serpent.x, this.serpent.y, 200)) this.depthQueue.push(this.serpent.y, 21, this.serpent);
       const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
       const promptNest = !promptPoi ? this.nests.find((n) => !n.looted && Math.hypot(n.x - this.player.x, n.y - this.player.y) < 46) : undefined;
       if (promptNest) {
@@ -4340,6 +4419,9 @@ export class Game {
           break;
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
+          break;
+        case 21:
+          (item.ref as Serpent).render(ctx, this.runClock);
           break;
         case 20: {
           const n = item.ref as Nest;
@@ -4439,6 +4521,7 @@ export class Game {
     if (this.terrain.delta && this.terrain.isNight) {
       this.camera.applyTransform(ctx);
       renderFireflies(ctx, vLeft, vTop, vW, vH, this.runClock, (x, y) => this.terrain.delta!.elevationAt(x, y));
+      this.serpent?.renderGlow(ctx, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.terrain.delta) {
@@ -4532,6 +4615,20 @@ export class Game {
         ctx.fillRect(x + u * 12, y + u * 2, Math.round(w * f), u * 3);
       });
       o.text('SỢ', 14 + o.unit * 6, Math.round(o.unit * 43.5), this.fear > 65 ? '#ff8a9a' : '#d8c8e8', 6);
+    }
+    const sp = this.serpent;
+    if (sp && sp.state !== 'DEAD') {
+      const W = this.viewWidth;
+      o.draw((ctx, u) => {
+        const w = Math.round(u * 120);
+        const x = Math.round(W / 2 - w / 2);
+        const y = Math.round(u * 64);
+        ctx.fillStyle = 'rgba(8, 12, 10, 0.8)';
+        ctx.fillRect(x - u, y - u, w + u * 2, u * 5);
+        ctx.fillStyle = sp.state === 'BEACHED' ? '#e8b040' : '#3e8a5a';
+        ctx.fillRect(x, y, Math.round((w * sp.hp) / sp.maxHp), u * 3);
+      });
+      o.text(sp.state === 'BEACHED' ? 'THUỒNG LUỒNG — mắc cạn, bắn lẹ!' : sp.exposed ? 'THUỒNG LUỒNG' : 'THUỒNG LUỒNG — đang lặn', this.viewWidth / 2, Math.round(o.unit * 61), '#d8e8c8', 6);
     }
     if (this.hidden) {
       o.text('ĐANG NÚP — tụi nó mất dấu', 14 + o.unit * 2, Math.round(o.unit * 52), '#b8e0a8', 6);
