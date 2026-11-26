@@ -888,6 +888,7 @@ export class Game {
     this.drifts = [];
     this.driftTimer = 8;
     this.wildlife.clear();
+    this.particles.casingSinks = null;
     this.fear = 0;
     this.ghosts = [];
     this.coconuts = [];
@@ -917,6 +918,11 @@ export class Game {
       this.dog.placeAt(delta.village.x, delta.village.y + 40);
       this.wildlife.placeHens(delta.village.x, delta.village.y + 60, 5);
       this.wildlife.placeHyacinths(26, delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y));
+      this.particles.casingSinks = (x, y) => {
+        if (delta.depthAt(x, y) <= 0.01) return false;
+        this.wildlife.splash(x, y, false);
+        return true;
+      };
       this.nests = placeNests(3, seed + 99, delta.worldW, delta.worldH, delta.village, (x, y) => delta.elevationAt(x, y));
       this.gear = placeGear(delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y), (x, y) => Math.hypot(x - delta.village.x, y - delta.village.y) < 260 || this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 160));
       this.dog.petToday = false;
@@ -3663,7 +3669,7 @@ export class Game {
       if (b.isDead) {
         if (b.isExplosive) {
           this.triggerExplosion(b.x, b.y, b.explosiveRadius, b.damage, false, true);
-        }
+        } else if (!b.isFlame && this.terrain.delta && this.terrain.delta.depthAt(b.x, b.y) > 0.02) this.wildlife.splash(b.x, b.y, false);
         this.bullets.splice(i, 1);
         continue;
       }
@@ -3794,7 +3800,17 @@ export class Game {
       for (const zh of zombieHits) {
         b.hitZombieIds.add(zh.z.id);
         const hitKind: AdaptKind = b.infusion ?? (b.isFlame || b.isDragonBreath ? 'FIRE' : b.isTesla ? 'SHOCK' : b.isExplosive ? 'BLAST' : 'LEAD');
-        zh.z.takeDamage(Math.round(b.damage * this.adaptMult(zh.z, hitKind) * (this.vow === 'LIEU_MANG' ? 1.5 : 1)), b.angle, b.knockback);
+        // Point-blank buckshot throws them off their feet (into the river, if that's behind them)
+        const blast = this.terrain.delta && b.distanceTraveled < 110 && this.player.activeWeapon.config.type === WeaponType.SHOTGUN ? 2.6 : 1;
+        zh.z.takeDamage(Math.round(b.damage * this.adaptMult(zh.z, hitKind) * (this.vow === 'LIEU_MANG' ? 1.5 : 1)), b.angle, b.knockback * blast);
+        if (blast > 1 && !zh.z.isDead) {
+          const lx = zh.z.x + Math.cos(b.angle) * 50;
+          const ly = zh.z.y + Math.sin(b.angle) * 50;
+          if (this.terrain.delta!.depthAt(lx, ly) > 0.02) {
+            zh.z.wetTimer = 8;
+            this.wildlife.splash(lx, ly, true);
+          }
+        }
         if (zh.z.wadeDepth > 0 && this.village.charms.includes('VAY_CA_TRE') && Math.random() < 0.35) {
           this.chemistry.electrifyAt(zh.x, zh.y, 80, 0.7);
           this.particles.spawnLightningArc(zh.x, zh.y - 10, zh.x + (Math.random() - 0.5) * 80, zh.y + (Math.random() - 0.5) * 40, '#bde8ff');

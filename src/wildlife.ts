@@ -47,6 +47,8 @@ export class Wildlife {
   hyacinths: Hyacinth[] = [];
   private hens: Hen[] = [];
   private puffs: Puff[] = [];
+  /** Expanding rings on the water where something dropped in */
+  private ripples: { x: number; y: number; t: number; big: boolean }[] = [];
   private spawnT = 0;
 
   /** A few village hens that scratch around the yard by day and scatter when you run at them */
@@ -176,8 +178,16 @@ export class Wildlife {
 
   clear() {
     this.hyacinths = [];
+    this.ripples.length = 0;
     this.critters.length = 0;
     this.puffs.length = 0;
+  }
+
+  /** Something hit the water: a spout of spray (for a bullet or a body) and a widening ring */
+  splash(x: number, y: number, big: boolean) {
+    if (this.ripples.length < 30) this.ripples.push({ x, y, t: 0, big });
+    if (!big && this.puffs.length > 70) return;
+    for (let i = 0; i < (big ? 8 : 3); i++) this.puffs.push({ x: x + (Math.random() - 0.5) * (big ? 24 : 8), y: y + 2, t: Math.random() * 0.1, wet: true, vx: (Math.random() - 0.5) * (big ? 90 : 50) });
   }
 
   /** A footstep: dust on land, spray in water */
@@ -234,6 +244,8 @@ export class Wildlife {
       p.x += p.vx * dt;
     }
     this.puffs = this.puffs.filter((p) => p.t < 0.45);
+    for (const r of this.ripples) r.t += dt;
+    this.ripples = this.ripples.filter((r) => r.t < (r.big ? 1.2 : 0.7));
   }
 
   render(ctx: CanvasRenderingContext2D, time: number) {
@@ -280,6 +292,19 @@ export class Wildlife {
         ctx.fillRect(x + (c.dir > 0 ? 2 : -4), y - 6 - up, 2, 2);
       }
     }
+    for (const r of this.ripples) {
+      const life = r.big ? 1.2 : 0.7;
+      const k = r.t / life;
+      const rx = s((r.big ? 8 : 4) + k * (r.big ? 34 : 16));
+      const ry = Math.max(2, s(rx * 0.4));
+      ctx.globalAlpha = 0.55 * (1 - k);
+      ctx.fillStyle = '#d8ecf0';
+      for (let a = 0; a < 16; a++) {
+        const th = (a / 16) * Math.PI * 2;
+        ctx.fillRect(s(r.x + Math.cos(th) * rx), s(r.y + Math.sin(th) * ry), 2, 2);
+      }
+    }
+    ctx.globalAlpha = 1;
     for (const p of this.puffs) {
       const k = p.t / 0.45;
       ctx.globalAlpha = 1 - k;

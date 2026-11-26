@@ -87,6 +87,8 @@ export class ParticleSystem {
   beams: BeamEffect[] = [];
   spriteVfx: SpriteVfx[] = [];
   casings: ShellCasing[] = [];
+  /** Set by the game on river maps: true if a resting casing at this spot drops into water (it then sinks) */
+  casingSinks: ((x: number, y: number) => boolean) | null = null;
   floatingTexts: FloatingText[] = [];
   bloodDecals: BloodDecal[] = [];
   ragdolls: RagdollDebris[] = [];
@@ -160,7 +162,7 @@ export class ParticleSystem {
       c.angle += c.spin * dt;
       c.spin *= drag;
       c.life -= dt;
-      if (c.life <= 0) this.casings.splice(i, 1);
+      if (c.life <= 0 || (this.casingSinks && Math.abs(c.vx) + Math.abs(c.vy) < 30 && this.casingSinks(c.x, c.y))) this.casings.splice(i, 1);
     }
 
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
