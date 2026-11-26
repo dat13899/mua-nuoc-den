@@ -2471,7 +2471,14 @@ export class Game {
     const vis = this.zombies.filter((z) => !z.isDead && this.camera.isVisible(z.x, z.y, 0));
     let x: number;
     let y: number;
-    if (vis.length && Math.random() < 0.65) {
+    // A cột thu lôi within reach takes the bolt: the storm becomes your weapon
+    const rods = this.village.traps.filter((t) => t.kind === 'COT_SET' && Math.hypot(t.x - p.x, t.y - p.y) < 800);
+    const rod = rods.length && Math.random() < 0.85 ? rods[Math.floor(Math.random() * rods.length)] : null;
+    if (rod) {
+      x = rod.x;
+      y = rod.y;
+      rod.timer = 0.8;
+    } else if (vis.length && Math.random() < 0.65) {
       const z = vis[Math.floor(Math.random() * vis.length)];
       x = z.x;
       y = z.y;
@@ -4770,7 +4777,7 @@ export class Game {
     const k = v.selected;
     o.text(`${BLUEPRINTS[k].name}: ${BLUEPRINTS[k].hint}`, this.viewWidth / 2, by - o.unit * 14, '#fff3d0', 7.5);
     o.text(
-      `Cần ${this.costText(k)} · Chuột trái: dựng · 1-7/lăn chuột: chọn${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi`,
+      `Cần ${this.costText(k)} · Chuột trái: dựng · 1-8/lăn chuột: chọn${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi`,
       this.viewWidth / 2,
       by - o.unit * 6,
       v.canAfford(k) ? '#c8e0a0' : '#f8a070',

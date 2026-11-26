@@ -10,8 +10,8 @@ export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
 export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
 
-export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG';
-export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG'];
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET'];
 
 export interface Blueprint {
   name: string;
@@ -29,6 +29,7 @@ export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
   DEN: { name: 'Cột đèn', cost: { TRE: 1, DAU: 1 }, hint: 'Người Chìm sợ ánh sáng, đi chậm hẳn', wet: false },
   THAP: { name: 'Tháp súng', cost: { SAT: 3, TRE: 1 }, hint: 'Tự bắn suốt một khoảng đêm', wet: false },
   HOA_DANG: { name: 'Hoa đăng', cost: { DAU: 1, TRE: 1 }, hint: 'Thả xuống nước, trôi theo dòng soi sáng cả khúc sông', wet: true },
+  COT_SET: { name: 'Cột thu lôi', cost: { TRE: 2, SAT: 2 }, hint: 'Trời giông thì sét đánh vô đây. Cắm giữa nước hay giữa bầy là ăn trọn', wet: true },
   BU_NHIN: { name: 'Bù nhìn', cost: { TRE: 2, DUA: 1 }, hint: 'Dụ cả bầy xúm lại cấu xé. Đặt giữa vũng dầu hay hố chông', wet: true },
 };
 
@@ -44,7 +45,7 @@ export interface ResNode {
 
 export interface Trap {
   id: number;
-  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG';
+  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET';
   x: number;
   y: number;
   /** Spikes: seconds of stabbing left. Net: drops left. Jar: seconds until it crumbles. */
@@ -334,6 +335,22 @@ export class Village {
         r('#e2cf96', -4 + sh, -48, 8, 2);
         r('#060606', -12, -54, 24, 4);
         r('#d8a050', -12, -54, Math.round((24 * t.life) / t.maxLife / 2) * 2, 4);
+        break;
+      }
+      case 'COT_SET': {
+        // A tall bamboo pole lashed with copper wire, an iron spike on top; it glows right after a strike
+        const hot = t.timer > 0;
+        r('rgba(10, 8, 4, 0.4)', -6, -2, 12, 4);
+        r('#6a7a32', -2, -60, 4, 60);
+        r('#9aaa4a', -2, -60, 2, 60);
+        for (let y = -56; y < -4; y += 6) r(hot ? '#ffe0a0' : '#c87a3a', -4, y, 8, 2);
+        r('#3a3a42', -2, -70, 4, 10);
+        r(hot ? '#ffffff' : '#8a8a92', 0, -72, 2, 4);
+        if (hot) {
+          r('rgba(200, 230, 255, 0.6)', -8, -76, 16, 4);
+          r('#bde8ff', -10 + Math.round(Math.sin(time * 40) * 2) * 2, -40, 4, 2);
+          r('#bde8ff', 6 - Math.round(Math.sin(time * 33) * 2) * 2, -24, 4, 2);
+        }
         break;
       }
       case 'DEN': {
