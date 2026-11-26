@@ -484,6 +484,8 @@ export class Player {
   wadeDepth: number = 0;
   /** Seconds the clothes stay soaked after leaving the water (darker trousers, dripping) */
   soakT = 0;
+  /** Body language the game sets each frame (river maps): cold sweat, a growling belly, shivering, panting */
+  mood = { fear: 0, hungry: false, cold: false };
   /** Improvised gun attachments found in the world: ống tre giảm thanh, lưỡi lê, đèn pin buộc nòng */
   attachments = new Set<'SILENCER' | 'BAYONET' | 'LAMP'>();
   /** Paddling the xuồng ba lá over deep water */
@@ -516,6 +518,60 @@ export class Player {
 
   restoreArmor(amount: number) {
     this.armor = Math.min(this.maxArmor, this.armor + amount);
+  }
+
+  /** Status you can read off the character instead of the HUD: a little thought bubble over the hat */
+  private renderMood(ctx: CanvasRenderingContext2D) {
+    const t = performance.now() / 1000;
+    const r = (c: string, x: number, y: number, w: number, h: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(x, y, w, h);
+    };
+    const hurt = this.health < this.maxHealth * 0.3 && !this.isDead;
+    const icon = hurt ? 'HURT' : this.mood.fear > 65 ? 'FEAR' : this.mood.cold ? 'COLD' : this.mood.hungry ? 'HUNGRY' : null;
+    if (!icon) return;
+    const bob = Math.round(Math.sin(t * 3) * 1) * 2;
+    const bx = 2;
+    const by = -78 + bob;
+    // Bubble: outline, paper, a little tail pointing at the head
+    r('#1a120a', bx - 10, by - 10, 20, 18);
+    r('#f4ecd8', bx - 8, by - 8, 16, 14);
+    r('#1a120a', bx - 4, by + 8, 4, 4);
+    r('#f4ecd8', bx - 4, by + 6, 2, 2);
+    if (icon === 'FEAR') {
+      // A big cold sweat drop
+      r('#3a7ab8', bx - 2, by - 6, 4, 2);
+      r('#3a7ab8', bx - 4, by - 4, 8, 4);
+      r('#3a7ab8', bx - 4, by, 8, 2);
+      r('#bde8ff', bx - 2, by - 4, 2, 2);
+    } else if (icon === 'HUNGRY') {
+      // An empty rice bowl and chopsticks
+      r('#8a5a2a', bx - 6, by - 2, 12, 4);
+      r('#5a3a1a', bx - 4, by + 2, 8, 2);
+      r('#c8a060', bx - 6, by - 2, 12, 2);
+      r('#5a3a1a', bx + 2, by - 6, 2, 4);
+      r('#5a3a1a', bx + 4, by - 8, 2, 4);
+    } else if (icon === 'COLD') {
+      // Shivering: a blue zigzag that jitters
+      const j = Math.floor(t * 12) % 2 ? 2 : 0;
+      r('#4a8ac8', bx - 6 + j, by - 4, 2, 2);
+      r('#4a8ac8', bx - 4 + j, by - 2, 2, 2);
+      r('#4a8ac8', bx - 2 + j, by - 4, 2, 2);
+      r('#4a8ac8', bx + j, by - 2, 2, 2);
+      r('#4a8ac8', bx + 2 + j, by - 4, 2, 2);
+      r('#4a8ac8', bx + 4 + j, by - 2, 2, 2);
+    } else {
+      // A red heart with a crack, beating
+      const beat = Math.floor(t * 4) % 2;
+      r('#c83a2a', bx - 6, by - 6, 4, 2);
+      r('#c83a2a', bx + 2, by - 6, 4, 2);
+      r('#c83a2a', bx - 6, by - 4, 12, 4);
+      r('#c83a2a', bx - 4, by, 8, 2);
+      r('#c83a2a', bx - 2, by + 2, 4, 2);
+      r('#f4ecd8', bx, by - 4, 2, 2);
+      r('#f4ecd8', bx - 2, by - 2, 2, 2);
+      if (beat) r('rgba(200, 58, 42, 0.35)', bx - 8, by - 8, 16, 12);
+    }
   }
 
   render(ctx: CanvasRenderingContext2D, assets?: GameAssets) {
@@ -875,6 +931,7 @@ export class Player {
     }
 
     if (!aimingUp) drawWeapon();
+    this.renderMood(ctx);
     if (this.wadeDepth > 0) renderWadeOverlay(ctx, 11, this.wadeDepth, performance.now() / 1000, 7);
     if (this.inSkiff) renderSkiffHull(ctx, Math.cos(this.aimAngle) < 0);
 

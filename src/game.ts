@@ -3206,6 +3206,9 @@ export class Game {
       }
     }
     this.updateFlood(dt);
+    this.player.mood.fear = this.fear;
+    this.player.mood.hungry = this.hunger < 25;
+    this.player.mood.cold = this.dayCycle.isNight && (this.player.soakT > 0 || this.player.wadeDepth > 0);
     if (this.player.isDashing && this.player.attachments.has('BAYONET')) {
       for (const z of this.zombieGrid.queryInto(this.player.x, this.player.y, 40, this.scratchTrap)) {
         if (z.isDead || this.bayonetHit.has(z.id) || Math.hypot(z.x - this.player.x, z.y - this.player.y) > 22 + z.radius) continue;
