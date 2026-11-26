@@ -907,6 +907,71 @@ function drawGunFlat(g: Pix, type: string) {
       g.px(6, 10, BRASS);
       break;
   }
+  drawFolkMods(g, type);
+}
+
+/**
+ * River-folk repairs and trinkets on every gun: nothing here came from a factory. A red rag on the
+ * pistol, twine and spare shells on the shotgun, a khăn rằn sling and tally notches on the rifle,
+ * tape and a tin-can sight on the launcher, a bicycle pump on the fuel jug, loose battery leads on
+ * the tesla, a bamboo line reel on the harpoon gun and a hand crank on the minigun.
+ */
+function drawFolkMods(g: Pix, type: string) {
+  const ROPE = '#d8c890';
+  const TAPE = '#8a8a80';
+  switch (type) {
+    case 'PISTOL':
+      g.rect(4, 10, 3, 1, '#c83a2a');
+      g.px(3, 10, '#a82a1e');
+      g.px(7, 10, '#a82a1e');
+      g.px(5, 9, '#e8c040');
+      break;
+    case 'SHOTGUN':
+      g.rect(18, 3, 2, 2, ROPE);
+      g.px(18, 3, '#f0e0b0');
+      for (let x = 1; x < 6; x += 2) {
+        g.rect(x, 6, 1, 2, '#c83a2a');
+        g.px(x, 6, '#e8c040');
+      }
+      break;
+    case 'RIFLE':
+      for (let x = 2; x < 14; x++) g.px(x, 8, x % 2 ? '#e8e0d0' : '#2a2622');
+      g.px(2, 6, '#3a2410');
+      g.px(4, 6, '#3a2410');
+      g.px(6, 6, '#3a2410');
+      break;
+    case 'GRENADE_LAUNCHER':
+      g.rect(13, 3, 2, 5, TAPE);
+      g.rect(13, 3, 1, 5, '#a8a89e');
+      g.rect(9, 1, 2, 2, '#b8bcc0');
+      g.px(9, 1, '#e8ecf0');
+      break;
+    case 'FLAMETHROWER':
+      g.rect(2, 0, 1, 2, '#45454e');
+      g.rect(1, 0, 3, 1, '#2a2a30');
+      g.px(6, 9, '#1a1a1e');
+      g.px(7, 10, '#1a1a1e');
+      g.px(8, 10, '#1a1a1e');
+      break;
+    case 'TESLA_CANNON':
+      g.px(9, 2, '#d83a2a');
+      g.px(10, 1, '#d83a2a');
+      g.px(11, 1, '#d83a2a');
+      g.px(8, 9, '#1a1a1e');
+      g.px(9, 10, '#1a1a1e');
+      g.px(10, 10, '#1a1a1e');
+      break;
+    case 'RAILGUN':
+      g.rect(4, 2, 3, 3, '#6a8a32');
+      g.px(5, 3, '#c8c060');
+      g.px(5, 1, '#4a6a22');
+      break;
+    default:
+      g.rect(8, 9, 1, 1, '#45454e');
+      g.rect(8, 10, 3, 1, '#8a5a30');
+      g.rect(18, 3, 2, 5, ROPE);
+      break;
+  }
 }
 
 /** type -> 32 canvases per side: [facing right frames, facing left (mirrored) frames] */
