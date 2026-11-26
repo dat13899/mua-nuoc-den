@@ -168,6 +168,12 @@ export class Game {
   /** Cống: sluice gates that flood the lowland around them when opened */
   private sluices: Sluice[] = [];
   private sluiceRedrawT = 0;
+  /**
+   * Thử ý chí (after Darkest Dungeon's affliction/virtue check): the first time fear hits 100 in a night,
+   * the nerve breaks (HOANG: shaking aim, weaker shots) or, rarely, steels (GAN: no fear, harder shots,
+   * slow healing) until dawn.
+   */
+  resolve: 'NONE' | 'HOANG' | 'GAN' = 'NONE';
   /** Soft-drawn rain puddles (their cells live in the chemistry grid) */
   private puddles: { x: number; y: number; r: number; life: number; max: number; seed: number }[] = [];
   /**
@@ -559,6 +565,7 @@ export class Game {
       this.stranger = null;
       this.village.regrow();
       for (const pd of this.paddies) pd.harvested = false;
+      this.resolve = 'NONE';
       this.wildlife.layEggs();
       this.dog.petToday = false;
       this.dawnRebuild();
@@ -965,6 +972,7 @@ export class Game {
     this.tombs = [];
     this.blessedNight = -1;
     this.sluices = [];
+    this.resolve = 'NONE';
     this.floodAt = 0.28 + Math.random() * 0.12;
     this.palmNuts.clear();
     this.vow = null;
@@ -1520,6 +1528,7 @@ export class Game {
       // The cursor sits on bodies, not feet: aim at the ground point under it (see AIM_HEIGHT)
       this.player.aimAngle = MathUtils.angle(this.player.x, this.player.y, mouseWorld.x, mouseWorld.y + AIM_HEIGHT);
       if (this.terrain.delta && this.hunger < 25) this.player.aimAngle += Math.sin(this.runClock * 3.1) * 0.05 * ((25 - this.hunger) / 25);
+      if (this.resolve === 'HOANG') this.player.aimAngle += Math.sin(this.runClock * 17) * Math.cos(this.runClock * 5.7) * 0.16;
       if (this.fear > 65) this.player.aimAngle += Math.sin(this.runClock * 11) * Math.cos(this.runClock * 7.3) * 0.12 * ((this.fear - 65) / 35);
     }
 
@@ -3470,7 +3479,23 @@ export class Game {
       if (this.blessedNight === this.nightNumber) rate *= 0.5;
       if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 90 && this.dog.state !== 'DAZED') rate *= 0.55;
     }
-    this.fear = Math.max(0, Math.min(100, this.fear + rate * dt));
+    if (this.resolve === 'GAN') rate = Math.min(rate, 0) - 5;
+    this.fear = Math.max(this.resolve === 'HOANG' ? 60 : 0, Math.min(100, this.fear + rate * dt));
+    if (this.resolve === 'NONE' && night && this.fear >= 99.5 && !p.isDead) {
+      if (Math.random() < 0.25) {
+        this.resolve = 'GAN';
+        this.fear = 0;
+        this.sound.playAchievement();
+        this.addShake(4, 0.3);
+        this.ui.showEventBanner('🔥 GAN LÌ! Sợ tới tận cùng thì hết biết sợ. Tới sáng: bắn mạnh hơn, máu tự hồi.', 4500);
+      } else {
+        this.resolve = 'HOANG';
+        this.sound.playWhisper();
+        this.addShake(8, 0.6);
+        this.ui.showEventBanner('😱 HOẢNG LOẠN! Tay run bần bật, tim đập loạn. Tới sáng: ngắm lệch, bắn yếu đi.', 4500);
+      }
+    }
+    if (this.resolve === 'GAN' && !p.isDead) p.health = Math.min(p.maxHealth, p.health + dt * 1.5);
     // Hallucinations: drowned silhouettes at the edge of sight that are gone when you look closer
     if (this.fear > 78 && this.ghosts.length < 3 && Math.random() < dt * 0.6) {
       const a = Math.random() * Math.PI * 2;
@@ -4397,7 +4422,7 @@ export class Game {
         const hitKind: AdaptKind = b.infusion ?? (b.isFlame || b.isDragonBreath ? 'FIRE' : b.isTesla ? 'SHOCK' : b.isExplosive ? 'BLAST' : 'LEAD');
         // Point-blank buckshot throws them off their feet (into the river, if that's behind them)
         const blast = this.terrain.delta && b.distanceTraveled < 110 && this.player.activeWeapon.config.type === WeaponType.SHOTGUN ? 2.6 : 1;
-        const muffled = this.terrain.delta && this.player.attachments.has('SILENCER') ? 0.9 : 1;
+        const muffled = (this.terrain.delta && this.player.attachments.has('SILENCER') ? 0.9 : 1) * (this.resolve === 'GAN' ? 1.3 : this.resolve === 'HOANG' ? 0.8 : 1);
         zh.z.takeDamage(Math.round(b.damage * muffled * this.adaptMult(zh.z, hitKind) * (this.vow === 'LIEU_MANG' ? 1.5 : 1)), b.angle, b.knockback * blast);
         if (blast > 1 && !zh.z.isDead) {
           const lx = zh.z.x + Math.cos(b.angle) * 50;
@@ -5386,6 +5411,7 @@ export class Game {
         ctx.fillRect(x + u * 12, y + u * 2, Math.round(w * f), u * 3);
       });
       o.text('SỢ', 14 + o.unit * 6, Math.round(o.unit * 43.5), this.fear > 65 ? '#ff8a9a' : '#d8c8e8', 6);
+      if (this.resolve !== 'NONE') o.text(this.resolve === 'GAN' ? 'GAN LÌ' : 'HOẢNG LOẠN', 14 + o.unit * 66, Math.round(o.unit * 43.5), this.resolve === 'GAN' ? '#ffd27a' : '#ff6a7a', 6);
     }
     {
       const f = this.hunger / 100;
