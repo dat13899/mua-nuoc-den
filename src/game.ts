@@ -152,6 +152,10 @@ export class Game {
   /** Rice paddies on the high ground */
   private paddies: Paddy[] = [];
   private paddyFireT = 0;
+  /** Ma da: pale hands that rise to hold the ankles of anyone wading at night. Dash to tear free. */
+  private maDa = 0;
+  private maDaT = 8;
+  private maDaTick = 0;
   /** Khách lạ: someone at the village edge in the dead of night begging to be let in. Maybe a person. */
   private stranger: { x: number; y: number; fake: boolean; growlT: number; callT: number } | null = null;
   private bellT = 0;
@@ -919,6 +923,8 @@ export class Game {
     this.bellT = 0;
     this.paddies = [];
     this.stranger = null;
+    this.maDa = 0;
+    this.maDaT = 8;
     this.palmNuts.clear();
     this.vow = null;
     this.vowHpTaken = 0;
@@ -1403,6 +1409,7 @@ export class Game {
     this.player.inSkiff = this.hasSkiff && pDepth > 0.04;
     this.player.wadeDepth = this.player.inSkiff ? 0 : Math.min(26, pDepth * 130);
     if (this.player.inSkiff) this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.9);
+    this.player.rooted = this.maDa > 0;
     // Chapter 3: the black water burns at night
     if (this.terrain.delta?.layout.blackWaterHurts && this.dayCycle.isNight && pDepth > 0.02 && !this.player.inSkiff) {
       this.blackWaterTick += dt;
@@ -2764,6 +2771,37 @@ export class Game {
     }
   }
 
+  private updateMaDa(dt: number) {
+    const p = this.player;
+    if (this.maDa > 0) {
+      this.maDa -= dt;
+      if (p.isDashing) {
+        this.maDa = 0;
+        this.particles.spawnFloatingText('Vùng thoát được!', p.x, p.y - 50, '#c8e8f0', 12);
+        return;
+      }
+      this.maDaTick -= dt;
+      if (this.maDaTick <= 0) {
+        this.maDaTick = 0.5;
+        if (p.takeDamage(4)) this.lastHitBy = 'ma da';
+      }
+      return;
+    }
+    if (!this.dayCycle.isNight || p.wadeDepth < 6 || p.inSkiff || p.isDead) {
+      this.maDaT = Math.max(this.maDaT, 4);
+      return;
+    }
+    this.maDaT -= dt;
+    if (this.maDaT > 0) return;
+    this.maDaT = 8 + Math.random() * 8;
+    this.maDa = 1.8;
+    this.maDaTick = 0.3;
+    this.fear = Math.min(100, this.fear + 10);
+    this.sound.playWhisper();
+    this.wildlife.splash(p.x, p.y, true);
+    this.particles.spawnFloatingText('Ma da níu chân! Lướt (Space) để vùng ra', p.x, p.y - 60, '#c8e8f0', 12);
+  }
+
   /** Let the stranger in (E) or shoot them; the river decides whether you were right */
   private resolveStranger(shot: boolean) {
     const s = this.stranger;
@@ -2988,6 +3026,7 @@ export class Game {
     this.updateHook(dt);
     this.updateSerpent(dt);
     this.updateStranger(dt);
+    this.updateMaDa(dt);
     this.paddyFireT -= dt;
     if (this.paddyFireT <= 0 && this.paddies.length) {
       this.paddyFireT = 0.5;
@@ -3213,6 +3252,24 @@ export class Game {
       ctx.fillRect(Math.round(hx / 2) * 2 - 4, Math.round(hy / 2) * 2 - 4, 8, 8);
       ctx.fillStyle = '#b8bcc0';
       ctx.fillRect(Math.round(hx / 2) * 2 - 2, Math.round(hy / 2) * 2 - 2, 4, 4);
+    }
+    if (this.maDa > 0) {
+      // Pale drowned hands breaking the surface around the ankles, fingers clenching
+      const p = this.player;
+      const k = Math.min(1, (1.8 - this.maDa) / 0.25);
+      const grip = Math.floor(this.runClock * 6) % 2;
+      for (let i = 0; i < 4; i++) {
+        const hx = Math.round((p.x + [-16, -6, 6, 14][i]) / 2) * 2;
+        const hy = Math.round((p.y + [2, 6, 4, 0][i]) / 2) * 2;
+        const up = Math.round(k * (6 + (i % 2) * 2) / 2) * 2;
+        ctx.fillStyle = '#1a2422';
+        ctx.fillRect(hx - 2, hy - up - 2, 8, up + 2);
+        ctx.fillStyle = '#a8bcae';
+        ctx.fillRect(hx, hy - up, 4, up);
+        ctx.fillStyle = '#c8d8cc';
+        ctx.fillRect(hx - (grip ? 2 : 0), hy - up - 2, 2, 2);
+        ctx.fillRect(hx + 4 - (grip ? 0 : 0), hy - up - 2, 2, 2);
+      }
     }
     // Fear hallucinations
     for (const g of this.ghosts) {

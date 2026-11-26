@@ -100,6 +100,8 @@ export class Player {
   jamTimer = 0;
   /** Cooling speed multiplier the game sets each frame (wading, rain) */
   coolMult = 1;
+  /** Held in place (ma da hands): movement crawls until it is cleared */
+  rooted = false;
   walkCycle: number = 0;
   isMoving: boolean = false;
   isOverdrive: boolean = false;
@@ -270,7 +272,8 @@ export class Player {
     if (dir.x !== 0 || dir.y !== 0) {
       this.isMoving = true;
       this.walkCycle += dt * 13;
-      const terrainFactor = this.modifiers.mudImmune ? 1.0 : this.speedMultiplier;
+      const terrainFactor0 = this.modifiers.mudImmune ? 1.0 : this.speedMultiplier;
+      const terrainFactor = this.rooted ? 0.1 : terrainFactor0;
       const feverSpeed = this.isOverdrive ? 1.14 : 1.0;
       this.currentSpeed = this.baseSpeed * this.modifiers.moveSpeedMult * feverSpeed * terrainFactor;
       const targetVx = dir.x * this.currentSpeed;
