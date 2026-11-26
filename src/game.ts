@@ -3254,21 +3254,42 @@ export class Game {
       ctx.fillRect(Math.round(hx / 2) * 2 - 2, Math.round(hy / 2) * 2 - 2, 4, 4);
     }
     if (this.maDa > 0) {
-      // Pale drowned hands breaking the surface around the ankles, fingers clenching
+      // Pale drowned arms breaking the surface around the ankles: forearm, wrist, clawing fingers
       const p = this.player;
       const k = Math.min(1, (1.8 - this.maDa) / 0.25);
       const grip = Math.floor(this.runClock * 6) % 2;
-      for (let i = 0; i < 4; i++) {
-        const hx = Math.round((p.x + [-16, -6, 6, 14][i]) / 2) * 2;
-        const hy = Math.round((p.y + [2, 6, 4, 0][i]) / 2) * 2;
-        const up = Math.round(k * (6 + (i % 2) * 2) / 2) * 2;
-        ctx.fillStyle = '#1a2422';
-        ctx.fillRect(hx - 2, hy - up - 2, 8, up + 2);
-        ctx.fillStyle = '#a8bcae';
-        ctx.fillRect(hx, hy - up, 4, up);
+      const arms = [
+        [-22, 4, 1],
+        [-10, 10, -1],
+        [10, 8, 1],
+        [20, 2, -1],
+      ];
+      for (const [ox, oy, lean] of arms) {
+        const hx = Math.round((p.x + ox) / 2) * 2;
+        const hy = Math.round((p.y + oy) / 2) * 2;
+        const up = Math.round((k * 18) / 2) * 2;
+        // dark ring of disturbed water
+        ctx.fillStyle = 'rgba(10, 20, 22, 0.55)';
+        ctx.fillRect(hx - 6, hy - 2, 14, 4);
+        // forearm, leaning in toward the legs
+        for (let s = 0; s < up; s += 2) {
+          const ax = hx + Math.round(((s / 18) * lean * 4) / 2) * 2;
+          ctx.fillStyle = '#121a18';
+          ctx.fillRect(ax - 2, hy - s - 2, 8, 2);
+          ctx.fillStyle = s % 6 === 4 ? '#8a9e90' : '#a8bcae';
+          ctx.fillRect(ax, hy - s - 2, 4, 2);
+        }
+        // hand and fingers, clenching
+        const tx = hx + lean * 4;
+        const ty = hy - up - 2;
+        ctx.fillStyle = '#121a18';
+        ctx.fillRect(tx - 4, ty - 6, 12, 6);
         ctx.fillStyle = '#c8d8cc';
-        ctx.fillRect(hx - (grip ? 2 : 0), hy - up - 2, 2, 2);
-        ctx.fillRect(hx + 4 - (grip ? 0 : 0), hy - up - 2, 2, 2);
+        ctx.fillRect(tx - 2, ty - 4, 8, 4);
+        ctx.fillStyle = '#d8e8dc';
+        for (let f = 0; f < 3; f++) ctx.fillRect(tx - 2 + f * 3, ty - (grip ? 8 : 6), 2, 2);
+        ctx.fillStyle = '#5a2a2a';
+        ctx.fillRect(tx - 2, ty - 4, 2, 2);
       }
     }
     // Fear hallucinations
