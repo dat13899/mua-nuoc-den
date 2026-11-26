@@ -51,6 +51,7 @@ import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
 import { Serpent } from './serpent';
+import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
 import { Wildlife } from './wildlife';
 import { placeNests, renderNest, type Nest } from './nests';
 
@@ -140,6 +141,8 @@ export class Game {
   private hookCd = 0;
   /** Thuồng Luồng: a river serpent that hunts the waterline on some nights */
   private serpent: Serpent | null = null;
+  /** Lờ traps in the shallows and câu cắm rods on the banks */
+  private gear: Gear[] = [];
   /** Crouched in a thicket at night, unlit and quiet: the drowned lose you and search where they last saw you */
   hidden = false;
   /** Seconds until you can hide again after making noise (gunfire, dashing) */
@@ -887,6 +890,7 @@ export class Game {
     this.ghosts = [];
     this.coconuts = [];
     this.serpent = null;
+    this.gear = [];
     this.palmNuts.clear();
     this.vow = null;
     this.vowHpTaken = 0;
@@ -911,6 +915,7 @@ export class Game {
       this.wildlife.placeHens(delta.village.x, delta.village.y + 60, 5);
       this.wildlife.placeHyacinths(26, delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y));
       this.nests = placeNests(3, seed + 99, delta.worldW, delta.worldH, delta.village, (x, y) => delta.elevationAt(x, y));
+      this.gear = placeGear(delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y), (x, y) => Math.hypot(x - delta.village.x, y - delta.village.y) < 260 || this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 160));
       this.dog.petToday = false;
       this.spawner.isIntermission = true;
       document.body.classList.add('river-hud');
@@ -2204,6 +2209,28 @@ export class Game {
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
     const p = this.player;
+    const gr = this.gear.find((x) => Math.hypot(x.x - p.x, x.y - p.y) < 44);
+    if (gr) {
+      if (gr.kind === 'LO') {
+        if (gr.submerged) this.particles.spawnFloatingText('Nước còn lớn, đợi ròng mới dỡ lờ', gr.x, gr.y - 50, '#c8d8e8', 11);
+        else if (gr.fill < 0.15) this.particles.spawnFloatingText('Lờ trống trơn', gr.x, gr.y - 50, '#c8b890', 11);
+        else {
+          const cash = Math.round(gr.fill * 30);
+          p.cash += cash;
+          p.health = Math.min(p.maxHealth, p.health + Math.round(gr.fill * 20));
+          this.sound.playPickup();
+          this.particles.spawnFloatingText(`Dỡ lờ được mớ cá: +${cash}, nướng ăn lại sức`, gr.x, gr.y - 50, '#e8d07a', 12);
+          gr.fill = 0;
+        }
+      } else if (gr.bite < 0) {
+        p.cash += 12;
+        this.sound.playClickSplash();
+        this.particles.spawnFloatingText('Giật trúng con cá lóc! +$12', gr.x, gr.y - 50, '#e8d07a', 12);
+        if (Math.random() < 0.12) this.giveCharm('Trong bụng cá có');
+        gr.bite = 15 + Math.random() * 45;
+      } else this.particles.spawnFloatingText('Phao chưa động...', gr.x, gr.y - 50, '#c8b890', 11);
+      return true;
+    }
     const n = this.village.nearestNode(p.x, p.y, 52, (m) => this.nodeUsable(m));
     if (n) {
       const got = this.village.harvest(n);
@@ -2793,6 +2820,22 @@ export class Game {
     if (this.coconuts.length) this.updateCoconuts(dt);
     this.updateHook(dt);
     this.updateSerpent(dt);
+    if (this.gear.length) {
+      updateGear(this.gear, dt, (x, y) => delta.depthAt(x, y));
+      // A sunk lờ clamps the leg of whatever wades into it at night
+      if (this.dayCycle.isNight) {
+        for (const gr of this.gear) {
+          if (gr.kind !== 'LO' || !gr.submerged || gr.snapCd > 0) continue;
+          for (const z of this.zombieGrid.queryInto(gr.x, gr.y, 30, this.scratchTrap)) {
+            if (z.isDead || z.type === ZombieType.BOSS || Math.hypot(z.x - gr.x, z.y - gr.y) > 22) continue;
+            z.trapSlow = 2.5;
+            gr.snapCd = 8;
+            this.particles.spawnFloatingText('Kẹt chân trong lờ!', z.x, z.y - 50, '#c8a860', 10);
+            break;
+          }
+        }
+      }
+    }
     if (this.drifts.some((d) => d.kind === 'LANTERN')) {
       this.lanternRefresh -= dt;
       if (this.lanternRefresh <= 0) {
@@ -4332,9 +4375,14 @@ export class Game {
       for (const d of this.drifts) if (this.camera.isVisible(d.x, d.y, 40)) this.depthQueue.push(d.y, 19, d);
       for (const n of this.nests) if (this.camera.isVisible(n.x, n.y, 80)) this.depthQueue.push(n.y, 20, n);
       if (this.serpent && this.camera.isVisible(this.serpent.x, this.serpent.y, 200)) this.depthQueue.push(this.serpent.y, 21, this.serpent);
+      for (const gr of this.gear) if (this.camera.isVisible(gr.x, gr.y, 60)) this.depthQueue.push(gr.y, 22, gr);
       const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
-      const promptNest = !promptPoi ? this.nests.find((n) => !n.looted && Math.hypot(n.x - this.player.x, n.y - this.player.y) < 46) : undefined;
-      if (promptNest) {
+      const promptGear = !promptPoi ? this.gear.find((x) => Math.hypot(x.x - this.player.x, x.y - this.player.y) < 44) : undefined;
+      const promptNest = !promptPoi && !promptGear ? this.nests.find((n) => !n.looted && Math.hypot(n.x - this.player.x, n.y - this.player.y) < 46) : undefined;
+      if (promptGear) {
+        const s = this.camera.worldToScreen(promptGear.x, promptGear.y - 70);
+        this.promptScreen = { label: promptGear.kind === 'LO' ? (promptGear.submerged ? 'LỜ CÁ (đợi nước ròng)' : 'DỠ LỜ') : promptGear.bite < 0 ? 'GIẬT CẦN!' : 'CẦN CÂU CẮM', x: s.x, y: s.y };
+      } else if (promptNest) {
         const s = this.camera.worldToScreen(promptNest.x, promptNest.y - 50);
         this.promptScreen = { label: promptNest.awake ? 'LỤC RƯƠNG' : 'LỤC RƯƠNG (khẽ thôi)', x: s.x, y: s.y };
       } else if (promptNode) {
@@ -4420,6 +4468,11 @@ export class Game {
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
           break;
+        case 22: {
+          const gr = item.ref as Gear;
+          renderGear(ctx, gr, this.runClock, Math.hypot(gr.x - this.player.x, gr.y - this.player.y) < 44);
+          break;
+        }
         case 21:
           (item.ref as Serpent).render(ctx, this.runClock);
           break;
