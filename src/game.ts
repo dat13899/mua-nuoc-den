@@ -133,6 +133,10 @@ export class Game {
   private vowHpTaken = 0;
   private lanternRefresh = 0;
   private oilDripT = 0;
+  /** Coconuts shot down from palm crowns: falling (h > 0) they bonk whatever is under them, landed they wait to be picked up */
+  private coconuts: { x: number; y: number; h: number; v: number }[] = [];
+  /** How many coconuts each palm has left to drop (keyed by palm index) */
+  private palmNuts = new Map<number, number>();
   /** Nỗi Sợ, 0..100: rises in the dark, falls in light, by day and near Mực; high fear shakes your aim and shows things */
   fear = 0;
   private ghosts: { x: number; y: number; t: number; life: number }[] = [];
@@ -866,6 +870,8 @@ export class Game {
     this.wildlife.clear();
     this.fear = 0;
     this.ghosts = [];
+    this.coconuts = [];
+    this.palmNuts.clear();
     this.vow = null;
     this.vowHpTaken = 0;
     this.nightEvent = 'NONE';
@@ -1602,6 +1608,7 @@ export class Game {
     } else if (this.input.isMouseDown) {
       const shot = this.player.shoot();
       if (shot && this.nests.length) this.alertNests(this.player.x, this.player.y, 340);
+      if (shot) this.shootPalm();
       if (shot) {
         if (shot.isRailgunShot) {
           this.fireRailgunBeam(shot.barrelPos.x, shot.barrelPos.y, this.player.aimAngle, shot.damage, shot.isCrit, shot.isAwakened);
@@ -2566,9 +2573,58 @@ export class Game {
   }
 
   /** River current: crates to fish out, oil drums to shoot */
+  /** Aiming at a palm's crown when you fire knocks a coconut loose: a weapon from the trees, or a drink */
+  private shootPalm() {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const m = this.camera.screenToWorld(this.input.mouseX, this.input.mouseY);
+    for (let i = 0; i < d.palms.length; i++) {
+      const p = d.palms[i];
+      if (p.kind !== 'PALM' || Math.abs(m.x - p.x) > 30 || Math.abs(m.y - (p.y - 84)) > 22) continue;
+      if (Math.hypot(p.x - this.player.x, p.y - this.player.y) > 460) return;
+      const left = this.palmNuts.get(i) ?? 3;
+      if (left <= 0) return;
+      this.palmNuts.set(i, left - 1);
+      this.coconuts.push({ x: p.x + (Math.random() - 0.5) * 24, y: p.y + 4, h: 78, v: 0 });
+      return;
+    }
+  }
+
+  private updateCoconuts(dt: number) {
+    for (let i = this.coconuts.length - 1; i >= 0; i--) {
+      const c = this.coconuts[i];
+      if (c.h > 0) {
+        c.v += 900 * dt;
+        c.h -= c.v * dt;
+        if (c.h <= 0) {
+          c.h = 0;
+          this.sound.playClickSplash();
+          let bonked = 0;
+          for (const z of this.zombieGrid.queryInto(c.x, c.y, 40, this.scratchTrap)) {
+            if (z.isDead || z.emergeTimer > 0 || Math.hypot(z.x - c.x, z.y - c.y) > 28 + z.radius * 0.5) continue;
+            z.stunTimer = Math.max(z.stunTimer, 1.6);
+            z.takeDamage(70);
+            bonked++;
+            if (z.isDead) this.onZombieKilled(z);
+          }
+          if (bonked) {
+            this.addShake(3, 0.12);
+            this.particles.spawnFloatingText('CỐC!', c.x, c.y - 50, '#f8e08a', 14);
+          }
+        }
+      } else if (Math.hypot(c.x - this.player.x, c.y - this.player.y) < 26) {
+        this.coconuts.splice(i, 1);
+        this.village.res.DUA++;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('+1 dừa', c.x, c.y - 30, '#cfe89a', 12);
+      }
+    }
+  }
+
   private updateDrifts(dt: number) {
     const delta = this.terrain.delta;
     if (!delta) return;
+    if (this.coconuts.length) this.updateCoconuts(dt);
     if (this.drifts.some((d) => d.kind === 'LANTERN')) {
       this.lanternRefresh -= dt;
       if (this.lanternRefresh <= 0) {
@@ -2720,6 +2776,19 @@ export class Game {
           ctx.fillRect(lx + 8 + i * 16 + sway + 8, ly - 30, 2, i === 2 ? 8 : 12);
         });
       }
+    }
+    for (const c of this.coconuts) {
+      const x = Math.round(c.x / 2) * 2;
+      const y = Math.round(c.y / 2) * 2;
+      const hy = y - Math.round(c.h / 2) * 2;
+      ctx.fillStyle = 'rgba(10, 14, 8, 0.35)';
+      ctx.fillRect(x - 6, y, 12, 2);
+      ctx.fillStyle = '#2a1e0e';
+      ctx.fillRect(x - 6, hy - 10, 12, 10);
+      ctx.fillStyle = '#6a8a2a';
+      ctx.fillRect(x - 4, hy - 10, 8, 8);
+      ctx.fillStyle = '#9ac25a';
+      ctx.fillRect(x - 4, hy - 10, 4, 2);
     }
     // Fear hallucinations
     for (const g of this.ghosts) {
