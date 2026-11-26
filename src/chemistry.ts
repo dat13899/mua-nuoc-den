@@ -44,6 +44,12 @@ export class ChemistryGrid {
   readonly tideOwned: Uint8Array;
   /** Rain puddles: real water cells for the simulation, but drawn by the game as soft blobs, not tiles */
   readonly puddle: Uint8Array;
+  /** Dry grass that catches (set by the game on river maps); fire creeps through it, faster downwind */
+  readonly grass: Uint8Array;
+  /** Seconds a burnt cell stays black ash and cannot catch again */
+  readonly scorch: Float32Array;
+  /** Wind along x (-1..1), set by the game from the weather */
+  windX = 0.3;
   readonly tideDepth: Float32Array;
 
   /** 0..1 rain strength (river storms); burning cells go out faster while it pours */
@@ -75,6 +81,8 @@ export class ChemistryGrid {
     this.steamCooldown = new Float32Array(total);
     this.tideOwned = new Uint8Array(total);
     this.puddle = new Uint8Array(total);
+    this.grass = new Uint8Array(total);
+    this.scorch = new Float32Array(total);
     this.tideDepth = new Float32Array(total);
     this.bfsQueue = new Int16Array(total);
     this.bfsVisited = new Uint8Array(total);
@@ -88,6 +96,8 @@ export class ChemistryGrid {
     this.steamCooldown.fill(0);
     this.tideOwned.fill(0);
     this.puddle.fill(0);
+    this.grass.fill(0);
+    this.scorch.fill(0);
     this.tideDepth.fill(0);
   }
 
@@ -238,6 +248,7 @@ export class ChemistryGrid {
         if (dx * dx + dy * dy <= rSq) {
           const idx = rowOff + c;
           if (this.surface[idx] === CHEM_WATER) continue;
+          if (this.grass[idx]) this.scorch[idx] = Math.max(this.scorch[idx], 160);
           if (this.surface[idx] === CHEM_ICE) {
             this.surface[idx] = CHEM_WATER;
             this.surfaceTimer[idx] = 10;
@@ -387,6 +398,7 @@ export class ChemistryGrid {
       if (this.fireTimer[i] > 0) {
         this.fireTimer[i] = Math.max(0, this.fireTimer[i] - dt * (1 + this.rain * 2));
       }
+      if (this.scorch[i] > 0) this.scorch[i] = Math.max(0, this.scorch[i] - dt);
       if (this.shockTimer[i] > 0) {
         this.shockTimer[i] = Math.max(0, this.shockTimer[i] - dt);
       }
@@ -421,6 +433,15 @@ export class ChemistryGrid {
           const ns = this.surface[nIdx];
           if (ns === CHEM_OIL && this.fireTimer[nIdx] <= 0.1) {
             this.fireTimer[nIdx] = 4.2;
+          } else if (ns === CHEM_NONE && this.grass[nIdx] && this.scorch[nIdx] <= 0 && this.fireTimer[nIdx] <= 0.1 && this.rain < 0.3) {
+            // Grass fire: creeps slowly upwind and sideways, races downwind
+            const down = nc - c === Math.sign(this.windX) && this.windX !== 0;
+            const up = nc - c === -Math.sign(this.windX) && this.windX !== 0;
+            const chance = down ? 0.035 + Math.abs(this.windX) * 0.05 : up ? 0.004 : 0.012;
+            if (Math.random() < chance) {
+              this.fireTimer[nIdx] = 2.8;
+              this.scorch[nIdx] = 160;
+            }
           } else if (ns === CHEM_ICE && this.steamCooldown[nIdx] <= 0) {
             this.surface[nIdx] = CHEM_WATER;
             this.surfaceTimer[nIdx] = 6.0;
@@ -575,6 +596,21 @@ export class ChemistryGrid {
         const s = this.surface[idx];
         const fire = this.fireTimer[idx];
         const shock = this.shockTimer[idx];
+        if (this.scorch[idx] > 0 && s === CHEM_NONE) {
+          // Black ash with a few grey flecks where the grass burned off
+          const a = Math.min(1, this.scorch[idx] / 30) * 0.55;
+          ctx.globalAlpha = a;
+          for (let k = 0; k < 9; k++) {
+            const h = (idx * 73 + k * 151) % 997;
+            const bx = c * cs + (h % (cs - 14));
+            const by = y + ((h * 7) % (cs - 10));
+            ctx.fillStyle = k % 3 ? '#1a140e' : '#2a2218';
+            ctx.fillRect(Math.round(bx / 2) * 2, Math.round(by / 2) * 2, 14 - (k % 3) * 4, 8 - (k % 2) * 2);
+          }
+          ctx.fillStyle = '#6a645a';
+          ctx.fillRect(Math.round((c * cs + ((idx * 7) % (cs - 4))) / 2) * 2, Math.round((y + ((idx * 13) % (cs - 4))) / 2) * 2, 2, 2);
+          ctx.globalAlpha = 1;
+        }
         if (s === CHEM_NONE && fire <= 0 && shock <= 0) continue;
 
         const x = c * cs;

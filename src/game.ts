@@ -1021,6 +1021,20 @@ export class Game {
       this.sluices = placeSluices(2, delta.worldW, delta.worldH, (x, y) => delta.elevationAt(x, y), (x, y) => delta.depthAt(x, y), (x, y) =>
         Math.hypot(x - delta.village.x, y - delta.village.y) < 300 || delta.houses.some((hs) => x > hs.x - 60 && x < hs.x + hs.w + 60 && y > hs.y - 60 && y < hs.y + hs.h + 60));
       delta.floodZones = this.sluices.map((s) => s.zone);
+      {
+        const ch = this.chemistry;
+        const cs = ch.cellSize;
+        for (let r = 0; r < ch.rows; r++) {
+          for (let col = 0; col < ch.cols; col++) {
+            const x = (col + 0.5) * cs;
+            const y = (r + 0.5) * cs;
+            const e = delta.elevationAt(x, y);
+            const nearVillage = Math.hypot(x - delta.village.x, y - delta.village.y) < 260;
+            const inside = x > 140 && x < delta.worldW - 140 && y > 260 && y < delta.worldH - 140;
+            ch.grass[r * ch.cols + col] = e > 0.5 && !nearVillage && inside ? 1 : 0;
+          }
+        }
+      }
       this.gear = placeGear(delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y), (x, y) => Math.hypot(x - delta.village.x, y - delta.village.y) < 260 || this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 160));
       this.dog.petToday = false;
       this.spawner.isIntermission = true;
@@ -3264,6 +3278,7 @@ export class Game {
       }
     }
     this.updateFlood(dt);
+    this.chemistry.windX = Math.max(-1, Math.min(1, this.weather.wind * 1.2 + 0.15));
     if (this.sluices.length && updateSluices(this.sluices, dt)) {
       // Redraw the water mask a few times a second while a sluice is filling or draining
       this.sluiceRedrawT -= dt;
