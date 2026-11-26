@@ -535,31 +535,10 @@ export function renderPoi(
       if (!poi.done) sparkle(ctx, x, y - 46, time, '#ffd27a');
       break;
     }
-    case 'SURVIVOR': {
-      const wave = poi.done ? 0 : Math.floor(time * 4) % 2;
-      const shirt = poi.role === 'HEALER' ? '#6a4a8a' : '#3a5a8a';
-      ctx.fillStyle = 'rgba(20,14,8,0.5)';
-      ctx.fillRect(x - 6, y - 2, 12, 4);
-      ctx.fillStyle = '#2b2620';
-      ctx.fillRect(x - 4, y - 10, 3, 10);
-      ctx.fillRect(x + 1, y - 10, 3, 10);
-      ctx.fillStyle = shirt;
-      ctx.fillRect(x - 6, y - 22, 12, 12);
-      ctx.fillStyle = '#d8a878';
-      ctx.fillRect(x - 4, y - 28, 8, 6);
-      // Raised waving arm when stranded
-      ctx.fillStyle = shirt;
-      if (!poi.done) ctx.fillRect(x + 6, y - 30 + wave * 2, 2, 10);
-      // Nón lá (conical hat)
-      ctx.fillStyle = '#c9b27a';
-      ctx.fillRect(x - 10, y - 30, 20, 2);
-      ctx.fillStyle = '#e8d6a0';
-      ctx.fillRect(x - 8, y - 32, 16, 2);
-      ctx.fillRect(x - 4, y - 34, 8, 2);
-      ctx.fillRect(x - 2, y - 36, 4, 2);
-      if (!poi.done) sparkle(ctx, x, y - 40, time, '#9fe8a8');
+    case 'SURVIVOR':
+      drawVillager(ctx, x, y, poi.role ?? 'FISHER', time, poi.done);
+      if (!poi.done) sparkle(ctx, x, y - 44, time, '#9fe8a8');
       break;
-    }
     case 'LANTERN': {
       if (!poi.done) {
         ctx.fillStyle = '#5a3f28';
@@ -772,5 +751,111 @@ function drawBanana(ctx: CanvasRenderingContext2D, seed: number, sway: number) {
     for (let i = 0; i < 3; i++) r(i % 2 ? '#8aa83a' : '#a8c04a', 4, -34 + i * 4, 8, 4);
     r('#6a2a4a', 6, -22, 4, 6);
     r('#8a3a5a', 6, -22, 2, 4);
+  }
+}
+
+/**
+ * A rescued villager at villager scale (2 world units per pixel). Stranded, they stand and wave;
+ * back home, each keeps busy at their own trade: the healer pounds herbs in a stone mortar,
+ * the fisher mends a net on its frame, the lampwright pastes paper onto lanterns on a pole.
+ */
+function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number, role: string, time: number, home: boolean) {
+  const r = (c: string, rx: number, ry: number, w: number, h: number) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x + rx, y + ry, w, h);
+  };
+  const shirt = role === 'HEALER' ? '#7a4a8a' : role === 'LAMPWRIGHT' ? '#8a5a2a' : '#3a5a8a';
+  const shirtLit = role === 'HEALER' ? '#9a6aaa' : role === 'LAMPWRIGHT' ? '#aa7a3a' : '#5a7aaa';
+  const skin = '#d8a878';
+  const pants = '#2a2420';
+  const out = '#14100c';
+  const beat = Math.floor(time * 3) % 2;
+  r('rgba(20, 14, 8, 0.45)', -10, -2, 20, 4);
+  // Props first, behind or beside the body
+  if (home && role === 'FISHER') {
+    // Net stretched on a bamboo frame to the right
+    r('#6a4a24', 14, -34, 2, 34);
+    r('#6a4a24', 36, -34, 2, 34);
+    r('#6a4a24', 14, -34, 24, 2);
+    for (let yy = -30; yy < -4; yy += 4) for (let xx = 16; xx < 36; xx += 4) r('rgba(220, 210, 180, 0.8)', xx + ((yy / 4) % 2 ? 2 : 0), yy, 2, 2);
+    r('#8a6a34', -8, -10, 16, 4); // low stool
+    r('#5a3a1e', -6, -6, 2, 6);
+    r('#5a3a1e', 4, -6, 2, 6);
+  }
+  if (home && role === 'LAMPWRIGHT') {
+    r('#6a4a24', 18, -50, 2, 50);
+    r('#6a4a24', 6, -50, 30, 2);
+    ['#d9443a', '#e8b040', '#d9443a'].forEach((c, i) => {
+      const sw = Math.round(Math.sin(time * 2 + i) * 1) * 2;
+      r(out, 6 + i * 10 + sw, -46, 8, 12);
+      r(c, 8 + i * 10 + sw, -46, 4, 10);
+      r('#7a2a20', 6 + i * 10 + sw, -48, 8, 2);
+    });
+  }
+  const sitting = home && (role === 'FISHER' || role === 'HEALER');
+  const lift = sitting ? 8 : 0;
+  // Legs
+  if (sitting) {
+    r(out, -8, -10, 16, 6);
+    r(pants, -6, -10, 12, 4);
+    r(pants, 4, -6, 4, 4);
+  } else {
+    r(out, -6, -12, 12, 12);
+    r(pants, -4, -12, 4, 10);
+    r(pants, 2, -12, 4, 10);
+    r('#3a2a1a', -4, -2, 4, 2);
+    r('#3a2a1a', 2, -2, 4, 2);
+  }
+  // Áo bà ba with its side-placket line
+  r(out, -8, -26 + lift, 16, 16);
+  r(shirt, -6, -24 + lift, 12, 14);
+  r(shirtLit, -6, -24 + lift, 4, 14);
+  r('#1a1010', 2, -22 + lift, 2, 10);
+  // Head
+  r(out, -6, -34 + lift, 12, 10);
+  r(skin, -4, -32 + lift, 8, 8);
+  r('#1a1008', 0, -30 + lift, 2, 2);
+  // Headwear: khăn vấn for the healer, khăn rằn for the lampwright, a nón lá for the fisher
+  if (role === 'HEALER') {
+    r('#3a2a3a', -6, -36 + lift, 12, 4);
+    r('#5a4a5a', -6, -36 + lift, 12, 2);
+  } else if (role === 'LAMPWRIGHT') {
+    r('#2a2622', -6, -36 + lift, 12, 4);
+    r('#e8e0d0', -4, -36 + lift, 2, 2);
+    r('#e8e0d0', 2, -34 + lift, 2, 2);
+  } else {
+    r('#a88a52', -12, -34 + lift, 24, 2);
+    r('#c9b27a', -10, -36 + lift, 20, 2);
+    r('#e8d6a0', -6, -38 + lift, 12, 2);
+    r('#e8d6a0', -2, -40 + lift, 4, 2);
+  }
+  // Arms and the trade
+  if (!home) {
+    const wave = Math.floor(time * 4) % 2;
+    r(shirt, 6, -38 + wave * 2, 4, 14);
+    r(skin, 6, -40 + wave * 2, 4, 2);
+    return;
+  }
+  if (role === 'HEALER') {
+    // Stone mortar in front, pestle rising and falling, a puff of green when it lands
+    r('#4a4a48', -6, -6, 14, 6);
+    r('#7a7a72', -4, -8, 10, 2);
+    r('#3a6a2a', -2, -8, 6, 2);
+    const up = beat ? 8 : 0;
+    r(skin, 4, -20 + lift - up / 2, 4, 4);
+    r('#8a6a42', 4, -18 - up, 2, 12);
+    if (!beat) r('rgba(140, 200, 120, 0.6)', -6, -12, 4, 2);
+  } else if (role === 'FISHER') {
+    // Hands working the netting needle across the frame
+    const reach = Math.round(Math.sin(time * 3) * 2) * 2;
+    r(shirt, 6, -16 + lift, 6, 4);
+    r(skin, 12 + reach, -16 + lift, 4, 4);
+    r('#c8b07a', 14 + reach, -18 + lift, 2, 2);
+  } else {
+    // Reaching up with a brush to the nearest lantern
+    const dab = beat ? 2 : 0;
+    r(shirt, 6, -30, 4, 8);
+    r(skin, 8, -34 - dab, 4, 4);
+    r('#c8b07a', 10, -40 - dab, 2, 6);
   }
 }
