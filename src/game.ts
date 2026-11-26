@@ -154,6 +154,10 @@ export class Game {
   private paddyFireT = 0;
   /** Ma da: pale hands that rise to hold the ankles of anyone wading at night. Dash to tear free. */
   private maDa = 0;
+  /** No bụng, 0..100: empties over about a day and a half; fish, rice and coconuts fill it */
+  hunger = 100;
+  private hungerTick = 0;
+  private hungerWarned = false;
   private maDaT = 8;
   private maDaTick = 0;
   /** Khách lạ: someone at the village edge in the dead of night begging to be let in. Maybe a person. */
@@ -925,6 +929,8 @@ export class Game {
     this.stranger = null;
     this.maDa = 0;
     this.maDaT = 8;
+    this.hunger = 100;
+    this.hungerWarned = false;
     this.palmNuts.clear();
     this.vow = null;
     this.vowHpTaken = 0;
@@ -1465,6 +1471,7 @@ export class Game {
       const mouseWorld = this.camera.screenToWorld(this.input.mouseX, this.input.mouseY);
       // The cursor sits on bodies, not feet: aim at the ground point under it (see AIM_HEIGHT)
       this.player.aimAngle = MathUtils.angle(this.player.x, this.player.y, mouseWorld.x, mouseWorld.y + AIM_HEIGHT);
+      if (this.terrain.delta && this.hunger < 25) this.player.aimAngle += Math.sin(this.runClock * 3.1) * 0.05 * ((25 - this.hunger) / 25);
       if (this.fear > 65) this.player.aimAngle += Math.sin(this.runClock * 11) * Math.cos(this.runClock * 7.3) * 0.12 * ((this.fear - 65) / 35);
     }
 
@@ -2162,14 +2169,15 @@ export class Game {
       this.particles.spawnFloatingText('Hết dừa rồi', this.player.x, this.player.y - 36, '#94a3b8', 12);
       return;
     }
-    if (this.player.health >= this.player.maxHealth) {
+    if (this.player.health >= this.player.maxHealth && this.hunger > 70) {
       this.particles.spawnFloatingText('Còn khỏe, để dành trái dừa', this.player.x, this.player.y - 36, '#94a3b8', 12);
       return;
     }
     this.village.res.DUA--;
     this.player.health = Math.min(this.player.maxHealth, this.player.health + 25);
+    this.eat(30);
     this.sound.playPickup();
-    this.particles.spawnFloatingText('Uống nước dừa · +25 máu', this.player.x, this.player.y - 36, '#9fe8a8', 13);
+    this.particles.spawnFloatingText('Uống nước dừa, ăn cơm dừa · +25 máu, đỡ đói', this.player.x, this.player.y - 36, '#9fe8a8', 13);
   }
 
   private nodeVerb(n: ResNode): string {
@@ -2266,6 +2274,7 @@ export class Game {
     if (pd && !pd.burnt && !pd.harvested) {
       pd.harvested = true;
       p.cash += 10;
+      this.eat(25);
       this.sound.playPickup();
       this.particles.spawnFloatingText('Gặt một ô lúa: +$10', p.x, p.y - 50, '#e8d07a', 12);
       return true;
@@ -2279,12 +2288,14 @@ export class Game {
           const cash = Math.round(gr.fill * 30);
           p.cash += cash;
           p.health = Math.min(p.maxHealth, p.health + Math.round(gr.fill * 20));
+          this.eat(Math.round(gr.fill * 50));
           this.sound.playPickup();
           this.particles.spawnFloatingText(`Dỡ lờ được mớ cá: +${cash}, nướng ăn lại sức`, gr.x, gr.y - 50, '#e8d07a', 12);
           gr.fill = 0;
         }
       } else if (gr.bite < 0) {
         p.cash += 12;
+        this.eat(15);
         this.sound.playClickSplash();
         this.particles.spawnFloatingText('Giật trúng con cá lóc! +$12', gr.x, gr.y - 50, '#e8d07a', 12);
         if (Math.random() < 0.12) this.giveCharm('Trong bụng cá có');
@@ -2771,6 +2782,29 @@ export class Game {
     }
   }
 
+  /** Eat something: fills the belly and says so */
+  private eat(amount: number) {
+    this.hunger = Math.min(100, this.hunger + amount);
+    if (this.hunger > 30) this.hungerWarned = false;
+  }
+
+  private updateHunger(dt: number) {
+    const p = this.player;
+    if (p.isDead) return;
+    this.hunger = Math.max(0, this.hunger - (dt * 100) / 420);
+    if (this.hunger < 25 && !this.hungerWarned) {
+      this.hungerWarned = true;
+      this.particles.spawnFloatingText('Bụng đói cồn cào... kiếm cá, lúa hay dừa mà ăn', p.x, p.y - 60, '#f0c080', 12);
+    }
+    if (this.hunger <= 0) {
+      this.hungerTick -= dt;
+      if (this.hungerTick <= 0) {
+        this.hungerTick = 2;
+        if (p.takeDamage(2)) this.lastHitBy = 'đói lả';
+      }
+    }
+  }
+
   private updateMaDa(dt: number) {
     const p = this.player;
     if (this.maDa > 0) {
@@ -3027,6 +3061,7 @@ export class Game {
     this.updateSerpent(dt);
     this.updateStranger(dt);
     this.updateMaDa(dt);
+    this.updateHunger(dt);
     this.paddyFireT -= dt;
     if (this.paddyFireT <= 0 && this.paddies.length) {
       this.paddyFireT = 0.5;
@@ -4967,6 +5002,21 @@ export class Game {
         ctx.fillRect(x + u * 12, y + u * 2, Math.round(w * f), u * 3);
       });
       o.text('SỢ', 14 + o.unit * 6, Math.round(o.unit * 43.5), this.fear > 65 ? '#ff8a9a' : '#d8c8e8', 6);
+    }
+    {
+      const f = this.hunger / 100;
+      o.draw((ctx, u) => {
+        const x = 14;
+        const y = Math.round(u * 49);
+        const w = Math.round(u * 40);
+        ctx.fillStyle = 'rgba(16, 10, 4, 0.78)';
+        ctx.fillRect(x, y, w + u * 20, u * 7);
+        ctx.fillStyle = '#2a1a0a';
+        ctx.fillRect(x + u * 18, y + u * 2, w, u * 3);
+        ctx.fillStyle = f < 0.25 ? (Math.floor(this.runClock * 3) % 2 ? '#e8603a' : '#a83a22') : '#d8a040';
+        ctx.fillRect(x + u * 18, y + u * 2, Math.round(w * f), u * 3);
+      });
+      o.text('BỤNG', 14 + o.unit * 9, Math.round(o.unit * 52.5), this.hunger < 25 ? '#ff9a7a' : '#f0d8a8', 6);
     }
     const sp = this.serpent;
     if (sp && sp.state !== 'DEAD') {
