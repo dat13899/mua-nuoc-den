@@ -978,6 +978,7 @@ export class Game {
     this.driftTimer = 8;
     this.wildlife.clear();
     this.particles.casingSinks = null;
+    this.particles.riverBlood = false;
     Zombie.chapterSkin = 'NONE';
     this.fear = 0;
     this.ghosts = [];
@@ -1027,6 +1028,7 @@ export class Game {
       this.dog.placeAt(delta.village.x, delta.village.y + 40);
       this.wildlife.placeHens(delta.village.x, delta.village.y + 60, 5);
       this.wildlife.placeHyacinths(26, delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y));
+      this.particles.riverBlood = true;
       this.particles.casingSinks = (x, y) => {
         if (delta.depthAt(x, y) <= 0.01) return false;
         this.wildlife.splash(x, y, false);
@@ -4680,6 +4682,12 @@ export class Game {
   private onZombieKilled(z: Zombie, fromBarrel: boolean = false) {
     this.totalKills++;
     if (this.terrain.delta) this.charmsOnKill(z);
+    if (this.terrain.delta && z.type !== ZombieType.BOSS) {
+      // The drowned come apart into the river water they were made of: a gush and a dark wet stain
+      this.wildlife.splash(z.x, z.y, true);
+      this.particles.addBloodDecal(z.x, z.y + 2, 10 + z.radius * 0.4, '#1e2418');
+      this.particles.addBloodDecal(z.x + 8, z.y + 4, 6, '#2a3424');
+    }
     if (this.terrain.delta) {
       const w = this.player.activeWeapon.config.type;
       const inf = this.player.activeWeapon.infusion;

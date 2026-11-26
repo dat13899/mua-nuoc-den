@@ -89,6 +89,8 @@ export class ParticleSystem {
   casings: ShellCasing[] = [];
   /** Set by the game on river maps: true if a resting casing at this spot drops into water (it then sinks) */
   casingSinks: ((x: number, y: number) => boolean) | null = null;
+  /** River maps: the drowned bleed silt-thick river water, not blood */
+  riverBlood = false;
   floatingTexts: FloatingText[] = [];
   bloodDecals: BloodDecal[] = [];
   ragdolls: RagdollDebris[] = [];
@@ -363,8 +365,9 @@ export class ParticleSystem {
   }
 
   spawnBloodSpurt(x: number, y: number, angle: number, count: number = 10, isGreen: boolean = false) {
-    const baseColor = isGreen ? '#22c55e' : '#dc2626';
-    const darkColor = isGreen ? '#15803d' : '#7f1d1d';
+    const river = this.riverBlood && !isGreen;
+    const baseColor = river ? '#5a6a48' : isGreen ? '#22c55e' : '#dc2626';
+    const darkColor = river ? '#2a3020' : isGreen ? '#15803d' : '#7f1d1d';
 
     for (let i = 0; i < count; i++) {
       const spread = (Math.random() - 0.5) * 1.1;
@@ -377,7 +380,7 @@ export class ParticleSystem {
         vx: Math.cos(finalAngle) * speed,
         vy: Math.sin(finalAngle) * speed,
         radius: MathUtils.randomRange(1.8, 4.5),
-        color: Math.random() > 0.45 ? baseColor : darkColor,
+        color: river && Math.random() < 0.3 ? '#c8dce0' : Math.random() > 0.45 ? baseColor : darkColor,
         alpha: 1.0,
         decay: MathUtils.randomRange(1.0, 2.0),
         isDead: false,
