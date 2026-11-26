@@ -196,6 +196,7 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
     g.rect(x, top, 3, bot - top, c);
     if (!back) g.px(x + 1, top + 1, sh(s.pants, 1.6));
     g.rect(x, bot - 2, 3, 1, back ? sh(s.pants, 1.1) : sh(s.pants, 1.9)); // rolled cuff
+    if (!back) g.px(x + 2, bot - 1, sh(s.pants, 1.4)); // frayed thread
     g.rect(x, bot, 3, 1, back ? sh(skin, 0.62) : skinD);
     g.px(x + 1, bot, '#3a2a1a'); // sandal strap
   };
@@ -215,6 +216,14 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
   }
   g.rect(cx + 1, by + 1, 1, 6, shirtD); // placket
   g.px(cx + 1, by + 3, '#e8dfc8');
+  // Two low patch pockets, the near one catching light
+  g.rect(cx - 2, by + 4, 2, 1, shirtD);
+  g.px(cx - 2, by + 4, shirtL);
+  g.rect(cx + 2, by + 4, 2, 1, shirtD);
+  // A darned patch in a different cloth, sitting differently on each person
+  const patchY = by + 1 + (s.shirt.charCodeAt(2) % 3);
+  g.px(cx - 1, patchY, sh(s.pants, 1.8));
+  g.px(cx, patchY, sh(s.pants, 1.5));
   // Red-brown sash knotted at the hip, its tail swinging; a fold shadow on the shirt
   g.rect(cx - 3, by + 6, 7, 1, '#8a3a26');
   g.px(cx - 3, by + 6, '#b0503a');
@@ -232,6 +241,7 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
   g.rect(cx - 1, hy, 3, 1, HAIR);
   g.px(cx + 3, hy + 2, skin); // nose
   g.px(cx + 1, hy + 2, p.blink || p.hurt ? skinD : '#16100c');
+  if (!p.blink && !p.hurt) g.fx(cx + 1, hy + 1, 1, 1, '#f4ecd8');
   if (p.hurt) {
     g.px(cx + 2, hy + 3, '#5a1a14');
     g.px(cx + 1, hy + 1, '#16100c');
