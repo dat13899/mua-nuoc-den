@@ -95,6 +95,11 @@ export class Player {
   recoilOffset: number = 0;
   /** 0..1: rises with every shot, cools off; a hot barrel smokes and then glows red */
   barrelHeat = 0;
+  /** River maps only (set by the game): a barrel that hits full heat jams for a moment */
+  heatJams = false;
+  jamTimer = 0;
+  /** Cooling speed multiplier the game sets each frame (wading, rain) */
+  coolMult = 1;
   walkCycle: number = 0;
   isMoving: boolean = false;
   isOverdrive: boolean = false;
@@ -240,7 +245,8 @@ export class Player {
     if (this.muzzleFlashTimer > 0) this.muzzleFlashTimer -= dt;
     if (this.shootAnimTimer > 0) this.shootAnimTimer = Math.max(0, this.shootAnimTimer - dt);
     this.animClock += dt;
-    this.barrelHeat = Math.max(0, this.barrelHeat - dt * 0.22);
+    this.barrelHeat = Math.max(0, this.barrelHeat - dt * 0.22 * this.coolMult);
+    this.jamTimer = Math.max(0, this.jamTimer - dt);
     if (this.recoilOffset > 0) {
       this.recoilOffset = Math.max(0, this.recoilOffset - dt * 28);
     }
@@ -354,7 +360,7 @@ export class Player {
     isOvercharged: boolean;
     shotCounter: number;
   } | null {
-    if (this.isDead || this.isDashing || this.isExecuting) return null;
+    if (this.isDead || this.isDashing || this.isExecuting || this.jamTimer > 0) return null;
 
     const weapon = this.activeWeapon;
     if (!weapon.canShoot()) {
@@ -372,6 +378,10 @@ export class Player {
     this.shootAnimTimer = 0.167; // 4 frames @ 24 FPS
     // Fast-firing guns heat up a little per shot, slow heavy ones a lot
     this.barrelHeat = Math.min(1, this.barrelHeat + (weapon.config.fireRate > 8 ? 0.035 : 0.09));
+    if (this.heatJams && this.barrelHeat >= 1) {
+      this.jamTimer = 1.5;
+      this.barrelHeat = 0.85;
+    }
     this.recoilOffset =
       weapon.config.type === WeaponType.SHOTGUN ||
       weapon.config.type === WeaponType.GRENADE_LAUNCHER ||

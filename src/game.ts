@@ -137,6 +137,7 @@ export class Game {
   private vowHpTaken = 0;
   private lanternRefresh = 0;
   private oilDripT = 0;
+  private jamShown = false;
   /** Lao móc (Z): a rope harpoon. Yanks a drowned one to you (across your traps), drags you to a heavy one, reels in drift */
   private hook: { x: number; y: number; dx: number; dy: number; phase: 'OUT' | 'PULL' | 'BACK'; zombie: Zombie | null; drift: Drift | null; heavy: boolean; travelled: number } | null = null;
   private hookCd = 0;
@@ -2896,6 +2897,17 @@ export class Game {
     const delta = this.terrain.delta;
     if (!delta) return;
     if (this.coconuts.length) this.updateCoconuts(dt);
+    // Barrel heat: water and rain cool it; a jam is announced once, with a hiss
+    const pl = this.player;
+    pl.heatJams = true;
+    const wading = pl.wadeDepth > 0;
+    pl.coolMult = 1 + (wading ? 3 : 0) + this.weather.intensity * 1.5;
+    if (wading && pl.barrelHeat > 0.2 && Math.random() < dt * 8) this.wildlife.splash(pl.x + (Math.random() - 0.5) * 10, pl.y - 2, false);
+    if (pl.jamTimer > 0 && !this.jamShown) {
+      this.jamShown = true;
+      this.sound.playActiveReloadJam();
+      this.particles.spawnFloatingText(wading ? 'Nòng nóng quá! Nhúng nước cho nguội...' : 'Nòng nóng quá, kẹt rồi! Xuống nước cho nguội', pl.x, pl.y - 60, '#ff8a5a', 12);
+    } else if (pl.jamTimer <= 0) this.jamShown = false;
     this.updateHook(dt);
     this.updateSerpent(dt);
     this.paddyFireT -= dt;
