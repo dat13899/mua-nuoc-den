@@ -133,6 +133,12 @@ export class Game {
   private vowHpTaken = 0;
   private lanternRefresh = 0;
   private oilDripT = 0;
+  /** Crouched in a thicket at night, unlit and quiet: the drowned lose you and search where they last saw you */
+  hidden = false;
+  /** Seconds until you can hide again after making noise (gunfire, dashing) */
+  private noiseT = 0;
+  private lastSeenX = 0;
+  private lastSeenY = 0;
   /** Coconuts shot down from palm crowns: falling (h > 0) they bonk whatever is under them, landed they wait to be picked up */
   private coconuts: { x: number; y: number; h: number; v: number }[] = [];
   /** How many coconuts each palm has left to drop (keyed by palm index) */
@@ -1609,6 +1615,7 @@ export class Game {
       const shot = this.player.shoot();
       if (shot && this.nests.length) this.alertNests(this.player.x, this.player.y, 340);
       if (shot) this.shootPalm();
+      if (shot) this.noiseT = 2.2;
       if (shot) {
         if (shot.isRailgunShot) {
           this.fireRailgunBeam(shot.barrelPos.x, shot.barrelPos.y, this.player.aimAngle, shot.damage, shot.isCrit, shot.isAwakened);
@@ -2410,6 +2417,7 @@ export class Game {
   private lightningStrike() {
     const delta = this.terrain.delta;
     if (!delta) return;
+    this.noiseT = Math.max(this.noiseT, 1.5);
     const p = this.player;
     const vis = this.zombies.filter((z) => !z.isDead && this.camera.isVisible(z.x, z.y, 0));
     let x: number;
@@ -2708,6 +2716,17 @@ export class Game {
     }
     const night = this.dayCycle.isNight;
     const lit = this.isInLanternLight(p.x, p.y) || this.parallax.campfires.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < 190);
+    // Hiding: thick cover, no light on you, no noise lately. A lightning flash lights you up too.
+    if (p.isDashing) this.noiseT = Math.max(this.noiseT, 1.2);
+    this.noiseT = Math.max(0, this.noiseT - dt);
+    const d = this.terrain.delta;
+    const cover = !!d && d.palms.some((t) => t.kind !== 'PALM' && Math.abs(t.x - p.x) < 34 && Math.abs(t.y - p.y) < 24);
+    const wasHidden = this.hidden;
+    this.hidden = night && cover && !lit && this.noiseT <= 0 && !p.isDead;
+    if (!this.hidden) {
+      this.lastSeenX = p.x;
+      this.lastSeenY = p.y;
+    } else if (!wasHidden) this.particles.spawnFloatingText('Núp kỹ...', p.x, p.y - 60, '#a8c8a0', 11);
     let rate: number;
     if (!night) rate = -12;
     else if (lit) rate = -5;
@@ -3227,6 +3246,14 @@ export class Game {
       } else if (hasLure && z.type !== ZombieType.BOSS && MathUtils.distance(z.x, z.y, lureX, lureY) < 520) {
         const dLure = MathUtils.distance(z.x, z.y, lureX, lureY) || 1;
         seekDir = { x: (lureX - z.x) / dLure, y: (lureY - z.y) / dLure };
+      } else if (this.hidden && z.type !== ZombieType.BOSS && distToPlayer > 60) {
+        // Lost you: shamble to where you were last seen, then mill about sniffing
+        const dl = Math.hypot(this.lastSeenX - z.x, this.lastSeenY - z.y) || 1;
+        if (dl > 40) seekDir = { x: (this.lastSeenX - z.x) / dl, y: (this.lastSeenY - z.y) / dl };
+        else {
+          const a = z.id * 2.3 + this.runClock * 0.7;
+          seekDir = { x: Math.cos(a) * 0.4, y: Math.sin(a) * 0.4 };
+        }
       } else if (distToPlayer < 105 && hasLOS) {
         const len = distToPlayer || 1;
         seekDir = { x: (px - z.x) / len, y: (py - z.y) / len };
@@ -4165,7 +4192,9 @@ export class Game {
           break;
         }
         case 11:
+          if (this.hidden) ctx.globalAlpha = 0.55;
           this.player.render(ctx, this.assets);
+          ctx.globalAlpha = 1;
           break;
         case 12:
           this.terrain.renderLaserGate34(ctx, item.ref as any, this.playerPosScratch);
@@ -4389,6 +4418,9 @@ export class Game {
         ctx.fillRect(x + u * 12, y + u * 2, Math.round(w * f), u * 3);
       });
       o.text('SỢ', 14 + o.unit * 6, Math.round(o.unit * 43.5), this.fear > 65 ? '#ff8a9a' : '#d8c8e8', 6);
+    }
+    if (this.hidden) {
+      o.text('ĐANG NÚP — tụi nó mất dấu', 14 + o.unit * 2, Math.round(o.unit * 52), '#b8e0a8', 6);
     }
     o.draw((ctx, u) => {
       const px = Math.max(2, Math.round(u));
