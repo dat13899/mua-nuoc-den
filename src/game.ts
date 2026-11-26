@@ -145,6 +145,11 @@ export class Game {
   private gear: Gear[] = [];
   /** Seconds of light left in the firefly jar (caught on night meadows with E) */
   private jarT = 0;
+  /** Shrine bell: rung once a night, it freezes the drowned and draws them to the shrine for a while */
+  private bellRung = false;
+  private bellT = 0;
+  private bellX = 0;
+  private bellY = 0;
   /** Crouched in a thicket at night, unlit and quiet: the drowned lose you and search where they last saw you */
   hidden = false;
   /** Seconds until you can hide again after making noise (gunfire, dashing) */
@@ -485,6 +490,7 @@ export class Game {
       this.postVillageGuards();
       const omen = this.rollNightEvent();
       this.maybeSpawnSerpent();
+      this.bellRung = false;
       this.offerVow();
       this.ui.showEventBanner(
         (this.nightNumber >= 3
@@ -665,6 +671,10 @@ export class Game {
         break;
       }
       case 'SHRINE':
+        if (poi.done) {
+          this.ringBell(poi.x, poi.y);
+          break;
+        }
         poi.done = true;
         this.player.maxHealth += 25;
         this.player.health = this.player.maxHealth;
@@ -745,7 +755,7 @@ export class Game {
       case 'BOAT':
         return 'E: LỤC GHE';
       case 'SHRINE':
-        return 'E: THẮP NHANG';
+        return poi.done ? (this.dayCycle.isNight && !this.bellRung ? 'E: ĐÁNH CHUÔNG' : 'Chuông miếu (mỗi đêm một lần)') : 'E: THẮP NHANG';
       case 'SURVIVOR':
         return 'E: CỨU NGƯỜI';
       case 'LANTERN':
@@ -895,6 +905,8 @@ export class Game {
     this.serpent = null;
     this.gear = [];
     this.jarT = 0;
+    this.bellRung = false;
+    this.bellT = 0;
     this.palmNuts.clear();
     this.vow = null;
     this.vowHpTaken = 0;
@@ -2696,6 +2708,25 @@ export class Game {
     }
   }
 
+  private ringBell(x: number, y: number) {
+    if (!this.dayCycle.isNight || this.bellRung) {
+      this.particles.spawnFloatingText(this.bellRung ? 'Đêm nay chuông đánh rồi' : 'Ban ngày đánh chuông chi', x, y - 60, '#c8b890', 11);
+      return;
+    }
+    this.bellRung = true;
+    this.bellT = 14;
+    this.bellX = x;
+    this.bellY = y;
+    this.sound.playBell();
+    this.addShake(3, 0.4);
+    this.lighting.addFlash(x, y, 200);
+    for (const z of this.zombies) {
+      if (z.isDead || z.type === ZombieType.BOSS || Math.hypot(z.x - x, z.y - y) > 900) continue;
+      z.applyStun(2.5);
+    }
+    this.ui.showEventBanner('🔔 Boong... tiếng chuông miếu ngân dài. Người Chìm đứng sững, rồi lũ lượt kéo về phía miếu.', 4200);
+  }
+
   private throwHook() {
     if (!this.terrain.delta || this.hook || this.player.isDead) return;
     if (this.hookCd > 0) {
@@ -2713,6 +2744,7 @@ export class Game {
 
   private updateHook(dt: number) {
     this.hookCd = Math.max(0, this.hookCd - dt);
+    this.bellT = Math.max(0, this.bellT - dt);
     const h = this.hook;
     if (!h) return;
     const p = this.player;
@@ -3495,6 +3527,9 @@ export class Game {
       } else if (hasLure && z.type !== ZombieType.BOSS && MathUtils.distance(z.x, z.y, lureX, lureY) < 520) {
         const dLure = MathUtils.distance(z.x, z.y, lureX, lureY) || 1;
         seekDir = { x: (lureX - z.x) / dLure, y: (lureY - z.y) / dLure };
+      } else if (this.bellT > 0 && z.type !== ZombieType.BOSS && distToPlayer > 80 && Math.hypot(this.bellX - z.x, this.bellY - z.y) < 1100) {
+        const db = Math.hypot(this.bellX - z.x, this.bellY - z.y) || 1;
+        seekDir = db < 40 ? { x: 0, y: 0 } : { x: (this.bellX - z.x) / db, y: (this.bellY - z.y) / db };
       } else if (this.hidden && z.type !== ZombieType.BOSS && distToPlayer > 60) {
         // Lost you: shamble to where you were last seen, then mill about sniffing
         const dl = Math.hypot(this.lastSeenX - z.x, this.lastSeenY - z.y) || 1;

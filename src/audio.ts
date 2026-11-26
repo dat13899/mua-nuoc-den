@@ -435,6 +435,20 @@ export class SoundManager {
     this.playGlide(t + 0.2, 60, 36, 0.16, 0.24, 'sine');
   }
 
+  /** The shrine's bronze bell: a struck fundamental with inharmonic partials, ringing out long */
+  playBell() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [
+      [196, 3.2, 0.22],
+      [392, 2.4, 0.12],
+      [523.3, 1.8, 0.08],
+      [784.6, 1.2, 0.05],
+    ].forEach(([f, d, v]) => this.playSynthNote(t, f, d, v, 'sine', 4000));
+  }
+
   playAchievement() {
     if (this.isMuted) return;
     this.init();
