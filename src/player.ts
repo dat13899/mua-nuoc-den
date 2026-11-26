@@ -93,6 +93,8 @@ export class Player {
   shootAnimTimer: number = 0;
   animClock: number = 0;
   recoilOffset: number = 0;
+  /** 0..1: rises with every shot, cools off; a hot barrel smokes and then glows red */
+  barrelHeat = 0;
   walkCycle: number = 0;
   isMoving: boolean = false;
   isOverdrive: boolean = false;
@@ -238,6 +240,7 @@ export class Player {
     if (this.muzzleFlashTimer > 0) this.muzzleFlashTimer -= dt;
     if (this.shootAnimTimer > 0) this.shootAnimTimer = Math.max(0, this.shootAnimTimer - dt);
     this.animClock += dt;
+    this.barrelHeat = Math.max(0, this.barrelHeat - dt * 0.22);
     if (this.recoilOffset > 0) {
       this.recoilOffset = Math.max(0, this.recoilOffset - dt * 28);
     }
@@ -367,6 +370,8 @@ export class Player {
     weapon.onShoot(this.modifiers.fireRateMult * feverRate, this.modifiers.reloadSpeedMult);
     this.muzzleFlashTimer = 0.065;
     this.shootAnimTimer = 0.167; // 4 frames @ 24 FPS
+    // Fast-firing guns heat up a little per shot, slow heavy ones a lot
+    this.barrelHeat = Math.min(1, this.barrelHeat + (weapon.config.fireRate > 8 ? 0.035 : 0.09));
     this.recoilOffset =
       weapon.config.type === WeaponType.SHOTGUN ||
       weapon.config.type === WeaponType.GRENADE_LAUNCHER ||
@@ -613,6 +618,27 @@ export class Player {
         ctx.fillRect(tie.x - 1 + sw * 2, tie.y + 2, 2, 2);
         ctx.fillStyle = '#e8e0d0';
         ctx.fillRect(tie.x - 1 + sw * 4, tie.y + 4, 2, 2);
+      }
+
+      // A hot barrel: wisps of smoke curling up off the muzzle, and the steel going dull red when it's cooking
+      if (this.barrelHeat > 0.25) {
+        const ax = Math.cos(this.aimAngle);
+        const ay = Math.sin(this.aimAngle);
+        const mx = mountX + ax * 24;
+        const my = mountY + ay * 24;
+        const t = this.animClock;
+        for (let i = 0; i < 4; i++) {
+          const k = (t * 0.9 + i / 4) % 1;
+          ctx.globalAlpha = (1 - k) * 0.65 * Math.min(1, (this.barrelHeat - 0.25) * 3);
+          ctx.fillStyle = '#d8d4cc';
+          const s = k < 0.5 ? 2 : 4;
+          ctx.fillRect(snapWorldPx(mx + Math.sin(k * 7 + i) * 4 + k * 8), snapWorldPx(my - k * 28), s, s);
+        }
+        ctx.globalAlpha = 1;
+        if (this.barrelHeat > 0.7) {
+          ctx.fillStyle = Math.floor(t * 4) % 2 ? '#c8402a' : '#e86a3a';
+          for (let d = 14; d <= 22; d += 4) ctx.fillRect(snapWorldPx(mountX + ax * d) - 1, snapWorldPx(mountY + ay * d) - 1, 2, 2);
+        }
       }
 
       // Upgrade marks: brass bands along the barrel per level, a glowing muzzle at the top level
