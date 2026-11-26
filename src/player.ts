@@ -566,6 +566,55 @@ export class Player {
         ctx.drawImage(frame, gx - 40, gy - 40, 80, 80);
       } else this.renderFolkGun(ctx, wType, mountX, mountY, rx);
 
+      // Workbench infusions are worn on the gun: copper coil (sét), a taped dynamite stick (nổ),
+      // an oil rag wrapped round the barrel with embers rising off it (lửa)
+      {
+        const ax = Math.cos(this.aimAngle);
+        const ay = Math.sin(this.aimAngle);
+        const at = (d: number, off: number) => ({ x: snapWorldPx(mountX + ax * d - ay * off), y: snapWorldPx(mountY + ay * d + ax * off) });
+        const dot = (d: number, off: number, c: string, s = 2) => {
+          const p = at(d, off);
+          ctx.fillStyle = c;
+          ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+        };
+        const inf = this.activeWeapon.infusion;
+        const t = this.animClock;
+        if (inf === 'SHOCK') {
+          for (let d = 4; d <= 18; d += 2) dot(d, (d / 2) % 2 ? 3 : -3, (d / 2) % 2 ? '#d88a3a' : '#a85a22');
+          if (Math.floor(t * 9) % 4 === 0) {
+            dot(22, -4, '#e8f8ff');
+            dot(24, 2, '#9ad8ff');
+            dot(26, -2, '#e8f8ff');
+          }
+        } else if (inf === 'BLAST') {
+          for (let d = 4; d <= 14; d += 2) dot(d, 5, '#b8281e', 4);
+          dot(4, 5, '#d8d0b8', 4);
+          dot(14, 5, '#d8d0b8', 4);
+          dot(2, 8, '#3a2a1a');
+          if (Math.floor(t * 12) % 2) dot(0, 10, '#ffd27a');
+        } else if (inf === 'FIRE') {
+          for (let d = 8; d <= 14; d += 2) dot(d, 0, '#5a2a14', 6);
+          dot(10, -2, '#c84a2a');
+          for (let i = 0; i < 3; i++) {
+            const k = (t * 1.2 + i / 3) % 1;
+            const p = at(10 + i * 3, 0);
+            ctx.globalAlpha = 1 - k;
+            ctx.fillStyle = k < 0.4 ? '#ffd27a' : '#ff7a3a';
+            ctx.fillRect(p.x + Math.round(Math.sin(k * 9 + i) * 2) * 2, p.y - 4 - Math.round(k * 10) * 2, 2, 2);
+          }
+          ctx.globalAlpha = 1;
+        }
+        // Every gun carries a strip of khăn rằn tied behind the grip, swinging as you move
+        const sw = Math.round(Math.sin(t * 5 + (this.isMoving ? this.walkCycle : 0)) * 1);
+        const tie = at(-2, 2);
+        ctx.fillStyle = '#e8e0d0';
+        ctx.fillRect(tie.x - 1 + sw * 2, tie.y, 2, 2);
+        ctx.fillStyle = '#2a2622';
+        ctx.fillRect(tie.x - 1 + sw * 2, tie.y + 2, 2, 2);
+        ctx.fillStyle = '#e8e0d0';
+        ctx.fillRect(tie.x - 1 + sw * 4, tie.y + 4, 2, 2);
+      }
+
       // Upgrade marks: brass bands along the barrel per level, a glowing muzzle at the top level
       const lvl = this.activeWeapon.upgradeLevel;
       if (lvl > 1) {
