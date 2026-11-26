@@ -157,6 +157,7 @@ export class Game {
   private maDa = 0;
   /** No bụng, 0..100: empties over about a day and a half; fish, rice and coconuts fill it */
   hunger = 100;
+  private bayonetHit = new Set<number>();
   /** Xuồng plying the river by day; some are floating vendors selling hot food */
   private boats: Boat[] = [];
   private boatT = 6;
@@ -1692,9 +1693,10 @@ export class Game {
       if (clicked) this.tryBuild();
     } else if (this.input.isMouseDown) {
       const shot = this.player.shoot();
-      if (shot && this.nests.length) this.alertNests(this.player.x, this.player.y, 340);
+      const quiet = this.player.attachments.has('SILENCER');
+      if (shot && this.nests.length && !quiet) this.alertNests(this.player.x, this.player.y, 340);
       if (shot) this.shootPalm();
-      if (shot) this.noiseT = 2.2;
+      if (shot && !quiet) this.noiseT = 2.2;
       if (shot) {
         if (shot.isRailgunShot) {
           this.fireRailgunBeam(shot.barrelPos.x, shot.barrelPos.y, this.player.aimAngle, shot.damage, shot.isCrit, shot.isAwakened);
@@ -2346,6 +2348,7 @@ export class Game {
       this.sound.playPickup();
       this.particles.spawnFloatingText(`Rương ổ: $40, ${got.join(', ')}`, nest.x, nest.y - 40, '#e8d07a', 13);
       if (Math.random() < 0.45) this.giveCharm('Đáy rương có');
+      if (Math.random() < 0.6) this.giveAttachment('Trong rương ổ có');
       if (!nest.awake && Math.random() < 0.4) this.wakeNest(nest, 'Lạch cạch... cả ổ mở mắt!');
       return true;
     }
@@ -2826,6 +2829,22 @@ export class Game {
     }
   }
 
+  /** Hand the player an improvised attachment they don't have yet; false if they already have all three */
+  private giveAttachment(where: string): boolean {
+    const all: { id: 'SILENCER' | 'BAYONET' | 'LAMP'; name: string }[] = [
+      { id: 'SILENCER', name: 'ống tre giảm thanh (bắn không đánh động)' },
+      { id: 'BAYONET', name: 'lưỡi lê (lướt qua là đâm)' },
+      { id: 'LAMP', name: 'đèn pin buộc nòng (đỡ sợ ban đêm)' },
+    ];
+    const left = all.filter((a) => !this.player.attachments.has(a.id));
+    if (!left.length) return false;
+    const a = left[Math.floor(Math.random() * left.length)];
+    this.player.attachments.add(a.id);
+    this.sound.playAchievement();
+    this.ui.showEventBanner(`🔧 ${where} một món đồ chế cho súng: ${a.name}. Đã buộc lên nòng.`, 4200);
+    return true;
+  }
+
   private updateMaDa(dt: number) {
     const p = this.player;
     if (this.maDa > 0) {
@@ -2869,6 +2888,7 @@ export class Game {
       this.fear = Math.max(0, this.fear - 25);
       this.particles.spawnFloatingText('Người thật! Họ dúi cho mình ít tiền, cảm ơn rối rít (+$40)', s.x, s.y - 50, '#9fe8a8', 12);
       if (Math.random() < 0.5) this.giveCharm('Khách lạ để lại');
+      else this.giveAttachment('Khách lạ tặng');
     } else if (!shot && s.fake) {
       this.fear = Math.min(100, this.fear + 30);
       this.addShake(8, 0.4);
@@ -3083,6 +3103,15 @@ export class Game {
     this.updateStranger(dt);
     this.updateMaDa(dt);
     this.updateHunger(dt);
+    if (this.player.isDashing && this.player.attachments.has('BAYONET')) {
+      for (const z of this.zombieGrid.queryInto(this.player.x, this.player.y, 40, this.scratchTrap)) {
+        if (z.isDead || this.bayonetHit.has(z.id) || Math.hypot(z.x - this.player.x, z.y - this.player.y) > 22 + z.radius) continue;
+        this.bayonetHit.add(z.id);
+        z.takeDamage(60, Math.atan2(z.y - this.player.y, z.x - this.player.x), 120);
+        this.particles.spawnFloatingText('Đâm!', z.x, z.y - 40, '#e8e8f0', 11);
+        if (z.isDead) this.onZombieKilled(z);
+      }
+    } else if (this.bayonetHit.size) this.bayonetHit.clear();
     {
       const deep = (x: number, y: number) => delta.depthAt(x, y) > 0.08;
       const night = this.dayCycle.isNight;
@@ -3205,6 +3234,7 @@ export class Game {
         }
         this.sound.playPickup();
         this.particles.spawnFloatingText(`Vớt thùng hàng: ${got.join(', ')}`, d.x, d.y - 30, '#e8d07a', 12);
+        if (Math.random() < 0.2) this.giveAttachment('Trong thùng hàng trôi sông có');
         this.drifts.splice(i, 1);
         continue;
       }
@@ -3231,7 +3261,7 @@ export class Game {
     const d = this.terrain.delta;
     const cover = !!d && d.palms.some((t) => t.kind !== 'PALM' && Math.abs(t.x - p.x) < 34 && Math.abs(t.y - p.y) < 24);
     const wasHidden = this.hidden;
-    this.hidden = night && cover && !lit && this.noiseT <= 0 && !p.isDead;
+    this.hidden = night && cover && !lit && !this.player.attachments.has('LAMP') && this.noiseT <= 0 && !p.isDead;
     if (!this.hidden) {
       this.lastSeenX = p.x;
       this.lastSeenY = p.y;
@@ -3245,6 +3275,7 @@ export class Game {
       for (const z of this.zombieGrid.queryInto(p.x, p.y, 160, this.scratchTrap)) if (!z.isDead) near++;
       rate += Math.min(6, near * 1.5);
       if (this.nightEvent === 'SUONG') rate += 1.5;
+      if (this.player.attachments.has('LAMP')) rate *= 0.5;
       if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 90 && this.dog.state !== 'DAZED') rate *= 0.55;
     }
     this.fear = Math.max(0, Math.min(100, this.fear + rate * dt));
@@ -4122,7 +4153,8 @@ export class Game {
         const hitKind: AdaptKind = b.infusion ?? (b.isFlame || b.isDragonBreath ? 'FIRE' : b.isTesla ? 'SHOCK' : b.isExplosive ? 'BLAST' : 'LEAD');
         // Point-blank buckshot throws them off their feet (into the river, if that's behind them)
         const blast = this.terrain.delta && b.distanceTraveled < 110 && this.player.activeWeapon.config.type === WeaponType.SHOTGUN ? 2.6 : 1;
-        zh.z.takeDamage(Math.round(b.damage * this.adaptMult(zh.z, hitKind) * (this.vow === 'LIEU_MANG' ? 1.5 : 1)), b.angle, b.knockback * blast);
+        const muffled = this.terrain.delta && this.player.attachments.has('SILENCER') ? 0.9 : 1;
+        zh.z.takeDamage(Math.round(b.damage * muffled * this.adaptMult(zh.z, hitKind) * (this.vow === 'LIEU_MANG' ? 1.5 : 1)), b.angle, b.knockback * blast);
         if (blast > 1 && !zh.z.isDead) {
           const lx = zh.z.x + Math.cos(b.angle) * 50;
           const ly = zh.z.y + Math.sin(b.angle) * 50;

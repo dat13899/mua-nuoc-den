@@ -484,6 +484,8 @@ export class Player {
   wadeDepth: number = 0;
   /** Seconds the clothes stay soaked after leaving the water (darker trousers, dripping) */
   soakT = 0;
+  /** Improvised gun attachments found in the world: ống tre giảm thanh, lưỡi lê, đèn pin buộc nòng */
+  attachments = new Set<'SILENCER' | 'BAYONET' | 'LAMP'>();
   /** Paddling the xuồng ba lá over deep water */
   inSkiff: boolean = false;
 
@@ -635,6 +637,36 @@ export class Player {
         ctx.fillRect(tie.x - 1 + sw * 2, tie.y + 2, 2, 2);
         ctx.fillStyle = '#e8e0d0';
         ctx.fillRect(tie.x - 1 + sw * 4, tie.y + 4, 2, 2);
+      }
+
+      // Improvised attachments, lashed on with wire: a bamboo silencer past the muzzle, a bayonet
+      // under it, a lamp on top throwing a short beam
+      if (this.attachments.size) {
+        const ax = Math.cos(this.aimAngle);
+        const ay = Math.sin(this.aimAngle);
+        const at = (d: number, off: number) => ({ x: snapWorldPx(mountX + ax * d - ay * off), y: snapWorldPx(mountY + ay * d + ax * off) });
+        const dot = (d: number, off: number, c: string, s = 2) => {
+          const q = at(d, off);
+          ctx.fillStyle = c;
+          ctx.fillRect(q.x - s / 2, q.y - s / 2, s, s);
+        };
+        if (this.attachments.has('SILENCER')) {
+          for (let d = 22; d <= 34; d += 2) dot(d, 0, '#1a1408', 6);
+          for (let d = 22; d <= 34; d += 2) dot(d, 0, d === 28 ? '#c8c060' : '#8a9a42', 4);
+          dot(34, 0, '#2a2410', 2);
+        }
+        if (this.attachments.has('BAYONET')) {
+          for (let d = 18; d <= 36; d += 2) dot(d, 5, d > 30 ? '#e8e8f0' : '#a8acb4');
+          dot(18, 5, '#5a3a1e', 4);
+        }
+        if (this.attachments.has('LAMP')) {
+          dot(10, -6, '#1a1a1e', 6);
+          dot(12, -6, '#3a3a42', 4);
+          dot(14, -6, '#fff0b0', 4);
+          ctx.globalAlpha = 0.16;
+          for (let d = 18; d <= 60; d += 6) dot(d, -6, '#fff0b0', 4 + Math.round((d - 18) / 6) * 2);
+          ctx.globalAlpha = 1;
+        }
       }
 
       // A hot barrel: wisps of smoke curling up off the muzzle, and the steel going dull red when it's cooking
