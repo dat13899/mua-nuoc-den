@@ -25,6 +25,8 @@ export interface TreeProp {
   id: number;
   x: number;
   y: number;
+  /** Delta map vegetation drawn procedurally; undefined = sprite tree */
+  kind?: 'PALM' | 'MANGROVE' | 'BANANA' | 'BUSH';
 }
 
 /**
@@ -162,7 +164,11 @@ export class ParallaxAtmosphere {
 
     // 6-band Kingdom Two Crowns Dithered Sky Gradient
     const bands =
-      mapId === 'HIGHWAY'
+      mapId === 'DAU_NGUON'
+        ? ['#0e0a12', '#1a1220', '#2a1c30', '#3c2a3a', '#5a3a42', '#2a1c30']
+        : mapId === 'BEN_DAU_NGUON' || mapId === 'RUNG_DUOC'
+        ? ['#1d2a3a', '#2c4052', '#4a6170', '#7d8a84', '#b39c7a', '#8a7a5a']
+        : mapId === 'HIGHWAY'
         ? ['#060812', '#131b33', '#261538', '#381c1c', '#632724', '#1e2b4a']
         : mapId === 'BIO_LAB'
           ? ['#060812', '#071414', '#0d2424', '#163b38', '#235c54', '#0d2424']

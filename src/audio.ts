@@ -1,4 +1,6 @@
 export type MusicIntensity = 'OFF' | 'CALM' | 'COMBAT' | 'BOSS';
+/** Region soundscape for the river chapters (null = none, arena maps) */
+export type Ambience = 'RIVER' | 'MANGROVE' | 'BLACK' | null;
 
 export class SoundManager {
   private ctx: AudioContext | null = null;
@@ -8,6 +10,12 @@ export class SoundManager {
   private musicIntervalId: number | null = null;
   private musicIntensity: MusicIntensity = 'OFF';
   private stepIndex: number = 0;
+  private ambience: Ambience = null;
+  /** Set each frame by the game; switches the soundscape between day birds and night crickets/frogs */
+  ambienceNight: boolean = false;
+  /** Set each frame by the game: 0 = dry, 1 = downpour (adds rain hiss to the soundscape) */
+  rainLevel: number = 0;
+  private ambienceIntervalId: number | null = null;
 
   unlock() {
     this.init();
@@ -50,6 +58,89 @@ export class SoundManager {
     }
   }
 
+  /** Start/stop the region soundscape. Also switches the music to a pentatonic, đàn bầu-like voice. */
+  setAmbience(region: Ambience) {
+    this.ambience = region;
+    if (region && this.ambienceIntervalId === null) {
+      this.ambienceIntervalId = window.setInterval(() => this.tickAmbience(), 200);
+    } else if (!region && this.ambienceIntervalId !== null) {
+      window.clearInterval(this.ambienceIntervalId);
+      this.ambienceIntervalId = null;
+    }
+  }
+
+  private tickAmbience() {
+    if (this.isMuted || !this.ambience || !this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const r = Math.random();
+    const night = this.ambienceNight;
+    if (this.rainLevel > 0.05) {
+      // Overlapping noise bursts make a continuous hiss; lower bursts are rain drumming on thatch
+      this.playBandNoise(0.45, 0.05 * this.rainLevel, 1800 + Math.random() * 1600);
+      if (r < this.rainLevel * 0.5) this.playBandNoise(0.3, 0.03 * this.rainLevel, 500 + Math.random() * 300);
+    }
+    if (this.ambience === 'BLACK') {
+      if (r < 0.05) this.playSynthNote(t, 55 + Math.random() * 6, 3.2, 0.03, 'sine', 200); // low drone swell
+      if (r > 0.97) this.playBandNoise(0.9, 0.018, 700 + Math.random() * 500); // whisper
+      if (night && r > 0.9 && r < 0.93) this.playGlide(t, 140, 90, 0.6, 0.02, 'triangle'); // something groaning in the lake
+      return;
+    }
+    // Water lapping on the bank, always
+    if (r < 0.12) this.playBandNoise(0.35 + Math.random() * 0.3, 0.014, 400 + Math.random() * 300);
+    if (night) {
+      if (r > 0.55) this.playCricket(t); // crickets
+      if (r > 0.9) this.playGlide(t, 130, 85, 0.12, 0.05, 'square'); // ếch: "ộp"
+      if (this.ambience === 'MANGROVE' && r > 0.8 && r < 0.86) this.playGlide(t, 1400, 700, 0.08, 0.025, 'sine'); // drip
+    } else {
+      if (r > 0.88) this.playGlide(t, 2400 + Math.random() * 900, 3200 + Math.random() * 600, 0.09, 0.018, 'sine'); // bird chirp
+      if (this.ambience === 'MANGROVE' && r > 0.8 && r < 0.84) this.playGlide(t, 1500, 800, 0.08, 0.02, 'sine');
+    }
+  }
+
+  private playGlide(t: number, f0: number, f1: number, dur: number, vol: number, type: OscillatorType) {
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, t);
+    osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + dur);
+  }
+
+  private playCricket(t: number) {
+    for (let i = 0; i < 3; i++) this.playGlide(t + i * 0.045, 4600, 4400, 0.025, 0.008, 'sine');
+  }
+
+  private playBandNoise(duration: number, volume: number, centre: number) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const len = Math.floor(ctx.sampleRate * duration);
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = centre;
+    filter.Q.value = 0.8;
+    const gain = ctx.createGain();
+    const t = ctx.currentTime;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(volume, t + duration * 0.4);
+    gain.gain.linearRampToValueAtTime(0.0001, t + duration);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(t);
+    src.stop(t + duration);
+  }
+
   private tickMusic() {
     if (this.isMuted || !this.bgmEnabled || this.musicIntensity === 'OFF') return;
     if (!this.ctx || this.ctx.state !== 'running') return;
@@ -61,6 +152,15 @@ export class SoundManager {
     const bossBass = [36.7, 36.7, 55.0, 36.7, 43.65, 36.7, 65.4, 49.0];
     const arpNotes = [164.81, 196.0, 220.0, 246.94, 329.63, 246.94, 220.0, 196.0];
 
+    // River chapters: pentatonic plucks with a bent (đàn bầu-like) tail instead of the cyber arpeggio
+    const pentatonic = [293.66, 329.63, 392.0, 440.0, 523.25, 587.33];
+    if (this.ambience && this.musicIntensity === 'CALM') {
+      if (step % 8 === 0 && Math.random() < 0.6) {
+        const f = pentatonic[Math.floor(Math.random() * pentatonic.length)];
+        this.playGlide(t, f, f * (Math.random() < 0.5 ? 1.06 : 0.94), 1.1, 0.03, 'sine');
+      }
+      return;
+    }
     if (this.musicIntensity === 'CALM') {
       if (step % 4 === 0) {
         this.playSynthNote(t, 82.41, 0.35, 0.035, 'triangle');
@@ -76,8 +176,13 @@ export class SoundManager {
     // Subtle cyber arpeggio on alternating steps
     if (step % 2 === 0) {
       this.playSynthNote(t, 58, 0.09, 0.055, 'sine');
-      const arpFreq = arpNotes[(step >> 1) % arpNotes.length] * (this.musicIntensity === 'BOSS' ? 1.12 : 1.0);
-      this.playSynthNote(t, arpFreq, 0.14, 0.022, 'triangle', 900);
+      if (this.ambience) {
+        const f = pentatonic[(step >> 1) % pentatonic.length] * (this.musicIntensity === 'BOSS' ? 0.75 : 1);
+        this.playGlide(t, f, f * 0.97, 0.2, 0.02, 'triangle');
+      } else {
+        const arpFreq = arpNotes[(step >> 1) % arpNotes.length] * (this.musicIntensity === 'BOSS' ? 1.12 : 1.0);
+        this.playSynthNote(t, arpFreq, 0.14, 0.022, 'triangle', 900);
+      }
     } else {
       this.playFilteredHat(t, 0.03, 0.018);
     }
@@ -301,6 +406,35 @@ export class SoundManager {
     osc.stop(t + 0.6);
   }
 
+  /** Fear: a breathy whisper from nowhere */
+  playWhisper() {
+    if (this.isMuted || !this.ctx) return;
+    this.playBandNoise(1.1, 0.03, 900 + Math.random() * 700);
+  }
+
+  /** A fish yanking the bobber under: a small splash */
+  playClickSplash() {
+    if (this.isMuted || !this.ctx) return;
+    this.playBandNoise(0.25, 0.08, 1400);
+    this.playGlide(this.ctx.currentTime, 900, 300, 0.12, 0.05, 'sine');
+  }
+
+  /** "Gâu": two short barks */
+  playBark() {
+    if (this.isMuted || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.playGlide(t, 620, 360, 0.09, 0.07, 'square');
+    this.playGlide(t + 0.14, 580, 340, 0.09, 0.06, 'square');
+  }
+
+  /** Two low thumps, "thình thịch" */
+  playHeartbeat() {
+    if (this.isMuted || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.playGlide(t, 70, 40, 0.14, 0.32, 'sine');
+    this.playGlide(t + 0.2, 60, 36, 0.16, 0.24, 'sine');
+  }
+
   playAchievement() {
     if (this.isMuted) return;
     this.init();
@@ -464,6 +598,38 @@ export class SoundManager {
     osc.start(t);
     osc.stop(t + 0.3);
     this.playNoise(0.16, 0.25, 1400);
+  }
+
+  /** A crack then a long low rumble, arriving a moment after the flash */
+  playThunder() {
+    if (this.isMuted || !this.ctx) return;
+    const ctx = this.ctx;
+    const dur = 3.4;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      last = last * 0.96 + (Math.random() * 2 - 1) * 0.3; // brown-ish noise for the rumble
+      data[i] = last;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    const t = ctx.currentTime + 0.15 + Math.random() * 0.8;
+    filter.frequency.setValueAtTime(900, t);
+    filter.frequency.exponentialRampToValueAtTime(120, t + 1.2);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.55, t + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.18, t + 0.7);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(t);
+    src.stop(t + dur);
   }
 
   playTrainHorn() {

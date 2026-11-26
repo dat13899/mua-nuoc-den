@@ -1,3 +1,4 @@
+import { renderFlames } from './ult_fx';
 import { MapId } from './types';
 
 export const CHEM_NONE = 0;
@@ -39,7 +40,12 @@ export class ChemistryGrid {
   readonly fireTimer: Float32Array;
   readonly shockTimer: Float32Array;
   readonly steamCooldown: Float32Array;
+  /** Cells currently flooded by the tide (delta map); their water body is drawn by DeltaWorld */
+  readonly tideOwned: Uint8Array;
+  readonly tideDepth: Float32Array;
 
+  /** 0..1 rain strength (river storms); burning cells go out faster while it pours */
+  rain: number = 0;
   private stepAccum: number = 0;
   private bfsQueue: Int16Array;
   private bfsVisited: Uint8Array;
@@ -65,6 +71,8 @@ export class ChemistryGrid {
     this.fireTimer = new Float32Array(total);
     this.shockTimer = new Float32Array(total);
     this.steamCooldown = new Float32Array(total);
+    this.tideOwned = new Uint8Array(total);
+    this.tideDepth = new Float32Array(total);
     this.bfsQueue = new Int16Array(total);
     this.bfsVisited = new Uint8Array(total);
   }
@@ -75,6 +83,35 @@ export class ChemistryGrid {
     this.fireTimer.fill(0);
     this.shockTimer.fill(0);
     this.steamCooldown.fill(0);
+    this.tideOwned.fill(0);
+    this.tideDepth.fill(0);
+  }
+
+  /** Floods/drains cells from a depth function (world x, y) -> depth; ice and other surfaces are left alone. */
+  applyTide(depthAt: (x: number, y: number) => number) {
+    const cs = this.cellSize;
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        const idx = r * this.cols + c;
+        const d = depthAt((c + 0.5) * cs, (r + 0.5) * cs);
+        const s = this.surface[idx];
+        if (d > 0.01) {
+          if (s === CHEM_NONE || (s === CHEM_WATER && this.tideOwned[idx])) {
+            this.surface[idx] = CHEM_WATER;
+            this.surfaceTimer[idx] = 9999;
+            this.tideOwned[idx] = 1;
+          }
+          this.tideDepth[idx] = d;
+        } else if (this.tideOwned[idx]) {
+          if (s === CHEM_WATER) {
+            this.surface[idx] = CHEM_NONE;
+            this.surfaceTimer[idx] = 0;
+          }
+          this.tideOwned[idx] = 0;
+          this.tideDepth[idx] = 0;
+        }
+      }
+    }
   }
 
   initBiomeSurfaces(mapId: MapId) {
@@ -82,7 +119,9 @@ export class ChemistryGrid {
     const cx = this.worldWidth * 0.5;
     const cy = this.worldHeight * 0.5;
 
-    if (mapId === 'SUBWAY_RUINS') {
+    if (mapId === 'BEN_DAU_NGUON' || mapId === 'RUNG_DUOC' || mapId === 'DAU_NGUON') {
+      // Water comes and goes with the tide (DeltaWorld drives applyTide); nothing pre-painted
+    } else if (mapId === 'SUBWAY_RUINS') {
       // Flooded metro platforms & electrified track strips
       this.paintRect(500, cy - 120, 260, 240, CHEM_WATER, 9999);
       this.paintRect(this.worldWidth - 780, cy - 120, 260, 240, CHEM_WATER, 9999);
@@ -324,7 +363,7 @@ export class ChemistryGrid {
         }
       }
       if (this.fireTimer[i] > 0) {
-        this.fireTimer[i] = Math.max(0, this.fireTimer[i] - dt);
+        this.fireTimer[i] = Math.max(0, this.fireTimer[i] - dt * (1 + this.rain * 2));
       }
       if (this.shockTimer[i] > 0) {
         this.shockTimer[i] = Math.max(0, this.shockTimer[i] - dt);
@@ -401,7 +440,8 @@ export class ChemistryGrid {
       res.speedMult = 0.82;
       res.trailColor = 'rgba(163, 230, 53, 0.42)';
     } else if (s === CHEM_WATER) {
-      res.speedMult = 0.88;
+      // Wading: deeper tide water drags harder
+      res.speedMult = this.tideOwned[idx] ? Math.max(0.55, 0.9 - this.tideDepth[idx] * 1.6) : 0.9;
       res.trailColor = 'rgba(56, 189, 248, 0.25)';
     } else {
       res.speedMult = 1.0;
@@ -517,7 +557,9 @@ export class ChemistryGrid {
 
         const x = c * cs;
 
-        if (s === CHEM_WATER) {
+        if (s === CHEM_WATER && this.tideOwned[idx]) {
+          // Tide water body is drawn by DeltaWorld at finer resolution
+        } else if (s === CHEM_WATER) {
           // Crisp Kingdom canal body + stone embankment lip on exposed edges
           ctx.fillStyle = '#0c2b3d';
           ctx.fillRect(x, y, cs, cs);
@@ -555,12 +597,29 @@ export class ChemistryGrid {
           ctx.fillStyle = '#5fa8c9';
           ctx.fillRect(x + 4 + gx, y + Math.round((cs * 0.45) * 0.5) * 2, 8, 2);
         } else if (s === CHEM_OIL) {
-          ctx.fillStyle = '#060812';
-          ctx.fillRect(x + 2, y + 2, cs - 4, cs - 4);
-          ctx.fillStyle = '#1e162e';
-          ctx.fillRect(x + 6, y + 6, cs - 12, cs - 12);
-          ctx.fillStyle = (tick + idx) % 4 === 0 ? '#725699' : '#3a2d4c';
-          ctx.fillRect(x + 12, y + 14, 16, 4);
+          // Spilled oil: an irregular dark slick whose edges fray where the neighbours are dry,
+          // with a slow oily rainbow sheen sliding across it
+          const isOil = (cc: number, rr: number) =>
+            cc >= 0 && rr >= 0 && cc < this.cols && rr < this.rows && this.surface[rr * this.cols + cc] === CHEM_OIL;
+          const n = isOil(c, r - 1);
+          const so = isOil(c, r + 1);
+          const w = isOil(c - 1, r);
+          const e = isOil(c + 1, r);
+          const sub = 6;
+          for (let sy = 0; sy < cs; sy += sub) {
+            for (let sx = 0; sx < cs; sx += sub) {
+              const edge = Math.min(n ? 99 : sy, so ? 99 : cs - sy - sub, w ? 99 : sx, e ? 99 : cs - sx - sub);
+              const hsh = ((((x + sx) * 73856093) ^ ((y + sy) * 19349663)) >>> 0) % 100;
+              if (edge < 18 && hsh < 70 - edge * 3) continue;
+              ctx.fillStyle = edge < 12 ? 'rgba(30, 22, 16, 0.6)' : 'rgba(18, 12, 10, 0.82)';
+              ctx.fillRect(x + sx, y + sy, sub, sub);
+              const band = Math.floor((sx + sy * 0.6 + time * 14) / 18) % 7;
+              if (edge >= 12 && hsh % 9 === 0 && band < 3) {
+                ctx.fillStyle = band === 0 ? 'rgba(140, 90, 170, 0.5)' : band === 1 ? 'rgba(80, 150, 160, 0.45)' : 'rgba(170, 150, 70, 0.45)';
+                ctx.fillRect(x + sx, y + sy, sub, 2);
+              }
+            }
+          }
         } else if (s === CHEM_ACID) {
           ctx.fillStyle = '#163b38';
           ctx.fillRect(x + 2, y + 2, cs - 4, cs - 4);
@@ -581,18 +640,7 @@ export class ChemistryGrid {
         }
 
         if (fire > 0) {
-          const flk = (tick + idx) % 3;
-          const fh = 14 + flk * 4;
-          const fx = x + Math.round(cs * 0.5) - 10;
-          const fy = y + Math.round(cs * 0.55);
-          ctx.fillStyle = '#992b2b';
-          ctx.fillRect(fx - 2, fy - fh + 4, 24, fh);
-          ctx.fillStyle = '#d94a38';
-          ctx.fillRect(fx, fy - fh, 20, fh - 2);
-          ctx.fillStyle = '#ffb84d';
-          ctx.fillRect(fx + 4, fy - fh + 4, 12, fh - 6);
-          ctx.fillStyle = '#fff099';
-          ctx.fillRect(fx + 6, fy - fh + 6, 8, Math.max(4, fh - 10));
+          renderFlames(ctx, x + cs / 2, y + cs / 2, cs * 0.55, Math.min(1, fire / 0.8), time, idx);
         }
 
         if (shock > 0) {

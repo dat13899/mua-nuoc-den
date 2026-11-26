@@ -51,6 +51,12 @@ export enum ZombieType {
 
 export type EliteAffix = 'NONE' | 'SHOCK' | 'BLAZING' | 'ARMORED' | 'VAMPIRIC';
 
+/** What the Người Chìm horde has adapted against after a night (Bến Đầu Nguồn) */
+export type AdaptKind = 'NONE' | 'FIRE' | 'SHOCK' | 'BLAST' | 'LEAD';
+
+/** Element fused into a weapon at the village workbench */
+export type Infusion = 'FIRE' | 'SHOCK' | 'BLAST';
+
 export type BossVariant = 'TYRANT' | 'OVERLORD';
 
 export interface ZombieConfig {
@@ -76,6 +82,15 @@ export enum PropType {
   MUD = 'MUD',
 }
 
+/** World-unit height of wall facades in the 3/4 view (also used for their cast shadows). */
+export const WALL_FACADE_H = 44;
+/**
+ * Height (world units) of the player's gun above the feet. Shots are simulated on the ground plane
+ * but drawn raised by this much, and the cursor is read as pointing at chest height, so the laser,
+ * the tracer and the crosshair all lie on one line and a cursor on a Người Chìm's body hits it.
+ */
+export const AIM_HEIGHT = 24;
+
 export interface WallProp {
   id: number;
   type: PropType.WALL;
@@ -86,6 +101,8 @@ export interface WallProp {
   color?: string;
   isSubwayCar?: boolean;
   isParapet?: boolean;
+  /** Delta map: render as a thatched stilt house instead of a bunker wall */
+  isStiltHouse?: boolean;
 }
 
 export interface BarrelProp {
@@ -114,6 +131,8 @@ export interface BarricadeProp {
   health: number;
   maxHealth: number;
   isDestroyed: boolean;
+  /** Built by the player from bamboo (drawn as a bamboo fence) */
+  bamboo?: boolean;
 }
 
 export interface MudProp {
@@ -165,6 +184,8 @@ export interface SentryTurret {
   lifeTime: number;
   maxLifeTime: number;
   muzzleFlashTimer: number;
+  /** A rescued villager standing guard for the night (drawn as a person with a musket) */
+  villager?: { name: string; shirt: string; hat: string };
 }
 
 export interface ThrownGrenade {
@@ -337,7 +358,7 @@ export interface BeamEffect {
   width: number;
 }
 
-export type MapId = 'SECTOR_04' | 'BIO_LAB' | 'HIGHWAY' | 'SUBWAY_RUINS';
+export type MapId = 'BEN_DAU_NGUON' | 'RUNG_DUOC' | 'DAU_NGUON' | 'SECTOR_04' | 'BIO_LAB' | 'HIGHWAY' | 'SUBWAY_RUINS';
 
 export type WeatherType = 'ASH' | 'SPORES' | 'RAIN' | 'SPARKS';
 
@@ -434,6 +455,11 @@ export interface MetaSaveData {
   totalBarrelKills: number;
   bestWave: number;
   unlockedAchievements: string[];
+  /** Journal page ids discovered on any run (Bến Đầu Nguồn) */
+  journal: string[];
+  /** Highest Mùa Nước Đen chapter unlocked (1..3) and whether the story has been finished */
+  chapterUnlocked: number;
+  gameCompleted: boolean;
   upgrades: Record<MetaUpgradeKey, number>;
   settings: GameSettings;
 }

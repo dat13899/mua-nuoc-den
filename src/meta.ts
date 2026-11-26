@@ -18,65 +18,65 @@ export interface MetaUpgradeDef {
 export const META_UPGRADE_DEFS: MetaUpgradeDef[] = [
   {
     key: 'hpRank',
-    name: 'Giáp Nano Sinh Học',
+    name: 'Thuốc Nam Bồi Bổ',
     icon: '❤️',
     maxRank: 5,
     baseCost: 14,
     costStep: 14,
     description: (rank) =>
-      rank >= 5 ? `+${rank * 15} Máu tối đa (Đã đạt cấp tối đa).` : `+${rank * 15} Máu tối đa khi bắt đầu (Cấp kế: +${(rank + 1) * 15} HP).`,
+      rank >= 5 ? `Thêm ${rank * 15} máu tối đa. Đã học hết nghề.` : `Thêm ${rank * 15} máu tối đa. Bậc sau: ${(rank + 1) * 15}.`,
   },
   {
     key: 'armorRank',
-    name: 'Tấm Chắn Kevlar Nền',
+    name: 'Áo Tơi Gia Truyền',
     icon: '🛡️',
     maxRank: 5,
     baseCost: 16,
     costStep: 15,
     description: (rank) =>
-      rank >= 5 ? `+${rank * 15} Giáp hấp thụ sát thương (Đã đạt cấp tối đa).` : `+${rank * 15} Giáp hấp thụ sát thương (Cấp kế: +${(rank + 1) * 15}).`,
+      rank >= 5 ? `Thêm ${rank * 15} áo tơi đỡ đòn. Đã học hết nghề.` : `Thêm ${rank * 15} áo tơi đỡ đòn. Bậc sau: ${(rank + 1) * 15}.`,
   },
   {
     key: 'cashRank',
-    name: 'Quỹ Tiếp Tế Khởi Đầu',
+    name: 'Hũ Bạc Của Má',
     icon: '💵',
     maxRank: 5,
     baseCost: 12,
     costStep: 14,
     description: (rank) =>
-      rank >= 5 ? `+$${rank * 45} Tiền khởi đầu mỗi trận (Đã đạt cấp tối đa).` : `+$${rank * 45} Tiền khởi đầu mỗi trận (Cấp kế: +$${(rank + 1) * 45}).`,
+      rank >= 5 ? `Mỗi chuyến mang theo thêm $${rank * 45}. Đã học hết nghề.` : `Mỗi chuyến mang theo thêm $${rank * 45}. Bậc sau: $${(rank + 1) * 45}.`,
   },
   {
     key: 'critRank',
-    name: 'Quang Học Chí Mạng',
+    name: 'Mắt Thợ Săn',
     icon: '🎯',
     maxRank: 5,
     baseCost: 16,
     costStep: 16,
     description: (rank) =>
-      rank >= 5 ? `+${rank * 5}% Tỉ lệ Chí mạng (Đã đạt cấp tối đa).` : `+${rank * 5}% Tỉ lệ Chí mạng (Cấp kế: +${(rank + 1) * 5}%).`,
+      rank >= 5 ? `Dễ trúng chỗ hiểm hơn ${rank * 5}%. Đã học hết nghề.` : `Dễ trúng chỗ hiểm hơn ${rank * 5}%. Bậc sau: ${(rank + 1) * 5}%.`,
   },
   {
     key: 'speedRank',
-    name: 'Thể Lực Đặc Nhiệm',
+    name: 'Sức Dân Chài',
     icon: '⚡',
     maxRank: 5,
     baseCost: 15,
     costStep: 15,
     description: (rank) =>
-      rank >= 5 ? `+${rank * 4}% Tốc độ di chuyển nền (Đã đạt cấp tối đa).` : `+${rank * 4}% Tốc độ di chuyển nền (Cấp kế: +${(rank + 1) * 4}%).`,
+      rank >= 5 ? `Chạy nhanh hơn ${rank * 4}%. Đã học hết nghề.` : `Chạy nhanh hơn ${rank * 4}%. Bậc sau: ${(rank + 1) * 4}%.`,
   },
   {
     key: 'gearRank',
-    name: 'Kỹ Sư Chiến Trường',
+    name: 'Tay Nghề Thợ Máy',
     icon: '🔧',
     maxRank: 5,
     baseCost: 18,
     costStep: 18,
     description: (rank) =>
       rank >= 5
-        ? `Khởi đầu +${rank} Mìn & +${Math.floor(rank / 2)} Lựu đạn (Đã đạt cấp tối đa).`
-        : `Khởi đầu +${rank} Mìn & +${Math.floor(rank / 2)} Lựu đạn (Cấp kế: +${rank + 1} Mìn).`,
+        ? `Mang sẵn ${rank} trái mìn và ${Math.floor(rank / 2)} trái lựu đạn. Đã học hết nghề.`
+        : `Mang sẵn ${rank} trái mìn và ${Math.floor(rank / 2)} trái lựu đạn. Bậc sau: ${rank + 1} mìn.`,
   },
 ];
 
@@ -112,6 +112,9 @@ export class MetaManager {
           totalBarrelKills: parsed.totalBarrelKills ?? 0,
           bestWave: parsed.bestWave ?? 0,
           unlockedAchievements: Array.isArray(parsed.unlockedAchievements) ? parsed.unlockedAchievements : [],
+          journal: Array.isArray(parsed.journal) ? parsed.journal : [],
+          chapterUnlocked: parsed.chapterUnlocked ?? 1,
+          gameCompleted: parsed.gameCompleted ?? false,
           upgrades: {
             hpRank: parsed.upgrades?.hpRank ?? 0,
             armorRank: parsed.upgrades?.armorRank ?? 0,
@@ -142,6 +145,9 @@ export class MetaManager {
       totalBarrelKills: 0,
       bestWave: 0,
       unlockedAchievements: [],
+      journal: [],
+      chapterUnlocked: 1,
+      gameCompleted: false,
       upgrades: {
         hpRank: 0,
         armorRank: 0,

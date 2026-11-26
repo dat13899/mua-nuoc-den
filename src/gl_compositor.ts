@@ -34,6 +34,8 @@ uniform float u_aberration;
 uniform float u_bulletTime;
 uniform vec3 u_fogColor;
 uniform float u_fogDensity;
+uniform float u_night;
+uniform float u_vivid;
 uniform vec4 u_waves[6];
 
 float hash21(vec2 p) {
@@ -154,7 +156,17 @@ void main() {
   // Kingdom Two Crowns moody dusk depth contrast & subtle indigo shadow grade
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   vec3 shadowTint = mix(vec3(0.03, 0.05, 0.11), col, smoothstep(0.04, 0.42, lum));
-  col = mix(shadowTint, col, 0.62);
+  col = mix(shadowTint, col, 1.0 - 0.38 * u_night);
+
+  // Painterly river grade: vibrance, soft S-curve contrast and a dark lens vignette
+  if (u_vivid > 0.0) {
+    float l2 = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(vec3(l2), col, 1.0 + 0.24 * u_vivid);
+    col = clamp(col, 0.0, 1.0);
+    col = mix(col, col * col * (3.0 - 2.0 * col), 0.3 * u_vivid);
+    float vig = length((uv - 0.5) * vec2(1.0, 0.8));
+    col *= 1.0 - smoothstep(0.42, 0.9, vig) * (0.3 + 0.3 * u_night) * u_vivid;
+  }
 
   // Shockwave luminous caustic crest
   col += vec3(0.42, 0.85, 1.0) * (shockRing * 0.12);
@@ -190,6 +202,10 @@ export class WebGL2Compositor {
   private uBtLoc: WebGLUniformLocation | null = null;
   private uFogColorLoc: WebGLUniformLocation | null = null;
   private uFogDensityLoc: WebGLUniformLocation | null = null;
+  private uNightLoc: WebGLUniformLocation | null = null;
+  private uVividLoc: WebGLUniformLocation | null = null;
+  /** 0 = clear daylight, 1 = deep night; set each frame from the day cycle. */
+  nightAmount: number = 1;
   private uWavesLoc: WebGLUniformLocation | null = null;
 
   private waveData = new Float32Array(24);
@@ -294,6 +310,8 @@ export class WebGL2Compositor {
       this.uBtLoc = gl.getUniformLocation(prog, 'u_bulletTime');
       this.uFogColorLoc = gl.getUniformLocation(prog, 'u_fogColor');
       this.uFogDensityLoc = gl.getUniformLocation(prog, 'u_fogDensity');
+      this.uNightLoc = gl.getUniformLocation(prog, 'u_night');
+      this.uVividLoc = gl.getUniformLocation(prog, 'u_vivid');
       this.uWavesLoc = gl.getUniformLocation(prog, 'u_waves');
 
       gl.deleteShader(vs);
@@ -422,19 +440,28 @@ export class WebGL2Compositor {
     gl.uniform1f(this.uAbLoc, this.aberration);
     gl.uniform1f(this.uBtLoc, this.bulletTimeBlend);
 
+    // 0 = clear daylight, 1 = full night mood (indigo shadow grade + thick fog)
+    gl.uniform1f(this.uNightLoc, this.nightAmount);
+
     // Biome atmospheric fog palette
-    if (mapId === 'BIO_LAB') {
+    const river = mapId === 'BEN_DAU_NGUON' || mapId === 'RUNG_DUOC' || mapId === 'DAU_NGUON';
+    gl.uniform1f(this.uVividLoc, river ? 1 : 0);
+    if (river) {
+      // Pale river mist that thickens at night
+      gl.uniform3f(this.uFogColorLoc, 0.2, 0.28, 0.3);
+      gl.uniform1f(this.uFogDensityLoc, 0.4 * (0.25 + 0.75 * this.nightAmount));
+    } else if (mapId === 'BIO_LAB') {
       gl.uniform3f(this.uFogColorLoc, 0.06, 0.24, 0.16);
-      gl.uniform1f(this.uFogDensityLoc, 0.34);
+      gl.uniform1f(this.uFogDensityLoc, 0.34 * (0.3 + 0.7 * this.nightAmount));
     } else if (mapId === 'SUBWAY_RUINS') {
       gl.uniform3f(this.uFogColorLoc, 0.05, 0.15, 0.25);
-      gl.uniform1f(this.uFogDensityLoc, 0.36);
+      gl.uniform1f(this.uFogDensityLoc, 0.36 * (0.3 + 0.7 * this.nightAmount));
     } else if (mapId === 'HIGHWAY') {
       gl.uniform3f(this.uFogColorLoc, 0.22, 0.11, 0.06);
-      gl.uniform1f(this.uFogDensityLoc, 0.28);
+      gl.uniform1f(this.uFogDensityLoc, 0.28 * (0.3 + 0.7 * this.nightAmount));
     } else {
       gl.uniform3f(this.uFogColorLoc, 0.09, 0.12, 0.18);
-      gl.uniform1f(this.uFogDensityLoc, 0.3);
+      gl.uniform1f(this.uFogDensityLoc, 0.3 * (0.3 + 0.7 * this.nightAmount));
     }
 
     this.waveData.fill(0);

@@ -17,6 +17,8 @@ import {
   OperatorId,
   AcidProjectile,
   GameSettings,
+  AdaptKind,
+  Infusion,
 } from './types';
 import { Bullet } from './bullet';
 import { WaveSpawner, DropType } from './spawner';
@@ -34,6 +36,31 @@ import { ChemistryGrid, CHEM_WATER, CHEM_OIL, CHEM_ACID, CHEM_ICE, SteamShockEve
 import { DepthQueue, ParallaxAtmosphere, CampfireProp, TreeProp } from './depth_renderer';
 import { WaterReflectionRenderer } from './water_renderer';
 import { drawPixelText } from './palette';
+import { DayCycle } from './day_cycle';
+import { ShadowPass } from './shadows';
+import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
+import { nextChapter, RiverMapId } from './delta_chapters';
+import { renderPoi, renderFireflies, renderBench, renderGauge } from './delta_render';
+import { Atmosphere } from './atmosphere';
+import { Weather } from './weather';
+import { UltFx } from './ult_fx';
+import { renderRiverBackdrop } from './river_backdrop';
+import { TextOverlay } from './text_overlay';
+import { Village, BLUEPRINTS, BUILD_ORDER, RES_ORDER, RES_NAME, CHARMS, CHARM_ORDER, drawResIcon, drawCharmIcon, type BuildKind, type ResNode, type Trap, type CharmId } from './village';
+import { Dog } from './companion';
+import { renderDrift, type Drift } from './drift';
+import { Wildlife } from './wildlife';
+
+type Vow = 'LIEU_MANG' | 'CUNG_SONG' | 'CANH_CHUNG' | 'DOT_DONG';
+const VOWS: Record<Vow, { name: string; desc: string; tag: string }> = {
+  LIEU_MANG: { name: 'Liều Mạng', tag: 'ĐÁNH ĐỔI', desc: 'Đêm nay súng nào cũng bắn đau gấp rưỡi, nhưng máu tối đa chỉ còn một nửa tới sáng.' },
+  CUNG_SONG: { name: 'Cúng Sông', tag: 'MẤT TIỀN', desc: 'Bỏ $60 sắm lễ thả xuống sông. Đêm nay Người Chìm lên ít hơn một phần ba.' },
+  CANH_CHUNG: { name: 'Cả Làng Thức Canh', tag: 'MẤT THƯỞNG', desc: 'Dân làng gác bắn nhanh gấp đôi, Mực cắn mạnh gấp đôi. Nhưng đêm nay hạ quái không được đồng nào.' },
+  DOT_DONG: { name: 'Đốt Đồng Nửa Đêm', tag: 'LIỀU LĨNH', desc: 'Nửa đêm, một vòng lửa bùng quanh làng thiêu sạch những gì đang bò tới, kể cả rào và bẫy nằm trong vòng lửa.' },
+};
+
+type NightEvent = 'NONE' | 'SUONG' | 'TRANG_MAU' | 'TRIEU_CUONG' | 'GIONG';
+import { WALL_FACADE_H, AIM_HEIGHT } from './types';
 
 export enum GameState {
   MENU = 'MENU',
@@ -51,7 +78,7 @@ export class Game {
 
   state: GameState = GameState.MENU;
   difficulty: DifficultyMode = 'STANDARD';
-  selectedMap: MapId = 'SECTOR_04';
+  selectedMap: MapId = DELTA_MAP;
   selectedOperator: OperatorId = 'VANGUARD';
   lastTime: number = 0;
 
@@ -72,6 +99,64 @@ export class Game {
   depthQueue: DepthQueue = new DepthQueue();
   parallax: ParallaxAtmosphere = new ParallaxAtmosphere();
   waterRenderer: WaterReflectionRenderer = new WaterReflectionRenderer(480, 270);
+  dayCycle: DayCycle = new DayCycle();
+  private shadowPass: ShadowPass = new ShadowPass();
+  private atmosphere: Atmosphere = new Atmosphere();
+  /** River storms (public for console testing: game.weather.force(1)) */
+  weather: Weather = new Weather();
+  private ultFx: UltFx = new UltFx();
+  /** Screen-resolution text (prompts, floating numbers) drawn over the post-processed scene */
+  private textOverlay = new TextOverlay(document.getElementById('textCanvas') as HTMLCanvasElement);
+  private promptScreen: { label: string; x: number; y: number } | null = null;
+  /** Materials, built traps and build mode (river chapters) */
+  village = new Village();
+  /** Mực, the dog */
+  dog = new Dog();
+  private scratchTrap: Zombie[] = [];
+  private nightEvent: NightEvent = 'NONE';
+  private lastNightEvent: NightEvent = 'NONE';
+  /** Lọ Đom Đóm: temporary lights left where Người Chìm fell */
+  private fireflyLights: { x: number; y: number; life: number }[] = [];
+  private charmKillCount = 0;
+  private dashBitten = new Set<number>();
+  /** Fishing from the bank by day: bobber position, time cast, when a fish bites */
+  private fishing: { x: number; y: number; t: number; biteAt: number; bite: boolean } | null = null;
+  /** Crates and oil drums floating down the river */
+  private drifts: Drift[] = [];
+  private driftTimer = 8;
+  private driftId = 1;
+  private wildlife = new Wildlife();
+  private stepClock = 0;
+  /** Tonight's vow (chosen at dusk) and the max HP it took away */
+  private vow: Vow | null = null;
+  private vowHpTaken = 0;
+  private lanternRefresh = 0;
+  /** Nỗi Sợ, 0..100: rises in the dark, falls in light, by day and near Mực; high fear shakes your aim and shows things */
+  fear = 0;
+  private ghosts: { x: number; y: number; t: number; life: number }[] = [];
+  private whisperT = 0;
+  /** Heartbeat clock while Út Bóng holds her breath */
+  private heartbeatTimer = 0;
+  // Bến Đầu Nguồn day/night loop
+  private nightNumber: number = 0;
+  /** Times the player has been dragged back to the village at dawn instead of dying (max 2) */
+  private scars: number = 0;
+  /** Chapter 2: found the xuồng ba lá (fast across deep water) */
+  private hasSkiff: boolean = false;
+  private blackWaterTick: number = 0;
+  /** Set by finishChapter so the end dialog tells the story instead of arena stats */
+  private pendingStory: { badge: string; title: string; text: string; waveLabel: string; killsLabel: string; playLabel: string } | null = null;
+  private lastHitBy: string = 'không rõ';
+  /** Kills per damage kind during the current night, and what the horde adapted to */
+  private nightKills: Record<Exclude<AdaptKind, 'NONE'>, number> = { FIRE: 0, SHOCK: 0, BLAST: 0, LEAD: 0 };
+  private hordeAdaptation: AdaptKind = 'NONE';
+  private prevDayTime: number = 0;
+  private tideSyncTimer: number = 0;
+  /** Campfires + built lanterns, fed to the lighting pass */
+  private lightPoints: { x: number; y: number }[] = [];
+  private lanternLights: { x: number; y: number }[] = [];
+  /** Lit house windows (only shine at night) */
+  private windowLights: { x: number; y: number }[] = [];
 
   player: Player;
   zombies: Zombie[] = [];
@@ -124,6 +209,7 @@ export class Game {
     this.sound = new SoundManager();
     this.lighting = new LightingSystem();
     this.assets = new GameAssets(() => this.terrain.invalidateFloorCache());
+    this.assets.useRiverFolkArt();
     this.glCompositor = new WebGL2Compositor(document.getElementById('glCanvas') as HTMLCanvasElement);
     this.chemistry = new ChemistryGrid(this.terrain.worldWidth, this.terrain.worldHeight);
     this.chemistry.initBiomeSurfaces(this.selectedMap);
@@ -227,9 +313,418 @@ export class Game {
       for (const w of this.terrain.walls) {
         if (x >= w.x - 10 && x <= w.x + w.width + 10 && y >= w.y - 10 && y <= w.y + w.height + 10) return true;
       }
+      if (this.terrain.delta && this.terrain.delta.elevationAt(x, y) < 0.45) return true;
       return false;
     });
+    const delta = this.terrain.delta;
+    if (delta) {
+      this.parallax.trees = delta.palms.map((p, i) => ({ id: i + 1, x: p.x, y: p.y, kind: p.kind }));
+      this.parallax.campfires = [{ id: 1, x: delta.village.x, y: delta.village.y - 70 }];
+    }
+    this.rebuildLightPoints();
   }
+
+  /** 1 at noon, 0 in the dead of night */
+  private daylight(): number {
+    return Math.max(0, 1 - this.dayCycle.state.darkness / 0.45);
+  }
+
+  private rebuildLightPoints() {
+    this.lanternLights = this.terrain.delta
+      ? [...this.terrain.delta.builtLanterns.map((p) => ({ x: p.x + 8, y: p.y - 30 })), ...this.village.lampLights(), ...this.fireflyLights, ...this.drifts.filter((d) => d.kind === 'LANTERN').map((d) => ({ x: d.x, y: d.y - 16 }))]
+      : [];
+    this.lightPoints = [...this.parallax.campfires, ...this.lanternLights];
+    this.windowLights = this.terrain.delta
+      ? this.terrain.delta.houses.flatMap((h) => [
+          { x: h.x + 20, y: h.y + h.h - 30 },
+          { x: h.x + h.w - 20, y: h.y + h.h - 30 },
+          { x: Math.round((h.x + h.w / 2 - 8) * 0.5) * 2 + 28, y: h.y + h.h - 22 },
+        ])
+      : [];
+  }
+
+  private hasSurvivor(role: 'HEALER' | 'LAMPWRIGHT' | 'FISHER'): boolean {
+    return !!this.terrain.delta?.pois.some((p) => p.kind === 'SURVIVOR' && p.role === role && p.done);
+  }
+
+  private lanternCost(): number {
+    return this.hasSurvivor('LAMPWRIGHT') ? 30 : 60;
+  }
+
+  private isInLanternLight(x: number, y: number): boolean {
+    const r = this.hasSurvivor('LAMPWRIGHT') ? 210 : 160;
+    for (const l of this.lanternLights) {
+      const dx = l.x - x;
+      const dy = l.y - y;
+      if (dx * dx + dy * dy < r * r) return true;
+    }
+    return false;
+  }
+
+  private discoverPage(id: string) {
+    const page = JOURNAL_PAGES.find((p) => p.id === id);
+    if (!page) return;
+    const isNew = !this.meta.data.journal.includes(id);
+    if (isNew) {
+      this.meta.data.journal.push(id);
+      this.meta.save();
+    }
+    this.ui.showNoteCard(page.title, page.text, isNew, this.meta.data.journal.length, JOURNAL_PAGES.length);
+  }
+
+  private skipToDusk() {
+    if (this.dayCycle.time01 < 0.49) {
+      this.dayCycle.time01 = 0.49;
+      this.prevDayTime = 0.49;
+      this.dayCycle.update(0);
+      this.ui.showEventBanner('⏳ Chợp mắt một giấc, tỉnh dậy đã xế chiều. Lo mà chuẩn bị.', 2600);
+    }
+  }
+
+  /** Damage multiplier for zombies adapted against this kind. */
+  private adaptMult(z: Zombie, kind: AdaptKind): number {
+    const adapted = z.adaptation === kind ? 0.45 : 1;
+    // Wet Người Chìm conduct: shock bites half again as hard (Divinity-style element interplay)
+    return kind === 'SHOCK' && this.isWet(z) ? adapted * 1.5 : adapted;
+  }
+
+  /** Soaked: wading, fresh out of the water, or caught in a downpour */
+  private isWet(z: Zombie): boolean {
+    return z.wadeDepth > 0 || z.wetTimer > 0 || (!!this.terrain.delta && this.weather.intensity > 0.45);
+  }
+
+  /** At dawn: the horde adapts to whatever killed most of it last night. */
+  private adaptHorde() {
+    const k = this.nightKills;
+    const total = k.FIRE + k.SHOCK + k.BLAST + k.LEAD;
+    let best: AdaptKind = 'NONE';
+    let bestN = 0;
+    for (const kind of ['FIRE', 'SHOCK', 'BLAST', 'LEAD'] as const) {
+      if (k[kind] > bestN) {
+        bestN = k[kind];
+        best = kind;
+      }
+    }
+    this.hordeAdaptation = total >= 8 && bestN / total >= 0.45 ? best : 'NONE';
+    this.nightKills = { FIRE: 0, SHOCK: 0, BLAST: 0, LEAD: 0 };
+    if (this.hordeAdaptation === 'NONE') return;
+    const how = {
+      FIRE: 'Đêm qua lửa cháy nhiều quá. Đêm nay chúng bò lên ướt sũng từ đầu tới chân — lửa chỉ còn nửa sức.',
+      SHOCK: 'Đêm qua điện giật chúng tơi tả. Đêm nay chúng trát bùn khô kín người — điện yếu hẳn.',
+      BLAST: 'Đêm qua nổ inh trời. Đêm nay da chúng sần lại như vỏ đước — thuốc nổ chỉ còn nửa sức.',
+      LEAD: 'Đêm qua toàn đạn chì. Đêm nay da chúng bọc phù sa dày cộm — đạn thường khó xuyên. Thử lửa, sét hay thuốc nổ xem.',
+    }[this.hordeAdaptation];
+    if (!this.meta.data.journal.includes('adapt')) this.discoverPage('adapt');
+    this.ui.showEventBanner(`🧠 Người Chìm đã học được: ${how}`, 6500);
+  }
+
+  /** Tide, dusk/dawn transitions and the HUD clock for Bến Đầu Nguồn. */
+  private updateDeltaCycle(dt: number) {
+    const delta = this.terrain.delta;
+    this.terrain.isNight = this.dayCycle.isNight;
+    this.sound.ambienceNight = this.dayCycle.isNight;
+    if (!delta) {
+      this.ui.clockLabel = null;
+      return;
+    }
+    // Final chapter: the last night does not end while Mẹ Nước Đen lives
+    if (!nextChapter(delta.layout.id) && this.nightNumber >= 3 && this.dayCycle.time01 > 0.93 && this.dayCycle.time01 < 0.95 && this.getActiveBoss()) {
+      if (this.dayCycle.time01 > 0.931 && !this.ui.isBannerShowing()) {
+        this.ui.showEventBanner('🌑 Còn Mẹ Nước Đen thì trời không chịu sáng. Phải hạ bà!', 3000);
+      }
+      this.dayCycle.time01 = 0.93;
+      this.prevDayTime = 0.93;
+      this.dayCycle.update(0);
+    }
+    const t = this.dayCycle.time01;
+    delta.setTime(t);
+    this.tideSyncTimer -= dt;
+    if (this.tideSyncTimer <= 0) {
+      this.tideSyncTimer = 0.5;
+      this.chemistry.applyTide((x, y) => delta.depthAt(x, y));
+    }
+
+    const prev = this.prevDayTime;
+    this.prevDayTime = t;
+    const crossed = (mark: number) => prev < mark && t >= mark;
+
+    if (crossed(0.52)) {
+      this.nightNumber++;
+      delta.floodBoost = (this.nightNumber - 1) * 0.03;
+      this.spawner.nightBossPending = this.nightNumber === 3;
+      this.spawner.startNextWave();
+      this.sound.playBossRoar();
+      this.updateMusicState();
+      this.village.buildMode = false;
+      this.postVillageGuards();
+      const omen = this.rollNightEvent();
+      this.offerVow();
+      this.ui.showEventBanner(
+        (this.nightNumber >= 3
+          ? `🌑 Đêm ${this.nightNumber} — nước đen dâng tới đỉnh. Dưới lòng sông, có thứ gì to lắm đang trở mình.`
+          : `🌒 Đêm ${this.nightNumber} — nước đen lên. Người Chìm lần theo con nước mà bò vô bờ.`) + omen,
+        omen ? 6500 : 4200
+      );
+    }
+    if (crossed(0.75) && this.vow === 'DOT_DONG') this.burnTheFields();
+    if (crossed(0.75)) {
+      const digits = ['7', '7 · 3', '7 · 3 · 1'][Math.min(2, this.nightNumber - 1)];
+      this.ui.showEventBanner(`📻 Nửa đêm, cái đài trong làng rè rè: "...${digits}..." rồi tắt.`, 4200);
+    }
+    if (crossed(0.95)) {
+      for (const z of this.zombies) {
+        if (!z.isDead) {
+          z.isDead = true;
+          this.particles.spawnFloatingText('~', z.x, z.y - 10, '#7fa9a0', 12);
+        }
+      }
+      this.spawner.zombiesRemainingToSpawn = 0;
+      this.spawner.isIntermission = true;
+      this.adaptHorde();
+      this.nightEvent = 'NONE';
+      this.village.regrow();
+      this.dog.petToday = false;
+      this.dawnRebuild();
+      if (this.vowHpTaken > 0) {
+        this.player.maxHealth += this.vowHpTaken;
+        this.vowHpTaken = 0;
+      }
+      this.vow = null;
+      this.terrain.turrets = this.terrain.turrets.filter((t) => !t.villager);
+      if (this.village.charms.includes('HAT_SEN')) this.player.health = this.player.maxHealth;
+      if (this.nightNumber < 3) this.giveCharm('🐕 Mực đào được dưới bùn');
+      if (this.hasSurvivor('FISHER')) {
+        this.player.cash += 40;
+        this.player.activeWeapon.reserveAmmo += 30;
+        this.particles.spawnFloatingText('Ông Năm đem cá đổi được $40 và ít đạn', this.player.x, this.player.y - 56, '#7fb8a8', 13);
+      }
+      if (this.hasSurvivor('HEALER')) {
+        this.player.health = this.player.maxHealth;
+        this.particles.spawnFloatingText('Bà Tư băng bó vết thương cho bạn', this.player.x, this.player.y - 40, '#9fe8a8', 13);
+      }
+      if (this.nightNumber >= 3) {
+        this.finishChapter(delta.layout.id, delta.layout.chapter);
+        return;
+      }
+      this.updateMusicState();
+      this.ui.showEventBanner(`☀️ Trời hửng sáng. Bạn đã qua được đêm thứ ${this.nightNumber}, nước đang rút dần.`, 3600);
+    }
+
+    const hours = (t * 24 + 6) % 24;
+    const hh = String(Math.floor(hours)).padStart(2, '0');
+    const mm = String(Math.floor((hours % 1) * 6) * 10).padStart(2, '0');
+    const rising = t > 0.25 && t < 0.75;
+    // The horde phase runs dusk (0.52) to dawn (0.95); label and hints follow it, not the light level
+    const night = t >= 0.52 && t < 0.95;
+    const remaining = this.zombies.length + this.spawner.zombiesRemainingToSpawn;
+    if (night) {
+      this.ui.restHint = remaining > 0 ? null : 'Bờ sông tạm yên — ráng giữ làng tới sáng';
+      this.ui.restButton = null;
+    } else {
+      this.ui.restHint = t > 0.15 && t < 0.35 ? 'Nước đang ròng, bãi bùn lộ ra — đi tìm đồ thôi' : 'Tranh thủ trời sáng: đi dò, cứu người, thắp đèn. 18:30 trời tối.';
+      this.ui.restButton = 'NGHỈ TỚI CHIỀU [Enter]';
+    }
+    const omenLabel = night && this.nightEvent !== 'NONE' ? ` · ${this.nightEventLabel()}` : '';
+    this.ui.clockLabel = night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}` : `NGÀY ${this.nightNumber + 1}`;
+    this.ui.clockSub =
+      night && remaining > 0
+        ? `${hh}:${mm} · ${remaining} NGƯỜI CHÌM`
+        : `${hh}:${mm} · NƯỚC ${Math.round(delta.tide * 100)}% ${rising ? '↑' : '↓'}`;
+  }
+
+  /** Surviving the third dawn: unlock the next chapter, or play the ending after the last. */
+  private finishChapter(id: RiverMapId, chapter: number) {
+    const next = nextChapter(id);
+    this.meta.data.chapterUnlocked = Math.max(this.meta.data.chapterUnlocked, chapter + 1);
+    const ending = JOURNAL_PAGES.find((p) => p.id === 'ending');
+    this.pendingStory = {
+      badge: next ? `CHƯƠNG ${chapter} · ĐÃ QUA` : 'MÙA NƯỚC ĐEN · HẾT',
+      title: next ? `${getMapMeta(id).name.toUpperCase()} ĐÃ QUA` : 'NƯỚC CÓ NGUỒN',
+      text: next
+        ? `Ba đêm đã qua, trên người thêm ${this.scars} vết sẹo. Con sông còn dài về phía bắc — ${getMapMeta(next).name} đang đợi.`
+        : (ending?.text ?? ''),
+      waveLabel: 'ĐÊM ĐÃ QUA',
+      killsLabel: 'NGƯỜI CHÌM ĐÃ HẠ',
+      playLabel: next ? `CHƯƠNG ${chapter + 1}: ${getMapMeta(next).name.toUpperCase()}` : 'ĐI LẠI TỪ BẾN ĐẦU NGUỒN',
+    };
+    if (!next) this.selectedMap = DELTA_MAP;
+    if (!next) {
+      this.meta.data.gameCompleted = true;
+      this.discoverPage('ending');
+      this.ui.showEventBanner('🌅 Mùa nước đen đã qua. Cảm ơn bạn đã theo con sông tới tận đầu nguồn.', 9000);
+    } else {
+      this.ui.showEventBanner(`☀️ Xong chương ${chapter}. Ngược dòng lên ${getMapMeta(next).name} — chương ${chapter + 1} đã mở.`, 7000);
+      this.selectedMap = next;
+    }
+    this.meta.save();
+    this.completeExtractionVictory();
+  }
+
+  /** E on a Bến Đầu Nguồn point of interest. Returns true if something was used. */
+  private tryDeltaInteract(): boolean {
+    const delta = this.terrain.delta;
+    if (!delta) return false;
+    const poi = delta.findInteractable(this.player.x, this.player.y, 80);
+    if (!poi) return false;
+    const say = (text: string, color = '#fff4b0') => this.particles.spawnFloatingText(text, poi.x, poi.y - 44, color, 13);
+
+    switch (poi.kind) {
+      case 'BENCH': {
+        const next = this.nextInfusion();
+        const weapon = this.player.activeWeapon;
+        if (!next) {
+          say('Phải có ống phun dầu, súng sét hoặc M79 mới ghép được', '#f87171');
+        } else if (this.player.cash < 80) {
+          say('Thiếu tiền, cần $80', '#f87171');
+        } else if (weapon.config.type === WeaponType.FLAMETHROWER || weapon.config.type === WeaponType.TESLA_CANNON) {
+          say('Cây này ghép rồi', '#f87171');
+        } else {
+          this.player.cash -= 80;
+          weapon.infusion = next;
+          say(`${weapon.config.name} + ${this.infusionLabel(next)}`, next === 'FIRE' ? '#ffb84d' : next === 'SHOCK' ? '#bde8ff' : '#e8d6a0');
+          this.sound.playPickup();
+        }
+        break;
+      }
+      case 'SKIFF':
+        poi.done = true;
+        this.hasSkiff = true;
+        say('Có xuồng rồi! Lạch sâu hết cản đường', '#bde8ff');
+        this.sound.playPickup();
+        break;
+      case 'GAUGE': {
+        const pct = Math.round(delta.tide * 100);
+        if (Math.abs(delta.tide * 100 - 73) > 1.5) {
+          say(`Vạch nước: ${pct}`, '#7fb8a8');
+          return true;
+        }
+        poi.done = true;
+        const rail = this.player.weapons[6];
+        rail.isUnlocked = true;
+        rail.reserveAmmo += 16;
+        this.player.cash += 150;
+        say('Nắp hộp sắt bật mở!', '#ffd27a');
+        this.sound.playPickup();
+        break;
+      }
+      case 'NOTE':
+        poi.done = true;
+        break;
+      case 'CACHE':
+        poi.done = true;
+        this.player.cash += 90;
+        this.spawner.rollDrop(
+          poi.x,
+          poi.y + 26,
+          {
+            shotgun: this.player.weapons[1].isUnlocked,
+            rifle: this.player.weapons[2].isUnlocked,
+            grenade: this.player.weapons[3].isUnlocked,
+          },
+          true
+        );
+        say('+$90');
+        this.sound.playPickup();
+        break;
+      case 'BOAT': {
+        poi.done = true;
+        const tesla = this.player.weapons[5];
+        tesla.isUnlocked = true;
+        tesla.reserveAmmo += 36;
+        say('LẤY ĐƯỢC SÚNG SÉT!', '#bde8ff');
+        this.sound.playTeslaZap();
+        this.tryUnlockAchievement('TESLA_SHOCK');
+        break;
+      }
+      case 'SHRINE':
+        poi.done = true;
+        this.player.maxHealth += 25;
+        this.player.health = this.player.maxHealth;
+        say('+25 MÁU TỐI ĐA', '#ffd27a');
+        this.sound.playPickup();
+        break;
+      case 'SURVIVOR': {
+        poi.done = true;
+        const home =
+          poi.role === 'HEALER'
+            ? { x: delta.village.x - 150, y: delta.village.y - 20 }
+            : poi.role === 'FISHER'
+              ? { x: delta.village.x, y: delta.village.y + 90 }
+              : { x: delta.village.x + 150, y: delta.village.y - 20 };
+        say(`${poi.name} về làng!`, '#9fe8a8');
+        poi.x = home.x;
+        poi.y = home.y;
+        this.sound.playPickup();
+        break;
+      }
+      case 'LANTERN': {
+        const cost = this.lanternCost();
+        if (this.player.cash < cost) {
+          say(`Cần $${cost} mua dầu đèn`, '#f87171');
+          return true;
+        }
+        this.player.cash -= cost;
+        poi.done = true;
+        this.rebuildLightPoints();
+        this.lighting.addFlash(poi.x, poi.y - 30, 160);
+        say('Đèn đã thắp', '#ffb84d');
+        break;
+      }
+    }
+    // Reusable spots (the bench) only show their page the first time
+    if (poi.page && (poi.kind !== 'BENCH' || !this.meta.data.journal.includes(poi.page))) this.discoverPage(poi.page);
+    this.syncAllUI();
+    return true;
+  }
+
+  /** Elements the player can fuse right now: you need a weapon of that element in hand. */
+  private availableInfusions(): Infusion[] {
+    const w = this.player.weapons;
+    const out: Infusion[] = [];
+    if (w[4].isUnlocked) out.push('FIRE');
+    if (w[5].isUnlocked) out.push('SHOCK');
+    if (w[3].isUnlocked) out.push('BLAST');
+    return out;
+  }
+
+  /** Next infusion the bench would apply to the active weapon (cycles; null when nothing is available) */
+  private nextInfusion(): Infusion | null {
+    const opts = this.availableInfusions();
+    if (opts.length === 0) return null;
+    const cur = this.player.activeWeapon.infusion;
+    const i = cur ? opts.indexOf(cur) : -1;
+    return opts[(i + 1) % opts.length];
+  }
+
+  private infusionLabel(k: Infusion): string {
+    return k === 'FIRE' ? 'LỬA' : k === 'SHOCK' ? 'SÉT' : 'NỔ';
+  }
+
+  private deltaPrompt(poi: DeltaPoi): string {
+    switch (poi.kind) {
+      case 'GAUGE':
+        return 'E: XEM VẠCH NƯỚC';
+      case 'SKIFF':
+        return 'E: LẬT XUỒNG';
+      case 'BENCH': {
+        const next = this.nextInfusion();
+        return next ? `E: GHÉP ${this.infusionLabel(next)} $80` : 'CHƯA CÓ SÚNG ĐỂ GHÉP';
+      }
+      case 'NOTE':
+        return 'E: ĐỌC';
+      case 'CACHE':
+        return 'E: ĐÀO RƯƠNG';
+      case 'BOAT':
+        return 'E: LỤC GHE';
+      case 'SHRINE':
+        return 'E: THẮP NHANG';
+      case 'SURVIVOR':
+        return 'E: CỨU NGƯỜI';
+      case 'LANTERN':
+        return `E: THẮP ĐÈN $${this.lanternCost()}`;
+    }
+  }
+
 
   private bindUIControls() {
     this.ui.lightBtn.addEventListener('click', () => {
@@ -272,7 +767,9 @@ export class Game {
     });
 
     this.ui.skipWaveBtn.addEventListener('click', () => {
-      if (this.state === GameState.PLAYING && this.spawner.isIntermission) {
+      if (this.state === GameState.PLAYING && this.terrain.delta) {
+        if (!this.dayCycle.isNight) this.skipToDusk();
+      } else if (this.state === GameState.PLAYING && this.spawner.isIntermission) {
         if (this.spawner.extractionWindowOpen) {
           this.triggerOverstayProtocol();
         } else {
@@ -337,11 +834,14 @@ export class Game {
     this.chemistry.initBiomeSurfaces(mapId);
     this.rebuildParallaxFlora();
     this.glCompositor.clearEffects();
-    this.lighting.initWeather(getMapMeta(mapId).weather);
+    if (this.terrain.delta) this.lighting.clearWeather();
+    else this.lighting.initWeather(getMapMeta(mapId).weather);
+    this.weather.reset();
+    this.ultFx.clear();
     this.flowField.markDirty();
 
-    const startX = this.terrain.worldWidth / 2;
-    const startY = this.terrain.worldHeight / 2;
+    const startX = this.terrain.delta ? this.terrain.delta.village.x : this.terrain.worldWidth / 2;
+    const startY = this.terrain.delta ? this.terrain.delta.village.y + 40 : this.terrain.worldHeight / 2;
     this.player = new Player(startX, startY, this.meta.data, opId);
     this.camera.snapTo(startX, startY);
 
@@ -350,7 +850,53 @@ export class Game {
     this.acidProjectiles = [];
     this.particles = new ParticleSystem();
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
-    this.spawner.startNextWave();
+    this.nightNumber = 0;
+    this.scars = 0;
+    this.hasSkiff = false;
+    this.village.reset();
+    this.fireflyLights = [];
+    this.charmKillCount = 0;
+    this.fishing = null;
+    this.drifts = [];
+    this.driftTimer = 8;
+    this.wildlife.clear();
+    this.fear = 0;
+    this.ghosts = [];
+    this.vow = null;
+    this.vowHpTaken = 0;
+    this.nightEvent = 'NONE';
+    this.lastNightEvent = 'NONE';
+    this.pendingStory = null;
+    this.blackWaterTick = 0;
+    this.hordeAdaptation = 'NONE';
+    this.nightKills = { FIRE: 0, SHOCK: 0, BLAST: 0, LEAD: 0 };
+    this.lastHitBy = 'không rõ';
+    const delta = this.terrain.delta;
+    if (delta) {
+      this.dayCycle = new DayCycle(240, 0.06);
+      this.prevDayTime = this.dayCycle.time01;
+      delta.setTime(this.dayCycle.time01);
+      this.chemistry.applyTide((x, y) => delta.depthAt(x, y));
+      this.tideSyncTimer = 0;
+      this.spawner.nightMode = true;
+      const seed = [...delta.layout.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7);
+      this.village.generate(delta, seed, (x, y) => this.placeFree(x, y, 30));
+      this.dog.placeAt(delta.village.x, delta.village.y + 40);
+      this.wildlife.placeHens(delta.village.x, delta.village.y + 60, 5);
+      this.dog.petToday = false;
+      this.spawner.isIntermission = true;
+      document.body.classList.add('river-hud');
+      this.sound.setAmbience(delta.layout.water === 'BLACK' ? 'BLACK' : delta.layout.ground === 'MANGROVE' ? 'MANGROVE' : 'RIVER');
+      this.spawner.currentWave = delta.layout.waveOffset;
+      this.spawner.nightBossVariant = delta.layout.finalBoss;
+      this.spawner.spawnPicker = (p) => delta.pickNightSpawn(p.x, p.y);
+      this.ui.showEventBanner(`🌅 ${getMapMeta(mapId).name} · Ngày 1 — nước ròng thì đi dò bí mật, đêm xuống thì giữ làng.`, 5200);
+    } else {
+      this.dayCycle = new DayCycle();
+      this.sound.setAmbience(null);
+      document.body.classList.remove('river-hud');
+      this.spawner.startNextWave();
+    }
 
     this.score = 0;
     this.totalKills = 0;
@@ -369,7 +915,7 @@ export class Game {
     this.input.clearAll();
     this.sound.setMusicIntensity('COMBAT');
     this.ui.showEventBanner(`🚀 ${this.player.operator.icon} ${this.player.operator.name.toUpperCase()} — ${getMapMeta(mapId).name}`, 2800);
-    this.ui.announce('Wave 1 bắt đầu');
+    this.ui.announce('Đợt 1 ập tới');
     this.syncAllUI();
   }
 
@@ -410,7 +956,7 @@ export class Game {
           w.isUnlocked = true;
           this.player.switchWeapon(slotIdx);
           this.sound.playPickup();
-          this.particles.spawnFloatingText(`MỞ KHÓA: ${w.config.name}`, this.player.x, this.player.y - 34, w.config.color, 15);
+          this.particles.spawnFloatingText(`CÓ SÚNG MỚI: ${w.config.name}`, this.player.x, this.player.y - 34, w.config.color, 15);
           if (slotIdx >= 6) this.tryUnlockAchievement('HEAVY_ARSENAL');
         },
         upgradeWeapon: (slotIdx) => {
@@ -420,7 +966,7 @@ export class Game {
           if (this.player.cash < cost || !w.upgrade()) return;
           this.player.cash -= cost;
           this.sound.playPickup();
-          this.particles.spawnFloatingText(`${w.config.shortName} LV.${w.upgradeLevel}!`, this.player.x, this.player.y - 34, '#38bdf8', 15);
+          this.particles.spawnFloatingText(`${w.config.shortName} · BẬC ${w.upgradeLevel}!`, this.player.x, this.player.y - 34, '#38bdf8', 15);
         },
         buyAmmo: (slotIdx) => {
           const w = this.player.weapons[slotIdx];
@@ -483,7 +1029,7 @@ export class Game {
       if (this.player.operator.id === 'VANGUARD') {
         this.player.restoreArmor(25);
       }
-      this.particles.spawnFloatingText('NÂNG CẤP HOÀN TẤT!', this.player.x, this.player.y - 36, '#4ade80', 16);
+      this.particles.spawnFloatingText('ĐÃ NÂNG SÚNG!', this.player.x, this.player.y - 36, '#4ade80', 16);
       this.state = GameState.PLAYING;
       this.updateMusicState();
       this.syncAllUI();
@@ -557,12 +1103,13 @@ export class Game {
     this.syncAllUI();
     this.ui.openGameOverDialog(
       {
-        wave: this.spawner.currentWave,
+        wave: this.terrain.delta ? this.nightNumber : this.spawner.currentWave,
         kills: this.totalKills,
         score: this.score,
         bioEarned: totalBio,
         isNewRecord,
         isVictory: true,
+        story: this.pendingStory ?? undefined,
       },
       () => this.startNewRun(this.selectedOperator, this.selectedMap, this.difficulty),
       () => this.ui.openLabDialog(this.meta),
@@ -581,7 +1128,52 @@ export class Game {
     }
   }
 
+  /**
+   * Bến Đầu Nguồn: death is not a wipe. The villagers drag you back at dawn; you keep the world
+   * and your discoveries but take a scar (-max HP) and lose half your cash. The third fall is final.
+   */
+  private reviveAtDawn() {
+    this.scars++;
+    const p = this.player;
+    p.isDead = false;
+    p.maxHealth = Math.max(40, p.maxHealth - 15);
+    p.health = p.maxHealth;
+    const lost = Math.floor(p.cash / 2);
+    p.cash -= lost;
+    // The villagers burn lantern oil to find you: up to two lit lanterns go dark
+    const doused = this.terrain.delta ? this.terrain.delta.builtLanterns.slice(0, 2) : [];
+    for (const l of doused) l.done = false;
+    this.rebuildLightPoints();
+    const home = this.terrain.delta?.village ?? { x: p.x, y: p.y - 40 };
+    p.x = home.x;
+    p.y = home.y + 40;
+    this.camera.snapTo(p.x, p.y);
+    for (const z of this.zombies) z.isDead = true;
+    this.spawner.zombiesRemainingToSpawn = 0;
+    this.spawner.isIntermission = true;
+    // Wake just before dawn so the normal dawn transition runs next frame (adaptation, healer, chapter end)
+    this.dayCycle.time01 = 0.945;
+    this.prevDayTime = 0.945;
+    this.dayCycle.update(0);
+    this.combo = 1;
+    this.updateMusicState();
+    this.ui.showNoteCard(
+      `Vết sẹo ${this.scars}/2 — bạn ngã xuống vì ${this.lastHitBy}`,
+      `Dân làng kéo bạn về bến lúc rạng sáng. Mất $${lost}, 15 máu tối đa${doused.length ? ` và ${doused.length} đèn lồng đã tắt` : ''}. ${
+        this.scars >= 2 ? 'Lần ngã tới sẽ không ai cứu nổi nữa.' : 'Đêm nay nhớ thắp đèn, đứng gần chỗ sáng.'
+      }`,
+      false,
+      this.meta.data.journal.length,
+      JOURNAL_PAGES.length,
+      'Rạng sáng · bạn đã ngã xuống'
+    );
+  }
+
   private updatePlaying(dt: number) {
+    if (this.player.isDead && this.terrain.delta && this.scars < 2) {
+      this.reviveAtDawn();
+      return;
+    }
     if (this.player.isDead) {
       this.state = GameState.GAME_OVER;
       this.input.clearAll();
@@ -602,11 +1194,21 @@ export class Game {
 
       this.ui.openGameOverDialog(
         {
-          wave: this.spawner.currentWave,
+          wave: this.terrain.delta ? this.nightNumber : this.spawner.currentWave,
           kills: this.totalKills,
           score: this.score,
           bioEarned: totalBio,
           isNewRecord,
+          story: this.terrain.delta
+            ? {
+                badge: 'MÙA NƯỚC ĐEN · CHÌM',
+                title: 'BẠN ĐÃ CHÌM XUỐNG SÔNG',
+                text: `Lần ngã thứ ba, vì ${this.lastHitBy}, không còn ai kéo bạn về. Sổ tay vẫn giữ mọi điều bạn đã biết — lần sau sẽ khác.`,
+                waveLabel: 'ĐÊM ĐÃ QUA',
+                killsLabel: 'NGƯỜI CHÌM ĐÃ HẠ',
+                playLabel: 'THỬ LẠI CHƯƠNG NÀY',
+              }
+            : undefined,
         },
         () => this.startNewRun(this.selectedOperator, this.selectedMap, this.difficulty),
         () => this.ui.openLabDialog(this.meta),
@@ -630,6 +1232,30 @@ export class Game {
     // Bullet Time slows enemies & enemy projectiles by 65%, while player acts at full speed!
     const worldDt = this.player.bulletTimeTimer > 0 ? dt * 0.35 : dt;
     this.runClock += dt;
+    this.dayCycle.update(dt);
+    // A storm dims the day toward slate grey; a lightning flash lights everything for an instant
+    const storm = this.terrain.delta ? this.weather.intensity : 0;
+    const darkness = Math.min(0.85, this.dayCycle.state.darkness + storm * 0.16);
+    this.lighting.ambientDarkness = darkness * (1 - this.weather.flash * 0.75);
+    const amb = this.dayCycle.state;
+    const grey = storm * 0.6;
+    this.lighting.ambientColor[0] = Math.round(amb.ambR + (18 - amb.ambR) * grey);
+    this.lighting.ambientColor[1] = Math.round(amb.ambG + (24 - amb.ambG) * grey);
+    this.lighting.ambientColor[2] = Math.round(amb.ambB + (34 - amb.ambB) * grey);
+    this.glCompositor.nightAmount = Math.min(1, darkness / 0.62);
+    this.chemistry.rain = storm;
+    this.sound.rainLevel = storm;
+    if (this.terrain.delta && this.dayCycle.isNight) {
+      if (this.nightEvent === 'SUONG') this.lighting.ambientDarkness = Math.min(0.9, this.lighting.ambientDarkness + 0.12);
+      if (this.nightEvent === 'TRANG_MAU') {
+        const c = this.lighting.ambientColor;
+        c[0] = Math.round(c[0] + (70 - c[0]) * 0.6);
+        c[1] = Math.round(c[1] * 0.5);
+        c[2] = Math.round(c[2] * 0.55);
+      }
+    }
+    this.updateDeltaCycle(dt);
+    if (this.state !== GameState.PLAYING) return;
     if (this.trainPlayerInvuln > 0) this.trainPlayerInvuln = Math.max(0, this.trainPlayerInvuln - dt);
 
     if (this.spawner.extractionWindowOpen && this.spawner.extractionBeacon) {
@@ -658,6 +1284,16 @@ export class Game {
 
     const steamEvents: SteamShockEvent[] = [];
     this.chemistry.update(worldDt, steamEvents);
+    this.ultFx.update(dt);
+    this.updateVillage(worldDt);
+    this.updateDrifts(worldDt);
+    if (this.player.bulletTimeTimer > 0.3) {
+      this.heartbeatTimer -= dt;
+      if (this.heartbeatTimer <= 0) {
+        this.heartbeatTimer = 0.75;
+        this.sound.playHeartbeat();
+      }
+    }
     if (steamEvents.length > 0) {
       this.sound.playThermalShock();
       for (let s = 0; s < Math.min(2, steamEvents.length); s++) {
@@ -687,6 +1323,22 @@ export class Game {
     const pChem = this.chemistry.sampleAt(this.player.x, this.player.y);
     this.player.slippingOnIce = pChem.slippery;
     this.player.speedMultiplier = Math.min(this.terrain.getMudSlowFactor(this.player.x, this.player.y), pChem.speedMult);
+    const pDepth = this.terrain.delta ? this.terrain.delta.depthAt(this.player.x, this.player.y) : 0;
+    // With the skiff (chapter 2 find) the player paddles across deep water instead of wading
+    this.player.inSkiff = this.hasSkiff && pDepth > 0.04;
+    this.player.wadeDepth = this.player.inSkiff ? 0 : Math.min(26, pDepth * 130);
+    if (this.player.inSkiff) this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.9);
+    // Chapter 3: the black water burns at night
+    if (this.terrain.delta?.layout.blackWaterHurts && this.dayCycle.isNight && pDepth > 0.02 && !this.player.inSkiff) {
+      this.blackWaterTick += dt;
+      if (this.blackWaterTick >= 0.5) {
+        this.blackWaterTick = 0;
+        if (this.player.takeDamage(7)) {
+          this.lastHitBy = 'Nước Đen';
+          this.particles.spawnFloatingText('-7 BỎNG NƯỚC ĐEN', this.player.x, this.player.y - 30, '#b08ad0', 11);
+        }
+      }
+    }
     this.player.update(dt, () => this.terrain.resolveCollisions(this.player, true));
     this.terrain.resolveCollisions(this.player, true);
 
@@ -699,7 +1351,7 @@ export class Game {
         }
       } else if (pChem.surface === CHEM_ACID) {
         if (this.player.takeDamage(5)) {
-          this.particles.spawnFloatingText('-5 ACID', this.player.x, this.player.y - 24, '#a3e635', 11);
+          this.particles.spawnFloatingText('-5 ĐỘC', this.player.x, this.player.y - 24, '#a3e635', 11);
         }
       }
     }
@@ -729,7 +1381,9 @@ export class Game {
 
     if (this.input.hasMouseMoved) {
       const mouseWorld = this.camera.screenToWorld(this.input.mouseX, this.input.mouseY);
-      this.player.aimAngle = MathUtils.angle(this.player.x, this.player.y, mouseWorld.x, mouseWorld.y);
+      // The cursor sits on bodies, not feet: aim at the ground point under it (see AIM_HEIGHT)
+      this.player.aimAngle = MathUtils.angle(this.player.x, this.player.y, mouseWorld.x, mouseWorld.y + AIM_HEIGHT);
+      if (this.fear > 65) this.player.aimAngle += Math.sin(this.runClock * 11) * Math.cos(this.runClock * 7.3) * 0.12 * ((this.fear - 65) / 35);
     }
 
     const prevWave = this.spawner.currentWave;
@@ -739,10 +1393,15 @@ export class Game {
       { x: this.player.x, y: this.player.y },
       (newZombie) => {
         this.zombies.push(newZombie);
+        if (this.terrain.delta) newZombie.adaptation = this.hordeAdaptation;
+        if (this.terrain.delta?.isWet(newZombie.x, newZombie.y)) {
+          newZombie.emergeTimer = 1.2;
+          this.particles.spawnSplash(newZombie.x, newZombie.y);
+        }
         if (newZombie.type === ZombieType.BOSS) {
           this.sound.playBossRoar();
           this.addShake(12, 0.5);
-          this.ui.showEventBanner(`⚠️ BOSS XUẤT HIỆN: ${newZombie.getDisplayName()}!`, 4200);
+          this.ui.showEventBanner(`⚠️ ${newZombie.getDisplayName()} TRỒI LÊN TỪ ĐÁY SÔNG!`, 4200);
           this.updateMusicState();
         } else if (Math.random() < 0.2) {
           this.sound.playZombieGroan();
@@ -751,18 +1410,18 @@ export class Game {
       () => {
         this.terrain.spawnSupplyCrate({ x: this.player.x, y: this.player.y });
         this.sound.playPickup();
-        this.ui.showEventBanner('📦 TIẾP TẾ HẠ CÁNH — THEO MŨI TÊN VÀNG!', 3600);
+        this.ui.showEventBanner('📦 CÓ THÙNG TIẾP TẾ — ĐI THEO MŨI TÊN VÀNG!', 3600);
       },
       () => {
         this.terrain.spawnUplinkZone({ x: this.player.x, y: this.player.y });
         this.sound.playPickup();
-        this.ui.showEventBanner('📡 TÍN HIỆU BLACKBOX UPLINK — ĐỨNG TRONG VÙNG XANH ĐỂ NHẬN $180 + 8🧬!', 4200);
+        this.ui.showEventBanner('📡 CÓ SÓNG ĐÀI LẠ — ĐỨNG TRONG VÙNG XANH ĐỂ NHẬN $180 VÀ 8 NGỌC TRAI!', 4200);
       }
     );
 
     if (this.spawner.currentWave > prevWave) {
       this.updateMusicState();
-      this.ui.showEventBanner(`⚔️ WAVE ${this.spawner.currentWave} BẮT ĐẦU!`, 2600);
+      this.ui.showEventBanner(`⚔️ ĐỢT ${this.spawner.currentWave} ẬP TỚI!`, 2600);
     }
 
     if (this.spawner.justFinishedWave) {
@@ -770,7 +1429,7 @@ export class Game {
       if (this.spawner.currentWave >= 5) this.tryUnlockAchievement('WAVE_5');
       if (this.spawner.currentWave >= 10) this.tryUnlockAchievement('WAVE_10');
       if (this.spawner.extractionWindowOpen) {
-        this.ui.showEventBanner('🚁 BOSS ĐÃ HẠ! GIỮ [E] TẠI BEACON ĐỂ RÚT QUÂN HOẶC [Enter] OVERSTAY!', 5500);
+        this.ui.showEventBanner('🚁 ĐÃ HẠ TRÙM! GIỮ [E] Ở CỘT HIỆU ĐỂ RÚT, HOẶC [Enter] Ở LẠI LIỀU THÊM!', 5500);
         return;
       }
       this.openPerkDraft();
@@ -805,6 +1464,18 @@ export class Game {
 
     this.particles.update(dt);
     this.lighting.update(dt, this.camera.virtualWidth, this.camera.virtualHeight);
+    if (this.terrain.delta) {
+      this.atmosphere.update(dt, this.camera.virtualWidth, this.camera.virtualHeight, this.camera, this.daylight() * (1 - this.weather.intensity));
+      if (this.lighting.weatherEnabled) {
+        const ev = this.weather.update(dt, this.camera, this.camera.virtualWidth, this.camera.virtualHeight);
+        if (ev === 'START') this.ui.showEventBanner('Trời kéo mây giông, mưa sắp đổ xuống sông', 3200);
+        else if (ev === 'BOLT') {
+          this.sound.playThunder();
+          this.addShake(3, 0.3);
+          if (this.state === GameState.PLAYING) this.lightningStrike();
+        }
+      } else if (this.weather.intensity > 0) this.weather.reset();
+    }
 
     this.syncAllUI();
     this.minimapTick += dt;
@@ -842,7 +1513,10 @@ export class Game {
     }
 
     if (this.input.consumeControlsToggle()) this.ui.toggleControlsHelp();
-    if (this.input.consumeSkipIntermission() && this.spawner.isIntermission) {
+    const skipPressed = this.input.consumeSkipIntermission();
+    if (skipPressed && this.terrain.delta) {
+      if (!this.dayCycle.isNight) this.skipToDusk();
+    } else if (skipPressed && this.spawner.isIntermission) {
       if (this.spawner.extractionWindowOpen) {
         this.triggerOverstayProtocol();
       } else {
@@ -852,19 +1526,34 @@ export class Game {
 
     const moveDir = this.input.getMovementVector();
     this.player.move(moveDir, dt);
+    this.updateFishing(dt, moveDir.x !== 0 || moveDir.y !== 0);
 
     if (this.input.consumeDash() && this.player.triggerDash(moveDir)) {
       this.addShake(4, 0.14);
     }
 
+    if (this.input.consumeBuildToggle() && this.terrain.delta) {
+      this.village.buildMode = !this.village.buildMode;
+      this.sound.playReload();
+    }
+    if (!this.terrain.delta) this.village.buildMode = false;
+    if (this.input.consumeDrink()) this.tryDrinkCoconut();
+    const clicked = this.input.consumeClick();
     if (this.input.consumeUltimate()) this.tryUseUltimate();
-    if (this.input.consumeGrenade()) this.tryThrowGrenade();
+    if (this.input.consumeGrenade()) {
+      if (this.village.buildMode) this.village.buildMode = false;
+      else this.tryThrowGrenade();
+    }
     if (this.input.consumeMine()) this.tryPlaceLandmine();
     if (this.input.consumeTurret()) this.tryDeployTurret();
     if (this.input.consumeInteract()) this.tryContextInteract();
     if (this.input.consumeExecute()) this.tryGloryExecution();
 
-    const reqWeapon = this.input.consumeWeaponSwitch();
+    let reqWeapon = this.input.consumeWeaponSwitch();
+    if (reqWeapon !== null && this.village.buildMode) {
+      if (reqWeapon < BUILD_ORDER.length) this.village.selected = BUILD_ORDER[reqWeapon];
+      reqWeapon = null;
+    }
     if (reqWeapon !== null) {
       if (this.player.switchWeapon(reqWeapon)) {
         this.sound.playReload();
@@ -876,14 +1565,20 @@ export class Game {
           13
         );
       } else if (this.player.weapons[reqWeapon] && !this.player.weapons[reqWeapon].isUnlocked) {
-        this.particles.spawnFloatingText('Mở khóa ở Armory [B]!', this.player.x, this.player.y - 32, '#94a3b8', 12);
+        this.particles.spawnFloatingText('Mua ở ghe hàng rong [B]!', this.player.x, this.player.y - 32, '#94a3b8', 12);
       }
     }
 
     const cycle = this.input.consumeWeaponCycle();
-    if (cycle !== 0 && this.player.cycleWeapon(cycle)) this.sound.playReload();
+    if (cycle !== 0 && this.village.buildMode) {
+      const i = BUILD_ORDER.indexOf(this.village.selected);
+      this.village.selected = BUILD_ORDER[(i + cycle + BUILD_ORDER.length * 4) % BUILD_ORDER.length];
+    } else if (cycle !== 0 && this.player.cycleWeapon(cycle)) this.sound.playReload();
 
-    if (this.input.consumeReload()) {
+    const reloadPressed = this.input.consumeReload();
+    if (reloadPressed && this.village.buildMode) {
+      this.village.rotated = !this.village.rotated;
+    } else if (reloadPressed) {
       const ar = this.player.activeWeapon.tryActiveReload();
       if (ar === 'SUCCESS') {
         this.sound.playActiveReloadSuccess();
@@ -891,19 +1586,25 @@ export class Game {
         this.glCompositor.triggerImpulse(0.28);
       } else if (ar === 'FAIL') {
         this.sound.playActiveReloadJam();
-        this.particles.spawnFloatingText('KẸT ĐẠN! (+0.25s)', this.player.x, this.player.y - 32, '#ef4444', 13);
+        this.particles.spawnFloatingText('KẸT ĐẠN!', this.player.x, this.player.y - 32, '#ef4444', 13);
       } else if (this.player.reload()) {
         this.sound.playReload();
       }
     }
 
-    if (this.input.isMouseDown) {
+    if (this.village.buildMode) {
+      if (clicked) this.tryBuild();
+    } else if (this.input.isMouseDown) {
       const shot = this.player.shoot();
       if (shot) {
         if (shot.isRailgunShot) {
           this.fireRailgunBeam(shot.barrelPos.x, shot.barrelPos.y, this.player.aimAngle, shot.damage, shot.isCrit, shot.isAwakened);
         } else if (shot.bullets.length > 0) {
-          for (const b of shot.bullets) this.bullets.push(b);
+          const inf = this.player.activeWeapon.infusion;
+          for (const b of shot.bullets) {
+            b.infusion = inf;
+            this.bullets.push(b);
+          }
 
           const wType = this.player.activeWeapon.config.type;
           if (wType === WeaponType.PISTOL) {
@@ -994,7 +1695,7 @@ export class Game {
         z.takeDamage(damage, angle, 360);
         this.particles.spawnBloodSpurt(z.x, z.y, angle, 12, z.type === ZombieType.EXPLODER || z.type === ZombieType.SPITTER);
         this.particles.spawnFloatingText(
-          isCrit ? `RAIL CRIT -${damage}!` : `-${damage}`,
+          isCrit ? `TRÚNG HIỂM -${damage}!` : `-${damage}`,
           z.x,
           z.y - 16,
           '#f0abfc',
@@ -1015,19 +1716,19 @@ export class Game {
           const splitDmg = Math.round(damage * 0.55);
           z2.takeDamage(splitDmg, MathUtils.angle(firstHit.x, firstHit.y, z2.x, z2.y), 180);
           this.particles.spawnBeam(firstHit.x, firstHit.y, z2.x, z2.y, '#2de2e6', 5);
-          this.particles.spawnFloatingText(`PRISM -${splitDmg}`, z2.x, z2.y - 14, '#2de2e6', 12);
+          this.particles.spawnFloatingText(`TÁCH -${splitDmg}`, z2.x, z2.y - 14, '#2de2e6', 12);
           if (z2.isDead) this.onZombieKilled(z2);
           if (++prisms >= 2) break;
         }
       }
     }
 
-    this.particles.spawnBeam(startX, startY, endX, endY, isCrit ? '#fde047' : '#e879f9', isCrit ? 11 : 8);
+    this.particles.spawnBeam(startX, startY - AIM_HEIGHT, endX, endY - AIM_HEIGHT, isCrit ? '#fde047' : '#e879f9', isCrit ? 11 : 8);
   }
 
   private tryUseUltimate() {
     if (this.player.ultimateCooldownTimer > 0) {
-      this.particles.spawnFloatingText(`Đang hồi (${Math.ceil(this.player.ultimateCooldownTimer)}s)`, this.player.x, this.player.y - 30, '#94a3b8', 12);
+      this.particles.spawnFloatingText(`Chưa lấy lại sức (${Math.ceil(this.player.ultimateCooldownTimer)} giây)`, this.player.x, this.player.y - 30, '#94a3b8', 12);
       return;
     }
 
@@ -1038,8 +1739,9 @@ export class Game {
       const target = this.input.hasMouseMoved
         ? this.camera.screenToWorld(this.input.mouseX, this.input.mouseY)
         : { x: this.player.x + Math.cos(this.player.aimAngle) * 200, y: this.player.y + Math.sin(this.player.aimAngle) * 200 };
-      this.ui.showEventBanner('🚀 ORBITAL AIRSTRIKE INCOMING!', 2400);
+      this.ui.showEventBanner('🎆 PHÁO CỨU HỘ — TRÁNH XA VÒNG ĐỎ!', 2400);
       this.sound.playGrenadeThump();
+      this.ultFx.flaresFrom(this.player.x, this.player.y, 3);
       for (let i = 0; i < 3; i++) {
         const ang = (i * Math.PI * 2) / 3;
         const ox = target.x + (i === 0 ? 0 : Math.cos(ang) * 95);
@@ -1047,35 +1749,36 @@ export class Game {
         this.terrain.addOrbitalStrike(ox, oy, 0.8 + i * 0.35, 520, 185);
       }
     } else if (op.id === 'TECHNICIAN') {
-      this.ui.showEventBanner('⚡ EMP OVERLOAD!', 2200);
+      this.ui.showEventBanner('⚡ CHẬP ẮC QUY GHE!', 2200);
       this.sound.playTeslaZap();
       this.addShake(11, 0.3);
       this.lighting.addFlash(this.player.x, this.player.y, 440);
-      this.particles.spawnCryoBurst(this.player.x, this.player.y, 360);
+      this.ultFx.shortBattery(this.player.x, this.player.y, 380);
       const targets = this.zombieGrid.query(this.player.x, this.player.y, 380);
       for (const z of targets) {
         if (z.isDead) continue;
         if (MathUtils.distance(this.player.x, this.player.y, z.x, z.y) <= 380) {
-          this.particles.spawnLightningArc(this.player.x, this.player.y, z.x, z.y, '#22d3ee');
+          this.particles.spawnLightningArc(this.player.x, this.player.y, z.x, z.y, '#bde8ff');
           z.applyStun(2.8);
           z.takeDamage(210, MathUtils.angle(this.player.x, this.player.y, z.x, z.y), 250);
           if (z.isDead) this.onZombieKilled(z);
         }
       }
     } else if (op.id === 'PYRO') {
-      this.ui.showEventBanner('🔥 NAPALM INFERNO RING!', 2400);
+      this.ui.showEventBanner('🔥 VÒNG LỬA ĐỐT ĐỒNG!', 2400);
       this.sound.playExplosion();
       this.addShake(11, 0.3);
+      this.ultFx.fireRing(this.player.x, this.player.y, 170);
       for (let i = 0; i < 8; i++) {
         const a = (i * Math.PI * 2) / 8;
         const fx = this.player.x + Math.cos(a) * 125;
         const fy = this.player.y + Math.sin(a) * 125;
         this.terrain.addFireZone(fx, fy, 105, 7.0, 68);
-        this.particles.spawnExplosion(fx, fy, 95, false);
       }
     } else {
-      // PHANTOM: Bullet Time Matrix
-      this.ui.showEventBanner('🎯 BULLET TIME: THỜI GIAN CHẬM LẠI!', 2600);
+      // PHANTOM: Út Bóng holds her breath and the world slows around her heartbeat
+      this.ui.showEventBanner('🫁 NÍN THỞ — THỜI GIAN CHẬM LẠI', 2600);
+      this.heartbeatTimer = 0;
       this.sound.playBulletTime();
       this.player.bulletTimeTimer = 4.5;
     }
@@ -1083,7 +1786,7 @@ export class Game {
 
   private tryThrowGrenade() {
     if (this.player.grenades <= 0) {
-      this.particles.spawnFloatingText('Hết Lựu đạn (tự hồi)', this.player.x, this.player.y - 28, '#f87171', 12);
+      this.particles.spawnFloatingText('Hết lựu đạn, chờ chút sẽ có lại', this.player.x, this.player.y - 28, '#f87171', 12);
       return;
     }
     this.player.grenades--;
@@ -1106,7 +1809,7 @@ export class Game {
 
   private tryPlaceLandmine() {
     if (this.player.landmines <= 0) {
-      this.particles.spawnFloatingText('Hết Mìn! Mua ở [B] Armory', this.player.x, this.player.y - 28, '#f87171', 12);
+      this.particles.spawnFloatingText('Hết mìn! Mua ở ghe hàng rong [B]', this.player.x, this.player.y - 28, '#f87171', 12);
       return;
     }
     this.player.landmines--;
@@ -1117,13 +1820,13 @@ export class Game {
 
   private tryDeployTurret() {
     if (this.player.turrets <= 0) {
-      this.particles.spawnFloatingText('Hết Tháp pháo! Mua ở [B]', this.player.x, this.player.y - 28, '#f87171', 12);
+      this.particles.spawnFloatingText('Hết tháp súng! Mua ở ghe hàng rong [B]', this.player.x, this.player.y - 28, '#f87171', 12);
       return;
     }
     this.player.turrets--;
     this.terrain.addTurret(this.player.x, this.player.y, this.player.modifiers.turretPowerMult);
     this.sound.playMinePlace();
-    this.particles.spawnFloatingText('THÁP PHÁO HOẠT ĐỘNG!', this.player.x, this.player.y - 30, '#38bdf8', 13);
+    this.particles.spawnFloatingText('ĐÃ DỰNG THÁP SÚNG!', this.player.x, this.player.y - 30, '#38bdf8', 13);
   }
 
   private tryGloryExecution() {
@@ -1159,7 +1862,7 @@ export class Game {
     this.player.restoreArmor(20);
     this.player.activeWeapon.instantRefillMag(true);
     this.onZombieKilled(best);
-    this.particles.spawnFloatingText('⚔️ EXECUTION! +20 GIÁP · NẠP ĐẠN!', best.x, best.y - 34, '#ffb800', 14);
+    this.particles.spawnFloatingText('⚔️ KẾT LIỄU! +20 ÁO TƠI · ĐẦY BĂNG', best.x, best.y - 34, '#ffb800', 14);
   }
 
   private shatterCryoVat(vat: { x: number; y: number; radius: number; health: number; isShattered: boolean }) {
@@ -1267,7 +1970,812 @@ export class Game {
     }
   }
 
+
+  // ------------------------------------------------------------------ village kit, the dog, storms and night events
+
+  private nodeUsable(n: ResNode): boolean {
+    const d = this.terrain.delta;
+    return !!d && d.depthAt(n.x, n.y) < 0.012;
+  }
+
+  /** Point on the ground under the cursor, snapped, for build placement */
+  private buildPoint(): { x: number; y: number } {
+    const w = this.input.hasMouseMoved
+      ? this.camera.screenToWorld(this.input.mouseX, this.input.mouseY)
+      : { x: this.player.x + Math.cos(this.player.aimAngle) * 80, y: this.player.y + Math.sin(this.player.aimAngle) * 80 };
+    return { x: Math.round(w.x / 8) * 8, y: Math.round(w.y / 8) * 8 };
+  }
+
+  private placeFree(x: number, y: number, pad: number = 14): boolean {
+    if (x < 60 || y < 150 || x > this.terrain.worldWidth - 60 || y > this.terrain.worldHeight - 60) return false;
+    for (const w of this.terrain.walls) {
+      if (w.isParapet) continue;
+      if (x > w.x - pad && x < w.x + w.width + pad && y > w.y - pad && y < w.y + w.height + pad) return false;
+    }
+    for (const b of this.terrain.barricades) {
+      if (!b.isDestroyed && x > b.x - pad && x < b.x + b.width + pad && y > b.y - pad && y < b.y + b.height + pad) return false;
+    }
+    return true;
+  }
+
+  private canPlaceAt(k: BuildKind, x: number, y: number): boolean {
+    return this.placeProblem(k, x, y) === null;
+  }
+
+  /** Why a blueprint can't go at (x, y), or null when it can */
+  private placeProblem(k: BuildKind, x: number, y: number): string | null {
+    const d = this.terrain.delta;
+    if (!d) return 'Không dựng được ở đây';
+    if (Math.hypot(x - this.player.x, y - this.player.y) > 280) return 'Xa quá, lại gần hơn';
+    if (!this.placeFree(x, y)) return 'Vướng nhà hoặc rào';
+    if (k === 'HOA_DANG') return d.depthAt(x, y) > 0.03 ? null : 'Hoa đăng phải thả xuống nước';
+    if (d.depthAt(x, y) > (BLUEPRINTS[k].wet ? 0.12 : 0.01)) return 'Chỗ này ngập nước';
+    if (this.village.traps.some((t) => Math.hypot(t.x - x, t.y - y) < 40)) return 'Sát công trình khác quá';
+    if (this.terrain.turrets.some((t) => Math.hypot(t.x - x, t.y - y) < 40)) return 'Sát công trình khác quá';
+    if (k === 'RAO') {
+      const b = this.village.fenceBox(x, y);
+      for (const [cx, cy] of [
+        [b.x, b.y],
+        [b.x + b.w, b.y],
+        [b.x, b.y + b.h],
+        [b.x + b.w, b.y + b.h],
+      ]) {
+        if (!this.placeFree(cx, cy, 4)) return 'Rào vướng nhà hoặc rào khác';
+        if (d.depthAt(cx, cy) > 0.01) return 'Rào không cắm được dưới nước';
+      }
+      const p = this.player;
+      if (p.x > b.x - 16 && p.x < b.x + b.w + 16 && p.y > b.y - 16 && p.y < b.y + b.h + 16) return 'Đang đứng chắn chỗ rào';
+    }
+    return null;
+  }
+
+  private costText(k: BuildKind): string {
+    const c = BLUEPRINTS[k].cost;
+    return RES_ORDER.filter((r) => c[r])
+      .map((r) => `${c[r]} ${RES_NAME[r].toLowerCase()}`)
+      .join(', ');
+  }
+
+  private tryBuild() {
+    const k = this.village.selected;
+    const bp = BLUEPRINTS[k];
+    const p = this.buildPoint();
+    if (!this.village.canAfford(k)) {
+      this.particles.spawnFloatingText(`Thiếu đồ: cần ${this.costText(k)}`, this.player.x, this.player.y - 40, '#f8a070', 12);
+      return;
+    }
+    const problem = this.placeProblem(k, p.x, p.y);
+    if (problem) {
+      this.particles.spawnFloatingText(problem, p.x, p.y - 30, '#f8a070', 12);
+      return;
+    }
+    this.village.pay(k);
+    if (k === 'RAO') {
+      const b = this.village.fenceBox(p.x, p.y);
+      const bar = this.terrain.addBarricade(b.x, b.y, b.w, b.h, 320);
+      bar.bamboo = true;
+      this.flowField.markDirty();
+    } else if (k === 'THAP') {
+      this.terrain.addTurret(p.x, p.y, this.player.modifiers.turretPowerMult);
+    } else if (k === 'HOA_DANG') {
+      this.drifts.push({ id: this.driftId++, kind: 'LANTERN', x: p.x, y: p.y, vx: (Math.random() < 0.5 ? -1 : 1) * 12, life: 90, beached: false });
+      this.rebuildLightPoints();
+    } else {
+      this.village.addTrap(k, p.x, p.y);
+      if (k === 'LU_DAU') this.chemistry.paintDisc(p.x, p.y, 95, CHEM_OIL, 600);
+      if (k === 'DEN') this.rebuildLightPoints();
+    }
+    this.sound.playMinePlace();
+    this.addShake(2, 0.08);
+    this.particles.spawnFloatingText(`Dựng ${bp.name.toLowerCase()}`, p.x, p.y - 34, '#e8d07a', 12);
+  }
+
+  private tryDrinkCoconut() {
+    if (!this.terrain.delta) return;
+    if (this.village.res.DUA <= 0) {
+      this.particles.spawnFloatingText('Hết dừa rồi', this.player.x, this.player.y - 36, '#94a3b8', 12);
+      return;
+    }
+    if (this.player.health >= this.player.maxHealth) {
+      this.particles.spawnFloatingText('Còn khỏe, để dành trái dừa', this.player.x, this.player.y - 36, '#94a3b8', 12);
+      return;
+    }
+    this.village.res.DUA--;
+    this.player.health = Math.min(this.player.maxHealth, this.player.health + 25);
+    this.sound.playPickup();
+    this.particles.spawnFloatingText('Uống nước dừa · +25 máu', this.player.x, this.player.y - 36, '#9fe8a8', 13);
+  }
+
+  private nodeVerb(n: ResNode): string {
+    return n.kind === 'TRE' ? 'CHẶT TRE' : n.kind === 'DAU' ? 'LẤY DẦU' : n.kind === 'SAT' ? 'NHẶT SẮT VỤN' : 'HÁI DỪA';
+  }
+
+  /** Water just ahead of the player on the bank, where a line can be cast (day only) */
+  private castSpot(): { x: number; y: number } | null {
+    const d = this.terrain.delta;
+    if (!d || this.player.inSkiff) return null;
+    if (d.depthAt(this.player.x, this.player.y) > 0.02) return null;
+    for (const dist of [70, 100, 130]) {
+      const x = this.player.x + Math.cos(this.player.aimAngle) * dist;
+      const y = this.player.y + Math.sin(this.player.aimAngle) * dist;
+      if (d.depthAt(x, y) > 0.04) return { x, y };
+    }
+    return null;
+  }
+
+  private reelIn() {
+    const f = this.fishing;
+    if (!f) return;
+    this.fishing = null;
+    if (!f.bite) {
+      this.particles.spawnFloatingText('Thu cần', this.player.x, this.player.y - 36, '#94a3b8', 11);
+      return;
+    }
+    const r = Math.random();
+    this.sound.playPickup();
+    if (this.dayCycle.isNight) {
+      // Night fishing: mutated catch worth far more, but sometimes something else bites back
+      if (r < 0.1) this.giveCharm('Đêm câu dính một thứ lạ');
+      else if (r < 0.45) {
+        this.player.cash += 45;
+        this.particles.spawnFloatingText('Cá dị dạng ba mắt! Bán được $45', f.x, f.y - 30, '#c8a0f0', 13);
+      } else {
+        const z = new Zombie(this.spawner.nextZombieId++, f.x, f.y, ZombieType.WALKER, 1);
+        z.emergeTimer = 1.2;
+        this.zombies.push(z);
+        const a = Math.atan2(f.y - this.player.y, f.x - this.player.x);
+        this.player.x += Math.cos(a) * 24;
+        this.player.y += Math.sin(a) * 24;
+        this.addShake(6, 0.2);
+        this.particles.spawnFloatingText('Có bàn tay níu dây câu!', f.x, f.y - 30, '#ff8a7a', 14);
+      }
+      return;
+    }
+    if (r < 0.05) {
+      this.giveCharm('Câu dính một thứ lạ');
+    } else if (r < 0.55) {
+      const kind = Math.random() < 0.5 ? 'Cá lóc' : Math.random() < 0.5 ? 'Cá rô' : 'Cá trê';
+      this.player.cash += 15;
+      this.particles.spawnFloatingText(`${kind}! Bán được $15`, f.x, f.y - 30, '#9fe8a8', 13);
+    } else if (r < 0.75) {
+      this.village.res.SAT++;
+      this.particles.spawnFloatingText('Vớt được miếng sắt rỉ', f.x, f.y - 30, '#c8c8d0', 12);
+    } else if (r < 0.9) {
+      this.village.res.DAU++;
+      this.particles.spawnFloatingText('Vớt được can dầu trôi', f.x, f.y - 30, '#a8b8e0', 12);
+    } else {
+      this.village.res.DUA++;
+      this.particles.spawnFloatingText('Trái dừa trôi ngang, vớt luôn', f.x, f.y - 30, '#a8d878', 12);
+    }
+    this.particles.spawnBloodSpurt(f.x, f.y, -Math.PI / 2, 6, false);
+  }
+
+  private updateFishing(dt: number, moving: boolean) {
+    const f = this.fishing;
+    if (!f) return;
+    if (moving || this.player.isDead) {
+      this.fishing = null;
+      return;
+    }
+    f.t += dt;
+    if (!f.bite && f.t >= f.biteAt) {
+      f.bite = true;
+      this.sound.playClickSplash();
+      this.particles.spawnFloatingText('Cá cắn câu! Bấm E', f.x, f.y - 34, '#ffe08a', 13);
+    } else if (f.bite && f.t > f.biteAt + 0.8) {
+      this.fishing = null;
+      this.particles.spawnFloatingText('Cá sổng mất rồi', f.x, f.y - 34, '#94a3b8', 12);
+    }
+  }
+
+  /** E with no point of interest near: gather from a node, or pet the dog */
+  private tryVillageInteract(): boolean {
+    if (!this.terrain.delta) return false;
+    const p = this.player;
+    const n = this.village.nearestNode(p.x, p.y, 52, (m) => this.nodeUsable(m));
+    if (n) {
+      const got = this.village.harvest(n);
+      if (n.kind === 'SAT' && Math.random() < 0.12) this.giveCharm('Lẫn trong đống sắt vụn');
+      this.sound.playPickup();
+      this.particles.spawnFloatingText(`+${got} ${RES_NAME[n.kind].toLowerCase()}`, n.x, n.y - 40, '#e8d07a', 13);
+      if (n.left <= 0) this.particles.spawnFloatingText('Hết rồi, mai quay lại', n.x, n.y - 22, '#94a3b8', 11);
+      return true;
+    }
+    const near = !this.dayCycle.isNight ? this.village.traps.find((t) => Math.hypot(t.x - p.x, t.y - p.y) < 40) : undefined;
+    if (near) {
+      const bp = BLUEPRINTS[near.kind as BuildKind];
+      for (const r of RES_ORDER) this.village.res[r] += Math.floor((bp.cost[r] ?? 0) / 2);
+      this.village.traps.splice(this.village.traps.indexOf(near), 1);
+      if (near.kind === 'DEN') this.rebuildLightPoints();
+      this.sound.playReload();
+      this.particles.spawnFloatingText(`Tháo ${bp.name.toLowerCase()}, lấy lại nửa đồ`, near.x, near.y - 40, '#e8d07a', 12);
+      return true;
+    }
+    if (this.fishing) {
+      this.reelIn();
+      return true;
+    }
+    const spot = this.castSpot();
+    if (spot) {
+      this.fishing = { x: Math.round(spot.x / 2) * 2, y: Math.round(spot.y / 2) * 2, t: 0, biteAt: 2 + Math.random() * 4, bite: false };
+      this.sound.playReload();
+      return true;
+    }
+    if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 56) {
+      this.fear = Math.max(0, this.fear - 30);
+      if (this.dog.pet()) {
+        p.health = Math.min(p.maxHealth, p.health + 15);
+        this.particles.spawnFloatingText('Mực vẫy đuôi mừng rỡ · +15 máu', this.dog.x, this.dog.y - 40, '#ffb0c0', 13);
+      } else {
+        this.particles.spawnFloatingText('Mực liếm tay bạn', this.dog.x, this.dog.y - 40, '#ffb0c0', 12);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  private updateVillage(dt: number) {
+    const delta = this.terrain.delta;
+    if (!delta) return;
+    const t01 = this.dayCycle.time01;
+    const night = t01 >= 0.52 && t01 < 0.95;
+    const traps = this.village.traps;
+    for (let i = traps.length - 1; i >= 0; i--) {
+      const t = traps[i];
+      t.blood = Math.max(0, t.blood - dt * 0.15);
+      t.snap = Math.max(0, t.snap - dt * 2.2);
+      t.timer = Math.max(0, t.timer - dt);
+      if (t.kind === 'CHONG') {
+        const wet = delta.depthAt(t.x, t.y) > 0.02;
+        for (const z of this.zombieGrid.queryInto(t.x, t.y, 70, this.scratchTrap)) {
+          if (z.isDead || z.emergeTimer > 0) continue;
+          const dx = z.x - t.x;
+          const dy = (z.y - t.y) * 1.6;
+          if (dx * dx + dy * dy > (26 + z.radius * 0.6) ** 2) continue;
+          z.trapSlow = 0.3;
+          t.life -= dt;
+          t.blood = 1;
+          z.takeDamage(dt * (wet ? 75 : 50));
+          if (z.isDead) this.onZombieKilled(z);
+        }
+        if (t.life <= 0) {
+          traps.splice(i, 1);
+          this.particles.spawnFloatingText('Hố chông gãy nát', t.x, t.y - 20, '#94a3b8', 11);
+        }
+      } else if (t.kind === 'LUOI') {
+        if (t.life <= 0) {
+          if (t.snap <= 0) traps.splice(i, 1);
+          continue;
+        }
+        if (t.timer > 0) continue;
+        const near = this.zombieGrid.queryInto(t.x, t.y, 90, this.scratchTrap);
+        if (near.some((z) => !z.isDead && z.emergeTimer <= 0 && Math.hypot(z.x - t.x, z.y - t.y) < 30)) {
+          let caught = 0;
+          for (const z of near) {
+            if (z.isDead || Math.hypot(z.x - t.x, z.y - t.y) > 70) continue;
+            const boss = z.type === ZombieType.BOSS;
+            z.applyStun(boss ? 0.6 : 2.8);
+            z.trapSlow = boss ? 1 : 3.2;
+            caught++;
+          }
+          t.life--;
+          t.snap = 1;
+          t.timer = 3;
+          this.sound.playMinePlace();
+          this.particles.spawnFloatingText(caught > 1 ? `TRÙM LƯỚI ${caught} CON!` : 'TRÙM LƯỚI!', t.x, t.y - 40, '#e8d07a', 13);
+          // A net soaked in burning oil throws fire over the whole catch
+          if (this.chemistry.sampleAt(t.x, t.y).onFire) this.chemistry.igniteAt(t.x, t.y, 80, 4);
+        }
+      } else if (t.kind === 'LU_DAU') {
+        t.life -= dt;
+        if (t.life <= 0) traps.splice(i, 1);
+      } else if (t.kind === 'BU_NHIN') {
+        if (t.life <= 0) {
+          traps.splice(i, 1);
+          this.particles.spawnFloatingText('Bù nhìn bị xé tan', t.x, t.y - 50, '#d8c48a', 12);
+        }
+      }
+    }
+
+    this.player.gear.bamboo = this.village.res.TRE >= 3;
+    this.player.gear.oil = this.village.res.DAU >= 1;
+    if (this.player.gear.charms.length !== this.village.charms.length) this.player.gear.charms = this.village.charms.slice(0, 4).map((c) => CHARMS[c].color);
+    // Fire eats bamboo: fences standing in flames burn down
+    for (const b of this.terrain.barricades) {
+      if (!b.bamboo || b.isDestroyed) continue;
+      const cx = b.x + b.width / 2;
+      const cy = b.y + b.height / 2;
+      const burning = this.chemistry.sampleAt(cx, cy).onFire || this.terrain.fireZones.some((f) => Math.hypot(f.x - cx, f.y - cy) < f.radius * 0.8);
+      if (!burning) continue;
+      b.health -= dt * 45;
+      if (Math.random() < dt * 6) this.particles.spawnExplosion(cx + (Math.random() - 0.5) * b.width, cy, 18, false);
+      if (b.health <= 0) {
+        b.isDestroyed = true;
+        this.flowField.markDirty();
+        this.particles.spawnFloatingText('Rào tre cháy rụi', cx, cy - 30, '#ffb04a', 12);
+      }
+    }
+
+    // Charms
+    const charms = this.village.charms;
+    if (this.fireflyLights.length) {
+      for (const f of this.fireflyLights) f.life -= dt;
+      const before = this.fireflyLights.length;
+      this.fireflyLights = this.fireflyLights.filter((f) => f.life > 0);
+      if (this.fireflyLights.length !== before) this.rebuildLightPoints();
+    }
+    if (charms.includes('NOI_DONG') && delta.depthAt(this.player.x, this.player.y) > 0.02 && !this.player.isDead) {
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + dt * 3);
+    }
+    if (charms.includes('RANG_CA_SAU')) {
+      if (this.player.isDashing) {
+        for (const z of this.zombieGrid.queryInto(this.player.x, this.player.y, 40, this.scratchTrap)) {
+          if (z.isDead || this.dashBitten.has(z.id) || Math.hypot(z.x - this.player.x, z.y - this.player.y) > 34) continue;
+          this.dashBitten.add(z.id);
+          z.takeDamage(60, this.player.moveAngle, 160);
+          this.particles.spawnBloodSpurt(z.x, z.y, this.player.moveAngle, 6, false);
+          if (z.isDead) this.onZombieKilled(z);
+        }
+      } else if (this.dashBitten.size) this.dashBitten.clear();
+    }
+
+    // Mực the dog
+    const crowd = this.zombieGrid.queryInto(this.dog.x, this.dog.y, 46, this.scratchTrap).filter((z) => !z.isDead).length;
+    this.dog.update(
+      dt,
+      this.player.x,
+      this.player.y,
+      night,
+      (x, y, r) => {
+        let best: Zombie | null = null;
+        let bd = r * r;
+        for (const z of this.zombies) {
+          if (z.isDead || z.emergeTimer > 0) continue;
+          const d = (z.x - x) ** 2 + (z.y - y) ** 2;
+          if (d < bd) {
+            bd = d;
+            best = z;
+          }
+        }
+        return best;
+      },
+      crowd,
+      (x, y) => this.village.nearestNode(x, y, 460, (n) => this.nodeUsable(n))
+    );
+    if (this.dog.bit) {
+      const z = this.dog.bit as Zombie;
+      if (!z.isDead) {
+        const ang = Math.atan2(z.y - this.dog.y, z.x - this.dog.x);
+        z.takeDamage(this.vow === 'CANH_CHUNG' ? 56 : 28, ang, 140);
+        z.applyStun(0.25);
+        this.particles.spawnBloodSpurt(z.x, z.y, ang, 5, false);
+        if (z.isDead) this.onZombieKilled(z);
+      }
+    }
+    if (this.dog.barked) {
+      this.sound.playBark();
+      this.particles.spawnFloatingText(this.dog.barked, this.dog.x, this.dog.y - 34, '#f0d8a0', 11);
+    }
+  }
+
+  /** A storm bolt hits the ground: Người Chìm caught in it fry, water carries the shock, palms catch fire */
+  private lightningStrike() {
+    const delta = this.terrain.delta;
+    if (!delta) return;
+    const p = this.player;
+    const vis = this.zombies.filter((z) => !z.isDead && this.camera.isVisible(z.x, z.y, 0));
+    let x: number;
+    let y: number;
+    if (vis.length && Math.random() < 0.65) {
+      const z = vis[Math.floor(Math.random() * vis.length)];
+      x = z.x;
+      y = z.y;
+    } else {
+      const a = Math.random() * Math.PI * 2;
+      const d = 160 + Math.random() * 260;
+      x = p.x + Math.cos(a) * d;
+      y = p.y + Math.sin(a) * d * 0.7;
+    }
+    this.ultFx.boltAt(x, y);
+    this.lighting.addFlash(x, y, 320);
+    this.particles.spawnExplosion(x, y, 70, false);
+    for (const z of this.zombieGrid.queryInto(x, y, 110, this.scratchTrap)) {
+      if (z.isDead || Math.hypot(z.x - x, z.y - y) > 90) continue;
+      z.takeDamage(170, Math.atan2(z.y - y, z.x - x), 260);
+      z.applyStun(1);
+      if (z.isDead) this.onZombieKilled(z);
+    }
+    this.chemistry.electrifyAt(x, y, 160, 1.6);
+    this.chemistry.igniteAt(x, y, 40, 3);
+    const pd = Math.hypot(p.x - x, p.y - y);
+    if (!this.village.charms.includes('VAY_CA_TRE') && (pd < 80 || (pd < 170 && delta.depthAt(p.x, p.y) > 0.02 && delta.depthAt(x, y) > 0.02))) {
+      if (p.takeDamage(pd < 80 ? 24 : 12)) this.lastHitBy = 'sét đánh';
+      this.particles.spawnFloatingText('BỊ SÉT GIẬT!', p.x, p.y - 40, '#bde8ff', 14);
+    }
+    for (const palm of delta.palms) {
+      if (palm.kind === 'PALM' && Math.hypot(palm.x - x, palm.y - y) < 90) {
+        this.terrain.addFireZone(palm.x, palm.y - 10, 70, 7, 45);
+        this.particles.spawnFloatingText('Sét đánh cháy cây dừa!', palm.x, palm.y - 120, '#ffb04a', 12);
+        break;
+      }
+    }
+  }
+
+  /** Dusk: choose tonight's vow, a boon paid for with something (Frostpunk-style trade-off) */
+  private offerVow() {
+    const ids = Object.keys(VOWS) as Vow[];
+    const pick = ids.sort(() => Math.random() - 0.5).slice(0, 3);
+    const cards = pick.map((id) => ({ id, name: VOWS[id].name, tag: VOWS[id].tag, description: VOWS[id].desc, icon: '' }));
+    this.state = GameState.PAUSED;
+    this.input.clearAll();
+    const title = document.getElementById('perkTitle');
+    const card = title?.parentElement;
+    const badge = card?.querySelector('.modal-badge');
+    const sub = card?.querySelector('.modal-subtitle');
+    const old = [title?.textContent, badge?.textContent, sub?.textContent];
+    if (title) title.textContent = 'LỜI KHẤN ĐẦU HÔM';
+    if (badge) badge.textContent = 'TRỜI SẬP TỐI';
+    if (sub) sub.textContent = 'Thắp nén nhang, khấn một lời cho đêm nay. Được gì thì cũng phải mất gì:';
+    this.ui.openPerkDialog(cards as unknown as Parameters<UIController['openPerkDialog']>[0], (id) => {
+      if (title) title.textContent = old[0] ?? '';
+      if (badge) badge.textContent = old[1] ?? '';
+      if (sub) sub.textContent = old[2] ?? '';
+      this.applyVow(id as unknown as Vow);
+      this.state = GameState.PLAYING;
+    });
+  }
+
+  private applyVow(v: Vow) {
+    this.vow = v;
+    const p = this.player;
+    if (this.vowHpTaken > 0) {
+      p.maxHealth += this.vowHpTaken;
+      this.vowHpTaken = 0;
+    }
+    if (v === 'LIEU_MANG') {
+      this.vowHpTaken = Math.floor(p.maxHealth / 2);
+      p.maxHealth -= this.vowHpTaken;
+      p.health = Math.min(p.health, p.maxHealth);
+    } else if (v === 'CUNG_SONG') {
+      p.cash = Math.max(0, p.cash - 60);
+      const cut = Math.round(this.spawner.zombiesRemainingToSpawn * 0.33);
+      this.spawner.zombiesRemainingToSpawn -= cut;
+      this.spawner.totalZombiesInWave -= cut;
+    } else if (v === 'CANH_CHUNG') {
+      for (const t of this.terrain.turrets) if (t.villager) t.fireRate *= 2;
+    }
+    this.particles.spawnFloatingText(`Đã khấn: ${VOWS[v].name}`, p.x, p.y - 60, '#ffd27a', 14);
+  }
+
+  /** Đốt Đồng vow at midnight: a ring of fire around the village, scorching whatever stands in it */
+  private burnTheFields() {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const cx = d.village.x;
+    const cy = d.village.y + 30;
+    const R = 380;
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      const x = cx + Math.cos(a) * R;
+      const y = cy + Math.sin(a) * R * 0.75;
+      if (d.depthAt(x, y) > 0.02) continue;
+      this.terrain.addFireZone(x, y, 90, 9, 70);
+    }
+    const inRing = (x: number, y: number) => {
+      const r = Math.hypot(x - cx, (y - cy) / 0.75);
+      return r > R - 90 && r < R + 90;
+    };
+    this.village.traps = this.village.traps.filter((t) => !inRing(t.x, t.y));
+    for (const b of this.terrain.barricades) if (b.bamboo && inRing(b.x + b.width / 2, b.y + b.height / 2)) b.isDestroyed = true;
+    this.flowField.markDirty();
+    this.rebuildLightPoints();
+    this.sound.playExplosion();
+    this.addShake(10, 0.5);
+    this.ui.showEventBanner('🔥 Nửa đêm — lửa đồng bùng lên quanh làng!', 3500);
+  }
+
+  /** Dusk: every villager you rescued stands guard around the village yard with an old musket */
+  private postVillageGuards() {
+    const d = this.terrain.delta;
+    if (!d) return;
+    this.terrain.turrets = this.terrain.turrets.filter((t) => !t.villager);
+    const rescued = d.pois.filter((p) => p.kind === 'SURVIVOR' && p.done);
+    const looks = [
+      { shirt: '#6a4a8a', hat: '#e2cf96' },
+      { shirt: '#3a5a8a', hat: '#c8b27a' },
+      { shirt: '#7a5a2a', hat: '#d8c48a' },
+    ];
+    rescued.forEach((p, i) => {
+      const a = (i / Math.max(1, rescued.length)) * Math.PI * 2 + 0.6;
+      const t = this.terrain.addTurret(d.village.x + Math.cos(a) * 110, d.village.y + 30 + Math.sin(a) * 70, 0.55);
+      t.range = 330;
+      t.fireRate = 1.6;
+      t.damage = 34;
+      t.lifeTime = t.maxLifeTime = 9999;
+      t.villager = { name: p.name ?? 'Dân làng', ...looks[i % looks.length] };
+    });
+    if (rescued.length) {
+      this.particles.spawnFloatingText(`${rescued.length} người làng ra đứng gác`, d.village.x, d.village.y - 40, '#e8d07a', 13);
+    }
+  }
+
+  /** Dawn: the village patches up broken bamboo fences and chips in for every structure still standing */
+  private dawnRebuild() {
+    let fixed = 0;
+    for (const b of this.terrain.barricades) {
+      if (!b.bamboo) continue;
+      if (b.isDestroyed || b.health < b.maxHealth) fixed++;
+      b.isDestroyed = false;
+      b.health = b.maxHealth;
+    }
+    if (fixed) this.flowField.markDirty();
+    const standing =
+      this.village.traps.length + this.terrain.barricades.filter((b) => b.bamboo).length + this.terrain.turrets.filter((t) => !t.villager).length;
+    if (standing > 0) {
+      const pay = standing * 6;
+      this.player.cash += pay;
+      this.particles.spawnFloatingText(
+        `Dân làng góp $${pay} cho ${standing} công trình${fixed ? `, vá lại ${fixed} rào` : ''}`,
+        this.player.x,
+        this.player.y - 70,
+        '#e8d07a',
+        13
+      );
+    }
+  }
+
+  /** River current: crates to fish out, oil drums to shoot */
+  private updateDrifts(dt: number) {
+    const delta = this.terrain.delta;
+    if (!delta) return;
+    if (this.drifts.some((d) => d.kind === 'LANTERN')) {
+      this.lanternRefresh -= dt;
+      if (this.lanternRefresh <= 0) {
+        this.lanternRefresh = 0.2;
+        this.rebuildLightPoints();
+      }
+    }
+    const sc = this.camera.getVirtualScale();
+    this.wildlife.update(
+      dt,
+      this.camera.x,
+      this.camera.y,
+      this.camera.virtualWidth / sc / 2,
+      this.camera.virtualHeight / sc / 2,
+      (x, y) => delta.depthAt(x, y),
+      this.dayCycle.isNight,
+      this.daylight()
+    );
+    this.wildlife.updateHens(dt, this.player.x, this.player.y, this.dayCycle.isNight);
+    this.updateFear(dt);
+    if (this.player.isMoving && !this.player.isDead) {
+      this.stepClock -= dt;
+      if (this.stepClock <= 0) {
+        this.stepClock = 0.26;
+        this.wildlife.step(this.player.x, this.player.y, this.player.wadeDepth > 0);
+      }
+    }
+    this.driftTimer -= dt;
+    if (this.driftTimer <= 0 && this.drifts.length < 6) {
+      this.driftTimer = 14 + Math.random() * 16;
+      const night = this.dayCycle.isNight;
+      for (let tries = 0; tries < 30; tries++) {
+        const x = this.camera.x + (Math.random() - 0.5) * 900;
+        const y = this.camera.y + (Math.random() - 0.5) * 600;
+        if (delta.depthAt(x, y) < 0.08) continue;
+        this.drifts.push({
+          id: this.driftId++,
+          kind: Math.random() < (night ? 0.7 : 0.35) ? 'DRUM' : 'CRATE',
+          x,
+          y,
+          vx: (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 10),
+          life: 90,
+          beached: false,
+        });
+        break;
+      }
+    }
+    const p = this.player;
+    for (let i = this.drifts.length - 1; i >= 0; i--) {
+      const d = this.drifts[i];
+      d.life -= dt;
+      if (!d.beached) {
+        const nx = d.x + d.vx * dt;
+        if (delta.depthAt(nx, d.y) > 0.02) d.x = nx;
+        else d.beached = true;
+      }
+      if (d.kind === 'CRATE' && Math.hypot(d.x - p.x, d.y - p.y) < 38) {
+        const got: string[] = [];
+        for (let k = 0; k < 2; k++) {
+          const r = RES_ORDER[Math.floor(Math.random() * RES_ORDER.length)];
+          this.village.res[r]++;
+          got.push(RES_NAME[r].toLowerCase());
+        }
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(`Vớt thùng hàng: ${got.join(', ')}`, d.x, d.y - 30, '#e8d07a', 12);
+        this.drifts.splice(i, 1);
+        continue;
+      }
+      if (d.life <= 0) {
+        this.drifts.splice(i, 1);
+        if (d.kind === 'LANTERN') this.rebuildLightPoints();
+      }
+    }
+  }
+
+  private updateFear(dt: number) {
+    const p = this.player;
+    const night = this.dayCycle.isNight;
+    const lit = this.isInLanternLight(p.x, p.y) || this.parallax.campfires.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < 190);
+    let rate: number;
+    if (!night) rate = -12;
+    else if (lit) rate = -5;
+    else {
+      rate = 1.5;
+      let near = 0;
+      for (const z of this.zombieGrid.queryInto(p.x, p.y, 160, this.scratchTrap)) if (!z.isDead) near++;
+      rate += Math.min(6, near * 1.5);
+      if (this.nightEvent === 'SUONG') rate += 1.5;
+      if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 90 && this.dog.state !== 'DAZED') rate *= 0.55;
+    }
+    this.fear = Math.max(0, Math.min(100, this.fear + rate * dt));
+    // Hallucinations: drowned silhouettes at the edge of sight that are gone when you look closer
+    if (this.fear > 78 && this.ghosts.length < 3 && Math.random() < dt * 0.6) {
+      const a = Math.random() * Math.PI * 2;
+      this.ghosts.push({ x: p.x + Math.cos(a) * 220, y: p.y + Math.sin(a) * 150, t: 0, life: 2.5 });
+    }
+    for (const g of this.ghosts) {
+      g.t += dt;
+      if (Math.hypot(g.x - p.x, g.y - p.y) < 90) g.life = Math.min(g.life, g.t + 0.15);
+    }
+    this.ghosts = this.ghosts.filter((g) => g.t < g.life && this.fear > 40);
+    this.whisperT -= dt;
+    if (this.fear > 60 && this.whisperT <= 0) {
+      this.whisperT = 4 + Math.random() * 5;
+      this.sound.playWhisper();
+    }
+  }
+
+  /** Smoke from kitchen fires at dawn and dusk, and laundry lines by day */
+  private renderVillageLife(ctx: CanvasRenderingContext2D) {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const t = this.dayCycle.time01;
+    const cooking = t < 0.12 || (t > 0.4 && t < 0.56);
+    const wind = this.weather.wind;
+    for (const h of d.houses) {
+      if (!this.camera.isVisible(h.x + h.w / 2, h.y, h.w + 100)) continue;
+      if (cooking) {
+        const cx = h.x + h.w * 0.72;
+        const cy = h.y - 70;
+        for (let i = 0; i < 6; i++) {
+          const k = (this.runClock * 0.35 + i / 6 + h.x * 0.001) % 1;
+          const s = 4 + Math.round(k * 5) * 2;
+          ctx.globalAlpha = 0.35 * (1 - k);
+          ctx.fillStyle = '#c8c4bc';
+          ctx.fillRect(Math.round((cx + k * 40 * (0.4 + wind) + Math.sin(k * 6 + i) * 4) / 2) * 2 - s / 2, Math.round((cy - k * 90) / 2) * 2, s, s);
+        }
+        ctx.globalAlpha = 1;
+      }
+      if (!this.dayCycle.isNight) {
+        // Clothesline between two bamboo poles beside the house
+        const lx = h.x + h.w + 10;
+        const ly = h.y + h.h - 6;
+        ctx.fillStyle = '#8a6a34';
+        ctx.fillRect(lx, ly - 34, 2, 34);
+        ctx.fillRect(lx + 60, ly - 34, 2, 34);
+        ctx.fillStyle = 'rgba(220, 210, 190, 0.8)';
+        for (let x = 0; x < 60; x += 2) ctx.fillRect(lx + x, ly - 32 + Math.round(Math.sin((x / 60) * Math.PI) * 2) * 2, 2, 1);
+        const cloth = ['#3d5488', '#c84a3a', '#e8e0c8'];
+        cloth.forEach((c, i) => {
+          const sway = Math.round(Math.sin(this.runClock * 2 + i + h.x) * (1 + wind)) * 2;
+          ctx.fillStyle = c;
+          ctx.fillRect(lx + 8 + i * 16 + sway, ly - 30, 10, i === 2 ? 8 : 12);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+          ctx.fillRect(lx + 8 + i * 16 + sway + 8, ly - 30, 2, i === 2 ? 8 : 12);
+        });
+      }
+    }
+    // Fear hallucinations
+    for (const g of this.ghosts) {
+      const a = Math.min(1, g.t / 0.4) * Math.max(0, 1 - (g.t - (g.life - 0.5)) / 0.5) * 0.45;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#0a0e12';
+      const x = Math.round(g.x / 2) * 2;
+      const y = Math.round(g.y / 2) * 2;
+      ctx.fillRect(x - 6, y - 40, 12, 34);
+      ctx.fillRect(x - 4, y - 48, 8, 8);
+      ctx.fillRect(x + 6, y - 34, 10, 2);
+      ctx.fillStyle = '#e4fff0';
+      ctx.fillRect(x, y - 45, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+    this.wildlife.renderHens(ctx, this.dayCycle.isNight);
+  }
+
+  private explodeDrum(d: Drift) {
+    this.drifts.splice(this.drifts.indexOf(d), 1);
+    this.triggerExplosion(d.x, d.y, 120, 180, false, false, false);
+    this.particles.spawnFloatingText('THÙNG DẦU NỔ!', d.x, d.y - 40, '#ffb04a', 14);
+  }
+
+  private charmsOnKill(z: Zombie) {
+    const charms = this.village.charms;
+    if (!charms.length) return;
+    if (charms.includes('DOM_DOM') && this.fireflyLights.length < 12) {
+      this.fireflyLights.push({ x: z.x, y: z.y - 10, life: 7 });
+      this.rebuildLightPoints();
+    }
+    if (charms.includes('LUOI_CAU') && Math.random() < 0.18) {
+      const r = Math.random();
+      const k = r < 0.45 ? 'TRE' : r < 0.85 ? 'SAT' : 'DUA';
+      this.village.res[k]++;
+      this.particles.spawnFloatingText(`+1 ${RES_NAME[k].toLowerCase()}`, z.x, z.y - 30, '#e8d07a', 11);
+    }
+    if (charms.includes('CHUONG_DONG')) {
+      this.charmKillCount++;
+      if (this.charmKillCount % 12 === 0) {
+        this.sound.playAchievement();
+        this.addShake(5, 0.2);
+        for (const o of this.zombieGrid.queryInto(this.player.x, this.player.y, 220, this.scratchTrap)) if (!o.isDead) o.applyStun(1.6);
+        const scr = this.camera.worldToScreen(this.player.x, this.player.y);
+        this.glCompositor.addShockwave(scr.x, scr.y, 200, 0.6, 0.3);
+        this.particles.spawnFloatingText('🔔 CHUÔNG NGÂN!', this.player.x, this.player.y - 50, '#e8c04a', 15);
+      }
+    }
+  }
+
+  /** Hand the player a charm they don't have yet */
+  private giveCharm(source: string) {
+    const left = CHARM_ORDER.filter((c) => !this.village.charms.includes(c));
+    if (!left.length) return;
+    const id: CharmId = left[Math.floor(Math.random() * left.length)];
+    this.village.charms.push(id);
+    if (id === 'HAT_SEN') {
+      this.player.maxHealth += 30;
+      this.player.health += 30;
+    }
+    this.ui.showNoteCard(`${source}: ${CHARMS[id].name}`, CHARMS[id].desc, true, this.village.charms.length, CHARM_ORDER.length, `Bùa · ${this.village.charms.length}/${CHARM_ORDER.length}`);
+  }
+
+  private nightEventLabel(): string {
+    return { NONE: '', SUONG: 'SƯƠNG MÙ', TRANG_MAU: 'TRĂNG MÁU', TRIEU_CUONG: 'TRIỀU CƯỜNG', GIONG: 'GIÔNG SÉT' }[this.nightEvent];
+  }
+
+  /** Dusk: from the second night on, each night brings its own weather or omen */
+  private rollNightEvent(): string {
+    const delta = this.terrain.delta;
+    if (!delta || this.nightNumber < 2) {
+      this.nightEvent = 'NONE';
+      return '';
+    }
+    const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG'];
+    if (this.lighting.weatherEnabled) pool.push('GIONG');
+    const pick = pool.filter((e) => e !== this.lastNightEvent);
+    this.nightEvent = pick[Math.floor(Math.random() * pick.length)];
+    this.lastNightEvent = this.nightEvent;
+    switch (this.nightEvent) {
+      case 'TRIEU_CUONG':
+        delta.floodBoost += 0.08;
+        return ' 🌊 Triều cường: nước tràn vô tới sân làng.';
+      case 'GIONG':
+        this.weather.force(0.95);
+        return ' ⛈ Giông sét: sét đánh liên hồi, tránh xa chỗ nước.';
+      case 'TRANG_MAU': {
+        const extra = Math.round(this.spawner.totalZombiesInWave * 0.35);
+        this.spawner.totalZombiesInWave += extra;
+        this.spawner.zombiesRemainingToSpawn += extra;
+        return ' 🌕 Trăng máu: chúng kéo lên đông gấp bội, mà con nào cũng đáng gấp đôi tiền.';
+      }
+      case 'SUONG':
+        return ' 🌫 Sương mù: trắng xóa bờ sông, chỉ nghe tiếng bì bõm.';
+    }
+    return '';
+  }
+
   private tryContextInteract() {
+    if (this.tryDeltaInteract()) return;
+    if (this.tryVillageInteract()) return;
     const pylon = this.terrain.findNearestShockPylon(this.player.x, this.player.y, 95);
     if (pylon) {
       if (pylon.cooldown > 0) {
@@ -1297,7 +2805,7 @@ export class Game {
           const dmg = inMud ? Math.round(pylon.damage * 1.5) : pylon.damage;
           this.particles.spawnLightningArc(pylon.x, pylon.y, z.x, z.y, '#38bdf8');
           z.takeDamage(dmg, MathUtils.angle(pylon.x, pylon.y, z.x, z.y), 140);
-          this.particles.spawnFloatingText(inMud ? `⚡${dmg} WET!` : `⚡${dmg}`, z.x, z.y - 16, '#38bdf8', 13);
+          this.particles.spawnFloatingText(inMud ? `⚡${dmg} DÍNH NƯỚC!` : `⚡${dmg}`, z.x, z.y - 16, '#38bdf8', 13);
           if (z.isDead) {
             killedByPylon = true;
             this.onZombieKilled(z);
@@ -1311,27 +2819,27 @@ export class Game {
     const laser = this.terrain.findNearestLaserSwitch(this.player.x, this.player.y, 90);
     if (laser) {
       if (laser.activeTimer > 0 || laser.cooldown > 0) {
-        this.particles.spawnFloatingText(`Laser CD ${Math.ceil(laser.cooldown)}s`, laser.switchX, laser.switchY - 26, '#94a3b8', 12);
+        this.particles.spawnFloatingText(`Cổng laser hồi ${Math.ceil(laser.cooldown)} giây`, laser.switchX, laser.switchY - 26, '#94a3b8', 12);
         return;
       }
       laser.activeTimer = laser.maxActiveTime;
       laser.cooldown = laser.maxCooldown;
       this.sound.playTeslaZap();
-      this.particles.spawnFloatingText('LASER GATE ON!', laser.switchX, laser.switchY - 26, '#e879f9', 13);
+      this.particles.spawnFloatingText('CỔNG LASER ĐÃ BẬT!', laser.switchX, laser.switchY - 26, '#e879f9', 13);
       return;
     }
 
     const door = this.terrain.findNearestBlastDoor(this.player.x, this.player.y, 90);
     if (door) {
       if (door.closedTimer > 0 || door.cooldown > 0) {
-        this.particles.spawnFloatingText(`Door CD ${Math.ceil(door.cooldown)}s`, door.switchX, door.switchY - 26, '#94a3b8', 12);
+        this.particles.spawnFloatingText(`Cửa thép hồi ${Math.ceil(door.cooldown)} giây`, door.switchX, door.switchY - 26, '#94a3b8', 12);
         return;
       }
       door.closedTimer = door.maxClosedTime;
       door.cooldown = door.maxCooldown;
       this.flowField.markDirty();
       this.sound.playMinePlace();
-      this.particles.spawnFloatingText('BLAST DOOR SEALED!', door.switchX, door.switchY - 26, '#2de2e6', 13);
+      this.particles.spawnFloatingText('CỬA THÉP ĐÃ ĐÓNG!', door.switchX, door.switchY - 26, '#2de2e6', 13);
       return;
     }
 
@@ -1382,8 +2890,8 @@ export class Game {
           this.player.turrets += 1;
           this.bioShardsEarnedRun += 8;
           this.sound.playPickup();
-          this.particles.spawnFloatingText('📡 UPLINK HOÀN TẤT! +$180 +1 THÁP +8🧬', u.x, u.y - 25, '#22d3ee', 15);
-          this.ui.showEventBanner('📡 ĐÃ GIẢI MÃ BLACKBOX UPLINK! +$180 & +8 🧬', 3200);
+          this.particles.spawnFloatingText('📡 GIẢI MÃ XONG! +$180 · +1 THÁP · +8 NGỌC TRAI', u.x, u.y - 25, '#22d3ee', 15);
+          this.ui.showEventBanner('📡 ĐÃ GIẢI MÃ SÓNG ĐÀI! +$180 · +8 NGỌC TRAI', 3200);
           this.tryUnlockAchievement('UPLINK_HACKER');
           this.terrain.uplinkZones.splice(i, 1);
         }
@@ -1418,6 +2926,7 @@ export class Game {
         this.terrain.addAcidPool(a.targetX, a.targetY, a.poolRadius, 5.0, 14);
         if (MathUtils.distance(a.targetX, a.targetY, this.player.x, this.player.y) <= a.poolRadius * 0.7) {
           if (this.player.takeDamage(a.damage)) {
+            this.lastHitBy = 'axit phun';
             this.particles.spawnFloatingText(`-${a.damage}`, this.player.x, this.player.y - 24, '#a3e635', 14);
           }
         }
@@ -1466,6 +2975,7 @@ export class Game {
           1.0,
           0
         );
+        b.z = this.terrain.delta ? 34 : 14;
         this.bullets.push(b);
       }
     }
@@ -1481,6 +2991,7 @@ export class Game {
     let lureX = 0;
     let lureY = 0;
     let hasLure = false;
+    const scarecrows = this.village.traps.filter((t) => t.kind === 'BU_NHIN' && t.life > 0);
     for (const car of this.terrain.carWrecks) {
       if (car.triggered && !car.exploded) {
         lureX = car.x + car.width * 0.5;
@@ -1506,19 +3017,41 @@ export class Game {
       const zChem = this.chemistry.sampleAt(z.x, z.y);
       z.isSlippingOnIce = zChem.slippery;
       z.speedMultiplier = Math.min(this.terrain.getMudSlowFactor(z.x, z.y), zChem.speedMult);
+      const wadeDelta = this.terrain.delta;
+      z.wadeDepth = wadeDelta ? Math.min(z.radius * 1.4, wadeDelta.depthAt(z.x, z.y) * 130) : 0;
+      // Người Chìm are at home in the river: deep water barely slows them, unlike the player
+      if (z.wadeDepth > 0) z.speedMultiplier = Math.max(z.speedMultiplier, 0.75);
+      if (z.emergeTimer > 0) {
+        z.emergeTimer -= dt;
+        z.speedMultiplier *= 0.15;
+      }
+      // Người Chìm shy away from lantern light
+      if (this.lanternLights.length > 0 && this.isInLanternLight(z.x, z.y)) z.speedMultiplier *= 0.6;
+      if (z.wadeDepth > 0) {
+        z.wetTimer = 4;
+        if (z.isBurning) {
+          z.isBurning = false;
+          z.burnFlashTimer = 0;
+          this.particles.spawnFloatingText('xèo', z.x, z.y - 24, '#c8d8e0', 10);
+        }
+      } else if (z.wetTimer > 0) z.wetTimer -= dt;
+      if (z.trapSlow > 0) {
+        z.trapSlow -= dt;
+        z.speedMultiplier *= 0.3;
+      }
 
       if (doChemTick) {
         if (zChem.onFire) {
           z.isBurning = true;
           z.burnFlashTimer = 0.35;
-          z.takeDamage(14);
+          z.takeDamage(Math.round(14 * this.adaptMult(z, 'FIRE')));
           if (z.isDead) {
             this.onZombieKilled(z);
             continue;
           }
         } else if (zChem.electrified) {
           z.applyStun(0.32);
-          z.takeDamage(18);
+          z.takeDamage(Math.round(18 * this.adaptMult(z, 'SHOCK')));
           if (z.isDead) {
             this.onZombieKilled(z);
             continue;
@@ -1541,7 +3074,25 @@ export class Game {
       }
 
       let seekDir: { x: number; y: number };
-      if (hasLure && z.type !== ZombieType.BOSS && MathUtils.distance(z.x, z.y, lureX, lureY) < 520) {
+      let crow: Trap | null = null;
+      if (scarecrows.length && z.type !== ZombieType.BOSS && distToPlayer > 90) {
+        let bd = 300 * 300;
+        for (const s of scarecrows) {
+          const d = (s.x - z.x) ** 2 + (s.y - z.y) ** 2;
+          if (d < bd) {
+            bd = d;
+            crow = s;
+          }
+        }
+      }
+      if (crow) {
+        const dc = Math.hypot(crow.x - z.x, crow.y - z.y) || 1;
+        seekDir = dc < 22 ? { x: 0, y: 0 } : { x: (crow.x - z.x) / dc, y: (crow.y - z.y) / dc };
+        if (dc < 30) {
+          crow.life -= dt * 9;
+          crow.timer = 0.2;
+        }
+      } else if (hasLure && z.type !== ZombieType.BOSS && MathUtils.distance(z.x, z.y, lureX, lureY) < 520) {
         const dLure = MathUtils.distance(z.x, z.y, lureX, lureY) || 1;
         seekDir = { x: (lureX - z.x) / dLure, y: (lureY - z.y) / dLure };
       } else if (distToPlayer < 105 && hasLOS) {
@@ -1578,7 +3129,7 @@ export class Game {
           const minion = this.spawner.spawnMinionNear(z.x, z.y);
           this.zombies.push(minion);
         }
-        this.particles.spawnFloatingText('SUMMON!', z.x, z.y - 26, '#e879f9', 12);
+        this.particles.spawnFloatingText('GỌI HỒN!', z.x, z.y - 26, '#e879f9', 12);
       }
 
       for (const bar of this.terrain.barricades) {
@@ -1619,11 +3170,12 @@ export class Game {
           this.glCompositor.triggerImpulse(0.65);
           const scr = this.camera.worldToScreen(z.x, z.y);
           this.glCompositor.addShockwave(scr.x, scr.y, 180, 0.9, 0.34);
-          this.particles.spawnFloatingText('⚡ PHASE PARRY!', this.player.x, this.player.y - 34, '#2de2e6', 15);
+          this.particles.spawnFloatingText('⚡ ĐỠ ĐÒN!', this.player.x, this.player.y - 34, '#2de2e6', 15);
           if (z.isDead) this.onZombieKilled(z);
         } else if (z.canAttack()) {
           z.onAttack();
           if (this.player.takeDamage(z.config.damage)) {
+            this.lastHitBy = z.config.name;
             this.sound.playZombieHit();
             this.addShake(8, 0.2);
             this.particles.spawnBloodSpurt(this.player.x, this.player.y, z.angle, 12);
@@ -1678,7 +3230,7 @@ export class Game {
       for (const z of inFire) {
         if (z.isDead) continue;
         if (MathUtils.distance(fire.x, fire.y, z.x, z.y) <= fire.radius + z.radius * 0.5) {
-          const dmg = Math.round(fire.dps * 0.25);
+          const dmg = Math.round(fire.dps * 0.25 * this.adaptMult(z, 'FIRE'));
           z.isBurning = true;
           z.burnFlashTimer = 0.3;
           z.takeDamage(dmg);
@@ -1695,7 +3247,7 @@ export class Game {
 
       if (MathUtils.distance(pool.x, pool.y, this.player.x, this.player.y) <= pool.radius) {
         if (this.player.takeDamage(Math.round(pool.dps * 0.35))) {
-          this.particles.spawnFloatingText(`-${Math.round(pool.dps * 0.35)} ACID`, this.player.x, this.player.y - 24, '#a3e635', 11);
+          this.particles.spawnFloatingText(`-${Math.round(pool.dps * 0.35)} ĐỘC`, this.player.x, this.player.y - 24, '#a3e635', 11);
         }
       }
     }
@@ -1781,6 +3333,31 @@ export class Game {
         }
       }
 
+      if (this.village.charms.includes('ONG_THOI_LUA') && !b.isFlame && this.chemistry.sampleAt(b.x, b.y).surface === CHEM_OIL) {
+        this.chemistry.igniteAt(b.x, b.y, 40, 4);
+      }
+      // Tools, not keys: a lantern post shot down spills burning oil where it falls
+      if (this.village.traps.length) {
+        const post = this.village.traps.find((t) => t.kind === 'DEN' && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, t.x, t.y - 34, 12));
+        if (post) {
+          b.isDead = true;
+          this.village.traps.splice(this.village.traps.indexOf(post), 1);
+          this.rebuildLightPoints();
+          this.chemistry.igniteAt(post.x, post.y, 70, 6);
+          this.terrain.addFireZone(post.x, post.y, 70, 6, 55);
+          this.sound.playExplosion();
+          this.particles.spawnFloatingText('Đèn đổ, dầu bốc cháy!', post.x, post.y - 50, '#ffb04a', 13);
+          continue;
+        }
+      }
+      if (this.drifts.length) {
+        const drum = this.drifts.find((d) => d.kind === 'DRUM' && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, d.x, d.y - 6, 18));
+        if (drum) {
+          b.isDead = true;
+          this.explodeDrum(drum);
+          continue;
+        }
+      }
       const midX = (b.prevX + b.x) * 0.5;
       const midY = (b.prevY + b.y) * 0.5;
       const segHalfLen = MathUtils.distance(b.prevX, b.prevY, b.x, b.y) * 0.5;
@@ -1789,7 +3366,12 @@ export class Game {
       const zombieHits: { z: Zombie; t: number; x: number; y: number }[] = [];
       for (const z of potentialZombies) {
         if (z.isDead || b.hitZombieIds.has(z.id)) continue;
-        const hit = MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, z.x, z.y, z.radius + b.radius);
+        // Body capsule: the feet circle plus one a little "behind" it on the ground, matching the
+        // tall sprite the cursor actually points at (see AIM_HEIGHT)
+        const r = z.radius + b.radius;
+        const hit =
+          MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, z.x, z.y, r) ??
+          MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, z.x, z.y - z.radius * 1.2, r);
         if (hit && hit.t <= minSolidT) {
           zombieHits.push({ z, t: hit.t, x: hit.x, y: hit.y });
         }
@@ -1799,8 +3381,24 @@ export class Game {
 
       for (const zh of zombieHits) {
         b.hitZombieIds.add(zh.z.id);
-        zh.z.takeDamage(b.damage, b.angle, b.knockback);
+        const hitKind: AdaptKind = b.infusion ?? (b.isFlame || b.isDragonBreath ? 'FIRE' : b.isTesla ? 'SHOCK' : b.isExplosive ? 'BLAST' : 'LEAD');
+        zh.z.takeDamage(Math.round(b.damage * this.adaptMult(zh.z, hitKind) * (this.vow === 'LIEU_MANG' ? 1.5 : 1)), b.angle, b.knockback);
+        if (zh.z.wadeDepth > 0 && this.village.charms.includes('VAY_CA_TRE') && Math.random() < 0.35) {
+          this.chemistry.electrifyAt(zh.x, zh.y, 80, 0.7);
+          this.particles.spawnLightningArc(zh.x, zh.y - 10, zh.x + (Math.random() - 0.5) * 80, zh.y + (Math.random() - 0.5) * 40, '#bde8ff');
+        }
 
+        // Workbench infusions
+        if (b.infusion === 'FIRE') {
+          zh.z.isBurning = true;
+          zh.z.burnFlashTimer = 0.4;
+          this.chemistry.igniteAt(zh.x, zh.y, 30, 2.4);
+        } else if (b.infusion === 'SHOCK' && !zh.z.isDead) {
+          this.triggerTeslaChain(zh.z, Math.round(b.damage * 0.4), 2);
+          this.chemistry.electrifyAt(zh.x, zh.y, 40, 0.8);
+        } else if (b.infusion === 'BLAST') {
+          this.triggerExplosion(zh.x, zh.y, 55, Math.round(b.damage * 0.5), false, false, false);
+        }
         if (b.isFlame || b.isDragonBreath) {
           zh.z.isBurning = true;
           zh.z.burnFlashTimer = b.isDragonBreath ? 0.65 : 0.5;
@@ -1823,7 +3421,7 @@ export class Game {
           zh.z.type === ZombieType.EXPLODER || zh.z.type === ZombieType.SPITTER
         );
         this.particles.spawnFloatingText(
-          b.isCrit ? `CRIT -${b.damage}!` : `-${b.damage}`,
+          b.isCrit ? `TRÚNG HIỂM -${b.damage}!` : `-${b.damage}`,
           zh.z.x,
           zh.z.y - 14,
           b.isOvercharged ? '#2de2e6' : b.isCrit ? '#fde047' : '#ffffff',
@@ -1952,7 +3550,7 @@ export class Game {
       visited.add(nextTarget.id);
 
       const inMud = this.terrain.getMudSlowFactor(nextTarget.x, nextTarget.y) < 1.0;
-      const dmg = inMud ? Math.round(chainDamage * 1.45) : chainDamage;
+      const dmg = Math.round((inMud ? chainDamage * 1.45 : chainDamage) * this.adaptMult(nextTarget, 'SHOCK'));
 
       this.particles.spawnLightningArc(curr.x, curr.y, nextTarget.x, nextTarget.y, '#22d3ee');
       nextTarget.takeDamage(dmg, MathUtils.angle(curr.x, curr.y, nextTarget.x, nextTarget.y), 70);
@@ -1965,6 +3563,21 @@ export class Game {
 
   private onZombieKilled(z: Zombie, fromBarrel: boolean = false) {
     this.totalKills++;
+    if (this.terrain.delta) this.charmsOnKill(z);
+    if (this.terrain.delta) {
+      const w = this.player.activeWeapon.config.type;
+      const inf = this.player.activeWeapon.infusion;
+      const kind: Exclude<AdaptKind, 'NONE'> = inf
+        ? inf
+        : fromBarrel || w === WeaponType.GRENADE_LAUNCHER
+        ? 'BLAST'
+        : z.isBurning || w === WeaponType.FLAMETHROWER
+          ? 'FIRE'
+          : w === WeaponType.TESLA_CANNON
+            ? 'SHOCK'
+            : 'LEAD';
+      this.nightKills[kind]++;
+    }
     if (this.totalKills === 1) this.tryUnlockAchievement('FIRST_BLOOD');
 
     const kbMag = Math.hypot(z.knockbackX, z.knockbackY);
@@ -1990,7 +3603,7 @@ export class Game {
 
     if (this.combo >= 12 && !this.player.isOverdrive) {
       this.player.isOverdrive = true;
-      this.ui.showEventBanner('🔥 OVERDRIVE FEVER! (+22% Tốc bắn, +14% Tốc chạy)', 2500);
+      this.ui.showEventBanner('🔥 MÁU NÓNG LÊN ĐẦU! Bắn nhanh hơn, chạy lẹ hơn', 2500);
     }
     if (this.combo >= 15) this.tryUnlockAchievement('COMBO_15');
     if (this.combo >= 30) this.tryUnlockAchievement('COMBO_30');
@@ -1998,7 +3611,7 @@ export class Game {
     const eliteMult = z.affix !== 'NONE' ? 2 : 1;
     const points = z.config.scoreValue * eliteMult * this.combo;
     this.score += points;
-    this.player.cash += z.config.cashValue * eliteMult;
+    this.player.cash += z.config.cashValue * eliteMult * (this.nightEvent === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1);
     this.bioShardsEarnedRun += z.config.bioValue * eliteMult;
 
     if (this.player.modifiers.lifeOnKill > 0) {
@@ -2009,12 +3622,16 @@ export class Game {
     const text = this.combo > 1 ? `+${points} (x${this.combo})` : `+${points}`;
     this.particles.spawnFloatingText(text, z.x, z.y - 22, scoreColor, 13);
 
-    if (z.type === ZombieType.EXPLODER || z.affix === 'BLAZING') {
+    if (z.type === ZombieType.EXPLODER && this.isWet(z)) {
+      // A soaked gas bloater only fizzles
+      this.particles.spawnFloatingText('Xì hơi...', z.x, z.y - 30, '#9fc4c8', 12);
+      this.particles.spawnSplash(z.x, z.y, 50);
+    } else if (z.type === ZombieType.EXPLODER || z.affix === 'BLAZING') {
       this.triggerExplosion(z.x, z.y, 140, 100, z.type === ZombieType.EXPLODER, z.affix === 'BLAZING');
     } else if (z.type === ZombieType.BOSS) {
       this.meta.data.totalBossKills++;
       this.tryUnlockAchievement('BOSS_SLAYER');
-      this.ui.showEventBanner('🏆 ĐÃ HẠ GỤC BOSS! +$240 & +18 🧬', 3500);
+      this.ui.showEventBanner('🏆 ĐÃ HẠ TRÙM! +$240 · +18 NGỌC TRAI', 3500);
       this.updateMusicState();
     }
 
@@ -2063,7 +3680,7 @@ export class Game {
       const dist = MathUtils.distance(x, y, z.x, z.y);
       if (dist <= radius) {
         const falloff = Math.max(0.25, 1 - dist / radius);
-        const finalDmg = Math.floor(damage * falloff);
+        const finalDmg = Math.floor(damage * falloff * this.adaptMult(z, 'BLAST'));
         const angle = MathUtils.angle(x, y, z.x, z.y);
         z.takeDamage(finalDmg, angle, 420 * falloff);
         this.particles.spawnBloodSpurt(z.x, z.y, angle, 10, isToxic);
@@ -2135,30 +3752,30 @@ export class Game {
         this.sound.playPickup();
         if (drop.type === DropType.MEDKIT) {
           this.player.heal(35);
-          this.particles.spawnFloatingText('+35 HP', this.player.x, this.player.y - 30, '#4ade80', 15);
+          this.particles.spawnFloatingText('+35 MÁU', this.player.x, this.player.y - 30, '#4ade80', 15);
         } else if (drop.type === DropType.ARMOR) {
           this.player.restoreArmor(35);
-          this.particles.spawnFloatingText('+35 GIÁP', this.player.x, this.player.y - 30, '#38bdf8', 15);
+          this.particles.spawnFloatingText('+35 ÁO TƠI', this.player.x, this.player.y - 30, '#38bdf8', 15);
         } else if (drop.type === DropType.AMMO) {
           for (let w = 1; w < this.player.weapons.length; w++) {
             this.player.weapons[w].addReserveAmmo(Math.ceil(this.player.weapons[w].config.ammoPackAmount * 0.65));
           }
-          this.particles.spawnFloatingText('+ĐẠN TIẾP TẾ', this.player.x, this.player.y - 30, '#fbbf24', 14);
+          this.particles.spawnFloatingText('+ĐẠN', this.player.x, this.player.y - 30, '#fbbf24', 14);
         } else if (drop.type === DropType.CASH) {
           this.player.cash += 35;
           this.particles.spawnFloatingText('+$35', this.player.x, this.player.y - 30, '#facc15', 15);
         } else if (drop.type === DropType.WEAPON_SHOTGUN) {
           this.player.weapons[1].isUnlocked = true;
           this.player.switchWeapon(1);
-          this.particles.spawnFloatingText(`MỞ KHÓA: ${WEAPON_DEFINITIONS[WeaponType.SHOTGUN].name}`, this.player.x, this.player.y - 34, '#fb923c', 16);
+          this.particles.spawnFloatingText(`CÓ SÚNG MỚI: ${WEAPON_DEFINITIONS[WeaponType.SHOTGUN].name}`, this.player.x, this.player.y - 34, '#fb923c', 16);
         } else if (drop.type === DropType.WEAPON_RIFLE) {
           this.player.weapons[2].isUnlocked = true;
           this.player.switchWeapon(2);
-          this.particles.spawnFloatingText(`MỞ KHÓA: ${WEAPON_DEFINITIONS[WeaponType.RIFLE].name}`, this.player.x, this.player.y - 34, '#38bdf8', 16);
+          this.particles.spawnFloatingText(`CÓ SÚNG MỚI: ${WEAPON_DEFINITIONS[WeaponType.RIFLE].name}`, this.player.x, this.player.y - 34, '#38bdf8', 16);
         } else if (drop.type === DropType.WEAPON_GRENADE) {
           this.player.weapons[3].isUnlocked = true;
           this.player.switchWeapon(3);
-          this.particles.spawnFloatingText(`MỞ KHÓA: ${WEAPON_DEFINITIONS[WeaponType.GRENADE_LAUNCHER].name}`, this.player.x, this.player.y - 34, '#f87171', 16);
+          this.particles.spawnFloatingText(`CÓ SÚNG MỚI: ${WEAPON_DEFINITIONS[WeaponType.GRENADE_LAUNCHER].name}`, this.player.x, this.player.y - 34, '#f87171', 16);
         }
         this.spawner.itemDrops.splice(i, 1);
       }
@@ -2176,7 +3793,7 @@ export class Game {
         this.player.turrets += 1;
         this.player.landmines += 1;
         this.bioShardsEarnedRun += 6;
-        this.particles.spawnFloatingText('AIRDROP! +$120 +30🛡️ +1 THÁP +6🧬', c.x, c.y - 26, '#facc15', 15);
+        this.particles.spawnFloatingText('THÙNG TIẾP TẾ! +$120 · +30 ÁO TƠI · +1 THÁP · +6 NGỌC', c.x, c.y - 26, '#facc15', 15);
         this.terrain.supplyCrates.splice(i, 1);
       }
     }
@@ -2197,7 +3814,11 @@ export class Game {
     ctx.imageSmoothingEnabled = false;
 
     // Layer 0: Kingdom Two Crowns Dithered Sky, Crescent Moon, Clouds & Multi-Plane Parallax
-    this.parallax.renderDeepBackdrop(ctx, virtW, virtH, this.camera.x, this.camera.y, this.selectedMap, this.runClock);
+    if (this.terrain.delta) {
+      renderRiverBackdrop(ctx, virtW, virtH, this.camera.x, this.camera.y, sc, this.dayCycle.time01, this.weather.intensity, this.runClock);
+    } else {
+      this.parallax.renderDeepBackdrop(ctx, virtW, virtH, this.camera.x, this.camera.y, this.selectedMap, this.runClock);
+    }
 
     this.camera.applyTransform(ctx);
 
@@ -2247,6 +3868,41 @@ export class Game {
 
     this.particles.renderDecals(ctx, vLeft, vTop, vW, vH);
     this.spawner.renderDrops(ctx, this.assets);
+
+    // Layer 2.5: Directional cast shadows from the sun/moon
+    const skyState = this.dayCycle.state;
+    // Storm clouds soften the sun's cast shadows
+    const shadowAlpha = skyState.shadowAlpha * (1 - (this.terrain.delta ? this.weather.intensity : 0) * 0.75);
+    if (shadowAlpha > 0.02) {
+      const sp = this.shadowPass;
+      sp.begin(this.camera, virtW, virtH, skyState.shadowDirX, skyState.shadowDirY, skyState.shadowLength);
+      for (const w of this.terrain.walls) {
+        if (w.isParapet) continue;
+        if (this.camera.isVisible(w.x + w.width * 0.5, w.y + w.height * 0.5, Math.max(w.width, w.height) * 0.6 + 120)) {
+          sp.castBox(w.x, w.y, w.width, w.height, WALL_FACADE_H);
+        }
+      }
+      for (const car of this.terrain.carWrecks) {
+        if (this.camera.isVisible(car.x + car.width * 0.5, car.y + car.height * 0.5, car.width + 60)) {
+          sp.castBox(car.x, car.y, car.width, car.height, 22);
+        }
+      }
+      for (const b of this.terrain.barrels) {
+        if (!b.isExploded && this.camera.isVisible(b.x, b.y, 80)) sp.castBlob(b.x, b.y, b.radius, 30);
+      }
+      for (const v of this.terrain.cryoVats) {
+        if (!v.isShattered && this.camera.isVisible(v.x, v.y, 90)) sp.castBlob(v.x, v.y, v.radius, 44);
+      }
+      for (const t of this.parallax.trees) {
+        if (this.camera.isVisible(t.x, t.y, 140)) sp.castBlob(t.x, t.y, 16, 72);
+      }
+      for (let i = 0; i < this.zombies.length; i++) {
+        const z = this.zombies[i];
+        if (!z.isDead && this.camera.isVisible(z.x, z.y, z.radius + 80)) sp.castBlob(z.x, z.y, z.radius, z.radius * 2.2);
+      }
+      if (!this.player.isDead) sp.castBlob(this.player.x, this.player.y, this.player.radius, 40);
+      sp.end(ctx, shadowAlpha);
+    }
 
     // Layer 3: Zero-GC Y-Sorted Depth Queue (Walls, Props, Campfires, Trees, Zombies & Player ordered by footY)
     this.depthQueue.begin();
@@ -2306,11 +3962,42 @@ export class Game {
       }
     }
     this.depthQueue.push(this.player.y, 11, this.player);
+    const deltaWorld = this.terrain.delta;
+    const promptPoi = deltaWorld && !this.player.isDead ? deltaWorld.findInteractable(this.player.x, this.player.y, 80) : null;
+    if (deltaWorld) {
+      for (const poi of deltaWorld.pois) {
+        if ((deltaWorld.isExposed(poi) || poi.done) && this.camera.isVisible(poi.x, poi.y, 80)) {
+          this.depthQueue.push(poi.y, 15, poi);
+        }
+      }
+    }
 
+    let promptNode: ResNode | null = null;
+    if (deltaWorld && !this.player.isDead) {
+      if (!promptPoi) promptNode = this.village.nearestNode(this.player.x, this.player.y, 52, (n) => this.nodeUsable(n));
+      for (const n of this.village.nodes) if (this.camera.isVisible(n.x, n.y, 60)) this.depthQueue.push(n.y, 16, n);
+      for (const t of this.village.traps) if (this.camera.isVisible(t.x, t.y, 60)) this.depthQueue.push(t.kind === 'DEN' ? t.y : t.y - 20, 17, t);
+      this.depthQueue.push(this.dog.y, 18, this.dog);
+      for (const d of this.drifts) if (this.camera.isVisible(d.x, d.y, 40)) this.depthQueue.push(d.y, 19, d);
+      const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
+      if (promptNode) {
+        const s = this.camera.worldToScreen(promptNode.x, promptNode.y - 58);
+        this.promptScreen = { label: this.nodeVerb(promptNode), x: s.x, y: s.y };
+      } else if (this.fishing) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: this.fishing.bite ? 'GIẬT CẦN!' : 'THU CẦN', x: s.x, y: s.y };
+      } else if (cast) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'THẢ CÂU', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.dog.petToday && Math.hypot(this.dog.x - this.player.x, this.dog.y - this.player.y) < 56) {
+        const s = this.camera.worldToScreen(this.dog.x, this.dog.y - 40);
+        this.promptScreen = { label: 'VUỐT VE MỰC', x: s.x, y: s.y };
+      }
+    }
     this.depthQueue.sortAndIterate((item) => {
       switch (item.kind) {
         case 0:
-          this.terrain.renderWall34(ctx, item.ref as WallProp, this.assets);
+          this.terrain.renderWall34(ctx, item.ref as WallProp, this.assets, this.player.isDead ? undefined : this.playerPosScratch);
           break;
         case 1:
           this.terrain.renderBarricade34(ctx, item.ref as any, this.playerPosScratch, this.assets);
@@ -2351,6 +4038,34 @@ export class Game {
         case 14:
           this.terrain.renderTree34(ctx, item.ref as TreeProp, this.assets);
           break;
+        case 15: {
+          const poi = item.ref as DeltaPoi;
+          if (poi.kind === 'BENCH') renderBench(ctx, poi.x, poi.y, this.dayCycle.isNight);
+          if (poi.kind === 'GAUGE') renderGauge(ctx, poi.x, poi.y, this.terrain.delta?.tide ?? 0, poi.done);
+          const near = poi === promptPoi;
+          renderPoi(ctx, poi, this.runClock, this.dayCycle.isNight, near, '');
+          if (near) {
+            const s = this.camera.worldToScreen(poi.x, poi.y - 62);
+            this.promptScreen = { label: this.deltaPrompt(poi).replace(/^E:\s*/, ''), x: s.x, y: s.y };
+          }
+          break;
+        }
+        case 16: {
+          const n = item.ref as ResNode;
+          this.village.renderNode(ctx, n, this.runClock, n === promptNode || n === this.dog.pointAt, this.nodeUsable(n));
+          break;
+        }
+        case 17:
+          this.village.renderTrap(ctx, item.ref as Trap, this.runClock, this.dayCycle.isNight);
+          break;
+        case 19:
+          renderDrift(ctx, item.ref as Drift, this.runClock);
+          break;
+        case 18: {
+          const wade = deltaWorld ? deltaWorld.depthAt(this.dog.x, this.dog.y) : 0;
+          this.dog.render(ctx, wade);
+          break;
+        }
       }
     });
 
@@ -2363,10 +4078,54 @@ export class Game {
       ctx.fillRect(Math.round(a.x * 0.5) * 2 - 4, Math.round(a.y * 0.5) * 2 - h - 4, 8, 8);
     }
 
+    this.wildlife.render(ctx, this.runClock);
+    this.renderVillageLife(ctx);
+    if (this.fishing) {
+      const f = this.fishing;
+      const hx = this.player.x + Math.cos(this.player.aimAngle) * 14;
+      const hy = this.player.y - AIM_HEIGHT;
+      const dip = f.bite ? 4 : Math.round(Math.sin(this.runClock * 3) * 1) * 2;
+      // Sagging line
+      ctx.fillStyle = 'rgba(230, 230, 220, 0.7)';
+      for (let k = 0; k <= 16; k++) {
+        const u = k / 16;
+        const lx = hx + (f.x - hx) * u;
+        const ly = hy + (f.y - 4 - hy) * u + Math.sin(u * Math.PI) * 18;
+        ctx.fillRect(Math.round(lx / 2) * 2, Math.round(ly / 2) * 2, 2, 2);
+      }
+      // Ripples and the red-and-white bobber
+      ctx.fillStyle = 'rgba(220, 236, 240, 0.5)';
+      const rr = 6 + ((this.runClock * 10) % 10) * 2;
+      ctx.fillRect(f.x - rr, f.y, rr * 2, 2);
+      ctx.fillStyle = '#f0f0e8';
+      ctx.fillRect(f.x - 2, f.y - 6 + dip, 4, 4);
+      ctx.fillStyle = '#d83a2a';
+      ctx.fillRect(f.x - 2, f.y - 10 + dip, 4, 4);
+      if (f.bite) {
+        ctx.fillStyle = '#ffe08a';
+        ctx.fillRect(f.x - 1, f.y - 28, 2, 10);
+        ctx.fillRect(f.x - 1, f.y - 16, 2, 2);
+      }
+    }
+    if (this.village.buildMode && this.state === GameState.PLAYING) {
+      const bp = this.buildPoint();
+      const k = this.village.selected;
+      this.village.renderGhost(ctx, bp.x, bp.y, this.village.canAfford(k) && this.canPlaceAt(k, bp.x, bp.y), this.runClock);
+    }
     for (const b of this.bullets) b.render(ctx);
     this.particles.renderParticles(ctx, this.assets);
 
     this.camera.restoreTransform(ctx);
+
+    // Time-of-day colour grade (before lighting so lamps stay warm; works for both the WebGL and 2D presentation paths)
+    const sky = this.dayCycle.state;
+    if (sky.gradeR + sky.gradeG + sky.gradeB < 762) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = `rgb(${sky.gradeR}, ${sky.gradeG}, ${sky.gradeB})`;
+      ctx.fillRect(0, 0, virtW, virtH);
+      ctx.restore();
+    }
 
     // Crisp pixel lighting, warm campfires & weather in 480x270 virtual space
     this.lighting.render(
@@ -2379,8 +4138,39 @@ export class Game {
       this.zombies,
       this.bullets,
       this.getActiveBoss() !== null,
-      this.parallax.campfires
+      this.lightPoints,
+      this.terrain.isNight ? this.windowLights : []
     );
+
+    if (this.terrain.delta) {
+      // Lantern, window and campfire light shimmering in the water (Kingdom-style signature)
+      this.camera.applyTransform(ctx);
+      const glow = Math.min(1, this.dayCycle.state.darkness * 1.8);
+      this.terrain.delta.renderLightReflections(ctx, this.lightPoints, this.runClock, glow);
+      if (this.terrain.isNight) this.terrain.delta.renderLightReflections(ctx, this.windowLights, this.runClock, glow * 0.6);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.terrain.delta && this.terrain.isNight) {
+      this.camera.applyTransform(ctx);
+      renderFireflies(ctx, vLeft, vTop, vW, vH, this.runClock, (x, y) => this.terrain.delta!.elevationAt(x, y));
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.terrain.delta) {
+      const delta = this.terrain.delta;
+      const t = this.dayCycle.time01;
+      const dark = this.dayCycle.state.darkness / 0.7;
+      const rain = this.weather.intensity;
+      const mist = Math.max(dark * 0.8, t < 0.1 ? 1 - t / 0.1 : 0, rain * 0.7, this.nightEvent === 'SUONG' ? 1.6 : 0);
+      // Slanted sun shafts swell around sunrise and late afternoon (clouds hide them in a storm)
+      const shaft = (Math.max(0, 1 - Math.abs(t - 0.05) / 0.06) + Math.max(0, 1 - Math.abs(t - 0.45) / 0.07)) * (1 - rain);
+      this.camera.applyTransform(ctx);
+      this.ultFx.render(ctx, this.runClock);
+      this.atmosphere.renderWorld(ctx, vLeft, vTop, vW, vH, this.runClock, mist, (x, y) => delta.depthAt(x, y));
+      this.weather.renderWorld(ctx, (x, y) => delta.depthAt(x, y));
+      this.camera.restoreTransform(ctx);
+      this.atmosphere.renderScreen(ctx, virtW, virtH, this.camera, this.runClock, shaft, this.daylight() * (1 - rain));
+      this.weather.renderScreen(ctx, virtW, virtH);
+    }
 
     if (this.spawner.activeMutator === 'CRYO_BLACKOUT') {
       ctx.fillStyle = 'rgba(4, 12, 26, 0.34)';
@@ -2388,12 +4178,14 @@ export class Game {
     }
 
     // Layer 4: Fast Foreground Silhouette Parallax Girders & Hanging Cables (1.24x)
-    this.parallax.renderForegroundParallax(ctx, virtW, virtH, this.camera.x);
+    if (!this.terrain.delta) this.parallax.renderForegroundParallax(ctx, virtW, virtH, this.camera.x);
 
     if (this.state === GameState.PLAYING) {
       this.renderOffscreenIndicators(ctx, virtW, virtH);
       if (this.input.hasMouseMoved) this.renderCrosshair(ctx, virtW, virtH);
     }
+
+    this.renderTextOverlay();
 
     if (useGl) {
       this.glCompositor.compositeAndPresent(
@@ -2410,6 +4202,126 @@ export class Game {
       this.ctx.imageSmoothingEnabled = false;
       this.ctx.drawImage(this.glCompositor.sceneCanvas, 0, 0, this.canvas.width, this.canvas.height);
     }
+  }
+
+  /** Prompts and floating text at screen resolution: sharp, with Vietnamese diacritics */
+  private renderTextOverlay() {
+    const o = this.textOverlay;
+    o.begin(this.viewWidth, this.viewHeight, this.camera.virtualHeight);
+    if (this.state === GameState.PLAYING || this.state === GameState.GAME_OVER) {
+      for (const t of this.particles.floatingTexts) {
+        const s = this.camera.worldToScreen(t.x, t.y);
+        o.text(t.text, s.x, s.y, t.color, Math.max(8, t.fontSize * 0.75), Math.min(1, t.alpha * 1.4));
+      }
+      if (this.promptScreen && this.state === GameState.PLAYING) {
+        o.prompt(this.promptScreen.label, 'E', this.promptScreen.x, this.promptScreen.y);
+      }
+      if (this.terrain.delta && this.state === GameState.PLAYING) this.renderVillageHud(o);
+    }
+    this.promptScreen = null;
+  }
+
+  /** Materials strip (bottom left) and, in build mode, the blueprint bar */
+  private renderVillageHud(o: TextOverlay) {
+    const v = this.village;
+    const H = this.viewHeight;
+    if (this.fear > 1) {
+      const f = this.fear / 100;
+      o.draw((ctx, u) => {
+        if (f > 0.4) {
+          const g = ctx.createRadialGradient(this.viewWidth / 2, H / 2, H * 0.25, this.viewWidth / 2, H / 2, H * 0.8);
+          g.addColorStop(0, 'rgba(0, 0, 0, 0)');
+          g.addColorStop(1, `rgba(4, 6, 10, ${((f - 0.4) * 1.2).toFixed(2)})`);
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, this.viewWidth, H);
+        }
+        const x = 14;
+        const y = Math.round(u * 40);
+        const w = Math.round(u * 40);
+        ctx.fillStyle = 'rgba(16, 10, 4, 0.78)';
+        ctx.fillRect(x, y, w + u * 14, u * 7);
+        ctx.fillStyle = '#2a1a2a';
+        ctx.fillRect(x + u * 12, y + u * 2, w, u * 3);
+        ctx.fillStyle = f > 0.65 ? '#c83a5a' : '#8a6aa8';
+        ctx.fillRect(x + u * 12, y + u * 2, Math.round(w * f), u * 3);
+      });
+      o.text('SỢ', 14 + o.unit * 6, Math.round(o.unit * 43.5), this.fear > 65 ? '#ff8a9a' : '#d8c8e8', 6);
+    }
+    o.draw((ctx, u) => {
+      const px = Math.max(2, Math.round(u));
+      const cell = px * 8;
+      const slotW = cell + px * 16;
+      const x0 = 14;
+      const y0 = H - 14 - cell - px * 4;
+      ctx.fillStyle = 'rgba(16, 10, 4, 0.78)';
+      ctx.fillRect(x0 - px * 2, y0 - px * 2, slotW * 4 + px * 2, cell + px * 4);
+      ctx.strokeStyle = 'rgba(138, 98, 56, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x0 - px * 2, y0 - px * 2, slotW * 4 + px * 2, cell + px * 4);
+      RES_ORDER.forEach((r, i) => drawResIcon(ctx, r, x0 + i * slotW, y0, px));
+    });
+    const px = Math.max(2, Math.round(o.unit));
+    const cell = px * 8;
+    const slotW = cell + px * 16;
+    const y0 = H - 14 - cell - px * 4;
+    RES_ORDER.forEach((r, i) => o.text(String(v.res[r]), 14 + i * slotW + cell + px * 6, y0 + cell / 2, '#fff3d0', 9));
+    if (v.charms.length) {
+      const cy = y0 - px * 22;
+      o.draw((ctx) => {
+        v.charms.forEach((c, i) => {
+          ctx.fillStyle = 'rgba(16, 10, 4, 0.78)';
+          ctx.fillRect(12 + i * px * 9, cy - px, px * 8, px * 8);
+          drawCharmIcon(ctx, c, 13 + i * px * 9, cy, px);
+        });
+      });
+      o.text(v.charms.map((c) => CHARMS[c].name).join(' · '), 14 + v.charms.length * px * 9 + 6, cy + px * 3, '#f0e0b0', 6, 1, 'left');
+    }
+    o.text(v.buildMode ? '' : 'C: dựng · X: uống dừa', 14 + slotW * 2, y0 - px * 7, '#e8dcc0', 6.5);
+    if (!v.buildMode) return;
+
+    // Build bar: one slot per blueprint, mini sprite, key number, cost
+    const n = BUILD_ORDER.length;
+    const sw = Math.round(o.unit * 24);
+    const sh = Math.round(o.unit * 22);
+    const bx = Math.round(this.viewWidth / 2 - (n * sw) / 2);
+    const by = H - Math.round(o.unit * 62);
+    o.draw((ctx, u) => {
+      BUILD_ORDER.forEach((k, i) => {
+        const x = bx + i * sw;
+        const sel = k === v.selected;
+        const ok = v.canAfford(k);
+        ctx.fillStyle = sel ? 'rgba(90, 62, 36, 0.95)' : 'rgba(16, 10, 4, 0.82)';
+        ctx.fillRect(x + 2, by, sw - 4, sh);
+        ctx.strokeStyle = sel ? '#e8b45a' : 'rgba(138, 98, 56, 0.9)';
+        ctx.lineWidth = sel ? 3 : 2;
+        ctx.strokeRect(x + 2, by, sw - 4, sh);
+        ctx.save();
+        ctx.translate(x + sw / 2, by + sh * 0.68);
+        ctx.scale(u / 3.4, u / 3.4);
+        ctx.globalAlpha = ok ? 1 : 0.4;
+        if (k === 'RAO') Village.renderFence(ctx, -40, -8, 80, 16, 1);
+        else if (k === 'THAP') {
+          ctx.fillStyle = '#5a5a62';
+          ctx.fillRect(-12, -24, 24, 24);
+          ctx.fillStyle = '#8a6a34';
+          ctx.fillRect(-2, -34, 20, 6);
+        } else v.renderTrap(ctx, { id: 1, kind: k, x: 0, y: 0, life: 3, maxLife: 3, timer: 0, snap: 0, blood: 0 }, this.runClock, false);
+        ctx.restore();
+      });
+    });
+    BUILD_ORDER.forEach((_k, i) => {
+      const x = bx + i * sw;
+      o.text(String(i + 1), x + 12, by + 10, '#e8b45a', 6);
+    });
+    const k = v.selected;
+    o.text(`${BLUEPRINTS[k].name}: ${BLUEPRINTS[k].hint}`, this.viewWidth / 2, by - o.unit * 14, '#fff3d0', 7.5);
+    o.text(
+      `Cần ${this.costText(k)} · Chuột trái: dựng · 1-7/lăn chuột: chọn${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi`,
+      this.viewWidth / 2,
+      by - o.unit * 6,
+      v.canAfford(k) ? '#c8e0a0' : '#f8a070',
+      6
+    );
   }
 
   private renderOffscreenIndicators(ctx: CanvasRenderingContext2D, virtW: number, virtH: number) {

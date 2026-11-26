@@ -198,3 +198,12 @@ export function drawPixelLine(
 export function snapWorldPx(val: number): number {
   return Math.round(val * 0.5) * 2;
 }
+
+/** Soft oval contact shadow under a character's feet, in stacked pixel rows (ctx already at the feet) */
+export function drawContactShadow(ctx: CanvasRenderingContext2D, halfW: number, alpha = 0.42): void {
+  const hw = Math.max(6, Math.round(halfW / 2) * 2);
+  ctx.fillStyle = `rgba(8, 12, 20, ${alpha})`;
+  ctx.fillRect(-hw + 4, -4, hw * 2 - 8, 2);
+  ctx.fillRect(-hw, -2, hw * 2, 4);
+  ctx.fillRect(-hw + 4, 2, hw * 2 - 8, 2);
+}

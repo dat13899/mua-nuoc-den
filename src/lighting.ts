@@ -32,6 +32,10 @@ export class LightingSystem {
   private nearbyWalls: WallProp[] = [];
   private dustMotes: { x: number; y: number; vx: number; vy: number; r: number }[] = [];
   enabled: boolean = true;
+  /** Alpha of the darkness layer; driven by the day/night cycle. */
+  ambientDarkness: number = 0.56;
+  /** RGB of the darkness layer */
+  ambientColor: [number, number, number] = [4, 7, 14];
   shadowsEnabled: boolean = true;
   weatherEnabled: boolean = true;
 
@@ -89,6 +93,12 @@ export class LightingSystem {
     for (let i = 0; i < count; i++) {
       this.weatherParticles.push(this.createWeatherParticle(type));
     }
+  }
+
+  /** No drifting particles or arena thunder (river maps draw their own weather) */
+  clearWeather() {
+    this.weatherType = 'ASH';
+    this.weatherParticles = [];
   }
 
   private createWeatherParticle(type: WeatherType): WeatherDrop {
@@ -184,7 +194,9 @@ export class LightingSystem {
     zombies: Zombie[],
     bullets: Bullet[],
     bossActive: boolean = false,
-    campfires: { x: number; y: number }[] = []
+    campfires: { x: number; y: number }[] = [],
+    /** Small warm lights such as lit house windows */
+    smallLights: { x: number; y: number }[] = []
   ) {
     if (this.enabled) {
       const lw = this.lightCanvas.width;
@@ -198,7 +210,8 @@ export class LightingSystem {
 
       lctx.globalCompositeOperation = 'source-over';
       lctx.clearRect(0, 0, lw, lh);
-      lctx.fillStyle = 'rgba(4, 7, 14, 0.56)';
+      const [ar, ag, ab] = this.ambientColor;
+      lctx.fillStyle = `rgba(${ar}, ${ag}, ${ab}, ${this.ambientDarkness.toFixed(3)})`;
       lctx.fillRect(0, 0, lw, lh);
 
       lctx.scale(scaleX, scaleY);
@@ -211,7 +224,7 @@ export class LightingSystem {
 
       if (!player.isDead) {
         this.punchRadialLight(lctx, player.x, player.y, 185, 0.92);
-        this.renderFlashlightCone(lctx, player.x, player.y, player.aimAngle, terrain.walls, camera);
+        if (this.ambientDarkness > 0.22) this.renderFlashlightCone(lctx, player.x, player.y, player.aimAngle, terrain.walls, camera);
 
         if (player.muzzleFlashTimer > 0) {
           this.punchRadialLight(
@@ -224,12 +237,14 @@ export class LightingSystem {
         }
       }
 
-      const cx = terrain.worldWidth / 2;
-      const cy = terrain.worldHeight / 2;
-      this.punchRadialLight(lctx, cx, cy, 240, 0.45);
+      if (!terrain.delta) this.punchRadialLight(lctx, terrain.worldWidth / 2, terrain.worldHeight / 2, 240, 0.45);
 
       for (const f of terrain.fireZones) {
         this.punchRadialLight(lctx, f.x, f.y, f.radius * 2.1, Math.min(1, f.duration) * 0.9);
+      }
+
+      for (const s of smallLights) {
+        if (camera.isVisible(s.x, s.y, 80)) this.punchRadialLight(lctx, s.x, s.y, 62, 0.55);
       }
 
       for (const c of campfires) {
@@ -290,8 +305,10 @@ export class LightingSystem {
       lctx.restore();
 
       mainCtx.save();
-      mainCtx.imageSmoothingEnabled = false;
+      // Light falls off softly (bilinear) on the river maps; arenas keep the stepped look
+      mainCtx.imageSmoothingEnabled = !!terrain.delta;
       mainCtx.drawImage(this.lightCanvas, 0, 0, viewportW, viewportH);
+      mainCtx.imageSmoothingEnabled = false;
 
       // PASS 2: 2026 Additive Volumetric Light Spill & Dust Motes inside Flashlight Cone
       camera.applyTransform(mainCtx);
@@ -347,10 +364,17 @@ export class LightingSystem {
         mainCtx.drawImage(this.glowAmber, f.x - r, f.y - r, r * 2, r * 2);
       }
 
+      // Warm window/lantern spill stays warm against the cold night grade
+      const warmth = Math.min(1, this.ambientDarkness * 1.6);
+      for (const s of smallLights) {
+        if (!camera.isVisible(s.x, s.y, 80)) continue;
+        mainCtx.globalAlpha = 0.22 * warmth;
+        mainCtx.drawImage(this.glowAmber, s.x - 46, s.y - 46, 92, 92);
+      }
       for (const c of campfires) {
         if (!camera.isVisible(c.x, c.y, 150)) continue;
         const pulse = 115 + Math.sin(performance.now() * 0.014 + c.x) * 12;
-        mainCtx.globalAlpha = 0.28;
+        mainCtx.globalAlpha = 0.18 + 0.3 * warmth;
         mainCtx.drawImage(this.glowAmber, c.x - pulse, c.y - 8 - pulse, pulse * 2, pulse * 2);
       }
 

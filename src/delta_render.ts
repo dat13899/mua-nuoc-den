@@ -1,0 +1,776 @@
+// Procedural pixel art for the Bến Đầu Nguồn map: stilt houses, palms, mangroves and points of interest.
+// All coordinates are world units with 1 virtual pixel = 2 world units, so everything snaps to even values.
+
+import { DeltaPoi } from './delta_world';
+import { WallProp, WALL_FACADE_H } from './types';
+
+const snap = (v: number) => Math.round(v * 0.5) * 2;
+
+function hash(n: number): number {
+  let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
+  h ^= h >>> 13;
+  return ((Math.imul(h, 0xc2b2ae35) ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Thatched nipa-palm stilt house with a hipped roof. `night` lights the windows and porch lantern. */
+/**
+ * Pre-rendered sprite cache (half resolution = virtual pixels). Houses and palms are thousands of
+ * fillRects each, so they are drawn once per variant and blitted every frame. Callers draw in world
+ * units with the anchor at (0, 0); the sprite covers [-left, right] x [-up, down] around it.
+ */
+const spriteCache = new Map<string, HTMLCanvasElement>();
+function blitCached(
+  ctx: CanvasRenderingContext2D,
+  key: string,
+  ax: number,
+  ay: number,
+  left: number,
+  up: number,
+  w: number,
+  h: number,
+  draw: (g: CanvasRenderingContext2D) => void
+) {
+  let c = spriteCache.get(key);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = w / 2;
+    c.height = h / 2;
+    const g = c.getContext('2d');
+    if (g) {
+      g.imageSmoothingEnabled = false;
+      g.scale(0.5, 0.5);
+      g.translate(left, up);
+      draw(g);
+    }
+    spriteCache.set(key, c);
+  }
+  ctx.drawImage(c, ax - left, ay - up, w, h);
+}
+
+/** Thatched stilt house (cached per house and day/night). */
+export function renderStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: boolean) {
+  const x = snap(wall.x);
+  const y = snap(wall.y);
+  const w = snap(wall.width);
+  const h = snap(wall.height);
+  blitCached(ctx, `h${wall.id}|${x},${y}|${w}x${h}|${night ? 1 : 0}`, x, y, 48, 120, w + 96, h + 168, (g) => {
+    g.translate(-x, -y);
+    drawStiltHouse(g, wall, night);
+  });
+}
+
+function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: boolean) {
+  const x = snap(wall.x);
+  const y = snap(wall.y);
+  const w = snap(wall.width);
+  const h = snap(wall.height);
+  const F = WALL_FACADE_H;
+  const baseY = y + h;
+  const stiltTop = baseY - 12;
+  const wallTop = baseY - F;
+  const id = wall.id;
+  const rect = (c: string, rx: number, ry: number, rw: number, rh: number) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(rx, ry, rw, rh);
+  };
+
+  // --- Stilts, cross bracing and the dark crawlspace
+  rect('#1e1710', x + 2, stiltTop, w - 4, 12);
+  for (let sx = x + 4; sx < x + w - 4; sx += 22) {
+    rect('#4e3622', sx, stiltTop, 4, 12);
+    rect('#7a5a3a', sx, stiltTop, 2, 12);
+    if (sx + 22 < x + w - 4) {
+      for (let k = 0; k < 10; k += 2) rect('#3a2818', sx + 4 + k * 2, stiltTop + 2 + k, 2, 2);
+    }
+  }
+
+  // --- Walls: woven bamboo panels (phên tre) between dark posts
+  const wallH = stiltTop - wallTop;
+  rect('#8d6640', x, wallTop, w, wallH);
+  for (let py = wallTop; py < stiltTop; py += 4) {
+    for (let px = x; px < x + w; px += 4) {
+      const weave = ((px - x) / 4 + (py - wallTop) / 4) & 1;
+      rect(weave ? '#a37a4c' : '#7d5934', px, py, 2, 2);
+    }
+  }
+  for (let px = x; px <= x + w - 4; px += Math.max(24, snap(w / 4))) rect('#4a321e', px, wallTop, 4, wallH);
+  rect('#4a321e', x + w - 4, wallTop, 4, wallH);
+  rect('#c39563', x + 4, stiltTop - 2, w - 8, 2); // floor beam highlight
+  rect('#3b2a1c', x, stiltTop - 4, w, 2);
+
+  // --- Door with a faded curtain, ladder down to the yard
+  const doorX = snap(x + w / 2 - 8);
+  rect('#2a1c12', doorX - 2, stiltTop - 28, 20, 28);
+  rect(night ? '#5a2a20' : '#7a3a2c', doorX, stiltTop - 26, 16, 26);
+  rect(night ? '#6e3426' : '#9a4a36', doorX, stiltTop - 26, 16, 4);
+  for (let k = 2; k < 16; k += 4) rect(night ? '#4a2018' : '#5e2c22', doorX + k, stiltTop - 22, 2, 22);
+  for (let k = 0; k < 12; k += 4) {
+    rect('#6b4c32', doorX + 2, stiltTop + k, 12, 2);
+  }
+  rect('#4e3622', doorX, stiltTop, 2, 12);
+  rect('#4e3622', doorX + 14, stiltTop, 2, 12);
+
+  // --- Windows with propped shutters; warm glow and spill at night
+  for (const wx of [x + 12, x + w - 28]) {
+    if (wx + 16 > doorX - 2 && wx < doorX + 18) continue;
+    rect('#3a2616', wx - 2, wallTop + 10, 20, 14);
+    rect(night ? '#ffd27a' : '#241810', wx, wallTop + 12, 16, 10);
+    if (night) {
+      rect('#ffb44e', wx, wallTop + 18, 16, 4);
+      rect('#e88a34', wx + 7, wallTop + 12, 2, 10);
+    }
+    rect('#6b4a2c', wx - 4, wallTop + 6, 24, 4); // propped shutter
+    rect('#8a6440', wx - 4, wallTop + 6, 24, 2);
+  }
+
+  // --- Clay water jar (lu) and a basket by the stilts
+  const jarX = x + w - 14 - (id % 2) * (w - 30);
+  rect('#3d2a1c', jarX - 6, baseY - 2, 14, 2);
+  rect('#6e3a22', jarX - 6, baseY - 14, 12, 12);
+  rect('#8a4a2c', jarX - 4, baseY - 16, 8, 14);
+  rect('#a8603a', jarX - 4, baseY - 14, 2, 8);
+  rect('#2a1810', jarX - 4, baseY - 18, 8, 2);
+  if (id % 3 === 0) {
+    const bxk = x + 10;
+    rect('#7a6236', bxk, baseY - 8, 10, 6);
+    rect('#a88a4e', bxk, baseY - 8, 10, 2);
+  }
+
+  // --- Hipped thatch roof: back slope, ridge, front slope, lit west hip, shaded east hip
+  const rx = x - 10;
+  const rw = w + 20;
+  const roofTop = y - F - 8;
+  const eaveY = wallTop + 8;
+  const ridgeY = snap(roofTop + (eaveY - roofTop) * 0.38);
+  const hipIn = snap(Math.min(36, rw * 0.2));
+  for (let ry = roofTop; ry < eaveY; ry += 2) {
+    const back = ry < ridgeY;
+    const t = back ? (ry - roofTop) / Math.max(1, ridgeY - roofTop) : 1 - (ry - ridgeY) / Math.max(1, eaveY - ridgeY);
+    const inset = snap(hipIn * t);
+    const course = ((ry - roofTop) >> 2) & 1;
+    // Slope body
+    rect(back ? (course ? '#c9a462' : '#b8924f') : course ? '#a8803f' : '#9a7436', rx + inset, ry, rw - inset * 2, 2);
+    // Hips
+    rect(course ? '#d8b56e' : '#c8a15c', rx, ry, inset, 2);
+    rect(course ? '#7a5a2a' : '#6c4e24', rx + rw - inset, ry, inset, 2);
+  }
+  // Thatch courses: ragged lower edges of each layer of leaves
+  for (let ry = roofTop + 6; ry < eaveY - 2; ry += 6) {
+    const back = ry < ridgeY;
+    for (let ex = rx + 2; ex < rx + rw - 2; ex += 2) {
+      if (hash(id * 4099 + ex * 31 + ry) < 0.45) rect(back ? '#9a763c' : '#7c5a28', ex, ry, 2, 2);
+    }
+  }
+  // Leaf-tip highlights
+  for (let i = 0; i < (rw * (eaveY - roofTop)) / 70; i++) {
+    const hx = snap(rx + 2 + hash(id * 977 + i) * (rw - 6));
+    const hy = snap(roofTop + 2 + hash(id * 131 + i * 7) * (eaveY - roofTop - 6));
+    rect(hy < ridgeY ? '#e2c482' : '#c09654', hx, hy, 2, 2);
+  }
+  // Ridge cap with tied bundles
+  rect('#5a3e1c', rx + hipIn - 2, ridgeY - 4, rw - hipIn * 2 + 4, 6);
+  rect('#7a5628', rx + hipIn, ridgeY - 4, rw - hipIn * 2, 2);
+  for (let bx = rx + hipIn + 4; bx < rx + rw - hipIn - 4; bx += 12) rect('#3e2a12', bx, ridgeY - 4, 2, 6);
+  // Hip ridges
+  for (let k = 0; k < hipIn; k += 2) {
+    const fy = Math.round(((ridgeY - roofTop) * k) / hipIn);
+    const by = Math.round(((eaveY - ridgeY) * k) / hipIn);
+    rect('#e6c88a', rx + k, roofTop + fy, 2, 2);
+    rect('#e6c88a', rx + k, eaveY - by - 2, 2, 2);
+    rect('#4e3618', rx + rw - k - 2, roofTop + fy, 2, 2);
+    rect('#4e3618', rx + rw - k - 2, eaveY - by - 2, 2, 2);
+  }
+  // Ragged eave fringe casting a shadow band onto the wall
+  rect('rgba(20, 12, 6, 0.45)', x, eaveY, w, 6);
+  for (let ex = rx; ex < rx + rw; ex += 2) {
+    const len = 2 + Math.floor(hash(id * 53 + ex) * 3) * 2;
+    rect(hash(id + ex) > 0.5 ? '#6a4a20' : '#584018', ex, eaveY - 2, 2, len);
+  }
+
+  // --- Red paper lantern hanging from the eave beside the door
+  const lx = doorX + 24;
+  rect('#2a1c12', lx + 2, eaveY + 2, 2, 6);
+  rect(night ? '#ff6a3a' : '#a8302a', lx - 2, eaveY + 8, 10, 10);
+  rect(night ? '#ffc070' : '#c8463a', lx, eaveY + 10, 6, 6);
+  rect('#f2c04a', lx, eaveY + 18, 6, 2);
+  rect('#f2c04a', lx + 2, eaveY + 20, 2, 4);
+
+  // --- Yard life around the house (baked with it)
+  const seedH = id * 7919;
+  const yardY = baseY + 16;
+  // Bàn thờ ông Thiên: a little altar on a post with incense and a fruit plate
+  const ax = x - 22;
+  rect('#5a3a1e', ax + 6, yardY - 30, 4, 30);
+  rect('#8a2a1e', ax, yardY - 40, 16, 10);
+  rect('#b83a2a', ax, yardY - 40, 16, 2);
+  rect('#e8c040', ax + 2, yardY - 36, 12, 2);
+  rect('#3a1a10', ax - 2, yardY - 42, 20, 2);
+  rect('#d8a040', ax + 6, yardY - 46, 2, 6);
+  rect('#ff8a3a', ax + 6, yardY - 48, 2, 2);
+  rect('#6aa83a', ax + 10, yardY - 44, 4, 4); // fruit
+  // Potted plants by the ladder
+  for (let i = 0; i < 2; i++) {
+    const px = x + Math.round(w * 0.5) - 26 + i * 40;
+    rect('#8a4a2a', px, yardY - 8, 10, 8);
+    rect('#a85a34', px, yardY - 8, 10, 2);
+    rect('#3a6a24', px - 2, yardY - 16, 14, 8);
+    rect('#5a9a34', px, yardY - 18, 6, 4);
+    if ((seedH + i) % 2) rect('#e84a6a', px + 6, yardY - 18, 4, 2);
+  }
+  // Fish drying rack (giàn phơi khô) on one side
+  if (seedH % 3 !== 1) {
+    const rx = x + w + 8;
+    rect('#6a4a24', rx, yardY - 26, 2, 26);
+    rect('#6a4a24', rx + 32, yardY - 26, 2, 26);
+    rect('#8a6a34', rx, yardY - 26, 34, 2);
+    for (let i = 0; i < 5; i++) {
+      rect('#c8a878', rx + 3 + i * 6, yardY - 24, 4, 8);
+      rect('#9a7a50', rx + 3 + i * 6, yardY - 18, 4, 2);
+      rect('#e8d8b8', rx + 3 + i * 6, yardY - 24, 2, 2);
+    }
+  }
+  // Moss and sun-bleached patches on the thatch
+  for (let i = 0; i < 6; i++) {
+    const mx = x + 10 + ((seedH * (i + 3)) % Math.max(20, w - 20));
+    const my = y - F + ((seedH * (i + 7)) % 30);
+    rect(i % 2 ? '#5a7a34' : '#d8c890', snap(mx), snap(my), 6, 2);
+  }
+}
+
+/** Coconut palm swaying in the breeze (7 cached sway poses per tree). */
+export function renderPalm(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number, time: number) {
+  const sway = Math.round(Math.sin(time * 0.9 + seed) * 3);
+  blitCached(ctx, `p${seed}|${sway}`, snap(x), snap(y), 112, 176, 224, 200, (g) => drawPalm(g, 0, 0, seed, sway));
+}
+
+function drawPalm(ctx: CanvasRenderingContext2D, bx: number, by: number, seed: number, sway: number) {
+  const lean = hash(seed) > 0.5 ? 1 : -1;
+  const height = 72 + Math.floor(hash(seed + 1) * 5) * 4;
+  const r = (c: string, rx: number, ry: number, rw: number, rh: number) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(rx, ry, rw, rh);
+  };
+  // Curved trunk with growth rings: lit west edge, shaded east edge
+  let topX = bx;
+  for (let i = 0; i < height; i += 2) {
+    const t = i / height;
+    const tx = snap(bx + Math.sin(t * 1.4) * 16 * lean + sway * t * t);
+    const half = t < 0.15 ? 5 : 4;
+    const ring = ((i >> 1) % 3) === 0;
+    r(ring ? '#5a412a' : '#7a5a3a', tx - half, by - i - 2, half * 2, 2);
+    r(ring ? '#7a5e3e' : '#9a7a50', tx - half, by - i - 2, 2, 2);
+    r('#4a3420', tx + half - 2, by - i - 2, 2, 2);
+    topX = tx;
+  }
+  // Flared base roots
+  r('#4a3420', bx - 8, by - 2, 16, 2);
+  r('#5a412a', bx - 6, by - 4, 12, 2);
+  const cy = by - height;
+  // Fronds: feathered leaves on drooping spines, back fronds first (darker)
+  const fronds = 9;
+  const order = [...Array(fronds).keys()].sort((a, b) => Math.sin((a / fronds) * Math.PI * 2) - Math.sin((b / fronds) * Math.PI * 2));
+  for (const f of order) {
+    const a = (f / fronds) * Math.PI * 2 + hash(seed + f) * 0.5;
+    const dx = Math.cos(a);
+    const dy = Math.sin(a) * 0.5;
+    const back = dy < -0.1;
+    const len = 12 + Math.floor(hash(seed * 3 + f) * 4);
+    const side = dx < 0 ? -1 : 1;
+    for (let k = 1; k <= len; k++) {
+      const fx = snap(topX + dx * k * 3.2 + sway * 0.6 * (k / len));
+      const fy = snap(cy + dy * k * 3.2 + k * k * 0.18);
+      const tip = k > len - 3;
+      r(back ? '#2a4a26' : '#3a6a34', fx - 2, fy - 2, 4, 2);
+      if (k > 1 && !tip) {
+        const leaf = Math.max(1, Math.round((len - k) / 4));
+        for (let l = 1; l <= leaf; l++) {
+          r(back ? '#1e3a1e' : '#2f5a2c', fx + side * l * 2 - 2, fy + l * 2 - 2, 2, 2);
+          r(back ? '#3e6a34' : '#62a050', fx - side * l * 2 - 2, fy + l * 2 - 2, 2, 2);
+        }
+      }
+      if (tip) r(back ? '#4a7a3a' : '#9ac25a', fx - 2, fy, 2, 2);
+    }
+  }
+  // Coconut cluster tucked under the crown
+  r('#3e2e18', topX - 6, cy + 2, 12, 6);
+  r('#6a5a2a', topX - 6, cy + 2, 4, 4);
+  r('#7a6a32', topX + 2, cy + 4, 4, 4);
+  r('#58482a', topX - 2, cy + 6, 4, 4);
+  r('#8ac85a', topX - 2, cy - 4, 4, 4);
+}
+
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const canopyCache = new Map<string, HTMLCanvasElement>();
+
+/**
+ * Leafy canopy sprite in virtual pixels: a union of round clusters shaded as a lumpy sphere
+ * (light from the north-west), Bayer-dithered between 4 tones, with a dark lower rim.
+ */
+export function canopySprite(seed: number, w: number, h: number, palette: string[]): HTMLCanvasElement {
+  const key = `${seed}|${w}|${h}|${palette.join()}`;
+  const hit = canopyCache.get(key);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  if (!g) return c;
+  const blobs: { x: number; y: number; r: number }[] = [];
+  const count = 5 + Math.floor(hash(seed) * 3);
+  for (let i = 0; i < count; i++) {
+    const r = Math.min(w, h) * (0.22 + hash(seed * 7 + i) * 0.16);
+    blobs.push({
+      x: r + hash(seed * 13 + i) * (w - r * 2),
+      y: r + hash(seed * 29 + i) * (h - r * 2) * 0.8,
+      r,
+    });
+  }
+  const inside = (px: number, py: number) => {
+    let best = -1;
+    let bestK = 0;
+    for (let k = 0; k < blobs.length; k++) {
+      const b = blobs[k];
+      const d = 1 - Math.hypot(px - b.x, py - b.y) / b.r;
+      if (d > best) {
+        best = d;
+        bestK = k;
+      }
+    }
+    return { depth: best, k: bestK };
+  };
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      const { depth, k } = inside(px + 0.5, py + 0.5);
+      if (depth <= 0) continue;
+      const b = blobs[k];
+      const nx = (px + 0.5 - b.x) / b.r;
+      const ny = (py + 0.5 - b.y) / b.r;
+      const light = -nx * 0.55 - ny * 0.8 + depth * 0.35 + (py / h) * -0.5 + 0.2;
+      const d = (BAYER[(py & 3) * 4 + (px & 3)] / 16 - 0.5) * 0.45;
+      let idx = Math.max(0, Math.min(palette.length - 2, Math.floor((light + d + 0.6) * 2.2)));
+      if (hash(seed * 97 + px * 131 + py * 7919) > 0.93) idx = Math.min(palette.length - 1, idx + 1);
+      // Dark rim along the bottom edge
+      if (inside(px + 0.5, py + 1.5).depth <= 0) idx = 0;
+      g.fillStyle = palette[idx];
+      g.fillRect(px, py, 1, 1);
+    }
+  }
+  canopyCache.set(key, c);
+  return c;
+}
+
+const MANGROVE_LEAVES = ['#162b1b', '#21422a', '#2f5c36', '#457a40', '#6a9a4e'];
+
+export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+  const bx = snap(x);
+  const by = snap(y);
+  // Arching prop roots: dark arcs with a lit upper edge
+  for (let r = -3; r <= 3; r++) {
+    const rx = bx + r * 6;
+    for (let k = 0; k < 9; k++) {
+      const fx = snap(rx + r * k * 0.9);
+      const fy = by - 18 + k * 2;
+      ctx.fillStyle = k < 3 ? '#6a5238' : '#3e3022';
+      ctx.fillRect(fx, fy, 2, 2);
+    }
+  }
+  ctx.fillStyle = '#4e3c2a';
+  ctx.fillRect(bx - 2, by - 26, 4, 10);
+  const sprite = canopySprite(seed % 6, 30, 20, MANGROVE_LEAVES);
+  ctx.drawImage(sprite, bx - 30, by - 58, 60, 40);
+}
+const sparkle = (ctx: CanvasRenderingContext2D, x: number, y: number, time: number, color = '#fff4b0') => {
+  const p = Math.floor(time * 4 + x) % 4;
+  if (p === 3) return;
+  ctx.fillStyle = color;
+  ctx.fillRect(x - 1, y - 4 - p * 2, 2, 2);
+  if (p === 1) {
+    ctx.fillRect(x - 4, y - 6, 2, 2);
+    ctx.fillRect(x + 2, y - 6, 2, 2);
+  }
+};
+
+/**
+ * Interaction prompt as a small carved-wood plaque with a key cap, in the VT323 pixel font
+ * (keeps Vietnamese diacritics, unlike the blocky debug font). Text like "E: THẮP ĐÈN $60".
+ */
+export function drawPrompt(ctx: CanvasRenderingContext2D, text: string, x: number, y: number) {
+  const label = text.replace(/^E:\s*/, '');
+  ctx.save();
+  ctx.font = '20px VT323, monospace';
+  ctx.textBaseline = 'middle';
+  const tw = Math.ceil(ctx.measureText(label).width / 2) * 2;
+  const w = tw + 34;
+  const left = snap(x - w / 2);
+  const top = snap(y - 12);
+  ctx.fillStyle = 'rgba(12, 8, 4, 0.55)';
+  ctx.fillRect(left + 2, top + 4, w, 24);
+  ctx.fillStyle = '#3a2716';
+  ctx.fillRect(left, top, w, 24);
+  ctx.fillStyle = '#5a3e24';
+  ctx.fillRect(left + 2, top + 2, w - 4, 20);
+  ctx.fillStyle = '#6e4e30';
+  ctx.fillRect(left + 2, top + 2, w - 4, 2);
+  // Key cap
+  ctx.fillStyle = '#e9dcbc';
+  ctx.fillRect(left + 6, top + 4, 16, 16);
+  ctx.fillStyle = '#b8a882';
+  ctx.fillRect(left + 6, top + 18, 16, 2);
+  ctx.fillStyle = '#3a2716';
+  ctx.textAlign = 'center';
+  ctx.fillText('E', left + 14, top + 12);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#1e140a';
+  ctx.fillText(label, left + 28, top + 14);
+  ctx.fillStyle = '#fff0c8';
+  ctx.fillText(label, left + 28, top + 12);
+  ctx.restore();
+}
+
+/** Draws a POI at its ground position. `near` shows the [E] prompt. */
+export function renderPoi(
+  ctx: CanvasRenderingContext2D,
+  poi: DeltaPoi,
+  time: number,
+  night: boolean,
+  near: boolean,
+  prompt: string
+) {
+  const x = snap(poi.x);
+  const y = snap(poi.y);
+  ctx.save();
+  switch (poi.kind) {
+    case 'NOTE': {
+      if (poi.id === 'note_stele') {
+        ctx.fillStyle = '#5c5a52';
+        ctx.fillRect(x - 8, y - 26, 16, 26);
+        ctx.fillStyle = '#8a8a80';
+        ctx.fillRect(x - 6, y - 26, 12, 24);
+        ctx.fillStyle = '#5c5a52';
+        for (let ly = y - 22; ly < y - 6; ly += 4) ctx.fillRect(x - 4, ly, 8, 2);
+      } else if (poi.id === 'note_bottle') {
+        ctx.fillStyle = '#4f9a8c';
+        ctx.fillRect(x - 6, y - 6, 10, 6);
+        ctx.fillStyle = '#8fd0c0';
+        ctx.fillRect(x - 4, y - 6, 4, 2);
+        ctx.fillStyle = '#e8dcc0';
+        ctx.fillRect(x - 2, y - 4, 4, 2);
+      } else {
+        // Wooden post with a pinned paper
+        ctx.fillStyle = '#5a3f28';
+        ctx.fillRect(x - 2, y - 28, 4, 28);
+        if (poi.id === 'note_scarecrow') {
+          ctx.fillRect(x - 12, y - 22, 24, 4);
+          ctx.fillStyle = '#e8d6a0';
+          ctx.fillRect(x - 8, y - 36, 16, 6); // nón lá
+          ctx.fillStyle = '#c9b27a';
+          ctx.fillRect(x - 4, y - 38, 8, 2);
+        }
+        ctx.fillStyle = poi.done ? '#b9ad8c' : '#e8dcc0';
+        ctx.fillRect(x - 6, y - 20, 12, 10);
+        ctx.fillStyle = '#8a7a5a';
+        ctx.fillRect(x - 4, y - 17, 8, 2);
+        ctx.fillRect(x - 4, y - 13, 6, 2);
+      }
+      if (!poi.done) sparkle(ctx, x, y - 30, time);
+      break;
+    }
+    case 'CACHE': {
+      ctx.fillStyle = '#3a2818';
+      ctx.fillRect(x - 12, y - 10, 24, 12);
+      ctx.fillStyle = poi.done ? '#4a3220' : '#6b4a2a';
+      ctx.fillRect(x - 10, y - 12, 20, 10);
+      ctx.fillStyle = '#c9a24a';
+      ctx.fillRect(x - 10, y - 8, 20, 2);
+      ctx.fillRect(x - 2, y - 10, 4, 4);
+      ctx.fillStyle = '#4d3a29'; // mud lip
+      ctx.fillRect(x - 14, y, 28, 4);
+      if (!poi.done) sparkle(ctx, x, y - 14, time, '#ffe08a');
+      break;
+    }
+    case 'BOAT': {
+      // Ghe with painted bow eyes (mắt ghe)
+      ctx.fillStyle = '#2e2218';
+      ctx.fillRect(x - 42, y - 6, 84, 14);
+      ctx.fillStyle = '#4a3424';
+      ctx.fillRect(x - 38, y - 10, 76, 12);
+      ctx.fillStyle = '#6b4c32';
+      for (let rx = x - 30; rx < x + 30; rx += 10) ctx.fillRect(rx, y - 10, 2, 12);
+      ctx.fillStyle = '#a8322a';
+      ctx.fillRect(x + 30, y - 10, 10, 8);
+      ctx.fillStyle = '#f2ead8';
+      ctx.fillRect(x + 32, y - 8, 6, 4);
+      ctx.fillStyle = '#1a1410';
+      ctx.fillRect(x + 34, y - 8, 2, 4);
+      if (!poi.done) sparkle(ctx, x, y - 14, time, '#bde8ff');
+      break;
+    }
+    case 'SKIFF': {
+      ctx.fillStyle = '#2e2218';
+      ctx.fillRect(x - 24, y - 6, 48, 8);
+      ctx.fillStyle = '#5a3f28';
+      ctx.fillRect(x - 22, y - 10, 44, 6);
+      ctx.fillStyle = '#7a5a3a';
+      ctx.fillRect(x - 18, y - 10, 36, 2);
+      if (!poi.done) sparkle(ctx, x, y - 14, time, '#bde8ff');
+      break;
+    }
+    case 'SHRINE': {
+      ctx.fillStyle = '#7a7064';
+      ctx.fillRect(x - 22, y - 8, 44, 10);
+      ctx.fillStyle = '#a8322a';
+      ctx.fillRect(x - 16, y - 30, 32, 22);
+      ctx.fillStyle = '#5a1a16';
+      ctx.fillRect(x - 6, y - 22, 12, 14);
+      ctx.fillStyle = night || !poi.done ? '#ffb84d' : '#c97a2a';
+      ctx.fillRect(x - 2, y - 18, 4, 4); // altar candle
+      ctx.fillStyle = '#6b2a24';
+      ctx.fillRect(x - 22, y - 38, 44, 8);
+      ctx.fillStyle = '#8a3a30';
+      ctx.fillRect(x - 20, y - 38, 40, 2);
+      ctx.fillStyle = '#d9a441';
+      ctx.fillRect(x - 26, y - 34, 4, 4); // upturned eaves
+      ctx.fillRect(x + 22, y - 34, 4, 4);
+      ctx.fillRect(x - 2, y - 42, 4, 4);
+      if (!poi.done) sparkle(ctx, x, y - 46, time, '#ffd27a');
+      break;
+    }
+    case 'SURVIVOR': {
+      const wave = poi.done ? 0 : Math.floor(time * 4) % 2;
+      const shirt = poi.role === 'HEALER' ? '#6a4a8a' : '#3a5a8a';
+      ctx.fillStyle = 'rgba(20,14,8,0.5)';
+      ctx.fillRect(x - 6, y - 2, 12, 4);
+      ctx.fillStyle = '#2b2620';
+      ctx.fillRect(x - 4, y - 10, 3, 10);
+      ctx.fillRect(x + 1, y - 10, 3, 10);
+      ctx.fillStyle = shirt;
+      ctx.fillRect(x - 6, y - 22, 12, 12);
+      ctx.fillStyle = '#d8a878';
+      ctx.fillRect(x - 4, y - 28, 8, 6);
+      // Raised waving arm when stranded
+      ctx.fillStyle = shirt;
+      if (!poi.done) ctx.fillRect(x + 6, y - 30 + wave * 2, 2, 10);
+      // Nón lá (conical hat)
+      ctx.fillStyle = '#c9b27a';
+      ctx.fillRect(x - 10, y - 30, 20, 2);
+      ctx.fillStyle = '#e8d6a0';
+      ctx.fillRect(x - 8, y - 32, 16, 2);
+      ctx.fillRect(x - 4, y - 34, 8, 2);
+      ctx.fillRect(x - 2, y - 36, 4, 2);
+      if (!poi.done) sparkle(ctx, x, y - 40, time, '#9fe8a8');
+      break;
+    }
+    case 'LANTERN': {
+      if (!poi.done) {
+        ctx.fillStyle = '#5a3f28';
+        ctx.fillRect(x - 2, y - 8, 4, 8);
+        if (near) {
+          ctx.fillStyle = 'rgba(255, 207, 106, 0.5)';
+          ctx.fillRect(x - 6, y - 2, 12, 2);
+        }
+      } else {
+        const swing = Math.round(Math.sin(time * 2 + x) * 1);
+        ctx.fillStyle = '#5a3f28';
+        ctx.fillRect(x - 2, y - 40, 4, 40);
+        ctx.fillRect(x - 2, y - 40, 12, 2);
+        ctx.fillStyle = '#d9443a';
+        ctx.fillRect(x + 4 + swing * 2, y - 36, 10, 12);
+        ctx.fillStyle = '#ffb84d';
+        ctx.fillRect(x + 6 + swing * 2, y - 34, 6, 8);
+        ctx.fillStyle = '#7a2a20';
+        ctx.fillRect(x + 4 + swing * 2, y - 38, 10, 2);
+        ctx.fillRect(x + 8 + swing * 2, y - 24, 2, 4);
+      }
+      break;
+    }
+  }
+  if (near && prompt) drawPrompt(ctx, prompt, x, y - 62);
+  ctx.restore();
+}
+
+/**
+ * Water hiding the lower body of someone wading (origin at their feet). depth is in world units.
+ * Drawn after the sprite so the body looks submerged; the foam ring wobbles with time.
+ */
+export function renderWadeOverlay(ctx: CanvasRenderingContext2D, halfW: number, depth: number, time: number, seed: number) {
+  const d = snap(depth);
+  if (d <= 0) return;
+  const hw = snap(halfW);
+  // Murky water over the legs: denser at the bottom so the body fades into the river
+  ctx.fillStyle = 'rgba(46, 84, 86, 0.72)';
+  ctx.fillRect(-hw, -d, hw * 2, d + 4);
+  ctx.fillStyle = 'rgba(30, 62, 72, 0.6)';
+  ctx.fillRect(-hw, -Math.floor(d / 2), hw * 2, Math.floor(d / 2) + 4);
+  // Foam ring at the waterline, broken and wobbling
+  const wob = Math.floor(time * 6 + seed) % 3;
+  ctx.fillStyle = '#b9d6c4';
+  for (let x = -hw - 2; x < hw + 2; x += 6) {
+    if ((x + wob * 2) % 12 === 0) continue;
+    ctx.fillRect(x, -d - 2, 4, 2);
+  }
+  // Ripple ring spreading on the surface
+  const r = hw + 4 + (Math.floor(time * 8 + seed) % 4) * 2;
+  ctx.fillStyle = 'rgba(185, 214, 196, 0.55)';
+  ctx.fillRect(-r, -d + 2, 4, 2);
+  ctx.fillRect(r - 4, -d + 2, 4, 2);
+}
+
+/** Fireflies drifting over the grass at night. Positions are deterministic per 120-unit cell. */
+export function renderFireflies(
+  ctx: CanvasRenderingContext2D,
+  vLeft: number,
+  vTop: number,
+  vW: number,
+  vH: number,
+  time: number,
+  elevationAt: (x: number, y: number) => number
+) {
+  const cell = 120;
+  const c0 = Math.floor(vLeft / cell);
+  const r0 = Math.floor(vTop / cell);
+  for (let r = r0; r <= Math.floor((vTop + vH) / cell); r++) {
+    for (let c = c0; c <= Math.floor((vLeft + vW) / cell); c++) {
+      const h = hash(c * 7919 + r * 104729);
+      if (h < 0.35) continue;
+      const bx = c * cell + h * cell;
+      const by = r * cell + hash(h * 1e6) * cell;
+      const e = elevationAt(bx, by);
+      if (e < 0.36 || e > 0.78) continue;
+      const x = snap(bx + Math.sin(time * 0.7 + h * 20) * 26);
+      const y = snap(by + Math.cos(time * 0.5 + h * 31) * 14 - 18);
+      const blink = Math.sin(time * 2.4 + h * 50);
+      if (blink < -0.2) continue;
+      ctx.fillStyle = 'rgba(232, 255, 154, 0.25)';
+      ctx.fillRect(x - 2, y - 2, 6, 6);
+      ctx.fillStyle = blink > 0.6 ? '#f4ffb8' : '#c8e870';
+      ctx.fillRect(x, y, 2, 2);
+    }
+  }
+}
+
+/** Ông Hai's workbench: a plank table with a vise, tools and a lamp. */
+export function renderBench(ctx: CanvasRenderingContext2D, x0: number, y0: number, night: boolean) {
+  const x = snap(x0);
+  const y = snap(y0);
+  ctx.fillStyle = '#3b2a1c';
+  ctx.fillRect(x - 22, y - 4, 4, 6);
+  ctx.fillRect(x + 18, y - 4, 4, 6);
+  ctx.fillStyle = '#8a6040';
+  ctx.fillRect(x - 24, y - 16, 48, 12);
+  ctx.fillStyle = '#a57548';
+  ctx.fillRect(x - 24, y - 16, 48, 2);
+  ctx.fillStyle = '#5a5a5a'; // vise
+  ctx.fillRect(x - 18, y - 22, 10, 6);
+  ctx.fillStyle = '#8a8a8a';
+  ctx.fillRect(x - 18, y - 22, 10, 2);
+  ctx.fillStyle = '#c9a24a'; // tools
+  ctx.fillRect(x - 2, y - 18, 10, 2);
+  ctx.fillStyle = '#4a3220';
+  ctx.fillRect(x + 6, y - 20, 2, 6);
+  ctx.fillStyle = night ? '#ffcf6a' : '#c9a24a'; // oil lamp
+  ctx.fillRect(x + 14, y - 24, 4, 6);
+}
+
+/** Tide gauge post on the pier, marked 0–100 with a red line at 73 (the radio secret). */
+export function renderGauge(ctx: CanvasRenderingContext2D, x0: number, y0: number, tide: number, solved: boolean) {
+  const x = snap(x0);
+  const y = snap(y0);
+  const h = 52;
+  ctx.fillStyle = '#e8e0d0';
+  ctx.fillRect(x - 3, y - h, 6, h);
+  ctx.fillStyle = '#2b1d12';
+  for (let i = 0; i <= 10; i++) ctx.fillRect(x - 3, y - 2 - snap((i / 10) * (h - 4)), i % 5 === 0 ? 6 : 3, 2);
+  ctx.fillStyle = '#d9443a';
+  ctx.fillRect(x - 5, y - 2 - snap(0.73 * (h - 4)), 10, 2);
+  // Current water mark sliding on the post
+  ctx.fillStyle = '#7fb8a8';
+  ctx.fillRect(x + 3, y - 2 - snap(Math.min(1, tide) * (h - 4)), 4, 2);
+  if (solved) {
+    ctx.fillStyle = '#4a4a4a';
+    ctx.fillRect(x - 8, y - 4, 16, 6); // opened iron box
+    ctx.fillStyle = '#2a2a2a';
+    ctx.fillRect(x - 6, y - 2, 12, 2);
+  }
+}
+
+/** The xuồng ba lá under the player's feet while paddling (origin at feet). */
+export function renderSkiffHull(ctx: CanvasRenderingContext2D, facingLeft: boolean) {
+  const dir = facingLeft ? -1 : 1;
+  ctx.fillStyle = '#2e2218';
+  ctx.fillRect(-24, -6, 48, 10);
+  ctx.fillStyle = '#6b4c32';
+  ctx.fillRect(-22, -8, 44, 8);
+  ctx.fillStyle = '#8a6040';
+  ctx.fillRect(-22, -8, 44, 2);
+  ctx.fillStyle = '#4a3424';
+  ctx.fillRect(dir * 20 - 2, -10, 4, 4); // raised bow
+  ctx.fillStyle = 'rgba(185, 214, 196, 0.6)';
+  ctx.fillRect(-28, 2, 6, 2);
+  ctx.fillRect(22, 2, 6, 2);
+}
+
+const BUSH_LEAVES = ['#1a3016', '#284a1e', '#3a6628', '#548a34', '#7aac48'];
+
+/** Low leafy bush with a few red flowers (dâm bụt) */
+export function renderBush(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+  const bx = snap(x);
+  const by = snap(y);
+  ctx.fillStyle = 'rgba(10, 16, 8, 0.35)';
+  ctx.fillRect(bx - 20, by - 2, 40, 4);
+  const sprite = canopySprite((seed % 5) + 10, 22, 12, BUSH_LEAVES);
+  ctx.drawImage(sprite, bx - 22, by - 24, 44, 24);
+  if (seed % 3 !== 0) {
+    ctx.fillStyle = '#d83a3a';
+    for (let i = 0; i < 3; i++) ctx.fillRect(bx - 12 + ((seed * 7 + i * 11) % 24), by - 20 + ((seed + i * 5) % 10), 4, 2);
+    ctx.fillStyle = '#ffd27a';
+    ctx.fillRect(bx - 10 + (seed % 20), by - 18, 2, 2);
+  }
+}
+
+/** Banana plant: a stout green pseudo-stem, broad paddle leaves with torn edges, a hanging bunch */
+export function renderBanana(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number, time: number) {
+  const sway = Math.round(Math.sin(time * 1.1 + seed) * 2);
+  blitCached(ctx, `b${seed % 8}|${sway}`, snap(x), snap(y), 60, 96, 120, 104, (g) => drawBanana(g, seed, sway));
+}
+
+function drawBanana(ctx: CanvasRenderingContext2D, seed: number, sway: number) {
+  const r = (c: string, x: number, y: number, w: number, h: number) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, h);
+  };
+  r('rgba(10, 16, 8, 0.35)', -18, -2, 36, 4);
+  // Stem with old brown leaf sheaths
+  for (let i = 0; i < 44; i += 2) {
+    const w = i < 10 ? 10 : 8;
+    r(i % 6 === 4 ? '#6a7a34' : '#7a9a3e', -w / 2, -i - 2, w, 2);
+    r('#9aba5a', -w / 2, -i - 2, 2, 2);
+    r('#4a6024', w / 2 - 2, -i - 2, 2, 2);
+  }
+  r('#8a6a3a', -6, -16, 2, 10);
+  r('#8a6a3a', 4, -24, 2, 12);
+  // Paddle leaves: long arcs bending out from the crown, lit on top, torn at the edges
+  const leaves = 6;
+  for (let l = 0; l < leaves; l++) {
+    const dir = l % 2 ? 1 : -1;
+    const spread = 0.35 + (l >> 1) * 0.32;
+    const len = 24 + ((seed + l * 3) % 3) * 4;
+    for (let k = 0; k < len; k += 2) {
+      const t = k / len;
+      const lx = snap(dir * Math.sin(spread) * k * 1.4 + sway * t);
+      const ly = snap(-46 - Math.cos(spread) * k * 0.9 + t * t * 26);
+      const wid = Math.max(2, Math.round(Math.sin(t * Math.PI) * 4) * 2);
+      const torn = (k + l * 5 + seed) % 7 === 0;
+      r('#24400f', lx - wid / 2 - 2, ly - 2, wid + 4, 2);
+      r(l < 2 ? '#3a6a24' : '#5a9a34', lx - wid / 2, ly, wid, torn ? 2 : 4);
+      r('#8ac85a', lx - wid / 2, ly, wid, 2);
+      r('#c8d870', lx - 1, ly, 2, 2); // midrib
+    }
+  }
+  if (seed % 2 === 0) {
+    // Hanging bunch of green bananas and the purple flower
+    r('#6a7a24', 6, -40, 2, 6);
+    for (let i = 0; i < 3; i++) r(i % 2 ? '#8aa83a' : '#a8c04a', 4, -34 + i * 4, 8, 4);
+    r('#6a2a4a', 6, -22, 4, 6);
+    r('#8a3a5a', 6, -22, 2, 4);
+  }
+}

@@ -1,11 +1,15 @@
 import { BossVariant, MapId, OperatorId, WeaponType, ZombieType } from './types';
+import { buildFolkSheets, buildDrownedSheets, buildHeldGuns } from './sprite_gen';
 
 export interface SpriteSheetMeta {
-  img: HTMLImageElement;
+  /** PNG sheet, or a canvas drawn in code (sprite_gen.ts) */
+  img: HTMLImageElement | HTMLCanvasElement;
   frameW: number;
   frameH: number;
   cols: number;
   rows: number;
+  /** Solid-colour silhouettes of the whole sheet (code-drawn sheets only) for hit flash and status tints */
+  tints?: Partial<Record<'white' | 'ice' | 'fire', HTMLCanvasElement>>;
 }
 
 function loadImage(src: string, onLoad?: () => void): HTMLImageElement {
@@ -22,32 +26,8 @@ function loadSheet(src: string, frameW: number, frameH: number, cols: number, ro
 }
 
 export class GameAssets {
-  tiles: Record<MapId, HTMLImageElement>;
-  wallBunker: HTMLImageElement;
-  subwayCar: HTMLImageElement;
-
-  operators: Record<OperatorId, HTMLImageElement>;
-  operatorSheets: Record<OperatorId, SpriteSheetMeta>;
-
-  zombies: Record<ZombieType, HTMLImageElement>;
-  zombieSheets: Record<ZombieType, SpriteSheetMeta>;
-  bossTyrant: HTMLImageElement;
-  bossOverlord: HTMLImageElement;
-  bossTyrantSheet: SpriteSheetMeta;
-  bossOverlordSheet: SpriteSheetMeta;
-
   props: {
-    barrelFuel: HTMLImageElement;
-    barrelCryo: HTMLImageElement;
-    turret: HTMLImageElement;
-    crate: HTMLImageElement;
-    barricade: HTMLImageElement;
-    pylon: HTMLImageElement;
     mine: HTMLImageElement;
-  };
-  propSheets: {
-    turret: SpriteSheetMeta;
-    pylon: SpriteSheetMeta;
   };
 
   vfxSheets: {
@@ -63,8 +43,9 @@ export class GameAssets {
   };
 
   // 1:1 True Pixel Art Asset Pack (480x270 native grid)
-  pixelTiles: Record<MapId, HTMLImageElement>;
-  pixelWalls: Record<MapId, HTMLImageElement>;
+  /** Procedural maps (Bến Đầu Nguồn) have no tile atlas */
+  pixelTiles: Partial<Record<MapId, HTMLImageElement>>;
+  pixelWalls: Partial<Record<MapId, HTMLImageElement>>;
   pixelOperatorSheets: Record<OperatorId, SpriteSheetMeta>;
   pixelZombieSheets: Record<ZombieType, SpriteSheetMeta>;
   pixelBossTyrantSheet: SpriteSheetMeta;
@@ -84,65 +65,8 @@ export class GameAssets {
   };
 
   constructor(onTileLoaded?: () => void) {
-    this.tiles = {
-      SECTOR_04: loadImage('/assets/tiles/floor_bunker.png', onTileLoaded),
-      BIO_LAB: loadImage('/assets/tiles/floor_biolab.png', onTileLoaded),
-      HIGHWAY: loadImage('/assets/tiles/floor_highway.png', onTileLoaded),
-      SUBWAY_RUINS: loadImage('/assets/tiles/floor_subway.png', onTileLoaded),
-    };
-    this.wallBunker = loadImage('/assets/tiles/wall_bunker.png');
-    this.subwayCar = loadImage('/assets/sprites/subway_car.png');
-
-    this.operators = {
-      VANGUARD: loadImage('/assets/sprites/op_vanguard.png'),
-      TECHNICIAN: loadImage('/assets/sprites/op_technician.png'),
-      PYRO: loadImage('/assets/sprites/op_pyro.png'),
-      PHANTOM: loadImage('/assets/sprites/op_phantom.png'),
-    };
-    this.operatorSheets = {
-      VANGUARD: loadSheet('/assets/sheets/op_vanguard_sheet.png', 128, 128, 8, 3),
-      TECHNICIAN: loadSheet('/assets/sheets/op_technician_sheet.png', 128, 128, 8, 3),
-      PYRO: loadSheet('/assets/sheets/op_pyro_sheet.png', 128, 128, 8, 3),
-      PHANTOM: loadSheet('/assets/sheets/op_phantom_sheet.png', 128, 128, 8, 3),
-    };
-
-    this.zombies = {
-      [ZombieType.WALKER]: loadImage('/assets/sprites/zom_walker.png'),
-      [ZombieType.RUNNER]: loadImage('/assets/sprites/zom_runner.png'),
-      [ZombieType.TANK]: loadImage('/assets/sprites/zom_tank.png'),
-      [ZombieType.EXPLODER]: loadImage('/assets/sprites/zom_exploder.png'),
-      [ZombieType.SPITTER]: loadImage('/assets/sprites/zom_spitter.png'),
-      [ZombieType.STALKER]: loadImage('/assets/sprites/zom_stalker.png'),
-      [ZombieType.SUMMONER]: loadImage('/assets/sprites/zom_summoner.png'),
-      [ZombieType.BOSS]: loadImage('/assets/sprites/boss_tyrant.png'),
-    };
-    this.zombieSheets = {
-      [ZombieType.WALKER]: loadSheet('/assets/sheets/zom_walker_sheet.png', 128, 128, 8, 3),
-      [ZombieType.RUNNER]: loadSheet('/assets/sheets/zom_runner_sheet.png', 128, 128, 8, 3),
-      [ZombieType.TANK]: loadSheet('/assets/sheets/zom_tank_sheet.png', 128, 128, 8, 3),
-      [ZombieType.EXPLODER]: loadSheet('/assets/sheets/zom_exploder_sheet.png', 128, 128, 8, 3),
-      [ZombieType.SPITTER]: loadSheet('/assets/sheets/zom_spitter_sheet.png', 128, 128, 8, 3),
-      [ZombieType.STALKER]: loadSheet('/assets/sheets/zom_stalker_sheet.png', 128, 128, 8, 3),
-      [ZombieType.SUMMONER]: loadSheet('/assets/sheets/zom_summoner_sheet.png', 128, 128, 8, 3),
-      [ZombieType.BOSS]: loadSheet('/assets/sheets/boss_tyrant_sheet.png', 160, 160, 8, 3),
-    };
-    this.bossTyrant = loadImage('/assets/sprites/boss_tyrant.png');
-    this.bossOverlord = loadImage('/assets/sprites/boss_overlord.png');
-    this.bossTyrantSheet = this.zombieSheets[ZombieType.BOSS];
-    this.bossOverlordSheet = loadSheet('/assets/sheets/boss_overlord_sheet.png', 160, 160, 8, 3);
-
     this.props = {
-      barrelFuel: loadImage('/assets/sprites/prop_barrel_fuel.png'),
-      barrelCryo: loadImage('/assets/sprites/prop_barrel_cryo.png'),
-      turret: loadImage('/assets/sprites/prop_turret.png'),
-      crate: loadImage('/assets/sprites/prop_crate.png'),
-      barricade: loadImage('/assets/sprites/prop_barricade.png'),
-      pylon: loadImage('/assets/sprites/prop_pylon.png'),
       mine: loadImage('/assets/sprites/prop_mine.png'),
-    };
-    this.propSheets = {
-      turret: loadSheet('/assets/sheets/prop_turret_sheet.png', 128, 128, 8, 2),
-      pylon: loadSheet('/assets/sheets/prop_pylon_sheet.png', 128, 128, 8, 2),
     };
 
     this.vfxSheets = {
@@ -213,8 +137,20 @@ export class GameAssets {
     };
   }
 
-  static isReady(img?: HTMLImageElement | null): img is HTMLImageElement {
-    return Boolean(img && img.complete && img.naturalWidth > 0);
+  static isReady<T extends HTMLImageElement | HTMLCanvasElement>(img?: T | null): img is T {
+    if (!img) return false;
+    if (img instanceof HTMLCanvasElement) return img.width > 0;
+    return img.complete && img.naturalWidth > 0;
+  }
+
+  /** Replace the operator and enemy sheets with the code-drawn Mùa Nước Đen characters. */
+  useRiverFolkArt() {
+    this.pixelOperatorSheets = buildFolkSheets();
+    buildHeldGuns(['PISTOL', 'SHOTGUN', 'RIFLE', 'GRENADE_LAUNCHER', 'FLAMETHROWER', 'TESLA_CANNON', 'RAILGUN', 'MINIGUN']);
+    const drowned = buildDrownedSheets();
+    this.pixelZombieSheets = drowned.zombies;
+    this.pixelBossTyrantSheet = drowned.zombies[ZombieType.BOSS];
+    this.pixelBossOverlordSheet = drowned.overlord;
   }
 
   static drawSheetFrame(
@@ -243,6 +179,26 @@ export class GameAssets {
     return true;
   }
 
+  /** Overlay one of the sheet's baked silhouettes on the frame just drawn; false if the sheet has none */
+  static drawTint(
+    ctx: CanvasRenderingContext2D,
+    sheet: SpriteSheetMeta,
+    tint: 'white' | 'ice' | 'fire',
+    frameIndex: number,
+    drawW: number,
+    drawH: number,
+    footOffsetY: number,
+    alpha: number
+  ): boolean {
+    const img = sheet.tints?.[tint];
+    if (!img) return false;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    GameAssets.drawSheetFrameBottomAnchored(ctx, { ...sheet, img }, frameIndex, drawW, drawH, footOffsetY);
+    ctx.restore();
+    return true;
+  }
+
   static drawSheetFrameBottomAnchored(
     ctx: CanvasRenderingContext2D,
     sheet: SpriteSheetMeta | undefined,
@@ -268,20 +224,6 @@ export class GameAssets {
       Math.round(drawH)
     );
     return true;
-  }
-
-  getZombieSprite(type: ZombieType, bossVariant: BossVariant = 'TYRANT'): HTMLImageElement {
-    if (type === ZombieType.BOSS) {
-      return bossVariant === 'OVERLORD' ? this.bossOverlord : this.bossTyrant;
-    }
-    return this.zombies[type];
-  }
-
-  getZombieSheet(type: ZombieType, bossVariant: BossVariant = 'TYRANT'): SpriteSheetMeta {
-    if (type === ZombieType.BOSS) {
-      return bossVariant === 'OVERLORD' ? this.bossOverlordSheet : this.bossTyrantSheet;
-    }
-    return this.zombieSheets[type];
   }
 
   getPixelZombieSheet(type: ZombieType, bossVariant: BossVariant = 'TYRANT'): SpriteSheetMeta {

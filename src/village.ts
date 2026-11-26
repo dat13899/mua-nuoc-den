@@ -1,0 +1,490 @@
+// The village kit for the river chapters: materials gathered by day (bamboo, oil, scrap, coconuts),
+// the build mode that turns them into defences (bamboo fences, spike pits, fishing-net snares, oil
+// spills, lantern posts, home-made gun towers) and the drawing of all of it.
+// Game owns the rules that touch other systems (zombie damage, chemistry, light); this file holds state.
+
+import type { DeltaWorld } from './delta_world';
+import { drawLotusLantern } from './drift';
+
+export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
+export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
+export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
+
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG'];
+
+export interface Blueprint {
+  name: string;
+  cost: Partial<Record<Res, number>>;
+  hint: string;
+  /** May stand in shallow water */
+  wet: boolean;
+}
+
+export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
+  RAO: { name: 'Rào tre', cost: { TRE: 3 }, hint: 'Chắn đường, bắt chúng phải phá mới qua', wet: false },
+  CHONG: { name: 'Hố chông', cost: { TRE: 2, SAT: 1 }, hint: 'Đâm chân cả bầy. Giấu dưới nước càng hiểm', wet: true },
+  LUOI: { name: 'Lưới cá', cost: { TRE: 1, DUA: 1 }, hint: 'Sập xuống trùm cả đám, ghìm chặt vài giây', wet: true },
+  LU_DAU: { name: 'Lu dầu', cost: { DAU: 2 }, hint: 'Đổ dầu loang. Một mồi lửa là cháy rực', wet: false },
+  DEN: { name: 'Cột đèn', cost: { TRE: 1, DAU: 1 }, hint: 'Người Chìm sợ ánh sáng, đi chậm hẳn', wet: false },
+  THAP: { name: 'Tháp súng', cost: { SAT: 3, TRE: 1 }, hint: 'Tự bắn suốt một khoảng đêm', wet: false },
+  HOA_DANG: { name: 'Hoa đăng', cost: { DAU: 1, TRE: 1 }, hint: 'Thả xuống nước, trôi theo dòng soi sáng cả khúc sông', wet: true },
+  BU_NHIN: { name: 'Bù nhìn', cost: { TRE: 2, DUA: 1 }, hint: 'Dụ cả bầy xúm lại cấu xé. Đặt giữa vũng dầu hay hố chông', wet: true },
+};
+
+export interface ResNode {
+  id: number;
+  kind: Res;
+  x: number;
+  y: number;
+  left: number;
+  max: number;
+  seed: number;
+}
+
+export interface Trap {
+  id: number;
+  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG';
+  x: number;
+  y: number;
+  /** Spikes: seconds of stabbing left. Net: drops left. Jar: seconds until it crumbles. */
+  life: number;
+  maxLife: number;
+  /** Net re-arm timer / snap animation */
+  timer: number;
+  snap: number;
+  blood: number;
+}
+
+const snap = (v: number) => Math.round(v * 0.5) * 2;
+
+function mulberry(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export class Village {
+  res: Record<Res, number> = { TRE: 0, DAU: 0, SAT: 0, DUA: 0 };
+  nodes: ResNode[] = [];
+  traps: Trap[] = [];
+  buildMode = false;
+  charms: CharmId[] = [];
+  selected: BuildKind = 'RAO';
+  /** Fence orientation: false = along x, true = along y */
+  rotated = false;
+  private nextId = 1;
+
+  reset() {
+    this.res = { TRE: 4, DAU: 2, SAT: 1, DUA: 2 };
+    this.nodes = [];
+    this.traps = [];
+    this.charms = [];
+    this.buildMode = false;
+    this.selected = 'RAO';
+    this.rotated = false;
+  }
+
+  /** Scatter gatherable materials over the chapter; `free` rejects spots inside walls and houses */
+  generate(delta: DeltaWorld, seed: number, free: (x: number, y: number) => boolean) {
+    const rnd = mulberry(seed);
+    const W = delta.worldW;
+    const H = delta.worldH;
+    const v = delta.village;
+    const add = (kind: Res, x: number, y: number, max: number) =>
+      this.nodes.push({ id: this.nextId++, kind, x: snap(x), y: snap(y), left: max, max, seed: Math.floor(rnd() * 1000) });
+    const farFromOthers = (x: number, y: number, d: number) => this.nodes.every((n) => (n.x - x) ** 2 + (n.y - y) ** 2 > d * d);
+    // Coconuts lie under the palms
+    for (const p of delta.palms) {
+      if (p.kind !== 'PALM' || rnd() < 0.75) continue;
+      const x = p.x + (rnd() - 0.5) * 30;
+      const y = p.y + 14;
+      if (free(x, y)) add('DUA', x, y, 2);
+    }
+    const scatter = (kind: Res, count: number, lo: number, hi: number, max: number, minVillage: number) => {
+      let tries = 0;
+      let made = 0;
+      while (made < count && tries++ < 3000) {
+        const x = 120 + rnd() * (W - 240);
+        const y = 200 + rnd() * (H - 300);
+        const e = delta.elevationAt(x, y);
+        if (e < lo || e > hi) continue;
+        if (Math.hypot(x - v.x, y - v.y) < minVillage) continue;
+        if (!free(x, y) || !farFromOthers(x, y, 110)) continue;
+        add(kind, x, y, max);
+        made++;
+      }
+    };
+    scatter('TRE', 11, 0.56, 2, 3, 160); // bamboo clumps on high ground
+    scatter('DAU', 6, 0.44, 0.56, 2, 140); // oil drums washed up along the banks
+    scatter('SAT', 8, 0.14, 0.32, 2, 0); // scrap on the mud flats: only reachable at low tide
+  }
+
+  /** Dawn: picked-over spots fill up again */
+  regrow() {
+    for (const n of this.nodes) n.left = n.max;
+  }
+
+  nearestNode(x: number, y: number, r: number, usable: (n: ResNode) => boolean): ResNode | null {
+    let best: ResNode | null = null;
+    let bestD = r * r;
+    for (const n of this.nodes) {
+      if (n.left <= 0 || !usable(n)) continue;
+      const d = (n.x - x) ** 2 + (n.y - y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = n;
+      }
+    }
+    return best;
+  }
+
+  /** Take from a node; returns how much was gathered */
+  harvest(n: ResNode): number {
+    if (n.left <= 0) return 0;
+    n.left--;
+    const amount = n.kind === 'TRE' ? 2 : 1;
+    this.res[n.kind] += amount;
+    return amount;
+  }
+
+  canAfford(k: BuildKind): boolean {
+    const c = BLUEPRINTS[k].cost;
+    return RES_ORDER.every((r) => this.res[r] >= (c[r] ?? 0));
+  }
+
+  pay(k: BuildKind) {
+    const c = BLUEPRINTS[k].cost;
+    for (const r of RES_ORDER) this.res[r] -= c[r] ?? 0;
+  }
+
+  addTrap(kind: Trap['kind'], x: number, y: number): Trap {
+    const life = kind === 'CHONG' ? 22 : kind === 'LUOI' ? 3 : kind === 'LU_DAU' ? 600 : kind === 'BU_NHIN' ? 140 : 1e9;
+    const t: Trap = { id: this.nextId++, kind, x: snap(x), y: snap(y), life, maxLife: life, timer: 0, snap: 0, blood: 0 };
+    this.traps.push(t);
+    return t;
+  }
+
+  /** Light sources from lantern posts (for the lighting pass and the Người Chìm's fear of light) */
+  lampLights(): { x: number; y: number }[] {
+    return this.traps.filter((t) => t.kind === 'DEN').map((t) => ({ x: t.x, y: t.y - 34 }));
+  }
+
+  // ------------------------------------------------------------------ drawing (world units, 2 per virtual px)
+
+  renderNode(ctx: CanvasRenderingContext2D, n: ResNode, time: number, highlight: boolean, dry: boolean) {
+    const x = n.x;
+    const y = n.y;
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(x + rx, y + ry, w, h);
+    };
+    ctx.save();
+    if (n.left <= 0) ctx.globalAlpha = 0.45;
+    r('rgba(10, 14, 8, 0.35)', -14, -2, 28, 4);
+    switch (n.kind) {
+      case 'TRE': {
+        // Clump of bamboo: dark-outlined stalks with pale nodes, feathery leaf sprays on top
+        const stalks = n.left <= 0 ? 0 : 6;
+        for (let i = 0; i < stalks; i++) {
+          const sx = -14 + i * 5;
+          const h = 40 + ((n.seed + i * 7) % 4) * 8;
+          const lean = (i - 2.5) * 0.08;
+          const sway = Math.round(Math.sin(time * 1.3 + i + n.seed) * 1) * 2;
+          for (let k = 0; k < h; k += 2) {
+            const ox = Math.round((lean * k) / 2) * 2 + (k > h * 0.6 ? sway : 0);
+            r('#24360f', sx + ox - 2, -k - 2, 8, 2);
+            r(k % 12 === 10 ? '#d8d890' : i % 2 ? '#5e8a2a' : '#7aa83a', sx + ox, -k - 2, 4, 2);
+          }
+          const tx = sx + Math.round((lean * h) / 2) * 2 + sway;
+          for (let l = 0; l < 3; l++) {
+            const d = l % 2 ? 1 : -1;
+            r('#24360f', tx + d * (4 + l * 3) - 4, -h + l * 6 - 2, 10, 4);
+            r(l === 0 ? '#9ac84a' : '#5a9030', tx + d * (4 + l * 3) - 3, -h + l * 6 - 1, 8, 2);
+          }
+        }
+        if (n.left <= 0) for (let i = 0; i < 4; i++) {
+          r('#3a2a14', -12 + i * 7, -8, 6, 8);
+          r('#d8c48a', -11 + i * 7, -8, 4, 2);
+        }
+        break;
+      }
+      case 'DAU': {
+        // Rusted drum lying on its side, a dark slick leaking out
+        r('rgba(20, 16, 24, 0.6)', 4, 0, 18, 4);
+        r('#2a3a5a', -14, -16, 22, 16);
+        r('#3e5a86', -14, -16, 22, 4);
+        r('#8a4a22', -14, -8, 22, 2);
+        r('#a86a30', -6, -14, 4, 12);
+        r('#1a2438', 6, -16, 4, 16);
+        r('#c8c0a8', -12, -12, 4, 4);
+        break;
+      }
+      case 'SAT': {
+        // Scrap heap: bent sheet metal, a gear and pipe
+        r('#4a4a50', -14, -8, 18, 8);
+        r('#6a6a72', -12, -10, 14, 4);
+        r('#8a5a3a', 2, -12, 12, 4);
+        r('#3a3a40', 4, -8, 10, 8);
+        r('#9a9aa2', -8, -14, 8, 2);
+        r('#7a7a82', 8, -16, 6, 6);
+        r('#4a4a50', 10, -14, 2, 2);
+        break;
+      }
+      case 'DUA': {
+        // A few green and brown coconuts in the grass
+        const k = n.left;
+        if (k >= 1) {
+          r('#5a8a2a', -10, -10, 10, 10);
+          r('#7aaa3a', -10, -10, 4, 4);
+        }
+        if (k >= 2) {
+          r('#7a5a2a', 0, -8, 10, 8);
+          r('#9a7a3a', 0, -8, 4, 2);
+        }
+        if (k <= 0) r('#6a5a3a', -6, -4, 10, 4); // husks
+        break;
+      }
+    }
+    if (n.kind === 'SAT' && !dry) {
+      r('rgba(120, 170, 190, 0.5)', -16, -6, 32, 6); // under water
+    }
+    if (highlight && n.left > 0) {
+      const b = Math.floor(time * 4) % 2 ? 2 : 0;
+      ctx.fillStyle = '#fff0a0';
+      ctx.fillRect(x - 2, y - 52 - b, 4, 4);
+      ctx.fillRect(x - 6, y - 48 - b, 12, 2);
+    }
+    ctx.restore();
+  }
+
+  renderTrap(ctx: CanvasRenderingContext2D, t: Trap, time: number, night: boolean) {
+    const x = t.x;
+    const y = t.y;
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(x + rx, y + ry, w, h);
+    };
+    switch (t.kind) {
+      case 'CHONG': {
+        r('rgba(40, 26, 12, 0.6)', -22, -6, 44, 12);
+        const worn = 1 - t.life / t.maxLife;
+        for (let i = 0; i < 7; i++) {
+          const sx = -18 + i * 6;
+          const sy = (i % 2) * 4 - 2;
+          const h = Math.max(4, 14 - Math.round(worn * 8) - (i % 3) * 2);
+          r('#a88a4a', sx, sy - h, 2, h);
+          r('#d8c48a', sx, sy - h, 2, 2);
+          if (t.blood > 0 && i % 2 === 0) r('#7a1e1e', sx, sy - h + 2, 2, 4);
+        }
+        break;
+      }
+      case 'LUOI': {
+        if (t.snap > 0) {
+          // Net thrown up over the catch
+          const h = Math.round(Math.sin((1 - t.snap) * Math.PI) * 20);
+          ctx.fillStyle = 'rgba(200, 180, 130, 0.8)';
+          for (let i = -30; i <= 30; i += 6) ctx.fillRect(x + i, y - 30 - h, 2, 32);
+          for (let j = -30; j <= 2; j += 6) ctx.fillRect(x - 30, y + j - h, 62, 2);
+        } else {
+          const armed = t.timer <= 0;
+          ctx.fillStyle = armed ? 'rgba(200, 180, 130, 0.55)' : 'rgba(150, 130, 90, 0.35)';
+          for (let i = -24; i <= 24; i += 6) ctx.fillRect(x + i, y - 12, 2, 24);
+          for (let j = -12; j <= 12; j += 6) ctx.fillRect(x - 24, y + j, 50, 2);
+          r('#e8d070', -26, -14, 4, 4); // floats
+          r('#e8d070', 22, -14, 4, 4);
+          r('#e8d070', -26, 12, 4, 4);
+          r('#e8d070', 22, 12, 4, 4);
+        }
+        for (let i = 0; i < t.life; i++) r('#c8a050', -6 + i * 6, 18, 4, 2);
+        break;
+      }
+      case 'LU_DAU': {
+        // Toppled clay jar
+        r('#5a3418', -12, -14, 20, 14);
+        r('#8a5428', -12, -14, 20, 4);
+        r('#3a2210', 8, -10, 6, 8);
+        r('#a86a34', -10, -12, 4, 8);
+        break;
+      }
+      case 'HOA_DANG':
+        drawLotusLantern(ctx, x, y, time);
+        break;
+      case 'BU_NHIN': {
+        // Straw scarecrow in a torn shirt and a nón lá; it shakes while being torn at
+        const hurt = 1 - t.life / t.maxLife;
+        const sh = t.timer > 0 ? Math.round(Math.sin(time * 40) * 1) * 2 : 0;
+        r('rgba(10, 8, 4, 0.4)', -10, -2, 20, 4);
+        r('#6a4a24', -2 + sh, -40, 4, 40);
+        r('#c8a858', -16 + sh, -32, 32, 4);
+        r('#e8cc78', -18 + sh, -34, 4, 6);
+        r('#e8cc78', 14 + sh, -34, 4, 6);
+        r(hurt > 0.5 ? '#5a3a30' : '#8a3a2a', -8 + sh, -32, 16, 16);
+        r('#6a2a1e', 2 + sh, -26, 6, 10);
+        r('#e8cc78', -6 + sh, -16, 4, 6);
+        r('#d8b868', -6 + sh, -42, 12, 10);
+        r('#1a1008', -2 + sh, -38, 2, 2);
+        r('#1a1008', 2 + sh, -38, 2, 2);
+        r('#e2cf96', -12 + sh, -44, 24, 2);
+        r('#e2cf96', -8 + sh, -46, 16, 2);
+        r('#e2cf96', -4 + sh, -48, 8, 2);
+        r('#060606', -12, -54, 24, 4);
+        r('#d8a050', -12, -54, Math.round((24 * t.life) / t.maxLife / 2) * 2, 4);
+        break;
+      }
+      case 'DEN': {
+        // Bamboo pole with a red paper lantern
+        r('rgba(10, 8, 4, 0.4)', -6, -2, 12, 4);
+        r('#8a6a34', -2, -44, 4, 44);
+        r('#c8a050', -2, -44, 2, 44);
+        r('#6a4a24', -8, -46, 16, 2);
+        const sw = Math.round(Math.sin(time * 2 + t.id) * 1) * 2;
+        r('#3a2010', 4 + sw, -44, 2, 6);
+        r('#b8281e', 0 + sw, -38, 12, 14);
+        r('#e8483a', 2 + sw, -36, 4, 10);
+        r(night ? '#ffd27a' : '#d8a050', 4 + sw, -32, 4, 4);
+        r('#2a1a10', 2 + sw, -40, 8, 2);
+        r('#2a1a10', 2 + sw, -24, 8, 2);
+        break;
+      }
+    }
+  }
+
+  /** Bamboo fence for a built barricade (x, y, w, h = its collision box) */
+  static renderFence(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, hp: number) {
+    x = snap(x);
+    y = snap(y);
+    ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
+    ctx.fillRect(x, y + h - 2, w, 6);
+    if (w >= h) {
+      const top = y + h - 30;
+      for (let px = x; px < x + w; px += 6) {
+        const tip = (px >> 1) % 3 === 0 ? 4 : 0;
+        ctx.fillStyle = '#7a6a34';
+        ctx.fillRect(px, top - tip, 6, h + 30 - h + tip);
+        ctx.fillStyle = hp > 0.5 ? '#b8a05a' : '#8a7a44';
+        ctx.fillRect(px, top - tip, 4, 26 + tip);
+        ctx.fillStyle = '#d8c88a';
+        ctx.fillRect(px, top - tip, 4, 2);
+      }
+      ctx.fillStyle = '#5a4424';
+      ctx.fillRect(x - 2, top + 8, w + 4, 4);
+      ctx.fillRect(x - 2, top + 18, w + 4, 4);
+      if (hp < 0.5)
+        for (let px = x + 8; px < x + w; px += 22) {
+          ctx.fillStyle = '#3a2a14';
+          ctx.fillRect(px, top + 4, 4, 18);
+        }
+    } else {
+      for (let py = y; py < y + h; py += 8) {
+        ctx.fillStyle = '#7a6a34';
+        ctx.fillRect(x + w / 2 - 4, py - 26, 8, 28);
+        ctx.fillStyle = hp > 0.5 ? '#b8a05a' : '#8a7a44';
+        ctx.fillRect(x + w / 2 - 4, py - 26, 6, 26);
+        ctx.fillStyle = '#d8c88a';
+        ctx.fillRect(x + w / 2 - 4, py - 26, 6, 2);
+      }
+      ctx.fillStyle = '#5a4424';
+      ctx.fillRect(x + w / 2 - 6, y - 18, 12, h);
+    }
+  }
+
+  /** Fence box for a placement at (x, y) */
+  fenceBox(x: number, y: number): { x: number; y: number; w: number; h: number } {
+    return this.rotated ? { x: snap(x - 8), y: snap(y - 36), w: 16, h: 72 } : { x: snap(x - 40), y: snap(y - 8), w: 80, h: 16 };
+  }
+
+  /** Translucent preview of the selected blueprint; red when it can't go there */
+  renderGhost(ctx: CanvasRenderingContext2D, x: number, y: number, ok: boolean, time: number) {
+    ctx.save();
+    ctx.globalAlpha = 0.55 + 0.15 * Math.sin(time * 6);
+    const k = this.selected;
+    if (k === 'RAO') {
+      const b = this.fenceBox(x, y);
+      Village.renderFence(ctx, b.x, b.y, b.w, b.h, 1);
+    } else if (k === 'THAP') {
+      ctx.fillStyle = '#5a5a62';
+      ctx.fillRect(snap(x) - 12, snap(y) - 24, 24, 24);
+      ctx.fillStyle = '#8a6a34';
+      ctx.fillRect(snap(x) - 2, snap(y) - 34, 20, 6);
+    } else {
+      const fake: Trap = { id: 0, kind: k, x: snap(x), y: snap(y), life: k === 'LUOI' ? 3 : 1, maxLife: 1, timer: 0, snap: 0, blood: 0 };
+      this.renderTrap(ctx, fake, time, false);
+    }
+    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = ok ? '#8af0a0' : '#ff6a5a';
+    const n = 20;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + time;
+      ctx.fillRect(snap(x + Math.cos(a) * 30) - 1, snap(y + Math.sin(a) * 16) - 1, 2, 2);
+    }
+    ctx.restore();
+  }
+}
+
+// ------------------------------------------------------------------ small pixel icons for the HUD (8x8)
+
+const ICON_ROWS: Record<Res, string[]> = {
+  TRE: ['..g.g...', '..g.g.l.', '..y.y.g.', '..g.g.g.', '..g.y.g.', '..y.g.y.', '..g.g.g.', '..g.g.g.'],
+  DAU: ['.bbbbbb.', '.BBBBBB.', '.bbbbbb.', '.rrrrrr.', '.bbbbbb.', '.bbbbbb.', '.BBBBBB.', '........'],
+  SAT: ['.....ww.', '....wsw.', '..sss.w.', '.sssss..', 'ssrsss..', 'sssss...', '.sss....', '........'],
+  DUA: ['........', '..GGG...', '.GGLGG..', '.GGGGGG.', '.GGGGGG.', '..GGGG..', '........', '........'],
+};
+const ICON_COL: Record<string, string> = {
+  g: '#8ab448', l: '#5a8a2a', y: '#d8d07a', b: '#2a3a5a', B: '#4a6a98', r: '#a86a30',
+  s: '#7a7a82', w: '#b8b8c0', G: '#5a8a2a', L: '#9aca5a',
+};
+
+export function drawResIcon(ctx: CanvasRenderingContext2D, res: Res, x: number, y: number, px: number) {
+  const rows = ICON_ROWS[res];
+  for (let j = 0; j < 8; j++)
+    for (let i = 0; i < 8; i++) {
+      const c = rows[j][i];
+      if (c === '.') continue;
+      ctx.fillStyle = ICON_COL[c];
+      ctx.fillRect(Math.round(x + i * px), Math.round(y + j * px), Math.ceil(px), Math.ceil(px));
+    }
+}
+
+// ------------------------------------------------------------------ bùa: charms that bend the rules
+
+export type CharmId = 'DOM_DOM' | 'RANG_CA_SAU' | 'NOI_DONG' | 'VAY_CA_TRE' | 'CHUONG_DONG' | 'ONG_THOI_LUA' | 'HAT_SEN' | 'LUOI_CAU';
+
+export const CHARMS: Record<CharmId, { name: string; desc: string; color: string }> = {
+  DOM_DOM: { name: 'Lọ Đom Đóm', desc: 'Người Chìm gục xuống thả ra một đốm sáng, cả bầy quanh đó lết chậm hẳn.', color: '#d8f070' },
+  RANG_CA_SAU: { name: 'Răng Cá Sấu', desc: 'Lướt xuyên qua bầy là cắn phập mỗi con một nhát.', color: '#e8e0c8' },
+  NOI_DONG: { name: 'Nồi Đồng Của Ngoại', desc: 'Đứng dưới nước là vết thương tự lành dần.', color: '#d89a4a' },
+  VAY_CA_TRE: { name: 'Vảy Cá Trê', desc: 'Sét không giật được bạn. Bắn trúng con đứng dưới nước thì điện lan ra cả đám.', color: '#7ac8e8' },
+  CHUONG_DONG: { name: 'Chuông Đồng Miếu', desc: 'Cứ mười hai con gục, chuông tự ngân, choáng hết bầy xung quanh.', color: '#e8c04a' },
+  ONG_THOI_LUA: { name: 'Ống Thổi Lửa', desc: 'Đạn bay ngang vũng dầu là châm lửa luôn.', color: '#ff8a4a' },
+  HAT_SEN: { name: 'Hạt Sen Khô', desc: 'Thêm 30 máu tối đa. Mỗi sáng hồi đầy máu.', color: '#f0c0c8' },
+  LUOI_CAU: { name: 'Lưỡi Câu Ông Năm', desc: 'Người Chìm gục hay rớt lại tre, sắt, có khi cả trái dừa.', color: '#c8c8d0' },
+};
+export const CHARM_ORDER = Object.keys(CHARMS) as CharmId[];
+
+/** Little 6x6 glyph for a charm (HUD) */
+export function drawCharmIcon(ctx: CanvasRenderingContext2D, id: CharmId, x: number, y: number, px: number) {
+  const c = CHARMS[id].color;
+  const dark = '#2a1a0e';
+  const cells: Record<CharmId, string[]> = {
+    DOM_DOM: ['.dddd.', 'dccccd', 'dc.c.d', 'dc.c.d', 'dccccd', '.dddd.'],
+    RANG_CA_SAU: ['c.....', 'cc....', 'ccc...', '.ccc..', '..ccc.', '...ddd'],
+    NOI_DONG: ['......', 'dccccd', 'cccccc', 'cccccc', '.cccc.', '.d..d.'],
+    VAY_CA_TRE: ['..cc..', '.cddc.', 'cdccdc', 'cdccdc', '.cddc.', '..cc..'],
+    CHUONG_DONG: ['..dd..', '.cccc.', '.cccc.', 'cccccc', 'dddddd', '..cc..'],
+    ONG_THOI_LUA: ['....c.', '...cc.', '..dd..', '.dd...', 'dd....', 'd.....'],
+    HAT_SEN: ['......', '.cccc.', 'cdccdc', 'cccccc', 'cdccdc', '.cccc.'],
+    LUOI_CAU: ['..dd..', '...c..', '...c..', 'c..c..', 'cc.c..', '.ccc..'],
+  };
+  cells[id].forEach((row, j) =>
+    [...row].forEach((ch, i) => {
+      if (ch === '.') return;
+      ctx.fillStyle = ch === 'd' ? dark : c;
+      ctx.fillRect(Math.round(x + i * px), Math.round(y + j * px), Math.ceil(px), Math.ceil(px));
+    })
+  );
+}

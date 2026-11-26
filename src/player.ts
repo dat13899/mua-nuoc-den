@@ -3,8 +3,10 @@ import { WeaponType, PlayerModifiers, PerkId, MetaSaveData, OperatorConfig, Oper
 import { getOperatorById } from './operators';
 import { Bullet } from './bullet';
 import { GameAssets } from './assets';
-import { LowerBodyRig, VerletChain } from './kinematics';
-import { drawPixelLine, snapWorldPx } from './palette';
+import { renderWadeOverlay, renderSkiffHull } from './delta_render';
+import { VerletChain } from './kinematics';
+import { drawContactShadow, drawPixelLine, snapWorldPx } from './palette';
+import { FOLK_FRAME, heldGuns, GUN_ANGLES } from './sprite_gen';
 
 export class Player {
   x: number = 0;
@@ -80,6 +82,8 @@ export class Player {
   // Operator Ultimate [F]
   ultimateCooldownTimer: number = 0;
   bulletTimeTimer: number = 0;
+  /** What the player visibly carries (set by Game each frame on river maps) */
+  gear: { bamboo: boolean; oil: boolean; charms: string[] } = { bamboo: false, oil: false, charms: [] };
 
   weapons: WeaponInstance[] = [];
   currentWeaponIndex: number = 0;
@@ -240,8 +244,9 @@ export class Player {
 
     // Update 6-node Verlet scarf / fuel hose / telemetry cable from operator neck/shoulder in 3/4 view
     const facingSign = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
-    const shoulderX = this.x - facingSign * 5;
-    const shoulderY = this.y - 22;
+    // Khăn rằn tail streams from the neck knot of the folk sprite
+    const shoulderX = this.x - facingSign * 8;
+    const shoulderY = this.y + 2 - (FOLK_FRAME.h - FOLK_FRAME.neckY) * 2;
     const windX = Math.cos(this.animClock * 1.9) * 0.25 - this.velX * 0.009;
     const windY = Math.sin(this.animClock * 2.3) * 0.2 - this.velY * 0.006;
     this.verletScarf.update(shoulderX, shoulderY, this.animClock, windX, windY);
@@ -375,7 +380,7 @@ export class Player {
 
     const config = weapon.config;
     const gunOffset = config.type === WeaponType.PISTOL ? 24 : 33;
-    const gunSide = 6;
+    const gunSide = 0; // straight down the aim line, so shots go where the laser points
     const barrelX = this.x + Math.cos(this.aimAngle) * gunOffset - Math.sin(this.aimAngle) * gunSide;
     const barrelY = this.y + Math.sin(this.aimAngle) * gunOffset + Math.cos(this.aimAngle) * gunSide;
 
@@ -455,6 +460,11 @@ export class Player {
     return this.activeWeapon.startReload(this.modifiers.reloadSpeedMult);
   }
 
+  /** World units of the body under water (tidal maps) */
+  wadeDepth: number = 0;
+  /** Paddling the xuồng ba lá over deep water */
+  inSkiff: boolean = false;
+
   takeDamage(amount: number): boolean {
     if (this.isDead || this.isDashing || this.isExecuting) return false;
 
@@ -487,18 +497,8 @@ export class Player {
   render(ctx: CanvasRenderingContext2D, assets?: GameAssets) {
     if (this.isDead) return;
 
-    // Layer 0: 6-node Verlet dynamic cloth / hose / telemetry cable in world space
-    const opId = this.operator.id;
-    const scarfColor =
-      opId === 'PHANTOM'
-        ? '#c084fc'
-        : opId === 'PYRO'
-          ? '#f97316'
-          : opId === 'TECHNICIAN'
-            ? '#38bdf8'
-            : '#ff5e3a';
-    const scarfGlow = this.parryFlashTimer > 0 || this.activeWeapon.activeReloadBonus ? '#2de2e6' : this.operator.accentColor;
-    this.verletScarf.renderRibbon(ctx, opId === 'PYRO' ? 4 : 5, 2, scarfColor, scarfGlow, this.isExecuting ? 0.98 : 0.88);
+    // Layer 0: the khăn rằn tail (Verlet cloth) streaming behind the neck knot
+    this.verletScarf.renderRibbon(ctx, 3, 2, '#2a2622', '#e8e0d0', 0.95);
 
     const px = snapWorldPx(this.x);
     const py = snapWorldPx(this.y);
@@ -511,18 +511,7 @@ export class Player {
     ctx.save();
     ctx.translate(px, py);
 
-    // Ground contact shadow & 1px pixel status framing on floor
-    ctx.fillStyle = 'rgba(6, 8, 18, 0.58)';
-    ctx.fillRect(-16, -4, 32, 8);
-
-    LowerBodyRig.renderLegs(
-      ctx,
-      this.moveAngle,
-      this.isMoving || Math.hypot(this.velX, this.velY) > 28,
-      this.walkCycle,
-      '#060812',
-      this.operator.accentColor
-    );
+    if (this.wadeDepth <= 0 && !this.inSkiff) drawContactShadow(ctx, 12);
 
     if (this.parryWindowTimer > 0 || this.parryFlashTimer > 0) {
       ctx.strokeStyle = '#2de2e6';
@@ -532,28 +521,23 @@ export class Player {
       ctx.strokeStyle = '#ffb838';
       ctx.lineWidth = 2;
       ctx.strokeRect(-18, -8, 36, 14);
-    } else if (this.isOverdrive || this.bulletTimeTimer > 0) {
-      ctx.strokeStyle = this.bulletTimeTimer > 0 ? '#d96eff' : '#ffb838';
+    } else if (this.isOverdrive) {
+      ctx.strokeStyle = '#ffb838';
       ctx.lineWidth = 2;
       ctx.strokeRect(-18, -8, 36, 14);
     }
 
     const pSheet = assets?.pixelOperatorSheets[this.operator.id];
     const hasPixelSheet = Boolean(pSheet && GameAssets.isReady(pSheet.img));
-    const frameCount = pSheet?.cols ?? 8;
-    const animFrame = this.isDashing
-      ? Math.min(frameCount - 1, 2)
-      : this.isMoving
-        ? Math.floor(this.animClock * 15) % frameCount
-        : Math.floor(this.animClock * 4) % 2;
-
-    // Select nearest of 16 pre-baked pixel rotation angles (ZERO canvas rotate distortion!)
-    const normA = ((this.aimAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-    const angleIdx = Math.round((normA / (Math.PI * 2)) * 16) % 16;
+    const animFrame = this.sheetFrame(pSheet?.cols ?? 8);
+    const sprW = (pSheet?.frameW ?? 28) * 2;
+    const sprH = (pSheet?.frameH ?? 28) * 2;
 
     const drawWeapon = () => {
-      const mountX = facingLeft ? -4 : 4;
-      const mountY = -20 - bob;
+      // The front hand of the folk sprite (FOLK_FRAME.handX/handY, sheet pixels)
+      const handX = (FOLK_FRAME.handX - 1) * 2;
+      const mountX = facingLeft ? -handX : handX;
+      const mountY = 2 - (FOLK_FRAME.h - FOLK_FRAME.handY) * 2 - bob;
 
       if (!this.isDashing) {
         const lColor = this.activeWeapon.config.isRailgun
@@ -572,32 +556,66 @@ export class Player {
         );
       }
 
-      const wpSheet = assets?.pixelWeaponsRot[wType];
-      if (wpSheet && GameAssets.isReady(wpSheet.img)) {
-        const ox = snapWorldPx(mountX + Math.cos(this.aimAngle) * (rx * 0.5));
-        const oy = snapWorldPx(mountY + Math.sin(this.aimAngle) * (rx * 0.5));
-        ctx.save();
-        ctx.translate(ox, oy);
-        // 24x24 native pixels * 2 world units = exact 48x48 world units = 1:1 true pixels!
-        GameAssets.drawSheetFrame(ctx, wpSheet, angleIdx, 48, 48);
-        ctx.restore();
-      } else {
-        ctx.save();
-        ctx.translate(mountX, mountY);
-        ctx.rotate(this.aimAngle);
-        if (facingLeft) ctx.scale(1, -1);
-        this.renderWeaponModel(ctx, wType, rx);
-        ctx.restore();
+      const baked = heldGuns[wType];
+      if (baked) {
+        const idx = Math.round(((((this.aimAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2)) * GUN_ANGLES) % GUN_ANGLES;
+        const frame = (facingLeft ? baked.left : baked.right)[idx];
+        const back = rx * 0.5;
+        const gx = snapWorldPx(mountX - Math.cos(this.aimAngle) * back);
+        const gy = snapWorldPx(mountY - Math.sin(this.aimAngle) * back);
+        ctx.drawImage(frame, gx - 40, gy - 40, 80, 80);
+      } else this.renderFolkGun(ctx, wType, mountX, mountY, rx);
+
+      // Upgrade marks: brass bands along the barrel per level, a glowing muzzle at the top level
+      const lvl = this.activeWeapon.upgradeLevel;
+      if (lvl > 1) {
+        const ax = Math.cos(this.aimAngle);
+        const ay = Math.sin(this.aimAngle);
+        for (let k = 1; k < lvl; k++) {
+          ctx.fillStyle = k % 2 ? '#e8c050' : '#b88a30';
+          ctx.fillRect(snapWorldPx(mountX + ax * (6 + k * 5)) - 1, snapWorldPx(mountY + ay * (6 + k * 5)) - 1, 2, 2);
+        }
+        if (lvl >= 5 && Math.floor(this.animClock * 6) % 2) {
+          ctx.fillStyle = this.activeWeapon.config.color;
+          ctx.fillRect(snapWorldPx(mountX + ax * 26) - 1, snapWorldPx(mountY + ay * 26) - 1, 2, 2);
+        }
       }
 
       if (this.muzzleFlashTimer > 0 && wType !== WeaponType.FLAMETHROWER) {
-        const dist = wType === WeaponType.PISTOL ? 22 : 30;
-        const fx = snapWorldPx(mountX + Math.cos(this.aimAngle) * dist);
-        const fy = snapWorldPx(mountY + Math.sin(this.aimAngle) * dist);
-        ctx.fillStyle = this.activeWeapon.config.color;
-        ctx.fillRect(fx - 6, fy - 6, 12, 12);
-        ctx.fillStyle = '#fff099';
-        ctx.fillRect(fx - 2, fy - 2, 4, 4);
+        const ax = Math.cos(this.aimAngle);
+        const ay = Math.sin(this.aimAngle);
+        const dist = wType === WeaponType.PISTOL ? 16 : wType === WeaponType.MINIGUN ? 28 : 26;
+        const fx = snapWorldPx(mountX + ax * dist);
+        const fy = snapWorldPx(mountY + ay * dist);
+        const dot = (d: number, side: number, s: number, c: string) => {
+          ctx.fillStyle = c;
+          ctx.fillRect(snapWorldPx(fx + ax * d - ay * side) - s / 2, snapWorldPx(fy + ay * d + ax * side) - s / 2, s, s);
+        };
+        if (wType === WeaponType.SHOTGUN) {
+          // Wide fan of burning shot
+          for (let i = -2; i <= 2; i++) for (let d = 2; d <= 12; d += 4) dot(d, i * d * 0.35, 4, d < 6 ? '#fff6c0' : '#ffb04a');
+        } else if (wType === WeaponType.RIFLE || wType === WeaponType.MINIGUN) {
+          // Long star-shaped flash, flickering
+          const f = Math.floor(this.animClock * 40) % 2;
+          for (let d = 0; d <= 14 + f * 4; d += 2) dot(d, 0, d < 6 ? 6 : 4, d < 6 ? '#fff6c0' : '#ffcf6a');
+          dot(2, 6, 4, '#ffb04a');
+          dot(2, -6, 4, '#ffb04a');
+        } else if (wType === WeaponType.GRENADE_LAUNCHER) {
+          // A thump of grey smoke
+          dot(4, 0, 10, 'rgba(200, 196, 188, 0.7)');
+          dot(8, 3, 8, 'rgba(170, 166, 160, 0.6)');
+          dot(2, 0, 6, '#ffd27a');
+        } else if (wType === WeaponType.TESLA_CANNON) {
+          for (let i = 0; i < 4; i++) dot(2 + i * 3, (i % 2 ? 1 : -1) * 3, 2, '#bde8ff');
+          dot(0, 0, 6, '#ffffff');
+        } else if (wType === WeaponType.RAILGUN) {
+          dot(0, 0, 8, '#fff6c0');
+          dot(0, 6, 4, '#c9b27a');
+          dot(0, -6, 4, '#c9b27a');
+        } else {
+          dot(0, 0, 8, this.activeWeapon.config.color);
+          dot(2, 0, 4, '#fff099');
+        }
       }
     };
 
@@ -609,18 +627,55 @@ export class Player {
       ctx.globalAlpha = 0.45;
       ctx.translate(snapWorldPx(-this.dashDir.x * 18), snapWorldPx(-this.dashDir.y * 12));
       if (facingLeft) ctx.scale(-1, 1);
-      GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, 56, 56, 2);
+      GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, sprW, sprH, 2);
       ctx.restore();
     }
 
     if (hasPixelSheet) {
       ctx.save();
       if (facingLeft) ctx.scale(-1, 1);
-      // 28x28 native pixels * 2 world units = exact 56x56 = ZERO mixels!
-      GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, 56, 56, 2 - bob);
-      if (this.hurtFlashTimer > 0) {
-        ctx.fillStyle = 'rgba(217, 74, 56, 0.58)';
-        ctx.fillRect(-14, -48, 28, 44);
+      // Gear carried on the back reflects what you're hauling (drawn behind the body)
+      const sway = this.isMoving ? Math.round(Math.sin(this.walkCycle) * 1) * 2 : 0;
+      if (this.gear.bamboo) {
+        // Three bamboo poles slung across the back, poking out over the shoulder
+        for (let k = 0; k < 3; k++) {
+          for (let s = 0; s <= 40; s += 2) {
+            const x = -22 + k * 4 + Math.round(s * 0.4) * 2 * 0.5 * 2;
+            const y = -66 + s + sway + k * 2;
+            ctx.fillStyle = '#24360f';
+            ctx.fillRect(x - 2, y, 6, 2);
+            ctx.fillStyle = s % 12 === 10 ? '#e0e0a0' : k === 1 ? '#8ab84a' : '#6a9a32';
+            ctx.fillRect(x, y, 2, 2);
+          }
+        }
+        ctx.fillStyle = '#5a3a1e';
+        ctx.fillRect(-20, -48 + sway, 14, 2);
+      }
+      if (this.gear.oil) {
+        ctx.fillStyle = '#1a2438';
+        ctx.fillRect(-14, -26, 8, 10);
+        ctx.fillStyle = '#3e5a86';
+        ctx.fillRect(-14, -26, 8, 2);
+        ctx.fillStyle = '#8a4a22';
+        ctx.fillRect(-12, -22, 4, 2);
+      }
+      // Each sheet pixel is 2 world units = 1 virtual pixel; the walk frames carry their own bob
+      GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, sprW, sprH, 2);
+      // Charms hang from the scarf knot on a string
+      this.gear.charms.forEach((col, i) => {
+        const cx = -8 + i * 6;
+        const cy = -20 + (i % 2) * 2 + (this.isMoving ? Math.round(Math.sin(this.walkCycle + i)) * 2 : 0);
+        ctx.fillStyle = '#c8b07a';
+        ctx.fillRect(cx, cy - 4, 2, 4);
+        ctx.fillStyle = '#1a1008';
+        ctx.fillRect(cx - 2, cy, 6, 6);
+        ctx.fillStyle = col;
+        ctx.fillRect(cx, cy, 2, 4);
+        ctx.fillRect(cx - 2, cy + 2, 6, 2);
+      });
+      if (this.hurtFlashTimer > 0 && pSheet) {
+        const blink = Math.floor(this.hurtFlashTimer * 24) % 2 === 0;
+        GameAssets.drawTint(ctx, pSheet, 'white', animFrame, sprW, sprH, 2, blink ? 0.85 : 0.25);
       }
       ctx.restore();
     } else {
@@ -631,6 +686,8 @@ export class Player {
     }
 
     if (!aimingUp) drawWeapon();
+    if (this.wadeDepth > 0) renderWadeOverlay(ctx, 11, this.wadeDepth, performance.now() / 1000, 7);
+    if (this.inSkiff) renderSkiffHull(ctx, Math.cos(this.aimAngle) < 0);
 
     ctx.restore();
   }
@@ -641,75 +698,69 @@ export class Player {
     const pSheet = assets?.pixelOperatorSheets[this.operator.id];
     if (!pSheet || !GameAssets.isReady(pSheet.img)) return;
     const facingLeft = Math.cos(this.aimAngle) < 0;
-    const frameCount = pSheet.cols;
-    const animFrame = this.isDashing
-      ? Math.min(frameCount - 1, 2)
-      : this.isMoving
-        ? Math.floor(this.animClock * 15) % frameCount
-        : Math.floor(this.animClock * 4) % 2;
+    const animFrame = this.sheetFrame(pSheet.cols);
 
     ctx.save();
     ctx.translate(snapWorldPx(this.x), snapWorldPx(this.y + 4));
     ctx.scale(facingLeft ? -1 : 1, -1);
-    GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, 56, 56, 2);
+    GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, pSheet.frameW * 2, pSheet.frameH * 2, 2);
     ctx.restore();
   }
 
-  private renderWeaponModel(ctx: CanvasRenderingContext2D, wType: WeaponType, rx: number) {
-    if (wType === WeaponType.PISTOL) {
-      ctx.fillStyle = '#64748b';
-      ctx.fillRect(10 + rx, 4, 14, 4.5);
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(10 + rx, 4, 5, 4.5);
-    } else if (wType === WeaponType.SHOTGUN) {
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(4 + rx, 4, 9, 5);
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(12 + rx, 3.5, 19, 5.5);
-      ctx.fillStyle = '#ea580c';
-      ctx.fillRect(16 + rx, 4, 7, 5);
-    } else if (wType === WeaponType.RIFLE) {
-      ctx.fillStyle = '#92400e';
-      ctx.fillRect(3 + rx, 4, 8, 4.5);
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(11 + rx, 3.5, 20, 5);
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(15 + rx, 8, 5, 4);
-    } else if (wType === WeaponType.GRENADE_LAUNCHER) {
-      ctx.fillStyle = '#7f1d1d';
-      ctx.fillRect(4 + rx, 3, 9, 6);
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(12 + rx, 2.5, 18, 7.5);
-      ctx.fillStyle = '#ef4444';
-      ctx.fillRect(25 + rx, 2.5, 4, 7.5);
-    } else if (wType === WeaponType.FLAMETHROWER) {
-      ctx.fillStyle = '#c2410c';
-      ctx.fillRect(-16, -6, 7, 12);
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(8 + rx, 3, 21, 6);
-      ctx.fillStyle = '#f97316';
-      ctx.fillRect(26 + rx, 2, 6, 8);
-    } else if (wType === WeaponType.TESLA_CANNON) {
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(6 + rx, 3, 24, 6);
-      ctx.fillStyle = '#22d3ee';
-      ctx.fillRect(17 + rx, 2, 3, 8);
-      ctx.fillRect(23 + rx, 2, 3, 8);
-    } else if (wType === WeaponType.RAILGUN) {
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(4 + rx, 2.5, 28, 7);
-      ctx.fillStyle = '#e879f9';
-      ctx.fillRect(12 + rx, 4.5, 20, 3);
-    } else {
-      // Vulcan Minigun multi-barrel rotary block
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(5 + rx, 2, 13, 8);
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(18 + rx, 2.5, 16, 2);
-      ctx.fillRect(18 + rx, 5.2, 16, 2);
-      ctx.fillRect(18 + rx, 7.8, 16, 2);
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(29 + rx, 2, 3, 8.5);
+  /** Row 0 of the folk sheet is the walk cycle; row 1 holds idle breathing (0-3) and the dash lunge (4) */
+  private sheetFrame(cols: number): number {
+    if (this.isDashing) return cols + 4;
+    if (this.hurtFlashTimer > 0) return cols + 6;
+    if (this.shootAnimTimer > 0 && !this.isMoving) return cols + 5;
+    if (this.isMoving) return Math.floor(this.animClock * 15) % cols;
+    return cols + (Math.floor(this.animClock * 3) % 4);
+  }
+
+  /** Small hand-held gun drawn as pixel lines along the aim (villager scale), recoil pulls it back */
+  private renderFolkGun(ctx: CanvasRenderingContext2D, wType: WeaponType, mx: number, my: number, rx: number) {
+    const ax = Math.cos(this.aimAngle);
+    const ay = Math.sin(this.aimAngle);
+    const back = rx * 0.5;
+    const seg = (from: number, to: number, color: string, w: number) =>
+      drawPixelLine(ctx, mx + ax * (from + back), my + ay * (from + back), mx + ax * (to + back), my + ay * (to + back), color, w);
+    const WOOD = '#8a5f3a';
+    const IRON = '#3e3e46';
+    switch (wType) {
+      case WeaponType.PISTOL:
+        seg(-2, 4, WOOD, 4);
+        seg(2, 12, IRON, 2);
+        break;
+      case WeaponType.SHOTGUN:
+        seg(-8, 2, WOOD, 4);
+        seg(2, 20, IRON, 2);
+        seg(8, 14, WOOD, 4);
+        break;
+      case WeaponType.RIFLE:
+        seg(-10, 2, WOOD, 4);
+        seg(2, 24, IRON, 2);
+        break;
+      case WeaponType.GRENADE_LAUNCHER:
+        seg(-8, 2, WOOD, 4);
+        seg(2, 18, IRON, 6);
+        break;
+      case WeaponType.FLAMETHROWER:
+        seg(-6, 4, '#a8322a', 6);
+        seg(4, 20, IRON, 2);
+        seg(19, 21, '#ffb84d', 2);
+        break;
+      case WeaponType.TESLA_CANNON:
+        seg(-6, 4, WOOD, 4);
+        seg(4, 20, '#b87333', 4);
+        seg(19, 21, '#bde8ff', 2);
+        break;
+      case WeaponType.RAILGUN:
+        seg(-8, 4, WOOD, 4);
+        seg(4, 24, IRON, 2);
+        seg(22, 26, '#e8e0d0', 4);
+        break;
+      default:
+        seg(-4, 4, IRON, 6);
+        seg(4, 22, '#8a8a90', 4);
     }
   }
 }

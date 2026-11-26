@@ -1,11 +1,11 @@
-import { WeaponConfig, WeaponType } from './types';
+import { WeaponConfig, WeaponType, Infusion } from './types';
 
 export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
   [WeaponType.PISTOL]: {
     type: WeaponType.PISTOL,
-    name: 'Beretta M9',
-    shortName: 'PISTOL',
-    description: 'Súng lục tiêu chuẩn vô hạn đạn, độ chính xác cao.',
+    name: 'Súng Lục Cũ',
+    shortName: 'LỤC',
+    description: 'Cây súng lục cũ ba để lại. Không bao giờ hết đạn, bắn chắc tay.',
     cost: 0,
     ammoPackCost: 0,
     ammoPackAmount: 999,
@@ -22,9 +22,9 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
   },
   [WeaponType.SHOTGUN]: {
     type: WeaponType.SHOTGUN,
-    name: 'Remington 870',
-    shortName: 'SHOTGUN',
-    description: 'Bắn chùm 7 viên xòe rộng, đẩy lùi mạnh bầy zombie áp sát.',
+    name: 'Súng Hoa Cải',
+    shortName: 'HOA CẢI',
+    description: 'Một phát xòe bảy viên, hất văng cả đám đang áp sát.',
     cost: 150,
     ammoPackCost: 45,
     ammoPackAmount: 24,
@@ -41,9 +41,9 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
   },
   [WeaponType.RIFLE]: {
     type: WeaponType.RIFLE,
-    name: 'AK-47 Tactical',
-    shortName: 'AK-47',
-    description: 'Súng trường tự động tốc độ cao, đa dụng mọi cự ly.',
+    name: 'Súng Trường',
+    shortName: 'TRƯỜNG',
+    description: 'Súng trường bắn liên thanh, gần xa gì cũng dùng được.',
     cost: 270,
     ammoPackCost: 60,
     ammoPackAmount: 90,
@@ -60,9 +60,9 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
   },
   [WeaponType.GRENADE_LAUNCHER]: {
     type: WeaponType.GRENADE_LAUNCHER,
-    name: 'M79 Thumper',
+    name: 'Súng Phóng Lựu M79',
     shortName: 'M79',
-    description: 'Phóng lựu đạn nổ AOE cực mạnh, để lại vùng lửa thiêu đốt.',
+    description: 'Câu lựu đạn nổ trùm cả một khoảng, để lại lửa cháy âm ỉ.',
     cost: 400,
     ammoPackCost: 85,
     ammoPackAmount: 6,
@@ -80,9 +80,9 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
   },
   [WeaponType.FLAMETHROWER]: {
     type: WeaponType.FLAMETHROWER,
-    name: 'Hellfire Flamer',
-    shortName: 'FLAMER',
-    description: 'Phun biển lửa xuyên đám đông tại các cửa hẹp và đốt cháy liên tục.',
+    name: 'Ống Phun Dầu',
+    shortName: 'PHUN DẦU',
+    description: 'Phun dầu cháy thành bức tường lửa, chặn đứng mọi lối hẹp.',
     cost: 340,
     ammoPackCost: 70,
     ammoPackAmount: 100,
@@ -100,9 +100,9 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
   },
   [WeaponType.TESLA_CANNON]: {
     type: WeaponType.TESLA_CANNON,
-    name: 'Tesla Arc Cannon',
-    shortName: 'TESLA',
-    description: 'Tia sét nhảy chuỗi tới 3 mục tiêu lân cận (+45% DMG trong bùn).',
+    name: 'Súng Sét Ông Ba',
+    shortName: 'SÉT',
+    description: 'Tia sét nhảy qua ba con đứng gần nhau. Con nào đứng dưới bùn nước thì giật càng mạnh.',
     cost: 480,
     ammoPackCost: 90,
     ammoPackAmount: 30,
@@ -120,9 +120,9 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
   },
   [WeaponType.RAILGUN]: {
     type: WeaponType.RAILGUN,
-    name: 'Hyperion Railgun',
-    shortName: 'RAILGUN',
-    description: 'Bắn tia plasma tức thời xuyên thủng toàn bộ zombie trên đường thẳng!',
+    name: 'Súng Bắn Cá',
+    shortName: 'BẮN CÁ',
+    description: 'Phóng mũi lao xuyên một đường thẳng, con nào đứng trên đường cũng dính.',
     cost: 620,
     ammoPackCost: 110,
     ammoPackAmount: 14,
@@ -140,9 +140,9 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
   },
   [WeaponType.MINIGUN]: {
     type: WeaponType.MINIGUN,
-    name: 'Vulcan Minigun',
-    shortName: 'MINIGUN',
-    description: 'Súng 6 nòng 22 phát/giây, bão đạn nghiền nát cả làn sóng zombie.',
+    name: 'Súng Máy Ghe Tuần',
+    shortName: 'SÚNG MÁY',
+    description: 'Sáu nòng quay tít, hai mươi hai phát mỗi giây, cày nát cả một đợt.',
     cost: 740,
     ammoPackCost: 120,
     ammoPackAmount: 200,
@@ -164,6 +164,8 @@ export class WeaponInstance {
   currentAmmo: number;
   reserveAmmo: number;
   isUnlocked: boolean = false;
+  /** Element fused in at the workbench (Bến Đầu Nguồn); every bullet carries it */
+  infusion: Infusion | null = null;
   upgradeLevel: number = 1;
   readonly maxUpgradeLevel: number = 5;
 

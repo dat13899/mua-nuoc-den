@@ -1,0 +1,955 @@
+// Character sprite sheets drawn in code for Mùa Nước Đen: the river folk you play and the Người Chìm.
+// Every frame is painted into a small pixel buffer, then finished with a top-left rim light, a soft
+// underside shade and a coloured dark outline (selout), so flat shapes read as lit, rounded figures.
+// Emissive bits (eyes, drips, embers) go through `fx` and skip the outline.
+
+import type { SpriteSheetMeta } from './assets';
+import { OperatorId, ZombieType } from './types';
+
+type Plot = (x: number, y: number, w: number, h: number, c: string) => void;
+type Col = string | number;
+
+// ------------------------------------------------------------------ pixel kit
+
+const hexCache = new Map<string, number>();
+function val(c: Col): number {
+  if (typeof c === 'number') return c;
+  let v = hexCache.get(c);
+  if (v === undefined) {
+    const n = parseInt(c.slice(1, 7), 16);
+    v = ((0xff << 24) | ((n & 0xff) << 16) | (n & 0xff00) | ((n >> 16) & 0xff)) >>> 0;
+    hexCache.set(c, v);
+  }
+  return v;
+}
+
+/** Scale a colour's brightness (blue adds a cool shift for outlines) */
+function sh(c: Col, f: number, blue = 0): number {
+  const v = val(c);
+  const r = Math.min(255, Math.round((v & 0xff) * f));
+  const g = Math.min(255, Math.round(((v >> 8) & 0xff) * f));
+  const b = Math.min(255, Math.round(((v >> 16) & 0xff) * f + blue));
+  return ((0xff << 24) | (b << 16) | (g << 8) | r) >>> 0;
+}
+
+class Pix {
+  readonly buf: Uint32Array;
+  private glow: [number, number, number, number, number][] = [];
+  constructor(
+    readonly w: number,
+    readonly h: number
+  ) {
+    this.buf = new Uint32Array(w * h);
+  }
+  rect(x: number, y: number, w: number, h: number, c: Col) {
+    const v = val(c);
+    x = Math.round(x);
+    y = Math.round(y);
+    for (let yy = Math.max(0, y); yy < Math.min(this.h, y + h); yy++)
+      for (let xx = Math.max(0, x); xx < Math.min(this.w, x + w); xx++) this.buf[yy * this.w + xx] = v;
+  }
+  px(x: number, y: number, c: Col) {
+    this.rect(x, y, 1, 1, c);
+  }
+  clear(x: number, y: number) {
+    x = Math.round(x);
+    y = Math.round(y);
+    if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.buf[y * this.w + x] = 0;
+  }
+  ellipse(cx: number, cy: number, rx: number, ry: number, c: Col) {
+    for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++)
+      for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+        const dx = (x - cx) / (rx + 0.35);
+        const dy = (y - cy) / (ry + 0.35);
+        if (dx * dx + dy * dy <= 1) this.px(x, y, c);
+      }
+  }
+  line(x0: number, y0: number, x1: number, y1: number, c: Col, t = 1) {
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    const o = Math.floor((t - 1) / 2);
+    for (let i = 0; i <= n; i++) this.rect(Math.round(x0 + ((x1 - x0) * i) / n) - o, Math.round(y0 + ((y1 - y0) * i) / n) - o, t, t, c);
+  }
+  /** Emissive pixels painted after the outline pass */
+  fx(x: number, y: number, w: number, h: number, c: Col) {
+    this.glow.push([Math.round(x), Math.round(y), w, h, val(c)]);
+  }
+  finish() {
+    const { w, h } = this;
+    const src = this.buf.slice();
+    const out = this.buf;
+    const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : src[y * w + x]);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const c = src[y * w + x];
+        if (c) {
+          if (!at(x, y - 1)) out[y * w + x] = sh(c, 1.2);
+          else if (!at(x - 1, y)) out[y * w + x] = sh(c, 1.08);
+          else if (!at(x, y + 1) || !at(x + 1, y)) out[y * w + x] = sh(c, 0.84);
+        } else {
+          const n = at(x, y + 1) || at(x, y - 1) || at(x - 1, y) || at(x + 1, y);
+          if (n) out[y * w + x] = sh(n, 0.28, 12);
+        }
+      }
+    for (const [x, y, ww, hh, v] of this.glow)
+      for (let yy = Math.max(0, y); yy < Math.min(h, y + hh); yy++)
+        for (let xx = Math.max(0, x); xx < Math.min(w, x + ww); xx++) out[yy * w + xx] = v;
+  }
+}
+
+function makeSheet(fw: number, fh: number, cols: number, rows: number, draw: (g: Pix, f: number, row: number) => void): SpriteSheetMeta {
+  const canvas = document.createElement('canvas');
+  canvas.width = fw * cols;
+  canvas.height = fh * rows;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    for (let row = 0; row < rows; row++)
+      for (let f = 0; f < cols; f++) {
+        const g = new Pix(fw, fh);
+        draw(g, f, row);
+        g.finish();
+        ctx.putImageData(new ImageData(new Uint8ClampedArray(g.buf.buffer as ArrayBuffer), fw, fh), f * fw, row * fh);
+      }
+  }
+  const tints: SpriteSheetMeta['tints'] = {};
+  for (const [k, c] of [
+    ['white', '#fff6e0'],
+    ['ice', '#8fe8f4'],
+    ['fire', '#ff8a3a'],
+  ] as const) {
+    const t = document.createElement('canvas');
+    t.width = canvas.width;
+    t.height = canvas.height;
+    const tctx = t.getContext('2d');
+    if (!tctx) continue;
+    tctx.drawImage(canvas, 0, 0);
+    tctx.globalCompositeOperation = 'source-in';
+    tctx.fillStyle = c;
+    tctx.fillRect(0, 0, t.width, t.height);
+    tints[k] = t;
+  }
+  return { img: canvas, frameW: fw, frameH: fh, cols, rows, tints };
+}
+
+// ------------------------------------------------------------------ river folk (player operators)
+
+interface FolkStyle {
+  shirt: string;
+  pants: string;
+  skin: string;
+  hat: 'NON_LA' | 'BANDANA' | 'TURBAN' | 'HOOD';
+  hatColor: string;
+}
+
+const FOLK: Record<OperatorId, FolkStyle> = {
+  VANGUARD: { shirt: '#3d5488', pants: '#26221e', skin: '#c98e5c', hat: 'NON_LA', hatColor: '#e2cf96' },
+  TECHNICIAN: { shirt: '#86643e', pants: '#2a2620', skin: '#d29a68', hat: 'BANDANA', hatColor: '#3a6a5a' },
+  PYRO: { shirt: '#8e322b', pants: '#26221e', skin: '#e0ad80', hat: 'TURBAN', hatColor: '#c9443a' },
+  PHANTOM: { shirt: '#2e2c36', pants: '#18171c', skin: '#c99468', hat: 'HOOD', hatColor: '#363440' },
+};
+
+/**
+ * Folk frame size and where the front hand / neck sit (sheet pixels). Villager scale: about
+ * 22 pixels from hat to heel. player.ts mounts the weapon at the hand and the scarf at the neck.
+ */
+export const FOLK_FRAME = { w: 20, h: 26, handX: 6, handY: 13, neckY: 9 };
+const CX = 9;
+const FOOT = 23;
+const HAIR = '#1c1612';
+const KHAN_L = '#ece4d2';
+const KHAN_D = '#262422';
+
+interface Pose {
+  a: number;
+  aLift: number;
+  b: number;
+  bLift: number;
+  bob: number;
+  swing: number;
+  blink: boolean;
+  flap: number;
+  dash: boolean;
+  /** Body shifted back (recoil) or forward */
+  lean?: number;
+  hurt?: boolean;
+}
+
+function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
+  const cx = CX + (p.lean ?? 0);
+  const skin = val(s.skin);
+  const skinD = sh(skin, 0.78);
+  const shirtD = sh(s.shirt, 0.7);
+  const shirtL = sh(s.shirt, 1.22);
+  const by = 10 + p.bob; // shoulders
+  const hy = by - 6; // top of the head
+
+  if (s.hat === 'TURBAN') {
+    for (let i = 0; i < 6; i++) g.px(cx - 3 - (i > 3 ? p.flap : 0), hy + 4 + i, i % 2 ? HAIR : '#2e241c'); // braid
+  }
+  if (s.hat === 'HOOD') g.rect(cx - 4 - p.flap, by, 3, 6 - p.flap, sh(s.hatColor, 0.8)); // cape
+
+  // Wide black trousers and bare feet
+  const leg = (dx: number, lift: number, back: boolean) => {
+    const x = cx - 2 + dx + (back ? -1 : 1);
+    const top = by + 6;
+    const bot = FOOT - lift;
+    const c = back ? sh(s.pants, 0.78) : val(s.pants);
+    g.rect(x, top, 3, bot - top, c);
+    if (!back) g.px(x + 1, top + 1, sh(s.pants, 1.6));
+    g.rect(x, bot - 2, 3, 1, back ? sh(s.pants, 1.1) : sh(s.pants, 1.9)); // rolled cuff
+    g.rect(x, bot, 3, 1, back ? sh(skin, 0.62) : skinD);
+    g.px(x + 1, bot, '#3a2a1a'); // sandal strap
+  };
+  leg(p.b, p.bLift, true);
+  g.rect(cx - 4 + p.swing, by + 1, 2, 4, shirtD); // back arm
+  g.px(cx - 4 + p.swing, by + 5, skinD);
+  leg(p.a, p.aLift, false);
+
+  // Áo bà ba
+  for (let r = 0; r < 7; r++) {
+    const flare = r >= 5 ? 1 : 0;
+    const x0 = cx - 3 - flare;
+    const wd = 7 + flare * 2;
+    g.rect(x0, by + r, wd, 1, s.shirt);
+    g.px(x0, by + r, shirtL);
+    g.rect(x0 + wd - 2, by + r, 2, 1, shirtD);
+  }
+  g.rect(cx + 1, by + 1, 1, 6, shirtD); // placket
+  g.px(cx + 1, by + 3, '#e8dfc8');
+  // Red-brown sash knotted at the hip, its tail swinging; a fold shadow on the shirt
+  g.rect(cx - 3, by + 6, 7, 1, '#8a3a26');
+  g.px(cx - 3, by + 6, '#b0503a');
+  g.rect(cx - 4 - p.flap, by + 7, 1, 2, '#8a3a26');
+  g.px(cx - 2, by + 3, shirtD);
+
+  // Khăn rằn knotted at the neck
+  for (let i = 0; i < 6; i++) g.px(cx - 3 + i, by - 1, (i + p.flap) % 2 ? KHAN_L : KHAN_D);
+  g.px(cx + 3, by, KHAN_D);
+  g.px(cx + 3 + p.flap, by + 1, KHAN_L);
+
+  // Head
+  g.rect(cx - 2, hy, 5, 5, skin);
+  g.rect(cx - 2, hy, 2, 4, HAIR);
+  g.rect(cx - 1, hy, 3, 1, HAIR);
+  g.px(cx + 3, hy + 2, skin); // nose
+  g.px(cx + 1, hy + 2, p.blink || p.hurt ? skinD : '#16100c');
+  if (p.hurt) {
+    g.px(cx + 2, hy + 3, '#5a1a14');
+    g.px(cx + 1, hy + 1, '#16100c');
+  }
+  g.rect(cx - 1, hy + 4, 4, 1, skinD);
+
+  switch (s.hat) {
+    case 'NON_LA': {
+      const hw = [0, 1, 2, 4, 5];
+      for (let i = 0; i < 5; i++) {
+        const y = hy - 3 + i;
+        const x0 = cx - hw[i];
+        const wd = hw[i] * 2 + 1;
+        g.rect(x0, y, wd, 1, sh(s.hatColor, i % 2 ? 0.93 : 1));
+        g.rect(x0, y, Math.ceil(wd * 0.35), 1, sh(s.hatColor, 1.1));
+        g.rect(x0 + wd - Math.ceil(wd * 0.3), y, Math.ceil(wd * 0.3), 1, sh(s.hatColor, 0.74));
+      }
+      g.rect(cx - 3, hy + 2, 7, 1, '#7c6438');
+      break;
+    }
+    case 'BANDANA':
+      g.rect(cx - 2, hy - 1, 5, 2, s.hatColor);
+      g.px(cx - 3, hy, sh(s.hatColor, 0.8));
+      g.px(cx - 4 - p.flap, hy + 1, sh(s.hatColor, 0.8));
+      g.rect(cx, hy - 2, 3, 1, '#8a6a3a'); // goggles
+      g.px(cx + 1, hy - 2, '#9ad0e0');
+      break;
+    case 'TURBAN':
+      g.rect(cx - 3, hy - 2, 7, 3, s.hatColor);
+      g.px(cx - 1, hy - 1, sh(s.hatColor, 0.72));
+      g.px(cx + 2, hy - 1, sh(s.hatColor, 0.72));
+      g.rect(cx - 2, hy - 2, 5, 1, sh(s.hatColor, 1.25));
+      break;
+    case 'HOOD':
+      g.rect(cx - 3, hy - 1, 7, 2, s.hatColor);
+      g.rect(cx - 3, hy + 1, 3, 5, s.hatColor);
+      g.rect(cx, hy + 1, 3, 2, sh(skin, 0.62));
+      g.rect(cx, hy + 3, 4, 2, '#22202a'); // mask
+      g.fx(cx + 1, hy + 2, 1, 1, '#b8f0c4');
+      break;
+  }
+
+  // Front arm out to the weapon
+  if (p.dash) {
+    g.rect(cx - 1, by + 1, 2, 4, s.shirt);
+    g.px(cx - 2, by + 5, skin);
+  } else {
+    g.rect(cx + 1, by + 1, 2, 3, s.shirt);
+    g.rect(cx + 2, by + 3, 3, 2, s.shirt);
+    g.rect(cx + 2, by + 4, 3, 1, shirtD);
+    g.rect(cx + 5, by + 3, 2, 2, skin);
+  }
+}
+
+/** Portrait data URLs (head and shoulders of the idle frame), filled by buildFolkSheets for the menus and HUD */
+export const folkPortraits: Partial<Record<OperatorId, string>> = {};
+
+/**
+ * 32x38 frames. Row 0: 8-frame walk. Row 1: frames 0-3 idle breathing (blink on 3), 4 dash lunge.
+ * Feet rest on row 35, facing right.
+ */
+function folkSheet(style: FolkStyle): SpriteSheetMeta {
+  return makeSheet(FOLK_FRAME.w, FOLK_FRAME.h, 8, 2, (g, f, row) => {
+    if (row === 0) {
+      const ph = (f / 8) * Math.PI * 2;
+      const s = Math.sin(ph);
+      const c = Math.cos(ph);
+      drawFolk(g, style, {
+        a: Math.round(s * 2),
+        aLift: c > 0.4 ? 1 : 0,
+        b: Math.round(-s * 2),
+        bLift: c < -0.4 ? 1 : 0,
+        bob: Math.abs(s) > 0.9 ? 1 : 0,
+        swing: Math.round(s * 1.5),
+        blink: false,
+        flap: f % 4 < 2 ? 0 : 1,
+        dash: false,
+      });
+    } else if (f === 4) {
+      drawFolk(g, style, { a: 3, aLift: 1, b: -3, bLift: 0, bob: 1, swing: -1, blink: false, flap: 1, dash: true });
+    } else if (f === 5) {
+      // Shooting: braced stance, shoulders kicked back by the recoil
+      drawFolk(g, style, { a: 2, aLift: 0, b: -2, bLift: 0, bob: 0, swing: -1, blink: false, flap: 1, dash: false, lean: -1 });
+    } else if (f === 6) {
+      // Hit: knocked back, wincing
+      drawFolk(g, style, { a: -1, aLift: 1, b: -2, bLift: 0, bob: 1, swing: 2, blink: false, flap: 0, dash: false, lean: -1, hurt: true });
+    } else {
+      const i = f % 4;
+      drawFolk(g, style, { a: 1, aLift: 0, b: -1, bLift: 0, bob: i >= 2 ? 1 : 0, swing: 0, blink: f === 3, flap: i % 2, dash: false });
+    }
+  });
+}
+
+export function buildFolkSheets(): Record<OperatorId, SpriteSheetMeta> {
+  const sheets = {} as Record<OperatorId, SpriteSheetMeta>;
+  for (const id of Object.keys(FOLK) as OperatorId[]) {
+    sheets[id] = folkSheet(FOLK[id]);
+    const pc = document.createElement('canvas');
+    pc.width = 16;
+    pc.height = 16;
+    const pctx = pc.getContext('2d');
+    if (pctx) {
+      pctx.fillStyle = '#6f9a4a';
+      pctx.fillRect(0, 0, 16, 16);
+      pctx.drawImage(sheets[id].img, 2, FOLK_FRAME.h, 16, 16, 0, 1, 16, 16);
+      folkPortraits[id] = pc.toDataURL();
+    }
+  }
+  return sheets;
+}
+
+// ------------------------------------------------------------------ Người Chìm (the drowned)
+
+const F = '#8ea592';
+const FL = '#a9bea8';
+const FD = '#64796a';
+const FDD = '#4a5c50';
+const WEED = '#3f6a34';
+const WEED_L = '#5f8e40';
+const EYE = '#e4fff0';
+const DRIP = '#a8d4dc';
+const MAW = '#2a1418';
+const HAIR_WET = '#1a2220';
+const HAIR_WET_L = '#2c3a34';
+const TOOTH = '#d8d0b0';
+
+interface DrownedOpts {
+  w: number;
+  h: number;
+  torsoW: number;
+  torsoH: number;
+  legH: number;
+  head: number;
+  lean: number;
+  stride: number;
+  reach: number;
+  cloth: string;
+  bloat?: number;
+  belly?: boolean;
+  net?: boolean;
+}
+
+/** Upright drowned villager, 6-frame shamble: hunched, one arm reaching, rotted clothes, river weed for hair */
+function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
+  const ph = (f / 6) * Math.PI * 2;
+  const cx = Math.floor(o.w / 2) - 1;
+  const foot = o.h - 3;
+  const bob = Math.abs(Math.sin(ph)) > 0.85 ? 1 : 0;
+  const hip = foot - o.legH + bob;
+  const top = hip - o.torsoH + 1;
+  const bloat = o.bloat ?? 0;
+  const clothD = sh(o.cloth, 0.68);
+  const clothL = sh(o.cloth, 1.2);
+  const lw = 3 + (bloat > 2 ? 2 : 0);
+
+  const leg = (back: boolean) => {
+    const sgn = back ? -1 : 1;
+    const dx = Math.round(Math.sin(ph) * o.stride * sgn);
+    const lift = Math.cos(ph) * sgn > 0.5 ? 1 : 0;
+    const lx = cx - 2 + dx + (back ? -1 : 1);
+    g.rect(lx, hip, lw, foot - hip - lift, back ? FDD : FD);
+    const rag = Math.round(o.legH * 0.5);
+    g.rect(lx, hip, lw, rag, back ? sh(clothD, 0.8) : clothD);
+    g.px(lx + ((f + (back ? 1 : 0)) % lw), hip + rag, clothD);
+    g.rect(lx, foot - 1 - lift, lw + 1, 2, back ? sh(FDD, 0.85) : FDD);
+  };
+  leg(true);
+
+  // Back arm dangles and sways
+  const swing = Math.round(Math.sin(ph + 1) * 1.5);
+  const shoulderL = cx - (o.torsoW >> 1) + o.lean;
+  const armLen = Math.round(o.torsoH * 0.85);
+  g.rect(shoulderL - 1 + swing, top + 2, 2 + (bloat > 2 ? 1 : 0), armLen, FDD);
+  g.rect(shoulderL - 1 + swing, top + 2 + armLen, 2, 2, sh(FDD, 0.85));
+
+  leg(false);
+
+  // Torso, sheared forward into a hunch, bulging when bloated
+  let hemX = 0;
+  let hemW = 0;
+  for (let r = 0; r < o.torsoH; r++) {
+    const shift = Math.round(o.lean * (1 - r / o.torsoH));
+    const bulge = bloat ? Math.round(bloat * Math.sin((Math.PI * (r + 1)) / (o.torsoH + 1))) : 0;
+    const x0 = cx - (o.torsoW >> 1) + shift - bulge;
+    const wd = o.torsoW + bulge * 2;
+    const skinRow = r < 2;
+    g.rect(x0, top + r, wd, 1, skinRow ? F : o.cloth);
+    g.px(x0, top + r, skinRow ? FL : clothL);
+    g.rect(x0 + wd - Math.ceil(wd * 0.3), top + r, Math.ceil(wd * 0.3), 1, skinRow ? FD : clothD);
+    if (!skinRow && (r * 7 + x0 * 3) % 5 === 0) g.rect(x0 + 2 + (r % 3), top + r, 2, 1, FD); // tears show skin
+    if (o.net)
+      for (let i = 0; i < wd; i++) {
+        const xx = x0 + i;
+        if ((xx + r) % 4 === 0 || (xx - r + 400) % 4 === 0) g.px(xx, top + r, '#3a3426');
+      }
+    hemX = x0;
+    hemW = wd;
+  }
+  for (let i = 0; i < hemW; i++) if ((i * 3 + f) % 4 === 0) g.rect(hemX + i, top + o.torsoH, 1, 1 + (i % 2), clothD); // hanging threads
+  if (o.net)
+    for (const [bx, by] of [
+      [2, 3],
+      [5, 6],
+      [1, 8],
+    ])
+      g.px(cx - 4 + bx, top + by, '#d8d0b8'); // barnacles
+  if (o.belly) {
+    const ey = top + Math.round(o.torsoH * 0.6);
+    g.ellipse(cx + 1, ey, (o.torsoW >> 1) + bloat - 2, Math.round(o.torsoH * 0.34), '#b6c47a');
+    g.rect(cx - 2, ey + 2, 7, 1, '#8e9c5a');
+    g.px(cx - 1, ey - 1, '#6a5a78');
+    g.px(cx + 3, ey, '#6a5a78');
+    g.fx(cx - 1 + (f % 3), ey - (f % 2), 2, 2, '#eaff9a');
+    g.fx(cx + 3, ey + 1 - ((f >> 1) % 2), 1, 1, '#f4ffc0');
+  }
+
+  // Head sunk forward between the shoulders
+  const hcx = cx + (o.torsoW >> 1) - 1 + o.lean;
+  const hcy = top - o.head + 2;
+  g.ellipse(hcx, hcy, o.head, o.head + 0.5, F);
+  g.rect(hcx - 1, hcy + o.head - 1, o.head + 1, 2, FD);
+  g.rect(hcx + 1, hcy - 1, 3, 2, FDD); // sunken sockets
+  g.rect(hcx + o.head - 2, hcy + 1, 3, 2 + (f % 3 === 0 ? 1 : 0), MAW);
+  g.px(hcx + o.head - 1, hcy + 1, TOOTH);
+  // Wet black hair plastered to the skull, hanging in strands past the shoulders, tangled with river weed
+  const crown = hcy - o.head - 1;
+  const hw = Math.ceil(o.head * 2) + 1;
+  for (let k = 0; k < hw; k++) {
+    const x = hcx - o.head - 1 + k;
+    const front = k >= hw - 3;
+    const len = front ? 2 + ((k + f) % 2) : 3 + ((k * 5 + 3) % 5) + (k < 3 ? 5 : 0);
+    const tip = (k + f) % 3 === 0 ? 1 : 0;
+    g.rect(x, crown + (front ? 1 : 0), 1, len, k % 3 === 1 ? HAIR_WET_L : HAIR_WET);
+    if (!front) g.px(x + tip, crown + len, k % 4 === 2 ? WEED_L : HAIR_WET);
+  }
+  g.rect(hcx - o.head, crown, hw - 2, 1, HAIR_WET_L); // wet sheen on the crown
+  g.px(hcx - o.head + 1, crown + 2, WEED);
+  g.px(hcx - o.head + 2, crown + 4, WEED_L);
+  g.fx(hcx + 1, hcy - 1, 1, 1, EYE);
+  g.fx(hcx + 3, hcy - 1, 1, 1, sh(EYE, 0.75));
+
+  // Front arm reaching for you, clawed fingers twitching
+  const ay = top + 3 + (f % 3 === 0 ? 1 : 0) - Math.round(o.lean / 2);
+  const ax = hcx - 1;
+  const thick = 2 + (bloat > 1 ? 1 : 0);
+  g.rect(ax, ay, o.reach, thick, F);
+  g.rect(ax, ay + thick - 1, o.reach, 1, FD);
+  g.rect(ax + o.reach, ay - 1, 2, thick + 1, FD);
+  g.px(ax + o.reach + 2, ay - 1, FDD);
+  g.px(ax + o.reach + 2, ay + 1 + (f % 2), FDD);
+
+  // Water running off
+  g.fx(hcx - o.head, hcy + ((f * 2) % 7), 1, 1, DRIP);
+  g.fx(hemX + 1, top + o.torsoH + 1 + ((f * 3) % 5), 1, 1, DRIP);
+}
+
+/**
+ * A drowned body dragging itself on all fours (spitter / stalker): hips high at the back, shoulders low,
+ * head craned up with hair hanging to the mud. `roots` grows mangrove roots through it instead of skin.
+ */
+function drawCrawler(g: Pix, o: { w: number; h: number; body: string; roots?: boolean; bile?: boolean }, f: number) {
+  const ph = (f / 6) * Math.PI * 2;
+  const foot = o.h - 3;
+  const step = Math.round(Math.sin(ph) * 2);
+  const rise = Math.abs(Math.sin(ph)) > 0.85 ? 1 : 0;
+  const hipX = Math.round(o.w * 0.3);
+  const hipY = foot - 9 + rise;
+  const shX = o.w - Math.round(o.w * 0.32);
+  const shY = foot - 7 - rise;
+  const skin = o.roots ? '#5a4a36' : F;
+  const limb = o.roots ? '#4a3a2a' : FD;
+  const limbFar = o.roots ? '#33281e' : FDD;
+  const limbs = (far: boolean) => {
+    const c = far ? limbFar : limb;
+    const s = far ? -step : step;
+    const off = far ? -2 : 0;
+    // Hind leg: thigh down and back to the knee, shin dragging flat behind
+    g.line(hipX + off, hipY + 1, hipX - 3 + off + s, foot - 1, c, 2);
+    g.line(hipX - 3 + off + s, foot - 1, hipX - 8 + off + s, foot, c, 2);
+    // Arm planted ahead, elbow bent outward
+    g.line(shX + off, shY + 1, shX + 2 + off - s, shY + 4, c, 2);
+    g.line(shX + 2 + off - s, shY + 4, shX + 4 + off - s, foot, c, 2);
+    g.rect(shX + 3 + off - s, foot - 1, 3, 2, far ? limbFar : FDD);
+  };
+  limbs(true);
+  if (o.roots)
+    for (let i = 0; i < 3; i++) g.line(hipX - 2, hipY + i, hipX - 9 - ((i + f) % 3), foot - 2 + i, '#33281e'); // trailing roots
+  // Sloping torso in rags, spine knuckles along the top
+  g.line(hipX, hipY, shX, shY, o.body, 5);
+  g.line(hipX, hipY + 2, shX, shY + 2, sh(o.body, 0.72), 2);
+  for (let i = 1; i < 6; i++) {
+    const x = Math.round(hipX + ((shX - hipX) * i) / 6);
+    const y = Math.round(hipY + ((shY - hipY) * i) / 6) - 3;
+    g.px(x, y, o.roots ? '#6a5a40' : FL);
+  }
+  if (!o.roots) {
+    g.line(hipX + 1, hipY, hipX + 6, hipY - 1, '#4a4436', 3); // torn shirt over the back
+    g.px(hipX + 3, hipY + 2, '#4a4436');
+  } else {
+    for (let i = 0; i < 3; i++) g.line(hipX + 2 + i * 4, hipY - 2, hipX + 4 + i * 4, hipY + 3, '#33281e'); // bark bands
+  }
+  limbs(false);
+  // Head craned up and forward, wet hair hanging down to the ground
+  const hx = shX + 4;
+  const hy = shY - 4 + rise;
+  g.ellipse(hx, hy, 3.5, 3.5, skin);
+  g.rect(hx, hy - 1, 3, 2, FDD);
+  for (let k = 0; k < 5; k++) {
+    const x = hx - 3 + k;
+    const len = 4 + ((k * 3 + f) % 3) + (k < 2 ? 3 : 0);
+    g.rect(x, hy - 4, 1, len, k % 2 ? HAIR_WET : HAIR_WET_L);
+  }
+  if (o.bile) {
+    g.rect(hx + 1, hy + 2, 3, 3 + (f % 2), MAW);
+    g.px(hx + 2, hy + 2, TOOTH);
+    g.fx(hx + 3, hy + 5 + (f % 3), 1, 2, '#b8e060');
+    g.fx(hx + 2, foot - 1, 2, 1, '#8ab040');
+  } else {
+    g.rect(hx + 1, hy + 2, 3, 1, MAW);
+  }
+  g.fx(hx + 1, hy - 1, 1, 1, o.roots ? '#e8d070' : EYE);
+  g.fx(hx + 3, hy - 1, 1, 1, o.roots ? '#c8a850' : sh(EYE, 0.75));
+  g.fx(hipX + 4 + ((f * 3) % 8), hipY + 4, 1, 1, DRIP);
+}
+
+/** Bà Đồng Nước: long wet hair over the face, áo dài dragging, incense raised to call the river */
+function drawSummoner(g: Pix, f: number) {
+  const sway = f % 3 === 0 ? 0 : f % 3 === 1 ? 1 : -1;
+  const robe = '#3a2a4a';
+  const robeD = '#271c34';
+  const cx = 9;
+  const foot = 25;
+  for (let r = 0; r < 9; r++) {
+    const wd = 5 + Math.floor(r / 2);
+    g.rect(cx - (wd >> 1) + (r > 6 ? sway : 0), foot - 9 + r, wd, 1, robe);
+    g.rect(cx + (wd >> 1) - 2 + (r > 6 ? sway : 0), foot - 9 + r, 2, 1, robeD);
+  }
+  g.rect(cx, foot - 9, 1, 9, '#4c3a5e');
+  g.rect(cx - 3, foot - 16, 6, 8, robe);
+  g.rect(cx + 1, foot - 16, 2, 8, robeD);
+  g.ellipse(cx, foot - 19, 2.5, 3, F);
+  g.rect(cx - 3, foot - 23, 6, 2, '#141016');
+  for (let k = 0; k < 6; k++) {
+    const len = 5 + ((k * 7) % 4) + (k > 1 && k < 4 ? 3 : 0);
+    g.rect(cx - 3 + k + (k > 3 ? sway : 0), foot - 22, 1, len, k % 2 ? '#141016' : '#221a26');
+  }
+  g.fx(cx + 1, foot - 19, 1, 1, EYE);
+  g.line(cx + 3, foot - 15, cx + 6, foot - 19 + sway, F);
+  g.rect(cx + 6, foot - 20 + sway, 2, 2, FD);
+  for (let i = 0; i < 3; i++) {
+    g.line(cx + 6 + i, foot - 21 + sway, cx + 7 + i, foot - 24 + sway, '#8a4a2a');
+    g.fx(cx + 7 + i, foot - 25 + sway, 1, 1, '#ffb84d');
+  }
+  for (let i = 0; i < 2; i++) g.fx(cx + 7 + ((i + f) % 3), foot - 27 + sway - i, 1, 1, '#bdb6c6');
+  g.rect(cx - 4, foot - 15, 1, 5, FD);
+  g.fx(cx - 4, foot - 9 + ((f * 2) % 5), 1, 1, DRIP);
+}
+
+/** Thủy Quái (76x44): a giant drowned catfish-beast on stubby legs */
+function drawTyrant(g: Pix, f: number) {
+  const ph = (f / 6) * Math.PI * 2;
+  const sway = Math.round(Math.sin(ph) * 2);
+  const open = f % 3 === 0 ? 2 : f % 3 === 1 ? 1 : 0;
+  const body = '#4e6658';
+  const bodyD = '#3a4e44';
+  const belly = '#7d8e74';
+  // Far legs
+  for (const lx of [24, 46]) g.rect(lx - sway, 31, 4, 10, bodyD);
+  // Tail fan
+  g.ellipse(9, 22 + sway, 7, 9, bodyD);
+  for (let i = -3; i <= 3; i++) g.line(14, 22, 3, 22 + sway + i * 3, '#2f4038');
+  // Body with mottled spots and pale belly
+  g.ellipse(36, 23, 26, 11, body);
+  g.ellipse(38, 29, 22, 5, belly);
+  for (let i = 0; i < 22; i++) {
+    const x = 14 + ((i * 37) % 44);
+    const y = 15 + ((i * 13) % 12);
+    if (y < 27) g.rect(x, y, 2, 1, bodyD);
+  }
+  // Dorsal spines with membrane
+  for (let x = 20; x <= 48; x += 4) {
+    g.line(x, 13, x - 2, 6 + ((x >> 2) % 2), '#2f4038');
+    g.rect(x - 2, 10, 3, 3, '#3a5246');
+  }
+  // Weed draped over the back
+  for (let i = 0; i < 6; i++) g.rect(22 + i * 5, 13, 1, 5 + (i % 3) + ((i + f) % 2), i % 2 ? WEED : WEED_L);
+  // Barnacles
+  for (const [x, y] of [
+    [30, 16],
+    [31, 17],
+    [42, 18],
+    [52, 20],
+    [53, 21],
+  ])
+    g.px(x, y, '#cfc8b0');
+  // Head and wide maw
+  g.ellipse(63, 23, 12, 9, '#566f60');
+  g.rect(56, 27, 18, 2 + open, MAW);
+  for (let x = 57; x < 73; x += 2) g.px(x, 27, TOOTH);
+  g.rect(56, 26, 18, 1, '#3e5248');
+  // Barbels sweeping down
+  g.line(73, 25, 76, 31 + sway, '#2c3a30');
+  g.line(71, 28 + open, 75, 38 - sway, '#2c3a30');
+  g.line(62, 29 + open, 60, 37 + sway, '#2c3a30');
+  // Near legs
+  for (const lx of [30, 52]) {
+    g.rect(lx + sway, 31, 5, 10, body);
+    g.rect(lx + sway - 1, 40, 7, 2, bodyD);
+  }
+  g.fx(65, 19, 2, 2, '#f0e090');
+  g.fx(66, 20, 1, 1, '#1a1410');
+  g.fx(40 + ((f * 5) % 16), 33, 1, 1, DRIP);
+  g.fx(60, 30 + open + ((f * 2) % 6), 1, 1, DRIP);
+}
+
+/** Mẹ Nước Đen (76x30): a mound of black hair and water lilies with a pale face inside */
+function drawOverlord(g: Pix, f: number) {
+  const sway = f % 3 === 0 ? 0 : f % 3 === 1 ? 1 : -1;
+  g.ellipse(38, 19, 35, 9, '#141016');
+  g.ellipse(38, 13, 22, 8, '#1a1520');
+  for (let x = 6; x < 72; x += 3) {
+    const top = 19 - Math.round(Math.sqrt(Math.max(0, 1 - ((x - 38) / 35) ** 2)) * 8);
+    g.line(x, top + 1, x + ((x + f) % 3) - 1, 27, (x >> 1) % 2 ? '#2e2636' : '#241e2c');
+  }
+  // Hair spreading over the ground at the edges
+  for (let i = 0; i < 4; i++) {
+    g.line(4, 24 + i, -2 + sway, 27 + (i % 2), '#141016');
+    g.line(72, 24 + i, 78 - sway, 27 + (i % 2), '#141016');
+  }
+  // Face, half hidden by the parting
+  g.ellipse(38, 11, 5, 6, '#c8ccc0');
+  g.rect(36, 14, 5, 3, '#a8ac9c');
+  // Hair parted in the middle and falling across both sides of the face
+  for (let i = 0; i < 4; i++) {
+    g.line(37 - i, 4, 32 - i + (i === 0 ? sway : 0), 18, i % 2 ? '#241e2c' : '#141016');
+    g.line(39 + i, 4, 44 + i - (i === 0 ? sway : 0), 18, i % 2 ? '#241e2c' : '#141016');
+  }
+  g.rect(36, 15, 5, 1 + (f % 2), '#5a1a2a');
+  g.fx(36, 10, 1, 2, EYE);
+  g.fx(40, 10, 1, 2, EYE);
+  // Lilies and pads
+  for (const [x, y] of [
+    [14, 15],
+    [26, 7],
+    [52, 8],
+    [62, 15],
+  ]) {
+    g.ellipse(x, y + 2, 3, 1.5, WEED);
+    g.rect(x - 1, y - 1, 3, 2, '#e8b8c8');
+    g.px(x, y - 2, '#f6dce4');
+    g.px(x - 2, y, '#d898ac');
+    g.px(x + 2, y, '#d898ac');
+    g.px(x, y, '#f0d060');
+  }
+  g.fx(20 + ((f * 7) % 36), 26, 1, 1, DRIP);
+}
+
+/** First-frame thumbnails of each enemy (data URLs) for the codex */
+export const drownedThumbs: Partial<Record<ZombieType, string>> = {};
+
+export function buildDrownedSheets(): { zombies: Record<ZombieType, SpriteSheetMeta>; overlord: SpriteSheetMeta } {
+  const drowned = (o: DrownedOpts) => makeSheet(o.w, o.h, 6, 1, (g, f) => drawDrowned(g, o, f));
+  const crawler = (o: { w: number; h: number; body: string; roots?: boolean; bile?: boolean }) =>
+    makeSheet(o.w, o.h, 6, 1, (g, f) => drawCrawler(g, o, f));
+  const out = {
+    zombies: {
+      [ZombieType.WALKER]: drowned({ w: 22, h: 26, torsoW: 6, torsoH: 7, legH: 7, head: 3, lean: 1, stride: 1, reach: 4, cloth: '#55553f' }),
+      [ZombieType.RUNNER]: drowned({ w: 24, h: 26, torsoW: 6, torsoH: 7, legH: 8, head: 2.5, lean: 3, stride: 2, reach: 5, cloth: '#6a3c30' }),
+      [ZombieType.TANK]: drowned({ w: 30, h: 32, torsoW: 10, torsoH: 10, legH: 8, head: 3.5, lean: 1, stride: 1, reach: 5, cloth: '#3e4a52', bloat: 3, net: true }),
+      [ZombieType.EXPLODER]: drowned({ w: 24, h: 26, torsoW: 7, torsoH: 8, legH: 6, head: 2.5, lean: 1, stride: 1, reach: 4, cloth: '#4e3c2a', bloat: 2, belly: true }),
+      [ZombieType.SPITTER]: crawler({ w: 26, h: 18, body: F, bile: true }),
+      [ZombieType.STALKER]: crawler({ w: 26, h: 17, body: '#2f4038', roots: true }),
+      [ZombieType.SUMMONER]: makeSheet(20, 28, 6, 1, (g, f) => drawSummoner(g, f)),
+      [ZombieType.BOSS]: makeSheet(76, 44, 6, 1, (g, f) => drawTyrant(g, f)),
+    },
+    overlord: makeSheet(76, 30, 6, 1, (g, f) => drawOverlord(g, f)),
+  };
+  for (const [type, sheet] of Object.entries(out.zombies) as [ZombieType, SpriteSheetMeta][]) {
+    const c = document.createElement('canvas');
+    c.width = sheet.frameW;
+    c.height = sheet.frameH;
+    c.getContext('2d')?.drawImage(sheet.img, 0, 0, sheet.frameW, sheet.frameH, 0, 0, sheet.frameW, sheet.frameH);
+    drownedThumbs[type] = c.toDataURL();
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ weapon icons (HUD, codex, armory)
+
+const WOOD = '#8a5f3a';
+const WOOD_D = '#5a3f28';
+const IRON = '#4a4a50';
+const IRON_L = '#8a8a90';
+
+/** 20x10 pixel icons for each weapon, as data URLs (filled once at startup). */
+export const weaponIcons: Partial<Record<string, string>> = {};
+
+export function buildWeaponIcons() {
+  const make = (draw: (p: Plot) => void): string => {
+    const c = document.createElement('canvas');
+    c.width = 20;
+    c.height = 10;
+    const ctx = c.getContext('2d');
+    if (!ctx) return '';
+    draw((x, y, w, h, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(x, y, w, h);
+    });
+    return c.toDataURL();
+  };
+  weaponIcons.PISTOL = make((p) => {
+    p(6, 3, 9, 2, IRON);
+    p(6, 3, 9, 1, IRON_L);
+    p(6, 5, 3, 4, WOOD);
+    p(6, 8, 3, 1, WOOD_D);
+    p(9, 5, 2, 1, IRON);
+  });
+  weaponIcons.SHOTGUN = make((p) => {
+    p(7, 3, 13, 1, IRON_L);
+    p(7, 4, 13, 1, IRON);
+    p(1, 4, 7, 2, WOOD);
+    p(0, 5, 3, 3, WOOD);
+    p(0, 7, 3, 1, WOOD_D);
+    p(9, 5, 4, 1, WOOD);
+  });
+  weaponIcons.RIFLE = make((p) => {
+    p(6, 3, 14, 1, IRON);
+    p(1, 4, 10, 2, WOOD);
+    p(0, 5, 3, 3, WOOD);
+    p(8, 2, 3, 1, IRON_L);
+    p(10, 6, 2, 2, IRON);
+  });
+  weaponIcons.GRENADE_LAUNCHER = make((p) => {
+    p(8, 2, 10, 4, IRON);
+    p(8, 2, 10, 1, IRON_L);
+    p(17, 2, 2, 4, '#2a2a2a');
+    p(1, 4, 8, 2, WOOD);
+    p(0, 5, 3, 3, WOOD);
+  });
+  weaponIcons.FLAMETHROWER = make((p) => {
+    p(1, 2, 6, 6, '#a8322a');
+    p(1, 2, 6, 1, '#d9443a');
+    p(7, 4, 10, 2, IRON);
+    p(17, 3, 2, 4, IRON_L);
+    p(19, 4, 1, 2, '#ffb84d');
+  });
+  weaponIcons.TESLA_CANNON = make((p) => {
+    p(2, 4, 8, 3, WOOD);
+    p(10, 3, 8, 4, '#b87333');
+    for (let x = 11; x < 18; x += 2) p(x, 3, 1, 4, '#8a5222');
+    p(18, 2, 1, 1, '#bde8ff');
+    p(19, 4, 1, 1, '#bde8ff');
+    p(18, 6, 1, 1, '#bde8ff');
+  });
+  weaponIcons.RAILGUN = make((p) => {
+    p(1, 4, 8, 2, WOOD);
+    p(8, 4, 10, 1, IRON);
+    p(17, 3, 3, 3, IRON_L); // harpoon head
+    p(19, 4, 1, 1, '#e8e0d0');
+    p(3, 6, 9, 1, '#c9b27a'); // rope
+  });
+  weaponIcons.MINIGUN = make((p) => {
+    p(6, 2, 12, 1, IRON_L);
+    p(6, 3, 12, 1, IRON);
+    p(6, 4, 12, 1, IRON_L);
+    p(6, 5, 12, 1, IRON);
+    p(2, 2, 5, 5, IRON);
+    p(3, 7, 2, 3, '#c9a24a'); // ammo belt
+  });
+}
+
+// ------------------------------------------------------------------ held guns, pre-rotated
+
+/**
+ * Each held gun is drawn once flat (pointing right, grip at GUN_GRIP) with outline and shading,
+ * then baked at 32 angles by nearest-neighbour rotation so it stays pixel-crisp in the hand.
+ * Index = round(angle / 2π · 32); frames are 40x40 with the grip at the centre.
+ */
+const GUN_W = 28;
+const GUN_H = 11;
+const GUN_GRIP = { x: 6, y: 6 };
+const GUN_FRAME = 40;
+export const GUN_ANGLES = 32;
+
+function drawGunFlat(g: Pix, type: string) {
+  const WOOD = '#8a5a30';
+  const WOOD_L = '#b07a44';
+  const IRON = '#45454e';
+  const IRON_L = '#8e8e98';
+  const BRASS = '#c89a3a';
+  switch (type) {
+    case 'PISTOL':
+      g.rect(4, 5, 4, 5, WOOD); // grip
+      g.px(4, 5, WOOD_L);
+      g.rect(5, 3, 11, 3, IRON); // slide
+      g.rect(5, 3, 11, 1, IRON_L);
+      g.px(15, 4, '#1a1a1e'); // muzzle
+      g.rect(8, 6, 3, 1, IRON); // trigger guard
+      g.px(13, 2, IRON_L);
+      break;
+    case 'SHOTGUN':
+      g.rect(0, 5, 8, 4, WOOD); // stock
+      g.rect(0, 5, 8, 1, WOOD_L);
+      g.rect(8, 4, 5, 3, WOOD);
+      g.rect(10, 3, 16, 2, IRON); // twin barrels
+      g.rect(10, 3, 16, 1, IRON_L);
+      g.rect(12, 5, 8, 2, WOOD_L); // fore-end
+      g.px(25, 3, '#1a1a1e');
+      g.px(25, 4, '#1a1a1e');
+      break;
+    case 'RIFLE':
+      g.rect(0, 5, 7, 3, WOOD);
+      g.rect(0, 5, 7, 1, WOOD_L);
+      g.rect(7, 4, 9, 3, IRON);
+      g.rect(7, 4, 9, 1, IRON_L);
+      g.rect(10, 7, 3, 3, IRON); // curved magazine
+      g.px(12, 9, IRON_L);
+      g.rect(16, 4, 10, 1, IRON);
+      g.rect(14, 5, 6, 1, WOOD_L); // handguard
+      g.px(25, 3, IRON_L); // front sight
+      g.rect(2, 8, 12, 1, '#6a4a2a'); // sling
+      break;
+    case 'GRENADE_LAUNCHER':
+      g.rect(0, 5, 7, 4, WOOD);
+      g.rect(0, 5, 7, 1, WOOD_L);
+      g.rect(7, 3, 15, 5, IRON);
+      g.rect(7, 3, 15, 1, IRON_L);
+      g.rect(21, 2, 2, 7, '#2a2a30'); // fat muzzle
+      g.rect(12, 8, 3, 2, IRON);
+      g.px(16, 2, BRASS);
+      break;
+    case 'FLAMETHROWER':
+      g.rect(0, 2, 6, 8, '#a8322a'); // fuel jug
+      g.rect(0, 2, 6, 1, '#d8544a');
+      g.rect(1, 4, 4, 1, '#e8c070');
+      g.rect(6, 5, 16, 2, IRON); // pipe
+      g.rect(6, 5, 16, 1, IRON_L);
+      g.rect(21, 4, 3, 4, BRASS); // nozzle
+      g.fx(24, 5, 2, 2, '#4ab0ff'); // pilot flame
+      g.fx(25, 5, 1, 1, '#ffd27a');
+      break;
+    case 'TESLA_CANNON':
+      g.rect(0, 5, 7, 3, WOOD);
+      g.rect(7, 3, 4, 6, '#2a2a30'); // battery
+      g.px(8, 3, '#d83a2a');
+      g.rect(11, 4, 12, 4, '#b87333'); // copper coil
+      for (let x = 12; x < 23; x += 2) g.rect(x, 4, 1, 4, '#7a4a1e');
+      g.rect(23, 5, 2, 2, IRON_L);
+      g.fx(25, 4, 1, 1, '#bde8ff');
+      g.fx(25, 7, 1, 1, '#bde8ff');
+      break;
+    case 'RAILGUN':
+      g.rect(0, 5, 8, 3, WOOD);
+      g.rect(0, 5, 8, 1, WOOD_L);
+      g.rect(8, 4, 14, 2, IRON);
+      g.rect(8, 4, 14, 1, IRON_L);
+      g.rect(20, 3, 6, 4, '#d8d0b8'); // harpoon head
+      g.px(26, 4, '#f0e8d0');
+      g.px(26, 5, '#f0e8d0');
+      g.rect(3, 8, 14, 1, '#c9b27a'); // rope coil
+      g.rect(4, 9, 4, 1, '#c9b27a');
+      break;
+    default: // MINIGUN
+      g.rect(1, 3, 9, 6, IRON);
+      g.rect(1, 3, 9, 1, IRON_L);
+      g.rect(10, 3, 15, 1, IRON_L); // barrel cluster
+      g.rect(10, 5, 15, 1, IRON_L);
+      g.rect(10, 7, 15, 1, IRON_L);
+      g.rect(10, 4, 15, 1, IRON);
+      g.rect(10, 6, 15, 1, IRON);
+      g.rect(14, 2, 2, 7, '#2a2a30'); // clamp
+      g.rect(3, 9, 3, 2, BRASS); // ammo belt
+      g.px(6, 10, BRASS);
+      break;
+  }
+}
+
+/** type -> 32 canvases per side: [facing right frames, facing left (mirrored) frames] */
+export const heldGuns: Record<string, { right: HTMLCanvasElement[]; left: HTMLCanvasElement[] }> = {};
+
+export function buildHeldGuns(types: string[]) {
+  for (const type of types) {
+    const g = new Pix(GUN_W, GUN_H);
+    drawGunFlat(g, type);
+    g.finish();
+    const src = g.buf;
+    const bake = (mirror: boolean): HTMLCanvasElement[] => {
+      const out: HTMLCanvasElement[] = [];
+      for (let i = 0; i < GUN_ANGLES; i++) {
+        const a = (i / GUN_ANGLES) * Math.PI * 2;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const c = document.createElement('canvas');
+        c.width = GUN_FRAME;
+        c.height = GUN_FRAME;
+        const ctx = c.getContext('2d');
+        if (ctx) {
+          const img = ctx.createImageData(GUN_FRAME, GUN_FRAME);
+          const dst = new Uint32Array(img.data.buffer);
+          const h = GUN_FRAME / 2;
+          for (let y = 0; y < GUN_FRAME; y++)
+            for (let x = 0; x < GUN_FRAME; x++) {
+              // Inverse rotate the destination pixel into the flat gun
+              const dx = x - h + 0.5;
+              const dy = y - h + 0.5;
+              const u = Math.floor(ca * dx + sa * dy + GUN_GRIP.x);
+              let v = Math.floor(-sa * dx + ca * dy + GUN_GRIP.y);
+              if (mirror) v = GUN_H - 1 - v + (2 * GUN_GRIP.y - (GUN_H - 1));
+              if (u < 0 || v < 0 || u >= GUN_W || v >= GUN_H) continue;
+              const p = src[v * GUN_W + u];
+              if (p) dst[y * GUN_FRAME + x] = p;
+            }
+          ctx.putImageData(img, 0, 0);
+        }
+        out.push(c);
+      }
+      return out;
+    };
+    heldGuns[type] = { right: bake(false), left: bake(true) };
+  }
+}

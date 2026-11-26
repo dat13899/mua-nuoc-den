@@ -1,0 +1,777 @@
+// The river world of Mùa Nước Đen (one chapter at a time, see delta_chapters.ts).
+// Owns the elevation field, the day/night tide, the procedural pixel floor & water, and the map's
+// points of interest (secrets, notes, survivors, lantern spots). All art here is generated in code.
+
+import type { MapId } from './types';
+import { CHAPTERS, hash2, valueNoise, type ChapterLayout, type PoiKind, type SurvivorRole } from './delta_chapters';
+
+export type { PoiKind } from './delta_chapters';
+
+export const DELTA_MAP: MapId = 'BEN_DAU_NGUON';
+
+export interface DeltaPoi {
+  id: string;
+  kind: PoiKind;
+  x: number;
+  y: number;
+  /** Ground elevation; the POI is only reachable/visible while the water line is below it. */
+  elev: number;
+  done: boolean;
+  /** Journal page unlocked when this POI is first used (see JOURNAL_PAGES). */
+  page?: string;
+  /** Survivor-only */
+  name?: string;
+  role?: SurvivorRole;
+}
+
+export interface JournalPage {
+  id: string;
+  title: string;
+  text: string;
+}
+
+/** Discoverable pages. Persist across runs in meta save data (knowledge is progression). */
+export const JOURNAL_PAGES: JournalPage[] = [
+  {
+    id: 'stele',
+    title: 'Bia đá đầu làng',
+    text: 'Năm ấy nước sông hóa đen. Ai ngủ quên dưới mái nhà thấp thì sáng ra chẳng thấy đâu. Đêm đêm họ trở về theo con nước — người làng gọi là Người Chìm.',
+  },
+  {
+    id: 'bottle',
+    title: 'Thư trong chai (ao sen)',
+    text: 'Ghe của ông Ba chìm giữa sông, ngay khúc quanh phía đông. Chỉ đúng giờ Ngọ, nước ròng sát đáy, mới thấy mũi ghe nhô lên. Trong khoang còn cây súng sét ông giấu.',
+  },
+  {
+    id: 'scarecrow',
+    title: 'Tờ giấy trên bù nhìn',
+    text: 'Miếu Bà ngoài cù lao giờ bị nước vây. Lúc ròng có doi cát nối vào bờ, mà ngắn lắm. Thùng nitơ ở bến đông — làm đóng băng mặt nước được đó.',
+  },
+  {
+    id: 'pier',
+    title: 'Sổ ghi chép của ông Tám',
+    text: 'Tụi nó né ánh đèn. Đèn lồng treo cao thì tụi nó bò chậm hẳn. Làng còn chỗ treo đèn quanh sân đình — có tiền mua dầu thì thắp lên.',
+  },
+  {
+    id: 'radio',
+    title: 'Mảnh giấy ghi sóng đài',
+    text: 'Đêm nào cũng nghe đài phát mấy con số: 7 · 3 · 1 · ... rồi tắt. Có người nói đó là tọa độ đầu nguồn, nơi Nước Đen bắt đầu.',
+  },
+  {
+    id: 'cache',
+    title: 'Rương dưới bùn',
+    text: 'Nước rút để lộ những gì người ta chôn vội. Thứ gì dưới bãi bùn cũng chỉ lộ ra khi nước xuống thấp — phải canh cho đúng giờ.',
+  },
+  {
+    id: 'boat',
+    title: 'Ghe ông Ba',
+    text: 'Cây súng sét vẫn khô trong khoang kín. Điện lan trong nước — đứng trên cạn mà bắn xuống sông thì cả đám dưới nước đều giật.',
+  },
+  {
+    id: 'shrine',
+    title: 'Miếu Bà cù lao',
+    text: 'Nhang còn ấm. Trên vách có khắc bản đồ con sông chảy ngược lên phía bắc, tận cùng là một vòng tròn đen. Bên dưới ghi: "Nước có nguồn".',
+  },
+  {
+    id: 'source',
+    title: 'Hộp sắt dưới cột đo nước',
+    text: 'Vạch 73. Nước chạm đúng vạch thì nắp hộp mới hở. Bên trong: cây súng bắn cá của ông Ba và tấm bản đồ vẽ tay — con sông ngược lên phía bắc, qua rừng đước, tới một vòng tròn đen ghi "Đầu Nguồn". Chương sau bắt đầu từ đó.',
+  },
+  {
+    id: 'bench',
+    title: 'Bàn thợ ông Hai',
+    text: 'Ông Hai để lại bàn thợ với một mảnh giấy: "Súng nào cũng ghép được với lửa, sét hay thuốc nổ — miễn là con có thứ đó trong tay." Đổi nguyên tố mỗi đêm thì Người Chìm không kịp quen.',
+  },
+  {
+    id: 'adapt',
+    title: 'Người Chìm biết học',
+    text: 'Đêm qua đánh chúng kiểu gì, đêm nay chúng chịu được kiểu đó. Đổi cách đánh mỗi đêm — đừng để chúng quen tay.',
+  },
+  {
+    id: 'mg_arrival',
+    title: 'Bảng gỗ chợ nổi Rạch Đước',
+    text: 'Chợ nổi bỏ hoang, ghe còn neo mà không người. Rừng đước ở đây thấp hơn bến cũ — nước lên là ngập gần hết, chỉ còn mấy gò cao.',
+  },
+  {
+    id: 'mg_skiff',
+    title: 'Xuồng ba lá',
+    text: 'Chiếc xuồng nhỏ lật úp dưới bùn, chỉ lộ ra khi nước ròng. Có nó thì lạch sâu không còn cản bước — chèo nhanh như đi bộ.',
+  },
+  {
+    id: 'mg_tree',
+    title: 'Cây đước ngàn năm',
+    text: 'Rễ cây quấn cả một cái miếu nhỏ. Người xưa nói cây này giữ đất cho cả rừng. Dưới rễ có khắc: "Nước Đen sinh ra từ cái hồ không đáy ở đầu nguồn."',
+  },
+  {
+    id: 'mg_fisher',
+    title: 'Ông Năm câu cá',
+    text: 'Ông Năm kẹt trên gò bên kia lạch sâu. Về làng rồi, sáng nào ông cũng câu được ít cá đem đổi — thêm tiền và đạn mỗi bình minh.',
+  },
+  {
+    id: 'mg_nest',
+    title: 'Ổ Người Chìm',
+    text: 'Bùn ở đây lõm thành hình người nằm co, hàng chục cái. Ban ngày chúng ngủ dưới nước — càng ra xa làng, đêm xuống càng nhiều.',
+  },
+  {
+    id: 'mg_map',
+    title: 'Bản đồ thượng nguồn',
+    text: 'Ai đó vẽ tiếp con sông lên phía bắc: một cái hồ tròn đen kịt, giữa hồ có bàn thờ. Bên lề ghi: "Phải đợi nước ròng nhất, hoặc đóng băng mặt hồ."',
+  },
+  {
+    id: 'src_gate',
+    title: 'Cổng đình đổ nát',
+    text: 'Đây là nơi người ta tế sông từ trước khi có làng. Rêu đen phủ cả mái. Nước hồ không có sóng, không phản chiếu gì — kể cả trăng.',
+  },
+  {
+    id: 'src_bones',
+    title: 'Bờ bắc hồ Đen',
+    text: 'Đồ cúng mục nát xếp thành vòng. Nước Đen không phải bệnh. Nó là lời nguyền của một người mẹ mất con dưới sông, đòi cả vùng phải chìm theo.',
+  },
+  {
+    id: 'src_altar',
+    title: 'Bàn thờ giữa hồ',
+    text: 'Bát hương nguội lạnh từ lâu. Bạn thắp lại một nén. Mặt hồ khẽ rùng mình. Đêm nay, Mẹ Nước Đen sẽ tự trồi lên.',
+  },
+  {
+    id: 'ending',
+    title: 'Nước có nguồn',
+    text: 'Mẹ Nước Đen chìm xuống lần cuối. Sáng ra, nước hồ trong dần từ giữa ra ngoài, rồi trôi xuôi về rừng đước, về bến cũ. Ở làng, Bà Tư thắp nhang cho những người không về. Mùa nước đen đã hết.',
+  },
+  {
+    id: 'healer',
+    title: 'Bà Tư thầy thuốc',
+    text: 'Bà Tư ở lại làng. Mỗi sáng bà sắc thuốc — sống qua một đêm là được băng bó lại.',
+  },
+  {
+    id: 'lampwright',
+    title: 'Chú Sáu thợ đèn',
+    text: 'Chú Sáu biết pha dầu đèn. Có chú, đèn lồng rẻ hơn và sáng xa hơn.',
+  },
+];
+
+/** Exposed for tests: chapter 1 layout constants */
+export const VILLAGE = CHAPTERS.BEN_DAU_NGUON.village;
+export const HOUSES = CHAPTERS.BEN_DAU_NGUON.houses;
+
+const FINE = 8; // elevation grid resolution in world units
+const WATER_RES = 4; // water mask resolution in world units (2x2 virtual pixels)
+const LOW_WATER = 0.12;
+
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+
+export class DeltaWorld {
+  readonly worldW: number;
+  readonly worldH: number;
+  readonly cols: number;
+  readonly rows: number;
+  readonly elev: Float32Array;
+
+  /** 0 = lowest ebb, 1 = highest flood of the current night */
+  tide: number = 0;
+  waterLine: number = LOW_WATER;
+  /** Night number raises the peak flood a little each night */
+  floodBoost: number = 0;
+
+  readonly layout: ChapterLayout;
+  pois: DeltaPoi[] = [];
+  palms: { x: number; y: number; kind: 'PALM' | 'MANGROVE' | 'BANANA' | 'BUSH' }[] = [];
+
+  // Created lazily on first render so the simulation also runs outside the browser (self-checks)
+  private waterCanvas: HTMLCanvasElement | null = null;
+  private waterCtx: CanvasRenderingContext2D | null = null;
+  private waterImage: ImageData | null = null;
+  private waterDrawnLine: number = -1;
+
+  constructor(worldW: number, worldH: number, layout: ChapterLayout = CHAPTERS.BEN_DAU_NGUON) {
+    this.layout = layout;
+    this.worldW = worldW;
+    this.worldH = worldH;
+    this.cols = Math.ceil(worldW / FINE) + 1;
+    this.rows = Math.ceil(worldH / FINE) + 1;
+    this.elev = new Float32Array(this.cols * this.rows);
+    this.buildElevation();
+
+    this.placePois();
+    this.placeVegetation();
+  }
+
+  // ---------------------------------------------------------------- elevation
+
+  private rawElevation(x: number, y: number): number {
+    let e = this.layout.elevation(x, y);
+    // Raised ground under boardwalks so they never flood
+    for (const b of this.layout.boardwalks) {
+      if (x >= b.x - 4 && x <= b.x + b.w + 4 && y >= b.y - 4 && y <= b.y + b.h + 4) e = Math.max(e, 0.95);
+    }
+    return e;
+  }
+
+  private buildElevation() {
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        this.elev[r * this.cols + c] = this.edgeBank(c * FINE, r * FINE, this.rawElevation(c * FINE, r * FINE));
+      }
+    }
+    // Mud-flat caches sit in small dished hollows
+    for (const st of this.layout.stamps) this.stampDisc(st.x, st.y, st.r, st.e);
+  }
+
+  /**
+   * Land slopes down into the river along the west, east and south borders, inside the border fence
+   * (walls are 40 units thick), so the map's edge reads as a wavy bank instead of a straight cut.
+   */
+  private edgeBank(x: number, y: number, e: number): number {
+    const d = Math.min(x, this.worldW - x, this.worldH - y);
+    const wob = 8 + 8 * Math.sin((x + y) * 0.017) + 5 * Math.sin((x - y) * 0.049);
+    const k = Math.max(0, Math.min(1, (d - 4 - wob) / 64));
+    const s = k * k * (3 - 2 * k);
+    return Math.min(e, LOW_WATER - 0.06 + (e - LOW_WATER + 0.06) * s);
+  }
+
+  private stampDisc(x: number, y: number, r: number, value: number) {
+    for (let gy = Math.floor((y - r) / FINE); gy <= Math.ceil((y + r) / FINE); gy++) {
+      for (let gx = Math.floor((x - r) / FINE); gx <= Math.ceil((x + r) / FINE); gx++) {
+        if (gx < 0 || gy < 0 || gx >= this.cols || gy >= this.rows) continue;
+        if (Math.hypot(gx * FINE - x, gy * FINE - y) <= r) this.elev[gy * this.cols + gx] = value;
+      }
+    }
+  }
+
+  elevationAt(x: number, y: number): number {
+    const fx = Math.max(0, Math.min(this.cols - 1.001, x / FINE));
+    const fy = Math.max(0, Math.min(this.rows - 1.001, y / FINE));
+    const c = Math.floor(fx);
+    const r = Math.floor(fy);
+    const tx = fx - c;
+    const ty = fy - r;
+    const i = r * this.cols + c;
+    const a = this.elev[i];
+    const b = this.elev[i + 1];
+    const d = this.elev[i + this.cols];
+    const e = this.elev[i + this.cols + 1];
+    return a + (b - a) * tx + (d - a) * ty + (a - b - d + e) * tx * ty;
+  }
+
+  /** Water depth (0 when dry) at a world point. */
+  depthAt(x: number, y: number): number {
+    return Math.max(0, this.waterLine - this.elevationAt(x, y));
+  }
+
+  isWet(x: number, y: number): boolean {
+    return this.depthAt(x, y) > 0;
+  }
+
+  // ---------------------------------------------------------------- tide
+
+  /** Tide follows the day: lowest at noon (0.25), highest at midnight (0.75). */
+  setTime(time01: number) {
+    this.tide = 0.5 - 0.5 * Math.cos((time01 - 0.25) * Math.PI * 2);
+    this.waterLine = LOW_WATER + this.tide * (0.31 + this.floodBoost);
+  }
+
+  // ---------------------------------------------------------------- spawning
+
+  /** A deep-water point at least `minDist` from the player (Người Chìm crawl out of the river). */
+  pickNightSpawn(px: number, py: number, minDist: number = 520): { x: number; y: number } | null {
+    for (let i = 0; i < 40; i++) {
+      const x = 80 + Math.random() * (this.worldW - 160);
+      const y = 160 + Math.random() * (this.worldH - 240);
+      if (this.depthAt(x, y) < 0.05) continue;
+      if (Math.hypot(x - px, y - py) < minDist) continue;
+      return { x, y };
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- POIs
+
+  private placePois() {
+    const p = (id: string, kind: PoiKind, x: number, y: number, extra: Partial<DeltaPoi> = {}): DeltaPoi => ({
+      id,
+      kind,
+      x,
+      y,
+      elev: this.elevationAt(x, y),
+      done: false,
+      ...extra,
+    });
+    this.pois = this.layout.pois.map((spec) => p(spec.id, spec.kind, spec.x, spec.y, { page: spec.page, name: spec.name, role: spec.role }));
+    this.layout.lanterns.forEach(([x, y], i) => this.pois.push(p(`lantern_${i}`, 'LANTERN', x, y)));
+  }
+
+  get village() {
+    return this.layout.village;
+  }
+
+  get houses() {
+    return this.layout.houses;
+  }
+
+  /** Is this POI above water right now? */
+  isExposed(poi: DeltaPoi): boolean {
+    return poi.elev > this.waterLine + 0.004;
+  }
+
+  findInteractable(x: number, y: number, range: number = 70): DeltaPoi | null {
+    let best: DeltaPoi | null = null;
+    let bestD = range;
+    for (const poi of this.pois) {
+      if (poi.done || !this.isExposed(poi)) continue;
+      const d = Math.hypot(poi.x - x, poi.y - y);
+      if (d < bestD) {
+        bestD = d;
+        best = poi;
+      }
+    }
+    return best;
+  }
+
+  get builtLanterns(): DeltaPoi[] {
+    return this.pois.filter((p) => p.kind === 'LANTERN' && p.done);
+  }
+
+  // ---------------------------------------------------------------- vegetation
+
+  private placeVegetation() {
+    let seed = 1337;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const blocked = (x: number, y: number) => {
+      const L = this.layout;
+      for (const h of L.houses) if (x > h.x - 50 && x < h.x + h.w + 50 && y > h.y - 70 && y < h.y + h.h + 40) return true;
+      for (const b of L.boardwalks) if (x > b.x - 30 && x < b.x + b.w + 30 && y > b.y - 30 && y < b.y + b.h + 30) return true;
+      for (const poi of this.pois) if (Math.hypot(poi.x - x, poi.y - y) < 60) return true;
+      return Math.hypot(x - L.village.x, y - L.village.y) < L.village.r * 0.6;
+    };
+    for (let i = 0; i < 900 && this.palms.length < 70; i++) {
+      const x = 80 + rand() * (this.worldW - 160);
+      const y = 220 + rand() * (this.worldH - 300);
+      const e = this.elevationAt(x, y);
+      if (blocked(x, y) || this.palms.some((t) => Math.hypot(t.x - x, t.y - y) < 70)) continue;
+      // Coconut palms on the banks, mangroves in the tidal mud
+      if (e > 0.36 && e < 0.62 && rand() < this.layout.palmChance) this.palms.push({ x, y, kind: 'PALM' });
+      else if (e > 0.2 && e < this.layout.mangroveMax) this.palms.push({ x, y, kind: 'MANGROVE' });
+    }
+    // Banana plants hug the houses; bushes dot the high ground
+    for (const h of this.layout.houses) {
+      for (const [x, y] of [
+        [h.x - 70, h.y + h.h - 10],
+        [h.x + h.w + 80, h.y + h.h + 30],
+      ]) {
+        if (rand() < 0.75 && this.elevationAt(x, y) > 0.45 && !this.pois.some((p) => Math.hypot(p.x - x, p.y - y) < 50)) this.palms.push({ x, y, kind: 'BANANA' });
+      }
+    }
+    for (let i = 0; i < 600; i++) {
+      const x = 80 + rand() * (this.worldW - 160);
+      const y = 220 + rand() * (this.worldH - 300);
+      const e = this.elevationAt(x, y);
+      if (e < 0.5 || blocked(x, y) || this.palms.some((t) => Math.hypot(t.x - x, t.y - y) < 60)) continue;
+      this.palms.push({ x, y, kind: rand() < 0.3 ? 'BANANA' : 'BUSH' });
+      if (this.palms.length > 110) break;
+    }
+  }
+
+  // ---------------------------------------------------------------- floor art
+
+  /** Paints the static ground (riverbed, mud flats, grass, village yard, paths, boardwalks) into ctx. */
+  paintFloor(ctx: CanvasRenderingContext2D, horizonY: number) {
+    const W = this.worldW;
+    const H = this.worldH;
+    const vw = Math.ceil(W / 2);
+    const vh = Math.ceil(H / 2);
+    // Paint at virtual-pixel resolution, then upscale 2x (keeps 1 texel = 1 screen pixel)
+    const small = document.createElement('canvas');
+    small.width = vw;
+    small.height = vh;
+    const sctx = small.getContext('2d');
+    if (!sctx) return;
+    const img = sctx.createImageData(vw, vh);
+    const px = new Uint32Array(img.data.buffer);
+    const rgb = (hex: number) => 0xff000000 | ((hex & 0xff) << 16) | (hex & 0xff00) | ((hex >> 16) & 0xff);
+
+    const BED = [rgb(0x2e281f), rgb(0x3a3227)];
+    const MUD = [rgb(0x5a4430), rgb(0x67503a), rgb(0x4d3a29)];
+    const SILT = [rgb(0x7a6a45), rgb(0x6c6a3c)];
+    const GRASS =
+      this.layout.ground === 'BLIGHT'
+        ? [rgb(0x3a3a2c), rgb(0x45443a), rgb(0x524d3c), rgb(0x6a5f48)]
+        : this.layout.ground === 'MANGROVE'
+          ? [rgb(0x2f5330), rgb(0x3b6436), rgb(0x48713c), rgb(0x5f8a46)]
+          : [rgb(0x3f6b34), rgb(0x4f7d3b), rgb(0x5d8c43), rgb(0x76a34f)];
+    const YARD = [rgb(0x8c7452), rgb(0x7d6748), rgb(0x9a8360)];
+    const PATH = [rgb(0x95795a), rgb(0x806849)];
+    const PATH_EDGE = rgb(0x5f4e37);
+    const BANK = rgb(0x4e3a26);
+    const BANK_DARK = rgb(0x3a2b1c);
+    const BANK_ROOT = rgb(0x2a1f15);
+    /** Scale the brightness of a packed ABGR colour */
+    const tint = (c: number, f: number) => {
+      const r = Math.min(255, (c & 255) * f) | 0;
+      const g = Math.min(255, ((c >>> 8) & 255) * f) | 0;
+      const bl = Math.min(255, ((c >>> 16) & 255) * f) | 0;
+      return (0xff000000 | (bl << 16) | (g << 8) | r) >>> 0;
+    };
+
+    const segDist = (x: number, y: number) => {
+      let best = 1e9;
+      for (const s of this.layout.paths) {
+        const dx = s.x1 - s.x0;
+        const dy = s.y1 - s.y0;
+        const t = Math.max(0, Math.min(1, ((x - s.x0) * dx + (y - s.y0) * dy) / (dx * dx + dy * dy)));
+        best = Math.min(best, Math.hypot(x - (s.x0 + dx * t), y - (s.y0 + dy * t)));
+      }
+      return best;
+    };
+
+    for (let vy = Math.floor(horizonY / 2); vy < vh; vy++) {
+      for (let vx = 0; vx < vw; vx++) {
+        const x = vx * 2;
+        const y = vy * 2;
+        const e = this.elevationAt(x, y);
+        const n = valueNoise(x / 24, y / 24);
+        const b = BAYER4[(vy & 3) * 4 + (vx & 3)];
+        const speck = hash2(vx, vy);
+        let col: number;
+
+        if (e < 0.11) {
+          col = BED[n + b * 0.3 > 0.7 ? 1 : 0];
+          if (speck > 0.985) col = rgb(0x5c5448); // pebbles
+        } else if (e < 0.33) {
+          col = MUD[n > 0.62 ? 1 : n < 0.3 ? 2 : 0];
+          // Tide ripple marks on the flats
+          if (((vy + Math.floor(valueNoise(x / 60, y / 30) * 6)) % 5 === 0) && n > 0.35) col = MUD[2];
+          if (speck > 0.993) col = rgb(0xa89676); // shells
+        } else if (e < 0.4) {
+          col = SILT[(e - 0.33) / 0.07 + (b - 0.5) * 0.6 > 0.5 ? 1 : 0];
+        } else if (e < 0.74) {
+          const t = n * 0.75 + (e - 0.4) * 0.6;
+          col = GRASS[Math.min(3, Math.max(0, Math.floor(t * 3.2 + (b - 0.5) * 0.9)))];
+          if (speck > 0.975) col = GRASS[3]; // tufts
+          if (speck < 0.004) col = rgb(0xd9c25a); // wildflowers
+          if (speck > 0.004 && speck < 0.006) col = rgb(0xc4607a);
+        } else {
+          col = YARD[n + (b - 0.5) * 0.4 > 0.64 ? 2 : n + (b - 0.5) * 0.3 < 0.24 ? 1 : 0];
+          if (speck > 0.99) col = rgb(0xc9a960); // straw
+        }
+
+        if (e > 0.36) {
+          const d = segDist(x, y);
+          if (d < 16) col = PATH[n + b * 0.3 > 0.6 ? 1 : 0];
+          else if (d < 19 && b > 0.4) col = PATH_EDGE;
+        }
+
+        // Hillshade (light from the north-west) in three dithered steps: gives the ground relief
+        const gx = this.elevationAt(x + 6, y) - this.elevationAt(x - 6, y);
+        const gy = this.elevationAt(x, y + 6) - this.elevationAt(x, y - 6);
+        const lit = (-gx * 0.6 - gy) * 30 + (b - 0.5) * 0.5;
+        if (lit > 0.45) col = tint(col, 1.12);
+        else if (lit < -1.1) col = tint(col, 0.7);
+        else if (lit < -0.4) col = tint(col, 0.85);
+
+        // Earth bank faces where land drops toward the camera (the 3/4 riverbank lip)
+        if (e > 0.36 && e < 0.8) {
+          const below = this.elevationAt(x, y + 12);
+          if (below < 0.36) {
+            const lip = this.elevationAt(x, y - 4) >= 0.36 && this.elevationAt(x, y + 2) < 0.36 ? 0 : 1;
+            col = lip === 0 ? GRASS[3] : (vy + vx * 3) % 7 === 0 ? BANK_ROOT : below < 0.3 ? BANK_DARK : BANK;
+          }
+        }
+        px[vy * vw + vx] = col;
+      }
+    }
+
+    // Hand-placed-looking detail stamps (deterministic): grass tufts, reeds, stones, flowers
+    let seed = 7919 + this.layout.chapter * 101;
+    const rnd = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const put = (vx: number, vy: number, c: number) => {
+      if (vx >= 0 && vy >= 0 && vx < vw && vy < vh) px[vy * vw + vx] = c;
+    };
+    const REED = [rgb(0x6f7a3a), rgb(0x8a9446), rgb(0xa58a4a)];
+    const STONE = [rgb(0x5d5a52), rgb(0x8a857a), rgb(0x3b3832)];
+    const FLOWERS = [rgb(0xe8d46a), rgb(0xe07a96), rgb(0xf2efe0), rgb(0xb98ad8)];
+    const stamps = Math.floor((vw * vh) / 55);
+    for (let i = 0; i < stamps; i++) {
+      const vx = Math.floor(rnd() * vw);
+      const vy = Math.floor(rnd() * vh);
+      const kind = rnd();
+      const x = vx * 2;
+      const y = vy * 2;
+      const e = this.elevationAt(x, y);
+      if (vy * 2 < horizonY) continue;
+      if (e >= 0.74 || segDist(x, y) < 18) {
+        // Swept village yard and paths: straw, pebbles, leaf litter, chicken tracks
+        if (kind > 0.96 && segDist(x, y) < 18) {
+          // Rain puddle on the path: dark water with a sky-lit rim
+          const pw = 4 + Math.floor(rnd() * 5);
+          for (let py = 0; py < 3; py++)
+            for (let pxx = -pw + (py === 1 ? 0 : 1); pxx < pw - (py === 1 ? 0 : 1); pxx++)
+              put(vx + pxx, vy + py, py === 0 ? rgb(0x9ab8c8) : rgb(0x4a5a64));
+          continue;
+        }
+        if (kind > 0.9 && segDist(x, y) < 10) {
+          // Cart-wheel ruts pressed into the path
+          const c = rgb(0x6a5236);
+          for (let k = 0; k < 6; k++) {
+            put(vx + k, vy, c);
+            put(vx + k, vy + 4, c);
+          }
+          continue;
+        }
+        if (kind < 0.25) {
+          const c = rnd() < 0.5 ? rgb(0xc9a960) : rgb(0xb08c48);
+          const dir = rnd() < 0.5 ? 1 : -1;
+          for (let k = 0; k < 3; k++) put(vx + k, vy + (k === 2 ? dir : 0), c);
+        } else if (kind < 0.37) {
+          put(vx, vy, rgb(0x6e5a40));
+          put(vx + 1, vy, rgb(0xa8926c));
+        } else if (kind < 0.45) {
+          put(vx, vy, rgb(0x8a5a2a));
+          put(vx + 1, vy + 1, rgb(0xa86a30));
+        } else if (kind < 0.47) {
+          for (let k = 0; k < 4; k++) {
+            const tx = vx + k * 3;
+            const ty = vy + (k & 1);
+            put(tx, ty, rgb(0x6a5236));
+            put(tx - 1, ty - 1, rgb(0x6a5236));
+            put(tx + 1, ty - 1, rgb(0x6a5236));
+          }
+        }
+        continue;
+      }
+      if (e >= 0.42 && e < 0.74) {
+        if (kind < 0.72) {
+          // Grass tuft: 3-5 blades, dark base, light tips
+          const blades = 3 + Math.floor(rnd() * 3);
+          for (let k = 0; k < blades; k++) {
+            const bx = vx + k - (blades >> 1);
+            const hgt = 2 + Math.floor(rnd() * 3);
+            for (let h = 0; h < hgt; h++) put(bx + (h === hgt - 1 && k !== blades >> 1 ? (k < blades >> 1 ? -1 : 1) : 0), vy - h, h === 0 ? GRASS[0] : h === hgt - 1 ? GRASS[3] : GRASS[2]);
+          }
+        } else if (kind < 0.8) {
+          // Flower cluster
+          const fc = FLOWERS[Math.floor(rnd() * FLOWERS.length)];
+          for (let k = 0; k < 4; k++) {
+            const fx = vx + Math.floor(rnd() * 5) - 2;
+            const fy = vy + Math.floor(rnd() * 3) - 1;
+            put(fx, fy + 1, GRASS[0]);
+            put(fx, fy, fc);
+          }
+        } else if (kind < 0.84) {
+          // Stone with a lit top and a dark foot
+          put(vx, vy, STONE[0]);
+          put(vx + 1, vy, STONE[0]);
+          put(vx, vy - 1, STONE[1]);
+          put(vx + 1, vy - 1, STONE[0]);
+          put(vx, vy + 1, STONE[2]);
+          put(vx + 1, vy + 1, STONE[2]);
+        }
+      } else if (e >= 0.27 && e < 0.42) {
+        if (kind < 0.55) {
+          // Reed clump (sậy) on the wet margin
+          const stalks = 3 + Math.floor(rnd() * 4);
+          for (let k = 0; k < stalks; k++) {
+            const sx = vx + k * 2 - stalks;
+            const hgt = 4 + Math.floor(rnd() * 5);
+            for (let h = 0; h < hgt; h++) put(sx + (h > hgt - 3 && k % 2 ? 1 : 0), vy - h, h === hgt - 1 ? REED[2] : REED[h & 1]);
+          }
+        } else if (kind < 0.62) {
+          put(vx, vy, STONE[0]);
+          put(vx, vy - 1, STONE[1]);
+          put(vx + 1, vy, STONE[2]);
+        }
+      } else if (e < 0.27 && kind < 0.05) {
+        // Half-buried snag in the mud
+        for (let k = 0; k < 6; k++) put(vx + k, vy - (k >> 1), rgb(0x3a2a1c));
+        put(vx + 5, vy - 3, rgb(0x5a4430));
+      }
+    }
+    sctx.putImageData(img, 0, 0);
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(small, 0, 0, vw * 2, vh * 2);
+
+    // Boardwalks: weathered planks on posts
+    for (const bw of this.layout.boardwalks) {
+      const vertical = bw.h > bw.w;
+      ctx.fillStyle = '#3b2a1c';
+      ctx.fillRect(bw.x - 2, bw.y + 2, bw.w + 4, bw.h + 4);
+      const step = 8;
+      if (vertical) {
+        for (let yy = bw.y; yy < bw.y + bw.h; yy += step) {
+          ctx.fillStyle = ((yy / step) | 0) % 3 === 0 ? '#9a7550' : '#a9845c';
+          ctx.fillRect(bw.x, yy, bw.w, step - 2);
+        }
+      } else {
+        for (let xx = bw.x; xx < bw.x + bw.w; xx += step) {
+          ctx.fillStyle = ((xx / step) | 0) % 3 === 0 ? '#9a7550' : '#a9845c';
+          ctx.fillRect(xx, bw.y, step - 2, bw.h);
+        }
+      }
+      ctx.fillStyle = '#c9a77a';
+      if (vertical) {
+        ctx.fillRect(bw.x, bw.y, 2, bw.h);
+      } else {
+        ctx.fillRect(bw.x, bw.y, bw.w, 2);
+      }
+    }
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------- water
+
+  private rebuildWater() {
+    if (!this.waterCanvas || !this.waterCtx || !this.waterImage) {
+      this.waterCanvas = document.createElement('canvas');
+      this.waterCanvas.width = Math.ceil(this.worldW / WATER_RES);
+      this.waterCanvas.height = Math.ceil(this.worldH / WATER_RES);
+      const wctx = this.waterCanvas.getContext('2d');
+      if (!wctx) return;
+      this.waterCtx = wctx;
+      this.waterImage = wctx.createImageData(this.waterCanvas.width, this.waterCanvas.height);
+    }
+    const w = this.waterCanvas.width;
+    const h = this.waterCanvas.height;
+    const data = new Uint32Array(this.waterImage.data.buffer);
+    const line = this.waterLine;
+    const pack = (r: number, g: number, b: number, a: number) => ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
+    const black = this.layout.water === 'BLACK';
+    const FOAM = black ? pack(190, 168, 204, 230) : pack(226, 236, 214, 240);
+    const LAP = black ? pack(120, 96, 140, 190) : pack(150, 178, 150, 190);
+    const SHALLOW = black ? pack(72, 50, 86, 150) : pack(102, 136, 108, 140);
+    const MID = black ? pack(40, 24, 52, 220) : pack(54, 104, 104, 205);
+    const DEEP = black ? pack(18, 10, 26, 240) : pack(34, 74, 86, 230);
+    const ABYSS = black ? pack(8, 4, 12, 250) : pack(22, 50, 66, 242);
+    const WET = pack(36, 26, 18, 80);
+    const WET_SHINE = pack(120, 110, 90, 60);
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const d = line - this.elevationAt(x * WATER_RES, y * WATER_RES);
+        const b = BAYER4[(y & 3) * 4 + (x & 3)];
+        let c = 0;
+        if (d > 0) {
+          // Dithered depth bands: foam, lapping edge, shallow (bed shows through), mid, deep, abyss
+          if (d < 0.006) c = FOAM;
+          else if (d < 0.014) c = b < (0.014 - d) / 0.008 ? FOAM : LAP;
+          else if (d < 0.03) c = b < (0.03 - d) / 0.016 ? LAP : SHALLOW;
+          else if (d < 0.07) c = b < (d - 0.03) / 0.04 ? MID : SHALLOW;
+          else if (d < 0.13) c = b < (d - 0.07) / 0.06 ? DEEP : MID;
+          else if (d < 0.22) c = b < (d - 0.13) / 0.09 ? ABYSS : DEEP;
+          else c = ABYSS;
+        } else if (d > -0.03) {
+          // Freshly exposed wet mud with a sky sheen just above the waterline
+          c = d > -0.008 && b > 0.6 ? WET_SHINE : WET;
+        }
+        data[y * w + x] = c;
+      }
+    }
+    this.waterCtx.putImageData(this.waterImage, 0, 0);
+    this.waterDrawnLine = line;
+  }
+
+  /** Floating water hyacinth (lục bình) rafts, placed once in the river channels. */
+  private hyacinths: { x: number; y: number; seed: number }[] | null = null;
+
+  /** Draws the tide water in world space (call with the camera transform applied). */
+  renderWater(ctx: CanvasRenderingContext2D, vLeft: number, vTop: number, vW: number, vH: number, time: number) {
+    if (!this.waterCanvas || Math.abs(this.waterDrawnLine - this.waterLine) > 0.0025) this.rebuildWater();
+    if (!this.waterCanvas) return;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.waterCanvas, 0, 0, this.waterCanvas.width * WATER_RES, this.waterCanvas.height * WATER_RES);
+
+    // Current shimmer: broken horizontal glints that drift downstream, two tones
+    const black = this.layout.water === 'BLACK';
+    const tick = Math.floor(time * 6);
+    const x0 = Math.floor(vLeft / 48) * 48;
+    const y0 = Math.floor(vTop / 14) * 14;
+    for (let y = y0; y < vTop + vH; y += 14) {
+      for (let x = x0; x < vLeft + vW; x += 48) {
+        const hx = hash2(x, y);
+        if (hx < 0.4) continue;
+        const gx = x + ((tick * 2 + Math.floor(hx * 48)) % 48);
+        const depth = this.depthAt(gx, y);
+        if (depth < 0.05) continue;
+        const life = (tick + Math.floor(hx * 17)) % 12;
+        if (life > 8) continue;
+        const len = life < 2 || life > 6 ? 4 : hx > 0.8 ? 12 : 8;
+        ctx.fillStyle = black ? '#5a3e70' : depth > 0.13 ? '#5f9a98' : '#8fbcae';
+        ctx.fillRect(Math.round(gx * 0.5) * 2, y, len, 2);
+        if (len > 8 && !black) {
+          ctx.fillStyle = '#d4ecd8';
+          ctx.fillRect(Math.round(gx * 0.5) * 2 + 4, y, 2, 2);
+        }
+      }
+    }
+
+    // Lục bình rafts drifting slowly with the current
+    if (!this.hyacinths) {
+      this.hyacinths = [];
+      for (let i = 0; i < 600 && this.hyacinths.length < 46; i++) {
+        const hx = hash2(i, 17) * this.worldW;
+        const hy = hash2(i, 91) * this.worldH;
+        if (this.elevationAt(hx, hy) < 0.22) this.hyacinths.push({ x: hx, y: hy, seed: i });
+      }
+    }
+    if (!black) {
+      for (const r of this.hyacinths) {
+        const rx = r.x + Math.sin(time * 0.07 + r.seed) * 40;
+        const ry = r.y + Math.sin(time * 0.05 + r.seed * 3) * 6;
+        if (rx < vLeft - 40 || rx > vLeft + vW + 40 || ry < vTop - 30 || ry > vTop + vH + 30) continue;
+        if (this.depthAt(rx, ry) < 0.03) continue;
+        const bx = Math.round(rx * 0.5) * 2;
+        const by = Math.round(ry * 0.5) * 2;
+        const n = 4 + (r.seed % 4);
+        for (let k = 0; k < n; k++) {
+          const ox = Math.round((hash2(r.seed, k) - 0.5) * 18) * 2;
+          const oy = Math.round((hash2(k, r.seed) - 0.5) * 6) * 2;
+          ctx.fillStyle = '#1e3a22';
+          ctx.fillRect(bx + ox - 4, by + oy + 2, 8, 2);
+          ctx.fillStyle = k % 2 ? '#3f7a3a' : '#4f8f45';
+          ctx.fillRect(bx + ox - 4, by + oy - 2, 8, 4);
+          ctx.fillStyle = '#7ab055';
+          ctx.fillRect(bx + ox - 2, by + oy - 2, 2, 2);
+        }
+        if (r.seed % 3 !== 0) {
+          ctx.fillStyle = '#b98ad8';
+          ctx.fillRect(bx, by - 6, 4, 4);
+          ctx.fillStyle = '#e2c8f2';
+          ctx.fillRect(bx + 2, by - 6, 2, 2);
+          ctx.fillStyle = '#f2d04a';
+          ctx.fillRect(bx, by - 4, 2, 2);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Warm lights reflected in the water as wobbling vertical columns (call after the lighting pass,
+   * camera transform applied, additive blend). Lights on dry land reflect only if water lies below them.
+   */
+  renderLightReflections(ctx: CanvasRenderingContext2D, lights: { x: number; y: number }[], time: number, strength: number) {
+    if (strength <= 0.01) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const l of lights) {
+      for (let k = 0; k < 34; k++) {
+        const wy = l.y + 20 + k * 4;
+        if (this.depthAt(l.x, wy) < 0.01) continue;
+        const fade = 1 - k / 34;
+        const wob = Math.round(Math.sin(time * 3 + k * 0.9 + l.x) * 2) * 2;
+        const half = Math.max(2, Math.round((6 - k * 0.12) * (0.6 + 0.4 * Math.sin(time * 5 + k))) * 2);
+        if ((k + Math.floor(time * 8)) % 3 === 0) continue;
+        ctx.globalAlpha = 0.5 * fade * strength;
+        ctx.fillStyle = k < 6 ? '#ffd27a' : '#ff9a4a';
+        ctx.fillRect(Math.round(l.x * 0.5) * 2 - half + wob, Math.round(wy * 0.5) * 2, half * 2, 2);
+      }
+    }
+    ctx.restore();
+  }
+}

@@ -1,7 +1,7 @@
 import { MathUtils } from './math';
 import { LightningArc, BeamEffect, Vec2 } from './types';
 import { GameAssets } from './assets';
-import { drawPixelText, drawPixelLine, snapWorldPx } from './palette';
+import { drawPixelLine, snapWorldPx } from './palette';
 
 export interface SpriteVfx {
   x: number;
@@ -288,6 +288,11 @@ export class ParticleSystem {
     this.beams.push({ x1, y1, x2, y2, color, alpha: 1.0, width });
   }
 
+  /** Small ring of foam where something breaks the water surface */
+  spawnSplash(x: number, y: number, radius: number = 44) {
+    this.shockwaves.push({ x, y, radius: 6, maxRadius: radius, color: '#b9d6c4', alpha: 0.9 });
+  }
+
   spawnCryoBurst(x: number, y: number, radius: number = 190) {
     this.spriteVfx.push({ x, y, size: radius * 1.9, age: 0, duration: 0.64, kind: 'cryo' });
     this.shockwaves.push({
@@ -452,7 +457,13 @@ export class ParticleSystem {
       });
     }
 
-    this.addBloodDecal(x, y, radius * 0.55, isToxic ? 'rgba(20, 83, 45, 0.7)' : '#090d12');
+    // Ragged scorch: a few soft blotches in a flattened (3/4 view) spread, not one solid disc
+    const scorch = isToxic ? 'rgba(20, 83, 45, 0.45)' : 'rgba(20, 14, 10, 0.5)';
+    for (let i = 0; i < 5; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.random() * radius * 0.3;
+      this.addBloodDecal(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.55, radius * MathUtils.randomRange(0.12, 0.22), scorch);
+    }
   }
 
   spawnFloatingText(text: string, x: number, y: number, color: string = '#fbbf24', fontSize: number = 14) {
@@ -565,10 +576,14 @@ export class ParticleSystem {
     for (const s of this.shockwaves) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, s.alpha);
-      ctx.strokeStyle = s.color;
-      ctx.lineWidth = 2;
-      const r = snapWorldPx(s.radius);
-      ctx.strokeRect(snapWorldPx(s.x) - r, snapWorldPx(s.y) - Math.round(r * 0.55), r * 2, Math.round(r * 1.1));
+      // Flattened pixel ring (3/4 view) rather than a box
+      ctx.fillStyle = s.color;
+      const r = Math.max(4, s.radius);
+      const n = Math.max(16, Math.round(r / 4));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        ctx.fillRect(snapWorldPx(s.x + Math.cos(a) * r) - 2, snapWorldPx(s.y + Math.sin(a) * r * 0.55) - 1, 4, 2);
+      }
       ctx.restore();
     }
 
@@ -592,12 +607,6 @@ export class ParticleSystem {
     }
     ctx.restore();
 
-    ctx.save();
-    for (let i = 0; i < this.floatingTexts.length; i++) {
-      const t = this.floatingTexts[i];
-      ctx.globalAlpha = Math.max(0, t.alpha);
-      drawPixelText(ctx, t.text, snapWorldPx(t.x), snapWorldPx(t.y), t.color, 2, 'center', true);
-    }
-    ctx.restore();
+    // Floating texts are drawn by Game on the screen-resolution text overlay
   }
 }

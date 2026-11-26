@@ -12,7 +12,7 @@ export class Camera {
   // Look-ahead offset toward mouse pointer
   lookAheadX: number = 0;
   lookAheadY: number = 0;
-  maxLookAhead: number = 95;
+  maxLookAhead: number = 45;
 
   // True Low-Res Pixel Art resolution (~480x270 where 1 virtual px = 2x2 world units)
   pixelScale: number = 0.5;

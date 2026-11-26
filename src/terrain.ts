@@ -1,4 +1,10 @@
+import { DeltaWorld } from './delta_world';
+import { renderFlames } from './ult_fx';
+import { Village } from './village';
+import { CHAPTERS, ChapterLayout, isRiverMap } from './delta_chapters';
+import { renderStiltHouse, renderPalm, renderMangrove, renderBanana, renderBush } from './delta_render';
 import {
+  WALL_FACADE_H,
   WallProp,
   BarrelProp,
   BarricadeProp,
@@ -27,6 +33,27 @@ import { drawPixelText, snapWorldPx } from './palette';
 import { CampfireProp, TreeProp } from './depth_renderer';
 
 export const MAP_CATALOG: MapMeta[] = [
+  {
+    id: 'BEN_DAU_NGUON',
+    name: 'Bến Đầu Nguồn',
+    subtitle: 'Mùa Nước Đen · Chương 1',
+    weather: 'SPORES',
+    description: 'Ngôi làng bên sông. Ngày nước ròng đi tìm những gì bị chôn vùi, đêm nước lên thì giữ lấy làng. Trụ qua ba đêm.',
+  },
+  {
+    id: 'RUNG_DUOC',
+    name: 'Rừng Đước',
+    subtitle: 'Mùa Nước Đen · Chương 2',
+    weather: 'SPORES',
+    description: 'Chợ nổi bỏ hoang giữa rừng đước. Nước lên là ngập gần hết, lạch sâu cắt đôi bờ. Tìm chiếc xuồng, cứu ông lão câu cá.',
+  },
+  {
+    id: 'DAU_NGUON',
+    name: 'Đầu Nguồn',
+    subtitle: 'Mùa Nước Đen · Chương 3 (cuối)',
+    weather: 'ASH',
+    description: 'Hồ Đen, nơi Nước Đen sinh ra. Đêm xuống, nước hồ bỏng rát da thịt. Tới đêm thứ ba, Mẹ Nước Đen trồi lên.',
+  },
   {
     id: 'SECTOR_04',
     name: 'Sector 04: Bunker',
@@ -62,6 +89,11 @@ export function getMapMeta(id: MapId): MapMeta {
 }
 
 export class TerrainManager {
+  /** Present only on the Bến Đầu Nguồn map */
+  delta: DeltaWorld | null = null;
+  /** Set by the game each frame so houses can light their windows */
+  isNight: boolean = false;
+
   worldWidth: number = 2400;
   worldHeight: number = 1800;
   currentMap: MapId = 'SECTOR_04';
@@ -157,7 +189,12 @@ export class TerrainManager {
     this.addWall(0, 120, wallThick, H - 120);
     this.addWall(W - wallThick, 120, wallThick, H - 120);
 
-    if (mapId === 'BIO_LAB') {
+    this.delta = null;
+    if (isRiverMap(mapId)) {
+      // The three border walls become bamboo fences (drawn by the parapet path, no facade or shadow)
+      for (const w of this.walls.slice(1, 4)) w.isParapet = true;
+      this.buildDeltaMap(CHAPTERS[mapId]);
+    } else if (mapId === 'BIO_LAB') {
       this.buildBioLabMap();
     } else if (mapId === 'HIGHWAY') {
       this.buildHighwayMap();
@@ -169,6 +206,16 @@ export class TerrainManager {
 
     this.floorBakedWithAsset = false;
     this.buildFloorCache();
+  }
+
+  private buildDeltaMap(layout: ChapterLayout) {
+    this.delta = new DeltaWorld(this.worldWidth, this.worldHeight, layout);
+    for (const h of layout.houses) {
+      const wall = this.addWall(h.x, h.y, h.w, h.h);
+      wall.isStiltHouse = true;
+    }
+    // Fuel and nitrogen (cryo) drums: freezing the water is a route to secrets
+    layout.barrels.forEach((b) => this.addBarrel(b.x, b.y, 18, b.v));
   }
 
   private buildSector04Map() {
@@ -418,8 +465,11 @@ export class TerrainManager {
     ctx.clearRect(0, 0, W, H);
     ctx.imageSmoothingEnabled = false;
 
-    const tileImg = assets?.pixelTiles[this.currentMap] ?? assets?.tiles[this.currentMap];
-    if (GameAssets.isReady(tileImg)) {
+    const tileImg = assets?.pixelTiles[this.currentMap];
+    if (this.delta) {
+      this.delta.paintFloor(ctx, horizonY);
+      this.floorBakedWithAsset = true;
+    } else if (GameAssets.isReady(tileImg)) {
       const variants = Math.max(1, Math.floor(tileImg.width / 16));
       const ts = 32; // 16px source * 2 world units = exact 1:1 texel on 480x270 buffer
       for (let ty = horizonY; ty < H; ty += ts) {
@@ -430,13 +480,14 @@ export class TerrainManager {
           ctx.drawImage(tileImg, v * 16, 0, 16, 16, tx, ty, ts, ts);
         }
       }
-      ctx.fillStyle = 'rgba(6, 8, 18, 0.20)';
-      ctx.fillRect(0, horizonY, W, H - horizonY);
       this.floorBakedWithAsset = true;
     }
 
     if (!this.floorBakedWithAsset) {
       const bgPalette: Record<MapId, string> = {
+        BEN_DAU_NGUON: '#4f7d3b',
+        RUNG_DUOC: '#3b6436',
+        DAU_NGUON: '#45443a',
         SECTOR_04: '#131b33',
         BIO_LAB: '#0d2424',
         HIGHWAY: '#141c2e',
@@ -453,6 +504,26 @@ export class TerrainManager {
       }
     }
 
+    if (!this.delta) this.paintArenaMarkings(ctx, W, H, cx, cy, horizonY);
+
+    for (const mud of this.mudPits) {
+      this.bakeMudPit(ctx, mud);
+    }
+
+    // Crisp pixel ambient occlusion shadow around solid walls (skip thin open parapet)
+    for (const wall of this.walls) {
+      if (wall.isParapet) continue;
+      ctx.fillStyle = 'rgba(6, 8, 18, 0.36)';
+      ctx.fillRect(wall.x - 8, wall.y - 6, wall.width + 16, wall.height + 16);
+      ctx.fillStyle = 'rgba(6, 8, 18, 0.22)';
+      ctx.fillRect(wall.x - 14, wall.y - 10, wall.width + 28, wall.height + 26);
+    }
+
+    this.floorCache = canvas;
+  }
+
+  /** Grid, road stripes and map-specific floor decals for the original arena maps */
+  private paintArenaMarkings(ctx: CanvasRenderingContext2D, W: number, H: number, cx: number, cy: number, horizonY: number) {
     // Crisp 2px tile grid accent
     const tileSize = 64;
     ctx.fillStyle = 'rgba(114, 140, 181, 0.06)';
@@ -522,21 +593,6 @@ export class TerrainManager {
     ctx.strokeRect(cx - 56, cy - 56, 112, 112);
     ctx.strokeStyle = 'rgba(95, 168, 201, 0.24)';
     ctx.strokeRect(cx - 38, cy - 38, 76, 76);
-
-    for (const mud of this.mudPits) {
-      this.bakeMudPit(ctx, mud);
-    }
-
-    // Crisp pixel ambient occlusion shadow around solid walls (skip thin open parapet)
-    for (const wall of this.walls) {
-      if (wall.isParapet) continue;
-      ctx.fillStyle = 'rgba(6, 8, 18, 0.36)';
-      ctx.fillRect(wall.x - 8, wall.y - 6, wall.width + 16, wall.height + 16);
-      ctx.fillStyle = 'rgba(6, 8, 18, 0.22)';
-      ctx.fillRect(wall.x - 14, wall.y - 10, wall.width + 28, wall.height + 26);
-    }
-
-    this.floorCache = canvas;
   }
 
   private drawExitThreshold(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, horizontal: boolean) {
@@ -1188,7 +1244,7 @@ export class TerrainManager {
     viewW?: number,
     viewH?: number
   ) {
-    const targetTile = assets?.pixelTiles[this.currentMap] ?? assets?.tiles[this.currentMap];
+    const targetTile = assets?.pixelTiles[this.currentMap];
     if (!this.floorCache || (!this.floorBakedWithAsset && GameAssets.isReady(targetTile))) {
       this.buildFloorCache(assets);
     }
@@ -1204,6 +1260,9 @@ export class TerrainManager {
       } else {
         ctx.drawImage(this.floorCache, 0, 0);
       }
+    }
+    if (this.delta && viewLeft !== undefined && viewTop !== undefined && viewW !== undefined && viewH !== undefined) {
+      this.delta.renderWater(ctx, viewLeft, viewTop, viewW, viewH, performance.now() / 1000);
     }
 
     for (let i = 0; i < this.mudPits.length; i++) {
@@ -1315,6 +1374,49 @@ export class TerrainManager {
     const r = snapWorldPx(s.radius);
     const inner = Math.max(6, snapWorldPx(s.radius * (1 - progress)));
 
+    if (this.delta) {
+      // Pháo Cứu Hộ: a burning red flare marks the spot, a dotted ring closes in, the shell whistles down
+      ctx.save();
+      ctx.translate(sx, sy);
+      const n = 32;
+      ctx.fillStyle = '#ff5a3a';
+      ctx.globalAlpha = 0.35 + progress * 0.55;
+      for (let i = 0; i < n; i += 2) {
+        const a = (i / n) * Math.PI * 2 + this.animTime * 0.8;
+        ctx.fillRect(snapWorldPx(Math.cos(a) * r) - 2, snapWorldPx(Math.sin(a) * r * 0.6) - 2, 4, 4);
+      }
+      ctx.fillStyle = '#ffe2a0';
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 - this.animTime;
+        ctx.fillRect(snapWorldPx(Math.cos(a) * inner) - 1, snapWorldPx(Math.sin(a) * inner * 0.6) - 1, 2, 2);
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#5a3a2a';
+      ctx.fillRect(-2, -8, 4, 8);
+      ctx.fillStyle = Math.floor(this.animTime * 16) % 2 ? '#ff3a1a' : '#ffd080';
+      ctx.fillRect(-4, -14, 8, 6);
+      for (let i = 1; i < 5; i++) {
+        ctx.globalAlpha = 0.4 - i * 0.07;
+        ctx.fillStyle = '#e0a0a0';
+        ctx.fillRect(snapWorldPx(Math.sin(this.animTime * 2 + i) * 4) - i, -14 - i * 10, i * 2 + 2, i * 2 + 2);
+      }
+      if (progress > 0.45) {
+        const fall = (progress - 0.45) / 0.55;
+        const y = snapWorldPx(-560 * (1 - fall));
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#ffb04a';
+        ctx.fillRect(-2, y - 30, 4, 22);
+        ctx.fillStyle = '#ff6a2a';
+        ctx.fillRect(-4, y - 12, 8, 6);
+        ctx.fillStyle = '#26262a';
+        ctx.fillRect(-4, y - 6, 8, 12);
+        ctx.fillStyle = '#4a4a50';
+        ctx.fillRect(-4, y - 6, 2, 10);
+      }
+      ctx.restore();
+      return;
+    }
+
     ctx.save();
     ctx.translate(sx, sy);
     ctx.fillStyle = `rgba(217, 74, 56, ${(0.14 + progress * 0.26).toFixed(2)})`;
@@ -1346,21 +1448,7 @@ export class TerrainManager {
   }
 
   private renderFireZone(ctx: CanvasRenderingContext2D, f: FireZone) {
-    const fade = Math.min(1, f.duration / 1.2);
-    const flk = Math.floor(this.animTime * 10 + f.id) % 2;
-    const fx = snapWorldPx(f.x);
-    const fy = snapWorldPx(f.y);
-    const r = snapWorldPx(f.radius * 0.75);
-
-    ctx.save();
-    ctx.globalAlpha = fade * 0.85;
-    ctx.fillStyle = '#992b2b';
-    ctx.fillRect(fx - r, fy - Math.round(r * 0.55), r * 2, Math.round(r * 1.1));
-    ctx.fillStyle = '#d94a38';
-    ctx.fillRect(fx - Math.round(r * 0.72), fy - Math.round(r * 0.4) - flk * 2, Math.round(r * 1.44), Math.round(r * 0.8));
-    ctx.fillStyle = '#ffb84d';
-    ctx.fillRect(fx - Math.round(r * 0.4), fy - Math.round(r * 0.25) - flk * 4, Math.round(r * 0.8), Math.round(r * 0.5));
-    ctx.restore();
+    renderFlames(ctx, f.x, f.y, f.radius * 0.75, Math.min(1, f.duration / 1.2), this.animTime, f.id);
   }
 
   private renderLandmine(ctx: CanvasRenderingContext2D, m: Landmine, assets?: GameAssets) {
@@ -1396,7 +1484,7 @@ export class TerrainManager {
     ctx.fillStyle = 'rgba(6, 8, 18, 0.58)';
     ctx.fillRect(-16, -2, 32, 6);
 
-    const crateImg = assets?.pixelProps.crate ?? assets?.props.crate;
+    const crateImg = assets?.pixelProps.crate;
     if (GameAssets.isReady(crateImg)) {
       // prop_crate is 18x10 native -> 36x20 world units (exact 1:1 texel!)
       ctx.drawImage(crateImg, -18, -20, 36, 20);
@@ -1444,6 +1532,10 @@ export class TerrainManager {
   }
 
   renderTree34(ctx: CanvasRenderingContext2D, t: TreeProp, assets?: GameAssets) {
+    if (t.kind === 'PALM') return renderPalm(ctx, t.x, t.y, t.id, performance.now() / 1000);
+    if (t.kind === 'MANGROVE') return renderMangrove(ctx, t.x, t.y, t.id);
+    if (t.kind === 'BANANA') return renderBanana(ctx, t.x, t.y, t.id, performance.now() / 1000);
+    if (t.kind === 'BUSH') return renderBush(ctx, t.x, t.y, t.id);
     const tx = snapWorldPx(t.x);
     const ty = snapWorldPx(t.y);
     const treeImg = assets?.pixelTree;
@@ -1464,6 +1556,14 @@ export class TerrainManager {
   }
 
   renderTreeReflection(ctx: CanvasRenderingContext2D, t: TreeProp, assets?: GameAssets) {
+    if (t.kind) {
+      ctx.save();
+      ctx.translate(0, t.y * 2 + 4);
+      ctx.scale(1, -1);
+      this.renderTree34(ctx, t, assets);
+      ctx.restore();
+      return;
+    }
     const treeImg = assets?.pixelTree;
     if (!GameAssets.isReady(treeImg)) return;
     ctx.save();
@@ -1473,8 +1573,8 @@ export class TerrainManager {
     ctx.restore();
   }
 
-  renderWall34(ctx: CanvasRenderingContext2D, wall: WallProp, assets?: GameAssets) {
-    this.renderWall25D(ctx, wall, assets);
+  renderWall34(ctx: CanvasRenderingContext2D, wall: WallProp, assets?: GameAssets, fadeFor?: { x: number; y: number }) {
+    this.renderWall25D(ctx, wall, assets, fadeFor);
   }
 
   renderBarricade34(ctx: CanvasRenderingContext2D, bar: BarricadeProp, playerPos?: { x: number; y: number }, assets?: GameAssets) {
@@ -1569,6 +1669,64 @@ export class TerrainManager {
     ctx.fillStyle = 'rgba(6, 8, 18, 0.58)';
     ctx.fillRect(-16, -2, 32, 6);
 
+    if (this.delta && t.villager) {
+      // Rescued villager on guard: a small figure with an old musket that follows its target
+      const v = t.villager;
+      const face = Math.cos(t.angle) < 0 ? -1 : 1;
+      const r = (c: string, x: number, y: number, w: number, h: number) => {
+        ctx.fillStyle = c;
+        ctx.fillRect(face * x - (face < 0 ? w : 0), y, w, h);
+      };
+      const bob = Math.floor(this.animTime * 3 + t.id) % 2 ? 0 : 2;
+      r('#2b2620', -4, -12, 3, 12);
+      r('#2b2620', 1, -12, 3, 12);
+      r(v.shirt, -6, -26 + bob, 12, 14);
+      r('#d8a878', -4, -34 + bob, 8, 8);
+      r('#1a1410', 2, -31 + bob, 2, 2);
+      r(v.hat, -10, -36 + bob, 20, 2);
+      r(v.hat, -6, -38 + bob, 12, 2);
+      r(v.hat, -2, -40 + bob, 4, 2);
+      ctx.save();
+      ctx.translate(0, -20 + bob);
+      ctx.rotate(face > 0 ? t.angle : Math.PI - t.angle);
+      ctx.scale(face, 1);
+      ctx.fillStyle = '#8a5a30';
+      ctx.fillRect(-4, -2, 10, 4);
+      ctx.fillStyle = '#45454e';
+      ctx.fillRect(6, -2, 16, 2);
+      if (t.muzzleFlashTimer > 0) {
+        ctx.fillStyle = '#ffd27a';
+        ctx.fillRect(22, -4, 6, 6);
+      }
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
+    if (this.delta) {
+      // Home-made gun tower: bamboo tripod, a plank seat and an old rifle on a swivel
+      const r = (c: string, x: number, y: number, w: number, h: number) => {
+        ctx.fillStyle = c;
+        ctx.fillRect(x, y, w, h);
+      };
+      for (const [x0, x1] of [[-14, -4], [14, 4], [0, 0]] as const) {
+        for (let k = 0; k <= 28; k += 2) r(k % 10 === 8 ? '#d8c88a' : '#9a8448', Math.round((x0 + ((x1 - x0) * k) / 28) / 2) * 2 - 2, -k - 2, 4, 2);
+      }
+      r('#5a3a1e', -10, -32, 20, 6);
+      r('#8a5a2e', -10, -32, 20, 2);
+      const fade = t.lifeTime / t.maxLifeTime;
+      r('#3a2a14', -12, -34, 4, 2);
+      r(fade > 0.25 ? '#6aa84a' : '#d8a040', -12, -38, Math.max(2, Math.round(fade * 12) * 2), 2);
+      const ax = Math.cos(t.angle);
+      const ay = Math.sin(t.angle) * 0.6;
+      for (let k = 0; k <= 22; k += 2) r(k < 8 ? '#8a5f3a' : '#3e3e46', Math.round((ax * k) / 2) * 2 - 1, Math.round((-34 + ay * k) / 2) * 2, 4, k < 8 ? 4 : 2);
+      if (t.muzzleFlashTimer > 0) {
+        r('#ffd27a', Math.round((ax * 26) / 2) * 2 - 4, Math.round((-36 + ay * 26) / 2) * 2, 8, 8);
+        r('#fff6d0', Math.round((ax * 26) / 2) * 2 - 2, Math.round((-34 + ay * 26) / 2) * 2, 4, 4);
+      }
+      ctx.restore();
+      return;
+    }
+
     const pixTurret = assets?.pixelProps.turret;
     if (GameAssets.isReady(pixTurret)) {
       if (Math.cos(t.angle) < 0) ctx.scale(-1, 1);
@@ -1618,13 +1776,51 @@ export class TerrainManager {
     ctx.restore();
   }
 
-  private renderWall25D(ctx: CanvasRenderingContext2D, wall: WallProp, assets?: GameAssets) {
+  private renderWall25D(ctx: CanvasRenderingContext2D, wall: WallProp, assets?: GameAssets, fadeFor?: { x: number; y: number }) {
     const wx = snapWorldPx(wall.x);
     const wy = snapWorldPx(wall.y);
     const ww = snapWorldPx(wall.width);
     const wh = snapWorldPx(wall.height);
 
     // North Horizon Open Kingdom Iron Railing Parapet — lets sky, moon & distant mountains breathe behind!
+    if (wall.isParapet && this.delta) {
+      // River chapters: bamboo fences along the map's borders instead of the iron railing / walls
+      ctx.save();
+      if (wh > ww) {
+        const fx = wall.x < this.worldWidth / 2 ? wx + ww - 8 : wx + 4;
+        ctx.fillStyle = '#3a2c18';
+        ctx.fillRect(fx - 2, wy, 4, wh);
+        ctx.fillStyle = '#b8a060';
+        ctx.fillRect(fx, wy, 2, wh);
+        for (let py = wy + 24; py < wy + wh; py += 24) {
+          ctx.fillStyle = '#3a2c18';
+          ctx.fillRect(fx - 4, py - 22, 8, 24);
+          ctx.fillStyle = '#c8b070';
+          ctx.fillRect(fx - 2, py - 22, 2, 20);
+          ctx.fillStyle = '#6a5a30';
+          ctx.fillRect(fx - 4, py - 10, 8, 2);
+        }
+        ctx.restore();
+        return;
+      }
+      ctx.fillStyle = '#3a2c18';
+      ctx.fillRect(wx, wy - 6, ww, 4);
+      ctx.fillRect(wx, wy + 4, ww, 4);
+      ctx.fillStyle = '#b8a060';
+      ctx.fillRect(wx, wy - 6, ww, 2);
+      ctx.fillRect(wx, wy + 4, ww, 2);
+      for (let px = wx + 6; px < wx + ww - 4; px += 24) {
+        const hgt = 20 + ((px >> 3) % 3) * 2;
+        ctx.fillStyle = '#3a2c18';
+        ctx.fillRect(px - 2, wy + 12 - hgt, 6, hgt);
+        ctx.fillStyle = '#c8b070';
+        ctx.fillRect(px, wy + 12 - hgt, 2, hgt - 2);
+        ctx.fillStyle = '#6a5a30';
+        ctx.fillRect(px - 2, wy + 2, 6, 2); // node
+      }
+      ctx.restore();
+      return;
+    }
     if (wall.isParapet) {
       ctx.save();
       // Stone curb strip along floor boundary
@@ -1647,8 +1843,26 @@ export class TerrainManager {
       return;
     }
 
+    if (wall.isStiltHouse) {
+      ctx.save();
+      if (fadeFor && fadeFor.x > wx - 12 && fadeFor.x < wx + ww + 12 && fadeFor.y < wy + wh && fadeFor.y > wy - WALL_FACADE_H - 30) ctx.globalAlpha = 0.42;
+      renderStiltHouse(ctx, wall, this.isNight);
+      ctx.restore();
+      return;
+    }
+
     ctx.save();
-    const facadeH = 28;
+    const facadeH = WALL_FACADE_H;
+    // Foreground occlusion: see-through when the wall's raised body hides the player behind it.
+    if (
+      fadeFor &&
+      fadeFor.x > wx - 12 &&
+      fadeFor.x < wx + ww + 12 &&
+      fadeFor.y < wy + wh &&
+      fadeFor.y > wy - facadeH - 24
+    ) {
+      ctx.globalAlpha = 0.42;
+    }
 
     ctx.fillStyle = 'rgba(6, 8, 18, 0.56)';
     ctx.fillRect(wx + 4, wy + wh, ww, 8);
@@ -1697,6 +1911,10 @@ export class TerrainManager {
   }
 
   private renderBarricade(ctx: CanvasRenderingContext2D, bar: BarricadeProp, playerPos?: { x: number; y: number }, assets?: GameAssets) {
+    if (bar.bamboo) {
+      if (!bar.isDestroyed) Village.renderFence(ctx, bar.x, bar.y, bar.width, bar.height, bar.health / bar.maxHealth);
+      return;
+    }
     const bx = snapWorldPx(bar.x);
     const by = snapWorldPx(bar.y);
     const bw = snapWorldPx(bar.width);
@@ -1758,7 +1976,36 @@ export class TerrainManager {
     ctx.fillRect(-14, -2, 28, 6);
 
     const barrelImg = isCryo ? assets?.pixelProps.barrelCryo : assets?.pixelProps.barrelFuel;
-    if (GameAssets.isReady(barrelImg)) {
+    if (this.delta) {
+      // River chapters: a rusted oil drum, or a dented old gas cylinder
+      const r = (c: string, x: number, y: number, w: number, h: number) => {
+        ctx.fillStyle = c;
+        ctx.fillRect(x, y, w, h);
+      };
+      if (isCryo) {
+        r('#2c3a40', -10, -30, 20, 30);
+        r('#4f6a72', -8, -30, 14, 30);
+        r('#7d9aa0', -6, -28, 2, 24);
+        r('#22302a', -10, -16, 20, 2);
+        r('#3a2a20', -4, -36, 8, 6);
+        r('#8a7a5a', -2, -38, 4, 2);
+        r('#c8b48a', -6, -24, 6, 4); // faded label
+      } else {
+        r('#2a1e14', -14, -28, 28, 28);
+        r('#5a3c22', -12, -28, 24, 28);
+        r('#7a5030', -10, -28, 4, 28);
+        r('#9a6a3c', -8, -26, 2, 20);
+        r('#3a2616', -14, -20, 28, 2);
+        r('#3a2616', -14, -8, 28, 2);
+        r('#8a3a1e', 4, -18, 4, 8); // rust bloom
+        r('#a8481e', 6, -16, 2, 4);
+        r('#4a3220', -12, -30, 24, 4);
+        r('#6e4c30', -10, -30, 18, 2);
+        r('#1a120c', 2, -30, 4, 2); // bung
+        r('#d8b050', -6, -16, 2, 6); // hand-painted mark
+        r('#d8b050', -4, -16, 4, 2);
+      }
+    } else if (GameAssets.isReady(barrelImg)) {
       // 16x14 native -> 32x28 world units (exact 1:1 texel)
       ctx.drawImage(barrelImg, -16, -28, 32, 28);
     } else {

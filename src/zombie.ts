@@ -1,13 +1,14 @@
-import { ZombieConfig, ZombieType, EliteAffix, BossVariant } from './types';
+import { ZombieConfig, ZombieType, EliteAffix, BossVariant, AdaptKind } from './types';
 import { GameAssets } from './assets';
+import { renderWadeOverlay } from './delta_render';
 import { VerletChain } from './kinematics';
-import { snapWorldPx } from './palette';
+import { drawContactShadow, snapWorldPx } from './palette';
 
 export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.WALKER]: {
     type: ZombieType.WALKER,
-    name: 'Infected Walker',
-    description: 'Xác sống phổ biến, di chuyển theo bầy đàn bao vây.',
+    name: 'Người Chìm',
+    description: 'Dân làng chết đuối năm ấy. Đi thành bầy, bủa vây từ mọi phía.',
     maxHealth: 65,
     speed: 112,
     damage: 14,
@@ -21,8 +22,8 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   },
   [ZombieType.RUNNER]: {
     type: ZombieType.RUNNER,
-    name: 'Feral Runner',
-    description: 'Lao tới với tốc độ cực cao để ép góc người chơi.',
+    name: 'Kẻ Lội Nhanh',
+    description: 'Lội nước như chạy, lao tới dồn người vào góc.',
     maxHealth: 42,
     speed: 202,
     damage: 10,
@@ -36,8 +37,8 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   },
   [ZombieType.TANK]: {
     type: ZombieType.TANK,
-    name: 'Goliath Brute',
-    description: 'Giáp dày máu trâu, phá hủy rào chắn cực nhanh.',
+    name: 'Xác Phình',
+    description: 'Trương phình, quấn lưới cá, da dày khó hạ. Húc sập rào rất nhanh.',
     maxHealth: 360,
     speed: 80,
     damage: 32,
@@ -51,8 +52,8 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   },
   [ZombieType.EXPLODER]: {
     type: ZombieType.EXPLODER,
-    name: 'Bile Exploder',
-    description: 'Phát nổ độc AOE khi bị tiêu diệt, gây sát thương dây chuyền.',
+    name: 'Bọng Khí Đầm',
+    description: 'Bụng căng khí đầm lầy. Bị hạ là nổ tung, văng độc ra cả vùng.',
     maxHealth: 82,
     speed: 134,
     damage: 20,
@@ -66,8 +67,8 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   },
   [ZombieType.SPITTER]: {
     type: ZombieType.SPITTER,
-    name: 'Venom Spitter',
-    description: 'Phun cầu axít tầm xa tạo vũng độc dưới chân mục tiêu.',
+    name: 'Kẻ Phun Bùn',
+    description: 'Bò bằng bốn chân, phun bùn độc từ xa, rớt xuống thành vũng.',
     maxHealth: 72,
     speed: 102,
     damage: 15,
@@ -81,8 +82,8 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   },
   [ZombieType.STALKER]: {
     type: ZombieType.STALKER,
-    name: 'Shadow Stalker',
-    description: 'Bóng ma tàng hình mờ trong bóng tối, lộ diện khi rọi đèn pin vào.',
+    name: 'Bóng Rừng Đước',
+    description: 'Rễ đước mọc xuyên người. Lẩn trong bóng tối, lại gần mới thấy rõ.',
     maxHealth: 58,
     speed: 178,
     damage: 19,
@@ -96,8 +97,8 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   },
   [ZombieType.SUMMONER]: {
     type: ZombieType.SUMMONER,
-    name: 'Necro Summoner',
-    description: 'Phát sóng triệu hồi thêm Feral Runner liên tục cho tới khi bị hạ.',
+    name: 'Bà Đồng Nước',
+    description: 'Giơ nhang gọi sông, kéo thêm Kẻ Lội Nhanh lên không ngớt cho tới khi bà gục.',
     maxHealth: 155,
     speed: 82,
     damage: 16,
@@ -111,8 +112,8 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   },
   [ZombieType.BOSS]: {
     type: ZombieType.BOSS,
-    name: 'TYRANT ABOMINATION',
-    description: 'Trùm đột biến khổng lồ với chiêu Húc Đỏ (Tyrant) hoặc Mưa Axít (Overlord).',
+    name: 'THỦY QUÁI',
+    description: 'Chúa đáy sông. Thủy Quái gầm rồi húc thẳng một đường; Mẹ Nước Đen trút mưa bùn độc.',
     maxHealth: 1850,
     speed: 92,
     damage: 42,
@@ -146,6 +147,10 @@ export class Zombie {
   baseSpeed: number;
   currentSpeed: number;
   speedMultiplier: number = 1.0;
+  /** Seconds left caught in a spike pit or fishing net (heavy slow) */
+  trapSlow: number = 0;
+  /** Seconds it stays soaked after leaving the water */
+  wetTimer: number = 0;
 
   angle: number = 0;
   isDead: boolean = false;
@@ -212,7 +217,7 @@ export class Zombie {
 
   getDisplayName(): string {
     if (this.type === ZombieType.BOSS) {
-      return this.bossVariant === 'OVERLORD' ? 'HIVEMIND OVERLORD' : 'TYRANT ABOMINATION';
+      return this.bossVariant === 'OVERLORD' ? 'MẸ NƯỚC ĐEN' : 'THỦY QUÁI';
     }
     return this.config.name;
   }
@@ -432,6 +437,13 @@ export class Zombie {
     this.attackAnimTimer = 0.42; // 8 frames @ 19 FPS
   }
 
+  /** World units of the body under water (set each frame by the game on tidal maps) */
+  wadeDepth: number = 0;
+  /** Damage kind this zombie shrugs off (adaptive horde) */
+  adaptation: AdaptKind = 'NONE';
+  /** Seconds left of rising out of the water after spawning */
+  emergeTimer: number = 0;
+
   render(
     ctx: CanvasRenderingContext2D,
     playerPos?: { x: number; y: number },
@@ -492,8 +504,7 @@ export class Zombie {
 
     // Ground contact pixel shadow & floor aura
     const shHalf = Math.max(10, snapWorldPx(this.radius * 0.85));
-    ctx.fillStyle = 'rgba(6, 8, 18, 0.58)';
-    ctx.fillRect(-shHalf, -4, shHalf * 2, 8);
+    if (this.wadeDepth <= 0 && this.emergeTimer <= 0) drawContactShadow(ctx, shHalf);
 
     if (this.affix !== 'NONE') {
       const auraColor =
@@ -523,10 +534,9 @@ export class Zombie {
 
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     const hasSheet = Boolean(pSheet && GameAssets.isReady(pSheet.img));
-    // Exact 1:1 texel scale (frame * 2 world units = 1:1 native on 480x270; Boss * 4 = 2x crisp integer!)
-    const texMult = this.type === ZombieType.BOSS ? 4 : 2;
-    const drawW = (pSheet?.frameW ?? 28) * texMult;
-    const drawH = (pSheet?.frameH ?? 28) * texMult;
+    // Exact 1:1 texel scale: each sheet pixel is 2 world units = 1 virtual pixel
+    const drawW = (pSheet?.frameW ?? 28) * 2;
+    const drawH = (pSheet?.frameH ?? 28) * 2;
     const lungeX =
       this.staggerTimer > 0
         ? Math.round(Math.sin(this.animClock * 40)) * 2
@@ -556,18 +566,27 @@ export class Zombie {
       ctx.fillRect(-12, -drawH, 24, drawH);
     }
 
-    if (this.freezeTimer > 0) {
-      ctx.fillStyle = 'rgba(45, 226, 230, 0.44)';
-      ctx.fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), drawH - 2);
-    } else if (this.isBurning) {
-      ctx.fillStyle = 'rgba(255, 122, 51, 0.44)';
-      ctx.fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), drawH - 2);
-    }
-    if (this.hurtFlashTimer > 0) {
-      ctx.fillStyle = 'rgba(255, 240, 153, 0.65)';
-      ctx.fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), drawH - 2);
+    // Status tints and the hit flash use the sheet's baked silhouettes, so they hug the figure
+    if (hasSheet && pSheet) {
+      if (this.freezeTimer > 0) GameAssets.drawTint(ctx, pSheet, 'ice', frame, drawW, drawH, 2, 0.5);
+      else if (this.isBurning) GameAssets.drawTint(ctx, pSheet, 'fire', frame, drawW, drawH, 2, 0.35 + 0.15 * Math.sin(this.animClock * 20));
+      if (this.hurtFlashTimer > 0) GameAssets.drawTint(ctx, pSheet, 'white', frame, drawW, drawH, 2, 0.85);
     }
     ctx.restore();
+    // Adapted Người Chìm wear their adaptation: soaked (fire), mud-caked (shock), bark-plated (blast), silt-armoured (lead)
+    if (this.adaptation !== 'NONE') {
+      const col = { FIRE: '#6fb8d8', SHOCK: '#6b5338', BLAST: '#8a8a70', LEAD: '#4d3a29' }[this.adaptation];
+      ctx.fillStyle = col;
+      const top = -drawH + 8;
+      for (let i = 0; i < 4; i++) {
+        const dx = -10 + i * 6;
+        const drip = this.adaptation === 'FIRE' ? (Math.floor(this.animClock * 6 + i) % 4) * 2 : 0;
+        ctx.fillRect(dx, top + (i % 2) * 4 + drip, 4, this.adaptation === 'FIRE' ? 2 : 4);
+      }
+    }
+    // Người Chìm rise out of the river: submerged deeper while emerging, then wading
+    const sub = Math.max(this.wadeDepth, this.emergeTimer > 0 ? (this.emergeTimer / 1.2) * drawH * 0.85 : 0);
+    if (sub > 0) renderWadeOverlay(ctx, drawW * 0.3, Math.min(sub, drawH - 4), this.animClock, this.id);
     ctx.restore();
 
     if (this.type !== ZombieType.BOSS && (this.health < this.maxHealth || this.type === ZombieType.TANK || this.affix !== 'NONE')) {
@@ -590,9 +609,8 @@ export class Zombie {
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     if (!pSheet || !GameAssets.isReady(pSheet.img)) return;
     const facingLeft = Math.cos(this.angle) < 0;
-    const texMult = this.type === ZombieType.BOSS ? 4 : 2;
-    const drawW = pSheet.frameW * texMult;
-    const drawH = pSheet.frameH * texMult;
+    const drawW = pSheet.frameW * 2;
+    const drawH = pSheet.frameH * 2;
     const walkFps = Math.max(8, Math.min(16, Math.round(7 + this.currentSpeed / 18)));
     const frame = Math.floor(this.animClock * walkFps) % pSheet.cols;
 

@@ -1,4 +1,4 @@
-import { WeaponConfig } from './types';
+import { WeaponConfig, Infusion, AIM_HEIGHT } from './types';
 
 export class Bullet {
   x: number;
@@ -20,6 +20,10 @@ export class Bullet {
   isExplosive: boolean = false;
   isFlame: boolean = false;
   isTesla: boolean = false;
+  /** Workbench infusion carried by this bullet */
+  infusion: Infusion | null = null;
+  /** Drawn this far above its ground position (gun height; lower for turrets) */
+  z: number = AIM_HEIGHT;
   isRailgun: boolean = false;
   isCrit: boolean = false;
   isOvercharged: boolean = false;
@@ -101,6 +105,13 @@ export class Bullet {
 
   render(ctx: CanvasRenderingContext2D) {
     if (this.isDead) return;
+    ctx.save();
+    ctx.translate(0, -this.z);
+    this.renderRaised(ctx);
+    ctx.restore();
+  }
+
+  private renderRaised(ctx: CanvasRenderingContext2D) {
 
     if (this.isFlame) {
       const lifeRatio = 1 - Math.min(1, this.distanceTraveled / this.range);

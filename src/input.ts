@@ -20,6 +20,9 @@ export class InputManager {
   private pauseToggleRequested: boolean = false;
   private skipIntermissionRequested: boolean = false;
   private controlsToggleRequested: boolean = false;
+  private buildToggleRequested: boolean = false;
+  private drinkRequested: boolean = false;
+  private clickRequested: boolean = false;
 
   private canvas: HTMLCanvasElement;
   private isModalOpenCheck: () => boolean;
@@ -69,6 +72,8 @@ export class InputManager {
       else if (code === 'KeyV') this.executeRequested = true;
       else if (code === 'KeyB') this.shopToggleRequested = true;
       else if (code === 'KeyH') this.controlsToggleRequested = true;
+      else if (code === 'KeyC') this.buildToggleRequested = true;
+      else if (code === 'KeyX') this.drinkRequested = true;
       else if (code === 'Enter') this.skipIntermissionRequested = true;
       else if (code === 'Escape' || code === 'KeyP') {
         e.preventDefault();
@@ -91,6 +96,7 @@ export class InputManager {
       if (this.isModalOpenCheck()) return;
       if (e.button === 0) {
         this.isMouseDown = true;
+        this.clickRequested = true;
         this.canvas.focus({ preventScroll: true });
       } else if (e.button === 2) {
         this.grenadeRequested = true;
@@ -141,6 +147,28 @@ export class InputManager {
     this.shopToggleRequested = false;
     this.pauseToggleRequested = false;
     this.skipIntermissionRequested = false;
+    this.buildToggleRequested = false;
+    this.drinkRequested = false;
+    this.clickRequested = false;
+  }
+
+  consumeBuildToggle(): boolean {
+    const v = this.buildToggleRequested;
+    this.buildToggleRequested = false;
+    return v;
+  }
+
+  consumeDrink(): boolean {
+    const v = this.drinkRequested;
+    this.drinkRequested = false;
+    return v;
+  }
+
+  /** Left button pressed since the last call (edge, not held) */
+  consumeClick(): boolean {
+    const v = this.clickRequested;
+    this.clickRequested = false;
+    return v;
   }
 
   getMovementVector(): { x: number; y: number } {

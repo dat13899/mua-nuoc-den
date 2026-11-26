@@ -54,6 +54,13 @@ export class WaveSpawner {
   extractionWindowOpen: boolean = false;
   overstayTier: number = 0;
   activeMutator: WaveMutatorId = 'NONE';
+  /** Day/night maps: waves are started at dusk by the game, intermission never counts down, no extraction. */
+  nightMode: boolean = false;
+  /** Night mode: spawn the boss this night (the chapter's final night), with this variant */
+  nightBossPending: boolean = false;
+  nightBossVariant: BossVariant = 'TYRANT';
+  /** Optional custom spawn point picker (e.g. emerge from deep water); null falls back to arena edges. */
+  spawnPicker: ((playerPos: { x: number; y: number }) => { x: number; y: number } | null) | null = null;
 
   constructor(arenaWidth: number, arenaHeight: number, difficulty: DifficultyMode = 'STANDARD') {
     this.arenaWidth = arenaWidth;
@@ -79,6 +86,7 @@ export class WaveSpawner {
     }
 
     if (this.isIntermission) {
+      if (this.nightMode) return;
       if (this.extractionWindowOpen) {
         // During extraction window, player chooses [E] at Beacon or [Enter] to Overstay
         return;
@@ -92,7 +100,8 @@ export class WaveSpawner {
 
     // Mid-wave alternating tactical events (Airdrop <-> Blackbox Uplink Capture)
     this.eventTimer -= dt;
-    if (this.eventTimer <= 0 && this.currentWave >= 2) {
+    // Airdrops and uplinks belong to the arena maps, not the river chapters
+    if (this.eventTimer <= 0 && this.currentWave >= 2 && !this.nightMode) {
       this.eventTimer = 22.0;
       if (this.nextEventIsUplink) {
         if (onTriggerUplink) onTriggerUplink();
@@ -105,10 +114,31 @@ export class WaveSpawner {
     if (this.zombiesRemainingToSpawn > 0) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
-        this.spawnTimer = this.spawnInterval;
-        const zombie = this.generateZombie(playerPos);
-        onSpawnZombie(zombie);
+        // River nights come in packs that crawl out of the water together, so they can't be picked off one by one
+        const pack = this.nightMode ? Math.min(this.zombiesRemainingToSpawn, (this.currentWave === 1 ? 5 : 6 + this.currentWave) + Math.floor(Math.random() * 3)) : 1;
+        this.spawnTimer = this.spawnInterval * pack;
+        const lead = this.generateZombie(playerPos);
+        onSpawnZombie(lead);
         this.zombiesRemainingToSpawn--;
+        // Half the pack flanks from a second spot so standing still and facing one way isn't enough
+        let flank = pack >= 6 ? this.generateZombie(playerPos) : null;
+        // Never let a pack surface right on top of the player
+        const near = (z: Zombie | null) => !!z && z.type !== ZombieType.BOSS && Math.hypot(z.x - playerPos.x, z.y - playerPos.y) < 260;
+        for (let k = 0; near(flank) && k < 4; k++) flank = this.generateZombie(playerPos);
+        if (near(flank)) flank = null;
+        if (flank) {
+          onSpawnZombie(flank);
+          this.zombiesRemainingToSpawn--;
+        }
+        for (let i = flank ? 2 : 1; i < pack; i++) {
+          const z = this.generateZombie(playerPos);
+          const base = flank && i % 2 ? flank : lead;
+          const a = (i / pack) * Math.PI * 2;
+          z.x = base.x + Math.cos(a) * (24 + i * 5);
+          z.y = base.y + Math.sin(a) * (16 + i * 3);
+          onSpawnZombie(z);
+          this.zombiesRemainingToSpawn--;
+        }
       }
     }
 
@@ -123,7 +153,7 @@ export class WaveSpawner {
     this.justFinishedWave = false;
     this.extractionWindowOpen = false;
     this.extractionBeacon = null;
-    this.bossPendingForWave = this.currentWave % 3 === 0;
+    this.bossPendingForWave = this.nightMode ? this.nightBossPending : this.currentWave % 3 === 0;
 
     const diffMult = this.difficulty === 'NIGHTMARE' ? 1.6 : this.difficulty === 'HARDCORE' ? 1.35 : 1.0;
 
@@ -141,6 +171,12 @@ export class WaveSpawner {
       this.spawnInterval = Math.max(0.15, 0.52 - (this.currentWave - 3) * 0.05);
     }
 
+    if (this.nightMode) {
+      // River nights: a bigger first horde (playtest: night 1 was too safe at the village fire)
+      this.totalZombiesInWave = Math.round(this.totalZombiesInWave * (this.currentWave === 1 ? 1.5 : 1.2));
+      // Spread the horde across most of the night
+      this.spawnInterval = Math.max(0.22, 70 / this.totalZombiesInWave);
+    }
     this.zombiesRemainingToSpawn = this.totalZombiesInWave;
     this.spawnTimer = 0.25;
   }
@@ -150,7 +186,7 @@ export class WaveSpawner {
     this.intermissionTimer = this.intermissionDuration;
     this.justFinishedWave = true;
 
-    if (this.currentWave % 3 === 0) {
+    if (this.currentWave % 3 === 0 && !this.nightMode) {
       this.extractionWindowOpen = true;
       this.extractionBeacon = {
         x: this.arenaWidth * 0.5,
@@ -191,10 +227,10 @@ export class WaveSpawner {
 
   getMutatorLabel(): string {
     switch (this.activeMutator) {
-      case 'LOW_GRAVITY_GORE': return 'OVERSTAY: TRỌNG LỰC THẤP';
-      case 'ACID_STORM': return 'OVERSTAY: BÃO AXIT';
-      case 'HYPER_ADRENALINE': return 'OVERSTAY: QUÁI TĂNG TỐC';
-      case 'CRYO_BLACKOUT': return 'OVERSTAY: MẤT ĐIỆN BĂNG GIÁ';
+      case 'LOW_GRAVITY_GORE': return 'Ở LẠI LIỀU: NHẸ BỔNG';
+      case 'ACID_STORM': return 'Ở LẠI LIỀU: MƯA AXIT';
+      case 'HYPER_ADRENALINE': return 'Ở LẠI LIỀU: QUÁI CHẠY NHANH';
+      case 'CRYO_BLACKOUT': return 'Ở LẠI LIỀU: CÚP ĐIỆN, LẠNH CÓNG';
       default: return '';
     }
   }
@@ -216,6 +252,8 @@ export class WaveSpawner {
   }
 
   private pickSpawnPosition(playerPos: { x: number; y: number }): { x: number; y: number } {
+    const custom = this.spawnPicker?.(playerPos);
+    if (custom) return custom;
     let spawnX = 0;
     let spawnY = 0;
     let attempts = 0;
@@ -253,7 +291,7 @@ export class WaveSpawner {
     if (this.bossPendingForWave && this.zombiesRemainingToSpawn <= Math.floor(this.totalZombiesInWave * 0.65)) {
       this.bossPendingForWave = false;
       const bossIndex = Math.floor(this.currentWave / 3);
-      const variant: BossVariant = bossIndex % 2 === 0 ? 'OVERLORD' : 'TYRANT';
+      const variant: BossVariant = this.nightMode ? this.nightBossVariant : bossIndex % 2 === 0 ? 'OVERLORD' : 'TYRANT';
       const bossScale = hpScale * (1 + (bossIndex - 1) * 0.45);
       return new Zombie(this.nextZombieId++, pos.x, pos.y, ZombieType.BOSS, bossScale, 'NONE', variant);
     }
@@ -262,7 +300,8 @@ export class WaveSpawner {
     const roll = Math.random();
 
     if (this.currentWave === 1) {
-      type = roll < 0.18 && this.difficulty !== 'STANDARD' ? ZombieType.RUNNER : ZombieType.WALKER;
+      // Night 1 on the river already has a few fast waders so the first night bites a little
+      type = roll < (this.nightMode ? 0.22 : this.difficulty !== 'STANDARD' ? 0.18 : 0) ? ZombieType.RUNNER : ZombieType.WALKER;
     } else if (this.currentWave === 2) {
       if (roll < 0.14) type = ZombieType.STALKER;
       else if (roll < 0.42) type = ZombieType.RUNNER;
@@ -375,7 +414,7 @@ export class WaveSpawner {
       'center',
       true
     );
-    drawPixelText(ctx, '[ENTER] OVERSTAY (+SHARDS)', 0, 12, '#ffb84d', 2, 'center', true);
+    drawPixelText(ctx, '[ENTER] Ở LẠI LIỀU (+NGỌC)', 0, 12, '#ffb84d', 2, 'center', true);
     ctx.restore();
   }
 

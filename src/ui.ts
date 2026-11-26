@@ -14,6 +14,9 @@ import {
   GameSettings,
 } from './types';
 import { MetaManager, META_UPGRADE_DEFS } from './meta';
+import { JOURNAL_PAGES } from './delta_world';
+import { isRiverMap } from './delta_chapters';
+import { folkPortraits, weaponIcons, buildWeaponIcons, drownedThumbs } from './sprite_gen';
 import { OPERATOR_CATALOG, getOperatorById } from './operators';
 import { ACHIEVEMENTS } from './achievements';
 import { TACTICAL_ICONS } from './icons';
@@ -41,6 +44,13 @@ export class UIController {
   private achievementToast: HTMLElement;
   private liveAnnouncer: HTMLElement;
   private eventTimerId: number | null = null;
+  private noteTimerId: number | null = null;
+  /** When set (day/night maps), replaces the WAVE title and remaining-count line */
+  clockLabel: string | null = null;
+  clockSub: string | null = null;
+  /** Day/night maps: text for the rest bar (null hides it) and its button label (null hides the button) */
+  restHint: string | null = null;
+  restButton: string | null = null;
   private toastTimerId: number | null = null;
 
   private hudOpBadge: HTMLElement;
@@ -160,6 +170,17 @@ export class UIController {
     this.controlsPanel = this.el('controlsPanel');
 
     this.weaponSlots = Array.from(document.querySelectorAll('.weapon-slot'));
+    // Pixel weapon icons drawn in code replace the old vector ones in the HUD slots (same order as the player's weapons)
+    buildWeaponIcons();
+    const slotOrder = ['PISTOL', 'SHOTGUN', 'RIFLE', 'GRENADE_LAUNCHER', 'FLAMETHROWER', 'TESLA_CANNON', 'RAILGUN', 'MINIGUN'];
+    this.weaponSlots.forEach((slot, i) => {
+      const img = slot.querySelector('img.gun-img') as HTMLImageElement | null;
+      const url = weaponIcons[slotOrder[i]];
+      if (img && url) {
+        img.src = url;
+        img.style.imageRendering = 'pixelated';
+      }
+    });
     this.slotNames = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => this.el(`slotName${i}`));
     this.slotAmmos = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => this.el(`slotAmmo${i}`));
 
@@ -245,6 +266,10 @@ export class UIController {
     this.liveAnnouncer.textContent = message;
   }
 
+  isBannerShowing(): boolean {
+    return !this.eventBanner.hasAttribute('hidden');
+  }
+
   showEventBanner(text: string, durationMs: number = 3200) {
     this.eventBanner.textContent = text;
     this.eventBanner.removeAttribute('hidden');
@@ -254,8 +279,20 @@ export class UIController {
     }, durationMs);
   }
 
+  /** Journal page card; stays longer for new discoveries so it can actually be read. */
+  showNoteCard(title: string, text: string, isNew: boolean, found: number, total: number, metaLabel?: string) {
+    this.el('noteCardMeta').textContent = metaLabel ?? (isNew ? `Sổ tay · trang mới ${found}/${total}` : 'Sổ tay · đã đọc');
+    this.el('noteCardTitle').textContent = title;
+    this.el('noteCardText').textContent = text;
+    const card = this.el('noteCard');
+    card.removeAttribute('hidden');
+    this.announce(`${title}. ${text}`);
+    if (this.noteTimerId !== null) window.clearTimeout(this.noteTimerId);
+    this.noteTimerId = window.setTimeout(() => card.setAttribute('hidden', ''), isNew ? 9000 : 5000);
+  }
+
   showAchievementToast(ach: AchievementDef) {
-    this.achievementToast.textContent = `MEDAL UNLOCKED // ${ach.name} (+${ach.rewardShards} SHARDS)`;
+    this.achievementToast.textContent = `🏅 HUY HIỆU MỚI: ${ach.name} · +${ach.rewardShards} NGỌC TRAI`;
     this.achievementToast.removeAttribute('hidden');
     if (this.toastTimerId !== null) window.clearTimeout(this.toastTimerId);
     this.toastTimerId = window.setTimeout(() => {
@@ -313,7 +350,7 @@ export class UIController {
     if (this.lastHudCache['opPortrait'] !== portraitKey) {
       this.lastHudCache['opPortrait'] = portraitKey;
       const pImg = document.getElementById('hudOpPortrait') as HTMLImageElement | null;
-      if (pImg) pImg.src = `/assets/ui/portrait_${player.operator.id.toLowerCase()}.png`;
+      if (pImg) pImg.src = folkPortraits[player.operator.id] ?? `/assets/ui/portrait_${player.operator.id.toLowerCase()}.png`;
     }
 
     const armorPctStr = `${(player.maxArmor > 0 ? Math.max(0, Math.min(100, (player.armor / player.maxArmor) * 100)) : 0).toFixed(1)}%`;
@@ -347,20 +384,20 @@ export class UIController {
     this.dashLabel.classList.toggle('ready', dashReady);
     const dashTxt =
       player.maxDashCharges > 1
-        ? `DASH x${player.dashCharges}${player.dashCharges < player.maxDashCharges ? ` (${player.dashCooldownTimer.toFixed(1)}s)` : ''}`
+        ? `LƯỚT x${player.dashCharges}${player.dashCharges < player.maxDashCharges ? ` (${player.dashCooldownTimer.toFixed(1)}s)` : ''}`
         : dashReady
-          ? 'DASH READY'
+          ? 'LƯỚT SẴN'
           : `${player.dashCooldownTimer.toFixed(1)}s`;
     this.setCachedText('dash', this.dashLabel, dashTxt);
 
     const ultReady = player.ultimateCooldownTimer <= 0;
     this.ultLabel.classList.toggle('ready', ultReady);
-    const ultTxt = ultReady ? 'ULT READY' : `${Math.ceil(player.ultimateCooldownTimer)}s`;
+    const ultTxt = ultReady ? 'TUYỆT CHIÊU' : `${Math.ceil(player.ultimateCooldownTimer)}s`;
     this.setCachedText('ult', this.ultLabel, ultTxt);
     this.setCachedText(
       'ultBtn',
       this.ultBtnLabel,
-      ultReady ? player.operator.ultimateName.split(' ')[0] : `${Math.ceil(player.ultimateCooldownTimer)}s`
+      ultReady ? player.operator.ultimateName : `${Math.ceil(player.ultimateCooldownTimer)}s`
     );
 
     this.setCachedText('cash', this.cashValue, `$${player.cash}`);
@@ -370,7 +407,7 @@ export class UIController {
     this.setCachedText('turrets', this.turretCount, String(player.turrets));
 
     const waveNum = Math.max(1, spawner.currentWave);
-    this.setCachedText('waveTitle', this.waveTitle, `WAVE ${String(waveNum).padStart(2, '0')}`);
+    this.setCachedText('waveTitle', this.waveTitle, this.clockLabel ?? `ĐỢT ${waveNum}`);
     const remaining = activeZombiesCount + spawner.zombiesRemainingToSpawn;
     const total = Math.max(1, spawner.totalZombiesInWave);
     const wavePctStr = `${(spawner.isIntermission ? 0 : Math.min(100, (remaining / total) * 100)).toFixed(1)}%`;
@@ -381,11 +418,13 @@ export class UIController {
     this.setCachedText(
       'waveRem',
       this.waveRemaining,
-      spawner.extractionWindowOpen
-        ? 'RÚT QUÂN / OVERSTAY'
+      this.clockLabel && this.clockSub
+        ? this.clockSub
+        : spawner.extractionWindowOpen
+        ? 'RÚT HAY Ở LẠI?'
         : spawner.isIntermission
           ? 'CHUẨN BỊ ĐỢT MỚI'
-          : `${remaining} MỤC TIÊU`
+          : `CÒN ${remaining}`
     );
 
     const mutLabel = spawner.getMutatorLabel();
@@ -396,19 +435,29 @@ export class UIController {
       this.mutatorBadge.setAttribute('hidden', '');
     }
 
-    if (spawner.isIntermission) {
+    if (this.clockLabel) {
+      if (this.restHint) {
+        this.intermissionBar.removeAttribute('hidden');
+        this.setCachedText('inter', this.intermissionText, this.restHint);
+        this.skipWaveBtn.hidden = !this.restButton;
+        if (this.restButton) this.setCachedText('skipBtn', this.skipWaveBtn, this.restButton);
+      } else {
+        this.intermissionBar.setAttribute('hidden', '');
+      }
+    } else if (spawner.isIntermission) {
+      this.skipWaveBtn.hidden = false;
       this.intermissionBar.removeAttribute('hidden');
       this.setCachedText(
         'inter',
         this.intermissionText,
         spawner.extractionWindowOpen
-          ? 'BEACON ĐÃ MỞ! RÚT QUÂN [E] HOẶC OVERSTAY'
-          : `Wave mới sau ${Math.ceil(spawner.intermissionTimer)}s`
+          ? 'CỘT HIỆU ĐÃ SÁNG! GIỮ [E] ĐỂ RÚT, HOẶC Ở LẠI'
+          : `Đợt mới sau ${Math.ceil(spawner.intermissionTimer)} giây`
       );
       this.setCachedText(
         'skipBtn',
         this.skipWaveBtn,
-        spawner.extractionWindowOpen ? 'OVERSTAY PROTOCOL [Enter]' : 'TRIỂN KHAI NGAY [Enter]'
+        spawner.extractionWindowOpen ? 'OVERSTAY PROTOCOL [Enter]' : 'VÀO ĐỢT NGAY [Enter]'
       );
     } else {
       this.intermissionBar.setAttribute('hidden', '');
@@ -420,7 +469,7 @@ export class UIController {
       this.setCachedText(
         'obj',
         this.objectiveText,
-        pct > 0 ? `EXTRACTING TO CHOPPER // ${pct}%` : 'BEACON READY // GIỮ [E] ĐỂ RÚT QUÂN (HOẶC [Enter] OVERSTAY)'
+        pct > 0 ? `EXTRACTING TO CHOPPER // ${pct}%` : 'CỘT HIỆU ĐÃ SẴN · GIỮ [E] ĐỂ RÚT, [Enter] ĐỂ Ở LẠI'
       );
     } else if (terrain.uplinkZones.length > 0) {
       const u = terrain.uplinkZones[0];
@@ -453,18 +502,19 @@ export class UIController {
     }
 
     this.setCachedText('score', this.scoreValue, score.toLocaleString('en-US'));
-    this.setCachedText('best', this.bestValue, `BEST: ${Math.max(score, highScore).toLocaleString('en-US')}`);
+    this.setCachedText('best', this.bestValue, `KỶ LỤC: ${Math.max(score, highScore).toLocaleString('en-US')}`);
     if (combo > 1) {
       this.comboBadge.removeAttribute('hidden');
       this.comboBadge.classList.toggle('overdrive', player.isOverdrive);
-      this.setCachedText('combo', this.comboBadge, player.isOverdrive ? `${combo}x OVERDRIVE` : `${combo}x COMBO`);
+      this.setCachedText('combo', this.comboBadge, player.isOverdrive ? `CHUỖI x${combo} · MÁU NÓNG` : `CHUỖI x${combo}`);
     } else {
       this.comboBadge.setAttribute('hidden', '');
     }
 
     const activeW = player.activeWeapon;
     const lvTag = activeW.isAwakened ? ` ★ ${activeW.getAwakeningName()}` : activeW.upgradeLevel > 1 ? ` LV.${activeW.upgradeLevel}` : '';
-    this.setCachedText('wName', this.activeWeaponName, `${activeW.config.name}${lvTag}`);
+    const infTag = activeW.infusion ? (activeW.infusion === 'FIRE' ? ' 🔥' : activeW.infusion === 'SHOCK' ? ' ⚡' : ' 💥') : '';
+    this.setCachedText('wName', this.activeWeaponName, `${activeW.config.name}${lvTag}${infTag}`);
     const reserveStr = activeW.reserveAmmo === Infinity ? '∞' : String(activeW.reserveAmmo);
     const ammoText = activeW.isReloading
       ? 'RELOADING [R]'
@@ -629,17 +679,17 @@ export class UIController {
 
       this.el('operatorDossier').innerHTML = `
         <div class="dossier-header">
-          <img class="dossier-portrait" src="/assets/ui/portrait_${op.id.toLowerCase()}.png" alt="${op.name}" width="74" height="74" />
+          <img class="dossier-portrait" src="${folkPortraits[op.id] ?? `/assets/ui/portrait_${op.id.toLowerCase()}.png`}" style="image-rendering: pixelated" alt="${op.name}" width="74" height="74" />
           <div class="dossier-id">
             <div class="dossier-role">${op.codename}</div>
             <h2>${op.name}</h2>
           </div>
         </div>
         <div class="dossier-stats">
-          ${meter('SINH LỰC', `${hpTotal} HP`, (hpTotal / 210) * 100)}
-          ${meter('GIÁP KEVLAR', `${armorTotal}`, (armorTotal / 140) * 100)}
-          ${meter('TỐC ĐỘ', `${spdPct}%`, (spdPct / 135) * 100)}
-          ${meter('CHÍ MẠNG', `${critPct}%`, (critPct / 50) * 100)}
+          ${meter('MÁU', `${hpTotal}`, (hpTotal / 210) * 100)}
+          ${meter('ÁO TƠI', `${armorTotal}`, (armorTotal / 140) * 100)}
+          ${meter('SỨC CHẠY', `${spdPct}%`, (spdPct / 135) * 100)}
+          ${meter('ĐÒN HIỂM', `${critPct}%`, (critPct / 50) * 100)}
         </div>
         <div class="dossier-abilities">
           <div>${op.passiveText}</div>
@@ -657,7 +707,7 @@ export class UIController {
       lbl.innerHTML = `
         <div class="map-card-top">
           <input type="radio" name="operatorSelect" value="${op.id}" ${op.id === selectedOperator ? 'checked' : ''} />
-          <img class="op-card-portrait" src="/assets/ui/portrait_${op.id.toLowerCase()}.png" alt="" width="38" height="38" />
+          <img class="op-card-portrait" src="${folkPortraits[op.id] ?? `/assets/ui/portrait_${op.id.toLowerCase()}.png`}" style="image-rendering: pixelated" alt="" width="38" height="38" />
           <div>
             <div>${op.name}</div>
             <span class="map-card-sub">${op.codename}</span>
@@ -672,28 +722,46 @@ export class UIController {
     }
     renderDossier(selectedOperator);
 
-    const tileByMap: Record<MapId, string> = {
-      SECTOR_04: 'floor_bunker.png',
-      BIO_LAB: 'floor_biolab.png',
-      HIGHWAY: 'floor_highway.png',
-      SUBWAY_RUINS: 'floor_subway.png',
+    const thumbByMap: Record<MapId, string> = {
+      BEN_DAU_NGUON: 'linear-gradient(160deg, #6f9a4a 0 45%, #8a6a44 45% 60%, #2f6f86 60%)',
+      RUNG_DUOC: 'linear-gradient(160deg, #2f5330 0 40%, #4a3a2a 40% 52%, #2f6f86 52% 70%, #2f5330 70%)',
+      DAU_NGUON: 'radial-gradient(circle at 50% 40%, #0e0816 0 35%, #45443a 36%)',
+      SECTOR_04: "url('/assets/pixel/atlas_sector_04.png') 0 0 / auto 32px",
+      BIO_LAB: "url('/assets/pixel/atlas_bio_lab.png') 0 0 / auto 32px",
+      HIGHWAY: "url('/assets/pixel/atlas_highway.png') 0 0 / auto 32px",
+      SUBWAY_RUINS: "url('/assets/pixel/atlas_subway_ruins.png') 0 0 / auto 32px",
     };
     const mapGrid = this.el('mapCardsGrid');
     mapGrid.innerHTML = '';
+    const chapterOf: Partial<Record<MapId, number>> = { BEN_DAU_NGUON: 1, RUNG_DUOC: 2, DAU_NGUON: 3 };
     for (const m of MAP_CATALOG) {
       const lbl = document.createElement('label');
       lbl.className = 'map-card-label';
+      const ch = chapterOf[m.id];
+      const locked = ch !== undefined && ch > meta.data.chapterUnlocked;
+      if (locked) lbl.classList.add('locked-medal');
       lbl.innerHTML = `
         <div class="map-card-top">
-          <input type="radio" name="mapSelect" value="${m.id}" ${m.id === selectedMap ? 'checked' : ''} />
-          <span class="map-tile-thumb" style="background-image:url('/assets/tiles/${tileByMap[m.id]}')"></span>
+          <input type="radio" name="mapSelect" value="${m.id}" ${m.id === selectedMap && !locked ? 'checked' : ''} ${locked ? 'disabled' : ''} />
+          <span class="map-tile-thumb" style="background:${thumbByMap[m.id]}; image-rendering: pixelated"></span>
           <span>${m.name}</span>
         </div>
         <span class="map-card-sub">${TACTICAL_ICONS.weather} ${m.subtitle}</span>
-        <span class="map-card-desc">${m.description}</span>
+        <span class="map-card-desc">${locked ? `${TACTICAL_ICONS.lock} Qua chương ${(ch ?? 2) - 1} rồi mới mở.` : m.description}</span>
       `;
+      if (ch === undefined) lbl.classList.add('arena-card');
       mapGrid.appendChild(lbl);
     }
+    const arenaToggle = document.createElement('button');
+    arenaToggle.type = 'button';
+    arenaToggle.className = 'secondary-btn arena-toggle';
+    arenaToggle.textContent = 'Đấu trường cũ ▸';
+    arenaToggle.onclick = () => {
+      const open = mapGrid.classList.toggle('show-arena');
+      arenaToggle.textContent = open ? 'Đấu trường cũ ▾' : 'Đấu trường cũ ▸';
+    };
+    if (!isRiverMap(selectedMap)) mapGrid.classList.add('show-arena');
+    mapGrid.appendChild(arenaToggle);
 
     this.el('openLabFromStartBtn').onclick = () => onOpenLab();
     this.el('openCodexFromStartBtn').onclick = () => onOpenCodex();
@@ -704,7 +772,7 @@ export class UIController {
       const mapEl = document.querySelector('input[name="mapSelect"]:checked') as HTMLInputElement | null;
       const opEl = document.querySelector('input[name="operatorSelect"]:checked') as HTMLInputElement | null;
       const diff: DifficultyMode = (diffEl?.value as DifficultyMode) || 'STANDARD';
-      const mapId: MapId = (mapEl?.value as MapId) || 'SECTOR_04';
+      const mapId: MapId = (mapEl?.value as MapId) || 'BEN_DAU_NGUON';
       const opId: OperatorId = (opEl?.value as OperatorId) || 'VANGUARD';
       this.startDialog.close('deploy');
       this.startDialog.returnValue = '';
@@ -727,7 +795,7 @@ export class UIController {
       gearRank: TACTICAL_ICONS.turret,
     };
     const renderLab = () => {
-      this.el('labBioBalance').textContent = `${meta.data.bioShards} SHARDS`;
+      this.el('labBioBalance').textContent = `${meta.data.bioShards} NGỌC TRAI`;
       const list = this.el('labUpgradesList');
       list.innerHTML = '';
 
@@ -749,7 +817,7 @@ export class UIController {
         btn.type = 'button';
         btn.className = 'buy-btn bio';
         btn.disabled = isMax || meta.data.bioShards < cost;
-        btn.textContent = isMax ? 'MAX' : `${cost} SHARDS`;
+        btn.textContent = isMax ? 'ĐÃ HỌC HẾT' : `${cost} NGỌC`;
         btn.addEventListener('click', () => {
           if (meta.buyUpgrade(def)) {
             renderLab();
@@ -774,16 +842,27 @@ export class UIController {
 
   openCodexDialog(meta: MetaManager) {
     this.el('medalCountTab').textContent = `${meta.data.unlockedAchievements.length}/${ACHIEVEMENTS.length}`;
-    this.el('codexCareerStats').innerHTML = `<span>${TACTICAL_ICONS.skull} ${meta.data.totalKillsAllTime} Diệt</span><span>${TACTICAL_ICONS.trophy} Wave ${meta.data.bestWave}</span>`;
+    this.el('codexCareerStats').innerHTML = `<span>${TACTICAL_ICONS.skull} Đã hạ ${meta.data.totalKillsAllTime}</span><span>${TACTICAL_ICONS.trophy} Xa nhất: đợt ${meta.data.bestWave}</span>`;
 
-    const renderTab = (tab: 'medals' | 'weapons' | 'enemies') => {
+    this.el('journalCountTab').textContent = `${meta.data.journal.length}/${JOURNAL_PAGES.length}`;
+    const renderTab = (tab: 'medals' | 'weapons' | 'enemies' | 'journal') => {
       document.querySelectorAll('.tab-btn').forEach((b) => {
         b.classList.toggle('active', b.getAttribute('data-codex') === tab);
       });
       const content = this.el('codexContent');
       content.innerHTML = '';
 
-      if (tab === 'medals') {
+      if (tab === 'journal') {
+        for (const p of JOURNAL_PAGES) {
+          const known = meta.data.journal.includes(p.id);
+          const card = document.createElement('div');
+          card.className = `armory-item ${known ? 'journal-page' : 'locked-medal'}`;
+          card.innerHTML = known
+            ? `<div class="armory-info"><h2>${p.title}</h2><p>${p.text}</p></div>`
+            : `<div class="armory-info"><h2>${TACTICAL_ICONS.lock} Trang còn trống</h2><p>Đâu đó dọc bờ sông, vẫn còn thứ chưa ai đọc tới.</p></div>`;
+          content.appendChild(card);
+        }
+      } else if (tab === 'medals') {
         for (const a of ACHIEVEMENTS) {
           const unlocked = meta.data.unlockedAchievements.includes(a.id);
           const card = document.createElement('div');
@@ -803,16 +882,17 @@ export class UIController {
           card.className = 'armory-item';
           card.innerHTML = `
             <div class="armory-lead">
-              <img class="codex-thumb weapon" src="/assets/weapons/${w.type.toLowerCase()}.svg" alt="" width="56" height="28" />
+              <img class="codex-thumb weapon" src="${weaponIcons[w.type] ?? `/assets/weapons/${w.type.toLowerCase()}.svg`}" style="image-rendering: pixelated" alt="" width="56" height="28" />
               <div class="armory-info">
-                <h2 style="color:${w.color}">${w.name} (${w.cost === 0 ? 'Mặc định' : `$${w.cost}`})</h2>
-                <p>${w.description}<br/>DMG: ${w.damage}×${w.bulletsPerShot} | RPM: ${(w.fireRate * 60).toFixed(0)} | Băng: ${w.magazineSize}</p>
+                <h2 style="color:${w.color}">${w.name} (${w.cost === 0 ? 'Có sẵn' : `$${w.cost}`})</h2>
+                <p>${w.description}<br/>Sức: ${w.damage}×${w.bulletsPerShot} · ${(w.fireRate * 60).toFixed(0)} phát/phút · Băng ${w.magazineSize}</p>
               </div>
             </div>
           `;
           content.appendChild(card);
         }
       } else {
+        // First frame of each 4-frame pixel sheet
         const spriteMap: Record<string, string> = {
           WALKER: 'zom_walker.png',
           RUNNER: 'zom_runner.png',
@@ -828,10 +908,10 @@ export class UIController {
           card.className = 'armory-item';
           card.innerHTML = `
             <div class="armory-lead">
-              <img class="codex-thumb sprite" src="/assets/sprites/${spriteMap[z.type] ?? 'zom_walker.png'}" alt="" width="48" height="48" />
+              ${drownedThumbs[z.type] ? `<img class="codex-thumb sprite" src="${drownedThumbs[z.type]}" alt="" width="48" height="48" style="image-rendering: pixelated; object-fit: contain" />` : `<span class="codex-thumb sprite" style="background: url('/assets/pixel/${spriteMap[z.type] ?? 'zom_walker.png'}') 0 50% / 400% auto no-repeat content-box; image-rendering: pixelated"></span>`}
               <div class="armory-info">
                 <h2>${z.name}</h2>
-                <p>${z.description}<br/>HP nền: ${z.maxHealth} | Tốc: ${z.speed} | Thưởng: $${z.cashValue} · +${z.bioValue} Shards</p>
+                <p>${z.description}<br/>Máu ${z.maxHealth} · Tốc độ ${z.speed} · Thưởng $${z.cashValue} và ${z.bioValue} ngọc</p>
               </div>
             </div>
           `;
@@ -842,7 +922,7 @@ export class UIController {
 
     document.querySelectorAll('.tab-btn').forEach((b) => {
       (b as HTMLButtonElement).onclick = () => {
-        renderTab((b.getAttribute('data-codex') as 'medals' | 'weapons' | 'enemies') || 'medals');
+        renderTab((b.getAttribute('data-codex') as 'medals' | 'weapons' | 'enemies' | 'journal') || 'medals');
       };
     });
 
@@ -954,10 +1034,10 @@ export class UIController {
         if (!w.isUnlocked) {
           card.innerHTML = `
             <div class="armory-lead">
-              <img class="codex-thumb weapon" src="/assets/weapons/${item.type.toLowerCase()}.svg" alt="" width="52" height="26" />
+              <img class="codex-thumb weapon" src="${weaponIcons[item.type] ?? `/assets/weapons/${item.type.toLowerCase()}.svg`}" style="image-rendering: pixelated" alt="" width="52" height="26" />
               <div class="armory-info">
                 <h2>${TACTICAL_ICONS.lock} ${cfg.name}</h2>
-                <p>DMG ${cfg.damage}×${w.config.bulletsPerShot} · Băng ${cfg.magazineSize}</p>
+                <p>Sức ${cfg.damage}×${w.config.bulletsPerShot} · Băng ${cfg.magazineSize}</p>
               </div>
             </div>
           `;
@@ -977,10 +1057,10 @@ export class UIController {
           const reserveTxt = w.reserveAmmo === Infinity ? '∞' : w.reserveAmmo;
           card.innerHTML = `
             <div class="armory-lead">
-              <img class="codex-thumb weapon" src="/assets/weapons/${item.type.toLowerCase()}.svg" alt="" width="52" height="26" />
+              <img class="codex-thumb weapon" src="${weaponIcons[item.type] ?? `/assets/weapons/${item.type.toLowerCase()}.svg`}" style="image-rendering: pixelated" alt="" width="52" height="26" />
               <div class="armory-info">
-                <h2>${cfg.name} <span style="color:var(--accent-teal)">[LV.${w.upgradeLevel}]</span></h2>
-                <p>Dự trữ: ${reserveTxt} · +${Math.round((w.getUpgradeDamageMult() - 1) * 100)}% DMG</p>
+                <h2>${cfg.name} <span style="color:var(--accent-teal)">[BẬC ${w.upgradeLevel}]</span></h2>
+                <p>Đạn dự trữ ${reserveTxt} · mạnh thêm ${Math.round((w.getUpgradeDamageMult() - 1) * 100)}%</p>
               </div>
             </div>
           `;
@@ -991,7 +1071,7 @@ export class UIController {
           upgBtn.type = 'button';
           upgBtn.className = 'buy-btn upgrade';
           upgBtn.disabled = isMax || player.cash < upgCost;
-          upgBtn.textContent = isMax ? 'MAX LV.5' : `Nâng $${upgCost}`;
+          upgBtn.textContent = isMax ? 'BẬC CAO NHẤT' : `Nâng $${upgCost}`;
           upgBtn.addEventListener('click', () => {
             actions.upgradeWeapon(item.index);
             renderShop();
@@ -1003,7 +1083,7 @@ export class UIController {
             ammoBtn.type = 'button';
             ammoBtn.className = 'buy-btn';
             ammoBtn.disabled = player.cash < cfg.ammoPackCost;
-            ammoBtn.textContent = `+${cfg.ammoPackAmount} Đạn ($${cfg.ammoPackCost})`;
+            ammoBtn.textContent = `Mua ${cfg.ammoPackAmount} đạn · $${cfg.ammoPackCost}`;
             ammoBtn.addEventListener('click', () => {
               actions.buyAmmo(item.index);
               renderShop();
@@ -1018,40 +1098,40 @@ export class UIController {
 
       const gearItems = [
         {
-          title: `${TACTICAL_ICONS.shield} Giáp Kevlar`,
-          desc: `Nạp +50 Giáp (${Math.ceil(player.armor)}/${player.maxArmor})`,
+          title: `${TACTICAL_ICONS.shield} Áo Tơi Chắn Đòn`,
+          desc: `Vá thêm 50 áo tơi (${Math.ceil(player.armor)}/${player.maxArmor})`,
           cost: 65,
           disabled: player.cash < 65 || player.armor >= player.maxArmor,
-          label: player.armor >= player.maxArmor ? 'Đầy giáp' : 'Mua $65',
+          label: player.armor >= player.maxArmor ? 'Áo còn lành' : 'Mua $65',
           onBuy: actions.buyArmor,
         },
         {
-          title: `${TACTICAL_ICONS.heart} Hộp Cứu Thương`,
-          desc: `Hồi ngay +55 HP (${Math.ceil(player.health)}/${player.maxHealth})`,
+          title: `${TACTICAL_ICONS.heart} Túi Thuốc Nam`,
+          desc: `Hồi ngay 55 máu (${Math.ceil(player.health)}/${player.maxHealth})`,
           cost: 50,
           disabled: player.cash < 50 || player.health >= player.maxHealth,
-          label: player.health >= player.maxHealth ? 'Đầy máu' : 'Mua $50',
+          label: player.health >= player.maxHealth ? 'Còn khỏe re' : 'Mua $50',
           onBuy: actions.buyMedkit,
         },
         {
-          title: `${TACTICAL_ICONS.turret} Tháp Pháo Tự Động [T]`,
-          desc: `Tự động bắn zombie (Đang giữ: ${player.turrets})`,
+          title: `${TACTICAL_ICONS.turret} Tháp Súng Tự Chế [T]`,
+          desc: `Tự bắn Người Chìm (đang có ${player.turrets})`,
           cost: 120,
           disabled: player.cash < 120,
           label: 'Mua $120',
           onBuy: actions.buyTurret,
         },
         {
-          title: `${TACTICAL_ICONS.grenade} Lựu Đạn Nổ [RMB / G]`,
-          desc: `Ném nổ AOE (Đang giữ: ${player.grenades}/${player.maxGrenades})`,
+          title: `${TACTICAL_ICONS.grenade} Lựu Đạn [Chuột phải / G]`,
+          desc: `Ném nổ tung cả đám (đang có ${player.grenades}/${player.maxGrenades})`,
           cost: 35,
           disabled: player.cash < 35 || player.grenades >= player.maxGrenades,
-          label: player.grenades >= player.maxGrenades ? 'Đầy' : 'Mua $35',
+          label: player.grenades >= player.maxGrenades ? 'Đã đầy' : 'Mua $35',
           onBuy: actions.buyGrenadePack,
         },
         {
-          title: `${TACTICAL_ICONS.mine} Mìn Cảm Ứng [Q]`,
-          desc: `Đặt bẫy cửa hẹp (Đang giữ: ${player.landmines})`,
+          title: `${TACTICAL_ICONS.mine} Mìn Giẫm [Q]`,
+          desc: `Gài ở lối hẹp (đang có ${player.landmines})`,
           cost: 40,
           disabled: player.cash < 40,
           label: 'Mua $40',
@@ -1109,7 +1189,16 @@ export class UIController {
   }
 
   openGameOverDialog(
-    stats: { wave: number; kills: number; score: number; bioEarned: number; isNewRecord: boolean; isVictory?: boolean },
+    stats: {
+      wave: number;
+      kills: number;
+      score: number;
+      bioEarned: number;
+      isNewRecord: boolean;
+      isVictory?: boolean;
+      /** Mùa Nước Đen chapters: story framing instead of the arena wording */
+      story?: { badge: string; title: string; text: string; waveLabel: string; killsLabel: string; playLabel: string };
+    },
     onPlayAgain: () => void,
     onOpenLab: () => void,
     onBackToMenu: () => void
@@ -1121,22 +1210,35 @@ export class UIController {
       card?.classList.add('victory');
       if (badge) {
         badge.className = 'modal-badge';
-        badge.textContent = 'VICTORY // EXTRACTED SAFELY';
+        badge.textContent = 'RÚT AN TOÀN';
       }
-      title.textContent = 'RÚT QUÂN THÀNH CÔNG!';
+      title.textContent = 'ĐÃ RÚT KHỎI ĐẤU TRƯỜNG!';
     } else {
       card?.classList.remove('victory');
       if (badge) {
         badge.className = 'modal-badge danger';
-        badge.textContent = 'KIA // MISSION TERMINATED';
+        badge.textContent = 'HẾT MÙA NƯỚC';
       }
-      title.textContent = 'ĐẶC NHIỆM ĐÃ HI SINH';
+      title.textContent = 'BẠN ĐÃ NGÃ XUỐNG';
     }
+
+    const storyEl = this.el('gameOverStory');
+    if (stats.story) {
+      if (badge) badge.textContent = stats.story.badge;
+      title.textContent = stats.story.title;
+      storyEl.textContent = stats.story.text;
+      storyEl.toggleAttribute('hidden', !stats.story.text);
+    } else {
+      storyEl.setAttribute('hidden', '');
+    }
+    this.el('finalWaveLbl').textContent = stats.story?.waveLabel ?? 'ĐỢT ĐÃ QUA';
+    this.el('finalKillsLbl').textContent = stats.story?.killsLabel ?? 'NGƯỜI CHÌM ĐÃ HẠ';
+    this.el('playAgainBtn').textContent = stats.story?.playLabel ?? 'ĐI LẠI TỪ ĐẦU';
 
     this.el('finalWave').textContent = String(stats.wave);
     this.el('finalKills').textContent = String(stats.kills);
     this.el('finalScore').textContent = stats.score.toLocaleString('en-US');
-    this.el('finalBioEarned').textContent = `+${stats.bioEarned} SHARDS`;
+    this.el('finalBioEarned').textContent = `+${stats.bioEarned} NGỌC TRAI`;
 
     const rec = this.el('newRecordBanner');
     if (stats.isNewRecord) rec.removeAttribute('hidden');
