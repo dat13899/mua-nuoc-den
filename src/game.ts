@@ -903,6 +903,7 @@ export class Game {
       this.village.generate(delta, seed, (x, y) => this.placeFree(x, y, 30));
       this.dog.placeAt(delta.village.x, delta.village.y + 40);
       this.wildlife.placeHens(delta.village.x, delta.village.y + 60, 5);
+      this.wildlife.placeHyacinths(26, delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y));
       this.nests = placeNests(3, seed + 99, delta.worldW, delta.worldH, delta.village, (x, y) => delta.elevationAt(x, y));
       this.dog.petToday = false;
       this.spawner.isIntermission = true;
@@ -2743,6 +2744,15 @@ export class Game {
       this.daylight()
     );
     this.wildlife.updateHens(dt, this.player.x, this.player.y, this.dayCycle.isNight);
+    this.wildlife.updateHyacinths(dt, this.weather.wind, (x, y) => delta.depthAt(x, y), delta.worldW);
+    // Fire on the water burns a raft away
+    const hy = this.wildlife.hyacinths;
+    for (let i = hy.length - 1; i >= 0; i--) {
+      if (this.chemistry.sampleAt(hy[i].x, hy[i].y).onFire) {
+        this.particles.spawnFloatingText('Lục bình cháy xèo xèo', hy[i].x, hy[i].y - 30, '#ffb04a', 10);
+        hy.splice(i, 1);
+      }
+    }
     this.updateFear(dt);
     if (this.player.isMoving && !this.player.isDead) {
       this.stepClock -= dt;
@@ -3292,6 +3302,7 @@ export class Game {
         z.trapSlow -= dt;
         z.speedMultiplier *= 0.3;
       }
+      if (z.wadeDepth > 0 && this.wildlife.hyacinths.length && this.wildlife.tangled(z.x, z.y)) z.speedMultiplier *= 0.5;
 
       if (doChemTick) {
         if (zChem.onFire) {
@@ -4352,6 +4363,7 @@ export class Game {
       ctx.fillRect(Math.round(a.x * 0.5) * 2 - 4, Math.round(a.y * 0.5) * 2 - h - 4, 8, 8);
     }
 
+    this.wildlife.renderHyacinths(ctx, this.runClock, this.camera.x, this.camera.y, this.camera.virtualWidth / this.camera.getVirtualScale() / 2, this.camera.virtualHeight / this.camera.getVirtualScale() / 2);
     this.wildlife.render(ctx, this.runClock);
     this.renderVillageLife(ctx);
     if (this.fishing) {

@@ -33,8 +33,18 @@ interface Hen {
   face: number;
 }
 
+/** A raft of lục bình (water hyacinth): drifts with the current, strands on the mud at low tide, burns */
+export interface Hyacinth {
+  x: number;
+  y: number;
+  seed: number;
+  size: number;
+  stranded: boolean;
+}
+
 export class Wildlife {
   private critters: Critter[] = [];
+  hyacinths: Hyacinth[] = [];
   private hens: Hen[] = [];
   private puffs: Puff[] = [];
   private spawnT = 0;
@@ -102,7 +112,70 @@ export class Wildlife {
     }
   }
 
+  placeHyacinths(n: number, W: number, H: number, depthAt: (x: number, y: number) => number) {
+    this.hyacinths = [];
+    for (let i = 0; i < n * 40 && this.hyacinths.length < n; i++) {
+      const x = Math.random() * W;
+      const y = Math.random() * H;
+      if (depthAt(x, y) < 0.06) continue;
+      this.hyacinths.push({ x, y, seed: Math.random() * 100, size: 2 + Math.floor(Math.random() * 3), stranded: false });
+    }
+  }
+
+  /** Drift with the current (and the wind); beached ones wait for the water to come back */
+  updateHyacinths(dt: number, wind: number, depthAt: (x: number, y: number) => number, W: number) {
+    for (const h of this.hyacinths) {
+      const d = depthAt(h.x, h.y);
+      h.stranded = d < 0.01;
+      if (h.stranded) continue;
+      h.x += (6 + wind * 14) * dt * (d > 0.05 ? 1 : 0.3);
+      if (h.x > W + 40) h.x = -40;
+    }
+  }
+
+  /** Is there a raft thick enough to tangle legs here? */
+  tangled(x: number, y: number): boolean {
+    for (const h of this.hyacinths) if (!h.stranded && Math.abs(h.x - x) < 10 + h.size * 6 && Math.abs(h.y - y) < 6 + h.size * 3) return true;
+    return false;
+  }
+
+  renderHyacinths(ctx: CanvasRenderingContext2D, time: number, camX: number, camY: number, halfW: number, halfH: number) {
+    const s = (v: number) => Math.round(v * 0.5) * 2;
+    for (const h of this.hyacinths) {
+      if (Math.abs(h.x - camX) > halfW + 60 || Math.abs(h.y - camY) > halfH + 60) continue;
+      const bob = h.stranded ? 0 : s(Math.sin(time * 1.3 + h.seed) * 1.5);
+      for (let i = 0; i < h.size * 3; i++) {
+        const a = h.seed * 7 + i * 2.4;
+        const lx = s(h.x + Math.cos(a) * (4 + i * 2.2));
+        const ly = s(h.y + Math.sin(a) * (2 + i * 1.1)) + bob;
+        // Glossy round leaves on swollen stalks; brown and curled when stranded
+        ctx.fillStyle = h.stranded ? '#4a3a1e' : '#1e3a1a';
+        ctx.fillRect(lx - 4, ly - 4, 8, 6);
+        ctx.fillStyle = h.stranded ? '#7a6a3a' : i % 3 === 0 ? '#5a9a3a' : '#3e7a2e';
+        ctx.fillRect(lx - 2, ly - 4, 6, 4);
+        if (!h.stranded) {
+          ctx.fillStyle = '#8ac85a';
+          ctx.fillRect(lx - 2, ly - 4, 2, 2);
+        }
+      }
+      if (!h.stranded) {
+        // Pale lilac flower spike, a yellow eye on the top petal
+        const fx = s(h.x);
+        const fy = s(h.y) + bob;
+        ctx.fillStyle = '#2e5a24';
+        ctx.fillRect(fx, fy - 10, 2, 8);
+        ctx.fillStyle = '#b89ad8';
+        ctx.fillRect(fx - 2, fy - 16, 6, 6);
+        ctx.fillStyle = '#d8c0f0';
+        ctx.fillRect(fx - 2, fy - 16, 2, 2);
+        ctx.fillStyle = '#f0d040';
+        ctx.fillRect(fx, fy - 14, 2, 2);
+      }
+    }
+  }
+
   clear() {
+    this.hyacinths = [];
     this.critters.length = 0;
     this.puffs.length = 0;
   }
