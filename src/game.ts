@@ -49,6 +49,7 @@ import { TextOverlay } from './text_overlay';
 import { Village, BLUEPRINTS, BUILD_ORDER, RES_ORDER, RES_NAME, CHARMS, CHARM_ORDER, drawResIcon, drawCharmIcon, type BuildKind, type ResNode, type Trap, type CharmId } from './village';
 import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
+import { drawPixelLine } from './palette';
 import { Wildlife } from './wildlife';
 import { placeNests, renderNest, type Nest } from './nests';
 
@@ -133,6 +134,9 @@ export class Game {
   private vowHpTaken = 0;
   private lanternRefresh = 0;
   private oilDripT = 0;
+  /** Lao móc (Z): a rope harpoon. Yanks a drowned one to you (across your traps), drags you to a heavy one, reels in drift */
+  private hook: { x: number; y: number; dx: number; dy: number; phase: 'OUT' | 'PULL' | 'BACK'; zombie: Zombie | null; drift: Drift | null; heavy: boolean; travelled: number } | null = null;
+  private hookCd = 0;
   /** Crouched in a thicket at night, unlit and quiet: the drowned lose you and search where they last saw you */
   hidden = false;
   /** Seconds until you can hide again after making noise (gunfire, dashing) */
@@ -1555,6 +1559,7 @@ export class Game {
     }
     if (!this.terrain.delta) this.village.buildMode = false;
     if (this.input.consumeDrink()) this.tryDrinkCoconut();
+    if (this.input.consumeHook()) this.throwHook();
     const clicked = this.input.consumeClick();
     if (this.input.consumeUltimate()) this.tryUseUltimate();
     if (this.input.consumeGrenade()) {
@@ -2581,6 +2586,91 @@ export class Game {
   }
 
   /** River current: crates to fish out, oil drums to shoot */
+  private throwHook() {
+    if (!this.terrain.delta || this.hook || this.player.isDead) return;
+    if (this.hookCd > 0) {
+      this.particles.spawnFloatingText('Lao móc chưa cuộn xong', this.player.x, this.player.y - 60, '#c8b890', 10);
+      return;
+    }
+    const m = this.camera.screenToWorld(this.input.mouseX, this.input.mouseY);
+    const tx = m.x - this.player.x;
+    const ty = m.y + AIM_HEIGHT - this.player.y;
+    const len = Math.hypot(tx, ty) || 1;
+    this.hook = { x: this.player.x, y: this.player.y, dx: tx / len, dy: ty / len, phase: 'OUT', zombie: null, drift: null, heavy: false, travelled: 0 };
+    this.hookCd = 3;
+    this.sound.playReload();
+  }
+
+  private updateHook(dt: number) {
+    this.hookCd = Math.max(0, this.hookCd - dt);
+    const h = this.hook;
+    if (!h) return;
+    const p = this.player;
+    if (h.phase === 'OUT') {
+      const step = 960 * dt;
+      h.x += h.dx * step;
+      h.y += h.dy * step;
+      h.travelled += step;
+      for (const z of this.zombieGrid.queryInto(h.x, h.y, 40, this.scratchTrap)) {
+        if (z.isDead || z.emergeTimer > 0 || Math.hypot(z.x - h.x, z.y - h.y) > 16 + z.radius) continue;
+        h.zombie = z;
+        h.heavy = z.type === ZombieType.TANK || z.type === ZombieType.BOSS;
+        h.phase = 'PULL';
+        z.takeDamage(10);
+        if (z.isDead) {
+          this.onZombieKilled(z);
+          h.phase = 'BACK';
+        } else this.particles.spawnFloatingText(h.heavy ? 'Nặng quá — bị kéo theo!' : 'Móc dính!', z.x, z.y - 50, '#e8d07a', 11);
+        this.sound.playPickup();
+        break;
+      }
+      if (h.phase === 'OUT') {
+        const d = this.drifts.find((d) => Math.hypot(d.x - h.x, d.y - h.y) < 22);
+        if (d) {
+          h.drift = d;
+          h.phase = 'PULL';
+        } else if (h.travelled > 340) h.phase = 'BACK';
+      }
+    } else if (h.phase === 'PULL') {
+      const z = h.zombie;
+      const obj = z ?? h.drift;
+      if (!obj || (z && z.isDead)) {
+        h.phase = 'BACK';
+        return;
+      }
+      const dx = p.x - obj.x;
+      const dy = p.y - obj.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < 44) {
+        if (h.drift) h.drift.beached = true;
+        this.hook = null;
+        return;
+      }
+      const sp = 560 * dt;
+      if (h.heavy) {
+        // You can't move a Tank: the rope hauls you to it instead (a grapple across water or a fence)
+        p.x -= (dx / d) * sp;
+        p.y -= (dy / d) * sp;
+        if (z) z.stunTimer = Math.max(z.stunTimer, 0.2);
+      } else {
+        obj.x += (dx / d) * sp;
+        obj.y += (dy / d) * sp;
+        if (z) z.stunTimer = Math.max(z.stunTimer, 0.5);
+      }
+      h.x = obj.x;
+      h.y = obj.y;
+    } else {
+      const dx = p.x - h.x;
+      const dy = p.y - h.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < 30) this.hook = null;
+      else {
+        h.x += (dx / d) * 1100 * dt;
+        h.y += (dy / d) * 1100 * dt;
+      }
+    }
+  }
+
   /** Aiming at a palm's crown when you fire knocks a coconut loose: a weapon from the trees, or a drink */
   private shootPalm() {
     const d = this.terrain.delta;
@@ -2633,6 +2723,7 @@ export class Game {
     const delta = this.terrain.delta;
     if (!delta) return;
     if (this.coconuts.length) this.updateCoconuts(dt);
+    this.updateHook(dt);
     if (this.drifts.some((d) => d.kind === 'LANTERN')) {
       this.lanternRefresh -= dt;
       if (this.lanternRefresh <= 0) {
@@ -2808,6 +2899,17 @@ export class Game {
       ctx.fillRect(x - 4, hy - 10, 8, 8);
       ctx.fillStyle = '#9ac25a';
       ctx.fillRect(x - 4, hy - 10, 4, 2);
+    }
+    if (this.hook) {
+      // Rope from the hand to the hook, a barbed iron head at the end
+      const h = this.hook;
+      const hx = h.x;
+      const hy = h.y - (h.zombie ? 24 : h.drift ? 8 : AIM_HEIGHT);
+      drawPixelLine(ctx, this.player.x, this.player.y - AIM_HEIGHT, hx, hy, '#c8b07a', 2);
+      ctx.fillStyle = '#1a1612';
+      ctx.fillRect(Math.round(hx / 2) * 2 - 4, Math.round(hy / 2) * 2 - 4, 8, 8);
+      ctx.fillStyle = '#b8bcc0';
+      ctx.fillRect(Math.round(hx / 2) * 2 - 2, Math.round(hy / 2) * 2 - 2, 4, 4);
     }
     // Fear hallucinations
     for (const g of this.ghosts) {
@@ -4451,7 +4553,7 @@ export class Game {
       });
       o.text(v.charms.map((c) => CHARMS[c].name).join(' · '), 14 + v.charms.length * px * 9 + 6, cy + px * 3, '#f0e0b0', 6, 1, 'left');
     }
-    o.text(v.buildMode ? '' : 'C: dựng · X: uống dừa', 14 + slotW * 2, y0 - px * 7, '#e8dcc0', 6.5);
+    o.text(v.buildMode ? '' : 'C: dựng · X: uống dừa · Z: lao móc', 14 + slotW * 2, y0 - px * 7, '#e8dcc0', 6.5);
     if (!v.buildMode) return;
 
     // Build bar: one slot per blueprint, mini sprite, key number, cost
