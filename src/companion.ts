@@ -1,7 +1,10 @@
-// Mực, the yellow village dog that follows you through the chapters. By day it sniffs out materials
-// and sits barking by them; by night it bites any Người Chìm that strays close to you and barks to
-// warn of ones coming from off screen. It cannot die, but a pile-up of Người Chìm knocks it out
-// for a while. Pure movement/state; Game applies the bites.
+// Mực, the yellow village dog that follows you through the chapters. By day it sniffs out materials,
+// tracks a lost child, brings you little finds and plays with the hens; by night it bites any Người
+// Chìm that strays close and barks to warn of ones coming from off screen. Y tells it to stay and guard
+// a spot or to come back. It cannot die, but a pile-up of Người Chìm knocks it out for a while.
+// Left alone it sits, lies down, scratches, sniffs the ground, yawns, pants in the heat and shakes
+// itself dry after wading. Petting and feeding it raises its bond, which makes its bite stronger.
+// Pure movement/state; Game applies the bites, gifts and barks.
 
 export interface DogTarget {
   x: number;
@@ -9,7 +12,8 @@ export interface DogTarget {
   isDead: boolean;
 }
 
-type DogState = 'FOLLOW' | 'CHASE' | 'POINT' | 'DAZED';
+type DogState = 'FOLLOW' | 'CHASE' | 'POINT' | 'DAZED' | 'STAY' | 'PLAY' | 'FETCH';
+type Idle = 'NONE' | 'SIT' | 'LIE' | 'SCRATCH' | 'SNIFF' | 'YAWN' | 'SHAKE';
 
 export class Dog {
   /** Where it was at the last footstep check (for paw prints) */
@@ -32,8 +36,26 @@ export class Dog {
   barked: string | null = null;
   /** Bite landed this frame */
   bit: DogTarget | null = null;
+  /** Dropped a find at your feet this frame */
+  gift = false;
   petToday = false;
+  fedToday = false;
   hearts = 0;
+  /** 0..10: grows with petting and feeding, makes the bite stronger */
+  bond = 2;
+  /** Where it was told to stay */
+  stayX = 0;
+  stayY = 0;
+  idle: Idle = 'NONE';
+  private idleT = 0;
+  private stillT = 0;
+  private wetT = 0;
+  private playT = 0;
+  private playTarget: { x: number; y: number } | null = null;
+  private fetchT = 50 + Math.random() * 40;
+  /** -1..1: head turned toward you */
+  tilt = 0;
+  panting = false;
 
   placeAt(x: number, y: number) {
     this.x = x - 30;
@@ -51,6 +73,24 @@ export class Dog {
     this.target = null;
   }
 
+  /** Y: stay here and guard, or come back */
+  toggleStay(): boolean {
+    if (this.state === 'STAY') {
+      this.state = 'FOLLOW';
+      return false;
+    }
+    this.state = 'STAY';
+    this.stayX = this.x;
+    this.stayY = this.y;
+    this.target = null;
+    this.pointAt = null;
+    return true;
+  }
+
+  get biteDamage() {
+    return 22 + this.bond * 3;
+  }
+
   update(
     dt: number,
     px: number,
@@ -58,13 +98,17 @@ export class Dog {
     night: boolean,
     findEnemy: (x: number, y: number, r: number) => DogTarget | null,
     crowd: number,
-    findNode: (x: number, y: number) => { x: number; y: number } | null
+    findNode: (x: number, y: number) => { x: number; y: number } | null,
+    extra: { wading: boolean; hot: boolean; lostKid: { x: number; y: number } | null; hen: { x: number; y: number } | null }
   ) {
     this.barked = null;
     this.bit = null;
+    this.gift = false;
     this.biteCd = Math.max(0, this.biteCd - dt);
     this.barkCd = Math.max(0, this.barkCd - dt);
     this.hearts = Math.max(0, this.hearts - dt);
+    this.panting = extra.hot && !night;
+    if (extra.wading) this.wetT = 1;
     let tx = px - 30;
     let ty = py + 12;
     let speed = 250;
@@ -79,56 +123,100 @@ export class Dog {
       return;
     }
 
+    const guarding = this.state === 'STAY';
+    const homeX = guarding ? this.stayX : px;
+    const homeY = guarding ? this.stayY : py;
+    if (guarding) {
+      tx = this.stayX;
+      ty = this.stayY;
+    }
+
     if (night) {
       this.pointAt = null;
-      if (this.target && (this.target.isDead || Math.hypot(this.target.x - px, this.target.y - py) > 320)) this.target = null;
+      if (this.target && (this.target.isDead || Math.hypot(this.target.x - homeX, this.target.y - homeY) > 320)) this.target = null;
       if (!this.target) {
-        this.target = findEnemy(px, py, 230);
+        this.target = findEnemy(homeX, homeY, guarding ? 260 : 230);
         if (this.target && this.barkCd <= 0) {
           this.barked = 'GÂU GÂU!';
           this.barkCd = 4;
         }
       }
       if (this.target) {
-        this.state = 'CHASE';
+        if (!guarding) this.state = 'CHASE';
         tx = this.target.x;
         ty = this.target.y;
         speed = 330;
         if (Math.hypot(tx - this.x, ty - this.y) < 26 && this.biteCd <= 0) {
           this.bit = this.target;
-          this.biteCd = 0.65;
+          this.biteCd = Math.max(0.4, 0.7 - this.bond * 0.025);
         }
-        if (crowd >= 5) this.daze(6);
+        if (crowd >= 5 + Math.floor(this.bond / 4)) this.daze(6);
       } else {
-        this.state = 'FOLLOW';
-        // Growl at things approaching from beyond the light
-        const far = findEnemy(px, py, 520);
+        if (!guarding) this.state = 'FOLLOW';
+        const far = findEnemy(homeX, homeY, 520);
         if (far && this.barkCd <= 0) {
           this.barked = 'Gừ...';
           this.barkCd = 7;
         }
       }
-    } else {
+    } else if (!guarding) {
       this.target = null;
       this.sniffCd -= dt;
+      this.fetchT -= dt;
+      if (this.state === 'CHASE') this.state = 'FOLLOW';
+      // a lost child pulls it like a scent on the wind
+      if (extra.lostKid && this.state !== 'POINT' && Math.hypot(extra.lostKid.x - px, extra.lostKid.y - py) > 120) {
+        this.pointAt = extra.lostKid;
+        this.state = 'POINT';
+      }
       if (this.state === 'POINT' && this.pointAt) {
-        tx = this.pointAt.x + 18;
-        ty = this.pointAt.y + 6;
+        const lead = extra.lostKid === this.pointAt;
+        // when tracking, it runs a little ahead and waits for you
+        const k = lead ? Math.min(1, 160 / Math.max(1, Math.hypot(this.pointAt.x - px, this.pointAt.y - py))) : 1;
+        tx = lead ? px + (this.pointAt.x - px) * Math.max(k, 0.25) : this.pointAt.x + 18;
+        ty = lead ? py + (this.pointAt.y - py) * Math.max(k, 0.25) : this.pointAt.y + 6;
         speed = 280;
-        if (Math.hypot(px - this.pointAt.x, py - this.pointAt.y) < 70) {
+        if (Math.hypot(px - this.pointAt.x, py - this.pointAt.y) < 70 || (lead && !extra.lostKid)) {
           this.state = 'FOLLOW';
           this.pointAt = null;
           this.sniffCd = 5;
-        } else if (Math.hypot(tx - this.x, ty - this.y) < 10 && this.barkCd <= 0) {
-          this.barked = 'Gâu! (có đồ)';
+        } else if (Math.hypot(tx - this.x, ty - this.y) < 14 && this.barkCd <= 0) {
+          this.barked = lead ? 'Gâu! Gâu! (hướng này)' : 'Gâu! (có đồ)';
           this.barkCd = 5;
         }
+      } else if (this.state === 'FETCH') {
+        // trotting back with something in its mouth
+        if (Math.hypot(px - this.x, py - this.y) < 40) {
+          this.gift = true;
+          this.state = 'FOLLOW';
+          this.hearts = 1;
+        }
+        tx = px + 16;
+        ty = py + 6;
+        speed = 240;
+      } else if (this.state === 'PLAY' && this.playTarget) {
+        this.playT -= dt;
+        tx = this.playTarget.x;
+        ty = this.playTarget.y;
+        speed = 300;
+        if (this.playT <= 0 || Math.hypot(px - this.x, py - this.y) > 380) this.state = 'FOLLOW';
+      } else if (this.fetchT <= 0) {
+        this.fetchT = 70 + Math.random() * 60;
+        this.state = 'FETCH';
+        this.x = px + (Math.random() < 0.5 ? -1 : 1) * 260;
+        this.y = py + (Math.random() - 0.5) * 120;
       } else if (this.sniffCd <= 0) {
         this.sniffCd = 4;
         const n = findNode(this.x, this.y);
         if (n && Math.hypot(n.x - px, n.y - py) > 110) {
           this.pointAt = n;
           this.state = 'POINT';
+        } else if (extra.hen && Math.random() < 0.2 && this.bond < 9) {
+          // a young dog cannot help chasing the hens for a bit
+          this.state = 'PLAY';
+          this.playTarget = extra.hen;
+          this.playT = 3;
+          this.barked = 'Gâu!';
         }
       }
     }
@@ -136,7 +224,7 @@ export class Dog {
     const dx = tx - this.x;
     const dy = ty - this.y;
     const d = Math.hypot(dx, dy);
-    const stopAt = this.state === 'FOLLOW' ? 24 : 4;
+    const stopAt = this.state === 'FOLLOW' ? 24 : this.state === 'STAY' && !this.target ? 2 : 4;
     if (d > stopAt) {
       const s = this.state === 'FOLLOW' ? Math.min(speed, (d - stopAt) * 4) : speed;
       this.vx += ((dx / d) * s - this.vx) * Math.min(1, dt * 8);
@@ -145,23 +233,64 @@ export class Dog {
       this.vx *= 0.7;
       this.vy *= 0.7;
     }
-    // Never get left behind
-    if (Math.hypot(px - this.x, py - this.y) > 700) {
+    // Never get left behind (unless told to stay)
+    if (!guarding && Math.hypot(px - this.x, py - this.y) > 700) {
       this.x = px - 30;
       this.y = py + 12;
     }
     this.x += this.vx * dt;
     this.y += this.vy * dt;
+    const moving = Math.hypot(this.vx, this.vy) > 20;
     if (Math.abs(this.vx) > 8) this.facing = this.vx > 0 ? 1 : -1;
     this.anim += dt * Math.min(14, 4 + Math.hypot(this.vx, this.vy) / 25);
+    // looks at you when standing still
+    const want = !moving ? Math.max(-1, Math.min(1, ((px - this.x) * this.facing) / 60)) : 0;
+    this.tilt += (want - this.tilt) * Math.min(1, dt * 4);
+
+    // idle life: shake off water, then sit, scratch, sniff, yawn, lie down the longer it waits
+    if (moving) {
+      this.stillT = 0;
+      this.idle = 'NONE';
+      this.idleT = 0;
+      return;
+    }
+    this.stillT += dt;
+    this.idleT -= dt;
+    if (this.wetT > 0 && !extra.wading) {
+      this.wetT = 0;
+      this.idle = 'SHAKE';
+      this.idleT = 0.9;
+      return;
+    }
+    if (this.idleT > 0) return;
+    if (night && !guarding) {
+      this.idle = this.stillT > 2 ? 'SIT' : 'NONE';
+      this.idleT = 1;
+      return;
+    }
+    const r = Math.random();
+    if (this.stillT > 14) this.idle = r < 0.75 ? 'LIE' : 'YAWN';
+    else if (this.stillT > 2.5) this.idle = r < 0.4 ? 'SIT' : r < 0.6 ? 'SCRATCH' : r < 0.85 ? 'SNIFF' : 'YAWN';
+    else this.idle = 'NONE';
+    this.idleT = this.idle === 'YAWN' ? 1.2 : this.idle === 'SCRATCH' ? 1.6 : 2.5 + Math.random() * 3;
   }
 
   /** Pet the dog: once per day it cheers you up (small heal) */
   pet(): boolean {
     this.hearts = 1.6;
+    this.idle = 'NONE';
+    this.stillT = 0;
     if (this.petToday) return false;
     this.petToday = true;
+    this.bond = Math.min(10, this.bond + 0.5);
     return true;
+  }
+
+  /** Feed it a fish once a day: the bond grows faster */
+  feed() {
+    this.fedToday = true;
+    this.hearts = 2;
+    this.bond = Math.min(10, this.bond + 1);
   }
 
   render(ctx: CanvasRenderingContext2D, wade: number) {
@@ -169,7 +298,7 @@ export class Dog {
     const y = Math.round(this.y * 0.5) * 2;
     const moving = Math.hypot(this.vx, this.vy) > 20;
     const f = Math.floor(this.anim) % 4;
-    const dazed = this.state === 'DAZED';
+    const now = performance.now() / 1000;
     ctx.save();
     ctx.translate(x, y);
     if (wade <= 0) {
@@ -185,48 +314,99 @@ export class Dog {
     const B = '#c8913c';
     const L = '#e8c07a';
     const D = '#8a5a24';
-    if (dazed) {
-      // Lying on its side, stars over its head
-      r(O, -14, -10, 28, 10);
-      r(B, -12, -8, 24, 6);
-      r(L, -10, -8, 12, 2);
-      r(B, 10, -12, 8, 6);
-      r('#1a1008', 14, -10, 2, 2);
-      const s = Math.floor(performance.now() / 150) % 3;
-      r('#ffe070', 8 + s * 4, -20, 2, 2);
+    const N = '#1a1008';
+    const happy = this.hearts > 0 || this.state === 'POINT' || this.state === 'PLAY' || this.state === 'FETCH';
+    const wag = Math.floor(now / (happy ? 0.07 : this.state === 'STAY' ? 0.3 : 0.16)) % 2;
+    const blink = Math.floor(now * 0.4 + this.anim) % 9 === 0 && (now * 10) % 10 < 1.5;
+    if (this.state === 'DAZED' || this.idle === 'LIE') {
+      // Lying on its side (dazed: stars; resting: slow breathing and closed eyes)
+      const breathe = Math.floor(now * 1.2) % 2;
+      r(O, -14, -10 + breathe, 28, 10 - breathe);
+      r(B, -12, -8 + breathe, 24, 6 - breathe);
+      r(L, -10, -4, 12, 2);
+      r(O, 8, -12, 12, 10);
+      r(B, 10, -12, 8, 8);
+      r(L, 16, -8, 4, 4);
+      r(N, 18, -8, 2, 2);
+      r(D, 8, -12, 4, 4);
+      r(N, 12, -10, this.state === 'DAZED' ? 2 : 4, 2);
+      r(B, -18, -6, 6, 4);
+      if (this.state === 'DAZED') {
+        const s = Math.floor(now * 6.6) % 3;
+        r('#ffe070', 8 + s * 4, -20, 2, 2);
+      } else if (Math.floor(now) % 3 === 0) {
+        r('#d8d0c0', 22, -18 - (Math.floor(now * 4) % 4), 4, 2); // z
+      }
       ctx.restore();
       return;
     }
-    const legA = moving ? (f < 2 ? 2 : -2) : 0;
-    // Legs
-    r(O, -10 + legA, -6, 4, 6);
-    r(O, 6 - legA, -6, 4, 6);
-    r(D, -8 - legA, -6, 4, 6);
-    r(D, 8 + legA, -6, 4, 6);
-    // Body
+    const sit = this.idle === 'SIT' || this.idle === 'SCRATCH' || this.idle === 'YAWN' || (this.state === 'STAY' && !moving && !this.target);
+    const shakeX = this.idle === 'SHAKE' ? (Math.floor(now * 30) % 2 ? 2 : -2) : 0;
     const bob = moving && f % 2 ? -2 : 0;
-    r(O, -12, -16 + bob, 24, 12);
-    r(B, -10, -16 + bob, 20, 10);
-    r(L, -8, -10 + bob, 16, 2); // pale belly
-    r(L, -10, -16 + bob, 14, 2);
-    // Tail, wagging
-    const wag = Math.floor(performance.now() / (this.state === 'POINT' || this.hearts > 0 ? 70 : 160)) % 2;
-    r(B, -16, -20 + bob + wag * 2, 4, 6);
-    r(L, -18, -22 + bob + wag * 2, 4, 4);
-    // Head and ears
-    r(O, 8, -24 + bob, 12, 12);
-    r(B, 8, -24 + bob, 10, 10);
-    r(L, 14, -18 + bob, 6, 4); // muzzle
-    r('#1a1008', 18, -18 + bob, 2, 2); // nose
-    r('#1a1008', 12, -20 + bob, 2, 2); // eye
-    r(D, 8, -26 + bob, 4, 4); // ear
-    if (this.state === 'CHASE') r('#f0f0e0', 16, -14 + bob, 4, 2); // teeth
+    const sniff = this.idle === 'SNIFF';
+    if (sit) {
+      // sitting: haunches down, front legs straight, chest up
+      r(O, -10, -8, 14, 8);
+      r(B, -8, -8, 10, 6);
+      r(D, 4, -10, 4, 10);
+      r(D, 8, -10, 4, 10);
+      r(O, -8, -20, 18, 14);
+      r(B, -6, -20, 14, 12);
+      r(L, 2, -18, 6, 8);
+      // tail sweeping the dust
+      r(B, -14, -4 + wag * 2, 6, 2);
+      if (this.idle === 'SCRATCH') {
+        // a hind leg kicking at the ear
+        const k = Math.floor(now * 14) % 2;
+        r(D, -4, -18 - k * 2, 4, 8);
+      }
+    } else {
+      const legA = moving ? (f < 2 ? 2 : -2) : 0;
+      r(O, -10 + legA, -6, 4, 6);
+      r(O, 6 - legA, -6, 4, 6);
+      r(D, -8 - legA, -6, 4, 6);
+      r(D, 8 + legA, -6, 4, 6);
+      r(O, -12 + shakeX, -16 + bob, 24, 12);
+      r(B, -10 + shakeX, -16 + bob, 20, 10);
+      r(L, -8 + shakeX, -10 + bob, 16, 2);
+      r(L, -10 + shakeX, -16 + bob, 14, 2);
+      r(B, -16, -20 + bob + wag * 2, 4, 6);
+      r(L, -18, -22 + bob + wag * 2, 4, 4);
+      if (this.idle === 'SHAKE') {
+        for (let i = 0; i < 6; i++) r('#a8d0e8', -16 + i * 6 + shakeX, -22 - (i % 2) * 4, 2, 2);
+      }
+    }
+    // Head: tilted toward you, down to the ground when sniffing, mouth open when yawning or panting
+    const hx = sit ? 6 : 8;
+    const hy = (sit ? -30 : -24 + bob) + (sniff ? 12 : 0) + Math.round(this.tilt) * -2;
+    r(O, hx, hy, 12, 12);
+    r(B, hx, hy, 10, 10);
+    r(L, hx + 6, hy + 6, 6, 4);
+    r(N, hx + 10, hy + 6, 2, 2);
+    if (!blink) r(N, hx + 4 + Math.round(this.tilt), hy + 4, 2, 2);
+    else r(N, hx + 4, hy + 5, 2, 1);
+    // ears: perked when alert, flopped when resting
+    const alert = this.state === 'CHASE' || this.target || this.state === 'POINT' || this.state === 'STAY';
+    r(D, hx, hy - (alert ? 4 : 2), 4, alert ? 6 : 4);
+    if (sniff && Math.floor(now * 8) % 2) r('#d8c8a8', hx + 14, hy + 8, 2, 2);
+    if (this.idle === 'YAWN') {
+      r(O, hx + 6, hy + 8, 6, 4);
+      r('#e06070', hx + 8, hy + 10, 4, 2);
+    } else if (this.panting || this.state === 'PLAY' || (moving && this.state === 'CHASE')) {
+      r('#e06070', hx + 8, hy + 10 + (Math.floor(now * 8) % 2), 2, 4);
+    }
+    if (this.state === 'CHASE') r('#f0f0e0', hx + 8, hy + 10, 4, 2);
+    if (this.state === 'FETCH') {
+      // something in its mouth
+      r('#e8e0c8', hx + 8, hy + 8, 8, 2);
+      r('#e8e0c8', hx + 14, hy + 6, 2, 6);
+    }
     if (this.hearts > 0) {
-      const hy = -36 - Math.round((1.6 - this.hearts) * 10);
-      r('#e84a5a', 4, hy, 4, 4);
-      r('#e84a5a', 10, hy, 4, 4);
-      r('#e84a5a', 6, hy + 4, 6, 2);
-      r('#e84a5a', 8, hy + 6, 2, 2);
+      const hy2 = -40 - Math.round((1.6 - this.hearts) * 10);
+      r('#e84a5a', 4, hy2, 4, 4);
+      r('#e84a5a', 10, hy2, 4, 4);
+      r('#e84a5a', 6, hy2 + 4, 6, 2);
+      r('#e84a5a', 8, hy2 + 6, 2, 2);
     }
     ctx.restore();
   }

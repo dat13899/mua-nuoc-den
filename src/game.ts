@@ -800,6 +800,7 @@ export class Game {
       this.market = gatherMarket(delta.village, (x, y) => delta.depthAt(x, y) > 0.08, delta.worldW, delta.worldH);
       if (this.market.length) this.ui.showEventBanner('⛵ Tờ mờ sáng, ghe xuồng tụ về khúc sông gần làng: chợ nổi họp rồi! Coi cây bẹo mà mua.', 5000);
       this.dog.petToday = false;
+      this.dog.fedToday = false;
       this.dawnRebuild();
       if (this.vowHpTaken > 0) {
         this.player.maxHealth += this.vowHpTaken;
@@ -2086,6 +2087,11 @@ export class Game {
     if (this.input.consumeDrink()) this.tryDrinkCoconut();
     if (this.input.consumeHook()) this.throwHook();
     if (this.input.consumeTorch() && this.terrain.delta) this.throwTorch();
+    if (this.input.consumeDog() && this.terrain.delta) {
+      const stay = this.dog.toggleStay();
+      this.sound.playBark();
+      this.particles.spawnFloatingText(stay ? 'Mực, ngồi đây giữ chỗ!' : 'Mực, lại đây!', this.player.x, this.player.y - 50, '#f0d8a0', 12);
+    }
     const clicked = this.input.consumeClick();
     if (this.input.consumeUltimate()) this.tryUseUltimate();
     if (this.input.consumeGrenade()) {
@@ -2973,6 +2979,12 @@ export class Game {
     }
     if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 56) {
       this.fear = Math.max(0, this.fear - 30);
+      if (this.dog.petToday && !this.dog.fedToday && this.pantry.CA > 0) {
+        this.pantry.CA--;
+        this.dog.feed();
+        this.particles.spawnFloatingText(`Cho Mực ăn một con cá · thân thiết ${Math.round(this.dog.bond)}/10`, this.dog.x, this.dog.y - 40, '#ffb0c0', 12);
+        return true;
+      }
       if (this.dog.pet()) {
         p.health = Math.min(p.maxHealth, p.health + 15);
         this.particles.spawnFloatingText('Mực vẫy đuôi mừng rỡ · +15 máu', this.dog.x, this.dog.y - 40, '#ffb0c0', 13);
@@ -3160,8 +3172,31 @@ export class Game {
         return best;
       },
       crowd,
-      (x, y) => this.village.nearestNode(x, y, 460, (n) => this.nodeUsable(n))
+      (x, y) => this.village.nearestNode(x, y, 460, (n) => this.nodeUsable(n)),
+      {
+        wading: !!this.terrain.delta && this.terrain.delta.depthAt(this.dog.x, this.dog.y) > 0.01,
+        hot: this.heat > 40,
+        lostKid: this.lostKid && this.lostKid.state === 'LOST' ? this.lostKid : null,
+        hen: this.wildlife.hens.length ? this.wildlife.hens[Math.floor(Math.random() * this.wildlife.hens.length)] : null,
+      }
     );
+    if (this.dog.gift) {
+      const r = Math.random();
+      const p = this.player;
+      if (r < 0.4) {
+        const c = 8 + Math.floor(Math.random() * 18);
+        p.cash += c;
+        this.particles.spawnFloatingText(`Mực tha về cái bóp rách · +$${c}`, p.x, p.y - 50, '#f0d8a0', 12);
+      } else if (r < 0.7) {
+        this.village.res.DUA++;
+        this.particles.spawnFloatingText('Mực lăn về một trái dừa · +1 dừa', p.x, p.y - 50, '#f0d8a0', 12);
+      } else if (r < 0.85) {
+        this.village.res.TRE++;
+        this.particles.spawnFloatingText('Mực tha về khúc tre · +1 tre', p.x, p.y - 50, '#f0d8a0', 12);
+      } else {
+        this.particles.spawnFloatingText('Mực tha về... một khúc xương. Nó khoái lắm.', p.x, p.y - 50, '#f0d8a0', 12);
+      }
+    }
     // a dog wades the shallows but will not swim out after you: it waits on the bank
     if (this.terrain.delta && this.terrain.delta.depthAt(this.dog.x, this.dog.y) > 0.1) {
       this.dog.x = dogX0;
@@ -3172,7 +3207,7 @@ export class Game {
       const z = this.dog.bit as Zombie;
       if (!z.isDead) {
         const ang = Math.atan2(z.y - this.dog.y, z.x - this.dog.x);
-        z.takeDamage(this.vow === 'CANH_CHUNG' ? 56 : 28, ang, 140);
+        z.takeDamage(this.dog.biteDamage * (this.vow === 'CANH_CHUNG' ? 2 : 1), ang, 140);
         z.applyStun(0.25);
         this.particles.spawnBloodSpurt(z.x, z.y, ang, 5, false);
         if (z.isDead) this.onZombieKilled(z);
@@ -7692,7 +7727,7 @@ export class Game {
       });
       o.text(v.charms.map((c) => CHARMS[c].name).join(' · '), 14 + v.charms.length * px * 9 + 6, cy + px * 3, '#f0e0b0', 6, 1, 'left');
     }
-    o.text(v.buildMode ? '' : 'C: dựng · X: uống dừa · Z: lao móc · U: ném đuốc · chuột phải: dao rựa', 16, y0 - px * 7, '#e8dcc0', 6, 0.55, 'left');
+    o.text(v.buildMode ? '' : 'C: dựng · X: uống dừa · Z: lao móc · U: ném đuốc · Y: gọi Mực · chuột phải: dao rựa', 16, y0 - px * 7, '#e8dcc0', 6, 0.55, 'left');
     if (!v.buildMode) return;
 
     // Build bar: one slot per blueprint, mini sprite, key number, cost
