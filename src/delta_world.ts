@@ -385,9 +385,27 @@ export class DeltaWorld {
       return true;
     };
     const reach = L.village.r * 2.4;
-    const target = 8 + Math.floor(rnd() * 5);
+    const target = L.houses.length ? 8 + Math.floor(rnd() * 5) : 14 + Math.floor(rnd() * 7);
     let added = 0;
-    for (let attempt = 0; attempt < 400 && added < target; attempt++) {
+    for (let attempt = 0; attempt < 1600 && added < target; attempt++) {
+      // every third try: a house round the village square rather than along a road
+      if (attempt % 3 === 2) {
+        const style = pickStyle();
+        const { w, h } = sizeFor(style);
+        const a = rnd() * Math.PI * 2;
+        const d = L.village.r * (0.45 + rnd() * 0.45);
+        const x = Math.round((L.village.x + Math.cos(a) * d - w / 2) / 2) * 2;
+        const y = Math.round((L.village.y + Math.sin(a) * d * 0.8 - h / 2) / 2) * 2;
+        const W2 = Math.round(w / 2) * 2;
+        const H2 = Math.round(h / 2) * 2;
+        if (fits(x, y, W2, H2)) {
+          this.houses.push({ x, y, w: W2, h: H2, style });
+          // a footpath from the door to the square (generated worlds only: hand-made layouts are shared)
+          if (!L.houses.length) L.paths.push({ x0: x + W2 / 2, y0: y + H2 + 10, x1: L.village.x, y1: L.village.y });
+          added++;
+        }
+        continue;
+      }
       const s = L.paths[Math.floor(rnd() * L.paths.length)];
       const t = 0.08 + rnd() * 0.9;
       const px = s.x0 + (s.x1 - s.x0) * t;
@@ -416,6 +434,7 @@ export class DeltaWorld {
       const H = Math.round(h / 2) * 2;
       if (!fits(x, y, W, H)) continue;
       this.houses.push({ x, y, w: W, h: H, style });
+      if (!L.houses.length) L.paths.push({ x0: x + W / 2, y0: y + H + 10, x1: px, y1: py });
       added++;
     }
   }

@@ -2,6 +2,11 @@ import { DeltaWorld } from './delta_world';
 import { renderFlames } from './ult_fx';
 import { Village } from './village';
 import { CHAPTERS, ChapterLayout, isRiverMap } from './delta_chapters';
+import { generateChapter } from './delta_gen';
+
+/** Size of the generated river world (twice the old arenas on each side) */
+export const RIVER_WORLD_W = 4800;
+export const RIVER_WORLD_H = 3600;
 import { renderStiltHouse, renderPalm, renderMangrove, renderBanana, renderBush } from './delta_render';
 import {
   WALL_FACADE_H,
@@ -157,6 +162,9 @@ export class TerrainManager {
     this.carWrecks = [];
     this.blastDoors = [];
 
+    // River chapters are a big generated world; the old arenas keep their size
+    this.worldWidth = isRiverMap(mapId) ? RIVER_WORLD_W : 2400;
+    this.worldHeight = isRiverMap(mapId) ? RIVER_WORLD_H : 1800;
     const W = this.worldWidth;
     const H = this.worldHeight;
     const wallThick = 40;
@@ -193,7 +201,7 @@ export class TerrainManager {
     if (isRiverMap(mapId)) {
       // The three border walls become bamboo fences (drawn by the parapet path, no facade or shadow)
       for (const w of this.walls.slice(1, 4)) w.isParapet = true;
-      this.buildDeltaMap(CHAPTERS[mapId]);
+      this.buildDeltaMap(generateChapter(CHAPTERS[mapId], W, H));
     } else if (mapId === 'BIO_LAB') {
       this.buildBioLabMap();
     } else if (mapId === 'HIGHWAY') {

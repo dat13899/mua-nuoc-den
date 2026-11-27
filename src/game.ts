@@ -203,6 +203,7 @@ export class Game {
   private maTroi: MaTroi[] = [];
   /** Bà Ngoại, telling this story years later, comments on what you do */
   private narrator = new Narrator();
+  private deepWarnT = 0;
   /** Living tall grass on the dry high ground (river maps) */
   private tallGrass: TallGrass | null = null;
   private nightKillsTold = 0;
@@ -1021,6 +1022,12 @@ export class Game {
     this.difficulty = difficulty;
     this.state = GameState.PLAYING;
     this.terrain.generateMap(mapId);
+    // The world can change size between maps: rebuild everything that is laid out over it
+    if (this.chemistry.worldWidth !== this.terrain.worldWidth || this.chemistry.worldHeight !== this.terrain.worldHeight) {
+      this.chemistry = new ChemistryGrid(this.terrain.worldWidth, this.terrain.worldHeight);
+      this.flowField = new FlowField(this.terrain.worldWidth, this.terrain.worldHeight);
+      this.zombieGrid = new SpatialGrid<Zombie>(this.terrain.worldWidth, this.terrain.worldHeight, 100);
+    }
     this.chemistry.initBiomeSurfaces(mapId);
     this.rebuildParallaxFlora();
     this.glCompositor.clearEffects();
@@ -1038,7 +1045,7 @@ export class Game {
     this.zombies = [];
     this.bullets = [];
     this.acidProjectiles = [];
-    this.particles = new ParticleSystem();
+    this.particles = new ParticleSystem(this.terrain.worldWidth, this.terrain.worldHeight);
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.nightNumber = 0;
     this.scars = 0;
@@ -1157,7 +1164,7 @@ export class Game {
             const x = (col + 0.5) * cs;
             const y = (r + 0.5) * cs;
             const e = delta.elevationAt(x, y);
-            const nearVillage = Math.hypot(x - delta.village.x, y - delta.village.y) < 260;
+            const nearVillage = Math.hypot(x - delta.village.x, y - delta.village.y) < delta.village.r;
             const inside = x > 140 && x < delta.worldW - 140 && y > 260 && y < delta.worldH - 140;
             ch.grass[r * ch.cols + col] = e > 0.5 && !nearVillage && inside ? 1 : 0;
           }
@@ -1176,7 +1183,7 @@ export class Game {
           !(this.pen && x > this.pen.x - 24 && x < this.pen.x + this.pen.w + 24 && y > this.pen.y - 24 && y < this.pen.y + this.pen.h + 24);
         this.tallGrass = new TallGrass(delta.worldW, delta.worldH, (x, y) => !!ch.grass[Math.floor(y / cs) * ch.cols + Math.floor(x / cs)] && delta.elevationAt(x, y) > 0.54 && clear(x, y));
       }
-      this.gear = placeGear(delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y), (x, y) => Math.hypot(x - delta.village.x, y - delta.village.y) < 260 || this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 160));
+      this.gear = placeGear(delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y), (x, y) => Math.hypot(x - delta.village.x, y - delta.village.y) < delta.village.r || this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 160));
       this.dog.petToday = false;
       this.spawner.isIntermission = true;
       document.body.classList.add('river-hud');
@@ -1646,12 +1653,15 @@ export class Game {
         }
       }
     }
+    const stepX0 = this.player.x;
+    const stepY0 = this.player.y;
     if (!this.player.inSkiff && !this.player.isDead && this.maDa <= 0 && this.player.operator.id !== 'VANGUARD') {
       const cur = this.riverCurrent(this.player.x, this.player.y);
       if (cur > 0) this.player.x += cur * dt;
     }
     this.player.update(dt, () => this.terrain.resolveCollisions(this.player, true));
     this.terrain.resolveCollisions(this.player, true);
+    this.keepOutOfDeepWater(stepX0, stepY0, dt);
 
     this.playerChemTick += dt;
     if (this.playerChemTick >= 0.35) {
@@ -3328,6 +3338,32 @@ export class Game {
         }
       }
     if (fire) g.soot = Math.min(1, g.soot + dt * 0.12);
+  }
+
+  /**
+   * You can wade near the bank but not swim: a step that takes you deeper than shin-and-thigh water
+   * is refused (sliding along the shore when one axis is still shallow), so the way across is a bridge,
+   * the sandbar at low tide, or the skiff. A rising tide never traps you: stepping toward shallower
+   * water is always allowed.
+   */
+  private keepOutOfDeepWater(x0: number, y0: number, dt: number) {
+    const d = this.terrain.delta;
+    const p = this.player;
+    this.deepWarnT = Math.max(0, this.deepWarnT - dt);
+    if (!d || this.hasSkiff || p.isDead) return;
+    const MAX = 0.12;
+    const lim = Math.max(MAX, d.depthAt(x0, y0));
+    if (d.depthAt(p.x, p.y) <= lim + 0.001) return;
+    if (d.depthAt(p.x, y0) <= lim) p.y = y0;
+    else if (d.depthAt(x0, p.y) <= lim) p.x = x0;
+    else {
+      p.x = x0;
+      p.y = y0;
+    }
+    if (this.deepWarnT <= 0) {
+      this.deepWarnT = 6;
+      this.particles.spawnFloatingText('Nước sâu quá, lội không nổi. Phải tìm cầu mà qua', p.x, p.y - 60, '#9fd0e8', 11);
+    }
   }
 
   private spawnMaTroi() {

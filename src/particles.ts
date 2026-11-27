@@ -105,10 +105,12 @@ export class ParticleSystem {
   constructor(worldWidth: number = 2400, worldHeight: number = 1800) {
     if (typeof document !== 'undefined') {
       const c = document.createElement('canvas');
-      c.width = worldWidth;
-      c.height = worldHeight;
+      // half resolution: decals only ever show at virtual-pixel size (1 px = 2 world units)
+      c.width = Math.ceil(worldWidth / 2);
+      c.height = Math.ceil(worldHeight / 2);
       const dctx = c.getContext('2d');
       if (dctx) {
+        dctx.scale(0.5, 0.5);
         this.decalCanvas = c;
         this.decalCtx = dctx;
       }
@@ -489,15 +491,16 @@ export class ParticleSystem {
   renderDecals(ctx: CanvasRenderingContext2D, viewLeft?: number, viewTop?: number, viewW?: number, viewH?: number) {
     if (this.decalCanvas) {
       if (viewLeft !== undefined && viewTop !== undefined && viewW !== undefined && viewH !== undefined) {
-        const sx = Math.max(0, Math.floor(viewLeft));
-        const sy = Math.max(0, Math.floor(viewTop));
-        const sw = Math.min(this.decalCanvas.width - sx, Math.ceil(viewW + 4));
-        const sh = Math.min(this.decalCanvas.height - sy, Math.ceil(viewH + 4));
+        // the canvas is half resolution: source in half units, destination in world units
+        const sx = Math.max(0, Math.floor(viewLeft / 2));
+        const sy = Math.max(0, Math.floor(viewTop / 2));
+        const sw = Math.min(this.decalCanvas.width - sx, Math.ceil(viewW / 2 + 4));
+        const sh = Math.min(this.decalCanvas.height - sy, Math.ceil(viewH / 2 + 4));
         if (sw > 0 && sh > 0) {
-          ctx.drawImage(this.decalCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
+          ctx.drawImage(this.decalCanvas, sx, sy, sw, sh, sx * 2, sy * 2, sw * 2, sh * 2);
         }
       } else {
-        ctx.drawImage(this.decalCanvas, 0, 0);
+        ctx.drawImage(this.decalCanvas, 0, 0, this.decalCanvas.width * 2, this.decalCanvas.height * 2);
       }
     } else {
       for (const decal of this.bloodDecals) {
