@@ -10,8 +10,8 @@ export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
 export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
 
-export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET';
-export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET'];
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM'];
 
 export interface Blueprint {
   name: string;
@@ -29,6 +29,7 @@ export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
   DEN: { name: 'Cột đèn', cost: { TRE: 1, DAU: 1 }, hint: 'Người Chìm sợ ánh sáng, đi chậm hẳn', wet: false },
   THAP: { name: 'Tháp súng', cost: { SAT: 3, TRE: 1 }, hint: 'Tự bắn suốt một khoảng đêm', wet: false },
   HOA_DANG: { name: 'Hoa đăng', cost: { DAU: 1, TRE: 1 }, hint: 'Thả xuống nước, trôi theo dòng soi sáng cả khúc sông', wet: true },
+  NOM: { name: 'Nơm tre', cost: { TRE: 2 }, hint: 'Úp nhốt con đầu tiên bước vô, giữ chặt tám giây. Ba lần là bung', wet: true },
   COT_SET: { name: 'Cột thu lôi', cost: { TRE: 2, SAT: 2 }, hint: 'Trời giông thì sét đánh vô đây. Cắm giữa nước hay giữa bầy là ăn trọn', wet: true },
   BU_NHIN: { name: 'Bù nhìn', cost: { TRE: 2, DUA: 1 }, hint: 'Dụ cả bầy xúm lại cấu xé. Đặt giữa vũng dầu hay hố chông', wet: true },
 };
@@ -45,7 +46,7 @@ export interface ResNode {
 
 export interface Trap {
   id: number;
-  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET';
+  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM';
   x: number;
   y: number;
   /** Spikes: seconds of stabbing left. Net: drops left. Jar: seconds until it crumbles. */
@@ -164,7 +165,7 @@ export class Village {
   }
 
   addTrap(kind: Trap['kind'], x: number, y: number): Trap {
-    const life = kind === 'CHONG' ? 22 : kind === 'LUOI' ? 3 : kind === 'LU_DAU' ? 600 : kind === 'BU_NHIN' ? 140 : 1e9;
+    const life = kind === 'CHONG' ? 22 : kind === 'LUOI' || kind === 'NOM' ? 3 : kind === 'LU_DAU' ? 600 : kind === 'BU_NHIN' ? 140 : 1e9;
     const t: Trap = { id: this.nextId++, kind, x: snap(x), y: snap(y), life, maxLife: life, timer: 0, snap: 0, blood: 0 };
     this.traps.push(t);
     return t;
@@ -335,6 +336,30 @@ export class Village {
         r('#e2cf96', -4 + sh, -48, 8, 2);
         r('#060606', -12, -54, 24, 4);
         r('#d8a050', -12, -54, Math.round((24 * t.life) / t.maxLife / 2) * 2, 4);
+        break;
+      }
+      case 'NOM': {
+        // A bell-shaped bamboo nơm. Armed, it is propped up on a stick; sprung, it sits over its catch.
+        const down = t.timer > 0;
+        const lift = down ? 0 : 10;
+        r('rgba(10, 8, 4, 0.4)', -16, -2, 32, 4);
+        if (!down) r('#5a3a1e', 8, -12, 2, 12); // prop stick
+        // Bell shape: narrow open top widening to the rim, slats every 4 px and a woven band
+        for (let yy = 0; yy < 28; yy += 2) {
+          const half = Math.round((6 + yy * 0.42) / 2) * 2;
+          const y = -30 - lift + yy;
+          r('#3a2410', -half - 2, y, 2, 2);
+          r('#3a2410', half, y, 2, 2);
+          for (let x = -half; x < half; x += 4) r(down ? '#c8a860' : '#a8884a', x, y, 2, 2);
+          if (yy === 12 || yy === 22) r('#6a4a24', -half, y, half * 2, 2);
+        }
+        r('#e8d090', -4, -34 - lift, 8, 4); // open top where you reach in
+        r('#5a3a1e', -4, -34 - lift, 8, 2);
+        if (down) {
+          const shake = Math.round(Math.sin(time * 30) * 1) * 2;
+          r('rgba(40, 60, 50, 0.6)', -8 + shake, -18, 16, 14); // something thrashing inside
+        }
+        for (let i = 0; i < t.life; i++) r('#c8a050', -6 + i * 6, 6, 4, 2);
         break;
       }
       case 'COT_SET': {

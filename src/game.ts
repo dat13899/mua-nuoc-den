@@ -162,6 +162,8 @@ export class Game {
   /** No bụng, 0..100: empties over about a day and a half; fish, rice and coconuts fill it */
   hunger = 100;
   private bayonetHit = new Set<number>();
+  /** Which drowned each sprung nơm is holding */
+  private nomHeld = new Map<number, Zombie>();
   private puddleT = 0;
   /** Family tombs in the fields; tending one by day blesses the coming night */
   private tombs: Tomb[] = [];
@@ -2617,6 +2619,35 @@ export class Game {
           this.particles.spawnFloatingText(caught > 1 ? `TRÙM LƯỚI ${caught} CON!` : 'TRÙM LƯỚI!', t.x, t.y - 40, '#e8d07a', 13);
           // A net soaked in burning oil throws fire over the whole catch
           if (this.chemistry.sampleAt(t.x, t.y).onFire) this.chemistry.igniteAt(t.x, t.y, 80, 4);
+        }
+      } else if (t.kind === 'NOM') {
+        // Holding a catch: pin it under the basket until the time runs out
+        const held = this.nomHeld.get(t.id);
+        if (t.timer > 0) {
+          if (held && !held.isDead) {
+            held.x = t.x;
+            held.y = t.y;
+            held.stunTimer = Math.max(held.stunTimer, 0.2);
+          }
+          continue;
+        }
+        if (held) {
+          this.nomHeld.delete(t.id);
+          t.snap = 4; // re-arming: the catch gets a moment to stumble out
+        }
+        if (t.snap > 0) continue;
+        if (t.life <= 0) {
+          traps.splice(i, 1);
+          continue;
+        }
+        for (const z of this.zombieGrid.queryInto(t.x, t.y, 40, this.scratchTrap)) {
+          if (z.isDead || z.emergeTimer > 0 || z.type === ZombieType.BOSS || z.type === ZombieType.TANK || Math.hypot(z.x - t.x, z.y - t.y) > 22) continue;
+          this.nomHeld.set(t.id, z);
+          t.timer = 8;
+          t.life--;
+          this.sound.playMinePlace();
+          this.particles.spawnFloatingText('ÚP NƠM!', t.x, t.y - 50, '#e8d07a', 13);
+          break;
         }
       } else if (t.kind === 'LU_DAU') {
         t.life -= dt;
