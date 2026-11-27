@@ -1609,6 +1609,7 @@ export class Game {
     // Anh Tư Ghe grew up on the river: wading doesn't slow him
     else if (pDepth > 0 && this.player.operator.id === 'VANGUARD') this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.95);
     this.player.rooted = this.maDa > 0;
+    if (this.terrain.delta) this.updateGrime(dt, pDepth);
     // Chapter 3: the black water burns at night
     if (this.terrain.delta?.layout.blackWaterHurts && this.dayCycle.isNight && pDepth > 0.02 && !this.player.inSkiff) {
       this.blackWaterTick += dt;
@@ -3269,6 +3270,41 @@ export class Game {
     return ch.scorch[i] > 0 || ch.fireTimer[i] > 0;
   }
 
+  /** Mud, river-blood and soot build up on you as you go, and water or rain wash them off */
+  private updateGrime(dt: number, depth: number) {
+    const p = this.player;
+    const g = p.grime;
+    const d = this.terrain.delta!;
+    const moving = Math.hypot(p.x - this.idleX, p.y - this.idleY) > 0.5;
+    if (depth > 0.03 && !p.inSkiff) {
+      g.mud = Math.max(0, g.mud - dt * 0.3);
+      g.blood = Math.max(0, g.blood - dt * 0.15);
+      g.soot = Math.max(0, g.soot - dt * 0.25);
+    } else if (moving && d.elevationAt(p.x, p.y) < 0.5) g.mud = Math.min(1, g.mud + dt * 0.07);
+    else if (moving && this.chemistry.sampleAt(p.x, p.y).surface === CHEM_OIL) g.soot = Math.min(1, g.soot + dt * 0.05);
+    const rain = this.weather.intensity;
+    if (rain > 0.4) {
+      g.mud = Math.max(0, g.mud - dt * 0.02 * rain);
+      g.blood = Math.max(0, g.blood - dt * 0.03 * rain);
+      g.soot = Math.max(0, g.soot - dt * 0.03 * rain);
+    }
+    // standing by flames blackens you
+    const ch = this.chemistry;
+    const c = Math.floor(p.x / ch.cellSize);
+    const r = Math.floor(p.y / ch.cellSize);
+    let fire = false;
+    for (let dr = -1; dr <= 1 && !fire; dr++)
+      for (let dc = -1; dc <= 1; dc++) {
+        const rr = r + dr;
+        const cc = c + dc;
+        if (rr >= 0 && cc >= 0 && rr < ch.rows && cc < ch.cols && ch.fireTimer[rr * ch.cols + cc] > 0) {
+          fire = true;
+          break;
+        }
+      }
+    if (fire) g.soot = Math.min(1, g.soot + dt * 0.12);
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -3560,6 +3596,7 @@ export class Game {
         this.chemistry.igniteAt(z.x, z.y, 30, 2.5);
       }
       hits++;
+      p.grime.blood = Math.min(1, p.grime.blood + 0.08);
       if (z.isDead) {
         this.onZombieKilled(z);
         this.narrator.say('MACHETE');
@@ -5175,6 +5212,7 @@ export class Game {
 
   private onZombieKilled(z: Zombie, fromBarrel: boolean = false) {
     this.totalKills++;
+    if (this.terrain.delta && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 80) this.player.grime.blood = Math.min(1, this.player.grime.blood + 0.04);
     if (this.terrain.delta) this.charmsOnKill(z);
     if (this.terrain.delta && this.dayCycle.isNight) {
       this.bumpRequest('KILLS');

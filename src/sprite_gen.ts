@@ -115,6 +115,9 @@ function makeSheet(fw: number, fh: number, cols: number, rows: number, draw: (g:
     ['white', '#fff6e0'],
     ['ice', '#8fe8f4'],
     ['fire', '#ff8a3a'],
+    ['mud', '#5e4222'],
+    ['blood', '#3e4a26'],
+    ['soot', '#16120e'],
   ] as const) {
     const t = document.createElement('canvas');
     t.width = canvas.width;

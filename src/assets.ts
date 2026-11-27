@@ -9,7 +9,7 @@ export interface SpriteSheetMeta {
   cols: number;
   rows: number;
   /** Solid-colour silhouettes of the whole sheet (code-drawn sheets only) for hit flash and status tints */
-  tints?: Partial<Record<'white' | 'ice' | 'fire', HTMLCanvasElement>>;
+  tints?: Partial<Record<'white' | 'ice' | 'fire' | 'mud' | 'blood' | 'soot', HTMLCanvasElement>>;
 }
 
 function loadImage(src: string, onLoad?: () => void): HTMLImageElement {
@@ -183,7 +183,7 @@ export class GameAssets {
   static drawTint(
     ctx: CanvasRenderingContext2D,
     sheet: SpriteSheetMeta,
-    tint: 'white' | 'ice' | 'fire',
+    tint: 'white' | 'ice' | 'fire' | 'mud' | 'blood' | 'soot',
     frameIndex: number,
     drawW: number,
     drawH: number,

@@ -1,3 +1,4 @@
+import type { SpriteSheetMeta } from './assets';
 import { WeaponInstance } from './weapons';
 import { WeaponType, PlayerModifiers, PerkId, MetaSaveData, OperatorConfig, OperatorId, Vec2 } from './types';
 import { getOperatorById } from './operators';
@@ -481,6 +482,40 @@ export class Player {
 
   /** World units of the body under water (tidal maps) */
   wadeDepth: number = 0;
+  /** What the night has left on you (0..1 each): mud climbing the trousers, the drowned's river-blood, soot */
+  grime = { mud: 0, blood: 0, soot: 0 };
+
+  /** Grime drawn as the sprite's own silhouette in mud/blood/soot colours, clipped to where it sticks */
+  private renderGrime(ctx: CanvasRenderingContext2D, sheet: SpriteSheetMeta, frame: number, w: number, h: number) {
+    const g = this.grime;
+    const top = -h + 2;
+    if (g.mud > 0.04) {
+      // caked from the feet up, ragged at the line
+      const line = Math.round((h * (0.12 + g.mud * 0.4)) / 2) * 2;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-w, 2 - line, w * 2, line);
+      for (let x = -w / 2; x < w / 2; x += 2) if ((x * 7) % 6 < 3) ctx.rect(x, 2 - line - 2, 2, 2);
+      ctx.clip();
+      GameAssets.drawTint(ctx, sheet, 'mud', frame, w, h, 2, 0.45 + g.mud * 0.4);
+      ctx.restore();
+    }
+    if (g.blood > 0.04) {
+      // spatters across the shirt and arms: fixed spots, more of them show the bloodier you get
+      ctx.save();
+      ctx.beginPath();
+      const n = Math.ceil(g.blood * 14);
+      for (let i = 0; i < n; i++) {
+        const sx = Math.round(((((i * 37) % 17) / 17) * w - w / 2) / 2) * 2;
+        const sy = Math.round((top + h * 0.2 + (((i * 53) % 13) / 13) * h * 0.45) / 2) * 2;
+        ctx.rect(sx, sy, i % 3 === 0 ? 4 : 2, i % 4 === 0 ? 4 : 2);
+      }
+      ctx.clip();
+      GameAssets.drawTint(ctx, sheet, 'blood', frame, w, h, 2, 0.85);
+      ctx.restore();
+    }
+    if (g.soot > 0.04) GameAssets.drawTint(ctx, sheet, 'soot', frame, w, h, 2, g.soot * 0.45);
+  }
   /** Seconds the clothes stay soaked after leaving the water (darker trousers, dripping) */
   soakT = 0;
   /** Body language the game sets each frame (river maps): cold sweat, a growling belly, shivering, panting */
@@ -860,6 +895,7 @@ export class Player {
       }
       // Each sheet pixel is 2 world units = 1 virtual pixel; the walk frames carry their own bob
       GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, sprW, sprH, 2);
+      if (pSheet) this.renderGrime(ctx, pSheet, animFrame, sprW, sprH);
       if (opId === 'TECHNICIAN') {
         // Chú Bảy: a canvas tool satchel at the hip, a wrench poking out
         r('#1a1208', -16, -26, 12, 10);
