@@ -227,6 +227,8 @@ export class Game {
   private stepT = 0;
   /** Up a watchtower (the trap it stands on) */
   private onTower: Trap | null = null;
+  /** Giếng làng: a stone well by the square; a drink heals and cools, once a minute */
+  private well: { x: number; y: number; cd: number } | null = null;
   /** Ma xó: little thieving spirits that slip in at night for the pantry and the cash box */
   /** Chuột đồng after the pantry at night, and the cat that hunts them */
   private rats: { x: number; y: number; t: number; fed: boolean }[] = [];
@@ -959,6 +961,22 @@ export class Game {
       this.leaveTower(false);
       return true;
     }
+    const wl = this.well;
+    if (wl && Math.hypot(wl.x - this.player.x, wl.y - this.player.y) < 50) {
+      if (wl.cd > 0) {
+        this.particles.spawnFloatingText(`Gàu còn ướt, chờ ${Math.ceil(wl.cd)} giây`, wl.x, wl.y - 50, '#a8c8d8', 11);
+        return true;
+      }
+      wl.cd = 60;
+      const p = this.player;
+      p.health = Math.min(p.maxHealth, p.health + 20);
+      this.heat = Math.max(0, this.heat - 50);
+      p.grime.mud = 0;
+      p.grime.blood = Math.max(0, p.grime.blood - 0.5);
+      this.sound.playClickSplash();
+      this.particles.spawnFloatingText('Múc gàu nước giếng mát lạnh: +20 máu, hết nóng', wl.x, wl.y - 50, '#a8d8f0', 12);
+      return true;
+    }
     const tw = this.village.traps.find((t) => t.kind === 'CHOI' && Math.hypot(t.x - this.player.x, t.y - this.player.y) < 50);
     if (tw) {
       this.onTower = tw;
@@ -1309,6 +1327,7 @@ export class Game {
     this.miniBase = null;
     this.bigMap = false;
     this.onTower = null;
+    this.well = null;
     this.rats = [];
     this.cat = null;
     this.maXo = [];
@@ -1480,6 +1499,13 @@ export class Game {
         if (Math.hypot(cx - delta.village.x, cy - delta.village.y) < 900) continue;
         if (this.crocs.some((c) => Math.hypot(c.x - cx, c.y - cy) < 900)) continue;
         this.crocs.push(new Croc(cx, cy));
+      }
+      for (let k = 0; k < 60 && !this.well; k++) {
+        const a = k * 1.3 + 2.4;
+        const wx = delta.village.x + Math.cos(a) * (120 + k * 3);
+        const wy = delta.village.y + Math.sin(a) * (90 + k * 2);
+        if (delta.depthAt(wx, wy) > 0 || delta.inHouse(wx, wy, 50)) continue;
+        this.well = { x: wx, y: wy, cd: 0 };
       }
       for (let k = 0; k < 60 && !this.militia; k++) {
         const a = k * 0.9 + 0.4;
@@ -6715,6 +6741,30 @@ export class Game {
     }
   }
 
+  /** A round stone well with a bamboo sweep pole and a bucket */
+  private drawWell(ctx: CanvasRenderingContext2D) {
+    const w = this.well!;
+    const X = Math.round(w.x / 2) * 2;
+    const Y = Math.round(w.y / 2) * 2;
+    const r = (c: string, rx: number, ry: number, ww: number, h: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(X + rx, Y + ry, ww, h);
+    };
+    r('rgba(10, 8, 6, 0.4)', -20, -2, 40, 6);
+    r('#4a4640', -18, -18, 36, 18);
+    r('#7a746a', -16, -18, 32, 14);
+    for (let k = 0; k < 4; k++) r('#5a5650', -16 + k * 9, -12, 2, 10);
+    r('#1a2a34', -12, -20, 24, 6);
+    r('#3a5a6a', -10, -20, 20, 2);
+    r('#9a948a', -18, -22, 36, 4);
+    // cần vọt: a sweep pole on a post, bucket hanging
+    r('#5a3a1e', 20, -56, 4, 56);
+    const tip = w.cd > 57 ? 10 : 0;
+    for (let k = 0; k < 14; k++) r('#8a6a34', 22 - k * 3, -58 + k * 2 + (tip * k) / 14, 3, 2);
+    r('#3a2410', -18, -32 + tip, 2, 10);
+    r('#6a4a24', -22, -24 + tip, 10, 8);
+  }
+
   private updateRats(dt: number) {
     const d = this.terrain.delta;
     if (!d) return;
@@ -7123,6 +7173,7 @@ export class Game {
     this.updateTower(dt);
     this.updateMaXo(dt);
     this.updateRats(dt);
+    if (this.well) this.well.cd = Math.max(0, this.well.cd - dt);
     this.updateCrocs(dt);
     this.updateGhostBoat(dt);
     // footsteps: dry thuds, or a splash while wading
@@ -9106,6 +9157,9 @@ export class Game {
       } else if (!promptPoi && !this.hasSkiff && this.raftT <= 0 && this.nearBanana()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'KẾT BÈ CHUỐI (1 tre)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.well && Math.hypot(this.well.x - this.player.x, this.well.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.well.x, this.well.y - 60);
+        this.promptScreen = { label: this.well.cd > 0 ? `GIẾNG (${Math.ceil(this.well.cd)}s)` : 'MÚC NƯỚC GIẾNG', x: s.x, y: s.y };
       } else if (!promptPoi && this.militia && !this.militia.hired && Math.hypot(this.militia.x - this.player.x, this.militia.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.militia.x, this.militia.y - 60);
         this.promptScreen = { label: this.militia.hp < 100 ? 'ANH SÁU ĐANG BĂNG BÓ' : 'THUÊ DÂN QUÂN ĐÊM NAY ($60)', x: s.x, y: s.y };
@@ -9148,6 +9202,7 @@ export class Game {
     if (this.lostKid && this.camera.isVisible(this.lostKid.x, this.lostKid.y, 30)) this.depthQueue.push(this.lostKid.y, 35, this.lostKid);
     for (const c of this.crocs) if (this.camera.isVisible(c.x, c.y, 90)) this.depthQueue.push(c.y, 37, c);
     if (this.dinh && this.camera.isVisible(this.dinh.x, this.dinh.y - 60, 220)) this.depthQueue.push(this.dinh.y, 39, this.dinh);
+    if (this.well && this.camera.isVisible(this.well.x, this.well.y, 60)) this.depthQueue.push(this.well.y, 41, this.well);
     if (this.militia && this.camera.isVisible(this.militia.x, this.militia.y, 60)) this.depthQueue.push(this.militia.y, 40, this.militia);
     if (this.teller && !this.dayCycle.isNight && this.camera.isVisible(this.teller.x, this.teller.y, 60)) this.depthQueue.push(this.teller.y, 38, this.teller);
     if (this.hasBuffalo && this.camera.isVisible(this.buffalo.x, this.buffalo.y, 90)) this.depthQueue.push(this.buffalo.riding ? this.player.y - 1 : this.buffalo.y, 36, this.buffalo);
@@ -9229,6 +9284,9 @@ export class Game {
           this.drawKid(ctx, k.x, k.y, this.runClock + k.seed, false);
           break;
         }
+        case 41:
+          this.drawWell(ctx);
+          break;
         case 40:
           this.drawMilitia(ctx);
           break;
