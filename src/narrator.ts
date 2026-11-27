@@ -56,6 +56,8 @@ export class Narrator {
   private gap = 0;
   private cool = new Map<NarrateKey, number>();
   private last = new Map<NarrateKey, number>();
+  /** Index into the line of the next word to be voiced */
+  private voiced = 0;
 
   reset() {
     this.line = '';
@@ -74,6 +76,7 @@ export class Narrator {
     this.last.set(key, i);
     this.line = pool[i];
     this.t = 0;
+    this.voiced = 0;
     this.cool.set(key, COOLDOWN[key] ?? 40);
   }
 
@@ -86,6 +89,19 @@ export class Narrator {
       this.line = '';
       this.gap = 8;
     }
+  }
+
+  /** The next word once typing reaches it, so the voice speaks one syllable per word as it appears */
+  takeSyllable(): string | null {
+    if (!this.line || this.voiced >= this.line.length) return null;
+    const typed = Math.floor(this.t / 0.035);
+    if (typed <= this.voiced) return null;
+    let s = this.voiced;
+    while (s < this.line.length && !/\p{L}/u.test(this.line[s])) s++;
+    let e = s;
+    while (e < this.line.length && /\p{L}/u.test(this.line[e])) e++;
+    this.voiced = e;
+    return e > s ? this.line.slice(s, e) : null;
   }
 
   /** The typed-out part of the current line and its fade (0..1), or null when silent */

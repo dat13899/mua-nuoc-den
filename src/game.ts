@@ -3235,6 +3235,8 @@ export class Game {
     const n = this.narrator;
     const p = this.player;
     n.update(dt);
+    const syl = n.takeSyllable();
+    if (syl) this.sound.playVoice(syl);
     if (p.isDead) return;
     const night = this.dayCycle.isNight;
     if (night && p.wadeDepth > 12) n.say('WADE');

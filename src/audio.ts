@@ -406,6 +406,64 @@ export class SoundManager {
     osc.stop(t + 0.6);
   }
 
+  /**
+   * Bà Ngoại's voice: one murmured syllable per Vietnamese word, its pitch bent by the word's tone
+   * mark (ngang flat, huyền falling, sắc rising, hỏi dipping, ngã broken rise, nặng a short drop)
+   * and its vowel coloured by a formant filter. Gibberish, but it carries the melody of the language.
+   */
+  playVoice(word: string) {
+    if (this.isMuted || !this.ctx) return;
+    const ctx = this.ctx;
+    const nfd = word.toLowerCase().normalize('NFD');
+    const tone = nfd.includes('\u0300') ? 'huyen' : nfd.includes('\u0301') ? 'sac' : nfd.includes('\u0309') ? 'hoi' : nfd.includes('\u0303') ? 'nga' : nfd.includes('\u0323') ? 'nang' : 'ngang';
+    const v = nfd.replace(/[^aeiouy]/g, '')[0] ?? 'a';
+    const formant = v === 'i' || v === 'y' ? 2100 : v === 'e' ? 1700 : v === 'u' ? 700 : v === 'o' ? 900 : 1100;
+    const t = ctx.currentTime;
+    const base = 205 * (0.97 + Math.random() * 0.06);
+    const dur = tone === 'nang' ? 0.07 : 0.11;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    const f = osc.frequency;
+    f.setValueAtTime(base, t);
+    if (tone === 'huyen') f.linearRampToValueAtTime(base * 0.82, t + dur);
+    else if (tone === 'sac') f.linearRampToValueAtTime(base * 1.3, t + dur);
+    else if (tone === 'hoi') {
+      f.linearRampToValueAtTime(base * 0.84, t + dur * 0.6);
+      f.linearRampToValueAtTime(base * 0.98, t + dur);
+    } else if (tone === 'nga') {
+      f.linearRampToValueAtTime(base * 1.02, t + dur * 0.4);
+      f.setValueAtTime(base * 1.16, t + dur * 0.5);
+      f.linearRampToValueAtTime(base * 1.34, t + dur);
+    } else if (tone === 'nang') f.linearRampToValueAtTime(base * 0.74, t + dur);
+    // an old woman's waver
+    const vib = ctx.createOscillator();
+    const vibGain = ctx.createGain();
+    vib.frequency.value = 6.5;
+    vibGain.gain.value = 4;
+    vib.connect(vibGain);
+    vibGain.connect(f);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = formant;
+    bp.Q.value = 2.2;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2600;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.05, t + 0.012);
+    gain.gain.setValueAtTime(0.05, t + dur * 0.6);
+    gain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    osc.connect(bp);
+    bp.connect(lp);
+    lp.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    vib.start(t);
+    osc.stop(t + dur + 0.02);
+    vib.stop(t + dur + 0.02);
+  }
+
   /** Fear: a breathy whisper from nowhere */
   playWhisper() {
     if (this.isMuted || !this.ctx) return;
