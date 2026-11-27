@@ -118,6 +118,15 @@ export class Buffalo {
     r(hornD, 14, hy - 14, 4, 4);
     r('#c8a050', 52, hy + 20, 2, 8);
     if (kid) {
+      // a white egret perched on the rump, now and then pecking at a fly
+      const peck = Math.floor(time * 0.9) % 5 === 0 ? 2 : 0;
+      r('#e8e8e0', -32, -66, 10, 8);
+      r('#ffffff', -30, -66, 6, 4);
+      r('#e8e8e0', -24, -74 + peck, 4, 8);
+      r('#ffffff', -24, -78 + peck, 6, 4);
+      r('#e8c030', -18, -76 + peck, 6, 2);
+      r('#2a2a2a', -30, -58, 2, 4);
+      r('#2a2a2a', -26, -58, 2, 4);
       // a child sitting astride, playing a sáo trúc; notes drift up now and then
       r(O, -6, -74, 14, 20);
       r('#e8e0d0', -4, -72, 10, 16);
