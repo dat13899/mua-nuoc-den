@@ -10,8 +10,8 @@ export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
 export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
 
-export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'TUONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY' | 'DEN_TROI';
-export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG', 'TUONG', 'CHOI', 'MEO', 'HO', 'LUA', 'PHAO', 'SUNG_BAY', 'DEN_TROI'];
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'TUONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY' | 'DEN_TROI' | 'MUOI';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG', 'TUONG', 'CHOI', 'MEO', 'HO', 'LUA', 'PHAO', 'SUNG_BAY', 'DEN_TROI', 'MUOI'];
 
 export interface Blueprint {
   name: string;
@@ -22,6 +22,7 @@ export interface Blueprint {
 }
 
 export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
+  MUOI: { name: 'Rắc muối', cost: { SAT: 1 }, hint: 'Rắc một vệt muối hột: Người Chìm tới là khựng lại, không dám bước qua. Muối hao dần mỗi lần chặn', wet: false },
   DEN_TROI: { name: 'Đèn trời', cost: { TRE: 1, DAU: 1 }, hint: 'Dán đèn giấy, chạng vạng tự thả lên trời: cả làng đỡ sợ, ma lai thấy là lánh xa một lúc', wet: false },
   LUA: { name: 'Lửa trại', cost: { TRE: 2, DAU: 1 }, hint: 'Đốt đống lửa giữa đồng: sáng, đỡ sợ, ma lai không dám xuống, nấu ăn được (E)', wet: false },
   PHAO: { name: 'Dây pháo đất', cost: { TRE: 1, DAU: 1 }, hint: 'Treo dây pháo: con nào lại gần là nổ đì đùng, hất văng cả đám xung quanh. Dùng một lần', wet: false },
@@ -59,7 +60,7 @@ export interface ResNode {
 
 export interface Trap {
   id: number;
-  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY' | 'DEN_TROI';
+  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY' | 'DEN_TROI' | 'MUOI';
   x: number;
   y: number;
   /** Spikes: seconds of stabbing left. Net: drops left. Jar: seconds until it crumbles. */
@@ -180,7 +181,7 @@ export class Village {
   }
 
   addTrap(kind: Trap['kind'], x: number, y: number): Trap {
-    const life = kind === 'SUNG_BAY' ? 6 : kind === 'PHAO' ? 1 : kind === 'HO' ? 4 : kind === 'CHOI' ? 30 : kind === 'CHONG' ? 22 : kind === 'LUOI' || kind === 'NOM' ? 3 : kind === 'LU_DAU' ? 600 : kind === 'BU_NHIN' ? 140 : 1e9;
+    const life = kind === 'MUOI' ? 25 : kind === 'SUNG_BAY' ? 6 : kind === 'PHAO' ? 1 : kind === 'HO' ? 4 : kind === 'CHOI' ? 30 : kind === 'CHONG' ? 22 : kind === 'LUOI' || kind === 'NOM' ? 3 : kind === 'LU_DAU' ? 600 : kind === 'BU_NHIN' ? 140 : 1e9;
     const t: Trap = { id: this.nextId++, kind, x: snap(x), y: snap(y), life, maxLife: life, timer: 0, snap: 0, blood: 0 };
     this.traps.push(t);
     return t;
@@ -351,6 +352,17 @@ export class Village {
         r('#e2cf96', -4 + sh, -48, 8, 2);
         r('#060606', -12, -54, 24, 4);
         r('#d8a050', -12, -54, Math.round((24 * t.life) / t.maxLife / 2) * 2, 4);
+        break;
+      }
+      case 'MUOI': {
+        // a dotted white line of coarse salt (along or across, as it was laid)
+        const rot = t.blood === 1;
+        const n = Math.max(2, Math.round(10 * (t.life / t.maxLife)));
+        for (let k = 0; k < n; k++) {
+          const o = -36 + k * 8;
+          r(k % 2 ? '#e8e8e0' : '#ffffff', rot ? -2 : o, rot ? o : -2, 4, 2);
+          r('#c8c8c0', rot ? 0 : o + 2, rot ? o + 2 : 0, 2, 2);
+        }
         break;
       }
       case 'DEN_TROI': {
@@ -666,6 +678,10 @@ export class Village {
     if (k === 'RAO') {
       const b = this.fenceBox(x, y);
       Village.renderFence(ctx, b.x, b.y, b.w, b.h, 1);
+    } else if (k === 'MUOI') {
+      const b = this.fenceBox(x, y);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(b.x, b.y + b.h / 2 - 1, b.w, 2);
     } else if (k === 'TUONG') {
       const b = this.fenceBox(x, y);
       Village.renderMudWall(ctx, b.x, b.y, b.w, b.h, 1);

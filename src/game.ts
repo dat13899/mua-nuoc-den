@@ -3368,6 +3368,7 @@ export class Game {
       if (k === 'LU_DAU') this.chemistry.paintDisc(p.x, p.y, 95, CHEM_OIL, 600);
       if (k === 'DEN' || k === 'LUA') this.rebuildLightPoints();
       if (k === 'SUNG_BAY') this.village.traps[this.village.traps.length - 1].blood = this.player.aimAngle;
+      if (k === 'MUOI') this.village.traps[this.village.traps.length - 1].blood = this.village.rotated ? 1 : 0;
     }
     this.sound.playMinePlace();
     this.addShake(2, 0.08);
@@ -3807,6 +3808,24 @@ export class Game {
           this.particles.spawnFloatingText(caught > 1 ? `TRÙM LƯỚI ${caught} CON!` : 'TRÙM LƯỚI!', t.x, t.y - 40, '#e8d07a', 13);
           // A net soaked in burning oil throws fire over the whole catch
           if (this.chemistry.sampleAt(t.x, t.y).onFire) this.chemistry.igniteAt(t.x, t.y, 80, 4);
+        }
+      } else if (t.kind === 'MUOI') {
+        if (t.life <= 0) {
+          traps.splice(i, 1);
+          continue;
+        }
+        const rot = t.blood === 1;
+        const hw = (rot ? 8 : 40) + 14;
+        const hh = (rot ? 36 : 8) + 14;
+        for (const z of this.zombieGrid.queryInto(t.x, t.y, 70, this.scratchTrap)) {
+          if (z.isDead || z.type === ZombieType.BOSS || z.emergeTimer > 0) continue;
+          if (Math.abs(z.x - t.x) > hw || Math.abs(z.y - t.y) > hh) continue;
+          // shove it back to the side it came from
+          if (rot) z.x = t.x + (z.x < t.x ? -hw - 2 : hw + 2);
+          else z.y = t.y + (z.y < t.y ? -hh - 2 : hh + 2);
+          z.applyStun(0.5);
+          t.life -= 1;
+          if (Math.random() < 0.15) this.particles.spawnFloatingText('Xì xì...', z.x, z.y - 30, '#e8e8e0', 10);
         }
       } else if (t.kind === 'PHAO') {
         if (t.life <= 0) {
