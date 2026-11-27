@@ -4965,6 +4965,12 @@ ${this.runSummary()}`,
 
   /** Dawn: the village patches up broken bamboo fences and chips in for every structure still standing */
   private dawnRebuild() {
+    // mắm cá linh: in the flood season spare fish in the pantry go into a jar of mắm that a market boat buys
+    if (this.terrain.delta && this.nightNumber >= 2 && this.pantry.CA >= 4) {
+      this.pantry.CA -= 3;
+      this.player.cash += 30;
+      this.particles.spawnFloatingText('Cá dư đem ủ mắm cá linh, ghe chợ ghé mua hũ mắm: -3 cá, +$30', this.player.x, this.player.y - 80, '#e8c890', 11);
+    }
     // a family fleeing the flood upriver poles in at dawn and takes an empty dry house
     const d = this.terrain.delta;
     if (d && this.nightNumber >= 2 && this.doors.length && Math.random() < 0.35) {
