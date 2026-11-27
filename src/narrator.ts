@@ -23,7 +23,8 @@ export type NarrateKey =
   | 'HUNGRY'
   | 'IDLE'
   | 'KILLS'
-  | 'HEAT';
+  | 'HEAT'
+  | 'TAKEN';
 
 const LINES: Record<NarrateKey, string[]> = {
   START: ['Mùa nước năm đó đen như mực, mấy con à. Ngoại nhớ hoài.', 'Hồi đó xóm mình còn có một người dám ở lại. Để ngoại kể nghe.'],
@@ -45,6 +46,7 @@ const LINES: Record<NarrateKey, string[]> = {
   SERPENT: ['Đêm đó dưới lòng sông có cái gì to lắm trườn qua. Thuồng luồng đó con.'],
   HUNGRY: ['Bụng đói meo. Ở xứ này đói thì ra sông, ra ruộng mà kiếm.', 'Đánh nhau cả đêm mà chưa có hột cơm trong bụng.'],
   IDLE: ['Rồi nó đứng đó. Đứng hoài. Ngoại cũng không hiểu nó chờ cái gì.', 'Đứng yên vậy hoài, nước lên tới nơi bây giờ.'],
+  TAKEN: ['Đêm đó xóm mình mất thêm một người. Ngoại còn nhớ tiếng la.', 'Cửa phên mỏng quá, chèn không kịp con ơi.'],
   HEAT: ['Giữa trưa mà ra đồng trống, ngoại dặn rồi. Ma trưa nó bắt đó con.', 'Nắng như đổ lửa. Kiếm bóng dừa mà núp đi con.'],
   KILLS: ['Đêm đó nó hạ không biết bao nhiêu đứa. Xác trôi đầy sông.', 'Cả xóm đứng trong nhà nghe tiếng súng mà mừng.'],
 };

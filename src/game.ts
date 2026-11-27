@@ -40,7 +40,7 @@ import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
 import { nextChapter, RiverMapId } from './delta_chapters';
-import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape } from './delta_render';
+import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape, drawVillager } from './delta_render';
 import { Atmosphere } from './atmosphere';
 import { Weather } from './weather';
 import { UltFx } from './ult_fx';
@@ -55,6 +55,7 @@ import { MaLai } from './malai';
 import { MaTroi } from './matroi';
 import { Narrator } from './narrator';
 import { TallGrass, type Clump } from './grass';
+import { placeVillagers, updateVillagers, type Villager, type Door, type Job } from './villagers';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, MARKET_GOODS, type MarketBoat } from './market';
@@ -206,6 +207,9 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** The people of the village and the doors they shut at night */
+  private people: Villager[] = [];
+  private doors: Door[] = [];
   /** Ma Nắng: the noon ghost that shows when you are close to sunstroke */
   private maNang: { x: number; y: number; t: number } | null = null;
   /** Living tall grass on the dry high ground (river maps) */
@@ -638,6 +642,8 @@ export class Game {
     this.tallGrass = null;
     this.heat = 0;
     this.maNang = null;
+    this.people = [];
+    this.doors = [];
     this.ducks = [];
     this.pen = null;
     this.requests = [];
@@ -1194,6 +1200,27 @@ export class Game {
           !this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 60) &&
           !(this.pen && x > this.pen.x - 24 && x < this.pen.x + this.pen.w + 24 && y > this.pen.y - 24 && y < this.pen.y + this.pen.h + 24);
         this.tallGrass = new TallGrass(delta.worldW, delta.worldH, (x, y) => !!ch.grass[Math.floor(y / cs) * ch.cols + Math.floor(x / cs)] && delta.elevationAt(x, y) > 0.54 && clear(x, y));
+        const v = delta.village;
+        const bank = (i: number) => {
+          for (let k = 0; k < 200; k++) {
+            const a = (i * 2.4 + k * 0.7) % (Math.PI * 2);
+            const d = v.r * (0.9 + k * 0.02);
+            const x = v.x + Math.cos(a) * d;
+            const y = v.y + Math.sin(a) * d;
+            if (delta.depthAt(x, y) === 0 && delta.depthAt(x + Math.cos(a) * 50, y + Math.sin(a) * 50) > 0.02) return { x, y };
+          }
+          return { x: v.x, y: v.y + 60 };
+        };
+        const spot = (job: Job, i: number) => {
+          if (job === 'FARM' && this.paddies.length) {
+            const pd = this.paddies[i % this.paddies.length];
+            return { x: pd.x + 20 + ((i * 37) % Math.max(20, pd.w - 40)), y: pd.y + 20 + ((i * 23) % Math.max(20, pd.h - 40)) };
+          }
+          if (job === 'FISH') return bank(i);
+          const a = i * 1.7;
+          return { x: v.x + Math.cos(a) * v.r * 0.22, y: v.y + Math.sin(a) * v.r * 0.16 };
+        };
+        ({ people: this.people, doors: this.doors } = placeVillagers(delta.houses, spot));
       }
       this.gear = placeGear(delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y), (x, y) => Math.hypot(x - delta.village.x, y - delta.village.y) < delta.village.r || this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 160));
       this.dog.petToday = false;
@@ -2529,6 +2556,18 @@ export class Game {
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
     const p = this.player;
+    const door = this.nearDoor();
+    if (door && door.hp < 20) {
+      if (this.village.res.TRE < 1) {
+        this.particles.spawnFloatingText('Chèn cửa cần 1 tre', p.x, p.y - 40, '#f87171', 12);
+        return true;
+      }
+      this.village.res.TRE--;
+      door.hp = Math.min(20, door.hp + 6);
+      this.sound.playPickup();
+      this.particles.spawnFloatingText(`Chèn cửa bằng cây tre · cửa chịu được ${Math.round(door.hp)} giây`, door.x, door.y - 60, '#f0e0b0', 11);
+      return true;
+    }
     // the coop gate: open to herd the ducks in, shut to keep the drowned out
     if (this.pen && this.nearGate()) {
       const pen = this.pen;
@@ -3534,6 +3573,37 @@ export class Game {
   private heatTick = 0;
   private dazeT = 0;
 
+  /** Villagers go about their day; at night the drowned batter the doors of houses with people inside */
+  private updatePeople(dt: number) {
+    if (!this.people.length) return;
+    updateVillagers(this.people, this.doors, dt, this.dayCycle.time01);
+    if (!this.dayCycle.isNight) return;
+    this.doors.forEach((door, i) => {
+      const inside = this.people.filter((v) => v.house === i && v.state === 'HOME');
+      if (!inside.length) return;
+      let banging = false;
+      for (const z of this.zombieGrid.queryInto(door.x, door.y, 34, this.scratchTrap)) if (!z.isDead && z.emergeTimer <= 0 && z.type !== ZombieType.BOSS) banging = true;
+      if (!banging) return;
+      if (door.hp > 7.9 && door.hp - dt <= 7.9) this.particles.spawnFloatingText('Có tiếng đập cửa! Người trong nhà la cầu cứu', door.x, door.y - 90, '#ff9a7a', 11);
+      door.hp -= dt;
+      if (door.hp <= 0) {
+        const v = inside[0];
+        v.state = 'TAKEN';
+        door.hp = 8;
+        this.fear = Math.min(100, this.fear + 25);
+        this.sound.playBossRoar();
+        this.ui.showEventBanner('💔 Cửa nhà vỡ toang. Người Chìm lôi một người trong làng xuống sông...', 4500);
+        this.narrator.say('TAKEN', true);
+      }
+    });
+  }
+
+  /** The door of a house you are standing at, if any */
+  private nearDoor(): Door | null {
+    const p = this.player;
+    return this.doors.find((d) => Math.abs(d.x - p.x) < 30 && Math.abs(d.y - p.y) < 26) ?? null;
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -4030,6 +4100,7 @@ export class Game {
     this.updateMaDa(dt);
     this.updateMaTroi(dt);
     this.updateTorches(dt);
+    this.updatePeople(dt);
     this.tallGrass?.update(dt);
     this.updateNarrator(dt);
     this.updateHunger(dt);
@@ -5927,6 +5998,10 @@ export class Game {
       } else if (this.stranger && Math.hypot(this.stranger.x - this.player.x, this.stranger.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.stranger.x, this.stranger.y - 70);
         this.promptScreen = { label: 'CHO VÔ LÀNG (hay bắn?)', x: s.x, y: s.y };
+      } else if (this.nearDoor() && this.nearDoor()!.hp < 20) {
+        const dr = this.nearDoor()!;
+        const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
+        this.promptScreen = { label: 'CHÈN CỬA (1 tre)', x: sc.x, y: sc.y };
       } else if (this.pen && this.nearGate()) {
         const s = this.camera.worldToScreen(this.pen.x + this.pen.w / 2, this.pen.y + this.pen.h - 50);
         this.promptScreen = { label: this.pen.gateOpen ? 'ĐÓNG CỔNG CHUỒNG' : 'MỞ CỔNG CHUỒNG', x: s.x, y: s.y };
@@ -5969,6 +6044,9 @@ export class Game {
       this.grassStanding.length = 0;
       this.tallGrass.collectStanding(this.camera.x - hw, this.camera.y - hh, this.camera.x + hw, this.camera.y + hh, (x, y) => this.grassBurnt(x, y), this.grassStanding);
       for (const k of this.grassStanding) this.depthQueue.push(k.y, 30, k);
+    }
+    for (const v of this.people) {
+      if (v.state === 'OUT' && this.camera.isVisible(v.x, v.y, 40)) this.depthQueue.push(v.y, 31, v);
     }
     this.depthQueue.sortAndIterate((item) => {
       switch (item.kind) {
@@ -6039,6 +6117,11 @@ export class Game {
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
           break;
+        case 31: {
+          const v = item.ref as Villager;
+          drawVillager(ctx, Math.round(v.x / 2) * 2, Math.round(v.y / 2) * 2, v.role, this.runClock + v.seed, true);
+          break;
+        }
         case 30:
           this.tallGrass?.drawClump(ctx, item.ref as Clump, this.runClock, this.weather.wind, this.grassMovers);
           break;
