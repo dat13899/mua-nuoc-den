@@ -3684,6 +3684,53 @@ export class Game {
   private floodChecked = 0;
   private floodedHouses = new Set<number>();
 
+  /**
+   * Kingdom-style light on water and land: at night a shimmering silver moon path lies across the
+   * river (only where there is water); at dawn low mist rolls over the rice fields and burns off.
+   */
+  private renderMoonAndMist(ctx: CanvasRenderingContext2D) {
+    const d = this.terrain.delta!;
+    const t = this.dayCycle.time01;
+    const dark = this.dayCycle.state.darkness;
+    const sc = this.camera.getVirtualScale();
+    const hw = this.camera.virtualWidth / sc / 2;
+    const hh = this.camera.virtualHeight / sc / 2;
+    this.camera.applyTransform(ctx);
+    if (dark > 0.35) {
+      // the moon hangs to the south-west: its path runs diagonally across the view
+      const k = Math.min(1, (dark - 0.35) * 2.5);
+      const cx = this.camera.x - hw * 0.2;
+      ctx.fillStyle = '#dfe8f0';
+      for (let y = this.camera.y - hh; y < this.camera.y + hh; y += 6) {
+        const bandX = cx + (y - this.camera.y) * 0.35;
+        for (let i = 0; i < 6; i++) {
+          const x = bandX + Math.sin(y * 0.07 + i * 2.1 + this.runClock * 1.3) * 46 + (i - 2.5) * 10;
+          if (d.depthAt(x, y) < 0.03) continue;
+          const tw = Math.sin(this.runClock * 4 + x * 0.3 + y * 0.11);
+          if (tw < 0.1) continue;
+          ctx.globalAlpha = k * 0.55 * tw;
+          ctx.fillRect(Math.round(x / 2) * 2, Math.round(y / 2) * 2, tw > 0.7 ? 6 : 4, 2);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+    const dawn = t < 0.12 ? 1 - t / 0.12 : t > 0.96 ? (t - 0.96) / 0.04 : 0;
+    if (dawn > 0 && this.paddies.length) {
+      ctx.fillStyle = '#eef2ee';
+      for (const pd of this.paddies) {
+        if (!this.camera.isVisible(pd.x + pd.w / 2, pd.y + pd.h / 2, pd.w)) continue;
+        for (let row = 0; row < pd.h + 30; row += 6) {
+          const drift = Math.sin(this.runClock * 0.4 + row * 0.2 + pd.seed) * 24;
+          const w = pd.w * (0.5 + 0.5 * Math.sin(row * 0.31 + pd.seed));
+          ctx.globalAlpha = dawn * 0.16 * (0.6 + 0.4 * Math.sin(row * 0.5 + this.runClock));
+          ctx.fillRect(Math.round((pd.x + (pd.w - w) / 2 + drift) / 2) * 2, Math.round((pd.y - 20 + row) / 2) * 2, Math.round(w / 2) * 2, 4);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+    this.camera.restoreTransform(ctx);
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -6404,6 +6451,7 @@ export class Game {
       this.renderTorches(ctx);
       this.camera.restoreTransform(ctx);
     }
+    if (this.terrain.delta) this.renderMoonAndMist(ctx);
     if (this.maNang) {
       // Ma Nắng: a pale woman in a white áo bà ba and nón lá, wavering in the heat, beckoning
       const m = this.maNang;
