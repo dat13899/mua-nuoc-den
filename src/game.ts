@@ -810,6 +810,13 @@ export class Game {
       const omen = this.rollNightEvent();
       this.maybeSpawnSerpent();
       this.narrator.say(this.serpent ? 'SERPENT' : 'DUSK', true);
+      // dân làng góp đạn: every household still standing scrapes together a few rounds
+      const folks = this.people.filter((v) => v.state !== 'TAKEN').length;
+      if (folks > 0) {
+        const per = Math.min(5, Math.ceil(folks / 4));
+        for (const w of this.player.weapons) w.addReserveAmmo(per * Math.max(2, Math.round(w.config.magazineSize / 4)));
+        this.particles.spawnFloatingText(`Bà con góp đạn: ${folks} người dúi vào túi mấy băng`, this.player.x, this.player.y - 70, '#f0d890', 12);
+      }
       if (this.pen) {
         const pen = this.pen;
         const out = this.ducks.filter((d) => !inPen(pen, d.x, d.y)).length;
