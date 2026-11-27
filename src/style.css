@@ -1799,6 +1799,7 @@ dialog.lobby-dialog:modal {
 /* Chapter end / story ending text in the end-of-run dialog */
 .gameover-story {
   margin: 4px 0 14px;
+  white-space: pre-line;
   padding: 12px 14px;
   background: #e9dcbc;
   color: #3a2a18;

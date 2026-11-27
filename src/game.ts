@@ -389,6 +389,8 @@ export class Game {
   /** Nhật ký: one page per night, written at dawn from what happened */
   private diary: string[] = [];
   private nightLog = { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
+  /** Whole-run tally for the end screen */
+  private runLog = { taken: 0, flooded: 0, kidsSaved: 0 };
   /** Nghề truyền đời: crafts learned from the village elders */
   private crafts = new Set<string>();
   /** Vẽ bùa: the talisman you are drawing at the shrine (stroke sequence, progress, time left) */
@@ -1742,6 +1744,7 @@ export class Game {
     this.monkeyBridges = [];
     this.diary = [];
     this.nightLog = { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
+    this.runLog = { taken: 0, flooded: 0, kidsSaved: 0 };
     this.crafts.clear();
     this.kids = [];
     this.lostKid = null;
@@ -2686,7 +2689,9 @@ export class Game {
             ? {
                 badge: 'MÙA NƯỚC ĐEN · CHÌM',
                 title: 'BẠN ĐÃ CHÌM XUỐNG SÔNG',
-                text: `Lần ngã thứ ba, vì ${this.lastHitBy}, không còn ai kéo bạn về. Sổ tay vẫn giữ mọi điều bạn đã biết — lần sau sẽ khác.`,
+                text: `Lần ngã thứ ba, vì ${this.lastHitBy}, không còn ai kéo bạn về. Sổ tay vẫn giữ mọi điều bạn đã biết — lần sau sẽ khác.
+
+${this.runSummary()}`,
                 waveLabel: 'ĐÊM ĐÃ QUA',
                 killsLabel: 'NGƯỜI CHÌM ĐÃ HẠ',
                 playLabel: 'THỬ LẠI CHƯƠNG NÀY',
@@ -5773,6 +5778,21 @@ export class Game {
     }
   }
 
+  /** One-line tally of the run for the end screen */
+  private runSummary(): string {
+    const L = this.runLog;
+    const taken = L.taken + this.nightLog.taken;
+    const alive = this.people.filter((v) => v.state !== 'TAKEN').length;
+    const bits = [
+      `Xóm còn ${alive} người`,
+      taken ? `mất ${taken} người` : 'không mất ai',
+      `${L.flooded + this.nightLog.flooded} nhà ngập`,
+      `${L.kidsSaved + (this.nightLog.kidSaved ? 1 : 0)} đứa nhỏ dắt về`,
+      `trong túi còn $${Math.round(this.player.cash)}`,
+    ];
+    return bits.join(' · ');
+  }
+
   /** The night just gone, in Bà Ngoại's words, as one diary page */
   private writeDiary() {
     if (!this.terrain.delta || this.nightNumber < 1) return;
@@ -5787,6 +5807,9 @@ export class Game {
     if (this.festival !== 'NONE') lines.push('Hôm sau là ngày lễ, cả xóm nhóm bếp.');
     const page = lines.join(' ');
     this.diary.push(page);
+    this.runLog.taken += L.taken;
+    this.runLog.flooded += L.flooded;
+    if (L.kidSaved) this.runLog.kidsSaved++;
     this.nightLog = { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
   }
 
