@@ -2918,6 +2918,8 @@ export class Game {
 
     // Mực the dog
     const crowd = this.zombieGrid.queryInto(this.dog.x, this.dog.y, 46, this.scratchTrap).filter((z) => !z.isDead).length;
+    const dogX0 = this.dog.x;
+    const dogY0 = this.dog.y;
     this.dog.update(
       dt,
       this.player.x,
@@ -2939,6 +2941,12 @@ export class Game {
       crowd,
       (x, y) => this.village.nearestNode(x, y, 460, (n) => this.nodeUsable(n))
     );
+    // a dog wades the shallows but will not swim out after you: it waits on the bank
+    if (this.terrain.delta && this.terrain.delta.depthAt(this.dog.x, this.dog.y) > 0.1) {
+      this.dog.x = dogX0;
+      this.dog.y = dogY0;
+    }
+
     if (this.dog.bit) {
       const z = this.dog.bit as Zombie;
       if (!z.isDead) {
