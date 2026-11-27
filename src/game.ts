@@ -242,6 +242,8 @@ export class Game {
   private feastNight = -1;
   /** Quạ báo điềm: crows perched on the roofs in the late afternoon before an omen night */
   private crows: { x: number; y: number; s: number }[] = [];
+  /** Thủy quỷ: drowned lying in wait in the bank shallows; only two eyes and a ripple show */
+  private lurkers: { x: number; y: number; s: number }[] = [];
   /** Đèn trời rising into the night sky */
   private skyLanterns: { x: number; y: number; h: number; t: number }[] = [];
   /** Where packs of drowned just came ashore: shown as red arrows at the screen edge for a few seconds */
@@ -747,6 +749,7 @@ export class Game {
       this.bellRung = false;
       this.offerVow();
       this.rollDare();
+      this.placeLurkers();
       if (this.endless && this.nightNumber % 10 === 0) {
         this.feastNight = this.nightNumber;
         this.spawner.zombiesRemainingToSpawn *= 2;
@@ -793,6 +796,7 @@ export class Game {
     }
     if (crossed(0.4) && (this.foreEvent === 'TRANG_MAU' || this.foreEvent === 'TRIEU_CUONG')) {
       this.crows = [];
+    this.lurkers = [];
       for (const h of delta.houses) {
         const n = 2 + Math.floor(Math.random() * 4);
         for (let k = 0; k < n; k++) this.crows.push({ x: h.x + 12 + Math.random() * (h.w - 24), y: h.y + 6, s: Math.random() * 10 });
@@ -801,6 +805,7 @@ export class Game {
       this.sound.playCaw();
     }
     if (crossed(0.55)) this.crows = [];
+    if (crossed(0.95)) this.lurkers = [];
     // gà gáy: while a hen-house still has its birds, the rooster calls the dawn a little early
     if (crossed(0.9) && this.wildlife.hens.length > 0) {
       this.sound.playCrow();
@@ -7021,6 +7026,23 @@ export class Game {
   }
 
   /** Wading deep at night, buffalo leeches latch on and drink; on dry land they let go one by one */
+  /** A few drowned lie in the bank shallows near the village paths, waiting */
+  private placeLurkers() {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const n = Math.min(8, 2 + this.nightNumber);
+    for (let k = 0; k < 4000 && this.lurkers.length < n; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 300 + Math.random() * 1200;
+      const x = d.village.x + Math.cos(a) * r;
+      const y = d.village.y + Math.sin(a) * r * 0.8;
+      const dep = d.depthAt(x, y);
+      if (dep < 0.03 || dep > 0.1) continue;
+      if (this.lurkers.some((l) => Math.hypot(l.x - x, l.y - y) < 250)) continue;
+      this.lurkers.push({ x, y, s: Math.random() * 10 });
+    }
+  }
+
   private updateLeeches(dt: number) {
     const p = this.player;
     if (p.isDead) return;
@@ -7533,6 +7555,21 @@ export class Game {
     this.updateMeteors(dt);
     this.updateLeeches(dt);
     for (const w of this.packWarn) w.t -= dt;
+    // a lurker springs at whoever comes near the water's edge
+    for (const l of this.lurkers) {
+      const p = this.player;
+      if (l.s < 0 || Math.hypot(p.x - l.x, p.y - l.y) > 110 || p.isDead) continue;
+      l.s = -1;
+      const z = new Zombie(this.spawner.nextZombieId++, l.x, l.y, ZombieType.RUNNER, 1 + this.nightNumber * 0.08);
+      z.emergeTimer = 0;
+      this.zombies.push(z);
+      this.wildlife.splash(l.x, l.y, true);
+      this.sound.playSplashBig();
+      this.addShake(4, 0.25);
+      if (Math.hypot(p.x - l.x, p.y - l.y) < 70 && p.takeDamage(12)) this.lastHitBy = 'thủy quỷ';
+      this.particles.spawnFloatingText('Thủy quỷ phóng lên!', l.x, l.y - 40, '#9fe8c8', 12);
+    }
+    this.lurkers = this.lurkers.filter((l) => l.s >= 0);
     if (this.crows.length && Math.random() < dt * 0.4) this.sound.playCaw();
     for (const l of this.skyLanterns) {
       l.t += dt;
@@ -9924,6 +9961,24 @@ export class Game {
         ctx.fillRect(X - 6 + k * 3, Y - 10 - (k % 2) * 4 + wob, 4, 6);
         ctx.fillStyle = '#6a2a2a';
         ctx.fillRect(X - 6 + k * 3, Y - 10 - (k % 2) * 4 + wob, 2, 2);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.lurkers.length) {
+      this.camera.applyTransform(ctx);
+      for (const l of this.lurkers) {
+        if (!this.camera.isVisible(l.x, l.y, 30)) continue;
+        const X = Math.round(l.x / 2) * 2;
+        const Y = Math.round(l.y / 2) * 2;
+        const blink = Math.floor(this.runClock * 0.8 + l.s) % 6 === 0;
+        ctx.fillStyle = 'rgba(200, 230, 240, 0.35)';
+        const rr = 8 + ((this.runClock * 6 + l.s) % 10);
+        ctx.fillRect(X - rr, Y + 2, rr * 2, 2);
+        if (!blink) {
+          ctx.fillStyle = '#9fe8b0';
+          ctx.fillRect(X - 6, Y - 2, 2, 2);
+          ctx.fillRect(X + 4, Y - 2, 2, 2);
+        }
       }
       this.camera.restoreTransform(ctx);
     }
