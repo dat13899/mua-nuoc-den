@@ -2587,7 +2587,7 @@ export class Game {
         hasRattan: () => this.rattan,
         hasKit: (id) => this.kit.has(id),
         buyKit: (id) => {
-          const cost = id === 'QUAT' ? 20 : id === 'NON' ? 30 : id === 'SAO' ? 60 : 120;
+          const cost = id === 'QUAT' ? 20 : id === 'NON' ? 30 : id === 'SAO' ? 60 : id === 'AO_TOI' ? 35 : 120;
           if (this.kit.has(id) || this.player.cash < cost) return;
           this.player.cash -= cost;
           this.kit.add(id);
@@ -5210,7 +5210,7 @@ ${this.runSummary()}`,
     else if (moving && this.chemistry.sampleAt(p.x, p.y).surface === CHEM_OIL) g.soot = Math.min(1, g.soot + dt * 0.05);
     const rain = this.weather.intensity;
     if (rain > 0.4) {
-      g.mud = Math.max(0, g.mud - dt * 0.02 * rain);
+      if (!this.kit.has('AO_TOI')) g.mud = Math.max(0, g.mud - dt * 0.02 * rain);
       g.blood = Math.max(0, g.blood - dt * 0.03 * rain);
       g.soot = Math.max(0, g.soot - dt * 0.03 * rain);
     }
@@ -8992,7 +8992,7 @@ ${this.runSummary()}`,
         this.hailTick -= dt;
         if (this.hailTick <= 0) {
           this.hailTick = 2;
-          if (!this.player.isDead && !this.player.inSkiff && !this.inShade(this.player.x, this.player.y) && this.player.takeDamage(2)) {
+          if (!this.player.isDead && !this.player.inSkiff && !this.kit.has('AO_TOI') && !this.inShade(this.player.x, this.player.y) && this.player.takeDamage(2)) {
             this.particles.spawnFloatingText('-2 đá', this.player.x, this.player.y - 30, '#e0f0ff', 10);
           }
           for (const z of this.zombies) {
