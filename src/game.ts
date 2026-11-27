@@ -209,6 +209,9 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Trẻ con: kids playing tag in the square by day; some nights one has wandered off */
+  private kids: { x: number; y: number; vx: number; vy: number; seed: number }[] = [];
+  private lostKid: { x: number; y: number; state: 'LOST' | 'FOLLOW'; name: string } | null = null;
   private councilPending = 0;
   private dikeNight = -1;
   /** Rắn hổ mây: the giant snake of full-moon nights */
@@ -637,6 +640,20 @@ export class Game {
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
     if (crossed(0.74) && this.festival === 'GIO' && !this.stranger) this.spawnStranger();
     if (crossed(0.58)) this.spawnMaTroi();
+    if (crossed(0.55) && this.terrain.delta && Math.random() < 0.4) {
+      const d = this.terrain.delta;
+      for (let k = 0; k < 200; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const rr = 600 + Math.random() * 600;
+        const x = d.village.x + Math.cos(a) * rr;
+        const y = d.village.y + Math.sin(a) * rr * 0.8;
+        if (d.depthAt(x, y) > 0 || x < 300 || y < 400 || x > d.worldW - 300 || y > d.worldH - 300) continue;
+        const name = ['thằng Tí', 'con Mít', 'thằng Cu Đen', 'con Út'][Math.floor(Math.random() * 4)];
+        this.lostKid = { x, y, state: 'LOST', name };
+        this.ui.showEventBanner(`👦 Trời tối rồi mà ${name} trốn đi chơi chưa về! Má nó khóc quá trời. Đi kiếm về giùm!`, 5500);
+        break;
+      }
+    }
     if (crossed(0.62) && !this.hoMay && (this.festival === 'RAM' || (this.nightNumber >= 2 && Math.random() < 0.35))) {
       const a = Math.random() * Math.PI * 2;
       this.hoMay = new HoMay(this.player.x + Math.cos(a) * 700, this.player.y + Math.sin(a) * 500);
@@ -680,6 +697,8 @@ export class Game {
     this.tallGrass = null;
     this.heat = 0;
     this.maNang = null;
+    this.kids = [];
+    this.lostKid = null;
     this.hoMay = null;
     this.wrecks = [];
     this.critters = [];
@@ -723,6 +742,7 @@ export class Game {
       if (this.serpent && this.serpent.state !== 'DEAD') this.serpent = null;
       this.maLai = [];
       this.maTroi = [];
+      if (this.lostKid) this.lostKid = null;
       if (this.hoMay && !this.hoMay.dead) this.hoMay = null;
       this.stranger = null;
       this.village.regrow();
@@ -1276,6 +1296,7 @@ export class Game {
           return { x: v.x + Math.cos(a) * v.r * 0.22, y: v.y + Math.sin(a) * v.r * 0.16 };
         };
         ({ people: this.people, doors: this.doors } = placeVillagers(delta.houses, spot));
+        for (let i = 0; i < 4; i++) this.kids.push({ x: v.x + (Math.random() - 0.5) * 160, y: v.y + 60 + (Math.random() - 0.5) * 100, vx: 0, vy: 0, seed: Math.random() * 100 });
         for (let i = 0; i < 6000 && this.wrecks.length < 3; i++) {
           const x = 300 + Math.random() * (delta.worldW - 600);
           const y = 500 + Math.random() * (delta.worldH - 700);
@@ -4247,6 +4268,81 @@ export class Game {
     }
   }
 
+  private updateKids(dt: number) {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const v = d.village;
+    // tag in the square by day: chase the one ahead, scatter, giggle
+    if (!this.dayCycle.isNight) {
+      this.kids.forEach((k, i) => {
+        const tgt = this.kids[(i + 1) % this.kids.length];
+        const tx = i === 0 ? v.x + Math.cos(this.runClock * 0.6 + k.seed) * v.r * 0.18 : tgt.x;
+        const ty = i === 0 ? v.y + Math.sin(this.runClock * 0.8 + k.seed) * v.r * 0.12 : tgt.y;
+        const dx = tx - k.x;
+        const dy = ty - k.y;
+        const dd = Math.hypot(dx, dy) || 1;
+        if (dd > 24) {
+          k.x += (dx / dd) * 70 * dt;
+          k.y += (dy / dd) * 70 * dt;
+        }
+      });
+    }
+    const lk = this.lostKid;
+    if (!lk) return;
+    const p = this.player;
+    if (lk.state === 'LOST' && Math.hypot(lk.x - p.x, lk.y - p.y) < 40) {
+      lk.state = 'FOLLOW';
+      this.particles.spawnFloatingText(`Kiếm được ${lk.name} rồi! Theo chú về nè`, lk.x, lk.y - 40, '#9fe8a8', 12);
+    }
+    if (lk.state === 'FOLLOW') {
+      const dx = p.x - 24 - lk.x;
+      const dy = p.y + 10 - lk.y;
+      const dd = Math.hypot(dx, dy) || 1;
+      if (dd > 20) {
+        lk.x += (dx / dd) * Math.min(dd * 3, 230) * dt;
+        lk.y += (dy / dd) * Math.min(dd * 3, 230) * dt;
+      }
+      if (Math.hypot(lk.x - v.x, lk.y - v.y) < v.r * 0.35) {
+        this.deeds += 2;
+        p.cash += 30;
+        this.sound.playAchievement();
+        this.ui.showEventBanner(`🤗 Đem ${lk.name} về tới nhà. Má nó mừng quýnh, dúi cho $30.`, 4500);
+        this.lostKid = null;
+        return;
+      }
+    }
+    for (const z of this.zombieGrid.queryInto(lk.x, lk.y, 30, this.scratchTrap)) {
+      if (z.isDead || z.emergeTimer > 0) continue;
+      this.fear = Math.min(100, this.fear + 30);
+      this.sound.playBossRoar();
+      this.ui.showEventBanner(`💔 Người Chìm tới trước... ${lk.name} không bao giờ về nữa.`, 5000);
+      this.lostKid = null;
+      return;
+    }
+  }
+
+  private drawKid(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, lost: boolean) {
+    const bx = Math.round(x / 2) * 2;
+    const by = Math.round(y / 2) * 2;
+    const step = Math.floor(t * 8) % 2;
+    ctx.fillStyle = 'rgba(20, 14, 8, 0.4)';
+    ctx.fillRect(bx - 6, by - 2, 12, 3);
+    ctx.fillStyle = '#2a2420';
+    ctx.fillRect(bx - 4, by - 8, 3, 8 - step * 2);
+    ctx.fillRect(bx + 1, by - 8, 3, 6 + step * 2);
+    ctx.fillStyle = lost ? '#c84a3a' : '#e8d8a8';
+    ctx.fillRect(bx - 5, by - 18, 10, 10);
+    ctx.fillStyle = '#d8a878';
+    ctx.fillRect(bx - 4, by - 26, 8, 8);
+    ctx.fillStyle = '#1a1410';
+    ctx.fillRect(bx - 4, by - 28, 8, 3);
+    if (lost) {
+      // a little firefly jar so you can spot him in the dark
+      ctx.fillStyle = '#e8ff8a';
+      ctx.fillRect(bx + 6, by - 14 + (step ? 2 : 0), 2, 2);
+    }
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -4748,6 +4844,7 @@ export class Game {
     this.updateMaTroi(dt);
     this.updateTorches(dt);
     this.updatePeople(dt);
+    this.updateKids(dt);
     if (this.councilPending > 0) {
       this.councilPending -= dt;
       if (this.councilPending <= 0 && this.state === GameState.PLAYING) this.offerCouncil();
@@ -6723,6 +6820,8 @@ export class Game {
       for (const k of this.grassStanding) this.depthQueue.push(k.y, 30, k);
     }
     for (const b of this.banyans) if (this.camera.isVisible(b.x, b.y, 260)) this.depthQueue.push(b.y, 32, b);
+    if (!this.dayCycle.isNight) for (const k of this.kids) if (this.camera.isVisible(k.x, k.y, 30)) this.depthQueue.push(k.y, 34, k);
+    if (this.lostKid && this.camera.isVisible(this.lostKid.x, this.lostKid.y, 30)) this.depthQueue.push(this.lostKid.y, 35, this.lostKid);
     if (this.hoMay && !this.hoMay.dead && this.camera.isVisible(this.hoMay.x, this.hoMay.y, 300)) this.depthQueue.push(this.hoMay.y, 33, this.hoMay);
     for (const v of this.people) {
       if (v.state === 'OUT' && this.camera.isVisible(v.x, v.y, 40)) this.depthQueue.push(v.y, 31, v);
@@ -6796,6 +6895,16 @@ export class Game {
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
           break;
+        case 34: {
+          const k = item.ref as { x: number; y: number; seed: number };
+          this.drawKid(ctx, k.x, k.y, this.runClock + k.seed, false);
+          break;
+        }
+        case 35: {
+          const k = item.ref as { x: number; y: number };
+          this.drawKid(ctx, k.x, k.y, this.runClock, true);
+          break;
+        }
         case 33:
           (item.ref as HoMay).render(ctx);
           break;
