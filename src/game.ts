@@ -204,6 +204,10 @@ export class Game {
   /** Bà Ngoại, telling this story years later, comments on what you do */
   private narrator = new Narrator();
   private deepWarnT = 0;
+  /** Nắng trưa: heat built up standing in the open around noon (0..100) */
+  private heat = 0;
+  /** Ma Nắng: the noon ghost that shows when you are close to sunstroke */
+  private maNang: { x: number; y: number; t: number } | null = null;
   /** Living tall grass on the dry high ground (river maps) */
   private tallGrass: TallGrass | null = null;
   private grassStanding: Clump[] = [];
@@ -632,6 +636,8 @@ export class Game {
     this.maTroi = [];
     this.torches = [];
     this.tallGrass = null;
+    this.heat = 0;
+    this.maNang = null;
     this.ducks = [];
     this.pen = null;
     this.requests = [];
@@ -2425,13 +2431,14 @@ export class Game {
       this.particles.spawnFloatingText('Hết dừa rồi', this.player.x, this.player.y - 36, '#94a3b8', 12);
       return;
     }
-    if (this.player.health >= this.player.maxHealth && this.hunger > 70) {
+    if (this.player.health >= this.player.maxHealth && this.hunger > 70 && this.heat < 40) {
       this.particles.spawnFloatingText('Còn khỏe, để dành trái dừa', this.player.x, this.player.y - 36, '#94a3b8', 12);
       return;
     }
     this.village.res.DUA--;
     this.player.health = Math.min(this.player.maxHealth, this.player.health + 25);
     this.eat(30);
+    this.heat = Math.max(0, this.heat - 45);
     this.sound.playPickup();
     this.particles.spawnFloatingText('Uống nước dừa, ăn cơm dừa · +25 máu, đỡ đói', this.player.x, this.player.y - 36, '#9fe8a8', 13);
   }
@@ -3450,6 +3457,83 @@ export class Game {
     return Math.abs(this.player.x - (pen.x + pen.w / 2)) < 40 && Math.abs(this.player.y - (pen.y + pen.h)) < 36;
   }
 
+  /** Is (x, y) in shade: under a palm crown, a mangrove, a house's eaves, or in the water? */
+  private inShade(x: number, y: number): boolean {
+    const d = this.terrain.delta;
+    if (!d) return true;
+    if (d.depthAt(x, y) > 0.02) return true;
+    for (let i = 0; i < d.palms.length; i++) {
+      const t = d.palms[i];
+      if (t.kind === 'PALM') {
+        const sh = palmShape(i + 1);
+        if (Math.hypot(x - (t.x + sh.crownDx), (y - t.y) * 1.4) < 80) return true;
+      } else if (t.kind === 'MANGROVE' && Math.hypot(x - t.x, (y - t.y) * 1.4) < 70) return true;
+    }
+    return d.houses.some((h) => x > h.x - 16 && x < h.x + h.w + 16 && y > h.y + h.h - 10 && y < h.y + h.h + 34);
+  }
+
+  /**
+   * Nắng trưa (after Night is Coming's noon spirit, in Mekong form): around noon the open fields
+   * bake you. Shade, water and coconuts cool you; past 60 you slow, past 85 Ma Nắng appears in the
+   * heat haze, beckoning, and you start to suffer sunstroke.
+   */
+  private updateHeat(dt: number) {
+    const p = this.player;
+    const t = this.dayCycle.time01;
+    const sun = Math.max(0, 1 - Math.abs(t - 0.27) / 0.08) * (1 - Math.min(1, this.weather.intensity * 1.5));
+    const shade = this.inShade(p.x, p.y);
+    if (sun > 0 && !shade && !p.isDead) this.heat = Math.min(100, this.heat + dt * 3 * sun);
+    else this.heat = Math.max(0, this.heat - dt * (p.wadeDepth > 0 ? 25 : shade ? 9 : 4));
+    if (this.heat > 60) p.speedMultiplier = Math.min(p.speedMultiplier, 1 - (this.heat - 60) / 160);
+    if (this.dazeT > 0) {
+      this.dazeT -= dt;
+      p.speedMultiplier = Math.min(p.speedMultiplier, 0.2);
+    }
+    if (this.heat > 85 && !p.isDead) {
+      if (!this.maNang) {
+        // out in the open field, on dry ground
+        let mx = p.x + 220;
+        let my = p.y;
+        for (let k = 0; k < 24; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const x = p.x + Math.cos(a) * 220;
+          const y = p.y + Math.sin(a) * 160;
+          if ((this.terrain.delta?.depthAt(x, y) ?? 0) === 0) {
+            mx = x;
+            my = y;
+            break;
+          }
+        }
+        this.maNang = { x: mx, y: my, t: 0 };
+        this.particles.spawnFloatingText('Nắng chói đầu... ngoài đồng có bóng ai mặc áo trắng đứng vẫy', p.x, p.y - 60, '#fff0b0', 11);
+        this.narrator.say('HEAT', true);
+      }
+      this.heatTick = (this.heatTick ?? 0) + dt;
+      if (this.heatTick > 1) {
+        this.heatTick = 0;
+        if (p.takeDamage(2)) this.lastHitBy = 'say nắng';
+      }
+    }
+    const m = this.maNang;
+    if (m) {
+      m.t += dt;
+      // she drifts toward you through the haze; reach her (or cool down) and she is gone
+      const dx = p.x - m.x;
+      const dy = p.y - m.y;
+      const dd = Math.hypot(dx, dy) || 1;
+      m.x += (dx / dd) * 18 * dt;
+      m.y += (dy / dd) * 18 * dt;
+      if (dd < 40) {
+        this.dazeT = 1.4;
+        this.particles.spawnFloatingText('Choáng váng, trời đất quay cuồng', p.x, p.y - 50, '#ffd27a', 12);
+        this.heat = Math.max(0, this.heat - 30);
+        this.maNang = null;
+      } else if (this.heat < 50 || sun <= 0) this.maNang = null;
+    }
+  }
+  private heatTick = 0;
+  private dazeT = 0;
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -3949,6 +4033,7 @@ export class Game {
     this.tallGrass?.update(dt);
     this.updateNarrator(dt);
     this.updateHunger(dt);
+    this.updateHeat(dt);
     if (this.pen && this.ducks.length) updateDucks(this.ducks, dt, this.player.x, this.player.y, this.pen, (x, y) => delta.depthAt(x, y) < 0.03, this.dayCycle.isNight);
     {
       const eggs = this.wildlife.eggs;
@@ -6152,6 +6237,43 @@ export class Game {
       this.renderTorches(ctx);
       this.camera.restoreTransform(ctx);
     }
+    if (this.maNang) {
+      // Ma Nắng: a pale woman in a white áo bà ba and nón lá, wavering in the heat, beckoning
+      const m = this.maNang;
+      this.camera.applyTransform(ctx);
+      const bx = Math.round(m.x / 2) * 2;
+      const by = Math.round(m.y / 2) * 2;
+      const fade = Math.min(1, m.t / 1.5);
+      const rows: [number, number, string][] = [
+        [-52, 18, '#e8d8a0'], [-50, 22, '#d8c890'], [-48, 10, '#f0e0c0'], [-44, 8, '#f4ecd8'],
+        [-40, 14, '#fafaf2'], [-34, 16, '#fafaf2'], [-28, 16, '#f0f0e8'], [-22, 14, '#f0f0e8'],
+        [-16, 10, '#2a2a30'], [-10, 10, '#2a2a30'], [-4, 10, '#2a2a30'],
+      ];
+      for (const [ry, w, c] of rows) {
+        const wob = Math.round(Math.sin(this.runClock * 7 + ry * 0.4) * 1.5) * 2;
+        ctx.globalAlpha = fade * (0.62 + 0.2 * Math.sin(this.runClock * 3 + ry));
+        ctx.fillStyle = c;
+        ctx.fillRect(bx - w / 2 + wob, by + ry, w, 6);
+      }
+      // the beckoning arm
+      const arm = Math.round(Math.sin(this.runClock * 4) * 2) * 2;
+      ctx.fillStyle = '#fafaf2';
+      ctx.fillRect(bx + 8, by - 40 - arm, 4, 12);
+      ctx.globalAlpha = 1;
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.heat > 60) {
+      // heat haze: thin bright ripples rising across the view
+      const k = (this.heat - 60) / 40;
+      ctx.fillStyle = 'rgba(255, 240, 200, 0.06)';
+      for (let i = 0; i < 18; i++) {
+        const yy = ((i * 37 + this.runClock * 22) % virtH) | 0;
+        const xx = Math.round(Math.sin(this.runClock * 2 + i) * 20);
+        ctx.globalAlpha = k;
+        ctx.fillRect(xx, virtH - yy, virtW, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
     if (this.terrain.delta) {
       const delta = this.terrain.delta;
       const t = this.dayCycle.time01;
@@ -6257,6 +6379,16 @@ export class Game {
       });
       o.text('SỢ', 14 + o.unit * 6, Math.round(o.unit * 43.5), this.fear > 65 ? '#ff8a9a' : '#d8c8e8', 6);
       if (this.resolve !== 'NONE') o.text(this.resolve === 'GAN' ? 'GAN LÌ' : 'HOẢNG LOẠN', 14 + o.unit * 66, Math.round(o.unit * 43.5), this.resolve === 'GAN' ? '#ffd27a' : '#ff6a7a', 6);
+    }
+    if (this.heat > 1 && this.fear <= 1) {
+      const f = this.heat / 100;
+      o.draw((ctx, u) => {
+        const x = 14;
+        const y = Math.round(u * 40);
+        const w = Math.round(u * 40);
+        hudBar(ctx, x, y, w + u * 20, u * 7, x + u * 18, w, f, f > 0.85 ? (Math.floor(this.runClock * 4) % 2 ? '#ff6a3a' : '#ffd060') : '#ffb040', u);
+      });
+      o.text('NẮNG', 14 + o.unit * 9, Math.round(o.unit * 43.5), this.heat > 85 ? '#ff9a6a' : '#ffe0a0', 6);
     }
     {
       const f = this.hunger / 100;
