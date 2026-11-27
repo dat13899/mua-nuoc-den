@@ -54,6 +54,7 @@ import { Serpent } from './serpent';
 import { MaLai } from './malai';
 import { MaTroi } from './matroi';
 import { Narrator } from './narrator';
+import { TallGrass } from './grass';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, MARKET_GOODS, type MarketBoat } from './market';
@@ -202,6 +203,8 @@ export class Game {
   private maTroi: MaTroi[] = [];
   /** Bà Ngoại, telling this story years later, comments on what you do */
   private narrator = new Narrator();
+  /** Living tall grass on the dry high ground (river maps) */
+  private tallGrass: TallGrass | null = null;
   private nightKillsTold = 0;
   private idleT = 0;
   private idleX = 0;
@@ -621,6 +624,7 @@ export class Game {
     this.maLai = [];
     this.maTroi = [];
     this.torches = [];
+    this.tallGrass = null;
     this.ducks = [];
     this.pen = null;
     this.requests = [];
@@ -1153,6 +1157,7 @@ export class Game {
             ch.grass[r * ch.cols + col] = e > 0.5 && !nearVillage && inside ? 1 : 0;
           }
         }
+        this.tallGrass = new TallGrass(delta.worldW, delta.worldH, (x, y) => !!ch.grass[Math.floor(y / cs) * ch.cols + Math.floor(x / cs)] && delta.elevationAt(x, y) > 0.54);
       }
       this.gear = placeGear(delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y), (x, y) => Math.hypot(x - delta.village.x, y - delta.village.y) < 260 || this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 160));
       this.dog.petToday = false;
@@ -3254,6 +3259,16 @@ export class Game {
     }
   }
 
+  /** Burnt-off ground (ash from a grass fire) */
+  private grassBurnt(x: number, y: number): boolean {
+    const ch = this.chemistry;
+    const c = Math.floor(x / ch.cellSize);
+    const r = Math.floor(y / ch.cellSize);
+    if (c < 0 || r < 0 || c >= ch.cols || r >= ch.rows) return false;
+    const i = r * ch.cols + c;
+    return ch.scorch[i] > 0 || ch.fireTimer[i] > 0;
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -3550,6 +3565,8 @@ export class Game {
         this.narrator.say('MACHETE');
       } else this.particles.spawnBloodSpurt(z.x, z.y - 10, Math.atan2(dy, dx), 5, false);
     }
+    // The same sweep mows tall grass
+    this.tallGrass?.mow(p.x, p.y, p.aimAngle, 64);
     // A blade swing is quiet: no noiseT, nests sleep on
     if (hits) {
       this.sound.playZombieHit();
@@ -3745,6 +3762,7 @@ export class Game {
     this.updateMaDa(dt);
     this.updateMaTroi(dt);
     this.updateTorches(dt);
+    this.tallGrass?.update(dt);
     this.updateNarrator(dt);
     this.updateHunger(dt);
     if (this.pen && this.ducks.length) updateDucks(this.ducks, dt, this.player.x, this.player.y, this.pen, (x, y) => delta.depthAt(x, y) < 0.03, this.dayCycle.isNight);
@@ -3966,7 +3984,10 @@ export class Game {
     this.noiseT = Math.max(0, this.noiseT - dt);
     const d = this.terrain.delta;
     // Út Bóng hides in any dark corner; everyone else needs a bush
-    const cover = p.operator.id === 'PHANTOM' || (!!d && d.palms.some((t) => t.kind !== 'PALM' && Math.abs(t.x - p.x) < 34 && Math.abs(t.y - p.y) < 24));
+    const cover =
+      p.operator.id === 'PHANTOM' ||
+      (!!d && d.palms.some((t) => t.kind !== 'PALM' && Math.abs(t.x - p.x) < 34 && Math.abs(t.y - p.y) < 24)) ||
+      !!this.tallGrass?.coverAt(p.x, p.y, (x, y) => this.grassBurnt(x, y));
     const wasHidden = this.hidden;
     this.hidden = night && cover && !lit && !this.player.attachments.has('LAMP') && this.noiseT <= 0 && !p.isDead;
     if (!this.hidden) {
@@ -5813,6 +5834,14 @@ export class Game {
       if (this.camera.isVisible(pd.x + pd.w / 2, pd.y + pd.h / 2, Math.max(pd.w, pd.h))) renderPaddy(ctx, pd, this.runClock, this.weather.wind, this.dayCycle.isNight);
     }
     this.wildlife.renderHyacinths(ctx, this.runClock, this.camera.x, this.camera.y, this.camera.virtualWidth / this.camera.getVirtualScale() / 2, this.camera.virtualHeight / this.camera.getVirtualScale() / 2);
+    if (this.tallGrass) {
+      const sc = this.camera.getVirtualScale();
+      const hw = this.camera.virtualWidth / sc / 2;
+      const hh = this.camera.virtualHeight / sc / 2;
+      const movers: { x: number; y: number }[] = [this.player, this.dog];
+      for (const z of this.zombies) if (!z.isDead && Math.abs(z.x - this.camera.x) < hw + 40 && Math.abs(z.y - this.camera.y) < hh + 40) movers.push(z);
+      this.tallGrass.render(ctx, this.camera.x - hw, this.camera.y - hh, this.camera.x + hw, this.camera.y + hh, this.runClock, this.weather.wind, movers, (x, y) => this.grassBurnt(x, y));
+    }
     this.wildlife.render(ctx, this.runClock);
     this.renderVillageLife(ctx);
     if (this.fishing) {
