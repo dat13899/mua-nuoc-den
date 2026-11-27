@@ -271,6 +271,11 @@ export class Game {
   private operaDay = 3;
   private stage: { x: number; y: number } | null = null;
   private operaT = 0;
+  /** Bubbling clam beds on the bared mud (low tide only) */
+  private clams: { x: number; y: number }[] = [];
+  private clamT = 5;
+  /** Old unexploded bombs half-buried in the fields: a shot sets them off */
+  private bombs: { x: number; y: number }[] = [];
   private procession: { t: number; x0: number; y0: number; x1: number; y1: number } | null = null;
   private hoStep = 0;
   /** Miếu Ông Địa: a little earth-god shrine; a coconut offered by day brings luck (more cash) until dawn */
@@ -842,6 +847,8 @@ export class Game {
     this.weddingDay = 1 + Math.floor(Math.random() * 3);
     this.operaDay = this.weddingDay + 1 + Math.floor(Math.random() * 2);
     this.stage = null;
+    this.clams = [];
+    this.bombs = [];
     this.procession = null;
     this.lucky = false;
     this.luckDay = -1;
@@ -1136,6 +1143,16 @@ export class Game {
       }
       this.sound.playMoo();
       this.particles.spawnFloatingText(b.riding ? 'Leo lên lưng trâu' : 'Leo xuống trâu', this.player.x, this.player.y - 60, '#e8dcc0', 11);
+      return true;
+    }
+    const cl = this.clams.find((c) => Math.hypot(c.x - this.player.x, c.y - this.player.y) < 40);
+    if (cl) {
+      this.clams.splice(this.clams.indexOf(cl), 1);
+      const n = 1 + Math.floor(Math.random() * 3);
+      this.pantry.CA += n;
+      this.player.grime.mud = Math.min(1, this.player.grime.mud + 0.2);
+      this.sound.playClickSplash();
+      this.particles.spawnFloatingText(`Móc được ${n} con nghêu sò (vô bếp như cá)`, cl.x, cl.y - 30, '#e8dcc0', 11);
       return true;
     }
     const sf = this.stranded;
@@ -1746,6 +1763,13 @@ export class Game {
         if (Math.hypot(cx - delta.village.x, cy - delta.village.y) < 900) continue;
         if (this.crocs.some((c) => Math.hypot(c.x - cx, c.y - cy) < 900)) continue;
         this.crocs.push(new Croc(cx, cy));
+      }
+      for (let k = 0; k < 3000 && this.bombs.length < 3; k++) {
+        const bx = 300 + Math.random() * (delta.worldW - 600);
+        const by = 300 + Math.random() * (delta.worldH - 600);
+        if (delta.depthAt(bx, by) > 0 || delta.inHouse(bx, by, 60) || Math.hypot(bx - delta.village.x, by - delta.village.y) < 500) continue;
+        if (this.bombs.some((b) => Math.hypot(b.x - bx, b.y - by) < 700)) continue;
+        this.bombs.push({ x: bx, y: by });
       }
       for (let k = 0; k < 60 && !this.ongDia; k++) {
         const a = k * 0.7 + 5.6;
@@ -7471,6 +7495,50 @@ export class Game {
     this.tipT = 10;
   }
 
+  private updateClamsAndBombs(dt: number) {
+    const d = this.terrain.delta;
+    if (!d) return;
+    // clam beds bubble up on the bared mud flats while the tide is out
+    this.clamT -= dt;
+    if (this.clamT <= 0) {
+      this.clamT = 6;
+      this.clams = this.clams.filter((c) => d.depthAt(c.x, c.y) <= 0.005);
+      if (!this.dayCycle.isNight && d.tide < 0.45 && this.clams.length < 8) {
+        const p = this.player;
+        for (let k = 0; k < 200; k++) {
+          const x = p.x + (Math.random() - 0.5) * 1400;
+          const y = p.y + (Math.random() - 0.5) * 1000;
+          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) > 0.48) continue;
+          this.clams.push({ x, y });
+          break;
+        }
+      }
+    }
+    // a bullet that strikes an old bomb sets it off
+    for (const b of this.bombs) {
+      for (const bl of this.bullets) {
+        if (bl.isDead || Math.hypot(bl.x - b.x, bl.y - b.y) > 22) continue;
+        bl.isDead = true;
+        b.x = -99999;
+        this.sound.playExplosion();
+        this.addShake(10, 0.7);
+        this.chemistry.igniteAt(bl.x, bl.y, 60, 4);
+        const bx = bl.x;
+        const by = bl.y;
+        for (const z of this.zombieGrid.queryInto(bx, by, 220, this.scratchTrap)) {
+          if (z.isDead) continue;
+          z.takeDamage(z.type === ZombieType.BOSS ? 250 : 400, Math.atan2(z.y - by, z.x - bx), 500);
+          if (z.isDead) this.onZombieKilled(z);
+        }
+        const p = this.player;
+        if (Math.hypot(p.x - bx, p.y - by) < 200 && !p.isDead && p.takeDamage(40)) this.lastHitBy = 'bom cũ';
+        this.particles.spawnFloatingText('BÙM! Bom cũ nổ tung', bx, by - 60, '#ff8040', 14);
+        break;
+      }
+    }
+    this.bombs = this.bombs.filter((b) => b.x > -9999);
+  }
+
   private updateSparrows(dt: number) {
     const sp = this.sparrows;
     if (sp) {
@@ -8059,6 +8127,7 @@ export class Game {
     for (const w of this.packWarn) w.t -= dt;
     this.updateShoal(dt);
     this.updateSparrows(dt);
+    this.updateClamsAndBombs(dt);
     if (this.stage && Math.hypot(this.stage.x - this.player.x, this.stage.y + 40 - this.player.y) < 180 && !this.player.isDead) {
       const p = this.player;
       this.fear = Math.max(0, this.fear - 10 * dt);
@@ -10132,6 +10201,9 @@ export class Game {
       } else if (!promptPoi && this.altar && !this.dayCycle.isNight && Math.hypot(this.altar.x - this.player.x, this.altar.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.altar.x, this.altar.y - 50);
         this.promptScreen = { label: this.offeredNight === this.nightNumber + 1 ? 'MÂM ĐÃ BÀY' : 'CÚNG CÔ HỒN (2 món + $10)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.clams.some((c) => Math.hypot(c.x - this.player.x, c.y - this.player.y) < 40)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'MÓC NGHÊU SÒ', x: s.x, y: s.y };
       } else if (!promptPoi && this.shoal && Math.hypot(this.shoal.x - this.player.x, this.shoal.y - this.player.y) < 100) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'QUĂNG LƯỚI BẮT CÁ', x: s.x, y: s.y };
@@ -10700,6 +10772,37 @@ export class Game {
           ctx.fillStyle = '#ffd060';
           ctx.fillRect(Math.round(x / 2) * 2 - 2, Math.round(y / 2) * 2 - 20, 4, 6);
         }
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.clams.length || this.bombs.length) {
+      this.camera.applyTransform(ctx);
+      for (const c of this.clams) {
+        if (!this.camera.isVisible(c.x, c.y, 20)) continue;
+        const X = Math.round(c.x / 2) * 2;
+        const Y = Math.round(c.y / 2) * 2;
+        ctx.fillStyle = '#2a1e14';
+        ctx.fillRect(X - 4, Y - 2, 8, 4);
+        const b = Math.floor(this.runClock * 3 + c.x) % 3;
+        ctx.fillStyle = '#c8d0d0';
+        ctx.fillRect(X - 2 + b * 2, Y - 4 - b * 2, 2, 2);
+      }
+      for (const b of this.bombs) {
+        if (!this.camera.isVisible(b.x, b.y, 30)) continue;
+        const X = Math.round(b.x / 2) * 2;
+        const Y = Math.round(b.y / 2) * 2;
+        ctx.fillStyle = '#3a3428';
+        ctx.fillRect(X - 10, Y - 4, 20, 6);
+        ctx.fillStyle = '#5a4a32';
+        ctx.fillRect(X - 6, Y - 10, 12, 8);
+        ctx.fillStyle = '#7a6a48';
+        ctx.fillRect(X - 6, Y - 10, 4, 6);
+        ctx.fillStyle = '#4a3a24';
+        ctx.fillRect(X + 4, Y - 12, 4, 4);
+        ctx.fillStyle = '#5a3a1e';
+        ctx.fillRect(X + 16, Y - 22, 2, 22);
+        ctx.fillStyle = '#c8281e';
+        ctx.fillRect(X + 16, Y - 22, 8, 6);
       }
       this.camera.restoreTransform(ctx);
     }
