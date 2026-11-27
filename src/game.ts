@@ -207,6 +207,9 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Chim báo bão: storks hurrying home across the sky before a storm */
+  private storks: { x: number; y: number; s: number }[] = [];
+  private stormWarned = false;
   /** Lễ hội: one festival day each run (the morning after night festivalNight) */
   private festivalNight = 1;
   private festival: 'NONE' | 'RAM' | 'GIO' | 'CHO_HOA' = 'NONE';
@@ -648,6 +651,7 @@ export class Game {
     this.tallGrass = null;
     this.heat = 0;
     this.maNang = null;
+    this.storks = [];
     this.people = [];
     this.doors = [];
     this.festivalNight = 1 + Math.floor(Math.random() * 2);
@@ -3765,6 +3769,21 @@ export class Game {
     this.sound.playAchievement();
   }
 
+  /** Before a storm, storks fly hurriedly home across the sky: a reader of the sky gets a warning */
+  private updateStorks(dt: number) {
+    const soon = !!this.terrain.delta && this.weather.stormSoon && !this.dayCycle.isNight;
+    if (soon && !this.stormWarned) {
+      this.stormWarned = true;
+      const n = 7 + Math.floor(Math.random() * 6);
+      for (let i = 0; i < n; i++) this.storks.push({ x: -30 - (i % 4) * 26 - Math.random() * 20, y: 30 + i * 9 + Math.random() * 10, s: 70 + Math.random() * 20 });
+      this.particles.spawnFloatingText('Cò bay về tổ dáo dác... sắp có giông', this.player.x, this.player.y - 70, '#e0ecf4', 11);
+      this.narrator.say('STORKS', true);
+    }
+    if (!this.weather.stormSoon) this.stormWarned = false;
+    for (const b of this.storks) b.x += b.s * dt;
+    this.storks = this.storks.filter((b) => b.x < this.camera.virtualWidth + 40);
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -4262,6 +4281,7 @@ export class Game {
     this.updateMaTroi(dt);
     this.updateTorches(dt);
     this.updatePeople(dt);
+    this.updateStorks(dt);
     this.updateFloodSeason();
     this.tallGrass?.update(dt);
     this.updateNarrator(dt);
@@ -6486,6 +6506,25 @@ export class Game {
       this.camera.restoreTransform(ctx);
     }
     if (this.terrain.delta) this.renderMoonAndMist(ctx);
+    for (const b of this.storks) {
+      // a white stork, wings flapping
+      const flap = Math.sin(this.runClock * 9 + b.y) > 0;
+      const x = Math.round(b.x);
+      const y = Math.round(b.y);
+      ctx.fillStyle = '#f2f2ec';
+      ctx.fillRect(x, y, 6, 2);
+      ctx.fillRect(x + 6, y - 1, 3, 1);
+      ctx.fillStyle = '#e8a040';
+      ctx.fillRect(x + 9, y - 1, 2, 1);
+      ctx.fillStyle = '#f2f2ec';
+      if (flap) {
+        ctx.fillRect(x + 1, y - 3, 2, 3);
+        ctx.fillRect(x + 2, y - 5, 2, 2);
+      } else {
+        ctx.fillRect(x + 1, y + 2, 2, 2);
+        ctx.fillRect(x + 2, y + 4, 2, 1);
+      }
+    }
     if (this.maNang) {
       // Ma Nắng: a pale woman in a white áo bà ba and nón lá, wavering in the heat, beckoning
       const m = this.maNang;

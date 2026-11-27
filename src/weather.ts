@@ -43,6 +43,11 @@ export class Weather {
     this.splashes.length = 0;
   }
 
+  /** A storm will start building within ~25 s (the birds feel it first) */
+  get stormSoon(): boolean {
+    return this.target === 0 && this.timer < 25;
+  }
+
   /** Dev/testing: bring a storm of this strength now (0 clears) */
   force(level: number) {
     this.target = level;
