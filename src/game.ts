@@ -3620,6 +3620,26 @@ export class Game {
           // A net soaked in burning oil throws fire over the whole catch
           if (this.chemistry.sampleAt(t.x, t.y).onFire) this.chemistry.igniteAt(t.x, t.y, 80, 4);
         }
+      } else if (t.kind === 'HO') {
+        if (t.timer > 0) continue;
+        if (t.life <= 0) {
+          traps.splice(i, 1);
+          continue;
+        }
+        for (const z of this.zombieGrid.queryInto(t.x, t.y, 30, this.scratchTrap)) {
+          if (z.isDead || z.emergeTimer > 0 || z.type === ZombieType.BOSS || Math.hypot(z.x - t.x, z.y - t.y) > 20) continue;
+          z.x = t.x;
+          z.y = t.y;
+          z.applyStun(6);
+          z.trapSlow = 6;
+          z.takeDamage(15);
+          if (z.isDead) this.onZombieKilled(z);
+          t.timer = 6;
+          t.life--;
+          this.sound.playZombieHit();
+          this.particles.spawnFloatingText('RỚT HỐ!', t.x, t.y - 30, '#e8d07a', 12);
+          break;
+        }
       } else if (t.kind === 'TO_ONG') {
         if (!this.dayCycle.isNight) continue;
         for (const z of this.zombieGrid.queryInto(t.x, t.y, 90, this.scratchTrap)) {

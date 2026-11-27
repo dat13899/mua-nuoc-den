@@ -10,8 +10,8 @@ export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
 export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
 
-export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'TUONG' | 'CHOI' | 'MEO';
-export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG', 'TUONG', 'CHOI', 'MEO'];
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'TUONG' | 'CHOI' | 'MEO' | 'HO';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG', 'TUONG', 'CHOI', 'MEO', 'HO'];
 
 export interface Blueprint {
   name: string;
@@ -22,6 +22,7 @@ export interface Blueprint {
 }
 
 export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
+  HO: { name: 'Hố bẫy', cost: { TRE: 1 }, hint: 'Đào hố, gác que phủ lá: con nào bước lên là rớt xuống, kẹt sáu giây. Bốn lần thì sập', wet: false },
   MEO: { name: 'Ổ mèo', cost: { TRE: 1, DUA: 1 }, hint: 'Nuôi con mèo mướp: ban đêm nó đi bắt chuột đồng mò vô bếp', wet: false },
   CHOI: { name: 'Chòi canh', cost: { TRE: 4 }, hint: 'Leo lên (E) mà bắn: đạn bay xa hơn, Người Chìm không với tới, nhưng tụi nó phá chân chòi', wet: false },
   TUONG: { name: 'Tường đất', cost: { TRE: 2, SAT: 1 }, hint: 'Đắp bùn lên khung tre: chắc gấp ba rào tre, lửa không cháy được', wet: false },
@@ -54,7 +55,7 @@ export interface ResNode {
 
 export interface Trap {
   id: number;
-  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'CHOI' | 'MEO';
+  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'CHOI' | 'MEO' | 'HO';
   x: number;
   y: number;
   /** Spikes: seconds of stabbing left. Net: drops left. Jar: seconds until it crumbles. */
@@ -175,7 +176,7 @@ export class Village {
   }
 
   addTrap(kind: Trap['kind'], x: number, y: number): Trap {
-    const life = kind === 'CHOI' ? 30 : kind === 'CHONG' ? 22 : kind === 'LUOI' || kind === 'NOM' ? 3 : kind === 'LU_DAU' ? 600 : kind === 'BU_NHIN' ? 140 : 1e9;
+    const life = kind === 'HO' ? 4 : kind === 'CHOI' ? 30 : kind === 'CHONG' ? 22 : kind === 'LUOI' || kind === 'NOM' ? 3 : kind === 'LU_DAU' ? 600 : kind === 'BU_NHIN' ? 140 : 1e9;
     const t: Trap = { id: this.nextId++, kind, x: snap(x), y: snap(y), life, maxLife: life, timer: 0, snap: 0, blood: 0 };
     this.traps.push(t);
     return t;
@@ -346,6 +347,22 @@ export class Village {
         r('#e2cf96', -4 + sh, -48, 8, 2);
         r('#060606', -12, -54, 24, 4);
         r('#d8a050', -12, -54, Math.round((24 * t.life) / t.maxLife / 2) * 2, 4);
+        break;
+      }
+      case 'HO': {
+        // armed: a mat of sticks and leaves; sprung: an open dark hole with something clawing in it
+        if (t.timer > 0) {
+          r('#1a1008', -18, -6, 36, 12);
+          r('#0a0604', -14, -4, 28, 8);
+          r('#3a2a1a', -18, -6, 36, 2);
+          const claw = Math.round(Math.sin(time * 20)) * 2;
+          r('#4a5a48', -4 + claw, -8, 4, 4);
+          r('#4a5a48', 4 - claw, -8, 4, 4);
+        } else {
+          r('#5a4228', -18, -6, 36, 12);
+          for (let k = 0; k < 7; k++) r(k % 2 ? '#4a6a2a' : '#6a8a3a', -16 + k * 5, -6 + (k % 3) * 3, 6, 4);
+          r('#8a6a34', -18, -2, 36, 2);
+        }
         break;
       }
       case 'MEO': {
