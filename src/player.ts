@@ -263,9 +263,8 @@ export class Player {
     const windX = Math.cos(this.animClock * 1.9) * 0.25 - this.velX * 0.009;
     const windY = Math.sin(this.animClock * 2.3) * 0.2 - this.velY * 0.006;
     this.verletScarf.update(shoulderX, shoulderY, this.animClock, windX, windY);
-
-    this.speedMultiplier = 1.0;
-    this.slippingOnIce = false;
+    // speedMultiplier and slippingOnIce are set by Game from the ground each frame and read by move();
+    // resetting them here (after Game set them, before move ran) used to cancel every terrain slow
   }
 
   move(dir: { x: number; y: number }, dt: number) {
