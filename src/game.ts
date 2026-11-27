@@ -268,6 +268,8 @@ export class Game {
   private liquorT = 0;
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
+  /** Belongings left in a house given up to the flood: salvage them once the water drops */
+  private salvage: { x: number; y: number }[] = [];
   /** Vó bè: big lift nets on the bank; lower one, wait, haul it up full of fish */
   private liftNets: { x: number; y: number; dir: number; down: boolean; t: number }[] = [];
   /** Rơm stacks left on cut paddies: cover to hide in at night, and they burn */
@@ -960,6 +962,7 @@ export class Game {
     this.hammock = null;
     this.haystacks = [];
     this.liftNets = [];
+    this.salvage = [];
     this.weather.gust = 0;
       for (let k = 0; k < 400; k++) {
         const x = delta.village.x + (Math.random() - 0.5) * 2400;
@@ -1291,6 +1294,20 @@ export class Game {
         this.sound.playPickup();
         this.particles.spawnFloatingText('Hái một vốc sung chín: +20 bụng, +8 máu', fg.x, fg.y - 60, '#e8a0b0', 11);
       }
+      return true;
+    }
+    const sv = this.salvage.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
+    if (sv && this.terrain.delta && !this.terrain.delta.isWet(sv.x, sv.y)) {
+      this.salvage.splice(this.salvage.indexOf(sv), 1);
+      const res = this.village.res;
+      res.TRE += 2;
+      const r = Math.random();
+      if (r < 0.4) res.DAU++;
+      else if (r < 0.8) res.SAT++;
+      const cash = 10 + Math.floor(Math.random() * 20);
+      this.player.cash += cash;
+      this.sound.playPickup();
+      this.particles.spawnFloatingText(`Dọn đồ trong căn nhà ngập: 2 tre, ${r < 0.4 ? '1 dầu, ' : r < 0.8 ? '1 sắt, ' : ''}+$${cash}`, sv.x, sv.y - 50, '#e8d0a0', 11);
       return true;
     }
     const ln = this.liftNets.find((n) => Math.hypot(n.x - this.player.x, n.y - this.player.y) < 60);
@@ -5390,6 +5407,7 @@ ${this.runSummary()}`,
       if (this.floodedHouses.has(i) || !d.isWet(h.x + h.w / 2, h.y + h.h + 10)) return;
       this.floodedHouses.add(i);
       this.nightLog.flooded++;
+      this.salvage.push({ x: h.x + h.w / 2 + 30, y: h.y + h.h + 16 });
       const dry = d.houses
         .map((o, j) => ({ j, dist: Math.hypot(o.x - h.x, o.y - h.y) }))
         .filter((o) => o.j !== i && !this.floodedHouses.has(o.j))
@@ -10875,6 +10893,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dayCycle.isNight && this.figs.some((f) => f.day !== this.nightNumber && Math.hypot(f.x - this.player.x, f.y + 10 - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI SUNG', x: s.x, y: s.y };
+      } else if (!promptPoi && this.salvage.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y))) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'DỌN ĐỒ NHÀ NGẬP', x: s.x, y: s.y };
       } else if (!promptPoi && this.liftNets.some((n) => Math.hypot(n.x - this.player.x, n.y - this.player.y) < 60)) {
         const n = this.liftNets.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 60)!;
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
@@ -11514,6 +11535,28 @@ ${this.runSummary()}`,
         ctx.fillRect(X + 4, Y - 44 + bob - fl, 6, 8);
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.salvage.length) {
+      this.camera.applyTransform(ctx);
+      for (const q of this.salvage) {
+        if (!this.camera.isVisible(q.x, q.y, 40)) continue;
+        const x = Math.round(q.x / 2) * 2;
+        const y = Math.round(q.y / 2) * 2;
+        // a rolled sleeping mat, a wooden chest and a clay pot left on the doorstep
+        ctx.fillStyle = '#3a2410';
+        ctx.fillRect(x - 16, y - 14, 18, 14);
+        ctx.fillStyle = '#7a5428';
+        ctx.fillRect(x - 14, y - 12, 14, 10);
+        ctx.fillStyle = '#c8a040';
+        ctx.fillRect(x - 8, y - 8, 2, 2);
+        ctx.fillStyle = '#c8b070';
+        ctx.fillRect(x + 2, y - 8, 18, 6);
+        ctx.fillStyle = '#a08850';
+        ctx.fillRect(x + 2, y - 6, 18, 2);
+        ctx.fillStyle = '#8a4a2a';
+        ctx.fillRect(x + 6, y - 16, 8, 8);
       }
       this.camera.restoreTransform(ctx);
     }
