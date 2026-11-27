@@ -438,7 +438,20 @@ export interface PlayerModifiers {
   fireImmune: boolean;
 }
 
-export type MetaUpgradeKey = 'hpRank' | 'armorRank' | 'cashRank' | 'critRank' | 'speedRank' | 'gearRank';
+export type MetaUpgradeKey =
+  | 'hpRank'
+  | 'armorRank'
+  | 'cashRank'
+  | 'critRank'
+  | 'speedRank'
+  | 'gearRank'
+  | 'dmgRank'
+  | 'xpRank'
+  | 'pointRank'
+  | 'resRank'
+  | 'dogRank'
+  | 'meleeRank'
+  | 'foodRank';
 
 export interface GameSettings {
   shadowsEnabled: boolean;

@@ -130,11 +130,12 @@ export class Player {
     this.maxGrenades = 3 + this.operator.extraGrenades;
 
     if (meta) {
-      this.maxHealth += meta.upgrades.hpRank * 15;
-      this.maxArmor += meta.upgrades.armorRank * 15;
-      this.cash = 60 + meta.upgrades.cashRank * 45;
-      this.modifiers.critChance += meta.upgrades.critRank * 0.05;
-      this.modifiers.moveSpeedMult += meta.upgrades.speedRank * 0.04;
+      this.maxHealth += meta.upgrades.hpRank * 12;
+      this.maxArmor += meta.upgrades.armorRank * 12;
+      this.cash = 60 + meta.upgrades.cashRank * 35;
+      this.modifiers.critChance += meta.upgrades.critRank * 0.03;
+      this.modifiers.moveSpeedMult += meta.upgrades.speedRank * 0.03;
+      this.modifiers.damageMult += meta.upgrades.dmgRank * 0.04;
       this.landmines += meta.upgrades.gearRank;
       const bonusG = Math.floor(meta.upgrades.gearRank / 2);
       this.maxGrenades += bonusG;

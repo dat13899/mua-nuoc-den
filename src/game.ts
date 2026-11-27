@@ -734,37 +734,6 @@ export class Game {
     }
     if (crossed(0.16) && this.market.length) {
       this.market = [];
-    this.maLai = [];
-    this.maTroi = [];
-    this.torches = [];
-    this.tallGrass = null;
-    this.heat = 0;
-    this.maNang = null;
-    this.spout = null;
-    this.monkeyBridges = [];
-    this.diary = [];
-    this.nightLog = { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
-    this.crafts.clear();
-    this.kids = [];
-    this.lostKid = null;
-    this.hoMay = null;
-    this.wrecks = [];
-    this.critters = [];
-    this.banyans = [];
-    this.ferryT = 0;
-    this.deeds = 0;
-    this.pantry = { CA: 0, GAO: 0, TRUNG: 0 };
-    this.storks = [];
-    this.people = [];
-    this.doors = [];
-    this.festivalNight = 1 + Math.floor(Math.random() * 2);
-    this.festivalKind = (['RAM', 'GIO', 'CHO_HOA'] as const)[Math.floor(Math.random() * 3)];
-    this.festival = 'NONE';
-    this.floodChecked = 0;
-    this.floodedHouses.clear();
-    this.ducks = [];
-    this.pen = null;
-    this.requests = [];
       this.particles.spawnFloatingText('Chợ nổi tan', this.player.x, this.player.y - 70, '#c8b890', 11);
     }
     if (crossed(0.75) && this.vow === 'DOT_DONG') this.burnTheFields();
@@ -838,7 +807,7 @@ export class Game {
         this.particles.spawnFloatingText('Bà Tư băng bó vết thương cho bạn', this.player.x, this.player.y - 40, '#9fe8a8', 13);
       }
       if (this.endless) {
-        this.gainXp(50 + this.nightNumber * 15);
+        this.gainXp((50 + this.nightNumber * 15) * (1 + this.meta.data.upgrades.xpRank * 0.1));
         if (this.nightNumber > this.meta.data.endlessBest) {
           this.meta.data.endlessBest = this.nightNumber;
           this.meta.save();
@@ -1181,6 +1150,37 @@ export class Game {
     this.difficulty = difficulty;
     this.endless = mapId === 'BEN_DAU_NGUON' && !!(document.getElementById('endlessToggle') as HTMLInputElement | null)?.checked;
     this.state = GameState.PLAYING;
+    this.maLai = [];
+    this.maTroi = [];
+    this.torches = [];
+    this.tallGrass = null;
+    this.heat = 0;
+    this.maNang = null;
+    this.spout = null;
+    this.monkeyBridges = [];
+    this.diary = [];
+    this.nightLog = { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
+    this.crafts.clear();
+    this.kids = [];
+    this.lostKid = null;
+    this.hoMay = null;
+    this.wrecks = [];
+    this.critters = [];
+    this.banyans = [];
+    this.ferryT = 0;
+    this.deeds = 0;
+    this.pantry = { CA: 0, GAO: 0, TRUNG: 0 };
+    this.storks = [];
+    this.people = [];
+    this.doors = [];
+    this.festivalNight = 1 + Math.floor(Math.random() * 2);
+    this.festivalKind = (['RAM', 'GIO', 'CHO_HOA'] as const)[Math.floor(Math.random() * 3)];
+    this.festival = 'NONE';
+    this.floodChecked = 0;
+    this.floodedHouses.clear();
+    this.ducks = [];
+    this.pen = null;
+    this.requests = [];
     this.meleeOwned = new Set(['DAO_RUA']);
     this.meleeEquip = 'DAO_RUA';
     this.meleeLv = { DAO_RUA: 0, MA_TAU: 0, GIAO: 0, BUA: 0, LIEM: 0, GAY: 0 };
@@ -1189,6 +1189,7 @@ export class Game {
     this.folkFlood = 0;
     this.folkRootT = 0;
     this.character = this.endless ? new Character() : null;
+    if (this.character) this.character.points += this.meta.data.upgrades.pointRank * 2;
     this.terrain.generateMap(mapId);
     // The world can change size between maps: rebuild everything that is laid out over it
     if (this.chemistry.worldWidth !== this.terrain.worldWidth || this.chemistry.worldHeight !== this.terrain.worldHeight) {
@@ -1274,6 +1275,13 @@ export class Game {
       const seed = [...delta.layout.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7);
       this.village.generate(delta, seed, (x, y) => this.placeFree(x, y, 30));
       this.dog.placeAt(delta.village.x, delta.village.y + 40);
+      // what earlier runs left you (lab upgrades): materials, a stocked pantry, a dog that already knows you
+      const up = this.meta.data.upgrades;
+      this.village.res.TRE += up.resRank;
+      this.village.res.DAU += Math.ceil(up.resRank / 2);
+      this.pantry.GAO += up.foodRank;
+      this.pantry.CA += Math.floor(up.foodRank / 2);
+      this.dog.bond = Math.min(10, 2 + up.dogRank);
       this.wildlife.placeHens(delta.village.x, delta.village.y + 60, 5);
       this.wildlife.placeHyacinths(26, delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y));
       this.particles.riverBlood = true;
@@ -1819,7 +1827,7 @@ export class Game {
       this.input.clearAll();
       this.sound.setMusicIntensity('OFF');
 
-      const waveBonus = this.spawner.currentWave * 3;
+      const waveBonus = this.spawner.currentWave * 3 + (this.endless ? this.nightNumber * 12 + (this.character?.level ?? 1) * 4 : 0);
       const diffBonus = this.difficulty === 'NIGHTMARE' ? 1.75 : this.difficulty === 'HARDCORE' ? 1.35 : 1.0;
       const totalBio = Math.round((this.bioShardsEarnedRun + waveBonus) * diffBonus);
       const isNewRecord = this.meta.recordRunEnd(this.score, this.spawner.currentWave, this.totalKills, totalBio);
@@ -5390,7 +5398,7 @@ export class Game {
       // A held or tangled drowned can't dodge the blade
       const helpless = z.stunTimer > 0 || z.trapSlow > 0 || [...this.nomHeld.values()].includes(z);
       const op = p.operator.id;
-      const helplessMult = !helpless ? 1 : id === 'LIEM' ? 3 : id === 'DAO_RUA' ? 2 : 1.5;
+      const helplessMult = (1 + this.meta.data.upgrades.meleeRank * 0.06) * (!helpless ? 1 : id === 'LIEM' ? 3 : id === 'DAO_RUA' ? 2 : 1.5);
       z.takeDamage(
         Math.round(m.dmg * (1 + lv * 0.15) * helplessMult * (finisher ? 2 : 1) * (op === 'PHANTOM' ? 1.5 : 1) * (z.folk?.id === 'CHAN_TINH' ? 2 : 1) * (this.character ? 1 + this.character.attrs.MANH * 0.1 : 1)),
         Math.atan2(dy, dx),
@@ -7068,7 +7076,7 @@ export class Game {
       this.folkShots = [];
     }
     this.totalKills++;
-    if (this.character) this.gainXp(Math.max(2, z.config.cashValue * 0.6));
+    if (this.character) this.gainXp(Math.max(2, z.config.cashValue * 0.6) * (1 + this.meta.data.upgrades.xpRank * 0.1));
     if (this.terrain.delta && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 80) this.player.grime.blood = Math.min(1, this.player.grime.blood + 0.04);
     if (this.terrain.delta) this.charmsOnKill(z);
     if (this.terrain.delta && this.dayCycle.isNight) {

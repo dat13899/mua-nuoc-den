@@ -15,69 +15,33 @@ export interface MetaUpgradeDef {
   description: (rank: number) => string;
 }
 
+/** Each rank's effect as a short line, so the lab card can show this rank and the next */
+function def(key: MetaUpgradeKey, name: string, icon: string, maxRank: number, baseCost: number, costStep: number, at: (r: number) => string): MetaUpgradeDef {
+  return {
+    key,
+    name,
+    icon,
+    maxRank,
+    baseCost,
+    costStep,
+    description: (r) => (r >= maxRank ? `${at(r)}. Đã học hết nghề.` : r === 0 ? `Bậc 1: ${at(1)}.` : `Đang có: ${at(r)}. Bậc sau: ${at(r + 1)}.`),
+  };
+}
+
 export const META_UPGRADE_DEFS: MetaUpgradeDef[] = [
-  {
-    key: 'hpRank',
-    name: 'Thuốc Nam Bồi Bổ',
-    icon: '❤️',
-    maxRank: 5,
-    baseCost: 14,
-    costStep: 14,
-    description: (rank) =>
-      rank >= 5 ? `Thêm ${rank * 15} máu tối đa. Đã học hết nghề.` : `Thêm ${rank * 15} máu tối đa. Bậc sau: ${(rank + 1) * 15}.`,
-  },
-  {
-    key: 'armorRank',
-    name: 'Áo Tơi Gia Truyền',
-    icon: '🛡️',
-    maxRank: 5,
-    baseCost: 16,
-    costStep: 15,
-    description: (rank) =>
-      rank >= 5 ? `Thêm ${rank * 15} áo tơi đỡ đòn. Đã học hết nghề.` : `Thêm ${rank * 15} áo tơi đỡ đòn. Bậc sau: ${(rank + 1) * 15}.`,
-  },
-  {
-    key: 'cashRank',
-    name: 'Hũ Bạc Của Má',
-    icon: '💵',
-    maxRank: 5,
-    baseCost: 12,
-    costStep: 14,
-    description: (rank) =>
-      rank >= 5 ? `Mỗi chuyến mang theo thêm $${rank * 45}. Đã học hết nghề.` : `Mỗi chuyến mang theo thêm $${rank * 45}. Bậc sau: $${(rank + 1) * 45}.`,
-  },
-  {
-    key: 'critRank',
-    name: 'Mắt Thợ Săn',
-    icon: '🎯',
-    maxRank: 5,
-    baseCost: 16,
-    costStep: 16,
-    description: (rank) =>
-      rank >= 5 ? `Dễ trúng chỗ hiểm hơn ${rank * 5}%. Đã học hết nghề.` : `Dễ trúng chỗ hiểm hơn ${rank * 5}%. Bậc sau: ${(rank + 1) * 5}%.`,
-  },
-  {
-    key: 'speedRank',
-    name: 'Sức Dân Chài',
-    icon: '⚡',
-    maxRank: 5,
-    baseCost: 15,
-    costStep: 15,
-    description: (rank) =>
-      rank >= 5 ? `Chạy nhanh hơn ${rank * 4}%. Đã học hết nghề.` : `Chạy nhanh hơn ${rank * 4}%. Bậc sau: ${(rank + 1) * 4}%.`,
-  },
-  {
-    key: 'gearRank',
-    name: 'Tay Nghề Thợ Máy',
-    icon: '🔧',
-    maxRank: 5,
-    baseCost: 18,
-    costStep: 18,
-    description: (rank) =>
-      rank >= 5
-        ? `Mang sẵn ${rank} trái mìn và ${Math.floor(rank / 2)} trái lựu đạn. Đã học hết nghề.`
-        : `Mang sẵn ${rank} trái mìn và ${Math.floor(rank / 2)} trái lựu đạn. Bậc sau: ${rank + 1} mìn.`,
-  },
+  def('hpRank', 'Thuốc Nam Bồi Bổ', '❤️', 10, 12, 10, (r) => `+${r * 12} máu tối đa`),
+  def('armorRank', 'Áo Tơi Gia Truyền', '🛡️', 10, 14, 10, (r) => `+${r * 12} áo tơi`),
+  def('cashRank', 'Hũ Bạc Của Má', '💵', 10, 10, 10, (r) => `mang theo thêm $${r * 35}`),
+  def('critRank', 'Mắt Thợ Săn', '🎯', 10, 16, 12, (r) => `+${r * 3}% chí mạng`),
+  def('speedRank', 'Sức Dân Chài', '⚡', 10, 14, 11, (r) => `chạy nhanh hơn ${r * 3}%`),
+  def('gearRank', 'Tay Nghề Thợ Máy', '🔧', 10, 16, 12, (r) => `mang sẵn ${r} mìn, ${Math.floor(r / 2)} lựu đạn`),
+  def('dmgRank', 'Bí Truyền Thuốc Súng', '💥', 10, 18, 14, (r) => `súng mạnh hơn ${r * 4}%`),
+  def('meleeRank', 'Võ Làng', '🗡️', 10, 14, 11, (r) => `cận chiến mạnh hơn ${r * 6}%`),
+  def('xpRank', 'Lời Ông Bà Dạy', '📜', 10, 15, 12, (r) => `kinh nghiệm nhiều hơn ${r * 10}%`),
+  def('pointRank', 'Căn Cơ', '⭐', 5, 30, 25, (r) => `vào trận có sẵn ${r * 2} điểm thuộc tính`),
+  def('resRank', 'Kho Nhà', '🎋', 8, 12, 10, (r) => `mang theo thêm ${r} tre, ${Math.ceil(r / 2)} dầu`),
+  def('foodRank', 'Gạo Đầy Lu', '🍚', 8, 10, 8, (r) => `bếp có sẵn ${r} gạo, ${Math.floor(r / 2)} cá`),
+  def('dogRank', 'Mực Từ Bé', '🐕', 6, 12, 10, (r) => `Mực thân thiết sẵn +${r}`),
 ];
 
 const DEFAULT_SETTINGS: GameSettings = {
@@ -117,14 +81,7 @@ export class MetaManager {
           chapterUnlocked: parsed.chapterUnlocked ?? 1,
           gameCompleted: parsed.gameCompleted ?? false,
           endlessBest: parsed.endlessBest ?? 0,
-          upgrades: {
-            hpRank: parsed.upgrades?.hpRank ?? 0,
-            armorRank: parsed.upgrades?.armorRank ?? 0,
-            cashRank: parsed.upgrades?.cashRank ?? 0,
-            critRank: parsed.upgrades?.critRank ?? 0,
-            speedRank: parsed.upgrades?.speedRank ?? 0,
-            gearRank: parsed.upgrades?.gearRank ?? 0,
-          },
+          upgrades: Object.fromEntries(META_UPGRADE_DEFS.map((d) => [d.key, Math.min(d.maxRank, parsed.upgrades?.[d.key] ?? 0)])) as Record<MetaUpgradeKey, number>,
           settings: {
             shadowsEnabled: parsed.settings?.shadowsEnabled ?? DEFAULT_SETTINGS.shadowsEnabled,
             weatherEnabled: parsed.settings?.weatherEnabled ?? DEFAULT_SETTINGS.weatherEnabled,
@@ -152,14 +109,7 @@ export class MetaManager {
       chapterUnlocked: 1,
       gameCompleted: false,
       endlessBest: 0,
-      upgrades: {
-        hpRank: 0,
-        armorRank: 0,
-        cashRank: 0,
-        critRank: 0,
-        speedRank: 0,
-        gearRank: 0,
-      },
+      upgrades: Object.fromEntries(META_UPGRADE_DEFS.map((d) => [d.key, 0])) as Record<MetaUpgradeKey, number>,
       settings: { ...DEFAULT_SETTINGS },
     };
   }
