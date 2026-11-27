@@ -52,6 +52,7 @@ import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
 import { Serpent } from './serpent';
 import { MaLai } from './malai';
+import { MaTroi } from './matroi';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, MARKET_GOODS, type MarketBoat } from './market';
@@ -196,6 +197,8 @@ export class Game {
   private market: MarketBoat[] = [];
   /** Ma lai: flying heads that hunt after midnight */
   private maLai: MaLai[] = [];
+  /** Will-o'-the-wisps: follow one at night to treasure, or to an ambush */
+  private maTroi: MaTroi[] = [];
   /** Soft-drawn rain puddles (their cells live in the chemistry grid) */
   private puddles: { x: number; y: number; r: number; life: number; max: number; seed: number }[] = [];
   /**
@@ -573,6 +576,7 @@ export class Game {
       );
     }
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
+    if (crossed(0.58)) this.spawnMaTroi();
     if (crossed(0.7) && this.nightNumber >= 1) {
       const n = this.nightNumber >= 2 ? 2 : 1;
       for (let i = 0; i < n; i++) {
@@ -605,6 +609,7 @@ export class Game {
     if (crossed(0.16) && this.market.length) {
       this.market = [];
     this.maLai = [];
+    this.maTroi = [];
     this.ducks = [];
     this.pen = null;
     this.requests = [];
@@ -628,6 +633,7 @@ export class Game {
       this.nightEvent = 'NONE';
       if (this.serpent && this.serpent.state !== 'DEAD') this.serpent = null;
       this.maLai = [];
+      this.maTroi = [];
       this.stranger = null;
       this.village.regrow();
       for (const pd of this.paddies) pd.harvested = false;
@@ -3083,6 +3089,66 @@ export class Game {
   }
 
   /** Hand the player an improvised attachment they don't have yet; false if they already have all three */
+  /** A random dry spot between minD and maxD from (x, y), inside the playable area */
+  private dryPointNear(x: number, y: number, minD: number, maxD: number): { x: number; y: number } | null {
+    const d = this.terrain.delta;
+    if (!d) return null;
+    for (let i = 0; i < 60; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = minD + Math.random() * (maxD - minD);
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (px < 200 || py < 200 || px > d.worldW - 200 || py > d.worldH - 200) continue;
+      if (d.depthAt(px, py) <= 0 && d.elevationAt(px, py) > d.waterLine + 0.04) return { x: px, y: py };
+    }
+    return null;
+  }
+
+  private spawnMaTroi() {
+    const p = this.player;
+    // rises over a grave if there is one nearby, otherwise somewhere out in the dark
+    const tomb = this.tombs.find((t) => Math.hypot(t.x - p.x, t.y - p.y) > 300 && Math.hypot(t.x - p.x, t.y - p.y) < 1100);
+    const from = tomb ? { x: tomb.x, y: tomb.y - 20 } : this.dryPointNear(p.x, p.y, 420, 700);
+    if (!from) return;
+    const to = this.dryPointNear(from.x, from.y, 500, 900);
+    if (!to) return;
+    this.maTroi.push(new MaTroi(from.x, from.y, to.x, to.y));
+    this.ui.showEventBanner('🔥 Đằng xa có đốm lửa xanh lập lòe... Ma trơi. Người xưa nói theo nó thì gặp của, mà cũng có khi gặp họa.', 5000);
+  }
+
+  private updateMaTroi(dt: number) {
+    if (!this.maTroi.length) return;
+    const p = this.player;
+    for (const m of this.maTroi) {
+      const was = m.state;
+      const settled = m.update(dt, p.x, p.y);
+      if (was === 'IDLE' && m.state === 'LEAD') this.particles.spawnFloatingText('Ma trơi bay đi... như muốn dắt mình theo', m.x, m.y - 60, '#9fe8d8', 11);
+      if (!settled) continue;
+      // it settled and you walked up to it
+      if (m.trap) {
+        this.sound.playBossRoar();
+        this.fear = Math.min(100, this.fear + 15);
+        this.particles.spawnFloatingText('Lửa tắt phụt, dưới đất có tay thò lên!', m.x, m.y - 50, '#ff6a5a', 13);
+        const kinds = [ZombieType.RUNNER, ZombieType.WALKER, ZombieType.WALKER, ZombieType.RUNNER];
+        kinds.forEach((k, i) => {
+          const a = (i / kinds.length) * Math.PI * 2;
+          const z = new Zombie(this.spawner.nextZombieId++, m.x + Math.cos(a) * 70, m.y + Math.sin(a) * 50, k, 1);
+          z.emergeTimer = 0.6;
+          this.zombies.push(z);
+        });
+      } else {
+        const cash = 50 + Math.floor(Math.random() * 60);
+        p.cash += cash;
+        this.sound.playAchievement();
+        this.particles.spawnFloatingText(`Đào lên được hũ bạc cũ (+$${cash})`, m.x, m.y - 50, '#9affd8', 13);
+        const r = Math.random();
+        if (r < 0.4) this.giveCharm('Trong hũ của ma trơi');
+        else if (r < 0.7) this.giveAttachment('Trong hũ của ma trơi');
+      }
+    }
+    this.maTroi = this.maTroi.filter((m) => m.state !== 'GONE');
+  }
+
   private giveAttachment(where: string): boolean {
     const all: { id: 'SILENCER' | 'BAYONET' | 'LAMP'; name: string }[] = [
       { id: 'SILENCER', name: 'ống tre giảm thanh (bắn không đánh động)' },
@@ -3520,6 +3586,7 @@ export class Game {
       this.maLai = this.maLai.filter((m) => !(m.state === 'DEAD' && m.t > 0.8));
     }
     this.updateMaDa(dt);
+    this.updateMaTroi(dt);
     this.updateHunger(dt);
     if (this.pen && this.ducks.length) updateDucks(this.ducks, dt, this.player.x, this.player.y, this.pen, (x, y) => delta.depthAt(x, y) < 0.03, this.dayCycle.isNight);
     {
@@ -5708,6 +5775,7 @@ export class Game {
       renderFireflies(ctx, vLeft, vTop, vW, vH, this.runClock, (x, y) => this.terrain.delta!.elevationAt(x, y));
       this.serpent?.renderGlow(ctx, this.runClock);
       if (this.stranger) drawStrangerGlow(ctx, this.stranger.x, this.stranger.y, this.runClock, this.stranger.fake);
+      for (const m of this.maTroi) m.renderGlow(ctx, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.terrain.delta) {

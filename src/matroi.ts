@@ -1,0 +1,88 @@
+// Ma trơi: the will-o'-the-wisp of Southern Vietnamese marsh lore, a pale blue-green flame that
+// rises over graves and paddies at night. Walk near it and it drifts off, waiting for you to follow.
+// Where it finally settles, it either marks something buried (old money, a charm, a gun part)
+// or it was leading you into the drowned all along.
+
+export type MaTroiState = 'IDLE' | 'LEAD' | 'SETTLE' | 'GONE';
+
+export class MaTroi {
+  x: number;
+  y: number;
+  state: MaTroiState = 'IDLE';
+  t = 0;
+  /** True when this one was luring you to an ambush */
+  readonly trap = Math.random() < 0.4;
+  constructor(
+    x: number,
+    y: number,
+    private tx: number,
+    private ty: number
+  ) {
+    this.x = x;
+    this.y = y;
+  }
+
+  /** Returns true on the frame it reaches its spot and settles */
+  update(dt: number, px: number, py: number): boolean {
+    this.t += dt;
+    const pd = Math.hypot(px - this.x, py - this.y);
+    if (this.state === 'IDLE') {
+      // bob in place until someone comes close
+      if (pd < 170) this.state = 'LEAD';
+      return false;
+    }
+    if (this.state === 'LEAD') {
+      const dx = this.tx - this.x;
+      const dy = this.ty - this.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 8) {
+        this.state = 'SETTLE';
+        this.t = 0;
+        return false;
+      }
+      // keeps ahead of you; waits (flickering) if you fall behind
+      const sp = pd > 260 ? 0 : pd < 120 ? 70 : 42;
+      const wob = Math.sin(this.t * 1.7) * 30;
+      this.x += (dx / d) * sp * dt + (-dy / d) * wob * dt;
+      this.y += (dy / d) * sp * dt + (dx / d) * wob * dt;
+      return false;
+    }
+    if (this.state === 'SETTLE' && this.t > 1.2 && pd < 60) {
+      this.state = 'GONE';
+      return true;
+    }
+    return false;
+  }
+
+  /** Drawn after the lighting pass so it glows in the dark */
+  renderGlow(ctx: CanvasRenderingContext2D, clock: number) {
+    if (this.state === 'GONE') return;
+    const fl = 0.75 + 0.25 * Math.sin(clock * 13 + this.x) * Math.sin(clock * 7.3);
+    const h = this.state === 'SETTLE' ? 10 + Math.sin(clock * 4) * 2 : 30 + Math.sin(clock * 2.1 + this.y) * 8;
+    const cx = Math.round(this.x / 2) * 2;
+    const cy = Math.round((this.y - h) / 2) * 2;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 46);
+    g.addColorStop(0, `rgba(120,230,210,${0.45 * fl})`);
+    g.addColorStop(1, 'rgba(40,120,140,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - 46, cy - 46, 92, 92);
+    ctx.restore();
+    // the flame: a pixel teardrop licking upward
+    const tip = Math.round(Math.sin(clock * 9) * 1) * 2;
+    ctx.fillStyle = '#5fd8c0';
+    ctx.fillRect(cx - 4, cy - 2, 8, 6);
+    ctx.fillRect(cx - 2, cy - 6, 4, 4);
+    ctx.fillRect(cx - 2 + tip, cy - 10, 2, 4);
+    ctx.fillStyle = '#e0fff4';
+    ctx.fillRect(cx - 2, cy, 4, 2);
+    // marks the ground once it has settled
+    if (this.state === 'SETTLE') {
+      ctx.globalAlpha = 0.5 * fl;
+      ctx.fillStyle = '#5fd8c0';
+      ctx.fillRect(cx - 10, Math.round(this.y / 2) * 2, 20, 2);
+      ctx.globalAlpha = 1;
+    }
+  }
+}
