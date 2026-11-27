@@ -314,7 +314,8 @@ export class LightingSystem {
       camera.applyTransform(mainCtx);
       mainCtx.globalCompositeOperation = 'lighter';
 
-      if (!player.isDead) {
+      // only once it is dark enough to need the torch: by day it is just a haze over the scene
+      if (!player.isDead && this.ambientDarkness > 0.22) {
         // Warm subtle volumetric cone glow
         mainCtx.save();
         mainCtx.translate(player.x, player.y);

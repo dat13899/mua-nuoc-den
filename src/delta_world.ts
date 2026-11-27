@@ -622,8 +622,6 @@ export class DeltaWorld {
           const t = n * 0.75 + (e - 0.4) * 0.6;
           col = GRASS[Math.min(3, Math.max(0, Math.floor(t * 3.2 + (b - 0.5) * 0.9)))];
           if (speck > 0.975) col = GRASS[3]; // tufts
-          if (speck < 0.004) col = rgb(0xd9c25a); // wildflowers
-          if (speck > 0.004 && speck < 0.006) col = rgb(0xc4607a);
         } else {
           col = YARD[n + (b - 0.5) * 0.4 > 0.64 ? 2 : n + (b - 0.5) * 0.3 < 0.24 ? 1 : 0];
           if (speck > 0.99) col = rgb(0xc9a960); // straw
@@ -702,7 +700,8 @@ export class DeltaWorld {
     const REED = [rgb(0x6f7a3a), rgb(0x8a9446), rgb(0xa58a4a)];
     const STONE = [rgb(0x5d5a52), rgb(0x8a857a), rgb(0x3b3832)];
     const FLOWERS = [rgb(0xe8d46a), rgb(0xe07a96), rgb(0xf2efe0), rgb(0xb98ad8)];
-    const stamps = Math.floor((vw * vh) / 55);
+    // sparse enough that the ground reads as clean grass with details, not as noise
+    const stamps = Math.floor((vw * vh) / 110);
     for (let i = 0; i < stamps; i++) {
       const vx = Math.floor(rnd() * vw);
       const vy = Math.floor(rnd() * vh);
@@ -757,8 +756,8 @@ export class DeltaWorld {
             const hgt = 2 + Math.floor(rnd() * 3);
             for (let h = 0; h < hgt; h++) put(bx + (h === hgt - 1 && k !== blades >> 1 ? (k < blades >> 1 ? -1 : 1) : 0), vy - h, h === 0 ? GRASS[0] : h === hgt - 1 ? GRASS[3] : GRASS[2]);
           }
-        } else if (kind < 0.8) {
-          // Flower cluster
+        } else if (kind < 0.8 && valueNoise(x / 420 + 7, y / 420) > 0.6) {
+          // Flower cluster, only in the wildflower meadows
           const fc = FLOWERS[Math.floor(rnd() * FLOWERS.length)];
           for (let k = 0; k < 4; k++) {
             const fx = vx + Math.floor(rnd() * 5) - 2;
