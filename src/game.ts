@@ -253,6 +253,10 @@ export class Game {
   private shoalT = 40;
   /** Cooldown on the ducks raising the alarm */
   private quackT = 0;
+  /** Miếu Ông Địa: a little earth-god shrine; a coconut offered by day brings luck (more cash) until dawn */
+  private ongDia: { x: number; y: number } | null = null;
+  private lucky = false;
+  private luckDay = -1;
   /** Đèn trời rising into the night sky */
   private skyLanterns: { x: number; y: number; h: number; t: number }[] = [];
   /** Where packs of drowned just came ashore: shown as red arrows at the screen edge for a few seconds */
@@ -795,7 +799,10 @@ export class Game {
       this.showerT = 26;
       this.ui.showEventBanner('☄️ Mưa sao băng! Đá trời rơi rào rào, coi vòng đỏ mà né. Sáng ra nhặt sắt trời.', 5000);
     }
-    if (crossed(0.95)) this.skyStones = [];
+    if (crossed(0.95)) {
+      this.skyStones = [];
+      this.lucky = false;
+    }
     // late afternoon: the coming night's omen is settled now, and if there is one the crows gather
     if (crossed(0.4) && this.nightNumber + 1 >= 2 && !this.foreEvent) {
       const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG'];
@@ -808,6 +815,9 @@ export class Game {
     this.lurkers = [];
     this.paradeNight = -1;
     this.shoal = null;
+    this.ongDia = null;
+    this.lucky = false;
+    this.luckDay = -1;
       for (const h of delta.houses) {
         const n = 2 + Math.floor(Math.random() * 4);
         for (let k = 0; k < n; k++) this.crows.push({ x: h.x + 12 + Math.random() * (h.w - 24), y: h.y + 6, s: Math.random() * 10 });
@@ -1057,6 +1067,20 @@ export class Game {
     if (!delta) return false;
     if (this.onTower) {
       this.leaveTower(false);
+      return true;
+    }
+    const od = this.ongDia;
+    if (od && !this.dayCycle.isNight && Math.hypot(od.x - this.player.x, od.y - this.player.y) < 45) {
+      const p = this.player;
+      if (this.luckDay === this.nightNumber) this.particles.spawnFloatingText('Hôm nay cúng Ông Địa rồi', p.x, p.y - 60, '#c8b890', 11);
+      else if (this.village.res.DUA < 1) this.particles.spawnFloatingText('Cúng Ông Địa cần một trái dừa', p.x, p.y - 60, '#f87171', 11);
+      else {
+        this.village.res.DUA--;
+        this.luckDay = this.nightNumber;
+        this.lucky = true;
+        this.sound.playBell();
+        this.particles.spawnFloatingText('Ông Địa cười hề hề: tới sáng mai làm ăn phát đạt (+15% tiền)', od.x, od.y - 50, '#ffe0a0', 12);
+      }
       return true;
     }
     const al = this.altar;
@@ -1631,6 +1655,13 @@ export class Game {
         if (Math.hypot(cx - delta.village.x, cy - delta.village.y) < 900) continue;
         if (this.crocs.some((c) => Math.hypot(c.x - cx, c.y - cy) < 900)) continue;
         this.crocs.push(new Croc(cx, cy));
+      }
+      for (let k = 0; k < 60 && !this.ongDia; k++) {
+        const a = k * 0.7 + 5.6;
+        const ox = delta.village.x + Math.cos(a) * (150 + k * 3);
+        const oy = delta.village.y + Math.sin(a) * (110 + k * 2);
+        if (delta.depthAt(ox, oy) > 0 || delta.inHouse(ox, oy, 40)) continue;
+        this.ongDia = { x: ox, y: oy };
       }
       for (let k = 0; k < 60 && !this.altar; k++) {
         const a = k * 1.1 + 4.2;
@@ -7045,6 +7076,34 @@ export class Game {
     this.ui.showEventBanner('🕯 Bày mâm cúng cô hồn: cháo trắng, gạo muối, nhang đèn, vàng mã. Đêm nay chắc bớt đứa mò lên.', 4500);
   }
 
+  /** A little red-roofed shrine with the round-bellied earth god inside, laughing */
+  private drawOngDia(ctx: CanvasRenderingContext2D) {
+    const o = this.ongDia!;
+    const X = Math.round(o.x / 2) * 2;
+    const Y = Math.round(o.y / 2) * 2;
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(X + rx, Y + ry, w, h);
+    };
+    r('rgba(10, 8, 6, 0.4)', -16, -2, 32, 6);
+    r('#8a8274', -12, -10, 24, 10);
+    r('#a8a090', -12, -10, 24, 2);
+    r('#c8b890', -10, -30, 20, 20);
+    r('#2a1408', -8, -28, 16, 16);
+    // Ông Địa: bald, round, a big laugh
+    r('#f0c8a0', -4, -26, 8, 6);
+    r('#c8402a', -6, -20, 12, 8);
+    r('#1a0a04', -2, -24, 4, 1);
+    r('#8a2a1e', -14, -34, 28, 4);
+    r('#a8402a', -12, -38, 24, 4);
+    r('#e8c050', -2, -42, 4, 4);
+    if (this.lucky) {
+      const sm = Math.floor(this.runClock * 3) % 3;
+      r('#8a2a1e', 8, -16, 2, 8);
+      r('rgba(220, 220, 210, 0.6)', 8 + (sm - 1) * 2, -22 - sm * 2, 2, 4);
+    }
+  }
+
   private drawAltar(ctx: CanvasRenderingContext2D) {
     const a = this.altar!;
     const X = Math.round(a.x / 2) * 2;
@@ -9214,7 +9273,7 @@ export class Game {
     const eliteMult = z.affix !== 'NONE' ? 2 : 1;
     const points = z.config.scoreValue * eliteMult * this.combo;
     this.score += points;
-    this.player.cash += (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightEvent === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1);
+    this.player.cash += (this.lucky ? 1.15 : 1) * (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightEvent === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1);
     this.bioShardsEarnedRun += z.config.bioValue * eliteMult;
 
     if (this.player.modifiers.lifeOnKill > 0) {
@@ -9662,6 +9721,9 @@ export class Game {
       } else if (!promptPoi && !this.hasSkiff && this.raftT <= 0 && this.nearBanana()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'KẾT BÈ CHUỐI (1 tre)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.ongDia && !this.dayCycle.isNight && Math.hypot(this.ongDia.x - this.player.x, this.ongDia.y - this.player.y) < 45) {
+        const s = this.camera.worldToScreen(this.ongDia.x, this.ongDia.y - 56);
+        this.promptScreen = { label: this.luckDay === this.nightNumber ? 'ĐÃ CÚNG ÔNG ĐỊA' : 'CÚNG ÔNG ĐỊA (1 dừa)', x: s.x, y: s.y };
       } else if (!promptPoi && this.altar && !this.dayCycle.isNight && Math.hypot(this.altar.x - this.player.x, this.altar.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.altar.x, this.altar.y - 50);
         this.promptScreen = { label: this.offeredNight === this.nightNumber + 1 ? 'MÂM ĐÃ BÀY' : 'CÚNG CÔ HỒN (2 món + $10)', x: s.x, y: s.y };
@@ -9718,6 +9780,7 @@ export class Game {
     if (this.dinh && this.camera.isVisible(this.dinh.x, this.dinh.y - 60, 220)) this.depthQueue.push(this.dinh.y, 39, this.dinh);
     if (this.well && this.camera.isVisible(this.well.x, this.well.y, 60)) this.depthQueue.push(this.well.y, 41, this.well);
     if (this.altar && this.camera.isVisible(this.altar.x, this.altar.y, 60)) this.depthQueue.push(this.altar.y, 42, this.altar);
+    if (this.ongDia && this.camera.isVisible(this.ongDia.x, this.ongDia.y, 60)) this.depthQueue.push(this.ongDia.y, 43, this.ongDia);
     if (this.militia && this.camera.isVisible(this.militia.x, this.militia.y, 60)) this.depthQueue.push(this.militia.y, 40, this.militia);
     if (this.teller && !this.dayCycle.isNight && this.camera.isVisible(this.teller.x, this.teller.y, 60)) this.depthQueue.push(this.teller.y, 38, this.teller);
     if (this.hasBuffalo && this.camera.isVisible(this.buffalo.x, this.buffalo.y, 90)) this.depthQueue.push(this.buffalo.riding ? this.player.y - 1 : this.buffalo.y, 36, this.buffalo);
@@ -9799,6 +9862,9 @@ export class Game {
           this.drawKid(ctx, k.x, k.y, this.runClock + k.seed, false);
           break;
         }
+        case 43:
+          this.drawOngDia(ctx);
+          break;
         case 42:
           this.drawAltar(ctx);
           break;
