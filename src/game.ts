@@ -456,7 +456,9 @@ export class Game {
   private ferryT = 0;
   private deeds = 0;
   /** Gian bếp: what you have brought home to cook */
-  private pantry = { CA: 0, GAO: 0, TRUNG: 0 };
+  private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
+  /** Rau muống patches in the shallows: pick a bunch once a day each */
+  private rauMuong: { x: number; y: number; day: number }[] = [];
   /** Chim báo bão: storks hurrying home across the sky before a storm */
   private storks: { x: number; y: number; s: number }[] = [];
   private stormWarned = false;
@@ -1295,6 +1297,17 @@ export class Game {
       }
       return true;
     }
+    const rm = !this.dayCycle.isNight ? this.rauMuong.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 60) : null;
+    if (rm) {
+      if (rm.day === this.nightNumber) this.particles.spawnFloatingText('Đám rau muống hái rồi, mai đọt mới lên', rm.x, rm.y - 40, '#c8b890', 11);
+      else {
+        rm.day = this.nightNumber;
+        this.pantry.RAU += 2;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Ngắt hai bó rau muống non đem về bếp', rm.x, rm.y - 40, '#9ae07a', 11);
+      }
+      return true;
+    }
     const st = this.sty;
     if (st && !this.dayCycle.isNight && Math.hypot(st.x - this.player.x, st.y - this.player.y) < 60) {
       const k = this.pantry;
@@ -1970,7 +1983,8 @@ export class Game {
     this.banyans = [];
     this.ferryT = 0;
     this.deeds = 0;
-    this.pantry = { CA: 0, GAO: 0, TRUNG: 0 };
+    this.pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
+    this.rauMuong = [];
     this.storks = [];
     this.people = [];
     this.doors = [];
@@ -2104,6 +2118,16 @@ export class Game {
         if (Math.hypot(cx - delta.village.x, cy - delta.village.y) < 900) continue;
         if (this.crocs.some((c) => Math.hypot(c.x - cx, c.y - cy) < 900)) continue;
         this.crocs.push(new Croc(cx, cy));
+      }
+      for (let k = 0; k < 4000 && this.rauMuong.length < 4; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 250 + Math.random() * 900;
+        const lx = delta.village.x + Math.cos(a) * r;
+        const ly = delta.village.y + Math.sin(a) * r * 0.8;
+        const dep = delta.depthAt(lx, ly);
+        if (dep < 0.01 || dep > 0.05) continue;
+        if (this.rauMuong.some((l) => Math.hypot(l.x - lx, l.y - ly) < 350)) continue;
+        this.rauMuong.push({ x: lx, y: ly, day: -1 });
       }
       for (let k = 0; k < 4000 && this.lotus.length < 4; k++) {
         const a = Math.random() * Math.PI * 2;
@@ -2569,6 +2593,7 @@ export class Game {
           { name: 'Cá', count: String(this.pantry.CA), desc: 'Nấu ở bếp làng, hoặc cho Mực ăn', color: '#7fb8c8' },
           { name: 'Gạo', count: String(this.pantry.GAO), desc: 'Nấu cơm, nấu cháo', color: '#f0e8d0' },
           { name: 'Trứng', count: String(this.pantry.TRUNG), desc: 'Luộc, nấu cháo trứng', color: '#f0d8a0' },
+          { name: 'Rau muống', count: String(this.pantry.RAU), desc: 'Xào tỏi, luộc chấm mắm', color: '#7ac85a' },
         ],
       },
       {
@@ -5690,15 +5715,17 @@ ${this.runSummary()}`,
   }
 
   /** The best dish the pantry can make, or null */
-  private bestDish(): { name: string; use: Partial<Record<'CA' | 'GAO' | 'TRUNG' | 'DUA', number>>; belly: number; hp: number; cool: number; calm: number } | null {
+  private bestDish(): { name: string; use: Partial<Record<'CA' | 'GAO' | 'TRUNG' | 'RAU' | 'DUA', number>>; belly: number; hp: number; cool: number; calm: number } | null {
     const k = this.pantry;
     const dua = this.village.res.DUA;
     if (k.CA >= 2 && k.GAO >= 1 && dua >= 1) return { name: 'Canh chua cá lóc với cơm', use: { CA: 2, GAO: 1, DUA: 1 }, belly: 100, hp: 60, cool: 50, calm: 40 };
     if (k.GAO >= 2 && k.TRUNG >= 2 && dua >= 1) return { name: 'Bánh xèo nước cốt dừa, giòn rụm', use: { GAO: 2, TRUNG: 2, DUA: 1 }, belly: 90, hp: 45, cool: 0, calm: 35 };
     if (k.CA >= 1 && k.GAO >= 1) return { name: 'Cá kho tộ với cơm trắng', use: { CA: 1, GAO: 1 }, belly: 75, hp: 25, cool: 0, calm: 25 };
+    if (k.RAU >= 2 && k.GAO >= 1) return { name: 'Rau muống xào tỏi với cơm', use: { RAU: 2, GAO: 1 }, belly: 60, hp: 20, cool: 30, calm: 10 };
     if (k.TRUNG >= 1 && k.GAO >= 1) return { name: 'Cháo trứng nóng', use: { TRUNG: 1, GAO: 1 }, belly: 55, hp: 40, cool: 40, calm: 0 };
     if (k.GAO >= 1 && dua >= 1) return { name: 'Cơm nấu nước dừa', use: { GAO: 1, DUA: 1 }, belly: 50, hp: 10, cool: 70, calm: 0 };
     if (k.CA >= 1) return { name: 'Cá nướng trui', use: { CA: 1 }, belly: 35, hp: 10, cool: 0, calm: 0 };
+    if (k.RAU >= 1) return { name: 'Rau muống luộc chấm mắm', use: { RAU: 1 }, belly: 15, hp: 5, cool: 20, calm: 0 };
     if (k.TRUNG >= 1) return { name: 'Trứng luộc', use: { TRUNG: 1 }, belly: 20, hp: 5, cool: 0, calm: 0 };
     return null;
   }
@@ -5712,7 +5739,7 @@ ${this.runSummary()}`,
     }
     for (const [key, n] of Object.entries(dish.use)) {
       if (key === 'DUA') this.village.res.DUA -= n!;
-      else this.pantry[key as 'CA' | 'GAO' | 'TRUNG'] -= n!;
+      else this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 'RAU'] -= n!;
     }
     this.eat(dish.belly + (this.crafts.has('MAM') ? 20 : 0));
     p.health = Math.min(p.maxHealth, p.health + dish.hp);
@@ -11073,6 +11100,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && this.nightNumber >= 2 && !this.dayCycle.isNight && this.dienDien.some((q) => q.day !== this.nightNumber && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI BÔNG ĐIÊN ĐIỂN', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.dayCycle.isNight && this.rauMuong.some((q) => q.day !== this.nightNumber && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 60)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'HÁI RAU MUỐNG', x: s.x, y: s.y };
       } else if (!promptPoi && this.sty && !this.dayCycle.isNight && Math.hypot(this.sty.x - this.player.x, this.sty.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.sty.fed >= 3 ? 'BÁN HEO ($90)' : this.sty.day === this.nightNumber ? 'HEO ĂN RỒI' : 'CHO HEO ĂN (1 gạo/cá)', x: s.x, y: s.y };
@@ -12104,6 +12134,26 @@ ${this.runSummary()}`,
       }
       this.camera.restoreTransform(ctx);
     }
+    if (this.rauMuong.length) {
+      this.camera.applyTransform(ctx);
+      for (const q of this.rauMuong) {
+        if (!this.camera.isVisible(q.x, q.y, 60)) continue;
+        const fresh = q.day !== this.nightNumber;
+        for (let k = 0; k < 12; k++) {
+          const x = Math.round((q.x + Math.cos(k * 1.9) * (8 + k * 3)) / 2) * 2;
+          const y = Math.round((q.y + Math.sin(k * 1.9) * (4 + k * 2)) / 2) * 2;
+          ctx.fillStyle = '#2a6a2a';
+          ctx.fillRect(x - 2, y - 6, 2, 8);
+          ctx.fillStyle = fresh ? '#5ab84a' : '#4a8a3a';
+          ctx.fillRect(x - 4, y - (fresh ? 10 : 6), 6, 4);
+          if (fresh && k % 3 === 0) {
+            ctx.fillStyle = '#e8d8f0';
+            ctx.fillRect(x, y - 12, 2, 2);
+          }
+        }
+      }
+      this.camera.restoreTransform(ctx);
+    }
     if (this.lotus.length) {
       this.camera.applyTransform(ctx);
       for (const l of this.lotus) {
@@ -12617,7 +12667,7 @@ ${this.runSummary()}`,
         o.text(`⚑ Thử thách: ${this.dareText()}`, 14, Math.round(o.unit * (62 + this.requests.length * 7)), d.failed ? '#ff9a7a' : done ? '#9fe8a8' : '#ffe0a0', 5.5, 1, 'left');
       }
       const k = this.pantry;
-      if (k.CA + k.GAO + k.TRUNG > 0) o.text(`Bếp: ${k.CA} cá · ${k.GAO} gạo · ${k.TRUNG} trứng`, 14, Math.round(o.unit * (62 + this.requests.length * 7 + (this.dare ? 7 : 0))), '#f0d8a8', 5.5, 0.9, 'left');
+      if (k.CA + k.GAO + k.TRUNG + k.RAU > 0) o.text(`Bếp: ${k.CA} cá · ${k.GAO} gạo · ${k.TRUNG} trứng${k.RAU ? ` · ${k.RAU} rau` : ''}`, 14, Math.round(o.unit * (62 + this.requests.length * 7 + (this.dare ? 7 : 0))), '#f0d8a8', 5.5, 0.9, 'left');
     }
     const sp = this.serpent;
     if (sp && sp.state !== 'DEAD') {
