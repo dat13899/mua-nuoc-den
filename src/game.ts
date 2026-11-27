@@ -282,6 +282,12 @@ export class Game {
   private bottle: { x: number; y: number } | null = null;
   /** Dân làng tuần đêm: two youths walking the village bounds with torches */
   private patrolShoutT = 0;
+  /** Frogs out on the paddy dikes after rain, to be caught */
+  private frogs: { x: number; y: number; t: number }[] = [];
+  private wasRaining = false;
+  /** Rùa Vàng: the golden turtle surfaces in the river now and then by day */
+  private turtle: { x: number; y: number; t: number } | null = null;
+  private turtleDone = false;
   private lettersRead = 0;
   private static readonly LETTERS: [string, string][] = [
     ['Thư của má', 'Con ơi, nước lên nhanh quá. Má gửi theo con nước mấy dòng này, lỡ con có về thì nhớ: nồi cơm má để trên gác, chìa khóa cột dưới chân bàn thờ. Đừng lội ra sông lúc trời tối nghe con.'],
@@ -868,6 +874,9 @@ export class Game {
     this.bombs = [];
     this.figs = [];
     this.bottle = null;
+    this.frogs = [];
+    this.turtle = null;
+    this.turtleDone = false;
     this.lettersRead = 0;
     this.procession = null;
     this.lucky = false;
@@ -880,6 +889,19 @@ export class Game {
       this.sound.playCaw();
     }
     if (crossed(0.55)) this.crows = [];
+    // the golden turtle: once a run, maybe, around mid-morning
+    if (crossed(0.2) && !this.turtleDone && !this.turtle && this.nightNumber >= 1 && Math.random() < 0.3) {
+      for (let k = 0; k < 3000; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 300 + Math.random() * 900;
+        const x = this.player.x + Math.cos(a) * r;
+        const y = this.player.y + Math.sin(a) * r * 0.7;
+        if (delta.depthAt(x, y) < 0.06) continue;
+        this.turtle = { x, y, t: 45 };
+        this.ui.showEventBanner('🐢 Rùa Vàng ngoi lên giữa sông! Ai tới được gần thì được ngài ban phúc. Lẹ lên!', 5500);
+        break;
+      }
+    }
     if (crossed(0.02) && !this.bottle && this.lettersRead < Game.LETTERS.length && Math.random() < 0.55) {
       for (let k = 0; k < 3000; k++) {
         const a = Math.random() * Math.PI * 2;
@@ -1187,6 +1209,14 @@ export class Game {
         this.sound.playPickup();
         this.particles.spawnFloatingText('Hái một vốc sung chín: +20 bụng, +8 máu', fg.x, fg.y - 60, '#e8a0b0', 11);
       }
+      return true;
+    }
+    const fr = this.frogs.find((f) => Math.hypot(f.x - this.player.x, f.y - this.player.y) < 40);
+    if (fr) {
+      fr.t = 0;
+      this.pantry.CA += 1;
+      this.sound.playPickup();
+      this.particles.spawnFloatingText('Chụp được con ếch (vô bếp như cá)', fr.x, fr.y - 30, '#a8d890', 11);
       return true;
     }
     const cl = this.clams.find((c) => Math.hypot(c.x - this.player.x, c.y - this.player.y) < 40);
@@ -7248,6 +7278,7 @@ export class Game {
       ctx.strokeRect(x0 + tl.x * sx, y0 + tl.y * sy, (br.x - tl.x) * sx, (br.y - tl.y) * sy);
       if (this.dinh) dot(this.dinh.x, this.dinh.y, '#e8c050', s + 2);
       if (this.stranded) dot(this.stranded.x, this.stranded.y, '#5ad0ff', s + 2);
+      if (this.turtle) dot(this.turtle.x, this.turtle.y, '#ffd040', s + 3);
       if (this.treasure) dot(this.treasure.x, this.treasure.y, '#ffd040', s + 2);
       if (this.blackBoat) dot(this.blackBoat.x, this.blackBoat.y, '#c8281e', s + 1);
       if (this.ghostBoat) dot(this.ghostBoat.x, this.ghostBoat.y, '#7aff9a', s + 2);
@@ -8224,6 +8255,35 @@ export class Game {
     this.updateShoal(dt);
     this.updateSparrows(dt);
     this.updateClamsAndBombs(dt);
+    // after a downpour, frogs come out on the paddy dikes
+    const raining = this.weather.intensity > 0.5;
+    if (this.wasRaining && !raining && this.paddies.length) {
+      for (let k = 0; k < 8; k++) {
+        const pd = this.paddies[Math.floor(Math.random() * this.paddies.length)];
+        this.frogs.push({ x: pd.x + Math.random() * pd.w, y: pd.y + Math.random() * pd.h, t: 90 });
+      }
+      this.particles.spawnFloatingText('Mưa tạnh, ếch nhái kêu inh ỏi ngoài ruộng', this.player.x, this.player.y - 80, '#a8d890', 11);
+    }
+    this.wasRaining = raining;
+    for (const f of this.frogs) f.t -= dt;
+    this.frogs = this.frogs.filter((f) => f.t > 0);
+    if (this.turtle) {
+      const tu = this.turtle;
+      tu.t -= dt;
+      const p = this.player;
+      if (Math.hypot(tu.x - p.x, tu.y - p.y) < 130) {
+        this.turtle = null;
+        this.turtleDone = true;
+        p.health = p.maxHealth;
+        this.fear = 0;
+        this.sound.playAchievement();
+        this.giveCharm('Rùa Vàng ban');
+        this.ui.showEventBanner('🐢 Rùa Vàng gật đầu ban phúc rồi lặn mất. Bạn khỏe như mới, được thêm một lá bùa.', 5500);
+      } else if (tu.t <= 0) {
+        this.turtle = null;
+        this.particles.spawnFloatingText('Rùa Vàng lặn mất rồi...', p.x, p.y - 70, '#e8d070', 11);
+      }
+    }
     // the watchmen call out when a drowned comes near them
     this.patrolShoutT -= dt;
     if (this.patrolShoutT <= 0) {
@@ -10919,6 +10979,39 @@ export class Game {
         ctx.fillRect(X + 4, Y - 44 + bob - fl, 6, 8);
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.frogs.length || this.turtle) {
+      this.camera.applyTransform(ctx);
+      for (const f of this.frogs) {
+        if (!this.camera.isVisible(f.x, f.y, 20)) continue;
+        const X = Math.round(f.x / 2) * 2;
+        const Y = Math.round(f.y / 2) * 2 - (Math.floor(this.runClock * 2 + f.x) % 5 === 0 ? 4 : 0);
+        ctx.fillStyle = '#4a7a2a';
+        ctx.fillRect(X - 4, Y - 4, 8, 4);
+        ctx.fillStyle = '#6a9a3a';
+        ctx.fillRect(X - 2, Y - 6, 4, 2);
+        ctx.fillStyle = '#e8e030';
+        ctx.fillRect(X - 3, Y - 6, 2, 2);
+      }
+      if (this.turtle && this.camera.isVisible(this.turtle.x, this.turtle.y, 80)) {
+        const X = Math.round(this.turtle.x / 2) * 2;
+        const Y = Math.round(this.turtle.y / 2) * 2 + Math.round(Math.sin(this.runClock * 1.5)) * 2;
+        ctx.fillStyle = 'rgba(255, 220, 120, 0.25)';
+        ctx.fillRect(X - 40, Y - 22, 80, 34);
+        ctx.fillStyle = '#8a6a1a';
+        ctx.fillRect(X - 26, Y - 14, 52, 16);
+        ctx.fillStyle = '#e8c040';
+        ctx.fillRect(X - 22, Y - 16, 44, 14);
+        for (let k = 0; k < 4; k++) {
+          ctx.fillStyle = '#c89a20';
+          ctx.fillRect(X - 18 + k * 10, Y - 14, 6, 6);
+        }
+        ctx.fillStyle = '#a8a060';
+        ctx.fillRect(X + 22, Y - 12, 10, 8);
+        ctx.fillStyle = '#1a1008';
+        ctx.fillRect(X + 28, Y - 10, 2, 2);
       }
       this.camera.restoreTransform(ctx);
     }
