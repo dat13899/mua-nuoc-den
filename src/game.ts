@@ -269,6 +269,9 @@ export class Game {
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
   private mynaCd = 0;
+  /** Day on which a mother's lullaby was last heard at dusk */
+  private lullabyDay = -1;
+  private lullabyT = 0;
   /** Ốc bươu vàng: golden apple snails creeping on the paddy dikes each morning; pick them off for the duck farmers */
   private snails: { x: number; y: number; vx: number }[] = [];
   /** Lò than: a mud charcoal kiln; load 2 bamboo by day, rake out fuel (1 oil) at dawn */
@@ -9341,6 +9344,25 @@ ${this.runSummary()}`,
     }
     // rắn nước: wading through a hyacinth raft can stir up a snake
     this.snakeCd = Math.max(0, this.snakeCd - dt);
+    // ầu ơ: at dusk a mother sings her child to sleep; standing by the house eases your fear before the night
+    {
+      const t = this.dayCycle.time01;
+      if (t > 0.47 && t < 0.54 && !this.player.isDead) {
+        const door = this.doors.find((d, i) => Math.hypot(d.x - this.player.x, d.y - this.player.y) < 140 && this.people.some((v) => v.house === i && v.state !== 'TAKEN'));
+        if (door) {
+          this.fear = Math.max(0, this.fear - dt * 15);
+          this.lullabyT -= dt;
+          if (this.lullabyT <= 0) {
+            this.lullabyT = 1.6;
+            this.sound.playZither(Math.floor(Math.random() * 3));
+          }
+          if (this.lullabyDay !== this.nightNumber) {
+            this.lullabyDay = this.nightNumber;
+            this.particles.spawnFloatingText('Trong nhà có tiếng mẹ ru con: "Ầu ơ... ví dầu cầu ván đóng đinh..."', door.x, door.y - 100, '#f0e0c8', 11);
+          }
+        }
+      }
+    }
     for (let i = this.snails.length - 1; i >= 0; i--) {
       const sn = this.snails[i];
       sn.x += sn.vx * dt;
