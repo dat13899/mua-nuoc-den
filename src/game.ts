@@ -334,7 +334,7 @@ export class Game {
   private turtle: { x: number; y: number; t: number } | null = null;
   private turtleDone = false;
   /** Lotus patches in the bank shallows: seed pods to pick once a day */
-  private lotus: { x: number; y: number; day: number }[] = [];
+  private lotus: { x: number; y: number; day: number; rootDay?: number }[] = [];
   private lettersRead = 0;
   private static readonly LETTERS: [string, string][] = [
     ['Thư của má', 'Con ơi, nước lên nhanh quá. Má gửi theo con nước mấy dòng này, lỡ con có về thì nhớ: nồi cơm má để trên gác, chìa khóa cột dưới chân bàn thờ. Đừng lội ra sông lúc trời tối nghe con.'],
@@ -1425,7 +1425,16 @@ export class Game {
     }
     const lo = this.lotus.find((l) => Math.hypot(l.x - this.player.x, l.y - this.player.y) < 70);
     if (lo && !this.dayCycle.isNight) {
-      if (lo.day === this.nightNumber) this.particles.spawnFloatingText('Gương sen hái hết rồi, mai có tiếp', lo.x, lo.y - 40, '#c8b890', 11);
+      const bared = !!this.terrain.delta && this.terrain.delta.depthAt(lo.x, lo.y) === 0;
+      if (lo.day === this.nightNumber && bared && lo.rootDay !== this.nightNumber) {
+        // nước ròng bared the mud: wade in and pull up a lotus root
+        lo.rootDay = this.nightNumber;
+        this.pantry.RAU += 1;
+        this.player.cash += 10;
+        this.player.grime.mud = Math.min(1, this.player.grime.mud + 0.3);
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Nước ròng, lội bùn nhổ được khúc củ sen: +1 rau, bán bớt +$10', lo.x, lo.y - 40, '#f0d8c0', 11);
+      } else if (lo.day === this.nightNumber) this.particles.spawnFloatingText(bared ? 'Gương sen với củ sen lấy hết rồi' : 'Gương sen hái hết rồi. Đợi nước ròng nhổ củ', lo.x, lo.y - 40, '#c8b890', 11);
       else {
         lo.day = this.nightNumber;
         this.eat(15);
