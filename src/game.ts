@@ -268,6 +268,8 @@ export class Game {
   private liquorT = 0;
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
+  /** Cá nược: a river dolphin surfacing now and then of a morning; seeing it brings luck */
+  private dolphin: { x: number; y: number; t: number; seen: boolean } | null = null;
   /** Lu hứng nước mưa beside the well: fills in the rain, a cool drink at noon */
   private rainJar: { x: number; y: number; fill: number } | null = null;
   /** A softshell turtle nest on the bared mud at low tide: dig the eggs before the water comes back */
@@ -925,9 +927,21 @@ export class Game {
     }
     if (crossed(0.55)) this.crows = [];
     // the golden turtle: once a run, maybe, around mid-morning
+    if (crossed(0.1) && Math.random() < 0.4) {
+      for (let k = 0; k < 200; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 220 + Math.random() * 800;
+        const x = this.player.x + Math.cos(a) * r;
+        const y = this.player.y + Math.sin(a) * r;
+        if (delta.depthAt(x, y) < 0.12) continue;
+        this.dolphin = { x, y, t: 14, seen: false };
+        break;
+      }
+    }
     if (crossed(0.22) && Math.random() < 0.6) {
       this.turtleNest = null;
     this.rainJar = null;
+    this.dolphin = null;
       for (let k = 0; k < 400; k++) {
         const x = delta.village.x + (Math.random() - 0.5) * 2400;
         const y = delta.village.y + (Math.random() - 0.5) * 1800;
@@ -8836,6 +8850,17 @@ ${this.runSummary()}`,
     }
     // rắn nước: wading through a hyacinth raft can stir up a snake
     this.snakeCd = Math.max(0, this.snakeCd - dt);
+    const dph = this.dolphin;
+    if (dph) {
+      dph.t -= dt;
+      dph.x += 30 * dt;
+      if (dph.t <= 0) this.dolphin = null;
+      else if (!dph.seen && Math.hypot(dph.x - this.player.x, dph.y - this.player.y) < 480) {
+        dph.seen = true;
+        this.lucky = true;
+        this.particles.spawnFloatingText('Cá nược trồi lên thở! Ông bà nói thấy cá nược là hên cả ngày', this.player.x, this.player.y - 70, '#c8e0f0', 12);
+      }
+    }
     if (this.rainJar) this.rainJar.fill = Math.min(1, this.rainJar.fill + dt * this.weather.intensity / 40);
     if (this.snakeCd <= 0 && this.player.wadeDepth > 0 && !this.player.isDead && hy.length && this.wildlife.tangled(this.player.x, this.player.y)) {
       this.snakeCd = 25;
@@ -11303,6 +11328,28 @@ ${this.runSummary()}`,
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
       }
       this.camera.restoreTransform(ctx);
+    }
+    if (this.dolphin && this.camera.isVisible(this.dolphin.x, this.dolphin.y, 80)) {
+      const dph = this.dolphin;
+      // surfaces every 3.5 s in a slow arc: grey back, blunt head, little dorsal fin
+      const ph = (dph.t % 3.5) / 3.5;
+      if (ph < 0.45) {
+        this.camera.applyTransform(ctx);
+        const k = ph / 0.45;
+        const rise = Math.round(Math.sin(k * Math.PI) * 8);
+        const x = Math.round((dph.x + k * 30) / 2) * 2;
+        const y = Math.round(dph.y / 2) * 2;
+        ctx.fillStyle = '#5a6a74';
+        ctx.fillRect(x - 14, y - rise, 28, 6);
+        ctx.fillStyle = '#8a9aa4';
+        ctx.fillRect(x - 12, y - rise, 22, 2);
+        ctx.fillRect(x + 10, y - rise + 2, 6, 4);
+        ctx.fillStyle = '#4a5a64';
+        ctx.fillRect(x - 2, y - rise - 4, 4, 4);
+        ctx.fillStyle = 'rgba(220, 235, 245, 0.7)';
+        ctx.fillRect(x - 18, y + 4, 36, 2);
+        this.camera.restoreTransform(ctx);
+      }
     }
     if (this.rainJar && this.camera.isVisible(this.rainJar.x, this.rainJar.y, 60)) {
       const rj = this.rainJar;
