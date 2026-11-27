@@ -931,6 +931,12 @@ export class Game {
     }
     if (crossed(0.55)) this.crows = [];
     // the golden turtle: once a run, maybe, around mid-morning
+    // gió chướng: some days a steady wind blows in off the sea, cooling the noon but fanning any fire
+    if (crossed(0.05)) {
+      this.weather.gust = this.nightNumber >= 1 && Math.random() < 0.25 ? 0.5 : 0;
+      if (this.weather.gust) this.particles.spawnFloatingText('Gió chướng thổi lồng lộng: trưa mát, mà lửa bén là cháy lan dữ lắm', this.player.x, this.player.y - 70, '#d0e8f0', 12);
+    }
+    if (crossed(0.5)) this.weather.gust = 0;
     if (crossed(0.1) && Math.random() < 0.4) {
       for (let k = 0; k < 200; k++) {
         const a = Math.random() * Math.PI * 2;
@@ -948,6 +954,7 @@ export class Game {
     this.dolphin = null;
     this.stunFish = [];
     this.hammock = null;
+    this.weather.gust = 0;
       for (let k = 0; k < 400; k++) {
         const x = delta.village.x + (Math.random() - 0.5) * 2400;
         const y = delta.village.y + (Math.random() - 0.5) * 1800;
@@ -5189,7 +5196,7 @@ ${this.runSummary()}`,
     const t = this.dayCycle.time01;
     const sun = Math.max(0, 1 - Math.abs(t - 0.27) / 0.08) * (1 - Math.min(1, this.weather.intensity * 1.5));
     const shade = this.inShade(p.x, p.y);
-    if (sun > 0 && !shade && !p.isDead) this.heat = Math.min(100, this.heat + dt * 3 * sun * (this.kit.has('QUAT') ? 0.7 : 1) * (this.kit.has('NON') ? 0.7 : 1));
+    if (sun > 0 && !shade && !p.isDead) this.heat = Math.min(100, this.heat + dt * 3 * sun * (this.kit.has('QUAT') ? 0.7 : 1) * (this.kit.has('NON') ? 0.7 : 1) * (this.weather.gust > 0 ? 0.5 : 1));
     else this.heat = Math.max(0, this.heat - dt * (p.wadeDepth > 0 ? 25 : shade ? 9 : 4));
     if (this.heat > 60) p.speedMultiplier = Math.min(p.speedMultiplier, 1 - (this.heat - 60) / 160);
     if (this.dazeT > 0) {

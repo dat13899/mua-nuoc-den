@@ -25,6 +25,8 @@ export class Weather {
   intensity = 0;
   /** Horizontal slant of the rain (virtual px per px fallen) */
   wind = 0.3;
+  /** Extra steady wind on a gió chướng day */
+  gust = 0;
   /** Lightning flash, 1 at the strike and fading */
   flash = 0;
   private target = 0;
@@ -76,7 +78,7 @@ export class Weather {
     // A front takes ~12 s to build and ~20 s to clear
     const rate = this.target > this.intensity ? 0.08 : 0.05;
     this.intensity += Math.max(-rate * dt, Math.min(rate * dt, this.target - this.intensity));
-    this.wind = 0.25 + 0.15 * Math.sin(this.clock * 0.13) + this.intensity * 0.35;
+    this.wind = 0.25 + 0.15 * Math.sin(this.clock * 0.13) + this.intensity * 0.35 + this.gust;
 
     this.flash = Math.max(0, this.flash - dt * 2.6);
     if (this.intensity > 0.55) {
