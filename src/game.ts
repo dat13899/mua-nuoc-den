@@ -58,6 +58,7 @@ import { TallGrass, type Clump } from './grass';
 import { HoMay } from './homay';
 import { renderBanyan, BANYAN_REACH, type Banyan } from './banyan';
 import { Character, type Attr } from './character';
+import { MELEE, MELEE_ORDER, MELEE_MAX_LV, meleeCost, renderSwing, type MeleeId } from './melee';
 import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
 import { placeVillagers, updateVillagers, drawPerson, type Villager, type Door, type Job } from './villagers';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
@@ -180,6 +181,12 @@ export class Game {
   private requests: VillageRequest[] = [];
   private macheteT = 0;
   private macheteAng = 0;
+  /** Vũ khí cận chiến: owned, carried, sharpened levels, and the mã tấu's running combo */
+  meleeOwned = new Set<MeleeId>(['DAO_RUA']);
+  meleeEquip: MeleeId = 'DAO_RUA';
+  meleeLv: Record<MeleeId, number> = { DAO_RUA: 0, MA_TAU: 0, GIAO: 0, BUA: 0, LIEM: 0, GAY: 0 };
+  private meleeCombo = 0;
+  private meleeComboT = 0;
   /** A rainbow after a daytime storm breaks: seconds left, and whether the last frame was stormy */
   private rainbowT = 0;
   /** Vịt chạy đồng: a flock to herd into the pen by dusk */
@@ -1174,6 +1181,9 @@ export class Game {
     this.difficulty = difficulty;
     this.endless = mapId === 'BEN_DAU_NGUON' && !!(document.getElementById('endlessToggle') as HTMLInputElement | null)?.checked;
     this.state = GameState.PLAYING;
+    this.meleeOwned = new Set(['DAO_RUA']);
+    this.meleeEquip = 'DAO_RUA';
+    this.meleeLv = { DAO_RUA: 0, MA_TAU: 0, GIAO: 0, BUA: 0, LIEM: 0, GAY: 0 };
     this.folkShots = [];
     this.folkSeen = [];
     this.folkFlood = 0;
@@ -1544,6 +1554,25 @@ export class Game {
           if (w.upgradeLevel > before) this.particles.spawnFloatingText(`${w.config.shortName} · BẬC ${w.upgradeLevel}!`, this.player.x, this.player.y - 34, '#38bdf8', 15);
         },
         bag: () => this.bagContents(),
+        melee: () => MELEE_ORDER.map((id) => ({ id, def: MELEE[id], owned: this.meleeOwned.has(id), lv: this.meleeLv[id], equipped: this.meleeEquip === id, upCost: meleeCost(id, this.meleeLv[id]), maxLv: MELEE_MAX_LV })),
+        buyMelee: (id) => {
+          const m = MELEE[id];
+          if (this.meleeOwned.has(id) || this.player.cash < m.cost) return;
+          this.player.cash -= m.cost;
+          this.meleeOwned.add(id);
+          this.meleeEquip = id;
+          this.sound.playPickup();
+        },
+        upgradeMelee: (id) => {
+          const c = meleeCost(id, this.meleeLv[id]);
+          if (!this.meleeOwned.has(id) || this.meleeLv[id] >= MELEE_MAX_LV || this.player.cash < c) return;
+          this.player.cash -= c;
+          this.meleeLv[id]++;
+          this.sound.playPickup();
+        },
+        equipMelee: (id) => {
+          if (this.meleeOwned.has(id)) this.meleeEquip = id;
+        },
         character: this.character,
         raiseAttr: (k) => this.raiseAttr(k),
         buyAmmo: (slotIdx) => {
@@ -5331,23 +5360,43 @@ export class Game {
   private swingMachete() {
     const p = this.player;
     if (this.macheteCd > 0 || p.isDead) return;
-    this.macheteCd = 0.45;
-    this.macheteT = 0.18;
+    const id = this.meleeEquip;
+    const m = MELEE[id];
+    const lv = this.meleeLv[id];
+    this.macheteCd = m.cd * (1 - lv * 0.05);
+    this.macheteT = id === 'BUA' ? 0.28 : 0.18;
     this.macheteAng = p.aimAngle;
+    this.meleeCombo = this.meleeComboT > 0 ? this.meleeCombo + 1 : 1;
+    this.meleeComboT = m.cd + 0.5;
+    const finisher = id === 'MA_TAU' && this.meleeCombo % 3 === 0;
     let hits = 0;
-    for (const z of this.zombieGrid.queryInto(p.x, p.y, 90, this.scratchTrap)) {
+    const ca = Math.cos(p.aimAngle);
+    const sa = Math.sin(p.aimAngle);
+    for (const z of this.zombieGrid.queryInto(p.x, p.y, m.reach + 50, this.scratchTrap)) {
       if (z.isDead || z.emergeTimer > 0) continue;
       const dx = z.x - p.x;
       const dy = z.y - p.y;
       const d = Math.hypot(dx, dy);
-      if (d > 58 + z.radius * 0.5) continue;
-      let da = Math.atan2(dy, dx) - p.aimAngle;
-      da = Math.atan2(Math.sin(da), Math.cos(da));
-      if (Math.abs(da) > 1.0) continue;
+      if (m.shape === 'THRUST') {
+        const along = dx * ca + dy * sa;
+        const perp = Math.abs(-dx * sa + dy * ca);
+        if (along < 0 || along > m.reach + z.radius * 0.5 || perp > 16 + z.radius * 0.6) continue;
+      } else {
+        if (d > m.reach + z.radius * 0.5) continue;
+        let da = Math.atan2(dy, dx) - p.aimAngle;
+        da = Math.atan2(Math.sin(da), Math.cos(da));
+        if (Math.abs(da) > m.arc) continue;
+      }
       // A held or tangled drowned can't dodge the blade
       const helpless = z.stunTimer > 0 || z.trapSlow > 0 || [...this.nomHeld.values()].includes(z);
       const op = p.operator.id;
-      z.takeDamage(Math.round((helpless ? 90 : 45) * (op === 'PHANTOM' ? 1.5 : 1) * (z.folk?.id === 'CHAN_TINH' ? 2 : 1) * (this.character ? 1 + this.character.attrs.MANH * 0.1 : 1)), Math.atan2(dy, dx), 140);
+      const helplessMult = !helpless ? 1 : id === 'LIEM' ? 3 : id === 'DAO_RUA' ? 2 : 1.5;
+      z.takeDamage(
+        Math.round(m.dmg * (1 + lv * 0.15) * helplessMult * (finisher ? 2 : 1) * (op === 'PHANTOM' ? 1.5 : 1) * (z.folk?.id === 'CHAN_TINH' ? 2 : 1) * (this.character ? 1 + this.character.attrs.MANH * 0.1 : 1)),
+        Math.atan2(dy, dx),
+        m.knock
+      );
+      if (m.stun && !z.isDead && z.type !== ZombieType.BOSS) z.applyStun(m.stun);
       // Cô Ba Lửa's blade is smeared with burning oil
       if (op === 'PYRO' && !z.isDead) {
         z.isBurning = true;
@@ -5366,7 +5415,8 @@ export class Game {
     // A blade swing is quiet: no noiseT, nests sleep on
     if (hits) {
       this.sound.playZombieHit();
-      this.addShake(2, 0.06);
+      this.addShake(id === 'BUA' || finisher ? 6 : 2, id === 'BUA' ? 0.2 : 0.06);
+      if (finisher) this.particles.spawnFloatingText('BỔ!', p.x + ca * 50, p.y - 50, '#ffe0a0', 12);
     } else this.sound.playWhisper();
   }
 
@@ -5388,6 +5438,7 @@ export class Game {
   private updateHook(dt: number) {
     this.hookCd = Math.max(0, this.hookCd - dt);
     this.macheteCd = Math.max(0, this.macheteCd - dt);
+    this.meleeComboT = Math.max(0, this.meleeComboT - dt);
     this.macheteT = Math.max(0, this.macheteT - dt);
     this.bellT = Math.max(0, this.bellT - dt);
     const h = this.hook;
@@ -6009,16 +6060,8 @@ export class Game {
     if (this.macheteT > 0) {
       // A bright crescent sweeping across the aim, fading as it finishes
       const p = this.player;
-      const k = 1 - this.macheteT / 0.18;
-      ctx.globalAlpha = 0.85 * (1 - k * 0.6);
-      for (let i = 0; i <= 10; i++) {
-        const a = this.macheteAng - 1 + (2 * i * Math.min(1, k * 1.6)) / 10;
-        for (let rr = 40; rr <= 54; rr += 4) {
-          ctx.fillStyle = rr === 54 ? '#ffffff' : '#c8d4dc';
-          ctx.fillRect(Math.round((p.x + Math.cos(a) * rr) / 2) * 2, Math.round((p.y - 18 + Math.sin(a) * rr * 0.8) / 2) * 2, 2, 2);
-        }
-      }
-      ctx.globalAlpha = 1;
+      const k = 1 - this.macheteT / (this.meleeEquip === 'BUA' ? 0.28 : 0.18);
+      renderSwing(ctx, this.meleeEquip, p.x, p.y, this.macheteAng, k);
     }
     // Fear hallucinations
     for (const g of this.ghosts) {
@@ -8115,7 +8158,7 @@ export class Game {
       });
       o.text(v.charms.map((c) => CHARMS[c].name).join(' · '), 14 + v.charms.length * px * 9 + 6, cy + px * 3, '#f0e0b0', 6, 1, 'left');
     }
-    o.text(v.buildMode ? '' : 'C: dựng · X: uống dừa · Z: lao móc · U: ném đuốc · Y: gọi Mực · chuột phải: dao rựa', 16, y0 - px * 7, '#e8dcc0', 6, 0.55, 'left');
+    o.text(v.buildMode ? '' : `C: dựng · X: uống dừa · Z: lao móc · U: ném đuốc · Y: gọi Mực · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, 16, y0 - px * 7, '#e8dcc0', 6, 0.55, 'left');
     if (!v.buildMode) return;
 
     // Build bar: one slot per blueprint, mini sprite, key number, cost

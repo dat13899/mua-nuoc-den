@@ -2201,3 +2201,10 @@ body.river-hud .mini-btn:hover { background: rgba(242, 179, 90, 0.3); }
 .bag-meter i { background: linear-gradient(90deg, #e08a30, #ffd070); }
 .bag-note { color: #a89878; font-size: 0.78rem; margin: 8px 2px; }
 .bag-stat.attr { grid-template-columns: 1fr 140px 60px 56px; }
+
+.bag-cards.melee { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.bag-card.on { box-shadow: inset 0 0 0 1px rgba(240, 160, 64, 0.6); background: rgba(240, 160, 64, 0.1); }
+.bag-card.locked { opacity: 0.7; }
+.bag-mstats { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; font-size: 0.74rem; color: #a89878; }
+.bag-mstats em { color: #f0e0c0; font-style: normal; font-family: var(--font-mono); }
+.bag-trick { color: #9fd88a !important; }

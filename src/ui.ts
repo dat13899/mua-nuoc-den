@@ -2,6 +2,7 @@ import { Player } from './player';
 import { TerrainManager, MAP_CATALOG } from './terrain';
 import { WaveSpawner, ItemDrop, DropType } from './spawner';
 import { Zombie, ZOMBIE_DEFINITIONS } from './zombie';
+import type { MeleeId, MeleeDef } from './melee';
 import { ATTRS, type Attr, type Character } from './character';
 import { WEAPON_DEFINITIONS, GUN_STATS, GUN_STAT_MAX, type GunStat, type WeaponInstance } from './weapons';
 import {
@@ -26,6 +27,10 @@ export interface ArmoryActions {
   buyWeapon: (slotIndex: number) => void;
   upgradeWeapon: (slotIndex: number, stat: GunStat) => void;
   character: Character | null;
+  melee: () => { id: MeleeId; def: MeleeDef; owned: boolean; lv: number; equipped: boolean; upCost: number; maxLv: number }[];
+  buyMelee: (id: MeleeId) => void;
+  upgradeMelee: (id: MeleeId) => void;
+  equipMelee: (id: MeleeId) => void;
   raiseAttr: (k: Attr) => void;
   bag: () => { title: string; items: { name: string; count: string; desc: string; color?: string }[] }[];
   buyAmmo: (slotIndex: number) => void;
@@ -1020,7 +1025,7 @@ export class UIController {
     if (!this.perkDialog.open) this.perkDialog.showModal();
   }
 
-  private armoryTab: 'GUN' | 'GEAR' | 'BAG' | 'CHAR' = 'GUN';
+  private armoryTab: 'GUN' | 'MELEE' | 'GEAR' | 'BAG' | 'CHAR' = 'GUN';
   private armorySlot = 0;
 
   openArmoryDialog(player: Player, actions: ArmoryActions, onClose: () => void) {
@@ -1134,6 +1139,30 @@ export class UIController {
       body.appendChild(wrap);
     };
 
+    const renderMelee = (body: HTMLElement) => {
+      const grid = document.createElement('div');
+      grid.className = 'bag-cards melee';
+      for (const m of actions.melee()) {
+        const d = m.def;
+        const card = document.createElement('div');
+        card.className = `bag-card${m.equipped ? ' on' : ''}${m.owned ? '' : ' locked'}`;
+        const pips = Array.from({ length: m.maxLv }, (_, k) => `<i class="${k < m.lv ? 'on' : ''}"></i>`).join('');
+        card.innerHTML = `<b>${d.name}${m.equipped ? ' · đang cầm' : ''}</b><small>${d.desc}</small>
+          <div class="bag-mstats"><span>Sát thương <em>${Math.round(d.dmg * (1 + m.lv * 0.15))}</em></span><span>Tầm <em>${d.reach}</em></span><span>Tốc <em>${(1 / (d.cd * (1 - m.lv * 0.05))).toFixed(1)}/giây</em></span><span>Góc <em>${d.shape === 'THRUST' ? 'đâm thẳng' : d.shape === 'SPIN' ? 'trọn vòng' : Math.round((d.arc * 360) / Math.PI) + '°'}</em></span></div>
+          <small class="bag-trick">${d.trick}</small><div class="bag-pips">${pips}</div>`;
+        const row = document.createElement('div');
+        row.className = 'bag-foot';
+        if (!m.owned) row.appendChild(btn(`Mua $${d.cost}`, player.cash < d.cost, () => actions.buyMelee(m.id), 'main'));
+        else {
+          if (!m.equipped) row.appendChild(btn('Cầm', false, () => actions.equipMelee(m.id)));
+          row.appendChild(btn(m.lv >= m.maxLv ? 'Bén nhất rồi' : `Mài bén $${m.upCost}`, m.lv >= m.maxLv || player.cash < m.upCost, () => actions.upgradeMelee(m.id), 'up'));
+        }
+        card.appendChild(row);
+        grid.appendChild(card);
+      }
+      body.appendChild(grid);
+    };
+
     const renderGear = (body: HTMLElement) => {
       const items = [
         { title: 'Áo tơi chắn đòn', desc: `Vá thêm 50 áo (${Math.ceil(player.armor)}/${player.maxArmor})`, cost: 65, full: player.armor >= player.maxArmor, fullLabel: 'Áo còn lành', onBuy: actions.buyArmor },
@@ -1207,6 +1236,7 @@ export class UIController {
       tabs.className = 'bag-tabs';
       for (const [id, label] of [
         ['GUN', 'Súng'],
+        ['MELEE', 'Cận chiến'],
         ['GEAR', 'Đồ nghề'],
         ['BAG', 'Túi đồ'],
         ['CHAR', actions.character ? `Nhân vật${actions.character.points ? ` (+${actions.character.points})` : ''}` : ''],
@@ -1227,6 +1257,7 @@ export class UIController {
       body.className = 'bag-body';
       if (this.armoryTab === 'GUN') renderGuns(body);
       else if (this.armoryTab === 'GEAR') renderGear(body);
+      else if (this.armoryTab === 'MELEE') renderMelee(body);
       else if (this.armoryTab === 'CHAR' && actions.character) renderChar(body);
       else renderBag(body);
       list.appendChild(body);
