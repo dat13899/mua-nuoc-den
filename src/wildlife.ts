@@ -66,6 +66,16 @@ export class Wildlife {
     }
   }
 
+  /** A brooding hen's clutch hatches: a new bird joins the flock by the first hen's roost */
+  hatch(): boolean {
+    const m = this.hens[0];
+    if (!m || this.hens.length >= 10) return false;
+    const hx = m.hx + (Math.random() - 0.5) * 60;
+    const hy = m.hy + (Math.random() - 0.5) * 40;
+    this.hens.push({ x: hx, y: hy, hx, hy, tx: hx, ty: hy, wait: 1, peck: 0, brown: Math.random() < 0.5, face: 1 });
+    return true;
+  }
+
   /** Dawn: every hen still alive lays an egg where she roosted */
   layEggs() {
     for (const h of this.hens) if (this.eggs.length < 12) this.eggs.push({ x: h.hx + (Math.random() - 0.5) * 20, y: h.hy + 6 });

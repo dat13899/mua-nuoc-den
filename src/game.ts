@@ -5083,6 +5083,11 @@ ${this.runSummary()}`,
 
   /** Dawn: the village patches up broken bamboo fences and chips in for every structure still standing */
   private dawnRebuild() {
+    // a hen left brooding on spare eggs hatches a chick that grows into the flock
+    if (this.terrain.delta && this.pantry.TRUNG >= 3 && Math.random() < 0.3 && this.wildlife.hatch()) {
+      this.pantry.TRUNG -= 2;
+      this.particles.spawnFloatingText('Gà mái ấp mấy trứng dư, nở ra gà con: bầy gà thêm một con', this.player.x, this.player.y - 95, '#f0d890', 11);
+    }
     if (this.kiln?.loaded) {
       this.kiln.loaded = false;
       this.village.res.DAU++;
