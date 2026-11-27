@@ -236,6 +236,10 @@ export class Game {
   private offeredNight = -1;
   /** Mõ báo động at the đình: seconds of alarm left, and the night it was rung */
   private alarmT = 0;
+  /** Đỉa trâu clinging to your legs, the roll timer, and how long you have been out of the water */
+  private leeches = 0;
+  private leechT = 0;
+  private dryT = 0;
   private alarmNight = -1;
   private meteorT = 0;
   private meteors: { x: number; y: number; t: number }[] = [];
@@ -1371,6 +1375,7 @@ export class Game {
     this.altar = null;
     this.offeredNight = -1;
     this.alarmT = 0;
+    this.leeches = 0;
     this.alarmNight = -1;
     this.meteors = [];
     this.skyStones = [];
@@ -6959,6 +6964,36 @@ export class Game {
     }
   }
 
+  /** Wading deep at night, buffalo leeches latch on and drink; on dry land they let go one by one */
+  private updateLeeches(dt: number) {
+    const p = this.player;
+    if (p.isDead) return;
+    const deep = p.wadeDepth > 6 && !p.inSkiff;
+    if (deep && this.dayCycle.isNight) {
+      this.dryT = 0;
+      this.leechT -= dt;
+      if (this.leechT <= 0) {
+        this.leechT = 2.5;
+        if (Math.random() < 0.4 && this.leeches < 5) {
+          this.leeches++;
+          this.particles.spawnFloatingText('Đỉa trâu bám vô chân!', p.x, p.y - 50, '#c86a6a', 11);
+        }
+      }
+    } else if (this.leeches > 0 && !deep) {
+      this.dryT += dt;
+      if (this.dryT > 3) {
+        this.dryT = 0;
+        this.leeches--;
+        this.particles.spawnFloatingText('Gỡ được một con đỉa', p.x, p.y - 50, '#c8b8a0', 10);
+      }
+    }
+    if (this.leeches > 0) {
+      p.health = Math.max(1, p.health - this.leeches * 0.8 * dt);
+      // a torch close by makes them drop at once
+      if (this.torches.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 60)) this.leeches = 0;
+    }
+  }
+
   private updateMeteors(dt: number) {
     const d = this.terrain.delta;
     if (!d) return;
@@ -7440,6 +7475,7 @@ export class Game {
     this.updateMaXo(dt);
     this.updateRats(dt);
     this.updateMeteors(dt);
+    this.updateLeeches(dt);
     if (this.alarmT > 0) {
       this.alarmT -= dt;
       if (this.alarmT <= 0) for (const t of this.terrain.turrets) t.fireRate /= 2;
@@ -9813,6 +9849,19 @@ export class Game {
       }
       this.camera.restoreTransform(ctx);
     }
+    if (this.leeches > 0 && !this.player.isDead) {
+      this.camera.applyTransform(ctx);
+      const X = Math.round(this.player.x / 2) * 2;
+      const Y = Math.round(this.player.y / 2) * 2 - Math.min(10, Math.round(this.player.wadeDepth / 2) * 2);
+      for (let k = 0; k < this.leeches; k++) {
+        const wob = Math.round(Math.sin(this.runClock * 6 + k)) * 2;
+        ctx.fillStyle = '#1a120e';
+        ctx.fillRect(X - 6 + k * 3, Y - 10 - (k % 2) * 4 + wob, 4, 6);
+        ctx.fillStyle = '#6a2a2a';
+        ctx.fillRect(X - 6 + k * 3, Y - 10 - (k % 2) * 4 + wob, 2, 2);
+      }
+      this.camera.restoreTransform(ctx);
+    }
     if (this.meteors.length || this.skyStones.length) {
       this.camera.applyTransform(ctx);
       this.drawMeteors(ctx);
@@ -10078,6 +10127,7 @@ export class Game {
         o.text(line, 14, Math.round(o.unit * (62 + i * 7)), r.done ? '#9fe8a8' : '#f0e0b8', 5.5, 1, 'left');
       });
       o.text('BỤNG', 14 + o.unit * 9, Math.round(o.unit * 52.5), this.hunger < 25 ? '#ff9a7a' : '#f0d8a8', 6);
+      if (this.leeches > 0) o.text(`🩸 Đỉa bám: ${this.leeches} con · lên bờ hoặc hơ đuốc để gỡ`, this.viewWidth / 2, Math.round(o.unit * 40), '#ff9a8a', 6);
       if (this.dare) {
         const d = this.dare;
         const done = !d.failed && (d.kind === 'NO_TAKEN' || d.kind === 'DRY' ? false : d.n >= d.goal);
