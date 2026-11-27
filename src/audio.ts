@@ -16,6 +16,139 @@ export class SoundManager {
   /** Set each frame by the game: 0 = dry, 1 = downpour (adds rain hiss to the soundscape) */
   rainLevel: number = 0;
   private ambienceIntervalId: number | null = null;
+  /** Master bus: everything → master → compressor → speakers, with a reverb send */
+  private master: GainNode | null = null;
+  private noiseBuf: AudioBuffer | null = null;
+
+  /** The input of the mix bus (built on first use) */
+  private bus(): AudioNode {
+    const ctx = this.ctx!;
+    if (this.master) return this.master;
+    const master = ctx.createGain();
+    master.gain.value = 0.85;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.knee.value = 12;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.22;
+    // a little air: a decaying noise impulse as a small open-air reverb
+    const verb = ctx.createConvolver();
+    const len = Math.floor(ctx.sampleRate * 1.6);
+    const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+    }
+    verb.buffer = ir;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.2;
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = 4200;
+    master.connect(comp);
+    master.connect(verb);
+    verb.connect(tone);
+    tone.connect(wet);
+    wet.connect(comp);
+    comp.connect(ctx.destination);
+    this.master = master;
+    return master;
+  }
+
+  /** One shared second of white noise; voices pick a random offset into it */
+  private noise(): AudioBuffer {
+    const ctx = this.ctx!;
+    if (!this.noiseBuf) {
+      this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return this.noiseBuf;
+  }
+
+  /** A burst of filtered noise with an exponential tail */
+  private burst(t: number, dur: number, vol: number, type: BiquadFilterType, freq: number, q = 0.7, freqEnd?: number) {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise();
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.setValueAtTime(freq, t);
+    if (freqEnd) f.frequency.exponentialRampToValueAtTime(freqEnd, t + dur);
+    f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.bus());
+    src.start(t, Math.random() * 0.8, dur + 0.05);
+  }
+
+  /** A pitched body that drops: the punch of a shot or a thud */
+  private thump(t: number, f0: number, f1: number, dur: number, vol: number, type: OscillatorType = 'sine') {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    o.connect(g);
+    g.connect(this.bus());
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  /** Layered gunshot: crack, body, low punch, and a tail rolling off over the water. Each shot varies */
+  private gunshot(o: { crack: number; body: number; bodyF: number; punch: number; punchF: number; tail: number; tailLen: number; vol: number }) {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const v = o.vol * (0.9 + Math.random() * 0.2);
+    const p = 0.92 + Math.random() * 0.16;
+    this.burst(t, 0.012, o.crack * v, 'highpass', 3500 * p, 0.5);
+    this.burst(t, 0.07, o.body * v, 'bandpass', o.bodyF * p, 1.1, o.bodyF * 0.4);
+    this.thump(t, o.punchF * p, 38, 0.11, o.punch * v);
+    this.burst(t + 0.01, o.tailLen, o.tail * v, 'lowpass', 1400 * p, 0.6, 180);
+  }
+
+  /** Swish of a blade or staff through the air; heavier = lower and longer */
+  playSwing(heavy = false) {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const d = heavy ? 0.28 : 0.16;
+    this.burst(t, d, 0.22, 'bandpass', heavy ? 900 : 2400, 2.2, heavy ? 300 : 900);
+  }
+
+  /** A blade biting into a drowned: wet chop */
+  playSlash(heavy = false) {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.burst(t, 0.05, 0.35, 'highpass', 1800, 0.8);
+    this.burst(t, heavy ? 0.22 : 0.12, 0.4, 'lowpass', heavy ? 600 : 1100, 1.4, 120);
+    this.thump(t, heavy ? 120 : 180, 50, heavy ? 0.18 : 0.08, heavy ? 0.5 : 0.25);
+  }
+
+  /** Footstep: dry ground or a splash when wading */
+  playStep(wet: boolean) {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (wet) {
+      this.burst(t, 0.14, 0.07, 'bandpass', 1200 + Math.random() * 600, 1.5, 500);
+    } else {
+      this.burst(t, 0.05, 0.05, 'lowpass', 700 + Math.random() * 300, 0.8);
+    }
+  }
 
   unlock() {
     this.init();
@@ -107,7 +240,7 @@ export class SoundManager {
     gain.gain.setValueAtTime(vol, t);
     gain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     osc.start(t);
     osc.stop(t + dur);
   }
@@ -136,7 +269,7 @@ export class SoundManager {
     gain.gain.linearRampToValueAtTime(0.0001, t + duration);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.bus());
     src.start(t);
     src.stop(t + duration);
   }
@@ -212,7 +345,7 @@ export class SoundManager {
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     osc.start(t);
     osc.stop(t + dur);
   }
@@ -236,75 +369,25 @@ export class SoundManager {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     src.start(t);
     src.stop(t + dur);
   }
 
   playPistol() {
-    if (this.isMuted) return;
-    this.init();
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(400, t);
-    osc.frequency.exponentialRampToValueAtTime(65, t + 0.08);
-    gain.gain.setValueAtTime(0.3, t);
-    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.08);
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.08);
-    this.playNoise(0.055, 0.22, 2200);
+    this.gunshot({ crack: 0.5, body: 0.45, bodyF: 1500, punch: 0.4, punchF: 160, tail: 0.18, tailLen: 0.35, vol: 0.8 });
   }
 
   playShotgun() {
-    if (this.isMuted) return;
-    this.init();
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(165, t);
-    osc.frequency.exponentialRampToValueAtTime(32, t + 0.24);
-    gain.gain.setValueAtTime(0.55, t);
-    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.24);
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.24);
-    this.playNoise(0.22, 0.45, 950);
+    this.gunshot({ crack: 0.6, body: 0.7, bodyF: 900, punch: 0.8, punchF: 110, tail: 0.35, tailLen: 0.7, vol: 1 });
   }
 
   playRifle() {
-    if (this.isMuted) return;
-    this.init();
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(300, t);
-    osc.frequency.exponentialRampToValueAtTime(85, t + 0.065);
-    gain.gain.setValueAtTime(0.22, t);
-    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.065);
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.065);
-    this.playNoise(0.05, 0.24, 3000);
+    this.gunshot({ crack: 0.65, body: 0.5, bodyF: 2000, punch: 0.45, punchF: 140, tail: 0.25, tailLen: 0.5, vol: 0.8 });
   }
 
   playMinigun() {
-    if (this.isMuted) return;
-    this.init();
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    this.playClick(t, 260, 0.16);
-    this.playNoise(0.035, 0.18, 2800);
+    this.gunshot({ crack: 0.4, body: 0.35, bodyF: 1800, punch: 0.25, punchF: 150, tail: 0.08, tailLen: 0.18, vol: 0.6 });
   }
 
   playRailgun() {
@@ -320,7 +403,7 @@ export class SoundManager {
     gain.gain.setValueAtTime(0.42, t);
     gain.gain.exponentialRampToValueAtTime(0.01, t + 0.32);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     osc.start(t);
     osc.stop(t + 0.32);
     this.playNoise(0.2, 0.35, 3600);
@@ -358,16 +441,13 @@ export class SoundManager {
     gain.gain.setValueAtTime(0.24, t);
     gain.gain.exponentialRampToValueAtTime(0.01, t + 0.12);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     osc.start(t);
     osc.stop(t + 0.12);
   }
 
   playTurretShot() {
-    if (this.isMuted) return;
-    this.init();
-    if (!this.ctx) return;
-    this.playClick(this.ctx.currentTime, 480, 0.08);
+    this.gunshot({ crack: 0.3, body: 0.3, bodyF: 1600, punch: 0.2, punchF: 170, tail: 0.08, tailLen: 0.2, vol: 0.5 });
   }
 
   playGrenadeThump() {
@@ -383,7 +463,7 @@ export class SoundManager {
     gain.gain.setValueAtTime(0.45, t);
     gain.gain.exponentialRampToValueAtTime(0.01, t + 0.16);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     osc.start(t);
     osc.stop(t + 0.16);
   }
@@ -401,7 +481,7 @@ export class SoundManager {
     gain.gain.setValueAtTime(0.35, t);
     gain.gain.exponentialRampToValueAtTime(0.01, t + 0.6);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     osc.start(t);
     osc.stop(t + 0.6);
   }
@@ -457,7 +537,7 @@ export class SoundManager {
     osc.connect(bp);
     bp.connect(lp);
     lp.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.bus());
     osc.start(t);
     vib.start(t);
     osc.stop(t + dur + 0.02);
@@ -483,7 +563,7 @@ export class SoundManager {
     gain.gain.exponentialRampToValueAtTime(0.06, t + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0008, t + 1.1);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.bus());
     osc.start(t);
     osc.stop(t + 1.2);
   }
@@ -548,18 +628,12 @@ export class SoundManager {
     this.init();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(110, t);
-    osc.frequency.exponentialRampToValueAtTime(24, t + 0.58);
-    gain.gain.setValueAtTime(0.75, t);
-    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.58);
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.58);
-    this.playNoise(0.52, 0.65, 650);
+    this.burst(t, 0.03, 0.7, 'highpass', 2500, 0.5);
+    this.thump(t, 90, 22, 0.7, 0.9);
+    this.burst(t, 0.9, 0.8, 'lowpass', 1400, 0.7, 90);
+    this.burst(t + 0.05, 1.6, 0.25, 'lowpass', 500, 0.5, 60);
+    // debris pattering down
+    for (let i = 0; i < 6; i++) this.burst(t + 0.25 + Math.random() * 0.5, 0.04, 0.08, 'bandpass', 1800 + Math.random() * 1500, 2);
   }
 
   playBossRoar() {
@@ -567,24 +641,45 @@ export class SoundManager {
     this.init();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(130, t);
-    osc.frequency.exponentialRampToValueAtTime(42, t + 0.85);
-    gain.gain.setValueAtTime(0.42, t);
-    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.85);
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.85);
+    // two detuned saws through a growling filter, with breath noise
+    const ctx = this.ctx;
+    for (const det of [0, 7]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(120 + det, t);
+      o.frequency.exponentialRampToValueAtTime(40 + det, t + 1.1);
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 26;
+      const lg = ctx.createGain();
+      lg.gain.value = 18;
+      lfo.connect(lg);
+      lg.connect(o.frequency);
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(1600, t);
+      f.frequency.exponentialRampToValueAtTime(300, t + 1.1);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.32, t + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + 1.15);
+      o.connect(f);
+      f.connect(g);
+      g.connect(this.bus());
+      lfo.start(t);
+      o.start(t);
+      lfo.stop(t + 1.2);
+      o.stop(t + 1.2);
+    }
+    this.burst(t, 1.0, 0.25, 'bandpass', 700, 0.9, 250);
   }
 
   playHitmarker() {
     if (this.isMuted) return;
     this.init();
     if (!this.ctx) return;
-    this.playClick(this.ctx.currentTime, 1250, 0.08);
+    const t = this.ctx.currentTime;
+    this.burst(t, 0.02, 0.12, 'highpass', 4000, 1);
+    this.thump(t, 1400, 900, 0.03, 0.05, 'triangle');
   }
 
   playZombieHit() {
@@ -592,17 +687,10 @@ export class SoundManager {
     this.init();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(180, t);
-    osc.frequency.exponentialRampToValueAtTime(52, t + 0.06);
-    gain.gain.setValueAtTime(0.18, t);
-    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.06);
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.06);
+    // a wet slap into waterlogged flesh, never twice the same
+    const p = 0.85 + Math.random() * 0.3;
+    this.burst(t, 0.09, 0.3, 'lowpass', 900 * p, 1.2, 200);
+    this.thump(t, 140 * p, 55, 0.08, 0.3);
   }
 
   playZombieGroan() {
@@ -624,7 +712,7 @@ export class SoundManager {
     gain.gain.setValueAtTime(0.14, t);
     gain.gain.exponentialRampToValueAtTime(0.01, t + 0.44);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     mod.start(t);
     osc.start(t);
     mod.stop(t + 0.44);
@@ -636,8 +724,11 @@ export class SoundManager {
     this.init();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.playClick(t, 600, 0.14);
-    this.playClick(t + 0.18, 920, 0.14);
+    // mag out, mag in, slide
+    this.burst(t, 0.03, 0.25, 'bandpass', 1800, 3);
+    this.burst(t + 0.16, 0.04, 0.3, 'bandpass', 1200, 3);
+    this.thump(t + 0.16, 300, 180, 0.04, 0.1, 'square');
+    this.burst(t + 0.3, 0.06, 0.25, 'highpass', 2500, 2);
   }
 
   playActiveReloadSuccess() {
@@ -671,7 +762,7 @@ export class SoundManager {
     gain.gain.setValueAtTime(0.32, t);
     gain.gain.exponentialRampToValueAtTime(0.01, t + 0.24);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     osc.start(t);
     osc.stop(t + 0.24);
     this.playClick(t, 1850, 0.22);
@@ -690,7 +781,7 @@ export class SoundManager {
     gain.gain.setValueAtTime(0.35, t);
     gain.gain.exponentialRampToValueAtTime(0.01, t + 0.3);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     osc.start(t);
     osc.stop(t + 0.3);
     this.playNoise(0.16, 0.25, 1400);
@@ -723,7 +814,7 @@ export class SoundManager {
     gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.bus());
     src.start(t);
     src.stop(t + dur);
   }
@@ -741,7 +832,7 @@ export class SoundManager {
       gain.gain.setValueAtTime(0.18, t);
       gain.gain.exponentialRampToValueAtTime(0.01, t + 0.72);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.bus());
       osc.start(t);
       osc.stop(t + 0.72);
     }
@@ -776,21 +867,8 @@ export class SoundManager {
     if (this.isMuted) return;
     this.init();
     if (!this.ctx) return;
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((freq, i) => {
-      if (!this.ctx) return;
-      const t = this.ctx.currentTime + i * 0.055;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.18, t);
-      gain.gain.exponentialRampToValueAtTime(0.01, t + 0.12);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.12);
-    });
+    const t = this.ctx.currentTime;
+    [660, 880, 1320].forEach((f, i) => this.thump(t + i * 0.05, f, f * 1.02, 0.12, 0.12, 'triangle'));
   }
 
   private playClick(t: number, freq: number, vol: number = 0.14) {
@@ -802,7 +880,7 @@ export class SoundManager {
     gain.gain.setValueAtTime(vol, t);
     gain.gain.exponentialRampToValueAtTime(0.01, t + 0.04);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     osc.start(t);
     osc.stop(t + 0.04);
   }
@@ -823,7 +901,7 @@ export class SoundManager {
     gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + duration);
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     noise.start(this.ctx.currentTime);
     noise.stop(this.ctx.currentTime + duration);
   }

@@ -220,6 +220,7 @@ export class Game {
   private heat = 0;
   /** Sinh tồn vô tận: the Bến Đầu Nguồn chapter never ends, count the nights */
   endless = false;
+  private stepT = 0;
   /** Skills in effect: war cry seconds and its boost, slow heal */
   private cryT = 0;
   private cryBoost = { dmg: 0, rof: 0 };
@@ -5536,11 +5537,12 @@ export class Game {
     // The same sweep mows tall grass
     this.tallGrass?.mow(p.x, p.y, p.aimAngle, 64);
     // A blade swing is quiet: no noiseT, nests sleep on
+    this.sound.playSwing(id === 'BUA' || id === 'GAY');
     if (hits) {
-      this.sound.playZombieHit();
+      this.sound.playSlash(id === 'BUA' || finisher);
       this.addShake(id === 'BUA' || finisher ? 6 : 2, id === 'BUA' ? 0.2 : 0.06);
       if (finisher) this.particles.spawnFloatingText('BỔ!', p.x + ca * 50, p.y - 50, '#ffe0a0', 12);
-    } else this.sound.playWhisper();
+    }
   }
 
   private throwHook() {
@@ -5740,6 +5742,14 @@ export class Game {
     this.updateSpout(dt);
     this.updateFolk(dt);
     this.updateSkills(dt);
+    // footsteps: dry thuds, or a splash while wading
+    if (this.player.isMoving && !this.player.isDead && !this.player.inSkiff) {
+      this.stepT -= dt * (this.player.isDashing ? 2 : 1);
+      if (this.stepT <= 0) {
+        this.stepT = 0.34;
+        this.sound.playStep(this.player.wadeDepth > 2);
+      }
+    }
     this.updateKids(dt);
     if (this.councilPending > 0) {
       this.councilPending -= dt;
