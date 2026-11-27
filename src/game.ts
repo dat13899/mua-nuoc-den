@@ -1164,7 +1164,27 @@ export class Game {
       this.particles.spawnFloatingText(`Quăng lưới trúng mánh: ${n} con cá đem vô bếp`, sh.x, sh.y - 40, '#a8d8f0', 12);
       return true;
     }
+    if (this.bucket) {
+      const d0 = this.terrain.delta!;
+      for (const [i] of this.houseFire) {
+        const h = d0.houses[i];
+        if (Math.hypot(h.x + h.w / 2 - this.player.x, h.y + h.h - this.player.y) > Math.max(h.w, 120)) continue;
+        this.houseFire.delete(i);
+        this.bucket = false;
+        // soak the ground round the house so the embers do not catch it again
+        this.chemistry.paintDisc(h.x + h.w / 2, h.y + h.h, Math.max(h.w, 120), CHEM_WATER, 20);
+        this.sound.playClickSplash();
+        this.particles.spawnFloatingText('Tạt gàu nước, lửa tắt rồi!', this.player.x, this.player.y - 60, '#a8d8f0', 12);
+        return true;
+      }
+    }
     const wl = this.well;
+    if (wl && this.houseFire.size && !this.bucket && Math.hypot(wl.x - this.player.x, wl.y - this.player.y) < 50) {
+      this.bucket = true;
+      this.sound.playClickSplash();
+      this.particles.spawnFloatingText('Xách một gàu nước, chạy lẹ tới nhà cháy!', wl.x, wl.y - 50, '#a8d8f0', 12);
+      return true;
+    }
     if (wl && Math.hypot(wl.x - this.player.x, wl.y - this.player.y) < 50) {
       if (wl.cd > 0) {
         this.particles.spawnFloatingText(`Gàu còn ướt, chờ ${Math.ceil(wl.cd)} giây`, wl.x, wl.y - 50, '#a8c8d8', 11);
@@ -1583,6 +1603,8 @@ export class Game {
     this.festival = 'NONE';
     this.floodChecked = 0;
     this.floodedHouses.clear();
+    this.houseFire.clear();
+    this.bucket = false;
     this.ducks = [];
     this.pen = null;
     this.requests = [];
@@ -4925,6 +4947,49 @@ export class Game {
    * Mùa nước nổi: at the top of each night's tide, low houses whose door is under water are given
    * up (their people move in with the nearest dry neighbour) and flooded rice fields rot.
    */
+  /** Fire reaching a house sets its roof alight; unless doused with well water it burns down in 35 s */
+  private updateHouseFires(dt: number) {
+    const d = this.terrain.delta;
+    if (!d) return;
+    this.fireScanT -= dt;
+    if (this.fireScanT <= 0) {
+      this.fireScanT = 0.5;
+      d.houses.forEach((h, i) => {
+        if (this.houseFire.has(i) || this.floodedHouses.has(i)) return;
+        for (const [fx, fy] of [[0.5, 1], [0, 1], [1, 1], [0.5, 0.5]]) {
+          if (this.chemistry.sampleAt(h.x + h.w * fx, h.y + h.h * fy).onFire) {
+            this.houseFire.set(i, 0);
+            this.ui.showEventBanner('🔥 Cháy nhà! Lửa bén lên mái lá. Ra giếng xách nước (E) mà dập!', 4500);
+            break;
+          }
+        }
+      });
+    }
+    for (const [i, t] of this.houseFire) {
+      // heavy rain puts it out on its own
+      if (this.weather.intensity > 0.6) {
+        this.houseFire.delete(i);
+        continue;
+      }
+      const nt = t + dt;
+      if (nt < 35) {
+        this.houseFire.set(i, nt);
+        continue;
+      }
+      this.houseFire.delete(i);
+      this.floodedHouses.add(i);
+      const h = d.houses[i];
+      const dry = d.houses.map((o, j) => ({ j, dist: Math.hypot(o.x - h.x, o.y - h.y) })).filter((o) => o.j !== i && !this.floodedHouses.has(o.j)).sort((a, b) => a.dist - b.dist)[0];
+      for (const v of this.people) {
+        if (v.house !== i || v.state === 'TAKEN' || !dry) continue;
+        v.house = dry.j;
+        v.x = this.doors[dry.j].x;
+        v.y = this.doors[dry.j].y;
+      }
+      this.ui.showEventBanner('🏚 Một căn nhà cháy rụi. Người trong nhà dọn qua ở nhờ hàng xóm.', 4500);
+    }
+  }
+
   private updateFloodSeason() {
     const d = this.terrain.delta;
     if (!d || !this.dayCycle.isNight || d.tide < 0.97 || this.floodChecked === this.nightNumber) return;
@@ -4963,6 +5028,10 @@ export class Game {
   }
   private floodChecked = 0;
   private floodedHouses = new Set<number>();
+  /** Houses on fire (index -> seconds burning) and whether you are carrying a bucket of well water */
+  private houseFire = new Map<number, number>();
+  private bucket = false;
+  private fireScanT = 0;
 
   /**
    * Kingdom-style light on water and land: at night a shimmering silver moon path lies across the
@@ -7937,6 +8006,7 @@ export class Game {
     for (const w of this.packWarn) w.t -= dt;
     this.updateShoal(dt);
     this.updateSparrows(dt);
+    this.updateHouseFires(dt);
     this.updateTips(dt);
     this.updateWorkSong(dt);
     // the ducks raise a racket when the drowned come near them at night
@@ -10384,6 +10454,16 @@ export class Game {
       }
       this.camera.restoreTransform(ctx);
     }
+    if (this.bucket && !this.player.isDead) {
+      this.camera.applyTransform(ctx);
+      const X = Math.round(this.player.x / 2) * 2 + 10;
+      const Y = Math.round(this.player.y / 2) * 2 - 20;
+      ctx.fillStyle = '#5a3a1e';
+      ctx.fillRect(X, Y, 10, 8);
+      ctx.fillStyle = '#6ab0e0';
+      ctx.fillRect(X + 2, Y, 6, 2);
+      this.camera.restoreTransform(ctx);
+    }
     if (this.leeches > 0 && !this.player.isDead) {
       this.camera.applyTransform(ctx);
       const X = Math.round(this.player.x / 2) * 2;
@@ -10529,6 +10609,26 @@ export class Game {
         ctx.fillStyle = '#9fffb0';
         ctx.fillRect(Math.round(z.x / 2) * 2 - 2, Math.round((z.y - 62) / 2) * 2, 4, 8);
         ctx.fillRect(Math.round(z.x / 2) * 2 - 6, Math.round((z.y - 58) / 2) * 2, 12, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.houseFire.size && this.terrain.delta) {
+      this.camera.applyTransform(ctx);
+      for (const [i, t] of this.houseFire) {
+        const h = this.terrain.delta.houses[i];
+        if (!this.camera.isVisible(h.x + h.w / 2, h.y, h.w)) continue;
+        const n = Math.round(4 + (t / 35) * 10);
+        for (let k = 0; k < n; k++) {
+          const x = h.x + 10 + ((k * 37) % Math.max(20, h.w - 20));
+          const fl = Math.floor(this.runClock * 10 + k) % 3;
+          const y = h.y + 10 + ((k * 13) % Math.max(10, h.h / 2)) - fl * 2;
+          ctx.fillStyle = '#c8401a';
+          ctx.fillRect(Math.round(x / 2) * 2 - 6, Math.round(y / 2) * 2 - 10, 12, 10);
+          ctx.fillStyle = '#f08a2a';
+          ctx.fillRect(Math.round(x / 2) * 2 - 4, Math.round(y / 2) * 2 - 16 + fl, 8, 8);
+          ctx.fillStyle = '#ffd060';
+          ctx.fillRect(Math.round(x / 2) * 2 - 2, Math.round(y / 2) * 2 - 20, 4, 6);
+        }
       }
       this.camera.restoreTransform(ctx);
     }
