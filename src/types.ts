@@ -464,6 +464,8 @@ export interface MetaSaveData {
   /** Highest Mùa Nước Đen chapter unlocked (1..3) and whether the story has been finished */
   chapterUnlocked: number;
   gameCompleted: boolean;
+  /** Sinh tồn vô tận (Bến Đầu Nguồn): most nights survived */
+  endlessBest: number;
   upgrades: Record<MetaUpgradeKey, number>;
   settings: GameSettings;
 }

@@ -116,6 +116,7 @@ export class MetaManager {
           journal: Array.isArray(parsed.journal) ? parsed.journal : [],
           chapterUnlocked: parsed.chapterUnlocked ?? 1,
           gameCompleted: parsed.gameCompleted ?? false,
+          endlessBest: parsed.endlessBest ?? 0,
           upgrades: {
             hpRank: parsed.upgrades?.hpRank ?? 0,
             armorRank: parsed.upgrades?.armorRank ?? 0,
@@ -150,6 +151,7 @@ export class MetaManager {
       journal: [],
       chapterUnlocked: 1,
       gameCompleted: false,
+      endlessBest: 0,
       upgrades: {
         hpRank: 0,
         armorRank: 0,

@@ -762,6 +762,10 @@ export class UIController {
     };
     if (!isRiverMap(selectedMap)) mapGrid.classList.add('show-arena');
     mapGrid.appendChild(arenaToggle);
+    const endless = document.createElement('label');
+    endless.className = 'endless-toggle';
+    endless.innerHTML = `<input type="checkbox" id="endlessToggle" /> <b>Sinh tồn vô tận</b> · Bến Đầu Nguồn, đêm này qua đêm khác tới khi gục. Kỷ lục: ${meta.data.endlessBest} đêm`;
+    mapGrid.appendChild(endless);
 
     this.el('openLabFromStartBtn').onclick = () => onOpenLab();
     this.el('openCodexFromStartBtn').onclick = () => onOpenCodex();

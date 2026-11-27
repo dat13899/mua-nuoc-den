@@ -209,6 +209,8 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Sinh tồn vô tận: the Bến Đầu Nguồn chapter never ends, count the nights */
+  endless = false;
   /** Vòi rồng: a waterspout crossing the land in a big storm */
   private spout: { x: number; y: number; vx: number; vy: number; t: number } | null = null;
   private spoutRolled = false;
@@ -626,8 +628,8 @@ export class Game {
     if (crossed(0.52)) {
       this.nightNumber++;
       // mùa nước nổi: every night the flood season brings the river higher
-      delta.floodBoost = Math.max(0, (this.nightNumber - 1) * 0.06 - (this.dikeNight === this.nightNumber ? 0.05 : 0));
-      this.spawner.nightBossPending = this.nightNumber === 3;
+      delta.floodBoost = Math.max(0, Math.min(this.endless ? 0.2 : 9, (this.nightNumber - 1) * 0.06) - (this.dikeNight === this.nightNumber ? 0.05 : 0));
+      this.spawner.nightBossPending = this.endless ? this.nightNumber % 5 === 0 : this.nightNumber === 3;
       this.spawner.startNextWave();
       this.sound.playBossRoar();
       this.updateMusicState();
@@ -816,7 +818,13 @@ export class Game {
         this.player.health = this.player.maxHealth;
         this.particles.spawnFloatingText('Bà Tư băng bó vết thương cho bạn', this.player.x, this.player.y - 40, '#9fe8a8', 13);
       }
-      if (this.nightNumber >= 3) {
+      if (this.endless) {
+        if (this.nightNumber > this.meta.data.endlessBest) {
+          this.meta.data.endlessBest = this.nightNumber;
+          this.meta.save();
+          this.particles.spawnFloatingText(`Kỷ lục mới: ${this.nightNumber} đêm`, this.player.x, this.player.y - 70, '#ffd070', 14);
+        }
+      } else if (this.nightNumber >= 3) {
         this.finishChapter(delta.layout.id, delta.layout.chapter);
         return;
       }
@@ -839,7 +847,7 @@ export class Game {
       this.ui.restButton = 'NGHỈ TỚI CHIỀU [Enter]';
     }
     const omenLabel = night && this.nightEvent !== 'NONE' ? ` · ${this.nightEventLabel()}` : '';
-    this.ui.clockLabel = night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}` : `NGÀY ${this.nightNumber + 1}`;
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}` : `NGÀY ${this.nightNumber + 1}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest})` : '');
     this.ui.clockSub =
       night && remaining > 0
         ? `${hh}:${mm} · ${remaining} NGƯỜI CHÌM`
@@ -1151,6 +1159,7 @@ export class Game {
     this.selectedOperator = opId;
     this.selectedMap = mapId;
     this.difficulty = difficulty;
+    this.endless = mapId === 'BEN_DAU_NGUON' && !!(document.getElementById('endlessToggle') as HTMLInputElement | null)?.checked;
     this.state = GameState.PLAYING;
     this.terrain.generateMap(mapId);
     // The world can change size between maps: rebuild everything that is laid out over it
