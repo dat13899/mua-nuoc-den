@@ -8839,6 +8839,11 @@ ${this.runSummary()}`,
       if (left <= 0) return;
       this.palmNuts.set(i, left - 1);
       this.coconuts.push({ x: p.x + shape.crownDx + (Math.random() - 0.5) * 30, y: p.y + 4, h: shape.height - 6, v: 0 });
+      // now and then a bird's nest tucked in the fronds comes down with it
+      if (Math.random() < 0.12) {
+        this.pantry.TRUNG += 2;
+        this.particles.spawnFloatingText('Rớt theo một ổ chim trong tàu dừa: +2 trứng', p.x, p.y - 40, '#f0e0b0', 11);
+      }
       return;
     }
   }
