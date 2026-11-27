@@ -269,6 +269,8 @@ export class Game {
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
   private mynaCd = 0;
+  /** Chuồng heo: feed the pig scraps once a day; after three feeds it sells at the market */
+  private sty: { x: number; y: number; fed: number; day: number } | null = null;
   /** Điên điển bushes on the low banks: yellow blossoms in the flood season (from night 2) */
   private dienDien: { x: number; y: number; day: number }[] = [];
   /** Blade honed on the whetstone by the well: sharper until the next dawn */
@@ -1293,6 +1295,27 @@ export class Game {
       }
       return true;
     }
+    const st = this.sty;
+    if (st && !this.dayCycle.isNight && Math.hypot(st.x - this.player.x, st.y - this.player.y) < 60) {
+      const k = this.pantry;
+      if (st.fed >= 3) {
+        st.fed = 0;
+        st.day = this.nightNumber;
+        this.player.cash += 90;
+        this.sound.playAchievement();
+        this.particles.spawnFloatingText('Heo mập ú, lái heo trả $90. Mua con heo con nuôi tiếp', st.x, st.y - 60, '#ffe0a0', 12);
+      } else if (st.day === this.nightNumber) this.particles.spawnFloatingText('Heo ăn rồi, nằm ủn ỉn ngủ', st.x, st.y - 60, '#c8b890', 11);
+      else if (k.GAO < 1 && k.CA < 1) this.particles.spawnFloatingText('Cần 1 gạo hay 1 cá làm cám cho heo', st.x, st.y - 60, '#f87171', 11);
+      else {
+        if (k.GAO >= 1) k.GAO--;
+        else k.CA--;
+        st.fed++;
+        st.day = this.nightNumber;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(st.fed >= 3 ? 'Heo ăn no nê, mập lắm rồi, mai bán được' : `Đổ cám cho heo (${st.fed}/3 bữa)`, st.x, st.y - 60, '#f0c8b0', 11);
+      }
+      return true;
+    }
     const ws = this.well ? { x: this.well.x - 84, y: this.well.y + 6 } : null;
     if (ws && !this.sharp && !this.dayCycle.isNight && Math.hypot(ws.x - this.player.x, ws.y - this.player.y) < 36) {
       this.sharp = true;
@@ -1859,6 +1882,7 @@ export class Game {
     this.sinkT = 0;
     this.sharp = false;
     this.dienDien = [];
+    this.sty = null;
     this.hammock = null;
     this.haystacks = [];
     this.liftNets = [];
@@ -2190,6 +2214,16 @@ export class Game {
         this.hammock = { x: hx, y: hy, day: -1 };
       }
       taken.push(this.hammock);
+      for (let k = 0; k < 160 && !this.sty; k++) {
+        const a = k * 2.9 + 0.3;
+        const sx = delta.village.x + Math.cos(a) * (160 + k * 4);
+        const sy = delta.village.y + Math.sin(a) * (110 + k * 3);
+        if (delta.depthAt(sx, sy) > 0 || delta.elevationAt(sx, sy) < 0.53 || delta.inHouse(sx, sy, 140) || delta.inHouse(sx, sy + 120, 70) || delta.onPath(sx, sy, 40)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - sx, o.y - sy) < 170)) continue;
+        if ([...this.figs, ...this.tombs].some((o) => Math.hypot(o.x - sx, o.y - sy) < 200)) continue;
+        this.sty = { x: sx, y: sy, fed: 0, day: -1 };
+      }
+      taken.push(this.sty);
       for (let k = 0; k < 120 && !this.cafe; k++) {
         const a = k * 2.3 + 1.1;
         const cx = delta.village.x + Math.cos(a) * (120 + k * 4);
@@ -11039,6 +11073,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && this.nightNumber >= 2 && !this.dayCycle.isNight && this.dienDien.some((q) => q.day !== this.nightNumber && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI BÔNG ĐIÊN ĐIỂN', x: s.x, y: s.y };
+      } else if (!promptPoi && this.sty && !this.dayCycle.isNight && Math.hypot(this.sty.x - this.player.x, this.sty.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: this.sty.fed >= 3 ? 'BÁN HEO ($90)' : this.sty.day === this.nightNumber ? 'HEO ĂN RỒI' : 'CHO HEO ĂN (1 gạo/cá)', x: s.x, y: s.y };
       } else if (!promptPoi && this.well && !this.sharp && !this.dayCycle.isNight && Math.hypot(this.well.x - 84 - this.player.x, this.well.y + 6 - this.player.y) < 36) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'MÀI DAO', x: s.x, y: s.y };
@@ -11688,6 +11725,40 @@ ${this.runSummary()}`,
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
       }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.sty && this.camera.isVisible(this.sty.x, this.sty.y, 80)) {
+      const st = this.sty;
+      this.camera.applyTransform(ctx);
+      const x = Math.round(st.x / 2) * 2;
+      const y = Math.round(st.y / 2) * 2;
+      ctx.fillStyle = '#5a4428';
+      ctx.fillRect(x - 36, y - 20, 72, 34);
+      ctx.fillStyle = '#6a5030';
+      ctx.fillRect(x - 34, y - 18, 68, 30);
+      // the pig grows rounder with every feed; it noses about and its tail curls
+      const g = 1 + st.fed * 0.25;
+      const bob = Math.floor(this.runClock * 2) % 2;
+      const px = x - 6 + (Math.floor(this.runClock * 0.4) % 2 ? 8 : 0);
+      const w = Math.round(18 * g / 2) * 2;
+      const h = Math.round(10 * g / 2) * 2;
+      ctx.fillStyle = '#c88a7a';
+      ctx.fillRect(px - w / 2, y - h - 2, w, h);
+      ctx.fillStyle = '#e8aa98';
+      ctx.fillRect(px - w / 2, y - h - 2, w, 2);
+      ctx.fillRect(px + w / 2, y - h + bob, 6, 6);
+      ctx.fillStyle = '#a86a5a';
+      ctx.fillRect(px + w / 2 + 4, y - h + 2 + bob, 2, 2);
+      ctx.fillRect(px - w / 2 + 2, y - 2, 2, 4);
+      ctx.fillRect(px + w / 2 - 4, y - 2, 2, 4);
+      ctx.fillRect(px - w / 2 - 4, y - h - 2 + bob, 4, 2);
+      // bamboo rails
+      ctx.fillStyle = '#8a7a3a';
+      ctx.fillRect(x - 38, y - 24, 76, 4);
+      ctx.fillRect(x - 38, y + 10, 76, 4);
+      for (let k = 0; k < 7; k++) ctx.fillRect(x - 38 + k * 12, y - 26, 4, 42);
+      ctx.fillStyle = '#5a4a1a';
+      ctx.fillRect(x + 20, y + 2, 12, 6);
       this.camera.restoreTransform(ctx);
     }
     if (this.dienDien.length) {
