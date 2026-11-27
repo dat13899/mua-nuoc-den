@@ -1112,6 +1112,7 @@ export class Game {
         if (delta.houses.some((hs) => x < hs.x + hs.w + 80 && x + w + 80 > hs.x && y < hs.y + hs.h + 80 && y + h + 80 > hs.y)) return true;
         if (delta.palms.some((t) => t.x > x - 30 && t.x < x + w + 30 && t.y > y - 20 && t.y < y + h + 60)) return true;
         if (delta.pois.some((q) => q.x > x - 60 && q.x < x + w + 60 && q.y > y - 60 && q.y < y + h + 60)) return true;
+        for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) if (delta.onPath(x + (w * i) / 4, y + (h * j) / 4, 30)) return true;
         return this.nests.some((n) => Math.hypot(n.x - cx, n.y - cy) < 200);
       });
       this.tombs = placeTombs(4, delta.worldW, delta.worldH, (x, y) => delta.elevationAt(x, y), (x, y) =>
@@ -1157,7 +1158,19 @@ export class Game {
             ch.grass[r * ch.cols + col] = e > 0.5 && !nearVillage && inside ? 1 : 0;
           }
         }
-        this.tallGrass = new TallGrass(delta.worldW, delta.worldH, (x, y) => !!ch.grass[Math.floor(y / cs) * ch.cols + Math.floor(x / cs)] && delta.elevationAt(x, y) > 0.54);
+        // tall grass only on open dry ground: never over houses, fields, paths or anything built or placed
+        const clear = (x: number, y: number) =>
+          !delta.inHouse(x, y, 34) &&
+          !delta.onPath(x, y, 30) &&
+          !this.paddies.some((pd) => x > pd.x - 18 && x < pd.x + pd.w + 18 && y > pd.y - 18 && y < pd.y + pd.h + 24) &&
+          !delta.layout.boardwalks.some((b) => x > b.x - 24 && x < b.x + b.w + 24 && y > b.y - 24 && y < b.y + b.h + 24) &&
+          !delta.pois.some((q) => Math.hypot(q.x - x, q.y - y) < 56) &&
+          !delta.palms.some((t) => Math.hypot(t.x - x, t.y - y) < 28) &&
+          !this.tombs.some((t) => Math.hypot(t.x - x, t.y - y) < 60) &&
+          !this.sluices.some((s) => Math.hypot(s.x - x, s.y - y) < 70) &&
+          !this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 60) &&
+          !(this.pen && x > this.pen.x - 24 && x < this.pen.x + this.pen.w + 24 && y > this.pen.y - 24 && y < this.pen.y + this.pen.h + 24);
+        this.tallGrass = new TallGrass(delta.worldW, delta.worldH, (x, y) => !!ch.grass[Math.floor(y / cs) * ch.cols + Math.floor(x / cs)] && delta.elevationAt(x, y) > 0.54 && clear(x, y));
       }
       this.gear = placeGear(delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y), (x, y) => Math.hypot(x - delta.village.x, y - delta.village.y) < 260 || this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 160));
       this.dog.petToday = false;

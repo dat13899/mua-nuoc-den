@@ -325,6 +325,22 @@ export class DeltaWorld {
     return this.layout.village;
   }
 
+  /** Is (x, y) on one of the dirt paths (within margin of its centre line)? */
+  onPath(x: number, y: number, margin: number): boolean {
+    for (const s of this.layout.paths) {
+      const dx = s.x1 - s.x0;
+      const dy = s.y1 - s.y0;
+      const t = Math.max(0, Math.min(1, ((x - s.x0) * dx + (y - s.y0) * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(x - s.x0 - dx * t, y - s.y0 - dy * t) < margin) return true;
+    }
+    return false;
+  }
+
+  /** Inside a house or its front yard (with a margin) */
+  inHouse(x: number, y: number, margin: number): boolean {
+    return this.houses.some((h) => x > h.x - margin && x < h.x + h.w + margin && y > h.y - margin && y < h.y + h.h + margin + 30);
+  }
+
   /** The chapter's fixed houses plus the ones this run grew along the village paths */
   houses: Rect[] = [];
 
@@ -440,6 +456,7 @@ export class DeltaWorld {
       const L = this.layout;
       for (const h of this.houses) if (x > h.x - 50 && x < h.x + h.w + 50 && y > h.y - 70 && y < h.y + h.h + 40) return true;
       for (const b of L.boardwalks) if (x > b.x - 30 && x < b.x + b.w + 30 && y > b.y - 30 && y < b.y + b.h + 30) return true;
+      if (this.onPath(x, y, 34)) return true;
       for (const poi of this.pois) if (Math.hypot(poi.x - x, poi.y - y) < 60) return true;
       return Math.hypot(x - L.village.x, y - L.village.y) < L.village.r * 0.6;
     };
@@ -472,7 +489,7 @@ export class DeltaWorld {
         [h.x - 70, h.y + h.h - 10],
         [h.x + h.w + 80, h.y + h.h + 30],
       ]) {
-        if (rand() < 0.75 && this.elevationAt(x, y) > 0.45 && !this.pois.some((p) => Math.hypot(p.x - x, p.y - y) < 50)) this.palms.push({ x, y, kind: 'BANANA' });
+        if (rand() < 0.75 && this.elevationAt(x, y) > 0.45 && !this.pois.some((p) => Math.hypot(p.x - x, p.y - y) < 50) && !this.inHouse(x, y, 30) && !this.onPath(x, y, 30)) this.palms.push({ x, y, kind: 'BANANA' });
       }
     }
     for (let i = 0; i < 600; i++) {
