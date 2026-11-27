@@ -73,10 +73,27 @@ export class ShadowPass {
     this.ctx.beginPath();
     this.ctx.ellipse(x + dx * 0.5, y + dy * 0.5, Math.max(4, len * 0.5), 4, ang, 0, Math.PI * 2);
     this.ctx.fill();
+    // the crown lets light through: a checker of shadow, so it reads as dappled leaf shade, not a hole
+    if (!this.dapple) {
+      const p = document.createElement('canvas');
+      p.width = 4;
+      p.height = 4;
+      const pg = p.getContext('2d');
+      if (pg) {
+        pg.fillStyle = '#000';
+        pg.fillRect(0, 0, 2, 2);
+        pg.fillRect(2, 2, 2, 2);
+      }
+      this.dapple = this.ctx.createPattern(p, 'repeat');
+    }
+    const prev = this.ctx.fillStyle;
+    if (this.dapple) this.ctx.fillStyle = this.dapple;
     this.ctx.beginPath();
     this.ctx.ellipse(x + dx, y + dy, crownR, crownR * 0.6, 0, 0, Math.PI * 2);
     this.ctx.fill();
+    this.ctx.fillStyle = prev;
   }
+  private dapple: CanvasPattern | null = null;
 
   /** Composite onto the scene (which may currently hold a camera transform). */
   end(scene: CanvasRenderingContext2D, alpha: number) {

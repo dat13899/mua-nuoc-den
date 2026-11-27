@@ -490,6 +490,7 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
       g.fillRect(px, py, 1, 1);
     }
   }
+  outlineSprite(c);
   canopyCache.set(key, c);
   return c;
 }
