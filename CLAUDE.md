@@ -12,7 +12,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm run dev       # Vite dev server on http://localhost:3000
 npm run build     # tsc (type-check only, noEmit) then vite build -> dist/
 npm run preview   # serve dist/
+npm run deploy    # build, then wrangler deploy to https://game.btdat.io.vn/ (wrangler.jsonc)
 ```
+
+**Deploy after every code change:** once a change builds (`npm run build` passes), run `npm run deploy` so https://game.btdat.io.vn/ always shows the latest code. If wrangler is not logged in, tell the user to run `npx wrangler login` instead of skipping silently.
 
 There is no test runner and no linter. Small logic self-checks live in `scripts/check_*.ts`; run them all with `npm run check` (Node 24 type stripping plus `scripts/ts-resolve.mjs`, which resolves the extensionless imports inside `src/`). Modules they reach must import types with `import type` / inline `type`, since Node strips types without type information. `npm run build` (or `npx tsc`) is the correctness check: `tsconfig.json` is `strict` with `noUnusedLocals` / `noUnusedParameters`, so unused variables fail the build.
 

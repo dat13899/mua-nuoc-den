@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mua-nuoc-den",
+  "compatibility_date": "2026-11-01",
+  // Static site only: Vite builds to dist/, Cloudflare serves it, no Worker script.
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  // Custom domain: wrangler creates the DNS record and certificate for it on deploy.
+  "routes": [{ "pattern": "game.btdat.io.vn", "custom_domain": true }]
+}
