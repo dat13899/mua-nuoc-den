@@ -280,7 +280,9 @@ export class Game {
   /** A hammock strung between two posts in the village: a noon nap skips ahead and restores you */
   private hammock: { x: number; y: number; day: number } | null = null;
   /** Fish stunned belly-up by a bolt on the water: wade over to scoop them */
-  private stunFish: { x: number; y: number; t: number }[] = [];
+  private stunFish: { x: number; y: number; t: number; land?: boolean }[] = [];
+  /** A storm that may end in a rain of fish swept up by a waterspout */
+  private fishRain = false;
   /** Cá nược: a river dolphin surfacing now and then of a morning; seeing it brings luck */
   private dolphin: { x: number; y: number; t: number; seen: boolean } | null = null;
   /** Lu hứng nước mưa beside the well: fills in the rain, a cool drink at noon */
@@ -1821,6 +1823,7 @@ export class Game {
     this.rainJar = null;
     this.dolphin = null;
     this.stunFish = [];
+    this.fishRain = false;
     this.hammock = null;
     this.haystacks = [];
     this.liftNets = [];
@@ -8898,10 +8901,26 @@ ${this.runSummary()}`,
         }
       }
       if (stormy && !this.wasStormy) {
+        this.fishRain = Math.random() < 0.3;
         this.hail = Math.random() < 0.25;
         if (this.hail) this.particles.spawnFloatingText('Mưa đá! Núp vô hiên nhà hay dưới tán cây', this.player.x, this.player.y - 70, '#e0f0ff', 12);
       }
       if (!stormy && this.weather.intensity < 0.3) this.hail = false;
+      if (this.fishRain && this.weather.intensity < 0.3) {
+        // mưa cá: the waterspout drops what it sucked out of the river all over the land
+        this.fishRain = false;
+        let n = 0;
+        for (let k = 0; k < 60 && n < 10; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 120 + Math.random() * 380;
+          const fx = this.player.x + Math.cos(a) * r;
+          const fy = this.player.y + Math.sin(a) * r * 0.7;
+          if (this.terrain.delta!.depthAt(fx, fy) > 0) continue;
+          this.stunFish.push({ x: fx, y: fy, t: 40, land: true });
+          n++;
+        }
+        if (n) this.particles.spawnFloatingText('Trời đổ mưa cá! Cá lóc cá rô rớt lốp bốp đầy sân', this.player.x, this.player.y - 70, '#c8e0f0', 12);
+      }
       if (this.hail && this.weather.intensity > 0.6) {
         this.hailTick -= dt;
         if (this.hailTick <= 0) {
@@ -9061,13 +9080,13 @@ ${this.runSummary()}`,
     for (let i = this.stunFish.length - 1; i >= 0; i--) {
       const f = this.stunFish[i];
       f.t -= dt;
-      f.x += 12 * dt;
+      if (!f.land) f.x += 12 * dt;
       if (f.t <= 0) this.stunFish.splice(i, 1);
       else if (!this.player.isDead && Math.hypot(f.x - this.player.x, f.y - this.player.y) < 34) {
         this.stunFish.splice(i, 1);
         this.pantry.CA++;
         this.sound.playPickup();
-        this.particles.spawnFloatingText('Vớt con cá bị sét đánh ngửa bụng: +1 cá', f.x, f.y - 30, '#c8e0f0', 10);
+        this.particles.spawnFloatingText(f.land ? 'Lượm con cá còn giãy đành đạch: +1 cá' : 'Vớt con cá bị sét đánh ngửa bụng: +1 cá', f.x, f.y - 30, '#c8e0f0', 10);
       }
     }
     const dph = this.dolphin;
