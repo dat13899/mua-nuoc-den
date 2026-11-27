@@ -447,6 +447,8 @@ export interface GameSettings {
   shakeScale: number; // 0, 0.5, 1.0
   bgmEnabled: boolean;
   muted: boolean;
+  /** Camera distance as the virtual screen height in pixels: 216 close, 270 normal, 324 far, 405 farthest */
+  viewHeight: number;
 }
 
 export interface MetaSaveData {

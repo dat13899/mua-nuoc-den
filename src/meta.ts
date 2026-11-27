@@ -87,6 +87,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   shakeScale: 1.0,
   bgmEnabled: true,
   muted: false,
+  viewHeight: 270,
 };
 
 export class MetaManager {
@@ -130,6 +131,7 @@ export class MetaManager {
             shakeScale: parsed.settings?.shakeScale ?? DEFAULT_SETTINGS.shakeScale,
             bgmEnabled: parsed.settings?.bgmEnabled ?? DEFAULT_SETTINGS.bgmEnabled,
             muted: parsed.settings?.muted ?? DEFAULT_SETTINGS.muted,
+            viewHeight: parsed.settings?.viewHeight ?? DEFAULT_SETTINGS.viewHeight,
           },
         };
       }

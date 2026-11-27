@@ -18,6 +18,11 @@ export class Camera {
   pixelScale: number = 0.5;
   virtualWidth: number = 480;
   virtualHeight: number = 270;
+  /**
+   * Zoom without mixels: rather than scaling the art, show more or fewer virtual pixels
+   * (each still exactly 2x2 world units), so the camera pulls back or leans in.
+   */
+  baseVirtualHeight = 270;
 
   // Smooth zoom & recoil kick
   zoom: number = 1.0;
@@ -47,7 +52,7 @@ export class Camera {
     this.viewportHeight = Math.max(1, height);
     // Strict 270p Kingdom Two Crowns-grade virtual vertical height (480x270 on 16:9)
     const aspect = this.viewportWidth / this.viewportHeight;
-    this.virtualHeight = 270;
+    this.virtualHeight = this.baseVirtualHeight;
     this.virtualWidth = Math.max(240, Math.round(this.virtualHeight * aspect));
   }
 

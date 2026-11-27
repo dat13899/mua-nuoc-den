@@ -357,6 +357,10 @@ export class Game {
     this.sound.bgmEnabled = s.bgmEnabled;
     this.sound.isMuted = s.muted;
     this.shakeScale = s.shakeScale;
+    if (this.camera && this.camera.baseVirtualHeight !== s.viewHeight) {
+      this.camera.baseVirtualHeight = s.viewHeight;
+      this.resizeCanvas();
+    }
     this.ui.setBgmButtonState(s.bgmEnabled);
     this.ui.setMuteButtonState(s.muted);
     this.meta.save();

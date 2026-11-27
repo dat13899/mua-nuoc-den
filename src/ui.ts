@@ -942,12 +942,14 @@ export class UIController {
     const bgm = this.el('setBgm') as HTMLInputElement;
     const mu = this.el('setMute') as HTMLInputElement;
     const sk = this.el('setShake') as HTMLSelectElement;
+    const zm = this.el('setZoom') as HTMLSelectElement;
 
     sh.checked = settings.shadowsEnabled;
     we.checked = settings.weatherEnabled;
     bgm.checked = settings.bgmEnabled;
     mu.checked = settings.muted;
     sk.value = String(settings.shakeScale);
+    zm.value = String(settings.viewHeight);
 
     const glFx = this.el('setGlPostFx') as HTMLInputElement | null;
     if (glFx) glFx.checked = settings.glPostFxEnabled;
@@ -959,6 +961,7 @@ export class UIController {
         bgmEnabled: bgm.checked,
         muted: mu.checked,
         shakeScale: parseFloat(sk.value) || 0,
+        viewHeight: parseInt(zm.value, 10) || 270,
         glPostFxEnabled: glFx ? glFx.checked : settings.glPostFxEnabled,
       });
     };
@@ -968,6 +971,7 @@ export class UIController {
     we.onchange = emit;
     bgm.onchange = emit;
     mu.onchange = emit;
+    zm.onchange = emit;
     sk.onchange = emit;
 
     this.el('closeSettingsBtn').onclick = () => this.settingsDialog.close('done');
