@@ -234,6 +234,9 @@ export class Game {
   /** Cúng cô hồn: an offering table by the square; an offering by day thins the coming night's horde */
   private altar: { x: number; y: number } | null = null;
   private offeredNight = -1;
+  /** Mõ báo động at the đình: seconds of alarm left, and the night it was rung */
+  private alarmT = 0;
+  private alarmNight = -1;
   private meteorT = 0;
   private meteors: { x: number; y: number; t: number }[] = [];
   private skyStones: { x: number; y: number }[] = [];
@@ -1036,6 +1039,11 @@ export class Game {
       else this.digTreasure();
       return true;
     }
+    const dm = this.dinh;
+    if (dm && this.dayCycle.isNight && Math.hypot(dm.x - this.player.x, dm.y + 10 - this.player.y) < 90) {
+      this.ringAlarm();
+      return true;
+    }
     const dn = this.dinh;
     if (dn && !this.dayCycle.isNight && Math.hypot(dn.x - this.player.x, dn.y + 10 - this.player.y) < 90) {
       this.upgradeDinh();
@@ -1356,6 +1364,8 @@ export class Game {
     this.showerT = 0;
     this.altar = null;
     this.offeredNight = -1;
+    this.alarmT = 0;
+    this.alarmNight = -1;
     this.meteors = [];
     this.skyStones = [];
     this.rats = [];
@@ -6822,6 +6832,22 @@ export class Game {
     r('#6a4a24', -22, -24 + tip, 10, 8);
   }
 
+  /** Beat the wooden alarm drum: doors get braced, the guard posts fire twice as fast, fear lifts */
+  private ringAlarm() {
+    const p = this.player;
+    if (this.alarmNight === this.nightNumber) {
+      this.particles.spawnFloatingText('Mõ đã gõ đêm nay rồi', p.x, p.y - 60, '#c8b890', 11);
+      return;
+    }
+    this.alarmNight = this.nightNumber;
+    this.alarmT = 20;
+    for (const d of this.doors) d.hp = Math.min(20, d.hp + 10);
+    for (const t of this.terrain.turrets) t.fireRate *= 2;
+    this.fear = Math.max(0, this.fear - 25);
+    for (let i = 0; i < 3; i++) setTimeout(() => this.sound.playBell(), i * 260);
+    this.ui.showEventBanner('🥁 Cốc! Cốc! Cốc! Mõ đình báo động: nhà nhà chèn cửa, chòi gác bắn dồn dập!', 4500);
+  }
+
   private makeOffering() {
     const p = this.player;
     const next = this.nightNumber + 1;
@@ -7355,6 +7381,10 @@ export class Game {
     this.updateMaXo(dt);
     this.updateRats(dt);
     this.updateMeteors(dt);
+    if (this.alarmT > 0) {
+      this.alarmT -= dt;
+      if (this.alarmT <= 0) for (const t of this.terrain.turrets) t.fireRate /= 2;
+    }
     if (this.well) this.well.cd = Math.max(0, this.well.cd - dt);
     this.updateCrocs(dt);
     this.updateGhostBoat(dt);
@@ -9351,6 +9381,9 @@ export class Game {
       } else if (!promptPoi && this.blackBoat && !this.blackBoat.bought && Math.hypot(this.blackBoat.x - this.player.x, this.blackBoat.y - this.player.y) < 190) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'GHE CHỢ ĐEN', x: s.x, y: s.y };
+      } else if (!promptPoi && this.dinh && this.dayCycle.isNight && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
+        const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 150);
+        this.promptScreen = { label: this.alarmNight === this.nightNumber ? 'MÕ ĐÃ GÕ' : 'GÕ MÕ BÁO ĐỘNG', x: s.x, y: s.y };
       } else if (!promptPoi && this.dinh && !this.dayCycle.isNight && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 150);
         this.promptScreen = { label: this.dinhPrompt(), x: s.x, y: s.y };
