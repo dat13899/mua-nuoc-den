@@ -3,7 +3,7 @@ import { TerrainManager, MAP_CATALOG } from './terrain';
 import { WaveSpawner, ItemDrop, DropType } from './spawner';
 import { Zombie, ZOMBIE_DEFINITIONS } from './zombie';
 import type { MeleeId, MeleeDef } from './melee';
-import { ATTRS, type Attr, type Character } from './character';
+import { ATTRS, SKILLS, SKILL_ORDER, SKILL_MAX, SKILL_KEYS, type Attr, type Character, type SkillId } from './character';
 import { WEAPON_DEFINITIONS, GUN_STATS, GUN_STAT_MAX, type GunStat, type WeaponInstance } from './weapons';
 import {
   WeaponType,
@@ -32,6 +32,7 @@ export interface ArmoryActions {
   upgradeMelee: (id: MeleeId) => void;
   equipMelee: (id: MeleeId) => void;
   raiseAttr: (k: Attr) => void;
+  learnSkill: (k: SkillId) => void;
   bag: () => { title: string; items: { name: string; count: string; desc: string; color?: string }[] }[];
   buyAmmo: (slotIndex: number) => void;
   buyMedkit: () => void;
@@ -1225,6 +1226,27 @@ export class UIController {
         stats.appendChild(row);
       }
       body.appendChild(stats);
+      const sh = document.createElement('h3');
+      sh.className = 'bag-sec';
+      sh.textContent = `Kỹ năng · ${c.skillPoints} điểm kỹ năng (cứ 2 cấp được 1)`;
+      body.appendChild(sh);
+      const grid = document.createElement('div');
+      grid.className = 'bag-cards melee';
+      for (const k of SKILL_ORDER) {
+        const d = SKILLS[k];
+        const r = c.rank(k);
+        const slot = c.slots.indexOf(k);
+        const card = document.createElement('div');
+        card.className = `bag-card${r ? ' on' : ' locked'}`;
+        const pips = Array.from({ length: SKILL_MAX }, (_, i) => `<i class="${i < r ? 'on' : ''}"></i>`).join('');
+        card.innerHTML = `<b>${d.name}${d.active ? (slot >= 0 ? ` · phím ${SKILL_KEYS[slot]}` : ' · chủ động') : ' · nội tại'}</b><small>${d.desc(Math.max(1, r))}</small>${d.active ? `<small>Hồi chiêu ${Math.round(SKILLS[k].cd * Math.pow(0.85, Math.max(0, r - 1)))} giây</small>` : ''}<div class="bag-pips">${pips}</div>`;
+        const f = document.createElement('div');
+        f.className = 'bag-foot';
+        f.appendChild(btn(r >= SKILL_MAX ? 'Thuần thục' : r ? 'Luyện thêm' : 'Học', !c.canLearn(k), () => actions.learnSkill(k), 'up'));
+        card.appendChild(f);
+        grid.appendChild(card);
+      }
+      body.appendChild(grid);
     };
 
     const render = () => {
@@ -1239,7 +1261,7 @@ export class UIController {
         ['MELEE', 'Cận chiến'],
         ['GEAR', 'Đồ nghề'],
         ['BAG', 'Túi đồ'],
-        ['CHAR', actions.character ? `Nhân vật${actions.character.points ? ` (+${actions.character.points})` : ''}` : ''],
+        ['CHAR', actions.character ? `Nhân vật${actions.character.points + actions.character.skillPoints ? ` (+${actions.character.points + actions.character.skillPoints})` : ''}` : ''],
       ] as const) {
         if (id === 'CHAR' && !actions.character) continue;
         const b = document.createElement('button');

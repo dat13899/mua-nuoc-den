@@ -253,6 +253,7 @@ export class Player {
     // the aim settles back once you stop firing
     this.bloom = Math.max(0, this.bloom - dt * (this.isMoving ? 1.4 : 2.6));
     this.jamTimer = Math.max(0, this.jamTimer - dt);
+    this.ghostT = Math.max(0, this.ghostT - dt);
     if (this.wadeDepth > 4) this.soakT = 7;
     else this.soakT = Math.max(0, this.soakT - dt);
     if (this.recoilOffset > 0) {
@@ -382,6 +383,7 @@ export class Player {
     const isAwakened = weapon.isAwakened;
     const feverRate = this.isOverdrive ? 1.22 : 1.0;
     weapon.onShoot(this.modifiers.fireRateMult * feverRate, this.modifiers.reloadSpeedMult);
+    if (this.ammoSave > 0 && Math.random() < this.ammoSave && weapon.currentAmmo > 0) weapon.currentAmmo++;
     this.muzzleFlashTimer = 0.065;
     this.shootAnimTimer = 0.167; // 4 frames @ 24 FPS
     // Heat per shot scales with fire rate, so any gun held down jams after about five seconds
@@ -545,8 +547,14 @@ export class Player {
   /** Paddling the xuồng ba lá over deep water */
   inSkiff: boolean = false;
 
+  /** Skills: chance to dodge a blow, seconds of being untouchable, chance a shot costs no ammo */
+  dodgeChance = 0;
+  ghostT = 0;
+  ammoSave = 0;
+
   takeDamage(amount: number): boolean {
-    if (this.isDead || this.isDashing || this.isExecuting) return false;
+    if (this.isDead || this.isDashing || this.isExecuting || this.ghostT > 0) return false;
+    if (this.dodgeChance > 0 && Math.random() < this.dodgeChance) return false;
 
     let remaining = amount;
     if (this.armor > 0) {

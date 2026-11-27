@@ -57,7 +57,7 @@ import { Narrator } from './narrator';
 import { TallGrass, type Clump } from './grass';
 import { HoMay } from './homay';
 import { renderBanyan, BANYAN_REACH, type Banyan } from './banyan';
-import { Character, type Attr } from './character';
+import { Character, SKILLS, SKILL_KEYS, type Attr, type SkillId } from './character';
 import { MELEE, MELEE_ORDER, MELEE_MAX_LV, meleeCost, renderSwing, type MeleeId } from './melee';
 import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
 import { placeVillagers, updateVillagers, drawPerson, type Villager, type Door, type Job } from './villagers';
@@ -220,6 +220,11 @@ export class Game {
   private heat = 0;
   /** Sinh tồn vô tận: the Bến Đầu Nguồn chapter never ends, count the nights */
   endless = false;
+  /** Skills in effect: war cry seconds and its boost, slow heal */
+  private cryT = 0;
+  private cryBoost = { dmg: 0, rof: 0 };
+  private healT = 0;
+  private healRate = 0;
   /** Quái vật cổ tích: shots in flight (boulders, roots), tales already met this run, the flood Thủy Tinh raised */
   private folkShots: { kind: 'ROCK' | 'ROOT'; sx: number; sy: number; x: number; y: number; t: number; T: number }[] = [];
   private folkSeen: FolkId[] = [];
@@ -1459,6 +1464,105 @@ export class Game {
     );
   }
 
+  /** J/K/L: fire the active skill in that slot */
+  private useSkill(slot: number) {
+    const ch = this.character;
+    const p = this.player;
+    if (!ch || p.isDead) return;
+    const k = ch.slots[slot];
+    if (!k) {
+      this.particles.spawnFloatingText(`Chưa học kỹ năng phím ${SKILL_KEYS[slot]} · bấm B`, p.x, p.y - 50, '#c8b890', 10);
+      return;
+    }
+    if ((ch.cds[k] ?? 0) > 0) {
+      this.particles.spawnFloatingText(`${SKILLS[k].name} còn ${Math.ceil(ch.cds[k]!)} giây`, p.x, p.y - 50, '#c8b890', 10);
+      return;
+    }
+    const r = ch.rank(k);
+    ch.cds[k] = ch.cooldownOf(k);
+    this.particles.spawnFloatingText(SKILLS[k].name.toUpperCase() + '!', p.x, p.y - 64, '#ffe0a0', 13);
+    switch (k) {
+      case 'HO_XUNG':
+        if (this.cryT <= 0) {
+          this.cryBoost = { dmg: 0.2 + r * 0.1, rof: 0.1 + r * 0.05 };
+          p.modifiers.damageMult += this.cryBoost.dmg;
+          p.modifiers.fireRateMult += this.cryBoost.rof;
+        }
+        this.cryT = 4 + r * 2;
+        this.fear = 0;
+        this.sound.playBossRoar();
+        this.addShake(4, 0.3);
+        break;
+      case 'LUOT_SONG':
+        p.dashCharges = p.maxDashCharges;
+        p.ghostT = 0.8 + r * 0.4;
+        this.sound.playPickup();
+        break;
+      case 'MUA_LUA': {
+        const m = this.camera.screenToWorld(this.input.mouseX, this.input.mouseY);
+        const cx = m.x;
+        const cy = m.y + AIM_HEIGHT;
+        for (let i = 0; i < 9; i++) {
+          const a = (i / 9) * Math.PI * 2;
+          this.chemistry.igniteAt(cx + Math.cos(a) * 70, cy + Math.sin(a) * 45, 40, 4);
+        }
+        this.chemistry.igniteAt(cx, cy, 50, 4);
+        for (const z of this.zombieGrid.queryInto(cx, cy, 140, this.scratchTrap)) {
+          if (z.isDead || z.untargetable) continue;
+          z.takeDamage(50 + r * 30, Math.atan2(z.y - cy, z.x - cx), 120);
+          z.isBurning = true;
+          z.burnFlashTimer = 3;
+          if (z.isDead) this.onZombieKilled(z);
+        }
+        this.addShake(5, 0.4);
+        this.sound.playExplosion?.();
+        break;
+      }
+      case 'DAM_DAT':
+        for (const z of this.zombieGrid.queryInto(p.x, p.y, 180, this.scratchTrap)) {
+          if (z.isDead || z.untargetable) continue;
+          z.takeDamage(50 + r * 25, Math.atan2(z.y - p.y, z.x - p.x), 260);
+          if (!z.isDead && z.type !== ZombieType.BOSS) z.applyStun(1 + r * 0.5);
+          if (z.isDead) this.onZombieKilled(z);
+        }
+        this.glCompositor.addShockwave?.(p.x, p.y);
+        this.addShake(9, 0.4);
+        this.wildlife.splash(p.x, p.y, false);
+        break;
+      case 'THUOC_NAM':
+        this.healT = 5;
+        this.healRate = (p.maxHealth * (0.25 + r * 0.15)) / 5;
+        this.sound.playPickup();
+        break;
+      case 'BUA_DINH':
+        for (const z of this.zombieGrid.queryInto(p.x, p.y, 520, this.scratchTrap)) {
+          if (z.isDead || z.type === ZombieType.BOSS) continue;
+          z.applyFreeze(1.5 + r);
+          z.applyStun(1.5 + r);
+        }
+        this.sound.playWhisper();
+        break;
+    }
+  }
+
+  private updateSkills(dt: number) {
+    const ch = this.character;
+    if (!ch) return;
+    for (const k of Object.keys(ch.cds) as SkillId[]) ch.cds[k] = Math.max(0, (ch.cds[k] ?? 0) - dt);
+    const p = this.player;
+    if (this.cryT > 0) {
+      this.cryT -= dt;
+      if (this.cryT <= 0) {
+        p.modifiers.damageMult -= this.cryBoost.dmg;
+        p.modifiers.fireRateMult -= this.cryBoost.rof;
+      }
+    }
+    if (this.healT > 0 && !p.isDead) {
+      this.healT -= dt;
+      p.health = Math.min(p.maxHealth, p.health + this.healRate * dt);
+    }
+  }
+
   private gainXp(n: number) {
     const c = this.character;
     if (!c) return;
@@ -1583,6 +1687,14 @@ export class Game {
         },
         character: this.character,
         raiseAttr: (k) => this.raiseAttr(k),
+        learnSkill: (k) => {
+          const ch = this.character;
+          if (!ch || !ch.learn(k)) return;
+          const r = ch.rank(k);
+          if (k === 'DAN_NOI') this.player.ammoSave = r * 0.1;
+          if (k === 'NE_DON') this.player.dodgeChance = r * 0.07;
+          this.sound.playAchievement();
+        },
         buyAmmo: (slotIdx) => {
           const w = this.player.weapons[slotIdx];
           if (!w || !w.isUnlocked || this.player.cash < w.config.ammoPackCost) return;
@@ -2219,6 +2331,8 @@ export class Game {
     if (this.input.consumeDrink()) this.tryDrinkCoconut();
     if (this.input.consumeHook()) this.throwHook();
     if (this.input.consumeTorch() && this.terrain.delta) this.throwTorch();
+    const sk = this.input.consumeSkill();
+    if (sk >= 0) this.useSkill(sk);
     if (this.input.consumeDog() && this.terrain.delta) {
       const stay = this.dog.toggleStay();
       this.sound.playBark();
@@ -5412,6 +5526,7 @@ export class Game {
         this.chemistry.igniteAt(z.x, z.y, 30, 2.5);
       }
       hits++;
+      if (this.character?.rank('PHAN_DON')) p.health = Math.min(p.maxHealth, p.health + this.character.rank('PHAN_DON') * 2);
       p.grime.blood = Math.min(1, p.grime.blood + 0.08);
       if (z.isDead) {
         this.onZombieKilled(z);
@@ -5624,6 +5739,7 @@ export class Game {
     this.updatePeople(dt);
     this.updateSpout(dt);
     this.updateFolk(dt);
+    this.updateSkills(dt);
     this.updateKids(dt);
     if (this.councilPending > 0) {
       this.councilPending -= dt;
@@ -8049,7 +8165,12 @@ export class Game {
         hudBar(ctx, x - u * 22, Math.round(u * 4), w + u * 22, u * 7, x, w, ch.xp / ch.need, '#a8d870', u);
       });
       o.text(`CẤP ${ch.level}`, this.viewWidth / 2 - o.unit * 36, Math.round(o.unit * 7.5), '#e8f0c8', 6);
-      if (ch.points) o.text(`+${ch.points} điểm · bấm B`, this.viewWidth / 2 + o.unit * 48, Math.round(o.unit * 7.5), Math.floor(this.runClock * 2) % 2 ? '#ffd070' : '#f0b040', 6);
+      ch.slots.forEach((k, i) => {
+        const cd = ch.cds[k] ?? 0;
+        const x = this.viewWidth / 2 + (i - 1) * o.unit * 46;
+        o.text(`[${SKILL_KEYS[i]}] ${SKILLS[k].name}${cd > 0 ? ` ${Math.ceil(cd)}s` : ''}`, x, H - Math.round(o.unit * 30), cd > 0 ? '#8f8068' : '#ffe0a0', 5.5);
+      });
+      if (ch.points || ch.skillPoints) o.text(`+${ch.points + ch.skillPoints} điểm · bấm B`, this.viewWidth / 2 + o.unit * 48, Math.round(o.unit * 7.5), Math.floor(this.runClock * 2) % 2 ? '#ffd070' : '#f0b040', 6);
     }
     if (this.ferryT > 0) {
       const need = 4 + this.scars * 3;
