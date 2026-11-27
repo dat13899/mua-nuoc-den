@@ -269,6 +269,8 @@ export class Game {
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
   private mynaCd = 0;
+  /** Điên điển bushes on the low banks: yellow blossoms in the flood season (from night 2) */
+  private dienDien: { x: number; y: number; day: number }[] = [];
   /** Blade honed on the whetstone by the well: sharper until the next dawn */
   private sharp = false;
   /** Bùn non: soft sucking mud patches on the flats; you sink if you stand in them, dash to break free */
@@ -1279,6 +1281,18 @@ export class Game {
       }
       return true;
     }
+    const dd = this.nightNumber >= 2 && !this.dayCycle.isNight ? this.dienDien.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50) : null;
+    if (dd && this.terrain.delta && !this.terrain.delta.isWet(dd.x, dd.y)) {
+      if (dd.day === this.nightNumber) this.particles.spawnFloatingText('Bông hái hết rồi, mai nở tiếp', dd.x, dd.y - 50, '#c8b890', 11);
+      else {
+        dd.day = this.nightNumber;
+        this.eat(12);
+        this.player.cash += 6;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Hái rổ bông điên điển vàng: nấu canh chua một nửa, bán một nửa (+12 bụng, +$6)', dd.x, dd.y - 50, '#ffe040', 11);
+      }
+      return true;
+    }
     const ws = this.well ? { x: this.well.x - 84, y: this.well.y + 6 } : null;
     if (ws && !this.sharp && !this.dayCycle.isNight && Math.hypot(ws.x - this.player.x, ws.y - this.player.y) < 36) {
       this.sharp = true;
@@ -1844,6 +1858,7 @@ export class Game {
     this.quicksand = [];
     this.sinkT = 0;
     this.sharp = false;
+    this.dienDien = [];
     this.hammock = null;
     this.haystacks = [];
     this.liftNets = [];
@@ -2134,6 +2149,16 @@ export class Game {
         const ty = delta.village.y + Math.sin(a) * (90 + k * 3);
         if (delta.depthAt(tx, ty) > 0 || delta.inHouse(tx, ty, 50)) continue;
         this.teller = { x: tx, y: ty };
+      }
+      for (let k = 0; k < 4000 && this.dienDien.length < 5; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 300 + Math.random() * 1200;
+        const x = delta.village.x + Math.cos(a) * r;
+        const y = delta.village.y + Math.sin(a) * r * 0.8;
+        const e = delta.elevationAt(x, y);
+        if (e < 0.5 || e > 0.56 || delta.inHouse(x, y, 130) || delta.inHouse(x, y + 120, 60) || delta.onPath(x, y, 20)) continue;
+        if (this.dienDien.some((q) => Math.hypot(q.x - x, q.y - y) < 300)) continue;
+        this.dienDien.push({ x, y, day: -1 });
       }
       for (let k = 0; k < 3000 && this.quicksand.length < 4; k++) {
         const x = 150 + Math.random() * (delta.worldW - 300);
@@ -11011,6 +11036,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dayCycle.isNight && this.figs.some((f) => f.day !== this.nightNumber && Math.hypot(f.x - this.player.x, f.y + 10 - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI SUNG', x: s.x, y: s.y };
+      } else if (!promptPoi && this.nightNumber >= 2 && !this.dayCycle.isNight && this.dienDien.some((q) => q.day !== this.nightNumber && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'HÁI BÔNG ĐIÊN ĐIỂN', x: s.x, y: s.y };
       } else if (!promptPoi && this.well && !this.sharp && !this.dayCycle.isNight && Math.hypot(this.well.x - 84 - this.player.x, this.well.y + 6 - this.player.y) < 36) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'MÀI DAO', x: s.x, y: s.y };
@@ -11659,6 +11687,36 @@ ${this.runSummary()}`,
         ctx.fillRect(X + 4, Y - 44 + bob - fl, 6, 8);
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.dienDien.length) {
+      this.camera.applyTransform(ctx);
+      const bloom = this.nightNumber >= 2;
+      for (const q of this.dienDien) {
+        if (!this.camera.isVisible(q.x, q.y, 50)) continue;
+        const x = Math.round(q.x / 2) * 2;
+        const y = Math.round(q.y / 2) * 2;
+        const sw = Math.round(Math.sin(this.runClock * 1.3 + q.x) * this.weather.wind * 2);
+        ctx.fillStyle = 'rgba(10, 8, 6, 0.3)';
+        ctx.fillRect(x - 18, y - 2, 36, 4);
+        ctx.fillStyle = '#4a3a1e';
+        ctx.fillRect(x - 1, y - 30, 2, 30);
+        ctx.fillRect(x - 10, y - 22, 10, 2);
+        ctx.fillRect(x, y - 26, 10, 2);
+        // feathery leaves
+        for (let k = 0; k < 7; k++) {
+          ctx.fillStyle = k % 2 ? '#4a7a2a' : '#5a8a32';
+          ctx.fillRect(x - 18 + k * 5 + sw, y - 34 + (k % 3) * 4, 6, 3);
+        }
+        if (bloom && q.day !== this.nightNumber) {
+          for (let k = 0; k < 6; k++) {
+            ctx.fillStyle = '#ffd820';
+            ctx.fillRect(x - 14 + k * 5 + sw, y - 38 + ((k * 7) % 4) * 3, 4, 4);
+            ctx.fillStyle = '#ffa810';
+            ctx.fillRect(x - 14 + k * 5 + sw, y - 36 + ((k * 7) % 4) * 3, 4, 2);
+          }
+        }
       }
       this.camera.restoreTransform(ctx);
     }
