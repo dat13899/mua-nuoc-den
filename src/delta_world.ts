@@ -587,15 +587,32 @@ export class DeltaWorld {
       return (0xff000000 | (bl << 16) | (g << 8) | r) >>> 0;
     };
 
+    // Distance to the nearest path, precomputed per virtual pixel (only near each segment), so painting
+    // stays one lookup per pixel however many roads and footpaths the village grew
+    const REACH = 40;
+    const pathD = new Float32Array(vw * vh).fill(1e9);
+    for (const s of this.layout.paths) {
+      const dx = s.x1 - s.x0;
+      const dy = s.y1 - s.y0;
+      const l2 = dx * dx + dy * dy || 1;
+      const x0 = Math.max(0, Math.floor((Math.min(s.x0, s.x1) - REACH) / 2));
+      const x1 = Math.min(vw - 1, Math.ceil((Math.max(s.x0, s.x1) + REACH) / 2));
+      const y0 = Math.max(0, Math.floor((Math.min(s.y0, s.y1) - REACH) / 2));
+      const y1 = Math.min(vh - 1, Math.ceil((Math.max(s.y0, s.y1) + REACH) / 2));
+      for (let py = y0; py <= y1; py++)
+        for (let px2 = x0; px2 <= x1; px2++) {
+          const x = px2 * 2;
+          const y = py * 2;
+          const t = Math.max(0, Math.min(1, ((x - s.x0) * dx + (y - s.y0) * dy) / l2));
+          const d = Math.hypot(x - (s.x0 + dx * t), y - (s.y0 + dy * t));
+          const i = py * vw + px2;
+          if (d < pathD[i]) pathD[i] = d;
+        }
+    }
     const segDist = (x: number, y: number) => {
-      let best = 1e9;
-      for (const s of this.layout.paths) {
-        const dx = s.x1 - s.x0;
-        const dy = s.y1 - s.y0;
-        const t = Math.max(0, Math.min(1, ((x - s.x0) * dx + (y - s.y0) * dy) / (dx * dx + dy * dy)));
-        best = Math.min(best, Math.hypot(x - (s.x0 + dx * t), y - (s.y0 + dy * t)));
-      }
-      return best;
+      const vx = Math.floor(x / 2);
+      const vy = Math.floor(y / 2);
+      return vx >= 0 && vy >= 0 && vx < vw && vy < vh ? pathD[vy * vw + vx] : 1e9;
     };
 
     for (let vy = Math.floor(horizonY / 2); vy < vh; vy++) {

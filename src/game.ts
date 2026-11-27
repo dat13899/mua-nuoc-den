@@ -1140,9 +1140,12 @@ export class Game {
         let px = delta.village.x + 200;
         let py = delta.village.y + 140;
         for (let i = 0; i < 400; i++) {
-          const x = delta.village.x + (Math.random() - 0.5) * 600;
-          const y = delta.village.y + (Math.random() - 0.5) * 400;
-          let ok = Math.hypot(x - delta.village.x, y - delta.village.y) > 170;
+          // on the ring round the square, clear of the campfire in its middle
+          const a = Math.random() * Math.PI * 2;
+          const rr = delta.village.r * (0.45 + Math.random() * 0.45);
+          const x = delta.village.x + Math.cos(a) * rr - 100;
+          const y = delta.village.y + Math.sin(a) * rr * 0.8 - 65;
+          let ok = Math.hypot(x + 100 - delta.village.x, y + 65 - (delta.village.y - 70)) > 260;
           for (let k = 0; k < 9 && ok; k++) if (delta.depthAt(x + (k % 3) * 100, y + Math.floor(k / 3) * 65) > 0) ok = false;
           for (let k = 0; k < 16 && ok; k++) if (delta.onPath(x + (k % 4) * 66, y + Math.floor(k / 4) * 44, 30) || delta.inHouse(x + (k % 4) * 66, y + Math.floor(k / 4) * 44, 40)) ok = false;
           if (ok && !delta.houses.some((h) => x + 200 > h.x - 30 && x < h.x + h.w + 30 && y + 130 > h.y - 170 && y < h.y + h.h + 40)) {
