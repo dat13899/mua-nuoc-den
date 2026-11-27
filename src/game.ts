@@ -52,6 +52,7 @@ import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
 import { Serpent } from './serpent';
 import { MaLai } from './malai';
+import { placeFlock, updateDucks, renderDuck, renderPen, inPen, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, MARKET_GOODS, type MarketBoat } from './market';
 import { placeSluices, updateSluices, renderSluice, type Sluice } from './sluice';
 import { placeTombs, renderTomb, type Tomb } from './tombs';
@@ -166,6 +167,9 @@ export class Game {
   private nomHeld = new Map<number, Zombie>();
   /** A rainbow after a daytime storm breaks: seconds left, and whether the last frame was stormy */
   private rainbowT = 0;
+  /** Vịt chạy đồng: a flock to herd into the pen by dusk */
+  private ducks: Duck[] = [];
+  private pen: Pen | null = null;
   private wasStormy = false;
   private puddleT = 0;
   /** Family tombs in the fields; tending one by day blesses the coming night */
@@ -546,6 +550,11 @@ export class Game {
       this.postVillageGuards();
       const omen = this.rollNightEvent();
       this.maybeSpawnSerpent();
+      if (this.pen) {
+        const pen = this.pen;
+        const out = this.ducks.filter((d) => !inPen(pen, d.x, d.y)).length;
+        if (out) this.particles.spawnFloatingText(`Còn ${out} con vịt ngoài đồng!`, this.player.x, this.player.y - 80, '#f0c080', 12);
+      }
       this.bellRung = false;
       this.offerVow();
       this.ui.showEventBanner(
@@ -588,6 +597,8 @@ export class Game {
     if (crossed(0.16) && this.market.length) {
       this.market = [];
     this.maLai = [];
+    this.ducks = [];
+    this.pen = null;
       this.particles.spawnFloatingText('Chợ nổi tan', this.player.x, this.player.y - 70, '#c8b890', 11);
     }
     if (crossed(0.75) && this.vow === 'DOT_DONG') this.burnTheFields();
@@ -613,6 +624,12 @@ export class Game {
       for (const pd of this.paddies) pd.harvested = false;
       this.resolve = 'NONE';
       this.wildlife.layEggs();
+      if (this.pen) {
+        const pen = this.pen;
+        const safe = this.ducks.filter((d) => inPen(pen, d.x, d.y));
+        for (const d of safe) this.wildlife.eggs.push({ x: d.x, y: d.y + 6 });
+        if (safe.length) this.particles.spawnFloatingText(`Chuồng vịt có ${safe.length} trứng`, pen.x + pen.w / 2, pen.y - 20, '#f0e8d8', 12);
+      }
       this.market = gatherMarket(delta.village, (x, y) => delta.depthAt(x, y) > 0.08, delta.worldW, delta.worldH);
       if (this.market.length) this.ui.showEventBanner('⛵ Tờ mờ sáng, ghe xuồng tụ về khúc sông gần làng: chợ nổi họp rồi! Coi cây bẹo mà mua.', 5000);
       this.dog.petToday = false;
@@ -1072,6 +1089,24 @@ export class Game {
       this.sluices = placeSluices(2, delta.worldW, delta.worldH, (x, y) => delta.elevationAt(x, y), (x, y) => delta.depthAt(x, y), (x, y) =>
         Math.hypot(x - delta.village.x, y - delta.village.y) < 300 || delta.houses.some((hs) => x > hs.x - 60 && x < hs.x + hs.w + 60 && y > hs.y - 60 && y < hs.y + hs.h + 60));
       delta.floodZones = this.sluices.map((s) => s.zone);
+      {
+        let px = delta.village.x + 200;
+        let py = delta.village.y + 140;
+        for (let i = 0; i < 400; i++) {
+          const x = delta.village.x + (Math.random() - 0.5) * 600;
+          const y = delta.village.y + (Math.random() - 0.5) * 400;
+          let ok = Math.hypot(x - delta.village.x, y - delta.village.y) > 170;
+          for (let k = 0; k < 9 && ok; k++) if (delta.depthAt(x + (k % 3) * 40, y + Math.floor(k / 3) * 30) > 0) ok = false;
+          if (ok && !delta.houses.some((h) => x + 100 > h.x - 30 && x < h.x + h.w + 30 && y + 70 > h.y - 30 && y < h.y + h.h + 30)) {
+            px = x;
+            py = y;
+            break;
+          }
+        }
+        this.pen = { x: Math.round(px / 2) * 2, y: Math.round(py / 2) * 2, w: 100, h: 70 };
+        const field = this.paddies[0] ? { x: this.paddies[0].x + this.paddies[0].w / 2, y: this.paddies[0].y + this.paddies[0].h + 50 } : { x: px + 300, y: py };
+        this.ducks = placeFlock(7, field.x, field.y);
+      }
       {
         const ch = this.chemistry;
         const cs = ch.cellSize;
@@ -3392,6 +3427,7 @@ export class Game {
     }
     this.updateMaDa(dt);
     this.updateHunger(dt);
+    if (this.pen && this.ducks.length) updateDucks(this.ducks, dt, this.player.x, this.player.y, this.pen, (x, y) => delta.depthAt(x, y) < 0.03, this.dayCycle.isNight);
     {
       const eggs = this.wildlife.eggs;
       for (let i = eggs.length - 1; i >= 0; i--) {
@@ -4228,6 +4264,7 @@ export class Game {
       let seekDir: { x: number; y: number };
       let crow: Trap | null = null;
       let hen: (typeof this.wildlife.hens)[number] | undefined;
+      let duck: Duck | undefined;
       if (scarecrows.length && z.type !== ZombieType.BOSS && distToPlayer > 90) {
         let bd = 300 * 300;
         for (const s of scarecrows) {
@@ -4248,6 +4285,14 @@ export class Game {
       } else if (hasLure && z.type !== ZombieType.BOSS && MathUtils.distance(z.x, z.y, lureX, lureY) < 520) {
         const dLure = MathUtils.distance(z.x, z.y, lureX, lureY) || 1;
         seekDir = { x: (lureX - z.x) / dLure, y: (lureY - z.y) / dLure };
+      } else if (this.dayCycle.isNight && distToPlayer > 160 && z.type !== ZombieType.BOSS && this.pen && (duck = this.ducks.find((d) => Math.abs(d.x - z.x) < 150 && Math.abs(d.y - z.y) < 150 && !inPen(this.pen!, d.x, d.y)))) {
+        const dd = Math.hypot(duck.x - z.x, duck.y - z.y) || 1;
+        seekDir = { x: (duck.x - z.x) / dd, y: (duck.y - z.y) / dd };
+        if (dd < 16) {
+          this.ducks.splice(this.ducks.indexOf(duck), 1);
+          z.stunTimer = Math.max(z.stunTimer, 3);
+          this.particles.spawnFloatingText('Mất một con vịt!', duck.x, duck.y - 30, '#ff9a7a', 11);
+        }
       } else if (this.dayCycle.isNight && distToPlayer > 160 && z.type !== ZombieType.BOSS && this.wildlife.hens.length && (hen = this.wildlife.hens.find((h) => Math.abs(h.x - z.x) < 150 && Math.abs(h.y - z.y) < 150))) {
         const dh = Math.hypot(hen.x - z.x, hen.y - z.y) || 1;
         seekDir = { x: (hen.x - z.x) / dh, y: (hen.y - z.y) / dh };
@@ -5202,6 +5247,7 @@ export class Game {
       for (const s of this.sluices) if (this.camera.isVisible(s.x, s.y, 80)) this.depthQueue.push(s.y, 26, s);
       for (const b of this.market) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 27, b);
       for (const m of this.maLai) if (this.camera.isVisible(m.x, m.y, 80)) this.depthQueue.push(m.y, 28, m);
+      for (const d of this.ducks) if (this.camera.isVisible(d.x, d.y, 30)) this.depthQueue.push(d.y, 29, d);
       const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
       const promptPaddy = !promptPoi && !this.dayCycle.isNight ? paddyAt(this.paddies, this.player.x, this.player.y) : null;
       const promptGear = !promptPoi ? this.gear.find((x) => Math.hypot(x.x - this.player.x, x.y - this.player.y) < 44) : undefined;
@@ -5321,6 +5367,9 @@ export class Game {
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
           break;
+        case 29:
+          renderDuck(ctx, item.ref as Duck, this.runClock, this.dayCycle.isNight);
+          break;
         case 28:
           (item.ref as MaLai).render(ctx, this.runClock);
           break;
@@ -5415,6 +5464,7 @@ export class Game {
         ctx.globalAlpha = 1;
       }
     }
+    if (this.pen) renderPen(ctx, this.pen, this.dayCycle.isNight);
     this.wildlife.renderPrints(ctx);
     for (const pd of this.paddies) {
       if (this.camera.isVisible(pd.x + pd.w / 2, pd.y + pd.h / 2, Math.max(pd.w, pd.h))) renderPaddy(ctx, pd, this.runClock, this.weather.wind, this.dayCycle.isNight);
