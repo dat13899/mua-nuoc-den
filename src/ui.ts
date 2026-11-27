@@ -780,6 +780,14 @@ export class UIController {
       <button type="button" data-mode="endless" class="on"><b>Sinh tồn vô tận</b><small>Kỷ lục ${meta.data.endlessBest} đêm</small></button>
       <button type="button" data-mode="story"><b>Theo chương</b><small>Ba đêm mỗi khúc sông</small></button>`;
     mapGrid.prepend(mode);
+    // the five longest endless runs, shown under the switch while endless is picked
+    const board = document.createElement('div');
+    board.className = 'endless-board';
+    const runs = meta.data.endlessRuns ?? [];
+    board.innerHTML = runs.length
+      ? `<b>Bảng sống sót</b>` + runs.map((r, i) => `<div><span>${i + 1}.</span><em>${r.nights} đêm</em><small>${r.kills} con · cấp ${r.level} · ${r.date}</small></div>`).join('')
+      : '<b>Bảng sống sót</b><small>Chưa có ván nào. Xuống ghe đi!</small>';
+    mode.after(board);
     const box = mode.querySelector('#endlessToggle') as HTMLInputElement;
     const setMode = (endless: boolean) => {
       box.checked = endless;

@@ -81,6 +81,7 @@ export class MetaManager {
           chapterUnlocked: parsed.chapterUnlocked ?? 1,
           gameCompleted: parsed.gameCompleted ?? false,
           endlessBest: parsed.endlessBest ?? 0,
+          endlessRuns: Array.isArray(parsed.endlessRuns) ? parsed.endlessRuns.slice(0, 5) : [],
           upgrades: Object.fromEntries(META_UPGRADE_DEFS.map((d) => [d.key, Math.min(d.maxRank, parsed.upgrades?.[d.key] ?? 0)])) as Record<MetaUpgradeKey, number>,
           settings: {
             shadowsEnabled: parsed.settings?.shadowsEnabled ?? DEFAULT_SETTINGS.shadowsEnabled,
@@ -109,6 +110,7 @@ export class MetaManager {
       chapterUnlocked: 1,
       gameCompleted: false,
       endlessBest: 0,
+      endlessRuns: [],
       upgrades: Object.fromEntries(META_UPGRADE_DEFS.map((d) => [d.key, 0])) as Record<MetaUpgradeKey, number>,
       settings: { ...DEFAULT_SETTINGS },
     };

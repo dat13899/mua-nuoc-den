@@ -481,6 +481,8 @@ export interface MetaSaveData {
   gameCompleted: boolean;
   /** Sinh tồn vô tận (Bến Đầu Nguồn): most nights survived */
   endlessBest: number;
+  /** The five longest endless runs */
+  endlessRuns: { nights: number; kills: number; level: number; date: string }[];
   upgrades: Record<MetaUpgradeKey, number>;
   settings: GameSettings;
 }

@@ -2249,3 +2249,10 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
 #mapCardsGrid.endless-on .arena-card { display: none !important; }
 #mapCardsGrid.endless-on .map-card-label[data-ch="1"] { grid-column: 1 / -1; }
 .endless-toggle { display: none; }
+
+.endless-board { grid-column: 1 / -1; display: none; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 12px; background: rgba(0, 0, 0, 0.3); color: #e8dcc0; font-size: 0.78rem; }
+#mapCardsGrid.endless-on .endless-board { display: flex; }
+.endless-board b { color: #f0b860; font-size: 0.8rem; margin-bottom: 2px; }
+.endless-board div { display: grid; grid-template-columns: 18px 64px 1fr; gap: 6px; align-items: baseline; }
+.endless-board em { font-style: normal; color: #ffd070; font-weight: 700; }
+.endless-board small { color: #8f8068; }

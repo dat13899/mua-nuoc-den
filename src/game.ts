@@ -2247,6 +2247,13 @@ export class Game {
       this.input.clearAll();
       this.sound.setMusicIntensity('OFF');
 
+      if (this.endless) {
+        const runs = this.meta.data.endlessRuns;
+        runs.push({ nights: this.nightNumber, kills: this.totalKills, level: this.character?.level ?? 1, date: new Date().toLocaleDateString('vi-VN') });
+        runs.sort((a, b) => b.nights - a.nights || b.kills - a.kills);
+        this.meta.data.endlessRuns = runs.slice(0, 5);
+        this.meta.save();
+      }
       const waveBonus = this.spawner.currentWave * 3 + (this.endless ? this.nightNumber * 12 + (this.character?.level ?? 1) * 4 : 0);
       const diffBonus = this.difficulty === 'NIGHTMARE' ? 1.75 : this.difficulty === 'HARDCORE' ? 1.35 : 1.0;
       const totalBio = Math.round((this.bioShardsEarnedRun + waveBonus) * diffBonus);
