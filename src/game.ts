@@ -290,6 +290,8 @@ export class Game {
   /** Rùa Vàng: the golden turtle surfaces in the river now and then by day */
   private turtle: { x: number; y: number; t: number } | null = null;
   private turtleDone = false;
+  /** Lotus patches in the bank shallows: seed pods to pick once a day */
+  private lotus: { x: number; y: number; day: number }[] = [];
   private lettersRead = 0;
   private static readonly LETTERS: [string, string][] = [
     ['Thư của má', 'Con ơi, nước lên nhanh quá. Má gửi theo con nước mấy dòng này, lỡ con có về thì nhớ: nồi cơm má để trên gác, chìa khóa cột dưới chân bàn thờ. Đừng lội ra sông lúc trời tối nghe con.'],
@@ -880,6 +882,7 @@ export class Game {
     this.frogs = [];
     this.turtle = null;
     this.turtleDone = false;
+    this.lotus = [];
     this.lettersRead = 0;
     this.procession = null;
     this.lucky = false;
@@ -1211,6 +1214,18 @@ export class Game {
         this.player.health = Math.min(this.player.maxHealth, this.player.health + 8);
         this.sound.playPickup();
         this.particles.spawnFloatingText('Hái một vốc sung chín: +20 bụng, +8 máu', fg.x, fg.y - 60, '#e8a0b0', 11);
+      }
+      return true;
+    }
+    const lo = this.lotus.find((l) => Math.hypot(l.x - this.player.x, l.y - this.player.y) < 70);
+    if (lo && !this.dayCycle.isNight) {
+      if (lo.day === this.nightNumber) this.particles.spawnFloatingText('Gương sen hái hết rồi, mai có tiếp', lo.x, lo.y - 40, '#c8b890', 11);
+      else {
+        lo.day = this.nightNumber;
+        this.eat(15);
+        this.fear = Math.max(0, this.fear - 20);
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Bẻ mấy gương sen, bóc hạt ăn: +15 bụng, nhẹ lòng', lo.x, lo.y - 40, '#f0b0c8', 11);
       }
       return true;
     }
@@ -1840,6 +1855,16 @@ export class Game {
         if (Math.hypot(cx - delta.village.x, cy - delta.village.y) < 900) continue;
         if (this.crocs.some((c) => Math.hypot(c.x - cx, c.y - cy) < 900)) continue;
         this.crocs.push(new Croc(cx, cy));
+      }
+      for (let k = 0; k < 4000 && this.lotus.length < 4; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 300 + Math.random() * 900;
+        const lx = delta.village.x + Math.cos(a) * r;
+        const ly = delta.village.y + Math.sin(a) * r * 0.8;
+        const dep = delta.depthAt(lx, ly);
+        if (dep < 0.015 || dep > 0.07) continue;
+        if (this.lotus.some((l) => Math.hypot(l.x - lx, l.y - ly) < 400)) continue;
+        this.lotus.push({ x: lx, y: ly, day: -1 });
       }
       for (let k = 0; k < 3000 && this.figs.length < 3; k++) {
         const a = Math.random() * Math.PI * 2;
@@ -11032,6 +11057,30 @@ export class Game {
         ctx.fillRect(X + 4, Y - 44 + bob - fl, 6, 8);
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.lotus.length) {
+      this.camera.applyTransform(ctx);
+      for (const l of this.lotus) {
+        if (!this.camera.isVisible(l.x, l.y, 70)) continue;
+        for (let k = 0; k < 9; k++) {
+          const x = Math.round((l.x + Math.cos(k * 2.4) * (12 + k * 5)) / 2) * 2;
+          const y = Math.round((l.y + Math.sin(k * 2.4) * (6 + k * 3)) / 2) * 2;
+          ctx.fillStyle = '#2a5a2a';
+          ctx.fillRect(x - 6, y - 2, 12, 6);
+          ctx.fillStyle = '#4a8a3a';
+          ctx.fillRect(x - 4, y - 2, 8, 2);
+          if (k % 3 === 0) {
+            ctx.fillStyle = '#3a6a2a';
+            ctx.fillRect(x, y - 14, 2, 12);
+            const ripe = l.day !== this.nightNumber;
+            ctx.fillStyle = ripe ? '#f0a0c0' : '#8a9a5a';
+            ctx.fillRect(x - 4, y - 20, 10, 6);
+            ctx.fillStyle = ripe ? '#ffd0e0' : '#aab07a';
+            ctx.fillRect(x - 2, y - 22, 6, 4);
+          }
+        }
       }
       this.camera.restoreTransform(ctx);
     }
