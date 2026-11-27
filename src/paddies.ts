@@ -13,6 +13,8 @@ export interface Paddy {
   plowed?: boolean;
   /** Stripped by the sparrows: no ripe bonus this harvest */
   pecked?: boolean;
+  /** Day the player last groped the mud for snakehead here */
+  fishDay?: number;
   seed: number;
 }
 

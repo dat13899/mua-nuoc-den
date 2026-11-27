@@ -3934,6 +3934,18 @@ ${this.runSummary()}`,
       this.bumpRequest('HARVEST');
       return true;
     }
+    // mò cá lóc: once the plot is cut, grope the mud along the dike for snakehead
+    if (pd && pd.harvested && pd.fishDay !== this.nightNumber) {
+      pd.fishDay = this.nightNumber;
+      const n = Math.random() < 0.55 ? 1 + Math.floor(Math.random() * 2) : 0;
+      p.grime.mud = Math.min(1, p.grime.mud + 0.3);
+      if (n) {
+        this.pantry.CA += n;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(`Mò được ${n} con cá lóc dưới bùn ruộng, đem về nướng trui`, p.x, p.y - 50, '#c8e0a0', 11);
+      } else this.particles.spawnFloatingText('Mò cả buổi, cá lóc trơn tuột mất', p.x, p.y - 50, '#c8b890', 11);
+      return true;
+    }
     const gr = this.gear.find((x) => Math.hypot(x.x - p.x, x.y - p.y) < 44);
     if (gr) {
       if (gr.kind === 'LO') {
@@ -10571,6 +10583,9 @@ ${this.runSummary()}`,
       } else if (promptPaddy && !promptPaddy.burnt && !promptPaddy.harvested) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'GẶT LÚA', x: s.x, y: s.y };
+      } else if (promptPaddy && promptPaddy.harvested && promptPaddy.fishDay !== this.nightNumber) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'MÒ CÁ LÓC', x: s.x, y: s.y };
       } else if (promptGear) {
         const s = this.camera.worldToScreen(promptGear.x, promptGear.y - 70);
         this.promptScreen = { label: promptGear.kind === 'LO' ? (promptGear.submerged ? 'LỜ CÁ (đợi nước ròng)' : 'DỠ LỜ') : promptGear.bite < 0 ? 'GIẬT CẦN!' : 'CẦN CÂU CẮM', x: s.x, y: s.y };
