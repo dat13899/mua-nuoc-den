@@ -269,6 +269,8 @@ export class Game {
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
   private mynaCd = 0;
+  /** Day the player last dropped in on the neighbours (once a day) */
+  private visitDay = -1;
   /** Shots fired since the last dawn: the spent brass is swept up and sold to the ve chai woman */
   private casings = 0;
   /** Lân tinh: a glowing chip of rotten mangrove wood; a faint cold light that calms you without giving you away */
@@ -1984,6 +1986,7 @@ export class Game {
     this.dienDien = [];
     this.graves = [];
     this.kiln = null;
+    this.visitDay = -1;
     this.casings = 0;
     this.foxT = 0;
     this.banPicked.clear();
@@ -4261,6 +4264,27 @@ ${this.runSummary()}`,
       return true;
     }
     const door = this.nearDoor();
+    // ghé nhà hàng xóm: by daylight, when someone is home, drop in once a day for a bite or a gift
+    const di = door ? this.doors.indexOf(door) : -1;
+    if (door && !this.dayCycle.isNight && this.visitDay !== this.nightNumber && this.people.some((v) => v.house === di && v.state === 'HOME')) {
+      this.visitDay = this.nightNumber;
+      const r = Math.random();
+      if (r < 0.4) {
+        this.eat(20);
+        this.particles.spawnFloatingText('Ghé chơi, chủ nhà dọn chén cơm với cá kho mời ăn: +20 bụng', door.x, door.y - 70, '#f0e0b0', 11);
+      } else if (r < 0.7) {
+        this.player.cash += 8;
+        this.particles.spawnFloatingText('Bà chủ nhà dúi cho mấy đồng mua thuốc lá: +$8', door.x, door.y - 70, '#f0e0b0', 11);
+      } else if (r < 0.85) {
+        this.village.res.DUA++;
+        this.particles.spawnFloatingText('Ông chủ nhà cho trái dừa xiêm: +1 dừa', door.x, door.y - 70, '#f0e0b0', 11);
+      } else {
+        this.fear = 0;
+        this.particles.spawnFloatingText('Ngồi uống ly trà, nghe kể chuyện xưa: lòng nhẹ tênh', door.x, door.y - 70, '#f0e0b0', 11);
+      }
+      this.sound.playPickup();
+      return true;
+    }
     if (door && door.hp < 20) {
       if (this.village.res.TRE < 1) {
         this.particles.spawnFloatingText('Chèn cửa cần 1 tre', p.x, p.y - 40, '#f87171', 12);
