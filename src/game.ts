@@ -268,6 +268,8 @@ export class Game {
   private liquorT = 0;
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
+  /** Lu hứng nước mưa beside the well: fills in the rain, a cool drink at noon */
+  private rainJar: { x: number; y: number; fill: number } | null = null;
   /** A softshell turtle nest on the bared mud at low tide: dig the eggs before the water comes back */
   private turtleNest: { x: number; y: number } | null = null;
   /** Mưa đá: some storms carry hail that pelts anyone out in the open */
@@ -925,6 +927,7 @@ export class Game {
     // the golden turtle: once a run, maybe, around mid-morning
     if (crossed(0.22) && Math.random() < 0.6) {
       this.turtleNest = null;
+    this.rainJar = null;
       for (let k = 0; k < 400; k++) {
         const x = delta.village.x + (Math.random() - 0.5) * 2400;
         const y = delta.village.y + (Math.random() - 0.5) * 1800;
@@ -1254,6 +1257,18 @@ export class Game {
         this.player.health = Math.min(this.player.maxHealth, this.player.health + 8);
         this.sound.playPickup();
         this.particles.spawnFloatingText('Hái một vốc sung chín: +20 bụng, +8 máu', fg.x, fg.y - 60, '#e8a0b0', 11);
+      }
+      return true;
+    }
+    const rj = this.rainJar;
+    if (rj && Math.hypot(rj.x - this.player.x, rj.y - this.player.y) < 40) {
+      if (rj.fill < 0.25) this.particles.spawnFloatingText('Lu cạn, đợi trời mưa xuống', rj.x, rj.y - 50, '#c8d8e8', 11);
+      else {
+        rj.fill -= 0.25;
+        this.heat = 0;
+        this.player.health = Math.min(this.player.maxHealth, this.player.health + 10);
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Múc gáo nước mưa mát rượi: hết nóng, +10 máu', rj.x, rj.y - 50, '#a0d8ff', 11);
       }
       return true;
     }
@@ -1969,6 +1984,7 @@ export class Game {
         if (delta.depthAt(wx, wy) > 0 || delta.inHouse(wx, wy, 50)) continue;
         this.well = { x: wx, y: wy, cd: 0 };
       }
+      if (this.well) this.rainJar = { x: this.well.x + 56, y: this.well.y + 6, fill: 0.5 };
       for (let k = 0; k < 60 && !this.militia; k++) {
         const a = k * 0.9 + 0.4;
         const mx = delta.village.x + Math.cos(a) * (90 + k * 3);
@@ -8820,6 +8836,7 @@ ${this.runSummary()}`,
     }
     // rắn nước: wading through a hyacinth raft can stir up a snake
     this.snakeCd = Math.max(0, this.snakeCd - dt);
+    if (this.rainJar) this.rainJar.fill = Math.min(1, this.rainJar.fill + dt * this.weather.intensity / 40);
     if (this.snakeCd <= 0 && this.player.wadeDepth > 0 && !this.player.isDead && hy.length && this.wildlife.tangled(this.player.x, this.player.y)) {
       this.snakeCd = 25;
       const px = this.player.x;
@@ -10667,6 +10684,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dayCycle.isNight && this.figs.some((f) => f.day !== this.nightNumber && Math.hypot(f.x - this.player.x, f.y + 10 - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI SUNG', x: s.x, y: s.y };
+      } else if (!promptPoi && this.rainJar && Math.hypot(this.rainJar.x - this.player.x, this.rainJar.y - this.player.y) < 40) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: this.rainJar.fill >= 0.25 ? 'MÚC NƯỚC MƯA' : 'LU CẠN', x: s.x, y: s.y };
       } else if (!promptPoi && this.turtleNest && Math.hypot(this.turtleNest.x - this.player.x, this.turtleNest.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'BỚI TRỨNG RÙA', x: s.x, y: s.y };
@@ -11282,6 +11302,34 @@ ${this.runSummary()}`,
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
       }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.rainJar && this.camera.isVisible(this.rainJar.x, this.rainJar.y, 60)) {
+      const rj = this.rainJar;
+      this.camera.applyTransform(ctx);
+      const x = Math.round(rj.x / 2) * 2;
+      const y = Math.round(rj.y / 2) * 2;
+      ctx.fillStyle = 'rgba(10, 8, 6, 0.4)';
+      ctx.fillRect(x - 14, y - 2, 28, 6);
+      ctx.fillStyle = '#2a1a10';
+      ctx.fillRect(x - 14, y - 30, 28, 30);
+      ctx.fillStyle = '#7a4a2a';
+      ctx.fillRect(x - 12, y - 28, 24, 26);
+      ctx.fillStyle = '#9a6a3a';
+      ctx.fillRect(x - 12, y - 28, 6, 24);
+      ctx.fillStyle = '#3a2416';
+      ctx.fillRect(x - 10, y - 34, 20, 6);
+      const lv = Math.round(rj.fill * 3);
+      ctx.fillStyle = lv > 0 ? '#3a6a8a' : '#2a1a10';
+      ctx.fillRect(x - 8, y - 32, 16, 2);
+      if (lv > 1) {
+        ctx.fillStyle = '#7ab0d0';
+        ctx.fillRect(x - 6, y - 32, 6, 2);
+      }
+      // a coconut-shell dipper on the lid
+      ctx.fillStyle = '#5a3a1a';
+      ctx.fillRect(x + 4, y - 36, 8, 4);
+      ctx.fillRect(x + 10, y - 40, 2, 6);
       this.camera.restoreTransform(ctx);
     }
     if (this.turtleNest && this.camera.isVisible(this.turtleNest.x, this.turtleNest.y, 80)) {
