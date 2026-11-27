@@ -147,6 +147,21 @@ export class SoundManager {
     this.thump(t, 90, 40, 0.25, 0.3);
   }
 
+  /** A rooster's crow: four rising-falling squawks */
+  playCrow() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const notes: [number, number, number][] = [[620, 760, 0.12], [700, 900, 0.12], [900, 1100, 0.32], [1000, 640, 0.45]];
+    let at = t;
+    for (const [f0, f1, d] of notes) {
+      this.thump(at, f0, f1, d, 0.08, 'sawtooth');
+      this.thump(at, f0 * 2, f1 * 2, d, 0.025, 'square');
+      at += d * 0.9;
+    }
+  }
+
   /** A buffalo's low moo */
   playMoo() {
     if (this.isMuted) return;

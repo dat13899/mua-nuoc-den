@@ -757,6 +757,12 @@ export class Game {
       this.ui.showEventBanner('☄️ Mưa sao băng! Đá trời rơi rào rào, coi vòng đỏ mà né. Sáng ra nhặt sắt trời.', 5000);
     }
     if (crossed(0.95)) this.skyStones = [];
+    // gà gáy: while a hen-house still has its birds, the rooster calls the dawn a little early
+    if (crossed(0.9) && this.wildlife.hens.length > 0) {
+      this.sound.playCrow();
+      this.dayCycle.time01 = Math.min(0.949, this.dayCycle.time01 + 0.025);
+      this.particles.spawnFloatingText('Ò ó o...! Gà gáy, trời sắp sáng rồi', this.player.x, this.player.y - 90, '#ffe0a0', 12);
+    }
     if (crossed(0.64) && this.nightNumber >= 2) this.spawnMaXo();
     if (crossed(0.95)) this.maXo = [];
     if (crossed(0.7) && this.nightNumber >= 3 && Math.random() < 0.6) this.spawnBlackBoat();
