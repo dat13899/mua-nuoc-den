@@ -23,13 +23,16 @@ export function placePaddies(
 ): Paddy[] {
   const out: Paddy[] = [];
   for (let i = 0; i < 6000 && out.length < count; i++) {
-    const w = 120 + Math.floor(Math.random() * 4) * 20;
-    const h = 80 + Math.floor(Math.random() * 3) * 16;
+    // a real field: several times a person's height on each side
+    // shrink the ask as tries run out, so crowded maps still get fields
+    const k = i < 2000 ? 1 : i < 4000 ? 0.8 : 0.62;
+    const w = snap((200 + Math.floor(Math.random() * 7) * 20) * k);
+    const h = snap((130 + Math.floor(Math.random() * 5) * 16) * k);
     const x = snap(140 + Math.random() * (W - 280 - w));
     const y = snap(240 + Math.random() * (H - 360 - h));
     // Flat, dry high ground only: all four corners and the middle in the same band
     const pts = [elevAt(x, y), elevAt(x + w, y), elevAt(x, y + h), elevAt(x + w, y + h), elevAt(x + w / 2, y + h / 2)];
-    if (pts.some((e) => e < 0.56 || e > 0.85) || Math.max(...pts) - Math.min(...pts) > 0.12) continue;
+    if (pts.some((e) => e < 0.56 || e > 0.85) || Math.max(...pts) - Math.min(...pts) > 0.18) continue;
     if (blocked(x, y, w, h)) continue;
     if (out.some((p) => x < p.x + p.w + 40 && x + w + 40 > p.x && y < p.y + p.h + 40 && y + h + 40 > p.y)) continue;
     out.push({ x, y, w, h, burnt: false, harvested: false, seed: Math.random() * 100 });
@@ -47,44 +50,78 @@ export function renderPaddy(ctx: CanvasRenderingContext2D, p: Paddy, time: numbe
     ctx.fillStyle = c;
     ctx.fillRect(x, y, w, h);
   };
-  // Water in the plot, with a sky sheen along the top edge
-  r(p.burnt ? '#2a2a22' : night ? '#24343a' : '#5a7e74', p.x, p.y, p.w, p.h);
-  if (!p.burnt) r(night ? '#34484e' : '#8ab0a4', p.x + 4, p.y + 4, p.w - 8, 2);
-  // Rice in clumps of two or three stalks; they lean with the wind and ripple in a wave across the plot
-  for (let row = 0; row < p.h - 6; row += 6) {
-    for (let col = 0; col < p.w - 6; col += 6) {
-      const x = p.x + 4 + col + (row % 12 ? 2 : 0);
-      const y = p.y + 8 + row;
-      const hsh = ((col * 7 + row * 13 + Math.round(p.seed)) % 5) * 2;
+  const hsh = (n: number) => {
+    const v = Math.sin(n * 12.9898 + p.seed * 78.233) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  // inner dikes split a big field into smaller plots, as farmers do
+  const splitX = p.w >= 240 ? snap(p.x + p.w * (0.42 + hsh(1) * 0.16)) : 0;
+  const splitY = p.h >= 160 ? snap(p.y + p.h * (0.42 + hsh(2) * 0.16)) : 0;
+  const onDike = (x: number, y: number) => (splitX && Math.abs(x - splitX) < 6) || (splitY && Math.abs(y - splitY) < 6);
+
+  // Standing water: darker in the deep middle, a band of reflected sky and a few glints
+  r(p.burnt ? '#2a2a22' : night ? '#22323a' : '#4e7470', p.x, p.y, p.w, p.h);
+  if (!p.burnt) {
+    r(night ? '#2c3e46' : '#6a948a', p.x + 2, p.y + 2, p.w - 4, 6);
+    r(night ? '#34484e' : '#9cc0b4', p.x + 4, p.y + 4, p.w - 8, 2);
+    for (let i = 0; i < p.w / 24; i++) {
+      const gx = snap(p.x + 6 + hsh(10 + i) * (p.w - 16));
+      const gy = snap(p.y + 10 + hsh(30 + i) * (p.h - 20));
+      const tw = Math.sin(time * 2 + i) > 0.3 ? 6 : 4;
+      r(night ? '#3e545c' : '#b4d4c8', gx, gy, tw, 2);
+    }
+  }
+  // Rice transplanted in straight rows: three-stalk clumps that lean with the wind in a travelling wave
+  const stem = night ? '#1c361c' : '#3a742a';
+  const stem2 = night ? '#22401f' : '#4e8a34';
+  for (let row = 10; row < p.h - 6; row += 8) {
+    for (let col = 6; col < p.w - 6; col += 8) {
+      const x = p.x + col;
+      const y = p.y + row;
+      if (onDike(x, y)) continue;
+      const k = hsh(col * 0.37 + row * 1.31);
       if (p.burnt) {
-        if (hsh < 6) r('#120e0a', x, y - 2, 2, 2);
+        if (k < 0.6) r('#120e0a', x, y - 2, 2, 2);
         continue;
       }
       const lean = Math.round(Math.sin(time * 1.6 - col * 0.05 + row * 0.02 + p.seed) * (1 + wind * 2));
-      const tall = p.harvested ? 2 : 6 + (hsh % 4);
-      const stem = night ? '#1e3a1e' : '#3e7a2e';
-      const tip = night ? '#2e4e24' : hsh > 4 ? '#9ac85a' : '#6aaa3e';
-      r(stem, x, y - tall + 2, 2, tall);
-      if (hsh > 2) r(stem, x + 2, y - tall + 4, 2, tall - 2);
+      const tall = p.harvested ? 2 : 8 + Math.floor(k * 3) * 2;
+      // a dark ring of water around the clump base
+      r(night ? '#1a2a2e' : '#3e605a', x - 2, y, 6, 2);
+      r(stem, x - 2, y - tall + 4, 2, tall - 4);
+      r(stem2, x, y - tall + 2, 2, tall - 2);
+      r(stem, x + 2, y - tall + 4, 2, tall - 4);
       if (!p.harvested) {
+        const tip = night ? '#2e4e24' : k > 0.5 ? '#a8d060' : '#78b448';
+        r(tip, x - 2 + lean * 2, y - tall + 2, 2, 2);
         r(tip, x + lean * 2, y - tall, 2, 2);
-        if (hsh > 2) r(tip, x + 2 + lean * 2, y - tall + 2, 2, 2);
-        if (hsh === 8) r(night ? '#5a5a2a' : '#e0c868', x + lean * 2, y - tall - 2, 2, 2); // ripening heads
+        r(tip, x + 2 + lean * 2, y - tall + 2, 2, 2);
+        if (k > 0.82) r(night ? '#5a5a2a' : '#e8d070', x + lean * 2, y - tall - 2, 2, 2); // ripening heads
       }
     }
   }
-  // Raised earth dike all round: lit top, shaded outer face
+  // Dikes: packed earth with a lit crest, a shaded face and grass growing along the top
   const dk = night ? '#3a2e1e' : '#8a6a42';
   const lit = night ? '#4a3e2a' : '#b8935a';
   const sh = night ? '#241c12' : '#5a4228';
-  r(dk, p.x - 4, p.y - 4, p.w + 8, 4);
-  r(lit, p.x - 4, p.y - 6, p.w + 8, 2);
-  r(dk, p.x - 4, p.y + p.h, p.w + 8, 4);
-  r(lit, p.x - 4, p.y + p.h - 2, p.w + 8, 2);
-  r(sh, p.x - 4, p.y + p.h + 4, p.w + 8, 2);
-  r(dk, p.x - 4, p.y - 4, 4, p.h + 8);
-  r(dk, p.x + p.w, p.y - 4, 4, p.h + 8);
-  r(lit, p.x - 4, p.y - 4, 2, p.h + 8);
+  const gr = night ? '#2a3a1e' : '#5e8a34';
+  const dike = (x: number, y: number, w: number, h: number) => {
+    r(dk, x, y, w, h);
+    r(lit, x, y, w, 2);
+    r(sh, x, y + h - 2, w, 2);
+    for (let i = 0; i < (w + h) / 6; i++) {
+      const tx = snap(x + hsh(50 + i + x) * Math.max(2, w - 2));
+      const ty = snap(y + hsh(70 + i + y) * Math.max(2, h - 4));
+      r(gr, tx, ty - 2, 2, 4);
+    }
+  };
+  if (splitX) dike(splitX - 4, p.y, 8, p.h);
+  if (splitY) dike(p.x, splitY - 4, p.w, 8);
+  dike(p.x - 8, p.y - 8, p.w + 16, 8);
+  dike(p.x - 8, p.y + p.h, p.w + 16, 10);
+  dike(p.x - 8, p.y - 8, 8, p.h + 16);
+  dike(p.x + p.w, p.y - 8, 8, p.h + 16);
+  r(sh, p.x - 8, p.y + p.h + 10, p.w + 16, 2);
   // A gap in the dike where water is let in
-  r(p.burnt ? '#2a2a22' : '#5a7e74', p.x + Math.round(p.w / 2 / 2) * 2, p.y + p.h, 8, 4);
+  r(p.burnt ? '#2a2a22' : night ? '#22323a' : '#4e7470', p.x + snap(p.w / 2), p.y + p.h, 10, 10);
 }

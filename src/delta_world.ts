@@ -455,7 +455,8 @@ export class DeltaWorld {
     const blocked = (x: number, y: number) => {
       const L = this.layout;
       for (const h of this.houses) if (x > h.x - 50 && x < h.x + h.w + 50 && y > h.y - 70 && y < h.y + h.h + 40) return true;
-      for (const b of L.boardwalks) if (x > b.x - 30 && x < b.x + b.w + 30 && y > b.y - 30 && y < b.y + b.h + 30) return true;
+      // canopies are wide and trees south of a bridge are drawn over it, so keep well clear
+      for (const b of L.boardwalks) if (x > b.x - 70 && x < b.x + b.w + 70 && y > b.y - 50 && y < b.y + b.h + 130) return true;
       if (this.onPath(x, y, 34)) return true;
       for (const poi of this.pois) if (Math.hypot(poi.x - x, poi.y - y) < 60) return true;
       return Math.hypot(x - L.village.x, y - L.village.y) < L.village.r * 0.6;

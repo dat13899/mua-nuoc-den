@@ -1626,6 +1626,14 @@ export class Game {
     // Anh Tư Ghe grew up on the river: wading doesn't slow him
     else if (pDepth > 0 && this.player.operator.id === 'VANGUARD') this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.95);
     this.player.rooted = this.maDa > 0;
+    // Wading through a flooded rice field: shin-deep mud slows you and soaks your feet
+    if (!this.player.inSkiff && this.paddies.length) {
+      const pd = paddyAt(this.paddies, this.player.x, this.player.y);
+      if (pd && !pd.burnt) {
+        this.player.speedMultiplier = Math.min(this.player.speedMultiplier, 0.62);
+        this.player.wadeDepth = Math.max(this.player.wadeDepth, 5);
+      }
+    }
     if (this.terrain.delta) this.updateGrime(dt, pDepth);
     // Chapter 3: the black water burns at night
     if (this.terrain.delta?.layout.blackWaterHurts && this.dayCycle.isNight && pDepth > 0.02 && !this.player.inSkiff) {
