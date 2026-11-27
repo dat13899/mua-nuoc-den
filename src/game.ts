@@ -466,8 +466,8 @@ export class Game {
   private stormWarned = false;
   /** Lễ hội: one festival day each run (the morning after night festivalNight) */
   private festivalNight = 1;
-  private festival: 'NONE' | 'RAM' | 'GIO' | 'CHO_HOA' | 'TRUNG_THU' = 'NONE';
-  private festivalKind: 'RAM' | 'GIO' | 'CHO_HOA' | 'TRUNG_THU' = 'RAM';
+  private festival: 'NONE' | 'RAM' | 'GIO' | 'CHO_HOA' | 'TRUNG_THU' | 'TET' = 'NONE';
+  private festivalKind: 'RAM' | 'GIO' | 'CHO_HOA' | 'TRUNG_THU' | 'TET' = 'RAM';
   /** The people of the village and the doors they shut at night */
   private people: Villager[] = [];
   private doors: Door[] = [];
@@ -2014,7 +2014,7 @@ export class Game {
     this.people = [];
     this.doors = [];
     this.festivalNight = 1 + Math.floor(Math.random() * 2);
-    this.festivalKind = (['RAM', 'GIO', 'CHO_HOA', 'TRUNG_THU'] as const)[Math.floor(Math.random() * 4)];
+    this.festivalKind = (['RAM', 'GIO', 'CHO_HOA', 'TRUNG_THU', 'TET'] as const)[Math.floor(Math.random() * 5)];
     this.festival = 'NONE';
     this.floodChecked = 0;
     this.floodedHouses.clear();
@@ -5708,7 +5708,7 @@ ${this.runSummary()}`,
   }
 
   /** A festival day: each one bends the rules until the next dawn */
-  private startFestival(kind: 'RAM' | 'GIO' | 'CHO_HOA' | 'TRUNG_THU') {
+  private startFestival(kind: 'RAM' | 'GIO' | 'CHO_HOA' | 'TRUNG_THU' | 'TET') {
     const d = this.terrain.delta;
     if (!d) return;
     this.festival = kind;
@@ -5724,6 +5724,14 @@ ${this.runSummary()}`,
       this.player.cash += 20;
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 20);
       this.ui.showEventBanner('🍲 Nhà bên có đám giỗ, mời cả xóm ăn. No bụng, được lì xì $20. Tối nay chắc lắm khách lạ ghé...', 5500);
+    } else if (kind === 'TET') {
+      // Tết: bánh tét from every kitchen, lì xì in red envelopes, and firecrackers that keep the drowned back at dusk
+      this.pantry.GAO += 4;
+      this.eat(50);
+      this.player.cash += 40;
+      this.blessedNight = this.nightNumber + 1;
+      this.lucky = true;
+      this.ui.showEventBanner('🧧 Tết tới! Nhà nào cũng gói bánh tét, cho bạn 4 đòn bánh, lì xì $40. Pháo nổ đì đùng, cả ngày hên, tối nay bớt sợ.', 6000);
     } else if (kind === 'TRUNG_THU') {
       // Trung Thu: mooncakes for everyone, and tonight the children carry star lanterns round the square
       this.eat(40);
