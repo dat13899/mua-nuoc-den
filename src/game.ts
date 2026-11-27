@@ -55,6 +55,7 @@ import { MaLai } from './malai';
 import { MaTroi } from './matroi';
 import { Narrator } from './narrator';
 import { TallGrass, type Clump } from './grass';
+import { HoMay } from './homay';
 import { renderBanyan, BANYAN_REACH, type Banyan } from './banyan';
 import { placeVillagers, updateVillagers, type Villager, type Door, type Job } from './villagers';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
@@ -208,6 +209,8 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Rắn hổ mây: the giant snake of full-moon nights */
+  private hoMay: HoMay | null = null;
   /** Xác ghe đắm: wrecks on the river slope, bared only at the lowest ebb */
   private wrecks: { x: number; y: number; e: number; looted: boolean; seed: number }[] = [];
   /** Night critters on the mud flats: ba khía crabs and eels to catch by hand */
@@ -632,6 +635,12 @@ export class Game {
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
     if (crossed(0.74) && this.festival === 'GIO' && !this.stranger) this.spawnStranger();
     if (crossed(0.58)) this.spawnMaTroi();
+    if (crossed(0.62) && !this.hoMay && (this.festival === 'RAM' || (this.nightNumber >= 2 && Math.random() < 0.35))) {
+      const a = Math.random() * Math.PI * 2;
+      this.hoMay = new HoMay(this.player.x + Math.cos(a) * 700, this.player.y + Math.sin(a) * 500);
+      this.sound.playBossRoar();
+      this.ui.showEventBanner('🐍 Trăng sáng vằng vặc... cỏ ngoài đồng rạp xuống từng đường dài. Rắn hổ mây ra mồi!', 5500);
+    }
     if (crossed(0.7) && this.nightNumber >= 1) {
       const n = this.nightNumber >= 2 ? 2 : 1;
       for (let i = 0; i < n; i++) {
@@ -669,6 +678,7 @@ export class Game {
     this.tallGrass = null;
     this.heat = 0;
     this.maNang = null;
+    this.hoMay = null;
     this.wrecks = [];
     this.critters = [];
     this.banyans = [];
@@ -710,6 +720,7 @@ export class Game {
       if (this.serpent && this.serpent.state !== 'DEAD') this.serpent = null;
       this.maLai = [];
       this.maTroi = [];
+      if (this.hoMay && !this.hoMay.dead) this.hoMay = null;
       this.stranger = null;
       this.village.regrow();
       for (const pd of this.paddies) pd.harvested = false;
@@ -4147,6 +4158,31 @@ export class Game {
     this.ui.showEventBanner(`⚓ Lục xác ghe đắm: +$${cash}. ${tales[w.seed % tales.length]}`, 6000);
   }
 
+  private updateHoMay(dt: number) {
+    const h = this.hoMay;
+    const d = this.terrain.delta;
+    if (!h || !d) return;
+    if (h.dead) {
+      if (h.hp > -9999) {
+        h.hp = -99999;
+        this.player.cash += 120;
+        this.player.armor = Math.min(this.player.maxArmor + 40, this.player.armor + 40);
+        this.player.maxArmor += 40;
+        this.sound.playAchievement();
+        this.ui.showEventBanner('🐍 Hạ được rắn hổ mây! Lột vảy làm áo giáp (+40 giáp) và bán da được $120.', 5500);
+        this.hoMay = null;
+      }
+      return;
+    }
+    const p = this.player;
+    if (h.update(dt, p.x, p.y, (x, y) => d.depthAt(x, y) < 0.06) && !p.isDead && !p.isDashing) {
+      if (p.takeDamage(22)) this.lastHitBy = 'rắn hổ mây';
+      this.fear = Math.min(100, this.fear + 12);
+      this.addShake(6, 0.25);
+      this.particles.spawnFloatingText('-22 RẮN HỔ MÂY ĐỚP', p.x, p.y - 40, '#ff6a5a', 13);
+    }
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -4648,6 +4684,7 @@ export class Game {
     this.updateMaTroi(dt);
     this.updateTorches(dt);
     this.updatePeople(dt);
+    this.updateHoMay(dt);
     this.updateCritters(dt);
     this.updateBanyans(dt);
     this.updateSong(dt);
@@ -5846,6 +5883,12 @@ export class Game {
           continue;
         }
       }
+      if (this.hoMay && !this.hoMay.dead && this.hoMay.hitBy(b.prevX, b.prevY, b.x, b.y, MathUtils.segmentIntersectsCircle)) {
+        b.isDead = true;
+        this.hoMay.hit(b.damage);
+        this.particles.spawnFloatingText(`-${Math.round(b.damage)}`, this.hoMay.x, this.hoMay.y - 30, '#e8e0c8', 10);
+        continue;
+      }
       if (this.stranger && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, this.stranger.x, this.stranger.y, 14)) {
         b.isDead = true;
         this.resolveStranger(true);
@@ -6612,6 +6655,7 @@ export class Game {
       for (const k of this.grassStanding) this.depthQueue.push(k.y, 30, k);
     }
     for (const b of this.banyans) if (this.camera.isVisible(b.x, b.y, 260)) this.depthQueue.push(b.y, 32, b);
+    if (this.hoMay && !this.hoMay.dead && this.camera.isVisible(this.hoMay.x, this.hoMay.y, 300)) this.depthQueue.push(this.hoMay.y, 33, this.hoMay);
     for (const v of this.people) {
       if (v.state === 'OUT' && this.camera.isVisible(v.x, v.y, 40)) this.depthQueue.push(v.y, 31, v);
     }
@@ -6683,6 +6727,9 @@ export class Game {
           break;
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
+          break;
+        case 33:
+          (item.ref as HoMay).render(ctx);
           break;
         case 32:
           renderBanyan(ctx, item.ref as Banyan, this.runClock, this.dayCycle.isNight);
