@@ -269,6 +269,8 @@ export class Game {
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
   private mynaCd = 0;
+  /** Lân tinh: a glowing chip of rotten mangrove wood; a faint cold light that calms you without giving you away */
+  private foxT = 0;
   /** Trái bần picked from each mangrove (by palm index): the day it was last stripped */
   private banPicked = new Map<number, number>();
   /** Nạn châu chấu: a locust swarm settling on a paddy; run out and drive it off before it strips the rice */
@@ -1980,6 +1982,7 @@ export class Game {
     this.dienDien = [];
     this.graves = [];
     this.kiln = null;
+    this.foxT = 0;
     this.banPicked.clear();
     this.locusts = null;
     this.snails = [];
@@ -4445,6 +4448,13 @@ ${this.runSummary()}`,
     if (spot) {
       this.fishing = { x: Math.round(spot.x / 2) * 2, y: Math.round(spot.y / 2) * 2, t: 0, biteAt: 2 + Math.random() * 4, bite: false };
       this.sound.playReload();
+      return true;
+    }
+    // Night by a mangrove: pry a chip of glowing rotten wood off the roots
+    if (this.dayCycle.isNight && this.foxT <= 0 && this.terrain.delta.palms.some((t) => t.kind === 'MANGROVE' && Math.abs(t.x - p.x) < 40 && Math.abs(t.y - p.y) < 30)) {
+      this.foxT = 60;
+      this.sound.playPickup();
+      this.particles.spawnFloatingText('Cạy miếng củi mục lân tinh dưới gốc bần: ánh xanh lạnh, đỡ sợ mà không lộ chỗ núp', p.x, p.y - 60, '#9af0c8', 11);
       return true;
     }
     // Night meadow, nothing else to do here: cup your hands and fill a jar with fireflies
@@ -9388,6 +9398,10 @@ ${this.runSummary()}`,
     }
     // rắn nước: wading through a hyacinth raft can stir up a snake
     this.snakeCd = Math.max(0, this.snakeCd - dt);
+    if (this.foxT > 0) {
+      this.foxT -= dt;
+      if (Math.random() < dt * 4) this.particles.particles.push({ x: this.player.x + (Math.random() - 0.5) * 10, y: this.player.y - 20, vx: 0, vy: -12, radius: 1.6, color: '#7af0b8', alpha: 0.8, decay: 1.4, isDead: false });
+    }
     if (this.locusts) {
       const lc = this.locusts;
       lc.t -= dt;
@@ -9603,6 +9617,7 @@ ${this.runSummary()}`,
       rate += Math.min(6, near * 1.5);
       if (this.nightEvent === 'SUONG' || this.nightEvent === 'KHONG_TRANG') rate += 1.5;
       if (this.nightEvent === 'TRANG_RAM') rate *= 0.5;
+      if (this.foxT > 0) rate *= 0.5;
       if (this.player.attachments.has('LAMP')) rate *= 0.5;
       if (this.blessedNight === this.nightNumber) rate *= 0.5;
       if (this.village.traps.some((t) => t.kind === 'CHUONG_GIO' && Math.hypot(t.x - p.x, t.y - p.y) < 220)) rate *= 0.5;
