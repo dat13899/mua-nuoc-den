@@ -8283,7 +8283,10 @@ export class Game {
       const p = this.player;
       const lit = this.jarT > 0 || this.player.attachments.has('LAMP') || this.isInLanternLight(p.x, p.y) || this.parallax.campfires.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < 190);
       // a singing kite nearby keeps them off as surely as light does
-      const kite = this.skyLanterns.length > 0 || this.village.traps.some((t) => t.kind === 'DIEU' && Math.hypot(t.x - p.x, t.y - p.y) < 600);
+      // two or more singing kites over the village keep the ma lai off the whole village
+      const kites = this.village.traps.filter((t) => t.kind === 'DIEU').length;
+      const vil = this.terrain.delta?.village;
+      const kite = this.skyLanterns.length > 0 || (kites >= 2 && !!vil && Math.hypot(vil.x - p.x, vil.y - p.y) < 1500) || this.village.traps.some((t) => t.kind === 'DIEU' && Math.hypot(t.x - p.x, t.y - p.y) < 600);
       const snag = (x: number, y: number) =>
         this.village.traps.some((t) => t.kind === 'CHONG' && Math.hypot(t.x - x, t.y - y) < 30) ||
         this.terrain.barricades.some((b) => b.bamboo && !b.isDestroyed && x > b.x - 10 && x < b.x + b.width + 10 && y > b.y - 10 && y < b.y + b.height + 10);
@@ -8323,6 +8326,8 @@ export class Game {
     this.updateShoal(dt);
     this.updateSparrows(dt);
     this.updateClamsAndBombs(dt);
+    // the kites' bamboo flutes hum over the village at night
+    if (this.dayCycle.isNight && this.village.traps.some((t) => t.kind === 'DIEU') && Math.random() < dt * 0.25) this.sound.playZither(Math.floor(Math.random() * 3));
     // after a downpour, frogs come out on the paddy dikes
     const raining = this.weather.intensity > 0.5;
     if (this.wasRaining && !raining && this.paddies.length) {
