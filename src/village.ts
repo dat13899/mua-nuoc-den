@@ -10,8 +10,8 @@ export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
 export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
 
-export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG';
-export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG'];
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG'];
 
 export interface Blueprint {
   name: string;
@@ -29,6 +29,7 @@ export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
   DEN: { name: 'Cột đèn', cost: { TRE: 1, DAU: 1 }, hint: 'Người Chìm sợ ánh sáng, đi chậm hẳn', wet: false },
   THAP: { name: 'Tháp súng', cost: { SAT: 3, TRE: 1 }, hint: 'Tự bắn suốt một khoảng đêm', wet: false },
   HOA_DANG: { name: 'Hoa đăng', cost: { DAU: 1, TRE: 1 }, hint: 'Thả xuống nước, trôi theo dòng soi sáng cả khúc sông', wet: true },
+  TO_ONG: { name: 'Thùng ong', cost: { TRE: 2, DUA: 1 }, hint: 'Nuôi ong mật: mỗi sáng thu mật hồi máu, no bụng. Ban đêm ong chích Người Chìm lảng vảng gần thùng', wet: false },
   CHUONG: { name: 'Chuông lon', cost: { TRE: 1, SAT: 1 }, hint: 'Dây giăng ngang lối có treo lon: vấp phải là leng keng, cả đám quanh đó khựng lại. Treo lại sau sáu giây', wet: false },
   NOM: { name: 'Nơm tre', cost: { TRE: 2 }, hint: 'Úp nhốt con đầu tiên bước vô, giữ chặt tám giây. Ba lần là bung', wet: true },
   CAU_KHI: { name: 'Cầu khỉ', cost: { TRE: 4 }, hint: 'Đứng ở mé bờ mà bắc: cây cầu tre tự tìm bờ bên kia gần nhất, qua sông không cần ghe', wet: true },
@@ -50,7 +51,7 @@ export interface ResNode {
 
 export interface Trap {
   id: number;
-  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG';
+  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG';
   x: number;
   y: number;
   /** Spikes: seconds of stabbing left. Net: drops left. Jar: seconds until it crumbles. */
@@ -342,6 +343,23 @@ export class Village {
         r('#e2cf96', -4 + sh, -48, 8, 2);
         r('#060606', -12, -54, 24, 4);
         r('#d8a050', -12, -54, Math.round((24 * t.life) / t.maxLife / 2) * 2, 4);
+        break;
+      }
+      case 'TO_ONG': {
+        // a wooden hive box on a stake under a little thatch roof, bees drifting round it
+        r('rgba(10, 8, 4, 0.35)', -14, -2, 28, 4);
+        r('#5a3a1e', -2, -20, 4, 20);
+        r('#3a2410', -14, -40, 28, 22);
+        r('#a87a40', -12, -38, 24, 18);
+        r('#c89a58', -12, -38, 24, 4);
+        r('#6a4a24', -12, -30, 24, 2);
+        r('#1a1008', -4, -24, 8, 2);
+        r('#c8a050', -18, -46, 36, 6);
+        r('#e2cf96', -16, -46, 32, 2);
+        for (let k = 0; k < 6; k++) {
+          const a = time * (3 + (k % 3)) + k * 1.1;
+          r(k % 2 ? '#1a1008' : '#e8c020', Math.round((Math.cos(a) * 20) / 2) * 2, Math.round((-30 + Math.sin(a * 1.3) * 14) / 2) * 2, 2, 2);
+        }
         break;
       }
       case 'CHUONG': {

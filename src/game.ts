@@ -778,6 +778,12 @@ export class Game {
       if (this.nightNumber === this.festivalNight) this.startFestival(this.festivalKind);
       this.councilPending = 2;
       this.writeDiary();
+      const hives = this.village.traps.filter((t) => t.kind === 'TO_ONG').length;
+      if (hives) {
+        this.eat(20 * hives);
+        this.player.health = Math.min(this.player.maxHealth, this.player.health + 15 * hives);
+        this.particles.spawnFloatingText(`Thu mật ${hives} thùng ong: +${15 * hives} máu, no bụng`, this.player.x, this.player.y - 104, '#f0c040', 11);
+      }
       let fish = 0;
       for (const t of this.village.traps) if (t.kind === 'AO_CA') {
         fish += t.fed ? 3 : 1;
@@ -3436,6 +3442,14 @@ export class Game {
           this.particles.spawnFloatingText(caught > 1 ? `TRÙM LƯỚI ${caught} CON!` : 'TRÙM LƯỚI!', t.x, t.y - 40, '#e8d07a', 13);
           // A net soaked in burning oil throws fire over the whole catch
           if (this.chemistry.sampleAt(t.x, t.y).onFire) this.chemistry.igniteAt(t.x, t.y, 80, 4);
+        }
+      } else if (t.kind === 'TO_ONG') {
+        if (!this.dayCycle.isNight) continue;
+        for (const z of this.zombieGrid.queryInto(t.x, t.y, 90, this.scratchTrap)) {
+          if (z.isDead || z.untargetable || z.emergeTimer > 0) continue;
+          z.trapSlow = Math.max(z.trapSlow, 0.5);
+          z.takeDamage(6 * dt);
+          if (z.isDead) this.onZombieKilled(z);
         }
       } else if (t.kind === 'CHUONG') {
         if (t.timer > 0) continue;
