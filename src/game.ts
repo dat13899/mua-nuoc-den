@@ -269,6 +269,8 @@ export class Game {
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
   private mynaCd = 0;
+  /** Lò than: a mud charcoal kiln; load 2 bamboo by day, rake out fuel (1 oil) at dawn */
+  private kiln: { x: number; y: number; loaded: boolean } | null = null;
   /** Mộ gió: a wooden marker for each villager the drowned took; incense there calms the coming night */
   private graves: { x: number; y: number; day: number }[] = [];
   /** Chuồng heo: feed the pig scraps once a day; after three feeds it sells at the market */
@@ -1310,6 +1312,18 @@ export class Game {
       }
       return true;
     }
+    const kl = this.kiln;
+    if (kl && !this.dayCycle.isNight && Math.hypot(kl.x - this.player.x, kl.y - this.player.y) < 60) {
+      if (kl.loaded) this.particles.spawnFloatingText('Lò đang hầm than, sáng mai mới cào', kl.x, kl.y - 60, '#c8b890', 11);
+      else if (this.village.res.TRE < 2) this.particles.spawnFloatingText('Hầm than cần 2 tre', kl.x, kl.y - 60, '#f87171', 11);
+      else {
+        this.village.res.TRE -= 2;
+        kl.loaded = true;
+        this.sound.playMinePlace();
+        this.particles.spawnFloatingText('Chất tre vô lò, trét bùn, nhóm lửa hầm than tới sáng', kl.x, kl.y - 60, '#e8c090', 11);
+      }
+      return true;
+    }
     const gv = !this.dayCycle.isNight ? this.graves.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40) : null;
     if (gv) {
       if (this.graves.some((q) => q.day === this.nightNumber)) this.particles.spawnFloatingText('Nhang đã thắp rồi, khói còn bay', gv.x, gv.y - 50, '#c8b890', 11);
@@ -1920,6 +1934,7 @@ export class Game {
     this.sharp = false;
     this.dienDien = [];
     this.graves = [];
+    this.kiln = null;
     this.sty = null;
     this.hammock = null;
     this.haystacks = [];
@@ -2243,42 +2258,57 @@ export class Game {
       }
       for (let k = 0; k < 4000 && this.liftNets.length < 2; k++) {
         const a = Math.random() * Math.PI * 2;
-        const r = 300 + Math.random() * 1500;
+        const r = 300 + Math.random() * 2400;
         const x = delta.village.x + Math.cos(a) * r;
         const y = delta.village.y + Math.sin(a) * r * 0.8;
-        if (delta.depthAt(x, y) > 0 || delta.elevationAt(x, y) < 0.52 || delta.inHouse(x, y, 60) || delta.onPath(x, y, 20)) continue;
-        const dir = delta.depthAt(x + 70, y) > 0.04 ? 1 : delta.depthAt(x - 70, y) > 0.04 ? -1 : 0;
+        if (x < 100 || y < 100 || x > delta.worldW - 100 || y > delta.worldH - 100) continue;
+        if (delta.depthAt(x, y) > 0 || delta.elevationAt(x, y) < 0.5 || delta.inHouse(x, y, 60) || delta.onPath(x, y, 20)) continue;
+        const dir = delta.depthAt(x + 70, y) > 0.025 ? 1 : delta.depthAt(x - 70, y) > 0.025 ? -1 : 0;
         if (!dir || this.liftNets.some((n) => Math.hypot(n.x - x, n.y - y) < 500)) continue;
-        if (delta.pois.some((q) => Math.hypot(q.x - x, q.y - y) < 260)) continue;
+        if (delta.pois.some((q) => Math.hypot(q.x - x, q.y - y) < 200)) continue;
         if (delta.layout.boardwalks.some((b) => x > b.x - 120 && x < b.x + b.w + 120 && y > b.y - 120 && y < b.y + b.h + 120)) continue;
         this.liftNets.push({ x, y, dir, down: false, t: 0 });
       }
-      const taken = [this.well, this.altar, this.ongDia, this.militia, this.dinh, this.teller, this.rainJar];
-      for (let k = 0; k < 120 && !this.hammock; k++) {
+      const taken: ({ x: number; y: number } | null)[] = [this.well, this.altar, this.ongDia, this.militia, this.dinh, this.teller, this.rainJar];
+      for (let k = 0; k < 300 && !this.hammock; k++) {
         const a = k * 1.7 + 4.1;
-        const hx = delta.village.x + Math.cos(a) * (140 + k * 4);
-        const hy = delta.village.y + Math.sin(a) * (100 + k * 3);
+        const hx = delta.village.x + Math.cos(a) * (140 + k * 2.5);
+        const hy = delta.village.y + Math.sin(a) * (100 + k * 1.8);
         if (delta.depthAt(hx, hy) > 0 || delta.inHouse(hx, hy, 130) || delta.inHouse(hx, hy + 120, 60) || delta.onPath(hx, hy, 20)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - hx, o.y - hy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - hx, o.y - hy) < 100)) continue;
         this.hammock = { x: hx, y: hy, day: -1 };
       }
       taken.push(this.hammock);
-      for (let k = 0; k < 160 && !this.sty; k++) {
+      for (let k = 0; k < 320 && !this.sty; k++) {
         const a = k * 2.9 + 0.3;
-        const sx = delta.village.x + Math.cos(a) * (160 + k * 4);
-        const sy = delta.village.y + Math.sin(a) * (110 + k * 3);
-        if (delta.depthAt(sx, sy) > 0 || delta.elevationAt(sx, sy) < 0.53 || delta.inHouse(sx, sy, 140) || delta.inHouse(sx, sy + 120, 70) || delta.onPath(sx, sy, 40)) continue;
+        const sx = delta.village.x + Math.cos(a) * (160 + k * 2.5);
+        const sy = delta.village.y + Math.sin(a) * (110 + k * 1.8);
+        if (delta.depthAt(sx, sy) > 0 || delta.elevationAt(sx, sy) < 0.53 || delta.inHouse(sx, sy, 130) || delta.inHouse(sx, sy + 120, 60) || delta.onPath(sx, sy, 30)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - sx, o.y - sy) < 170)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - sx, o.y - sy) < 100)) continue;
         if ([...this.figs, ...this.tombs].some((o) => Math.hypot(o.x - sx, o.y - sy) < 200)) continue;
         this.sty = { x: sx, y: sy, fed: 0, day: -1 };
       }
       taken.push(this.sty);
-      for (let k = 0; k < 120 && !this.cafe; k++) {
+      for (let k = 0; k < 320 && !this.kiln; k++) {
+        const a = k * 3.7 + 1.9;
+        const kx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
+        const ky = delta.village.y + Math.sin(a) * (120 + k * 1.8);
+        if (delta.depthAt(kx, ky) > 0 || delta.elevationAt(kx, ky) < 0.53 || delta.inHouse(kx, ky, 130) || delta.inHouse(kx, ky + 120, 60) || delta.onPath(kx, ky, 30)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - kx, o.y - ky) < 160)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - kx, o.y - ky) < 100)) continue;
+        if ([...this.figs, ...this.tombs].some((o) => Math.hypot(o.x - kx, o.y - ky) < 200)) continue;
+        this.kiln = { x: kx, y: ky, loaded: false };
+      }
+      taken.push(this.kiln);
+      for (let k = 0; k < 260 && !this.cafe; k++) {
         const a = k * 2.3 + 1.1;
-        const cx = delta.village.x + Math.cos(a) * (120 + k * 4);
-        const cy = delta.village.y + Math.sin(a) * (90 + k * 3);
+        const cx = delta.village.x + Math.cos(a) * (120 + k * 3);
+        const cy = delta.village.y + Math.sin(a) * (90 + k * 2.2);
         if (delta.depthAt(cx, cy) > 0 || delta.inHouse(cx, cy, 130) || delta.inHouse(cx, cy + 120, 60) || delta.onPath(cx, cy, 20)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - cx, o.y - cy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - cx, o.y - cy) < 100)) continue;
         if ([...this.figs, ...this.tombs, ...this.liftNets].some((o) => Math.hypot(o.x - cx, o.y - cy) < 200)) continue;
         this.cafe = { x: cx, y: cy, day: -1 };
       }
@@ -4981,6 +5011,11 @@ ${this.runSummary()}`,
 
   /** Dawn: the village patches up broken bamboo fences and chips in for every structure still standing */
   private dawnRebuild() {
+    if (this.kiln?.loaded) {
+      this.kiln.loaded = false;
+      this.village.res.DAU++;
+      this.particles.spawnFloatingText('Lò than nguội, cào ra một bao than: +1 dầu đốt', this.kiln.x, this.kiln.y - 60, '#c8c0b0', 11);
+    }
     // mắm cá linh: in the flood season spare fish in the pantry go into a jar of mắm that a market boat buys
     if (this.terrain.delta && this.nightNumber >= 2 && this.pantry.CA >= 4) {
       this.pantry.CA -= 3;
@@ -11169,6 +11204,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dayCycle.isNight && this.rauMuong.some((q) => q.day !== this.nightNumber && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI RAU MUỐNG', x: s.x, y: s.y };
+      } else if (!promptPoi && this.kiln && !this.dayCycle.isNight && Math.hypot(this.kiln.x - this.player.x, this.kiln.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: this.kiln.loaded ? 'LÒ ĐANG HẦM THAN' : 'HẦM THAN (2 tre)', x: s.x, y: s.y };
       } else if (!promptPoi && !this.dayCycle.isNight && this.graves.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.graves.some((q) => q.day === this.nightNumber) ? 'NHANG ĐÃ THẮP' : 'THẮP NHANG ($2)', x: s.x, y: s.y };
@@ -11823,6 +11861,38 @@ ${this.runSummary()}`,
         ctx.fillRect(X + 4, Y - 44 + bob - fl, 6, 8);
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.kiln && this.camera.isVisible(this.kiln.x, this.kiln.y, 80)) {
+      const kl = this.kiln;
+      this.camera.applyTransform(ctx);
+      const x = Math.round(kl.x / 2) * 2;
+      const y = Math.round(kl.y / 2) * 2;
+      ctx.fillStyle = 'rgba(10, 8, 6, 0.35)';
+      ctx.fillRect(x - 30, y - 2, 60, 6);
+      // a squat mud dome with a stoke hole and a chimney
+      const rows = [[26, 6], [24, 6], [22, 6], [18, 6], [12, 6]];
+      let yy = y;
+      for (const [w, h] of rows) {
+        yy -= h;
+        ctx.fillStyle = '#6a4a2a';
+        ctx.fillRect(x - w, yy, w * 2, h);
+        ctx.fillStyle = '#8a6a3a';
+        ctx.fillRect(x - w, yy, Math.round(w * 0.6), 2);
+      }
+      ctx.fillStyle = '#4a3020';
+      ctx.fillRect(x + 8, yy - 10, 6, 10);
+      ctx.fillStyle = kl.loaded ? '#ff8a3a' : '#1a1210';
+      ctx.fillRect(x - 6, y - 10, 12, 8);
+      if (kl.loaded) {
+        ctx.fillStyle = '#ffd060';
+        ctx.fillRect(x - 2, y - 8, 4, 4);
+        for (let k = 0; k < 3; k++) {
+          const t = (this.runClock * 0.6 + k / 3) % 1;
+          ctx.fillStyle = `rgba(120, 115, 110, ${0.5 * (1 - t)})`;
+          ctx.fillRect(x + 10 + Math.round(Math.sin(t * 6 + k) * 4), yy - 14 - Math.round(t * 40), 6, 6);
+        }
       }
       this.camera.restoreTransform(ctx);
     }
