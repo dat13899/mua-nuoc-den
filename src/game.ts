@@ -268,6 +268,8 @@ export class Game {
   private liquorT = 0;
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
+  /** Fish stunned belly-up by a bolt on the water: wade over to scoop them */
+  private stunFish: { x: number; y: number; t: number }[] = [];
   /** Cá nược: a river dolphin surfacing now and then of a morning; seeing it brings luck */
   private dolphin: { x: number; y: number; t: number; seen: boolean } | null = null;
   /** Lu hứng nước mưa beside the well: fills in the rain, a cool drink at noon */
@@ -942,6 +944,7 @@ export class Game {
       this.turtleNest = null;
     this.rainJar = null;
     this.dolphin = null;
+    this.stunFish = [];
       for (let k = 0; k < 400; k++) {
         const x = delta.village.x + (Math.random() - 0.5) * 2400;
         const y = delta.village.y + (Math.random() - 0.5) * 1800;
@@ -4491,6 +4494,13 @@ ${this.runSummary()}`,
     }
     this.ultFx.boltAt(x, y);
     this.lighting.addFlash(x, y, 320);
+    if (delta.depthAt(x, y) > 0.02) {
+      for (let k = 0; k < 3 + Math.floor(Math.random() * 3); k++) {
+        const fx = x + (Math.random() - 0.5) * 120;
+        const fy = y + (Math.random() - 0.5) * 80;
+        if (delta.depthAt(fx, fy) > 0) this.stunFish.push({ x: fx, y: fy, t: 25 });
+      }
+    }
     this.particles.spawnExplosion(x, y, 70, false);
     for (const z of this.zombieGrid.queryInto(x, y, 110, this.scratchTrap)) {
       if (z.isDead || Math.hypot(z.x - x, z.y - y) > 90) continue;
@@ -8850,6 +8860,18 @@ ${this.runSummary()}`,
     }
     // rắn nước: wading through a hyacinth raft can stir up a snake
     this.snakeCd = Math.max(0, this.snakeCd - dt);
+    for (let i = this.stunFish.length - 1; i >= 0; i--) {
+      const f = this.stunFish[i];
+      f.t -= dt;
+      f.x += 12 * dt;
+      if (f.t <= 0) this.stunFish.splice(i, 1);
+      else if (!this.player.isDead && Math.hypot(f.x - this.player.x, f.y - this.player.y) < 34) {
+        this.stunFish.splice(i, 1);
+        this.pantry.CA++;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Vớt con cá bị sét đánh ngửa bụng: +1 cá', f.x, f.y - 30, '#c8e0f0', 10);
+      }
+    }
     const dph = this.dolphin;
     if (dph) {
       dph.t -= dt;
@@ -11326,6 +11348,20 @@ ${this.runSummary()}`,
         ctx.fillRect(X + 4, Y - 44 + bob - fl, 6, 8);
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.stunFish.length) {
+      this.camera.applyTransform(ctx);
+      for (const f of this.stunFish) {
+        if (!this.camera.isVisible(f.x, f.y, 20)) continue;
+        const x = Math.round(f.x / 2) * 2;
+        const y = Math.round((f.y + Math.sin(this.runClock * 3 + f.x) * 2) / 2) * 2;
+        ctx.fillStyle = '#e8eef0';
+        ctx.fillRect(x - 6, y - 2, 12, 4);
+        ctx.fillStyle = '#9aa8b0';
+        ctx.fillRect(x - 6, y, 12, 2);
+        ctx.fillRect(x + 6, y - 2, 4, 4);
       }
       this.camera.restoreTransform(ctx);
     }
