@@ -248,6 +248,9 @@ export class Game {
   private lurkers: { x: number; y: number; s: number }[] = [];
   /** Tết Trung Thu: the night the children parade their star lanterns round the village */
   private paradeNight = -1;
+  /** Đàn cá nổi: a shoal boiling at the surface by day, netted with E */
+  private shoal: { x: number; y: number; t: number } | null = null;
+  private shoalT = 40;
   /** Đèn trời rising into the night sky */
   private skyLanterns: { x: number; y: number; h: number; t: number }[] = [];
   /** Where packs of drowned just came ashore: shown as red arrows at the screen edge for a few seconds */
@@ -802,6 +805,7 @@ export class Game {
       this.crows = [];
     this.lurkers = [];
     this.paradeNight = -1;
+    this.shoal = null;
       for (const h of delta.houses) {
         const n = 2 + Math.floor(Math.random() * 4);
         for (let k = 0; k < n; k++) this.crows.push({ x: h.x + 12 + Math.random() * (h.w - 24), y: h.y + 6, s: Math.random() * 10 });
@@ -1056,6 +1060,17 @@ export class Game {
     const al = this.altar;
     if (al && !this.dayCycle.isNight && Math.hypot(al.x - this.player.x, al.y - this.player.y) < 50) {
       this.makeOffering();
+      return true;
+    }
+    const sh = this.shoal;
+    if (sh && Math.hypot(sh.x - this.player.x, sh.y - this.player.y) < 100) {
+      const n = 4 + Math.floor(Math.random() * 4);
+      this.pantry.CA += n;
+      this.player.cash += 5;
+      this.shoal = null;
+      this.sound.playClickSplash();
+      this.wildlife.splash(sh.x, sh.y, true);
+      this.particles.spawnFloatingText(`Quăng lưới trúng mánh: ${n} con cá đem vô bếp`, sh.x, sh.y - 40, '#a8d8f0', 12);
       return true;
     }
     const wl = this.well;
@@ -7053,6 +7068,32 @@ export class Game {
 
   /** Wading deep at night, buffalo leeches latch on and drink; on dry land they let go one by one */
   /** A few drowned lie in the bank shallows near the village paths, waiting */
+  private updateShoal(dt: number) {
+    const d = this.terrain.delta;
+    if (!d) return;
+    if (this.shoal) {
+      this.shoal.t -= dt;
+      if (this.shoal.t <= 0 || this.dayCycle.isNight) this.shoal = null;
+      return;
+    }
+    if (this.dayCycle.isNight) return;
+    this.shoalT -= dt;
+    if (this.shoalT > 0) return;
+    this.shoalT = 60 + Math.random() * 60;
+    const p = this.player;
+    for (let k = 0; k < 600; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 200 + Math.random() * 900;
+      const x = p.x + Math.cos(a) * r;
+      const y = p.y + Math.sin(a) * r * 0.7;
+      const dep = d.depthAt(x, y);
+      if (dep < 0.04 || dep > 0.2) continue;
+      this.shoal = { x, y, t: 28 };
+      this.particles.spawnFloatingText('Có đàn cá nổi gần bờ! Ra quăng lưới (E)', p.x, p.y - 70, '#a8d8f0', 11);
+      return;
+    }
+  }
+
   private placeLurkers() {
     const d = this.terrain.delta;
     if (!d) return;
@@ -7581,6 +7622,7 @@ export class Game {
     this.updateMeteors(dt);
     this.updateLeeches(dt);
     for (const w of this.packWarn) w.t -= dt;
+    this.updateShoal(dt);
     // a lurker springs at whoever comes near the water's edge
     for (const l of this.lurkers) {
       const p = this.player;
@@ -9595,6 +9637,9 @@ export class Game {
       } else if (!promptPoi && this.altar && !this.dayCycle.isNight && Math.hypot(this.altar.x - this.player.x, this.altar.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.altar.x, this.altar.y - 50);
         this.promptScreen = { label: this.offeredNight === this.nightNumber + 1 ? 'MÂM ĐÃ BÀY' : 'CÚNG CÔ HỒN (2 món + $10)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.shoal && Math.hypot(this.shoal.x - this.player.x, this.shoal.y - this.player.y) < 100) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'QUĂNG LƯỚI BẮT CÁ', x: s.x, y: s.y };
       } else if (!promptPoi && this.well && Math.hypot(this.well.x - this.player.x, this.well.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.well.x, this.well.y - 60);
         this.promptScreen = { label: this.well.cd > 0 ? `GIẾNG (${Math.ceil(this.well.cd)}s)` : 'MÚC NƯỚC GIẾNG', x: s.x, y: s.y };
@@ -10020,6 +10065,18 @@ export class Game {
         ctx.fillRect(X + 8, sy + 4, 2, 4);
         ctx.fillStyle = '#fff0c0';
         ctx.fillRect(X + 4, sy - 2, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.shoal && this.camera.isVisible(this.shoal.x, this.shoal.y, 60)) {
+      this.camera.applyTransform(ctx);
+      const sh = this.shoal;
+      for (let i = 0; i < 16; i++) {
+        const a = this.runClock * 3 + i * 0.9;
+        const x = Math.round((sh.x + Math.cos(a) * (10 + (i % 5) * 7)) / 2) * 2;
+        const y = Math.round((sh.y + Math.sin(a * 1.3) * (6 + (i % 4) * 3)) / 2) * 2;
+        ctx.fillStyle = (Math.floor(this.runClock * 8) + i) % 3 === 0 ? '#ffffff' : '#c8dce8';
+        ctx.fillRect(x, y, 4, 2);
       }
       this.camera.restoreTransform(ctx);
     }
