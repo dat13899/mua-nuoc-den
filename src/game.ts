@@ -1101,6 +1101,20 @@ export class Game {
       this.leaveTower(false);
       return true;
     }
+    if (this.hasBuffalo && (this.buffalo.riding || Math.hypot(this.buffalo.x - this.player.x, this.buffalo.y - this.player.y) < 70)) {
+      const b = this.buffalo;
+      b.riding = !b.riding;
+      if (!b.riding) {
+        b.x = this.player.x;
+        b.y = this.player.y;
+        b.tx = b.x;
+        b.ty = b.y;
+        b.waitT = 3;
+      }
+      this.sound.playMoo();
+      this.particles.spawnFloatingText(b.riding ? 'Leo lên lưng trâu' : 'Leo xuống trâu', this.player.x, this.player.y - 60, '#e8dcc0', 11);
+      return true;
+    }
     const sf = this.stranded;
     if (sf && Math.hypot(sf.x - this.player.x, sf.y - this.player.y) < 60) {
       this.stranded = null;
@@ -1208,20 +1222,6 @@ export class Game {
     const tl = this.teller;
     if (tl && !this.dayCycle.isNight && Math.hypot(tl.x - this.player.x, tl.y - this.player.y) < 60) {
       this.consultTeller();
-      return true;
-    }
-    if (this.hasBuffalo && (this.buffalo.riding || Math.hypot(this.buffalo.x - this.player.x, this.buffalo.y - this.player.y) < 70)) {
-      const b = this.buffalo;
-      b.riding = !b.riding;
-      if (!b.riding) {
-        b.x = this.player.x;
-        b.y = this.player.y;
-        b.tx = b.x;
-        b.ty = b.y;
-        b.waitT = 3;
-      }
-      this.sound.playMoo();
-      this.particles.spawnFloatingText(b.riding ? 'Leo lên lưng trâu' : 'Leo xuống trâu', this.player.x, this.player.y - 60, '#e8dcc0', 11);
       return true;
     }
     for (const n of this.hornetNests) {
@@ -3668,8 +3668,11 @@ export class Game {
     if (pd && !pd.burnt && !pd.harvested) {
       pd.harvested = true;
       const ripe = this.nightNumber >= 2;
-      p.cash += ripe ? 30 : 10;
-      this.pantry.GAO += ripe ? 6 : 2;
+      const plow = pd.plowed ? 2 : 1;
+      pd.plowed = false;
+      p.cash += (ripe ? 30 : 10) * plow;
+      this.pantry.GAO += (ripe ? 6 : 2) * plow;
+      if (plow > 1) this.particles.spawnFloatingText('Ruộng có trâu cày, được gấp đôi!', p.x, p.y - 70, '#ffe0a0', 11);
       this.sound.playPickup();
       this.particles.spawnFloatingText(ripe ? 'Lúa chín vàng, gặt được mùa: +$30, 6 lon gạo' : 'Gặt một ô lúa: +$10, 2 lon gạo đem về bếp', p.x, p.y - 50, '#e8d07a', 12);
       this.bumpRequest('HARVEST');
@@ -6338,6 +6341,14 @@ export class Game {
       }
     }
     b.update(dt, this.dayCycle.isNight, (x, y) => d.depthAt(x, y) <= 0.02 && !d.inHouse(x, y, 40));
+    // ridden through a paddy by day, the buffalo ploughs it
+    if (b.riding && b.moving && !this.dayCycle.isNight) {
+      const pd = paddyAt(this.paddies, b.x, b.y);
+      if (pd && !pd.plowed && !pd.burnt) {
+        pd.plowed = true;
+        this.particles.spawnFloatingText('Trâu cày xới ô ruộng: vụ tới gặt gấp đôi', b.x, b.y - 90, '#e8d07a', 11);
+      }
+    }
     // gore: ridden at speed, or tied up at night
     const guard = !b.riding && this.dayCycle.isNight;
     if ((b.riding && b.moving) || guard) {

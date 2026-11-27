@@ -9,6 +9,8 @@ export interface Paddy {
   h: number;
   burnt: boolean;
   harvested: boolean;
+  /** Ploughed by the buffalo: the next harvest of this plot is doubled */
+  plowed?: boolean;
   seed: number;
 }
 
