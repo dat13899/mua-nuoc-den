@@ -257,6 +257,9 @@ export class Game {
   private tipT = 6;
   /** Wearing the woven rattan armour this run */
   private rattan = false;
+  /** Hò đối đáp: villagers at work singing back and forth; a phrase every few seconds */
+  private hoT = 0;
+  private hoStep = 0;
   /** Miếu Ông Địa: a little earth-god shrine; a coconut offered by day brings luck (more cash) until dawn */
   private ongDia: { x: number; y: number } | null = null;
   private lucky = false;
@@ -7168,6 +7171,29 @@ export class Game {
   /** Wading deep at night, buffalo leeches latch on and drink; on dry land they let go one by one */
   /** A few drowned lie in the bank shallows near the village paths, waiting */
   /** Teach the controls as they become useful, once each, a few seconds apart */
+  /** Near two or more villagers working the fields by day, they sing call and answer; it cools and calms you */
+  private updateWorkSong(dt: number) {
+    if (this.dayCycle.isNight || !this.terrain.delta) return;
+    const p = this.player;
+    const singers = this.people.filter((v) => v.state === 'OUT' && v.act === 'WORK' && Math.hypot(v.x - p.x, v.y - p.y) < 170);
+    if (singers.length < 2) return;
+    this.heat = Math.max(0, this.heat - 2 * dt);
+    this.fear = Math.max(0, this.fear - 2 * dt);
+    this.hoT -= dt;
+    if (this.hoT > 0) return;
+    this.hoT = 0.42;
+    // a slow pentatonic phrase, four notes then a rest, alternating singers
+    const phrase = [0, 2, 4, 3, -1, 4, 5, 3, 2, -1, 1, 2, 0, -1, -1, -1];
+    const n = phrase[this.hoStep % phrase.length];
+    this.hoStep++;
+    if (n >= 0) this.sound.playZither(n + 2);
+    if (this.hoStep % 16 === 1) {
+      const lines = ['Hò ơ... ví dầu cầu ván đóng đinh...', 'Hò ơ... ruộng sâu trâu nái không bằng con gái đầu lòng...', 'Hò ơ... gió đưa cây cải về trời...', 'Hò ơ... chiều chiều ra đứng bờ sông...'];
+      const v = singers[Math.floor(this.hoStep / 16) % singers.length];
+      this.particles.spawnFloatingText('♪ ' + lines[Math.floor(this.hoStep / 16) % lines.length], v.x, v.y - 70, '#f8ecd0', 10);
+    }
+  }
+
   private updateTips(dt: number) {
     this.tipT -= dt;
     if (this.tipT > 0 || !this.terrain.delta) return;
@@ -7751,6 +7777,7 @@ export class Game {
     for (const w of this.packWarn) w.t -= dt;
     this.updateShoal(dt);
     this.updateTips(dt);
+    this.updateWorkSong(dt);
     // the ducks raise a racket when the drowned come near them at night
     this.quackT -= dt;
     if (this.dayCycle.isNight && this.quackT <= 0 && this.ducks.length) {
