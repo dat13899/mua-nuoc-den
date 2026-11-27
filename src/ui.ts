@@ -1207,6 +1207,7 @@ export class UIController {
       const items = [
         { title: 'Quạt mo cau', desc: 'Phe phẩy dưới nắng trưa: nóng lên chậm hơn 30%', cost: 20, full: actions.hasKit('QUAT'), fullLabel: 'Đang cầm', onBuy: () => actions.buyKit('QUAT') },
         { title: 'Nón lá lành', desc: 'Nón lá mới chằm, vành rộng: nóng lên chậm thêm 30%', cost: 30, full: actions.hasKit('NON'), fullLabel: 'Đang đội', onBuy: () => actions.buyKit('NON') },
+        { title: 'Chim sáo trong lồng', desc: 'Treo ở sân làng: đêm có Người Chìm mò tới gần xóm là nó la "có ma, có ma" chỉ hướng', cost: 60, full: actions.hasKit('SAO'), fullLabel: 'Đang treo', onBuy: () => actions.buyKit('SAO') },
         { title: 'Giày cỏ bện', desc: 'Đôi giày cỏ bện chắc: thêm một lượt lướt né', cost: 120, full: actions.hasKit('GIAY'), fullLabel: 'Đang mang', onBuy: () => actions.buyKit('GIAY') },
         { title: 'Rượu đế', desc: 'Một xị đế nhà nấu: 90 giây gan cùng mình, hết biết sợ, mà tay run bắn kém chụm', cost: 25, full: false, fullLabel: '', onBuy: actions.buyLiquor },
         { title: 'Áo giáp mây đan', desc: 'Áo đan bằng mây già, dày ba lớp: +60 áo tơi tối đa cho cả ván', cost: 140, full: actions.hasRattan(), fullLabel: 'Đang mặc', onBuy: actions.buyRattan },

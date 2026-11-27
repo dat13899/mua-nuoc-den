@@ -268,6 +268,7 @@ export class Game {
   private liquorT = 0;
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
+  private mynaCd = 0;
   /** Bùn non: soft sucking mud patches on the flats; you sink if you stand in them, dash to break free */
   private quicksand: { x: number; y: number; r: number }[] = [];
   private sinkT = 0;
@@ -2547,7 +2548,7 @@ export class Game {
         hasRattan: () => this.rattan,
         hasKit: (id) => this.kit.has(id),
         buyKit: (id) => {
-          const cost = id === 'QUAT' ? 20 : id === 'NON' ? 30 : 120;
+          const cost = id === 'QUAT' ? 20 : id === 'NON' ? 30 : id === 'SAO' ? 60 : 120;
           if (this.kit.has(id) || this.player.cash < cost) return;
           this.player.cash -= cost;
           this.kit.add(id);
@@ -9096,6 +9097,18 @@ ${this.runSummary()}`,
     }
     // rắn nước: wading through a hyacinth raft can stir up a snake
     this.snakeCd = Math.max(0, this.snakeCd - dt);
+    // the caged myna in the square squawks when a drowned creeps up on the village
+    this.mynaCd = Math.max(0, this.mynaCd - dt);
+    if (this.kit.has('SAO') && this.mynaCd <= 0 && this.dayCycle.isNight && this.terrain.delta) {
+      const v = this.terrain.delta.village;
+      const z = this.zombies.find((q) => !q.isDead && q.emergeTimer <= 0 && Math.hypot(q.x - v.x, q.y - v.y) < v.r * 0.7);
+      if (z) {
+        this.mynaCd = 25;
+        this.packWarn.push({ x: z.x, y: z.y, t: 4 });
+        this.particles.spawnFloatingText('Chim sáo la: "Có ma! Có ma!"', v.x, v.y - 80, '#ffe080', 12);
+        this.sound.playCaw();
+      }
+    }
     for (const n of this.liftNets) if (n.down && this.terrain.delta && this.terrain.delta.depthAt(n.x + n.dir * 70, n.y) > 0.02) n.t += dt;
     for (let i = this.haystacks.length - 1; i >= 0; i--) {
       const h = this.haystacks[i];
@@ -11863,6 +11876,21 @@ ${this.runSummary()}`,
       ctx.fillStyle = '#5a3a1a';
       ctx.fillRect(x + 4, y - 36, 8, 4);
       ctx.fillRect(x + 10, y - 40, 2, 6);
+      if (this.kit.has('SAO')) {
+        // the myna's bamboo cage hanging from a pole beside the jar
+        ctx.fillStyle = '#3a2a14';
+        ctx.fillRect(x + 22, y - 70, 2, 70);
+        ctx.fillRect(x + 22, y - 70, 14, 2);
+        ctx.fillStyle = '#a08850';
+        ctx.fillRect(x + 28, y - 66, 14, 2);
+        ctx.fillRect(x + 28, y - 50, 14, 2);
+        for (let k = 0; k < 4; k++) ctx.fillRect(x + 28 + k * 4, y - 64, 2, 14);
+        const hop = Math.floor(this.runClock * 2) % 4 === 0 ? 2 : 0;
+        ctx.fillStyle = '#1a1a1a';
+        ctx.fillRect(x + 32, y - 58 - hop, 6, 6);
+        ctx.fillStyle = '#e8c030';
+        ctx.fillRect(x + 38, y - 56 - hop, 2, 2);
+      }
       this.camera.restoreTransform(ctx);
     }
     if (this.turtleNest && this.camera.isVisible(this.turtleNest.x, this.turtleNest.y, 80)) {
