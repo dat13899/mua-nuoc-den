@@ -6411,6 +6411,12 @@ ${this.runSummary()}`,
     if (this.festival !== 'NONE') lines.push('Hôm sau là ngày lễ, cả xóm nhóm bếp.');
     const page = lines.join(' ');
     this.diary.push(page);
+    // a night with nobody taken: the neighbours bring a tray to say thanks
+    if (!L.taken && this.people.some((v) => v.state !== 'TAKEN')) {
+      this.player.cash += 15;
+      this.eat(10);
+      this.particles.spawnFloatingText('Đêm qua không mất ai, bà con bưng mâm xôi tạ ơn: +$15', this.player.x, this.player.y - 125, '#f0e0b0', 11);
+    }
     this.runLog.taken += L.taken;
     this.runLog.flooded += L.flooded;
     if (L.kidSaved) this.runLog.kidsSaved++;
