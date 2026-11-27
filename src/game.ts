@@ -268,6 +268,9 @@ export class Game {
   private liquorT = 0;
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
+  /** Mưa đá: some storms carry hail that pelts anyone out in the open */
+  private hail = false;
+  private hailTick = 0;
   /** Where the rainbow touches down: a glint to reach before it fades */
   private rainbowFoot: { x: number; y: number } | null = null;
   /** Small kit bought from the trader: fan, a good nón lá, straw sandals */
@@ -1701,6 +1704,7 @@ export class Game {
     this.bigMap = false;
     this.marks = [];
     this.rainbowFoot = null;
+    this.hail = false;
     this.onTower = null;
     this.well = null;
     this.wellCovered = false;
@@ -8634,6 +8638,24 @@ ${this.runSummary()}`,
           this.particles.spawnFloatingText('Chân cầu vồng chạm đất đằng kia! Chạy tới trước khi tan', this.player.x, this.player.y - 70, '#ffe080', 12);
         }
       }
+      if (stormy && !this.wasStormy) {
+        this.hail = Math.random() < 0.25;
+        if (this.hail) this.particles.spawnFloatingText('Mưa đá! Núp vô hiên nhà hay dưới tán cây', this.player.x, this.player.y - 70, '#e0f0ff', 12);
+      }
+      if (!stormy && this.weather.intensity < 0.3) this.hail = false;
+      if (this.hail && this.weather.intensity > 0.6) {
+        this.hailTick -= dt;
+        if (this.hailTick <= 0) {
+          this.hailTick = 2;
+          if (!this.player.isDead && !this.player.inSkiff && !this.inShade(this.player.x, this.player.y) && this.player.takeDamage(2)) {
+            this.particles.spawnFloatingText('-2 đá', this.player.x, this.player.y - 30, '#e0f0ff', 10);
+          }
+          for (const z of this.zombies) {
+            if (z.isDead || z.type === ZombieType.BOSS || !this.camera.isVisible(z.x, z.y, 200)) continue;
+            z.takeDamage(4);
+          }
+        }
+      }
       if (stormy) this.wasStormy = true;
       this.rainbowT = Math.max(0, this.rainbowT - dt);
       const rf = this.rainbowFoot;
@@ -10908,6 +10930,16 @@ ${this.runSummary()}`,
 
     // Time-of-day colour grade (before lighting so lamps stay warm; works for both the WebGL and 2D presentation paths)
     const sky = this.dayCycle.state;
+    if (this.hail && this.weather.intensity > 0.6 && this.terrain.delta) {
+      // hailstones: white pellets streaking down, bouncing off the ground
+      const t = this.runClock;
+      ctx.fillStyle = 'rgba(235, 245, 255, 0.85)';
+      for (let k = 0; k < 90; k++) {
+        const hx = (k * 97.3 + t * 40) % virtW;
+        const hy = (k * 53.7 + t * (260 + (k % 5) * 30)) % virtH;
+        ctx.fillRect(Math.floor(hx), Math.floor(hy), 1, 2);
+      }
+    }
     if (this.rainbowT > 0 && this.terrain.delta) {
       // A rainbow over the river: seven pixel bands on a wide arc, fading in and out
       const a = Math.min(1, (60 - this.rainbowT) / 4) * Math.min(1, this.rainbowT / 10) * 0.22 * this.daylight();
