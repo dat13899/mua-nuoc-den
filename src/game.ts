@@ -230,6 +230,11 @@ export class Game {
   /** Cá sấu in the shallows and on the mud */
   private crocs: Croc[] = [];
   private crocTeethGiven = false;
+  /** Ông thầy bói: sits by the square by day; what he foretold for the coming night is kept to */
+  private teller: { x: number; y: number } | null = null;
+  private tellerDay = -1;
+  private foreEvent: NightEvent | null = null;
+  private foreFolk: FolkId | null = null;
   /** Tổ ong vò vẽ: nests in the trees and the swarms let loose from them */
   private hornetNests: WaspNest[] = [];
   private swarms: Swarm[] = [];
@@ -894,6 +899,11 @@ export class Game {
   private tryDeltaInteract(): boolean {
     const delta = this.terrain.delta;
     if (!delta) return false;
+    const tl = this.teller;
+    if (tl && !this.dayCycle.isNight && Math.hypot(tl.x - this.player.x, tl.y - this.player.y) < 60) {
+      this.consultTeller();
+      return true;
+    }
     if (this.hasBuffalo && (this.buffalo.riding || Math.hypot(this.buffalo.x - this.player.x, this.buffalo.y - this.player.y) < 70)) {
       const b = this.buffalo;
       b.riding = !b.riding;
@@ -1199,6 +1209,10 @@ export class Game {
     this.hasBuffalo = false;
     this.crocs = [];
     this.crocTeethGiven = false;
+    this.teller = null;
+    this.tellerDay = -1;
+    this.foreEvent = null;
+    this.foreFolk = null;
     this.buffalo.riding = false;
     this.hornetNests = [];
     this.swarms = [];
@@ -1351,6 +1365,13 @@ export class Game {
         if (Math.hypot(cx - delta.village.x, cy - delta.village.y) < 900) continue;
         if (this.crocs.some((c) => Math.hypot(c.x - cx, c.y - cy) < 900)) continue;
         this.crocs.push(new Croc(cx, cy));
+      }
+      for (let k = 0; k < 40 && !this.teller; k++) {
+        const a = k * 0.8;
+        const tx = delta.village.x + Math.cos(a) * (130 + k * 4);
+        const ty = delta.village.y + Math.sin(a) * (90 + k * 3);
+        if (delta.depthAt(tx, ty) > 0 || delta.inHouse(tx, ty, 50)) continue;
+        this.teller = { x: tx, y: ty };
       }
       const trees = delta.palms.filter((t) => (t.kind === 'MANGROVE' || t.kind === 'BANANA') && Math.hypot(t.x - delta.village.x, t.y - delta.village.y) > 450);
       for (let i = 0; i < 5 && trees.length; i++) {
@@ -5046,7 +5067,8 @@ export class Game {
     const z = this.getActiveBoss();
     if (z && !z.folk && z.bossVariant === 'TYRANT') {
       const left = FOLK_ORDER.filter((f) => !this.folkSeen.includes(f));
-      const id = (left.length ? left : FOLK_ORDER)[Math.floor(Math.random() * (left.length || FOLK_ORDER.length))];
+      const id = this.foreFolk ?? (left.length ? left : FOLK_ORDER)[Math.floor(Math.random() * (left.length || FOLK_ORDER.length))];
+      this.foreFolk = null;
       this.folkSeen.push(id);
       const def = FOLK[id];
       z.folk = { id, t: 0, cd: 3, phase: id === 'NGU_TINH' ? 'UNDER' : 'GROUND', tx: z.x, ty: z.y, alt: 0 };
@@ -5858,6 +5880,84 @@ export class Game {
     }
   }
 
+  /** Ông thầy bói casts the coins: he names the coming night's omen and the monster that will rise, and so it will be */
+  private consultTeller() {
+    const p = this.player;
+    if (this.tellerDay === this.nightNumber) {
+      this.particles.spawnFloatingText('"Quẻ hôm nay xem rồi con. Mai ghé."', p.x, p.y - 60, '#e8dcc0', 11);
+      return;
+    }
+    if (p.cash < 20) {
+      this.particles.spawnFloatingText('"Tiền quẻ hai chục, con à."', p.x, p.y - 60, '#e8dcc0', 11);
+      return;
+    }
+    p.cash -= 20;
+    this.tellerDay = this.nightNumber;
+    this.sound.playBell();
+    const n = this.nightNumber + 1;
+    const lines: string[] = [];
+    if (n < 2) {
+      this.foreEvent = null;
+      lines.push('Đêm nay trời yên, sông lặng. Chỉ lũ Người Chìm thường thôi.');
+    } else {
+      const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG'];
+      if (this.lighting.weatherEnabled) pool.push('GIONG');
+      const pick = pool.filter((e) => e !== this.lastNightEvent);
+      this.foreEvent = pick[Math.floor(Math.random() * pick.length)];
+      const say: Record<string, string> = {
+        SUONG: 'Quẻ Khảm: sương mù dày đặc, đứng gần lửa mà nghe ngóng.',
+        TRANG_MAU: 'Quẻ Ly: trăng đỏ như máu, chúng lên đông gấp bội. Chuẩn bị đạn cho đủ.',
+        TRIEU_CUONG: 'Quẻ Đoài: triều cường, nước tràn vô tới sân. Kê đồ lên cao.',
+        GIONG: 'Quẻ Chấn: sấm sét đầy trời. Tránh xa chỗ nước, dựng cột thu lôi.',
+      };
+      lines.push(say[this.foreEvent]);
+    }
+    const bossNight = this.endless ? n % 3 === 0 : n === 2;
+    if (bossNight) {
+      const left = FOLK_ORDER.filter((f) => !this.folkSeen.includes(f));
+      this.foreFolk = (left.length ? left : FOLK_ORDER)[Math.floor(Math.random() * (left.length || FOLK_ORDER.length))];
+      const def = FOLK[this.foreFolk];
+      lines.push(`Có thứ trong truyện ${def.tale} trồi lên: ${def.name}. ${def.hint}`);
+    } else lines.push('Đêm nay chưa có quái lớn.');
+    this.ui.showNoteCard(`Ông thầy bói · quẻ đêm ${n}`, lines.join('\n\n'), true, 1, 1, 'Gieo quẻ');
+  }
+
+  private drawTeller(ctx: CanvasRenderingContext2D, x: number, y: number, time: number) {
+    const X = Math.round(x / 2) * 2;
+    const Y = Math.round(y / 2) * 2;
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(X + rx, Y + ry, w, h);
+    };
+    // a reed mat, a low table with three coins and an incense stick, an old man in a black áo dài and khăn đóng
+    r('rgba(10, 8, 6, 0.35)', -30, -2, 64, 6);
+    r('#b89858', -28, -6, 60, 8);
+    for (let k = 0; k < 7; k++) r('#9a7a40', -26 + k * 9, -6, 2, 8);
+    r('#5a3a1e', 12, -16, 22, 4);
+    r('#3a2410', 14, -12, 2, 8);
+    r('#3a2410', 30, -12, 2, 8);
+    for (let k = 0; k < 3; k++) r('#e8c050', 16 + k * 6, -18, 4, 2);
+    r('#c8402a', 30, -28, 2, 12);
+    const smoke = Math.floor(time * 3) % 3;
+    r('rgba(220, 220, 210, 0.6)', 30 + (smoke - 1) * 2, -34 - smoke * 2, 2, 4);
+    // the man, sitting cross-legged
+    r('#14100c', -14, -16, 24, 12);
+    r('#1e1a22', -12, -14, 20, 8);
+    r('#14100c', -10, -38, 18, 24);
+    r('#2a2632', -8, -36, 14, 22);
+    r('#3a3644', -8, -36, 4, 22);
+    r('#14100c', -8, -50, 14, 14);
+    r('#d8a878', -6, -48, 10, 10);
+    r('#1a1008', 0, -44, 2, 2);
+    r('#e8e8e0', -6, -40, 10, 6);
+    r('#e8e8e0', -2, -34, 4, 6);
+    r('#1e1a22', -8, -54, 14, 6);
+    r('#3a3644', -8, -54, 14, 2);
+    // hand shaking the coins now and then
+    const shake = Math.floor(time * 2) % 4 === 0 ? Math.round(Math.sin(time * 30)) * 2 : 0;
+    r('#d8a878', 6 + shake, -24, 4, 4);
+  }
+
   private shootNest() {
     const m = this.camera.screenToWorld(this.input.mouseX, this.input.mouseY);
     for (const n of this.hornetNests) {
@@ -6585,7 +6685,8 @@ export class Game {
     const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG'];
     if (this.lighting.weatherEnabled) pool.push('GIONG');
     const pick = pool.filter((e) => e !== this.lastNightEvent);
-    this.nightEvent = pick[Math.floor(Math.random() * pick.length)];
+    this.nightEvent = this.foreEvent ?? pick[Math.floor(Math.random() * pick.length)];
+    this.foreEvent = null;
     this.lastNightEvent = this.nightEvent;
     switch (this.nightEvent) {
       case 'TRIEU_CUONG':
@@ -8002,6 +8103,12 @@ export class Game {
       } else if (cast) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'THẢ CÂU', x: s.x, y: s.y };
+      } else if (!promptPoi && this.teller && !this.dayCycle.isNight && Math.hypot(this.teller.x - this.player.x, this.teller.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.teller.x, this.teller.y - 60);
+        this.promptScreen = { label: this.tellerDay === this.nightNumber ? 'ĐÃ XEM QUẺ' : 'XEM QUẺ ($20)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.hasBuffalo && !this.buffalo.riding && Math.hypot(this.buffalo.x - this.player.x, this.buffalo.y - this.player.y) < 70) {
+        const s = this.camera.worldToScreen(this.buffalo.x, this.buffalo.y - 90);
+        this.promptScreen = { label: 'CƯỠI TRÂU', x: s.x, y: s.y };
       } else if (!promptPoi && !this.dog.petToday && Math.hypot(this.dog.x - this.player.x, this.dog.y - this.player.y) < 56) {
         const s = this.camera.worldToScreen(this.dog.x, this.dog.y - 40);
         this.promptScreen = { label: 'VUỐT VE MỰC', x: s.x, y: s.y };
@@ -8028,6 +8135,7 @@ export class Game {
     if (!this.dayCycle.isNight) for (const k of this.kids) if (this.camera.isVisible(k.x, k.y, 30)) this.depthQueue.push(k.y, 34, k);
     if (this.lostKid && this.camera.isVisible(this.lostKid.x, this.lostKid.y, 30)) this.depthQueue.push(this.lostKid.y, 35, this.lostKid);
     for (const c of this.crocs) if (this.camera.isVisible(c.x, c.y, 90)) this.depthQueue.push(c.y, 37, c);
+    if (this.teller && !this.dayCycle.isNight && this.camera.isVisible(this.teller.x, this.teller.y, 60)) this.depthQueue.push(this.teller.y, 38, this.teller);
     if (this.hasBuffalo && this.camera.isVisible(this.buffalo.x, this.buffalo.y, 90)) this.depthQueue.push(this.buffalo.riding ? this.player.y - 1 : this.buffalo.y, 36, this.buffalo);
     if (this.hoMay && !this.hoMay.dead && this.camera.isVisible(this.hoMay.x, this.hoMay.y, 300)) this.depthQueue.push(this.hoMay.y, 33, this.hoMay);
     for (const v of this.people) {
@@ -8105,6 +8213,11 @@ export class Game {
         case 34: {
           const k = item.ref as { x: number; y: number; seed: number };
           this.drawKid(ctx, k.x, k.y, this.runClock + k.seed, false);
+          break;
+        }
+        case 38: {
+          const t = item.ref as { x: number; y: number };
+          this.drawTeller(ctx, t.x, t.y, this.runClock);
           break;
         }
         case 37:
