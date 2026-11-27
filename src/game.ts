@@ -84,7 +84,7 @@ const VOWS: Record<Vow, { name: string; desc: string; tag: string }> = {
   DOT_DONG: { name: 'Đốt Đồng Nửa Đêm', tag: 'LIỀU LĨNH', desc: 'Nửa đêm, một vòng lửa bùng quanh làng thiêu sạch những gì đang bò tới, kể cả rào và bẫy nằm trong vòng lửa.' },
 };
 
-type NightEvent = 'NONE' | 'SUONG' | 'TRANG_MAU' | 'TRIEU_CUONG' | 'GIONG';
+type NightEvent = 'NONE' | 'SUONG' | 'TRANG_MAU' | 'TRIEU_CUONG' | 'GIONG' | 'KHONG_TRANG';
 import { WALL_FACADE_H, AIM_HEIGHT } from './types';
 
 export enum GameState {
@@ -821,7 +821,7 @@ export class Game {
     }
     // late afternoon: the coming night's omen is settled now, and if there is one the crows gather
     if (crossed(0.4) && this.nightNumber + 1 >= 2 && !this.foreEvent) {
-      const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG'];
+      const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG'];
       if (this.lighting.weatherEnabled) pool.push('GIONG');
       const pick = pool.filter((e) => e !== this.lastNightEvent);
       this.foreEvent = pick[Math.floor(Math.random() * pick.length)];
@@ -2505,6 +2505,7 @@ export class Game {
     this.sound.rainLevel = storm;
     if (this.terrain.delta && this.dayCycle.isNight) {
       if (this.nightEvent === 'SUONG') this.lighting.ambientDarkness = Math.min(0.9, this.lighting.ambientDarkness + 0.12);
+      if (this.nightEvent === 'KHONG_TRANG' && this.dayCycle.isNight) this.lighting.ambientDarkness = Math.min(0.96, this.lighting.ambientDarkness + 0.16);
       if (this.nightEvent === 'TRANG_MAU') {
         const c = this.lighting.ambientColor;
         c[0] = Math.round(c[0] + (70 - c[0]) * 0.6);
@@ -6488,12 +6489,13 @@ export class Game {
       this.foreEvent = null;
       lines.push('Đêm nay trời yên, sông lặng. Chỉ lũ Người Chìm thường thôi.');
     } else {
-      const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG'];
+      const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG'];
       if (this.lighting.weatherEnabled) pool.push('GIONG');
       const pick = pool.filter((e) => e !== this.lastNightEvent);
       this.foreEvent = pick[Math.floor(Math.random() * pick.length)];
       const say: Record<string, string> = {
         SUONG: 'Quẻ Khảm: sương mù dày đặc, đứng gần lửa mà nghe ngóng.',
+        KHONG_TRANG: 'Quẻ Khôn: trời không trăng, tối như hũ nút. Thắp đèn, đốt lửa trại cho nhiều.',
         TRANG_MAU: 'Quẻ Ly: trăng đỏ như máu, chúng lên đông gấp bội. Chuẩn bị đạn cho đủ.',
         TRIEU_CUONG: 'Quẻ Đoài: triều cường, nước tràn vô tới sân. Kê đồ lên cao.',
         GIONG: 'Quẻ Chấn: sấm sét đầy trời. Tránh xa chỗ nước, dựng cột thu lôi.',
@@ -8272,7 +8274,7 @@ export class Game {
       let near = 0;
       for (const z of this.zombieGrid.queryInto(p.x, p.y, 160, this.scratchTrap)) if (!z.isDead) near++;
       rate += Math.min(6, near * 1.5);
-      if (this.nightEvent === 'SUONG') rate += 1.5;
+      if (this.nightEvent === 'SUONG' || this.nightEvent === 'KHONG_TRANG') rate += 1.5;
       if (this.player.attachments.has('LAMP')) rate *= 0.5;
       if (this.blessedNight === this.nightNumber) rate *= 0.5;
       if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 90 && this.dog.state !== 'DAZED') rate *= 0.55;
@@ -8544,7 +8546,7 @@ export class Game {
   }
 
   private nightEventLabel(): string {
-    return { NONE: '', SUONG: 'SƯƠNG MÙ', TRANG_MAU: 'TRĂNG MÁU', TRIEU_CUONG: 'TRIỀU CƯỜNG', GIONG: 'GIÔNG SÉT' }[this.nightEvent];
+    return { NONE: '', SUONG: 'SƯƠNG MÙ', TRANG_MAU: 'TRĂNG MÁU', TRIEU_CUONG: 'TRIỀU CƯỜNG', GIONG: 'GIÔNG SÉT', KHONG_TRANG: 'KHÔNG TRĂNG' }[this.nightEvent];
   }
 
   /** Dusk: from the second night on, each night brings its own weather or omen */
@@ -8554,7 +8556,7 @@ export class Game {
       this.nightEvent = 'NONE';
       return '';
     }
-    const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG'];
+    const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG'];
     if (this.lighting.weatherEnabled) pool.push('GIONG');
     const pick = pool.filter((e) => e !== this.lastNightEvent);
     this.nightEvent = this.foreEvent ?? pick[Math.floor(Math.random() * pick.length)];
@@ -8575,6 +8577,8 @@ export class Game {
       }
       case 'SUONG':
         return ' 🌫 Sương mù: trắng xóa bờ sông, chỉ nghe tiếng bì bõm.';
+      case 'KHONG_TRANG':
+        return ' 🌑 Đêm không trăng: tối đen như mực, xa ánh đèn là không thấy gì hết.';
     }
     return '';
   }
