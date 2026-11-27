@@ -269,6 +269,8 @@ export class Game {
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
   private mynaCd = 0;
+  /** Trái bần picked from each mangrove (by palm index): the day it was last stripped */
+  private banPicked = new Map<number, number>();
   /** Nạn châu chấu: a locust swarm settling on a paddy; run out and drive it off before it strips the rice */
   private locusts: { x: number; y: number; pd: number; t: number } | null = null;
   /** Day on which a mother's lullaby was last heard at dusk */
@@ -1319,6 +1321,19 @@ export class Game {
       }
       return true;
     }
+    const bi = this.nearBan();
+    if (bi >= 0) {
+      if (this.banPicked.get(bi) === this.nightNumber) this.particles.spawnFloatingText('Cây bần này hái rồi', this.player.x, this.player.y - 60, '#c8b890', 11);
+      else {
+        this.banPicked.set(bi, this.nightNumber);
+        this.pantry.RAU += 1;
+        this.heat = Math.max(0, this.heat - 20);
+        this.eat(8);
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Hái mấy trái bần chua lè: ăn đỡ khát, đem về nấu canh (+1 rau)', this.player.x, this.player.y - 60, '#b8d890', 11);
+      }
+      return true;
+    }
     const dd = this.nightNumber >= 2 && !this.dayCycle.isNight ? this.dienDien.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50) : null;
     if (dd && this.terrain.delta && !this.terrain.delta.isWet(dd.x, dd.y)) {
       if (dd.day === this.nightNumber) this.particles.spawnFloatingText('Bông hái hết rồi, mai nở tiếp', dd.x, dd.y - 50, '#c8b890', 11);
@@ -1965,6 +1980,7 @@ export class Game {
     this.dienDien = [];
     this.graves = [];
     this.kiln = null;
+    this.banPicked.clear();
     this.locusts = null;
     this.snails = [];
     this.sty = null;
@@ -6305,6 +6321,14 @@ ${this.runSummary()}`,
   /** About one drowned in fifteen carries a purse of coins it took from the river: kill it for more */
   private hasPurse(z: Zombie): boolean {
     return !!this.terrain.delta && z.type !== ZombieType.BOSS && !z.decoy && z.id % 15 === 7;
+  }
+
+  /** Index of a mangrove (cây bần) within reach by day, or -1 */
+  private nearBan(): number {
+    const d = this.terrain.delta;
+    if (!d || this.dayCycle.isNight) return -1;
+    const p = this.player;
+    return d.palms.findIndex((t) => t.kind === 'MANGROVE' && Math.abs(t.x - p.x) < 40 && Math.abs(t.y - p.y) < 30);
   }
 
   /** One-line tally of the run for the end screen */
@@ -11321,6 +11345,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dayCycle.isNight && this.rauMuong.some((q) => q.day !== this.nightNumber && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI RAU MUỐNG', x: s.x, y: s.y };
+      } else if (!promptPoi && this.nearBan() >= 0 && this.banPicked.get(this.nearBan()) !== this.nightNumber) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'HÁI TRÁI BẦN', x: s.x, y: s.y };
       } else if (!promptPoi && this.kiln && !this.dayCycle.isNight && Math.hypot(this.kiln.x - this.player.x, this.kiln.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.kiln.loaded ? 'LÒ ĐANG HẦM THAN' : 'HẦM THAN (2 tre)', x: s.x, y: s.y };
