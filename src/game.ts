@@ -242,6 +242,8 @@ export class Game {
   private treasure: { x: number; y: number } | null = null;
   /** Ghe chợ đen: a dark boat that ties up near the village late at night with rare goods */
   private blackBoat: { x: number; y: number; bought: boolean } | null = null;
+  /** Anh Sáu dân quân: stands guard at the square by day; hired, he follows you through the night with his rifle */
+  private militia: { x: number; y: number; postX: number; postY: number; hired: boolean; hp: number; cd: number; face: number; shotT: number } | null = null;
   /** Thử thách đêm: one dare per night, paid at dawn if kept */
   private dare: { kind: 'MELEE' | 'NO_TAKEN' | 'DRY' | 'KILLS'; goal: number; n: number; failed: boolean } | null = null;
   /** Ông thầy bói: sits by the square by day; what he foretold for the coming night is kept to */
@@ -795,6 +797,10 @@ export class Game {
       if (this.nightNumber === this.festivalNight) this.startFestival(this.festivalKind);
       this.councilPending = 2;
       this.settleDare();
+      if (this.militia) {
+        this.militia.hired = false;
+        this.militia.hp = 100;
+      }
       if (this.dinhLv >= 2) this.pantry.GAO += 2;
       if (this.dinhLv >= 4) {
         this.village.res.SAT += 1;
@@ -935,6 +941,20 @@ export class Game {
   private tryDeltaInteract(): boolean {
     const delta = this.terrain.delta;
     if (!delta) return false;
+    const ml = this.militia;
+    if (ml && !ml.hired && Math.hypot(ml.x - this.player.x, ml.y - this.player.y) < 60) {
+      if (ml.hp < 100) {
+        this.particles.spawnFloatingText('Anh Sáu còn băng bó, mai mới đi được', ml.x, ml.y - 60, '#c8b890', 11);
+      } else if (this.player.cash < 60) {
+        this.particles.spawnFloatingText('"Đêm canh sáu chục, chú em à"', ml.x, ml.y - 60, '#c8b890', 11);
+      } else {
+        this.player.cash -= 60;
+        ml.hired = true;
+        this.sound.playReload();
+        this.particles.spawnFloatingText('"Được! Tối nay tui theo chú em"', ml.x, ml.y - 60, '#e8dcc0', 12);
+      }
+      return true;
+    }
     const bb = this.blackBoat;
     if (bb && !bb.bought && Math.hypot(bb.x - this.player.x, bb.y - this.player.y) < 190) {
       this.offerBlackMarket();
@@ -1268,6 +1288,7 @@ export class Game {
     this.mapPieces = 0;
     this.treasure = null;
     this.blackBoat = null;
+    this.militia = null;
     this.dare = null;
     this.teller = null;
     this.tellerDay = -1;
@@ -1426,6 +1447,13 @@ export class Game {
         if (Math.hypot(cx - delta.village.x, cy - delta.village.y) < 900) continue;
         if (this.crocs.some((c) => Math.hypot(c.x - cx, c.y - cy) < 900)) continue;
         this.crocs.push(new Croc(cx, cy));
+      }
+      for (let k = 0; k < 60 && !this.militia; k++) {
+        const a = k * 0.9 + 0.4;
+        const mx = delta.village.x + Math.cos(a) * (90 + k * 3);
+        const my = delta.village.y + Math.sin(a) * (70 + k * 2);
+        if (delta.depthAt(mx, my) > 0 || delta.inHouse(mx, my, 40)) continue;
+        this.militia = { x: mx, y: my, postX: mx, postY: my, hired: false, hp: 100, cd: 0, face: 1, shotT: 0 };
       }
       for (let k = 0; k < 80 && !this.dinh; k++) {
         const a = k * 0.62 + 1.2;
@@ -6435,6 +6463,107 @@ export class Game {
     r('#ffd070', 29 + sw, -42, 4, 6);
   }
 
+  private updateMilitia(dt: number) {
+    const m = this.militia;
+    const d = this.terrain.delta;
+    if (!m || !d) return;
+    m.cd -= dt;
+    m.shotT = Math.max(0, m.shotT - dt);
+    const p = this.player;
+    // where he wants to be: beside you when hired, at his post otherwise
+    const tx = m.hired ? p.x + 46 : m.postX;
+    const ty = m.hired ? p.y + 18 : m.postY;
+    const dx = tx - m.x;
+    const dy = ty - m.y;
+    const dd = Math.hypot(dx, dy);
+    if (dd > 20) {
+      const sp = Math.min(dd - 18, (m.hired ? 230 : 60) * dt);
+      const nx = m.x + (dx / dd) * sp;
+      const ny = m.y + (dy / dd) * sp;
+      if (d.depthAt(nx, ny) < 0.1) {
+        m.x = nx;
+        m.y = ny;
+      }
+      if (Math.abs(dx) > 2) m.face = dx > 0 ? 1 : -1;
+    }
+    if (m.hired && dd > 700) {
+      m.x = p.x + 46;
+      m.y = p.y + 18;
+    }
+    if (!m.hired || !this.dayCycle.isNight) return;
+    // the drowned crowding him wear him down; badly hurt, he limps home
+    let near = 0;
+    for (const z of this.zombieGrid.queryInto(m.x, m.y, 32, this.scratchTrap)) if (!z.isDead && z.emergeTimer <= 0) near++;
+    if (near) {
+      m.hp -= near * 6 * dt;
+      if (m.hp <= 0) {
+        m.hp = 1;
+        m.hired = false;
+        this.particles.spawnFloatingText('Anh Sáu bị thương, rút về làng!', m.x, m.y - 60, '#ff9a7a', 12);
+        return;
+      }
+    }
+    // shoot the nearest drowned in range
+    if (m.cd > 0) return;
+    let best: Zombie | null = null;
+    let bd = 320;
+    for (const z of this.zombieGrid.queryInto(m.x, m.y, 320, this.scratchTrap)) {
+      if (z.isDead || z.untargetable || z.emergeTimer > 0) continue;
+      const zd = Math.hypot(z.x - m.x, z.y - m.y);
+      if (zd < bd) {
+        bd = zd;
+        best = z;
+      }
+    }
+    if (!best) return;
+    m.cd = 1.1;
+    m.shotT = 0.12;
+    m.face = best.x > m.x ? 1 : -1;
+    const ang = Math.atan2(best.y - m.y, best.x - m.x);
+    best.takeDamage(34, ang, 160);
+    this.particles.spawnBeam(m.x + m.face * 14, m.y - 30, best.x, best.y - 24, '#ffe0a0', 2);
+    this.sound.playRifle();
+    if (best.isDead) this.onZombieKilled(best);
+  }
+
+  /** A villager in a khaki shirt and helmet with a rifle over the shoulder (or levelled when firing) */
+  private drawMilitia(ctx: CanvasRenderingContext2D) {
+    const m = this.militia!;
+    const X = Math.round(m.x / 2) * 2;
+    const Y = Math.round(m.y / 2) * 2;
+    const f = m.face;
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(f > 0 ? X + rx : X - rx - w, Y + ry, w, h);
+    };
+    r('rgba(20, 14, 8, 0.4)', -10, -2, 20, 4);
+    r('#14100c', -6, -12, 12, 12);
+    r('#3a3a2a', -4, -12, 4, 10);
+    r('#3a3a2a', 2, -12, 4, 10);
+    r('#14100c', -8, -26, 16, 16);
+    r('#6a6a3a', -6, -24, 12, 14);
+    r('#8a8a4a', -6, -24, 4, 14);
+    r('#3a2a1a', -6, -14, 12, 2);
+    r('#14100c', -6, -34, 12, 10);
+    r('#d8a878', -4, -32, 8, 8);
+    r('#1a1008', 2, -30, 2, 2);
+    // helmet (mũ cối)
+    r('#5a6a3a', -8, -38, 16, 6);
+    r('#7a8a4a', -6, -40, 12, 4);
+    // rifle: levelled when firing, slung otherwise
+    if (m.shotT > 0 || (m.hired && this.dayCycle.isNight)) {
+      r('#3a2a1a', 2, -24, 22, 3);
+      r('#5a5a60', 18, -25, 8, 2);
+      if (m.shotT > 0) r('#ffe080', 26, -26, 4, 4);
+    } else {
+      for (let k = 0; k < 10; k++) r('#3a2a1a', -6 + k * 1.6, -36 + k * 2.4, 2, 2);
+    }
+    if (m.hp < 100) {
+      r('#060606', -10, -46, 20, 3);
+      r('#d94a38', -10, -46, Math.round((20 * m.hp) / 100 / 2) * 2, 3);
+    }
+  }
+
   private nearBanana(): boolean {
     const d = this.terrain.delta;
     if (!d) return false;
@@ -6619,6 +6748,7 @@ export class Game {
     this.updateSkills(dt);
     this.updateHornets(dt);
     this.updateBuffalo(dt);
+    this.updateMilitia(dt);
     this.updateCrocs(dt);
     this.updateGhostBoat(dt);
     // footsteps: dry thuds, or a splash while wading
@@ -8602,6 +8732,9 @@ export class Game {
       } else if (!promptPoi && !this.hasSkiff && this.raftT <= 0 && this.nearBanana()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'KẾT BÈ CHUỐI (1 tre)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.militia && !this.militia.hired && Math.hypot(this.militia.x - this.player.x, this.militia.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.militia.x, this.militia.y - 60);
+        this.promptScreen = { label: this.militia.hp < 100 ? 'ANH SÁU ĐANG BĂNG BÓ' : 'THUÊ DÂN QUÂN ĐÊM NAY ($60)', x: s.x, y: s.y };
       } else if (!promptPoi && this.blackBoat && !this.blackBoat.bought && Math.hypot(this.blackBoat.x - this.player.x, this.blackBoat.y - this.player.y) < 190) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'GHE CHỢ ĐEN', x: s.x, y: s.y };
@@ -8641,6 +8774,7 @@ export class Game {
     if (this.lostKid && this.camera.isVisible(this.lostKid.x, this.lostKid.y, 30)) this.depthQueue.push(this.lostKid.y, 35, this.lostKid);
     for (const c of this.crocs) if (this.camera.isVisible(c.x, c.y, 90)) this.depthQueue.push(c.y, 37, c);
     if (this.dinh && this.camera.isVisible(this.dinh.x, this.dinh.y - 60, 220)) this.depthQueue.push(this.dinh.y, 39, this.dinh);
+    if (this.militia && this.camera.isVisible(this.militia.x, this.militia.y, 60)) this.depthQueue.push(this.militia.y, 40, this.militia);
     if (this.teller && !this.dayCycle.isNight && this.camera.isVisible(this.teller.x, this.teller.y, 60)) this.depthQueue.push(this.teller.y, 38, this.teller);
     if (this.hasBuffalo && this.camera.isVisible(this.buffalo.x, this.buffalo.y, 90)) this.depthQueue.push(this.buffalo.riding ? this.player.y - 1 : this.buffalo.y, 36, this.buffalo);
     if (this.hoMay && !this.hoMay.dead && this.camera.isVisible(this.hoMay.x, this.hoMay.y, 300)) this.depthQueue.push(this.hoMay.y, 33, this.hoMay);
@@ -8721,6 +8855,9 @@ export class Game {
           this.drawKid(ctx, k.x, k.y, this.runClock + k.seed, false);
           break;
         }
+        case 40:
+          this.drawMilitia(ctx);
+          break;
         case 39: {
           const d = item.ref as { x: number; y: number };
           this.drawDinh(ctx, d.x, d.y);
