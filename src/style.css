@@ -2236,3 +2236,16 @@ body.river-hud .mini-btn:hover { background: rgba(242, 179, 90, 0.3); }
 dialog:modal { box-sizing: border-box; max-width: min(980px, 96vw); overflow-x: hidden; }
 dialog .modal-card { max-width: 100%; box-sizing: border-box; }
 .heir-grid { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
+
+/* Lobby mode switch: endless vs chapters */
+.mode-switch { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 14px; background: rgba(0, 0, 0, 0.35); margin-bottom: 4px; }
+.mode-switch button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; border-radius: 10px; border: 0; background: transparent; color: #cdbf9f; cursor: pointer; text-align: left; }
+.mode-switch button b { font-size: 0.9rem; }
+.mode-switch button small { font-size: 0.7rem; color: #8f8068; }
+.mode-switch button.on { background: linear-gradient(180deg, #f0a040, #c06a20); color: #1a1008; box-shadow: 0 0 14px rgba(240, 160, 64, 0.3); }
+.mode-switch button.on small { color: #3a2410; }
+#mapCardsGrid.endless-on .map-card-label[data-ch]:not([data-ch="1"]),
+#mapCardsGrid.endless-on .arena-toggle,
+#mapCardsGrid.endless-on .arena-card { display: none !important; }
+#mapCardsGrid.endless-on .map-card-label[data-ch="1"] { grid-column: 1 / -1; }
+.endless-toggle { display: none; }

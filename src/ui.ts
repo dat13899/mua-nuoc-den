@@ -748,6 +748,7 @@ export class UIController {
       const lbl = document.createElement('label');
       lbl.className = 'map-card-label';
       const ch = chapterOf[m.id];
+      if (ch) lbl.dataset.ch = String(ch);
       const locked = ch !== undefined && ch > meta.data.chapterUnlocked;
       if (locked) lbl.classList.add('locked-medal');
       lbl.innerHTML = `
@@ -772,10 +773,25 @@ export class UIController {
     };
     if (!isRiverMap(selectedMap)) mapGrid.classList.add('show-arena');
     mapGrid.appendChild(arenaToggle);
-    const endless = document.createElement('label');
-    endless.className = 'endless-toggle';
-    endless.innerHTML = `<input type="checkbox" id="endlessToggle" checked /> <b>Sinh tồn vô tận</b> · Bến Đầu Nguồn, đêm này qua đêm khác tới khi gục. Kỷ lục: ${meta.data.endlessBest} đêm`;
-    mapGrid.appendChild(endless);
+    // mode switch at the top: endless (map 1 only, with the record) or the chapters
+    const mode = document.createElement('div');
+    mode.className = 'mode-switch';
+    mode.innerHTML = `<input type="checkbox" id="endlessToggle" checked hidden />
+      <button type="button" data-mode="endless" class="on"><b>Sinh tồn vô tận</b><small>Kỷ lục ${meta.data.endlessBest} đêm</small></button>
+      <button type="button" data-mode="story"><b>Theo chương</b><small>Ba đêm mỗi khúc sông</small></button>`;
+    mapGrid.prepend(mode);
+    const box = mode.querySelector('#endlessToggle') as HTMLInputElement;
+    const setMode = (endless: boolean) => {
+      box.checked = endless;
+      mapGrid.classList.toggle('endless-on', endless);
+      mode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b.dataset.mode === 'endless') === endless));
+      if (endless) {
+        const first = mapGrid.querySelector('input[value="BEN_DAU_NGUON"]') as HTMLInputElement | null;
+        if (first) first.checked = true;
+      }
+    };
+    mode.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode === 'endless')));
+    setMode(true);
 
     this.el('openLabFromStartBtn').onclick = () => onOpenLab();
     this.el('openCodexFromStartBtn').onclick = () => onOpenCodex();

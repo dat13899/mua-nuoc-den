@@ -8745,22 +8745,22 @@ export class Game {
     const H = this.viewHeight;
     {
       const fps = this.currentFps;
-      o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms`, this.viewWidth - 10, Math.round(o.unit * 7), fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'right');
+      o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms`, this.viewWidth - 10, H - Math.round(o.unit * 46), fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'right');
     }
     const ch = this.character;
     if (ch) {
       o.draw((ctx, u) => {
         const w = Math.round(u * 60);
         const x = Math.round(this.viewWidth / 2 - w / 2);
-        hudBar(ctx, x - u * 22, Math.round(u * 4), w + u * 22, u * 7, x, w, ch.xp / ch.need, '#a8d870', u);
+        hudBar(ctx, x - u * 22, H - Math.round(u * 44), w + u * 22, u * 7, x, w, ch.xp / ch.need, '#a8d870', u);
       });
-      o.text(`CẤP ${ch.level}`, this.viewWidth / 2 - o.unit * 36, Math.round(o.unit * 7.5), '#e8f0c8', 6);
+      o.text(`CẤP ${ch.level}`, this.viewWidth / 2 - o.unit * 36, H - Math.round(o.unit * 40.5), '#e8f0c8', 6);
       ch.slots.forEach((k, i) => {
         const cd = ch.cds[k] ?? 0;
         const x = this.viewWidth / 2 + (i - 1) * o.unit * 46;
         o.text(`[${SKILL_KEYS[i]}] ${SKILLS[k].name}${cd > 0 ? ` ${Math.ceil(cd)}s` : ''}`, x, H - Math.round(o.unit * 30), cd > 0 ? '#8f8068' : '#ffe0a0', 5.5);
       });
-      if (ch.points || ch.skillPoints) o.text(`+${ch.points + ch.skillPoints} điểm · bấm B`, this.viewWidth / 2 + o.unit * 48, Math.round(o.unit * 7.5), Math.floor(this.runClock * 2) % 2 ? '#ffd070' : '#f0b040', 6);
+      if (ch.points || ch.skillPoints) o.text(`+${ch.points + ch.skillPoints} điểm · bấm B`, this.viewWidth / 2 + o.unit * 50, H - Math.round(o.unit * 40.5), Math.floor(this.runClock * 2) % 2 ? '#ffd070' : '#f0b040', 6);
     }
     if (this.ferryT > 0) {
       const need = 4 + this.scars * 3;
