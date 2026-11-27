@@ -268,6 +268,8 @@ export class Game {
   private liquorT = 0;
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
+  /** A softshell turtle nest on the bared mud at low tide: dig the eggs before the water comes back */
+  private turtleNest: { x: number; y: number } | null = null;
   /** Mưa đá: some storms carry hail that pelts anyone out in the open */
   private hail = false;
   private hailTick = 0;
@@ -921,6 +923,19 @@ export class Game {
     }
     if (crossed(0.55)) this.crows = [];
     // the golden turtle: once a run, maybe, around mid-morning
+    if (crossed(0.22) && Math.random() < 0.6) {
+      this.turtleNest = null;
+      for (let k = 0; k < 400; k++) {
+        const x = delta.village.x + (Math.random() - 0.5) * 2400;
+        const y = delta.village.y + (Math.random() - 0.5) * 1800;
+        if (x < 100 || y < 100 || x > delta.worldW - 100 || y > delta.worldH - 100) continue;
+        if (delta.depthAt(x, y) > 0 || delta.elevationAt(x, y) > 0.48) continue;
+        this.turtleNest = { x, y };
+        this.particles.spawnFloatingText('Có dấu rùa bò lên bãi bùn đẻ trứng, tìm thử coi', this.player.x, this.player.y - 70, '#e8d0a0', 11);
+        break;
+      }
+    }
+    if (crossed(0.42)) this.turtleNest = null;
     if (crossed(0.2) && !this.turtleDone && !this.turtle && this.nightNumber >= 1 && Math.random() < 0.3) {
       for (let k = 0; k < 3000; k++) {
         const a = Math.random() * Math.PI * 2;
@@ -1240,6 +1255,16 @@ export class Game {
         this.sound.playPickup();
         this.particles.spawnFloatingText('Hái một vốc sung chín: +20 bụng, +8 máu', fg.x, fg.y - 60, '#e8a0b0', 11);
       }
+      return true;
+    }
+    const tn = this.turtleNest;
+    if (tn && Math.hypot(tn.x - this.player.x, tn.y - this.player.y) < 50) {
+      this.turtleNest = null;
+      const n = 3 + Math.floor(Math.random() * 3);
+      this.pantry.TRUNG += n;
+      this.player.grime.mud = Math.min(1, this.player.grime.mud + 0.2);
+      this.sound.playPickup();
+      this.particles.spawnFloatingText(`Bới được ${n} trứng rùa dưới bùn, đem về bếp`, tn.x, tn.y - 40, '#f0e0b0', 11);
       return true;
     }
     const lo = this.lotus.find((l) => Math.hypot(l.x - this.player.x, l.y - this.player.y) < 70);
@@ -1705,6 +1730,7 @@ export class Game {
     this.marks = [];
     this.rainbowFoot = null;
     this.hail = false;
+    this.turtleNest = null;
     this.onTower = null;
     this.well = null;
     this.wellCovered = false;
@@ -7455,6 +7481,7 @@ ${this.runSummary()}`,
       }
       const blink = Math.floor(performance.now() / 400) % 2 === 0;
       if (this.rainbowFoot) dot(this.rainbowFoot.x, this.rainbowFoot.y, blink ? '#ffe080' : '#ff80c0', s + 3);
+      if (this.turtleNest) dot(this.turtleNest.x, this.turtleNest.y, '#c8a070', s + 1);
       for (const m of this.marks) {
         dot(m.x, m.y, '#1a0a08', s + 4);
         dot(m.x, m.y, blink ? '#ff6a5a' : '#ffd0c0', s + 2);
@@ -10640,6 +10667,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dayCycle.isNight && this.figs.some((f) => f.day !== this.nightNumber && Math.hypot(f.x - this.player.x, f.y + 10 - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI SUNG', x: s.x, y: s.y };
+      } else if (!promptPoi && this.turtleNest && Math.hypot(this.turtleNest.x - this.player.x, this.turtleNest.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'BỚI TRỨNG RÙA', x: s.x, y: s.y };
       } else if (!promptPoi && this.clams.some((c) => Math.hypot(c.x - this.player.x, c.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'MÓC NGHÊU SÒ', x: s.x, y: s.y };
@@ -11251,6 +11281,23 @@ ${this.runSummary()}`,
         ctx.fillRect(X + 4, Y - 44 + bob - fl, 6, 8);
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.turtleNest && this.camera.isVisible(this.turtleNest.x, this.turtleNest.y, 80)) {
+      const tn = this.turtleNest;
+      this.camera.applyTransform(ctx);
+      const x = Math.round(tn.x / 2) * 2;
+      const y = Math.round(tn.y / 2) * 2;
+      ctx.fillStyle = '#5a4430';
+      ctx.fillRect(x - 10, y - 4, 20, 6);
+      ctx.fillStyle = '#7a6044';
+      ctx.fillRect(x - 6, y - 6, 12, 4);
+      // flipper tracks leading back to the water
+      ctx.fillStyle = 'rgba(40, 28, 18, 0.55)';
+      for (let k = 1; k < 8; k++) {
+        ctx.fillRect(x - 8, y + k * 10, 4, 2);
+        ctx.fillRect(x + 4, y + k * 10 + 4, 4, 2);
       }
       this.camera.restoreTransform(ctx);
     }
