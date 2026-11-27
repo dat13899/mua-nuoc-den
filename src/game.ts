@@ -209,6 +209,8 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Nghề truyền đời: crafts learned from the village elders */
+  private crafts = new Set<string>();
   /** Vẽ bùa: the talisman you are drawing at the shrine (stroke sequence, progress, time left) */
   private talisman: { seq: string[]; done: number; t: number; failed: boolean; end: number } | null = null;
   private talismanDay = -1;
@@ -710,6 +712,7 @@ export class Game {
     this.tallGrass = null;
     this.heat = 0;
     this.maNang = null;
+    this.crafts.clear();
     this.kids = [];
     this.lostKid = null;
     this.hoMay = null;
@@ -2738,12 +2741,14 @@ export class Game {
     }
     if (!this.hasSkiff && this.atPierEnd()) {
       const res = this.village.res;
-      if (res.TRE < 4 || res.DAU < 1) {
+      const boatTre = this.crafts.has('GHE') ? 2 : 4;
+      const boatDau = this.crafts.has('GHE') ? 0 : 1;
+      if (res.TRE < boatTre || res.DAU < boatDau) {
         this.particles.spawnFloatingText('Đóng ghe cần 4 tre và 1 dầu trét', p.x, p.y - 40, '#f87171', 12);
         return true;
       }
-      res.TRE -= 4;
-      res.DAU -= 1;
+      res.TRE -= boatTre;
+      res.DAU -= boatDau;
       this.hasSkiff = true;
       this.sound.playAchievement();
       this.ui.showEventBanner('🛶 Đóng xong chiếc xuồng ba lá, trét dầu kín đáy. Giờ chèo qua sông được rồi (coi chừng ban đêm).', 4500);
@@ -2856,7 +2861,7 @@ export class Game {
           const cash = Math.round(gr.fill * 30);
           p.cash += cash;
           p.health = Math.min(p.maxHealth, p.health + Math.round(gr.fill * 20));
-          const fish = Math.max(1, Math.round(gr.fill * 3));
+          const fish = Math.max(1, Math.round(gr.fill * 3)) * (this.crafts.has('LO') ? 2 : 1);
           this.pantry.CA += fish;
           this.sound.playPickup();
           this.particles.spawnFloatingText(`Dỡ lờ được ${fish} con cá: +$${cash}, đem về bếp`, gr.x, gr.y - 50, '#e8d07a', 12);
@@ -3206,6 +3211,9 @@ export class Game {
       { id: 'RUONG', name: 'Mở rộng ruộng', tag: 'Ruộng gặt lại được', description: 'Cấy dặm lại mấy ô ruộng, cứu một ô bị úng. Tốn 3 tre làm bờ.' },
       { id: 'TUAN', name: 'Lập đội tuần', tag: 'Người canh bắn nhanh gấp đôi', description: 'Thanh niên trong xóm thay phiên canh đêm. Phải góp $40 mua đạn.' },
       { id: 'CHO_XA', name: 'Đi chợ xa', tag: '+3 vật liệu', description: 'Chèo ghe ra chợ huyện mua đồ. Đi cả buổi, về tới nơi bụng đói meo.' },
+      ...(this.crafts.has('LO') ? [] : [{ id: 'NGHE_LO', name: 'Học nghề đan lờ', tag: 'Lờ được gấp đôi cá', description: 'Ông Năm chỉ cách đan lờ hom kín. Học phí $30, nhớ suốt đời.' }]),
+      ...(this.crafts.has('GHE') ? [] : [{ id: 'NGHE_GHE', name: 'Học nghề đóng ghe', tag: 'Xuồng rẻ, khó lật', description: 'Chú Tám thợ ghe chỉ cách ghép ván. Đóng xuồng chỉ tốn 2 tre, Thuồng Luồng hết lật nổi. Học phí $30.' }]),
+      ...(this.crafts.has('MAM') ? [] : [{ id: 'NGHE_MAM', name: 'Học làm nước mắm', tag: 'Món nào cũng no hơn', description: 'Bà Sáu chỉ cách ủ mắm cá linh. Nấu món gì cũng đậm đà, no thêm. Học phí $30.' }]),
     ];
     const cards = all.sort(() => Math.random() - 0.5).slice(0, 3).map((c) => ({ ...c, icon: '' }));
     this.state = GameState.PAUSED;
@@ -3250,6 +3258,10 @@ export class Game {
     } else if (id === 'TUAN') {
       p.cash = Math.max(0, p.cash - 40);
       for (const t of this.terrain.turrets) if (t.villager) t.fireRate *= 2;
+    } else if (id.startsWith('NGHE_')) {
+      p.cash = Math.max(0, p.cash - 30);
+      this.crafts.add(id.slice(5));
+      this.ui.showEventBanner('📜 Học được một nghề của ông bà để lại. Nghề này theo mình suốt mùa nước.', 4000);
     } else if (id === 'CHO_XA') {
       const keys = ['TRE', 'DAU', 'SAT', 'DUA'] as const;
       for (let i = 0; i < 3; i++) res[keys[Math.floor(Math.random() * 4)]]++;
@@ -3409,7 +3421,7 @@ export class Game {
         this.lastHitBy = 'Thuồng Luồng';
         this.particles.spawnFloatingText('-28 THUỒNG LUỒNG TÁP', p.x, p.y - 40, '#ff6a5a', 13);
       }
-      if (p.inSkiff && Math.hypot(p.x - sp.strikeX, p.y - sp.strikeY) < 140) {
+      if (p.inSkiff && !this.crafts.has('GHE') && Math.hypot(p.x - sp.strikeX, p.y - sp.strikeY) < 140) {
         this.hasSkiff = false;
         this.ui.showEventBanner('🌊 Thuồng Luồng quẫy một cái, lật úp chiếc ghe! Lóp ngóp bơi vô bờ đi...', 4200);
         this.particles.spawnFloatingText('Mất ghe rồi', p.x, p.y - 50, '#9fd0e8', 12);
@@ -4065,7 +4077,7 @@ export class Game {
       if (key === 'DUA') this.village.res.DUA -= n!;
       else this.pantry[key as 'CA' | 'GAO' | 'TRUNG'] -= n!;
     }
-    this.eat(dish.belly);
+    this.eat(dish.belly + (this.crafts.has('MAM') ? 20 : 0));
     p.health = Math.min(p.maxHealth, p.health + dish.hp);
     this.heat = Math.max(0, this.heat - dish.cool);
     this.fear = Math.max(0, this.fear - dish.calm);
