@@ -129,7 +129,7 @@ export class TerrainManager {
   };
 
   private nextId: number = 1;
-  private floorCache: HTMLCanvasElement | null = null;
+  floorCache: HTMLCanvasElement | null = null;
   private floorBakedWithAsset: boolean = false;
   private animTime: number = 0;
 

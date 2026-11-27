@@ -27,6 +27,7 @@ export class InputManager {
   private hookRequested: boolean = false;
   private torchRequested: boolean = false;
   private dogRequested: boolean = false;
+  private mapRequested = false;
   private skillRequested = -1;
   private clickRequested: boolean = false;
 
@@ -83,6 +84,7 @@ export class InputManager {
       else if (code === 'KeyZ') this.hookRequested = true;
       else if (code === 'KeyU') this.torchRequested = true;
       else if (code === 'KeyY') this.dogRequested = true;
+      else if (code === 'KeyM') this.mapRequested = true;
       else if (code === 'KeyJ') this.skillRequested = 0;
       else if (code === 'KeyK') this.skillRequested = 1;
       else if (code === 'KeyL') this.skillRequested = 2;
@@ -177,6 +179,12 @@ export class InputManager {
   consumeSkill(): number {
     const v = this.skillRequested;
     this.skillRequested = -1;
+    return v;
+  }
+
+  consumeMap(): boolean {
+    const v = this.mapRequested;
+    this.mapRequested = false;
     return v;
   }
 

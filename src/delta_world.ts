@@ -198,7 +198,7 @@ export class DeltaWorld {
   palms: { x: number; y: number; kind: 'PALM' | 'MANGROVE' | 'BANANA' | 'BUSH' }[] = [];
 
   // Created lazily on first render so the simulation also runs outside the browser (self-checks)
-  private waterCanvas: HTMLCanvasElement | null = null;
+  waterCanvas: HTMLCanvasElement | null = null;
   private waterCtx: CanvasRenderingContext2D | null = null;
   private waterImage: ImageData | null = null;
   private waterDrawnLine: number = -1;

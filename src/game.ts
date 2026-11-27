@@ -225,6 +225,10 @@ export class Game {
   /** Sinh tồn vô tận: the Bến Đầu Nguồn chapter never ends, count the nights */
   endless = false;
   private stepT = 0;
+  /** Bản đồ nhỏ: a shrunk picture of the land and water, refreshed every few seconds; M blows it up */
+  private miniBase: HTMLCanvasElement | null = null;
+  private miniT = 0;
+  private bigMap = false;
   /** Con trâu: graze, ride, gore */
   private buffalo = new Buffalo();
   private hasBuffalo = false;
@@ -1279,6 +1283,8 @@ export class Game {
     this.endless = mapId === 'BEN_DAU_NGUON' && !!(document.getElementById('endlessToggle') as HTMLInputElement | null)?.checked;
     this.state = GameState.PLAYING;
     this.hasBuffalo = false;
+    this.miniBase = null;
+    this.bigMap = false;
     this.crocs = [];
     this.crocTeethGiven = false;
     this.ghostBoat = null;
@@ -2542,6 +2548,7 @@ export class Game {
     if (this.input.consumeDrink()) this.tryDrinkCoconut();
     if (this.input.consumeHook()) this.throwHook();
     if (this.input.consumeTorch() && this.terrain.delta) this.throwTorch();
+    if (this.input.consumeMap() && this.terrain.delta) this.bigMap = !this.bigMap;
     const sk = this.input.consumeSkill();
     if (sk >= 0) this.useSkill(sk);
     if (this.input.consumeDog() && this.terrain.delta) {
@@ -6564,6 +6571,77 @@ export class Game {
     }
   }
 
+  /** Rebuild the shrunk land+water picture (cheap: two downscaled blits) */
+  private buildMiniBase(w: number, h: number) {
+    const d = this.terrain.delta;
+    const floor = this.terrain.floorCache;
+    if (!d || !floor) return;
+    if (!this.miniBase) this.miniBase = document.createElement('canvas');
+    const c = this.miniBase;
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d')!;
+    g.imageSmoothingEnabled = true;
+    g.drawImage(floor, 0, 0, w, h);
+    if (d.waterCanvas) g.drawImage(d.waterCanvas, 0, 0, w, h);
+    // the houses as little roofs
+    g.fillStyle = '#8a4632';
+    for (const hs of d.houses) g.fillRect((hs.x / d.worldW) * w, (hs.y / d.worldH) * h, Math.max(2, (hs.w / d.worldW) * w), Math.max(2, (hs.h / d.worldH) * h));
+  }
+
+  /** Top-right corner map (M: big map in the middle of the screen) */
+  private renderMiniMap(o: TextOverlay) {
+    const d = this.terrain.delta;
+    if (!d) return;
+    this.miniT -= 1 / 60;
+    o.draw((ctx, u) => {
+      const big = this.bigMap;
+      const W = Math.round(big ? Math.min(this.viewWidth * 0.7, u * 300) : u * 72);
+      const Hm = Math.round((W * d.worldH) / d.worldW);
+      const x0 = big ? Math.round(this.viewWidth / 2 - W / 2) : this.viewWidth - W - Math.round(u * 6);
+      const y0 = big ? Math.round(this.viewHeight / 2 - Hm / 2) : Math.round(u * 26);
+      if (!this.miniBase || this.miniT <= 0 || (big && this.miniBase.width < W)) {
+        this.miniT = 5;
+        this.buildMiniBase(big ? W : Math.max(W, 200), big ? Hm : Math.max(Hm, 150));
+      }
+      if (!this.miniBase) return;
+      ctx.save();
+      ctx.fillStyle = 'rgba(10, 8, 6, 0.75)';
+      ctx.fillRect(x0 - 3, y0 - 3, W + 6, Hm + 6);
+      ctx.globalAlpha = 0.95;
+      ctx.drawImage(this.miniBase, x0, y0, W, Hm);
+      ctx.globalAlpha = 1;
+      const sx = W / d.worldW;
+      const sy = Hm / d.worldH;
+      const dot = (x: number, y: number, c: string, r: number) => {
+        ctx.fillStyle = c;
+        ctx.fillRect(Math.round(x0 + x * sx - r / 2), Math.round(y0 + y * sy - r / 2), r, r);
+      };
+      const s = Math.max(2, Math.round(u * (big ? 1.6 : 1.2)));
+      // the view rectangle
+      const cam = this.camera;
+      const tl = cam.screenToWorld(0, 0);
+      const br = cam.screenToWorld(this.viewWidth, this.viewHeight);
+      ctx.strokeStyle = 'rgba(255, 240, 200, 0.7)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x0 + tl.x * sx, y0 + tl.y * sy, (br.x - tl.x) * sx, (br.y - tl.y) * sy);
+      if (this.dinh) dot(this.dinh.x, this.dinh.y, '#e8c050', s + 2);
+      if (this.treasure) dot(this.treasure.x, this.treasure.y, '#ffd040', s + 2);
+      if (this.blackBoat) dot(this.blackBoat.x, this.blackBoat.y, '#c8281e', s + 1);
+      if (this.ghostBoat) dot(this.ghostBoat.x, this.ghostBoat.y, '#7aff9a', s + 2);
+      if (this.hasBuffalo) dot(this.buffalo.x, this.buffalo.y, '#9a9aa2', s);
+      for (const z of this.zombies) {
+        if (z.isDead) continue;
+        if (z.type === ZombieType.BOSS) dot(z.x, z.y, '#ff3020', s + 3);
+        else dot(z.x, z.y, '#e85a4a', Math.max(1, s - 1));
+      }
+      dot(this.dog.x, this.dog.y, '#e8b060', s);
+      dot(this.player.x, this.player.y, '#ffffff', s + 2);
+      ctx.restore();
+    });
+    if (this.bigMap) o.text('BẢN ĐỒ · M để đóng', this.viewWidth / 2, Math.round(this.viewHeight / 2 + (Math.min(this.viewWidth * 0.7, o.unit * 300) * d.worldH) / d.worldW / 2 + o.unit * 8), '#f0e0c0', 7);
+  }
+
   private nearBanana(): boolean {
     const d = this.terrain.delta;
     if (!d) return false;
@@ -9262,6 +9340,7 @@ export class Game {
   private renderVillageHud(o: TextOverlay) {
     const v = this.village;
     const H = this.viewHeight;
+    this.renderMiniMap(o);
     {
       const fps = this.currentFps;
       o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms`, this.viewWidth - 10, H - Math.round(o.unit * 46), fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'right');
@@ -9401,7 +9480,7 @@ export class Game {
       });
       o.text(v.charms.map((c) => CHARMS[c].name).join(' · '), 14 + v.charms.length * px * 9 + 6, cy + px * 3, '#f0e0b0', 6, 1, 'left');
     }
-    o.text(v.buildMode ? '' : `C: dựng · X: uống dừa · Z: lao móc · U: ném đuốc · Y: gọi Mực · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, 16, y0 - px * 7, '#e8dcc0', 6, 0.55, 'left');
+    o.text(v.buildMode ? '' : `C: dựng · X: uống dừa · Z: lao móc · U: ném đuốc · Y: gọi Mực · M: bản đồ · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, 16, y0 - px * 7, '#e8dcc0', 6, 0.55, 'left');
     if (!v.buildMode) return;
 
     // Build bar: one slot per blueprint, mini sprite, key number, cost
