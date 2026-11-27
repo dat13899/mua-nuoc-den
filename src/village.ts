@@ -10,8 +10,8 @@ export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
 export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
 
-export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM';
-export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM'];
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU'];
 
 export interface Blueprint {
   name: string;
@@ -30,6 +30,7 @@ export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
   THAP: { name: 'Tháp súng', cost: { SAT: 3, TRE: 1 }, hint: 'Tự bắn suốt một khoảng đêm', wet: false },
   HOA_DANG: { name: 'Hoa đăng', cost: { DAU: 1, TRE: 1 }, hint: 'Thả xuống nước, trôi theo dòng soi sáng cả khúc sông', wet: true },
   NOM: { name: 'Nơm tre', cost: { TRE: 2 }, hint: 'Úp nhốt con đầu tiên bước vô, giữ chặt tám giây. Ba lần là bung', wet: true },
+  DIEU: { name: 'Diều sáo', cost: { TRE: 2 }, hint: 'Thả diều có gắn sáo. Tiếng sáo vi vu làm ma lai không dám sà xuống quanh đây', wet: false },
   COT_SET: { name: 'Cột thu lôi', cost: { TRE: 2, SAT: 2 }, hint: 'Trời giông thì sét đánh vô đây. Cắm giữa nước hay giữa bầy là ăn trọn', wet: true },
   BU_NHIN: { name: 'Bù nhìn', cost: { TRE: 2, DUA: 1 }, hint: 'Dụ cả bầy xúm lại cấu xé. Đặt giữa vũng dầu hay hố chông', wet: true },
 };
@@ -46,7 +47,7 @@ export interface ResNode {
 
 export interface Trap {
   id: number;
-  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM';
+  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU';
   x: number;
   y: number;
   /** Spikes: seconds of stabbing left. Net: drops left. Jar: seconds until it crumbles. */
@@ -360,6 +361,21 @@ export class Village {
           r('rgba(40, 60, 50, 0.6)', -8 + shake, -18, 16, 14); // something thrashing inside
         }
         for (let i = 0; i < t.life; i++) r('#c8a050', -6 + i * 6, 6, 4, 2);
+        break;
+      }
+      case 'DIEU': {
+        // a tall bamboo pole, a long string and a diamond kite with a tail, riding the wind
+        r('rgba(10, 8, 4, 0.4)', -6, -2, 12, 4);
+        r('#8a6a34', -2, -70, 4, 70);
+        r('#c8a050', -2, -70, 2, 70);
+        const kx = 40 + Math.round(Math.sin(time * 0.7) * 8);
+        const ky = -170 + Math.round(Math.sin(time * 1.1) * 6);
+        for (let k = 0; k <= 20; k++) r('rgba(240, 230, 200, 0.7)', Math.round((kx * k) / 20 / 2) * 2, Math.round((-70 + ((ky + 70) * k) / 20 + Math.sin((k / 20) * Math.PI) * 14) / 2) * 2, 2, 2);
+        r('#d84a3a', kx - 2, ky - 10, 4, 20);
+        r('#d84a3a', kx - 8, ky - 2, 16, 4);
+        r('#f2c04a', kx - 6, ky - 6, 12, 2);
+        r('#f2c04a', kx - 6, ky + 4, 12, 2);
+        for (let k = 0; k < 6; k++) r(k % 2 ? '#f2e0b0' : '#3a7ac8', kx - 1 + Math.round(Math.sin(time * 3 + k) * 3), ky + 10 + k * 4, 2, 4);
         break;
       }
       case 'COT_SET': {

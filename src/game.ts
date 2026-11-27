@@ -4461,12 +4461,14 @@ export class Game {
     if (this.maLai.length) {
       const p = this.player;
       const lit = this.jarT > 0 || this.player.attachments.has('LAMP') || this.isInLanternLight(p.x, p.y) || this.parallax.campfires.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < 190);
+      // a singing kite nearby keeps them off as surely as light does
+      const kite = this.village.traps.some((t) => t.kind === 'DIEU' && Math.hypot(t.x - p.x, t.y - p.y) < 600);
       const snag = (x: number, y: number) =>
         this.village.traps.some((t) => t.kind === 'CHONG' && Math.hypot(t.x - x, t.y - y) < 30) ||
         this.terrain.barricades.some((b) => b.bamboo && !b.isDestroyed && x > b.x - 10 && x < b.x + b.width + 10 && y > b.y - 10 && y < b.y + b.height + 10);
       for (const m of this.maLai) {
         const was = m.state;
-        if (m.update(dt, p.x, p.y, lit, snag) && !p.isDead && !p.isDashing) {
+        if (m.update(dt, p.x, p.y, lit || kite, snag) && !p.isDead && !p.isDashing) {
           if (p.takeDamage(9)) this.lastHitBy = 'ma lai';
           this.fear = Math.min(100, this.fear + 8);
           this.particles.spawnFloatingText('Ma lai cắn!', p.x, p.y - 50, '#ff7a6a', 12);
