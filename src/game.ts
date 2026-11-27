@@ -233,6 +233,8 @@ export class Game {
   private crocTeethGiven = false;
   /** Thuyền ma: a ghost junk drifting down the river on some nights */
   private ghostBoat: GhostBoat | null = null;
+  /** Thử thách đêm: one dare per night, paid at dawn if kept */
+  private dare: { kind: 'MELEE' | 'NO_TAKEN' | 'DRY' | 'KILLS'; goal: number; n: number; failed: boolean } | null = null;
   /** Ông thầy bói: sits by the square by day; what he foretold for the coming night is kept to */
   private teller: { x: number; y: number } | null = null;
   private tellerDay = -1;
@@ -696,6 +698,7 @@ export class Game {
       }
       this.bellRung = false;
       this.offerVow();
+      this.rollDare();
       this.ui.showEventBanner(
         (this.nightNumber >= 3
           ? `🌑 Đêm ${this.nightNumber} — nước đen dâng tới đỉnh. Dưới lòng sông, có thứ gì to lắm đang trở mình.`
@@ -780,6 +783,7 @@ export class Game {
       this.festival = 'NONE';
       if (this.nightNumber === this.festivalNight) this.startFestival(this.festivalKind);
       this.councilPending = 2;
+      this.settleDare();
       this.writeDiary();
       const hives = this.village.traps.filter((t) => t.kind === 'TO_ONG').length;
       if (hives) {
@@ -1226,6 +1230,7 @@ export class Game {
     this.crocs = [];
     this.crocTeethGiven = false;
     this.ghostBoat = null;
+    this.dare = null;
     this.teller = null;
     this.tellerDay = -1;
     this.foreEvent = null;
@@ -4374,6 +4379,7 @@ export class Game {
         const v = inside[0];
         v.state = 'TAKEN';
         this.nightLog.taken++;
+        if (this.dare?.kind === 'NO_TAKEN') this.dare.failed = true;
         door.hp = 8;
         this.fear = Math.min(100, this.fear + 25);
         this.sound.playBossRoar();
@@ -5688,6 +5694,7 @@ export class Game {
       if (this.character?.rank('PHAN_DON')) p.health = Math.min(p.maxHealth, p.health + this.character.rank('PHAN_DON') * 2);
       p.grime.blood = Math.min(1, p.grime.blood + 0.08);
       if (z.isDead) {
+        if (this.dare?.kind === 'MELEE' && this.dayCycle.isNight) this.dare.n++;
         this.onZombieKilled(z);
         this.narrator.say('MACHETE');
       } else this.particles.spawnBloodSpurt(z.x, z.y - 10, Math.atan2(dy, dx), 5, false);
@@ -6092,6 +6099,50 @@ export class Game {
     }
   }
 
+  /** A dare for the coming night, called out by the village youth at dusk */
+  private rollDare() {
+    if (!this.terrain.delta) return;
+    const n = this.nightNumber;
+    const kinds = ['MELEE', 'NO_TAKEN', 'DRY', 'KILLS'] as const;
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    const goal = kind === 'MELEE' ? 8 + n * 2 : kind === 'KILLS' ? 30 + n * 8 : 1;
+    this.dare = { kind, goal, n: 0, failed: false };
+    this.particles.spawnFloatingText(`Thử thách đêm nay: ${this.dareText()}`, this.player.x, this.player.y - 90, '#ffe0a0', 12);
+  }
+
+  private dareText(): string {
+    const d = this.dare;
+    if (!d) return '';
+    switch (d.kind) {
+      case 'MELEE':
+        return `hạ ${d.goal} con bằng đồ cận chiến (${Math.min(d.n, d.goal)}/${d.goal})`;
+      case 'KILLS':
+        return `hạ ${d.goal} con Người Chìm (${Math.min(d.n, d.goal)}/${d.goal})`;
+      case 'NO_TAKEN':
+        return d.failed ? 'giữ không để làng mất ai (hỏng)' : 'giữ không để làng mất ai';
+      case 'DRY':
+        return d.failed ? 'không lội xuống nước suốt đêm (hỏng)' : 'không lội xuống nước suốt đêm';
+    }
+  }
+
+  private settleDare() {
+    const d = this.dare;
+    if (!d) return;
+    this.dare = null;
+    const won = !d.failed && d.n >= (d.kind === 'MELEE' || d.kind === 'KILLS' ? d.goal : 0);
+    if (!won) {
+      this.particles.spawnFloatingText('Thử thách đêm qua không thành', this.player.x, this.player.y - 110, '#c8b8a0', 11);
+      return;
+    }
+    const cash = 50 + this.nightNumber * 15;
+    this.player.cash += cash;
+    this.village.res.TRE += 2;
+    this.village.res.SAT += 1;
+    this.gainXp(60 + this.nightNumber * 10);
+    this.sound.playAchievement();
+    this.ui.showEventBanner(`🏅 Giữ trọn thử thách đêm qua! Tụi nhỏ trong xóm góp lại: $${cash}, 2 tre, 1 sắt.`, 4500);
+  }
+
   private nearBanana(): boolean {
     const d = this.terrain.delta;
     if (!d) return false;
@@ -6284,6 +6335,10 @@ export class Game {
       if (this.stepT <= 0) {
         this.stepT = 0.34;
         this.sound.playStep(this.player.wadeDepth > 2);
+        if (this.player.wadeDepth > 2 && this.dare?.kind === 'DRY' && this.dayCycle.isNight && !this.dare.failed) {
+          this.dare.failed = true;
+          this.particles.spawnFloatingText('Lỡ chân xuống nước, hỏng thử thách rồi', this.player.x, this.player.y - 60, '#ff9a7a', 11);
+        }
       }
     }
     this.updateKids(dt);
@@ -7744,6 +7799,7 @@ export class Game {
     if (this.terrain.delta) this.charmsOnKill(z);
     if (this.terrain.delta && this.dayCycle.isNight) {
       this.nightLog.kills++;
+      if (this.dare?.kind === 'KILLS') this.dare.n++;
       this.bumpRequest('KILLS');
       if (++this.nightKillsTold % 40 === 0) this.narrator.say('KILLS');
     }
@@ -8830,8 +8886,13 @@ export class Game {
         o.text(line, 14, Math.round(o.unit * (62 + i * 7)), r.done ? '#9fe8a8' : '#f0e0b8', 5.5, 1, 'left');
       });
       o.text('BỤNG', 14 + o.unit * 9, Math.round(o.unit * 52.5), this.hunger < 25 ? '#ff9a7a' : '#f0d8a8', 6);
+      if (this.dare) {
+        const d = this.dare;
+        const done = !d.failed && (d.kind === 'NO_TAKEN' || d.kind === 'DRY' ? false : d.n >= d.goal);
+        o.text(`⚑ Thử thách: ${this.dareText()}`, 14, Math.round(o.unit * (62 + this.requests.length * 7)), d.failed ? '#ff9a7a' : done ? '#9fe8a8' : '#ffe0a0', 5.5, 1, 'left');
+      }
       const k = this.pantry;
-      if (k.CA + k.GAO + k.TRUNG > 0) o.text(`Bếp: ${k.CA} cá · ${k.GAO} gạo · ${k.TRUNG} trứng`, 14, Math.round(o.unit * (62 + this.requests.length * 7)), '#f0d8a8', 5.5, 0.9, 'left');
+      if (k.CA + k.GAO + k.TRUNG > 0) o.text(`Bếp: ${k.CA} cá · ${k.GAO} gạo · ${k.TRUNG} trứng`, 14, Math.round(o.unit * (62 + this.requests.length * 7 + (this.dare ? 7 : 0))), '#f0d8a8', 5.5, 0.9, 'left');
     }
     const sp = this.serpent;
     if (sp && sp.state !== 'DEAD') {
