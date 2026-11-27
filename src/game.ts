@@ -209,6 +209,9 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Vòi rồng: a waterspout crossing the land in a big storm */
+  private spout: { x: number; y: number; vx: number; vy: number; t: number } | null = null;
+  private spoutRolled = false;
   /** Cầu khỉ: bamboo bridges you built across narrow water */
   private monkeyBridges: { x0: number; y0: number; x1: number; y1: number }[] = [];
   /** Nhật ký: one page per night, written at dawn from what happened */
@@ -717,6 +720,7 @@ export class Game {
     this.tallGrass = null;
     this.heat = 0;
     this.maNang = null;
+    this.spout = null;
     this.monkeyBridges = [];
     this.diary = [];
     this.nightLog = { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
@@ -4583,6 +4587,77 @@ export class Game {
     }
   }
 
+  /** A big storm may throw down a waterspout that crosses the view, flinging whatever it meets */
+  private updateSpout(dt: number) {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const p = this.player;
+    const storm = this.weather.intensity;
+    if (storm > 0.75 && !this.spout && !this.spoutRolled) {
+      this.spoutRolled = true;
+      if (Math.random() < 0.35) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        this.spout = { x: p.x - side * 700, y: p.y + (Math.random() - 0.5) * 300, vx: side * 70, vy: (Math.random() - 0.5) * 30, t: 0 };
+        this.addShake(5, 0.6);
+        this.ui.showEventBanner('🌪️ Vòi rồng! Cột nước xoáy đang quét ngang qua, tránh xa ra!', 4500);
+      }
+    }
+    if (storm < 0.3) this.spoutRolled = false;
+    const sp = this.spout;
+    if (!sp) return;
+    sp.t += dt;
+    sp.x += sp.vx * dt;
+    sp.y += sp.vy * dt + Math.sin(sp.t * 0.9) * 20 * dt;
+    const R = 90;
+    for (const z of this.zombieGrid.queryInto(sp.x, sp.y, R + 20, this.scratchTrap)) {
+      if (z.isDead || z.type === ZombieType.BOSS) continue;
+      if (Math.hypot(z.x - sp.x, z.y - sp.y) > R) continue;
+      const a = Math.atan2(z.y - sp.y, z.x - sp.x) + 1.2;
+      z.takeDamage(70 * dt * 3, a, 900);
+      if (z.isDead) this.onZombieKilled(z);
+    }
+    const pd = Math.hypot(p.x - sp.x, p.y - sp.y);
+    if (pd < R && !p.isDead) {
+      const a = Math.atan2(p.y - sp.y, p.x - sp.x) + 1.3;
+      p.x += Math.cos(a) * 160 * dt;
+      p.y += Math.sin(a) * 160 * dt;
+      this.spoutHurt = (this.spoutHurt ?? 0) + dt;
+      if (this.spoutHurt > 0.5) {
+        this.spoutHurt = 0;
+        if (p.takeDamage(4)) this.lastHitBy = 'vòi rồng';
+      }
+    }
+    for (const b of this.terrain.barricades) {
+      if (b.bamboo && !b.isDestroyed && Math.hypot(b.x + b.width / 2 - sp.x, b.y + b.height / 2 - sp.y) < R) b.isDestroyed = true;
+    }
+    for (const t of this.village.traps) if (Math.hypot(t.x - sp.x, t.y - sp.y) < R && t.kind !== 'AO_CA') t.life -= dt * 20;
+    if (sp.t > 20 || this.weather.intensity < 0.4) this.spout = null;
+  }
+  private spoutHurt = 0;
+
+  private renderSpout(ctx: CanvasRenderingContext2D) {
+    const sp = this.spout;
+    if (!sp || !this.camera.isVisible(sp.x, sp.y, 300)) return;
+    // a twisting column of grey water and spray, wide at the cloud and narrow at the ground
+    for (let h = 0; h < 260; h += 4) {
+      const k = h / 260;
+      const w = 18 + k * k * 90;
+      const twist = Math.sin(sp.t * 6 - h * 0.06) * (8 + k * 20);
+      const x = Math.round((sp.x + twist - w / 2) / 2) * 2;
+      const y = Math.round((sp.y - h) / 2) * 2;
+      ctx.globalAlpha = 0.35 + 0.25 * Math.sin(h * 0.3 + sp.t * 9);
+      ctx.fillStyle = h % 12 < 6 ? '#8a98a0' : '#5e6a72';
+      ctx.fillRect(x, y, Math.round(w / 2) * 2, 4);
+    }
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = '#c8d4dc';
+    for (let i = 0; i < 16; i++) {
+      const a = sp.t * 5 + i;
+      ctx.fillRect(Math.round((sp.x + Math.cos(a) * (40 + i * 3)) / 2) * 2, Math.round((sp.y - 6 + Math.sin(a) * 14) / 2) * 2, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -5084,6 +5159,7 @@ export class Game {
     this.updateMaTroi(dt);
     this.updateTorches(dt);
     this.updatePeople(dt);
+    this.updateSpout(dt);
     this.updateKids(dt);
     if (this.councilPending > 0) {
       this.councilPending -= dt;
@@ -7353,6 +7429,11 @@ export class Game {
     if (this.torches.length) {
       this.camera.applyTransform(ctx);
       this.renderTorches(ctx);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.spout) {
+      this.camera.applyTransform(ctx);
+      this.renderSpout(ctx);
       this.camera.restoreTransform(ctx);
     }
     if (this.terrain.delta) this.renderMoonAndMist(ctx);
