@@ -267,6 +267,10 @@ export class Game {
   private stranded: { x: number; y: number } | null = null;
   /** Đám cưới: one wedding day a run; the bridal procession walks in from the pier */
   private weddingDay = 2;
+  /** Đoàn hát bội: a travelling opera troupe plays one day a run on a stage by the square */
+  private operaDay = 3;
+  private stage: { x: number; y: number } | null = null;
+  private operaT = 0;
   private procession: { t: number; x0: number; y0: number; x1: number; y1: number } | null = null;
   private hoStep = 0;
   /** Miếu Ông Địa: a little earth-god shrine; a coconut offered by day brings luck (more cash) until dawn */
@@ -836,6 +840,8 @@ export class Game {
     this.rattan = false;
     this.stranded = null;
     this.weddingDay = 1 + Math.floor(Math.random() * 3);
+    this.operaDay = this.weddingDay + 1 + Math.floor(Math.random() * 2);
+    this.stage = null;
     this.procession = null;
     this.lucky = false;
     this.luckDay = -1;
@@ -848,6 +854,18 @@ export class Game {
     }
     if (crossed(0.55)) this.crows = [];
     if (crossed(0.12) && this.nightNumber === this.weddingDay) this.startWedding();
+    if (crossed(0.15) && this.nightNumber === this.operaDay) {
+      const v = delta.village;
+      for (let k = 0; k < 60 && !this.stage; k++) {
+        const a = k * 0.9 + 0.7;
+        const sx = v.x + Math.cos(a) * (200 + k * 4);
+        const sy = v.y + Math.sin(a) * (150 + k * 3);
+        if (delta.depthAt(sx, sy) > 0 || delta.inHouse(sx, sy, 90)) continue;
+        this.stage = { x: sx, y: sy };
+      }
+      if (this.stage) this.ui.showEventBanner('🎭 Gánh hát bội về làng! Sân khấu dựng gần sân đình. Ra coi thì hết sợ, khỏe người.', 5500);
+    }
+    if (crossed(0.45)) this.stage = null;
     if (this.procession) {
       this.procession.t += 1 / 60;
       if (this.procession.t > 40) this.procession = null;
@@ -7332,6 +7350,41 @@ export class Game {
   /** Near two or more villagers working the fields by day, they sing call and answer; it cools and calms you */
   /** After a flood night, a family is cut off on a low hummock out in the water */
   /** A village wedding: the procession comes in from the pier, a feast for all, and the couple settles here */
+  /** A wooden stage under a red cloth with two masked players, banner flags on their backs, swinging */
+  private drawStage(ctx: CanvasRenderingContext2D) {
+    const st = this.stage!;
+    const X = Math.round(st.x / 2) * 2;
+    const Y = Math.round(st.y / 2) * 2;
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(X + rx, Y + ry, w, h);
+    };
+    r('rgba(10, 8, 6, 0.4)', -64, -2, 128, 8);
+    r('#3a2410', -60, -24, 120, 24);
+    r('#6a4424', -58, -24, 116, 4);
+    for (const lx of [-58, 54]) r('#5a3a1e', lx, -100, 4, 76);
+    r('#a8281e', -60, -104, 120, 14);
+    r('#e8c050', -60, -92, 120, 2);
+    r('#c8281e', -60, -90, 10, 60);
+    r('#c8281e', 50, -90, 10, 60);
+    // the two players, a red-faced general and a white-faced villain, sparring
+    const sw = Math.round(Math.sin(this.runClock * 3)) * 4;
+    for (const [px, face, robe] of [[-18 + sw, '#c8281e', '#2a6a3a'], [18 - sw, '#f0f0e8', '#3a3a8a']] as const) {
+      r('#14100c', px - 7, -62, 14, 38);
+      r(robe, px - 5, -58, 10, 32);
+      r('#e8c050', px - 5, -46, 10, 3);
+      r(face, px - 4, -70, 8, 8);
+      r('#1a0a04', px - 3, -68, 2, 2);
+      r('#1a0a04', px + 1, -68, 2, 2);
+      r('#e8c050', px - 6, -74, 12, 4);
+      // four banner flags on the back
+      for (let k = 0; k < 4; k++) {
+        r('#5a3a1e', px - 8 + k * 5, -86, 1, 14);
+        r(k % 2 ? '#e8c050' : '#c8281e', px - 8 + k * 5, -86, 4, 5);
+      }
+    }
+  }
+
   private startWedding() {
     const d = this.terrain.delta;
     if (!d) return;
@@ -8006,6 +8059,20 @@ export class Game {
     for (const w of this.packWarn) w.t -= dt;
     this.updateShoal(dt);
     this.updateSparrows(dt);
+    if (this.stage && Math.hypot(this.stage.x - this.player.x, this.stage.y + 40 - this.player.y) < 180 && !this.player.isDead) {
+      const p = this.player;
+      this.fear = Math.max(0, this.fear - 10 * dt);
+      p.health = Math.min(p.maxHealth, p.health + 1.5 * dt);
+      this.operaT -= dt;
+      if (this.operaT <= 0) {
+        this.operaT = 0.5;
+        this.sound.playDrum();
+        if (Math.random() < 0.15) {
+          const lines = ['Thần trung không sợ chết, chết là hiếu trung...', 'Ngựa truy phong vó câu vun vút...', 'Hỡi tướng quân, giặc tới rồi...', 'Ha ha ha! Ta là Quan Công đây!'];
+          this.particles.spawnFloatingText('♪ ' + lines[Math.floor(Math.random() * lines.length)], this.stage.x, this.stage.y - 110, '#ffe0a0', 10);
+        }
+      }
+    }
     this.updateHouseFires(dt);
     this.updateTips(dt);
     this.updateWorkSong(dt);
@@ -10119,6 +10186,7 @@ export class Game {
     if (this.well && this.camera.isVisible(this.well.x, this.well.y, 60)) this.depthQueue.push(this.well.y, 41, this.well);
     if (this.altar && this.camera.isVisible(this.altar.x, this.altar.y, 60)) this.depthQueue.push(this.altar.y, 42, this.altar);
     if (this.ongDia && this.camera.isVisible(this.ongDia.x, this.ongDia.y, 60)) this.depthQueue.push(this.ongDia.y, 43, this.ongDia);
+    if (this.stage && this.camera.isVisible(this.stage.x, this.stage.y - 50, 140)) this.depthQueue.push(this.stage.y, 44, this.stage);
     if (this.militia && this.camera.isVisible(this.militia.x, this.militia.y, 60)) this.depthQueue.push(this.militia.y, 40, this.militia);
     if (this.teller && !this.dayCycle.isNight && this.camera.isVisible(this.teller.x, this.teller.y, 60)) this.depthQueue.push(this.teller.y, 38, this.teller);
     if (this.hasBuffalo && this.camera.isVisible(this.buffalo.x, this.buffalo.y, 90)) this.depthQueue.push(this.buffalo.riding ? this.player.y - 1 : this.buffalo.y, 36, this.buffalo);
@@ -10200,6 +10268,9 @@ export class Game {
           this.drawKid(ctx, k.x, k.y, this.runClock + k.seed, false);
           break;
         }
+        case 44:
+          this.drawStage(ctx);
+          break;
         case 43:
           this.drawOngDia(ctx);
           break;
