@@ -1579,6 +1579,8 @@ export class Game {
     this.player.inSkiff = this.hasSkiff && pDepth > 0.04;
     this.player.wadeDepth = this.player.inSkiff ? 0 : Math.min(26, pDepth * 130);
     if (this.player.inSkiff) this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.9);
+    // Anh Tư Ghe grew up on the river: wading doesn't slow him
+    else if (pDepth > 0 && this.player.operator.id === 'VANGUARD') this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.95);
     this.player.rooted = this.maDa > 0;
     // Chapter 3: the black water burns at night
     if (this.terrain.delta?.layout.blackWaterHurts && this.dayCycle.isNight && pDepth > 0.02 && !this.player.inSkiff) {
@@ -1591,7 +1593,7 @@ export class Game {
         }
       }
     }
-    if (!this.player.inSkiff && !this.player.isDead && this.maDa <= 0) {
+    if (!this.player.inSkiff && !this.player.isDead && this.maDa <= 0 && this.player.operator.id !== 'VANGUARD') {
       const cur = this.riverCurrent(this.player.x, this.player.y);
       if (cur > 0) this.player.x += cur * dt;
     }
@@ -2545,7 +2547,12 @@ export class Game {
     }
     const n = this.village.nearestNode(p.x, p.y, 52, (m) => this.nodeUsable(m));
     if (n) {
-      const got = this.village.harvest(n);
+      let got = this.village.harvest(n);
+      // Chú Bảy Máy is handy: one more out of every pile
+      if (this.player.operator.id === 'TECHNICIAN') {
+        this.village.res[n.kind]++;
+        got++;
+      }
       if (n.kind === 'SAT' && Math.random() < 0.12) this.giveCharm('Lẫn trong đống sắt vụn');
       this.sound.playPickup();
       this.particles.spawnFloatingText(`+${got} ${RES_NAME[n.kind].toLowerCase()}`, n.x, n.y - 40, '#e8d07a', 13);
@@ -3308,7 +3315,14 @@ export class Game {
       if (Math.abs(da) > 1.0) continue;
       // A held or tangled drowned can't dodge the blade
       const helpless = z.stunTimer > 0 || z.trapSlow > 0 || [...this.nomHeld.values()].includes(z);
-      z.takeDamage(helpless ? 90 : 45, Math.atan2(dy, dx), 140);
+      const op = p.operator.id;
+      z.takeDamage(Math.round((helpless ? 90 : 45) * (op === 'PHANTOM' ? 1.5 : 1)), Math.atan2(dy, dx), 140);
+      // Cô Ba Lửa's blade is smeared with burning oil
+      if (op === 'PYRO' && !z.isDead) {
+        z.isBurning = true;
+        z.burnFlashTimer = 0.35;
+        this.chemistry.igniteAt(z.x, z.y, 30, 2.5);
+      }
       hits++;
       if (z.isDead) this.onZombieKilled(z);
       else this.particles.spawnBloodSpurt(z.x, z.y - 10, Math.atan2(dy, dx), 5, false);
@@ -3725,7 +3739,8 @@ export class Game {
     if (p.isDashing) this.noiseT = Math.max(this.noiseT, 1.2);
     this.noiseT = Math.max(0, this.noiseT - dt);
     const d = this.terrain.delta;
-    const cover = !!d && d.palms.some((t) => t.kind !== 'PALM' && Math.abs(t.x - p.x) < 34 && Math.abs(t.y - p.y) < 24);
+    // Út Bóng hides in any dark corner; everyone else needs a bush
+    const cover = p.operator.id === 'PHANTOM' || (!!d && d.palms.some((t) => t.kind !== 'PALM' && Math.abs(t.x - p.x) < 34 && Math.abs(t.y - p.y) < 24));
     const wasHidden = this.hidden;
     this.hidden = night && cover && !lit && !this.player.attachments.has('LAMP') && this.noiseT <= 0 && !p.isDead;
     if (!this.hidden) {
