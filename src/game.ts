@@ -240,6 +240,8 @@ export class Game {
   /** Bản đồ kho báu: torn pieces dropped by the drowned; three show where to dig */
   private mapPieces = 0;
   private treasure: { x: number; y: number } | null = null;
+  /** Ghe chợ đen: a dark boat that ties up near the village late at night with rare goods */
+  private blackBoat: { x: number; y: number; bought: boolean } | null = null;
   /** Thử thách đêm: one dare per night, paid at dawn if kept */
   private dare: { kind: 'MELEE' | 'NO_TAKEN' | 'DRY' | 'KILLS'; goal: number; n: number; failed: boolean } | null = null;
   /** Ông thầy bói: sits by the square by day; what he foretold for the coming night is kept to */
@@ -716,6 +718,8 @@ export class Game {
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
     if (crossed(0.74) && this.festival === 'GIO' && !this.stranger) this.spawnStranger();
     if (crossed(0.58)) this.spawnMaTroi();
+    if (crossed(0.7) && this.nightNumber >= 3 && Math.random() < 0.6) this.spawnBlackBoat();
+    if (crossed(0.88)) this.blackBoat = null;
     if (crossed(0.6) && this.nightNumber >= 2 && Math.random() < 0.35) this.spawnGhostBoat();
     if (crossed(0.95)) this.ghostBoat = null;
     if (crossed(0.64)) {
@@ -931,6 +935,11 @@ export class Game {
   private tryDeltaInteract(): boolean {
     const delta = this.terrain.delta;
     if (!delta) return false;
+    const bb = this.blackBoat;
+    if (bb && !bb.bought && Math.hypot(bb.x - this.player.x, bb.y - this.player.y) < 190) {
+      this.offerBlackMarket();
+      return true;
+    }
     const tr = this.treasure;
     if (tr && Math.hypot(tr.x - this.player.x, tr.y - this.player.y) < 50) {
       if (this.dayCycle.isNight) this.particles.spawnFloatingText('Tối quá, mai trời sáng hẵng đào', this.player.x, this.player.y - 60, '#c8b890', 11);
@@ -1258,6 +1267,7 @@ export class Game {
     this.dinhSaveNight = -1;
     this.mapPieces = 0;
     this.treasure = null;
+    this.blackBoat = null;
     this.dare = null;
     this.teller = null;
     this.tellerDay = -1;
@@ -6328,6 +6338,103 @@ export class Game {
     this.ui.showEventBanner(`⚱️ Đào trúng hũ vàng chôn! $${cash}, 2 sắt, 2 dầu${extra}.`, 5000);
   }
 
+  private spawnBlackBoat() {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const v = d.village;
+    for (let k = 0; k < 3000; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 250 + Math.random() * (k < 1500 ? 600 : 1300);
+      const x = v.x + Math.cos(a) * r;
+      const y = v.y + Math.sin(a) * r * 0.8;
+      if (d.depthAt(x, y) < 0.08) continue;
+      this.blackBoat = { x, y, bought: false };
+      this.ui.showEventBanner('🏮 Nửa đêm có chiếc ghe treo đèn đỏ ghé sát bờ gần làng: ghe chợ đen, đồ hiếm mà giá chát. Lại gần bấm E.', 5000);
+      return;
+    }
+  }
+
+  private static readonly BLACK_GOODS: { id: string; name: string; tag: string; description: string; cost: number }[] = [
+    { id: 'THUOC_TIEN', name: 'Thuốc tiên', tag: '+40 máu tối đa', description: 'Một vò rượu thuốc ngâm đủ thứ rễ cây lạ. Uống vô thấy người khỏe hẳn.', cost: 220 },
+    { id: 'DAN_BAC', name: 'Đạn đúc bạc', tag: '+15% sát thương súng', description: 'Hộp đạn đầu bạc, nghe nói Người Chìm sợ lắm.', cost: 200 },
+    { id: 'BUA_NGAI', name: 'Bùa ngải', tag: 'Một lá bùa', description: 'Lá bùa của ông thầy trên núi xuống. Hên xui.', cost: 130 },
+    { id: 'MIN', name: 'Mìn hẹn giờ', tag: '+5 mìn giẫm', description: 'Năm trái mìn tự chế, gói kỹ trong giấy dầu.', cost: 100 },
+    { id: 'DO_GAN', name: 'Đồ gắn súng', tag: 'Một món đồ gắn', description: 'Ống giảm thanh, lưỡi lê hay đèn pin, mở bao ra mới biết.', cost: 140 },
+    { id: 'VANG', name: 'Thỏi vàng giả', tag: '+6 sắt, +3 dầu', description: 'Không phải vàng, mà đổi được cả mớ vật liệu.', cost: 90 },
+  ];
+
+  private offerBlackMarket() {
+    const goods = [...Game.BLACK_GOODS].sort(() => Math.random() - 0.5).slice(0, 3);
+    const cards = [
+      ...goods.map((g) => ({ id: g.id, name: `${g.name} · $${g.cost}`, tag: g.tag, description: g.description, icon: '' })),
+      { id: 'SKIP', name: 'Thôi, không mua', tag: 'Giữ tiền', description: 'Ghe chợ đen nhổ neo đi luôn.', icon: '' },
+    ];
+    this.state = GameState.PAUSED;
+    this.input.clearAll();
+    const title = document.getElementById('perkTitle');
+    const card = title?.parentElement;
+    const badge = card?.querySelector('.modal-badge');
+    const sub = card?.querySelector('.modal-subtitle');
+    const old = [title?.textContent, badge?.textContent, sub?.textContent];
+    if (title) title.textContent = 'GHE CHỢ ĐEN';
+    if (badge) badge.textContent = 'NỬA ĐÊM';
+    if (sub) sub.textContent = `Người bán trùm khăn kín mặt, chỉ bán một món. Bạn có $${this.player.cash}:`;
+    this.ui.openPerkDialog(cards as unknown as Parameters<UIController['openPerkDialog']>[0], (id) => {
+      if (title) title.textContent = old[0] ?? '';
+      if (badge) badge.textContent = old[1] ?? '';
+      if (sub) sub.textContent = old[2] ?? '';
+      this.state = GameState.PLAYING;
+      const g = Game.BLACK_GOODS.find((x) => x.id === (id as unknown as string));
+      const p = this.player;
+      if (!g || !this.blackBoat) return;
+      if (p.cash < g.cost) {
+        this.particles.spawnFloatingText('Không đủ tiền, người bán lắc đầu', p.x, p.y - 60, '#ff9a7a', 12);
+        return;
+      }
+      p.cash -= g.cost;
+      this.blackBoat.bought = true;
+      this.sound.playPickup();
+      if (g.id === 'THUOC_TIEN') {
+        p.maxHealth += 40;
+        p.health += 40;
+      } else if (g.id === 'DAN_BAC') p.modifiers.damageMult += 0.15;
+      else if (g.id === 'BUA_NGAI') this.giveCharm('Ghe chợ đen');
+      else if (g.id === 'MIN') p.landmines += 5;
+      else if (g.id === 'DO_GAN') this.giveAttachment('Ghe chợ đen');
+      else if (g.id === 'VANG') {
+        this.village.res.SAT += 6;
+        this.village.res.DAU += 3;
+      }
+      this.particles.spawnFloatingText(`Mua được ${g.name}`, p.x, p.y - 60, '#ffd070', 12);
+    });
+  }
+
+  private drawBlackBoat(ctx: CanvasRenderingContext2D, x: number, y: number, time: number) {
+    const X = Math.round(x / 2) * 2;
+    const Y = Math.round(y / 2) * 2 + Math.round(Math.sin(time * 1.4) * 2);
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(X + rx, Y + ry, w, h);
+    };
+    r('#0a0806', -46, -12, 92, 14);
+    r('#1e1814', -42, -10, 84, 8);
+    r('#0a0806', -50, -18, 10, 8);
+    r('#0a0806', 40, -18, 10, 8);
+    // a low awning of dark cloth and the hooded seller
+    r('#2a1a2e', -26, -40, 52, 26);
+    r('#3a2440', -26, -40, 52, 4);
+    r('#120a10', -4, -30, 12, 18);
+    r('#2a1a2e', -6, -36, 16, 8);
+    r('#c8a878', 0, -30, 4, 2);
+    // goods crates and a red lantern
+    r('#5a3a1e', 16, -20, 14, 10);
+    r('#6a4a24', -34, -20, 12, 10);
+    const sw = Math.round(Math.sin(time * 2) * 2);
+    r('#3a2410', 30 + sw, -56, 2, 14);
+    r('#c8281e', 27 + sw, -44, 8, 10);
+    r('#ffd070', 29 + sw, -42, 4, 6);
+  }
+
   private nearBanana(): boolean {
     const d = this.terrain.delta;
     if (!d) return false;
@@ -8495,6 +8602,9 @@ export class Game {
       } else if (!promptPoi && !this.hasSkiff && this.raftT <= 0 && this.nearBanana()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'KẾT BÈ CHUỐI (1 tre)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.blackBoat && !this.blackBoat.bought && Math.hypot(this.blackBoat.x - this.player.x, this.blackBoat.y - this.player.y) < 190) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'GHE CHỢ ĐEN', x: s.x, y: s.y };
       } else if (!promptPoi && this.dinh && !this.dayCycle.isNight && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 150);
         this.promptScreen = { label: this.dinhPrompt(), x: s.x, y: s.y };
@@ -8851,6 +8961,11 @@ export class Game {
         ctx.fillRect(X + k, Y + k / 2, 4, 2);
         ctx.fillRect(X + k, Y - k / 2, 4, 2);
       }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.blackBoat && this.camera.isVisible(this.blackBoat.x, this.blackBoat.y, 120)) {
+      this.camera.applyTransform(ctx);
+      this.drawBlackBoat(ctx, this.blackBoat.x, this.blackBoat.y, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.ghostBoat) {
