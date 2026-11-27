@@ -209,6 +209,8 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  private councilPending = 0;
+  private dikeNight = -1;
   /** Rắn hổ mây: the giant snake of full-moon nights */
   private hoMay: HoMay | null = null;
   /** Xác ghe đắm: wrecks on the river slope, bared only at the lowest ebb */
@@ -607,7 +609,7 @@ export class Game {
     if (crossed(0.52)) {
       this.nightNumber++;
       // mùa nước nổi: every night the flood season brings the river higher
-      delta.floodBoost = (this.nightNumber - 1) * 0.06;
+      delta.floodBoost = Math.max(0, (this.nightNumber - 1) * 0.06 - (this.dikeNight === this.nightNumber ? 0.05 : 0));
       this.spawner.nightBossPending = this.nightNumber === 3;
       this.spawner.startNextWave();
       this.sound.playBossRoar();
@@ -707,6 +709,7 @@ export class Game {
       this.narrator.say('DAWN', true);
       this.festival = 'NONE';
       if (this.nightNumber === this.festivalNight) this.startFestival(this.festivalKind);
+      this.councilPending = 2;
       for (const z of this.zombies) {
         if (!z.isDead) {
           z.isDead = true;
@@ -3131,6 +3134,67 @@ export class Game {
   }
 
   /** Dusk: choose tonight's vow, a boon paid for with something (Frostpunk-style trade-off) */
+  /** Hội đồng làng: every morning the village meets and you pick what it puts its hands to today */
+  private offerCouncil() {
+    if (!this.terrain.delta || !this.people.some((v) => v.state !== 'TAKEN')) return;
+    const all = [
+      { id: 'DE', name: 'Đắp đê', tag: 'Đêm nay nước dâng ít hơn', description: 'Cả xóm ra đắp bờ bao. Đổi lại hôm nay không ai ra chợ nổi.' },
+      { id: 'DEN', name: 'Làm thêm đèn', tag: 'Thắp thêm 2 cột đèn', description: 'Chú Sáu dán lồng đèn cả buổi. Tốn 2 dầu.' },
+      { id: 'RUONG', name: 'Mở rộng ruộng', tag: 'Ruộng gặt lại được', description: 'Cấy dặm lại mấy ô ruộng, cứu một ô bị úng. Tốn 3 tre làm bờ.' },
+      { id: 'TUAN', name: 'Lập đội tuần', tag: 'Người canh bắn nhanh gấp đôi', description: 'Thanh niên trong xóm thay phiên canh đêm. Phải góp $40 mua đạn.' },
+      { id: 'CHO_XA', name: 'Đi chợ xa', tag: '+3 vật liệu', description: 'Chèo ghe ra chợ huyện mua đồ. Đi cả buổi, về tới nơi bụng đói meo.' },
+    ];
+    const cards = all.sort(() => Math.random() - 0.5).slice(0, 3).map((c) => ({ ...c, icon: '' }));
+    this.state = GameState.PAUSED;
+    this.input.clearAll();
+    const title = document.getElementById('perkTitle');
+    const card = title?.parentElement;
+    const badge = card?.querySelector('.modal-badge');
+    const sub = card?.querySelector('.modal-subtitle');
+    const old = [title?.textContent, badge?.textContent, sub?.textContent];
+    if (title) title.textContent = 'HỘI ĐỒNG LÀNG';
+    if (badge) badge.textContent = 'SÁNG SỚM';
+    if (sub) sub.textContent = 'Cả xóm tụ lại dưới gốc me. Hôm nay mình lo việc gì trước?';
+    this.ui.openPerkDialog(cards as unknown as Parameters<UIController['openPerkDialog']>[0], (id) => {
+      if (title) title.textContent = old[0] ?? '';
+      if (badge) badge.textContent = old[1] ?? '';
+      if (sub) sub.textContent = old[2] ?? '';
+      this.applyCouncil(id as unknown as string);
+      this.state = GameState.PLAYING;
+    });
+  }
+
+  private applyCouncil(id: string) {
+    const d = this.terrain.delta!;
+    const res = this.village.res;
+    const p = this.player;
+    if (id === 'DE') {
+      this.dikeNight = this.nightNumber + 1;
+      this.market = [];
+    } else if (id === 'DEN') {
+      res.DAU = Math.max(0, res.DAU - 2);
+      let n = 0;
+      for (const q of d.pois) if (q.kind === 'LANTERN' && !q.done && n < 2) {
+        q.done = true;
+        n++;
+      }
+      this.rebuildLightPoints();
+    } else if (id === 'RUONG') {
+      res.TRE = Math.max(0, res.TRE - 3);
+      for (const pd of this.paddies) pd.harvested = false;
+      const rotten = this.paddies.find((pd) => pd.burnt);
+      if (rotten) rotten.burnt = false;
+    } else if (id === 'TUAN') {
+      p.cash = Math.max(0, p.cash - 40);
+      for (const t of this.terrain.turrets) if (t.villager) t.fireRate *= 2;
+    } else if (id === 'CHO_XA') {
+      const keys = ['TRE', 'DAU', 'SAT', 'DUA'] as const;
+      for (let i = 0; i < 3; i++) res[keys[Math.floor(Math.random() * 4)]]++;
+      this.hunger = Math.max(0, this.hunger - 25);
+    }
+    this.sound.playPickup();
+  }
+
   private offerVow() {
     const ids = Object.keys(VOWS) as Vow[];
     const pick = ids.sort(() => Math.random() - 0.5).slice(0, 3);
@@ -4684,6 +4748,10 @@ export class Game {
     this.updateMaTroi(dt);
     this.updateTorches(dt);
     this.updatePeople(dt);
+    if (this.councilPending > 0) {
+      this.councilPending -= dt;
+      if (this.councilPending <= 0 && this.state === GameState.PLAYING) this.offerCouncil();
+    }
     this.updateHoMay(dt);
     this.updateCritters(dt);
     this.updateBanyans(dt);
