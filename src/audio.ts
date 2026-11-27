@@ -162,6 +162,18 @@ export class SoundManager {
     }
   }
 
+  /** A duck's nasal quack, three times */
+  playQuack() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      this.thump(t + i * 0.16, 330, 260, 0.1, 0.06, 'sawtooth');
+      this.burst(t + i * 0.16, 0.08, 0.05, 'bandpass', 900, 3);
+    }
+  }
+
   /** A crow's harsh caw */
   playCaw() {
     if (this.isMuted) return;

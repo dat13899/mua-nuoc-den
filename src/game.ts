@@ -251,6 +251,8 @@ export class Game {
   /** Đàn cá nổi: a shoal boiling at the surface by day, netted with E */
   private shoal: { x: number; y: number; t: number } | null = null;
   private shoalT = 40;
+  /** Cooldown on the ducks raising the alarm */
+  private quackT = 0;
   /** Đèn trời rising into the night sky */
   private skyLanterns: { x: number; y: number; h: number; t: number }[] = [];
   /** Where packs of drowned just came ashore: shown as red arrows at the screen edge for a few seconds */
@@ -7628,6 +7630,19 @@ export class Game {
     this.updateLeeches(dt);
     for (const w of this.packWarn) w.t -= dt;
     this.updateShoal(dt);
+    // the ducks raise a racket when the drowned come near them at night
+    this.quackT -= dt;
+    if (this.dayCycle.isNight && this.quackT <= 0 && this.ducks.length) {
+      for (const d of this.ducks) {
+        const z = this.zombieGrid.queryInto(d.x, d.y, 160, this.scratchTrap).find((q) => !q.isDead && q.emergeTimer <= 0);
+        if (!z) continue;
+        this.quackT = 8;
+        this.sound.playQuack();
+        this.packWarn.push({ x: d.x, y: d.y, t: 4 });
+        if (Math.hypot(d.x - this.player.x, d.y - this.player.y) < 700) this.particles.spawnFloatingText('Cạp cạp cạp!', d.x, d.y - 30, '#f0e8c0', 11);
+        break;
+      }
+    }
     // healers mend every drowned near them
     for (const h of this.zombies) {
       if (!h.healer || h.isDead || h.stunTimer > 0) continue;
