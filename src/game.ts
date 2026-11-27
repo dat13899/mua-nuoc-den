@@ -227,6 +227,8 @@ export class Game {
   private stepT = 0;
   /** Up a watchtower (the trap it stands on) */
   private onTower: Trap | null = null;
+  /** Ma xó: little thieving spirits that slip in at night for the pantry and the cash box */
+  private maXo: { x: number; y: number; hp: number; loot: string | null; t: number; hurt: number; ex: number; ey: number }[] = [];
   /** Bản đồ nhỏ: a shrunk picture of the land and water, refreshed every few seconds; M blows it up */
   private miniBase: HTMLCanvasElement | null = null;
   private miniT = 0;
@@ -726,6 +728,8 @@ export class Game {
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
     if (crossed(0.74) && this.festival === 'GIO' && !this.stranger) this.spawnStranger();
     if (crossed(0.58)) this.spawnMaTroi();
+    if (crossed(0.64) && this.nightNumber >= 2) this.spawnMaXo();
+    if (crossed(0.95)) this.maXo = [];
     if (crossed(0.7) && this.nightNumber >= 3 && Math.random() < 0.6) this.spawnBlackBoat();
     if (crossed(0.88)) this.blackBoat = null;
     if (crossed(0.6) && this.nightNumber >= 2 && Math.random() < 0.35) this.spawnGhostBoat();
@@ -1301,6 +1305,7 @@ export class Game {
     this.miniBase = null;
     this.bigMap = false;
     this.onTower = null;
+    this.maXo = [];
     this.crocs = [];
     this.crocTeethGiven = false;
     this.ghostBoat = null;
@@ -6704,6 +6709,104 @@ export class Game {
     }
   }
 
+  private spawnMaXo() {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const n = this.nightNumber >= 5 ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 400; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const x = d.village.x + Math.cos(a) * 900;
+        const y = d.village.y + Math.sin(a) * 700;
+        if (d.depthAt(x, y) > 0.05) continue;
+        this.maXo.push({ x, y, hp: 40, loot: null, t: 0, hurt: 0, ex: x, ey: y });
+        break;
+      }
+    }
+    if (this.maXo.length) this.particles.spawnFloatingText('Nghe sột soạt... có ma xó mò vô làng!', this.player.x, this.player.y - 80, '#c8b8e8', 12);
+  }
+
+  private updateMaXo(dt: number) {
+    const d = this.terrain.delta;
+    if (!d || !this.maXo.length) return;
+    const home = d.village;
+    for (const m of this.maXo) {
+      m.t += dt;
+      m.hurt = Math.max(0, m.hurt - dt);
+      // to the village fire to rob it, then away to where it came from
+      const tx = m.loot ? m.ex : home.x;
+      const ty = m.loot ? m.ey : home.y;
+      const dx = tx - m.x;
+      const dy = ty - m.y;
+      const dd = Math.hypot(dx, dy);
+      const sp = (m.loot ? 150 : 120) * dt;
+      if (dd > 4) {
+        m.x += (dx / dd) * Math.min(sp, dd) + Math.sin(m.t * 9) * 30 * dt;
+        m.y += (dy / dd) * Math.min(sp, dd);
+      }
+      if (!m.loot && dd < 30) {
+        // steal what it can find
+        const pick = this.pantry.CA > 0 ? 'CA' : this.pantry.GAO > 0 ? 'GAO' : this.pantry.TRUNG > 0 ? 'TRUNG' : this.player.cash >= 20 ? 'CASH' : null;
+        if (pick === 'CASH') this.player.cash -= 20;
+        else if (pick) this.pantry[pick as 'CA' | 'GAO' | 'TRUNG']--;
+        m.loot = pick ?? 'NONE';
+        const name: Record<string, string> = { CA: 'một con cá', GAO: 'một bao gạo', TRUNG: 'một quả trứng', CASH: '$20', NONE: 'không được gì' };
+        this.particles.spawnFloatingText(`Ma xó lấy mất ${name[m.loot]}!`, m.x, m.y - 40, '#c8b8e8', 12);
+      }
+      if (m.loot && dd < 10) m.hp = -999; // got away
+      // bullets
+      for (const b of this.bullets) {
+        if (b.isDead || Math.hypot(b.x - m.x, b.y - (m.y - 16)) > 20) continue;
+        b.isDead = true;
+        m.hp -= b.damage;
+        m.hurt = 0.08;
+      }
+    }
+    for (const m of this.maXo) {
+      if (m.hp > 0 || m.hp === -999) continue;
+      // shot down: whatever it carried falls back, and a little something of its own
+      if (m.loot && m.loot !== 'NONE') {
+        if (m.loot === 'CASH') this.player.cash += 20;
+        else this.pantry[m.loot as 'CA' | 'GAO' | 'TRUNG']++;
+      }
+      this.player.cash += 15;
+      this.particles.spawnFloatingText('Bắn trúng ma xó! Đồ rơi lại, +$15', m.x, m.y - 40, '#e8dcc0', 12);
+      this.wildlife.splash(m.x, m.y, false);
+    }
+    this.maXo = this.maXo.filter((m) => m.hp > 0);
+  }
+
+  /** A little dark imp with big pale eyes, a sack over its shoulder once it has stolen */
+  private drawMaXo(ctx: CanvasRenderingContext2D) {
+    for (const m of this.maXo) {
+      if (!this.camera.isVisible(m.x, m.y, 40)) continue;
+      const X = Math.round(m.x / 2) * 2;
+      const Y = Math.round(m.y / 2) * 2 + Math.round(Math.sin(m.t * 12)) * 2;
+      const c = m.hurt > 0 ? '#ffffff' : '#1a1420';
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = 'rgba(10, 8, 6, 0.35)';
+      ctx.fillRect(X - 8, Y - 2, 16, 4);
+      ctx.fillStyle = c;
+      ctx.fillRect(X - 6, Y - 20, 12, 18);
+      ctx.fillRect(X - 8, Y - 28, 16, 10);
+      ctx.fillRect(X - 10, Y - 32, 4, 6);
+      ctx.fillRect(X + 6, Y - 32, 4, 6);
+      ctx.fillStyle = '#e8f0d0';
+      ctx.fillRect(X - 5, Y - 24, 4, 4);
+      ctx.fillRect(X + 2, Y - 24, 4, 4);
+      ctx.fillStyle = '#1a1008';
+      ctx.fillRect(X - 4, Y - 22, 2, 2);
+      ctx.fillRect(X + 3, Y - 22, 2, 2);
+      if (m.loot && m.loot !== 'NONE') {
+        ctx.fillStyle = '#a8884a';
+        ctx.fillRect(X + 4, Y - 26, 12, 12);
+        ctx.fillStyle = '#6a4a24';
+        ctx.fillRect(X + 8, Y - 28, 4, 4);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
   private nearBanana(): boolean {
     const d = this.terrain.delta;
     if (!d) return false;
@@ -6890,6 +6993,7 @@ export class Game {
     this.updateBuffalo(dt);
     this.updateMilitia(dt);
     this.updateTower(dt);
+    this.updateMaXo(dt);
     this.updateCrocs(dt);
     this.updateGhostBoat(dt);
     // footsteps: dry thuds, or a splash while wading
@@ -9239,6 +9343,11 @@ export class Game {
         ctx.fillRect(X + k, Y + k / 2, 4, 2);
         ctx.fillRect(X + k, Y - k / 2, 4, 2);
       }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.maXo.length) {
+      this.camera.applyTransform(ctx);
+      this.drawMaXo(ctx);
       this.camera.restoreTransform(ctx);
     }
     if (this.blackBoat && this.camera.isVisible(this.blackBoat.x, this.blackBoat.y, 120)) {
