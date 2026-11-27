@@ -422,7 +422,7 @@ export class Game {
   /** Xác ghe đắm: wrecks on the river slope, bared only at the lowest ebb */
   private wrecks: { x: number; y: number; e: number; looted: boolean; seed: number }[] = [];
   /** Night critters on the mud flats: ba khía crabs and eels to catch by hand */
-  private critters: { x: number; y: number; vx: number; vy: number; eel: boolean; t: number }[] = [];
+  private critters: { x: number; y: number; vx: number; vy: number; eel: boolean; t: number; keo?: boolean }[] = [];
   private critterT = 0;
   /** Ma cây đa: haunted banyans whose roots grab at night */
   private banyans: Banyan[] = [];
@@ -5618,10 +5618,9 @@ ${this.runSummary()}`,
     const d = this.terrain.delta;
     if (!d) return;
     const p = this.player;
-    if (!this.dayCycle.isNight) {
-      this.critters.length = 0;
-      return;
-    }
+    // by day the mud belongs to cá kèo (mudskippers) hopping about; by night to crabs and eels
+    const day = !this.dayCycle.isNight;
+    for (let i = this.critters.length - 1; i >= 0; i--) if (!!this.critters[i].keo !== day) this.critters.splice(i, 1);
     const mud = (x: number, y: number) => d.depthAt(x, y) === 0 && d.elevationAt(x, y) < 0.5;
     this.critterT -= dt;
     if (this.critterT <= 0 && this.critters.length < 7 && mud(p.x, p.y)) {
@@ -5632,7 +5631,7 @@ ${this.runSummary()}`,
         const x = p.x + Math.cos(a) * rr;
         const y = p.y + Math.sin(a) * rr * 0.7;
         if (!mud(x, y)) continue;
-        this.critters.push({ x, y, vx: 0, vy: 0, eel: Math.random() < 0.3, t: 0 });
+        this.critters.push({ x, y, vx: 0, vy: 0, eel: !day && Math.random() < 0.3, t: 0, keo: day });
         break;
       }
     }
@@ -5642,7 +5641,16 @@ ${this.runSummary()}`,
       const dx = c.x - p.x;
       const dy = c.y - p.y;
       const dd = Math.hypot(dx, dy) || 1;
-      if (dd < 70) {
+      if (c.keo) {
+        // a hop every so often, a long skip away when you come near
+        if (dd < 90 && Math.random() < dt * 3) {
+          c.vx = (dx / dd) * 160;
+          c.vy = (dy / dd) * 110;
+        } else if (Math.random() < dt * 0.6) {
+          c.vx = (Math.random() - 0.5) * 120;
+          c.vy = (Math.random() - 0.5) * 60;
+        }
+      } else if (dd < 70) {
         c.vx = (dx / dd) * (c.eel ? 60 : 80);
         c.vy = (dy / dd) * (c.eel ? 60 : 40);
       } else if (Math.random() < dt * 0.8) {
@@ -5655,8 +5663,8 @@ ${this.runSummary()}`,
         c.x = nx;
         c.y = ny;
       }
-      c.vx *= 0.96;
-      c.vy *= 0.96;
+      c.vx *= c.keo ? 0.9 : 0.96;
+      c.vy *= c.keo ? 0.9 : 0.96;
     }
     for (let i = this.critters.length - 1; i >= 0; i--) {
       const c = this.critters[i];
@@ -5667,9 +5675,9 @@ ${this.runSummary()}`,
       if (!p.isDead && Math.hypot(c.x - p.x, c.y - p.y) < 20) {
         this.critters.splice(i, 1);
         this.pantry.CA += 1;
-        p.cash += c.eel ? 6 : 4;
+        p.cash += c.keo ? 3 : c.eel ? 6 : 4;
         this.sound.playPickup();
-        this.particles.spawnFloatingText(c.eel ? 'Chụp được con lươn! +$6' : 'Bắt được con ba khía +$4', c.x, c.y - 24, '#e8d07a', 11);
+        this.particles.spawnFloatingText(c.keo ? 'Chụp được con cá kèo nhảy lóc chóc +$3' : c.eel ? 'Chụp được con lươn! +$6' : 'Bắt được con ba khía +$4', c.x, c.y - 24, '#e8d07a', 11);
       }
     }
   }
@@ -5679,7 +5687,19 @@ ${this.runSummary()}`,
       if (!this.camera.isVisible(c.x, c.y, 20)) continue;
       const x = Math.round(c.x / 2) * 2;
       const y = Math.round(c.y / 2) * 2;
-      if (c.eel) {
+      if (c.keo) {
+        // cá kèo: a little brown fish propped on its fins, popping eyes, hopping when it moves
+        const hop = Math.hypot(c.vx, c.vy) > 20 ? 4 : 0;
+        ctx.fillStyle = '#6a5a3a';
+        ctx.fillRect(x - 6, y - 2 - hop, 12, 4);
+        ctx.fillStyle = '#8a7a52';
+        ctx.fillRect(x - 6, y - 2 - hop, 12, 2);
+        ctx.fillRect(x + 6, y - hop, 2, 2);
+        ctx.fillStyle = '#2a2418';
+        ctx.fillRect(x - 6, y - 4 - hop, 2, 2);
+        ctx.fillStyle = '#4a3a22';
+        ctx.fillRect(x - 2, y + 2 - hop, 4, 2);
+      } else if (c.eel) {
         for (let k = 0; k < 7; k++) {
           ctx.fillStyle = k === 0 ? '#5a4a2a' : '#3a3420';
           ctx.fillRect(x - 6 + k * 2, y + Math.round(Math.sin(c.t * 10 + k) * 1) * 2, 2, 2);
