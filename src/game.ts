@@ -336,6 +336,9 @@ export class Game {
   private miniBase: HTMLCanvasElement | null = null;
   private miniT = 0;
   private bigMap = false;
+  /** Stakes the player drives in to find a spot again (N); up to 3, oldest pulled first */
+  private marks: { x: number; y: number; n: number }[] = [];
+  private markN = 0;
   /** Con trâu: graze, ride, gore */
   private buffalo = new Buffalo();
   private hasBuffalo = false;
@@ -1692,6 +1695,7 @@ export class Game {
     this.hasBuffalo = false;
     this.miniBase = null;
     this.bigMap = false;
+    this.marks = [];
     this.onTower = null;
     this.well = null;
     this.wellCovered = false;
@@ -3073,6 +3077,18 @@ export class Game {
     if (this.input.consumeHook()) this.throwHook();
     if (this.input.consumeTorch() && this.terrain.delta) this.throwTorch();
     if (this.input.consumeMap() && this.terrain.delta) this.bigMap = !this.bigMap;
+    if (this.input.consumeMark() && this.terrain.delta) {
+      const near = this.marks.findIndex((m) => Math.hypot(m.x - this.player.x, m.y - this.player.y) < 60);
+      if (near >= 0) {
+        this.marks.splice(near, 1);
+        this.particles.spawnFloatingText('Nhổ cọc đánh dấu', this.player.x, this.player.y - 60, '#e8dcc0', 11);
+      } else {
+        if (this.marks.length >= 3) this.marks.shift();
+        this.marks.push({ x: this.player.x, y: this.player.y, n: ++this.markN });
+        this.sound.playMinePlace();
+        this.particles.spawnFloatingText(`Cắm cọc dấu số ${this.markN} (N chỗ cọc để nhổ)`, this.player.x, this.player.y - 60, '#ffb0a0', 11);
+      }
+    }
     const sk = this.input.consumeSkill();
     if (sk >= 0) this.useSkill(sk);
     if (this.input.consumeDog() && this.terrain.delta) {
@@ -7393,6 +7409,11 @@ export class Game {
         if (z.type === ZombieType.BOSS) dot(z.x, z.y, '#ff3020', s + 3);
         else dot(z.x, z.y, '#e85a4a', Math.max(1, s - 1));
       }
+      const blink = Math.floor(performance.now() / 400) % 2 === 0;
+      for (const m of this.marks) {
+        dot(m.x, m.y, '#1a0a08', s + 4);
+        dot(m.x, m.y, blink ? '#ff6a5a' : '#ffd0c0', s + 2);
+      }
       dot(this.dog.x, this.dog.y, '#e8b060', s);
       dot(this.player.x, this.player.y, '#ffffff', s + 2);
       ctx.restore();
@@ -11138,6 +11159,22 @@ export class Game {
       }
       this.camera.restoreTransform(ctx);
     }
+    if (this.marks.length) {
+      this.camera.applyTransform(ctx);
+      for (const m of this.marks) {
+        if (!this.camera.isVisible(m.x, m.y, 60)) continue;
+        const x = Math.round(m.x / 2) * 2;
+        const y = Math.round(m.y / 2) * 2;
+        const wave = Math.round(Math.sin(this.runClock * 4 + m.n) * 2);
+        ctx.fillStyle = '#3a2818';
+        ctx.fillRect(x - 1, y - 40, 4, 40);
+        ctx.fillStyle = '#d83a2a';
+        ctx.fillRect(x + 2, y - 40, 14 + wave, 10);
+        ctx.fillStyle = '#ff7a5a';
+        ctx.fillRect(x + 2, y - 40, 14 + wave, 2);
+      }
+      this.camera.restoreTransform(ctx);
+    }
     if (this.lotus.length) {
       this.camera.applyTransform(ctx);
       for (const l of this.lotus) {
@@ -11697,7 +11734,7 @@ export class Game {
       });
       o.text(v.charms.map((c) => CHARMS[c].name).join(' · '), 14 + v.charms.length * px * 9 + 6, cy + px * 3, '#f0e0b0', 6, 1, 'left');
     }
-    o.text(v.buildMode ? '' : `C: dựng · X: uống dừa · Z: lao móc · U: ném đuốc · Y: gọi Mực · M: bản đồ · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, 16, y0 - px * 7, '#e8dcc0', 6, 0.55, 'left');
+    o.text(v.buildMode ? '' : `C: dựng · X: uống dừa · Z: lao móc · U: ném đuốc · Y: gọi Mực · M: bản đồ · N: cắm cọc · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, 16, y0 - px * 7, '#e8dcc0', 6, 0.55, 'left');
     if (!v.buildMode) return;
 
     // Build bar: one slot per blueprint, mini sprite, key number, cost
