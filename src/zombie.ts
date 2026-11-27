@@ -185,6 +185,8 @@ export class Zombie {
   decoy = false;
   /** Bà Đồng: mends the drowned around her */
   healer = false;
+  /** Kẻ đánh trống: its war drum hurries the drowned around it */
+  drummer = false;
   decoyT = 0;
   /** Bullets pass it (in the air, under water) */
   untargetable = false;
@@ -233,6 +235,7 @@ export class Zombie {
   getDisplayName(): string {
     if (this.folk) return FOLK[this.folk.id].name;
     if (this.healer) return 'BÀ ĐỒNG CHỮA THƯƠNG';
+    if (this.drummer) return 'KẺ ĐÁNH TRỐNG';
     if (this.type === ZombieType.BOSS) {
       return this.bossVariant === 'OVERLORD' ? 'MẸ NƯỚC ĐEN' : 'THỦY QUÁI';
     }

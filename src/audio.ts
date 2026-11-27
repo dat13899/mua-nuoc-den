@@ -174,6 +174,16 @@ export class SoundManager {
     }
   }
 
+  /** One beat of a war drum */
+  playDrum() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.thump(t, 120, 55, 0.25, 0.22);
+    this.burst(t, 0.06, 0.08, 'lowpass', 600, 1);
+  }
+
   /** A crow's harsh caw */
   playCaw() {
     if (this.isMuted) return;

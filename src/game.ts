@@ -253,6 +253,7 @@ export class Game {
   private shoalT = 40;
   /** Cooldown on the ducks raising the alarm */
   private quackT = 0;
+  private drumT = 0;
   /** Mẹo: one tip at a time, each shown once per player */
   private tipT = 6;
   /** Wearing the woven rattan armour this run */
@@ -2686,7 +2687,11 @@ export class Game {
       { x: this.player.x, y: this.player.y },
       (newZombie) => {
         this.zombies.push(newZombie);
-        if (this.terrain.delta && this.nightNumber >= 3 && newZombie.type !== ZombieType.BOSS && Math.random() < 0.05) {
+        if (this.terrain.delta && this.nightNumber >= 4 && newZombie.type !== ZombieType.BOSS && Math.random() < 0.04) {
+          newZombie.drummer = true;
+          newZombie.maxHealth = Math.round(newZombie.maxHealth * 1.4);
+          newZombie.health = newZombie.maxHealth;
+        } else if (this.terrain.delta && this.nightNumber >= 3 && newZombie.type !== ZombieType.BOSS && Math.random() < 0.05) {
           newZombie.healer = true;
           newZombie.maxHealth = Math.round(newZombie.maxHealth * 1.5);
           newZombie.health = newZombie.maxHealth;
@@ -7907,6 +7912,22 @@ export class Game {
         break;
       }
     }
+    // drummers hurry every drowned near them
+    let drumming = false;
+    for (const h of this.zombies) {
+      if (!h.drummer || h.isDead || h.stunTimer > 0) continue;
+      drumming = drumming || Math.hypot(h.x - this.player.x, h.y - this.player.y) < 700;
+      for (const z of this.zombieGrid.queryInto(h.x, h.y, 180, this.scratchTrap)) {
+        if (z.isDead || z.type === ZombieType.BOSS) continue;
+        z.x += (z.currentSpeed || z.baseSpeed) * 0.35 * dt * Math.cos(Math.atan2(this.player.y - z.y, this.player.x - z.x));
+        z.y += (z.currentSpeed || z.baseSpeed) * 0.35 * dt * Math.sin(Math.atan2(this.player.y - z.y, this.player.x - z.x));
+      }
+    }
+    this.drumT -= dt;
+    if (drumming && this.drumT <= 0) {
+      this.drumT = 0.5;
+      this.sound.playDrum();
+    }
     // healers mend every drowned near them
     for (const h of this.zombies) {
       if (!h.healer || h.isDead || h.stunTimer > 0) continue;
@@ -10424,6 +10445,27 @@ export class Game {
         ctx.fillRect(X + 8, sy + 4, 2, 4);
         ctx.fillStyle = '#fff0c0';
         ctx.fillRect(X + 4, sy - 2, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.zombies.some((z) => z.drummer && !z.isDead)) {
+      this.camera.applyTransform(ctx);
+      for (const z of this.zombies) {
+        if (!z.drummer || z.isDead || !this.camera.isVisible(z.x, z.y, 200)) continue;
+        const beat = Math.floor(this.runClock * 4) % 2;
+        ctx.strokeStyle = `rgba(255, 150, 60, ${beat ? 0.4 : 0.2})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(z.x, z.y, 180, 95, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        const X = Math.round(z.x / 2) * 2;
+        const Y = Math.round(z.y / 2) * 2;
+        ctx.fillStyle = '#8a2a1e';
+        ctx.fillRect(X - 8, Y - 30, 16, 12);
+        ctx.fillStyle = '#e8d0a0';
+        ctx.fillRect(X - 6, Y - 30, 12, 2);
+        ctx.fillStyle = '#5a3a1e';
+        ctx.fillRect(X + 8, Y - 38 + beat * 4, 2, 10);
       }
       this.camera.restoreTransform(ctx);
     }
