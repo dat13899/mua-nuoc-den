@@ -52,6 +52,7 @@ import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
 import { Serpent } from './serpent';
 import { MaLai } from './malai';
+import { rollRequests, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, MARKET_GOODS, type MarketBoat } from './market';
 import { placeSluices, updateSluices, renderSluice, type Sluice } from './sluice';
@@ -167,6 +168,8 @@ export class Game {
   private nomHeld = new Map<number, Zombie>();
   /** Dao rựa: a silent melee sweep on the right mouse button (river maps) */
   private macheteCd = 0;
+  /** Two favours the villagers ask for each morning */
+  private requests: VillageRequest[] = [];
   private macheteT = 0;
   private macheteAng = 0;
   /** A rainbow after a daytime storm breaks: seconds left, and whether the last frame was stormy */
@@ -558,6 +561,7 @@ export class Game {
         const pen = this.pen;
         const out = this.ducks.filter((d) => !inPen(pen, d.x, d.y)).length;
         if (out) this.particles.spawnFloatingText(`Còn ${out} con vịt ngoài đồng!`, this.player.x, this.player.y - 80, '#f0c080', 12);
+        else this.bumpRequest('DUCKS');
       }
       this.bellRung = false;
       this.offerVow();
@@ -603,6 +607,7 @@ export class Game {
     this.maLai = [];
     this.ducks = [];
     this.pen = null;
+    this.requests = [];
       this.particles.spawnFloatingText('Chợ nổi tan', this.player.x, this.player.y - 70, '#c8b890', 11);
     }
     if (crossed(0.75) && this.vow === 'DOT_DONG') this.burnTheFields();
@@ -628,6 +633,8 @@ export class Game {
       for (const pd of this.paddies) pd.harvested = false;
       this.resolve = 'NONE';
       this.wildlife.layEggs();
+      this.requests = rollRequests((k) => this.requestAvailable(k));
+      if (this.requests.length) this.particles.spawnFloatingText(`${this.requests[0].who} nhờ: ${this.requests[0].text}`, this.player.x, this.player.y - 90, '#f0d8a0', 11);
       if (this.pen) {
         const pen = this.pen;
         const safe = this.ducks.filter((d) => inPen(pen, d.x, d.y));
@@ -1111,6 +1118,7 @@ export class Game {
         const field = this.paddies[0] ? { x: this.paddies[0].x + this.paddies[0].w / 2, y: this.paddies[0].y + this.paddies[0].h + 50 } : { x: px + 300, y: py };
         this.ducks = placeFlock(7, field.x, field.y);
       }
+      this.requests = rollRequests((k) => this.requestAvailable(k));
       {
         const ch = this.chemistry;
         const cs = ch.cellSize;
@@ -2437,7 +2445,7 @@ export class Game {
     if (mb) {
       const good = MARKET_GOODS[mb.kind];
       if (p.cash < good.price) {
-        this.particles.spawnFloatingText(`Không đủ ${good.price}`, mb.x, mb.y - 80, '#f87171', 12);
+        this.particles.spawnFloatingText(`Không đủ $${good.price}`, mb.x, mb.y - 80, '#f87171', 12);
         return true;
       }
       if (mb.kind === 'GEAR' && !this.giveAttachment('Mua ở chợ nổi')) {
@@ -2452,7 +2460,8 @@ export class Game {
       else if (mb.kind === 'DAU') this.village.res.DAU += 2;
       else if (mb.kind === 'SAT') this.village.res.SAT += 2;
       else if (mb.kind === 'CHARM') this.giveCharm('Mua ở chợ nổi');
-      this.particles.spawnFloatingText(`Mua ${good.name.toLowerCase()}: -${good.price}`, mb.x, mb.y - 80, '#e8d07a', 12);
+      this.particles.spawnFloatingText(`Mua ${good.name.toLowerCase()}: -$${good.price}`, mb.x, mb.y - 80, '#e8d07a', 12);
+      this.bumpRequest('MARKET');
       return true;
     }
     const sluice = this.sluices.find((s) => Math.hypot(s.x - p.x, s.y - p.y) < 56);
@@ -2475,6 +2484,7 @@ export class Game {
         this.fear = Math.max(0, this.fear - 20);
         this.sound.playPickup();
         this.particles.spawnFloatingText('Thắp nhang khấn ông bà · đêm nay được phù hộ, bớt sợ', tomb.x, tomb.y - 60, '#ffd27a', 12);
+        this.bumpRequest('TOMB');
       }
       return true;
     }
@@ -2504,6 +2514,7 @@ export class Game {
       this.eat(25);
       this.sound.playPickup();
       this.particles.spawnFloatingText('Gặt một ô lúa: +$10', p.x, p.y - 50, '#e8d07a', 12);
+      this.bumpRequest('HARVEST');
       return true;
     }
     const gr = this.gear.find((x) => Math.hypot(x.x - p.x, x.y - p.y) < 44);
@@ -2517,7 +2528,8 @@ export class Game {
           p.health = Math.min(p.maxHealth, p.health + Math.round(gr.fill * 20));
           this.eat(Math.round(gr.fill * 50));
           this.sound.playPickup();
-          this.particles.spawnFloatingText(`Dỡ lờ được mớ cá: +${cash}, nướng ăn lại sức`, gr.x, gr.y - 50, '#e8d07a', 12);
+          this.particles.spawnFloatingText(`Dỡ lờ được mớ cá: +$${cash}, nướng ăn lại sức`, gr.x, gr.y - 50, '#e8d07a', 12);
+          this.bumpRequest('FISH');
           gr.fill = 0;
         }
       } else if (gr.bite < 0) {
@@ -2525,6 +2537,7 @@ export class Game {
         this.eat(15);
         this.sound.playClickSplash();
         this.particles.spawnFloatingText('Giật trúng con cá lóc! +$12', gr.x, gr.y - 50, '#e8d07a', 12);
+        this.bumpRequest('FISH');
         if (Math.random() < 0.12) this.giveCharm('Trong bụng cá có');
         gr.bite = 15 + Math.random() * 45;
       } else this.particles.spawnFloatingText('Phao chưa động...', gr.x, gr.y - 50, '#c8b890', 11);
@@ -3197,6 +3210,7 @@ export class Game {
       p.health = Math.min(p.maxHealth, p.health + 20);
       this.fear = Math.max(0, this.fear - 25);
       this.particles.spawnFloatingText('Người thật! Họ dúi cho mình ít tiền, cảm ơn rối rít (+$40)', s.x, s.y - 50, '#9fe8a8', 12);
+      this.bumpRequest('STRANGER');
       if (Math.random() < 0.5) this.giveCharm('Khách lạ để lại');
       else this.giveAttachment('Khách lạ tặng');
     } else if (!shot && s.fake) {
@@ -3213,6 +3227,7 @@ export class Game {
     } else if (shot && s.fake) {
       p.cash += 25;
       this.particles.spawnFloatingText('Bóng người rã ra thành nước sông. Đúng là Người Chìm đội lốt (+$25)', s.x, s.y - 50, '#9fd8e8', 12);
+      this.bumpRequest('STRANGER');
       this.wildlife.splash(s.x, s.y, true);
     } else {
       this.fear = Math.min(100, this.fear + 40);
@@ -3249,6 +3264,30 @@ export class Game {
       z.applyStun(2.5);
     }
     this.ui.showEventBanner('🔔 Boong... tiếng chuông miếu ngân dài. Người Chìm đứng sững, rồi lũ lượt kéo về phía miếu.', 4200);
+  }
+
+  /** Only ask for favours this map can actually provide */
+  private requestAvailable(k: RequestKind): boolean {
+    if (k === 'HARVEST') return this.paddies.length >= 2;
+    if (k === 'TOMB') return this.tombs.length > 0;
+    if (k === 'DUCKS') return !!this.pen && this.ducks.length > 0;
+    if (k === 'FISH') return this.gear.length > 0;
+    return true;
+  }
+
+  /** Something a villager asked for just happened */
+  private bumpRequest(k: RequestKind, n = 1) {
+    for (const r of this.requests) {
+      if (r.done || r.kind !== k) continue;
+      r.progress = Math.min(r.goal, r.progress + n);
+      if (r.progress < r.goal) continue;
+      r.done = true;
+      this.player.cash += r.reward.cash;
+      if (r.reward.res) this.village.res[r.reward.res] += r.reward.resN ?? 1;
+      this.sound.playAchievement();
+      this.ui.showEventBanner(`🤝 ${r.who} cảm ơn rối rít: +$${r.reward.cash}${r.reward.res ? ` và ${r.reward.resN} ${r.reward.res === 'TRE' ? 'tre' : r.reward.res === 'DAU' ? 'dầu' : r.reward.res === 'SAT' ? 'sắt' : 'dừa'}` : ''}${r.reward.charm ? ', kèm một lá bùa' : ''}.`, 4000);
+      if (r.reward.charm) this.giveCharm(`${r.who} tặng`);
+    }
   }
 
   private swingMachete() {
@@ -3660,6 +3699,7 @@ export class Game {
         }
         this.sound.playPickup();
         this.particles.spawnFloatingText(`Vớt thùng hàng: ${got.join(', ')}`, d.x, d.y - 30, '#e8d07a', 12);
+        this.bumpRequest('CRATE');
         if (Math.random() < 0.2) this.giveAttachment('Trong thùng hàng trôi sông có');
         this.drifts.splice(i, 1);
         continue;
@@ -4871,6 +4911,7 @@ export class Game {
   private onZombieKilled(z: Zombie, fromBarrel: boolean = false) {
     this.totalKills++;
     if (this.terrain.delta) this.charmsOnKill(z);
+    if (this.terrain.delta && this.dayCycle.isNight) this.bumpRequest('KILLS');
     if (this.terrain.delta && z.type !== ZombieType.BOSS) {
       // The drowned come apart into the river water they were made of: a gush and a dark wet stain
       this.wildlife.splash(z.x, z.y, true);
@@ -5759,6 +5800,10 @@ export class Game {
         ctx.fillRect(x + u * 18, y + u * 2, w, u * 3);
         ctx.fillStyle = f < 0.25 ? (Math.floor(this.runClock * 3) % 2 ? '#e8603a' : '#a83a22') : '#d8a040';
         ctx.fillRect(x + u * 18, y + u * 2, Math.round(w * f), u * 3);
+      });
+      this.requests.forEach((r, i) => {
+        const line = `${r.done ? '✓' : '•'} ${r.who}: ${r.text}${r.goal > 1 ? ` (${r.progress}/${r.goal})` : ''}`;
+        o.text(line, 14, Math.round(o.unit * (62 + i * 7)), r.done ? '#9fe8a8' : '#f0e0b8', 5.5, 1, 'left');
       });
       o.text('BỤNG', 14 + o.unit * 9, Math.round(o.unit * 52.5), this.hunger < 25 ? '#ff9a7a' : '#f0d8a8', 6);
     }
