@@ -79,12 +79,28 @@ export class Wildlife {
     for (let k = 0; k < 8; k++) this.puffs.push({ x: h.x + (Math.random() - 0.5) * 16, y: h.y - 6, t: Math.random() * 0.1, wet: false, vx: (Math.random() - 0.5) * 80 });
   }
 
-  updateHens(dt: number, px: number, py: number, night: boolean) {
-    for (const h of this.hens) {
+  updateHens(dt: number, px: number, py: number, night: boolean, coop?: { x: number; y: number; w: number; h: number; gateOpen: boolean; roost: (i: number) => { x: number; y: number } }) {
+    for (let hi = 0; hi < this.hens.length; hi++) {
+      const h = this.hens[hi];
       if (night) {
-        // Roost: walk back home and sit
-        const dx = h.hx - h.x;
-        const dy = h.hy - h.y;
+        // Roost: back to the coop through its gate (waiting outside if it is shut), or home
+        let tx = h.hx;
+        let ty = h.hy;
+        if (coop) {
+          const inside = h.x > coop.x && h.x < coop.x + coop.w && h.y > coop.y && h.y < coop.y + coop.h;
+          const gx = coop.x + coop.w / 2;
+          const gy = coop.y + coop.h;
+          if (inside) ({ x: tx, y: ty } = coop.roost(hi));
+          else if (Math.abs(h.x - gx) < 10 && Math.abs(h.y - (gy + 14)) < 10 && coop.gateOpen) {
+            tx = gx;
+            ty = gy - 20;
+          } else {
+            tx = gx;
+            ty = gy + 14;
+          }
+        }
+        const dx = tx - h.x;
+        const dy = ty - h.y;
         const d = Math.hypot(dx, dy);
         if (d > 3) {
           h.x += (dx / d) * 40 * dt;

@@ -16,6 +16,55 @@ export interface Pen {
   y: number;
   w: number;
   h: number;
+  /** The bamboo gate on the near (south) side */
+  gateOpen: boolean;
+  /** Seconds of drowned shoving the closed gate; it bursts open at 4 */
+  bash: number;
+}
+
+/** The gate gap on the south fence, as [x0, x1] */
+export function gateSpan(p: Pen): [number, number] {
+  return [p.x + p.w * 0.4, p.x + p.w * 0.6];
+}
+
+const segHit = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number) => {
+  const d = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
+  if (d === 0) return false;
+  const t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / d;
+  const u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / d;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+};
+const segDist = (px: number, py: number, ax: number, ay: number, bx: number, by: number) => {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1)));
+  return Math.hypot(px - ax - vx * t, py - ay - vy * t);
+};
+
+/** The fence as segments; the gate gap is open only while the gate is */
+function fence(p: Pen): [number, number, number, number][] {
+  const [g0, g1] = gateSpan(p);
+  const b = p.y + p.h;
+  const out: [number, number, number, number][] = [
+    [p.x, p.y, p.x + p.w, p.y],
+    [p.x, p.y, p.x, b],
+    [p.x + p.w, p.y, p.x + p.w, b],
+    [p.x, b, g0, b],
+    [g1, b, p.x + p.w, b],
+  ];
+  if (!p.gateOpen) out.push([g0, b, g1, b]);
+  return out;
+}
+
+/** Would stepping from (x0, y0) to (x1, y1) go through the fence (or press into it within r)? */
+export function fenceBlocks(p: Pen, x0: number, y0: number, x1: number, y1: number, r: number): boolean {
+  if (x1 < p.x - r - 20 || x1 > p.x + p.w + r + 20 || y1 < p.y - r - 20 || y1 > p.y + p.h + r + 20) return false;
+  for (const [ax, ay, bx, by] of fence(p)) {
+    if (segHit(x0, y0, x1, y1, ax, ay, bx, by)) return true;
+    const dNew = segDist(x1, y1, ax, ay, bx, by);
+    if (dNew < r && dNew < segDist(x0, y0, ax, ay, bx, by)) return true;
+  }
+  return false;
 }
 
 export function inPen(p: Pen, x: number, y: number): boolean {
@@ -75,10 +124,21 @@ export function updateDucks(ducks: Duck[], dt: number, px: number, py: number, p
       d.vy *= -0.5;
       continue;
     }
+    // the fence holds both ways: in and out only through the open gate
+    if (fenceBlocks(pen, d.x, d.y, nx, ny, 4)) {
+      d.vx *= -0.4;
+      d.vy *= -0.4;
+      continue;
+    }
     if (Math.abs(nx - d.x) > 0.5) d.face = nx > d.x ? 1 : -1;
     d.x = nx;
     d.y = ny;
   }
+}
+
+/** The roost box in the back corner, where the hens sleep */
+export function roostSpot(p: Pen, i: number): { x: number; y: number } {
+  return { x: p.x + 24 + (i % 4) * 14, y: p.y + 36 + Math.floor(i / 4) * 10 };
 }
 
 export function renderPen(ctx: CanvasRenderingContext2D, p: Pen, night: boolean) {
@@ -86,23 +146,65 @@ export function renderPen(ctx: CanvasRenderingContext2D, p: Pen, night: boolean)
     ctx.fillStyle = c;
     ctx.fillRect(Math.round(x / 2) * 2, Math.round(y / 2) * 2, w, h);
   };
-  r(night ? '#2a2618' : '#7a6a42', p.x, p.y, p.w, p.h); // trampled straw floor
+  // trampled straw and dirt inside
+  r(night ? '#2a2618' : '#7a6a42', p.x, p.y, p.w, p.h);
+  for (let i = 0; i < (p.w * p.h) / 220; i++) {
+    const sx = p.x + 4 + ((i * 37) % (p.w - 8));
+    const sy = p.y + 4 + ((i * 53) % (p.h - 8));
+    r(night ? '#3a3220' : i % 2 ? '#a8925a' : '#8a7848', sx, sy, 4, 2);
+  }
+  // the roost: a little thatched box on legs in the back-left corner
+  const bx = p.x + 12;
+  const by = p.y + 6;
+  r(night ? '#1e1810' : '#3e2c18', bx, by + 10, 64, 34);
+  r(night ? '#2a2016' : '#6a4a2a', bx + 2, by + 12, 60, 28);
+  r('#1a1208', bx + 22, by + 22, 20, 18); // opening
+  r(night ? '#4a3e22' : '#c8a462', bx - 6, by, 76, 12); // thatch
+  r(night ? '#3a3018' : '#a8843e', bx - 6, by + 10, 76, 4);
+  for (let x = bx - 6; x < bx + 70; x += 4) r(night ? '#2e2614' : '#8a6a30', x, by + 12, 2, 2);
+  r('#4a3420', bx, by + 44, 4, 8);
+  r('#4a3420', bx + 58, by + 44, 4, 8);
+  // split-bamboo fence: posts and two rails all round, a gate on the near side
   const post = night ? '#3a2a14' : '#6a4a24';
-  const rail = night ? '#4a3a1e' : '#9a7a44';
-  // Low split-bamboo fence with a gap for a gate on the near side
-  for (let x = p.x; x <= p.x + p.w; x += 12) {
-    r(post, x, p.y - 12, 2, 12);
-    if (x < p.x + p.w * 0.4 || x > p.x + p.w * 0.6) r(post, x, p.y + p.h - 12, 2, 12);
+  const postLit = night ? '#4a3a1e' : '#9a7444';
+  const rail = night ? '#4a3a1e' : '#b08a4e';
+  const [g0, g1] = gateSpan(p);
+  const b = p.y + p.h;
+  const postAt = (x: number, y: number) => {
+    r(post, x - 2, y - 26, 4, 26);
+    r(postLit, x - 2, y - 26, 2, 26);
+  };
+  for (let x = p.x; x <= p.x + p.w; x += 16) postAt(x, p.y);
+  for (let y = p.y + 16; y < b; y += 16) {
+    postAt(p.x, y);
+    postAt(p.x + p.w, y);
   }
-  for (let y = p.y; y <= p.y + p.h; y += 12) {
-    r(post, p.x, y - 12, 2, 12);
-    r(post, p.x + p.w, y - 12, 2, 12);
+  r(rail, p.x, p.y - 20, p.w, 2);
+  r(rail, p.x, p.y - 10, p.w, 2);
+  r(rail, p.x - 2, p.y - 20, 2, p.h);
+  r(rail, p.x + p.w, p.y - 20, 2, p.h);
+  // near side, drawn last: fence either side of the gate, then the gate itself
+  for (let x = p.x; x <= p.x + p.w; x += 16) if (x < g0 - 2 || x > g1 + 2) postAt(x, b);
+  postAt(g0, b);
+  postAt(g1, b);
+  r(rail, p.x, b - 20, g0 - p.x, 2);
+  r(rail, p.x, b - 10, g0 - p.x, 2);
+  r(rail, g1, b - 20, p.x + p.w - g1, 2);
+  r(rail, g1, b - 10, p.x + p.w - g1, 2);
+  const gw = g1 - g0;
+  if (p.gateOpen) {
+    // swung open against the fence: seen edge-on, a narrow frame
+    r(post, g1 + 2, b - 24, 4, 22);
+    r(rail, g1 + 2, b - 24, 12, 2);
+    r(rail, g1 + 2, b - 12, 12, 2);
+  } else {
+    // shut: a bamboo frame with a diagonal brace and a rope loop
+    r(rail, g0, b - 22, gw, 2);
+    r(rail, g0, b - 8, gw, 2);
+    for (let x = g0 + 4; x < g1 - 2; x += 6) r(post, x, b - 22, 2, 16);
+    for (let k = 0; k < gw - 4; k += 2) r(postLit, g0 + 2 + k, b - 8 - Math.round((k / gw) * 14), 2, 2);
+    r('#d8c890', g1 - 4, b - 16, 4, 4);
   }
-  r(rail, p.x, p.y - 8, p.w, 2);
-  r(rail, p.x, p.y + p.h - 8, p.w * 0.4, 2);
-  r(rail, p.x + p.w * 0.6, p.y + p.h - 8, p.w * 0.4, 2);
-  r(rail, p.x, p.y - 8, 2, p.h);
-  r(rail, p.x + p.w, p.y - 8, 2, p.h);
 }
 
 export function renderDuck(ctx: CanvasRenderingContext2D, d: Duck, time: number, night: boolean) {

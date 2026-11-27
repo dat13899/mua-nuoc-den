@@ -86,7 +86,8 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
       c: (x) => y0 + amp * Math.sin(x / per + ph) + amp * 0.35 * Math.sin(x / (per * 0.47) + ph2),
       half: (x) => (150 + 35 * Math.sin(x / 250)) * S * 0.9,
       slope: 230 * S,
-      bed: 0.02,
+      // deep enough that mid-river can never be waded, even at the lowest ebb
+      bed: -0.15,
       from: -400,
       to: W + 400,
     };
@@ -97,7 +98,7 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
       const ph3 = R(0, 6.28);
       const wob = R(40, 70) * S;
       const startY = H * R(0.12, 0.3);
-      channels.push({ horiz: false, c: (y) => x0 + wob * Math.sin(y / (150 * S) + ph3), half: () => 36 * S, slope: 110 * S, bed: 0.06, from: startY, to: H + 400 });
+      channels.push({ horiz: false, c: (y) => x0 + wob * Math.sin(y / (150 * S) + ph3), half: () => 36 * S, slope: 110 * S, bed: -0.06, from: startY, to: H + 400 });
     }
     const ponds = 1 + Math.floor(rnd() * 2);
     for (let i = 0; i < ponds; i++) holes.push({ x: R(W * 0.1, W * 0.9), y: R(H * 0.12, H * 0.45), r: R(110, 190) * S, bed: 0.08, squash: 1 });
@@ -149,7 +150,7 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
   };
 
   // ---- village: the best high ground with room around it -------------------------------------
-  const vr = Math.max(300, base.village.r) * S * 1.15;
+  const vr = Math.max(300, base.village.r) * S * 1.3;
   let village = { x: W / 2, y: H / 3, r: vr };
   let best = -Infinity;
   for (let i = 0; i < 500; i++) {
@@ -252,7 +253,7 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
       p = { x: Math.round(h.x + h.r * 0.75), y: Math.round(h.y + h.r * 0.2) };
     } else if (k === 'BOAT') {
       // the sunken boat lies in the shallows by a bank, close enough to see from the village
-      p = spot((x, y) => terrain0(x, y) < 0.06 && terrain0(x, y - 120 * S) > 0.3, 300 * S, 1300 * S, 300 * S);
+      p = spot((x, y) => terrain0(x, y) < 0.06 && terrain0(x, y) > 0.02 && terrain0(x, y - 120 * S) > 0.3 && Math.hypot(x - village.x, y - village.y) > vr * 1.1, vr * 1.1, 1300 * S + vr, 300 * S);
       const bx = p.x;
       const by = p.y;
       forced.push((x, y, e) => (Math.abs(x - bx) < 44 && Math.abs(y - by) < 16 ? Math.max(e, 0.135) : e));
@@ -262,7 +263,8 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
         p = { x: Math.round(lake.x), y: Math.round(lake.y) };
         const lx = lake.x;
         const ly = lake.y;
-        forced.push((x, y, e) => Math.max(e, 0.6 * (1 - smooth(40 * S, 70 * S, Math.hypot(x - lx, y - ly)))));
+        // only near the islet: a max() everywhere would flatten every deeper bed to 0
+        forced.push((x, y, e) => (Math.hypot(x - lx, y - ly) < 70 * S ? Math.max(e, 0.6 * (1 - smooth(40 * S, 70 * S, Math.hypot(x - lx, y - ly)))) : e));
         const dir = village.y > ly ? 1 : -1;
         const reach = lake.r * 2.1;
         forced.push((x, y, e) => (Math.abs(x - lx) < 18 && (y - ly) * dir > 40 * S && (y - ly) * dir < reach ? Math.max(e, 0.14) : e));
@@ -273,7 +275,7 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
         const sx = p.x;
         const sy = p.y;
         const r = 75 * S;
-        forced.push((x, y, e) => Math.max(e, 0.62 * (1 - smooth(r * 0.6, r, Math.hypot(x - sx, y - sy)))));
+        forced.push((x, y, e) => (Math.hypot(x - sx, y - sy) < r ? Math.max(e, 0.62 * (1 - smooth(r * 0.6, r, Math.hypot(x - sx, y - sy)))) : e));
         const bankY = rv.c(sx) - rv.half(sx) - rv.slope * 0.6;
         forced.push((x, y, e) => (Math.abs(x - sx) < 20 && y > bankY && y < sy - r * 0.6 ? Math.max(e, 0.15) : e));
       } else p = islandFor(900 * S, 1700 * S, 0.62, 260 * S * 0.8, false);
@@ -398,8 +400,37 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
   const lowTideOnly = (p: PoiSpec) => p.kind === 'BOAT' || p.kind === 'CACHE' || p.kind === 'SKIFF' || p.kind === 'GAUGE' || (p.kind === 'SHRINE' && base.ground !== 'MANGROVE');
   const destinations = pois.filter((p) => !lowTideOnly(p) && p.kind !== 'BENCH');
   const byDist = [...destinations].sort((a, b) => Math.hypot(a.x - village.x, a.y - village.y) - Math.hypot(b.x - village.x, b.y - village.y));
+  /** The piece of land a point stands on, or the nearest one within reach (for mud-flat and shallow points) */
+  const landOf = (x: number, y: number) => {
+    const c0 = cellOf(x, y);
+    if (comp[c0] >= 0) return comp[c0];
+    let best = -1;
+    let bd = Infinity;
+    const rr = Math.ceil((420 * S) / G);
+    const cx = c0 % gc;
+    const cy = Math.floor(c0 / gc);
+    for (let dy = -rr; dy <= rr; dy++)
+      for (let dx = -rr; dx <= rr; dx++) {
+        const c = cx + dx;
+        const r = cy + dy;
+        if (c < 0 || r < 0 || c >= gc || r >= gr) continue;
+        const k = comp[r * gc + c];
+        if (k < 0) continue;
+        const d = dx * dx + dy * dy;
+        if (d < bd) {
+          bd = d;
+          best = k;
+        }
+      }
+    return best;
+  };
   for (const p of byDist) {
     const t = comp[cellOf(p.x, p.y)];
+    if (t >= 0 && !linked.has(t)) bridgeTo(t);
+  }
+  // low-tide places are walked to from their nearest shore: that shore must be reachable too
+  for (const p of pois.filter(lowTideOnly)) {
+    const t = landOf(p.x, p.y);
     if (t >= 0 && !linked.has(t)) bridgeTo(t);
   }
   // and the larger stretches of land across the water, so the world opens up past the river
