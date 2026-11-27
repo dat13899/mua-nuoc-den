@@ -137,6 +137,16 @@ export class SoundManager {
     this.thump(t, heavy ? 120 : 180, 50, heavy ? 0.18 : 0.08, heavy ? 0.5 : 0.25);
   }
 
+  /** A buffalo's low moo */
+  playMoo() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.thump(t, 110, 92, 0.9, 0.12, 'sawtooth');
+    this.thump(t, 220, 180, 0.9, 0.04, 'triangle');
+  }
+
   /** An angry buzz of wasps */
   playBuzz() {
     if (this.isMuted) return;

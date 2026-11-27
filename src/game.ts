@@ -58,6 +58,7 @@ import { TallGrass, type Clump } from './grass';
 import { HoMay } from './homay';
 import { renderBanyan, BANYAN_REACH, type Banyan } from './banyan';
 import { Character, SKILLS, SKILL_KEYS, type Attr, type SkillId } from './character';
+import { Buffalo } from './buffalo';
 import { renderNest as renderWaspNest, renderSwarm, type Nest as WaspNest, type Swarm } from './hornets';
 import { MELEE, MELEE_ORDER, MELEE_MAX_LV, meleeCost, renderSwing, type MeleeId } from './melee';
 import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
@@ -222,6 +223,9 @@ export class Game {
   /** Sinh tồn vô tận: the Bến Đầu Nguồn chapter never ends, count the nights */
   endless = false;
   private stepT = 0;
+  /** Con trâu: graze, ride, gore */
+  private buffalo = new Buffalo();
+  private hasBuffalo = false;
   /** Tổ ong vò vẽ: nests in the trees and the swarms let loose from them */
   private hornetNests: WaspNest[] = [];
   private swarms: Swarm[] = [];
@@ -886,6 +890,20 @@ export class Game {
   private tryDeltaInteract(): boolean {
     const delta = this.terrain.delta;
     if (!delta) return false;
+    if (this.hasBuffalo && (this.buffalo.riding || Math.hypot(this.buffalo.x - this.player.x, this.buffalo.y - this.player.y) < 70)) {
+      const b = this.buffalo;
+      b.riding = !b.riding;
+      if (!b.riding) {
+        b.x = this.player.x;
+        b.y = this.player.y;
+        b.tx = b.x;
+        b.ty = b.y;
+        b.waitT = 3;
+      }
+      this.sound.playMoo();
+      this.particles.spawnFloatingText(b.riding ? 'Leo lên lưng trâu' : 'Leo xuống trâu', this.player.x, this.player.y - 60, '#e8dcc0', 11);
+      return true;
+    }
     for (const n of this.hornetNests) {
       if (n.state !== 'DOWN' || Math.hypot(n.x - this.player.x, n.y - this.player.y) > 60) continue;
       if (this.swarms.some((s) => s.nest === n)) {
@@ -1174,6 +1192,8 @@ export class Game {
     this.difficulty = difficulty;
     this.endless = mapId === 'BEN_DAU_NGUON' && !!(document.getElementById('endlessToggle') as HTMLInputElement | null)?.checked;
     this.state = GameState.PLAYING;
+    this.hasBuffalo = false;
+    this.buffalo.riding = false;
     this.hornetNests = [];
     this.swarms = [];
     this.maLai = [];
@@ -1308,6 +1328,15 @@ export class Game {
       this.pantry.GAO += up.foodRank;
       this.pantry.CA += Math.floor(up.foodRank / 2);
       this.dog.bond = Math.min(10, 2 + up.dogRank);
+      for (let k = 0; k < 60; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const bx = delta.village.x + Math.cos(a) * (220 + k * 6);
+        const by = delta.village.y + Math.sin(a) * (160 + k * 4);
+        if (delta.depthAt(bx, by) > 0 || delta.inHouse(bx, by, 40)) continue;
+        this.buffalo.place(bx, by);
+        this.hasBuffalo = true;
+        break;
+      }
       const trees = delta.palms.filter((t) => (t.kind === 'MANGROVE' || t.kind === 'BANANA') && Math.hypot(t.x - delta.village.x, t.y - delta.village.y) > 450);
       for (let i = 0; i < 5 && trees.length; i++) {
         const t = trees.splice(Math.floor(Math.random() * trees.length), 1)[0];
@@ -2118,6 +2147,7 @@ export class Game {
     this.player.inSkiff = this.hasSkiff && pDepth > 0.04;
     this.player.wadeDepth = this.player.inSkiff ? 0 : Math.min(26, pDepth * 130);
     if (this.player.inSkiff) this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.9);
+    else if (this.buffalo.riding) this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.95) * 1.35;
     // Anh Tư Ghe grew up on the river: wading doesn't slow him
     else if (pDepth > 0 && this.player.operator.id === 'VANGUARD') this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.95);
     if (pDepth > 0 && !this.player.inSkiff && this.character?.attrs.SONG) this.player.speedMultiplier = Math.min(1, this.player.speedMultiplier * (1 + this.character.attrs.SONG * 0.05));
@@ -5673,6 +5703,45 @@ export class Game {
   }
 
   /** Aiming at a palm's crown when you fire knocks a coconut loose: a weapon from the trees, or a drink */
+  /** The buffalo follows its day, carries you when ridden, and gores the drowned in its way */
+  private updateBuffalo(dt: number) {
+    const d = this.terrain.delta;
+    if (!this.hasBuffalo || !d) return;
+    const b = this.buffalo;
+    const p = this.player;
+    if (b.riding) {
+      if (p.isDead) b.riding = false;
+      else {
+        const dx = p.x - b.x;
+        b.moving = Math.hypot(dx, p.y - b.y) > 0.5;
+        if (Math.abs(dx) > 0.5) b.face = dx > 0 ? 1 : -1;
+        if (b.moving) b.walkT += dt * 6;
+        b.x = p.x;
+        b.y = p.y;
+      }
+    }
+    b.update(dt, this.dayCycle.isNight, (x, y) => d.depthAt(x, y) <= 0.02 && !d.inHouse(x, y, 40));
+    // gore: ridden at speed, or tied up at night
+    const guard = !b.riding && this.dayCycle.isNight;
+    if ((b.riding && b.moving) || guard) {
+      if (b.buttCd > 0) return;
+      for (const z of this.zombieGrid.queryInto(b.x + b.face * 30, b.y, guard ? 70 : 50, this.scratchTrap)) {
+        if (z.isDead || z.untargetable || z.emergeTimer > 0) continue;
+        const ang = Math.atan2(z.y - b.y, z.x - b.x);
+        z.takeDamage(z.type === ZombieType.BOSS ? 20 : 40, ang, 340);
+        if (!z.isDead && z.type !== ZombieType.BOSS) z.applyStun(0.8);
+        if (z.isDead) this.onZombieKilled(z);
+        b.buttCd = guard ? 1.6 : 0.45;
+        b.goreT = 0.3;
+        b.face = z.x > b.x ? 1 : -1;
+        this.addShake(3, 0.12);
+        this.sound.playZombieHit();
+        if (guard && Math.random() < 0.3) this.sound.playMoo();
+        break;
+      }
+    }
+  }
+
   private shootNest() {
     const m = this.camera.screenToWorld(this.input.mouseX, this.input.mouseY);
     for (const n of this.hornetNests) {
@@ -5849,6 +5918,7 @@ export class Game {
     this.updateFolk(dt);
     this.updateSkills(dt);
     this.updateHornets(dt);
+    this.updateBuffalo(dt);
     // footsteps: dry thuds, or a splash while wading
     if (this.player.isMoving && !this.player.isDead && !this.player.inSkiff) {
       this.stepT -= dt * (this.player.isDashing ? 2 : 1);
@@ -7840,6 +7910,7 @@ export class Game {
     for (const b of this.banyans) if (this.camera.isVisible(b.x, b.y, 260)) this.depthQueue.push(b.y, 32, b);
     if (!this.dayCycle.isNight) for (const k of this.kids) if (this.camera.isVisible(k.x, k.y, 30)) this.depthQueue.push(k.y, 34, k);
     if (this.lostKid && this.camera.isVisible(this.lostKid.x, this.lostKid.y, 30)) this.depthQueue.push(this.lostKid.y, 35, this.lostKid);
+    if (this.hasBuffalo && this.camera.isVisible(this.buffalo.x, this.buffalo.y, 90)) this.depthQueue.push(this.buffalo.riding ? this.player.y - 1 : this.buffalo.y, 36, this.buffalo);
     if (this.hoMay && !this.hoMay.dead && this.camera.isVisible(this.hoMay.x, this.hoMay.y, 300)) this.depthQueue.push(this.hoMay.y, 33, this.hoMay);
     for (const v of this.people) {
       if (v.state === 'OUT' && this.camera.isVisible(v.x, v.y, 40)) this.depthQueue.push(v.y, 31, v);
@@ -7916,6 +7987,11 @@ export class Game {
         case 34: {
           const k = item.ref as { x: number; y: number; seed: number };
           this.drawKid(ctx, k.x, k.y, this.runClock + k.seed, false);
+          break;
+        }
+        case 36: {
+          const b = item.ref as Buffalo;
+          b.render(ctx, this.runClock, !b.riding && !this.dayCycle.isNight, this.terrain.delta ? this.terrain.delta.depthAt(b.x, b.y) : 0);
           break;
         }
         case 35: {
