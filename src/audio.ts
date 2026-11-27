@@ -464,6 +464,30 @@ export class SoundManager {
     vib.stop(t + dur + 0.02);
   }
 
+  /** Đàn tranh: one plucked string from the southern pentatonic scale (hò, xự, xang, xê, cống) */
+  playZither(step: number) {
+    if (this.isMuted || !this.ctx) return;
+    const ctx = this.ctx;
+    const scale = [0, 3, 5, 7, 10];
+    const semis = scale[((step % 5) + 5) % 5] + 12 * Math.floor(step / 5);
+    const f = 196 * Math.pow(2, semis / 12);
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(f * 1.01, t);
+    osc.frequency.exponentialRampToValueAtTime(f, t + 0.05);
+    // the nhấn: a little bend up at the end of the note
+    osc.frequency.linearRampToValueAtTime(f * 1.03, t + 0.5);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.06, t + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0008, t + 1.1);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 1.2);
+  }
+
   /** Fear: a breathy whisper from nowhere */
   playWhisper() {
     if (this.isMuted || !this.ctx) return;

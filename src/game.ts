@@ -207,6 +207,10 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Đờn ca tài tử: a quiet night by the fire, someone plays the zither */
+  private songT = 0;
+  private songNote = 0;
+  private songStep = 0;
   /** Bến đò âm phủ: seconds left of the ferry scene after you fall; good deeds pay the fare */
   private ferryT = 0;
   private deeds = 0;
@@ -3910,6 +3914,31 @@ export class Game {
     ctx.globalAlpha = 1;
   }
 
+  /**
+   * Đờn ca tài tử: on a night with no drowned near the square, sit by the village fire for a few
+   * seconds and the villagers bring out the đàn tranh. The music eases fear and Bà Ngoại tells a story.
+   */
+  private updateSong(dt: number) {
+    const c = this.parallax.campfires[0];
+    const p = this.player;
+    let quiet = !!c && !!this.terrain.delta && this.dayCycle.isNight && Math.hypot(c.x - p.x, c.y - p.y) < 130;
+    if (quiet && c) for (const z of this.zombies) if (!z.isDead && Math.hypot(z.x - c.x, z.y - c.y) < 400) quiet = false;
+    this.songT = quiet ? this.songT + dt : 0;
+    if (this.songT < 3) return;
+    if (this.songT - dt < 3) {
+      this.particles.spawnFloatingText('Có người ôm đàn tranh ra ngồi bên đống lửa...', c!.x, c!.y - 60, '#ffe0a0', 11);
+      this.narrator.say('SONG', true);
+    }
+    this.fear = Math.max(0, this.fear - dt * 8);
+    this.songNote -= dt;
+    if (this.songNote <= 0) {
+      // a wandering phrase: mostly steps, now and then a leap, a held note at each phrase end
+      this.songStep = Math.max(0, Math.min(9, this.songStep + [-1, 1, 1, -1, 2, -2, 0][Math.floor(Math.random() * 7)]));
+      this.sound.playZither(this.songStep);
+      this.songNote = Math.random() < 0.18 ? 1.1 : 0.38;
+    }
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -4409,6 +4438,7 @@ export class Game {
     this.updateMaTroi(dt);
     this.updateTorches(dt);
     this.updatePeople(dt);
+    this.updateSong(dt);
     this.updateStorks(dt);
     this.updateFloodSeason();
     this.tallGrass?.update(dt);
