@@ -276,6 +276,8 @@ export class Game {
   private clamT = 5;
   /** Old unexploded bombs half-buried in the fields: a shot sets them off */
   private bombs: { x: number; y: number }[] = [];
+  /** Cây sung near the village: ripe figs to pick once a day each */
+  private figs: { x: number; y: number; day: number }[] = [];
   private procession: { t: number; x0: number; y0: number; x1: number; y1: number } | null = null;
   private hoStep = 0;
   /** Miếu Ông Địa: a little earth-god shrine; a coconut offered by day brings luck (more cash) until dawn */
@@ -849,6 +851,7 @@ export class Game {
     this.stage = null;
     this.clams = [];
     this.bombs = [];
+    this.figs = [];
     this.procession = null;
     this.lucky = false;
     this.luckDay = -1;
@@ -1143,6 +1146,18 @@ export class Game {
       }
       this.sound.playMoo();
       this.particles.spawnFloatingText(b.riding ? 'Leo lên lưng trâu' : 'Leo xuống trâu', this.player.x, this.player.y - 60, '#e8dcc0', 11);
+      return true;
+    }
+    const fg = this.figs.find((f) => Math.hypot(f.x - this.player.x, f.y + 10 - this.player.y) < 60);
+    if (fg && !this.dayCycle.isNight) {
+      if (fg.day === this.nightNumber) this.particles.spawnFloatingText('Sung hái hết rồi, mai chín tiếp', fg.x, fg.y - 60, '#c8b890', 11);
+      else {
+        fg.day = this.nightNumber;
+        this.eat(20);
+        this.player.health = Math.min(this.player.maxHealth, this.player.health + 8);
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Hái một vốc sung chín: +20 bụng, +8 máu', fg.x, fg.y - 60, '#e8a0b0', 11);
+      }
       return true;
     }
     const cl = this.clams.find((c) => Math.hypot(c.x - this.player.x, c.y - this.player.y) < 40);
@@ -1763,6 +1778,15 @@ export class Game {
         if (Math.hypot(cx - delta.village.x, cy - delta.village.y) < 900) continue;
         if (this.crocs.some((c) => Math.hypot(c.x - cx, c.y - cy) < 900)) continue;
         this.crocs.push(new Croc(cx, cy));
+      }
+      for (let k = 0; k < 3000 && this.figs.length < 3; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 260 + Math.random() * 500;
+        const fx = delta.village.x + Math.cos(a) * r;
+        const fy = delta.village.y + Math.sin(a) * r * 0.8;
+        if (delta.depthAt(fx, fy) > 0 || delta.inHouse(fx, fy, 80) || delta.onPath(fx, fy, 40)) continue;
+        if (this.figs.some((f) => Math.hypot(f.x - fx, f.y - fy) < 300)) continue;
+        this.figs.push({ x: fx, y: fy, day: -1 });
       }
       for (let k = 0; k < 3000 && this.bombs.length < 3; k++) {
         const bx = 300 + Math.random() * (delta.worldW - 600);
@@ -7313,6 +7337,34 @@ export class Game {
   }
 
   /** A little red-roofed shrine with the round-bellied earth god inside, laughing */
+  /** A fig tree: a short gnarled trunk, a broad crown, figs clustered on the trunk (ripe ones reddish) */
+  private drawFig(ctx: CanvasRenderingContext2D, f: { x: number; y: number; day: number }) {
+    const X = Math.round(f.x / 2) * 2;
+    const Y = Math.round(f.y / 2) * 2;
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(X + rx, Y + ry, w, h);
+    };
+    r('rgba(10, 14, 8, 0.4)', -40, -4, 80, 10);
+    r('#4a3a2a', -8, -60, 16, 60);
+    r('#6a5a42', -8, -60, 6, 60);
+    r('#4a3a2a', -20, -66, 14, 8);
+    r('#4a3a2a', 6, -72, 16, 8);
+    for (let i = 0; i < 10; i++) {
+      const a = i * 0.63;
+      const cx = Math.round(Math.cos(a) * 34) - 20;
+      const cy = -104 + Math.round(Math.sin(a) * 16);
+      r(i % 3 === 0 ? '#2a4a24' : i % 3 === 1 ? '#3a5a2a' : '#4a6a32', cx, cy, 40, 26);
+      r('#6a8a42', cx + 6, cy, 12, 4);
+    }
+    const ripe = f.day !== this.nightNumber && !this.dayCycle.isNight;
+    for (let k = 0; k < 9; k++) {
+      const fx = -6 + (k % 3) * 5;
+      const fy = -54 + Math.floor(k / 3) * 8;
+      r(ripe ? (k % 2 ? '#c86a6a' : '#a84a5a') : '#7a8a4a', fx, fy, 4, 4);
+    }
+  }
+
   private drawOngDia(ctx: CanvasRenderingContext2D) {
     const o = this.ongDia!;
     const X = Math.round(o.x / 2) * 2;
@@ -10201,6 +10253,9 @@ export class Game {
       } else if (!promptPoi && this.altar && !this.dayCycle.isNight && Math.hypot(this.altar.x - this.player.x, this.altar.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.altar.x, this.altar.y - 50);
         this.promptScreen = { label: this.offeredNight === this.nightNumber + 1 ? 'MÂM ĐÃ BÀY' : 'CÚNG CÔ HỒN (2 món + $10)', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.dayCycle.isNight && this.figs.some((f) => f.day !== this.nightNumber && Math.hypot(f.x - this.player.x, f.y + 10 - this.player.y) < 60)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'HÁI SUNG', x: s.x, y: s.y };
       } else if (!promptPoi && this.clams.some((c) => Math.hypot(c.x - this.player.x, c.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'MÓC NGHÊU SÒ', x: s.x, y: s.y };
@@ -10259,6 +10314,7 @@ export class Game {
     if (this.altar && this.camera.isVisible(this.altar.x, this.altar.y, 60)) this.depthQueue.push(this.altar.y, 42, this.altar);
     if (this.ongDia && this.camera.isVisible(this.ongDia.x, this.ongDia.y, 60)) this.depthQueue.push(this.ongDia.y, 43, this.ongDia);
     if (this.stage && this.camera.isVisible(this.stage.x, this.stage.y - 50, 140)) this.depthQueue.push(this.stage.y, 44, this.stage);
+    for (const f of this.figs) if (this.camera.isVisible(f.x, f.y - 60, 120)) this.depthQueue.push(f.y, 45, f);
     if (this.militia && this.camera.isVisible(this.militia.x, this.militia.y, 60)) this.depthQueue.push(this.militia.y, 40, this.militia);
     if (this.teller && !this.dayCycle.isNight && this.camera.isVisible(this.teller.x, this.teller.y, 60)) this.depthQueue.push(this.teller.y, 38, this.teller);
     if (this.hasBuffalo && this.camera.isVisible(this.buffalo.x, this.buffalo.y, 90)) this.depthQueue.push(this.buffalo.riding ? this.player.y - 1 : this.buffalo.y, 36, this.buffalo);
@@ -10340,6 +10396,9 @@ export class Game {
           this.drawKid(ctx, k.x, k.y, this.runClock + k.seed, false);
           break;
         }
+        case 45:
+          this.drawFig(ctx, item.ref as { x: number; y: number; day: number });
+          break;
         case 44:
           this.drawStage(ctx);
           break;
