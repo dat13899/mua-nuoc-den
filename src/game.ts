@@ -299,6 +299,8 @@ export class Game {
   private stunFish: { x: number; y: number; t: number; land?: boolean; vx?: number; vy?: number }[] = [];
   /** A storm that may end in a rain of fish swept up by a waterspout */
   private fishRain = false;
+  /** The storm tears branches off the trees: bamboo to gather once it passes */
+  private branchDrop = false;
   /** Cá nược: a river dolphin surfacing now and then of a morning; seeing it brings luck */
   private dolphin: { x: number; y: number; t: number; seen: boolean } | null = null;
   /** Lu hứng nước mưa beside the well: fills in the rain, a cool drink at noon */
@@ -9160,10 +9162,22 @@ ${this.runSummary()}`,
       }
       if (stormy && !this.wasStormy) {
         this.fishRain = Math.random() < 0.3;
+        this.branchDrop = true;
         this.hail = Math.random() < 0.25;
         if (this.hail) this.particles.spawnFloatingText('Mưa đá! Núp vô hiên nhà hay dưới tán cây', this.player.x, this.player.y - 70, '#e0f0ff', 12);
       }
       if (!stormy && this.weather.intensity < 0.3) this.hail = false;
+      if (this.branchDrop && this.weather.intensity < 0.3 && this.terrain.delta) {
+        this.branchDrop = false;
+        const trees = this.terrain.delta.palms.filter((t) => Math.hypot(t.x - this.player.x, t.y - this.player.y) < 700);
+        let n = 0;
+        for (let k = 0; k < 4 && trees.length; k++) {
+          const t = trees.splice(Math.floor(Math.random() * trees.length), 1)[0];
+          this.village.addNode('TRE', t.x + 30 + Math.random() * 20, t.y + 10, 2);
+          n++;
+        }
+        if (n) this.particles.spawnFloatingText('Bão quật gãy cành cây ngã ngổn ngang, lượm về làm tre', this.player.x, this.player.y - 85, '#c8d8a0', 11);
+      }
       if (this.fishRain && this.weather.intensity < 0.3) {
         // mưa cá: the waterspout drops what it sucked out of the river all over the land
         this.fishRain = false;

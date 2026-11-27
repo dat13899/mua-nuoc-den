@@ -184,6 +184,11 @@ export class Village {
     for (const r of RES_ORDER) this.res[r] -= c[r] ?? 0;
   }
 
+  /** A one-off pile to gather (storm-felled branches and the like) */
+  addNode(kind: Res, x: number, y: number, amount: number) {
+    this.nodes.push({ id: this.nextId++, kind, x: snap(x), y: snap(y), left: amount, max: amount, seed: Math.floor(Math.random() * 1000) });
+  }
+
   addTrap(kind: Trap['kind'], x: number, y: number): Trap {
     const life = kind === 'HO_PHAP' ? 1e9 : kind === 'LUOI_SONG' ? 12 : kind === 'MUOI' ? 25 : kind === 'SUNG_BAY' ? 6 : kind === 'PHAO' ? 1 : kind === 'HO' ? 4 : kind === 'CHOI' ? 30 : kind === 'CHONG' ? 22 : kind === 'LUOI' || kind === 'NOM' ? 3 : kind === 'LU_DAU' ? 600 : kind === 'BU_NHIN' ? 140 : 1e9;
     const t: Trap = { id: this.nextId++, kind, x: snap(x), y: snap(y), life, maxLife: life, timer: 0, snap: 0, blood: 0 };
