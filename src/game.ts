@@ -238,6 +238,8 @@ export class Game {
   private alarmT = 0;
   /** Đỉa trâu clinging to your legs, the roll timer, and how long you have been out of the water */
   private leeches = 0;
+  /** Đêm Hội Ma: every tenth endless night the horde comes twice over and pays twice */
+  private feastNight = -1;
   /** Đèn trời rising into the night sky */
   private skyLanterns: { x: number; y: number; h: number; t: number }[] = [];
   /** Where packs of drowned just came ashore: shown as red arrows at the screen edge for a few seconds */
@@ -743,6 +745,13 @@ export class Game {
       this.bellRung = false;
       this.offerVow();
       this.rollDare();
+      if (this.endless && this.nightNumber % 10 === 0) {
+        this.feastNight = this.nightNumber;
+        this.spawner.zombiesRemainingToSpawn *= 2;
+        this.spawner.totalZombiesInWave *= 2;
+        this.addShake(6, 0.8);
+        this.ui.showEventBanner(`👺 ĐÊM HỘI MA! Đêm thứ ${this.nightNumber}: Người Chìm kéo lên gấp đôi, mà con nào cũng đáng gấp đôi tiền. Ráng sống tới sáng!`, 6500);
+      }
       // release every sky lantern set out by day
       const set = this.village.traps.filter((t) => t.kind === 'DEN_TROI');
       if (set.length) {
@@ -963,7 +972,7 @@ export class Game {
       this.ui.restButton = 'NGHỈ TỚI CHIỀU [Enter]';
     }
     const omenLabel = night && this.nightEvent !== 'NONE' ? ` · ${this.nightEventLabel()}` : '';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}` : `NGÀY ${this.nightNumber + 1}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest})` : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${this.feastNight === this.nightNumber ? ' · HỘI MA' : ''}` : `NGÀY ${this.nightNumber + 1}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest})` : '');
     this.ui.clockSub =
       night && remaining > 0
         ? `${hh}:${mm} · ${remaining} NGƯỜI CHÌM`
@@ -1388,6 +1397,7 @@ export class Game {
     this.offeredNight = -1;
     this.alarmT = 0;
     this.leeches = 0;
+    this.feastNight = -1;
     this.skyLanterns = [];
     this.packWarn = [];
     this.alarmNight = -1;
@@ -9041,7 +9051,7 @@ export class Game {
     const eliteMult = z.affix !== 'NONE' ? 2 : 1;
     const points = z.config.scoreValue * eliteMult * this.combo;
     this.score += points;
-    this.player.cash += (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightEvent === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1);
+    this.player.cash += (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightEvent === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1);
     this.bioShardsEarnedRun += z.config.bioValue * eliteMult;
 
     if (this.player.modifiers.lifeOnKill > 0) {
