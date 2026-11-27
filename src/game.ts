@@ -54,7 +54,7 @@ import { Serpent } from './serpent';
 import { MaLai } from './malai';
 import { MaTroi } from './matroi';
 import { Narrator } from './narrator';
-import { TallGrass } from './grass';
+import { TallGrass, type Clump } from './grass';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, MARKET_GOODS, type MarketBoat } from './market';
@@ -206,6 +206,8 @@ export class Game {
   private deepWarnT = 0;
   /** Living tall grass on the dry high ground (river maps) */
   private tallGrass: TallGrass | null = null;
+  private grassStanding: Clump[] = [];
+  private grassMovers: { x: number; y: number }[] = [];
   private nightKillsTold = 0;
   private idleT = 0;
   private idleX = 0;
@@ -3366,6 +3368,59 @@ export class Game {
     }
   }
 
+  /** Puddles, the duck pen, footprints, rice fields, hyacinth rafts and grass stubble: flat on the ground */
+  private renderGroundLayer(ctx: CanvasRenderingContext2D) {
+    for (const pd of this.puddles) {
+      if (!this.camera.isVisible(pd.x, pd.y, pd.r + 20)) continue;
+      // Shrinks as it dries; a dark wet rim, sky-coloured water, a sheen line and rain rings
+      const k = Math.min(1, pd.life / 8) * Math.min(1, (pd.max - pd.life) / 2 + 0.3);
+      const rx = Math.round((pd.r * k) / 2) * 2;
+      const ry = Math.round((pd.r * k * 0.55) / 2) * 2;
+      if (rx < 4) continue;
+      const cx = Math.round(pd.x / 2) * 2;
+      const cy = Math.round(pd.y / 2) * 2;
+      const night = this.dayCycle.isNight;
+      for (let yy = -ry - 2; yy <= ry + 2; yy += 2) {
+        const f = 1 - (yy * yy) / ((ry + 2) * (ry + 2));
+        if (f <= 0) continue;
+        const half = Math.round((rx + 2) * Math.sqrt(f) / 2) * 2 + (Math.round(Math.sin(pd.seed + yy * 0.7) * 1) * 2);
+        ctx.fillStyle = 'rgba(30, 22, 14, 0.5)';
+        ctx.fillRect(cx - half, cy + yy, half * 2, 2);
+        const inner = half - 4;
+        if (inner > 0 && Math.abs(yy) <= ry) {
+          ctx.fillStyle = night ? 'rgba(26, 42, 56, 0.85)' : yy < 0 ? 'rgba(84, 118, 128, 0.8)' : 'rgba(62, 92, 104, 0.8)';
+          ctx.fillRect(cx - inner, cy + yy, inner * 2, 2);
+        }
+      }
+      ctx.fillStyle = night ? 'rgba(58, 84, 104, 0.8)' : 'rgba(184, 214, 224, 0.7)';
+      ctx.fillRect(cx - Math.round(rx * 0.5 / 2) * 2, cy - Math.round(ry * 0.5 / 2) * 2, Math.round(rx * 0.6 / 2) * 2, 2);
+      if (this.weather.intensity > 0.2) {
+        const t = (this.runClock * 1.3 + pd.seed) % 1;
+        const rr = Math.round((2 + t * 8) / 2) * 2;
+        ctx.globalAlpha = 0.6 * (1 - t);
+        ctx.fillStyle = '#e8f4f8';
+        const ox = Math.round(Math.sin(pd.seed * 3) * rx * 0.4 / 2) * 2;
+        ctx.fillRect(cx + ox - rr, cy, 2, 2);
+        ctx.fillRect(cx + ox + rr, cy, 2, 2);
+        ctx.fillRect(cx + ox, cy - Math.round(rr * 0.5 / 2) * 2, 2, 2);
+        ctx.fillRect(cx + ox, cy + Math.round(rr * 0.5 / 2) * 2, 2, 2);
+        ctx.globalAlpha = 1;
+      }
+    }
+    if (this.pen) renderPen(ctx, this.pen, this.dayCycle.isNight);
+    this.wildlife.renderPrints(ctx);
+    for (const pd of this.paddies) {
+      if (this.camera.isVisible(pd.x + pd.w / 2, pd.y + pd.h / 2, Math.max(pd.w, pd.h))) renderPaddy(ctx, pd, this.runClock, this.weather.wind, this.dayCycle.isNight);
+    }
+    this.wildlife.renderHyacinths(ctx, this.runClock, this.camera.x, this.camera.y, this.camera.virtualWidth / this.camera.getVirtualScale() / 2, this.camera.virtualHeight / this.camera.getVirtualScale() / 2);
+    if (this.tallGrass) {
+      const sc = this.camera.getVirtualScale();
+      const hw = this.camera.virtualWidth / sc / 2;
+      const hh = this.camera.virtualHeight / sc / 2;
+      this.tallGrass.renderGround(ctx, this.camera.x - hw, this.camera.y - hh, this.camera.x + hw, this.camera.y + hh, (x, y) => this.grassBurnt(x, y));
+    }
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -5764,6 +5819,20 @@ export class Game {
         this.promptScreen = { label: 'BẮT ĐOM ĐÓM', x: s.x, y: s.y };
       }
     }
+    // things lying on the ground go under everyone standing on it
+    if (this.terrain.delta) this.renderGroundLayer(ctx);
+    // standing tall grass is depth-sorted with the people, trees and houses around it
+    if (this.tallGrass) {
+      const sc = this.camera.getVirtualScale();
+      const hw = this.camera.virtualWidth / sc / 2;
+      const hh = this.camera.virtualHeight / sc / 2;
+      this.grassMovers.length = 0;
+      this.grassMovers.push(this.player, this.dog);
+      for (const z of this.zombies) if (!z.isDead && Math.abs(z.x - this.camera.x) < hw + 40 && Math.abs(z.y - this.camera.y) < hh + 40) this.grassMovers.push(z);
+      this.grassStanding.length = 0;
+      this.tallGrass.collectStanding(this.camera.x - hw, this.camera.y - hh, this.camera.x + hw, this.camera.y + hh, (x, y) => this.grassBurnt(x, y), this.grassStanding);
+      for (const k of this.grassStanding) this.depthQueue.push(k.y, 30, k);
+    }
     this.depthQueue.sortAndIterate((item) => {
       switch (item.kind) {
         case 0:
@@ -5833,6 +5902,9 @@ export class Game {
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
           break;
+        case 30:
+          this.tallGrass?.drawClump(ctx, item.ref as Clump, this.runClock, this.weather.wind, this.grassMovers);
+          break;
         case 29:
           renderDuck(ctx, item.ref as Duck, this.runClock, this.dayCycle.isNight);
           break;
@@ -5883,11 +5955,6 @@ export class Game {
         }
       }
     });
-    if (this.tallGrass) {
-      const movers: { x: number; y: number }[] = [this.player, this.dog];
-      for (const z of this.zombies) if (!z.isDead && this.camera.isVisible(z.x, z.y, 40)) movers.push(z);
-      this.tallGrass.renderFront(ctx, this.runClock, this.weather.wind, movers, (x, y) => this.grassBurnt(x, y));
-    }
 
     this.terrain.renderProjectilesOverlay(ctx);
 
@@ -5898,57 +5965,6 @@ export class Game {
       ctx.fillRect(Math.round(a.x * 0.5) * 2 - 4, Math.round(a.y * 0.5) * 2 - h - 4, 8, 8);
     }
 
-    for (const pd of this.puddles) {
-      if (!this.camera.isVisible(pd.x, pd.y, pd.r + 20)) continue;
-      // Shrinks as it dries; a dark wet rim, sky-coloured water, a sheen line and rain rings
-      const k = Math.min(1, pd.life / 8) * Math.min(1, (pd.max - pd.life) / 2 + 0.3);
-      const rx = Math.round((pd.r * k) / 2) * 2;
-      const ry = Math.round((pd.r * k * 0.55) / 2) * 2;
-      if (rx < 4) continue;
-      const cx = Math.round(pd.x / 2) * 2;
-      const cy = Math.round(pd.y / 2) * 2;
-      const night = this.dayCycle.isNight;
-      for (let yy = -ry - 2; yy <= ry + 2; yy += 2) {
-        const f = 1 - (yy * yy) / ((ry + 2) * (ry + 2));
-        if (f <= 0) continue;
-        const half = Math.round((rx + 2) * Math.sqrt(f) / 2) * 2 + (Math.round(Math.sin(pd.seed + yy * 0.7) * 1) * 2);
-        ctx.fillStyle = 'rgba(30, 22, 14, 0.5)';
-        ctx.fillRect(cx - half, cy + yy, half * 2, 2);
-        const inner = half - 4;
-        if (inner > 0 && Math.abs(yy) <= ry) {
-          ctx.fillStyle = night ? 'rgba(26, 42, 56, 0.85)' : yy < 0 ? 'rgba(84, 118, 128, 0.8)' : 'rgba(62, 92, 104, 0.8)';
-          ctx.fillRect(cx - inner, cy + yy, inner * 2, 2);
-        }
-      }
-      ctx.fillStyle = night ? 'rgba(58, 84, 104, 0.8)' : 'rgba(184, 214, 224, 0.7)';
-      ctx.fillRect(cx - Math.round(rx * 0.5 / 2) * 2, cy - Math.round(ry * 0.5 / 2) * 2, Math.round(rx * 0.6 / 2) * 2, 2);
-      if (this.weather.intensity > 0.2) {
-        const t = (this.runClock * 1.3 + pd.seed) % 1;
-        const rr = Math.round((2 + t * 8) / 2) * 2;
-        ctx.globalAlpha = 0.6 * (1 - t);
-        ctx.fillStyle = '#e8f4f8';
-        const ox = Math.round(Math.sin(pd.seed * 3) * rx * 0.4 / 2) * 2;
-        ctx.fillRect(cx + ox - rr, cy, 2, 2);
-        ctx.fillRect(cx + ox + rr, cy, 2, 2);
-        ctx.fillRect(cx + ox, cy - Math.round(rr * 0.5 / 2) * 2, 2, 2);
-        ctx.fillRect(cx + ox, cy + Math.round(rr * 0.5 / 2) * 2, 2, 2);
-        ctx.globalAlpha = 1;
-      }
-    }
-    if (this.pen) renderPen(ctx, this.pen, this.dayCycle.isNight);
-    this.wildlife.renderPrints(ctx);
-    for (const pd of this.paddies) {
-      if (this.camera.isVisible(pd.x + pd.w / 2, pd.y + pd.h / 2, Math.max(pd.w, pd.h))) renderPaddy(ctx, pd, this.runClock, this.weather.wind, this.dayCycle.isNight);
-    }
-    this.wildlife.renderHyacinths(ctx, this.runClock, this.camera.x, this.camera.y, this.camera.virtualWidth / this.camera.getVirtualScale() / 2, this.camera.virtualHeight / this.camera.getVirtualScale() / 2);
-    if (this.tallGrass) {
-      const sc = this.camera.getVirtualScale();
-      const hw = this.camera.virtualWidth / sc / 2;
-      const hh = this.camera.virtualHeight / sc / 2;
-      const movers: { x: number; y: number }[] = [this.player, this.dog];
-      for (const z of this.zombies) if (!z.isDead && Math.abs(z.x - this.camera.x) < hw + 40 && Math.abs(z.y - this.camera.y) < hh + 40) movers.push(z);
-      this.tallGrass.render(ctx, this.camera.x - hw, this.camera.y - hh, this.camera.x + hw, this.camera.y + hh, this.runClock, this.weather.wind, movers, (x, y) => this.grassBurnt(x, y));
-    }
     this.wildlife.render(ctx, this.runClock);
     this.renderVillageLife(ctx);
     if (this.fishing) {

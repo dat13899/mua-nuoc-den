@@ -2,7 +2,7 @@
 // whoever wades through them (the player, the dog, the drowned), the machete mows a swathe that
 // sprays clippings and grows back, fire leaves black stubble, and a standing clump is cover to hide in.
 
-interface Clump {
+export interface Clump {
   x: number;
   y: number;
   /** Blade height in world units */
@@ -147,20 +147,10 @@ export class TallGrass {
     this.clips = this.clips.filter((c) => c.life > 0);
   }
 
-  render(
-    ctx: CanvasRenderingContext2D,
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number,
-    clock: number,
-    wind: number,
-    movers: { x: number; y: number }[],
-    burnt: (x: number, y: number) => boolean
-  ) {
+  /** Ground pass: ash stubble, mown stubble and flying clippings (flat, under everyone) */
+  renderGround(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, burnt: (x: number, y: number) => boolean) {
     const snap = (v: number) => Math.round(v / 2) * 2;
     this.each(x0 - 20, y0 - 30, x1 + 20, y1 + 30, (k) => {
-      if (k.x < x0 - 20 || k.x > x1 + 20 || k.y < y0 - 10 || k.y > y1 + 40) return;
       const bx = snap(k.x);
       const by = snap(k.y);
       if (burnt(k.x, k.y)) {
@@ -171,7 +161,6 @@ export class TallGrass {
         return;
       }
       if (k.cut > 0) {
-        // stubble, slowly growing back
         const g = Math.max(2, snap((1 - k.cut / 130) * k.h * 0.5));
         ctx.fillStyle = '#5a7a30';
         ctx.fillRect(bx - 4, by - g, 2, g);
@@ -179,9 +168,7 @@ export class TallGrass {
         ctx.fillStyle = '#b8b070';
         ctx.fillRect(bx - 4, by - g, 2, 2);
         ctx.fillRect(bx + 2, by - g, 2, 2);
-        return;
       }
-      this.drawStanding(ctx, k, clock, wind, movers);
     });
     if (this.clips.length) {
       ctx.fillStyle = '#9ab454';
@@ -189,22 +176,14 @@ export class TallGrass {
     }
   }
 
-  /**
-   * Second pass after the depth-sorted characters: redraws only the standing clumps just in front
-   * of (below) someone, so the grass hides their feet and legs as they wade through it.
-   */
-  renderFront(ctx: CanvasRenderingContext2D, clock: number, wind: number, movers: { x: number; y: number }[], burnt: (x: number, y: number) => boolean) {
-    const done = new Set<Clump>();
-    for (const m of movers) {
-      this.each(m.x - 24, m.y, m.x + 24, m.y + 18, (k) => {
-        if (done.has(k) || k.cut > 0 || k.y <= m.y || k.y > m.y + 18 || Math.abs(k.x - m.x) > 24 || burnt(k.x, k.y)) return;
-        done.add(k);
-        this.drawStanding(ctx, k, clock, wind, movers);
-      });
-    }
+  /** The standing clumps on screen, to be drawn one by one in the depth-sorted pass */
+  collectStanding(x0: number, y0: number, x1: number, y1: number, burnt: (x: number, y: number) => boolean, out: Clump[]) {
+    this.each(x0 - 20, y0 - 30, x1 + 20, y1 + 40, (k) => {
+      if (k.cut <= 0 && k.x > x0 - 20 && k.x < x1 + 20 && k.y > y0 - 10 && k.y < y1 + 40 && !burnt(k.x, k.y)) out.push(k);
+    });
   }
 
-  private drawStanding(ctx: CanvasRenderingContext2D, k: Clump, clock: number, wind: number, movers: { x: number; y: number }[]) {
+  drawClump(ctx: CanvasRenderingContext2D, k: Clump, clock: number, wind: number, movers: { x: number; y: number }[]) {
     const bx = Math.round(k.x / 2) * 2;
     const by = Math.round(k.y / 2) * 2;
     // parted by anyone close: tips lean away and the blades flatten

@@ -411,10 +411,12 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
   // roads: grow one network outward from the village square (Dijkstra to the nearest road cell),
   // preferring firm ground and reusing roads already laid, so branches merge instead of running side by side
   const road = new Uint8Array(N);
-  const vc = cellOf(village.x, village.y);
-  road[vc] = 1;
+  // roads start at the edge of the village square, not its centre, so the square stays an open yard
+  const plazaR = vr * 0.3;
+  for (let a = 0; a < Math.PI * 2; a += 0.05) road[cellOf(village.x + Math.cos(a) * plazaR, village.y + Math.sin(a) * plazaR * 0.8)] = 1;
   const paths: Seg[] = [];
-  const cost = (i: number) => 1 + (cellE[i] < 0.55 ? 2 : 0) + (road[i] ? -0.6 : 0);
+  // a little noise in the cost bends roads the way trodden paths bend, around hummocks and soft ground
+  const cost = (i: number) => 1 + (cellE[i] < 0.55 ? 2 : 0) + (road[i] ? -0.6 : 0) + valueNoise((i % gc) / 3 + nox, Math.floor(i / gc) / 3 + noy) * 1.6;
   const dist = new Float64Array(N); // float64: a float32 store rounds up and relaxes forever
   const prev = new Int32Array(N);
   const route = (start: number): number[] | null => {
@@ -485,7 +487,7 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
       const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
       let off = 0;
       for (let k = anchor + 1; k < i; k++) off = Math.max(off, Math.abs((b.x - a.x) * (a.y - pts[k].y) - (a.x - pts[k].x) * (b.y - a.y)) / len);
-      if (off > G * 0.7) {
+      if (off > G * 0.4) {
         keep.push(pts[i - 1]);
         anchor = i - 1;
       }
