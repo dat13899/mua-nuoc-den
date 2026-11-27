@@ -209,6 +209,10 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Vẽ bùa: the talisman you are drawing at the shrine (stroke sequence, progress, time left) */
+  private talisman: { seq: string[]; done: number; t: number; failed: boolean; end: number } | null = null;
+  private talismanDay = -1;
+  private keysPrev = new Set<string>();
   /** Trẻ con: kids playing tag in the square by day; some nights one has wandered off */
   private kids: { x: number; y: number; vx: number; vy: number; seed: number }[] = [];
   private lostKid: { x: number; y: number; state: 'LOST' | 'FOLLOW'; name: string } | null = null;
@@ -931,6 +935,10 @@ export class Game {
         break;
       }
       case 'SHRINE':
+        if (poi.done && !this.dayCycle.isNight) {
+          this.startTalisman();
+          break;
+        }
         if (poi.done) {
           this.ringBell(poi.x, poi.y);
           break;
@@ -1015,7 +1023,7 @@ export class Game {
       case 'BOAT':
         return 'E: LỤC GHE';
       case 'SHRINE':
-        return poi.done ? (this.dayCycle.isNight && !this.bellRung ? 'E: ĐÁNH CHUÔNG' : 'Chuông miếu (mỗi đêm một lần)') : 'E: THẮP NHANG';
+        return poi.done ? (this.dayCycle.isNight ? (!this.bellRung ? 'E: ĐÁNH CHUÔNG' : 'Chuông miếu (mỗi đêm một lần)') : this.talismanDay === this.nightNumber ? 'Mai vẽ bùa tiếp' : 'E: VẼ BÙA ($15)') : 'E: THẮP NHANG';
       case 'SURVIVOR':
         return 'E: CỨU NGƯỜI';
       case 'LANTERN':
@@ -1637,6 +1645,10 @@ export class Game {
   }
 
   private updatePlaying(dt: number) {
+    if (this.talisman) {
+      this.updateTalisman(dt);
+      return;
+    }
     if (this.player.isDead && this.terrain.delta && this.scars < 2) {
       if (this.ferryT <= 0) {
         this.ferryT = 6.5;
@@ -4370,6 +4382,85 @@ export class Game {
       // a little firefly jar so you can spot him in the dark
       ctx.fillStyle = '#e8ff8a';
       ctx.fillRect(bx + 6, by - 14 + (step ? 2 : 0), 2, 2);
+    }
+  }
+
+  private startTalisman() {
+    const p = this.player;
+    if (this.talismanDay === this.nightNumber) {
+      this.particles.spawnFloatingText('Hôm nay vẽ rồi. Mai quay lại', p.x, p.y - 40, '#94a3b8', 11);
+      return;
+    }
+    if (p.cash < 15) {
+      this.particles.spawnFloatingText('Mua giấy vàng mực đỏ cần $15', p.x, p.y - 40, '#f87171', 12);
+      return;
+    }
+    p.cash -= 15;
+    this.talismanDay = this.nightNumber;
+    const dirs = ['U', 'D', 'L', 'R'];
+    const n = 4 + Math.floor(Math.random() * 2);
+    this.talisman = { seq: Array.from({ length: n }, () => dirs[Math.floor(Math.random() * 4)]), done: 0, t: 7, failed: false, end: 0 };
+    this.keysPrev = new Set(this.input.codes);
+  }
+
+  /** Read fresh direction presses (WASD or arrows) and check them against the strokes */
+  private updateTalisman(dt: number) {
+    const tl = this.talisman!;
+    const now = this.input.codes;
+    const fresh = (codes: string[]) => codes.some((c) => now.has(c) && !this.keysPrev.has(c));
+    if (tl.end > 0) {
+      tl.end -= dt;
+      if (tl.end <= 0) this.talisman = null;
+    } else {
+      tl.t -= dt;
+      const pressed = fresh(['KeyW', 'ArrowUp']) ? 'U' : fresh(['KeyS', 'ArrowDown']) ? 'D' : fresh(['KeyA', 'ArrowLeft']) ? 'L' : fresh(['KeyD', 'ArrowRight']) ? 'R' : null;
+      if (pressed) {
+        if (pressed === tl.seq[tl.done]) {
+          tl.done++;
+          this.sound.playZither(tl.done + 3);
+        } else tl.failed = true;
+      }
+      if (tl.t <= 0) tl.failed = true;
+      if (tl.failed) {
+        tl.end = 1.6;
+        this.sound.playWhisper();
+        this.particles.spawnFloatingText('Lỡ tay một nét... tờ bùa cháy thành tro', this.player.x, this.player.y - 50, '#ff9a7a', 12);
+      } else if (tl.done >= tl.seq.length) {
+        tl.end = 1.6;
+        this.sound.playAchievement();
+        this.giveCharm('Lá bùa tự tay vẽ');
+      }
+    }
+    this.keysPrev = new Set(now);
+  }
+
+  /** The yellow paper with its red strokes drawn so far, and the pattern to copy */
+  private renderTalisman(ctx: CanvasRenderingContext2D, W: number, H: number) {
+    const tl = this.talisman!;
+    ctx.fillStyle = 'rgba(10, 8, 6, 0.6)';
+    ctx.fillRect(0, 0, W, H);
+    const pw = 70;
+    const ph = 110;
+    const x0 = Math.round(W / 2 - pw / 2);
+    const y0 = Math.round(H / 2 - ph / 2);
+    ctx.fillStyle = tl.failed && tl.end > 0 ? '#5a4030' : '#e8c860';
+    ctx.fillRect(x0, y0, pw, ph);
+    ctx.fillStyle = '#c8a040';
+    ctx.fillRect(x0, y0, pw, 3);
+    ctx.fillRect(x0, y0 + ph - 3, pw, 3);
+    // the strokes: a brush path that moves by each direction drawn so far
+    let cx = x0 + pw / 2;
+    let cy = y0 + ph / 2;
+    ctx.fillStyle = '#c8281e';
+    for (let i = 0; i < tl.done; i++) {
+      const d = tl.seq[i];
+      const dx = d === 'L' ? -1 : d === 'R' ? 1 : 0;
+      const dy = d === 'U' ? -1 : d === 'D' ? 1 : 0;
+      for (let k = 0; k < 14; k++) {
+        cx = Math.max(x0 + 6, Math.min(x0 + pw - 8, cx + dx));
+        cy = Math.max(y0 + 6, Math.min(y0 + ph - 8, cy + dy * 1.4 + (dx ? 0.5 : 0)));
+        ctx.fillRect(Math.round(cx), Math.round(cy), 2, 2);
+      }
     }
   }
 
@@ -7232,6 +7323,7 @@ export class Game {
     }
 
     if (this.ferryT > 0) this.renderFerry(ctx, virtW, virtH);
+    if (this.talisman) this.renderTalisman(ctx, virtW, virtH);
     this.renderTextOverlay();
 
     if (useGl) {
@@ -7281,6 +7373,13 @@ export class Game {
       const have = this.fareWorth();
       o.text('BẾN ĐÒ ÂM PHỦ', this.viewWidth / 2, Math.round(o.unit * 40), '#d8dce4', 12);
       o.text(`Tiền đò: ${have}/${need} việc tốt${have >= need ? ' · đủ, ông lái đò chèo bạn về' : ' · không đủ, về thì mang sẹo'}`, this.viewWidth / 2, Math.round(o.unit * 54), have >= need ? '#9fe8a8' : '#f0a0a0', 7);
+    }
+    if (this.talisman) {
+      const tl = this.talisman;
+      const arrow: Record<string, string> = { U: '↑', D: '↓', L: '←', R: '→' };
+      const pattern = tl.seq.map((d, i) => (i < tl.done ? '·' : arrow[d])).join(' ');
+      o.text('VẼ BÙA', this.viewWidth / 2, Math.round(o.unit * 28), '#ffe0a0', 10);
+      o.text(tl.end > 0 ? (tl.failed ? 'Hỏng rồi' : 'Bùa linh nghiệm!') : `Vẽ theo nét: ${pattern}   (${Math.ceil(tl.t)} giây)`, this.viewWidth / 2, Math.round(o.unit * 222), '#f8ecd0', 8);
     }
     const say = this.narrator.current();
     if (say) {

@@ -1,5 +1,5 @@
 export class InputManager {
-  private codes: Set<string> = new Set();
+  readonly codes: Set<string> = new Set();
 
   mouseX: number = 0;
   mouseY: number = 0;
