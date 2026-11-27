@@ -10,8 +10,8 @@ export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
 export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
 
-export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU';
-export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU'];
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA'];
 
 export interface Blueprint {
   name: string;
@@ -30,6 +30,7 @@ export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
   THAP: { name: 'Tháp súng', cost: { SAT: 3, TRE: 1 }, hint: 'Tự bắn suốt một khoảng đêm', wet: false },
   HOA_DANG: { name: 'Hoa đăng', cost: { DAU: 1, TRE: 1 }, hint: 'Thả xuống nước, trôi theo dòng soi sáng cả khúc sông', wet: true },
   NOM: { name: 'Nơm tre', cost: { TRE: 2 }, hint: 'Úp nhốt con đầu tiên bước vô, giữ chặt tám giây. Ba lần là bung', wet: true },
+  AO_CA: { name: 'Ao cá', cost: { TRE: 3 }, hint: 'Đào ao thả cá. Sáng nào cũng có cá đem vô bếp, cho ăn thì nhiều hơn. Đêm coi chừng dưới đáy ao', wet: false },
   DIEU: { name: 'Diều sáo', cost: { TRE: 2 }, hint: 'Thả diều có gắn sáo. Tiếng sáo vi vu làm ma lai không dám sà xuống quanh đây', wet: false },
   COT_SET: { name: 'Cột thu lôi', cost: { TRE: 2, SAT: 2 }, hint: 'Trời giông thì sét đánh vô đây. Cắm giữa nước hay giữa bầy là ăn trọn', wet: true },
   BU_NHIN: { name: 'Bù nhìn', cost: { TRE: 2, DUA: 1 }, hint: 'Dụ cả bầy xúm lại cấu xé. Đặt giữa vũng dầu hay hố chông', wet: true },
@@ -47,7 +48,7 @@ export interface ResNode {
 
 export interface Trap {
   id: number;
-  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU';
+  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA';
   x: number;
   y: number;
   /** Spikes: seconds of stabbing left. Net: drops left. Jar: seconds until it crumbles. */
@@ -57,6 +58,8 @@ export interface Trap {
   timer: number;
   snap: number;
   blood: number;
+  /** Fish pond: fed today */
+  fed?: boolean;
 }
 
 const snap = (v: number) => Math.round(v * 0.5) * 2;
@@ -361,6 +364,21 @@ export class Village {
           r('rgba(40, 60, 50, 0.6)', -8 + shake, -18, 16, 14); // something thrashing inside
         }
         for (let i = 0; i < t.life; i++) r('#c8a050', -6 + i * 6, 6, 4, 2);
+        break;
+      }
+      case 'AO_CA': {
+        // a little dug pond: muddy rim, dark water, fish rings, a bamboo feeding pole
+        r('#5a4430', -34, -16, 68, 34);
+        r('#2e4a48', -30, -12, 60, 26);
+        r('#3e6a64', -30, -12, 60, 4);
+        r('#8ab0a4', -24, -10, 20, 2);
+        for (let k = 0; k < 3; k++) {
+          const ph = (time * 0.8 + k * 0.37) % 1;
+          const rr = Math.round(2 + ph * 8);
+          r('rgba(200, 230, 220, 0.5)', -16 + k * 14 - rr, 2 - k * 4, rr * 2, 2);
+        }
+        if (t.fed) r('#e8d07a', -6, -2, 4, 2);
+        r('#8a6a34', 30, -30, 2, 30);
         break;
       }
       case 'DIEU': {

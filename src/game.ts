@@ -640,6 +640,15 @@ export class Game {
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
     if (crossed(0.74) && this.festival === 'GIO' && !this.stranger) this.spawnStranger();
     if (crossed(0.58)) this.spawnMaTroi();
+    if (crossed(0.64)) {
+      for (const t of this.village.traps) {
+        if (t.kind !== 'AO_CA' || Math.random() > 0.25) continue;
+        const z = new Zombie(this.spawner.nextZombieId++, t.x, t.y, ZombieType.WALKER, 1);
+        z.emergeTimer = 0.8;
+        this.zombies.push(z);
+        this.particles.spawnFloatingText('Mặt ao sủi bọt... có thứ gì trồi lên!', t.x, t.y - 40, '#ff9a7a', 11);
+      }
+    }
     if (crossed(0.55) && this.terrain.delta && Math.random() < 0.4) {
       const d = this.terrain.delta;
       for (let k = 0; k < 200; k++) {
@@ -729,6 +738,15 @@ export class Game {
       this.festival = 'NONE';
       if (this.nightNumber === this.festivalNight) this.startFestival(this.festivalKind);
       this.councilPending = 2;
+      let fish = 0;
+      for (const t of this.village.traps) if (t.kind === 'AO_CA') {
+        fish += t.fed ? 3 : 1;
+        t.fed = false;
+      }
+      if (fish) {
+        this.pantry.CA += fish;
+        this.particles.spawnFloatingText(`Tát ao được ${fish} con cá đem vô bếp`, this.player.x, this.player.y - 90, '#e8d07a', 11);
+      }
       for (const z of this.zombies) {
         if (!z.isDead) {
           z.isDead = true;
@@ -2676,6 +2694,18 @@ export class Game {
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
     const p = this.player;
+    const pond = this.village.traps.find((t) => t.kind === 'AO_CA' && !t.fed && Math.hypot(t.x - p.x, t.y - p.y) < 56);
+    if (pond && !this.dayCycle.isNight) {
+      if (this.pantry.GAO < 1) {
+        this.particles.spawnFloatingText('Cho cá ăn cần 1 lon gạo', p.x, p.y - 40, '#f87171', 12);
+        return true;
+      }
+      this.pantry.GAO--;
+      pond.fed = true;
+      this.sound.playClickSplash();
+      this.particles.spawnFloatingText('Rải cám, cá đớp lốp bốp · sáng mai tát được nhiều', pond.x, pond.y - 40, '#e8d07a', 11);
+      return true;
+    }
     const wreck = this.nearWreck();
     if (wreck) {
       this.lootWreck(wreck);
