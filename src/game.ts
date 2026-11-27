@@ -578,7 +578,8 @@ export class Game {
 
     if (crossed(0.52)) {
       this.nightNumber++;
-      delta.floodBoost = (this.nightNumber - 1) * 0.03;
+      // mùa nước nổi: every night the flood season brings the river higher
+      delta.floodBoost = (this.nightNumber - 1) * 0.06;
       this.spawner.nightBossPending = this.nightNumber === 3;
       this.spawner.startNextWave();
       this.sound.playBossRoar();
@@ -644,6 +645,8 @@ export class Game {
     this.maNang = null;
     this.people = [];
     this.doors = [];
+    this.floodChecked = 0;
+    this.floodedHouses.clear();
     this.ducks = [];
     this.pen = null;
     this.requests = [];
@@ -3639,6 +3642,48 @@ export class Game {
     return p.x > pier.x - 30 && p.x < pier.x + pier.w + 30 && p.y > pier.y - 30 && p.y < pier.y + pier.h + 30 && d!.depthAt(p.x, p.y + 60) + d!.depthAt(p.x, p.y - 60) + d!.depthAt(p.x + 60, p.y) + d!.depthAt(p.x - 60, p.y) > 0.05;
   }
 
+  /**
+   * Mùa nước nổi: at the top of each night's tide, low houses whose door is under water are given
+   * up (their people move in with the nearest dry neighbour) and flooded rice fields rot.
+   */
+  private updateFloodSeason() {
+    const d = this.terrain.delta;
+    if (!d || !this.dayCycle.isNight || d.tide < 0.97 || this.floodChecked === this.nightNumber) return;
+    this.floodChecked = this.nightNumber;
+    let moved = 0;
+    d.houses.forEach((h, i) => {
+      if (this.floodedHouses.has(i) || !d.isWet(h.x + h.w / 2, h.y + h.h + 10)) return;
+      this.floodedHouses.add(i);
+      const dry = d.houses
+        .map((o, j) => ({ j, dist: Math.hypot(o.x - h.x, o.y - h.y) }))
+        .filter((o) => o.j !== i && !this.floodedHouses.has(o.j))
+        .sort((a, b) => a.dist - b.dist)[0];
+      for (const v of this.people) {
+        if (v.house !== i || v.state === 'TAKEN') continue;
+        if (dry) {
+          v.house = dry.j;
+          v.x = this.doors[dry.j].x;
+          v.y = this.doors[dry.j].y;
+        }
+        moved++;
+      }
+    });
+    let rotted = 0;
+    for (const pd of this.paddies) {
+      if (!pd.burnt && d.isWet(pd.x + pd.w / 2, pd.y + pd.h / 2)) {
+        pd.burnt = true;
+        rotted++;
+      }
+    }
+    if (moved || rotted) {
+      const parts = [moved ? `${moved} người phải bỏ nhà ngập lên ở nhờ hàng xóm` : '', rotted ? `${rotted} ô ruộng chìm, lúa chết úng` : ''].filter(Boolean);
+      this.ui.showEventBanner(`🌊 Mùa nước nổi: nước lên tới thềm. ${parts.join(', ')}.`, 5000);
+      this.narrator.say('FLOOD', true);
+    }
+  }
+  private floodChecked = 0;
+  private floodedHouses = new Set<number>();
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -4136,6 +4181,7 @@ export class Game {
     this.updateMaTroi(dt);
     this.updateTorches(dt);
     this.updatePeople(dt);
+    this.updateFloodSeason();
     this.tallGrass?.update(dt);
     this.updateNarrator(dt);
     this.updateHunger(dt);
