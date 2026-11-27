@@ -269,6 +269,8 @@ export class Game {
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
   private mynaCd = 0;
+  /** Shots fired since the last dawn: the spent brass is swept up and sold to the ve chai woman */
+  private casings = 0;
   /** Lân tinh: a glowing chip of rotten mangrove wood; a faint cold light that calms you without giving you away */
   private foxT = 0;
   /** Trái bần picked from each mangrove (by palm index): the day it was last stripped */
@@ -1982,6 +1984,7 @@ export class Game {
     this.dienDien = [];
     this.graves = [];
     this.kiln = null;
+    this.casings = 0;
     this.foxT = 0;
     this.banPicked.clear();
     this.locusts = null;
@@ -3594,6 +3597,7 @@ ${this.runSummary()}`,
       const shot = this.player.shoot();
       const quiet = this.player.attachments.has('SILENCER');
       if (shot && this.nests.length && !quiet) this.alertNests(this.player.x, this.player.y, 340);
+      if (shot) this.casings++;
       if (shot) {
         this.shootPalm();
         this.shootNest();
@@ -5083,6 +5087,13 @@ ${this.runSummary()}`,
 
   /** Dawn: the village patches up broken bamboo fences and chips in for every structure still standing */
   private dawnRebuild() {
+    // ve chai: the night's spent casings are swept up and sold to the scrap woman
+    if (this.terrain.delta && this.casings >= 20) {
+      const cash = Math.min(40, Math.floor(this.casings / 20) * 2);
+      this.player.cash += cash;
+      this.particles.spawnFloatingText(`Lượm ${this.casings} vỏ đạn bán ve chai: +$${cash}`, this.player.x, this.player.y - 110, '#d8c890', 11);
+    }
+    this.casings = 0;
     // a hen left brooding on spare eggs hatches a chick that grows into the flock
     if (this.terrain.delta && this.pantry.TRUNG >= 3 && Math.random() < 0.3 && this.wildlife.hatch()) {
       this.pantry.TRUNG -= 2;
