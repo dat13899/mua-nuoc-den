@@ -6976,6 +6976,23 @@ export class Game {
         for (let k = 0; k < 5; k++) r('#3a7a5a', sx * (10 + k * 5) - 2, ridge - 4 - (k % 2) * 3, 5, 4);
       }
     }
+    if (lv >= 2) {
+      const lx = 0;
+      const ly = -14 - 30;
+      r('#3a2410', lx - 1, ly - 30, 2, 12);
+      r('#2a1408', lx - 12, ly - 18, 24, 24);
+      r(this.dayCycle.isNight ? '#ffd890' : '#e8c890', lx - 10, ly - 16, 20, 20);
+      // shadow figures circling: a horseman and a fisher
+      const spin = (this.runClock * 0.8) % 1;
+      for (let k = 0; k < 2; k++) {
+        const ph = (spin + k * 0.5) % 1;
+        const fx = lx - 10 + Math.round(ph * 18);
+        r('#5a2a14', fx, ly - 8, 4, 8);
+        r('#5a2a14', fx + (k ? 2 : -2), ly - 12, 4, 4);
+      }
+      r('#c8281e', lx - 12, ly + 6, 24, 2);
+      r('#e8c050', lx - 2, ly + 8, 4, 6);
+    }
     // lanterns
     for (const lx of [-W / 2 + 14, W / 2 - 20]) {
       r('#c8281e', lx, roofY + 6, 6, 8);
@@ -7410,7 +7427,8 @@ export class Game {
   }
 
   private patrolLights(): { x: number; y: number }[] {
-    return this.patrolPos().map((p) => ({ x: p.x + 8, y: p.y - 34 }));
+    const extra = this.dinh && this.dinhLv >= 2 && this.dayCycle.isNight ? [{ x: this.dinh.x, y: this.dinh.y - 20 }] : [];
+    return [...extra, ...this.patrolPos().map((p) => ({ x: p.x + 8, y: p.y - 34 }))];
   }
 
   private drawFig(ctx: CanvasRenderingContext2D, f: { x: number; y: number; day: number }) {
@@ -8657,6 +8675,8 @@ export class Game {
       if (this.nightEvent === 'SUONG' || this.nightEvent === 'KHONG_TRANG') rate += 1.5;
       if (this.player.attachments.has('LAMP')) rate *= 0.5;
       if (this.blessedNight === this.nightNumber) rate *= 0.5;
+      if (this.village.traps.some((t) => t.kind === 'CHUONG_GIO' && Math.hypot(t.x - p.x, t.y - p.y) < 220)) rate *= 0.5;
+      if (this.dinh && this.dinhLv >= 2 && Math.hypot(this.dinh.x - p.x, this.dinh.y - p.y) < 320) rate *= 0.5;
       if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 90 && this.dog.state !== 'DAZED') rate *= 0.55;
     }
     if (rate > 0 && this.character) rate *= 1 - this.character.attrs.GAN * 0.07;
