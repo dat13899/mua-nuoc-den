@@ -238,6 +238,8 @@ export class Game {
   private alarmT = 0;
   /** Đỉa trâu clinging to your legs, the roll timer, and how long you have been out of the water */
   private leeches = 0;
+  /** Where packs of drowned just came ashore: shown as red arrows at the screen edge for a few seconds */
+  private packWarn: { x: number; y: number; t: number }[] = [];
   private leechT = 0;
   private dryT = 0;
   private alarmNight = -1;
@@ -1376,6 +1378,7 @@ export class Game {
     this.offeredNight = -1;
     this.alarmT = 0;
     this.leeches = 0;
+    this.packWarn = [];
     this.alarmNight = -1;
     this.meteors = [];
     this.skyStones = [];
@@ -2519,6 +2522,9 @@ export class Game {
       { x: this.player.x, y: this.player.y },
       (newZombie) => {
         this.zombies.push(newZombie);
+        if (this.terrain.delta && this.dayCycle.isNight && !this.packWarn.some((w) => Math.hypot(w.x - newZombie.x, w.y - newZombie.y) < 450)) {
+          this.packWarn.push({ x: newZombie.x, y: newZombie.y, t: 4 });
+        }
         if (this.terrain.delta) newZombie.adaptation = this.hordeAdaptation;
         if (this.terrain.delta?.isWet(newZombie.x, newZombie.y)) {
           newZombie.emergeTimer = 1.2;
@@ -7476,6 +7482,8 @@ export class Game {
     this.updateRats(dt);
     this.updateMeteors(dt);
     this.updateLeeches(dt);
+    for (const w of this.packWarn) w.t -= dt;
+    this.packWarn = this.packWarn.filter((w) => w.t > 0);
     if (this.alarmT > 0) {
       this.alarmT -= dt;
       if (this.alarmT <= 0) for (const t of this.terrain.turrets) t.fireRate /= 2;
@@ -10040,6 +10048,35 @@ export class Game {
     const v = this.village;
     const H = this.viewHeight;
     this.renderMiniMap(o);
+    // red chevrons at the screen edge toward packs that just came ashore off screen
+    if (this.packWarn.length) {
+      o.draw((ctx, u) => {
+        const W = this.viewWidth;
+        const Hh = this.viewHeight;
+        for (const w of this.packWarn) {
+          const sp = this.camera.worldToScreen(w.x, w.y);
+          if (sp.x > 0 && sp.x < W && sp.y > 0 && sp.y < Hh) continue;
+          const ang = Math.atan2(sp.y - Hh / 2, sp.x - W / 2);
+          const m = u * 18;
+          const k = Math.min((W / 2 - m) / Math.max(0.001, Math.abs(Math.cos(ang))), (Hh / 2 - m) / Math.max(0.001, Math.abs(Math.sin(ang))));
+          const x = W / 2 + Math.cos(ang) * k;
+          const y = Hh / 2 + Math.sin(ang) * k;
+          const blink = Math.floor(w.t * 4) % 2 === 0;
+          ctx.save();
+          ctx.translate(Math.round(x), Math.round(y));
+          ctx.rotate(ang);
+          ctx.globalAlpha = Math.min(1, w.t) * (blink ? 1 : 0.6);
+          ctx.fillStyle = '#ff4a3a';
+          const s2 = Math.round(u * 3);
+          for (let i = 0; i < 4; i++) {
+            ctx.fillRect(-i * s2, -i * s2, s2, s2);
+            ctx.fillRect(-i * s2, i * s2, s2, s2);
+          }
+          ctx.fillRect(-s2 * 6, -s2 / 2, s2 * 3, s2);
+          ctx.restore();
+        }
+      });
+    }
     {
       const fps = this.currentFps;
       o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms`, this.viewWidth - 10, H - Math.round(o.unit * 46), fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'right');
