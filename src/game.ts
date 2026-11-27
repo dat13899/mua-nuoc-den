@@ -263,6 +263,8 @@ export class Game {
   private rattan = false;
   /** Rượu đế: seconds of drunken courage left */
   private liquorT = 0;
+  /** Small kit bought from the trader: fan, a good nón lá, straw sandals */
+  private kit = new Set<string>();
   /** Hò đối đáp: villagers at work singing back and forth; a phrase every few seconds */
   private hoT = 0;
   /** A family stranded on a hummock by the high water, waving for help until dusk */
@@ -871,6 +873,7 @@ export class Game {
     this.sparrows = null;
     this.rattan = false;
     this.liquorT = 0;
+    this.kit = new Set();
     this.stranded = null;
     this.weddingDay = 1 + Math.floor(Math.random() * 3);
     this.operaDay = this.weddingDay + 1 + Math.floor(Math.random() * 2);
@@ -2310,6 +2313,18 @@ export class Game {
         },
         bag: () => this.bagContents(),
         hasRattan: () => this.rattan,
+        hasKit: (id) => this.kit.has(id),
+        buyKit: (id) => {
+          const cost = id === 'QUAT' ? 20 : id === 'NON' ? 30 : 120;
+          if (this.kit.has(id) || this.player.cash < cost) return;
+          this.player.cash -= cost;
+          this.kit.add(id);
+          if (id === 'GIAY') {
+            this.player.maxDashCharges += 1;
+            this.player.dashCharges += 1;
+          }
+          this.sound.playPickup();
+        },
         buyLiquor: () => {
           if (this.player.cash < 25) return;
           this.player.cash -= 25;
@@ -5010,7 +5025,7 @@ export class Game {
     const t = this.dayCycle.time01;
     const sun = Math.max(0, 1 - Math.abs(t - 0.27) / 0.08) * (1 - Math.min(1, this.weather.intensity * 1.5));
     const shade = this.inShade(p.x, p.y);
-    if (sun > 0 && !shade && !p.isDead) this.heat = Math.min(100, this.heat + dt * 3 * sun);
+    if (sun > 0 && !shade && !p.isDead) this.heat = Math.min(100, this.heat + dt * 3 * sun * (this.kit.has('QUAT') ? 0.7 : 1) * (this.kit.has('NON') ? 0.7 : 1));
     else this.heat = Math.max(0, this.heat - dt * (p.wadeDepth > 0 ? 25 : shade ? 9 : 4));
     if (this.heat > 60) p.speedMultiplier = Math.min(p.speedMultiplier, 1 - (this.heat - 60) / 160);
     if (this.dazeT > 0) {

@@ -42,6 +42,8 @@ export interface ArmoryActions {
   buyGrenadePack: () => void;
   buyRattan: () => void;
   buyLiquor: () => void;
+  buyKit: (id: string) => void;
+  hasKit: (id: string) => boolean;
   hasRattan: () => boolean;
 }
 
@@ -1203,6 +1205,9 @@ export class UIController {
 
     const renderGear = (body: HTMLElement) => {
       const items = [
+        { title: 'Quạt mo cau', desc: 'Phe phẩy dưới nắng trưa: nóng lên chậm hơn 30%', cost: 20, full: actions.hasKit('QUAT'), fullLabel: 'Đang cầm', onBuy: () => actions.buyKit('QUAT') },
+        { title: 'Nón lá lành', desc: 'Nón lá mới chằm, vành rộng: nóng lên chậm thêm 30%', cost: 30, full: actions.hasKit('NON'), fullLabel: 'Đang đội', onBuy: () => actions.buyKit('NON') },
+        { title: 'Giày cỏ bện', desc: 'Đôi giày cỏ bện chắc: thêm một lượt lướt né', cost: 120, full: actions.hasKit('GIAY'), fullLabel: 'Đang mang', onBuy: () => actions.buyKit('GIAY') },
         { title: 'Rượu đế', desc: 'Một xị đế nhà nấu: 90 giây gan cùng mình, hết biết sợ, mà tay run bắn kém chụm', cost: 25, full: false, fullLabel: '', onBuy: actions.buyLiquor },
         { title: 'Áo giáp mây đan', desc: 'Áo đan bằng mây già, dày ba lớp: +60 áo tơi tối đa cho cả ván', cost: 140, full: actions.hasRattan(), fullLabel: 'Đang mặc', onBuy: actions.buyRattan },
         { title: 'Áo tơi chắn đòn', desc: `Vá thêm 50 áo (${Math.ceil(player.armor)}/${player.maxArmor})`, cost: 65, full: player.armor >= player.maxArmor, fullLabel: 'Áo còn lành', onBuy: actions.buyArmor },
