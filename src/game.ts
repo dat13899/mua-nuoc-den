@@ -207,6 +207,10 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Lễ hội: one festival day each run (the morning after night festivalNight) */
+  private festivalNight = 1;
+  private festival: 'NONE' | 'RAM' | 'GIO' | 'CHO_HOA' = 'NONE';
+  private festivalKind: 'RAM' | 'GIO' | 'CHO_HOA' = 'RAM';
   /** The people of the village and the doors they shut at night */
   private people: Villager[] = [];
   private doors: Door[] = [];
@@ -605,6 +609,7 @@ export class Game {
       );
     }
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
+    if (crossed(0.74) && this.festival === 'GIO' && !this.stranger) this.spawnStranger();
     if (crossed(0.58)) this.spawnMaTroi();
     if (crossed(0.7) && this.nightNumber >= 1) {
       const n = this.nightNumber >= 2 ? 2 : 1;
@@ -645,6 +650,9 @@ export class Game {
     this.maNang = null;
     this.people = [];
     this.doors = [];
+    this.festivalNight = 1 + Math.floor(Math.random() * 2);
+    this.festivalKind = (['RAM', 'GIO', 'CHO_HOA'] as const)[Math.floor(Math.random() * 3)];
+    this.festival = 'NONE';
     this.floodChecked = 0;
     this.floodedHouses.clear();
     this.ducks = [];
@@ -659,6 +667,8 @@ export class Game {
     }
     if (crossed(0.95)) {
       this.narrator.say('DAWN', true);
+      this.festival = 'NONE';
+      if (this.nightNumber === this.festivalNight) this.startFestival(this.festivalKind);
       for (const z of this.zombies) {
         if (!z.isDead) {
           z.isDead = true;
@@ -2596,15 +2606,16 @@ export class Game {
     const mb = this.market.find((b) => !b.sold && Math.hypot(b.x - p.x, b.y - p.y) < 190);
     if (mb) {
       const good = MARKET_GOODS[mb.kind];
-      if (p.cash < good.price) {
-        this.particles.spawnFloatingText(`Không đủ $${good.price}`, mb.x, mb.y - 80, '#f87171', 12);
+      const price = this.festival === 'CHO_HOA' ? Math.ceil(good.price / 2) : good.price;
+      if (p.cash < price) {
+        this.particles.spawnFloatingText(`Không đủ $${price}`, mb.x, mb.y - 80, '#f87171', 12);
         return true;
       }
       if (mb.kind === 'GEAR' && !this.giveAttachment('Mua ở chợ nổi')) {
         this.particles.spawnFloatingText('Súng đủ đồ chế rồi', mb.x, mb.y - 80, '#c8b890', 11);
         return true;
       }
-      p.cash -= good.price;
+      p.cash -= price;
       mb.sold = true;
       this.sound.playPickup();
       if (mb.kind === 'FOOD') this.eat(45);
@@ -2612,7 +2623,7 @@ export class Game {
       else if (mb.kind === 'DAU') this.village.res.DAU += 2;
       else if (mb.kind === 'SAT') this.village.res.SAT += 2;
       else if (mb.kind === 'CHARM') this.giveCharm('Mua ở chợ nổi');
-      this.particles.spawnFloatingText(`Mua ${good.name.toLowerCase()}: -$${good.price}`, mb.x, mb.y - 80, '#e8d07a', 12);
+      this.particles.spawnFloatingText(`Mua ${good.name.toLowerCase()}: -$${price}`, mb.x, mb.y - 80, '#e8d07a', 12);
       this.bumpRequest('MARKET');
       return true;
     }
@@ -3729,6 +3740,29 @@ export class Game {
       ctx.globalAlpha = 1;
     }
     this.camera.restoreTransform(ctx);
+  }
+
+  /** A festival day: each one bends the rules until the next dawn */
+  private startFestival(kind: 'RAM' | 'GIO' | 'CHO_HOA') {
+    const d = this.terrain.delta;
+    if (!d) return;
+    this.festival = kind;
+    if (kind === 'RAM') {
+      // Rằm: the whole village lights its lanterns, and the coming night is a little less frightening
+      for (const p of d.pois) if (p.kind === 'LANTERN') p.done = true;
+      this.rebuildLightPoints();
+      this.blessedNight = this.nightNumber + 1;
+      this.ui.showEventBanner('🌕 Rằm tháng Bảy. Cả xóm cúng cô hồn, thắp hết đèn lồng. Đêm nay bớt sợ.', 5500);
+    } else if (kind === 'GIO') {
+      // Đám giỗ: a neighbour's death anniversary, a feast for all, and more strangers at the gate tonight
+      this.eat(60);
+      this.player.cash += 20;
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + 20);
+      this.ui.showEventBanner('🍲 Nhà bên có đám giỗ, mời cả xóm ăn. No bụng, được lì xì $20. Tối nay chắc lắm khách lạ ghé...', 5500);
+    } else {
+      this.ui.showEventBanner('🌸 Chợ hoa trên sông! Ghe bầu chở hoa về, đồ ở chợ nổi bán nửa giá cả ngày hôm nay.', 5500);
+    }
+    this.sound.playAchievement();
   }
 
   private spawnMaTroi() {
