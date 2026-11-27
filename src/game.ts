@@ -269,6 +269,8 @@ export class Game {
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
   private mynaCd = 0;
+  /** Nạn châu chấu: a locust swarm settling on a paddy; run out and drive it off before it strips the rice */
+  private locusts: { x: number; y: number; pd: number; t: number } | null = null;
   /** Day on which a mother's lullaby was last heard at dusk */
   private lullabyDay = -1;
   private lullabyT = 0;
@@ -958,6 +960,16 @@ export class Game {
       }
     }
     if (crossed(0.5)) this.snails = [];
+    if (crossed(0.15) && !this.locusts && this.nightNumber >= 2 && Math.random() < 0.3) {
+      const open = this.paddies.map((_, i) => i).filter((i) => !this.paddies[i].burnt && !this.paddies[i].harvested);
+      if (open.length) {
+        const i = open[Math.floor(Math.random() * open.length)];
+        const pd = this.paddies[i];
+        this.locusts = { x: pd.x + pd.w / 2, y: pd.y + pd.h / 2, pd: i, t: 45 };
+        this.packWarn.push({ x: this.locusts.x, y: this.locusts.y, t: 6 });
+        this.particles.spawnFloatingText('Châu chấu kéo về đen trời, đáp xuống ruộng lúa! Ra đuổi lẹ', this.player.x, this.player.y - 80, '#e8d070', 12);
+      }
+    }
     if (crossed(0.1) && Math.random() < 0.4) {
       for (let k = 0; k < 200; k++) {
         const a = Math.random() * Math.PI * 2;
@@ -1953,6 +1965,7 @@ export class Game {
     this.dienDien = [];
     this.graves = [];
     this.kiln = null;
+    this.locusts = null;
     this.snails = [];
     this.sty = null;
     this.hammock = null;
@@ -7970,6 +7983,7 @@ ${this.runSummary()}`,
       const blink = Math.floor(performance.now() / 400) % 2 === 0;
       if (this.rainbowFoot) dot(this.rainbowFoot.x, this.rainbowFoot.y, blink ? '#ffe080' : '#ff80c0', s + 3);
       if (this.turtleNest) dot(this.turtleNest.x, this.turtleNest.y, '#c8a070', s + 1);
+      if (this.locusts) dot(this.locusts.x, this.locusts.y, blink ? '#e8d070' : '#6a6a2a', s + 3);
       for (const m of this.marks) {
         dot(m.x, m.y, '#1a0a08', s + 4);
         dot(m.x, m.y, blink ? '#ff6a5a' : '#ffd0c0', s + 2);
@@ -9350,6 +9364,24 @@ ${this.runSummary()}`,
     }
     // rắn nước: wading through a hyacinth raft can stir up a snake
     this.snakeCd = Math.max(0, this.snakeCd - dt);
+    if (this.locusts) {
+      const lc = this.locusts;
+      lc.t -= dt;
+      const pd = this.paddies[lc.pd];
+      if (Math.hypot(lc.x - this.player.x, lc.y - this.player.y) < 90 && !this.player.isDead) {
+        this.locusts = null;
+        this.player.cash += 10;
+        this.sound.playCaw();
+        this.particles.spawnFloatingText('Khua tay la hét, bầy châu chấu bay tán loạn! Chủ ruộng cảm ơn +$10', lc.x, lc.y - 60, '#e8e0a0', 11);
+      } else if (lc.t <= 0 || !pd || pd.harvested) {
+        this.locusts = null;
+        if (pd && !pd.harvested) {
+          pd.harvested = true;
+          pd.pecked = true;
+          this.particles.spawnFloatingText('Châu chấu ăn trụi cả ô lúa...', lc.x, lc.y - 60, '#c8a070', 12);
+        }
+      }
+    }
     // ầu ơ: at dusk a mother sings her child to sleep; standing by the house eases your fear before the night
     {
       const t = this.dayCycle.time01;
@@ -11946,6 +11978,19 @@ ${this.runSummary()}`,
         ctx.fillRect(X + 4, Y - 44 + bob - fl, 6, 8);
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.locusts && this.camera.isVisible(this.locusts.x, this.locusts.y, 140)) {
+      const lc = this.locusts;
+      this.camera.applyTransform(ctx);
+      for (let k = 0; k < 70; k++) {
+        const a = k * 2.399 + this.runClock * (1.5 + (k % 5) * 0.3);
+        const r = 20 + ((k * 37) % 90);
+        const x = Math.round((lc.x + Math.cos(a) * r) / 2) * 2;
+        const y = Math.round((lc.y - 20 + Math.sin(a * 1.3) * r * 0.45) / 2) * 2;
+        ctx.fillStyle = k % 3 ? '#6a6a2a' : '#8a7a3a';
+        ctx.fillRect(x, y, 2, 2);
       }
       this.camera.restoreTransform(ctx);
     }
