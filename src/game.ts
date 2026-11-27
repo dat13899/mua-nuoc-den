@@ -238,6 +238,8 @@ export class Game {
   private alarmT = 0;
   /** Đỉa trâu clinging to your legs, the roll timer, and how long you have been out of the water */
   private leeches = 0;
+  /** Đèn trời rising into the night sky */
+  private skyLanterns: { x: number; y: number; h: number; t: number }[] = [];
   /** Where packs of drowned just came ashore: shown as red arrows at the screen edge for a few seconds */
   private packWarn: { x: number; y: number; t: number }[] = [];
   private leechT = 0;
@@ -741,6 +743,14 @@ export class Game {
       this.bellRung = false;
       this.offerVow();
       this.rollDare();
+      // release every sky lantern set out by day
+      const set = this.village.traps.filter((t) => t.kind === 'DEN_TROI');
+      if (set.length) {
+        for (const t of set) this.skyLanterns.push({ x: t.x, y: t.y, h: 30, t: 0 });
+        this.village.traps = this.village.traps.filter((t) => t.kind !== 'DEN_TROI');
+        this.fear = Math.max(0, this.fear - Math.min(45, set.length * 15));
+        this.particles.spawnFloatingText(`Thả ${set.length} chiếc đèn trời, cả làng ngước nhìn`, this.player.x, this.player.y - 110, '#ffd890', 12);
+      }
       if (this.offeredNight === this.nightNumber) {
         const cut = Math.round(this.spawner.zombiesRemainingToSpawn * 0.25);
         this.spawner.zombiesRemainingToSpawn -= cut;
@@ -1378,6 +1388,7 @@ export class Game {
     this.offeredNight = -1;
     this.alarmT = 0;
     this.leeches = 0;
+    this.skyLanterns = [];
     this.packWarn = [];
     this.alarmNight = -1;
     this.meteors = [];
@@ -7446,7 +7457,7 @@ export class Game {
       const p = this.player;
       const lit = this.jarT > 0 || this.player.attachments.has('LAMP') || this.isInLanternLight(p.x, p.y) || this.parallax.campfires.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < 190);
       // a singing kite nearby keeps them off as surely as light does
-      const kite = this.village.traps.some((t) => t.kind === 'DIEU' && Math.hypot(t.x - p.x, t.y - p.y) < 600);
+      const kite = this.skyLanterns.length > 0 || this.village.traps.some((t) => t.kind === 'DIEU' && Math.hypot(t.x - p.x, t.y - p.y) < 600);
       const snag = (x: number, y: number) =>
         this.village.traps.some((t) => t.kind === 'CHONG' && Math.hypot(t.x - x, t.y - y) < 30) ||
         this.terrain.barricades.some((b) => b.bamboo && !b.isDestroyed && x > b.x - 10 && x < b.x + b.width + 10 && y > b.y - 10 && y < b.y + b.height + 10);
@@ -7483,6 +7494,12 @@ export class Game {
     this.updateMeteors(dt);
     this.updateLeeches(dt);
     for (const w of this.packWarn) w.t -= dt;
+    for (const l of this.skyLanterns) {
+      l.t += dt;
+      l.h += 22 * dt;
+      l.x += Math.sin(l.t * 0.4 + l.y) * 6 * dt + 4 * dt;
+    }
+    this.skyLanterns = this.skyLanterns.filter((l) => l.t < 60);
     this.packWarn = this.packWarn.filter((w) => w.t > 0);
     if (this.alarmT > 0) {
       this.alarmT -= dt;
@@ -9867,6 +9884,26 @@ export class Game {
         ctx.fillRect(X - 6 + k * 3, Y - 10 - (k % 2) * 4 + wob, 4, 6);
         ctx.fillStyle = '#6a2a2a';
         ctx.fillRect(X - 6 + k * 3, Y - 10 - (k % 2) * 4 + wob, 2, 2);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.skyLanterns.length) {
+      this.camera.applyTransform(ctx);
+      for (const l of this.skyLanterns) {
+        const X = Math.round(l.x / 2) * 2;
+        const Y = Math.round((l.y - l.h) / 2) * 2;
+        const a = Math.min(1, (60 - l.t) / 8);
+        ctx.globalAlpha = 0.25 * a;
+        ctx.fillStyle = '#ffb040';
+        ctx.fillRect(X - 14, Y - 18, 28, 32);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = '#ffe8b0';
+        ctx.fillRect(X - 6, Y - 10, 12, 14);
+        ctx.fillStyle = '#ffb848';
+        ctx.fillRect(X - 6, Y - 10, 4, 14);
+        ctx.fillStyle = '#fff8e0';
+        ctx.fillRect(X - 2, Y + 2, 4, 2);
+        ctx.globalAlpha = 1;
       }
       this.camera.restoreTransform(ctx);
     }
