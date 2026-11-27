@@ -99,6 +99,16 @@ function makeLook(seed: number): Look {
   };
 }
 
+/** One more villager moving into house `house` (a rescued family member) */
+export function newVillager(house: number, door: Door, job: Job, spot: { x: number; y: number }): Villager {
+  const seed = Math.random() * 100;
+  return {
+    x: door.x, y: door.y, house, job, jx: spot.x, jy: spot.y, role: ROLE[job], state: 'OUT', seed,
+    act: 'WALK', actT: 0, wx: spot.x, wy: spot.y, face: 1, walkT: 0, moving: false, look: 0, lookT: 2, blinkT: 3, greetT: 0,
+    speed: 36 + rand(seed, 8) * 18, look_: makeLook(seed),
+  };
+}
+
 export function placeVillagers(
   houses: { x: number; y: number; w: number; h: number }[],
   jobSpot: (job: Job, i: number) => { x: number; y: number }

@@ -64,7 +64,7 @@ import { GhostBoat } from './ghostboat';
 import { renderNest as renderWaspNest, renderSwarm, type Nest as WaspNest, type Swarm } from './hornets';
 import { MELEE, MELEE_ORDER, MELEE_MAX_LV, meleeCost, renderSwing, type MeleeId } from './melee';
 import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
-import { placeVillagers, updateVillagers, drawPerson, type Villager, type Door, type Job } from './villagers';
+import { placeVillagers, updateVillagers, drawPerson, newVillager, type Villager, type Door, type Job } from './villagers';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, MARKET_GOODS, type MarketBoat } from './market';
@@ -259,6 +259,8 @@ export class Game {
   private rattan = false;
   /** Hò đối đáp: villagers at work singing back and forth; a phrase every few seconds */
   private hoT = 0;
+  /** A family stranded on a hummock by the high water, waving for help until dusk */
+  private stranded: { x: number; y: number } | null = null;
   private hoStep = 0;
   /** Miếu Ông Địa: a little earth-god shrine; a coconut offered by day brings luck (more cash) until dawn */
   private ongDia: { x: number; y: number } | null = null;
@@ -824,6 +826,7 @@ export class Game {
     this.shoal = null;
     this.ongDia = null;
     this.rattan = false;
+    this.stranded = null;
     this.lucky = false;
     this.luckDay = -1;
       for (const h of delta.houses) {
@@ -834,6 +837,11 @@ export class Game {
       this.sound.playCaw();
     }
     if (crossed(0.55)) this.crows = [];
+    if (crossed(0.97) && this.nightNumber >= 2 && Math.random() < 0.45) this.strandFamily();
+    if (crossed(0.52) && this.stranded) {
+      this.stranded = null;
+      this.particles.spawnFloatingText('Nhà trên gò không ai tới cứu... nước cuốn mất rồi', this.player.x, this.player.y - 90, '#c8a8a8', 11);
+    }
     if (crossed(0.95)) this.lurkers = [];
     // gà gáy: while a hen-house still has its birds, the rooster calls the dawn a little early
     if (crossed(0.9) && this.wildlife.hens.length > 0) {
@@ -1075,6 +1083,20 @@ export class Game {
     if (!delta) return false;
     if (this.onTower) {
       this.leaveTower(false);
+      return true;
+    }
+    const sf = this.stranded;
+    if (sf && Math.hypot(sf.x - this.player.x, sf.y - this.player.y) < 60) {
+      this.stranded = null;
+      this.player.cash += 40;
+      this.deeds++;
+      const v = this.terrain.delta?.village;
+      if (this.doors.length && v) {
+        const hi = Math.floor(Math.random() * this.doors.length);
+        for (let k = 0; k < 2; k++) this.people.push(newVillager(hi, this.doors[hi], (['FARM', 'FISH', 'SQUARE'] as Job[])[k], { x: v.x + (Math.random() - 0.5) * 200, y: v.y + 40 + Math.random() * 80 }));
+      }
+      this.sound.playAchievement();
+      this.ui.showEventBanner('🛶 Cứu được gia đình mắc kẹt trên gò! Họ về làng ở, biếu bạn $40.', 4500);
       return true;
     }
     const od = this.ongDia;
@@ -6995,6 +7017,7 @@ export class Game {
       ctx.lineWidth = 1;
       ctx.strokeRect(x0 + tl.x * sx, y0 + tl.y * sy, (br.x - tl.x) * sx, (br.y - tl.y) * sy);
       if (this.dinh) dot(this.dinh.x, this.dinh.y, '#e8c050', s + 2);
+      if (this.stranded) dot(this.stranded.x, this.stranded.y, '#5ad0ff', s + 2);
       if (this.treasure) dot(this.treasure.x, this.treasure.y, '#ffd040', s + 2);
       if (this.blackBoat) dot(this.blackBoat.x, this.blackBoat.y, '#c8281e', s + 1);
       if (this.ghostBoat) dot(this.ghostBoat.x, this.ghostBoat.y, '#7aff9a', s + 2);
@@ -7172,6 +7195,27 @@ export class Game {
   /** A few drowned lie in the bank shallows near the village paths, waiting */
   /** Teach the controls as they become useful, once each, a few seconds apart */
   /** Near two or more villagers working the fields by day, they sing call and answer; it cools and calms you */
+  /** After a flood night, a family is cut off on a low hummock out in the water */
+  private strandFamily() {
+    const d = this.terrain.delta;
+    if (!d) return;
+    for (let k = 0; k < 4000; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 600 + Math.random() * 900;
+      const x = d.village.x + Math.cos(a) * r;
+      const y = d.village.y + Math.sin(a) * r * 0.8;
+      if (x < 150 || y < 150 || x > d.worldW - 150 || y > d.worldH - 150) continue;
+      if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) > 0.56) continue;
+      // water on at least two sides: really cut off
+      let wet = 0;
+      for (const [dx, dy] of [[90, 0], [-90, 0], [0, 70], [0, -70]]) if (d.depthAt(x + dx, y + dy) > 0.03) wet++;
+      if (wet < 2) continue;
+      this.stranded = { x, y };
+      this.ui.showEventBanner('🆘 Có gia đình bị nước vây trên gò, đang vẫy kêu cứu! Tới trước khi trời tối (mũi tên xanh chỉ hướng).', 6000);
+      return;
+    }
+  }
+
   private updateWorkSong(dt: number) {
     if (this.dayCycle.isNight || !this.terrain.delta) return;
     const p = this.player;
@@ -10218,6 +10262,28 @@ export class Game {
       }
       this.camera.restoreTransform(ctx);
     }
+    if (this.stranded && this.camera.isVisible(this.stranded.x, this.stranded.y, 60)) {
+      this.camera.applyTransform(ctx);
+      const sf = this.stranded;
+      for (let k = 0; k < 3; k++) {
+        const X = Math.round((sf.x - 18 + k * 18) / 2) * 2;
+        const Y = Math.round(sf.y / 2) * 2;
+        const kid = k === 2;
+        const h = kid ? 22 : 34;
+        const wave = Math.floor(this.runClock * 5 + k) % 2;
+        ctx.fillStyle = '#14100c';
+        ctx.fillRect(X - 5, Y - h, 10, h);
+        ctx.fillStyle = k === 0 ? '#3a5a8a' : k === 1 ? '#9a3a32' : '#e8e0d0';
+        ctx.fillRect(X - 3, Y - h + 8, 6, h - 12);
+        ctx.fillStyle = '#d8a878';
+        ctx.fillRect(X - 3, Y - h + 2, 6, 6);
+        if (!kid) {
+          ctx.fillStyle = '#d8a878';
+          ctx.fillRect(X + 4, Y - h - 6 + wave * 2, 2, 10);
+        }
+      }
+      this.camera.restoreTransform(ctx);
+    }
     if (this.paradeNight === this.nightNumber && this.dayCycle.isNight && this.dayCycle.time01 < 0.75 && this.terrain.delta) {
       this.camera.applyTransform(ctx);
       const v = this.terrain.delta.village;
@@ -10775,6 +10841,7 @@ export class Game {
     const boss = this.getActiveBoss();
     if (boss) drawMarker(boss.x, boss.y, '#d94a38');
     if (this.treasure) drawMarker(this.treasure.x, this.treasure.y, '#f0c040');
+    if (this.stranded) drawMarker(this.stranded.x, this.stranded.y, '#5ad0ff');
   }
 
   private renderCrosshair(ctx: CanvasRenderingContext2D, virtW: number, virtH: number) {
