@@ -4448,7 +4448,12 @@ ${this.runSummary()}`,
         return best;
       },
       crowd,
-      (x, y) => this.village.nearestNode(x, y, 460, (n) => this.nodeUsable(n)),
+      (x, y) => {
+        // Mực noses out a turtle nest on the mud before any scrap
+        const tn = this.turtleNest;
+        if (tn && Math.hypot(tn.x - x, tn.y - y) < 900) return tn;
+        return this.village.nearestNode(x, y, 460, (n) => this.nodeUsable(n));
+      },
       {
         wading: !!this.terrain.delta && this.terrain.delta.depthAt(this.dog.x, this.dog.y) > 0.01,
         hot: this.heat > 40,
