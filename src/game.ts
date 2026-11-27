@@ -268,6 +268,9 @@ export class Game {
   private liquorT = 0;
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
+  /** Bùn non: soft sucking mud patches on the flats; you sink if you stand in them, dash to break free */
+  private quicksand: { x: number; y: number; r: number }[] = [];
+  private sinkT = 0;
   /** Quán cà phê cóc in the square, open early: a glass of cà phê sữa đá puts a spring in your step till noon */
   private cafe: { x: number; y: number; day: number } | null = null;
   private coffeeT = 0;
@@ -1824,6 +1827,8 @@ export class Game {
     this.dolphin = null;
     this.stunFish = [];
     this.fishRain = false;
+    this.quicksand = [];
+    this.sinkT = 0;
     this.hammock = null;
     this.haystacks = [];
     this.liftNets = [];
@@ -2114,6 +2119,14 @@ export class Game {
         const ty = delta.village.y + Math.sin(a) * (90 + k * 3);
         if (delta.depthAt(tx, ty) > 0 || delta.inHouse(tx, ty, 50)) continue;
         this.teller = { x: tx, y: ty };
+      }
+      for (let k = 0; k < 3000 && this.quicksand.length < 4; k++) {
+        const x = 150 + Math.random() * (delta.worldW - 300);
+        const y = 150 + Math.random() * (delta.worldH - 300);
+        const e = delta.elevationAt(x, y);
+        if (e > 0.48 || e < 0.4 || Math.hypot(x - delta.village.x, y - delta.village.y) < 500) continue;
+        if (this.quicksand.some((q) => Math.hypot(q.x - x, q.y - y) < 400)) continue;
+        this.quicksand.push({ x, y, r: 36 + Math.random() * 20 });
       }
       for (let k = 0; k < 4000 && this.liftNets.length < 2; k++) {
         const a = Math.random() * Math.PI * 2;
@@ -3025,6 +3038,20 @@ ${this.runSummary()}`,
     this.coffeeT = Math.max(0, this.coffeeT - dt);
     if (this.coffeeT > 0) this.player.speedMultiplier *= 1.15;
     this.player.rooted = this.maDa > 0 || this.folkRootT > 0;
+    {
+      const p = this.player;
+      const qs = !p.inSkiff && !this.buffalo.riding && this.terrain.delta && this.terrain.delta.depthAt(p.x, p.y) === 0 ? this.quicksand.find((q) => Math.hypot(q.x - p.x, (q.y - p.y) * 1.4) < q.r) : null;
+      if (qs && !p.isDashing) {
+        this.sinkT += dt;
+        p.speedMultiplier *= Math.max(0.15, 0.5 - this.sinkT * 0.12);
+        p.grime.mud = Math.min(1, p.grime.mud + dt * 0.4);
+        if (this.sinkT > 2.5) {
+          p.rooted = true;
+          this.fear = Math.min(100, this.fear + dt * 6);
+          if (this.sinkT - dt <= 2.5) this.particles.spawnFloatingText('Lún bùn non tới gối! Lướt (Space) mà thoát ra', p.x, p.y - 60, '#e0b070', 11);
+        }
+      } else this.sinkT = Math.max(0, this.sinkT - dt * 3);
+    }
     // Wading through a flooded rice field: shin-deep mud slows you and soaks your feet
     if (!this.player.inSkiff && this.paddies.length) {
       const pd = paddyAt(this.paddies, this.player.x, this.player.y);
@@ -9801,6 +9828,7 @@ ${this.runSummary()}`,
         z.speedMultiplier *= 0.3;
       }
       if (z.wadeDepth > 0 && this.wildlife.hyacinths.length && this.wildlife.tangled(z.x, z.y)) z.speedMultiplier *= 0.5;
+      if (z.type !== ZombieType.BOSS && this.quicksand.some((q) => Math.hypot(q.x - z.x, (q.y - z.y) * 1.4) < q.r)) z.speedMultiplier *= 0.35;
       if (this.paddies.length && paddyAt(this.paddies, z.x, z.y)?.burnt === false) z.speedMultiplier *= 0.65;
 
       if (doChemTick) {
@@ -11642,6 +11670,28 @@ ${this.runSummary()}`,
         ctx.fillRect(x - 6, y - 24, 4, 2);
         ctx.fillStyle = 'rgba(230, 230, 230, 0.5)';
         ctx.fillRect(x + 10, y - 30 - (Math.floor(this.runClock * 3) % 3) * 2, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.quicksand.length && this.terrain.delta) {
+      const d = this.terrain.delta;
+      this.camera.applyTransform(ctx);
+      for (const q of this.quicksand) {
+        if (!this.camera.isVisible(q.x, q.y, q.r + 10) || d.depthAt(q.x, q.y) > 0) continue;
+        // a glossy darker sheet of mud, ringed lighter, with a bubble now and then
+        for (let k = -q.r; k <= q.r; k += 4) {
+          const w = Math.round(Math.sqrt(q.r * q.r - k * k) / 2) * 2;
+          const y = Math.round((q.y + k / 1.4) / 2) * 2;
+          ctx.fillStyle = Math.abs(k) > q.r - 6 ? 'rgba(90, 70, 44, 0.5)' : 'rgba(42, 32, 22, 0.55)';
+          ctx.fillRect(Math.round(q.x / 2) * 2 - w, y, w * 2, 4);
+        }
+        ctx.fillStyle = 'rgba(200, 190, 160, 0.35)';
+        ctx.fillRect(Math.round(q.x / 2) * 2 - 10, Math.round(q.y / 2) * 2 - 6, 14, 2);
+        const b = (this.runClock * 0.7 + q.x) % 3;
+        if (b < 0.4) {
+          ctx.fillStyle = 'rgba(120, 100, 70, 0.8)';
+          ctx.fillRect(Math.round((q.x + Math.sin(q.y) * q.r * 0.5) / 2) * 2, Math.round(q.y / 2) * 2 + 4, 4, 4);
+        }
       }
       this.camera.restoreTransform(ctx);
     }
