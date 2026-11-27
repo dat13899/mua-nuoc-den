@@ -55,6 +55,7 @@ import { MaLai } from './malai';
 import { MaTroi } from './matroi';
 import { Narrator } from './narrator';
 import { TallGrass, type Clump } from './grass';
+import { renderBanyan, BANYAN_REACH, type Banyan } from './banyan';
 import { placeVillagers, updateVillagers, type Villager, type Door, type Job } from './villagers';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
@@ -207,6 +208,9 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Ma cây đa: haunted banyans whose roots grab at night */
+  private banyans: Banyan[] = [];
+  private banyanGrabT = 0;
   /** Đờn ca tài tử: a quiet night by the fire, someone plays the zither */
   private songT = 0;
   private songNote = 0;
@@ -660,6 +664,7 @@ export class Game {
     this.tallGrass = null;
     this.heat = 0;
     this.maNang = null;
+    this.banyans = [];
     this.ferryT = 0;
     this.deeds = 0;
     this.pantry = { CA: 0, GAO: 0, TRUNG: 0 };
@@ -1250,6 +1255,14 @@ export class Game {
           return { x: v.x + Math.cos(a) * v.r * 0.22, y: v.y + Math.sin(a) * v.r * 0.16 };
         };
         ({ people: this.people, doors: this.doors } = placeVillagers(delta.houses, spot));
+        for (let i = 0; i < 400 && this.banyans.length < 2; i++) {
+          const x = 300 + Math.random() * (delta.worldW - 600);
+          const y = 500 + Math.random() * (delta.worldH - 700);
+          if (delta.elevationAt(x, y) < 0.6 || Math.hypot(x - v.x, y - v.y) < v.r * 1.3) continue;
+          if (delta.onPath(x, y, 160) || delta.inHouse(x, y, 260) || this.banyans.some((b) => Math.hypot(b.x - x, b.y - y) < 900)) continue;
+          if (this.paddies.some((pd) => x > pd.x - 200 && x < pd.x + pd.w + 200 && y > pd.y - 200 && y < pd.y + pd.h + 200)) continue;
+          this.banyans.push({ x, y, seed: Math.floor(Math.random() * 100), cutDay: -1 });
+        }
       }
       this.gear = placeGear(delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y), (x, y) => Math.hypot(x - delta.village.x, y - delta.village.y) < delta.village.r || this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 160));
       this.dog.petToday = false;
@@ -2614,6 +2627,18 @@ export class Game {
     if (!this.terrain.delta) return false;
     const p = this.player;
     if (this.atHearth() && (this.bestDish() || this.hunger < 60)) return this.cook();
+    const tree = this.banyans.find((b) => Math.hypot(b.x - p.x, (b.y - p.y) * 1.3) < BANYAN_REACH + 20);
+    if (tree && !this.dayCycle.isNight) {
+      if (tree.cutDay === this.nightNumber) {
+        this.particles.spawnFloatingText('Rễ mới chặt hôm nay, mai quay lại', p.x, p.y - 40, '#94a3b8', 11);
+      } else {
+        tree.cutDay = this.nightNumber;
+        this.village.res.TRE += 2;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Chặt mấy sợi rễ đa: +2 tre (khấn xin ông đa trước)', p.x, p.y - 40, '#e8d07a', 11);
+      }
+      return true;
+    }
     if (!this.hasSkiff && this.atPierEnd()) {
       const res = this.village.res;
       if (res.TRE < 4 || res.DAU < 1) {
@@ -3939,6 +3964,28 @@ export class Game {
     }
   }
 
+  /** At night the banyan roots grab anyone near: you are held and hurt, the drowned are held fast */
+  private updateBanyans(dt: number) {
+    if (!this.banyans.length || !this.dayCycle.isNight) return;
+    const p = this.player;
+    this.banyanGrabT = Math.max(0, this.banyanGrabT - dt);
+    for (const b of this.banyans) {
+      if (!p.isDead && Math.hypot(p.x - b.x, (p.y - b.y) * 1.3) < BANYAN_REACH) {
+        if (this.banyanGrabT <= 0) {
+          this.banyanGrabT = 2.2;
+          this.dazeT = Math.max(this.dazeT, 1.4);
+          if (p.takeDamage(6)) this.lastHitBy = 'rễ cây đa';
+          this.fear = Math.min(100, this.fear + 10);
+          this.particles.spawnFloatingText('Rễ cây đa quấn lấy chân!', p.x, p.y - 50, '#c8a878', 12);
+        }
+      }
+      for (const z of this.zombieGrid.queryInto(b.x, b.y, BANYAN_REACH + 20, this.scratchTrap)) {
+        if (z.isDead || z.type === ZombieType.BOSS) continue;
+        if (Math.hypot(z.x - b.x, (z.y - b.y) * 1.3) < BANYAN_REACH) z.stunTimer = Math.max(z.stunTimer, 0.5);
+      }
+    }
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -4438,6 +4485,7 @@ export class Game {
     this.updateMaTroi(dt);
     this.updateTorches(dt);
     this.updatePeople(dt);
+    this.updateBanyans(dt);
     this.updateSong(dt);
     this.updateStorks(dt);
     this.updateFloodSeason();
@@ -6338,6 +6386,9 @@ export class Game {
       } else if (this.stranger && Math.hypot(this.stranger.x - this.player.x, this.stranger.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.stranger.x, this.stranger.y - 70);
         this.promptScreen = { label: 'CHO VÔ LÀNG (hay bắn?)', x: s.x, y: s.y };
+      } else if (!this.dayCycle.isNight && this.banyans.some((b) => b.cutDay !== this.nightNumber && Math.hypot(b.x - this.player.x, (b.y - this.player.y) * 1.3) < BANYAN_REACH + 20)) {
+        const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'CHẶT RỄ ĐA', x: sc.x, y: sc.y };
       } else if (this.atHearth() && (this.bestDish() || this.hunger < 60)) {
         const dish = this.bestDish();
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
@@ -6392,6 +6443,7 @@ export class Game {
       this.tallGrass.collectStanding(this.camera.x - hw, this.camera.y - hh, this.camera.x + hw, this.camera.y + hh, (x, y) => this.grassBurnt(x, y), this.grassStanding);
       for (const k of this.grassStanding) this.depthQueue.push(k.y, 30, k);
     }
+    for (const b of this.banyans) if (this.camera.isVisible(b.x, b.y, 260)) this.depthQueue.push(b.y, 32, b);
     for (const v of this.people) {
       if (v.state === 'OUT' && this.camera.isVisible(v.x, v.y, 40)) this.depthQueue.push(v.y, 31, v);
     }
@@ -6463,6 +6515,9 @@ export class Game {
           break;
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
+          break;
+        case 32:
+          renderBanyan(ctx, item.ref as Banyan, this.runClock, this.dayCycle.isNight);
           break;
         case 31: {
           const v = item.ref as Villager;
