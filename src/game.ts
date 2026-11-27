@@ -5936,6 +5936,11 @@ ${this.runSummary()}`,
     }
   }
 
+  /** About one drowned in fifteen carries a purse of coins it took from the river: kill it for more */
+  private hasPurse(z: Zombie): boolean {
+    return !!this.terrain.delta && z.type !== ZombieType.BOSS && !z.decoy && z.id % 15 === 7;
+  }
+
   /** One-line tally of the run for the end screen */
   private runSummary(): string {
     const L = this.runLog;
@@ -10353,6 +10358,11 @@ ${this.runSummary()}`,
     const eliteMult = z.affix !== 'NONE' ? 2 : 1;
     const points = z.config.scoreValue * eliteMult * this.combo;
     this.score += points;
+    if (this.hasPurse(z)) {
+      const bag = 20 + Math.floor(Math.random() * 20);
+      this.player.cash += bag;
+      this.particles.spawnFloatingText(`Túi bạc của nó rơi ra: +$${bag}`, z.x, z.y - 60, '#ffe080', 12);
+    }
     this.player.cash += (this.lucky ? 1.15 : 1) * (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightEvent === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1);
     this.bioShardsEarnedRun += z.config.bioValue * eliteMult;
 
@@ -11214,6 +11224,21 @@ ${this.runSummary()}`,
       this.serpent?.renderGlow(ctx, this.runClock);
       if (this.stranger) drawStrangerGlow(ctx, this.stranger.x, this.stranger.y, this.runClock, this.stranger.fake);
       for (const m of this.maTroi) m.renderGlow(ctx, this.runClock);
+      // drowned with a silver purse at the belt glint in the dark
+      const tw = Math.floor(this.runClock * 4) % 3;
+      for (const z of this.zombies) {
+        if (z.isDead || !this.hasPurse(z) || !this.camera.isVisible(z.x, z.y, 30)) continue;
+        const x = Math.round(z.x / 2) * 2 + 6;
+        const y = Math.round(z.y / 2) * 2 - 22;
+        ctx.fillStyle = '#c8a040';
+        ctx.fillRect(x - 2, y, 6, 6);
+        ctx.fillStyle = '#fff0a0';
+        if (tw === 0) {
+          ctx.fillRect(x, y - 4, 2, 2);
+          ctx.fillRect(x - 4, y + 2, 2, 2);
+          ctx.fillRect(x + 4, y + 2, 2, 2);
+        } else ctx.fillRect(x, y + 2, 2, 2);
+      }
       this.camera.restoreTransform(ctx);
     }
     if (this.torches.length) {
