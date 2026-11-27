@@ -647,25 +647,51 @@ export function renderPoi(
       if (!poi.done) sparkle(ctx, x, y - 44, time, '#9fe8a8');
       break;
     case 'LANTERN': {
-      if (!poi.done) {
-        ctx.fillStyle = '#5a3f28';
-        ctx.fillRect(x - 2, y - 8, 4, 8);
-        if (near) {
-          ctx.fillStyle = 'rgba(255, 207, 106, 0.5)';
-          ctx.fillRect(x - 6, y - 2, 12, 2);
-        }
-      } else {
-        const swing = Math.round(Math.sin(time * 2 + x) * 1);
-        ctx.fillStyle = '#5a3f28';
-        ctx.fillRect(x - 2, y - 40, 4, 40);
-        ctx.fillRect(x - 2, y - 40, 12, 2);
-        ctx.fillStyle = '#d9443a';
-        ctx.fillRect(x + 4 + swing * 2, y - 36, 10, 12);
-        ctx.fillStyle = '#ffb84d';
-        ctx.fillRect(x + 6 + swing * 2, y - 34, 6, 8);
-        ctx.fillStyle = '#7a2a20';
-        ctx.fillRect(x + 4 + swing * 2, y - 38, 10, 2);
-        ctx.fillRect(x + 8 + swing * 2, y - 24, 2, 4);
+      // A bamboo pole (~2.7 m) with an arm, and a round silk lantern on a cord: dark until lit
+      const lit = poi.done;
+      const swing = Math.round(Math.sin(time * 1.6 + x * 0.01) * 1.2);
+      const r = (c: string, rx: number, ry: number, rw: number, rh: number) => {
+        ctx.fillStyle = c;
+        ctx.fillRect(rx, ry, rw, rh);
+      };
+      // pole with nodes, a little base of packed earth
+      r('rgba(20, 14, 8, 0.35)', x - 8, y - 2, 18, 4);
+      r('#4a3420', x - 2, y - 88, 6, 88);
+      r('#7a5a34', x - 2, y - 88, 2, 88);
+      for (let ny = y - 80; ny < y; ny += 18) r('#2e2010', x - 2, ny, 6, 2);
+      // the arm and the cord
+      r('#4a3420', x, y - 86, 26, 4);
+      r('#7a5a34', x, y - 86, 26, 2);
+      const lx = x + 22 + swing * 2;
+      r('#2a1c10', lx, y - 82, 2, 6);
+      // the lantern body: round rows, gold caps, ribs, a tassel
+      const top = y - 76;
+      const rows = [10, 14, 16, 18, 18, 18, 18, 16, 14, 10];
+      const silk = lit ? '#e8503a' : '#6a2a22';
+      const silkDark = lit ? '#b8362a' : '#4a1c18';
+      const cap = lit ? '#f2c04a' : '#8a7038';
+      r(cap, lx - 5, top, 12, 2);
+      rows.forEach((w, i) => {
+        const yy = top + 2 + i * 2;
+        r(silk, lx + 1 - w / 2, yy, w, 2);
+        r(silkDark, lx + 1 - w / 2, yy, 2, 2);
+        r(silkDark, lx + 1 + w / 2 - 2, yy, 2, 2);
+        if (w >= 14) r(silkDark, lx - 3, yy, 2, 2), r(silkDark, lx + 3, yy, 2, 2);
+      });
+      if (lit) {
+        // the candle shows through the silk
+        const fl = Math.sin(time * 9 + x) > 0 ? 1 : 0;
+        r('#ffd27a', lx - 1, top + 6, 4, 12);
+        r('#fff2c0', lx, top + 8 + fl * 2, 2, 6);
+        r('#ff9a4a', lx - 5, top + 8, 2, 8);
+        r('#ff9a4a', lx + 5, top + 8, 2, 8);
+      }
+      r(cap, lx - 5, top + 22, 12, 2);
+      r(lit ? '#e8b040' : '#7a5a2a', lx, top + 24, 2, 6);
+      r(lit ? '#d84030' : '#5a2418', lx - 1, top + 30, 4, 4);
+      if (!lit && near) {
+        // a hint on the ground: light it here
+        r('rgba(255, 207, 106, 0.55)', x - 10, y + 2, 20, 2);
       }
       break;
     }

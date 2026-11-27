@@ -664,6 +664,41 @@ export class DeltaWorld {
     const put = (vx: number, vy: number, c: number) => {
       if (vx >= 0 && vy >= 0 && vx < vw && vy < vh) px[vy * vw + vx] = c;
     };
+    /** A little cluster of round pebbles: mixed sizes and colours, each lit on top with a dark foot */
+    const PEBBLE = [
+      [rgb(0x8e8878), rgb(0xb8b2a0), rgb(0x55514a)],
+      [rgb(0x7a6a56), rgb(0xa89478), rgb(0x4a3e30)],
+      [rgb(0xa49a84), rgb(0xd0c6ae), rgb(0x6a6252)],
+      [rgb(0x5e6266), rgb(0x8a9094), rgb(0x3a3e42)],
+    ];
+    const pebbles = (cx: number, cy: number) => {
+      const n = 2 + Math.floor(rnd() * 4);
+      for (let i = 0; i < n; i++) {
+        const [body, lit, foot] = PEBBLE[Math.floor(rnd() * PEBBLE.length)];
+        const px = cx + Math.floor(rnd() * 7) - 3;
+        const py = cy + Math.floor(rnd() * 4) - 2;
+        const big = rnd() < 0.35;
+        if (big) {
+          // 3x2 with rounded corners
+          put(px, py, body);
+          put(px + 1, py, lit);
+          put(px + 2, py, body);
+          put(px - 1, py + 1, body);
+          put(px, py + 1, body);
+          put(px + 1, py + 1, body);
+          put(px + 2, py + 1, body);
+          put(px + 3, py + 1, foot);
+          put(px, py + 2, foot);
+          put(px + 1, py + 2, foot);
+          put(px + 2, py + 2, foot);
+        } else {
+          put(px, py, lit);
+          put(px + 1, py, body);
+          put(px, py + 1, foot);
+          put(px + 1, py + 1, foot);
+        }
+      }
+    };
     const REED = [rgb(0x6f7a3a), rgb(0x8a9446), rgb(0xa58a4a)];
     const STONE = [rgb(0x5d5a52), rgb(0x8a857a), rgb(0x3b3832)];
     const FLOWERS = [rgb(0xe8d46a), rgb(0xe07a96), rgb(0xf2efe0), rgb(0xb98ad8)];
@@ -678,12 +713,9 @@ export class DeltaWorld {
       if (vy * 2 < horizonY) continue;
       if (e >= 0.74 || segDist(x, y) < 18) {
         // Swept village yard and paths: straw, pebbles, leaf litter, chicken tracks
-        if (kind > 0.96 && segDist(x, y) < 18) {
-          // Rain puddle on the path: dark water with a sky-lit rim
-          const pw = 4 + Math.floor(rnd() * 5);
-          for (let py = 0; py < 3; py++)
-            for (let pxx = -pw + (py === 1 ? 0 : 1); pxx < pw - (py === 1 ? 0 : 1); pxx++)
-              put(vx + pxx, vy + py, py === 0 ? rgb(0x9ab8c8) : rgb(0x4a5a64));
+        if (kind > 0.97 && segDist(x, y) < 18) {
+          // gravel kicked to the edge of the path
+          pebbles(vx, vy);
           continue;
         }
         if (kind > 0.9 && segDist(x, y) < 10) {
@@ -735,13 +767,7 @@ export class DeltaWorld {
             put(fx, fy, fc);
           }
         } else if (kind < 0.84) {
-          // Stone with a lit top and a dark foot
-          put(vx, vy, STONE[0]);
-          put(vx + 1, vy, STONE[0]);
-          put(vx, vy - 1, STONE[1]);
-          put(vx + 1, vy - 1, STONE[0]);
-          put(vx, vy + 1, STONE[2]);
-          put(vx + 1, vy + 1, STONE[2]);
+          pebbles(vx, vy);
         }
       } else if (e >= 0.27 && e < 0.42) {
         if (kind < 0.55) {

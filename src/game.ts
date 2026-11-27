@@ -451,7 +451,7 @@ export class Game {
 
   private rebuildLightPoints() {
     this.lanternLights = this.terrain.delta
-      ? [...this.terrain.delta.builtLanterns.map((p) => ({ x: p.x + 8, y: p.y - 30 })), ...this.village.lampLights(), ...this.fireflyLights, ...this.drifts.filter((d) => d.kind === 'LANTERN').map((d) => ({ x: d.x, y: d.y - 16 })), ...this.torches.filter((t) => t.landed).map((t) => ({ x: t.x, y: t.y - 14 }))]
+      ? [...this.terrain.delta.builtLanterns.map((p) => ({ x: p.x + 22, y: p.y - 62 })), ...this.village.lampLights(), ...this.fireflyLights, ...this.drifts.filter((d) => d.kind === 'LANTERN').map((d) => ({ x: d.x, y: d.y - 16 })), ...this.torches.filter((t) => t.landed).map((t) => ({ x: t.x, y: t.y - 14 }))]
       : [];
     this.lightPoints = [...this.parallax.campfires, ...this.lanternLights];
     this.windowLights = this.terrain.delta
@@ -5717,7 +5717,9 @@ export class Game {
         if (!v.isShattered && this.camera.isVisible(v.x, v.y, 90)) sp.castBlob(v.x, v.y, v.radius, 44);
       }
       for (const t of this.parallax.trees) {
-        if (this.camera.isVisible(t.x, t.y, 300)) sp.castBlob(t.x, t.y, t.kind === 'PALM' ? 20 : 16, t.kind === 'PALM' ? palmShape(t.id).height : 72);
+        if (!this.camera.isVisible(t.x, t.y, 300)) continue;
+        if (t.kind === 'PALM') sp.castPalm(t.x, t.y, palmShape(t.id).height, 70);
+        else sp.castBlob(t.x, t.y, 16, 72);
       }
       for (let i = 0; i < this.zombies.length; i++) {
         const z = this.zombies[i];

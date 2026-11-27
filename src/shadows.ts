@@ -64,6 +64,20 @@ export class ShadowPass {
     this.ctx.fill();
   }
 
+  /** A palm: a thin trunk shadow along the sun, ending in the round shadow of its crown */
+  castPalm(x: number, y: number, height: number, crownR: number) {
+    const dx = this.ox * height;
+    const dy = this.oy * height;
+    const len = Math.hypot(dx, dy);
+    const ang = Math.atan2(dy, dx);
+    this.ctx.beginPath();
+    this.ctx.ellipse(x + dx * 0.5, y + dy * 0.5, Math.max(4, len * 0.5), 4, ang, 0, Math.PI * 2);
+    this.ctx.fill();
+    this.ctx.beginPath();
+    this.ctx.ellipse(x + dx, y + dy, crownR, crownR * 0.6, 0, 0, Math.PI * 2);
+    this.ctx.fill();
+  }
+
   /** Composite onto the scene (which may currently hold a camera transform). */
   end(scene: CanvasRenderingContext2D, alpha: number) {
     this.ctx.restore();
