@@ -278,6 +278,19 @@ export class Game {
   private bombs: { x: number; y: number }[] = [];
   /** Cây sung near the village: ripe figs to pick once a day each */
   private figs: { x: number; y: number; day: number }[] = [];
+  /** Chai thư: a bottle washed up on the bank with an old letter inside */
+  private bottle: { x: number; y: number } | null = null;
+  private lettersRead = 0;
+  private static readonly LETTERS: [string, string][] = [
+    ['Thư của má', 'Con ơi, nước lên nhanh quá. Má gửi theo con nước mấy dòng này, lỡ con có về thì nhớ: nồi cơm má để trên gác, chìa khóa cột dưới chân bàn thờ. Đừng lội ra sông lúc trời tối nghe con.'],
+    ['Thư anh lái đò', 'Đêm qua tui chở một người khách lạ qua sông. Ổng không có bóng. Tới giữa dòng ổng nói: "Đừng chở ai qua đây nữa." Rồi biến mất. Từ bữa đó tui bỏ nghề.'],
+    ['Thư ông giáo làng', 'Nước đen không phải nước sông. Tui múc lên để lắng ba ngày, nó không trong. Đổ xuống đất, cỏ chết một vòng tròn. Ai đọc được thư này thì đừng uống nước đọng ngoài đồng.'],
+    ['Thư cô Út', 'Anh Hai ơi, em chờ anh ở bến tới tối mới về. Ghe ai ngang qua em cũng ngó. Nếu anh còn sống thì đốt một ngọn đèn trên cây sung đầu làng, em nhìn là biết.'],
+    ['Thư người lính cũ', 'Mấy quả bom tụi tui chôn hồi đó vẫn còn nằm ngoài ruộng, tui cắm cọc đỏ đánh dấu. Ai gặp thì tránh xa, mà nếu Người Chìm kéo tới đông, một phát súng là đủ.'],
+    ['Thư bà mụ', 'Đêm nay tui đỡ đẻ cho một đứa nhỏ giữa lúc nước dâng. Đứa nhỏ khóc to lắm, tụi nó ngoài kia nghe mà rút đi. Tui tin tiếng người sống còn mạnh hơn nước đen.'],
+    ['Thư thầy cúng', 'Ông bà mình dặn: muối hột rắc ngang cửa, ma không dám bước qua. Nhang thắp trên miếu, thành hoàng phù hộ. Đừng có cười, đó là chuyện thiệt.'],
+    ['Thư không ký tên', 'Tụi nó không phải ma. Tụi nó là người làng mình, chìm theo con nước năm đó. Nếu bạn hạ tụi nó, xin thắp giùm một nén nhang. Họ chỉ muốn về nhà.'],
+  ];
   private procession: { t: number; x0: number; y0: number; x1: number; y1: number } | null = null;
   private hoStep = 0;
   /** Miếu Ông Địa: a little earth-god shrine; a coconut offered by day brings luck (more cash) until dawn */
@@ -852,6 +865,8 @@ export class Game {
     this.clams = [];
     this.bombs = [];
     this.figs = [];
+    this.bottle = null;
+    this.lettersRead = 0;
     this.procession = null;
     this.lucky = false;
     this.luckDay = -1;
@@ -863,6 +878,18 @@ export class Game {
       this.sound.playCaw();
     }
     if (crossed(0.55)) this.crows = [];
+    if (crossed(0.02) && !this.bottle && this.lettersRead < Game.LETTERS.length && Math.random() < 0.55) {
+      for (let k = 0; k < 3000; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 300 + Math.random() * 900;
+        const x = delta.village.x + Math.cos(a) * r;
+        const y = delta.village.y + Math.sin(a) * r * 0.8;
+        if (delta.depthAt(x, y) > 0 || delta.depthAt(x, y + 40) < 0.02) continue;
+        this.bottle = { x, y };
+        this.particles.spawnFloatingText('Có cái chai trôi dạt vô bờ, lấp lánh dưới nắng', this.player.x, this.player.y - 80, '#a8d8f0', 11);
+        break;
+      }
+    }
     if (crossed(0.12) && this.nightNumber === this.weddingDay) this.startWedding();
     if (crossed(0.15) && this.nightNumber === this.operaDay) {
       const v = delta.village;
@@ -8180,6 +8207,13 @@ export class Game {
     this.updateShoal(dt);
     this.updateSparrows(dt);
     this.updateClamsAndBombs(dt);
+    if (this.bottle && Math.hypot(this.bottle.x - this.player.x, this.bottle.y - this.player.y) < 30) {
+      const [title, text] = Game.LETTERS[this.lettersRead];
+      this.lettersRead++;
+      this.bottle = null;
+      this.sound.playPickup();
+      this.ui.showNoteCard(title, text, true, this.lettersRead, Game.LETTERS.length, 'Chai thư trôi sông');
+    }
     if (this.stage && Math.hypot(this.stage.x - this.player.x, this.stage.y + 40 - this.player.y) < 180 && !this.player.isDead) {
       const p = this.player;
       this.fear = Math.max(0, this.fear - 10 * dt);
@@ -10831,6 +10865,24 @@ export class Game {
           ctx.fillStyle = '#ffd060';
           ctx.fillRect(Math.round(x / 2) * 2 - 2, Math.round(y / 2) * 2 - 20, 4, 6);
         }
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.bottle && this.camera.isVisible(this.bottle.x, this.bottle.y, 30)) {
+      this.camera.applyTransform(ctx);
+      const X = Math.round(this.bottle.x / 2) * 2;
+      const Y = Math.round(this.bottle.y / 2) * 2;
+      ctx.fillStyle = '#2a5a4a';
+      ctx.fillRect(X - 8, Y - 4, 14, 6);
+      ctx.fillStyle = '#5a9a7a';
+      ctx.fillRect(X - 8, Y - 4, 14, 2);
+      ctx.fillStyle = '#8a6a34';
+      ctx.fillRect(X + 6, Y - 4, 4, 4);
+      ctx.fillStyle = '#f0e8d0';
+      ctx.fillRect(X - 4, Y - 2, 6, 2);
+      if (Math.floor(this.runClock * 2) % 3 === 0) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(X - 6, Y - 6, 2, 2);
       }
       this.camera.restoreTransform(ctx);
     }
