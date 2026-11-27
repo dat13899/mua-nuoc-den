@@ -837,13 +837,15 @@ function drawGunFlat(g: Pix, type: string) {
   const BRASS = '#c89a3a';
   switch (type) {
     case 'PISTOL':
-      g.rect(4, 5, 4, 5, WOOD); // grip
-      g.px(4, 5, WOOD_L);
-      g.rect(5, 3, 11, 3, IRON); // slide
-      g.rect(5, 3, 11, 1, IRON_L);
-      g.px(15, 4, '#1a1a1e'); // muzzle
-      g.rect(8, 6, 3, 1, IRON); // trigger guard
-      g.px(13, 2, IRON_L);
+      // an old revolver, hand-sized: short barrel, a wooden grip, a glint on the cylinder
+      g.rect(5, 6, 2, 3, WOOD); // grip
+      g.px(5, 6, WOOD_L);
+      g.rect(6, 4, 3, 2, IRON); // cylinder
+      g.px(7, 4, IRON_L);
+      g.rect(9, 4, 4, 1, IRON); // barrel
+      g.rect(9, 4, 4, 1, IRON_L);
+      g.px(12, 5, IRON);
+      g.px(8, 6, IRON); // trigger
       break;
     case 'SHOTGUN':
       g.rect(0, 5, 8, 4, WOOD); // stock
