@@ -40,7 +40,7 @@ import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
 import { nextChapter, RiverMapId } from './delta_chapters';
-import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape, drawVillager } from './delta_render';
+import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape } from './delta_render';
 import { Atmosphere } from './atmosphere';
 import { Weather } from './weather';
 import { UltFx } from './ult_fx';
@@ -57,7 +57,7 @@ import { Narrator } from './narrator';
 import { TallGrass, type Clump } from './grass';
 import { HoMay } from './homay';
 import { renderBanyan, BANYAN_REACH, type Banyan } from './banyan';
-import { placeVillagers, updateVillagers, type Villager, type Door, type Job } from './villagers';
+import { placeVillagers, updateVillagers, drawPerson, type Villager, type Door, type Job } from './villagers';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, MARKET_GOODS, type MarketBoat } from './market';
@@ -3920,7 +3920,7 @@ export class Game {
   /** Villagers go about their day; at night the drowned batter the doors of houses with people inside */
   private updatePeople(dt: number) {
     if (!this.people.length) return;
-    updateVillagers(this.people, this.doors, dt, this.dayCycle.time01);
+    updateVillagers(this.people, this.doors, dt, this.dayCycle.time01, this.player.x, this.player.y, (v, text) => this.particles.spawnFloatingText(text, v.x, v.y - 60, '#f4ead0', 11));
     if (!this.dayCycle.isNight) return;
     this.doors.forEach((door, i) => {
       const inside = this.people.filter((v) => v.house === i && v.state === 'HOME');
@@ -7238,8 +7238,7 @@ export class Game {
           renderBanyan(ctx, item.ref as Banyan, this.runClock, this.dayCycle.isNight);
           break;
         case 31: {
-          const v = item.ref as Villager;
-          drawVillager(ctx, Math.round(v.x / 2) * 2, Math.round(v.y / 2) * 2, v.role, this.runClock + v.seed, true);
+          drawPerson(ctx, item.ref as Villager, this.runClock);
           break;
         }
         case 30:

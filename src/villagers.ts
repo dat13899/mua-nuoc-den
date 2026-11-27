@@ -1,8 +1,11 @@
 // Dân làng: the people who live in the village houses. By day they walk out to work (the rice fields,
 // the river bank, the square), at dusk they walk home, and at night they are shut in behind their
 // doors. The drowned batter at a door they find; if it breaks, someone is taken.
+// Each one has their own look and pace, works in bursts, wanders, stops to chat with a neighbour,
+// turns to look at you and sometimes greets you as you pass.
 
 export type Job = 'FARM' | 'FISH' | 'SQUARE';
+type Act = 'WALK' | 'WORK' | 'IDLE' | 'TALK' | 'WAVE';
 
 export interface Villager {
   x: number;
@@ -14,6 +17,34 @@ export interface Villager {
   role: string;
   state: 'OUT' | 'HOME' | 'TAKEN';
   seed: number;
+  /** what they are doing now and for how long more */
+  act: Act;
+  actT: number;
+  /** a nearby point they idly stroll to */
+  wx: number;
+  wy: number;
+  face: number;
+  walkT: number;
+  moving: boolean;
+  /** -1/0/1: head turned away, ahead, toward the viewer */
+  look: number;
+  lookT: number;
+  blinkT: number;
+  greetT: number;
+  speed: number;
+  look_: Look;
+}
+
+interface Look {
+  skin: string;
+  shirt: string;
+  shirtLit: string;
+  pants: string;
+  hat: 'NON' | 'KHAN_RAN' | 'KHAN_VAN' | 'NONE';
+  hair: string;
+  woman: boolean;
+  old: boolean;
+  tall: number;
 }
 
 export interface Door {
@@ -24,6 +55,49 @@ export interface Door {
 }
 
 const ROLE: Record<Job, string> = { FARM: 'HEALER', FISH: 'FISHER', SQUARE: 'LAMPWRIGHT' };
+const SHIRTS = [
+  ['#3a5a8a', '#5a7aaa'],
+  ['#7a4a8a', '#9a6aaa'],
+  ['#8a5a2a', '#aa7a3a'],
+  ['#2a2a2a', '#4a4a48'],
+  ['#e8e0d0', '#fff8ec'],
+  ['#4a7a4a', '#6a9a62'],
+  ['#9a3a32', '#ba5a48'],
+];
+const SKINS = ['#d8a878', '#c89060', '#b87c50', '#e0b088'];
+const GREET = [
+  'Chào con!',
+  'Nay nước ròng sớm ha.',
+  'Tối nay coi chừng nghen.',
+  'Ghé nhà uống miếng nước nè.',
+  'Cá lên nhiều lắm đó.',
+  'Trời nắng dữ thần.',
+  'Con chó nhà ai mà khôn quá.',
+  'Ráng giữ làng nghe con.',
+];
+
+function rand(seed: number, k: number) {
+  const s = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+function makeLook(seed: number): Look {
+  const woman = rand(seed, 1) < 0.5;
+  const old = rand(seed, 2) < 0.3;
+  const sh = SHIRTS[Math.floor(rand(seed, 3) * SHIRTS.length)];
+  const hats: Look['hat'][] = woman ? ['NON', 'KHAN_VAN', 'NONE', 'NON'] : ['NON', 'KHAN_RAN', 'NONE', 'NON'];
+  return {
+    skin: SKINS[Math.floor(rand(seed, 4) * SKINS.length)],
+    shirt: sh[0],
+    shirtLit: sh[1],
+    pants: rand(seed, 5) < 0.5 ? '#2a2420' : '#3a3438',
+    hat: hats[Math.floor(rand(seed, 6) * hats.length)],
+    hair: old ? '#a8a49c' : '#1a1210',
+    woman,
+    old,
+    tall: rand(seed, 7) < 0.35 ? 2 : 0,
+  };
+}
 
 export function placeVillagers(
   houses: { x: number; y: number; w: number; h: number }[],
@@ -36,31 +110,240 @@ export function placeVillagers(
     for (let k = 0; k < n && people.length < 24; k++) {
       const job: Job = (['FARM', 'FISH', 'SQUARE'] as Job[])[(i + k) % 3];
       const s = jobSpot(job, people.length);
-      people.push({ x: doors[i].x, y: doors[i].y, house: i, job, jx: s.x, jy: s.y, role: ROLE[job], state: 'OUT', seed: Math.random() * 100 });
+      const seed = Math.random() * 100;
+      people.push({
+        x: doors[i].x, y: doors[i].y, house: i, job, jx: s.x, jy: s.y, role: ROLE[job], state: 'OUT', seed,
+        act: 'WALK', actT: 0, wx: s.x, wy: s.y, face: 1, walkT: 0, moving: false, look: 0, lookT: 2, blinkT: 3, greetT: 0,
+        speed: 36 + rand(seed, 8) * 18, look_: makeLook(seed),
+      });
     }
   });
   return { people, doors };
 }
 
 /** Work hours are 0.08..0.46 of the day; the rest of the time they are home */
-export function updateVillagers(people: Villager[], doors: Door[], dt: number, t01: number) {
+export function updateVillagers(
+  people: Villager[],
+  doors: Door[],
+  dt: number,
+  t01: number,
+  px: number,
+  py: number,
+  say: (v: Villager, text: string) => void
+) {
   const working = t01 > 0.08 && t01 < 0.46;
   for (const v of people) {
     if (v.state === 'TAKEN') continue;
     const door = doors[v.house];
     if (v.state === 'HOME') {
-      if (working) v.state = 'OUT';
-      else continue;
+      if (working) {
+        v.state = 'OUT';
+        v.act = 'WALK';
+      } else continue;
     }
-    const tx = working ? v.jx + Math.sin(t01 * 200 + v.seed) * 10 : door.x;
-    const ty = working ? v.jy : door.y;
+    v.lookT -= dt;
+    v.blinkT -= dt;
+    v.greetT -= dt;
+    if (v.blinkT < -0.15) v.blinkT = 2 + Math.random() * 4;
+    if (v.lookT <= 0) {
+      v.lookT = 1.5 + Math.random() * 3;
+      v.look = Math.floor(Math.random() * 3) - 1;
+    }
+    let tx: number;
+    let ty: number;
+    if (!working) {
+      v.act = 'WALK';
+      tx = door.x;
+      ty = door.y;
+    } else if (v.act === 'WALK') {
+      tx = v.jx;
+      ty = v.jy;
+    } else {
+      tx = v.wx;
+      ty = v.wy;
+    }
     const dx = tx - v.x;
     const dy = ty - v.y;
     const d = Math.hypot(dx, dy);
-    if (d > 4) {
-      const sp = Math.min(d, 46 * dt);
-      v.x += (dx / d) * sp;
-      v.y += (dy / d) * sp;
-    } else if (!working) v.state = 'HOME';
+    const pd = Math.hypot(px - v.x, py - v.y);
+    v.moving = false;
+    if (d > 4 && v.act !== 'TALK' && v.act !== 'WAVE') {
+      // slow down near the target, and a little weave so nobody walks on rails
+      const sp = Math.min(d, v.speed * dt * (v.look_.old ? 0.8 : 1));
+      const weave = Math.sin(v.walkT * 0.7 + v.seed) * 0.25;
+      v.x += (dx / d) * sp - (dy / d) * sp * weave;
+      v.y += (dy / d) * sp + (dx / d) * sp * weave;
+      v.walkT += dt * v.speed * 0.16;
+      v.moving = true;
+      if (Math.abs(dx) > 2) v.face = dx > 0 ? 1 : -1;
+    } else if (!working) {
+      v.state = 'HOME';
+      continue;
+    } else if (v.act === 'WALK') {
+      v.act = 'WORK';
+      v.actT = 6 + Math.random() * 10;
+    }
+    if (!working) continue;
+    // someone you walk up to turns toward you, and now and then says something
+    if (pd < 80 && !v.moving) {
+      v.face = px > v.x ? 1 : -1;
+      v.look = 1;
+      if (v.greetT <= 0 && v.act !== 'TALK') {
+        v.greetT = 25 + Math.random() * 30;
+        v.act = 'WAVE';
+        v.actT = 1.6;
+        say(v, GREET[Math.floor(Math.random() * GREET.length)]);
+      }
+    }
+    if (v.act === 'WALK') continue;
+    v.actT -= dt;
+    if (v.actT > 0) continue;
+    // pick the next thing to do: back to work, a stroll, or a chat with whoever is near
+    const r = Math.random();
+    const mate = people.find((o) => o !== v && o.state === 'OUT' && !o.moving && o.act !== 'TALK' && Math.hypot(o.x - v.x, o.y - v.y) < 70);
+    if (mate && r < 0.35) {
+      v.act = mate.act = 'TALK';
+      v.actT = mate.actT = 4 + Math.random() * 5;
+      v.face = mate.x > v.x ? 1 : -1;
+      mate.face = -v.face;
+    } else if (r < 0.6) {
+      v.act = 'IDLE';
+      v.actT = 3 + Math.random() * 4;
+      const a = Math.random() * Math.PI * 2;
+      v.wx = v.jx + Math.cos(a) * 30;
+      v.wy = v.jy + Math.sin(a) * 20;
+    } else {
+      v.act = 'WORK';
+      v.actT = 6 + Math.random() * 10;
+      v.wx = v.jx;
+      v.wy = v.jy;
+    }
   }
+}
+
+/** A villager with their own look, walking, working at their trade, chatting or waving */
+export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: number) {
+  const x = Math.round(v.x / 2) * 2;
+  const y = Math.round(v.y / 2) * 2;
+  const f = v.face;
+  const L = v.look_;
+  // rects are given as if facing right; mirrored when facing left
+  const r = (c: string, rx: number, ry: number, w: number, h: number) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(f > 0 ? x + rx : x - rx - w, y + ry, w, h);
+  };
+  const out = '#14100c';
+  const t = time + v.seed;
+  const step = v.moving ? Math.floor(v.walkT) % 4 : 0;
+  const bob = v.moving && step % 2 === 1 ? -2 : 0;
+  const working = v.act === 'WORK' && !v.moving;
+  const bend = working && v.job === 'FARM' ? (Math.floor(t * 0.8) % 3 === 0 ? 0 : 6) : 0;
+  const stoop = L.old ? 2 : 0;
+  const top = -L.tall + bob + bend;
+  r('rgba(20, 14, 8, 0.4)', -10, -2, 20, 4);
+  // Legs: four-frame stride while walking, planted otherwise
+  const legA = step === 1 ? -3 : step === 3 ? 3 : 0;
+  r(out, -6 + Math.min(0, legA), -12, 12 + Math.abs(legA), 12);
+  r(L.pants, -4 + legA, -12, 4, 10);
+  r(L.pants, 2 - legA, -12, 4, 10);
+  r('#3a2a1a', -4 + legA, -2, 4, 2);
+  r('#3a2a1a', 2 - legA, -2, 4, 2);
+  // Body (áo bà ba) leaning forward a little when bent over or old
+  const lean = bend ? 4 : stoop;
+  r(out, -8 + lean, -26 + top, 16, 16 - bend / 2);
+  r(L.shirt, -6 + lean, -24 + top, 12, 14 - bend / 2);
+  r(L.shirtLit, -6 + lean, -24 + top, 4, 14 - bend / 2);
+  r('#1a1010', 2 + lean, -22 + top, 2, 8);
+  // Head
+  const hx = lean + (bend ? 2 : 0);
+  const hy = -34 + top;
+  r(out, -6 + hx, hy, 12, 10);
+  r(L.skin, -4 + hx, hy + 2, 8, 8);
+  // hair: a bun for the women, short for the men
+  r(L.hair, -4 + hx, hy + 2, 8, 2);
+  r(L.hair, -4 + hx, hy + 2, 2, 4);
+  if (L.woman) r(L.hair, -8 + hx, hy + 2, 4, 4);
+  // eyes look where the head is turned, and blink
+  const blink = v.blinkT < 0;
+  if (!blink) {
+    r('#1a1008', 2 + hx + (v.look === -1 ? -2 : 0), hy + 5, 2, 2);
+    if (v.look === 1) r('#1a1008', -2 + hx, hy + 5, 2, 2);
+  }
+  if (L.old) r('#a8a49c', 0 + hx, hy + 8, 4, 2);
+  // Headwear
+  if (L.hat === 'NON') {
+    r('#a88a52', -12 + hx, hy + 1, 24, 2);
+    r('#c9b27a', -10 + hx, hy - 1, 20, 2);
+    r('#e8d6a0', -6 + hx, hy - 3, 12, 2);
+    r('#e8d6a0', -2 + hx, hy - 5, 4, 2);
+  } else if (L.hat === 'KHAN_RAN') {
+    r('#2a2622', -6 + hx, hy - 1, 12, 4);
+    r('#e8e0d0', -4 + hx, hy - 1, 2, 2);
+    r('#e8e0d0', 2 + hx, hy + 1, 2, 2);
+    r('#2a2622', -8 + hx, hy + 1, 2, 4);
+  } else if (L.hat === 'KHAN_VAN') {
+    r('#3a2a3a', -6 + hx, hy - 1, 12, 4);
+    r('#5a4a5a', -6 + hx, hy - 1, 12, 2);
+  }
+  // Arms and what is in the hands
+  const armY = -24 + top;
+  if (v.moving) {
+    const sw = step === 1 ? 2 : step === 3 ? -2 : 0;
+    r(L.shirt, 4 + lean + sw, armY + 2, 4, 10);
+    r(L.skin, 4 + lean + sw, armY + 12, 4, 2);
+    if (v.job === 'FISH') {
+      // carrying the rod over the shoulder
+      for (let k = 0; k < 14; k++) r('#8a6a34', -2 - k * 2 + lean, armY - 2 - k, 2, 2);
+    }
+    return;
+  }
+  if (v.act === 'WAVE') {
+    const up = Math.floor(t * 6) % 2;
+    r(L.shirt, 6 + lean, armY - 10 + up * 2, 4, 12);
+    r(L.skin, 6 + lean + up * 2, armY - 14 + up * 2, 4, 4);
+    return;
+  }
+  if (v.act === 'TALK') {
+    // hands moving as they talk, and a little bubble of dots
+    const g = Math.floor(t * 3) % 3;
+    r(L.shirt, 6 + lean, armY + 2 - g * 2, 4, 8);
+    r(L.skin, 8 + lean + g, armY - g * 2, 4, 4);
+    if (Math.floor(t * 0.7 + v.seed) % 2 === 0) {
+      ctx.fillStyle = '#f4efe2';
+      ctx.fillRect(x - 6, y + hy - 16, 14, 8);
+      ctx.fillRect(x - 2, y + hy - 8, 2, 2);
+      ctx.fillStyle = '#3a3028';
+      for (let k = 0; k <= Math.floor(t * 2) % 3; k++) ctx.fillRect(x - 4 + k * 4, y + hy - 14, 2, 2);
+    }
+    return;
+  }
+  if (working && v.job === 'FARM') {
+    // planting rice: hand down to the water, seedlings in the other hand
+    r(L.shirt, 4 + lean, armY + 4, 4, 10);
+    r(L.skin, 6 + lean, armY + 14 + (bend ? 0 : -6), 4, 2);
+    r('#6aa040', 8 + lean, armY + 10 + (bend ? 2 : -6), 2, 6);
+    r('#8ac050', 10 + lean, armY + 8 + (bend ? 2 : -6), 2, 4);
+    return;
+  }
+  if (working && v.job === 'FISH') {
+    // holding a rod out over the water, the line twitching
+    r(L.shirt, 4 + lean, armY + 2, 6, 4);
+    r(L.skin, 10 + lean, armY + 2, 2, 2);
+    const tip = Math.sin(t * 2) > 0.85 ? 2 : 0;
+    for (let k = 0; k < 16; k++) r('#8a6a34', 12 + k * 2 + lean, armY - k + tip * (k / 16), 2, 2);
+    for (let k = 0; k < 10; k++) r('rgba(230, 230, 220, 0.7)', 44 + lean, armY - 16 + tip + k * 3, 1, 2);
+    r('#e04030', 44 + lean, armY + 14 + tip, 2, 2);
+    return;
+  }
+  if (working && v.job === 'SQUARE') {
+    // sweeping the square with a chổi
+    const s = Math.round(Math.sin(t * 4) * 3);
+    r(L.shirt, 4 + lean, armY + 2, 4, 8);
+    for (let k = 0; k < 10; k++) r('#8a6a34', 6 + lean + Math.round((s * k) / 10), armY + 6 + k * 2, 2, 2);
+    r('#c8a050', 2 + lean + s, armY + 26, 10, 4);
+    return;
+  }
+  // idle: arms at the sides, now and then hands behind the back
+  r(L.shirt, 4 + lean, armY + 2, 4, 10);
+  r(L.skin, 4 + lean, armY + 12, 4, 2);
 }
