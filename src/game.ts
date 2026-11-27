@@ -58,6 +58,7 @@ import { TallGrass, type Clump } from './grass';
 import { HoMay } from './homay';
 import { renderBanyan, BANYAN_REACH, type Banyan } from './banyan';
 import { Character, type Attr } from './character';
+import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
 import { placeVillagers, updateVillagers, drawPerson, type Villager, type Door, type Job } from './villagers';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
@@ -212,6 +213,11 @@ export class Game {
   private heat = 0;
   /** Sinh tồn vô tận: the Bến Đầu Nguồn chapter never ends, count the nights */
   endless = false;
+  /** Quái vật cổ tích: shots in flight (boulders, roots), tales already met this run, the flood Thủy Tinh raised */
+  private folkShots: { kind: 'ROCK' | 'ROOT'; sx: number; sy: number; x: number; y: number; t: number; T: number }[] = [];
+  private folkSeen: FolkId[] = [];
+  private folkFlood = 0;
+  private folkRootT = 0;
   /** Cấp độ & thuộc tính, only in endless */
   character: Character | null = null;
   /** Vòi rồng: a waterspout crossing the land in a big storm */
@@ -632,7 +638,9 @@ export class Game {
       this.nightNumber++;
       // mùa nước nổi: every night the flood season brings the river higher
       delta.floodBoost = Math.max(0, Math.min(this.endless ? 0.2 : 9, (this.nightNumber - 1) * 0.06) - (this.dikeNight === this.nightNumber ? 0.05 : 0));
-      this.spawner.nightBossPending = this.endless ? this.nightNumber % 5 === 0 : this.nightNumber === 3;
+      this.spawner.nightBossPending = this.endless ? this.nightNumber % 3 === 0 : this.nightNumber >= 2;
+      // the chapter's own boss keeps the last night; the others are folk-tale monsters
+      this.spawner.nightBossVariant = !this.endless && this.nightNumber >= 3 ? delta.layout.finalBoss : 'TYRANT';
       this.spawner.startNextWave();
       this.sound.playBossRoar();
       this.updateMusicState();
@@ -1166,6 +1174,10 @@ export class Game {
     this.difficulty = difficulty;
     this.endless = mapId === 'BEN_DAU_NGUON' && !!(document.getElementById('endlessToggle') as HTMLInputElement | null)?.checked;
     this.state = GameState.PLAYING;
+    this.folkShots = [];
+    this.folkSeen = [];
+    this.folkFlood = 0;
+    this.folkRootT = 0;
     this.character = this.endless ? new Character() : null;
     this.terrain.generateMap(mapId);
     // The world can change size between maps: rebuild everything that is laid out over it
@@ -1933,7 +1945,7 @@ export class Game {
     // Anh Tư Ghe grew up on the river: wading doesn't slow him
     else if (pDepth > 0 && this.player.operator.id === 'VANGUARD') this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.95);
     if (pDepth > 0 && !this.player.inSkiff && this.character?.attrs.SONG) this.player.speedMultiplier = Math.min(1, this.player.speedMultiplier * (1 + this.character.attrs.SONG * 0.05));
-    this.player.rooted = this.maDa > 0;
+    this.player.rooted = this.maDa > 0 || this.folkRootT > 0;
     // Wading through a flooded rice field: shin-deep mud slows you and soaks your feet
     if (!this.player.inSkiff && this.paddies.length) {
       const pd = paddyAt(this.paddies, this.player.x, this.player.y);
@@ -4786,6 +4798,270 @@ export class Game {
     ctx.globalAlpha = 1;
   }
 
+  /** Turn the night boss into a monster from a folk tale, and run its trick */
+  private updateFolk(dt: number) {
+    const delta = this.terrain.delta;
+    if (!delta) return;
+    const p = this.player;
+    this.folkRootT = Math.max(0, this.folkRootT - dt);
+    const z = this.getActiveBoss();
+    if (z && !z.folk && z.bossVariant === 'TYRANT') {
+      const left = FOLK_ORDER.filter((f) => !this.folkSeen.includes(f));
+      const id = (left.length ? left : FOLK_ORDER)[Math.floor(Math.random() * (left.length || FOLK_ORDER.length))];
+      this.folkSeen.push(id);
+      const def = FOLK[id];
+      z.folk = { id, t: 0, cd: 3, phase: id === 'NGU_TINH' ? 'UNDER' : 'GROUND', tx: z.x, ty: z.y, alt: 0 };
+      z.maxHealth = Math.round(z.maxHealth * def.hp);
+      z.health = z.maxHealth;
+      z.baseSpeed *= def.speed;
+      if (id === 'THUY_TINH') {
+        this.folkFlood = 0.1;
+        delta.floodBoost += 0.1;
+      }
+      this.sound.playBossRoar();
+      this.addShake(8, 0.8);
+      this.ui.showNoteCard(`${def.name} · truyện ${def.tale}`, `${def.story}\n\n${def.hint}`, true, this.folkSeen.length, FOLK_ORDER.length, 'Quái vật cổ tích');
+      this.ui.showEventBanner(`📜 ${def.name} trồi lên từ truyện ${def.tale}!`, 4500);
+    }
+    // the fox's false copies fade after a while
+    for (const d of this.zombies) if (d.decoy && !d.isDead && (d.decoyT -= dt) <= 0) d.isDead = true;
+    this.updateFolkShots(dt);
+    if (!z || !z.folk || z.decoy) return;
+    const s = z.folk;
+    s.t += dt;
+    s.cd -= dt;
+    const d = Math.hypot(p.x - z.x, p.y - z.y);
+    const hold = () => {
+      z.stunTimer = Math.max(z.stunTimer, 0.05);
+      z.bossState = 'CHASE';
+    };
+    z.untargetable = false;
+    z.dmgTakenMult = 1;
+    switch (s.id) {
+      case 'CHAN_TINH':
+        if (s.cd <= 0 && d < 620 && d > 90) {
+          s.cd = 4.2;
+          this.folkShots.push({ kind: 'ROCK', sx: z.x, sy: z.y - 100, x: p.x, y: p.y, t: 0, T: 1.1 });
+          this.particles.spawnFloatingText('Bẻ đá ném!', z.x, z.y - 130, '#e8c080', 12);
+        }
+        break;
+      case 'DAI_BANG':
+        if (s.phase === 'GROUND') {
+          s.alt = Math.max(0, s.alt - dt * 300);
+          if (s.cd <= 0) {
+            s.phase = 'AIR';
+            s.cd = 3;
+          }
+        } else if (s.phase === 'AIR') {
+          hold();
+          z.untargetable = true;
+          s.alt = Math.min(170, s.alt + dt * 220);
+          // circle above you
+          const a = s.t * 1.4;
+          z.x += (p.x + Math.cos(a) * 160 - z.x) * Math.min(1, dt * 1.5);
+          z.y += (p.y + Math.sin(a) * 90 - z.y) * Math.min(1, dt * 1.5);
+          if (s.cd <= 0) {
+            s.phase = 'DIVE';
+            s.tx = p.x;
+            s.ty = p.y;
+            s.cd = 0.8;
+            this.particles.spawnFloatingText('Nó lao xuống!', p.x, p.y - 60, '#ff8a6a', 12);
+          }
+        } else if (s.phase === 'DIVE') {
+          hold();
+          z.untargetable = s.alt > 40;
+          s.alt = Math.max(0, s.alt - dt * 260);
+          z.x += (s.tx - z.x) * Math.min(1, dt * 5);
+          z.y += (s.ty - z.y) * Math.min(1, dt * 5);
+          if (s.cd <= 0) {
+            s.phase = 'GROUND';
+            s.alt = 0;
+            s.cd = 3.5;
+            this.addShake(6, 0.4);
+            this.wildlife.splash(z.x, z.y, false);
+            if (Math.hypot(p.x - z.x, p.y - z.y) < 80 && !p.isDead && p.takeDamage(30)) this.lastHitBy = 'Đại Bàng Tinh';
+          }
+        }
+        break;
+      case 'THUY_TINH':
+        z.dmgTakenMult = delta.elevationAt(p.x, p.y) > 0.6 ? 1.5 : 1;
+        if (s.cd <= 0 && this.zombies.length < 160) {
+          s.cd = 7;
+          for (let m = 0; m < 3; m++) this.zombies.push(this.spawner.spawnMinionNear(z.x, z.y));
+          this.particles.spawnFloatingText('Gọi lính thủy!', z.x, z.y - 130, '#8ac8e0', 12);
+        }
+        break;
+      case 'HO_TINH':
+        if (s.cd <= 0 && d < 700) {
+          s.cd = 5.5;
+          // vanish and reappear beside you, leaving false copies around
+          for (let k = 0; k < 8; k++) {
+            const a = Math.random() * Math.PI * 2;
+            const nx = p.x + Math.cos(a) * 200;
+            const ny = p.y + Math.sin(a) * 140;
+            if (delta.depthAt(nx, ny) > 0.02) continue;
+            this.particles.spawnFloatingText('✦', z.x, z.y - 30, '#f0e0f0', 14);
+            z.x = nx;
+            z.y = ny;
+            break;
+          }
+          const copies = this.zombies.filter((q) => q.decoy && !q.isDead).length;
+          for (let k = 0; k < Math.min(2, 4 - copies); k++) {
+            const a = Math.random() * Math.PI * 2;
+            const c = new Zombie(this.spawner.nextZombieId++, p.x + Math.cos(a) * 220, p.y + Math.sin(a) * 160, ZombieType.RUNNER, 0.05);
+            c.folk = { ...s };
+            c.decoy = true;
+            c.decoyT = 10;
+            this.zombies.push(c);
+          }
+        }
+        if (Math.floor(s.t * 1.2) !== Math.floor((s.t - dt) * 1.2) && Math.hypot(this.dog.x - z.x, this.dog.y - z.y) < 600) {
+          this.particles.spawnFloatingText('Gâu! (con này thiệt nè)', z.x, z.y - 70, '#f0d8a0', 10);
+        }
+        break;
+      case 'NGU_TINH': {
+        // find the water nearest you
+        let wx = 0;
+        let wy = 0;
+        let best = Infinity;
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2;
+          for (let r = 30; r <= 240; r += 30) {
+            const x = p.x + Math.cos(a) * r;
+            const y = p.y + Math.sin(a) * r;
+            if (delta.depthAt(x, y) > 0.08) {
+              if (r < best) {
+                best = r;
+                wx = x;
+                wy = y;
+              }
+              break;
+            }
+          }
+        }
+        if (s.phase === 'UNDER') {
+          hold();
+          z.untargetable = true;
+          if (best < Infinity) {
+            const dx = wx - z.x;
+            const dy = wy - z.y;
+            const dd = Math.hypot(dx, dy);
+            if (dd > 6) {
+              z.x += (dx / dd) * Math.min(dd, 240 * dt);
+              z.y += (dy / dd) * Math.min(dd, 240 * dt);
+              z.angle = Math.atan2(dy, dx);
+            }
+            if (dd < 30 && best < 160 && s.cd <= 0) {
+              s.phase = 'UP';
+              s.cd = 4;
+              this.wildlife.splash(z.x, z.y, true);
+              this.addShake(5, 0.4);
+            }
+          } else if (s.cd <= -6) {
+            // you went far from any water: it drags itself onto the land
+            s.phase = 'UP';
+            s.cd = 999;
+          }
+        } else {
+          z.speedMultiplier = delta.depthAt(z.x, z.y) > 0.02 ? 1.2 : 0.55;
+          if (s.cd <= 0 && delta.depthAt(z.x, z.y) > 0.05) {
+            s.phase = 'UNDER';
+            s.cd = 2.5;
+          } else if (s.cd > 100 && best < 160) s.cd = 3;
+        }
+        break;
+      }
+      case 'MOC_TINH':
+        z.dmgTakenMult = z.isBurning ? 2 : 1;
+        if (s.cd <= 0 && d < 600) {
+          s.cd = 3.8;
+          this.folkShots.push({ kind: 'ROOT', sx: p.x, sy: p.y, x: p.x, y: p.y, t: 0, T: 1.0 });
+        }
+        break;
+      case 'ONG_BA_MUOI': {
+        const lit = this.lightPoints.some((l) => Math.hypot(l.x - p.x, l.y - p.y) < 220) || this.torches.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 220) || this.jarT > 0;
+        z.dmgTakenMult = lit ? 1.4 : 1;
+        if (z.bossState === 'TELEGRAPH') {
+          if (lit) {
+            z.bossState = 'CHASE';
+            z.bossStateTimer = 2;
+            this.particles.spawnFloatingText('Cọp chùn bước trước ánh lửa', z.x, z.y - 80, '#f0c080', 11);
+          } else if (z.bossStateTimer > 0.5) z.bossStateTimer = 0.5;
+        }
+        if (s.cd <= 0 && d < 500) {
+          s.cd = 9;
+          this.fear = Math.min(100, this.fear + 15);
+          this.addShake(6, 0.6);
+          this.sound.playBossRoar();
+          this.particles.spawnFloatingText('GẦMMMM!', z.x, z.y - 80, '#ff9a5a', 14);
+        }
+        break;
+      }
+    }
+  }
+
+  private updateFolkShots(dt: number) {
+    const p = this.player;
+    for (const s of this.folkShots) {
+      s.t += dt;
+      if (s.t < s.T) continue;
+      const R = s.kind === 'ROCK' ? 64 : 52;
+      if (s.kind === 'ROCK') {
+        this.addShake(5, 0.35);
+        this.particles.spawnFloatingText('RẦM', s.x, s.y - 20, '#c8b090', 11);
+      }
+      if (Math.hypot(p.x - s.x, p.y - s.y) < R && !p.isDead) {
+        if (p.takeDamage(s.kind === 'ROCK' ? 26 : 12)) this.lastHitBy = s.kind === 'ROCK' ? 'Chằn Tinh' : 'Mộc Tinh';
+        if (s.kind === 'ROOT') this.folkRootT = 1.3;
+      }
+      for (const z of this.zombieGrid.queryInto(s.x, s.y, R, this.scratchTrap)) {
+        if (z.isDead || z.type === ZombieType.BOSS) continue;
+        if (s.kind === 'ROCK') {
+          z.takeDamage(60, Math.atan2(z.y - s.y, z.x - s.x), 200);
+          if (z.isDead) this.onZombieKilled(z);
+        } else z.applyStun(2);
+      }
+    }
+    this.folkShots = this.folkShots.filter((s) => s.t < s.T + (s.kind === 'ROOT' ? 0.8 : 0));
+  }
+
+  private renderFolkShots(ctx: CanvasRenderingContext2D) {
+    const snap = (q: number) => Math.round(q / 2) * 2;
+    for (const s of this.folkShots) {
+      const k = Math.min(1, s.t / s.T);
+      // where it will land: a ring that closes in
+      if (k < 1) {
+        const rr = (s.kind === 'ROCK' ? 64 : 52) * (1.3 - k * 0.3);
+        ctx.fillStyle = s.kind === 'ROCK' ? 'rgba(200, 80, 50, 0.22)' : 'rgba(120, 200, 80, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(s.x, s.y, rr, rr * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (s.kind === 'ROCK' && k < 1) {
+        const x = s.sx + (s.x - s.sx) * k;
+        const y = s.sy + (s.y - s.sy) * k - Math.sin(k * Math.PI) * 160;
+        ctx.fillStyle = '#3a3028';
+        ctx.fillRect(snap(x - 14), snap(y - 14), 28, 28);
+        ctx.fillStyle = '#7a6a58';
+        ctx.fillRect(snap(x - 12), snap(y - 12), 22, 22);
+        ctx.fillStyle = '#9a8a72';
+        ctx.fillRect(snap(x - 12), snap(y - 12), 8, 8);
+      } else if (s.kind === 'ROOT' && k >= 1) {
+        // roots burst out of the ground
+        const up = Math.min(1, (s.t - s.T) * 6);
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * Math.PI * 2;
+          const x = snap(s.x + Math.cos(a) * 30);
+          const y = snap(s.y + Math.sin(a) * 15);
+          ctx.fillStyle = '#3a2818';
+          ctx.fillRect(x - 3, y - Math.round(40 * up), 6, Math.round(40 * up));
+          ctx.fillStyle = '#5a4028';
+          ctx.fillRect(x - 3, y - Math.round(40 * up), 2, Math.round(40 * up));
+        }
+      }
+    }
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -5071,7 +5347,7 @@ export class Game {
       // A held or tangled drowned can't dodge the blade
       const helpless = z.stunTimer > 0 || z.trapSlow > 0 || [...this.nomHeld.values()].includes(z);
       const op = p.operator.id;
-      z.takeDamage(Math.round((helpless ? 90 : 45) * (op === 'PHANTOM' ? 1.5 : 1) * (this.character ? 1 + this.character.attrs.MANH * 0.1 : 1)), Math.atan2(dy, dx), 140);
+      z.takeDamage(Math.round((helpless ? 90 : 45) * (op === 'PHANTOM' ? 1.5 : 1) * (z.folk?.id === 'CHAN_TINH' ? 2 : 1) * (this.character ? 1 + this.character.attrs.MANH * 0.1 : 1)), Math.atan2(dy, dx), 140);
       // Cô Ba Lửa's blade is smeared with burning oil
       if (op === 'PYRO' && !z.isDead) {
         z.isBurning = true;
@@ -5288,6 +5564,7 @@ export class Game {
     this.updateTorches(dt);
     this.updatePeople(dt);
     this.updateSpout(dt);
+    this.updateFolk(dt);
     this.updateKids(dt);
     if (this.councilPending > 0) {
       this.councilPending -= dt;
@@ -6529,7 +6806,7 @@ export class Game {
 
       const zombieHits: { z: Zombie; t: number; x: number; y: number }[] = [];
       for (const z of potentialZombies) {
-        if (z.isDead || b.hitZombieIds.has(z.id)) continue;
+        if (z.isDead || z.untargetable || b.hitZombieIds.has(z.id)) continue;
         // Body capsule: the feet circle plus one a little "behind" it on the ground, matching the
         // tall sprite the cursor actually points at (see AIM_HEIGHT)
         const r = z.radius + b.radius;
@@ -6737,6 +7014,16 @@ export class Game {
   }
 
   private onZombieKilled(z: Zombie, fromBarrel: boolean = false) {
+    if (z.folk && !z.decoy) {
+      const def = FOLK[z.folk.id];
+      this.ui.showEventBanner(`📜 ${def.moral}`, 6000);
+      for (const d of this.zombies) if (d.decoy) d.isDead = true;
+      if (this.folkFlood && this.terrain.delta) {
+        this.terrain.delta.floodBoost = Math.max(0, this.terrain.delta.floodBoost - this.folkFlood);
+        this.folkFlood = 0;
+      }
+      this.folkShots = [];
+    }
     this.totalKills++;
     if (this.character) this.gainXp(Math.max(2, z.config.cashValue * 0.6));
     if (this.terrain.delta && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 80) this.player.grime.blood = Math.min(1, this.player.grime.blood + 0.04);
@@ -7558,6 +7845,11 @@ export class Game {
     if (this.torches.length) {
       this.camera.applyTransform(ctx);
       this.renderTorches(ctx);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.folkShots.length) {
+      this.camera.applyTransform(ctx);
+      this.renderFolkShots(ctx);
       this.camera.restoreTransform(ctx);
     }
     if (this.spout) {

@@ -1,3 +1,4 @@
+import { FOLK, renderFolkBoss, type FolkState } from './folk_bosses';
 import { ZombieConfig, ZombieType, EliteAffix, BossVariant, AdaptKind } from './types';
 import { GameAssets } from './assets';
 import { renderWadeOverlay } from './delta_render';
@@ -179,6 +180,14 @@ export class Zombie {
   summonCooldown: number = 5.5;
 
   bossState: 'CHASE' | 'TELEGRAPH' | 'CHARGE' = 'CHASE';
+  /** A folk-tale boss (or one of the fox's false copies): Game runs its trick, it draws itself */
+  folk: FolkState | null = null;
+  decoy = false;
+  decoyT = 0;
+  /** Bullets pass it (in the air, under water) */
+  untargetable = false;
+  /** Damage taken multiplier, set each frame for a folk boss's weakness */
+  dmgTakenMult = 1;
   bossStateTimer: number = 3.2;
   bossChargeDir: { x: number; y: number } = { x: 1, y: 0 };
 
@@ -220,6 +229,7 @@ export class Zombie {
   }
 
   getDisplayName(): string {
+    if (this.folk) return FOLK[this.folk.id].name;
     if (this.type === ZombieType.BOSS) {
       return this.bossVariant === 'OVERLORD' ? 'MẸ NƯỚC ĐEN' : 'THỦY QUÁI';
     }
@@ -417,6 +427,8 @@ export class Zombie {
   takeDamage(amount: number, hitAngle?: number, knockbackForce: number = 0): boolean {
     if (this.isDead) return false;
 
+    if (this.untargetable) return false;
+    amount *= this.dmgTakenMult;
     const dmg = this.affix === 'ARMORED' ? Math.max(1, Math.round(amount * 0.78)) : amount;
     this.health -= dmg;
     this.hurtFlashTimer = 0.1;
@@ -558,6 +570,18 @@ export class Zombie {
     showExecuteReticle: boolean = false
   ) {
     if (this.isDead) return;
+    if (this.folk) {
+      if (this.bossState === 'TELEGRAPH') {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.angle);
+        ctx.fillStyle = `rgba(217, 74, 56, ${0.25 + 0.2 * Math.sin(this.bossStateTimer * 24)})`;
+        ctx.fillRect(0, -this.radius, 340, this.radius * 2);
+        ctx.restore();
+      }
+      renderFolkBoss(ctx, this.x, this.y, this.folk, Math.cos(this.angle) < 0 ? -1 : 1, this.hurtFlashTimer > 0, this.bossState === 'CHARGE', this.animClock, this.decoy);
+      return;
+    }
 
     if (this.tendrilChain) {
       this.tendrilChain.renderRibbon(
