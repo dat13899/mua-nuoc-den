@@ -269,6 +269,8 @@ export class Game {
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
   private mynaCd = 0;
+  /** Ốc bươu vàng: golden apple snails creeping on the paddy dikes each morning; pick them off for the duck farmers */
+  private snails: { x: number; y: number; vx: number }[] = [];
   /** Lò than: a mud charcoal kiln; load 2 bamboo by day, rake out fuel (1 oil) at dawn */
   private kiln: { x: number; y: number; loaded: boolean } | null = null;
   /** Mộ gió: a wooden marker for each villager the drowned took; incense there calms the coming night */
@@ -940,6 +942,17 @@ export class Game {
       if (this.weather.gust) this.particles.spawnFloatingText('Gió chướng thổi lồng lộng: trưa mát, mà lửa bén là cháy lan dữ lắm', this.player.x, this.player.y - 70, '#d0e8f0', 12);
     }
     if (crossed(0.5)) this.weather.gust = 0;
+    if (crossed(0.08)) {
+      this.snails = [];
+      for (const pd of this.paddies) {
+        if (pd.burnt) continue;
+        for (let k = 0; k < 3; k++) {
+          const top = Math.random() < 0.5;
+          this.snails.push({ x: pd.x + Math.random() * pd.w, y: top ? pd.y - 4 : pd.y + pd.h + 4, vx: (Math.random() - 0.5) * 6 });
+        }
+      }
+    }
+    if (crossed(0.5)) this.snails = [];
     if (crossed(0.1) && Math.random() < 0.4) {
       for (let k = 0; k < 200; k++) {
         const a = Math.random() * Math.PI * 2;
@@ -1935,6 +1948,7 @@ export class Game {
     this.dienDien = [];
     this.graves = [];
     this.kiln = null;
+    this.snails = [];
     this.sty = null;
     this.hammock = null;
     this.haystacks = [];
@@ -9308,6 +9322,16 @@ ${this.runSummary()}`,
     }
     // rắn nước: wading through a hyacinth raft can stir up a snake
     this.snakeCd = Math.max(0, this.snakeCd - dt);
+    for (let i = this.snails.length - 1; i >= 0; i--) {
+      const sn = this.snails[i];
+      sn.x += sn.vx * dt;
+      if (!this.player.isDead && Math.hypot(sn.x - this.player.x, sn.y - this.player.y) < 22) {
+        this.snails.splice(i, 1);
+        this.player.cash += 2;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(this.snails.length ? 'Lượm con ốc bươu vàng +$2' : 'Bờ ruộng sạch ốc! Bán cho trại vịt +$2', sn.x, sn.y - 24, '#f0c860', 10);
+      }
+    }
     // the caged myna in the square squawks when a drowned creeps up on the village
     this.mynaCd = Math.max(0, this.mynaCd - dt);
     if (this.kit.has('SAO') && this.mynaCd <= 0 && this.dayCycle.isNight && this.terrain.delta) {
@@ -11875,6 +11899,24 @@ ${this.runSummary()}`,
         ctx.fillRect(X + 4, Y - 44 + bob - fl, 6, 8);
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.snails.length) {
+      this.camera.applyTransform(ctx);
+      for (const sn of this.snails) {
+        if (!this.camera.isVisible(sn.x, sn.y, 20)) continue;
+        const x = Math.round(sn.x / 2) * 2;
+        const y = Math.round(sn.y / 2) * 2;
+        const f = sn.vx >= 0 ? 1 : -1;
+        ctx.fillStyle = '#3a2a14';
+        ctx.fillRect(x - 4, y - 6, 8, 6);
+        ctx.fillStyle = '#c8a040';
+        ctx.fillRect(x - 4, y - 6, 6, 4);
+        ctx.fillStyle = '#e8d070';
+        ctx.fillRect(x - 2, y - 6, 2, 2);
+        ctx.fillStyle = '#8a7050';
+        ctx.fillRect(f > 0 ? x + 4 : x - 6, y - 2, 2, 2);
       }
       this.camera.restoreTransform(ctx);
     }
