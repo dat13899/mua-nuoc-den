@@ -207,6 +207,9 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Bến đò âm phủ: seconds left of the ferry scene after you fall; good deeds pay the fare */
+  private ferryT = 0;
+  private deeds = 0;
   /** Gian bếp: what you have brought home to cook */
   private pantry = { CA: 0, GAO: 0, TRUNG: 0 };
   /** Chim báo bão: storks hurrying home across the sky before a storm */
@@ -653,6 +656,8 @@ export class Game {
     this.tallGrass = null;
     this.heat = 0;
     this.maNang = null;
+    this.ferryT = 0;
+    this.deeds = 0;
     this.pantry = { CA: 0, GAO: 0, TRUNG: 0 };
     this.storks = [];
     this.people = [];
@@ -1492,15 +1497,31 @@ export class Game {
    * Bến Đầu Nguồn: death is not a wipe. The villagers drag you back at dawn; you keep the world
    * and your discoveries but take a scar (-max HP) and lose half your cash. The third fall is final.
    */
+  /** What you did for others this run: rescued people, lanterns lit, favours done, strangers taken in */
+  private fareWorth(): number {
+    const d = this.terrain.delta;
+    const rescued = d ? d.pois.filter((p) => p.kind === 'SURVIVOR' && p.done).length : 0;
+    const lit = d ? d.builtLanterns.length : 0;
+    return rescued * 2 + lit + this.deeds;
+  }
+
   private reviveAtDawn() {
-    this.narrator.say('REVIVE', true);
-    this.scars++;
     const p = this.player;
+    const need = 4 + this.scars * 3;
+    const paid = this.fareWorth() >= need;
+    this.narrator.say('REVIVE', true);
     p.isDead = false;
-    p.maxHealth = Math.max(40, p.maxHealth - 15);
+    let lost = 0;
+    if (paid) {
+      // the ferryman takes your good deeds as the fare and rows you back whole
+      this.deeds = Math.max(0, this.deeds - need);
+    } else {
+      this.scars++;
+      p.maxHealth = Math.max(40, p.maxHealth - 15);
+      lost = Math.floor(p.cash / 2);
+      p.cash -= lost;
+    }
     p.health = p.maxHealth;
-    const lost = Math.floor(p.cash / 2);
-    p.cash -= lost;
     // The villagers burn lantern oil to find you: up to two lit lanterns go dark
     const doused = this.terrain.delta ? this.terrain.delta.builtLanterns.slice(0, 2) : [];
     for (const l of doused) l.done = false;
@@ -1519,8 +1540,8 @@ export class Game {
     this.combo = 1;
     this.updateMusicState();
     this.ui.showNoteCard(
-      `Vết sẹo ${this.scars}/2 — bạn ngã xuống vì ${this.lastHitBy}`,
-      `Dân làng kéo bạn về bến lúc rạng sáng. Mất $${lost}, 15 máu tối đa${doused.length ? ` và ${doused.length} đèn lồng đã tắt` : ''}. ${
+      paid ? `Ông lái đò nhận tiền đò — bạn ngã xuống vì ${this.lastHitBy}` : `Vết sẹo ${this.scars}/2 — bạn ngã xuống vì ${this.lastHitBy}`,
+      paid ? `Bao nhiêu việc tốt bạn làm cho xóm đủ trả tiền đò. Ông chèo bạn ngược về bến lúc rạng sáng, lành lặn như cũ${doused.length ? `, chỉ ${doused.length} đèn lồng đã tắt` : ''}.` : `Không đủ tiền đò (cần ${need} việc tốt). Dân làng kéo bạn về bến lúc rạng sáng. Mất $${lost}, 15 máu tối đa${doused.length ? ` và ${doused.length} đèn lồng đã tắt` : ''}. ${
         this.scars >= 2 ? 'Lần ngã tới sẽ không ai cứu nổi nữa.' : 'Đêm nay nhớ thắp đèn, đứng gần chỗ sáng.'
       }`,
       false,
@@ -1532,7 +1553,19 @@ export class Game {
 
   private updatePlaying(dt: number) {
     if (this.player.isDead && this.terrain.delta && this.scars < 2) {
-      this.reviveAtDawn();
+      if (this.ferryT <= 0) {
+        this.ferryT = 6.5;
+        this.input.clearAll();
+        this.narrator.say('FERRY', true);
+      }
+      this.ferryT -= dt;
+      this.narrator.update(dt);
+      const syl = this.narrator.takeSyllable();
+      if (syl) this.sound.playVoice(syl);
+      if (this.ferryT <= 0) {
+        this.ferryT = 0;
+        this.reviveAtDawn();
+      }
       return;
     }
     if (this.player.isDead) {
@@ -3827,6 +3860,56 @@ export class Game {
     return true;
   }
 
+  /** Bến đò âm phủ: grey mist, a still black river, the ferryman poling his boat, drifting lotus lights */
+  private renderFerry(ctx: CanvasRenderingContext2D, W: number, H: number) {
+    const k = Math.min(1, (6.5 - this.ferryT) / 1.2);
+    ctx.globalAlpha = k;
+    ctx.fillStyle = '#2a2e34';
+    ctx.fillRect(0, 0, W, H);
+    for (let y = 0; y < H; y += 2) {
+      const m = 0.5 + 0.5 * Math.sin(y * 0.07 + this.runClock * 0.6);
+      ctx.fillStyle = `rgba(190, 196, 204, ${(0.05 + 0.08 * m).toFixed(3)})`;
+      ctx.fillRect(0, y, W, 2);
+    }
+    const ry = Math.round(H * 0.58);
+    ctx.fillStyle = '#12161c';
+    ctx.fillRect(0, ry, W, H - ry);
+    for (let i = 0; i < 40; i++) {
+      ctx.fillStyle = 'rgba(160, 176, 196, 0.25)';
+      ctx.fillRect(((i * 53 + this.runClock * 12) % W) | 0, ry + 6 + ((i * 17) % (H - ry - 10)), 6, 1);
+    }
+    // the boat drifts in from the left
+    const bx = Math.round(W * 0.2 + (6.5 - this.ferryT) * 14);
+    const by = ry + 10 + Math.round(Math.sin(this.runClock * 1.5) * 1);
+    ctx.fillStyle = '#3a2a1c';
+    ctx.fillRect(bx - 30, by, 60, 6);
+    ctx.fillRect(bx - 34, by - 2, 6, 4);
+    ctx.fillRect(bx + 28, by - 2, 6, 4);
+    // the ferryman: nón lá, dark robe, a long pole into the water
+    ctx.fillStyle = '#1a1a20';
+    ctx.fillRect(bx + 10, by - 18, 6, 18);
+    ctx.fillStyle = '#c8b480';
+    ctx.fillRect(bx + 6, by - 22, 14, 3);
+    ctx.fillRect(bx + 9, by - 24, 8, 2);
+    ctx.fillStyle = '#5a4a32';
+    for (let t = 0; t < 26; t++) ctx.fillRect(bx + 22 + Math.round(t * 0.4), by - 22 + t * 2, 1, 2);
+    // you, sitting in the bow
+    ctx.fillStyle = '#3a5a8a';
+    ctx.fillRect(bx - 16, by - 10, 6, 10);
+    ctx.fillStyle = '#d8c890';
+    ctx.fillRect(bx - 18, by - 13, 10, 3);
+    // lotus lanterns drifting past
+    for (let i = 0; i < 6; i++) {
+      const lx = Math.round((W * 0.9 - i * 70 - (6.5 - this.ferryT) * 10 + W) % W);
+      const ly = ry + 20 + ((i * 13) % 30);
+      ctx.fillStyle = '#e8a0b0';
+      ctx.fillRect(lx - 3, ly, 6, 2);
+      ctx.fillStyle = '#ffd27a';
+      ctx.fillRect(lx - 1, ly - 2, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -4008,6 +4091,7 @@ export class Game {
       p.health = Math.min(p.maxHealth, p.health + 20);
       this.fear = Math.max(0, this.fear - 25);
       this.particles.spawnFloatingText('Người thật! Họ dúi cho mình ít tiền, cảm ơn rối rít (+$40)', s.x, s.y - 50, '#9fe8a8', 12);
+      this.deeds++;
       this.bumpRequest('STRANGER');
       if (Math.random() < 0.5) this.giveCharm('Khách lạ để lại');
       else this.giveAttachment('Khách lạ tặng');
@@ -4083,6 +4167,7 @@ export class Game {
       r.progress = Math.min(r.goal, r.progress + n);
       if (r.progress < r.goal) continue;
       r.done = true;
+      this.deeds++;
       this.player.cash += r.reward.cash;
       if (r.reward.res) this.village.res[r.reward.res] += r.reward.resN ?? 1;
       this.sound.playAchievement();
@@ -6639,6 +6724,7 @@ export class Game {
       if (this.input.hasMouseMoved) this.renderCrosshair(ctx, virtW, virtH);
     }
 
+    if (this.ferryT > 0) this.renderFerry(ctx, virtW, virtH);
     this.renderTextOverlay();
 
     if (useGl) {
@@ -6683,6 +6769,12 @@ export class Game {
   private renderVillageHud(o: TextOverlay) {
     const v = this.village;
     const H = this.viewHeight;
+    if (this.ferryT > 0) {
+      const need = 4 + this.scars * 3;
+      const have = this.fareWorth();
+      o.text('BẾN ĐÒ ÂM PHỦ', this.viewWidth / 2, Math.round(o.unit * 40), '#d8dce4', 12);
+      o.text(`Tiền đò: ${have}/${need} việc tốt${have >= need ? ' · đủ, ông lái đò chèo bạn về' : ' · không đủ, về thì mang sẹo'}`, this.viewWidth / 2, Math.round(o.unit * 54), have >= need ? '#9fe8a8' : '#f0a0a0', 7);
+    }
     const say = this.narrator.current();
     if (say) {
       const y = H - Math.round(o.unit * 56);
