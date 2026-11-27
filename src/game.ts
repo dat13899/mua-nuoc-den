@@ -4135,6 +4135,12 @@ ${this.runSummary()}`,
       this.particles.spawnFloatingText('Bắt được hũ đom đóm: sáng, đỡ sợ, mà hết núp được', p.x, p.y - 60, '#d8f08a', 11);
       return true;
     }
+    // Night mud flat: smear yourself in mud; standing still you pass for a lump of the bank
+    if (this.dayCycle.isNight && p.grime.mud < 0.95 && this.terrain.delta.depthAt(p.x, p.y) === 0 && this.terrain.delta.elevationAt(p.x, p.y) < 0.56) {
+      p.grime.mud = 1;
+      this.particles.spawnFloatingText('Trát bùn kín người: đứng im là tụi nó tưởng cục đất', p.x, p.y - 60, '#b8a070', 11);
+      return true;
+    }
     if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 56) {
       this.fear = Math.max(0, this.fear - 30);
       if (this.dog.petToday && !this.dog.fedToday && this.pantry.CA > 0) {
@@ -9055,7 +9061,9 @@ ${this.runSummary()}`,
       p.operator.id === 'PHANTOM' ||
       (!!d && d.palms.some((t) => t.kind !== 'PALM' && Math.abs(t.x - p.x) < 34 && Math.abs(t.y - p.y) < 24)) ||
       !!this.tallGrass?.coverAt(p.x, p.y, (x, y) => this.grassBurnt(x, y)) ||
-      this.haystacks.some((h) => Math.abs(h.x - p.x) < 26 && Math.abs(h.y - p.y) < 18);
+      this.haystacks.some((h) => Math.abs(h.x - p.x) < 26 && Math.abs(h.y - p.y) < 18) ||
+      // caked in mud from head to toe and standing stock still, you pass for a lump of the bank
+      (p.grime.mud > 0.7 && !p.isMoving && !!d && d.elevationAt(p.x, p.y) < 0.6);
     const wasHidden = this.hidden;
     this.hidden = night && cover && !lit && this.nightEvent !== 'TRANG_RAM' && !this.player.attachments.has('LAMP') && this.noiseT <= 0 && !p.isDead;
     if (!this.hidden) {
