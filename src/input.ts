@@ -25,6 +25,7 @@ export class InputManager {
   private buildToggleRequested: boolean = false;
   private drinkRequested: boolean = false;
   private hookRequested: boolean = false;
+  private torchRequested: boolean = false;
   private clickRequested: boolean = false;
 
   private canvas: HTMLCanvasElement;
@@ -78,6 +79,7 @@ export class InputManager {
       else if (code === 'KeyC') this.buildToggleRequested = true;
       else if (code === 'KeyX') this.drinkRequested = true;
       else if (code === 'KeyZ') this.hookRequested = true;
+      else if (code === 'KeyU') this.torchRequested = true;
       else if (code === 'Enter') this.skipIntermissionRequested = true;
       else if (code === 'Escape' || code === 'KeyP') {
         e.preventDefault();
@@ -155,12 +157,19 @@ export class InputManager {
     this.buildToggleRequested = false;
     this.drinkRequested = false;
     this.hookRequested = false;
+    this.torchRequested = false;
     this.clickRequested = false;
   }
 
   consumeBuildToggle(): boolean {
     const v = this.buildToggleRequested;
     this.buildToggleRequested = false;
+    return v;
+  }
+
+  consumeTorch(): boolean {
+    const v = this.torchRequested;
+    this.torchRequested = false;
     return v;
   }
 

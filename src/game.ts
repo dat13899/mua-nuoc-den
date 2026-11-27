@@ -199,6 +199,8 @@ export class Game {
   private maLai: MaLai[] = [];
   /** Will-o'-the-wisps: follow one at night to treasure, or to an ambush */
   private maTroi: MaTroi[] = [];
+  /** Thrown bamboo torches: fly in an arc, then burn where they land as a light (and a lure) */
+  private torches: { x: number; y: number; sx: number; sy: number; tx: number; ty: number; t: number; life: number; landed: boolean }[] = [];
   /** Soft-drawn rain puddles (their cells live in the chemistry grid) */
   private puddles: { x: number; y: number; r: number; life: number; max: number; seed: number }[] = [];
   /**
@@ -432,7 +434,7 @@ export class Game {
 
   private rebuildLightPoints() {
     this.lanternLights = this.terrain.delta
-      ? [...this.terrain.delta.builtLanterns.map((p) => ({ x: p.x + 8, y: p.y - 30 })), ...this.village.lampLights(), ...this.fireflyLights, ...this.drifts.filter((d) => d.kind === 'LANTERN').map((d) => ({ x: d.x, y: d.y - 16 }))]
+      ? [...this.terrain.delta.builtLanterns.map((p) => ({ x: p.x + 8, y: p.y - 30 })), ...this.village.lampLights(), ...this.fireflyLights, ...this.drifts.filter((d) => d.kind === 'LANTERN').map((d) => ({ x: d.x, y: d.y - 16 })), ...this.torches.filter((t) => t.landed).map((t) => ({ x: t.x, y: t.y - 14 }))]
       : [];
     this.lightPoints = [...this.parallax.campfires, ...this.lanternLights];
     this.windowLights = this.terrain.delta
@@ -610,6 +612,7 @@ export class Game {
       this.market = [];
     this.maLai = [];
     this.maTroi = [];
+    this.torches = [];
     this.ducks = [];
     this.pen = null;
     this.requests = [];
@@ -1805,6 +1808,7 @@ export class Game {
     if (!this.terrain.delta) this.village.buildMode = false;
     if (this.input.consumeDrink()) this.tryDrinkCoconut();
     if (this.input.consumeHook()) this.throwHook();
+    if (this.input.consumeTorch() && this.terrain.delta) this.throwTorch();
     const clicked = this.input.consumeClick();
     if (this.input.consumeUltimate()) this.tryUseUltimate();
     if (this.input.consumeGrenade()) {
@@ -3104,6 +3108,113 @@ export class Game {
     return null;
   }
 
+  /** U: bind a bamboo torch (1 tre + 1 dầu) and throw it toward the cursor */
+  private throwTorch() {
+    const p = this.player;
+    const r = this.village.res;
+    if (p.isDead) return;
+    if (r.TRE < 1 || r.DAU < 1) {
+      this.particles.spawnFloatingText('Bó đuốc cần 1 tre và 1 dầu', p.x, p.y - 40, '#f87171', 12);
+      return;
+    }
+    r.TRE--;
+    r.DAU--;
+    const m = this.input.hasMouseMoved
+      ? this.camera.screenToWorld(this.input.mouseX, this.input.mouseY)
+      : { x: p.x + Math.cos(p.aimAngle) * 240, y: p.y + Math.sin(p.aimAngle) * 240 };
+    let dx = m.x - p.x;
+    let dy = m.y - p.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d > 380) {
+      dx *= 380 / d;
+      dy *= 380 / d;
+    }
+    this.torches.push({ x: p.x, y: p.y, sx: p.x, sy: p.y, tx: p.x + dx, ty: p.y + dy, t: 0, life: 28, landed: false });
+    this.sound.playFlame();
+  }
+
+  private updateTorches(dt: number) {
+    if (!this.torches.length) return;
+    const d = this.terrain.delta;
+    let changed = false;
+    for (const t of this.torches) {
+      if (!t.landed) {
+        t.t += dt / 0.55;
+        const k = Math.min(1, t.t);
+        t.x = t.sx + (t.tx - t.sx) * k;
+        t.y = t.sy + (t.ty - t.sy) * k;
+        if (k < 1) continue;
+        t.landed = true;
+        changed = true;
+        if (d && d.depthAt(t.x, t.y) > 0.01) {
+          // Into the river: a hiss and it's gone
+          t.life = 0;
+          this.wildlife.splash(t.x, t.y, false);
+          this.particles.spawnFloatingText('Xèo...', t.x, t.y - 30, '#9fc8e8', 11);
+          continue;
+        }
+        // Lands burning: dry grass and spilled oil catch
+        this.chemistry.igniteAt(t.x, t.y, 34, 3);
+        // Thrown well away while you're hidden, it pulls the drowned toward it instead of you
+        if (this.hidden && Math.hypot(t.x - this.player.x, t.y - this.player.y) > 200) {
+          this.lastSeenX = t.x;
+          this.lastSeenY = t.y;
+          this.particles.spawnFloatingText('Tụi nó quay đầu về phía ánh lửa', t.x, t.y - 40, '#ffd27a', 11);
+        }
+        continue;
+      }
+      // Rain eats a torch three times faster
+      t.life -= dt * (this.weather.intensity > 0.5 ? 3 : 1);
+      if (t.life <= 0) changed = true;
+    }
+    this.torches = this.torches.filter((t) => !t.landed || t.life > 0);
+    if (changed) this.rebuildLightPoints();
+  }
+
+  private renderTorches(ctx: CanvasRenderingContext2D) {
+    const dark = this.dayCycle.state.darkness;
+    for (const t of this.torches) {
+      if (!this.camera.isVisible(t.x, t.y, 80)) continue;
+      const lift = t.landed ? 0 : Math.sin(Math.min(1, t.t) * Math.PI) * 90;
+      const bx = Math.round(t.x / 2) * 2;
+      const by = Math.round((t.y - lift) / 2) * 2;
+      const fl = 0.7 + 0.3 * Math.sin(this.runClock * 17 + t.x) * Math.sin(this.runClock * 6.1);
+      const dying = t.landed && t.life < 5 ? t.life / 5 : 1;
+      if (dark > 0.15) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const rad = 70 * dying;
+        const gr = ctx.createRadialGradient(bx, by - 16, 0, bx, by - 16, rad);
+        gr.addColorStop(0, `rgba(255,170,70,${0.4 * fl * Math.min(1, dark * 1.6)})`);
+        gr.addColorStop(1, 'rgba(255,90,20,0)');
+        ctx.fillStyle = gr;
+        ctx.fillRect(bx - rad, by - 16 - rad, rad * 2, rad * 2);
+        ctx.restore();
+      }
+      if (t.landed) {
+        // a bamboo stake leaning in the mud, oil rag on top
+        ctx.fillStyle = '#6a4a22';
+        ctx.fillRect(bx, by - 12, 2, 12);
+        ctx.fillRect(bx - 2, by - 2, 2, 2);
+        ctx.fillStyle = '#3a2a18';
+        ctx.fillRect(bx - 2, by - 16, 6, 4);
+      } else {
+        // tumbling end over end
+        const a = t.t * 14;
+        ctx.fillStyle = '#6a4a22';
+        for (let i = -3; i <= 3; i++) ctx.fillRect(Math.round((bx + Math.cos(a) * i * 2) / 2) * 2, Math.round((by - 10 + Math.sin(a) * i * 2) / 2) * 2, 2, 2);
+      }
+      const fy = t.landed ? by - 18 : by - 10;
+      const h = Math.max(2, Math.round(((6 + fl * 4) * dying) / 2) * 2);
+      ctx.fillStyle = '#e8501a';
+      ctx.fillRect(bx - 2, fy - h + 2, 6, h);
+      ctx.fillStyle = '#ffb030';
+      ctx.fillRect(bx, fy - h + 4, 2, Math.max(2, h - 4));
+      ctx.fillStyle = '#fff2b0';
+      ctx.fillRect(bx, fy, 2, 2);
+    }
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -3587,6 +3698,7 @@ export class Game {
     }
     this.updateMaDa(dt);
     this.updateMaTroi(dt);
+    this.updateTorches(dt);
     this.updateHunger(dt);
     if (this.pen && this.ducks.length) updateDucks(this.ducks, dt, this.player.x, this.player.y, this.pen, (x, y) => delta.depthAt(x, y) < 0.03, this.dayCycle.isNight);
     {
@@ -5778,6 +5890,11 @@ export class Game {
       for (const m of this.maTroi) m.renderGlow(ctx, this.runClock);
       this.camera.restoreTransform(ctx);
     }
+    if (this.torches.length) {
+      this.camera.applyTransform(ctx);
+      this.renderTorches(ctx);
+      this.camera.restoreTransform(ctx);
+    }
     if (this.terrain.delta) {
       const delta = this.terrain.delta;
       const t = this.dayCycle.time01;
@@ -5936,7 +6053,7 @@ export class Game {
       });
       o.text(v.charms.map((c) => CHARMS[c].name).join(' · '), 14 + v.charms.length * px * 9 + 6, cy + px * 3, '#f0e0b0', 6, 1, 'left');
     }
-    o.text(v.buildMode ? '' : 'C: dựng · X: uống dừa · Z: lao móc · chuột phải: dao rựa', 14 + slotW * 2, y0 - px * 7, '#e8dcc0', 6.5);
+    o.text(v.buildMode ? '' : 'C: dựng · X: uống dừa · Z: lao móc · U: ném đuốc · chuột phải: dao rựa', 14 + slotW * 2, y0 - px * 7, '#e8dcc0', 6.5);
     if (!v.buildMode) return;
 
     // Build bar: one slot per blueprint, mini sprite, key number, cost
