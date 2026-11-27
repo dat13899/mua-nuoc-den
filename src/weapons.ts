@@ -159,14 +159,28 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
   },
 };
 
+/** Per-gun stats you can work on at the trader's boat, each 0..GUN_STAT_MAX */
+export type GunStat = 'DMG' | 'ROF' | 'MAG' | 'RLD' | 'ACC' | 'RNG';
+export const GUN_STAT_MAX = 5;
+export const GUN_STATS: { key: GunStat; name: string; hint: string; per: string }[] = [
+  { key: 'DMG', name: 'Sát thương', hint: 'Mài đạn, nhồi thêm thuốc', per: '+12% sát thương' },
+  { key: 'ROF', name: 'Tốc bắn', hint: 'Lò xo cò mới, cò nhẹ tay', per: '+8% tốc bắn' },
+  { key: 'MAG', name: 'Băng đạn', hint: 'Hàn nối băng dài', per: '+15% sức chứa' },
+  { key: 'RLD', name: 'Thay đạn', hint: 'Mài trơn khe băng', per: '−10% thời gian thay' },
+  { key: 'ACC', name: 'Độ chụm', hint: 'Nắn nòng, chỉnh đầu ruồi', per: '−12% độ tản' },
+  { key: 'RNG', name: 'Tầm bắn', hint: 'Nối nòng dài', per: '+10% tầm và tốc đạn' },
+];
+
 export class WeaponInstance {
+  /** The gun as it left the maker; config is this with the stat work applied */
+  readonly base: WeaponConfig;
+  stats: Record<GunStat, number> = { DMG: 0, ROF: 0, MAG: 0, RLD: 0, ACC: 0, RNG: 0 };
   config: WeaponConfig;
   currentAmmo: number;
   reserveAmmo: number;
   isUnlocked: boolean = false;
   /** Element fused in at the workbench (Bến Đầu Nguồn); every bullet carries it */
   infusion: Infusion | null = null;
-  upgradeLevel: number = 1;
   readonly maxUpgradeLevel: number = 5;
 
   fireCooldown: number = 0;
@@ -181,7 +195,8 @@ export class WeaponInstance {
   shotCounter: number = 0;
 
   constructor(type: WeaponType, isUnlocked: boolean = false, initialReserve: number = 100) {
-    this.config = WEAPON_DEFINITIONS[type];
+    this.base = WEAPON_DEFINITIONS[type];
+    this.config = { ...this.base };
     this.currentAmmo = this.config.magazineSize;
     this.reserveAmmo = type === WeaponType.PISTOL ? Infinity : initialReserve;
     this.isUnlocked = isUnlocked;
@@ -212,22 +227,42 @@ export class WeaponInstance {
     }
   }
 
-  getUpgradeCost(): number {
-    return 115 + (this.upgradeLevel - 1) * 95;
+  /** Bậc 1..5 from the total stat work; the fifth (24 of 30 points) awakens the gun */
+  get upgradeLevel(): number {
+    const total = Object.values(this.stats).reduce((a, b) => a + b, 0);
+    return Math.min(this.maxUpgradeLevel, 1 + Math.floor(total / 6));
+  }
+
+  statCost(k: GunStat): number {
+    const lv = this.stats[k];
+    return Math.round((40 + lv * 45 + this.base.cost * 0.12) / 5) * 5;
+  }
+
+  upgradeStat(k: GunStat): boolean {
+    if (this.stats[k] >= GUN_STAT_MAX) return false;
+    this.stats[k]++;
+    this.applyStats();
+    return true;
+  }
+
+  /** Rebuild config from the base and the stat work */
+  applyStats() {
+    const s = this.stats;
+    const b = this.base;
+    const c = this.config;
+    c.magazineSize = Math.max(1, Math.round(b.magazineSize * (1 + s.MAG * 0.15)));
+    c.reloadTime = b.reloadTime * (1 - s.RLD * 0.1);
+    c.spread = b.spread * (1 - s.ACC * 0.12);
+    c.range = b.range * (1 + s.RNG * 0.1);
+    c.bulletSpeed = b.bulletSpeed * (1 + s.RNG * 0.1);
   }
 
   getUpgradeDamageMult(): number {
-    return 1 + (this.upgradeLevel - 1) * 0.18;
+    return 1 + this.stats.DMG * 0.12;
   }
 
   getUpgradeFireRateMult(): number {
-    return 1 + (this.upgradeLevel - 1) * 0.1;
-  }
-
-  upgrade(): boolean {
-    if (this.upgradeLevel >= this.maxUpgradeLevel) return false;
-    this.upgradeLevel++;
-    return true;
+    return 1 + this.stats.ROF * 0.08;
   }
 
   update(dt: number) {

@@ -2132,3 +2132,62 @@ body.river-hud .mini-btn:hover { background: rgba(242, 179, 90, 0.3); }
 
 .endless-toggle { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-radius: 12px; background: rgba(255, 170, 80, 0.08); color: #f0dcc0; font-size: 14px; cursor: pointer; }
 .endless-toggle input { display: inline-block !important; accent-color: #f0a040; width: 16px; height: 16px; }
+
+/* Túi đồ (B): tabs, gun list with a detail pane of upgradable stats, gear cards, inventory slots */
+#armoryDialog .modal-card { width: min(980px, 96vw); }
+.bag { display: flex; flex-direction: column; gap: 12px; max-height: 66vh; margin-bottom: 14px; }
+.bag-tabs { display: flex; gap: 6px; }
+.bag-tab { padding: 8px 18px; border-radius: 999px; border: 0; background: rgba(255, 255, 255, 0.05); color: #cdbf9f; font-weight: 700; cursor: pointer; }
+.bag-tab.on { background: linear-gradient(180deg, #f0a040, #c06a20); color: #1a1008; box-shadow: 0 0 14px rgba(240, 160, 64, 0.35); }
+.bag-body { overflow-y: auto; padding-right: 4px; }
+.bag-guns { display: grid; grid-template-columns: 250px 1fr; gap: 14px; }
+.bag-gunlist { display: flex; flex-direction: column; gap: 6px; }
+.bag-gunrow { display: flex; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border-radius: 12px; border: 0; background: rgba(255, 255, 255, 0.04); color: #eadfc8; cursor: pointer; }
+.bag-gunrow img { width: 56px; height: 28px; image-rendering: pixelated; object-fit: contain; }
+.bag-gunrow span { display: flex; flex-direction: column; }
+.bag-gunrow small { color: #a89878; font-size: 0.72rem; }
+.bag-gunrow.on { background: rgba(240, 160, 64, 0.16); box-shadow: inset 0 0 0 1px rgba(240, 160, 64, 0.55); }
+.bag-gunrow.locked { opacity: 0.55; }
+.bag-detail { background: rgba(10, 8, 6, 0.55); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.bag-hero { display: flex; gap: 14px; align-items: center; }
+.bag-hero img { width: 120px; height: 60px; image-rendering: pixelated; object-fit: contain; background: rgba(255, 255, 255, 0.04); border-radius: 12px; padding: 6px; }
+.bag-hero h2 { font-size: 1.15rem; color: #f8e8c8; margin-bottom: 2px; }
+.bag-hero p { font-size: 0.8rem; color: #bfae8c; }
+.bag-tags { color: #f0b860 !important; margin-top: 4px; }
+.bag-stats { display: flex; flex-direction: column; gap: 6px; }
+.bag-stat { display: grid; grid-template-columns: 1fr 96px 150px 84px; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); }
+.bag-stat-name { display: flex; flex-direction: column; }
+.bag-stat-name b { color: #eadfc8; font-size: 0.86rem; }
+.bag-stat-name small { color: #8f8068; font-size: 0.68rem; }
+.bag-pips { display: flex; gap: 4px; }
+.bag-pips i { width: 14px; height: 8px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); }
+.bag-pips i.on { background: linear-gradient(180deg, #ffd070, #e08a30); box-shadow: 0 0 6px rgba(255, 190, 90, 0.5); }
+.bag-val { font-family: var(--font-mono); font-size: 0.78rem; color: #f0e0c0; }
+.bag-val em { color: #9fd88a; font-style: normal; }
+.bag-btn { padding: 6px 10px; border-radius: 999px; border: 0; background: rgba(240, 160, 64, 0.2); color: #ffd090; font-weight: 700; font-family: var(--font-mono); cursor: pointer; }
+.bag-btn:hover:not(:disabled) { background: rgba(240, 160, 64, 0.38); }
+.bag-btn:disabled { opacity: 0.4; cursor: default; }
+.bag-btn.main { background: linear-gradient(180deg, #f0a040, #c06a20); color: #1a1008; padding: 8px 16px; }
+.bag-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.bag-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.bag-card { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); color: #eadfc8; }
+.bag-card small { color: #a89878; }
+.bag-card .bag-btn { align-self: flex-start; }
+.bag-sec { color: #f0b860; font-size: 0.85rem; margin: 10px 0 6px; letter-spacing: 0.05em; }
+.bag-cards.slots { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.bag-slot { display: grid; grid-template-columns: 18px 1fr auto; grid-template-rows: auto auto; gap: 2px 8px; align-items: center; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); color: #eadfc8; font-size: 0.82rem; }
+.bag-slot i { width: 14px; height: 14px; border-radius: 4px; }
+.bag-slot span { font-family: var(--font-mono); color: #ffd090; }
+.bag-slot small { grid-column: 1 / -1; color: #8f8068; font-size: 0.68rem; }
+.bag-empty { color: #6f6250; font-size: 0.8rem; }
+@media (max-width: 760px) {
+  .bag-guns { grid-template-columns: 1fr; }
+  .bag-stat { grid-template-columns: 1fr 84px; }
+}
+#armoryDialog { max-width: 96vw; overflow-x: hidden; }
+#armoryDialog .modal-card { max-width: 100%; box-sizing: border-box; }
+@media (max-width: 1000px) {
+  .bag-guns { grid-template-columns: 200px 1fr; }
+  .bag-stat { grid-template-columns: 1fr 80px 120px 64px; gap: 6px; }
+  .bag-stat-name small { display: none; }
+}

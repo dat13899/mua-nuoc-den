@@ -1424,6 +1424,44 @@ export class Game {
     );
   }
 
+  /** What you are carrying, for the Túi đồ tab */
+  private bagContents() {
+    const p = this.player;
+    const v = this.village;
+    const RES_COLOR: Record<string, string> = { TRE: '#a8c060', DAU: '#3a3428', SAT: '#8a8a90', DUA: '#7a5a2a' };
+    const RES_DESC: Record<string, string> = { TRE: 'Dựng rào, đóng xuồng, làm đuốc', DAU: 'Thắp đèn, làm đuốc, lu dầu', SAT: 'Tháp súng, bẫy chông', DUA: 'Uống giải khát [X], cúng mộ' };
+    const ATT: Record<string, [string, string]> = {
+      SILENCER: ['Ống tre giảm thanh', 'Bắn không đánh thức tổ, sát thương ×0.9'],
+      BAYONET: ['Lưỡi lê', 'Lướt xuyên bầy là đâm mỗi con 60'],
+      LAMP: ['Đèn pin buộc nòng', 'Đỡ sợ một nửa, nhưng hết núp được'],
+    };
+    return [
+      { title: 'Vật liệu', items: RES_ORDER.map((r) => ({ name: RES_NAME[r], count: String(v.res[r]), desc: RES_DESC[r] ?? '', color: RES_COLOR[r] })) },
+      {
+        title: 'Gian bếp',
+        items: [
+          { name: 'Cá', count: String(this.pantry.CA), desc: 'Nấu ở bếp làng, hoặc cho Mực ăn', color: '#7fb8c8' },
+          { name: 'Gạo', count: String(this.pantry.GAO), desc: 'Nấu cơm, nấu cháo', color: '#f0e8d0' },
+          { name: 'Trứng', count: String(this.pantry.TRUNG), desc: 'Luộc, nấu cháo trứng', color: '#f0d8a0' },
+        ],
+      },
+      {
+        title: 'Đồ phòng thân',
+        items: [
+          { name: 'Lựu đạn', count: `${p.grenades}/${p.maxGrenades}`, desc: 'Phím G', color: '#5a6a3a' },
+          { name: 'Mìn giẫm', count: String(p.landmines), desc: 'Phím Q', color: '#6a5a4a' },
+          { name: 'Tháp súng', count: String(p.turrets), desc: 'Phím T', color: '#8a7a5a' },
+        ],
+      },
+      { title: 'Đồ gắn súng', items: [...p.attachments].map((a) => ({ name: ATT[a][0], count: '', desc: ATT[a][1], color: '#c8b07a' })) },
+      { title: 'Bùa hộ mệnh', items: v.charms.map((c) => ({ name: CHARMS[c].name, count: '', desc: CHARMS[c].desc, color: CHARMS[c].color })) },
+      {
+        title: 'Mực',
+        items: [{ name: 'Thân thiết', count: `${Math.round(this.dog.bond)}/10`, desc: `Cắn ${this.dog.biteDamage} mỗi nhát. Vuốt ve, cho ăn cá để thân hơn.`, color: '#c8913c' }],
+      },
+    ];
+  }
+
   private openArmory() {
     if (this.state !== GameState.PLAYING) return;
     this.state = GameState.PAUSED;
@@ -1443,15 +1481,17 @@ export class Game {
           this.particles.spawnFloatingText(`CÓ SÚNG MỚI: ${w.config.name}`, this.player.x, this.player.y - 34, w.config.color, 15);
           if (slotIdx >= 6) this.tryUnlockAchievement('HEAVY_ARSENAL');
         },
-        upgradeWeapon: (slotIdx) => {
+        upgradeWeapon: (slotIdx, stat) => {
           const w = this.player.weapons[slotIdx];
           if (!w || !w.isUnlocked) return;
-          const cost = w.getUpgradeCost();
-          if (this.player.cash < cost || !w.upgrade()) return;
+          const cost = w.statCost(stat);
+          const before = w.upgradeLevel;
+          if (this.player.cash < cost || !w.upgradeStat(stat)) return;
           this.player.cash -= cost;
           this.sound.playPickup();
-          this.particles.spawnFloatingText(`${w.config.shortName} · BẬC ${w.upgradeLevel}!`, this.player.x, this.player.y - 34, '#38bdf8', 15);
+          if (w.upgradeLevel > before) this.particles.spawnFloatingText(`${w.config.shortName} · BẬC ${w.upgradeLevel}!`, this.player.x, this.player.y - 34, '#38bdf8', 15);
         },
+        bag: () => this.bagContents(),
         buyAmmo: (slotIdx) => {
           const w = this.player.weapons[slotIdx];
           if (!w || !w.isUnlocked || this.player.cash < w.config.ammoPackCost) return;

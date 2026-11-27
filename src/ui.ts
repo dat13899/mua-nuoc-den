@@ -2,7 +2,7 @@ import { Player } from './player';
 import { TerrainManager, MAP_CATALOG } from './terrain';
 import { WaveSpawner, ItemDrop, DropType } from './spawner';
 import { Zombie, ZOMBIE_DEFINITIONS } from './zombie';
-import { WEAPON_DEFINITIONS } from './weapons';
+import { WEAPON_DEFINITIONS, GUN_STATS, GUN_STAT_MAX, type GunStat, type WeaponInstance } from './weapons';
 import {
   WeaponType,
   PerkConfig,
@@ -23,7 +23,8 @@ import { TACTICAL_ICONS } from './icons';
 
 export interface ArmoryActions {
   buyWeapon: (slotIndex: number) => void;
-  upgradeWeapon: (slotIndex: number) => void;
+  upgradeWeapon: (slotIndex: number, stat: GunStat) => void;
+  bag: () => { title: string; items: { name: string; count: string; desc: string; color?: string }[] }[];
   buyAmmo: (slotIndex: number) => void;
   buyMedkit: () => void;
   buyArmor: () => void;
@@ -1016,156 +1017,192 @@ export class UIController {
     if (!this.perkDialog.open) this.perkDialog.showModal();
   }
 
+  private armoryTab: 'GUN' | 'GEAR' | 'BAG' = 'GUN';
+  private armorySlot = 0;
+
   openArmoryDialog(player: Player, actions: ArmoryActions, onClose: () => void) {
-    const renderShop = () => {
-      this.el('armoryCash').textContent = `$${player.cash}`;
-      const list = this.el('armoryItemsList');
-      list.innerHTML = '';
-
-      const slots: { index: number; type: WeaponType }[] = [
-        { index: 0, type: WeaponType.PISTOL },
-        { index: 1, type: WeaponType.SHOTGUN },
-        { index: 2, type: WeaponType.RIFLE },
-        { index: 3, type: WeaponType.GRENADE_LAUNCHER },
-        { index: 4, type: WeaponType.FLAMETHROWER },
-        { index: 5, type: WeaponType.TESLA_CANNON },
-        { index: 6, type: WeaponType.RAILGUN },
-        { index: 7, type: WeaponType.MINIGUN },
-      ];
-
-      for (const item of slots) {
-        const w = player.weapons[item.index];
-        const cfg = WEAPON_DEFINITIONS[item.type];
-        const card = document.createElement('div');
-        card.className = 'armory-item';
-
-        if (!w.isUnlocked) {
-          card.innerHTML = `
-            <div class="armory-lead">
-              <img class="codex-thumb weapon" src="${weaponIcons[item.type] ?? `/assets/weapons/${item.type.toLowerCase()}.svg`}" style="image-rendering: pixelated" alt="" width="52" height="26" />
-              <div class="armory-info">
-                <h2>${TACTICAL_ICONS.lock} ${cfg.name}</h2>
-                <p>Sức ${cfg.damage}×${w.config.bulletsPerShot} · Băng ${cfg.magazineSize}</p>
-              </div>
-            </div>
-          `;
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'buy-btn';
-          btn.disabled = player.cash < cfg.cost;
-          btn.textContent = `Mua $${cfg.cost}`;
-          btn.addEventListener('click', () => {
-            actions.buyWeapon(item.index);
-            renderShop();
-          });
-          card.appendChild(btn);
-        } else {
-          const isMax = w.upgradeLevel >= w.maxUpgradeLevel;
-          const upgCost = w.getUpgradeCost();
-          const reserveTxt = w.reserveAmmo === Infinity ? '∞' : w.reserveAmmo;
-          card.innerHTML = `
-            <div class="armory-lead">
-              <img class="codex-thumb weapon" src="${weaponIcons[item.type] ?? `/assets/weapons/${item.type.toLowerCase()}.svg`}" style="image-rendering: pixelated" alt="" width="52" height="26" />
-              <div class="armory-info">
-                <h2>${cfg.name} <span style="color:var(--accent-teal)">[BẬC ${w.upgradeLevel}]</span></h2>
-                <p>Đạn dự trữ ${reserveTxt} · mạnh thêm ${Math.round((w.getUpgradeDamageMult() - 1) * 100)}%</p>
-              </div>
-            </div>
-          `;
-          const btns = document.createElement('div');
-          btns.className = 'armory-btns';
-
-          const upgBtn = document.createElement('button');
-          upgBtn.type = 'button';
-          upgBtn.className = 'buy-btn upgrade';
-          upgBtn.disabled = isMax || player.cash < upgCost;
-          upgBtn.textContent = isMax ? 'BẬC CAO NHẤT' : `Nâng $${upgCost}`;
-          upgBtn.addEventListener('click', () => {
-            actions.upgradeWeapon(item.index);
-            renderShop();
-          });
-          btns.appendChild(upgBtn);
-
-          if (cfg.ammoPackCost > 0) {
-            const ammoBtn = document.createElement('button');
-            ammoBtn.type = 'button';
-            ammoBtn.className = 'buy-btn';
-            ammoBtn.disabled = player.cash < cfg.ammoPackCost;
-            ammoBtn.textContent = `Mua ${cfg.ammoPackAmount} đạn · $${cfg.ammoPackCost}`;
-            ammoBtn.addEventListener('click', () => {
-              actions.buyAmmo(item.index);
-              renderShop();
-            });
-            btns.appendChild(ammoBtn);
-          }
-
-          card.appendChild(btns);
-        }
-        list.appendChild(card);
-      }
-
-      const gearItems = [
-        {
-          title: `${TACTICAL_ICONS.shield} Áo Tơi Chắn Đòn`,
-          desc: `Vá thêm 50 áo tơi (${Math.ceil(player.armor)}/${player.maxArmor})`,
-          cost: 65,
-          disabled: player.cash < 65 || player.armor >= player.maxArmor,
-          label: player.armor >= player.maxArmor ? 'Áo còn lành' : 'Mua $65',
-          onBuy: actions.buyArmor,
-        },
-        {
-          title: `${TACTICAL_ICONS.heart} Túi Thuốc Nam`,
-          desc: `Hồi ngay 55 máu (${Math.ceil(player.health)}/${player.maxHealth})`,
-          cost: 50,
-          disabled: player.cash < 50 || player.health >= player.maxHealth,
-          label: player.health >= player.maxHealth ? 'Còn khỏe re' : 'Mua $50',
-          onBuy: actions.buyMedkit,
-        },
-        {
-          title: `${TACTICAL_ICONS.turret} Tháp Súng Tự Chế [T]`,
-          desc: `Tự bắn Người Chìm (đang có ${player.turrets})`,
-          cost: 120,
-          disabled: player.cash < 120,
-          label: 'Mua $120',
-          onBuy: actions.buyTurret,
-        },
-        {
-          title: `${TACTICAL_ICONS.grenade} Lựu Đạn [Chuột phải / G]`,
-          desc: `Ném nổ tung cả đám (đang có ${player.grenades}/${player.maxGrenades})`,
-          cost: 35,
-          disabled: player.cash < 35 || player.grenades >= player.maxGrenades,
-          label: player.grenades >= player.maxGrenades ? 'Đã đầy' : 'Mua $35',
-          onBuy: actions.buyGrenadePack,
-        },
-        {
-          title: `${TACTICAL_ICONS.mine} Mìn Giẫm [Q]`,
-          desc: `Gài ở lối hẹp (đang có ${player.landmines})`,
-          cost: 40,
-          disabled: player.cash < 40,
-          label: 'Mua $40',
-          onBuy: actions.buyMine,
-        },
-      ];
-
-      for (const g of gearItems) {
-        const card = document.createElement('div');
-        card.className = 'armory-item';
-        card.innerHTML = `<div class="armory-info"><h2>${g.title}</h2><p>${g.desc}</p></div>`;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'buy-btn';
-        btn.disabled = g.disabled;
-        btn.textContent = g.label;
-        btn.addEventListener('click', () => {
-          g.onBuy();
-          renderShop();
-        });
-        card.appendChild(btn);
-        list.appendChild(card);
+    const slots: WeaponType[] = [
+      WeaponType.PISTOL,
+      WeaponType.SHOTGUN,
+      WeaponType.RIFLE,
+      WeaponType.GRENADE_LAUNCHER,
+      WeaponType.FLAMETHROWER,
+      WeaponType.TESLA_CANNON,
+      WeaponType.RAILGUN,
+      WeaponType.MINIGUN,
+    ];
+    const icon = (t: WeaponType) => weaponIcons[t] ?? `/assets/weapons/${t.toLowerCase()}.svg`;
+    const btn = (label: string, disabled: boolean, onClick: () => void, cls = '') => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `bag-btn ${cls}`;
+      b.disabled = disabled;
+      b.textContent = label;
+      b.addEventListener('click', () => {
+        onClick();
+        render();
+      });
+      return b;
+    };
+    /** The number a stat shows now, and what one more level would make it */
+    const statValue = (w: WeaponInstance, k: GunStat, lv: number): string => {
+      const b = w.base;
+      switch (k) {
+        case 'DMG':
+          return `${Math.round(b.damage * (1 + lv * 0.12))}${b.bulletsPerShot > 1 ? `×${b.bulletsPerShot}` : ''}`;
+        case 'ROF':
+          return `${(b.fireRate * (1 + lv * 0.08)).toFixed(1)}/giây`;
+        case 'MAG':
+          return `${Math.max(1, Math.round(b.magazineSize * (1 + lv * 0.15)))} viên`;
+        case 'RLD':
+          return `${(b.reloadTime * (1 - lv * 0.1)).toFixed(2)} giây`;
+        case 'ACC':
+          return `tản ${((b.spread * (1 - lv * 0.12) * 180) / Math.PI).toFixed(1)}°`;
+        case 'RNG':
+          return `${Math.round(b.range * (1 + lv * 0.1))}`;
       }
     };
 
-    renderShop();
+    const renderGuns = (body: HTMLElement) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'bag-guns';
+      const list = document.createElement('div');
+      list.className = 'bag-gunlist';
+      slots.forEach((t, i) => {
+        const w = player.weapons[i];
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = `bag-gunrow${i === this.armorySlot ? ' on' : ''}${w.isUnlocked ? '' : ' locked'}`;
+        row.innerHTML = `<img src="${icon(t)}" alt="" /><span><b>${WEAPON_DEFINITIONS[t].name}</b><small>${
+          w.isUnlocked ? `Bậc ${w.upgradeLevel}${w.isAwakened ? ' ★' : ''}${player.currentWeaponIndex === i ? ' · đang cầm' : ''}` : `Chưa có · $${WEAPON_DEFINITIONS[t].cost}`
+        }</small></span>`;
+        row.addEventListener('click', () => {
+          this.armorySlot = i;
+          render();
+        });
+        list.appendChild(row);
+      });
+      wrap.appendChild(list);
+
+      const w = player.weapons[this.armorySlot];
+      const t = slots[this.armorySlot];
+      const det = document.createElement('div');
+      det.className = 'bag-detail';
+      const reserve = w.reserveAmmo === Infinity ? '∞' : String(w.reserveAmmo);
+      det.innerHTML = `
+        <div class="bag-hero">
+          <img src="${icon(t)}" alt="" />
+          <div>
+            <h2>${w.base.name}</h2>
+            <p>${w.base.description}</p>
+            <p class="bag-tags">${
+              w.isUnlocked
+                ? `Bậc ${w.upgradeLevel}/5${w.isAwakened ? ` · ★ ${w.getAwakeningName()}` : ' · đủ 24 điểm là thức tỉnh'} · Đạn ${w.currentAmmo}/${w.config.magazineSize} · dự trữ ${reserve}`
+                : 'Chưa mua'
+            }</p>
+          </div>
+        </div>`;
+      const stats = document.createElement('div');
+      stats.className = 'bag-stats';
+      for (const s of GUN_STATS) {
+        const lv = w.stats[s.key];
+        const row = document.createElement('div');
+        row.className = 'bag-stat';
+        const pips = Array.from({ length: GUN_STAT_MAX }, (_, k) => `<i class="${k < lv ? 'on' : ''}"></i>`).join('');
+        const max = lv >= GUN_STAT_MAX;
+        row.innerHTML = `
+          <div class="bag-stat-name"><b>${s.name}</b><small>${s.hint} · ${s.per}</small></div>
+          <div class="bag-pips">${pips}</div>
+          <div class="bag-val">${statValue(w, s.key, lv)}${max ? '' : ` <em>→ ${statValue(w, s.key, lv + 1)}</em>`}</div>`;
+        const cost = w.statCost(s.key);
+        row.appendChild(
+          btn(max ? 'TỐI ĐA' : `+ $${cost}`, !w.isUnlocked || max || player.cash < cost, () => actions.upgradeWeapon(this.armorySlot, s.key), 'up')
+        );
+        stats.appendChild(row);
+      }
+      det.appendChild(stats);
+      const foot = document.createElement('div');
+      foot.className = 'bag-foot';
+      if (!w.isUnlocked) foot.appendChild(btn(`Mua súng · $${w.base.cost}`, player.cash < w.base.cost, () => actions.buyWeapon(this.armorySlot), 'main'));
+      else if (w.base.ammoPackCost > 0)
+        foot.appendChild(btn(`Mua ${w.base.ammoPackAmount} đạn · $${w.base.ammoPackCost}`, player.cash < w.base.ammoPackCost, () => actions.buyAmmo(this.armorySlot)));
+      det.appendChild(foot);
+      wrap.appendChild(det);
+      body.appendChild(wrap);
+    };
+
+    const renderGear = (body: HTMLElement) => {
+      const items = [
+        { title: 'Áo tơi chắn đòn', desc: `Vá thêm 50 áo (${Math.ceil(player.armor)}/${player.maxArmor})`, cost: 65, full: player.armor >= player.maxArmor, fullLabel: 'Áo còn lành', onBuy: actions.buyArmor },
+        { title: 'Túi thuốc nam', desc: `Hồi ngay 55 máu (${Math.ceil(player.health)}/${player.maxHealth})`, cost: 50, full: player.health >= player.maxHealth, fullLabel: 'Còn khỏe re', onBuy: actions.buyMedkit },
+        { title: 'Tháp súng tự chế [T]', desc: `Tự bắn Người Chìm (đang có ${player.turrets})`, cost: 120, full: false, fullLabel: '', onBuy: actions.buyTurret },
+        { title: 'Lựu đạn [G]', desc: `Ném nổ tung cả đám (${player.grenades}/${player.maxGrenades})`, cost: 35, full: player.grenades >= player.maxGrenades, fullLabel: 'Đã đầy', onBuy: actions.buyGrenadePack },
+        { title: 'Mìn giẫm [Q]', desc: `Gài ở lối hẹp (đang có ${player.landmines})`, cost: 40, full: false, fullLabel: '', onBuy: actions.buyMine },
+      ];
+      const grid = document.createElement('div');
+      grid.className = 'bag-cards';
+      for (const g of items) {
+        const card = document.createElement('div');
+        card.className = 'bag-card';
+        card.innerHTML = `<b>${g.title}</b><small>${g.desc}</small>`;
+        card.appendChild(btn(g.full ? g.fullLabel : `Mua $${g.cost}`, g.full || player.cash < g.cost, g.onBuy));
+        grid.appendChild(card);
+      }
+      body.appendChild(grid);
+    };
+
+    const renderBag = (body: HTMLElement) => {
+      for (const sec of actions.bag()) {
+        const h = document.createElement('h3');
+        h.className = 'bag-sec';
+        h.textContent = sec.title;
+        body.appendChild(h);
+        const grid = document.createElement('div');
+        grid.className = 'bag-cards slots';
+        if (!sec.items.length) grid.innerHTML = '<div class="bag-empty">Chưa có gì</div>';
+        for (const it of sec.items) {
+          const c = document.createElement('div');
+          c.className = 'bag-slot';
+          c.title = it.desc;
+          c.innerHTML = `<i style="background:${it.color ?? '#a89070'}"></i><b>${it.name}</b><span>${it.count}</span><small>${it.desc}</small>`;
+          grid.appendChild(c);
+        }
+        body.appendChild(grid);
+      }
+    };
+
+    const render = () => {
+      this.el('armoryCash').textContent = `$${player.cash}`;
+      const list = this.el('armoryItemsList');
+      list.innerHTML = '';
+      list.className = 'bag';
+      const tabs = document.createElement('div');
+      tabs.className = 'bag-tabs';
+      for (const [id, label] of [
+        ['GUN', 'Súng'],
+        ['GEAR', 'Đồ nghề'],
+        ['BAG', 'Túi đồ'],
+      ] as const) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `bag-tab${this.armoryTab === id ? ' on' : ''}`;
+        b.textContent = label;
+        b.addEventListener('click', () => {
+          this.armoryTab = id;
+          render();
+        });
+        tabs.appendChild(b);
+      }
+      list.appendChild(tabs);
+      const body = document.createElement('div');
+      body.className = 'bag-body';
+      if (this.armoryTab === 'GUN') renderGuns(body);
+      else if (this.armoryTab === 'GEAR') renderGear(body);
+      else renderBag(body);
+      list.appendChild(body);
+    };
+
+    render();
     this.el('closeArmoryBtn').onclick = () => this.armoryDialog.close('done');
     this.armoryDialog.onclose = () => {
       this.armoryDialog.returnValue = '';
@@ -1175,6 +1212,7 @@ export class UIController {
 
     if (!this.armoryDialog.open) this.armoryDialog.showModal();
   }
+
 
   closeArmoryDialog() {
     if (this.armoryDialog.open) this.armoryDialog.close('toggle');
