@@ -237,6 +237,9 @@ export class Game {
   private dinh: { x: number; y: number } | null = null;
   private dinhLv = 0;
   private dinhSaveNight = -1;
+  /** Bản đồ kho báu: torn pieces dropped by the drowned; three show where to dig */
+  private mapPieces = 0;
+  private treasure: { x: number; y: number } | null = null;
   /** Thử thách đêm: one dare per night, paid at dawn if kept */
   private dare: { kind: 'MELEE' | 'NO_TAKEN' | 'DRY' | 'KILLS'; goal: number; n: number; failed: boolean } | null = null;
   /** Ông thầy bói: sits by the square by day; what he foretold for the coming night is kept to */
@@ -928,6 +931,12 @@ export class Game {
   private tryDeltaInteract(): boolean {
     const delta = this.terrain.delta;
     if (!delta) return false;
+    const tr = this.treasure;
+    if (tr && Math.hypot(tr.x - this.player.x, tr.y - this.player.y) < 50) {
+      if (this.dayCycle.isNight) this.particles.spawnFloatingText('Tối quá, mai trời sáng hẵng đào', this.player.x, this.player.y - 60, '#c8b890', 11);
+      else this.digTreasure();
+      return true;
+    }
     const dn = this.dinh;
     if (dn && !this.dayCycle.isNight && Math.hypot(dn.x - this.player.x, dn.y + 10 - this.player.y) < 90) {
       this.upgradeDinh();
@@ -1247,6 +1256,8 @@ export class Game {
     this.dinh = null;
     this.dinhLv = 0;
     this.dinhSaveNight = -1;
+    this.mapPieces = 0;
+    this.treasure = null;
     this.dare = null;
     this.teller = null;
     this.tellerDay = -1;
@@ -6276,6 +6287,47 @@ export class Game {
     }
   }
 
+  /** Three pieces put together: an X on dry ground some way off, to be dug by day */
+  private revealTreasure() {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const p = this.player;
+    for (let k = 0; k < 2000; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 800 + Math.random() * 900;
+      const x = p.x + Math.cos(a) * r;
+      const y = p.y + Math.sin(a) * r * 0.7;
+      if (x < 200 || y < 200 || x > d.worldW - 200 || y > d.worldH - 200) continue;
+      if (d.elevationAt(x, y) < 0.56 || d.inHouse(x, y, 60)) continue;
+      this.treasure = { x, y };
+      this.mapPieces = 0;
+      this.ui.showNoteCard('Bản đồ kho báu', 'Ráp đủ ba mảnh: có dấu X trên gò cao, cách làng một quãng. Ban ngày ra đó bấm E mà đào. Mũi tên vàng ở mép màn hình chỉ đường.', true, 1, 1, 'Kho báu');
+      return;
+    }
+  }
+
+  private digTreasure() {
+    const t = this.treasure;
+    if (!t) return;
+    this.treasure = null;
+    const p = this.player;
+    const cash = 150 + Math.floor(Math.random() * 120);
+    p.cash += cash;
+    this.village.res.SAT += 2;
+    this.village.res.DAU += 2;
+    this.sound.playAchievement();
+    this.addShake(3, 0.3);
+    let extra = '';
+    if (Math.random() < 0.5) {
+      this.giveCharm('Hũ vàng chôn');
+      extra = ', một lá bùa';
+    } else {
+      this.giveAttachment?.('Hũ vàng chôn');
+      extra = ', một món đồ gắn súng';
+    }
+    this.ui.showEventBanner(`⚱️ Đào trúng hũ vàng chôn! $${cash}, 2 sắt, 2 dầu${extra}.`, 5000);
+  }
+
   private nearBanana(): boolean {
     const d = this.terrain.delta;
     if (!d) return false;
@@ -7927,6 +7979,12 @@ export class Game {
       this.folkShots = [];
     }
     this.totalKills++;
+    if (this.terrain.delta && this.dayCycle.isNight && !this.treasure && z.type !== ZombieType.BOSS && Math.random() < 0.03) {
+      this.mapPieces++;
+      this.sound.playPickup();
+      this.particles.spawnFloatingText(`Nhặt được mảnh bản đồ rách (${this.mapPieces}/3)`, z.x, z.y - 40, '#f0c040', 12);
+      if (this.mapPieces >= 3) this.revealTreasure();
+    }
     if (this.character) this.gainXp(Math.max(2, z.config.cashValue * 0.6) * (1 + this.meta.data.upgrades.xpRank * 0.1));
     if (this.terrain.delta && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 80) this.player.grime.blood = Math.min(1, this.player.grime.blood + 0.04);
     if (this.terrain.delta) this.charmsOnKill(z);
@@ -8784,6 +8842,17 @@ export class Game {
       this.renderTorches(ctx);
       this.camera.restoreTransform(ctx);
     }
+    if (this.treasure && this.camera.isVisible(this.treasure.x, this.treasure.y, 40)) {
+      this.camera.applyTransform(ctx);
+      const X = Math.round(this.treasure.x / 2) * 2;
+      const Y = Math.round(this.treasure.y / 2) * 2;
+      for (let k = -10; k <= 10; k += 2) {
+        ctx.fillStyle = '#c8281e';
+        ctx.fillRect(X + k, Y + k / 2, 4, 2);
+        ctx.fillRect(X + k, Y - k / 2, 4, 2);
+      }
+      this.camera.restoreTransform(ctx);
+    }
     if (this.ghostBoat) {
       this.camera.applyTransform(ctx);
       if (this.camera.isVisible(this.ghostBoat.x, this.ghostBoat.y, 200)) {
@@ -9167,6 +9236,7 @@ export class Game {
     }
     const boss = this.getActiveBoss();
     if (boss) drawMarker(boss.x, boss.y, '#d94a38');
+    if (this.treasure) drawMarker(this.treasure.x, this.treasure.y, '#f0c040');
   }
 
   private renderCrosshair(ctx: CanvasRenderingContext2D, virtW: number, virtH: number) {
