@@ -249,6 +249,8 @@ export class Player {
     if (this.shootAnimTimer > 0) this.shootAnimTimer = Math.max(0, this.shootAnimTimer - dt);
     this.animClock += dt;
     this.barrelHeat = Math.max(0, this.barrelHeat - dt * 0.22 * this.coolMult);
+    // the aim settles back once you stop firing
+    this.bloom = Math.max(0, this.bloom - dt * (this.isMoving ? 1.4 : 2.6));
     this.jamTimer = Math.max(0, this.jamTimer - dt);
     if (this.wadeDepth > 4) this.soakT = 7;
     else this.soakT = Math.max(0, this.soakT - dt);
@@ -425,11 +427,17 @@ export class Player {
     }
 
     const bullets: Bullet[] = [];
+    // single-shot guns: one cone that blooms; shotguns: a fixed pellet pattern whose centre drifts with the bloom
+    const pellets = config.bulletsPerShot > 1;
+    const cone = pellets ? config.spread : config.spread * this.spreadMult();
+    const centre = pellets ? (Math.random() - 0.5) * config.spread * 0.4 * this.spreadMult() : 0;
+    this.bloom = Math.min(1.6, this.bloom + (pellets ? 0.5 : Math.max(0.12, 0.6 / Math.max(1, config.fireRate))));
     const pelletTotal =
       isAwakened && config.type === WeaponType.PISTOL ? 2 : config.bulletsPerShot;
 
     for (let i = 0; i < pelletTotal; i++) {
-      const spreadAngle = (Math.random() - 0.5) * config.spread * 2;
+      // two randoms averaged: most shots land near the middle of the cone, few at the edge
+      const spreadAngle = centre + ((Math.random() + Math.random()) - 1) * cone;
       const finalAngle = this.aimAngle + spreadAngle;
       const isCrit = Math.random() < this.modifiers.critChance + bulletTimeCritBonus;
       const finalMult = isCrit ? totalDmgMult * this.modifiers.critMult : totalDmgMult;
@@ -478,6 +486,15 @@ export class Player {
   reload(): boolean {
     if (this.isDead || this.isDashing || this.isExecuting) return false;
     return this.activeWeapon.startReload(this.modifiers.reloadSpeedMult);
+  }
+
+  /** Aim bloom: grows with each shot, settles when you hold fire (0..1.6) */
+  bloom = 0;
+  /** Extra sway from outside (hunger, panic), set by Game */
+  aimShake = 0;
+  /** How wide the cone is right now as a multiple of the gun's spread: tight when planted and calm */
+  spreadMult(): number {
+    return 0.3 + this.bloom + (this.isMoving ? 0.55 : 0) + this.aimShake;
   }
 
   /** World units of the body under water (tidal maps) */

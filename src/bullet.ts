@@ -31,6 +31,8 @@ export class Bullet {
   bouncesLeft: number = 0;
 
   pierceLeft: number = 0;
+  /** Damage at the muzzle; past 55% of its range a bullet loses up to half of it */
+  baseDamage = 0;
   hitZombieIds: Set<number> = new Set();
 
   trail: { x: number; y: number }[] = [];
@@ -53,6 +55,7 @@ export class Bullet {
     this.angle = angle;
     this.speed = config.bulletSpeed;
     this.damage = Math.round(config.damage * damageMult);
+    this.baseDamage = this.damage;
     this.knockback = config.knockback;
     this.range = config.range;
     this.color = config.color;
@@ -100,6 +103,10 @@ export class Bullet {
 
     if (this.distanceTraveled >= this.range) {
       this.isDead = true;
+    }
+    if (!this.isExplosive && !this.isFlame) {
+      const k = (this.distanceTraveled / this.range - 0.55) / 0.45;
+      if (k > 0) this.damage = Math.max(1, Math.round(this.baseDamage * (1 - 0.5 * Math.min(1, k))));
     }
   }
 

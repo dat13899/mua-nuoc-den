@@ -7824,7 +7824,11 @@ export class Game {
     ctx.save();
     ctx.translate(mx, my);
 
-    const gap = Math.round(2 + w.config.spread * 14 + this.player.recoilOffset * 0.6);
+    // the gap is the real cone at the cursor's distance, so you can see when a shot will land
+    const mw = this.camera.screenToWorld(this.input.mouseX, this.input.mouseY);
+    const dist = Math.hypot(mw.x - this.player.x, mw.y + AIM_HEIGHT - this.player.y);
+    const cone = w.config.bulletsPerShot > 1 ? w.config.spread : w.config.spread * this.player.spreadMult();
+    const gap = Math.round(Math.min(26, 1 + dist * Math.tan(cone) * 0.5 + this.player.recoilOffset * 0.4));
     const len = 3;
 
     ctx.fillStyle = this.hitmarkerTimer > 0 && this.hitmarkerKill ? '#d94a38' : '#5fa8c9';
