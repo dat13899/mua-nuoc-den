@@ -207,6 +207,8 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Gian bếp: what you have brought home to cook */
+  private pantry = { CA: 0, GAO: 0, TRUNG: 0 };
   /** Chim báo bão: storks hurrying home across the sky before a storm */
   private storks: { x: number; y: number; s: number }[] = [];
   private stormWarned = false;
@@ -651,6 +653,7 @@ export class Game {
     this.tallGrass = null;
     this.heat = 0;
     this.maNang = null;
+    this.pantry = { CA: 0, GAO: 0, TRUNG: 0 };
     this.storks = [];
     this.people = [];
     this.doors = [];
@@ -2573,6 +2576,7 @@ export class Game {
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
     const p = this.player;
+    if (this.atHearth() && (this.bestDish() || this.hunger < 60)) return this.cook();
     if (!this.hasSkiff && this.atPierEnd()) {
       const res = this.village.res;
       if (res.TRE < 4 || res.DAU < 1) {
@@ -2678,9 +2682,9 @@ export class Game {
     if (pd && !pd.burnt && !pd.harvested) {
       pd.harvested = true;
       p.cash += 10;
-      this.eat(25);
+      this.pantry.GAO += 2;
       this.sound.playPickup();
-      this.particles.spawnFloatingText('Gặt một ô lúa: +$10', p.x, p.y - 50, '#e8d07a', 12);
+      this.particles.spawnFloatingText('Gặt một ô lúa: +$10, 2 lon gạo đem về bếp', p.x, p.y - 50, '#e8d07a', 12);
       this.bumpRequest('HARVEST');
       return true;
     }
@@ -2693,17 +2697,18 @@ export class Game {
           const cash = Math.round(gr.fill * 30);
           p.cash += cash;
           p.health = Math.min(p.maxHealth, p.health + Math.round(gr.fill * 20));
-          this.eat(Math.round(gr.fill * 50));
+          const fish = Math.max(1, Math.round(gr.fill * 3));
+          this.pantry.CA += fish;
           this.sound.playPickup();
-          this.particles.spawnFloatingText(`Dỡ lờ được mớ cá: +$${cash}, nướng ăn lại sức`, gr.x, gr.y - 50, '#e8d07a', 12);
+          this.particles.spawnFloatingText(`Dỡ lờ được ${fish} con cá: +$${cash}, đem về bếp`, gr.x, gr.y - 50, '#e8d07a', 12);
           this.bumpRequest('FISH');
           gr.fill = 0;
         }
       } else if (gr.bite < 0) {
         p.cash += 12;
-        this.eat(15);
+        this.pantry.CA += 1;
         this.sound.playClickSplash();
-        this.particles.spawnFloatingText('Giật trúng con cá lóc! +$12', gr.x, gr.y - 50, '#e8d07a', 12);
+        this.particles.spawnFloatingText('Giật trúng con cá lóc! +$12, đem về bếp', gr.x, gr.y - 50, '#e8d07a', 12);
         this.bumpRequest('FISH');
         if (Math.random() < 0.12) this.giveCharm('Trong bụng cá có');
         gr.bite = 15 + Math.random() * 45;
@@ -3784,6 +3789,44 @@ export class Game {
     this.storks = this.storks.filter((b) => b.x < this.camera.virtualWidth + 40);
   }
 
+  /** By the village campfire, the kitchen */
+  private atHearth(): boolean {
+    const c = this.parallax.campfires[0];
+    return !!c && !!this.terrain.delta && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 70;
+  }
+
+  /** The best dish the pantry can make, or null */
+  private bestDish(): { name: string; use: Partial<Record<'CA' | 'GAO' | 'TRUNG' | 'DUA', number>>; belly: number; hp: number; cool: number; calm: number } | null {
+    const k = this.pantry;
+    const dua = this.village.res.DUA;
+    if (k.CA >= 1 && k.GAO >= 1) return { name: 'Cá kho tộ với cơm trắng', use: { CA: 1, GAO: 1 }, belly: 75, hp: 25, cool: 0, calm: 25 };
+    if (k.TRUNG >= 1 && k.GAO >= 1) return { name: 'Cháo trứng nóng', use: { TRUNG: 1, GAO: 1 }, belly: 55, hp: 40, cool: 40, calm: 0 };
+    if (k.GAO >= 1 && dua >= 1) return { name: 'Cơm nấu nước dừa', use: { GAO: 1, DUA: 1 }, belly: 50, hp: 10, cool: 70, calm: 0 };
+    if (k.CA >= 1) return { name: 'Cá nướng trui', use: { CA: 1 }, belly: 35, hp: 10, cool: 0, calm: 0 };
+    if (k.TRUNG >= 1) return { name: 'Trứng luộc', use: { TRUNG: 1 }, belly: 20, hp: 5, cool: 0, calm: 0 };
+    return null;
+  }
+
+  private cook(): boolean {
+    const dish = this.bestDish();
+    const p = this.player;
+    if (!dish) {
+      this.particles.spawnFloatingText('Bếp trống trơn. Đi gặt lúa, câu cá, lượm trứng đem về', p.x, p.y - 50, '#94a3b8', 11);
+      return true;
+    }
+    for (const [key, n] of Object.entries(dish.use)) {
+      if (key === 'DUA') this.village.res.DUA -= n!;
+      else this.pantry[key as 'CA' | 'GAO' | 'TRUNG'] -= n!;
+    }
+    this.eat(dish.belly);
+    p.health = Math.min(p.maxHealth, p.health + dish.hp);
+    this.heat = Math.max(0, this.heat - dish.cool);
+    this.fear = Math.max(0, this.fear - dish.calm);
+    this.sound.playAchievement();
+    this.particles.spawnFloatingText(`🍲 ${dish.name}: no bụng${dish.hp ? `, +${dish.hp} máu` : ''}${dish.cool ? ', mát người' : ''}${dish.calm ? ', yên dạ' : ''}`, p.x, p.y - 56, '#ffe0a0', 12);
+    return true;
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -4292,9 +4335,9 @@ export class Game {
       const eggs = this.wildlife.eggs;
       for (let i = eggs.length - 1; i >= 0; i--) {
         if (Math.hypot(eggs[i].x - this.player.x, eggs[i].y - this.player.y) > 18) continue;
-        this.eat(20);
+        this.pantry.TRUNG += 1;
         this.sound.playPickup();
-        this.particles.spawnFloatingText('Lượm trứng gà, luộc ăn · đỡ đói', eggs[i].x, eggs[i].y - 24, '#f0e8d8', 11);
+        this.particles.spawnFloatingText('Lượm một trứng, cất vô bếp', eggs[i].x, eggs[i].y - 24, '#f0e8d8', 11);
         eggs.splice(i, 1);
       }
     }
@@ -6180,6 +6223,10 @@ export class Game {
       } else if (this.stranger && Math.hypot(this.stranger.x - this.player.x, this.stranger.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.stranger.x, this.stranger.y - 70);
         this.promptScreen = { label: 'CHO VÔ LÀNG (hay bắn?)', x: s.x, y: s.y };
+      } else if (this.atHearth() && (this.bestDish() || this.hunger < 60)) {
+        const dish = this.bestDish();
+        const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: dish ? `NẤU: ${dish.name.toUpperCase()}` : 'BẾP TRỐNG', x: sc.x, y: sc.y };
       } else if (!this.hasSkiff && this.atPierEnd()) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐÓNG XUỒNG (4 tre, 1 dầu)', x: sc.x, y: sc.y };
@@ -6691,6 +6738,8 @@ export class Game {
         o.text(line, 14, Math.round(o.unit * (62 + i * 7)), r.done ? '#9fe8a8' : '#f0e0b8', 5.5, 1, 'left');
       });
       o.text('BỤNG', 14 + o.unit * 9, Math.round(o.unit * 52.5), this.hunger < 25 ? '#ff9a7a' : '#f0d8a8', 6);
+      const k = this.pantry;
+      if (k.CA + k.GAO + k.TRUNG > 0) o.text(`Bếp: ${k.CA} cá · ${k.GAO} gạo · ${k.TRUNG} trứng`, 14, Math.round(o.unit * (62 + this.requests.length * 7)), '#f0d8a8', 5.5, 0.9, 'left');
     }
     const sp = this.serpent;
     if (sp && sp.state !== 'DEAD') {
