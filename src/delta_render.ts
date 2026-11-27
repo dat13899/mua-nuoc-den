@@ -838,6 +838,27 @@ export function renderGauge(ctx: CanvasRenderingContext2D, x0: number, y0: numbe
 }
 
 /** The xuồng ba lá under the player's feet while paddling (origin at feet). */
+/** Bè chuối: four banana trunks lashed with rope, riding low in the water */
+export function renderBananaRaft(ctx: CanvasRenderingContext2D, wear: number) {
+  for (let k = 0; k < 4; k++) {
+    const y = -8 + k * 4;
+    ctx.fillStyle = '#3a4a22';
+    ctx.fillRect(-26, y, 52, 4);
+    ctx.fillStyle = k % 2 ? '#a8b870' : '#c8d090';
+    ctx.fillRect(-24, y, 48, 2);
+    ctx.fillStyle = '#d8d8b0';
+    ctx.fillRect(-26, y, 2, 4);
+  }
+  ctx.fillStyle = '#8a6a34';
+  ctx.fillRect(-14, -8, 2, 16);
+  ctx.fillRect(12, -8, 2, 16);
+  // splaying apart as it wears out
+  if (wear > 0.6) {
+    ctx.fillStyle = '#3a4a22';
+    ctx.fillRect(22, 6, 8, 2);
+  }
+}
+
 export function renderSkiffHull(ctx: CanvasRenderingContext2D, facingLeft: boolean) {
   const dir = facingLeft ? -1 : 1;
   ctx.fillStyle = '#2e2218';

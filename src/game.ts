@@ -356,6 +356,8 @@ export class Game {
   private scars: number = 0;
   /** Chapter 2: found the xuồng ba lá (fast across deep water) */
   private hasSkiff: boolean = false;
+  /** Bè chuối: seconds of floating left on a banana raft */
+  private raftT = 0;
   private blackWaterTick: number = 0;
   /** Set by finishChapter so the end dialog tells the story instead of arena stats */
   private pendingStory: { badge: string; title: string; text: string; waveLabel: string; killsLabel: string; playLabel: string } | null = null;
@@ -1285,6 +1287,7 @@ export class Game {
     this.nightNumber = 0;
     this.scars = 0;
     this.hasSkiff = false;
+    this.raftT = 0;
     this.village.reset();
     this.fireflyLights = [];
     this.charmKillCount = 0;
@@ -2180,9 +2183,17 @@ export class Game {
     this.player.speedMultiplier = Math.min(this.terrain.getMudSlowFactor(this.player.x, this.player.y), pChem.speedMult);
     const pDepth = this.terrain.delta ? this.terrain.delta.depthAt(this.player.x, this.player.y) : 0;
     // With the skiff (chapter 2 find) the player paddles across deep water instead of wading
-    this.player.inSkiff = this.hasSkiff && pDepth > 0.04;
+    this.player.inSkiff = (this.hasSkiff || this.raftT > 0) && pDepth > 0.04;
+    this.player.raftWear = !this.hasSkiff && this.raftT > 0 ? 1 - this.raftT / 50 : -1;
+    if (this.player.raftWear >= 0 && this.player.inSkiff) {
+      this.raftT -= dt;
+      if (this.raftT <= 0) {
+        this.sound.playSplashBig();
+        this.particles.spawnFloatingText('Bè chuối rã ra, lội vô bờ thôi!', this.player.x, this.player.y - 60, '#c8d090', 12);
+      }
+    }
     this.player.wadeDepth = this.player.inSkiff ? 0 : Math.min(26, pDepth * 130);
-    if (this.player.inSkiff) this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.9);
+    if (this.player.inSkiff) this.player.speedMultiplier = this.player.raftWear >= 0 ? 0.6 : Math.max(this.player.speedMultiplier, 0.9);
     else if (this.buffalo.riding) this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.95) * 1.35;
     // Anh Tư Ghe grew up on the river: wading doesn't slow him
     else if (pDepth > 0 && this.player.operator.id === 'VANGUARD') this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.95);
@@ -3119,6 +3130,17 @@ export class Game {
         this.sound.playPickup();
         this.particles.spawnFloatingText('Chặt mấy sợi rễ đa: +2 tre (khấn xin ông đa trước)', p.x, p.y - 40, '#e8d07a', 11);
       }
+      return true;
+    }
+    if (!this.hasSkiff && this.raftT <= 0 && this.nearBanana()) {
+      if (this.village.res.TRE < 1) {
+        this.particles.spawnFloatingText('Kết bè cần 1 tre làm nẹp', p.x, p.y - 40, '#f87171', 12);
+        return true;
+      }
+      this.village.res.TRE--;
+      this.raftT = 50;
+      this.sound.playMinePlace();
+      this.particles.spawnFloatingText('Đốn mấy thân chuối kết bè: thả trôi qua sông được chừng một lát', p.x, p.y - 50, '#c8d090', 12);
       return true;
     }
     if (!this.hasSkiff && this.atPierEnd()) {
@@ -4127,7 +4149,7 @@ export class Game {
     const d = this.terrain.delta;
     const p = this.player;
     this.deepWarnT = Math.max(0, this.deepWarnT - dt);
-    if (!d || this.hasSkiff || p.isDead || this.onMonkeyBridge(p.x, p.y)) return;
+    if (!d || this.hasSkiff || this.raftT > 0 || p.isDead || this.onMonkeyBridge(p.x, p.y)) return;
     const MAX = 0.12;
     const lim = Math.max(MAX, d.depthAt(x0, y0));
     if (d.depthAt(p.x, p.y) <= lim + 0.001) return;
@@ -5956,6 +5978,13 @@ export class Game {
     // hand shaking the coins now and then
     const shake = Math.floor(time * 2) % 4 === 0 ? Math.round(Math.sin(time * 30)) * 2 : 0;
     r('#d8a878', 6 + shake, -24, 4, 4);
+  }
+
+  private nearBanana(): boolean {
+    const d = this.terrain.delta;
+    if (!d) return false;
+    const p = this.player;
+    return d.palms.some((t) => t.kind === 'BANANA' && Math.hypot(t.x - p.x, t.y - p.y) < 60);
   }
 
   private shootNest() {
@@ -8103,6 +8132,9 @@ export class Game {
       } else if (cast) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'THẢ CÂU', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.hasSkiff && this.raftT <= 0 && this.nearBanana()) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'KẾT BÈ CHUỐI (1 tre)', x: s.x, y: s.y };
       } else if (!promptPoi && this.teller && !this.dayCycle.isNight && Math.hypot(this.teller.x - this.player.x, this.teller.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.teller.x, this.teller.y - 60);
         this.promptScreen = { label: this.tellerDay === this.nightNumber ? 'ĐÃ XEM QUẺ' : 'XEM QUẺ ($20)', x: s.x, y: s.y };

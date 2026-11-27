@@ -4,7 +4,7 @@ import { WeaponType, PlayerModifiers, PerkId, MetaSaveData, OperatorConfig, Oper
 import { getOperatorById } from './operators';
 import { Bullet } from './bullet';
 import { GameAssets } from './assets';
-import { renderWadeOverlay, renderSkiffHull } from './delta_render';
+import { renderWadeOverlay, renderSkiffHull, renderBananaRaft } from './delta_render';
 import { VerletChain } from './kinematics';
 import { drawContactShadow, drawPixelLine, snapWorldPx } from './palette';
 import { FOLK_FRAME, heldGuns, GUN_ANGLES } from './sprite_gen';
@@ -546,6 +546,8 @@ export class Player {
   attachments = new Set<'SILENCER' | 'BAYONET' | 'LAMP'>();
   /** Paddling the xuồng ba lá over deep water */
   inSkiff: boolean = false;
+  /** On a banana raft instead of the skiff (0..1 worn) */
+  raftWear = -1;
 
   /** Skills: chance to dodge a blow, seconds of being untouchable, chance a shot costs no ammo */
   dodgeChance = 0;
@@ -996,7 +998,10 @@ export class Player {
     if (!aimingUp) drawWeapon();
     this.renderMood(ctx);
     if (this.wadeDepth > 0) renderWadeOverlay(ctx, 11, this.wadeDepth, performance.now() / 1000, 7);
-    if (this.inSkiff) renderSkiffHull(ctx, Math.cos(this.aimAngle) < 0);
+    if (this.inSkiff) {
+      if (this.raftWear >= 0) renderBananaRaft(ctx, this.raftWear);
+      else renderSkiffHull(ctx, Math.cos(this.aimAngle) < 0);
+    }
 
     ctx.restore();
   }
