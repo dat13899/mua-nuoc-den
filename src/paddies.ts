@@ -11,6 +11,8 @@ export interface Paddy {
   harvested: boolean;
   /** Ploughed by the buffalo: the next harvest of this plot is doubled */
   plowed?: boolean;
+  /** Stripped by the sparrows: no ripe bonus this harvest */
+  pecked?: boolean;
   seed: number;
 }
 

@@ -254,6 +254,9 @@ export class Game {
   /** Cooldown on the ducks raising the alarm */
   private quackT = 0;
   private drumT = 0;
+  /** Chim sẻ on a ripe paddy: they strip it unless chased off in time */
+  private sparrows: { pd: Paddy; t: number; fly: number } | null = null;
+  private sparrowT = 40;
   /** Mẹo: one tip at a time, each shown once per player */
   private tipT = 6;
   /** Wearing the woven rattan armour this run */
@@ -829,6 +832,7 @@ export class Game {
     this.paradeNight = -1;
     this.shoal = null;
     this.ongDia = null;
+    this.sparrows = null;
     this.rattan = false;
     this.stranded = null;
     this.weddingDay = 1 + Math.floor(Math.random() * 3);
@@ -3672,7 +3676,8 @@ export class Game {
     const pd = !this.dayCycle.isNight ? paddyAt(this.paddies, p.x, p.y) : null;
     if (pd && !pd.burnt && !pd.harvested) {
       pd.harvested = true;
-      const ripe = this.nightNumber >= 2;
+      const ripe = this.nightNumber >= 2 && !pd.pecked;
+      pd.pecked = false;
       const plow = pd.plowed ? 2 : 1;
       pd.plowed = false;
       p.cash += (ripe ? 30 : 10) * plow;
@@ -7342,6 +7347,38 @@ export class Game {
     this.tipT = 10;
   }
 
+  private updateSparrows(dt: number) {
+    const sp = this.sparrows;
+    if (sp) {
+      if (sp.fly > 0) {
+        sp.fly -= dt;
+        if (sp.fly <= 0) this.sparrows = null;
+        return;
+      }
+      sp.t -= dt;
+      const pd = sp.pd;
+      if (Math.hypot(pd.x + pd.w / 2 - this.player.x, pd.y + pd.h / 2 - this.player.y) < Math.max(pd.w, pd.h) * 0.6 + 40) {
+        sp.fly = 1.5;
+        this.particles.spawnFloatingText('Xùy xùy! Chim bay tán loạn', this.player.x, this.player.y - 60, '#e8dcc0', 11);
+        return;
+      }
+      if (sp.t <= 0) {
+        pd.pecked = true;
+        sp.fly = 1.5;
+        this.particles.spawnFloatingText('Chim sẻ ăn sạch hạt chín trên một ô ruộng!', this.player.x, this.player.y - 70, '#f0a080', 11);
+      }
+      return;
+    }
+    if (this.dayCycle.isNight || this.nightNumber < 2) return;
+    this.sparrowT -= dt;
+    if (this.sparrowT > 0) return;
+    this.sparrowT = 45 + Math.random() * 40;
+    const open = this.paddies.filter((p) => !p.burnt && !p.harvested && !p.pecked);
+    if (!open.length) return;
+    this.sparrows = { pd: open[Math.floor(Math.random() * open.length)], t: 25, fly: 0 };
+    this.particles.spawnFloatingText('Bầy chim sẻ sà xuống ruộng lúa chín! Ra đuổi lẹ', this.player.x, this.player.y - 70, '#f0d8a0', 11);
+  }
+
   private updateShoal(dt: number) {
     const d = this.terrain.delta;
     if (!d) return;
@@ -7897,6 +7934,7 @@ export class Game {
     this.updateLeeches(dt);
     for (const w of this.packWarn) w.t -= dt;
     this.updateShoal(dt);
+    this.updateSparrows(dt);
     this.updateTips(dt);
     this.updateWorkSong(dt);
     // the ducks raise a racket when the drowned come near them at night
@@ -10489,6 +10527,24 @@ export class Game {
         ctx.fillRect(Math.round(z.x / 2) * 2 - 6, Math.round((z.y - 58) / 2) * 2, 12, 4);
       }
       this.camera.restoreTransform(ctx);
+    }
+    if (this.sparrows) {
+      const sp = this.sparrows;
+      const pd = sp.pd;
+      if (this.camera.isVisible(pd.x + pd.w / 2, pd.y + pd.h / 2, Math.max(pd.w, pd.h))) {
+        this.camera.applyTransform(ctx);
+        const up = sp.fly > 0 ? (1.5 - sp.fly) * 160 : 0;
+        for (let i = 0; i < 18; i++) {
+          const x = pd.x + 10 + ((i * 53) % Math.max(20, pd.w - 20)) + (sp.fly > 0 ? (i % 2 ? 1 : -1) * up * 0.6 : 0);
+          const hop = sp.fly > 0 ? up : Math.floor(this.runClock * 6 + i) % 4 === 0 ? 4 : 0;
+          const y = pd.y + 10 + ((i * 31) % Math.max(20, pd.h - 20)) - hop;
+          ctx.fillStyle = '#6a4a2a';
+          ctx.fillRect(Math.round(x / 2) * 2, Math.round(y / 2) * 2, 4, 2);
+          ctx.fillStyle = '#a8845a';
+          ctx.fillRect(Math.round(x / 2) * 2 + 2, Math.round(y / 2) * 2 - 2, 2, 2);
+        }
+        this.camera.restoreTransform(ctx);
+      }
     }
     if (this.shoal && this.camera.isVisible(this.shoal.x, this.shoal.y, 60)) {
       this.camera.applyTransform(ctx);
