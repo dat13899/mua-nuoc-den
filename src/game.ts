@@ -408,6 +408,9 @@ export class Game {
   private fpsFrames: number = 0;
   private fpsAccum: number = 0;
   currentFps: number = 60;
+  /** Smoothed milliseconds spent in update and render (shown beside the FPS) */
+  perfUpdateMs = 0;
+  perfRenderMs = 0;
   private frameTick: number = 0;
   private scratchNeighbors: Zombie[] = [];
   private scratchQuery: Zombie[] = [];
@@ -1910,7 +1913,9 @@ export class Game {
       if (this.hitStopTimer > 0) {
         this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
       } else {
+        const t0 = performance.now();
         this.updatePlaying(dt);
+        this.perfUpdateMs += (performance.now() - t0 - this.perfUpdateMs) * 0.05;
       }
     } else if (this.state === GameState.GAME_OVER) {
       this.glCompositor.update(dt, false);
@@ -1919,7 +1924,9 @@ export class Game {
       this.camera.update(dt);
     }
 
+    const r0 = performance.now();
     this.render();
+    this.perfRenderMs += (performance.now() - r0 - this.perfRenderMs) * 0.05;
     requestAnimationFrame((t) => this.loop(t));
   }
 
@@ -8736,6 +8743,10 @@ export class Game {
   private renderVillageHud(o: TextOverlay) {
     const v = this.village;
     const H = this.viewHeight;
+    {
+      const fps = this.currentFps;
+      o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms`, this.viewWidth - 10, Math.round(o.unit * 7), fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'right');
+    }
     const ch = this.character;
     if (ch) {
       o.draw((ctx, u) => {

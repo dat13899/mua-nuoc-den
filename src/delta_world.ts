@@ -840,7 +840,13 @@ export class DeltaWorld {
 
   // ---------------------------------------------------------------- water
 
-  private rebuildWater() {
+  /** Elevation sampled once per water pixel (the terrain never changes within a run) */
+  private waterElev: Float32Array | null = null;
+  /** Next row to repaint; the mask is rebuilt a slice at a time so a tide step never stalls a frame */
+  private waterRow = 0;
+  private waterRebuilding = false;
+
+  private rebuildWater(rowsBudget = Infinity) {
     if (!this.waterCanvas || !this.waterCtx || !this.waterImage) {
       this.waterCanvas = document.createElement('canvas');
       this.waterCanvas.width = Math.ceil(this.worldW / WATER_RES);
@@ -852,8 +858,20 @@ export class DeltaWorld {
     }
     const w = this.waterCanvas.width;
     const h = this.waterCanvas.height;
+    if (!this.waterElev) {
+      this.waterElev = new Float32Array(w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) this.waterElev[y * w + x] = this.elevationAt(x * WATER_RES, y * WATER_RES);
+    }
+    const elev = this.waterElev;
     const data = new Uint32Array(this.waterImage.data.buffer);
-    const line = this.waterLine;
+    if (!this.waterRebuilding) {
+      this.waterRebuilding = true;
+      this.waterRow = 0;
+      this.waterTargetLine = this.waterLine;
+    }
+    const y0 = this.waterRow;
+    const y1 = Math.min(h, y0 + rowsBudget);
+    const line = this.waterTargetLine;
     const pack = (r: number, g: number, b: number, a: number) => ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
     const black = this.layout.water === 'BLACK';
     const FOAM = black ? pack(190, 168, 204, 230) : pack(226, 236, 214, 240);
@@ -865,9 +883,10 @@ export class DeltaWorld {
     const WET = pack(36, 26, 18, 80);
     const WET_SHINE = pack(120, 110, 90, 60);
 
-    for (let y = 0; y < h; y++) {
+    const flood = this.floodZones.some((z) => z.amount > 0 && z.level > this.waterLine);
+    for (let y = y0; y < y1; y++) {
       for (let x = 0; x < w; x++) {
-        const d = line + (this.floodZones.length ? this.floodBoost2(x * WATER_RES, y * WATER_RES) : 0) - this.elevationAt(x * WATER_RES, y * WATER_RES);
+        const d = line + (flood ? this.floodBoost2(x * WATER_RES, y * WATER_RES) : 0) - elev[y * w + x];
         const b = BAYER4[(y & 3) * 4 + (x & 3)];
         let c = 0;
         if (d > 0) {
@@ -886,23 +905,38 @@ export class DeltaWorld {
         data[y * w + x] = c;
       }
     }
-    this.waterCtx.putImageData(this.waterImage, 0, 0);
-    this.waterDrawnLine = line;
+    // push only the slice just painted (a view on the same pixels, no copy)
+    if (y1 > y0) this.waterCtx.putImageData(new ImageData(new Uint8ClampedArray(this.waterImage.data.buffer, y0 * w * 4, (y1 - y0) * w * 4), w, y1 - y0), 0, y0);
+    this.waterRow = y1;
+    if (y1 >= h) {
+      this.waterRebuilding = false;
+      this.waterDrawnLine = line;
+    }
   }
+  private waterTargetLine = 0;
 
   /** Floating water hyacinth (lục bình) rafts, placed once in the river channels. */
   private hyacinths: { x: number; y: number; seed: number }[] | null = null;
 
   /** Draws the tide water in world space (call with the camera transform applied). */
   renderWater(ctx: CanvasRenderingContext2D, vLeft: number, vTop: number, vW: number, vH: number, time: number) {
-    if (!this.waterCanvas || this.waterDirty || Math.abs(this.waterDrawnLine - this.waterLine) > 0.0025) {
+    if (!this.waterCanvas) this.rebuildWater();
+    else if (this.waterRebuilding) this.rebuildWater(40);
+    else if (this.waterDirty || Math.abs(this.waterDrawnLine - this.waterLine) > 0.0025) {
+      // a sluice or flood changes the mask outright: redo it at once; the tide creeping can take a few frames
+      const now = this.waterDirty;
       this.waterDirty = false;
-      this.rebuildWater();
+      this.rebuildWater(now ? Infinity : 40);
     }
     if (!this.waterCanvas) return;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(this.waterCanvas, 0, 0, this.waterCanvas.width * WATER_RES, this.waterCanvas.height * WATER_RES);
+    // only the part of the mask under the view
+    const sx = Math.max(0, Math.floor(vLeft / WATER_RES) - 1);
+    const sy = Math.max(0, Math.floor(vTop / WATER_RES) - 1);
+    const sw = Math.min(this.waterCanvas.width - sx, Math.ceil(vW / WATER_RES) + 3);
+    const sh = Math.min(this.waterCanvas.height - sy, Math.ceil(vH / WATER_RES) + 3);
+    if (sw > 0 && sh > 0) ctx.drawImage(this.waterCanvas, sx, sy, sw, sh, sx * WATER_RES, sy * WATER_RES, sw * WATER_RES, sh * WATER_RES);
 
     // Current shimmer: broken horizontal glints that drift downstream, two tones
     const black = this.layout.water === 'BLACK';
