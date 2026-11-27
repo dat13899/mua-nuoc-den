@@ -261,6 +261,9 @@ export class Game {
   private hoT = 0;
   /** A family stranded on a hummock by the high water, waving for help until dusk */
   private stranded: { x: number; y: number } | null = null;
+  /** Đám cưới: one wedding day a run; the bridal procession walks in from the pier */
+  private weddingDay = 2;
+  private procession: { t: number; x0: number; y0: number; x1: number; y1: number } | null = null;
   private hoStep = 0;
   /** Miếu Ông Địa: a little earth-god shrine; a coconut offered by day brings luck (more cash) until dawn */
   private ongDia: { x: number; y: number } | null = null;
@@ -827,6 +830,8 @@ export class Game {
     this.ongDia = null;
     this.rattan = false;
     this.stranded = null;
+    this.weddingDay = 1 + Math.floor(Math.random() * 3);
+    this.procession = null;
     this.lucky = false;
     this.luckDay = -1;
       for (const h of delta.houses) {
@@ -837,6 +842,11 @@ export class Game {
       this.sound.playCaw();
     }
     if (crossed(0.55)) this.crows = [];
+    if (crossed(0.12) && this.nightNumber === this.weddingDay) this.startWedding();
+    if (this.procession) {
+      this.procession.t += 1 / 60;
+      if (this.procession.t > 40) this.procession = null;
+    }
     if (crossed(0.97) && this.nightNumber >= 2 && Math.random() < 0.45) this.strandFamily();
     if (crossed(0.52) && this.stranded) {
       this.stranded = null;
@@ -7229,6 +7239,24 @@ export class Game {
   /** Teach the controls as they become useful, once each, a few seconds apart */
   /** Near two or more villagers working the fields by day, they sing call and answer; it cools and calms you */
   /** After a flood night, a family is cut off on a low hummock out in the water */
+  /** A village wedding: the procession comes in from the pier, a feast for all, and the couple settles here */
+  private startWedding() {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const v = d.village;
+    const pier = d.pois.find((p) => p.kind === 'GAUGE') ?? { x: v.x + 500, y: v.y + 200 };
+    this.procession = { t: 0, x0: pier.x, y0: pier.y, x1: v.x, y1: v.y + 30 };
+    this.eat(50);
+    this.player.cash += 30;
+    this.player.health = Math.min(this.player.maxHealth, this.player.health + 25);
+    if (this.doors.length) {
+      const hi = Math.floor(Math.random() * this.doors.length);
+      for (let k = 0; k < 2; k++) this.people.push(newVillager(hi, this.doors[hi], (['FARM', 'SQUARE'] as Job[])[k], { x: v.x + (Math.random() - 0.5) * 160, y: v.y + 50 + Math.random() * 60 }));
+    }
+    this.sound.playAchievement();
+    this.ui.showEventBanner('💍 Hôm nay làng có đám cưới! Rước dâu bằng ghe về, cả xóm ăn cỗ, bạn được lì xì $30. Đôi vợ chồng mới về ở luôn trong làng.', 6500);
+  }
+
   private strandFamily() {
     const d = this.terrain.delta;
     if (!d) return;
@@ -10292,6 +10320,44 @@ export class Game {
         ctx.fillRect(X - 6 + k * 3, Y - 10 - (k % 2) * 4 + wob, 4, 6);
         ctx.fillStyle = '#6a2a2a';
         ctx.fillRect(X - 6 + k * 3, Y - 10 - (k % 2) * 4 + wob, 2, 2);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.procession) {
+      const pr = this.procession;
+      const k = Math.min(1, pr.t / 30);
+      this.camera.applyTransform(ctx);
+      for (let i = 0; i < 5; i++) {
+        const kk = Math.max(0, k - i * 0.03);
+        const X = Math.round((pr.x0 + (pr.x1 - pr.x0) * kk) / 2) * 2 - i * 4;
+        const Y = Math.round((pr.y0 + (pr.y1 - pr.y0) * kk) / 2) * 2 + i * 14;
+        const bob = Math.floor(this.runClock * 6 + i) % 2 ? -2 : 0;
+        const coat = i === 0 ? '#c8281e' : i === 1 ? '#2a4a8a' : '#8a6a3a';
+        ctx.fillStyle = '#14100c';
+        ctx.fillRect(X - 5, Y - 34 + bob, 10, 34);
+        ctx.fillStyle = coat;
+        ctx.fillRect(X - 3, Y - 26 + bob, 6, 22);
+        ctx.fillStyle = '#d8a878';
+        ctx.fillRect(X - 3, Y - 32 + bob, 6, 6);
+        if (i === 0) {
+          // khăn vấn of the bride and a red parasol held over her
+          ctx.fillStyle = '#e8c050';
+          ctx.fillRect(X - 4, Y - 36 + bob, 8, 4);
+          ctx.fillStyle = '#c8281e';
+          ctx.fillRect(X - 14, Y - 52 + bob, 28, 4);
+          ctx.fillRect(X - 10, Y - 56 + bob, 20, 4);
+          ctx.fillStyle = '#5a3a1e';
+          ctx.fillRect(X, Y - 48 + bob, 2, 14);
+        } else if (i === 1) {
+          ctx.fillStyle = '#1a2a4a';
+          ctx.fillRect(X - 4, Y - 36 + bob, 8, 4);
+        } else {
+          // a covered tray of betel and wedding cakes
+          ctx.fillStyle = '#c8281e';
+          ctx.fillRect(X - 6, Y - 40 + bob, 12, 4);
+          ctx.fillStyle = '#e8c050';
+          ctx.fillRect(X - 4, Y - 42 + bob, 8, 2);
+        }
       }
       this.camera.restoreTransform(ctx);
     }
