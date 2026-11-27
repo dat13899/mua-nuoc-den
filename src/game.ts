@@ -255,6 +255,8 @@ export class Game {
   private quackT = 0;
   /** Mẹo: one tip at a time, each shown once per player */
   private tipT = 6;
+  /** Wearing the woven rattan armour this run */
+  private rattan = false;
   /** Miếu Ông Địa: a little earth-god shrine; a coconut offered by day brings luck (more cash) until dawn */
   private ongDia: { x: number; y: number } | null = null;
   private lucky = false;
@@ -818,6 +820,7 @@ export class Game {
     this.paradeNight = -1;
     this.shoal = null;
     this.ongDia = null;
+    this.rattan = false;
     this.lucky = false;
     this.luckDay = -1;
       for (const h of delta.houses) {
@@ -2085,6 +2088,15 @@ export class Game {
           if (w.upgradeLevel > before) this.particles.spawnFloatingText(`${w.config.shortName} · BẬC ${w.upgradeLevel}!`, this.player.x, this.player.y - 34, '#38bdf8', 15);
         },
         bag: () => this.bagContents(),
+        hasRattan: () => this.rattan,
+        buyRattan: () => {
+          if (this.rattan || this.player.cash < 140) return;
+          this.player.cash -= 140;
+          this.rattan = true;
+          this.player.maxArmor += 60;
+          this.player.restoreArmor(60);
+          this.sound.playPickup();
+        },
         melee: () => MELEE_ORDER.map((id) => ({ id, def: MELEE[id], owned: this.meleeOwned.has(id), lv: this.meleeLv[id], equipped: this.meleeEquip === id, upCost: meleeCost(id, this.meleeLv[id]), maxLv: MELEE_MAX_LV })),
         buyMelee: (id) => {
           const m = MELEE[id];
