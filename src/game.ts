@@ -280,6 +280,8 @@ export class Game {
   private figs: { x: number; y: number; day: number }[] = [];
   /** Chai thư: a bottle washed up on the bank with an old letter inside */
   private bottle: { x: number; y: number } | null = null;
+  /** Dân làng tuần đêm: two youths walking the village bounds with torches */
+  private patrolShoutT = 0;
   private lettersRead = 0;
   private static readonly LETTERS: [string, string][] = [
     ['Thư của má', 'Con ơi, nước lên nhanh quá. Má gửi theo con nước mấy dòng này, lỡ con có về thì nhớ: nồi cơm má để trên gác, chìa khóa cột dưới chân bàn thờ. Đừng lội ra sông lúc trời tối nghe con.'],
@@ -7365,6 +7367,21 @@ export class Game {
 
   /** A little red-roofed shrine with the round-bellied earth god inside, laughing */
   /** A fig tree: a short gnarled trunk, a broad crown, figs clustered on the trunk (ripe ones reddish) */
+  /** Where the two night watchmen are: walking opposite ways round the village */
+  private patrolPos(): { x: number; y: number }[] {
+    const d = this.terrain.delta;
+    if (!d || !this.dayCycle.isNight) return [];
+    const v = d.village;
+    return [0, 1].map((k) => {
+      const a = this.runClock * 0.12 * (k ? -1 : 1) + k * Math.PI;
+      return { x: v.x + Math.cos(a) * 320, y: v.y + Math.sin(a) * 230 };
+    });
+  }
+
+  private patrolLights(): { x: number; y: number }[] {
+    return this.patrolPos().map((p) => ({ x: p.x + 8, y: p.y - 34 }));
+  }
+
   private drawFig(ctx: CanvasRenderingContext2D, f: { x: number; y: number; day: number }) {
     const X = Math.round(f.x / 2) * 2;
     const Y = Math.round(f.y / 2) * 2;
@@ -8207,6 +8224,17 @@ export class Game {
     this.updateShoal(dt);
     this.updateSparrows(dt);
     this.updateClamsAndBombs(dt);
+    // the watchmen call out when a drowned comes near them
+    this.patrolShoutT -= dt;
+    if (this.patrolShoutT <= 0) {
+      for (const w of this.patrolPos()) {
+        if (!this.zombieGrid.queryInto(w.x, w.y, 160, this.scratchTrap).some((z) => !z.isDead && z.emergeTimer <= 0)) continue;
+        this.patrolShoutT = 10;
+        this.packWarn.push({ x: w.x, y: w.y, t: 4 });
+        if (Math.hypot(w.x - this.player.x, w.y - this.player.y) < 800) this.particles.spawnFloatingText('Người Chìm! Người Chìm tới!', w.x, w.y - 60, '#ffe0a0', 11);
+        break;
+      }
+    }
     if (this.bottle && Math.hypot(this.bottle.x - this.player.x, this.bottle.y - this.player.y) < 30) {
       const [title, text] = Game.LETTERS[this.lettersRead];
       this.lettersRead++;
@@ -10654,7 +10682,7 @@ export class Game {
       this.zombies,
       this.bullets,
       this.getActiveBoss() !== null,
-      this.jarT > 0 ? [...this.lightPoints, { x: this.player.x, y: this.player.y - 10 }] : this.lightPoints,
+      [...this.lightPoints, ...(this.jarT > 0 ? [{ x: this.player.x, y: this.player.y - 10 }] : []), ...this.patrolLights()],
       this.terrain.isNight ? this.windowLights : []
     );
 
@@ -10865,6 +10893,32 @@ export class Game {
           ctx.fillStyle = '#ffd060';
           ctx.fillRect(Math.round(x / 2) * 2 - 2, Math.round(y / 2) * 2 - 20, 4, 6);
         }
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.dayCycle.isNight && this.terrain.delta) {
+      this.camera.applyTransform(ctx);
+      for (const w of this.patrolPos()) {
+        if (!this.camera.isVisible(w.x, w.y, 60)) continue;
+        const X = Math.round(w.x / 2) * 2;
+        const Y = Math.round(w.y / 2) * 2;
+        const bob = Math.floor(this.runClock * 6) % 2 ? -2 : 0;
+        ctx.fillStyle = '#14100c';
+        ctx.fillRect(X - 5, Y - 34 + bob, 10, 34);
+        ctx.fillStyle = '#4a5a3a';
+        ctx.fillRect(X - 3, Y - 26 + bob, 6, 18);
+        ctx.fillStyle = '#d8a878';
+        ctx.fillRect(X - 3, Y - 32 + bob, 6, 6);
+        ctx.fillStyle = '#a88a52';
+        ctx.fillRect(X - 7, Y - 34 + bob, 14, 2);
+        // the torch
+        ctx.fillStyle = '#5a3a1e';
+        ctx.fillRect(X + 6, Y - 36 + bob, 2, 16);
+        const fl = Math.floor(this.runClock * 10) % 3;
+        ctx.fillStyle = '#f08a2a';
+        ctx.fillRect(X + 4, Y - 44 + bob - fl, 6, 8);
+        ctx.fillStyle = '#ffd060';
+        ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
       }
       this.camera.restoreTransform(ctx);
     }
