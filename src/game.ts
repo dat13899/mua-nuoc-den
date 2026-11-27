@@ -261,6 +261,8 @@ export class Game {
   private tipT = 6;
   /** Wearing the woven rattan armour this run */
   private rattan = false;
+  /** Rượu đế: seconds of drunken courage left */
+  private liquorT = 0;
   /** Hò đối đáp: villagers at work singing back and forth; a phrase every few seconds */
   private hoT = 0;
   /** A family stranded on a hummock by the high water, waving for help until dusk */
@@ -866,6 +868,7 @@ export class Game {
     this.ongDia = null;
     this.sparrows = null;
     this.rattan = false;
+    this.liquorT = 0;
     this.stranded = null;
     this.weddingDay = 1 + Math.floor(Math.random() * 3);
     this.operaDay = this.weddingDay + 1 + Math.floor(Math.random() * 2);
@@ -2282,6 +2285,14 @@ export class Game {
         },
         bag: () => this.bagContents(),
         hasRattan: () => this.rattan,
+        buyLiquor: () => {
+          if (this.player.cash < 25) return;
+          this.player.cash -= 25;
+          this.liquorT = 90;
+          this.player.aimShake = 0.6;
+          this.fear = 0;
+          this.sound.playPickup();
+        },
         buyRattan: () => {
           if (this.rattan || this.player.cash < 140) return;
           this.player.cash -= 140;
@@ -8336,6 +8347,14 @@ export class Game {
     }
     this.updateHouseFires(dt);
     this.updateTips(dt);
+    if (this.liquorT > 0) {
+      this.liquorT -= dt;
+      this.fear = 0;
+      if (this.liquorT <= 0) {
+        this.player.aimShake = 0;
+        this.particles.spawnFloatingText('Hết say, tỉnh rồi', this.player.x, this.player.y - 60, '#c8b890', 11);
+      }
+    }
     this.updateWorkSong(dt);
     // the ducks raise a racket when the drowned come near them at night
     this.quackT -= dt;

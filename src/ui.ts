@@ -41,6 +41,7 @@ export interface ArmoryActions {
   buyMine: () => void;
   buyGrenadePack: () => void;
   buyRattan: () => void;
+  buyLiquor: () => void;
   hasRattan: () => boolean;
 }
 
@@ -1202,6 +1203,7 @@ export class UIController {
 
     const renderGear = (body: HTMLElement) => {
       const items = [
+        { title: 'Rượu đế', desc: 'Một xị đế nhà nấu: 90 giây gan cùng mình, hết biết sợ, mà tay run bắn kém chụm', cost: 25, full: false, fullLabel: '', onBuy: actions.buyLiquor },
         { title: 'Áo giáp mây đan', desc: 'Áo đan bằng mây già, dày ba lớp: +60 áo tơi tối đa cho cả ván', cost: 140, full: actions.hasRattan(), fullLabel: 'Đang mặc', onBuy: actions.buyRattan },
         { title: 'Áo tơi chắn đòn', desc: `Vá thêm 50 áo (${Math.ceil(player.armor)}/${player.maxArmor})`, cost: 65, full: player.armor >= player.maxArmor, fullLabel: 'Áo còn lành', onBuy: actions.buyArmor },
         { title: 'Túi thuốc nam', desc: `Hồi ngay 55 máu (${Math.ceil(player.health)}/${player.maxHealth})`, cost: 50, full: player.health >= player.maxHealth, fullLabel: 'Còn khỏe re', onBuy: actions.buyMedkit },
