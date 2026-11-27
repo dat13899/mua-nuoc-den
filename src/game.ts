@@ -225,6 +225,8 @@ export class Game {
   /** Sinh tồn vô tận: the Bến Đầu Nguồn chapter never ends, count the nights */
   endless = false;
   private stepT = 0;
+  /** Up a watchtower (the trap it stands on) */
+  private onTower: Trap | null = null;
   /** Bản đồ nhỏ: a shrunk picture of the land and water, refreshed every few seconds; M blows it up */
   private miniBase: HTMLCanvasElement | null = null;
   private miniT = 0;
@@ -945,6 +947,19 @@ export class Game {
   private tryDeltaInteract(): boolean {
     const delta = this.terrain.delta;
     if (!delta) return false;
+    if (this.onTower) {
+      this.leaveTower(false);
+      return true;
+    }
+    const tw = this.village.traps.find((t) => t.kind === 'CHOI' && Math.hypot(t.x - this.player.x, t.y - this.player.y) < 50);
+    if (tw) {
+      this.onTower = tw;
+      this.player.x = tw.x;
+      this.player.y = tw.y;
+      this.player.perch = 62;
+      this.particles.spawnFloatingText('Leo lên chòi canh', tw.x, tw.y - 120, '#e8dcc0', 11);
+      return true;
+    }
     const ml = this.militia;
     if (ml && !ml.hired && Math.hypot(ml.x - this.player.x, ml.y - this.player.y) < 60) {
       if (ml.hp < 100) {
@@ -1285,6 +1300,7 @@ export class Game {
     this.hasBuffalo = false;
     this.miniBase = null;
     this.bigMap = false;
+    this.onTower = null;
     this.crocs = [];
     this.crocTeethGiven = false;
     this.ghostBoat = null;
@@ -2633,6 +2649,10 @@ export class Game {
           const inf = this.player.activeWeapon.infusion;
           for (const b of shot.bullets) {
             b.infusion = inf;
+            if (this.onTower) {
+              b.range *= 1.35;
+              b.z += 62;
+            }
             this.bullets.push(b);
           }
 
@@ -6647,6 +6667,43 @@ export class Game {
     if (this.bigMap) o.text('BẢN ĐỒ · M để đóng', this.viewWidth / 2, Math.round(this.viewHeight / 2 + (Math.min(this.viewWidth * 0.7, o.unit * 300) * d.worldH) / d.worldW / 2 + o.unit * 8), '#f0e0c0', 7);
   }
 
+  private updateTower(dt: number) {
+    const t = this.onTower;
+    const p = this.player;
+    if (!t) return;
+    if (!this.village.traps.includes(t) || p.isDead) {
+      this.leaveTower(true);
+      return;
+    }
+    // pinned up top, out of reach
+    p.x = t.x;
+    p.y = t.y;
+    p.ghostT = Math.max(p.ghostT, 0.1);
+    // drowned at the foot hack at the legs
+    let n = 0;
+    for (const z of this.zombieGrid.queryInto(t.x, t.y, 40, this.scratchTrap)) if (!z.isDead && z.emergeTimer <= 0) n++;
+    if (n) {
+      t.life -= n * dt;
+      t.timer = 0.2;
+      if (t.life <= 0) {
+        this.village.traps.splice(this.village.traps.indexOf(t), 1);
+        this.leaveTower(true);
+      }
+    }
+  }
+
+  private leaveTower(fell: boolean) {
+    const p = this.player;
+    this.onTower = null;
+    p.perch = 0;
+    p.y += 30;
+    if (fell) {
+      if (!p.isDead) p.takeDamage(15);
+      this.addShake(6, 0.4);
+      this.particles.spawnFloatingText('Chòi sập! Té cái rầm', p.x, p.y - 60, '#ff9a7a', 12);
+    }
+  }
+
   private nearBanana(): boolean {
     const d = this.terrain.delta;
     if (!d) return false;
@@ -6832,6 +6889,7 @@ export class Game {
     this.updateHornets(dt);
     this.updateBuffalo(dt);
     this.updateMilitia(dt);
+    this.updateTower(dt);
     this.updateCrocs(dt);
     this.updateGhostBoat(dt);
     // footsteps: dry thuds, or a splash while wading

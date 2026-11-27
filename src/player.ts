@@ -638,6 +638,9 @@ export class Player {
     }
   }
 
+  /** Height above the ground when up a watchtower (drawn raised) */
+  perch = 0;
+
   render(ctx: CanvasRenderingContext2D, assets?: GameAssets) {
     if (this.isDead) return;
 
@@ -653,9 +656,9 @@ export class Player {
     const bob = this.isMoving ? Math.round(Math.abs(Math.sin(this.walkCycle))) * 2 : 0;
 
     ctx.save();
-    ctx.translate(px, py);
+    ctx.translate(px, py - this.perch);
 
-    if (this.wadeDepth <= 0 && !this.inSkiff) drawContactShadow(ctx, 12);
+    if (this.wadeDepth <= 0 && !this.inSkiff && !this.perch) drawContactShadow(ctx, 12);
 
     if (this.parryWindowTimer > 0 || this.parryFlashTimer > 0) {
       ctx.strokeStyle = '#2de2e6';
