@@ -137,6 +137,16 @@ export class SoundManager {
     this.thump(t, heavy ? 120 : 180, 50, heavy ? 0.18 : 0.08, heavy ? 0.5 : 0.25);
   }
 
+  /** Something heavy bursting out of the water */
+  playSplashBig() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.burst(t, 0.45, 0.4, 'lowpass', 2200, 0.8, 300);
+    this.thump(t, 90, 40, 0.25, 0.3);
+  }
+
   /** A buffalo's low moo */
   playMoo() {
     if (this.isMuted) return;
