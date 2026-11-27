@@ -84,7 +84,7 @@ const VOWS: Record<Vow, { name: string; desc: string; tag: string }> = {
   DOT_DONG: { name: 'Đốt Đồng Nửa Đêm', tag: 'LIỀU LĨNH', desc: 'Nửa đêm, một vòng lửa bùng quanh làng thiêu sạch những gì đang bò tới, kể cả rào và bẫy nằm trong vòng lửa.' },
 };
 
-type NightEvent = 'NONE' | 'SUONG' | 'TRANG_MAU' | 'TRIEU_CUONG' | 'GIONG' | 'KHONG_TRANG';
+type NightEvent = 'NONE' | 'SUONG' | 'TRANG_MAU' | 'TRIEU_CUONG' | 'GIONG' | 'KHONG_TRANG' | 'TRANG_RAM';
 import { WALL_FACADE_H, AIM_HEIGHT } from './types';
 
 export enum GameState {
@@ -881,7 +881,7 @@ export class Game {
     }
     // late afternoon: the coming night's omen is settled now, and if there is one the crows gather
     if (crossed(0.4) && this.nightNumber + 1 >= 2 && !this.foreEvent) {
-      const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG'];
+      const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM'];
       if (this.lighting.weatherEnabled) pool.push('GIONG');
       const pick = pool.filter((e) => e !== this.lastNightEvent);
       this.foreEvent = pick[Math.floor(Math.random() * pick.length)];
@@ -2743,6 +2743,7 @@ ${this.runSummary()}`,
     if (this.terrain.delta && this.dayCycle.isNight) {
       if (this.nightEvent === 'SUONG') this.lighting.ambientDarkness = Math.min(0.9, this.lighting.ambientDarkness + 0.12);
       if (this.nightEvent === 'KHONG_TRANG' && this.dayCycle.isNight) this.lighting.ambientDarkness = Math.min(0.96, this.lighting.ambientDarkness + 0.16);
+      if (this.nightEvent === 'TRANG_RAM' && this.dayCycle.isNight) this.lighting.ambientDarkness = Math.max(0.3, this.lighting.ambientDarkness - 0.18);
       if (this.nightEvent === 'TRANG_MAU') {
         const c = this.lighting.ambientColor;
         c[0] = Math.round(c[0] + (70 - c[0]) * 0.6);
@@ -6829,12 +6830,13 @@ ${this.runSummary()}`,
       this.foreEvent = null;
       lines.push('Đêm nay trời yên, sông lặng. Chỉ lũ Người Chìm thường thôi.');
     } else {
-      const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG'];
+      const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM'];
       if (this.lighting.weatherEnabled) pool.push('GIONG');
       const pick = pool.filter((e) => e !== this.lastNightEvent);
       this.foreEvent = pick[Math.floor(Math.random() * pick.length)];
       const say: Record<string, string> = {
         SUONG: 'Quẻ Khảm: sương mù dày đặc, đứng gần lửa mà nghe ngóng.',
+        TRANG_RAM: 'Quẻ Càn: trăng rằm sáng tỏ, lòng người yên. Mà đừng mong núp bụi, tụi nó thấy hết.',
         KHONG_TRANG: 'Quẻ Khôn: trời không trăng, tối như hũ nút. Thắp đèn, đốt lửa trại cho nhiều.',
         TRANG_MAU: 'Quẻ Ly: trăng đỏ như máu, chúng lên đông gấp bội. Chuẩn bị đạn cho đủ.',
         TRIEU_CUONG: 'Quẻ Đoài: triều cường, nước tràn vô tới sân. Kê đồ lên cao.',
@@ -8890,7 +8892,7 @@ ${this.runSummary()}`,
       (!!d && d.palms.some((t) => t.kind !== 'PALM' && Math.abs(t.x - p.x) < 34 && Math.abs(t.y - p.y) < 24)) ||
       !!this.tallGrass?.coverAt(p.x, p.y, (x, y) => this.grassBurnt(x, y));
     const wasHidden = this.hidden;
-    this.hidden = night && cover && !lit && !this.player.attachments.has('LAMP') && this.noiseT <= 0 && !p.isDead;
+    this.hidden = night && cover && !lit && this.nightEvent !== 'TRANG_RAM' && !this.player.attachments.has('LAMP') && this.noiseT <= 0 && !p.isDead;
     if (!this.hidden) {
       this.lastSeenX = p.x;
       this.lastSeenY = p.y;
@@ -8907,6 +8909,7 @@ ${this.runSummary()}`,
       for (const z of this.zombieGrid.queryInto(p.x, p.y, 160, this.scratchTrap)) if (!z.isDead) near++;
       rate += Math.min(6, near * 1.5);
       if (this.nightEvent === 'SUONG' || this.nightEvent === 'KHONG_TRANG') rate += 1.5;
+      if (this.nightEvent === 'TRANG_RAM') rate *= 0.5;
       if (this.player.attachments.has('LAMP')) rate *= 0.5;
       if (this.blessedNight === this.nightNumber) rate *= 0.5;
       if (this.village.traps.some((t) => t.kind === 'CHUONG_GIO' && Math.hypot(t.x - p.x, t.y - p.y) < 220)) rate *= 0.5;
@@ -9180,7 +9183,7 @@ ${this.runSummary()}`,
   }
 
   private nightEventLabel(): string {
-    return { NONE: '', SUONG: 'SƯƠNG MÙ', TRANG_MAU: 'TRĂNG MÁU', TRIEU_CUONG: 'TRIỀU CƯỜNG', GIONG: 'GIÔNG SÉT', KHONG_TRANG: 'KHÔNG TRĂNG' }[this.nightEvent];
+    return { NONE: '', SUONG: 'SƯƠNG MÙ', TRANG_MAU: 'TRĂNG MÁU', TRIEU_CUONG: 'TRIỀU CƯỜNG', GIONG: 'GIÔNG SÉT', KHONG_TRANG: 'KHÔNG TRĂNG', TRANG_RAM: 'TRĂNG RẰM' }[this.nightEvent];
   }
 
   /** Dusk: from the second night on, each night brings its own weather or omen */
@@ -9190,7 +9193,7 @@ ${this.runSummary()}`,
       this.nightEvent = 'NONE';
       return '';
     }
-    const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG'];
+    const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM'];
     if (this.lighting.weatherEnabled) pool.push('GIONG');
     const pick = pool.filter((e) => e !== this.lastNightEvent);
     this.nightEvent = this.foreEvent ?? pick[Math.floor(Math.random() * pick.length)];
@@ -9211,6 +9214,8 @@ ${this.runSummary()}`,
       }
       case 'SUONG':
         return ' 🌫 Sương mù: trắng xóa bờ sông, chỉ nghe tiếng bì bõm.';
+      case 'TRANG_RAM':
+        return ' 🌕 Trăng rằm: sáng vằng vặc, lòng nhẹ hẳn, mà núp bụi cũng không qua mắt tụi nó.';
       case 'KHONG_TRANG':
         return ' 🌑 Đêm không trăng: tối đen như mực, xa ánh đèn là không thấy gì hết.';
     }
