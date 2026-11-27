@@ -40,7 +40,7 @@ import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
 import { nextChapter, RiverMapId } from './delta_chapters';
-import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow } from './delta_render';
+import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape } from './delta_render';
 import { Atmosphere } from './atmosphere';
 import { Weather } from './weather';
 import { UltFx } from './ult_fx';
@@ -3775,12 +3775,14 @@ export class Game {
     const m = this.camera.screenToWorld(this.input.mouseX, this.input.mouseY);
     for (let i = 0; i < d.palms.length; i++) {
       const p = d.palms[i];
-      if (p.kind !== 'PALM' || Math.abs(m.x - p.x) > 30 || Math.abs(m.y - (p.y - 84)) > 22) continue;
+      if (p.kind !== 'PALM') continue;
+      const shape = palmShape(i + 1);
+      if (Math.abs(m.x - (p.x + shape.crownDx)) > 50 || Math.abs(m.y - (p.y - shape.height)) > 36) continue;
       if (Math.hypot(p.x - this.player.x, p.y - this.player.y) > 460) return;
       const left = this.palmNuts.get(i) ?? 3;
       if (left <= 0) return;
       this.palmNuts.set(i, left - 1);
-      this.coconuts.push({ x: p.x + (Math.random() - 0.5) * 24, y: p.y + 4, h: 78, v: 0 });
+      this.coconuts.push({ x: p.x + shape.crownDx + (Math.random() - 0.5) * 30, y: p.y + 4, h: shape.height - 6, v: 0 });
       return;
     }
   }
@@ -5616,7 +5618,7 @@ export class Game {
         if (!v.isShattered && this.camera.isVisible(v.x, v.y, 90)) sp.castBlob(v.x, v.y, v.radius, 44);
       }
       for (const t of this.parallax.trees) {
-        if (this.camera.isVisible(t.x, t.y, 140)) sp.castBlob(t.x, t.y, 16, 72);
+        if (this.camera.isVisible(t.x, t.y, 300)) sp.castBlob(t.x, t.y, t.kind === 'PALM' ? 20 : 16, t.kind === 'PALM' ? palmShape(t.id).height : 72);
       }
       for (let i = 0; i < this.zombies.length; i++) {
         const z = this.zombies[i];
@@ -5673,7 +5675,8 @@ export class Game {
       }
     }
     for (const t of this.parallax.trees) {
-      if (this.camera.isVisible(t.x, t.y, 50)) {
+      // tall palms reach far above their base: keep drawing them while the crown is on screen
+      if (this.camera.isVisible(t.x, t.y, t.kind === 'PALM' ? 320 : 50)) {
         this.depthQueue.push(t.y, 14, t);
       }
     }

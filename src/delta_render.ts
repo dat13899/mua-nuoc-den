@@ -339,12 +339,19 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
 /** Coconut palm swaying in the breeze (7 cached sway poses per tree). */
 export function renderPalm(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number, time: number) {
   const sway = Math.round(Math.sin(time * 0.9 + seed) * 3);
-  blitCached(ctx, `p${seed}|${sway}`, snap(x), snap(y), 112, 176, 224, 200, (g) => drawPalm(g, 0, 0, seed, sway));
+  blitCached(ctx, `p${seed}|${sway}`, snap(x), snap(y), 220, 360, 440, 390, (g) => drawPalm(g, 0, 0, seed, sway));
+}
+
+/** A coconut palm's size, true to scale: 6-8.5 m tall (5-6x a villager), crown leaning off the base */
+export function palmShape(seed: number): { height: number; crownDx: number } {
+  const lean = hash(seed) > 0.5 ? 1 : -1;
+  const height = 190 + Math.floor(hash(seed + 1) * 5) * 20;
+  return { height, crownDx: snap(Math.sin(1.4) * 38 * lean) };
 }
 
 function drawPalm(ctx: CanvasRenderingContext2D, bx: number, by: number, seed: number, sway: number) {
   const lean = hash(seed) > 0.5 ? 1 : -1;
-  const height = 72 + Math.floor(hash(seed + 1) * 5) * 4;
+  const height = palmShape(seed).height;
   const r = (c: string, rx: number, ry: number, rw: number, rh: number) => {
     ctx.fillStyle = c;
     ctx.fillRect(rx, ry, rw, rh);
@@ -353,8 +360,8 @@ function drawPalm(ctx: CanvasRenderingContext2D, bx: number, by: number, seed: n
   let topX = bx;
   for (let i = 0; i < height; i += 2) {
     const t = i / height;
-    const tx = snap(bx + Math.sin(t * 1.4) * 16 * lean + sway * t * t);
-    const half = t < 0.15 ? 5 : 4;
+    const tx = snap(bx + Math.sin(t * 1.4) * 38 * lean + sway * 2 * t * t);
+    const half = t < 0.1 ? 8 : t < 0.5 ? 6 : 5;
     const ring = ((i >> 1) % 3) === 0;
     r(ring ? '#5a412a' : '#7a5a3a', tx - half, by - i - 2, half * 2, 2);
     r(ring ? '#7a5e3e' : '#9a7a50', tx - half, by - i - 2, 2, 2);
@@ -362,26 +369,27 @@ function drawPalm(ctx: CanvasRenderingContext2D, bx: number, by: number, seed: n
     topX = tx;
   }
   // Flared base roots
-  r('#4a3420', bx - 8, by - 2, 16, 2);
-  r('#5a412a', bx - 6, by - 4, 12, 2);
+  r('#4a3420', bx - 12, by - 2, 24, 2);
+  r('#5a412a', bx - 10, by - 4, 20, 2);
+  r('#4a3420', bx - 8, by - 6, 16, 2);
   const cy = by - height;
   // Fronds: feathered leaves on drooping spines, back fronds first (darker)
-  const fronds = 9;
+  const fronds = 12;
   const order = [...Array(fronds).keys()].sort((a, b) => Math.sin((a / fronds) * Math.PI * 2) - Math.sin((b / fronds) * Math.PI * 2));
   for (const f of order) {
     const a = (f / fronds) * Math.PI * 2 + hash(seed + f) * 0.5;
     const dx = Math.cos(a);
     const dy = Math.sin(a) * 0.5;
     const back = dy < -0.1;
-    const len = 12 + Math.floor(hash(seed * 3 + f) * 4);
+    const len = 22 + Math.floor(hash(seed * 3 + f) * 8);
     const side = dx < 0 ? -1 : 1;
     for (let k = 1; k <= len; k++) {
-      const fx = snap(topX + dx * k * 3.2 + sway * 0.6 * (k / len));
-      const fy = snap(cy + dy * k * 3.2 + k * k * 0.18);
+      const fx = snap(topX + dx * k * 3.6 + sway * 1.2 * (k / len));
+      const fy = snap(cy + dy * k * 3.6 + (k / len) * (k / len) * 44);
       const tip = k > len - 3;
       r(back ? '#2a4a26' : '#3a6a34', fx - 2, fy - 2, 4, 2);
       if (k > 1 && !tip) {
-        const leaf = Math.max(1, Math.round((len - k) / 4));
+        const leaf = Math.max(1, Math.min(6, Math.round((len - k) / 4)));
         for (let l = 1; l <= leaf; l++) {
           r(back ? '#1e3a1e' : '#2f5a2c', fx + side * l * 2 - 2, fy + l * 2 - 2, 2, 2);
           r(back ? '#3e6a34' : '#62a050', fx - side * l * 2 - 2, fy + l * 2 - 2, 2, 2);
@@ -391,11 +399,11 @@ function drawPalm(ctx: CanvasRenderingContext2D, bx: number, by: number, seed: n
     }
   }
   // Coconut cluster tucked under the crown
-  r('#3e2e18', topX - 6, cy + 2, 12, 6);
-  r('#6a5a2a', topX - 6, cy + 2, 4, 4);
-  r('#7a6a32', topX + 2, cy + 4, 4, 4);
-  r('#58482a', topX - 2, cy + 6, 4, 4);
-  r('#8ac85a', topX - 2, cy - 4, 4, 4);
+  r('#3e2e18', topX - 10, cy + 2, 20, 10);
+  r('#6a5a2a', topX - 10, cy + 2, 6, 6);
+  r('#7a6a32', topX + 2, cy + 4, 6, 6);
+  r('#58482a', topX - 4, cy + 8, 6, 6);
+  r('#8ac85a', topX - 4, cy - 6, 6, 6);
 }
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
