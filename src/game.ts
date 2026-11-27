@@ -231,6 +231,9 @@ export class Game {
   private onTower: Trap | null = null;
   /** Giếng làng: a stone well by the square; a drink heals and cools, once a minute */
   private well: { x: number; y: number; cd: number } | null = null;
+  /** Planks over the well mouth: from night 5 the drowned climb out of an open well */
+  private wellCovered = false;
+  private wellT = 30;
   /** Mưa sao băng: seconds left of the shower, stones in flight, sky iron lying where they struck */
   private showerT = 0;
   /** Cúng cô hồn: an offering table by the square; an offering by day thins the coming night's horde */
@@ -1315,6 +1318,16 @@ export class Game {
       this.particles.spawnFloatingText('Xách một gàu nước, chạy lẹ tới nhà cháy!', wl.x, wl.y - 50, '#a8d8f0', 12);
       return true;
     }
+    if (wl && !this.wellCovered && this.nightNumber >= 3 && !this.dayCycle.isNight && Math.hypot(wl.x - this.player.x, wl.y - this.player.y) < 50) {
+      if (this.village.res.TRE < 1) this.particles.spawnFloatingText('Đậy nắp giếng cần 1 tre', wl.x, wl.y - 50, '#f87171', 11);
+      else {
+        this.village.res.TRE--;
+        this.wellCovered = true;
+        this.sound.playMinePlace();
+        this.particles.spawnFloatingText('Gác ván đậy kín miệng giếng. Muốn múc thì nhấc ra.', wl.x, wl.y - 50, '#e8dcc0', 11);
+      }
+      return true;
+    }
     if (wl && Math.hypot(wl.x - this.player.x, wl.y - this.player.y) < 50) {
       if (wl.cd > 0) {
         this.particles.spawnFloatingText(`Gàu còn ướt, chờ ${Math.ceil(wl.cd)} giây`, wl.x, wl.y - 50, '#a8c8d8', 11);
@@ -1672,6 +1685,7 @@ export class Game {
     this.bigMap = false;
     this.onTower = null;
     this.well = null;
+    this.wellCovered = false;
     this.showerT = 0;
     this.altar = null;
     this.offeredNight = -1;
@@ -7429,6 +7443,11 @@ export class Game {
     for (let k = 0; k < 4; k++) r('#5a5650', -16 + k * 9, -12, 2, 10);
     r('#1a2a34', -12, -20, 24, 6);
     r('#3a5a6a', -10, -20, 20, 2);
+    if (this.wellCovered) {
+      r('#6a4a24', -14, -22, 28, 4);
+      r('#8a6a34', -14, -22, 28, 2);
+      r('#6a4a24', -12, -18, 24, 2);
+    }
     r('#9a948a', -18, -22, 36, 4);
     // cần vọt: a sweep pole on a post, bucket hanging
     r('#5a3a1e', 20, -56, 4, 56);
@@ -8480,6 +8499,20 @@ export class Game {
       if (this.alarmT <= 0) for (const t of this.terrain.turrets) t.fireRate /= 2;
     }
     if (this.well) this.well.cd = Math.max(0, this.well.cd - dt);
+    // from night 5, an open well lets the drowned climb out right in the village
+    if (this.well && !this.wellCovered && this.dayCycle.isNight && this.nightNumber >= 5) {
+      this.wellT -= dt;
+      if (this.wellT <= 0) {
+        this.wellT = 40;
+        if (Math.random() < 0.4) {
+          const z = new Zombie(this.spawner.nextZombieId++, this.well.x, this.well.y + 10, ZombieType.WALKER, 1 + this.nightNumber * 0.1);
+          z.emergeTimer = 1.2;
+          this.zombies.push(z);
+          this.packWarn.push({ x: this.well.x, y: this.well.y, t: 4 });
+          this.particles.spawnFloatingText('Có thứ bò lên từ giếng làng!', this.well.x, this.well.y - 50, '#ff9a7a', 12);
+        }
+      }
+    }
     this.updateCrocs(dt);
     this.updateGhostBoat(dt);
     // footsteps: dry thuds, or a splash while wading
@@ -10484,7 +10517,7 @@ export class Game {
         this.promptScreen = { label: 'QUĂNG LƯỚI BẮT CÁ', x: s.x, y: s.y };
       } else if (!promptPoi && this.well && Math.hypot(this.well.x - this.player.x, this.well.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.well.x, this.well.y - 60);
-        this.promptScreen = { label: this.well.cd > 0 ? `GIẾNG (${Math.ceil(this.well.cd)}s)` : 'MÚC NƯỚC GIẾNG', x: s.x, y: s.y };
+        this.promptScreen = { label: !this.wellCovered && this.nightNumber >= 3 && !this.dayCycle.isNight ? 'ĐẬY NẮP GIẾNG (1 tre)' : this.well.cd > 0 ? `GIẾNG (${Math.ceil(this.well.cd)}s)` : 'MÚC NƯỚC GIẾNG', x: s.x, y: s.y };
       } else if (!promptPoi && this.militia && !this.militia.hired && Math.hypot(this.militia.x - this.player.x, this.militia.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.militia.x, this.militia.y - 60);
         this.promptScreen = { label: this.militia.hp < 100 ? 'ANH SÁU ĐANG BĂNG BÓ' : 'THUÊ DÂN QUÂN ĐÊM NAY ($60)', x: s.x, y: s.y };
