@@ -2598,6 +2598,11 @@ export class Game {
       { x: this.player.x, y: this.player.y },
       (newZombie) => {
         this.zombies.push(newZombie);
+        if (this.terrain.delta && this.nightNumber >= 3 && newZombie.type !== ZombieType.BOSS && Math.random() < 0.05) {
+          newZombie.healer = true;
+          newZombie.maxHealth = Math.round(newZombie.maxHealth * 1.5);
+          newZombie.health = newZombie.maxHealth;
+        }
         if (this.terrain.delta && this.dayCycle.isNight && !this.packWarn.some((w) => Math.hypot(w.x - newZombie.x, w.y - newZombie.y) < 450)) {
           this.packWarn.push({ x: newZombie.x, y: newZombie.y, t: 4 });
         }
@@ -7623,6 +7628,14 @@ export class Game {
     this.updateLeeches(dt);
     for (const w of this.packWarn) w.t -= dt;
     this.updateShoal(dt);
+    // healers mend every drowned near them
+    for (const h of this.zombies) {
+      if (!h.healer || h.isDead || h.stunTimer > 0) continue;
+      for (const z of this.zombieGrid.queryInto(h.x, h.y, 130, this.scratchTrap)) {
+        if (z.isDead || z === h || z.health >= z.maxHealth) continue;
+        z.health = Math.min(z.maxHealth, z.health + z.maxHealth * 0.08 * dt);
+      }
+    }
     // a lurker springs at whoever comes near the water's edge
     for (const l of this.lurkers) {
       const p = this.player;
@@ -10065,6 +10078,27 @@ export class Game {
         ctx.fillRect(X + 8, sy + 4, 2, 4);
         ctx.fillStyle = '#fff0c0';
         ctx.fillRect(X + 4, sy - 2, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.zombies.some((z) => z.healer && !z.isDead)) {
+      this.camera.applyTransform(ctx);
+      for (const z of this.zombies) {
+        if (!z.healer || z.isDead || !this.camera.isVisible(z.x, z.y, 140)) continue;
+        const pulse = 0.25 + 0.15 * Math.sin(this.runClock * 4);
+        ctx.strokeStyle = `rgba(120, 255, 150, ${pulse})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(z.x, z.y, 130, 70, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#9fffb0';
+        for (let i = 0; i < 4; i++) {
+          const k = (this.runClock * 0.8 + i * 0.25) % 1;
+          ctx.fillRect(Math.round((z.x - 10 + i * 6) / 2) * 2, Math.round((z.y - 30 - k * 30) / 2) * 2, 2, 2);
+        }
+        ctx.fillStyle = '#9fffb0';
+        ctx.fillRect(Math.round(z.x / 2) * 2 - 2, Math.round((z.y - 62) / 2) * 2, 4, 8);
+        ctx.fillRect(Math.round(z.x / 2) * 2 - 6, Math.round((z.y - 58) / 2) * 2, 12, 4);
       }
       this.camera.restoreTransform(ctx);
     }
