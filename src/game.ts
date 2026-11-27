@@ -2556,6 +2556,19 @@ export class Game {
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
     const p = this.player;
+    if (!this.hasSkiff && this.atPierEnd()) {
+      const res = this.village.res;
+      if (res.TRE < 4 || res.DAU < 1) {
+        this.particles.spawnFloatingText('Đóng ghe cần 4 tre và 1 dầu trét', p.x, p.y - 40, '#f87171', 12);
+        return true;
+      }
+      res.TRE -= 4;
+      res.DAU -= 1;
+      this.hasSkiff = true;
+      this.sound.playAchievement();
+      this.ui.showEventBanner('🛶 Đóng xong chiếc xuồng ba lá, trét dầu kín đáy. Giờ chèo qua sông được rồi (coi chừng ban đêm).', 4500);
+      return true;
+    }
     const door = this.nearDoor();
     if (door && door.hp < 20) {
       if (this.village.res.TRE < 1) {
@@ -3145,6 +3158,11 @@ export class Game {
         this.lastHitBy = 'Thuồng Luồng';
         this.particles.spawnFloatingText('-28 THUỒNG LUỒNG TÁP', p.x, p.y - 40, '#ff6a5a', 13);
       }
+      if (p.inSkiff && Math.hypot(p.x - sp.strikeX, p.y - sp.strikeY) < 140) {
+        this.hasSkiff = false;
+        this.ui.showEventBanner('🌊 Thuồng Luồng quẫy một cái, lật úp chiếc ghe! Lóp ngóp bơi vô bờ đi...', 4200);
+        this.particles.spawnFloatingText('Mất ghe rồi', p.x, p.y - 50, '#9fd0e8', 12);
+      }
       // It bites whatever stands there: drowned ones in the way get torn apart too
       for (const z of this.zombieGrid.queryInto(sp.strikeX, sp.strikeY, 60, this.scratchTrap)) {
         if (z.isDead || Math.abs(z.x - sp.strikeX) > 44 || Math.abs(z.y - sp.strikeY) > 26) continue;
@@ -3602,6 +3620,15 @@ export class Game {
   private nearDoor(): Door | null {
     const p = this.player;
     return this.doors.find((d) => Math.abs(d.x - p.x) < 30 && Math.abs(d.y - p.y) < 26) ?? null;
+  }
+
+  /** Standing on the village pier, close to its far end */
+  private atPierEnd(): boolean {
+    const d = this.terrain.delta;
+    const pier = d?.layout.boardwalks[0];
+    if (!pier) return false;
+    const p = this.player;
+    return p.x > pier.x - 30 && p.x < pier.x + pier.w + 30 && p.y > pier.y - 30 && p.y < pier.y + pier.h + 30 && d!.depthAt(p.x, p.y + 60) + d!.depthAt(p.x, p.y - 60) + d!.depthAt(p.x + 60, p.y) + d!.depthAt(p.x - 60, p.y) > 0.05;
   }
 
   private spawnMaTroi() {
@@ -5998,6 +6025,9 @@ export class Game {
       } else if (this.stranger && Math.hypot(this.stranger.x - this.player.x, this.stranger.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.stranger.x, this.stranger.y - 70);
         this.promptScreen = { label: 'CHO VÔ LÀNG (hay bắn?)', x: s.x, y: s.y };
+      } else if (!this.hasSkiff && this.atPierEnd()) {
+        const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'ĐÓNG XUỒNG (4 tre, 1 dầu)', x: sc.x, y: sc.y };
       } else if (this.nearDoor() && this.nearDoor()!.hp < 20) {
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
