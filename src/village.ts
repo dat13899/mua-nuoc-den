@@ -10,8 +10,8 @@ export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
 export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
 
-export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI';
-export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI'];
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG'];
 
 export interface Blueprint {
   name: string;
@@ -29,6 +29,7 @@ export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
   DEN: { name: 'Cột đèn', cost: { TRE: 1, DAU: 1 }, hint: 'Người Chìm sợ ánh sáng, đi chậm hẳn', wet: false },
   THAP: { name: 'Tháp súng', cost: { SAT: 3, TRE: 1 }, hint: 'Tự bắn suốt một khoảng đêm', wet: false },
   HOA_DANG: { name: 'Hoa đăng', cost: { DAU: 1, TRE: 1 }, hint: 'Thả xuống nước, trôi theo dòng soi sáng cả khúc sông', wet: true },
+  CHUONG: { name: 'Chuông lon', cost: { TRE: 1, SAT: 1 }, hint: 'Dây giăng ngang lối có treo lon: vấp phải là leng keng, cả đám quanh đó khựng lại. Treo lại sau sáu giây', wet: false },
   NOM: { name: 'Nơm tre', cost: { TRE: 2 }, hint: 'Úp nhốt con đầu tiên bước vô, giữ chặt tám giây. Ba lần là bung', wet: true },
   CAU_KHI: { name: 'Cầu khỉ', cost: { TRE: 4 }, hint: 'Đứng ở mé bờ mà bắc: cây cầu tre tự tìm bờ bên kia gần nhất, qua sông không cần ghe', wet: true },
   AO_CA: { name: 'Ao cá', cost: { TRE: 3 }, hint: 'Đào ao thả cá. Sáng nào cũng có cá đem vô bếp, cho ăn thì nhiều hơn. Đêm coi chừng dưới đáy ao', wet: false },
@@ -49,7 +50,7 @@ export interface ResNode {
 
 export interface Trap {
   id: number;
-  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI';
+  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG';
   x: number;
   y: number;
   /** Spikes: seconds of stabbing left. Net: drops left. Jar: seconds until it crumbles. */
@@ -341,6 +342,21 @@ export class Village {
         r('#e2cf96', -4 + sh, -48, 8, 2);
         r('#060606', -12, -54, 24, 4);
         r('#d8a050', -12, -54, Math.round((24 * t.life) / t.maxLife / 2) * 2, 4);
+        break;
+      }
+      case 'CHUONG': {
+        // two stakes with a cord strung low between them, tin cans hanging; they swing when tripped
+        const ring = t.timer > 0 ? Math.round(Math.sin(time * 40) * 2) : 0;
+        r('rgba(10, 8, 4, 0.35)', -26, -2, 52, 4);
+        r('#5a3a1e', -24, -18, 4, 18);
+        r('#5a3a1e', 20, -18, 4, 18);
+        r('#d8c8a0', -22, -14 + (t.timer > 0 ? 2 : 0), 44, 2);
+        for (let k = 0; k < 4; k++) {
+          const cx = -16 + k * 10 + (k % 2 ? ring : -ring);
+          r('#8a8a90', cx, -12, 6, 8);
+          r('#c8c8d0', cx, -12, 2, 8);
+          r('#3a3a40', cx, -4, 6, 2);
+        }
         break;
       }
       case 'NOM': {

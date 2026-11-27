@@ -3388,6 +3388,19 @@ export class Game {
           // A net soaked in burning oil throws fire over the whole catch
           if (this.chemistry.sampleAt(t.x, t.y).onFire) this.chemistry.igniteAt(t.x, t.y, 80, 4);
         }
+      } else if (t.kind === 'CHUONG') {
+        if (t.timer > 0) continue;
+        const near = this.zombieGrid.queryInto(t.x, t.y, 160, this.scratchTrap);
+        if (near.some((z) => !z.isDead && z.emergeTimer <= 0 && Math.abs(z.x - t.x) < 28 && Math.abs(z.y - t.y) < 16)) {
+          for (const z of near) {
+            if (z.isDead || Math.hypot(z.x - t.x, z.y - t.y) > 150) continue;
+            z.applyStun(z.type === ZombieType.BOSS ? 0.4 : 1.3);
+          }
+          t.timer = 6;
+          this.sound.playBell();
+          this.particles.spawnFloatingText('LENG KENG!', t.x, t.y - 40, '#e8e0c8', 13);
+          if (Math.hypot(t.x - this.player.x, t.y - this.player.y) > 500) this.particles.spawnFloatingText('Chuông lon kêu đằng kia!', this.player.x, this.player.y - 70, '#e8e0c8', 11);
+        }
       } else if (t.kind === 'NOM') {
         // Holding a catch: pin it under the basket until the time runs out
         const held = this.nomHeld.get(t.id);
