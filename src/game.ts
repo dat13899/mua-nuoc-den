@@ -268,6 +268,9 @@ export class Game {
   private liquorT = 0;
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
+  /** Quán cà phê cóc in the square, open early: a glass of cà phê sữa đá puts a spring in your step till noon */
+  private cafe: { x: number; y: number; day: number } | null = null;
+  private coffeeT = 0;
   /** Belongings left in a house given up to the flood: salvage them once the water drops */
   private salvage: { x: number; y: number }[] = [];
   /** Vó bè: big lift nets on the bank; lower one, wait, haul it up full of fish */
@@ -956,14 +959,6 @@ export class Game {
     }
     if (crossed(0.22) && Math.random() < 0.6) {
       this.turtleNest = null;
-    this.rainJar = null;
-    this.dolphin = null;
-    this.stunFish = [];
-    this.hammock = null;
-    this.haystacks = [];
-    this.liftNets = [];
-    this.salvage = [];
-    this.weather.gust = 0;
       for (let k = 0; k < 400; k++) {
         const x = delta.village.x + (Math.random() - 0.5) * 2400;
         const y = delta.village.y + (Math.random() - 0.5) * 1800;
@@ -1293,6 +1288,22 @@ export class Game {
         this.player.health = Math.min(this.player.maxHealth, this.player.health + 8);
         this.sound.playPickup();
         this.particles.spawnFloatingText('Hái một vốc sung chín: +20 bụng, +8 máu', fg.x, fg.y - 60, '#e8a0b0', 11);
+      }
+      return true;
+    }
+    const cf = this.cafe;
+    if (cf && Math.hypot(cf.x - this.player.x, cf.y - this.player.y) < 60) {
+      const t = this.dayCycle.time01;
+      if (t > 0.2 || this.dayCycle.isNight) this.particles.spawnFloatingText('Quán dọn rồi, sáng mai ghé sớm', cf.x, cf.y - 60, '#c8b890', 11);
+      else if (cf.day === this.nightNumber) this.particles.spawnFloatingText('Uống một ly thôi, hai ly run tay bắn trật', cf.x, cf.y - 60, '#c8b890', 11);
+      else if (this.player.cash < 5) this.particles.spawnFloatingText('Ly cà phê 5 đồng', cf.x, cf.y - 60, '#f87171', 11);
+      else {
+        cf.day = this.nightNumber;
+        this.player.cash -= 5;
+        this.coffeeT = 150;
+        this.fear = Math.max(0, this.fear - 15);
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Ly cà phê sữa đá đậm đà: đi đứng lẹ làng tới trưa', cf.x, cf.y - 60, '#e8c090', 11);
       }
       return true;
     }
@@ -1831,6 +1842,16 @@ export class Game {
     this.rainbowFoot = null;
     this.hail = false;
     this.turtleNest = null;
+    this.rainJar = null;
+    this.dolphin = null;
+    this.stunFish = [];
+    this.hammock = null;
+    this.haystacks = [];
+    this.liftNets = [];
+    this.salvage = [];
+    this.cafe = null;
+    this.coffeeT = 0;
+    this.weather.gust = 0;
     this.onTower = null;
     this.well = null;
     this.wellCovered = false;
@@ -2111,6 +2132,16 @@ export class Game {
         if (delta.depthAt(hx, hy) > 0 || delta.inHouse(hx, hy, 130) || delta.inHouse(hx, hy + 120, 60) || delta.onPath(hx, hy, 20)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - hx, o.y - hy) < 150)) continue;
         this.hammock = { x: hx, y: hy, day: -1 };
+      }
+      taken.push(this.hammock);
+      for (let k = 0; k < 120 && !this.cafe; k++) {
+        const a = k * 2.3 + 1.1;
+        const cx = delta.village.x + Math.cos(a) * (120 + k * 4);
+        const cy = delta.village.y + Math.sin(a) * (90 + k * 3);
+        if (delta.depthAt(cx, cy) > 0 || delta.inHouse(cx, cy, 130) || delta.inHouse(cx, cy + 120, 60) || delta.onPath(cx, cy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - cx, o.y - cy) < 150)) continue;
+        if ([...this.figs, ...this.tombs, ...this.liftNets].some((o) => Math.hypot(o.x - cx, o.y - cy) < 200)) continue;
+        this.cafe = { x: cx, y: cy, day: -1 };
       }
       const trees = delta.palms.filter((t) => (t.kind === 'MANGROVE' || t.kind === 'BANANA') && Math.hypot(t.x - delta.village.x, t.y - delta.village.y) > 450);
       for (let i = 0; i < 5 && trees.length; i++) {
@@ -2988,6 +3019,8 @@ ${this.runSummary()}`,
     // Anh Tư Ghe grew up on the river: wading doesn't slow him
     else if (pDepth > 0 && this.player.operator.id === 'VANGUARD') this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.95);
     if (pDepth > 0 && !this.player.inSkiff && this.character?.attrs.SONG) this.player.speedMultiplier = Math.min(1, this.player.speedMultiplier * (1 + this.character.attrs.SONG * 0.05));
+    this.coffeeT = Math.max(0, this.coffeeT - dt);
+    if (this.coffeeT > 0) this.player.speedMultiplier *= 1.15;
     this.player.rooted = this.maDa > 0 || this.folkRootT > 0;
     // Wading through a flooded rice field: shin-deep mud slows you and soaks your feet
     if (!this.player.inSkiff && this.paddies.length) {
@@ -10904,6 +10937,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dayCycle.isNight && this.figs.some((f) => f.day !== this.nightNumber && Math.hypot(f.x - this.player.x, f.y + 10 - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI SUNG', x: s.x, y: s.y };
+      } else if (!promptPoi && this.cafe && !this.dayCycle.isNight && this.dayCycle.time01 <= 0.2 && Math.hypot(this.cafe.x - this.player.x, this.cafe.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: this.cafe.day === this.nightNumber ? 'ĐÃ UỐNG CÀ PHÊ' : 'UỐNG CÀ PHÊ ($5)', x: s.x, y: s.y };
       } else if (!promptPoi && this.salvage.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y))) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'DỌN ĐỒ NHÀ NGẬP', x: s.x, y: s.y };
@@ -11546,6 +11582,47 @@ ${this.runSummary()}`,
         ctx.fillRect(X + 4, Y - 44 + bob - fl, 6, 8);
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.cafe && this.camera.isVisible(this.cafe.x, this.cafe.y, 80)) {
+      const cf = this.cafe;
+      const open = !this.dayCycle.isNight && this.dayCycle.time01 <= 0.2;
+      this.camera.applyTransform(ctx);
+      const x = Math.round(cf.x / 2) * 2;
+      const y = Math.round(cf.y / 2) * 2;
+      ctx.fillStyle = 'rgba(10, 8, 6, 0.35)';
+      ctx.fillRect(x - 34, y - 2, 68, 6);
+      // low plastic stools and a little table under a faded umbrella
+      ctx.fillStyle = '#3a2a1a';
+      ctx.fillRect(x - 1, y - 56, 2, 56);
+      if (open) {
+        ctx.fillStyle = '#c84a3a';
+        ctx.fillRect(x - 30, y - 60, 60, 8);
+        ctx.fillStyle = '#e8d0a0';
+        for (let k = 0; k < 5; k++) ctx.fillRect(x - 30 + k * 12, y - 60, 6, 8);
+        ctx.fillStyle = '#9a3a2a';
+        ctx.fillRect(x - 26, y - 52, 52, 2);
+      }
+      ctx.fillStyle = '#5a3a1a';
+      ctx.fillRect(x - 12, y - 18, 24, 4);
+      ctx.fillRect(x - 10, y - 14, 2, 14);
+      ctx.fillRect(x + 8, y - 14, 2, 14);
+      for (const [sx, c] of [[-26, '#3a7ac8'], [20, '#c83a3a'], [-4, '#e8c040']] as const) {
+        ctx.fillStyle = c;
+        ctx.fillRect(x + sx, y - 8, 8, 2);
+        ctx.fillRect(x + sx, y - 6, 2, 6);
+        ctx.fillRect(x + sx + 6, y - 6, 2, 6);
+      }
+      if (open) {
+        // two glasses of iced coffee, a thread of steam from the kettle
+        ctx.fillStyle = '#3a2010';
+        ctx.fillRect(x - 6, y - 24, 4, 6);
+        ctx.fillRect(x + 2, y - 24, 4, 6);
+        ctx.fillStyle = '#e8e0d0';
+        ctx.fillRect(x - 6, y - 24, 4, 2);
+        ctx.fillStyle = 'rgba(230, 230, 230, 0.5)';
+        ctx.fillRect(x + 10, y - 30 - (Math.floor(this.runClock * 3) % 3) * 2, 2, 4);
       }
       this.camera.restoreTransform(ctx);
     }
