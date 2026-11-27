@@ -7219,6 +7219,14 @@ ${this.runSummary()}`,
       }
     }
     const next = Game.DINH_LEVELS[this.dinhLv];
+    if (this.forgeAmmoReady()) {
+      // the forge melts scrap into slugs and shot for every gun you carry
+      this.village.res.SAT--;
+      for (const w of p.weapons) w.addReserveAmmo(Math.max(3, Math.round(w.config.magazineSize / 2)));
+      this.sound.playReload();
+      this.particles.spawnFloatingText('Lò rèn nấu sắt vụn đúc đạn: mỗi súng thêm nửa băng', p.x, p.y - 60, '#f0d890', 11);
+      return;
+    }
     if (!next) {
       this.particles.spawnFloatingText('Đình làng đã đủ năm gian, khang trang lắm rồi', p.x, p.y - 60, '#e8dcc0', 11);
       return;
@@ -7238,9 +7246,19 @@ ${this.runSummary()}`,
     this.ui.showEventBanner(`🏯 Đình làng dựng thêm gian: ${next.name}. ${next.desc}.`, 5000);
   }
 
+  /** With the forge built and the fire blade done, scrap goes into bullets whenever the next hall is out of reach */
+  private forgeAmmoReady(): boolean {
+    if (this.dinhLv < 4 || !this.meleeFire || this.village.res.SAT < 1) return false;
+    const next = Game.DINH_LEVELS[this.dinhLv];
+    if (!next) return true;
+    const res = this.village.res;
+    return (['TRE', 'DAU', 'SAT'] as const).some((k) => res[k] < (next.cost[k] ?? 0)) || this.player.cash < next.cash;
+  }
+
   private dinhPrompt(): string {
     const next = Game.DINH_LEVELS[this.dinhLv];
     if (this.dinhLv >= 4 && !this.meleeFire) return 'RÈN DAO LỬA (2 sắt 1 dầu)';
+    if (this.forgeAmmoReady()) return 'ĐÚC ĐẠN (1 sắt)';
     if (!next) return 'ĐÌNH LÀNG (đủ 5 gian)';
     const need = [next.cost.TRE ? `${next.cost.TRE} tre` : '', next.cost.DAU ? `${next.cost.DAU} dầu` : '', next.cost.SAT ? `${next.cost.SAT} sắt` : '', `$${next.cash}`].filter(Boolean).join(' ');
     return `DỰNG ${next.name.toUpperCase()} (${need})`;
