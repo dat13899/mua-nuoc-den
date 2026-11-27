@@ -58,6 +58,7 @@ import { TallGrass, type Clump } from './grass';
 import { HoMay } from './homay';
 import { renderBanyan, BANYAN_REACH, type Banyan } from './banyan';
 import { Character, SKILLS, SKILL_KEYS, type Attr, type SkillId } from './character';
+import { renderNest as renderWaspNest, renderSwarm, type Nest as WaspNest, type Swarm } from './hornets';
 import { MELEE, MELEE_ORDER, MELEE_MAX_LV, meleeCost, renderSwing, type MeleeId } from './melee';
 import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
 import { placeVillagers, updateVillagers, drawPerson, type Villager, type Door, type Job } from './villagers';
@@ -221,6 +222,10 @@ export class Game {
   /** Sinh tồn vô tận: the Bến Đầu Nguồn chapter never ends, count the nights */
   endless = false;
   private stepT = 0;
+  /** Tổ ong vò vẽ: nests in the trees and the swarms let loose from them */
+  private hornetNests: WaspNest[] = [];
+  private swarms: Swarm[] = [];
+  private stingT = 0;
   /** Skills in effect: war cry seconds and its boost, slow heal */
   private cryT = 0;
   private cryBoost = { dmg: 0, rof: 0 };
@@ -881,6 +886,19 @@ export class Game {
   private tryDeltaInteract(): boolean {
     const delta = this.terrain.delta;
     if (!delta) return false;
+    for (const n of this.hornetNests) {
+      if (n.state !== 'DOWN' || Math.hypot(n.x - this.player.x, n.y - this.player.y) > 60) continue;
+      if (this.swarms.some((s) => s.nest === n)) {
+        this.particles.spawnFloatingText('Ong còn bu, chưa lấy mật được!', n.x, n.y - 40, '#f0c040', 11);
+        return true;
+      }
+      n.state = 'TAKEN';
+      this.eat(30);
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + 10);
+      this.sound.playPickup();
+      this.particles.spawnFloatingText('Mật ong rừng · no bụng, +10 máu', n.x, n.y - 40, '#f0c040', 12);
+      return true;
+    }
     const poi = delta.findInteractable(this.player.x, this.player.y, 80);
     if (!poi) return false;
     const say = (text: string, color = '#fff4b0') => this.particles.spawnFloatingText(text, poi.x, poi.y - 44, color, 13);
@@ -1156,6 +1174,8 @@ export class Game {
     this.difficulty = difficulty;
     this.endless = mapId === 'BEN_DAU_NGUON' && !!(document.getElementById('endlessToggle') as HTMLInputElement | null)?.checked;
     this.state = GameState.PLAYING;
+    this.hornetNests = [];
+    this.swarms = [];
     this.maLai = [];
     this.maTroi = [];
     this.torches = [];
@@ -1288,6 +1308,12 @@ export class Game {
       this.pantry.GAO += up.foodRank;
       this.pantry.CA += Math.floor(up.foodRank / 2);
       this.dog.bond = Math.min(10, 2 + up.dogRank);
+      const trees = delta.palms.filter((t) => (t.kind === 'MANGROVE' || t.kind === 'BANANA') && Math.hypot(t.x - delta.village.x, t.y - delta.village.y) > 450);
+      for (let i = 0; i < 5 && trees.length; i++) {
+        const t = trees.splice(Math.floor(Math.random() * trees.length), 1)[0];
+        if (this.hornetNests.some((n) => Math.hypot(n.x - t.x, n.y - t.y) < 600)) continue;
+        this.hornetNests.push({ x: t.x + 12, y: t.y + 6, h: t.kind === 'MANGROVE' ? 70 : 52, state: 'HANG' });
+      }
       this.wildlife.placeHens(delta.village.x, delta.village.y + 60, 5);
       this.wildlife.placeHyacinths(26, delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y));
       this.particles.riverBlood = true;
@@ -2404,7 +2430,10 @@ export class Game {
       const shot = this.player.shoot();
       const quiet = this.player.attachments.has('SILENCER');
       if (shot && this.nests.length && !quiet) this.alertNests(this.player.x, this.player.y, 340);
-      if (shot) this.shootPalm();
+      if (shot) {
+        this.shootPalm();
+        this.shootNest();
+      }
       if (shot && !quiet) this.noiseT = 2.2;
       if (shot) {
         if (shot.isRailgunShot) {
@@ -5538,6 +5567,7 @@ export class Game {
     this.tallGrass?.mow(p.x, p.y, p.aimAngle, 64);
     // A blade swing is quiet: no noiseT, nests sleep on
     this.sound.playSwing(id === 'BUA' || id === 'GAY');
+    for (const n of this.hornetNests) if (n.state === 'HANG' && Math.hypot(n.x - p.x, n.y - p.y) < m.reach + 20) this.dropNest(n);
     if (hits) {
       this.sound.playSlash(id === 'BUA' || finisher);
       this.addShake(id === 'BUA' || finisher ? 6 : 2, id === 'BUA' ? 0.2 : 0.06);
@@ -5643,6 +5673,82 @@ export class Game {
   }
 
   /** Aiming at a palm's crown when you fire knocks a coconut loose: a weapon from the trees, or a drink */
+  private shootNest() {
+    const m = this.camera.screenToWorld(this.input.mouseX, this.input.mouseY);
+    for (const n of this.hornetNests) {
+      if (n.state !== 'HANG') continue;
+      if (Math.abs(m.x - n.x) > 20 || Math.abs(m.y - (n.y - n.h + 16)) > 26) continue;
+      if (Math.hypot(n.x - this.player.x, n.y - this.player.y) > 520) return;
+      this.dropNest(n);
+      return;
+    }
+  }
+
+  private dropNest(n: WaspNest) {
+    n.state = 'DOWN';
+    this.swarms.push({ x: n.x, y: n.y, t: 0, tx: n.x, ty: n.y, nest: n });
+    this.sound.playBuzz();
+    this.particles.spawnFloatingText('Ong vò vẽ vỡ tổ!', n.x, n.y - 60, '#f0c040', 13);
+  }
+
+  /** Swarms chase whatever is nearest; they sting the drowned to a crawl and you just the same */
+  private updateHornets(dt: number) {
+    if (!this.swarms.length) return;
+    const p = this.player;
+    const d = this.terrain.delta;
+    this.stingT -= dt;
+    for (const s of this.swarms) {
+      s.t += dt;
+      // pick the nearest: you (unless you are under water) or a drowned
+      let best = Infinity;
+      let tx = s.nest.x;
+      let ty = s.nest.y;
+      const pd = Math.hypot(p.x - s.x, p.y - s.y);
+      const ducked = !!d && d.depthAt(p.x, p.y) > 0.12;
+      if (!p.isDead && !ducked && pd < 340) {
+        best = pd;
+        tx = p.x;
+        ty = p.y;
+      }
+      for (const z of this.zombieGrid.queryInto(s.x, s.y, 340, this.scratchTrap)) {
+        if (z.isDead || z.untargetable) continue;
+        const zd = Math.hypot(z.x - s.x, z.y - s.y);
+        if (zd < best) {
+          best = zd;
+          tx = z.x;
+          ty = z.y;
+        }
+      }
+      const dx = tx - s.x;
+      const dy = ty - s.y;
+      const dd = Math.hypot(dx, dy);
+      if (dd > 4) {
+        s.x += (dx / dd) * Math.min(dd, 165 * dt) + (Math.random() - 0.5) * 40 * dt;
+        s.y += (dy / dd) * Math.min(dd, 165 * dt) + (Math.random() - 0.5) * 40 * dt;
+      }
+      // stings
+      for (const z of this.zombieGrid.queryInto(s.x, s.y, 46, this.scratchTrap)) {
+        if (z.isDead || z.untargetable) continue;
+        z.trapSlow = Math.max(z.trapSlow, 0.4);
+        z.takeDamage(14 * dt);
+        if (z.isDead) this.onZombieKilled(z);
+      }
+      if (pd < 46 && !ducked && !p.isDead && this.stingT <= 0) {
+        this.stingT = 0.5;
+        if (p.takeDamage(3)) this.lastHitBy = 'ong vò vẽ';
+        this.fear = Math.min(100, this.fear + 3);
+        if (Math.random() < 0.3) this.particles.spawnFloatingText('Ui da!', p.x, p.y - 50, '#f0c040', 10);
+      }
+      if (Math.floor(s.t * 1.5) !== Math.floor((s.t - dt) * 1.5) && pd < 500) this.sound.playBuzz();
+      // smoke from a torch drives them off
+      if (this.torches.some((t) => Math.hypot(t.x - s.x, t.y - s.y) < 90)) {
+        s.t = 99;
+        this.particles.spawnFloatingText('Khói xua ong tan', s.x, s.y - 40, '#c8c0b0', 11);
+      }
+    }
+    this.swarms = this.swarms.filter((s) => s.t < 16);
+  }
+
   private shootPalm() {
     const d = this.terrain.delta;
     if (!d) return;
@@ -5742,6 +5848,7 @@ export class Game {
     this.updateSpout(dt);
     this.updateFolk(dt);
     this.updateSkills(dt);
+    this.updateHornets(dt);
     // footsteps: dry thuds, or a splash while wading
     if (this.player.isMoving && !this.player.isDead && !this.player.inSkiff) {
       this.stepT -= dt * (this.player.isDashing ? 2 : 1);
@@ -8022,6 +8129,12 @@ export class Game {
     if (this.torches.length) {
       this.camera.applyTransform(ctx);
       this.renderTorches(ctx);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.hornetNests.length) {
+      this.camera.applyTransform(ctx);
+      for (const n of this.hornetNests) if (this.camera.isVisible(n.x, n.y, 120)) renderWaspNest(ctx, n, this.runClock);
+      for (const s of this.swarms) renderSwarm(ctx, s, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.folkShots.length) {

@@ -137,6 +137,15 @@ export class SoundManager {
     this.thump(t, heavy ? 120 : 180, 50, heavy ? 0.18 : 0.08, heavy ? 0.5 : 0.25);
   }
 
+  /** An angry buzz of wasps */
+  playBuzz() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (const f of [190, 203, 221]) this.thump(t, f, f * 0.96, 0.6, 0.035, 'sawtooth');
+  }
+
   /** Footstep: dry ground or a splash when wading */
   playStep(wet: boolean) {
     if (this.isMuted) return;
