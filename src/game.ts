@@ -2701,13 +2701,17 @@ export class Game {
         hasRattan: () => this.rattan,
         hasKit: (id) => this.kit.has(id),
         buyKit: (id) => {
-          const cost = id === 'QUAT' ? 20 : id === 'NON' ? 30 : id === 'SAO' ? 60 : id === 'AO_TOI' ? 35 : 120;
+          const cost = id === 'QUAT' ? 20 : id === 'NON' ? 30 : id === 'SAO' ? 60 : id === 'AO_TOI' ? 35 : id === 'BA_BA' ? 70 : 120;
           if (this.kit.has(id) || this.player.cash < cost) return;
           this.player.cash -= cost;
           this.kit.add(id);
           if (id === 'GIAY') {
             this.player.maxDashCharges += 1;
             this.player.dashCharges += 1;
+          }
+          if (id === 'BA_BA') {
+            this.player.maxHealth += 20;
+            this.player.health += 20;
           }
           this.sound.playPickup();
         },
