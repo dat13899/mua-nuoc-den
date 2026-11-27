@@ -253,6 +253,8 @@ export class Game {
   private shoalT = 40;
   /** Cooldown on the ducks raising the alarm */
   private quackT = 0;
+  /** Mẹo: one tip at a time, each shown once per player */
+  private tipT = 6;
   /** Miếu Ông Địa: a little earth-god shrine; a coconut offered by day brings luck (more cash) until dawn */
   private ongDia: { x: number; y: number } | null = null;
   private lucky = false;
@@ -7134,6 +7136,34 @@ export class Game {
 
   /** Wading deep at night, buffalo leeches latch on and drink; on dry land they let go one by one */
   /** A few drowned lie in the bank shallows near the village paths, waiting */
+  /** Teach the controls as they become useful, once each, a few seconds apart */
+  private updateTips(dt: number) {
+    this.tipT -= dt;
+    if (this.tipT > 0 || !this.terrain.delta) return;
+    const seen = this.meta.data.seenTips;
+    const p = this.player;
+    const night = this.dayCycle.isNight;
+    const tips: [string, boolean, string, string][] = [
+      ['move', true, 'Đi lại', 'WASD để đi, chuột để ngắm, chuột trái bắn, Space lướt né. Chuột phải là đồ cận chiến, chém không gây tiếng động.'],
+      ['interact', !night, 'Bấm E', 'Đứng gần thứ gì có khung chữ thì bấm E: vuốt ve Mực, gặt lúa, múc giếng, xem quẻ, nói chuyện...'],
+      ['build', this.village.res.TRE >= 3, 'Dựng làng (C)', 'Bấm C mở chế độ dựng: rào tre, tường đất, bẫy, đèn, chòi canh... Lăn chuột chọn, chuột trái đặt.'],
+      ['bag', p.cash >= 60, 'Túi đồ (B)', 'Bấm B mở túi đồ: mua súng, nâng chỉ số súng, đồ cận chiến, đồ nghề, xem vật liệu và nhân vật.'],
+      ['map', true, 'Bản đồ (M)', 'Bản đồ nhỏ ở góc phải trên. Bấm M để mở bản đồ lớn.'],
+      ['night', night, 'Đêm xuống', 'Người Chìm lên theo con nước. Đứng gần đèn, lửa cho đỡ sợ. Mũi tên đỏ ở mép màn hình chỉ hướng bầy mới lên bờ.'],
+      ['skills', !!this.character && this.character.skillPoints > 0, 'Kỹ năng (J K L)', 'Có điểm kỹ năng: bấm B, tab Nhân vật để học. Kỹ năng chủ động bấm J, K, L.'],
+      ['dog', true, 'Mực (Y)', 'Bấm Y để bảo Mực ngồi giữ một chỗ, bấm lại để gọi về. Cho Mực ăn cá cho thân, nó cắn mạnh hơn.'],
+    ];
+    for (const [id, when, title, text] of tips) {
+      if (!when || seen.includes(id)) continue;
+      seen.push(id);
+      this.meta.save();
+      this.ui.showNoteCard(title, text, true, seen.length, tips.length, 'Mẹo');
+      this.tipT = 25;
+      return;
+    }
+    this.tipT = 10;
+  }
+
   private updateShoal(dt: number) {
     const d = this.terrain.delta;
     if (!d) return;
@@ -7689,6 +7719,7 @@ export class Game {
     this.updateLeeches(dt);
     for (const w of this.packWarn) w.t -= dt;
     this.updateShoal(dt);
+    this.updateTips(dt);
     // the ducks raise a racket when the drowned come near them at night
     this.quackT -= dt;
     if (this.dayCycle.isNight && this.quackT <= 0 && this.ducks.length) {

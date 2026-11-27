@@ -483,6 +483,8 @@ export interface MetaSaveData {
   endlessBest: number;
   /** The five longest endless runs */
   endlessRuns: { nights: number; kills: number; level: number; date: string }[];
+  /** Tips already shown to this player */
+  seenTips: string[];
   upgrades: Record<MetaUpgradeKey, number>;
   settings: GameSettings;
 }
