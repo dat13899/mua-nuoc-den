@@ -229,6 +229,11 @@ export class Game {
   private onTower: Trap | null = null;
   /** Giếng làng: a stone well by the square; a drink heals and cools, once a minute */
   private well: { x: number; y: number; cd: number } | null = null;
+  /** Mưa sao băng: seconds left of the shower, stones in flight, sky iron lying where they struck */
+  private showerT = 0;
+  private meteorT = 0;
+  private meteors: { x: number; y: number; t: number }[] = [];
+  private skyStones: { x: number; y: number }[] = [];
   /** Ma xó: little thieving spirits that slip in at night for the pantry and the cash box */
   /** Chuột đồng after the pantry at night, and the cat that hunts them */
   private rats: { x: number; y: number; t: number; fed: boolean }[] = [];
@@ -734,6 +739,11 @@ export class Game {
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
     if (crossed(0.74) && this.festival === 'GIO' && !this.stranger) this.spawnStranger();
     if (crossed(0.58)) this.spawnMaTroi();
+    if (crossed(0.68) && this.nightNumber >= 2 && Math.random() < 0.22) {
+      this.showerT = 26;
+      this.ui.showEventBanner('☄️ Mưa sao băng! Đá trời rơi rào rào, coi vòng đỏ mà né. Sáng ra nhặt sắt trời.', 5000);
+    }
+    if (crossed(0.95)) this.skyStones = [];
     if (crossed(0.64) && this.nightNumber >= 2) this.spawnMaXo();
     if (crossed(0.95)) this.maXo = [];
     if (crossed(0.7) && this.nightNumber >= 3 && Math.random() < 0.6) this.spawnBlackBoat();
@@ -1328,6 +1338,9 @@ export class Game {
     this.bigMap = false;
     this.onTower = null;
     this.well = null;
+    this.showerT = 0;
+    this.meteors = [];
+    this.skyStones = [];
     this.rats = [];
     this.cat = null;
     this.maXo = [];
@@ -6765,6 +6778,78 @@ export class Game {
     r('#6a4a24', -22, -24 + tip, 10, 8);
   }
 
+  private updateMeteors(dt: number) {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const p = this.player;
+    if (this.showerT > 0) {
+      this.showerT -= dt;
+      this.meteorT -= dt;
+      if (this.meteorT <= 0) {
+        this.meteorT = 0.8 + Math.random() * 0.8;
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() < 0.3 ? Math.random() * 120 : 150 + Math.random() * 550;
+        this.meteors.push({ x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r * 0.7, t: 0 });
+      }
+    }
+    for (const m of this.meteors) {
+      m.t += dt;
+      if (m.t < 1.1) continue;
+      // impact: everyone near gets hurt, dry ground catches fire, a lump of sky iron is left
+      if (Math.hypot(p.x - m.x, p.y - m.y) < 70 && !p.isDead && p.takeDamage(30)) this.lastHitBy = 'sao băng';
+      for (const z of this.zombieGrid.queryInto(m.x, m.y, 80, this.scratchTrap)) {
+        if (z.isDead || z.untargetable) continue;
+        z.takeDamage(z.type === ZombieType.BOSS ? 40 : 120, Math.atan2(z.y - m.y, z.x - m.x), 260);
+        if (z.isDead) this.onZombieKilled(z);
+      }
+      if (d.depthAt(m.x, m.y) < 0.02) {
+        this.chemistry.igniteAt(m.x, m.y, 40, 4);
+        if (Math.random() < 0.6) this.skyStones.push({ x: m.x, y: m.y });
+      } else this.wildlife.splash(m.x, m.y, true);
+      this.addShake(Math.hypot(p.x - m.x, p.y - m.y) < 300 ? 6 : 2, 0.3);
+      this.sound.playExplosion();
+      m.t = 99;
+    }
+    this.meteors = this.meteors.filter((m) => m.t < 99);
+    // walk over sky iron to pick it up
+    for (const st of this.skyStones) {
+      if (Math.hypot(st.x - p.x, st.y - p.y) < 24) {
+        st.x = -9999;
+        this.village.res.SAT += 1;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Nhặt được cục sắt trời · +1 sắt', p.x, p.y - 50, '#c8d0e8', 11);
+      }
+    }
+    this.skyStones = this.skyStones.filter((st) => st.x > -9000);
+  }
+
+  private drawMeteors(ctx: CanvasRenderingContext2D) {
+    const snap = (q: number) => Math.round(q / 2) * 2;
+    for (const m of this.meteors) {
+      const k = Math.min(1, m.t / 1.1);
+      ctx.fillStyle = `rgba(255, 90, 40, ${0.15 + k * 0.25})`;
+      ctx.beginPath();
+      ctx.ellipse(m.x, m.y, 70 * (1.2 - k * 0.2), 35 * (1.2 - k * 0.2), 0, 0, Math.PI * 2);
+      ctx.fill();
+      // the stone streaking down from the upper right with a fiery tail
+      const sx = m.x + (1 - k) * 260;
+      const sy = m.y - (1 - k) * 420;
+      for (let i = 0; i < 10; i++) {
+        ctx.fillStyle = i < 2 ? '#fff0c0' : i < 5 ? '#ffb040' : '#c84020';
+        ctx.fillRect(snap(sx + i * 6), snap(sy - i * 10), 6 - Math.floor(i / 3), 6 - Math.floor(i / 3));
+      }
+    }
+    for (const st of this.skyStones) {
+      if (!this.camera.isVisible(st.x, st.y, 20)) continue;
+      ctx.fillStyle = '#2a2a34';
+      ctx.fillRect(snap(st.x) - 6, snap(st.y) - 6, 12, 8);
+      ctx.fillStyle = '#8a90b8';
+      ctx.fillRect(snap(st.x) - 4, snap(st.y) - 6, 4, 2);
+      ctx.fillStyle = '#ff8040';
+      ctx.fillRect(snap(st.x) + 2, snap(st.y) - 4, 2, 2);
+    }
+  }
+
   private updateRats(dt: number) {
     const d = this.terrain.delta;
     if (!d) return;
@@ -7173,6 +7258,7 @@ export class Game {
     this.updateTower(dt);
     this.updateMaXo(dt);
     this.updateRats(dt);
+    this.updateMeteors(dt);
     if (this.well) this.well.cd = Math.max(0, this.well.cd - dt);
     this.updateCrocs(dt);
     this.updateGhostBoat(dt);
@@ -9530,6 +9616,11 @@ export class Game {
         ctx.fillRect(X + k, Y + k / 2, 4, 2);
         ctx.fillRect(X + k, Y - k / 2, 4, 2);
       }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.meteors.length || this.skyStones.length) {
+      this.camera.applyTransform(ctx);
+      this.drawMeteors(ctx);
       this.camera.restoreTransform(ctx);
     }
     if (this.rats.length || this.cat) {
