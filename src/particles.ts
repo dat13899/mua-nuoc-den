@@ -102,7 +102,12 @@ export class ParticleSystem {
 
   private nextTextId: number = 1;
 
+  private worldW: number;
+  private worldH: number;
+
   constructor(worldWidth: number = 2400, worldHeight: number = 1800) {
+    this.worldW = worldWidth;
+    this.worldH = worldHeight;
     if (typeof document !== 'undefined') {
       const c = document.createElement('canvas');
       // half resolution: decals only ever show at virtual-pixel size (1 px = 2 world units)
@@ -188,19 +193,19 @@ export class ParticleSystem {
       r.x += r.vx * dt;
       r.y += r.vy * dt;
 
-      // Perimeter wall bounce (2400x1800 safe margin 45px)
+      // Perimeter wall bounce (world size, 45px margin)
       if (r.x < 45) {
         r.x = 45;
         r.vx = Math.abs(r.vx) * 0.55;
-      } else if (r.x > 2355) {
-        r.x = 2355;
+      } else if (r.x > this.worldW - 45) {
+        r.x = this.worldW - 45;
         r.vx = -Math.abs(r.vx) * 0.55;
       }
       if (r.y < 45) {
         r.y = 45;
         r.vy = Math.abs(r.vy) * 0.55;
-      } else if (r.y > 1755) {
-        r.y = 1755;
+      } else if (r.y > this.worldH - 45) {
+        r.y = this.worldH - 45;
         r.vy = -Math.abs(r.vy) * 0.55;
       }
 
