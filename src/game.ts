@@ -268,6 +268,8 @@ export class Game {
   private liquorT = 0;
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
+  /** Vó bè: big lift nets on the bank; lower one, wait, haul it up full of fish */
+  private liftNets: { x: number; y: number; dir: number; down: boolean; t: number }[] = [];
   /** Rơm stacks left on cut paddies: cover to hide in at night, and they burn */
   private haystacks: { x: number; y: number }[] = [];
   /** A hammock strung between two posts in the village: a noon nap skips ahead and restores you */
@@ -957,6 +959,7 @@ export class Game {
     this.stunFish = [];
     this.hammock = null;
     this.haystacks = [];
+    this.liftNets = [];
     this.weather.gust = 0;
       for (let k = 0; k < 400; k++) {
         const x = delta.village.x + (Math.random() - 0.5) * 2400;
@@ -1287,6 +1290,24 @@ export class Game {
         this.player.health = Math.min(this.player.maxHealth, this.player.health + 8);
         this.sound.playPickup();
         this.particles.spawnFloatingText('Hái một vốc sung chín: +20 bụng, +8 máu', fg.x, fg.y - 60, '#e8a0b0', 11);
+      }
+      return true;
+    }
+    const ln = this.liftNets.find((n) => Math.hypot(n.x - this.player.x, n.y - this.player.y) < 60);
+    if (ln) {
+      if (!ln.down) {
+        ln.down = true;
+        ln.t = 0;
+        this.sound.playSplashBig();
+        this.particles.spawnFloatingText('Hạ vó xuống nước. Đợi chút rồi kéo lên', ln.x, ln.y - 60, '#c8e0f0', 11);
+      } else {
+        ln.down = false;
+        const fish = Math.min(4, Math.floor(ln.t / 6));
+        if (fish) {
+          this.pantry.CA += fish;
+          this.sound.playPickup();
+          this.particles.spawnFloatingText(`Kéo vó lên: ${fish} con cá nhảy lách tách`, ln.x, ln.y - 60, '#c8e0a0', 12);
+        } else this.particles.spawnFloatingText('Kéo vó lên trống trơn, hạ lâu chút nữa', ln.x, ln.y - 60, '#c8b890', 11);
       }
       return true;
     }
@@ -2052,6 +2073,18 @@ export class Game {
         const ty = delta.village.y + Math.sin(a) * (90 + k * 3);
         if (delta.depthAt(tx, ty) > 0 || delta.inHouse(tx, ty, 50)) continue;
         this.teller = { x: tx, y: ty };
+      }
+      for (let k = 0; k < 4000 && this.liftNets.length < 2; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 300 + Math.random() * 1500;
+        const x = delta.village.x + Math.cos(a) * r;
+        const y = delta.village.y + Math.sin(a) * r * 0.8;
+        if (delta.depthAt(x, y) > 0 || delta.elevationAt(x, y) < 0.52 || delta.inHouse(x, y, 60) || delta.onPath(x, y, 20)) continue;
+        const dir = delta.depthAt(x + 70, y) > 0.04 ? 1 : delta.depthAt(x - 70, y) > 0.04 ? -1 : 0;
+        if (!dir || this.liftNets.some((n) => Math.hypot(n.x - x, n.y - y) < 500)) continue;
+        if (delta.pois.some((q) => Math.hypot(q.x - x, q.y - y) < 260)) continue;
+        if (delta.layout.boardwalks.some((b) => x > b.x - 120 && x < b.x + b.w + 120 && y > b.y - 120 && y < b.y + b.h + 120)) continue;
+        this.liftNets.push({ x, y, dir, down: false, t: 0 });
       }
       const taken = [this.well, this.altar, this.ongDia, this.militia, this.dinh, this.teller, this.rainJar];
       for (let k = 0; k < 120 && !this.hammock; k++) {
@@ -8937,6 +8970,7 @@ ${this.runSummary()}`,
     }
     // rắn nước: wading through a hyacinth raft can stir up a snake
     this.snakeCd = Math.max(0, this.snakeCd - dt);
+    for (const n of this.liftNets) if (n.down && this.terrain.delta && this.terrain.delta.depthAt(n.x + n.dir * 70, n.y) > 0.02) n.t += dt;
     for (let i = this.haystacks.length - 1; i >= 0; i--) {
       const h = this.haystacks[i];
       if (this.chemistry.sampleAt(h.x, h.y).onFire) {
@@ -10823,6 +10857,10 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dayCycle.isNight && this.figs.some((f) => f.day !== this.nightNumber && Math.hypot(f.x - this.player.x, f.y + 10 - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI SUNG', x: s.x, y: s.y };
+      } else if (!promptPoi && this.liftNets.some((n) => Math.hypot(n.x - this.player.x, n.y - this.player.y) < 60)) {
+        const n = this.liftNets.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 60)!;
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: n.down ? 'KÉO VÓ LÊN' : 'HẠ VÓ', x: s.x, y: s.y };
       } else if (!promptPoi && this.hammock && !this.dayCycle.isNight && Math.hypot(this.hammock.x - this.player.x, this.hammock.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'NẰM VÕNG NGỦ TRƯA', x: s.x, y: s.y };
@@ -11458,6 +11496,36 @@ ${this.runSummary()}`,
         ctx.fillRect(X + 4, Y - 44 + bob - fl, 6, 8);
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.liftNets.length) {
+      this.camera.applyTransform(ctx);
+      for (const n of this.liftNets) {
+        if (!this.camera.isVisible(n.x + n.dir * 40, n.y, 120)) continue;
+        const x = Math.round(n.x / 2) * 2;
+        const y = Math.round(n.y / 2) * 2;
+        const f = n.dir;
+        const r = (c: string, rx: number, ry: number, w: number, h: number) => {
+          ctx.fillStyle = c;
+          ctx.fillRect(f > 0 ? x + rx : x - rx - w, y + ry, w, h);
+        };
+        // A-frame on the bank and a long bamboo boom out over the water
+        r('#3a2a14', -6, -40, 4, 40);
+        r('#3a2a14', 6, -40, 4, 40);
+        r('#5a4420', -8, -42, 20, 4);
+        const tip = n.down ? -10 : -46;
+        for (let k = 0; k < 9; k++) r('#8a7a3a', 10 + k * 8, -42 + Math.round(((tip + 42) * k) / 8), 8, 3);
+        // the net: a square of mesh hanging from four cords at the boom tip
+        const nx = 70;
+        const ny = n.down ? 4 : -34;
+        ctx.globalAlpha = n.down ? 0.45 : 0.9;
+        r('#d8d0b0', nx - 18, ny, 36, 2);
+        r('#d8d0b0', nx - 18, ny + 10, 36, 2);
+        for (let k = 0; k < 5; k++) r('#c8c0a0', nx - 18 + k * 8, ny, 2, 12);
+        ctx.globalAlpha = 1;
+        if (!n.down) for (let k = 0; k < 4; k++) r('#a0c8e0', nx - 14 + k * 9, ny + 14 + ((Math.floor(this.runClock * 6) + k) % 3) * 3, 2, 2);
+        r('#3a2a14', 30, -4, 4, 8);
       }
       this.camera.restoreTransform(ctx);
     }
