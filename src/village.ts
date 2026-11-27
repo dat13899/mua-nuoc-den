@@ -10,8 +10,8 @@ export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
 export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
 
-export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'TUONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY' | 'DEN_TROI' | 'MUOI';
-export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG', 'TUONG', 'CHOI', 'MEO', 'HO', 'LUA', 'PHAO', 'SUNG_BAY', 'DEN_TROI', 'MUOI'];
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'TUONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY' | 'DEN_TROI' | 'MUOI' | 'LUOI_SONG' | 'HO_PHAP';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG', 'TUONG', 'CHOI', 'MEO', 'HO', 'LUA', 'PHAO', 'SUNG_BAY', 'DEN_TROI', 'MUOI', 'LUOI_SONG', 'HO_PHAP'];
 
 export interface Blueprint {
   name: string;
@@ -22,6 +22,8 @@ export interface Blueprint {
 }
 
 export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
+  LUOI_SONG: { name: 'Lưới giăng sông', cost: { TRE: 2 }, hint: 'Giăng dưới nước: sáng nào cũng có cá vô bếp; Người Chìm lội ngang là vướng lưới', wet: true },
+  HO_PHAP: { name: 'Tượng Hộ Pháp', cost: { TRE: 4, SAT: 4 }, hint: 'Tượng đá giữ cổng làng: mỗi đêm giáng một đòn trời giáng vô con Người Chìm đầu tiên lại gần', wet: false },
   MUOI: { name: 'Rắc muối', cost: { SAT: 1 }, hint: 'Rắc một vệt muối hột: Người Chìm tới là khựng lại, không dám bước qua. Muối hao dần mỗi lần chặn', wet: false },
   DEN_TROI: { name: 'Đèn trời', cost: { TRE: 1, DAU: 1 }, hint: 'Dán đèn giấy, chạng vạng tự thả lên trời: cả làng đỡ sợ, ma lai thấy là lánh xa một lúc', wet: false },
   LUA: { name: 'Lửa trại', cost: { TRE: 2, DAU: 1 }, hint: 'Đốt đống lửa giữa đồng: sáng, đỡ sợ, ma lai không dám xuống, nấu ăn được (E)', wet: false },
@@ -60,7 +62,7 @@ export interface ResNode {
 
 export interface Trap {
   id: number;
-  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY' | 'DEN_TROI' | 'MUOI';
+  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY' | 'DEN_TROI' | 'MUOI' | 'LUOI_SONG' | 'HO_PHAP';
   x: number;
   y: number;
   /** Spikes: seconds of stabbing left. Net: drops left. Jar: seconds until it crumbles. */
@@ -181,7 +183,7 @@ export class Village {
   }
 
   addTrap(kind: Trap['kind'], x: number, y: number): Trap {
-    const life = kind === 'MUOI' ? 25 : kind === 'SUNG_BAY' ? 6 : kind === 'PHAO' ? 1 : kind === 'HO' ? 4 : kind === 'CHOI' ? 30 : kind === 'CHONG' ? 22 : kind === 'LUOI' || kind === 'NOM' ? 3 : kind === 'LU_DAU' ? 600 : kind === 'BU_NHIN' ? 140 : 1e9;
+    const life = kind === 'HO_PHAP' ? 1e9 : kind === 'LUOI_SONG' ? 12 : kind === 'MUOI' ? 25 : kind === 'SUNG_BAY' ? 6 : kind === 'PHAO' ? 1 : kind === 'HO' ? 4 : kind === 'CHOI' ? 30 : kind === 'CHONG' ? 22 : kind === 'LUOI' || kind === 'NOM' ? 3 : kind === 'LU_DAU' ? 600 : kind === 'BU_NHIN' ? 140 : 1e9;
     const t: Trap = { id: this.nextId++, kind, x: snap(x), y: snap(y), life, maxLife: life, timer: 0, snap: 0, blood: 0 };
     this.traps.push(t);
     return t;
@@ -352,6 +354,36 @@ export class Village {
         r('#e2cf96', -4 + sh, -48, 8, 2);
         r('#060606', -12, -54, 24, 4);
         r('#d8a050', -12, -54, Math.round((24 * t.life) / t.maxLife / 2) * 2, 4);
+        break;
+      }
+      case 'LUOI_SONG': {
+        // floats on a line between two poles, the mesh hanging below the surface
+        r('#5a3a1e', -30, -26, 3, 26);
+        r('#5a3a1e', 27, -26, 3, 26);
+        r('#d8c8a0', -28, -22, 56, 2);
+        for (let k = 0; k < 7; k++) r('#e8d060', -26 + k * 8, -24, 4, 3);
+        for (let yy = -18; yy < 0; yy += 4) for (let xx = -26; xx < 26; xx += 6) r('rgba(220, 210, 180, 0.5)', xx + ((yy / 4) % 2 ? 3 : 0), yy, 2, 2);
+        if (t.timer > 0) r('rgba(40, 60, 50, 0.6)', -8, -14, 16, 10);
+        break;
+      }
+      case 'HO_PHAP': {
+        // a weathered stone guardian with a raised mace on a plinth; its eyes glow when ready at night
+        r('rgba(10, 8, 6, 0.4)', -18, -2, 36, 6);
+        r('#5a5650', -16, -12, 32, 12);
+        r('#7a766e', -16, -12, 32, 3);
+        r('#3a3834', -12, -52, 24, 40);
+        r('#8a867c', -10, -50, 20, 36);
+        r('#a8a498', -10, -50, 6, 36);
+        r('#8a867c', -8, -66, 16, 16);
+        r('#3a3834', -6, -58, 4, 2);
+        r('#3a3834', 2, -58, 4, 2);
+        if (t.timer <= 0) {
+          r('#ffd040', -6, -60, 4, 2);
+          r('#ffd040', 2, -60, 4, 2);
+        }
+        r('#6a665e', 10, -72, 6, 30);
+        r('#8a867c', 6, -80, 14, 10);
+        r('#4a4842', -12, -70, 24, 4);
         break;
       }
       case 'MUOI': {

@@ -928,6 +928,12 @@ export class Game {
       if (this.nightNumber === this.festivalNight) this.startFestival(this.festivalKind);
       this.councilPending = 2;
       this.settleDare();
+      for (const t of this.village.traps) if (t.kind === 'HO_PHAP') t.timer = 0;
+      const nets = this.village.traps.filter((t) => t.kind === 'LUOI_SONG').length;
+      if (nets) {
+        this.pantry.CA += nets * 2;
+        this.particles.spawnFloatingText(`Gỡ lưới giăng sông được ${nets * 2} con cá`, this.player.x, this.player.y - 118, '#a8d8f0', 11);
+      }
       if (this.militia) {
         this.militia.hired = false;
         this.militia.hp = 100;
@@ -3834,6 +3840,33 @@ export class Game {
           // A net soaked in burning oil throws fire over the whole catch
           if (this.chemistry.sampleAt(t.x, t.y).onFire) this.chemistry.igniteAt(t.x, t.y, 80, 4);
         }
+      } else if (t.kind === 'LUOI_SONG') {
+        if (t.timer > 0) continue;
+        if (t.life <= 0) {
+          traps.splice(i, 1);
+          continue;
+        }
+        for (const z of this.zombieGrid.queryInto(t.x, t.y - 10, 40, this.scratchTrap)) {
+          if (z.isDead || z.emergeTimer > 0 || z.type === ZombieType.BOSS) continue;
+          z.applyStun(3);
+          z.trapSlow = 4;
+          t.timer = 4;
+          t.life--;
+          this.particles.spawnFloatingText('Vướng lưới!', t.x, t.y - 40, '#e8d07a', 11);
+          break;
+        }
+      } else if (t.kind === 'HO_PHAP') {
+        // once a night, the first drowned to come near the guardian is struck down
+        if (!this.dayCycle.isNight || t.timer > 0) continue;
+        const z = this.zombieGrid.queryInto(t.x, t.y, 260, this.scratchTrap).find((q) => !q.isDead && q.emergeTimer <= 0 && !q.untargetable);
+        if (!z) continue;
+        z.takeDamage(z.type === ZombieType.BOSS ? 300 : 9999, Math.atan2(z.y - t.y, z.x - t.x), 400);
+        if (z.isDead) this.onZombieKilled(z);
+        this.particles.spawnBeam(t.x, t.y - 70, z.x, z.y - 20, '#ffe060', 10);
+        this.addShake(7, 0.4);
+        this.sound.playThunder();
+        this.particles.spawnFloatingText('HỘ PHÁP GIÁNG ĐÒN!', t.x, t.y - 90, '#ffe060', 13);
+        t.timer = 600;
       } else if (t.kind === 'MUOI') {
         if (t.life <= 0) {
           traps.splice(i, 1);
