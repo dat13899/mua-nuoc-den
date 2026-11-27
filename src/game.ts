@@ -4359,6 +4359,19 @@ ${this.runSummary()}`,
         this.particles.spawnFloatingText('Không đủ $10 mua đồ ăn', vendor.x, vendor.y - 50, '#f87171', 12);
         return true;
       }
+      // about one floating vendor in three deals in cartridges instead of food (seed decides)
+      if (Math.floor(vendor.seed) % 3 === 0) {
+        if (p.cash < 15) {
+          this.particles.spawnFloatingText('Hộp đạn 15 đồng', vendor.x, vendor.y - 50, '#f87171', 12);
+          return true;
+        }
+        p.cash -= 15;
+        vendor.sold = true;
+        for (const w of p.weapons) w.addReserveAmmo(Math.max(4, Math.round(w.config.magazineSize / 2)));
+        this.sound.playReload();
+        this.particles.spawnFloatingText('Ghe bán đạn lén: mỗi súng thêm nửa băng (-$15)', vendor.x, vendor.y - 50, '#e8d07a', 12);
+        return true;
+      }
       p.cash -= 10;
       vendor.sold = true;
       this.eat(40);
@@ -11343,7 +11356,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: 'THẮP NHANG (1 dừa)', x: s.x, y: s.y };
       } else if (promptVendor) {
         const s = this.camera.worldToScreen(promptVendor.x, promptVendor.y - 60);
-        this.promptScreen = { label: 'MUA ĐỒ ĂN $10', x: s.x, y: s.y };
+        this.promptScreen = { label: Math.floor(promptVendor.seed) % 3 === 0 ? 'MUA ĐẠN $15' : 'MUA ĐỒ ĂN $10', x: s.x, y: s.y };
       } else if (this.stranger && Math.hypot(this.stranger.x - this.player.x, this.stranger.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.stranger.x, this.stranger.y - 70);
         this.promptScreen = { label: 'CHO VÔ LÀNG (hay bắn?)', x: s.x, y: s.y };
