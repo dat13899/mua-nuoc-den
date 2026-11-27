@@ -5719,7 +5719,7 @@ export class Game {
       for (const t of this.parallax.trees) {
         if (!this.camera.isVisible(t.x, t.y, 300)) continue;
         if (t.kind === 'PALM') sp.castPalm(t.x, t.y, palmShape(t.id).height, 70);
-        else sp.castBlob(t.x, t.y, 16, 72);
+        else sp.castBlob(t.x, t.y, t.kind === 'MANGROVE' ? 40 : 18, t.kind === 'MANGROVE' ? 140 : 40);
       }
       for (let i = 0; i < this.zombies.length; i++) {
         const z = this.zombies[i];
@@ -5777,7 +5777,7 @@ export class Game {
     }
     for (const t of this.parallax.trees) {
       // tall palms reach far above their base: keep drawing them while the crown is on screen
-      if (this.camera.isVisible(t.x, t.y, t.kind === 'PALM' ? 320 : 50)) {
+      if (this.camera.isVisible(t.x, t.y, t.kind === 'PALM' ? 320 : t.kind === 'MANGROVE' ? 180 : 60)) {
         this.depthQueue.push(t.y, 14, t);
       }
     }

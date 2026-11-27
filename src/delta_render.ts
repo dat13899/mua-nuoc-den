@@ -500,20 +500,23 @@ const MANGROVE_LEAVES = ['#162b1b', '#21422a', '#2f5c36', '#457a40', '#6a9a4e'];
 export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
   const bx = snap(x);
   const by = snap(y);
-  // Arching prop roots: dark arcs with a lit upper edge
-  for (let r = -3; r <= 3; r++) {
-    const rx = bx + r * 6;
-    for (let k = 0; k < 9; k++) {
-      const fx = snap(rx + r * k * 0.9);
-      const fy = by - 18 + k * 2;
-      ctx.fillStyle = k < 3 ? '#6a5238' : '#3e3022';
+  // true to scale: ~4.5 m, standing on a tangle of arching prop roots
+  for (let r = -5; r <= 5; r++) {
+    const rx = bx + r * 7;
+    for (let k = 0; k < 16; k++) {
+      const fx = snap(rx + r * k * 0.8);
+      const fy = by - 34 + k * 2 + Math.round(Math.abs(r) * 0.6) * 2;
+      if (fy > by) break;
+      ctx.fillStyle = k < 4 ? '#6a5238' : '#3e3022';
       ctx.fillRect(fx, fy, 2, 2);
     }
   }
   ctx.fillStyle = '#4e3c2a';
-  ctx.fillRect(bx - 2, by - 26, 4, 10);
-  const sprite = canopySprite(seed % 6, 30, 20, MANGROVE_LEAVES);
-  ctx.drawImage(sprite, bx - 30, by - 58, 60, 40);
+  ctx.fillRect(bx - 4, by - 96, 8, 64);
+  ctx.fillStyle = '#6a5238';
+  ctx.fillRect(bx - 4, by - 96, 2, 64);
+  const sprite = canopySprite(seed % 6, 64, 40, MANGROVE_LEAVES);
+  ctx.drawImage(sprite, bx - 64, by - 156, 128, 80);
 }
 const sparkle = (ctx: CanvasRenderingContext2D, x: number, y: number, time: number, color = '#fff4b0') => {
   const p = Math.floor(time * 4 + x) % 4;
@@ -857,9 +860,9 @@ export function renderBush(ctx: CanvasRenderingContext2D, x: number, y: number, 
   const bx = snap(x);
   const by = snap(y);
   ctx.fillStyle = 'rgba(10, 16, 8, 0.35)';
-  ctx.fillRect(bx - 20, by - 2, 40, 4);
-  const sprite = canopySprite((seed % 5) + 10, 22, 12, BUSH_LEAVES);
-  ctx.drawImage(sprite, bx - 22, by - 24, 44, 24);
+  ctx.fillRect(bx - 28, by - 2, 56, 4);
+  const sprite = canopySprite((seed % 5) + 10, 30, 18, BUSH_LEAVES);
+  ctx.drawImage(sprite, bx - 30, by - 36, 60, 36);
   if (seed % 3 !== 0) {
     ctx.fillStyle = '#d83a3a';
     for (let i = 0; i < 3; i++) ctx.fillRect(bx - 12 + ((seed * 7 + i * 11) % 24), by - 20 + ((seed + i * 5) % 10), 4, 2);
