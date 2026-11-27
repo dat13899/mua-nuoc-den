@@ -1789,12 +1789,6 @@ dialog.lobby-dialog:modal {
 .journal-page h2 { color: #3a2a18; }
 .journal-page p { color: #4a3826; }
 
-/* Pixel UI: hard square corners everywhere in the game stage and dialogs */
-#gameStage *,
-dialog,
-dialog * {
-  border-radius: 0 !important;
-}
 
 .hud-op-portrait,
 .dossier-portrait,
@@ -1967,3 +1961,171 @@ body.river-hud .slot-ammo { font-size: 0.85rem; }
 kbd { font-size: 0.85rem; }
 .pause-card li, .controls-list li { font-size: 0.85rem; }
 .event-banner { white-space: normal; max-width: min(760px, 92vw); text-align: center; line-height: 1.35; }
+
+/* =====================================================================================
+   2026 pass: the menu and HUD drop the boxed control-panel look for an ink-wash overlay on
+   the living village. No frames, soft fades, roomy type, selection shown by light not radios.
+   ===================================================================================== */
+:root {
+  --ink: rgba(9, 8, 7, 0.9);
+  --bone: #efe6d2;
+  --bone-dim: rgba(239, 230, 210, 0.62);
+  --bone-faint: rgba(239, 230, 210, 0.1);
+  --ember: #f2b35a;
+  --ember-glow: rgba(242, 179, 90, 0.35);
+}
+
+/* ---- Lobby ---- */
+dialog.lobby-dialog::backdrop { background: transparent; }
+.lobby-backdrop {
+  background-image:
+    linear-gradient(90deg, rgba(8, 7, 6, 0.94) 0%, rgba(8, 7, 6, 0.82) 30%, rgba(8, 7, 6, 0.25) 58%, rgba(8, 7, 6, 0.55) 100%),
+    linear-gradient(0deg, rgba(8, 7, 6, 0.8) 0%, transparent 35%);
+}
+.lobby-shell { padding: clamp(20px, 4vh, 48px) clamp(20px, 4vw, 64px); gap: 14px; }
+.lobby-topbar { align-items: flex-end; padding: 0; }
+.lobby-brand .modal-badge {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--ember);
+  letter-spacing: 0.32em;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 0.72rem;
+}
+.lobby-title {
+  font-size: clamp(3rem, 2rem + 4vw, 5.6rem);
+  line-height: 0.9;
+  letter-spacing: 0.04em;
+  color: var(--bone);
+  text-shadow: 0 0 28px rgba(242, 179, 90, 0.25), 0 4px 0 rgba(0, 0, 0, 0.6);
+}
+.meta-stats-pill { background: none; border: none; gap: 18px; color: var(--bone-dim); }
+.meta-stats-pill strong { color: var(--bone); }
+.lobby-columns { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(20px, 3vw, 56px); align-items: end; }
+@media (max-width: 900px) {
+  .lobby-columns { grid-template-columns: minmax(0, 1fr); }
+}
+.lobby-pane,
+body.river-hud .lobby-pane {
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  backdrop-filter: none;
+}
+.pane-tag,
+.lobby-pane legend {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 0.7rem;
+  letter-spacing: 0.28em;
+  color: var(--bone-dim);
+  border: none;
+  background: none;
+  padding: 0 0 8px;
+}
+.selector-box,
+.difficulty-group { border: none; padding: 0; margin: 0 0 16px; background: none; }
+
+/* cards: borderless tiles that light up when chosen; the radio dot itself is hidden */
+.map-card-label,
+.diff-option > span {
+  background: rgba(14, 12, 10, 0.62);
+  backdrop-filter: blur(6px);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  box-shadow: none;
+  transition: background 0.18s ease, transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.map-card-label:hover,
+.diff-option:hover > span { background: rgba(30, 26, 22, 0.75); transform: translateY(-2px); }
+.map-card-label:has(input:checked),
+.diff-option:has(input:checked) > span {
+  background: linear-gradient(180deg, rgba(242, 179, 90, 0.2), rgba(242, 179, 90, 0.07));
+  border-color: rgba(242, 179, 90, 0.75);
+  box-shadow: 0 0 0 3px var(--ember-glow), 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+.map-card-label input[type='radio'],
+.diff-option input[type='radio'] { position: absolute; opacity: 0; pointer-events: none; }
+.map-card-top { color: var(--bone); font-weight: 700; }
+.map-card-sub { color: var(--ember); opacity: 0.85; }
+.map-card-desc { color: var(--bone-dim); line-height: 1.45; }
+.diff-option,
+.diff-option:has(input:checked) { position: relative; padding: 0; background: none; border: none; }
+.diff-option > span { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; width: 100%; height: 100%; box-sizing: border-box; }
+.diff-option strong { color: var(--bone); letter-spacing: 0.06em; }
+.diff-option small { color: var(--bone-dim); }
+
+/* operator: a big portrait and plain stat lines instead of a dossier box */
+.operator-dossier { background: none; border: none; box-shadow: none; padding: 0 0 12px; }
+.dossier-portrait { width: 96px; height: 96px; border-radius: 16px; background: var(--bone-faint); image-rendering: pixelated; box-shadow: 0 0 0 1px rgba(239, 230, 210, 0.12); }
+.operator-dossier .progress-track { height: 4px; border-radius: 4px; background: rgba(239, 230, 210, 0.1); border: none; }
+.operator-dossier .progress-fill { border-radius: 4px; }
+.op-card-portrait { border-radius: 8px; }
+
+/* buttons: a glowing ember call to action, quiet text links for the rest */
+.lobby-footer { border: none; padding-top: 8px; }
+.secondary-btn {
+  background: none;
+  border: none;
+  border-radius: 999px;
+  color: var(--bone-dim);
+  letter-spacing: 0.12em;
+  padding: 10px 14px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.secondary-btn:hover,
+.secondary-btn:focus-visible { color: var(--bone); background: var(--bone-faint); }
+.primary-btn.deploy-cta,
+.primary-btn {
+  background: linear-gradient(180deg, #f6c46e, #e0913a);
+  color: #1c1208;
+  border: none;
+  border-radius: 999px;
+  padding: 14px 30px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  box-shadow: 0 0 0 4px rgba(242, 179, 90, 0.18), 0 10px 30px rgba(224, 145, 58, 0.35);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.primary-btn:hover,
+.primary-btn:focus-visible { transform: translateY(-2px); box-shadow: 0 0 0 6px rgba(242, 179, 90, 0.25), 0 14px 36px rgba(224, 145, 58, 0.45); }
+
+/* ---- Other dialogs: one floating ink card with soft corners ---- */
+dialog::backdrop { background: rgba(6, 5, 4, 0.55); backdrop-filter: blur(6px); }
+.modal-card {
+  background: linear-gradient(180deg, rgba(20, 17, 14, 0.96), rgba(12, 10, 8, 0.97));
+  border: 1px solid rgba(239, 230, 210, 0.1);
+  border-radius: 20px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+.modal-card h2 { color: var(--bone); text-shadow: none; letter-spacing: 0.04em; }
+.modal-badge { background: none; border: none; color: var(--ember); letter-spacing: 0.28em; padding: 0; }
+.modal-badge.danger { background: none; color: #f08a6a; }
+.armory-card,
+.perk-card { border-radius: 14px; border: 1px solid rgba(239, 230, 210, 0.08); background: var(--bone-faint); }
+
+/* ---- In-run HUD: no plaques, just shadowed text and slim glowing bars ---- */
+body.river-hud .hud-panel,
+body.river-hud .wave-panel {
+  background: linear-gradient(180deg, rgba(8, 7, 6, 0.55), rgba(8, 7, 6, 0.25));
+  border: none;
+  border-radius: 14px;
+  box-shadow: none;
+  backdrop-filter: blur(3px);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+body.river-hud .progress-track { height: 5px; border-radius: 5px; border: none; background: rgba(239, 230, 210, 0.12); }
+body.river-hud .progress-fill { border-radius: 5px; box-shadow: 0 0 8px currentColor; }
+body.river-hud .mini-btn { background: rgba(239, 230, 210, 0.12); border: none; border-radius: 999px; }
+body.river-hud .mini-btn:hover { background: rgba(242, 179, 90, 0.3); }
+.event-banner {
+  background: linear-gradient(90deg, transparent, rgba(8, 7, 6, 0.85) 15%, rgba(8, 7, 6, 0.85) 85%, transparent);
+  border: none;
+  border-radius: 0;
+  padding: 10px 60px;
+  color: var(--bone);
+  text-shadow: 0 1px 2px #000;
+}

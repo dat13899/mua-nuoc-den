@@ -45,6 +45,7 @@ Key subsystems:
 - `Game.render()` draws in layers to the 2D context returned by `glCompositor.beginSceneRender()`: parallax backdrop → floor/flora/chemistry → water reflections (`water_renderer.ts`) → decals/drops → Y-sorted `DepthQueue` (`depth_renderer.ts`, sorted by foot Y, for walls, props, zombies, player) → lighting (`lighting.ts`) and effects → HUD-on-canvas (crosshair, offscreen indicators).
 - Sub-pixel camera: the scene is still drawn with the camera snapped to whole virtual pixels, but `Camera.applyTransform` records the leftover fraction (`subX/subY`) and the compositor (`u_subpixel` in the shader, or a shifted source rect in the 2D fallback) slides the upscaled frame by it, so the world glides instead of stepping 1-2-1-2 pixels per frame (which read as an earthquake, worst on diagonals).
 - `gl_compositor.ts`: optional WebGL2 post-process pass (fog, chromatic aberration, shockwaves, bullet-time) onto `#glCanvas`. Must degrade gracefully: when `isActive` is false (no WebGL2 or disabled in settings) the 2D canvas is presented directly.
+- UI look: the lobby, dialogs and HUD use the "2026 pass" block at the end of `style.css` (ink-wash fade over the live village, borderless rounded cards lit amber when selected, radio dots hidden, ember pill CTA, ghost text buttons). Corners are no longer forced square. Canvas HUD bars go through `hudBar` (end of `game.ts`): a rounded translucent plaque with a slim glowing pill gauge.
 - `palette.ts`: fixed color palette and pixel text/line helpers.
 
 ### Assets

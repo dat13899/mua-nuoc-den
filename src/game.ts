@@ -6121,12 +6121,7 @@ export class Game {
         const x = 14;
         const y = Math.round(u * 40);
         const w = Math.round(u * 40);
-        ctx.fillStyle = 'rgba(16, 10, 4, 0.78)';
-        ctx.fillRect(x, y, w + u * 14, u * 7);
-        ctx.fillStyle = '#2a1a2a';
-        ctx.fillRect(x + u * 12, y + u * 2, w, u * 3);
-        ctx.fillStyle = f > 0.65 ? '#c83a5a' : '#8a6aa8';
-        ctx.fillRect(x + u * 12, y + u * 2, Math.round(w * f), u * 3);
+        hudBar(ctx, x, y, w + u * 14, u * 7, x + u * 12, w, f, f > 0.65 ? '#e0506e' : '#9a7ac0', u);
       });
       o.text('SỢ', 14 + o.unit * 6, Math.round(o.unit * 43.5), this.fear > 65 ? '#ff8a9a' : '#d8c8e8', 6);
       if (this.resolve !== 'NONE') o.text(this.resolve === 'GAN' ? 'GAN LÌ' : 'HOẢNG LOẠN', 14 + o.unit * 66, Math.round(o.unit * 43.5), this.resolve === 'GAN' ? '#ffd27a' : '#ff6a7a', 6);
@@ -6137,12 +6132,7 @@ export class Game {
         const x = 14;
         const y = Math.round(u * 49);
         const w = Math.round(u * 40);
-        ctx.fillStyle = 'rgba(16, 10, 4, 0.78)';
-        ctx.fillRect(x, y, w + u * 20, u * 7);
-        ctx.fillStyle = '#2a1a0a';
-        ctx.fillRect(x + u * 18, y + u * 2, w, u * 3);
-        ctx.fillStyle = f < 0.25 ? (Math.floor(this.runClock * 3) % 2 ? '#e8603a' : '#a83a22') : '#d8a040';
-        ctx.fillRect(x + u * 18, y + u * 2, Math.round(w * f), u * 3);
+        hudBar(ctx, x, y, w + u * 20, u * 7, x + u * 18, w, f, f < 0.25 ? (Math.floor(this.runClock * 3) % 2 ? '#f07048' : '#a83a22') : '#f0b04a', u);
       });
       this.requests.forEach((r, i) => {
         const line = `${r.done ? '✓' : '•'} ${r.who}: ${r.text}${r.goal > 1 ? ` (${r.progress}/${r.goal})` : ''}`;
@@ -6157,10 +6147,7 @@ export class Game {
         const w = Math.round(u * 120);
         const x = Math.round(W / 2 - w / 2);
         const y = Math.round(u * 64);
-        ctx.fillStyle = 'rgba(8, 12, 10, 0.8)';
-        ctx.fillRect(x - u, y - u, w + u * 2, u * 5);
-        ctx.fillStyle = sp.state === 'BEACHED' ? '#e8b040' : '#3e8a5a';
-        ctx.fillRect(x, y, Math.round((w * sp.hp) / sp.maxHp), u * 3);
+        hudBar(ctx, x - u, y - u * 2, w + u * 2, u * 7, x, w, sp.hp / sp.maxHp, sp.state === 'BEACHED' ? '#f0c050' : '#4ea870', u);
       });
       o.text(sp.state === 'BEACHED' ? 'THUỒNG LUỒNG — mắc cạn, bắn lẹ!' : sp.exposed ? 'THUỒNG LUỒNG' : 'THUỒNG LUỒNG — đang lặn', this.viewWidth / 2, Math.round(o.unit * 61), '#d8e8c8', 6);
     }
@@ -6173,11 +6160,10 @@ export class Game {
       const slotW = cell + px * 16;
       const x0 = 14;
       const y0 = H - 14 - cell - px * 4;
-      ctx.fillStyle = 'rgba(16, 10, 4, 0.78)';
-      ctx.fillRect(x0 - px * 2, y0 - px * 2, slotW * 4 + px * 2, cell + px * 4);
-      ctx.strokeStyle = 'rgba(138, 98, 56, 0.9)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x0 - px * 2, y0 - px * 2, slotW * 4 + px * 2, cell + px * 4);
+      ctx.fillStyle = 'rgba(8, 7, 6, 0.55)';
+      ctx.beginPath();
+      ctx.roundRect(x0 - px * 3, y0 - px * 2, slotW * 4 + px * 4, cell + px * 4, (cell + px * 4) / 2);
+      ctx.fill();
       RES_ORDER.forEach((r, i) => drawResIcon(ctx, r, x0 + i * slotW, y0, px));
     });
     const px = Math.max(2, Math.round(o.unit));
@@ -6189,14 +6175,16 @@ export class Game {
       const cy = y0 - px * 22;
       o.draw((ctx) => {
         v.charms.forEach((c, i) => {
-          ctx.fillStyle = 'rgba(16, 10, 4, 0.78)';
-          ctx.fillRect(12 + i * px * 9, cy - px, px * 8, px * 8);
+          ctx.fillStyle = 'rgba(8, 7, 6, 0.55)';
+          ctx.beginPath();
+          ctx.roundRect(12 + i * px * 9, cy - px, px * 8, px * 8, px * 2);
+          ctx.fill();
           drawCharmIcon(ctx, c, 13 + i * px * 9, cy, px);
         });
       });
       o.text(v.charms.map((c) => CHARMS[c].name).join(' · '), 14 + v.charms.length * px * 9 + 6, cy + px * 3, '#f0e0b0', 6, 1, 'left');
     }
-    o.text(v.buildMode ? '' : 'C: dựng · X: uống dừa · Z: lao móc · U: ném đuốc · chuột phải: dao rựa', 14 + slotW * 2, y0 - px * 7, '#e8dcc0', 6.5);
+    o.text(v.buildMode ? '' : 'C: dựng · X: uống dừa · Z: lao móc · U: ném đuốc · chuột phải: dao rựa', 16, y0 - px * 7, '#e8dcc0', 6, 0.55, 'left');
     if (!v.buildMode) return;
 
     // Build bar: one slot per blueprint, mini sprite, key number, cost
@@ -6210,11 +6198,18 @@ export class Game {
         const x = bx + i * sw;
         const sel = k === v.selected;
         const ok = v.canAfford(k);
-        ctx.fillStyle = sel ? 'rgba(90, 62, 36, 0.95)' : 'rgba(16, 10, 4, 0.82)';
-        ctx.fillRect(x + 2, by, sw - 4, sh);
-        ctx.strokeStyle = sel ? '#e8b45a' : 'rgba(138, 98, 56, 0.9)';
-        ctx.lineWidth = sel ? 3 : 2;
-        ctx.strokeRect(x + 2, by, sw - 4, sh);
+        ctx.fillStyle = sel ? 'rgba(242, 179, 90, 0.22)' : 'rgba(8, 7, 6, 0.6)';
+        ctx.beginPath();
+        ctx.roundRect(x + 3, by, sw - 6, sh, u * 3);
+        ctx.fill();
+        if (sel) {
+          ctx.strokeStyle = 'rgba(242, 179, 90, 0.85)';
+          ctx.lineWidth = 2;
+          ctx.shadowColor = 'rgba(242, 179, 90, 0.6)';
+          ctx.shadowBlur = 10;
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        }
         ctx.save();
         ctx.translate(x + sw / 2, by + sh * 0.68);
         ctx.scale(u / 3.4, u / 3.4);
@@ -6325,6 +6320,31 @@ export class Game {
       }
     }
 
+    ctx.restore();
+  }
+}
+
+/** A rounded translucent plaque with a slim pill gauge inside, glowing in its own colour */
+function hudBar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, tx: number, tw: number, f: number, color: string, u: number) {
+  ctx.fillStyle = 'rgba(8, 7, 6, 0.55)';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, h / 2);
+  ctx.fill();
+  const ty = y + h / 2 - u * 1.2;
+  const th = u * 2.4;
+  ctx.fillStyle = 'rgba(239, 230, 210, 0.12)';
+  ctx.beginPath();
+  ctx.roundRect(tx, ty, tw, th, th / 2);
+  ctx.fill();
+  const fw = Math.max(0, Math.min(1, f)) * tw;
+  if (fw > 0.5) {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.roundRect(tx, ty, Math.max(th, fw), th, th / 2);
+    ctx.fill();
     ctx.restore();
   }
 }
