@@ -60,6 +60,7 @@ import { renderBanyan, BANYAN_REACH, type Banyan } from './banyan';
 import { Character, SKILLS, SKILL_KEYS, type Attr, type SkillId } from './character';
 import { Buffalo } from './buffalo';
 import { Croc } from './croc';
+import { GhostBoat } from './ghostboat';
 import { renderNest as renderWaspNest, renderSwarm, type Nest as WaspNest, type Swarm } from './hornets';
 import { MELEE, MELEE_ORDER, MELEE_MAX_LV, meleeCost, renderSwing, type MeleeId } from './melee';
 import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
@@ -230,6 +231,8 @@ export class Game {
   /** Cá sấu in the shallows and on the mud */
   private crocs: Croc[] = [];
   private crocTeethGiven = false;
+  /** Thuyền ma: a ghost junk drifting down the river on some nights */
+  private ghostBoat: GhostBoat | null = null;
   /** Ông thầy bói: sits by the square by day; what he foretold for the coming night is kept to */
   private teller: { x: number; y: number } | null = null;
   private tellerDay = -1;
@@ -700,6 +703,8 @@ export class Game {
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
     if (crossed(0.74) && this.festival === 'GIO' && !this.stranger) this.spawnStranger();
     if (crossed(0.58)) this.spawnMaTroi();
+    if (crossed(0.6) && this.nightNumber >= 2 && Math.random() < 0.35) this.spawnGhostBoat();
+    if (crossed(0.95)) this.ghostBoat = null;
     if (crossed(0.64)) {
       for (const t of this.village.traps) {
         if (t.kind !== 'AO_CA' || Math.random() > 0.25) continue;
@@ -1211,6 +1216,7 @@ export class Game {
     this.hasBuffalo = false;
     this.crocs = [];
     this.crocTeethGiven = false;
+    this.ghostBoat = null;
     this.teller = null;
     this.tellerDay = -1;
     this.foreEvent = null;
@@ -5980,6 +5986,91 @@ export class Game {
     r('#d8a878', 6 + shake, -24, 4, 4);
   }
 
+  /** Put the ghost junk on deep water upstream of you, heading downstream past the village */
+  private spawnGhostBoat() {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const p = this.player;
+    for (let k = 0; k < 3000; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const rr = 700 + Math.random() * 900;
+      const x = p.x + Math.cos(a) * rr;
+      const y = p.y + Math.sin(a) * rr * 0.7;
+      if (x < 150 || x > d.worldW - 150 || y < 100 || y > d.worldH - 100 || d.depthAt(x, y) < 0.12) continue;
+      this.ghostBoat = new GhostBoat(x, y, x < p.x ? 1 : -1);
+      this.ui.showEventBanner('👻 Thuyền ma! Chiếc ghe đèn xanh trôi xuôi dòng, thả Người Chìm lên dọc hai bờ. Bắn chìm nó đi!', 5500);
+      this.sound.playBossRoar();
+      return;
+    }
+  }
+
+  private updateGhostBoat(dt: number) {
+    const b = this.ghostBoat;
+    const d = this.terrain.delta;
+    if (!b || !d) return;
+    b.t += dt;
+    b.hurt = Math.max(0, b.hurt - dt);
+    if (b.sunk > 0) {
+      b.sunk += dt * 0.5;
+      if (b.sunk >= 1.2) this.ghostBoat = null;
+      return;
+    }
+    // drift with the river: try a few headings and take the deepest
+    let best = -1;
+    let ba = 0;
+    for (const a of [-0.6, -0.3, 0, 0.3, 0.6]) {
+      const dep = d.depthAt(b.x + Math.cos(a) * 80 * b.dir, b.y + Math.sin(a) * 80);
+      if (dep > best) {
+        best = dep;
+        ba = a;
+      }
+    }
+    b.x += Math.cos(ba) * 46 * dt * b.dir;
+    b.y += Math.sin(ba) * 46 * dt;
+    if (b.x > d.worldW - 80 || b.x < 80) {
+      this.ghostBoat = null;
+      return;
+    }
+    // let drowned off onto the nearest bank
+    b.dropT -= dt;
+    if (b.dropT <= 0 && this.zombies.length < 170) {
+      b.dropT = 4.5;
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        for (let rr = 60; rr < 640; rr += 30) {
+          const x = b.x + Math.cos(a) * rr;
+          const y = b.y + Math.sin(a) * rr;
+          if (d.depthAt(x, y) > 0.03) continue;
+          for (let m = 0; m < 2; m++) {
+            const z = new Zombie(this.spawner.nextZombieId++, x + (m - 0.5) * 30, y, ZombieType.WALKER, 1 + this.nightNumber * 0.1);
+            z.emergeTimer = 1.2;
+            this.zombies.push(z);
+          }
+          k = 99;
+          break;
+        }
+      }
+    }
+    // bullets splinter it
+    for (const bl of this.bullets) {
+      if (bl.isDead || Math.abs(bl.x - b.x) > 72 || bl.y < b.y - 60 || bl.y > b.y + 12) continue;
+      bl.isDead = true;
+      b.hp -= bl.damage;
+      b.hurt = 0.06;
+      if (b.hp <= 0) {
+        b.sunk = 0.01;
+        this.player.cash += 120;
+        this.village.res.TRE += 2;
+        this.village.res.SAT += 1;
+        this.sound.playExplosion();
+        this.sound.playSplashBig();
+        this.addShake(8, 0.6);
+        this.ui.showEventBanner('🔥 Thuyền ma vỡ toang, chìm xuống đáy sông. Vớt được $120, 2 tre, 1 sắt.', 4500);
+        break;
+      }
+    }
+  }
+
   private nearBanana(): boolean {
     const d = this.terrain.delta;
     if (!d) return false;
@@ -6165,6 +6256,7 @@ export class Game {
     this.updateHornets(dt);
     this.updateBuffalo(dt);
     this.updateCrocs(dt);
+    this.updateGhostBoat(dt);
     // footsteps: dry thuds, or a splash while wading
     if (this.player.isMoving && !this.player.isDead && !this.player.inSkiff) {
       this.stepT -= dt * (this.player.isDashing ? 2 : 1);
@@ -8471,6 +8563,14 @@ export class Game {
     if (this.torches.length) {
       this.camera.applyTransform(ctx);
       this.renderTorches(ctx);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.ghostBoat) {
+      this.camera.applyTransform(ctx);
+      if (this.camera.isVisible(this.ghostBoat.x, this.ghostBoat.y, 200)) {
+        this.ghostBoat.render(ctx, this.runClock);
+        this.ghostBoat.renderGlow(ctx, this.runClock);
+      }
       this.camera.restoreTransform(ctx);
     }
     if (this.hornetNests.length) {
