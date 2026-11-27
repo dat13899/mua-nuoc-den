@@ -6059,13 +6059,17 @@ export class Game {
         this.camera.x,
         this.camera.y,
         this.camera.zoom,
-        this.selectedMap
+        this.selectedMap,
+        this.camera.subX,
+        this.camera.subY
       );
     } else {
       // Nearest-neighbor Canvas 2D pixel upscale fallback
       this.ctx.setTransform(1, 0, 0, 1, 0, 0);
       this.ctx.imageSmoothingEnabled = false;
-      this.ctx.drawImage(this.glCompositor.sceneCanvas, 0, 0, this.canvas.width, this.canvas.height);
+      // shifted by the camera's sub-pixel remainder (one texel cropped to make room)
+      const sc = this.glCompositor.sceneCanvas;
+      this.ctx.drawImage(sc, 0.5 + this.camera.subX, 0.5 + this.camera.subY, sc.width - 1, sc.height - 1, 0, 0, this.canvas.width, this.canvas.height);
     }
   }
 

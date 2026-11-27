@@ -31,6 +31,12 @@ export class Camera {
   shakeTimer: number = 0;
   private currentShakeX: number = 0;
   private currentShakeY: number = 0;
+  /**
+   * What the integer-snapped scene is off from the true camera, in virtual pixels (-0.5..0.5).
+   * The compositor shifts the upscaled frame by this so the world glides instead of stepping 1-2-1-2.
+   */
+  subX = 0;
+  subY = 0;
 
   constructor(width: number, height: number) {
     this.resize(width, height);
@@ -107,8 +113,12 @@ export class Camera {
     ctx.save();
     // Rigid 0.5 world-to-virtual scale (1 virtual pixel = 2 world units -> ZERO fractional mixels!)
     const effScale = this.pixelScale * this.zoom;
-    const camSnapX = Math.round((this.x - (this.currentShakeX + this.recoilX)) * effScale);
-    const camSnapY = Math.round((this.y - (this.currentShakeY + this.recoilY)) * effScale);
+    const camVX = (this.x - (this.currentShakeX + this.recoilX)) * effScale;
+    const camVY = (this.y - (this.currentShakeY + this.recoilY)) * effScale;
+    const camSnapX = Math.round(camVX);
+    const camSnapY = Math.round(camVY);
+    this.subX = camVX - camSnapX;
+    this.subY = camVY - camSnapY;
 
     ctx.translate(Math.round(this.virtualWidth * 0.5) - camSnapX, Math.round(this.virtualHeight * 0.5) - camSnapY);
     ctx.scale(effScale, effScale);

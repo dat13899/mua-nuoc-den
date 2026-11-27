@@ -31,6 +31,7 @@ uniform vec2 u_camWorldPos;
 uniform vec2 u_viewportWorldSize;
 uniform float u_time;
 uniform float u_aberration;
+uniform vec2 u_subpixel;
 uniform float u_bulletTime;
 uniform vec3 u_fogColor;
 uniform float u_fogDensity;
@@ -92,8 +93,9 @@ float bayer4(vec2 fragCoord) {
 }
 
 void main() {
-  vec2 uv = v_uv;
   vec2 sceneSize = vec2(textureSize(u_scene, 0));
+  // Sub-pixel camera: slide the nearest-sampled frame by the camera's leftover fraction of a texel
+  vec2 uv = v_uv + u_subpixel / sceneSize;
   vec2 aspect = vec2(u_resolution.x / max(1.0, u_resolution.y), 1.0);
   // Quantize screen fragCoord onto 2px pixel blocks for Bayer dithering crispness
   vec2 ditherCoord = floor(uv * sceneSize);
@@ -199,6 +201,7 @@ export class WebGL2Compositor {
   private uViewWorldLoc: WebGLUniformLocation | null = null;
   private uTimeLoc: WebGLUniformLocation | null = null;
   private uAbLoc: WebGLUniformLocation | null = null;
+  private uSubLoc: WebGLUniformLocation | null = null;
   private uBtLoc: WebGLUniformLocation | null = null;
   private uFogColorLoc: WebGLUniformLocation | null = null;
   private uFogDensityLoc: WebGLUniformLocation | null = null;
@@ -307,6 +310,7 @@ export class WebGL2Compositor {
       this.uViewWorldLoc = gl.getUniformLocation(prog, 'u_viewportWorldSize');
       this.uTimeLoc = gl.getUniformLocation(prog, 'u_time');
       this.uAbLoc = gl.getUniformLocation(prog, 'u_aberration');
+      this.uSubLoc = gl.getUniformLocation(prog, 'u_subpixel');
       this.uBtLoc = gl.getUniformLocation(prog, 'u_bulletTime');
       this.uFogColorLoc = gl.getUniformLocation(prog, 'u_fogColor');
       this.uFogDensityLoc = gl.getUniformLocation(prog, 'u_fogDensity');
@@ -413,7 +417,9 @@ export class WebGL2Compositor {
     camX: number,
     camY: number,
     zoom: number,
-    mapId: MapId
+    mapId: MapId,
+    subX = 0,
+    subY = 0
   ): boolean {
     if (!this.isActive || !this.gl || !this.program || !this.texture || !this.vao) {
       return false;
@@ -438,6 +444,7 @@ export class WebGL2Compositor {
     gl.uniform2f(this.uViewWorldLoc, viewW / Math.max(0.25, zoom), viewH / Math.max(0.25, zoom));
     gl.uniform1f(this.uTimeLoc, this.elapsedTime);
     gl.uniform1f(this.uAbLoc, this.aberration);
+    gl.uniform2f(this.uSubLoc, subX, subY);
     gl.uniform1f(this.uBtLoc, this.bulletTimeBlend);
 
     // 0 = clear daylight, 1 = full night mood (indigo shadow grade + thick fog)
