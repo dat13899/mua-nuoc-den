@@ -917,7 +917,15 @@ export class Game {
       if (this.pen) {
         const pen = this.pen;
         const safe = this.ducks.filter((d) => inPen(pen, d.x, d.y));
-        for (const d of safe) this.wildlife.eggs.push({ x: d.x, y: d.y + 6 });
+        // some eggs hatch: ducklings join the flock (up to fourteen birds)
+        let hatched = 0;
+        for (const d of safe) {
+          if (this.ducks.length < 14 && Math.random() < 0.25) {
+            this.ducks.push(...placeFlock(1, d.x + 8, d.y + 4));
+            hatched++;
+          } else this.wildlife.eggs.push({ x: d.x, y: d.y + 6 });
+        }
+        if (hatched) this.particles.spawnFloatingText(`Nở được ${hatched} con vịt con!`, pen.x + pen.w / 2, pen.y - 36, '#f8e898', 12);
         if (safe.length) this.particles.spawnFloatingText(`Chuồng vịt có ${safe.length} trứng`, pen.x + pen.w / 2, pen.y - 20, '#f0e8d8', 12);
       }
       this.market = gatherMarket(delta.village, (x, y) => delta.depthAt(x, y) > 0.08, delta.worldW, delta.worldH);
