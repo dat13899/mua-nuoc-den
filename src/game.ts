@@ -5592,6 +5592,12 @@ ${this.runSummary()}`,
       for (const z of this.zombieGrid.queryInto(door.x, door.y, 34, this.scratchTrap)) if (!z.isDead && z.emergeTimer <= 0 && z.type !== ZombieType.BOSS) banging = true;
       if (!banging) return;
       if (door.hp > 7.9 && door.hp - dt <= 7.9) this.particles.spawnFloatingText('Có tiếng đập cửa! Người trong nhà la cầu cứu', door.x, door.y - 90, '#ff9a7a', 11);
+      // the owl on the roof hoots three times when the door is about to give way
+      if (door.hp > 3 && door.hp - dt <= 3) {
+        this.packWarn.push({ x: door.x, y: door.y, t: 5 });
+        this.sound.playCrow();
+        this.particles.spawnFloatingText('Cú kêu ba tiếng trên nóc nhà... cửa sắp bể rồi!', door.x, door.y - 110, '#ffb0a0', 12);
+      }
       // a lamp or fire burning by the door makes them shy of it
       door.hp -= dt * (this.village.traps.some((t) => (t.kind === 'DEN' || t.kind === 'LUA') && Math.hypot(t.x - door.x, t.y - door.y) < 120) ? 0.5 : 1);
       if (door.hp <= 0) {
