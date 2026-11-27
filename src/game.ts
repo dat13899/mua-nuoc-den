@@ -208,6 +208,8 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Xác ghe đắm: wrecks on the river slope, bared only at the lowest ebb */
+  private wrecks: { x: number; y: number; e: number; looted: boolean; seed: number }[] = [];
   /** Night critters on the mud flats: ba khía crabs and eels to catch by hand */
   private critters: { x: number; y: number; vx: number; vy: number; eel: boolean; t: number }[] = [];
   private critterT = 0;
@@ -667,6 +669,7 @@ export class Game {
     this.tallGrass = null;
     this.heat = 0;
     this.maNang = null;
+    this.wrecks = [];
     this.critters = [];
     this.banyans = [];
     this.ferryT = 0;
@@ -1259,6 +1262,14 @@ export class Game {
           return { x: v.x + Math.cos(a) * v.r * 0.22, y: v.y + Math.sin(a) * v.r * 0.16 };
         };
         ({ people: this.people, doors: this.doors } = placeVillagers(delta.houses, spot));
+        for (let i = 0; i < 6000 && this.wrecks.length < 3; i++) {
+          const x = 300 + Math.random() * (delta.worldW - 600);
+          const y = 500 + Math.random() * (delta.worldH - 700);
+          const e = delta.elevationAt(x, y);
+          if (e < 0.124 || e > 0.138 || this.wrecks.some((w) => Math.hypot(w.x - x, w.y - y) < 700)) continue;
+          if (delta.palms.some((t) => Math.hypot(t.x - x, t.y - y) < 220)) continue;
+          this.wrecks.push({ x, y, e, looted: false, seed: Math.floor(Math.random() * 100) });
+        }
         for (let i = 0; i < 400 && this.banyans.length < 2; i++) {
           const x = 300 + Math.random() * (delta.worldW - 600);
           const y = 500 + Math.random() * (delta.worldH - 700);
@@ -2630,6 +2641,11 @@ export class Game {
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
     const p = this.player;
+    const wreck = this.nearWreck();
+    if (wreck) {
+      this.lootWreck(wreck);
+      return true;
+    }
     if (this.atHearth() && (this.bestDish() || this.hunger < 60)) return this.cook();
     const tree = this.banyans.find((b) => Math.hypot(b.x - p.x, (b.y - p.y) * 1.3) < BANYAN_REACH + 20);
     if (tree && !this.dayCycle.isNight) {
@@ -3553,6 +3569,32 @@ export class Game {
 
   /** Puddles, the duck pen, footprints, rice fields, hyacinth rafts and grass stubble: flat on the ground */
   private renderGroundLayer(ctx: CanvasRenderingContext2D) {
+    const dw = this.terrain.delta;
+    for (const w of this.wrecks) {
+      if (!dw || w.e <= dw.waterLine || !this.camera.isVisible(w.x, w.y, 80)) continue;
+      // a half-buried hull: ribs, a broken gunwale, barnacles and weed
+      const x = Math.round(w.x / 2) * 2;
+      const y = Math.round(w.y / 2) * 2;
+      ctx.fillStyle = 'rgba(20, 16, 10, 0.4)';
+      ctx.fillRect(x - 44, y - 2, 88, 8);
+      ctx.fillStyle = '#3e2e1e';
+      ctx.fillRect(x - 40, y - 4, 80, 6);
+      ctx.fillStyle = '#5a4430';
+      for (let k = -36; k <= 32; k += 10) ctx.fillRect(x + k, y - 16 + Math.abs(k) / 6, 4, 14 - Math.abs(k) / 6);
+      ctx.fillStyle = '#6a5238';
+      ctx.fillRect(x - 40, y - 18, 30, 3);
+      ctx.fillStyle = '#c8c0a8';
+      for (let k = 0; k < 6; k++) ctx.fillRect(x - 30 + k * 11, y - 2 + (k % 2) * 2, 2, 2);
+      ctx.fillStyle = '#3a5a2a';
+      ctx.fillRect(x + 10, y - 6, 8, 2);
+      ctx.fillRect(x - 20, y - 8, 6, 2);
+      if (!w.looted) {
+        ctx.fillStyle = '#7a5a2a';
+        ctx.fillRect(x - 6, y - 10, 12, 8);
+        ctx.fillStyle = '#e8c040';
+        ctx.fillRect(x - 2, y - 8, 4, 2);
+      }
+    }
     this.renderCritters(ctx);
     for (const pd of this.puddles) {
       if (!this.camera.isVisible(pd.x, pd.y, pd.r + 20)) continue;
@@ -4078,6 +4120,31 @@ export class Game {
         ctx.fillRect(x + 3, y + 2, 2, 2);
       }
     }
+  }
+
+  /** A wreck you can reach: bared by the ebb and close by */
+  private nearWreck() {
+    const d = this.terrain.delta;
+    if (!d) return null;
+    const p = this.player;
+    return this.wrecks.find((w) => !w.looted && w.e > d.waterLine + 0.002 && Math.hypot(w.x - p.x, w.y - p.y) < 50) ?? null;
+  }
+
+  private lootWreck(w: { x: number; y: number; looted: boolean; seed: number }) {
+    w.looted = true;
+    const p = this.player;
+    const cash = 30 + Math.floor(Math.random() * 50);
+    p.cash += cash;
+    const roll = Math.random();
+    if (roll < 0.35) this.giveCharm('Trong khoang ghe đắm');
+    else if (roll < 0.6) this.giveAttachment('Trong khoang ghe đắm');
+    const tales = [
+      'Một tấm ván có khắc tên ghe: "Phước Lộc". Chắc là ghe buôn lúa đi Sài Gòn bị lật hồi lũ năm nào.',
+      'Hũ sành còn nút sáp. Bên trong mấy đồng bạc cắc đời Pháp, ai đó giấu tiền về quê cưới vợ.',
+      'Cái mõ nhỏ buộc dây. Ghe hàng rong hồi đó gõ mõ cho người ta biết mà ra mua.',
+    ];
+    this.sound.playAchievement();
+    this.ui.showEventBanner(`⚓ Lục xác ghe đắm: +$${cash}. ${tales[w.seed % tales.length]}`, 6000);
   }
 
   private spawnMaTroi() {
@@ -6486,6 +6553,10 @@ export class Game {
       } else if (!this.dayCycle.isNight && this.banyans.some((b) => b.cutDay !== this.nightNumber && Math.hypot(b.x - this.player.x, (b.y - this.player.y) * 1.3) < BANYAN_REACH + 20)) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'CHẶT RỄ ĐA', x: sc.x, y: sc.y };
+      } else if (this.nearWreck()) {
+        const w = this.nearWreck()!;
+        const sc = this.camera.worldToScreen(w.x, w.y - 50);
+        this.promptScreen = { label: 'LỤC XÁC GHE', x: sc.x, y: sc.y };
       } else if (this.atHearth() && (this.bestDish() || this.hunger < 60)) {
         const dish = this.bestDish();
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
