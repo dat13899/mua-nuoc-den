@@ -5049,7 +5049,8 @@ export class Game {
       for (const z of this.zombieGrid.queryInto(door.x, door.y, 34, this.scratchTrap)) if (!z.isDead && z.emergeTimer <= 0 && z.type !== ZombieType.BOSS) banging = true;
       if (!banging) return;
       if (door.hp > 7.9 && door.hp - dt <= 7.9) this.particles.spawnFloatingText('Có tiếng đập cửa! Người trong nhà la cầu cứu', door.x, door.y - 90, '#ff9a7a', 11);
-      door.hp -= dt;
+      // a lamp or fire burning by the door makes them shy of it
+      door.hp -= dt * (this.village.traps.some((t) => (t.kind === 'DEN' || t.kind === 'LUA') && Math.hypot(t.x - door.x, t.y - door.y) < 120) ? 0.5 : 1);
       if (door.hp <= 0) {
         const v = inside[0];
         v.state = 'TAKEN';
