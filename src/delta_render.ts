@@ -18,6 +18,33 @@ function hash(n: number): number {
  * fillRects each, so they are drawn once per variant and blitted every frame. Callers draw in world
  * units with the anchor at (0, 0); the sprite covers [-left, right] x [-up, down] around it.
  */
+/**
+ * A 1-pixel dark outline around everything solid in a sprite (the crisp edge of Stardew-style art):
+ * every clear pixel touching a solid one becomes a deep warm brown. Soft shadows don't count as solid.
+ */
+function outlineSprite(c: HTMLCanvasElement) {
+  const g = c.getContext('2d');
+  if (!g || !c.width || !c.height) return;
+  const w = c.width;
+  const h = c.height;
+  const img = g.getImageData(0, 0, w, h);
+  const a = img.data;
+  const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && a[(y * w + x) * 4 + 3] > 200;
+  const mark: number[] = [];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (a[(y * w + x) * 4 + 3] > 40) continue;
+      if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) mark.push(y * w + x);
+    }
+  for (const i of mark) {
+    a[i * 4] = 34;
+    a[i * 4 + 1] = 22;
+    a[i * 4 + 2] = 14;
+    a[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+}
+
 const spriteCache = new Map<string, HTMLCanvasElement>();
 function blitCached(
   ctx: CanvasRenderingContext2D,
@@ -41,6 +68,7 @@ function blitCached(
       g.scale(0.5, 0.5);
       g.translate(left, up);
       draw(g);
+      outlineSprite(c);
     }
     spriteCache.set(key, c);
   }
