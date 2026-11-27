@@ -269,6 +269,8 @@ export class Game {
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
   private mynaCd = 0;
+  /** Mộ gió: a wooden marker for each villager the drowned took; incense there calms the coming night */
+  private graves: { x: number; y: number; day: number }[] = [];
   /** Chuồng heo: feed the pig scraps once a day; after three feeds it sells at the market */
   private sty: { x: number; y: number; fed: number; day: number } | null = null;
   /** Điên điển bushes on the low banks: yellow blossoms in the flood season (from night 2) */
@@ -1308,6 +1310,19 @@ export class Game {
       }
       return true;
     }
+    const gv = !this.dayCycle.isNight ? this.graves.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40) : null;
+    if (gv) {
+      if (this.graves.some((q) => q.day === this.nightNumber)) this.particles.spawnFloatingText('Nhang đã thắp rồi, khói còn bay', gv.x, gv.y - 50, '#c8b890', 11);
+      else if (this.player.cash < 2) this.particles.spawnFloatingText('Bó nhang 2 đồng', gv.x, gv.y - 50, '#f87171', 11);
+      else {
+        this.player.cash -= 2;
+        for (const q of this.graves) q.day = this.nightNumber;
+        this.blessedNight = this.nightNumber + 1;
+        this.sound.playBell();
+        this.particles.spawnFloatingText('Thắp nén nhang cho người đã khuất: đêm nay lòng yên hơn', gv.x, gv.y - 50, '#e8dcc0', 11);
+      }
+      return true;
+    }
     const st = this.sty;
     if (st && !this.dayCycle.isNight && Math.hypot(st.x - this.player.x, st.y - this.player.y) < 60) {
       const k = this.pantry;
@@ -1904,6 +1919,7 @@ export class Game {
     this.sinkT = 0;
     this.sharp = false;
     this.dienDien = [];
+    this.graves = [];
     this.sty = null;
     this.hammock = null;
     this.haystacks = [];
@@ -5514,6 +5530,20 @@ ${this.runSummary()}`,
         const v = inside[0];
         v.state = 'TAKEN';
         this.nightLog.taken++;
+        if (this.terrain.delta && this.graves.length < 12) {
+          // a row of markers on the high ground at the village's edge
+          const dl = this.terrain.delta;
+          const vg = dl.village;
+          const last = this.graves[this.graves.length - 1];
+          for (let k = 0; k < 80; k++) {
+            const a = k * 0.7 + 2.2;
+            const gx = last && k < 6 ? last.x + 26 + k * 6 : vg.x + Math.cos(a) * vg.r * (0.5 + k * 0.01);
+            const gy = last && k < 6 ? last.y : vg.y + Math.sin(a) * vg.r * (0.4 + k * 0.01);
+            if (dl.depthAt(gx, gy) > 0 || dl.elevationAt(gx, gy) < 0.53 || dl.inHouse(gx, gy, 50) || dl.onPath(gx, gy, 12)) continue;
+            this.graves.push({ x: gx, y: gy, day: -1 });
+            break;
+          }
+        }
         if (this.dare?.kind === 'NO_TAKEN') this.dare.failed = true;
         door.hp = 8;
         this.fear = Math.min(100, this.fear + 25);
@@ -11131,6 +11161,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dayCycle.isNight && this.rauMuong.some((q) => q.day !== this.nightNumber && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI RAU MUỐNG', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.dayCycle.isNight && this.graves.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: this.graves.some((q) => q.day === this.nightNumber) ? 'NHANG ĐÃ THẮP' : 'THẮP NHANG ($2)', x: s.x, y: s.y };
       } else if (!promptPoi && this.sty && !this.dayCycle.isNight && Math.hypot(this.sty.x - this.player.x, this.sty.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.sty.fed >= 3 ? 'BÁN HEO ($90)' : this.sty.day === this.nightNumber ? 'HEO ĂN RỒI' : 'CHO HEO ĂN (1 gạo/cá)', x: s.x, y: s.y };
@@ -11782,6 +11815,30 @@ ${this.runSummary()}`,
         ctx.fillRect(X + 4, Y - 44 + bob - fl, 6, 8);
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.graves.length) {
+      this.camera.applyTransform(ctx);
+      for (const q of this.graves) {
+        if (!this.camera.isVisible(q.x, q.y, 40)) continue;
+        const x = Math.round(q.x / 2) * 2;
+        const y = Math.round(q.y / 2) * 2;
+        ctx.fillStyle = '#4a3a24';
+        ctx.fillRect(x - 10, y - 4, 20, 6);
+        ctx.fillStyle = '#6a5030';
+        ctx.fillRect(x - 2, y - 26, 4, 24);
+        ctx.fillRect(x - 8, y - 20, 16, 4);
+        ctx.fillStyle = '#e8e0d0';
+        ctx.fillRect(x - 6, y - 16, 12, 2);
+        if (q.day === this.nightNumber || q.day === this.nightNumber - 1) {
+          ctx.fillStyle = '#c83a2a';
+          ctx.fillRect(x + 6, y - 10, 2, 8);
+          ctx.fillStyle = '#ff8a3a';
+          ctx.fillRect(x + 6, y - 12, 2, 2);
+          ctx.fillStyle = 'rgba(220, 220, 220, 0.4)';
+          ctx.fillRect(x + 6 + Math.round(Math.sin(this.runClock * 2 + q.x) * 2), y - 20 - (Math.floor(this.runClock * 4) % 4) * 2, 2, 4);
+        }
       }
       this.camera.restoreTransform(ctx);
     }
