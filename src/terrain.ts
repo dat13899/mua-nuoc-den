@@ -210,9 +210,10 @@ export class TerrainManager {
 
   private buildDeltaMap(layout: ChapterLayout) {
     this.delta = new DeltaWorld(this.worldWidth, this.worldHeight, layout);
-    for (const h of layout.houses) {
+    for (const h of this.delta.houses) {
       const wall = this.addWall(h.x, h.y, h.w, h.h);
       wall.isStiltHouse = true;
+      wall.houseStyle = h.style ?? 0;
     }
     // Fuel and nitrogen (cryo) drums: freezing the water is a route to secrets
     layout.barrels.forEach((b) => this.addBarrel(b.x, b.y, 18, b.v));

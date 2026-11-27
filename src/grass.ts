@@ -70,10 +70,13 @@ export class TallGrass {
     this.cols = Math.ceil(worldW / BUCKET);
     this.rows = Math.ceil(worldH / BUCKET);
     this.buckets = Array.from({ length: this.cols * this.rows }, () => []);
+    // random phases: the meadows stand in different places every run
+    const ph1 = Math.random() * 6.28;
+    const ph2 = Math.random() * 6.28;
     for (let y = SPACING; y < worldH; y += SPACING) {
       for (let x = SPACING; x < worldW; x += SPACING) {
         // patchy meadows: a slow wave pattern decides where the tall stands are
-        const patch = Math.sin(x * 0.006 + Math.sin(y * 0.004) * 2) + Math.sin(y * 0.0075 - x * 0.002);
+        const patch = Math.sin(x * 0.006 + Math.sin(y * 0.004 + ph1) * 2 + ph2) + Math.sin(y * 0.0075 - x * 0.002 + ph1 * 1.7);
         if (patch < -0.2) continue;
         const seed = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
         const jx = x + (seed - 0.5) * 14;

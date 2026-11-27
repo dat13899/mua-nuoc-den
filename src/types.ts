@@ -103,6 +103,8 @@ export interface WallProp {
   isParapet?: boolean;
   /** Delta map: render as a thatched stilt house instead of a bunker wall */
   isStiltHouse?: boolean;
+  /** Which village house it is: 0 thatch stilt, 1 tiled brick, 2 tin roof, 3 mud hut, 4 timber stilt */
+  houseStyle?: number;
 }
 
 export interface BarrelProp {

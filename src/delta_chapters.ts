@@ -25,6 +25,8 @@ export interface Rect {
   y: number;
   w: number;
   h: number;
+  /** Houses only: see WallProp.houseStyle */
+  style?: number;
 }
 
 export interface Seg {

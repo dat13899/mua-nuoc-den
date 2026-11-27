@@ -59,6 +59,38 @@ export function renderStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, 
   });
 }
 
+interface HouseStyle {
+  stilts: boolean;
+  plinth: string[];
+  wallKind: 'weave' | 'plank' | 'plaster';
+  wall: string[];
+  posts: string | null;
+  roofKind: 'thatch' | 'tile' | 'tin';
+  /** back a/b, front a/b, lit hip a/b, dark hip a/b, eave 1/2, course back/front, highlight back/front */
+  roof: string[];
+}
+
+const HOUSE_STYLES: HouseStyle[] = [
+  // 0 nhà sàn lá dừa, vách phên tre
+  { stilts: true, plinth: [], wallKind: 'weave', wall: ['#8d6640', '#a37a4c', '#7d5934'], posts: '#4a321e', roofKind: 'thatch', roof: ['#c9a462', '#b8924f', '#a8803f', '#9a7436', '#d8b56e', '#c8a15c', '#7a5a2a', '#6c4e24', '#6a4a20', '#584018', '#9a763c', '#7c5a28', '#e2c482', '#c09654'] },
+  // 1 nhà ngói vách vôi vàng, nền gạch
+  { stilts: false, plinth: ['#6a3a26', '#8a4a32', '#a85a3a'], wallKind: 'plaster', wall: ['#e0c88a', '#d4b874', '#b89a5a', '#8a7246'], posts: null, roofKind: 'tile', roof: ['#b8503a', '#a8442e', '#9a3e28', '#8a3420', '#c8664a', '#b85a40', '#6a2a18', '#5e2414', '#4a1e10', '#4a1e10'] },
+  // 2 nhà mái tôn, vách ván sơn xanh bạc màu
+  { stilts: true, plinth: [], wallKind: 'plank', wall: ['#5a8a86', '#6e9e98', '#3e6662'], posts: '#2e4a48', roofKind: 'tin', roof: ['#a8b2b4', '#9aa4a8', '#8a9498', '#7e888c', '#c0c8ca', '#b4bcbe', '#5e686c', '#545e62', '#dfe4e4', '#dfe4e4'] },
+  // 3 chòi lá vách đất
+  { stilts: false, plinth: ['#5a4430', '#6a5038', '#7a5e42'], wallKind: 'plaster', wall: ['#8a6a48', '#9a7a52', '#6e5236', '#4e3a26'], posts: '#4a3420', roofKind: 'thatch', roof: ['#8e8250', '#807446', '#74683c', '#685c34', '#a49460', '#988a56', '#4e4626', '#443c20', '#4a4020', '#3e361a', '#6a5e32', '#5a5028', '#b4a870', '#94884e'] },
+  // 4 nhà sàn gỗ, mái lá sẫm
+  { stilts: true, plinth: [], wallKind: 'plank', wall: ['#6a4428', '#7e5434', '#4a2e18'], posts: '#2e1c0e', roofKind: 'thatch', roof: ['#8a6a3a', '#7c5e32', '#6e522a', '#624824', '#9e7e48', '#90723e', '#4a3418', '#402c14', '#3e2a12', '#34240e', '#5e4420', '#4e381a', '#b09060', '#8a6e40'] },
+];
+
+/** Door paint: [day, top rail, shadow] */
+const DOOR_COLORS = [
+  ['#7a3a2c', '#9a4a36', '#5e2c22'],
+  ['#2a5a6a', '#3a7286', '#1e4250'],
+  ['#3a6a3a', '#4e864e', '#2a4e2a'],
+  ['#8a6a2a', '#a8843a', '#5e4a1e'],
+];
+
 function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: boolean) {
   const x = snap(wall.x);
   const y = snap(wall.y);
@@ -69,14 +101,21 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
   const stiltTop = baseY - 12;
   const wallTop = baseY - F;
   const id = wall.id;
+  const style = wall.houseStyle ?? 0;
+  const P = HOUSE_STYLES[style] ?? HOUSE_STYLES[0];
   const rect = (c: string, rx: number, ry: number, rw: number, rh: number) => {
     ctx.fillStyle = c;
     ctx.fillRect(rx, ry, rw, rh);
   };
 
-  // --- Stilts, cross bracing and the dark crawlspace
-  rect('#1e1710', x + 2, stiltTop, w - 4, 12);
-  for (let sx = x + 4; sx < x + w - 4; sx += 22) {
+  // --- Stilts, cross bracing and the dark crawlspace (or a brick / packed-earth plinth)
+  if (!P.stilts) {
+    rect(P.plinth[0], x - 2, stiltTop, w + 4, 12);
+    for (let py = stiltTop + 2; py < stiltTop + 12; py += 4)
+      for (let px = x - 2 + (((py - stiltTop) >> 2) & 1) * 4; px < x + w; px += 8) rect(P.plinth[1], px, py, 6, 2);
+    rect(P.plinth[2], x - 2, stiltTop, w + 4, 2);
+  } else rect('#1e1710', x + 2, stiltTop, w - 4, 12);
+  for (let sx = x + 4; P.stilts && sx < x + w - 4; sx += 22) {
     rect('#4e3622', sx, stiltTop, 4, 12);
     rect('#7a5a3a', sx, stiltTop, 2, 12);
     if (sx + 22 < x + w - 4) {
@@ -86,29 +125,48 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
 
   // --- Walls: woven bamboo panels (phên tre) between dark posts
   const wallH = stiltTop - wallTop;
-  rect('#8d6640', x, wallTop, w, wallH);
-  for (let py = wallTop; py < stiltTop; py += 4) {
-    for (let px = x; px < x + w; px += 4) {
-      const weave = ((px - x) / 4 + (py - wallTop) / 4) & 1;
-      rect(weave ? '#a37a4c' : '#7d5934', px, py, 2, 2);
+  rect(P.wall[0], x, wallTop, w, wallH);
+  if (P.wallKind === 'weave') {
+    for (let py = wallTop; py < stiltTop; py += 4) {
+      for (let px = x; px < x + w; px += 4) {
+        const weave = ((px - x) / 4 + (py - wallTop) / 4) & 1;
+        rect(weave ? P.wall[1] : P.wall[2], px, py, 2, 2);
+      }
+    }
+  } else if (P.wallKind === 'plank') {
+    for (let py = wallTop + 4; py < stiltTop; py += 6) rect(P.wall[2], x, py, w, 2);
+    for (let i = 0; i < w / 6; i++) rect(P.wall[1], snap(x + hash(id * 71 + i) * (w - 8)), snap(wallTop + hash(id * 19 + i) * (wallH - 4)), 6, 2);
+  } else {
+    // plaster or mud: blotches, a damp band along the bottom, a few cracks
+    for (let i = 0; i < w / 4; i++) rect(i % 3 ? P.wall[1] : P.wall[2], snap(x + hash(id * 37 + i) * (w - 4)), snap(wallTop + hash(id * 53 + i) * (wallH - 4)), 4, 2);
+    rect(P.wall[2], x, stiltTop - 8, w, 4);
+    for (let k = 0; k < 3; k++) {
+      const cx = snap(x + 8 + hash(id * 11 + k) * (w - 16));
+      for (let j = 0; j < 4; j++) rect(P.wall[3] ?? P.wall[2], cx + (j & 1) * 2, wallTop + 8 + j * 2 + k * 6, 2, 2);
     }
   }
-  for (let px = x; px <= x + w - 4; px += Math.max(24, snap(w / 4))) rect('#4a321e', px, wallTop, 4, wallH);
-  rect('#4a321e', x + w - 4, wallTop, 4, wallH);
+  if (P.posts) {
+    for (let px = x; px <= x + w - 4; px += Math.max(24, snap(w / 4))) rect(P.posts, px, wallTop, 4, wallH);
+    rect(P.posts, x + w - 4, wallTop, 4, wallH);
+  }
   rect('#c39563', x + 4, stiltTop - 2, w - 8, 2); // floor beam highlight
   rect('#3b2a1c', x, stiltTop - 4, w, 2);
 
   // --- Door with a faded curtain, ladder down to the yard
   const doorX = snap(x + w / 2 - 8);
   rect('#2a1c12', doorX - 2, stiltTop - 28, 20, 28);
-  rect(night ? '#5a2a20' : '#7a3a2c', doorX, stiltTop - 26, 16, 26);
-  rect(night ? '#6e3426' : '#9a4a36', doorX, stiltTop - 26, 16, 4);
-  for (let k = 2; k < 16; k += 4) rect(night ? '#4a2018' : '#5e2c22', doorX + k, stiltTop - 22, 2, 22);
-  for (let k = 0; k < 12; k += 4) {
-    rect('#6b4c32', doorX + 2, stiltTop + k, 12, 2);
+  const door = DOOR_COLORS[Math.floor(hash(id * 313) * DOOR_COLORS.length)];
+  rect(night ? door[2] : door[0], doorX, stiltTop - 26, 16, 26);
+  rect(night ? door[0] : door[1], doorX, stiltTop - 26, 16, 4);
+  for (let k = 2; k < 16; k += 4) rect(door[2], doorX + k, stiltTop - 22, 2, 22);
+  if (P.stilts) {
+    for (let k = 0; k < 12; k += 4) rect('#6b4c32', doorX + 2, stiltTop + k, 12, 2);
+    rect('#4e3622', doorX, stiltTop, 2, 12);
+    rect('#4e3622', doorX + 14, stiltTop, 2, 12);
+  } else {
+    rect('#9a8a72', doorX - 4, stiltTop + 8, 24, 4);
+    rect('#b8a88a', doorX - 4, stiltTop + 8, 24, 2);
   }
-  rect('#4e3622', doorX, stiltTop, 2, 12);
-  rect('#4e3622', doorX + 14, stiltTop, 2, 12);
 
   // --- Windows with propped shutters; warm glow and spill at night
   for (const wx of [x + 12, x + w - 28]) {
@@ -149,23 +207,43 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
     const inset = snap(hipIn * t);
     const course = ((ry - roofTop) >> 2) & 1;
     // Slope body
-    rect(back ? (course ? '#c9a462' : '#b8924f') : course ? '#a8803f' : '#9a7436', rx + inset, ry, rw - inset * 2, 2);
+    const R = P.roof;
+    rect(back ? (course ? R[0] : R[1]) : course ? R[2] : R[3], rx + inset, ry, rw - inset * 2, 2);
     // Hips
-    rect(course ? '#d8b56e' : '#c8a15c', rx, ry, inset, 2);
-    rect(course ? '#7a5a2a' : '#6c4e24', rx + rw - inset, ry, inset, 2);
+    rect(course ? R[4] : R[5], rx, ry, inset, 2);
+    rect(course ? R[6] : R[7], rx + rw - inset, ry, inset, 2);
   }
+  if (P.roofKind === 'tile') {
+    // terracotta tiles: course lines and staggered seams
+    for (let ry = roofTop + 4; ry < eaveY - 2; ry += 6) {
+      const back = ry < ridgeY;
+      rect(back ? '#8a3a22' : '#6e2c18', rx + 2, ry, rw - 4, 2);
+      for (let ex = rx + 4 + (((ry - roofTop) / 6) & 1) * 4; ex < rx + rw - 4; ex += 8) rect(back ? '#c8603a' : '#a04a2a', ex, ry - 4, 2, 4);
+    }
+    for (let i = 0; i < rw / 10; i++) rect('#5a6a3a', snap(rx + 4 + hash(id * 7 + i) * (rw - 8)), snap(roofTop + 4 + hash(id * 9 + i) * (eaveY - roofTop - 8)), 4, 2);
+  } else if (P.roofKind === 'tin') {
+    // corrugated tin: vertical ribs, rust bleeding down from the nails
+    for (let ex = rx + 2; ex < rx + rw - 2; ex += 4) rect('rgba(30, 40, 46, 0.35)', ex, roofTop + 2, 2, eaveY - roofTop - 2);
+    for (let i = 0; i < 6; i++) {
+      const ex = snap(rx + 6 + hash(id * 17 + i) * (rw - 12));
+      const ey = snap(roofTop + 4 + hash(id * 23 + i) * (eaveY - roofTop - 16));
+      rect('#8a4a28', ex, ey, 4, 2);
+      rect('rgba(138, 74, 40, 0.6)', ex, ey + 2, 2, 8);
+    }
+  }
+  if (P.roofKind === 'thatch') {
   // Thatch courses: ragged lower edges of each layer of leaves
   for (let ry = roofTop + 6; ry < eaveY - 2; ry += 6) {
     const back = ry < ridgeY;
     for (let ex = rx + 2; ex < rx + rw - 2; ex += 2) {
-      if (hash(id * 4099 + ex * 31 + ry) < 0.45) rect(back ? '#9a763c' : '#7c5a28', ex, ry, 2, 2);
+      if (hash(id * 4099 + ex * 31 + ry) < 0.45) rect(back ? P.roof[10] : P.roof[11], ex, ry, 2, 2);
     }
   }
   // Leaf-tip highlights
   for (let i = 0; i < (rw * (eaveY - roofTop)) / 70; i++) {
     const hx = snap(rx + 2 + hash(id * 977 + i) * (rw - 6));
     const hy = snap(roofTop + 2 + hash(id * 131 + i * 7) * (eaveY - roofTop - 6));
-    rect(hy < ridgeY ? '#e2c482' : '#c09654', hx, hy, 2, 2);
+    rect(hy < ridgeY ? P.roof[12] : P.roof[13], hx, hy, 2, 2);
   }
   // Ridge cap with tied bundles
   rect('#5a3e1c', rx + hipIn - 2, ridgeY - 4, rw - hipIn * 2 + 4, 6);
@@ -180,12 +258,15 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
     rect('#4e3618', rx + rw - k - 2, roofTop + fy, 2, 2);
     rect('#4e3618', rx + rw - k - 2, eaveY - by - 2, 2, 2);
   }
-  // Ragged eave fringe casting a shadow band onto the wall
-  rect('rgba(20, 12, 6, 0.45)', x, eaveY, w, 6);
-  for (let ex = rx; ex < rx + rw; ex += 2) {
-    const len = 2 + Math.floor(hash(id * 53 + ex) * 3) * 2;
-    rect(hash(id + ex) > 0.5 ? '#6a4a20' : '#584018', ex, eaveY - 2, 2, len);
   }
+  // Eave: ragged thatch fringe, or a clean tile / tin edge; a shadow band onto the wall either way
+  rect('rgba(20, 12, 6, 0.45)', x, eaveY, w, 6);
+  if (P.roofKind === 'thatch') {
+    for (let ex = rx; ex < rx + rw; ex += 2) {
+      const len = 2 + Math.floor(hash(id * 53 + ex) * 3) * 2;
+      rect(hash(id + ex) > 0.5 ? P.roof[8] : P.roof[9], ex, eaveY - 2, 2, len);
+    }
+  } else rect(P.roof[8], rx, eaveY - 2, rw, 4);
 
   // --- Red paper lantern hanging from the eave beside the door
   const lx = doorX + 24;
@@ -230,7 +311,7 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
     }
   }
   // Moss and sun-bleached patches on the thatch
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; P.roofKind === 'thatch' && i < 6; i++) {
     const mx = x + 10 + ((seedH * (i + 3)) % Math.max(20, w - 20));
     const my = y - F + ((seedH * (i + 7)) % 30);
     rect(i % 2 ? '#5a7a34' : '#d8c890', snap(mx), snap(my), 6, 2);

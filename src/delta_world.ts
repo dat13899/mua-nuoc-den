@@ -3,7 +3,7 @@
 // points of interest (secrets, notes, survivors, lantern spots). All art here is generated in code.
 
 import type { MapId } from './types';
-import { CHAPTERS, hash2, valueNoise, type ChapterLayout, type PoiKind, type SurvivorRole } from './delta_chapters';
+import { CHAPTERS, hash2, valueNoise, type ChapterLayout, type PoiKind, type SurvivorRole, type Seg, type Rect } from './delta_chapters';
 
 export type { PoiKind } from './delta_chapters';
 
@@ -213,6 +213,7 @@ export class DeltaWorld {
     this.buildElevation();
 
     this.placePois();
+    this.placeHouses();
     this.placeVegetation();
   }
 
@@ -324,8 +325,83 @@ export class DeltaWorld {
     return this.layout.village;
   }
 
-  get houses() {
-    return this.layout.houses;
+  /** The chapter's fixed houses plus the ones this run grew along the village paths */
+  houses: Rect[] = [];
+
+  /**
+   * A village that grows differently every run, the way Minecraft villages do: houses line the
+   * paths that leave the village square, mostly facing the path, only on ground that stays dry at
+   * high tide, clear of the paths themselves, the boardwalks, the points of interest and each other.
+   */
+  private placeHouses() {
+    const L = this.layout;
+    const rnd = Math.random;
+    const weights = L.ground === 'BLIGHT' ? [2, 1, 4, 2, 3] : L.ground === 'MANGROVE' ? [3, 1, 2, 3, 4] : [4, 3, 2, 2, 2];
+    const pickStyle = () => {
+      let t = rnd() * weights.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < weights.length; i++) if ((t -= weights[i]) < 0) return i;
+      return 0;
+    };
+    const sizeFor = (style: number) =>
+      style === 3 ? { w: 100 + rnd() * 30, h: 60 + rnd() * 10 } : style === 1 ? { w: 170 + rnd() * 50, h: 84 + rnd() * 14 } : { w: 140 + rnd() * 50, h: 74 + rnd() * 16 };
+    this.houses = L.houses.map((h) => ({ ...h, style: pickStyle() }));
+    const segDist = (px: number, py: number, s: Seg) => {
+      const dx = s.x1 - s.x0;
+      const dy = s.y1 - s.y0;
+      const t = Math.max(0, Math.min(1, ((px - s.x0) * dx + (py - s.y0) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(px - s.x0 - dx * t, py - s.y0 - dy * t);
+    };
+    const fits = (x: number, y: number, w: number, h: number) => {
+      if (x < 140 || y < 280 || x + w > this.worldW - 140 || y + h > this.worldH - 140) return false;
+      // dry at the highest tide, house and front yard
+      for (let i = 0; i <= 3; i++) for (let j = 0; j <= 3; j++) if (this.rawElevation(x + (w * i) / 3, y + ((h + 30) * j) / 3) < 0.53) return false;
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      if (Math.hypot(cx - L.village.x, cy - L.village.y) < 170) return false; // keep the square open
+      for (const o of this.houses) if (x < o.x + o.w + 44 && x + w + 44 > o.x && y < o.y + o.h + 60 && y + h + 110 > o.y) return false;
+      for (const b of L.boardwalks) if (x < b.x + b.w + 40 && x + w + 40 > b.x && y < b.y + b.h + 40 && y + h + 40 > b.y) return false;
+      for (const p of this.pois) if (p.x > x - 70 && p.x < x + w + 70 && p.y > y - 70 && p.y < y + h + 70) return false;
+      for (const [lx, ly] of L.lanterns) if (lx > x - 50 && lx < x + w + 50 && ly > y - 50 && ly < y + h + 50) return false;
+      for (const b of L.barrels) if (b.x > x - 50 && b.x < x + w + 50 && b.y > y - 50 && b.y < y + h + 50) return false;
+      for (const s of L.paths) {
+        for (let i = 0; i <= 4; i++) for (let j = 0; j <= 2; j++) if (segDist(x + (w * i) / 4, y + ((h + 24) * j) / 2, s) < 26) return false;
+      }
+      return true;
+    };
+    const reach = L.village.r * 2.4;
+    const target = 8 + Math.floor(rnd() * 5);
+    let added = 0;
+    for (let attempt = 0; attempt < 400 && added < target; attempt++) {
+      const s = L.paths[Math.floor(rnd() * L.paths.length)];
+      const t = 0.08 + rnd() * 0.9;
+      const px = s.x0 + (s.x1 - s.x0) * t;
+      const py = s.y0 + (s.y1 - s.y0) * t;
+      if (Math.hypot(px - L.village.x, py - L.village.y) > reach) continue;
+      const style = pickStyle();
+      const { w, h } = sizeFor(style);
+      // the side of the path: above it (front door onto the path) three times out of four
+      const len = Math.hypot(s.x1 - s.x0, s.y1 - s.y0) || 1;
+      let nx = -(s.y1 - s.y0) / len;
+      let ny = (s.x1 - s.x0) / len;
+      if (ny > 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      if (rnd() < 0.25) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const off = 40 + rnd() * 40;
+      const cx = px + nx * (off + h / 2);
+      const cy = py + ny * (off + h / 2) - (ny < 0 ? h * 0.2 : 0);
+      const x = Math.round((cx - w / 2) / 2) * 2;
+      const y = Math.round((cy - h / 2) / 2) * 2;
+      const W = Math.round(w / 2) * 2;
+      const H = Math.round(h / 2) * 2;
+      if (!fits(x, y, W, H)) continue;
+      this.houses.push({ x, y, w: W, h: H, style });
+      added++;
+    }
   }
 
   /** Is this POI above water right now? */
@@ -354,29 +430,44 @@ export class DeltaWorld {
   // ---------------------------------------------------------------- vegetation
 
   private placeVegetation() {
-    let seed = 1337;
+    // a fresh seed every run, so the groves grow somewhere else each time
+    let seed = (Math.random() * 4294967296) >>> 0;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     };
     const blocked = (x: number, y: number) => {
       const L = this.layout;
-      for (const h of L.houses) if (x > h.x - 50 && x < h.x + h.w + 50 && y > h.y - 70 && y < h.y + h.h + 40) return true;
+      for (const h of this.houses) if (x > h.x - 50 && x < h.x + h.w + 50 && y > h.y - 70 && y < h.y + h.h + 40) return true;
       for (const b of L.boardwalks) if (x > b.x - 30 && x < b.x + b.w + 30 && y > b.y - 30 && y < b.y + b.h + 30) return true;
       for (const poi of this.pois) if (Math.hypot(poi.x - x, poi.y - y) < 60) return true;
       return Math.hypot(x - L.village.x, y - L.village.y) < L.village.r * 0.6;
     };
-    for (let i = 0; i < 900 && this.palms.length < 70; i++) {
+    for (let i = 0; i < 900 && this.palms.length < 95; i++) {
       const x = 80 + rand() * (this.worldW - 160);
       const y = 220 + rand() * (this.worldH - 300);
       const e = this.elevationAt(x, y);
       if (blocked(x, y) || this.palms.some((t) => Math.hypot(t.x - x, t.y - y) < 70)) continue;
-      // Coconut palms on the banks, mangroves in the tidal mud
-      if (e > 0.36 && e < 0.62 && rand() < this.layout.palmChance) this.palms.push({ x, y, kind: 'PALM' });
-      else if (e > 0.2 && e < this.layout.mangroveMax) this.palms.push({ x, y, kind: 'MANGROVE' });
+      // Coconut palms on the banks, mangroves in the tidal mud; each seeds a small grove of its kind
+      let kind: 'PALM' | 'MANGROVE' | null = null;
+      if (e > 0.36 && e < 0.62 && rand() < this.layout.palmChance) kind = 'PALM';
+      else if (e > 0.2 && e < this.layout.mangroveMax) kind = 'MANGROVE';
+      if (!kind) continue;
+      this.palms.push({ x, y, kind });
+      const grove = Math.floor(rand() * 4);
+      for (let k = 0; k < grove; k++) {
+        const a = rand() * Math.PI * 2;
+        const d = 60 + rand() * 60;
+        const gx = x + Math.cos(a) * d;
+        const gy = y + Math.sin(a) * d * 0.7;
+        const ge = this.elevationAt(gx, gy);
+        const sameBand = kind === 'PALM' ? ge > 0.36 && ge < 0.66 : ge > 0.2 && ge < this.layout.mangroveMax;
+        if (!sameBand || blocked(gx, gy) || this.palms.some((t) => Math.hypot(t.x - gx, t.y - gy) < 54)) continue;
+        this.palms.push({ x: gx, y: gy, kind });
+      }
     }
     // Banana plants hug the houses; bushes dot the high ground
-    for (const h of this.layout.houses) {
+    for (const h of this.houses) {
       for (const [x, y] of [
         [h.x - 70, h.y + h.h - 10],
         [h.x + h.w + 80, h.y + h.h + 30],
