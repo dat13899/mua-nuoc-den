@@ -178,29 +178,50 @@ export class TallGrass {
         ctx.fillRect(bx + 2, by - g, 2, 2);
         return;
       }
-      // parted by anyone close: tips lean away and the blades flatten
-      let push = 0;
-      let flat = 0;
-      for (const m of movers) {
-        const dx = k.x - m.x;
-        const dy = k.y - m.y;
-        if (Math.abs(dx) > 30 || Math.abs(dy) > 22) continue;
-        const d = Math.hypot(dx, dy * 1.3);
-        if (d > 30) continue;
-        const f = 1 - d / 30;
-        push += (dx >= 0 ? 1 : -1) * f * 12;
-        flat = Math.max(flat, f);
-      }
-      const sway = Math.sin(clock * 1.8 + k.x * 0.013 + k.seed * 6) * (2 + wind * 8) + wind * 5;
-      const h = k.h * (1 - flat * 0.55);
-      // one cached sprite per (height, lean, variant): a single drawImage per clump
-      const hq = Math.max(2, Math.min(10, Math.round(h / 4)));
-      const lq = Math.max(-10, Math.min(10, Math.round((sway + push) / 2)));
-      ctx.drawImage(clumpSprite(hq, lq, k.seed > 0.5 ? 1 : 0), bx - SPR_OX, by - SPR_OY);
+      this.drawStanding(ctx, k, clock, wind, movers);
     });
     if (this.clips.length) {
       ctx.fillStyle = '#9ab454';
       for (const c of this.clips) ctx.fillRect(snap(c.x), snap(c.y - c.z), 2, 2);
     }
+  }
+
+  /**
+   * Second pass after the depth-sorted characters: redraws only the standing clumps just in front
+   * of (below) someone, so the grass hides their feet and legs as they wade through it.
+   */
+  renderFront(ctx: CanvasRenderingContext2D, clock: number, wind: number, movers: { x: number; y: number }[], burnt: (x: number, y: number) => boolean) {
+    const done = new Set<Clump>();
+    for (const m of movers) {
+      this.each(m.x - 24, m.y, m.x + 24, m.y + 18, (k) => {
+        if (done.has(k) || k.cut > 0 || k.y <= m.y || k.y > m.y + 18 || Math.abs(k.x - m.x) > 24 || burnt(k.x, k.y)) return;
+        done.add(k);
+        this.drawStanding(ctx, k, clock, wind, movers);
+      });
+    }
+  }
+
+  private drawStanding(ctx: CanvasRenderingContext2D, k: Clump, clock: number, wind: number, movers: { x: number; y: number }[]) {
+    const bx = Math.round(k.x / 2) * 2;
+    const by = Math.round(k.y / 2) * 2;
+    // parted by anyone close: tips lean away and the blades flatten
+    let push = 0;
+    let flat = 0;
+    for (const m of movers) {
+      const dx = k.x - m.x;
+      const dy = k.y - m.y;
+      if (Math.abs(dx) > 30 || Math.abs(dy) > 22) continue;
+      const d = Math.hypot(dx, dy * 1.3);
+      if (d > 30) continue;
+      const f = 1 - d / 30;
+      push += (dx >= 0 ? 1 : -1) * f * 12;
+      flat = Math.max(flat, f);
+    }
+    const sway = Math.sin(clock * 1.8 + k.x * 0.013 + k.seed * 6) * (2 + wind * 8) + wind * 5;
+    const h = k.h * (1 - flat * 0.55);
+    // one cached sprite per (height, lean, variant): a single drawImage per clump
+    const hq = Math.max(2, Math.min(10, Math.round(h / 4)));
+    const lq = Math.max(-10, Math.min(10, Math.round((sway + push) / 2)));
+    ctx.drawImage(clumpSprite(hq, lq, k.seed > 0.5 ? 1 : 0), bx - SPR_OX, by - SPR_OY);
   }
 }

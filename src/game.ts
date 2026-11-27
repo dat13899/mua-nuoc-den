@@ -5781,6 +5781,11 @@ export class Game {
         }
       }
     });
+    if (this.tallGrass) {
+      const movers: { x: number; y: number }[] = [this.player, this.dog];
+      for (const z of this.zombies) if (!z.isDead && this.camera.isVisible(z.x, z.y, 40)) movers.push(z);
+      this.tallGrass.renderFront(ctx, this.runClock, this.weather.wind, movers, (x, y) => this.grassBurnt(x, y));
+    }
 
     this.terrain.renderProjectilesOverlay(ctx);
 
