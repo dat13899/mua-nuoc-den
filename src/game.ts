@@ -269,6 +269,8 @@ export class Game {
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
   private mynaCd = 0;
+  /** Blade honed on the whetstone by the well: sharper until the next dawn */
+  private sharp = false;
   /** Bùn non: soft sucking mud patches on the flats; you sink if you stand in them, dash to break free */
   private quicksand: { x: number; y: number; r: number }[] = [];
   private sinkT = 0;
@@ -999,6 +1001,10 @@ export class Game {
       this.particles.spawnFloatingText('Nhà trên gò không ai tới cứu... nước cuốn mất rồi', this.player.x, this.player.y - 90, '#c8a8a8', 11);
     }
     if (crossed(0.95)) this.lurkers = [];
+    if (crossed(0.95) && this.sharp) {
+      this.sharp = false;
+      this.particles.spawnFloatingText('Lưỡi dao cùn lại sau một đêm chém', this.player.x, this.player.y - 70, '#c8b890', 11);
+    }
     // gà gáy: while a hen-house still has its birds, the rooster calls the dawn a little early
     if (crossed(0.9) && this.wildlife.hens.length > 0) {
       this.sound.playCrow();
@@ -1271,6 +1277,13 @@ export class Game {
         this.sound.playPickup();
         this.particles.spawnFloatingText('Hái một vốc sung chín: +20 bụng, +8 máu', fg.x, fg.y - 60, '#e8a0b0', 11);
       }
+      return true;
+    }
+    const ws = this.well ? { x: this.well.x - 84, y: this.well.y + 6 } : null;
+    if (ws && !this.sharp && !this.dayCycle.isNight && Math.hypot(ws.x - this.player.x, ws.y - this.player.y) < 36) {
+      this.sharp = true;
+      this.sound.playReload();
+      this.particles.spawnFloatingText('Mài dao xoèn xoẹt trên đá: bén ngót, chém mạnh hơn 30% tới sáng', ws.x, ws.y - 50, '#e0e8f0', 11);
       return true;
     }
     const cf = this.cafe;
@@ -1830,6 +1843,7 @@ export class Game {
     this.fishRain = false;
     this.quicksand = [];
     this.sinkT = 0;
+    this.sharp = false;
     this.hammock = null;
     this.haystacks = [];
     this.liftNets = [];
@@ -6812,7 +6826,7 @@ ${this.runSummary()}`,
       // A held or tangled drowned can't dodge the blade
       const helpless = z.stunTimer > 0 || z.trapSlow > 0 || [...this.nomHeld.values()].includes(z);
       const op = p.operator.id;
-      const helplessMult = (1 + this.meta.data.upgrades.meleeRank * 0.06 + (this.dinhLv >= 3 ? 0.2 : 0)) * (!helpless ? 1 : id === 'LIEM' ? 3 : id === 'DAO_RUA' ? 2 : 1.5);
+      const helplessMult = (1 + this.meta.data.upgrades.meleeRank * 0.06 + (this.dinhLv >= 3 ? 0.2 : 0) + (this.sharp ? 0.3 : 0)) * (!helpless ? 1 : id === 'LIEM' ? 3 : id === 'DAO_RUA' ? 2 : 1.5);
       z.takeDamage(
         Math.round(m.dmg * (1 + lv * 0.15) * helplessMult * (finisher ? 2 : 1) * (op === 'PHANTOM' ? 1.5 : 1) * (z.folk?.id === 'CHAN_TINH' ? 2 : 1) * (this.character ? 1 + this.character.attrs.MANH * 0.1 : 1)),
         Math.atan2(dy, dx),
@@ -10997,6 +11011,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dayCycle.isNight && this.figs.some((f) => f.day !== this.nightNumber && Math.hypot(f.x - this.player.x, f.y + 10 - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI SUNG', x: s.x, y: s.y };
+      } else if (!promptPoi && this.well && !this.sharp && !this.dayCycle.isNight && Math.hypot(this.well.x - 84 - this.player.x, this.well.y + 6 - this.player.y) < 36) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'MÀI DAO', x: s.x, y: s.y };
       } else if (!promptPoi && this.cafe && !this.dayCycle.isNight && this.dayCycle.time01 <= 0.2 && Math.hypot(this.cafe.x - this.player.x, this.cafe.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.cafe.day === this.nightNumber ? 'ĐÃ UỐNG CÀ PHÊ' : 'UỐNG CÀ PHÊ ($5)', x: s.x, y: s.y };
@@ -11643,6 +11660,21 @@ ${this.runSummary()}`,
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
       }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.well && this.camera.isVisible(this.well.x - 84, this.well.y, 40)) {
+      // a grey whetstone on a low wooden block, wet from the well
+      this.camera.applyTransform(ctx);
+      const x = Math.round((this.well.x - 84) / 2) * 2;
+      const y = Math.round((this.well.y + 6) / 2) * 2;
+      ctx.fillStyle = 'rgba(10, 8, 6, 0.35)';
+      ctx.fillRect(x - 12, y - 2, 24, 4);
+      ctx.fillStyle = '#4a3418';
+      ctx.fillRect(x - 10, y - 10, 20, 10);
+      ctx.fillStyle = '#6a7074';
+      ctx.fillRect(x - 8, y - 14, 16, 4);
+      ctx.fillStyle = '#9aa0a4';
+      ctx.fillRect(x - 6, y - 14, 10, 2);
       this.camera.restoreTransform(ctx);
     }
     if (this.cafe && this.camera.isVisible(this.cafe.x, this.cafe.y, 80)) {
