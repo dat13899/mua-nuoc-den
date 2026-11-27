@@ -10,8 +10,8 @@ export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
 export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
 
-export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG';
-export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG'];
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'TUONG';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG', 'TUONG'];
 
 export interface Blueprint {
   name: string;
@@ -22,6 +22,7 @@ export interface Blueprint {
 }
 
 export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
+  TUONG: { name: 'Tường đất', cost: { TRE: 2, SAT: 1 }, hint: 'Đắp bùn lên khung tre: chắc gấp ba rào tre, lửa không cháy được', wet: false },
   RAO: { name: 'Rào tre', cost: { TRE: 3 }, hint: 'Chắn đường, bắt chúng phải phá mới qua', wet: false },
   CHONG: { name: 'Hố chông', cost: { TRE: 2, SAT: 1 }, hint: 'Đâm chân cả bầy. Giấu dưới nước càng hiểm', wet: true },
   LUOI: { name: 'Lưới cá', cost: { TRE: 1, DUA: 1 }, hint: 'Sập xuống trùm cả đám, ghìm chặt vài giây', wet: true },
@@ -474,6 +475,41 @@ export class Village {
   }
 
   /** Bamboo fence for a built barricade (x, y, w, h = its collision box) */
+  /** A mud wall: rammed earth over a bamboo frame, straw sticking out, cracks as it is battered */
+  static renderMudWall(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, hp: number) {
+    const X = Math.round(x / 2) * 2;
+    const Y = Math.round(y / 2) * 2;
+    const W = Math.round(w / 2) * 2;
+    const H = Math.max(Math.round(h / 2) * 2, 8);
+    const top = Y - 30;
+    ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
+    ctx.fillRect(X + 2, Y + H, W, 4);
+    ctx.fillStyle = '#2a1a0e';
+    ctx.fillRect(X - 2, top - 2, W + 4, H + 32);
+    ctx.fillStyle = '#7a5a36';
+    ctx.fillRect(X, top, W, H + 28);
+    ctx.fillStyle = '#9a7448';
+    ctx.fillRect(X, top, W, 4);
+    ctx.fillStyle = '#5a3e22';
+    ctx.fillRect(X, top + H + 22, W, 6);
+    // straw flecks and trowel marks
+    for (let k = 4; k < W - 4; k += 10) {
+      ctx.fillStyle = '#c8b070';
+      ctx.fillRect(X + k, top + 6 + ((k * 7) % 14), 4, 2);
+      ctx.fillStyle = '#6a4a2a';
+      ctx.fillRect(X + k + 4, top + 12 + ((k * 3) % 10), 2, 6);
+    }
+    // cracks open up as it takes damage
+    if (hp < 0.7) {
+      ctx.fillStyle = '#2a1a0e';
+      for (let k = 8; k < W - 8; k += 22) {
+        ctx.fillRect(X + k, top + 4, 2, 10);
+        ctx.fillRect(X + k + 2, top + 12, 2, 8);
+        if (hp < 0.35) ctx.fillRect(X + k + 4, top + 18, 2, 10);
+      }
+    }
+  }
+
   static renderFence(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, hp: number) {
     x = snap(x);
     y = snap(y);
@@ -525,6 +561,9 @@ export class Village {
     if (k === 'RAO') {
       const b = this.fenceBox(x, y);
       Village.renderFence(ctx, b.x, b.y, b.w, b.h, 1);
+    } else if (k === 'TUONG') {
+      const b = this.fenceBox(x, y);
+      Village.renderMudWall(ctx, b.x, b.y, b.w, b.h, 1);
     } else if (k === 'THAP') {
       ctx.fillStyle = '#5a5a62';
       ctx.fillRect(snap(x) - 12, snap(y) - 24, 24, 24);

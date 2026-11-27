@@ -1920,6 +1920,10 @@ export class TerrainManager {
   }
 
   private renderBarricade(ctx: CanvasRenderingContext2D, bar: BarricadeProp, playerPos?: { x: number; y: number }, assets?: GameAssets) {
+    if (bar.mud) {
+      if (!bar.isDestroyed) Village.renderMudWall(ctx, bar.x, bar.y, bar.width, bar.height, bar.health / bar.maxHealth);
+      return;
+    }
     if (bar.bamboo) {
       if (!bar.isDestroyed) Village.renderFence(ctx, bar.x, bar.y, bar.width, bar.height, bar.health / bar.maxHealth);
       return;

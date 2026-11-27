@@ -3042,7 +3042,7 @@ export class Game {
     if (d.depthAt(x, y) > (BLUEPRINTS[k].wet ? 0.12 : 0.01)) return 'Chỗ này ngập nước';
     if (this.village.traps.some((t) => Math.hypot(t.x - x, t.y - y) < 40)) return 'Sát công trình khác quá';
     if (this.terrain.turrets.some((t) => Math.hypot(t.x - x, t.y - y) < 40)) return 'Sát công trình khác quá';
-    if (k === 'RAO') {
+    if (k === 'RAO' || k === 'TUONG') {
       const b = this.village.fenceBox(x, y);
       for (const [cx, cy] of [
         [b.x, b.y],
@@ -3096,6 +3096,11 @@ export class Game {
       const b = this.village.fenceBox(p.x, p.y);
       const bar = this.terrain.addBarricade(b.x, b.y, b.w, b.h, 320);
       bar.bamboo = true;
+      this.flowField.markDirty();
+    } else if (k === 'TUONG') {
+      const b = this.village.fenceBox(p.x, p.y);
+      const bar = this.terrain.addBarricade(b.x, b.y, b.w, b.h, 960);
+      bar.mud = true;
       this.flowField.markDirty();
     } else if (k === 'THAP') {
       this.terrain.addTurret(p.x, p.y, this.player.modifiers.turretPowerMult);
@@ -9511,6 +9516,7 @@ export class Game {
         ctx.scale(u / 3.4, u / 3.4);
         ctx.globalAlpha = ok ? 1 : 0.4;
         if (k === 'RAO') Village.renderFence(ctx, -40, -8, 80, 16, 1);
+        else if (k === 'TUONG') Village.renderMudWall(ctx, -40, -8, 80, 16, 1);
         else if (k === 'THAP') {
           ctx.fillStyle = '#5a5a62';
           ctx.fillRect(-12, -24, 24, 24);

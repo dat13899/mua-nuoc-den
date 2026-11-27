@@ -135,6 +135,8 @@ export interface BarricadeProp {
   isDestroyed: boolean;
   /** Built by the player from bamboo (drawn as a bamboo fence) */
   bamboo?: boolean;
+  /** Tường đất: a mud wall on a bamboo frame (tougher, does not burn) */
+  mud?: boolean;
 }
 
 export interface MudProp {
