@@ -10,8 +10,8 @@ export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
 export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
 
-export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'TUONG' | 'CHOI' | 'MEO' | 'HO';
-export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG', 'TUONG', 'CHOI', 'MEO', 'HO'];
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'TUONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG', 'TUONG', 'CHOI', 'MEO', 'HO', 'LUA', 'PHAO', 'SUNG_BAY'];
 
 export interface Blueprint {
   name: string;
@@ -22,6 +22,9 @@ export interface Blueprint {
 }
 
 export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
+  LUA: { name: 'Lửa trại', cost: { TRE: 2, DAU: 1 }, hint: 'Đốt đống lửa giữa đồng: sáng, đỡ sợ, ma lai không dám xuống, nấu ăn được (E)', wet: false },
+  PHAO: { name: 'Dây pháo đất', cost: { TRE: 1, DAU: 1 }, hint: 'Treo dây pháo: con nào lại gần là nổ đì đùng, hất văng cả đám xung quanh. Dùng một lần', wet: false },
+  SUNG_BAY: { name: 'Súng bẫy', cost: { TRE: 1, SAT: 2 }, hint: 'Cột khẩu súng cũ chĩa theo hướng mình đứng nhìn: con nào đi ngang là tự bắn. Sáu phát', wet: false },
   HO: { name: 'Hố bẫy', cost: { TRE: 1 }, hint: 'Đào hố, gác que phủ lá: con nào bước lên là rớt xuống, kẹt sáu giây. Bốn lần thì sập', wet: false },
   MEO: { name: 'Ổ mèo', cost: { TRE: 1, DUA: 1 }, hint: 'Nuôi con mèo mướp: ban đêm nó đi bắt chuột đồng mò vô bếp', wet: false },
   CHOI: { name: 'Chòi canh', cost: { TRE: 4 }, hint: 'Leo lên (E) mà bắn: đạn bay xa hơn, Người Chìm không với tới, nhưng tụi nó phá chân chòi', wet: false },
@@ -55,7 +58,7 @@ export interface ResNode {
 
 export interface Trap {
   id: number;
-  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'CHOI' | 'MEO' | 'HO';
+  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY';
   x: number;
   y: number;
   /** Spikes: seconds of stabbing left. Net: drops left. Jar: seconds until it crumbles. */
@@ -176,7 +179,7 @@ export class Village {
   }
 
   addTrap(kind: Trap['kind'], x: number, y: number): Trap {
-    const life = kind === 'HO' ? 4 : kind === 'CHOI' ? 30 : kind === 'CHONG' ? 22 : kind === 'LUOI' || kind === 'NOM' ? 3 : kind === 'LU_DAU' ? 600 : kind === 'BU_NHIN' ? 140 : 1e9;
+    const life = kind === 'SUNG_BAY' ? 6 : kind === 'PHAO' ? 1 : kind === 'HO' ? 4 : kind === 'CHOI' ? 30 : kind === 'CHONG' ? 22 : kind === 'LUOI' || kind === 'NOM' ? 3 : kind === 'LU_DAU' ? 600 : kind === 'BU_NHIN' ? 140 : 1e9;
     const t: Trap = { id: this.nextId++, kind, x: snap(x), y: snap(y), life, maxLife: life, timer: 0, snap: 0, blood: 0 };
     this.traps.push(t);
     return t;
@@ -184,7 +187,7 @@ export class Village {
 
   /** Light sources from lantern posts (for the lighting pass and the Người Chìm's fear of light) */
   lampLights(): { x: number; y: number }[] {
-    return this.traps.filter((t) => t.kind === 'DEN').map((t) => ({ x: t.x, y: t.y - 34 }));
+    return this.traps.filter((t) => t.kind === 'DEN' || t.kind === 'LUA').map((t) => ({ x: t.x, y: t.kind === 'LUA' ? t.y - 10 : t.y - 34 }));
   }
 
   // ------------------------------------------------------------------ drawing (world units, 2 per virtual px)
@@ -347,6 +350,43 @@ export class Village {
         r('#e2cf96', -4 + sh, -48, 8, 2);
         r('#060606', -12, -54, 24, 4);
         r('#d8a050', -12, -54, Math.round((24 * t.life) / t.maxLife / 2) * 2, 4);
+        break;
+      }
+      case 'LUA': {
+        // a ring of stones with crossed logs and dancing flames
+        r('rgba(10, 8, 4, 0.4)', -16, -2, 32, 6);
+        for (let k = 0; k < 8; k++) r(k % 2 ? '#6a6258' : '#8a8274', -16 + k * 4, -4, 4, 4);
+        r('#4a2a14', -12, -8, 24, 4);
+        r('#5a3418', -8, -10, 16, 4);
+        const fl = Math.floor(time * 10) % 3;
+        r('#c8401a', -8, -16 - fl, 16, 8);
+        r('#f08a2a', -6, -22 + fl, 12, 10);
+        r('#ffd060', -4, -26 - fl, 8, 8);
+        r('#fff0c0', -2, -22, 4, 4);
+        break;
+      }
+      case 'PHAO': {
+        // a bamboo pole with a long red string of firecrackers; just a burnt stub once it has gone off
+        r('#5a3a1e', -2, -40, 4, 40);
+        if (t.life > 0) {
+          for (let k = 0; k < 8; k++) {
+            r('#c8281e', 2 + (k % 2) * 4, -38 + k * 4, 4, 4);
+            r('#e8c050', 2 + (k % 2) * 4, -38 + k * 4, 4, 1);
+          }
+        } else r('#2a2a2a', 2, -38, 6, 6);
+        break;
+      }
+      case 'SUNG_BAY': {
+        // an old rifle lashed on a forked stake, pointing where it was set; a cord trailing out
+        const dx = Math.round(Math.cos(t.blood) * 2) * 2;
+        const dy = Math.round(Math.sin(t.blood) * 2) * 2;
+        r('rgba(10, 8, 4, 0.35)', -12, -2, 24, 4);
+        r('#5a3a1e', -2, -20, 4, 20);
+        r('#5a3a1e', -6, -24, 4, 6);
+        r('#5a3a1e', 2, -24, 4, 6);
+        for (let k = 0; k < 7; k++) r(k > 4 ? '#6a6a72' : '#4a2e14', -2 + dx * k * 0.8, -24 + dy * k * 0.5, 4, 3);
+        if (t.snap > 0) r('#ffe080', -2 + dx * 6, -26 + dy * 3, 6, 6);
+        for (let k = 0; k < t.life; k++) r('#e8c050', -10 + k * 3, -30, 2, 2);
         break;
       }
       case 'HO': {

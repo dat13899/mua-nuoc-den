@@ -3214,7 +3214,8 @@ export class Game {
     } else {
       this.village.addTrap(k, p.x, p.y);
       if (k === 'LU_DAU') this.chemistry.paintDisc(p.x, p.y, 95, CHEM_OIL, 600);
-      if (k === 'DEN') this.rebuildLightPoints();
+      if (k === 'DEN' || k === 'LUA') this.rebuildLightPoints();
+      if (k === 'SUNG_BAY') this.village.traps[this.village.traps.length - 1].blood = this.player.aimAngle;
     }
     this.sound.playMinePlace();
     this.addShake(2, 0.08);
@@ -3653,6 +3654,49 @@ export class Game {
           this.particles.spawnFloatingText(caught > 1 ? `TRÙM LƯỚI ${caught} CON!` : 'TRÙM LƯỚI!', t.x, t.y - 40, '#e8d07a', 13);
           // A net soaked in burning oil throws fire over the whole catch
           if (this.chemistry.sampleAt(t.x, t.y).onFire) this.chemistry.igniteAt(t.x, t.y, 80, 4);
+        }
+      } else if (t.kind === 'PHAO') {
+        if (t.life <= 0) {
+          t.timer -= 0;
+          if (t.snap <= 0) traps.splice(i, 1);
+          continue;
+        }
+        const near = this.zombieGrid.queryInto(t.x, t.y, 140, this.scratchTrap).filter((z) => !z.isDead && z.emergeTimer <= 0);
+        if (near.some((z) => Math.hypot(z.x - t.x, z.y - t.y) < 50)) {
+          t.life = 0;
+          t.snap = 3;
+          for (const z of near) {
+            const ang = Math.atan2(z.y - t.y, z.x - t.x);
+            z.takeDamage(z.type === ZombieType.BOSS ? 20 : 45, ang, 380);
+            if (!z.isDead && z.type !== ZombieType.BOSS) z.applyStun(1.2);
+            if (z.isDead) this.onZombieKilled(z);
+          }
+          for (let k = 0; k < 6; k++) setTimeout(() => this.sound.playPistol(), k * 70);
+          this.addShake(4, 0.3);
+          this.particles.spawnFloatingText('ĐÌ ĐÙNG!', t.x, t.y - 50, '#ff6040', 14);
+        }
+      } else if (t.kind === 'SUNG_BAY') {
+        if (t.timer > 0) continue;
+        if (t.life <= 0) {
+          traps.splice(i, 1);
+          continue;
+        }
+        const ca = Math.cos(t.blood);
+        const sa = Math.sin(t.blood);
+        for (const z of this.zombieGrid.queryInto(t.x + ca * 200, t.y + sa * 200, 220, this.scratchTrap)) {
+          if (z.isDead || z.untargetable || z.emergeTimer > 0) continue;
+          const dx = z.x - t.x;
+          const dy = z.y - t.y;
+          const along = dx * ca + dy * sa;
+          if (along < 0 || along > 420 || Math.abs(-dx * sa + dy * ca) > 34) continue;
+          z.takeDamage(55, t.blood, 200);
+          if (z.isDead) this.onZombieKilled(z);
+          this.particles.spawnBeam(t.x, t.y - 24, z.x, z.y - 24, '#ffe0a0', 2);
+          this.sound.playRifle();
+          t.life--;
+          t.timer = 0.9;
+          t.snap = 0.12;
+          break;
         }
       } else if (t.kind === 'HO') {
         if (t.timer > 0) continue;
@@ -4754,6 +4798,7 @@ export class Game {
   /** By the village campfire, the kitchen */
   private atHearth(): boolean {
     const c = this.parallax.campfires[0];
+    if (this.village.traps.some((t) => t.kind === 'LUA' && Math.hypot(t.x - this.player.x, t.y - this.player.y) < 60)) return true;
     return !!c && !!this.terrain.delta && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 70;
   }
 
