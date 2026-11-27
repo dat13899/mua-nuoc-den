@@ -4794,6 +4794,17 @@ ${this.runSummary()}`,
 
   /** Dawn: the village patches up broken bamboo fences and chips in for every structure still standing */
   private dawnRebuild() {
+    // a family fleeing the flood upriver poles in at dawn and takes an empty dry house
+    const d = this.terrain.delta;
+    if (d && this.nightNumber >= 2 && this.doors.length && Math.random() < 0.35) {
+      const empty = this.doors.map((_, i) => i).filter((i) => !this.floodedHouses.has(i) && !this.people.some((v) => v.house === i && v.state !== 'TAKEN'));
+      if (empty.length) {
+        const hi = empty[Math.floor(Math.random() * empty.length)];
+        const v = d.village;
+        for (const job of ['FISH', 'FARM'] as Job[]) this.people.push(newVillager(hi, this.doors[hi], job, { x: v.x + (Math.random() - 0.5) * 200, y: v.y + 40 + Math.random() * 80 }));
+        this.ui.showEventBanner('🛶 Một nhà chạy lũ trên thượng nguồn chống xuồng tới xin ở. Căn nhà trống có chủ mới.', 5000);
+      }
+    }
     let fixed = 0;
     for (const b of this.terrain.barricades) {
       if (!b.bamboo) continue;
