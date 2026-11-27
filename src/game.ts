@@ -209,6 +209,8 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Cầu khỉ: bamboo bridges you built across narrow water */
+  private monkeyBridges: { x0: number; y0: number; x1: number; y1: number }[] = [];
   /** Nhật ký: one page per night, written at dawn from what happened */
   private diary: string[] = [];
   private nightLog = { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
@@ -715,6 +717,7 @@ export class Game {
     this.tallGrass = null;
     this.heat = 0;
     this.maNang = null;
+    this.monkeyBridges = [];
     this.diary = [];
     this.nightLog = { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
     this.crafts.clear();
@@ -2590,6 +2593,18 @@ export class Game {
       this.particles.spawnFloatingText(problem, p.x, p.y - 30, '#f8a070', 12);
       return;
     }
+    if (k === 'CAU_KHI') {
+      const span = this.findBridgeSpan(p.x, p.y);
+      if (!span) {
+        this.particles.spawnFloatingText('Không thấy bờ bên kia trong tầm bắc cầu', p.x, p.y - 30, '#f8a070', 12);
+        return;
+      }
+      this.village.pay(k);
+      this.monkeyBridges.push(span);
+      this.sound.playMinePlace();
+      this.particles.spawnFloatingText('Bắc xong cây cầu khỉ', p.x, p.y - 34, '#e8d07a', 12);
+      return;
+    }
     this.village.pay(k);
     if (k === 'RAO') {
       const b = this.village.fenceBox(p.x, p.y);
@@ -3708,7 +3723,7 @@ export class Game {
     const d = this.terrain.delta;
     const p = this.player;
     this.deepWarnT = Math.max(0, this.deepWarnT - dt);
-    if (!d || this.hasSkiff || p.isDead) return;
+    if (!d || this.hasSkiff || p.isDead || this.onMonkeyBridge(p.x, p.y)) return;
     const MAX = 0.12;
     const lim = Math.max(MAX, d.depthAt(x0, y0));
     if (d.depthAt(p.x, p.y) <= lim + 0.001) return;
@@ -3726,6 +3741,7 @@ export class Game {
 
   /** Puddles, the duck pen, footprints, rice fields, hyacinth rafts and grass stubble: flat on the ground */
   private renderGroundLayer(ctx: CanvasRenderingContext2D) {
+    this.renderMonkeyBridges(ctx);
     const dw = this.terrain.delta;
     for (const w of this.wrecks) {
       if (!dw || w.e <= dw.waterLine || !this.camera.isVisible(w.x, w.y, 80)) continue;
@@ -4502,6 +4518,69 @@ export class Game {
     const page = lines.join(' ');
     this.diary.push(page);
     this.nightLog = { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
+  }
+
+  /** From a bank point, the shortest straight run over deep water to dry land in one of four directions */
+  private findBridgeSpan(x: number, y: number) {
+    const d = this.terrain.delta;
+    if (!d || d.depthAt(x, y) > 0.12) return null;
+    let best: { x0: number; y0: number; x1: number; y1: number } | null = null;
+    let bestLen = Infinity;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      let sawWater = false;
+      for (let k = 8; k <= 420; k += 8) {
+        const px = x + dx * k;
+        const py = y + dy * k;
+        const dep = d.depthAt(px, py);
+        if (dep > 0.1) sawWater = true;
+        else if (sawWater && dep <= 0.02) {
+          if (k < bestLen) {
+            bestLen = k;
+            best = { x0: x, y0: y, x1: px, y1: py };
+          }
+          break;
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Standing on one of your bamboo bridges */
+  private onMonkeyBridge(x: number, y: number): boolean {
+    return this.monkeyBridges.some((b) => x > Math.min(b.x0, b.x1) - 14 && x < Math.max(b.x0, b.x1) + 14 && y > Math.min(b.y0, b.y1) - 14 && y < Math.max(b.y0, b.y1) + 14);
+  }
+
+  private renderMonkeyBridges(ctx: CanvasRenderingContext2D) {
+    const snap = (q: number) => Math.round(q / 2) * 2;
+    for (const b of this.monkeyBridges) {
+      const len = Math.hypot(b.x1 - b.x0, b.y1 - b.y0);
+      const horiz = Math.abs(b.x1 - b.x0) > Math.abs(b.y1 - b.y0);
+      for (let t = 0; t <= len; t += 4) {
+        const k = t / len;
+        const x = b.x0 + (b.x1 - b.x0) * k;
+        const y = b.y0 + (b.y1 - b.y0) * k;
+        const sag = Math.sin(k * Math.PI) * 6;
+        // the single walking pole and a second lashed beside it
+        ctx.fillStyle = '#8a6a34';
+        ctx.fillRect(snap(x - (horiz ? 0 : 4)), snap(y + (horiz ? sag : 0) - (horiz ? 2 : 0)), horiz ? 4 : 4, horiz ? 4 : 4);
+        ctx.fillStyle = '#c8a050';
+        ctx.fillRect(snap(x - (horiz ? 0 : 4)), snap(y + (horiz ? sag : 0) - (horiz ? 2 : 0)), 2, 2);
+        // the hand rail above
+        ctx.fillStyle = '#6a5028';
+        ctx.fillRect(snap(x + (horiz ? 0 : 10)), snap(y + (horiz ? sag * 0.6 - 18 : 0) - (horiz ? 0 : 18)), 2, 2);
+      }
+      // X-legs every so often, standing in the water
+      for (let t = 0; t <= len; t += 48) {
+        const k = t / len;
+        const x = snap(b.x0 + (b.x1 - b.x0) * k);
+        const y = snap(b.y0 + (b.y1 - b.y0) * k);
+        ctx.fillStyle = '#5a4424';
+        for (let j = 0; j < 18; j += 2) {
+          ctx.fillRect(x - 8 + j, y - 18 + j * 1.6, 2, 2);
+          ctx.fillRect(x + 8 - j, y - 18 + j * 1.6, 2, 2);
+        }
+      }
+    }
   }
 
   private spawnMaTroi() {

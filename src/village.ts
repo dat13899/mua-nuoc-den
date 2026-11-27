@@ -10,8 +10,8 @@ export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
 export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
 
-export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA';
-export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA'];
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI'];
 
 export interface Blueprint {
   name: string;
@@ -30,6 +30,7 @@ export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
   THAP: { name: 'Tháp súng', cost: { SAT: 3, TRE: 1 }, hint: 'Tự bắn suốt một khoảng đêm', wet: false },
   HOA_DANG: { name: 'Hoa đăng', cost: { DAU: 1, TRE: 1 }, hint: 'Thả xuống nước, trôi theo dòng soi sáng cả khúc sông', wet: true },
   NOM: { name: 'Nơm tre', cost: { TRE: 2 }, hint: 'Úp nhốt con đầu tiên bước vô, giữ chặt tám giây. Ba lần là bung', wet: true },
+  CAU_KHI: { name: 'Cầu khỉ', cost: { TRE: 4 }, hint: 'Đứng ở mé bờ mà bắc: cây cầu tre tự tìm bờ bên kia gần nhất, qua sông không cần ghe', wet: true },
   AO_CA: { name: 'Ao cá', cost: { TRE: 3 }, hint: 'Đào ao thả cá. Sáng nào cũng có cá đem vô bếp, cho ăn thì nhiều hơn. Đêm coi chừng dưới đáy ao', wet: false },
   DIEU: { name: 'Diều sáo', cost: { TRE: 2 }, hint: 'Thả diều có gắn sáo. Tiếng sáo vi vu làm ma lai không dám sà xuống quanh đây', wet: false },
   COT_SET: { name: 'Cột thu lôi', cost: { TRE: 2, SAT: 2 }, hint: 'Trời giông thì sét đánh vô đây. Cắm giữa nước hay giữa bầy là ăn trọn', wet: true },
@@ -48,7 +49,7 @@ export interface ResNode {
 
 export interface Trap {
   id: number;
-  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA';
+  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI';
   x: number;
   y: number;
   /** Spikes: seconds of stabbing left. Net: drops left. Jar: seconds until it crumbles. */
@@ -364,6 +365,14 @@ export class Village {
           r('rgba(40, 60, 50, 0.6)', -8 + shake, -18, 16, 14); // something thrashing inside
         }
         for (let i = 0; i < t.life; i++) r('#c8a050', -6 + i * 6, 6, 4, 2);
+        break;
+      }
+      case 'CAU_KHI': {
+        // preview: a short bamboo span with a hand rail
+        r('#8a6a34', -34, -4, 68, 4);
+        r('#c8a050', -34, -4, 68, 2);
+        r('#6a5028', -34, -20, 68, 2);
+        for (let x = -30; x <= 30; x += 20) r('#5a4424', x, -20, 2, 20);
         break;
       }
       case 'AO_CA': {
