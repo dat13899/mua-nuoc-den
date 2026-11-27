@@ -188,6 +188,8 @@ export class Game {
   /** Vũ khí cận chiến: owned, carried, sharpened levels, and the mã tấu's running combo */
   meleeOwned = new Set<MeleeId>(['DAO_RUA']);
   meleeEquip: MeleeId = 'DAO_RUA';
+  /** Blades forged with fire at the đình forge: they set the drowned alight */
+  meleeFire = false;
   meleeLv: Record<MeleeId, number> = { DAO_RUA: 0, MA_TAU: 0, GIAO: 0, BUA: 0, LIEM: 0, GAY: 0 };
   private meleeCombo = 0;
   private meleeComboT = 0;
@@ -1494,6 +1496,7 @@ export class Game {
     this.requests = [];
     this.meleeOwned = new Set(['DAO_RUA']);
     this.meleeEquip = 'DAO_RUA';
+    this.meleeFire = false;
     this.meleeLv = { DAO_RUA: 0, MA_TAU: 0, GIAO: 0, BUA: 0, LIEM: 0, GAY: 0 };
     this.folkShots = [];
     this.folkSeen = [];
@@ -6038,8 +6041,8 @@ export class Game {
         m.knock
       );
       if (m.stun && !z.isDead && z.type !== ZombieType.BOSS) z.applyStun(m.stun);
-      // Cô Ba Lửa's blade is smeared with burning oil
-      if (op === 'PYRO' && !z.isDead) {
+      // Cô Ba Lửa's blade is smeared with burning oil (and any blade forged with fire)
+      if ((op === 'PYRO' || this.meleeFire) && !z.isDead) {
         z.isBurning = true;
         z.burnFlashTimer = 0.35;
         this.chemistry.igniteAt(z.x, z.y, 30, 2.5);
@@ -6508,6 +6511,18 @@ export class Game {
 
   private upgradeDinh() {
     const p = this.player;
+    // with the forge built and the hall still growing, the forge comes first only if you can't afford the next hall
+    if (this.dinhLv >= 4 && !this.meleeFire) {
+      const res = this.village.res;
+      if (res.SAT >= 2 && res.DAU >= 1) {
+        res.SAT -= 2;
+        res.DAU -= 1;
+        this.meleeFire = true;
+        this.sound.playAchievement();
+        this.ui.showEventBanner('🔥 Lò rèn đình làng tôi lửa cho lưỡi dao: từ giờ chém trúng là Người Chìm bốc cháy.', 5000);
+        return;
+      }
+    }
     const next = Game.DINH_LEVELS[this.dinhLv];
     if (!next) {
       this.particles.spawnFloatingText('Đình làng đã đủ năm gian, khang trang lắm rồi', p.x, p.y - 60, '#e8dcc0', 11);
@@ -6530,6 +6545,7 @@ export class Game {
 
   private dinhPrompt(): string {
     const next = Game.DINH_LEVELS[this.dinhLv];
+    if (this.dinhLv >= 4 && !this.meleeFire) return 'RÈN DAO LỬA (2 sắt 1 dầu)';
     if (!next) return 'ĐÌNH LÀNG (đủ 5 gian)';
     const need = [next.cost.TRE ? `${next.cost.TRE} tre` : '', next.cost.DAU ? `${next.cost.DAU} dầu` : '', next.cost.SAT ? `${next.cost.SAT} sắt` : '', `$${next.cash}`].filter(Boolean).join(' ');
     return `DỰNG ${next.name.toUpperCase()} (${need})`;
