@@ -290,7 +290,7 @@ export class Game {
   /** A hammock strung between two posts in the village: a noon nap skips ahead and restores you */
   private hammock: { x: number; y: number; day: number } | null = null;
   /** Fish stunned belly-up by a bolt on the water: wade over to scoop them */
-  private stunFish: { x: number; y: number; t: number; land?: boolean }[] = [];
+  private stunFish: { x: number; y: number; t: number; land?: boolean; vx?: number; vy?: number }[] = [];
   /** A storm that may end in a rain of fish swept up by a waterspout */
   private fishRain = false;
   /** Cá nược: a river dolphin surfacing now and then of a morning; seeing it brings luck */
@@ -8848,6 +8848,15 @@ ${this.runSummary()}`,
         this.frogs.push({ x: pd.x + Math.random() * pd.w, y: pd.y + Math.random() * pd.h, t: 90 });
       }
       this.particles.spawnFloatingText('Mưa tạnh, ếch nhái kêu inh ỏi ngoài ruộng', this.player.x, this.player.y - 80, '#a8d890', 11);
+      // cá rô leo cạn: after the rain climbing perch wriggle out of the paddies across the wet ground
+      if (Math.random() < 0.5) {
+        for (let k = 0; k < 6; k++) {
+          const pd = this.paddies[Math.floor(Math.random() * this.paddies.length)];
+          const a = Math.random() * Math.PI * 2;
+          this.stunFish.push({ x: pd.x + pd.w / 2 + Math.cos(a) * (pd.w / 2 + 10), y: pd.y + pd.h / 2 + Math.sin(a) * (pd.h / 2 + 10), t: 60, land: true, vx: Math.cos(a) * 14, vy: Math.sin(a) * 10 });
+        }
+        this.particles.spawnFloatingText('Cá rô leo cạn bò lổm ngổm quanh bờ ruộng!', this.player.x, this.player.y - 95, '#c8e0a0', 11);
+      }
     }
     this.wasRaining = raining;
     for (const f of this.frogs) f.t -= dt;
@@ -9236,6 +9245,10 @@ ${this.runSummary()}`,
       const f = this.stunFish[i];
       f.t -= dt;
       if (!f.land) f.x += 12 * dt;
+      else if (f.vx) {
+        f.x += f.vx * dt;
+        f.y += (f.vy ?? 0) * dt;
+      }
       if (f.t <= 0) this.stunFish.splice(i, 1);
       else if (!this.player.isDead && Math.hypot(f.x - this.player.x, f.y - this.player.y) < 34) {
         this.stunFish.splice(i, 1);
