@@ -2191,3 +2191,13 @@ body.river-hud .mini-btn:hover { background: rgba(242, 179, 90, 0.3); }
   .bag-stat { grid-template-columns: 1fr 80px 120px 64px; gap: 6px; }
   .bag-stat-name small { display: none; }
 }
+
+.bag-charhead { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; background: rgba(168, 216, 112, 0.08); color: #e8f0c8; }
+.bag-charhead b { font-size: 1.2rem; }
+.bag-charhead em { margin-left: auto; color: #ffd070; font-style: normal; font-weight: 700; }
+.bag-xp { flex: 0 0 200px; height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.bag-xp i, .bag-meter i { display: block; height: 100%; background: linear-gradient(90deg, #7ab850, #c8e880); border-radius: 99px; }
+.bag-meter { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.bag-meter i { background: linear-gradient(90deg, #e08a30, #ffd070); }
+.bag-note { color: #a89878; font-size: 0.78rem; margin: 8px 2px; }
+.bag-stat.attr { grid-template-columns: 1fr 140px 60px 56px; }

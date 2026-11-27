@@ -431,7 +431,7 @@ export class Player {
     const pellets = config.bulletsPerShot > 1;
     const cone = pellets ? config.spread : config.spread * this.spreadMult();
     const centre = pellets ? (Math.random() - 0.5) * config.spread * 0.4 * this.spreadMult() : 0;
-    this.bloom = Math.min(1.6, this.bloom + (pellets ? 0.5 : Math.max(0.12, 0.6 / Math.max(1, config.fireRate))));
+    this.bloom = Math.min(1.6, this.bloom + (pellets ? 0.5 : Math.max(0.12, 0.6 / Math.max(1, config.fireRate))) * this.accMult);
     const pelletTotal =
       isAwakened && config.type === WeaponType.PISTOL ? 2 : config.bulletsPerShot;
 
@@ -492,9 +492,11 @@ export class Player {
   bloom = 0;
   /** Extra sway from outside (hunger, panic), set by Game */
   aimShake = 0;
+  /** Steadier hands (Tay ngắm): scales the whole cone and how fast it blooms */
+  accMult = 1;
   /** How wide the cone is right now as a multiple of the gun's spread: tight when planted and calm */
   spreadMult(): number {
-    return 0.3 + this.bloom + (this.isMoving ? 0.55 : 0) + this.aimShake;
+    return (0.3 + this.bloom + (this.isMoving ? 0.55 : 0) + this.aimShake) * this.accMult;
   }
 
   /** World units of the body under water (tidal maps) */

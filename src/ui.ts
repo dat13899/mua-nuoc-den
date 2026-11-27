@@ -2,6 +2,7 @@ import { Player } from './player';
 import { TerrainManager, MAP_CATALOG } from './terrain';
 import { WaveSpawner, ItemDrop, DropType } from './spawner';
 import { Zombie, ZOMBIE_DEFINITIONS } from './zombie';
+import { ATTRS, type Attr, type Character } from './character';
 import { WEAPON_DEFINITIONS, GUN_STATS, GUN_STAT_MAX, type GunStat, type WeaponInstance } from './weapons';
 import {
   WeaponType,
@@ -24,6 +25,8 @@ import { TACTICAL_ICONS } from './icons';
 export interface ArmoryActions {
   buyWeapon: (slotIndex: number) => void;
   upgradeWeapon: (slotIndex: number, stat: GunStat) => void;
+  character: Character | null;
+  raiseAttr: (k: Attr) => void;
   bag: () => { title: string; items: { name: string; count: string; desc: string; color?: string }[] }[];
   buyAmmo: (slotIndex: number) => void;
   buyMedkit: () => void;
@@ -1017,7 +1020,7 @@ export class UIController {
     if (!this.perkDialog.open) this.perkDialog.showModal();
   }
 
-  private armoryTab: 'GUN' | 'GEAR' | 'BAG' = 'GUN';
+  private armoryTab: 'GUN' | 'GEAR' | 'BAG' | 'CHAR' = 'GUN';
   private armorySlot = 0;
 
   openArmoryDialog(player: Player, actions: ArmoryActions, onClose: () => void) {
@@ -1171,6 +1174,30 @@ export class UIController {
       }
     };
 
+    const renderChar = (body: HTMLElement) => {
+      const c = actions.character!;
+      const head = document.createElement('div');
+      head.className = 'bag-charhead';
+      head.innerHTML = `<b>Cấp ${c.level}</b><div class="bag-xp"><i style="width:${Math.round((c.xp / c.need) * 100)}%"></i></div><span>${c.xp}/${c.need} kinh nghiệm</span><em>${c.points} điểm chưa cộng</em>`;
+      body.appendChild(head);
+      const note = document.createElement('p');
+      note.className = 'bag-note';
+      note.textContent = 'Hạ Người Chìm, qua mỗi đêm là lên kinh nghiệm. Mỗi cấp được 3 điểm, cộng vô chỗ nào tùy mình.';
+      body.appendChild(note);
+      const stats = document.createElement('div');
+      stats.className = 'bag-stats';
+      for (const a of ATTRS) {
+        const lv = c.attrs[a.key];
+        const row = document.createElement('div');
+        row.className = 'bag-stat attr';
+        const pct = Math.round((lv / a.max) * 100);
+        row.innerHTML = `<div class="bag-stat-name"><b>${a.name}</b><small>${a.per}</small></div><div class="bag-meter"><i style="width:${pct}%"></i></div><div class="bag-val">${lv}/${a.max}</div>`;
+        row.appendChild(btn('+1', !c.canRaise(a.key), () => actions.raiseAttr(a.key), 'up'));
+        stats.appendChild(row);
+      }
+      body.appendChild(stats);
+    };
+
     const render = () => {
       this.el('armoryCash').textContent = `$${player.cash}`;
       const list = this.el('armoryItemsList');
@@ -1182,7 +1209,9 @@ export class UIController {
         ['GUN', 'Súng'],
         ['GEAR', 'Đồ nghề'],
         ['BAG', 'Túi đồ'],
+        ['CHAR', actions.character ? `Nhân vật${actions.character.points ? ` (+${actions.character.points})` : ''}` : ''],
       ] as const) {
+        if (id === 'CHAR' && !actions.character) continue;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = `bag-tab${this.armoryTab === id ? ' on' : ''}`;
@@ -1198,6 +1227,7 @@ export class UIController {
       body.className = 'bag-body';
       if (this.armoryTab === 'GUN') renderGuns(body);
       else if (this.armoryTab === 'GEAR') renderGear(body);
+      else if (this.armoryTab === 'CHAR' && actions.character) renderChar(body);
       else renderBag(body);
       list.appendChild(body);
     };

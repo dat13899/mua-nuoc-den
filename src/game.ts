@@ -57,6 +57,7 @@ import { Narrator } from './narrator';
 import { TallGrass, type Clump } from './grass';
 import { HoMay } from './homay';
 import { renderBanyan, BANYAN_REACH, type Banyan } from './banyan';
+import { Character, type Attr } from './character';
 import { placeVillagers, updateVillagers, drawPerson, type Villager, type Door, type Job } from './villagers';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
@@ -211,6 +212,8 @@ export class Game {
   private heat = 0;
   /** Sinh tồn vô tận: the Bến Đầu Nguồn chapter never ends, count the nights */
   endless = false;
+  /** Cấp độ & thuộc tính, only in endless */
+  character: Character | null = null;
   /** Vòi rồng: a waterspout crossing the land in a big storm */
   private spout: { x: number; y: number; vx: number; vy: number; t: number } | null = null;
   private spoutRolled = false;
@@ -820,6 +823,7 @@ export class Game {
         this.particles.spawnFloatingText('Bà Tư băng bó vết thương cho bạn', this.player.x, this.player.y - 40, '#9fe8a8', 13);
       }
       if (this.endless) {
+        this.gainXp(50 + this.nightNumber * 15);
         if (this.nightNumber > this.meta.data.endlessBest) {
           this.meta.data.endlessBest = this.nightNumber;
           this.meta.save();
@@ -1162,6 +1166,7 @@ export class Game {
     this.difficulty = difficulty;
     this.endless = mapId === 'BEN_DAU_NGUON' && !!(document.getElementById('endlessToggle') as HTMLInputElement | null)?.checked;
     this.state = GameState.PLAYING;
+    this.character = this.endless ? new Character() : null;
     this.terrain.generateMap(mapId);
     // The world can change size between maps: rebuild everything that is laid out over it
     if (this.chemistry.worldWidth !== this.terrain.worldWidth || this.chemistry.worldHeight !== this.terrain.worldHeight) {
@@ -1424,6 +1429,41 @@ export class Game {
     );
   }
 
+  private gainXp(n: number) {
+    const c = this.character;
+    if (!c) return;
+    const up = c.gain(Math.round(n));
+    if (up) {
+      this.sound.playAchievement();
+      this.particles.spawnFloatingText(`LÊN CẤP ${c.level}! +${up * 3} điểm · bấm B`, this.player.x, this.player.y - 70, '#ffd070', 14);
+    }
+  }
+
+  /** Each point takes effect at once */
+  private raiseAttr(k: Attr) {
+    const c = this.character;
+    const p = this.player;
+    if (!c || !c.raise(k)) return;
+    const m = p.modifiers;
+    if (k === 'THE') {
+      p.maxHealth += 12;
+      p.health += 12;
+    } else if (k === 'BEN') p.maxArmor += 10;
+    else if (k === 'NHANH') {
+      m.moveSpeedMult += 0.03;
+      m.dashCooldownMult *= 0.96;
+    } else if (k === 'MANH') m.damageMult += 0.05;
+    else if (k === 'NGAM') p.accMult *= 0.94;
+    else if (k === 'LANH') {
+      m.reloadSpeedMult += 0.06;
+      m.fireRateMult += 0.03;
+    } else if (k === 'HIEM') {
+      m.critChance += 0.03;
+      m.critMult += 0.08;
+    } else if (k === 'HUT') m.lifeOnKill += 1;
+    this.sound.playPickup();
+  }
+
   /** What you are carrying, for the Túi đồ tab */
   private bagContents() {
     const p = this.player;
@@ -1492,6 +1532,8 @@ export class Game {
           if (w.upgradeLevel > before) this.particles.spawnFloatingText(`${w.config.shortName} · BẬC ${w.upgradeLevel}!`, this.player.x, this.player.y - 34, '#38bdf8', 15);
         },
         bag: () => this.bagContents(),
+        character: this.character,
+        raiseAttr: (k) => this.raiseAttr(k),
         buyAmmo: (slotIdx) => {
           const w = this.player.weapons[slotIdx];
           if (!w || !w.isUnlocked || this.player.cash < w.config.ammoPackCost) return;
@@ -1890,6 +1932,7 @@ export class Game {
     if (this.player.inSkiff) this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.9);
     // Anh Tư Ghe grew up on the river: wading doesn't slow him
     else if (pDepth > 0 && this.player.operator.id === 'VANGUARD') this.player.speedMultiplier = Math.max(this.player.speedMultiplier, 0.95);
+    if (pDepth > 0 && !this.player.inSkiff && this.character?.attrs.SONG) this.player.speedMultiplier = Math.min(1, this.player.speedMultiplier * (1 + this.character.attrs.SONG * 0.05));
     this.player.rooted = this.maDa > 0;
     // Wading through a flooded rice field: shin-deep mud slows you and soaks your feet
     if (!this.player.inSkiff && this.paddies.length) {
@@ -3593,7 +3636,8 @@ export class Game {
   private updateHunger(dt: number) {
     const p = this.player;
     if (p.isDead) return;
-    this.hunger = Math.max(0, this.hunger - (dt * 100) / 420);
+    this.hunger = Math.max(0, this.hunger - ((dt * 100) / 420) * (this.character ? 1 - this.character.attrs.BEN * 0.04 : 1));
+    if (this.character?.attrs.HOI && !this.player.isDead) this.player.health = Math.min(this.player.maxHealth, this.player.health + dt * 0.2 * this.character.attrs.HOI);
     if (this.hunger < 25 && !this.hungerWarned) {
       this.hungerWarned = true;
       this.particles.spawnFloatingText('Bụng đói cồn cào... kiếm cá, lúa hay dừa mà ăn', p.x, p.y - 60, '#f0c080', 12);
@@ -4904,7 +4948,7 @@ export class Game {
     this.maDaT -= dt;
     if (this.maDaT > 0) return;
     this.maDaT = 8 + Math.random() * 8;
-    this.maDa = 1.8;
+    this.maDa = 1.8 * (this.character ? 1 - this.character.attrs.SONG * 0.08 : 1);
     this.maDaTick = 0.3;
     this.fear = Math.min(100, this.fear + 10);
     this.sound.playWhisper();
@@ -5027,7 +5071,7 @@ export class Game {
       // A held or tangled drowned can't dodge the blade
       const helpless = z.stunTimer > 0 || z.trapSlow > 0 || [...this.nomHeld.values()].includes(z);
       const op = p.operator.id;
-      z.takeDamage(Math.round((helpless ? 90 : 45) * (op === 'PHANTOM' ? 1.5 : 1)), Math.atan2(dy, dx), 140);
+      z.takeDamage(Math.round((helpless ? 90 : 45) * (op === 'PHANTOM' ? 1.5 : 1) * (this.character ? 1 + this.character.attrs.MANH * 0.1 : 1)), Math.atan2(dy, dx), 140);
       // Cô Ba Lửa's blade is smeared with burning oil
       if (op === 'PYRO' && !z.isDead) {
         z.isBurning = true;
@@ -5505,6 +5549,7 @@ export class Game {
       if (this.blessedNight === this.nightNumber) rate *= 0.5;
       if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 90 && this.dog.state !== 'DAZED') rate *= 0.55;
     }
+    if (rate > 0 && this.character) rate *= 1 - this.character.attrs.GAN * 0.07;
     if (this.resolve === 'GAN') rate = Math.min(rate, 0) - 5;
     this.fear = Math.max(this.resolve === 'HOANG' ? 60 : 0, Math.min(100, this.fear + rate * dt));
     if (this.resolve === 'NONE' && night && this.fear >= 99.5 && !p.isDead) {
@@ -6693,6 +6738,7 @@ export class Game {
 
   private onZombieKilled(z: Zombie, fromBarrel: boolean = false) {
     this.totalKills++;
+    if (this.character) this.gainXp(Math.max(2, z.config.cashValue * 0.6));
     if (this.terrain.delta && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 80) this.player.grime.blood = Math.min(1, this.player.grime.blood + 0.04);
     if (this.terrain.delta) this.charmsOnKill(z);
     if (this.terrain.delta && this.dayCycle.isNight) {
@@ -6753,7 +6799,7 @@ export class Game {
     const eliteMult = z.affix !== 'NONE' ? 2 : 1;
     const points = z.config.scoreValue * eliteMult * this.combo;
     this.score += points;
-    this.player.cash += z.config.cashValue * eliteMult * (this.nightEvent === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1);
+    this.player.cash += (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightEvent === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1);
     this.bioShardsEarnedRun += z.config.bioValue * eliteMult;
 
     if (this.player.modifiers.lifeOnKill > 0) {
@@ -7652,6 +7698,16 @@ export class Game {
   private renderVillageHud(o: TextOverlay) {
     const v = this.village;
     const H = this.viewHeight;
+    const ch = this.character;
+    if (ch) {
+      o.draw((ctx, u) => {
+        const w = Math.round(u * 60);
+        const x = Math.round(this.viewWidth / 2 - w / 2);
+        hudBar(ctx, x - u * 22, Math.round(u * 4), w + u * 22, u * 7, x, w, ch.xp / ch.need, '#a8d870', u);
+      });
+      o.text(`CẤP ${ch.level}`, this.viewWidth / 2 - o.unit * 36, Math.round(o.unit * 7.5), '#e8f0c8', 6);
+      if (ch.points) o.text(`+${ch.points} điểm · bấm B`, this.viewWidth / 2 + o.unit * 48, Math.round(o.unit * 7.5), Math.floor(this.runClock * 2) % 2 ? '#ffd070' : '#f0b040', 6);
+    }
     if (this.ferryT > 0) {
       const need = 4 + this.scars * 3;
       const have = this.fareWorth();
