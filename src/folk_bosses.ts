@@ -3,7 +3,7 @@
 // a weakness the tale hints at. Game owns the abilities (folkUpdate); this file holds the roster,
 // the per-boss state and the drawing.
 
-export type FolkId = 'CHAN_TINH' | 'DAI_BANG' | 'THUY_TINH' | 'HO_TINH' | 'NGU_TINH' | 'MOC_TINH' | 'ONG_BA_MUOI';
+export type FolkId = 'CHAN_TINH' | 'DAI_BANG' | 'THUY_TINH' | 'HO_TINH' | 'NGU_TINH' | 'MOC_TINH' | 'ONG_BA_MUOI' | 'BA_HOA';
 
 export interface FolkDef {
   name: string;
@@ -72,6 +72,15 @@ export const FOLK: Record<FolkId, FolkDef> = {
     moral: 'Mộc Tinh cháy rụi thành than. Tro nó bón cho ruộng mùa sau.',
     hp: 1.3,
     speed: 0.55,
+  },
+  BA_HOA: {
+    name: 'BÀ HỎA',
+    tale: 'Bà Hỏa nhà bếp',
+    story: 'Các cụ dặn giữ lửa cẩn thận kẻo Bà Hỏa về. Nước đen dâng, bà hiện thành bà già tóc lửa, đi tới đâu mái lá bén tới đó.',
+    hint: 'Bà sợ nước: đứng dưới nước hay lúc trời mưa mà bắn thì bà đau gấp đôi. Coi chừng nhà cửa, xách nước dập lửa.',
+    moral: 'Bà Hỏa tắt phụt như ngọn đèn hết dầu. Nhà nhà nhớ giữ lửa cho kỹ.',
+    hp: 1,
+    speed: 0.9,
   },
   ONG_BA_MUOI: {
     name: 'ÔNG BA MƯƠI',
@@ -488,6 +497,30 @@ function drawBody(
         r(i % 3 === 0 ? '#1e3a18' : i % 3 === 1 ? '#2e4e22' : '#3e6a2a', lx, ly, 34, 24);
         r('#5a8a3a', lx + 4, ly, 10, 4);
       }
+      break;
+    }
+    case 'BA_HOA': {
+      ground(70, 10);
+      // an old woman in a dark robe, hair a mane of flame, carrying an ember pot
+      const fl = Math.floor(time * 10) % 3;
+      r('#2a1410', -14, -60 + bob, 28, 58);
+      r('#4a2418', -12, -58 + bob, 24, 54);
+      r('#6a3420', -12, -58 + bob, 8, 54);
+      r('#c86a3a', -12, -24 + bob, 24, 3);
+      r('#d8a878', -8, -76 + bob, 16, 16);
+      r('#1a0a04', -4, -70 + bob, 3, 2);
+      r('#1a0a04', 3, -70 + bob, 3, 2);
+      r('#ff5020', -4, -70 + bob, 1, 1);
+      r('#a86a4a', -4, -64 + bob, 8, 2);
+      for (let k = 0; k < 7; k++) {
+        const h = 10 + ((k * 7 + fl * 3) % 10);
+        r(k % 2 ? '#f08a2a' : '#c8401a', -14 + k * 4, -78 + bob - h, 4, h);
+        r('#ffd060', -13 + k * 4, -78 + bob - h, 2, 3);
+      }
+      // the ember pot
+      r('#3a2a1a', 14, -40 + bob, 12, 10);
+      r('#ff7030', 16, -42 + bob - fl, 8, 4);
+      r('#ffd060', 18, -46 + bob, 4, 4);
       break;
     }
     case 'ONG_BA_MUOI': {

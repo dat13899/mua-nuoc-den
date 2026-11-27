@@ -6025,6 +6025,18 @@ export class Game {
           this.folkShots.push({ kind: 'ROOT', sx: p.x, sy: p.y, x: p.x, y: p.y, t: 0, T: 1.0 });
         }
         break;
+      case 'BA_HOA': {
+        const wet = this.weather.intensity > 0.45 || p.wadeDepth > 2;
+        z.dmgTakenMult = wet ? 2 : 1;
+        z.isBurning = false;
+        // she sets the ground alight wherever she walks, and flings embers at you
+        if (s.cd <= 0) {
+          s.cd = 0.6;
+          if (delta.depthAt(z.x, z.y) < 0.02) this.chemistry.igniteAt(z.x, z.y + 10, 30, 3);
+          if (Math.random() < 0.25 && d < 500) this.folkShots.push({ kind: 'ROCK', sx: z.x, sy: z.y - 60, x: p.x, y: p.y, t: 0, T: 0.9 });
+        }
+        break;
+      }
       case 'ONG_BA_MUOI': {
         const lit = this.lightPoints.some((l) => Math.hypot(l.x - p.x, l.y - p.y) < 220) || this.torches.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 220) || this.jarT > 0;
         z.dmgTakenMult = lit ? 1.4 : 1;
