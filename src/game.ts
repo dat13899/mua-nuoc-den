@@ -266,6 +266,8 @@ export class Game {
   private rattan = false;
   /** Rượu đế: seconds of drunken courage left */
   private liquorT = 0;
+  /** Water snakes hiding under hyacinth rafts: one stir every so often */
+  private snakeCd = 0;
   /** Small kit bought from the trader: fan, a good nón lá, straw sandals */
   private kit = new Set<string>();
   /** Hò đối đáp: villagers at work singing back and forth; a phrase every few seconds */
@@ -8687,6 +8689,22 @@ export class Game {
       if (this.chemistry.sampleAt(hy[i].x, hy[i].y).onFire) {
         this.particles.spawnFloatingText('Lục bình cháy xèo xèo', hy[i].x, hy[i].y - 30, '#ffb04a', 10);
         hy.splice(i, 1);
+      }
+    }
+    // rắn nước: wading through a hyacinth raft can stir up a snake
+    this.snakeCd = Math.max(0, this.snakeCd - dt);
+    if (this.snakeCd <= 0 && this.player.wadeDepth > 0 && !this.player.isDead && hy.length && this.wildlife.tangled(this.player.x, this.player.y)) {
+      this.snakeCd = 25;
+      const px = this.player.x;
+      const py = this.player.y;
+      this.particles.spawnSplash(px + 14, py, 10);
+      if (Math.random() < 0.5) {
+        this.eat(12);
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Chụp được con rắn nước trong đám lục bình: +12 bụng', px, py - 50, '#c8e0a0', 11);
+      } else if (this.player.takeDamage(6)) {
+        this.fear = Math.min(100, this.fear + 6);
+        this.particles.spawnFloatingText('Rắn nước trong lục bình đớp chân! -6', px, py - 50, '#f87171', 11);
       }
     }
     this.updateFear(dt);
