@@ -268,6 +268,8 @@ export class Game {
   private liquorT = 0;
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
+  /** Where the rainbow touches down: a glint to reach before it fades */
+  private rainbowFoot: { x: number; y: number } | null = null;
   /** Small kit bought from the trader: fan, a good nón lá, straw sandals */
   private kit = new Set<string>();
   /** Hò đối đáp: villagers at work singing back and forth; a phrase every few seconds */
@@ -1698,6 +1700,7 @@ export class Game {
     this.miniBase = null;
     this.bigMap = false;
     this.marks = [];
+    this.rainbowFoot = null;
     this.onTower = null;
     this.well = null;
     this.wellCovered = false;
@@ -7433,6 +7436,7 @@ ${this.runSummary()}`,
         else dot(z.x, z.y, '#e85a4a', Math.max(1, s - 1));
       }
       const blink = Math.floor(performance.now() / 400) % 2 === 0;
+      if (this.rainbowFoot) dot(this.rainbowFoot.x, this.rainbowFoot.y, blink ? '#ffe080' : '#ff80c0', s + 3);
       for (const m of this.marks) {
         dot(m.x, m.y, '#1a0a08', s + 4);
         dot(m.x, m.y, blink ? '#ff6a5a' : '#ffd0c0', s + 2);
@@ -8612,9 +8616,25 @@ ${this.runSummary()}`,
       if (this.wasStormy && this.weather.intensity < 0.15 && !this.dayCycle.isNight) {
         this.rainbowT = 60;
         this.wasStormy = false;
+        this.rainbowFoot = this.dryPointNear(this.player.x, this.player.y, 450, 800);
+        if (this.rainbowFoot) {
+          this.packWarn.push({ x: this.rainbowFoot.x, y: this.rainbowFoot.y, t: 6 });
+          this.particles.spawnFloatingText('Chân cầu vồng chạm đất đằng kia! Chạy tới trước khi tan', this.player.x, this.player.y - 70, '#ffe080', 12);
+        }
       }
       if (stormy) this.wasStormy = true;
       this.rainbowT = Math.max(0, this.rainbowT - dt);
+      const rf = this.rainbowFoot;
+      if (rf && this.rainbowT <= 0) this.rainbowFoot = null;
+      else if (rf && Math.hypot(rf.x - this.player.x, rf.y - this.player.y) < 50) {
+        this.rainbowFoot = null;
+        const cash = 60 + Math.floor(Math.random() * 60);
+        this.player.cash += cash;
+        this.fear = 0;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(`Dưới chân cầu vồng có hũ bạc cắc: +$${cash}`, rf.x, rf.y - 50, '#ffe080', 13);
+        if (Math.random() < 0.5) this.giveCharm('Chôn dưới chân cầu vồng');
+      }
     }
     this.chemistry.windX = Math.max(-1, Math.min(1, this.weather.wind * 1.2 + 0.15));
     if (this.sluices.length && updateSluices(this.sluices, dt)) {
@@ -11179,6 +11199,23 @@ ${this.runSummary()}`,
         ctx.fillRect(X + 4, Y - 44 + bob - fl, 6, 8);
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.rainbowFoot) {
+      const rf = this.rainbowFoot;
+      this.camera.applyTransform(ctx);
+      const cols = ['#ff5a5a', '#ffa04a', '#ffe060', '#7ae07a', '#5ab0ff', '#7a7aff', '#c07aff'];
+      const a = Math.min(1, this.rainbowT / 10) * 0.55;
+      ctx.globalAlpha = a;
+      for (let k = 0; k < 7; k++) {
+        ctx.fillStyle = cols[k];
+        ctx.fillRect(Math.round(rf.x / 2) * 2 - 14 + k * 4, Math.round(rf.y / 2) * 2 - 400, 4, 400);
+      }
+      ctx.globalAlpha = 1;
+      if (Math.floor(this.runClock * 5) % 2) {
+        ctx.fillStyle = '#fff0a0';
+        ctx.fillRect(Math.round(rf.x / 2) * 2 - 2, Math.round(rf.y / 2) * 2 - 8, 4, 4);
       }
       this.camera.restoreTransform(ctx);
     }
