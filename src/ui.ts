@@ -800,46 +800,56 @@ export class UIController {
   }
 
   openLabDialog(meta: MetaManager, onUpdate?: () => void) {
-    const iconForUpgrade: Record<string, string> = {
-      hpRank: TACTICAL_ICONS.heart,
-      armorRank: TACTICAL_ICONS.shield,
-      cashRank: TACTICAL_ICONS.credits,
-      critRank: TACTICAL_ICONS.ult,
-      speedRank: TACTICAL_ICONS.deploy,
-      gearRank: TACTICAL_ICONS.turret,
-    };
+    // grouped like a family's inheritance: body, fighting, what you carry, what you learned
+    const groups: { title: string; note: string; keys: string[] }[] = [
+      { title: 'Sức vóc', note: 'Khỏe hơn, chạy lẹ hơn', keys: ['hpRank', 'armorRank', 'speedRank'] },
+      { title: 'Võ nghệ', note: 'Đánh đau hơn', keys: ['dmgRank', 'meleeRank', 'critRank', 'gearRank'] },
+      { title: 'Hành trang', note: 'Mang theo khi xuống ghe', keys: ['cashRank', 'resRank', 'foodRank', 'dogRank'] },
+      { title: 'Tu luyện', note: 'Lên cấp nhanh, vào trận mạnh sẵn', keys: ['xpRank', 'pointRank'] },
+    ];
     const renderLab = () => {
-      this.el('labBioBalance').textContent = `${meta.data.bioShards} NGỌC TRAI`;
+      this.el('labBioBalance').textContent = `${meta.data.bioShards}`;
       const list = this.el('labUpgradesList');
       list.innerHTML = '';
-
-      for (const def of META_UPGRADE_DEFS) {
-        const rank = meta.data.upgrades[def.key];
-        const isMax = rank >= def.maxRank;
-        const cost = meta.getUpgradeCost(def);
-        const pips = '■'.repeat(rank) + '□'.repeat(def.maxRank - rank);
-
-        const card = document.createElement('div');
-        card.className = 'armory-item';
-        card.innerHTML = `
-          <div class="armory-info">
-            <h2>${iconForUpgrade[def.key] ?? TACTICAL_ICONS.bio} ${def.name} <span style="color:var(--accent-bio);font-size:0.7rem">[${pips}]</span></h2>
-            <p>${def.description(rank)}</p>
-          </div>
-        `;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'buy-btn bio';
-        btn.disabled = isMax || meta.data.bioShards < cost;
-        btn.textContent = isMax ? 'ĐÃ HỌC HẾT' : `${cost} NGỌC`;
-        btn.addEventListener('click', () => {
-          if (meta.buyUpgrade(def)) {
-            renderLab();
-            if (onUpdate) onUpdate();
-          }
-        });
-        card.appendChild(btn);
-        list.appendChild(card);
+      list.className = 'heir';
+      for (const gr of groups) {
+        const head = document.createElement('div');
+        head.className = 'heir-head';
+        head.innerHTML = `<b>${gr.title}</b><span>${gr.note}</span>`;
+        list.appendChild(head);
+        const grid = document.createElement('div');
+        grid.className = 'heir-grid';
+        for (const key of gr.keys) {
+          const def = META_UPGRADE_DEFS.find((d) => d.key === key);
+          if (!def) continue;
+          const rank = meta.data.upgrades[def.key];
+          const isMax = rank >= def.maxRank;
+          const cost = meta.getUpgradeCost(def);
+          const afford = meta.data.bioShards >= cost;
+          const [now, next] = def.description(rank).split(/Bậc sau: |Bậc 1: /);
+          const card = document.createElement('div');
+          card.className = `heir-card${isMax ? ' max' : afford ? ' can' : ''}`;
+          const bars = Array.from({ length: def.maxRank }, (_, i) => `<i class="${i < rank ? 'on' : ''}"></i>`).join('');
+          card.innerHTML = `
+            <div class="heir-top"><span class="heir-icon">${def.icon}</span><div><b>${def.name}</b><small>Bậc ${rank}/${def.maxRank}</small></div></div>
+            <div class="heir-bars">${bars}</div>
+            <p class="heir-now">${rank ? (now ?? '').replace('Đang có: ', '').replace(/\.\s*$/, '') : 'Chưa học'}</p>
+            ${isMax ? '' : `<p class="heir-next">→ ${(next ?? now ?? '').replace(/\.\s*$/, '')}</p>`}`;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'heir-btn';
+          btn.disabled = isMax || !afford;
+          btn.innerHTML = isMax ? 'Đã học hết' : `Học · <b>${cost}</b> ngọc`;
+          btn.addEventListener('click', () => {
+            if (meta.buyUpgrade(def)) {
+              renderLab();
+              if (onUpdate) onUpdate();
+            }
+          });
+          card.appendChild(btn);
+          grid.appendChild(card);
+        }
+        list.appendChild(grid);
       }
     };
 
