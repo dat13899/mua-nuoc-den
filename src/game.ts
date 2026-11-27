@@ -208,6 +208,9 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Night critters on the mud flats: ba khía crabs and eels to catch by hand */
+  private critters: { x: number; y: number; vx: number; vy: number; eel: boolean; t: number }[] = [];
+  private critterT = 0;
   /** Ma cây đa: haunted banyans whose roots grab at night */
   private banyans: Banyan[] = [];
   private banyanGrabT = 0;
@@ -664,6 +667,7 @@ export class Game {
     this.tallGrass = null;
     this.heat = 0;
     this.maNang = null;
+    this.critters = [];
     this.banyans = [];
     this.ferryT = 0;
     this.deeds = 0;
@@ -3549,6 +3553,7 @@ export class Game {
 
   /** Puddles, the duck pen, footprints, rice fields, hyacinth rafts and grass stubble: flat on the ground */
   private renderGroundLayer(ctx: CanvasRenderingContext2D) {
+    this.renderCritters(ctx);
     for (const pd of this.puddles) {
       if (!this.camera.isVisible(pd.x, pd.y, pd.r + 20)) continue;
       // Shrinks as it dries; a dark wet rim, sky-coloured water, a sheen line and rain rings
@@ -3982,6 +3987,95 @@ export class Game {
       for (const z of this.zombieGrid.queryInto(b.x, b.y, BANYAN_REACH + 20, this.scratchTrap)) {
         if (z.isDead || z.type === ZombieType.BOSS) continue;
         if (Math.hypot(z.x - b.x, (z.y - b.y) * 1.3) < BANYAN_REACH) z.stunTimer = Math.max(z.stunTimer, 0.5);
+      }
+    }
+  }
+
+  /**
+   * Bắt cua bắt lươn: at night the mud flats come alive with ba khía crabs and eels. Walk over one
+   * to catch it for the pantry (and a little cash). The best hunting is out in the dark, by the water.
+   */
+  private updateCritters(dt: number) {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const p = this.player;
+    if (!this.dayCycle.isNight) {
+      this.critters.length = 0;
+      return;
+    }
+    const mud = (x: number, y: number) => d.depthAt(x, y) === 0 && d.elevationAt(x, y) < 0.5;
+    this.critterT -= dt;
+    if (this.critterT <= 0 && this.critters.length < 7 && mud(p.x, p.y)) {
+      this.critterT = 2.5;
+      for (let k = 0; k < 10; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const rr = 80 + Math.random() * 140;
+        const x = p.x + Math.cos(a) * rr;
+        const y = p.y + Math.sin(a) * rr * 0.7;
+        if (!mud(x, y)) continue;
+        this.critters.push({ x, y, vx: 0, vy: 0, eel: Math.random() < 0.3, t: 0 });
+        break;
+      }
+    }
+    for (const c of this.critters) {
+      c.t += dt;
+      // crabs scuttle sideways in bursts, eels wriggle; both flee when you come close
+      const dx = c.x - p.x;
+      const dy = c.y - p.y;
+      const dd = Math.hypot(dx, dy) || 1;
+      if (dd < 70) {
+        c.vx = (dx / dd) * (c.eel ? 60 : 80);
+        c.vy = (dy / dd) * (c.eel ? 60 : 40);
+      } else if (Math.random() < dt * 0.8) {
+        c.vx = (Math.random() - 0.5) * (c.eel ? 50 : 90);
+        c.vy = (Math.random() - 0.5) * 20;
+      }
+      const nx = c.x + c.vx * dt;
+      const ny = c.y + c.vy * dt;
+      if (mud(nx, ny) || d.depthAt(nx, ny) > 0) {
+        c.x = nx;
+        c.y = ny;
+      }
+      c.vx *= 0.96;
+      c.vy *= 0.96;
+    }
+    for (let i = this.critters.length - 1; i >= 0; i--) {
+      const c = this.critters[i];
+      if (d.depthAt(c.x, c.y) > 0.04 || c.t > 30) {
+        this.critters.splice(i, 1);
+        continue;
+      }
+      if (!p.isDead && Math.hypot(c.x - p.x, c.y - p.y) < 20) {
+        this.critters.splice(i, 1);
+        this.pantry.CA += 1;
+        p.cash += c.eel ? 6 : 4;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(c.eel ? 'Chụp được con lươn! +$6' : 'Bắt được con ba khía +$4', c.x, c.y - 24, '#e8d07a', 11);
+      }
+    }
+  }
+
+  private renderCritters(ctx: CanvasRenderingContext2D) {
+    for (const c of this.critters) {
+      if (!this.camera.isVisible(c.x, c.y, 20)) continue;
+      const x = Math.round(c.x / 2) * 2;
+      const y = Math.round(c.y / 2) * 2;
+      if (c.eel) {
+        for (let k = 0; k < 7; k++) {
+          ctx.fillStyle = k === 0 ? '#5a4a2a' : '#3a3420';
+          ctx.fillRect(x - 6 + k * 2, y + Math.round(Math.sin(c.t * 10 + k) * 1) * 2, 2, 2);
+        }
+      } else {
+        const leg = Math.floor(c.t * 12) % 2;
+        ctx.fillStyle = '#8a2a1e';
+        ctx.fillRect(x - 3, y - 2, 6, 4);
+        ctx.fillStyle = '#b84a2e';
+        ctx.fillRect(x - 3, y - 2, 6, 2);
+        ctx.fillRect(x - 6, y - 4 + leg * 2, 2, 2);
+        ctx.fillRect(x + 4, y - 4 + leg * 2, 2, 2);
+        ctx.fillStyle = '#5a1a12';
+        ctx.fillRect(x - 5, y + 2, 2, 2);
+        ctx.fillRect(x + 3, y + 2, 2, 2);
       }
     }
   }
@@ -4487,6 +4581,7 @@ export class Game {
     this.updateMaTroi(dt);
     this.updateTorches(dt);
     this.updatePeople(dt);
+    this.updateCritters(dt);
     this.updateBanyans(dt);
     this.updateSong(dt);
     this.updateStorks(dt);
