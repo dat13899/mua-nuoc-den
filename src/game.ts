@@ -268,6 +268,8 @@ export class Game {
   private liquorT = 0;
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
+  /** Rơm stacks left on cut paddies: cover to hide in at night, and they burn */
+  private haystacks: { x: number; y: number }[] = [];
   /** A hammock strung between two posts in the village: a noon nap skips ahead and restores you */
   private hammock: { x: number; y: number; day: number } | null = null;
   /** Fish stunned belly-up by a bolt on the water: wade over to scoop them */
@@ -954,6 +956,7 @@ export class Game {
     this.dolphin = null;
     this.stunFish = [];
     this.hammock = null;
+    this.haystacks = [];
     this.weather.gust = 0;
       for (let k = 0; k < 400; k++) {
         const x = delta.village.x + (Math.random() - 0.5) * 2400;
@@ -4032,6 +4035,7 @@ ${this.runSummary()}`,
       this.sound.playPickup();
       this.particles.spawnFloatingText(ripe ? 'Lúa chín vàng, gặt được mùa: +$30, 6 lon gạo' : 'Gặt một ô lúa: +$10, 2 lon gạo đem về bếp', p.x, p.y - 50, '#e8d07a', 12);
       this.bumpRequest('HARVEST');
+      if (this.haystacks.length < 12) this.haystacks.push({ x: p.x + 30, y: p.y });
       return true;
     }
     // mò cá lóc: once the plot is cut, grope the mud along the dike for snakehead
@@ -8921,6 +8925,13 @@ ${this.runSummary()}`,
     }
     // rắn nước: wading through a hyacinth raft can stir up a snake
     this.snakeCd = Math.max(0, this.snakeCd - dt);
+    for (let i = this.haystacks.length - 1; i >= 0; i--) {
+      const h = this.haystacks[i];
+      if (this.chemistry.sampleAt(h.x, h.y).onFire) {
+        this.haystacks.splice(i, 1);
+        this.particles.spawnFloatingText('Đống rơm bắt lửa cháy rụi', h.x, h.y - 40, '#ffb04a', 10);
+      }
+    }
     for (let i = this.stunFish.length - 1; i >= 0; i--) {
       const f = this.stunFish[i];
       f.t -= dt;
@@ -9042,7 +9053,8 @@ ${this.runSummary()}`,
     const cover =
       p.operator.id === 'PHANTOM' ||
       (!!d && d.palms.some((t) => t.kind !== 'PALM' && Math.abs(t.x - p.x) < 34 && Math.abs(t.y - p.y) < 24)) ||
-      !!this.tallGrass?.coverAt(p.x, p.y, (x, y) => this.grassBurnt(x, y));
+      !!this.tallGrass?.coverAt(p.x, p.y, (x, y) => this.grassBurnt(x, y)) ||
+      this.haystacks.some((h) => Math.abs(h.x - p.x) < 26 && Math.abs(h.y - p.y) < 18);
     const wasHidden = this.hidden;
     this.hidden = night && cover && !lit && this.nightEvent !== 'TRANG_RAM' && !this.player.attachments.has('LAMP') && this.noiseT <= 0 && !p.isDead;
     if (!this.hidden) {
@@ -11412,6 +11424,33 @@ ${this.runSummary()}`,
         ctx.fillRect(X + 4, Y - 44 + bob - fl, 6, 8);
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.haystacks.length) {
+      this.camera.applyTransform(ctx);
+      for (const h of this.haystacks) {
+        if (!this.camera.isVisible(h.x, h.y, 50)) continue;
+        const x = Math.round(h.x / 2) * 2;
+        const y = Math.round(h.y / 2) * 2;
+        ctx.fillStyle = 'rgba(10, 8, 6, 0.35)';
+        ctx.fillRect(x - 24, y - 2, 48, 6);
+        ctx.fillStyle = '#6a5020';
+        ctx.fillRect(x - 22, y - 24, 44, 24);
+        ctx.fillRect(x - 16, y - 34, 32, 10);
+        ctx.fillRect(x - 8, y - 40, 16, 6);
+        ctx.fillStyle = '#c8a040';
+        ctx.fillRect(x - 20, y - 22, 40, 20);
+        ctx.fillRect(x - 14, y - 32, 28, 10);
+        ctx.fillRect(x - 6, y - 38, 12, 6);
+        ctx.fillStyle = '#e8c860';
+        ctx.fillRect(x - 18, y - 22, 10, 2);
+        ctx.fillRect(x - 12, y - 32, 8, 2);
+        ctx.fillRect(x - 4, y - 38, 6, 2);
+        ctx.fillStyle = '#9a7a2a';
+        for (let k = 0; k < 5; k++) ctx.fillRect(x - 16 + k * 8, y - 12 + (k % 2) * 4, 2, 6);
+        ctx.fillStyle = '#4a3a1a';
+        ctx.fillRect(x - 1, y - 44, 2, 6);
       }
       this.camera.restoreTransform(ctx);
     }
