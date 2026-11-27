@@ -268,6 +268,8 @@ export class Game {
   private liquorT = 0;
   /** Water snakes hiding under hyacinth rafts: one stir every so often */
   private snakeCd = 0;
+  /** A hammock strung between two posts in the village: a noon nap skips ahead and restores you */
+  private hammock: { x: number; y: number; day: number } | null = null;
   /** Fish stunned belly-up by a bolt on the water: wade over to scoop them */
   private stunFish: { x: number; y: number; t: number }[] = [];
   /** Cá nược: a river dolphin surfacing now and then of a morning; seeing it brings luck */
@@ -945,6 +947,7 @@ export class Game {
     this.rainJar = null;
     this.dolphin = null;
     this.stunFish = [];
+    this.hammock = null;
       for (let k = 0; k < 400; k++) {
         const x = delta.village.x + (Math.random() - 0.5) * 2400;
         const y = delta.village.y + (Math.random() - 0.5) * 1800;
@@ -1274,6 +1277,23 @@ export class Game {
         this.player.health = Math.min(this.player.maxHealth, this.player.health + 8);
         this.sound.playPickup();
         this.particles.spawnFloatingText('Hái một vốc sung chín: +20 bụng, +8 máu', fg.x, fg.y - 60, '#e8a0b0', 11);
+      }
+      return true;
+    }
+    const hm = this.hammock;
+    if (hm && Math.hypot(hm.x - this.player.x, hm.y - this.player.y) < 50) {
+      const t = this.dayCycle.time01;
+      if (hm.day === this.nightNumber) this.particles.spawnFloatingText('Trưa nay ngủ rồi, đi làm đi', hm.x, hm.y - 50, '#c8b890', 11);
+      else if (t < 0.18 || t > 0.36) this.particles.spawnFloatingText('Võng chỉ nằm được lúc trưa', hm.x, hm.y - 50, '#c8b890', 11);
+      else if (this.zombies.some((z) => !z.isDead && Math.hypot(z.x - hm.x, z.y - hm.y) < 600)) this.particles.spawnFloatingText('Người Chìm lảng vảng gần đây, ngủ sao được', hm.x, hm.y - 50, '#f87171', 11);
+      else {
+        hm.day = this.nightNumber;
+        this.dayCycle.time01 = t + 0.07;
+        this.heat = 0;
+        this.fear = 0;
+        this.player.health = Math.min(this.player.maxHealth, this.player.health + 25);
+        this.hunger = Math.max(0, this.hunger - 10);
+        this.particles.spawnFloatingText('Đong đưa võng ngủ một giấc trưa: khỏe re, +25 máu', hm.x, hm.y - 50, '#f0e0b0', 12);
       }
       return true;
     }
@@ -2022,6 +2042,15 @@ export class Game {
         const ty = delta.village.y + Math.sin(a) * (90 + k * 3);
         if (delta.depthAt(tx, ty) > 0 || delta.inHouse(tx, ty, 50)) continue;
         this.teller = { x: tx, y: ty };
+      }
+      const taken = [this.well, this.altar, this.ongDia, this.militia, this.dinh, this.teller, this.rainJar];
+      for (let k = 0; k < 120 && !this.hammock; k++) {
+        const a = k * 1.7 + 4.1;
+        const hx = delta.village.x + Math.cos(a) * (140 + k * 4);
+        const hy = delta.village.y + Math.sin(a) * (100 + k * 3);
+        if (delta.depthAt(hx, hy) > 0 || delta.inHouse(hx, hy, 130) || delta.inHouse(hx, hy + 120, 60) || delta.onPath(hx, hy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - hx, o.y - hy) < 150)) continue;
+        this.hammock = { x: hx, y: hy, day: -1 };
       }
       const trees = delta.palms.filter((t) => (t.kind === 'MANGROVE' || t.kind === 'BANANA') && Math.hypot(t.x - delta.village.x, t.y - delta.village.y) > 450);
       for (let i = 0; i < 5 && trees.length; i++) {
@@ -10731,6 +10760,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dayCycle.isNight && this.figs.some((f) => f.day !== this.nightNumber && Math.hypot(f.x - this.player.x, f.y + 10 - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI SUNG', x: s.x, y: s.y };
+      } else if (!promptPoi && this.hammock && !this.dayCycle.isNight && Math.hypot(this.hammock.x - this.player.x, this.hammock.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'NẰM VÕNG NGỦ TRƯA', x: s.x, y: s.y };
       } else if (!promptPoi && this.rainJar && Math.hypot(this.rainJar.x - this.player.x, this.rainJar.y - this.player.y) < 40) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.rainJar.fill >= 0.25 ? 'MÚC NƯỚC MƯA' : 'LU CẠN', x: s.x, y: s.y };
@@ -11349,6 +11381,33 @@ ${this.runSummary()}`,
         ctx.fillStyle = '#ffd060';
         ctx.fillRect(X + 6, Y - 46 + bob, 2, 4);
       }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.hammock && this.camera.isVisible(this.hammock.x, this.hammock.y, 90)) {
+      const hm = this.hammock;
+      this.camera.applyTransform(ctx);
+      const x = Math.round(hm.x / 2) * 2;
+      const y = Math.round(hm.y / 2) * 2;
+      const sway = Math.round(Math.sin(this.runClock * 1.4) * 2);
+      ctx.fillStyle = 'rgba(10, 8, 6, 0.35)';
+      ctx.fillRect(x - 40, y - 2, 80, 6);
+      // two bamboo posts
+      for (const px of [-44, 40]) {
+        ctx.fillStyle = '#3a2a14';
+        ctx.fillRect(x + px, y - 46, 6, 46);
+        ctx.fillStyle = '#8a7a3a';
+        ctx.fillRect(x + px + 2, y - 46, 2, 46);
+      }
+      // the net hammock sagging between them, striped
+      const cols = ['#c83a2a', '#e8c040', '#3a7ac8'];
+      for (let k = 0; k < 8; k++) {
+        const sag = Math.round(Math.sin((k / 7) * Math.PI) * 10);
+        ctx.fillStyle = cols[k % 3];
+        ctx.fillRect(x - 36 + k * 10 + sway, y - 34 + sag, 10, 4);
+      }
+      ctx.fillStyle = '#d8c8a0';
+      ctx.fillRect(x - 40, y - 40, 4, 8);
+      ctx.fillRect(x + 36, y - 40, 4, 8);
       this.camera.restoreTransform(ctx);
     }
     if (this.stunFish.length) {
