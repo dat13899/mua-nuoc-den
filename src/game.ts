@@ -244,6 +244,8 @@ export class Game {
   private crows: { x: number; y: number; s: number }[] = [];
   /** Thủy quỷ: drowned lying in wait in the bank shallows; only two eyes and a ripple show */
   private lurkers: { x: number; y: number; s: number }[] = [];
+  /** Tết Trung Thu: the night the children parade their star lanterns round the village */
+  private paradeNight = -1;
   /** Đèn trời rising into the night sky */
   private skyLanterns: { x: number; y: number; h: number; t: number }[] = [];
   /** Where packs of drowned just came ashore: shown as red arrows at the screen edge for a few seconds */
@@ -349,8 +351,8 @@ export class Game {
   private stormWarned = false;
   /** Lễ hội: one festival day each run (the morning after night festivalNight) */
   private festivalNight = 1;
-  private festival: 'NONE' | 'RAM' | 'GIO' | 'CHO_HOA' = 'NONE';
-  private festivalKind: 'RAM' | 'GIO' | 'CHO_HOA' = 'RAM';
+  private festival: 'NONE' | 'RAM' | 'GIO' | 'CHO_HOA' | 'TRUNG_THU' = 'NONE';
+  private festivalKind: 'RAM' | 'GIO' | 'CHO_HOA' | 'TRUNG_THU' = 'RAM';
   /** The people of the village and the doors they shut at night */
   private people: Villager[] = [];
   private doors: Door[] = [];
@@ -797,6 +799,7 @@ export class Game {
     if (crossed(0.4) && (this.foreEvent === 'TRANG_MAU' || this.foreEvent === 'TRIEU_CUONG')) {
       this.crows = [];
     this.lurkers = [];
+    this.paradeNight = -1;
       for (const h of delta.houses) {
         const n = 2 + Math.floor(Math.random() * 4);
         for (let k = 0; k < n; k++) this.crows.push({ x: h.x + 12 + Math.random() * (h.w - 24), y: h.y + 6, s: Math.random() * 10 });
@@ -1482,7 +1485,7 @@ export class Game {
     this.people = [];
     this.doors = [];
     this.festivalNight = 1 + Math.floor(Math.random() * 2);
-    this.festivalKind = (['RAM', 'GIO', 'CHO_HOA'] as const)[Math.floor(Math.random() * 3)];
+    this.festivalKind = (['RAM', 'GIO', 'CHO_HOA', 'TRUNG_THU'] as const)[Math.floor(Math.random() * 4)];
     this.festival = 'NONE';
     this.floodChecked = 0;
     this.floodedHouses.clear();
@@ -4838,7 +4841,7 @@ export class Game {
   }
 
   /** A festival day: each one bends the rules until the next dawn */
-  private startFestival(kind: 'RAM' | 'GIO' | 'CHO_HOA') {
+  private startFestival(kind: 'RAM' | 'GIO' | 'CHO_HOA' | 'TRUNG_THU') {
     const d = this.terrain.delta;
     if (!d) return;
     this.festival = kind;
@@ -4854,6 +4857,13 @@ export class Game {
       this.player.cash += 20;
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 20);
       this.ui.showEventBanner('🍲 Nhà bên có đám giỗ, mời cả xóm ăn. No bụng, được lì xì $20. Tối nay chắc lắm khách lạ ghé...', 5500);
+    } else if (kind === 'TRUNG_THU') {
+      // Trung Thu: mooncakes for everyone, and tonight the children carry star lanterns round the square
+      this.eat(40);
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + 20);
+      this.blessedNight = this.nightNumber + 1;
+      this.paradeNight = this.nightNumber + 1;
+      this.ui.showEventBanner('🥮 Tết Trung Thu! Cả xóm chia bánh nướng bánh dẻo. Tối nay tụi nhỏ rước đèn ông sao quanh làng, ai cũng bớt sợ.', 5500);
     } else {
       this.ui.showEventBanner('🌸 Chợ hoa trên sông! Ghe bầu chở hoa về, đồ ở chợ nổi bán nửa giá cả ngày hôm nay.', 5500);
     }
@@ -9961,6 +9971,39 @@ export class Game {
         ctx.fillRect(X - 6 + k * 3, Y - 10 - (k % 2) * 4 + wob, 4, 6);
         ctx.fillStyle = '#6a2a2a';
         ctx.fillRect(X - 6 + k * 3, Y - 10 - (k % 2) * 4 + wob, 2, 2);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.paradeNight === this.nightNumber && this.dayCycle.isNight && this.dayCycle.time01 < 0.75 && this.terrain.delta) {
+      this.camera.applyTransform(ctx);
+      const v = this.terrain.delta.village;
+      for (let k = 0; k < 7; k++) {
+        const a = this.runClock * 0.25 + (k / 7) * Math.PI * 2;
+        const X = Math.round((v.x + Math.cos(a) * 170) / 2) * 2;
+        const Y = Math.round((v.y + Math.sin(a) * 110) / 2) * 2;
+        const bob = Math.floor(this.runClock * 6 + k) % 2 ? -2 : 0;
+        // the child
+        ctx.fillStyle = '#14100c';
+        ctx.fillRect(X - 4, Y - 20 + bob, 8, 20);
+        ctx.fillStyle = k % 2 ? '#c8402a' : '#3a6aa8';
+        ctx.fillRect(X - 2, Y - 16 + bob, 4, 10);
+        ctx.fillStyle = '#d8a878';
+        ctx.fillRect(X - 2, Y - 24 + bob, 4, 4);
+        // the pole and the five-pointed star lantern, glowing
+        ctx.fillStyle = '#8a6a34';
+        ctx.fillRect(X + 4, Y - 40 + bob, 2, 22);
+        const sy = Y - 46 + bob;
+        ctx.globalAlpha = 0.25;
+        ctx.fillStyle = '#ff8a3a';
+        ctx.fillRect(X - 8, sy - 10, 26, 22);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = k % 3 === 0 ? '#ffd040' : '#ff5a3a';
+        ctx.fillRect(X + 2, sy - 6, 6, 12);
+        ctx.fillRect(X - 2, sy - 2, 14, 4);
+        ctx.fillRect(X, sy + 4, 2, 4);
+        ctx.fillRect(X + 8, sy + 4, 2, 4);
+        ctx.fillStyle = '#fff0c0';
+        ctx.fillRect(X + 4, sy - 2, 2, 4);
       }
       this.camera.restoreTransform(ctx);
     }
