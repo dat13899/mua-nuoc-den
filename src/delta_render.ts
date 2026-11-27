@@ -2,7 +2,7 @@
 // All coordinates are world units with 1 virtual pixel = 2 world units, so everything snaps to even values.
 
 import { DeltaPoi } from './delta_world';
-import { WallProp, WALL_FACADE_H } from './types';
+import type { WallProp } from './types';
 
 const snap = (v: number) => Math.round(v * 0.5) * 2;
 
@@ -53,10 +53,16 @@ export function renderStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, 
   const y = snap(wall.y);
   const w = snap(wall.width);
   const h = snap(wall.height);
-  blitCached(ctx, `h${wall.id}|${x},${y}|${w}x${h}|${night ? 1 : 0}`, x, y, 48, 120, w + 96, h + 168, (g) => {
+  const up = houseFacadeH(wall.houseStyle ?? 0) + 84;
+  blitCached(ctx, `h${wall.id}|${x},${y}|${w}x${h}|${night ? 1 : 0}`, x, y, 48, up, w + 96, h + up + 48, (g) => {
     g.translate(-x, -y);
     drawStiltHouse(g, wall, night);
   });
+}
+
+/** Height of a village house's front (stilts or plinth + walls) in world units */
+export function houseFacadeH(style: number): number {
+  return (HOUSE_STYLES[style] ?? HOUSE_STYLES[0]).stilts ? 124 : 96;
 }
 
 interface HouseStyle {
@@ -96,13 +102,15 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
   const y = snap(wall.y);
   const w = snap(wall.width);
   const h = snap(wall.height);
-  const F = WALL_FACADE_H;
-  const baseY = y + h;
-  const stiltTop = baseY - 12;
-  const wallTop = baseY - F;
-  const id = wall.id;
   const style = wall.houseStyle ?? 0;
   const P = HOUSE_STYLES[style] ?? HOUSE_STYLES[0];
+  // true to scale beside a 52-unit (1.6 m) villager: ~1.1 m stilts, ~2.6 m walls, a 1.9 m door
+  const F = houseFacadeH(style);
+  const stiltH = P.stilts ? 36 : 12;
+  const baseY = y + h;
+  const stiltTop = baseY - stiltH;
+  const wallTop = baseY - F;
+  const id = wall.id;
   const rect = (c: string, rx: number, ry: number, rw: number, rh: number) => {
     ctx.fillStyle = c;
     ctx.fillRect(rx, ry, rw, rh);
@@ -110,16 +118,20 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
 
   // --- Stilts, cross bracing and the dark crawlspace (or a brick / packed-earth plinth)
   if (!P.stilts) {
-    rect(P.plinth[0], x - 2, stiltTop, w + 4, 12);
-    for (let py = stiltTop + 2; py < stiltTop + 12; py += 4)
+    rect(P.plinth[0], x - 2, stiltTop, w + 4, stiltH);
+    for (let py = stiltTop + 2; py < stiltTop + stiltH; py += 4)
       for (let px = x - 2 + (((py - stiltTop) >> 2) & 1) * 4; px < x + w; px += 8) rect(P.plinth[1], px, py, 6, 2);
     rect(P.plinth[2], x - 2, stiltTop, w + 4, 2);
-  } else rect('#1e1710', x + 2, stiltTop, w - 4, 12);
-  for (let sx = x + 4; P.stilts && sx < x + w - 4; sx += 22) {
-    rect('#4e3622', sx, stiltTop, 4, 12);
-    rect('#7a5a3a', sx, stiltTop, 2, 12);
-    if (sx + 22 < x + w - 4) {
-      for (let k = 0; k < 10; k += 2) rect('#3a2818', sx + 4 + k * 2, stiltTop + 2 + k, 2, 2);
+  } else rect('#1e1710', x + 2, stiltTop, w - 4, stiltH);
+  for (let sx = x + 4; P.stilts && sx < x + w - 4; sx += 30) {
+    rect('#4e3622', sx, stiltTop, 6, stiltH);
+    rect('#7a5a3a', sx, stiltTop, 2, stiltH);
+    if (sx + 30 < x + w - 4) {
+      // X bracing between the posts
+      for (let k = 0; k < 24; k += 2) {
+        rect('#3a2818', sx + 6 + k, stiltTop + 4 + k, 2, 2);
+        rect('#3a2818', sx + 6 + k, stiltTop + 28 - k, 2, 2);
+      }
     }
   }
 
@@ -153,32 +165,38 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
   rect('#3b2a1c', x, stiltTop - 4, w, 2);
 
   // --- Door with a faded curtain, ladder down to the yard
-  const doorX = snap(x + w / 2 - 8);
-  rect('#2a1c12', doorX - 2, stiltTop - 28, 20, 28);
+  const DW = 28;
+  const DH = 60;
+  const doorX = snap(x + w / 2 - DW / 2);
+  rect('#2a1c12', doorX - 4, stiltTop - DH - 4, DW + 8, DH + 4);
   const door = DOOR_COLORS[Math.floor(hash(id * 313) * DOOR_COLORS.length)];
-  rect(night ? door[2] : door[0], doorX, stiltTop - 26, 16, 26);
-  rect(night ? door[0] : door[1], doorX, stiltTop - 26, 16, 4);
-  for (let k = 2; k < 16; k += 4) rect(door[2], doorX + k, stiltTop - 22, 2, 22);
+  rect(night ? door[2] : door[0], doorX, stiltTop - DH, DW, DH);
+  rect(night ? door[0] : door[1], doorX, stiltTop - DH, DW, 4);
+  for (let k = 4; k < DW; k += 6) rect(door[2], doorX + k, stiltTop - DH + 6, 2, DH - 6);
+  rect('#e8c040', doorX + DW - 6, stiltTop - DH / 2, 2, 2); // latch
   if (P.stilts) {
-    for (let k = 0; k < 12; k += 4) rect('#6b4c32', doorX + 2, stiltTop + k, 12, 2);
-    rect('#4e3622', doorX, stiltTop, 2, 12);
-    rect('#4e3622', doorX + 14, stiltTop, 2, 12);
+    // a ladder down to the yard
+    rect('#4e3622', doorX + 2, stiltTop, 4, stiltH);
+    rect('#4e3622', doorX + DW - 6, stiltTop, 4, stiltH);
+    for (let k = 4; k < stiltH; k += 8) rect('#8a6440', doorX + 2, stiltTop + k, DW - 4, 2);
   } else {
-    rect('#9a8a72', doorX - 4, stiltTop + 8, 24, 4);
-    rect('#b8a88a', doorX - 4, stiltTop + 8, 24, 2);
+    rect('#9a8a72', doorX - 6, stiltTop + stiltH - 4, DW + 12, 4);
+    rect('#b8a88a', doorX - 6, stiltTop + stiltH - 4, DW + 12, 2);
   }
 
   // --- Windows with propped shutters; warm glow and spill at night
-  for (const wx of [x + 12, x + w - 28]) {
-    if (wx + 16 > doorX - 2 && wx < doorX + 18) continue;
-    rect('#3a2616', wx - 2, wallTop + 10, 20, 14);
-    rect(night ? '#ffd27a' : '#241810', wx, wallTop + 12, 16, 10);
-    if (night) {
-      rect('#ffb44e', wx, wallTop + 18, 16, 4);
-      rect('#e88a34', wx + 7, wallTop + 12, 2, 10);
-    }
-    rect('#6b4a2c', wx - 4, wallTop + 6, 24, 4); // propped shutter
-    rect('#8a6440', wx - 4, wallTop + 6, 24, 2);
+  // two to four windows depending on the width, at a person's eye height
+  const winY = stiltTop - 48;
+  const nWin = w > 250 ? 4 : w > 180 ? 2 : 1;
+  for (let i = 0; i < nWin; i++) {
+    const wx = snap(nWin === 1 ? x + 14 : x + 16 + ((w - 56) * i) / (nWin - 1));
+    if (wx + 24 > doorX - 6 && wx < doorX + DW + 6) continue;
+    rect('#3a2616', wx - 2, winY - 2, 28, 22);
+    rect(night ? '#ffd27a' : '#241810', wx, winY, 24, 18);
+    rect(night ? '#e8a040' : '#3a2a1a', wx + 11, winY, 2, 18); // centre bar
+    if (night) rect('#ffb44e', wx, winY + 12, 24, 6);
+    rect('#6b4a2c', wx - 4, winY - 8, 32, 4); // propped shutter
+    rect('#8a6440', wx - 4, winY - 8, 32, 2);
   }
 
   // --- Clay water jar (lu) and a basket by the stilts

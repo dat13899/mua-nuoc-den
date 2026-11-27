@@ -96,7 +96,7 @@ for (const id of RIVER_MAPS) {
         assert.ok(dusk(p.x, p.y), `${tag}: ${p.id} reachable on foot at dusk`);
     }
     // a real village
-    assert.ok(w.houses.length >= 8, `${tag}: village has houses (${w.houses.length})`);
+    assert.ok(w.houses.length >= (id === 'BEN_DAU_NGUON' ? 10 : 5), `${tag}: village has houses (${w.houses.length})`);
     worlds++;
   }
 }

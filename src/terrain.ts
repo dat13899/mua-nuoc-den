@@ -7,7 +7,7 @@ import { generateChapter } from './delta_gen';
 /** Size of the generated river world (twice the old arenas on each side) */
 export const RIVER_WORLD_W = 4800;
 export const RIVER_WORLD_H = 3600;
-import { renderStiltHouse, renderPalm, renderMangrove, renderBanana, renderBush } from './delta_render';
+import { renderStiltHouse, houseFacadeH, renderPalm, renderMangrove, renderBanana, renderBush } from './delta_render';
 import {
   WALL_FACADE_H,
   WallProp,
@@ -1854,7 +1854,7 @@ export class TerrainManager {
 
     if (wall.isStiltHouse) {
       ctx.save();
-      if (fadeFor && fadeFor.x > wx - 12 && fadeFor.x < wx + ww + 12 && fadeFor.y < wy + wh && fadeFor.y > wy - WALL_FACADE_H - 30) ctx.globalAlpha = 0.42;
+      if (fadeFor && fadeFor.x > wx - 12 && fadeFor.x < wx + ww + 12 && fadeFor.y < wy + wh && fadeFor.y > wy - houseFacadeH(wall.houseStyle ?? 0) - 30) ctx.globalAlpha = 0.42;
       renderStiltHouse(ctx, wall, this.isNight);
       ctx.restore();
       return;

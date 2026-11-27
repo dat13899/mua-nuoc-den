@@ -359,7 +359,8 @@ export class DeltaWorld {
       return 0;
     };
     const sizeFor = (style: number) =>
-      style === 3 ? { w: 100 + rnd() * 30, h: 60 + rnd() * 10 } : style === 1 ? { w: 170 + rnd() * 50, h: 84 + rnd() * 14 } : { w: 140 + rnd() * 50, h: 74 + rnd() * 16 };
+      // footprints to scale (1 m is about 32 units): a hut ~5 m wide, houses 6-9 m
+      style === 3 ? { w: 150 + rnd() * 30, h: 92 + rnd() * 14 } : style === 1 ? { w: 240 + rnd() * 60, h: 120 + rnd() * 20 } : { w: 200 + rnd() * 60, h: 108 + rnd() * 20 };
     this.houses = L.houses.map((h) => ({ ...h, style: pickStyle() }));
     const segDist = (px: number, py: number, s: Seg) => {
       const dx = s.x1 - s.x0;
@@ -370,10 +371,10 @@ export class DeltaWorld {
     const fits = (x: number, y: number, w: number, h: number) => {
       if (x < 140 || y < 280 || x + w > this.worldW - 140 || y + h > this.worldH - 140) return false;
       // dry at the highest tide, house and front yard
-      for (let i = 0; i <= 3; i++) for (let j = 0; j <= 3; j++) if (this.rawElevation(x + (w * i) / 3, y + ((h + 30) * j) / 3) < 0.53) return false;
+      for (let i = 0; i <= 3; i++) for (let j = 0; j <= 3; j++) if (this.rawElevation(x + (w * i) / 3, y + ((h + 30) * j) / 3) < 0.505) return false;
       const cx = x + w / 2;
       const cy = y + h / 2;
-      if (Math.hypot(cx - L.village.x, cy - L.village.y) < 170) return false; // keep the square open
+      if (Math.hypot(cx - L.village.x, cy - L.village.y) < Math.min(170, L.village.r * 0.3)) return false; // keep the square open
       for (const o of this.houses) if (x < o.x + o.w + 44 && x + w + 44 > o.x && y < o.y + o.h + 60 && y + h + 110 > o.y) return false;
       for (const b of L.boardwalks) if (x < b.x + b.w + 40 && x + w + 40 > b.x && y < b.y + b.h + 40 && y + h + 40 > b.y) return false;
       for (const p of this.pois) if (p.x > x - 70 && p.x < x + w + 70 && p.y > y - 70 && p.y < y + h + 70) return false;
@@ -387,13 +388,13 @@ export class DeltaWorld {
     const reach = L.village.r * 2.4;
     const target = L.houses.length ? 8 + Math.floor(rnd() * 5) : 14 + Math.floor(rnd() * 7);
     let added = 0;
-    for (let attempt = 0; attempt < 1600 && added < target; attempt++) {
+    for (let attempt = 0; attempt < 3200 && added < target; attempt++) {
       // every third try: a house round the village square rather than along a road
       if (attempt % 3 === 2) {
         const style = pickStyle();
         const { w, h } = sizeFor(style);
         const a = rnd() * Math.PI * 2;
-        const d = L.village.r * (0.45 + rnd() * 0.45);
+        const d = L.village.r * (0.32 + rnd() * 0.55);
         const x = Math.round((L.village.x + Math.cos(a) * d - w / 2) / 2) * 2;
         const y = Math.round((L.village.y + Math.sin(a) * d * 0.8 - h / 2) / 2) * 2;
         const W2 = Math.round(w / 2) * 2;
