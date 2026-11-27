@@ -4513,6 +4513,16 @@ ${this.runSummary()}`,
           this.particles.spawnFloatingText('Vướng lưới!', t.x, t.y - 40, '#e8d07a', 11);
           break;
         }
+      } else if (t.kind === 'LON') {
+        // tin cans on a cord: a drowned brushing it at night sets them jangling
+        if (!this.dayCycle.isNight || t.timer > 0) continue;
+        const z = this.zombieGrid.queryInto(t.x, t.y, 50, this.scratchTrap).find((q) => !q.isDead && q.emergeTimer <= 0 && Math.abs(q.y - t.y) < 24);
+        if (!z) continue;
+        t.timer = 20;
+        if (z.type !== ZombieType.BOSS) z.applyStun(0.8);
+        this.packWarn.push({ x: t.x, y: t.y, t: 4 });
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Lon khua leng keng!', t.x, t.y - 40, '#e8e0c0', 11);
       } else if (t.kind === 'HO_PHAP') {
         // once a night, the first drowned to come near the guardian is struck down
         if (!this.dayCycle.isNight || t.timer > 0) continue;

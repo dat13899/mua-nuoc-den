@@ -10,8 +10,8 @@ export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
 export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
 
-export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'TUONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY' | 'DEN_TROI' | 'MUOI' | 'LUOI_SONG' | 'HO_PHAP' | 'CHUONG_GIO';
-export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG', 'TUONG', 'CHOI', 'MEO', 'HO', 'LUA', 'PHAO', 'SUNG_BAY', 'DEN_TROI', 'MUOI', 'LUOI_SONG', 'HO_PHAP', 'CHUONG_GIO'];
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'TUONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY' | 'DEN_TROI' | 'MUOI' | 'LUOI_SONG' | 'HO_PHAP' | 'CHUONG_GIO' | 'LON';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG', 'TUONG', 'CHOI', 'MEO', 'HO', 'LUA', 'PHAO', 'SUNG_BAY', 'DEN_TROI', 'MUOI', 'LUOI_SONG', 'HO_PHAP', 'CHUONG_GIO', 'LON'];
 
 export interface Blueprint {
   name: string;
@@ -22,6 +22,7 @@ export interface Blueprint {
 }
 
 export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
+  LON: { name: 'Dây lon báo động', cost: { TRE: 1, SAT: 1 }, hint: 'Căng dây cột lon thiếc: đêm Người Chìm vướng phải là khua leng keng, chỉ hướng tụi nó, con vướng dây đứng khựng một chút', wet: false },
   CHUONG_GIO: { name: 'Chuông gió', cost: { TRE: 1, SAT: 1 }, hint: 'Treo chuông gió bằng ống tre, vỏ ốc: leng keng nghe yên lòng, quanh đó nỗi sợ lên chậm một nửa', wet: false },
   LUOI_SONG: { name: 'Lưới giăng sông', cost: { TRE: 2 }, hint: 'Giăng dưới nước: sáng nào cũng có cá vô bếp; Người Chìm lội ngang là vướng lưới', wet: true },
   HO_PHAP: { name: 'Tượng Hộ Pháp', cost: { TRE: 4, SAT: 4 }, hint: 'Tượng đá giữ cổng làng: mỗi đêm giáng một đòn trời giáng vô con Người Chìm đầu tiên lại gần', wet: false },
@@ -63,7 +64,7 @@ export interface ResNode {
 
 export interface Trap {
   id: number;
-  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY' | 'DEN_TROI' | 'MUOI' | 'LUOI_SONG' | 'HO_PHAP' | 'CHUONG_GIO';
+  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY' | 'DEN_TROI' | 'MUOI' | 'LUOI_SONG' | 'HO_PHAP' | 'CHUONG_GIO' | 'LON';
   x: number;
   y: number;
   /** Spikes: seconds of stabbing left. Net: drops left. Jar: seconds until it crumbles. */
@@ -355,6 +356,20 @@ export class Village {
         r('#e2cf96', -4 + sh, -48, 8, 2);
         r('#060606', -12, -54, 24, 4);
         r('#d8a050', -12, -54, Math.round((24 * t.life) / t.maxLife / 2) * 2, 4);
+        break;
+      }
+      case 'LON': {
+        // two stakes with a cord strung between them, hung with old tin cans that jangle when touched
+        const jig = t.timer > 18 ? Math.round(Math.sin(time * 40) * 2) : 0;
+        r('#5a3a1e', -30, -22, 3, 22);
+        r('#5a3a1e', 27, -22, 3, 22);
+        r('#c8b890', -28, -18, 56, 1);
+        for (let k = 0; k < 5; k++) {
+          const sw = Math.round(Math.sin(time * 2 + k) * 1) + jig;
+          r('#3a2a14', -22 + k * 11 + sw, -17, 1, 4);
+          r(k % 2 ? '#a8a8a0' : '#c87a4a', -24 + k * 11 + sw, -13, 6, 7);
+          r('#e8e8e0', -24 + k * 11 + sw, -13, 2, 7);
+        }
         break;
       }
       case 'CHUONG_GIO': {
