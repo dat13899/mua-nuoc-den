@@ -45,7 +45,7 @@ export function paddyAt(paddies: Paddy[], x: number, y: number): Paddy | null {
   return null;
 }
 
-export function renderPaddy(ctx: CanvasRenderingContext2D, p: Paddy, time: number, wind: number, night: boolean) {
+export function renderPaddy(ctx: CanvasRenderingContext2D, p: Paddy, time: number, wind: number, night: boolean, ripe = false) {
   const r = (c: string, x: number, y: number, w: number, h: number) => {
     ctx.fillStyle = c;
     ctx.fillRect(x, y, w, h);
@@ -72,8 +72,9 @@ export function renderPaddy(ctx: CanvasRenderingContext2D, p: Paddy, time: numbe
     }
   }
   // Rice transplanted in straight rows: three-stalk clumps that lean with the wind in a travelling wave
-  const stem = night ? '#1c361c' : '#3a742a';
-  const stem2 = night ? '#22401f' : '#4e8a34';
+  // lúa chín: the stems turn straw-gold and every head hangs heavy
+  const stem = night ? (ripe ? '#3a3418' : '#1c361c') : ripe ? '#a88a2a' : '#3a742a';
+  const stem2 = night ? (ripe ? '#44401e' : '#22401f') : ripe ? '#c8a838' : '#4e8a34';
   for (let row = 10; row < p.h - 6; row += 8) {
     for (let col = 6; col < p.w - 6; col += 8) {
       const x = p.x + col;
@@ -92,11 +93,11 @@ export function renderPaddy(ctx: CanvasRenderingContext2D, p: Paddy, time: numbe
       r(stem2, x, y - tall + 2, 2, tall - 2);
       r(stem, x + 2, y - tall + 4, 2, tall - 4);
       if (!p.harvested) {
-        const tip = night ? '#2e4e24' : k > 0.5 ? '#a8d060' : '#78b448';
+        const tip = night ? (ripe ? '#5a5428' : '#2e4e24') : ripe ? (k > 0.5 ? '#f0d860' : '#e0c050') : k > 0.5 ? '#a8d060' : '#78b448';
         r(tip, x - 2 + lean * 2, y - tall + 2, 2, 2);
         r(tip, x + lean * 2, y - tall, 2, 2);
         r(tip, x + 2 + lean * 2, y - tall + 2, 2, 2);
-        if (k > 0.82) r(night ? '#5a5a2a' : '#e8d070', x + lean * 2, y - tall - 2, 2, 2); // ripening heads
+        if (ripe || k > 0.82) r(night ? '#5a5a2a' : ripe ? '#f8e888' : '#e8d070', x + lean * 2, y - tall - 2, 2, 2); // ripening heads
       }
     }
   }

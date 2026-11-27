@@ -3486,10 +3486,11 @@ export class Game {
     const pd = !this.dayCycle.isNight ? paddyAt(this.paddies, p.x, p.y) : null;
     if (pd && !pd.burnt && !pd.harvested) {
       pd.harvested = true;
-      p.cash += 10;
-      this.pantry.GAO += 2;
+      const ripe = this.nightNumber >= 2;
+      p.cash += ripe ? 30 : 10;
+      this.pantry.GAO += ripe ? 6 : 2;
       this.sound.playPickup();
-      this.particles.spawnFloatingText('Gặt một ô lúa: +$10, 2 lon gạo đem về bếp', p.x, p.y - 50, '#e8d07a', 12);
+      this.particles.spawnFloatingText(ripe ? 'Lúa chín vàng, gặt được mùa: +$30, 6 lon gạo' : 'Gặt một ô lúa: +$10, 2 lon gạo đem về bếp', p.x, p.y - 50, '#e8d07a', 12);
       this.bumpRequest('HARVEST');
       return true;
     }
@@ -4543,7 +4544,7 @@ export class Game {
     if (this.pen) renderPen(ctx, this.pen, this.dayCycle.isNight);
     this.wildlife.renderPrints(ctx);
     for (const pd of this.paddies) {
-      if (this.camera.isVisible(pd.x + pd.w / 2, pd.y + pd.h / 2, Math.max(pd.w, pd.h))) renderPaddy(ctx, pd, this.runClock, this.weather.wind, this.dayCycle.isNight);
+      if (this.camera.isVisible(pd.x + pd.w / 2, pd.y + pd.h / 2, Math.max(pd.w, pd.h))) renderPaddy(ctx, pd, this.runClock, this.weather.wind, this.dayCycle.isNight, this.nightNumber >= 2);
     }
     this.wildlife.renderHyacinths(ctx, this.runClock, this.camera.x, this.camera.y, this.camera.virtualWidth / this.camera.getVirtualScale() / 2, this.camera.virtualHeight / this.camera.getVirtualScale() / 2);
     if (this.tallGrass) {
