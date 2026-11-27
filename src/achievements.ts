@@ -1,6 +1,10 @@
 import { AchievementDef } from './types';
 
 export const ACHIEVEMENTS: AchievementDef[] = [
+  { id: 'ENDLESS_5', name: 'Năm Đêm Không Ngủ', icon: '🌙', description: 'Sinh tồn vô tận: sống qua 5 đêm.', rewardShards: 20 },
+  { id: 'ENDLESS_10', name: 'Mười Đêm Giữ Làng', icon: '🏮', description: 'Sinh tồn vô tận: sống qua 10 đêm, kể cả Đêm Hội Ma.', rewardShards: 45 },
+  { id: 'ENDLESS_20', name: 'Người Của Con Nước', icon: '🌊', description: 'Sinh tồn vô tận: sống qua 20 đêm.', rewardShards: 90 },
+  { id: 'ENDLESS_30', name: 'Bất Tử Bến Đầu Nguồn', icon: '👑', description: 'Sinh tồn vô tận: sống qua 30 đêm.', rewardShards: 160 },
   {
     id: 'FIRST_BLOOD',
     name: 'Phát Súng Đầu Tiên',

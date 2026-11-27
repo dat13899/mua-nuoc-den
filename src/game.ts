@@ -943,6 +943,7 @@ export class Game {
         this.particles.spawnFloatingText('Bà Tư băng bó vết thương cho bạn', this.player.x, this.player.y - 40, '#9fe8a8', 13);
       }
       if (this.endless) {
+        for (const m of [5, 10, 20, 30]) if (this.nightNumber >= m) this.tryUnlockAchievement(`ENDLESS_${m}`);
         this.gainXp((50 + this.nightNumber * 15) * (1 + this.meta.data.upgrades.xpRank * 0.1));
         if (this.nightNumber > this.meta.data.endlessBest) {
           this.meta.data.endlessBest = this.nightNumber;
