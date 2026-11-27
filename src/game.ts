@@ -233,6 +233,10 @@ export class Game {
   private crocTeethGiven = false;
   /** Thuyền ma: a ghost junk drifting down the river on some nights */
   private ghostBoat: GhostBoat | null = null;
+  /** Đình làng: the communal house, built up level by level for lasting boons */
+  private dinh: { x: number; y: number } | null = null;
+  private dinhLv = 0;
+  private dinhSaveNight = -1;
   /** Thử thách đêm: one dare per night, paid at dawn if kept */
   private dare: { kind: 'MELEE' | 'NO_TAKEN' | 'DRY' | 'KILLS'; goal: number; n: number; failed: boolean } | null = null;
   /** Ông thầy bói: sits by the square by day; what he foretold for the coming night is kept to */
@@ -784,6 +788,11 @@ export class Game {
       if (this.nightNumber === this.festivalNight) this.startFestival(this.festivalKind);
       this.councilPending = 2;
       this.settleDare();
+      if (this.dinhLv >= 2) this.pantry.GAO += 2;
+      if (this.dinhLv >= 4) {
+        this.village.res.SAT += 1;
+        this.village.res.TRE += 1;
+      }
       this.writeDiary();
       const hives = this.village.traps.filter((t) => t.kind === 'TO_ONG').length;
       if (hives) {
@@ -919,6 +928,11 @@ export class Game {
   private tryDeltaInteract(): boolean {
     const delta = this.terrain.delta;
     if (!delta) return false;
+    const dn = this.dinh;
+    if (dn && !this.dayCycle.isNight && Math.hypot(dn.x - this.player.x, dn.y + 10 - this.player.y) < 90) {
+      this.upgradeDinh();
+      return true;
+    }
     const tl = this.teller;
     if (tl && !this.dayCycle.isNight && Math.hypot(tl.x - this.player.x, tl.y - this.player.y) < 60) {
       this.consultTeller();
@@ -1230,6 +1244,9 @@ export class Game {
     this.crocs = [];
     this.crocTeethGiven = false;
     this.ghostBoat = null;
+    this.dinh = null;
+    this.dinhLv = 0;
+    this.dinhSaveNight = -1;
     this.dare = null;
     this.teller = null;
     this.tellerDay = -1;
@@ -1388,6 +1405,13 @@ export class Game {
         if (Math.hypot(cx - delta.village.x, cy - delta.village.y) < 900) continue;
         if (this.crocs.some((c) => Math.hypot(c.x - cx, c.y - cy) < 900)) continue;
         this.crocs.push(new Croc(cx, cy));
+      }
+      for (let k = 0; k < 80 && !this.dinh; k++) {
+        const a = k * 0.62 + 1.2;
+        const dx = delta.village.x + Math.cos(a) * (240 + k * 5);
+        const dy = delta.village.y + Math.sin(a) * (170 + k * 4);
+        if (delta.depthAt(dx, dy) > 0 || delta.depthAt(dx - 80, dy) > 0 || delta.depthAt(dx + 80, dy) > 0 || delta.inHouse(dx, dy, 110) || delta.inHouse(dx, dy - 60, 110)) continue;
+        this.dinh = { x: dx, y: dy };
       }
       for (let k = 0; k < 40 && !this.teller; k++) {
         const a = k * 0.8;
@@ -2036,6 +2060,16 @@ export class Game {
     if (this.talisman) {
       this.updateTalisman(dt);
       return;
+    }
+    if (this.player.isDead && this.terrain.delta && this.dinhLv >= 5 && this.dinhSaveNight !== this.nightNumber) {
+      this.dinhSaveNight = this.nightNumber;
+      const p = this.player;
+      p.isDead = false;
+      p.health = Math.round(p.maxHealth * 0.5);
+      p.ghostT = 2.5;
+      this.addShake(6, 0.5);
+      this.sound.playBell();
+      this.ui.showEventBanner('🏮 Thành hoàng làng phù hộ: bạn gượng đứng dậy được. Đêm nay chỉ một lần thôi.', 4500);
     }
     if (this.player.isDead && this.terrain.delta && this.scars < 2) {
       if (this.ferryT <= 0) {
@@ -5677,7 +5711,7 @@ export class Game {
       // A held or tangled drowned can't dodge the blade
       const helpless = z.stunTimer > 0 || z.trapSlow > 0 || [...this.nomHeld.values()].includes(z);
       const op = p.operator.id;
-      const helplessMult = (1 + this.meta.data.upgrades.meleeRank * 0.06) * (!helpless ? 1 : id === 'LIEM' ? 3 : id === 'DAO_RUA' ? 2 : 1.5);
+      const helplessMult = (1 + this.meta.data.upgrades.meleeRank * 0.06 + (this.dinhLv >= 3 ? 0.2 : 0)) * (!helpless ? 1 : id === 'LIEM' ? 3 : id === 'DAO_RUA' ? 2 : 1.5);
       z.takeDamage(
         Math.round(m.dmg * (1 + lv * 0.15) * helplessMult * (finisher ? 2 : 1) * (op === 'PHANTOM' ? 1.5 : 1) * (z.folk?.id === 'CHAN_TINH' ? 2 : 1) * (this.character ? 1 + this.character.attrs.MANH * 0.1 : 1)),
         Math.atan2(dy, dx),
@@ -6141,6 +6175,105 @@ export class Game {
     this.gainXp(60 + this.nightNumber * 10);
     this.sound.playAchievement();
     this.ui.showEventBanner(`🏅 Giữ trọn thử thách đêm qua! Tụi nhỏ trong xóm góp lại: $${cash}, 2 tre, 1 sắt.`, 4500);
+  }
+
+  /** The communal house, level by level: drum, granary, martial hall, forge, guardian spirit */
+  private static readonly DINH_LEVELS: { name: string; desc: string; cost: { TRE?: number; DAU?: number; SAT?: number }; cash: number }[] = [
+    { name: 'Trống đình', desc: 'Súng mạnh thêm 8% (tiếng trống giục lòng)', cost: { TRE: 3 }, cash: 30 },
+    { name: 'Kho thóc', desc: 'Mỗi sáng thêm 2 gạo vô bếp', cost: { TRE: 4, DAU: 1 }, cash: 60 },
+    { name: 'Võ đường', desc: 'Cận chiến mạnh thêm 20%', cost: { TRE: 5, SAT: 2 }, cash: 90 },
+    { name: 'Lò rèn', desc: 'Mỗi sáng thêm 1 sắt, 1 tre', cost: { TRE: 6, SAT: 3 }, cash: 130 },
+    { name: 'Thành hoàng phù hộ', desc: 'Mỗi đêm một lần, gục xuống thì gượng dậy được nửa máu', cost: { TRE: 8, SAT: 4, DAU: 2 }, cash: 200 },
+  ];
+
+  private upgradeDinh() {
+    const p = this.player;
+    const next = Game.DINH_LEVELS[this.dinhLv];
+    if (!next) {
+      this.particles.spawnFloatingText('Đình làng đã đủ năm gian, khang trang lắm rồi', p.x, p.y - 60, '#e8dcc0', 11);
+      return;
+    }
+    const res = this.village.res;
+    const lack = (['TRE', 'DAU', 'SAT'] as const).filter((k) => res[k] < (next.cost[k] ?? 0));
+    if (lack.length || p.cash < next.cash) {
+      const need = [next.cost.TRE ? `${next.cost.TRE} tre` : '', next.cost.DAU ? `${next.cost.DAU} dầu` : '', next.cost.SAT ? `${next.cost.SAT} sắt` : '', `$${next.cash}`].filter(Boolean).join(', ');
+      this.particles.spawnFloatingText(`${next.name} cần ${need}`, p.x, p.y - 60, '#f87171', 11);
+      return;
+    }
+    for (const k of ['TRE', 'DAU', 'SAT'] as const) res[k] -= next.cost[k] ?? 0;
+    p.cash -= next.cash;
+    this.dinhLv++;
+    if (this.dinhLv === 1) p.modifiers.damageMult += 0.08;
+    this.sound.playAchievement();
+    this.ui.showEventBanner(`🏯 Đình làng dựng thêm gian: ${next.name}. ${next.desc}.`, 5000);
+  }
+
+  private dinhPrompt(): string {
+    const next = Game.DINH_LEVELS[this.dinhLv];
+    if (!next) return 'ĐÌNH LÀNG (đủ 5 gian)';
+    const need = [next.cost.TRE ? `${next.cost.TRE} tre` : '', next.cost.DAU ? `${next.cost.DAU} dầu` : '', next.cost.SAT ? `${next.cost.SAT} sắt` : '', `$${next.cash}`].filter(Boolean).join(' ');
+    return `DỰNG ${next.name.toUpperCase()} (${need})`;
+  }
+
+  /** The đình: a tiled roof with upturned corners and a dragon ridge, red columns; it grows with each level */
+  private drawDinh(ctx: CanvasRenderingContext2D, x: number, y: number) {
+    const X = Math.round(x / 2) * 2;
+    const Y = Math.round(y / 2) * 2;
+    const lv = this.dinhLv;
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(X + rx, Y + ry, w, h);
+    };
+    const W = 120 + lv * 16;
+    r('rgba(10, 8, 6, 0.4)', -W / 2 - 6, -4, W + 12, 10);
+    // stone plinth and steps
+    r('#6a6258', -W / 2, -14, W, 14);
+    r('#8a8274', -W / 2, -14, W, 4);
+    r('#7a7266', -16, -6, 32, 6);
+    if (lv === 0) {
+      // only the cleared ground and a few posts waiting
+      for (let k = 0; k < 4; k++) r('#6a4424', -W / 2 + 10 + k * ((W - 24) / 3), -40, 6, 26);
+      r('#c8b890', -20, -26, 40, 8);
+      return;
+    }
+    // red columns and the dark hall inside
+    const H = 54 + lv * 4;
+    r('#2a1810', -W / 2 + 8, -14 - H, W - 16, H);
+    for (let k = 0; k <= lv + 2; k++) {
+      const cx = -W / 2 + 10 + Math.round(k * ((W - 26) / (lv + 2)));
+      r('#8a2a1e', cx, -14 - H, 6, H);
+      r('#b8402e', cx, -14 - H, 2, H);
+    }
+    // a gilded sign board
+    r('#2a1408', -24, -14 - H + 8, 48, 12);
+    r('#e8c050', -22, -14 - H + 10, 44, 8);
+    r('#8a2a1e', -18, -14 - H + 12, 36, 4);
+    // the roof: two tiers at level 3+, upturned corners, a ridge with a pearl and dragons
+    const roofY = -14 - H;
+    const tiers = lv >= 3 ? 2 : 1;
+    for (let t = 0; t < tiers; t++) {
+      const rw = W + 24 - t * 30;
+      const ry = roofY - 18 - t * 26;
+      for (let k = 0; k < 9; k++) {
+        r(k % 2 ? '#7a3a28' : '#8a4632', -rw / 2 + k * 2, ry + k * 2, rw - k * 4, 2);
+      }
+      r('#5a2a1a', -rw / 2 - 6, ry - 4, 10, 6);
+      r('#5a2a1a', rw / 2 - 4, ry - 4, 10, 6);
+      r('#5a2a1a', -rw / 2 + 2, ry, rw - 4, 2);
+    }
+    const ridge = roofY - 18 - (tiers - 1) * 26 - 6;
+    r('#4a3a2a', -W / 2 + 20, ridge, W - 40, 6);
+    if (lv >= 5) {
+      r('#e8e0c8', -4, ridge - 10, 8, 8);
+      for (const sx of [-1, 1]) {
+        for (let k = 0; k < 5; k++) r('#3a7a5a', sx * (10 + k * 5) - 2, ridge - 4 - (k % 2) * 3, 5, 4);
+      }
+    }
+    // lanterns
+    for (const lx of [-W / 2 + 14, W / 2 - 20]) {
+      r('#c8281e', lx, roofY + 6, 6, 8);
+      r('#ffd070', lx + 2, roofY + 8, 2, 4);
+    }
   }
 
   private nearBanana(): boolean {
@@ -8304,6 +8437,9 @@ export class Game {
       } else if (!promptPoi && !this.hasSkiff && this.raftT <= 0 && this.nearBanana()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'KẾT BÈ CHUỐI (1 tre)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.dinh && !this.dayCycle.isNight && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
+        const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 150);
+        this.promptScreen = { label: this.dinhPrompt(), x: s.x, y: s.y };
       } else if (!promptPoi && this.teller && !this.dayCycle.isNight && Math.hypot(this.teller.x - this.player.x, this.teller.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.teller.x, this.teller.y - 60);
         this.promptScreen = { label: this.tellerDay === this.nightNumber ? 'ĐÃ XEM QUẺ' : 'XEM QUẺ ($20)', x: s.x, y: s.y };
@@ -8336,6 +8472,7 @@ export class Game {
     if (!this.dayCycle.isNight) for (const k of this.kids) if (this.camera.isVisible(k.x, k.y, 30)) this.depthQueue.push(k.y, 34, k);
     if (this.lostKid && this.camera.isVisible(this.lostKid.x, this.lostKid.y, 30)) this.depthQueue.push(this.lostKid.y, 35, this.lostKid);
     for (const c of this.crocs) if (this.camera.isVisible(c.x, c.y, 90)) this.depthQueue.push(c.y, 37, c);
+    if (this.dinh && this.camera.isVisible(this.dinh.x, this.dinh.y - 60, 220)) this.depthQueue.push(this.dinh.y, 39, this.dinh);
     if (this.teller && !this.dayCycle.isNight && this.camera.isVisible(this.teller.x, this.teller.y, 60)) this.depthQueue.push(this.teller.y, 38, this.teller);
     if (this.hasBuffalo && this.camera.isVisible(this.buffalo.x, this.buffalo.y, 90)) this.depthQueue.push(this.buffalo.riding ? this.player.y - 1 : this.buffalo.y, 36, this.buffalo);
     if (this.hoMay && !this.hoMay.dead && this.camera.isVisible(this.hoMay.x, this.hoMay.y, 300)) this.depthQueue.push(this.hoMay.y, 33, this.hoMay);
@@ -8414,6 +8551,11 @@ export class Game {
         case 34: {
           const k = item.ref as { x: number; y: number; seed: number };
           this.drawKid(ctx, k.x, k.y, this.runClock + k.seed, false);
+          break;
+        }
+        case 39: {
+          const d = item.ref as { x: number; y: number };
+          this.drawDinh(ctx, d.x, d.y);
           break;
         }
         case 38: {
