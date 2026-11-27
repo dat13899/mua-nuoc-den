@@ -165,6 +165,10 @@ export class Game {
   private bayonetHit = new Set<number>();
   /** Which drowned each sprung nơm is holding */
   private nomHeld = new Map<number, Zombie>();
+  /** Dao rựa: a silent melee sweep on the right mouse button (river maps) */
+  private macheteCd = 0;
+  private macheteT = 0;
+  private macheteAng = 0;
   /** A rainbow after a daytime storm breaks: seconds left, and whether the last frame was stormy */
   private rainbowT = 0;
   /** Vịt chạy đồng: a flock to herd into the pen by dusk */
@@ -1791,6 +1795,11 @@ export class Game {
       if (this.village.buildMode) this.village.buildMode = false;
       else this.tryThrowGrenade();
     }
+    if (this.input.consumeRightClick()) {
+      if (this.village.buildMode) this.village.buildMode = false;
+      else if (this.terrain.delta) this.swingMachete();
+      else this.tryThrowGrenade();
+    }
     if (this.input.consumeMine()) this.tryPlaceLandmine();
     if (this.input.consumeTurret()) this.tryDeployTurret();
     if (this.input.consumeInteract()) this.tryContextInteract();
@@ -3242,6 +3251,36 @@ export class Game {
     this.ui.showEventBanner('🔔 Boong... tiếng chuông miếu ngân dài. Người Chìm đứng sững, rồi lũ lượt kéo về phía miếu.', 4200);
   }
 
+  private swingMachete() {
+    const p = this.player;
+    if (this.macheteCd > 0 || p.isDead) return;
+    this.macheteCd = 0.45;
+    this.macheteT = 0.18;
+    this.macheteAng = p.aimAngle;
+    let hits = 0;
+    for (const z of this.zombieGrid.queryInto(p.x, p.y, 90, this.scratchTrap)) {
+      if (z.isDead || z.emergeTimer > 0) continue;
+      const dx = z.x - p.x;
+      const dy = z.y - p.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 58 + z.radius * 0.5) continue;
+      let da = Math.atan2(dy, dx) - p.aimAngle;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      if (Math.abs(da) > 1.0) continue;
+      // A held or tangled drowned can't dodge the blade
+      const helpless = z.stunTimer > 0 || z.trapSlow > 0 || [...this.nomHeld.values()].includes(z);
+      z.takeDamage(helpless ? 90 : 45, Math.atan2(dy, dx), 140);
+      hits++;
+      if (z.isDead) this.onZombieKilled(z);
+      else this.particles.spawnBloodSpurt(z.x, z.y - 10, Math.atan2(dy, dx), 5, false);
+    }
+    // A blade swing is quiet: no noiseT, nests sleep on
+    if (hits) {
+      this.sound.playZombieHit();
+      this.addShake(2, 0.06);
+    } else this.sound.playWhisper();
+  }
+
   private throwHook() {
     if (!this.terrain.delta || this.hook || this.player.isDead) return;
     if (this.hookCd > 0) {
@@ -3259,6 +3298,8 @@ export class Game {
 
   private updateHook(dt: number) {
     this.hookCd = Math.max(0, this.hookCd - dt);
+    this.macheteCd = Math.max(0, this.macheteCd - dt);
+    this.macheteT = Math.max(0, this.macheteT - dt);
     this.bellT = Math.max(0, this.bellT - dt);
     const h = this.hook;
     if (!h) return;
@@ -3842,6 +3883,20 @@ export class Game {
           ctx.fillRect(fx - 8 + j, y, 18, 4);
         }
       }
+    }
+    if (this.macheteT > 0) {
+      // A bright crescent sweeping across the aim, fading as it finishes
+      const p = this.player;
+      const k = 1 - this.macheteT / 0.18;
+      ctx.globalAlpha = 0.85 * (1 - k * 0.6);
+      for (let i = 0; i <= 10; i++) {
+        const a = this.macheteAng - 1 + (2 * i * Math.min(1, k * 1.6)) / 10;
+        for (let rr = 40; rr <= 54; rr += 4) {
+          ctx.fillStyle = rr === 54 ? '#ffffff' : '#c8d4dc';
+          ctx.fillRect(Math.round((p.x + Math.cos(a) * rr) / 2) * 2, Math.round((p.y - 18 + Math.sin(a) * rr * 0.8) / 2) * 2, 2, 2);
+        }
+      }
+      ctx.globalAlpha = 1;
     }
     // Fear hallucinations
     for (const g of this.ghosts) {
@@ -5753,7 +5808,7 @@ export class Game {
       });
       o.text(v.charms.map((c) => CHARMS[c].name).join(' · '), 14 + v.charms.length * px * 9 + 6, cy + px * 3, '#f0e0b0', 6, 1, 'left');
     }
-    o.text(v.buildMode ? '' : 'C: dựng · X: uống dừa · Z: lao móc', 14 + slotW * 2, y0 - px * 7, '#e8dcc0', 6.5);
+    o.text(v.buildMode ? '' : 'C: dựng · X: uống dừa · Z: lao móc · chuột phải: dao rựa', 14 + slotW * 2, y0 - px * 7, '#e8dcc0', 6.5);
     if (!v.buildMode) return;
 
     // Build bar: one slot per blueprint, mini sprite, key number, cost

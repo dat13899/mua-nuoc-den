@@ -14,6 +14,8 @@ export class InputManager {
   private mineRequested: boolean = false;
   private turretRequested: boolean = false;
   private grenadeRequested: boolean = false;
+  /** Right mouse button: the machete on river maps, a grenade elsewhere (Game decides) */
+  private rightClickRequested: boolean = false;
   private interactRequested: boolean = false;
   private executeRequested: boolean = false;
   private shopToggleRequested: boolean = false;
@@ -101,7 +103,7 @@ export class InputManager {
         this.clickRequested = true;
         this.canvas.focus({ preventScroll: true });
       } else if (e.button === 2) {
-        this.grenadeRequested = true;
+        this.rightClickRequested = true;
         this.canvas.focus({ preventScroll: true });
       }
     });
@@ -145,6 +147,7 @@ export class InputManager {
     this.mineRequested = false;
     this.turretRequested = false;
     this.grenadeRequested = false;
+    this.rightClickRequested = false;
     this.interactRequested = false;
     this.shopToggleRequested = false;
     this.pauseToggleRequested = false;
@@ -238,6 +241,12 @@ export class InputManager {
     const val = this.turretRequested;
     this.turretRequested = false;
     return val;
+  }
+
+  consumeRightClick(): boolean {
+    const v = this.rightClickRequested;
+    this.rightClickRequested = false;
+    return v;
   }
 
   consumeGrenade(): boolean {
