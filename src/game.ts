@@ -10616,6 +10616,27 @@ export class Game {
     const v = this.village;
     const H = this.viewHeight;
     this.renderMiniMap(o);
+    // dusk: bats pour out across the sky, flitting and dipping, before the night falls
+    const tt = this.dayCycle.time01;
+    if (tt > 0.46 && tt < 0.56) {
+      const fade = Math.min(1, (tt - 0.46) / 0.02, (0.56 - tt) / 0.02);
+      o.draw((ctx, u) => {
+        ctx.save();
+        ctx.globalAlpha = fade * 0.9;
+        ctx.fillStyle = '#120c10';
+        for (let i = 0; i < 22; i++) {
+          const sp = 0.05 + (i % 5) * 0.012;
+          const x = ((i * 137.5 + this.runClock * this.viewWidth * sp) % (this.viewWidth + 80)) - 40;
+          const y = this.viewHeight * (0.08 + ((i * 0.37) % 0.4)) + Math.sin(this.runClock * 3 + i) * u * 8;
+          const flap = Math.floor(this.runClock * 14 + i) % 2;
+          const w = Math.round(u * (2 + (i % 3)));
+          ctx.fillRect(Math.round(x), Math.round(y), w, w);
+          ctx.fillRect(Math.round(x - w * 2), Math.round(y - (flap ? w : -w / 2)), w * 2, Math.max(1, Math.round(w / 2)));
+          ctx.fillRect(Math.round(x + w), Math.round(y - (flap ? w : -w / 2)), w * 2, Math.max(1, Math.round(w / 2)));
+        }
+        ctx.restore();
+      });
+    }
     // red chevrons at the screen edge toward packs that just came ashore off screen
     if (this.packWarn.length) {
       o.draw((ctx, u) => {
