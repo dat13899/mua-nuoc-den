@@ -240,6 +240,8 @@ export class Game {
   private leeches = 0;
   /** Đêm Hội Ma: every tenth endless night the horde comes twice over and pays twice */
   private feastNight = -1;
+  /** Quạ báo điềm: crows perched on the roofs in the late afternoon before an omen night */
+  private crows: { x: number; y: number; s: number }[] = [];
   /** Đèn trời rising into the night sky */
   private skyLanterns: { x: number; y: number; h: number; t: number }[] = [];
   /** Where packs of drowned just came ashore: shown as red arrows at the screen edge for a few seconds */
@@ -782,6 +784,23 @@ export class Game {
       this.ui.showEventBanner('☄️ Mưa sao băng! Đá trời rơi rào rào, coi vòng đỏ mà né. Sáng ra nhặt sắt trời.', 5000);
     }
     if (crossed(0.95)) this.skyStones = [];
+    // late afternoon: the coming night's omen is settled now, and if there is one the crows gather
+    if (crossed(0.4) && this.nightNumber + 1 >= 2 && !this.foreEvent) {
+      const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG'];
+      if (this.lighting.weatherEnabled) pool.push('GIONG');
+      const pick = pool.filter((e) => e !== this.lastNightEvent);
+      this.foreEvent = pick[Math.floor(Math.random() * pick.length)];
+    }
+    if (crossed(0.4) && (this.foreEvent === 'TRANG_MAU' || this.foreEvent === 'TRIEU_CUONG')) {
+      this.crows = [];
+      for (const h of delta.houses) {
+        const n = 2 + Math.floor(Math.random() * 4);
+        for (let k = 0; k < n; k++) this.crows.push({ x: h.x + 12 + Math.random() * (h.w - 24), y: h.y + 6, s: Math.random() * 10 });
+      }
+      this.particles.spawnFloatingText('Quạ kéo về đậu kín mái nhà, kêu inh ỏi... đêm nay có điềm', this.player.x, this.player.y - 90, '#c8c0d8', 12);
+      this.sound.playCaw();
+    }
+    if (crossed(0.55)) this.crows = [];
     // gà gáy: while a hen-house still has its birds, the rooster calls the dawn a little early
     if (crossed(0.9) && this.wildlife.hens.length > 0) {
       this.sound.playCrow();
@@ -1407,6 +1426,7 @@ export class Game {
     this.alarmT = 0;
     this.leeches = 0;
     this.feastNight = -1;
+    this.crows = [];
     this.skyLanterns = [];
     this.packWarn = [];
     this.alarmNight = -1;
@@ -7513,6 +7533,7 @@ export class Game {
     this.updateMeteors(dt);
     this.updateLeeches(dt);
     for (const w of this.packWarn) w.t -= dt;
+    if (this.crows.length && Math.random() < dt * 0.4) this.sound.playCaw();
     for (const l of this.skyLanterns) {
       l.t += dt;
       l.h += 22 * dt;
@@ -9903,6 +9924,23 @@ export class Game {
         ctx.fillRect(X - 6 + k * 3, Y - 10 - (k % 2) * 4 + wob, 4, 6);
         ctx.fillStyle = '#6a2a2a';
         ctx.fillRect(X - 6 + k * 3, Y - 10 - (k % 2) * 4 + wob, 2, 2);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.crows.length) {
+      this.camera.applyTransform(ctx);
+      for (const c of this.crows) {
+        if (!this.camera.isVisible(c.x, c.y, 20)) continue;
+        const X = Math.round(c.x / 2) * 2;
+        const Y = Math.round(c.y / 2) * 2;
+        const hop = Math.floor(this.runClock * 2 + c.s) % 7 === 0 ? -2 : 0;
+        const f = Math.floor(c.s) % 2 ? 1 : -1;
+        ctx.fillStyle = '#0e0c10';
+        ctx.fillRect(X - 4, Y - 8 + hop, 8, 6);
+        ctx.fillRect(X + f * 4 - (f < 0 ? 4 : 0), Y - 10 + hop, 4, 4);
+        ctx.fillRect(X - f * 6 - (f > 0 ? 2 : 0), Y - 6 + hop, 2, 2);
+        ctx.fillStyle = '#5a5a40';
+        ctx.fillRect(X + f * 8 - (f < 0 ? 2 : 0), Y - 8 + hop, 2, 2);
       }
       this.camera.restoreTransform(ctx);
     }

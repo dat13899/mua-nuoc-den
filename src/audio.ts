@@ -162,6 +162,16 @@ export class SoundManager {
     }
   }
 
+  /** A crow's harsh caw */
+  playCaw() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.burst(t, 0.18, 0.08, 'bandpass', 1300, 4, 900);
+    this.thump(t, 520, 380, 0.18, 0.04, 'sawtooth');
+  }
+
   /** A buffalo's low moo */
   playMoo() {
     if (this.isMuted) return;
