@@ -10,8 +10,8 @@ export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
 export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
 
-export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'TUONG' | 'CHOI';
-export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG', 'TUONG', 'CHOI'];
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'TUONG' | 'CHOI' | 'MEO';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG', 'TUONG', 'CHOI', 'MEO'];
 
 export interface Blueprint {
   name: string;
@@ -22,6 +22,7 @@ export interface Blueprint {
 }
 
 export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
+  MEO: { name: 'Ổ mèo', cost: { TRE: 1, DUA: 1 }, hint: 'Nuôi con mèo mướp: ban đêm nó đi bắt chuột đồng mò vô bếp', wet: false },
   CHOI: { name: 'Chòi canh', cost: { TRE: 4 }, hint: 'Leo lên (E) mà bắn: đạn bay xa hơn, Người Chìm không với tới, nhưng tụi nó phá chân chòi', wet: false },
   TUONG: { name: 'Tường đất', cost: { TRE: 2, SAT: 1 }, hint: 'Đắp bùn lên khung tre: chắc gấp ba rào tre, lửa không cháy được', wet: false },
   RAO: { name: 'Rào tre', cost: { TRE: 3 }, hint: 'Chắn đường, bắt chúng phải phá mới qua', wet: false },
@@ -53,7 +54,7 @@ export interface ResNode {
 
 export interface Trap {
   id: number;
-  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'CHOI';
+  kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'CHOI' | 'MEO';
   x: number;
   y: number;
   /** Spikes: seconds of stabbing left. Net: drops left. Jar: seconds until it crumbles. */
@@ -345,6 +346,17 @@ export class Village {
         r('#e2cf96', -4 + sh, -48, 8, 2);
         r('#060606', -12, -54, 24, 4);
         r('#d8a050', -12, -54, Math.round((24 * t.life) / t.maxLife / 2) * 2, 4);
+        break;
+      }
+      case 'MEO': {
+        // a woven basket bed under a little thatch lean-to
+        r('rgba(10, 8, 4, 0.35)', -14, -2, 28, 4);
+        r('#6a4a24', -12, -10, 24, 10);
+        r('#a8884a', -10, -10, 20, 6);
+        r('#c8a868', -10, -10, 20, 2);
+        r('#5a3a1e', -14, -26, 2, 16);
+        r('#5a3a1e', 12, -26, 2, 16);
+        r('#b89858', -16, -28, 32, 4);
         break;
       }
       case 'CHOI': {

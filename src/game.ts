@@ -228,6 +228,10 @@ export class Game {
   /** Up a watchtower (the trap it stands on) */
   private onTower: Trap | null = null;
   /** Ma xó: little thieving spirits that slip in at night for the pantry and the cash box */
+  /** Chuột đồng after the pantry at night, and the cat that hunts them */
+  private rats: { x: number; y: number; t: number; fed: boolean }[] = [];
+  private ratT = 20;
+  private cat: { x: number; y: number; t: number; face: number; pounce: number } | null = null;
   private maXo: { x: number; y: number; hp: number; loot: string | null; t: number; hurt: number; ex: number; ey: number }[] = [];
   /** Bản đồ nhỏ: a shrunk picture of the land and water, refreshed every few seconds; M blows it up */
   private miniBase: HTMLCanvasElement | null = null;
@@ -1305,6 +1309,8 @@ export class Game {
     this.miniBase = null;
     this.bigMap = false;
     this.onTower = null;
+    this.rats = [];
+    this.cat = null;
     this.maXo = [];
     this.crocs = [];
     this.crocTeethGiven = false;
@@ -6709,6 +6715,128 @@ export class Game {
     }
   }
 
+  private updateRats(dt: number) {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const home = d.village;
+    const p = this.player;
+    const night = this.dayCycle.isNight;
+    // field rats creep in after dark while there is food to steal
+    this.ratT -= dt;
+    if (night && this.ratT <= 0 && this.rats.length < 6 && this.pantry.GAO + this.pantry.CA > 0) {
+      this.ratT = 18 + Math.random() * 14;
+      const a = Math.random() * Math.PI * 2;
+      for (let k = 0; k < 3; k++) this.rats.push({ x: home.x + Math.cos(a) * 520 + k * 8, y: home.y + Math.sin(a) * 400, t: Math.random() * 5, fed: false });
+    }
+    if (!night) this.rats = [];
+    for (const r of this.rats) {
+      r.t += dt;
+      const tx = r.fed ? home.x + (r.x - home.x) * 4 : home.x + Math.sin(r.t) * 20;
+      const ty = r.fed ? home.y + (r.y - home.y) * 4 : home.y + 20;
+      const dx = tx - r.x;
+      const dy = ty - r.y;
+      const dd = Math.hypot(dx, dy);
+      if (dd > 3) {
+        r.x += (dx / dd) * Math.min(dd, 95 * dt) + Math.sin(r.t * 14) * 12 * dt;
+        r.y += (dy / dd) * Math.min(dd, 95 * dt);
+      }
+      if (!r.fed && Math.hypot(home.x - r.x, home.y + 20 - r.y) < 26) {
+        r.fed = true;
+        if (this.pantry.GAO > 0) this.pantry.GAO--;
+        else if (this.pantry.CA > 0) this.pantry.CA--;
+        this.particles.spawnFloatingText('Chuột gặm mất đồ trong bếp!', r.x, r.y - 30, '#c8b8a0', 10);
+      }
+      // stamp on one
+      if (Math.hypot(p.x - r.x, p.y - r.y) < 16) {
+        r.t = -1;
+        this.particles.spawnFloatingText('Chít!', r.x, r.y - 20, '#e8dcc0', 10);
+      }
+    }
+    this.rats = this.rats.filter((r) => r.t >= 0 && (!r.fed || Math.hypot(r.x - home.x, r.y - home.y) < 600));
+    // the cat: dozes by its basket by day, hunts by night
+    const basket = this.village.traps.find((t) => t.kind === 'MEO');
+    if (basket && !this.cat) this.cat = { x: basket.x, y: basket.y, t: 0, face: 1, pounce: 0 };
+    if (!basket) this.cat = null;
+    const c = this.cat;
+    if (!c || !basket) return;
+    c.t += dt;
+    c.pounce = Math.max(0, c.pounce - dt);
+    let prey: { x: number; y: number; t: number } | null = null;
+    let pd = 420;
+    for (const r of this.rats) {
+      const rd = Math.hypot(r.x - c.x, r.y - c.y);
+      if (rd < pd) {
+        pd = rd;
+        prey = r;
+      }
+    }
+    const tx = prey ? prey.x : basket.x + 12;
+    const ty = prey ? prey.y : basket.y + 4;
+    const dx = tx - c.x;
+    const dy = ty - c.y;
+    const dd = Math.hypot(dx, dy);
+    if (dd > 3) {
+      const sp = (prey ? 190 : 50) * dt;
+      c.x += (dx / dd) * Math.min(dd, sp);
+      c.y += (dy / dd) * Math.min(dd, sp);
+      if (Math.abs(dx) > 1) c.face = dx > 0 ? 1 : -1;
+    }
+    if (prey && pd < 12) {
+      prey.t = -1;
+      c.pounce = 0.4;
+      this.particles.spawnFloatingText('Meo! Mèo vồ được chuột', c.x, c.y - 24, '#f0d8a0', 10);
+    }
+  }
+
+  private drawRatsAndCat(ctx: CanvasRenderingContext2D) {
+    for (const r of this.rats) {
+      if (!this.camera.isVisible(r.x, r.y, 20)) continue;
+      const X = Math.round(r.x / 2) * 2;
+      const Y = Math.round(r.y / 2) * 2;
+      ctx.fillStyle = '#5a5248';
+      ctx.fillRect(X - 4, Y - 4, 8, 4);
+      ctx.fillStyle = '#7a7266';
+      ctx.fillRect(X + 2, Y - 6, 4, 4);
+      ctx.fillStyle = '#c89a8a';
+      ctx.fillRect(X - 10, Y - 2, 6, 2);
+      if (r.fed) {
+        ctx.fillStyle = '#f0e8d0';
+        ctx.fillRect(X + 4, Y - 4, 2, 2);
+      }
+    }
+    const c = this.cat;
+    if (!c || !this.camera.isVisible(c.x, c.y, 30)) return;
+    const X = Math.round(c.x / 2) * 2;
+    const Y = Math.round(c.y / 2) * 2;
+    const f = c.face;
+    const r = (col: string, rx: number, ry: number, w: number, h: number) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(f > 0 ? X + rx : X - rx - w, Y + ry, w, h);
+    };
+    const asleep = !this.dayCycle.isNight && c.pounce <= 0;
+    r('rgba(10, 8, 6, 0.3)', -8, -2, 16, 4);
+    if (asleep) {
+      // curled up in a ball
+      r('#c8782a', -6, -8, 12, 8);
+      r('#8a4a1a', -2, -8, 2, 6);
+      r('#8a4a1a', 2, -8, 2, 6);
+      r('#c8782a', 4, -10, 6, 6);
+      return;
+    }
+    const leg = Math.floor(c.t * 10) % 2;
+    r('#c8782a', -6, -10, 14, 6);
+    r('#8a4a1a', -2, -10, 2, 6);
+    r('#8a4a1a', 2, -10, 2, 6);
+    r('#c8782a', -6 + leg * 2, -4, 2, 4);
+    r('#c8782a', 4 - leg * 2, -4, 2, 4);
+    r('#c8782a', 8, -16, 8, 8);
+    r('#c8782a', 8, -18, 2, 2);
+    r('#c8782a', 14, -18, 2, 2);
+    r('#e8d030', 12, -14, 2, 2);
+    const tail = Math.round(Math.sin(c.t * 4) * 2);
+    r('#c8782a', -10, -14 + tail, 4, 8);
+  }
+
   private spawnMaXo() {
     const d = this.terrain.delta;
     if (!d) return;
@@ -6994,6 +7122,7 @@ export class Game {
     this.updateMilitia(dt);
     this.updateTower(dt);
     this.updateMaXo(dt);
+    this.updateRats(dt);
     this.updateCrocs(dt);
     this.updateGhostBoat(dt);
     // footsteps: dry thuds, or a splash while wading
@@ -9343,6 +9472,11 @@ export class Game {
         ctx.fillRect(X + k, Y + k / 2, 4, 2);
         ctx.fillRect(X + k, Y - k / 2, 4, 2);
       }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.rats.length || this.cat) {
+      this.camera.applyTransform(ctx);
+      this.drawRatsAndCat(ctx);
       this.camera.restoreTransform(ctx);
     }
     if (this.maXo.length) {
