@@ -53,6 +53,7 @@ import { drawPixelLine } from './palette';
 import { Serpent } from './serpent';
 import { MaLai } from './malai';
 import { MaTroi } from './matroi';
+import { Narrator } from './narrator';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, MARKET_GOODS, type MarketBoat } from './market';
@@ -199,6 +200,12 @@ export class Game {
   private maLai: MaLai[] = [];
   /** Will-o'-the-wisps: follow one at night to treasure, or to an ambush */
   private maTroi: MaTroi[] = [];
+  /** Bà Ngoại, telling this story years later, comments on what you do */
+  private narrator = new Narrator();
+  private nightKillsTold = 0;
+  private idleT = 0;
+  private idleX = 0;
+  private idleY = 0;
   /** Thrown bamboo torches: fly in an arc, then burn where they land as a light (and a lure) */
   private torches: { x: number; y: number; sx: number; sy: number; tx: number; ty: number; t: number; life: number; landed: boolean }[] = [];
   /** Soft-drawn rain puddles (their cells live in the chemistry grid) */
@@ -562,6 +569,7 @@ export class Game {
       this.postVillageGuards();
       const omen = this.rollNightEvent();
       this.maybeSpawnSerpent();
+      this.narrator.say(this.serpent ? 'SERPENT' : 'DUSK', true);
       if (this.pen) {
         const pen = this.pen;
         const out = this.ducks.filter((d) => !inPen(pen, d.x, d.y)).length;
@@ -624,6 +632,7 @@ export class Game {
       this.ui.showEventBanner(`📻 Nửa đêm, cái đài trong làng rè rè: "...${digits}..." rồi tắt.`, 4200);
     }
     if (crossed(0.95)) {
+      this.narrator.say('DAWN', true);
       for (const z of this.zombies) {
         if (!z.isDead) {
           z.isDead = true;
@@ -1128,6 +1137,9 @@ export class Game {
         this.ducks = placeFlock(7, field.x, field.y);
       }
       this.requests = rollRequests((k) => this.requestAvailable(k));
+      this.narrator.reset();
+      this.nightKillsTold = 0;
+      this.narrator.say('START', true);
       {
         const ch = this.chemistry;
         const cs = ch.cellSize;
@@ -1393,6 +1405,7 @@ export class Game {
    * and your discoveries but take a scar (-max HP) and lose half your cash. The third fall is final.
    */
   private reviveAtDawn() {
+    this.narrator.say('REVIVE', true);
     this.scars++;
     const p = this.player;
     p.isDead = false;
@@ -3131,6 +3144,7 @@ export class Game {
     }
     this.torches.push({ x: p.x, y: p.y, sx: p.x, sy: p.y, tx: p.x + dx, ty: p.y + dy, t: 0, life: 28, landed: false });
     this.sound.playFlame();
+    this.narrator.say('TORCH');
   }
 
   private updateTorches(dt: number) {
@@ -3151,6 +3165,7 @@ export class Game {
           t.life = 0;
           this.wildlife.splash(t.x, t.y, false);
           this.particles.spawnFloatingText('Xèo...', t.x, t.y - 30, '#9fc8e8', 11);
+          this.narrator.say('TORCH_WATER');
           continue;
         }
         // Lands burning: dry grass and spilled oil catch
@@ -3215,6 +3230,28 @@ export class Game {
     }
   }
 
+  /** Watches for the situations Bà Ngoại likes to comment on */
+  private updateNarrator(dt: number) {
+    const n = this.narrator;
+    const p = this.player;
+    n.update(dt);
+    if (p.isDead) return;
+    const night = this.dayCycle.isNight;
+    if (night && p.wadeDepth > 12) n.say('WADE');
+    if (this.fear > 78) n.say('FEAR');
+    if (p.health < p.maxHealth * 0.3) n.say('LOWHP');
+    if (this.hunger < 25) n.say('HUNGRY');
+    // standing still in the open for a long while
+    const moving = Math.hypot(p.x - this.idleX, p.y - this.idleY) > 0.5;
+    this.idleX = p.x;
+    this.idleY = p.y;
+    this.idleT = moving || this.input.isMouseDown ? 0 : this.idleT + dt;
+    if (this.idleT > 25) {
+      this.idleT = 0;
+      n.say('IDLE');
+    }
+  }
+
   private spawnMaTroi() {
     const p = this.player;
     // rises over a grave if there is one nearby, otherwise somewhere out in the dark
@@ -3240,6 +3277,7 @@ export class Game {
         this.sound.playBossRoar();
         this.fear = Math.min(100, this.fear + 15);
         this.particles.spawnFloatingText('Lửa tắt phụt, dưới đất có tay thò lên!', m.x, m.y - 50, '#ff6a5a', 13);
+        this.narrator.say('AMBUSH', true);
         const kinds = [ZombieType.RUNNER, ZombieType.WALKER, ZombieType.WALKER, ZombieType.RUNNER];
         kinds.forEach((k, i) => {
           const a = (i / kinds.length) * Math.PI * 2;
@@ -3252,6 +3290,7 @@ export class Game {
         p.cash += cash;
         this.sound.playAchievement();
         this.particles.spawnFloatingText(`Đào lên được hũ bạc cũ (+$${cash})`, m.x, m.y - 50, '#9affd8', 13);
+        this.narrator.say('TREASURE', true);
         const r = Math.random();
         if (r < 0.4) this.giveCharm('Trong hũ của ma trơi');
         else if (r < 0.7) this.giveAttachment('Trong hũ của ma trơi');
@@ -3402,6 +3441,7 @@ export class Game {
       this.addShake(8, 0.4);
       this.sound.playBossRoar();
       this.particles.spawnFloatingText('Nó không phải người!', s.x, s.y - 50, '#ff6a5a', 14);
+      this.narrator.say('STRANGER_FAKE_IN', true);
       const kinds = [ZombieType.RUNNER, ZombieType.WALKER, ZombieType.WALKER];
       kinds.forEach((k, i) => {
         const z = new Zombie(this.spawner.nextZombieId++, s.x + (i - 1) * 20, s.y + 6, k, 1);
@@ -3411,12 +3451,14 @@ export class Game {
     } else if (shot && s.fake) {
       p.cash += 25;
       this.particles.spawnFloatingText('Bóng người rã ra thành nước sông. Đúng là Người Chìm đội lốt (+$25)', s.x, s.y - 50, '#9fd8e8', 12);
+      this.narrator.say('STRANGER_FAKE_SHOT', true);
       this.bumpRequest('STRANGER');
       this.wildlife.splash(s.x, s.y, true);
     } else {
       this.fear = Math.min(100, this.fear + 40);
       p.cash = Math.max(0, p.cash - 30);
       this.particles.spawnFloatingText('Bắn nhầm người sống rồi... ($-30)', s.x, s.y - 50, '#ff8a9a', 13);
+      this.narrator.say('STRANGER_REAL_SHOT', true);
       this.sound.playWhisper();
     }
   }
@@ -3501,8 +3543,10 @@ export class Game {
         this.chemistry.igniteAt(z.x, z.y, 30, 2.5);
       }
       hits++;
-      if (z.isDead) this.onZombieKilled(z);
-      else this.particles.spawnBloodSpurt(z.x, z.y - 10, Math.atan2(dy, dx), 5, false);
+      if (z.isDead) {
+        this.onZombieKilled(z);
+        this.narrator.say('MACHETE');
+      } else this.particles.spawnBloodSpurt(z.x, z.y - 10, Math.atan2(dy, dx), 5, false);
     }
     // A blade swing is quiet: no noiseT, nests sleep on
     if (hits) {
@@ -3699,6 +3743,7 @@ export class Game {
     this.updateMaDa(dt);
     this.updateMaTroi(dt);
     this.updateTorches(dt);
+    this.updateNarrator(dt);
     this.updateHunger(dt);
     if (this.pen && this.ducks.length) updateDucks(this.ducks, dt, this.player.x, this.player.y, this.pen, (x, y) => delta.depthAt(x, y) < 0.03, this.dayCycle.isNight);
     {
@@ -3925,7 +3970,10 @@ export class Game {
     if (!this.hidden) {
       this.lastSeenX = p.x;
       this.lastSeenY = p.y;
-    } else if (!wasHidden) this.particles.spawnFloatingText('Núp kỹ...', p.x, p.y - 60, '#a8c8a0', 11);
+    } else if (!wasHidden) {
+      this.particles.spawnFloatingText('Núp kỹ...', p.x, p.y - 60, '#a8c8a0', 11);
+      this.narrator.say('HIDE');
+    }
     let rate: number;
     if (!night) rate = -12;
     else if (lit) rate = -5;
@@ -5105,7 +5153,10 @@ export class Game {
   private onZombieKilled(z: Zombie, fromBarrel: boolean = false) {
     this.totalKills++;
     if (this.terrain.delta) this.charmsOnKill(z);
-    if (this.terrain.delta && this.dayCycle.isNight) this.bumpRequest('KILLS');
+    if (this.terrain.delta && this.dayCycle.isNight) {
+      this.bumpRequest('KILLS');
+      if (++this.nightKillsTold % 40 === 0) this.narrator.say('KILLS');
+    }
     if (this.terrain.delta && z.type !== ZombieType.BOSS) {
       // The drowned come apart into the river water they were made of: a gush and a dark wet stain
       this.wildlife.splash(z.x, z.y, true);
@@ -5965,6 +6016,20 @@ export class Game {
   private renderVillageHud(o: TextOverlay) {
     const v = this.village;
     const H = this.viewHeight;
+    const say = this.narrator.current();
+    if (say) {
+      const y = H - Math.round(o.unit * 56);
+      o.draw((ctx, u) => {
+        const g = ctx.createLinearGradient(0, y - u * 8, 0, y + u * 8);
+        g.addColorStop(0, 'rgba(8, 6, 4, 0)');
+        g.addColorStop(0.5, `rgba(8, 6, 4, ${(0.7 * say.alpha).toFixed(2)})`);
+        g.addColorStop(1, 'rgba(8, 6, 4, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(this.viewWidth * 0.1, y - u * 10, this.viewWidth * 0.8, u * 18);
+      });
+      o.text('— Bà Ngoại —', this.viewWidth / 2, y - Math.round(o.unit * 5), '#d8b888', 5.5, say.alpha * 0.85);
+      o.text(`“${say.text}${say.done ? '”' : ''}`, this.viewWidth / 2, y + Math.round(o.unit * 2), '#f8ecd0', 8, say.alpha);
+    }
     if (this.fear > 1) {
       const f = this.fear / 100;
       o.draw((ctx, u) => {
