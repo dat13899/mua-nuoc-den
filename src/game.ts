@@ -164,6 +164,9 @@ export class Game {
   private bayonetHit = new Set<number>();
   /** Which drowned each sprung nơm is holding */
   private nomHeld = new Map<number, Zombie>();
+  /** A rainbow after a daytime storm breaks: seconds left, and whether the last frame was stormy */
+  private rainbowT = 0;
+  private wasStormy = false;
   private puddleT = 0;
   /** Family tombs in the fields; tending one by day blesses the coming night */
   private tombs: Tomb[] = [];
@@ -3400,6 +3403,15 @@ export class Game {
       }
     }
     this.updateFlood(dt);
+    {
+      const stormy = this.weather.intensity > 0.5;
+      if (this.wasStormy && this.weather.intensity < 0.15 && !this.dayCycle.isNight) {
+        this.rainbowT = 60;
+        this.wasStormy = false;
+      }
+      if (stormy) this.wasStormy = true;
+      this.rainbowT = Math.max(0, this.rainbowT - dt);
+    }
     this.chemistry.windX = Math.max(-1, Math.min(1, this.weather.wind * 1.2 + 0.15));
     if (this.sluices.length && updateSluices(this.sluices, dt)) {
       // Redraw the water mask a few times a second while a sluice is filling or draining
@@ -5449,6 +5461,26 @@ export class Game {
 
     // Time-of-day colour grade (before lighting so lamps stay warm; works for both the WebGL and 2D presentation paths)
     const sky = this.dayCycle.state;
+    if (this.rainbowT > 0 && this.terrain.delta) {
+      // A rainbow over the river: seven pixel bands on a wide arc, fading in and out
+      const a = Math.min(1, (60 - this.rainbowT) / 4) * Math.min(1, this.rainbowT / 10) * 0.22 * this.daylight();
+      if (a > 0.01) {
+        const cols = ['#e84a3a', '#f08a3a', '#f0d040', '#6ac04a', '#3a9ad8', '#4a5ac8', '#8a4ac8'];
+        const cx = Math.round(virtW * 0.62);
+        const cy = Math.round(virtH * 0.95);
+        const R = Math.round(virtH * 0.85);
+        ctx.globalAlpha = a;
+        for (let b = 0; b < cols.length; b++) {
+          ctx.fillStyle = cols[b];
+          const rr = R - b * 2;
+          for (let deg = 200; deg <= 340; deg += 0.6) {
+            const th = (deg * Math.PI) / 180;
+            ctx.fillRect(Math.round(cx + Math.cos(th) * rr), Math.round(cy + Math.sin(th) * rr * 0.75), 2, 2);
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
     // Cloud shadows sliding over land, water and everyone on it by day, with the wind
     if (this.terrain.delta) {
       const day = this.daylight();
