@@ -209,6 +209,9 @@ export class Game {
   private deepWarnT = 0;
   /** Nắng trưa: heat built up standing in the open around noon (0..100) */
   private heat = 0;
+  /** Nhật ký: one page per night, written at dawn from what happened */
+  private diary: string[] = [];
+  private nightLog = { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
   /** Nghề truyền đời: crafts learned from the village elders */
   private crafts = new Set<string>();
   /** Vẽ bùa: the talisman you are drawing at the shrine (stroke sequence, progress, time left) */
@@ -712,6 +715,8 @@ export class Game {
     this.tallGrass = null;
     this.heat = 0;
     this.maNang = null;
+    this.diary = [];
+    this.nightLog = { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
     this.crafts.clear();
     this.kids = [];
     this.lostKid = null;
@@ -745,6 +750,7 @@ export class Game {
       this.festival = 'NONE';
       if (this.nightNumber === this.festivalNight) this.startFestival(this.festivalKind);
       this.councilPending = 2;
+      this.writeDiary();
       let fish = 0;
       for (const t of this.village.traps) if (t.kind === 'AO_CA') {
         fish += t.fed ? 3 : 1;
@@ -3225,7 +3231,8 @@ export class Game {
     const old = [title?.textContent, badge?.textContent, sub?.textContent];
     if (title) title.textContent = 'HỘI ĐỒNG LÀNG';
     if (badge) badge.textContent = 'SÁNG SỚM';
-    if (sub) sub.textContent = 'Cả xóm tụ lại dưới gốc me. Hôm nay mình lo việc gì trước?';
+    const lastPage = this.diary[this.diary.length - 1];
+    if (sub) sub.textContent = (lastPage ? `📖 Nhật ký trang ${this.diary.length}: ${lastPage} ` : '') + 'Cả xóm tụ lại dưới gốc me. Hôm nay mình lo việc gì trước?';
     this.ui.openPerkDialog(cards as unknown as Parameters<UIController['openPerkDialog']>[0], (id) => {
       if (title) title.textContent = old[0] ?? '';
       if (badge) badge.textContent = old[1] ?? '';
@@ -3897,6 +3904,7 @@ export class Game {
       if (door.hp <= 0) {
         const v = inside[0];
         v.state = 'TAKEN';
+        this.nightLog.taken++;
         door.hp = 8;
         this.fear = Math.min(100, this.fear + 25);
         this.sound.playBossRoar();
@@ -3933,6 +3941,7 @@ export class Game {
     d.houses.forEach((h, i) => {
       if (this.floodedHouses.has(i) || !d.isWet(h.x + h.w / 2, h.y + h.h + 10)) return;
       this.floodedHouses.add(i);
+      this.nightLog.flooded++;
       const dry = d.houses
         .map((o, j) => ({ j, dist: Math.hypot(o.x - h.x, o.y - h.y) }))
         .filter((o) => o.j !== i && !this.floodedHouses.has(o.j))
@@ -4360,6 +4369,7 @@ export class Game {
         this.deeds += 2;
         p.cash += 30;
         this.sound.playAchievement();
+        this.nightLog.kidSaved = true;
         this.ui.showEventBanner(`🤗 Đem ${lk.name} về tới nhà. Má nó mừng quýnh, dúi cho $30.`, 4500);
         this.lostKid = null;
         return;
@@ -4369,6 +4379,7 @@ export class Game {
       if (z.isDead || z.emergeTimer > 0) continue;
       this.fear = Math.min(100, this.fear + 30);
       this.sound.playBossRoar();
+      this.nightLog.kidLost = true;
       this.ui.showEventBanner(`💔 Người Chìm tới trước... ${lk.name} không bao giờ về nữa.`, 5000);
       this.lostKid = null;
       return;
@@ -4474,6 +4485,23 @@ export class Game {
         ctx.fillRect(Math.round(cx), Math.round(cy), 2, 2);
       }
     }
+  }
+
+  /** The night just gone, in Bà Ngoại's words, as one diary page */
+  private writeDiary() {
+    if (!this.terrain.delta || this.nightNumber < 1) return;
+    const L = this.nightLog;
+    const lines: string[] = [];
+    lines.push(L.kills ? `Đêm ${this.nightNumber}, nó hạ ${L.kills} đứa Người Chìm.` : `Đêm ${this.nightNumber} yên ắng lạ thường.`);
+    if (L.taken) lines.push(`Xóm mất ${L.taken} người, cửa phên không giữ nổi.`);
+    else lines.push('Không nhà nào bị phá cửa.');
+    if (L.kidSaved) lines.push('Thằng nhỏ đi lạc được dắt về tới nhà.');
+    if (L.kidLost) lines.push('Có đứa nhỏ không bao giờ về nữa.');
+    if (L.flooded) lines.push(`Nước nổi lấy mất ${L.flooded} căn nhà.`);
+    if (this.festival !== 'NONE') lines.push('Hôm sau là ngày lễ, cả xóm nhóm bếp.');
+    const page = lines.join(' ');
+    this.diary.push(page);
+    this.nightLog = { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
   }
 
   private spawnMaTroi() {
@@ -6429,6 +6457,7 @@ export class Game {
     if (this.terrain.delta && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 80) this.player.grime.blood = Math.min(1, this.player.grime.blood + 0.04);
     if (this.terrain.delta) this.charmsOnKill(z);
     if (this.terrain.delta && this.dayCycle.isNight) {
+      this.nightLog.kills++;
       this.bumpRequest('KILLS');
       if (++this.nightKillsTold % 40 === 0) this.narrator.say('KILLS');
     }
