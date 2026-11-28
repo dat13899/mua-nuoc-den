@@ -1,4 +1,5 @@
 import { drawEgg, drawHen, drawRoostingHen } from './critter_sprites';
+import { drawHyacinth } from './plant_sprites';
 // Small river life that makes the world feel inhabited: fish leaping from deep water, dragonflies
 // over the shallows by day, frogs hopping along the wet margins at night, and puffs of mud or spray
 // at the player's feet. Pure decoration (world space, camera transform applied by the caller).
@@ -182,37 +183,10 @@ export class Wildlife {
   }
 
   renderHyacinths(ctx: CanvasRenderingContext2D, time: number, camX: number, camY: number, halfW: number, halfH: number) {
-    const s = (v: number) => Math.round(v * 0.5) * 2;
     for (const h of this.hyacinths) {
       if (Math.abs(h.x - camX) > halfW + 60 || Math.abs(h.y - camY) > halfH + 60) continue;
-      const bob = h.stranded ? 0 : s(Math.sin(time * 1.3 + h.seed) * 1.5);
-      for (let i = 0; i < h.size * 3; i++) {
-        const a = h.seed * 7 + i * 2.4;
-        const lx = s(h.x + Math.cos(a) * (4 + i * 2.2));
-        const ly = s(h.y + Math.sin(a) * (2 + i * 1.1)) + bob;
-        // Glossy round leaves on swollen stalks; brown and curled when stranded
-        ctx.fillStyle = h.stranded ? '#4a3a1e' : '#1e3a1a';
-        ctx.fillRect(lx - 4, ly - 4, 8, 6);
-        ctx.fillStyle = h.stranded ? '#7a6a3a' : i % 3 === 0 ? '#5a9a3a' : '#3e7a2e';
-        ctx.fillRect(lx - 2, ly - 4, 6, 4);
-        if (!h.stranded) {
-          ctx.fillStyle = '#8ac85a';
-          ctx.fillRect(lx - 2, ly - 4, 2, 2);
-        }
-      }
-      if (!h.stranded) {
-        // Pale lilac flower spike, a yellow eye on the top petal
-        const fx = s(h.x);
-        const fy = s(h.y) + bob;
-        ctx.fillStyle = '#2e5a24';
-        ctx.fillRect(fx, fy - 10, 2, 8);
-        ctx.fillStyle = '#b89ad8';
-        ctx.fillRect(fx - 2, fy - 16, 6, 6);
-        ctx.fillStyle = '#d8c0f0';
-        ctx.fillRect(fx - 2, fy - 16, 2, 2);
-        ctx.fillStyle = '#f0d040';
-        ctx.fillRect(fx, fy - 14, 2, 2);
-      }
+      const bob = h.stranded ? 0 : Math.round(Math.sin(time * 1.3 + h.seed) * 1.5) * 2;
+      drawHyacinth(ctx, h.x, h.y, h.seed, h.size, h.stranded, bob);
     }
   }
 

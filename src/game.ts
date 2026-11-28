@@ -74,6 +74,7 @@ import { spawnBoat, updateBoats, renderBoat, type Boat } from './boats';
 import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
 import * as VP from './village_props';
 import * as CS from './critter_sprites';
+import * as PS from './plant_sprites';
 import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
 import { Wildlife } from './wildlife';
 import { placeNests, renderNest, type Nest } from './nests';
@@ -12007,31 +12008,9 @@ ${this.runSummary()}`,
     if (this.dienDien.length) {
       this.camera.applyTransform(ctx);
       const bloom = this.nightNumber >= 2;
-      for (const q of this.dienDien) {
-        if (!this.camera.isVisible(q.x, q.y, 50)) continue;
-        const x = Math.round(q.x / 2) * 2;
-        const y = Math.round(q.y / 2) * 2;
-        const sw = Math.round(Math.sin(this.runClock * 1.3 + q.x) * this.weather.wind * 2);
-        ctx.fillStyle = 'rgba(10, 8, 6, 0.3)';
-        ctx.fillRect(x - 18, y - 2, 36, 4);
-        ctx.fillStyle = '#4a3a1e';
-        ctx.fillRect(x - 1, y - 30, 2, 30);
-        ctx.fillRect(x - 10, y - 22, 10, 2);
-        ctx.fillRect(x, y - 26, 10, 2);
-        // feathery leaves
-        for (let k = 0; k < 7; k++) {
-          ctx.fillStyle = k % 2 ? '#4a7a2a' : '#5a8a32';
-          ctx.fillRect(x - 18 + k * 5 + sw, y - 34 + (k % 3) * 4, 6, 3);
-        }
-        if (bloom && q.day !== this.nightNumber) {
-          for (let k = 0; k < 6; k++) {
-            ctx.fillStyle = '#ffd820';
-            ctx.fillRect(x - 14 + k * 5 + sw, y - 38 + ((k * 7) % 4) * 3, 4, 4);
-            ctx.fillStyle = '#ffa810';
-            ctx.fillRect(x - 14 + k * 5 + sw, y - 36 + ((k * 7) % 4) * 3, 4, 2);
-          }
-        }
-      }
+      this.dienDien.forEach((q, i) => {
+        if (this.camera.isVisible(q.x, q.y, 50)) PS.drawDienDien(ctx, q.x, q.y, i, bloom && q.day !== this.nightNumber, this.weather.wind, this.runClock);
+      });
       this.camera.restoreTransform(ctx);
     }
     if (this.well && this.camera.isVisible(this.well.x - 84, this.well.y, 40)) {
@@ -12112,20 +12091,8 @@ ${this.runSummary()}`,
       this.camera.restoreTransform(ctx);
     }
     if (this.turtleNest && this.camera.isVisible(this.turtleNest.x, this.turtleNest.y, 80)) {
-      const tn = this.turtleNest;
       this.camera.applyTransform(ctx);
-      const x = Math.round(tn.x / 2) * 2;
-      const y = Math.round(tn.y / 2) * 2;
-      ctx.fillStyle = '#5a4430';
-      ctx.fillRect(x - 10, y - 4, 20, 6);
-      ctx.fillStyle = '#7a6044';
-      ctx.fillRect(x - 6, y - 6, 12, 4);
-      // flipper tracks leading back to the water
-      ctx.fillStyle = 'rgba(40, 28, 18, 0.55)';
-      for (let k = 1; k < 8; k++) {
-        ctx.fillRect(x - 8, y + k * 10, 4, 2);
-        ctx.fillRect(x + 4, y + k * 10 + 4, 4, 2);
-      }
+      PS.drawTurtleNest(ctx, this.turtleNest.x, this.turtleNest.y);
       this.camera.restoreTransform(ctx);
     }
     if (this.rainbowFoot) {
@@ -12163,46 +12130,16 @@ ${this.runSummary()}`,
     }
     if (this.rauMuong.length) {
       this.camera.applyTransform(ctx);
-      for (const q of this.rauMuong) {
-        if (!this.camera.isVisible(q.x, q.y, 60)) continue;
-        const fresh = q.day !== this.nightNumber;
-        for (let k = 0; k < 12; k++) {
-          const x = Math.round((q.x + Math.cos(k * 1.9) * (8 + k * 3)) / 2) * 2;
-          const y = Math.round((q.y + Math.sin(k * 1.9) * (4 + k * 2)) / 2) * 2;
-          ctx.fillStyle = '#2a6a2a';
-          ctx.fillRect(x - 2, y - 6, 2, 8);
-          ctx.fillStyle = fresh ? '#5ab84a' : '#4a8a3a';
-          ctx.fillRect(x - 4, y - (fresh ? 10 : 6), 6, 4);
-          if (fresh && k % 3 === 0) {
-            ctx.fillStyle = '#e8d8f0';
-            ctx.fillRect(x, y - 12, 2, 2);
-          }
-        }
-      }
+      this.rauMuong.forEach((q, i) => {
+        if (this.camera.isVisible(q.x, q.y, 60)) PS.drawRauMuong(ctx, q.x, q.y, i, q.day !== this.nightNumber);
+      });
       this.camera.restoreTransform(ctx);
     }
     if (this.lotus.length) {
       this.camera.applyTransform(ctx);
-      for (const l of this.lotus) {
-        if (!this.camera.isVisible(l.x, l.y, 70)) continue;
-        for (let k = 0; k < 9; k++) {
-          const x = Math.round((l.x + Math.cos(k * 2.4) * (12 + k * 5)) / 2) * 2;
-          const y = Math.round((l.y + Math.sin(k * 2.4) * (6 + k * 3)) / 2) * 2;
-          ctx.fillStyle = '#2a5a2a';
-          ctx.fillRect(x - 6, y - 2, 12, 6);
-          ctx.fillStyle = '#4a8a3a';
-          ctx.fillRect(x - 4, y - 2, 8, 2);
-          if (k % 3 === 0) {
-            ctx.fillStyle = '#3a6a2a';
-            ctx.fillRect(x, y - 14, 2, 12);
-            const ripe = l.day !== this.nightNumber;
-            ctx.fillStyle = ripe ? '#f0a0c0' : '#8a9a5a';
-            ctx.fillRect(x - 4, y - 20, 10, 6);
-            ctx.fillStyle = ripe ? '#ffd0e0' : '#aab07a';
-            ctx.fillRect(x - 2, y - 22, 6, 4);
-          }
-        }
-      }
+      this.lotus.forEach((l, i) => {
+        if (this.camera.isVisible(l.x, l.y, 70)) PS.drawLotus(ctx, l.x, l.y, i, l.day !== this.nightNumber, this.runClock);
+      });
       this.camera.restoreTransform(ctx);
     }
     if (this.frogs.length || this.turtle) {

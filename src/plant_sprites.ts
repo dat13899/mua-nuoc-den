@@ -1,0 +1,155 @@
+// Water plants and wet-ground growth as baked pixel sprites (sprite_kit): lotus patches, rau muống,
+// điên điển shrubs, water hyacinth rafts and the turtle nest. Each patch is baked once per seed and
+// state; a gentle bob or sway picks one of a few cached frames.
+
+import { bake, blit, footShadow, sh, type Pix } from './sprite_kit';
+
+type Ctx = CanvasRenderingContext2D;
+
+const rnd = (n: number) => {
+  const x = Math.sin(n * 127.1) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+/** A round lily-pad leaf with a notch and a vein, lit on top */
+function pad(p: Pix, cx: number, cy: number, r: number, c: string) {
+  p.ellipse(cx, cy, r, r * 0.55, sh(c, 0.7));
+  p.ellipse(cx - 0.4, cy - 0.4, r - 0.6, r * 0.5 - 0.3, c);
+  p.ellipse(cx - r * 0.35, cy - r * 0.2, r * 0.35, r * 0.18, sh(c, 1.25));
+  p.clear(cx + r - 1, cy);
+  p.line(cx, cy, cx + r - 1, cy, sh(c, 0.8));
+}
+
+// ------------------------------------------------------------------ lotus
+
+export function drawLotus(ctx: Ctx, x: number, y: number, seed: number, ripe: boolean, time: number) {
+  const bob = Math.floor(time * 0.8 + seed) % 2;
+  const b = bake(`lotus|${seed % 4}|${ripe ? 1 : 0}|${bob}`, 48, 30, 24, 22, (p) => {
+    for (let k = 0; k < 9; k++) {
+      const a = k * 2.4 + seed;
+      const lx = 24 + Math.cos(a) * (4 + k * 2.2);
+      const ly = 20 + Math.sin(a) * (2 + k * 1.1);
+      pad(p, lx, ly, 3.5 + rnd(seed + k) * 2, k % 2 ? '#3e7a32' : '#4e8a3a');
+    }
+    // tall stalks: a pink bloom, a half-open bud and a seed pod (fresh green or picked brown)
+    const stalks: [number, number, number][] = [[18, 4, 0], [27, 2, 1], [33, 7, 2]];
+    for (const [sx, top, kind] of stalks) {
+      const tx = sx + (bob ? 1 : 0) * (kind === 1 ? 1 : 0);
+      p.line(sx, 20, tx, top + 3, '#3a6a2a');
+      if (kind === 0) {
+        p.ball(tx, top + 1, 3, 2.4, '#e88aa8');
+        p.ball(tx, top, 1.6, 1.4, '#f8c8d8');
+        p.px(tx - 2, top - 1, '#f0a0c0');
+        p.px(tx + 2, top - 1, '#f0a0c0');
+        p.fx(tx, top + 1, 1, 1, '#f0d040');
+      } else if (kind === 1) {
+        p.ellipse(tx, top + 1, 1.4, 2.4, '#d87098');
+        p.px(tx, top - 1, '#f8c0d0');
+      } else {
+        p.ball(tx, top + 1, 2.4, 1.4, ripe ? '#7a9a4a' : '#8a6a3a');
+        for (let k = 0; k < 3; k++) p.px(tx - 1 + k, top, ripe ? '#3a5a2a' : '#4a3a1a');
+      }
+    }
+  }, true);
+  blit(ctx, b, x, y);
+}
+
+// ------------------------------------------------------------------ rau muống
+
+export function drawRauMuong(ctx: Ctx, x: number, y: number, seed: number, fresh: boolean) {
+  const b = bake(`raumuong|${seed % 4}|${fresh ? 1 : 0}`, 40, 18, 20, 14, (p) => {
+    // runners trailing over the water, arrow-shaped leaves up on hollow stems, a few pale trumpets
+    for (let k = 0; k < 5; k++) p.line(4 + k * 7, 14, 10 + k * 6, 12 + (k % 2), '#5a8a3a');
+    for (let k = 0; k < 14; k++) {
+      const lx = 3 + Math.round(rnd(seed + k) * 33);
+      const ly = 6 + Math.round(rnd(seed * 3 + k) * 7);
+      const tall = fresh ? 2 : 0;
+      p.rect(lx, ly - tall, 1, 3 + tall, '#4a7a2e');
+      p.rect(lx - 1, ly - 2 - tall, 3, 2, k % 3 ? '#5aa83e' : '#6ab84a');
+      p.px(lx, ly - 3 - tall, '#6ab84a');
+      p.px(lx - 1, ly - 2 - tall, '#7ac85a');
+      if (fresh && k % 5 === 0) {
+        p.px(lx + 1, ly - 4 - tall, '#f0e8f0');
+        p.px(lx + 2, ly - 4 - tall, '#d8b8e0');
+      }
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
+// ------------------------------------------------------------------ điên điển
+
+export function drawDienDien(ctx: Ctx, x: number, y: number, seed: number, bloom: boolean, wind: number, time: number) {
+  footShadow(ctx, x, y, 40, 0.28);
+  const sw = Math.round(Math.sin(time * 1.3 + x) * wind * 1.5);
+  const b = bake(`diendien|${seed % 3}|${bloom ? 1 : 0}|${sw}`, 30, 30, 15, 29, (p) => {
+    // a slender woody shrub with feathery pinnate leaves
+    p.line(15, 29, 15 + sw, 8, '#5a4428', 2);
+    p.line(15, 20, 8 + sw, 12, '#5a4428');
+    p.line(15, 17, 23 + sw, 10, '#5a4428');
+    for (let k = 0; k < 22; k++) {
+      const lx = 4 + Math.round(rnd(seed + k) * 22) + sw;
+      const ly = 4 + Math.round(rnd(seed * 5 + k) * 16);
+      // a frond: a midrib with paired leaflets
+      p.line(lx - 2, ly, lx + 2, ly - 1, '#3e6a2a');
+      p.px(lx - 1, ly - 1, '#5a8a3a');
+      p.px(lx + 1, ly + 1, '#4a7a32');
+      p.px(lx, ly - 2, '#6a9a44');
+    }
+    if (bloom) {
+      // drooping clusters of bright yellow pea flowers
+      for (let k = 0; k < 9; k++) {
+        const fx = 5 + Math.round(rnd(seed * 7 + k) * 20) + sw;
+        const fy = 6 + Math.round(rnd(seed * 11 + k) * 12);
+        p.ball(fx, fy, 1.4, 1.2, '#ffd020');
+        p.px(fx, fy + 1, '#e8a010');
+        p.px(fx + 1, fy + 2, '#ffd020');
+      }
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
+// ------------------------------------------------------------------ water hyacinth raft
+
+export function drawHyacinth(ctx: Ctx, x: number, y: number, seed: number, size: number, stranded: boolean, bob: number) {
+  const s = Math.round(seed);
+  const b = bake(`hyacinth|${s % 6}|${size}|${stranded ? 1 : 0}`, 40, 24, 20, 18, (p) => {
+    for (let i = 0; i < size * 4; i++) {
+      const a = s * 7 + i * 2.4;
+      const lx = 20 + Math.cos(a) * (2 + i * 1.3);
+      const ly = 16 + Math.sin(a) * (1 + i * 0.6);
+      // glossy kidney leaves on swollen floating stalks
+      p.ball(lx, ly + 1, 1.4, 1.2, stranded ? '#6a5a2e' : '#4a7a2a');
+      p.ball(lx, ly - 1, 2.6, 2, stranded ? '#8a7438' : i % 3 ? '#3e7a2e' : '#5a9a3a');
+      if (!stranded) p.px(lx - 1, ly - 2, '#9ad06a');
+    }
+    if (!stranded) {
+      // a spike of lilac flowers with a yellow eye on the top petal
+      p.line(20, 14, 20, 4, '#2e5a24');
+      for (let k = 0; k < 4; k++) {
+        p.ball(19 + (k % 2) * 2, 3 + k * 2, 1.6, 1.2, k % 2 ? '#b89ad8' : '#c8aae4');
+      }
+      p.fx(20, 3, 1, 1, '#f0d040');
+    }
+  });
+  blit(ctx, b, x, y + bob);
+}
+
+// ------------------------------------------------------------------ turtle nest
+
+export function drawTurtleNest(ctx: Ctx, x: number, y: number) {
+  const b = bake('turtlenest', 26, 40, 13, 9, (p) => {
+    // a scraped mound of mud, a few eggs peeping out, flipper tracks back down to the water
+    p.ball(13, 6, 9, 3, '#5a4430');
+    p.dither(5, 4, 16, 4, '#6a523a', 2);
+    p.ball(11, 4, 1.6, 1.4, '#f0e8d8');
+    p.ball(14, 4, 1.6, 1.4, '#e8e0cc');
+    for (let k = 1; k < 9; k++) {
+      p.rect(8 - (k % 2), 9 + k * 3, 3, 1, '#3a2c1e');
+      p.rect(16 + (k % 2), 10 + k * 3, 3, 1, '#3a2c1e');
+      p.px(13, 9 + k * 3, '#4a3a28');
+    }
+  });
+  blit(ctx, b, x, y);
+}
