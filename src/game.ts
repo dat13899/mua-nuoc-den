@@ -75,6 +75,7 @@ import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
 import * as VP from './village_props';
 import * as CS from './critter_sprites';
 import * as PS from './plant_sprites';
+import * as SP from './spirit_sprites';
 import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
 import { Wildlife } from './wildlife';
 import { placeNests, renderNest, type Nest } from './nests';
@@ -8720,31 +8721,7 @@ ${this.runSummary()}`,
   /** A little dark imp with big pale eyes, a sack over its shoulder once it has stolen */
   private drawMaXo(ctx: CanvasRenderingContext2D) {
     for (const m of this.maXo) {
-      if (!this.camera.isVisible(m.x, m.y, 40)) continue;
-      const X = Math.round(m.x / 2) * 2;
-      const Y = Math.round(m.y / 2) * 2 + Math.round(Math.sin(m.t * 12)) * 2;
-      const c = m.hurt > 0 ? '#ffffff' : '#1a1420';
-      ctx.globalAlpha = 0.85;
-      ctx.fillStyle = 'rgba(10, 8, 6, 0.35)';
-      ctx.fillRect(X - 8, Y - 2, 16, 4);
-      ctx.fillStyle = c;
-      ctx.fillRect(X - 6, Y - 20, 12, 18);
-      ctx.fillRect(X - 8, Y - 28, 16, 10);
-      ctx.fillRect(X - 10, Y - 32, 4, 6);
-      ctx.fillRect(X + 6, Y - 32, 4, 6);
-      ctx.fillStyle = '#e8f0d0';
-      ctx.fillRect(X - 5, Y - 24, 4, 4);
-      ctx.fillRect(X + 2, Y - 24, 4, 4);
-      ctx.fillStyle = '#1a1008';
-      ctx.fillRect(X - 4, Y - 22, 2, 2);
-      ctx.fillRect(X + 3, Y - 22, 2, 2);
-      if (m.loot && m.loot !== 'NONE') {
-        ctx.fillStyle = '#a8884a';
-        ctx.fillRect(X + 4, Y - 26, 12, 12);
-        ctx.fillStyle = '#6a4a24';
-        ctx.fillRect(X + 8, Y - 28, 4, 4);
-      }
-      ctx.globalAlpha = 1;
+      if (this.camera.isVisible(m.x, m.y, 40)) SP.drawMaXo(ctx, m.x, m.y, m.t, m.hurt > 0, !!m.loot && m.loot !== 'NONE');
     }
   }
 
@@ -12377,25 +12354,7 @@ ${this.runSummary()}`,
       // Ma Nắng: a pale woman in a white áo bà ba and nón lá, wavering in the heat, beckoning
       const m = this.maNang;
       this.camera.applyTransform(ctx);
-      const bx = Math.round(m.x / 2) * 2;
-      const by = Math.round(m.y / 2) * 2;
-      const fade = Math.min(1, m.t / 1.5);
-      const rows: [number, number, string][] = [
-        [-52, 18, '#e8d8a0'], [-50, 22, '#d8c890'], [-48, 10, '#f0e0c0'], [-44, 8, '#f4ecd8'],
-        [-40, 14, '#fafaf2'], [-34, 16, '#fafaf2'], [-28, 16, '#f0f0e8'], [-22, 14, '#f0f0e8'],
-        [-16, 10, '#2a2a30'], [-10, 10, '#2a2a30'], [-4, 10, '#2a2a30'],
-      ];
-      for (const [ry, w, c] of rows) {
-        const wob = Math.round(Math.sin(this.runClock * 7 + ry * 0.4) * 1.5) * 2;
-        ctx.globalAlpha = fade * (0.62 + 0.2 * Math.sin(this.runClock * 3 + ry));
-        ctx.fillStyle = c;
-        ctx.fillRect(bx - w / 2 + wob, by + ry, w, 6);
-      }
-      // the beckoning arm
-      const arm = Math.round(Math.sin(this.runClock * 4) * 2) * 2;
-      ctx.fillStyle = '#fafaf2';
-      ctx.fillRect(bx + 8, by - 40 - arm, 4, 12);
-      ctx.globalAlpha = 1;
+      SP.drawMaNang(ctx, m.x, m.y, this.runClock, Math.min(1, m.t / 1.5));
       this.camera.restoreTransform(ctx);
     }
     if (this.heat > 60) {

@@ -1,0 +1,90 @@
+// Spirits of the delta as baked pixel sprites (sprite_kit): Ma Nắng, the noon ghost; the ma xó imp;
+// fear hallucinations. They are drawn translucent and wavering, sliced into bands that sway apart
+// like heat haze.
+
+import { bake, blit, footShadow, type Baked } from './sprite_kit';
+
+type Ctx = CanvasRenderingContext2D;
+
+/** Draw a baked sprite in horizontal bands, each nudged sideways: a heat-haze or ghostly waver */
+function waver(ctx: Ctx, b: Baked, x: number, y: number, time: number, amp: number, band = 3) {
+  const X = Math.round(x / 2) * 2 - b.ax * 2;
+  const Y = Math.round(y / 2) * 2 - b.ay * 2;
+  for (let r = 0; r < b.img.height; r += band) {
+    const off = Math.round(Math.sin(time * 7 + r * 0.45) * amp) * 2;
+    const h = Math.min(band, b.img.height - r);
+    ctx.drawImage(b.img, 0, r, b.img.width, h, X + off, Y + r * 2, b.img.width * 2, h * 2);
+  }
+}
+
+// ------------------------------------------------------------------ Ma Nắng
+
+export function drawMaNang(ctx: Ctx, x: number, y: number, time: number, fade: number) {
+  const arm = Math.floor(time * 2) % 2;
+  const b = bake(`manang|${arm}`, 20, 32, 10, 31, (p) => {
+    // a pale woman in a white áo bà ba and black trousers, a nón lá low over her face,
+    // long black hair down her back, her feet never quite touching the ground
+    p.rect(7, 22, 2, 7, '#24242a');
+    p.rect(11, 22, 2, 7, '#24242a');
+    p.rect(6, 28, 3, 1, '#d8d4c8');
+    p.rect(11, 28, 3, 1, '#d8d4c8');
+    p.rect(5, 12, 10, 11, '#f6f4ea');
+    p.rect(5, 12, 2, 11, '#ffffff');
+    p.rect(13, 13, 2, 10, '#d8d6cc');
+    for (let k = 0; k < 3; k++) p.px(10, 14 + k * 3, '#c8c4b8'); // buttons
+    p.rect(4, 7, 2, 14, '#141418'); // hair falling behind
+    p.rect(8, 9, 5, 3, '#e8e0d4'); // the pale chin and neck under the hat
+    p.px(10, 10, '#8a2a2a');
+    // the nón lá: a wide cone with a faded ribbon
+    for (let k = 0; k < 6; k++) p.rect(10 - k * 2 + 1, 2 + k, k * 4, 1, k % 2 ? '#e0d098' : '#ecdca8');
+    p.rect(1, 8, 18, 1, '#b8a870');
+    p.px(10, 1, '#d8c890');
+    // one arm at her side, the other raised and beckoning
+    p.rect(4, 13, 2, 8, '#f6f4ea');
+    p.rect(14, 10 - arm, 2, 5, '#f6f4ea');
+    p.rect(15, 8 - arm, 2, 2, '#e8e0d4');
+  });
+  ctx.globalAlpha = fade * (0.6 + 0.2 * Math.sin(time * 3));
+  waver(ctx, b, x, y - 4 - Math.round(Math.sin(time * 1.5) * 2), time, 1.2);
+  ctx.globalAlpha = 1;
+}
+
+// ------------------------------------------------------------------ ma xó
+
+export function drawMaXo(ctx: Ctx, x: number, y: number, t: number, hurt: boolean, loot: boolean) {
+  footShadow(ctx, x, y, 18, 0.3);
+  const f = Math.floor(t * 12) % 2;
+  const b = bake(`maxo|${f}|${hurt ? 1 : 0}|${loot ? 1 : 0}`, 20, 20, 9, 19, (p) => {
+    const skin = hurt ? '#ffffff' : '#241a2a';
+    const lit = hurt ? '#ffffff' : '#3e2e46';
+    // a hunched little imp: knobbly limbs, pot belly, ragged ears and two stubby horns
+    p.rect(5, 15, 2, 4 - f, skin);
+    p.rect(10, 15, 2, 3 + f, skin);
+    p.ball(8, 12, 4.5, 3.8, skin);
+    p.ellipse(7, 11, 2, 1.6, lit);
+    p.ball(8, 6, 4, 3.4, skin);
+    p.rect(3, 4, 2, 2, skin);
+    p.rect(12, 4, 2, 2, skin);
+    p.px(5, 1, '#c8b890');
+    p.px(5, 2, '#a89870');
+    p.px(11, 1, '#c8b890');
+    p.px(11, 2, '#a89870');
+    p.rect(2, 9, 2, 5, skin); // long arms
+    p.rect(13, 9, 2, 4, skin);
+    p.fx(6, 6, 2, 1, '#e8f0a0');
+    p.fx(10, 6, 2, 1, '#e8f0a0');
+    p.fx(6, 6, 1, 1, '#ff5a3a');
+    p.fx(10, 6, 1, 1, '#ff5a3a');
+    p.rect(7, 8, 3, 1, '#8a1a1a'); // a grin
+    p.px(8, 9, '#f0f0e0');
+    if (loot) {
+      // a stolen sack slung over the shoulder
+      p.ball(15, 7, 3.4, 3, '#a8884a');
+      p.rect(14, 3, 2, 2, '#6a4a24');
+      p.px(16, 8, '#8a6a34');
+    }
+  });
+  ctx.globalAlpha = 0.9;
+  blit(ctx, b, x, y + Math.round(Math.sin(t * 12)) * 2);
+  ctx.globalAlpha = 1;
+}
