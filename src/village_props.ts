@@ -1,0 +1,515 @@
+// Village fixtures drawn as baked pixel sprites (sprite_kit): lit tops, shaded undersides, a dark
+// outline and oval ground shadows. Coordinates inside each draw are virtual pixels (2 world units);
+// every function takes the object's foot point in world units. Live bits (smoke, flames, swaying
+// cords) are drawn on top each frame so the cache stays small.
+
+import { bake, blit, footShadow, sh } from './sprite_kit';
+import { canopySprite } from './delta_render';
+
+type Ctx = CanvasRenderingContext2D;
+
+const WOOD = '#6a4a28';
+const WOOD_D = '#4a3218';
+const BAMBOO = '#a8944a';
+const THATCH = '#b8964a';
+const STONE = '#8a8478';
+const RED = '#b8321e';
+const GOLD = '#e8c050';
+
+/** Smoke wisps rising from (x, y) world, drawn live */
+function smoke(ctx: Ctx, x: number, y: number, time: number, n = 3, alpha = 0.45, spread = 1) {
+  for (let k = 0; k < n; k++) {
+    const t = (time * 0.5 + k / n) % 1;
+    const r = 2 + Math.round(t * 3);
+    ctx.fillStyle = `rgba(200, 196, 188, ${alpha * (1 - t)})`;
+    ctx.fillRect(Math.round((x + Math.sin(t * 5 + k) * 6 * spread) / 2) * 2 - r, Math.round((y - t * 40) / 2) * 2 - r, r * 2, r * 2);
+  }
+}
+
+function incense(ctx: Ctx, x: number, y: number, time: number) {
+  ctx.fillStyle = '#7a2a1a';
+  ctx.fillRect(Math.round(x / 2) * 2, Math.round(y / 2) * 2 - 10, 2, 10);
+  ctx.fillStyle = Math.floor(time * 6) % 2 ? '#ff9a3a' : '#ffd060';
+  ctx.fillRect(Math.round(x / 2) * 2, Math.round(y / 2) * 2 - 12, 2, 2);
+  smoke(ctx, x + 1, y - 14, time, 3, 0.35, 0.5);
+}
+
+// ------------------------------------------------------------------ the well and its sweep pole
+
+export function drawWell(ctx: Ctx, x: number, y: number, covered: boolean, dipping: boolean) {
+  footShadow(ctx, x, y, 44);
+  const tip = dipping ? 1 : 0;
+  const b = bake(`well|${covered ? 1 : 0}|${tip}`, 40, 40, 14, 39, (p) => {
+    // a ring of laterite blocks around a dark water mouth
+    p.ellipse(14, 30, 10, 4, '#2a2a2a');
+    p.rect(4, 26, 21, 13, STONE);
+    for (let row = 0; row < 3; row++)
+      for (let k = 0; k < 5; k++) {
+        const bx = 4 + k * 4 + (row % 2) * 2;
+        p.rect(bx, 27 + row * 4, 3, 3, row === 0 ? sh(STONE, 1.1) : sh(STONE, 1 - row * 0.06));
+        p.px(bx + 2, 29 + row * 4, sh(STONE, 0.7));
+      }
+    p.dither(5, 34, 18, 4, '#5a7a3a', 5); // moss at the foot
+    p.ellipse(14, 26, 11, 3, '#a8a090');
+    p.ellipse(14, 26, 8, 2, covered ? '#6a4a24' : '#14222a');
+    if (covered) {
+      for (let k = 0; k < 4; k++) p.rect(7 + k * 4, 24, 3, 4, k % 2 ? '#8a6a34' : '#6a4a24');
+    } else {
+      p.rect(10, 26, 6, 1, '#3a6a7a');
+      p.px(16, 26, '#8ac0d0');
+    }
+    // the post and the counterweighted sweep pole (cần vọt)
+    p.bamboo(26, 6, 2, 33, WOOD, 6);
+    p.rect(25, 6, 4, 2, WOOD_D);
+    const y0 = 2 + tip * 2;
+    const y1 = 12 - tip * 0;
+    p.line(36, y0, 6, y1 + tip * 4, BAMBOO, 1);
+    p.line(36, y0 + 1, 6, y1 + 1 + tip * 4, sh(BAMBOO, 0.75), 1);
+    p.ball(37, y0, 2, 2, '#7a7468'); // stone counterweight
+    // rope and wooden bucket hanging at the near end
+    const by = y1 + tip * 4;
+    p.rect(6, by, 1, 9 + tip * 3, '#3a2410');
+    p.box(3, by + 9 + tip * 3, 6, 5, WOOD);
+    p.rect(3, by + 11 + tip * 3, 6, 1, '#2a1a0a');
+  });
+  blit(ctx, b, x, y);
+}
+
+// ------------------------------------------------------------------ fig tree
+
+const FIG_LEAVES = ['#1c3418', '#2a4a22', '#3c6a2c', '#5a8a3a', '#7aa84c'];
+
+export function drawFigTree(ctx: Ctx, x: number, y: number, ripe: boolean, seed: number) {
+  footShadow(ctx, x, y, 90, 0.36);
+  const b = bake(`fig|${ripe ? 1 : 0}|${seed % 3}`, 30, 40, 15, 39, (p) => {
+    // a short gnarled trunk splitting into three limbs, buttress roots at the foot
+    p.rect(12, 14, 6, 26, '#4a3a2a');
+    p.rect(12, 14, 2, 26, '#6a5a42');
+    p.rect(9, 36, 12, 4, '#4a3a2a');
+    p.rect(7, 38, 3, 2, '#4a3a2a');
+    p.rect(20, 38, 3, 2, '#4a3a2a');
+    p.line(13, 16, 6, 8, '#4a3a2a', 2);
+    p.line(17, 15, 24, 6, '#4a3a2a', 2);
+    p.line(15, 14, 15, 4, '#4a3a2a', 2);
+    for (let k = 0; k < 5; k++) p.px(14 + (k % 2), 20 + k * 3, '#3a2a1c'); // bark ridges
+    // figs clustered straight on the trunk (cauliflory), ripe ones blush red
+    for (let k = 0; k < 11; k++) {
+      const fx = 11 + (k * 5) % 8;
+      const fy = 18 + Math.floor(k / 2) * 3;
+      const c = ripe ? (k % 3 === 0 ? '#d87a6a' : '#b8505a') : '#8a9a4a';
+      p.ball(fx, fy, 1.4, 1.2, c);
+    }
+  });
+  blit(ctx, b, x, y);
+  const crown = canopySprite(40 + (seed % 3), 54, 30, FIG_LEAVES);
+  ctx.drawImage(crown, Math.round(x / 2) * 2 - 54, Math.round(y / 2) * 2 - 128, 108, 60);
+}
+
+// ------------------------------------------------------------------ Ông Địa shrine
+
+export function drawOngDia(ctx: Ctx, x: number, y: number, lucky: boolean, time: number) {
+  footShadow(ctx, x, y, 36);
+  const b = bake(`ongdia|${lucky ? 1 : 0}`, 22, 30, 11, 29, (p) => {
+    // a tiled plinth
+    p.box(3, 22, 16, 7, '#8a8274');
+    for (let k = 0; k < 4; k++) p.rect(4 + k * 4, 24, 1, 4, '#6a6458');
+    // a little shrine house: cream walls, dark niche, red tiled roof with upturned corners
+    p.box(4, 10, 14, 12, '#d8c8a0');
+    p.rect(6, 12, 10, 10, '#2a1408');
+    // the earth god inside: bald head, wide grin, round red belly, a fan
+    p.ball(11, 14, 2.6, 2.4, '#f0c8a0');
+    p.px(10, 15, '#1a0a04');
+    p.px(12, 15, '#1a0a04');
+    p.rect(10, 16, 3, 1, '#8a2a1a');
+    p.ball(11, 19, 3.6, 2.6, '#c8402a');
+    p.ball(11, 19, 1.6, 1.4, '#f0c8a0');
+    p.rect(14, 17, 3, 2, '#e8d070');
+    // offerings on the step: an incense pot and a banana
+    p.rect(5, 21, 3, 2, '#5a4a3a');
+    p.rect(15, 21, 3, 1, '#e8d050');
+    // roof
+    p.rect(2, 7, 18, 3, '#8a2a1e');
+    p.rect(3, 6, 16, 1, '#a8402a');
+    for (let k = 0; k < 8; k++) p.px(3 + k * 2, 8, '#6a1e14');
+    p.rect(1, 6, 2, 2, '#8a2a1e');
+    p.rect(19, 6, 2, 2, '#8a2a1e');
+    p.px(0, 5, '#a8402a');
+    p.px(21, 5, '#a8402a');
+    p.rect(9, 3, 4, 3, '#a8402a');
+    p.ball(11, 2, 1.2, 1.2, GOLD);
+    p.rect(7, 10, 8, 1, GOLD); // gilded name board
+  });
+  blit(ctx, b, x, y);
+  if (lucky) incense(ctx, x - 7, y - 4, time);
+}
+
+// ------------------------------------------------------------------ cúng cô hồn altar
+
+export function drawAltar(ctx: Ctx, x: number, y: number, set: boolean, time: number) {
+  footShadow(ctx, x, y, 48);
+  const b = bake(`altar|${set ? 1 : 0}`, 26, 22, 13, 21, (p) => {
+    // a low wooden table draped with a red cloth
+    for (const lx of [3, 21]) p.rect(lx, 13, 2, 8, WOOD_D);
+    p.plank(2, 10, 22, 3, WOOD, 3);
+    p.rect(3, 13, 20, 4, RED);
+    p.rect(3, 13, 20, 1, sh(RED, 1.25));
+    for (let k = 0; k < 5; k++) p.px(4 + k * 4, 16, GOLD);
+    if (set) {
+      // bowls of rice gruel and salt, sticky rice, paper gold, a bowl of fruit and candles
+      p.ball(6, 8, 2.2, 1.5, '#e8e0d0');
+      p.rect(4, 9, 5, 1, '#7a5a4a');
+      p.ball(11, 8, 2, 1.4, '#f0f0e8');
+      p.ball(16, 7, 2.6, 2, '#e8c040');
+      p.px(15, 6, '#d84a2a');
+      p.px(17, 6, '#7ab040');
+      p.rect(20, 5, 3, 5, GOLD);
+      p.rect(20, 6, 3, 1, RED);
+      p.rect(2, 6, 1, 4, '#f0e8d0');
+      p.rect(24, 6, 1, 4, '#f0e8d0');
+      p.fx(2, 5, 1, 1, '#ffd060');
+      p.fx(24, 5, 1, 1, '#ffd060');
+    } else {
+      p.rect(8, 8, 10, 2, '#a8884a');
+      p.ball(13, 8, 1.6, 1, '#7a6a5a');
+    }
+  });
+  blit(ctx, b, x, y);
+  if (set) incense(ctx, x + 2, y - 18, time);
+}
+
+// ------------------------------------------------------------------ pig sty
+
+export function drawSty(ctx: Ctx, x: number, y: number, fed: number, time: number) {
+  footShadow(ctx, x, y + 8, 86, 0.28);
+  // the pen floor and back rails
+  const pen = bake('sty|pen', 42, 26, 21, 21, (p) => {
+    p.rect(2, 8, 38, 14, '#6a5030');
+    p.dither(2, 8, 38, 14, '#5a4226', 3);
+    p.dither(4, 14, 10, 6, '#4a3a24', 2); // a wallow of mud
+    for (let k = 0; k < 4; k++) p.px(6 + k * 9, 10 + (k % 2) * 6, '#8a7a4a'); // straw
+    // thatched lean-to at the back left
+    p.rect(1, 3, 16, 6, THATCH);
+    p.dither(1, 3, 16, 6, sh(THATCH, 0.8), 2);
+    p.rect(1, 3, 16, 1, sh(THATCH, 1.25));
+    p.rect(2, 9, 1, 4, WOOD_D);
+    p.rect(15, 9, 1, 4, WOOD_D);
+    // back rail
+    p.bamboo(0, 6, 42, 2, BAMBOO, 6);
+    for (let k = 0; k < 6; k++) p.bamboo(1 + k * 8, 4, 2, 6, BAMBOO, 3);
+    // a feeding trough
+    p.box(28, 16, 9, 3, WOOD);
+    p.rect(29, 16, 7, 1, fed > 0 ? '#c8b070' : '#3a2410');
+  });
+  blit(ctx, pen, x, y);
+  // the pig: rounder with each feed, nosing about, ears and a curly tail
+  const g = Math.min(3, fed);
+  const f = Math.floor(time * 2) % 4;
+  const nose = f === 1 || f === 2 ? 1 : 0;
+  const pig = bake(`pig|${g}|${nose}`, 22, 14, 11, 13, (p) => {
+    const bw = 6 + g;
+    const bh = 4 + Math.ceil(g / 2);
+    for (const lx of [-bw + 2, -bw + 4, bw - 4, bw - 2]) p.rect(11 + lx, 10, 2, 3, '#a86a5a');
+    p.ball(11, 9 - bh / 2, bw, bh, '#e0a090');
+    p.rect(11 - bw + 3, 9 - bh + 1, bw, 1, '#f0c0b0');
+    p.dither(11 - bw / 2, 8, bw, 2, '#c88070', 3); // dirt on the flank
+    // head, snout and ears
+    p.ball(11 + bw + 1, 8 - bh / 2 + nose, 3, 2.6, '#e0a090');
+    p.box(11 + bw + 3, 8 - bh / 2 + nose, 2, 2, '#d08878');
+    p.px(11 + bw + 4, 8 - bh / 2 + nose, '#7a3a2a');
+    p.rect(11 + bw, 5 - bh / 2 + nose, 2, 2, '#c88070');
+    p.px(11 + bw + 2, 7 - bh / 2 + nose, '#1a0a0a');
+    // curly tail
+    p.px(11 - bw - 1, 7 - bh / 2, '#c88070');
+    p.px(11 - bw - 2, 6 - bh / 2, '#c88070');
+    p.px(11 - bw - 1, 5 - bh / 2, '#c88070');
+  });
+  blit(ctx, pig, x - 8 + (Math.floor(time * 0.4) % 2 ? 6 : 0), y + 6);
+  // front rail over the pig
+  const rail = bake('sty|rail', 42, 8, 21, 7, (p) => {
+    p.bamboo(0, 3, 42, 2, BAMBOO, 6);
+    for (let k = 0; k < 7; k++) p.bamboo(k * 7, 0, 2, 8, sh(BAMBOO, 0.92), 3);
+    p.rect(18, 2, 6, 1, '#6a4a24'); // rope lashing
+  });
+  blit(ctx, rail, x, y + 12);
+}
+
+// ------------------------------------------------------------------ charcoal kiln
+
+export function drawKiln(ctx: Ctx, x: number, y: number, loaded: boolean, time: number) {
+  footShadow(ctx, x, y, 64);
+  const b = bake(`kiln|${loaded ? 1 : 0}`, 34, 30, 17, 29, (p) => {
+    // a squat dome of packed clay, banded where it was built up in courses
+    p.ball(17, 20, 15, 10, '#7a5432');
+    for (let k = 0; k < 4; k++) p.rect(4 + k, 13 + k * 3, 26 - k * 2, 1, '#6a4628');
+    p.dither(5, 22, 24, 6, '#5a3c22', 3);
+    p.rect(3, 26, 28, 3, '#6a4628');
+    // cracks and a patch of soot above the mouth
+    p.line(9, 14, 11, 18, '#4a301a');
+    p.line(25, 15, 23, 20, '#4a301a');
+    p.dither(12, 14, 10, 6, '#2a1e16', 2);
+    // the stoke mouth, glowing when loaded, and a squat chimney
+    p.ellipse(17, 25, 4, 3, '#1a100a');
+    if (loaded) {
+      p.fx(14, 24, 6, 3, '#ff7a2a');
+      p.fx(16, 25, 2, 2, '#ffd060');
+    }
+    p.box(23, 6, 5, 8, '#6a4628');
+    p.rect(23, 6, 5, 1, '#2a1a10');
+    // a stack of split bamboo and a rake leaning on the side
+    for (let k = 0; k < 3; k++) p.bamboo(0 + k, 22 - k * 2, 6, 2, BAMBOO, 3);
+    p.line(30, 12, 33, 28, WOOD, 1);
+    p.rect(29, 11, 3, 1, '#5a5a5a');
+  });
+  blit(ctx, b, x, y);
+  if (loaded) smoke(ctx, x + 14, y - 46, time, 4, 0.5);
+}
+
+// ------------------------------------------------------------------ quán cà phê cóc
+
+export function drawCafe(ctx: Ctx, x: number, y: number, open: boolean, time: number) {
+  footShadow(ctx, x, y, 70, 0.26);
+  const b = bake(`cafe|${open ? 1 : 0}`, 40, 36, 20, 35, (p) => {
+    // umbrella pole and the faded red-and-cream umbrella
+    p.rect(19, 6, 2, 29, '#3a3a3a');
+    if (open) {
+      for (let k = 0; k < 10; k++) {
+        const c = k % 2 ? '#c84a3a' : '#e8d8b0';
+        const w = k < 5 ? 2 + k * 3 : 2 + (9 - k) * 3;
+        p.rect(20 - w, 2 + k, w, 1, c);
+        p.rect(20, 2 + k, w, 1, k % 2 ? '#e8d8b0' : '#c84a3a');
+      }
+      p.rect(4, 11, 32, 1, '#8a2a1e');
+      for (let k = 0; k < 8; k++) p.px(5 + k * 4, 12, '#8a2a1e'); // scalloped edge
+      p.px(20, 1, '#3a3a3a');
+    }
+    // a low wooden table with two glasses of cà phê sữa đá and a dented kettle
+    p.plank(12, 22, 16, 2, WOOD, 7);
+    p.rect(13, 24, 1, 8, WOOD_D);
+    p.rect(26, 24, 1, 8, WOOD_D);
+    if (open) {
+      p.rect(15, 19, 2, 3, '#5a3018');
+      p.rect(15, 19, 2, 1, '#e8e0c8');
+      p.px(15, 20, '#e8f0f0');
+      p.rect(19, 19, 2, 3, '#5a3018');
+      p.rect(19, 19, 2, 1, '#e8e0c8');
+      p.ball(24, 20, 2, 1.6, '#9aa0a0');
+      p.px(26, 19, '#9aa0a0');
+      p.rect(23, 18, 2, 1, '#6a6a6a');
+    }
+    // the plastic stools, blue, red and yellow
+    for (const [sx, c] of [[3, '#3a7ac8'], [31, '#c83a3a'], [8, '#e8c040']] as const) {
+      p.box(sx, 27, 6, 2, c);
+      p.rect(sx, 29, 1, 5, sh(c, 0.75));
+      p.rect(sx + 5, 29, 1, 5, sh(c, 0.75));
+    }
+    // a crate of coffee beans and a sign
+    p.box(30, 16, 7, 6, WOOD);
+    p.rect(31, 17, 5, 2, '#3a2010');
+    p.box(1, 16, 7, 5, '#e8e0c8');
+    p.rect(2, 17, 5, 1, '#6a3a1a');
+    p.rect(2, 19, 4, 1, '#6a3a1a');
+  });
+  blit(ctx, b, x, y);
+  if (open) smoke(ctx, x + 8, y - 34, time, 2, 0.35, 0.4);
+}
+
+// ------------------------------------------------------------------ hammock
+
+export function drawHammock(ctx: Ctx, x: number, y: number, time: number, napped: boolean) {
+  footShadow(ctx, x, y, 96, 0.26);
+  const sway = Math.round(Math.sin(time * 1.4) * 1.5);
+  const b = bake(`hammock|${sway}|${napped ? 1 : 0}`, 52, 28, 26, 27, (p) => {
+    // two stout posts with forked tops
+    for (const px of [2, 47]) {
+      p.rect(px, 2, 3, 25, WOOD);
+      p.rect(px, 2, 1, 25, sh(WOOD, 1.25));
+      p.px(px - 1, 1, WOOD);
+      p.px(px + 3, 1, WOOD);
+    }
+    // a woven net hammock sagging between them, red, yellow and blue stripes
+    const cols = ['#c83a2a', '#e8c040', '#3a7ac8', '#e8e0d0'];
+    for (let k = 0; k <= 40; k++) {
+      const sag = Math.round(Math.sin((k / 40) * Math.PI) * 10);
+      const hx = 5 + k + Math.round(Math.sin((k / 40) * Math.PI) * sway);
+      p.px(hx, 4 + sag, cols[Math.floor(k / 4) % 4]);
+      p.px(hx, 5 + sag, sh(cols[Math.floor(k / 4) % 4], 0.8));
+      if (k % 3 === 0) p.px(hx, 6 + sag, '#d8c8a0');
+    }
+    // end cords
+    p.line(5, 4, 8, 6, '#d8c8a0');
+    p.line(46, 4, 43, 6, '#d8c8a0');
+    // a nón lá left on the hammock after a nap
+    if (napped) {
+      p.ellipse(28 + sway, 12, 4, 1.5, '#e8d8a0');
+      p.px(28 + sway, 11, '#c8b070');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
+// ------------------------------------------------------------------ graves of the taken
+
+export function drawGrave(ctx: Ctx, x: number, y: number, lit: boolean, seed: number, time: number) {
+  footShadow(ctx, x, y, 22, 0.3);
+  const b = bake(`grave|${seed % 3}`, 14, 18, 7, 17, (p) => {
+    // a low mound of fresh earth with a wooden marker and a cloth tied round it
+    p.ball(7, 15, 6, 2.5, '#6a4a2a');
+    p.dither(2, 14, 10, 3, '#5a3e22', 2);
+    p.rect(6, 2, 2, 13, '#7a5a34');
+    p.rect(3, 5, 8, 2, '#7a5a34');
+    p.rect(6, 2, 1, 13, '#9a7a4a');
+    p.rect(4, 8, 6, 3, '#e8e0d0'); // a paper name slip
+    p.px(6, 9, '#3a2a1a');
+    p.px(7, 9, '#3a2a1a');
+    p.rect(5, 11, 4, 1, seed % 2 ? '#c8281e' : '#e8e0d0');
+    // a small bowl and a wilted flower
+    p.ball(10, 15, 1.5, 1, '#d8d0c0');
+    p.px(3, 13, '#e8c040');
+  });
+  blit(ctx, b, x, y);
+  if (lit) incense(ctx, x + 8, y - 4, time + seed);
+}
+
+// ------------------------------------------------------------------ haystack
+
+export function drawHaystack(ctx: Ctx, x: number, y: number, seed: number) {
+  footShadow(ctx, x, y, 54);
+  const b = bake(`hay|${seed % 3}`, 28, 26, 14, 25, (p) => {
+    // a beehive stack of rice straw on a centre pole
+    p.rect(13, 0, 2, 4, '#4a3a1a');
+    p.ball(14, 18, 13, 7, '#b8923a');
+    p.ball(14, 13, 10, 7, '#c8a444');
+    p.ball(14, 8, 6, 5, '#d4b050');
+    p.ball(14, 4, 3, 3, '#c8a444');
+    // straw texture: streaks running down and a few loose wisps
+    for (let k = 0; k < 26; k++) {
+      const sx = 3 + ((k * 7 + seed) % 22);
+      const sy = 6 + ((k * 5) % 16);
+      p.rect(sx, sy, 1, 2, k % 3 ? '#9a7a2a' : '#e8c860');
+    }
+    p.line(2, 24, 5, 20, '#d4b050');
+    p.line(25, 24, 23, 21, '#d4b050');
+    p.rect(4, 15, 20, 1, '#8a6a24'); // a twisted straw band
+  });
+  blit(ctx, b, x, y);
+}
+
+// ------------------------------------------------------------------ whetstone
+
+export function drawWhetstone(ctx: Ctx, x: number, y: number, sharp: boolean) {
+  footShadow(ctx, x, y, 26);
+  const b = bake(`whet|${sharp ? 1 : 0}`, 16, 12, 8, 11, (p) => {
+    p.box(2, 6, 12, 5, WOOD); // a stump block
+    p.rect(3, 7, 10, 1, '#5a3a1e');
+    p.box(3, 3, 10, 3, '#6a7074'); // the grey stone, worn hollow in the middle
+    p.rect(6, 3, 4, 1, '#4a5054');
+    p.rect(4, 4, 8, 1, '#8a9094');
+    p.px(1, 9, '#3a6a8a'); // a tin cup of water
+    p.rect(0, 8, 2, 3, '#7a7a7a');
+    if (!sharp) {
+      // the machete left lying on the block
+      p.rect(9, 2, 6, 1, '#c8ccd0');
+      p.rect(13, 1, 2, 1, '#3a2410');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
+// ------------------------------------------------------------------ rain jar and myna cage
+
+export function drawRainJar(ctx: Ctx, x: number, y: number, fill: number, myna: boolean, time: number) {
+  footShadow(ctx, x, y, 30);
+  const lv = Math.round(fill * 3);
+  const b = bake(`jar|${lv}`, 18, 22, 9, 21, (p) => {
+    // a big glazed brown lu with a dragon band and a wooden lid
+    p.ball(9, 13, 8, 8, '#6a3a1e');
+    p.ball(7, 10, 3, 4, '#8a5a32');
+    p.rect(2, 12, 14, 2, '#4a2a14');
+    for (let k = 0; k < 5; k++) p.px(3 + k * 3, 12 + (k % 2), '#c8a050');
+    p.rect(4, 3, 10, 2, '#5a3018');
+    p.ellipse(9, 3, 5, 1, lv > 0 ? '#2a5a7a' : '#1a0e08');
+    if (lv > 1) p.rect(6, 3, 4, 1, '#8ac0d8');
+    if (lv > 2) p.px(11, 3, '#c8e8f0');
+    // a coconut-shell dipper on a stick, resting across the mouth
+    p.line(10, 2, 17, 0, '#8a6a34');
+    p.ball(16, 2, 2, 1.4, '#5a3a1a');
+  });
+  blit(ctx, b, x, y);
+  if (!myna) return;
+  const hop = Math.floor(time * 2) % 4 === 0 ? 1 : 0;
+  const c = bake(`myna|${hop}`, 14, 40, 2, 39, (p) => {
+    p.bamboo(1, 2, 2, 38, WOOD, 7); // pole
+    p.rect(1, 2, 9, 1, WOOD_D);
+    p.line(8, 3, 8, 6, '#3a2a14');
+    // a domed bamboo cage
+    p.ellipse(8, 9, 5, 2, '#a08850');
+    for (let k = 0; k < 5; k++) p.rect(4 + k * 2, 9, 1, 9, '#a08850');
+    p.rect(3, 18, 11, 2, '#8a6a34');
+    // the black myna with its yellow eye patch and beak
+    p.ball(8, 15 - hop, 2.4, 2, '#1a1a1e');
+    p.px(10, 14 - hop, '#e8c030');
+    p.px(11, 15 - hop, '#f0d040');
+    p.px(6, 16 - hop, '#f0f0f0');
+    p.rect(5, 17, 1, 1, '#e8c030');
+  });
+  blit(ctx, c, x + 36, y);
+}
+
+// ------------------------------------------------------------------ vó bè (lift net)
+
+export function drawLiftNet(ctx: Ctx, x: number, y: number, dir: number, down: boolean, time: number) {
+  const b = bake(`vo|${down ? 1 : 0}`, 60, 40, 6, 35, (p) => {
+    // an A-frame of poles braced on the bank, a long boom out over the water
+    p.line(2, 35, 8, 10, WOOD, 2);
+    p.line(12, 35, 8, 10, WOOD, 2);
+    p.rect(4, 26, 8, 1, WOOD_D);
+    const tipY = down ? 26 : 6;
+    p.line(0, 18, 50, tipY, BAMBOO, 2);
+    p.rect(0, 16, 3, 5, '#5a5048'); // stone counterweight lashed to the butt
+    // four cords to the corners of a square net on bamboo cross-arms
+    const ny = down ? 34 : 14;
+    p.line(50, tipY, 40, ny, '#d8c8a0');
+    p.line(50, tipY, 58, ny, '#d8c8a0');
+    p.line(42, ny, 56, ny, BAMBOO, 1);
+    for (let k = 0; k < 8; k++) {
+      p.px(41 + k * 2, ny + 1 + (k % 2), '#c8c0a0');
+      p.px(42 + k * 2, ny + 2, '#c8c0a0');
+    }
+    if (!down) for (let k = 0; k < 4; k++) p.px(43 + k * 4, ny + 3, '#c8c0b0');
+  });
+  blit(ctx, b, x, y, dir < 0);
+  const X = x + dir * 98;
+  if (!down) {
+    // drips falling back from the raised net
+    ctx.fillStyle = 'rgba(160, 200, 224, 0.8)';
+    for (let k = 0; k < 4; k++) ctx.fillRect(Math.round((X - 12 + k * 8) / 2) * 2, Math.round((y - 36 + ((time * 40 + k * 7) % 24)) / 2) * 2, 2, 2);
+  } else {
+    // ripples where the net hangs under the surface
+    const r = Math.floor(time * 2) % 3;
+    ctx.fillStyle = 'rgba(210, 230, 240, 0.35)';
+    ctx.fillRect(Math.round((X - 20 - r * 2) / 2) * 2, Math.round((y + 6) / 2) * 2, 40 + r * 4, 2);
+  }
+}
+
+// ------------------------------------------------------------------ belongings left by a flooded house
+
+export function drawSalvage(ctx: Ctx, x: number, y: number) {
+  footShadow(ctx, x, y, 40);
+  const b = bake('salvage', 22, 14, 11, 13, (p) => {
+    // a wooden chest with brass corners, a rolled sleeping mat, a clay pot and a bundle in a cloth
+    p.box(1, 4, 9, 8, '#7a5428');
+    p.rect(1, 7, 9, 1, '#4a3218');
+    p.px(1, 4, GOLD);
+    p.px(9, 4, GOLD);
+    p.px(5, 8, GOLD);
+    p.rect(9, 8, 12, 4, '#c8b070');
+    for (let k = 0; k < 5; k++) p.rect(10 + k * 2, 8, 1, 4, '#a89050');
+    p.ellipse(20, 10, 1, 2, '#a89050');
+    p.ball(15, 5, 3, 3, '#9a4a2a');
+    p.rect(14, 2, 3, 1, '#7a3a1e');
+    p.ball(6, 2, 2.4, 1.8, '#3a6a8a');
+    p.px(6, 0, '#2a4a6a');
+  });
+  blit(ctx, b, x, y);
+}
+

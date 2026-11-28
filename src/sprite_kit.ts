@@ -1,0 +1,187 @@
+// Shared pixel kit for code-drawn art. Shapes are painted into a small buffer at virtual-pixel scale
+// (1 px = 2 world units), then `finish()` adds a top-left rim light, an underside shade and a cool dark
+// outline, so flat fills read as lit, rounded objects. `bake` caches the result per key (put the
+// animation frame in the key) and `blit` draws it pixel-snapped at world scale.
+
+export type Col = string | number;
+
+const hexCache = new Map<string, number>();
+export function val(c: Col): number {
+  if (typeof c === 'number') return c;
+  let v = hexCache.get(c);
+  if (v === undefined) {
+    const n = parseInt(c.slice(1, 7), 16);
+    v = ((0xff << 24) | ((n & 0xff) << 16) | (n & 0xff00) | ((n >> 16) & 0xff)) >>> 0;
+    hexCache.set(c, v);
+  }
+  return v;
+}
+
+/** Scale a colour's brightness (blue adds a cool shift for outlines) */
+export function sh(c: Col, f: number, blue = 0): number {
+  const v = val(c);
+  const r = Math.min(255, Math.round((v & 0xff) * f));
+  const g = Math.min(255, Math.round(((v >> 8) & 0xff) * f));
+  const b = Math.min(255, Math.round(((v >> 16) & 0xff) * f + blue));
+  return ((0xff << 24) | (b << 16) | (g << 8) | r) >>> 0;
+}
+
+export class Pix {
+  readonly buf: Uint32Array;
+  private glow: [number, number, number, number, number][] = [];
+  constructor(
+    readonly w: number,
+    readonly h: number
+  ) {
+    this.buf = new Uint32Array(w * h);
+  }
+  rect(x: number, y: number, w: number, h: number, c: Col) {
+    const v = val(c);
+    x = Math.round(x);
+    y = Math.round(y);
+    for (let yy = Math.max(0, y); yy < Math.min(this.h, y + h); yy++)
+      for (let xx = Math.max(0, x); xx < Math.min(this.w, x + w); xx++) this.buf[yy * this.w + xx] = v;
+  }
+  px(x: number, y: number, c: Col) {
+    this.rect(x, y, 1, 1, c);
+  }
+  clear(x: number, y: number) {
+    x = Math.round(x);
+    y = Math.round(y);
+    if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.buf[y * this.w + x] = 0;
+  }
+  ellipse(cx: number, cy: number, rx: number, ry: number, c: Col) {
+    for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++)
+      for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+        const dx = (x - cx) / (rx + 0.35);
+        const dy = (y - cy) / (ry + 0.35);
+        if (dx * dx + dy * dy <= 1) this.px(x, y, c);
+      }
+  }
+  line(x0: number, y0: number, x1: number, y1: number, c: Col, t = 1) {
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    const o = Math.floor((t - 1) / 2);
+    for (let i = 0; i <= n; i++) this.rect(Math.round(x0 + ((x1 - x0) * i) / n) - o, Math.round(y0 + ((y1 - y0) * i) / n) - o, t, t, c);
+  }
+  /** A ball lit from the upper left: light cap, mid body, dark lower-right crescent */
+  ball(cx: number, cy: number, rx: number, ry: number, c: Col) {
+    this.ellipse(cx, cy, rx, ry, sh(c, 0.72));
+    this.ellipse(cx - rx * 0.12, cy - ry * 0.12, rx * 0.86, ry * 0.86, c);
+    this.ellipse(cx - rx * 0.35, cy - ry * 0.4, Math.max(0.6, rx * 0.35), Math.max(0.6, ry * 0.3), sh(c, 1.25));
+  }
+  /** A box with a lit top band, a shaded right side and a dark bottom row */
+  box(x: number, y: number, w: number, h: number, c: Col, top = 1) {
+    this.rect(x, y, w, h, c);
+    this.rect(x, y, w, top, sh(c, 1.22));
+    this.rect(x + w - 1, y + top, 1, h - top, sh(c, 0.8));
+    this.rect(x, y + h - 1, w, 1, sh(c, 0.7));
+  }
+  /** Wood grain: a plank of colour c with darker streaks */
+  plank(x: number, y: number, w: number, h: number, c: Col, seed = 0) {
+    this.box(x, y, w, h, c);
+    const dark = sh(c, 0.82);
+    for (let k = 0; k < Math.max(1, Math.floor((w * h) / 10)); k++) {
+      const r = (Math.sin((seed + k) * 91.7) * 43758.5) % 1;
+      const gx = x + Math.floor(Math.abs(r) * (w - 1));
+      const gy = y + 1 + Math.floor(Math.abs((r * 7.3) % 1) * Math.max(1, h - 2));
+      this.rect(gx, gy, Math.min(2, w), 1, dark);
+    }
+  }
+  /** A bamboo pole with node rings every few pixels; vertical when w is small */
+  bamboo(x: number, y: number, w: number, h: number, c: Col = '#9a8a3a', every = 5) {
+    this.rect(x, y, w, h, c);
+    if (w <= h) {
+      this.rect(x, y, 1, h, sh(c, 1.2));
+      for (let yy = y + 2; yy < y + h; yy += every) this.rect(x, yy, w, 1, sh(c, 0.7));
+    } else {
+      this.rect(x, y, w, 1, sh(c, 1.2));
+      for (let xx = x + 2; xx < x + w; xx += every) this.rect(xx, y, 1, h, sh(c, 0.7));
+    }
+  }
+  /** Ordered-dither a second colour over a rect (texture: thatch, mud, moss) */
+  dither(x: number, y: number, w: number, h: number, c: Col, step = 2) {
+    for (let yy = y; yy < y + h; yy++) for (let xx = x + ((yy - y) % step); xx < x + w; xx += step) this.px(xx, yy, c);
+  }
+  /** Emissive pixels painted after the outline pass */
+  fx(x: number, y: number, w: number, h: number, c: Col) {
+    this.glow.push([Math.round(x), Math.round(y), w, h, val(c)]);
+  }
+  finish() {
+    const { w, h } = this;
+    const src = this.buf.slice();
+    const out = this.buf;
+    const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : src[y * w + x]);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const c = src[y * w + x];
+        if (c) {
+          if (!at(x, y - 1)) out[y * w + x] = sh(c, 1.2);
+          else if (!at(x - 1, y)) out[y * w + x] = sh(c, 1.08);
+          else if (!at(x, y + 1) || !at(x + 1, y)) out[y * w + x] = sh(c, 0.84);
+        } else {
+          const n = at(x, y + 1) || at(x, y - 1) || at(x - 1, y) || at(x + 1, y);
+          if (n) out[y * w + x] = sh(n, 0.28, 12);
+        }
+      }
+    for (const [x, y, ww, hh, v] of this.glow)
+      for (let yy = Math.max(0, y); yy < Math.min(h, y + hh); yy++)
+        for (let xx = Math.max(0, x); xx < Math.min(w, x + ww); xx++) out[yy * w + xx] = v;
+  }
+  toCanvas(): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = this.w;
+    c.height = this.h;
+    c.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(this.buf.buffer as ArrayBuffer), this.w, this.h), 0, 0);
+    return c;
+  }
+}
+
+export interface Baked {
+  img: HTMLCanvasElement;
+  /** anchor (the object's foot point) in sprite pixels */
+  ax: number;
+  ay: number;
+}
+
+const bakeCache = new Map<string, Baked>();
+
+/**
+ * Draw once into a w x h pixel buffer (virtual pixels), finish it and cache it under `key`.
+ * (ax, ay) is the foot point inside the buffer; animation frames belong in the key.
+ */
+export function bake(key: string, w: number, h: number, ax: number, ay: number, draw: (p: Pix) => void, outline = true): Baked {
+  let b = bakeCache.get(key);
+  if (!b) {
+    const p = new Pix(w, h);
+    draw(p);
+    if (outline) p.finish();
+    b = { img: p.toCanvas(), ax, ay };
+    bakeCache.set(key, b);
+  }
+  return b;
+}
+
+/** Draw a baked sprite with its foot at world (x, y), 2 world units per pixel, optionally mirrored */
+export function blit(ctx: CanvasRenderingContext2D, b: Baked, x: number, y: number, flip = false) {
+  const X = Math.round(x / 2) * 2;
+  const Y = Math.round(y / 2) * 2;
+  if (!flip) ctx.drawImage(b.img, X - b.ax * 2, Y - b.ay * 2, b.img.width * 2, b.img.height * 2);
+  else {
+    ctx.save();
+    ctx.translate(X, Y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(b.img, -b.ax * 2, -b.ay * 2, b.img.width * 2, b.img.height * 2);
+    ctx.restore();
+  }
+}
+
+/** A soft oval contact shadow under an object, `w` world units wide */
+export function footShadow(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, alpha = 0.32) {
+  const X = Math.round(x / 2) * 2;
+  const Y = Math.round(y / 2) * 2;
+  const half = Math.round(w / 4) * 2;
+  ctx.fillStyle = `rgba(12, 9, 6, ${alpha})`;
+  ctx.fillRect(X - half + 4, Y - 4, half * 2 - 8, 2);
+  ctx.fillRect(X - half, Y - 2, half * 2, 4);
+  ctx.fillRect(X - half + 4, Y + 2, half * 2 - 8, 2);
+}

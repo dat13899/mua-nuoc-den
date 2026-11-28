@@ -5,96 +5,11 @@
 
 import type { SpriteSheetMeta } from './assets';
 import { OperatorId, ZombieType } from './types';
+import { Pix, sh, val } from './sprite_kit';
 
 type Plot = (x: number, y: number, w: number, h: number, c: string) => void;
-type Col = string | number;
 
 // ------------------------------------------------------------------ pixel kit
-
-const hexCache = new Map<string, number>();
-function val(c: Col): number {
-  if (typeof c === 'number') return c;
-  let v = hexCache.get(c);
-  if (v === undefined) {
-    const n = parseInt(c.slice(1, 7), 16);
-    v = ((0xff << 24) | ((n & 0xff) << 16) | (n & 0xff00) | ((n >> 16) & 0xff)) >>> 0;
-    hexCache.set(c, v);
-  }
-  return v;
-}
-
-/** Scale a colour's brightness (blue adds a cool shift for outlines) */
-function sh(c: Col, f: number, blue = 0): number {
-  const v = val(c);
-  const r = Math.min(255, Math.round((v & 0xff) * f));
-  const g = Math.min(255, Math.round(((v >> 8) & 0xff) * f));
-  const b = Math.min(255, Math.round(((v >> 16) & 0xff) * f + blue));
-  return ((0xff << 24) | (b << 16) | (g << 8) | r) >>> 0;
-}
-
-class Pix {
-  readonly buf: Uint32Array;
-  private glow: [number, number, number, number, number][] = [];
-  constructor(
-    readonly w: number,
-    readonly h: number
-  ) {
-    this.buf = new Uint32Array(w * h);
-  }
-  rect(x: number, y: number, w: number, h: number, c: Col) {
-    const v = val(c);
-    x = Math.round(x);
-    y = Math.round(y);
-    for (let yy = Math.max(0, y); yy < Math.min(this.h, y + h); yy++)
-      for (let xx = Math.max(0, x); xx < Math.min(this.w, x + w); xx++) this.buf[yy * this.w + xx] = v;
-  }
-  px(x: number, y: number, c: Col) {
-    this.rect(x, y, 1, 1, c);
-  }
-  clear(x: number, y: number) {
-    x = Math.round(x);
-    y = Math.round(y);
-    if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.buf[y * this.w + x] = 0;
-  }
-  ellipse(cx: number, cy: number, rx: number, ry: number, c: Col) {
-    for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++)
-      for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
-        const dx = (x - cx) / (rx + 0.35);
-        const dy = (y - cy) / (ry + 0.35);
-        if (dx * dx + dy * dy <= 1) this.px(x, y, c);
-      }
-  }
-  line(x0: number, y0: number, x1: number, y1: number, c: Col, t = 1) {
-    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
-    const o = Math.floor((t - 1) / 2);
-    for (let i = 0; i <= n; i++) this.rect(Math.round(x0 + ((x1 - x0) * i) / n) - o, Math.round(y0 + ((y1 - y0) * i) / n) - o, t, t, c);
-  }
-  /** Emissive pixels painted after the outline pass */
-  fx(x: number, y: number, w: number, h: number, c: Col) {
-    this.glow.push([Math.round(x), Math.round(y), w, h, val(c)]);
-  }
-  finish() {
-    const { w, h } = this;
-    const src = this.buf.slice();
-    const out = this.buf;
-    const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : src[y * w + x]);
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const c = src[y * w + x];
-        if (c) {
-          if (!at(x, y - 1)) out[y * w + x] = sh(c, 1.2);
-          else if (!at(x - 1, y)) out[y * w + x] = sh(c, 1.08);
-          else if (!at(x, y + 1) || !at(x + 1, y)) out[y * w + x] = sh(c, 0.84);
-        } else {
-          const n = at(x, y + 1) || at(x, y - 1) || at(x - 1, y) || at(x + 1, y);
-          if (n) out[y * w + x] = sh(n, 0.28, 12);
-        }
-      }
-    for (const [x, y, ww, hh, v] of this.glow)
-      for (let yy = Math.max(0, y); yy < Math.min(h, y + hh); yy++)
-        for (let xx = Math.max(0, x); xx < Math.min(w, x + ww); xx++) out[yy * w + xx] = v;
-  }
-}
 
 function makeSheet(fw: number, fh: number, cols: number, rows: number, draw: (g: Pix, f: number, row: number) => void): SpriteSheetMeta {
   const canvas = document.createElement('canvas');

@@ -72,6 +72,7 @@ import { placeSluices, updateSluices, renderSluice, type Sluice } from './sluice
 import { placeTombs, renderTomb, type Tomb } from './tombs';
 import { spawnBoat, updateBoats, renderBoat, type Boat } from './boats';
 import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
+import * as VP from './village_props';
 import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
 import { Wildlife } from './wildlife';
 import { placeNests, renderNest, type Nest } from './nests';
@@ -8129,31 +8130,9 @@ ${this.runSummary()}`,
   /** A round stone well with a bamboo sweep pole and a bucket */
   private drawWell(ctx: CanvasRenderingContext2D) {
     const w = this.well!;
-    const X = Math.round(w.x / 2) * 2;
-    const Y = Math.round(w.y / 2) * 2;
-    const r = (c: string, rx: number, ry: number, ww: number, h: number) => {
-      ctx.fillStyle = c;
-      ctx.fillRect(X + rx, Y + ry, ww, h);
-    };
-    r('rgba(10, 8, 6, 0.4)', -20, -2, 40, 6);
-    r('#4a4640', -18, -18, 36, 18);
-    r('#7a746a', -16, -18, 32, 14);
-    for (let k = 0; k < 4; k++) r('#5a5650', -16 + k * 9, -12, 2, 10);
-    r('#1a2a34', -12, -20, 24, 6);
-    r('#3a5a6a', -10, -20, 20, 2);
-    if (this.wellCovered) {
-      r('#6a4a24', -14, -22, 28, 4);
-      r('#8a6a34', -14, -22, 28, 2);
-      r('#6a4a24', -12, -18, 24, 2);
-    }
-    r('#9a948a', -18, -22, 36, 4);
-    // cần vọt: a sweep pole on a post, bucket hanging
-    r('#5a3a1e', 20, -56, 4, 56);
-    const tip = w.cd > 57 ? 10 : 0;
-    for (let k = 0; k < 14; k++) r('#8a6a34', 22 - k * 3, -58 + k * 2 + (tip * k) / 14, 3, 2);
-    r('#3a2410', -18, -32 + tip, 2, 10);
-    r('#6a4a24', -22, -24 + tip, 10, 8);
+    VP.drawWell(ctx, w.x, w.y, this.wellCovered, w.cd > 57);
   }
+
 
   /** Beat the wooden alarm drum: doors get braced, the guard posts fire twice as fast, fear lifts */
   private ringAlarm() {
@@ -8214,86 +8193,20 @@ ${this.runSummary()}`,
   }
 
   private drawFig(ctx: CanvasRenderingContext2D, f: { x: number; y: number; day: number }) {
-    const X = Math.round(f.x / 2) * 2;
-    const Y = Math.round(f.y / 2) * 2;
-    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
-      ctx.fillStyle = c;
-      ctx.fillRect(X + rx, Y + ry, w, h);
-    };
-    r('rgba(10, 14, 8, 0.4)', -40, -4, 80, 10);
-    r('#4a3a2a', -8, -60, 16, 60);
-    r('#6a5a42', -8, -60, 6, 60);
-    r('#4a3a2a', -20, -66, 14, 8);
-    r('#4a3a2a', 6, -72, 16, 8);
-    for (let i = 0; i < 10; i++) {
-      const a = i * 0.63;
-      const cx = Math.round(Math.cos(a) * 34) - 20;
-      const cy = -104 + Math.round(Math.sin(a) * 16);
-      r(i % 3 === 0 ? '#2a4a24' : i % 3 === 1 ? '#3a5a2a' : '#4a6a32', cx, cy, 40, 26);
-      r('#6a8a42', cx + 6, cy, 12, 4);
-    }
-    const ripe = f.day !== this.nightNumber && !this.dayCycle.isNight;
-    for (let k = 0; k < 9; k++) {
-      const fx = -6 + (k % 3) * 5;
-      const fy = -54 + Math.floor(k / 3) * 8;
-      r(ripe ? (k % 2 ? '#c86a6a' : '#a84a5a') : '#7a8a4a', fx, fy, 4, 4);
-    }
+    VP.drawFigTree(ctx, f.x, f.y, f.day !== this.nightNumber && !this.dayCycle.isNight, Math.floor(f.x));
   }
+
 
   private drawOngDia(ctx: CanvasRenderingContext2D) {
-    const o = this.ongDia!;
-    const X = Math.round(o.x / 2) * 2;
-    const Y = Math.round(o.y / 2) * 2;
-    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
-      ctx.fillStyle = c;
-      ctx.fillRect(X + rx, Y + ry, w, h);
-    };
-    r('rgba(10, 8, 6, 0.4)', -16, -2, 32, 6);
-    r('#8a8274', -12, -10, 24, 10);
-    r('#a8a090', -12, -10, 24, 2);
-    r('#c8b890', -10, -30, 20, 20);
-    r('#2a1408', -8, -28, 16, 16);
-    // Ông Địa: bald, round, a big laugh
-    r('#f0c8a0', -4, -26, 8, 6);
-    r('#c8402a', -6, -20, 12, 8);
-    r('#1a0a04', -2, -24, 4, 1);
-    r('#8a2a1e', -14, -34, 28, 4);
-    r('#a8402a', -12, -38, 24, 4);
-    r('#e8c050', -2, -42, 4, 4);
-    if (this.lucky) {
-      const sm = Math.floor(this.runClock * 3) % 3;
-      r('#8a2a1e', 8, -16, 2, 8);
-      r('rgba(220, 220, 210, 0.6)', 8 + (sm - 1) * 2, -22 - sm * 2, 2, 4);
-    }
+    VP.drawOngDia(ctx, this.ongDia!.x, this.ongDia!.y, this.lucky, this.runClock);
   }
 
+
   private drawAltar(ctx: CanvasRenderingContext2D) {
-    const a = this.altar!;
-    const X = Math.round(a.x / 2) * 2;
-    const Y = Math.round(a.y / 2) * 2;
-    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
-      ctx.fillStyle = c;
-      ctx.fillRect(X + rx, Y + ry, w, h);
-    };
     const set = this.offeredNight === this.nightNumber + 1 || (this.dayCycle.isNight && this.offeredNight === this.nightNumber);
-    r('rgba(10, 8, 6, 0.4)', -22, -2, 44, 6);
-    r('#3a2410', -20, -20, 40, 6);
-    r('#6a4424', -18, -20, 36, 2);
-    for (const lx of [-18, 14]) r('#3a2410', lx, -14, 4, 14);
-    r('#c8281e', -20, -22, 40, 2);
-    if (set) {
-      // bowls of rice gruel, salt, a pile of paper offerings and burning incense
-      r('#e8e0d0', -14, -28, 8, 6);
-      r('#e8e0d0', -2, -28, 8, 6);
-      r('#e8c050', 8, -30, 8, 8);
-      r('#c8281e', 10, -28, 4, 4);
-      const sm = Math.floor(this.runClock * 3) % 3;
-      r('#8a2a1e', 2, -36, 2, 8);
-      r('rgba(220, 220, 210, 0.6)', 2 + (sm - 1) * 2, -42 - sm * 2, 2, 4);
-    } else {
-      r('#a8884a', -8, -26, 16, 4);
-    }
+    VP.drawAltar(ctx, this.altar!.x, this.altar!.y, set, this.runClock);
   }
+
 
   /** Wading deep at night, buffalo leeches latch on and drink; on dry land they let go one by one */
   /** A few drowned lie in the bank shallows near the village paths, waiting */
@@ -12115,93 +12028,20 @@ ${this.runSummary()}`,
       this.camera.restoreTransform(ctx);
     }
     if (this.kiln && this.camera.isVisible(this.kiln.x, this.kiln.y, 80)) {
-      const kl = this.kiln;
       this.camera.applyTransform(ctx);
-      const x = Math.round(kl.x / 2) * 2;
-      const y = Math.round(kl.y / 2) * 2;
-      ctx.fillStyle = 'rgba(10, 8, 6, 0.35)';
-      ctx.fillRect(x - 30, y - 2, 60, 6);
-      // a squat mud dome with a stoke hole and a chimney
-      const rows = [[26, 6], [24, 6], [22, 6], [18, 6], [12, 6]];
-      let yy = y;
-      for (const [w, h] of rows) {
-        yy -= h;
-        ctx.fillStyle = '#6a4a2a';
-        ctx.fillRect(x - w, yy, w * 2, h);
-        ctx.fillStyle = '#8a6a3a';
-        ctx.fillRect(x - w, yy, Math.round(w * 0.6), 2);
-      }
-      ctx.fillStyle = '#4a3020';
-      ctx.fillRect(x + 8, yy - 10, 6, 10);
-      ctx.fillStyle = kl.loaded ? '#ff8a3a' : '#1a1210';
-      ctx.fillRect(x - 6, y - 10, 12, 8);
-      if (kl.loaded) {
-        ctx.fillStyle = '#ffd060';
-        ctx.fillRect(x - 2, y - 8, 4, 4);
-        for (let k = 0; k < 3; k++) {
-          const t = (this.runClock * 0.6 + k / 3) % 1;
-          ctx.fillStyle = `rgba(120, 115, 110, ${0.5 * (1 - t)})`;
-          ctx.fillRect(x + 10 + Math.round(Math.sin(t * 6 + k) * 4), yy - 14 - Math.round(t * 40), 6, 6);
-        }
-      }
+      VP.drawKiln(ctx, this.kiln.x, this.kiln.y, this.kiln.loaded, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.graves.length) {
       this.camera.applyTransform(ctx);
-      for (const q of this.graves) {
-        if (!this.camera.isVisible(q.x, q.y, 40)) continue;
-        const x = Math.round(q.x / 2) * 2;
-        const y = Math.round(q.y / 2) * 2;
-        ctx.fillStyle = '#4a3a24';
-        ctx.fillRect(x - 10, y - 4, 20, 6);
-        ctx.fillStyle = '#6a5030';
-        ctx.fillRect(x - 2, y - 26, 4, 24);
-        ctx.fillRect(x - 8, y - 20, 16, 4);
-        ctx.fillStyle = '#e8e0d0';
-        ctx.fillRect(x - 6, y - 16, 12, 2);
-        if (q.day === this.nightNumber || q.day === this.nightNumber - 1) {
-          ctx.fillStyle = '#c83a2a';
-          ctx.fillRect(x + 6, y - 10, 2, 8);
-          ctx.fillStyle = '#ff8a3a';
-          ctx.fillRect(x + 6, y - 12, 2, 2);
-          ctx.fillStyle = 'rgba(220, 220, 220, 0.4)';
-          ctx.fillRect(x + 6 + Math.round(Math.sin(this.runClock * 2 + q.x) * 2), y - 20 - (Math.floor(this.runClock * 4) % 4) * 2, 2, 4);
-        }
-      }
+      this.graves.forEach((q, i) => {
+        if (this.camera.isVisible(q.x, q.y, 40)) VP.drawGrave(ctx, q.x, q.y, q.day === this.nightNumber || q.day === this.nightNumber - 1, i, this.runClock);
+      });
       this.camera.restoreTransform(ctx);
     }
     if (this.sty && this.camera.isVisible(this.sty.x, this.sty.y, 80)) {
-      const st = this.sty;
       this.camera.applyTransform(ctx);
-      const x = Math.round(st.x / 2) * 2;
-      const y = Math.round(st.y / 2) * 2;
-      ctx.fillStyle = '#5a4428';
-      ctx.fillRect(x - 36, y - 20, 72, 34);
-      ctx.fillStyle = '#6a5030';
-      ctx.fillRect(x - 34, y - 18, 68, 30);
-      // the pig grows rounder with every feed; it noses about and its tail curls
-      const g = 1 + st.fed * 0.25;
-      const bob = Math.floor(this.runClock * 2) % 2;
-      const px = x - 6 + (Math.floor(this.runClock * 0.4) % 2 ? 8 : 0);
-      const w = Math.round(18 * g / 2) * 2;
-      const h = Math.round(10 * g / 2) * 2;
-      ctx.fillStyle = '#c88a7a';
-      ctx.fillRect(px - w / 2, y - h - 2, w, h);
-      ctx.fillStyle = '#e8aa98';
-      ctx.fillRect(px - w / 2, y - h - 2, w, 2);
-      ctx.fillRect(px + w / 2, y - h + bob, 6, 6);
-      ctx.fillStyle = '#a86a5a';
-      ctx.fillRect(px + w / 2 + 4, y - h + 2 + bob, 2, 2);
-      ctx.fillRect(px - w / 2 + 2, y - 2, 2, 4);
-      ctx.fillRect(px + w / 2 - 4, y - 2, 2, 4);
-      ctx.fillRect(px - w / 2 - 4, y - h - 2 + bob, 4, 2);
-      // bamboo rails
-      ctx.fillStyle = '#8a7a3a';
-      ctx.fillRect(x - 38, y - 24, 76, 4);
-      ctx.fillRect(x - 38, y + 10, 76, 4);
-      for (let k = 0; k < 7; k++) ctx.fillRect(x - 38 + k * 12, y - 26, 4, 42);
-      ctx.fillStyle = '#5a4a1a';
-      ctx.fillRect(x + 20, y + 2, 12, 6);
+      VP.drawSty(ctx, this.sty.x, this.sty.y, this.sty.fed, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.dienDien.length) {
@@ -12235,59 +12075,13 @@ ${this.runSummary()}`,
       this.camera.restoreTransform(ctx);
     }
     if (this.well && this.camera.isVisible(this.well.x - 84, this.well.y, 40)) {
-      // a grey whetstone on a low wooden block, wet from the well
       this.camera.applyTransform(ctx);
-      const x = Math.round((this.well.x - 84) / 2) * 2;
-      const y = Math.round((this.well.y + 6) / 2) * 2;
-      ctx.fillStyle = 'rgba(10, 8, 6, 0.35)';
-      ctx.fillRect(x - 12, y - 2, 24, 4);
-      ctx.fillStyle = '#4a3418';
-      ctx.fillRect(x - 10, y - 10, 20, 10);
-      ctx.fillStyle = '#6a7074';
-      ctx.fillRect(x - 8, y - 14, 16, 4);
-      ctx.fillStyle = '#9aa0a4';
-      ctx.fillRect(x - 6, y - 14, 10, 2);
+      VP.drawWhetstone(ctx, this.well.x - 84, this.well.y + 6, this.sharp);
       this.camera.restoreTransform(ctx);
     }
     if (this.cafe && this.camera.isVisible(this.cafe.x, this.cafe.y, 80)) {
-      const cf = this.cafe;
-      const open = !this.dayCycle.isNight && this.dayCycle.time01 <= 0.2;
       this.camera.applyTransform(ctx);
-      const x = Math.round(cf.x / 2) * 2;
-      const y = Math.round(cf.y / 2) * 2;
-      ctx.fillStyle = 'rgba(10, 8, 6, 0.35)';
-      ctx.fillRect(x - 34, y - 2, 68, 6);
-      // low plastic stools and a little table under a faded umbrella
-      ctx.fillStyle = '#3a2a1a';
-      ctx.fillRect(x - 1, y - 56, 2, 56);
-      if (open) {
-        ctx.fillStyle = '#c84a3a';
-        ctx.fillRect(x - 30, y - 60, 60, 8);
-        ctx.fillStyle = '#e8d0a0';
-        for (let k = 0; k < 5; k++) ctx.fillRect(x - 30 + k * 12, y - 60, 6, 8);
-        ctx.fillStyle = '#9a3a2a';
-        ctx.fillRect(x - 26, y - 52, 52, 2);
-      }
-      ctx.fillStyle = '#5a3a1a';
-      ctx.fillRect(x - 12, y - 18, 24, 4);
-      ctx.fillRect(x - 10, y - 14, 2, 14);
-      ctx.fillRect(x + 8, y - 14, 2, 14);
-      for (const [sx, c] of [[-26, '#3a7ac8'], [20, '#c83a3a'], [-4, '#e8c040']] as const) {
-        ctx.fillStyle = c;
-        ctx.fillRect(x + sx, y - 8, 8, 2);
-        ctx.fillRect(x + sx, y - 6, 2, 6);
-        ctx.fillRect(x + sx + 6, y - 6, 2, 6);
-      }
-      if (open) {
-        // two glasses of iced coffee, a thread of steam from the kettle
-        ctx.fillStyle = '#3a2010';
-        ctx.fillRect(x - 6, y - 24, 4, 6);
-        ctx.fillRect(x + 2, y - 24, 4, 6);
-        ctx.fillStyle = '#e8e0d0';
-        ctx.fillRect(x - 6, y - 24, 4, 2);
-        ctx.fillStyle = 'rgba(230, 230, 230, 0.5)';
-        ctx.fillRect(x + 10, y - 30 - (Math.floor(this.runClock * 3) % 3) * 2, 2, 4);
-      }
+      VP.drawCafe(ctx, this.cafe.x, this.cafe.y, !this.dayCycle.isNight && this.dayCycle.time01 <= 0.2, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.quicksand.length && this.terrain.delta) {
@@ -12314,108 +12108,24 @@ ${this.runSummary()}`,
     }
     if (this.salvage.length) {
       this.camera.applyTransform(ctx);
-      for (const q of this.salvage) {
-        if (!this.camera.isVisible(q.x, q.y, 40)) continue;
-        const x = Math.round(q.x / 2) * 2;
-        const y = Math.round(q.y / 2) * 2;
-        // a rolled sleeping mat, a wooden chest and a clay pot left on the doorstep
-        ctx.fillStyle = '#3a2410';
-        ctx.fillRect(x - 16, y - 14, 18, 14);
-        ctx.fillStyle = '#7a5428';
-        ctx.fillRect(x - 14, y - 12, 14, 10);
-        ctx.fillStyle = '#c8a040';
-        ctx.fillRect(x - 8, y - 8, 2, 2);
-        ctx.fillStyle = '#c8b070';
-        ctx.fillRect(x + 2, y - 8, 18, 6);
-        ctx.fillStyle = '#a08850';
-        ctx.fillRect(x + 2, y - 6, 18, 2);
-        ctx.fillStyle = '#8a4a2a';
-        ctx.fillRect(x + 6, y - 16, 8, 8);
-      }
+      for (const q of this.salvage) if (this.camera.isVisible(q.x, q.y, 40)) VP.drawSalvage(ctx, q.x, q.y);
       this.camera.restoreTransform(ctx);
     }
     if (this.liftNets.length) {
       this.camera.applyTransform(ctx);
-      for (const n of this.liftNets) {
-        if (!this.camera.isVisible(n.x + n.dir * 40, n.y, 120)) continue;
-        const x = Math.round(n.x / 2) * 2;
-        const y = Math.round(n.y / 2) * 2;
-        const f = n.dir;
-        const r = (c: string, rx: number, ry: number, w: number, h: number) => {
-          ctx.fillStyle = c;
-          ctx.fillRect(f > 0 ? x + rx : x - rx - w, y + ry, w, h);
-        };
-        // A-frame on the bank and a long bamboo boom out over the water
-        r('#3a2a14', -6, -40, 4, 40);
-        r('#3a2a14', 6, -40, 4, 40);
-        r('#5a4420', -8, -42, 20, 4);
-        const tip = n.down ? -10 : -46;
-        for (let k = 0; k < 9; k++) r('#8a7a3a', 10 + k * 8, -42 + Math.round(((tip + 42) * k) / 8), 8, 3);
-        // the net: a square of mesh hanging from four cords at the boom tip
-        const nx = 70;
-        const ny = n.down ? 4 : -34;
-        ctx.globalAlpha = n.down ? 0.45 : 0.9;
-        r('#d8d0b0', nx - 18, ny, 36, 2);
-        r('#d8d0b0', nx - 18, ny + 10, 36, 2);
-        for (let k = 0; k < 5; k++) r('#c8c0a0', nx - 18 + k * 8, ny, 2, 12);
-        ctx.globalAlpha = 1;
-        if (!n.down) for (let k = 0; k < 4; k++) r('#a0c8e0', nx - 14 + k * 9, ny + 14 + ((Math.floor(this.runClock * 6) + k) % 3) * 3, 2, 2);
-        r('#3a2a14', 30, -4, 4, 8);
-      }
+      for (const n of this.liftNets) if (this.camera.isVisible(n.x + n.dir * 50, n.y, 130)) VP.drawLiftNet(ctx, n.x, n.y, n.dir, n.down, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.haystacks.length) {
       this.camera.applyTransform(ctx);
-      for (const h of this.haystacks) {
-        if (!this.camera.isVisible(h.x, h.y, 50)) continue;
-        const x = Math.round(h.x / 2) * 2;
-        const y = Math.round(h.y / 2) * 2;
-        ctx.fillStyle = 'rgba(10, 8, 6, 0.35)';
-        ctx.fillRect(x - 24, y - 2, 48, 6);
-        ctx.fillStyle = '#6a5020';
-        ctx.fillRect(x - 22, y - 24, 44, 24);
-        ctx.fillRect(x - 16, y - 34, 32, 10);
-        ctx.fillRect(x - 8, y - 40, 16, 6);
-        ctx.fillStyle = '#c8a040';
-        ctx.fillRect(x - 20, y - 22, 40, 20);
-        ctx.fillRect(x - 14, y - 32, 28, 10);
-        ctx.fillRect(x - 6, y - 38, 12, 6);
-        ctx.fillStyle = '#e8c860';
-        ctx.fillRect(x - 18, y - 22, 10, 2);
-        ctx.fillRect(x - 12, y - 32, 8, 2);
-        ctx.fillRect(x - 4, y - 38, 6, 2);
-        ctx.fillStyle = '#9a7a2a';
-        for (let k = 0; k < 5; k++) ctx.fillRect(x - 16 + k * 8, y - 12 + (k % 2) * 4, 2, 6);
-        ctx.fillStyle = '#4a3a1a';
-        ctx.fillRect(x - 1, y - 44, 2, 6);
-      }
+      this.haystacks.forEach((h, i) => {
+        if (this.camera.isVisible(h.x, h.y, 50)) VP.drawHaystack(ctx, h.x, h.y, i);
+      });
       this.camera.restoreTransform(ctx);
     }
     if (this.hammock && this.camera.isVisible(this.hammock.x, this.hammock.y, 90)) {
-      const hm = this.hammock;
       this.camera.applyTransform(ctx);
-      const x = Math.round(hm.x / 2) * 2;
-      const y = Math.round(hm.y / 2) * 2;
-      const sway = Math.round(Math.sin(this.runClock * 1.4) * 2);
-      ctx.fillStyle = 'rgba(10, 8, 6, 0.35)';
-      ctx.fillRect(x - 40, y - 2, 80, 6);
-      // two bamboo posts
-      for (const px of [-44, 40]) {
-        ctx.fillStyle = '#3a2a14';
-        ctx.fillRect(x + px, y - 46, 6, 46);
-        ctx.fillStyle = '#8a7a3a';
-        ctx.fillRect(x + px + 2, y - 46, 2, 46);
-      }
-      // the net hammock sagging between them, striped
-      const cols = ['#c83a2a', '#e8c040', '#3a7ac8'];
-      for (let k = 0; k < 8; k++) {
-        const sag = Math.round(Math.sin((k / 7) * Math.PI) * 10);
-        ctx.fillStyle = cols[k % 3];
-        ctx.fillRect(x - 36 + k * 10 + sway, y - 34 + sag, 10, 4);
-      }
-      ctx.fillStyle = '#d8c8a0';
-      ctx.fillRect(x - 40, y - 40, 4, 8);
-      ctx.fillRect(x + 36, y - 40, 4, 8);
+      VP.drawHammock(ctx, this.hammock.x, this.hammock.y, this.runClock, this.hammock.day === this.nightNumber);
       this.camera.restoreTransform(ctx);
     }
     if (this.stunFish.length) {
@@ -12455,46 +12165,8 @@ ${this.runSummary()}`,
       }
     }
     if (this.rainJar && this.camera.isVisible(this.rainJar.x, this.rainJar.y, 60)) {
-      const rj = this.rainJar;
       this.camera.applyTransform(ctx);
-      const x = Math.round(rj.x / 2) * 2;
-      const y = Math.round(rj.y / 2) * 2;
-      ctx.fillStyle = 'rgba(10, 8, 6, 0.4)';
-      ctx.fillRect(x - 14, y - 2, 28, 6);
-      ctx.fillStyle = '#2a1a10';
-      ctx.fillRect(x - 14, y - 30, 28, 30);
-      ctx.fillStyle = '#7a4a2a';
-      ctx.fillRect(x - 12, y - 28, 24, 26);
-      ctx.fillStyle = '#9a6a3a';
-      ctx.fillRect(x - 12, y - 28, 6, 24);
-      ctx.fillStyle = '#3a2416';
-      ctx.fillRect(x - 10, y - 34, 20, 6);
-      const lv = Math.round(rj.fill * 3);
-      ctx.fillStyle = lv > 0 ? '#3a6a8a' : '#2a1a10';
-      ctx.fillRect(x - 8, y - 32, 16, 2);
-      if (lv > 1) {
-        ctx.fillStyle = '#7ab0d0';
-        ctx.fillRect(x - 6, y - 32, 6, 2);
-      }
-      // a coconut-shell dipper on the lid
-      ctx.fillStyle = '#5a3a1a';
-      ctx.fillRect(x + 4, y - 36, 8, 4);
-      ctx.fillRect(x + 10, y - 40, 2, 6);
-      if (this.kit.has('SAO')) {
-        // the myna's bamboo cage hanging from a pole beside the jar
-        ctx.fillStyle = '#3a2a14';
-        ctx.fillRect(x + 22, y - 70, 2, 70);
-        ctx.fillRect(x + 22, y - 70, 14, 2);
-        ctx.fillStyle = '#a08850';
-        ctx.fillRect(x + 28, y - 66, 14, 2);
-        ctx.fillRect(x + 28, y - 50, 14, 2);
-        for (let k = 0; k < 4; k++) ctx.fillRect(x + 28 + k * 4, y - 64, 2, 14);
-        const hop = Math.floor(this.runClock * 2) % 4 === 0 ? 2 : 0;
-        ctx.fillStyle = '#1a1a1a';
-        ctx.fillRect(x + 32, y - 58 - hop, 6, 6);
-        ctx.fillStyle = '#e8c030';
-        ctx.fillRect(x + 38, y - 56 - hop, 2, 2);
-      }
+      VP.drawRainJar(ctx, this.rainJar.x, this.rainJar.y, this.rainJar.fill, this.kit.has('SAO'), this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.turtleNest && this.camera.isVisible(this.turtleNest.x, this.turtleNest.y, 80)) {
