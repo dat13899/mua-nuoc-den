@@ -73,6 +73,7 @@ import { placeTombs, renderTomb, type Tomb } from './tombs';
 import { spawnBoat, updateBoats, renderBoat, type Boat } from './boats';
 import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
 import * as VP from './village_props';
+import * as CS from './critter_sprites';
 import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
 import { Wildlife } from './wildlife';
 import { placeNests, renderNest, type Nest } from './nests';
@@ -6143,37 +6144,9 @@ ${this.runSummary()}`,
   private renderCritters(ctx: CanvasRenderingContext2D) {
     for (const c of this.critters) {
       if (!this.camera.isVisible(c.x, c.y, 20)) continue;
-      const x = Math.round(c.x / 2) * 2;
-      const y = Math.round(c.y / 2) * 2;
-      if (c.keo) {
-        // cá kèo: a little brown fish propped on its fins, popping eyes, hopping when it moves
-        const hop = Math.hypot(c.vx, c.vy) > 20 ? 4 : 0;
-        ctx.fillStyle = '#6a5a3a';
-        ctx.fillRect(x - 6, y - 2 - hop, 12, 4);
-        ctx.fillStyle = '#8a7a52';
-        ctx.fillRect(x - 6, y - 2 - hop, 12, 2);
-        ctx.fillRect(x + 6, y - hop, 2, 2);
-        ctx.fillStyle = '#2a2418';
-        ctx.fillRect(x - 6, y - 4 - hop, 2, 2);
-        ctx.fillStyle = '#4a3a22';
-        ctx.fillRect(x - 2, y + 2 - hop, 4, 2);
-      } else if (c.eel) {
-        for (let k = 0; k < 7; k++) {
-          ctx.fillStyle = k === 0 ? '#5a4a2a' : '#3a3420';
-          ctx.fillRect(x - 6 + k * 2, y + Math.round(Math.sin(c.t * 10 + k) * 1) * 2, 2, 2);
-        }
-      } else {
-        const leg = Math.floor(c.t * 12) % 2;
-        ctx.fillStyle = '#8a2a1e';
-        ctx.fillRect(x - 3, y - 2, 6, 4);
-        ctx.fillStyle = '#b84a2e';
-        ctx.fillRect(x - 3, y - 2, 6, 2);
-        ctx.fillRect(x - 6, y - 4 + leg * 2, 2, 2);
-        ctx.fillRect(x + 4, y - 4 + leg * 2, 2, 2);
-        ctx.fillStyle = '#5a1a12';
-        ctx.fillRect(x - 5, y + 2, 2, 2);
-        ctx.fillRect(x + 3, y + 2, 2, 2);
-      }
+      if (c.keo) CS.drawMudskipper(ctx, c.x, c.y, c.vx >= 0 ? 1 : -1, Math.hypot(c.vx, c.vy) > 20);
+      else if (c.eel) CS.drawEel(ctx, c.x, c.y, c.t);
+      else CS.drawCrab(ctx, c.x, c.y, c.t);
     }
   }
 
@@ -12011,20 +11984,7 @@ ${this.runSummary()}`,
     }
     if (this.snails.length) {
       this.camera.applyTransform(ctx);
-      for (const sn of this.snails) {
-        if (!this.camera.isVisible(sn.x, sn.y, 20)) continue;
-        const x = Math.round(sn.x / 2) * 2;
-        const y = Math.round(sn.y / 2) * 2;
-        const f = sn.vx >= 0 ? 1 : -1;
-        ctx.fillStyle = '#3a2a14';
-        ctx.fillRect(x - 4, y - 6, 8, 6);
-        ctx.fillStyle = '#c8a040';
-        ctx.fillRect(x - 4, y - 6, 6, 4);
-        ctx.fillStyle = '#e8d070';
-        ctx.fillRect(x - 2, y - 6, 2, 2);
-        ctx.fillStyle = '#8a7050';
-        ctx.fillRect(f > 0 ? x + 4 : x - 6, y - 2, 2, 2);
-      }
+      for (const sn of this.snails) if (this.camera.isVisible(sn.x, sn.y, 20)) CS.drawSnail(ctx, sn.x, sn.y, sn.vx >= 0 ? 1 : -1);
       this.camera.restoreTransform(ctx);
     }
     if (this.kiln && this.camera.isVisible(this.kiln.x, this.kiln.y, 80)) {
@@ -12131,36 +12091,18 @@ ${this.runSummary()}`,
     if (this.stunFish.length) {
       this.camera.applyTransform(ctx);
       for (const f of this.stunFish) {
-        if (!this.camera.isVisible(f.x, f.y, 20)) continue;
-        const x = Math.round(f.x / 2) * 2;
-        const y = Math.round((f.y + Math.sin(this.runClock * 3 + f.x) * 2) / 2) * 2;
-        ctx.fillStyle = '#e8eef0';
-        ctx.fillRect(x - 6, y - 2, 12, 4);
-        ctx.fillStyle = '#9aa8b0';
-        ctx.fillRect(x - 6, y, 12, 2);
-        ctx.fillRect(x + 6, y - 2, 4, 4);
+        if (this.camera.isVisible(f.x, f.y, 20)) CS.drawStunFish(ctx, f.x, f.y + Math.sin(this.runClock * 3 + f.x) * 2, Math.floor(this.runClock * 6 + f.x), !!f.land);
       }
       this.camera.restoreTransform(ctx);
     }
     if (this.dolphin && this.camera.isVisible(this.dolphin.x, this.dolphin.y, 80)) {
       const dph = this.dolphin;
-      // surfaces every 3.5 s in a slow arc: grey back, blunt head, little dorsal fin
+      // surfaces every 3.5 s in a slow arc
       const ph = (dph.t % 3.5) / 3.5;
       if (ph < 0.45) {
         this.camera.applyTransform(ctx);
         const k = ph / 0.45;
-        const rise = Math.round(Math.sin(k * Math.PI) * 8);
-        const x = Math.round((dph.x + k * 30) / 2) * 2;
-        const y = Math.round(dph.y / 2) * 2;
-        ctx.fillStyle = '#5a6a74';
-        ctx.fillRect(x - 14, y - rise, 28, 6);
-        ctx.fillStyle = '#8a9aa4';
-        ctx.fillRect(x - 12, y - rise, 22, 2);
-        ctx.fillRect(x + 10, y - rise + 2, 6, 4);
-        ctx.fillStyle = '#4a5a64';
-        ctx.fillRect(x - 2, y - rise - 4, 4, 4);
-        ctx.fillStyle = 'rgba(220, 235, 245, 0.7)';
-        ctx.fillRect(x - 18, y + 4, 36, 2);
+        CS.drawDolphin(ctx, dph.x + k * 30, dph.y, Math.sin(k * Math.PI) * 8);
         this.camera.restoreTransform(ctx);
       }
     }

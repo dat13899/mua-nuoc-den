@@ -1,3 +1,4 @@
+import { drawEgg, drawHen, drawRoostingHen } from './critter_sprites';
 // Small river life that makes the world feel inhabited: fish leaping from deep water, dragonflies
 // over the shallows by day, frogs hopping along the wet margins at night, and puffs of mud or spray
 // at the player's feet. Pure decoration (world space, camera transform applied by the caller).
@@ -146,48 +147,10 @@ export class Wildlife {
   }
 
   renderHens(ctx: CanvasRenderingContext2D, night: boolean) {
-    for (const e of this.eggs) {
-      const x = Math.round(e.x / 2) * 2;
-      const y = Math.round(e.y / 2) * 2;
-      ctx.fillStyle = 'rgba(10, 14, 8, 0.3)';
-      ctx.fillRect(x - 2, y, 6, 2);
-      ctx.fillStyle = '#f0e8d8';
-      ctx.fillRect(x - 2, y - 4, 4, 4);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x - 2, y - 4, 2, 2);
-    }
-    if (night) {
-      // Roosting: a fluffed-up lump with the head tucked in
-      for (const h of this.hens) {
-        const x = Math.round(h.x * 0.5) * 2;
-        const y = Math.round(h.y * 0.5) * 2;
-        ctx.fillStyle = 'rgba(10, 14, 8, 0.3)';
-        ctx.fillRect(x - 6, y, 12, 2);
-        ctx.fillStyle = h.brown ? '#5a3018' : '#a8a294';
-        ctx.fillRect(x - 6, y - 8, 12, 8);
-        ctx.fillStyle = '#a82a1e';
-        ctx.fillRect(x + 2, y - 10, 4, 2);
-      }
-      return;
-    }
+    for (const e of this.eggs) drawEgg(ctx, e.x, e.y);
     for (const h of this.hens) {
-      const x = Math.round(h.x * 0.5) * 2;
-      const y = Math.round(h.y * 0.5) * 2;
-      const pk = h.peck > 0 && Math.floor(h.peck * 4) % 3 === 0 ? 2 : 0;
-      const f = h.face;
-      const r = (c: string, rx: number, ry: number, w: number, hh: number) => {
-        ctx.fillStyle = c;
-        ctx.fillRect(x + (f > 0 ? rx : -rx - w), y + ry, w, hh);
-      };
-      r('rgba(10, 14, 8, 0.3)', -6, 0, 12, 2);
-      r('#c8a040', -2, -2, 2, 2);
-      r('#c8a040', 2, -2, 2, 2);
-      r(h.brown ? '#8a4a22' : '#e8e2d0', -6, -10, 12, 8);
-      r(h.brown ? '#5a2a12' : '#b8b2a0', -8, -12, 4, 6);
-      r(h.brown ? '#a86030' : '#f8f4e8', 2, -14 + pk, 6, 6);
-      r('#d83a2a', 4, -16 + pk, 4, 2);
-      r('#e8b040', 8, -12 + pk, 2, 2);
-      r('#1a1008', 6, -12 + pk, 2, 2);
+      if (night) drawRoostingHen(ctx, h.x, h.y, h.brown);
+      else drawHen(ctx, h.x, h.y, h.face, h.brown, h.peck > 0 && Math.floor(h.peck * 4) % 3 === 0, Math.floor((h.x + h.y) / 10) % 2);
     }
   }
 

@@ -1,3 +1,4 @@
+import { drawDuckSprite } from './critter_sprites';
 // Vịt chạy đồng: a flock of ducks foraging in the fields, the delta's walking duck herds.
 // They flee from you, so you herd them by walking behind them. Get them into the bamboo pen by
 // dusk and they are safe for the night and lay at dawn; any left out are fair game for the drowned.
@@ -208,20 +209,6 @@ export function renderPen(ctx: CanvasRenderingContext2D, p: Pen, night: boolean)
 }
 
 export function renderDuck(ctx: CanvasRenderingContext2D, d: Duck, time: number, night: boolean) {
-  const x = Math.round(d.x / 2) * 2;
-  const y = Math.round(d.y / 2) * 2;
-  const f = d.face;
-  const waddle = Math.hypot(d.vx, d.vy) > 8 ? Math.round(Math.sin(time * 14 + d.seed)) * 2 : 0;
-  const r = (c: string, rx: number, ry: number, w: number, h: number) => {
-    ctx.fillStyle = c;
-    ctx.fillRect(x + (f > 0 ? rx : -rx - w), y + ry, w, h);
-  };
-  r('rgba(10, 14, 8, 0.3)', -6, 0, 12, 2);
-  r('#e8a040', -2, -2, 2, 2);
-  r('#e8a040', 2, -2 - (waddle ? 2 : 0), 2, 2);
-  r(night ? '#8a8a80' : '#f0ece0', -6, -8, 12, 6);
-  r(night ? '#6a6a62' : '#c8c4b8', -6, -6, 4, 4);
-  r(night ? '#8a8a80' : '#f0ece0', 2, -14, 6, 6);
-  r('#e8a040', 8, -12, 4, 2);
-  r('#1a1008', 6, -12, 2, 2);
+  const waddle = Math.hypot(d.vx, d.vy) > 8 ? Math.round(Math.sin(time * 14 + d.seed)) : 0;
+  drawDuckSprite(ctx, d.x, d.y, d.face, waddle, night);
 }
