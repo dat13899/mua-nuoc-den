@@ -1,0 +1,120 @@
+// Story points on the river maps as baked pixel sprites (sprite_kit): notes, buried caches, the
+// sunken boat, the skiff and the islet shrine.
+
+import { bake, blit, footShadow, sh } from './sprite_kit';
+
+type Ctx = CanvasRenderingContext2D;
+const WOOD = '#5a3f28';
+
+export function drawNotePost(ctx: Ctx, x: number, y: number, done: boolean, scarecrow: boolean) {
+  footShadow(ctx, x, y, 18);
+  const b = bake(`poi|note|${done ? 1 : 0}|${scarecrow ? 1 : 0}`, 16, 22, 8, 21, (p) => {
+    p.rect(7, 4, 2, 18, WOOD);
+    p.rect(7, 4, 1, 18, sh(WOOD, 1.25));
+    if (scarecrow) {
+      p.rect(2, 7, 12, 2, WOOD);
+      for (let k = 0; k < 4; k++) p.rect(8 - k * 2, 0 + k, k * 4 + 1, 1, k % 2 ? '#e8d6a0' : '#c9b27a');
+    }
+    // a damp paper pinned with a nail, its corner curling
+    p.box(4, 9, 8, 6, done ? '#b9ad8c' : '#eee2c4');
+    for (let k = 0; k < 3; k++) p.rect(5, 10 + k * 2, 5 - (k % 2) * 2, 1, '#8a7a5a');
+    p.px(11, 14, '#c8bc9a');
+    p.px(8, 9, '#3a3a3a');
+  });
+  blit(ctx, b, x, y);
+}
+
+export function drawStele(ctx: Ctx, x: number, y: number) {
+  footShadow(ctx, x, y, 24);
+  const b = bake('poi|stele', 14, 18, 7, 17, (p) => {
+    p.box(1, 14, 12, 4, '#5c5a52');
+    p.box(3, 1, 8, 13, '#8a8a80');
+    p.rect(3, 1, 8, 1, '#a8a898');
+    p.ellipse(7, 1, 4, 1, '#8a8a80');
+    for (let k = 0; k < 4; k++) {
+      p.rect(5, 3 + k * 3, 1, 2, '#5c5a52');
+      p.rect(8, 3 + k * 3, 1, 2, '#5c5a52');
+    }
+    p.dither(3, 9, 8, 5, '#5a7a4a', 4);
+  });
+  blit(ctx, b, x, y);
+}
+
+export function drawBottle(ctx: Ctx, x: number, y: number) {
+  const b = bake('poi|bottle', 10, 6, 5, 5, (p) => {
+    p.ball(4, 3, 3.6, 1.8, '#4f9a8c');
+    p.rect(7, 2, 2, 2, '#3e7a6e');
+    p.rect(9, 2, 1, 2, '#a87a4a');
+    p.rect(2, 3, 3, 1, '#e8dcc0');
+    p.px(2, 2, '#8fd0c0');
+  });
+  blit(ctx, b, x, y);
+}
+
+export function drawCache(ctx: Ctx, x: number, y: number, done: boolean) {
+  const b = bake(`poi|cache|${done ? 1 : 0}`, 18, 10, 9, 8, (p) => {
+    // a strongbox half dug out of the mud, brass bands, lid ajar once looted
+    p.ellipse(9, 8, 8, 2, '#4d3a29');
+    p.box(3, 2, 12, 6, done ? '#4a3220' : '#6b4a2a');
+    p.rect(3, 4, 12, 1, '#c9a24a');
+    p.rect(8, 3, 2, 3, '#c9a24a');
+    p.px(8, 4, '#3a2818');
+    if (done) p.rect(3, 0, 12, 2, '#5a3a22');
+    p.dither(3, 6, 12, 2, '#4d3a29', 2);
+  });
+  blit(ctx, b, x, y);
+}
+
+export function drawSunkenBoat(ctx: Ctx, x: number, y: number) {
+  const b = bake('poi|boat', 46, 12, 23, 9, (p) => {
+    // a ghe settled in the shallows: planked hull, ribs, a red prow with painted eyes
+    p.ellipse(23, 7, 22, 4, '#2e2218');
+    p.rect(3, 3, 38, 5, '#4a3424');
+    p.rect(3, 3, 38, 1, '#6b4c32');
+    for (let k = 0; k < 7; k++) p.rect(7 + k * 5, 3, 1, 5, '#6b4c32');
+    for (let k = 0; k < 4; k++) p.rect(5 + k * 9, 6, 6, 1, sh('#4a3424', 0.8));
+    p.box(38, 2, 6, 5, '#a8322a');
+    p.ball(41, 4, 1.4, 1.2, '#f2ead8');
+    p.px(41, 4, '#1a1410');
+    p.dither(4, 7, 34, 2, '#3a5a4a', 3); // weed on the waterline
+  });
+  blit(ctx, b, x, y);
+}
+
+export function drawSkiffPoi(ctx: Ctx, x: number, y: number) {
+  const b = bake('poi|skiff', 28, 8, 14, 6, (p) => {
+    // a xuồng ba lá: three planks, pointed ends, a paddle laid inside
+    p.ellipse(14, 4, 13, 3, '#2e2218');
+    p.rect(2, 2, 24, 3, WOOD);
+    p.rect(2, 2, 24, 1, '#7a5a3a');
+    p.rect(4, 4, 20, 1, '#3e2c1c');
+    p.line(6, 3, 20, 2, '#c8a060');
+    p.rect(19, 1, 3, 2, '#c8a060');
+  });
+  blit(ctx, b, x, y);
+}
+
+export function drawIsletShrine(ctx: Ctx, x: number, y: number, lit: boolean) {
+  footShadow(ctx, x, y, 50);
+  const b = bake(`poi|shrine|${lit ? 1 : 0}`, 30, 26, 15, 25, (p) => {
+    // a stone plinth, a red-lacquered shrine, a dark niche with an altar candle, curled tile roof
+    p.box(3, 20, 24, 5, '#7a7064');
+    for (let k = 0; k < 5; k++) p.rect(4 + k * 5, 22, 1, 2, '#5a5248');
+    p.box(7, 9, 16, 11, '#a8322a');
+    p.rect(7, 9, 2, 11, '#c84a3a');
+    p.rect(12, 12, 6, 8, '#5a1a16');
+    p.rect(13, 17, 4, 1, '#d9a441');
+    if (lit) p.fx(14, 15, 2, 2, '#ffb84d');
+    else p.rect(14, 15, 2, 2, '#c97a2a');
+    p.rect(4, 5, 22, 4, '#6b2a24');
+    p.rect(5, 4, 20, 1, '#8a3a30');
+    for (let k = 0; k < 10; k++) p.px(5 + k * 2, 7, '#4a1a16');
+    p.rect(2, 4, 2, 2, '#d9a441');
+    p.rect(26, 4, 2, 2, '#d9a441');
+    p.px(1, 3, '#d9a441');
+    p.px(28, 3, '#d9a441');
+    p.ball(15, 2, 1.4, 1.4, '#d9a441');
+    p.rect(9, 9, 12, 1, '#d9a441');
+  });
+  blit(ctx, b, x, y);
+}

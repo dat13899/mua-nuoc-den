@@ -3,6 +3,7 @@
 
 import { DeltaPoi } from './delta_world';
 import type { WallProp } from './types';
+import * as PO from './poi_sprites';
 
 const snap = (v: number) => Math.round(v * 0.5) * 2;
 
@@ -580,98 +581,30 @@ export function renderPoi(
   ctx.save();
   switch (poi.kind) {
     case 'NOTE': {
-      if (poi.id === 'note_stele') {
-        ctx.fillStyle = '#5c5a52';
-        ctx.fillRect(x - 8, y - 26, 16, 26);
-        ctx.fillStyle = '#8a8a80';
-        ctx.fillRect(x - 6, y - 26, 12, 24);
-        ctx.fillStyle = '#5c5a52';
-        for (let ly = y - 22; ly < y - 6; ly += 4) ctx.fillRect(x - 4, ly, 8, 2);
-      } else if (poi.id === 'note_bottle') {
-        ctx.fillStyle = '#4f9a8c';
-        ctx.fillRect(x - 6, y - 6, 10, 6);
-        ctx.fillStyle = '#8fd0c0';
-        ctx.fillRect(x - 4, y - 6, 4, 2);
-        ctx.fillStyle = '#e8dcc0';
-        ctx.fillRect(x - 2, y - 4, 4, 2);
-      } else {
-        // Wooden post with a pinned paper
-        ctx.fillStyle = '#5a3f28';
-        ctx.fillRect(x - 2, y - 28, 4, 28);
-        if (poi.id === 'note_scarecrow') {
-          ctx.fillRect(x - 12, y - 22, 24, 4);
-          ctx.fillStyle = '#e8d6a0';
-          ctx.fillRect(x - 8, y - 36, 16, 6); // nón lá
-          ctx.fillStyle = '#c9b27a';
-          ctx.fillRect(x - 4, y - 38, 8, 2);
-        }
-        ctx.fillStyle = poi.done ? '#b9ad8c' : '#e8dcc0';
-        ctx.fillRect(x - 6, y - 20, 12, 10);
-        ctx.fillStyle = '#8a7a5a';
-        ctx.fillRect(x - 4, y - 17, 8, 2);
-        ctx.fillRect(x - 4, y - 13, 6, 2);
-      }
+      if (poi.id === 'note_stele') PO.drawStele(ctx, x, y);
+      else if (poi.id === 'note_bottle') PO.drawBottle(ctx, x, y);
+      else PO.drawNotePost(ctx, x, y, poi.done, poi.id === 'note_scarecrow');
       if (!poi.done) sparkle(ctx, x, y - 30, time);
       break;
     }
     case 'CACHE': {
-      ctx.fillStyle = '#3a2818';
-      ctx.fillRect(x - 12, y - 10, 24, 12);
-      ctx.fillStyle = poi.done ? '#4a3220' : '#6b4a2a';
-      ctx.fillRect(x - 10, y - 12, 20, 10);
-      ctx.fillStyle = '#c9a24a';
-      ctx.fillRect(x - 10, y - 8, 20, 2);
-      ctx.fillRect(x - 2, y - 10, 4, 4);
-      ctx.fillStyle = '#4d3a29'; // mud lip
-      ctx.fillRect(x - 14, y, 28, 4);
+      PO.drawCache(ctx, x, y, poi.done);
       if (!poi.done) sparkle(ctx, x, y - 14, time, '#ffe08a');
       break;
     }
     case 'BOAT': {
-      // Ghe with painted bow eyes (mắt ghe)
-      ctx.fillStyle = '#2e2218';
-      ctx.fillRect(x - 42, y - 6, 84, 14);
-      ctx.fillStyle = '#4a3424';
-      ctx.fillRect(x - 38, y - 10, 76, 12);
-      ctx.fillStyle = '#6b4c32';
-      for (let rx = x - 30; rx < x + 30; rx += 10) ctx.fillRect(rx, y - 10, 2, 12);
-      ctx.fillStyle = '#a8322a';
-      ctx.fillRect(x + 30, y - 10, 10, 8);
-      ctx.fillStyle = '#f2ead8';
-      ctx.fillRect(x + 32, y - 8, 6, 4);
-      ctx.fillStyle = '#1a1410';
-      ctx.fillRect(x + 34, y - 8, 2, 4);
+      PO.drawSunkenBoat(ctx, x, y);
       if (!poi.done) sparkle(ctx, x, y - 14, time, '#bde8ff');
       break;
     }
     case 'SKIFF': {
-      ctx.fillStyle = '#2e2218';
-      ctx.fillRect(x - 24, y - 6, 48, 8);
-      ctx.fillStyle = '#5a3f28';
-      ctx.fillRect(x - 22, y - 10, 44, 6);
-      ctx.fillStyle = '#7a5a3a';
-      ctx.fillRect(x - 18, y - 10, 36, 2);
+      PO.drawSkiffPoi(ctx, x, y);
       if (!poi.done) sparkle(ctx, x, y - 14, time, '#bde8ff');
       break;
     }
     case 'SHRINE': {
-      ctx.fillStyle = '#7a7064';
-      ctx.fillRect(x - 22, y - 8, 44, 10);
-      ctx.fillStyle = '#a8322a';
-      ctx.fillRect(x - 16, y - 30, 32, 22);
-      ctx.fillStyle = '#5a1a16';
-      ctx.fillRect(x - 6, y - 22, 12, 14);
-      ctx.fillStyle = night || !poi.done ? '#ffb84d' : '#c97a2a';
-      ctx.fillRect(x - 2, y - 18, 4, 4); // altar candle
-      ctx.fillStyle = '#6b2a24';
-      ctx.fillRect(x - 22, y - 38, 44, 8);
-      ctx.fillStyle = '#8a3a30';
-      ctx.fillRect(x - 20, y - 38, 40, 2);
-      ctx.fillStyle = '#d9a441';
-      ctx.fillRect(x - 26, y - 34, 4, 4); // upturned eaves
-      ctx.fillRect(x + 22, y - 34, 4, 4);
-      ctx.fillRect(x - 2, y - 42, 4, 4);
-      if (!poi.done) sparkle(ctx, x, y - 46, time, '#ffd27a');
+      PO.drawIsletShrine(ctx, x, y, night || !poi.done);
+      if (!poi.done) sparkle(ctx, x, y - 54, time, '#ffd27a');
       break;
     }
     case 'SURVIVOR':
