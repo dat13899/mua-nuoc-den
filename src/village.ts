@@ -5,6 +5,7 @@
 
 import type { DeltaWorld } from './delta_world';
 import { drawLotusLantern } from './drift';
+import * as TS from './trap_sprites';
 
 export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
@@ -212,7 +213,7 @@ export class Village {
     };
     ctx.save();
     if (n.left <= 0) ctx.globalAlpha = 0.45;
-    r('rgba(10, 14, 8, 0.35)', -14, -2, 28, 4);
+    if (n.kind === 'TRE') r('rgba(10, 14, 8, 0.35)', -14, -2, 28, 4);
     switch (n.kind) {
       case 'TRE': {
         // Clump of bamboo: dark-outlined stalks with pale nodes, feathery leaf sprays on top
@@ -240,42 +241,15 @@ export class Village {
         }
         break;
       }
-      case 'DAU': {
-        // Rusted drum lying on its side, a dark slick leaking out
-        r('rgba(20, 16, 24, 0.6)', 4, 0, 18, 4);
-        r('#2a3a5a', -14, -16, 22, 16);
-        r('#3e5a86', -14, -16, 22, 4);
-        r('#8a4a22', -14, -8, 22, 2);
-        r('#a86a30', -6, -14, 4, 12);
-        r('#1a2438', 6, -16, 4, 16);
-        r('#c8c0a8', -12, -12, 4, 4);
+      case 'DAU':
+        TS.drawOilDrum(ctx, x, y);
         break;
-      }
-      case 'SAT': {
-        // Scrap heap: bent sheet metal, a gear and pipe
-        r('#4a4a50', -14, -8, 18, 8);
-        r('#6a6a72', -12, -10, 14, 4);
-        r('#8a5a3a', 2, -12, 12, 4);
-        r('#3a3a40', 4, -8, 10, 8);
-        r('#9a9aa2', -8, -14, 8, 2);
-        r('#7a7a82', 8, -16, 6, 6);
-        r('#4a4a50', 10, -14, 2, 2);
+      case 'SAT':
+        TS.drawScrap(ctx, x, y);
         break;
-      }
-      case 'DUA': {
-        // A few green and brown coconuts in the grass
-        const k = n.left;
-        if (k >= 1) {
-          r('#5a8a2a', -10, -10, 10, 10);
-          r('#7aaa3a', -10, -10, 4, 4);
-        }
-        if (k >= 2) {
-          r('#7a5a2a', 0, -8, 10, 8);
-          r('#9a7a3a', 0, -8, 4, 2);
-        }
-        if (k <= 0) r('#6a5a3a', -6, -4, 10, 4); // husks
+      case 'DUA':
+        TS.drawCoconutPile(ctx, x, y, n.left);
         break;
-      }
     }
     if (n.kind === 'SAT' && !dry) {
       r('rgba(120, 170, 190, 0.5)', -16, -6, 32, 6); // under water
@@ -297,19 +271,9 @@ export class Village {
       ctx.fillRect(x + rx, y + ry, w, h);
     };
     switch (t.kind) {
-      case 'CHONG': {
-        r('rgba(40, 26, 12, 0.6)', -22, -6, 44, 12);
-        const worn = 1 - t.life / t.maxLife;
-        for (let i = 0; i < 7; i++) {
-          const sx = -18 + i * 6;
-          const sy = (i % 2) * 4 - 2;
-          const h = Math.max(4, 14 - Math.round(worn * 8) - (i % 3) * 2);
-          r('#a88a4a', sx, sy - h, 2, h);
-          r('#d8c48a', sx, sy - h, 2, 2);
-          if (t.blood > 0 && i % 2 === 0) r('#7a1e1e', sx, sy - h + 2, 2, 4);
-        }
+      case 'CHONG':
+        TS.drawSpikes(ctx, x, y, 1 - t.life / t.maxLife, t.blood > 0);
         break;
-      }
       case 'LUOI': {
         if (t.snap > 0) {
           // Net thrown up over the catch
@@ -330,37 +294,18 @@ export class Village {
         for (let i = 0; i < t.life; i++) r('#c8a050', -6 + i * 6, 18, 4, 2);
         break;
       }
-      case 'LU_DAU': {
-        // Toppled clay jar
-        r('#5a3418', -12, -14, 20, 14);
-        r('#8a5428', -12, -14, 20, 4);
-        r('#3a2210', 8, -10, 6, 8);
-        r('#a86a34', -10, -12, 4, 8);
+      case 'LU_DAU':
+        TS.drawOilJar(ctx, x, y);
         break;
-      }
       case 'HOA_DANG':
         drawLotusLantern(ctx, x, y, time);
         break;
       case 'BU_NHIN': {
         // Straw scarecrow in a torn shirt and a nón lá; it shakes while being torn at
         const hurt = 1 - t.life / t.maxLife;
-        const sh = t.timer > 0 ? Math.round(Math.sin(time * 40) * 1) * 2 : 0;
-        r('rgba(10, 8, 4, 0.4)', -10, -2, 20, 4);
-        r('#6a4a24', -2 + sh, -40, 4, 40);
-        r('#c8a858', -16 + sh, -32, 32, 4);
-        r('#e8cc78', -18 + sh, -34, 4, 6);
-        r('#e8cc78', 14 + sh, -34, 4, 6);
-        r(hurt > 0.5 ? '#5a3a30' : '#8a3a2a', -8 + sh, -32, 16, 16);
-        r('#6a2a1e', 2 + sh, -26, 6, 10);
-        r('#e8cc78', -6 + sh, -16, 4, 6);
-        r('#d8b868', -6 + sh, -42, 12, 10);
-        r('#1a1008', -2 + sh, -38, 2, 2);
-        r('#1a1008', 2 + sh, -38, 2, 2);
-        r('#e2cf96', -12 + sh, -44, 24, 2);
-        r('#e2cf96', -8 + sh, -46, 16, 2);
-        r('#e2cf96', -4 + sh, -48, 8, 2);
-        r('#060606', -12, -54, 24, 4);
-        r('#d8a050', -12, -54, Math.round((24 * t.life) / t.maxLife / 2) * 2, 4);
+        TS.drawScarecrow(ctx, x, y, hurt, t.timer > 0 ? Math.round(Math.sin(time * 40) * 1) * 2 : 0);
+        r('#060606', -12, -64, 24, 4);
+        r('#d8a050', -12, -64, Math.round((24 * t.life) / t.maxLife / 2) * 2, 4);
         break;
       }
       case 'LON': {
@@ -398,26 +343,9 @@ export class Village {
         if (t.timer > 0) r('rgba(40, 60, 50, 0.6)', -8, -14, 16, 10);
         break;
       }
-      case 'HO_PHAP': {
-        // a weathered stone guardian with a raised mace on a plinth; its eyes glow when ready at night
-        r('rgba(10, 8, 6, 0.4)', -18, -2, 36, 6);
-        r('#5a5650', -16, -12, 32, 12);
-        r('#7a766e', -16, -12, 32, 3);
-        r('#3a3834', -12, -52, 24, 40);
-        r('#8a867c', -10, -50, 20, 36);
-        r('#a8a498', -10, -50, 6, 36);
-        r('#8a867c', -8, -66, 16, 16);
-        r('#3a3834', -6, -58, 4, 2);
-        r('#3a3834', 2, -58, 4, 2);
-        if (t.timer <= 0) {
-          r('#ffd040', -6, -60, 4, 2);
-          r('#ffd040', 2, -60, 4, 2);
-        }
-        r('#6a665e', 10, -72, 6, 30);
-        r('#8a867c', 6, -80, 14, 10);
-        r('#4a4842', -12, -70, 24, 4);
+      case 'HO_PHAP':
+        TS.drawHoPhap(ctx, x, y, t.timer <= 0);
         break;
-      }
       case 'MUOI': {
         // a dotted white line of coarse salt (along or across, as it was laid)
         const rot = t.blood === 1;
@@ -429,39 +357,15 @@ export class Village {
         }
         break;
       }
-      case 'DEN_TROI': {
-        // a paper lantern tethered to a stake, waiting for dusk
-        r('#5a3a1e', -1, -16, 2, 16);
-        r('#3a2410', -8, -34, 16, 18);
-        r('#f0e0b8', -6, -32, 12, 14);
-        r('#e8c888', -6, -32, 4, 14);
-        r('#c8281e', -6, -20, 12, 2);
+      case 'DEN_TROI':
+        TS.drawPaperLantern(ctx, x, y, time);
         break;
-      }
-      case 'LUA': {
-        // a ring of stones with crossed logs and dancing flames
-        r('rgba(10, 8, 4, 0.4)', -16, -2, 32, 6);
-        for (let k = 0; k < 8; k++) r(k % 2 ? '#6a6258' : '#8a8274', -16 + k * 4, -4, 4, 4);
-        r('#4a2a14', -12, -8, 24, 4);
-        r('#5a3418', -8, -10, 16, 4);
-        const fl = Math.floor(time * 10) % 3;
-        r('#c8401a', -8, -16 - fl, 16, 8);
-        r('#f08a2a', -6, -22 + fl, 12, 10);
-        r('#ffd060', -4, -26 - fl, 8, 8);
-        r('#fff0c0', -2, -22, 4, 4);
+      case 'LUA':
+        TS.drawFirePit(ctx, x, y, time);
         break;
-      }
-      case 'PHAO': {
-        // a bamboo pole with a long red string of firecrackers; just a burnt stub once it has gone off
-        r('#5a3a1e', -2, -40, 4, 40);
-        if (t.life > 0) {
-          for (let k = 0; k < 8; k++) {
-            r('#c8281e', 2 + (k % 2) * 4, -38 + k * 4, 4, 4);
-            r('#e8c050', 2 + (k % 2) * 4, -38 + k * 4, 4, 1);
-          }
-        } else r('#2a2a2a', 2, -38, 6, 6);
+      case 'PHAO':
+        TS.drawFirecrackers(ctx, x, y, t.life > 0);
         break;
-      }
       case 'SUNG_BAY': {
         // an old rifle lashed on a forked stake, pointing where it was set; a cord trailing out
         const dx = Math.round(Math.cos(t.blood) * 2) * 2;
@@ -491,17 +395,9 @@ export class Village {
         }
         break;
       }
-      case 'MEO': {
-        // a woven basket bed under a little thatch lean-to
-        r('rgba(10, 8, 4, 0.35)', -14, -2, 28, 4);
-        r('#6a4a24', -12, -10, 24, 10);
-        r('#a8884a', -10, -10, 20, 6);
-        r('#c8a868', -10, -10, 20, 2);
-        r('#5a3a1e', -14, -26, 2, 16);
-        r('#5a3a1e', 12, -26, 2, 16);
-        r('#b89858', -16, -28, 32, 4);
+      case 'MEO':
+        TS.drawCatBed(ctx, x, y);
         break;
-      }
       case 'CHOI': {
         // four bamboo legs with cross braces, a plank deck and a thatch roof; shakes when battered
         const sh = t.timer > 0 ? Math.round(Math.sin(time * 40)) * 2 : 0;
