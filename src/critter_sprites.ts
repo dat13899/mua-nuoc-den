@@ -190,3 +190,95 @@ export function drawDolphin(ctx: Ctx, x: number, y: number, rise: number) {
   ctx.fillStyle = 'rgba(220, 235, 245, 0.6)';
   ctx.fillRect(Math.round(x / 2) * 2 - 22, Math.round(y / 2) * 2, 44, 2);
 }
+
+// ------------------------------------------------------------------ rats, the village cat, frogs, crows
+
+export function drawRat(ctx: Ctx, x: number, y: number, face: number, fed: boolean, step: number) {
+  const b = bake(`rat|${fed ? 1 : 0}|${step}`, 14, 6, 7, 5, (p) => {
+    // a sleek grey-brown rat, pink naked tail, a grain of rice in its mouth once it has fed
+    p.line(0, 4, 4, 3, '#c89a8a');
+    p.ball(7, 3, 3.4, 1.8, '#5a5248');
+    p.rect(5, 2, 4, 1, '#7a7266');
+    p.ball(11, 3, 1.8, 1.4, '#6a6258');
+    p.px(12, 1, '#c89a8a');
+    p.px(13, 3, '#2a1a1a');
+    p.px(5 + step, 5, '#4a4238');
+    p.px(9 - step, 5, '#4a4238');
+    p.fx(11, 2, 1, 1, '#141010');
+    if (fed) p.px(13, 4, '#f0e8d0');
+  });
+  blit(ctx, b, x, y, face < 0);
+}
+
+export function drawCat(ctx: Ctx, x: number, y: number, face: number, asleep: boolean, leg: number, tail: number) {
+  footShadow(ctx, x, y, 18, 0.28);
+  const fur = '#c8782a';
+  const stripe = '#8a4a1a';
+  const b = bake(`cat|${asleep ? 1 : 0}|${leg}|${tail}`, 16, 12, 7, 11, (p) => {
+    if (asleep) {
+      // curled in a ball, tail wrapped round, ears up
+      p.ball(7, 8, 5, 3, fur);
+      for (let k = 0; k < 3; k++) p.rect(4 + k * 3, 6, 1, 3, stripe);
+      p.ball(11, 7, 2.4, 2, fur);
+      p.px(10, 4, fur);
+      p.px(12, 4, fur);
+      p.line(2, 10, 9, 10, stripe);
+      p.rect(10, 7, 2, 1, '#5a2a0a');
+      return;
+    }
+    // a lean ginger mouser stalking: tiger stripes, tail up and twitching, green-gold eyes
+    p.rect(3 + leg, 8, 1, 3, fur);
+    p.rect(5 - leg, 8, 1, 3, fur);
+    p.rect(9 + leg, 8, 1, 3, fur);
+    p.rect(11 - leg, 8, 1, 3, fur);
+    p.ball(7, 6, 5, 2.4, fur);
+    for (let k = 0; k < 3; k++) p.rect(4 + k * 3, 4, 1, 3, stripe);
+    p.rect(4, 8, 6, 1, '#f0d0a0');
+    p.ball(13, 4, 2.4, 2.2, fur);
+    p.px(11, 1, fur);
+    p.px(14, 1, fur);
+    p.px(15, 5, '#e8a8a0');
+    p.fx(13, 4, 1, 1, '#c8e030');
+    p.line(2, 6, 0, 1 + tail, fur);
+    p.px(0, 1 + tail, stripe);
+  });
+  blit(ctx, b, x, y, face < 0);
+}
+
+export function drawFrog(ctx: Ctx, x: number, y: number, hop: boolean) {
+  const b = bake(`frog|${hop ? 1 : 0}`, 10, 8, 5, 7, (p) => {
+    // a squat green frog, gold-rimmed eyes on top, legs folded (or flung out mid-hop)
+    p.ball(5, 4, 3.4, 2.4, '#4a7a2a');
+    p.rect(3, 3, 4, 1, '#6a9a3a');
+    p.dither(3, 5, 4, 1, '#3a5a1e', 2);
+    if (hop) {
+      p.line(1, 5, 0, 7, '#4a7a2a');
+      p.line(8, 5, 9, 7, '#4a7a2a');
+    } else {
+      p.rect(1, 5, 2, 2, '#3e6a24');
+      p.rect(7, 5, 2, 2, '#3e6a24');
+    }
+    p.ball(3, 2, 1, 1, '#e8e030');
+    p.ball(7, 2, 1, 1, '#e8e030');
+    p.fx(3, 2, 1, 1, '#141008');
+    p.fx(7, 2, 1, 1, '#141008');
+    p.rect(4, 5, 2, 1, '#c8c890');
+  });
+  blit(ctx, b, x, y - (hop ? 4 : 0));
+}
+
+export function drawCrow(ctx: Ctx, x: number, y: number, face: number, hop: boolean) {
+  const b = bake(`crow|${hop ? 1 : 0}`, 12, 9, 6, 8, (p) => {
+    // a glossy black crow with a heavy beak and a blue-green sheen on the wing
+    p.rect(4, 7, 1, 2, '#2a2a2a');
+    p.rect(6, 7, 1, 2, '#2a2a2a');
+    p.ball(5, 5, 4, 2.4, '#141218');
+    p.rect(2, 4, 4, 1, '#2a3a40');
+    p.rect(0, 5, 2, 2, '#141218');
+    p.ball(9, 2, 2, 1.8, '#141218');
+    p.rect(11, 2, 1, 1, '#4a4a40');
+    p.px(10, 3, '#3a3a34');
+    p.fx(9, 1, 1, 1, '#c8c060');
+  });
+  blit(ctx, b, x, y - (hop ? 2 : 0), face < 0);
+}

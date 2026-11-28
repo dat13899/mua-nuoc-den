@@ -8603,52 +8603,16 @@ ${this.runSummary()}`,
   }
 
   private drawRatsAndCat(ctx: CanvasRenderingContext2D) {
+    const vx = this.terrain.delta?.village.x ?? this.player.x;
     for (const r of this.rats) {
       if (!this.camera.isVisible(r.x, r.y, 20)) continue;
-      const X = Math.round(r.x / 2) * 2;
-      const Y = Math.round(r.y / 2) * 2;
-      ctx.fillStyle = '#5a5248';
-      ctx.fillRect(X - 4, Y - 4, 8, 4);
-      ctx.fillStyle = '#7a7266';
-      ctx.fillRect(X + 2, Y - 6, 4, 4);
-      ctx.fillStyle = '#c89a8a';
-      ctx.fillRect(X - 10, Y - 2, 6, 2);
-      if (r.fed) {
-        ctx.fillStyle = '#f0e8d0';
-        ctx.fillRect(X + 4, Y - 4, 2, 2);
-      }
+      const toward = vx > r.x ? 1 : -1;
+      CS.drawRat(ctx, r.x, r.y, r.fed ? -toward : toward, r.fed, Math.floor(r.t * 10) % 2);
     }
     const c = this.cat;
     if (!c || !this.camera.isVisible(c.x, c.y, 30)) return;
-    const X = Math.round(c.x / 2) * 2;
-    const Y = Math.round(c.y / 2) * 2;
-    const f = c.face;
-    const r = (col: string, rx: number, ry: number, w: number, h: number) => {
-      ctx.fillStyle = col;
-      ctx.fillRect(f > 0 ? X + rx : X - rx - w, Y + ry, w, h);
-    };
     const asleep = !this.dayCycle.isNight && c.pounce <= 0;
-    r('rgba(10, 8, 6, 0.3)', -8, -2, 16, 4);
-    if (asleep) {
-      // curled up in a ball
-      r('#c8782a', -6, -8, 12, 8);
-      r('#8a4a1a', -2, -8, 2, 6);
-      r('#8a4a1a', 2, -8, 2, 6);
-      r('#c8782a', 4, -10, 6, 6);
-      return;
-    }
-    const leg = Math.floor(c.t * 10) % 2;
-    r('#c8782a', -6, -10, 14, 6);
-    r('#8a4a1a', -2, -10, 2, 6);
-    r('#8a4a1a', 2, -10, 2, 6);
-    r('#c8782a', -6 + leg * 2, -4, 2, 4);
-    r('#c8782a', 4 - leg * 2, -4, 2, 4);
-    r('#c8782a', 8, -16, 8, 8);
-    r('#c8782a', 8, -18, 2, 2);
-    r('#c8782a', 14, -18, 2, 2);
-    r('#e8d030', 12, -14, 2, 2);
-    const tail = Math.round(Math.sin(c.t * 4) * 2);
-    r('#c8782a', -10, -14 + tail, 4, 8);
+    CS.drawCat(ctx, c.x, c.y, c.face, asleep, Math.floor(c.t * 10) % 2, Math.round(Math.sin(c.t * 4)));
   }
 
   private spawnMaXo() {
@@ -11953,10 +11917,7 @@ ${this.runSummary()}`,
       for (let k = 0; k < 70; k++) {
         const a = k * 2.399 + this.runClock * (1.5 + (k % 5) * 0.3);
         const r = 20 + ((k * 37) % 90);
-        const x = Math.round((lc.x + Math.cos(a) * r) / 2) * 2;
-        const y = Math.round((lc.y - 20 + Math.sin(a * 1.3) * r * 0.45) / 2) * 2;
-        ctx.fillStyle = k % 3 ? '#6a6a2a' : '#8a7a3a';
-        ctx.fillRect(x, y, 2, 2);
+        VP.drawLocust(ctx, lc.x + Math.cos(a) * r, lc.y - 20 + Math.sin(a * 1.3) * r * 0.45, Math.floor(this.runClock * 18 + k) % 2);
       }
       this.camera.restoreTransform(ctx);
     }
@@ -12091,18 +12052,7 @@ ${this.runSummary()}`,
     }
     if (this.marks.length) {
       this.camera.applyTransform(ctx);
-      for (const m of this.marks) {
-        if (!this.camera.isVisible(m.x, m.y, 60)) continue;
-        const x = Math.round(m.x / 2) * 2;
-        const y = Math.round(m.y / 2) * 2;
-        const wave = Math.round(Math.sin(this.runClock * 4 + m.n) * 2);
-        ctx.fillStyle = '#3a2818';
-        ctx.fillRect(x - 1, y - 40, 4, 40);
-        ctx.fillStyle = '#d83a2a';
-        ctx.fillRect(x + 2, y - 40, 14 + wave, 10);
-        ctx.fillStyle = '#ff7a5a';
-        ctx.fillRect(x + 2, y - 40, 14 + wave, 2);
-      }
+      for (const m of this.marks) if (this.camera.isVisible(m.x, m.y, 60)) VP.drawMarkStake(ctx, m.x, m.y, m.n, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.rauMuong.length) {
@@ -12122,15 +12072,7 @@ ${this.runSummary()}`,
     if (this.frogs.length || this.turtle) {
       this.camera.applyTransform(ctx);
       for (const f of this.frogs) {
-        if (!this.camera.isVisible(f.x, f.y, 20)) continue;
-        const X = Math.round(f.x / 2) * 2;
-        const Y = Math.round(f.y / 2) * 2 - (Math.floor(this.runClock * 2 + f.x) % 5 === 0 ? 4 : 0);
-        ctx.fillStyle = '#4a7a2a';
-        ctx.fillRect(X - 4, Y - 4, 8, 4);
-        ctx.fillStyle = '#6a9a3a';
-        ctx.fillRect(X - 2, Y - 6, 4, 2);
-        ctx.fillStyle = '#e8e030';
-        ctx.fillRect(X - 3, Y - 6, 2, 2);
+        if (this.camera.isVisible(f.x, f.y, 20)) CS.drawFrog(ctx, f.x, f.y, Math.floor(this.runClock * 2 + f.x) % 5 === 0);
       }
       if (this.turtle && this.camera.isVisible(this.turtle.x, this.turtle.y, 80)) {
         const X = Math.round(this.turtle.x / 2) * 2;
@@ -12252,17 +12194,7 @@ ${this.runSummary()}`,
     if (this.crows.length) {
       this.camera.applyTransform(ctx);
       for (const c of this.crows) {
-        if (!this.camera.isVisible(c.x, c.y, 20)) continue;
-        const X = Math.round(c.x / 2) * 2;
-        const Y = Math.round(c.y / 2) * 2;
-        const hop = Math.floor(this.runClock * 2 + c.s) % 7 === 0 ? -2 : 0;
-        const f = Math.floor(c.s) % 2 ? 1 : -1;
-        ctx.fillStyle = '#0e0c10';
-        ctx.fillRect(X - 4, Y - 8 + hop, 8, 6);
-        ctx.fillRect(X + f * 4 - (f < 0 ? 4 : 0), Y - 10 + hop, 4, 4);
-        ctx.fillRect(X - f * 6 - (f > 0 ? 2 : 0), Y - 6 + hop, 2, 2);
-        ctx.fillStyle = '#5a5a40';
-        ctx.fillRect(X + f * 8 - (f < 0 ? 2 : 0), Y - 8 + hop, 2, 2);
+        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawCrow(ctx, c.x, c.y, Math.floor(c.s) % 2 ? 1 : -1, Math.floor(this.runClock * 2 + c.s) % 7 === 0);
       }
       this.camera.restoreTransform(ctx);
     }

@@ -513,3 +513,32 @@ export function drawSalvage(ctx: Ctx, x: number, y: number) {
   blit(ctx, b, x, y);
 }
 
+
+// ------------------------------------------------------------------ marker stake
+
+export function drawMarkStake(ctx: Ctx, x: number, y: number, n: number, time: number) {
+  const wave = Math.floor(time * 4 + n) % 3;
+  const b = bake(`mark|${wave}`, 14, 22, 2, 21, (p) => {
+    // a sharpened bamboo stake knocked into the mud, a strip of red cloth tied at the top
+    p.bamboo(1, 1, 2, 20, '#8a7a3a', 6);
+    p.px(1, 20, '#5a4a24');
+    p.rect(3, 1, 2, 1, '#6a2a1a');
+    for (let k = 0; k < 9; k++) {
+      const yy = 1 + Math.round(Math.sin(k * 0.8 + wave * 2) * 0.8);
+      p.rect(3 + k, yy, 1, 4 - (k > 6 ? 1 : 0), k % 3 === 0 ? '#e84a36' : '#c8301e');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
+// ------------------------------------------------------------------ one locust, for the swarm
+
+export function drawLocust(ctx: Ctx, x: number, y: number, flap: number) {
+  const b = bake(`locust|${flap}`, 5, 3, 2, 2, (p) => {
+    p.rect(0, 1, 4, 1, '#6a6a2a');
+    p.px(4, 1, '#8a8a3a');
+    if (flap) p.rect(1, 0, 2, 1, '#c8c890');
+    else p.rect(1, 2, 2, 1, '#a8a870');
+  }, false);
+  blit(ctx, b, x, y);
+}
