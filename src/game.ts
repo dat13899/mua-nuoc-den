@@ -1266,6 +1266,10 @@ export class Game {
       const pick = pool.filter((e) => e !== this.lastNightEvent);
       this.foreEvent = pick[Math.floor(Math.random() * pick.length)];
     }
+    // Vong 11 — cai thien A: dem ram co dua ghe ngo thi bao tu luc gieo diem, de kip ra ben dat cuoc truoc toi
+    if (crossed(0.4) && this.foreEvent === 'TRANG_RAM') {
+      this.ui.showEventBanner('🌕 Đêm nay trăng rằm, làng mình đua ghe ngo với xóm bên! Chiều tối ghé bến đặt cược $20 — ghe làng thắng thì được $50.', 6000);
+    }
     if (crossed(0.4) && (this.foreEvent === 'TRANG_MAU' || this.foreEvent === 'TRIEU_CUONG')) {
       this.crows = [];
       for (const h of delta.houses) {
