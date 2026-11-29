@@ -607,6 +607,28 @@ Lưu ý: lúc làm ý 1 từng build lỗi do biến `sf` trùng tên với `con
 
 Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem ruộng muối/cây dâu/giỏ tằm/cọc đê có đặt đúng chỗ khô gần làng không, muối có kết tinh mỗi sáng và mưa có làm tan không, ủ mắm có muối có chín sau 1 đêm không, tằm có làm kén sau 2 lần cho ăn không, góp đủ 8 tre đê có chặn ngập thật không, cờ tướng có đánh được buổi chiều không, cồn cát có nổi trưa nước ròng và chìm chiều không, Mực có sủa báo cồn cát không, và đồng hồ có hiện đúng thủy triều/đê bao/cồn cát không.
 
+## Vòng ý tưởng 23 — đã làm xong ngày 30/11/2026 (mỗi ý một commit + push riêng, build + check pass)
+
+Vòng thứ tám của vòng lặp vô hạn user dặn ngày 30/11/2026: mỗi vòng 5 ý tưởng mới + 5 góp ý cải thiện, phạm vi toàn bộ game (logic + đồ họa), tự quyết không cần hỏi, mỗi step commit + push và tóm tắt, xong vòng này lặp vòng mới. Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `c30c41b`):
+
+1. Trồng cây đu đủ (`5b76ae8`): cây đu đủ mới cạnh làng (sprite riêng `drawPapaya` trong `plant_sprites.ts`), ban ngày E gieo 1 rau làm giống, lớn sau 1 đêm, ra 1 quả mỗi sáng (tối đa 3 quả rồi tàn) — đói thì hái ăn +20 bụng, không thì bán $8/quả.
+2. Bụi chuối hái lá, gói bánh tét ở bếp (`78e0b13`): bụi chuối mới cạnh làng (sprite riêng `drawBananaBush` trong `plant_sprites.ts`), ban ngày E hái 2 lá/ngày (mang tối đa 6); món mới ở bếp "Bánh tét lá chuối" (4 lá + 1 gạo, +55 bụng, +15 máu, bớt 5 sợ) — xếp trong `bestDish`/`secondDish`/`closestDish`/`dishCount`/`cook` (nguyên liệu mới LA).
+3. Cây so đũa hái bông nấu canh chua (`2e7b7e1`): cây so đũa mới cạnh làng (sprite riêng `drawSoDua` trong `plant_sprites.ts`), mỗi sáng cây nở 2 bông, E hái mang tối đa 6; món mới ở bếp "Canh chua bông so đũa" (1 cá + 2 bông, +50 bụng, +20 máu, bớt 10 sợ) — nguyên liệu mới SD.
+4. Đánh đu ở sân làng (`a558242`): cây đu tre mới ở sân làng (sprite riêng `drawSwing` trong `village_props.ts`, dây đu đưa theo gió), ban ngày E chơi đu 1 lần/ngày — bớt 20 sợ, +5 máu.
+5. Ghe thu mua rau ở chợ nổi (`b8a8e0b`): sáng 80% ghe thu mua neo ở bến (vẽ bằng `drawRowBoatSprite` qua depth queue kind 59 như ghe ve chai), E bán 3 rau muống lấy $14, 1 lần/ngày; hết buổi sáng ghe nhổ neo đi.
+
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Prompt gặt hiện "(ĐÃ CÀY ×2)" (`6d137f2`): ruộng đã thuê trâu cày thì prompt gặt hiện "GẶT LÚA (ĐÃ CÀY ×2)" như "(ĐÃ BÓN PHÂN ×2)" đã có, khỏi phải nhớ ô nào đã cày.
+- B. Đồng hồ hiện số nhà ốm (`4360825`): đồng hồ thêm "· ỐM ×N" khi có nhà dột ốm, khỏi phải đi đếm.
+- C. Vệt trăng trên sông ban đêm (`a6f7591`): ban đêm (trừ đêm không trăng) ánh trăng lấp lánh thành vệt trên mặt nước quanh người chơi, mức Vừa/Cao.
+- D. Đêm trăng máu Người Chìm phát sáng đỏ (`1784ded`): `renderNightGlow` trong `zombie.ts` nhận thêm cờ trăng máu, đêm TRANG_MAU thì Người Chìm thường có quầng đỏ + mắt đỏ thay vì xanh-vàng, dễ thấy hơn.
+- E. Bản đồ hiện chấm điểm mới vòng 23 (`b69b7f1`): minimap (nhỏ và lớn) thêm chấm đu đủ (vàng), bụi chuối (xanh lá), cây so đũa (trắng), cây đu (cam), ghe thu mua rau (xanh dương).
+
+Lưu ý: lúc làm ý 2 từng build lỗi do biến `bb` trùng tên với ghe chợ trong cùng hàm `tryDeltaInteract` (đã sửa ngay, đổi thành `bnb`, không commit lỗi nào lên master). Lúc làm ý 3, bản đầu "mò hến sáng sớm" bị hủy trước khi commit vì kiểm tra thấy đã có sẵn bãi nghêu (`clams` — nghêu sò trên bãi bùn lúc nước ròng, đào lấy như cá) và sprite `drawClam` — ý hến trùng cả cơ chế lẫn asset nên đổi sang cây so đũa; đã revert sạch bằng `git checkout` rồi làm lại, không commit lỗi nào lên master. Lúc làm cải thiện E, lệnh `node -e` một dòng bị lỗi cú pháp do chuỗi nhiều dòng — đã viết lại thành file script như mọi lần.
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem cây đu đủ/bụi chuối/cây so đũa/cây đu có đặt đúng chỗ khô gần làng không, đu đủ có ra 1 quả mỗi sáng không, bánh tét và canh chua bông so đũa có nấu được không, cây đu có bớt sợ thật không, ghe thu mua rau có neo ở bến và mua rau không, prompt gặt có hiện (ĐÃ CÀY ×2) không, đồng hồ có hiện số nhà ốm không, vệt trăng có thấy trên sông không, và đêm trăng máu Người Chìm có phát sáng đỏ không.
+
 ## Buoc x2 (pass do hoa, chen giua huong C va D) — da xong ngay 29/11/2026
 
 Ve lai nguoi choi va cho Muc o do chi tiet x2 that su (mat do diem gap doi, khong phai phong to anh cu), giu dung kich thuoc world va hitbox. Nguoi choi: sheet code-drawn trong `sprite_gen.ts` (khong phai PNG `public/assets/pixel/op_*` — do la sheet arena cu, map song dung `useRiverFolkArt()`) tu 20x26 len 40x52 sheet px, ve 1 world/px thay vi 2 (them mat 2x2 co anh sang, long may, mui, mieng, go ma, co tim, cuc, tui co nap, mieng va, that lung nut hong, khan ran caro 2 hang, non la 5 lop nan + day deo cam, kinh bao ho, hat cuom khan xep, ngon tay, dep co quai + ngon chan); `FOLK_FRAME` 40x52 (tay 11/26, co 18), `player.ts` doi scale ve theo tints de giu tay/sung/bong dung vi tri cu. Cho Muc: than bake tu 20x7/14x11/17x12 len 40x14/28x22/34x24 Pix (giu 40x14 nam, 28x22 ngoi, 34x24 dung world) qua `blit` them tham so scale=1, them long dither, ngon chan, chom duoi, vet long sang; dau ve live them anh mat, mui bong, ria mep, trong tai, vong co do co chuong. Build + check pass, 1 commit + push len master.
