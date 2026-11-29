@@ -1544,14 +1544,16 @@ export class Game {
       }
       // Vong 10 — dat do bat ca qua dem: sang thu ca vo bep, 25% dinh luon to ban $15
       if (this.fishTrap) {
-        const n = 2 + Math.floor(Math.random() * 3);
+        // Vong 10 — cai thien B: dat do gan cong thi ca theo dong vo nhieu hon (+2 ca)
+        const nearSluice = this.sluices.some((s) => Math.hypot(s.x - this.fishTrap!.x, s.y - this.fishTrap!.y) < 200);
+        const n = 2 + Math.floor(Math.random() * 3) + (nearSluice ? 2 : 0);
         this.pantry.CA += n;
         this.fishTrap = null;
         if (Math.random() < 0.25) {
           this.player.cash += 15;
           this.particles.spawnFloatingText(`Thu đó được ${n} con cá vô bếp, lại dính lươn to bán $15!`, this.player.x, this.player.y - 104, '#a8d8f0', 11);
         } else {
-          this.particles.spawnFloatingText(`Thu đó được ${n} con cá đem vô bếp`, this.player.x, this.player.y - 104, '#a8d8f0', 11);
+          this.particles.spawnFloatingText(`Thu đó được ${n} con cá đem vô bếp${nearSluice ? ' (đặt gần cống, cá theo dòng vô nhiều hơn)' : ''}`, this.player.x, this.player.y - 104, '#a8d8f0', 11);
         }
       }
       if (this.militia) {
