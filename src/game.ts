@@ -2293,7 +2293,7 @@ export class Game {
         this.baitUntil = this.nightNumber + 7;
         this.fear = Math.max(0, this.fear - 5);
         this.sound.playAchievement();
-        this.ui.showEventBanner('🎣 Lão ngư phủ dạy mồi câu đặc biệt: trùn đất trộn cám rang — câu đêm dính cá hiếm gấp đôi cả tuần nay!', 5000);
+        this.ui.showEventBanner('🎣 Lão ngư phủ dạy mồi câu đặc biệt: trùn đất trộn cám rang — câu đêm dính cá hiếm gấp đôi cả tuần nay! Nghe đâu sông sâu có con cá tra dầu khổng lồ, chỉ mồi này mới dụ nổi nó.', 6000);
       }
       return true;
     }
@@ -4906,6 +4906,16 @@ ${this.runSummary()}`,
       // Night fishing: mutated catch worth far more, but sometimes something else bites back
       // Vong 7 — moi cau cua lao ngu phu: cau dem dinh ca hiem gap doi ca tuan da hoc
       const baited = this.nightNumber < this.baitUntil;
+      const deep = !!this.terrain.delta && this.terrain.delta.depthAt(f.x, f.y) > 0.3;
+      if (baited && deep && r < 0.35) {
+        // Vong 8 — ca tra dau khong lo duoi song sau: chi dinh khi dang co moi cau dac biet cua lao ngu phu
+        this.player.cash += 200;
+        this.deeds++;
+        this.sound.playAchievement();
+        this.ui.showEventBanner('🐟 CÁ TRA DẦU KHỔNG LỒ! Mồi lão ngư phủ dụ được con cá tra dầu to bằng chiếc xuồng dưới sông sâu — bán được $200, cả làng có bữa cá no nê (+1 công đức).', 6000);
+        this.particles.spawnFloatingText('Cá tra dầu khổng lồ! Bán được $200', f.x, f.y - 30, '#ffd060', 14);
+        return;
+      }
       if (r < 0.1) this.giveCharm('Đêm câu dính một thứ lạ');
       else if (r < (baited ? 0.9 : 0.45)) {
         this.player.cash += 45;
