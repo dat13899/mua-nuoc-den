@@ -96,6 +96,7 @@ const VOWS: Record<Vow, { name: string; desc: string; tag: string }> = {
 import { NightOmens, type NightEvent } from './night_omens';
 import { Diary } from './diary';
 import { FishingSystem, type FishingCtx } from './fishing';
+import { TorchSystem, type TorchCtx } from './torches';
 import { WALL_FACADE_H, AIM_HEIGHT } from './types';
 
 export enum GameState {
@@ -751,8 +752,34 @@ export class Game {
   private idleT = 0;
   private idleX = 0;
   private idleY = 0;
-  /** Thrown bamboo torches: fly in an arc, then burn where they land as a light (and a lure) */
-  private torches: { x: number; y: number; sx: number; sy: number; tx: number; ty: number; t: number; life: number; landed: boolean }[] = [];
+  /** Thrown bamboo torches: fly in an arc, then burn where they land as a light (and a lure) — xem src/torches.ts. */
+  torches = new TorchSystem();
+
+  /** The shared objects a torch can touch, built fresh per call (cheap plain object). */
+  private torchCtx(): TorchCtx {
+    return {
+      player: this.player,
+      village: this.village,
+      delta: this.terrain.delta,
+      chemistry: this.chemistry,
+      wildlife: this.wildlife,
+      weather: this.weather,
+      particles: this.particles,
+      sound: this.sound,
+      narrator: this.narrator,
+      hidden: this.hidden,
+      aimTarget: () =>
+        this.input.hasMouseMoved
+          ? this.camera.screenToWorld(this.input.mouseX, this.input.mouseY)
+          : { x: this.player.x + Math.cos(this.player.aimAngle) * 240, y: this.player.y + Math.sin(this.player.aimAngle) * 240 },
+      onLandedRedirect: (x, y) => {
+        this.lastSeenX = x;
+        this.lastSeenY = y;
+        this.particles.spawnFloatingText('Tụi nó quay đầu về phía ánh lửa', x, y - 40, '#ffd27a', 11);
+      },
+      onLightsChanged: () => this.rebuildLightPoints(),
+    };
+  }
   /** Soft-drawn rain puddles (their cells live in the chemistry grid) */
   private puddles: { x: number; y: number; r: number; life: number; max: number; seed: number }[] = [];
   /**
@@ -1003,7 +1030,7 @@ export class Game {
 
   private rebuildLightPoints() {
     this.lanternLights = this.terrain.delta
-      ? [...this.terrain.delta.builtLanterns.map((p) => ({ x: p.x + 22, y: p.y - 62 })), ...this.village.lampLights(), ...this.fireflyLights, ...this.drifts.filter((d) => d.kind === 'LANTERN').map((d) => ({ x: d.x, y: d.y - 16 })), ...this.torches.filter((t) => t.landed).map((t) => ({ x: t.x, y: t.y - 14 })), ...this.ghostLanternDoors.map((i) => ({ x: this.doors[i].x, y: this.doors[i].y - 40 }))]
+      ? [...this.terrain.delta.builtLanterns.map((p) => ({ x: p.x + 22, y: p.y - 62 })), ...this.village.lampLights(), ...this.fireflyLights, ...this.drifts.filter((d) => d.kind === 'LANTERN').map((d) => ({ x: d.x, y: d.y - 16 })), ...this.torches.landedPoints(), ...this.ghostLanternDoors.map((i) => ({ x: this.doors[i].x, y: this.doors[i].y - 40 }))]
       : [];
     this.lightPoints = [...this.parallax.campfires, ...this.lanternLights];
     this.windowLights = this.terrain.delta
@@ -3919,7 +3946,7 @@ export class Game {
     this.maLai = [];
     this.maTroi = [];
     this.guideTroi = null;
-    this.torches = [];
+    this.torches.reset();
     this.tallGrass = null;
     this.heat = 0;
     this.maNang = null;
@@ -5527,7 +5554,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (!this.terrain.delta) this.village.buildMode = false;
     if (this.input.consumeDrink()) this.tryDrinkCoconut();
     if (this.input.consumeHook()) this.throwHook();
-    if (this.input.consumeTorch() && this.terrain.delta) this.throwTorch();
+    if (this.input.consumeTorch() && this.terrain.delta) this.torches.throwTorch(this.torchCtx());
     if (this.input.consumeMap() && this.terrain.delta) this.bigMap = !this.bigMap;
     if (this.input.consumeMark() && this.terrain.delta) {
       const near = this.marks.findIndex((m) => Math.hypot(m.x - this.player.x, m.y - this.player.y) < 60);
@@ -7560,114 +7587,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** U: bind a bamboo torch (1 tre + 1 dầu) and throw it toward the cursor */
-  private throwTorch() {
-    const p = this.player;
-    const r = this.village.res;
-    if (p.isDead) return;
-    if (r.TRE < 1 || r.DAU < 1) {
-      this.particles.spawnFloatingText('Bó đuốc cần 1 tre và 1 dầu', p.x, p.y - 40, '#f87171', 12);
-      return;
-    }
-    r.TRE--;
-    r.DAU--;
-    const m = this.input.hasMouseMoved
-      ? this.camera.screenToWorld(this.input.mouseX, this.input.mouseY)
-      : { x: p.x + Math.cos(p.aimAngle) * 240, y: p.y + Math.sin(p.aimAngle) * 240 };
-    let dx = m.x - p.x;
-    let dy = m.y - p.y;
-    const d = Math.hypot(dx, dy) || 1;
-    if (d > 380) {
-      dx *= 380 / d;
-      dy *= 380 / d;
-    }
-    this.torches.push({ x: p.x, y: p.y, sx: p.x, sy: p.y, tx: p.x + dx, ty: p.y + dy, t: 0, life: 28, landed: false });
-    this.sound.playFlame();
-    this.narrator.say('TORCH');
-  }
-
-  private updateTorches(dt: number) {
-    if (!this.torches.length) return;
-    const d = this.terrain.delta;
-    let changed = false;
-    for (const t of this.torches) {
-      if (!t.landed) {
-        t.t += dt / 0.55;
-        const k = Math.min(1, t.t);
-        t.x = t.sx + (t.tx - t.sx) * k;
-        t.y = t.sy + (t.ty - t.sy) * k;
-        if (k < 1) continue;
-        t.landed = true;
-        changed = true;
-        if (d && d.depthAt(t.x, t.y) > 0.01) {
-          // Into the river: a hiss and it's gone
-          t.life = 0;
-          this.wildlife.splash(t.x, t.y, false);
-          this.particles.spawnFloatingText('Xèo...', t.x, t.y - 30, '#9fc8e8', 11);
-          this.narrator.say('TORCH_WATER');
-          continue;
-        }
-        // Lands burning: dry grass and spilled oil catch
-        this.chemistry.igniteAt(t.x, t.y, 34, 3);
-        // Thrown well away while you're hidden, it pulls the drowned toward it instead of you
-        if (this.hidden && Math.hypot(t.x - this.player.x, t.y - this.player.y) > 200) {
-          this.lastSeenX = t.x;
-          this.lastSeenY = t.y;
-          this.particles.spawnFloatingText('Tụi nó quay đầu về phía ánh lửa', t.x, t.y - 40, '#ffd27a', 11);
-        }
-        continue;
-      }
-      // Rain eats a torch three times faster
-      t.life -= dt * (this.weather.intensity > 0.5 ? 3 : 1);
-      if (t.life <= 0) changed = true;
-    }
-    this.torches = this.torches.filter((t) => !t.landed || t.life > 0);
-    if (changed) this.rebuildLightPoints();
-  }
-
-  private renderTorches(ctx: CanvasRenderingContext2D) {
-    const dark = this.dayCycle.state.darkness;
-    for (const t of this.torches) {
-      if (!this.camera.isVisible(t.x, t.y, 80)) continue;
-      const lift = t.landed ? 0 : Math.sin(Math.min(1, t.t) * Math.PI) * 90;
-      const bx = Math.round(t.x / 2) * 2;
-      const by = Math.round((t.y - lift) / 2) * 2;
-      const fl = 0.7 + 0.3 * Math.sin(this.runClock * 17 + t.x) * Math.sin(this.runClock * 6.1);
-      const dying = t.landed && t.life < 5 ? t.life / 5 : 1;
-      if (dark > 0.15) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const rad = 70 * dying;
-        const gr = ctx.createRadialGradient(bx, by - 16, 0, bx, by - 16, rad);
-        gr.addColorStop(0, `rgba(255,170,70,${0.4 * fl * Math.min(1, dark * 1.6)})`);
-        gr.addColorStop(1, 'rgba(255,90,20,0)');
-        ctx.fillStyle = gr;
-        ctx.fillRect(bx - rad, by - 16 - rad, rad * 2, rad * 2);
-        ctx.restore();
-      }
-      if (t.landed) {
-        // a bamboo stake leaning in the mud, oil rag on top
-        ctx.fillStyle = '#6a4a22';
-        ctx.fillRect(bx, by - 12, 2, 12);
-        ctx.fillRect(bx - 2, by - 2, 2, 2);
-        ctx.fillStyle = '#3a2a18';
-        ctx.fillRect(bx - 2, by - 16, 6, 4);
-      } else {
-        // tumbling end over end
-        const a = t.t * 14;
-        ctx.fillStyle = '#6a4a22';
-        for (let i = -3; i <= 3; i++) ctx.fillRect(Math.round((bx + Math.cos(a) * i * 2) / 2) * 2, Math.round((by - 10 + Math.sin(a) * i * 2) / 2) * 2, 2, 2);
-      }
-      const fy = t.landed ? by - 18 : by - 10;
-      const h = Math.max(2, Math.round(((6 + fl * 4) * dying) / 2) * 2);
-      ctx.fillStyle = '#e8501a';
-      ctx.fillRect(bx - 2, fy - h + 2, 6, h);
-      ctx.fillStyle = '#ffb030';
-      ctx.fillRect(bx, fy - h + 4, 2, Math.max(2, h - 4));
-      ctx.fillStyle = '#fff2b0';
-      ctx.fillRect(bx, fy, 2, 2);
-    }
-  }
-
   /** Quầng sáng mềm quanh đèn lồng cột tre, hoa đăng và đèn lồng lễ hội: cùng kiểu
    * đuốc (renderTorches) — sprite radial gradient bake sẵn một lần, vẽ additive
    * sau lớp sáng, chỉ khi trời tối; đèn nào đã mềm (đuốc, ma trơi, đèn trời) không vẽ lại */
@@ -9185,7 +9104,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         break;
       }
       case 'ONG_BA_MUOI': {
-        const lit = this.lightPoints.some((l) => Math.hypot(l.x - p.x, l.y - p.y) < 220) || this.torches.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 220) || this.jarT > 0 || this.fireflyJars > 0;
+        const lit = this.lightPoints.some((l) => Math.hypot(l.x - p.x, l.y - p.y) < 220) || this.torches.near(p.x, p.y, 220) || this.jarT > 0 || this.fireflyJars > 0;
         z.dmgTakenMult = lit ? 1.4 : 1;
         if (z.bossState === 'TELEGRAPH') {
           if (lit) {
@@ -10931,7 +10850,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.leeches > 0) {
       p.health = Math.max(1, p.health - this.leeches * 0.8 * dt);
       // a torch close by makes them drop at once
-      if (this.torches.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 60)) this.leeches = 0;
+      if (this.torches.near(p.x, p.y, 60)) this.leeches = 0;
     }
   }
 
@@ -11270,7 +11189,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       if (Math.floor(s.t * 1.5) !== Math.floor((s.t - dt) * 1.5) && pd < 500) this.sound.playBuzz();
       // smoke from a torch drives them off
-      if (this.torches.some((t) => Math.hypot(t.x - s.x, t.y - s.y) < 90)) {
+      if (this.torches.near(s.x, s.y, 90)) {
         s.t = 99;
         this.particles.spawnFloatingText('Khói xua ong tan', s.x, s.y - 40, '#c8c0b0', 11);
       }
@@ -11381,7 +11300,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.updateMaDa(dt);
     this.updateMaTroi(dt);
     this.updateMoonShadow(dt);
-    this.updateTorches(dt);
+    this.torches.update(dt, this.torchCtx());
     this.updatePeople(dt);
     this.updateSpout(dt);
     this.updateFolk(dt);
@@ -14719,9 +14638,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       this.camera.restoreTransform(ctx);
     }
-    if (this.torches.length) {
+    if (this.torches.count) {
       this.camera.applyTransform(ctx);
-      this.renderTorches(ctx);
+      this.torches.render(ctx, this.dayCycle.state.darkness, this.runClock, (x, y, r) => this.camera.isVisible(x, y, r));
       this.camera.restoreTransform(ctx);
     }
     if (this.terrain.delta) {
