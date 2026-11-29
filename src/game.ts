@@ -3810,7 +3810,8 @@ ${this.runSummary()}`,
       this.meta.data.highScore,
       this.combo,
       this.bioShardsEarnedRun,
-      this.currentFps
+      this.currentFps,
+      this.silverAmmo
     );
   }
 

@@ -358,7 +358,8 @@ export class UIController {
     highScore: number,
     combo: number,
     bioEarnedRun: number,
-    fps: number = 60
+    fps: number = 60,
+    silverAmmo = 0
   ) {
     this.setCachedText('opBadge', this.hudOpBadge, player.operator.name);
     const portraitKey = `portrait_${player.operator.id}`;
@@ -536,11 +537,12 @@ export class UIController {
     const lowAmmo = totalAmmo <= activeW.config.magazineSize;
     const hotBarrel = player.barrelHeat >= 0.7;
     const ammoWarn = `${lowAmmo ? ' · ⚠ ĐẠN SẮP HẾT' : ''}${hotBarrel ? ' · 🔥 NÒNG NÓNG' : ''}`;
+    const silverTag = silverAmmo > 0 ? ` · ĐẠN BẠC ${silverAmmo}` : '';
     const ammoText = activeW.isReloading
       ? 'RELOADING [R]'
       : activeW.activeReloadBonus
-        ? `⚡ ${activeW.currentAmmo} / ${reserveStr}${ammoWarn}`
-        : `${activeW.currentAmmo} / ${reserveStr}${ammoWarn}`;
+        ? `⚡ ${activeW.currentAmmo} / ${reserveStr}${ammoWarn}${silverTag}`
+        : `${activeW.currentAmmo} / ${reserveStr}${ammoWarn}${silverTag}`;
     this.setCachedText('ammo', this.activeAmmoText, ammoText);
 
     player.weapons.forEach((w, i) => {
