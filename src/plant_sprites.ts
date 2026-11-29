@@ -290,6 +290,24 @@ export function drawChili(ctx: Ctx, x: number, y: number, growing: boolean, read
   blit(ctx, b, x, y);
 }
 
+export function drawStarApple(ctx: Ctx, x: number, y: number, fruits: number) {
+  const b = bake(`starapple|${fruits}`, 30, 38, 15, 37, (p) => {
+    // round-crowned tree with glossy leaves; pale purple-green fruits hang under the crown
+    p.line(15, 36, 15, 18, '#5a3a22', 3);
+    p.ellipse(15, 14, 13, 8, '#2a6a2a');
+    p.ellipse(15, 10, 9, 6, '#3a8a3a');
+    p.dither(4, 8, 22, 7, '#1e4a1e', 2);
+    for (let i = 0; i < fruits; i++) {
+      const fx = 10 + i * 10;
+      const fy = 24 + (i % 2) * 3;
+      p.ball(fx, fy, 3, 4, '#a88ac8');
+      p.ball(fx, fy - 1, 2, 2, '#c8a8e8');
+      p.px(fx, fy - 4, '#6a4a2a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawBananaBush(ctx: Ctx, x: number, y: number, pickedToday: boolean) {
   const b = bake(`bananabush|${pickedToday ? 1 : 0}`, 30, 34, 15, 33, (p) => {
     // banana bush: big drooping leaves; picked leaves show as pale stubs

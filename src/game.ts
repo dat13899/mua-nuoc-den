@@ -510,6 +510,8 @@ export class Game {
   /** Vòng 25 — trồng cây ớt hiểm: gieo 1 rau làm giống, 1 đêm sau hái 3 trái (mang tối đa 6); 1 cá + 1 ớt kho ớt hiểm ở bếp */
   private chili: { x: number; y: number; plantedDay: number } | null = null;
   private chiliPods: number = 0;
+  /** Vòng 25 — cây vú sữa có sẵn cạnh làng: mỗi sáng ra 1 quả (tối đa 2 quả trên cây), hái ăn +25 bụng hoặc bán $10 */
+  private starApple: { x: number; y: number; fruits: number } | null = null;
   /** Vòng 23 — đánh đu ở sân làng: ban ngày chơi đu 1 lần/ngày, bớt 20 sợ, +5 máu */
   private swing: { x: number; y: number; day: number } | null = null;
   /** Vòng 23 — ghe thu mua rau ở chợ nổi: sáng ghe neo ở bến, bán 3 rau muống lấy $14, 1 lần/ngày */
@@ -2038,6 +2040,8 @@ export class Game {
       }
       // Vong 25 — bui la dua: moi sang ra 2 la moi
       if (this.pandan) this.pandan.leaves = 2;
+      // Vong 25 — cay vu sua: moi sang ra them 1 qua (toi da 2 qua tren cay)
+      if (this.starApple) this.starApple.fruits = Math.min(2, this.starApple.fruits + 1);
       this.sunkSpots = [];
       if (this.sunkCap === 8) this.ui.showEventBanner('🌊 Bãi bồi sau lũ lộ ra nhiều đồ chìm — hôm nay Mực đánh hơi được gấp đôi (8 điểm thay vì 4).', 5000);
       // Vong 18 — bao truoc dem hoi ma tu sang hom truoc de chuan bi dan bua
@@ -3516,6 +3520,25 @@ export class Game {
           this.sound.playPickup();
           this.particles.spawnFloatingText(`Kéo vó lên: ${fish} con cá nhảy lách tách`, ln.x, ln.y - 60, '#c8e0a0', 12);
         } else this.particles.spawnFloatingText('Kéo vó lên trống trơn, hạ lâu chút nữa', ln.x, ln.y - 60, '#c8b890', 11);
+      }
+      return true;
+    }
+    // Vong 25 — cay vu sua co san canh lang: moi sang ra 1 qua (toi da 2 qua), hai an +25 bung hoac ban $10
+    const sa = this.starApple;
+    if (sa && !this.dayCycle.isNight && Math.hypot(sa.x - this.player.x, sa.y - this.player.y) < 60) {
+      if (sa.fruits > 0) {
+        sa.fruits--;
+        if (this.hunger < 60) {
+          this.eat(25);
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Hái vú sữa chín cây ăn liền: +25 bụng, ngọt mát', sa.x, sa.y - 50, '#c8a8e8', 11);
+        } else {
+          this.player.cash += 10;
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Hái vú sữa chín bán $10 (còn ' + sa.fruits + ' quả trên cây)', sa.x, sa.y - 50, '#c8a8e8', 11);
+        }
+      } else {
+        this.particles.spawnFloatingText('Cây vú sữa hết quả rồi, mai lại ra quả mới', sa.x, sa.y - 50, '#c8b890', 11);
       }
       return true;
     }
@@ -5150,6 +5173,7 @@ export class Game {
     this.tugRope = null;
     this.chili = null;
     this.chiliPods = 0;
+    this.starApple = null;
     this.granary = null;
     this.herbs = 0;
     this.lotusPond = null;
@@ -5935,6 +5959,16 @@ export class Game {
         this.chili = { x: gx, y: gy, plantedDay: -1 };
       }
       taken.push(this.chili);
+      for (let k = 0; k < 300 && !this.starApple; k++) {
+        const a = k * 2.9 + 0.4;
+        const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
+        const gy = delta.village.y + Math.sin(a) * (125 + k * 1.8);
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.inHouse(gx, gy + 120, 60) || delta.onPath(gx, gy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 100)) continue;
+        this.starApple = { x: gx, y: gy, fruits: 1 };
+      }
+      taken.push(this.starApple);
       // Vong 24 — ba Tu ngoi o san lang an trau: dat gan giua san, cho kho, cach cac do khac 80
       for (let k = 0; k < 200 && !this.granny; k++) {
         const a = k * 2.3 + 0.8;
@@ -16034,6 +16068,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const n = this.liftNets.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 60)!;
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: n.down ? 'KÉO VÓ LÊN' : 'HẠ VÓ', x: s.x, y: s.y };
+      } else if (!promptPoi && this.starApple && !this.dayCycle.isNight && Math.hypot(this.starApple.x - this.player.x, this.starApple.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.starApple.x, this.starApple.y - 70);
+        this.promptScreen = { label: this.starApple.fruits > 0 ? 'HÁI VÚ SỮA (còn ' + this.starApple.fruits + ' quả — ăn +25 bụng, no thì bán $10)' : 'CÂY VÚ SỮA (mai lại có quả)', x: s.x, y: s.y };
       } else if (!promptPoi && this.chili && !this.dayCycle.isNight && Math.hypot(this.chili.x - this.player.x, this.chili.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.chili.x, this.chili.y - 70);
         const chReady2 = this.chili.plantedDay >= 0 && this.nightNumber > this.chili.plantedDay;
@@ -16960,6 +16997,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.papaya && this.camera.isVisible(this.papaya.x, this.papaya.y, 80)) {
       this.camera.applyTransform(ctx);
       PS.drawPapaya(ctx, this.papaya.x, this.papaya.y, this.papaya.plantedDay >= 0, this.papaya.fruits);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.starApple && this.camera.isVisible(this.starApple.x, this.starApple.y, 80)) {
+      this.camera.applyTransform(ctx);
+      PS.drawStarApple(ctx, this.starApple.x, this.starApple.y, this.starApple.fruits);
       this.camera.restoreTransform(ctx);
     }
     if (this.chili && this.camera.isVisible(this.chili.x, this.chili.y, 80)) {
