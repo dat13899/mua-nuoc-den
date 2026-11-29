@@ -223,6 +223,23 @@ export function drawPapaya(ctx: Ctx, x: number, y: number, growing: boolean, fru
   blit(ctx, b, x, y);
 }
 
+export function drawBananaBush(ctx: Ctx, x: number, y: number, pickedToday: boolean) {
+  const b = bake(`bananabush|${pickedToday ? 1 : 0}`, 30, 34, 15, 33, (p) => {
+    // banana bush: big drooping leaves; picked leaves show as pale stubs
+    p.line(15, 32, 15, 14, '#5a7a2a', 3);
+    p.ellipse(8, 12, 8, 4, '#3a8a2a');
+    p.ellipse(22, 12, 8, 4, '#2a7a22');
+    p.ellipse(15, 8, 9, 5, '#4aa83a');
+    p.dither(6, 8, 18, 5, '#2a6a1e', 2);
+    if (pickedToday) {
+      p.rect(4, 16, 3, 3, '#c8b890');
+      p.rect(23, 16, 3, 3, '#c8b890');
+    }
+    p.ball(15, 18, 3, 4, '#e8d040');
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawBanTree(ctx: Ctx, x: number, y: number, grown: boolean, fruit: boolean, seed: number) {
   const b = bake(`ban|${grown ? 1 : 0}|${fruit ? 1 : 0}`, 26, 34, 13, 33, (p) => {
     if (!grown) {
