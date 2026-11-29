@@ -829,3 +829,20 @@ export function drawDungBeetle(ctx: Ctx, x: number, y: number, crawl: boolean) {
   });
   blit(ctx, b, x, y);
 }
+
+export function drawSnail(ctx: Ctx, x: number, y: number, crawl: boolean) {
+  const b = bake(`snail|${crawl ? 1 : 0}`, 12, 10, 6, 9, (p) => {
+    // oc sen: vo xoan nau vang, than mem xam, 2 rau mat
+    p.ellipse(6, 5, 4, 4, '#a88848');
+    p.ellipse(6, 5, 3, 3, '#c8a868');
+    p.px(6, 5, '#8a6a3a');
+    p.px(5, 4, '#8a6a3a');
+    p.px(7, 6, '#8a6a3a');
+    p.line(2, 8, 10, 8, '#8a8a7a', 2);
+    p.line(3, 8, 2, crawl ? 5 : 6, '#8a8a7a', 1);
+    p.line(4, 8, 3, crawl ? 5 : 6, '#8a8a7a', 1);
+    p.px(2, crawl ? 5 : 6, '#141008');
+    p.px(3, crawl ? 5 : 6, '#141008');
+  });
+  blit(ctx, b, x, y);
+}
