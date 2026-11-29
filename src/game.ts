@@ -248,8 +248,8 @@ export class Game {
   private stepT = 0;
   /** Up a watchtower (the trap it stands on) */
   private onTower: Trap | null = null;
-  /** Giếng làng: a stone well by the square; a drink heals and cools, once a minute */
-  private well: { x: number; y: number; cd: number } | null = null;
+  /** Giếng làng: a stone well by the square; a drink heals and cools, once a minute. level 0..1 = 4 gàu; rain refills it */
+  private well: { x: number; y: number; cd: number; level: number } | null = null;
   /** Planks over the well mouth: from night 5 the drowned climb out of an open well */
   private wellCovered = false;
   private wellT = 30;
@@ -1822,17 +1822,32 @@ export class Game {
     }
     if (wl && Math.hypot(wl.x - this.player.x, wl.y - this.player.y) < 50) {
       if (wl.cd > 0) {
-        this.particles.spawnFloatingText(`Gàu còn ướt, chờ ${Math.ceil(wl.cd)} giây`, wl.x, wl.y - 50, '#a8c8d8', 11);
+        this.particles.spawnFloatingText(`Gàu còn ướt, chờ ${Math.ceil(wl.cd)} giây`, wl.x, wl.y - 50, '#a8d8f0', 11);
+        return true;
+      }
+      if (wl.level <= 0) {
+        this.particles.spawnFloatingText('Giếng cạn khô rồi, đợi trời mưa đầy lại', wl.x, wl.y - 50, '#c8b890', 11);
         return true;
       }
       wl.cd = 60;
+      wl.level = Math.max(0, wl.level - 0.25);
       const p = this.player;
-      p.health = Math.min(p.maxHealth, p.health + 20);
-      this.heat = Math.max(0, this.heat - 50);
-      p.grime.mud = 0;
-      p.grime.blood = Math.max(0, p.grime.blood - 0.5);
-      this.sound.playClickSplash();
-      this.particles.spawnFloatingText('Múc gàu nước giếng mát lạnh: +20 máu, hết nóng', wl.x, wl.y - 50, '#a8d8f0', 12);
+      const noon = !this.dayCycle.isNight && this.dayCycle.time01 >= 0.19 && this.dayCycle.time01 <= 0.35;
+      if (noon) {
+        p.health = Math.min(p.maxHealth, p.health + 30);
+        this.heat = 0;
+        p.grime.mud = 0;
+        p.grime.blood = Math.max(0, p.grime.blood - 0.5);
+        this.sound.playClickSplash();
+        this.particles.spawnFloatingText(`Nước giếng mát buổi trưa: +30 máu, hết nóng hẳn (giếng còn ${Math.ceil(wl.level * 4)}/4)`, wl.x, wl.y - 50, '#a8d8f0', 12);
+      } else {
+        p.health = Math.min(p.maxHealth, p.health + 20);
+        this.heat = Math.max(0, this.heat - 50);
+        p.grime.mud = 0;
+        p.grime.blood = Math.max(0, p.grime.blood - 0.5);
+        this.sound.playClickSplash();
+        this.particles.spawnFloatingText(`Múc gàu nước giếng mát lạnh: +20 máu, hết nóng (giếng còn ${Math.ceil(wl.level * 4)}/4)`, wl.x, wl.y - 50, '#a8d8f0', 12);
+      }
       return true;
     }
     const tw = this.village.traps.find((t) => t.kind === 'CHOI' && Math.hypot(t.x - this.player.x, t.y - this.player.y) < 50);
@@ -2517,7 +2532,7 @@ export class Game {
         const wx = delta.village.x + Math.cos(a) * (120 + k * 3);
         const wy = delta.village.y + Math.sin(a) * (90 + k * 2);
         if (delta.depthAt(wx, wy) > 0 || delta.inHouse(wx, wy, 50)) continue;
-        this.well = { x: wx, y: wy, cd: 0 };
+        this.well = { x: wx, y: wy, cd: 0, level: 1 };
       }
       if (this.well) this.rainJar = { x: this.well.x + 56, y: this.well.y + 6, fill: 0.5 };
       for (let k = 0; k < 60 && !this.militia; k++) {
@@ -9694,6 +9709,7 @@ ${this.runSummary()}`,
       }
     }
     if (this.rainJar) this.rainJar.fill = Math.min(1, this.rainJar.fill + dt * this.weather.intensity / 40);
+    if (this.well && this.well.level < 1) this.well.level = Math.min(1, this.well.level + dt * this.weather.intensity / 40);
     if (this.snakeCd <= 0 && this.player.wadeDepth > 0 && !this.player.isDead && hy.length && this.wildlife.tangled(this.player.x, this.player.y)) {
       this.snakeCd = 25;
       const px = this.player.x;
@@ -11614,7 +11630,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: this.medUsedDay === this.nightNumber ? 'ĐÃ CHẾ THUỐC HÔM NAY' : 'CHẾ THUỐC (1 rau 1 cá)', x: s.x, y: s.y };
       } else if (!promptPoi && this.well && Math.hypot(this.well.x - this.player.x, this.well.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.well.x, this.well.y - 60);
-        this.promptScreen = { label: !this.wellCovered && this.nightNumber >= 3 && !this.dayCycle.isNight ? 'ĐẬY NẮP GIẾNG (1 tre)' : this.well.cd > 0 ? `GIẾNG (${Math.ceil(this.well.cd)}s)` : 'MÚC NƯỚC GIẾNG', x: s.x, y: s.y };
+        this.promptScreen = { label: !this.wellCovered && this.nightNumber >= 3 && !this.dayCycle.isNight ? 'ĐẬY NẮP GIẾNG (1 tre)' : this.well.level <= 0 ? 'GIẾNG CẠN — ĐỢI MƯA' : this.well.cd > 0 ? `GIẾNG (${Math.ceil(this.well.cd)}s)` : `MÚC NƯỚC GIẾNG (${Math.ceil(this.well.level * 4)}/4)`, x: s.x, y: s.y };
       } else if (!promptPoi && this.militia && !this.militia.hired && Math.hypot(this.militia.x - this.player.x, this.militia.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.militia.x, this.militia.y - 60);
         this.promptScreen = { label: this.militia.hp < 100 ? 'ANH SÁU ĐANG BĂNG BÓ' : 'THUÊ DÂN QUÂN ĐÊM NAY ($60)', x: s.x, y: s.y };
