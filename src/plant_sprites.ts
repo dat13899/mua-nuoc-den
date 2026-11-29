@@ -573,3 +573,23 @@ export function drawHogPlum(ctx: Ctx, x: number, y: number, growing: boolean, re
   });
   blit(ctx, b, x, y);
 }
+
+/** Vong 27 — cay nhan: cay co san canh lang, tan tron, chum nhan nho vang nau treo duoi tan */
+export function drawLongan(ctx: Ctx, x: number, y: number, fruits: number) {
+  const b = bake('longan|' + fruits, 30, 38, 15, 37, (p) => {
+    // round-crowned tree with glossy leaves; small brown-yellow longan clusters hang under it
+    p.line(15, 36, 15, 18, '#5a3a22', 3);
+    p.ellipse(15, 14, 13, 8, '#2a5a22');
+    p.ellipse(15, 10, 9, 6, '#3a7a2a');
+    p.dither(4, 8, 22, 7, '#1e4a1e', 2);
+    for (let i = 0; i < fruits; i++) {
+      const fx = 10 + i * 10;
+      const fy = 24 + (i % 2) * 3;
+      p.ball(fx, fy, 3, 3, '#c8a050');
+      p.ball(fx + 3, fy + 2, 2, 2, '#b89040');
+      p.ball(fx - 3, fy + 2, 2, 2, '#b89040');
+      p.fx(fx, fy - 2, 1, 1, '#e8c878');
+    }
+  });
+  blit(ctx, b, x, y);
+}
