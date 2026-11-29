@@ -2,6 +2,27 @@
 
 Cập nhật: 30/11/2026. File này ghi game đang làm tới đâu và việc gì còn dở, để lúc nào cũng làm tiếp được. Quy tắc kỹ thuật và cấu trúc code nằm ở [CLAUDE.md](../CLAUDE.md).
 
+## Pass rà từng asset — đã xong ngày 30/11/2026
+
+Rà TỪNG asset một trong game (đọc code từng file sprite), asset nào chưa đủ chi tiết/chân thật thì thiết kế lại trong phong cách pixel, giữ nguyên kích thước world và hitbox, không đổi luật/số liệu. Mỗi bước một commit + push riêng, build + check pass. Xuất phát từ HEAD `5b35d03`, 8 bước kết thúc ở HEAD `d0b49d9`.
+
+### Kiểm kê (đã rà, không cần làm lại)
+
+Người chơi (đã x2, mặt/áo ba ba/khăn rằn/nón lá/súng có folk mod đều kỹ), Người Chìm các loại + Thủy Quái/Mẹ Nước Đen/Bà Đồng (tóc ướt, rong, vảy, hà), 8 trùm truyện (vẽ live, chi tiết), đình 6 cấp + sân khấu, nhà sàn 5 kiểu (vách phên/ván/vôi, ngói/tôn/lá có vân + rêu + rỉ), ghe ma/ghe chợ/xuồng/ghe ngo/ghe chợ đen/ghe đờn ca, trâu + chó Mực (x2), vịt, cá sấu, ma lai, Ma Nắng, ma xó, Thuồng Luồng (đầu + thân có vảy/bụng/gai), rùa vàng, cá nhảy, lá trôi, cây đước/cây sung/cây đa, sen/rau muống/điên điển/lục bình, giếng/lò rèn/tủ thuốc/bàn thờ/đền Mẹ Nước Đen, đa số bẫy + POI, ruộng, cỏ tranh, rào/tường đất, súng cầm tay + icon vũ khí, đầu chó Mực vẽ live (ánh mắt, mũi bóng, ria, vòng cổ + chuông).
+
+### Các bước làm lại
+
+1. `5cffaa1` — Dân làng ngoài đồng (`villagers.ts` drawPerson): mặt thêm mũi, miệng cười khi vẫy chào, cúc/túi/cổ áo bà ba, quai dép, nếp nhăn người già, khăn quàng cổ bà.
+2. `ebd8622` — Dân làng ở nhà 5 nghề (`delta_render.ts` drawVillager): cùng chi tiết mặt/áo/quai dép cho thầy lang, ngư phủ, đầu bếp, thợ giặt, thợ đèn.
+3. `9335ba2` — Trẻ con + dân quân (`villagers.ts`): trẻ thêm mũi, miệng, tóc mai, cúc áo; dân quân thêm mũi, miệng, dây mũ cối, túi ngực, túi đạn.
+4. `2c95108` — Cua/lươn/ốc/nghêu + gà (`critter_sprites.ts`): cua thêm vân vỏ/khía càng/chân có khớp, lươn thêm vây lưng/bụng/đầu, ốc thêm râu mắt/vòng xoắn vỏ, nghêu thêm vân vỏ/vòi hút, gà thêm đốm lông.
+5. `794be40` — Người chèo ghe (`boat_sprites.ts`): xuồng, ghe chợ, ghe ngo, ghe đờn ca đều có mắt/miệng/nón lá/tay cầm chèo; đầu rồng ghe ngo thêm sừng/vảy/răng/râu.
+6. `36bfb1d` — Ma trơi + hoa đăng (`matroi.ts`, `drift.ts`): ma trơi thêm lõi trắng/ngọn lửa sáng/đuôi mờ, hoa đăng thêm cánh bên/chóp cánh/gân lá/đế nến/sáp chảy.
+7. `7b163d6` — Người chơi (`sprite_gen.ts`): thêm khóa thắt lưng, dây đeo súng chéo vai, quai dép giữa.
+8. `d0b49d9` — Hổ mây (`homay.ts`): thân thêm vảy bụng sáng + đốm vảy mỗi đốt, đầu thêm viền hood/lỗ mũi/đường hàm/nanh/lưỡi chẻ đôi.
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem mặt dân làng/trẻ con/người chèo ghe có đọc rõ ở kích thước thật trong game không, cua/lươn/ốc trên bãi bồi có nhận ra không, và hổ mây lúc đánh có thấy vảy/nanh không.
+
 ## Pass nâng cấp đồ họa đột phá — đã xong ngày 30/11/2026
 
 Ba tầng (ánh sáng/nước → thời tiết/không khí → điện ảnh), mỗi bước một commit + push riêng, build + check pass. Xuất phát từ HEAD `43d8353`, kết thúc ở HEAD `58946ab`. Không đổi luật/số liệu game, chỉ đồ họa. Nút chọn chất lượng đồ họa Thấp/Vừa/Cao đã có trong cài đặt (mặc định Vừa): bloom, bóng đổ đầy đủ, mưa nghiêng, lá rụng, phản chiếu mềm chỉ bật ở Cao/Vừa; Thấp vẫn chơi mượt.
