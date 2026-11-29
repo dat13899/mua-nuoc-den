@@ -11794,7 +11794,7 @@ ${this.runSummary()}`,
           this.sound.playAchievement();
           this.ui.showEventBanner('🐌 Gom đủ 10 con ốc bươu vàng! Bà bán ốc luộc cả nồi, cả làng xúm lại ăn — +10 máu.', 5000);
         } else {
-          this.particles.spawnFloatingText(sn.fat ? 'Lượm ốc bươu vàng sau mưa +$4' : this.snails.length ? 'Lượm con ốc bươu vàng +$2' : 'Bờ ruộng sạch ốc! Bán cho trại vịt +$2', sn.x, sn.y - 24, '#f0c860', 10);
+          this.particles.spawnFloatingText(sn.fat ? 'Lượm ốc bươu vàng sau mưa +$4 (đã gom ' + this.snailsCaught + '/10)' : this.snails.length ? 'Lượm con ốc bươu vàng +$2 (đã gom ' + this.snailsCaught + '/10)' : 'Bờ ruộng sạch ốc! Bán cho trại vịt +$2', sn.x, sn.y - 24, '#f0c860', 10);
         }
       }
     }
