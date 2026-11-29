@@ -1069,6 +1069,34 @@ export function drawLoofah(ctx: Ctx, x: number, y: number, growing: boolean, rea
   blit(ctx, b, x, y);
 }
 
+export function drawOkra(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
+  const b = bake(`okra|${growing ? 1 : 0}|${ready ? 1 : 0}`, 30, 40, 15, 39, (p) => {
+    if (!growing) {
+      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // dây đậu bắp: thân thẳng, lá xẻ thùy, hoa vàng, quả non xanh thon dài
+    p.line(15, 38, 15, 18, '#3a6a2a', 2);
+    p.ellipse(10, 20, 6, 4, '#4a8a3a');
+    p.ellipse(20, 16, 6, 4, '#3a7a2a');
+    p.ellipse(15, 12, 5, 4, '#5a9a4a');
+    p.dither(5, 9, 20, 5, '#2a5a20', 2);
+    p.ball(18, 10, 2, 2, '#f0d050');
+    p.px(17, 9, '#f8e080');
+    if (ready) {
+      for (let i = 0; i < 2; i++) {
+        const fx = 12 + i * 7;
+        p.line(fx, 24, fx, 29, '#7ac85a', 1);
+        p.ellipse(fx, 33, 2, 5, '#8ad86a');
+        p.ellipse(fx, 32, 1, 4, '#a8e88a');
+        p.px(fx - 1, 30, '#5a9a4a');
+        p.px(fx + 1, 35, '#5a9a4a');
+      }
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawDragonFruit(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
   const b = bake(`dragon|${growing ? 1 : 0}|${fruits}`, 30, 40, 15, 39, (p) => {
     if (!growing) {
