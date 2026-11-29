@@ -123,6 +123,7 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
     if (!back) g.px(x + 4, bot - 3, sh(s.pants, 1.4)); // soi chi so
     g.rect(x, bot, 6, 2, back ? sh(skin, 0.62) : skinD); // ban chan
     g.px(x + 1, bot, '#3a2a1a'); // quai dep
+    g.px(x + 3, bot, '#3a2a1a'); // quai dep giua
     g.px(x + 4, bot, '#3a2a1a');
     if (!back) g.px(x + 2, bot + 1, skin); // ngon chan
   };
@@ -142,6 +143,8 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
     if (r % 2 === 0) g.px(x0 + 3, by + r, shirtL); // duong det vai
   }
   g.rect(cx + 2, by + 2, 2, 12, shirtD); // nep ao
+  // Day deo sung cheo qua vai, ve truoc khi ve cuc de cuc de len tren day
+  g.line(cx + 5, by + 1, cx - 5, by + 13, '#3a2a1a');
   g.px(cx + 2, by + 4, '#e8dfc8'); // cuc
   g.px(cx + 2, by + 8, '#e8dfc8');
   g.px(cx + 2, by + 12, '#e8dfc8');
@@ -164,6 +167,7 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
   // That lung do gach that nut ben hong, duoi day dung dua
   g.rect(cx - 6, by + 12, 14, 2, DELTA_PALETTE.brick);
   g.px(cx - 6, by + 12, '#b0503a');
+  g.rect(cx + 1, by + 12, 2, 2, '#e8c050'); // khoa that lung
   g.rect(cx - 8 - p.flap, by + 14, 2, 4, DELTA_PALETTE.brick);
   g.rect(cx - 8 - p.flap, by + 18, 2, 1, '#b0503a');
   g.px(cx - 4, by + 6, shirtD); // nep gap tren ao
