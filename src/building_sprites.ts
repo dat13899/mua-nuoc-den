@@ -6,24 +6,63 @@ import { bake, blit } from './sprite_kit';
 
 type Ctx = CanvasRenderingContext2D;
 
+/** Kích thước đình theo cấp, tính bằng world: cao, rộng, tỉ lệ vẽ, khung bake và cửa sổ đèn lồng */
+export interface DinhMetrics {
+  /** bề rộng toàn bộ kể cả mái, tính bằng world */
+  w: number;
+  /** chiều cao từ chân lên tới đỉnh, tính bằng world */
+  h: number;
+  /** tỉ lệ ngang/dọc áp lên bản vẽ gốc */
+  sx: number;
+  sy: number;
+  /** khung bake và điểm neo, tính bằng virtual px */
+  bakeW: number;
+  bakeH: number;
+  ax: number;
+  ay: number;
+  /** tâm cửa sổ đèn lồng (world, tính từ chân) và nửa bề rộng, chỉ có từ cấp 2 */
+  winY: number;
+  winHalfW: number;
+}
+
+/**
+ * Đình cấp 0 là khung gỗ cao chờ dựng; từ cấp 1 trở lên cao hơn hẳn nhà thường
+ * (nhà cao nhất 208 world), cấp 5 cao nhất làng. Chiều cao gốc theo cấp rồi nhân
+ * sy = 3.2, bề rộng nhân sx = 2 + lv * 0.1 để mái không bị kéo méo.
+ */
+export function dinhMetrics(lv: number): DinhMetrics {
+  if (lv <= 0) return { w: 180, h: 300, sx: 1, sy: 1, bakeW: 90, bakeH: 152, ax: 45, ay: 150, winY: 0, winHalfW: 0 };
+  // chiều cao bản vẽ gốc: bệ 14 + thân 54+4lv + mái 18 (+26 tầng hai từ cấp 3) + nóc 6 (+10 ngọc cấp 5)
+  const top0 = 14 + (54 + lv * 4) + 18 + (lv >= 3 ? 26 : 0) + 6 + (lv >= 5 ? 10 : 0);
+  const sy = 3.2;
+  const sx = 2 + lv * 0.1;
+  const h = Math.round(top0 * sy);
+  const halfW = (120 + lv * 16) / 2 + 18;
+  const ax = Math.ceil((halfW * sx) / 2);
+  const ay = Math.ceil(h / 2);
+  return { w: ax * 4, h: ay * 2, sx, sy, bakeW: ax * 2, bakeH: ay + 2, ax, ay, winY: -50 * sy, winHalfW: 12 * sx };
+}
+
 /** The đình, level 0 (cleared ground) to 5 (pearl and dragons on the ridge) */
 export function drawDinhSprite(ctx: Ctx, x: number, y: number, lv: number, night: boolean, prayer = false) {
-  const W = 120 + lv * 16;
-  const H = 54 + lv * 4;
-  const b = bake(`dinh|${lv}|${night ? 1 : 0}|${prayer ? 1 : 0}`, 118, 76, 59, 74, (p) => {
-    const X = (rx: number) => Math.round(59 + rx / 2);
-    const Y = (ry: number) => Math.round(74 + ry / 2);
-    const Wd = (w: number) => Math.max(1, Math.round(w / 2));
-    const Hd = (h: number) => Math.max(1, Math.round(h / 2));
+  const m = dinhMetrics(lv);
+  const b = bake(`dinh|${lv}|${night ? 1 : 0}|${prayer ? 1 : 0}`, m.bakeW, m.bakeH, m.ax, m.ay, (p) => {
+    const X = (rx: number) => Math.round(m.ax + (rx * m.sx) / 2);
+    const Y = (ry: number) => Math.round(m.ay + (ry * m.sy) / 2);
+    const Wd = (w: number) => Math.max(1, Math.round((w * m.sx) / 2));
+    const Hd = (h: number) => Math.max(1, Math.round((h * m.sy) / 2));
     const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(X(rx), Y(ry), Wd(w), Hd(h), c);
+    const W = lv === 0 ? 180 : 120 + lv * 16;
+    const H = 54 + lv * 4;
     // stone plinth and steps
     r('#6a6258', -W / 2, -14, W, 14);
     r('#8a8274', -W / 2, -14, W, 4);
     r('#7a7266', -16, -6, 32, 6);
     if (lv === 0) {
-      // only the cleared ground and a few posts waiting
-      for (let k = 0; k < 4; k++) r('#6a4424', -W / 2 + 10 + k * ((W - 24) / 3), -40, 6, 26);
-      r('#c8b890', -20, -26, 40, 8);
+      // only the tall timber frame waiting for walls and a roof, up to the top beam
+      for (let k = 0; k < 4; k++) r('#6a4424', -W / 2 + 12 + k * ((W - 24) / 3), -300, 10, 286);
+      r('#5a3a1e', -W / 2 + 2, -300, W - 4, 14);
+      r('#c8b890', -24, -286, 48, 10);
       return;
     }
     // red columns and the dark hall inside
@@ -79,10 +118,9 @@ export function drawDinhSprite(ctx: Ctx, x: number, y: number, lv: number, night
   });
   // ground shadow, then the baked hall
   ctx.fillStyle = 'rgba(10, 8, 6, 0.4)';
-  ctx.fillRect(Math.round(x / 2) * 2 - W / 2 - 6, Math.round(y / 2) * 2 - 4, W + 12, 10);
+  ctx.fillRect(Math.round(x / 2) * 2 - m.w / 2 - 6, Math.round(y / 2) * 2 - 4, m.w + 12, 10);
   blit(ctx, b, x, y);
 }
-
 /** The festival stage: a red-curtained platform with two sparring players */
 export function drawStageSprite(ctx: Ctx, x: number, y: number, sw: number) {
   const b = bake(`stage|${sw}`, 68, 56, 34, 54, (p) => {

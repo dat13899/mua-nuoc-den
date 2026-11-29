@@ -80,7 +80,7 @@ import * as PS from './plant_sprites';
 import * as SP from './spirit_sprites';
 import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
 import { drawBlackBoatSprite, drawRaceBoatSprite, drawSongBoatSprite } from './boat_sprites';
-import { drawDinhSprite, drawStageSprite } from './building_sprites';
+import { dinhMetrics, drawDinhSprite, drawStageSprite } from './building_sprites';
 import { Wildlife } from './wildlife';
 import { placeNests, renderNest, type Nest } from './nests';
 
@@ -10158,15 +10158,22 @@ ${this.runSummary()}`,
     drawDinhSprite(ctx, x, y, lv, this.dayCycle.isNight, prayer);
     if (lv >= 2) {
       // shadow figures circling in the lantern window, live because they spin
+      const dm = dinhMetrics(lv);
       const X = Math.round(x / 2) * 2;
       const Y = Math.round(y / 2) * 2;
       const spin = (this.runClock * 0.8) % 1;
+      const bw = Math.max(2, Math.round(4 * dm.sx));
+      const bh = Math.max(2, Math.round(8 * dm.sy));
+      const hh = Math.max(2, Math.round(4 * dm.sy));
+      const by = Math.round((dm.winY - 2 * dm.sy) / 2) * 2;
+      const hy = Math.round((dm.winY - 6 * dm.sy) / 2) * 2;
       for (let k = 0; k < 2; k++) {
         const ph = (spin + k * 0.5) % 1;
-        const fx = -10 + Math.round(ph * 18);
+        const fx = Math.round(((-10 + ph * 18) * dm.sx) / 2) * 2;
+        const hx = (k ? 1 : -1) * Math.max(2, Math.round(2 * dm.sx));
         ctx.fillStyle = '#5a2a14';
-        ctx.fillRect(X + fx, Y - 52, 4, 8);
-        ctx.fillRect(X + fx + (k ? 2 : -2), Y - 56, 4, 4);
+        ctx.fillRect(X + fx, Y + by, bw, bh);
+        ctx.fillRect(X + fx + hx, Y + hy, bw, hh);
       }
     }
   }
@@ -14095,7 +14102,7 @@ ${this.runSummary()}`,
     if (this.wanderer && this.camera.isVisible(this.wanderer.x, this.wanderer.y, 30)) this.depthQueue.push(this.wanderer.y, 46, this.wanderer);
     if (this.fisherman && this.camera.isVisible(this.fisherman.x, this.fisherman.y, 60)) this.depthQueue.push(this.fisherman.y, 46, this.fisherman);
     for (const c of this.crocs) if (this.camera.isVisible(c.x, c.y, 90)) this.depthQueue.push(c.y, 37, c);
-    if (this.dinh && this.camera.isVisible(this.dinh.x, this.dinh.y - 60, 220)) this.depthQueue.push(this.dinh.y, 39, this.dinh);
+    if (this.dinh) { const dm = dinhMetrics(this.dinhLv); if (this.camera.isVisible(this.dinh.x, this.dinh.y - dm.h / 2, Math.max(dm.w, dm.h) / 2 + 20)) this.depthQueue.push(this.dinh.y, 39, this.dinh); }
     if (this.well && this.camera.isVisible(this.well.x, this.well.y, 60)) this.depthQueue.push(this.well.y, 41, this.well);
     if (this.altar && this.camera.isVisible(this.altar.x, this.altar.y, 60)) this.depthQueue.push(this.altar.y, 42, this.altar);
     if (this.temple && this.camera.isVisible(this.temple.x, this.temple.y, 60)) this.depthQueue.push(this.temple.y, 47, this.temple);
