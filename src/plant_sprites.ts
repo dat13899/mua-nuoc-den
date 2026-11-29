@@ -250,6 +250,20 @@ export function drawDurian(ctx: Ctx, x: number, y: number, growing: boolean, fru
   blit(ctx, b, x, y);
 }
 
+export function drawPandan(ctx: Ctx, x: number, y: number, leaves: number) {
+  const b = bake(`pandan|${leaves}`, 30, 26, 15, 25, (p) => {
+    // clump of long sword-shaped pandan leaves, pale tips when fresh leaves are out
+    const dirs: [number, number, number][] = [[-11, -14, 1], [-6, -18, 0], [0, -20, 1], [6, -18, 0], [11, -14, 1], [-8, -8, 0], [8, -8, 0]];
+    for (const [dx, dy, fresh] of dirs) {
+      p.line(15, 24, 15 + dx, 24 + dy, fresh && leaves > 0 ? '#7ac85a' : '#3a7a2a', 2);
+      p.px(15 + dx, 24 + dy, fresh && leaves > 0 ? '#a8e88a' : '#2a5a1e');
+    }
+    p.ball(15, 23, 3, 2, '#2a5a1e');
+    p.dither(8, 22, 14, 2, '#4a8a3a', 2);
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawBananaBush(ctx: Ctx, x: number, y: number, pickedToday: boolean) {
   const b = bake(`bananabush|${pickedToday ? 1 : 0}`, 30, 34, 15, 33, (p) => {
     // banana bush: big drooping leaves; picked leaves show as pale stubs
