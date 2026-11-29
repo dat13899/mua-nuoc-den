@@ -369,6 +369,8 @@ export class Game {
   private fisherman: { x: number; y: number; state: string } | null = null;
   /** Vong 17 — chuong bo cau dua thu: gui thu $5 mot lan/ngay, sang sau bo cau ve mang qua tu xom ben */
   private pigeonCoop: { x: number; y: number; sentDay: number } | null = null;
+  /** Vong 17 — bui duoc chat cui: chat 1 lan/ngay duoc 2 tre, 20% bi gai duoc cao -5 mau */
+  private mangrove: { x: number; y: number; day: number } | null = null;
   /** Vong 11 — thay lang ghe lang: ngay 2, 9, 16... thay lang chong xuong toi, mua thang thuoc $30 hoi day mau, chua dan om $20 */
   private healer: { x: number; y: number } | null = null;
   private baitUntil = -1;
@@ -2728,6 +2730,24 @@ export class Game {
       }
       return true;
     }
+    // Vong 17 — bui duoc chat cui: chat 1 lan/ngay duoc 2 tre, 20% bi gai duoc cao -5 mau
+    const mg = this.mangrove;
+    if (mg && !this.dayCycle.isNight && Math.hypot(mg.x - this.player.x, mg.y - this.player.y) < 60) {
+      if (mg.day === this.nightNumber) {
+        this.particles.spawnFloatingText('Củi đước đã chặt hôm nay rồi, mai chặt tiếp', mg.x, mg.y - 60, '#c8b890', 11);
+      } else {
+        mg.day = this.nightNumber;
+        this.village.res.TRE += 2;
+        this.sound.playPickup();
+        if (Math.random() < 0.2) {
+          this.player.takeDamage(5);
+          this.particles.spawnFloatingText('Chặt được 2 tre mà gai đước cào rách tay -5 máu', mg.x, mg.y - 60, '#f87171', 11);
+        } else {
+          this.particles.spawnFloatingText('Chặt được 2 tre đước mang về', mg.x, mg.y - 60, '#e8dcc0', 11);
+        }
+      }
+      return true;
+    }
     const ws = this.well ? { x: this.well.x - 84, y: this.well.y + 6 } : null;
     if (ws && !this.sharp && !this.dayCycle.isNight && Math.hypot(ws.x - this.player.x, ws.y - this.player.y) < 36) {
       this.sharp = true;
@@ -4085,6 +4105,7 @@ export class Game {
     this.snails = [];
     this.mushrooms = [];
     this.sty = null;
+    this.mangrove = null;
     this.pigeonCoop = null;
     this.swallowNest = null;
     this.hammock = null;
@@ -4550,6 +4571,17 @@ export class Game {
         this.pigeonCoop = { x: px, y: py, sentDay: -1 };
       }
       taken.push(this.pigeonCoop);
+      for (let k = 0; k < 320 && !this.mangrove; k++) {
+        const a = k * 2.3 + 1.4;
+        const mx = delta.village.x + Math.cos(a) * (150 + k * 2.5);
+        const my = delta.village.y + Math.sin(a) * (110 + k * 1.8);
+        if (delta.depthAt(mx, my) > 0 || delta.elevationAt(mx, my) < 0.53 || delta.inHouse(mx, my, 130) || delta.inHouse(mx, my + 120, 60) || delta.onPath(mx, my, 30)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - mx, o.y - my) < 160)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - mx, o.y - my) < 100)) continue;
+        if ([...this.figs, ...this.tombs].some((o) => Math.hypot(o.x - mx, o.y - my) < 200)) continue;
+        this.mangrove = { x: mx, y: my, day: -1 };
+      }
+      taken.push(this.mangrove);
       for (let k = 0; k < 320 && !this.kiln; k++) {
         const a = k * 3.7 + 1.9;
         const kx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
@@ -14279,6 +14311,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.pigeonCoop && !this.dayCycle.isNight && Math.hypot(this.pigeonCoop.x - this.player.x, this.pigeonCoop.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.pigeonCoop.x, this.pigeonCoop.y - 70);
         this.promptScreen = { label: this.pigeonCoop.sentDay === this.nightNumber ? 'THƯ ĐÃ GỬI — MAI BỒ CÂU VỀ' : 'GỬI THƯ BỒ CÂU QUA XÓM BÊN ($5, MAI NHẬN QUÀ)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.mangrove && !this.dayCycle.isNight && Math.hypot(this.mangrove.x - this.player.x, this.mangrove.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.mangrove.x, this.mangrove.y - 70);
+        this.promptScreen = { label: this.mangrove.day === this.nightNumber ? 'ĐÃ CHẶT CỦI HÔM NAY' : 'CHẶT CỦI ĐƯỚC (2 TRE)', x: s.x, y: s.y };
       } else if (!promptPoi && this.well && !this.sharp && !this.dayCycle.isNight && Math.hypot(this.well.x - 84 - this.player.x, this.well.y + 6 - this.player.y) < 36) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'MÀI DAO', x: s.x, y: s.y };
@@ -15202,6 +15237,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.pigeonCoop && this.camera.isVisible(this.pigeonCoop.x, this.pigeonCoop.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawPigeonCoop(ctx, this.pigeonCoop.x, this.pigeonCoop.y, this.runClock);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.mangrove && this.camera.isVisible(this.mangrove.x, this.mangrove.y, 80)) {
+      this.camera.applyTransform(ctx);
+      VP.drawMangroveClump(ctx, this.mangrove.x, this.mangrove.y, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.dienDien.length) {

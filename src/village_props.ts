@@ -1137,3 +1137,29 @@ export function drawPigeonCoop(ctx: Ctx, x: number, y: number, time: number) {
   });
   blit(ctx, coop, x, y);
 }
+
+// ------------------------------------------------------------------ mangrove clump (Vong 17)
+
+/** Bụi đước ven rạch: rễ chống chằng chịt, tán xanh đậm — chỗ chặt củi */
+export function drawMangroveClump(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y + 6, 64, 0.3);
+  const sway = Math.floor(time * 0.8) % 2;
+  const clump = bake(`mangroveClump|${sway}`, 36, 34, 18, 32, (p) => {
+    // stilt roots
+    for (let k = 0; k < 5; k++) {
+      const rx = 4 + k * 7;
+      p.line(rx, 32, rx + (k % 2 ? 3 : -3), 22, '#5a3a20', 2);
+    }
+    p.rect(2, 30, 32, 2, '#4a2e18');
+    // trunk
+    p.rect(16, 16, 4, 8, '#6a4424');
+    // canopy: three dark green lobes with lighter tips
+    p.ball(10, 12, 8, 6, '#2a5a2a');
+    p.ball(18, 9, 9, 7, '#356a30');
+    p.ball(26, 13, 7, 5, '#2a5a2a');
+    p.dither(4, 6, 28, 8, '#4a8a3a', 4);
+    p.px(14 + sway, 5, '#6ab84a');
+    p.px(22 - sway, 4, '#6ab84a');
+  });
+  blit(ctx, clump, x, y);
+}
