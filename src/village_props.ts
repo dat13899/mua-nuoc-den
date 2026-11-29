@@ -1524,6 +1524,33 @@ export function drawTuSacMat(ctx: Ctx, x: number, y: number, time: number, playe
   blit(ctx, b, x, y);
 }
 
+export function drawOAnQuan(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 56, 0.26);
+  const sway = Math.round(Math.sin(time * 1.1) * 1);
+  const b = bake('oanquan|' + sway + '|' + (played ? 1 : 0), 34, 22, 17, 21, (p) => {
+    // wooden o an quan board: two rows of five pits plus two big mandarin pits, seeds in each
+    p.box(2, 6, 30, 14, '#a87838');
+    p.box(3, 7, 28, 12, '#c8a050');
+    p.dither(3, 7, 28, 12, '#a87838', 2);
+    for (let k = 0; k < 5; k++) {
+      p.ball(8 + k * 5, 10, 2, 2, '#6a4a22');
+      p.ball(8 + k * 5, 16, 2, 2, '#6a4a22');
+      p.px(8 + k * 5 + sway, 10, '#e8d8a0');
+      p.px(8 + k * 5 - sway, 16, '#e8d8a0');
+    }
+    p.ball(4, 13, 3, 3, '#8a2a1a');
+    p.ball(30, 13, 3, 3, '#8a2a1a');
+    p.fx(4, 12, 1, 1, '#e8a040');
+    p.fx(30, 12, 1, 1, '#e8a040');
+    if (played) {
+      // a finished game: one side swept clean, seeds piled by the winner
+      p.ball(26, 15, 2, 1, '#e8d8a0');
+      p.ball(28, 16, 1, 1, '#e8d8a0');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawChessBoard(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 30);
   const b = bake('chess', 22, 20, 11, 19, (p) => {
