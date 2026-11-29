@@ -735,6 +735,8 @@ export class Game {
   private keysPrev = new Set<string>();
   /** Trẻ con: kids playing tag in the square by day; some nights one has wandered off */
   private kids: { x: number; y: number; vx: number; vy: number; seed: number }[] = [];
+  /** Vong 17 — day tre hoc chu o san lang: chieu day 1 lan/ngay, +1 cong duc, bot 10 so */
+  private teachDay = -1;
   private lostKid: { x: number; y: number; state: 'LOST' | 'FOLLOW'; name: string } | null = null;
   /** Người đi lạc trong sương: sáng sương mù có người lạ lạc ngoài đồng, dắt về làng trước trưa thì được thưởng */
   private wanderer: { x: number; y: number; state: 'LOST' | 'FOLLOW'; name: string } | null = null;
@@ -3617,6 +3619,19 @@ export class Game {
       }
       return true;
     }
+    // Vong 17 — day tre hoc chu o san lang: chieu day 1 lan/ngay, +1 cong duc, bot 10 so
+    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.kids.length >= 2 && this.terrain.delta && Math.hypot(this.terrain.delta.village.x - this.player.x, this.terrain.delta.village.y - this.player.y) < 130) {
+      if (this.teachDay === this.nightNumber) {
+        this.particles.spawnFloatingText('Hôm nay dạy rồi, mai dạy tiếp', this.player.x, this.player.y - 60, '#c8b890', 11);
+      } else {
+        this.teachDay = this.nightNumber;
+        this.deeds++;
+        this.fear = Math.max(0, this.fear - 10);
+        this.sound.playAchievement();
+        this.particles.spawnFloatingText('Trẻ con ê a đánh vần dưới nắng chiều — cả xóm cười, +1 công đức', this.player.x, this.player.y - 60, '#ffd27a', 12);
+      }
+      return true;
+    }
     const dn = this.dinh;
     if (dn && !this.dayCycle.isNight && Math.hypot(dn.x - this.player.x, dn.y + 10 - this.player.y) < 90) {
       if (this.stormDay === this.nightNumber && !this.stormSheltered) {
@@ -4105,6 +4120,7 @@ export class Game {
     this.snails = [];
     this.mushrooms = [];
     this.sty = null;
+    this.teachDay = -1;
     this.mangrove = null;
     this.pigeonCoop = null;
     this.swallowNest = null;
@@ -14391,6 +14407,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.swallowNest && !this.swallowNest.harvested && !this.dayCycle.isNight && this.dayCycle.time01 < 0.3 && Math.hypot(this.swallowNest.x - this.player.x, this.swallowNest.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.swallowNest.x, this.swallowNest.y - 60);
         this.promptScreen = { label: this.deeds < 1 ? 'TỔ YẾN (CẦN 1 CÔNG ĐỨC MỚI HÁI ĐƯỢC)' : 'HÁI TỔ YẾN BÁN $100 (MẤT 1 CÔNG ĐỨC)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.kids.length >= 2 && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.terrain.delta && Math.hypot(this.terrain.delta.village.x - this.player.x, this.terrain.delta.village.y - this.player.y) < 130) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: this.teachDay === this.nightNumber ? 'HÔM NAY DẠY RỒI' : 'DẠY TRẺ HỌC CHỮ (+1 CÔNG ĐỨC, BỚT 10 SỢ)', x: s.x, y: s.y };
       } else if (!promptPoi && this.dinh && !this.dayCycle.isNight && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 150);
         this.promptScreen = { label: this.dinhPrompt(), x: s.x, y: s.y };
