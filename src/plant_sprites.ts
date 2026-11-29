@@ -1149,6 +1149,36 @@ export function drawOkra(ctx: Ctx, x: number, y: number, growing: boolean, ready
   blit(ctx, b, x, y);
 }
 
+export function drawBitterGourd(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
+  const b = bake(`bittergourd|${growing ? 1 : 0}|${ready ? 1 : 0}`, 30, 40, 15, 39, (p) => {
+    if (!growing) {
+      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // dây khổ qua: dây leo xoắn, lá xẻ thùy, hoa vàng, quả xanh sần sùi treo lủng lẳng
+    p.line(15, 38, 13, 20, '#3a6a2a', 2);
+    p.line(13, 30, 20, 24, '#3a6a2a', 1);
+    p.ellipse(10, 20, 6, 4, '#4a8a3a');
+    p.ellipse(20, 16, 6, 4, '#3a7a2a');
+    p.ellipse(15, 12, 5, 4, '#5a9a4a');
+    p.dither(5, 9, 20, 5, '#2a5a20', 2);
+    p.ball(19, 10, 2, 2, '#f0d050');
+    p.px(18, 9, '#f8e080');
+    if (ready) {
+      for (let i = 0; i < 2; i++) {
+        const fx = 11 + i * 8;
+        p.line(fx, 24, fx, 27, '#7ac85a', 1);
+        p.ellipse(fx, 32, 3, 5, '#5aa848');
+        p.ellipse(fx, 31, 2, 4, '#7ac85a');
+        p.px(fx - 2, 29, '#4a8a3a');
+        p.px(fx + 2, 34, '#4a8a3a');
+        p.px(fx, 36, '#4a8a3a');
+      }
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawDragonFruit(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
   const b = bake(`dragon|${growing ? 1 : 0}|${fruits}`, 30, 40, 15, 39, (p) => {
     if (!growing) {
