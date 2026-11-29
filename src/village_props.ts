@@ -1580,6 +1580,27 @@ export function drawOAnQuan(ctx: Ctx, x: number, y: number, time: number, played
   blit(ctx, b, x, y);
 }
 
+export function drawLoCo(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 60, 0.26);
+  const hop = Math.round(Math.sin(time * 2.2) * 2);
+  const b = bake('loco|' + hop + '|' + (played ? 1 : 0), 30, 34, 15, 33, (p) => {
+    // ô lò cò vẽ phấn trắng trên sân đất: 8 ô so le, hòn sỏi nhảy theo nhịp
+    p.dither(6, 26, 18, 6, '#8a6a3a', 2);
+    for (let k = 0; k < 8; k++) {
+      const oy = 28 - k * 3;
+      const ox = 15 + (k % 2 ? 4 : -4);
+      p.rect(ox - 4, oy - 2, 8, 3, '#e8e0c8');
+      p.rect(ox - 3, oy - 1, 6, 1, '#c8b890');
+    }
+    p.ball(15 + hop, 12, 2, 2, '#e8503a');
+    p.px(14 + hop, 11, '#f0a0a0');
+    if (played) {
+      p.dither(8, 30, 14, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawChessBoard(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 30);
   const b = bake('chess', 22, 20, 11, 19, (p) => {
