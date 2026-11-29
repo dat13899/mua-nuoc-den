@@ -17,6 +17,8 @@ export interface Paddy {
   fishDay?: number;
   /** Vong 20 — ngay cay dam lua chet gan nhat (1 lan/ngay/o) */
   replantDay?: number;
+  /** Vong 20 — da bon phan luc binh: vu gat sau cua o nay gap doi */
+  fed?: boolean;
   seed: number;
 }
 

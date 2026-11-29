@@ -550,6 +550,8 @@ export class Game {
   /** Vong 14 — bay ca thoi loi tren bai bun luc nuoc rong: dat bay tre luc trua, chieu thu 2-3 con — doi thi nuong an +20 bung, khong thi ban $8/con; de qua dem thi bay troi mat */
   private mudTraps: { x: number; y: number }[] = [];
   /** Vong 20 — ong tre bat luon: dat chieu, sang ra thu luon */
+  /** Vong 20 — vot luc binh u phan: ngay vot gan nhat (1 lan/ngay) */
+  private compostDay = -1;
   private eelTubes: { x: number; y: number }[] = [];
   /** Rơm stacks left on cut paddies: cover to hide in at night, and they burn */
   private haystacks: { x: number; y: number }[] = [];
@@ -3970,6 +3972,29 @@ export class Game {
       this.particles.spawnFloatingText('Mật ong rừng · no bụng, +10 máu', n.x, n.y - 40, '#f0c040', 12);
       return true;
     }
+    // Vong 20 — vot luc binh u phan bon ruong: gan be luc binh, vot 1 lan/ngay bon o ruong gan nhat, gat o do gap doi
+    if (!this.dayCycle.isNight && this.compostDay !== this.nightNumber && this.wildlife.hyacinths.length) {
+      const hi = this.wildlife.hyacinths.findIndex((h) => Math.hypot(h.x - this.player.x, h.y - this.player.y) < 90);
+      if (hi >= 0) {
+        let best: (typeof this.paddies)[number] | null = null;
+        let bestD = 700;
+        for (const pd of this.paddies) {
+          if (pd.burnt || pd.fed) continue;
+          const dd = Math.hypot(pd.x + pd.w / 2 - this.player.x, pd.y + pd.h / 2 - this.player.y);
+          if (dd < bestD) { bestD = dd; best = pd; }
+        }
+        if (!best) {
+          this.particles.spawnFloatingText('Quanh đây không có ruộng nào cần bón phân', this.player.x, this.player.y - 60, '#c8b890', 11);
+        } else {
+          this.compostDay = this.nightNumber;
+          best.fed = true;
+          this.wildlife.hyacinths.splice(hi, 1);
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Vớt lục bình ủ phân, bón cho ô ruộng gần nhất — gặt ô đó gấp đôi!', this.player.x, this.player.y - 60, '#a8d8a0', 11);
+        }
+        return true;
+      }
+    }
     // Vong 20 — dat ong tre bat luon: chieu dat ong o cho nuoc nong ven bo, sang ra thu luon ban $12/con
     if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.28 && this.dayCycle.time01 < 0.52 && this.terrain.delta) {
       const d = this.terrain.delta.depthAt(this.player.x, this.player.y);
@@ -4340,6 +4365,7 @@ export class Game {
     this.calfAge = 0;
     this.buffaloDays = 0;
     this.miniBase = null;
+    this.compostDay = -1;
     this.eelTubes = [];
     this.bigMap = false;
     this.lionNight = -1;
@@ -7383,14 +7409,17 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       pd.harvested = true;
       const ripe = this.nightNumber >= 2 && !pd.pecked;
       pd.pecked = false;
-      const plow = pd.plowed ? 2 : 1;
+      const fedBonus = pd.fed && !pd.plowed;
+      const plow = pd.plowed || pd.fed ? 2 : 1;
       pd.plowed = false;
+      pd.fed = false;
       const moon = this.nightOmens.bountiful ? 3 : 1;
       // Vong 15 — le khai ha: ca tuan dau nam gat gap doi
       const khai = this.khaiHaUntil >= this.nightNumber ? 2 : 1;
       p.cash += (ripe ? 30 : 10) * plow * moon * khai;
       this.pantry.GAO += (ripe ? 6 : 2) * plow * moon * khai;
-      if (plow > 1) this.particles.spawnFloatingText('Ruộng có trâu cày, được gấp đôi!', p.x, p.y - 70, '#ffe0a0', 11);
+      if (fedBonus) this.particles.spawnFloatingText('Ruộng bón phân lục bình, được gấp đôi!', p.x, p.y - 70, '#ffe0a0', 11);
+      else if (plow > 1) this.particles.spawnFloatingText('Ruộng có trâu cày, được gấp đôi!', p.x, p.y - 70, '#ffe0a0', 11);
       this.sound.playPickup();
       if (khai > 1) this.particles.spawnFloatingText('Lễ khai hạ phù hộ: gặt gấp đôi! +$' + (ripe ? 30 : 10) * plow * moon * khai + ', ' + (ripe ? 6 : 2) * plow * moon * khai + ' lon gạo', p.x, p.y - 50, '#e8d07a', 12);
       else this.particles.spawnFloatingText(this.nightOmens.bountiful ? 'Vụ mùa bội thu đêm rằm: gặt gấp 3! +$' + (ripe ? 30 : 10) * plow * 3 + ', ' + (ripe ? 6 : 2) * plow * 3 + ' lon gạo' : ripe ? 'Lúa chín vàng, gặt được mùa: +$30, 6 lon gạo' : 'Gặt một ô lúa: +$10, 2 lon gạo đem về bếp', p.x, p.y - 50, '#e8d07a', 12);
@@ -14735,10 +14764,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: this.pen.gateOpen ? 'ĐÓNG CỔNG CHUỒNG' : 'MỞ CỔNG CHUỒNG', x: s.x, y: s.y };
       } else if (promptPaddy && !promptPaddy.burnt && !promptPaddy.harvested) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: this.nightOmens.bountiful ? 'GẶT LÚA (BỘI THU ×3)' : 'GẶT LÚA', x: s.x, y: s.y };
+        this.promptScreen = { label: promptPaddy.fed ? 'GẶT LÚA (ĐÃ BÓN PHÂN ×2)' : this.nightOmens.bountiful ? 'GẶT LÚA (BỘI THU ×3)' : 'GẶT LÚA', x: s.x, y: s.y };
       } else if (this.stunFish.some((f) => f.loc && Math.hypot(f.x - this.player.x, f.y - this.player.y) < 44)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.rainJar && this.rainJar.fill >= 0.25 && this.locInJar < 3 ? 'NHẶT CÁ LÓC (thả vô lu nuôi, 3 ngày bán $25)' : 'NHẶT CÁ LÓC', x: s.x, y: s.y };
+      } else if (!this.dayCycle.isNight && this.compostDay !== this.nightNumber && this.wildlife.hyacinths.length && this.wildlife.hyacinths.some((h) => Math.hypot(h.x - this.player.x, h.y - this.player.y) < 90)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'VỚT LỤC BÌNH Ủ PHÂN (bón ruộng, gặt gấp đôi)', x: s.x, y: s.y };
       } else if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.28 && this.dayCycle.time01 < 0.52 && this.terrain.delta && this.eelTubes.length < 2 && this.terrain.delta.depthAt(this.player.x, this.player.y) > 0.05 && this.terrain.delta.depthAt(this.player.x, this.player.y) <= 0.25) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐẶT ỐNG TRE BẮT LƯƠN (1 tre — sáng thu lươn bán $12/con)', x: s.x, y: s.y };
