@@ -185,14 +185,34 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 - D. Mưa lớn làm đầy giếng và lu nhanh gấp đôi (`6c84d97`): tốc độ đầy giếng và hũ hứng nước mưa từ `dt * intensity / 40` lên `/ 20`.
 - E. Banner đêm trăng máu nhắc đạn bạc (`064a793`): thông báo đêm trăng máu thêm câu "Nhớ đạn bạc: bắn ma thì đau gấp đôi!".
 
-## Ý tưởng chưa làm — vòng 6 (chỉ đề xuất, chưa làm)
+## Vòng ý tưởng 6 — đã làm xong ngày 29/11/2026 (mỗi ý một commit + push riêng, build + check pass)
 
-Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 5:
+Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `d6173fe`):
 
-1. Chợ nổi buổi sáng: ghe chợ neo ở bến buổi sáng bán cá tươi giá rẻ hơn chợ chiều, hết trưa là ghe đi.
-2. Đêm không trăng có "sao băng ước": sao băng rơi ban đêm, E nhặt mảnh sao đổi lấy đạn hoặc bùa ở lò rèn.
-3. Trâu đẻ nghé: nuôi trâu đủ lâu thì có nghé con, nghé lớn lên cày được thêm ô ruộng mỗi ngày.
-4. Lũ rút để lại "bãi vàng": sau đêm lũ lớn, bãi bồi có đồ chìm quý (vàng, ngọc trai) mà chó Mực đánh hơi được.
-5. Đền thờ Mẹ Nước Đen: cúng ở đền để xin "nước lặng" một đêm — Người Chìm kéo lên ít hơn, mà phải tốn 3 công đức.
+1. Chợ nổi buổi sáng (`2617a45`): mỗi sáng 2 ghe cá tươi neo ở đầu cầu bến, bán cá tươi $5 (rẻ hơn ghe hàng rong $10) — +1 cá vô bếp, no bụng; hết trưa (0.35) ghe nhổ neo đi, báo còn mấy ghe chưa ghé mua.
+2. Sao băng ước đêm không trăng (`8887f79`, sửa lỗi build `b89b18a`): đêm KHÔNG TRĂNG có 3 mảnh sao rơi xuống chỗ khô quanh làng, E nhặt đem về lò rèn (đình cấp 4 trở lên) đổi luân phiên đạn (mỗi súng thêm nửa băng) / bùa hộ mệnh; mảnh chưa nhặt thì tan theo nắng sớm.
+3. Trâu đẻ nghé (`2131ff8`): nuôi trâu đủ 3 đêm thì đẻ nghé con (vẽ nhỏ theo tỉ lệ, lẽo đẽo theo trâu mẹ), nghé lớn sau 2 đêm nữa thì cày thêm được 1 ô ruộng mỗi ngày (hạn mức 2 → 3 ô).
+4. Bãi vàng sau lũ (`6c76065`): sáng sau đêm TRIỀU CƯỜNG, đồ chìm dưới bùn thành vàng vụn (+$80) và ngọc trai (+$120), Mực đánh hơi thấy như đồ chìm thường, điểm vàng lấp lánh ánh vàng.
+5. Đền thờ Mẹ Nước Đen (`690b581`): đền mới dựng cạnh làng (sprite riêng trong `village_props.ts`), ban ngày E cúng 3 công đức xin "nước lặng" một đêm — đêm đó Người Chìm kéo lên ít hơn 35%, cúng xong bớt 10 sợ.
 
-Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4 và vòng 5.
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Prompt và chữ mua cá tươi buổi sáng hiện còn mấy ghe chưa ghé mua (`531ffa9`).
+- B. Nhặt mảnh sao băng bớt 10 sợ ngay lúc nhặt (`549baae`).
+- C. Prompt thuê trâu cày hiện đã cày mấy ô trên hạn mức hôm nay (x/2, x/3 khi nghé lớn) (`a0cc4a0`).
+- D. Prompt đào đồ chìm hiện nhãn (BÃI VÀNG · VÀNG VỤN / NGỌC TRAI) khi là điểm vàng (`9b3dc3a`).
+- E. Đồng hồ HUD hiện "· NƯỚC LẶNG" trong đêm đã cúng ở đền (`0c38295`).
+
+Lưu ý: commit `8887f79` từng push khi build lỗi (trùng tên biến `st` với biến chuồng heo trong `tryDeltaInteract`) do chuỗi lệnh dùng pipe làm mất mã lỗi build; đã sửa ngay bằng `b89b18a` và từ đó kiểm tra build/check bằng mã thoát ghi ra file log trước khi commit. `npm run check` có lần báo lỗi `check_delta_gen` (DAU_NGUON seed 3 chỉ có 4 nhà) rồi chạy lại thì pass — `generateChapter` dùng `Math.random` bên trong dù seed cố định nên check này thỉnh thoảng flake, không phải do thay đổi vòng 6.
+
+## Ý tưởng chưa làm — vòng 7 (chỉ đề xuất, chưa làm)
+
+Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 6:
+
+1. Lưới giăng sông qua đêm: ban chiều E giăng lưới ở khúc sông sâu gần làng, sáng ra thu lưới được cá — lưới còn sót thì đêm đó vướng chân Người Chìm lội qua.
+2. Dân góp tre dựng cầu khỉ: góp đủ 6 tre thì có cầu khỉ mới qua rạch, mở đường tắt tới bãi bồi và bãi vàng, cầu mục dần sau mỗi mùa lũ phải sửa.
+3. Trống chầu ở đình: đêm nào cũng được, E gõ trống chầu tốn 2 dầu thắp đèn đình — đêm đó Người Chìm chậm lại 20%, dân làng đỡ sợ hơn.
+4. Vịt ăn ngọc trai đẻ trứng vàng: vịt nhặt được ngọc trai ở bãi vàng thì hôm sau đẻ trứng vàng, E nhặt bán $50 — vịt càng nhiều thì càng dễ có trứng vàng.
+5. Lão ngư phủ dạy câu: sáng sớm có lão ngư phủ ngồi ở bến, E ghé nghe chuyện (miễn phí, mỗi tuần một lần) thì học được mồi câu đặc biệt — câu đêm dính cá hiếm gấp đôi cả tuần đó.
+
+Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5 và vòng 6.
