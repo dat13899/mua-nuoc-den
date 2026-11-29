@@ -11,9 +11,32 @@ export interface Boat {
   sold: boolean;
   life: number;
   seed: number;
+  /** Đồng hồ vệt sóng: chỉ chạy khi ghe đang lướt, để vòng gợn nở ra sau lái */
+  wakeT: number;
+  /** Độ rõ của vệt sóng: lên khi lướt, mờ dần khi ghe đậu chờ khách */
+  wakeA: number;
 }
 
 const snap = (v: number) => Math.round(v / 2) * 2;
+
+/** Vòng gợn trên nước bake sẵn theo bán kính (1 px sprite = 2 world), như weather.ts */
+const wakeRings = new Map<number, HTMLCanvasElement>();
+function wakeRingSprite(r: number): HTMLCanvasElement {
+  let spr = wakeRings.get(r);
+  if (!spr) {
+    spr = document.createElement('canvas');
+    spr.width = r;
+    spr.height = 3;
+    const c = spr.getContext('2d')!;
+    c.fillStyle = '#d4e4ee';
+    c.fillRect(0, 1, 1, 1);
+    c.fillRect(r - 1, 1, 1, 1);
+    c.fillRect(1, 0, r - 2, 1);
+    c.fillRect(1, 2, r - 2, 1);
+    wakeRings.set(r, spr);
+  }
+  return spr;
+}
 
 export function spawnBoat(
   camX: number,
@@ -28,7 +51,7 @@ export function spawnBoat(
     const x = camX + (Math.random() * 2 - 1) * (halfW + 300);
     const y = camY + (Math.random() * 2 - 1) * (halfH + 200);
     if (!deepAt(x, y) || !deepAt(x + dir * 60, y)) continue;
-    return { x, y, dir, vendor: Math.random() < 0.35, sold: false, life: 70, seed: Math.random() * 100 };
+    return { x, y, dir, vendor: Math.random() < 0.35, sold: false, life: 70, seed: Math.random() * 100, wakeT: 0, wakeA: 0 };
   }
   return null;
 }
@@ -40,17 +63,27 @@ export function updateBoats(boats: Boat[], dt: number, deepAt: (x: number, y: nu
     // A vendor pulls up and waits while someone is standing on the bank nearby
     if (b.vendor && !b.sold && Math.hypot(b.x - px, b.y - py) < 160) {
       b.life = Math.max(b.life, 6);
+      b.wakeA = Math.max(0, b.wakeA - dt);
       continue;
     }
     const nx = b.x + b.dir * 34 * dt;
-    if (deepAt(nx + b.dir * 30, b.y)) b.x = nx;
-    else if (deepAt(nx + b.dir * 30, b.y - 6)) {
+    let moved = false;
+    if (deepAt(nx + b.dir * 30, b.y)) {
+      b.x = nx;
+      moved = true;
+    } else if (deepAt(nx + b.dir * 30, b.y - 6)) {
       b.x = nx;
       b.y -= 20 * dt;
+      moved = true;
     } else if (deepAt(nx + b.dir * 30, b.y + 6)) {
       b.x = nx;
       b.y += 20 * dt;
+      moved = true;
     } else b.dir *= -1;
+    if (moved) {
+      b.wakeT += dt;
+      b.wakeA = Math.min(1, b.wakeA + dt * 2);
+    }
   }
 }
 
@@ -61,12 +94,18 @@ export function renderBoat(ctx: CanvasRenderingContext2D, b: Boat, time: number)
   const y = snap(b.y) + bob;
   const alpha = Math.min(1, b.life / 3);
   ctx.globalAlpha = alpha;
-  // wake trailing behind the hull
-  ctx.fillStyle = 'rgba(220, 236, 240, 0.45)';
-  for (let i = 1; i <= 4; i++) {
-    const wx = x - f * (30 + i * 10);
-    ctx.fillRect(snap(wx), y + 2 - i * 2, 6, 2);
-    ctx.fillRect(snap(wx), y + 6 + i * 2, 6, 2);
+  // Vệt sóng sau lái: 3 vòng gợn nở dần rồi tan sau ghe đang lướt, mờ hẳn khi ghe đậu;
+  // vòng bake sẵn theo bán kính (1 drawImage mỗi vòng), cùng kiểu vòng mưa ở weather.ts
+  if (b.wakeA > 0.02) {
+    for (let k = 0; k < 3; k++) {
+      const age = (b.wakeT * 0.45 + k / 3) % 1;
+      const r = 4 + Math.round(age * 6) * 2;
+      const wx = x - f * (26 + age * 46);
+      const spr = wakeRingSprite(r);
+      ctx.globalAlpha = alpha * b.wakeA * (1 - age) * 0.5;
+      ctx.drawImage(spr, Math.round(wx) - r, y - 3, r * 2, 6);
+    }
+    ctx.globalAlpha = alpha;
   }
   ctx.fillStyle = 'rgba(10, 16, 18, 0.35)';
   ctx.fillRect(x - 28, y + 6, 56, 6);
