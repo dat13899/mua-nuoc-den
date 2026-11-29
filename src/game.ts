@@ -1565,7 +1565,8 @@ export class Game {
       this.ui.restButton = 'NGHỈ TỚI CHIỀU [Enter]';
     }
     const omenLabel = night && this.nightEvent !== 'NONE' ? ` · ${this.nightEventLabel()}` : '';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
+    const calmLabel = night && this.calmNight === this.nightNumber ? ' · NƯỚC LẶNG' : '';
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
     this.ui.clockSub =
       night && remaining > 0
         ? `${hh}:${mm} · ${remaining} NGƯỜI CHÌM`
