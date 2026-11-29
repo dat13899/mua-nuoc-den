@@ -264,6 +264,32 @@ export function drawPandan(ctx: Ctx, x: number, y: number, leaves: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawChili(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
+  const b = bake(`chili|${growing ? 1 : 0}|${ready ? 1 : 0}`, 26, 28, 13, 27, (p) => {
+    if (!growing) {
+      // bare mound with a seed pit
+      p.dither(8, 24, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // low bushy plant; ripe red pods hang when ready, green buds while growing
+    p.ellipse(13, 20, 10, 7, '#2a6a1e');
+    p.ellipse(13, 16, 7, 5, '#3a8a2a');
+    p.dither(5, 14, 16, 6, '#1e4a16', 2);
+    if (ready) {
+      const pods: [number, number][] = [[7, 22], [13, 24], [19, 22], [10, 18], [16, 18]];
+      for (const [px, py] of pods) {
+        p.ball(px, py, 2, 3, '#e83828');
+        p.fx(px, py - 1, 1, 1, '#ff7060');
+      }
+    } else {
+      p.px(9, 20, '#7ac85a');
+      p.px(17, 20, '#7ac85a');
+      p.px(13, 16, '#e8f0e0');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawBananaBush(ctx: Ctx, x: number, y: number, pickedToday: boolean) {
   const b = bake(`bananabush|${pickedToday ? 1 : 0}`, 30, 34, 15, 33, (p) => {
     // banana bush: big drooping leaves; picked leaves show as pale stubs
