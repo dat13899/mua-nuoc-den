@@ -223,6 +223,33 @@ export function drawPapaya(ctx: Ctx, x: number, y: number, growing: boolean, fru
   blit(ctx, b, x, y);
 }
 
+export function drawDurian(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
+  const b = bake(`durian|${growing ? 1 : 0}|${fruits}`, 30, 40, 15, 39, (p) => {
+    if (!growing) {
+      // bare mound with a seed pit
+      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // short thick trunk, wide dark crown, big spiky yellow-green fruits hanging under it
+    p.line(15, 38, 15, 20, '#5a3a22', 3);
+    p.ellipse(15, 16, 13, 7, '#2a5a1e');
+    p.ellipse(15, 12, 9, 5, '#3a7a2a');
+    p.dither(4, 10, 22, 6, '#1e4a16', 2);
+    for (let i = 0; i < fruits; i++) {
+      const fx = 10 + i * 10;
+      const fy = 26 + (i % 2) * 3;
+      p.ball(fx, fy, 4, 5, '#b8a03a');
+      p.ball(fx, fy - 1, 3, 3, '#d8c25a');
+      p.px(fx - 3, fy - 2, '#8a7a2a');
+      p.px(fx + 3, fy - 2, '#8a7a2a');
+      p.px(fx, fy - 4, '#8a7a2a');
+      p.px(fx - 2, fy + 3, '#8a7a2a');
+      p.px(fx + 2, fy + 3, '#8a7a2a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawBananaBush(ctx: Ctx, x: number, y: number, pickedToday: boolean) {
   const b = bake(`bananabush|${pickedToday ? 1 : 0}`, 30, 34, 15, 33, (p) => {
     // banana bush: big drooping leaves; picked leaves show as pale stubs
