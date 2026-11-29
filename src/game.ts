@@ -418,6 +418,10 @@ export class Game {
   private meteorT = 0;
   private meteors: { x: number; y: number; t: number }[] = [];
   private skyStones: { x: number; y: number }[] = [];
+  /** Vong 6 — sao bang uoc dem khong trang: dem KHONG_TRANG co 3 manh sao roi xuong dong, E nhat roi doi o lo ren lay dan hoac bua */
+  private starShards: { x: number; y: number }[] = [];
+  private starHeld = 0;
+  private starTrade = 0;
   /** Ma xó: little thieving spirits that slip in at night for the pantry and the cash box */
   /** Chuột đồng after the pantry at night, and the cat that hunts them */
   private rats: { x: number; y: number; t: number; fed: boolean }[] = [];
@@ -1356,6 +1360,10 @@ export class Game {
       this.ui.showEventBanner(`📻 Nửa đêm, cái đài trong làng rè rè: "...${digits}..." rồi tắt.`, 4200);
     }
     if (crossed(0.95)) {
+      if (this.starShards.length) {
+        this.particles.spawnFloatingText('Mảnh sao chưa nhặt tan theo nắng sớm', this.player.x, this.player.y - 70, '#c8b890', 11);
+        this.starShards = [];
+      }
       this.narrator.say('DAWN', true);
       this.festival = 'NONE';
       if (this.nightNumber === this.festivalNight) this.startFestival(this.festivalKind);
@@ -1758,6 +1766,14 @@ export class Game {
         this.giveCharm('Mực đào được dưới bùn');
         this.particles.spawnFloatingText(`Mực đào được một lá bùa chìm dưới bùn! (${this.sunkFound}/${this.sunkCap} hôm nay)`, sunk.x, sunk.y - 50, '#ffd27a', 12);
       }
+      return true;
+    }
+    const st = this.starShards.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
+    if (st) {
+      this.starShards.splice(this.starShards.indexOf(st), 1);
+      this.starHeld++;
+      this.sound.playPickup();
+      this.particles.spawnFloatingText(`Nhặt được mảnh sao băng! Đem về lò rèn đổi đạn hoặc bùa (đang có ${this.starHeld})`, st.x, st.y - 50, '#ffe8a0', 12);
       return true;
     }
     const ln = this.liftNets.find((n) => Math.hypot(n.x - this.player.x, n.y - this.player.y) < 60);
@@ -2372,6 +2388,9 @@ export class Game {
     this.forgeMadeDay = -1;
     this.forgeMade = 0;
     this.silverAmmo = 0;
+    this.starShards = [];
+    this.starHeld = 0;
+    this.starTrade = 0;
     this.fullMoonLanterns = 0;
     this.fullMoonDay = -1;
     this.nightSpot = false;
@@ -8330,6 +8349,20 @@ ${this.runSummary()}`,
 
   private upgradeDinh() {
     const p = this.player;
+    // Vong 6 — sao bang uoc: 1 manh sao doi luan phien dan / bua o lo ren (can dinh cap 4 tro len)
+    if (this.dinhLv >= 4 && this.starHeld > 0) {
+      this.starHeld--;
+      if (this.starTrade % 2 === 0) {
+        for (const w of p.weapons) w.addReserveAmmo(Math.max(3, Math.round(w.config.magazineSize / 2)));
+        this.sound.playReload();
+        this.particles.spawnFloatingText(`Mảnh sao hóa thành đạn: mỗi súng thêm nửa băng (còn ${this.starHeld} mảnh)`, p.x, p.y - 60, '#ffe8a0', 11);
+      } else {
+        this.giveCharm('Đổi mảnh sao ở lò rèn');
+        this.particles.spawnFloatingText(`Mảnh sao hóa thành bùa hộ mệnh (còn ${this.starHeld} mảnh)`, p.x, p.y - 60, '#ffd27a', 11);
+      }
+      this.starTrade++;
+      return;
+    }
     // with the forge built and the hall still growing, the forge comes first only if you can't afford the next hall
     if (this.dinhLv >= 4 && !this.meleeFire) {
       const res = this.village.res;
@@ -8418,6 +8451,7 @@ ${this.runSummary()}`,
   private dinhPrompt(): string {
     const next = Game.DINH_LEVELS[this.dinhLv];
     if (this.dinhLv >= 4 && !this.meleeFire) return 'RÈN DAO LỬA (2 sắt 1 dầu)';
+    if (this.dinhLv >= 4 && this.starHeld > 0) return `ĐỔI MẢNH SAO LẤY ${this.starTrade % 2 === 0 ? 'ĐẠN' : 'BÙA'} (còn ${this.starHeld} mảnh)`;
     if (this.forgeAmmoReady()) {
       if (this.forgeMadeDay === this.nightNumber && this.forgeMade >= 3) return `ĐÚC ĐẠN BẠC (1 sắt 1 dầu 1 bùa, đang có ${this.silverAmmo} viên)`;
       return `ĐÚC ĐẠN (1 sắt 1 than, ${this.forgeMadeDay === this.nightNumber ? this.forgeMade : 0}/3 hôm nay)`;
@@ -10485,8 +10519,22 @@ ${this.runSummary()}`,
         return ' 🌫 Sương mù: trắng xóa bờ sông, chỉ nghe tiếng bì bõm.';
       case 'TRANG_RAM':
         return ' 🌕 Trăng rằm: sáng vằng vặc, lòng nhẹ hẳn, mà núp bụi cũng không qua mắt tụi nó. Lúa chín dưới trăng — mai gặt gấp 3!';
-      case 'KHONG_TRANG':
+      case 'KHONG_TRANG': {
+        // Vong 6 — sao bang uoc: 3 manh sao roi xuong cho kho quanh lang, E nhat dem ve lo ren doi dan hoac bua
+        this.starShards = [];
+        for (let k = 0; k < 300 && this.starShards.length < 3; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 300 + Math.random() * 500;
+          const x = Math.round((this.player.x + Math.cos(a) * r) / 2) * 2;
+          const y = Math.round((this.player.y + Math.sin(a) * r * 0.7) / 2) * 2;
+          if (x < 200 || y < 200 || x > delta.worldW - 200 || y > delta.worldH - 200) continue;
+          if (delta.elevationAt(x, y) < 0.56 || delta.inHouse(x, y, 60)) continue;
+          if (this.starShards.some((q) => Math.hypot(q.x - x, q.y - y) < 300)) continue;
+          this.starShards.push({ x, y });
+        }
+        if (this.starShards.length) this.ui.showEventBanner('🌠 Đêm không trăng, sao băng rơi xuống đồng! Nhặt mảnh sao đem về lò rèn đổi đạn hoặc bùa.', 6000);
         return ' 🌑 Đêm không trăng: tối đen như mực, xa ánh đèn là không thấy gì hết.';
+      }
     }
     return '';
   }
@@ -11989,6 +12037,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && this.sunkSpots.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y))) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐÀO ĐỒ CHÌM (Mực đánh hơi thấy)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.starShards.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'NHẶT MẢNH SAO BĂNG (ước một điều)', x: s.x, y: s.y };
       } else if (!promptPoi && this.liftNets.some((n) => Math.hypot(n.x - this.player.x, n.y - this.player.y) < 60)) {
         const n = this.liftNets.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 60)!;
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
@@ -12741,6 +12792,23 @@ ${this.runSummary()}`,
     if (this.salvage.length) {
       this.camera.applyTransform(ctx);
       for (const q of this.salvage) if (this.camera.isVisible(q.x, q.y, 40)) VP.drawSalvage(ctx, q.x, q.y);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.starShards.length) {
+      this.camera.applyTransform(ctx);
+      for (const q of this.starShards) {
+        if (!this.camera.isVisible(q.x, q.y, 40)) continue;
+        const X = Math.round(q.x / 2) * 2;
+        const Y = Math.round(q.y / 2) * 2;
+        ctx.fillStyle = '#ffe8a0';
+        ctx.fillRect(X - 2, Y - 8, 4, 16);
+        ctx.fillRect(X - 8, Y - 2, 16, 4);
+        if (Math.floor(this.runClock * 4) % 2 === 0) {
+          ctx.fillStyle = '#fff8d0';
+          ctx.fillRect(X + 6, Y - 10, 2, 2);
+          ctx.fillRect(X - 8, Y + 6, 2, 2);
+        }
+      }
       this.camera.restoreTransform(ctx);
     }
     if (this.sunkSpots.length) {
