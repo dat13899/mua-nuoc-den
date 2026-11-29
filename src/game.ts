@@ -511,15 +511,15 @@ export class Game {
   private coffeeT = 0;
   /** Belongings left in a house given up to the flood: salvage them once the water drops */
   private salvage: { x: number; y: number }[] = [];
-  /** Chó Mực đánh hơi đồ chìm: 3 điểm mỗi ngày trên bùn lúc nước ròng, Mực sủa và chạy tới */
+  /** Chó Mực đánh hơi đồ chìm: 4 điểm mỗi ngày trên bùn lúc nước ròng, Mực sủa và chạy tới */
   private sunkSpots: { x: number; y: number; gold?: boolean }[] = [];
   private sunkDay = -1;
   private sunkFound = 0;
-  /** Bãi bồi sau lũ: ngày sau lũ có gấp đôi điểm đồ chìm (6 thay vì 3), Mực đánh hơi được nhiều hơn */
+  /** Bãi bồi sau lũ: ngày sau lũ có gấp đôi điểm đồ chìm (8 thay vì 4), Mực đánh hơi được nhiều hơn */
   private mudflatDay = -1;
   /** Vong 6 — bai vang sau lu: sang sau dem TRIEU_CUONG, do chim duoi bun thanh vang vun / ngoc trai */
   private goldBeachDay = -1;
-  private sunkCap = 3;
+  private sunkCap = 4;
   /** Vong 7 — vit an ngoc trai de trung vang: vit gan cho dao ngoc trai thi an mat, sang sau de trung vang ban $50 */
   private pearlFed = 0;
   /** Vó bè: big lift nets on the bank; lower one, wait, haul it up full of fish */
@@ -1819,17 +1819,17 @@ export class Game {
       this.particles.spawnFloatingText(left ? `Chợ nổi tan — còn ${left} ghe chưa ghé mua, mai họp lại` : 'Chợ nổi tan', this.player.x, this.player.y - 70, '#c8b890', 11);
     }
     if (crossed(0.2) && this.sunkDay !== this.nightNumber) {
-      // Đồ chìm dưới bùn: 3 điểm mỗi ngày trên bãi bùn lộ ra lúc nước ròng, Mực sẽ đánh hơi
+      // Đồ chìm dưới bùn: 4 điểm mỗi ngày trên bãi bùn lộ ra lúc nước ròng, Mực sẽ đánh hơi
       // Bãi bồi sau lũ: ngày sau lũ có 6 điểm, Mực đánh hơi được gấp đôi trong ngày đó
       this.sunkDay = this.nightNumber;
       this.sunkFound = 0;
-      this.sunkCap = this.nightNumber === this.mudflatDay ? 6 : 3;
+      this.sunkCap = this.nightNumber === this.mudflatDay ? 8 : 4;
       // Vong 10 — soi guong nuoc dem ram: dem ram truoc da soi thi sang nay them 2 diem do chim
       if (this.mirrorBonusDay === this.nightNumber) this.sunkCap += 2;
       const goldDay = this.nightNumber === this.goldBeachDay;
       if (goldDay) this.ui.showEventBanner('✨ Bãi vàng sau lũ! Đêm qua triều cường rút để lại vàng vụn với ngọc trai dưới bùn — Mực đánh hơi thấy hết.', 5000);
       this.sunkSpots = [];
-      if (this.sunkCap === 6) this.ui.showEventBanner('🌊 Bãi bồi sau lũ lộ ra nhiều đồ chìm — hôm nay Mực đánh hơi được gấp đôi (6 điểm thay vì 3).', 5000);
+      if (this.sunkCap === 8) this.ui.showEventBanner('🌊 Bãi bồi sau lũ lộ ra nhiều đồ chìm — hôm nay Mực đánh hơi được gấp đôi (8 điểm thay vì 4).', 5000);
       for (let k = 0; k < 200 && this.sunkSpots.length < this.sunkCap; k++) {
         const x = 120 + Math.random() * (delta.worldW - 240);
         const y = 200 + Math.random() * (delta.worldH - 400);
@@ -3927,7 +3927,7 @@ export class Game {
     this.sunkFound = 0;
     this.mudflatDay = -1;
     this.goldBeachDay = -1;
-    this.sunkCap = 3;
+    this.sunkCap = 4;
     this.pearlFed = 0;
     this.castNetDay = -1;
     this.castNetFx = null;
@@ -7295,7 +7295,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       },
       crowd,
       (x, y) => {
-        // Mực đánh hơi đồ chìm dưới bùn trước mọi thứ khác, lúc nước ròng, tối đa 3 món/ngày
+        // Mực đánh hơi đồ chìm dưới bùn trước mọi thứ khác, lúc nước ròng, tối đa 4 món/ngày
         if (!night && this.sunkFound < 3) {
           const sunk = this.sunkSpots.find((s) => Math.hypot(s.x - x, s.y - y) < 900);
           if (sunk) return sunk;
