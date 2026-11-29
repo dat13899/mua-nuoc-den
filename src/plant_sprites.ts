@@ -817,3 +817,33 @@ export function drawBambooGrove(ctx: Ctx, x: number, y: number, shoots: number) 
   });
   blit(ctx, b, x, y);
 }
+
+export function drawPumpkin(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
+  const b = bake('pumpkin|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 36, 36, 18, 35, (p) => {
+    if (!growing) {
+      p.dither(13, 32, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    p.line(4, 34, 32, 34, '#3a8a2a', 2);
+    p.line(8, 34, 12, 20, '#3a8a2a', 2);
+    p.line(28, 34, 24, 20, '#3a8a2a', 2);
+    p.dither(4, 6, 28, 10, '#2a6a1e', 2);
+    p.ellipse(12, 12, 6, 4, '#2a6a1e');
+    p.ellipse(24, 10, 6, 4, '#2a6a1e');
+    if (ready) {
+      p.ball(13, 26, 6, 5, '#e88010');
+      p.ball(13, 24, 5, 4, '#f0a020');
+      p.px(13, 20, '#f8c060');
+      p.px(8, 25, '#b86008');
+      p.px(18, 25, '#b86008');
+      p.ball(25, 28, 5, 4, '#e88010');
+      p.ball(25, 26, 4, 3, '#f0a020');
+      p.px(25, 22, '#f8c060');
+    } else {
+      p.ball(16, 28, 3, 3, '#7aa83a');
+      p.px(14, 27, '#5a8a2a');
+      p.px(18, 27, '#5a8a2a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
