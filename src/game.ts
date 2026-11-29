@@ -1638,6 +1638,10 @@ export class Game {
           this.particles.spawnFloatingText(`Thu đó được ${n} con cá đem vô bếp${nearSluice ? ' (đặt gần cống, cá theo dòng vô nhiều hơn)' : ''}`, this.player.x, this.player.y - 104, '#a8d8f0', 11);
         }
       }
+      // Vong 11 — cai thien B: sen trong ao vua no guong thi bao luc sang, khoi quen khong hai
+      if (this.lotusPond && this.lotusPond.plantedDay >= 0 && this.nightNumber > this.lotusPond.plantedDay + 1) {
+        this.particles.spawnFloatingText('Sen trong ao đã nở gương, ra hái đem bán hay nấu chè sen', this.player.x, this.player.y - 90, '#e88aa8', 12);
+      }
       if (this.militia) {
         this.militia.hired = false;
         this.militia.hp = 100;
