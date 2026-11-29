@@ -16499,6 +16499,23 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       VP.drawSaltField(ctx, this.saltField.x, this.saltField.y, this.saltPiles);
       this.camera.restoreTransform(ctx);
     }
+    // Vong 23 — cai thien C: vet trang tren song ban dem — anh trang lap lanh tren mat nuoc (muc Vua/Cao, khong co dem khong trang)
+    if (this.dayCycle.isNight && this.nightOmens.event !== 'KHONG_TRANG' && qualityGates(this.graphicsQuality).softReflections) {
+      const d = this.terrain.delta;
+      if (d) {
+        this.camera.applyTransform(ctx);
+        for (let i = 0; i < 22; i++) {
+          const mx = this.player.x + ((i * 197) % 1400) - 700;
+          const my = this.player.y + ((i * 131) % 900) - 450;
+          if (!this.camera.isVisible(mx, my, 10)) continue;
+          if (d.depthAt(mx, my) < 0.15) continue;
+          const a = 0.10 + 0.10 * (0.5 + 0.5 * Math.sin(this.runClock * 2 + i * 1.7));
+          ctx.fillStyle = `rgba(220, 235, 255, ${a.toFixed(3)})`;
+          ctx.fillRect(mx - 8, my, 16, 2);
+        }
+        this.camera.restoreTransform(ctx);
+      }
+    }
     if (this.mulberry && this.camera.isVisible(this.mulberry.x, this.mulberry.y, 60)) {
       this.camera.applyTransform(ctx);
       VP.drawMulberry(ctx, this.mulberry.x, this.mulberry.y, this.mulberry.leaves);
