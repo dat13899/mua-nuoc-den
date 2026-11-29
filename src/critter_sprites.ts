@@ -341,12 +341,12 @@ export function drawGoldenTurtle(ctx: Ctx, x: number, y: number) {
 }
 
 export function drawClam(ctx: Ctx, x: number, y: number, bubble: number) {
-  // a clam bed on the bared mud: dark shell half-buried, a bubble rising
-  const b = bake(`clam|${bubble}`, 6, 6, 3, 5, (p) => {
-    p.ellipse(3, 4, 3, 1.6, '#2a1e14');
-    p.rect(1, 3, 4, 1, '#4a3a28');
-    p.px(1 + bubble, 2 - bubble, '#c8d0d0');
-    if (bubble > 0) p.px(2 + bubble, 0, '#c8d0d0');
+  // Old size was 8x10 world = 4x5 virtual px. The 6x6 bake was 12x12 world.
+  const b = bake(`clam|${bubble}`, 4, 5, 2, 4, (p) => {
+    p.ellipse(2, 3, 2, 1.2, '#2a1e14');
+    p.rect(1, 2, 2, 1, '#4a3a28');
+    p.px(1 + bubble, 1 - bubble, '#c8d0d0');
+    if (bubble > 0) p.px(2, 0, '#c8d0d0');
   });
   blit(ctx, b, x, y);
 }

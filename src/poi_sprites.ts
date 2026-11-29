@@ -41,12 +41,13 @@ export function drawStele(ctx: Ctx, x: number, y: number) {
 }
 
 export function drawBottle(ctx: Ctx, x: number, y: number) {
-  const b = bake('poi|bottle', 10, 6, 5, 5, (p) => {
-    p.ball(4, 3, 3.6, 1.8, '#4f9a8c');
-    p.rect(7, 2, 2, 2, '#3e7a6e');
-    p.rect(9, 2, 1, 2, '#a87a4a');
-    p.rect(2, 3, 3, 1, '#e8dcc0');
-    p.px(2, 2, '#8fd0c0');
+  // Old size was 14x6 world = 7x3 virtual px. The 10x6 bake was 20x12 world.
+  const b = bake('poi|bottle', 7, 3, 3, 2, (p) => {
+    p.ball(3, 1, 2.4, 1.2, '#4f9a8c');
+    p.rect(5, 1, 1, 1, '#3e7a6e');
+    p.rect(6, 1, 1, 1, '#a87a4a');
+    p.rect(1, 1, 2, 1, '#e8dcc0');
+    p.px(1, 0, '#8fd0c0');
   });
   blit(ctx, b, x, y);
 }
