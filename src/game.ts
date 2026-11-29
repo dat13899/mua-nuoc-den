@@ -349,6 +349,9 @@ export class Game {
   private fireflyJars = 0;
   /** Vong 9 — bep lua dem quay quan: dem ngoi ben bep lua, so giam dan; E nghe chuyen ma 1 lan/dem, biet diem dem mai */
   private firesideDay = -1;
+  /** Vong 9 — nuoi ca loc trong lu: ca loc mua tha vo lu nuoc mua, 3 ngay sau ban $25/con (toi da 3 con) */
+  private locInJar = 0;
+  private locJarDay = -1;
   /** Mộ gió: a wooden marker for each villager the drowned took; incense there calms the coming night */
   private graves: { x: number; y: number; day: number }[] = [];
   /** Chuồng heo: feed the pig scraps once a day; after three feeds it sells at the market */
@@ -2037,6 +2040,14 @@ export class Game {
     }
     const rj = this.rainJar;
     if (rj && Math.hypot(rj.x - this.player.x, rj.y - this.player.y) < 40) {
+      if (this.locInJar > 0 && this.nightNumber - this.locJarDay >= 3) {
+        const n = this.locInJar;
+        this.locInJar = 0;
+        this.player.cash += 25 * n;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Cá lóc trong lu lớn rồi, bán được $' + 25 * n + ' (' + n + ' con)', rj.x, rj.y - 50, '#e8d07a', 12);
+        return true;
+      }
       if (rj.fill < 0.25) this.particles.spawnFloatingText('Lu cạn, đợi trời mưa xuống', rj.x, rj.y - 50, '#c8d8e8', 11);
       else {
         rj.fill -= 0.25;
@@ -2044,6 +2055,7 @@ export class Game {
         this.player.health = Math.min(this.player.maxHealth, this.player.health + 10);
         this.sound.playPickup();
         this.particles.spawnFloatingText('Múc gáo nước mưa mát rượi: hết nóng, +10 máu', rj.x, rj.y - 50, '#a0d8ff', 11);
+        if (this.locInJar > 0) this.particles.spawnFloatingText('Cá lóc trong lu đang lớn (' + this.locInJar + ' con, còn ' + (3 - (this.nightNumber - this.locJarDay)) + ' ngày)', rj.x, rj.y - 70, '#a0d8ff', 11);
       }
       return true;
     }
@@ -2925,6 +2937,8 @@ export class Game {
     this.fireflies = 0;
     this.fireflyJars = 0;
     this.firesideDay = -1;
+    this.locInJar = 0;
+    this.locJarDay = -1;
     this.charmKillCount = 0;
     this.fishing = null;
     this.drifts = [];
@@ -5451,6 +5465,13 @@ ${this.runSummary()}`,
     if (lf) {
       this.stunFish.splice(this.stunFish.indexOf(lf), 1);
       this.sound.playPickup();
+      if (this.rainJar && this.rainJar.fill >= 0.25 && this.locInJar < 3) {
+        this.locInJar++;
+        this.locJarDay = this.nightNumber;
+        this.particles.spawnFloatingText('Thả cá lóc vô lu nước mưa nuôi — 3 ngày sau bán $25 một con (đang nuôi ' + this.locInJar + '/3)', lf.x, lf.y - 30, '#a0d8ff', 12);
+        this.bumpRequest('FISH');
+        return true;
+      }
       if (p.health < p.maxHealth * 0.7) {
         p.health = Math.min(p.maxHealth, p.health + 15);
         this.particles.spawnFloatingText('Nướng vội cá lóc ăn tại chỗ: +15 máu', lf.x, lf.y - 30, '#ffb04a', 12);
@@ -12629,7 +12650,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: 'NẰM VÕNG NGỦ TRƯA', x: s.x, y: s.y };
       } else if (!promptPoi && this.rainJar && Math.hypot(this.rainJar.x - this.player.x, this.rainJar.y - this.player.y) < 40) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: this.rainJar.fill >= 0.25 ? 'MÚC NƯỚC MƯA' : 'LU CẠN', x: s.x, y: s.y };
+        this.promptScreen = { label: this.locInJar > 0 && this.nightNumber - this.locJarDay >= 3 ? 'BÁN CÁ LÓC TRONG LU ($25/con, có ' + this.locInJar + ' con)' : this.locInJar > 0 ? 'LU CÓ CÁ LÓC ĐANG LỚN (' + this.locInJar + ' con, còn ' + (3 - (this.nightNumber - this.locJarDay)) + ' ngày)' : this.rainJar.fill >= 0.25 ? 'MÚC NƯỚC MƯA' : 'LU CẠN', x: s.x, y: s.y };
       } else if (!promptPoi && this.turtleNest && Math.hypot(this.turtleNest.x - this.player.x, this.turtleNest.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'BỚI TRỨNG RÙA', x: s.x, y: s.y };
@@ -13499,7 +13520,7 @@ ${this.runSummary()}`,
     }
     if (this.rainJar && this.camera.isVisible(this.rainJar.x, this.rainJar.y, 60)) {
       this.camera.applyTransform(ctx);
-      VP.drawRainJar(ctx, this.rainJar.x, this.rainJar.y, this.rainJar.fill, this.kit.has('SAO'), this.runClock);
+      VP.drawRainJar(ctx, this.rainJar.x, this.rainJar.y, this.rainJar.fill, this.kit.has('SAO'), this.runClock, this.locInJar);
       this.camera.restoreTransform(ctx);
     }
     if (this.turtleNest && this.camera.isVisible(this.turtleNest.x, this.turtleNest.y, 80)) {
