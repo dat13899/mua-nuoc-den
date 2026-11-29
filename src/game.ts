@@ -261,6 +261,11 @@ export class Game {
   private altar: { x: number; y: number } | null = null;
   /** Vong 6 — den tho Me Nuoc Den: cung 3 cong duc xin nuoc lang mot dem, Nguoi Chim keo len it hon */
   private temple: { x: number; y: number } | null = null;
+  /** Vong 7 — dan gop tre dung cau khi ra bai boi: gop du 6 tre thi bac cau, di bo qua rach khoi boi/cheo */
+  private bridgeFund = 0;
+  private bridgeSite: { x: number; y: number } | null = null;
+  private bridgeSpan: { x0: number; y0: number; x1: number; y1: number } | null = null;
+  private bridgeBuilt = false;
   private calmNight = -1;
   private offeredNight = -1;
   /** Mõ báo động at the đình: seconds of alarm left, and the night it was rung */
@@ -1975,6 +1980,27 @@ export class Game {
       }
       return true;
     }
+    const bs = this.bridgeSite;
+    if (bs && !this.dayCycle.isNight && Math.hypot(bs.x - this.player.x, bs.y - this.player.y) < 60) {
+      if (this.bridgeBuilt) {
+        this.particles.spawnFloatingText('Cầu khỉ ra bãi bồi đây — cứ đi bộ qua, khỏi bơi khỏi chèo', bs.x, bs.y - 50, '#c8b890', 11);
+      } else if (this.village.res.TRE < 1) {
+        this.particles.spawnFloatingText(`Góp tre dựng cầu khỉ ra bãi bồi cần 1 tre (đã góp ${this.bridgeFund}/6)`, bs.x, bs.y - 50, '#f87171', 11);
+      } else {
+        this.village.res.TRE--;
+        this.bridgeFund++;
+        if (this.bridgeFund >= 6 && this.bridgeSpan) {
+          this.monkeyBridges.push(this.bridgeSpan);
+          this.bridgeBuilt = true;
+          this.sound.playMinePlace();
+          this.ui.showEventBanner('🌉 Dân góp đủ 6 tre — cầu khỉ mới bắc xong ra bãi bồi! Từ nay đi bộ qua rạch, khỏi bơi khỏi chèo.', 5000);
+        } else {
+          this.sound.playPickup();
+          this.particles.spawnFloatingText(`Góp 1 tre dựng cầu khỉ ra bãi bồi (${this.bridgeFund}/6)`, bs.x, bs.y - 50, '#e8d07a', 12);
+        }
+      }
+      return true;
+    }
     const al = this.altar;
     if (al && !this.dayCycle.isNight && Math.hypot(al.x - this.player.x, al.y - this.player.y) < 50) {
       this.makeOffering();
@@ -2533,6 +2559,10 @@ export class Game {
     this.showerT = 0;
     this.altar = null;
     this.temple = null;
+    this.bridgeFund = 0;
+    this.bridgeSite = null;
+    this.bridgeSpan = null;
+    this.bridgeBuilt = false;
     this.calmNight = -1;
     this.offeredNight = -1;
     this.alarmT = 0;
@@ -2869,6 +2899,20 @@ export class Game {
         if (delta.depthAt(tx, ty) > 0 || delta.inHouse(tx, ty, 130) || delta.inHouse(tx, ty + 120, 60) || delta.onPath(tx, ty, 20)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - tx, o.y - ty) < 100)) continue;
         this.temple = { x: tx, y: ty };
+      }
+      for (let k = 0; k < 400 && !this.bridgeSite; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 200 + Math.random() * 500;
+        const bx = delta.village.x + Math.cos(a) * r;
+        const by = delta.village.y + Math.sin(a) * r * 0.8;
+        if (delta.depthAt(bx, by) > 0.02 || delta.inHouse(bx, by, 130) || delta.inHouse(bx, by + 120, 60) || delta.onPath(bx, by, 20)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - bx, o.y - by) < 100)) continue;
+        const span = this.findBridgeSpan(bx, by);
+        if (!span) continue;
+        const len = Math.hypot(span.x1 - span.x0, span.y1 - span.y0);
+        if (len < 60 || len > 380) continue;
+        this.bridgeSite = { x: bx, y: by };
+        this.bridgeSpan = span;
       }
       const taken: ({ x: number; y: number } | null)[] = [this.well, this.altar, this.ongDia, this.militia, this.dinh, this.teller, this.temple, this.rainJar];
       for (let k = 0; k < 300 && !this.hammock; k++) {
@@ -6241,6 +6285,7 @@ ${this.runSummary()}`,
   private renderGroundLayer(ctx: CanvasRenderingContext2D) {
     this.renderMonkeyBridges(ctx);
     if (this.riverNet && this.camera.isVisible(this.riverNet.x, this.riverNet.y, 80)) TR.drawRiverNet(ctx, this.riverNet.x, this.riverNet.y);
+    if (this.bridgeSite && !this.bridgeBuilt && this.camera.isVisible(this.bridgeSite.x, this.bridgeSite.y, 80)) VP.drawMarkStake(ctx, this.bridgeSite.x, this.bridgeSite.y, this.bridgeFund, this.runClock);
     const dw0 = this.terrain.delta;
     if (dw0) {
       for (const h of dw0.houses) {
@@ -12125,6 +12170,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.hasSkiff && this.raftT <= 0 && this.nearBanana()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'KẾT BÈ CHUỐI (1 tre)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.bridgeSite && !this.bridgeBuilt && !this.dayCycle.isNight && Math.hypot(this.bridgeSite.x - this.player.x, this.bridgeSite.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.bridgeSite.x, this.bridgeSite.y - 70);
+        this.promptScreen = { label: `GÓP TRE DỰNG CẦU KHỈ RA BÃI BỒI (1 tre, đã góp ${this.bridgeFund}/6)`, x: s.x, y: s.y };
       } else if (!promptPoi && this.temple && !this.dayCycle.isNight && Math.hypot(this.temple.x - this.player.x, this.temple.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.temple.x, this.temple.y - 70);
         this.promptScreen = { label: this.calmNight === this.nightNumber + 1 ? 'ĐÃ CÚNG MẸ NƯỚC ĐEN' : `CÚNG MẸ NƯỚC ĐEN — XIN NƯỚC LẶNG (3 CÔNG ĐỨC, ĐANG CÓ ${this.deeds})`, x: s.x, y: s.y };
