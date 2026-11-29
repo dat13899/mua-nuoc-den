@@ -839,6 +839,8 @@ export class Game {
   /** Vòng 34 — chuồn chuồn buổi sáng: sáng nắng ráo chuồn chuồn bay quanh bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $4/con cho trẻ con */
   private dragonflies: { x: number; y: number; t: number }[] = [];
   private dragonflyT = 0;
+  /** Vòng 34 — cải thiện B: Mực sủa báo chuồn chuồn bay về bãi cỏ lần đầu trong ngày (1 lần/ngày) */
+  private dragonflyBarkDay = -1;
   /** Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày (1 lần/ngày) */
   private cicadaBarkDay = -1;
   private cricketFightDay = -1;
@@ -6639,6 +6641,7 @@ export class Game {
     this.cicadaT = 0;
     this.dragonflies = [];
     this.dragonflyT = 0;
+    this.dragonflyBarkDay = -1;
     this.cicadaBarkDay = -1;
     this.cricketBarkDay = -1;
     this.cricketFightDay = -1;
@@ -15021,6 +15024,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const y = d.village.y + Math.sin(a) * rr * 0.7;
           if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
           this.dragonflies.push({ x, y, t: 45 });
+          // Vòng 34 — cải thiện B: Mực sủa báo chuồn chuồn bay về bãi cỏ lần đầu trong ngày + banner nhắc đi bắt (như báo dế/ve sầu)
+          if (this.dragonflies.length === 1 && this.dragonflyBarkDay !== this.nightNumber) {
+            this.dragonflyBarkDay = this.nightNumber;
+            this.dog.barked = 'Gâu gâu! Chuồn chuồn ớt bay về bãi cỏ rồi — đi ngang chạm là bắt được, bán cho trẻ con $4 một con!';
+            this.ui.showEventBanner('🪰 Chuồn chuồn bay về bãi cỏ buổi sáng! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $4/con.', 5000);
+          }
           break;
         }
       }
