@@ -1362,6 +1362,11 @@ export class Game {
       const fairDay = (this.nightNumber + 1) % 2 === 0;
       this.morningFairDay = fairDay ? this.nightNumber + 1 : -1;
       this.market = gatherMarket(delta.village, (x, y) => delta.depthAt(x, y) > 0.08, delta.worldW, delta.worldH, fairDay);
+      // Khúc sông hẹp không đủ chỗ neo 8 ghe phiên sáng thì vẫn họp chợ thường 6 ghe, đừng để mất hẳn buổi chợ
+      if (!this.market.length && fairDay) {
+        this.morningFairDay = -1;
+        this.market = gatherMarket(delta.village, (x, y) => delta.depthAt(x, y) > 0.08, delta.worldW, delta.worldH, false);
+      }
       if (this.market.length)
         this.ui.showEventBanner(
           fairDay
