@@ -2262,7 +2262,14 @@ export class Game {
         this.taoDoneDay = this.nightNumber;
         this.taoBlessNight = this.nightNumber;
         this.giveCharm('Ông Táo phù hộ');
-        this.particles.spawnFloatingText('Thả cá chép tiễn Ông Táo về trời — ông tâu việc tốt, được 1 bùa hộ mệnh, đêm nay bớt sợ', lp.x, lp.y - 50, '#ffd27a', 12);
+        let taoMsg = 'Thả cá chép tiễn Ông Táo về trời — ông tâu việc tốt, được 1 bùa hộ mệnh, đêm nay bớt sợ';
+        if (this.carpCount > 0) {
+          this.carpCount = 0;
+          this.carpDay = -1;
+          this.deeds++;
+          taoMsg += ' · 2 cá chép trong ao sen cũng theo về sông (+1 công đức)';
+        }
+        this.particles.spawnFloatingText(taoMsg, lp.x, lp.y - 50, '#ffd27a', 12);
         return true;
       }
       const ready = lp.plantedDay >= 0 && this.nightNumber > lp.plantedDay + 1;
@@ -13816,7 +13823,7 @@ ${this.runSummary()}`,
         const s = this.camera.worldToScreen(this.lotusPond.x, this.lotusPond.y - 70);
         const ready = this.lotusPond.plantedDay >= 0 && this.nightNumber > this.lotusPond.plantedDay + 1;
         const carpGrown = this.carpCount > 0 && this.nightNumber > this.carpDay + 2;
-        this.promptScreen = { label: this.taoDay() && this.taoDoneDay !== this.nightNumber ? (this.pantry.CA >= 1 ? 'THẢ CÁ CHÉP TIỄN ÔNG TÁO (1 cá — được 1 bùa hộ mệnh, đêm nay bớt sợ)' : 'CÚNG ÔNG TÁO CẦN 1 CÁ CHÉP (bếp đang hết cá)') : carpGrown ? 'BÁN CÁ CHÉP $60 (2 con lớn — hoặc ra sông thả phóng sinh lấy công đức)' : ready ? 'HÁI GƯƠNG SEN (được 2 gương)' : this.lotusPond.plantedDay < 0 && this.lotusPods > 0 ? `BÁN GƯƠNG SEN $15 (còn ${this.lotusPods} gương, nấu chè sen ở bếp lửa)` : this.lotusPond.plantedDay < 0 ? 'GIEO HẠT SEN (1 rau làm giống)' : this.carpCount === 0 ? 'THẢ 2 CÁ CHÉP $20 (nuôi trong ao sen, 3 đêm nữa lớn)' : 'CÁ CHÉP ĐANG LỚN (' + (this.carpDay + 3 - this.nightNumber) + ' đêm nữa)', x: s.x, y: s.y };
+        this.promptScreen = { label: this.taoDay() && this.taoDoneDay !== this.nightNumber ? (this.pantry.CA >= 1 ? 'THẢ CÁ CHÉP TIỄN ÔNG TÁO (1 cá — được 1 bùa hộ mệnh, đêm nay bớt sợ' + (this.carpCount > 0 ? ' · thả luôn cá trong ao +1 công đức' : '') + ')' : 'CÚNG ÔNG TÁO CẦN 1 CÁ CHÉP (bếp đang hết cá)') : carpGrown ? 'BÁN CÁ CHÉP $60 (2 con lớn — hoặc ra sông thả phóng sinh lấy công đức)' : ready ? 'HÁI GƯƠNG SEN (được 2 gương)' : this.lotusPond.plantedDay < 0 && this.lotusPods > 0 ? `BÁN GƯƠNG SEN $15 (còn ${this.lotusPods} gương, nấu chè sen ở bếp lửa)` : this.lotusPond.plantedDay < 0 ? 'GIEO HẠT SEN (1 rau làm giống)' : this.carpCount === 0 ? 'THẢ 2 CÁ CHÉP $20 (nuôi trong ao sen, 3 đêm nữa lớn)' : 'CÁ CHÉP ĐANG LỚN (' + (this.carpDay + 3 - this.nightNumber) + ' đêm nữa)', x: s.x, y: s.y };
       } else if (!promptPoi && this.hatWeave && !this.dayCycle.isNight && Math.hypot(this.hatWeave.x - this.player.x, this.hatWeave.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.hatWeave.x, this.hatWeave.y - 70);
         this.promptScreen = { label: !this.wearingHat ? 'ĐAN NÓN LÁ (1 tre, đang có ' + this.village.res.TRE + ' tre, đội lên đỡ nắng trưa)' : this.baskets < 3 ? 'ĐAN GIỎ TRE (1 tre, đang có ' + this.baskets + '/3 giỏ — bán chợ $12/giỏ)' : 'ĐAN NÓN LÁ (1 tre, đang có ' + this.village.res.TRE + ' tre → bán $8)', x: s.x, y: s.y };
