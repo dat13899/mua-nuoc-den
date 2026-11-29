@@ -534,6 +534,8 @@ export class Game {
   /** Tủ thuốc làng cạnh giếng: 1 rau + 1 cá chế thuốc, chữa cửa nhà và dân quân, dân gác mạnh hơn đêm đó */
   private medBoostNight = -1;
   private medUsedDay = -1;
+  /** Vong 5 — den long ma: cua nha duoc treo den thi dem do Nguoi Chim ne cua do */
+  private ghostLanternDoors: number[] = [];
   /** Gian bếp: what you have brought home to cook */
   private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
   /** Rau muống patches in the shallows: pick a bunch once a day each */
@@ -802,7 +804,7 @@ export class Game {
 
   private rebuildLightPoints() {
     this.lanternLights = this.terrain.delta
-      ? [...this.terrain.delta.builtLanterns.map((p) => ({ x: p.x + 22, y: p.y - 62 })), ...this.village.lampLights(), ...this.fireflyLights, ...this.drifts.filter((d) => d.kind === 'LANTERN').map((d) => ({ x: d.x, y: d.y - 16 })), ...this.torches.filter((t) => t.landed).map((t) => ({ x: t.x, y: t.y - 14 }))]
+      ? [...this.terrain.delta.builtLanterns.map((p) => ({ x: p.x + 22, y: p.y - 62 })), ...this.village.lampLights(), ...this.fireflyLights, ...this.drifts.filter((d) => d.kind === 'LANTERN').map((d) => ({ x: d.x, y: d.y - 16 })), ...this.torches.filter((t) => t.landed).map((t) => ({ x: t.x, y: t.y - 14 })), ...this.ghostLanternDoors.map((i) => ({ x: this.doors[i].x, y: this.doors[i].y - 40 }))]
       : [];
     this.lightPoints = [...this.parallax.campfires, ...this.lanternLights];
     this.windowLights = this.terrain.delta
@@ -1375,6 +1377,7 @@ export class Game {
       this.maLai = [];
       this.maTroi = [];
       this.guideTroi = null;
+      this.ghostLanternDoors = [];
       if (this.lostKid) this.lostKid = null;
       if (this.wanderer) this.wanderer = null;
       if (this.hoMay && !this.hoMay.dead) this.hoMay = null;
@@ -2307,6 +2310,7 @@ export class Game {
     this.nightSpot = false;
     this.medBoostNight = -1;
     this.medUsedDay = -1;
+    this.ghostLanternDoors = [];
     this.promptCycle = 0;
     this.promptNearbyCount = 0;
     this.marks = [];
@@ -4755,6 +4759,19 @@ ${this.runSummary()}`,
       this.particles.spawnFloatingText(`Chèn cửa bằng cây tre · cửa chịu được ${Math.round(door.hp)} giây`, door.x, door.y - 60, '#f0e0b0', 11);
       return true;
     }
+    if (door && !this.dayCycle.isNight && !this.ghostLanternDoors.includes(di)) {
+      // Den long ma o cho dem: treo truoc cua nha, mot dem duoi Nguoi Chim khoi cua do
+      if (this.village.res.DAU < 1) {
+        this.particles.spawnFloatingText('Treo den long ma can 1 dau', p.x, p.y - 40, '#f87171', 12);
+        return true;
+      }
+      this.village.res.DAU--;
+      this.ghostLanternDoors.push(di);
+      this.rebuildLightPoints();
+      this.sound.playPickup();
+      this.particles.spawnFloatingText('Treo den long ma truoc cua · dem nay Nguoi Chim ne cua nay', door.x, door.y - 60, '#ffb84d', 12);
+      return true;
+    }
     if (door && !this.dayCycle.isNight && !this.floodedHouses.has(di) && !this.dikes.has(di)) {
       // Đê bao chống lũ: đắp đất quanh nhà thấp, đêm lũ tới thì đê vỡ thay cho nhà ngập
       const broken = this.dikeBroken.has(di);
@@ -6165,6 +6182,7 @@ ${this.runSummary()}`,
     this.doors.forEach((door, i) => {
       const inside = this.people.filter((v) => v.house === i && v.state === 'HOME');
       if (!inside.length) return;
+      if (this.ghostLanternDoors.includes(i)) return;
       let banging = false;
       for (const z of this.zombieGrid.queryInto(door.x, door.y, 34, this.scratchTrap)) if (!z.isDead && z.emergeTimer <= 0 && z.type !== ZombieType.BOSS) banging = true;
       if (!banging) return;
@@ -11739,6 +11757,10 @@ ${this.runSummary()}`,
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
         this.promptScreen = { label: 'CHÈN CỬA (1 tre)', x: sc.x, y: sc.y };
+      } else if (!this.dayCycle.isNight && this.nearDoor() && !this.ghostLanternDoors.includes(this.doors.indexOf(this.nearDoor()!))) {
+        const dr = this.nearDoor()!;
+        const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
+        this.promptScreen = { label: this.village.res.DAU < 1 ? 'TREO DEN LONG MA (can 1 dau)' : 'TREO DEN LONG MA (1 dau)', x: sc.x, y: sc.y };
       } else if (!this.dayCycle.isNight && this.nearDoor() && !this.floodedHouses.has(this.doors.indexOf(this.nearDoor()!)) && !this.dikes.has(this.doors.indexOf(this.nearDoor()!))) {
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
@@ -12754,6 +12776,25 @@ ${this.runSummary()}`,
         ctx.fillRect(X - 14, Y - 18, 28, 32);
         ctx.globalAlpha = 1;
         TR.drawFlyingSkyLantern(ctx, X, Y, a);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.ghostLanternDoors.length) {
+      this.camera.applyTransform(ctx);
+      for (const di of this.ghostLanternDoors) {
+        const dr = this.doors[di];
+        if (!dr || !this.camera.isVisible(dr.x, dr.y - 44, 30)) continue;
+        const X = Math.round(dr.x / 2) * 2;
+        const Y = Math.round((dr.y - 44) / 2) * 2;
+        const flick = Math.floor(this.runClock * 6) % 2;
+        ctx.fillStyle = 'rgba(255, 176, 72, 0.25)';
+        ctx.fillRect(X - 8, Y - 8, 16, 16);
+        ctx.fillStyle = '#ffb848';
+        ctx.fillRect(X - 4, Y - 6, 8, 10);
+        ctx.fillStyle = '#ffe8b0';
+        ctx.fillRect(X - 2, Y - 4, 4, 6);
+        ctx.fillStyle = flick ? '#ffd27a' : '#ffb04a';
+        ctx.fillRect(X - 1, Y - 2, 2, 2);
       }
       this.camera.restoreTransform(ctx);
     }
