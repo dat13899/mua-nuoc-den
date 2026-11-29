@@ -11865,7 +11865,7 @@ ${this.runSummary()}`,
       } else if (this.nearDoor() && this.nearDoor()!.hp < 20) {
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
-        this.promptScreen = { label: 'CHÈN CỬA (1 tre)', x: sc.x, y: sc.y };
+        this.promptScreen = { label: 'CHÈN CỬA (1 tre, cửa còn ' + Math.floor(dr.hp) + '/20)', x: sc.x, y: sc.y };
       } else if (!this.dayCycle.isNight && this.nearDoor() && !this.ghostLanternDoors.includes(this.doors.indexOf(this.nearDoor()!))) {
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
