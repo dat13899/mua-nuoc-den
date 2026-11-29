@@ -79,6 +79,7 @@ import * as PO from './poi_sprites';
 import * as PS from './plant_sprites';
 import * as SP from './spirit_sprites';
 import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
+import { drawBlackBoatSprite } from './boat_sprites';
 import { Wildlife } from './wildlife';
 import { placeNests, renderNest, type Nest } from './nests';
 
@@ -7824,27 +7825,8 @@ ${this.runSummary()}`,
   private drawBlackBoat(ctx: CanvasRenderingContext2D, x: number, y: number, time: number) {
     const X = Math.round(x / 2) * 2;
     const Y = Math.round(y / 2) * 2 + Math.round(Math.sin(time * 1.4) * 2);
-    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
-      ctx.fillStyle = c;
-      ctx.fillRect(X + rx, Y + ry, w, h);
-    };
-    r('#0a0806', -46, -12, 92, 14);
-    r('#1e1814', -42, -10, 84, 8);
-    r('#0a0806', -50, -18, 10, 8);
-    r('#0a0806', 40, -18, 10, 8);
-    // a low awning of dark cloth and the hooded seller
-    r('#2a1a2e', -26, -40, 52, 26);
-    r('#3a2440', -26, -40, 52, 4);
-    r('#120a10', -4, -30, 12, 18);
-    r('#2a1a2e', -6, -36, 16, 8);
-    r('#c8a878', 0, -30, 4, 2);
-    // goods crates and a red lantern
-    r('#5a3a1e', 16, -20, 14, 10);
-    r('#6a4a24', -34, -20, 12, 10);
-    const sw = Math.round(Math.sin(time * 2) * 2);
-    r('#3a2410', 30 + sw, -56, 2, 14);
-    r('#c8281e', 27 + sw, -44, 8, 10);
-    r('#ffd070', 29 + sw, -42, 4, 6);
+    const sw = Math.round(Math.sin(time * 2) * 2) > 0 ? 1 : 0;
+    drawBlackBoatSprite(ctx, X, Y, sw);
   }
 
   private updateMilitia(dt: number) {

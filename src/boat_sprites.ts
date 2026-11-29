@@ -1,0 +1,167 @@
+// Boats of the delta as baked pixel sprites (sprite_kit): the ghost junk, the floating
+// market's ghe bầu, the rowing xuồng and the black-market boat. Each is drawn facing
+// right and mirrored with blit(); bob, wake, smoke and lantern glow stay live.
+
+import { bake, blit } from './sprite_kit';
+
+type Ctx = CanvasRenderingContext2D;
+
+// ------------------------------------------------------------------ ghost junk
+
+export function drawGhostBoatSprite(ctx: Ctx, x: number, y: number, face: number, hurt: boolean, bob: number, sway: number) {
+  const hull = hurt ? '#e8fff0' : '#2a3430';
+  const dark = hurt ? '#e8fff0' : '#0e1410';
+  const b = bake(`boat|ghost|${hurt ? 1 : 0}|${bob + 1}|${sway}`, 84, 62, 42, 56, (p) => {
+    // hull: a junk with a raised stern, rotten planks, a dark waterline
+    p.rect(7, 46, 70, 11, dark);
+    p.rect(9, 47, 66, 7, hull);
+    for (let k = 0; k < 7; k++) p.rect(11 + k * 10, 47, 1, 7, '#1a2420');
+    p.rect(9, 47, 66, 1, '#3a4a42');
+    p.rect(4, 39, 11, 8, dark);
+    p.rect(5, 40, 9, 6, hull);
+    p.rect(72, 43, 8, 4, dark);
+    // a painted eye on the prow (mắt ghe), faded
+    p.rect(69, 49, 4, 3, '#c8d0c0');
+    p.px(71, 50, dark);
+    // masts with ragged batten sails
+    for (const [mx, h] of [[32, 45], [54, 35]] as const) {
+      p.rect(mx - 1, 46 - h, 2, h, '#1a1410');
+      for (let k = 0; k < 6; k++) {
+        const w = 17 - (k % 2) * 3;
+        const tear = ((k * 7 + mx) % 3 === 0 ? 4 : 0);
+        p.rect(mx - Math.floor(w / 2) + 1, 48 - h / 2 + k * 6, w - tear, 5, '#4a5a52');
+        p.rect(mx - Math.floor(w / 2) + 1, 48 - h / 2 + k * 6, w - tear, 1, '#6a7a70');
+      }
+    }
+    // shapes of the drowned crowding the deck
+    for (let k = 0; k < 5; k++) {
+      const dx = 18 + k * 10 + sway;
+      p.rect(dx, 39, 4, 8, '#1a2a22');
+      p.rect(dx + 1, 36, 3, 3, '#2a3a30');
+      p.fx(dx + 2, 37, 1, 1, '#a8f0b0');
+    }
+  });
+  blit(ctx, b, x, y + bob * 2, face < 0);
+}
+
+// ------------------------------------------------------------------ floating market ghe bầu
+
+export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR';
+
+export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: MarketKind, sold: boolean, sway: number) {
+  const b = bake(`boat|market|${kind}|${sold ? 1 : 0}|${sway}`, 48, 42, 24, 37, (p) => {
+    // hull: dark tarred wood, a lighter gunwale, painted eyes at the bow
+    p.box(3, 33, 42, 7, '#4a3018');
+    p.rect(3, 33, 42, 1, '#7a5230');
+    p.rect(42, 30, 5, 3, '#140e08');
+    p.rect(41, 34, 2, 1, '#c8c0a8');
+    p.rect(41, 35, 2, 1, '#c83a2a');
+    // mui: an arched woven roof over the back half
+    p.rect(6, 24, 20, 9, '#1a120a');
+    p.rect(7, 24, 18, 2, '#a8884a');
+    for (let xx = 8; xx < 26; xx += 3) p.rect(xx, 26, 1, 6, '#6a4e28');
+    // a potted plant on the deck
+    p.rect(31, 27, 3, 3, '#7a3a1e');
+    p.rect(30, 25, 5, 3, '#3e7a2e');
+    p.rect(31, 24, 2, 1, '#6aaa3e');
+    // cây bẹo: a tall pole at the bow with the sample hung from the top
+    p.rect(35, 0, 3, 33, '#1a120a');
+    p.rect(36, 0, 1, 33, '#6a4a24');
+    for (let yy = 3; yy < 33; yy += 6) p.rect(35, yy, 3, 1, '#3a2410');
+    const sx = 36 + sway;
+    p.rect(sx, 2, 1, 3, '#e8d8a0');
+    switch (kind) {
+      case 'FOOD':
+        p.rect(sx - 2, 6, 5, 4, '#3a6a22');
+        p.rect(sx - 1, 6, 2, 2, '#6aaa3e');
+        p.rect(sx + 1, 9, 3, 3, '#e8a040');
+        break;
+      case 'TRE':
+        for (let i = 0; i < 4; i++) p.rect(sx - 2 + i, 6, 1, 8, i % 2 ? '#8ab84a' : '#6a9a32');
+        p.rect(sx - 2, 9, 4, 1, '#5a3a1e');
+        break;
+      case 'DAU':
+        p.rect(sx - 2, 6, 4, 5, '#1a2438');
+        p.rect(sx - 2, 6, 4, 1, '#3e5a86');
+        p.rect(sx - 1, 8, 2, 1, '#c84a2a');
+        break;
+      case 'SAT':
+        p.rect(sx - 2, 6, 5, 2, '#5a5a62');
+        p.rect(sx - 1, 8, 3, 2, '#8a5a3a');
+        p.px(sx - 2, 6, '#b8bcc0');
+        break;
+      case 'CHARM':
+        p.rect(sx - 1, 6, 3, 3, '#c8a040');
+        p.rect(sx, 9, 1, 3, '#d83a2a');
+        p.fx(sx, 7, 1, 1, '#fff0a0');
+        break;
+      case 'GEAR':
+        p.rect(sx - 1, 6, 2, 7, '#6a8a32');
+        p.rect(sx - 1, 9, 2, 1, '#c8c060');
+        p.rect(sx + 1, 7, 1, 5, '#a8acb4');
+        break;
+    }
+    if (sold) p.rect(sx - 3, 4, 6, 10, '#1a120a'); // sold out: the sample comes down
+    // the trader in a nón lá under the mui
+    p.rect(14, 25, 4, 8, '#14100c');
+    p.rect(15, 27, 2, 5, '#8a4a6a');
+    p.rect(15, 25, 2, 2, '#d8a878');
+    p.rect(13, 24, 6, 1, '#e2cf96');
+  });
+  blit(ctx, b, x, y);
+}
+
+// ------------------------------------------------------------------ rowing xuồng ba lá
+
+export function drawRowBoatSprite(ctx: Ctx, x: number, y: number, face: number, vendor: boolean, sweep: number) {
+  const b = bake(`boat|xuong|${vendor ? 1 : 0}|${sweep + 1}`, 36, 20, 18, 16, (p) => {
+    // long narrow hull with raised ends, painted eye at the bow
+    p.box(3, 14, 30, 4, '#5a3a1e');
+    p.rect(3, 14, 30, 1, '#7a5230');
+    p.rect(31, 12, 3, 2, '#1a120a');
+    p.rect(2, 12, 3, 2, '#1a120a');
+    p.rect(28, 15, 2, 1, '#c83a2a');
+    if (vendor) {
+      // goods under a little awning on a pole: baskets of fruit and a smoking pot
+      p.rect(15, 4, 1, 11, '#8a6a34');
+      p.rect(11, 2, 10, 2, '#c8b07a');
+      p.rect(12, 13, 5, 3, '#5a3a1e');
+      p.px(13, 12, '#e8a040');
+      p.px(15, 12, '#d83a2a');
+      p.rect(18, 13, 4, 3, '#3a3a3a');
+    }
+    // rower standing at the stern, the oar sweeping
+    p.rect(7, 5, 5, 11, '#14100c');
+    p.rect(8, 6, 3, 6, vendor ? '#8a4a6a' : '#3a5a8a');
+    p.rect(8, 3, 3, 3, '#d8a878');
+    p.rect(5, 2, 7, 1, '#a88a52');
+    p.rect(8, 12, 3, 4, '#2a2420');
+    p.line(6 + sweep, 8, 2 + sweep, 16, '#8a6a34');
+    p.rect(1 + sweep, 15, 3, 3, '#6a4a24');
+  });
+  blit(ctx, b, x, y, face < 0);
+}
+
+// ------------------------------------------------------------------ black-market boat
+
+export function drawBlackBoatSprite(ctx: Ctx, x: number, y: number, sway: number) {
+  const b = bake(`boat|black|${sway}`, 52, 32, 26, 26, (p) => {
+    // a dark hull with raised ends
+    p.box(3, 20, 46, 7, '#1e1814');
+    p.rect(1, 17, 5, 4, '#0a0806');
+    p.rect(46, 17, 5, 4, '#0a0806');
+    // a low awning of dark cloth and the hooded seller
+    p.box(13, 6, 26, 13, '#2a1a2e');
+    p.rect(13, 6, 26, 2, '#3a2440');
+    p.rect(24, 11, 6, 9, '#120a10');
+    p.rect(23, 8, 8, 4, '#2a1a2e');
+    p.fx(26, 11, 2, 1, '#c8a878');
+    // goods crates and a red lantern
+    p.box(34, 16, 7, 5, '#5a3a1e');
+    p.box(9, 16, 6, 5, '#6a4a24');
+    p.rect(43 + sway, 0, 1, 7, '#3a2410');
+    p.rect(41 + sway, 4, 4, 5, '#c8281e');
+    p.fx(42 + sway, 5, 2, 3, '#ffd070');
+  });
+  blit(ctx, b, x, y);
+}
