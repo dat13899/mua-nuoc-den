@@ -167,14 +167,32 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 - D. Vua hội ma trốn lúc bình minh thì báo (`9021dc5`): đêm hội qua mà chưa hạ vua thì lúc 0.7 báo "vua trốn mất, mất phần thưởng gấp 5" thay vì im lặng.
 - E. Bắn viên đạn bạc cuối thì báo (`01ff07b`): hết đạn bạc thì hiện chữ "Hết đạn bạc rồi, về lò rèn đúc thêm" ngay lúc bắn viên cuối.
 
-## Ý tưởng chưa làm — vòng 5 (chỉ đề xuất, chưa làm)
+## Vòng ý tưởng 5 — đã làm xong ngày 29/11/2026 (mỗi ý một commit + push riêng, build + check pass)
 
-Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 4:
+Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `bdb3f5c`):
 
-1. Đèn lồng ma ở chợ đêm: chợ đêm bán đèn lồng treo trước cửa nhà, một đêm đuổi Người Chìm khỏi cửa nhà đó, sáng ra đèn tắt.
-2. Đêm trăng máu có "bóng trăng": đêm TRĂNG MÁU xuất hiện một Người Chìm khổng lồ đi chậm, không giết được, chỉ dụ ra khỏi làng bằng tiếng chuông đình.
-3. Vụ mùa bội thu đêm rằm: ô ruộng đã cày mà gặt đúng đêm trăng rằm thì gấp 3 gạo, gặt trễ thì chỉ gấp đôi như thường.
-4. Mưa lớn có cá lóc nhảy lên bờ: mưa to buổi chiều, cá lóc nhảy lên bờ ruộng, nhặt bán được $10 một con hoặc nướng ăn hồi 15 máu.
-5. Đình làng có "sổ công đức": xem lại việc tốt đã làm trong run (cứu dân, dắt người lạc, đúc đạn bạc...) và đổi công đức lấy bùa ở đình.
+1. Đèn lồng ma ở chợ đêm (`eca8a34`): ban ngày đứng trước cửa nhà, E treo đèn lồng ma tốn 1 dầu — đêm đó Người Chìm né hẳn cửa đó (không đập cửa, không mất máu cửa), đèn còn tính là điểm sáng; sáng ra đèn tự tắt.
+2. Đêm trăng máu có "bóng trăng" (`450c81e`): đêm TRĂNG MÁU có một Người Chìm khổng lồ (TANK scale 2.2) trồi lên ở rìa làng, đạn không xuyên nổi (`untargetable`, `dmgTakenMult = 0`); gõ mõ đình thì nó quay lưng trôi ra khỏi làng, quá 1100 đơn vị thì biến mất; nếu đã gõ mõ rồi thì được gõ thêm lần nữa để dụ nó; sáng ra chưa dụ được thì nó tan theo nắng.
+3. Vụ mùa bội thu đêm rằm (`df66ac6`): đêm rằm qua thì hôm sau gặt gấp 3 cả tiền lẫn gạo (ô chín $90 + 18 lon, ô non $30 + 6 lon), banner đêm rằm và prompt gặt đều báo "BỘI THU ×3".
+4. Mưa lớn có cá lóc nhảy lên bờ (`a7ef77c`): mưa lớn ban ngày (intensity > 0.7) thì cá lóc nhảy lên bờ khô gần người chơi (tối đa 4 con, mỗi đợt cách 45 giây), E nhặt trong vòng 44: máu dưới 70% thì nướng ăn tại chỗ +15 máu, không thì bán $10.
+5. Sổ công đức ở đình (`f0d004c`): ban đêm ở đình, sau khi đã gõ mõ, E mở sổ công đức — xem công đức tích được, đứa nhỏ đã dắt về, người trong xóm còn; đủ 5 công đức thì E lần nữa đổi lấy 1 bùa hộ mệnh.
 
-Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3 và vòng 4.
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Prompt chèn cửa hiện máu cửa còn lại (`eb22c19`): "CHÈN CỬA (1 tre, cửa còn x/20)".
+- B. Cá choáng do mưa sét tồn tại lâu hơn (`da31e42`): cá sét đánh choáng tồn tại 60 giây thay vì 40 giây, bán kính nhặt 34 lên 44.
+- C. Nhật ký đêm ghi thêm dòng công đức (`7fa4f60`): nhật ký bình minh có thêm dòng "Sổ công đức ghi thêm x việc tốt, đủ thì ghé đình đổi bùa" khi deeds > 0.
+- D. Mưa lớn làm đầy giếng và lu nhanh gấp đôi (`6c84d97`): tốc độ đầy giếng và hũ hứng nước mưa từ `dt * intensity / 40` lên `/ 20`.
+- E. Banner đêm trăng máu nhắc đạn bạc (`064a793`): thông báo đêm trăng máu thêm câu "Nhớ đạn bạc: bắn ma thì đau gấp đôi!".
+
+## Ý tưởng chưa làm — vòng 6 (chỉ đề xuất, chưa làm)
+
+Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 5:
+
+1. Chợ nổi buổi sáng: ghe chợ neo ở bến buổi sáng bán cá tươi giá rẻ hơn chợ chiều, hết trưa là ghe đi.
+2. Đêm không trăng có "sao băng ước": sao băng rơi ban đêm, E nhặt mảnh sao đổi lấy đạn hoặc bùa ở lò rèn.
+3. Trâu đẻ nghé: nuôi trâu đủ lâu thì có nghé con, nghé lớn lên cày được thêm ô ruộng mỗi ngày.
+4. Lũ rút để lại "bãi vàng": sau đêm lũ lớn, bãi bồi có đồ chìm quý (vàng, ngọc trai) mà chó Mực đánh hơi được.
+5. Đền thờ Mẹ Nước Đen: cúng ở đền để xin "nước lặng" một đêm — Người Chìm kéo lên ít hơn, mà phải tốn 3 công đức.
+
+Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4 và vòng 5.
