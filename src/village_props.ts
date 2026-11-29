@@ -1103,6 +1103,38 @@ export function drawLocust(ctx: Ctx, x: number, y: number, flap: number) {
   blit(ctx, b, x, y);
 }
 
+// ------------------------------------------------------------------ coconut palm (Vong 18)
+
+/** Cây dừa xiêm cạnh làng: thân cao nghiêng, tàu lá xòe, buồng dừa nâu — hái rồi thì buồng trống */
+export function drawCoconutPalm(ctx: Ctx, x: number, y: number, picked: boolean, time: number) {
+  footShadow(ctx, x, y + 2, 40, 0.28);
+  const sway = Math.floor(time * 0.8) % 2;
+  const palm = bake(`coconutPalm|${picked ? 1 : 0}|${sway}`, 34, 48, 17, 46, (p) => {
+    // leaning trunk with rings
+    for (let k = 0; k < 20; k++) {
+      const yy = 44 - k * 2;
+      const xx = 17 - k * 0.4;
+      p.rect(Math.round(xx) - 1, yy, 3, 2, k % 3 === 0 ? '#6a4a28' : '#7a5a34');
+    }
+    // fronds fanning out from the crown, swaying
+    const frond = (dx: number, dy: number, len: number) => {
+      for (let k = 0; k < len; k++) {
+        p.px(10 + dx * k + (sway ? 1 : 0), 6 + dy * k, k % 2 ? '#3a6a2a' : '#4a7a34');
+        p.px(10 + dx * k + (sway ? 1 : 0), 7 + dy * k, '#2a5220');
+      }
+    };
+    frond(-2, 0, 8); frond(-1, -1, 7); frond(0, -1, 6); frond(1, -1, 7); frond(2, 0, 8);
+    frond(-2, 1, 6); frond(2, 1, 6);
+    // the coconut bunch under the crown
+    if (!picked) {
+      p.ball(8, 8, 2.5, 2.5, '#6a4a28');
+      p.ball(12, 9, 2.5, 2.5, '#7a5a34');
+      p.ball(10, 11, 2, 2, '#5a3a1a');
+    }
+  });
+  blit(ctx, palm, x, y);
+}
+
 // ------------------------------------------------------------------ hen coop (Vong 18)
 
 /** Chuồng gà đẻ trứng: chuồng tre trên cọc, gà mái đậu trên mái, trứng trắng lộ trong ổ rơm */

@@ -371,6 +371,8 @@ export class Game {
   private pigeonCoop: { x: number; y: number; sentDay: number } | null = null;
   /** Vong 18 — chuong ga de trung: cho an 1 rau ban ngay, sang sau ga de 1-2 trung vo bep */
   private henCoop: { x: number; y: number; fedDay: number; eggs: number } | null = null;
+  /** Vong 18 — cay dua xiem: treo 1 lan/ngay hai 2 dua vo kho (dua dung uong, cung mo, nau an) */
+  private coconutPalm: { x: number; y: number; pickedDay: number } | null = null;
   /** Vong 17 — bui duoc chat cui: chat 1 lan/ngay duoc 2 tre, 20% bi gai duoc cao -5 mau */
   private mangrove: { x: number; y: number; day: number } | null = null;
   /** Vong 17 — gian phoi ca kho: bo 2 ca vo phoi, sang sau thu ban $30; dem giong thi ca uon mat */
@@ -2815,6 +2817,19 @@ export class Game {
       }
       return true;
     }
+    // Vong 18 — treo dua xiem: 1 lan/ngay, hai 2 dua vo kho
+    const cp = this.coconutPalm;
+    if (cp && !this.dayCycle.isNight && Math.hypot(cp.x - this.player.x, cp.y - this.player.y) < 60) {
+      if (cp.pickedDay === this.nightNumber) {
+        this.particles.spawnFloatingText('Dừa hái rồi, mai trèo lại', cp.x, cp.y - 60, '#c8b890', 11);
+      } else {
+        cp.pickedDay = this.nightNumber;
+        this.village.res.DUA += 2;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(`Trèo dừa hái 2 trái dừa xiêm vô kho (đang có ${this.village.res.DUA} dừa — uống [X] giải khát, cúng mộ, nấu ăn)`, cp.x, cp.y - 60, '#a8d8a0', 12);
+      }
+      return true;
+    }
     const ws = this.well ? { x: this.well.x - 84, y: this.well.y + 6 } : null;
     if (ws && !this.sharp && !this.dayCycle.isNight && Math.hypot(ws.x - this.player.x, ws.y - this.player.y) < 36) {
       this.sharp = true;
@@ -4210,6 +4225,7 @@ export class Game {
     this.mangrove = null;
     this.pigeonCoop = null;
     this.henCoop = null;
+    this.coconutPalm = null;
     this.swallowNest = null;
     this.hammock = null;
     this.haystacks = [];
@@ -4685,6 +4701,17 @@ export class Game {
         this.henCoop = { x: px, y: py, fedDay: -1, eggs: 0 };
       }
       taken.push(this.henCoop);
+      for (let k = 0; k < 320 && !this.coconutPalm; k++) {
+        const a = k * 2.9 + 4.4;
+        const px = delta.village.x + Math.cos(a) * (170 + k * 2.5);
+        const py = delta.village.y + Math.sin(a) * (120 + k * 1.8);
+        if (delta.depthAt(px, py) > 0 || delta.elevationAt(px, py) < 0.53 || delta.inHouse(px, py, 130) || delta.inHouse(px, py + 120, 60) || delta.onPath(px, py, 30)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - px, o.y - py) < 160)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - px, o.y - py) < 100)) continue;
+        if ([...this.figs, ...this.tombs].some((o) => Math.hypot(o.x - px, o.y - py) < 200)) continue;
+        this.coconutPalm = { x: px, y: py, pickedDay: -1 };
+      }
+      taken.push(this.coconutPalm);
       for (let k = 0; k < 320 && !this.mangrove; k++) {
         const a = k * 2.3 + 1.4;
         const mx = delta.village.x + Math.cos(a) * (150 + k * 2.5);
@@ -14454,6 +14481,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.henCoop && !this.dayCycle.isNight && Math.hypot(this.henCoop.x - this.player.x, this.henCoop.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.henCoop.x, this.henCoop.y - 70);
         this.promptScreen = { label: this.henCoop.eggs > 0 ? `THU TRỨNG GÀ (${this.henCoop.eggs} quả vô bếp)` : this.henCoop.fedDay === this.nightNumber ? 'GÀ ĐÃ ĂN — MAI ĐẺ TRỨNG' : 'CHO GÀ ĂN (1 rau, mai gà đẻ trứng)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.coconutPalm && !this.dayCycle.isNight && Math.hypot(this.coconutPalm.x - this.player.x, this.coconutPalm.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.coconutPalm.x, this.coconutPalm.y - 70);
+        this.promptScreen = { label: this.coconutPalm.pickedDay === this.nightNumber ? 'DỪA HÁI RỒI — MAI TRÈO LẠI' : 'TRÈO DỪA HÁI DỪA (2 trái vô kho)', x: s.x, y: s.y };
       } else if (!promptPoi && this.mangrove && !this.dayCycle.isNight && Math.hypot(this.mangrove.x - this.player.x, this.mangrove.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.mangrove.x, this.mangrove.y - 70);
         this.promptScreen = { label: this.mangrove.day === this.nightNumber ? 'ĐÃ CHẶT CỦI HÔM NAY' : 'CHẶT CỦI ĐƯỚC (2 TRE)', x: s.x, y: s.y };
@@ -15391,6 +15421,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.henCoop && this.camera.isVisible(this.henCoop.x, this.henCoop.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawHenCoop(ctx, this.henCoop.x, this.henCoop.y, this.henCoop.eggs, this.runClock);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.coconutPalm && this.camera.isVisible(this.coconutPalm.x, this.coconutPalm.y, 100)) {
+      this.camera.applyTransform(ctx);
+      VP.drawCoconutPalm(ctx, this.coconutPalm.x, this.coconutPalm.y, this.coconutPalm.pickedDay === this.nightNumber, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.mangrove && this.camera.isVisible(this.mangrove.x, this.mangrove.y, 80)) {
