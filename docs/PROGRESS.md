@@ -604,3 +604,43 @@ Mỗi bước một commit + push riêng, build + check pass. Xuất phát từ 
 Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem dân làng buổi sáng đi làm
 có men theo bờ/cầu không, lúc chạng vạng có về nhà hết không, và làng mỗi seed có
 nằm chỗ khác nhau thật không.
+
+## Pass asset + map sinh động — đã xong ngày 29/11/2026
+
+Rà lại toàn bộ asset cho đẹp + hợp lý + chi tiết hơn, làm map sinh động hơn
+(chim, cá, khói bếp, nước động, sinh hoạt làng). Mỗi bước một commit + push riêng,
+build + check pass. Xuất phát từ HEAD `803b648`, 5 bước code kết thúc ở HEAD `de0f045`.
+
+1. `a81185a` — Trâu + rùa vàng + vịt chi tiết hơn (`critter_sprites.ts`): trâu thêm
+   bùn khô dither trên lưng/bụng, vằn sừng, trong tai, tia sáng trong mắt; rùa vàng
+   thêm đường vảy mai + ánh vàng lấp lánh (fx); vịt thêm vằn lông cánh + lỗ mũi trên
+   mỏ. Giữ nguyên kích thước world và hitbox.
+2. `5b47bd8` — Cá nhảy vẽ lại bằng sprite bake (`drawLeapFish`, thay fillRect live
+   trong `wildlife.ts`); thêm lá trôi theo dòng trên mặt sông sâu (tối đa 8 lá,
+   trôi về hướng đông, lắc nhẹ theo sóng, 25% lá khô nâu).
+3. `b8d760b` — Cửa nhà thêm rèm phai màu kéo lệch một bên (ban đêm tối hơn);
+   chim sẻ đậu trên nóc mái ban ngày (0–2 con cố định theo nhà, nhảy qua nhảy lại).
+4. `77d84f0` — Sinh hoạt làng: bà nấu ăn khuấy nồi gang bên bếp lửa lúc nấu cơm
+   (sáng sớm / chiều tối, hơi bốc theo nhịp khuấy), bà giặt đồ chà bàn giặt bên bờ
+   gần bến (tìm chỗ khô ven bờ từ đầu bến đi về phía làng, bọt xà phòng theo nhịp
+   chà). Hai dáng dân làng mới COOK/WASH trong `drawVillager`, cao 52 world.
+5. `de0f045` — Trẻ chơi đá cầu ở sân làng ban ngày: quả cầu lông vũ bay vòng giữa
+   hai đứa trẻ đang rượt nhau, có bóng trên sân.
+
+Đã kiểm tra trong lúc rà (không cần sửa):
+- Nhà sàn đã rất chi tiết (vách phên/ván/vôi, ngói có vân + rêu, tôn có gân + rỉ,
+  lá có xơ + rêu, cửa sổ có chớp, đèn lồng, bàn thờ Ông Thiên, giàn phơi khô) —
+  chỉ thiếu rèm cửa nên thêm ở bước 3.
+- Đình (6 cấp), sân khấu, cá sấu, ghe các loại, cống, ổ Người Chìm, chuồng vịt,
+  các bẫy đã bake kỹ ở đợt 12–17, không sửa.
+- Dân làng đã có dáng làm việc theo nghề: FARM cấy lúa, FISH cầm cần câu có phao,
+  SQUARE quét sân bằng chổi — chỉ thiếu nấu ăn và giặt đồ nên thêm ở bước 4.
+- Khói bếp + dây phơi quần áo đã có trong `renderVillageLife`; khói bếp không vẽ
+  thêm vì đã đủ (6 cụm khói mỗi nhà lúc nấu cơm).
+- Trâu và rùa vàng đã đúng tỉ lệ sau vòng 2 (`52f89c8`) và đợt 17 (`24a011f`);
+  không còn khung xám ở rùa (đã bỏ fillRect sáng từ vòng 2).
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem trâu/rùa/vịt có đọc rõ
+chi tiết mới không, lá trôi có thấy trên sông không, chim sẻ trên mái có bị chìm
+vào mái lá không, bà nấu ăn / bà giặt đồ có đứng đúng chỗ (không đứng trên nước),
+quả cầu đá có bay đúng giữa hai đứa trẻ không, và FPS ban ngày có giữ ≤ 7 ms/khung.
