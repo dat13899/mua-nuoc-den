@@ -2731,19 +2731,19 @@ export class Game {
       return true;
     }
     // Vong 17 — bui duoc chat cui: chat 1 lan/ngay duoc 2 tre, 20% bi gai duoc cao -5 mau
-    const mg = this.mangrove;
-    if (mg && !this.dayCycle.isNight && Math.hypot(mg.x - this.player.x, mg.y - this.player.y) < 60) {
-      if (mg.day === this.nightNumber) {
-        this.particles.spawnFloatingText('Củi đước đã chặt hôm nay rồi, mai chặt tiếp', mg.x, mg.y - 60, '#c8b890', 11);
+    const mv = this.mangrove;
+    if (mv && !this.dayCycle.isNight && Math.hypot(mv.x - this.player.x, mv.y - this.player.y) < 60) {
+      if (mv.day === this.nightNumber) {
+        this.particles.spawnFloatingText('Củi đước đã chặt hôm nay rồi, mai chặt tiếp', mv.x, mv.y - 60, '#c8b890', 11);
       } else {
-        mg.day = this.nightNumber;
+        mv.day = this.nightNumber;
         this.village.res.TRE += 2;
         this.sound.playPickup();
         if (Math.random() < 0.2) {
           this.player.takeDamage(5);
-          this.particles.spawnFloatingText('Chặt được 2 tre mà gai đước cào rách tay -5 máu', mg.x, mg.y - 60, '#f87171', 11);
+          this.particles.spawnFloatingText('Chặt được 2 tre mà gai đước cào rách tay -5 máu', mv.x, mv.y - 60, '#f87171', 11);
         } else {
-          this.particles.spawnFloatingText('Chặt được 2 tre đước mang về', mg.x, mg.y - 60, '#e8dcc0', 11);
+          this.particles.spawnFloatingText('Chặt được 2 tre đước mang về', mv.x, mv.y - 60, '#e8dcc0', 11);
         }
       }
       return true;
