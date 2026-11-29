@@ -523,6 +523,26 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 
 Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem ghe pháo có neo ở chợ nổi không, chuồng gà/cây dừa có đặt đúng chỗ khô gần làng không, gà có đẻ trứng sau khi cho ăn không, mực có tụ về khi soi đèn ở sông sâu không, cua có bò lên bờ ruộng ban đêm không, chấm vàng Mực có hiện trên bản đồ không, banner hội ma có báo từ sáng hôm trước không, và dấu chân bùn có thấy trên đất khô không.
 
+## Vòng ý tưởng 19 — đã làm xong ngày 30/11/2026 (mỗi ý một commit + push riêng, build + check pass)
+
+Vòng thứ tư của vòng lặp vô hạn user dặn ngày 30/11/2026: mỗi vòng 5 ý tưởng mới + 5 góp ý cải thiện, phạm vi toàn bộ game (logic + đồ họa), tự quyết không cần hỏi, mỗi step commit + push và tóm tắt, xong vòng này lặp vòng mới. Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `8b72dd9`):
+
+1. Múa lân đêm rằm (`b5ba5e2`): đội lân ghé sân đình đêm TRANG_RAM (sprite `drawLionDance` mới trong `village_props.ts`, đầu lân đỏ viền vàng), E mừng $10 → bớt 15 sợ + thẻ bài, đồng hồ hiện "· MÚA LÂN".
+2. Hái bông súng sáng sớm (`99ce3d7`): 4–6 bông súng nở trên mặt nước gần làng sáng sớm (time01 < 0,25), sprite `drawWaterLily` mới trong `plant_sprites.ts`, E hái: đói (bụng < 60) thì ăn +15 bụng, không thì bán $4; nở lại mỗi sáng.
+3. Gánh nước cho nhà ốm (`56a5d17`): ban ngày, có nhà ốm, giếng còn nước (level ≥ 0,25), E ở giếng tốn 1 gàu → 1 nhà ốm khỏi ngay + 1 công đức, 1 lần/ngày.
+4. Ghe ve chai mua sắt vụn (`87a333d`): sáng 70% ghe ve chai neo ở bến (neo gần đầu cầu bến, nước sâu), E bán 1 sắt lấy $18, tối đa 3 sắt/ngày; vẽ bằng `drawRowBoatSprite` (vendor) qua depth queue kind 59, về khi trời tối, spawn lại mỗi bình minh.
+5. Vá xuồng bến đò (`c0e2f96`): Người Chìm níu xuồng trong chuyến đò thì xuồng bị thủng (`ferryDamaged`), sáng sau E ở đầu bến vá 1 tre mới chở đò được, chưa vá thì chuyến đò hôm đó không chạy; prompt bến đò hiện lựa chọn vá.
+
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Mực sủa báo trước khi Người Chìm tới gần làng ban đêm (`2d5f565`): ban đêm, Người Chìm còn sống trong 450 quanh làng thì Mực sủa "Gâu gâu! Có ma mò tới làng!" (tiếng sủa + chữ nổi có sẵn), 25 giây sủa lại một lần, khỏi bị ma mò tới mà không hay.
+- B. Hết đạn hoàn toàn thì báo rõ (`a3a9821`): bóp cò mà băng + kho đều hết đạn và không đang nạp thì chữ nổi "Hết đạn rồi! Về lò rèn đúc thêm, hoặc rút dao rựa (chuột phải)", 8 giây báo lại một lần, khỏi bấm cò vô ích.
+- C. Bản đồ lớn hiện tên khu vực (`c24cfb4`): bản đồ lớn (M) hiện nhãn LÀNG ở làng, BẾN ở đầu cầu bến, ĐÌNH ở đình, ĐỀN ở đền Mẹ Nước Đen, khỏi mò đường.
+- D. Vòng phạm vi khi chọn công trình trong chế độ dựng (`7340d72`): đặt công trình thì vòng đứt nét màu hổ phách hiện tầm tác dụng tại điểm đặt (tháp pháo 430, bù nhìn 300, Hộ Pháp 260, đèn 120), thanh chế tạo cũng hiện "· Tầm N" trong dòng chi tiết.
+- E. Màn kết hiện thêm thống kê ván (`7c2b2ed`): dialog kết ván thêm 2 ô DÂN CÒN LẠI và CÔNG ĐỨC (chỉ ở map sông, map đấu trường ẩn đi), khỏi phải đoán ván vừa rồi giữ làng ra sao.
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem đội lân có ghé sân đình đêm rằm không, bông súng có nở sáng sớm và hái được không, gánh nước giếng có chữa khỏi nhà ốm không, ghe ve chai có neo ở bến và mua sắt không, xuồng thủng có bắt vá tre trước khi chở đò không, Mực có sủa báo ma tới gần làng không, báo hết đạn có hiện khi bóp cò súng rỗng không, nhãn khu vực có hiện trên bản đồ lớn không, vòng phạm vi có hiện khi dựng tháp/bù nhìn không, và màn kết có hiện dân còn lại + công đức không.
+
 ## Buoc x2 (pass do hoa, chen giua huong C va D) — da xong ngay 29/11/2026
 
 Ve lai nguoi choi va cho Muc o do chi tiet x2 that su (mat do diem gap doi, khong phai phong to anh cu), giu dung kich thuoc world va hitbox. Nguoi choi: sheet code-drawn trong `sprite_gen.ts` (khong phai PNG `public/assets/pixel/op_*` — do la sheet arena cu, map song dung `useRiverFolkArt()`) tu 20x26 len 40x52 sheet px, ve 1 world/px thay vi 2 (them mat 2x2 co anh sang, long may, mui, mieng, go ma, co tim, cuc, tui co nap, mieng va, that lung nut hong, khan ran caro 2 hang, non la 5 lop nan + day deo cam, kinh bao ho, hat cuom khan xep, ngon tay, dep co quai + ngon chan); `FOLK_FRAME` 40x52 (tay 11/26, co 18), `player.ts` doi scale ve theo tints de giu tay/sung/bong dung vi tri cu. Cho Muc: than bake tu 20x7/14x11/17x12 len 40x14/28x22/34x24 Pix (giu 40x14 nam, 28x22 ngoi, 34x24 dung world) qua `blit` them tham so scale=1, them long dither, ngon chan, chom duoi, vet long sang; dau ve live them anh mat, mui bong, ria mep, trong tai, vong co do co chuong. Build + check pass, 1 commit + push len master.
