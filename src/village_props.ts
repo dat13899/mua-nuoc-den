@@ -1470,6 +1470,36 @@ export function drawLionDance(ctx: Ctx, x: number, y: number, time: number) {
 // Coc de canh dinh: coc go dong dat, tre xep chong len theo tien do, xong thi cam co do
 // ------------------------------------------------------------------ chess board (ban co tuong, vong 22)
 // Ban co tuong dat truoc dinh buoi chieu: o vang, quan do/xanh
+export function drawCockRing(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 64, 0.26);
+  const peck = Math.floor(time * 2) % 2;
+  const b = bake(`cockring|${peck}|${played ? 1 : 0}`, 36, 24, 18, 23, (p) => {
+    // chalk ring on the yard dust with a fighting rooster strutting inside
+    p.ellipse(18, 19, 16, 4, '#d8c8a0');
+    p.ellipse(18, 19, 14, 3, '#c8b890');
+    p.dither(4, 17, 28, 3, '#a89878', 2);
+    // rooster: russet body, dark tail, red comb, pecking beak
+    p.ball(18, 12, 5, 4, '#a84a20');
+    p.ball(18, 10, 4, 3, '#c86a30');
+    p.line(13, 12, 8, 6, '#2a2a3a', 2);
+    p.line(14, 13, 10, 8, '#3a3a4a', 1);
+    p.ball(23, 8 + peck, 2, 2, '#c8402a');
+    p.px(22, 6 + peck, '#e83828');
+    p.px(24, 6 + peck, '#e83828');
+    p.px(25, 8 + peck, '#e8a020');
+    p.fx(24, 8 + peck, 1, 1, '#141008');
+    p.line(16, 16, 16, 19, '#e8a020', 1);
+    p.line(20, 16, 20, 19, '#e8a020', 1);
+    if (played) {
+      // feathers scattered from the afternoon bout
+      p.px(8, 18, '#c86a30');
+      p.px(28, 17, '#a84a20');
+      p.px(12, 20, '#e8d0a0');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawChessBoard(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 30);
   const b = bake('chess', 22, 20, 11, 19, (p) => {
