@@ -493,6 +493,8 @@ export class Game {
   /** Đêm hội thả đèn trời đêm rằm: đốt ở sân đình, 1 dầu + 1 tre mỗi đèn, tối đa 3 đèn, xua ma lai và hết sợ đêm đó */
   private fullMoonLanterns = 0;
   private fullMoonDay = -1;
+  /** Điểm câu cá đêm ở bến: câu ở đầu bến ban đêm thì cá hiếm hơn, thỉnh thoảng dính đồ lạ */
+  private nightSpot = false;
   /** Gian bếp: what you have brought home to cook */
   private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
   /** Rau muống patches in the shallows: pick a bunch once a day each */
@@ -1999,6 +2001,7 @@ export class Game {
     this.forgeMade = 0;
     this.fullMoonLanterns = 0;
     this.fullMoonDay = -1;
+    this.nightSpot = false;
     this.marks = [];
     this.rainbowFoot = null;
     this.hail = false;
@@ -4175,6 +4178,24 @@ ${this.runSummary()}`,
     }
     const r = Math.random();
     this.sound.playPickup();
+    if (this.nightSpot && this.dayCycle.isNight) {
+      // Điểm câu đêm ở bến: cá hiếm đáng tiền hơn, thỉnh thoảng dính đồ lạ
+      this.nightSpot = false;
+      if (r < 0.15) this.giveCharm('Câu đêm ở bến dính một thứ lạ');
+      else if (r < 0.3) {
+        for (const w of this.player.weapons) w.addReserveAmmo(Math.max(4, Math.round(w.config.magazineSize / 2)));
+        this.particles.spawnFloatingText('Câu dính hộp đạn cũ còn nguyên! Mỗi súng thêm nửa băng', f.x, f.y - 30, '#f0d890', 13);
+      } else if (r < 0.8) {
+        this.player.cash += 80;
+        this.particles.spawnFloatingText('Cá tra dầu đêm! Bán được $80', f.x, f.y - 30, '#c8a0f0', 13);
+      } else {
+        const z = new Zombie(this.spawner.nextZombieId++, f.x, f.y, ZombieType.WALKER, 1);
+        z.emergeTimer = 1.2;
+        this.zombies.push(z);
+        this.particles.spawnFloatingText('Có bàn tay níu dây câu!', f.x, f.y - 30, '#ff8a7a', 14);
+      }
+      return;
+    }
     if (this.dayCycle.isNight) {
       // Night fishing: mutated catch worth far more, but sometimes something else bites back
       if (r < 0.1) this.giveCharm('Đêm câu dính một thứ lạ');
@@ -4266,6 +4287,7 @@ ${this.runSummary()}`,
     if (!f) return;
     if (moving || this.player.isDead) {
       this.fishing = null;
+      this.nightSpot = false;
       return;
     }
     f.t += dt;
@@ -4577,6 +4599,7 @@ ${this.runSummary()}`,
     const spot = this.castSpot();
     if (spot) {
       this.fishing = { x: Math.round(spot.x / 2) * 2, y: Math.round(spot.y / 2) * 2, t: 0, biteAt: 2 + Math.random() * 4, bite: false };
+      this.nightSpot = this.dayCycle.isNight && this.atPierEnd();
       this.sound.playReload();
       return true;
     }
@@ -11161,7 +11184,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: this.fishing.bite ? 'GIẬT CẦN!' : 'THU CẦN', x: s.x, y: s.y };
       } else if (cast) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'THẢ CÂU', x: s.x, y: s.y };
+        this.promptScreen = { label: this.dayCycle.isNight && this.atPierEnd() ? 'CÂU CÁ ĐÊM Ở BẾN' : 'THẢ CÂU', x: s.x, y: s.y };
       } else if (!promptPoi && !this.hasSkiff && this.raftT <= 0 && this.nearBanana()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'KẾT BÈ CHUỐI (1 tre)', x: s.x, y: s.y };
