@@ -40,7 +40,7 @@ import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
 import { nextChapter, RiverMapId } from './delta_chapters';
-import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape, drawVillager, renderStiltHouseReflection } from './delta_render';
+import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape, drawVillager, renderStiltHouseReflection, houseFacadeH } from './delta_render';
 import { Atmosphere } from './atmosphere';
 import { Weather } from './weather';
 import { UltFx } from './ult_fx';
@@ -13732,7 +13732,9 @@ ${this.runSummary()}`,
       for (const w of this.terrain.walls) {
         if (w.isParapet) continue;
         if (this.camera.isVisible(w.x + w.width * 0.5, w.y + w.height * 0.5, Math.max(w.width, w.height) * 0.6 + 120)) {
-          sp.castBox(w.x, w.y, w.width, w.height, WALL_FACADE_H);
+          // Nhà đổ bóng đúng chiều cao mặt tiền thật (96-124) thay vì 44 chung:
+          // lúc bình minh/hoàng hôn nắng xiên (shadowLength 1.6-1.8) bóng nhà mới dài ra thấy rõ
+          sp.castBox(w.x, w.y, w.width, w.height, w.houseStyle === undefined ? WALL_FACADE_H : houseFacadeH(w.houseStyle));
         }
       }
       for (const car of this.terrain.carWrecks) {
@@ -13756,6 +13758,14 @@ ${this.runSummary()}`,
         if (!z.isDead && this.camera.isVisible(z.x, z.y, z.radius + 80)) sp.castBlob(z.x, z.y, z.radius, z.radius * 2.2);
       }
       if (!this.player.isDead) sp.castBlob(this.player.x, this.player.y, this.player.radius, 40);
+      // Đình là nhà cao nhất làng: đổ bóng dài theo nắng xiên (chiều cao giới hạn
+      // để bóng không nuốt cả làng lúc mặt trời sát chân trời)
+      if (this.dinh) {
+        const dm = dinhMetrics(this.dinhLv);
+        if (this.camera.isVisible(this.dinh.x, this.dinh.y - dm.h / 2, Math.max(dm.w, dm.h) / 2 + 120)) {
+          sp.castBox(this.dinh.x - dm.w / 2, this.dinh.y - 40, dm.w, 40, Math.min(dm.h, 170));
+        }
+      }
       sp.end(ctx, shadowAlpha);
     }
 

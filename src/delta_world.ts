@@ -881,6 +881,7 @@ export class DeltaWorld {
     const DEEP = black ? pack(18, 10, 26, 240) : pack(34, 74, 86, 230);
     const ABYSS = black ? pack(8, 4, 12, 250) : pack(22, 50, 66, 242);
     const WET = pack(36, 26, 18, 80);
+    const DAMP = pack(52, 40, 26, 45);
     const WET_SHINE = pack(120, 110, 90, 60);
 
     const flood = this.floodZones.some((z) => z.amount > 0 && z.level > this.waterLine);
@@ -898,9 +899,10 @@ export class DeltaWorld {
           else if (d < 0.13) c = b < (d - 0.07) / 0.06 ? DEEP : MID;
           else if (d < 0.22) c = b < (d - 0.13) / 0.09 ? ABYSS : DEEP;
           else c = ABYSS;
-        } else if (d > -0.03) {
-          // Freshly exposed wet mud with a sky sheen just above the waterline
-          c = d > -0.008 && b > 0.6 ? WET_SHINE : WET;
+        } else if (d > -0.05) {
+          // Bùn ướt vừa lộ khi nước rút (đậm, có vệt bóng trời) rồi khô dần ra ngoài
+          // (nhạt): vệt bờ ướt-khô chạy theo triều, để mắt thấy được mực nước lên xuống
+          c = d > -0.008 && b > 0.6 ? WET_SHINE : d > -0.014 ? WET : DAMP;
         }
         data[y * w + x] = c;
       }
@@ -961,6 +963,24 @@ export class DeltaWorld {
         }
       }
     }
+
+    // Bọt sóng vỗ bờ: chấm bọt trắng nhấp nháy dọc mép nước nông, chạy theo triều;
+    // chỉ xét ô đã qua cửa hash rồi mới hỏi depthAt, để khỏi tốn kém như vòng shimmer
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = black ? '#c8b8d8' : '#eef4e4';
+    const fx0 = Math.floor(vLeft / 48) * 48;
+    const fy0 = Math.floor(vTop / 16) * 16;
+    for (let y = fy0; y < vTop + vH; y += 16) {
+      for (let x = fx0; x < vLeft + vW; x += 48) {
+        const hx = hash2(x, y);
+        if (hx < 0.6) continue;
+        const depth = this.depthAt(x, y);
+        if (depth <= 0 || depth >= 0.02) continue;
+        if ((tick + Math.floor(hx * 11)) % 10 > 5) continue;
+        ctx.fillRect(Math.round(x * 0.5) * 2, y, hx > 0.85 ? 6 : 4, 2);
+      }
+    }
+    ctx.globalAlpha = 1;
 
     // Lục bình rafts drifting slowly with the current
     if (!this.hyacinths) {
