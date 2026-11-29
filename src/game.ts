@@ -1823,6 +1823,8 @@ export class Game {
         this.cheVendor = { x: cx, y: cy };
       }
       if (this.cheVendor) this.particles.spawnFloatingText('🍵 Gánh chè đậu xanh ghé sân đình! $8 một chén nóng hổi — ăn vô no bụng, +15 máu, bớt sợ', this.player.x, this.player.y - 90, '#b8e8a0', 12);
+      // Vòng 32 — cải thiện C: Mực sủa báo gánh chè đậu xanh ghé sân đình, kẻo tối gánh đi mà không để ý
+      if (this.cheVendor) this.dog.barked = 'Gâu gâu! Gánh chè đậu xanh ghé sân đình rồi — $8 một chén nóng hổi, ăn vô no bụng!';
     }
     // Vong 13 — ganh keo keo dem: chieu toi ganh keo ghe san lang, tre con bu lai xem
     if (crossed(0.45) && this.terrain.delta && !this.keoVendor) {
@@ -1835,6 +1837,8 @@ export class Game {
         this.keoVendor = { x: cx, y: cy };
       }
       if (this.keoVendor) this.particles.spawnFloatingText('🍬 Gánh kẹo kéo ghé sân làng! $3 một cây kẹo ngọt — trẻ con bu lại xem bà kéo kẹo', this.player.x, this.player.y - 90, '#f0c8d8', 12);
+      // Vòng 32 — cải thiện C: Mực sủa báo gánh kẹo kéo ghé sân làng, như báo gánh chè
+      if (this.keoVendor) this.dog.barked = 'Gâu gâu! Gánh kẹo kéo ghé sân làng rồi — $3 một cây kẹo ngọt, trẻ con bu lại xem kìa!';
     }
     // Dân kể chuyện bên bếp lửa: chiều xuống, dân tụ quanh bếp lửa, ghé ngồi nghe thì biết trước điềm đêm
     // Vong 20 — cai thien C: chieu xuong nhac con may diem do chim chua dao, mai nuoc len la mat
