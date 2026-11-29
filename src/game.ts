@@ -352,6 +352,9 @@ export class Game {
   /** Vong 12 — nuoi ca chep trong ao sen: tha 2 ca chep $20 luc sen dang moc, ca lon sau 3 dem — ban $60 hoac tha phong sinh +2 cong duc */
   private carpDay = -1;
   private carpCount = 0;
+  /** Vong 14 — tha ca chep tien Ong Tao: ngay 7, 14, 21... o ao sen tha 1 ca chep phong sinh — duoc 1 bua ho menh, dem do so tang cham mot nua */
+  private taoBlessNight = -1;
+  private taoDoneDay = -1;
   private herbs = 0;
   /** Vong 8 — tre con tha dieu giay bao gio: chieu ra xem dieu doan gio, bao bao sap ve hay troi yen */
   private kiteSpot: { x: number; y: number } | null = null;
@@ -1674,6 +1677,10 @@ export class Game {
         this.particles.spawnFloatingText('Bẫy thòi lòi để qua đêm, cá nhảy mất hết, bẫy trôi theo nước...', this.player.x, this.player.y - 70, '#c8b890', 11);
         this.mudTraps = [];
       }
+      // Vong 14 — ngay cung Ong Tao: sang bao de kip ra ao sen tha ca chep truoc toi
+      if ((this.nightNumber + 1) % 7 === 0 && this.taoDoneDay !== this.nightNumber) {
+        this.ui.showEventBanner('🐟 Hôm nay cúng Ông Táo! Ra ao sen thả 1 cá chép tiễn ông về trời — được 1 bùa hộ mệnh, đêm nay bớt sợ.', 6000);
+      }
       // Vong 6 — trau de nghe: nuoi trau du 3 dem thi de nghe con, nghe lon sau 2 dem nua
       if (this.hasBuffalo) {
         this.buffaloDays++;
@@ -1924,7 +1931,7 @@ export class Game {
     const omenLabel = night && this.nightEvent !== 'NONE' ? ` · ${this.nightEventLabel()}` : '';
     const calmLabel = night && this.calmNight === this.nightNumber ? ' · NƯỚC LẶNG' : '';
     const drumLabel = night && this.drumNight === this.nightNumber ? ' · TRỐNG CHẦU' : '';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
     this.ui.clockSub =
       night && remaining > 0
         ? `${hh}:${mm} · ${remaining} NGƯỜI CHÌM`
@@ -2225,6 +2232,15 @@ export class Game {
     // Vong 11 — trong sen lay guong sen: gieo 1 rau, qua 2 dem hai 2 guong; guong ban $15, nau che sen o bep lua +30 mau
     const lp = this.lotusPond;
     if (lp && !this.dayCycle.isNight && Math.hypot(lp.x - this.player.x, lp.y - this.player.y) < 60) {
+      // Vong 14 — tha ca chep tien Ong Tao: ngay cung Ong Tao, tha 1 ca chep phong sinh o ao sen
+      if (this.taoDay() && this.taoDoneDay !== this.nightNumber && this.pantry.CA >= 1) {
+        this.pantry.CA--;
+        this.taoDoneDay = this.nightNumber;
+        this.taoBlessNight = this.nightNumber;
+        this.giveCharm('Ông Táo phù hộ');
+        this.particles.spawnFloatingText('Thả cá chép tiễn Ông Táo về trời — ông tâu việc tốt, được 1 bùa hộ mệnh, đêm nay bớt sợ', lp.x, lp.y - 50, '#ffd27a', 12);
+        return true;
+      }
       const ready = lp.plantedDay >= 0 && this.nightNumber > lp.plantedDay + 1;
       const carpGrown = this.carpCount > 0 && this.nightNumber > this.carpDay + 2;
       if (carpGrown) {
@@ -3573,6 +3589,8 @@ export class Game {
     this.cartTripCount = 0;
     this.carpDay = -1;
     this.carpCount = 0;
+    this.taoBlessNight = -1;
+    this.taoDoneDay = -1;
     this.kiteSpot = null;
     this.kiteReadDay = -1;
     this.hatWeave = null;
@@ -5898,6 +5916,9 @@ ${this.runSummary()}`,
     }
     return false;
   }
+
+  /** Vong 14 — ngay cung Ong Tao: ngay 7, 14, 21... cua chuyen di */
+  private taoDay(): boolean { return (this.nightNumber + 1) % 7 === 0; }
 
   private castSpot(): { x: number; y: number } | null {
     const d = this.terrain.delta;
@@ -11809,6 +11830,7 @@ ${this.runSummary()}`,
       if (this.foxT > 0) rate *= 0.5;
       if (this.player.attachments.has('LAMP')) rate *= 0.5;
       if (this.blessedNight === this.nightNumber) rate *= 0.5;
+      if (this.taoBlessNight === this.nightNumber) rate *= 0.5;
       if (this.starBlessNight === this.nightNumber) rate *= 0.5;
       if (this.drumNight === this.nightNumber) rate *= 0.75;
       if (this.cheerNight === this.nightNumber) rate *= 0.5;
@@ -13758,7 +13780,7 @@ ${this.runSummary()}`,
         const s = this.camera.worldToScreen(this.lotusPond.x, this.lotusPond.y - 70);
         const ready = this.lotusPond.plantedDay >= 0 && this.nightNumber > this.lotusPond.plantedDay + 1;
         const carpGrown = this.carpCount > 0 && this.nightNumber > this.carpDay + 2;
-        this.promptScreen = { label: carpGrown ? 'BÁN CÁ CHÉP $60 (2 con lớn — hoặc ra sông thả phóng sinh lấy công đức)' : ready ? 'HÁI GƯƠNG SEN (được 2 gương)' : this.lotusPond.plantedDay < 0 && this.lotusPods > 0 ? `BÁN GƯƠNG SEN $15 (còn ${this.lotusPods} gương, nấu chè sen ở bếp lửa)` : this.lotusPond.plantedDay < 0 ? 'GIEO HẠT SEN (1 rau làm giống)' : this.carpCount === 0 ? 'THẢ 2 CÁ CHÉP $20 (nuôi trong ao sen, 3 đêm nữa lớn)' : 'CÁ CHÉP ĐANG LỚN (' + (this.carpDay + 3 - this.nightNumber) + ' đêm nữa)', x: s.x, y: s.y };
+        this.promptScreen = { label: this.taoDay() && this.taoDoneDay !== this.nightNumber ? (this.pantry.CA >= 1 ? 'THẢ CÁ CHÉP TIỄN ÔNG TÁO (1 cá — được 1 bùa hộ mệnh, đêm nay bớt sợ)' : 'CÚNG ÔNG TÁO CẦN 1 CÁ CHÉP (bếp đang hết cá)') : carpGrown ? 'BÁN CÁ CHÉP $60 (2 con lớn — hoặc ra sông thả phóng sinh lấy công đức)' : ready ? 'HÁI GƯƠNG SEN (được 2 gương)' : this.lotusPond.plantedDay < 0 && this.lotusPods > 0 ? `BÁN GƯƠNG SEN $15 (còn ${this.lotusPods} gương, nấu chè sen ở bếp lửa)` : this.lotusPond.plantedDay < 0 ? 'GIEO HẠT SEN (1 rau làm giống)' : this.carpCount === 0 ? 'THẢ 2 CÁ CHÉP $20 (nuôi trong ao sen, 3 đêm nữa lớn)' : 'CÁ CHÉP ĐANG LỚN (' + (this.carpDay + 3 - this.nightNumber) + ' đêm nữa)', x: s.x, y: s.y };
       } else if (!promptPoi && this.hatWeave && !this.dayCycle.isNight && Math.hypot(this.hatWeave.x - this.player.x, this.hatWeave.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.hatWeave.x, this.hatWeave.y - 70);
         this.promptScreen = { label: !this.wearingHat ? 'ĐAN NÓN LÁ (1 tre, đang có ' + this.village.res.TRE + ' tre, đội lên đỡ nắng trưa)' : this.baskets < 3 ? 'ĐAN GIỎ TRE (1 tre, đang có ' + this.baskets + '/3 giỏ — bán chợ $12/giỏ)' : 'ĐAN NÓN LÁ (1 tre, đang có ' + this.village.res.TRE + ' tre → bán $8)', x: s.x, y: s.y };
