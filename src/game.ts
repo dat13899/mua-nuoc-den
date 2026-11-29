@@ -6359,10 +6359,11 @@ ${this.runSummary()}`,
       // Vong 14 — dan gio tre ban cho: ghe cho mua gio tre $12/gio, ban xong roi moi mua do nhu thuong
       if (this.baskets > 0) {
         const n = this.baskets;
+        const per = this.nightMarketNight === this.nightNumber ? 18 : 12;
         this.baskets = 0;
-        this.player.cash += n * 12;
+        this.player.cash += n * per;
         this.sound.playPickup();
-        this.particles.spawnFloatingText('Bán ' + n + ' giỏ tre ở chợ nổi: +$' + (n * 12), mb.x, mb.y - 80, '#e8d07a', 12);
+        this.particles.spawnFloatingText('Bán ' + n + ' giỏ tre ở chợ nổi: +$' + (n * per) + (per > 12 ? ' (phiên rằm, giỏ tre bán đắt hơn)' : ''), mb.x, mb.y - 80, '#e8d07a', 12);
         this.bumpRequest('MARKET');
         return true;
       }
@@ -13665,7 +13666,7 @@ ${this.runSummary()}`,
         // Giá hiện trong prompt phải khớp giá lúc mua: phiên rằm gấp đôi, lễ chợ hoa giảm nửa
         const p2 = this.nightMarketNight === this.nightNumber ? g2.price * 2 : this.festival === 'CHO_HOA' ? Math.ceil(g2.price / 2) : g2.price;
         const fairTag = this.nightMarketNight === this.nightNumber ? ' (PHIÊN RẰM)' : this.festival === 'CHO_HOA' ? ' (GIẢM NỬA)' : this.morningFairDay === this.nightNumber + 1 && (promptMarket.kind === 'DAN' || promptMarket.kind === 'HIEM') ? ' (PHIÊN SÁNG)' : '';
-        this.promptScreen = { label: this.baskets > 0 ? 'BÁN GIỎ TRE (' + this.baskets + ' giỏ, $12/giỏ)' : `MUA ${g2.name.toUpperCase()} $${p2}${fairTag}`, x: s.x, y: s.y };
+        this.promptScreen = { label: this.baskets > 0 ? 'BÁN GIỎ TRE (' + this.baskets + ' giỏ, $' + (this.nightMarketNight === this.nightNumber ? 18 : 12) + '/giỏ)' : `MUA ${g2.name.toUpperCase()} $${p2}${fairTag}`, x: s.x, y: s.y };
       } else if (promptSluice) {
         const s = this.camera.worldToScreen(promptSluice.x, promptSluice.y - 84);
         this.promptScreen = { label: promptSluice.open ? 'ĐÓNG CỐNG' : 'MỞ CỐNG (xả nước vô)', x: s.x, y: s.y };
