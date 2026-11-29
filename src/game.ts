@@ -10439,7 +10439,7 @@ ${this.runSummary()}`,
         const extra = Math.round(this.spawner.totalZombiesInWave * 0.35);
         this.spawner.totalZombiesInWave += extra;
         this.spawner.zombiesRemainingToSpawn += extra;
-        return ' 🌕 Trăng máu: chúng kéo lên đông gấp bội, mà con nào cũng đáng gấp đôi tiền.';
+        return ' 🌕 Trăng máu: chúng kéo lên đông gấp bội, mà con nào cũng đáng gấp đôi tiền. Nhớ đạn bạc: bắn ma thì đau gấp đôi!';
       }
       case 'SUONG':
         return ' 🌫 Sương mù: trắng xóa bờ sông, chỉ nghe tiếng bì bõm.';
