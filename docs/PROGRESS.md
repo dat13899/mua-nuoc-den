@@ -673,6 +673,28 @@ Lưu ý: lúc khảo sát đã loại mấy ý tưởng vì trùng — phóng si
 
 Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem cây sầu riêng/lá dứa/ớt hiểm/vú sữa/dây kéo co có đặt đúng chỗ khô gần làng không, sầu riêng có ra 1 quả mỗi sáng và gai có đâm -5 máu thật không, chè lá dứa và cá kho ớt hiểm có nấu được không, kéo co có chơi được buổi chiều và đồng hồ có hiện "· KÉO CO" không, vú sữa có ra 1 quả mỗi sáng không, bản đồ có hiện đủ 5 chấm mới không, prompt xoài có hiện đúng số đêm còn lại không, vệt sao có thấy trên sông đêm không trăng không, và Mực có sủa + banner khi bầy sẻ sà xuống ruộng không.
 
+## Vòng ý tưởng 26 — đã làm xong ngày 30/11/2026 (mỗi ý một commit + push riêng, build + check pass)
+
+Vòng thứ mười một của vòng lặp vô hạn user dặn ngày 30/11/2026: mỗi vòng 5 ý tưởng mới + 5 góp ý cải thiện, phạm vi toàn bộ game (logic + đồ họa), tự quyết không cần hỏi, mỗi step commit + push và tóm tắt, xong vòng này lặp vòng mới. Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `91b589b`):
+
+1. Trồng cây khế chua + món Cá kho khế (`b90ae73`): cây khế chua mới cạnh làng (sprite riêng `drawStarfruit` trong `plant_sprites.ts`), gieo 1 rau làm giống, 1 đêm sau hái 3 trái (mang tối đa 6) — món mới ở bếp "Cá kho khế" (1 cá + 2 khế, +50 bụng, +15 máu, bớt 5 sợ), xếp trong `bestDish`/`secondDish`/`closestDish`/`dishCount`/`cook` (nguyên liệu mới KHE, thêm vào union type của `bestDish`).
+2. Đá gà ở sân làng ban ngày (`23e9102`): vòng đá gà mới ở sân làng (sprite riêng `drawCockRing` trong `village_props.ts`, gà chọi mổ thóc đưa theo nhịp), ban ngày đá 1 trận/ngày với dân làng, cược $5 — thắng (50%) +$15 bớt 10 sợ, thua mất $5 bớt 5 sợ.
+3. Đánh bài tứ sắc ở sân làng chiều tối (`070ad29`): chiếu tứ sắc mới ở sân làng (sprite riêng `drawTuSacMat` trong `village_props.ts`, 4 lá bài úp + đống xu), chiều tối (0.45–0.6) đánh 1 ván/ngày, cược $5 — thắng (45%) +$12 bớt 10 sợ, thua mất $5 bớt 5 sợ.
+4. Bắt rắn nước đêm trên bờ sông (`8c47377`): ban đêm tối đa 2 con rắn nước bò lên bờ sông gần làng (sprite riêng `drawWaterSnake` trong `critter_sprites.ts`, thân vằn, lưỡi chẻ đôi), E bắt bán $12/con — 20% bị cắn -8 máu.
+5. Hái rau đắng nấu lẩu cá kèo (`20a65c4`): bụi rau đắng mới cạnh làng (sprite riêng `drawBitterHerb` trong `plant_sprites.ts`), mỗi sáng ra 2 nắm, hái mang tối đa 6; món mới ở bếp "Lẩu cá kèo rau đắng" (1 cá + 2 rau đắng, +60 bụng, +20 máu, bớt 10 sợ) — nguyên liệu mới RD.
+
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Bản đồ hiện chấm điểm mới vòng 26 (`68ce855`): minimap (nhỏ và lớn) thêm chấm khế chua (vàng xanh), gà chọi (đỏ), tứ sắc (cam), rắn nước (xanh lá nhấp nháy ban đêm), rau đắng (xanh đậm).
+- B. Prompt cây đu đủ hiện còn mấy đêm nữa ra quả (`57d30da`): "ĐU ĐỦ ĐANG MỌC (còn X đêm)" theo `plantedDay + 1 - nightNumber` thay vì chỉ nói chung "mai có quả", như prompt xoài vòng 25.
+- C. Prompt khoai lang hiện còn mấy đêm nữa đào (`960de4c`): "KHOAI LANG ĐANG LỚN (còn X đêm)" theo `plantedDay + 2 - nightNumber` thay vì chỉ nói chung "đang lớn".
+- D. Đồng hồ hiện "· TỨ SẮC" buổi chiều tối (`885810a`): đồng hồ thêm "· TỨ SẮC" khi đang trong cửa sổ tứ sắc (0.45–0.6) để biết giờ đánh bài, như "· KÉO CO" buổi chiều.
+- E. Prompt ghe thu mua rau hiện đang mang mấy rau (`d9389db`): "GHE THU MUA RAU (đang có X/3 rau — bán $14)" thay vì chỉ nói chung "cần 3 rau muống".
+
+Lưu ý: lúc làm ý 1 từng build lỗi do type `use` của `bestDish` giới hạn union key nguyên liệu (thiếu KHE) — đã thêm 'KHE' (và 'RD' ở ý 5) vào union, không commit lỗi nào lên master; lúc làm ý 1 cũng suýt trùng biến `sf` với `const sf = this.stranded` trong cùng hàm `tryDeltaInteract` (bài học vòng 22) nên đổi thành `sfr` trước khi chạy. Lúc khảo sát đã loại mấy ý tưởng vì trùng — phóng sinh cá đã có ở ao sen (vòng 12), bắt chim sẻ đã có cơ chế đuổi sẻ khỏi ruộng, cá kèo đã bắt được ở bãi bùn ban ngày, ba khía bắt tay ban đêm đã có sẵn, bánh xèo và mồi trùn đất của lão ngư phủ đã có.
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem cây khế chua/bụi rau đắng/vòng đá gà/chiếu tứ sắc có đặt đúng chỗ khô gần làng không, khế có hái được 3 trái và nấu được cá kho khế không, đá gà và tứ sắc có chơi được đúng cửa giờ và cược/trả thưởng đúng không, rắn nước có bò lên bờ ban đêm và bắt bán được $12 không (có bị cắn -8 máu không), rau đắng có ra 2 nắm mỗi sáng và nấu được lẩu cá kèo không, bản đồ có hiện đủ 5 chấm mới không, prompt đu đủ/khoai lang/ghe thu mua rau có hiện đúng số không, và đồng hồ có hiện "· TỨ SẮC" chiều tối không.
+
 ## Buoc x2 (pass do hoa, chen giua huong C va D) — da xong ngay 29/11/2026
 
 Ve lai nguoi choi va cho Muc o do chi tiet x2 that su (mat do diem gap doi, khong phai phong to anh cu), giu dung kich thuoc world va hitbox. Nguoi choi: sheet code-drawn trong `sprite_gen.ts` (khong phai PNG `public/assets/pixel/op_*` — do la sheet arena cu, map song dung `useRiverFolkArt()`) tu 20x26 len 40x52 sheet px, ve 1 world/px thay vi 2 (them mat 2x2 co anh sang, long may, mui, mieng, go ma, co tim, cuc, tui co nap, mieng va, that lung nut hong, khan ran caro 2 hang, non la 5 lop nan + day deo cam, kinh bao ho, hat cuom khan xep, ngon tay, dep co quai + ngon chan); `FOLK_FRAME` 40x52 (tay 11/26, co 18), `player.ts` doi scale ve theo tints de giu tay/sung/bong dung vi tri cu. Cho Muc: than bake tu 20x7/14x11/17x12 len 40x14/28x22/34x24 Pix (giu 40x14 nam, 28x22 ngoi, 34x24 dung world) qua `blit` them tham so scale=1, them long dither, ngon chan, chom duoi, vet long sang; dau ve live them anh mat, mui bong, ria mep, trong tai, vong co do co chuong. Build + check pass, 1 commit + push len master.
