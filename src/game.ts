@@ -4973,7 +4973,7 @@ ${this.runSummary()}`,
       this.pantry.CA += 1;
       this.eat(25);
       this.sound.playPickup();
-      this.particles.spawnFloatingText('Mua cá tươi buổi sáng: -$5, +1 cá vô bếp, no bụng', fb.x, fb.y - 80, '#e8d07a', 12);
+      this.particles.spawnFloatingText(`Mua cá tươi buổi sáng: -$5, +1 cá vô bếp, no bụng (còn ${this.morningFish.filter((b) => !b.sold).length} ghe chưa ghé mua)`, fb.x, fb.y - 80, '#e8d07a', 12);
       this.bumpRequest('MARKET');
       return true;
     }
@@ -12005,7 +12005,7 @@ ${this.runSummary()}`,
       const promptFish = !promptPoi ? this.morningFish.find((b) => !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190) : undefined;
       if (promptFish) {
         const s = this.camera.worldToScreen(promptFish.x + 25, promptFish.y - 96);
-        this.promptScreen = { label: 'MUA CÁ TƯƠI $5 (CHỢ SÁNG · RẺ HƠN GHE HÀNG RONG)', x: s.x, y: s.y };
+        this.promptScreen = { label: `MUA CÁ TƯƠI $5 (CHỢ SÁNG · CÒN ${this.morningFish.filter((b) => !b.sold).length} GHE)`, x: s.x, y: s.y };
       } else if (promptMarket) {
         const g2 = MARKET_GOODS[promptMarket.kind];
         const s = this.camera.worldToScreen(promptMarket.x + 25, promptMarket.y - 96);
