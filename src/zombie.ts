@@ -738,7 +738,9 @@ export class Zombie {
       ctx.fillRect(-4, top + 6, 4, 2);
     }
     // Người Chìm rise out of the river: submerged deeper while emerging, then wading
-    const sub = Math.max(this.wadeDepth, this.emergeTimer > 0 ? (this.emergeTimer / 1.2) * drawH * 0.85 : 0);
+    // Troi len theo 3 nac ro rang (chi con dau -> ngang vai -> ca nguoi) thay vi chim dan deu
+    const emStep = this.emergeTimer > 0 ? Math.ceil((this.emergeTimer / 1.2) * 3) : 0;
+    const sub = Math.max(this.wadeDepth, emStep > 0 ? (emStep / 3) * drawH * 0.85 : 0);
     if (sub > 0) renderWadeOverlay(ctx, drawW * 0.3, Math.min(sub, drawH - 4), this.animClock, this.id);
     ctx.restore();
 

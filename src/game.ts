@@ -1585,6 +1585,7 @@ export class Game {
         const z = new Zombie(this.spawner.nextZombieId++, t.x, t.y, ZombieType.WALKER, 1);
         z.emergeTimer = 0.8;
         this.zombies.push(z);
+        this.wildlife.splash(t.x, t.y, true);
         this.particles.spawnFloatingText('Mặt ao sủi bọt... có thứ gì trồi lên!', t.x, t.y - 40, '#ff9a7a', 11);
       }
     }
@@ -5294,6 +5295,7 @@ ${this.runSummary()}`,
         if (this.terrain.delta?.isWet(newZombie.x, newZombie.y)) {
           newZombie.emergeTimer = 1.2;
           this.particles.spawnSplash(newZombie.x, newZombie.y);
+          this.wildlife.splash(newZombie.x, newZombie.y, true);
         }
         if (newZombie.type === ZombieType.BOSS) {
           this.sound.playBossRoar();
@@ -6109,6 +6111,7 @@ ${this.runSummary()}`,
         const z = new Zombie(this.spawner.nextZombieId++, f.x, f.y, ZombieType.WALKER, 1);
         z.emergeTimer = 1.2;
         this.zombies.push(z);
+        this.wildlife.splash(f.x, f.y, true);
         this.particles.spawnFloatingText('Có bàn tay níu dây câu!', f.x, f.y - 30, '#ff8a7a', 14);
       }
       return;
@@ -11574,6 +11577,7 @@ ${this.runSummary()}`,
           const z = new Zombie(this.spawner.nextZombieId++, this.well.x, this.well.y + 10, ZombieType.WALKER, 1 + this.nightNumber * 0.1);
           z.emergeTimer = 1.2;
           this.zombies.push(z);
+          this.wildlife.splash(this.well.x, this.well.y, true);
           this.packWarn.push({ x: this.well.x, y: this.well.y, t: 4 });
           this.particles.spawnFloatingText('Có thứ bò lên từ giếng làng!', this.well.x, this.well.y - 50, '#ff9a7a', 12);
         }
