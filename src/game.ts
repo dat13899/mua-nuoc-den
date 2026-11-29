@@ -824,6 +824,8 @@ export class Game {
   /** Vòng 33 — ve sầu buổi trưa: trưa nắng ráo ve đậu trên cây gần làng (tối đa 2 con), đi ngang chạm là bắt được, bán $6/con cho trẻ con */
   private cicadas: { x: number; y: number; t: number }[] = [];
   private cicadaT = 0;
+  /** Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày (1 lần/ngày) */
+  private cicadaBarkDay = -1;
   private cricketFightDay = -1;
   /** Vòng 30 — cải thiện E: Mực sủa báo dế ra bãi cỏ lần đầu trong ngày (1 lần/ngày) */
   private cricketBarkDay = -1;
@@ -6485,6 +6487,7 @@ export class Game {
     this.cricketsCaught = 0;
     this.cicadas = [];
     this.cicadaT = 0;
+    this.cicadaBarkDay = -1;
     this.cricketBarkDay = -1;
     this.cricketFightDay = -1;
     this.squids = [];
@@ -14777,6 +14780,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const y = d.village.y + Math.sin(a) * rr * 0.7;
           if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
           this.cicadas.push({ x, y, t: 45 });
+          // Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày + banner nhắc đi bắt (như báo dế/măng)
+          if (this.cicadas.length === 1 && this.cicadaBarkDay !== this.nightNumber) {
+            this.cicadaBarkDay = this.nightNumber;
+            this.dog.barked = 'Gâu gâu! Ve sầu đậu trên cây kêu râm ran — đi ngang chạm là bắt được, bán cho trẻ con $6 một con!';
+            this.ui.showEventBanner('🪰 Ve sầu đậu trên cây buổi trưa! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $6/con.', 5000);
+          }
           break;
         }
       }
