@@ -524,6 +524,8 @@ export class Game {
   /** Lò rèn đúc đạn theo ngày: 1 sắt + 1 than mỗi mẻ, tối đa 3 mẻ mỗi ngày, đúc xong thì nòng súng nguội hẳn */
   private forgeMadeDay = -1;
   private forgeMade = 0;
+  /** Đạn bạc trong băng: mỗi viên bạc tiêu 1 viên, gấp đôi với ma lai / ma trơi / ghe ma */
+  private silverAmmo = 0;
   /** Đêm hội thả đèn trời đêm rằm: đốt ở sân đình, 1 dầu + 1 tre mỗi đèn, tối đa 3 đèn, xua ma lai và hết sợ đêm đó */
   private fullMoonLanterns = 0;
   private fullMoonDay = -1;
@@ -2294,6 +2296,7 @@ export class Game {
     this.ferryTripDay = -1;
     this.forgeMadeDay = -1;
     this.forgeMade = 0;
+    this.silverAmmo = 0;
     this.fullMoonLanterns = 0;
     this.fullMoonDay = -1;
     this.nightSpot = false;
@@ -3948,6 +3951,11 @@ ${this.runSummary()}`,
           const inf = this.player.activeWeapon.infusion;
           for (const b of shot.bullets) {
             b.infusion = inf;
+            if (this.silverAmmo > 0) {
+              this.silverAmmo--;
+              b.isSilver = true;
+              b.color = '#e8ecf4';
+            }
             if (this.onTower) {
               b.range *= 1.35;
               b.z += 62;
@@ -8098,7 +8106,7 @@ ${this.runSummary()}`,
     for (const bl of this.bullets) {
       if (bl.isDead || Math.abs(bl.x - b.x) > 72 || bl.y < b.y - 60 || bl.y > b.y + 12) continue;
       bl.isDead = true;
-      b.hp -= bl.damage;
+      b.hp -= bl.isSilver ? bl.damage * 2 : bl.damage;
       b.hurt = 0.06;
       if (b.hp <= 0) {
         b.sunk = 0.01;
@@ -8189,7 +8197,22 @@ ${this.runSummary()}`,
         this.forgeMade = 0;
       }
       if (this.forgeMade >= 3) {
-        this.particles.spawnFloatingText('Lò rèn hôm nay đúc đủ 3 mẻ rồi, mai quay lại', p.x, p.y - 60, '#c8b890', 11);
+        // Hết 3 mẻ thường: lò còn đúc được đạn bạc — 1 sắt + 1 dầu + 1 bùa = 1 băng đạn bạc
+        if (this.village.res.SAT < 1 || this.village.res.DAU < 1 || !this.village.charms.length) {
+          this.particles.spawnFloatingText('Đúc đạn bạc cần 1 sắt + 1 dầu + 1 bùa', p.x, p.y - 60, '#f87171', 11);
+          return;
+        }
+        const spent = this.village.charms.pop()!;
+        this.village.res.SAT--;
+        this.village.res.DAU--;
+        if (spent === 'HAT_SEN') {
+          this.player.maxHealth = Math.max(50, this.player.maxHealth - 30);
+          this.player.health = Math.min(this.player.health, this.player.maxHealth);
+        }
+        const mag = this.player.activeWeapon.config.magazineSize;
+        this.silverAmmo += mag;
+        this.sound.playReload();
+        this.particles.spawnFloatingText(`Lò rèn đúc đạn bạc (${mag} viên): gấp đôi với ma, gần như vô dụng với Người Chìm thường`, p.x, p.y - 60, '#e8ecf4', 11);
         return;
       }
       if (this.village.res.DAU < 1) {
@@ -8242,7 +8265,10 @@ ${this.runSummary()}`,
   private dinhPrompt(): string {
     const next = Game.DINH_LEVELS[this.dinhLv];
     if (this.dinhLv >= 4 && !this.meleeFire) return 'RÈN DAO LỬA (2 sắt 1 dầu)';
-    if (this.forgeAmmoReady()) return `ĐÚC ĐẠN (1 sắt 1 than, ${this.forgeMadeDay === this.nightNumber ? this.forgeMade : 0}/3 hôm nay)`;
+    if (this.forgeAmmoReady()) {
+      if (this.forgeMadeDay === this.nightNumber && this.forgeMade >= 3) return `ĐÚC ĐẠN BẠC (1 sắt 1 dầu 1 bùa, đang có ${this.silverAmmo} viên)`;
+      return `ĐÚC ĐẠN (1 sắt 1 than, ${this.forgeMadeDay === this.nightNumber ? this.forgeMade : 0}/3 hôm nay)`;
+    }
     if (!next) return 'ĐÌNH LÀNG (đủ 5 gian)';
     const need = [next.cost.TRE ? `${next.cost.TRE} tre` : '', next.cost.DAU ? `${next.cost.DAU} dầu` : '', next.cost.SAT ? `${next.cost.SAT} sắt` : '', `$${next.cash}`].filter(Boolean).join(' ');
     return `DỰNG ${next.name.toUpperCase()} (${need})`;
@@ -10917,8 +10943,18 @@ ${this.runSummary()}`,
         const m = this.maLai.find((q) => q.state !== 'DEAD' && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, q.x, q.y, 16));
         if (m) {
           b.isDead = true;
-          m.hit(b.damage);
-          this.particles.spawnFloatingText(`-${Math.round(b.damage)}`, m.x, m.y - 60, '#e8e0c8', 10);
+          m.hit(b.isSilver ? b.damage * 2 : b.damage);
+          this.particles.spawnFloatingText(b.isSilver ? `ĐẠN BẠC -${Math.round(b.damage * 2)}` : `-${Math.round(b.damage)}`, m.x, m.y - 60, b.isSilver ? '#e8ecf4' : '#e8e0c8', 10);
+          continue;
+        }
+      }
+      // Đạn bạc xua tan ma trơi (đạn thường thì bay xuyên qua, ma trơi chỉ là lửa)
+      if (this.maTroi.length) {
+        const mt = this.maTroi.find((q) => q.state !== 'GONE' && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, q.x, q.y, 14));
+        if (mt && b.isSilver) {
+          b.isDead = true;
+          mt.state = 'GONE';
+          this.particles.spawnFloatingText('Đạn bạc xua tan ma trơi!', mt.x, mt.y - 40, '#e8ecf4', 12);
           continue;
         }
       }
@@ -10978,7 +11014,8 @@ ${this.runSummary()}`,
         // Point-blank buckshot throws them off their feet (into the river, if that's behind them)
         const blast = this.terrain.delta && b.distanceTraveled < 110 && this.player.activeWeapon.config.type === WeaponType.SHOTGUN ? 2.6 : 1;
         const muffled = (this.terrain.delta && this.player.attachments.has('SILENCER') ? 0.9 : 1) * (this.resolve === 'GAN' ? 1.3 : this.resolve === 'HOANG' ? 0.8 : 1);
-        zh.z.takeDamage(Math.round(b.damage * muffled * this.adaptMult(zh.z, hitKind) * (this.vow === 'LIEU_MANG' ? 1.5 : 1)), b.angle, b.knockback * blast);
+        const silverMult = b.isSilver ? (zh.z.type === ZombieType.BOSS ? 2 : 0.25) : 1;
+        zh.z.takeDamage(Math.round(b.damage * muffled * this.adaptMult(zh.z, hitKind) * silverMult * (this.vow === 'LIEU_MANG' ? 1.5 : 1)), b.angle, b.knockback * blast);
         if (blast > 1 && !zh.z.isDead) {
           const lx = zh.z.x + Math.cos(b.angle) * 50;
           const ly = zh.z.y + Math.sin(b.angle) * 50;

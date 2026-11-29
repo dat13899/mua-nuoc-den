@@ -22,6 +22,8 @@ export class Bullet {
   isTesla: boolean = false;
   /** Workbench infusion carried by this bullet */
   infusion: Infusion | null = null;
+  /** Đạn bạc: gấp đôi với ma, gần như vô dụng với Người Chìm thường */
+  isSilver = false;
   /** Drawn this far above its ground position (gun height; lower for turrets) */
   z: number = AIM_HEIGHT;
   isRailgun: boolean = false;
