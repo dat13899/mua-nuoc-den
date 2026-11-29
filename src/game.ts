@@ -325,6 +325,9 @@ export class Game {
   private sunkSpots: { x: number; y: number }[] = [];
   private sunkDay = -1;
   private sunkFound = 0;
+  /** Bãi bồi sau lũ: ngày sau lũ có gấp đôi điểm đồ chìm (6 thay vì 3), Mực đánh hơi được nhiều hơn */
+  private mudflatDay = -1;
+  private sunkCap = 3;
   /** Vó bè: big lift nets on the bank; lower one, wait, haul it up full of fish */
   private liftNets: { x: number; y: number; dir: number; down: boolean; t: number }[] = [];
   /** Rơm stacks left on cut paddies: cover to hide in at night, and they burn */
@@ -1204,10 +1207,13 @@ export class Game {
     }
     if (crossed(0.2) && this.sunkDay !== this.nightNumber) {
       // Đồ chìm dưới bùn: 3 điểm mỗi ngày trên bãi bùn lộ ra lúc nước ròng, Mực sẽ đánh hơi
+      // Bãi bồi sau lũ: ngày sau lũ có 6 điểm, Mực đánh hơi được gấp đôi trong ngày đó
       this.sunkDay = this.nightNumber;
       this.sunkFound = 0;
+      this.sunkCap = this.nightNumber === this.mudflatDay ? 6 : 3;
       this.sunkSpots = [];
-      for (let k = 0; k < 200 && this.sunkSpots.length < 3; k++) {
+      if (this.sunkCap === 6) this.ui.showEventBanner('🌊 Bãi bồi sau lũ lộ ra nhiều đồ chìm — hôm nay Mực đánh hơi được gấp đôi (6 điểm thay vì 3).', 5000);
+      for (let k = 0; k < 200 && this.sunkSpots.length < this.sunkCap; k++) {
         const x = 120 + Math.random() * (delta.worldW - 240);
         const y = 200 + Math.random() * (delta.worldH - 400);
         const e = delta.elevationAt(x, y);
@@ -1548,20 +1554,20 @@ export class Game {
       return true;
     }
     const sunk = this.sunkSpots.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
-    if (sunk && this.terrain.delta && !this.terrain.delta.isWet(sunk.x, sunk.y) && this.sunkFound < 3) {
+    if (sunk && this.terrain.delta && !this.terrain.delta.isWet(sunk.x, sunk.y) && this.sunkFound < this.sunkCap) {
       this.sunkSpots.splice(this.sunkSpots.indexOf(sunk), 1);
       this.sunkFound++;
       const r = Math.random();
       this.sound.playPickup();
       if (r < 0.5) {
         this.village.res.SAT += 2;
-        this.particles.spawnFloatingText(`Mực đào được đống sắt chìm dưới bùn: +2 sắt (${this.sunkFound}/3 hôm nay)`, sunk.x, sunk.y - 50, '#c8b890', 12);
+        this.particles.spawnFloatingText(`Mực đào được đống sắt chìm dưới bùn: +2 sắt (${this.sunkFound}/${this.sunkCap} hôm nay)`, sunk.x, sunk.y - 50, '#c8b890', 12);
       } else if (r < 0.8) {
         this.village.res.DAU += 2;
-        this.particles.spawnFloatingText(`Mực đào được can dầu chìm dưới bùn: +2 dầu (${this.sunkFound}/3 hôm nay)`, sunk.x, sunk.y - 50, '#c8b890', 12);
+        this.particles.spawnFloatingText(`Mực đào được can dầu chìm dưới bùn: +2 dầu (${this.sunkFound}/${this.sunkCap} hôm nay)`, sunk.x, sunk.y - 50, '#c8b890', 12);
       } else {
         this.giveCharm('Mực đào được dưới bùn');
-        this.particles.spawnFloatingText(`Mực đào được một lá bùa chìm dưới bùn! (${this.sunkFound}/3 hôm nay)`, sunk.x, sunk.y - 50, '#ffd27a', 12);
+        this.particles.spawnFloatingText(`Mực đào được một lá bùa chìm dưới bùn! (${this.sunkFound}/${this.sunkCap} hôm nay)`, sunk.x, sunk.y - 50, '#ffd27a', 12);
       }
       return true;
     }
@@ -2131,6 +2137,8 @@ export class Game {
     this.sunkSpots = [];
     this.sunkDay = -1;
     this.sunkFound = 0;
+    this.mudflatDay = -1;
+    this.sunkCap = 3;
     this.dikes = new Set();
     this.dikeBroken = new Set();
     this.nightMarketNight = -1;
@@ -7195,6 +7203,8 @@ ${this.runSummary()}`,
     if (!this.flood && !this.floodDone && this.nightNumber === 1 && !this.dayCycle.isNight && this.dayCycle.time01 > this.floodAt) {
       this.flood = { phase: 'DRAIN', t: 0, front: -200 };
       this.floodDone = true;
+      // Bãi bồi sau lũ: ngày hôm sau (nightNumber + 1) bùn mới lộ ra nhiều đồ chìm hơn
+      this.mudflatDay = this.nightNumber + 1;
       this.sound.playThunder();
       this.ui.showEventBanner('🌊 Nước sông rút cạn bất thường, lộ cả đáy... Ông bà nói: nước rút kiểu này là lũ sắp về. Vơ lẹ rồi lên chỗ cao!', 6000);
       // Things the river had swallowed lie on the bared bed
