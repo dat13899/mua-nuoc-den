@@ -15256,7 +15256,11 @@ ${this.runSummary()}`,
         const X = Math.round(dr.x / 2) * 2;
         const Y = Math.round((dr.y - 44) / 2) * 2;
         const flick = Math.floor(this.runClock * 6) % 2;
-        ctx.fillStyle = 'rgba(255, 176, 72, 0.25)';
+        // quang den long ma tron mem (radial gradient) thay cho rect vuong
+        const lg = ctx.createRadialGradient(X, Y, 0, X, Y, 8);
+        lg.addColorStop(0, 'rgba(255, 176, 72, 0.25)');
+        lg.addColorStop(1, 'rgba(255, 176, 72, 0)');
+        ctx.fillStyle = lg;
         ctx.fillRect(X - 8, Y - 8, 16, 16);
         ctx.fillStyle = '#ffb848';
         ctx.fillRect(X - 4, Y - 6, 8, 10);

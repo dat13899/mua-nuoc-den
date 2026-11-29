@@ -1002,11 +1002,23 @@ export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number
     p.fx(1, 4, 4, 5, fake ? '#7ae0a0' : '#ffcf6a');
     p.rect(0, 10, 6, 1, '#14100c');
   });
+  // quang den tron mem (radial gradient) thay cho 2 rect vuong: ban dem rect cu
+  // de lai vien vuong mo quanh ngon den; giu nguyen mau, alpha tam 0,18 va tam den
+  const lc = fake ? '120, 230, 170' : '255, 200, 110';
+  const cx = x - 11 + sw;
+  const cy = y - 11;
   ctx.save();
-  ctx.globalAlpha = 0.18;
-  ctx.fillStyle = fake ? '#78e6aa' : '#ffc86e';
-  ctx.fillRect(x - 22 + sw, y - 20, 22, 18);
-  ctx.fillRect(x - 18 + sw, y - 26, 14, 30);
+  ctx.globalAlpha = 1;
+  const g1 = ctx.createRadialGradient(cx, cy, 0, cx, cy, 11);
+  g1.addColorStop(0, `rgba(${lc}, 0.18)`);
+  g1.addColorStop(1, `rgba(${lc}, 0)`);
+  ctx.fillStyle = g1;
+  ctx.fillRect(cx - 11, cy - 11, 22, 22);
+  const g2 = ctx.createRadialGradient(cx, cy, 0, cx, cy, 15);
+  g2.addColorStop(0, `rgba(${lc}, 0.18)`);
+  g2.addColorStop(1, `rgba(${lc}, 0)`);
+  ctx.fillStyle = g2;
+  ctx.fillRect(cx - 15, cy - 15, 30, 30);
   ctx.restore();
   blit(ctx, b, x - 11 + sw, y - 2);
   if (fake) {
@@ -1026,10 +1038,17 @@ export function drawStrangerGlow(ctx: CanvasRenderingContext2D, x: number, y: nu
     p.fx(2, 2, 6, 5, fake ? '#7ae0a0' : '#ffcf6a');
     p.rect(1, 1, 8, 1, fake ? '#3a8a5a' : '#c89a3a');
   });
+  // quang den tron mem (radial gradient) thay cho rect vuong, giu mau va alpha 0,3
+  const lc = fake ? '122, 224, 160' : '255, 207, 106';
+  const cx = x - 11 + sw;
+  const cy = y - 11;
   ctx.save();
-  ctx.globalAlpha = 0.3;
-  ctx.fillStyle = fake ? '#7ae0a0' : '#ffcf6a';
-  ctx.fillRect(x - 20 + sw, y - 18, 18, 14);
+  ctx.globalAlpha = 1;
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 9);
+  g.addColorStop(0, `rgba(${lc}, 0.3)`);
+  g.addColorStop(1, `rgba(${lc}, 0)`);
+  ctx.fillStyle = g;
+  ctx.fillRect(cx - 9, cy - 9, 18, 18);
   ctx.restore();
   blit(ctx, b, x - 9 + sw, y - 2);
 }
