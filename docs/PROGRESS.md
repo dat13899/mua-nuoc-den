@@ -458,6 +458,28 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 
 Đợt 10 vòng (vòng 6 đến vòng 15), mỗi vòng 5 ý + 5 cải thiện, đã làm xong toàn bộ, mỗi step một commit + push riêng lên `master`, build + check pass. Không còn ý tưởng tồn đọng trong đợt này.
 
+## Vòng ý tưởng 16 — đã làm xong ngày 30/11/2026 (mỗi ý một commit + push riêng, build + check pass)
+
+VÒNG ĐẦU của vòng lặp vô hạn user dặn ngày 30/11/2026: mỗi vòng 5 ý tưởng mới + 5 góp ý cải thiện, phạm vi toàn bộ game (logic + đồ họa), tự quyết không cần hỏi, mỗi step commit + push và tóm tắt, xong vòng này lặp vòng mới. Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `0c35a1f`):
+
+1. Quăng chài bắt cá (`727caae`): đứng chỗ nước nông (lội tới gối) ban ngày, E quăng chài 1 lần/ngày — được 2–4 cá vô bếp, 20% dính lươn to bán $15, có vòng chài nở dần trên mặt nước.
+2. Ủ mắm cá linh (`2260a9d`): hũ sành mới cạnh làng (sprite riêng trong `village_props.ts`), ban ngày E bỏ 3 cá trong bếp vô hũ ướp muối, 2 đêm sau mắm chín — đói thì ăn với cơm nguội +40 bụng, không thì bán $45.
+3. Hái nấm mối sau mưa (`b5c4692`): mưa tạnh thì 5 cụm nấm mối mọc trắng bãi cỏ khô gần làng (sprite riêng trong `plant_sprites.ts`), đi ngang lượm — đói thì nướng ăn +20 bụng, không thì bán $8; sáng hôm sau nấm tàn.
+4. Trồng cây xoài (`1d32e78`): gốc xoài mới cạnh làng (sprite riêng trong `plant_sprites.ts`), ban ngày E gieo 1 rau làm giống, 2 đêm sau hái 3 xoài cát — ăn 1 quả +25 bụng, bán 2 quả +$20.
+5. Kho lúa chung (`f18b337`): kho lúa sàn mới cạnh làng (sprite riêng trong `village_props.ts`), ban ngày E gửi 5 lon gạo vô kho (tối đa 20); mỗi bình minh nhà nào ăn được 1 lon gạo kho thì góp đạn nhiều hơn (mỗi súng thêm 1 phần).
+
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Đạn bạc tăng sát thương với Người Chìm thường từ 1/4 lên 1/2 (`b6684e0`): đạn bạc lâu nay gần như vô dụng với Người Chìm thường (0.25×) nên người chơi chỉ dám bắn ma; giờ 0.5×, vẫn gấp đôi với ma/trùm (ma lai, ghe ma, trùm). Sửa luôn chữ ở lò rèn.
+- B. Sổ công đức thêm mốc 10 (`93776b3`): đủ 10 công đức thì đổi lấy 1 bùa vàng + hồi đầy máu, hết sợ; sổ và prompt hiện rõ cả 2 mốc (5 và 10).
+- C. Ghe/xuồng dọc sông cũng đổ bóng (`a10a324`): hệ bóng đổ chung trước đây chỉ có nhà/đình/cây/người/Mực/trâu/cột đèn; giờ ghe hàng rong và xuồng dọc sông cũng đổ bóng theo hướng mặt trời/mặt trăng (mức Vừa/Cao).
+- D. Bếp trống hiện món gần đủ nhất + thiếu gì (`58b4e0b`): thêm `closestDish()` — prompt bếp lúc trống hiện "BẾP TRỐNG (thiếu 1 cá là có CÁ KHO TỘ)", bấm E nấu cũng báo thiếu gì thay vì chỉ "Bếp trống trơn".
+- E. Mực đánh hơi thêm 1 điểm đồ chìm mỗi ngày (`98b47f1`): 3 lên 4 điểm/ngày, bãi bồi sau lũ 6 lên 8; sửa hết các chỗ ghi số cũ (chú thích, banner bãi bồi, reset).
+
+Lưu ý: lúc làm cải thiện D, patch script lần đầu khớp sai anchor prompt (`x: s.x` trong khi code thật là `x: sc.x`) nên script báo lỗi và không ghi file — sửa anchor rồi chạy lại mới pass, không commit lỗi nào lên master.
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem quăng chài có chụp được cá ở chỗ nước nông không, hũ mắm/cây xoài/kho lúa có đặt đúng chỗ khô gần làng không, nấm mối có mọc sau mưa không, và đạn bạc 0.5× có đủ dùng với Người Chìm thường không.
+
 ## Buoc x2 (pass do hoa, chen giua huong C va D) — da xong ngay 29/11/2026
 
 Ve lai nguoi choi va cho Muc o do chi tiet x2 that su (mat do diem gap doi, khong phai phong to anh cu), giu dung kich thuoc world va hitbox. Nguoi choi: sheet code-drawn trong `sprite_gen.ts` (khong phai PNG `public/assets/pixel/op_*` — do la sheet arena cu, map song dung `useRiverFolkArt()`) tu 20x26 len 40x52 sheet px, ve 1 world/px thay vi 2 (them mat 2x2 co anh sang, long may, mui, mieng, go ma, co tim, cuc, tui co nap, mieng va, that lung nut hong, khan ran caro 2 hang, non la 5 lop nan + day deo cam, kinh bao ho, hat cuom khan xep, ngon tay, dep co quai + ngon chan); `FOLK_FRAME` 40x52 (tay 11/26, co 18), `player.ts` doi scale ve theo tints de giu tay/sung/bong dung vi tri cu. Cho Muc: than bake tu 20x7/14x11/17x12 len 40x14/28x22/34x24 Pix (giu 40x14 nam, 28x22 ngoi, 34x24 dung world) qua `blit` them tham so scale=1, them long dither, ngon chan, chom duoi, vet long sang; dau ve live them anh mat, mui bong, ria mep, trong tai, vong co do co chuong. Build + check pass, 1 commit + push len master.
