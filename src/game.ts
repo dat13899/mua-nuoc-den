@@ -3961,6 +3961,7 @@ ${this.runSummary()}`,
               this.silverAmmo--;
               b.isSilver = true;
               b.color = '#e8ecf4';
+              if (this.silverAmmo === 0) this.particles.spawnFloatingText('Hết đạn bạc rồi, về lò rèn đúc thêm', this.player.x, this.player.y - 60, '#e8ecf4', 11);
             }
             if (this.onTower) {
               b.range *= 1.35;
