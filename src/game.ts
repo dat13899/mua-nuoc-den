@@ -64,7 +64,7 @@ import { GhostBoat } from './ghostboat';
 import { renderNest as renderWaspNest, renderSwarm, type Nest as WaspNest, type Swarm } from './hornets';
 import { MELEE, MELEE_ORDER, MELEE_MAX_LV, meleeCost, renderSwing, type MeleeId } from './melee';
 import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
-import { placeVillagers, updateVillagers, drawPerson, newVillager, type Villager, type Door, type Job } from './villagers';
+import { placeVillagers, updateVillagers, drawPerson, drawKidSprite, drawMilitiaSprite, newVillager, type Villager, type Door, type Job } from './villagers';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, MARKET_GOODS, type MarketBoat } from './market';
@@ -6239,25 +6239,8 @@ ${this.runSummary()}`,
   }
 
   private drawKid(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, lost: boolean) {
-    const bx = Math.round(x / 2) * 2;
-    const by = Math.round(y / 2) * 2;
     const step = Math.floor(t * 8) % 2;
-    ctx.fillStyle = 'rgba(20, 14, 8, 0.4)';
-    ctx.fillRect(bx - 6, by - 2, 12, 3);
-    ctx.fillStyle = '#2a2420';
-    ctx.fillRect(bx - 4, by - 8, 3, 8 - step * 2);
-    ctx.fillRect(bx + 1, by - 8, 3, 6 + step * 2);
-    ctx.fillStyle = lost ? '#c84a3a' : '#e8d8a8';
-    ctx.fillRect(bx - 5, by - 18, 10, 10);
-    ctx.fillStyle = '#d8a878';
-    ctx.fillRect(bx - 4, by - 26, 8, 8);
-    ctx.fillStyle = '#1a1410';
-    ctx.fillRect(bx - 4, by - 28, 8, 3);
-    if (lost) {
-      // a little firefly jar so you can spot him in the dark
-      ctx.fillStyle = '#e8ff8a';
-      ctx.fillRect(bx + 6, by - 14 + (step ? 2 : 0), 2, 2);
-    }
+    drawKidSprite(ctx, Math.round(x / 2) * 2, Math.round(y / 2) * 2, step, lost);
   }
 
   private startTalisman() {
@@ -7930,39 +7913,14 @@ ${this.runSummary()}`,
   /** A villager in a khaki shirt and helmet with a rifle over the shoulder (or levelled when firing) */
   private drawMilitia(ctx: CanvasRenderingContext2D) {
     const m = this.militia!;
-    const X = Math.round(m.x / 2) * 2;
-    const Y = Math.round(m.y / 2) * 2;
-    const f = m.face;
-    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
-      ctx.fillStyle = c;
-      ctx.fillRect(f > 0 ? X + rx : X - rx - w, Y + ry, w, h);
-    };
-    r('rgba(20, 14, 8, 0.4)', -10, -2, 20, 4);
-    r('#14100c', -6, -12, 12, 12);
-    r('#3a3a2a', -4, -12, 4, 10);
-    r('#3a3a2a', 2, -12, 4, 10);
-    r('#14100c', -8, -26, 16, 16);
-    r('#6a6a3a', -6, -24, 12, 14);
-    r('#8a8a4a', -6, -24, 4, 14);
-    r('#3a2a1a', -6, -14, 12, 2);
-    r('#14100c', -6, -34, 12, 10);
-    r('#d8a878', -4, -32, 8, 8);
-    r('#1a1008', 2, -30, 2, 2);
-    // helmet (mũ cối)
-    r('#5a6a3a', -8, -38, 16, 6);
-    r('#7a8a4a', -6, -40, 12, 4);
-    // rifle: levelled when firing, slung otherwise
-    if (m.shotT > 0 || (m.hired && this.dayCycle.isNight)) {
-      r('#3a2a1a', 2, -24, 22, 3);
-      r('#5a5a60', 18, -25, 8, 2);
-      if (m.shotT > 0) r('#ffe080', 26, -26, 4, 4);
-    } else {
-      for (let k = 0; k < 10; k++) r('#3a2a1a', -6 + k * 1.6, -36 + k * 2.4, 2, 2);
-    }
-    if (m.hp < 100) {
-      r('#060606', -10, -46, 20, 3);
-      r('#d94a38', -10, -46, Math.round((20 * m.hp) / 100 / 2) * 2, 3);
-    }
+    drawMilitiaSprite(
+      ctx,
+      Math.round(m.x / 2) * 2,
+      Math.round(m.y / 2) * 2,
+      m.face,
+      m.shotT > 0 || (m.hired && this.dayCycle.isNight),
+      m.hp,
+    );
   }
 
   /** Rebuild the shrunk land+water picture (cheap: two downscaled blits) */

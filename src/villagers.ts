@@ -4,6 +4,8 @@
 // Each one has their own look and pace, works in bursts, wanders, stops to chat with a neighbour,
 // turns to look at you and sometimes greets you as you pass.
 
+import { bake, blit, footShadow } from './sprite_kit';
+
 export type Job = 'FARM' | 'FISH' | 'SQUARE';
 type Act = 'WALK' | 'WORK' | 'IDLE' | 'TALK' | 'WAVE';
 
@@ -356,4 +358,64 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
   // idle: arms at the sides, now and then hands behind the back
   r(L.shirt, 4 + lean, armY + 2, 4, 10);
   r(L.skin, 4 + lean, armY + 12, 4, 2);
+}
+
+// ------------------------------------------------------------------ kids and the militia (art pass 11)
+
+/** Trẻ con: a small child playing tag, about half a villager tall, with a firefly jar when lost */
+export function drawKidSprite(ctx: CanvasRenderingContext2D, x: number, y: number, step: number, lost: boolean) {
+  footShadow(ctx, x, y, 14, 0.3);
+  const b = bake(`kid|${step}|${lost ? 1 : 0}`, 8, 15, 4, 14, (p) => {
+    // legs mid-stride, a bright shirt, skin head and dark hair
+    p.rect(2, 11, 1, 3 - step, '#2a2420');
+    p.rect(5, 11, 1, 2 + step, '#2a2420');
+    p.ball(4, 8, 3, 2.6, lost ? '#c84a3a' : '#e8d8a8');
+    p.rect(3, 7, 2, 1, '#f0e0b8');
+    p.ball(4, 4, 2.4, 2.2, '#d8a878');
+    p.rect(2, 1, 4, 2, '#1a1410'); // hair
+    p.fx(4, 4, 1, 1, '#141008');
+    if (lost) p.fx(7, 7 + step, 1, 1, '#e8ff8a'); // firefly jar in hand
+  });
+  blit(ctx, b, x, y);
+}
+
+/** Dân quân đi tuần: a militia guard in a pith helmet, rifle levelled when firing or on night watch */
+export function drawMilitiaSprite(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  face: number,
+  firing: boolean,
+  hp: number,
+) {
+  footShadow(ctx, x, y, 22, 0.3);
+  const b = bake(`militia|${firing ? 1 : 0}`, 26, 22, 13, 21, (p) => {
+    // legs, olive uniform, belt, head and pith helmet, drawn facing right
+    p.rect(9, 16, 2, 5, '#14100c');
+    p.rect(14, 16, 2, 5, '#14100c');
+    p.rect(7, 8, 12, 8, '#6a6a3a');
+    p.rect(7, 8, 2, 8, '#8a8a4a');
+    p.rect(7, 13, 12, 1, '#3a2a1a');
+    p.ball(13, 4, 3.4, 3, '#d8a878');
+    p.fx(15, 4, 1, 1, '#1a1008');
+    p.rect(5, 0, 16, 3, '#5a6a3a'); // mũ cối
+    p.rect(7, 0, 12, 1, '#7a8a4a');
+    if (firing) {
+      p.rect(14, 9, 11, 1, '#3a2a1a'); // rifle levelled
+      p.rect(24, 8, 2, 1, '#5a5a60');
+      p.fx(25, 8, 1, 1, '#ffe080');
+    } else {
+      // rifle slung diagonally across the back
+      for (let k = 0; k < 6; k++) p.rect(7 + k, 2 + k, 1, 1, '#3a2a1a');
+    }
+  });
+  blit(ctx, b, x, y, face < 0);
+  if (hp < 100) {
+    const X = Math.round(x / 2) * 2;
+    const Y = Math.round(y / 2) * 2;
+    ctx.fillStyle = '#060606';
+    ctx.fillRect(X - 10, Y - 46, 20, 3);
+    ctx.fillStyle = '#d94a38';
+    ctx.fillRect(X - 10, Y - 46, Math.round((20 * hp) / 100 / 2) * 2, 3);
+  }
 }

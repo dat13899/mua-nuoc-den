@@ -728,25 +728,20 @@ export function renderFireflies(
 
 /** Ông Hai's workbench: a plank table with a vise, tools and a lamp. */
 export function renderBench(ctx: CanvasRenderingContext2D, x0: number, y0: number, night: boolean) {
-  const x = snap(x0);
-  const y = snap(y0);
-  ctx.fillStyle = '#3b2a1c';
-  ctx.fillRect(x - 22, y - 4, 4, 6);
-  ctx.fillRect(x + 18, y - 4, 4, 6);
-  ctx.fillStyle = '#8a6040';
-  ctx.fillRect(x - 24, y - 16, 48, 12);
-  ctx.fillStyle = '#a57548';
-  ctx.fillRect(x - 24, y - 16, 48, 2);
-  ctx.fillStyle = '#5a5a5a'; // vise
-  ctx.fillRect(x - 18, y - 22, 10, 6);
-  ctx.fillStyle = '#8a8a8a';
-  ctx.fillRect(x - 18, y - 22, 10, 2);
-  ctx.fillStyle = '#c9a24a'; // tools
-  ctx.fillRect(x - 2, y - 18, 10, 2);
-  ctx.fillStyle = '#4a3220';
-  ctx.fillRect(x + 6, y - 20, 2, 6);
-  ctx.fillStyle = night ? '#ffcf6a' : '#c9a24a'; // oil lamp
-  ctx.fillRect(x + 14, y - 24, 4, 6);
+  const b = bake(`bench|${night ? 1 : 0}`, 26, 14, 13, 12, (p) => {
+    // legs, plank top with a lit edge, vise, tools and an oil lamp
+    p.rect(1, 8, 2, 3, '#3b2a1c');
+    p.rect(23, 8, 2, 3, '#3b2a1c');
+    p.box(1, 2, 24, 6, '#8a6040');
+    p.rect(1, 2, 24, 1, '#a57548');
+    p.box(3, 0, 5, 3, '#5a5a5a'); // vise
+    p.rect(3, 0, 5, 1, '#8a8a8a');
+    p.rect(11, 4, 5, 1, '#c9a24a'); // tools
+    p.rect(16, 3, 1, 3, '#4a3220');
+    p.rect(19, 0, 2, 3, night ? '#ffcf6a' : '#c9a24a'); // oil lamp
+    p.fx(19, 0, 2, 1, night ? '#ffe8a0' : '#c9a24a');
+  });
+  blit(ctx, b, snap(x0), snap(y0));
 }
 
 /** Tide gauge post on the pier, marked 0–100 with a red line at 73 (the radio secret). */
@@ -754,18 +749,20 @@ export function renderGauge(ctx: CanvasRenderingContext2D, x0: number, y0: numbe
   const x = snap(x0);
   const y = snap(y0);
   const h = 52;
-  ctx.fillStyle = '#e8e0d0';
-  ctx.fillRect(x - 3, y - h, 6, h);
-  ctx.fillStyle = '#2b1d12';
-  for (let i = 0; i <= 10; i++) ctx.fillRect(x - 3, y - 2 - snap((i / 10) * (h - 4)), i % 5 === 0 ? 6 : 3, 2);
-  ctx.fillStyle = '#d9443a';
-  ctx.fillRect(x - 5, y - 2 - snap(0.73 * (h - 4)), 10, 2);
-  // Current water mark sliding on the post
+  const b = bake('gauge', 10, 28, 5, 26, (p) => {
+    // a whitewashed post with 0-100 marks and a red line at 73
+    p.rect(2, 0, 3, 26, '#e8e0d0');
+    p.rect(2, 0, 1, 26, '#ffffff');
+    for (let i = 0; i <= 10; i++) p.rect(2, 25 - Math.round((i / 10) * 24), i % 5 === 0 ? 3 : 2, 1, '#2b1d12');
+    p.rect(1, 25 - Math.round(0.73 * 24), 5, 1, '#d9443a');
+  });
+  blit(ctx, b, x, y);
+  // current water mark sliding on the post, and the opened iron box once solved
   ctx.fillStyle = '#7fb8a8';
   ctx.fillRect(x + 3, y - 2 - snap(Math.min(1, tide) * (h - 4)), 4, 2);
   if (solved) {
     ctx.fillStyle = '#4a4a4a';
-    ctx.fillRect(x - 8, y - 4, 16, 6); // opened iron box
+    ctx.fillRect(x - 8, y - 4, 16, 6);
     ctx.fillStyle = '#2a2a2a';
     ctx.fillRect(x - 6, y - 2, 12, 2);
   }
@@ -774,23 +771,20 @@ export function renderGauge(ctx: CanvasRenderingContext2D, x0: number, y0: numbe
 /** The xuồng ba lá under the player's feet while paddling (origin at feet). */
 /** Bè chuối: four banana trunks lashed with rope, riding low in the water */
 export function renderBananaRaft(ctx: CanvasRenderingContext2D, wear: number) {
-  for (let k = 0; k < 4; k++) {
-    const y = -8 + k * 4;
-    ctx.fillStyle = '#3a4a22';
-    ctx.fillRect(-26, y, 52, 4);
-    ctx.fillStyle = k % 2 ? '#a8b870' : '#c8d090';
-    ctx.fillRect(-24, y, 48, 2);
-    ctx.fillStyle = '#d8d8b0';
-    ctx.fillRect(-26, y, 2, 4);
-  }
-  ctx.fillStyle = '#8a6a34';
-  ctx.fillRect(-14, -8, 2, 16);
-  ctx.fillRect(12, -8, 2, 16);
-  // splaying apart as it wears out
-  if (wear > 0.6) {
-    ctx.fillStyle = '#3a4a22';
-    ctx.fillRect(22, 6, 8, 2);
-  }
+  const worn = wear > 0.6 ? 1 : 0;
+  const b = bake(`raft|banana|${worn}`, 28, 10, 14, 5, (p) => {
+    // four banana trunks lashed with rope, a trunk splaying apart once worn out
+    for (let k = 0; k < 4; k++) {
+      const y = 1 + k * 2;
+      p.rect(1, y, 26, 2, '#3a4a22');
+      p.rect(2, y, 24, 1, k % 2 ? '#a8b870' : '#c8d090');
+      p.rect(1, y, 1, 2, '#d8d8b0');
+    }
+    p.rect(7, 1, 1, 8, '#8a6a34');
+    p.rect(20, 1, 1, 8, '#8a6a34');
+    if (worn) p.rect(25, 7, 2, 1, '#3a4a22');
+  });
+  blit(ctx, b, 0, 0);
 }
 
 export function renderSkiffHull(ctx: CanvasRenderingContext2D, facingLeft: boolean) {
