@@ -2037,6 +2037,10 @@ export class Game {
       this.particles.spawnFloatingText(`Quăng lưới trúng mánh: ${n} con cá đem vô bếp`, sh.x, sh.y - 40, '#a8d8f0', 12);
       return true;
     }
+    if (this.riverNet && Math.hypot(this.riverNet.x - this.player.x, this.riverNet.y - this.player.y) < 70) {
+      this.particles.spawnFloatingText(`Lưới đang giăng đây, sáng mai ra thu cá (còn bền ${3 - this.riverNet.nights} đêm)`, this.riverNet.x, this.riverNet.y - 40, '#a8d8f0', 11);
+      return true;
+    }
     if (!this.riverNet && !this.dayCycle.isNight) {
       const spot = this.castSpot();
       if (spot && this.dayCycle.time01 >= 0.35 && this.dayCycle.time01 < 0.52) {
@@ -12153,6 +12157,9 @@ ${this.runSummary()}`,
       if (promptNet) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'GIĂNG LƯỚI QUA ĐÊM (1 tre, sáng thu cá)', x: s.x, y: s.y };
+      } else if (this.riverNet && Math.hypot(this.riverNet.x - this.player.x, this.riverNet.y - this.player.y) < 70) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: `LƯỚI ĐANG GIĂNG (còn ${3 - this.riverNet.nights} đêm, sáng thu cá)`, x: s.x, y: s.y };
       } else if (promptFish) {
         const s = this.camera.worldToScreen(promptFish.x + 25, promptFish.y - 96);
         this.promptScreen = { label: `MUA CÁ TƯƠI $5 (CHỢ SÁNG · CÒN ${this.morningFish.filter((b) => !b.sold).length} GHE)`, x: s.x, y: s.y };
