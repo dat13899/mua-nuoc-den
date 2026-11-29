@@ -108,6 +108,8 @@ export class Game {
   private dpr: number = 1;
   private viewWidth: number = 800;
   private viewHeight: number = 600;
+  /** O che tao dang hien tren man hinh (toa do CSS px), de bam chuot chon */
+  private buildBarSlots: { x: number; y: number; w: number; h: number; kind: BuildKind }[] = [];
 
   state: GameState = GameState.MENU;
   difficulty: DifficultyMode = 'STANDARD';
@@ -5549,7 +5551,17 @@ ${this.runSummary()}`,
     }
 
     if (this.village.buildMode) {
-      if (clicked) this.tryBuild();
+      if (clicked) {
+        const slot = this.buildBarSlots.find(
+          (sl) => this.input.mouseX >= sl.x && this.input.mouseX < sl.x + sl.w && this.input.mouseY >= sl.y && this.input.mouseY < sl.y + sl.h
+        );
+        if (slot) {
+          if (slot.kind !== this.village.selected) {
+            this.village.selected = slot.kind;
+            this.sound.playReload();
+          }
+        } else this.tryBuild();
+      }
     } else if (this.input.isMouseDown) {
       const shot = this.player.shoot();
       const quiet = this.player.attachments.has('SILENCER');
@@ -15986,15 +15998,44 @@ ${this.runSummary()}`,
     }
     if (!v.buildMode) return;
 
-    // Build bar: one slot per blueprint, mini sprite, key number, cost
+    // Build bar: cua so truot tren 28 ban ve — chi hien vua man hinh, o nao cung
+    // co hinh mini + gia tung mon (du thi xanh, thieu thi do), bam chuot la chon
     const n = BUILD_ORDER.length;
-    const sw = Math.round(o.unit * 24);
-    const sh = Math.round(o.unit * 22);
-    const bx = Math.round(this.viewWidth / 2 - (n * sw) / 2);
-    const by = H - Math.round(o.unit * 62);
+    const selIdx = BUILD_ORDER.indexOf(v.selected);
+    const sw = Math.round(o.unit * 26);
+    const sh = Math.round(o.unit * 34);
+    const cols = Math.max(4, Math.min(10, Math.floor((this.viewWidth - 32) / sw)));
+    const start = Math.max(0, Math.min(n - cols, selIdx - Math.floor(cols / 2)));
+    const bx = Math.round((this.viewWidth - cols * sw) / 2);
+    const by = H - Math.round(o.unit * 66);
+    this.buildBarSlots = [];
+    for (let j = 0; j < cols; j++) {
+      const i = start + j;
+      this.buildBarSlots.push({ x: bx + j * sw, y: by, w: sw, h: sh, kind: BUILD_ORDER[i] });
+    }
     o.draw((ctx, u) => {
-      BUILD_ORDER.forEach((k, i) => {
-        const x = bx + i * sw;
+      // mui ten hai dau khi cua so chua toi bien
+      ctx.fillStyle = '#e8b45a';
+      if (start > 0) {
+        ctx.beginPath();
+        ctx.moveTo(bx - 6, by + sh / 2 - u * 3);
+        ctx.lineTo(bx - 6, by + sh / 2 + u * 3);
+        ctx.lineTo(bx - 6 - u * 3, by + sh / 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+      if (start + cols < n) {
+        ctx.beginPath();
+        ctx.moveTo(bx + cols * sw + 6, by + sh / 2 - u * 3);
+        ctx.lineTo(bx + cols * sw + 6, by + sh / 2 + u * 3);
+        ctx.lineTo(bx + cols * sw + 6 + u * 3, by + sh / 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+      for (let j = 0; j < cols; j++) {
+        const i = start + j;
+        const k = BUILD_ORDER[i];
+        const x = bx + j * sw;
         const sel = k === v.selected;
         const ok = v.canAfford(k);
         ctx.fillStyle = sel ? 'rgba(242, 179, 90, 0.22)' : 'rgba(8, 7, 6, 0.6)';
@@ -16010,7 +16051,7 @@ ${this.runSummary()}`,
           ctx.shadowBlur = 0;
         }
         ctx.save();
-        ctx.translate(x + sw / 2, by + sh * 0.68);
+        ctx.translate(x + sw / 2, by + sh * 0.52);
         ctx.scale(u / 3.4, u / 3.4);
         ctx.globalAlpha = ok ? 1 : 0.4;
         if (k === 'RAO') Village.renderFence(ctx, -40, -8, 80, 16, 1);
@@ -16022,16 +16063,36 @@ ${this.runSummary()}`,
           ctx.fillRect(-2, -34, 20, 6);
         } else v.renderTrap(ctx, { id: 1, kind: k, x: 0, y: 0, life: 3, maxLife: 3, timer: 0, snap: 0, blood: 0 }, this.runClock, false);
         ctx.restore();
-      });
+        // gia tung mon: icon + so luong, du thi xanh, thieu thi do
+        const cost = BLUEPRINTS[k].cost;
+        const parts = RES_ORDER.filter((r) => cost[r]);
+        const ipx = Math.max(2, Math.round(u));
+        const tw = Math.max(11, Math.round(u * 4.5));
+        ctx.font = `${tw}px VT323, monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const rowW = parts.reduce((w) => w + 8 * ipx + tw * 0.7 + u * 2, -u * 2);
+        let cx = x + sw / 2 - rowW / 2;
+        for (const r of parts) {
+          const need = cost[r] ?? 0;
+          const have = v.res[r];
+          drawResIcon(ctx, r, cx, by + sh - u * 7, ipx);
+          ctx.fillStyle = have >= need ? '#c8e0a0' : '#f8a070';
+          ctx.fillText(String(need), cx + 8 * ipx + tw * 0.35, by + sh - u * 7 + 4 * ipx);
+          cx += 8 * ipx + tw * 0.7 + u * 2;
+        }
+      }
     });
-    BUILD_ORDER.forEach((_k, i) => {
-      const x = bx + i * sw;
+    for (let j = 0; j < cols; j++) {
+      const i = start + j;
+      if (i >= 8) continue;
+      const x = bx + j * sw;
       o.text(String(i + 1), x + 12, by + 10, '#e8b45a', 6);
-    });
+    }
     const k = v.selected;
-    o.text(`${BLUEPRINTS[k].name}: ${BLUEPRINTS[k].hint}`, this.viewWidth / 2, by - o.unit * 14, '#fff3d0', 7.5);
+    o.text(`${BLUEPRINTS[k].name} (${selIdx + 1}/${n}): ${BLUEPRINTS[k].hint}`, this.viewWidth / 2, by - o.unit * 14, '#fff3d0', 7.5);
     o.text(
-      `Cần ${this.costText(k)} · Chuột trái: dựng · 1-8/lăn chuột: chọn${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi`,
+      `Cần ${this.costText(k)} · Chuột trái: dựng · bấm vào ô: chọn · 1-8: 8 món đầu · lăn chuột: duyệt hết${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi`,
       this.viewWidth / 2,
       by - o.unit * 6,
       v.canAfford(k) ? '#c8e0a0' : '#f8a070',
