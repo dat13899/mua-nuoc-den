@@ -894,6 +894,13 @@ export class Game {
       // the chapter's own boss keeps the last night; the others are folk-tale monsters
       this.spawner.nightBossVariant = !this.endless && this.nightNumber >= 3 ? delta.layout.finalBoss : 'TYRANT';
       this.spawner.startNextWave();
+      // Cân bằng đêm 1 chế độ vô tận: bớt 30% đợt đầu để người mới không bị dồn ngay, từ đêm 2 giữ nguyên
+      if (this.endless && this.nightNumber === 1) {
+        const cut = Math.round(this.spawner.zombiesRemainingToSpawn * 0.3);
+        this.spawner.zombiesRemainingToSpawn -= cut;
+        this.spawner.totalZombiesInWave -= cut;
+        this.particles.spawnFloatingText(`Đêm đầu làng còn lạ nước: bớt ${cut} đứa lên bờ cho quen tay`, this.player.x, this.player.y - 90, '#c8d8e8', 11);
+      }
       this.sound.playBossRoar();
       this.updateMusicState();
       this.village.buildMode = false;
