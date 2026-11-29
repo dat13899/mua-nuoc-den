@@ -1404,3 +1404,28 @@ export function drawLaGiang(ctx: Ctx, x: number, y: number, leaves: number) {
   });
   blit(ctx, b, x, y);
 }
+
+export function drawGinger(ctx: Ctx, x: number, y: number, plantedDay: number, ready: boolean) {
+  const b = bake('ginger|' + (plantedDay < 0 ? 0 : ready ? 2 : 1), 30, 24, 15, 23, (p) => {
+    p.dither(4, 17, 22, 4, '#7a5a34', 2);
+    p.dither(6, 19, 18, 2, '#5a4024', 2);
+    if (plantedDay < 0) {
+      p.line(6, 17, 24, 17, '#4a3218', 1);
+      return;
+    }
+    // cây gừng: lá dài hẹp xanh đậm, củ gừng vàng nhạt lồi lên khi chín
+    p.ellipse(8, 10, 4, 5, '#2a6a1e');
+    p.ellipse(15, 9, 4, 6, '#3a7a2a');
+    p.ellipse(22, 11, 4, 5, '#2a6a1e');
+    p.line(8, 8, 8, 16, '#4a9a3a', 1);
+    p.line(15, 7, 15, 17, '#4a9a3a', 1);
+    p.line(22, 9, 22, 17, '#4a9a3a', 1);
+    if (ready) {
+      p.ball(9, 19, 3, 2, '#e8c860');
+      p.ball(16, 20, 3, 2, '#d8b850');
+      p.ball(23, 19, 3, 2, '#e8c860');
+      p.fx(9, 18, 1, 1, '#f0d880');
+    }
+  });
+  blit(ctx, b, x, y);
+}
