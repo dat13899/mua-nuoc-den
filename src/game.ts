@@ -873,6 +873,7 @@ export class Game {
   /** Vòng 36 — bắt cào cào buổi sáng: sáng (0.05–0.3) nắng ráo, cào cào nhảy trên bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $3/con cho trẻ con */
   private grasshoppers: { x: number; y: number; t: number }[] = [];
   private grasshopperT = 0;
+  private grasshopperBarkDay = -1;
   /** Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày (1 lần/ngày) */
   private cicadaBarkDay = -1;
   private cricketFightDay = -1;
@@ -6910,6 +6911,7 @@ export class Game {
     this.butterflies = [];
     this.grasshoppers = [];
     this.grasshopperT = 0;
+    this.grasshopperBarkDay = -1;
     this.dragonflyT = 0;
     this.dragonflyBarkDay = -1;
     this.butterflyBarkDay = -1;
@@ -15474,6 +15476,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const y = d.village.y + Math.sin(a) * rr * 0.7;
           if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
           this.grasshoppers.push({ x, y, t: 45 });
+          // Vòng 36 — cải thiện B: Mực sủa báo cào cào bay về bãi cỏ lần đầu trong ngày + banner nhắc đi bắt (như báo bướm)
+          if (this.grasshoppers.length === 1 && this.grasshopperBarkDay !== this.nightNumber) {
+            this.grasshopperBarkDay = this.nightNumber;
+            this.dog.barked = 'Gâu gâu! Cào cào bay về bãi cỏ rồi — đi ngang chạm là bắt được, bán cho trẻ con $3 một con!';
+            this.ui.showEventBanner('🦗 Cào cào bay về bãi cỏ buổi sáng! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $3/con.', 5000);
+          }
           break;
         }
       }
