@@ -336,6 +336,9 @@ export class Game {
   private brickHouses = new Set<number>();
   /** Vong 8 — vuon thuoc nam: gieo 1 rau, qua dem moc, hai duoc 2 la thuoc; sac thuoc uong hoi mau */
   private herbGarden: { x: number; y: number; plantedDay: number } | null = null;
+  /** Vong 11 — trong sen lay guong sen: ao sen canh lang, gieo 1 rau, qua 2 dem hai 2 guong sen — ban $15/gương hoặc nấu chè sen +30 máu */
+  private lotusPond: { x: number; y: number; plantedDay: number } | null = null;
+  private lotusPods = 0;
   private herbs = 0;
   /** Vong 8 — tre con tha dieu giay bao gio: chieu ra xem dieu doan gio, bao bao sap ve hay troi yen */
   private kiteSpot: { x: number; y: number } | null = null;
@@ -1950,6 +1953,33 @@ export class Game {
       }
       return true;
     }
+    // Vong 11 — trong sen lay guong sen: gieo 1 rau, qua 2 dem hai 2 guong; guong ban $15, nau che sen o bep lua +30 mau
+    const lp = this.lotusPond;
+    if (lp && !this.dayCycle.isNight && Math.hypot(lp.x - this.player.x, lp.y - this.player.y) < 60) {
+      const ready = lp.plantedDay >= 0 && this.nightNumber > lp.plantedDay + 1;
+      if (ready) {
+        lp.plantedDay = -1;
+        this.lotusPods += 2;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Hái 2 gương sen (đang có ' + this.lotusPods + ' gương — bán $15/gương, nấu chè sen ở bếp lửa)', lp.x, lp.y - 50, '#e88aa8', 11);
+      } else if (lp.plantedDay < 0 && this.lotusPods > 0) {
+        this.lotusPods--;
+        this.player.cash += 15;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Bán 1 gương sen $15 (còn ' + this.lotusPods + ' gương)', lp.x, lp.y - 50, '#e8d07a', 11);
+      } else if (lp.plantedDay < 0) {
+        if (this.pantry.RAU < 1) this.particles.spawnFloatingText('Trồng sen cần 1 bó rau làm hạt giống', lp.x, lp.y - 50, '#f87171', 11);
+        else {
+          this.pantry.RAU--;
+          lp.plantedDay = this.nightNumber;
+          this.sound.playMinePlace();
+          this.particles.spawnFloatingText('Gieo hạt sen xuống ao · qua 2 đêm mới hái được gương', lp.x, lp.y - 50, '#e88aa8', 11);
+        }
+      } else {
+        this.particles.spawnFloatingText('Sen mới gieo, 2 đêm nữa mới hái được gương', lp.x, lp.y - 50, '#c8b890', 11);
+      }
+      return true;
+    }
     const hw = this.hatWeave;
     if (hw && !this.dayCycle.isNight && Math.hypot(hw.x - this.player.x, hw.y - this.player.y) < 60) {
       if (this.village.res.TRE < 1) this.particles.spawnFloatingText('Đan nón lá cần 1 tre', hw.x, hw.y - 60, '#f87171', 11);
@@ -2992,6 +3022,8 @@ export class Game {
     this.brickHouses = new Set();
     this.herbGarden = null;
     this.herbs = 0;
+    this.lotusPond = null;
+    this.lotusPods = 0;
     this.kiteSpot = null;
     this.kiteReadDay = -1;
     this.hatWeave = null;
@@ -3457,6 +3489,16 @@ export class Game {
         this.herbGarden = { x: hx, y: hy, plantedDay: -1 };
       }
       taken.push(this.herbGarden);
+      for (let k = 0; k < 300 && !this.lotusPond; k++) {
+        const a = k * 2.3 + 0.9;
+        const px = delta.village.x + Math.cos(a) * (170 + k * 2.5);
+        const py = delta.village.y + Math.sin(a) * (125 + k * 1.8);
+        if (delta.depthAt(px, py) > 0 || delta.inHouse(px, py, 130) || delta.inHouse(px, py + 120, 60) || delta.onPath(px, py, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - px, o.y - py) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - px, o.y - py) < 100)) continue;
+        this.lotusPond = { x: px, y: py, plantedDay: -1 };
+      }
+      taken.push(this.lotusPond);
       for (let k = 0; k < 300 && !this.kiteSpot; k++) {
         const a = k * 2.3 + 0.4;
         const kx = delta.village.x + Math.cos(a) * (180 + k * 2.5);
@@ -7389,9 +7431,10 @@ ${this.runSummary()}`,
   }
 
   /** The best dish the pantry can make, or null */
-  private bestDish(): { name: string; use: Partial<Record<'CA' | 'GAO' | 'TRUNG' | 'RAU' | 'DUA', number>>; belly: number; hp: number; cool: number; calm: number } | null {
+  private bestDish(): { name: string; use: Partial<Record<'CA' | 'GAO' | 'TRUNG' | 'RAU' | 'DUA' | 'SEN', number>>; belly: number; hp: number; cool: number; calm: number } | null {
     const k = this.pantry;
     const dua = this.village.res.DUA;
+    if (this.lotusPods >= 1 && dua >= 1) return { name: 'Chè hạt sen nước cốt dừa', use: { SEN: 1, DUA: 1 }, belly: 40, hp: 30, cool: 20, calm: 20 };
     if (k.CA >= 2 && k.GAO >= 1 && dua >= 1) return { name: 'Canh chua cá lóc với cơm', use: { CA: 2, GAO: 1, DUA: 1 }, belly: 100, hp: 60, cool: 50, calm: 40 };
     if (k.GAO >= 2 && k.TRUNG >= 2 && dua >= 1) return { name: 'Bánh xèo nước cốt dừa, giòn rụm', use: { GAO: 2, TRUNG: 2, DUA: 1 }, belly: 90, hp: 45, cool: 0, calm: 35 };
     if (k.CA >= 1 && k.GAO >= 1) return { name: 'Cá kho tộ với cơm trắng', use: { CA: 1, GAO: 1 }, belly: 75, hp: 25, cool: 0, calm: 25 };
@@ -7414,6 +7457,7 @@ ${this.runSummary()}`,
     }
     for (const [key, n] of Object.entries(dish.use)) {
       if (key === 'DUA') this.village.res.DUA -= n!;
+      else if (key === 'SEN') this.lotusPods -= n!;
       else this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 'RAU'] -= n!;
     }
     this.eat(dish.belly + (this.crafts.has('MAM') ? 20 : 0));
@@ -12955,6 +12999,10 @@ ${this.runSummary()}`,
         const s = this.camera.worldToScreen(this.herbGarden.x, this.herbGarden.y - 70);
         const ready = this.herbGarden.plantedDay >= 0 && this.nightNumber > this.herbGarden.plantedDay;
         this.promptScreen = { label: ready ? 'HÁI LÁ THUỐC NAM' : this.herbGarden.plantedDay < 0 && this.herbs > 0 && this.player.health < this.player.maxHealth ? `SẮC THUỐC NAM UỐNG (+30 máu, còn ${this.herbs} lá)` : this.herbGarden.plantedDay < 0 ? 'GIEO THUỐC NAM (1 rau làm giống)' : 'THUỐC NAM ĐANG MỌC', x: s.x, y: s.y };
+      } else if (!promptPoi && this.lotusPond && !this.dayCycle.isNight && Math.hypot(this.lotusPond.x - this.player.x, this.lotusPond.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.lotusPond.x, this.lotusPond.y - 70);
+        const ready = this.lotusPond.plantedDay >= 0 && this.nightNumber > this.lotusPond.plantedDay + 1;
+        this.promptScreen = { label: ready ? 'HÁI GƯƠNG SEN (được 2 gương)' : this.lotusPond.plantedDay < 0 && this.lotusPods > 0 ? `BÁN GƯƠNG SEN $15 (còn ${this.lotusPods} gương, nấu chè sen ở bếp lửa)` : this.lotusPond.plantedDay < 0 ? 'GIEO HẠT SEN (1 rau làm giống)' : 'SEN ĐANG MỌC (2 đêm nữa hái)', x: s.x, y: s.y };
       } else if (!promptPoi && this.hatWeave && !this.dayCycle.isNight && Math.hypot(this.hatWeave.x - this.player.x, this.hatWeave.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.hatWeave.x, this.hatWeave.y - 70);
         this.promptScreen = { label: this.wearingHat ? 'ĐAN NÓN LÁ (1 tre, đang có ' + this.village.res.TRE + ' tre → bán $8)' : 'ĐAN NÓN LÁ (1 tre, đang có ' + this.village.res.TRE + ' tre, đội lên đỡ nắng trưa)', x: s.x, y: s.y };
@@ -13716,6 +13764,11 @@ ${this.runSummary()}`,
     if (this.herbGarden && this.camera.isVisible(this.herbGarden.x, this.herbGarden.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawHerbGarden(ctx, this.herbGarden.x, this.herbGarden.y, this.herbGarden.plantedDay >= 0 && this.nightNumber > this.herbGarden.plantedDay, this.herbGarden.plantedDay >= 0);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.lotusPond && this.camera.isVisible(this.lotusPond.x, this.lotusPond.y, 80)) {
+      this.camera.applyTransform(ctx);
+      VP.drawLotusPond(ctx, this.lotusPond.x, this.lotusPond.y, this.lotusPond.plantedDay >= 0 && this.nightNumber > this.lotusPond.plantedDay + 1, this.lotusPond.plantedDay >= 0, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.hatWeave && this.camera.isVisible(this.hatWeave.x, this.hatWeave.y, 80)) {

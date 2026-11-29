@@ -377,6 +377,43 @@ export function drawHerbGarden(ctx: Ctx, x: number, y: number, ready: boolean, g
   blit(ctx, b, x, y);
 }
 
+// ------------------------------------------------------------------ lotus pond (ao sen)
+export function drawLotusPond(ctx: Ctx, x: number, y: number, ready: boolean, growing: boolean, time: number) {
+  footShadow(ctx, x, y, 76);
+  const sway = Math.floor(time * 1.2) % 2;
+  const b = bake(`lotuspond|${ready ? 1 : 0}|${growing ? 1 : 0}|${sway}`, 40, 26, 20, 24, (p) => {
+    // still pond water edged with mud
+    p.ball(20, 19, 19, 6, '#3a5a4a');
+    p.ball(20, 18, 17, 5, '#4a7a6a');
+    p.dither(6, 15, 28, 3, '#6a9a8a', 3);
+    if (!growing) return;
+    // lotus leaves floating on the water
+    for (let k = 0; k < 5; k++) {
+      const lx = 8 + k * 6 + (k % 2);
+      p.ball(lx, 18 - (k % 2) * 2, 3.4, 2, k % 2 ? '#3e7a32' : '#4e8a3a');
+    }
+    // stalks: a pink bloom and seed pods when ready, green shoots while growing
+    const h = ready ? 12 : 6;
+    for (let k = 0; k < 3; k++) {
+      const sx = 12 + k * 8;
+      p.line(sx, 18, sx + (sway ? 1 : 0), 18 - h, '#3a6a2a');
+      if (ready) {
+        if (k === 1) {
+          p.ball(sx, 18 - h - 1, 3, 2.4, '#e88aa8');
+          p.fx(sx, 18 - h - 1, 1, 1, '#f0d040');
+        } else {
+          p.ball(sx, 18 - h - 1, 2.4, 1.4, '#7a9a4a');
+          for (let j = 0; j < 3; j++) p.px(sx - 1 + j, 18 - h - 2, '#3a5a2a');
+        }
+      } else {
+        p.px(sx, 18 - h, '#4a9a3a');
+        p.px(sx + 1, 18 - h + 1, '#3a7a2a');
+      }
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 // ------------------------------------------------------------------ hat-weaving mat (chieu dan non la)
 export function drawHatWeave(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 70);
