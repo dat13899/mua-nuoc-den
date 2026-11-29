@@ -12130,7 +12130,8 @@ ${this.runSummary()}`,
         this.promptScreen = { label: 'DỌN ĐỒ NHÀ NGẬP', x: s.x, y: s.y };
       } else if (!promptPoi && this.sunkSpots.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y))) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'ĐÀO ĐỒ CHÌM (Mực đánh hơi thấy)', x: s.x, y: s.y };
+        const goldSpot = this.sunkSpots.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y));
+        this.promptScreen = { label: goldSpot?.gold ? 'ĐÀO ĐỒ CHÌM (BÃI VÀNG · VÀNG VỤN / NGỌC TRAI)' : 'ĐÀO ĐỒ CHÌM (Mực đánh hơi thấy)', x: s.x, y: s.y };
       } else if (!promptPoi && this.starShards.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'NHẶT MẢNH SAO BĂNG (ước một điều)', x: s.x, y: s.y };
