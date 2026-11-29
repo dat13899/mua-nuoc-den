@@ -1601,6 +1601,28 @@ export function drawLoCo(ctx: Ctx, x: number, y: number, time: number, played: b
   blit(ctx, b, x, y);
 }
 
+export function drawSpinTop(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 40, 0.26);
+  const lean = Math.round(Math.sin(time * 2.2) * 2);
+  const b = bake('spintop|' + lean + '|' + (played ? 1 : 0), 30, 26, 15, 25, (p) => {
+    // con quay tre: thân nón xoay nghiêng, vạch sơn đỏ/vàng, dây quấn quanh trục
+    p.line(15, 22, 15, 8, '#8a6a3a', 2);
+    p.ellipse(15, 14, 7, 6, '#c89058');
+    p.ellipse(15 + lean, 12, 5, 5, '#e8b878');
+    p.px(12 + lean, 10, '#d8503a');
+    p.px(18 + lean, 10, '#d8503a');
+    p.px(15 + lean, 8, '#e8a83a');
+    p.line(15 + lean, 6, 15 + lean, 2, '#6a4a2a', 1);
+    p.line(22, 22, 26, 16, '#a88848', 1);
+    p.ellipse(24, 18, 3, 2, '#d8b878');
+    p.dither(8, 20, 14, 2, '#a88848', 2);
+    if (played) {
+      p.dither(8, 24, 14, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawMoCau(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
   footShadow(ctx, x, y, 64, 0.26);
   const sway = Math.round(Math.sin(time * 1.8) * 2);
