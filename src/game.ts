@@ -16748,7 +16748,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.hogPlum && !this.dayCycle.isNight && Math.hypot(this.hogPlum.x - this.player.x, this.hogPlum.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.hogPlum.x, this.hogPlum.y - 70);
         const hpReady2 = this.hogPlum.plantedDay >= 0 && this.nightNumber > this.hogPlum.plantedDay;
-        this.promptScreen = { label: hpReady2 ? (this.hogPlumPods >= 6 ? 'CÓC CHÍN (đầy giỏ 6 trái rồi)' : 'HÁI CÓC (đang có ' + this.hogPlumPods + '/6 trái — 1 cá + 1 cóc nấu canh chua)') : this.hogPlum.plantedDay < 0 ? 'TRỒNG CÓC (1 rau làm giống)' : 'CÓC ĐANG LỚN (mai hái được 3 trái)', x: s.x, y: s.y };
+        this.promptScreen = { label: hpReady2 ? (this.hogPlumPods >= 6 ? 'CÓC CHÍN (đầy giỏ 6 trái rồi)' : 'HÁI CÓC (đang có ' + this.hogPlumPods + '/6 trái — 1 cá + 1 cóc nấu canh chua)') : this.hogPlum.plantedDay < 0 ? 'TRỒNG CÓC (1 rau làm giống)' : 'CÓC ĐANG LỚN (còn ' + Math.max(1, this.hogPlum.plantedDay + 1 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
       } else if (!promptPoi && this.chili && !this.dayCycle.isNight && Math.hypot(this.chili.x - this.player.x, this.chili.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.chili.x, this.chili.y - 70);
         const chReady2 = this.chili.plantedDay >= 0 && this.nightNumber > this.chili.plantedDay;
