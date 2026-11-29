@@ -16167,7 +16167,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.sweetPotato && !this.dayCycle.isNight && Math.hypot(this.sweetPotato.x - this.player.x, this.sweetPotato.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.sweetPotato.x, this.sweetPotato.y - 70);
         const spReady2 = this.sweetPotato.plantedDay >= 0 && this.nightNumber > this.sweetPotato.plantedDay + 1;
-        this.promptScreen = { label: spReady2 ? 'ĐÀO KHOAI LANG (3 củ)' : this.potatoes > 0 && this.hunger < 60 ? 'NƯỚNG KHOAI LANG ĂN (+25 bụng)' : this.sweetPotato.plantedDay < 0 ? (this.pantry.RAU >= 1 ? 'GIEO KHOAI LANG (1 rau làm giống)' : 'LUỐNG KHOAI (cần 1 rau làm giống)') : 'KHOAI LANG ĐANG LỚN', x: s.x, y: s.y };
+        this.promptScreen = { label: spReady2 ? 'ĐÀO KHOAI LANG (3 củ)' : this.potatoes > 0 && this.hunger < 60 ? 'NƯỚNG KHOAI LANG ĂN (+25 bụng)' : this.sweetPotato.plantedDay < 0 ? (this.pantry.RAU >= 1 ? 'GIEO KHOAI LANG (1 rau làm giống)' : 'LUỐNG KHOAI (cần 1 rau làm giống)') : 'KHOAI LANG ĐANG LỚN (còn ' + (this.sweetPotato.plantedDay + 2 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
       } else if (!promptPoi && this.betel && !this.dayCycle.isNight && Math.hypot(this.betel.x - this.player.x, this.betel.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.betel.x, this.betel.y - 70);
         this.promptScreen = { label: this.betel.leaves > 0 && this.betel.nuts > 0 ? (this.betelSets >= 2 ? 'GIÀN TRẦU CAU (mang đủ 2 bộ rồi)' : 'HÁI TRẦU CAU (đang mang ' + this.betelSets + ' bộ)') : 'GIÀN TRẦU CAU (mai lại ra lá mới)', x: s.x, y: s.y };
