@@ -1393,6 +1393,32 @@ export function drawCamSanh(ctx: Ctx, x: number, y: number, growing: boolean, fr
   blit(ctx, b, x, y);
 }
 
+export function drawQuytDuong(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
+  const b = bake(`quytduong|${growing ? 1 : 0}|${fruits}`, 30, 40, 15, 39, (p) => {
+    if (!growing) {
+      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // cay quyt duong: tan tron xanh sang, qua quyt vang cam nho treo thanh chum
+    p.line(15, 38, 15, 20, '#5a3a20', 3);
+    p.ellipse(15, 16, 13, 7, '#2a7a24');
+    p.ellipse(15, 12, 9, 5, '#4a9a34');
+    p.dither(4, 10, 22, 6, '#1a5a18', 2);
+    p.px(10, 12, '#6ad85a');
+    p.px(20, 10, '#6ad85a');
+    p.px(15, 8, '#6ad85a');
+    for (let i = 0; i < fruits; i++) {
+      const fx = 11 + i * 8;
+      p.line(fx, 20, fx, 24, '#8a6a3a', 1);
+      p.ellipse(fx, 27, 3, 3, '#e8a020');
+      p.ellipse(fx, 26, 2, 2, '#f0c030');
+      p.px(fx, 24, '#f8d850');
+      p.px(fx + 1, 29, '#a86a10');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawPennywort(ctx: Ctx, x: number, y: number, leaves: number) {
   const b = bake(`pennywort|${leaves}`, 26, 18, 13, 17, (p) => {
     // bụi rau má: lá tròn như đồng xu xanh mướt mọc sát đất
