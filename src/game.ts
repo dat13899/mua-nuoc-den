@@ -9210,6 +9210,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return names[1] ?? null;
   }
 
+  /** Vong 21 — cai thien C: mon dang chon nau duoc toi da may lan voi nguyen lieu dang co */
+  private dishCount(dish: { use: Partial<Record<string, number>> }): number {
+    let n = Infinity;
+    for (const [key, need] of Object.entries(dish.use)) {
+      const have = key === 'DUA' ? this.village.res.DUA : key === 'SEN' ? this.lotusPods : key === 'LEN' ? this.ocLen : key === 'TOM' ? this.tomCang : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 'RAU'];
+      n = Math.min(n, Math.floor(have / (need ?? 1)));
+    }
+    return n === Infinity ? 0 : n;
+  }
+
   /** Vòng 16 — món gần đủ nguyên liệu nhất khi bếp trống: tên + món thiếu, để prompt chỉ đường */
   private closestDish(): { name: string; missing: string } | null {
     const k = this.pantry;
@@ -14949,7 +14959,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const dish2 = dish ? this.secondDish() : null;
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         const close = dish ? null : this.closestDish();
-        this.promptScreen = { label: dish ? `NẤU: ${dish.name.toUpperCase()}${dish2 ? ` · KẾ ĐÓ: ${dish2.toUpperCase()}` : ''}` : close ? `BẾP TRỐNG (thiếu ${close.missing} là có ${close.name.toUpperCase()})` : 'BẾP TRỐNG', x: sc.x, y: sc.y };
+        this.promptScreen = { label: dish ? `NẤU: ${dish.name.toUpperCase()} (×${this.dishCount(dish)})${dish2 ? ` · KẾ ĐÓ: ${dish2.toUpperCase()}` : ''}` : close ? `BẾP TRỐNG (thiếu ${close.missing} là có ${close.name.toUpperCase()})` : 'BẾP TRỐNG', x: sc.x, y: sc.y };
       } else if (this.hasSkiff && this.atPierEnd() && !this.dayCycle.isNight && this.ferryTripDay !== this.nightNumber && !this.ferryTrip) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.ferryDamaged ? 'VÁ XUỒNG THỦNG (1 tre, không vá thì hôm nay mất chuyến đò)' : 'ĐƯA DÂN QUA SÔNG', x: sc.x, y: sc.y };
