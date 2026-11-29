@@ -551,11 +551,13 @@ body.crt-on #crtOverlay { display: block; }
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 10px;
+  gap: 2px 10px;
+  flex-wrap: wrap;
 }
 
 .wave-title {
   font-family: var(--font-display);
+  text-wrap: balance;
   font-size: 1rem;
   font-weight: 700;
   color: var(--accent-amber);
@@ -1970,7 +1972,7 @@ body.river-hud .wave-panel {
   text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000;
 }
 body.river-hud .wave-panel { padding: 4px 12px 6px; }
-body.river-hud .wave-title { font-size: 1.25rem; color: #ffd27a; }
+body.river-hud .wave-title { font-size: 1.25rem; color: #ffd27a; text-wrap: balance; }
 body.river-hud .wave-remaining { font-size: 1rem; color: #f4e6c2; }
 body.river-hud .intermission-bar { flex-direction: column; gap: 4px; }
 body.river-hud #intermissionText { font-size: 0.92rem; font-weight: 600; color: #e8f0c8; line-height: 1.35; }
