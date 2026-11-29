@@ -174,6 +174,9 @@ export class Game {
   private hookCd = 0;
   /** Thuồng Luồng: a river serpent that hunts the waterline on some nights */
   private serpent: Serpent | null = null;
+  /** Vong 14 — le cung Ca Ong o ben: sang cung 2 ca + $10 o dau ben — dem do Thuong Luong khong troi len, ghe hang rong ghe them 1 chuyen */
+  private caOngNight = -1;
+  private caOngDoneDay = -1;
   /** Lờ traps in the shallows and câu cắm rods on the banks */
   private gear: Gear[] = [];
   /** Seconds of light left in the firefly jar (caught on night meadows with E) */
@@ -1931,7 +1934,7 @@ export class Game {
     const omenLabel = night && this.nightEvent !== 'NONE' ? ` · ${this.nightEventLabel()}` : '';
     const calmLabel = night && this.calmNight === this.nightNumber ? ' · NƯỚC LẶNG' : '';
     const drumLabel = night && this.drumNight === this.nightNumber ? ' · TRỐNG CHẦU' : '';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
     this.ui.clockSub =
       night && remaining > 0
         ? `${hh}:${mm} · ${remaining} NGƯỜI CHÌM`
@@ -2218,6 +2221,26 @@ export class Game {
         }
         return true;
       }
+    }
+    // Vong 14 — le cung Ca Ong o ben: sang cung 2 ca + $10 o dau ben, Ca Ong phu ho song yen bien lang
+    if (!this.dayCycle.isNight && this.dayCycle.time01 < 0.35 && this.caOngDoneDay !== this.nightNumber && this.atPierEnd()) {
+      if (this.pantry.CA < 2 || this.player.cash < 10) {
+        this.particles.spawnFloatingText('Cúng Cá Ông cần 2 cá + $10 (đang có ' + this.pantry.CA + ' cá, $' + this.player.cash + ')', this.player.x, this.player.y - 60, '#f87171', 11);
+        return true;
+      }
+      this.pantry.CA -= 2;
+      this.player.cash -= 10;
+      this.caOngNight = this.nightNumber;
+      this.caOngDoneDay = this.nightNumber;
+      this.sound.playAchievement();
+      const d0 = this.terrain.delta;
+      if (d0) {
+        const sc = this.camera.getVirtualScale();
+        const b = spawnBoat(this.camera.x, this.camera.y, this.camera.virtualWidth / sc / 2, this.camera.virtualHeight / sc / 2, (x, y) => d0.depthAt(x, y) > 0.08);
+        if (b) { b.vendor = true; this.boats.push(b); }
+      }
+      this.particles.spawnFloatingText('Cúng Cá Ông xong — đêm nay sóng yên biển lặng, Thuồng Luồng không trồi lên, ghe hàng rong ghé thêm 1 chuyến', this.player.x, this.player.y - 70, '#ffd27a', 12);
+      return true;
     }
     // Vong 12 — nuoi ca chep trong ao sen: ca lon roi, dung o me nuoc gan ao ma tha phong sinh +2 cong duc
     const lp0 = this.lotusPond;
@@ -3822,6 +3845,11 @@ export class Game {
     this.ghosts = [];
     this.coconuts = [];
     this.serpent = null;
+    this.gear = [];
+    this.coconuts = [];
+    this.serpent = null;
+    this.caOngNight = -1;
+    this.caOngDoneDay = -1;
     this.gear = [];
     this.jarT = 0;
     this.bellRung = false;
@@ -7288,7 +7316,7 @@ ${this.runSummary()}`,
   /** From night 2, a king tide always wakes the Thuồng Luồng; other nights, sometimes */
   private maybeSpawnSerpent() {
     const d = this.terrain.delta;
-    if (!d || this.nightNumber < 2 || (this.nightEvent !== 'TRIEU_CUONG' && Math.random() > 0.4)) return;
+    if (!d || this.nightNumber < 2 || this.caOngNight === this.nightNumber || (this.nightEvent !== 'TRIEU_CUONG' && Math.random() > 0.4)) return;
     for (let i = 0; i < 600; i++) {
       const x = d.village.x + (Math.random() - 0.5) * 1400;
       const y = d.village.y + (Math.random() - 0.5) * 1000;
@@ -13558,6 +13586,7 @@ ${this.runSummary()}`,
       const racePier0 = this.terrain.delta?.layout.boardwalks[0];
       const promptRace = !promptPoi && racePier0 && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.4 && this.dayCycle.time01 < 0.52 && this.foreEvent === 'TRANG_RAM' && this.raceBetNight !== this.nightNumber + 1 && Math.hypot(racePier0.x + racePier0.w / 2 - this.player.x, racePier0.y + racePier0.h / 2 - this.player.y) < 130;
       const promptTrap = !promptPoi && !this.fishTrap && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.28 && this.dayCycle.time01 < 0.35 ? this.castSpot() : null;
+      const promptCaOng = !promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 < 0.35 && this.caOngDoneDay !== this.nightNumber && this.atPierEnd();
       if (promptTrap) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐẶT ĐÓ BẮT CÁ (1 tre, sáng thu cá)', x: s.x, y: s.y };
@@ -13580,6 +13609,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 < 0.28 && this.nipa.length < 4 && this.village.res.DUA >= 1 && this.castSpot()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'TRỒNG DỪA NƯỚC (1 dừa làm giống, 3 đêm sau hái 2 tàu lá lợp nhà)', x: s.x, y: s.y };
+      } else if (promptCaOng) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: this.pantry.CA >= 2 && this.player.cash >= 10 ? 'CÚNG CÁ ÔNG (2 cá + $10 — đêm nay Thuồng Luồng không trồi lên, ghe hàng ghé thêm)' : 'CÚNG CÁ ÔNG CẦN 2 CÁ + $10', x: s.x, y: s.y };
       } else if (promptNet) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'GIĂNG LƯỚI QUA ĐÊM (1 tre, sáng thu cá)', x: s.x, y: s.y };
