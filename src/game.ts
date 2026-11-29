@@ -459,6 +459,11 @@ export class Game {
   private lotusPond: { x: number; y: number; plantedDay: number } | null = null;
   /** Vòng 16 — ủ mắm cá linh: hũ sành cạnh làng, 3 cá ủ 2 đêm thành mắm */
   private mamJar: { x: number; y: number; startedDay: number } | null = null;
+  /** Vòng 22 — ruộng muối ven sông: nắng sớm kết tinh 2 đống muối mỗi sáng, mưa lớn làm tan; muối mang theo ủ mắm nhanh (1 đêm) hoặc bán ve chai $8 */
+  private saltField: { x: number; y: number } | null = null;
+  private saltPiles: number = 0;
+  private salt: number = 0;
+  private mamSalted: boolean = false;
   /** Vòng 16 — trồng cây xoài: gieo 1 rau làm giống, 2 đêm sau hái 3 xoài cát */
   private mangoTree: { x: number; y: number; plantedDay: number } | null = null;
   /** Vòng 16 — kho lúa chung: gửi gạo vô kho, mỗi bình minh nhà nào ăn được gạo kho thì góp đạn nhiều hơn */
@@ -1757,6 +1762,11 @@ export class Game {
       this.stormDay = this.nightNumber;
       this.stormSheltered = false;
       this.stormActive = false;
+      // Vong 22 — mua lon lam tan ruong muoi
+      if (this.saltPiles > 0) {
+        this.saltPiles = 0;
+        this.particles.spawnFloatingText('Mưa lớn làm tan ruộng muối — mai nắng lại kết tinh', this.player.x, this.player.y - 70, '#c8b890', 11);
+      }
       // Vong 11 — lop mai nha dot mua mua: mua lon lam dot 2 mai nha, sang bao mua la luc lop tre
       const occupied = this.doors.map((_, i) => i).filter((i) => !this.nipaRoofed.has(i) && this.people.some((v) => v.house === i && v.state !== 'TAKEN'));
       for (let k = 0; k < 2 && occupied.length; k++) {
@@ -1945,6 +1955,8 @@ export class Game {
       if (this.mirrorBonusDay === this.nightNumber) this.sunkCap += 2;
       const goldDay = this.nightNumber === this.goldBeachDay;
       if (goldDay) this.ui.showEventBanner('✨ Bãi vàng sau lũ! Đêm qua triều cường rút để lại vàng vụn với ngọc trai dưới bùn — Mực đánh hơi thấy hết.', 5000);
+      // Vong 22 — ruong muoi: nang som ket tinh 2 dong muoi moi sang
+      this.saltPiles = 2;
       this.sunkSpots = [];
       if (this.sunkCap === 8) this.ui.showEventBanner('🌊 Bãi bồi sau lũ lộ ra nhiều đồ chìm — hôm nay Mực đánh hơi được gấp đôi (8 điểm thay vì 4).', 5000);
       // Vong 18 — bao truoc dem hoi ma tu sang hom truoc de chuan bi dan bua
@@ -2588,12 +2600,28 @@ export class Game {
       }
       return true;
     }
+    // Vòng 22 — ruộng muối ven sông: lượm muối trắng, tối đa 5 bao; ủ mắm nhanh hoặc bán ve chai
+    const saltF = this.saltField;
+    if (saltF && !this.dayCycle.isNight && Math.hypot(saltF.x - this.player.x, saltF.y - this.player.y) < 60) {
+      if (this.saltPiles <= 0) {
+        this.particles.spawnFloatingText('Ruộng muối chưa kết tinh, mai nắng lại có', saltF.x, saltF.y - 50, '#c8b890', 11);
+      } else if (this.salt >= 5) {
+        this.particles.spawnFloatingText('Bao muối đầy rồi (5) — đem ủ mắm hoặc bán ve chai $8 đi', saltF.x, saltF.y - 50, '#c8b890', 11);
+      } else {
+        this.saltPiles--;
+        this.salt++;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(`Lượm muối trắng vô bao (đang có ${this.salt} muối — ủ mắm nhanh, bán ve chai $8)`, saltF.x, saltF.y - 50, '#f2f0e8', 11);
+      }
+      return true;
+    }
     // Vòng 16 — ủ mắm cá linh: 3 cá trong bếp bỏ vô hũ ướp muối, 2 đêm sau mắm chín
     const mj = this.mamJar;
     if (mj && !this.dayCycle.isNight && Math.hypot(mj.x - this.player.x, mj.y - this.player.y) < 60) {
-      const ready = mj.startedDay >= 0 && this.nightNumber > mj.startedDay + 1;
+      const ready = mj.startedDay >= 0 && this.nightNumber > mj.startedDay + (this.mamSalted ? 0 : 1);
       if (ready) {
         mj.startedDay = -1;
+        this.mamSalted = false;
         if (this.hunger < 60) {
           this.eat(40);
           this.sound.playPickup();
@@ -2608,11 +2636,18 @@ export class Game {
         else {
           this.pantry.CA -= 3;
           mj.startedDay = this.nightNumber;
-          this.sound.playMinePlace();
-          this.particles.spawnFloatingText('Cho 3 cá vô hũ ướp muối, đậy lá chuối — 2 đêm sau là mắm chín', mj.x, mj.y - 50, '#e8c090', 11);
+          if (this.salt >= 1) {
+            this.salt--;
+            this.mamSalted = true;
+            this.sound.playMinePlace();
+            this.particles.spawnFloatingText('Cho 3 cá vô hũ ướp muối trắng — có muối nên mai là chín', mj.x, mj.y - 50, '#e8c090', 11);
+          } else {
+            this.sound.playMinePlace();
+            this.particles.spawnFloatingText('Cho 3 cá vô hũ ướp muối, đậy lá chuối — 2 đêm sau là mắm chín', mj.x, mj.y - 50, '#e8c090', 11);
+          }
         }
       } else {
-        this.particles.spawnFloatingText('Mắm đang ủ, 2 đêm nữa mới chín', mj.x, mj.y - 50, '#c8b890', 11);
+        this.particles.spawnFloatingText(this.mamSalted ? 'Mắm đang ủ, mai là chín (ướp muối trắng)' : 'Mắm đang ủ, 2 đêm nữa mới chín', mj.x, mj.y - 50, '#c8b890', 11);
       }
       return true;
     }
@@ -3451,7 +3486,12 @@ export class Game {
     const scrap = this.scrapBoat;
     if (scrap && !this.dayCycle.isNight && Math.hypot(scrap.x - this.player.x, scrap.y - this.player.y) < 130) {
       if (this.scrapSoldDay !== this.nightNumber) { this.scrapSoldDay = this.nightNumber; this.scrapSold = 0; }
-      if (this.scrapSold >= 3) {
+      if (this.salt >= 1) {
+        this.salt--;
+        this.player.cash += 8;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(`Bán 1 muối trắng cho ghe ve chai: +$8 (đang có ${this.salt} muối)`, scrap.x, scrap.y - 60, '#f0d890', 12);
+      } else if (this.scrapSold >= 3) {
         this.particles.spawnFloatingText('Hôm nay bán đủ 3 sắt rồi, mai ghe lại ghé', scrap.x, scrap.y - 60, '#c8b890', 11);
       } else if (this.village.res.SAT < 1) {
         this.particles.spawnFloatingText('Có sắt vụn mới bán được — sắt lấy ở lò rèn, ghe chìm, đồ chìm', scrap.x, scrap.y - 60, '#f87171', 11);
@@ -4561,6 +4601,10 @@ export class Game {
     this.brickHouses = new Set();
     this.herbGarden = null;
     this.mamJar = null;
+    this.saltField = null;
+    this.saltPiles = 0;
+    this.salt = 0;
+    this.mamSalted = false;
     this.mangoTree = null;
     this.granary = null;
     this.herbs = 0;
@@ -5189,6 +5233,17 @@ export class Game {
         this.mamJar = { x: mx, y: my, startedDay: -1 };
       }
       taken.push(this.mamJar);
+      for (let k = 0; k < 300 && !this.saltField; k++) {
+        const a = k * 2.7 + 1.3;
+        const sx = delta.village.x + Math.cos(a) * (175 + k * 2.5);
+        const sy = delta.village.y + Math.sin(a) * (128 + k * 1.8);
+        const el = delta.elevationAt(sx, sy);
+        if (delta.depthAt(sx, sy) > 0 || el < 0.32 || el > 0.5 || delta.inHouse(sx, sy, 130) || delta.inHouse(sx, sy + 120, 60) || delta.onPath(sx, sy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - sx, o.y - sy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - sx, o.y - sy) < 100)) continue;
+        this.saltField = { x: sx, y: sy };
+      }
+      taken.push(this.saltField);
       for (let k = 0; k < 300 && !this.mangoTree; k++) {
         const a = k * 2.9 + 2.0;
         const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
@@ -15100,10 +15155,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const s = this.camera.worldToScreen(this.herbGarden.x, this.herbGarden.y - 70);
         const ready = this.herbGarden.plantedDay >= 0 && this.nightNumber > this.herbGarden.plantedDay;
         this.promptScreen = { label: ready ? 'HÁI LÁ THUỐC NAM' : this.herbGarden.plantedDay < 0 && this.herbs > 0 && this.player.health < this.player.maxHealth ? `SẮC THUỐC NAM UỐNG (+30 máu, còn ${this.herbs} lá)` : this.herbGarden.plantedDay < 0 ? 'GIEO THUỐC NAM (1 rau làm giống)' : 'THUỐC NAM ĐANG MỌC', x: s.x, y: s.y };
+      } else if (!promptPoi && this.saltField && !this.dayCycle.isNight && Math.hypot(this.saltField.x - this.player.x, this.saltField.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.saltField.x, this.saltField.y - 70);
+        this.promptScreen = { label: this.saltPiles > 0 ? (this.salt >= 5 ? 'BAO MUỐI ĐẦY (5) — Ủ MẮM HOẶC BÁN VE CHAI' : `LƯỢM MUỐI TRẮNG (còn ${this.saltPiles} đống, đang có ${this.salt} muối)`) : 'RUỘNG MUỐI (mai nắng mới kết tinh)', x: s.x, y: s.y };
       } else if (!promptPoi && this.mamJar && !this.dayCycle.isNight && Math.hypot(this.mamJar.x - this.player.x, this.mamJar.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.mamJar.x, this.mamJar.y - 70);
-        const ready = this.mamJar.startedDay >= 0 && this.nightNumber > this.mamJar.startedDay + 1;
-        this.promptScreen = { label: ready ? 'LẤY HŨ MẮM CÁ LINH' : this.mamJar.startedDay < 0 ? 'Ủ MẮM CÁ LINH (3 cá trong bếp)' : 'MẮM ĐANG Ủ (2 đêm mới chín)', x: s.x, y: s.y };
+        const ready = this.mamJar.startedDay >= 0 && this.nightNumber > this.mamJar.startedDay + (this.mamSalted ? 0 : 1);
+        this.promptScreen = { label: ready ? 'LẤY HŨ MẮM CÁ LINH' : this.mamJar.startedDay < 0 ? (this.salt >= 1 ? 'Ủ MẮM CÁ LINH (3 cá + 1 muối, mai chín)' : 'Ủ MẮM CÁ LINH (3 cá trong bếp)') : (this.mamSalted ? 'MẮM ĐANG Ủ (mai chín)' : 'MẮM ĐANG Ủ (2 đêm mới chín)'), x: s.x, y: s.y };
       } else if (!promptPoi && this.mangoTree && !this.dayCycle.isNight && Math.hypot(this.mangoTree.x - this.player.x, this.mangoTree.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.mangoTree.x, this.mangoTree.y - 70);
         const ready = this.mangoTree.plantedDay >= 0 && this.nightNumber > this.mangoTree.plantedDay + 1;
@@ -16019,6 +16077,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.mamJar && this.camera.isVisible(this.mamJar.x, this.mamJar.y, 60)) {
       this.camera.applyTransform(ctx);
       VP.drawMamJar(ctx, this.mamJar.x, this.mamJar.y, this.mamJar.startedDay >= 0 && this.nightNumber <= this.mamJar.startedDay + 1, this.mamJar.startedDay >= 0 && this.nightNumber > this.mamJar.startedDay + 1);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.saltField && this.camera.isVisible(this.saltField.x, this.saltField.y, 60)) {
+      this.camera.applyTransform(ctx);
+      VP.drawSaltField(ctx, this.saltField.x, this.saltField.y, this.saltPiles);
       this.camera.restoreTransform(ctx);
     }
     if (this.mangoTree && this.camera.isVisible(this.mangoTree.x, this.mangoTree.y, 80)) {

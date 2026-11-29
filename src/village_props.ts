@@ -397,6 +397,32 @@ export function drawMamJar(ctx: Ctx, x: number, y: number, fermenting: boolean, 
   blit(ctx, b, x, y);
 }
 
+// ------------------------------------------------------------------ salt field (ruong muoi, vong 22)
+// Ven song: o muoi bang go, muoi trang ket tinh lanh lanh duoi nang
+export function drawSaltField(ctx: Ctx, x: number, y: number, piles: number) {
+  footShadow(ctx, x, y, 44);
+  const b = bake(`salt|${piles}`, 30, 18, 15, 17, (p) => {
+    // wooden salt beds: dark frames, white crystalline salt
+    p.box(1, 8, 13, 8, '#5a3a22');
+    p.box(16, 8, 13, 8, '#5a3a22');
+    p.box(2, 9, 11, 6, '#f2f0e8');
+    p.box(17, 9, 11, 6, '#f2f0e8');
+    p.dither(3, 10, 9, 4, '#d8d4c8', 2);
+    p.dither(18, 10, 9, 4, '#d8d4c8', 2);
+    if (piles > 0) {
+      p.ball(7, 8, 4, 3, '#ffffff');
+      p.fx(6, 6, 1, 1, '#fff8d0');
+      p.fx(9, 7, 1, 1, '#fff8d0');
+    }
+    if (piles > 1) {
+      p.ball(22, 8, 4, 3, '#ffffff');
+      p.fx(21, 6, 1, 1, '#fff8d0');
+      p.fx(24, 7, 1, 1, '#fff8d0');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawGranary(ctx: Ctx, x: number, y: number, rice: number) {
   footShadow(ctx, x, y, 44);
   const b = bake(`granary|${Math.min(4, Math.floor(rice / 5))}`, 34, 34, 17, 33, (p) => {
