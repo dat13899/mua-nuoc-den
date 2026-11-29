@@ -545,3 +545,31 @@ export function drawRamie(ctx: Ctx, x: number, y: number, leaves: number) {
   });
   blit(ctx, b, x, y);
 }
+
+/** Vong 27 — cay coc: cay nho tan tron, qua coc xanh vang treo thanh chum, nau canh chua ca coc */
+export function drawHogPlum(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
+  const b = bake('hogplum|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 28, 34, 14, 33, (p) => {
+    if (!growing) {
+      // bare mound with a seed pit
+      p.dither(9, 30, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // small round-crowned tree; sour green-yellow hog plums hang in clusters when ready
+    p.line(14, 32, 14, 18, '#5a3a22', 3);
+    p.ellipse(14, 14, 12, 7, '#2a6a1e');
+    p.ellipse(14, 10, 8, 5, '#3a8a2a');
+    p.dither(4, 8, 20, 6, '#1e4a16', 2);
+    if (ready) {
+      const pods = [[8, 22], [14, 24], [20, 22], [11, 18], [17, 18]];
+      for (const pr of pods) {
+        p.ball(pr[0], pr[1], 2, 3, '#b8c85a');
+        p.fx(pr[0], pr[1] - 1, 1, 1, '#d8e88a');
+      }
+    } else {
+      p.px(10, 20, '#7ac85a');
+      p.px(18, 20, '#7ac85a');
+      p.px(14, 14, '#e8f0e0');
+    }
+  });
+  blit(ctx, b, x, y);
+}
