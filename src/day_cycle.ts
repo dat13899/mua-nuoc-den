@@ -32,11 +32,11 @@ interface Key {
 
 // Keyframes around the clock; last key wraps to the first.
 const KEYS: Key[] = [
-  { t: 0.0, darkness: 0.34, amb: [44, 22, 58], grade: [255, 196, 178], shadowLength: 1.6, shadowAlpha: 0.30 }, // dawn
+  { t: 0.0, darkness: 0.34, amb: [58, 20, 44], grade: [255, 168, 140], shadowLength: 1.6, shadowAlpha: 0.30 }, // dawn
   { t: 0.08, darkness: 0.1, amb: [40, 26, 40], grade: [255, 236, 214], shadowLength: 0.9, shadowAlpha: 0.38 },
   { t: 0.25, darkness: 0.0, amb: [20, 24, 40], grade: [255, 255, 250], shadowLength: 0.35, shadowAlpha: 0.42 }, // noon
-  { t: 0.42, darkness: 0.08, amb: [40, 22, 30], grade: [255, 226, 186], shadowLength: 1.0, shadowAlpha: 0.4 },
-  { t: 0.5, darkness: 0.3, amb: [46, 22, 50], grade: [255, 178, 140], shadowLength: 1.8, shadowAlpha: 0.32 }, // dusk
+  { t: 0.42, darkness: 0.08, amb: [48, 20, 28], grade: [255, 205, 160], shadowLength: 1.0, shadowAlpha: 0.4 },
+  { t: 0.5, darkness: 0.3, amb: [62, 20, 40], grade: [255, 150, 96], shadowLength: 1.8, shadowAlpha: 0.32 }, // dusk
   { t: 0.58, darkness: 0.56, amb: [22, 16, 52], grade: [170, 150, 215], shadowLength: 1.2, shadowAlpha: 0.18 },
   { t: 0.75, darkness: 0.7, amb: [6, 12, 36], grade: [140, 160, 220], shadowLength: 0.8, shadowAlpha: 0.14 }, // midnight
   { t: 0.92, darkness: 0.55, amb: [12, 14, 42], grade: [140, 140, 196], shadowLength: 1.2, shadowAlpha: 0.16 },

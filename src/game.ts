@@ -984,6 +984,7 @@ export class Game {
     this.meta.data.settings = s;
     this.graphicsQuality = s.graphicsQuality;
     this.weather.flashStrength = s.graphicsQuality === 'THAP' ? 0.65 : s.graphicsQuality === 'CAO' ? 1.25 : 1;
+    this.meteors.spawnIntervalMult = qualityGates(s.graphicsQuality).extraSky ? 0.55 : 1;
     this.lighting.shadowsEnabled = s.shadowsEnabled;
     this.lighting.weatherEnabled = s.weatherEnabled;
     this.glCompositor?.setEnabled(s.glPostFxEnabled);
@@ -13349,7 +13350,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
     // Layer 0: Kingdom Two Crowns Dithered Sky, Crescent Moon, Clouds & Multi-Plane Parallax
     if (this.terrain.delta) {
-      renderRiverBackdrop(ctx, virtW, virtH, this.camera.x, this.camera.y, sc, this.dayCycle.time01, this.weather.intensity, this.runClock);
+      renderRiverBackdrop(ctx, virtW, virtH, this.camera.x, this.camera.y, sc, this.dayCycle.time01, this.weather.intensity, this.runClock, this.nightOmens.event === 'TRANG_MAU');
     } else {
       this.parallax.renderDeepBackdrop(ctx, virtW, virtH, this.camera.x, this.camera.y, this.selectedMap, this.runClock);
     }
@@ -14369,6 +14370,18 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           for (let deg = 200; deg <= 340; deg += 0.6) {
             const th = (deg * Math.PI) / 180;
             ctx.fillRect(Math.round(cx + Math.cos(th) * rr), Math.round(cy + Math.sin(th) * rr * 0.75), 2, 2);
+          }
+        }
+        // Cau vong doi (muc Cao): vong phu mo hon, lech ra ngoai 16px
+        if (qualityGates(this.graphicsQuality).extraSky) {
+          ctx.globalAlpha = a * 0.45;
+          for (let b = 0; b < cols.length; b++) {
+            ctx.fillStyle = cols[b];
+            const rr = R + 16 - b * 2;
+            for (let deg = 200; deg <= 340; deg += 0.6) {
+              const th = (deg * Math.PI) / 180;
+              ctx.fillRect(Math.round(cx + Math.cos(th) * rr), Math.round(cy + Math.sin(th) * rr * 0.75), 2, 2);
+            }
           }
         }
         ctx.globalAlpha = 1;

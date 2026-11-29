@@ -52,6 +52,8 @@ export interface Meteor {
 export class MeteorShower {
   /** Seconds left of the shower (0 = no shower running). */
   private showerT = 0;
+  /** Nhan khoang cach roi sao bang: Cao 0.55 (day hon), Vua/Thap 1 (Game dat trong applySettings) */
+  spawnIntervalMult = 1;
   private meteorT = 0;
   private meteors: Meteor[] = [];
   private skyStones: { x: number; y: number }[] = [];
@@ -86,7 +88,7 @@ export class MeteorShower {
       this.showerT -= dt;
       this.meteorT -= dt;
       if (this.meteorT <= 0) {
-        this.meteorT = 0.8 + Math.random() * 0.8;
+        this.meteorT = (0.8 + Math.random() * 0.8) * this.spawnIntervalMult;
         const a = Math.random() * Math.PI * 2;
         const r = Math.random() < 0.3 ? Math.random() * 120 : 150 + Math.random() * 550;
         this.meteors.push({ x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r * 0.7, t: 0 });

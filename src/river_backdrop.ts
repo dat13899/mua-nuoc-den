@@ -16,15 +16,15 @@ const css = (c: RGB) => `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.roun
 
 /** Sky top / horizon colours through the day (t: 0 dawn, 0.25 noon, 0.5 dusk, 0.75 midnight) */
 const SKY_KEYS: [number, RGB, RGB][] = [
-  [0, hex('#4a5a8a'), hex('#f0a878')],
+  [0, hex('#4a5a8a'), hex('#f08050')],
   [0.1, hex('#5a8ac8'), hex('#d4e4e8')],
   [0.25, hex('#4f8fd8'), hex('#c4e2f0')],
   [0.42, hex('#5a7ab8'), hex('#f0c890')],
-  [0.5, hex('#3a3a78'), hex('#f08858')],
+  [0.5, hex('#40284e'), hex('#e85a30')],
   [0.58, hex('#1e2450'), hex('#6a4a78')],
   [0.75, hex('#0a1030'), hex('#1c2a50')],
   [0.92, hex('#141a40'), hex('#3a3a68')],
-  [1, hex('#4a5a8a'), hex('#f0a878')],
+  [1, hex('#4a5a8a'), hex('#f08050')],
 ];
 
 function skyAt(t: number): [RGB, RGB] {
@@ -56,7 +56,8 @@ export function renderRiverBackdrop(
   scale: number,
   t01: number,
   storm: number,
-  time: number
+  time: number,
+  bloodMoon: boolean = false
 ) {
   const hy = Math.round((HORIZON_WORLD_Y - camY) * scale + viewH / 2);
   let [top, bot] = skyAt(t01);
@@ -132,6 +133,19 @@ export function renderRiverBackdrop(
     ctx.globalAlpha = (1 - storm * 0.9) * 1;
     ctx.fillRect(bx - 6, by - 4, 12, 8);
     ctx.fillRect(bx - 4, by - 6, 8, 12);
+  } else if (bloodMoon) {
+    // Trang mau: mat trang do ruc, co quang do mo quanh
+    ctx.globalAlpha *= 0.3;
+    ctx.fillStyle = '#e84050';
+    ctx.fillRect(bx - 9, by - 7, 18, 14);
+    ctx.fillRect(bx - 7, by - 9, 14, 18);
+    ctx.globalAlpha = (1 - storm * 0.9) * cloudVeil;
+    ctx.fillStyle = '#e84050';
+    ctx.fillRect(bx - 5, by - 3, 10, 6);
+    ctx.fillRect(bx - 3, by - 5, 6, 10);
+    ctx.fillStyle = '#7a1020';
+    ctx.fillRect(bx - 2, by - 4, 6, 8);
+    ctx.fillRect(bx, by - 5, 4, 10);
   } else {
     ctx.fillStyle = '#e8ecf4';
     ctx.fillRect(bx - 5, by - 3, 10, 6);
