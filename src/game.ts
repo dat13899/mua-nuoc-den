@@ -836,6 +836,9 @@ export class Game {
   /** Vòng 33 — ve sầu buổi trưa: trưa nắng ráo ve đậu trên cây gần làng (tối đa 2 con), đi ngang chạm là bắt được, bán $6/con cho trẻ con */
   private cicadas: { x: number; y: number; t: number }[] = [];
   private cicadaT = 0;
+  /** Vòng 34 — chuồn chuồn buổi sáng: sáng nắng ráo chuồn chuồn bay quanh bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $4/con cho trẻ con */
+  private dragonflies: { x: number; y: number; t: number }[] = [];
+  private dragonflyT = 0;
   /** Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày (1 lần/ngày) */
   private cicadaBarkDay = -1;
   private cricketFightDay = -1;
@@ -6634,6 +6637,8 @@ export class Game {
     this.cricketsCaught = 0;
     this.cicadas = [];
     this.cicadaT = 0;
+    this.dragonflies = [];
+    this.dragonflyT = 0;
     this.cicadaBarkDay = -1;
     this.cricketBarkDay = -1;
     this.cricketFightDay = -1;
@@ -14997,6 +15002,34 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.particles.spawnFloatingText('Bắt được con ve sầu, bán cho trẻ con $6', c.x, c.y - 24, '#7ac85a', 11);
       }
     }
+    // Vòng 34 — bắt chuồn chuồn buổi sáng: sáng nắng ráo chuồn chuồn bay quanh bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $4/con cho trẻ con
+    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.weather.intensity < 0.3 && this.terrain.delta) {
+      this.dragonflyT -= dt;
+      if (this.dragonflyT <= 0 && this.dragonflies.length < 3) {
+        this.dragonflyT = 4;
+        const d = this.terrain.delta;
+        for (let k = 0; k < 10; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const rr = 100 + Math.random() * 220;
+          const x = d.village.x + Math.cos(a) * rr;
+          const y = d.village.y + Math.sin(a) * rr * 0.7;
+          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
+          this.dragonflies.push({ x, y, t: 45 });
+          break;
+        }
+      }
+    } else if (this.dragonflies.length) this.dragonflies = [];
+    for (const c of this.dragonflies) c.t -= dt;
+    this.dragonflies = this.dragonflies.filter((c) => c.t > 0);
+    for (let i = this.dragonflies.length - 1; i >= 0; i--) {
+      const c = this.dragonflies[i];
+      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
+        this.dragonflies.splice(i, 1);
+        this.player.cash += 4;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Bắt được con chuồn chuồn ớt đỏ, bán cho trẻ con $4', c.x, c.y - 24, '#e85a3a', 11);
+      }
+    }
     // Vong 21 — tom cang xanh dem: ban dem tom cang len bo song gan lang
     if (this.dayCycle.isNight && this.terrain.delta) {
       this.prawnT -= dt;
@@ -19812,7 +19845,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       });
       this.camera.restoreTransform(ctx);
     }
-    if (this.frogs.length || this.crickets.length || this.prawns.length || this.snakes.length || this.turtle || this.cicadas.length) {
+    if (this.frogs.length || this.crickets.length || this.prawns.length || this.snakes.length || this.turtle || this.cicadas.length || this.dragonflies.length) {
       this.camera.applyTransform(ctx);
       for (const f of this.frogs) {
         if (this.camera.isVisible(f.x, f.y, 20)) CS.drawFrog(ctx, f.x, f.y, Math.floor(this.runClock * 2 + f.x) % 5 === 0);
@@ -19822,6 +19855,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       for (const c of this.cicadas) {
         if (this.camera.isVisible(c.x, c.y, 20)) CS.drawCicada(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
+      }
+      for (const c of this.dragonflies) {
+        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawDragonfly(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
       }
       for (const q of this.prawns) {
         if (this.camera.isVisible(q.x, q.y, 20)) CS.drawPrawn(ctx, q.x, q.y, this.runClock + q.x);

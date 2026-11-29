@@ -396,6 +396,24 @@ export function drawCicada(ctx: Ctx, x: number, y: number, sing: boolean) {
   blit(ctx, b, x, y - (sing ? 2 : 0));
 }
 
+export function drawDragonfly(ctx: Ctx, x: number, y: number, flutter: boolean) {
+  const b = bake(`dragonfly|${flutter ? 1 : 0}`, 14, 10, 7, 9, (p) => {
+    // chuồn chuồn ớt đỏ, thân dài đỏ rực, 4 cánh trong veo xòe ngang
+    p.line(7, 8, 7, 2, '#d8402a', 1);
+    p.ball(7, 2, 2, 2, '#e8503a');
+    p.fx(8, 1, 1, 1, '#141008');
+    p.ellipse(3, 4, 4, 2, '#c8d8e8');
+    p.ellipse(11, 4, 4, 2, '#c8d8e8');
+    p.ellipse(4, 6, 3, 1, '#a8c8d8');
+    p.ellipse(10, 6, 3, 1, '#a8c8d8');
+    if (flutter) {
+      p.ellipse(3, 3, 4, 2, '#e8f0f8');
+      p.ellipse(11, 3, 4, 2, '#e8f0f8');
+    }
+  });
+  blit(ctx, b, x, y - (flutter ? 2 : 0));
+}
+
 export function drawCrow(ctx: Ctx, x: number, y: number, face: number, hop: boolean) {
   const b = bake(`crow|${hop ? 1 : 0}`, 12, 9, 6, 8, (p) => {
     // a glossy black crow with a heavy beak and a blue-green sheen on the wing
