@@ -756,6 +756,41 @@ export class Zombie {
     }
   }
 
+  /**
+   * Night visibility, drawn AFTER the lighting pass so the dark does not swallow it: a faint
+   * cold rim-light lifting the silhouette off the black water, plus two small eye glints.
+   * Deliberately dim — the drowned stay scary, just no longer invisible. Bosses already
+   * carry their own light (and folk bosses their own rendering), so both skip this. A far
+   * stalker keeps its stealth: no glow until it is close enough to spot anyway.
+   */
+  renderNightGlow(ctx: CanvasRenderingContext2D, assets: GameAssets | undefined, playerPos?: { x: number; y: number }) {
+    if (this.isDead || this.folk || this.type === ZombieType.BOSS) return;
+    if (this.type === ZombieType.STALKER && playerPos && Math.hypot(playerPos.x - this.x, playerPos.y - this.y) > 230) return;
+    const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
+    const drawH = (pSheet?.frameH ?? 28) * 2;
+    const facingLeft = Math.cos(this.angle) < 0;
+    // Eye glints in flipped local coords (+x faces the player): upright bodies share the
+    // violet-eye convention from renderChapterSkin, crawlers carry their head out front
+    const eyes: [number, number][] =
+      this.type === ZombieType.SPITTER || this.type === ZombieType.STALKER
+        ? [[16, -drawH + 10], [20, -drawH + 10]]
+        : this.type === ZombieType.SUMMONER
+          ? [[0, -drawH + 14], [4, -drawH + 14]]
+          : [[6, -drawH + 16], [10, -drawH + 16]];
+    ctx.save();
+    ctx.translate(snapWorldPx(this.x), snapWorldPx(this.y));
+    if (facingLeft) ctx.scale(-1, 1);
+    ctx.globalCompositeOperation = 'lighter';
+    const halo = ctx.createRadialGradient(0, -drawH * 0.45, 4, 0, -drawH * 0.45, drawH * 0.85);
+    halo.addColorStop(0, 'rgba(190, 225, 200, 0.1)');
+    halo.addColorStop(1, 'rgba(190, 225, 200, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(-drawH, -drawH * 1.3, drawH * 2, drawH * 1.6);
+    ctx.fillStyle = '#eaffb0';
+    for (const [ex, ey] of eyes) ctx.fillRect(ex, ey, 2, 2);
+    ctx.restore();
+  }
+
   /** Draws vertically flipped 1:1 pixel reflection anchored at feet for Kingdom Two Crowns water surface */
   renderReflection(ctx: CanvasRenderingContext2D, assets?: GameAssets) {
     if (this.isDead) return;

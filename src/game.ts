@@ -14644,6 +14644,11 @@ ${this.runSummary()}`,
           ctx.fillRect(x + 4, y + 2, 2, 2);
         } else ctx.fillRect(x, y + 2, 2, 2);
       }
+      // Người Chìm ban đêm: rim-light mờ + mắt phát sáng nhẹ để thấy địch mà không mất không khí kinh dị
+      for (const z of this.zombies) {
+        if (z.isDead || !this.camera.isVisible(z.x, z.y, 60)) continue;
+        z.renderNightGlow(ctx, this.assets, this.player);
+      }
       this.camera.restoreTransform(ctx);
     }
     if (this.torches.length) {

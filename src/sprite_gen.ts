@@ -279,7 +279,7 @@ const FD = '#64796a';
 const FDD = '#4a5c50';
 const WEED = '#3f6a34';
 const WEED_L = '#5f8e40';
-const EYE = '#e4fff0';
+const EYE = '#f2ffb0'; // pale luminous yellow-green: readable at night, still corpselike
 const DRIP = '#a8d4dc';
 const MAW = '#2a1418';
 const HAIR_WET = '#1a2220';
@@ -398,7 +398,7 @@ function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
   g.rect(hcx - o.head, crown, hw - 2, 1, HAIR_WET_L); // wet sheen on the crown
   g.px(hcx - o.head + 1, crown + 2, WEED);
   g.px(hcx - o.head + 2, crown + 4, WEED_L);
-  g.fx(hcx + 1, hcy - 1, 1, 1, EYE);
+  g.fx(hcx + 1, hcy - 1, 2, 1, EYE);
   g.fx(hcx + 3, hcy - 1, 1, 1, sh(EYE, 0.75));
 
   // Front arm reaching for you, clawed fingers twitching
@@ -480,7 +480,7 @@ function drawCrawler(g: Pix, o: { w: number; h: number; body: string; roots?: bo
   } else {
     g.rect(hx + 1, hy + 2, 3, 1, MAW);
   }
-  g.fx(hx + 1, hy - 1, 1, 1, o.roots ? '#e8d070' : EYE);
+  g.fx(hx + 1, hy - 1, 2, 1, o.roots ? '#e8d070' : EYE);
   g.fx(hx + 3, hy - 1, 1, 1, o.roots ? '#c8a850' : sh(EYE, 0.75));
   g.fx(hipX + 4 + ((f * 3) % 8), hipY + 4, 1, 1, DRIP);
 }
@@ -506,7 +506,7 @@ function drawSummoner(g: Pix, f: number) {
     const len = 5 + ((k * 7) % 4) + (k > 1 && k < 4 ? 3 : 0);
     g.rect(cx - 3 + k + (k > 3 ? sway : 0), foot - 22, 1, len, k % 2 ? '#141016' : '#221a26');
   }
-  g.fx(cx + 1, foot - 19, 1, 1, EYE);
+  g.fx(cx + 1, foot - 19, 2, 1, EYE);
   g.line(cx + 3, foot - 15, cx + 6, foot - 19 + sway, F);
   g.rect(cx + 6, foot - 20 + sway, 2, 2, FD);
   for (let i = 0; i < 3; i++) {
@@ -800,7 +800,7 @@ function drawGunFlat(g: Pix, type: string) {
       g.rect(6, 5, 16, 2, IRON); // pipe
       g.rect(6, 5, 16, 1, IRON_L);
       g.rect(21, 4, 3, 4, BRASS); // nozzle
-      g.fx(24, 5, 2, 2, '#4ab0ff'); // pilot flame
+      g.fx(24, 5, 2, 2, '#ff8c1a'); // pilot flame: orange, like a real oil flame
       g.fx(25, 5, 1, 1, '#ffd27a');
       break;
     case 'TESLA_CANNON':

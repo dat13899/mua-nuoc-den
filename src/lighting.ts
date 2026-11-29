@@ -316,21 +316,26 @@ export class LightingSystem {
 
       // only once it is dark enough to need the torch: by day it is just a haze over the scene
       if (!player.isDead && this.ambientDarkness > 0.22) {
-        // Warm subtle volumetric cone glow
+        // Warm torch glow: layered wedges so the cone edge falls off softly instead of cutting the screen in half
         mainCtx.save();
         mainCtx.translate(player.x, player.y);
         mainCtx.rotate(player.aimAngle);
-        mainCtx.globalAlpha = 0.085;
-        mainCtx.fillStyle = '#cbe8ff';
-        mainCtx.beginPath();
-        mainCtx.moveTo(0, 0);
-        mainCtx.arc(0, 0, 480, -0.4, 0.4);
-        mainCtx.closePath();
-        mainCtx.fill();
+        mainCtx.fillStyle = '#ffb040';
+        const wedge = (half: number, alpha: number) => {
+          mainCtx.globalAlpha = alpha;
+          mainCtx.beginPath();
+          mainCtx.moveTo(0, 0);
+          mainCtx.arc(0, 0, 480, -half, half);
+          mainCtx.closePath();
+          mainCtx.fill();
+        };
+        wedge(0.4, 0.03);
+        wedge(0.28, 0.035);
+        wedge(0.16, 0.035);
         mainCtx.restore();
 
         if (this.weatherEnabled) {
-          mainCtx.fillStyle = '#e0f2fe';
+          mainCtx.fillStyle = '#ffe2b0'; // warm dust in the torch beam
           for (let i = 0; i < this.dustMotes.length; i++) {
             const m = this.dustMotes[i];
             const dx = m.x - player.x;
@@ -439,11 +444,20 @@ export class LightingSystem {
       coneGrad.addColorStop(0.65, 'rgba(255, 255, 255, 0.86)');
       coneGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
       lctx.fillStyle = coneGrad;
-      lctx.beginPath();
-      lctx.moveTo(0, 0);
-      lctx.arc(0, 0, coneLen, -halfAngle, halfAngle);
-      lctx.closePath();
-      lctx.fill();
+      // Layered bands: the beam fades out toward its edges instead of ending in a hard line
+      const band = (half: number, alpha: number) => {
+        lctx.save();
+        lctx.globalAlpha = alpha;
+        lctx.beginPath();
+        lctx.moveTo(0, 0);
+        lctx.arc(0, 0, coneLen, -half, half);
+        lctx.closePath();
+        lctx.fill();
+        lctx.restore();
+      };
+      band(halfAngle, 0.55);
+      band(halfAngle * 0.7, 0.45);
+      band(halfAngle * 0.4, 0.4);
       lctx.restore();
       return;
     }
@@ -464,32 +478,39 @@ export class LightingSystem {
     coneGrad.addColorStop(0.68, 'rgba(255, 255, 255, 0.88)');
     coneGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
 
+    // Layered bands: each pass punches the dark a little less far toward the edge, so the beam
+    // fades out softly at its rim instead of cutting the screen into a lit half and a dark half
     lctx.save();
     lctx.fillStyle = coneGrad;
-    lctx.beginPath();
-    lctx.moveTo(px, py);
-
-    for (let i = 0; i <= rayCount; i++) {
-      const angle = aimAngle - halfAngle + (i / rayCount) * (halfAngle * 2);
-      const ex = px + Math.cos(angle) * coneLen;
-      const ey = py + Math.sin(angle) * coneLen;
-
-      let bestT = 1.0;
-      for (let wi = 0; wi < this.nearbyWalls.length; wi++) {
-        const w = this.nearbyWalls[wi];
-        const hit = MathUtils.segmentIntersectsRect(px, py, ex, ey, w.x, w.y, w.width, w.height);
-        if (hit && hit.t < bestT) {
-          bestT = hit.t;
+    const band = (half: number, alpha: number) => {
+      lctx.save();
+      lctx.globalAlpha = alpha;
+      lctx.beginPath();
+      lctx.moveTo(px, py);
+      for (let i = 0; i <= rayCount; i++) {
+        const angle = aimAngle - half + (i / rayCount) * (half * 2);
+        const ex = px + Math.cos(angle) * coneLen;
+        const ey = py + Math.sin(angle) * coneLen;
+        let bestT = 1.0;
+        for (let wi = 0; wi < this.nearbyWalls.length; wi++) {
+          const w = this.nearbyWalls[wi];
+          const hit = MathUtils.segmentIntersectsRect(px, py, ex, ey, w.x, w.y, w.width, w.height);
+          if (hit && hit.t < bestT) {
+            bestT = hit.t;
+          }
         }
+        // Let flashlight illuminate slightly past wall surface (+14px) so concrete top edges remain visible!
+        const hx = px + (ex - px) * Math.min(1, bestT + 0.024);
+        const hy = py + (ey - py) * Math.min(1, bestT + 0.024);
+        lctx.lineTo(hx, hy);
       }
-      // Let flashlight illuminate slightly past wall surface (+14px) so concrete top edges remain visible!
-      const hx = px + (ex - px) * Math.min(1, bestT + 0.024);
-      const hy = py + (ey - py) * Math.min(1, bestT + 0.024);
-      lctx.lineTo(hx, hy);
-    }
-
-    lctx.closePath();
-    lctx.fill();
+      lctx.closePath();
+      lctx.fill();
+      lctx.restore();
+    };
+    band(halfAngle, 0.55);
+    band(halfAngle * 0.7, 0.45);
+    band(halfAngle * 0.4, 0.4);
     lctx.restore();
   }
 
