@@ -2045,6 +2045,8 @@ export class Game {
     this.hasBuffalo = false;
     this.miniBase = null;
     this.bigMap = false;
+    this.dikes = new Set();
+    this.dikeBroken = new Set();
     this.nightMarketNight = -1;
     this.ferryTrip = null;
     this.ferryTripDay = -1;
@@ -4479,6 +4481,21 @@ ${this.runSummary()}`,
       this.particles.spawnFloatingText(`Chèn cửa bằng cây tre · cửa chịu được ${Math.round(door.hp)} giây`, door.x, door.y - 60, '#f0e0b0', 11);
       return true;
     }
+    if (door && !this.dayCycle.isNight && !this.floodedHouses.has(di) && !this.dikes.has(di)) {
+      // Đê bao chống lũ: đắp đất quanh nhà thấp, đêm lũ tới thì đê vỡ thay cho nhà ngập
+      const broken = this.dikeBroken.has(di);
+      const cost = broken ? 1 : 2;
+      if (this.village.res.TRE < cost) {
+        this.particles.spawnFloatingText(broken ? 'Sửa đê cần 1 tre' : 'Đắp đê bao cần 2 tre', p.x, p.y - 40, '#f87171', 12);
+        return true;
+      }
+      this.village.res.TRE -= cost;
+      this.dikes.add(di);
+      this.dikeBroken.delete(di);
+      this.sound.playPickup();
+      this.particles.spawnFloatingText(broken ? 'Sửa lại đê bao quanh nhà · đêm lũ tới đê sẽ vỡ thay nhà' : 'Đắp đê bao quanh nhà · đêm lũ tới đê sẽ vỡ thay nhà', door.x, door.y - 60, '#d8b078', 11);
+      return true;
+    }
     // the coop gate: open to herd the ducks in, shut to keep the drowned out
     if (this.pen && this.nearGate()) {
       const pen = this.pen;
@@ -5694,6 +5711,26 @@ ${this.runSummary()}`,
   /** Puddles, the duck pen, footprints, rice fields, hyacinth rafts and grass stubble: flat on the ground */
   private renderGroundLayer(ctx: CanvasRenderingContext2D) {
     this.renderMonkeyBridges(ctx);
+    const dw0 = this.terrain.delta;
+    if (dw0) {
+      for (const h of dw0.houses) {
+        const hi = dw0.houses.indexOf(h);
+        if (!this.dikes.has(hi) && !this.dikeBroken.has(hi)) continue;
+        if (!this.camera.isVisible(h.x + h.w / 2, h.y + h.h / 2, h.w + 60)) continue;
+        const broken = this.dikeBroken.has(hi);
+        ctx.fillStyle = broken ? 'rgba(90, 66, 40, 0.8)' : '#6a4a2a';
+        const x0 = Math.round((h.x - 14) / 2) * 2;
+        const y0 = Math.round((h.y - 14) / 2) * 2;
+        const w0 = Math.round((h.w + 28) / 2) * 2;
+        const h0 = Math.round((h.h + 28) / 2) * 2;
+        ctx.fillRect(x0, y0, w0, 6);
+        ctx.fillRect(x0, y0 + h0 - 6, broken ? w0 / 2 : w0, 6);
+        ctx.fillRect(x0, y0, 6, h0);
+        ctx.fillRect(x0 + w0 - 6, y0, 6, h0);
+        ctx.fillStyle = '#8a6a3a';
+        ctx.fillRect(x0, y0, w0, 2);
+      }
+    }
     const dw = this.terrain.delta;
     for (const w of this.wrecks) {
       if (!dw || w.e <= dw.waterLine || !this.camera.isVisible(w.x, w.y, 80)) continue;
@@ -5952,6 +5989,12 @@ ${this.runSummary()}`,
     let moved = 0;
     d.houses.forEach((h, i) => {
       if (this.floodedHouses.has(i) || !d.isWet(h.x + h.w / 2, h.y + h.h + 10)) return;
+      if (this.dikes.has(i)) {
+        this.dikes.delete(i);
+        this.dikeBroken.add(i);
+        this.particles.spawnFloatingText('Đê bao vỡ rồi, mà nhà còn nguyên! Sáng mai sửa lại bằng 1 tre', h.x + h.w / 2, h.y - 40, '#d8b078', 12);
+        return;
+      }
       this.floodedHouses.add(i);
       this.nightLog.flooded++;
       this.salvage.push({ x: h.x + h.w / 2 + 30, y: h.y + h.h + 16 });
@@ -5984,6 +6027,9 @@ ${this.runSummary()}`,
   }
   private floodChecked = 0;
   private floodedHouses = new Set<number>();
+  /** Đê bao chống lũ: nhà đã đắp đê (chỉ số nhà) và đê đã vỡ chờ sửa lại */
+  private dikes = new Set<number>();
+  private dikeBroken = new Set<number>();
   /** Houses on fire (index -> seconds burning) and whether you are carrying a bucket of well water */
   private houseFire = new Map<number, number>();
   private bucket = false;
@@ -11243,6 +11289,10 @@ ${this.runSummary()}`,
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
         this.promptScreen = { label: 'CHÈN CỬA (1 tre)', x: sc.x, y: sc.y };
+      } else if (!this.dayCycle.isNight && this.nearDoor() && !this.floodedHouses.has(this.doors.indexOf(this.nearDoor()!)) && !this.dikes.has(this.doors.indexOf(this.nearDoor()!))) {
+        const dr = this.nearDoor()!;
+        const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
+        this.promptScreen = { label: this.dikeBroken.has(this.doors.indexOf(dr)) ? 'SỬA ĐÊ BAO (1 tre)' : 'ĐẮP ĐÊ BAO (2 tre)', x: sc.x, y: sc.y };
       } else if (this.pen && this.nearGate()) {
         const s = this.camera.worldToScreen(this.pen.x + this.pen.w / 2, this.pen.y + this.pen.h - 50);
         this.promptScreen = { label: this.pen.gateOpen ? 'ĐÓNG CỔNG CHUỒNG' : 'MỞ CỔNG CHUỒNG', x: s.x, y: s.y };
