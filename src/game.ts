@@ -1496,16 +1496,21 @@ export class Game {
       this.ui.showEventBanner('🐍 Trăng sáng vằng vặc... cỏ ngoài đồng rạp xuống từng đường dài. Rắn hổ mây ra mồi!', 5500);
     }
     // Vong 11 — dua ghe ngo dem ram: toi 0.7 ghe ve dich, tra thuong neu da dat cuoc
-    if (crossed(0.7) && this.raceBetNight === this.nightNumber && this.nightEvent === 'TRANG_RAM') {
-      if (this.raceWon) {
-        this.player.cash += 50;
-        this.fear = Math.max(0, this.fear - 20);
-        this.sound.playAchievement();
-        this.ui.showEventBanner('🚣 Ghe ngo làng về nhất! Thắng cược $50, cả làng vui — đêm nay đỡ sợ, dân quân bắn mạnh hơn.', 6000);
-      } else {
-        this.ui.showEventBanner('🚣 Ghe xóm bên về nhất, mất $20 tiền cược. Mai mốt tập chèo lại, ghe làng mình không thua hoài được.', 5000);
+    // Vong 11 — cai thien E: khong dat cuoc thi van bao ket qua, de cuoc dua la su kien cua ca lang
+    if (crossed(0.7) && this.nightEvent === 'TRANG_RAM') {
+      if (this.raceBetNight === this.nightNumber) {
+        if (this.raceWon) {
+          this.player.cash += 50;
+          this.fear = Math.max(0, this.fear - 20);
+          this.sound.playAchievement();
+          this.ui.showEventBanner('🚣 Ghe ngo làng về nhất! Thắng cược $50, cả làng vui — đêm nay đỡ sợ, dân quân bắn mạnh hơn.', 6000);
+        } else {
+          this.ui.showEventBanner('🚣 Ghe xóm bên về nhất, mất $20 tiền cược. Mai mốt tập chèo lại, ghe làng mình không thua hoài được.', 5000);
+        }
+        this.raceBetNight = -1;
+      } else if (this.raceStart) {
+        this.particles.spawnFloatingText(this.raceWon ? '🚣 Đua ghe ngo đêm rằm: ghe làng về nhất! Tiếc là mình không đặt cược.' : '🚣 Đua ghe ngo đêm rằm: ghe xóm bên về nhất.', this.player.x, this.player.y - 90, '#ffd890', 12);
       }
-      this.raceBetNight = -1;
     }
     if (crossed(0.7) && this.nightNumber >= 1 && !(this.fullMoonDay === this.nightNumber && this.fullMoonLanterns > 0)) {
       // Vua hội ma chưa hạ được thì trốn lúc bình minh, mất phần thưởng gấp 5
