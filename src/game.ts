@@ -9682,17 +9682,8 @@ ${this.runSummary()}`,
     // Fear hallucinations
     for (const g of this.ghosts) {
       const a = Math.min(1, g.t / 0.4) * Math.max(0, 1 - (g.t - (g.life - 0.5)) / 0.5) * 0.45;
-      ctx.globalAlpha = a;
-      ctx.fillStyle = '#0a0e12';
-      const x = Math.round(g.x / 2) * 2;
-      const y = Math.round(g.y / 2) * 2;
-      ctx.fillRect(x - 6, y - 40, 12, 34);
-      ctx.fillRect(x - 4, y - 48, 8, 8);
-      ctx.fillRect(x + 6, y - 34, 10, 2);
-      ctx.fillStyle = '#e4fff0';
-      ctx.fillRect(x, y - 45, 2, 2);
+      SP.drawHallucination(ctx, Math.round(g.x / 2) * 2, Math.round(g.y / 2) * 2, a);
     }
-    ctx.globalAlpha = 1;
     this.wildlife.renderHens(ctx, this.dayCycle.isNight);
   }
 
@@ -12121,14 +12112,11 @@ ${this.runSummary()}`,
         const X = Math.round(l.x / 2) * 2;
         const Y = Math.round(l.y / 2) * 2;
         const blink = Math.floor(this.runClock * 0.8 + l.s) % 6 === 0;
+        // a widening ripple on the water, then the watching eyes
         ctx.fillStyle = 'rgba(200, 230, 240, 0.35)';
         const rr = 8 + ((this.runClock * 6 + l.s) % 10);
         ctx.fillRect(X - rr, Y + 2, rr * 2, 2);
-        if (!blink) {
-          ctx.fillStyle = '#9fe8b0';
-          ctx.fillRect(X - 6, Y - 2, 2, 2);
-          ctx.fillRect(X + 4, Y - 2, 2, 2);
-        }
+        SP.drawLurkerEyes(ctx, X, Y - 2, blink);
       }
       this.camera.restoreTransform(ctx);
     }

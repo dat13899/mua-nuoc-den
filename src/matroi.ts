@@ -3,6 +3,8 @@
 // Where it finally settles, it either marks something buried (old money, a charm, a gun part)
 // or it was leading you into the drowned all along.
 
+import { bake, blit } from './sprite_kit';
+
 export type MaTroiState = 'IDLE' | 'LEAD' | 'SETTLE' | 'GONE';
 
 export class MaTroi {
@@ -69,14 +71,15 @@ export class MaTroi {
     ctx.fillStyle = g;
     ctx.fillRect(cx - 46, cy - 46, 92, 92);
     ctx.restore();
-    // the flame: a pixel teardrop licking upward
+    // the flame: a pixel teardrop licking upward, baked as a sprite
     const tip = Math.round(Math.sin(clock * 9) * 1) * 2;
-    ctx.fillStyle = '#5fd8c0';
-    ctx.fillRect(cx - 4, cy - 2, 8, 6);
-    ctx.fillRect(cx - 2, cy - 6, 4, 4);
-    ctx.fillRect(cx - 2 + tip, cy - 10, 2, 4);
-    ctx.fillStyle = '#e0fff4';
-    ctx.fillRect(cx - 2, cy, 4, 2);
+    const fb = bake(`matroi|flame|${tip > 0 ? 1 : 0}`, 6, 8, 3, 7, (p) => {
+      p.ball(3, 5, 2.4, 2, '#5fd8c0');
+      p.rect(2, 2, 2, 3, '#5fd8c0');
+      p.rect(2 + (tip > 0 ? 1 : 0), 0, 1, 3, '#5fd8c0');
+      p.fx(2, 5, 2, 1, '#e0fff4');
+    });
+    blit(ctx, fb, cx, cy + 4);
     // marks the ground once it has settled
     if (this.state === 'SETTLE') {
       ctx.globalAlpha = 0.5 * fl;

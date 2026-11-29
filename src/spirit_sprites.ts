@@ -88,3 +88,33 @@ export function drawMaXo(ctx: Ctx, x: number, y: number, t: number, hurt: boolea
   blit(ctx, b, x, y + Math.round(Math.sin(t * 12)) * 2);
   ctx.globalAlpha = 1;
 }
+
+// ------------------------------------------------------------------ fear hallucinations and lurkers (art pass 10)
+
+export function drawHallucination(ctx: Ctx, x: number, y: number, alpha: number) {
+  // a drowned silhouette at the edge of sight, gone when you look closer
+  const b = bake('spirit|hallucin', 12, 26, 6, 25, (p) => {
+    p.ball(6, 4, 3.4, 3, '#0a0e12'); // head
+    p.rect(2, 7, 8, 17, '#0a0e12'); // hunched body
+    p.rect(0, 10, 2, 8, '#0a0e12'); // hanging arm
+    p.rect(10, 12, 5, 1, '#0a0e12'); // arm stretched out
+    p.fx(6, 3, 1, 1, '#e4fff0'); // one pale eye
+  });
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  blit(ctx, b, x, y);
+  ctx.restore();
+}
+
+export function drawLurkerEyes(ctx: Ctx, x: number, y: number, blink: boolean) {
+  // two pale-green eyes just above the water, watching from the river
+  const b = bake(`spirit|lurker|${blink ? 1 : 0}`, 14, 4, 7, 2, (p) => {
+    if (!blink) {
+      p.fx(2, 1, 2, 2, '#9fe8b0');
+      p.fx(10, 1, 2, 2, '#9fe8b0');
+    }
+    p.rect(1, 0, 4, 1, '#1a2a22');
+    p.rect(9, 0, 4, 1, '#1a2a22');
+  });
+  blit(ctx, b, x, y);
+}

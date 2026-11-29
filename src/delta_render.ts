@@ -4,6 +4,7 @@
 import { DeltaPoi } from './delta_world';
 import type { WallProp } from './types';
 import * as PO from './poi_sprites';
+import { bake, blit } from './sprite_kit';
 
 const snap = (v: number) => Math.round(v * 0.5) * 2;
 
@@ -987,15 +988,20 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
 export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, fake: boolean) {
   drawVillager(ctx, x, y, 'FISHER', time, false);
   const sw = Math.round(Math.sin(time * 2.2) * 1) * 2;
-  ctx.fillStyle = '#5a3f28';
-  ctx.fillRect(x - 12, y - 22, 2, 8);
-  ctx.fillStyle = '#14100c';
-  ctx.fillRect(x - 16 + sw, y - 16, 10, 12);
-  ctx.fillStyle = fake ? '#7ae0a0' : '#ffcf6a';
-  ctx.fillRect(x - 14 + sw, y - 14, 6, 8);
-  ctx.fillStyle = fake ? 'rgba(120, 230, 170, 0.18)' : 'rgba(255, 200, 110, 0.18)';
+  // the stranger's lantern: a dark frame with a green (fake) or amber (real) flame, baked
+  const b = bake(`stranger|lantern|${fake ? 1 : 0}`, 12, 16, 6, 14, (p) => {
+    p.rect(1, 1, 2, 8, '#5a3f28'); // handle post
+    p.rect(0, 3, 6, 7, '#14100c'); // frame
+    p.fx(1, 4, 4, 5, fake ? '#7ae0a0' : '#ffcf6a');
+    p.rect(0, 10, 6, 1, '#14100c');
+  });
+  ctx.save();
+  ctx.globalAlpha = 0.18;
+  ctx.fillStyle = fake ? '#78e6aa' : '#ffc86e';
   ctx.fillRect(x - 22 + sw, y - 20, 22, 18);
   ctx.fillRect(x - 18 + sw, y - 26, 14, 30);
+  ctx.restore();
+  blit(ctx, b, x - 11 + sw, y - 2);
   if (fake) {
     const k = (time * 1.4) % 1;
     ctx.fillStyle = 'rgba(190, 225, 235, 0.8)';
@@ -1009,9 +1015,14 @@ export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number
 /** After the night lighting: the stranger's lantern flame, so its colour still reads in the dark */
 export function drawStrangerGlow(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, fake: boolean) {
   const sw = Math.round(Math.sin(time * 2.2) * 1) * 2;
+  const b = bake(`stranger|glow|${fake ? 1 : 0}`, 10, 8, 5, 7, (p) => {
+    p.fx(2, 2, 6, 5, fake ? '#7ae0a0' : '#ffcf6a');
+    p.rect(1, 1, 8, 1, fake ? '#3a8a5a' : '#c89a3a');
+  });
+  ctx.save();
   ctx.globalAlpha = 0.3;
   ctx.fillStyle = fake ? '#7ae0a0' : '#ffcf6a';
   ctx.fillRect(x - 20 + sw, y - 18, 18, 14);
-  ctx.globalAlpha = 1;
-  ctx.fillRect(x - 14 + sw, y - 14, 6, 8);
+  ctx.restore();
+  blit(ctx, b, x - 9 + sw, y - 2);
 }
