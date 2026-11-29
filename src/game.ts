@@ -16205,7 +16205,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: this.bananaBush.pickedDay === this.nightNumber ? 'BỤI CHUỐI (hôm nay hái đủ rồi)' : this.bananaLeaves >= 6 ? 'BỤI CHUỐI (lá đầy giỏ — gói bánh tét đi)' : `HÁI LÁ CHUỐI (đang có ${this.bananaLeaves}/6 lá)`, x: s.x, y: s.y };
       } else if (!promptPoi && this.papaya && !this.dayCycle.isNight && Math.hypot(this.papaya.x - this.player.x, this.papaya.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.papaya.x, this.papaya.y - 70);
-        this.promptScreen = { label: this.papaya.fruits > 0 ? `HÁI ĐU ĐỦ CHÍN (còn ${this.papaya.fruits} quả — ăn +20 bụng, no thì bán $8)` : this.papaya.plantedDay < 0 ? 'TRỒNG ĐU ĐỦ (1 rau làm giống)' : 'ĐU ĐỦ ĐANG MỌC (mai có quả)', x: s.x, y: s.y };
+        this.promptScreen = { label: this.papaya.fruits > 0 ? `HÁI ĐU ĐỦ CHÍN (còn ${this.papaya.fruits} quả — ăn +20 bụng, no thì bán $8)` : this.papaya.plantedDay < 0 ? 'TRỒNG ĐU ĐỦ (1 rau làm giống)' : 'ĐU ĐỦ ĐANG MỌC (còn ' + (this.papaya.plantedDay + 1 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
       } else if (!promptPoi && this.granary && !this.dayCycle.isNight && Math.hypot(this.granary.x - this.player.x, this.granary.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.granary.x, this.granary.y - 70);
         this.promptScreen = { label: `GỬI KHO LÚA CHUNG (5 lon gạo, kho đang có ${this.granary.rice}/20)`, x: s.x, y: s.y };
