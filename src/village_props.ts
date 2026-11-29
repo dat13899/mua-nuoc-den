@@ -1373,6 +1373,21 @@ export function drawChessBoard(ctx: Ctx, x: number, y: number) {
   blit(ctx, b, x, y);
 }
 
+// ------------------------------------------------------------------ sandbar spot (con cat, vong 22)
+// Go cat noi luc nuoc rong: dong cat vang, do quy lap lanh tren mat
+export function drawSandbar(ctx: Ctx, x: number, y: number, kind: string) {
+  footShadow(ctx, x, y, 30);
+  const b = bake(`sandbar|${kind}`, 20, 14, 10, 13, (p) => {
+    p.ball(10, 10, 9, 3, '#d8b878');
+    p.ball(10, 9, 7, 3, '#e8c888');
+    p.dither(4, 8, 12, 3, '#b89858', 2);
+    const c = kind === 'PEARL' ? '#f0e8ff' : kind === 'CHARM' ? '#ffd27a' : kind === 'EGG' ? '#f0ead8' : '#ffe8a0';
+    p.fx(9, 5, 2, 2, c);
+    p.fx(12, 7, 1, 1, c);
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawDikePost(ctx: Ctx, x: number, y: number, progress: number, built: boolean) {
   footShadow(ctx, x, y, 34);
   const b = bake(`dike|${Math.min(8, progress)}|${built ? 1 : 0}`, 24, 30, 12, 29, (p) => {

@@ -474,6 +474,9 @@ export class Game {
   private dikePost: { x: number; y: number } | null = null;
   private villageDike: number = 0;
   private villageDikeBuilt: boolean = false;
+  /** Vòng 22 — cồn cát giữa sông lúc nước ròng: trưa nước ròng nổi lên 3 điểm đồ quý, chiều nước lên là chìm mất */
+  private sandbarSpots: { x: number; y: number; kind: string }[] = [];
+  private sandbarDay: number = -1;
   /** Vòng 16 — trồng cây xoài: gieo 1 rau làm giống, 2 đêm sau hái 3 xoài cát */
   private mangoTree: { x: number; y: number; plantedDay: number } | null = null;
   /** Vòng 16 — kho lúa chung: gửi gạo vô kho, mỗi bình minh nhà nào ăn được gạo kho thì góp đạn nhiều hơn */
@@ -1986,6 +1989,26 @@ export class Game {
         this.sunkSpots.push({ x: Math.round(x / 2) * 2, y: Math.round(y / 2) * 2, gold: goldDay });
       }
     }
+    // Vong 22 — con cat giua song: trua nuoc rong noi len 3 diem do quy, chieu nuoc len la chim mat
+    if (crossed(0.27) && this.sandbarDay !== this.nightNumber) {
+      this.sandbarDay = this.nightNumber;
+      this.sandbarSpots = [];
+      for (let k = 0; k < 200 && this.sandbarSpots.length < 3; k++) {
+        const x = delta.village.x + (Math.random() - 0.5) * 2400;
+        const y = delta.village.y + (Math.random() - 0.5) * 2000;
+        const e = delta.elevationAt(x, y);
+        if (e < 0.15 || e > 0.32) continue;
+        if (Math.hypot(x - delta.village.x, y - delta.village.y) < 400) continue;
+        if (this.sandbarSpots.some((s) => Math.hypot(s.x - x, s.y - y) < 300)) continue;
+        const r = Math.random();
+        const kind = r < 0.3 ? 'PEARL' : r < 0.55 ? 'EGG' : r < 0.85 ? 'CASH' : 'CHARM';
+        this.sandbarSpots.push({ x: Math.round(x / 2) * 2, y: Math.round(y / 2) * 2, kind });
+      }
+    }
+    if (crossed(0.52) && this.sandbarSpots.length > 0) {
+      this.sandbarSpots = [];
+      this.particles.spawnFloatingText('Nước lên, cồn cát chìm mất — đồ chưa lượm trôi theo sông', this.player.x, this.player.y - 70, '#c8b890', 11);
+    }
     if (crossed(0.75) && this.vow === 'DOT_DONG') this.burnTheFields();
     if (crossed(0.75)) {
       const digits = ['7', '7 · 3', '7 · 3 · 1'][Math.min(2, this.nightNumber - 1)];
@@ -3173,6 +3196,26 @@ export class Game {
       } else {
         this.giveCharm('Mực đào được dưới bùn');
         this.particles.spawnFloatingText(`Mực đào được một lá bùa chìm dưới bùn! (${this.sunkFound}/${this.sunkCap} hôm nay)`, sunk.x, sunk.y - 50, '#ffd27a', 12);
+      }
+      return true;
+    }
+    // Vong 22 — con cat giua song: luom do quy tren con cat luc nuoc rong
+    const sand = this.sandbarSpots.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
+    if (sand) {
+      this.sandbarSpots.splice(this.sandbarSpots.indexOf(sand), 1);
+      this.sound.playPickup();
+      if (sand.kind === 'PEARL') {
+        this.player.cash += 80;
+        this.particles.spawnFloatingText('Lượm được ngọc trai trên cồn cát: +$80', sand.x, sand.y - 50, '#f0e8ff', 12);
+      } else if (sand.kind === 'EGG') {
+        this.player.cash += 30;
+        this.particles.spawnFloatingText('Lượm được trứng rùa trên cồn cát: +$30', sand.x, sand.y - 50, '#f0ead8', 12);
+      } else if (sand.kind === 'CHARM') {
+        this.giveCharm('Lượm được trên cồn cát');
+        this.particles.spawnFloatingText('Lượm được một lá bùa trên cồn cát!', sand.x, sand.y - 50, '#ffd27a', 12);
+      } else {
+        this.player.cash += 40;
+        this.particles.spawnFloatingText('Lượm được bọc tiền ai đánh rơi trên cồn cát: +$40', sand.x, sand.y - 50, '#ffe8a0', 12);
       }
       return true;
     }
@@ -4704,6 +4747,8 @@ export class Game {
     this.dikePost = null;
     this.villageDike = 0;
     this.villageDikeBuilt = false;
+    this.sandbarSpots = [];
+    this.sandbarDay = -1;
     this.mangoTree = null;
     this.granary = null;
     this.herbs = 0;
@@ -15355,6 +15400,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.driftwood.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y))) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'LƯỢM CỦI TRÔI (+1 tre)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.sandbarSpots.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
+        const spot = this.sandbarSpots.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)!;
+        const s = this.camera.worldToScreen(spot.x, spot.y - 70);
+        this.promptScreen = { label: spot.kind === 'PEARL' ? 'LƯỢM NGỌC TRAI TRÊN CỒN CÁT' : spot.kind === 'EGG' ? 'LƯỢM TRỨNG RÙA TRÊN CỒN CÁT' : spot.kind === 'CHARM' ? 'LƯỢM BÙA TRÊN CỒN CÁT' : 'LƯỢM TIỀN RƠI TRÊN CỒN CÁT', x: s.x, y: s.y };
       } else if (!promptPoi && this.sunkSpots.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y))) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         const goldSpot = this.sunkSpots.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y));
@@ -16466,6 +16515,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           ctx.fillRect(Math.round(q.x / 2) * 2 + 4, Math.round(q.y / 2) * 2 - 6, 2, 2);
           if (q.gold) ctx.fillRect(Math.round(q.x / 2) * 2 - 6, Math.round(q.y / 2) * 2 - 6, 2, 2);
         }
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.sandbarSpots.length) {
+      this.camera.applyTransform(ctx);
+      for (const q of this.sandbarSpots) {
+        if (this.camera.isVisible(q.x, q.y, 40)) VP.drawSandbar(ctx, q.x, q.y, q.kind);
       }
       this.camera.restoreTransform(ctx);
     }
