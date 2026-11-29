@@ -704,6 +704,11 @@ export class UIController {
       this.el('startBestScore').textContent = meta.data.highScore.toLocaleString('en-US');
       this.el('startBioShards').textContent = meta.data.bioShards.toLocaleString('en-US');
       this.el('startMedals').textContent = `${meta.data.unlockedAchievements.length}/${ACHIEVEMENTS.length}`;
+      // Dai tien trinh da choi: doc ngay tu du lieu meta san co, khong can choi them
+      this.el('progBestScore').textContent = meta.data.highScore.toLocaleString('en-US');
+      this.el('progEndlessBest').textContent = `${meta.data.endlessBest} đêm`;
+      this.el('progChapter').textContent = meta.data.gameCompleted ? 'Đã phá đảo' : `${meta.data.chapterUnlocked}/3 chương`;
+      this.el('progKills').textContent = meta.data.totalKillsAllTime.toLocaleString('en-US');
     };
     refreshHeader();
 

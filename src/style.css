@@ -2356,3 +2356,11 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
 @media (prefers-reduced-motion: reduce) {
   .run-loading-lantern, .run-loading-bar b { animation: none; }
 }
+
+/* ---- Dai tien trinh da choi o menu khoi dau (buoc 3) ---- */
+.lobby-progress {
+  display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 8px 2px 2px;
+  font-family: var(--font-ui); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.14em;
+  color: var(--bone-dim);
+}
+.lobby-progress strong { color: #ffd27a; font-size: 0.85rem; letter-spacing: 0.04em; margin-left: 4px; }
