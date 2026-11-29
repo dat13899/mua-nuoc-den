@@ -487,6 +487,9 @@ export class Game {
   /** Bến đò đưa dân qua sông: một chuyến mỗi ngày, 2-3 dân, 14 s, Người Chìm chạm tới xuồng là mất một người */
   private ferryTrip: { count: number; t: number } | null = null;
   private ferryTripDay = -1;
+  /** Lò rèn đúc đạn theo ngày: 1 sắt + 1 than mỗi mẻ, tối đa 3 mẻ mỗi ngày, đúc xong thì nòng súng nguội hẳn */
+  private forgeMadeDay = -1;
+  private forgeMade = 0;
   /** Gian bếp: what you have brought home to cook */
   private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
   /** Rau muống patches in the shallows: pick a bunch once a day each */
@@ -1985,6 +1988,8 @@ export class Game {
     this.bigMap = false;
     this.ferryTrip = null;
     this.ferryTripDay = -1;
+    this.forgeMadeDay = -1;
+    this.forgeMade = 0;
     this.marks = [];
     this.rainbowFoot = null;
     this.hail = false;
@@ -7635,11 +7640,32 @@ ${this.runSummary()}`,
     }
     const next = Game.DINH_LEVELS[this.dinhLv];
     if (this.forgeAmmoReady()) {
-      // the forge melts scrap into slugs and shot for every gun you carry
+      // Lò rèn đúc đạn theo ngày: 1 sắt + 1 than mỗi mẻ, tối đa 3 mẻ, đúc xong nòng súng nguội hẳn
+      if (this.forgeMadeDay !== this.nightNumber) {
+        this.forgeMadeDay = this.nightNumber;
+        this.forgeMade = 0;
+      }
+      if (this.forgeMade >= 3) {
+        this.particles.spawnFloatingText('Lò rèn hôm nay đúc đủ 3 mẻ rồi, mai quay lại', p.x, p.y - 60, '#c8b890', 11);
+        return;
+      }
+      if (this.village.res.DAU < 1) {
+        this.particles.spawnFloatingText('Đúc đạn cần thêm 1 than (hầm ở lò than cạnh giếng)', p.x, p.y - 60, '#f87171', 11);
+        return;
+      }
       this.village.res.SAT--;
+      this.village.res.DAU--;
+      this.forgeMade++;
+      this.player.barrelHeat = 0;
       for (const w of p.weapons) w.addReserveAmmo(Math.max(3, Math.round(w.config.magazineSize / 2)));
       this.sound.playReload();
-      this.particles.spawnFloatingText('Lò rèn nấu sắt vụn đúc đạn: mỗi súng thêm nửa băng', p.x, p.y - 60, '#f0d890', 11);
+      this.particles.spawnFloatingText(
+        `Lò rèn đúc đạn (${this.forgeMade}/3 hôm nay): mỗi súng thêm nửa băng, nòng súng nguội hẳn`,
+        p.x,
+        p.y - 60,
+        '#f0d890',
+        11
+      );
       return;
     }
     if (!next) {
@@ -7673,7 +7699,7 @@ ${this.runSummary()}`,
   private dinhPrompt(): string {
     const next = Game.DINH_LEVELS[this.dinhLv];
     if (this.dinhLv >= 4 && !this.meleeFire) return 'RÈN DAO LỬA (2 sắt 1 dầu)';
-    if (this.forgeAmmoReady()) return 'ĐÚC ĐẠN (1 sắt)';
+    if (this.forgeAmmoReady()) return `ĐÚC ĐẠN (1 sắt 1 than, ${this.forgeMadeDay === this.nightNumber ? this.forgeMade : 0}/3 hôm nay)`;
     if (!next) return 'ĐÌNH LÀNG (đủ 5 gian)';
     const need = [next.cost.TRE ? `${next.cost.TRE} tre` : '', next.cost.DAU ? `${next.cost.DAU} dầu` : '', next.cost.SAT ? `${next.cost.SAT} sắt` : '', `$${next.cash}`].filter(Boolean).join(' ');
     return `DỰNG ${next.name.toUpperCase()} (${need})`;
