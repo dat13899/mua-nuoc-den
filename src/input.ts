@@ -29,6 +29,7 @@ export class InputManager {
   private dogRequested: boolean = false;
   private mapRequested = false;
   private markRequested = false;
+  private promptCycleRequested = false;
   private skillRequested = -1;
   private clickRequested: boolean = false;
 
@@ -86,6 +87,7 @@ export class InputManager {
       else if (code === 'KeyU') this.torchRequested = true;
       else if (code === 'KeyY') this.dogRequested = true;
       else if (code === 'KeyM') this.mapRequested = true;
+      else if (code === 'KeyO') this.promptCycleRequested = true;
       else if (code === 'KeyN') this.markRequested = true;
       else if (code === 'KeyJ') this.skillRequested = 0;
       else if (code === 'KeyK') this.skillRequested = 1;
@@ -193,6 +195,13 @@ export class InputManager {
   consumeMap(): boolean {
     const v = this.mapRequested;
     this.mapRequested = false;
+    return v;
+  }
+
+  /** O: đổi vật tương tác đang được chọn khi nhiều thứ gần nhau */
+  consumePromptCycle(): boolean {
+    const v = this.promptCycleRequested;
+    this.promptCycleRequested = false;
     return v;
   }
 

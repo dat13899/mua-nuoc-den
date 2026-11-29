@@ -141,6 +141,9 @@ export class Game {
   /** Screen-resolution text (prompts, floating numbers) drawn over the post-processed scene */
   private textOverlay = new TextOverlay(document.getElementById('textCanvas') as HTMLCanvasElement);
   private promptScreen: { label: string; x: number; y: number } | null = null;
+  /** Prompt E khi nhiều vật gần nhau: bấm O đổi ưu tiên (chẵn: điểm truyện trước, lẻ: đồ gần như đống nguyên liệu/lờ/tổ trước) */
+  private promptCycle = 0;
+  private promptNearbyCount = 0;
   /** Materials, built traps and build mode (river chapters) */
   village = new Village();
   /** Mực, the dog */
@@ -1737,6 +1740,15 @@ export class Game {
       this.particles.spawnFloatingText('Mật ong rừng · no bụng, +10 máu', n.x, n.y - 40, '#f0c040', 12);
       return true;
     }
+    // Bấm O đổi ưu tiên: lẻ thì nhường cho đồ gần (đống nguyên liệu, lờ, tổ, mộ) ở tryVillageInteract trước, nếu có đồ gần
+    if (
+      this.promptCycle % 2 === 1 &&
+      (this.village.nearestNode(this.player.x, this.player.y, 52, (n) => this.nodeUsable(n)) ||
+        this.gear.some((g) => Math.hypot(g.x - this.player.x, g.y - this.player.y) < 44) ||
+        this.nests.some((n) => !n.looted && Math.hypot(n.x - this.player.x, n.y - this.player.y) < 46) ||
+        this.tombs.some((t) => t.tendedDay !== this.nightNumber && Math.hypot(t.x - this.player.x, t.y - this.player.y) < 50))
+    )
+      return false;
     const poi = delta.findInteractable(this.player.x, this.player.y, 80);
     if (!poi) return false;
     const say = (text: string, color = '#fff4b0') => this.particles.spawnFloatingText(text, poi.x, poi.y - 44, color, 13);
@@ -2024,6 +2036,8 @@ export class Game {
     this.nightSpot = false;
     this.medBoostNight = -1;
     this.medUsedDay = -1;
+    this.promptCycle = 0;
+    this.promptNearbyCount = 0;
     this.marks = [];
     this.rainbowFoot = null;
     this.hail = false;
@@ -4273,6 +4287,23 @@ ${this.runSummary()}`,
     this.ui.showEventBanner(
       `🏮 Đèn trời bay lên giữa trăng rằm (${this.fullMoonLanterns}/3). Ma lai tránh xa, cả làng thở phào nhẹ nhõm.`,
       4500
+    );
+  }
+
+  /** Prompt E khi nhiều vật gần nhau: bấm O đổi ưu tiên giữa điểm truyện và đồ gần */
+  private updatePromptCycle() {
+    if (!this.input.consumePromptCycle()) return;
+    if (this.promptNearbyCount <= 1) {
+      this.promptCycle = 0;
+      return;
+    }
+    this.promptCycle = (this.promptCycle + 1) % 2;
+    this.particles.spawnFloatingText(
+      this.promptCycle === 1 ? 'Đổi vật: ưu tiên đồ gần (nguyên liệu, lờ, tổ)' : 'Đổi vật: ưu tiên điểm truyện',
+      this.player.x,
+      this.player.y - 60,
+      '#e8d07a',
+      11
     );
   }
 
@@ -8950,6 +8981,7 @@ ${this.runSummary()}`,
     }
     this.updateHouseFires(dt);
     this.updateFerryTrip(dt);
+    this.updatePromptCycle();
     this.updateTips(dt);
     if (this.liquorT > 0) {
       this.liquorT -= dt;
@@ -12296,7 +12328,23 @@ ${this.runSummary()}`,
         o.text(t.text, s.x, s.y, t.color, Math.max(8, t.fontSize * 0.75), Math.min(1, t.alpha * 1.4));
       }
       if (this.promptScreen && this.state === GameState.PLAYING) {
-        o.prompt(this.promptScreen.label, 'E', this.promptScreen.x, this.promptScreen.y);
+        // Đếm vật tương tác gần nhau để hiện rõ: tên vật đang chọn + còn bao nhiêu thứ, bấm O để đổi
+        const p = this.player;
+        const d = this.terrain.delta;
+        let nearby = 0;
+        if (d) {
+          if (d.findInteractable(p.x, p.y, 80)) nearby++;
+          if (this.village.nearestNode(p.x, p.y, 52, (n) => this.nodeUsable(n))) nearby++;
+          if (this.gear.some((g) => Math.hypot(g.x - p.x, g.y - p.y) < 44)) nearby++;
+          if (this.nests.some((n) => !n.looted && Math.hypot(n.x - p.x, n.y - p.y) < 46)) nearby++;
+          if (this.tombs.some((t) => t.tendedDay !== this.nightNumber && Math.hypot(t.x - p.x, t.y - p.y) < 50)) nearby++;
+          if (this.well && Math.hypot(this.well.x - p.x, this.well.y - p.y) < 50) nearby++;
+          if (this.dinh && Math.hypot(this.dinh.x - p.x, this.dinh.y - p.y) < 90) nearby++;
+          if (this.market.some((b) => !b.sold && Math.hypot(b.x - p.x, b.y - p.y) < 190)) nearby++;
+        }
+        this.promptNearbyCount = nearby;
+        const label = nearby > 1 ? `${this.promptScreen.label} · còn ${nearby - 1} thứ (O đổi)` : this.promptScreen.label;
+        o.prompt(label, 'E', this.promptScreen.x, this.promptScreen.y);
       }
       if (this.terrain.delta && this.state === GameState.PLAYING) this.renderVillageHud(o);
     }
