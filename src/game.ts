@@ -12407,6 +12407,10 @@ ${this.runSummary()}`,
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
         this.promptScreen = { label: `ỐP GẠCH CHO NHÀ (2 gạch, đang có ${this.bricks} viên)`, x: sc.x, y: sc.y };
+      } else if (!this.dayCycle.isNight && this.nearDoor() && this.brickHouses.has(this.doors.indexOf(this.nearDoor()!))) {
+        const dr = this.nearDoor()!;
+        const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
+        this.promptScreen = { label: 'NHÀ GẠCH (không ngập, không cháy)', x: sc.x, y: sc.y };
       } else if (!this.dayCycle.isNight && this.nearDoor() && !this.ghostLanternDoors.includes(this.doors.indexOf(this.nearDoor()!))) {
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
