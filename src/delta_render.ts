@@ -90,6 +90,16 @@ export function renderStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, 
   });
 }
 
+/** Phan chieu nha san lat doc tren mat nuoc, neo o chan truoc nha (y + height). */
+export function renderStiltHouseReflection(ctx: CanvasRenderingContext2D, wall: WallProp, night: boolean) {
+  const footY = snap(wall.y + wall.height);
+  ctx.save();
+  ctx.translate(0, footY * 2 + 4);
+  ctx.scale(1, -1);
+  renderStiltHouse(ctx, wall, night);
+  ctx.restore();
+}
+
 /** Height of a village house's front (stilts or plinth + walls) in world units */
 export function houseFacadeH(style: number): number {
   return (HOUSE_STYLES[style] ?? HOUSE_STYLES[0]).stilts ? 124 : 96;

@@ -98,4 +98,25 @@ export class Buffalo {
     }
     if (this.scale !== 1) ctx.restore();
   }
+
+  /** Phan chieu trau lat doc tren mat nuoc: chi than trau, khong bong, khong not nhac sao. */
+  renderReflection(ctx: CanvasRenderingContext2D, time: number, kid: boolean) {
+    const X = Math.round(this.x / 2) * 2;
+    const Y = Math.round(this.y / 2) * 2 + (this.riding ? 10 : 0);
+    const step = this.moving ? Math.floor(this.walkT) % 4 : 0;
+    const head = this.goreT > 0 ? 6 : !this.moving && !this.riding ? Math.round(Math.sin(time * 0.8) * 2) + 4 : 0;
+    const headQ = Math.round(head / 2);
+    const twQ = Math.round(Math.sin(time * 2.5) / 2);
+    const peck = kid && Math.floor(time * 0.9) % 5 === 0;
+    ctx.save();
+    ctx.translate(0, Y * 2 + 4);
+    ctx.scale(1, -1);
+    if (this.scale !== 1) {
+      ctx.translate(X, Y);
+      ctx.scale(this.scale, this.scale);
+      ctx.translate(-X, -Y);
+    }
+    drawBuffaloSprite(ctx, X, Y, this.face, step, headQ, twQ, kid, peck);
+    ctx.restore();
+  }
 }

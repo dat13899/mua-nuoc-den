@@ -76,3 +76,15 @@ export function renderMarketBoat(ctx: CanvasRenderingContext2D, b: MarketBoat, t
     ctx.fillRect(b.x + 23 + sway * 2, y - 78 - k, 4, 4);
   }
 }
+
+/** Phan chieu ghe cho lat doc tren mat nuoc: chi than ghe voi cay beo, khong bong, khong anh sang mau hang. */
+export function renderMarketBoatReflection(ctx: CanvasRenderingContext2D, b: MarketBoat, time: number) {
+  const bob = Math.round(Math.sin(time * 1.6 + b.seed) * 1) * 2;
+  const y = b.y + bob;
+  const sway = Math.round(Math.sin(time * 1.2 + b.seed) * 1);
+  ctx.save();
+  ctx.translate(0, y * 2 + 4);
+  ctx.scale(1, -1);
+  drawMarketBoatSprite(ctx, b.x, y, b.kind, b.sold, sway);
+  ctx.restore();
+}

@@ -80,3 +80,17 @@ export function renderBoat(ctx: CanvasRenderingContext2D, b: Boat, time: number)
   }
   ctx.globalAlpha = 1;
 }
+
+/** Phan chieu xuong lat doc tren mat nuoc: chi than xuong, khong vet nuoc, khong bong, khong khoi bep. */
+export function renderBoatReflection(ctx: CanvasRenderingContext2D, b: Boat, time: number) {
+  const f = b.dir;
+  const bob = Math.round(Math.sin(time * 2 + b.seed) * 1) * 2;
+  const x = snap(b.x);
+  const y = snap(b.y) + bob;
+  const sweep = Math.round(Math.sin(time * 2.4 + b.seed) * 2);
+  ctx.save();
+  ctx.translate(0, y * 2 + 4);
+  ctx.scale(1, -1);
+  drawRowBoatSprite(ctx, x, y, f, b.vendor, sweep);
+  ctx.restore();
+}

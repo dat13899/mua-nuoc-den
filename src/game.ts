@@ -40,7 +40,7 @@ import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
 import { nextChapter, RiverMapId } from './delta_chapters';
-import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape, drawVillager } from './delta_render';
+import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape, drawVillager, renderStiltHouseReflection } from './delta_render';
 import { Atmosphere } from './atmosphere';
 import { Weather } from './weather';
 import { UltFx } from './ult_fx';
@@ -64,13 +64,13 @@ import { GhostBoat } from './ghostboat';
 import { renderNest as renderWaspNest, renderSwarm, type Nest as WaspNest, type Swarm } from './hornets';
 import { MELEE, MELEE_ORDER, MELEE_MAX_LV, meleeCost, renderSwing, type MeleeId } from './melee';
 import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
-import { placeVillagers, updateVillagers, drawPerson, drawKidSprite, drawMilitiaSprite, newVillager, type Villager, type Door, type Job } from './villagers';
+import { placeVillagers, updateVillagers, drawPerson, drawPersonReflection, drawKidSprite, drawMilitiaSprite, newVillager, type Villager, type Door, type Job } from './villagers';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
-import { gatherMarket, renderMarketBoat, MARKET_GOODS, type MarketBoat } from './market';
+import { gatherMarket, renderMarketBoat, renderMarketBoatReflection, MARKET_GOODS, type MarketBoat } from './market';
 import { placeSluices, updateSluices, renderSluice, type Sluice } from './sluice';
 import { placeTombs, renderTomb, type Tomb } from './tombs';
-import { spawnBoat, updateBoats, renderBoat, type Boat } from './boats';
+import { spawnBoat, updateBoats, renderBoat, renderBoatReflection, type Boat } from './boats';
 import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
 import * as VP from './village_props';
 import * as CS from './critter_sprites';
@@ -13574,6 +13574,102 @@ ${this.runSummary()}`,
         rctx.fillStyle = '#5fa8c9';
         rctx.fillRect(Math.round(p.x - 10), Math.round(p.y), 20, 24);
       }
+    }
+    // Phan chieu mo cho nha san, ghe, dinh, trau, dan lang: chi vat dung gan
+    // mat nuoc (co nuoc ngay duoi chan, trong tam soi cua bong), toi da 12
+    // vat/khung, uu tien dinh, ghe roi nha gan nguoi choi nhat. Alpha 0.55
+    // trong buffer (hieu luc ~0.29 sau khi ghep o 0.52) de bong mo hon vat that.
+    const dw = this.terrain.delta;
+    if (dw) {
+      let refl = 0;
+      const REFL_MAX = 12;
+      rctx.globalAlpha = 0.55;
+      const flipRefl = (footY: number, draw: () => void): void => {
+        rctx.save();
+        rctx.translate(0, footY * 2 + 4);
+        rctx.scale(1, -1);
+        draw();
+        rctx.restore();
+      };
+      const waterBelow = (x: number, footY: number, reach: number): boolean => {
+        for (let dy = 24; dy <= reach; dy += 48) if (dw.depthAt(x, footY + dy) > 0) return true;
+        return false;
+      };
+      // Dinh: cao nhat lang, soi bong xuong nuoc neu co nuoc ngay duoi san dinh
+      if (this.dinh) {
+        const dm = dinhMetrics(this.dinhLv);
+        if (this.camera.isVisible(this.dinh.x, this.dinh.y - dm.h / 2, Math.max(dm.w, dm.h) / 2 + 20) && waterBelow(this.dinh.x, this.dinh.y, 240)) {
+          refl++;
+          const dx = this.dinh.x;
+          const dy = this.dinh.y;
+          const prayer = this.prayerNight === this.nightNumber || this.prayerNight === this.nightNumber + 1;
+          flipRefl(dy, () => this.drawDinh(rctx, dx, dy, prayer));
+        }
+      }
+      // Ghe: xuong ba la, ghe cho, ghe ca sang, ghe don ca, ghe ma — luc nao cung tren nuoc
+      for (const b of this.boats) {
+        if (refl >= REFL_MAX) break;
+        if (!this.camera.isVisible(b.x, b.y, 80)) continue;
+        refl++;
+        renderBoatReflection(rctx, b, this.runClock);
+      }
+      for (const b of this.market) {
+        if (refl >= REFL_MAX) break;
+        if (!this.camera.isVisible(b.x, b.y, 100)) continue;
+        refl++;
+        renderMarketBoatReflection(rctx, b, this.runClock);
+      }
+      for (const b of this.morningFish) {
+        if (refl >= REFL_MAX) break;
+        if (!this.camera.isVisible(b.x, b.y, 100)) continue;
+        refl++;
+        renderMarketBoatReflection(rctx, b, this.runClock);
+      }
+      if (this.songBoat && refl < REFL_MAX && this.camera.isVisible(this.songBoat.x, this.songBoat.y, 100)) {
+        refl++;
+        const sbx = this.songBoat.x;
+        const sby = this.songBoat.y;
+        const sway = Math.round(Math.sin(this.runClock) * 1);
+        flipRefl(sby, () => drawSongBoatSprite(rctx, sbx, sby, sway, this.runClock));
+      }
+      if (this.ghostBoat && this.ghostBoat.sunk <= 0.6 && refl < REFL_MAX && this.camera.isVisible(this.ghostBoat.x, this.ghostBoat.y, 140)) {
+        refl++;
+        this.ghostBoat.renderReflection(rctx, this.runClock);
+      }
+      // Nha san: chi nha co nuoc ngay duoi chan truoc, uu tien nha gan nguoi choi (2 vong)
+      for (let pass = 0; pass < 2 && refl < REFL_MAX; pass++) {
+        for (const w of this.terrain.walls) {
+          if (refl >= REFL_MAX) break;
+          if (!w.isStiltHouse) continue;
+          const footX = w.x + w.width / 2;
+          const footY = w.y + w.height;
+          const near = Math.hypot(footX - this.player.x, footY - this.player.y) <= 700;
+          if (pass === 0 ? !near : near) continue;
+          if (!this.camera.isVisible(footX, footY - 100, Math.max(w.width, 220))) continue;
+          if (!waterBelow(footX, footY, 200)) continue;
+          refl++;
+          renderStiltHouseReflection(rctx, w, this.dayCycle.isNight);
+        }
+      }
+      // Trau va nghe con: chi khi dung gan me nuoc
+      if (this.hasBuffalo && refl < REFL_MAX && this.camera.isVisible(this.buffalo.x, this.buffalo.y, 90) && waterBelow(this.buffalo.x, this.buffalo.y, 80)) {
+        refl++;
+        this.buffalo.renderReflection(rctx, this.runClock, !this.buffalo.riding && !this.dayCycle.isNight && !this.buffalo.isCalf);
+      }
+      if (this.hasCalf && refl < REFL_MAX && this.camera.isVisible(this.calf.x, this.calf.y, 60) && waterBelow(this.calf.x, this.calf.y, 80)) {
+        refl++;
+        this.calf.renderReflection(rctx, this.runClock, false);
+      }
+      // Dan lang dang o ngoai: re, chi lay phan ngan sach con lai
+      for (const v of this.people) {
+        if (refl >= REFL_MAX) break;
+        if (v.state !== 'OUT') continue;
+        if (!this.camera.isVisible(v.x, v.y, 60)) continue;
+        if (!waterBelow(v.x, v.y, 60)) continue;
+        refl++;
+        drawPersonReflection(rctx, v, this.runClock);
+      }
+      rctx.globalAlpha = 1;
     }
     if (this.chemistry.beginWaterReflectionClip(ctx, vLeft, vTop, vW, vH)) {
       this.waterRenderer.compositeRippledScanlines(ctx, 0, virtH, this.runClock);

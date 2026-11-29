@@ -366,6 +366,16 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
 // ------------------------------------------------------------------ kids and the militia (art pass 11)
 
 /** Trẻ con: a small child playing tag, about half a villager tall, with a firefly jar when lost */
+/** Phan chieu dan lang lat doc tren mat nuoc, neo o chan (v.x, v.y). */
+export function drawPersonReflection(ctx: CanvasRenderingContext2D, v: Villager, time: number) {
+  const footY = Math.round(v.y / 2) * 2;
+  ctx.save();
+  ctx.translate(0, footY * 2 + 4);
+  ctx.scale(1, -1);
+  drawPerson(ctx, v, time);
+  ctx.restore();
+}
+
 export function drawKidSprite(ctx: CanvasRenderingContext2D, x: number, y: number, step: number, lost: boolean) {
   // Tre con cao ~36 world: nhan 1.3 nhu dan lang, van nho hon nguoi lon 52
   ctx.save();

@@ -32,6 +32,20 @@ export class GhostBoat {
     ctx.restore();
   }
 
+  /** Phan chieu ghe ma lat doc tren mat nuoc: chi than ghe, khong den long xanh (den ve o lop sang rieng). */
+  renderReflection(ctx: CanvasRenderingContext2D, time: number) {
+    if (this.sunk > 0.6) return;
+    const X = Math.round(this.x / 2) * 2;
+    const Y = Math.round(this.y / 2) * 2 + (this.sunk > 0 ? Math.round(this.sunk * 40) : 0);
+    const bob = Math.round(Math.sin(time * 1.5));
+    const sway = Math.round(Math.sin(time * 2) * 2) > 0 ? 1 : 0;
+    ctx.save();
+    ctx.translate(0, Y * 2 + 4);
+    ctx.scale(1, -1);
+    drawGhostBoatSprite(ctx, X, Y, this.dir, this.hurt > 0, bob, sway);
+    ctx.restore();
+  }
+
   /** green lanterns and eye-glints, drawn over the lighting pass */
   renderGlow(ctx: CanvasRenderingContext2D, time: number) {
     if (this.sunk > 0.6) return;
