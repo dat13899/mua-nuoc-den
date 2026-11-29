@@ -14295,7 +14295,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         const baited = this.nightNumber < this.baitUntil;
         const deep = !!this.terrain.delta && this.terrain.delta.depthAt(cast.x, cast.y) > 0.3;
-        this.promptScreen = { label: this.dayCycle.isNight && this.atPierEnd() ? 'CÂU CÁ ĐÊM Ở BẾN' : this.dayCycle.isNight && baited && deep ? 'CÂU ĐÊM SÔNG SÂU — MỒI LÃO NGƯ PHỦ, CÁ TRA DẦU' : this.dayCycle.isNight && baited ? 'CÂU ĐÊM — CÓ MỒI, RA SÔNG SÂU MÀ CÂU' : this.raft && Math.hypot(cast.x - this.raft.x, cast.y - this.raft.y) < 260 ? 'THẢ CÂU (gần bè rau — cá tụ nhiều)' : 'THẢ CÂU', x: s.x, y: s.y };
+        this.promptScreen = { label: this.dayCycle.isNight && this.atPierEnd() ? 'CÂU CÁ ĐÊM Ở BẾN' : this.dayCycle.isNight && baited && deep ? `CÂU ĐÊM SÔNG SÂU — MỒI LÃO NGƯ PHỦ, CÁ TRA DẦU (mồi còn ${this.baitUntil - this.nightNumber} đêm)` : this.dayCycle.isNight && baited ? `CÂU ĐÊM — CÓ MỒI, RA SÔNG SÂU MÀ CÂU (mồi còn ${this.baitUntil - this.nightNumber} đêm)` : this.raft && Math.hypot(cast.x - this.raft.x, cast.y - this.raft.y) < 260 ? 'THẢ CÂU (gần bè rau — cá tụ nhiều)' : 'THẢ CÂU', x: s.x, y: s.y };
       } else if (!promptPoi && !this.hasSkiff && this.raftT <= 0 && this.nearBanana()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'KẾT BÈ CHUỐI (1 tre)', x: s.x, y: s.y };
@@ -14473,7 +14473,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: 'NGỒI COI HÁT BỘI ĐÊM RẰM (cả làng bớt sợ, dân quân bắn mạnh hơn)', x: s.x, y: s.y };
       } else if (!promptPoi && this.fisherman && !this.dayCycle.isNight && this.dayCycle.time01 <= 0.2 && Math.hypot(this.fisherman.x - this.player.x, this.fisherman.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.fisherman.x, this.fisherman.y - 70);
-        this.promptScreen = { label: this.baitWeek === Math.floor(this.nightNumber / 7) ? 'MỒI CÂU TUẦN NÀY CÒN HIỆU NGHIỆM' : 'NGHE LÃO NGƯ PHỦ DẠY CÂU (miễn phí, mỗi tuần 1 lần)', x: s.x, y: s.y };
+        this.promptScreen = { label: this.baitWeek === Math.floor(this.nightNumber / 7) ? `MỒI CÂU TUẦN NÀY CÒN HIỆU NGHIỆM (còn ${this.baitUntil - this.nightNumber} đêm)` : 'NGHE LÃO NGƯ PHỦ DẠY CÂU (miễn phí, mỗi tuần 1 lần)', x: s.x, y: s.y };
       } else if (!promptPoi && this.teller && !this.dayCycle.isNight && Math.hypot(this.teller.x - this.player.x, this.teller.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.teller.x, this.teller.y - 60);
         this.promptScreen = { label: this.tellerDay === this.nightNumber ? 'ĐÃ XEM QUẺ' : 'XEM QUẺ ($20)', x: s.x, y: s.y };
