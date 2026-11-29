@@ -1315,3 +1315,28 @@ export function drawLeKiMa(ctx: Ctx, x: number, y: number, growing: boolean, fru
   });
   blit(ctx, b, x, y);
 }
+
+export function drawAvocado(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
+  const b = bake(`avocado|${growing ? 1 : 0}|${fruits}`, 30, 40, 15, 39, (p) => {
+    if (!growing) {
+      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // cây bơ: tán tròn xanh đậm, quả bơ hình lê xanh sẫm treo lủng lẳng
+    p.line(15, 38, 15, 20, '#5a3a20', 3);
+    p.ellipse(15, 16, 13, 7, '#2a5a1e');
+    p.ellipse(15, 12, 9, 5, '#3a7a2a');
+    p.dither(4, 10, 22, 6, '#1e4a14', 2);
+    p.px(10, 12, '#5a9a3a');
+    p.px(20, 10, '#5a9a3a');
+    p.px(15, 8, '#5a9a3a');
+    for (let i = 0; i < fruits; i++) {
+      const fx = 11 + i * 8;
+      p.line(fx, 20, fx, 24, '#8a6a3a', 1);
+      p.ellipse(fx, 27, 3, 4, '#4a6a2a');
+      p.ellipse(fx, 26, 2, 3, '#6a8a3a');
+      p.px(fx, 24, '#8ac85a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
