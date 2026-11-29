@@ -1500,6 +1500,30 @@ export function drawCockRing(ctx: Ctx, x: number, y: number, time: number, playe
   blit(ctx, b, x, y);
 }
 
+export function drawTuSacMat(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 56, 0.26);
+  const sway = Math.round(Math.sin(time * 1.2) * 1);
+  const b = bake(`tusac|${sway}|${played ? 1 : 0}`, 34, 22, 17, 21, (p) => {
+    // straw mat with four face-down tu sac cards and a small pile of coins
+    p.box(2, 6, 30, 14, '#c8a860');
+    p.box(3, 7, 28, 12, '#e0c880');
+    p.dither(3, 7, 28, 12, '#b89850', 2);
+    const cards: [number, number, string][] = [[8, 9, '#c8402a'], [15, 10, '#2a4a8a'], [22, 9, '#3a7a2a'], [12, 14, '#c8a020']];
+    for (const [cx, cy, c] of cards) {
+      p.box(cx + sway, cy, 5, 7, '#f0ead8');
+      p.px(cx + 2 + sway, cy + 3, c);
+    }
+    p.ball(27, 15, 2, 1, '#e8c84a');
+    p.ball(29, 16, 1, 1, '#c8a020');
+    if (played) {
+      // a winning hand left face-up on the mat
+      p.box(20, 13, 5, 7, '#f0ead8');
+      p.px(22, 16, '#c8402a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawChessBoard(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 30);
   const b = bake('chess', 22, 20, 11, 19, (p) => {
