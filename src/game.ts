@@ -2429,8 +2429,11 @@ export class Game {
       }
       this.cartTripCount++;
       this.pantry.GAO += 4;
+      // Vong 13 — cai thien C: cho du 2 chuyen trong ngay thi +1 cong duc
+      const fullDay = this.cartTripCount >= 2;
+      if (fullDay) this.deeds++;
       this.sound.playMoo();
-      this.particles.spawnFloatingText('Trâu kéo xe chở lúa về kho: +4 lon gạo (chuyến ' + this.cartTripCount + '/2 hôm nay)', rc.x, rc.y - 60, '#e8d07a', 12);
+      this.particles.spawnFloatingText('Trâu kéo xe chở lúa về kho: +4 lon gạo (chuyến ' + this.cartTripCount + '/2 hôm nay)' + (fullDay ? ' — chở đủ lúa cho làng, +1 công đức' : ''), rc.x, rc.y - 60, '#e8d07a', 12);
       return true;
     }
     // Vong 13 — nuoi ca ro trong lu: E bat ca ro nhay ra ngoai, tha lai vo lu
@@ -13637,7 +13640,7 @@ ${this.runSummary()}`,
       } else if (!promptPoi && this.riceCart && !this.dayCycle.isNight && Math.hypot(this.riceCart.x - this.player.x, this.riceCart.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         const done = this.cartTripDay === this.nightNumber ? this.cartTripCount : 0;
-        this.promptScreen = { label: !this.paddies.some((pd) => pd.harvested) ? 'XE CHỞ LÚA (chưa gặt ô nào hôm nay)' : done >= 2 ? 'TRÂU KÉO XE MỆT — CHO ĂN 1 RAU' : 'THUÊ TRÂU KÉO XE CHỞ LÚA (chở 4 lon gạo về kho · đã chở ' + done + '/2 hôm nay)', x: s.x, y: s.y };
+        this.promptScreen = { label: !this.paddies.some((pd) => pd.harvested) ? 'XE CHỞ LÚA (chưa gặt ô nào hôm nay)' : done >= 2 ? 'TRÂU KÉO XE MỆT — CHO ĂN 1 RAU' : 'THUÊ TRÂU KÉO XE CHỞ LÚA (chở 4 lon gạo về kho · đã chở ' + done + '/2 hôm nay' + (done === 1 ? ' · chuyến này xong +1 công đức' : '') + ')', x: s.x, y: s.y };
       } else if (!promptPoi && this.roLoose.some((f) => Math.hypot(f.x - this.player.x, f.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'BẮT CÁ RÔ NHẢY RA NGOÀI (thả lại vô lu)', x: s.x, y: s.y };
