@@ -994,3 +994,30 @@ export function drawCustardApple(ctx: Ctx, x: number, y: number, growing: boolea
   });
   blit(ctx, b, x, y);
 }
+
+export function drawLoofah(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
+  const b = bake(`loofah|${growing ? 1 : 0}|${ready ? 1 : 0}`, 30, 40, 15, 39, (p) => {
+    if (!growing) {
+      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // giàn mướp: dây leo xoắn, lá to xòe, quả mướp dài xanh treo lủng lẳng
+    p.line(15, 38, 15, 22, '#3a6a2a', 2);
+    p.line(8, 30, 22, 28, '#3a6a2a', 2);
+    p.ellipse(9, 16, 7, 5, '#4a8a3a');
+    p.ellipse(21, 14, 7, 5, '#3a7a2a');
+    p.ellipse(15, 10, 6, 4, '#5a9a4a');
+    p.dither(4, 8, 22, 6, '#2a5a20', 2);
+    if (ready) {
+      for (let i = 0; i < 2; i++) {
+        const fx = 11 + i * 8;
+        p.line(fx, 24, fx, 30, '#7ac85a', 1);
+        p.ellipse(fx, 33, 2, 4, '#8ad86a');
+        p.ellipse(fx, 32, 1, 3, '#a8e88a');
+        p.px(fx - 1, 30, '#5a9a4a');
+        p.px(fx + 1, 34, '#5a9a4a');
+      }
+    }
+  });
+  blit(ctx, b, x, y);
+}
