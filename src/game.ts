@@ -1768,12 +1768,12 @@ export class Game {
       }
       return true;
     }
-    const st = this.starShards.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
-    if (st) {
-      this.starShards.splice(this.starShards.indexOf(st), 1);
+    const shard = this.starShards.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
+    if (shard) {
+      this.starShards.splice(this.starShards.indexOf(shard), 1);
       this.starHeld++;
       this.sound.playPickup();
-      this.particles.spawnFloatingText(`Nhặt được mảnh sao băng! Đem về lò rèn đổi đạn hoặc bùa (đang có ${this.starHeld})`, st.x, st.y - 50, '#ffe8a0', 12);
+      this.particles.spawnFloatingText(`Nhặt được mảnh sao băng! Đem về lò rèn đổi đạn hoặc bùa (đang có ${this.starHeld})`, shard.x, shard.y - 50, '#ffe8a0', 12);
       return true;
     }
     const ln = this.liftNets.find((n) => Math.hypot(n.x - this.player.x, n.y - this.player.y) < 60);
