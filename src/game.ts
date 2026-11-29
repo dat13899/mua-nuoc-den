@@ -2221,7 +2221,11 @@ export class Game {
           if (this.driftwood.some((q) => Math.hypot(q.x - x, q.y - y) < 200)) continue;
           this.driftwood.push({ x: Math.round(x / 2) * 2, y: Math.round(y / 2) * 2 });
         }
-        if (this.driftwood.length) this.ui.showEventBanner('🪵 Đêm triều cường trôi về mấy khúc củi — lượm về làm tre, đừng để nước cuốn mất!', 5000);
+        if (this.driftwood.length) {
+          this.ui.showEventBanner('🪵 Đêm triều cường trôi về mấy khúc củi — lượm về làm tre, đừng để nước cuốn mất!', 5000);
+          // Vong 30 — cai thien C: Muc sua bao cui troi dat len bo sau dem trieu cuong, keo sang sau troi mat (nhu bao mang/se/ran)
+          this.dog.barked = 'Gâu gâu! Đêm triều cường trôi về mấy khúc củi — ra bờ lượm về làm tre đi, sáng sau là trôi mất!';
+        }
       }
       // Vong 14 — bay ca thoi loi: bay de qua dem, ca nhay mat het, bay troi theo nuoc
       if (this.mudTraps.length) {
