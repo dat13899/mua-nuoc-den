@@ -563,6 +563,10 @@ export class Game {
   private produceSoldDay: number = -1;
   /** Vòng 16 — kho lúa chung: gửi gạo vô kho, mỗi bình minh nhà nào ăn được gạo kho thì góp đạn nhiều hơn */
   private granary: { x: number; y: number; rice: number } | null = null;
+  /** Vòng 29 — mèo Mun canh kho lúa: mèo tam thể ngồi cạnh kho lúa, cho ăn 1 cá/ngày thì đêm nó canh kho, chuột không ăn được gạo; vuốt mèo bớt 5 sợ */
+  private catMun: { x: number; y: number } | null = null;
+  private catFedDay: number = -1;
+  private catPetDay: number = -1;
   /** Vong 14 — trong dua nuoc lay la lop nha: trong ven rach ton 1 dua lam giong, qua 3 dem hai 2 tau la — lop mai dot khong ton tre, nha lop la dua khong dot mua mua sau do */
   private nipa: { x: number; y: number; plantedNight: number }[] = [];
   private nipaLeaves = 0;
@@ -1717,6 +1721,16 @@ export class Game {
         this.player.cash += n * 12;
         this.particles.spawnFloatingText('Sáng ra thu ống tre: ' + n + ' con lươn, bán được $' + n * 12, this.player.x, this.player.y - 70, '#e8d07a', 12);
         this.eelTubes = [];
+      }
+      // Vong 29 — meo Mun canh kho lua: dem chuot mo vo kho an gao, meo da an ca thi bat duoc chuot ban $5
+      if (this.granary && this.granary.rice > 0) {
+        if (this.catFedDay === this.nightNumber - 1) {
+          this.player.cash += 5;
+          this.particles.spawnFloatingText('Đêm qua mèo Mun bắt được chuột đồng mò vô kho lúa, bán $5', this.player.x, this.player.y - 70, '#f0c060', 12);
+        } else if (Math.random() < 0.5) {
+          this.granary.rice--;
+          this.particles.spawnFloatingText('Đêm qua chuột mò vô kho lúa ăn mất 1 lon gạo — cho mèo Mun ăn cá để nó canh kho', this.player.x, this.player.y - 70, '#f0a080', 12);
+        }
       }
     }
     // late afternoon: the coming night's omen is settled now, and if there is one the crows gather
@@ -3254,6 +3268,26 @@ export class Game {
         }
       } else {
         this.particles.spawnFloatingText('Cây đu đủ mới trồng, mai mới có quả', pp.x, pp.y - 50, '#c8b890', 11);
+      }
+      return true;
+    }
+    // Vong 29 — meo Mun canh kho lua: cho an 1 ca/ngay thi dem no canh kho, vuot meo bot 5 so
+    const cm = this.catMun;
+    if (cm && !this.dayCycle.isNight && Math.hypot(cm.x - this.player.x, cm.y - this.player.y) < 60) {
+      if (this.catFedDay !== this.nightNumber && this.pantry.CA >= 1) {
+        this.pantry.CA--;
+        this.catFedDay = this.nightNumber;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Cho mèo Mun ăn 1 con cá — nó no nê, đêm nay canh kho lúa cho, chuột đừng hòng mò vô', cm.x, cm.y - 50, '#f0c060', 11);
+      } else if (this.catFedDay === this.nightNumber) {
+        this.particles.spawnFloatingText('Mèo Mun no rồi, đêm nay nó canh kho lúa — chuột mò vô là bị vồ', cm.x, cm.y - 50, '#c8b890', 11);
+      } else if (this.catPetDay !== this.nightNumber) {
+        this.catPetDay = this.nightNumber;
+        this.fear = Math.max(0, this.fear - 5);
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Vuốt mèo Mun, nó kêu meo meo, lim dim mắt — bớt 5 sợ', cm.x, cm.y - 50, '#f0c060', 11);
+      } else {
+        this.particles.spawnFloatingText('Mèo Mun đang lim dim ngủ cạnh kho lúa', cm.x, cm.y - 50, '#c8b890', 11);
       }
       return true;
     }
@@ -5680,6 +5714,9 @@ export class Game {
     this.starApple = null;
     this.longan = null;
     this.granary = null;
+    this.catMun = null;
+    this.catFedDay = -1;
+    this.catPetDay = -1;
     this.herbs = 0;
     this.lotusPond = null;
     this.lotusPond = null;
@@ -6674,6 +6711,18 @@ export class Game {
         this.granary = { x: gx, y: gy, rice: 0 };
       }
       taken.push(this.granary);
+      // Vong 29 — meo Mun ngoi canh kho lua, cach kho 60-90 cho kho, cach cac do khac 50
+      for (let k = 0; k < 200 && !this.catMun; k++) {
+        const a = k * 2.3 + 1.9;
+        const gx = this.granary ? this.granary.x + Math.cos(a) * (60 + k * 1.2) : delta.village.x;
+        const gy = this.granary ? this.granary.y + Math.sin(a) * (50 + k) : delta.village.y;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 50)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
+        this.catMun = { x: gx, y: gy };
+      }
+      if (!this.catMun && this.granary) this.catMun = { x: this.granary.x + 50, y: this.granary.y + 30 };
+      taken.push(this.catMun);
       for (let k = 0; k < 300 && !this.riceCart; k++) {
         const a = k * 2.1 + 1.7;
         const cx = delta.village.x + Math.cos(a) * (180 + k * 2.5);
@@ -12921,6 +12970,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.dayCycle.isNight) for (const q of this.snakes) dot(q.x, q.y, blink ? '#7ae85a' : '#c8f0a0', s);
       if (this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.puppetNight === this.nightNumber) dot(this.mirrorSpot.x, this.mirrorSpot.y, blink ? '#c08aff' : '#e8d8ff', s + 1);
       if (this.silkBasket) dot(this.silkBasket.x, this.silkBasket.y, '#f0a0c0', s);
+      if (this.catMun) dot(this.catMun.x, this.catMun.y, '#b8b0a0', s);
       for (const spt of this.sandbarSpots) dot(spt.x, spt.y, blink ? '#ffd27a' : '#fff0a0', s + 1);
       if (this.turtleNest) dot(this.turtleNest.x, this.turtleNest.y, '#c8a070', s + 1);
       if (this.locusts) dot(this.locusts.x, this.locusts.y, blink ? '#e8d070' : '#6a6a2a', s + 3);
@@ -16430,6 +16480,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.cheVendor && this.camera.isVisible(this.cheVendor.x, this.cheVendor.y, 80)) this.depthQueue.push(this.cheVendor.y, 52, this.cheVendor);
       if (this.keoVendor && this.camera.isVisible(this.keoVendor.x, this.keoVendor.y, 80)) this.depthQueue.push(this.keoVendor.y, 53, this.keoVendor);
       if (this.granny && this.camera.isVisible(this.granny.x, this.granny.y, 80)) this.depthQueue.push(this.granny.y, 54, this.granny);
+      if (this.catMun && this.camera.isVisible(this.catMun.x, this.catMun.y, 80)) this.depthQueue.push(this.catMun.y, 60, this.catMun);
       if (this.scholar && this.camera.isVisible(this.scholar.x, this.scholar.y, 80)) this.depthQueue.push(this.scholar.y, 54, this.scholar);
       if (this.starPriestess && this.camera.isVisible(this.starPriestess.x, this.starPriestess.y, 80)) this.depthQueue.push(this.starPriestess.y, 55, this.starPriestess);
       for (const b of this.boats) if (this.camera.isVisible(b.x, b.y, 80)) this.depthQueue.push(b.y, 24, b);
@@ -16809,6 +16860,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.papaya && !this.dayCycle.isNight && Math.hypot(this.papaya.x - this.player.x, this.papaya.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.papaya.x, this.papaya.y - 70);
         this.promptScreen = { label: this.papaya.fruits > 0 ? `HÁI ĐU ĐỦ CHÍN (còn ${this.papaya.fruits} quả — ăn +20 bụng, no thì bán $8)` : this.papaya.plantedDay < 0 ? 'TRỒNG ĐU ĐỦ (1 rau làm giống)' : 'ĐU ĐỦ ĐANG MỌC (còn ' + (this.papaya.plantedDay + 1 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.catMun && !this.dayCycle.isNight && Math.hypot(this.catMun.x - this.player.x, this.catMun.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.catMun.x, this.catMun.y - 70);
+        this.promptScreen = { label: this.catFedDay === this.nightNumber ? 'MÈO MUN (đêm nay canh kho lúa)' : this.pantry.CA >= 1 ? 'CHO MÈO MUN ĂN CÁ (1 cá — đêm nay canh kho lúa)' : this.catPetDay === this.nightNumber ? 'MÈO MUN (đang lim dim ngủ)' : 'VUỐT MÈO MUN (bớt 5 sợ)', x: s.x, y: s.y };
       } else if (!promptPoi && this.granary && !this.dayCycle.isNight && Math.hypot(this.granary.x - this.player.x, this.granary.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.granary.x, this.granary.y - 70);
         this.promptScreen = { label: `GỬI KHO LÚA CHUNG (5 lon gạo, kho đang có ${this.granary.rice}/20)`, x: s.x, y: s.y };
@@ -17203,6 +17257,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         case 55: {
           const sp2 = item.ref as { x: number; y: number };
           VP.drawStarPriestess(ctx, sp2.x, sp2.y, this.runClock);
+          break;
+        }
+        case 60: {
+          const ct = item.ref as { x: number; y: number };
+          CS.drawCat(ctx, ct.x, ct.y, 1, false, Math.floor(this.runClock * 2) % 2, Math.round(Math.sin(this.runClock * 2)));
           break;
         }
         case 41:
