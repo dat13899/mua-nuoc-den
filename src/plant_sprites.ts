@@ -499,6 +499,33 @@ export function drawWaterLily(ctx: Ctx, x: number, y: number, seed: number, time
 }
 
 /** Vong 27 — cay mit: than to thang, tan rong, qua mit to xanh vang treo duoi tan */
+/** Vong 28 — day bau: gian tre thap, la to xanh dam, qua bau dai xanh nhat treo lu thung */
+export function drawGourd(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
+  const b = bake('gourd|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 32, 30, 16, 29, (p) => {
+    if (!growing) {
+      p.dither(11, 26, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    p.line(5, 28, 9, 8, '#5a3a22', 2);
+    p.line(27, 28, 23, 8, '#5a3a22', 2);
+    p.line(5, 10, 27, 10, '#5a3a22', 2);
+    p.ellipse(10, 7, 6, 4, '#2a6a1e');
+    p.ellipse(20, 6, 6, 4, '#2a6a1e');
+    p.ellipse(15, 9, 5, 3, '#3a8a2a');
+    if (ready) {
+      p.ball(12, 18, 3, 6, '#a8d878');
+      p.ball(12, 15, 3, 3, '#c8e8a0');
+      p.ball(21, 19, 3, 6, '#a8d878');
+      p.ball(21, 16, 3, 3, '#c8e8a0');
+      p.px(11, 22, '#7aa85a');
+      p.px(20, 23, '#7aa85a');
+    } else {
+      p.ball(14, 20, 2, 3, '#7aa85a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 /** Vong 28 — cay gac: day leo bo gian tre, qua gac do cam tron gai */
 export function drawGac(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
   const b = bake('gac|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 32, 34, 16, 33, (p) => {
