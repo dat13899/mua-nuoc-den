@@ -2201,8 +2201,9 @@ export class Game {
       if (this.nightNumber > np.plantedNight + 2) {
         this.nipa.splice(this.nipa.indexOf(np), 1);
         this.nipaLeaves += 2;
+        this.village.res.DUA++;
         this.sound.playPickup();
-        this.particles.spawnFloatingText('Hái được 2 tàu lá dừa nước (đang có ' + this.nipaLeaves + ' lá — lợp mái dột không tốn tre)', np.x, np.y - 60, '#a8d8a0', 12);
+        this.particles.spawnFloatingText('Hái được 2 tàu lá dừa nước (đang có ' + this.nipaLeaves + ' lá — lợp mái dột không tốn tre), kèm 1 trái dừa nước rụng', np.x, np.y - 60, '#a8d8a0', 12);
       } else {
         this.particles.spawnFloatingText('Dừa nước đang lớn, còn ' + (np.plantedNight + 3 - this.nightNumber) + ' đêm nữa mới hái được lá', np.x, np.y - 50, '#c8b890', 11);
       }
