@@ -10477,6 +10477,14 @@ ${this.runSummary()}`,
         prey = r;
       }
     }
+    // Vong 12 — cai thien B: meo cung vo chuot dong chay ra tu dong rom (chuot bi vo thi mat $5, nhanh tay hon meo thi duoc)
+    for (const r of this.fieldRats) {
+      const rd = Math.hypot(r.x - c.x, r.y - c.y);
+      if (rd < pd) {
+        pd = rd;
+        prey = r;
+      }
+    }
     const tx = prey ? prey.x : basket.x + 12;
     const ty = prey ? prey.y : basket.y + 4;
     const dx = tx - c.x;
