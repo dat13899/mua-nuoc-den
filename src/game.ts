@@ -340,6 +340,10 @@ export class Game {
   private herbGarden: { x: number; y: number; plantedDay: number } | null = null;
   /** Vong 11 — trong sen lay guong sen: ao sen canh lang, gieo 1 rau, qua 2 dem hai 2 guong sen — ban $15/gương hoặc nấu chè sen +30 máu */
   private lotusPond: { x: number; y: number; plantedDay: number } | null = null;
+  /** Vong 14 — trong dua nuoc lay la lop nha: trong ven rach ton 1 dua lam giong, qua 3 dem hai 2 tau la — lop mai dot khong ton tre, nha lop la dua khong dot mua mua sau do */
+  private nipa: { x: number; y: number; plantedNight: number }[] = [];
+  private nipaLeaves = 0;
+  private nipaRoofed = new Set<number>();
   private lotusPods = 0;
   /** Vong 13 — trau keo xe cho lua: xe cho lua canh lang, ngay gat E thue trau keo mot chuyen cho 4 lon gao ve kho; 2 chuyen/ngay, trau met thi cho an 1 rau */
   private riceCart: { x: number; y: number } | null = null;
@@ -1453,7 +1457,7 @@ export class Game {
       this.stormSheltered = false;
       this.stormActive = false;
       // Vong 11 — lop mai nha dot mua mua: mua lon lam dot 2 mai nha, sang bao mua la luc lop tre
-      const occupied = this.doors.map((_, i) => i).filter((i) => this.people.some((v) => v.house === i && v.state !== 'TAKEN'));
+      const occupied = this.doors.map((_, i) => i).filter((i) => !this.nipaRoofed.has(i) && this.people.some((v) => v.house === i && v.state !== 'TAKEN'));
       for (let k = 0; k < 2 && occupied.length; k++) {
         const hi = occupied.splice(Math.floor(Math.random() * occupied.length), 1)[0];
         this.leakyHouses.add(hi);
@@ -2179,6 +2183,33 @@ export class Game {
           }
           return true;
         }
+      }
+    }
+    // Vong 14 — trong dua nuoc: hai la khi bui lon (qua 3 dem), trong bui moi ven rach vao buoi sang
+    const np = this.nipa.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
+    if (np && !this.dayCycle.isNight) {
+      if (this.nightNumber > np.plantedNight + 2) {
+        this.nipa.splice(this.nipa.indexOf(np), 1);
+        this.nipaLeaves += 2;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Hái được 2 tàu lá dừa nước (đang có ' + this.nipaLeaves + ' lá — lợp mái dột không tốn tre)', np.x, np.y - 60, '#a8d8a0', 12);
+      } else {
+        this.particles.spawnFloatingText('Dừa nước đang lớn, còn ' + (np.plantedNight + 3 - this.nightNumber) + ' đêm nữa mới hái được lá', np.x, np.y - 50, '#c8b890', 11);
+      }
+      return true;
+    }
+    if (!this.dayCycle.isNight && this.dayCycle.time01 < 0.28 && this.nipa.length < 4) {
+      const spot = this.castSpot();
+      if (spot && !this.nipa.some((q) => Math.hypot(q.x - spot.x, q.y - spot.y) < 120)) {
+        if (this.village.res.DUA < 1) {
+          this.particles.spawnFloatingText('Trồng dừa nước cần 1 trái dừa làm giống', this.player.x, this.player.y - 60, '#f87171', 11);
+        } else {
+          this.village.res.DUA--;
+          this.nipa.push({ x: spot.x, y: spot.y, plantedNight: this.nightNumber });
+          this.sound.playMinePlace();
+          this.particles.spawnFloatingText('Trồng dừa nước ven rạch — 3 đêm sau hái được 2 tàu lá lợp nhà', spot.x, spot.y - 50, '#a8d8a0', 12);
+        }
+        return true;
       }
     }
     // Vong 12 — nuoi ca chep trong ao sen: ca lon roi, dung o me nuoc gan ao ma tha phong sinh +2 cong duc
@@ -3532,6 +3563,10 @@ export class Game {
     this.herbGarden = null;
     this.herbs = 0;
     this.lotusPond = null;
+    this.lotusPond = null;
+    this.nipa = [];
+    this.nipaLeaves = 0;
+    this.nipaRoofed = new Set();
     this.lotusPods = 0;
     this.riceCart = null;
     this.cartTripDay = -1;
@@ -6169,6 +6204,15 @@ ${this.runSummary()}`,
     }
     // Vong 11 — lop mai nha dot mua mua: E o cua nha dot, lop 1 tre truoc toi
     if (door && !this.dayCycle.isNight && this.leakyHouses.has(di)) {
+      // Vong 14 — trong dua nuoc: lop bang la dua thi khong ton tre, mai la dua khong dot mua mua sau nua
+      if (this.nipaLeaves >= 1) {
+        this.nipaLeaves--;
+        this.leakyHouses.delete(di);
+        this.nipaRoofed.add(di);
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Lợp lá dừa nước kín mái dột (còn ' + this.nipaLeaves + ' tàu lá) · mái lá dừa không dột mùa mưa sau nữa', door.x, door.y - 60, '#a8d8a0', 11);
+        return true;
+      }
       if (this.village.res.TRE < 1) {
         this.particles.spawnFloatingText('Lợp mái dột cần 1 tre', p.x, p.y - 40, '#f87171', 12);
         return true;
@@ -13506,6 +13550,14 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.15 && this.dayCycle.time01 < 0.35 && this.mudTraps.length < 3 && this.onMudFlat()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐẶT BẪY THÒI LÒI (1 tre, chiều thu 2–3 con · đã đặt ' + this.mudTraps.length + '/3)', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.dayCycle.isNight && this.nipa.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        const nq = this.nipa.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)!;
+        const grown = this.nightNumber > nq.plantedNight + 2;
+        this.promptScreen = { label: grown ? 'HÁI LÁ DỪA NƯỚC (2 tàu lá — lợp mái dột không tốn tre)' : 'DỪA NƯỚC ĐANG LỚN (còn ' + (nq.plantedNight + 3 - this.nightNumber) + ' đêm nữa hái lá)', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 < 0.28 && this.nipa.length < 4 && this.village.res.DUA >= 1 && this.castSpot()) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'TRỒNG DỪA NƯỚC (1 dừa làm giống, 3 đêm sau hái 2 tàu lá lợp nhà)', x: s.x, y: s.y };
       } else if (promptNet) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'GIĂNG LƯỚI QUA ĐÊM (1 tre, sáng thu cá)', x: s.x, y: s.y };
@@ -13595,7 +13647,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: 'ĐÓNG XUỒNG (4 tre, 1 dầu)', x: sc.x, y: sc.y };
       } else if (!this.dayCycle.isNight && this.nearDoor() && this.leakyHouses.has(this.doors.indexOf(this.nearDoor()!))) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'LỢP MÁI DỘT (1 tre, không lợp thì dân trong nhà ốm)', x: sc.x, y: sc.y };
+        this.promptScreen = { label: this.nipaLeaves >= 1 ? 'LỢP MÁI DỘT (1 lá dừa nước, không tốn tre — mái lá dừa không dột nữa)' : 'LỢP MÁI DỘT (1 tre, không lợp thì dân trong nhà ốm)', x: sc.x, y: sc.y };
       } else if (this.nearDoor() && this.nearDoor()!.hp < 20) {
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
@@ -14511,6 +14563,11 @@ ${this.runSummary()}`,
     if (this.lotusPond && this.camera.isVisible(this.lotusPond.x, this.lotusPond.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawLotusPond(ctx, this.lotusPond.x, this.lotusPond.y, this.lotusPond.plantedDay >= 0 && this.nightNumber > this.lotusPond.plantedDay + 1, this.lotusPond.plantedDay >= 0, this.runClock, this.carpCount > 0 ? (this.nightNumber > this.carpDay + 2 ? 2 : 1) : 0);
+      this.camera.restoreTransform(ctx);
+    }
+    for (const nq of this.nipa) if (this.camera.isVisible(nq.x, nq.y, 80)) {
+      this.camera.applyTransform(ctx);
+      VP.drawNipa(ctx, nq.x, nq.y, this.nightNumber > nq.plantedNight + 2, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.buffaloRoof && this.camera.isVisible(this.buffaloRoof.x, this.buffaloRoof.y, 90)) {

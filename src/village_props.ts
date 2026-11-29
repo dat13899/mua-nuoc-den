@@ -428,6 +428,41 @@ export function drawLotusPond(ctx: Ctx, x: number, y: number, ready: boolean, gr
   blit(ctx, b, x, y);
 }
 
+// ------------------------------------------------------------------ travelling healer (thay lang)// ------------------------------------------------------------------ nipa palm (dua nuoc)
+export function drawNipa(ctx: Ctx, x: number, y: number, grown: boolean, time: number) {
+  footShadow(ctx, x, y, 56);
+  const sway = Math.floor(time * 1.2) % 2;
+  const b = bake(`nipa|${grown ? 1 : 0}|${sway}`, 34, 22, 17, 21, (p) => {
+    // muddy mound at the water's edge
+    p.ball(17, 19, 13, 3, '#4a3822');
+    p.ball(17, 18, 11, 2.4, '#5a4630');
+    p.dither(8, 17, 18, 2, '#3a2c1a', 2);
+    // long arching fronds, three green tones, leaning with the wind
+    const h = grown ? 15 : 8;
+    const fronds: [number, number, number][] = [[-13, -4, -1], [-8, -9, -2], [-3, -11, 0], [3, -11, 1], [8, -9, 2], [13, -4, 1]];
+    for (const [dx, dy, lean] of fronds) {
+      const tipX = 17 + dx + (sway ? lean : 0);
+      const tipY = 19 - Math.abs(dy) * (h / 11) - 2;
+      const midX = 17 + Math.round(dx * 0.6) + (sway ? lean : 0);
+      const midY = 19 - Math.round(Math.abs(dy) * (h / 11) * 0.55) - 1;
+      p.line(17, 18, midX, midY, '#3a6a2a', 1);
+      p.line(midX, midY, tipX, tipY, '#4a8a3a', 1);
+      p.line(tipX - 2, tipY + 2, tipX + 2, tipY + 2, '#2a5a22', 1);
+    }
+    if (grown) {
+      // a round brown nipa fruit cluster nestled at the base
+      p.ball(13, 16, 3, 2.6, '#6a4a22');
+      p.ball(13, 15, 2, 1.6, '#8a6a32');
+      p.px(12, 15, '#3a2a12');
+      p.px(14, 16, '#3a2a12');
+    } else {
+      // young shoots: short pale-green spikes
+      for (let k = 0; k < 3; k++) p.line(14 + k * 3, 18, 14 + k * 3, 18 - 4, '#6aa84a', 1);
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 // ------------------------------------------------------------------ travelling healer (thay lang)
 export function drawHealer(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y, 40);
