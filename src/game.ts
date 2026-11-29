@@ -15698,17 +15698,17 @@ ${this.runSummary()}`,
     const ch = this.character;
     if (ch) {
       o.draw((ctx, u) => {
-        const w = Math.round(u * 60);
+        const w = Math.round(u * 44);
         const x = Math.round(this.viewWidth / 2 - w / 2);
-        hudBar(ctx, x - u * 22, H - Math.round(u * 44), w + u * 22, u * 7, x, w, ch.xp / ch.need, DELTA_PALETTE.leaf, u);
+        hudBar(ctx, x, H - Math.round(u * 44), w, u * 7, x, w, ch.xp / ch.need, DELTA_PALETTE.leaf, u);
       });
-      o.text(`CẤP ${ch.level}`, this.viewWidth / 2 - o.unit * 36, H - Math.round(o.unit * 40.5), '#e8f0c8', 6);
+      const pts = ch.points + ch.skillPoints;
+      o.text(pts ? `CẤP ${ch.level} · +${pts} điểm · bấm B` : `CẤP ${ch.level}`, this.viewWidth / 2, H - Math.round(o.unit * 52), pts ? (Math.floor(this.runClock * 2) % 2 ? '#ffd070' : '#f0b040') : '#e8f0c8', 6);
       ch.slots.forEach((k, i) => {
         const cd = ch.cds[k] ?? 0;
         const x = this.viewWidth / 2 + (i - 1) * o.unit * 46;
         o.text(`[${SKILL_KEYS[i]}] ${SKILLS[k].name}${cd > 0 ? ` ${Math.ceil(cd)}s` : ''}`, x, H - Math.round(o.unit * 30), cd > 0 ? '#8f8068' : '#ffe0a0', 5.5);
       });
-      if (ch.points || ch.skillPoints) o.text(`+${ch.points + ch.skillPoints} điểm · bấm B`, this.viewWidth / 2 + o.unit * 50, H - Math.round(o.unit * 40.5), Math.floor(this.runClock * 2) % 2 ? '#ffd070' : '#f0b040', 6);
     }
     if (this.ferryT > 0) {
       const need = 4 + this.scars * 3;
@@ -15725,7 +15725,7 @@ ${this.runSummary()}`,
     }
     const say = this.narrator.current();
     if (say) {
-      const y = H - Math.round(o.unit * 56);
+      const y = H - Math.round(o.unit * 70);
       o.draw((ctx, u) => {
         const g = ctx.createLinearGradient(0, y - u * 8, 0, y + u * 8);
         g.addColorStop(0, 'rgba(8, 6, 4, 0)');
