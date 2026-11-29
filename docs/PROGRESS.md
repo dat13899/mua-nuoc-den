@@ -241,14 +241,32 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 - D. Sắc thuốc nam uống cũng bớt 30 nóng trưa (`617803a`).
 - E. Xem diều chiều xong, trẻ con thì thầm báo luôn điềm đêm nay nếu đã biết (`4d0ba7e`).
 
-## Ý tưởng chưa làm — vòng 9 (chỉ đề xuất, chưa làm)
+## Vòng ý tưởng 9 — đã làm xong ngày 29/11/2026 (mỗi ý một commit + push riêng, build + check pass)
 
-Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 8:
+Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `a32443d`):
 
-1. Làng nghề đan nón lá: ban ngày đan nón tốn 1 tre, đội nón thì nắng trưa nóng tăng chậm một nửa, nón thừa bán $8.
-2. Đom đóm bỏ lọ làm đèn: đêm không trăng bắt đom đóm trên bãi cỏ, đủ 3 con thành 1 lọ đom đóm sáng như đèn mà không tốn dầu, ma lai không dám sà xuống gần.
-3. Bếp lửa đêm quây quần: đêm ngồi bên bếp lửa làng cùng bà con, bớt sợ dần theo thời gian, dân kể chuyện ma nghe xong biết điềm đêm mai.
-4. Nuôi cá lóc trong lu: cá lóc câu được thả vô lu nước mưa, mỗi ngày cá lớn thêm, 3 ngày sau bán $25 (gấp 2,5 lần bán ngay $10).
-5. Câu đối Tết dán cửa: mua câu đối $15 ở chợ (hoặc xin ông đồ), E dán trước cửa nhà — đêm đó Người Chìm né cửa đó như đèn lồng ma nhưng không tốn dầu, dân đi ngang còn khen.
+1. Đan nón lá (`036d232`): chiếu đan nón mới cạnh làng (sprite riêng trong `village_props.ts`), ban ngày E đan 1 tre thành 1 nón — nón đầu đội lên (nắng trưa nóng tăng chậm một nửa, vẽ nón trên đầu người chơi, trừ Anh Tư đã đội nón sẵn trong sprite), nón sau bán ngay $8.
+2. Đom đóm bỏ lọ làm đèn (`3186e94`): đêm KHÔNG TRĂNG có 5 cụm đom đóm trên bãi cỏ khô quanh làng, E bắt từng con, đủ 3 con thành 1 lọ đèn sáng cả đêm (tính là ánh sáng như lọ đom đóm cũ: bớt sợ, ma lai không dám sà xuống, không núp được); sáng ra thả đom đóm về đồng.
+3. Bếp lửa đêm quây quần (`664ab6c`): đêm ngồi gần bếp lửa làng thì sợ giảm nhanh (-12/s thay vì -5/s), bà con ngồi quây quần bên bếp (sprite riêng trong `village_props.ts`); E ngồi nghe chuyện ma 1 lần/đêm, bớt 20 sợ, biết điềm đêm mai (gieo sớm `foreEvent` để sáng hôm sau không gieo đè lên).
+4. Nuôi cá lóc trong lu (`174bdb9`): cá lóc mưa nhảy lên bờ mà lu nước mưa còn nước thì E thả vô lu nuôi thay vì ăn/bán ngay, tối đa 3 con; 3 ngày sau E ở lu bán $25/con; lu vẽ thêm đuôi cá lóc ngoi lên mặt nước.
+5. Câu đối Tết dán cửa (`91d43db`): chợ nổi thêm 1 ghe bán câu đối Tết $15 (mẫu cây bẹo 2 dải đỏ trong `boat_sprites.ts`; phải thêm `CAU_DOI` vào cả hai bản `MarketKind` trùng nhau ở `market.ts` và `boat_sprites.ts` mới build qua); E dán trước cửa nhà ban ngày, đêm đó Người Chìm né cửa đó như đèn lồng ma nhưng không tốn dầu, sáng ra câu đối gỡ xuống.
 
-Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5, vòng 6, vòng 7 và vòng 8.
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Prompt nhặt cá lóc mưa nói rõ sẽ thả vô lu nuôi khi lu còn chỗ (`94adda3`).
+- B. Ngồi quây quần bếp lửa hồi thêm 10 máu (`ee8adb8`).
+- C. Cho cá lóc trong lu ăn 1 rau thì lớn nhanh hơn 1 ngày, 1 lần/ngày (`a7997b8`).
+- D. Dán câu đối được +1 công đức, dân đi ngang khen (`e333719`).
+- E. Prompt sạp đan nón hiện số tre đang có (`8d55b13`).
+
+## Ý tưởng chưa làm — vòng 10 (chỉ đề xuất, chưa làm)
+
+Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 9:
+
+1. Ghe đờn ca tài tử trên sông: tối ghe đờn ca ghé bến, E ngồi nghe hát thì cả làng bớt sợ dần, dân quân đêm đó bắn chuẩn hơn.
+2. Đặt đó bắt cá qua đêm: chiều đặt cái đó ở mương/cống tốn 1 tre, sáng ra thu cá vô bếp, có hôm dính lươn to bán $15.
+3. Nuôi ong lấy mật: tổ ong treo dưới cây, E hun khói lấy mật — mật uống +20 máu hoặc bán $12, lấy lúc không có khói thì bị ong đốt mất 5 máu.
+4. Soi gương nước đêm rằm: đêm TRANG_RAM đứng bên vũng nước lặng soi mặt, thấy điềm — biết trước chỗ đồ chìm nhiều nhất hoặc chỗ sao băng rơi đêm sau.
+5. Đám cưới làng: có cặp dân làng cưới nhau đêm rằm, E mừng cưới $20 thì cả làng vui (sợ giảm một nửa đêm đó, dân quân bắn mạnh hơn), cô dâu chú rể dọn vô nhà trống.
+
+Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5, vòng 6, vòng 7, vòng 8 và vòng 9.
