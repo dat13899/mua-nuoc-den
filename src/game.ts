@@ -13903,7 +13903,7 @@ ${this.runSummary()}`,
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         const baited = this.nightNumber < this.baitUntil;
         const deep = !!this.terrain.delta && this.terrain.delta.depthAt(cast.x, cast.y) > 0.3;
-        this.promptScreen = { label: this.dayCycle.isNight && this.atPierEnd() ? 'CÂU CÁ ĐÊM Ở BẾN' : this.dayCycle.isNight && baited && deep ? 'CÂU ĐÊM (SÔNG SÂU — CÓ MỒI LÃO NGƯ PHỦ, CÁ TRA DẦU KHỔNG LỒ!)' : this.dayCycle.isNight && baited ? 'CÂU ĐÊM (CÓ MỒI LÃO NGƯ PHỦ — RA CHỖ SÔNG SÂU MÀ CÂU)' : 'THẢ CÂU', x: s.x, y: s.y };
+        this.promptScreen = { label: this.dayCycle.isNight && this.atPierEnd() ? 'CÂU CÁ ĐÊM Ở BẾN' : this.dayCycle.isNight && baited && deep ? 'CÂU ĐÊM (SÔNG SÂU — CÓ MỒI LÃO NGƯ PHỦ, CÁ TRA DẦU KHỔNG LỒ!)' : this.dayCycle.isNight && baited ? 'CÂU ĐÊM (CÓ MỒI LÃO NGƯ PHỦ — RA CHỖ SÔNG SÂU MÀ CÂU)' : this.raft && Math.hypot(cast.x - this.raft.x, cast.y - this.raft.y) < 260 ? 'THẢ CÂU (gần bè rau — cá tụ, dễ dính hơn)' : 'THẢ CÂU', x: s.x, y: s.y };
       } else if (!promptPoi && !this.hasSkiff && this.raftT <= 0 && this.nearBanana()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'KẾT BÈ CHUỐI (1 tre)', x: s.x, y: s.y };
