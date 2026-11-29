@@ -20,6 +20,10 @@ export class Buffalo {
   buttCd = 0;
   /** brief head-down lunge when it gores */
   goreT = 0;
+  /** Vong 6 — nghe con: ve nho hon trau me theo ti le nay */
+  scale = 1;
+  /** Vong 6 — nghe con thi khong co dua nho thoi sao tren lung */
+  isCalf = false;
 
   place(x: number, y: number) {
     this.x = this.homeX = this.tx = x;
@@ -69,6 +73,12 @@ export class Buffalo {
   render(ctx: CanvasRenderingContext2D, time: number, kid: boolean, wade: number) {
     const X = Math.round(this.x / 2) * 2;
     const Y = Math.round(this.y / 2) * 2 + (this.riding ? 10 : 0);
+    if (this.scale !== 1) {
+      ctx.save();
+      ctx.translate(X, Y);
+      ctx.scale(this.scale, this.scale);
+      ctx.translate(-X, -Y);
+    }
     const step = this.moving ? Math.floor(this.walkT) % 4 : 0;
     const head = this.goreT > 0 ? 6 : !this.moving && !this.riding ? Math.round(Math.sin(time * 0.8) * 2) + 4 : 0;
     const headQ = Math.round(head / 2);
@@ -86,5 +96,6 @@ export class Buffalo {
       ctx.fillRect(this.face > 0 ? X + 16 : X - 18, Y + ny, 2, 4);
       ctx.fillRect(this.face > 0 ? X + 18 : X - 20, Y + ny, 2, 2);
     }
+    if (this.scale !== 1) ctx.restore();
   }
 }

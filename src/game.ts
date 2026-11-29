@@ -442,6 +442,11 @@ export class Game {
   private buffaloJob: { x: number; y: number; pd: Paddy } | null = null;
   private buffaloPlowedDay = -1;
   private buffaloPlowedCount = 0;
+  /** Vong 6 — trau de nghe: nuoi trau du 3 dem thi de nghe; nghe lon sau 2 dem nua thi cay them duoc 1 o ruong moi ngay */
+  private calf = new Buffalo();
+  private hasCalf = false;
+  private calfAge = 0;
+  private buffaloDays = 0;
   /** Cá sấu in the shallows and on the mud */
   private crocs: Croc[] = [];
   private crocTeethGiven = false;
@@ -1364,6 +1369,23 @@ export class Game {
         this.particles.spawnFloatingText('Mảnh sao chưa nhặt tan theo nắng sớm', this.player.x, this.player.y - 70, '#c8b890', 11);
         this.starShards = [];
       }
+      // Vong 6 — trau de nghe: nuoi trau du 3 dem thi de nghe con, nghe lon sau 2 dem nua
+      if (this.hasBuffalo) {
+        this.buffaloDays++;
+        if (!this.hasCalf && this.buffaloDays >= 3) {
+          this.calf = new Buffalo();
+          this.calf.isCalf = true;
+          this.calf.scale = 0.55;
+          this.calf.place(this.buffalo.x - 40, this.buffalo.y + 20);
+          this.hasCalf = true;
+          this.calfAge = 0;
+          this.ui.showEventBanner('🐃 Trâu nhà đẻ được một con nghé! Nghé còn nhỏ, lớn lên sẽ cày thêm được một ô ruộng mỗi ngày.', 6000);
+        } else if (this.hasCalf && this.calfAge < 2) {
+          this.calfAge++;
+          this.calf.scale = this.calfAge >= 2 ? 0.8 : 0.65;
+          if (this.calfAge >= 2) this.ui.showEventBanner('🐃 Nghé con đã lớn! Từ nay trâu với nghé cày thêm được một ô ruộng mỗi ngày.', 5000);
+        }
+      }
       this.narrator.say('DAWN', true);
       this.festival = 'NONE';
       if (this.nightNumber === this.festivalNight) this.startFestival(this.festivalKind);
@@ -1582,7 +1604,7 @@ export class Game {
             this.buffaloPlowedDay = this.nightNumber;
             this.buffaloPlowedCount = 0;
           }
-          if (this.buffaloPlowedCount >= 2) {
+          if (this.buffaloPlowedCount >= this.plowCap()) {
             if (this.pantry.RAU < 1) {
               this.particles.spawnFloatingText('Trâu mệt rồi, cho ăn 1 rau muống mới cày tiếp được', this.player.x, this.player.y - 60, '#c8b890', 11);
             } else {
@@ -2369,6 +2391,10 @@ export class Game {
     this.buffaloJob = null;
     this.buffaloPlowedDay = -1;
     this.buffaloPlowedCount = 0;
+    this.calf = new Buffalo();
+    this.hasCalf = false;
+    this.calfAge = 0;
+    this.buffaloDays = 0;
     this.miniBase = null;
     this.bigMap = false;
     this.stormDay = -1;
@@ -7962,13 +7988,18 @@ ${this.runSummary()}`,
     }
   }
 
+  /** Vong 6 — han muc cay ruong moi ngay: 2 o, them 1 o khi nghe da lon */
+  private plowCap(): number {
+    return this.hasCalf && this.calfAge >= 2 ? 3 : 2;
+  }
+
   /** Aiming at a palm's crown when you fire knocks a coconut loose: a weapon from the trees, or a drink */
   private buffaloPrompt(): string {
     if (this.buffaloJob) return 'CƯỠI TRÂU';
     if (this.dayCycle.isNight) return 'CƯỠI TRÂU';
     const pd = paddyAt(this.paddies, this.player.x, this.player.y);
     if (pd && !pd.burnt && !pd.harvested && !pd.plowed) {
-      if (this.buffaloPlowedDay === this.nightNumber && this.buffaloPlowedCount >= 2) return 'TRÂU MỆT — CHO ĂN 1 RAU';
+      if (this.buffaloPlowedDay === this.nightNumber && this.buffaloPlowedCount >= this.plowCap()) return 'TRÂU MỆT — CHO ĂN 1 RAU';
       return 'THUÊ TRÂU CÀY Ô NÀY ($15 + 2 GẠO)';
     }
     return 'CƯỠI TRÂU';
@@ -8012,6 +8043,14 @@ ${this.runSummary()}`,
       }
     }
     b.update(dt, this.dayCycle.isNight, (x, y) => d.depthAt(x, y) <= 0.02 && !d.inHouse(x, y, 40));
+    // Vong 6 — nghe con leu deo theo trau me
+    if (this.hasCalf) {
+      const c = this.calf;
+      c.tx = b.x - 44 * b.face;
+      c.ty = b.y + 18;
+      c.waitT = 5;
+      c.update(dt, this.dayCycle.isNight, (x, y) => d.depthAt(x, y) <= 0.02 && !d.inHouse(x, y, 40));
+    }
     // ridden through a paddy by day, the buffalo ploughs it
     if (b.riding && b.moving && !this.dayCycle.isNight) {
       const pd = paddyAt(this.paddies, b.x, b.y);
@@ -12132,6 +12171,7 @@ ${this.runSummary()}`,
     if (this.militia && this.camera.isVisible(this.militia.x, this.militia.y, 60)) this.depthQueue.push(this.militia.y, 40, this.militia);
     if (this.teller && !this.dayCycle.isNight && this.camera.isVisible(this.teller.x, this.teller.y, 60)) this.depthQueue.push(this.teller.y, 38, this.teller);
     if (this.hasBuffalo && this.camera.isVisible(this.buffalo.x, this.buffalo.y, 90)) this.depthQueue.push(this.buffalo.riding ? this.player.y - 1 : this.buffalo.y, 36, this.buffalo);
+    if (this.hasCalf && this.camera.isVisible(this.calf.x, this.calf.y, 60)) this.depthQueue.push(this.calf.y, 36, this.calf);
     if (this.hoMay && !this.hoMay.dead && this.camera.isVisible(this.hoMay.x, this.hoMay.y, 300)) this.depthQueue.push(this.hoMay.y, 33, this.hoMay);
     for (const v of this.people) {
       if (v.state === 'OUT' && this.camera.isVisible(v.x, v.y, 40)) this.depthQueue.push(v.y, 31, v);
@@ -12243,7 +12283,7 @@ ${this.runSummary()}`,
           break;
         case 36: {
           const b = item.ref as Buffalo;
-          b.render(ctx, this.runClock, !b.riding && !this.dayCycle.isNight, this.terrain.delta ? this.terrain.delta.depthAt(b.x, b.y) : 0);
+          b.render(ctx, this.runClock, !b.riding && !this.dayCycle.isNight && !b.isCalf, this.terrain.delta ? this.terrain.delta.depthAt(b.x, b.y) : 0);
           break;
         }
         case 35: {
