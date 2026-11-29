@@ -12282,6 +12282,25 @@ ${this.runSummary()}`,
         }
       }
     }
+    // Ba nau an ben bep lua luc nau com (sang som / chieu toi), ba giat do ben bo gan ben
+    const fire = this.parallax.campfires[0];
+    if (cooking && fire && !this.dayCycle.isNight && this.camera.isVisible(fire.x, fire.y, 120)) {
+      drawVillager(ctx, fire.x - 46, fire.y + 30, 'COOK', this.runClock, true);
+    }
+    if (!this.dayCycle.isNight) {
+      const pier = d.layout.boardwalks[0];
+      if (pier && this.camera.isVisible(pier.x + pier.w / 2, pier.y + pier.h, 160)) {
+        // Tim cho kho ven bo gan dau ben: di tu dau ben ve phia lang cho toi khi het nuoc
+        let wx = pier.x + pier.w / 2 + 30;
+        let wy = pier.y + pier.h - 10;
+        for (let k = 0; k < 12; k++) {
+          if (d.depthAt(wx, wy) < 0.05) break;
+          wx += (d.village.x - wx) * 0.15;
+          wy += (d.village.y - wy) * 0.15;
+        }
+        if (d.depthAt(wx, wy) < 0.05) drawVillager(ctx, Math.round(wx / 2) * 2, Math.round(wy / 2) * 2, 'WASH', this.runClock, true);
+      }
+    }
     for (const c of this.coconuts) {
       const x = Math.round(c.x / 2) * 2;
       const y = Math.round(c.y / 2) * 2;

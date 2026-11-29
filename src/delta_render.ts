@@ -893,8 +893,8 @@ function drawBanana(ctx: CanvasRenderingContext2D, seed: number, sway: number) {
 export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number, role: string, time: number, home: boolean) {
   // Bake theo (role, home, frame) nhu dan lang ngoai dong: 1 blit thay ~40 fillRect live.
   // Cao 52 world: toa do ve goc 40 nhan 1.3 roi ve luoi pixel 2 world (x0.65 trong Pix).
-  const shirt = role === 'HEALER' ? '#7a4a8a' : role === 'LAMPWRIGHT' ? '#8a5a2a' : '#3a5a8a';
-  const shirtLit = role === 'HEALER' ? '#9a6aaa' : role === 'LAMPWRIGHT' ? '#aa7a3a' : '#5a7aaa';
+  const shirt = role === 'HEALER' ? '#7a4a8a' : role === 'LAMPWRIGHT' ? '#8a5a2a' : role === 'COOK' ? '#a84a3a' : role === 'WASH' ? '#3a7a6a' : '#3a5a8a';
+  const shirtLit = role === 'HEALER' ? '#9a6aaa' : role === 'LAMPWRIGHT' ? '#aa7a3a' : role === 'COOK' ? '#c86a52' : role === 'WASH' ? '#5a9a86' : '#5a7aaa';
   const skin = '#d8a878';
   const pants = '#2a2420';
   const out = '#14100c';
@@ -902,7 +902,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
   const waveQ = Math.floor(time * 4) % 2;
   const reachQ = Math.round(Math.sin(time * 3) * 2);
   const swayQ = Math.round(Math.sin(time * 2));
-  const phase = !home ? 'wave|' + waveQ : role === 'HEALER' ? 'beat|' + beat : role === 'FISHER' ? 'reach|' + reachQ : 'beat|' + beat + '|sway|' + swayQ;
+  const phase = !home ? 'wave|' + waveQ : role === 'HEALER' ? 'beat|' + beat : role === 'FISHER' ? 'reach|' + reachQ : role === 'COOK' ? 'stir|' + beat : role === 'WASH' ? 'scrub|' + beat : 'beat|' + beat + '|sway|' + swayQ;
   footShadow(ctx, x, y, 20);
   const b = bake('villager|' + role + '|' + (home ? 1 : 0) + '|' + phase, 38, 36, 9, 34, (p) => {
     const OX = 9;
@@ -921,6 +921,38 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r('#5a3a1e', -6, -6, 2, 6);
       r('#5a3a1e', 4, -6, 2, 6);
     }
+    if (home && role === 'COOK') {
+      // Noi gang tren bep cui truoc mat, hoi boc len theo nhip khuay
+      r('#e88a2a', -4, -2, 8, 2); // lua duoi noi
+      r('#c83a1a', -2, -4, 4, 2);
+      r('#1a1612', -8, -12, 16, 8); // noi gang
+      r('#3a3a3a', -8, -12, 16, 2);
+      r('#6a4a2a', -4, -12, 8, 2); // mon an trong noi
+      if (beat) {
+        r('#e8e8e0', -2, -22, 4, 4);
+        r('#d8d8d0', 2, -26, 2, 2);
+      } else {
+        r('#e8e8e0', 0, -20, 4, 4);
+        r('#d8d8d0', -4, -26, 2, 2);
+      }
+    }
+    if (home && role === 'WASH') {
+      // Chau go + ban giat truoc mat, dong do giat ben canh, bot xa phong
+      r('#6a4a24', -12, -8, 20, 8); // chau go
+      r('#8a6a34', -12, -8, 20, 2);
+      r('#7a9ab0', -10, -8, 16, 4); // nuoc trong chau
+      r('#c8a878', -2, -20, 10, 12); // ban giat nghieng
+      r('#a8885a', -2, -20, 10, 2);
+      r('#3d5488', 12, -6, 8, 6); // dong do giat
+      r('#c84a3a', 14, -8, 6, 4);
+      if (beat) {
+        r('#f0f0e8', -6, -12, 2, 2);
+        r('#f0f0e8', 2, -14, 2, 2);
+      } else {
+        r('#f0f0e8', -4, -14, 2, 2);
+        r('#f0f0e8', 4, -10, 2, 2);
+      }
+    }
     if (home && role === 'LAMPWRIGHT') {
       r('#6a4a24', 18, -50, 2, 50);
       r('#6a4a24', 6, -50, 30, 2);
@@ -931,7 +963,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
         r('#7a2a20', 6 + i * 10 + sw, -48, 8, 2);
       });
     }
-    const sitting = home && (role === 'FISHER' || role === 'HEALER');
+    const sitting = home && (role === 'FISHER' || role === 'HEALER' || role === 'COOK' || role === 'WASH');
     const lift = sitting ? 8 : 0;
     // Legs
     if (sitting) {
@@ -955,7 +987,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
     r(skin, -4, -32 + lift, 8, 8);
     r('#1a1008', 0, -30 + lift, 2, 2);
     // Headwear: khan van for the healer, khan ran for the lampwright, a non la for the fisher
-    if (role === 'HEALER') {
+    if (role === 'HEALER' || role === 'COOK') {
       r('#3a2a3a', -6, -36 + lift, 12, 4);
       r('#5a4a5a', -6, -36 + lift, 12, 2);
     } else if (role === 'LAMPWRIGHT') {
@@ -989,6 +1021,18 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r(shirt, 6, -16 + lift, 6, 4);
       r(skin, 12 + reach, -16 + lift, 4, 4);
       r('#c8b07a', 14 + reach, -18 + lift, 2, 2);
+    } else if (role === 'COOK') {
+      // Tay khuay noi theo nhip, thia go cham vao noi
+      const stir = beat ? 2 : 0;
+      r(shirt, 6, -16 + lift, 6, 4);
+      r(skin, 10 + stir, -14 + lift, 4, 4);
+      r('#8a6a34', 12 + stir, -20 + lift, 2, 8); // thia go
+    } else if (role === 'WASH') {
+      // Hai tay cha qua cha lai tren ban giat
+      const scrub = beat ? 3 : 0;
+      r(shirt, 6, -16 + lift, 6, 4);
+      r(skin, 10 + scrub, -18 + lift, 4, 4);
+      r(skin, 12 - scrub, -14 + lift, 4, 4);
     } else {
       // Reaching up with a brush to the nearest lantern
       const dab = beat ? 2 : 0;
