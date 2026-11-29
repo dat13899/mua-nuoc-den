@@ -13845,7 +13845,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: 'CÁI ĐÓ ĐANG ĐẶT (sáng ra thu cá)', x: s.x, y: s.y };
       } else if (!promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.35 && this.mudTraps.some((t) => Math.hypot(t.x - this.player.x, t.y - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'THU BẪY THÒI LÒI (2–3 con — đói thì nướng ăn +20 bụng, không thì bán $8/con)', x: s.x, y: s.y };
+        this.promptScreen = { label: 'THU BẪY THÒI LÒI (2–3 con — nướng ăn +20 bụng, bán $8/con)', x: s.x, y: s.y };
       } else if (!promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.15 && this.dayCycle.time01 < 0.35 && this.mudTraps.length < 3 && this.onMudFlat()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐẶT BẪY THÒI LÒI (1 tre, chiều thu 2–3 con · đã đặt ' + this.mudTraps.length + '/3)', x: s.x, y: s.y };
@@ -13901,7 +13901,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: this.starBlessNight === this.nightNumber ? 'ĐÃ CÚNG SAO GIẢI HẠN (đêm nay đỡ sợ, không bị ma ám)' : 'CÚNG SAO GIẢI HẠN $15 (đêm nay sợ tăng chậm một nửa, không bị ma ám)', x: s.x, y: s.y };
       } else if (this.dinh && !this.dayCycle.isNight && this.nightNumber === 0 && this.khaiHaUntil < 0 && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 70);
-        this.promptScreen = { label: 'LỄ KHAI HẠ ĐẦU NĂM (1 gà + $15 — cả tuần gặt gấp đôi, Người Chìm kéo lên ít hơn)', x: s.x, y: s.y };
+        this.promptScreen = { label: 'LỄ KHAI HẠ ĐẦU NĂM (1 gà + $15 — gặt gấp đôi, Người Chìm lên ít hơn)', x: s.x, y: s.y };
       } else if (this.dinh && !this.dayCycle.isNight && this.scrollsHeld > 0 && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 70);
         this.promptScreen = { label: 'DÁN SỚ CẦU AN TRƯỚC CỬA ĐÌNH (đêm nay Người Chìm kéo lên ít hơn 20%)', x: s.x, y: s.y };
@@ -13995,7 +13995,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: this.rainJar && this.rainJar.fill >= 0.25 && this.locInJar < 3 ? 'NHẶT CÁ LÓC (thả vô lu nuôi, 3 ngày bán $25)' : 'NHẶT CÁ LÓC', x: s.x, y: s.y };
       } else if (promptPaddy && promptPaddy.harvested && !promptPaddy.burnt) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'ĐỐT ĐỒNG HUN CHUỘT (1 dầu, 5 chuột chạy ra — bán $5/con, đói thì nướng ăn +20 bụng)', x: s.x, y: s.y };
+        this.promptScreen = { label: 'ĐỐT ĐỒNG HUN CHUỘT (1 dầu, 5 chuột — bán $5/con, nướng ăn +20 bụng)', x: s.x, y: s.y };
       } else if (promptPaddy && promptPaddy.harvested && promptPaddy.fishDay !== this.nightNumber) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: promptPaddy.burnt ? 'MÒ CÁ LÓC (tro đồng bón ruộng, cá tụ về nhiều)' : 'MÒ CÁ LÓC', x: s.x, y: s.y };
@@ -14015,7 +14015,7 @@ ${this.runSummary()}`,
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         const baited = this.nightNumber < this.baitUntil;
         const deep = !!this.terrain.delta && this.terrain.delta.depthAt(cast.x, cast.y) > 0.3;
-        this.promptScreen = { label: this.dayCycle.isNight && this.atPierEnd() ? 'CÂU CÁ ĐÊM Ở BẾN' : this.dayCycle.isNight && baited && deep ? 'CÂU ĐÊM (SÔNG SÂU — CÓ MỒI LÃO NGƯ PHỦ, CÁ TRA DẦU KHỔNG LỒ!)' : this.dayCycle.isNight && baited ? 'CÂU ĐÊM (CÓ MỒI LÃO NGƯ PHỦ — RA CHỖ SÔNG SÂU MÀ CÂU)' : this.raft && Math.hypot(cast.x - this.raft.x, cast.y - this.raft.y) < 260 ? 'THẢ CÂU (gần bè rau — cá tụ, dễ dính hơn)' : 'THẢ CÂU', x: s.x, y: s.y };
+        this.promptScreen = { label: this.dayCycle.isNight && this.atPierEnd() ? 'CÂU CÁ ĐÊM Ở BẾN' : this.dayCycle.isNight && baited && deep ? 'CÂU ĐÊM SÔNG SÂU — MỒI LÃO NGƯ PHỦ, CÁ TRA DẦU' : this.dayCycle.isNight && baited ? 'CÂU ĐÊM — CÓ MỒI, RA SÔNG SÂU MÀ CÂU' : this.raft && Math.hypot(cast.x - this.raft.x, cast.y - this.raft.y) < 260 ? 'THẢ CÂU (gần bè rau — cá tụ nhiều)' : 'THẢ CÂU', x: s.x, y: s.y };
       } else if (!promptPoi && !this.hasSkiff && this.raftT <= 0 && this.nearBanana()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'KẾT BÈ CHUỐI (1 tre)', x: s.x, y: s.y };

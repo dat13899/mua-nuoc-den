@@ -8,6 +8,8 @@ export class TextOverlay {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D | null;
   private dpr = 1;
+  /** Chieu rong man hinh (CSS px), de prompt/chu tu co khi man hep */
+  private cssW = 0;
   /** CSS pixels per virtual pixel (viewport height / 270) */
   unit = 2;
 
@@ -20,6 +22,7 @@ export class TextOverlay {
     const ctx = this.ctx;
     if (!ctx) return;
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.cssW = cssW;
     const w = Math.round(cssW * this.dpr);
     const h = Math.round(cssH * this.dpr);
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -41,38 +44,101 @@ export class TextOverlay {
     this.ctx.restore();
   }
 
-  /** Text with a solid dark outline; size is in virtual pixels and scales with the screen */
+  /** Text with a solid dark outline; size is in virtual pixels and scales with the screen.
+   *  Chu dai qua 90% rong man hinh thi co tung nac 2px, neu van tran thi tach 2 dong. */
   text(str: string, x: number, y: number, color: string, size: number, alpha = 1, align: CanvasTextAlign = 'center') {
     const ctx = this.ctx;
     if (!ctx || alpha <= 0) return;
-    const px = Math.max(15, Math.round(size * this.unit));
+    const maxW = this.cssW > 0 ? Math.round(this.cssW * 0.9) : Infinity;
+    const MIN_PX = 12;
+    let px = Math.max(15, Math.round(size * this.unit));
     ctx.save();
     ctx.globalAlpha = alpha;
+    ctx.font = `${px}px ${FONT}`;
+    let tw = ctx.measureText(str).width;
+    while (tw > maxW && px > MIN_PX) {
+      px -= 2;
+      ctx.font = `${px}px ${FONT}`;
+      tw = ctx.measureText(str).width;
+    }
+    let lines = [str];
+    if (tw > maxW) {
+      const two = this.splitTwo(str);
+      if (two) {
+        lines = two;
+        while (px > MIN_PX) {
+          ctx.font = `${px}px ${FONT}`;
+          if (Math.max(ctx.measureText(two[0]).width, ctx.measureText(two[1]).width) <= maxW) break;
+          px -= 2;
+        }
+      }
+    }
     ctx.font = `${px}px ${FONT}`;
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.lineWidth = Math.max(3, Math.round(px * 0.22));
     ctx.strokeStyle = 'rgba(10, 6, 2, 0.92)';
-    ctx.strokeText(str, Math.round(x), Math.round(y));
     ctx.fillStyle = color;
-    ctx.fillText(str, Math.round(x), Math.round(y));
+    const step = Math.round(px * 1.1);
+    for (let i = 0; i < lines.length; i++) {
+      const ly = Math.round(y + (i - (lines.length - 1) / 2) * step);
+      ctx.strokeText(lines[i], Math.round(x), ly);
+      ctx.fillText(lines[i], Math.round(x), ly);
+    }
     ctx.restore();
   }
 
-  /** Wooden plaque with a key cap, e.g. "[E] Thắp đèn $60", centred above (x, y) */
+  /** Tach chuoi thanh 2 dong o khoang trang gan giua nhat; null neu khong co khoang trang */
+  private splitTwo(str: string): [string, string] | null {
+    const mid = str.length / 2;
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < str.length; i++) {
+      if (str[i] === ' ') {
+        const d = Math.abs(i - mid);
+        if (d < bestD) { bestD = d; best = i; }
+      }
+    }
+    if (best < 0) return null;
+    return [str.slice(0, best), str.slice(best + 1)];
+  }
+
+  /** Wooden plaque with a key cap, e.g. "[E] Thắp đèn $60", centred above (x, y).
+   *  Nhan dai qua 90% rong man hinh thi co chu tung nac 2px (toi da xuong 14px),
+   *  neu van tran thi tach 2 dong o khoang trang gan giua, tam bang van can giua. */
   prompt(label: string, key: string, x: number, y: number) {
     const ctx = this.ctx;
     if (!ctx) return;
-    const px = Math.max(18, Math.round(9 * this.unit));
+    const maxW = Math.max(120, Math.round(this.cssW * 0.9));
+    const MIN_PX = 14;
+    let px = Math.max(18, Math.round(9 * this.unit));
+    // Be rong tam bang theo co chu va dong chu dai nhat (gom phim E + dem)
+    const plaqueW = (size: number, lines: string[]): number => {
+      ctx.font = `${size}px ${FONT}`;
+      let tw = 0;
+      for (const ln of lines) tw = Math.max(tw, Math.ceil(ctx.measureText(ln).width));
+      const cap = Math.round(size * 1.05);
+      const padX = Math.round(size * 0.45);
+      return padX + cap + padX + tw + padX;
+    };
+    let lines = [label];
+    while (px > MIN_PX && plaqueW(px, lines) > maxW) px -= 2;
+    if (plaqueW(px, lines) > maxW) {
+      const two = this.splitTwo(label);
+      if (two) {
+        lines = two;
+        while (px > MIN_PX && plaqueW(px, lines) > maxW) px -= 2;
+      }
+    }
     const b = Math.max(2, Math.round(px / 9)); // border thickness, chunky like the pixel art
     ctx.save();
     ctx.font = `${px}px ${FONT}`;
-    const tw = Math.ceil(ctx.measureText(label).width);
     const cap = Math.round(px * 1.05);
     const padX = Math.round(px * 0.45);
-    const w = padX + cap + padX + tw + padX;
-    const h = Math.round(px * 1.5);
+    const w = plaqueW(px, lines);
+    const lineStep = Math.round(px * 1.15);
+    const h = lines.length > 1 ? Math.round(px * 1.5) + lineStep : Math.round(px * 1.5);
     const left = Math.round(x - w / 2);
     const top = Math.round(y - h);
     ctx.fillStyle = 'rgba(8, 5, 2, 0.5)';
@@ -94,10 +160,12 @@ export class TextOverlay {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(key, cx + cap / 2, cy + cap / 2);
-    // Label
+    // Label: 1-2 dong, dong 2 nam duoi dong 1, can giua doc quanh giua tam bang
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fff3d0';
-    ctx.fillText(label, cx + cap + padX, top + h / 2 + 1);
+    for (let i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i], cx + cap + padX, top + h / 2 + (i - (lines.length - 1) / 2) * lineStep + 1);
+    }
     ctx.restore();
   }
 }
