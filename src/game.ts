@@ -12345,6 +12345,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.chili) dot(this.chili.x, this.chili.y, '#e83828', s);
       if (this.starApple) dot(this.starApple.x, this.starApple.y, '#b08ad8', s);
       if (this.tugRope) dot(this.tugRope.x, this.tugRope.y, '#e8b060', s);
+      // Vong 26 — cai thien A: ban do hien them khe chua, ga choi, tu sac, ran nuoc, rau dang
+      if (this.starfruit) dot(this.starfruit.x, this.starfruit.y, '#c8e85a', s);
+      if (this.cockRing) dot(this.cockRing.x, this.cockRing.y, '#e83828', s);
+      if (this.tuSac) dot(this.tuSac.x, this.tuSac.y, '#f08a20', s);
+      if (this.bitterHerb) dot(this.bitterHerb.x, this.bitterHerb.y, '#3a7a4a', s);
+      if (this.dayCycle.isNight) for (const q of this.snakes) dot(q.x, q.y, blink ? '#7ae85a' : '#c8f0a0', s);
       if (this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.puppetNight === this.nightNumber) dot(this.mirrorSpot.x, this.mirrorSpot.y, blink ? '#c08aff' : '#e8d8ff', s + 1);
       if (this.silkBasket) dot(this.silkBasket.x, this.silkBasket.y, '#f0a0c0', s);
       for (const spt of this.sandbarSpots) dot(spt.x, spt.y, blink ? '#ffd27a' : '#fff0a0', s + 1);
