@@ -343,6 +343,10 @@ export class Game {
   /** Vong 9 — dan non la: chieu dan non gan lang, 1 tre dan 1 non; doi non do nang trua, non thua ban $8 */
   private hatWeave: { x: number; y: number } | null = null;
   private wearingHat = false;
+  /** Vong 9 — dom dom bo lo: dem KHONG_TRANG, dom dom bay tren bai co kho; du 3 con thanh 1 lo den sang ca dem, ma lai khong dam sa xuong */
+  private fireflySpots: { x: number; y: number }[] = [];
+  private fireflies = 0;
+  private fireflyJars = 0;
   /** Mộ gió: a wooden marker for each villager the drowned took; incense there calms the coming night */
   private graves: { x: number; y: number; day: number }[] = [];
   /** Chuồng heo: feed the pig scraps once a day; after three feeds it sells at the market */
@@ -1533,6 +1537,10 @@ export class Game {
       this.maTroi = [];
       this.guideTroi = null;
       this.ghostLanternDoors = [];
+      if (this.fireflyJars > 0 || this.fireflies > 0) this.particles.spawnFloatingText('Sáng ra, thả đom đóm trong lọ về đồng — tối lại bắt', this.player.x, this.player.y - 90, '#d8f08a', 11);
+      this.fireflySpots = [];
+      this.fireflies = 0;
+      this.fireflyJars = 0;
       if (this.lostKid) this.lostKid = null;
       if (this.wanderer) this.wanderer = null;
       if (this.hoMay && !this.hoMay.dead) this.hoMay = null;
@@ -2909,6 +2917,9 @@ export class Game {
     this.raftT = 0;
     this.village.reset();
     this.fireflyLights = [];
+    this.fireflySpots = [];
+    this.fireflies = 0;
+    this.fireflyJars = 0;
     this.charmKillCount = 0;
     this.fishing = null;
     this.drifts = [];
@@ -5538,6 +5549,20 @@ ${this.runSummary()}`,
       this.particles.spawnFloatingText('Cạy miếng củi mục lân tinh dưới gốc bần: ánh xanh lạnh, đỡ sợ mà không lộ chỗ núp', p.x, p.y - 60, '#9af0c8', 11);
       return true;
     }
+    const fs = this.dayCycle.isNight && this.nightEvent === 'KHONG_TRANG' ? this.fireflySpots.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50) : undefined;
+    if (fs) {
+      this.fireflySpots.splice(this.fireflySpots.indexOf(fs), 1);
+      this.fireflies++;
+      this.sound.playPickup();
+      if (this.fireflies >= 3) {
+        this.fireflies = 0;
+        this.fireflyJars++;
+        this.particles.spawnFloatingText('Đủ 3 con đom đóm, bỏ lọ thành đèn — sáng cả đêm, ma lai không dám sà xuống', fs.x, fs.y - 40, '#e8ff8a', 12);
+      } else {
+        this.particles.spawnFloatingText('Bắt được 1 con đom đóm bỏ lọ (' + this.fireflies + '/3 con thành đèn)', fs.x, fs.y - 40, '#d8f08a', 11);
+      }
+      return true;
+    }
     // Night meadow, nothing else to do here: cup your hands and fill a jar with fireflies
     if (this.dayCycle.isNight && this.jarT <= 0 && (this.dog.petToday || Math.hypot(this.dog.x - p.x, this.dog.y - p.y) >= 56) && this.terrain.delta.elevationAt(p.x, p.y) > 0.55) {
       this.jarT = 90;
@@ -7873,7 +7898,7 @@ ${this.runSummary()}`,
         break;
       }
       case 'ONG_BA_MUOI': {
-        const lit = this.lightPoints.some((l) => Math.hypot(l.x - p.x, l.y - p.y) < 220) || this.torches.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 220) || this.jarT > 0;
+        const lit = this.lightPoints.some((l) => Math.hypot(l.x - p.x, l.y - p.y) < 220) || this.torches.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 220) || this.jarT > 0 || this.fireflyJars > 0;
         z.dmgTakenMult = lit ? 1.4 : 1;
         if (z.bossState === 'TELEGRAPH') {
           if (lit) {
@@ -9995,7 +10020,7 @@ ${this.runSummary()}`,
     this.updateStranger(dt);
     if (this.maLai.length) {
       const p = this.player;
-      const lit = this.jarT > 0 || this.player.attachments.has('LAMP') || this.isInLanternLight(p.x, p.y) || this.parallax.campfires.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < 190);
+      const lit = this.jarT > 0 || this.fireflyJars > 0 || this.player.attachments.has('LAMP') || this.isInLanternLight(p.x, p.y) || this.parallax.campfires.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < 190);
       // a singing kite nearby keeps them off as surely as light does
       // two or more singing kites over the village keep the ma lai off the whole village
       const kites = this.village.traps.filter((t) => t.kind === 'DIEU').length;
@@ -10651,8 +10676,8 @@ ${this.runSummary()}`,
     }
     const night = this.dayCycle.isNight;
     this.jarT = Math.max(0, this.jarT - dt);
-    this.player.gear.jar = this.jarT;
-    const lit = this.jarT > 0 || this.isInLanternLight(p.x, p.y) || this.parallax.campfires.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < 190);
+    this.player.gear.jar = this.jarT > 0 ? this.jarT : this.fireflyJars > 0 ? 1 : 0;
+    const lit = this.jarT > 0 || this.fireflyJars > 0 || this.isInLanternLight(p.x, p.y) || this.parallax.campfires.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < 190);
     // Hiding: thick cover, no light on you, no noise lately. A lightning flash lights you up too.
     if (p.isDashing) this.noiseT = Math.max(this.noiseT, 1.2);
     this.noiseT = Math.max(0, this.noiseT - dt);
@@ -11005,6 +11030,18 @@ ${this.runSummary()}`,
           this.starShards.push({ x, y });
         }
         if (this.starShards.length) this.ui.showEventBanner('🌠 Đêm không trăng, sao băng rơi xuống đồng! Nhặt mảnh sao đem về lò rèn đổi đạn hoặc bùa.', 6000);
+        // Vong 9 — dom dom bo lo: dom dom bay tren bai co kho quanh lang, E bat du 3 con thanh 1 lo den
+        this.fireflySpots = [];
+        for (let k = 0; k < 300 && this.fireflySpots.length < 5; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 200 + Math.random() * 500;
+          const x = Math.round((delta.village.x + Math.cos(a) * r) / 2) * 2;
+          const y = Math.round((delta.village.y + Math.sin(a) * r * 0.7) / 2) * 2;
+          if (x < 200 || y < 200 || x > delta.worldW - 200 || y > delta.worldH - 200) continue;
+          if (delta.elevationAt(x, y) < 0.56 || delta.inHouse(x, y, 60)) continue;
+          if (this.fireflySpots.some((q) => Math.hypot(q.x - x, q.y - y) < 200)) continue;
+          this.fireflySpots.push({ x, y });
+        }
         return ' 🌑 Đêm không trăng: tối đen như mực, xa ánh đèn là không thấy gì hết.';
       }
     }
@@ -12617,6 +12654,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dog.petToday && Math.hypot(this.dog.x - this.player.x, this.dog.y - this.player.y) < 56) {
         const s = this.camera.worldToScreen(this.dog.x, this.dog.y - 40);
         this.promptScreen = { label: 'VUỐT VE MỰC', x: s.x, y: s.y };
+      } else if (!promptPoi && this.dayCycle.isNight && this.nightEvent === 'KHONG_TRANG' && this.fireflySpots.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'BẮT ĐOM ĐÓM BỎ LỌ (' + this.fireflies + '/3 con, đã có ' + this.fireflyJars + ' lọ)', x: s.x, y: s.y };
       } else if (!promptPoi && this.dayCycle.isNight && this.jarT <= 0 && this.terrain.delta!.elevationAt(this.player.x, this.player.y) > 0.55) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'BẮT ĐOM ĐÓM', x: s.x, y: s.y };
@@ -12981,7 +13021,7 @@ ${this.runSummary()}`,
       this.zombies,
       this.bullets,
       this.getActiveBoss() !== null,
-      [...this.lightPoints, ...(this.jarT > 0 ? [{ x: this.player.x, y: this.player.y - 10 }] : []), ...this.patrolLights()],
+      [...this.lightPoints, ...((this.jarT > 0 || this.fireflyJars > 0) ? [{ x: this.player.x, y: this.player.y - 10 }] : []), ...this.patrolLights()],
       this.terrain.isNight ? this.windowLights : []
     );
 
@@ -13353,6 +13393,18 @@ ${this.runSummary()}`,
           ctx.fillStyle = '#fff8d0';
           ctx.fillRect(X + 6, Y - 10, 2, 2);
           ctx.fillRect(X - 8, Y + 6, 2, 2);
+        }
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.fireflySpots.length) {
+      this.camera.applyTransform(ctx);
+      for (const q of this.fireflySpots) {
+        if (!this.camera.isVisible(q.x, q.y, 40)) continue;
+        for (let k = 0; k < 3; k++) {
+          if (Math.sin(this.runClock * 3 + k * 2.1 + q.x) < 0) continue;
+          ctx.fillStyle = '#e8ff8a';
+          ctx.fillRect(Math.round((q.x + Math.cos(k * 2.1 + this.runClock) * 10) / 2) * 2, Math.round((q.y - 20 + Math.sin(k * 1.7 + this.runClock * 1.3) * 6) / 2) * 2, 2, 2);
         }
       }
       this.camera.restoreTransform(ctx);
