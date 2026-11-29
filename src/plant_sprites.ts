@@ -1385,3 +1385,22 @@ export function drawPennywort(ctx: Ctx, x: number, y: number, leaves: number) {
   });
   blit(ctx, b, x, y);
 }
+
+export function drawLaGiang(ctx: Ctx, x: number, y: number, leaves: number) {
+  const b = bake(`lagiang|${leaves}`, 26, 18, 13, 17, (p) => {
+    // bụi lá giang: lá dài hình trứng xanh đậm mọc thành bụi thấp, nấu canh chua
+    p.dither(4, 15, 18, 2, '#4a6a2a', 2);
+    if (leaves <= 0) {
+      p.dither(6, 14, 14, 2, '#5a7a3a', 1);
+      return;
+    }
+    for (let i = 0; i < 5; i++) {
+      const lx = 5 + i * 4;
+      const ly = 12 - (i % 2) * 3;
+      p.ellipse(lx, ly, 3, 5, '#2a6a24');
+      p.ellipse(lx, ly, 2, 3, '#3a8a34');
+      p.px(lx, ly, '#5ac85a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
