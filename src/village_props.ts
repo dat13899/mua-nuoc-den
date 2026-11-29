@@ -462,6 +462,26 @@ export function drawSilkBasket(ctx: Ctx, x: number, y: number, cocoons: number, 
   blit(ctx, b, x, y);
 }
 
+/** Vòng 24 — con rối nước bằng gỗ đứng trên sào tre, nhún nhảy theo nhịp (frame 0/1) */
+export function drawWaterPuppet(ctx: Ctx, x: number, y: number, frame: number) {
+  const b = bake('puppet|' + frame, 14, 20, 7, 19, (p) => {
+    // bamboo pole under the water, wooden puppet above: red shirt, round head, raised arm
+    p.line(7, 19, 7, 10, '#6a4a28', 1);
+    p.ball(7, 7, 3, 3, '#e8c050');
+    p.box(4, 9, 6, 5, '#b8321e');
+    p.fx(6, 6, 1, 1, '#2a1a08');
+    p.fx(8, 6, 1, 1, '#2a1a08');
+    if (frame === 0) {
+      p.line(10, 10, 13, 6, '#6a4a28', 1);
+      p.ball(7, 13, 2, 1, '#3a7a2a');
+    } else {
+      p.line(4, 10, 1, 6, '#6a4a28', 1);
+      p.ball(7, 14, 2, 1, '#3a7a2a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawGranary(ctx: Ctx, x: number, y: number, rice: number) {
   footShadow(ctx, x, y, 44);
   const b = bake(`granary|${Math.min(4, Math.floor(rice / 5))}`, 34, 34, 17, 33, (p) => {

@@ -636,6 +636,9 @@ export class Game {
   /** Vong 19 — mua lan dem ram: doi lan ghe san dinh dem TRANG_RAM, mung $10 thi ca lang vui */
   private lionNight = -1;
   private lionTippedNight = -1;
+  /** Vòng 24 — múa rối nước ở vũng gương đêm rằm: rối gỗ múa trên mặt nước lặng, coi 1 lần/đêm bớt 15 sợ + $5 lì xì */
+  private puppetNight = -1;
+  private puppetWatchedNight = -1;
   private lionPos: { x: number; y: number } | null = null;
   /** Vong 19 — cai thien A: Muc sua bao truoc khi Nguoi Chim toi gan lang ban dem (hoi sau moi sua lai) */
   private warnBarkT = 0;
@@ -1532,6 +1535,11 @@ export class Game {
           this.mirrorSpot = { x: Math.round(mx / 2) * 2, y: Math.round(my / 2) * 2 };
         }
         if (this.mirrorSpot) this.ui.showEventBanner('🌕 Đêm rằm, có vũng nước lặng soi gương được gần làng! Ra soi mặt nước mà coi điềm — biết trước chỗ đồ chìm nhiều nhất.', 6000);
+        // Vong 24 — mua roi nuoc dem ram: ganh roi dung san tren vung nuoc lang, ra coi thi bot so, ba con li xi $5
+        if (this.mirrorSpot) {
+          this.puppetNight = this.nightNumber;
+          this.ui.showEventBanner('🎭 Đêm rằm, gánh rối nước dựng sàn trên vũng nước lặng! Ra coi rối múa: bớt 15 sợ, bà con lì xì $5.', 6000);
+        }
       }
       // Vong 13 — ba do cung sao giai han dem ram: dem TRANG_RAM ba do ngoi o dinh cung sao
       if (this.nightOmens.event === 'TRANG_RAM' && this.dinh) {
@@ -2437,7 +2445,7 @@ export class Game {
     // Vong 22 — cai thien B: dong ho hien trang thai thuy trieu (rong/len/lon/rut)
     const td = this.terrain.delta;
     const tideLabel = !td ? '' : td.tide < 0.25 ? ' · NƯỚC RÒNG' : td.tide > 0.75 ? ' · NƯỚC LỚN' : this.dayCycle.time01 > 0.25 && this.dayCycle.time01 < 0.75 ? ' · NƯỚC ĐANG LÊN' : ' · NƯỚC ĐANG RÚT';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '');
     // Vong 20 — cai thien A: dong ho hien buoi trong ngay bang chu, khoi phai doan gio
     const tod = hours < 1 ? 'NỬA ĐÊM' : hours < 5 ? 'GẦN SÁNG' : hours < 8 ? 'SÁNG SỚM' : hours < 11 ? 'BUỔI SÁNG' : hours < 13 ? 'TRƯA' : hours < 16 ? 'BUỔI CHIỀU' : hours < 18 ? 'CHIỀU TỐI' : hours < 19 ? 'CHẬP TỐI' : hours < 22 ? 'ĐÊM' : 'NỬA ĐÊM';
     this.ui.clockSub =
@@ -4386,6 +4394,16 @@ export class Game {
       this.particles.spawnFloatingText('Mừng lân $10: cả làng vui, đêm nay dân quân bắn mạnh hơn', this.player.x, this.player.y - 70, '#ffd890', 12);
       return true;
     }
+    // Vong 24 — mua roi nuoc dem ram: coi 1 lan/dem, bot 15 so, li xi $5
+    const pup = this.mirrorSpot;
+    if (pup && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.puppetNight === this.nightNumber && this.puppetWatchedNight !== this.nightNumber && Math.hypot(pup.x - this.player.x, pup.y - this.player.y) < 90) {
+      this.puppetWatchedNight = this.nightNumber;
+      this.fear = Math.max(0, this.fear - 15);
+      this.player.cash += 5;
+      this.sound.playAchievement();
+      this.ui.showEventBanner('🎭 Ngồi coi rối nước đêm rằm: con rối gỗ chú Tễu gật gù, cá chép nhảy khỏi mặt nước, cả xóm cười rộ. Bớt 15 sợ, bà con lì xì $5.', 5000);
+      return true;
+    }
     const fm = this.fisherman;
     if (fm && !this.dayCycle.isNight && this.dayCycle.time01 <= 0.2 && Math.hypot(fm.x - this.player.x, fm.y - this.player.y) < 60) {
       const week = Math.floor(this.nightNumber / 7);
@@ -5014,6 +5032,8 @@ export class Game {
     this.operaDay = this.weddingDay + 1 + Math.floor(Math.random() * 2);
     this.stage = null;
     this.operaNight = -1;
+    this.puppetNight = -1;
+    this.puppetWatchedNight = -1;
     this.operaWatchedNight = -1;
     this.songBoat = null;
     this.songHeardNight = -1;
@@ -9122,6 +9142,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ctx.fillStyle = '#fff8d8';
       ctx.fillRect(mx0 - 6, my0 - 4, 12, 2);
       ctx.fillRect(mx0 - 2, my0 - 6, 4, 2);
+      // Vong 24 — mua roi nuoc: hai con roi go nhay mua tren mat vung nuoc lang dem ram
+      if (this.puppetNight === this.nightNumber && this.puppetWatchedNight !== this.nightNumber) {
+        VP.drawWaterPuppet(ctx, mx0 - 16, my0 + 4, Math.floor(this.runClock * 2) % 2);
+        VP.drawWaterPuppet(ctx, mx0 + 16, my0 + 2, (Math.floor(this.runClock * 2) + 1) % 2);
+      }
     }
     if (this.bridgeSite && !this.bridgeBuilt && this.camera.isVisible(this.bridgeSite.x, this.bridgeSite.y, 80)) VP.drawMarkStake(ctx, this.bridgeSite.x, this.bridgeSite.y, this.bridgeFund, this.runClock);
     const dw0 = this.terrain.delta;
@@ -15773,6 +15798,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.lionPos && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.lionNight === this.nightNumber && this.lionTippedNight !== this.nightNumber && Math.hypot(this.lionPos.x - this.player.x, this.lionPos.y - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.lionPos.x, this.lionPos.y - 70);
         this.promptScreen = { label: this.player.cash < 10 ? 'MÚA LÂN ĐÊM RẰM (cần $10 để mừng lân)' : 'MỪNG LÂN $10 (cả làng vui, dân quân bắn mạnh hơn)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.puppetNight === this.nightNumber && this.puppetWatchedNight !== this.nightNumber && Math.hypot(this.mirrorSpot.x - this.player.x, this.mirrorSpot.y - this.player.y) < 90) {
+        const s = this.camera.worldToScreen(this.mirrorSpot.x, this.mirrorSpot.y - 70);
+        this.promptScreen = { label: 'COI MÚA RỐI NƯỚC ĐÊM RẰM (bớt 15 sợ, lì xì $5)', x: s.x, y: s.y };
       } else if (!promptPoi && this.fisherman && !this.dayCycle.isNight && this.dayCycle.time01 <= 0.2 && Math.hypot(this.fisherman.x - this.player.x, this.fisherman.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.fisherman.x, this.fisherman.y - 70);
         this.promptScreen = { label: this.baitWeek === Math.floor(this.nightNumber / 7) ? `MỒI CÂU TUẦN NÀY CÒN HIỆU NGHIỆM (còn ${this.baitUntil - this.nightNumber} đêm)` : 'NGHE LÃO NGƯ PHỦ DẠY CÂU (miễn phí, mỗi tuần 1 lần)', x: s.x, y: s.y };
