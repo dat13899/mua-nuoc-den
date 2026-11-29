@@ -468,6 +468,35 @@ export function drawCakeSeller(ctx: Ctx, x: number, y: number, time: number) {
   smoke(ctx, x + 12, y - 18, time + 1, 2, 0.4, 0.5);
 }
 
+// ------------------------------------------------------------------ che vendor (ba ganh che dau xanh)
+export function drawCheVendor(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 42);
+  const sway = Math.floor(time * 1.5) % 2;
+  const b = bake(`chevendor|${sway}`, 36, 30, 18, 29, (p) => {
+    // shoulder pole with two brass pots: green-bean che and coconut milk
+    p.line(2, 10, 34, 10, '#8a6a34');
+    // left pot: green-bean che, pale green with a ladle
+    p.box(2, 11, 9, 8, '#7a8a4a');
+    p.rect(2, 11, 9, 2, '#b8d89a');
+    p.line(6, 11, 6, 7, '#8a6a34');
+    p.rect(5, 6, 3, 1, '#6a4a28');
+    // right pot: coconut milk, white with a cloth lid
+    p.box(25, 11, 9, 8, '#c8c8b8');
+    p.rect(25, 11, 9, 3, '#f0ead8');
+    // old woman under the pole: green ao ba ba, grey hair, conical hat
+    p.rect(14, 12, 8, 12, '#3a6a4a');
+    p.rect(15, 24, 3, 5, '#2a2018');
+    p.rect(19, 24, 3, 5, '#2a2018');
+    p.rect(15, 8, 6, 4, '#d8c8b8');
+    p.rect(13, 5, 10, 3, '#d8c48a');
+    p.rect(17, 2, 2, 3, '#8a6a34');
+  });
+  blit(ctx, b, x, y);
+  // steam curling off the hot che, drawn live
+  smoke(ctx, x - 12, y - 18, time, 2, 0.4, 0.5);
+  smoke(ctx, x + 12, y - 18, time + 1, 2, 0.4, 0.5);
+}
+
 // ------------------------------------------------------------------ hat-weaving mat (chieu dan non la)
 export function drawHatWeave(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 70);
