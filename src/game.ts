@@ -5807,6 +5807,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (!firstHit) firstHit = z;
         z.takeDamage(damage, angle, 360);
         this.particles.spawnBloodSpurt(z.x, z.y, angle, 12, z.type === ZombieType.EXPLODER || z.type === ZombieType.SPITTER);
+        if (qualityGates(this.graphicsQuality).combatSparks) this.particles.spawnSparks(z.x, z.y, 6);
         this.particles.spawnFloatingText(
           isCrit ? `TRÚNG HIỂM -${damage}!` : `-${damage}`,
           z.x,
@@ -13112,6 +13113,20 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       z.type === ZombieType.EXPLODER || z.type === ZombieType.SPITTER,
       this.spawner.activeMutator === 'LOW_GRAVITY_GORE'
     );
+    if (qualityGates(this.graphicsQuality).combatSparks) {
+      const boss = z.type === ZombieType.BOSS || (z.folk && !z.decoy);
+      this.particles.spawnSparks(z.x, z.y, boss ? 16 : 6);
+      this.particles.spawnSmokePuff(z.x, z.y, boss ? 10 : 3);
+    }
+    // Giet trum: slow-motion nhe 1 s (bulletTime co san) + hit-stop + song xung —
+    // khoanh khac ha trum phai cam duoc nhu dien anh, khong chi them so diem.
+    if (z.type === ZombieType.BOSS || (z.folk && !z.decoy)) {
+      this.player.bulletTimeTimer = Math.max(this.player.bulletTimeTimer, 1.0);
+      this.hitStopTimer = 0.08;
+      this.glCompositor.triggerImpulse(0.6);
+      const scr = this.camera.worldToScreen(z.x, z.y);
+      this.glCompositor.addShockwave(scr.x, scr.y, 220, 0.9, 0.4);
+    }
 
     if (fromBarrel) {
       this.meta.data.totalBarrelKills++;

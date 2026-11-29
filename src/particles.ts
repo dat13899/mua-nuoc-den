@@ -404,6 +404,45 @@ export class ParticleSystem {
     }
   }
 
+  /** Tia lua vang khi dan trung dich / dap vo do kim loai: nho, sang, bay nhanh, tan trong <1 s. */
+  spawnSparks(x: number, y: number, count: number = 8) {
+    const colors = ['#ffd27a', '#fff0c0', '#ffb040', '#ffffff'];
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = MathUtils.randomRange(120, 420);
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        radius: MathUtils.randomRange(1.2, 2.6),
+        color: colors[Math.floor(Math.random() * colors.length)],
+        alpha: 1.0,
+        decay: MathUtils.randomRange(1.8, 3.2),
+        isDead: false,
+      });
+    }
+  }
+
+  /** Khoi xam boc len khi ha dich (nhat la no): to, cham, lan roi tan. */
+  spawnSmokePuff(x: number, y: number, count: number = 6) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = MathUtils.randomRange(12, 55);
+      this.particles.push({
+        x: x + Math.cos(a) * 10,
+        y: y + Math.sin(a) * 10,
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed - 22,
+        radius: MathUtils.randomRange(8, 18),
+        color: '#6a6a62',
+        alpha: 0.5,
+        decay: MathUtils.randomRange(0.5, 0.9),
+        isDead: false,
+      });
+    }
+  }
+
   addBloodDecal(x: number, y: number, radius: number, color: string) {
     const alpha = MathUtils.randomRange(0.45, 0.78);
     if (this.decalCtx) {
