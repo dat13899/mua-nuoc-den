@@ -84,6 +84,32 @@ Mỗi commit sửa size đều build + check pass rồi mới push lên `master`
 
 Danh sách đầy đủ kèm vị trí code có thể lập lại bằng cách tìm các khối vẽ dùng `ctx.fillRect` hoặc hàm `r(...)` trực tiếp. Xem mục "Vẽ asset" trong CLAUDE.md.
 
+## Hướng A — thống nhất phong cách (29/11/2026, đã xong)
+
+Kiểm tra trước khi sửa: sheet player/zombie/boss thực ra đã qua `Pix.finish()` từ lâu
+(`makeSheet` trong `src/sprite_gen.ts` gọi `g.finish()` cho từng frame, như sprite bake).
+Khe hở thật nằm ở chỗ khác — đo bằng test Node (shim DOM tối thiểu + esbuild, soi pixel
+trước `finish()`): 26/118 frame có silhouette chạm mép khung nên outline bị cắt mất một phía.
+
+- Bước 1 (`2c27a49`): bảng màu chuẩn mới `DELTA_PALETTE` trong `src/palette.ts` (tông làng quê
+  sông nước, lấy đúng mã màu đang dùng trong game: đất bùn `#9a7550`, sông sâu `#3a6a78`, nước
+  nông `#8fbcae`, vàng đèn lồng `#ffb84d`/`#ffd27a`, đỏ gạch `#8a3a26`, da Người Chìm `#8ea592`,
+  tóc ướt `#1a2220`, mắt phát sáng `#f2ffb0`...; không khôi phục `KINGDOM_PALETTE_HEX` đã xóa).
+  `Pix.finish()` dùng chung `DELTA_FINISH` (rimTop 1.2, rimLeft 1.08, shade 0.84, outline 0.28 +
+  blue 12 — giữ đúng số cũ, chỉ đặt tên); các tông màu dùng chung của Người Chìm (da, tóc ướt,
+  mắt, rong, răng) + tóc/khăn rằn/thắt lưng dân làng trỏ về `DELTA_PALETTE`. Màu áo/quần/da
+  riêng từng operator giữ nguyên (đặc trưng nhân vật). Không đổi pixel nào (test đo lại vẫn 26 frame).
+- Bước 2 (`a23adf6`): chừa viền 1px cho 4 sheet chạm mép — Người Chìm bò SPITTER/STALKER (tóc
+  chạm mép trên, chân sau chạm mép trái, đầu chạm mép phải), Bà Đồng Nước (đầu nhang chạm mép
+  trên, 2/6 frame), Thủy Quái (đầu + 2 ria mép chạm mép phải), Mẹ Nước Đen (tóc xòe chạm cả 2 mép
+  bên). Sheet dân làng (player) và Người Chìm đứng đã đủ viền, không sửa. Giữ nguyên kích thước
+  khung (folk 20x26), số frame và dáng vẽ; test đo lại: 0/118 frame chạm mép.
+- Không đụng `makeSheet`, baked tints, `p.fx` (mắt phát sáng vẫn skip outline), `FOLK_FRAME`,
+  `chapterSkin`, `renderRelic`, `useRiverFolkArt()`. Mỗi bước build + check pass rồi commit + push riêng.
+- Còn cần kiểm tra bằng mắt trong game đang chạy (chưa làm — subagent không dùng được browser):
+  mở game, nhìn player/zombie/boss cạnh trâu/chó/ghe/nhà xem viền + rim-light đã đều nhau chưa,
+  đặc biệt Người Chìm bò, Thủy Quái, Mẹ Nước Đen sau khi rút gọn 1-2px.
+
 ## Cách làm tiếp
 
 1. Chạy `npm install`, rồi `npm run dev` (http://localhost:3000).
