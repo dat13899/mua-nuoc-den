@@ -503,6 +503,26 @@ Lưu ý: lúc làm ý 3 từng build lỗi do biến `mg` trùng tên với vư�
 
 Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem tổ yến có hiện dưới mái đình không, chuồng bồ câu/bụi đước/giàn phơi có đặt đúng chỗ khô gần làng không, bồ câu và yến có mang quà về sáng sau không, cá phơi đêm giông có ươn thật không, chấm lão ngư phủ/thầy lang có hiện trên bản đồ không, và vòng sóng mõ/chuông có lan ra đúng tầm không.
 
+## Vòng ý tưởng 18 — đã làm xong ngày 30/11/2026 (mỗi ý một commit + push riêng, build + check pass)
+
+Vòng thứ ba của vòng lặp vô hạn user dặn ngày 30/11/2026: mỗi vòng 5 ý tưởng mới + 5 góp ý cải thiện, phạm vi toàn bộ game (logic + đồ họa), tự quyết không cần hỏi, mỗi step commit + push và tóm tắt, xong vòng này lặp vòng mới. Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `e18bd6e`):
+
+1. Đốt pháo Tết xua ma đêm (`a20d65f`): chợ nổi thêm ghe bán pháo Tết $12/cái (loại hàng mới `PHAO` trong `market.ts` + cây bẹo pháo đỏ trong `boat_sprites.ts`, tối đa mang 5); ban đêm E đốt pháo — nổ + tia lửa, Người Chìm trong 500 choáng 3 giây + bị hất văng ra, bớt 10 sợ; prompt hiện còn mấy pháo, đồng hồ hiện "· PHÁO ×N" (cải thiện E).
+2. Chuồng gà đẻ trứng (`47dace9`): chuồng gà mới cạnh làng (sprite riêng trong `village_props.ts`: chuồng tre trên cọc, ổ rơm lộ trứng, gà mái đậu trên mái); ban ngày E cho gà ăn 1 rau, sáng sau gà đẻ 1–2 trứng vô bếp (`pantry.TRUNG`, nấu ăn như thường); không cho ăn thì gà không đẻ.
+3. Trèo dừa xiêm hái dừa khô (`d0d8131`): cây dừa xiêm mới cạnh làng (sprite riêng trong `village_props.ts`: thân nghiêng, tàu lá xòe, buồng dừa nâu — hái rồi thì buồng trống); ban ngày E trèo 1 lần/ngày, hái 2 dừa vô kho (`res.DUA` +2, dùng uống [X], cúng mộ, nấu ăn).
+4. Soi mực đêm ở sông sâu (`51c1728`): ban đêm đứng mé sông sâu (nước sâu > 0.3 trong 70, helper mới `nearDeepWater`), E soi đèn dụ mực 1 lần/đêm — 3 con mực ống tụ về ánh sáng trong 45 giây (sprite mới `drawSquid` trong `critter_sprites.ts`), E vớt từng con bán $15.
+5. Bắt cua đồng đêm trên bãi bùn (`90e9419`): ban đêm cua đồng bò lên bờ ruộng (mọc dần, tối đa 4 con, dùng sprite cua `drawCrab` có sẵn), E bắt — bán $5/con, 20% bị kẹp càng -3 máu.
+
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Bản đồ hiện chấm vàng chỗ Mực đang chỉ đồ chìm (`a4ca193`): minimap (nhỏ và lớn, phím M) thêm chấm vàng nhấp nháy tại điểm đồ chìm Mực đang chạy tới (ban ngày, trong 900, đúng điều kiện Mực đánh hơi trong `companion.ts`), khỏi mò theo chó.
+- B. Báo trước đêm hội ma từ sáng hôm trước (`7699682`): sáng ngày trước đêm hội (vô tận, đêm mai là đêm 10/20/30) thì banner nhắc chuẩn bị đạn/bùa + đồng hồ hiện "· HỘI MA MAI".
+- C. Prompt cửa nhà ốm hiện cách chữa (`b75004b`): đứng trước cửa nhà ốm thì prompt hiện "NHÀ CÓ NGƯỜI ỐM — RA THẦY LANG CHỮA $20" khi thầy lang đang ghé, không thì hiện còn mấy đêm tự khỏi.
+- D. Người Chìm để lại dấu chân bùn (`3861220`): ban đêm Người Chìm lội qua đất khô thì để lại vết bùn nâu (dùng nền decal `addBloodDecal` có sẵn, mỗi 0,5 giây một vết trong tầm nhìn) — lần dấu biết nó từ đâu mò tới.
+- E. Đồng hồ HUD hiện số pháo đang mang (`56a0f43`): đêm nào mang pháo thì đồng hồ hiện "· PHÁO ×N", khỏi mở túi cũng biết còn mấy cái để đốt.
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem ghe pháo có neo ở chợ nổi không, chuồng gà/cây dừa có đặt đúng chỗ khô gần làng không, gà có đẻ trứng sau khi cho ăn không, mực có tụ về khi soi đèn ở sông sâu không, cua có bò lên bờ ruộng ban đêm không, chấm vàng Mực có hiện trên bản đồ không, banner hội ma có báo từ sáng hôm trước không, và dấu chân bùn có thấy trên đất khô không.
+
 ## Buoc x2 (pass do hoa, chen giua huong C va D) — da xong ngay 29/11/2026
 
 Ve lai nguoi choi va cho Muc o do chi tiet x2 that su (mat do diem gap doi, khong phai phong to anh cu), giu dung kich thuoc world va hitbox. Nguoi choi: sheet code-drawn trong `sprite_gen.ts` (khong phai PNG `public/assets/pixel/op_*` — do la sheet arena cu, map song dung `useRiverFolkArt()`) tu 20x26 len 40x52 sheet px, ve 1 world/px thay vi 2 (them mat 2x2 co anh sang, long may, mui, mieng, go ma, co tim, cuc, tui co nap, mieng va, that lung nut hong, khan ran caro 2 hang, non la 5 lop nan + day deo cam, kinh bao ho, hat cuom khan xep, ngon tay, dep co quai + ngon chan); `FOLK_FRAME` 40x52 (tay 11/26, co 18), `player.ts` doi scale ve theo tints de giu tay/sung/bong dung vi tri cu. Cho Muc: than bake tu 20x7/14x11/17x12 len 40x14/28x22/34x24 Pix (giu 40x14 nam, 28x22 ngoi, 34x24 dung world) qua `blit` them tham so scale=1, them long dither, ngon chan, chom duoi, vet long sang; dau ve live them anh mat, mui bong, ria mep, trong tai, vong co do co chuong. Build + check pass, 1 commit + push len master.
