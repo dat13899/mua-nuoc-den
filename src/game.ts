@@ -42,7 +42,7 @@ import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
 import { nextChapter, RiverMapId, RIVER_MAPS, isRiverMap } from './delta_chapters';
 import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape, drawVillager, renderStiltHouseReflection, houseFacadeH } from './delta_render';
 import { Atmosphere } from './atmosphere';
-import { type GraphicsQuality } from './graphics_quality';
+import { qualityGates, type GraphicsQuality } from './graphics_quality';
 import { FpsCounter } from './fps_counter';
 import { Weather } from './weather';
 import { UltFx } from './ult_fx';
@@ -13505,6 +13505,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (shadowAlpha > 0.02) {
       const sp = this.shadowPass;
       sp.begin(this.camera, virtW, virtH, skyState.shadowDirX, skyState.shadowDirY, skyState.shadowLength);
+      // He bong do chung: nha/dinh/cay/nguoi/Muc/trau/cot den cung do theo huong
+      // mat troi (ngay) / mat trang (dem) lay tu dayCycle; Thap tat nhom phu de nhe may yeu.
+      const fullShadow = qualityGates(this.graphicsQuality).fullShadows;
       for (const w of this.terrain.walls) {
         if (w.isParapet) continue;
         if (this.camera.isVisible(w.x + w.width * 0.5, w.y + w.height * 0.5, Math.max(w.width, w.height) * 0.6 + 120)) {
@@ -13513,18 +13516,18 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           sp.castBox(w.x, w.y, w.width, w.height, w.houseStyle === undefined ? WALL_FACADE_H : houseFacadeH(w.houseStyle));
         }
       }
-      for (const car of this.terrain.carWrecks) {
+      if (fullShadow) for (const car of this.terrain.carWrecks) {
         if (this.camera.isVisible(car.x + car.width * 0.5, car.y + car.height * 0.5, car.width + 60)) {
           sp.castBox(car.x, car.y, car.width, car.height, 22);
         }
       }
-      for (const b of this.terrain.barrels) {
+      if (fullShadow) for (const b of this.terrain.barrels) {
         if (!b.isExploded && this.camera.isVisible(b.x, b.y, 80)) sp.castBlob(b.x, b.y, b.radius, 30);
       }
-      for (const v of this.terrain.cryoVats) {
+      if (fullShadow) for (const v of this.terrain.cryoVats) {
         if (!v.isShattered && this.camera.isVisible(v.x, v.y, 90)) sp.castBlob(v.x, v.y, v.radius, 44);
       }
-      for (const t of this.parallax.trees) {
+      if (fullShadow) for (const t of this.parallax.trees) {
         if (!this.camera.isVisible(t.x, t.y, 300)) continue;
         if (t.kind === 'PALM') sp.castPalm(t.x, t.y, palmShape(t.id).height, 70);
         else sp.castBlob(t.x, t.y, t.kind === 'MANGROVE' ? 40 : 18, t.kind === 'MANGROVE' ? 140 : 40);
@@ -13534,6 +13537,17 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (!z.isDead && this.camera.isVisible(z.x, z.y, z.radius + 80)) sp.castBlob(z.x, z.y, z.radius, z.radius * 2.2);
       }
       if (!this.player.isDead) sp.castBlob(this.player.x, this.player.y, this.player.radius, 40);
+      if (fullShadow && this.terrain.delta) {
+        for (const v of this.people) {
+          if (v.state === 'OUT' && this.camera.isVisible(v.x, v.y, 80)) sp.castBlob(v.x, v.y, 10, 52);
+        }
+        if (this.camera.isVisible(this.dog.x, this.dog.y, 60)) sp.castBlob(this.dog.x, this.dog.y, 8, 18);
+        if (this.hasBuffalo && this.camera.isVisible(this.buffalo.x, this.buffalo.y, 90)) sp.castBlob(this.buffalo.x, this.buffalo.y, 26, 46);
+        if (this.hasCalf && this.camera.isVisible(this.calf.x, this.calf.y, 60)) sp.castBlob(this.calf.x, this.calf.y, 14, 26);
+        for (const t of this.village.traps) {
+          if (t.kind === 'DEN' && this.camera.isVisible(t.x, t.y, 90)) sp.castBlob(t.x, t.y, 6, 64);
+        }
+      }
       // Đình là nhà cao nhất làng: đổ bóng dài theo nắng xiên (chiều cao giới hạn
       // để bóng không nuốt cả làng lúc mặt trời sát chân trời)
       if (this.dinh) {
