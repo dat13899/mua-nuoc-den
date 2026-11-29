@@ -135,15 +135,15 @@ export function drawPaperLantern(ctx: Ctx, x: number, y: number, time: number) {
 }
 
 export function drawFlyingSkyLantern(ctx: Ctx, x: number, y: number, alpha: number) {
-  // a paper sky lantern already aloft: glowing amber body, red base band, live flame
-  const b = bake('trap|dentroi|bay', 16, 20, 8, 10, (p) => {
-    p.ball(8, 8, 6, 7, '#ffb848');
-    p.rect(4, 4, 8, 2, '#ffe8b0');
-    p.rect(4, 12, 8, 2, '#ffe8b0');
-    for (let k = 0; k < 3; k++) p.rect(5 + k * 3, 2, 1, 14, '#e8a040');
-    p.rect(4, 14, 8, 2, '#c8281e');
-    p.rect(6, 16, 4, 2, '#5a2a14');
-    p.fx(7, 7, 2, 4, '#fff8e0');
+  // Old body was 12x14 world = 6x7 virtual px on screen. The 16x20 bake was
+  // 32x40 world, ~2x too big. Bake 6x7 keeps the old size.
+  const b = bake('trap|dentroi|bay', 6, 7, 3, 4, (p) => {
+    p.ball(3, 3, 2.4, 2.6, '#ffb848');
+    p.rect(1, 1, 4, 1, '#ffe8b0');
+    p.rect(1, 5, 4, 1, '#ffe8b0');
+    p.rect(2, 0, 1, 7, '#e8a040');
+    p.rect(1, 6, 4, 1, '#c8281e');
+    p.fx(3, 3, 1, 2, '#fff8e0');
   });
   ctx.save();
   ctx.globalAlpha = alpha;

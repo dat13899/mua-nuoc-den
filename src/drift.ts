@@ -60,17 +60,16 @@ export function renderDrift(ctx: CanvasRenderingContext2D, d: Drift, time: numbe
 /** Hoa đăng: a paper lotus with a candle, glowing on the water */
 export function drawLotusLantern(ctx: CanvasRenderingContext2D, x: number, y: number, time: number) {
   const f = Math.floor(time * 8) % 2;
-  const b = bake(`drift|lotus|${f}`, 18, 12, 9, 10, (p) => {
-    // green leaf raft, pink lotus petals, a white candle with a live flame
-    p.ellipse(9, 9, 8, 2, '#3a5a22');
-    p.rect(2, 8, 14, 2, '#5a8a3a');
-    p.ball(5, 6, 3, 2.4, '#e87898');
-    p.ball(13, 6, 3, 2.4, '#e87898');
-    p.ball(9, 5, 3.4, 2.8, '#f4b0c4');
-    p.rect(6, 3, 2, 2, '#f8d0dc');
-    p.rect(10, 3, 2, 2, '#f8d0dc');
-    p.rect(8, 2, 2, 3, '#f0e8d0');
-    p.fx(8, 0 - f, 2, 2 + f, f ? '#ffd27a' : '#ffb04a');
+  const b = bake(`drift|lotus|${f}`, 12, 11, 6, 9, (p) => {
+    // green leaf raft, pink lotus petals, a white candle with a live flame.
+    // Old size was 24x24 world = 12x12 virtual px; the 18x12 bake was 36 wide.
+    p.ellipse(6, 9, 5, 1.5, '#3a5a22');
+    p.rect(1, 8, 10, 2, '#5a8a3a');
+    p.ball(3, 6, 2, 2, '#e87898');
+    p.ball(9, 6, 2, 2, '#e87898');
+    p.ball(6, 5, 2.4, 2.4, '#f4b0c4');
+    p.rect(5, 3, 2, 2, '#f0e8d0');
+    p.fx(5, 0 - f, 2, 2 + f, f ? '#ffd27a' : '#ffb04a');
   });
   ctx.fillStyle = 'rgba(255, 200, 120, 0.35)';
   ctx.fillRect(Math.round(x / 2) * 2 - 16, Math.round(y / 2) * 2, 32, 4);
