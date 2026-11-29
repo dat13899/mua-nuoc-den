@@ -419,6 +419,20 @@ export function drawFishTrap(ctx: Ctx, x: number, y: number, down: boolean) {
   blit(ctx, b, x, y);
 }
 
+/** Vong 20 — ong tre bat luon: ong tre nam ngang duoi nuoc nong, luon chui vo qua dem */
+export function drawEelTube(ctx: Ctx, x: number, y: number) {
+  const b = bake('trap|eeltube', 26, 12, 13, 10, (p) => {
+    p.rect(1, 4, 24, 5, '#8a6a34');
+    p.rect(1, 4, 24, 2, '#c8a050');
+    p.rect(1, 8, 24, 1, '#5a4228');
+    for (const xx of [6, 12, 18]) p.rect(xx, 4, 1, 5, '#5a4228');
+    p.rect(0, 5, 2, 3, '#1a120a'); // mieng ong toi om, luon chui vo
+    p.rect(23, 5, 2, 3, '#6a4a24');
+    p.rect(8, 2, 3, 2, '#4e8a34'); // la beo mac tren ong
+  });
+  blit(ctx, b, x, y);
+}
+
 /** A short bamboo monkey bridge, as a placement preview (CAU_KHI) */
 export function drawMonkeyBridge(ctx: Ctx, x: number, y: number) {
   const b = bake('trap|caukhi', 36, 12, 18, 10, (p) => {
