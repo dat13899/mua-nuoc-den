@@ -2090,13 +2090,39 @@ export class Game {
       return true;
     }
     // Vong 12 — dot rom hun chuot dong: E gan chuot dang chay thi bat duoc, ban $5/con
+    // Vong 13 — dot dong hun chuot: doi bung thi nuong an tai cho +20 bung thay vi ban
     for (let i = this.fieldRats.length - 1; i >= 0; i--) {
       const fr = this.fieldRats[i];
       if (Math.hypot(fr.x - this.player.x, fr.y - this.player.y) < 40) {
         this.fieldRats.splice(i, 1);
-        this.player.cash += 5;
         this.sound.playPickup();
-        this.particles.spawnFloatingText('Bắt được chuột đồng, bán $5 (chuột đồng béo, người ta mua làm thịt)', fr.x, fr.y - 30, '#e8d07a', 11);
+        if (this.hunger < 50) {
+          this.eat(20);
+          this.particles.spawnFloatingText('Bắt được chuột đồng, nướng trui ăn tại chỗ: +20 bụng', fr.x, fr.y - 30, '#ffb04a', 11);
+        } else {
+          this.player.cash += 5;
+          this.particles.spawnFloatingText('Bắt được chuột đồng, bán $5 (chuột đồng béo, người ta mua làm thịt)', fr.x, fr.y - 30, '#e8d07a', 11);
+        }
+        return true;
+      }
+    }
+    // Vong 13 — dot dong hun chuot sau mua gat: dung tren o ruong da gat, dot ra ton 1 dau, 5 chuot chay ra
+    if (!this.dayCycle.isNight) {
+      const pd = paddyAt(this.paddies, this.player.x, this.player.y);
+      if (pd && pd.harvested && !pd.burnt) {
+        if (this.village.res.DAU < 1) {
+          this.particles.spawnFloatingText('Đốt đồng hun chuột cần 1 dầu', this.player.x, this.player.y - 60, '#f87171', 11);
+        } else {
+          this.village.res.DAU--;
+          pd.burnt = true;
+          this.chemistry.igniteAt(pd.x + pd.w / 2, pd.y + pd.h / 2, 60, 4);
+          for (let k = 0; k < 5; k++) {
+            const a = (k / 5) * Math.PI * 2 + Math.random();
+            this.fieldRats.push({ x: pd.x + pd.w / 2 + Math.cos(a) * 30, y: pd.y + pd.h / 2 + Math.sin(a) * 20, t: 25, face: Math.cos(a) > 0 ? 1 : -1 });
+          }
+          this.sound.playFlame();
+          this.particles.spawnFloatingText('Đốt đồng hun chuột! 5 con chuột đồng chạy tán loạn khỏi đám rạ — đuổi theo mà bắt, bán $5/con, đói thì nướng ăn', pd.x + pd.w / 2, pd.y - 20, '#ffb04a', 12);
+        }
         return true;
       }
     }
@@ -13348,6 +13374,9 @@ ${this.runSummary()}`,
       } else if (this.stunFish.some((f) => f.loc && Math.hypot(f.x - this.player.x, f.y - this.player.y) < 44)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.rainJar && this.rainJar.fill >= 0.25 && this.locInJar < 3 ? 'NHẶT CÁ LÓC (thả vô lu nuôi, 3 ngày bán $25)' : 'NHẶT CÁ LÓC', x: s.x, y: s.y };
+      } else if (promptPaddy && promptPaddy.harvested && !promptPaddy.burnt) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'ĐỐT ĐỒNG HUN CHUỘT (1 dầu, 5 chuột chạy ra — bán $5/con, đói thì nướng ăn +20 bụng)', x: s.x, y: s.y };
       } else if (promptPaddy && promptPaddy.harvested && promptPaddy.fishDay !== this.nightNumber) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'MÒ CÁ LÓC', x: s.x, y: s.y };
