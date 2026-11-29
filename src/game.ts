@@ -598,6 +598,7 @@ export class Game {
   /** Vòng 36 — trồng cây bơ: gieo 1 rau làm giống, 2 đêm sau ra 1 quả mỗi sáng (tối đa 2 quả rồi tàn); đói thì ăn +35 bụng, không thì hái vô giỏ xay sinh tố bơ */
   private avocado: { x: number; y: number; plantedDay: number; fruits: number; total: number } | null = null;
   private avocadoPods: number = 0;
+  private avocadoBarkDay = -1;
   /** Vòng 34 — cải thiện E: Mực sủa báo măng cụt ra quả chín buổi sáng (1 lần/ngày) */
   private mangosteenBarkDay = -1;
   /** Vòng 35 — cải thiện E: Mực sủa báo bòn bon ra quả chín buổi sáng (1 lần/ngày) */
@@ -2272,6 +2273,12 @@ export class Game {
       if (this.avocado && this.avocado.plantedDay >= 0 && this.avocado.total < 2 && this.nightNumber > this.avocado.plantedDay + 1) {
         this.avocado.fruits++;
         this.avocado.total++;
+        // Vòng 36 — cải thiện E: Mực sủa báo bơ ra quả chín buổi sáng + banner nhắc đi hái
+        if (this.avocado.fruits === 1 && this.avocadoBarkDay !== this.nightNumber) {
+          this.avocadoBarkDay = this.nightNumber;
+          this.dog.barked = 'Gâu gâu! Cây bơ ra quả rồi — đói thì hái ăn +35 bụng, không thì bán $20!';
+          this.ui.showEventBanner('🥑 Bơ chín trên cây! Mực sủa báo — hái ăn +35 bụng hoặc bán $20/quả.', 5000);
+        }
       }
       // Vong 28 — cay chom chom: 2 dem sau ra them 1 qua moi sang (toi da 2 qua roi tan)
       if (this.rambutan && this.rambutan.plantedDay >= 0 && this.rambutan.total < 2 && this.nightNumber > this.rambutan.plantedDay + 1) {
@@ -6748,6 +6755,7 @@ export class Game {
     this.bonBonBarkDay = -1;
     this.avocado = null;
     this.avocadoPods = 0;
+    this.avocadoBarkDay = -1;
     this.leKiMaBarkDay = -1;
     this.pumpkin = null;
     this.pumpkinPods = 0;
