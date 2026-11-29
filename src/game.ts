@@ -12446,7 +12446,9 @@ ${this.runSummary()}`,
         this.promptScreen = { label: this.fishing.bite ? 'GIẬT CẦN!' : 'THU CẦN', x: s.x, y: s.y };
       } else if (cast) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: this.dayCycle.isNight && this.atPierEnd() ? 'CÂU CÁ ĐÊM Ở BẾN' : 'THẢ CÂU', x: s.x, y: s.y };
+        const baited = this.nightNumber < this.baitUntil;
+        const deep = !!this.terrain.delta && this.terrain.delta.depthAt(cast.x, cast.y) > 0.3;
+        this.promptScreen = { label: this.dayCycle.isNight && this.atPierEnd() ? 'CÂU CÁ ĐÊM Ở BẾN' : this.dayCycle.isNight && baited && deep ? 'CÂU ĐÊM (SÔNG SÂU — CÓ MỒI LÃO NGƯ PHỦ, CÁ TRA DẦU KHỔNG LỒ!)' : this.dayCycle.isNight && baited ? 'CÂU ĐÊM (CÓ MỒI LÃO NGƯ PHỦ — RA CHỖ SÔNG SÂU MÀ CÂU)' : 'THẢ CÂU', x: s.x, y: s.y };
       } else if (!promptPoi && !this.hasSkiff && this.raftT <= 0 && this.nearBanana()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'KẾT BÈ CHUỐI (1 tre)', x: s.x, y: s.y };
