@@ -5344,8 +5344,9 @@ ${this.runSummary()}`,
       // Cau doi Tet dan cua: dem nay Nguoi Chim ne cua nay nhu den long ma, ma khong ton dau
       this.couplets--;
       this.coupletDoors.push(di);
+      this.deeds++;
       this.sound.playPickup();
-      this.particles.spawnFloatingText('Dán câu đối đỏ trước cửa · đêm nay Người Chìm né cửa này, dân đi ngang còn khen', door.x, door.y - 60, '#e84a3a', 12);
+      this.particles.spawnFloatingText('Dán câu đối đỏ trước cửa · đêm nay Người Chìm né cửa này, dân đi ngang khen "nhà này có chữ" (+1 công đức)', door.x, door.y - 60, '#e84a3a', 12);
       return true;
     }
     if (door && !this.dayCycle.isNight && !this.ghostLanternDoors.includes(di)) {
