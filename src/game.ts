@@ -515,6 +515,8 @@ export class Game {
   private sty: { x: number; y: number; fed: number; day: number } | null = null;
   /** Điên điển bushes on the low banks: yellow blossoms in the flood season (from night 2) */
   private dienDien: { x: number; y: number; day: number }[] = [];
+  /** Vong 21 — cay ban chan song: trong ven song 1 tre/cay, toi da 4, lon sau 2 dem thi nha trong 350 khong ngap */
+  private banTrees: { x: number; y: number; day: number; fruitDay: number }[] = [];
   /** Vong 19 — bong sung no sang som tren mat nuoc gan lang: hai ban $4/bong, doi thi an +15 bung */
   private lilies: { x: number; y: number; taken: boolean }[] = [];
   /** Blade honed on the whetstone by the well: sharper until the next dawn */
@@ -2459,6 +2461,27 @@ export class Game {
         this.particles.spawnFloatingText('Hái rổ bông điên điển vàng: nấu canh chua một nửa, bán một nửa (+12 bụng, +$6)', dd.x, dd.y - 50, '#ffe040', 11);
       }
       return true;
+    }
+    // Vong 21 — cay ban chan song: hai trai ban o cay lon (1 trai/ngay, +15 bung); trong cay moi ven song
+    const bt = !this.dayCycle.isNight ? this.banTrees.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50) : null;
+    if (bt && this.nightNumber - bt.day >= 2 && bt.fruitDay !== this.nightNumber) {
+      bt.fruitDay = this.nightNumber;
+      this.eat(15);
+      this.sound.playPickup();
+      this.particles.spawnFloatingText('Hái trái bần chín ăn tại chỗ: +15 bụng', bt.x, bt.y - 60, '#9ac078', 11);
+      return true;
+    }
+    if (!this.dayCycle.isNight && this.terrain.delta && this.banTrees.length < 4 && this.village.res.TRE >= 1 && !this.fishing.castSpot(this.player, this.terrain.delta)) {
+      const d = this.terrain.delta;
+      const p = this.player;
+      const el = d.elevationAt(p.x, p.y);
+      if (d.depthAt(p.x, p.y) === 0 && el >= 0.4 && el < 0.55 && Math.hypot(p.x - d.village.x, p.y - d.village.y) < 1200 && !this.banTrees.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 200)) {
+        this.village.res.TRE -= 1;
+        this.banTrees.push({ x: Math.round(p.x / 2) * 2, y: Math.round(p.y / 2) * 2, day: this.nightNumber, fruitDay: -1 });
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Trồng cây bần non ven sông — 2 đêm nữa lớn, chắn sóng cho nhà gần đó', p.x, p.y - 60, '#9ac078', 11);
+        return true;
+      }
     }
     // Vong 15 — be rau muong noi tren song: hai rau tren be moi sang
     const rf = this.raft && !this.dayCycle.isNight && Math.hypot(this.raft.x - this.player.x, this.raft.y - this.player.y) < 80 ? this.raft : null;
@@ -4473,6 +4496,7 @@ export class Game {
     this.sinkT = 0;
     this.sharp = false;
     this.dienDien = [];
+    this.banTrees = [];
     this.lilies = [];
     this.graves = [];
     this.kiln = null;
@@ -8884,6 +8908,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     let moved = 0;
     d.houses.forEach((h, i) => {
       if (this.floodedHouses.has(i) || !d.isWet(h.x + h.w / 2, h.y + h.h + 10)) return;
+      // Vong 21 — cay ban chan song: nha trong 350 cua cay ban lon thi khong ngap
+      if (this.banTrees.some((b) => this.nightNumber - b.day >= 2 && Math.hypot(b.x - (h.x + h.w / 2), b.y - (h.y + h.h / 2)) < 350)) {
+        this.particles.spawnFloatingText('Cây bần chắn sóng, nhà này không ngập!', h.x + h.w / 2, h.y - 40, '#9ac078', 12);
+        return;
+      }
       if (this.brickHouses.has(i)) {
         this.particles.spawnFloatingText('Nhà gạch đứng vững giữa nước lũ!', h.x + h.w / 2, h.y - 40, '#e08a5a', 12);
         return;
@@ -14906,6 +14935,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.nightNumber >= 2 && !this.dayCycle.isNight && this.dienDien.some((q) => q.day !== this.nightNumber && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI BÔNG ĐIÊN ĐIỂN', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.dayCycle.isNight && this.banTrees.some((q) => this.nightNumber - q.day >= 2 && q.fruitDay !== this.nightNumber && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'HÁI TRÁI BẦN (+15 BỤNG)', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.dayCycle.isNight && this.terrain.delta && this.banTrees.length < 4 && this.village.res.TRE >= 1 && !this.fishing.castSpot(this.player, this.terrain.delta) && this.terrain.delta.depthAt(this.player.x, this.player.y) === 0 && this.terrain.delta.elevationAt(this.player.x, this.player.y) >= 0.4 && this.terrain.delta.elevationAt(this.player.x, this.player.y) < 0.55 && Math.hypot(this.player.x - this.terrain.delta.village.x, this.player.y - this.terrain.delta.village.y) < 1200 && !this.banTrees.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 200)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'TRỒNG CÂY BẦN CHẮN SÓNG (1 tre, lớn sau 2 đêm)', x: s.x, y: s.y };
       } else if (!promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 < 0.25 && this.lilies.some((q) => !q.taken && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.hunger < 60 ? 'HÁI BÔNG SÚNG (đói, ăn +15 bụng)' : 'HÁI BÔNG SÚNG (bán $4/bông)', x: s.x, y: s.y };
@@ -15974,6 +16009,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.dienDien.forEach((q, i) => {
         if (this.camera.isVisible(q.x, q.y, 50)) PS.drawDienDien(ctx, q.x, q.y, i, bloom && q.day !== this.nightNumber, this.weather.wind, this.runClock);
       });
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.banTrees.length) {
+      this.camera.applyTransform(ctx);
+      for (const b of this.banTrees) {
+        if (this.camera.isVisible(b.x, b.y, 60)) PS.drawBanTree(ctx, b.x, b.y, this.nightNumber - b.day >= 2, this.nightNumber - b.day >= 2 && b.fruitDay !== this.nightNumber, Math.floor(b.x));
+      }
       this.camera.restoreTransform(ctx);
     }
     if (this.lilies.length) {

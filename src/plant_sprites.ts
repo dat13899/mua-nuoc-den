@@ -202,6 +202,36 @@ export function drawMango(ctx: Ctx, x: number, y: number, ready: boolean, growin
   blit(ctx, b, x, y);
 }
 
+export function drawBanTree(ctx: Ctx, x: number, y: number, grown: boolean, fruit: boolean, seed: number) {
+  const b = bake(`ban|${grown ? 1 : 0}|${fruit ? 1 : 0}`, 26, 34, 13, 33, (p) => {
+    if (!grown) {
+      // a young ban sapling: two shoots and a breathing root
+      p.line(13, 32, 12, 22, '#4a7a2a', 2);
+      p.line(13, 32, 15, 24, '#5a8a32', 2);
+      p.ellipse(12, 20, 3, 2, '#6aa83e');
+      p.ellipse(15, 22, 3, 2, '#5a9a34');
+      p.rect(10, 31, 2, 2, '#8a6a3a');
+      return;
+    }
+    // grown ban: leaning trunk, round canopy, breathing roots poking out of the mud
+    p.line(13, 32, 11, 14, '#5a4028', 3);
+    p.line(11, 14, 9, 8, '#6a4a30', 2);
+    p.ellipse(13, 8, 11, 6, '#2a6a24');
+    p.ellipse(13, 5, 8, 4, '#3a8a30');
+    p.dither(6, 4, 14, 4, '#1e4a1a', 2);
+    for (let i = 0; i < 4; i++) {
+      const rx = 4 + i * 5 + (seed % 3);
+      p.rect(rx, 30, 2, 3, '#7a5a34');
+    }
+    if (fruit) {
+      p.fx(6, 10, 2, 2, '#c8d878');
+      p.fx(18, 8, 2, 2, '#c8d878');
+      p.fx(12, 12, 2, 2, '#a8b858');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawTurtleNest(ctx: Ctx, x: number, y: number) {
   const b = bake('turtlenest', 26, 40, 13, 9, (p) => {
     // a scraped mound of mud, a few eggs peeping out, flipper tracks back down to the water
