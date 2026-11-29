@@ -417,7 +417,7 @@ Ve lai nguoi choi va cho Muc o do chi tiet x2 that su (mat do diem gap doi, khon
   mờ vào theo bước pixel + mờ ra 0.4s, hiện 4.5s. Hiện lúc bắt đầu chương (kể cả vô tận),
   chập tối (ĐÊM n) và bình minh (NGÀY n+1); khi xong chương thì màn kết chương cũ lo, không
   hiện thêm thẻ ngày. Trước đây chỉ có banner chữ nhỏ + đồng hồ, chưa có thẻ chuyển ngày/chương.
-- Món 3 + 4 (`2c1f552`, chung 1 commit để vừa giới hạn 3 commit của hướng E): HUD gọn thành cụm pixel
+- Món 3 + 4 (`e6f54eb`, chung 1 commit để vừa giới hạn 3 commit của hướng E): HUD gọn thành cụm pixel
   đồng bộ + tùy chọn CRT. `hudBar` bỏ khung pill bo tròn riêng lẻ, đổi sang khung pixel chung
   (nền tối + viền gỗ góc vuông) cho mọi thanh (kinh nghiệm, SỢ, NẮNG, BỤNG, Thuồng Luồng);
   màu các thanh trỏ về `DELTA_PALETTE` (lá, gạch, đèn lồng, da Người Chìm, sông sâu) thay cho
@@ -429,3 +429,85 @@ Ve lai nguoi choi va cho Muc o do chi tiet x2 that su (mat do diem gap doi, khon
   (chỉ có vignette trong grade); lobby vốn đã có `.lobby-scanlines` trang trí riêng, không đụng tới.
 - Chưa kiểm tra bằng mắt trong game đang chạy (subagent không dùng được browser): cần mở
   game.btdat.io.vn, xem boot screen, chơi tới chập tối/bình minh coi thẻ, bật CRT trong Cài đặt.
+
+## Pass đồ họa — đã xong ngày 29/11/2026
+
+Pass đồ họa gồm phần 1 (10 bước cải thiện theo đánh giá bằng mắt ngày 29/11) và phần 2
+(5 hướng nâng cấp toàn diện: A, B, C, bước x2, D, E), cộng bước sửa lag khi zoom xa.
+Mỗi bước 1 commit + push riêng lên `master`, build + check pass. Chi tiết từng hướng
+đã ghi trong các mục "Hướng A", "Buoc x2", "Hướng E" ở trên — mục này chỉ tổng kết lại.
+
+### Phần 1 — 10 bước cải thiện
+
+1. Dân làng khớp tỉ lệ người chơi (`bb3c760`): dân làng 40 → 52 world
+   (`drawPerson`/`drawVillager` scale ×1.3, trẻ con ~36, dân quân 52).
+2. Đình cao hơn nhà thường (`7bec541`): đình lv0 300, lv5 474 world, cao nhất làng;
+   bóng/cửa sổ theo kích thước mới.
+3. Phản chiếu trên nước (`88cc64f`): phản chiếu nhà/ghe/đình/trâu/dân làng trên nước
+   (tối đa 12/khung, alpha ~0.29, chỉ vật gần nước + trong tầm nhìn).
+4. Gộp minimap (`7b70fa9`): map sông chỉ in-canvas, map arena giữ DOM; bỏ FPS DOM;
+   cửa sổ đếm FPS 0,25s → 0,5s.
+5. Prompt dài tự co chữ (`d0ad124`): prompt dài tự co chữ từng nấc 2px xuống 14px rồi
+   tách 2 dòng khi vượt 90% màn hình; rút ngắn 6 prompt dài nhất (đặc biệt câu đêm cá
+   tra dầu 60 → 44 ký tự).
+6. Quầng sáng tròn mềm (`dee9c36`): quầng sáng vuông thành radial gradient tròn mềm
+   (ma lai, đèn người lạ, đèn lồng ma).
+7. Gà đúng tỉ lệ + sort theo chân (`500d870`): gà thu về 14×14 world (~27% người chơi)
+   + đưa vào DepthQueue sort theo chân; lu nước mưa thu nhỏ 24×28 world, sort cùng giếng.
+8. Đuốc lửa cam + Người Chìm dễ thấy (`454adc0`): đuốc lửa cam ấm, chùm sáng 3 lớp mờ
+   dần ở mép; Người Chìm có rim-light + mắt sáng sau lớp tối (stalker xa vẫn tàng hình).
+9. Cắt chi phí vẽ đêm (`60c8df6`): ánh trăng cache mặt nước + hàng thưa 12, mưa bake vệt
+   sẵn, mây bake sprite.
+10. Bỏ tia laser ngắm (`4101bd3`): bỏ tia laser ngắm 170 world, thay bằng dấu + nhỏ sau
+    đầu nòng; xóa bảng màu chết `KINGDOM_PALETTE_HEX`; quầng đèn trời bay tròn mềm.
+
+### Phần 2 — 5 hướng nâng cấp toàn diện
+
+- Hướng A — thống nhất phong cách bake + bảng màu chuẩn: `2c27a49` (`DELTA_PALETTE` +
+  `finish()` dùng chung hằng số), `a23adf6` (chừa viền 1px cho 26/118 frame sheet chạm
+  mép), `ee97514` (docs). Chi tiết xem mục "Hướng A" ở trên.
+- Hướng B — nước + ánh sáng: `6e853a7` (vệt sóng sau ghe), `05a8eb2` (triều thấy rõ +
+  bóng nắng xiên đúng chiều cao), `af0b80c` (quầng đèn lồng/hoa đăng mềm, `HOA_DANG`
+  phát sáng).
+- Hướng C — parallax + bầu trời theo giờ + sương xa: `68d4c2f` (rặng đước parallax 2
+  lớp), `16822f3` (trời chuyển màu mượt smoothstep), `f0ce2e8` (sương loãng dần theo
+  khoảng cách + đom đóm hoang đêm không trăng).
+- Bước x2 — người chơi + chó Mực chi tiết gấp đôi: `94ec7c0` (người chơi sheet 40×52,
+  chó Mực bake mật độ điểm gấp đôi, giữ 52 world + kích thước chó). Chi tiết xem mục
+  "Buoc x2" ở trên.
+- Hướng D — animation dân làng/Người Chìm + hiệu ứng đánh: `5af2b47` (bake dân làng +
+  frame đi/làm/chạy trốn), `1830ca2` (Người Chìm trồi lên 3 nấc + vòng gợn), `370b1cb`
+  (squash & stretch + rung nhẹ khi trúng đòn).
+- Hướng E — màn tựa + HUD đồng bộ + tùy chọn CRT: `580a481` (màn tựa sống động),
+  `5ecf971` (thẻ chuyển chương/ngày), `e6f54eb` (HUD cụm pixel + tùy chọn CRT mặc định
+  tắt). Chi tiết xem mục "Hướng E" ở trên.
+
+### Bước zoom-lag — đã xong ngày 29/11/2026 (`dd6b5e7`)
+
+Chỉnh tầm nhìn rất xa (viewHeight 405) thì game lag: diện tích khung hình 405 gấp 2,25×
+so với 270. Sửa: depth sort insertion O(n²) → native sort O(n log n), cap buffer ánh
+sáng/bóng ở mức 324, scanline phản chiếu gộp 2 hàng khi cao > 324, đèn pin raycast 1 lần
+thay vì 3 band, cull blastDoors/turrets/laserGates ngoài màn hình, dither trời + tia nắng
+thưa khi cao > 324.
+
+### Cần kiểm tra bằng mắt trên game.btdat.io.vn
+
+- Dân làng đứng cạnh cửa/trâu/đình — tỉ lệ đã khớp chưa.
+- Đình lv5 có choáng màn hình không.
+- Phản chiếu nhà/ghe lúc nước lớn.
+- FPS thật sau khi sửa cửa sổ đếm.
+- Prompt trên màn 390px.
+- Quầng sáng ban đêm.
+- Gà 7×7 px còn đọc ra hình gà không.
+- Đuốc + Người Chìm ban đêm.
+- Đo `g.render()` ở viewHeight 405 ban đêm mưa to để xác nhận ≤ 7ms/khung.
+- Thẻ chuyển chương/ngày.
+- Bật/tắt CRT.
+
+### Việc tồn đọng phát hiện trong lúc làm
+
+- (a) Lỗi nhỏ có sẵn, chưa sửa: trong `renderVillageHud`, chữ "ĐANG NÚP — tụi nó mất dấu"
+  vẽ cùng hàng với nhãn BỤNG nên chồng nhau khi đang núp.
+- (b) Việc user dặn sau pass đồ họa: rà lại toàn bộ HUD/menu cho dễ nhìn/dễ điều khiển,
+  rồi mới tới refactor framework. Đồ sinh random cần nguyên tắc hợp lý (dân làng chạy qua
+  sông vô lý — đi cầu/bến hoặc ở trên bờ) và rà lại asset cho đẹp/chi tiết, map sinh động hơn.
