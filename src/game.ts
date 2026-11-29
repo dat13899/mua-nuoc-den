@@ -332,7 +332,9 @@ export class Game {
   private lullabyDay = -1;
   private lullabyT = 0;
   /** Ốc bươu vàng: golden apple snails creeping on the paddy dikes each morning; pick them off for the duck farmers */
-  private snails: { x: number; y: number; vx: number }[] = [];
+  private snails: { x: number; y: number; vx: number; fat: boolean }[] = [];
+  /** Vong 15 — bat oc buou vang sau mua: gom du 10 con thi ba ban oc luoc ca lang an, +10 mau */
+  private snailsCaught = 0;
   /** Lò than: a mud charcoal kiln; load 2 bamboo by day, rake out fuel (1 oil) at dawn */
   private kiln: { x: number; y: number; loaded: boolean } | null = null;
   /** Vong 8 — lo gach nung gach: nung 2 tre mot me duoc 3 vien gach, dung gach op nha gach chong ngap chong chay */
@@ -1436,7 +1438,7 @@ export class Game {
         if (pd.burnt) continue;
         for (let k = 0; k < 3; k++) {
           const top = Math.random() < 0.5;
-          this.snails.push({ x: pd.x + Math.random() * pd.w, y: top ? pd.y - 4 : pd.y + pd.h + 4, vx: (Math.random() - 0.5) * 6 });
+          this.snails.push({ x: pd.x + Math.random() * pd.w, y: top ? pd.y - 4 : pd.y + pd.h + 4, vx: (Math.random() - 0.5) * 6, fat: false });
         }
       }
     }
@@ -3602,6 +3604,7 @@ export class Game {
     this.bigMap = false;
     this.frogSpawnT = 0;
     this.raft = null;
+    this.snailsCaught = 0;
     this.stormDay = -1;
     this.stormSheltered = false;
     this.stormActive = false;
@@ -11272,6 +11275,13 @@ ${this.runSummary()}`,
         this.frogs.push({ x: pd.x + Math.random() * pd.w, y: pd.y + Math.random() * pd.h, t: 90 });
       }
       this.particles.spawnFloatingText(this.dayCycle.isNight ? 'Mưa tạnh, ếch kêu râm ran ngoài ruộng — soi đèn bắt ếch đi' : 'Mưa tạnh, ếch nhái kêu inh ỏi ngoài ruộng', this.player.x, this.player.y - 80, '#a8d890', 11);
+      // Vong 15 — bat oc buou vang sau mua: mua lon xong oc bo len bo ruong, beo hon oc sang (+$4)
+      for (let k = 0; k < 6; k++) {
+        const pd = this.paddies[Math.floor(Math.random() * this.paddies.length)];
+        const top = Math.random() < 0.5;
+        this.snails.push({ x: pd.x + Math.random() * pd.w, y: top ? pd.y - 4 : pd.y + pd.h + 4, vx: (Math.random() - 0.5) * 6, fat: true });
+      }
+      this.particles.spawnFloatingText('Mưa lớn xong, ốc bươu vàng bò lên bờ ruộng lổm ngổm!', this.player.x, this.player.y - 95, '#f0c860', 11);
       // cá rô leo cạn: after the rain climbing perch wriggle out of the paddies across the wet ground
       if (Math.random() < 0.5) {
         for (let k = 0; k < 6; k++) {
@@ -11745,9 +11755,17 @@ ${this.runSummary()}`,
       sn.x += sn.vx * dt;
       if (!this.player.isDead && Math.hypot(sn.x - this.player.x, sn.y - this.player.y) < 22) {
         this.snails.splice(i, 1);
-        this.player.cash += 2;
+        this.player.cash += sn.fat ? 4 : 2;
         this.sound.playPickup();
-        this.particles.spawnFloatingText(this.snails.length ? 'Lượm con ốc bươu vàng +$2' : 'Bờ ruộng sạch ốc! Bán cho trại vịt +$2', sn.x, sn.y - 24, '#f0c860', 10);
+        this.snailsCaught++;
+        if (this.snailsCaught >= 10) {
+          this.snailsCaught = 0;
+          this.player.health = Math.min(this.player.maxHealth, this.player.health + 10);
+          this.sound.playAchievement();
+          this.ui.showEventBanner('🐌 Gom đủ 10 con ốc bươu vàng! Bà bán ốc luộc cả nồi, cả làng xúm lại ăn — +10 máu.', 5000);
+        } else {
+          this.particles.spawnFloatingText(sn.fat ? 'Lượm ốc bươu vàng sau mưa +$4' : this.snails.length ? 'Lượm con ốc bươu vàng +$2' : 'Bờ ruộng sạch ốc! Bán cho trại vịt +$2', sn.x, sn.y - 24, '#f0c860', 10);
+        }
       }
     }
     // the caged myna in the square squawks when a drowned creeps up on the village
