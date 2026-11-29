@@ -1,4 +1,5 @@
 import { drawDuckSprite } from './critter_sprites';
+import { bake, blit } from './sprite_kit';
 // Vịt chạy đồng: a flock of ducks foraging in the fields, the delta's walking duck herds.
 // They flee from you, so you herd them by walking behind them. Get them into the bamboo pen by
 // dusk and they are safe for the night and lay at dawn; any left out are fair game for the drowned.
@@ -143,69 +144,66 @@ export function roostSpot(p: Pen, i: number): { x: number; y: number } {
 }
 
 export function renderPen(ctx: CanvasRenderingContext2D, p: Pen, night: boolean) {
-  const r = (c: string, x: number, y: number, w: number, h: number) => {
-    ctx.fillStyle = c;
-    ctx.fillRect(Math.round(x / 2) * 2, Math.round(y / 2) * 2, w, h);
-  };
-  // trampled straw and dirt inside
-  r(night ? '#2a2618' : '#7a6a42', p.x, p.y, p.w, p.h);
-  for (let i = 0; i < (p.w * p.h) / 220; i++) {
-    const sx = p.x + 4 + ((i * 37) % (p.w - 8));
-    const sy = p.y + 4 + ((i * 53) % (p.h - 8));
-    r(night ? '#3a3220' : i % 2 ? '#a8925a' : '#8a7848', sx, sy, 4, 2);
-  }
-  // the roost: a little thatched box on legs in the back-left corner
-  const bx = p.x + 12;
-  const by = p.y + 6;
-  r(night ? '#1e1810' : '#3e2c18', bx, by + 10, 64, 34);
-  r(night ? '#2a2016' : '#6a4a2a', bx + 2, by + 12, 60, 28);
-  r('#1a1208', bx + 22, by + 22, 20, 18); // opening
-  r(night ? '#4a3e22' : '#c8a462', bx - 6, by, 76, 12); // thatch
-  r(night ? '#3a3018' : '#a8843e', bx - 6, by + 10, 76, 4);
-  for (let x = bx - 6; x < bx + 70; x += 4) r(night ? '#2e2614' : '#8a6a30', x, by + 12, 2, 2);
-  r('#4a3420', bx, by + 44, 4, 8);
-  r('#4a3420', bx + 58, by + 44, 4, 8);
-  // split-bamboo fence: posts and two rails all round, a gate on the near side
-  const post = night ? '#3a2a14' : '#6a4a24';
-  const postLit = night ? '#4a3a1e' : '#9a7444';
-  const rail = night ? '#4a3a1e' : '#b08a4e';
+  // the pen is a fixed 200x130, so the whole thing bakes once per night/gate state
   const [g0, g1] = gateSpan(p);
-  const b = p.y + p.h;
-  const postAt = (x: number, y: number) => {
-    r(post, x - 2, y - 26, 4, 26);
-    r(postLit, x - 2, y - 26, 2, 26);
-  };
-  for (let x = p.x; x <= p.x + p.w; x += 16) postAt(x, p.y);
-  for (let y = p.y + 16; y < b; y += 16) {
-    postAt(p.x, y);
-    postAt(p.x + p.w, y);
-  }
-  r(rail, p.x, p.y - 20, p.w, 2);
-  r(rail, p.x, p.y - 10, p.w, 2);
-  r(rail, p.x - 2, p.y - 20, 2, p.h);
-  r(rail, p.x + p.w, p.y - 20, 2, p.h);
-  // near side, drawn last: fence either side of the gate, then the gate itself
-  for (let x = p.x; x <= p.x + p.w; x += 16) if (x < g0 - 2 || x > g1 + 2) postAt(x, b);
-  postAt(g0, b);
-  postAt(g1, b);
-  r(rail, p.x, b - 20, g0 - p.x, 2);
-  r(rail, p.x, b - 10, g0 - p.x, 2);
-  r(rail, g1, b - 20, p.x + p.w - g1, 2);
-  r(rail, g1, b - 10, p.x + p.w - g1, 2);
-  const gw = g1 - g0;
-  if (p.gateOpen) {
-    // swung open against the fence: seen edge-on, a narrow frame
-    r(post, g1 + 2, b - 24, 4, 22);
-    r(rail, g1 + 2, b - 24, 12, 2);
-    r(rail, g1 + 2, b - 12, 12, 2);
-  } else {
-    // shut: a bamboo frame with a diagonal brace and a rope loop
-    r(rail, g0, b - 22, gw, 2);
-    r(rail, g0, b - 8, gw, 2);
-    for (let x = g0 + 4; x < g1 - 2; x += 6) r(post, x, b - 22, 2, 16);
-    for (let k = 0; k < gw - 4; k += 2) r(postLit, g0 + 2 + k, b - 8 - Math.round((k / gw) * 14), 2, 2);
-    r('#d8c890', g1 - 4, b - 16, 4, 4);
-  }
+  const b = bake(`pen|${night ? 1 : 0}|${p.gateOpen ? 1 : 0}`, 100, 78, 0, 78, (px) => {
+    const ground = night ? '#2a2618' : '#7a6a42';
+    const straw = night ? '#3a3220' : '#a8925a';
+    const straw2 = night ? '#3a3220' : '#8a7848';
+    // trampled straw and dirt inside
+    px.rect(0, 13, 100, 65, ground);
+    for (let i = 0; i < (p.w * p.h) / 220; i++) {
+      const sx = 2 + ((i * 37) % (p.w - 8)) / 2;
+      const sy = 15 + ((i * 53) % (p.h - 8)) / 2;
+      px.rect(sx, sy, 2, 1, i % 2 ? straw : straw2);
+    }
+    // the roost: a little thatched box on legs in the back-left corner
+    const bx = 6;
+    const by = 16;
+    px.rect(bx, by + 5, 32, 17, night ? '#1e1810' : '#3e2c18');
+    px.rect(bx + 1, by + 6, 30, 14, night ? '#2a2016' : '#6a4a2a');
+    px.rect(bx + 11, by + 11, 10, 9, '#1a1208'); // opening
+    px.rect(bx - 3, by, 38, 6, night ? '#4a3e22' : '#c8a462'); // thatch
+    px.rect(bx - 3, by + 5, 38, 2, night ? '#3a3018' : '#a8843e');
+    for (let xx = bx - 3; xx < bx + 35; xx += 2) px.rect(xx, by + 6, 1, 1, night ? '#2e2614' : '#8a6a30');
+    px.rect(bx, by + 22, 2, 4, '#4a3420');
+    px.rect(bx + 29, by + 22, 2, 4, '#4a3420');
+    // split-bamboo fence: posts and two rails all round, a gate on the near side
+    const post = night ? '#3a2a14' : '#6a4a24';
+    const postLit = night ? '#4a3a1e' : '#9a7444';
+    const rail = night ? '#4a3a1e' : '#b08a4e';
+    const postAt = (x: number, y: number) => {
+      px.rect(x - 1, y - 13, 2, 13, post);
+      px.rect(x - 1, y - 13, 1, 13, postLit);
+    };
+    for (let x = 0; x <= 100; x += 8) postAt(x, 13);
+    for (let y = 21; y < 78; y += 8) { postAt(0, y); postAt(100, y); }
+    px.rect(0, 3, 100, 1, rail);
+    px.rect(0, 8, 100, 1, rail);
+    px.rect(0, 3, 1, 65, rail);
+    px.rect(99, 3, 1, 65, rail);
+    const gx0 = (g0 - p.x) / 2;
+    const gx1 = (g1 - p.x) / 2;
+    for (let x = 0; x <= 100; x += 8) if (x < gx0 - 1 || x > gx1 + 1) postAt(x, 78);
+    postAt(gx0, 78);
+    postAt(gx1, 78);
+    px.rect(0, 68, gx0, 1, rail);
+    px.rect(0, 73, gx0, 1, rail);
+    px.rect(gx1, 68, 100 - gx1, 1, rail);
+    px.rect(gx1, 73, 100 - gx1, 1, rail);
+    if (p.gateOpen) {
+      px.rect(gx1 + 1, 66, 2, 11, post);
+      px.rect(gx1 + 1, 66, 6, 1, rail);
+      px.rect(gx1 + 1, 72, 6, 1, rail);
+    } else {
+      px.rect(gx0, 67, gx1 - gx0, 1, rail);
+      px.rect(gx0, 74, gx1 - gx0, 1, rail);
+      for (let x = gx0 + 2; x < gx1 - 1; x += 3) px.rect(x, 67, 1, 8, post);
+      for (let k = 0; k < gx1 - gx0 - 2; k += 1) px.rect(gx0 + 1 + k, 74 - Math.round((k / (gx1 - gx0)) * 7), 1, 1, postLit);
+      px.rect(gx1 - 2, 70, 2, 2, '#d8c890');
+    }
+  });
+  blit(ctx, b, p.x, p.y + p.h);
 }
 
 export function renderDuck(ctx: CanvasRenderingContext2D, d: Duck, time: number, night: boolean) {

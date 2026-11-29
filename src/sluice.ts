@@ -10,6 +10,8 @@ export interface Sluice {
   zone: { x: number; y: number; r: number; amount: number; level: number };
 }
 
+import { bake, blit } from './sprite_kit';
+
 const snap = (v: number) => Math.round(v / 2) * 2;
 
 export function placeSluices(
@@ -49,38 +51,41 @@ export function updateSluices(sluices: Sluice[], dt: number): boolean {
 }
 
 export function renderSluice(ctx: CanvasRenderingContext2D, s: Sluice, time: number, near: boolean) {
-  const r = (c: string, x: number, y: number, w: number, h: number) => {
-    ctx.fillStyle = c;
-    ctx.fillRect(s.x + x, s.y + y, w, h);
-  };
-  r('rgba(10, 14, 8, 0.35)', -26, -2, 52, 6);
-  // Two heavy posts and a crossbeam with a wooden wheel
-  r('#2a1c0e', -22, -50, 8, 50);
-  r('#6a4a28', -20, -50, 4, 48);
-  r('#2a1c0e', 14, -50, 8, 50);
-  r('#6a4a28', 16, -50, 4, 48);
-  r('#2a1c0e', -24, -54, 48, 6);
-  r('#8a6236', -22, -54, 44, 2);
   const turn = s.open ? Math.floor(time * 3) % 4 : 0;
-  r('#3a2410', -6, -66, 12, 12);
-  r('#a87a44', -4, -64, 8, 8);
-  r('#3a2410', -1 + (turn % 2 ? -2 : 0), -64 + (turn > 1 ? 2 : 0), 2, 8);
-  // The gate boards: down when shut, hauled up when open with water roaring under them
-  const lift = s.open ? 20 : 0;
-  for (let i = 0; i < 4; i++) {
-    r('#1a120a', -14, -36 + i * 8 - lift, 28, 8);
-    r(i % 2 ? '#7a5230' : '#8a6038', -12, -34 + i * 8 - lift, 24, 6);
-  }
+  const b = bake(`sluice|${s.open ? 1 : 0}|${turn}`, 28, 36, 14, 33, (p) => {
+    // two heavy posts and a crossbeam with a wooden wheel
+    p.rect(3, 8, 4, 25, '#2a1c0e');
+    p.rect(4, 8, 2, 24, '#6a4a28');
+    p.rect(21, 8, 4, 25, '#2a1c0e');
+    p.rect(22, 8, 2, 24, '#6a4a28');
+    p.rect(2, 6, 24, 3, '#2a1c0e');
+    p.rect(3, 6, 22, 1, '#8a6236');
+    p.box(11, 0, 6, 6, '#3a2410');
+    p.rect(12, 1, 4, 4, '#a87a44');
+    p.rect(13 + (turn % 2 ? -1 : 0), 1 + (turn > 1 ? 1 : 0), 1, 4, '#3a2410');
+    // the gate boards: down when shut, hauled up when open
+    const lift = s.open ? 10 : 0;
+    for (let i = 0; i < 4; i++) {
+      p.rect(7, 15 + i * 4 - lift, 14, 4, '#1a120a');
+      p.rect(8, 16 + i * 4 - lift, 12, 3, i % 2 ? '#7a5230' : '#8a6038');
+    }
+  });
+  ctx.fillStyle = 'rgba(10, 14, 8, 0.35)';
+  ctx.fillRect(s.x - 26, s.y - 2, 52, 6);
+  blit(ctx, b, s.x, s.y);
   if (s.open) {
+    // water roaring under the raised gate
     for (let i = 0; i < 5; i++) {
       const k = (time * 2 + i / 5) % 1;
       ctx.fillStyle = 'rgba(220, 236, 240, 0.8)';
       ctx.fillRect(s.x - 12 + i * 5, s.y - 14 + Math.round(k * 8) * 2, 4, 2);
     }
-    r('rgba(200, 228, 236, 0.6)', -16, -2, 32, 4);
+    ctx.fillStyle = 'rgba(200, 228, 236, 0.6)';
+    ctx.fillRect(s.x - 16, s.y - 2, 32, 4);
   }
   if (near) {
-    const b = Math.floor(time * 4) % 2 ? 2 : 0;
-    r('#fff0a0', -2, -78 - b, 4, 4);
+    const gl = Math.floor(time * 4) % 2 ? 2 : 0;
+    ctx.fillStyle = '#fff0a0';
+    ctx.fillRect(s.x - 2, s.y - 78 - gl, 4, 4);
   }
 }

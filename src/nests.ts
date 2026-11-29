@@ -1,6 +1,8 @@
 // Ổ Người Chìm: sleeping nests out on the mud flats guarding a chest (They Are Billions-style
 // risk/reward). Sneak in and loot quietly, or a gunshot nearby / a clumsy rummage wakes the lot.
 
+import { bake, blit } from './sprite_kit';
+
 export interface Nest {
   id: number;
   x: number;
@@ -38,47 +40,59 @@ export function placeNests(
 }
 
 /** Curled bodies half-sunk in mud around a barnacled chest; they breathe while asleep */
+function drawSleeper(ctx: CanvasRenderingContext2D, x: number, y: number, breathe: number) {
+  const b = bake(`nest|sleeper|${breathe}`, 16, 8, 8, 6, (p) => {
+    // a drowned body curled on its side, half in the mud: pale skin, rags, wet hair
+    p.rect(1, 1, 14, 6, '#141a16');
+    p.rect(2, 2, 12, 4, '#8ea592');
+    p.rect(2, 2, 12, 1, '#a9bea8');
+    p.rect(6, 3, 6, 3, '#55553f');
+    p.rect(11, 1, 4, 4, '#1a2220');
+    p.px(13, 5, '#3f6a34');
+    p.rect(1, 6, 14, 1, '#5a4a30'); // mud lapping over them
+  });
+  blit(ctx, b, x, y + breathe);
+}
+
+function drawNestChest(ctx: CanvasRenderingContext2D, x: number, y: number, looted: boolean, near: boolean, time: number) {
+  const b = bake(`nest|chest|${looted ? 1 : 0}`, 14, 10, 7, 8, (p) => {
+    if (looted) {
+      p.box(2, 6, 10, 3, '#4a3a24'); // opened, empty
+      return;
+    }
+    p.box(2, 2, 10, 6, '#6a4a2a');
+    p.rect(2, 2, 10, 1, '#8a6a3a');
+    p.px(3, 4, '#c8c0a8'); // barnacles
+    p.px(10, 6, '#c8c0a8');
+    p.rect(6, 4, 2, 2, '#e8c040'); // lock
+  });
+  blit(ctx, b, x, y);
+  if (!looted && near) {
+    const gl = Math.floor(time * 4) % 2 ? 2 : 0;
+    ctx.fillStyle = '#fff0a0';
+    ctx.fillRect(Math.round(x / 2) * 2 - 2, Math.round(y / 2) * 2 - 30 - gl, 4, 4);
+  }
+}
+
 export function renderNest(ctx: CanvasRenderingContext2D, n: Nest, time: number, near: boolean) {
-  const r = (c: string, x: number, y: number, w: number, h: number) => {
-    ctx.fillStyle = c;
-    ctx.fillRect(Math.round((n.x + x) / 2) * 2, Math.round((n.y + y) / 2) * 2, w, h);
-  };
-  r('rgba(30, 22, 14, 0.45)', -60, -10, 120, 24);
+  ctx.fillStyle = 'rgba(30, 22, 14, 0.45)';
+  ctx.fillRect(Math.round((n.x - 60) / 2) * 2, Math.round((n.y - 10) / 2) * 2, 120, 24);
   if (!n.awake) {
     for (let i = 0; i < n.sleepers; i++) {
       const a = (i / n.sleepers) * Math.PI * 2 + n.seed;
       const bx = Math.cos(a) * 44;
       const by = Math.sin(a) * 18;
       const breathe = Math.round(Math.sin(time * 1.5 + i) * 1) * 2;
-      // A drowned body curled on its side, half in the mud: outline, pale skin, rags, wet hair
-      r('#141a16', bx - 14, by - 10 - breathe, 28, 12 + breathe);
-      r('#8ea592', bx - 12, by - 8 - breathe, 24, 8 + breathe);
-      r('#a9bea8', bx - 12, by - 8 - breathe, 24, 2);
-      r('#55553f', bx - 4, by - 6 - breathe, 12, 6 + breathe);
-      r('#1a2220', bx + 8, by - 10 - breathe, 8, 8);
-      r('#3f6a34', bx + 10, by - 2, 4, 2);
-      r('#5a4a30', bx - 14, by, 28, 4); // mud lapping over them
+      drawSleeper(ctx, Math.round((n.x + bx) / 2) * 2, Math.round((n.y + by) / 2) * 2, breathe);
     }
     // Zzz rising out of the mud
     const z = (time * 0.6 + n.seed) % 1;
     ctx.globalAlpha = 1 - z;
-    r('#9fc4c8', 20, -30 - z * 30, 6, 2);
-    r('#9fc4c8', 24, -28 - z * 30, 2, 2);
-    r('#9fc4c8', 20, -26 - z * 30, 6, 2);
+    ctx.fillStyle = '#9fc4c8';
+    ctx.fillRect(Math.round((n.x + 20) / 2) * 2, Math.round((n.y - 30 - z * 30) / 2) * 2, 6, 2);
+    ctx.fillRect(Math.round((n.x + 24) / 2) * 2, Math.round((n.y - 28 - z * 30) / 2) * 2, 2, 2);
+    ctx.fillRect(Math.round((n.x + 20) / 2) * 2, Math.round((n.y - 26 - z * 30) / 2) * 2, 6, 2);
     ctx.globalAlpha = 1;
   }
-  if (!n.looted) {
-    r('#2a1a0e', -12, -16, 24, 16);
-    r('#6a4a2a', -10, -16, 20, 12);
-    r('#8a6a3a', -10, -16, 20, 2);
-    r('#c8c0a8', -8, -12, 2, 2); // barnacles
-    r('#c8c0a8', 6, -8, 2, 2);
-    r('#e8c040', -2, -10, 4, 4); // lock
-    if (near) {
-      const b = Math.floor(time * 4) % 2 ? 2 : 0;
-      r('#fff0a0', -2, -30 - b, 4, 4);
-    }
-  } else {
-    r('#4a3a24', -10, -6, 20, 6); // opened, empty
-  }
+  drawNestChest(ctx, n.x, n.y, n.looted, near, time);
 }
