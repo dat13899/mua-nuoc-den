@@ -288,6 +288,53 @@ export class DeltaWorld {
     return this.depthAt(x, y) > 0;
   }
 
+  // ---------------------------------------------------------------- land pieces
+
+  /** Connected pieces of walkable ground, built lazily on the elevation grid and cached.
+   *  Walkable means the ground is above the deep water (elevation >= 0: dry at noon, at
+   *  most ankle-deep on the way home, and always climbable toward shallower ground — the
+   *  same rule the player gets in keepOutOfDeepWater), so a river or canal splits the map
+   *  but a low-tide sandbar, a mudflat bridgehead or a bridge does not — boardwalks count
+   *  as land, because the ground under them is raised. */
+  private landComp: Int32Array | null = null;
+
+  private buildLand() {
+    if (this.landComp) return;
+    const comp = new Int32Array(this.cols * this.rows).fill(-1);
+    let n = 0;
+    const stack: number[] = [];
+    for (let i = 0; i < comp.length; i++) {
+      if (this.elev[i] < 0 || comp[i] >= 0) continue;
+      comp[i] = n;
+      stack.push(i);
+      while (stack.length) {
+        const j = stack.pop()!;
+        const c = j % this.cols;
+        for (const k of [j - this.cols, j + this.cols, c > 0 ? j - 1 : -1, c < this.cols - 1 ? j + 1 : -1]) {
+          if (k < 0 || k >= comp.length || comp[k] >= 0 || this.elev[k] < 0) continue;
+          comp[k] = n;
+          stack.push(k);
+        }
+      }
+      n++;
+    }
+    this.landComp = comp;
+  }
+
+  /** Which piece of walkable ground a point stands on (-1 = water too deep to walk) */
+  landId(x: number, y: number): number {
+    this.buildLand();
+    const c = Math.max(0, Math.min(this.cols - 1, Math.floor(x / FINE)));
+    const r = Math.max(0, Math.min(this.rows - 1, Math.floor(y / FINE)));
+    return this.landComp![r * this.cols + c];
+  }
+
+  /** Can someone walk from (ax, ay) to (bx, by) without crossing water too deep to wade? */
+  sameLand(ax: number, ay: number, bx: number, by: number): boolean {
+    const a = this.landId(ax, ay);
+    return a >= 0 && a === this.landId(bx, by);
+  }
+
   // ---------------------------------------------------------------- tide
 
   /** Tide follows the day: lowest at noon (0.25), highest at midnight (0.75). */

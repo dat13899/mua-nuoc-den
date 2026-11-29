@@ -4321,6 +4321,7 @@ export class Game {
         const cy = y + h / 2;
         if (Math.hypot(cx - delta.village.x, cy - delta.village.y) < 380) return true;
         if (delta.houses.some((hs) => x < hs.x + hs.w + 80 && x + w + 80 > hs.x && y < hs.y + hs.h + 80 && y + h + 80 > hs.y)) return true;
+        if (delta.layout.boardwalks.some((b) => x < b.x + b.w + 20 && x + w + 20 > b.x && y < b.y + b.h + 20 && y + h + 20 > b.y)) return true;
         if (delta.palms.some((t) => t.x > x - 30 && t.x < x + w + 30 && t.y > y - 20 && t.y < y + h + 60)) return true;
         if (delta.pois.some((q) => q.x > x - 60 && q.x < x + w + 60 && q.y > y - 60 && q.y < y + h + 60)) return true;
         for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) if (delta.onPath(x + (w * i) / 4, y + (h * j) / 4, 30)) return true;
@@ -4328,6 +4329,7 @@ export class Game {
       });
       this.tombs = placeTombs(4, delta.worldW, delta.worldH, (x, y) => delta.elevationAt(x, y), (x, y) =>
         Math.hypot(x - delta.village.x, y - delta.village.y) < 300 ||
+        delta.onPath(x, y, 40) ||
         delta.houses.some((hs) => x > hs.x - 60 && x < hs.x + hs.w + 60 && y > hs.y - 60 && y < hs.y + hs.h + 60) ||
         delta.palms.some((t) => Math.hypot(t.x - x, t.y - y) < 50) ||
         this.paddies.some((pd) => x > pd.x - 40 && x < pd.x + pd.w + 40 && y > pd.y - 40 && y < pd.y + pd.h + 70));

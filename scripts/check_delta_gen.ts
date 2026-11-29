@@ -117,6 +117,12 @@ for (const id of RIVER_MAPS) {
     }
     // a real village
     assert.ok(w.houses.length >= (id === 'BEN_DAU_NGUON' ? 9 : 5), `${tag}: village has houses (${w.houses.length})`);
+    // every house stands on the same piece of walkable ground as the village square,
+    // so a villager can always walk home without crossing water
+    const villageLand = w.landId(L.village.x, L.village.y);
+    assert.ok(villageLand >= 0, `${tag}: village on walkable ground`);
+    for (const h of w.houses)
+      assert.ok(w.landId(h.x + h.w / 2, h.y + h.h / 2) === villageLand, `${tag}: house on the village land`);
     worlds++;
   }
 }
