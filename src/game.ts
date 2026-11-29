@@ -6462,6 +6462,22 @@ ${this.runSummary()}`,
     if (rescued.length) {
       this.particles.spawnFloatingText(`${rescued.length} người làng ra đứng gác`, d.village.x, d.village.y - 40, '#e8d07a', 13);
     }
+    // Vong 10 — cai thien D: dam cuoi da mung thi co dau chu re ra gac dem cuoi
+    if (this.weddingGiftNight === this.nightNumber - 1) {
+      const pair = [
+        { name: 'Cô dâu', shirt: '#c83a2a', hat: '#e2cf96' },
+        { name: 'Chú rể', shirt: '#3a5a8a', hat: '#c8b27a' },
+      ];
+      pair.forEach((look, i) => {
+        const t = this.terrain.addTurret(d.village.x + (i === 0 ? -90 : 90), d.village.y + 30, 0.55);
+        t.range = 330;
+        t.fireRate = 2.4;
+        t.damage = 55;
+        t.lifeTime = t.maxLifeTime = 9999;
+        t.villager = { name: look.name, shirt: look.shirt, hat: look.hat };
+      });
+      this.particles.spawnFloatingText('Cô dâu chú rể ra đứng gác đêm cưới', d.village.x, d.village.y - 40, '#ffd890', 13);
+    }
   }
 
   /** Dawn: the village patches up broken bamboo fences and chips in for every structure still standing */
