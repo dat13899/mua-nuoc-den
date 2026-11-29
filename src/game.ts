@@ -421,7 +421,7 @@ export class Game {
   /** Vó bè: big lift nets on the bank; lower one, wait, haul it up full of fish */
   private liftNets: { x: number; y: number; dir: number; down: boolean; t: number }[] = [];
   /** Vong 7 — luoi giang song qua dem: giang chieu, sang thu ca; luoi muc sau 3 dem, dem nao cung vuong chan Nguoi Chim loi qua */
-  private riverNet: { x: number; y: number; nights: number } | null = null;
+  private riverNet: { x: number; y: number; nights: number; patched: boolean } | null = null;
   /** Vong 10 — dat do bat ca qua dem: dat chieu o me nuoc ton 1 tre, sang thu ca vo bep, co hom dinh luon to ban $15 */
   private fishTrap: { x: number; y: number } | null = null;
   /** Vong 14 — bay ca thoi loi tren bai bun luc nuoc rong: dat bay tre luc trua, chieu thu 2-3 con — doi thi nuong an +20 bung, khong thi ban $8/con; de qua dem thi bay troi mat */
@@ -1730,7 +1730,7 @@ export class Game {
           this.riverNet = null;
           this.particles.spawnFloatingText(`Thu lưới được ${n} con cá đem vô bếp — lưới mục rách rồi, chiều giăng tấm mới`, this.player.x, this.player.y - 104, '#a8d8f0', 11);
         } else {
-          this.particles.spawnFloatingText(`Thu lưới được ${n} con cá đem vô bếp (lưới còn bền ${3 - rn.nights} đêm)`, this.player.x, this.player.y - 104, '#a8d8f0', 11);
+          this.particles.spawnFloatingText(`Thu lưới được ${n} con cá đem vô bếp (lưới còn bền ${3 - rn.nights} đêm${rn.patched ? ', đã vá' : ''})`, this.player.x, this.player.y - 104, '#a8d8f0', 11);
         }
       }
       // Vong 10 — dat do bat ca qua dem: sang thu ca vo bep, 25% dinh luon to ban $15
@@ -3005,8 +3005,22 @@ export class Game {
       }
       return true;
     }
+    // Vong 15 — va luoi giang song rach: luoi sap muc thi va 1 tre, giu lai them 2 dem
     if (this.riverNet && Math.hypot(this.riverNet.x - this.player.x, this.riverNet.y - this.player.y) < 70) {
-      this.particles.spawnFloatingText(`Lưới đang giăng đây, sáng mai ra thu cá (còn bền ${3 - this.riverNet.nights} đêm)`, this.riverNet.x, this.riverNet.y - 40, '#a8d8f0', 11);
+      const rn = this.riverNet;
+      if (rn.nights >= 2 && !rn.patched) {
+        if (this.village.res.TRE < 1) {
+          this.particles.spawnFloatingText('Vá lưới cần 1 tre', this.player.x, this.player.y - 60, '#f87171', 11);
+        } else {
+          this.village.res.TRE--;
+          rn.nights = Math.max(0, rn.nights - 2);
+          rn.patched = true;
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Vá lưới giăng bằng tre: lưới bền thêm 2 đêm, sáng vẫn thu cá như thường', rn.x, rn.y - 40, '#a8d8f0', 12);
+        }
+      } else {
+        this.particles.spawnFloatingText(`Lưới đang giăng đây, sáng mai ra thu cá (còn bền ${3 - rn.nights} đêm${rn.patched ? ', đã vá' : ''})`, rn.x, rn.y - 40, '#a8d8f0', 11);
+      }
       return true;
     }
     // Vong 10 — dat do bat ca qua dem: dat chieu o me nuoc ton 1 tre, sang thu ca, co hom dinh luon to ban $15
@@ -3072,7 +3086,7 @@ export class Game {
           this.particles.spawnFloatingText('Giăng lưới cần 1 tre', this.player.x, this.player.y - 60, '#f87171', 11);
         } else {
           this.village.res.TRE--;
-          this.riverNet = { x: spot.x, y: spot.y, nights: 0 };
+          this.riverNet = { x: spot.x, y: spot.y, nights: 0, patched: false };
           this.sound.playClickSplash();
           this.particles.spawnFloatingText('Giăng lưới xuống khúc sông này — sáng mai ra thu cá, đêm nay lưới còn vướng chân chúng nó', spot.x, spot.y - 40, '#a8d8f0', 12);
         }
@@ -13687,7 +13701,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: 'GIĂNG LƯỚI QUA ĐÊM (1 tre, sáng thu cá)', x: s.x, y: s.y };
       } else if (this.riverNet && Math.hypot(this.riverNet.x - this.player.x, this.riverNet.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: `LƯỚI ĐANG GIĂNG (còn ${3 - this.riverNet.nights} đêm, sáng thu cá)`, x: s.x, y: s.y };
+        this.promptScreen = { label: this.riverNet.nights >= 2 && !this.riverNet.patched ? 'LƯỚI SẮP MỤC — E VÁ 1 TRE (giữ lưới thêm 2 đêm)' : `LƯỚI ĐANG GIĂNG (còn ${3 - this.riverNet.nights} đêm, sáng thu cá${this.riverNet.patched ? ', đã vá' : ''})`, x: s.x, y: s.y };
       } else if (this.dayCycle.isNight && this.weather.intensity > 0.5 && this.frogs.some((f) => Math.hypot(f.x - this.player.x, f.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'SOI ẾCH (đói thì nướng ăn +15 bụng, không thì bán $6)', x: s.x, y: s.y };
