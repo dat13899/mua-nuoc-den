@@ -682,6 +682,21 @@ export function drawHogPlum(ctx: Ctx, x: number, y: number, growing: boolean, re
   blit(ctx, b, x, y);
 }
 
+/** Vong 29 — bui rau cang cua: la tron bong nam sat dat, hai nau goi voi trung */
+export function drawCrabHerb(ctx: Ctx, x: number, y: number, leaves: number) {
+  const b = bake('crabherb|' + leaves, 30, 20, 15, 19, (p) => {
+    p.dither(4, 15, 22, 3, '#6a5a34', 2);
+    for (let i = 0; i < 6; i++) {
+      const bx = 5 + i * 4;
+      const fresh = leaves > 0;
+      p.line(bx, 18, bx + (i % 2 ? 2 : -2), 12, fresh ? '#3a7a2a' : '#5a6a3a', 1);
+      p.ball(bx, 10, 3, 2, fresh ? (i % 2 ? '#4a9a3a' : '#5ab84a') : '#6a7a4a');
+      if (fresh) p.fx(bx, 9, 1, 1, '#8ad88a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 /** Vong 29 — cay me: tan la mong, qua me nau dai treo thanh chum, nau canh chua ca */
 export function drawTamarind(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
   const b = bake('tamarind|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 30, 38, 15, 37, (p) => {
