@@ -657,6 +657,11 @@ export class Player {
 
     ctx.save();
     ctx.translate(px, py - this.perch);
+    // Squash & stretch khi vua bi danh: lun xuong nua dau cua hit-flash roi nay len
+    if (this.hurtFlashTimer > 0) {
+      if (this.hurtFlashTimer > 0.08) ctx.scale(1.12, 0.86);
+      else ctx.scale(0.95, 1.08);
+    }
 
     if (this.wadeDepth <= 0 && !this.inSkiff && !this.perch) drawContactShadow(ctx, 12);
 

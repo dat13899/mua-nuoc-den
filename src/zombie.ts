@@ -695,6 +695,11 @@ export class Zombie {
     ctx.save();
     ctx.translate(lungeX, 0);
     if (facingLeft) ctx.scale(-1, 1);
+    // Squash & stretch khi vua bi danh: lun xuong nua dau cua hit-flash roi nay len
+    if (this.hurtFlashTimer > 0) {
+      if (this.hurtFlashTimer > 0.05) ctx.scale(1.14, 0.84);
+      else ctx.scale(0.94, 1.1);
+    }
 
     if (hasSheet && pSheet) {
       GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, frame, drawW, drawH, 2);

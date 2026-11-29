@@ -2835,6 +2835,7 @@ export class Game {
           this.particles.spawnFloatingText('Hun khói lấy được 1 mật ong thơm phức — ong hiền cả ngày, lấy nữa không tốn dầu', wh.x, wh.y - 60, '#f0c040', 12);
         } else {
           this.player.takeDamage(5);
+          this.addShake(3, 0.12);
           this.sound.playPickup();
           this.particles.spawnFloatingText('Không có khói, ong đốt cho mấy phát (-5 máu) mà vẫn lấy được mật', wh.x, wh.y - 60, '#f0c040', 12);
         }
@@ -11979,6 +11980,7 @@ ${this.runSummary()}`,
         this.particles.spawnFloatingText('Chụp được con rắn nước trong đám lục bình: +12 bụng', px, py - 50, '#c8e0a0', 11);
       } else if (this.player.takeDamage(6)) {
         this.fear = Math.min(100, this.fear + 6);
+        this.addShake(4, 0.15);
         this.particles.spawnFloatingText('Rắn nước trong lục bình đớp chân! -6', px, py - 50, '#f87171', 11);
       }
     }
@@ -12585,6 +12587,7 @@ ${this.runSummary()}`,
         if (MathUtils.distance(a.targetX, a.targetY, this.player.x, this.player.y) <= a.poolRadius * 0.7) {
           if (this.player.takeDamage(a.damage)) {
             this.lastHitBy = 'axit phun';
+            this.addShake(4, 0.15);
             this.particles.spawnFloatingText(`-${a.damage}`, this.player.x, this.player.y - 24, '#a3e635', 14);
           }
         }
@@ -13500,6 +13503,7 @@ ${this.runSummary()}`,
         const falloff = 1 - distToPlayer / radius;
         const playerDmg = Math.floor(damage * 0.3 * falloff);
         if (playerDmg > 0 && this.player.takeDamage(playerDmg)) {
+          this.addShake(5, 0.2);
           this.particles.spawnFloatingText(`-${playerDmg}`, this.player.x, this.player.y - 26, '#ef4444', 15);
         }
       }
