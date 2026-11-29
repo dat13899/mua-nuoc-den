@@ -444,6 +444,7 @@ export class Game {
   /** Vong 21 — oc len xao dua: oc len bo tren bai bun ven rach ban ngay, luom du 2 con + 1 dua thi xao dua o bep */
   private lenSnails: { x: number; y: number; vx: number }[] = [];
   private lenSnailT = 0;
+  private lenSnailBarkDay = -1;
   private ocLen = 0;
   /** Vong 15 — bat oc buou vang sau mua: gom du 10 con thi ba ban oc luoc ca lang an, +10 mau */
   private snailsCaught = 0;
@@ -6071,6 +6072,7 @@ export class Game {
     this.snails = [];
     this.lenSnails = [];
     this.lenSnailT = 0;
+    this.lenSnailBarkDay = -1;
     this.ocLen = 0;
     this.mushrooms = [];
     this.sty = null;
@@ -14905,6 +14907,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const y = this.player.y + Math.sin(a) * rr * 0.7;
           if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) >= 0.5) continue;
           this.lenSnails.push({ x, y, vx: (Math.random() - 0.5) * 4 });
+          // Vòng 31 — cải thiện B: Mực sủa báo ốc len bò lên bãi bùn ban ngày + banner nhắc đi lượm (như báo măng/rắn/tôm)
+          if (this.lenSnailBarkDay !== this.nightNumber) {
+            this.lenSnailBarkDay = this.nightNumber;
+            this.dog.barked = 'Gâu gâu! Ốc len bò lên bãi bùn ven rạch rồi — lượm đủ 2 con + 1 dừa thì xào dừa ở bếp!';
+            this.ui.showEventBanner('🐌 Ốc len bò lên bãi bùn ven rạch — lượm đủ 2 con + 1 dừa thì xào dừa ở bếp!', 5000);
+          }
           break;
         }
       }
