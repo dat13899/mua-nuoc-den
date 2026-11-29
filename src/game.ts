@@ -16343,6 +16343,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && !this.dayCycle.isNight && this.banTrees.some((q) => this.nightNumber - q.day >= 2 && q.fruitDay !== this.nightNumber && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI TRÁI BẦN (+15 BỤNG)', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.dayCycle.isNight && this.banTrees.some((q) => this.nightNumber - q.day < 2 && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
+        const bt2 = this.banTrees.find((q) => this.nightNumber - q.day < 2 && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)!;
+        const s = this.camera.worldToScreen(bt2.x, bt2.y - 70);
+        this.promptScreen = { label: 'CÂY BẦN ĐANG LỚN (còn ' + Math.max(1, bt2.day + 2 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
       } else if (!promptPoi && !this.dayCycle.isNight && this.terrain.delta && this.banTrees.length < 4 && this.village.res.TRE >= 1 && !this.fishing.castSpot(this.player, this.terrain.delta) && this.terrain.delta.depthAt(this.player.x, this.player.y) === 0 && this.terrain.delta.elevationAt(this.player.x, this.player.y) >= 0.4 && this.terrain.delta.elevationAt(this.player.x, this.player.y) < 0.55 && Math.hypot(this.player.x - this.terrain.delta.village.x, this.player.y - this.terrain.delta.village.y) < 1200 && !this.banTrees.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 200)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'TRỒNG CÂY BẦN CHẮN SÓNG (1 tre, lớn sau 2 đêm)', x: s.x, y: s.y };
