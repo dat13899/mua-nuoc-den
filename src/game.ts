@@ -10951,7 +10951,7 @@ ${this.runSummary()}`,
       }
       // Đạn bạc xua tan ma trơi (đạn thường thì bay xuyên qua, ma trơi chỉ là lửa)
       if (this.maTroi.length) {
-        const mt = this.maTroi.find((q) => q.state !== 'GONE' && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, q.x, q.y, 14));
+        const mt = this.maTroi.find((q) => q.state !== 'GONE' && !q.guide && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, q.x, q.y, 14));
         if (mt && b.isSilver) {
           b.isDead = true;
           mt.state = 'GONE';
