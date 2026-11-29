@@ -617,21 +617,6 @@ body {
   color: var(--text-muted);
 }
 
-.fps-badge {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.66rem;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 2px;
-  border: 1px solid rgba(52, 211, 153, 0.45);
-  background: rgba(6, 8, 12, 0.9);
-  color: var(--accent-bio);
-  white-space: nowrap;
-}
-.fps-badge.warn { border-color: rgba(255, 184, 0, 0.55); color: var(--accent-amber); }
-.fps-badge.crit { border-color: rgba(255, 59, 92, 0.65); color: var(--accent-red); }
-
 .score-number {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;

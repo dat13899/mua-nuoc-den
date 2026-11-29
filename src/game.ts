@@ -4819,7 +4819,10 @@ export class Game {
 
     this.fpsFrames++;
     this.fpsAccum += rawDt;
-    if (this.fpsAccum >= 0.25) {
+    // Dem so khung that trong 0,5 s gan nhat: cua so 0,25 s truoc day de mot khung
+    // giat le (bake sprite, dung lai ban do nho, don rac) chiem tron cua so roi
+    // keo so hien xuong chi con vai FPS du may van chay deu.
+    if (this.fpsAccum >= 0.5) {
       this.currentFps = Math.max(1, Math.round(this.fpsFrames / this.fpsAccum));
       this.fpsFrames = 0;
       this.fpsAccum = 0;
@@ -5358,9 +5361,12 @@ ${this.runSummary()}`,
     }
 
     this.syncAllUI();
+    // Ban do nho DOM chi dung cho map arena: map song da co ban do nho ve trong
+    // canvas (renderMiniMap, co cham dinh/rua/kho bau), con #minimapCanvas tren
+    // map song von da bi body.river-hud an nen khoi ve vao canvas dang an.
     this.minimapTick += dt;
     const minimapInterval = this.zombies.length > 40 ? 0.1 : 0.05;
-    if (this.minimapTick >= minimapInterval) {
+    if (!this.terrain.delta && this.minimapTick >= minimapInterval) {
       this.minimapTick = 0;
       this.ui.renderMinimap(this.terrain, this.player, this.zombies, this.spawner.itemDrops, this.spawner.extractionBeacon);
     }
@@ -5377,7 +5383,6 @@ ${this.runSummary()}`,
       this.meta.data.highScore,
       this.combo,
       this.bioShardsEarnedRun,
-      this.currentFps,
       this.silverAmmo
     );
   }
@@ -15434,8 +15439,16 @@ ${this.runSummary()}`,
         o.prompt(label, 'E', this.promptScreen.x, this.promptScreen.y);
       }
       if (this.terrain.delta && this.state === GameState.PLAYING) this.renderVillageHud(o);
+      else if (!this.terrain.delta && this.state === GameState.PLAYING) this.renderFpsLine(o);
     }
     this.promptScreen = null;
+  }
+
+  /** Mot cho duy nhat hien FPS tren man hinh: goc duoi phai cua canvas, kem ms
+    logic/ve. Map song ve qua renderVillageHud, map arena ve qua renderTextOverlay. */
+  private renderFpsLine(o: TextOverlay) {
+    const fps = this.currentFps;
+    o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms`, this.viewWidth - 10, this.viewHeight - Math.round(o.unit * 46), fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'right');
   }
 
   /** Materials strip (bottom left) and, in build mode, the blueprint bar */
@@ -15493,10 +15506,7 @@ ${this.runSummary()}`,
         }
       });
     }
-    {
-      const fps = this.currentFps;
-      o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms`, this.viewWidth - 10, H - Math.round(o.unit * 46), fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'right');
-    }
+    this.renderFpsLine(o);
     const ch = this.character;
     if (ch) {
       o.draw((ctx, u) => {

@@ -94,7 +94,6 @@ export class UIController {
   private bossFill: HTMLElement;
 
   private scoreValue: HTMLElement;
-  private fpsBadge: HTMLElement;
   private bestValue: HTMLElement;
   private comboBadge: HTMLElement;
 
@@ -172,7 +171,6 @@ export class UIController {
     this.bossFill = this.el('bossFill');
 
     this.scoreValue = this.el('scoreValue');
-    this.fpsBadge = this.el('fpsBadge');
     this.bestValue = this.el('bestValue');
     this.comboBadge = this.el('comboBadge');
 
@@ -358,7 +356,6 @@ export class UIController {
     highScore: number,
     combo: number,
     bioEarnedRun: number,
-    fps: number = 60,
     silverAmmo = 0
   ) {
     this.setCachedText('opBadge', this.hudOpBadge, player.operator.name);
@@ -506,15 +503,6 @@ export class UIController {
       this.setCachedText('bossHp', this.bossHpText, `${Math.ceil(activeBoss.health)} / ${activeBoss.maxHealth}`);
     } else {
       this.bossPanel.setAttribute('hidden', '');
-    }
-
-    const fpsText = `${fps} FPS · ${activeZombiesCount}`;
-    this.setCachedText('fps', this.fpsBadge, fpsText);
-    const fpsTier = fps >= 50 ? 'ok' : fps >= 30 ? 'warn' : 'crit';
-    if (this.lastHudCache['fpsTier'] !== fpsTier) {
-      this.lastHudCache['fpsTier'] = fpsTier;
-      this.fpsBadge.classList.remove('ok', 'warn', 'crit');
-      this.fpsBadge.classList.add(fpsTier);
     }
 
     this.setCachedText('score', this.scoreValue, score.toLocaleString('en-US'));
