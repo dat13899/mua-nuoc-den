@@ -874,9 +874,12 @@ function drawBanana(ctx: CanvasRenderingContext2D, seed: number, sway: number) {
  * the fisher mends a net on its frame, the lampwright pastes paper onto lanterns on a pole.
  */
 export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number, role: string, time: number, home: boolean) {
+  // Dan lang cao 52 world nhu nguoi choi (ve goc chi ~40): moi toa do ve nhan 1.3,
+  // lam tron ve luoi 2 world de giu pixel-snap
+  const sc = (v: number) => Math.round((v * 1.3) / 2) * 2;
   const r = (c: string, rx: number, ry: number, w: number, h: number) => {
     ctx.fillStyle = c;
-    ctx.fillRect(x + rx, y + ry, w, h);
+    ctx.fillRect(x + sc(rx), y + sc(ry), sc(w), sc(h));
   };
   const shirt = role === 'HEALER' ? '#7a4a8a' : role === 'LAMPWRIGHT' ? '#8a5a2a' : '#3a5a8a';
   const shirtLit = role === 'HEALER' ? '#9a6aaa' : role === 'LAMPWRIGHT' ? '#aa7a3a' : '#5a7aaa';

@@ -239,10 +239,13 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
   const y = Math.round(v.y / 2) * 2;
   const f = v.face;
   const L = v.look_;
+  // Dan lang cao 52 world nhu nguoi choi (ve goc chi ~40): moi toa do ve nhan 1.3,
+  // lam tron ve luoi 2 world de giu pixel-snap
+  const sc = (v: number) => Math.round((v * 1.3) / 2) * 2;
   // rects are given as if facing right; mirrored when facing left
   const r = (c: string, rx: number, ry: number, w: number, h: number) => {
     ctx.fillStyle = c;
-    ctx.fillRect(f > 0 ? x + rx : x - rx - w, y + ry, w, h);
+    ctx.fillRect(f > 0 ? x + sc(rx) : x - sc(rx) - sc(w), y + sc(ry), sc(w), sc(h));
   };
   const out = '#14100c';
   const t = time + v.seed;
@@ -322,10 +325,10 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
     r(L.skin, 8 + lean + g, armY - g * 2, 4, 4);
     if (Math.floor(t * 0.7 + v.seed) % 2 === 0) {
       ctx.fillStyle = '#f4efe2';
-      ctx.fillRect(x - 6, y + hy - 16, 14, 8);
-      ctx.fillRect(x - 2, y + hy - 8, 2, 2);
+      ctx.fillRect(x + sc(-6), y + sc(hy) - sc(16), sc(14), sc(8));
+      ctx.fillRect(x + sc(-2), y + sc(hy) - sc(8), sc(2), sc(2));
       ctx.fillStyle = '#3a3028';
-      for (let k = 0; k <= Math.floor(t * 2) % 3; k++) ctx.fillRect(x - 4 + k * 4, y + hy - 14, 2, 2);
+      for (let k = 0; k <= Math.floor(t * 2) % 3; k++) ctx.fillRect(x + sc(-4 + k * 4), y + sc(hy) - sc(14), sc(2), sc(2));
     }
     return;
   }
@@ -364,7 +367,11 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
 
 /** Trẻ con: a small child playing tag, about half a villager tall, with a firefly jar when lost */
 export function drawKidSprite(ctx: CanvasRenderingContext2D, x: number, y: number, step: number, lost: boolean) {
-  footShadow(ctx, x, y, 14, 0.3);
+  // Tre con cao ~36 world: nhan 1.3 nhu dan lang, van nho hon nguoi lon 52
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1.3, 1.3);
+  footShadow(ctx, 0, 0, 14, 0.3);
   const b = bake(`kid|${step}|${lost ? 1 : 0}`, 8, 15, 4, 14, (p) => {
     // legs mid-stride, a bright shirt, skin head and dark hair
     p.rect(2, 11, 1, 3 - step, '#2a2420');
@@ -376,7 +383,8 @@ export function drawKidSprite(ctx: CanvasRenderingContext2D, x: number, y: numbe
     p.fx(4, 4, 1, 1, '#141008');
     if (lost) p.fx(7, 7 + step, 1, 1, '#e8ff8a'); // firefly jar in hand
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, 0, 0);
+  ctx.restore();
 }
 
 /** Dân quân đi tuần: a militia guard in a pith helmet, rifle levelled when firing or on night watch */
@@ -388,7 +396,12 @@ export function drawMilitiaSprite(
   firing: boolean,
   hp: number,
 ) {
-  footShadow(ctx, x, y, 22, 0.3);
+  // Dan quan cao 52 world nhu nguoi lon: sprite goc cao 44 world nen nhan 52/44
+  const S = 52 / 44;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(S, S);
+  footShadow(ctx, 0, 0, 22, 0.3);
   const b = bake(`militia|${firing ? 1 : 0}`, 26, 22, 13, 21, (p) => {
     // legs, olive uniform, belt, head and pith helmet, drawn facing right
     p.rect(9, 16, 2, 5, '#14100c');
@@ -409,13 +422,14 @@ export function drawMilitiaSprite(
       for (let k = 0; k < 6; k++) p.rect(7 + k, 2 + k, 1, 1, '#3a2a1a');
     }
   });
-  blit(ctx, b, x, y, face < 0);
+  blit(ctx, b, 0, 0, face < 0);
+  ctx.restore();
   if (hp < 100) {
     const X = Math.round(x / 2) * 2;
     const Y = Math.round(y / 2) * 2;
     ctx.fillStyle = '#060606';
-    ctx.fillRect(X - 10, Y - 46, 20, 3);
+    ctx.fillRect(X - 10, Y - 58, 20, 3);
     ctx.fillStyle = '#d94a38';
-    ctx.fillRect(X - 10, Y - 46, Math.round((20 * hp) / 100 / 2) * 2, 3);
+    ctx.fillRect(X - 10, Y - 58, Math.round((20 * hp) / 100 / 2) * 2, 3);
   }
 }
