@@ -15864,7 +15864,8 @@ ${this.runSummary()}`,
     if (say) {
       let y = H - Math.round(o.unit * 70);
       const ps = this.promptScreen;
-      if (ps && ps.y > this.viewHeight * 0.55) y = ps.y - Math.round(o.unit * 30);
+      if (v.buildMode) y = H - Math.round(o.unit * 102);
+      else if (ps && ps.y > this.viewHeight * 0.55) y = ps.y - Math.round(o.unit * 30);
       o.draw((ctx, u) => {
         const fs = Math.max(15, Math.round(8 * u));
         ctx.font = `${fs}px VT323, monospace`;
@@ -16090,12 +16091,18 @@ ${this.runSummary()}`,
       o.text(String(i + 1), x + 12, by + 10, '#e8b45a', 6);
     }
     const k = v.selected;
-    o.text(`${BLUEPRINTS[k].name} (${selIdx + 1}/${n}): ${BLUEPRINTS[k].hint}`, this.viewWidth / 2, by - o.unit * 14, '#fff3d0', 7.5);
+    const afford = v.canAfford(k);
+    const bp = this.buildPoint();
+    const problem = this.placeProblem(k, bp.x, bp.y);
+    o.text(`${BLUEPRINTS[k].name} (${selIdx + 1}/${n}) · Cần ${this.costText(k)}`, this.viewWidth / 2, by - o.unit * 22, afford ? '#fff3d0' : '#f8a070', 7.5);
+    if (!afford) o.text(`Thiếu đồ: cần ${this.costText(k)}`, this.viewWidth / 2, by - o.unit * 14, '#f8a070', 7);
+    else if (problem) o.text(problem, this.viewWidth / 2, by - o.unit * 14, '#f8a070', 7);
+    else o.text(BLUEPRINTS[k].hint, this.viewWidth / 2, by - o.unit * 14, '#fff3d0', 7);
     o.text(
-      `Cần ${this.costText(k)} · Chuột trái: dựng · bấm vào ô: chọn · 1-8: 8 món đầu · lăn chuột: duyệt hết${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi`,
+      `Chuột trái: dựng · bấm vào ô: chọn · 1-8: 8 món đầu · lăn chuột: duyệt hết${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi`,
       this.viewWidth / 2,
       by - o.unit * 6,
-      v.canAfford(k) ? '#c8e0a0' : '#f8a070',
+      '#e8dcc0',
       6
     );
   }
