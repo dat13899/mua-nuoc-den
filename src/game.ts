@@ -520,6 +520,9 @@ export class Game {
   private riverNet: { x: number; y: number; nights: number; patched: boolean } | null = null;
   /** Vong 10 — dat do bat ca qua dem: dat chieu o me nuoc ton 1 tre, sang thu ca vo bep, co hom dinh luon to ban $15 */
   private fishTrap: { x: number; y: number } | null = null;
+  /** Vòng 16 — quăng chài bắt cá: đứng chỗ nước nông ban ngày, quăng chài 1 lần/ngày */
+  private castNetDay = -1;
+  private castNetFx: { x: number; y: number; t: number } | null = null;
   /** Vong 14 — bay ca thoi loi tren bai bun luc nuoc rong: dat bay tre luc trua, chieu thu 2-3 con — doi thi nuong an +20 bung, khong thi ban $8/con; de qua dem thi bay troi mat */
   private mudTraps: { x: number; y: number }[] = [];
   /** Rơm stacks left on cut paddies: cover to hide in at night, and they burn */
@@ -3498,6 +3501,25 @@ export class Game {
       this.particles.spawnFloatingText('Mật ong rừng · no bụng, +10 máu', n.x, n.y - 40, '#f0c040', 12);
       return true;
     }
+    // Vòng 16 — quăng chài bắt cá: đứng chỗ nước nông (lội tới gối) ban ngày, quăng chài 1 lần/ngày
+    if (!this.dayCycle.isNight && this.terrain.delta) {
+      const d = this.terrain.delta.depthAt(this.player.x, this.player.y);
+      if (d > 0.02 && d <= 0.12) {
+        if (this.castNetDay === this.nightNumber) {
+          this.particles.spawnFloatingText('Chài quăng rồi, mai quăng lại', this.player.x, this.player.y - 60, '#c8b890', 11);
+        } else {
+          this.castNetDay = this.nightNumber;
+          const n = 2 + Math.floor(Math.random() * 3);
+          this.pantry.CA += n;
+          const eel = Math.random() < 0.2;
+          if (eel) this.player.cash += 15;
+          this.castNetFx = { x: this.player.x, y: this.player.y, t: 0.9 };
+          this.sound.playClickSplash();
+          this.particles.spawnFloatingText(`Quăng chài chụp được ${n} cá vô bếp${eel ? ' + 1 lươn to bán $15' : ''}`, this.player.x, this.player.y - 60, '#a8d8f0', 12);
+        }
+        return true;
+      }
+    }
     // Bấm O đổi ưu tiên: lẻ thì nhường cho đồ gần (đống nguyên liệu, lờ, tổ, mộ) ở tryVillageInteract trước, nếu có đồ gần
     if (
       this.promptCycle % 2 === 1 &&
@@ -3818,6 +3840,8 @@ export class Game {
     this.goldBeachDay = -1;
     this.sunkCap = 3;
     this.pearlFed = 0;
+    this.castNetDay = -1;
+    this.castNetFx = null;
     this.dikes = new Set();
     this.dikeBroken = new Set();
     this.leakyHouses = new Set();
@@ -11685,6 +11709,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.particles.spawnFloatingText('Đống rơm bắt lửa cháy rụi', h.x, h.y - 40, '#ffb04a', 10);
       }
     }
+    if (this.castNetFx) {
+      this.castNetFx.t -= dt;
+      if (this.castNetFx.t <= 0) this.castNetFx = null;
+    }
     for (let i = this.stunFish.length - 1; i >= 0; i--) {
       const f = this.stunFish[i];
       f.t -= dt;
@@ -13866,6 +13894,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (this.stunFish.some((f) => f.loc && Math.hypot(f.x - this.player.x, f.y - this.player.y) < 44)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.rainJar && this.rainJar.fill >= 0.25 && this.locInJar < 3 ? 'NHẶT CÁ LÓC (thả vô lu nuôi, 3 ngày bán $25)' : 'NHẶT CÁ LÓC', x: s.x, y: s.y };
+      } else if (!this.dayCycle.isNight && this.terrain.delta && this.castNetDay !== this.nightNumber && this.terrain.delta.depthAt(this.player.x, this.player.y) > 0.02 && this.terrain.delta.depthAt(this.player.x, this.player.y) <= 0.12) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'QUĂNG CHÀI BẮT CÁ (1 lần/ngày)', x: s.x, y: s.y };
       } else if (promptPaddy && promptPaddy.harvested && !promptPaddy.burnt) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐỐT ĐỒNG HUN CHUỘT (1 dầu, 5 chuột — bán $5/con, nướng ăn +20 bụng)', x: s.x, y: s.y };
@@ -14976,6 +15007,20 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       for (const f of this.stunFish) {
         if (this.camera.isVisible(f.x, f.y, 20)) CS.drawStunFish(ctx, f.x, f.y + Math.sin(this.runClock * 3 + f.x) * 2, Math.floor(this.runClock * 6 + f.x), !!f.land);
       }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.castNetFx) {
+      const fx = this.castNetFx;
+      const k = 1 - fx.t / 0.9;
+      this.camera.applyTransform(ctx);
+      ctx.strokeStyle = 'rgba(220, 230, 200, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, 10 + k * 70, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, 6 + k * 46, 0, Math.PI * 2);
+      ctx.stroke();
       this.camera.restoreTransform(ctx);
     }
     if (this.roLoose.length) {
