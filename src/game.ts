@@ -497,6 +497,8 @@ export class Game {
   private patrolShoutT = 0;
   /** Frogs out on the paddy dikes after rain, to be caught */
   private frogs: { x: number; y: number; t: number }[] = [];
+  /** Vong 15 — soi ech dem mua: dem mua ech ra bo ruong, dem spawn tung con */
+  private frogSpawnT = 0;
   private wasRaining = false;
   /** Rùa Vàng: the golden turtle surfaces in the river now and then by day */
   private turtle: { x: number; y: number; t: number } | null = null;
@@ -2647,6 +2649,20 @@ export class Game {
       }
       return true;
     }
+    // Vong 15 — soi ech dem mua: dem mua bat ech, doi thi nuong an +15 bung, khong thi ban $6
+    const frn = this.dayCycle.isNight && this.weather.intensity > 0.5 ? this.frogs.find((f) => Math.hypot(f.x - this.player.x, f.y - this.player.y) < 40) : null;
+    if (frn) {
+      frn.t = 0;
+      this.sound.playPickup();
+      if (this.hunger < 60) {
+        this.eat(15);
+        this.particles.spawnFloatingText('Soi đèn bắt được con ếch, nướng vội ăn tại chỗ: +15 bụng', frn.x, frn.y - 30, '#ffb04a', 11);
+      } else {
+        this.player.cash += 6;
+        this.particles.spawnFloatingText('Soi đèn bắt được con ếch, bán $6', frn.x, frn.y - 30, '#a8d890', 11);
+      }
+      return true;
+    }
     const fr = this.frogs.find((f) => Math.hypot(f.x - this.player.x, f.y - this.player.y) < 40);
     if (fr) {
       fr.t = 0;
@@ -3556,6 +3572,7 @@ export class Game {
     this.buffaloDays = 0;
     this.miniBase = null;
     this.bigMap = false;
+    this.frogSpawnT = 0;
     this.stormDay = -1;
     this.stormSheltered = false;
     this.stormActive = false;
@@ -11212,7 +11229,7 @@ ${this.runSummary()}`,
         const pd = this.paddies[Math.floor(Math.random() * this.paddies.length)];
         this.frogs.push({ x: pd.x + Math.random() * pd.w, y: pd.y + Math.random() * pd.h, t: 90 });
       }
-      this.particles.spawnFloatingText('Mưa tạnh, ếch nhái kêu inh ỏi ngoài ruộng', this.player.x, this.player.y - 80, '#a8d890', 11);
+      this.particles.spawnFloatingText(this.dayCycle.isNight ? 'Mưa tạnh, ếch kêu râm ran ngoài ruộng — soi đèn bắt ếch đi' : 'Mưa tạnh, ếch nhái kêu inh ỏi ngoài ruộng', this.player.x, this.player.y - 80, '#a8d890', 11);
       // cá rô leo cạn: after the rain climbing perch wriggle out of the paddies across the wet ground
       if (Math.random() < 0.5) {
         for (let k = 0; k < 6; k++) {
@@ -11224,6 +11241,15 @@ ${this.runSummary()}`,
       }
     }
     this.wasRaining = raining;
+    // Vong 15 — soi ech dem mua: dem mua ech ra bo ruong, soi den bat
+    if (this.dayCycle.isNight && raining && this.paddies.length) {
+      this.frogSpawnT -= dt;
+      if (this.frogSpawnT <= 0 && this.frogs.length < 6) {
+        this.frogSpawnT = 2.5;
+        const pd = this.paddies[Math.floor(Math.random() * this.paddies.length)];
+        this.frogs.push({ x: pd.x + Math.random() * pd.w, y: pd.y + Math.random() * pd.h, t: 60 });
+      }
+    }
     for (const f of this.frogs) f.t -= dt;
     this.frogs = this.frogs.filter((f) => f.t > 0);
     if (this.turtle) {
@@ -13634,6 +13660,9 @@ ${this.runSummary()}`,
       } else if (this.riverNet && Math.hypot(this.riverNet.x - this.player.x, this.riverNet.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: `LƯỚI ĐANG GIĂNG (còn ${3 - this.riverNet.nights} đêm, sáng thu cá)`, x: s.x, y: s.y };
+      } else if (this.dayCycle.isNight && this.weather.intensity > 0.5 && this.frogs.some((f) => Math.hypot(f.x - this.player.x, f.y - this.player.y) < 40)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'SOI ẾCH (đói thì nướng ăn +15 bụng, không thì bán $6)', x: s.x, y: s.y };
       } else if (promptRace) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐẶT CƯỢC ĐUA GHE NGO $20 (đêm rằm, ghe làng thắng được $50)', x: s.x, y: s.y };
