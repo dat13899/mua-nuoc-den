@@ -10883,6 +10883,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         else dot(z.x, z.y, '#e85a4a', Math.max(1, s - 1));
       }
       const blink = Math.floor(performance.now() / 400) % 2 === 0;
+      // Vong 18 — ban do hien cham vang cho Muc dang chi do chim (ban ngay, Muc chay toi trong 900)
+      if (!this.dayCycle.isNight && this.sunkFound < 3) {
+        const spot = this.sunkSpots.find((s2) => Math.hypot(s2.x - this.dog.x, s2.y - this.dog.y) < 900);
+        if (spot) dot(spot.x, spot.y, blink ? '#ffd040' : '#fff0a0', s + 2);
+      }
       if (this.rainbowFoot) dot(this.rainbowFoot.x, this.rainbowFoot.y, blink ? '#ffe080' : '#ff80c0', s + 3);
       if (this.turtleNest) dot(this.turtleNest.x, this.turtleNest.y, '#c8a070', s + 1);
       if (this.locusts) dot(this.locusts.x, this.locusts.y, blink ? '#e8d070' : '#6a6a2a', s + 3);
