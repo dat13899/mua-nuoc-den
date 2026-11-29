@@ -4,7 +4,7 @@
 
 import { drawMarketBoatSprite } from './boat_sprites';
 
-export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR';
+export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM';
 
 export interface MarketBoat {
   x: number;
@@ -21,6 +21,8 @@ export const MARKET_GOODS: Record<MarketKind, { name: string; price: number }> =
   SAT: { name: 'Sắt vụn', price: 15 },
   CHARM: { name: 'Bùa hộ mạng', price: 50 },
   GEAR: { name: 'Đồ chế cho súng', price: 70 },
+  DAN: { name: 'Đạn đặc biệt', price: 40 },
+  HIEM: { name: 'Bó đồ hiếm', price: 60 },
 };
 
 const snap = (v: number) => Math.round(v / 2) * 2;
@@ -30,9 +32,12 @@ export function gatherMarket(
   village: { x: number; y: number },
   deepAt: (x: number, y: number) => boolean,
   W: number,
-  H: number
+  H: number,
+  rare = false
 ): MarketBoat[] {
   const kinds: MarketKind[] = ['FOOD', 'TRE', 'DAU', 'SAT', 'CHARM', 'GEAR'];
+  // Chợ phiên buổi sáng: thêm 2 ghe hàng hiếm, chỉ bán trong buổi chợ đó, hết buổi là hết
+  if (rare) kinds.push('DAN', 'HIEM');
   let best: { x: number; y: number } | null = null;
   let bestD = Infinity;
   for (let i = 0; i < 4000; i++) {
@@ -41,9 +46,9 @@ export function gatherMarket(
     const x = village.x + Math.cos(a) * r;
     const y = village.y + Math.sin(a) * r * 0.8;
     // Stay inside the playable river, clear of the border fences
-    if (x < 200 || x + 5 * 90 + 60 > W - 200 || y < 300 || y > H - 180) continue;
+    if (x < 200 || x + (kinds.length - 1) * 90 + 60 > W - 200 || y < 300 || y > H - 180) continue;
     let ok = true;
-    for (let k = 0; k < 6 && ok; k++) if (!deepAt(x + k * 90, y) || !deepAt(x + k * 90 + 40, y)) ok = false;
+    for (let k = 0; k < kinds.length && ok; k++) if (!deepAt(x + k * 90, y) || !deepAt(x + k * 90 + 40, y)) ok = false;
     if (!ok) continue;
     const d = Math.hypot(x + 225 - village.x, y - village.y);
     if (d < bestD) {

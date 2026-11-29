@@ -228,6 +228,8 @@ export class Game {
   private market: MarketBoat[] = [];
   /** Chợ phiên đêm rằm ở bến: đêm TRANG_RAM ghe chợ neo ở bến bán đồ hiếm giá gấp đôi, hết đêm là đi */
   private nightMarketNight = -1;
+  /** Chợ phiên buổi sáng: ngày (nightNumber + 1) chẵn thì chợ nổi buổi sáng có thêm 2 ghe hàng hiếm */
+  private morningFairDay = -1;
   /** Ma lai: flying heads that hunt after midnight */
   private maLai: MaLai[] = [];
   /** Will-o'-the-wisps: follow one at night to treasure, or to an ambush */
@@ -1295,8 +1297,17 @@ export class Game {
         if (safe.length) this.particles.spawnFloatingText(`Chuồng vịt có ${safe.length} trứng`, pen.x + pen.w / 2, pen.y - 20, '#f0e8d8', 12);
       }
       if (this.nightMarketNight === this.nightNumber && this.market.length) this.ui.showEventBanner('🌕 Ghe chợ phiên rằm rời bến khi trời hửng sáng. Hẹn trăng rằm sau.', 4000);
-      this.market = gatherMarket(delta.village, (x, y) => delta.depthAt(x, y) > 0.08, delta.worldW, delta.worldH);
-      if (this.market.length) this.ui.showEventBanner('⛵ Tờ mờ sáng, ghe xuồng tụ về khúc sông gần làng: chợ nổi họp rồi! Coi cây bẹo mà mua.', 5000);
+      // Chợ phiên buổi sáng: cứ ngày chẵn (ngày 2, 4, 6...) chợ nổi có thêm 2 ghe hàng hiếm, hết buổi sáng là hết
+      const fairDay = (this.nightNumber + 1) % 2 === 0;
+      this.morningFairDay = fairDay ? this.nightNumber + 1 : -1;
+      this.market = gatherMarket(delta.village, (x, y) => delta.depthAt(x, y) > 0.08, delta.worldW, delta.worldH, fairDay);
+      if (this.market.length)
+        this.ui.showEventBanner(
+          fairDay
+            ? '☀️ Hôm nay là phiên chợ sáng! Có thêm ghe bán đạn đặc biệt và bó đồ hiếm — chỉ bán trong buổi sáng, hết buổi là ghe đi.'
+            : '⛵ Tờ mờ sáng, ghe xuồng tụ về khúc sông gần làng: chợ nổi họp rồi! Coi cây bẹo mà mua.',
+          5000
+        );
       this.dog.petToday = false;
       this.dog.fedToday = false;
       this.dawnRebuild();
@@ -2123,6 +2134,7 @@ export class Game {
     this.dikes = new Set();
     this.dikeBroken = new Set();
     this.nightMarketNight = -1;
+    this.morningFairDay = -1;
     this.ferryTrip = null;
     this.ferryTripDay = -1;
     this.forgeMadeDay = -1;
@@ -4600,6 +4612,12 @@ ${this.runSummary()}`,
       else if (mb.kind === 'DAU') this.village.res.DAU += 2;
       else if (mb.kind === 'SAT') this.village.res.SAT += 2;
       else if (mb.kind === 'CHARM') this.giveCharm('Mua ở chợ nổi');
+      else if (mb.kind === 'DAN') for (const w of p.weapons) w.addReserveAmmo(w.config.magazineSize);
+      else if (mb.kind === 'HIEM') {
+        this.village.res.SAT += 2;
+        this.village.res.DAU += 2;
+        this.village.res.TRE += 1;
+      }
       this.particles.spawnFloatingText(`Mua ${good.name.toLowerCase()}: -$${price}`, mb.x, mb.y - 80, '#e8d07a', 12);
       this.bumpRequest('MARKET');
       return true;
@@ -11356,7 +11374,7 @@ ${this.runSummary()}`,
         const g2 = MARKET_GOODS[promptMarket.kind];
         const s = this.camera.worldToScreen(promptMarket.x + 25, promptMarket.y - 96);
         const p2 = this.nightMarketNight === this.nightNumber ? g2.price * 2 : g2.price;
-        this.promptScreen = { label: `MUA ${g2.name.toUpperCase()} $${p2}${this.nightMarketNight === this.nightNumber ? ' (PHIÊN RẰM)' : ''}`, x: s.x, y: s.y };
+        this.promptScreen = { label: `MUA ${g2.name.toUpperCase()} $${p2}${this.nightMarketNight === this.nightNumber ? ' (PHIÊN RẰM)' : this.morningFairDay === this.nightNumber + 1 && (promptMarket.kind === 'DAN' || promptMarket.kind === 'HIEM') ? ' (PHIÊN SÁNG)' : ''}`, x: s.x, y: s.y };
       } else if (promptSluice) {
         const s = this.camera.worldToScreen(promptSluice.x, promptSluice.y - 84);
         this.promptScreen = { label: promptSluice.open ? 'ĐÓNG CỐNG' : 'MỞ CỐNG (xả nước vô)', x: s.x, y: s.y };
