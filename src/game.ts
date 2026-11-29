@@ -16733,7 +16733,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: 'VỚT LỤC BÌNH Ủ PHÂN (bón ruộng, gặt gấp đôi)', x: s.x, y: s.y };
       } else if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.28 && this.dayCycle.time01 < 0.52 && this.terrain.delta && this.eelTubes.length < 2 && this.terrain.delta.depthAt(this.player.x, this.player.y) > 0.05 && this.terrain.delta.depthAt(this.player.x, this.player.y) <= 0.25) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'ĐẶT ỐNG TRE BẮT LƯƠN (1 tre — sáng thu lươn bán $12/con)', x: s.x, y: s.y };
+        this.promptScreen = { label: 'ĐẶT ỐNG TRE BẮT LƯƠN (đã đặt ' + this.eelTubes.length + '/2 ống, 1 tre — sáng thu lươn bán $12/con)', x: s.x, y: s.y };
       } else if (!this.dayCycle.isNight && this.terrain.delta && this.castNetDay !== this.nightNumber && this.terrain.delta.depthAt(this.player.x, this.player.y) > 0.02 && this.terrain.delta.depthAt(this.player.x, this.player.y) <= 0.12) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'QUĂNG CHÀI BẮT CÁ (1 lần/ngày)', x: s.x, y: s.y };
