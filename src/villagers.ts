@@ -7,7 +7,7 @@
 import { bake, blit, footShadow } from './sprite_kit';
 
 export type Job = 'FARM' | 'FISH' | 'SQUARE';
-type Act = 'WALK' | 'WORK' | 'IDLE' | 'TALK' | 'WAVE';
+type Act = 'WALK' | 'WORK' | 'IDLE' | 'TALK' | 'WAVE' | 'FLEE';
 
 export interface Villager {
   x: number;
@@ -141,7 +141,8 @@ export function updateVillagers(
   t01: number,
   px: number,
   py: number,
-  say: (v: Villager, text: string) => void
+  say: (v: Villager, text: string) => void,
+  danger?: (x: number, y: number) => boolean
 ) {
   const working = t01 > 0.08 && t01 < 0.46;
   for (const v of people) {
@@ -163,8 +164,10 @@ export function updateVillagers(
     }
     let tx: number;
     let ty: number;
+    // Chieu toi ve nha ma co Nguoi Chim gan ben: co gio chay thang ve cua, nhanh gap doi
+    const fleeing = !working && danger !== undefined && danger(v.x, v.y);
     if (!working) {
-      v.act = 'WALK';
+      v.act = fleeing ? 'FLEE' : 'WALK';
       tx = door.x;
       ty = door.y;
     } else if (v.act === 'WALK') {
@@ -181,11 +184,11 @@ export function updateVillagers(
     v.moving = false;
     if (d > 4 && v.act !== 'TALK' && v.act !== 'WAVE') {
       // slow down near the target, and a little weave so nobody walks on rails
-      const sp = Math.min(d, v.speed * dt * (v.look_.old ? 0.8 : 1));
+      const sp = Math.min(d, v.speed * dt * (v.look_.old ? 0.8 : 1) * (v.act === 'FLEE' ? 1.8 : 1));
       const weave = Math.sin(v.walkT * 0.7 + v.seed) * 0.25;
       v.x += (dx / d) * sp - (dy / d) * sp * weave;
       v.y += (dy / d) * sp + (dx / d) * sp * weave;
-      v.walkT += dt * v.speed * 0.16;
+      v.walkT += dt * v.speed * (v.act === 'FLEE' ? 0.3 : 0.16);
       v.moving = true;
       if (Math.abs(dx) > 2) v.face = dx > 0 ? 1 : -1;
     } else if (!working) {
@@ -233,21 +236,13 @@ export function updateVillagers(
   }
 }
 
-/** A villager with their own look, walking, working at their trade, chatting or waving */
+/** A villager with their own look, walking, working at their trade, chatting or waving.
+ *  Baked qua sprite_kit theo (look, nghe, dang, frame) nhu trau/cho: 1 blit thay ~40 fillRect live.
+ *  Cao 52 world nhu nguoi choi: toa do ve goc 40 nhan 1.3 roi ve luoi pixel 2 world (x0.65 trong Pix). */
 export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: number) {
   const x = Math.round(v.x / 2) * 2;
   const y = Math.round(v.y / 2) * 2;
-  const f = v.face;
   const L = v.look_;
-  // Dan lang cao 52 world nhu nguoi choi (ve goc chi ~40): moi toa do ve nhan 1.3,
-  // lam tron ve luoi 2 world de giu pixel-snap
-  const sc = (v: number) => Math.round((v * 1.3) / 2) * 2;
-  // rects are given as if facing right; mirrored when facing left
-  const r = (c: string, rx: number, ry: number, w: number, h: number) => {
-    ctx.fillStyle = c;
-    ctx.fillRect(f > 0 ? x + sc(rx) : x - sc(rx) - sc(w), y + sc(ry), sc(w), sc(h));
-  };
-  const out = '#14100c';
   const t = time + v.seed;
   const step = v.moving ? Math.floor(v.walkT) % 4 : 0;
   const bob = v.moving && step % 2 === 1 ? -2 : 0;
@@ -255,112 +250,143 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
   const bend = working && v.job === 'FARM' ? (Math.floor(t * 0.8) % 3 === 0 ? 0 : 6) : 0;
   const stoop = L.old ? 2 : 0;
   const top = -L.tall + bob + bend;
-  r('rgba(20, 14, 8, 0.4)', -10, -2, 20, 4);
-  // Legs: four-frame stride while walking, planted otherwise
-  const legA = step === 1 ? -3 : step === 3 ? 3 : 0;
-  r(out, -6 + Math.min(0, legA), -12, 12 + Math.abs(legA), 12);
-  r(L.pants, -4 + legA, -12, 4, 10);
-  r(L.pants, 2 - legA, -12, 4, 10);
-  r('#3a2a1a', -4 + legA, -2, 4, 2);
-  r('#3a2a1a', 2 - legA, -2, 4, 2);
-  // Body (áo bà ba) leaning forward a little when bent over or old
-  const lean = bend ? 4 : stoop;
-  r(out, -8 + lean, -26 + top, 16, 16 - bend / 2);
-  r(L.shirt, -6 + lean, -24 + top, 12, 14 - bend / 2);
-  r(L.shirtLit, -6 + lean, -24 + top, 4, 14 - bend / 2);
-  r('#1a1010', 2 + lean, -22 + top, 2, 8);
-  // Head
-  const hx = lean + (bend ? 2 : 0);
-  const hy = -34 + top;
-  r(out, -6 + hx, hy, 12, 10);
-  r(L.skin, -4 + hx, hy + 2, 8, 8);
-  // hair: a bun for the women, short for the men
-  r(L.hair, -4 + hx, hy + 2, 8, 2);
-  r(L.hair, -4 + hx, hy + 2, 2, 4);
-  if (L.woman) r(L.hair, -8 + hx, hy + 2, 4, 4);
-  // eyes look where the head is turned, and blink
-  const blink = v.blinkT < 0;
-  if (!blink) {
-    r('#1a1008', 2 + hx + (v.look === -1 ? -2 : 0), hy + 5, 2, 2);
-    if (v.look === 1) r('#1a1008', -2 + hx, hy + 5, 2, 2);
-  }
-  if (L.old) r('#a8a49c', 0 + hx, hy + 8, 4, 2);
-  // Headwear
-  if (L.hat === 'NON') {
-    r('#a88a52', -12 + hx, hy + 1, 24, 2);
-    r('#c9b27a', -10 + hx, hy - 1, 20, 2);
-    r('#e8d6a0', -6 + hx, hy - 3, 12, 2);
-    r('#e8d6a0', -2 + hx, hy - 5, 4, 2);
-  } else if (L.hat === 'KHAN_RAN') {
-    r('#2a2622', -6 + hx, hy - 1, 12, 4);
-    r('#e8e0d0', -4 + hx, hy - 1, 2, 2);
-    r('#e8e0d0', 2 + hx, hy + 1, 2, 2);
-    r('#2a2622', -8 + hx, hy + 1, 2, 4);
-  } else if (L.hat === 'KHAN_VAN') {
-    r('#3a2a3a', -6 + hx, hy - 1, 12, 4);
-    r('#5a4a5a', -6 + hx, hy - 1, 12, 2);
-  }
-  // Arms and what is in the hands
-  const armY = -24 + top;
-  if (v.moving) {
-    const sw = step === 1 ? 2 : step === 3 ? -2 : 0;
-    r(L.shirt, 4 + lean + sw, armY + 2, 4, 10);
-    r(L.skin, 4 + lean + sw, armY + 12, 4, 2);
-    if (v.job === 'FISH') {
-      // carrying the rod over the shoulder
-      for (let k = 0; k < 14; k++) r('#8a6a34', -2 - k * 2 + lean, armY - 2 - k, 2, 2);
+  const flee = v.act === 'FLEE';
+  const lean = flee ? 6 : bend ? 4 : stoop;
+  // Cac gia tri dong da luong tu hoa truoc: key bake va hinh ve phai dung chung mot so
+  const waveUp = Math.floor(t * 6) % 2;
+  const talkG = Math.floor(t * 3) % 3;
+  const talkDots = Math.floor(t * 2) % 3;
+  const bubbleOn = Math.floor(t * 0.7 + v.seed) % 2 === 0;
+  const tipQ = Math.sin(t * 2) > 0.85 ? 1 : 0;
+  const sweepQ = Math.round(Math.sin(t * 4) * 1.5);
+  const blink = v.blinkT < 0 ? 1 : 0;
+  let pose: string;
+  if (flee) pose = 'flee|' + step;
+  else if (v.moving) pose = 'walk|' + step;
+  else if (v.act === 'WAVE') pose = 'wave|' + waveUp;
+  else if (v.act === 'TALK') pose = 'talk|' + talkG + '|' + talkDots + '|' + (bubbleOn ? 1 : 0);
+  else if (working && v.job === 'FARM') pose = 'workF|' + (bend ? 1 : 0);
+  else if (working && v.job === 'FISH') pose = 'workFi|' + tipQ;
+  else if (working && v.job === 'SQUARE') pose = 'workS|' + sweepQ;
+  else pose = 'idle';
+  const lk = SKINS.indexOf(L.skin) + '' + SHIRTS.findIndex((s) => s[0] === L.shirt) + (L.pants === '#2a2420' ? 0 : 1) + L.hat + (L.woman ? 1 : 0) + (L.old ? 1 : 0) + L.tall;
+  footShadow(ctx, x, y, 20);
+  const b = bake('person|' + lk + '|' + v.job + '|' + pose + '|' + blink + '|' + v.look, 52, 36, 20, 34, (p) => {
+    // Goc toa do Pix: chan o (20, 34), 1 px = 2 world; toa do goc 40 x1.3 -> x0.65
+    const OX = 20;
+    const OY = 34;
+    const R = (c: string, rx: number, ry: number, w: number, h: number) => {
+      p.rect(OX + Math.round(rx * 0.65), OY + Math.round(ry * 0.65), Math.max(1, Math.round(w * 0.65)), Math.max(1, Math.round(h * 0.65)), c);
+    };
+    const out = '#14100c';
+    // Legs: four-frame stride while walking, planted otherwise; flee thi buoc dai hon
+    const legA = flee ? (step === 1 ? -4 : step === 3 ? 4 : 0) : step === 1 ? -3 : step === 3 ? 3 : 0;
+    R(out, -6 + Math.min(0, legA), -12, 12 + Math.abs(legA), 12);
+    R(L.pants, -4 + legA, -12, 4, 10);
+    R(L.pants, 2 - legA, -12, 4, 10);
+    R('#3a2a1a', -4 + legA, -2, 4, 2);
+    R('#3a2a1a', 2 - legA, -2, 4, 2);
+    // Body (ao ba ba) leaning forward a little when bent over, old, or fleeing
+    R(out, -8 + lean, -26 + top, 16, 16 - bend / 2);
+    R(L.shirt, -6 + lean, -24 + top, 12, 14 - bend / 2);
+    R(L.shirtLit, -6 + lean, -24 + top, 4, 14 - bend / 2);
+    R('#1a1010', 2 + lean, -22 + top, 2, 8);
+    // Head
+    const hx = lean + (bend ? 2 : 0);
+    const hy = -34 + top;
+    R(out, -6 + hx, hy, 12, 10);
+    R(L.skin, -4 + hx, hy + 2, 8, 8);
+    // hair: a bun for the women, short for the men
+    R(L.hair, -4 + hx, hy + 2, 8, 2);
+    R(L.hair, -4 + hx, hy + 2, 2, 4);
+    if (L.woman) R(L.hair, -8 + hx, hy + 2, 4, 4);
+    // eyes look where the head is turned, and blink
+    if (!blink) {
+      R('#1a1008', 2 + hx + (v.look === -1 ? -2 : 0), hy + 5, 2, 2);
+      if (v.look === 1) R('#1a1008', -2 + hx, hy + 5, 2, 2);
     }
-    return;
-  }
-  if (v.act === 'WAVE') {
-    const up = Math.floor(t * 6) % 2;
-    r(L.shirt, 6 + lean, armY - 10 + up * 2, 4, 12);
-    r(L.skin, 6 + lean + up * 2, armY - 14 + up * 2, 4, 4);
-    return;
-  }
-  if (v.act === 'TALK') {
-    // hands moving as they talk, and a little bubble of dots
-    const g = Math.floor(t * 3) % 3;
-    r(L.shirt, 6 + lean, armY + 2 - g * 2, 4, 8);
-    r(L.skin, 8 + lean + g, armY - g * 2, 4, 4);
-    if (Math.floor(t * 0.7 + v.seed) % 2 === 0) {
-      ctx.fillStyle = '#f4efe2';
-      ctx.fillRect(x + sc(-6), y + sc(hy) - sc(16), sc(14), sc(8));
-      ctx.fillRect(x + sc(-2), y + sc(hy) - sc(8), sc(2), sc(2));
-      ctx.fillStyle = '#3a3028';
-      for (let k = 0; k <= Math.floor(t * 2) % 3; k++) ctx.fillRect(x + sc(-4 + k * 4), y + sc(hy) - sc(14), sc(2), sc(2));
+    if (L.old) R('#a8a49c', 0 + hx, hy + 8, 4, 2);
+    // Headwear
+    if (L.hat === 'NON') {
+      R('#a88a52', -12 + hx, hy + 1, 24, 2);
+      R('#c9b27a', -10 + hx, hy - 1, 20, 2);
+      R('#e8d6a0', -6 + hx, hy - 3, 12, 2);
+      R('#e8d6a0', -2 + hx, hy - 5, 4, 2);
+    } else if (L.hat === 'KHAN_RAN') {
+      R('#2a2622', -6 + hx, hy - 1, 12, 4);
+      R('#e8e0d0', -4 + hx, hy - 1, 2, 2);
+      R('#e8e0d0', 2 + hx, hy + 1, 2, 2);
+      R('#2a2622', -8 + hx, hy + 1, 2, 4);
+    } else if (L.hat === 'KHAN_VAN') {
+      R('#3a2a3a', -6 + hx, hy - 1, 12, 4);
+      R('#5a4a5a', -6 + hx, hy - 1, 12, 2);
     }
-    return;
-  }
-  if (working && v.job === 'FARM') {
-    // planting rice: hand down to the water, seedlings in the other hand
-    r(L.shirt, 4 + lean, armY + 4, 4, 10);
-    r(L.skin, 6 + lean, armY + 14 + (bend ? 0 : -6), 4, 2);
-    r('#6aa040', 8 + lean, armY + 10 + (bend ? 2 : -6), 2, 6);
-    r('#8ac050', 10 + lean, armY + 8 + (bend ? 2 : -6), 2, 4);
-    return;
-  }
-  if (working && v.job === 'FISH') {
-    // holding a rod out over the water, the line twitching
-    r(L.shirt, 4 + lean, armY + 2, 6, 4);
-    r(L.skin, 10 + lean, armY + 2, 2, 2);
-    const tip = Math.sin(t * 2) > 0.85 ? 2 : 0;
-    for (let k = 0; k < 16; k++) r('#8a6a34', 12 + k * 2 + lean, armY - k + tip * (k / 16), 2, 2);
-    for (let k = 0; k < 10; k++) r('rgba(230, 230, 220, 0.7)', 44 + lean, armY - 16 + tip + k * 3, 1, 2);
-    r('#e04030', 44 + lean, armY + 14 + tip, 2, 2);
-    return;
-  }
-  if (working && v.job === 'SQUARE') {
-    // sweeping the square with a chổi
-    const s = Math.round(Math.sin(t * 4) * 3);
-    r(L.shirt, 4 + lean, armY + 2, 4, 8);
-    for (let k = 0; k < 10; k++) r('#8a6a34', 6 + lean + Math.round((s * k) / 10), armY + 6 + k * 2, 2, 2);
-    r('#c8a050', 2 + lean + s, armY + 26, 10, 4);
-    return;
-  }
-  // idle: arms at the sides, now and then hands behind the back
-  r(L.shirt, 4 + lean, armY + 2, 4, 10);
-  r(L.skin, 4 + lean, armY + 12, 4, 2);
+    // Arms and what is in the hands
+    const armY = -24 + top;
+    if (flee) {
+      // Cui nguoi, hai tay om dau ma chay
+      R(L.shirt, -8 + lean, -30 + top, 4, 10);
+      R(L.shirt, 6 + lean, -30 + top, 4, 10);
+      R(L.skin, -8 + lean, -34 + top, 4, 4);
+      R(L.skin, 6 + lean, -34 + top, 4, 4);
+      return;
+    }
+    if (v.moving) {
+      const sw = step === 1 ? 2 : step === 3 ? -2 : 0;
+      R(L.shirt, 4 + lean + sw, armY + 2, 4, 10);
+      R(L.skin, 4 + lean + sw, armY + 12, 4, 2);
+      if (v.job === 'FISH') {
+        // carrying the rod over the shoulder
+        for (let k = 0; k < 14; k++) R('#8a6a34', -2 - k * 2 + lean, armY - 2 - k, 2, 2);
+      }
+      return;
+    }
+    if (v.act === 'WAVE') {
+      R(L.shirt, 6 + lean, armY - 10 + waveUp * 2, 4, 12);
+      R(L.skin, 6 + lean + waveUp * 2, armY - 14 + waveUp * 2, 4, 4);
+      return;
+    }
+    if (v.act === 'TALK') {
+      // hands moving as they talk, and a little bubble of dots
+      R(L.shirt, 6 + lean, armY + 2 - talkG * 2, 4, 8);
+      R(L.skin, 8 + lean + talkG, armY - talkG * 2, 4, 4);
+      if (bubbleOn) {
+        R('#f4efe2', -6, hy - 16, 14, 8);
+        R('#f4efe2', -2, hy - 8, 2, 2);
+        for (let k = 0; k <= talkDots; k++) R('#3a3028', -4 + k * 4, hy - 14, 2, 2);
+      }
+      return;
+    }
+    if (working && v.job === 'FARM') {
+      // planting rice: hand down to the water, seedlings in the other hand
+      R(L.shirt, 4 + lean, armY + 4, 4, 10);
+      R(L.skin, 6 + lean, armY + 14 + (bend ? 0 : -6), 4, 2);
+      R('#6aa040', 8 + lean, armY + 10 + (bend ? 2 : -6), 2, 6);
+      R('#8ac050', 10 + lean, armY + 8 + (bend ? 2 : -6), 2, 4);
+      return;
+    }
+    if (working && v.job === 'FISH') {
+      // holding a rod out over the water, the line twitching
+      R(L.shirt, 4 + lean, armY + 2, 6, 4);
+      R(L.skin, 10 + lean, armY + 2, 2, 2);
+      const tip = tipQ ? 2 : 0;
+      for (let k = 0; k < 16; k++) R('#8a6a34', 12 + k * 2 + lean, armY - k + tip * (k / 16), 2, 2);
+      for (let k = 0; k < 10; k++) R('#e6e6dc', 44 + lean, armY - 16 + tip + k * 3, 1, 2);
+      R('#e04030', 44 + lean, armY + 14 + tip, 2, 2);
+      return;
+    }
+    if (working && v.job === 'SQUARE') {
+      // sweeping the square with a choi
+      R(L.shirt, 4 + lean, armY + 2, 4, 8);
+      for (let k = 0; k < 10; k++) R('#8a6a34', 6 + lean + Math.round((sweepQ * k) / 10), armY + 6 + k * 2, 2, 2);
+      R('#c8a050', 2 + lean + sweepQ, armY + 26, 10, 4);
+      return;
+    }
+    // idle: arms at the sides, now and then hands behind the back
+    R(L.shirt, 4 + lean, armY + 2, 4, 10);
+    R(L.skin, 4 + lean, armY + 12, 4, 2);
+  });
+  blit(ctx, b, x, y, v.face < 0);
 }
 
 // ------------------------------------------------------------------ kids and the militia (art pass 11)

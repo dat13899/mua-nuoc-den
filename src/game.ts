@@ -8013,7 +8013,7 @@ ${this.runSummary()}`,
   /** Villagers go about their day; at night the drowned batter the doors of houses with people inside */
   private updatePeople(dt: number) {
     if (!this.people.length) return;
-    updateVillagers(this.people, this.doors, dt, this.dayCycle.time01, this.player.x, this.player.y, (v, text) => this.particles.spawnFloatingText(text, v.x, v.y - 60, '#f4ead0', 11));
+    updateVillagers(this.people, this.doors, dt, this.dayCycle.time01, this.player.x, this.player.y, (v, text) => this.particles.spawnFloatingText(text, v.x, v.y - 60, '#f4ead0', 11), (x, y) => this.zombieGrid.queryInto(x, y, 130, this.scratchTrap).some((z) => !z.isDead && z.emergeTimer <= 0));
     if (!this.dayCycle.isNight) return;
     this.doors.forEach((door, i) => {
       const inside = this.people.filter((v) => v.house === i && v.state === 'HOME');
