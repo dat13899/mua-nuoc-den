@@ -551,6 +551,9 @@ export class Game {
   /** Vòng 28 — bụi sả: mỗi sáng ra 2 tép, hái mang tối đa 6; 1 cá + 1 sả kho sả ớt ở bếp */
   private lemongrass: { x: number; y: number; stalks: number } | null = null;
   private lemongrassStalks: number = 0;
+  /** Vòng 30 — bụi tre: mưa tạnh ban ngày thì nhú 2 búp măng, hái mang tối đa 4; 1 cá + 2 măng nấu canh măng chua ở bếp */
+  private bambooGrove: { x: number; y: number; shoots: number } | null = null;
+  private bambooShoots: number = 0;
   /** Vòng 29 — hái rau càng cua nấu gỏi: bụi rau càng cua mỗi sáng ra 2 nắm (mang tối đa 6); 2 càng cua + 1 trứng nấu gỏi rau càng cua ở bếp */
   private crabHerb: { x: number; y: number; leaves: number } | null = null;
   private crabHerbLeaves: number = 0;
@@ -1965,6 +1968,7 @@ export class Game {
     }
     if (crossed(0.95)) this.lurkers = [];
     if (crossed(0.95)) this.mushrooms = [];
+    if (crossed(0.95) && this.bambooGrove) this.bambooGrove.shoots = 0;
     if (crossed(0.95) && this.sharp) {
       this.sharp = false;
       this.particles.spawnFloatingText('Lưỡi dao cùn lại sau một đêm chém', this.player.x, this.player.y - 70, '#c8b890', 11);
@@ -3230,6 +3234,19 @@ export class Game {
         this.ramieLeaves += 2;
         this.sound.playPickup();
         this.particles.spawnFloatingText('Hái 2 lá gai to bản (đang có ' + this.ramieLeaves + '/6 lá — 2 lá + 1 gạo gói bánh ít lá gai)', rmi.x, rmi.y - 50, '#5a9a4a', 11);
+      }
+      return true;
+    }
+    // Vong 30 — hai mang tre sau mua: mua tanh thi nhu 2 bup (mang toi da 4), 1 ca + 2 mang nau canh mang chua o bep
+    const bgr = this.bambooGrove;
+    if (bgr && !this.dayCycle.isNight && Math.hypot(bgr.x - this.player.x, bgr.y - this.player.y) < 60) {
+      if (bgr.shoots <= 0) this.particles.spawnFloatingText('Bụi tre im lìm — mưa tạnh măng mới nhú, trời nắng thì không có măng', bgr.x, bgr.y - 50, '#c8b890', 11);
+      else if (this.bambooShoots >= 4) this.particles.spawnFloatingText('Măng đầy giỏ (4) — đem nấu canh măng chua ở bếp đi', bgr.x, bgr.y - 50, '#c8b890', 11);
+      else {
+        bgr.shoots = 0;
+        this.bambooShoots = Math.min(4, this.bambooShoots + 2);
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Đào 2 búp măng tre non mập (đang có ' + this.bambooShoots + '/4 măng — 1 cá + 2 măng nấu canh măng chua)', bgr.x, bgr.y - 50, '#c8d878', 11);
       }
       return true;
     }
@@ -5771,6 +5788,8 @@ export class Game {
     this.ramieLeaves = 0;
     this.lemongrass = null;
     this.lemongrassStalks = 0;
+    this.bambooGrove = null;
+    this.bambooShoots = 0;
     this.crabHerb = null;
     this.crabHerbLeaves = 0;
     this.starApple = null;
@@ -6586,6 +6605,16 @@ export class Game {
         this.lemongrass = { x: gx, y: gy, stalks: 2 };
       }
       taken.push(this.lemongrass);
+      for (let k = 0; k < 300 && !this.bambooGrove; k++) {
+        const a = k * 2.4 + 0.6;
+        const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
+        const gy = delta.village.y + Math.sin(a) * (125 + k * 1.8);
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.inHouse(gx, gy + 120, 60) || delta.onPath(gx, gy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 100)) continue;
+        this.bambooGrove = { x: gx, y: gy, shoots: 0 };
+      }
+      taken.push(this.bambooGrove);
       for (let k = 0; k < 300 && !this.crabHerb; k++) {
         const a = k * 2.7 + 0.9;
         const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
@@ -10781,7 +10810,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** The best dish the pantry can make, or null */
-  private bestDish(): { name: string; use: Partial<Record<'CA' | 'GAO' | 'TRUNG' | 'RAU' | 'DUA' | 'SEN' | 'LEN' | 'TOM' | 'LA' | 'SD' | 'MIA' | 'DU' | 'OT' | 'KHE' | 'RD' | 'GAI' | 'COC' | 'SA' | 'GAC' | 'BAU' | 'ME' | 'CC' | 'NGH', number>>; belly: number; hp: number; cool: number; calm: number } | null {
+  private bestDish(): { name: string; use: Partial<Record<'CA' | 'GAO' | 'TRUNG' | 'RAU' | 'DUA' | 'SEN' | 'LEN' | 'TOM' | 'LA' | 'SD' | 'MIA' | 'DU' | 'OT' | 'KHE' | 'RD' | 'GAI' | 'COC' | 'SA' | 'GAC' | 'BAU' | 'ME' | 'CC' | 'NGH' | 'MANG', number>>; belly: number; hp: number; cool: number; calm: number } | null {
     const k = this.pantry;
     const dua = this.village.res.DUA;
     if (this.lotusPods >= 1 && dua >= 1) return { name: 'Chè hạt sen nước cốt dừa', use: { SEN: 1, DUA: 1 }, belly: 40, hp: 30, cool: 20, calm: 20 };
@@ -10791,6 +10820,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (k.CA >= 1 && this.bitterLeaves >= 2) return { name: 'Lẩu cá kèo rau đắng', use: { CA: 1, RD: 2 }, belly: 60, hp: 20, cool: 0, calm: 10 };
     if (k.CA >= 1 && this.chiliPods >= 1) return { name: 'Cá kho ớt hiểm', use: { CA: 1, OT: 1 }, belly: 55, hp: 20, cool: 0, calm: 5 };
     if (k.CA >= 1 && this.lemongrassStalks >= 1) return { name: 'Cá kho sả ớt', use: { CA: 1, SA: 1 }, belly: 55, hp: 20, cool: 0, calm: 5 };
+    if (k.CA >= 1 && this.bambooShoots >= 2) return { name: 'Canh măng chua', use: { CA: 1, MANG: 2 }, belly: 55, hp: 15, cool: 0, calm: 10 };
     if (k.CA >= 1 && this.turmericRoots >= 1) return { name: 'Cá kho nghệ', use: { CA: 1, NGH: 1 }, belly: 55, hp: 20, cool: 0, calm: 5 };
     if (this.crabHerbLeaves >= 2 && k.TRUNG >= 1) return { name: 'Gỏi rau càng cua', use: { CC: 2, TRUNG: 1 }, belly: 50, hp: 15, cool: 0, calm: 5 };
     if (k.CA >= 1 && this.bauPods >= 1) return { name: 'Canh bầu nấu cá', use: { CA: 1, BAU: 1 }, belly: 55, hp: 15, cool: 0, calm: 5 };
@@ -10828,6 +10858,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (k.CA >= 1 && this.bitterLeaves >= 2) names.push('Lẩu cá kèo rau đắng');
     if (k.CA >= 1 && this.chiliPods >= 1) names.push('Cá kho ớt hiểm');
     if (k.CA >= 1 && this.lemongrassStalks >= 1) names.push('Cá kho sả ớt');
+    if (k.CA >= 1 && this.bambooShoots >= 2) names.push('Canh măng chua');
     if (k.CA >= 1 && this.turmericRoots >= 1) names.push('Cá kho nghệ');
     if (this.crabHerbLeaves >= 2 && k.TRUNG >= 1) names.push('Gỏi rau càng cua');
     if (k.CA >= 1 && this.bauPods >= 1) names.push('Canh bầu nấu cá');
@@ -10857,7 +10888,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private dishCount(dish: { use: Partial<Record<string, number>> }): number {
     let n = Infinity;
     for (const [key, need] of Object.entries(dish.use)) {
-      const have = key === 'DUA' ? this.village.res.DUA : key === 'SEN' ? this.lotusPods : key === 'LEN' ? this.ocLen : key === 'TOM' ? this.tomCang : key === 'LA' ? this.bananaLeaves : key === 'SD' ? this.soDua : key === 'MIA' ? this.mia : key === 'DU' ? this.pandanLeaves : key === 'OT' ? this.chiliPods : key === 'KHE' ? this.starfruitPods : key === 'RD' ? this.bitterLeaves : key === 'GAI' ? this.ramieLeaves : key === 'COC' ? this.hogPlumPods : key === 'ME' ? this.tamarindPods : key === 'SA' ? this.lemongrassStalks : key === 'CC' ? this.crabHerbLeaves : key === 'NGH' ? this.turmericRoots : key === 'GAC' ? this.gacPods : key === 'BAU' ? this.bauPods : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 'RAU'];
+      const have = key === 'DUA' ? this.village.res.DUA : key === 'SEN' ? this.lotusPods : key === 'LEN' ? this.ocLen : key === 'TOM' ? this.tomCang : key === 'LA' ? this.bananaLeaves : key === 'SD' ? this.soDua : key === 'MIA' ? this.mia : key === 'DU' ? this.pandanLeaves : key === 'OT' ? this.chiliPods : key === 'KHE' ? this.starfruitPods : key === 'RD' ? this.bitterLeaves : key === 'GAI' ? this.ramieLeaves : key === 'COC' ? this.hogPlumPods : key === 'ME' ? this.tamarindPods : key === 'SA' ? this.lemongrassStalks : key === 'CC' ? this.crabHerbLeaves : key === 'NGH' ? this.turmericRoots : key === 'GAC' ? this.gacPods : key === 'BAU' ? this.bauPods : key === 'MANG' ? this.bambooShoots : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 'RAU'];
       n = Math.min(n, Math.floor(have / (need ?? 1)));
     }
     return n === Infinity ? 0 : n;
@@ -10866,8 +10897,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   /** Vòng 16 — món gần đủ nguyên liệu nhất khi bếp trống: tên + món thiếu, để prompt chỉ đường */
   private closestDish(): { name: string; missing: string } | null {
     const k = this.pantry;
-    const have: Record<string, number> = { CA: k.CA, GAO: k.GAO, TRUNG: k.TRUNG, RAU: k.RAU, DUA: this.village.res.DUA, SEN: this.lotusPods, LEN: this.ocLen, TOM: this.tomCang, LA: this.bananaLeaves, SD: this.soDua, MIA: this.mia, DU: this.pandanLeaves, OT: this.chiliPods, KHE: this.starfruitPods, RD: this.bitterLeaves, GAI: this.ramieLeaves, COC: this.hogPlumPods, ME: this.tamarindPods, SA: this.lemongrassStalks, CC: this.crabHerbLeaves, GAC: this.gacPods, BAU: this.bauPods, NGH: this.turmericRoots };
-    const label: Record<string, string> = { CA: 'cá', GAO: 'gạo', TRUNG: 'trứng', RAU: 'rau', DUA: 'dừa', SEN: 'gương sen', LEN: 'ốc len', TOM: 'tôm càng', LA: 'lá chuối', SD: 'bông so đũa', MIA: 'mía', DU: 'lá dứa', OT: 'ớt hiểm', KHE: 'khế chua', RD: 'rau đắng', GAI: 'lá gai', COC: 'cóc', ME: 'me', SA: 'sả', CC: 'rau càng cua', GAC: 'gấc', BAU: 'bầu', NGH: 'nghệ' };
+    const have: Record<string, number> = { CA: k.CA, GAO: k.GAO, TRUNG: k.TRUNG, RAU: k.RAU, DUA: this.village.res.DUA, SEN: this.lotusPods, LEN: this.ocLen, TOM: this.tomCang, LA: this.bananaLeaves, SD: this.soDua, MIA: this.mia, DU: this.pandanLeaves, OT: this.chiliPods, KHE: this.starfruitPods, RD: this.bitterLeaves, GAI: this.ramieLeaves, COC: this.hogPlumPods, ME: this.tamarindPods, SA: this.lemongrassStalks, CC: this.crabHerbLeaves, GAC: this.gacPods, BAU: this.bauPods, NGH: this.turmericRoots, MANG: this.bambooShoots };
+    const label: Record<string, string> = { CA: 'cá', GAO: 'gạo', TRUNG: 'trứng', RAU: 'rau', DUA: 'dừa', SEN: 'gương sen', LEN: 'ốc len', TOM: 'tôm càng', LA: 'lá chuối', SD: 'bông so đũa', MIA: 'mía', DU: 'lá dứa', OT: 'ớt hiểm', KHE: 'khế chua', RD: 'rau đắng', GAI: 'lá gai', COC: 'cóc', ME: 'me', SA: 'sả', CC: 'rau càng cua', GAC: 'gấc', BAU: 'bầu', NGH: 'nghệ', MANG: 'măng tre' };
     const recipes: { name: string; use: Partial<Record<string, number>> }[] = [
       { name: 'Chè hạt sen nước cốt dừa', use: { SEN: 1, DUA: 1 } },
       { name: 'Canh chua cá lóc với cơm', use: { CA: 2, GAO: 1, DUA: 1 } },
@@ -10882,6 +10913,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       { name: 'Chè lá dứa', use: { DU: 2, GAO: 1 } },
       { name: 'Cá kho ớt hiểm', use: { CA: 1, OT: 1 } },
       { name: 'Cá kho sả ớt', use: { CA: 1, SA: 1 } },
+      { name: 'Canh măng chua', use: { CA: 1, MANG: 2 } },
       { name: 'Gỏi rau càng cua', use: { CC: 2, TRUNG: 1 } },
       { name: 'Canh chua cá cóc', use: { CA: 1, COC: 1 } },
       { name: 'Canh chua cá nấu me', use: { CA: 1, ME: 1 } },
@@ -10945,6 +10977,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       else if (key === 'GAC') this.gacPods -= n!;
       else if (key === 'BAU') this.bauPods -= n!;
       else if (key === 'NGH') this.turmericRoots -= n!;
+      else if (key === 'MANG') this.bambooShoots -= n!;
       else this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 'RAU'] -= n!;
     }
     this.eat(dish.belly + (this.crafts.has('MAM') ? 20 : 0));
@@ -13031,6 +13064,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.rambutan) dot(this.rambutan.x, this.rambutan.y, '#e8503a', s);
       if (this.pomelo) dot(this.pomelo.x, this.pomelo.y, '#c8e86a', s);
       if (this.lemongrass) dot(this.lemongrass.x, this.lemongrass.y, '#8ad88a', s);
+      if (this.bambooGrove) dot(this.bambooGrove.x, this.bambooGrove.y, '#c8d878', s);
       if (this.crabHerb) dot(this.crabHerb.x, this.crabHerb.y, '#7ac85a', s);
       if (this.horseChess) dot(this.horseChess.x, this.horseChess.y, '#f08a20', s);
       if (this.gac) dot(this.gac.x, this.gac.y, '#f07030', s);
@@ -14203,6 +14237,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (this.rainbowFoot) {
           this.packWarn.push({ x: this.rainbowFoot.x, y: this.rainbowFoot.y, t: 6 });
           this.particles.spawnFloatingText('Chân cầu vồng chạm đất đằng kia! Chạy tới trước khi tan', this.player.x, this.player.y - 70, '#ffe080', 12);
+        }
+        // Vong 30 — mang tre sau mua: mua tanh ban ngay thi 2 bup mang nhu khoi goc tre gan lang, hai nau canh mang chua
+        if (this.bambooGrove && this.bambooGrove.shoots === 0) {
+          this.bambooGrove.shoots = 2;
+          this.particles.spawnFloatingText('Mưa tạnh, măng tre nhú khỏi gốc tre! Ra bụi tre hái: 1 cá + 2 măng nấu canh măng chua', this.player.x, this.player.y - 85, '#c8d878', 12);
         }
         // Vòng 16 — nấm mối sau mưa: mưa tạnh thì nấm mọc trắng bãi cỏ khô gần làng, đi ngang lượm
         if (!this.mushrooms.length) {
@@ -16929,6 +16968,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.ramie && !this.dayCycle.isNight && Math.hypot(this.ramie.x - this.player.x, this.ramie.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.ramie.x, this.ramie.y - 70);
         this.promptScreen = { label: this.ramie.leaves > 0 ? (this.ramieLeaves >= 6 ? 'BỤI LÁ GAI (đầy giỏ 6 lá rồi)' : 'HÁI LÁ GAI (đang có ' + this.ramieLeaves + '/6 lá — 2 lá + 1 gạo gói bánh ít)') : 'BỤI LÁ GAI (mai lại ra lá mới)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.bambooGrove && !this.dayCycle.isNight && Math.hypot(this.bambooGrove.x - this.player.x, this.bambooGrove.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.bambooGrove.x, this.bambooGrove.y - 70);
+        this.promptScreen = { label: this.bambooGrove.shoots > 0 ? (this.bambooShoots >= 4 ? 'BỤI TRE (đầy giỏ 4 măng rồi)' : 'ĐÀO MĂNG TRE (đang có ' + this.bambooShoots + '/4 măng — 1 cá + 2 măng nấu canh măng chua)') : 'BỤI TRE (mưa tạnh măng mới nhú)', x: s.x, y: s.y };
       } else if (!promptPoi && this.lemongrass && !this.dayCycle.isNight && Math.hypot(this.lemongrass.x - this.player.x, this.lemongrass.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.lemongrass.x, this.lemongrass.y - 70);
         this.promptScreen = { label: this.lemongrass.stalks > 0 ? (this.lemongrassStalks >= 6 ? 'BỤI SẢ (đầy giỏ 6 tép rồi)' : 'NHỔ SẢ (đang có ' + this.lemongrassStalks + '/6 tép — 1 cá + 1 sả kho sả ớt)') : 'BỤI SẢ (mai lại ra tép mới)', x: s.x, y: s.y };
@@ -18065,6 +18107,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.lemongrass && this.camera.isVisible(this.lemongrass.x, this.lemongrass.y, 80)) {
       this.camera.applyTransform(ctx);
       PS.drawLemongrass(ctx, this.lemongrass.x, this.lemongrass.y, this.lemongrass.stalks);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.bambooGrove && this.camera.isVisible(this.bambooGrove.x, this.bambooGrove.y, 80)) {
+      this.camera.applyTransform(ctx);
+      PS.drawBambooGrove(ctx, this.bambooGrove.x, this.bambooGrove.y, this.bambooGrove.shoots);
       this.camera.restoreTransform(ctx);
     }
     if (this.crabHerb && this.camera.isVisible(this.crabHerb.x, this.crabHerb.y, 80)) {

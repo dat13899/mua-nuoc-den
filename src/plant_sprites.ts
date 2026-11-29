@@ -791,3 +791,29 @@ export function drawPomelo(ctx: Ctx, x: number, y: number, growing: boolean, fru
   });
   blit(ctx, b, x, y);
 }
+
+export function drawBambooGrove(ctx: Ctx, x: number, y: number, shoots: number) {
+  const b = bake('bamboo|' + shoots, 40, 52, 20, 51, (p) => {
+    const xs = [10, 16, 22, 28, 34];
+    const leans = [-2, 0, 1, -1, 2];
+    for (let i = 0; i < xs.length; i++) {
+      const sx = xs[i];
+      p.line(sx, 50, sx + leans[i], 12, '#3a8a2a', 2);
+      p.line(sx, 50, sx + leans[i], 12, '#7ac85a', 1);
+      p.px(sx, 42, '#2a6a1e');
+      p.px(sx, 32, '#2a6a1e');
+      p.px(sx, 22, '#2a6a1e');
+    }
+    p.ellipse(12, 10, 8, 4, '#2a6a1e');
+    p.ellipse(28, 8, 9, 4, '#3a8a2a');
+    p.dither(4, 4, 32, 8, '#1e4a16', 2);
+    for (let i = 0; i < shoots; i++) {
+      const fx = 12 + i * 10;
+      p.line(fx, 50, fx, 40, '#e8dcc0', 3);
+      p.ball(fx, 39, 3, 3, '#c8b890');
+      p.px(fx - 2, 41, '#8a7a4a');
+      p.px(fx + 2, 41, '#8a7a4a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
