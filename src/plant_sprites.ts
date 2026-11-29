@@ -847,3 +847,22 @@ export function drawPumpkin(ctx: Ctx, x: number, y: number, growing: boolean, re
   });
   blit(ctx, b, x, y);
 }
+
+export function drawSedgeBed(ctx: Ctx, x: number, y: number, bundles: number) {
+  const b = bake('sedge|' + bundles, 40, 34, 20, 33, (p) => {
+    for (let i = 0; i < 7; i++) {
+      const tx = 4 + i * 5;
+      const th = 12 + ((i * 7) % 10);
+      p.line(tx, 32, tx + (i % 2 ? 2 : -2), 32 - th, '#4a9a5a', 2);
+      p.line(tx + 1, 32, tx + 1 + (i % 2 ? 2 : -2), 32 - th + 3, '#7ac88a', 1);
+    }
+    p.dither(3, 28, 34, 4, '#2a6a3a', 2);
+    if (bundles > 0) {
+      p.rect(26, 26, 10, 4, '#c8b060');
+      p.rect(26, 24, 10, 2, '#e8d080');
+      p.px(28, 27, '#8a7a3a');
+      p.px(33, 27, '#8a7a3a');
+    }
+  });
+  blit(ctx, b, x, y);
+}

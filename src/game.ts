@@ -557,6 +557,9 @@ export class Game {
   /** Vòng 30 — bụi tre: mưa tạnh ban ngày thì nhú 2 búp măng, hái mang tối đa 4; 1 cá + 2 măng nấu canh măng chua ở bếp */
   private bambooGrove: { x: number; y: number; shoots: number } | null = null;
   private bambooShoots: number = 0;
+  /** Vòng 30 — bãi cói ven sông: mỗi sáng ra 2 bó cói, cắt mang tối đa 6; 2 cói + 1 tre dệt chiếu bán $30 */
+  private sedgeBed: { x: number; y: number; bundles: number } | null = null;
+  private sedgeCarried: number = 0;
   /** Vòng 29 — hái rau càng cua nấu gỏi: bụi rau càng cua mỗi sáng ra 2 nắm (mang tối đa 6); 2 càng cua + 1 trứng nấu gỏi rau càng cua ở bếp */
   private crabHerb: { x: number; y: number; leaves: number } | null = null;
   private crabHerbLeaves: number = 0;
@@ -2137,6 +2140,8 @@ export class Game {
       if (this.ramie) this.ramie.leaves = 2;
       // Vong 28 — bui sa: moi sang ra 2 tep moi
       if (this.lemongrass) this.lemongrass.stalks = 2;
+      // Vong 30 — bai coi: moi sang ra 2 bo coi moi
+      if (this.sedgeBed) this.sedgeBed.bundles = 2;
       // Vong 29 — bui rau cang cua: moi sang ra 2 nam moi
       if (this.crabHerb) this.crabHerb.leaves = 2;
       // Vong 25 — cay vu sua: moi sang ra them 1 qua (toi da 2 qua tren cay)
@@ -3237,6 +3242,30 @@ export class Game {
         this.ramieLeaves += 2;
         this.sound.playPickup();
         this.particles.spawnFloatingText('Hái 2 lá gai to bản (đang có ' + this.ramieLeaves + '/6 lá — 2 lá + 1 gạo gói bánh ít lá gai)', rmi.x, rmi.y - 50, '#5a9a4a', 11);
+      }
+      return true;
+    }
+    // Vong 30 — det chieu coi: moi sang ra 2 bo coi (mang toi da 6); 2 coi + 1 tre det chieu ban $30
+    const sdb = this.sedgeBed;
+    if (sdb && !this.dayCycle.isNight && Math.hypot(sdb.x - this.player.x, sdb.y - this.player.y) < 60) {
+      if (sdb.bundles > 0) {
+        if (this.sedgeCarried >= 6) this.particles.spawnFloatingText('Cói đầy giỏ (6) — đem dệt chiếu bán đi', sdb.x, sdb.y - 50, '#c8b890', 11);
+        else {
+          sdb.bundles = 0;
+          this.sedgeCarried = Math.min(6, this.sedgeCarried + 2);
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Cắt 2 bó cói xanh dai (đang có ' + this.sedgeCarried + '/6 bó — 2 cói + 1 tre dệt chiếu bán $30)', sdb.x, sdb.y - 50, '#7ac8a0', 11);
+        }
+      } else if (this.sedgeCarried >= 2 && this.village.res.TRE >= 1) {
+        this.sedgeCarried -= 2;
+        this.village.res.TRE -= 1;
+        this.player.cash += 30;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Dệt xong chiếu cói mới tinh, thương lái lấy ngay $30 (còn ' + this.sedgeCarried + ' bó cói)', sdb.x, sdb.y - 50, '#ffd27a', 12);
+      } else if (this.sedgeCarried >= 2) {
+        this.particles.spawnFloatingText('Dệt chiếu cần thêm 1 tre — ra bụi đước chặt củi hay lượm củi trôi đi', sdb.x, sdb.y - 50, '#c8b890', 11);
+      } else {
+        this.particles.spawnFloatingText('Hôm nay cắt hết cói rồi, mai bãi lại ra bó mới', sdb.x, sdb.y - 50, '#c8b890', 11);
       }
       return true;
     }
@@ -5821,6 +5850,8 @@ export class Game {
     this.lemongrassStalks = 0;
     this.bambooGrove = null;
     this.bambooShoots = 0;
+    this.sedgeBed = null;
+    this.sedgeCarried = 0;
     this.crabHerb = null;
     this.crabHerbLeaves = 0;
     this.starApple = null;
@@ -6646,6 +6677,16 @@ export class Game {
         this.bambooGrove = { x: gx, y: gy, shoots: 0 };
       }
       taken.push(this.bambooGrove);
+      for (let k = 0; k < 300 && !this.sedgeBed; k++) {
+        const a = k * 2.5 + 3.3;
+        const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
+        const gy = delta.village.y + Math.sin(a) * (125 + k * 1.8);
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.inHouse(gx, gy + 120, 60) || delta.onPath(gx, gy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 100)) continue;
+        this.sedgeBed = { x: gx, y: gy, bundles: 2 };
+      }
+      taken.push(this.sedgeBed);
       for (let k = 0; k < 300 && !this.crabHerb; k++) {
         const a = k * 2.7 + 0.9;
         const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
@@ -13110,6 +13151,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.pomelo) dot(this.pomelo.x, this.pomelo.y, '#c8e86a', s);
       if (this.lemongrass) dot(this.lemongrass.x, this.lemongrass.y, '#8ad88a', s);
       if (this.bambooGrove) dot(this.bambooGrove.x, this.bambooGrove.y, '#c8d878', s);
+      if (this.sedgeBed) dot(this.sedgeBed.x, this.sedgeBed.y, '#7ac8a0', s);
       if (this.crabHerb) dot(this.crabHerb.x, this.crabHerb.y, '#7ac85a', s);
       if (this.horseChess) dot(this.horseChess.x, this.horseChess.y, '#f08a20', s);
       if (this.gac) dot(this.gac.x, this.gac.y, '#f07030', s);
@@ -17014,6 +17056,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.ramie && !this.dayCycle.isNight && Math.hypot(this.ramie.x - this.player.x, this.ramie.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.ramie.x, this.ramie.y - 70);
         this.promptScreen = { label: this.ramie.leaves > 0 ? (this.ramieLeaves >= 6 ? 'BỤI LÁ GAI (đầy giỏ 6 lá rồi)' : 'HÁI LÁ GAI (đang có ' + this.ramieLeaves + '/6 lá — 2 lá + 1 gạo gói bánh ít)') : 'BỤI LÁ GAI (mai lại ra lá mới)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.sedgeBed && !this.dayCycle.isNight && Math.hypot(this.sedgeBed.x - this.player.x, this.sedgeBed.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.sedgeBed.x, this.sedgeBed.y - 70);
+        this.promptScreen = { label: this.sedgeBed.bundles > 0 ? (this.sedgeCarried >= 6 ? 'BÃI CÓI (đầy giỏ 6 bó rồi)' : 'CẮT CÓI (đang có ' + this.sedgeCarried + '/6 bó — 2 cói + 1 tre dệt chiếu $30)') : this.sedgeCarried >= 2 && this.village.res.TRE >= 1 ? 'DỆT CHIẾU CÓI (2 cói + 1 tre — bán $30)' : this.sedgeCarried >= 2 ? 'BÃI CÓI (dệt chiếu cần thêm 1 tre)' : 'BÃI CÓI (mai lại ra bó mới)', x: s.x, y: s.y };
       } else if (!promptPoi && this.bambooGrove && !this.dayCycle.isNight && Math.hypot(this.bambooGrove.x - this.player.x, this.bambooGrove.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.bambooGrove.x, this.bambooGrove.y - 70);
         this.promptScreen = { label: this.bambooGrove.shoots > 0 ? (this.bambooShoots >= 4 ? 'BỤI TRE (đầy giỏ 4 măng rồi)' : 'ĐÀO MĂNG TRE (đang có ' + this.bambooShoots + '/4 măng — 1 cá + 2 măng nấu canh măng chua)') : 'BỤI TRE (mưa tạnh măng mới nhú)', x: s.x, y: s.y };
@@ -18167,6 +18212,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.bambooGrove && this.camera.isVisible(this.bambooGrove.x, this.bambooGrove.y, 80)) {
       this.camera.applyTransform(ctx);
       PS.drawBambooGrove(ctx, this.bambooGrove.x, this.bambooGrove.y, this.bambooGrove.shoots);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.sedgeBed && this.camera.isVisible(this.sedgeBed.x, this.sedgeBed.y, 80)) {
+      this.camera.applyTransform(ctx);
+      PS.drawSedgeBed(ctx, this.sedgeBed.x, this.sedgeBed.y, this.sedgeBed.bundles);
       this.camera.restoreTransform(ctx);
     }
     if (this.crabHerb && this.camera.isVisible(this.crabHerb.x, this.crabHerb.y, 80)) {
