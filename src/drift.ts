@@ -65,10 +65,20 @@ export function drawLotusLantern(ctx: CanvasRenderingContext2D, x: number, y: nu
     // Old size was 24x24 world = 12x12 virtual px; the 18x12 bake was 36 wide.
     p.ellipse(6, 9, 5, 1.5, '#3a5a22');
     p.rect(1, 8, 10, 2, '#5a8a3a');
+    p.px(2, 9, '#2a4a1a'); // gan la
+    p.px(10, 9, '#2a4a1a');
+    p.px(6, 10, '#2a4a1a');
     p.ball(3, 6, 2, 2, '#e87898');
     p.ball(9, 6, 2, 2, '#e87898');
+    p.ball(1, 7, 1.4, 1.2, '#e87898'); // canh ben
+    p.ball(11, 7, 1.4, 1.2, '#e87898');
     p.ball(6, 5, 2.4, 2.4, '#f4b0c4');
+    p.px(3, 4, '#f8d0dc'); // chop canh sang
+    p.px(9, 4, '#f8d0dc');
+    p.px(6, 3, '#f8d0dc');
     p.rect(5, 3, 2, 2, '#f0e8d0');
+    p.rect(4, 5, 4, 1, '#d8c8a0'); // de nen
+    p.px(6, 5, '#f0e8d0'); // sap nen chay
     p.fx(5, 0 - f, 2, 2 + f, f ? '#ffd27a' : '#ffb04a');
   });
   ctx.fillStyle = 'rgba(255, 200, 120, 0.35)';

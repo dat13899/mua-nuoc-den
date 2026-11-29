@@ -80,7 +80,10 @@ export class MaTroi {
       p.ball(2, 3, 1.6, 1.4, '#5fd8c0');
       p.rect(1, 1, 1, 2, '#5fd8c0');
       p.rect(2 + (tip > 0 ? 1 : 0), 0, 1, 2, '#5fd8c0');
+      p.px(2, 2, '#8fe8d8'); // ngon lua sang trong
+      p.px(1, 4, '#2a8a78'); // duoi lua mo phia duoi
       p.fx(1, 3, 1, 1, '#e0fff4');
+      p.fx(2, 3, 1, 1, '#ffffff'); // loi trang nong nhat
     });
     blit(ctx, fb, cx, cy + 4);
     // marks the ground once it has settled
