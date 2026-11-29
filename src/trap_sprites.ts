@@ -151,6 +151,20 @@ export function drawFlyingSkyLantern(ctx: Ctx, x: number, y: number, alpha: numb
   ctx.restore();
 }
 
+export function drawOldBomb(ctx: Ctx, x: number, y: number) {
+  // an old unexploded bomb half-buried in the field, red marker stake beside it
+  const b = bake('trap|bomb', 14, 14, 7, 12, (p) => {
+    p.rect(10, 0, 1, 11, '#5a3a1e'); // marker stake
+    p.rect(9, 0, 4, 3, '#c8281e'); // red flag
+    p.ellipse(7, 11, 7, 2, '#3a3428'); // disturbed mud
+    p.ball(7, 9, 5, 3, '#5a4a32'); // rusted casing
+    p.rect(4, 7, 6, 2, '#7a6a48');
+    p.rect(9, 5, 2, 2, '#4a3a24'); // fuse cap
+    p.px(5, 8, '#8a7a52');
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawFirecrackers(ctx: Ctx, x: number, y: number, live: boolean) {
   const b = bake(`trap|phao|${live ? 1 : 0}`, 10, 22, 2, 21, (p) => {
     p.bamboo(1, 1, 2, 21, '#7a5a2e', 5);

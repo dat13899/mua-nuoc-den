@@ -75,6 +75,7 @@ import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
 import * as VP from './village_props';
 import * as CS from './critter_sprites';
 import * as TR from './trap_sprites';
+import * as PO from './poi_sprites';
 import * as PS from './plant_sprites';
 import * as SP from './spirit_sprites';
 import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
@@ -5518,28 +5519,7 @@ ${this.runSummary()}`,
     const dw = this.terrain.delta;
     for (const w of this.wrecks) {
       if (!dw || w.e <= dw.waterLine || !this.camera.isVisible(w.x, w.y, 80)) continue;
-      // a half-buried hull: ribs, a broken gunwale, barnacles and weed
-      const x = Math.round(w.x / 2) * 2;
-      const y = Math.round(w.y / 2) * 2;
-      ctx.fillStyle = 'rgba(20, 16, 10, 0.4)';
-      ctx.fillRect(x - 44, y - 2, 88, 8);
-      ctx.fillStyle = '#3e2e1e';
-      ctx.fillRect(x - 40, y - 4, 80, 6);
-      ctx.fillStyle = '#5a4430';
-      for (let k = -36; k <= 32; k += 10) ctx.fillRect(x + k, y - 16 + Math.abs(k) / 6, 4, 14 - Math.abs(k) / 6);
-      ctx.fillStyle = '#6a5238';
-      ctx.fillRect(x - 40, y - 18, 30, 3);
-      ctx.fillStyle = '#c8c0a8';
-      for (let k = 0; k < 6; k++) ctx.fillRect(x - 30 + k * 11, y - 2 + (k % 2) * 2, 2, 2);
-      ctx.fillStyle = '#3a5a2a';
-      ctx.fillRect(x + 10, y - 6, 8, 2);
-      ctx.fillRect(x - 20, y - 8, 6, 2);
-      if (!w.looted) {
-        ctx.fillStyle = '#7a5a2a';
-        ctx.fillRect(x - 6, y - 10, 12, 8);
-        ctx.fillStyle = '#e8c040';
-        ctx.fillRect(x - 2, y - 8, 4, 2);
-      }
+      PO.drawWreckBoat(ctx, Math.round(w.x / 2) * 2, Math.round(w.y / 2) * 2, w.seed, w.looted);
     }
     this.renderCritters(ctx);
     for (const pd of this.puddles) {
@@ -12078,20 +12058,7 @@ ${this.runSummary()}`,
       if (this.turtle && this.camera.isVisible(this.turtle.x, this.turtle.y, 80)) {
         const X = Math.round(this.turtle.x / 2) * 2;
         const Y = Math.round(this.turtle.y / 2) * 2 + Math.round(Math.sin(this.runClock * 1.5)) * 2;
-        ctx.fillStyle = 'rgba(255, 220, 120, 0.25)';
-        ctx.fillRect(X - 40, Y - 22, 80, 34);
-        ctx.fillStyle = '#8a6a1a';
-        ctx.fillRect(X - 26, Y - 14, 52, 16);
-        ctx.fillStyle = '#e8c040';
-        ctx.fillRect(X - 22, Y - 16, 44, 14);
-        for (let k = 0; k < 4; k++) {
-          ctx.fillStyle = '#c89a20';
-          ctx.fillRect(X - 18 + k * 10, Y - 14, 6, 6);
-        }
-        ctx.fillStyle = '#a8a060';
-        ctx.fillRect(X + 22, Y - 12, 10, 8);
-        ctx.fillStyle = '#1a1008';
-        ctx.fillRect(X + 28, Y - 10, 2, 2);
+        CS.drawGoldenTurtle(ctx, X, Y);
       }
       this.camera.restoreTransform(ctx);
     }
@@ -12099,14 +12066,7 @@ ${this.runSummary()}`,
       this.camera.applyTransform(ctx);
       const X = Math.round(this.bottle.x / 2) * 2;
       const Y = Math.round(this.bottle.y / 2) * 2;
-      ctx.fillStyle = '#2a5a4a';
-      ctx.fillRect(X - 8, Y - 4, 14, 6);
-      ctx.fillStyle = '#5a9a7a';
-      ctx.fillRect(X - 8, Y - 4, 14, 2);
-      ctx.fillStyle = '#8a6a34';
-      ctx.fillRect(X + 6, Y - 4, 4, 4);
-      ctx.fillStyle = '#f0e8d0';
-      ctx.fillRect(X - 4, Y - 2, 6, 2);
+      PO.drawBottle(ctx, X, Y);
       if (Math.floor(this.runClock * 2) % 3 === 0) {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(X - 6, Y - 6, 2, 2);
@@ -12119,28 +12079,11 @@ ${this.runSummary()}`,
         if (!this.camera.isVisible(c.x, c.y, 20)) continue;
         const X = Math.round(c.x / 2) * 2;
         const Y = Math.round(c.y / 2) * 2;
-        ctx.fillStyle = '#2a1e14';
-        ctx.fillRect(X - 4, Y - 2, 8, 4);
-        const b = Math.floor(this.runClock * 3 + c.x) % 3;
-        ctx.fillStyle = '#c8d0d0';
-        ctx.fillRect(X - 2 + b * 2, Y - 4 - b * 2, 2, 2);
+        CS.drawClam(ctx, X, Y, Math.floor(this.runClock * 3 + c.x) % 3);
       }
       for (const b of this.bombs) {
         if (!this.camera.isVisible(b.x, b.y, 30)) continue;
-        const X = Math.round(b.x / 2) * 2;
-        const Y = Math.round(b.y / 2) * 2;
-        ctx.fillStyle = '#3a3428';
-        ctx.fillRect(X - 10, Y - 4, 20, 6);
-        ctx.fillStyle = '#5a4a32';
-        ctx.fillRect(X - 6, Y - 10, 12, 8);
-        ctx.fillStyle = '#7a6a48';
-        ctx.fillRect(X - 6, Y - 10, 4, 6);
-        ctx.fillStyle = '#4a3a24';
-        ctx.fillRect(X + 4, Y - 12, 4, 4);
-        ctx.fillStyle = '#5a3a1e';
-        ctx.fillRect(X + 16, Y - 22, 2, 22);
-        ctx.fillStyle = '#c8281e';
-        ctx.fillRect(X + 16, Y - 22, 8, 6);
+        TR.drawOldBomb(ctx, Math.round(b.x / 2) * 2, Math.round(b.y / 2) * 2);
       }
       this.camera.restoreTransform(ctx);
     }

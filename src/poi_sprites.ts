@@ -118,3 +118,25 @@ export function drawIsletShrine(ctx: Ctx, x: number, y: number, lit: boolean) {
   });
   blit(ctx, b, x, y);
 }
+
+export function drawWreckBoat(ctx: Ctx, x: number, y: number, seed: number, looted: boolean) {
+  // Xác ghe đắm: a half-buried hull on the river slope, ribs, broken gunwale, barnacles and weed
+  const s = seed % 3;
+  const b = bake(`poi|wreck|${s}|${looted ? 1 : 0}`, 46, 14, 23, 12, (p) => {
+    p.ellipse(23, 12, 22, 2, '#2e2218'); // mud shadow under the hull
+    p.rect(3, 8, 40, 3, '#3e2e1e');
+    p.rect(3, 8, 40, 1, '#5a4430');
+    for (let k = 0; k < 8; k++) p.rect(5 + k * 5, 2 + Math.abs(k - 3), 2, 7 - Math.abs(k - 3) / 2, '#6a5238');
+    p.rect(3, 1, 15, 2, '#6a5238'); // broken gunwale, port side
+    p.rect(6 + s * 4, 9, 2, 2, '#c8c0a8'); // barnacles
+    p.rect(20 + s * 3, 10, 2, 2, '#c8c0a8');
+    p.rect(30, 9, 2, 2, '#c8c0a8');
+    p.rect(14, 6, 4, 1, '#3a5a2a'); // weed
+    p.rect(32, 5, 3, 1, '#3a5a2a');
+    if (!looted) {
+      p.box(18, 3, 8, 5, '#7a5a2a'); // a strongbox still in the wreck
+      p.rect(20, 4, 2, 1, '#e8c040');
+    }
+  });
+  blit(ctx, b, x, y);
+}

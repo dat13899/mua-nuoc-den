@@ -328,3 +328,32 @@ export function drawSparrow(ctx: Ctx, x: number, y: number, face: number, varian
   });
   blit(ctx, b, x, y - (variant ? 2 : 0), face < 0);
 }
+
+// ------------------------------------------------------------------ golden turtle and clams (art pass 9)
+
+export function drawGoldenTurtle(ctx: Ctx, x: number, y: number) {
+  // Rùa Vàng surfacing: a golden domed shell, pale head stretched out, blessing glow
+  const b = bake('turtle|vang', 34, 12, 17, 9, (p) => {
+    p.ellipse(17, 8, 13, 3, '#8a6a1a');
+    p.ball(17, 6, 12, 4, '#e8c040');
+    for (let k = 0; k < 4; k++) p.rect(9 + k * 5, 3, 3, 3, '#c89a20');
+    p.rect(5, 5, 24, 1, '#f0d070');
+    p.ball(31, 6, 3, 2.4, '#a8a060');
+    p.fx(32, 5, 1, 1, '#1a1008');
+    p.rect(3, 7, 3, 2, '#8a6a1a'); // tail
+  });
+  ctx.fillStyle = 'rgba(255, 220, 120, 0.25)';
+  ctx.fillRect(Math.round(x / 2) * 2 - 40, Math.round(y / 2) * 2 - 22, 80, 34);
+  blit(ctx, b, x, y);
+}
+
+export function drawClam(ctx: Ctx, x: number, y: number, bubble: number) {
+  // a clam bed on the bared mud: dark shell half-buried, a bubble rising
+  const b = bake(`clam|${bubble}`, 6, 6, 3, 5, (p) => {
+    p.ellipse(3, 4, 3, 1.6, '#2a1e14');
+    p.rect(1, 3, 4, 1, '#4a3a28');
+    p.px(1 + bubble, 2 - bubble, '#c8d0d0');
+    if (bubble > 0) p.px(2 + bubble, 0, '#c8d0d0');
+  });
+  blit(ctx, b, x, y);
+}
