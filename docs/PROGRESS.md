@@ -205,14 +205,32 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 
 Lưu ý: commit `8887f79` từng push khi build lỗi (trùng tên biến `st` với biến chuồng heo trong `tryDeltaInteract`) do chuỗi lệnh dùng pipe làm mất mã lỗi build; đã sửa ngay bằng `b89b18a` và từ đó kiểm tra build/check bằng mã thoát ghi ra file log trước khi commit. `npm run check` có lần báo lỗi `check_delta_gen` (DAU_NGUON seed 3 chỉ có 4 nhà) rồi chạy lại thì pass — `generateChapter` dùng `Math.random` bên trong dù seed cố định nên check này thỉnh thoảng flake, không phải do thay đổi vòng 6.
 
-## Ý tưởng chưa làm — vòng 7 (chỉ đề xuất, chưa làm)
+## Vòng ý tưởng 7 — đã làm xong ngày 29/11/2026 (mỗi ý một commit + push riêng, build + check pass)
 
-Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 6:
+Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `2951780`):
 
-1. Lưới giăng sông qua đêm: ban chiều E giăng lưới ở khúc sông sâu gần làng, sáng ra thu lưới được cá — lưới còn sót thì đêm đó vướng chân Người Chìm lội qua.
-2. Dân góp tre dựng cầu khỉ: góp đủ 6 tre thì có cầu khỉ mới qua rạch, mở đường tắt tới bãi bồi và bãi vàng, cầu mục dần sau mỗi mùa lũ phải sửa.
-3. Trống chầu ở đình: đêm nào cũng được, E gõ trống chầu tốn 2 dầu thắp đèn đình — đêm đó Người Chìm chậm lại 20%, dân làng đỡ sợ hơn.
-4. Vịt ăn ngọc trai đẻ trứng vàng: vịt nhặt được ngọc trai ở bãi vàng thì hôm sau đẻ trứng vàng, E nhặt bán $50 — vịt càng nhiều thì càng dễ có trứng vàng.
-5. Lão ngư phủ dạy câu: sáng sớm có lão ngư phủ ngồi ở bến, E ghé nghe chuyện (miễn phí, mỗi tuần một lần) thì học được mồi câu đặc biệt — câu đêm dính cá hiếm gấp đôi cả tuần đó.
+1. Lưới giăng sông qua đêm (`8b82e32`): chiều (0.35–0.52) đứng ở mé bờ, E giăng lưới tốn 1 tre; sáng ra thu lưới được 3–5 cá vô bếp; lưới mục sau 3 đêm thì rách; ban đêm Người Chìm lội qua lưới bị vướng chân, chậm 60%.
+2. Dân góp tre dựng cầu khỉ ra bãi bồi (`fbb7716`): chỗ dựng cầu có cọc dấu gần làng, mỗi lần E góp 1 tre, đủ 6 tre thì bắc cầu khỉ qua rạch (dùng `findBridgeSpan`/`monkeyBridges` có sẵn), đi bộ qua khỏi bơi khỏi chèo.
+3. Trống chầu ở đình (`a8c16d2`): chiều tối (từ 0.45) ở đình, E đánh trống chầu tốn 2 dầu thắp đèn đình — đêm đó Người Chìm chậm 20%, bớt 10 sợ lúc đánh, đồng hồ hiện "· TRỐNG CHẦU".
+4. Vịt ăn ngọc trai đẻ trứng vàng (`ab937ed`): đào ngọc trai ở bãi vàng mà có vịt trong vòng 400 thì vịt chạy tới mổ mất viên ngọc (không lấy $120 nữa); vịt đã ăn ngọc trai mà ở trong chuồng qua đêm thì sáng sau đẻ trứng vàng, E lượm bán $50 (sprite trứng vàng mới trong `critter_sprites.ts`, `wildlife.eggs` thêm cờ `gold`).
+5. Lão ngư phủ ở bến (`58d7582`): lão ngồi ở đầu cầu bến, sáng sớm (tới 0.2) E ghé nghe chuyện miễn phí, mỗi tuần 1 lần — học mồi câu đặc biệt, câu đêm dính cá hiếm ($45) gấp đôi cả tuần (45% → 90%).
 
-Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5 và vòng 6.
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Prompt và E ở lưới đang giăng hiện còn bền mấy đêm (`d4d4bf6`): "LƯỚI ĐANG GIĂNG (còn x đêm, sáng thu cá)".
+- B. Đêm trống chầu sợ tăng chậm hơn 25% (`ca5668b`): trống chầu vừa chậm Người Chìm vừa làm dân làng đỡ sợ.
+- C. Prompt đào ngọc trai báo vịt gần đây sẽ ăn (`3a20398`): "ĐÀO NGỌC TRAI (VỊT GẦN ĐÂY SẼ ĂN, MAI ĐẺ TRỨNG VÀNG)" khi có vịt trong vòng 400.
+- D. Lão ngư phủ biếu cá chiều tối (`9727f26`): tuần nào đã học mồi câu, chiều tối nào lão cũng biếu làng 1 cá vô bếp.
+- E. Cầu khỉ mục sau 2 mùa lũ thì gãy (`dbf2c82`): mỗi lần đổi sang mùa lũ, cầu mục thêm một nấc; qua 2 mùa thì gãy, phải góp tre dựng lại; E ở cầu hiện độ mục (x/2).
+
+## Ý tưởng chưa làm — vòng 8 (chỉ đề xuất, chưa làm)
+
+Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 7:
+
+1. Lò gạch nung gạch xây nhà gạch: góp đất sét nung gạch, nhà nào ốp gạch thì không ngập khi triều cường và không cháy khi lửa lan.
+2. Đêm hát bội ở sân đình: đêm rằm E ngồi xem hát bội, cả làng bớt sợ hẳn, dân quân đêm đó bắn mạnh hơn.
+3. Cá tra dầu khổng lồ dưới sông sâu: câu đêm ở khúc sông sâu có cơ may dính cá tra dầu $200, nhưng chỉ dính khi đang có mồi của lão ngư phủ.
+4. Vườn thuốc nam sau nhà: trồng cây thuốc ngoài vườn, hái lá chế thuốc chữa dân làng ốm sau đêm bão.
+5. Trẻ con thả diều giấy báo gió: chiều thả diều ở bãi bồi thì biết mai có bão không — diều bay cao là trời yên, diều chao đảo là mai bão về.
+
+Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5, vòng 6 và vòng 7.
