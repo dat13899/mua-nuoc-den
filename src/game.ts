@@ -3655,6 +3655,18 @@ export class Game {
       }
       return true;
     }
+    // Vong 19 — ganh nuoc cho nha om: ton 1 gau gieng, 1 nha om khoi ngay + 1 cong duc, 1 lan/ngay
+    if (wl && !this.dayCycle.isNight && this.sickHouses.size > 0 && this.waterDay !== this.nightNumber && wl.level >= 0.25 && Math.hypot(wl.x - this.player.x, wl.y - this.player.y) < 50) {
+      wl.level = Math.max(0, wl.level - 0.25);
+      this.waterDay = this.nightNumber;
+      const hi = this.sickHouses.values().next().value as number;
+      this.sickHouses.delete(hi);
+      if (this.sickHouses.size === 0) this.sickDay = -1;
+      this.deeds += 1;
+      this.sound.playClickSplash();
+      this.particles.spawnFloatingText(`Gánh nước cho nhà ốm: dân khỏi ngay, +1 công đức (giếng còn ${Math.ceil(wl.level * 4)}/4)`, wl.x, wl.y - 50, '#a8d8a0', 12);
+      return true;
+    }
     if (wl && Math.hypot(wl.x - this.player.x, wl.y - this.player.y) < 50) {
       if (wl.cd > 0) {
         this.particles.spawnFloatingText(`Gàu còn ướt, chờ ${Math.ceil(wl.cd)} giây`, wl.x, wl.y - 50, '#a8d8f0', 11);
@@ -4255,6 +4267,7 @@ export class Game {
     this.leakyHouses = new Set();
     this.sickHouses = new Set();
     this.sickDay = -1;
+    this.waterDay = -1;
     this.nightMarketNight = -1;
     this.morningFairDay = -1;
     this.ferryTrip = null;
@@ -8699,6 +8712,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private leakyHouses = new Set<number>();
   private sickHouses = new Set<number>();
   private sickDay = -1;
+  /** Vong 19 — ganh nuoc cho nha om: ton 1 gau gieng, 1 nha om khoi ngay + 1 cong duc, 1 lan/ngay */
+  private waterDay = -1;
   /** Houses on fire (index -> seconds burning) and whether you are carrying a bucket of well water */
   private houseFire = new Map<number, number>();
   private bucket = false;
@@ -14715,7 +14730,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: this.medUsedDay === this.nightNumber ? 'ĐÃ CHẾ THUỐC HÔM NAY' : 'CHẾ THUỐC (1 rau 1 cá)', x: s.x, y: s.y };
       } else if (!promptPoi && this.well && Math.hypot(this.well.x - this.player.x, this.well.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.well.x, this.well.y - 60);
-        this.promptScreen = { label: !this.wellCovered && this.nightNumber >= 3 && !this.dayCycle.isNight ? 'ĐẬY NẮP GIẾNG (1 tre)' : this.well.level <= 0 ? 'GIẾNG CẠN — ĐỢI MƯA' : this.well.cd > 0 ? `GIẾNG (${Math.ceil(this.well.cd)}s)` : `MÚC NƯỚC GIẾNG (${Math.ceil(this.well.level * 4)}/4)`, x: s.x, y: s.y };
+        this.promptScreen = { label: !this.dayCycle.isNight && this.sickHouses.size > 0 && this.waterDay !== this.nightNumber && this.well.level >= 0.25 ? 'GÁNH NƯỚC CHO NHÀ ỐM (1 gàu giếng, khỏi ngay +1 công đức)' : !this.wellCovered && this.nightNumber >= 3 && !this.dayCycle.isNight ? 'ĐẬY NẮP GIẾNG (1 tre)' : this.well.level <= 0 ? 'GIẾNG CẠN — ĐỢI MƯA' : this.well.cd > 0 ? `GIẾNG (${Math.ceil(this.well.cd)}s)` : `MÚC NƯỚC GIẾNG (${Math.ceil(this.well.level * 4)}/4)`, x: s.x, y: s.y };
       } else if (!promptPoi && this.militia && !this.militia.hired && Math.hypot(this.militia.x - this.player.x, this.militia.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.militia.x, this.militia.y - 60);
         this.promptScreen = { label: this.militia.hp < 100 ? 'ANH SÁU ĐANG BĂNG BÓ' : 'THUÊ DÂN QUÂN ĐÊM NAY ($60)', x: s.x, y: s.y };
