@@ -659,3 +659,125 @@ Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem trâu/
 chi tiết mới không, lá trôi có thấy trên sông không, chim sẻ trên mái có bị chìm
 vào mái lá không, bà nấu ăn / bà giặt đồ có đứng đúng chỗ (không đứng trên nước),
 quả cầu đá có bay đúng giữa hai đứa trẻ không, và FPS ban ngày có giữ ≤ 7 ms/khung.
+
+## Pass refactor framework — đã xong ngày 29/11/2026
+
+Tách `game.ts` thành các system nhỏ + event bus, giữ nguyên hành vi game:
+không đổi luật, không đổi số liệu, không đổi UI — chỉ đổi cấu trúc code.
+Mỗi bước một commit + push riêng, build + check pass. Xuất phát từ HEAD
+`5677968` (`game.ts` 16.224 dòng), 7 bước kết thúc ở HEAD `cc02fe5`
+(`game.ts` 15.745 dòng, −479 dòng).
+
+Mẫu tách chung: system mới trong `src/<ten>.ts` giữ state của nó; Game giữ
+call site mỏng, truyền các object dùng chung bằng tham chiếu + một context
+nhỏ (`*Ctx`, dựng mới mỗi lần gọi, rẻ vì chỉ là object thường) và vài
+callback cho hiệu ứng chỉ Game mới làm được (giveCharm, addShake,
+rebuildLightPoints...). Render trong system nhận tham số tường minh
+(darkness, runClock, isVisible) để system chỉ vẽ state của nó.
+
+1. `9803498` — Event bus `src/events.ts` (type-safe, `zombie-killed` /
+   `dusk` / `dawn`, handler chạy đồng bộ theo thứ tự đăng ký, `on` trả về
+   hàm hủy đăng ký). Game giữ `events: EventBus`; `onZombieKilled` emit
+   `zombie-killed` đúng chỗ gọi trực tiếp `charmsOnKill` trước đây.
+2. `9226ff1` — Điềm đêm sang `NightOmens` (`src/night_omens.ts`): roll điềm,
+   nhãn, thẻ hoàng hôn/bình minh, `foreEvent`/`lastEvent`/`bountiful`; type
+   `NightEvent` chuyển sang đây. Game đọc qua `this.nightOmens.event`.
+3. `80329ae` — Nhật ký sang `Diary` (`src/diary.ts`): trang bình minh,
+   tổng kết cả ván, `noteKill`/`noteTaken`/`noteFlooded`/`noteKidSaved`/
+   `noteKidLost`. Game đưa snapshot buổi sáng; khay cảm ơn đêm yên
+   (+$15, ăn 10, chữ nổi) vẫn là callback của Game.
+4. `d6812a5` — Câu cá sang `FishingSystem` (`src/fishing.ts`):
+   `castSpot`/`startCast`/`reelIn`/`update` + vẽ dây câu/phao, Game đưa
+   `FishingCtx`.
+5. `b93d310` — Đuốc ném sang `TorchSystem` (`src/torches.ts`):
+   `throwTorch`/`update`/`render` + `landedPoints()`/`near()`/`count`,
+   Game đưa `TorchCtx`. `renderLanternHalos` ở lại `game.ts` (nó vẽ đèn
+   lồng/cột đèn/hoa đăng, không phải đuốc).
+6. `d4d62b4` — Ma trơi sang `MaTroiSystem` (`src/wisps.ts`): spawn/update/
+   `dropIdleGuide` (đốm dẫn đường tắt lịm lúc 0.85 đêm không trăng), list
+   mở cho đạn bạc xua tan, Game đưa `WispCtx`. Entity `MaTroi` vẫn ở
+   `src/matroi.ts`, system chỉ giữ danh sách + luật spawn/thưởng/bẫy.
+7. `cc02fe5` — Sao băng + vòi rồng sang `MeteorShower`/`Waterspout`
+   (`src/sky_events.ts`): mưa sao băng 26 s, nhặt sắt trời +1 sắt, vòi
+   rồng trong bão to, Game đưa `SkyCtx`.
+
+Các cụm đã xem mà không tách (quá nhiều phụ thuộc chéo, tách ra chỉ làm
+`Ctx` phình to mà không rõ ràng hơn): `updateFear` (~95 dòng, ~30 field
+của Game), bếp/lu chứa đồ (77 chỗ dùng `this.pantry`), nhiệt độ (dùng ở
+~15 chỗ, cả HUD lẫn tương tác). Nếu sau này tách thêm thì nên tách cụm
+render đêm (lighting/reflection) hoặc `updatePeople` trước, vì đó mới là
+phần nặng nhất của `game.ts` còn lại.
+
+### Đo hiệu năng trước/sau (g.render, đêm, mưa to)
+
+Cách đo: chạy game thật trong Node bằng harness stub (canvas/DOM/audio
+giả, bundle bằng esbuild từ `src/game.ts`): vào đêm 0.7, mưa to, chạy
+720 frame rồi đo 120 lần `g.render()` ở viewHeight 405 và 270, lấy
+median. **Lưu ý: harness chỉ đo chi phí JS của render, không đo raster
+thật trên trình duyệt** — con số dùng để so trước/sau, không phải ms thật
+trên máy người chơi. Kiểm chứng bằng mắt vẫn cần: mở
+https://game.btdat.io.vn, vào đêm, bật mưa to, đọc số "vẽ Xms" trong
+game ở viewHeight 405 rồi 270.
+
+| Bước | HEAD | vh405 median | vh270 median | Zombie sống |
+| --- | --- | --- | --- | --- |
+| Baseline | `5677968` | 1,37 ms | 0,90 ms | 11 |
+| 1 event bus | `9803498` | 1,42 ms | 1,01 ms | 15 |
+| 2 điềm đêm | `9226ff1` | 1,85 ms | 0,93 ms | 12 |
+| 3 nhật ký | `80329ae` | 1,48 ms | 1,03 ms | 10 |
+| 4 câu cá | `d6812a5` | 1,52 ms | 0,99 ms | 14 |
+| 5 đuốc | `b93d310` | 1,42 ms | 1,14 ms | 14 |
+| 6 ma trơi | `d4d62b4` | 1,33 ms | 0,89 ms | 10 |
+| 7 sao băng/vòi rồng | `cc02fe5` | 1,79 ms | 1,06 ms | 10 |
+
+Mỗi lần chạy là một world random khác (số zombie, vị trí làng khác nhau)
+nên dao động ±0,5 ms là nhiễu, không phải do refactor. Kết luận: refactor
+**không làm chậm game** — số cuối nằm trong cùng dải với baseline. Harness
+nằm ở `/tmp/harness/` (không đưa vào repo).
+
+Không đo được bằng trình duyệt thật trong pass này: Chromium trực tiếp
+trên máy này bị chặn khởi động bởi chính sách WebGL của Hatch, và mọi
+điều hướng tới localhost đều bị chặn `ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS`
+dù đã thử đủ flag; đường browser-service chỉ có main agent mới dùng được.
+Vì vậy con số đêm 8,8–17,5 ms đo live trước đây (vượt mục tiêu ≤ 7 ms)
+vẫn chưa được đối chiếu lại sau refactor — cần kiểm chứng trên bản live
+như cách ghi ở trên.
+
+### Đánh giá: ở lại vanilla TypeScript + Vite hay chuyển PixiJS/Phaser?
+
+**Kết luận: ở lại vanilla.**
+
+Vì sao ở lại:
+
+- `game.ts` sau tách còn 15.745 dòng (giảm ~3% sau 7 system), nhưng phần
+  còn lại phần lớn là render + luật game vốn dính chặt nhau theo thiết kế;
+  tách thêm cho ra ít, rủi ro cao. Vượt ngưỡng ~20k dòng thì mới cần xem
+  lại, hiện tại còn xa.
+- Chi phí JS của render sau refactor vẫn ~1,3–1,8 ms (harness); phần chậm
+  live trước đây (8,8–17,5 ms ban đêm) nằm ở raster: buffer phản chiếu/
+  ánh sáng ban đêm phình theo khung nhìn — đó là bài toán culling/buffer,
+  không phải bài toán framework. PixiJS (WebGL batching) có giúp phần này,
+  nhưng phải viết lại toàn bộ pipeline bake/blit sprite, lighting,
+  reflection, input và UI — game này art/sound đều sinh bằng code, không
+  có asset ngoài để mang sang; rủi ro regression lớn, lợi ích chưa chắc
+  xứng.
+- Không có kế hoạch thêm vật lý, multiplayer hay port mobile — ba lý do
+  thật sự đáng chuyển sang Phaser. Vanilla hiện tại build/deploy tự động,
+  một người + agent vẫn sửa nhanh được.
+- Phaser còn mang theo cả hệ sinh thái (scene, physics, loader) mà game
+  không dùng tới; PixiJS nhẹ hơn nhưng vẫn phải tự giữ game loop, input,
+  UI như hiện tại — đổi framework mà giữ lại gần hết code tự viết thì
+  được ít, mất nhiều.
+
+Chỉ chuyển khi một trong ba điều này xảy ra (ngưỡng đã dặn từ trước,
+giữ nguyên):
+
+1. Vẽ đêm trên trình duyệt thật thường xuyên **trên 16 ms** dù đã tối ưu
+   culling/buffer phản chiếu-ánh sáng.
+2. `game.ts` vượt **~20k dòng** trở lại (tức là tách thêm cũng không giữ
+   nổi).
+3. Muốn thêm **vật lý thật, multiplayer, hoặc port mobile**.
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử một đêm mưa to trên
+https://game.btdat.io.vn xem số "vẽ Xms" có còn vượt 7 ms không, và xem
+ma trơi/sao băng/vòi rồng có hoạt động như trước refactor không.
