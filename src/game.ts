@@ -543,6 +543,8 @@ export class Game {
   private bountiful = false;
   /** Vong 5 — ca loc nhay len bo khi mua lon: hoi chieu giua cac dot */
   private locRainT = 0;
+  /** Vong 5 — so cong duc o dinh: da mo so thi E lan nua doi 5 cong duc lay bua */
+  private meritReady = false;
   /** Gian bếp: what you have brought home to cook */
   private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
   /** Rau muống patches in the shallows: pick a bunch once a day each */
@@ -1993,6 +1995,21 @@ export class Game {
         return true;
       }
       if (this.moonShadow && !this.moonShadow.isDead && !this.moonShadowLured) this.alarmNight = -1;
+      if (this.alarmNight === this.nightNumber) {
+        // So cong duc o dinh: xem viec tot da lam trong run, doi 5 cong duc lay 1 bua ho menh
+        if (this.meritReady && this.deeds >= 5) {
+          this.deeds -= 5;
+          this.meritReady = false;
+          this.giveCharm('Đổi công đức ở đình');
+          this.particles.spawnFloatingText('Đổi 5 công đức lấy 1 bùa hộ mệnh', dm.x, dm.y - 60, '#ffd27a', 12);
+          return true;
+        }
+        const kids = this.runLog.kidsSaved + (this.nightLog.kidSaved ? 1 : 0);
+        const alive = this.people.filter((v) => v.state !== 'TAKEN').length;
+        this.meritReady = this.deeds >= 5;
+        this.ui.showNoteCard('Sổ công đức', 'Công đức tích được: ' + this.deeds + ' (đủ 5 thì đổi lấy 1 bùa hộ mệnh). Đứa nhỏ dắt về: ' + kids + '. Người trong xóm còn: ' + alive + '. Đêm đã qua: ' + this.nightNumber + '.' + (this.deeds >= 5 ? ' Bấm E lần nữa ở đình để đổi bùa.' : ''), false, this.deeds, 5, 'Công đức');
+        return true;
+      }
       this.ringAlarm();
       return true;
     }
@@ -2341,6 +2358,7 @@ export class Game {
     this.moonShadowLured = false;
     this.bountiful = false;
     this.locRainT = 0;
+    this.meritReady = false;
     this.promptCycle = 0;
     this.promptNearbyCount = 0;
     this.marks = [];
@@ -11965,7 +11983,9 @@ ${this.runSummary()}`,
               : this.nightEvent === 'TRANG_RAM' && this.fullMoonLanterns < 3
                 ? `ĐỐT ĐÈN TRỜI (${this.fullMoonLanterns}/3, 1 dầu 1 tre)`
                 : this.alarmNight === this.nightNumber
-                  ? 'MÕ ĐÃ GÕ'
+                  ? this.meritReady && this.deeds >= 5
+                    ? 'ĐỔI 5 CÔNG ĐỨC LẤY BÙA'
+                    : 'XEM SỔ CÔNG ĐỨC'
                   : 'GÕ MÕ BÁO ĐỘNG',
           x: s.x,
           y: s.y,
