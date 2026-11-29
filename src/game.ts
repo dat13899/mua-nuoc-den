@@ -421,6 +421,8 @@ export class Game {
   private stranded: { x: number; y: number } | null = null;
   /** Đám cưới: one wedding day a run; the bridal procession walks in from the pier */
   private weddingDay = 2;
+  /** Vong 10 — dam cuoi lang: ngay cuoi, E mung $20 o san lang thi ca lang vui — dem do so tang cham mot nua, dan quan ban manh hon, co dau chu re don vo nha trong */
+  private weddingGiftNight = -1;
   /** Đoàn hát bội: a travelling opera troupe plays one day a run on a stage by the square */
   private operaDay = 3;
   private stage: { x: number; y: number } | null = null;
@@ -2323,6 +2325,30 @@ export class Game {
       this.particles.spawnFloatingText('Soi gương nước thấy điềm: bớt 10 sợ, sáng mai thêm đồ chìm', this.player.x, this.player.y - 70, '#c8d8f0', 12);
       return true;
     }
+    // Vong 10 — dam cuoi lang: ngay cuoi, mung $20 o san lang thi ca lang vui, dem do do so, dan quan ban manh hon
+    const dv = this.terrain.delta?.village;
+    if (dv && !this.dayCycle.isNight && this.nightNumber === this.weddingDay && this.dayCycle.time01 >= 0.12 && this.weddingGiftNight !== this.nightNumber && Math.hypot(dv.x - this.player.x, dv.y - this.player.y) < 160) {
+      if (this.player.cash < 20) {
+        this.particles.spawnFloatingText('Mừng cưới cần $20', this.player.x, this.player.y - 60, '#f87171', 11);
+      } else {
+        this.player.cash -= 20;
+        this.weddingGiftNight = this.nightNumber;
+        this.cheerNight = this.nightNumber + 1;
+        this.deeds++;
+        this.fear = Math.max(0, this.fear - 20);
+        this.sound.playAchievement();
+        const empty = this.doors.map((_, i) => i).filter((i) => !this.floodedHouses.has(i) && !this.people.some((v) => v.house === i && v.state !== 'TAKEN'));
+        if (empty.length) {
+          const hi = empty[Math.floor(Math.random() * empty.length)];
+          for (const job of ['FISH', 'FARM'] as Job[]) this.people.push(newVillager(hi, this.doors[hi], job, { x: dv.x + (Math.random() - 0.5) * 160, y: dv.y + 50 + Math.random() * 60 }));
+          this.particles.spawnFloatingText('Mừng cưới $20! Cô dâu chú rể dọn vô nhà trống, cả làng vui — đêm nay đỡ sợ, dân quân bắn mạnh hơn', this.player.x, this.player.y - 70, '#ffd890', 12);
+        } else {
+          this.player.cash += 10;
+          this.particles.spawnFloatingText('Mừng cưới $20! Nhà trống không còn, nhà gái lại quả $10 — đêm nay đỡ sợ, dân quân bắn mạnh hơn', this.player.x, this.player.y - 70, '#ffd890', 12);
+        }
+      }
+      return true;
+    }
     if (this.riverNet && Math.hypot(this.riverNet.x - this.player.x, this.riverNet.y - this.player.y) < 70) {
       this.particles.spawnFloatingText(`Lưới đang giăng đây, sáng mai ra thu cá (còn bền ${3 - this.riverNet.nights} đêm)`, this.riverNet.x, this.riverNet.y - 40, '#a8d8f0', 11);
       return true;
@@ -2969,6 +2995,7 @@ export class Game {
     this.kit = new Set();
     this.stranded = null;
     this.weddingDay = 1 + Math.floor(Math.random() * 3);
+    this.weddingGiftNight = -1;
     this.operaDay = this.weddingDay + 1 + Math.floor(Math.random() * 2);
     this.stage = null;
     this.operaNight = -1;
@@ -12701,6 +12728,9 @@ ${this.runSummary()}`,
       } else if (this.mirrorSpot && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && this.mirrorNight !== this.nightNumber && Math.hypot(this.mirrorSpot.x - this.player.x, this.mirrorSpot.y - this.player.y) < 56) {
         const s = this.camera.worldToScreen(this.mirrorSpot.x, this.mirrorSpot.y - 70);
         this.promptScreen = { label: 'SOI GƯƠNG NƯỚC (thấy điềm: chỗ đồ chìm nhiều nhất)', x: s.x, y: s.y };
+      } else if (this.terrain.delta && !this.dayCycle.isNight && this.nightNumber === this.weddingDay && this.dayCycle.time01 >= 0.12 && this.weddingGiftNight !== this.nightNumber && Math.hypot(this.terrain.delta.village.x - this.player.x, this.terrain.delta.village.y - this.player.y) < 160) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'MỪNG CƯỚI $20 (cả làng vui, đêm nay đỡ sợ, dân quân bắn mạnh hơn)', x: s.x, y: s.y };
       } else if (promptFish) {
         const s = this.camera.worldToScreen(promptFish.x + 25, promptFish.y - 96);
         this.promptScreen = { label: `MUA CÁ TƯƠI $5 (CHỢ SÁNG · CÒN ${this.morningFish.filter((b) => !b.sold).length} GHE)`, x: s.x, y: s.y };
@@ -13613,6 +13643,22 @@ ${this.runSummary()}`,
         ctx.fillRect(Math.round(bx / 2) * 2, Math.round(by / 2) * 2, 2, 2);
       }
       this.camera.restoreTransform(ctx);
+    }
+    if (this.terrain.delta && !this.dayCycle.isNight && this.nightNumber === this.weddingDay && this.dayCycle.time01 >= 0.12) {
+      const v = this.terrain.delta.village;
+      if (this.camera.isVisible(v.x, v.y, 200)) {
+        this.camera.applyTransform(ctx);
+        for (const dx of [-70, 70]) {
+          const lx = Math.round((v.x + dx) / 2) * 2;
+          ctx.fillStyle = '#3a2410';
+          ctx.fillRect(lx, Math.round((v.y - 52) / 2) * 2, 2, 12);
+          ctx.fillStyle = '#c8281e';
+          ctx.fillRect(lx - 4, Math.round((v.y - 40) / 2) * 2, 8, 10);
+          ctx.fillStyle = '#ffd070';
+          ctx.fillRect(lx - 2, Math.round((v.y - 38) / 2) * 2, 4, 6);
+        }
+        this.camera.restoreTransform(ctx);
+      }
     }
     if (this.kiteSpot && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.52 && this.camera.isVisible(this.kiteSpot.x, this.kiteSpot.y - 110, 90)) {
       this.camera.applyTransform(ctx);
