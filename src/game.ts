@@ -226,6 +226,8 @@ export class Game {
   resolve: 'NONE' | 'HOANG' | 'GAN' = 'NONE';
   /** Chợ nổi: trading boats that gather at first light after each night and leave mid-morning */
   private market: MarketBoat[] = [];
+  /** Vong 6 — cho noi buoi sang: 2 ghe ca tuoi neo o ben buoi sang, ban ca tuoi $5 (re hon ghe hang rong $10), het trua (0.35) la ghe di */
+  private morningFish: MarketBoat[] = [];
   /** Chợ phiên đêm rằm ở bến: đêm TRANG_RAM ghe chợ neo ở bến bán đồ hiếm giá gấp đôi, hết đêm là đi */
   private nightMarketNight = -1;
   /** Chợ phiên buổi sáng: ngày (nightNumber + 1) chẵn thì chợ nổi buổi sáng có thêm 2 ghe hàng hiếm */
@@ -1319,6 +1321,11 @@ export class Game {
         this.ui.showEventBanner(this.foreEvent === 'TRANG_RAM' && this.nightNumber !== 2 ? '🪷 Đêm rằm, cả làng ra bến thả hoa đăng cầu an. Mặt sông lấp lánh trăm đốm lửa dưới trăng.' : '🪷 Chiều xuống, cả làng ra bến thả hoa đăng cầu an. Mặt sông lấp lánh trăm đốm lửa trước đêm cuối.', 5500);
       }
     }
+    if (crossed(0.35) && this.morningFish.length) {
+      const left = this.morningFish.filter((b) => !b.sold).length;
+      this.morningFish = [];
+      this.particles.spawnFloatingText(left ? `Ghe cá tươi buổi sáng nhổ neo đi — còn ${left} ghe chưa ghé mua` : 'Ghe cá tươi buổi sáng nhổ neo đi, hết trưa rồi', this.player.x, this.player.y - 70, '#c8b890', 11);
+    }
     if (crossed(0.16) && this.market.length) {
       const left = this.market.filter((b) => !b.sold).length;
       this.market = [];
@@ -1432,6 +1439,23 @@ export class Game {
       if (this.nightMarketNight === this.nightNumber && this.market.length) this.ui.showEventBanner('🌕 Ghe chợ phiên rằm rời bến khi trời hửng sáng. Hẹn trăng rằm sau.', 4000);
       // Chợ phiên buổi sáng: cứ ngày chẵn (ngày 2, 4, 6...) chợ nổi có thêm 2 ghe hàng hiếm, hết buổi sáng là hết
       const fairDay = (this.nightNumber + 1) % 2 === 0;
+      // Vong 6 — cho noi buoi sang: 2 ghe ca tuoi neo gan dau cau ben, ban ca tuoi $5
+      this.morningFish = [];
+      {
+        const pier = delta.layout.boardwalks[0];
+        const anchor = pier ? { x: pier.x + pier.w / 2, y: pier.y + pier.h / 2 } : delta.village;
+        for (let k = 0; k < 400 && this.morningFish.length < 2; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 60 + Math.random() * 260;
+          const x = Math.round((anchor.x + Math.cos(a) * r) / 2) * 2;
+          const y = Math.round((anchor.y + Math.sin(a) * r * 0.8) / 2) * 2;
+          if (x < 200 || y < 300 || x > delta.worldW - 200 || y > delta.worldH - 180) continue;
+          if (delta.depthAt(x, y) <= 0.08 || delta.depthAt(x + 40, y) <= 0.08) continue;
+          if (this.morningFish.some((b) => Math.hypot(b.x - x, b.y - y) < 100)) continue;
+          if (this.market.some((b) => Math.hypot(b.x - x, b.y - y) < 120)) continue;
+          this.morningFish.push({ x, y, kind: 'FOOD', sold: false, seed: Math.random() * 100 });
+        }
+      }
       this.morningFairDay = fairDay ? this.nightNumber + 1 : -1;
       this.market = gatherMarket(delta.village, (x, y) => delta.depthAt(x, y) > 0.08, delta.worldW, delta.worldH, fairDay);
       // Khúc sông hẹp không đủ chỗ neo 8 ghe phiên sáng thì vẫn họp chợ thường 6 ghe, đừng để mất hẳn buổi chợ
@@ -2564,6 +2588,7 @@ export class Game {
     this.sluices = [];
     this.resolve = 'NONE';
     this.market = [];
+    this.morningFish = [];
     this.floodAt = 0.28 + Math.random() * 0.12;
     this.palmNuts.clear();
     this.vow = null;
@@ -4842,6 +4867,21 @@ ${this.runSummary()}`,
       pen.bash = 0;
       this.sound.playPickup();
       this.particles.spawnFloatingText(pen.gateOpen ? 'Mở cổng chuồng' : 'Cài cổng chuồng lại', pen.x + pen.w / 2, pen.y + pen.h - 44, '#f0e0b0', 11);
+      return true;
+    }
+    const fb = this.morningFish.find((b) => !b.sold && Math.hypot(b.x - p.x, b.y - p.y) < 190);
+    if (fb) {
+      if (p.cash < 5) {
+        this.particles.spawnFloatingText('Không đủ $5 mua cá tươi', fb.x, fb.y - 80, '#f87171', 12);
+        return true;
+      }
+      p.cash -= 5;
+      fb.sold = true;
+      this.pantry.CA += 1;
+      this.eat(25);
+      this.sound.playPickup();
+      this.particles.spawnFloatingText('Mua cá tươi buổi sáng: -$5, +1 cá vô bếp, no bụng', fb.x, fb.y - 80, '#e8d07a', 12);
+      this.bumpRequest('MARKET');
       return true;
     }
     const mb = this.market.find((b) => !b.sold && Math.hypot(b.x - p.x, b.y - p.y) < 190);
@@ -11814,6 +11854,7 @@ ${this.runSummary()}`,
       for (const t of this.tombs) if (this.camera.isVisible(t.x, t.y, 70)) this.depthQueue.push(t.y, 25, t);
       for (const s of this.sluices) if (this.camera.isVisible(s.x, s.y, 80)) this.depthQueue.push(s.y, 26, s);
       for (const b of this.market) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 27, b);
+      for (const b of this.morningFish) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 27, b);
       for (const m of this.maLai) if (this.camera.isVisible(m.x, m.y, 80)) this.depthQueue.push(m.y, 28, m);
       for (const d of this.ducks) if (this.camera.isVisible(d.x, d.y, 30)) this.depthQueue.push(d.y, 29, d);
       const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
@@ -11824,7 +11865,11 @@ ${this.runSummary()}`,
       const promptVendor = this.boats.find((b) => b.vendor && !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190);
       const promptSluice = !promptPoi ? this.sluices.find((s) => Math.hypot(s.x - this.player.x, s.y - this.player.y) < 56) : undefined;
       const promptMarket = !promptPoi ? this.market.find((b) => !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190) : undefined;
-      if (promptMarket) {
+      const promptFish = !promptPoi ? this.morningFish.find((b) => !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190) : undefined;
+      if (promptFish) {
+        const s = this.camera.worldToScreen(promptFish.x + 25, promptFish.y - 96);
+        this.promptScreen = { label: 'MUA CÁ TƯƠI $5 (CHỢ SÁNG · RẺ HƠN GHE HÀNG RONG)', x: s.x, y: s.y };
+      } else if (promptMarket) {
         const g2 = MARKET_GOODS[promptMarket.kind];
         const s = this.camera.worldToScreen(promptMarket.x + 25, promptMarket.y - 96);
         // Giá hiện trong prompt phải khớp giá lúc mua: phiên rằm gấp đôi, lễ chợ hoa giảm nửa
