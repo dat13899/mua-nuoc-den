@@ -838,6 +838,31 @@ export function drawLaLot(ctx: Ctx, x: number, y: number, leaves: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawTac(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
+  const b = bake('tac|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 34, 42, 17, 41, (p) => {
+    if (!growing) {
+      p.dither(12, 38, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    p.line(17, 40, 17, 20, '#5a3a22', 3);
+    p.line(17, 20, 11, 13, '#5a3a22', 2);
+    p.line(17, 20, 23, 13, '#5a3a22', 2);
+    p.ellipse(17, 12, 14, 8, '#2a6a1e');
+    p.ellipse(17, 9, 10, 6, '#4a9a3a');
+    p.dither(4, 6, 26, 7, '#1e4a16', 2);
+    if (ready) {
+      for (let i = 0; i < 3; i++) {
+        const fx = 10 + i * 7;
+        const fy = 26 + (i % 2) * 3;
+        p.ball(fx, fy, 3, 3, '#e8a020');
+        p.ball(fx, fy - 1, 2, 2, '#f8d060');
+        p.px(fx, fy - 4, '#3a6a1e');
+      }
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawBambooGrove(ctx: Ctx, x: number, y: number, shoots: number) {
   const b = bake('bamboo|' + shoots, 40, 52, 20, 51, (p) => {
     const xs = [10, 16, 22, 28, 34];
