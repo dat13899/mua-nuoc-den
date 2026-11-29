@@ -490,6 +490,9 @@ export class Game {
   /** Lò rèn đúc đạn theo ngày: 1 sắt + 1 than mỗi mẻ, tối đa 3 mẻ mỗi ngày, đúc xong thì nòng súng nguội hẳn */
   private forgeMadeDay = -1;
   private forgeMade = 0;
+  /** Đêm hội thả đèn trời đêm rằm: đốt ở sân đình, 1 dầu + 1 tre mỗi đèn, tối đa 3 đèn, xua ma lai và hết sợ đêm đó */
+  private fullMoonLanterns = 0;
+  private fullMoonDay = -1;
   /** Gian bếp: what you have brought home to cook */
   private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
   /** Rau muống patches in the shallows: pick a bunch once a day each */
@@ -1108,7 +1111,7 @@ export class Game {
       this.sound.playBossRoar();
       this.ui.showEventBanner('🐍 Trăng sáng vằng vặc... cỏ ngoài đồng rạp xuống từng đường dài. Rắn hổ mây ra mồi!', 5500);
     }
-    if (crossed(0.7) && this.nightNumber >= 1) {
+    if (crossed(0.7) && this.nightNumber >= 1 && !(this.fullMoonDay === this.nightNumber && this.fullMoonLanterns > 0)) {
       const n = this.nightNumber >= 2 ? 2 : 1;
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -1682,6 +1685,10 @@ export class Game {
     }
     const dm = this.dinh;
     if (dm && this.dayCycle.isNight && Math.hypot(dm.x - this.player.x, dm.y + 10 - this.player.y) < 90) {
+      if (this.nightEvent === 'TRANG_RAM' && this.fullMoonLanterns < 3) {
+        this.lightFullMoonLantern();
+        return true;
+      }
       this.ringAlarm();
       return true;
     }
@@ -1990,6 +1997,8 @@ export class Game {
     this.ferryTripDay = -1;
     this.forgeMadeDay = -1;
     this.forgeMade = 0;
+    this.fullMoonLanterns = 0;
+    this.fullMoonDay = -1;
     this.marks = [];
     this.rainbowFoot = null;
     this.hail = false;
@@ -4201,6 +4210,27 @@ ${this.runSummary()}`,
       this.particles.spawnFloatingText('Trái dừa trôi ngang, vớt luôn', f.x, f.y - 30, '#a8d878', 12);
     }
     this.particles.spawnBloodSpurt(f.x, f.y, -Math.PI / 2, 6, false);
+  }
+
+  /** Đêm rằm: đốt đèn trời ở sân đình, ma lai đang lảng vảng thì bay đi, cả làng hết sợ đêm đó */
+  private lightFullMoonLantern() {
+    const res = this.village.res;
+    if (res.DAU < 1 || res.TRE < 1) {
+      this.particles.spawnFloatingText('Đốt đèn trời cần 1 dầu và 1 tre', this.player.x, this.player.y - 60, '#f87171', 11);
+      return;
+    }
+    res.DAU--;
+    res.TRE--;
+    this.fullMoonLanterns++;
+    this.fullMoonDay = this.nightNumber;
+    this.maLai = [];
+    this.fear = 0;
+    if (this.dinh) this.skyLanterns.push({ x: this.dinh.x, y: this.dinh.y - 40, h: 30, t: 0 });
+    this.sound.playAchievement();
+    this.ui.showEventBanner(
+      `🏮 Đèn trời bay lên giữa trăng rằm (${this.fullMoonLanterns}/3). Ma lai tránh xa, cả làng thở phào nhẹ nhõm.`,
+      4500
+    );
   }
 
   /** Bến đò đưa dân: 14 s chèo qua sông, Người Chìm tới gần xuồng là mất một người, tới bờ thì thưởng theo số người còn lại */
@@ -11201,7 +11231,16 @@ ${this.runSummary()}`,
         this.promptScreen = { label: 'GHE CHỢ ĐEN', x: s.x, y: s.y };
       } else if (!promptPoi && this.dinh && this.dayCycle.isNight && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 150);
-        this.promptScreen = { label: this.alarmNight === this.nightNumber ? 'MÕ ĐÃ GÕ' : 'GÕ MÕ BÁO ĐỘNG', x: s.x, y: s.y };
+        this.promptScreen = {
+          label:
+            this.nightEvent === 'TRANG_RAM' && this.fullMoonLanterns < 3
+              ? `ĐỐT ĐÈN TRỜI (${this.fullMoonLanterns}/3, 1 dầu 1 tre)`
+              : this.alarmNight === this.nightNumber
+                ? 'MÕ ĐÃ GÕ'
+                : 'GÕ MÕ BÁO ĐỘNG',
+          x: s.x,
+          y: s.y,
+        };
       } else if (!promptPoi && this.dinh && !this.dayCycle.isNight && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 150);
         this.promptScreen = { label: this.dinhPrompt(), x: s.x, y: s.y };
