@@ -1684,6 +1684,11 @@ export class Game {
       if ((this.nightNumber + 1) % 7 === 0 && this.taoDoneDay !== this.nightNumber) {
         this.ui.showEventBanner('🐟 Hôm nay cúng Ông Táo! Ra ao sen thả 1 cá chép tiễn ông về trời — được 1 bùa hộ mệnh, đêm nay bớt sợ.', 6000);
       }
+      // Vong 14 — cai thien E: sang sau dem cung Ca Ong, dan lang gop $10 tien le ta
+      if (this.caOngNight === this.nightNumber) {
+        this.player.cash += 10;
+        this.particles.spawnFloatingText('Sáng ra dân làng góp $10 tiền lễ tạ Cá Ông — đêm qua sóng yên biển lặng', this.player.x, this.player.y - 70, '#e8d07a', 11);
+      }
       // Vong 6 — trau de nghe: nuoi trau du 3 dem thi de nghe con, nghe lon sau 2 dem nua
       if (this.hasBuffalo) {
         this.buffaloDays++;
