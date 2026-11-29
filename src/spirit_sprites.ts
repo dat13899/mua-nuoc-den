@@ -118,3 +118,39 @@ export function drawLurkerEyes(ctx: Ctx, x: number, y: number, blink: boolean) {
   });
   blit(ctx, b, x, y);
 }
+
+// ------------------------------------------------------------------ ma lai (art pass 12)
+
+export function drawMaLaiSprite(ctx: Ctx, x: number, y: number, height: number, sway: number, hurt: boolean, fade: number) {
+  // a flying head with trailing entrails, lit by marsh-gas glow
+  const b = bake(`malai|${sway}|${hurt ? 1 : 0}`, 20, 26, 10, 7, (p) => {
+    const skin = hurt ? '#ffffff' : '#d8d0c0';
+    const hair = hurt ? '#ffffff' : '#0a0808';
+    const gut = hurt ? '#ffffff' : '#c86a6a';
+    // entrails dangling and swinging below the head
+    p.rect(8, 12, 2, 2, hurt ? '#ffffff' : '#c87a7a');
+    p.rect(6 + sway, 14, 4, 3, hurt ? '#ffffff' : '#8a1a1a');
+    p.rect(8 + sway, 14, 2, 1, hurt ? '#ffffff' : '#d83a3a');
+    for (let k = 0; k < 4; k++) p.rect(8 + sway, 16 + k * 2, 2, 1, k % 2 ? '#e8a0a0' : gut);
+    // the head: long wet black hair, pale face, red eyes, a too-wide mouth
+    p.rect(0, 0, 10, 8, hair);
+    p.rect(0, 0, 2, 8, hair);
+    p.rect(18, 0, 2, 8, hair);
+    p.ball(10, 4, 6, 5, skin);
+    p.rect(4, 2, 12, 1, '#f0e8d8');
+    p.fx(6, 4, 1, 1, '#ff3a2a');
+    p.fx(13, 4, 1, 1, '#ff3a2a');
+    p.rect(7, 8, 6, 1, '#3a0a0a');
+    p.rect(9, 8, 2, 1, '#f0f0e0');
+  });
+  ctx.save();
+  ctx.globalAlpha = 0.35 * fade;
+  ctx.fillStyle = '#08100c';
+  ctx.fillRect(Math.round(x / 2) * 2 - 6, Math.round(y / 2) * 2, 12, 4);
+  ctx.globalAlpha = 0.18 * fade;
+  ctx.fillStyle = '#9affb0';
+  ctx.fillRect(Math.round(x / 2) * 2 - 14, Math.round((y - height) / 2) * 2 - 16, 28, 34);
+  ctx.globalAlpha = fade;
+  blit(ctx, b, x, y - height);
+  ctx.restore();
+}

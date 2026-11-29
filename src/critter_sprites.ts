@@ -357,3 +357,61 @@ export function drawClam(ctx: Ctx, x: number, y: number, bubble: number) {
   });
   blit(ctx, b, x, y);
 }
+// ------------------------------------------------------------------ crocodiles (art pass 12)
+
+export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: string, open: number, tail: number, hurt: boolean) {
+  const w = hurt ? '#f0f0f0' : '#3a4a2a';
+  const dark = hurt ? '#ffffff' : '#26301a';
+  const belly = hurt ? '#ffffff' : '#c8c090';
+  if (state === 'DEAD') {
+    const b = bake('croc|dead', 42, 6, 21, 4, (p) => {
+      p.rect(1, 2, 40, 4, '#3a3a2a');
+      p.rect(6, 0, 25, 2, '#c8c0a0');
+    });
+    blit(ctx, b, x, y, face < 0);
+    return;
+  }
+  if (state === 'LURK') {
+    // only the eyes, snout and a ripple on the water
+    const b = bake('croc|lurk', 36, 6, 18, 4, (p) => {
+      p.rect(12, 0, 4, 3, '#3a4a2a');
+      p.rect(20, 0, 4, 3, '#3a4a2a');
+      p.fx(13, 0, 1, 1, '#e8c030');
+      p.fx(21, 0, 1, 1, '#e8c030');
+      p.rect(30, 2, 6, 2, '#3a4a2a');
+      p.px(35, 2, '#1a1a10');
+    });
+    blit(ctx, b, x, y, face < 0);
+    return;
+  }
+  // BASK / LUNGE: armoured body, scutes, splayed legs, long snout with teeth
+  const b = bake(`croc|${state}|${open}|${tail}|${hurt ? 1 : 0}`, 72, 14, 36, 12, (p) => {
+    // tail tapering back, ridged
+    for (let k = 0; k < 8; k++) {
+      const tx = 2 + k * 3;
+      const ty = 6 + (k > 3 ? tail : 0);
+      p.rect(tx, ty, 4, 5 - Math.floor(k / 2), hurt ? '#ffffff' : '#2e3a22');
+      p.rect(tx, ty, 4, 1, hurt ? '#ffffff' : '#4a5a32');
+    }
+    // body: armoured back, pale belly, legs
+    p.box(18, 4, 28, 8, w);
+    for (let k = 0; k < 6; k++) p.rect(20 + k * 4, 4, 2, 2, dark);
+    p.rect(20, 11, 23, 1, belly);
+    p.rect(18, 9, 5, 3, dark);
+    p.rect(36, 9, 5, 3, dark);
+    p.px(18, 10, belly);
+    p.px(36, 10, belly);
+    // head: long snout, jaw open while lunging, a yellow eye
+    p.box(44, 4, 20, 7, w);
+    p.rect(44, 4, 20, 1, hurt ? '#ffffff' : '#4a5a32');
+    if (open) {
+      p.rect(46, 11, 16, 3, '#7a2a2a');
+      for (let k = 0; k < 4; k++) p.px(48 + k * 4, 11, '#f0ead8');
+    }
+    p.rect(46, 9 + open, 16, 2, w);
+    for (let k = 0; k < 4; k++) p.px(48 + k * 4, 8 + open, '#f0ead8');
+    p.fx(50, 3, 1, 1, '#e8c030');
+    p.px(62, 5, '#1a1a10');
+  });
+  blit(ctx, b, x, y, face < 0);
+}
