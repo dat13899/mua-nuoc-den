@@ -12301,6 +12301,23 @@ ${this.runSummary()}`,
         if (d.depthAt(wx, wy) < 0.05) drawVillager(ctx, Math.round(wx / 2) * 2, Math.round(wy / 2) * 2, 'WASH', this.runClock, true);
       }
     }
+    // Tre choi da cau o san lang ban ngay: qua cau bay vong giua hai dua tre
+    if (!this.dayCycle.isNight && this.kids.length >= 2) {
+      const k0 = this.kids[0];
+      const k1 = this.kids[1];
+      if (this.camera.isVisible(k0.x, k0.y, 120) && this.camera.isVisible(k1.x, k1.y, 120)) {
+        const kk = (this.runClock * 0.45 + k0.seed) % 1;
+        const sx = Math.round((k0.x + (k1.x - k0.x) * kk) / 2) * 2;
+        const sy = Math.round((k0.y + (k1.y - k0.y) * kk - Math.sin(kk * Math.PI) * 44) / 2) * 2;
+        const gy = Math.round((k0.y + (k1.y - k0.y) * kk) / 2) * 2;
+        ctx.fillStyle = 'rgba(10, 14, 8, 0.3)';
+        ctx.fillRect(sx - 4, gy, 8, 2); // bong qua cau tren san
+        ctx.fillStyle = '#f0ead8';
+        ctx.fillRect(sx - 2, sy - 6, 4, 4); // long vu trang
+        ctx.fillStyle = '#c8281e';
+        ctx.fillRect(sx - 2, sy - 2, 4, 2); // de cau do
+      }
+    }
     for (const c of this.coconuts) {
       const x = Math.round(c.x / 2) * 2;
       const y = Math.round(c.y / 2) * 2;
