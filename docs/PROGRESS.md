@@ -563,6 +563,28 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 
 Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem cấy dặm có mọc lại ô ruộng để gặt thêm không, ống tre có đặt được ở nước nông và sáng thu lươn không, cái đài cạnh đình có nghe được điềm đêm nay không, vớt lục bình có bón đúng ô ruộng gần nhất và gặt gấp đôi không, chả cá có nấu được khi có 2 cá, đồng hồ có hiện buổi đúng giờ không, banner chập tối có đếm đúng dân ngoài đồng không, và prompt đào đồ chìm có đếm đúng số điểm còn lại không.
 
+## Vòng ý tưởng 21 — đã làm xong ngày 30/11/2026 (mỗi ý một commit + push riêng, build + check pass)
+
+Vòng thứ sáu của vòng lặp vô hạn user dặn ngày 30/11/2026: mỗi vòng 5 ý tưởng mới + 5 góp ý cải thiện, phạm vi toàn bộ game (logic + đồ họa), tự quyết không cần hỏi, mỗi step commit + push và tóm tắt, xong vòng này lặp vòng mới. Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `c78b1d9`):
+
+1. Chọi dế (`cc7da16`): ban ngày nắng ráo, dế cơm ra bãi cỏ gần làng (tối đa 3 con, sprite `drawCricket` mới trong `critter_sprites.ts`), đi ngang chạm là bắt được; đêm E ở đình đá dế 1 trận/ngày — thắng +$10 + bớt 5 sợ, thua mất dế.
+2. Trồng cây bần chắn sóng (`fc50cdf`): ban ngày đứng trên bờ thấp ven sông (cao 0.4–0.55, khô ráo, trong 1200 quanh làng, không vướng chỗ câu cá), E trồng 1 tre/cây, tối đa 4 cây (sprite `drawBanTree` mới trong `plant_sprites.ts`); lớn sau 2 đêm thì nhà trong 350 không ngập khi triều cường, cây lớn hái được 1 trái bần/ngày ăn +15 bụng.
+3. Lượm củi trôi sau đêm triều cường (`953dde2`): sáng sau đêm TRIỀU CƯỜNG, 3 khúc củi trôi dạt lên bờ gần làng (sprite `drawDriftwood` mới trong `trap_sprites.ts`, mọc theo `nightOmens.lastEvent`), E lượm +1 tre/khúc; không lượm thì sáng sau trôi mất.
+4. Ốc len xào dừa (`4f38baa`): ban ngày nước ròng, ốc len bò trên bãi bùn ven rạch (tối đa 4 con, vẽ lại bằng `drawSnail` có sẵn), lượm đủ 2 con + 1 dừa thì xào dừa ở bếp (+40 bụng, +15 máu) — món mới trong `bestDish`/`secondDish`/`closestDish`/`cook` (nguyên liệu mới LEN/TOM trong `use`); giỏ đầy 6 con thì con sau bán luôn $5.
+5. Bắt tôm càng xanh đêm (`c447c35`): ban đêm 3 con tôm càng xanh lên bờ sông gần làng (sprite `drawPrawn` mới trong `critter_sprites.ts`), E bắt — đói (bụng < 60) thì nướng ăn +20 bụng, không thì để dành (tối đa 4 con); đủ 2 con thì nướng muối ớt ở bếp (+50 bụng, +20 máu).
+
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Đồng hồ hiện còn mấy đêm nữa đổi mùa vô tận (`863482a`): đồng hồ thêm "· ĐỔI MÙA SAU X ĐÊM" theo mùa khô/lũ/bão (đổi sau 3 đêm).
+- B. Prompt câu cắm hiện còn mấy giây cá cắn câu (`41c5b38`): "GIẬT CẦN! (còn Xs)" theo `6 + bite` (cá cắn 6 giây rồi tuột mồi).
+- C. Prompt bếp hiện món đang chọn nấu được tối đa mấy lần (`58c777a`): thêm `dishCount()` tính theo nguyên liệu đang có, prompt thành "NẤU: ... (×N)".
+- D. Prompt sổ công đức ở đình hiện tiến độ tới mốc đổi bùa (`c67f651`): "XEM SỔ CÔNG ĐỨC (x/5 ĐỔI BÙA)".
+- E. Đồng hồ hiện số đêm còn lại tới đêm hội ma (`c004052`): vô tận thì hiện "· HỘI MA SAU X ĐÊM" khi còn 2–5 đêm (đêm trước đã có báo "HỘI MA MAI" từ vòng 18).
+
+Lưu ý: lúc khảo sát đã phát hiện 3 cải thiện tưởng chưa có thực ra đã có từ các vòng trước nên không làm trùng — prompt đom đóm đã hiện (x/3), prompt cá trong lu đã hiện còn mấy ngày, minimap đã vẽ chấm đỏ Người Chìm; ba khía bắt tay ban đêm, bông điên điển và ốc bươu vàng cũng đã có sẵn nên vòng này chọn ý khác.
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem dế có ra bãi cỏ ban ngày và đá được ở đình không, cây bần có trồng được ven sông và chắn ngập thật không, củi trôi có dạt lên bờ sau đêm triều cường không, ốc len/tôm càng có bắt được và nấu được 2 món mới không, đồng hồ có hiện đúng số đêm đổi mùa/hội ma không, và prompt câu cắm/bếp/sổ công đức có hiện đúng số không.
+
 ## Buoc x2 (pass do hoa, chen giua huong C va D) — da xong ngay 29/11/2026
 
 Ve lai nguoi choi va cho Muc o do chi tiet x2 that su (mat do diem gap doi, khong phai phong to anh cu), giu dung kich thuoc world va hitbox. Nguoi choi: sheet code-drawn trong `sprite_gen.ts` (khong phai PNG `public/assets/pixel/op_*` — do la sheet arena cu, map song dung `useRiverFolkArt()`) tu 20x26 len 40x52 sheet px, ve 1 world/px thay vi 2 (them mat 2x2 co anh sang, long may, mui, mieng, go ma, co tim, cuc, tui co nap, mieng va, that lung nut hong, khan ran caro 2 hang, non la 5 lop nan + day deo cam, kinh bao ho, hat cuom khan xep, ngon tay, dep co quai + ngon chan); `FOLK_FRAME` 40x52 (tay 11/26, co 18), `player.ts` doi scale ve theo tints de giu tay/sung/bong dung vi tri cu. Cho Muc: than bake tu 20x7/14x11/17x12 len 40x14/28x22/34x24 Pix (giu 40x14 nam, 28x22 ngoi, 34x24 dung world) qua `blit` them tham so scale=1, them long dither, ngon chan, chom duoi, vet long sang; dau ve live them anh mat, mui bong, ria mep, trong tai, vong co do co chuong. Build + check pass, 1 commit + push len master.
