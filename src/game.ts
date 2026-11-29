@@ -268,6 +268,9 @@ export class Game {
   private leeches = 0;
   /** Đêm Hội Ma: every tenth endless night the horde comes twice over and pays twice */
   private feastNight = -1;
+  /** Vua hội ma: every 10th endless night the feast brings a crowned boss; killing it pays 5x cash + a rare charm */
+  private ghostKingNight = -1;
+  private ghostKingId = -1;
   /** Quạ báo điềm: crows perched on the roofs in the late afternoon before an omen night */
   private crows: { x: number; y: number; s: number }[] = [];
   /** Thủy quỷ: drowned lying in wait in the bank shallows; only two eyes and a ripple show */
@@ -994,6 +997,11 @@ export class Game {
       this.placeLurkers();
       if (this.endless && this.nightNumber % 10 === 0) {
         this.feastNight = this.nightNumber;
+        this.ghostKingNight = this.nightNumber;
+        this.ghostKingId = -1;
+        this.spawner.nightBossPending = true;
+        this.spawner.nightBossVariant = 'TYRANT';
+        this.ui.showEventBanner(`👑 VUA HỘI MA! Đêm hội thứ ${this.nightNumber} có một vua ma đội vương miện trồi lên. Hạ nó được gấp 5 tiền + 1 bùa hiếm!`, 6500);
         this.spawner.zombiesRemainingToSpawn *= 2;
         this.spawner.totalZombiesInWave *= 2;
         this.addShake(6, 0.8);
@@ -1426,7 +1434,7 @@ export class Game {
       this.ui.restButton = 'NGHỈ TỚI CHIỀU [Enter]';
     }
     const omenLabel = night && this.nightEvent !== 'NONE' ? ` · ${this.nightEventLabel()}` : '';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${this.feastNight === this.nightNumber ? ' · HỘI MA' : ''}` : `NGÀY ${this.nightNumber + 1}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
     this.ui.clockSub =
       night && remaining > 0
         ? `${hh}:${mm} · ${remaining} NGƯỜI CHÌM`
@@ -2268,6 +2276,8 @@ export class Game {
     this.alarmT = 0;
     this.leeches = 0;
     this.feastNight = -1;
+    this.ghostKingNight = -1;
+    this.ghostKingId = -1;
     this.crows = [];
     this.lurkers = [];
     this.paradeNight = -1;
@@ -6942,6 +6952,10 @@ ${this.runSummary()}`,
     const p = this.player;
     this.folkRootT = Math.max(0, this.folkRootT - dt);
     const z = this.getActiveBoss();
+    if (z && this.ghostKingNight === this.nightNumber && this.ghostKingId === -1) {
+      this.ghostKingId = z.id;
+      this.ui.showEventBanner('👑 Vua hội ma đã trồi lên giữa đêm hội! Nó đội vương miện san hô — hạ nó được gấp 5 tiền + 1 bùa hiếm.', 5000);
+    }
     if (z && !z.folk && z.bossVariant === 'TYRANT') {
       const left = FOLK_ORDER.filter((f) => !this.folkSeen.includes(f));
       const id = this.foreFolk ?? (left.length ? left : FOLK_ORDER)[Math.floor(Math.random() * (left.length || FOLK_ORDER.length))];
@@ -11123,7 +11137,15 @@ ${this.runSummary()}`,
     } else if (z.type === ZombieType.BOSS) {
       this.meta.data.totalBossKills++;
       this.tryUnlockAchievement('BOSS_SLAYER');
-      this.ui.showEventBanner('🏆 ĐÃ HẠ TRÙM! +$240 · +18 NGỌC TRAI', 3500);
+      if (z.id === this.ghostKingId) {
+        const kingBonus = 3 * z.config.cashValue;
+        this.player.cash += kingBonus;
+        this.ghostKingId = -1;
+        this.giveCharm('Vua hội ma');
+        this.ui.showEventBanner(`👑 HẠ VUA HỘI MA! Gấp 5 tiền (+$${kingBonus}) + 1 bùa hiếm. Đêm hội tàn rồi.`, 5000);
+      } else {
+        this.ui.showEventBanner('🏆 ĐÃ HẠ TRÙM! +$240 · +18 NGỌC TRAI', 3500);
+      }
       this.updateMusicState();
     }
 
