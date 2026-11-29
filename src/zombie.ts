@@ -742,6 +742,15 @@ export class Zombie {
       ctx.fillStyle = Math.floor(this.animClock * 3) % 2 ? '#7ab8a0' : '#b87ac8';
       ctx.fillRect(-4, top + 6, 4, 2);
     }
+    // Vong 17 — cai thien D: Nguoi Chim vua loi nuoc thi vet uot lap lanh tren nguoi
+    if (this.wetTimer > 0 && this.oilTimer <= 0) {
+      const wtop = -drawH + 10;
+      ctx.fillStyle = Math.floor(this.animClock * 3) % 2 ? '#9fd8e8' : '#7ab8d8';
+      for (let i = 0; i < 3; i++) {
+        const wdrip = (Math.floor(this.animClock * 4 + i * 1.7) % 4) * 2;
+        ctx.fillRect(-8 + i * 6, wtop + 4 + wdrip, 2, 5);
+      }
+    }
     // Người Chìm rise out of the river: submerged deeper while emerging, then wading
     // Troi len theo 3 nac ro rang (chi con dau -> ngang vai -> ca nguoi) thay vi chim dan deu
     const emStep = this.emergeTimer > 0 ? Math.ceil((this.emergeTimer / 1.2) * 3) : 0;
