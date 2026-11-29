@@ -11763,6 +11763,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.rainbowFoot) dot(this.rainbowFoot.x, this.rainbowFoot.y, blink ? '#ffe080' : '#ff80c0', s + 3);
       // Vong 22 — cai thien C: ban do hien them ruong muoi, gio tam, con cat
       if (this.saltField) dot(this.saltField.x, this.saltField.y, '#f2f0e8', s);
+      // Vong 23 — cai thien E: ban do hien them du du, bui chuoi, cay so dua, cay du, ghe thu mua rau
+      if (this.papaya) dot(this.papaya.x, this.papaya.y, '#ffd23a', s);
+      if (this.bananaBush) dot(this.bananaBush.x, this.bananaBush.y, '#4a9a3a', s);
+      if (this.soDuaTree) dot(this.soDuaTree.x, this.soDuaTree.y, '#f0f0e0', s);
+      if (this.swing) dot(this.swing.x, this.swing.y, '#e8b060', s);
+      if (this.produceBoat) dot(this.produceBoat.x, this.produceBoat.y, '#3a9ad8', s);
       if (this.silkBasket) dot(this.silkBasket.x, this.silkBasket.y, '#f0a0c0', s);
       for (const spt of this.sandbarSpots) dot(spt.x, spt.y, blink ? '#ffd27a' : '#fff0a0', s + 1);
       if (this.turtleNest) dot(this.turtleNest.x, this.turtleNest.y, '#c8a070', s + 1);
