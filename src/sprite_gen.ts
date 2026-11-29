@@ -427,9 +427,10 @@ function drawCrawler(g: Pix, o: { w: number; h: number; body: string; roots?: bo
   const foot = o.h - 3;
   const step = Math.round(Math.sin(ph) * 2);
   const rise = Math.abs(Math.sin(ph)) > 0.85 ? 1 : 0;
-  const hipX = Math.round(o.w * 0.3);
+  // Hong/vai nam gon trong khung 1px moi ben de finish() ve duoc outline.
+  const hipX = Math.round(o.w * 0.3) + 1;
   const hipY = foot - 9 + rise;
-  const shX = o.w - Math.round(o.w * 0.32);
+  const shX = o.w - Math.round(o.w * 0.32) - 1;
   const shY = foot - 7 - rise;
   const skin = o.roots ? '#5a4a36' : F;
   const limb = o.roots ? '#4a3a2a' : FD;
@@ -438,9 +439,11 @@ function drawCrawler(g: Pix, o: { w: number; h: number; body: string; roots?: bo
     const c = far ? limbFar : limb;
     const s = far ? -step : step;
     const off = far ? -2 : 0;
+    // Chan sau rut ngan de ban chan khong cham mep trai (chan xa kep sat goi hon).
+    const drag = far ? 4 : 6;
     // Hind leg: thigh down and back to the knee, shin dragging flat behind
     g.line(hipX + off, hipY + 1, hipX - 3 + off + s, foot - 1, c, 2);
-    g.line(hipX - 3 + off + s, foot - 1, hipX - 8 + off + s, foot, c, 2);
+    g.line(hipX - 3 + off + s, foot - 1, hipX - drag + off + s, foot, c, 2);
     // Arm planted ahead, elbow bent outward
     g.line(shX + off, shY + 1, shX + 2 + off - s, shY + 4, c, 2);
     g.line(shX + 2 + off - s, shY + 4, shX + 4 + off - s, foot, c, 2);
@@ -448,7 +451,7 @@ function drawCrawler(g: Pix, o: { w: number; h: number; body: string; roots?: bo
   };
   limbs(true);
   if (o.roots)
-    for (let i = 0; i < 3; i++) g.line(hipX - 2, hipY + i, hipX - 9 - ((i + f) % 3), foot - 2 + i, '#33281e'); // trailing roots
+    for (let i = 0; i < 3; i++) g.line(hipX - 2, hipY + i, hipX - 6 - ((i + f) % 3), foot - 2 + i, '#33281e'); // trailing roots
   // Sloping torso in rags, spine knuckles along the top
   g.line(hipX, hipY, shX, shY, o.body, 5);
   g.line(hipX, hipY + 2, shX, shY + 2, sh(o.body, 0.72), 2);
@@ -461,18 +464,18 @@ function drawCrawler(g: Pix, o: { w: number; h: number; body: string; roots?: bo
     g.line(hipX + 1, hipY, hipX + 6, hipY - 1, '#4a4436', 3); // torn shirt over the back
     g.px(hipX + 3, hipY + 2, '#4a4436');
   } else {
-    for (let i = 0; i < 3; i++) g.line(hipX + 2 + i * 4, hipY - 2, hipX + 4 + i * 4, hipY + 3, '#33281e'); // bark bands
+    for (let i = 0; i < 3; i++) g.line(hipX + 2 + i * 3, hipY - 2, hipX + 4 + i * 3, hipY + 3, '#33281e'); // bark bands
   }
   limbs(false);
   // Head craned up and forward, wet hair hanging down to the ground
   const hx = shX + 4;
-  const hy = shY - 4 + rise;
+  const hy = shY - 3 + rise; // dau ha xuong 1px: dinh dau + toc khong cham mep tren
   g.ellipse(hx, hy, 3.5, 3.5, skin);
   g.rect(hx, hy - 1, 3, 2, FDD);
   for (let k = 0; k < 5; k++) {
     const x = hx - 3 + k;
     const len = 4 + ((k * 3 + f) % 3) + (k < 2 ? 3 : 0);
-    g.rect(x, hy - 4, 1, len, k % 2 ? HAIR_WET : HAIR_WET_L);
+    g.rect(x, hy - 3, 1, len, k % 2 ? HAIR_WET : HAIR_WET_L);
   }
   if (o.bile) {
     g.rect(hx + 1, hy + 2, 3, 3 + (f % 2), MAW);
@@ -510,12 +513,12 @@ function drawSummoner(g: Pix, f: number) {
   }
   g.fx(cx + 1, foot - 19, 2, 1, EYE);
   g.line(cx + 3, foot - 15, cx + 6, foot - 19 + sway, F);
-  g.rect(cx + 6, foot - 20 + sway, 2, 2, FD);
+  g.rect(cx + 6, foot - 19 + sway, 2, 2, FD);
   for (let i = 0; i < 3; i++) {
-    g.line(cx + 6 + i, foot - 21 + sway, cx + 7 + i, foot - 24 + sway, '#8a4a2a');
-    g.fx(cx + 7 + i, foot - 25 + sway, 1, 1, '#ffb84d');
+    g.line(cx + 6 + i, foot - 20 + sway, cx + 7 + i, foot - 23 + sway, '#8a4a2a');
+    g.fx(cx + 7 + i, foot - 24 + sway, 1, 1, '#ffb84d');
   }
-  for (let i = 0; i < 2; i++) g.fx(cx + 7 + ((i + f) % 3), foot - 27 + sway - i, 1, 1, '#bdb6c6');
+  for (let i = 0; i < 2; i++) g.fx(cx + 7 + ((i + f) % 3), foot - 26 + sway - i, 1, 1, '#bdb6c6');
   g.rect(cx - 4, foot - 15, 1, 5, FD);
   g.fx(cx - 4, foot - 9 + ((f * 2) % 5), 1, 1, DRIP);
 }
@@ -558,13 +561,13 @@ function drawTyrant(g: Pix, f: number) {
   ])
     g.px(x, y, '#cfc8b0');
   // Head and wide maw
-  g.ellipse(63, 23, 12, 9, '#566f60');
+  g.ellipse(63, 23, 11, 9, '#566f60'); // hep 1px ben phai de outline khong bi cat
   g.rect(56, 27, 18, 2 + open, MAW);
   for (let x = 57; x < 73; x += 2) g.px(x, 27, TOOTH);
   g.rect(56, 26, 18, 1, '#3e5248');
   // Barbels sweeping down
-  g.line(73, 25, 76, 31 + sway, '#2c3a30');
-  g.line(71, 28 + open, 75, 38 - sway, '#2c3a30');
+  g.line(73, 25, 74, 31 + sway, '#2c3a30');
+  g.line(71, 28 + open, 74, 38 - sway, '#2c3a30');
   g.line(62, 29 + open, 60, 37 + sway, '#2c3a30');
   // Near legs
   for (const lx of [30, 52]) {
@@ -588,8 +591,8 @@ function drawOverlord(g: Pix, f: number) {
   }
   // Hair spreading over the ground at the edges
   for (let i = 0; i < 4; i++) {
-    g.line(4, 24 + i, -2 + sway, 27 + (i % 2), '#141016');
-    g.line(72, 24 + i, 78 - sway, 27 + (i % 2), '#141016');
+    g.line(7, 24 + i, 2 + sway, 27 + (i % 2), '#141016');
+    g.line(69, 24 + i, 73 - sway, 27 + (i % 2), '#141016');
   }
   // Face, half hidden by the parting
   g.ellipse(38, 11, 5, 6, '#c8ccc0');
