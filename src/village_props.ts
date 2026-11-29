@@ -511,6 +511,45 @@ export function drawCheVendor(ctx: Ctx, x: number, y: number, time: number) {
   smoke(ctx, x + 12, y - 18, time + 1, 2, 0.4, 0.5);
 }
 
+// ------------------------------------------------------------------ candy-pull vendor (ganh keo keo dem)
+// Ba ban keo keo voi cay keo dai, hai dua nho bu lai xem.
+export function drawKeoVendor(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 48);
+  const sway = Math.floor(time * 1.5) % 2;
+  const b = bake('keovendor|' + sway, 40, 30, 20, 29, (p) => {
+    // shoulder pole with a candy tray and a hanging pull
+    p.line(3, 10, 37, 10, '#8a6a34');
+    // left: wooden candy box, pale amber
+    p.box(3, 11, 9, 7, '#c89048');
+    p.rect(3, 11, 9, 2, '#f0d090');
+    // right: tray of cut candy sticks
+    p.box(28, 11, 9, 7, '#a87838');
+    p.rect(29, 12, 2, 5, '#f8e8b0');
+    p.rect(32, 12, 2, 5, '#e8a8b0');
+    p.rect(35, 12, 2, 5, '#f8e8b0');
+    // the pulled candy: a long pale strand the seller stretches
+    p.line(16, 8 - sway, 24, 8 + sway, '#f8e8c0');
+    p.rect(15, 7 - sway, 2, 2, '#f8e8c0');
+    // old woman under the pole: pink ao ba ba, grey hair, conical hat
+    p.rect(16, 12, 8, 12, '#c86a7a');
+    p.rect(17, 24, 3, 5, '#2a2018');
+    p.rect(21, 24, 3, 5, '#2a2018');
+    p.rect(17, 8, 6, 4, '#d8c8b8');
+    p.rect(15, 5, 10, 3, '#d8c48a');
+    p.rect(19, 2, 2, 3, '#8a6a34');
+    // two kids crowding round to watch: small, one in blue, one in yellow
+    p.rect(8, 18, 5, 8, '#3a6ab8');
+    p.rect(9, 14, 4, 4, '#e8c8a0');
+    p.rect(9, 26, 2, 3, '#2a2018');
+    p.rect(11, 26, 2, 3, '#2a2018');
+    p.rect(31, 18, 5, 8, '#d8a83a');
+    p.rect(32, 14, 4, 4, '#c8a888');
+    p.rect(32, 26, 2, 3, '#2a2018');
+    p.rect(34, 26, 2, 3, '#2a2018');
+  });
+  blit(ctx, b, x, y);
+}
+
 // ------------------------------------------------------------------ buffalo leaf roof (mai la che nang cho trau)
 export function drawBuffaloRoof(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 110);

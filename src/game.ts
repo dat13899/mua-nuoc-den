@@ -449,6 +449,8 @@ export class Game {
   private cakeStale = false;
   /** Vong 12 — ganh che dau xanh dem: toi ganh che dau xanh ghe san dinh, mua $8 mot chen an tai cho: no bung, +15 mau, che nong bot 20 so */
   private cheVendor: { x: number; y: number } | null = null;
+  /** Vong 13 — ganh keo keo dem: chieu toi ganh keo keo ghe san lang, mua $3 mot cay: no bung it, bot 10 so, tre con bu lai xem keo kẹo */
+  private keoVendor: { x: number; y: number } | null = null;
   /** Vong 12 — cai thien E: chen che thu hai trong cung mot dem chi $5 (ba ban quen mat giam gia) */
   private cheBoughtNight = -1;
   /** Vong 11 — dua ghe ngo dem ram: dem TRANG_RAM, dat cuoc $20 o ben chieu toi; ghe lang thang duoc $50, ca lang vui dem do */
@@ -1326,6 +1328,18 @@ export class Game {
       }
       if (this.cheVendor) this.particles.spawnFloatingText('🍵 Gánh chè đậu xanh ghé sân đình! $8 một chén nóng hổi — ăn vô no bụng, +15 máu, bớt sợ', this.player.x, this.player.y - 90, '#b8e8a0', 12);
     }
+    // Vong 13 — ganh keo keo dem: chieu toi ganh keo ghe san lang, tre con bu lai xem
+    if (crossed(0.45) && this.terrain.delta && !this.keoVendor) {
+      const d = this.terrain.delta;
+      for (let k = 0; k < 60 && !this.keoVendor; k++) {
+        const a = k * 1.1 + 1.9;
+        const cx = d.village.x + Math.cos(a) * (140 + k * 4);
+        const cy = d.village.y + Math.sin(a) * (100 + k * 3);
+        if (d.depthAt(cx, cy) > 0 || d.inHouse(cx, cy, 90)) continue;
+        this.keoVendor = { x: cx, y: cy };
+      }
+      if (this.keoVendor) this.particles.spawnFloatingText('🍬 Gánh kẹo kéo ghé sân làng! $3 một cây kẹo ngọt — trẻ con bu lại xem bà kéo kẹo', this.player.x, this.player.y - 90, '#f0c8d8', 12);
+    }
     // Dân kể chuyện bên bếp lửa: chiều xuống, dân tụ quanh bếp lửa, ghé ngồi nghe thì biết trước điềm đêm
     if (crossed(0.45) && this.storyDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
       this.ui.showEventBanner('🔥 Chiều xuống, dân làng tụ quanh bếp lửa kể chuyện xưa. Ghé ngồi nghe một lúc, biết đâu nghe được điềm đêm nay.', 5000);
@@ -1739,6 +1753,7 @@ export class Game {
       this.cakeSeller = null;
       if (this.cakesHeld > 0) this.cakeStale = true;
       this.cheVendor = null;
+      this.keoVendor = null;
       this.fieldRats = [];
       // Vong 12 — cai thien D: sang sau dem co so cau an, dan lang gop $10 tien huong den ta on
       if (this.prayerNight === this.nightNumber) {
@@ -1872,7 +1887,7 @@ export class Game {
     const omenLabel = night && this.nightEvent !== 'NONE' ? ` · ${this.nightEventLabel()}` : '';
     const calmLabel = night && this.calmNight === this.nightNumber ? ' · NƯỚC LẶNG' : '';
     const drumLabel = night && this.drumNight === this.nightNumber ? ' · TRỐNG CHẦU' : '';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
     this.ui.clockSub =
       night && remaining > 0
         ? `${hh}:${mm} · ${remaining} NGƯỜI CHÌM`
@@ -2661,6 +2676,20 @@ export class Game {
       }
       return true;
     }
+    // Vong 13 — ganh keo keo dem: mua $3 mot cay, no bung it, bot 10 so, tre con bu lai xem
+    const kv = this.keoVendor;
+    if (kv && Math.hypot(kv.x - this.player.x, kv.y - this.player.y) < 70) {
+      if (this.player.cash < 3) {
+        this.particles.spawnFloatingText('Mua kẹo kéo cần $3', this.player.x, this.player.y - 60, '#f87171', 11);
+      } else {
+        this.player.cash -= 3;
+        this.eat(20);
+        this.fear = Math.max(0, this.fear - 10);
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Kẹo kéo ngọt lịm, kéo dài cả thước: no bụng chút, bớt 10 sợ — trẻ con bu lại xem, cười khúc khích', this.player.x, this.player.y - 70, '#f0c8d8', 12);
+      }
+      return true;
+    }
     // Vong 12 — ong do viet so cau an dem Tet: mua so $10 o ong do
     const sc = this.scholar;
     if (sc && !this.dayCycle.isNight && Math.hypot(sc.x - this.player.x, sc.y - this.player.y) < 70) {
@@ -3380,6 +3409,7 @@ export class Game {
     this.cakesHeld = 0;
     this.cakeStale = false;
     this.cheVendor = null;
+    this.keoVendor = null;
     this.cheBoughtNight = -1;
     this.clams = [];
     this.bombs = [];
@@ -13159,6 +13189,7 @@ ${this.runSummary()}`,
       if (this.healer && this.camera.isVisible(this.healer.x, this.healer.y, 80)) this.depthQueue.push(this.healer.y, 50, this.healer);
       if (this.cakeSeller && this.camera.isVisible(this.cakeSeller.x, this.cakeSeller.y, 80)) this.depthQueue.push(this.cakeSeller.y, 51, this.cakeSeller);
       if (this.cheVendor && this.camera.isVisible(this.cheVendor.x, this.cheVendor.y, 80)) this.depthQueue.push(this.cheVendor.y, 52, this.cheVendor);
+      if (this.keoVendor && this.camera.isVisible(this.keoVendor.x, this.keoVendor.y, 80)) this.depthQueue.push(this.keoVendor.y, 53, this.keoVendor);
       if (this.scholar && this.camera.isVisible(this.scholar.x, this.scholar.y, 80)) this.depthQueue.push(this.scholar.y, 53, this.scholar);
       for (const b of this.boats) if (this.camera.isVisible(b.x, b.y, 80)) this.depthQueue.push(b.y, 24, b);
       for (const t of this.tombs) if (this.camera.isVisible(t.x, t.y, 70)) this.depthQueue.push(t.y, 25, t);
@@ -13220,6 +13251,9 @@ ${this.runSummary()}`,
       } else if (this.cheVendor && Math.hypot(this.cheVendor.x - this.player.x, this.cheVendor.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.cheVendor.x, this.cheVendor.y - 70);
         this.promptScreen = { label: this.cheBoughtNight === this.nightNumber ? 'MUA CHÈ ĐẬU XANH $5 (chén thứ hai trong đêm, bà bán quen mặt giảm giá)' : 'MUA CHÈ ĐẬU XANH $8 (no bụng, +15 máu, bớt 20 sợ)', x: s.x, y: s.y };
+      } else if (this.keoVendor && Math.hypot(this.keoVendor.x - this.player.x, this.keoVendor.y - this.player.y) < 70) {
+        const s = this.camera.worldToScreen(this.keoVendor.x, this.keoVendor.y - 70);
+        this.promptScreen = { label: 'MUA KẸO KÉO $3 (ngọt lịm, no bụng chút, bớt 10 sợ — trẻ con đang bu lại xem)', x: s.x, y: s.y };
       } else if (this.scholar && !this.dayCycle.isNight && Math.hypot(this.scholar.x - this.player.x, this.scholar.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.scholar.x, this.scholar.y - 70);
         this.promptScreen = { label: this.scrollsHeld > 0 ? 'ĐÃ CÓ SỚ CẦU AN (ra cửa đình mà dán)' : 'MUA SỚ CẦU AN $10 (dán trước cửa đình, đêm nay Người Chìm kéo lên ít hơn)', x: s.x, y: s.y };
@@ -13636,6 +13670,11 @@ ${this.runSummary()}`,
         case 52: {
           const cv2 = item.ref as { x: number; y: number };
           VP.drawCheVendor(ctx, cv2.x, cv2.y, this.runClock);
+          break;
+        }
+        case 53: {
+          const kv2 = item.ref as { x: number; y: number };
+          VP.drawKeoVendor(ctx, kv2.x, kv2.y, this.runClock);
           break;
         }
         case 53: {
