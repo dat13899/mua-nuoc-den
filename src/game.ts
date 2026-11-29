@@ -12270,6 +12270,16 @@ ${this.runSummary()}`,
           ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
           ctx.fillRect(lx + 8 + i * 16 + sway + 8, ly - 30, 2, i === 2 ? 8 : 12);
         });
+        // Chim se dau tren noc mai, nhay qua nhay lai (0-2 con, co dinh theo nha)
+        const F = houseFacadeH(h.style ?? 0);
+        const ridgeY = h.y - F - 8 + Math.round((h.h + 16) * 0.38);
+        const nBird = (h.x * 7 + h.w) % 3;
+        for (let bi = 0; bi < nBird; bi++) {
+          const bx = Math.round((h.x + h.w * (0.3 + bi * 0.35)) / 2) * 2;
+          const hop = Math.floor(this.runClock * 2 + bi + h.x) % 5 === 0 ? 4 : 0;
+          const by = Math.round((ridgeY - hop) / 2) * 2;
+          CS.drawSparrow(ctx, bx, by, bi % 2 ? 1 : -1, hop > 0 ? 1 : 0);
+        }
       }
     }
     for (const c of this.coconuts) {

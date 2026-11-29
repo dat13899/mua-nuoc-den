@@ -214,6 +214,13 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
   rect(night ? door[0] : door[1], doorX, stiltTop - DH, DW, 4);
   for (let k = 4; k < DW; k += 6) rect(door[2], doorX + k, stiltTop - DH + 6, 2, DH - 6);
   rect('#e8c040', doorX + DW - 6, stiltTop - DH / 2, 2, 2); // latch
+  // Rem cua phai mau, keo lech sang mot ben (ban dem toi hon)
+  const curtain = night ? '#6a6050' : '#e8dcbe';
+  const curtainD = night ? '#4a4438' : '#c8b48c';
+  rect(curtain, doorX + 2, stiltTop - DH, 8, 34);
+  rect(curtainD, doorX + 2, stiltTop - DH, 2, 34);
+  rect(curtainD, doorX + 6, stiltTop - DH, 2, 34);
+  rect(curtain, doorX + 2, stiltTop - DH + 32, 8, 2);
   if (P.stilts) {
     // a ladder down to the yard
     rect('#4e3622', doorX + 2, stiltTop, 4, stiltH);
