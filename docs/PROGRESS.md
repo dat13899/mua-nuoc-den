@@ -651,6 +651,28 @@ Lưu ý: lúc khảo sát đã phát hiện 3 cải thiện tưởng chưa có t
 
 Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem bụi mía/giàn trầu/luống khoai có đặt đúng chỗ khô gần làng không, mía có mọc 2 cây mỗi sáng và ép được nước mía không, rối nước có múa trên vũng gương đêm rằm và coi được không, bà Tư có ngồi ở sân làng và biếu trầu cau được không, may áo tơ có bớt sợ và đi nhanh hơn thật không, khoai có đào được 3 củ sau 2 đêm và bán ve chai được không, đồng hồ có hiện đúng số bùa/áo tơ/rối nước không, prompt ve chai/giỏ tằm có hiện đúng món và đúng số không, và vệt nắng có thấy trên sông ban ngày không.
 
+## Vòng ý tưởng 25 — đã làm xong ngày 30/11/2026 (mỗi ý một commit + push riêng, build + check pass)
+
+Vòng thứ mười của vòng lặp vô hạn user dặn ngày 30/11/2026: mỗi vòng 5 ý tưởng mới + 5 góp ý cải thiện, phạm vi toàn bộ game (logic + đồ họa), tự quyết không cần hỏi, mỗi step commit + push và tóm tắt, xong vòng này lặp vòng mới. Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `c0d63df`):
+
+1. Trồng cây sầu riêng (`df7e983`): cây sầu riêng mới cạnh làng (sprite riêng `drawDurian` trong `plant_sprites.ts`), gieo 1 rau làm giống, 2 đêm sau ra 1 quả mỗi sáng (tối đa 2 quả rồi tàn) — hái có 25% gai đâm -5 máu, đói thì ăn +35 bụng, không thì bán $20/quả.
+2. Bụi lá dứa nấu chè lá dứa (`5247029`): bụi lá dứa mới cạnh làng (sprite riêng `drawPandan`), mỗi sáng ra 2 lá, hái mang tối đa 6; món mới ở bếp "Chè lá dứa" (2 lá + 1 gạo, +45 bụng, mát 10, bớt 5 sợ) — xếp trong `bestDish`/`secondDish`/`closestDish`/`dishCount`/`cook` (nguyên liệu mới DU).
+3. Kéo co ở sân làng buổi chiều (`62fc246`): dây kéo co mới ở sân làng (sprite riêng `drawTugRope` trong `village_props.ts`, khăn đỏ giữa dây đưa theo gió), chiều (0.3–0.45) E chơi 1 ván/ngày với dân làng — thắng (50%) +$10 bớt 10 sợ, thua bớt 5 sợ.
+4. Trồng cây ớt hiểm nấu cá kho ớt hiểm (`db45cf4`): cây ớt hiểm mới cạnh làng (sprite riêng `drawChili`), gieo 1 rau làm giống, 1 đêm sau hái 3 trái (mang tối đa 6); món mới ở bếp "Cá kho ớt hiểm" (1 cá + 1 ớt, +55 bụng, +20 máu, bớt 5 sợ) — nguyên liệu mới OT.
+5. Cây vú sữa có sẵn cạnh làng (`9301f77`): cây vú sữa mới cạnh làng (sprite riêng `drawStarApple`, không cần gieo), mỗi sáng ra 1 quả (tối đa 2 quả trên cây) — hái ăn +25 bụng hoặc bán $10/quả.
+
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Bản đồ hiện chấm điểm mới vòng 25 (`fcecbe5`): minimap (nhỏ và lớn) thêm chấm sầu riêng (vàng nâu), lá dứa (xanh nhạt), ớt hiểm (đỏ), vú sữa (tím nhạt), dây kéo co (cam).
+- B. Đồng hồ hiện "· KÉO CO" buổi chiều (`1c80727`): đồng hồ thêm "· KÉO CO" khi đang trong cửa sổ kéo co (0.3–0.45) để biết giờ chơi, như "· TRỐNG CHẦU" ban đêm.
+- C. Prompt cây xoài hiện còn mấy đêm nữa hái (`9bb1aa3`): "XOÀI ĐANG LỚN (còn X đêm)" theo `plantedDay + 2 - nightNumber` thay vì chỉ nói chung "2 đêm mới hái".
+- D. Vệt sao phản chiếu trên sông đêm không trăng (`05ec8d6`): đêm KHONG_TRANG, sao lấp lánh thành vệt trên mặt nước quanh người chơi (mức Vừa/Cao), đối ứng vệt trăng ban đêm vòng 23 và vệt nắng ban ngày vòng 24.
+- E. Mực sủa báo bầy chim sẻ sà xuống ruộng (`e0473b5`): lúc bầy sẻ sà xuống ruộng lúa chín thì Mực sủa "Gâu gâu! Chim sẻ sà xuống ruộng lúa — ra đuổi lẹ kẻo mất lúa!" + banner nhắc đi đuổi, kẻo mất lúa mà không để ý (trước đây chỉ có chữ nổi ở chỗ người chơi).
+
+Lưu ý: lúc khảo sát đã loại mấy ý tưởng vì trùng — phóng sinh cá đã có ở ao sen (vòng 12, thả cá chép lấy công đức), bắt chim sẻ đã có cơ chế đuổi sẻ khỏi ruộng (chạy tới gần là sẻ bay tán loạn, chậm là mất lúa), cá kèo đã bắt được ở bãi bùn ban ngày (+$3/con), ba khía bắt tay ban đêm đã có sẵn. Lúc push ý 4, `/root/.ssh/config` lại bị mất khi VM thay mới (bệnh cũ) — đã copy lại từ `/home/hatch/.ssh/config` + `ssh-keyscan` github.com rồi push lại được, không mất commit nào.
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem cây sầu riêng/lá dứa/ớt hiểm/vú sữa/dây kéo co có đặt đúng chỗ khô gần làng không, sầu riêng có ra 1 quả mỗi sáng và gai có đâm -5 máu thật không, chè lá dứa và cá kho ớt hiểm có nấu được không, kéo co có chơi được buổi chiều và đồng hồ có hiện "· KÉO CO" không, vú sữa có ra 1 quả mỗi sáng không, bản đồ có hiện đủ 5 chấm mới không, prompt xoài có hiện đúng số đêm còn lại không, vệt sao có thấy trên sông đêm không trăng không, và Mực có sủa + banner khi bầy sẻ sà xuống ruộng không.
+
 ## Buoc x2 (pass do hoa, chen giua huong C va D) — da xong ngay 29/11/2026
 
 Ve lai nguoi choi va cho Muc o do chi tiet x2 that su (mat do diem gap doi, khong phai phong to anh cu), giu dung kich thuoc world va hitbox. Nguoi choi: sheet code-drawn trong `sprite_gen.ts` (khong phai PNG `public/assets/pixel/op_*` — do la sheet arena cu, map song dung `useRiverFolkArt()`) tu 20x26 len 40x52 sheet px, ve 1 world/px thay vi 2 (them mat 2x2 co anh sang, long may, mui, mieng, go ma, co tim, cuc, tui co nap, mieng va, that lung nut hong, khan ran caro 2 hang, non la 5 lop nan + day deo cam, kinh bao ho, hat cuom khan xep, ngon tay, dep co quai + ngon chan); `FOLK_FRAME` 40x52 (tay 11/26, co 18), `player.ts` doi scale ve theo tints de giu tay/sung/bong dung vi tri cu. Cho Muc: than bake tu 20x7/14x11/17x12 len 40x14/28x22/34x24 Pix (giu 40x14 nam, 28x22 ngoi, 34x24 dung world) qua `blit` them tham so scale=1, them long dither, ngon chan, chom duoi, vet long sang; dau ve live them anh mat, mui bong, ria mep, trong tai, vong co do co chuong. Build + check pass, 1 commit + push len master.
