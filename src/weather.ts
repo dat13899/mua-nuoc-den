@@ -36,6 +36,12 @@ export class Weather {
   private clock = 0;
   private drops: Drop[] = [];
   private splashes: Splash[] = [];
+  /** Bước 9: vệt mưa bake sẵn theo (gần/xa, độ dài, độ nghiêng của gió), vẽ bằng drawImage
+   * thay vì 2-5 fillRect rời cho mỗi giọt. */
+  private rainSprites = new Map<string, HTMLCanvasElement>();
+  /** Bước 9: vòng gợn trên nước bake sẵn theo bán kính, giọt bắn bake sẵn theo độ nảy. */
+  private ringSprites = new Map<number, HTMLCanvasElement>();
+  private dropSprites = new Map<number, HTMLCanvasElement>();
 
   reset() {
     this.intensity = 0;
@@ -152,28 +158,57 @@ export class Weather {
   renderWorld(ctx: CanvasRenderingContext2D, depthAt: (x: number, y: number) => number) {
     if (!this.splashes.length) return;
     ctx.save();
-    ctx.fillStyle = '#d4e4ee';
     for (const s of this.splashes) {
       const k = s.t / SPLASH_LIFE;
       const x = Math.round(s.x * 0.5) * 2;
       const y = Math.round(s.y * 0.5) * 2;
       ctx.globalAlpha = (1 - k) * 0.55 * this.intensity + 0.1;
       if (depthAt(s.x, s.y) > 0.02) {
-        // Expanding flattened ring
+        // Expanding flattened ring: 1 drawImage thay vì 4 fillRect (1 px sprite = 2 world)
         const r = 2 + Math.round(k * 4) * 2;
-        ctx.fillRect(x - r, y - 2, 2, 2);
-        ctx.fillRect(x + r - 2, y - 2, 2, 2);
-        ctx.fillRect(x - r + 2, y - 4, r * 2 - 4, 2);
-        ctx.fillRect(x - r + 2, y, r * 2 - 4, 2);
+        const spr = this.ringSprite(r);
+        ctx.drawImage(spr, x - r, y - 4, r * 2, 6);
       } else if (k < 0.5) {
-        // Two droplets jumping out of the mud
+        // Two droplets jumping out of the mud: 1 drawImage thay vì 3 fillRect
         const up = Math.round((1 - k * 2) * 2) * 2;
-        ctx.fillRect(x - 4, y - up - 2, 2, 2);
-        ctx.fillRect(x + 2, y - up - 2, 2, 2);
-        ctx.fillRect(x - 2, y, 4, 2);
+        const spr = this.dropSprite(up);
+        ctx.drawImage(spr, x - 4, y - up - 2, 10, up + 4);
       }
     }
     ctx.restore();
+  }
+
+  private ringSprite(r: number): HTMLCanvasElement {
+    let spr = this.ringSprites.get(r);
+    if (!spr) {
+      spr = document.createElement('canvas');
+      spr.width = r;
+      spr.height = 3;
+      const c = spr.getContext('2d')!;
+      c.fillStyle = '#d4e4ee';
+      c.fillRect(0, 1, 1, 1);
+      c.fillRect(r - 1, 1, 1, 1);
+      c.fillRect(1, 0, r - 2, 1);
+      c.fillRect(1, 2, r - 2, 1);
+      this.ringSprites.set(r, spr);
+    }
+    return spr;
+  }
+
+  private dropSprite(up: number): HTMLCanvasElement {
+    let spr = this.dropSprites.get(up);
+    if (!spr) {
+      spr = document.createElement('canvas');
+      spr.width = 5;
+      spr.height = (up + 4) / 2;
+      const c = spr.getContext('2d')!;
+      c.fillStyle = '#d4e4ee';
+      c.fillRect(0, 0, 1, 1);
+      c.fillRect(3, 0, 1, 1);
+      c.fillRect(1, (up + 2) / 2, 2, 1);
+      this.dropSprites.set(up, spr);
+    }
+    return spr;
   }
 
   /** Rain streaks, the grey wash of the storm and lightning (screen space) */
@@ -186,16 +221,26 @@ export class Weather {
     ctx.fillRect(0, 0, viewW, viewH);
 
     for (const near of [false, true]) {
-      ctx.fillStyle = near ? '#cfe0ec' : '#8ea4b8';
       ctx.globalAlpha = (near ? 0.55 : 0.4) * Math.min(1, this.intensity * 1.6);
+      const wq = Math.round(this.wind * 10) / 10;
       for (const d of this.drops) {
         if (d.near !== near) continue;
-        // Pixel streak stepping sideways with the wind
-        let x = d.x;
-        for (let k = 0; k < d.len; k += 2) {
-          ctx.fillRect(Math.round(x), Math.round(d.y + k), 1, 2);
-          x += this.wind * 2;
+        // Bước 9: vệt mưa bake sẵn theo độ dài + độ nghiêng của gió, 1 drawImage thay cho
+        // 2-5 fillRect rời; mưa vẫn chéo theo gió và dày như cũ.
+        const key = (near ? 'n' : 'f') + d.len + ':' + wq;
+        let spr = this.rainSprites.get(key);
+        if (!spr) {
+          spr = document.createElement('canvas');
+          spr.width = Math.max(2, Math.ceil(d.len * wq) + 2);
+          spr.height = d.len;
+          const sc = spr.getContext('2d')!;
+          sc.fillStyle = near ? '#cfe0ec' : '#8ea4b8';
+          for (let k = 0; k < d.len; k += 2) {
+            sc.fillRect(Math.round(wq * k), k, 1, 2);
+          }
+          this.rainSprites.set(key, spr);
         }
+        ctx.drawImage(spr, Math.round(d.x), Math.round(d.y));
       }
     }
 

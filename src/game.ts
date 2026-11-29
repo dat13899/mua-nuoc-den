@@ -209,6 +209,18 @@ export class Game {
   private meleeComboT = 0;
   /** A rainbow after a daytime storm breaks: seconds left, and whether the last frame was stormy */
   private rainbowT = 0;
+  /** Bước 9: cache mặt nước cho ánh trăng — lưới ướt/khô theo hàng (12 world) x cột (24 world),
+   * chỉ tính lại khi mực nước/thủy triều/cống đổi hoặc camera đi xa, thay vì gọi depthAt mỗi khung. */
+  private moonWetKey = '';
+  private moonWetX0 = 0;
+  private moonWetY0 = 0;
+  private moonWetCamX = 0;
+  private moonWetCamY = 0;
+  private moonWetGrid: Uint8Array = new Uint8Array(0);
+  private moonWetCols = 0;
+  private moonWetRows = 0;
+  /** Bước 9: sprite mây che nắng bake sẵn 1 lần, vẽ lại bằng drawImage thay vì ~1000 fillRect/khung. */
+  private cloudSprite: HTMLCanvasElement | null = null;
   /** Vịt chạy đồng: a flock to herd into the pen by dusk */
   private ducks: Duck[] = [];
   private pen: Pen | null = null;
@@ -8141,12 +8153,39 @@ ${this.runSummary()}`,
       // the moon hangs to the south-west: its path runs diagonally across the view
       const k = Math.min(1, (dark - 0.35) * 2.5);
       const cx = this.camera.x - hw * 0.2;
+      // Bước 9: mặt nước chỉ đổi khi mực nước đổi (thủy triều/sóng/lũ/cống mở) hoặc camera đi xa,
+      // nên cache lưới ướt/khô của khung hình thay vì gọi depthAt cho từng điểm lấp lánh.
+      const waterKey = Math.round(d.waterLine * 100) + ':' + Math.round(d.floodZones.reduce((a, z) => a + z.amount, 0) * 50);
+      const moved = Math.abs(this.camera.x - this.moonWetCamX) > 200 || Math.abs(this.camera.y - this.moonWetCamY) > 200;
+      if (waterKey !== this.moonWetKey || moved || !this.moonWetGrid.length) {
+        this.moonWetKey = waterKey;
+        this.moonWetCamX = this.camera.x;
+        this.moonWetCamY = this.camera.y;
+        const x0 = Math.floor((this.camera.x - hw - 120) / 24) * 24;
+        const y0 = Math.floor((this.camera.y - hh - 24) / 12) * 12;
+        const cols = Math.ceil((hw * 2 + 240) / 24);
+        const rows = Math.ceil((hh * 2 + 48) / 12);
+        const grid = new Uint8Array(cols * rows);
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            if (d.depthAt(x0 + c * 24 + 12, y0 + r * 12 + 6) >= 0.03) grid[r * cols + c] = 1;
+          }
+        }
+        this.moonWetX0 = x0;
+        this.moonWetY0 = y0;
+        this.moonWetCols = cols;
+        this.moonWetRows = rows;
+        this.moonWetGrid = grid;
+      }
       ctx.fillStyle = '#dfe8f0';
-      for (let y = this.camera.y - hh; y < this.camera.y + hh; y += 6) {
+      for (let y = this.camera.y - hh; y < this.camera.y + hh; y += 12) {
         const bandX = cx + (y - this.camera.y) * 0.35;
         for (let i = 0; i < 6; i++) {
           const x = bandX + Math.sin(y * 0.07 + i * 2.1 + this.runClock * 1.3) * 46 + (i - 2.5) * 10;
-          if (d.depthAt(x, y) < 0.03) continue;
+          const gc = Math.floor((x - this.moonWetX0) / 24);
+          const gr = Math.floor((y - this.moonWetY0) / 12);
+          if (gc < 0 || gr < 0 || gc >= this.moonWetCols || gr >= this.moonWetRows) continue;
+          if (!this.moonWetGrid[gr * this.moonWetCols + gc]) continue;
           const tw = Math.sin(this.runClock * 4 + x * 0.3 + y * 0.11);
           if (tw < 0.1) continue;
           ctx.globalAlpha = k * 0.55 * tw;
@@ -14563,25 +14602,37 @@ ${this.runSummary()}`,
         const strength = 0.16 * day * (1 + this.weather.intensity * 1.2);
         const drift = this.runClock * (14 + this.weather.wind * 30);
         const span = d.worldW + 900;
-        this.camera.applyTransform(ctx);
-        ctx.fillStyle = `rgba(14, 20, 30, ${strength.toFixed(3)})`;
-        for (let i = 0; i < 9; i++) {
-          const cx = ((((i * 523.7) % span) + drift) % span) - 450;
-          const cy = 200 + ((i * 337.1) % (d.worldH - 300));
-          if (!this.camera.isVisible(cx, cy, 420)) continue;
-          // Each cloud is a few overlapping soft lobes, drawn as 2px rows so it stays pixel-crisp
+        // Bước 9: bake 1 đám mây mờ (4 lobe chồng nhau, cùng hình với trước) 1 lần rồi kéo ngang
+        // bằng drawImage, thay vì vẽ ~1000 fillRect mỗi khung. 1 px sprite = 2 world.
+        if (!this.cloudSprite) {
+          const cv = document.createElement('canvas');
+          cv.width = 320;
+          cv.height = 140;
+          const c2 = cv.getContext('2d')!;
+          c2.fillStyle = '#0e141e';
           for (let k = 0; k < 4; k++) {
-            const lx = cx + Math.sin(i * 3.1 + k * 1.7) * 120;
-            const ly = cy + Math.cos(i * 2.3 + k * 2.9) * 50;
-            const rx = 110 + ((i * 41 + k * 67) % 90);
+            const lx = 160 + Math.sin(3 * 3.1 + k * 1.7) * 60;
+            const ly = 70 + Math.cos(3 * 2.3 + k * 2.9) * 25;
+            const rx = 55 + ((3 * 41 + k * 67) % 45);
             const ry = Math.round(rx * 0.45);
             for (let yy = -ry; yy <= ry; yy += 2) {
               const f = 1 - (yy * yy) / (ry * ry);
               const half = Math.round((rx * Math.sqrt(f)) / 2) * 2;
-              ctx.fillRect(Math.round((lx - half) / 2) * 2, Math.round((ly + yy) / 2) * 2, half * 2, 2);
+              c2.fillRect(Math.round((lx - half) / 2) * 2, Math.round((ly + yy) / 2) * 2, half * 2, 2);
             }
           }
+          this.cloudSprite = cv;
         }
+        this.camera.applyTransform(ctx);
+        ctx.globalAlpha = strength;
+        for (let i = 0; i < 9; i++) {
+          const cx = ((((i * 523.7) % span) + drift) % span) - 450;
+          const cy = 200 + ((i * 337.1) % (d.worldH - 300));
+          if (!this.camera.isVisible(cx, cy, 420)) continue;
+          const s = (140 + ((i * 37) % 90)) / 160;
+          ctx.drawImage(this.cloudSprite, Math.round((cx - 320 * s) / 2) * 2, Math.round((cy - 140 * s) / 2) * 2, Math.round((640 * s) / 2) * 2, Math.round((280 * s) / 2) * 2);
+        }
+        ctx.globalAlpha = 1;
         this.camera.restoreTransform(ctx);
       }
     }
