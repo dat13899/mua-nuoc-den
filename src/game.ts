@@ -939,6 +939,8 @@ export class Game {
   private dungBeetleBarkDay = -1;
   /** Vòng 39 — cải thiện B: Mực sủa báo ốc sên bò ra bãi cỏ lần đầu trong ngày (1 lần/ngày) */
   private gardenSnailBarkDay = -1;
+  /** Vòng 40 — cải thiện B: Mực sủa báo ốc gạo bò lên bờ ruộng lần đầu trong ngày (1 lần/ngày) */
+  private riceSnailBarkDay = -1;
   /** Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày (1 lần/ngày) */
   private cicadaBarkDay = -1;
   private cricketFightDay = -1;
@@ -7450,6 +7452,7 @@ export class Game {
     this.ladybugBarkDay = -1;
     this.dungBeetleBarkDay = -1;
     this.gardenSnailBarkDay = -1;
+    this.riceSnailBarkDay = -1;
     this.grasshopperBarkDay = -1;
     this.dragonflyT = 0;
     this.dragonflyBarkDay = -1;
@@ -16362,6 +16365,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const y = d.village.y + Math.sin(a) * rr * 0.7;
           if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
           this.riceSnails.push({ x, y, t: 45 });
+          // Vòng 40 — cải thiện B: Mực sủa báo ốc gạo bò lên bờ ruộng lần đầu trong ngày + banner nhắc đi bắt (như báo ốc sên)
+          if (this.riceSnails.length === 1 && this.riceSnailBarkDay !== this.nightNumber) {
+            this.riceSnailBarkDay = this.nightNumber;
+            this.dog.barked = 'Gâu gâu! Ốc gạo bò lên bờ ruộng rồi — đi ngang chạm là bắt được, bán cho trẻ con $3 một con!';
+            this.ui.showEventBanner('🐌 Ốc gạo bò lên bờ ruộng! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $3/con.', 5000);
+          }
           break;
         }
       }
