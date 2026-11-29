@@ -682,6 +682,34 @@ export function drawHogPlum(ctx: Ctx, x: number, y: number, growing: boolean, re
   blit(ctx, b, x, y);
 }
 
+/** Vong 29 — cay me: tan la mong, qua me nau dai treo thanh chum, nau canh chua ca */
+export function drawTamarind(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
+  const b = bake('tamarind|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 30, 38, 15, 37, (p) => {
+    if (!growing) {
+      p.dither(10, 34, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    p.line(15, 36, 15, 20, '#4a3020', 3);
+    p.line(15, 20, 9, 12, '#4a3020', 2);
+    p.line(15, 20, 21, 12, '#4a3020', 2);
+    p.ellipse(15, 12, 13, 6, '#3a6a2a');
+    p.ellipse(15, 8, 9, 5, '#4a8a34');
+    p.dither(4, 7, 22, 5, '#2a4a1e', 2);
+    if (ready) {
+      const pods = [[8, 22], [14, 25], [21, 22], [11, 18], [18, 18]];
+      for (const pr of pods) {
+        p.line(pr[0], pr[1] - 3, pr[0], pr[1], '#8a6a3a', 1);
+        p.ball(pr[0], pr[1], 2, 4, '#a8804a');
+        p.fx(pr[0], pr[1] - 2, 1, 1, '#c8a060');
+      }
+    } else {
+      p.px(10, 20, '#7ac85a');
+      p.px(20, 20, '#7ac85a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 /** Vong 27 — cay nhan: cay co san canh lang, tan tron, chum nhan nho vang nau treo duoi tan */
 export function drawLongan(ctx: Ctx, x: number, y: number, fruits: number) {
   const b = bake('longan|' + fruits, 30, 38, 15, 37, (p) => {
