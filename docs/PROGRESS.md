@@ -131,14 +131,32 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 - D. Ghe ma sớm hơn (`769ad25`): ghe ma từ đêm 2 đã có (25%), đêm 3 trở đi 50% (trước đây chỉ từ đêm 3 với 35%).
 - E. Ma lai phát sáng trong đêm (`a34f71d`): đầu ma lai có quầng sáng xanh lục nhấp nháy vẽ sau lớp tối (trước đây sprite tối om nên 3 ngày chơi không thấy).
 
-## Ý tưởng chưa làm — vòng 3 (chỉ đề xuất, chưa làm)
+## Vòng ý tưởng 3 — đã làm xong ngày 29/11/2026 (mỗi ý một commit + push riêng, build + check pass)
 
-Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 2:
+Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `7a37b27`):
 
-1. Chợ nổi buổi sáng có "ngày chợ phiên": một buổi sáng mỗi chương, ghe chợ đông hơn, có thêm mặt hàng hiếm (ống phun dầu, đạn M79) giá cao, dân làng tụ tập ở bến đông vui.
-2. Lũ rút để lại "bãi bồi" buổi sáng: sau đêm lũ, bùn mới lộ ra có thêm nghêu, sò và đồ trôi dạt, Mực đánh hơi được nhiều hơn ngày thường.
-3. Đêm không trăng, ma trơi dẫn đường: đêm KHONG_TRANG, ma trơi bay thành hàng dẫn tới kho báu chìm hoặc tổ Người Chìm — đi theo thì được đồ, mà đi lạc thì gặp ổ.
-4. Dân làng kể chuyện bên bếp lửa: tối đến, dân ngồi quanh đống lửa kể chuyện, người chơi ngồi nghe một lúc thì giảm sợ và biết trước điềm đêm (đêm nay ma lai hay ghe ma).
-5. Chế độ vô tận có "mùa": cứ 3 đêm là đổi mùa (mùa khô nước thấp, mùa lũ nước cao), mỗi mùa thay đổi nguyên liệu sẵn có và loại Người Chìm kéo tới.
+1. Chợ phiên buổi sáng có hàng hiếm (`abae904`): ngày chẵn (ngày 2, 4, 6...) chợ nổi buổi sáng có thêm 2 ghe hàng hiếm — đạn đặc biệt $40 (mỗi súng +1 băng) và bó đồ hiếm $60 (2 sắt, 2 dầu, 1 tre), hết buổi sáng (0.16) là hết, prompt hiện nhãn (PHIÊN SÁNG).
+2. Bãi bồi sau lũ cho Mực đánh hơi nhiều hơn (`9756f74`): lũ quét ngày 2 đánh dấu ngày hôm sau là ngày bãi bồi — sáng hôm sau có 6 điểm đồ chìm thay vì 3, Mực tự chạy tới chỉ chỗ, đếm (x/6) trong text, kèm banner báo bãi bồi.
+3. Ma trơi dẫn đường đêm không trăng (`1732654`): đêm KHÔNG TRĂNG, ma trơi mọc lúc 0.58 dẫn về chỗ khô an toàn gần làng (không phải bẫy); đi theo tới nơi được $90–150 + 1 bùa chắc chắn + bớt 20 sợ; tới 0.85 mà chưa lại gần thì nó tắt lịm, mất dấu.
+4. Dân kể chuyện bên bếp lửa (`7ce222d`): chiều tối 0.45–0.52, dân tụ quanh bếp lửa (banner báo), E ở bếp lửa thì ngồi nghe: bớt 25 sợ, thẻ bài kể 1 trong 3 chuyện xưa + điềm đêm nay lấy từ foreEvent đã gieo lúc 0.4, mỗi ngày 1 lần.
+5. Chế độ vô tận có "mùa" đổi mỗi 3 đêm (`b56ca87`): xoay khô → lũ → bão (đêm 1, 4, 7...): khô bớt 10% spawn + nước thấp + $20, lũ thêm 15% spawn + nước dâng + 2 tre 1 dầu, bão giông 0.7 + thêm 10% spawn + $30; tên mùa hiện rõ trên HUD (VÔ TẬN · MÙA KHÔ/LŨ/BÃO).
 
-Mỗi ý làm xong thì commit và push riêng, như vòng 1 và vòng 2.
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Prompt giá chợ khớp giá mua (`a3fe154`): lễ chợ hoa giảm nửa giá mua nhưng prompt vẫn hiện giá gốc — giờ prompt tính đúng (phiên rằm ×2, chợ hoa ÷2) và thêm nhãn (GIẢM NỬA).
+- B. Điểm đồ chìm luôn lấp lánh trong tầm nhìn (`3e85388`): trước đây gò bùn chỉ hiện khi Mực chỉ điểm hoặc bạn tới gần 260 nên đi ngang bãi bùn cũng không thấy.
+- C. Đêm không trăng thêm 1 đốm ma trơi (`3a1e66e`): đêm tối đen trước đây chỉ có 1 đốm (đốm dẫn đường), giờ mọc thêm 1 đốm thường nữa.
+- D. Chợ phiên sáng thiếu chỗ neo vẫn họp chợ thường (`65d3558`): khúc sông hẹp không đủ chỗ neo 8 ghe thì họp lại chợ thường 6 ghe thay vì mất hẳn buổi chợ.
+- E. Chợ tan báo còn bao nhiêu ghe chưa mua (`b6d0c11`): lúc 0.16 chợ tan, giờ báo "còn X ghe chưa ghé mua, mai họp lại" thay vì chỉ "Chợ nổi tan".
+
+## Ý tưởng chưa làm — vòng 4 (chỉ đề xuất, chưa làm)
+
+Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 3:
+
+1. Giếng làng có "nước giếng mát" buổi trưa: trưa nắng, múc nước giếng uống thì hết nóng và hồi máu, nhưng giếng cạn dần nếu cả làng cùng múc — phải đợi mưa mới đầy lại.
+2. Đêm hội ma mỗi 10 đêm có "vua hội ma": đêm HỘI MA (đêm 10, 20, 30...) xuất hiện một con Người Chìm đội vương miện, hạ nó được gấp 5 tiền và một bùa hiếm.
+3. Trâu cày ruộng thuê: ban ngày dắt trâu ra ruộng cày thuê cho dân, mỗi ô ruộng cày xong được $15 và 2 lon gạo, trâu mệt thì phải cho ăn cỏ.
+4. Sương mù buổi sáng có "người đi lạc": sáng sương mù, có dân làng đi lạc ngoài đồng, dắt họ về làng trước trưa thì được thưởng, để tới trưa thì họ bị Người Chìm rình.
+5. Lò rèn đúc "đạn bạc" diệt ma: 1 sắt + 1 dầu + 1 bùa đúc được 1 băng đạn bạc, bắn ma lai, ma trơi và ghe ma đau gấp đôi, nhưng đạn bạc không dùng được cho Người Chìm thường.
+
+Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2 và vòng 3.
