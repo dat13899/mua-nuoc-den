@@ -12290,7 +12290,8 @@ ${this.runSummary()}`,
       } else if (!promptPoi && this.sunkSpots.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y))) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         const goldSpot = this.sunkSpots.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y));
-        this.promptScreen = { label: goldSpot?.gold ? 'ĐÀO ĐỒ CHÌM (BÃI VÀNG · VÀNG VỤN / NGỌC TRAI)' : 'ĐÀO ĐỒ CHÌM (Mực đánh hơi thấy)', x: s.x, y: s.y };
+        const duckNear = goldSpot?.gold && this.ducks.some((d) => Math.hypot(d.x - this.player.x, d.y - this.player.y) < 400);
+        this.promptScreen = { label: goldSpot?.gold ? (duckNear ? 'ĐÀO NGỌC TRAI (VỊT GẦN ĐÂY SẼ ĂN, MAI ĐẺ TRỨNG VÀNG)' : 'ĐÀO ĐỒ CHÌM (BÃI VÀNG · VÀNG VỤN / NGỌC TRAI)') : 'ĐÀO ĐỒ CHÌM (Mực đánh hơi thấy)', x: s.x, y: s.y };
       } else if (!promptPoi && this.starShards.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'NHẶT MẢNH SAO BĂNG (ước một điều)', x: s.x, y: s.y };
