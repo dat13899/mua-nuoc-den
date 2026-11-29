@@ -481,6 +481,10 @@ export class Game {
   private skyStones: { x: number; y: number }[] = [];
   /** Vong 6 — sao bang uoc dem khong trang: dem KHONG_TRANG co 3 manh sao roi xuong dong, E nhat roi doi o lo ren lay dan hoac bua */
   private starShards: { x: number; y: number }[] = [];
+  /** Vong 10 — soi guong nuoc dem ram: dem TRANG_RAM co vung nuoc lang gan lang, E soi thay diem — biet cho do chim nhieu nhat, sang sau them 2 diem do chim */
+  private mirrorSpot: { x: number; y: number } | null = null;
+  private mirrorNight = -1;
+  private mirrorBonusDay = -1;
   private starHeld = 0;
   private starTrade = 0;
   /** Ma xó: little thieving spirits that slip in at night for the pantry and the cash box */
@@ -1131,6 +1135,18 @@ export class Game {
           this.ui.showEventBanner('🎶 Ghe đờn ca tài tử ghé bến! Ra ngồi nghe hát một lúc: cả làng bớt sợ dần, dân quân đêm nay bắn chuẩn hơn.', 6000);
         }
       }
+      // Vong 10 — soi guong nuoc dem ram: dem TRANG_RAM co vung nuoc lang gan lang de soi thay diem
+      if (this.nightEvent === 'TRANG_RAM') {
+        for (let k = 0; k < 200 && !this.mirrorSpot; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 180 + Math.random() * 420;
+          const mx = delta.village.x + Math.cos(a) * r;
+          const my = delta.village.y + Math.sin(a) * r * 0.8;
+          if (delta.depthAt(mx, my) > 0 || delta.elevationAt(mx, my) < 0.42 || delta.inHouse(mx, my, 60)) continue;
+          this.mirrorSpot = { x: Math.round(mx / 2) * 2, y: Math.round(my / 2) * 2 };
+        }
+        if (this.mirrorSpot) this.ui.showEventBanner('🌕 Đêm rằm, có vũng nước lặng soi gương được gần làng! Ra soi mặt nước mà coi điềm — biết trước chỗ đồ chìm nhiều nhất.', 6000);
+      }
       this.maybeSpawnSerpent();
       this.narrator.say(this.serpent ? 'SERPENT' : 'DUSK', true);
       // dân làng góp đạn: every household still standing scrapes together a few rounds
@@ -1457,6 +1473,8 @@ export class Game {
       this.sunkDay = this.nightNumber;
       this.sunkFound = 0;
       this.sunkCap = this.nightNumber === this.mudflatDay ? 6 : 3;
+      // Vong 10 — soi guong nuoc dem ram: dem ram truoc da soi thi sang nay them 2 diem do chim
+      if (this.mirrorBonusDay === this.nightNumber) this.sunkCap += 2;
       const goldDay = this.nightNumber === this.goldBeachDay;
       if (goldDay) this.ui.showEventBanner('✨ Bãi vàng sau lũ! Đêm qua triều cường rút để lại vàng vụn với ngọc trai dưới bùn — Mực đánh hơi thấy hết.', 5000);
       this.sunkSpots = [];
@@ -1581,6 +1599,7 @@ export class Game {
       this.maTroi = [];
       this.guideTroi = null;
       this.songBoat = null;
+      this.mirrorSpot = null;
       this.ghostLanternDoors = [];
       if (this.fireflyJars > 0 || this.fireflies > 0) this.particles.spawnFloatingText('Sáng ra, thả đom đóm trong lọ về đồng — tối lại bắt', this.player.x, this.player.y - 90, '#d8f08a', 11);
       this.fireflySpots = [];
@@ -2274,6 +2293,36 @@ export class Game {
       }
       return true;
     }
+    // Vong 10 — soi guong nuoc dem ram: soi thay diem, biet cho do chim nhieu nhat; sang sau them 2 diem do chim
+    const mr = this.mirrorSpot;
+    if (mr && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && this.mirrorNight !== this.nightNumber && Math.hypot(mr.x - this.player.x, mr.y - this.player.y) < 56) {
+      this.mirrorNight = this.nightNumber;
+      this.mirrorBonusDay = this.nightNumber + 1;
+      this.fear = Math.max(0, this.fear - 10);
+      const near = this.sunkSpots.length ? this.sunkSpots.reduce((a, b) => (Math.hypot(a.x - mr.x, a.y - mr.y) < Math.hypot(b.x - mr.x, b.y - mr.y) ? a : b)) : null;
+      let dir = '';
+      if (near) {
+        const ang = Math.atan2(near.y - mr.y, near.x - mr.x);
+        dir = Math.abs(ang) < Math.PI / 4 ? 'đông' : Math.abs(ang) > (3 * Math.PI) / 4 ? 'tây' : ang > 0 ? 'nam' : 'bắc';
+      }
+      const dist = near ? Math.round(Math.hypot(near.x - mr.x, near.y - mr.y)) : 0;
+      const d0 = this.terrain.delta!;
+      for (let k = 0; k < 200 && this.sunkSpots.length < this.sunkCap + 2; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 150 + Math.random() * 400;
+        const sx = mr.x + Math.cos(a) * r;
+        const sy = mr.y + Math.sin(a) * r * 0.8;
+        const e = d0.elevationAt(sx, sy);
+        if (e < 0.32 || e > 0.5 || d0.depthAt(sx, sy) > 0) continue;
+        if (this.sunkSpots.some((s) => Math.hypot(s.x - sx, s.y - sy) < 300)) continue;
+        this.sunkSpots.push({ x: Math.round(sx / 2) * 2, y: Math.round(sy / 2) * 2 });
+        break;
+      }
+      this.ui.showNoteCard('Gương nước đêm rằm', near ? 'Mặt nước lặng in bóng trăng rằm. Trong gương, bạn thấy một vệt sáng lấp lánh phía ' + dir + ', cách chừng ' + dist + ' bước — chỗ đồ chìm nhiều nhất quanh làng. Sáng mai bãi bùn còn lộ thêm 2 điểm đồ chìm nữa.' : 'Mặt nước lặng in bóng trăng rằm. Đêm nay bùn chưa lộ gì, nhưng sáng mai bãi bùn sẽ lộ thêm 2 điểm đồ chìm.', true, 1, 1, 'Soi gương');
+      this.sound.playPickup();
+      this.particles.spawnFloatingText('Soi gương nước thấy điềm: bớt 10 sợ, sáng mai thêm đồ chìm', this.player.x, this.player.y - 70, '#c8d8f0', 12);
+      return true;
+    }
     if (this.riverNet && Math.hypot(this.riverNet.x - this.player.x, this.riverNet.y - this.player.y) < 70) {
       this.particles.spawnFloatingText(`Lưới đang giăng đây, sáng mai ra thu cá (còn bền ${3 - this.riverNet.nights} đêm)`, this.riverNet.x, this.riverNet.y - 40, '#a8d8f0', 11);
       return true;
@@ -2829,6 +2878,9 @@ export class Game {
     this.silverAmmo = 0;
     this.starShards = [];
     this.starHeld = 0;
+    this.mirrorSpot = null;
+    this.mirrorNight = -1;
+    this.mirrorBonusDay = -1;
     this.starTrade = 0;
     this.fullMoonLanterns = 0;
     this.fullMoonDay = -1;
@@ -6771,6 +6823,19 @@ ${this.runSummary()}`,
     this.renderMonkeyBridges(ctx);
     if (this.riverNet && this.camera.isVisible(this.riverNet.x, this.riverNet.y, 80)) TR.drawRiverNet(ctx, this.riverNet.x, this.riverNet.y);
     if (this.fishTrap && this.camera.isVisible(this.fishTrap.x, this.fishTrap.y, 80)) TR.drawFishTrap(ctx, this.fishTrap.x, this.fishTrap.y, true);
+    if (this.mirrorSpot && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && this.camera.isVisible(this.mirrorSpot.x, this.mirrorSpot.y, 80)) {
+      const mx0 = Math.round(this.mirrorSpot.x / 2) * 2;
+      const my0 = Math.round(this.mirrorSpot.y / 2) * 2;
+      ctx.fillStyle = 'rgba(200, 215, 240, 0.55)';
+      for (let yy = -10; yy <= 10; yy += 2) {
+        const w = Math.round(Math.sqrt(Math.max(0, 1 - (yy * yy) / 100)) * 34 / 2) * 2;
+        if (w < 2) continue;
+        ctx.fillRect(mx0 - w, my0 + yy, w * 2, 2);
+      }
+      ctx.fillStyle = '#fff8d8';
+      ctx.fillRect(mx0 - 6, my0 - 4, 12, 2);
+      ctx.fillRect(mx0 - 2, my0 - 6, 4, 2);
+    }
     if (this.bridgeSite && !this.bridgeBuilt && this.camera.isVisible(this.bridgeSite.x, this.bridgeSite.y, 80)) VP.drawMarkStake(ctx, this.bridgeSite.x, this.bridgeSite.y, this.bridgeFund, this.runClock);
     const dw0 = this.terrain.delta;
     if (dw0) {
@@ -12633,6 +12698,9 @@ ${this.runSummary()}`,
       } else if (this.wildHive && Math.hypot(this.wildHive.x - this.player.x, this.wildHive.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.wildHive.x, this.wildHive.y - 70);
         this.promptScreen = { label: this.hiveHoney > 0 ? (this.village.res.DAU >= 1 ? `LẤY MẬT ONG (hun khói 1 dầu, trong tổ còn ${this.hiveHoney} mật)` : `LẤY MẬT ONG (không có dầu hun khói, ong đốt -5 máu, còn ${this.hiveHoney} mật)`) : 'TỔ ONG RỪNG (chưa có mật, mai lại)', x: s.x, y: s.y };
+      } else if (this.mirrorSpot && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && this.mirrorNight !== this.nightNumber && Math.hypot(this.mirrorSpot.x - this.player.x, this.mirrorSpot.y - this.player.y) < 56) {
+        const s = this.camera.worldToScreen(this.mirrorSpot.x, this.mirrorSpot.y - 70);
+        this.promptScreen = { label: 'SOI GƯƠNG NƯỚC (thấy điềm: chỗ đồ chìm nhiều nhất)', x: s.x, y: s.y };
       } else if (promptFish) {
         const s = this.camera.worldToScreen(promptFish.x + 25, promptFish.y - 96);
         this.promptScreen = { label: `MUA CÁ TƯƠI $5 (CHỢ SÁNG · CÒN ${this.morningFish.filter((b) => !b.sold).length} GHE)`, x: s.x, y: s.y };
