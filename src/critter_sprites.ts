@@ -189,6 +189,24 @@ export function drawSquid(ctx: Ctx, x: number, y: number, t: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawPrawn(ctx: Ctx, x: number, y: number, t: number) {
+  const wig = Math.floor(t * 6) % 2;
+  const b = bake(`prawn|${wig}`, 12, 8, 6, 7, (p) => {
+    // a big blue-clawed freshwater prawn, curled body, long antennae, claws raised
+    p.ball(6, 4, 4, 2, '#7a8a9a');
+    p.rect(2, 3, 6, 2, '#9aaab8');
+    p.dither(3, 4, 6, 1, '#5a6a78', 2);
+    p.line(1, 2, 0, 0, '#4a5a68');
+    p.line(11, 2, 12, 0, '#4a5a68');
+    p.line(1, 5, 0, 6 + wig, '#3a6a8a');
+    p.line(10, 5, 11, 6 + wig, '#3a6a8a');
+    p.ball(0, 6 + wig, 1, 1, '#2a5a7a');
+    p.ball(11, 6 + wig, 1, 1, '#2a5a7a');
+    p.fx(3, 3, 1, 1, '#141008');
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawSnail(ctx: Ctx, x: number, y: number, face: number) {
   const b = bake('snail', 8, 6, 4, 5, (p) => {
     p.rect(0, 4, 7, 1, '#9a8060'); // soft foot
