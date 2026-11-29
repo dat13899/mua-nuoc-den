@@ -636,6 +636,8 @@ export class Game {
   private camSanh: { x: number; y: number; plantedDay: number; fruits: number; total: number } | null = null;
   /** Vòng 39 — trồng cây quýt đường: gieo 1 rau làm giống, 2 đêm sau ra 1 quả mỗi sáng (tối đa 2 quả rồi tàn); ăn +30 bụng hoặc bán $17 */
   private quytDuong: { x: number; y: number; plantedDay: number; fruits: number; total: number } | null = null;
+  /** Vòng 41 — trồng cây trứng cá: gieo 1 rau làm giống, 2 đêm sau ra 1 chùm quả mỗi sáng (tối đa 2 chùm rồi tàn); ăn +25 bụng hoặc bán $12 */
+  private trungCa: { x: number; y: number; plantedDay: number; fruits: number; total: number } | null = null;
   /** Vòng 40 — trồng cây mận: gieo 1 rau làm giống, 2 đêm sau ra 1 quả mỗi sáng (tối đa 2 quả rồi tàn); ăn +30 bụng hoặc bán $16 */
   private man: { x: number; y: number; plantedDay: number; fruits: number; total: number } | null = null;
   /** Vòng 37 — cải thiện E: Mực sủa báo vải ra quả chín buổi sáng (1 lần/ngày) */
@@ -2381,6 +2383,11 @@ export class Game {
           this.ui.showEventBanner('🍊 Quýt đường chín trên cây! Mực sủa báo — hái ăn +30 bụng hoặc bán $17/quả.', 5000);
         }
       }
+      // Vòng 41 — cây trứng cá: 2 đêm sau ra thêm 1 chùm quả mỗi sáng (tối đa 2 chùm rồi tàn)
+      if (this.trungCa && this.trungCa.plantedDay >= 0 && this.trungCa.total < 2 && this.nightNumber > this.trungCa.plantedDay + 1) {
+        this.trungCa.fruits++;
+        this.trungCa.total++;
+      }
       // Vòng 40 — cây mận: 2 đêm sau ra thêm 1 quả mỗi sáng (tối đa 2 quả rồi tàn)
       if (this.man && this.man.plantedDay >= 0 && this.man.total < 2 && this.nightNumber > this.man.plantedDay + 1) {
         this.man.fruits++;
@@ -3491,6 +3498,40 @@ export class Game {
         }
       } else {
         this.particles.spawnFloatingText('Cây quýt đường mới trồng, 2 đêm nữa mới có quả', qdu.x, qdu.y - 50, '#c8b890', 11);
+      }
+      return true;
+    }
+    // Vòng 41 — trồng cây trứng cá: gieo 1 rau, 2 đêm sau ra 1 chùm quả mỗi sáng (tối đa 2 chùm rồi tàn); ăn +25 bụng hoặc bán $12
+    const tca = this.trungCa;
+    if (tca && !this.dayCycle.isNight && Math.hypot(tca.x - this.player.x, tca.y - this.player.y) < 60) {
+      if (tca.fruits > 0) {
+        tca.fruits--;
+        if (this.hunger < 60) {
+          this.eat(25);
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Ăn chùm trứng cá đỏ ngọt lịm: +25 bụng', tca.x, tca.y - 50, '#e84a4a', 11);
+        } else {
+          this.player.cash += 12;
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Hái trứng cá bán $12 (còn ' + tca.fruits + ' chùm trên cây)', tca.x, tca.y - 50, '#e84a4a', 11);
+        }
+        if (tca.total >= 2 && tca.fruits === 0) {
+          tca.plantedDay = -1;
+          tca.total = 0;
+          this.particles.spawnFloatingText('Cây trứng cá tàn rồi — gieo cây mới đi', tca.x, tca.y - 70, '#c8b890', 11);
+        }
+      } else if (tca.plantedDay < 0) {
+        if (this.pantry.RAU < 1) this.particles.spawnFloatingText('Trồng trứng cá cần 1 rau làm giống', tca.x, tca.y - 50, '#f87171', 11);
+        else {
+          this.pantry.RAU--;
+          tca.plantedDay = this.nightNumber;
+          tca.fruits = 0;
+          tca.total = 0;
+          this.sound.playMinePlace();
+          this.particles.spawnFloatingText('Gieo hạt trứng cá xuống đất · 2 đêm sau cây lớn, mỗi sáng ra 1 chùm quả', tca.x, tca.y - 50, '#e84a4a', 11);
+        }
+      } else {
+        this.particles.spawnFloatingText('Cây trứng cá mới trồng, 2 đêm nữa mới có quả', tca.x, tca.y - 50, '#c8b890', 11);
       }
       return true;
     }
@@ -7281,6 +7322,8 @@ export class Game {
     this.camSanh = null;
     this.quytDuong = null;
     this.man = null;
+    this.trungCa = null;
+    this.man = null;
     this.leKiMaBarkDay = -1;
     this.pumpkin = null;
     this.pumpkinPods = 0;
@@ -8670,6 +8713,17 @@ export class Game {
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 100)) continue;
         this.man = { x: gx, y: gy, plantedDay: -1, fruits: 0, total: 0 };
       }
+      taken.push(this.man);
+      for (let k = 0; k < 300 && !this.trungCa; k++) {
+        const a = k * 2.7 + 4.1;
+        const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
+        const gy = delta.village.y + Math.sin(a) * (125 + k * 1.8);
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.inHouse(gx, gy + 120, 60) || delta.onPath(gx, gy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 100)) continue;
+        this.trungCa = { x: gx, y: gy, plantedDay: -1, fruits: 0, total: 0 };
+      }
+      taken.push(this.trungCa);
       taken.push(this.man);
       for (let k = 0; k < 300 && !this.pumpkin; k++) {
         const a = k * 2.8 + 5.6;
@@ -19485,6 +19539,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.quytDuong && !this.dayCycle.isNight && Math.hypot(this.quytDuong.x - this.player.x, this.quytDuong.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.quytDuong.x, this.quytDuong.y - 70);
         this.promptScreen = { label: this.quytDuong.fruits > 0 ? 'HÁI QUÝT ĐƯỜNG (còn ' + this.quytDuong.fruits + ' quả — ăn +30 bụng, no thì bán $17)' : this.quytDuong.plantedDay < 0 ? 'TRỒNG QUÝT ĐƯỜNG (1 rau làm giống)' : 'QUÝT ĐƯỜNG ĐANG LỚN (còn ' + Math.max(1, this.quytDuong.plantedDay + 2 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.trungCa && !this.dayCycle.isNight && Math.hypot(this.trungCa.x - this.player.x, this.trungCa.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.trungCa.x, this.trungCa.y - 70);
+        this.promptScreen = { label: this.trungCa.fruits > 0 ? 'HÁI TRỨNG CÁ (còn ' + this.trungCa.fruits + ' chùm — ăn +25 bụng, no thì bán $12)' : this.trungCa.plantedDay < 0 ? 'TRỒNG TRỨNG CÁ (1 rau làm giống)' : 'TRỨNG CÁ ĐANG LỚN (còn ' + Math.max(1, this.trungCa.plantedDay + 2 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
       } else if (!promptPoi && this.man && !this.dayCycle.isNight && Math.hypot(this.man.x - this.player.x, this.man.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.man.x, this.man.y - 70);
         this.promptScreen = { label: this.man.fruits > 0 ? 'HÁI MẬN (còn ' + this.man.fruits + ' quả — ăn +30 bụng, no thì bán $16)' : this.man.plantedDay < 0 ? 'TRỒNG MẬN (1 rau làm giống)' : 'MẬN ĐANG LỚN (còn ' + Math.max(1, this.man.plantedDay + 2 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
@@ -20847,6 +20904,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.quytDuong && this.camera.isVisible(this.quytDuong.x, this.quytDuong.y, 80)) {
       this.camera.applyTransform(ctx);
       PS.drawQuytDuong(ctx, this.quytDuong.x, this.quytDuong.y, this.quytDuong.plantedDay >= 0, this.quytDuong.fruits);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.trungCa && this.camera.isVisible(this.trungCa.x, this.trungCa.y, 80)) {
+      this.camera.applyTransform(ctx);
+      PS.drawTrungCa(ctx, this.trungCa.x, this.trungCa.y, this.trungCa.plantedDay >= 0, this.trungCa.fruits);
       this.camera.restoreTransform(ctx);
     }
     if (this.man && this.camera.isVisible(this.man.x, this.man.y, 80)) {
