@@ -7,10 +7,10 @@ import { bake, blit } from './sprite_kit';
 type Ctx = CanvasRenderingContext2D;
 
 /** The đình, level 0 (cleared ground) to 5 (pearl and dragons on the ridge) */
-export function drawDinhSprite(ctx: Ctx, x: number, y: number, lv: number, night: boolean) {
+export function drawDinhSprite(ctx: Ctx, x: number, y: number, lv: number, night: boolean, prayer = false) {
   const W = 120 + lv * 16;
   const H = 54 + lv * 4;
-  const b = bake(`dinh|${lv}|${night ? 1 : 0}`, 118, 76, 59, 74, (p) => {
+  const b = bake(`dinh|${lv}|${night ? 1 : 0}|${prayer ? 1 : 0}`, 118, 76, 59, 74, (p) => {
     const X = (rx: number) => Math.round(59 + rx / 2);
     const Y = (ry: number) => Math.round(74 + ry / 2);
     const Wd = (w: number) => Math.max(1, Math.round(w / 2));
@@ -63,6 +63,13 @@ export function drawDinhSprite(ctx: Ctx, x: number, y: number, lv: number, night
       r(night ? '#ffd890' : '#e8c890', -10, -60, 20, 20);
       r('#c8281e', -12, -38, 24, 2);
       r('#e8c050', -2, -36, 4, 6);
+    }
+    // Vong 12 — so cau an dan truoc cua dinh
+    if (prayer && lv >= 1) {
+      r('#c8321e', 20, -34, 12, 18);
+      r('#e8c050', 20, -34, 12, 2);
+      r('#e8c050', 20, -18, 12, 2);
+      r('#f0e8d0', 23, -30, 6, 10);
     }
     // lanterns
     for (const lx of [-W / 2 + 14, W / 2 - 20]) {

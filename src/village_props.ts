@@ -521,6 +521,29 @@ export function drawBuffaloRoof(ctx: Ctx, x: number, y: number) {
   blit(ctx, b, x, y);
 }
 
+// ------------------------------------------------------------------ scholar (ong do viet so)
+export function drawScholar(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 44);
+  const sway = Math.floor(time * 1.5) % 2;
+  const b = bake(`scholar|${sway}`, 36, 30, 18, 29, (p) => {
+    // low writing table with red paper, inkstone and brush
+    p.box(6, 20, 24, 4, '#6a4424');
+    p.rect(6, 24, 2, 5, '#4a2a14');
+    p.rect(28, 24, 2, 5, '#4a2a14');
+    p.rect(10, 16, 8, 4, '#c8321e');
+    p.rect(11, 17, 6, 2, '#f0e8d0');
+    p.ball(24, 18, 2, 1.4, '#1a1a1a');
+    p.line(26, 18, 28 + sway, 12, '#8a6a34');
+    // old scholar behind the table: dark ao dai, white beard, black khan xep
+    p.rect(13, 8, 10, 12, '#2a2a3a');
+    p.rect(15, 4, 6, 4, '#e8e0d0');
+    p.rect(16, 8, 4, 3, '#f0e8d8');
+    p.rect(13, 2, 10, 3, '#1a1a1a');
+    p.rect(17, 0, 2, 2, '#1a1a1a');
+  });
+  blit(ctx, b, x, y);
+}
+
 // ------------------------------------------------------------------ hat-weaving mat (chieu dan non la)
 export function drawHatWeave(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 70);
