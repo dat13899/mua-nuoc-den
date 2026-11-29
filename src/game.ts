@@ -6724,6 +6724,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return { x: Math.round(w.x / 8) * 8, y: Math.round(w.y / 8) * 8 };
   }
 
+  /** Vong 19 — cai thien D: tam tac dung cua cong trinh co vong pham vi (de ve vong xem truoc khi dung) */
+  private buildRange(k: BuildKind): number {
+    if (k === 'THAP') return 430;
+    if (k === 'BU_NHIN') return 300;
+    if (k === 'HO_PHAP') return 260;
+    if (k === 'DEN') return 120;
+    return 0;
+  }
+
   private placeFree(x: number, y: number, pad: number = 14): boolean {
     if (x < 60 || y < 150 || x > this.terrain.worldWidth - 60 || y > this.terrain.worldHeight - 60) return false;
     for (const w of this.terrain.walls) {
@@ -15200,6 +15209,20 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.village.buildMode && this.state === GameState.PLAYING) {
       const bp = this.buildPoint();
       const k = this.village.selected;
+      // Vong 19 — cai thien D: hien vong pham vi khi chon cong trinh co tam tac dung
+      const br = this.buildRange(k);
+      if (br > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(242, 179, 90, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(bp.x, bp.y, br, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(242, 179, 90, 0.06)';
+        ctx.fill();
+        ctx.restore();
+      }
       this.village.renderGhost(ctx, bp.x, bp.y, this.village.canAfford(k) && this.canPlaceAt(k, bp.x, bp.y), this.runClock);
     }
     for (const b of this.bullets) b.render(ctx);
@@ -16622,7 +16645,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const afford = v.canAfford(k);
     const bp = this.buildPoint();
     const problem = this.placeProblem(k, bp.x, bp.y);
-    o.text(`${BLUEPRINTS[k].name} (${selIdx + 1}/${n}) · Cần ${this.costText(k)}`, this.viewWidth / 2, by - o.unit * 22, afford ? '#fff3d0' : '#f8a070', 7.5);
+    const br2 = this.buildRange(k);
+    o.text(`${BLUEPRINTS[k].name} (${selIdx + 1}/${n}) · Cần ${this.costText(k)}${br2 ? ` · Tầm ${br2}` : ''}`, this.viewWidth / 2, by - o.unit * 22, afford ? '#fff3d0' : '#f8a070', 7.5);
     if (!afford) o.text(`Thiếu đồ: cần ${this.costText(k)}`, this.viewWidth / 2, by - o.unit * 14, '#f8a070', 7);
     else if (problem) o.text(problem, this.viewWidth / 2, by - o.unit * 14, '#f8a070', 7);
     else o.text(BLUEPRINTS[k].hint, this.viewWidth / 2, by - o.unit * 14, '#fff3d0', 7);
