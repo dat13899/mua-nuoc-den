@@ -94,6 +94,7 @@ const VOWS: Record<Vow, { name: string; desc: string; tag: string }> = {
 };
 
 import { NightOmens, type NightEvent } from './night_omens';
+import { Diary } from './diary';
 import { WALL_FACADE_H, AIM_HEIGHT } from './types';
 
 export enum GameState {
@@ -635,11 +636,8 @@ export class Game {
   private spoutRolled = false;
   /** Cầu khỉ: bamboo bridges you built across narrow water */
   private monkeyBridges: { x0: number; y0: number; x1: number; y1: number }[] = [];
-  /** Nhật ký: one page per night, written at dawn from what happened */
-  private diary: string[] = [];
-  private nightLog = { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
-  /** Whole-run tally for the end screen */
-  private runLog = { taken: 0, flooded: 0, kidsSaved: 0 };
+  /** Nhật ký: one page per night, written at dawn from what happened (xem src/diary.ts). */
+  diary = new Diary();
   /** Nghề truyền đời: crafts learned from the village elders */
   private crafts = new Set<string>();
   /** Vẽ bùa: the talisman you are drawing at the shrine (stroke sequence, progress, time left) */
@@ -1819,7 +1817,25 @@ export class Game {
         this.village.res.SAT += 1;
         this.village.res.TRE += 1;
       }
-      this.writeDiary();
+      if (this.terrain.delta && this.nightNumber >= 1) {
+        const totalHouses = this.terrain.delta.houses.length;
+        this.diary.writeDawnPage(
+          {
+            nightNumber: this.nightNumber,
+            festival: this.festival,
+            deeds: this.deeds,
+            peopleAlive: this.people.filter((v) => v.state !== 'TAKEN').length,
+            totalHouses,
+            intactHouses: Math.max(0, totalHouses - this.floodedHouses.size),
+            someoneAlive: this.people.some((v) => v.state !== 'TAKEN'),
+          },
+          () => {
+            this.player.cash += 15;
+            this.eat(10);
+            this.particles.spawnFloatingText('Đêm qua không mất ai, bà con bưng mâm xôi tạ ơn: +$15', this.player.x, this.player.y - 125, '#f0e0b0', 11);
+          }
+        );
+      }
       // Vong 10 — nuoi ong lay mat: to ong rung moi sang co them 1 mat (toi da 2)
       if (this.wildHive && this.hiveHoney < 2) this.hiveHoney++;
       const hives = this.village.traps.filter((t) => t.kind === 'TO_ONG').length;
@@ -3286,7 +3302,7 @@ export class Game {
           this.particles.spawnFloatingText('Đổi 5 công đức lấy 1 bùa hộ mệnh', dm.x, dm.y - 60, '#ffd27a', 12);
           return true;
         }
-        const kids = this.runLog.kidsSaved + (this.nightLog.kidSaved ? 1 : 0);
+        const kids = this.diary.runLog.kidsSaved + (this.diary.nightLog.kidSaved ? 1 : 0);
         const alive = this.people.filter((v) => v.state !== 'TAKEN').length;
         this.meritReady = this.deeds >= 5;
         this.ui.showNoteCard('Sổ công đức', 'Công đức tích được: ' + this.deeds + ' (đủ 5 thì đổi lấy 1 bùa hộ mệnh). Đứa nhỏ dắt về: ' + kids + '. Người trong xóm còn: ' + alive + '. Đêm đã qua: ' + this.nightNumber + '.' + (this.deeds >= 5 ? ' Bấm E lần nữa ở đình để đổi bùa.' : ''), false, this.deeds, 5, 'Công đức');
@@ -3887,9 +3903,7 @@ export class Game {
     this.maNang = null;
     this.spout = null;
     this.monkeyBridges = [];
-    this.diary = [];
-    this.nightLog = { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
-    this.runLog = { taken: 0, flooded: 0, kidsSaved: 0 };
+    this.diary.reset();
     this.crafts.clear();
     this.kids = [];
     this.lostKid = null;
@@ -5081,7 +5095,7 @@ export class Game {
                 title: 'BẠN ĐÃ CHÌM XUỐNG SÔNG',
                 text: `Lần ngã thứ ba, vì ${this.lastHitBy}, không còn ai kéo bạn về. Sổ tay vẫn giữ mọi điều bạn đã biết — lần sau sẽ khác.
 
-${this.runSummary()}`,
+${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this.player.cash)}`,
                 waveLabel: 'ĐÊM ĐÃ QUA',
                 killsLabel: 'NGƯỜI CHÌM ĐÃ HẠ',
                 playLabel: 'THỬ LẠI CHƯƠNG NÀY',
@@ -7284,9 +7298,9 @@ ${this.runSummary()}`,
     const oldDiaryHidden = diaryEl?.hidden ?? true;
     if (title) title.textContent = 'HỘI ĐỒNG LÀNG';
     if (badge) badge.textContent = 'SÁNG SỚM';
-    const lastPage = this.diary[this.diary.length - 1];
+    const lastPage = this.diary.lastPage();
     if (diaryEl) {
-      if (lastPage) { diaryEl.textContent = `Nhật ký — trang ${this.diary.length}: ${lastPage}`; diaryEl.hidden = false; }
+      if (lastPage) { diaryEl.textContent = `Nhật ký — trang ${this.diary.pages.length}: ${lastPage}`; diaryEl.hidden = false; }
       else diaryEl.hidden = true;
     }
     if (sub) sub.textContent = 'Cả xóm tụ lại dưới gốc me. Hôm nay mình lo việc gì trước?';
@@ -8110,7 +8124,7 @@ ${this.runSummary()}`,
       if (door.hp <= 0) {
         const v = inside[0];
         v.state = 'TAKEN';
-        this.nightLog.taken++;
+        this.diary.noteTaken();
         if (this.terrain.delta && this.graves.length < 12) {
           // a row of markers on the high ground at the village's edge
           const dl = this.terrain.delta;
@@ -8215,7 +8229,7 @@ ${this.runSummary()}`,
         return;
       }
       this.floodedHouses.add(i);
-      this.nightLog.flooded++;
+      this.diary.noteFlooded();
       this.salvage.push({ x: h.x + h.w / 2 + 30, y: h.y + h.h + 16 });
       const dry = d.houses
         .map((o, j) => ({ j, dist: Math.hypot(o.x - h.x, o.y - h.y) }))
@@ -8791,7 +8805,7 @@ ${this.runSummary()}`,
         this.deeds += 2;
         p.cash += 30;
         this.sound.playAchievement();
-        this.nightLog.kidSaved = true;
+        this.diary.noteKidSaved();
         this.ui.showEventBanner(`🤗 Đem ${lk.name} về tới nhà. Má nó mừng quýnh, dúi cho $30.`, 4500);
         this.lostKid = null;
         return;
@@ -8801,7 +8815,7 @@ ${this.runSummary()}`,
       if (z.isDead || z.emergeTimer > 0) continue;
       this.fear = Math.min(100, this.fear + 30);
       this.sound.playBossRoar();
-      this.nightLog.kidLost = true;
+      this.diary.noteKidLost();
       this.ui.showEventBanner(`💔 Người Chìm tới trước... ${lk.name} không bao giờ về nữa.`, 5000);
       this.lostKid = null;
       return;
@@ -8903,53 +8917,6 @@ ${this.runSummary()}`,
     if (!d || this.dayCycle.isNight) return -1;
     const p = this.player;
     return d.palms.findIndex((t) => t.kind === 'MANGROVE' && Math.abs(t.x - p.x) < 40 && Math.abs(t.y - p.y) < 30);
-  }
-
-  /** One-line tally of the run for the end screen */
-  private runSummary(): string {
-    const L = this.runLog;
-    const taken = L.taken + this.nightLog.taken;
-    const alive = this.people.filter((v) => v.state !== 'TAKEN').length;
-    const bits = [
-      `Xóm còn ${alive} người`,
-      taken ? `mất ${taken} người` : 'không mất ai',
-      `${L.flooded + this.nightLog.flooded} nhà ngập`,
-      `${L.kidsSaved + (this.nightLog.kidSaved ? 1 : 0)} đứa nhỏ dắt về`,
-      `trong túi còn $${Math.round(this.player.cash)}`,
-    ];
-    return bits.join(' · ');
-  }
-
-  /** The night just gone, in Bà Ngoại's words, as one diary page */
-  private writeDiary() {
-    if (!this.terrain.delta || this.nightNumber < 1) return;
-    const L = this.nightLog;
-    const lines: string[] = [];
-    lines.push(L.kills ? `Đêm ${this.nightNumber}, nó hạ ${L.kills} đứa Người Chìm.` : `Đêm ${this.nightNumber} yên ắng lạ thường.`);
-    if (L.taken) lines.push(`Xóm mất ${L.taken} người, cửa phên không giữ nổi.`);
-    else lines.push('Không nhà nào bị phá cửa.');
-    if (L.kidSaved) lines.push('Thằng nhỏ đi lạc được dắt về tới nhà.');
-    if (L.kidLost) lines.push('Có đứa nhỏ không bao giờ về nữa.');
-    if (L.flooded) lines.push(`Nước nổi lấy mất ${L.flooded} căn nhà.`);
-    if (this.festival !== 'NONE') lines.push('Hôm sau là ngày lễ, cả xóm nhóm bếp.');
-    if (this.deeds > 0) lines.push('Sổ công đức ghi thêm ' + this.deeds + ' việc tốt, đủ thì ghé đình đổi bùa.');
-    // Tóm tắt hậu quả đêm qua ngay trong nhật ký: dân còn/mất, nhà còn nguyên
-    const aliveNow = this.people.filter((v) => v.state !== 'TAKEN').length;
-    const totalHouses = this.terrain.delta?.houses.length ?? 0;
-    const intactHouses = Math.max(0, totalHouses - this.floodedHouses.size);
-    lines.push(`Sáng ra đếm lại: xóm còn ${aliveNow} người (mất ${L.taken} đêm qua), ${intactHouses}/${totalHouses} căn nhà còn nguyên.`);
-    const page = lines.join(' ');
-    this.diary.push(page);
-    // a night with nobody taken: the neighbours bring a tray to say thanks
-    if (!L.taken && this.people.some((v) => v.state !== 'TAKEN')) {
-      this.player.cash += 15;
-      this.eat(10);
-      this.particles.spawnFloatingText('Đêm qua không mất ai, bà con bưng mâm xôi tạ ơn: +$15', this.player.x, this.player.y - 125, '#f0e0b0', 11);
-    }
-    this.runLog.taken += L.taken;
-    this.runLog.flooded += L.flooded;
-    if (L.kidSaved) this.runLog.kidsSaved++;
-    this.nightLog = { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
   }
 
   /** From a bank point, the shortest straight run over deep water to dry land in one of four directions */
@@ -13447,7 +13414,7 @@ ${this.runSummary()}`,
     if (this.terrain.delta && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 80) this.player.grime.blood = Math.min(1, this.player.grime.blood + 0.04);
     this.events.emit('zombie-killed', { zombie: z, fromBarrel });
     if (this.terrain.delta && this.dayCycle.isNight) {
-      this.nightLog.kills++;
+      this.diary.noteKill();
       if (this.dare?.kind === 'KILLS') this.dare.n++;
       this.bumpRequest('KILLS');
       if (++this.nightKillsTold % 40 === 0) this.narrator.say('KILLS');
