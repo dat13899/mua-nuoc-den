@@ -556,6 +556,8 @@ export class Game {
   private loofahPods: number = 0;
   /** Vòng 32 — trồng cây thanh long: gieo 1 rau làm giống, 2 đêm sau ra 1 quả mỗi sáng (tối đa 2 quả rồi tàn); ăn +30 bụng hoặc bán $20 */
   private dragonFruit: { x: number; y: number; plantedDay: number; fruits: number; total: number } | null = null;
+  /** Vòng 32 — trồng cây sapoche: gieo 1 rau làm giống, 2 đêm sau ra 1 quả mỗi sáng (tối đa 2 quả rồi tàn); ăn +25 bụng hoặc bán $12 */
+  private sapodilla: { x: number; y: number; plantedDay: number; fruits: number; total: number } | null = null;
   /** Vòng 30 — trồng dây bí đỏ: gieo 1 rau làm giống, 2 đêm sau hái 2 quả (mang tối đa 6); 1 cá + 1 bí nấu canh bí đỏ nấu cá ở bếp */
   private pumpkin: { x: number; y: number; plantedDay: number } | null = null;
   private pumpkinPods: number = 0;
@@ -2157,6 +2159,11 @@ export class Game {
         this.dragonFruit.fruits++;
         this.dragonFruit.total++;
       }
+      // Vong 32 — cay sapoche: 2 dem sau ra them 1 qua moi sang (toi da 2 qua roi tan)
+      if (this.sapodilla && this.sapodilla.plantedDay >= 0 && this.sapodilla.total < 2 && this.nightNumber > this.sapodilla.plantedDay + 1) {
+        this.sapodilla.fruits++;
+        this.sapodilla.total++;
+      }
       // Vong 28 — cay chom chom: 2 dem sau ra them 1 qua moi sang (toi da 2 qua roi tan)
       if (this.rambutan && this.rambutan.plantedDay >= 0 && this.rambutan.total < 2 && this.nightNumber > this.rambutan.plantedDay + 1) {
         this.rambutan.fruits++;
@@ -2992,6 +2999,40 @@ export class Game {
         }
       } else {
         this.particles.spawnFloatingText('Cây thanh long mới trồng, 2 đêm nữa mới có quả', dft.x, dft.y - 50, '#c8b890', 11);
+      }
+      return true;
+    }
+    // Vòng 32 — trồng cây sapoche: gieo 1 rau, 2 đêm sau ra 1 quả mỗi sáng (tối đa 2 quả rồi tàn); ăn +25 bụng hoặc bán $12
+    const spd = this.sapodilla;
+    if (spd && !this.dayCycle.isNight && Math.hypot(spd.x - this.player.x, spd.y - this.player.y) < 60) {
+      if (spd.fruits > 0) {
+        spd.fruits--;
+        if (this.hunger < 60) {
+          this.eat(25);
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Ăn sapoche chín cây: +25 bụng, ngọt như đường thốt nốt', spd.x, spd.y - 50, '#c8a070', 11);
+        } else {
+          this.player.cash += 12;
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Hái sapoche chín bán $12 (còn ' + spd.fruits + ' quả trên cây)', spd.x, spd.y - 50, '#c8a070', 11);
+        }
+        if (spd.total >= 2 && spd.fruits === 0) {
+          spd.plantedDay = -1;
+          spd.total = 0;
+          this.particles.spawnFloatingText('Cây sapoche tàn rồi — gieo cây mới đi', spd.x, spd.y - 70, '#c8b890', 11);
+        }
+      } else if (spd.plantedDay < 0) {
+        if (this.pantry.RAU < 1) this.particles.spawnFloatingText('Trồng sapoche cần 1 rau làm giống', spd.x, spd.y - 50, '#f87171', 11);
+        else {
+          this.pantry.RAU--;
+          spd.plantedDay = this.nightNumber;
+          spd.fruits = 0;
+          spd.total = 0;
+          this.sound.playMinePlace();
+          this.particles.spawnFloatingText('Gieo hạt sapoche xuống đất · 2 đêm sau cây lớn, mỗi sáng ra 1 quả', spd.x, spd.y - 50, '#c8a070', 11);
+        }
+      } else {
+        this.particles.spawnFloatingText('Cây sapoche mới trồng, 2 đêm nữa mới có quả', spd.x, spd.y - 50, '#c8b890', 11);
       }
       return true;
     }
@@ -6124,6 +6165,7 @@ export class Game {
     this.loofah = null;
     this.loofahPods = 0;
     this.dragonFruit = null;
+    this.sapodilla = null;
     this.pumpkin = null;
     this.pumpkinPods = 0;
     this.bauPods = 0;
@@ -7151,6 +7193,16 @@ export class Game {
         this.dragonFruit = { x: gx, y: gy, plantedDay: -1, fruits: 0, total: 0 };
       }
       taken.push(this.dragonFruit);
+      for (let k = 0; k < 300 && !this.sapodilla; k++) {
+        const a = k * 2.7 + 0.6;
+        const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
+        const gy = delta.village.y + Math.sin(a) * (125 + k * 1.8);
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.inHouse(gx, gy + 120, 60) || delta.onPath(gx, gy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 100)) continue;
+        this.sapodilla = { x: gx, y: gy, plantedDay: -1, fruits: 0, total: 0 };
+      }
+      taken.push(this.sapodilla);
       for (let k = 0; k < 300 && !this.pumpkin; k++) {
         const a = k * 2.8 + 5.6;
         const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
@@ -17041,6 +17093,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (this.custardApple && this.custardApple.plantedDay >= 0 && this.camera.isVisible(this.custardApple.x, this.custardApple.y, 120)) sp.castBlob(this.custardApple.x, this.custardApple.y, 14, 60);
         if (this.loofah && this.loofah.plantedDay >= 0 && this.camera.isVisible(this.loofah.x, this.loofah.y, 120)) sp.castBlob(this.loofah.x, this.loofah.y, 10, 30);
         if (this.dragonFruit && this.dragonFruit.plantedDay >= 0 && this.camera.isVisible(this.dragonFruit.x, this.dragonFruit.y, 120)) sp.castBlob(this.dragonFruit.x, this.dragonFruit.y, 14, 60);
+        if (this.sapodilla && this.sapodilla.plantedDay >= 0 && this.camera.isVisible(this.sapodilla.x, this.sapodilla.y, 120)) sp.castBlob(this.sapodilla.x, this.sapodilla.y, 14, 60);
         if (this.bambooGrove && this.camera.isVisible(this.bambooGrove.x, this.bambooGrove.y, 120)) sp.castBlob(this.bambooGrove.x, this.bambooGrove.y, 14, 60);
         if (this.sedgeBed && this.camera.isVisible(this.sedgeBed.x, this.sedgeBed.y, 120)) sp.castBlob(this.sedgeBed.x, this.sedgeBed.y, 12, 30);
         if (this.tamarind && this.tamarind.plantedDay >= 0 && this.camera.isVisible(this.tamarind.x, this.tamarind.y, 120)) sp.castBlob(this.tamarind.x, this.tamarind.y, 14, 60);
@@ -17499,6 +17552,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.laLot && !this.dayCycle.isNight && Math.hypot(this.laLot.x - this.player.x, this.laLot.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.laLot.x, this.laLot.y - 70);
         this.promptScreen = { label: this.laLot.leaves > 0 ? (this.laLotLeaves >= 6 ? 'BỤI LÁ LỐT (đầy giỏ 6 lá rồi)' : 'HÁI LÁ LỐT (đang có ' + this.laLotLeaves + '/6 lá — 1 cá + 2 lá nướng lá lốt)') : 'BỤI LÁ LỐT (mai lại ra lá mới)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.sapodilla && !this.dayCycle.isNight && Math.hypot(this.sapodilla.x - this.player.x, this.sapodilla.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.sapodilla.x, this.sapodilla.y - 70);
+        this.promptScreen = { label: this.sapodilla.fruits > 0 ? 'HÁI SAPOCHE (còn ' + this.sapodilla.fruits + ' quả — ăn +25 bụng, no thì bán $12)' : this.sapodilla.plantedDay < 0 ? 'TRỒNG SAPOCHE (1 rau làm giống)' : 'SAPOCHE ĐANG LỚN (còn ' + Math.max(1, this.sapodilla.plantedDay + 2 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
       } else if (!promptPoi && this.dragonFruit && !this.dayCycle.isNight && Math.hypot(this.dragonFruit.x - this.player.x, this.dragonFruit.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.dragonFruit.x, this.dragonFruit.y - 70);
         this.promptScreen = { label: this.dragonFruit.fruits > 0 ? 'HÁI THANH LONG (còn ' + this.dragonFruit.fruits + ' quả — ăn +30 bụng, no thì bán $20)' : this.dragonFruit.plantedDay < 0 ? 'TRỒNG THANH LONG (1 rau làm giống)' : 'THANH LONG ĐANG LỚN (còn ' + Math.max(1, this.dragonFruit.plantedDay + 2 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
@@ -18721,6 +18777,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.crabHerb && this.camera.isVisible(this.crabHerb.x, this.crabHerb.y, 80)) {
       this.camera.applyTransform(ctx);
       PS.drawCrabHerb(ctx, this.crabHerb.x, this.crabHerb.y, this.crabHerb.leaves);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.sapodilla && this.camera.isVisible(this.sapodilla.x, this.sapodilla.y, 80)) {
+      this.camera.applyTransform(ctx);
+      PS.drawSapodilla(ctx, this.sapodilla.x, this.sapodilla.y, this.sapodilla.plantedDay >= 0, this.sapodilla.fruits);
       this.camera.restoreTransform(ctx);
     }
     if (this.dragonFruit && this.camera.isVisible(this.dragonFruit.x, this.dragonFruit.y, 80)) {
