@@ -5,6 +5,7 @@
 
 import type { SpriteSheetMeta } from './assets';
 import { OperatorId, ZombieType } from './types';
+import { DELTA_PALETTE } from './palette';
 import { Pix, sh, val } from './sprite_kit';
 
 type Plot = (x: number, y: number, w: number, h: number, c: string) => void;
@@ -72,9 +73,9 @@ const FOLK: Record<OperatorId, FolkStyle> = {
 export const FOLK_FRAME = { w: 20, h: 26, handX: 6, handY: 13, neckY: 9 };
 const CX = 9;
 const FOOT = 23;
-const HAIR = '#1c1612';
-const KHAN_L = '#ece4d2';
-const KHAN_D = '#262422';
+const HAIR = DELTA_PALETTE.hair;
+const KHAN_L = DELTA_PALETTE.khanLight;
+const KHAN_D = DELTA_PALETTE.khanDark;
 
 interface Pose {
   a: number;
@@ -143,9 +144,9 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
   g.px(cx - 1, patchY, sh(s.pants, 1.8));
   g.px(cx, patchY, sh(s.pants, 1.5));
   // Red-brown sash knotted at the hip, its tail swinging; a fold shadow on the shirt
-  g.rect(cx - 3, by + 6, 7, 1, '#8a3a26');
+  g.rect(cx - 3, by + 6, 7, 1, DELTA_PALETTE.brick);
   g.px(cx - 3, by + 6, '#b0503a');
-  g.rect(cx - 4 - p.flap, by + 7, 1, 2, '#8a3a26');
+  g.rect(cx - 4 - p.flap, by + 7, 1, 2, DELTA_PALETTE.brick);
   g.px(cx - 2, by + 3, shirtD);
 
   // Khăn rằn knotted at the neck
@@ -273,18 +274,19 @@ export function buildFolkSheets(): Record<OperatorId, SpriteSheetMeta> {
 
 // ------------------------------------------------------------------ Người Chìm (the drowned)
 
-const F = '#8ea592';
-const FL = '#a9bea8';
-const FD = '#64796a';
-const FDD = '#4a5c50';
-const WEED = '#3f6a34';
-const WEED_L = '#5f8e40';
-const EYE = '#f2ffb0'; // pale luminous yellow-green: readable at night, still corpselike
-const DRIP = '#a8d4dc';
-const MAW = '#2a1418';
-const HAIR_WET = '#1a2220';
-const HAIR_WET_L = '#2c3a34';
-const TOOTH = '#d8d0b0';
+// Cac tong mau dung chung cua Nguoi Chim lay tu bang mau chuan DELTA_PALETTE (palette.ts).
+const F = DELTA_PALETTE.drownedFlesh;
+const FL = DELTA_PALETTE.drownedFleshLight;
+const FD = DELTA_PALETTE.drownedFleshDark;
+const FDD = DELTA_PALETTE.drownedFleshDeep;
+const WEED = DELTA_PALETTE.weed;
+const WEED_L = DELTA_PALETTE.leaf;
+const EYE = DELTA_PALETTE.drownedEye; // pale luminous yellow-green: readable at night, still corpselike
+const DRIP = DELTA_PALETTE.drownedDrip;
+const MAW = DELTA_PALETTE.drownedMaw;
+const HAIR_WET = DELTA_PALETTE.drownedHair;
+const HAIR_WET_L = DELTA_PALETTE.drownedHairLight;
+const TOOTH = DELTA_PALETTE.tooth;
 
 interface DrownedOpts {
   w: number;

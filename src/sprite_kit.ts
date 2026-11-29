@@ -3,6 +3,8 @@
 // outline, so flat fills read as lit, rounded objects. `bake` caches the result per key (put the
 // animation frame in the key) and `blit` draws it pixel-snapped at world scale.
 
+import { DELTA_FINISH } from './palette';
+
 export type Col = string | number;
 
 const hexCache = new Map<string, number>();
@@ -115,12 +117,12 @@ export class Pix {
       for (let x = 0; x < w; x++) {
         const c = src[y * w + x];
         if (c) {
-          if (!at(x, y - 1)) out[y * w + x] = sh(c, 1.2);
-          else if (!at(x - 1, y)) out[y * w + x] = sh(c, 1.08);
-          else if (!at(x, y + 1) || !at(x + 1, y)) out[y * w + x] = sh(c, 0.84);
+          if (!at(x, y - 1)) out[y * w + x] = sh(c, DELTA_FINISH.rimTop);
+          else if (!at(x - 1, y)) out[y * w + x] = sh(c, DELTA_FINISH.rimLeft);
+          else if (!at(x, y + 1) || !at(x + 1, y)) out[y * w + x] = sh(c, DELTA_FINISH.shade);
         } else {
           const n = at(x, y + 1) || at(x, y - 1) || at(x - 1, y) || at(x + 1, y);
-          if (n) out[y * w + x] = sh(n, 0.28, 12);
+          if (n) out[y * w + x] = sh(n, DELTA_FINISH.outline, DELTA_FINISH.outlineBlue);
         }
       }
     for (const [x, y, ww, hh, v] of this.glow)

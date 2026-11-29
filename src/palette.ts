@@ -2,6 +2,47 @@
  * Crisp 5x7 Bitmap Pixel Font Renderer (zero blurry anti-aliased text on the pixel buffer).
  */
 
+/**
+ * Bang mau chuan cua Mua Nuoc Den (tong lang que song nuoc): moi mau dung
+ * chung cho nhan vat chinh - da thit Nguoi Chim, toc uot, mat phat sang,
+ * dat, song, den long, gach - deu lay tu day thay vi literal rai rac.
+ * Khong dung lai bang KINGDOM_PALETTE_HEX cu (da xoa o buoc 10 phan 1):
+ * tong plasma/neon cua no khong hop lang que.
+ * Cac mau vien/rim-light/shade dung chung song o DELTA_FINISH va duoc
+ * Pix.finish() (sprite_kit.ts) ap cho ca sprite bake lan sheet nhan vat.
+ */
+export const DELTA_PALETTE = {
+  mud: '#9a7550', // dat bun bai boi (delta_world)
+  riverDeep: '#3a6a78', // song sau (river_backdrop)
+  riverShallow: '#8fbcae', // nuoc nong luc rong (delta_world)
+  lantern: '#ffb84d', // vang den long / lua dau
+  lanternSoft: '#ffd27a', // vang den long nhat
+  brick: '#8a3a26', // do gach / that lung ao ba ba
+  leaf: '#5f8e40', // xanh la rong reu
+  weed: '#3f6a34', // rong reu sam
+  skin: '#c98e5c', // da nguoi (dan lang)
+  hair: '#1c1612', // toc den
+  khanLight: '#ece4d2', // khan ran sang
+  khanDark: '#262422', // khan ran toi
+  drownedFlesh: '#8ea592', // da Nguoi Chim
+  drownedFleshLight: '#a9bea8', // da Nguoi Chim cho sang
+  drownedFleshDark: '#64796a', // da Nguoi Chim cho toi
+  drownedFleshDeep: '#4a5c50', // da Nguoi Chim cho khuat
+  drownedHair: '#1a2220', // toc uot den
+  drownedHairLight: '#2c3a34', // toc uot cho bong nuoc
+  drownedEye: '#f2ffb0', // mat phat sang (p.fx, khong vien)
+  drownedDrip: '#a8d4dc', // nuoc ro
+  drownedMaw: '#2a1418', // mieng / hoc toi
+  tooth: '#d8d0b0', // rang / vo oc
+} as const;
+
+/**
+ * He so finish() dung chung cho moi sprite: rim-light goc tren-trai
+ * (vien tren sang nhat, vien trai sang vua), shade duoi, outline lanh toi.
+ * Giu dung so cu - chi dat ten de bake va sheet nhan vat cung mot chuan.
+ */
+export const DELTA_FINISH = { rimTop: 1.2, rimLeft: 1.08, shade: 0.84, outline: 0.28, outlineBlue: 12 } as const;
+
 const FONT_5X7: Record<string, readonly number[]> = {
   '0': [0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110],
   '1': [0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
