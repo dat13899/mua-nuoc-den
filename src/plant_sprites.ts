@@ -792,6 +792,31 @@ export function drawPomelo(ctx: Ctx, x: number, y: number, growing: boolean, fru
   blit(ctx, b, x, y);
 }
 
+export function drawGuava(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
+  const b = bake('guava|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 36, 44, 18, 43, (p) => {
+    if (!growing) {
+      p.dither(13, 40, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    p.line(18, 42, 18, 22, '#6a4a2a', 4);
+    p.line(18, 22, 12, 14, '#6a4a2a', 2);
+    p.line(18, 22, 24, 14, '#6a4a2a', 2);
+    p.ellipse(18, 13, 15, 9, '#2a6a1e');
+    p.ellipse(18, 9, 11, 6, '#4a9a3a');
+    p.dither(4, 6, 28, 8, '#1e4a16', 2);
+    if (ready) {
+      for (let i = 0; i < 3; i++) {
+        const fx = 11 + i * 7;
+        const fy = 28 + (i % 2) * 3;
+        p.ball(fx, fy, 4, 4, '#a8c85a');
+        p.ball(fx, fy - 1, 3, 3, '#d8e89a');
+        p.px(fx, fy - 5, '#6a8a22');
+      }
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawBambooGrove(ctx: Ctx, x: number, y: number, shoots: number) {
   const b = bake('bamboo|' + shoots, 40, 52, 20, 51, (p) => {
     const xs = [10, 16, 22, 28, 34];
