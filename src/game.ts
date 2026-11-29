@@ -16932,7 +16932,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: this.mangrove.day === this.nightNumber ? 'ĐÃ CHẶT CỦI HÔM NAY' : 'CHẶT CỦI ĐƯỚC (2 TRE)', x: s.x, y: s.y };
       } else if (!promptPoi && this.fishRack && !this.dayCycle.isNight && Math.hypot(this.fishRack.x - this.player.x, this.fishRack.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.fishRack.x, this.fishRack.y - 70);
-        this.promptScreen = { label: this.fishRack.drying > 0 && this.nightNumber > this.fishRack.day ? (this.fishRack.spoiled ? 'THU CÁ KHÔ (ƯƠN MẤT RỒI)' : 'THU CÁ KHÔ BÁN $30') : this.fishRack.drying > 0 ? 'CÁ ĐANG PHƠI (MAI THU)' : 'PHƠI CÁ KHÔ (2 CÁ TRONG BẾP)', x: s.x, y: s.y };
+        this.promptScreen = { label: this.fishRack.drying > 0 && this.nightNumber > this.fishRack.day ? (this.fishRack.spoiled ? 'THU CÁ KHÔ (ƯƠN MẤT RỒI)' : 'THU CÁ KHÔ BÁN $30') : this.fishRack.drying > 0 ? 'CÁ ĐANG PHƠI (' + this.fishRack.drying + ' con, MAI THU)' : 'PHƠI CÁ KHÔ (2 CÁ TRONG BẾP)', x: s.x, y: s.y };
       } else if (!promptPoi && this.well && !this.sharp && !this.dayCycle.isNight && Math.hypot(this.well.x - 84 - this.player.x, this.well.y + 6 - this.player.y) < 36) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'MÀI DAO', x: s.x, y: s.y };
