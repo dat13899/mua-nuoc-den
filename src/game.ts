@@ -15947,7 +15947,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: 'NGỒI NGHE ĐỜN CA TÀI TỬ (cả làng bớt sợ, dân quân bắn chuẩn hơn)', x: s.x, y: s.y };
       } else if (this.produceBoat && !this.dayCycle.isNight && Math.hypot(this.produceBoat.x - this.player.x, this.produceBoat.y - this.player.y) < 130) {
         const s = this.camera.worldToScreen(this.produceBoat.x, this.produceBoat.y - 90);
-        this.promptScreen = { label: this.produceSoldDay === this.nightNumber ? 'GHE THU MUA RAU (hôm nay bán rồi)' : this.pantry.RAU < 3 ? 'GHE THU MUA RAU (cần 3 rau muống — bán $14)' : 'BÁN 3 RAU CHO GHE THU MUA (+$14)', x: s.x, y: s.y };
+        this.promptScreen = { label: this.produceSoldDay === this.nightNumber ? 'GHE THU MUA RAU (hôm nay bán rồi)' : this.pantry.RAU < 3 ? 'GHE THU MUA RAU (đang có ' + this.pantry.RAU + '/3 rau — bán $14)' : 'BÁN 3 RAU CHO GHE THU MUA (+$14)', x: s.x, y: s.y };
       } else if (this.scrapBoat && !this.dayCycle.isNight && Math.hypot(this.scrapBoat.x - this.player.x, this.scrapBoat.y - this.player.y) < 130) {
         const s = this.camera.worldToScreen(this.scrapBoat.x, this.scrapBoat.y - 90);
         this.promptScreen = { label: this.salt >= 1 ? `BÁN MUỐI TRẮNG CHO GHE VE CHAI ($8, đang có ${this.salt} muối)` : this.potatoes >= 1 ? `BÁN KHOAI LANG CHO GHE VE CHAI ($8/củ, đang có ${this.potatoes} củ)` : this.scrapSoldDay === this.nightNumber && this.scrapSold >= 3 ? 'GHE VE CHAI (hôm nay bán đủ 3 sắt rồi)' : this.village.res.SAT < 1 ? 'GHE VE CHAI (bán 1 sắt lấy $18 — đang không có sắt/muối/khoai)' : `BÁN SẮT VỤN CHO GHE VE CHAI ($18/sắt, hôm nay đã bán ${this.scrapSoldDay === this.nightNumber ? this.scrapSold : 0}/3)`, x: s.x, y: s.y };
