@@ -1816,8 +1816,9 @@ export class Game {
     if (shard) {
       this.starShards.splice(this.starShards.indexOf(shard), 1);
       this.starHeld++;
+      this.fear = Math.max(0, this.fear - 10);
       this.sound.playPickup();
-      this.particles.spawnFloatingText(`Nhặt được mảnh sao băng! Đem về lò rèn đổi đạn hoặc bùa (đang có ${this.starHeld})`, shard.x, shard.y - 50, '#ffe8a0', 12);
+      this.particles.spawnFloatingText(`Nhặt được mảnh sao băng, ước một điều, lòng nhẹ hẳn: bớt 10 sợ. Đem về lò rèn đổi đạn hoặc bùa (đang có ${this.starHeld})`, shard.x, shard.y - 50, '#ffe8a0', 12);
       return true;
     }
     const ln = this.liftNets.find((n) => Math.hypot(n.x - this.player.x, n.y - this.player.y) < 60);
