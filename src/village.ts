@@ -200,7 +200,10 @@ export class Village {
 
   /** Light sources from lantern posts (for the lighting pass and the Người Chìm's fear of light) */
   lampLights(): { x: number; y: number }[] {
-    return this.traps.filter((t) => t.kind === 'DEN' || t.kind === 'LUA').map((t) => ({ x: t.x, y: t.kind === 'LUA' ? t.y - 10 : t.y - 34 }));
+    // Hoa đăng tự thả cũng là đèn (trước đây chỉ DEN/LUA phát sáng, hoa đăng tối om)
+    return this.traps
+      .filter((t) => t.kind === 'DEN' || t.kind === 'LUA' || t.kind === 'HOA_DANG')
+      .map((t) => ({ x: t.x, y: t.kind === 'LUA' ? t.y - 10 : t.kind === 'HOA_DANG' ? t.y - 12 : t.y - 34 }));
   }
 
   // ------------------------------------------------------------------ drawing (world units, 2 per virtual px)

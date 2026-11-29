@@ -788,6 +788,8 @@ export class Game {
   /** Campfires + built lanterns, fed to the lighting pass */
   private lightPoints: { x: number; y: number }[] = [];
   private lanternLights: { x: number; y: number }[] = [];
+  /** Quầng ấm bake sẵn cho đèn lồng/hoa đăng (1 sprite radial gradient, vẽ bằng drawImage) */
+  private lanternHalo: HTMLCanvasElement | null = null;
   /** Lit house windows (only shine at night) */
   private windowLights: { x: number; y: number }[] = [];
 
@@ -7670,6 +7672,49 @@ ${this.runSummary()}`,
       ctx.fillStyle = '#fff2b0';
       ctx.fillRect(bx, fy, 2, 2);
     }
+  }
+
+  /** Quầng sáng mềm quanh đèn lồng cột tre, hoa đăng và đèn lồng lễ hội: cùng kiểu
+   * đuốc (renderTorches) — sprite radial gradient bake sẵn một lần, vẽ additive
+   * sau lớp sáng, chỉ khi trời tối; đèn nào đã mềm (đuốc, ma trơi, đèn trời) không vẽ lại */
+  private renderLanternHalos(ctx: CanvasRenderingContext2D) {
+    const dark = this.dayCycle.state.darkness;
+    if (dark <= 0.15) return;
+    if (!this.lanternHalo) {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      const g = c.getContext('2d');
+      if (g) {
+        const grad = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+        grad.addColorStop(0, 'rgba(255,190,90,0.55)');
+        grad.addColorStop(0.5, 'rgba(255,120,50,0.22)');
+        grad.addColorStop(1, 'rgba(255,90,20,0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 64, 64);
+      }
+      this.lanternHalo = c;
+    }
+    const halo = this.lanternHalo;
+    if (!halo) return;
+    const pts: { x: number; y: number; r: number }[] = [];
+    for (const t of this.village.traps) {
+      if (t.kind === 'DEN') pts.push({ x: t.x, y: t.y - 32, r: 46 });
+      else if (t.kind === 'HOA_DANG') pts.push({ x: t.x, y: t.y - 12, r: 40 });
+    }
+    if (this.terrain.delta) for (const p of this.terrain.delta.builtLanterns) pts.push({ x: p.x + 22, y: p.y - 62, r: 46 });
+    for (const d of this.drifts) if (d.kind === 'LANTERN') pts.push({ x: d.x, y: d.y - 16, r: 40 });
+    if (!pts.length) return;
+    const glow = Math.min(1, dark * 1.6);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of pts) {
+      if (!this.camera.isVisible(p.x, p.y, p.r)) continue;
+      const fl = 0.85 + 0.15 * Math.sin(this.runClock * 9 + p.x) * Math.sin(this.runClock * 5.7 + p.y);
+      ctx.globalAlpha = 0.5 * fl * glow;
+      ctx.drawImage(halo, Math.round(p.x - p.r), Math.round(p.y - p.r), p.r * 2, p.r * 2);
+    }
+    ctx.restore();
   }
 
   /** Watches for the situations Bà Ngoại likes to comment on */
@@ -14715,6 +14760,11 @@ ${this.runSummary()}`,
     if (this.torches.length) {
       this.camera.applyTransform(ctx);
       this.renderTorches(ctx);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.terrain.delta) {
+      this.camera.applyTransform(ctx);
+      this.renderLanternHalos(ctx);
       this.camera.restoreTransform(ctx);
     }
     if (this.treasure && this.camera.isVisible(this.treasure.x, this.treasure.y, 40)) {
