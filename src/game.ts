@@ -6990,6 +6990,7 @@ ${this.runSummary()}`,
     if (L.kidLost) lines.push('Có đứa nhỏ không bao giờ về nữa.');
     if (L.flooded) lines.push(`Nước nổi lấy mất ${L.flooded} căn nhà.`);
     if (this.festival !== 'NONE') lines.push('Hôm sau là ngày lễ, cả xóm nhóm bếp.');
+    if (this.deeds > 0) lines.push('Sổ công đức ghi thêm ' + this.deeds + ' việc tốt, đủ thì ghé đình đổi bùa.');
     // Tóm tắt hậu quả đêm qua ngay trong nhật ký: dân còn/mất, nhà còn nguyên
     const aliveNow = this.people.filter((v) => v.state !== 'TAKEN').length;
     const totalHouses = this.terrain.delta?.houses.length ?? 0;
