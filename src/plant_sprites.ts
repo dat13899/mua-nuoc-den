@@ -202,6 +202,27 @@ export function drawMango(ctx: Ctx, x: number, y: number, ready: boolean, growin
   blit(ctx, b, x, y);
 }
 
+export function drawPapaya(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
+  const b = bake(`papaya|${growing ? 1 : 0}|${fruits}`, 26, 36, 13, 35, (p) => {
+    if (!growing) {
+      // bare mound with a seed pit
+      p.dither(8, 32, 8, 2, '#8a6a3a', 2);
+      return;
+    }
+    // tall straight trunk, palmate leaves on top, yellow fruits under the crown
+    p.line(13, 34, 13, 12, '#7a6a4a', 3);
+    p.ellipse(13, 10, 11, 5, '#3a8a2a');
+    p.ellipse(13, 7, 8, 4, '#4aa83a');
+    p.dither(5, 6, 16, 4, '#2a6a1e', 2);
+    for (let i = 0; i < fruits; i++) {
+      const fx = 9 + i * 4;
+      p.ball(fx, 15 + (i % 2) * 2, 2, 3, '#ffb03a');
+      p.fx(fx, 14, 1, 1, '#ffd23a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawBanTree(ctx: Ctx, x: number, y: number, grown: boolean, fruit: boolean, seed: number) {
   const b = bake(`ban|${grown ? 1 : 0}|${fruit ? 1 : 0}`, 26, 34, 13, 33, (p) => {
     if (!grown) {

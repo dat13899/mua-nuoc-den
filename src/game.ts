@@ -479,6 +479,8 @@ export class Game {
   private sandbarDay: number = -1;
   /** Vòng 16 — trồng cây xoài: gieo 1 rau làm giống, 2 đêm sau hái 3 xoài cát */
   private mangoTree: { x: number; y: number; plantedDay: number } | null = null;
+  /** Vòng 23 — trồng cây đu đủ: gieo 1 rau làm giống, lớn sau 1 đêm, ra 1 quả mỗi sáng (tối đa 3 quả rồi tàn); hái ăn +20 bụng hoặc bán $8 */
+  private papaya: { x: number; y: number; plantedDay: number; fruits: number; total: number } | null = null;
   /** Vòng 16 — kho lúa chung: gửi gạo vô kho, mỗi bình minh nhà nào ăn được gạo kho thì góp đạn nhiều hơn */
   private granary: { x: number; y: number; rice: number } | null = null;
   /** Vong 14 — trong dua nuoc lay la lop nha: trong ven rach ton 1 dua lam giong, qua 3 dem hai 2 tau la — lop mai dot khong ton tre, nha lop la dua khong dot mua mua sau do */
@@ -1972,6 +1974,11 @@ export class Game {
       this.saltPiles = 2;
       // Vong 22 — cay dau ra 2 la non moi sang cho tam an
       if (this.mulberry) this.mulberry.leaves = 2;
+      // Vong 23 — cay du du: moi sang ra them 1 qua (toi da 3 qua roi tan)
+      if (this.papaya && this.papaya.plantedDay >= 0 && this.papaya.total < 3 && this.nightNumber > this.papaya.plantedDay) {
+        this.papaya.fruits++;
+        this.papaya.total++;
+      }
       this.sunkSpots = [];
       if (this.sunkCap === 8) this.ui.showEventBanner('🌊 Bãi bồi sau lũ lộ ra nhiều đồ chìm — hôm nay Mực đánh hơi được gấp đôi (8 điểm thay vì 4).', 5000);
       // Vong 18 — bao truoc dem hoi ma tu sang hom truoc de chuan bi dan bua
@@ -2756,6 +2763,40 @@ export class Game {
         }
       } else {
         this.particles.spawnFloatingText('Cây xoài mới trồng, 2 đêm nữa mới hái được', mg.x, mg.y - 50, '#c8b890', 11);
+      }
+      return true;
+    }
+    // Vòng 23 — trồng cây đu đủ: gieo 1 rau, lớn sau 1 đêm, ra 1 quả mỗi sáng (tối đa 3 quả rồi tàn); hái ăn +20 bụng hoặc bán $8
+    const pp = this.papaya;
+    if (pp && !this.dayCycle.isNight && Math.hypot(pp.x - this.player.x, pp.y - this.player.y) < 60) {
+      if (pp.fruits > 0) {
+        pp.fruits--;
+        if (this.hunger < 60) {
+          this.eat(20);
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Hái đu đủ chín cây ăn liền: +20 bụng, ngọt lịm', pp.x, pp.y - 50, '#ffd27a', 11);
+        } else {
+          this.player.cash += 8;
+          this.sound.playPickup();
+          this.particles.spawnFloatingText(`Hái đu đủ chín bán $8 (còn ${pp.fruits} quả trên cây)`, pp.x, pp.y - 50, '#ffd27a', 11);
+        }
+        if (pp.total >= 3 && pp.fruits === 0) {
+          pp.plantedDay = -1;
+          pp.total = 0;
+          this.particles.spawnFloatingText('Cây đu đủ tàn rồi — gieo cây mới đi', pp.x, pp.y - 70, '#c8b890', 11);
+        }
+      } else if (pp.plantedDay < 0) {
+        if (this.pantry.RAU < 1) this.particles.spawnFloatingText('Trồng đu đủ cần 1 bó rau làm giống', pp.x, pp.y - 50, '#f87171', 11);
+        else {
+          this.pantry.RAU--;
+          pp.plantedDay = this.nightNumber;
+          pp.fruits = 0;
+          pp.total = 0;
+          this.sound.playMinePlace();
+          this.particles.spawnFloatingText('Gieo hạt đu đủ xuống đất · mai cây lớn, mỗi sáng ra 1 quả', pp.x, pp.y - 50, '#ffd27a', 11);
+        }
+      } else {
+        this.particles.spawnFloatingText('Cây đu đủ mới trồng, mai mới có quả', pp.x, pp.y - 50, '#c8b890', 11);
       }
       return true;
     }
@@ -4758,6 +4799,7 @@ export class Game {
     this.sandbarSpots = [];
     this.sandbarDay = -1;
     this.mangoTree = null;
+    this.papaya = null;
     this.granary = null;
     this.herbs = 0;
     this.lotusPond = null;
@@ -5428,6 +5470,16 @@ export class Game {
         this.mangoTree = { x: gx, y: gy, plantedDay: -1 };
       }
       taken.push(this.mangoTree);
+      for (let k = 0; k < 300 && !this.papaya; k++) {
+        const a = k * 3.1 + 0.6;
+        const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
+        const gy = delta.village.y + Math.sin(a) * (125 + k * 1.8);
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.inHouse(gx, gy + 120, 60) || delta.onPath(gx, gy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 100)) continue;
+        this.papaya = { x: gx, y: gy, plantedDay: -1, fruits: 0, total: 0 };
+      }
+      taken.push(this.papaya);
       for (let k = 0; k < 300 && !this.granary; k++) {
         const a = k * 2.4 + 1.1;
         const gx = delta.village.x + Math.cos(a) * (180 + k * 2.5);
@@ -15375,6 +15427,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const s = this.camera.worldToScreen(this.mangoTree.x, this.mangoTree.y - 70);
         const ready = this.mangoTree.plantedDay >= 0 && this.nightNumber > this.mangoTree.plantedDay + 1;
         this.promptScreen = { label: ready ? 'HÁI XOÀI CÁT (ăn 1 +25 bụng, bán 2 +$20)' : this.mangoTree.plantedDay < 0 ? 'TRỒNG XOÀI (1 rau làm giống)' : 'XOÀI ĐANG LỚN (2 đêm mới hái)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.papaya && !this.dayCycle.isNight && Math.hypot(this.papaya.x - this.player.x, this.papaya.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.papaya.x, this.papaya.y - 70);
+        this.promptScreen = { label: this.papaya.fruits > 0 ? `HÁI ĐU ĐỦ CHÍN (còn ${this.papaya.fruits} quả — ăn +20 bụng, no thì bán $8)` : this.papaya.plantedDay < 0 ? 'TRỒNG ĐU ĐỦ (1 rau làm giống)' : 'ĐU ĐỦ ĐANG MỌC (mai có quả)', x: s.x, y: s.y };
       } else if (!promptPoi && this.granary && !this.dayCycle.isNight && Math.hypot(this.granary.x - this.player.x, this.granary.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.granary.x, this.granary.y - 70);
         this.promptScreen = { label: `GỬI KHO LÚA CHUNG (5 lon gạo, kho đang có ${this.granary.rice}/20)`, x: s.x, y: s.y };
@@ -16313,6 +16368,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.mangoTree && this.camera.isVisible(this.mangoTree.x, this.mangoTree.y, 80)) {
       this.camera.applyTransform(ctx);
       PS.drawMango(ctx, this.mangoTree.x, this.mangoTree.y, this.mangoTree.plantedDay >= 0 && this.nightNumber > this.mangoTree.plantedDay + 1, this.mangoTree.plantedDay >= 0);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.papaya && this.camera.isVisible(this.papaya.x, this.papaya.y, 80)) {
+      this.camera.applyTransform(ctx);
+      PS.drawPapaya(ctx, this.papaya.x, this.papaya.y, this.papaya.plantedDay >= 0, this.papaya.fruits);
       this.camera.restoreTransform(ctx);
     }
     if (this.granary && this.camera.isVisible(this.granary.x, this.granary.y, 80)) {
