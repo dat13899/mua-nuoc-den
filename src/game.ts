@@ -1261,6 +1261,11 @@ export class Game {
       this.ui.showEventBanner('🐍 Trăng sáng vằng vặc... cỏ ngoài đồng rạp xuống từng đường dài. Rắn hổ mây ra mồi!', 5500);
     }
     if (crossed(0.7) && this.nightNumber >= 1 && !(this.fullMoonDay === this.nightNumber && this.fullMoonLanterns > 0)) {
+      // Vua hội ma chưa hạ được thì trốn lúc bình minh, mất phần thưởng gấp 5
+      if (this.ghostKingNight === this.nightNumber && this.ghostKingId !== -1) {
+        this.ghostKingId = -1;
+        this.particles.spawnFloatingText('Trời sáng, vua hội ma trốn mất — mất phần thưởng gấp 5', this.player.x, this.player.y - 70, '#c8b890', 11);
+      }
       const n = this.nightNumber >= 2 ? 2 : 1;
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2;
