@@ -352,6 +352,9 @@ export class Game {
   /** Vong 9 — nuoi ca loc trong lu: ca loc mua tha vo lu nuoc mua, 3 ngay sau ban $25/con (toi da 3 con) */
   private locInJar = 0;
   private locJarDay = -1;
+  /** Vong 9 — cau doi Tet dan cua: mua $15 o cho noi, dan truoc cua nha, dem do Nguoi Chim ne cua nhu den long ma ma khong ton dau */
+  private couplets = 0;
+  private coupletDoors: number[] = [];
   /** Mộ gió: a wooden marker for each villager the drowned took; incense there calms the coming night */
   private graves: { x: number; y: number; day: number }[] = [];
   /** Chuồng heo: feed the pig scraps once a day; after three feeds it sells at the market */
@@ -1548,6 +1551,7 @@ export class Game {
       this.fireflySpots = [];
       this.fireflies = 0;
       this.fireflyJars = 0;
+      this.coupletDoors = [];
       if (this.lostKid) this.lostKid = null;
       if (this.wanderer) this.wanderer = null;
       if (this.hoMay && !this.hoMay.dead) this.hoMay = null;
@@ -2939,6 +2943,8 @@ export class Game {
     this.firesideDay = -1;
     this.locInJar = 0;
     this.locJarDay = -1;
+    this.couplets = 0;
+    this.coupletDoors = [];
     this.charmKillCount = 0;
     this.fishing = null;
     this.drifts = [];
@@ -5323,6 +5329,14 @@ ${this.runSummary()}`,
       this.particles.spawnFloatingText('Ốp gạch quanh chân nhà · từ nay nhà này không ngập, không bén lửa', door.x, door.y - 60, '#e08a5a', 11);
       return true;
     }
+    if (door && !this.dayCycle.isNight && !this.coupletDoors.includes(di) && !this.ghostLanternDoors.includes(di) && this.couplets > 0) {
+      // Cau doi Tet dan cua: dem nay Nguoi Chim ne cua nay nhu den long ma, ma khong ton dau
+      this.couplets--;
+      this.coupletDoors.push(di);
+      this.sound.playPickup();
+      this.particles.spawnFloatingText('Dán câu đối đỏ trước cửa · đêm nay Người Chìm né cửa này, dân đi ngang còn khen', door.x, door.y - 60, '#e84a3a', 12);
+      return true;
+    }
     if (door && !this.dayCycle.isNight && !this.ghostLanternDoors.includes(di)) {
       // Den long ma o cho dem: treo truoc cua nha, mot dem duoi Nguoi Chim khoi cua do
       if (this.village.res.DAU < 1) {
@@ -5400,7 +5414,7 @@ ${this.runSummary()}`,
         this.village.res.SAT += 2;
         this.village.res.DAU += 2;
         this.village.res.TRE += 1;
-      }
+      } else if (mb.kind === 'CAU_DOI') this.couplets++;
       this.particles.spawnFloatingText(`Mua ${good.name.toLowerCase()}: -$${price}`, mb.x, mb.y - 80, '#e8d07a', 12);
       this.bumpRequest('MARKET');
       return true;
@@ -6821,7 +6835,7 @@ ${this.runSummary()}`,
     this.doors.forEach((door, i) => {
       const inside = this.people.filter((v) => v.house === i && v.state === 'HOME');
       if (!inside.length) return;
-      if (this.ghostLanternDoors.includes(i)) return;
+      if (this.ghostLanternDoors.includes(i) || this.coupletDoors.includes(i)) return;
       let banging = false;
       for (const z of this.zombieGrid.queryInto(door.x, door.y, 34, this.scratchTrap)) if (!z.isDead && z.emergeTimer <= 0 && z.type !== ZombieType.BOSS) banging = true;
       if (!banging) return;
@@ -12538,6 +12552,14 @@ ${this.runSummary()}`,
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
         this.promptScreen = { label: 'NHÀ GẠCH (không ngập, không cháy)', x: sc.x, y: sc.y };
+      } else if (!this.dayCycle.isNight && this.nearDoor() && !this.coupletDoors.includes(this.doors.indexOf(this.nearDoor()!)) && !this.ghostLanternDoors.includes(this.doors.indexOf(this.nearDoor()!)) && this.couplets > 0) {
+        const dr = this.nearDoor()!;
+        const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
+        this.promptScreen = { label: 'DÁN CÂU ĐỐI TẾT (còn ' + this.couplets + ' tờ, ma né cửa này)', x: sc.x, y: sc.y };
+      } else if (!this.dayCycle.isNight && this.nearDoor() && this.coupletDoors.includes(this.doors.indexOf(this.nearDoor()!))) {
+        const dr = this.nearDoor()!;
+        const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
+        this.promptScreen = { label: 'CỬA ĐÃ DÁN CÂU ĐỐI (ma né cửa này)', x: sc.x, y: sc.y };
       } else if (!this.dayCycle.isNight && this.nearDoor() && !this.ghostLanternDoors.includes(this.doors.indexOf(this.nearDoor()!))) {
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
@@ -13681,6 +13703,25 @@ ${this.runSummary()}`,
         ctx.fillRect(X - 2, Y - 4, 4, 6);
         ctx.fillStyle = flick ? '#ffd27a' : '#ffb04a';
         ctx.fillRect(X - 1, Y - 2, 2, 2);
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.coupletDoors.length) {
+      this.camera.applyTransform(ctx);
+      for (const di of this.coupletDoors) {
+        const dr = this.doors[di];
+        if (!dr || !this.camera.isVisible(dr.x, dr.y - 44, 30)) continue;
+        const X = Math.round(dr.x / 2) * 2;
+        const Y = Math.round((dr.y - 44) / 2) * 2;
+        // two red couplet strips flanking the door, gold characters
+        ctx.fillStyle = '#c83a2a';
+        ctx.fillRect(X - 12, Y - 14, 4, 22);
+        ctx.fillRect(X + 8, Y - 14, 4, 22);
+        ctx.fillStyle = '#e8c050';
+        ctx.fillRect(X - 11, Y - 10, 2, 2);
+        ctx.fillRect(X - 11, Y - 4, 2, 2);
+        ctx.fillRect(X + 9, Y - 10, 2, 2);
+        ctx.fillRect(X + 9, Y - 4, 2, 2);
       }
       this.camera.restoreTransform(ctx);
     }
