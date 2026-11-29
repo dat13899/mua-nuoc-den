@@ -440,6 +440,10 @@ export class Game {
   /** Vong 10 — ghe don ca tai tu tren song: toi ghe ghe ben, E ngoi nghe thi ca lang bot so, dan quan dem do ban chuan hon */
   private songBoat: { x: number; y: number } | null = null;
   private songHeardNight = -1;
+  /** Vong 11 — banh bo thot not dem: toi ba ban banh ganh ngang san dinh, mua $5 mang ve; an trong dem thi no bung +10 mau, de qua dem thi thiu, an vao dau bung -10 mau */
+  private cakeSeller: { x: number; y: number } | null = null;
+  private cakesHeld = 0;
+  private cakeStale = false;
   /** Vong 11 — dua ghe ngo dem ram: dem TRANG_RAM, dat cuoc $20 o ben chieu toi; ghe lang thang duoc $50, ca lang vui dem do */
   private raceBetNight = -1;
   private raceWon = false;
@@ -1271,6 +1275,18 @@ export class Game {
       this.particles.spawnFloatingText('Quạ kéo về đậu kín mái nhà, kêu inh ỏi... đêm nay có điềm', this.player.x, this.player.y - 90, '#c8c0d8', 12);
       this.sound.playCaw();
     }
+    // Vong 11 — banh bo thot not dem: toi ba ban banh ganh ngang san dinh, ban toi sang
+    if (crossed(0.45) && this.terrain.delta && !this.cakeSeller) {
+      const d = this.terrain.delta;
+      for (let k = 0; k < 60 && !this.cakeSeller; k++) {
+        const a = k * 1.1 + 2.1;
+        const cx = d.village.x + Math.cos(a) * (150 + k * 4);
+        const cy = d.village.y + Math.sin(a) * (110 + k * 3);
+        if (d.depthAt(cx, cy) > 0 || d.inHouse(cx, cy, 90)) continue;
+        this.cakeSeller = { x: cx, y: cy };
+      }
+      if (this.cakeSeller) this.particles.spawnFloatingText('🍰 Bà bán bánh bò thốt nốt gánh ngang sân đình! Mua $5 một cái — ăn trong đêm thì ngon, để qua đêm là thiu', this.player.x, this.player.y - 90, '#ffd890', 12);
+    }
     // Dân kể chuyện bên bếp lửa: chiều xuống, dân tụ quanh bếp lửa, ghé ngồi nghe thì biết trước điềm đêm
     if (crossed(0.45) && this.storyDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
       this.ui.showEventBanner('🔥 Chiều xuống, dân làng tụ quanh bếp lửa kể chuyện xưa. Ghé ngồi nghe một lúc, biết đâu nghe được điềm đêm nay.', 5000);
@@ -1666,6 +1682,8 @@ export class Game {
       this.guideTroi = null;
       this.songBoat = null;
       this.raceStart = null;
+      this.cakeSeller = null;
+      if (this.cakesHeld > 0) this.cakeStale = true;
       this.mirrorSpot = null;
       this.ghostLanternDoors = [];
       if (this.fireflyJars > 0 || this.fireflies > 0) this.particles.spawnFloatingText('Sáng ra, thả đom đóm trong lọ về đồng — tối lại bắt', this.player.x, this.player.y - 90, '#d8f08a', 11);
@@ -2461,6 +2479,32 @@ export class Game {
       }
       return true;
     }
+    // Vong 11 — banh bo thot not dem: mua $5 mang ve; an trong dem thi ngon, de qua dem thi thiu
+    const cs = this.cakeSeller;
+    if (cs && Math.hypot(cs.x - this.player.x, cs.y - this.player.y) < 70) {
+      if (this.cakesHeld > 0) {
+        this.cakesHeld--;
+        if (this.cakeStale) {
+          this.player.takeDamage(10);
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Bánh để qua đêm thiu rồi, ăn vô đau bụng (-10 máu)', this.player.x, this.player.y - 70, '#f87171', 12);
+        } else {
+          this.eat(40);
+          this.player.health = Math.min(this.player.maxHealth, this.player.health + 10);
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Bánh bò thốt nốt nóng hổi, ngọt lịm: no bụng, +10 máu', this.player.x, this.player.y - 70, '#ffd890', 12);
+        }
+      } else if (this.player.cash < 5) {
+        this.particles.spawnFloatingText('Mua bánh bò cần $5', this.player.x, this.player.y - 60, '#f87171', 11);
+      } else {
+        this.player.cash -= 5;
+        this.cakesHeld = 1;
+        this.cakeStale = false;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Mua 1 cái bánh bò thốt nốt mang về — ăn trong đêm nay thì ngon, để qua đêm là thiu', cs.x, cs.y - 60, '#ffd890', 11);
+      }
+      return true;
+    }
     // Vong 10 — dam cuoi lang: ngay cuoi, mung $20 o san lang thi ca lang vui, dem do do so, dan quan ban manh hon
     const dv = this.terrain.delta?.village;
     if (dv && !this.dayCycle.isNight && this.nightNumber === this.weddingDay && this.dayCycle.time01 >= 0.12 && this.weddingGiftNight !== this.nightNumber && Math.hypot(dv.x - this.player.x, dv.y - this.player.y) < 160) {
@@ -3148,6 +3192,9 @@ export class Game {
     this.raceBetNight = -1;
     this.raceWon = false;
     this.raceStart = null;
+    this.cakeSeller = null;
+    this.cakesHeld = 0;
+    this.cakeStale = false;
     this.clams = [];
     this.bombs = [];
     this.figs = [];
@@ -12879,6 +12926,7 @@ ${this.runSummary()}`,
       for (const gr of this.gear) if (this.camera.isVisible(gr.x, gr.y, 60)) this.depthQueue.push(gr.y, 22, gr);
       if (this.stranger && this.camera.isVisible(this.stranger.x, this.stranger.y, 60)) this.depthQueue.push(this.stranger.y, 23, this.stranger);
       if (this.healer && this.camera.isVisible(this.healer.x, this.healer.y, 80)) this.depthQueue.push(this.healer.y, 50, this.healer);
+      if (this.cakeSeller && this.camera.isVisible(this.cakeSeller.x, this.cakeSeller.y, 80)) this.depthQueue.push(this.cakeSeller.y, 51, this.cakeSeller);
       for (const b of this.boats) if (this.camera.isVisible(b.x, b.y, 80)) this.depthQueue.push(b.y, 24, b);
       for (const t of this.tombs) if (this.camera.isVisible(t.x, t.y, 70)) this.depthQueue.push(t.y, 25, t);
       for (const s of this.sluices) if (this.camera.isVisible(s.x, s.y, 80)) this.depthQueue.push(s.y, 26, s);
@@ -12933,6 +12981,9 @@ ${this.runSummary()}`,
       } else if (this.healer && Math.hypot(this.healer.x - this.player.x, this.healer.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.healer.x, this.healer.y - 70);
         this.promptScreen = { label: this.sickHouses.size > 0 ? `THẦY LANG CHỮA DÂN ỐM $20 (${this.sickHouses.size} nhà đang ốm)` : 'MUA THANG THUỐC $30 (hồi đầy máu)', x: s.x, y: s.y };
+      } else if (this.cakeSeller && Math.hypot(this.cakeSeller.x - this.player.x, this.cakeSeller.y - this.player.y) < 70) {
+        const s = this.camera.worldToScreen(this.cakeSeller.x, this.cakeSeller.y - 70);
+        this.promptScreen = { label: this.cakesHeld > 0 ? (this.cakeStale ? 'ĂN BÁNH BÒ HÔM QUA (thiu rồi, -10 máu)' : 'ĂN BÁNH BÒ THỐT NỐT (no bụng, +10 máu)') : 'MUA BÁNH BÒ THỐT NỐT $5 (mang về ăn trong đêm)', x: s.x, y: s.y };
       } else if (this.terrain.delta && !this.dayCycle.isNight && this.nightNumber === this.weddingDay && this.dayCycle.time01 >= 0.12 && this.weddingGiftNight !== this.nightNumber && Math.hypot(this.terrain.delta.village.x - this.player.x, this.terrain.delta.village.y - this.player.y) < 160) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'MỪNG CƯỚI $20 (cả làng vui, đêm nay đỡ sợ, dân quân bắn mạnh hơn)', x: s.x, y: s.y };
@@ -13323,6 +13374,11 @@ ${this.runSummary()}`,
         case 50: {
           const hl2 = item.ref as { x: number; y: number };
           VP.drawHealer(ctx, hl2.x, hl2.y, this.runClock);
+          break;
+        }
+        case 51: {
+          const cs2 = item.ref as { x: number; y: number };
+          VP.drawCakeSeller(ctx, cs2.x, cs2.y, this.runClock);
           break;
         }
         case 41:

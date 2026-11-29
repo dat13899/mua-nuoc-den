@@ -440,6 +440,34 @@ export function drawHealer(ctx: Ctx, x: number, y: number, time: number) {
   blit(ctx, b, x, y);
 }
 
+// ------------------------------------------------------------------ cake seller (ba ban banh bo)
+export function drawCakeSeller(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 42);
+  const sway = Math.floor(time * 1.5) % 2;
+  const b = bake(`cakeseller|${sway}`, 36, 30, 18, 29, (p) => {
+    // shoulder pole with two steamer baskets
+    p.line(2, 10, 34, 10, '#8a6a34');
+    // left basket: stacked bamboo steamers
+    p.box(2, 11, 9, 8, '#a8944a');
+    p.rect(2, 13, 9, 1, '#6a4a28');
+    p.rect(2, 16, 9, 1, '#6a4a28');
+    // right basket under a cloth cover
+    p.box(25, 11, 9, 8, '#a8944a');
+    p.rect(25, 11, 9, 3, '#e8d8b0');
+    // old woman under the pole: purple ao ba ba, grey hair, conical hat
+    p.rect(14, 12, 8, 12, '#6a4a8a');
+    p.rect(15, 24, 3, 5, '#2a2018');
+    p.rect(19, 24, 3, 5, '#2a2018');
+    p.rect(15, 8, 6, 4, '#d8c8b8');
+    p.rect(13, 5, 10, 3, '#d8c48a');
+    p.rect(17, 2, 2, 3, '#8a6a34');
+  });
+  blit(ctx, b, x, y);
+  // steam curling off the hot cakes, drawn live
+  smoke(ctx, x - 12, y - 18, time, 2, 0.4, 0.5);
+  smoke(ctx, x + 12, y - 18, time + 1, 2, 0.4, 0.5);
+}
+
 // ------------------------------------------------------------------ hat-weaving mat (chieu dan non la)
 export function drawHatWeave(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 70);
