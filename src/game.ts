@@ -2123,9 +2123,11 @@ export class Game {
         this.particles.spawnFloatingText('Bán 2 cá chép lớn $60 (cá chép ao sen béo múp, người ta mua cúng ông Táo)', lp.x, lp.y - 50, '#e8d07a', 11);
       } else if (ready) {
         lp.plantedDay = -1;
-        this.lotusPods += 2;
+        // Vong 12 — cai thien C: ca chep bon phan cho sen, hai guong luc ao co ca thi duoc 3 guong thay vi 2
+        const pods = this.carpCount > 0 ? 3 : 2;
+        this.lotusPods += pods;
         this.sound.playPickup();
-        this.particles.spawnFloatingText('Hái 2 gương sen (đang có ' + this.lotusPods + ' gương — bán $15/gương, nấu chè sen ở bếp lửa)', lp.x, lp.y - 50, '#e88aa8', 11);
+        this.particles.spawnFloatingText('Hái ' + pods + ' gương sen' + (pods > 2 ? ' (cá chép bón phân, sen tốt hơn)' : '') + ' (đang có ' + this.lotusPods + ' gương — bán $15/gương, nấu chè sen ở bếp lửa)', lp.x, lp.y - 50, '#e88aa8', 11);
       } else if (lp.plantedDay < 0 && this.lotusPods > 0) {
         this.lotusPods--;
         this.player.cash += 15;
