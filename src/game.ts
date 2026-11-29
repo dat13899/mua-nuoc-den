@@ -10150,7 +10150,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const mag = this.player.activeWeapon.config.magazineSize;
         this.silverAmmo += mag;
         this.sound.playReload();
-        this.particles.spawnFloatingText(`Lò rèn đúc đạn bạc (${mag} viên): gấp đôi với ma, gần như vô dụng với Người Chìm thường`, p.x, p.y - 60, '#e8ecf4', 11);
+        this.particles.spawnFloatingText(`Lò rèn đúc đạn bạc (${mag} viên): gấp đôi với ma, bằng một nửa với Người Chìm thường`, p.x, p.y - 60, '#e8ecf4', 11);
         return;
       }
       if (this.village.res.DAU < 1) {
@@ -13041,7 +13041,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         // Point-blank buckshot throws them off their feet (into the river, if that's behind them)
         const blast = this.terrain.delta && b.distanceTraveled < 110 && this.player.activeWeapon.config.type === WeaponType.SHOTGUN ? 2.6 : 1;
         const muffled = (this.terrain.delta && this.player.attachments.has('SILENCER') ? 0.9 : 1) * (this.resolve === 'GAN' ? 1.3 : this.resolve === 'HOANG' ? 0.8 : 1);
-        const silverMult = b.isSilver ? (zh.z.type === ZombieType.BOSS ? 2 : 0.25) : 1;
+        const silverMult = b.isSilver ? (zh.z.type === ZombieType.BOSS ? 2 : 0.5) : 1;
         zh.z.takeDamage(Math.round(b.damage * muffled * this.adaptMult(zh.z, hitKind) * silverMult * (this.vow === 'LIEU_MANG' ? 1.5 : 1)), b.angle, b.knockback * blast);
         if (blast > 1 && !zh.z.isDead) {
           const lx = zh.z.x + Math.cos(b.angle) * 50;
