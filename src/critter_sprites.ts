@@ -510,8 +510,8 @@ export function drawDogBody(ctx: Ctx, x: number, y: number, face: number, pose: 
     return;
   }
   if (pose === 'sit') {
-    const b = bake(`dog|sit|${wag}`, 13, 11, 6, 10, (p) => {
-      const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(6 + Math.round(rx / 2), 10 + Math.round(ry / 2), Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)), c);
+    const b = bake(`dog|sit|${wag}`, 14, 11, 7, 10, (p) => {
+      const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(7 + Math.round(rx / 2), 10 + Math.round(ry / 2), Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)), c);
       r('#3a2410', -10, -8, 14, 8);
       r('#c8913c', -8, -8, 10, 6);
       r('#8a5a24', 4, -10, 4, 10);
@@ -527,8 +527,8 @@ export function drawDogBody(ctx: Ctx, x: number, y: number, face: number, pose: 
   const legA = opt.legA ?? 0;
   const shakeX = opt.shakeX ?? 0;
   const bob = opt.bob ?? 0;
-  const b = bake(`dog|stand|${legA}|${shakeX}|${bob}|${wag}`, 16, 12, 8, 11, (p) => {
-    const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(8 + Math.round(rx / 2), 11 + Math.round(ry / 2), Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)), c);
+  const b = bake(`dog|stand|${legA}|${shakeX}|${bob}|${wag}`, 17, 12, 9, 11, (p) => {
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(9 + Math.round(rx / 2), 11 + Math.round(ry / 2), Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)), c);
     r('#3a2410', -10 + legA, -6, 4, 6);
     r('#3a2410', 6 - legA, -6, 4, 6);
     r('#8a5a24', -8 - legA, -6, 4, 6);
