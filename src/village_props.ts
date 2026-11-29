@@ -1927,3 +1927,30 @@ export function drawLotteryLady(ctx: Ctx, x: number, y: number, time: number) {
   });
   blit(ctx, b, x, y);
 }
+
+export function drawKemOng(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 40, 0.26);
+  const wob = Math.round(Math.sin(time * 2) * 1);
+  const b = bake('kemong|' + wob, 30, 34, 15, 33, (p) => {
+    // chu ban kem ong: ao so mi trang, non ket xanh, thung kem truoc bung, cay kem ong tren tay
+    p.dither(8, 30, 14, 2, '#a88848', 2);
+    // non ket xanh
+    p.ellipse(15, 6, 6, 2, '#2a6a8a');
+    p.line(15, 5, 21, 5, '#2a6a8a', 2);
+    // dau + ao so mi trang
+    p.ellipse(15, 11, 4, 4, '#e8b890');
+    p.px(13, 11, '#141008');
+    p.px(17, 11, '#141008');
+    p.line(15, 15, 15 + wob, 24, '#e8e8e0', 4);
+    p.ellipse(15, 18, 5, 3, '#f0f0e8');
+    // thung kem bac truoc bung
+    p.dither(11, 22, 8, 6, '#b8c0c8', 1);
+    p.px(13, 22, '#e8f0f8');
+    p.px(16, 24, '#e8f0f8');
+    // cay kem ong trang tren tay
+    p.line(20, 16, 22, 10, '#e8d8a0', 2);
+    p.ellipse(22, 9, 2, 2, '#f0ead8');
+    p.px(22, 8, '#e85a6a');
+  });
+  blit(ctx, b, x, y);
+}
