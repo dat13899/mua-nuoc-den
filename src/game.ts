@@ -5659,6 +5659,8 @@ export class Game {
         bioEarned: totalBio,
         isNewRecord,
         isVictory: true,
+        alive: this.terrain.delta ? this.people.filter((v) => v.state !== 'TAKEN').length : undefined,
+        deeds: this.terrain.delta ? this.deeds : undefined,
         story: this.pendingStory ?? undefined,
       },
       () => this.startNewRun(this.selectedOperator, this.selectedMap, this.difficulty),
@@ -5799,6 +5801,8 @@ export class Game {
           score: this.score,
           bioEarned: totalBio,
           isNewRecord,
+          alive: this.terrain.delta ? this.people.filter((v) => v.state !== 'TAKEN').length : undefined,
+          deeds: this.terrain.delta ? this.deeds : undefined,
           story: this.terrain.delta
             ? {
                 badge: 'MÙA NƯỚC ĐEN · CHÌM',

@@ -1429,6 +1429,9 @@ export class UIController {
       bioEarned: number;
       isNewRecord: boolean;
       isVictory?: boolean;
+      /** Vong 19 — cai thien E: dan con lai + cong duc (chi co o map song) */
+      alive?: number;
+      deeds?: number;
       /** Mùa Nước Đen chapters: story framing instead of the arena wording */
       story?: { badge: string; title: string; text: string; waveLabel: string; killsLabel: string; playLabel: string };
     },
@@ -1472,6 +1475,11 @@ export class UIController {
     this.el('finalKills').textContent = String(stats.kills);
     this.el('finalScore').textContent = stats.score.toLocaleString('en-US');
     this.el('finalBioEarned').textContent = `+${stats.bioEarned} NGỌC TRAI`;
+    // Vong 19 — cai thien E: dan con lai + cong duc (an o khi map dau truong khong co du lieu)
+    this.el('finalAliveBox').toggleAttribute('hidden', stats.alive === undefined);
+    this.el('finalDeedsBox').toggleAttribute('hidden', stats.deeds === undefined);
+    this.el('finalAlive').textContent = String(stats.alive ?? 0);
+    this.el('finalDeeds').textContent = String(stats.deeds ?? 0);
 
     const rec = this.el('newRecordBanner');
     if (stats.isNewRecord) rec.removeAttribute('hidden');
