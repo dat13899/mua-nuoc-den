@@ -15020,7 +15020,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: promptPaddy.burnt ? 'MÒ CÁ LÓC (tro đồng bón ruộng, cá tụ về nhiều)' : 'MÒ CÁ LÓC', x: s.x, y: s.y };
       } else if (promptGear) {
         const s = this.camera.worldToScreen(promptGear.x, promptGear.y - 70);
-        this.promptScreen = { label: promptGear.kind === 'LO' ? (promptGear.submerged ? 'LỜ CÁ (đợi nước ròng)' : this.baskets > 0 ? 'DỠ LỜ (có giỏ tre, đựng thêm 1 cá)' : 'DỠ LỜ') : promptGear.bite < 0 ? 'GIẬT CẦN!' : 'CẦN CÂU CẮM', x: s.x, y: s.y };
+        this.promptScreen = { label: promptGear.kind === 'LO' ? (promptGear.submerged ? 'LỜ CÁ (đợi nước ròng)' : this.baskets > 0 ? 'DỠ LỜ (có giỏ tre, đựng thêm 1 cá)' : 'DỠ LỜ') : promptGear.bite < 0 ? 'GIẬT CẦN! (còn ' + Math.max(1, Math.ceil(6 + promptGear.bite)) + 's)' : 'CẦN CÂU CẮM', x: s.x, y: s.y };
       } else if (promptNest) {
         const s = this.camera.worldToScreen(promptNest.x, promptNest.y - 50);
         this.promptScreen = { label: promptNest.awake ? 'LỤC RƯƠNG' : 'LỤC RƯƠNG (khẽ thôi)', x: s.x, y: s.y };
