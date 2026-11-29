@@ -1450,6 +1450,10 @@ export class Game {
         }
       }
     }
+    // Vong 15 — cai thien C: sang ngay dau nam nho lam le khai ha o dinh, keo quen mat (chi lam duoc ngay dau)
+    if (crossed(0.08) && this.nightNumber === 0 && this.khaiHaUntil < 0 && this.dinh) {
+      this.ui.showEventBanner('🎋 Hôm nay đầu năm! Ra đình làm lễ khai hạ (1 gà + $15) mở mùa mới — cả tuần gặt gấp đôi, Người Chìm kéo lên ít hơn. Chỉ làm được hôm nay thôi.', 6000);
+    }
     if (crossed(0.5)) this.snails = [];
     if (crossed(0.15) && !this.locusts && this.nightNumber >= 2 && Math.random() < 0.3) {
       const open = this.paddies.map((_, i) => i).filter((i) => !this.paddies[i].burnt && !this.paddies[i].harvested);
