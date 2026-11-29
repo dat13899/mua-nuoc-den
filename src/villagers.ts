@@ -147,7 +147,9 @@ export function updateVillagers(
   px: number,
   py: number,
   say: (v: Villager, text: string) => void,
-  danger?: (x: number, y: number) => boolean
+  danger?: (x: number, y: number) => boolean,
+  /** Can a villager step onto (x, y) from (fx, fy)? False = water too deep to wade */
+  canStep?: (x: number, y: number, fx: number, fy: number) => boolean
 ) {
   const working = t01 > 0.08 && t01 < 0.46;
   for (const v of people) {
@@ -191,11 +193,34 @@ export function updateVillagers(
       // slow down near the target, and a little weave so nobody walks on rails
       const sp = Math.min(d, v.speed * dt * (v.look_.old ? 0.8 : 1) * (v.act === 'FLEE' ? 1.8 : 1));
       const weave = Math.sin(v.walkT * 0.7 + v.seed) * 0.25;
-      v.x += (dx / d) * sp - (dy / d) * sp * weave;
-      v.y += (dy / d) * sp + (dx / d) * sp * weave;
-      v.walkT += dt * v.speed * (v.act === 'FLEE' ? 0.3 : 0.16);
-      v.moving = true;
-      if (Math.abs(dx) > 2) v.face = dx > 0 ? 1 : -1;
+      let mx = (dx / d) * sp - (dy / d) * sp * weave;
+      let my = (dy / d) * sp + (dx / d) * sp * weave;
+      // Never wade into water too deep to walk: at the bank, slide along the shore
+      // toward the goal instead of cutting straight across the river; if no step
+      // along the bank works, wait here — better than swimming
+      let blocked = false;
+      if (canStep && !canStep(v.x + mx, v.y + my, v.x, v.y)) {
+        blocked = true;
+        for (const ang of [0.6, -0.6, 1.2, -1.2, 1.9, -1.9]) {
+          const c = Math.cos(ang);
+          const sn = Math.sin(ang);
+          const ax = mx * c - my * sn;
+          const ay = mx * sn + my * c;
+          if (!canStep(v.x + ax, v.y + ay, v.x, v.y)) continue;
+          if (Math.hypot(tx - (v.x + ax), ty - (v.y + ay)) > d + 6) continue;
+          mx = ax;
+          my = ay;
+          blocked = false;
+          break;
+        }
+      }
+      if (!blocked) {
+        v.x += mx;
+        v.y += my;
+        v.walkT += dt * v.speed * (v.act === 'FLEE' ? 0.3 : 0.16);
+        v.moving = true;
+        if (Math.abs(dx) > 2) v.face = dx > 0 ? 1 : -1;
+      }
     } else if (!working) {
       v.state = 'HOME';
       continue;

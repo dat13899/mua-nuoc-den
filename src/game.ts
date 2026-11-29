@@ -8050,7 +8050,13 @@ ${this.runSummary()}`,
   /** Villagers go about their day; at night the drowned batter the doors of houses with people inside */
   private updatePeople(dt: number) {
     if (!this.people.length) return;
-    updateVillagers(this.people, this.doors, dt, this.dayCycle.time01, this.player.x, this.player.y, (v, text) => this.particles.spawnFloatingText(text, v.x, v.y - 60, '#f4ead0', 11), (x, y) => this.zombieGrid.queryInto(x, y, 130, this.scratchTrap).some((z) => !z.isDead && z.emergeTimer <= 0));
+    updateVillagers(this.people, this.doors, dt, this.dayCycle.time01, this.player.x, this.player.y, (v, text) => this.particles.spawnFloatingText(text, v.x, v.y - 60, '#f4ead0', 11), (x, y) => this.zombieGrid.queryInto(x, y, 130, this.scratchTrap).some((z) => !z.isDead && z.emergeTimer <= 0), (x, y, fx, fy) => {
+      const d = this.terrain.delta;
+      if (!d) return true;
+      if (d.depthAt(x, y) <= 0.12) return true;
+      // like the player: always allowed to climb toward shallower ground
+      return d.elevationAt(x, y) > d.elevationAt(fx, fy);
+    });
     if (!this.dayCycle.isNight) return;
     this.doors.forEach((door, i) => {
       const inside = this.people.filter((v) => v.house === i && v.state === 'HOME');
@@ -8641,12 +8647,17 @@ ${this.runSummary()}`,
     } else {
       const tx = p.x - 24;
       const ty = p.y - 24;
-      const dx = tx - w.x;
-      const dy = ty - w.y;
-      const dd = Math.hypot(dx, dy) || 1;
+      const dd = Math.hypot(tx - w.x, ty - w.y);
       if (dd > 30) {
-        w.x += (dx / dd) * 230 * dt;
-        w.y += (dy / dd) * 230 * dt;
+        const step = this.stepDry(w.x, w.y, tx, ty, 230 * dt);
+        if (step) {
+          w.x = step.x;
+          w.y = step.y;
+        } else if (dd > 700) {
+          // cut off by the river: catch up off-screen, the way the militia does
+          w.x = p.x - 24;
+          w.y = p.y - 24;
+        }
       }
       if (Math.hypot(w.x - v.x, w.y - v.y) < v.r * 0.35) {
         this.wanderer = null;
@@ -8679,6 +8690,29 @@ ${this.runSummary()}`,
     return { x: fx, y: fy + 40 };
   }
 
+  /** One step toward (tx, ty) that never wades into deep water: try straight, then slide
+   *  along the bank at wider angles; null when no step along the bank works */
+  private stepDry(x: number, y: number, tx: number, ty: number, sp: number): { x: number; y: number } | null {
+    const d = this.terrain.delta;
+    const dx = tx - x;
+    const dy = ty - y;
+    const dd = Math.hypot(dx, dy);
+    if (dd < 1) return null;
+    const ux = dx / dd;
+    const uy = dy / dd;
+    const ok = (nx: number, ny: number) => !d || d.depthAt(nx, ny) <= 0.12 || d.elevationAt(nx, ny) > d.elevationAt(x, y);
+    const tryStep = (ang: number) => {
+      const c = Math.cos(ang);
+      const sn = Math.sin(ang);
+      const nx = x + (ux * c - uy * sn) * sp;
+      const ny = y + (ux * sn + uy * c) * sp;
+      if (!ok(nx, ny)) return null;
+      if (Math.hypot(tx - nx, ty - ny) > dd + 6) return null;
+      return { x: nx, y: ny };
+    };
+    return tryStep(0) ?? tryStep(0.6) ?? tryStep(-0.6) ?? tryStep(1.2) ?? tryStep(-1.2) ?? tryStep(1.9) ?? tryStep(-1.9);
+  }
+
   private updateKids(dt: number) {
     const d = this.terrain.delta;
     if (!d) return;
@@ -8707,12 +8741,18 @@ ${this.runSummary()}`,
       this.particles.spawnFloatingText(`Kiếm được ${lk.name} rồi! Theo chú về nè`, lk.x, lk.y - 40, '#9fe8a8', 12);
     }
     if (lk.state === 'FOLLOW') {
-      const dx = p.x - 24 - lk.x;
-      const dy = p.y + 10 - lk.y;
-      const dd = Math.hypot(dx, dy) || 1;
+      const tx = p.x - 24;
+      const ty = p.y + 10;
+      const dd = Math.hypot(tx - lk.x, ty - lk.y);
       if (dd > 20) {
-        lk.x += (dx / dd) * Math.min(dd * 3, 230) * dt;
-        lk.y += (dy / dd) * Math.min(dd * 3, 230) * dt;
+        const step = this.stepDry(lk.x, lk.y, tx, ty, Math.min(dd * 3, 230) * dt);
+        if (step) {
+          lk.x = step.x;
+          lk.y = step.y;
+        } else if (dd > 700) {
+          lk.x = tx;
+          lk.y = ty;
+        }
       }
       if (Math.hypot(lk.x - v.x, lk.y - v.y) < v.r * 0.35) {
         this.deeds += 2;
@@ -10455,11 +10495,10 @@ ${this.runSummary()}`,
     const dd = Math.hypot(dx, dy);
     if (dd > 20) {
       const sp = Math.min(dd - 18, (m.hired ? 230 : 60) * dt);
-      const nx = m.x + (dx / dd) * sp;
-      const ny = m.y + (dy / dd) * sp;
-      if (d.depthAt(nx, ny) < 0.1) {
-        m.x = nx;
-        m.y = ny;
+      const step = this.stepDry(m.x, m.y, tx, ty, sp);
+      if (step) {
+        m.x = step.x;
+        m.y = step.y;
       }
       if (Math.abs(dx) > 2) m.face = dx > 0 ? 1 : -1;
     }
