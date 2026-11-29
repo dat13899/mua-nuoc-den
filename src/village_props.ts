@@ -1661,3 +1661,25 @@ export function drawJumpRope(ctx: Ctx, x: number, y: number, time: number, playe
   });
   blit(ctx, b, x, y);
 }
+
+export function drawMarbles(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 60, 0.26);
+  const sway = Math.round(Math.sin(time * 1.8) * 2);
+  const b = bake(`marbles|${sway}|${played ? 1 : 0}`, 36, 30, 18, 29, (p) => {
+    p.ellipse(18, 20, 14, 6, '#8a6a3a');
+    p.ellipse(18, 19, 13, 5, '#a8844a');
+    const cols = ['#e83828', '#2a8ae8', '#e8c832', '#3a9a3a', '#f0a0d0'];
+    for (let i = 0; i < 5; i++) {
+      const mx = 9 + i * 4 + (i % 2 ? sway : -sway);
+      const my = 17 + (i % 3) * 3;
+      p.ball(mx, my, 2, 2, cols[i]);
+      p.px(mx - 1, my - 1, '#ffffff');
+    }
+    p.ball(28, 12, 3, 3, '#f0f0e8');
+    p.px(27, 11, '#c8c8b8');
+    if (played) {
+      p.dither(8, 28, 20, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}
