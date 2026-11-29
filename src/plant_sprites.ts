@@ -182,6 +182,26 @@ export function drawMushroom(ctx: Ctx, x: number, y: number, seed: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawMango(ctx: Ctx, x: number, y: number, ready: boolean, growing: boolean) {
+  const b = bake(`mango|${ready ? 1 : 0}|${growing ? 1 : 0}`, 24, 30, 12, 29, (p) => {
+    if (!growing) {
+      // bare mound with a seed pit
+      p.dither(8, 26, 8, 2, '#8a6a3a', 2);
+      return;
+    }
+    const h = ready ? 16 : 8;
+    p.line(12, 28, 12, 28 - h, '#6a4a28', 2);
+    p.ellipse(12, 28 - h, ready ? 10 : 6, ready ? 6 : 4, '#3a7a2a');
+    p.ellipse(12, 28 - h - 2, ready ? 7 : 4, 4, '#4a9a3a');
+    if (ready) {
+      p.fx(6, 28 - h + 2, 2, 2, '#ffd23a');
+      p.fx(16, 28 - h + 4, 2, 2, '#ffd23a');
+      p.fx(11, 28 - h + 6, 2, 2, '#ffb03a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawTurtleNest(ctx: Ctx, x: number, y: number) {
   const b = bake('turtlenest', 26, 40, 13, 9, (p) => {
     // a scraped mound of mud, a few eggs peeping out, flipper tracks back down to the water

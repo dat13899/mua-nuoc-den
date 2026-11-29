@@ -443,6 +443,8 @@ export class Game {
   private lotusPond: { x: number; y: number; plantedDay: number } | null = null;
   /** Vòng 16 — ủ mắm cá linh: hũ sành cạnh làng, 3 cá ủ 2 đêm thành mắm */
   private mamJar: { x: number; y: number; startedDay: number } | null = null;
+  /** Vòng 16 — trồng cây xoài: gieo 1 rau làm giống, 2 đêm sau hái 3 xoài cát */
+  private mangoTree: { x: number; y: number; plantedDay: number } | null = null;
   /** Vong 14 — trong dua nuoc lay la lop nha: trong ven rach ton 1 dua lam giong, qua 3 dem hai 2 tau la — lop mai dot khong ton tre, nha lop la dua khong dot mua mua sau do */
   private nipa: { x: number; y: number; plantedNight: number }[] = [];
   private nipaLeaves = 0;
@@ -2369,6 +2371,29 @@ export class Game {
       }
       return true;
     }
+    // Vòng 16 — trồng cây xoài: gieo 1 rau làm giống, 2 đêm sau hái 3 xoài cát
+    const mg = this.mangoTree;
+    if (mg && !this.dayCycle.isNight && Math.hypot(mg.x - this.player.x, mg.y - this.player.y) < 60) {
+      const ready = mg.plantedDay >= 0 && this.nightNumber > mg.plantedDay + 1;
+      if (ready) {
+        mg.plantedDay = -1;
+        this.eat(25);
+        this.player.cash += 20;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Hái 3 xoài cát chín cây: ăn 1 quả +25 bụng, bán 2 quả +$20', mg.x, mg.y - 50, '#ffd27a', 11);
+      } else if (mg.plantedDay < 0) {
+        if (this.pantry.RAU < 1) this.particles.spawnFloatingText('Trồng xoài cần 1 bó rau làm giống', mg.x, mg.y - 50, '#f87171', 11);
+        else {
+          this.pantry.RAU--;
+          mg.plantedDay = this.nightNumber;
+          this.sound.playMinePlace();
+          this.particles.spawnFloatingText('Gieo hạt xoài xuống đất · 2 đêm sau cây lớn, hái xoài cát', mg.x, mg.y - 50, '#ffd27a', 11);
+        }
+      } else {
+        this.particles.spawnFloatingText('Cây xoài mới trồng, 2 đêm nữa mới hái được', mg.x, mg.y - 50, '#c8b890', 11);
+      }
+      return true;
+    }
     // Vong 12 — dot rom hun chuot dong: E gan chuot dang chay thi bat duoc, ban $5/con
     // Vong 13 — dot dong hun chuot: doi bung thi nuong an tai cho +20 bung thay vi ban
     for (let i = this.fieldRats.length - 1; i >= 0; i--) {
@@ -3924,6 +3949,7 @@ export class Game {
     this.brickHouses = new Set();
     this.herbGarden = null;
     this.mamJar = null;
+    this.mangoTree = null;
     this.herbs = 0;
     this.lotusPond = null;
     this.lotusPond = null;
@@ -4459,6 +4485,16 @@ export class Game {
         this.mamJar = { x: mx, y: my, startedDay: -1 };
       }
       taken.push(this.mamJar);
+      for (let k = 0; k < 300 && !this.mangoTree; k++) {
+        const a = k * 2.9 + 2.0;
+        const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
+        const gy = delta.village.y + Math.sin(a) * (125 + k * 1.8);
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.inHouse(gx, gy + 120, 60) || delta.onPath(gx, gy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 100)) continue;
+        this.mangoTree = { x: gx, y: gy, plantedDay: -1 };
+      }
+      taken.push(this.mangoTree);
       for (let k = 0; k < 300 && !this.riceCart; k++) {
         const a = k * 2.1 + 1.7;
         const cx = delta.village.x + Math.cos(a) * (180 + k * 2.5);
@@ -14038,6 +14074,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const s = this.camera.worldToScreen(this.mamJar.x, this.mamJar.y - 70);
         const ready = this.mamJar.startedDay >= 0 && this.nightNumber > this.mamJar.startedDay + 1;
         this.promptScreen = { label: ready ? 'LẤY HŨ MẮM CÁ LINH' : this.mamJar.startedDay < 0 ? 'Ủ MẮM CÁ LINH (3 cá trong bếp)' : 'MẮM ĐANG Ủ (2 đêm mới chín)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.mangoTree && !this.dayCycle.isNight && Math.hypot(this.mangoTree.x - this.player.x, this.mangoTree.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.mangoTree.x, this.mangoTree.y - 70);
+        const ready = this.mangoTree.plantedDay >= 0 && this.nightNumber > this.mangoTree.plantedDay + 1;
+        this.promptScreen = { label: ready ? 'HÁI XOÀI CÁT (ăn 1 +25 bụng, bán 2 +$20)' : this.mangoTree.plantedDay < 0 ? 'TRỒNG XOÀI (1 rau làm giống)' : 'XOÀI ĐANG LỚN (2 đêm mới hái)', x: s.x, y: s.y };
       } else if (!promptPoi && this.fieldRats.some((r) => Math.hypot(r.x - this.player.x, r.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'BẮT CHUỘT ĐỒNG (bán $5/con)', x: s.x, y: s.y };
@@ -14888,6 +14928,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.mamJar && this.camera.isVisible(this.mamJar.x, this.mamJar.y, 60)) {
       this.camera.applyTransform(ctx);
       VP.drawMamJar(ctx, this.mamJar.x, this.mamJar.y, this.mamJar.startedDay >= 0 && this.nightNumber <= this.mamJar.startedDay + 1, this.mamJar.startedDay >= 0 && this.nightNumber > this.mamJar.startedDay + 1);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.mangoTree && this.camera.isVisible(this.mangoTree.x, this.mangoTree.y, 80)) {
+      this.camera.applyTransform(ctx);
+      PS.drawMango(ctx, this.mangoTree.x, this.mangoTree.y, this.mangoTree.plantedDay >= 0 && this.nightNumber > this.mangoTree.plantedDay + 1, this.mangoTree.plantedDay >= 0);
       this.camera.restoreTransform(ctx);
     }
     if (this.lotusPond && this.camera.isVisible(this.lotusPond.x, this.lotusPond.y, 80)) {
