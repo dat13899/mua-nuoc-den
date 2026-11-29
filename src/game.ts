@@ -14194,7 +14194,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.stunFish.push({ x: fx, y: fy, t: 60, land: true, loc: true });
           n++;
         }
-        if (n) this.particles.spawnFloatingText('Mưa lớn, cá lóc nhảy lên bờ! E nhặt: yếu thì nướng ăn, không thì bán $10', this.player.x, this.player.y - 70, '#c8e0f0', 12);
+        if (n) {
+          this.particles.spawnFloatingText('Mưa lớn, cá lóc nhảy lên bờ! E nhặt: yếu thì nướng ăn, không thì bán $10', this.player.x, this.player.y - 70, '#c8e0f0', 12);
+          // Vong 29 — cai thien B: Muc sua bao ca loc nhay len bo luc mua lon + banner nhac di nhat, keo ca quay ve song ma khong de y
+          this.dog.barked = 'Gâu gâu! Mưa lớn, cá lóc nhảy lên bờ — ra nhặt đi, yếu thì nướng ăn, không thì bán $10!';
+          this.ui.showEventBanner('🐟 Mưa lớn, cá lóc nhảy lên bờ! Mực sủa báo — chạy ra nhặt trước khi chúng quẫy về sông.', 5000);
+        }
       }
       // Vong 13 — nuoi ca ro trong lu: mua lon ca ro trong lu nhay ra ngoai, phai bat lai tha vo lu
       this.roEscapeT = Math.max(0, this.roEscapeT - dt);
