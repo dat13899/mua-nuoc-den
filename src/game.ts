@@ -484,6 +484,9 @@ export class Game {
   /** Bến đò âm phủ: seconds left of the ferry scene after you fall; good deeds pay the fare */
   private ferryT = 0;
   private deeds = 0;
+  /** Bến đò đưa dân qua sông: một chuyến mỗi ngày, 2-3 dân, 14 s, Người Chìm chạm tới xuồng là mất một người */
+  private ferryTrip: { count: number; t: number } | null = null;
+  private ferryTripDay = -1;
   /** Gian bếp: what you have brought home to cook */
   private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
   /** Rau muống patches in the shallows: pick a bunch once a day each */
@@ -1980,6 +1983,8 @@ export class Game {
     this.hasBuffalo = false;
     this.miniBase = null;
     this.bigMap = false;
+    this.ferryTrip = null;
+    this.ferryTripDay = -1;
     this.marks = [];
     this.rainbowFoot = null;
     this.hail = false;
@@ -4193,6 +4198,34 @@ ${this.runSummary()}`,
     this.particles.spawnBloodSpurt(f.x, f.y, -Math.PI / 2, 6, false);
   }
 
+  /** Bến đò đưa dân: 14 s chèo qua sông, Người Chìm tới gần xuồng là mất một người, tới bờ thì thưởng theo số người còn lại */
+  private updateFerryTrip(dt: number) {
+    const trip = this.ferryTrip;
+    if (!trip || this.player.isDead) return;
+    trip.t -= dt;
+    const near = this.zombies.find((z) => !z.isDead && z.emergeTimer <= 0 && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 90);
+    if (near) {
+      trip.count--;
+      near.x += (near.x - this.player.x) * 0.5;
+      this.particles.spawnFloatingText('Người Chìm níu xuồng, một bà con bị kéo xuống nước!', this.player.x, this.player.y - 60, '#ff9a7a', 12);
+      this.sound.playSplashBig();
+      if (trip.count <= 0) {
+        this.ferryTrip = null;
+        this.ui.showEventBanner('🛶 Chuyến đò hỏng rồi, không ai qua được sông hôm nay.', 4000);
+        return;
+      }
+    }
+    if (trip.t <= 0) {
+      this.ferryTrip = null;
+      const pay = trip.count * 25;
+      this.player.cash += pay;
+      this.deeds += trip.count;
+      this.fear = Math.max(0, this.fear - 10);
+      this.sound.playAchievement();
+      this.particles.spawnFloatingText(`Đưa ${trip.count} bà con qua sông an toàn: +$${pay}`, this.player.x, this.player.y - 60, '#f0d890', 12);
+    }
+  }
+
   private updateFishing(dt: number, moving: boolean) {
     const f = this.fishing;
     if (!f) return;
@@ -4254,6 +4287,19 @@ ${this.runSummary()}`,
       this.raftT = 50;
       this.sound.playMinePlace();
       this.particles.spawnFloatingText('Đốn mấy thân chuối kết bè: thả trôi qua sông được chừng một lát', p.x, p.y - 50, '#c8d090', 12);
+      return true;
+    }
+    if (this.hasSkiff && this.atPierEnd() && !this.dayCycle.isNight && this.ferryTripDay !== this.nightNumber && !this.ferryTrip) {
+      const alive = this.people.filter((v) => v.state !== 'TAKEN').length;
+      if (alive < 2) {
+        this.particles.spawnFloatingText('Làng còn ít người quá, hôm nay không ai cần qua sông', p.x, p.y - 40, '#c8b890', 11);
+        return true;
+      }
+      const count = Math.min(3, alive);
+      this.ferryTrip = { count, t: 14 };
+      this.ferryTripDay = this.nightNumber;
+      this.sound.playMinePlace();
+      this.particles.spawnFloatingText(`Đưa ${count} bà con qua sông: chèo lẹ, coi chừng Người Chìm níu xuồng!`, p.x, p.y - 50, '#e8d07a', 12);
       return true;
     }
     if (!this.hasSkiff && this.atPierEnd()) {
@@ -8799,6 +8845,7 @@ ${this.runSummary()}`,
       }
     }
     this.updateHouseFires(dt);
+    this.updateFerryTrip(dt);
     this.updateTips(dt);
     if (this.liquorT > 0) {
       this.liquorT -= dt;
@@ -11025,6 +11072,9 @@ ${this.runSummary()}`,
         const dish = this.bestDish();
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: dish ? `NẤU: ${dish.name.toUpperCase()}` : 'BẾP TRỐNG', x: sc.x, y: sc.y };
+      } else if (this.hasSkiff && this.atPierEnd() && !this.dayCycle.isNight && this.ferryTripDay !== this.nightNumber && !this.ferryTrip) {
+        const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'ĐƯA DÂN QUA SÔNG', x: sc.x, y: sc.y };
       } else if (!this.hasSkiff && this.atPierEnd()) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐÓNG XUỒNG (4 tre, 1 dầu)', x: sc.x, y: sc.y };
