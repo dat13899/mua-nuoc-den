@@ -1524,6 +1524,35 @@ export function drawTuSacMat(ctx: Ctx, x: number, y: number, time: number, playe
   blit(ctx, b, x, y);
 }
 
+/** Vong 28 — ban co ca ngua: ban vuong ke o mau, 4 con ngua go dung o xuat phat, xuc xac lan theo nhi */
+export function drawHorseChess(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 56, 0.26);
+  const sway = Math.round(Math.sin(time * 1.3) * 1);
+  const b = bake('horsechess|' + sway + '|' + (played ? 1 : 0), 34, 26, 17, 25, (p) => {
+    p.box(2, 4, 30, 20, '#a87838');
+    p.box(3, 5, 28, 18, '#e8d8a8');
+    p.dither(3, 5, 28, 18, '#c8a860', 2);
+    p.box(15, 9, 4, 4, '#e83828');
+    p.box(16, 10, 2, 2, '#f0d060');
+    const cols = ['#e83828', '#3a8ad8', '#3aa83a', '#e8a020'];
+    for (let i = 0; i < 4; i++) {
+      const hx = 6 + i * 7;
+      const hy = 17 + (i % 2) * 2;
+      p.ball(hx, hy, 2, 3, cols[i]);
+      p.px(hx + sway, hy - 3, cols[i]);
+      p.px(hx, hy - 4, '#f0e8c0');
+    }
+    p.px(27, 7, '#f0f0f0');
+    p.px(28, 8, '#f0f0f0');
+    p.px(26, 8, '#f0f0f0');
+    if (played) {
+      p.ball(15, 15, 2, 1, '#e8d8a0');
+      p.ball(18, 16, 1, 1, '#e8d8a0');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawOAnQuan(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
   footShadow(ctx, x, y, 56, 0.26);
   const sway = Math.round(Math.sin(time * 1.1) * 1);
