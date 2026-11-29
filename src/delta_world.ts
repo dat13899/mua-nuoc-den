@@ -4,6 +4,7 @@
 
 import type { MapId } from './types';
 import { CHAPTERS, hash2, valueNoise, type ChapterLayout, type PoiKind, type SurvivorRole, type Seg, type Rect } from './delta_chapters';
+import { mulberry32 } from './delta_gen';
 
 export type { PoiKind } from './delta_chapters';
 
@@ -196,6 +197,9 @@ export class DeltaWorld {
   readonly layout: ChapterLayout;
   pois: DeltaPoi[] = [];
   palms: { x: number; y: number; kind: 'PALM' | 'MANGROVE' | 'BANANA' | 'BUSH' }[] = [];
+  /** Seeded stream for growing houses and groves: the same layout seed always grows the
+   *  same village (hand-made layouts carry no seed and keep the old Math.random behaviour) */
+  private seedRnd: () => number = Math.random;
 
   // Created lazily on first render so the simulation also runs outside the browser (self-checks)
   waterCanvas: HTMLCanvasElement | null = null;
@@ -205,6 +209,7 @@ export class DeltaWorld {
 
   constructor(worldW: number, worldH: number, layout: ChapterLayout = CHAPTERS.BEN_DAU_NGUON) {
     this.layout = layout;
+    if (layout.seed !== undefined) this.seedRnd = mulberry32(layout.seed);
     this.worldW = worldW;
     this.worldH = worldH;
     this.cols = Math.ceil(worldW / FINE) + 1;
@@ -351,7 +356,7 @@ export class DeltaWorld {
    */
   private placeHouses() {
     const L = this.layout;
-    const rnd = Math.random;
+    const rnd = this.seedRnd;
     const weights = L.ground === 'BLIGHT' ? [2, 1, 4, 2, 3] : L.ground === 'MANGROVE' ? [3, 1, 2, 3, 4] : [4, 3, 2, 2, 2];
     const pickStyle = () => {
       let t = rnd() * weights.reduce((a, b) => a + b, 0);
@@ -374,6 +379,9 @@ export class DeltaWorld {
       for (let i = 0; i <= 3; i++) for (let j = 0; j <= 3; j++) if (this.rawElevation(x + (w * i) / 3, y + ((h + 30) * j) / 3) < 0.505) return false;
       const cx = x + w / 2;
       const cy = y + h / 2;
+      // the door itself (what the villagers walk out of) must stay dry at peak flood too —
+      // the 4x4 grid above can straddle a dip between samples, which once left a door wet
+      if (this.rawElevation(cx, y + h + 10) < 0.51 || this.rawElevation(x + 10, y + h + 10) < 0.51 || this.rawElevation(x + w - 10, y + h + 10) < 0.51) return false;
       if (Math.hypot(cx - L.village.x, cy - L.village.y) < Math.min(170, L.village.r * 0.3)) return false; // keep the square open
       // side gap for the eaves; a vertical gap tall enough for the lower house's walls and roof
       for (const o of this.houses) if (x < o.x + o.w + 48 && x + w + 48 > o.x && y < o.y + o.h + 170 && y + h + 170 > o.y) return false;
@@ -490,7 +498,7 @@ export class DeltaWorld {
 
   private placeVegetation() {
     // a fresh seed every run, so the groves grow somewhere else each time
-    let seed = (Math.random() * 4294967296) >>> 0;
+    let seed = Math.floor(this.seedRnd() * 4294967296);
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;

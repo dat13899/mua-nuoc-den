@@ -45,6 +45,9 @@ export interface ChapterLayout {
   paths: Seg[];
   /** Small dished hollows (e.g. buried caches): forced elevation discs */
   stamps: { x: number; y: number; r: number; e: number }[];
+  /** The seed this layout was generated from (generated worlds only): DeltaWorld grows its
+   *  houses and groves from it, so the same seed always grows the same village */
+  seed?: number;
   pois: PoiSpec[];
   lanterns: [number, number][];
   barrels: { x: number; y: number; v: 'FUEL' | 'CRYO' }[];

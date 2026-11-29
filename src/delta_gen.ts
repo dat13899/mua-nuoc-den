@@ -7,7 +7,7 @@
 
 import { smooth, valueNoise, type ChapterLayout, type PoiSpec, type Rect, type Seg } from './delta_chapters';
 
-function mulberry32(seed: number) {
+export function mulberry32(seed: number) {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -626,6 +626,7 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
 
   return {
     ...base,
+    seed,
     village,
     houses: [],
     boardwalks,
