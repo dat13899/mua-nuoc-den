@@ -478,7 +478,30 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 
 Lưu ý: lúc làm cải thiện D, patch script lần đầu khớp sai anchor prompt (`x: s.x` trong khi code thật là `x: sc.x`) nên script báo lỗi và không ghi file — sửa anchor rồi chạy lại mới pass, không commit lỗi nào lên master.
 
+
 Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem quăng chài có chụp được cá ở chỗ nước nông không, hũ mắm/cây xoài/kho lúa có đặt đúng chỗ khô gần làng không, nấm mối có mọc sau mưa không, và đạn bạc 0.5× có đủ dùng với Người Chìm thường không.
+
+## Vòng ý tưởng 17 — đã làm xong ngày 30/11/2026 (mỗi ý một commit + push riêng, build + check pass)
+
+Vòng thứ hai của vòng lặp vô hạn user dặn ngày 30/11/2026: mỗi vòng 5 ý tưởng mới + 5 góp ý cải thiện, phạm vi toàn bộ game (logic + đồ họa), tự quyết không cần hỏi, mỗi step commit + push và tóm tắt, xong vòng này lặp vòng mới. Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `072fc8b`):
+
+1. Tổ yến trên đình (`ecad0c7`): yến về làm tổ dưới mái đình từ đêm 2 (vẽ trong `drawDinhSprite` qua cờ `nest`, cả đình cấp 0 lẫn cấp 1+); sáng sớm (trước 0.3) E ở bên trái đình hái tổ bán $100 nhưng mất 1 công đức (cần đang có ít nhất 1 công đức); để yên thì mỗi sáng yến tha quà về (1 sắt 40% / 1 dầu 30% / $15 20% / 1 bùa 10%).
+2. Chuồng bồ câu đưa thư (`f0a2ad8`): chuồng mới cạnh làng (sprite riêng trong `village_props.ts`), ban ngày E gửi thư $5 một lần/ngày qua xóm bên; sáng sau bồ câu về mang quà ngẫu nhiên (1 sắt 40% / 1 dầu 30% / $25 20% / 1 bùa 10%).
+3. Bụi đước chặt củi (`8e565c2`, sửa lỗi build `58647ed`): bụi đước mới ven rạch gần làng (sprite riêng trong `village_props.ts`), ban ngày E chặt củi 1 lần/ngày được 2 tre; 20% bị gai đước cào -5 máu.
+4. Dạy trẻ học chữ ở sân làng (`4992576`): chiều (0.3–0.45), trẻ con đang chơi ở sân làng, E dạy học 1 lần/ngày — +1 công đức, bớt 10 sợ.
+5. Giàn phơi cá khô (`73b5a4b`): giàn phơi mới cạnh làng (sprite riêng trong `village_props.ts`), ban ngày E bỏ 2 cá trong bếp lên phơi, sáng sau thu bán $30; đêm giông (điềm GIONG) thì cá ươn mất.
+
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Bản đồ hiện thêm lão ngư phủ + thầy lang (`5fb5c39`): minimap (nhỏ và lớn, phím M) thêm chấm lão ngư phủ ở bến (xanh nhạt) và thầy lang ghé làng (xanh lá), khỏi phải nhớ mò.
+- B. Nhật ký bình minh ghi thêm tiền kiếm được đêm qua (`cb671da`): chụp số tiền lúc chập tối (`cashAtDusk`), nhật ký thêm dòng "Đêm qua làng kiếm thêm $X từ tay nó" khi kiếm được tiền.
+- C. Prompt câu đêm hiện còn mấy đêm mồi đặc biệt (`1b43e73`): prompt câu đêm sông sâu / câu đêm thường và prompt lão ngư phủ đều hiện "(mồi còn X đêm)" theo `baitUntil - nightNumber`.
+- D. Người Chìm ướt có vệt ướt lấp lánh (`2b28ff8`): lúc `wetTimer` còn, vẽ thêm 3 vệt xanh nhạt nhấp nháy trên người (cạnh khối vệt dầu đã có trong `zombie.ts`), không vẽ khi đang dính dầu.
+- E. Gõ mõ đình và chuông miếu hiện vòng sóng lan ra (`bcf141d`): chuông miếu thêm `spawnSplash(x, y, 900)` đúng tầm dụ Người Chìm, mõ đình thêm vòng 700 — vòng sóng có sẵn trong `particles.ts` (vòng pixel dẹt, nở dần rồi mờ).
+
+Lưu ý: lúc làm ý 3 từng build lỗi do biến `mg` trùng tên với vườn thuốc nam trong `tryDeltaInteract` (đã sửa ngay bằng `58647ed`, đổi thành `mv`; lần đó lệnh xâu bằng `;` nên đã commit + push khi build lỗi, từ đó xâu lệnh bằng `&&` để build lỗi thì dừng hẳn). Lúc làm cải thiện A, dịch vụ khởi động lại giữa chừng làm mất `/tmp/r17` và `/root/.ssh/config` (bệnh cũ, VM thay mới) — đã khôi phục config từ `/home/hatch/.ssh/config` + `ssh-keyscan` github.com rồi push lại được, không mất commit nào.
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem tổ yến có hiện dưới mái đình không, chuồng bồ câu/bụi đước/giàn phơi có đặt đúng chỗ khô gần làng không, bồ câu và yến có mang quà về sáng sau không, cá phơi đêm giông có ươn thật không, chấm lão ngư phủ/thầy lang có hiện trên bản đồ không, và vòng sóng mõ/chuông có lan ra đúng tầm không.
 
 ## Buoc x2 (pass do hoa, chen giua huong C va D) — da xong ngay 29/11/2026
 
