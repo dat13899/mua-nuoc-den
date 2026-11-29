@@ -1135,7 +1135,7 @@ export class Game {
     if (crossed(0.95)) this.maXo = [];
     if (crossed(0.7) && this.nightNumber >= 3 && Math.random() < 0.6) this.spawnBlackBoat();
     if (crossed(0.88)) this.blackBoat = null;
-    if (crossed(0.6) && this.nightNumber >= 2 && Math.random() < 0.35) this.spawnGhostBoat();
+    if (crossed(0.6) && this.nightNumber >= 1 && Math.random() < (this.nightNumber >= 2 ? 0.5 : 0.25)) this.spawnGhostBoat();
     if (crossed(0.95)) this.ghostBoat = null;
     if (crossed(0.64)) {
       for (const t of this.village.traps) {
