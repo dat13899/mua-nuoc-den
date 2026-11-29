@@ -889,10 +889,10 @@ export function drawWhetstone(ctx: Ctx, x: number, y: number, sharp: boolean) {
 
 // ------------------------------------------------------------------ rain jar and myna cage
 
-export function drawRainJar(ctx: Ctx, x: number, y: number, fill: number, myna: boolean, time: number, fish = 0) {
+export function drawRainJar(ctx: Ctx, x: number, y: number, fill: number, myna: boolean, time: number, fish = 0, ro = 0) {
   footShadow(ctx, x, y, 30);
   const lv = Math.round(fill * 3);
-  const b = bake(`jar|${lv}|${fish > 0 ? 1 : 0}`, 18, 22, 9, 21, (p) => {
+  const b = bake(`jar|${lv}|${fish > 0 ? 1 : 0}|${ro > 0 ? 1 : 0}`, 18, 22, 9, 21, (p) => {
     // a big glazed brown lu with a dragon band and a wooden lid
     p.ball(9, 13, 8, 8, '#6a3a1e');
     p.ball(7, 10, 3, 4, '#8a5a32');
@@ -907,6 +907,12 @@ export function drawRainJar(ctx: Ctx, x: number, y: number, fill: number, myna: 
       p.line(6, 2, 9, 0, '#6a7a8a', 1);
       p.line(9, 0, 12, 2, '#6a7a8a', 1);
       p.px(9, 2, '#2a3a4a');
+    }
+    if (ro > 0) {
+      // small grey-blue ro tails breaking the surface beside it
+      p.line(12, 2, 14, 0, '#8aa0b0', 1);
+      p.line(14, 0, 16, 2, '#8aa0b0', 1);
+      p.px(14, 2, '#3a4a5a');
     }
     // a coconut-shell dipper on a stick, resting across the mouth
     p.line(10, 2, 17, 0, '#8a6a34');

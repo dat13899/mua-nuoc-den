@@ -370,6 +370,11 @@ export class Game {
   private locInJar = 0;
   private locJarDay = -1;
   private locFedDay = -1;
+  /** Vong 13 — nuoi ca ro trong lu nuoc mua: tha 3 ca ro $10, lon sau 2 dem — nuong an +25 bung hoac ban $25; mua lon ca nhay ra ngoai, phai bat lai */
+  private roInJar = 0;
+  private roJarDay = -1;
+  private roLoose: { x: number; y: number; t: number }[] = [];
+  private roEscapeT = 0;
   /** Vong 9 — cau doi Tet dan cua: mua $15 o cho noi, dan truoc cua nha, dem do Nguoi Chim ne cua nhu den long ma ma khong ton dau */
   private couplets = 0;
   private coupletDoors: number[] = [];
@@ -2427,6 +2432,23 @@ export class Game {
       this.particles.spawnFloatingText('Trâu kéo xe chở lúa về kho: +4 lon gạo (chuyến ' + this.cartTripCount + '/2 hôm nay)', rc.x, rc.y - 60, '#e8d07a', 12);
       return true;
     }
+    // Vong 13 — nuoi ca ro trong lu: E bat ca ro nhay ra ngoai, tha lai vo lu
+    for (let i = this.roLoose.length - 1; i >= 0; i--) {
+      const rf = this.roLoose[i];
+      if (Math.hypot(rf.x - this.player.x, rf.y - this.player.y) < 40) {
+        this.roLoose.splice(i, 1);
+        if (this.roInJar < 3) {
+          this.roInJar++;
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Bắt được cá rô nhảy ra ngoài, thả lại vô lu nuôi (đang nuôi ' + this.roInJar + '/3)', rf.x, rf.y - 30, '#a0d8ff', 11);
+        } else {
+          this.player.cash += 25;
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Lu đã đủ 3 cá rô rồi, con này bán luôn $25', rf.x, rf.y - 30, '#e8d07a', 11);
+        }
+        return true;
+      }
+    }
     const rj = this.rainJar;
     if (rj && Math.hypot(rj.x - this.player.x, rj.y - this.player.y) < 40) {
       if (this.locInJar > 0 && this.nightNumber - this.locJarDay < 3 && this.locFedDay !== this.nightNumber && this.pantry.RAU >= 1) {
@@ -2443,6 +2465,29 @@ export class Game {
         this.player.cash += 25 * n;
         this.sound.playPickup();
         this.particles.spawnFloatingText('Cá lóc trong lu lớn rồi, bán được $' + 25 * n + ' (' + n + ' con)', rj.x, rj.y - 50, '#e8d07a', 12);
+        return true;
+      }
+      // Vong 13 — nuoi ca ro trong lu: ca lon sau 2 dem thi bat len — doi thi nuong an +25 bung, khong thi ban $25
+      if (this.roInJar > 0 && this.nightNumber - this.roJarDay >= 2) {
+        this.roInJar--;
+        if (this.roInJar === 0) this.roJarDay = -1;
+        this.sound.playPickup();
+        if (this.hunger < 50) {
+          this.eat(25);
+          this.particles.spawnFloatingText('Cá rô trong lu lớn rồi, nướng ăn tại chỗ: +25 bụng', rj.x, rj.y - 50, '#ffb04a', 12);
+        } else {
+          this.player.cash += 25;
+          this.particles.spawnFloatingText('Cá rô trong lu lớn rồi, bán được $25', rj.x, rj.y - 50, '#e8d07a', 12);
+        }
+        return true;
+      }
+      // Vong 13 — nuoi ca ro trong lu: lu day nuoc ma khong can muc nuoc thi E tha 3 ca ro $10 vo lu nuoi
+      if (this.roInJar === 0 && rj.fill >= 0.25 && this.heat <= 0 && this.player.health >= this.player.maxHealth && this.player.cash >= 10) {
+        this.player.cash -= 10;
+        this.roInJar = 3;
+        this.roJarDay = this.nightNumber;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Thả 3 cá rô vô lu nước mưa nuôi — 2 đêm sau lớn, nướng ăn +25 bụng hoặc bán $25/con', rj.x, rj.y - 50, '#a0d8ff', 12);
         return true;
       }
       if (rj.fill < 0.25) this.particles.spawnFloatingText('Lu cạn, đợi trời mưa xuống', rj.x, rj.y - 50, '#c8d8e8', 11);
@@ -3629,6 +3674,10 @@ export class Game {
     this.locInJar = 0;
     this.locJarDay = -1;
     this.locFedDay = -1;
+    this.roInJar = 0;
+    this.roJarDay = -1;
+    this.roLoose = [];
+    this.roEscapeT = 0;
     this.couplets = 0;
     this.coupletDoors = [];
     this.charmKillCount = 0;
@@ -11194,6 +11243,15 @@ ${this.runSummary()}`,
         }
         if (n) this.particles.spawnFloatingText('Mưa lớn, cá lóc nhảy lên bờ! E nhặt: yếu thì nướng ăn, không thì bán $10', this.player.x, this.player.y - 70, '#c8e0f0', 12);
       }
+      // Vong 13 — nuoi ca ro trong lu: mua lon ca ro trong lu nhay ra ngoai, phai bat lai tha vo lu
+      this.roEscapeT = Math.max(0, this.roEscapeT - dt);
+      if (this.roInJar > 0 && this.weather.intensity > 0.7 && this.roEscapeT <= 0 && !this.dayCycle.isNight && this.rainJar) {
+        this.roEscapeT = 40;
+        this.roInJar--;
+        const a = Math.random() * Math.PI * 2;
+        this.roLoose.push({ x: this.rainJar.x + Math.cos(a) * 70, y: this.rainJar.y + Math.sin(a) * 50, t: 45 });
+        this.particles.spawnFloatingText('Mưa lớn, cá rô trong lu nhảy ra ngoài! Chạy lại bắt thả vô lu kẻo mất', this.player.x, this.player.y - 70, '#c8e0f0', 12);
+      }
       if (this.fishRain && this.weather.intensity < 0.3) {
         // mưa cá: the waterspout drops what it sucked out of the river all over the land
         this.fishRain = false;
@@ -11442,6 +11500,15 @@ ${this.runSummary()}`,
         this.pantry.CA++;
         this.sound.playPickup();
         this.particles.spawnFloatingText(f.land ? 'Lượm con cá còn giãy đành đạch: +1 cá' : 'Vớt con cá bị sét đánh ngửa bụng: +1 cá', f.x, f.y - 30, '#c8e0f0', 10);
+      }
+    }
+    // Vong 13 — nuoi ca ro trong lu: ca ro nhay ra ngoai ma khong bat lai trong 45 s thi quat chet mat
+    for (let i = this.roLoose.length - 1; i >= 0; i--) {
+      const rf = this.roLoose[i];
+      rf.t -= dt;
+      if (rf.t <= 0) {
+        this.roLoose.splice(i, 1);
+        this.particles.spawnFloatingText('Cá rô nhảy ra ngoài quẫy một hồi rồi chết mất...', rf.x, rf.y - 30, '#c8b8a0', 10);
       }
     }
     const dph = this.dolphin;
@@ -13565,9 +13632,13 @@ ${this.runSummary()}`,
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         const done = this.cartTripDay === this.nightNumber ? this.cartTripCount : 0;
         this.promptScreen = { label: !this.paddies.some((pd) => pd.harvested) ? 'XE CHỞ LÚA (chưa gặt ô nào hôm nay)' : done >= 2 ? 'TRÂU KÉO XE MỆT — CHO ĂN 1 RAU' : 'THUÊ TRÂU KÉO XE CHỞ LÚA (chở 4 lon gạo về kho · đã chở ' + done + '/2 hôm nay)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.roLoose.some((f) => Math.hypot(f.x - this.player.x, f.y - this.player.y) < 40)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'BẮT CÁ RÔ NHẢY RA NGOÀI (thả lại vô lu)', x: s.x, y: s.y };
       } else if (!promptPoi && this.rainJar && Math.hypot(this.rainJar.x - this.player.x, this.rainJar.y - this.player.y) < 40) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: this.locInJar > 0 && this.nightNumber - this.locJarDay >= 3 ? 'BÁN CÁ LÓC TRONG LU ($25/con, có ' + this.locInJar + ' con)' : this.locInJar > 0 ? 'LU CÓ CÁ LÓC ĐANG LỚN (' + this.locInJar + ' con, còn ' + (3 - (this.nightNumber - this.locJarDay)) + ' ngày)' + (this.locFedDay !== this.nightNumber && this.pantry.RAU >= 1 ? ' · CHO ĂN 1 RAU' : '') : this.rainJar.fill >= 0.25 ? 'MÚC NƯỚC MƯA' : 'LU CẠN', x: s.x, y: s.y };
+        const jarLabel = this.locInJar > 0 && this.nightNumber - this.locJarDay >= 3 ? 'BÁN CÁ LÓC TRONG LU ($25/con, có ' + this.locInJar + ' con)' : this.locInJar > 0 ? 'LU CÓ CÁ LÓC ĐANG LỚN (' + this.locInJar + ' con, còn ' + (3 - (this.nightNumber - this.locJarDay)) + ' ngày)' + (this.locFedDay !== this.nightNumber && this.pantry.RAU >= 1 ? ' · CHO ĂN 1 RAU' : '') : this.roInJar > 0 && this.nightNumber - this.roJarDay >= 2 ? 'BẮT CÁ RÔ TRONG LU (lớn rồi — đói thì nướng ăn +25 bụng, không thì bán $25)' : this.roInJar > 0 ? 'LU CÓ CÁ RÔ ĐANG LỚN (' + this.roInJar + ' con, còn ' + (2 - (this.nightNumber - this.roJarDay)) + ' ngày)' : this.rainJar.fill >= 0.25 && this.heat <= 0 && this.player.health >= this.player.maxHealth ? 'THẢ CÁ RÔ VÔ LU NUÔI ($10, 3 con, 2 đêm sau lớn)' : this.rainJar.fill >= 0.25 ? 'MÚC NƯỚC MƯA' : 'LU CẠN';
+        this.promptScreen = { label: jarLabel, x: s.x, y: s.y };
       } else if (!promptPoi && this.turtleNest && Math.hypot(this.turtleNest.x - this.player.x, this.turtleNest.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'BỚI TRỨNG RÙA', x: s.x, y: s.y };
@@ -14521,6 +14592,13 @@ ${this.runSummary()}`,
       }
       this.camera.restoreTransform(ctx);
     }
+    if (this.roLoose.length) {
+      this.camera.applyTransform(ctx);
+      for (const f of this.roLoose) {
+        if (this.camera.isVisible(f.x, f.y, 20)) CS.drawStunFish(ctx, f.x, f.y + Math.sin(this.runClock * 3 + f.x) * 2, Math.floor(this.runClock * 6 + f.x), true);
+      }
+      this.camera.restoreTransform(ctx);
+    }
     if (this.dolphin && this.camera.isVisible(this.dolphin.x, this.dolphin.y, 80)) {
       const dph = this.dolphin;
       // surfaces every 3.5 s in a slow arc
@@ -14534,7 +14612,7 @@ ${this.runSummary()}`,
     }
     if (this.rainJar && this.camera.isVisible(this.rainJar.x, this.rainJar.y, 60)) {
       this.camera.applyTransform(ctx);
-      VP.drawRainJar(ctx, this.rainJar.x, this.rainJar.y, this.rainJar.fill, this.kit.has('SAO'), this.runClock, this.locInJar);
+      VP.drawRainJar(ctx, this.rainJar.x, this.rainJar.y, this.rainJar.fill, this.kit.has('SAO'), this.runClock, this.locInJar, this.roInJar);
       this.camera.restoreTransform(ctx);
     }
     if (this.turtleNest && this.camera.isVisible(this.turtleNest.x, this.turtleNest.y, 80)) {
