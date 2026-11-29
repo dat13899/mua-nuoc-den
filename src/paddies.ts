@@ -15,6 +15,8 @@ export interface Paddy {
   pecked?: boolean;
   /** Day the player last groped the mud for snakehead here */
   fishDay?: number;
+  /** Vong 20 — ngay cay dam lua chet gan nhat (1 lan/ngay/o) */
+  replantDay?: number;
   seed: number;
 }
 

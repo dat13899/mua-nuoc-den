@@ -2588,6 +2588,18 @@ export class Game {
         return true;
       }
     }
+    // Vong 20 — cay dam lua chet: o ruong da gat, ton 1 rau cay lai thi gat them duoc 1 lan trong ngay
+    if (!this.dayCycle.isNight) {
+      const pd = paddyAt(this.paddies, this.player.x, this.player.y);
+      if (pd && pd.harvested && !pd.burnt && pd.replantDay !== this.nightNumber && this.pantry.RAU >= 1) {
+        this.pantry.RAU--;
+        pd.harvested = false;
+        pd.replantDay = this.nightNumber;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Cấy dặm lúa chét xong — ô ruộng mọc lại, gặt thêm được một lần hôm nay', this.player.x, this.player.y - 60, '#a8d8a0', 11);
+        return true;
+      }
+    }
     // Vong 13 — dot dong hun chuot sau mua gat: dung tren o ruong da gat, dot ra ton 1 dau, 5 chuot chay ra
     if (!this.dayCycle.isNight) {
       const pd = paddyAt(this.paddies, this.player.x, this.player.y);
@@ -14674,6 +14686,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!this.dayCycle.isNight && this.terrain.delta && this.castNetDay !== this.nightNumber && this.terrain.delta.depthAt(this.player.x, this.player.y) > 0.02 && this.terrain.delta.depthAt(this.player.x, this.player.y) <= 0.12) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'QUĂNG CHÀI BẮT CÁ (1 lần/ngày)', x: s.x, y: s.y };
+      } else if (promptPaddy && promptPaddy.harvested && !promptPaddy.burnt && promptPaddy.replantDay !== this.nightNumber && this.pantry.RAU >= 1) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'CẤY DẶM LÚA CHÉT (1 rau — gặt lại được hôm nay)', x: s.x, y: s.y };
       } else if (promptPaddy && promptPaddy.harvested && !promptPaddy.burnt) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐỐT ĐỒNG HUN CHUỘT (1 dầu, 5 chuột — bán $5/con, nướng ăn +20 bụng)', x: s.x, y: s.y };
