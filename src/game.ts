@@ -412,6 +412,8 @@ export class Game {
   private riverNet: { x: number; y: number; nights: number } | null = null;
   /** Vong 10 — dat do bat ca qua dem: dat chieu o me nuoc ton 1 tre, sang thu ca vo bep, co hom dinh luon to ban $15 */
   private fishTrap: { x: number; y: number } | null = null;
+  /** Vong 14 — bay ca thoi loi tren bai bun luc nuoc rong: dat bay tre luc trua, chieu thu 2-3 con — doi thi nuong an +20 bung, khong thi ban $8/con; de qua dem thi bay troi mat */
+  private mudTraps: { x: number; y: number }[] = [];
   /** Rơm stacks left on cut paddies: cover to hide in at night, and they burn */
   private haystacks: { x: number; y: number }[] = [];
   /** A hammock strung between two posts in the village: a noon nap skips ahead and restores you */
@@ -1657,6 +1659,15 @@ export class Game {
         this.particles.spawnFloatingText('Mảnh sao chưa nhặt tan theo nắng sớm', this.player.x, this.player.y - 70, '#c8b890', 11);
         this.starShards = [];
       }
+      if (this.starShards.length) {
+        this.particles.spawnFloatingText('Mảnh sao chưa nhặt tan theo nắng sớm', this.player.x, this.player.y - 70, '#c8b890', 11);
+        this.starShards = [];
+      }
+      // Vong 14 — bay ca thoi loi: bay de qua dem, ca nhay mat het, bay troi theo nuoc
+      if (this.mudTraps.length) {
+        this.particles.spawnFloatingText('Bẫy thòi lòi để qua đêm, cá nhảy mất hết, bẫy trôi theo nước...', this.player.x, this.player.y - 70, '#c8b890', 11);
+        this.mudTraps = [];
+      }
       // Vong 6 — trau de nghe: nuoi trau du 3 dem thi de nghe con, nghe lon sau 2 dem nua
       if (this.hasBuffalo) {
         this.buffaloDays++;
@@ -2897,6 +2908,41 @@ export class Game {
       this.particles.spawnFloatingText('Cái đó đang ngâm đây, sáng mai ra thu cá', this.fishTrap.x, this.fishTrap.y - 40, '#a8d8f0', 11);
       return true;
     }
+    if (this.fishTrap && Math.hypot(this.fishTrap.x - this.player.x, this.fishTrap.y - this.player.y) < 70) {
+      this.particles.spawnFloatingText('Cái đó đang ngâm đây, sáng mai ra thu cá', this.fishTrap.x, this.fishTrap.y - 40, '#a8d8f0', 11);
+      return true;
+    }
+    // Vong 14 — bay ca thoi loi: chieu ra thu bay, ca thoi loi nhay vao bay ca buoi trua
+    const mt = this.mudTraps.find((t) => Math.hypot(t.x - this.player.x, t.y - this.player.y) < 60);
+    if (mt && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.35) {
+      this.mudTraps.splice(this.mudTraps.indexOf(mt), 1);
+      const n = 2 + Math.floor(Math.random() * 2);
+      this.sound.playPickup();
+      if (this.hunger < 50) {
+        this.eat(20);
+        this.player.cash += (n - 1) * 8;
+        this.particles.spawnFloatingText('Thu bẫy được ' + n + ' cá thòi lòi: nướng ăn 1 con tại chỗ +20 bụng, còn lại bán $' + ((n - 1) * 8), mt.x, mt.y - 50, '#ffb04a', 12);
+      } else {
+        this.player.cash += n * 8;
+        this.particles.spawnFloatingText('Thu bẫy được ' + n + ' cá thòi lòi, bán được $' + (n * 8), mt.x, mt.y - 50, '#e8d07a', 12);
+      }
+      return true;
+    }
+    if (mt && !this.dayCycle.isNight) {
+      this.particles.spawnFloatingText('Bẫy thòi lòi đang đặt đây, chiều ra thu — cá thòi lòi trưa hay nhảy vô bẫy', mt.x, mt.y - 40, '#a8d8f0', 11);
+      return true;
+    }
+    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.15 && this.dayCycle.time01 < 0.35 && this.mudTraps.length < 3 && this.onMudFlat()) {
+      if (this.village.res.TRE < 1) {
+        this.particles.spawnFloatingText('Đặt bẫy thòi lòi cần 1 tre', this.player.x, this.player.y - 60, '#f87171', 11);
+      } else {
+        this.village.res.TRE--;
+        this.mudTraps.push({ x: Math.round(this.player.x / 2) * 2, y: Math.round(this.player.y / 2) * 2 });
+        this.sound.playClickSplash();
+        this.particles.spawnFloatingText('Đặt bẫy tre xuống bãi bùn — chiều ra thu cá thòi lòi (đã đặt ' + this.mudTraps.length + '/3)', this.player.x, this.player.y - 60, '#a8d8f0', 12);
+      }
+      return true;
+    }
     if (!this.riverNet && !this.dayCycle.isNight) {
       const spot = this.castSpot();
       if (spot && this.dayCycle.time01 >= 0.35 && this.dayCycle.time01 < 0.52) {
@@ -3504,6 +3550,9 @@ export class Game {
     this.liftNets = [];
     this.riverNet = null;
     this.fishTrap = null;
+    this.riverNet = null;
+    this.fishTrap = null;
+    this.mudTraps = [];
     this.salvage = [];
     this.cafe = null;
     this.coffeeT = 0;
@@ -5793,6 +5842,19 @@ ${this.runSummary()}`,
   }
 
   /** Water just ahead of the player on the bank, where a line can be cast (day only) */
+  /** Vong 14 — bay ca thoi loi: dang dung tren bai bun lo ra luc nuoc rong, gan mep nuoc rut */
+  private onMudFlat(): boolean {
+    const d = this.terrain.delta;
+    if (!d) return false;
+    const p = this.player;
+    if (d.depthAt(p.x, p.y) > 0.01) return false;
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      if (d.depthAt(p.x + Math.cos(a) * 180, p.y + Math.sin(a) * 180) > 0.04) return true;
+    }
+    return false;
+  }
+
   private castSpot(): { x: number; y: number } | null {
     const d = this.terrain.delta;
     if (!d || this.player.inSkiff) return null;
@@ -7467,6 +7529,8 @@ ${this.runSummary()}`,
     this.renderMonkeyBridges(ctx);
     if (this.riverNet && this.camera.isVisible(this.riverNet.x, this.riverNet.y, 80)) TR.drawRiverNet(ctx, this.riverNet.x, this.riverNet.y);
     if (this.fishTrap && this.camera.isVisible(this.fishTrap.x, this.fishTrap.y, 80)) TR.drawFishTrap(ctx, this.fishTrap.x, this.fishTrap.y, true);
+    if (this.fishTrap && this.camera.isVisible(this.fishTrap.x, this.fishTrap.y, 80)) TR.drawFishTrap(ctx, this.fishTrap.x, this.fishTrap.y, true);
+    for (const t of this.mudTraps) if (this.camera.isVisible(t.x, t.y, 80)) TR.drawFishTrap(ctx, t.x, t.y, true);
     if (this.mirrorSpot && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && this.camera.isVisible(this.mirrorSpot.x, this.mirrorSpot.y, 80)) {
       const mx0 = Math.round(this.mirrorSpot.x / 2) * 2;
       const my0 = Math.round(this.mirrorSpot.y / 2) * 2;
@@ -13412,7 +13476,15 @@ ${this.runSummary()}`,
         this.promptScreen = { label: 'ĐẶT ĐÓ BẮT CÁ (1 tre, sáng thu cá)', x: s.x, y: s.y };
       } else if (this.fishTrap && Math.hypot(this.fishTrap.x - this.player.x, this.fishTrap.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'CÁI ĐÓ ĐANG ĐẶT (sáng ra thu cá)', x: s.x, y: s.y };      } else if (this.fishTrap && Math.hypot(this.fishTrap.x - this.player.x, this.fishTrap.y - this.player.y) < 70) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'CÁI ĐÓ ĐANG ĐẶT (sáng ra thu cá)', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.35 && this.mudTraps.some((t) => Math.hypot(t.x - this.player.x, t.y - this.player.y) < 60)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'THU BẪY THÒI LÒI (2–3 con — đói thì nướng ăn +20 bụng, không thì bán $8/con)', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.15 && this.dayCycle.time01 < 0.35 && this.mudTraps.length < 3 && this.onMudFlat()) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'ĐẶT BẪY THÒI LÒI (1 tre, chiều thu 2–3 con · đã đặt ' + this.mudTraps.length + '/3)', x: s.x, y: s.y };
       } else if (promptNet) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'GIĂNG LƯỚI QUA ĐÊM (1 tre, sáng thu cá)', x: s.x, y: s.y };
