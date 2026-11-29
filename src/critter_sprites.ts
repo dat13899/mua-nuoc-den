@@ -25,6 +25,9 @@ export function drawHen(ctx: Ctx, x: number, y: number, face: number, brown: boo
     p.ball(3, 3, 3, 2, body);
     p.ellipse(2, 3, 2, 1, dark);
     p.rect(2, 2, 2, 1, sh(dark, 1.25));
+    p.px(2, 4, dark); // dom long
+    p.px(4, 4, dark);
+    p.px(1, 2, sh(dark, 1.4));
     p.rect(0, 1, 1, 2, brown ? '#2a3a2a' : '#c8c0b0');
     // head (down to the ground when pecking), red comb and wattle, beak and eye
     if (peck) {
@@ -108,10 +111,19 @@ export function drawCrab(ctx: Ctx, x: number, y: number, t: number) {
       p.px(1 + leg, 3 + k, '#6a2a1e');
       p.px(10 - leg, 3 + k, '#6a2a1e');
     }
+    p.px(1 + leg, 6, '#3a1408'); // ngon chan
+    p.px(10 - leg, 6, '#3a1408');
     p.box(3, 2, 6, 4, '#8a3a2a');
     p.rect(3, 2, 6, 1, '#b85a3a');
+    p.px(4, 3, '#5a1e12'); // van vo
+    p.px(7, 4, '#5a1e12');
+    p.px(5, 5, '#b85a3a');
+    p.px(6, 3, '#c86a44');
     p.rect(2, 0, 2, 2, '#c84a2e');
     p.rect(8, 1, 2, 2, '#a83a26');
+    p.px(2, 1, '#2a1408'); // khia cua cang lon
+    p.px(9, 2, '#2a1408'); // khia cua cang nho
+    p.px(3, 0, '#e86a4a');
     p.fx(4, 1, 1, 1, '#f0e0a0');
     p.fx(7, 1, 1, 1, '#f0e0a0');
   });
@@ -125,7 +137,11 @@ export function drawEel(ctx: Ctx, x: number, y: number, t: number) {
       const yy = 2 + Math.round(Math.sin(k * 0.7 + f * 1.57) * 1.2);
       p.rect(1 + k, yy, 1, 2, k > 13 ? '#5a4a22' : '#3a3420');
       if (k % 2 === 0) p.px(1 + k, yy, '#6a5a32');
+      if (k > 1 && k < 13 && k % 2 === 0) p.px(1 + k, yy - 1, '#7a6a3a'); // vay lung
+      if (k < 13 && k % 3 === 0) p.px(1 + k, yy + 2, '#8a7a4a'); // bung sang
     }
+    p.rect(15, 2 + Math.round(Math.sin(14 * 0.7 + f * 1.57) * 1.2) - 1, 2, 3, '#4a3a20'); // dau to hon than
+    p.px(14, 2 + Math.round(Math.sin(14 * 0.7 + f * 1.57) * 1.2), '#1a1408'); // mang
     p.fx(15, 2 + Math.round(Math.sin(14 * 0.7 + f * 1.57) * 1.2), 1, 1, '#e8d080');
   });
   blit(ctx, b, x, y);
@@ -158,7 +174,13 @@ export function drawSnail(ctx: Ctx, x: number, y: number, face: number) {
     p.px(3, 2, '#5a3a14');
     p.px(2, 1, '#5a3a14');
     p.px(4, 3, '#5a3a14');
+    p.px(1, 3, '#5a3a14'); // vong xoan vo
+    p.px(4, 4, '#5a3a14');
     p.px(2, 1, '#e8c060');
+    p.rect(5, 0, 1, 2, '#9a8060'); // rau mat
+    p.rect(6, 1, 1, 1, '#9a8060');
+    p.fx(5, 0, 1, 1, '#1a1008');
+    p.fx(6, 1, 1, 1, '#1a1008');
   });
   blit(ctx, b, x, y, face < 0);
 }
@@ -366,6 +388,10 @@ export function drawClam(ctx: Ctx, x: number, y: number, bubble: number) {
   const b = bake(`clam|${bubble}`, 4, 5, 2, 4, (p) => {
     p.ellipse(2, 3, 2, 1.2, '#2a1e14');
     p.rect(1, 2, 2, 1, '#4a3a28');
+    p.px(1, 2, '#6a5238'); // van vo
+    p.px(3, 2, '#6a5238');
+    p.px(2, 4, '#5a4630');
+    p.px(2, 1, '#8a7a5a'); // voi hut nuoc
     p.px(1 + bubble, 1 - bubble, '#c8d0d0');
     if (bubble > 0) p.px(2, 0, '#c8d0d0');
   });
