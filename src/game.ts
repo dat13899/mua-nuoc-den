@@ -539,6 +539,8 @@ export class Game {
   /** Vong 5 — bong trang: Nguoi Chim khong lo dem trang mau, khong giet duoc, chi du ra khoi lang bang mo dinh */
   private moonShadow: Zombie | null = null;
   private moonShadowLured = false;
+  /** Vong 5 — vu mua boi thu: dem ram qua thi hom sau gat gap 3 */
+  private bountiful = false;
   /** Gian bếp: what you have brought home to cook */
   private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
   /** Rau muống patches in the shallows: pick a bunch once a day each */
@@ -2335,6 +2337,7 @@ export class Game {
     this.ghostLanternDoors = [];
     this.moonShadow = null;
     this.moonShadowLured = false;
+    this.bountiful = false;
     this.promptCycle = 0;
     this.promptNearbyCount = 0;
     this.marks = [];
@@ -4913,11 +4916,12 @@ ${this.runSummary()}`,
       pd.pecked = false;
       const plow = pd.plowed ? 2 : 1;
       pd.plowed = false;
-      p.cash += (ripe ? 30 : 10) * plow;
-      this.pantry.GAO += (ripe ? 6 : 2) * plow;
+      const moon = this.bountiful ? 3 : 1;
+      p.cash += (ripe ? 30 : 10) * plow * moon;
+      this.pantry.GAO += (ripe ? 6 : 2) * plow * moon;
       if (plow > 1) this.particles.spawnFloatingText('Ruộng có trâu cày, được gấp đôi!', p.x, p.y - 70, '#ffe0a0', 11);
       this.sound.playPickup();
-      this.particles.spawnFloatingText(ripe ? 'Lúa chín vàng, gặt được mùa: +$30, 6 lon gạo' : 'Gặt một ô lúa: +$10, 2 lon gạo đem về bếp', p.x, p.y - 50, '#e8d07a', 12);
+      this.particles.spawnFloatingText(this.bountiful ? 'Vụ mùa bội thu đêm rằm: gặt gấp 3! +$' + (ripe ? 30 : 10) * plow * 3 + ', ' + (ripe ? 6 : 2) * plow * 3 + ' lon gạo' : ripe ? 'Lúa chín vàng, gặt được mùa: +$30, 6 lon gạo' : 'Gặt một ô lúa: +$10, 2 lon gạo đem về bếp', p.x, p.y - 50, '#e8d07a', 12);
       this.bumpRequest('HARVEST');
       if (this.haystacks.length < 12) this.haystacks.push({ x: p.x + 30, y: p.y });
       return true;
@@ -10371,6 +10375,7 @@ ${this.runSummary()}`,
     this.nightEvent = this.foreEvent ?? pick[Math.floor(Math.random() * pick.length)];
     this.foreEvent = null;
     this.lastNightEvent = this.nightEvent;
+    this.bountiful = this.nightEvent === 'TRANG_RAM';
     switch (this.nightEvent) {
       case 'TRIEU_CUONG':
         delta.floodBoost += 0.08;
@@ -10387,7 +10392,7 @@ ${this.runSummary()}`,
       case 'SUONG':
         return ' 🌫 Sương mù: trắng xóa bờ sông, chỉ nghe tiếng bì bõm.';
       case 'TRANG_RAM':
-        return ' 🌕 Trăng rằm: sáng vằng vặc, lòng nhẹ hẳn, mà núp bụi cũng không qua mắt tụi nó.';
+        return ' 🌕 Trăng rằm: sáng vằng vặc, lòng nhẹ hẳn, mà núp bụi cũng không qua mắt tụi nó. Lúa chín dưới trăng — mai gặt gấp 3!';
       case 'KHONG_TRANG':
         return ' 🌑 Đêm không trăng: tối đen như mực, xa ánh đèn là không thấy gì hết.';
     }
@@ -11823,7 +11828,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: this.pen.gateOpen ? 'ĐÓNG CỔNG CHUỒNG' : 'MỞ CỔNG CHUỒNG', x: s.x, y: s.y };
       } else if (promptPaddy && !promptPaddy.burnt && !promptPaddy.harvested) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'GẶT LÚA', x: s.x, y: s.y };
+        this.promptScreen = { label: this.bountiful ? 'GẶT LÚA (BỘI THU ×3)' : 'GẶT LÚA', x: s.x, y: s.y };
       } else if (promptPaddy && promptPaddy.harvested && promptPaddy.fishDay !== this.nightNumber) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'MÒ CÁ LÓC', x: s.x, y: s.y };
