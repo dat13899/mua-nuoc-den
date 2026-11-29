@@ -341,6 +341,9 @@ export class Game {
   /** Vong 11 — trong sen lay guong sen: ao sen canh lang, gieo 1 rau, qua 2 dem hai 2 guong sen — ban $15/gương hoặc nấu chè sen +30 máu */
   private lotusPond: { x: number; y: number; plantedDay: number } | null = null;
   private lotusPods = 0;
+  /** Vong 12 — nuoi ca chep trong ao sen: tha 2 ca chep $20 luc sen dang moc, ca lon sau 3 dem — ban $60 hoac tha phong sinh +2 cong duc */
+  private carpDay = -1;
+  private carpCount = 0;
   private herbs = 0;
   /** Vong 8 — tre con tha dieu giay bao gio: chieu ra xem dieu doan gio, bao bao sap ve hay troi yen */
   private kiteSpot: { x: number; y: number } | null = null;
@@ -2097,11 +2100,28 @@ export class Game {
         }
       }
     }
+    // Vong 12 — nuoi ca chep trong ao sen: ca lon roi, dung o me nuoc gan ao ma tha phong sinh +2 cong duc
+    const lp0 = this.lotusPond;
+    if (lp0 && !this.dayCycle.isNight && this.carpCount > 0 && this.nightNumber > this.carpDay + 2 && this.terrain.delta && this.terrain.delta.depthAt(this.player.x, this.player.y) > 0.02 && Math.hypot(lp0.x - this.player.x, lp0.y - this.player.y) < 300) {
+      this.carpCount = 0;
+      this.carpDay = -1;
+      this.deeds += 2;
+      this.sound.playAchievement();
+      this.particles.spawnFloatingText('Thả 2 cá chép về sông phóng sinh (+2 công đức) — cá quẫy đuôi lặn mất, lòng nhẹ hẳn', this.player.x, this.player.y - 70, '#ffd27a', 12);
+      return true;
+    }
     // Vong 11 — trong sen lay guong sen: gieo 1 rau, qua 2 dem hai 2 guong; guong ban $15, nau che sen o bep lua +30 mau
     const lp = this.lotusPond;
     if (lp && !this.dayCycle.isNight && Math.hypot(lp.x - this.player.x, lp.y - this.player.y) < 60) {
       const ready = lp.plantedDay >= 0 && this.nightNumber > lp.plantedDay + 1;
-      if (ready) {
+      const carpGrown = this.carpCount > 0 && this.nightNumber > this.carpDay + 2;
+      if (carpGrown) {
+        this.carpCount = 0;
+        this.carpDay = -1;
+        this.player.cash += 60;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Bán 2 cá chép lớn $60 (cá chép ao sen béo múp, người ta mua cúng ông Táo)', lp.x, lp.y - 50, '#e8d07a', 11);
+      } else if (ready) {
         lp.plantedDay = -1;
         this.lotusPods += 2;
         this.sound.playPickup();
@@ -2119,8 +2139,17 @@ export class Game {
           this.sound.playMinePlace();
           this.particles.spawnFloatingText('Gieo hạt sen xuống ao · qua 2 đêm mới hái được gương', lp.x, lp.y - 50, '#e88aa8', 11);
         }
+      } else if (lp.plantedDay >= 0 && this.carpCount === 0) {
+        if (this.player.cash < 20) this.particles.spawnFloatingText('Thả cá chép cần $20', lp.x, lp.y - 50, '#f87171', 11);
+        else {
+          this.player.cash -= 20;
+          this.carpCount = 2;
+          this.carpDay = this.nightNumber;
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Thả 2 cá chép xuống ao sen ($20) · 3 đêm nữa cá lớn — bán $60 hoặc thả phóng sinh lấy công đức', lp.x, lp.y - 50, '#f0a040', 11);
+        }
       } else {
-        this.particles.spawnFloatingText('Sen mới gieo, 2 đêm nữa mới hái được gương', lp.x, lp.y - 50, '#c8b890', 11);
+        this.particles.spawnFloatingText(this.carpCount > 0 ? 'Cá chép trong ao sen đang lớn (' + (this.carpDay + 3 - this.nightNumber) + ' đêm nữa — lớn rồi bán $60 hoặc thả phóng sinh)' : 'Sen mới gieo, 2 đêm nữa mới hái được gương', lp.x, lp.y - 50, '#c8b890', 11);
       }
       return true;
     }
@@ -3265,6 +3294,8 @@ export class Game {
     this.herbs = 0;
     this.lotusPond = null;
     this.lotusPods = 0;
+    this.carpDay = -1;
+    this.carpCount = 0;
     this.kiteSpot = null;
     this.kiteReadDay = -1;
     this.hatWeave = null;
@@ -13325,10 +13356,14 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dayCycle.isNight && this.haystacks.some((h) => Math.hypot(h.x - this.player.x, h.y - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.village.res.DAU >= 1 ? 'ĐỐT RƠM HUN CHUỘT (1 dầu, chuột chạy ra bắt bán $5/con)' : 'ĐỐT RƠM HUN CHUỘT (cần 1 dầu)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.lotusPond && !this.dayCycle.isNight && this.carpCount > 0 && this.nightNumber > this.carpDay + 2 && this.terrain.delta && this.terrain.delta.depthAt(this.player.x, this.player.y) > 0.02 && Math.hypot(this.lotusPond.x - this.player.x, this.lotusPond.y - this.player.y) < 300) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'THẢ CÁ CHÉP PHÓNG SINH (+2 công đức)', x: s.x, y: s.y };
       } else if (!promptPoi && this.lotusPond && !this.dayCycle.isNight && Math.hypot(this.lotusPond.x - this.player.x, this.lotusPond.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.lotusPond.x, this.lotusPond.y - 70);
         const ready = this.lotusPond.plantedDay >= 0 && this.nightNumber > this.lotusPond.plantedDay + 1;
-        this.promptScreen = { label: ready ? 'HÁI GƯƠNG SEN (được 2 gương)' : this.lotusPond.plantedDay < 0 && this.lotusPods > 0 ? `BÁN GƯƠNG SEN $15 (còn ${this.lotusPods} gương, nấu chè sen ở bếp lửa)` : this.lotusPond.plantedDay < 0 ? 'GIEO HẠT SEN (1 rau làm giống)' : 'SEN ĐANG MỌC (2 đêm nữa hái)', x: s.x, y: s.y };
+        const carpGrown = this.carpCount > 0 && this.nightNumber > this.carpDay + 2;
+        this.promptScreen = { label: carpGrown ? 'BÁN CÁ CHÉP $60 (2 con lớn — hoặc ra sông thả phóng sinh lấy công đức)' : ready ? 'HÁI GƯƠNG SEN (được 2 gương)' : this.lotusPond.plantedDay < 0 && this.lotusPods > 0 ? `BÁN GƯƠNG SEN $15 (còn ${this.lotusPods} gương, nấu chè sen ở bếp lửa)` : this.lotusPond.plantedDay < 0 ? 'GIEO HẠT SEN (1 rau làm giống)' : this.carpCount === 0 ? 'THẢ 2 CÁ CHÉP $20 (nuôi trong ao sen, 3 đêm nữa lớn)' : 'CÁ CHÉP ĐANG LỚN (' + (this.carpDay + 3 - this.nightNumber) + ' đêm nữa)', x: s.x, y: s.y };
       } else if (!promptPoi && this.hatWeave && !this.dayCycle.isNight && Math.hypot(this.hatWeave.x - this.player.x, this.hatWeave.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.hatWeave.x, this.hatWeave.y - 70);
         this.promptScreen = { label: this.wearingHat ? 'ĐAN NÓN LÁ (1 tre, đang có ' + this.village.res.TRE + ' tre → bán $8)' : 'ĐAN NÓN LÁ (1 tre, đang có ' + this.village.res.TRE + ' tre, đội lên đỡ nắng trưa)', x: s.x, y: s.y };
@@ -14114,7 +14149,7 @@ ${this.runSummary()}`,
     }
     if (this.lotusPond && this.camera.isVisible(this.lotusPond.x, this.lotusPond.y, 80)) {
       this.camera.applyTransform(ctx);
-      VP.drawLotusPond(ctx, this.lotusPond.x, this.lotusPond.y, this.lotusPond.plantedDay >= 0 && this.nightNumber > this.lotusPond.plantedDay + 1, this.lotusPond.plantedDay >= 0, this.runClock);
+      VP.drawLotusPond(ctx, this.lotusPond.x, this.lotusPond.y, this.lotusPond.plantedDay >= 0 && this.nightNumber > this.lotusPond.plantedDay + 1, this.lotusPond.plantedDay >= 0, this.runClock, this.carpCount > 0 ? (this.nightNumber > this.carpDay + 2 ? 2 : 1) : 0);
       this.camera.restoreTransform(ctx);
     }
     if (this.buffaloRoof && this.camera.isVisible(this.buffaloRoof.x, this.buffaloRoof.y, 90)) {

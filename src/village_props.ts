@@ -378,14 +378,28 @@ export function drawHerbGarden(ctx: Ctx, x: number, y: number, ready: boolean, g
 }
 
 // ------------------------------------------------------------------ lotus pond (ao sen)
-export function drawLotusPond(ctx: Ctx, x: number, y: number, ready: boolean, growing: boolean, time: number) {
+export function drawLotusPond(ctx: Ctx, x: number, y: number, ready: boolean, growing: boolean, time: number, carp = 0) {
   footShadow(ctx, x, y, 76);
   const sway = Math.floor(time * 1.2) % 2;
-  const b = bake(`lotuspond|${ready ? 1 : 0}|${growing ? 1 : 0}|${sway}`, 40, 26, 20, 24, (p) => {
+  const b = bake(`lotuspond|${ready ? 1 : 0}|${growing ? 1 : 0}|${sway}|${carp}`, 40, 26, 20, 24, (p) => {
     // still pond water edged with mud
     p.ball(20, 19, 19, 6, '#3a5a4a');
     p.ball(20, 18, 17, 5, '#4a7a6a');
     p.dither(6, 15, 28, 3, '#6a9a8a', 3);
+    // Vong 12 — ca chep nuoi trong ao sen: be luc nho, to luc lon
+    if (carp > 0) {
+      const big = carp === 2;
+      for (let k = 0; k < 2; k++) {
+        const fx = (k ? 27 : 12) + (sway ? 1 : -1) * (k ? 1 : 0);
+        const fy = k ? 20 : 17;
+        const rw = big ? 3.4 : 2.4;
+        const rh = big ? 2 : 1.4;
+        p.ball(fx, fy, rw, rh, '#e88030');
+        p.ball(fx - (k ? 1 : -1) * rw, fy, big ? 1.8 : 1.2, big ? 1.2 : 0.8, '#d86020');
+        p.px(fx, fy - 1, '#f0e8d0');
+        if (big) p.fx(fx + 1, fy - 1, 1, 1, '#141010');
+      }
+    }
     if (!growing) return;
     // lotus leaves floating on the water
     for (let k = 0; k < 5; k++) {
