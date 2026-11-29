@@ -270,6 +270,8 @@ export class Game {
   private bridgeWear = 0;
   /** Vong 7 — lao ngu phu o ben: sang som ghe nghe chuyen (moi tuan 1 lan) thi hoc moi cau dac biet, cau dem dinh ca hiem gap doi ca tuan */
   private fisherman: { x: number; y: number; state: string } | null = null;
+  /** Vong 11 — thay lang ghe lang: ngay 2, 9, 16... thay lang chong xuong toi, mua thang thuoc $30 hoi day mau, chua dan om $20 */
+  private healer: { x: number; y: number } | null = null;
   private baitUntil = -1;
   private baitWeek = -1;
   private calmNight = -1;
@@ -1019,6 +1021,7 @@ export class Game {
 
     if (crossed(0.52)) {
       this.nightNumber++;
+      this.healer = null;
       // Vong 7 — cai thien D: tuan nao da hoc moi cau, chieu toi nao lao ngu phu cung bieu lang 1 con ca cau duoc
       if (this.baitUntil > this.nightNumber) {
         this.pantry.CA += 1;
@@ -1278,6 +1281,18 @@ export class Game {
     if (crossed(0.05)) {
       this.weather.gust = this.nightNumber >= 1 && Math.random() < 0.25 ? 0.5 : 0;
       if (this.weather.gust) this.particles.spawnFloatingText('Gió chướng thổi lồng lộng: trưa mát, mà lửa bén là cháy lan dữ lắm', this.player.x, this.player.y - 70, '#d0e8f0', 12);
+    }
+    // Vong 11 — thay lang ghe lang: ngay 2, 9, 16... thay lang chong xuong toi ghe lang mot ngay
+    if (crossed(0.05) && this.nightNumber % 7 === 2 && this.terrain.delta && !this.healer) {
+      const d = this.terrain.delta;
+      for (let k = 0; k < 60 && !this.healer; k++) {
+        const a = k * 0.9 + 0.7;
+        const hx = d.village.x + Math.cos(a) * (140 + k * 4);
+        const hy = d.village.y + Math.sin(a) * (100 + k * 3);
+        if (d.depthAt(hx, hy) > 0 || d.inHouse(hx, hy, 90)) continue;
+        this.healer = { x: hx, y: hy };
+      }
+      if (this.healer) this.ui.showEventBanner('🧑‍⚕️ Thầy lang chống xuồng ghé làng! Mua thang thuốc $30 hồi đầy máu' + (this.sickHouses.size ? ', nhà nào ốm thì thầy chữa hết $20.' : ', chiều tối thầy lại chèo đi.'), 6000);
     }
     if (crossed(0.05) && this.wandererDay !== this.nightNumber && this.terrain.delta) {
       this.wandererDay = this.nightNumber;
@@ -2419,6 +2434,33 @@ export class Game {
       }
       return true;
     }
+    // Vong 11 — thay lang ghe lang: mua thang thuoc $30 hoi day mau, hoac chua dan om $20
+    const hl = this.healer;
+    if (hl && Math.hypot(hl.x - this.player.x, hl.y - this.player.y) < 70) {
+      if (this.sickHouses.size > 0) {
+        if (this.player.cash < 20) {
+          this.particles.spawnFloatingText('Thầy lang chữa dân ốm cần $20', this.player.x, this.player.y - 60, '#f87171', 11);
+        } else {
+          const n = this.sickHouses.size;
+          this.player.cash -= 20;
+          this.sickHouses.clear();
+          this.deeds++;
+          this.fear = Math.max(0, this.fear - 10);
+          this.sound.playAchievement();
+          this.particles.spawnFloatingText('Thầy lang sắc thuốc chữa ' + n + ' nhà ốm, dân làng lại khỏe re (+1 công đức)', hl.x, hl.y - 70, '#a8d8a0', 12);
+        }
+      } else if (this.player.cash < 30) {
+        this.particles.spawnFloatingText('Mua thang thuốc cần $30', this.player.x, this.player.y - 60, '#f87171', 11);
+      } else if (this.player.health >= this.player.maxHealth) {
+        this.particles.spawnFloatingText('Máu đang đầy, chưa cần thang thuốc', this.player.x, this.player.y - 60, '#c8b890', 11);
+      } else {
+        this.player.cash -= 30;
+        this.player.health = this.player.maxHealth;
+        this.sound.playAchievement();
+        this.particles.spawnFloatingText('Uống thang thuốc của thầy lang: hồi đầy máu', this.player.x, this.player.y - 70, '#a8d8a0', 12);
+      }
+      return true;
+    }
     // Vong 10 — dam cuoi lang: ngay cuoi, mung $20 o san lang thi ca lang vui, dem do do so, dan quan ban manh hon
     const dv = this.terrain.delta?.village;
     if (dv && !this.dayCycle.isNight && this.nightNumber === this.weddingDay && this.dayCycle.time01 >= 0.12 && this.weddingGiftNight !== this.nightNumber && Math.hypot(dv.x - this.player.x, dv.y - this.player.y) < 160) {
@@ -3073,6 +3115,7 @@ export class Game {
     this.bridgeBuilt = false;
     this.bridgeWear = 0;
     this.fisherman = null;
+    this.healer = null;
     this.baitUntil = -1;
     this.baitWeek = -1;
     this.calmNight = -1;
@@ -12835,6 +12878,7 @@ ${this.runSummary()}`,
       if (this.serpent && this.camera.isVisible(this.serpent.x, this.serpent.y, 200)) this.depthQueue.push(this.serpent.y, 21, this.serpent);
       for (const gr of this.gear) if (this.camera.isVisible(gr.x, gr.y, 60)) this.depthQueue.push(gr.y, 22, gr);
       if (this.stranger && this.camera.isVisible(this.stranger.x, this.stranger.y, 60)) this.depthQueue.push(this.stranger.y, 23, this.stranger);
+      if (this.healer && this.camera.isVisible(this.healer.x, this.healer.y, 80)) this.depthQueue.push(this.healer.y, 50, this.healer);
       for (const b of this.boats) if (this.camera.isVisible(b.x, b.y, 80)) this.depthQueue.push(b.y, 24, b);
       for (const t of this.tombs) if (this.camera.isVisible(t.x, t.y, 70)) this.depthQueue.push(t.y, 25, t);
       for (const s of this.sluices) if (this.camera.isVisible(s.x, s.y, 80)) this.depthQueue.push(s.y, 26, s);
@@ -12886,6 +12930,9 @@ ${this.runSummary()}`,
       } else if (this.mirrorSpot && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && this.mirrorNight !== this.nightNumber && Math.hypot(this.mirrorSpot.x - this.player.x, this.mirrorSpot.y - this.player.y) < 56) {
         const s = this.camera.worldToScreen(this.mirrorSpot.x, this.mirrorSpot.y - 70);
         this.promptScreen = { label: 'SOI GƯƠNG NƯỚC (thấy điềm: chỗ đồ chìm nhiều nhất)', x: s.x, y: s.y };
+      } else if (this.healer && Math.hypot(this.healer.x - this.player.x, this.healer.y - this.player.y) < 70) {
+        const s = this.camera.worldToScreen(this.healer.x, this.healer.y - 70);
+        this.promptScreen = { label: this.sickHouses.size > 0 ? `THẦY LANG CHỮA DÂN ỐM $20 (${this.sickHouses.size} nhà đang ốm)` : 'MUA THANG THUỐC $30 (hồi đầy máu)', x: s.x, y: s.y };
       } else if (this.terrain.delta && !this.dayCycle.isNight && this.nightNumber === this.weddingDay && this.dayCycle.time01 >= 0.12 && this.weddingGiftNight !== this.nightNumber && Math.hypot(this.terrain.delta.village.x - this.player.x, this.terrain.delta.village.y - this.player.y) < 160) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'MỪNG CƯỚI $20 (cả làng vui, đêm nay đỡ sợ, dân quân bắn mạnh hơn)', x: s.x, y: s.y };
@@ -13271,6 +13318,11 @@ ${this.runSummary()}`,
         case 49: {
           const rb = item.ref as { x: number; y: number; ours: boolean };
           drawRaceBoatSprite(ctx, rb.x, rb.y, rb.ours, Math.floor(this.runClock * 3) % 2);
+          break;
+        }
+        case 50: {
+          const hl2 = item.ref as { x: number; y: number };
+          VP.drawHealer(ctx, hl2.x, hl2.y, this.runClock);
           break;
         }
         case 41:

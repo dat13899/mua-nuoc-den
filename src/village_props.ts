@@ -414,6 +414,32 @@ export function drawLotusPond(ctx: Ctx, x: number, y: number, ready: boolean, gr
   blit(ctx, b, x, y);
 }
 
+// ------------------------------------------------------------------ travelling healer (thay lang)
+export function drawHealer(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 40);
+  const sway = Math.floor(time * 1.5) % 2;
+  const b = bake(`healer|${sway}`, 34, 30, 17, 29, (p) => {
+    // shoulder pole with two medicine baskets
+    p.line(2, 10, 32, 10, '#8a6a34');
+    p.box(2, 11, 8, 7, '#6a4a28');
+    p.box(24, 11, 8, 7, '#6a4a28');
+    p.dither(3, 12, 6, 4, '#4a7a3a', 2);
+    p.dither(25, 12, 6, 4, '#8a6a3a', 2);
+    // old man under the pole: brown ao ba ba, white beard, conical hat
+    p.rect(13, 12, 8, 12, '#5a3a22');
+    p.rect(14, 24, 3, 5, '#2a2018');
+    p.rect(18, 24, 3, 5, '#2a2018');
+    p.rect(14, 12, 6, 3, '#e8e0d0');
+    p.rect(15, 15, 4, 2, '#f0e8d8');
+    p.rect(13, 8, 8, 4, '#d8c48a');
+    p.rect(10, 11, 14, 2, '#b8964a');
+    p.rect(16, 4, 2, 4, '#8a6a34');
+    // a gourd of medicine at his hip
+    p.ball(21, 20, 2, 3, '#7a9a4a');
+  });
+  blit(ctx, b, x, y);
+}
+
 // ------------------------------------------------------------------ hat-weaving mat (chieu dan non la)
 export function drawHatWeave(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 70);
