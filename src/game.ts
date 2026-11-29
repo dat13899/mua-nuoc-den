@@ -80,6 +80,7 @@ import * as PS from './plant_sprites';
 import * as SP from './spirit_sprites';
 import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
 import { drawBlackBoatSprite } from './boat_sprites';
+import { drawDinhSprite, drawStageSprite } from './building_sprites';
 import { Wildlife } from './wildlife';
 import { placeNests, renderNest, type Nest } from './nests';
 
@@ -7634,79 +7635,20 @@ ${this.runSummary()}`,
 
   /** The đình: a tiled roof with upturned corners and a dragon ridge, red columns; it grows with each level */
   private drawDinh(ctx: CanvasRenderingContext2D, x: number, y: number) {
-    const X = Math.round(x / 2) * 2;
-    const Y = Math.round(y / 2) * 2;
     const lv = this.dinhLv;
-    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
-      ctx.fillStyle = c;
-      ctx.fillRect(X + rx, Y + ry, w, h);
-    };
-    const W = 120 + lv * 16;
-    r('rgba(10, 8, 6, 0.4)', -W / 2 - 6, -4, W + 12, 10);
-    // stone plinth and steps
-    r('#6a6258', -W / 2, -14, W, 14);
-    r('#8a8274', -W / 2, -14, W, 4);
-    r('#7a7266', -16, -6, 32, 6);
-    if (lv === 0) {
-      // only the cleared ground and a few posts waiting
-      for (let k = 0; k < 4; k++) r('#6a4424', -W / 2 + 10 + k * ((W - 24) / 3), -40, 6, 26);
-      r('#c8b890', -20, -26, 40, 8);
-      return;
-    }
-    // red columns and the dark hall inside
-    const H = 54 + lv * 4;
-    r('#2a1810', -W / 2 + 8, -14 - H, W - 16, H);
-    for (let k = 0; k <= lv + 2; k++) {
-      const cx = -W / 2 + 10 + Math.round(k * ((W - 26) / (lv + 2)));
-      r('#8a2a1e', cx, -14 - H, 6, H);
-      r('#b8402e', cx, -14 - H, 2, H);
-    }
-    // a gilded sign board
-    r('#2a1408', -24, -14 - H + 8, 48, 12);
-    r('#e8c050', -22, -14 - H + 10, 44, 8);
-    r('#8a2a1e', -18, -14 - H + 12, 36, 4);
-    // the roof: two tiers at level 3+, upturned corners, a ridge with a pearl and dragons
-    const roofY = -14 - H;
-    const tiers = lv >= 3 ? 2 : 1;
-    for (let t = 0; t < tiers; t++) {
-      const rw = W + 24 - t * 30;
-      const ry = roofY - 18 - t * 26;
-      for (let k = 0; k < 9; k++) {
-        r(k % 2 ? '#7a3a28' : '#8a4632', -rw / 2 + k * 2, ry + k * 2, rw - k * 4, 2);
-      }
-      r('#5a2a1a', -rw / 2 - 6, ry - 4, 10, 6);
-      r('#5a2a1a', rw / 2 - 4, ry - 4, 10, 6);
-      r('#5a2a1a', -rw / 2 + 2, ry, rw - 4, 2);
-    }
-    const ridge = roofY - 18 - (tiers - 1) * 26 - 6;
-    r('#4a3a2a', -W / 2 + 20, ridge, W - 40, 6);
-    if (lv >= 5) {
-      r('#e8e0c8', -4, ridge - 10, 8, 8);
-      for (const sx of [-1, 1]) {
-        for (let k = 0; k < 5; k++) r('#3a7a5a', sx * (10 + k * 5) - 2, ridge - 4 - (k % 2) * 3, 5, 4);
-      }
-    }
+    drawDinhSprite(ctx, x, y, lv, this.dayCycle.isNight);
     if (lv >= 2) {
-      const lx = 0;
-      const ly = -14 - 30;
-      r('#3a2410', lx - 1, ly - 30, 2, 12);
-      r('#2a1408', lx - 12, ly - 18, 24, 24);
-      r(this.dayCycle.isNight ? '#ffd890' : '#e8c890', lx - 10, ly - 16, 20, 20);
-      // shadow figures circling: a horseman and a fisher
+      // shadow figures circling in the lantern window, live because they spin
+      const X = Math.round(x / 2) * 2;
+      const Y = Math.round(y / 2) * 2;
       const spin = (this.runClock * 0.8) % 1;
       for (let k = 0; k < 2; k++) {
         const ph = (spin + k * 0.5) % 1;
-        const fx = lx - 10 + Math.round(ph * 18);
-        r('#5a2a14', fx, ly - 8, 4, 8);
-        r('#5a2a14', fx + (k ? 2 : -2), ly - 12, 4, 4);
+        const fx = -10 + Math.round(ph * 18);
+        ctx.fillStyle = '#5a2a14';
+        ctx.fillRect(X + fx, Y - 52, 4, 8);
+        ctx.fillRect(X + fx + (k ? 2 : -2), Y - 56, 4, 4);
       }
-      r('#c8281e', lx - 12, ly + 6, 24, 2);
-      r('#e8c050', lx - 2, ly + 8, 4, 6);
-    }
-    // lanterns
-    for (const lx of [-W / 2 + 14, W / 2 - 20]) {
-      r('#c8281e', lx, roofY + 6, 6, 8);
-      r('#ffd070', lx + 2, roofY + 8, 2, 4);
     }
   }
 
@@ -8113,36 +8055,8 @@ ${this.runSummary()}`,
   /** A wooden stage under a red cloth with two masked players, banner flags on their backs, swinging */
   private drawStage(ctx: CanvasRenderingContext2D) {
     const st = this.stage!;
-    const X = Math.round(st.x / 2) * 2;
-    const Y = Math.round(st.y / 2) * 2;
-    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
-      ctx.fillStyle = c;
-      ctx.fillRect(X + rx, Y + ry, w, h);
-    };
-    r('rgba(10, 8, 6, 0.4)', -64, -2, 128, 8);
-    r('#3a2410', -60, -24, 120, 24);
-    r('#6a4424', -58, -24, 116, 4);
-    for (const lx of [-58, 54]) r('#5a3a1e', lx, -100, 4, 76);
-    r('#a8281e', -60, -104, 120, 14);
-    r('#e8c050', -60, -92, 120, 2);
-    r('#c8281e', -60, -90, 10, 60);
-    r('#c8281e', 50, -90, 10, 60);
-    // the two players, a red-faced general and a white-faced villain, sparring
     const sw = Math.round(Math.sin(this.runClock * 3)) * 4;
-    for (const [px, face, robe] of [[-18 + sw, '#c8281e', '#2a6a3a'], [18 - sw, '#f0f0e8', '#3a3a8a']] as const) {
-      r('#14100c', px - 7, -62, 14, 38);
-      r(robe, px - 5, -58, 10, 32);
-      r('#e8c050', px - 5, -46, 10, 3);
-      r(face, px - 4, -70, 8, 8);
-      r('#1a0a04', px - 3, -68, 2, 2);
-      r('#1a0a04', px + 1, -68, 2, 2);
-      r('#e8c050', px - 6, -74, 12, 4);
-      // four banner flags on the back
-      for (let k = 0; k < 4; k++) {
-        r('#5a3a1e', px - 8 + k * 5, -86, 1, 14);
-        r(k % 2 ? '#e8c050' : '#c8281e', px - 8 + k * 5, -86, 4, 5);
-      }
-    }
+    drawStageSprite(ctx, Math.round(st.x / 2) * 2, Math.round(st.y / 2) * 2, sw);
   }
 
   private startWedding() {
