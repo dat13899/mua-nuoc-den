@@ -12,6 +12,8 @@ export class MaTroi {
   y: number;
   state: MaTroiState = 'IDLE';
   t = 0;
+  /** Đêm không trăng: đốm này dẫn đường tới chỗ an toàn, không phải bẫy */
+  guide = false;
   /** True when this one was luring you to an ambush */
   readonly trap = Math.random() < 0.4;
   constructor(

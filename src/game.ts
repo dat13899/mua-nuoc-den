@@ -234,6 +234,8 @@ export class Game {
   private maLai: MaLai[] = [];
   /** Will-o'-the-wisps: follow one at night to treasure, or to an ambush */
   private maTroi: MaTroi[] = [];
+  /** Ma trơi dẫn đường đêm không trăng: đốm đang dẫn bạn, đi theo thì được thưởng */
+  private guideTroi: MaTroi | null = null;
   /** Bà Ngoại, telling this story years later, comments on what you do */
   private narrator = new Narrator();
   private deepWarnT = 0;
@@ -984,6 +986,12 @@ export class Game {
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
     if (crossed(0.74) && this.festival === 'GIO' && !this.stranger) this.spawnStranger();
     if (crossed(0.58)) this.spawnMaTroi();
+    // Ma trơi dẫn đường đêm không trăng: tới 0.85 mà bạn chưa lại gần thì nó tắt lịm, mất dấu
+    if (crossed(0.85) && this.guideTroi && this.guideTroi.state === 'IDLE') {
+      this.maTroi = this.maTroi.filter((m) => m !== this.guideTroi);
+      this.guideTroi = null;
+      this.ui.showEventBanner('🌑 Ma trơi dẫn đường tắt lịm giữa đêm không trăng — không đi theo thì mất dấu rồi.', 4500);
+    }
     if (crossed(0.68) && this.nightNumber >= 2 && Math.random() < 0.22) {
       this.showerT = 26;
       this.ui.showEventBanner('☄️ Mưa sao băng! Đá trời rơi rào rào, coi vòng đỏ mà né. Sáng ra nhặt sắt trời.', 5000);
@@ -1279,6 +1287,7 @@ export class Game {
       if (this.serpent && this.serpent.state !== 'DEAD') this.serpent = null;
       this.maLai = [];
       this.maTroi = [];
+      this.guideTroi = null;
       if (this.lostKid) this.lostKid = null;
       if (this.hoMay && !this.hoMay.dead) this.hoMay = null;
       this.stranger = null;
@@ -2244,6 +2253,7 @@ export class Game {
     this.swarms = [];
     this.maLai = [];
     this.maTroi = [];
+    this.guideTroi = null;
     this.torches = [];
     this.tallGrass = null;
     this.heat = 0;
@@ -7128,10 +7138,22 @@ ${this.runSummary()}`,
     const tomb = this.tombs.find((t) => Math.hypot(t.x - p.x, t.y - p.y) > 300 && Math.hypot(t.x - p.x, t.y - p.y) < 1100);
     const from = tomb ? { x: tomb.x, y: tomb.y - 20 } : this.dryPointNear(p.x, p.y, 420, 700);
     if (!from) return;
-    const to = this.dryPointNear(from.x, from.y, 500, 900);
+    // Đêm không trăng: ma trơi này dẫn đường về chỗ khô an toàn gần làng, không phải bẫy
+    const guiding = this.nightEvent === 'KHONG_TRANG' && !this.guideTroi;
+    const to = guiding && this.terrain.delta ? this.dryPointNear(this.terrain.delta.village.x, this.terrain.delta.village.y, 200, 450) ?? this.dryPointNear(from.x, from.y, 500, 900) : this.dryPointNear(from.x, from.y, 500, 900);
     if (!to) return;
-    this.maTroi.push(new MaTroi(from.x, from.y, to.x, to.y));
-    this.ui.showEventBanner('🔥 Đằng xa có đốm lửa xanh lập lòe... Ma trơi. Người xưa nói theo nó thì gặp của, mà cũng có khi gặp họa.', 5000);
+    const m = new MaTroi(from.x, from.y, to.x, to.y);
+    if (guiding) {
+      m.guide = true;
+      this.guideTroi = m;
+    }
+    this.maTroi.push(m);
+    this.ui.showEventBanner(
+      guiding
+        ? '🌑 Đêm không trăng, có đốm lửa xanh bay chầm chậm như muốn dẫn đường... Đi theo nó tới chỗ khô an toàn thì được thưởng, không đi thì mất dấu.'
+        : '🔥 Đằng xa có đốm lửa xanh lập lòe... Ma trơi. Người xưa nói theo nó thì gặp của, mà cũng có khi gặp họa.',
+      5000
+    );
   }
 
   private updateMaTroi(dt: number) {
@@ -7143,7 +7165,17 @@ ${this.runSummary()}`,
       if (was === 'IDLE' && m.state === 'LEAD') this.particles.spawnFloatingText('Ma trơi bay đi... như muốn dắt mình theo', m.x, m.y - 60, '#9fe8d8', 11);
       if (!settled) continue;
       // it settled and you walked up to it
-      if (m.trap) {
+      if (m.guide) {
+        // Ma trơi dẫn đường đêm không trăng: tới được chỗ an toàn thì thưởng chắc, không có bẫy
+        const cash = 90 + Math.floor(Math.random() * 60);
+        p.cash += cash;
+        this.fear = Math.max(0, this.fear - 20);
+        this.sound.playAchievement();
+        this.particles.spawnFloatingText(`Theo ma trơi tới chỗ khô an toàn: đào được hũ bạc (+$${cash}), được một lá bùa, nhẹ cả người`, m.x, m.y - 50, '#9affd8', 13);
+        this.narrator.say('TREASURE', true);
+        this.giveCharm('Ma trơi dẫn đường đêm không trăng');
+        if (this.guideTroi === m) this.guideTroi = null;
+      } else if (m.trap) {
         this.sound.playBossRoar();
         this.fear = Math.min(100, this.fear + 15);
         this.particles.spawnFloatingText('Lửa tắt phụt, dưới đất có tay thò lên!', m.x, m.y - 50, '#ff6a5a', 13);
