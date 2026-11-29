@@ -766,3 +766,28 @@ export function drawLongan(ctx: Ctx, x: number, y: number, fruits: number) {
   });
   blit(ctx, b, x, y);
 }
+
+export function drawPomelo(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
+  const b = bake('pomelo|' + (growing ? 1 : 0) + '|' + fruits, 36, 46, 18, 45, (p) => {
+    if (!growing) {
+      p.dither(13, 42, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    p.line(18, 44, 18, 24, '#5a3a22', 4);
+    p.line(18, 24, 13, 16, '#5a3a22', 2);
+    p.line(18, 24, 23, 16, '#5a3a22', 2);
+    p.ellipse(18, 15, 16, 10, '#2a6a1e');
+    p.ellipse(18, 11, 12, 7, '#3a8a2a');
+    p.dither(4, 8, 28, 8, '#1e4a16', 2);
+    for (let i = 0; i < fruits; i++) {
+      const fx = 12 + i * 13;
+      const fy = 30 + (i % 2) * 4;
+      p.ball(fx, fy, 5, 5, '#9ab83a');
+      p.ball(fx, fy - 2, 4, 4, '#c8e86a');
+      p.px(fx - 5, fy - 1, '#6a8a22');
+      p.px(fx + 5, fy - 1, '#6a8a22');
+      p.px(fx, fy - 6, '#e8f8a0');
+    }
+  });
+  blit(ctx, b, x, y);
+}

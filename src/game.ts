@@ -509,6 +509,8 @@ export class Game {
   private jackfruit: { x: number; y: number; plantedDay: number; fruits: number; total: number } | null = null;
   /** Vòng 28 — trồng cây chôm chôm: gieo 1 rau làm giống, 2 đêm sau ra 1 quả mỗi sáng (tối đa 2 quả rồi tàn); ăn +30 bụng hoặc bán $18 */
   private rambutan: { x: number; y: number; plantedDay: number; fruits: number; total: number } | null = null;
+  /** Vòng 30 — trồng cây bưởi da xanh: gieo 1 rau làm giống, 2 đêm sau ra 1 quả mỗi sáng (tối đa 2 quả rồi tàn); ăn +30 bụng hoặc bán $18 */
+  private pomelo: { x: number; y: number; plantedDay: number; fruits: number; total: number } | null = null;
   /** Vòng 25 — bụi lá dứa: mỗi sáng ra 2 lá, hái mang tối đa 6; 2 lá + 1 gạo nấu chè lá dứa ở bếp */
   private pandan: { x: number; y: number; leaves: number } | null = null;
   private pandanLeaves: number = 0;
@@ -2115,6 +2117,11 @@ export class Game {
         this.rambutan.fruits++;
         this.rambutan.total++;
       }
+      // Vong 30 — cay buoi da xanh: 2 dem sau ra them 1 qua moi sang (toi da 2 qua roi tan)
+      if (this.pomelo && this.pomelo.plantedDay >= 0 && this.pomelo.total < 2 && this.nightNumber > this.pomelo.plantedDay + 1) {
+        this.pomelo.fruits++;
+        this.pomelo.total++;
+      }
       // Vong 25 — bui la dua: moi sang ra 2 la moi
       if (this.pandan) this.pandan.leaves = 2;
       // Vong 26 — bui rau dang: moi sang ra 2 nam moi
@@ -2945,6 +2952,40 @@ export class Game {
         }
       } else {
         this.particles.spawnFloatingText('Cây chôm chôm mới trồng, 2 đêm nữa mới có quả', rbt.x, rbt.y - 50, '#c8b890', 11);
+      }
+      return true;
+    }
+    // Vong 30 — trong cay buoi da xanh: gieo 1 rau, 2 dem sau ra 1 qua moi sang (toi da 2 qua roi tan); an +30 bung hoac ban $18
+    const pml = this.pomelo;
+    if (pml && !this.dayCycle.isNight && Math.hypot(pml.x - this.player.x, pml.y - this.player.y) < 60) {
+      if (pml.fruits > 0) {
+        pml.fruits--;
+        if (this.hunger < 60) {
+          this.eat(30);
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Bóc bưởi da xanh ăn liền: +30 bụng, ngọt thanh mát ruột', pml.x, pml.y - 50, '#c8e86a', 11);
+        } else {
+          this.player.cash += 18;
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Hái bưởi da xanh bán $18 (còn ' + pml.fruits + ' quả trên cây)', pml.x, pml.y - 50, '#c8e86a', 11);
+        }
+        if (pml.total >= 2 && pml.fruits === 0) {
+          pml.plantedDay = -1;
+          pml.total = 0;
+          this.particles.spawnFloatingText('Cây bưởi tàn rồi — gieo cây mới đi', pml.x, pml.y - 70, '#c8b890', 11);
+        }
+      } else if (pml.plantedDay < 0) {
+        if (this.pantry.RAU < 1) this.particles.spawnFloatingText('Trồng bưởi cần 1 rau làm giống', pml.x, pml.y - 50, '#f87171', 11);
+        else {
+          this.pantry.RAU--;
+          pml.plantedDay = this.nightNumber;
+          pml.fruits = 0;
+          pml.total = 0;
+          this.sound.playMinePlace();
+          this.particles.spawnFloatingText('Gieo hạt bưởi da xanh xuống đất · 2 đêm sau cây lớn, mỗi sáng ra 1 quả', pml.x, pml.y - 50, '#c8e86a', 11);
+        }
+      } else {
+        this.particles.spawnFloatingText('Cây bưởi mới trồng, 2 đêm nữa mới có quả', pml.x, pml.y - 50, '#c8b890', 11);
       }
       return true;
     }
@@ -5704,6 +5745,7 @@ export class Game {
     this.durian = null;
     this.jackfruit = null;
     this.rambutan = null;
+    this.pomelo = null;
     this.pandan = null;
     this.pandanLeaves = 0;
     this.tugRope = null;
@@ -6699,6 +6741,16 @@ export class Game {
         this.rambutan = { x: gx, y: gy, plantedDay: -1, fruits: 0, total: 0 };
       }
       taken.push(this.rambutan);
+      for (let k = 0; k < 300 && !this.pomelo; k++) {
+        const a = k * 2.6 + 2.2;
+        const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
+        const gy = delta.village.y + Math.sin(a) * (125 + k * 1.8);
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.inHouse(gx, gy + 120, 60) || delta.onPath(gx, gy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 100)) continue;
+        this.pomelo = { x: gx, y: gy, plantedDay: -1, fruits: 0, total: 0 };
+      }
+      taken.push(this.pomelo);
       for (let k = 0; k < 300 && !this.longan; k++) {
         const a = k * 2.9 + 1.2;
         const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
@@ -12977,6 +13029,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.jackfruit) dot(this.jackfruit.x, this.jackfruit.y, '#e8c832', s);
       // Vong 28 — cai thien A: ban do hien them chom chom, sa, ca ngua, gac, bau
       if (this.rambutan) dot(this.rambutan.x, this.rambutan.y, '#e8503a', s);
+      if (this.pomelo) dot(this.pomelo.x, this.pomelo.y, '#c8e86a', s);
       if (this.lemongrass) dot(this.lemongrass.x, this.lemongrass.y, '#8ad88a', s);
       if (this.crabHerb) dot(this.crabHerb.x, this.crabHerb.y, '#7ac85a', s);
       if (this.horseChess) dot(this.horseChess.x, this.horseChess.y, '#f08a20', s);
@@ -16863,6 +16916,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.rambutan && !this.dayCycle.isNight && Math.hypot(this.rambutan.x - this.player.x, this.rambutan.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.rambutan.x, this.rambutan.y - 70);
         this.promptScreen = { label: this.rambutan.fruits > 0 ? 'HÁI CHÔM CHÔM (còn ' + this.rambutan.fruits + ' quả — ăn +30 bụng, no thì bán $18)' : this.rambutan.plantedDay < 0 ? 'TRỒNG CHÔM CHÔM (1 rau làm giống)' : 'CHÔM CHÔM ĐANG LỚN (còn ' + Math.max(1, this.rambutan.plantedDay + 2 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.pomelo && !this.dayCycle.isNight && Math.hypot(this.pomelo.x - this.player.x, this.pomelo.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.pomelo.x, this.pomelo.y - 70);
+        this.promptScreen = { label: this.pomelo.fruits > 0 ? 'HÁI BƯỞI DA XANH (còn ' + this.pomelo.fruits + ' quả — ăn +30 bụng, no thì bán $18)' : this.pomelo.plantedDay < 0 ? 'TRỒNG BƯỞI (1 rau làm giống)' : 'BƯỞI ĐANG LỚN (còn ' + Math.max(1, this.pomelo.plantedDay + 2 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
       } else if (!promptPoi && this.mangoTree && !this.dayCycle.isNight && Math.hypot(this.mangoTree.x - this.player.x, this.mangoTree.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.mangoTree.x, this.mangoTree.y - 70);
         const ready = this.mangoTree.plantedDay >= 0 && this.nightNumber > this.mangoTree.plantedDay + 1;
@@ -18029,6 +18085,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.rambutan && this.camera.isVisible(this.rambutan.x, this.rambutan.y, 80)) {
       this.camera.applyTransform(ctx);
       PS.drawRambutan(ctx, this.rambutan.x, this.rambutan.y, this.rambutan.plantedDay >= 0, this.rambutan.fruits);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.pomelo && this.camera.isVisible(this.pomelo.x, this.pomelo.y, 80)) {
+      this.camera.applyTransform(ctx);
+      PS.drawPomelo(ctx, this.pomelo.x, this.pomelo.y, this.pomelo.plantedDay >= 0, this.pomelo.fruits);
       this.camera.restoreTransform(ctx);
     }
     if (this.bananaBush && this.camera.isVisible(this.bananaBush.x, this.bananaBush.y, 80)) {
