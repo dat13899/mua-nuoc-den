@@ -14,8 +14,8 @@ export class MaTroi {
   t = 0;
   /** Đêm không trăng: đốm này dẫn đường tới chỗ an toàn, không phải bẫy */
   guide = false;
-  /** True when this one was luring you to an ambush */
-  readonly trap = Math.random() < 0.4;
+  /** True when this one was luring you to an ambush (cleared on a star-blessed night, vong 13) */
+  trap = Math.random() < 0.4;
   constructor(
     x: number,
     y: number,

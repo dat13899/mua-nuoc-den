@@ -2836,7 +2836,7 @@ export class Game {
         this.starBlessNight = this.nightNumber;
         this.fear = Math.max(0, this.fear - 15);
         this.sound.playAchievement();
-        this.particles.spawnFloatingText('Bà đồ cúng sao giải hạn xong: đêm nay sợ tăng chậm một nửa, không bị ma ám — bớt 15 sợ', sp.x, sp.y - 70, '#ffd27a', 12);
+        this.particles.spawnFloatingText('Bà đồ cúng sao giải hạn xong: đêm nay sợ tăng chậm một nửa, không bị ma ám — bớt 15 sợ, ma trơi cũng không dám gài bẫy nữa', sp.x, sp.y - 70, '#ffd27a', 12);
       }
       return true;
     }
@@ -8885,6 +8885,8 @@ ${this.runSummary()}`,
     const to = guiding && this.terrain.delta ? this.dryPointNear(this.terrain.delta.village.x, this.terrain.delta.village.y, 200, 450) ?? this.dryPointNear(from.x, from.y, 500, 900) : this.dryPointNear(from.x, from.y, 500, 900);
     if (!to) return;
     const m = new MaTroi(from.x, from.y, to.x, to.y);
+    // Vong 13 — cai thien D: dem da cung sao giai han thi ma troi khong con la bay
+    if (this.starBlessNight === this.nightNumber) m.trap = false;
     if (guiding) {
       m.guide = true;
       this.guideTroi = m;
