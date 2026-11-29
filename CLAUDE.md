@@ -60,3 +60,64 @@ Key subsystems:
 ### Assets
 
 Static files under `public/assets/` are served at `/assets/...` and loaded by `GameAssets` in `assets.ts` (`pixel/` sprites and tiles, `sheets/` animation sheets with frame metadata declared in `assets.ts`, `ui/` portraits/banner). Images load asynchronously; rendering code must tolerate not-yet-loaded images (floor cache is invalidated on load).
+
+## Progress
+
+Current state, the unfinished art pass and how to resume: [docs/PROGRESS.md](docs/PROGRESS.md). Update its tables when a piece lands.
+
+## Working rules
+
+Rules learned while building this game. Follow them before re-deriving anything.
+
+### Drawing assets (pixel art in code)
+- **Draw through the sprite kit.** Use `src/sprite_kit.ts` for every new or redrawn object; don't stack `ctx.fillRect` calls each frame.
+  - Write a `draw(p: Pix)` in virtual pixels (1 px = 2 world units). Use `p.ball` / `p.box` / `p.plank` / `p.bamboo` / `p.dither` / `p.line` for form and texture.
+  - Wrap it in `bake(key, w, h, ax, ay, draw)`, where `(ax, ay)` is the foot point. Draw it with `blit(ctx, b, x, y, flip)` at the world foot point.
+  - `finish()` adds the outline, rim light and underside shade automatically.
+  - Use `p.fx` for pixels that should glow and skip the outline (eyes, embers, candle flames).
+- **Animation.** Put the animation frame (quantised: 2–4 frames, or a small sway value) in the bake key; never `time` itself. Draw smoke, flames, drips and ripples live on top of the baked sprite.
+- **Ground shadows.** Use `footShadow(ctx, x, y, width)` instead of a flat translucent rect.
+- **Where sprites live.**
+  - `village_props.ts`: village fixtures.
+  - `critter_sprites.ts`: animals.
+  - `plant_sprites.ts`: water plants.
+  - `spirit_sprites.ts`: ghosts.
+  - `trap_sprites.ts`: traps and resource piles.
+  - `poi_sprites.ts`: story points.
+  - Call sites in `game.ts` / `village.ts` / `delta_render.ts` become one-liners.
+- **Scale.** Villagers are about 52 world units tall; keep props true to that. Player and enemies stay at villager scale, bosses may be big.
+- **Shared foliage.** Reuse `canopySprite` (`delta_render.ts`) for leafy crowns.
+
+### Adding gameplay
+- **New interactive thing (E).** It needs four parts:
+  - state and a reset in `startNewRun`;
+  - an E branch in `tryDeltaInteract`; its order there decides priority;
+  - a label in the `promptScreen` chain in render;
+  - a draw block.
+- **Placing new village fixtures.**
+  - Place them after the teller in `startNewRun`, using the shared `taken` list.
+  - Keep clear of `delta.pois` (≥ 100) and of houses: `inHouse(x, y, 130)` and `inHouse(x, y + 120, 60)` so roofs don't cover them.
+  - Give the search loop 250+ tries, or crowded villages fail to place them.
+- **Daily or timed events.** Use `crossed(t)` in `updateDeltaCycle`. Times to know:
+  - dusk 0.52, dawn 0.95, noon 0.27;
+  - `nightNumber` increments at 0.52;
+  - `isNight` starts a little after dusk, so for night-only tests set the time to 0.7.
+- **Reset anchors.** Run-start resets must anchor on a line that exists only in `startNewRun` (`this.bigMap = false;`, `this.marks = [];`). `updateDeltaCycle` repeats lines like `this.crows = []`, and a first-match patch once put a whole reset chain inside a `crossed()` block, which wiped the village mid-run.
+- **Player text.** All of it is natural Southern Vietnamese; no gamer jargon or English.
+
+### Patching and testing workflow
+- **Patch scripts.** Big edits to `game.ts` (~12k lines) go through Node `.cjs` scripts in the scratchpad.
+  - Normalise CRLF to LF first.
+  - Replace text only after checking it occurs exactly once; throw otherwise.
+  - Pass the replacement as a function, so `$$` survives.
+  - Don't put backticks or `${}` inside `node -e` in bash; write a file. Python is unavailable.
+- **Testing in the browser** (the app's preview, `window.game`):
+  - `location.reload()`, wait about 4.5 s, then `g.startNewRun('VANGUARD','BEN_DAU_NGUON','NORMAL')`.
+  - Close any open `dialog`, then set `g.state = 'PLAYING'`.
+  - Set `g.dayCycle.time01` and `g.prevDayTime` just before a mark (e.g. 0.0999), then step `g.updatePlaying(1/60)`.
+  - Private members are reachable from JS.
+- **Screenshots.**
+  - The title splash covers the canvas for 10–20 s after `startNewRun`. Wait with the browser `wait` action, not a JS `await`, then screenshot or zoom.
+  - Remote Control sessions can't open the preview without approval at the computer.
+- **Performance.** Time `g.render()` in a loop. The in-game counter spikes the first frames while sprites bake. Target ≤ 7 ms.
+- **Ship.** Run `npm run build` and `npm run check`, commit each finished piece to `master` with a descriptive message, then push. Every push deploys.
