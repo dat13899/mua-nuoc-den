@@ -223,14 +223,32 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 - D. Lão ngư phủ biếu cá chiều tối (`9727f26`): tuần nào đã học mồi câu, chiều tối nào lão cũng biếu làng 1 cá vô bếp.
 - E. Cầu khỉ mục sau 2 mùa lũ thì gãy (`dbf2c82`): mỗi lần đổi sang mùa lũ, cầu mục thêm một nấc; qua 2 mùa thì gãy, phải góp tre dựng lại; E ở cầu hiện độ mục (x/2).
 
-## Ý tưởng chưa làm — vòng 8 (chỉ đề xuất, chưa làm)
+## Vòng ý tưởng 8 — đã làm xong ngày 29/11/2026 (mỗi ý một commit + push riêng, build + check pass)
 
-Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 7:
+Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `787ab08`):
 
-1. Lò gạch nung gạch xây nhà gạch: góp đất sét nung gạch, nhà nào ốp gạch thì không ngập khi triều cường và không cháy khi lửa lan.
-2. Đêm hát bội ở sân đình: đêm rằm E ngồi xem hát bội, cả làng bớt sợ hẳn, dân quân đêm đó bắn mạnh hơn.
-3. Cá tra dầu khổng lồ dưới sông sâu: câu đêm ở khúc sông sâu có cơ may dính cá tra dầu $200, nhưng chỉ dính khi đang có mồi của lão ngư phủ.
-4. Vườn thuốc nam sau nhà: trồng cây thuốc ngoài vườn, hái lá chế thuốc chữa dân làng ốm sau đêm bão.
-5. Trẻ con thả diều giấy báo gió: chiều thả diều ở bãi bồi thì biết mai có bão không — diều bay cao là trời yên, diều chao đảo là mai bão về.
+1. Lò gạch nung gạch xây nhà gạch (`f693846`): lò gạch mới cạnh làng (sprite riêng trong `village_props.ts`), ban ngày nung 1 mẻ tốn 2 tre được 3 viên gạch (đất sét lấy ở bờ sông, dỡ gạch lúc bình minh); E ở cửa nhà, tốn 2 gạch ốp gạch quanh chân nhà — nhà gạch không ngập khi triều cường, không bén lửa khi cháy lan, vẽ chân tường gạch đỏ quanh nhà, prompt lò và prompt cửa đều hiện số gạch đang có.
+2. Đêm hát bội ở sân đình (`9226632`): đêm TRANG_RAM, lúc chạng vạng gánh hát dựng sân khấu gần đình; E ngồi coi hát thì cả làng hết sợ (sợ về 0), dân quân đêm đó bắn mạnh hơn (sát thương 55, tốc bắn 2.4), đồng hồ hiện "· HÁT BỘI".
+3. Cá tra dầu khổng lồ dưới sông sâu (`6141d9e`): câu đêm ở chỗ sông sâu (nước sâu > 0.3), đang có mồi câu đặc biệt của lão ngư phủ thì 35% dính cá tra dầu khổng lồ — bán được $200 + 1 công đức; lão ngư phủ lúc dạy mồi cũng nhắc luôn chuyện con cá này.
+4. Vườn thuốc nam (`73fc829`): luống thuốc sau nhà (sprite riêng trong `village_props.ts`), ban ngày gieo 1 rau làm giống, qua đêm là mọc, sáng mai hái được 2 lá thuốc; lúc luống trống mà đang có lá thuốc và chưa đầy máu thì E sắc thuốc uống +30 máu, bớt 10 sợ.
+5. Trẻ con thả diều giấy báo gió (`caaf9b3`): chiều (0.3–0.52) diều giấy bay trên bãi gần làng (sprite riêng trong `village_props.ts`, dây diều cong theo gió); E xem diều 1 lần/ngày, bớt 5 sợ — diều chao đảo là bão sắp về (gió mạnh / sắp có bão / đang bão), diều bay cao là mai trời yên.
 
-Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5, vòng 6 và vòng 7.
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Prompt cửa nhà đã ốp gạch hiện "NHÀ GẠCH (không ngập, không cháy)" (`3eadf09`).
+- B. Ngồi coi hát bội đêm rằm hồi thêm 15 máu (`1f05f48`).
+- C. Prompt câu đêm nói rõ có mồi lão ngư phủ không và chỗ câu có phải sông sâu không, để biết chỗ nào dính cá tra dầu (`b5cf079`).
+- D. Sắc thuốc nam uống cũng bớt 30 nóng trưa (`617803a`).
+- E. Xem diều chiều xong, trẻ con thì thầm báo luôn điềm đêm nay nếu đã biết (`4d0ba7e`).
+
+## Ý tưởng chưa làm — vòng 9 (chỉ đề xuất, chưa làm)
+
+Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 8:
+
+1. Làng nghề đan nón lá: ban ngày đan nón tốn 1 tre, đội nón thì nắng trưa nóng tăng chậm một nửa, nón thừa bán $8.
+2. Đom đóm bỏ lọ làm đèn: đêm không trăng bắt đom đóm trên bãi cỏ, đủ 3 con thành 1 lọ đom đóm sáng như đèn mà không tốn dầu, ma lai không dám sà xuống gần.
+3. Bếp lửa đêm quây quần: đêm ngồi bên bếp lửa làng cùng bà con, bớt sợ dần theo thời gian, dân kể chuyện ma nghe xong biết điềm đêm mai.
+4. Nuôi cá lóc trong lu: cá lóc câu được thả vô lu nước mưa, mỗi ngày cá lớn thêm, 3 ngày sau bán $25 (gấp 2,5 lần bán ngay $10).
+5. Câu đối Tết dán cửa: mua câu đối $15 ở chợ (hoặc xin ông đồ), E dán trước cửa nhà — đêm đó Người Chìm né cửa đó như đèn lồng ma nhưng không tốn dầu, dân đi ngang còn khen.
+
+Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5, vòng 6, vòng 7 và vòng 8.
