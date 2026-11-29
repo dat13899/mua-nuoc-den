@@ -349,6 +349,8 @@ export class Game {
   /** Vong 6 — bai vang sau lu: sang sau dem TRIEU_CUONG, do chim duoi bun thanh vang vun / ngoc trai */
   private goldBeachDay = -1;
   private sunkCap = 3;
+  /** Vong 7 — vit an ngoc trai de trung vang: vit gan cho dao ngoc trai thi an mat, sang sau de trung vang ban $50 */
+  private pearlFed = 0;
   /** Vó bè: big lift nets on the bank; lower one, wait, haul it up full of fish */
   private liftNets: { x: number; y: number; dir: number; down: boolean; t: number }[] = [];
   /** Vong 7 — luoi giang song qua dem: giang chieu, sang thu ca; luoi muc sau 3 dem, dem nao cung vuong chan Nguoi Chim loi qua */
@@ -1500,6 +1502,12 @@ export class Game {
         }
         if (hatched) this.particles.spawnFloatingText(`Nở được ${hatched} con vịt con!`, pen.x + pen.w / 2, pen.y - 36, '#f8e898', 12);
         if (safe.length) this.particles.spawnFloatingText(`Chuồng vịt có ${safe.length} trứng`, pen.x + pen.w / 2, pen.y - 20, '#f0e8d8', 12);
+        const goldEggs = Math.min(this.pearlFed, safe.length);
+        if (goldEggs > 0) {
+          for (let i = 0; i < goldEggs; i++) this.wildlife.eggs.push({ x: safe[i].x, y: safe[i].y + 6, gold: true });
+          this.particles.spawnFloatingText(`Vịt ăn ngọc trai đẻ ${goldEggs} trứng vàng! Lượm bán $50 mỗi trứng`, pen.x + pen.w / 2, pen.y - 52, '#ffd24a', 12);
+        }
+        this.pearlFed = 0;
       }
       if (this.nightMarketNight === this.nightNumber && this.market.length) this.ui.showEventBanner('🌕 Ghe chợ phiên rằm rời bến khi trời hửng sáng. Hẹn trăng rằm sau.', 4000);
       // Chợ phiên buổi sáng: cứ ngày chẵn (ngày 2, 4, 6...) chợ nổi có thêm 2 ghe hàng hiếm, hết buổi sáng là hết
@@ -1820,8 +1828,13 @@ export class Game {
           this.player.cash += 80;
           this.particles.spawnFloatingText(`Đào được vàng vụn dưới bùn bãi vàng: +$80 (${this.sunkFound}/${this.sunkCap} hôm nay)`, sunk.x, sunk.y - 50, '#ffd27a', 12);
         } else {
-          this.player.cash += 120;
-          this.particles.spawnFloatingText(`Đào được viên ngọc trai dưới bùn bãi vàng: +$120 (${this.sunkFound}/${this.sunkCap} hôm nay)`, sunk.x, sunk.y - 50, '#f0e8ff', 12);
+          if (this.pearlFed < 3 && this.ducks.some((d) => Math.hypot(d.x - sunk.x, d.y - sunk.y) < 400)) {
+            this.pearlFed++;
+            this.particles.spawnFloatingText(`Vịt chạy tới mổ viên ngọc trai! Mai nó đẻ trứng vàng (${this.pearlFed} vịt đã ăn ngọc trai)`, sunk.x, sunk.y - 50, '#ffd24a', 12);
+          } else {
+            this.player.cash += 120;
+            this.particles.spawnFloatingText(`Đào được viên ngọc trai dưới bùn bãi vàng: +$120 (${this.sunkFound}/${this.sunkCap} hôm nay)`, sunk.x, sunk.y - 50, '#f0e8ff', 12);
+          }
         }
       } else if (r < 0.5) {
         this.village.res.SAT += 2;
@@ -2516,6 +2529,7 @@ export class Game {
     this.mudflatDay = -1;
     this.goldBeachDay = -1;
     this.sunkCap = 3;
+    this.pearlFed = 0;
     this.dikes = new Set();
     this.dikeBroken = new Set();
     this.nightMarketNight = -1;
@@ -9960,9 +9974,15 @@ ${this.runSummary()}`,
       const eggs = this.wildlife.eggs;
       for (let i = eggs.length - 1; i >= 0; i--) {
         if (Math.hypot(eggs[i].x - this.player.x, eggs[i].y - this.player.y) > 18) continue;
-        this.pantry.TRUNG += 1;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Lượm một trứng, cất vô bếp', eggs[i].x, eggs[i].y - 24, '#f0e8d8', 11);
+        if (eggs[i].gold) {
+          this.player.cash += 50;
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Trứng vàng! Bán được $50', eggs[i].x, eggs[i].y - 24, '#ffd24a', 12);
+        } else {
+          this.pantry.TRUNG += 1;
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Lượm một trứng, cất vô bếp', eggs[i].x, eggs[i].y - 24, '#f0e8d8', 11);
+        }
         eggs.splice(i, 1);
       }
     }

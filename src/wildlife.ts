@@ -49,7 +49,7 @@ export class Wildlife {
   hyacinths: Hyacinth[] = [];
   hens: Hen[] = [];
   /** Eggs laid at dawn by the hens still alive; walk over one to eat it */
-  eggs: { x: number; y: number }[] = [];
+  eggs: { x: number; y: number; gold?: boolean }[] = [];
   private puffs: Puff[] = [];
   /** Expanding rings on the water where something dropped in */
   private ripples: { x: number; y: number; t: number; big: boolean }[] = [];
@@ -148,7 +148,7 @@ export class Wildlife {
   }
 
   renderHens(ctx: CanvasRenderingContext2D, night: boolean) {
-    for (const e of this.eggs) drawEgg(ctx, e.x, e.y);
+    for (const e of this.eggs) drawEgg(ctx, e.x, e.y, e.gold);
     for (const h of this.hens) {
       if (night) drawRoostingHen(ctx, h.x, h.y, h.brown);
       else drawHen(ctx, h.x, h.y, h.face, h.brown, h.peck > 0 && Math.floor(h.peck * 4) % 3 === 0, Math.floor((h.x + h.y) / 10) % 2);

@@ -51,10 +51,11 @@ export function drawRoostingHen(ctx: Ctx, x: number, y: number, brown: boolean) 
   blit(ctx, b, x, y);
 }
 
-export function drawEgg(ctx: Ctx, x: number, y: number) {
-  const b = bake('egg', 5, 5, 2, 4, (p) => {
-    p.ball(2, 2, 1.7, 2, '#f0e6d0');
-    p.px(1, 1, '#ffffff');
+export function drawEgg(ctx: Ctx, x: number, y: number, gold = false) {
+  const b = bake(gold ? 'egg|gold' : 'egg', 5, 5, 2, 4, (p) => {
+    p.ball(2, 2, 1.7, 2, gold ? '#ffd24a' : '#f0e6d0');
+    p.px(1, 1, gold ? '#fff0a0' : '#ffffff');
+    if (gold) p.fx(3, 0, 1, 1, '#fff0a0');
   });
   footShadow(ctx, x, y + 2, 8, 0.25);
   blit(ctx, b, x, y);
