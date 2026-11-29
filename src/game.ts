@@ -254,6 +254,10 @@ export class Game {
   private offeredNight = -1;
   /** Mõ báo động at the đình: seconds of alarm left, and the night it was rung */
   private alarmT = 0;
+  /** Bão lớn và trú bão trong đình: ngày đã báo bão, dân đã vào đình trú chưa, bão đang ập tới không */
+  private stormDay = -1;
+  private stormSheltered = false;
+  private stormActive = false;
   /** Đỉa trâu clinging to your legs, the roll timer, and how long you have been out of the water */
   private leeches = 0;
   /** Đêm Hội Ma: every tenth endless night the horde comes twice over and pays twice */
@@ -912,6 +916,10 @@ export class Game {
       this.village.buildMode = false;
       this.postVillageGuards();
       const omen = this.rollNightEvent();
+      if (this.stormActive) {
+        this.stormActive = false;
+        this.ui.showEventBanner('⛈ Bão tan rồi, gió lặng, mưa ngớt. Dân trong đình ùa ra, ai nấy còn run.', 4000);
+      }
       if (this.nightEvent === 'TRANG_RAM') {
         // Chợ phiên đêm rằm: ghe chợ neo ở bến (đầu cầu bến), bán đồ hiếm giá gấp đôi, chỉ đêm nay
         const pier = delta.layout.boardwalks[0];
@@ -1002,6 +1010,11 @@ export class Game {
       this.weather.gust = this.nightNumber >= 1 && Math.random() < 0.25 ? 0.5 : 0;
       if (this.weather.gust) this.particles.spawnFloatingText('Gió chướng thổi lồng lộng: trưa mát, mà lửa bén là cháy lan dữ lắm', this.player.x, this.player.y - 70, '#d0e8f0', 12);
     }
+    if (crossed(0.4) && this.stormDay === this.nightNumber && !this.stormActive) {
+      this.stormActive = true;
+      this.weather.force(0.95);
+      this.ui.showEventBanner(this.stormSheltered ? '⛈ Bão lớn ập tới! Dân đã vào đình trú, còn bạn thì núp trong đình cho chắc.' : '⛈ Bão lớn ập tới! Dân làng còn ngoài đồng run lẩy bẩy — mau vô đình trú, ngoài này sợ tăng nhanh lắm!', 6000);
+    }
     if (crossed(0.5)) this.weather.gust = 0;
     if (crossed(0.08)) {
       this.snails = [];
@@ -1034,6 +1047,13 @@ export class Game {
         this.dolphin = { x, y, t: 14, seen: false };
         break;
       }
+    }
+    if (crossed(0.2) && this.stormDay !== this.nightNumber && Math.random() < 0.4) {
+      this.stormDay = this.nightNumber;
+      this.stormSheltered = false;
+      this.stormActive = false;
+      this.ui.showEventBanner('⛈ Bão lớn sắp kéo tới chiều nay! Gõ mõ ở đình tập hợp dân vào đình trú — ai còn ngoài đồng lúc bão tới thì sợ tăng nhanh lắm.', 6500);
+      this.narrator.say('DUSK', true);
     }
     if (crossed(0.22) && Math.random() < 0.6) {
       this.turtleNest = null;
@@ -1775,6 +1795,10 @@ export class Game {
     }
     const dn = this.dinh;
     if (dn && !this.dayCycle.isNight && Math.hypot(dn.x - this.player.x, dn.y + 10 - this.player.y) < 90) {
+      if (this.stormDay === this.nightNumber && !this.stormSheltered) {
+        this.gatherStormShelter();
+        return true;
+      }
       this.upgradeDinh();
       return true;
     }
@@ -2083,6 +2107,9 @@ export class Game {
     this.hasBuffalo = false;
     this.miniBase = null;
     this.bigMap = false;
+    this.stormDay = -1;
+    this.stormSheltered = false;
+    this.stormActive = false;
     this.sunkSpots = [];
     this.sunkDay = -1;
     this.sunkFound = 0;
@@ -8283,6 +8310,22 @@ ${this.runSummary()}`,
     this.ui.showEventBanner('🥁 Cốc! Cốc! Cốc! Mõ đình báo động: nhà nhà chèn cửa, chòi gác bắn dồn dập!', 4500);
   }
 
+  /** Bão lớn: gõ mõ ở đình ban ngày thì dân làng đang ngoài đồng chạy vào đình trú bão */
+  private gatherStormShelter() {
+    if (!this.dinh) return;
+    this.stormSheltered = true;
+    let n = 0;
+    for (const v of this.people) {
+      if (v.state !== 'OUT') continue;
+      v.x = this.dinh.x + (Math.random() - 0.5) * 120;
+      v.y = this.dinh.y + 20 + Math.random() * 40;
+      n++;
+    }
+    for (let i = 0; i < 3; i++) setTimeout(() => this.sound.playBell(), i * 260);
+    this.fear = Math.max(0, this.fear - 15);
+    this.ui.showEventBanner(`🥁 Cốc! Cốc! Cốc! Mõ đình vang lên, ${n} bà con đang ngoài đồng chạy vô đình trú bão. Chiều nay bão tới thì ở trong đình là an toàn nhất.`, 5500);
+  }
+
   private makeOffering() {
     const p = this.player;
     const next = this.nightNumber + 1;
@@ -9631,6 +9674,11 @@ ${this.runSummary()}`,
     }
     let rate: number;
     if (!night) rate = -12;
+    if (this.stormActive && !night) {
+      const inDinh = !!this.dinh && Math.hypot(this.dinh.x - p.x, this.dinh.y - p.y) < 220;
+      rate = inDinh ? -12 : 6;
+      if (!inDinh && this.fear > 60 && Math.random() < dt * 0.2) this.particles.spawnFloatingText('Gió quật ngã cây, mưa xối xả — mau vô đình!', p.x, p.y - 70, '#c8d8e8', 11);
+    }
     else if (lit) rate = -5;
     else {
       rate = 1.5;
