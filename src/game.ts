@@ -16970,6 +16970,23 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.camera.restoreTransform(ctx);
       }
     }
+    // Vong 25 — cai thien D: vet sao phan chieu tren song dem khong trang — sao lap lanh tren mat nuoc (muc Vua/Cao)
+    if (this.dayCycle.isNight && this.nightOmens.event === 'KHONG_TRANG' && qualityGates(this.graphicsQuality).softReflections) {
+      const d = this.terrain.delta;
+      if (d) {
+        this.camera.applyTransform(ctx);
+        for (let i = 0; i < 12; i++) {
+          const sx = this.player.x + ((i * 211) % 1200) - 600;
+          const sy = this.player.y + ((i * 167) % 800) - 400;
+          if (!this.camera.isVisible(sx, sy, 10)) continue;
+          if (d.depthAt(sx, sy) < 0.15) continue;
+          const a = 0.08 + 0.14 * (0.5 + 0.5 * Math.sin(this.runClock * 3 + i * 2.7));
+          ctx.fillStyle = `rgba(200, 220, 255, ${a.toFixed(3)})`;
+          ctx.fillRect(sx - 5, sy, 10, 2);
+        }
+        this.camera.restoreTransform(ctx);
+      }
+    }
     // Vong 24 — cai thien C: vet nang tren song ban ngay — anh nang lap lanh tren mat nuoc (muc Vua/Cao)
     if (!this.dayCycle.isNight && qualityGates(this.graphicsQuality).softReflections) {
       const d = this.terrain.delta;
