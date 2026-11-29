@@ -1874,6 +1874,10 @@ export class Game {
       if (goldDay) this.ui.showEventBanner('✨ Bãi vàng sau lũ! Đêm qua triều cường rút để lại vàng vụn với ngọc trai dưới bùn — Mực đánh hơi thấy hết.', 5000);
       this.sunkSpots = [];
       if (this.sunkCap === 8) this.ui.showEventBanner('🌊 Bãi bồi sau lũ lộ ra nhiều đồ chìm — hôm nay Mực đánh hơi được gấp đôi (8 điểm thay vì 4).', 5000);
+      // Vong 18 — bao truoc dem hoi ma tu sang hom truoc de chuan bi dan bua
+      if (this.endless && (this.nightNumber + 1) % 10 === 0) {
+        this.ui.showEventBanner(`👑 Mai là đêm hội ma (đêm ${this.nightNumber + 1}) — Người Chìm kéo lên gấp đôi, vua hội ma đội vương miện trồi lên. Chuẩn bị đạn với bùa đi!`, 6500);
+      }
       for (let k = 0; k < 200 && this.sunkSpots.length < this.sunkCap; k++) {
         const x = 120 + Math.random() * (delta.worldW - 240);
         const y = 200 + Math.random() * (delta.worldH - 400);
@@ -2222,7 +2226,7 @@ export class Game {
     const calmLabel = night && this.calmNight === this.nightNumber ? ' · NƯỚC LẶNG' : '';
     const khaiLabel = this.khaiHaUntil >= this.nightNumber ? ' · KHAI HẠ' : '';
     const drumLabel = night && this.drumNight === this.nightNumber ? ' · TRỐNG CHẦU' : '';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
     this.ui.clockSub =
       night && remaining > 0
         ? `${hh}:${mm} · ${remaining} NGƯỜI CHÌM`
