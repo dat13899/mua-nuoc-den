@@ -159,6 +159,15 @@ export function renderRiverBackdrop(
   const farY = hy - 22;
   const farCol = mix(hex('#2e4a38'), bot, 0.55);
   const farX = camX * scale * 0.15;
+  // Rang duoc xa nhat: chi con bong mo hoa vao mau troi, troi cham nhat (parallax 0.08)
+  const farMangX = camX * scale * 0.08;
+  const farMangCol = mix(hex('#24382e'), bot, 0.72);
+  ctx.fillStyle = css(farMangCol);
+  for (let x = 0; x < viewW; x += 2) {
+    const wx = x + farMangX;
+    const hump = Math.round(4 + 2 * Math.sin(wx * 0.021 + 0.7) + 2 * Math.sin(wx * 0.047 + 2.1));
+    ctx.fillRect(x, farY - hump, 2, hump + 2);
+  }
   ctx.fillStyle = css(farCol);
   for (let x = 0; x < viewW; x += 2) {
     const wx = x + farX;
@@ -200,6 +209,23 @@ export function renderRiverBackdrop(
   ctx.fillRect(boatX + 7, boatY - 5, 6, 1);
 
   // Near bank: darker bushes, banana leaves and the odd stilt house just above the map's edge
+  // Rang duoc bo xa: tung khom duoc voi re chong cam xuong nuoc, troi nhanh hon lop xa (parallax 0.22)
+  const mangX = camX * scale * 0.22;
+  const mangCol = mix(hex('#1e3a26'), bot, 0.38);
+  const mangTop = mix(hex('#2e5238'), bot, 0.38);
+  for (let i = Math.floor(mangX / 34) - 1; i < Math.floor((mangX + viewW) / 34) + 2; i++) {
+    if (h1(i * 3.7) < 0.35) continue;
+    const x = Math.round(i * 34 - mangX + h1(i) * 16);
+    const base = riverTop + 7;
+    const hgt = 6 + Math.round(h1(i + 2) * 6);
+    ctx.fillStyle = css(mangCol);
+    for (const rx of [-4, 0, 4]) ctx.fillRect(x + rx, base - 4, 1, 4); // re chong
+    ctx.fillRect(x - 1, base - hgt, 2, hgt);
+    ctx.fillStyle = css(mangTop);
+    ctx.fillRect(x - 6, base - hgt - 2, 13, 3);
+    ctx.fillRect(x - 4, base - hgt - 4, 9, 2);
+  }
+
   const nearX = camX * scale * 0.4;
   const nearCol = mix(hex('#1e3a26'), bot, 0.2);
   ctx.fillStyle = css(nearCol);
