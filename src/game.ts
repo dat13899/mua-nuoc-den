@@ -868,6 +868,9 @@ export class Game {
   /** Vòng 35 — bắt bướm buổi sáng: sáng (0.05–0.3) nắng ráo, bướm bay quanh bãi hoa gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $5/con cho trẻ con */
   private butterflies: { x: number; y: number; t: number }[] = [];
   private butterflyT = 0;
+  /** Vòng 36 — bắt cào cào buổi sáng: sáng (0.05–0.3) nắng ráo, cào cào nhảy trên bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $3/con cho trẻ con */
+  private grasshoppers: { x: number; y: number; t: number }[] = [];
+  private grasshopperT = 0;
   /** Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày (1 lần/ngày) */
   private cicadaBarkDay = -1;
   private cricketFightDay = -1;
@@ -6883,6 +6886,8 @@ export class Game {
     this.cicadaT = 0;
     this.dragonflies = [];
     this.butterflies = [];
+    this.grasshoppers = [];
+    this.grasshopperT = 0;
     this.dragonflyT = 0;
     this.dragonflyBarkDay = -1;
     this.butterflyBarkDay = -1;
@@ -15417,6 +15422,34 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.particles.spawnFloatingText('Bắt được con bướm cánh vàng, bán cho trẻ con $5', c.x, c.y - 24, '#f0c040', 11);
       }
     }
+    // Vòng 36 — bắt cào cào buổi sáng: sáng nắng ráo cào cào nhảy trên bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $3/con cho trẻ con
+    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.weather.intensity < 0.3 && this.terrain.delta) {
+      this.grasshopperT -= dt;
+      if (this.grasshopperT <= 0 && this.grasshoppers.length < 3) {
+        this.grasshopperT = 4;
+        const d = this.terrain.delta;
+        for (let k = 0; k < 10; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const rr = 100 + Math.random() * 220;
+          const x = d.village.x + Math.cos(a) * rr;
+          const y = d.village.y + Math.sin(a) * rr * 0.7;
+          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
+          this.grasshoppers.push({ x, y, t: 45 });
+          break;
+        }
+      }
+    } else if (this.grasshoppers.length) this.grasshoppers = [];
+    for (const c of this.grasshoppers) c.t -= dt;
+    this.grasshoppers = this.grasshoppers.filter((c) => c.t > 0);
+    for (let i = this.grasshoppers.length - 1; i >= 0; i--) {
+      const c = this.grasshoppers[i];
+      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
+        this.grasshoppers.splice(i, 1);
+        this.player.cash += 3;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Bắt được con cào cào xanh, bán cho trẻ con $3', c.x, c.y - 24, '#7ac85a', 11);
+      }
+    }
     // Vong 21 — tom cang xanh dem: ban dem tom cang len bo song gan lang
     if (this.dayCycle.isNight && this.terrain.delta) {
       this.prawnT -= dt;
@@ -20295,7 +20328,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       });
       this.camera.restoreTransform(ctx);
     }
-    if (this.frogs.length || this.crickets.length || this.prawns.length || this.snakes.length || this.turtle || this.cicadas.length || this.dragonflies.length || this.butterflies.length) {
+    if (this.frogs.length || this.crickets.length || this.prawns.length || this.snakes.length || this.turtle || this.cicadas.length || this.dragonflies.length || this.butterflies.length || this.grasshoppers.length) {
       this.camera.applyTransform(ctx);
       for (const f of this.frogs) {
         if (this.camera.isVisible(f.x, f.y, 20)) CS.drawFrog(ctx, f.x, f.y, Math.floor(this.runClock * 2 + f.x) % 5 === 0);
@@ -20311,6 +20344,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       for (const c of this.butterflies) {
         if (this.camera.isVisible(c.x, c.y, 20)) CS.drawButterfly(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
+      }
+      for (const c of this.grasshoppers) {
+        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawGrasshopper(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
       }
       for (const q of this.prawns) {
         if (this.camera.isVisible(q.x, q.y, 20)) CS.drawPrawn(ctx, q.x, q.y, this.runClock + q.x);

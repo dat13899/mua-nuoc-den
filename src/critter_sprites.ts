@@ -775,3 +775,20 @@ export function drawLeapFish(ctx: Ctx, x: number, y: number, face: number, frame
   });
   blit(ctx, b, x, y, face < 0);
 }
+
+export function drawGrasshopper(ctx: Ctx, x: number, y: number, hop: boolean) {
+  const b = bake(`grasshopper|${hop ? 1 : 0}`, 14, 12, 7, 11, (p) => {
+    // cào cào xanh: thân dài, chân sau to nhảy cao, râu dài
+    p.line(7, 6, 7, 10, '#4a8a2a', 2);
+    p.ball(7, 4, 2, 2, '#3a6a1e');
+    p.fx(6, 3, 1, 1, '#141008');
+    p.line(6, 3, 4, 1, '#2a4a14', 1);
+    p.line(8, 3, 10, 1, '#2a4a14', 1);
+    p.line(5, 8, 2, hop ? 4 : 11, '#3a6a1e', 1);
+    p.line(9, 8, 12, hop ? 4 : 11, '#3a6a1e', 1);
+    p.line(7, 8, 7, 11, '#5a9a3a', 1);
+    p.px(6, 5, '#7ac85a');
+    p.px(8, 6, '#7ac85a');
+  });
+  blit(ctx, b, x, y - (hop ? 3 : 0));
+}
