@@ -21134,7 +21134,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (this.camera.isVisible(c.x, c.y, 20)) CS.drawDungBeetle(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
       }
       for (const c of this.gardenSnails) {
-        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawSnail(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
+        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawSnail(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 2 === 0 ? 1 : -1);
       }
       for (const q of this.prawns) {
         if (this.camera.isVisible(q.x, q.y, 20)) CS.drawPrawn(ctx, q.x, q.y, this.runClock + q.x);
