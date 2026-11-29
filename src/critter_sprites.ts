@@ -811,3 +811,21 @@ export function drawLadybug(ctx: Ctx, x: number, y: number, crawl: boolean) {
   });
   blit(ctx, b, x, y);
 }
+
+export function drawDungBeetle(ctx: Ctx, x: number, y: number, crawl: boolean) {
+  const b = bake(`dungbeetle|${crawl ? 1 : 0}`, 12, 10, 6, 9, (p) => {
+    // bo hung: mai den bong tron nhu hat dau, chan khoe dao dat, sung nho
+    p.ellipse(6, 5, 5, 4, '#1a1410');
+    p.ellipse(6, 4, 4, 3, '#2a2218');
+    p.px(5, 3, '#4a4030');
+    p.px(7, 3, '#4a4030');
+    p.line(6, 1, 6, 0, '#1a1410', 1);
+    p.px(5, 0, '#1a1410');
+    p.px(7, 0, '#1a1410');
+    p.line(2, 7, 1, crawl ? 9 : 8, '#1a1410', 1);
+    p.line(10, 7, 11, crawl ? 9 : 8, '#1a1410', 1);
+    p.line(3, 8, 2, 9, '#1a1410', 1);
+    p.line(9, 8, 10, 9, '#1a1410', 1);
+  });
+  blit(ctx, b, x, y);
+}
