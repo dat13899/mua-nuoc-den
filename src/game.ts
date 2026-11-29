@@ -352,6 +352,7 @@ export class Game {
   /** Vong 9 — nuoi ca loc trong lu: ca loc mua tha vo lu nuoc mua, 3 ngay sau ban $25/con (toi da 3 con) */
   private locInJar = 0;
   private locJarDay = -1;
+  private locFedDay = -1;
   /** Vong 9 — cau doi Tet dan cua: mua $15 o cho noi, dan truoc cua nha, dem do Nguoi Chim ne cua nhu den long ma ma khong ton dau */
   private couplets = 0;
   private coupletDoors: number[] = [];
@@ -2044,6 +2045,14 @@ export class Game {
     }
     const rj = this.rainJar;
     if (rj && Math.hypot(rj.x - this.player.x, rj.y - this.player.y) < 40) {
+      if (this.locInJar > 0 && this.nightNumber - this.locJarDay < 3 && this.locFedDay !== this.nightNumber && this.pantry.RAU >= 1) {
+        this.pantry.RAU--;
+        this.locJarDay--;
+        this.locFedDay = this.nightNumber;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Cho cá lóc trong lu ăn rau muống — lớn nhanh hơn 1 ngày', rj.x, rj.y - 50, '#9ae07a', 11);
+        return true;
+      }
       if (this.locInJar > 0 && this.nightNumber - this.locJarDay >= 3) {
         const n = this.locInJar;
         this.locInJar = 0;
@@ -2943,6 +2952,7 @@ export class Game {
     this.firesideDay = -1;
     this.locInJar = 0;
     this.locJarDay = -1;
+    this.locFedDay = -1;
     this.couplets = 0;
     this.coupletDoors = [];
     this.charmKillCount = 0;
@@ -12673,7 +12683,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: 'NẰM VÕNG NGỦ TRƯA', x: s.x, y: s.y };
       } else if (!promptPoi && this.rainJar && Math.hypot(this.rainJar.x - this.player.x, this.rainJar.y - this.player.y) < 40) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: this.locInJar > 0 && this.nightNumber - this.locJarDay >= 3 ? 'BÁN CÁ LÓC TRONG LU ($25/con, có ' + this.locInJar + ' con)' : this.locInJar > 0 ? 'LU CÓ CÁ LÓC ĐANG LỚN (' + this.locInJar + ' con, còn ' + (3 - (this.nightNumber - this.locJarDay)) + ' ngày)' : this.rainJar.fill >= 0.25 ? 'MÚC NƯỚC MƯA' : 'LU CẠN', x: s.x, y: s.y };
+        this.promptScreen = { label: this.locInJar > 0 && this.nightNumber - this.locJarDay >= 3 ? 'BÁN CÁ LÓC TRONG LU ($25/con, có ' + this.locInJar + ' con)' : this.locInJar > 0 ? 'LU CÓ CÁ LÓC ĐANG LỚN (' + this.locInJar + ' con, còn ' + (3 - (this.nightNumber - this.locJarDay)) + ' ngày)' + (this.locFedDay !== this.nightNumber && this.pantry.RAU >= 1 ? ' · CHO ĂN 1 RAU' : '') : this.rainJar.fill >= 0.25 ? 'MÚC NƯỚC MƯA' : 'LU CẠN', x: s.x, y: s.y };
       } else if (!promptPoi && this.turtleNest && Math.hypot(this.turtleNest.x - this.player.x, this.turtleNest.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'BỚI TRỨNG RÙA', x: s.x, y: s.y };
