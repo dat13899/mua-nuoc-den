@@ -495,6 +495,9 @@ export class Game {
   private fullMoonDay = -1;
   /** Điểm câu cá đêm ở bến: câu ở đầu bến ban đêm thì cá hiếm hơn, thỉnh thoảng dính đồ lạ */
   private nightSpot = false;
+  /** Tủ thuốc làng cạnh giếng: 1 rau + 1 cá chế thuốc, chữa cửa nhà và dân quân, dân gác mạnh hơn đêm đó */
+  private medBoostNight = -1;
+  private medUsedDay = -1;
   /** Gian bếp: what you have brought home to cook */
   private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
   /** Rau muống patches in the shallows: pick a bunch once a day each */
@@ -1636,6 +1639,23 @@ export class Game {
       }
       return true;
     }
+    if (wl && Math.hypot(wl.x - this.player.x, wl.y + 56 - this.player.y) < 50) {
+      if (this.medUsedDay === this.nightNumber) {
+        this.particles.spawnFloatingText('Hôm nay đã chế thuốc rồi, mai quay lại', wl.x, wl.y + 6, '#c8b890', 11);
+      } else if (this.pantry.RAU < 1 || this.pantry.CA < 1) {
+        this.particles.spawnFloatingText('Chế thuốc cần 1 rau thảo dược và 1 cá', wl.x, wl.y + 6, '#f87171', 11);
+      } else {
+        this.pantry.RAU--;
+        this.pantry.CA--;
+        this.medUsedDay = this.nightNumber;
+        this.medBoostNight = this.nightNumber + 1;
+        for (const d of this.doors) d.hp = 20;
+        if (this.militia) this.militia.hp = 100;
+        this.sound.playAchievement();
+        this.particles.spawnFloatingText('Chế xong thang thuốc: cửa nhà vá lành, Anh Sáu khỏe lại, đêm nay dân gác bắn mạnh hơn', wl.x, wl.y + 6, '#9fe8a8', 12);
+      }
+      return true;
+    }
     if (wl && Math.hypot(wl.x - this.player.x, wl.y - this.player.y) < 50) {
       if (wl.cd > 0) {
         this.particles.spawnFloatingText(`Gàu còn ướt, chờ ${Math.ceil(wl.cd)} giây`, wl.x, wl.y - 50, '#a8c8d8', 11);
@@ -2002,6 +2022,8 @@ export class Game {
     this.fullMoonLanterns = 0;
     this.fullMoonDay = -1;
     this.nightSpot = false;
+    this.medBoostNight = -1;
+    this.medUsedDay = -1;
     this.marks = [];
     this.rainbowFoot = null;
     this.hail = false;
@@ -5224,8 +5246,8 @@ ${this.runSummary()}`,
       const a = (i / Math.max(1, rescued.length)) * Math.PI * 2 + 0.6;
       const t = this.terrain.addTurret(d.village.x + Math.cos(a) * 110, d.village.y + 30 + Math.sin(a) * 70, 0.55);
       t.range = 330;
-      t.fireRate = 1.6;
-      t.damage = 34;
+      t.fireRate = this.medBoostNight === this.nightNumber ? 2.4 : 1.6;
+      t.damage = this.medBoostNight === this.nightNumber ? 55 : 34;
       t.lifeTime = t.maxLifeTime = 9999;
       t.villager = { name: p.name ?? 'Dân làng', ...looks[i % looks.length] };
     });
@@ -8094,6 +8116,7 @@ ${this.runSummary()}`,
   private drawWell(ctx: CanvasRenderingContext2D) {
     const w = this.well!;
     VP.drawWell(ctx, w.x, w.y, this.wellCovered, w.cd > 57);
+    VP.drawMedCabinet(ctx, w.x, w.y + 56);
   }
 
 
@@ -11243,6 +11266,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && this.shoal && Math.hypot(this.shoal.x - this.player.x, this.shoal.y - this.player.y) < 100) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'QUĂNG LƯỚI BẮT CÁ', x: s.x, y: s.y };
+      } else if (!promptPoi && this.well && Math.hypot(this.well.x - this.player.x, this.well.y + 56 - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.well.x, this.well.y - 4);
+        this.promptScreen = { label: this.medUsedDay === this.nightNumber ? 'ĐÃ CHẾ THUỐC HÔM NAY' : 'CHẾ THUỐC (1 rau 1 cá)', x: s.x, y: s.y };
       } else if (!promptPoi && this.well && Math.hypot(this.well.x - this.player.x, this.well.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.well.x, this.well.y - 60);
         this.promptScreen = { label: !this.wellCovered && this.nightNumber >= 3 && !this.dayCycle.isNight ? 'ĐẬY NẮP GIẾNG (1 tre)' : this.well.cd > 0 ? `GIẾNG (${Math.ceil(this.well.cd)}s)` : 'MÚC NƯỚC GIẾNG', x: s.x, y: s.y };

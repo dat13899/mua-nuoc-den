@@ -75,6 +75,24 @@ export function drawWell(ctx: Ctx, x: number, y: number, covered: boolean, dippi
   blit(ctx, b, x, y);
 }
 
+/** Tủ thuốc làng: a small wooden medicine cabinet by the well, herb jars and a red cross */
+export function drawMedCabinet(ctx: Ctx, x: number, y: number) {
+  footShadow(ctx, x, y, 36);
+  const b = bake('medcab', 18, 22, 9, 21, (p) => {
+    p.box(2, 2, 14, 19, WOOD);
+    p.rect(2, 2, 14, 2, sh(WOOD, 1.2));
+    p.rect(3, 6, 12, 1, WOOD_D);
+    p.rect(3, 12, 12, 1, WOOD_D);
+    p.ball(5, 9, 1.6, 1.6, '#7a9a4a');
+    p.ball(11, 9, 1.6, 1.6, '#c8a050');
+    p.ball(8, 15, 1.6, 1.6, '#a85a3a');
+    p.rect(13, 15, 2, 2, '#e8e0d0');
+    p.fx(8, 3, 2, 1, '#c8321e');
+    p.fx(7, 4, 4, 1, '#c8321e');
+  });
+  blit(ctx, b, x, y);
+}
+
 // ------------------------------------------------------------------ fig tree
 
 const FIG_LEAVES = ['#1c3418', '#2a4a22', '#3c6a2c', '#5a8a3a', '#7aa84c'];
