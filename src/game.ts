@@ -16761,7 +16761,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.chili && !this.dayCycle.isNight && Math.hypot(this.chili.x - this.player.x, this.chili.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.chili.x, this.chili.y - 70);
         const chReady2 = this.chili.plantedDay >= 0 && this.nightNumber > this.chili.plantedDay;
-        this.promptScreen = { label: chReady2 ? (this.chiliPods >= 6 ? 'ỚT HIỂM CHÍN (đầy giỏ 6 trái rồi)' : 'HÁI ỚT HIỂM (đang có ' + this.chiliPods + '/6 trái — 1 cá + 1 ớt kho ớt hiểm)') : this.chili.plantedDay < 0 ? 'TRỒNG ỚT HIỂM (1 rau làm giống)' : 'ỚT HIỂM ĐANG LỚN (mai hái được 3 trái)', x: s.x, y: s.y };
+        this.promptScreen = { label: chReady2 ? (this.chiliPods >= 6 ? 'ỚT HIỂM CHÍN (đầy giỏ 6 trái rồi)' : 'HÁI ỚT HIỂM (đang có ' + this.chiliPods + '/6 trái — 1 cá + 1 ớt kho ớt hiểm)') : this.chili.plantedDay < 0 ? 'TRỒNG ỚT HIỂM (1 rau làm giống)' : 'ỚT HIỂM ĐANG LỚN (còn ' + Math.max(1, this.chili.plantedDay + 1 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
       } else if (!promptPoi && this.gac && !this.dayCycle.isNight && Math.hypot(this.gac.x - this.player.x, this.gac.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.gac.x, this.gac.y - 70);
         const gcReady2 = this.gac.plantedDay >= 0 && this.nightNumber > this.gac.plantedDay + 1;
