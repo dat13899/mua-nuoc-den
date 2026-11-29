@@ -687,20 +687,19 @@ export class Player {
       const mountY = 2 - (FOLK_FRAME.h - FOLK_FRAME.handY) * 2 - bob;
 
       if (!this.isDashing) {
-        const lColor = this.activeWeapon.config.isRailgun
-          ? 'rgba(217, 110, 255, 0.55)'
+        // Khong ve tia laser dai nua: duong do xuyen man hinh doc thanh do sci-fi,
+        // lac voi lang que song nuoc. Chi de dau + nho nhat ngay sau dau nong,
+        // van nam dung tren huong nong sung nen ngam ban khong doi.
+        const dotColor = this.activeWeapon.config.isRailgun
+          ? '#d96eff'
           : this.activeWeapon.config.isTesla
-            ? 'rgba(45, 226, 230, 0.45)'
-            : 'rgba(217, 74, 56, 0.4)';
-        drawPixelLine(
-          ctx,
-          mountX + Math.cos(this.aimAngle) * 18,
-          mountY + Math.sin(this.aimAngle) * 18,
-          mountX + Math.cos(this.aimAngle) * 170,
-          mountY + Math.sin(this.aimAngle) * 170,
-          lColor,
-          2
-        );
+            ? '#7ae8ea'
+            : '#ffd27a';
+        const dx = snapWorldPx(mountX + Math.cos(this.aimAngle) * 46);
+        const dy = snapWorldPx(mountY + Math.sin(this.aimAngle) * 46);
+        ctx.fillStyle = dotColor;
+        ctx.fillRect(dx - 3, dy - 1, 6, 2);
+        ctx.fillRect(dx - 1, dy - 3, 2, 6);
       }
 
       const baked = heldGuns[wType];

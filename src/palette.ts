@@ -1,52 +1,6 @@
 /**
- * Kingdom Two Crowns-inspired Unified Pixel Art Palette (42-Color Moody Dusk + Signal Warmth)
- * & Crisp 5x7 Bitmap Pixel Font Renderer (zero blurry anti-aliased text on the pixel buffer).
+ * Crisp 5x7 Bitmap Pixel Font Renderer (zero blurry anti-aliased text on the pixel buffer).
  */
-
-export const KINGDOM_PALETTE_HEX: readonly string[] = [
-  '#060812', // 0 Void Abyss Outline
-  '#0c1021', // 1 Deep Midnight Indigo
-  '#131b33', // 2 Dusk Navy
-  '#1e2b4a', // 3 Twilight Slate Blue
-  '#2e4166', // 4 Mist Steel Blue
-  '#49628a', // 5 Horizon Haze Blue
-  '#728cb5', // 6 Moonlight Silver Blue
-  '#b8cbe6', // 7 Pale Moon Rim
-  '#071414', // 8 Deep Pine Shadow
-  '#0d2424', // 9 Pine Canopy Dark
-  '#163b38', // 10 Mossy Teal Mid
-  '#235c54', // 11 Biolab Emerald
-  '#388f79', // 12 Sage Leaf Light
-  '#64c496', // 13 Spore Mint Glow
-  '#171c26', // 14 Dark Concrete
-  '#252c3b', // 15 Asphalt Mid
-  '#384257', // 16 Stone Light
-  '#566480', // 17 Concrete Highlight
-  '#8190ab', // 18 Pale Metal
-  '#c4d0e3', // 19 Steel Glint
-  '#1c1214', // 20 Dried Blood / Rust Dark
-  '#381c1c', // 21 Rust Brick
-  '#632724', // 22 Crimson Shadow
-  '#9e342d', // 23 Signal Red
-  '#d94a38', // 24 Torch Ember
-  '#ff7a33', // 25 Warm Flame Orange
-  '#ffb838', // 26 Lantern Gold
-  '#fff099', // 27 White-Hot Torch Core
-  '#1a1510', // 28 Bark Dark
-  '#38281c', // 29 Timber Mid
-  '#5e432b', // 30 Sandbag Ochre
-  '#8c663e', // 31 Dry Grass Tan
-  '#0c2b3d', // 32 Deep Canal Water
-  '#124863', // 33 Water Mid
-  '#1b7394', // 34 Water Rim
-  '#2de2e6', // 35 Electric Cyan
-  '#c4fcfc', // 36 Arc Flash White
-  '#261538', // 37 Void Shadow Purple
-  '#4a236b', // 38 Cultist Violet
-  '#863eb8', // 39 Plasma Purple
-  '#d96eff', // 40 Neon Magenta
-  '#628c26', // 41 Acid Olive
-];
 
 const FONT_5X7: Record<string, readonly number[]> = {
   '0': [0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110],
