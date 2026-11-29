@@ -13422,6 +13422,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.tamarind) dot(this.tamarind.x, this.tamarind.y, '#a85a2a', s);
       if (this.longan) dot(this.longan.x, this.longan.y, '#f0d060', s);
       if (this.oAnQuan) dot(this.oAnQuan.x, this.oAnQuan.y, '#e8a040', s);
+      // Vòng 31 — cải thiện A: bản đồ hiện thêm chấm ổi, lá lốt, tắc, chanh dây, bắn bi
+      if (this.guava) dot(this.guava.x, this.guava.y, '#f0a0b0', s);
+      if (this.laLot) dot(this.laLot.x, this.laLot.y, '#1e5a2a', s);
+      if (this.tac) dot(this.tac.x, this.tac.y, '#f0d060', s);
+      if (this.passion) dot(this.passion.x, this.passion.y, '#b08ad8', s);
+      if (this.marbles) dot(this.marbles.x, this.marbles.y, '#f08a20', s);
       if (this.dayCycle.isNight) for (const q of this.snakes) dot(q.x, q.y, blink ? '#7ae85a' : '#c8f0a0', s);
       if (this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.puppetNight === this.nightNumber) dot(this.mirrorSpot.x, this.mirrorSpot.y, blink ? '#c08aff' : '#e8d8ff', s + 1);
       if (this.silkBasket) dot(this.silkBasket.x, this.silkBasket.y, '#f0a0c0', s);
