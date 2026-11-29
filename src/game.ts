@@ -369,6 +369,8 @@ export class Game {
   private fisherman: { x: number; y: number; state: string } | null = null;
   /** Vong 17 — chuong bo cau dua thu: gui thu $5 mot lan/ngay, sang sau bo cau ve mang qua tu xom ben */
   private pigeonCoop: { x: number; y: number; sentDay: number } | null = null;
+  /** Vong 18 — chuong ga de trung: cho an 1 rau ban ngay, sang sau ga de 1-2 trung vo bep */
+  private henCoop: { x: number; y: number; fedDay: number; eggs: number } | null = null;
   /** Vong 17 — bui duoc chat cui: chat 1 lan/ngay duoc 2 tre, 20% bi gai duoc cao -5 mau */
   private mangrove: { x: number; y: number; day: number } | null = null;
   /** Vong 17 — gian phoi ca kho: bo 2 ca vo phoi, sang sau thu ban $30; dem giong thi ca uon mat */
@@ -1984,6 +1986,11 @@ export class Game {
             this.particles.spawnFloatingText('Yến tha về 1 lá bùa lạ', this.player.x, this.player.y - 100, '#ffd27a', 11);
           }
         }
+        // Vong 18 — chuong ga de trung: hom qua cho an thi sang nay ga de 1-2 trung
+        if (this.henCoop && this.henCoop.fedDay === this.nightNumber - 1) {
+          this.henCoop.eggs = 1 + (Math.random() < 0.5 ? 1 : 0);
+          this.particles.spawnFloatingText(`Gà trong chuồng đẻ ${this.henCoop.eggs} trứng — ra chuồng thu về bếp`, this.player.x, this.player.y - 110, '#f0ead8', 11);
+        }
         // Vong 17 — chuong bo cau dua thu: sang sau bo cau ve mang qua tu xom ben
         if (this.pigeonCoop && this.pigeonCoop.sentDay === this.nightNumber - 1) {
           const pr = Math.random();
@@ -2785,6 +2792,26 @@ export class Game {
         frk.spoiled = false;
         this.sound.playPickup();
         this.particles.spawnFloatingText('Bỏ 2 cá lên giàn phơi — mai nắng là thành cá khô', frk.x, frk.y - 60, '#e8dcc0', 11);
+      }
+      return true;
+    }
+    // Vong 18 — chuong ga de trung: cho an 1 rau ban ngay, thu trung vo bep
+    const hc = this.henCoop;
+    if (hc && !this.dayCycle.isNight && Math.hypot(hc.x - this.player.x, hc.y - this.player.y) < 60) {
+      if (hc.eggs > 0) {
+        this.pantry.TRUNG += hc.eggs;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(`Thu ${hc.eggs} trứng gà vô bếp (đang có ${this.pantry.TRUNG} trứng — nấu ăn được rồi)`, hc.x, hc.y - 60, '#f0ead8', 11);
+        hc.eggs = 0;
+      } else if (hc.fedDay === this.nightNumber) {
+        this.particles.spawnFloatingText('Gà ăn rồi, mai gà đẻ trứng', hc.x, hc.y - 60, '#c8b890', 11);
+      } else if (this.pantry.RAU < 1) {
+        this.particles.spawnFloatingText('Cho gà ăn cần 1 rau trong bếp', hc.x, hc.y - 60, '#f87171', 11);
+      } else {
+        this.pantry.RAU--;
+        hc.fedDay = this.nightNumber;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Cho gà ăn 1 rau — sáng mai gà đẻ trứng', hc.x, hc.y - 60, '#a8d8a0', 11);
       }
       return true;
     }
@@ -4182,6 +4209,7 @@ export class Game {
     this.teachDay = -1;
     this.mangrove = null;
     this.pigeonCoop = null;
+    this.henCoop = null;
     this.swallowNest = null;
     this.hammock = null;
     this.haystacks = [];
@@ -4646,6 +4674,17 @@ export class Game {
         this.pigeonCoop = { x: px, y: py, sentDay: -1 };
       }
       taken.push(this.pigeonCoop);
+      for (let k = 0; k < 320 && !this.henCoop; k++) {
+        const a = k * 4.1 + 2.7;
+        const px = delta.village.x + Math.cos(a) * (150 + k * 2.5);
+        const py = delta.village.y + Math.sin(a) * (110 + k * 1.8);
+        if (delta.depthAt(px, py) > 0 || delta.elevationAt(px, py) < 0.53 || delta.inHouse(px, py, 130) || delta.inHouse(px, py + 120, 60) || delta.onPath(px, py, 30)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - px, o.y - py) < 160)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - px, o.y - py) < 100)) continue;
+        if ([...this.figs, ...this.tombs].some((o) => Math.hypot(o.x - px, o.y - py) < 200)) continue;
+        this.henCoop = { x: px, y: py, fedDay: -1, eggs: 0 };
+      }
+      taken.push(this.henCoop);
       for (let k = 0; k < 320 && !this.mangrove; k++) {
         const a = k * 2.3 + 1.4;
         const mx = delta.village.x + Math.cos(a) * (150 + k * 2.5);
@@ -14412,6 +14451,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.pigeonCoop && !this.dayCycle.isNight && Math.hypot(this.pigeonCoop.x - this.player.x, this.pigeonCoop.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.pigeonCoop.x, this.pigeonCoop.y - 70);
         this.promptScreen = { label: this.pigeonCoop.sentDay === this.nightNumber ? 'THƯ ĐÃ GỬI — MAI BỒ CÂU VỀ' : 'GỬI THƯ BỒ CÂU QUA XÓM BÊN ($5, MAI NHẬN QUÀ)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.henCoop && !this.dayCycle.isNight && Math.hypot(this.henCoop.x - this.player.x, this.henCoop.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.henCoop.x, this.henCoop.y - 70);
+        this.promptScreen = { label: this.henCoop.eggs > 0 ? `THU TRỨNG GÀ (${this.henCoop.eggs} quả vô bếp)` : this.henCoop.fedDay === this.nightNumber ? 'GÀ ĐÃ ĂN — MAI ĐẺ TRỨNG' : 'CHO GÀ ĂN (1 rau, mai gà đẻ trứng)', x: s.x, y: s.y };
       } else if (!promptPoi && this.mangrove && !this.dayCycle.isNight && Math.hypot(this.mangrove.x - this.player.x, this.mangrove.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.mangrove.x, this.mangrove.y - 70);
         this.promptScreen = { label: this.mangrove.day === this.nightNumber ? 'ĐÃ CHẶT CỦI HÔM NAY' : 'CHẶT CỦI ĐƯỚC (2 TRE)', x: s.x, y: s.y };
@@ -15344,6 +15386,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.pigeonCoop && this.camera.isVisible(this.pigeonCoop.x, this.pigeonCoop.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawPigeonCoop(ctx, this.pigeonCoop.x, this.pigeonCoop.y, this.runClock);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.henCoop && this.camera.isVisible(this.henCoop.x, this.henCoop.y, 80)) {
+      this.camera.applyTransform(ctx);
+      VP.drawHenCoop(ctx, this.henCoop.x, this.henCoop.y, this.henCoop.eggs, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.mangrove && this.camera.isVisible(this.mangrove.x, this.mangrove.y, 80)) {

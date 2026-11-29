@@ -1103,6 +1103,39 @@ export function drawLocust(ctx: Ctx, x: number, y: number, flap: number) {
   blit(ctx, b, x, y);
 }
 
+// ------------------------------------------------------------------ hen coop (Vong 18)
+
+/** Chuồng gà đẻ trứng: chuồng tre trên cọc, gà mái đậu trên mái, trứng trắng lộ trong ổ rơm */
+export function drawHenCoop(ctx: Ctx, x: number, y: number, eggs: number, time: number) {
+  footShadow(ctx, x, y + 4, 56, 0.28);
+  const bob = Math.floor(time * 1.5) % 2;
+  const coop = bake(`henCoop|${eggs}|${bob}`, 32, 32, 16, 30, (p) => {
+    // legs and floor
+    p.rect(6, 22, 2, 8, WOOD_D);
+    p.rect(24, 22, 2, 8, WOOD_D);
+    p.rect(4, 20, 24, 3, WOOD);
+    // the coop: bamboo slats with a straw nest on the side
+    p.box(5, 10, 22, 10, '#8a6a34');
+    p.dither(5, 10, 22, 10, '#75552a', 3);
+    for (let k = 0; k < 5; k++) p.rect(6 + k * 4, 10, 1, 10, '#5a3a1a');
+    p.rect(5, 10, 22, 1, '#a88048');
+    // straw nest with white eggs
+    p.rect(22, 16, 8, 4, '#d8b860');
+    p.dither(22, 16, 8, 4, '#b89848', 2);
+    for (let k = 0; k < eggs; k++) p.ball(24 + k * 3, 15, 1.5, 2, '#f0ead8');
+    // slanted leaf roof
+    p.rect(3, 7, 26, 3, THATCH);
+    p.dither(3, 7, 26, 3, sh(THATCH, 0.8), 2);
+    // a brown hen on the roof, bobbing
+    const hy = 5 + bob;
+    p.ball(12, hy, 2.5, 2, '#a06030');
+    p.ball(14, hy - 2, 1.5, 1.5, '#a06030');
+    p.px(16, hy - 2, '#e8a040'); // beak
+    p.px(14, hy - 3, '#d83a2a'); // comb
+  });
+  blit(ctx, coop, x, y);
+}
+
 // ------------------------------------------------------------------ pigeon coop (Vong 17)
 
 /** Chuồng bồ câu đưa thư: chuồng gỗ trên cọc, hai con bồ câu xám đậu trên mái */
