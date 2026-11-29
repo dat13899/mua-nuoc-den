@@ -371,6 +371,8 @@ export class Game {
   private pigeonCoop: { x: number; y: number; sentDay: number } | null = null;
   /** Vong 17 — bui duoc chat cui: chat 1 lan/ngay duoc 2 tre, 20% bi gai duoc cao -5 mau */
   private mangrove: { x: number; y: number; day: number } | null = null;
+  /** Vong 17 — gian phoi ca kho: bo 2 ca vo phoi, sang sau thu ban $30; dem giong thi ca uon mat */
+  private fishRack: { x: number; y: number; drying: number; day: number; spoiled: boolean } | null = null;
   /** Vong 11 — thay lang ghe lang: ngay 2, 9, 16... thay lang chong xuong toi, mua thang thuoc $30 hoi day mau, chua dan om $20 */
   private healer: { x: number; y: number } | null = null;
   private baitUntil = -1;
@@ -1340,6 +1342,8 @@ export class Game {
         },
       });
       if (omen.starShards) this.starShards = omen.starShards;
+      // Vong 17 — gian phoi ca kho: dem giong thi ca dang phoi uot het, uon mat
+      if (this.fishRack && this.fishRack.drying > 0 && this.nightOmens.event === 'GIONG') this.fishRack.spoiled = true;
       // Vong 17 — to yen tren dinh: yen ve lam to duoi mai dinh tu dem 2
       if (this.nightNumber === 2 && this.dinh && !this.swallowNest) {
         this.swallowNest = { x: this.dinh.x - 70, y: this.dinh.y + 10, harvested: false };
@@ -2750,6 +2754,33 @@ export class Game {
       }
       return true;
     }
+    // Vong 17 — gian phoi ca kho: bo 2 ca vo phoi, sang sau thu ban $30; dem giong thi ca uon mat
+    const frk = this.fishRack;
+    if (frk && !this.dayCycle.isNight && Math.hypot(frk.x - this.player.x, frk.y - this.player.y) < 60) {
+      if (frk.drying > 0 && this.nightNumber > frk.day) {
+        frk.drying = 0;
+        if (frk.spoiled) {
+          frk.spoiled = false;
+          this.particles.spawnFloatingText('Đêm giông, cá phơi ướt hết ươn mất rồi', frk.x, frk.y - 60, '#f87171', 11);
+        } else {
+          this.player.cash += 30;
+          this.sound.playAchievement();
+          this.particles.spawnFloatingText('Thu cá khô phơi nắng: bán $30', frk.x, frk.y - 60, '#ffd27a', 12);
+        }
+      } else if (frk.drying > 0) {
+        this.particles.spawnFloatingText('Cá đang phơi, mai nắng mới khô', frk.x, frk.y - 60, '#c8b890', 11);
+      } else if (this.pantry.CA < 2) {
+        this.particles.spawnFloatingText('Phơi cá khô cần 2 cá trong bếp', frk.x, frk.y - 60, '#f87171', 11);
+      } else {
+        this.pantry.CA -= 2;
+        frk.drying = 2;
+        frk.day = this.nightNumber;
+        frk.spoiled = false;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Bỏ 2 cá lên giàn phơi — mai nắng là thành cá khô', frk.x, frk.y - 60, '#e8dcc0', 11);
+      }
+      return true;
+    }
     const ws = this.well ? { x: this.well.x - 84, y: this.well.y + 6 } : null;
     if (ws && !this.sharp && !this.dayCycle.isNight && Math.hypot(ws.x - this.player.x, ws.y - this.player.y) < 36) {
       this.sharp = true;
@@ -4120,6 +4151,7 @@ export class Game {
     this.snails = [];
     this.mushrooms = [];
     this.sty = null;
+    this.fishRack = null;
     this.teachDay = -1;
     this.mangrove = null;
     this.pigeonCoop = null;
@@ -4598,6 +4630,17 @@ export class Game {
         this.mangrove = { x: mx, y: my, day: -1 };
       }
       taken.push(this.mangrove);
+      for (let k = 0; k < 320 && !this.fishRack; k++) {
+        const a = k * 3.9 + 2.2;
+        const fx = delta.village.x + Math.cos(a) * (150 + k * 2.5);
+        const fy = delta.village.y + Math.sin(a) * (110 + k * 1.8);
+        if (delta.depthAt(fx, fy) > 0 || delta.elevationAt(fx, fy) < 0.53 || delta.inHouse(fx, fy, 130) || delta.inHouse(fx, fy + 120, 60) || delta.onPath(fx, fy, 30)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - fx, o.y - fy) < 160)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - fx, o.y - fy) < 100)) continue;
+        if ([...this.figs, ...this.tombs].some((o) => Math.hypot(o.x - fx, o.y - fy) < 200)) continue;
+        this.fishRack = { x: fx, y: fy, drying: 0, day: -1, spoiled: false };
+      }
+      taken.push(this.fishRack);
       for (let k = 0; k < 320 && !this.kiln; k++) {
         const a = k * 3.7 + 1.9;
         const kx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
@@ -14330,6 +14373,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.mangrove && !this.dayCycle.isNight && Math.hypot(this.mangrove.x - this.player.x, this.mangrove.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.mangrove.x, this.mangrove.y - 70);
         this.promptScreen = { label: this.mangrove.day === this.nightNumber ? 'ĐÃ CHẶT CỦI HÔM NAY' : 'CHẶT CỦI ĐƯỚC (2 TRE)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.fishRack && !this.dayCycle.isNight && Math.hypot(this.fishRack.x - this.player.x, this.fishRack.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.fishRack.x, this.fishRack.y - 70);
+        this.promptScreen = { label: this.fishRack.drying > 0 && this.nightNumber > this.fishRack.day ? (this.fishRack.spoiled ? 'THU CÁ KHÔ (ƯƠN MẤT RỒI)' : 'THU CÁ KHÔ BÁN $30') : this.fishRack.drying > 0 ? 'CÁ ĐANG PHƠI (MAI THU)' : 'PHƠI CÁ KHÔ (2 CÁ TRONG BẾP)', x: s.x, y: s.y };
       } else if (!promptPoi && this.well && !this.sharp && !this.dayCycle.isNight && Math.hypot(this.well.x - 84 - this.player.x, this.well.y + 6 - this.player.y) < 36) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'MÀI DAO', x: s.x, y: s.y };
@@ -15261,6 +15307,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.mangrove && this.camera.isVisible(this.mangrove.x, this.mangrove.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawMangroveClump(ctx, this.mangrove.x, this.mangrove.y, this.runClock);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.fishRack && this.camera.isVisible(this.fishRack.x, this.fishRack.y, 80)) {
+      this.camera.applyTransform(ctx);
+      VP.drawFishRack(ctx, this.fishRack.x, this.fishRack.y, this.fishRack.drying, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.dienDien.length) {

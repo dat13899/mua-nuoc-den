@@ -1163,3 +1163,27 @@ export function drawMangroveClump(ctx: Ctx, x: number, y: number, time: number) 
   });
   blit(ctx, clump, x, y);
 }
+
+// ------------------------------------------------------------------ fish drying rack (Vong 17)
+
+/** Giàn phơi cá: khung tre chữ A, cá phơi khô treo lủng lẳng khi đang phơi */
+export function drawFishRack(ctx: Ctx, x: number, y: number, drying: number, _time: number) {
+  footShadow(ctx, x, y + 4, 56, 0.28);
+  const rack = bake(`fishRack|${drying > 0 ? 1 : 0}`, 34, 26, 17, 24, (p) => {
+    // A-frame legs and cross poles
+    p.line(4, 24, 10, 4, WOOD, 2);
+    p.line(30, 24, 24, 4, WOOD, 2);
+    p.bamboo(2, 8, 30, 2, BAMBOO, 4);
+    p.bamboo(2, 16, 30, 2, BAMBOO, 4);
+    // two silver fish hanging head-down when drying
+    if (drying > 0) {
+      for (const fx of [10, 24]) {
+        p.line(fx, 8, fx, 11, '#c8b890', 1);
+        p.ball(fx, 15, 2, 4, '#c8ccd0');
+        p.rect(fx - 2, 12, 4, 1, '#8a9098');
+        p.px(fx, 18, '#3a3a3a');
+      }
+    }
+  });
+  blit(ctx, rack, x, y);
+}
