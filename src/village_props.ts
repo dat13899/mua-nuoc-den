@@ -1601,6 +1601,31 @@ export function drawLoCo(ctx: Ctx, x: number, y: number, time: number, played: b
   blit(ctx, b, x, y);
 }
 
+export function drawMoCau(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 64, 0.26);
+  const sway = Math.round(Math.sin(time * 1.8) * 2);
+  const b = bake('mocau|' + sway + '|' + (played ? 1 : 0), 34, 30, 17, 29, (p) => {
+    // mo cau: tàu cau khô dài nằm trên sân đất, dây kéo phía trước, 2 đứa trẻ ngồi trên mo
+    p.dither(6, 24, 22, 5, '#8a6a3a', 2);
+    p.ellipse(17, 22, 13, 5, '#b89058');
+    p.ellipse(17, 21, 12, 4, '#d8b878');
+    p.line(17, 22, 30, 16, '#8a6a3a', 1);
+    p.line(17, 22, 4, 16, '#8a6a3a', 1);
+    p.dither(8, 19, 18, 2, '#a88848', 2);
+    // 2 đứa trẻ ngồi trên mo cau, tóc mai + áo đỏ/vàng
+    p.ball(12 + sway, 12, 3, 3, '#e8b890');
+    p.ball(12 + sway, 9, 2, 2, '#2a2018');
+    p.rect(9 + sway, 14, 6, 4, '#d8503a');
+    p.ball(22 - sway, 12, 3, 3, '#e8b890');
+    p.ball(22 - sway, 9, 2, 2, '#2a2018');
+    p.rect(19 - sway, 14, 6, 4, '#e8a83a');
+    if (played) {
+      p.dither(8, 27, 18, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawChessBoard(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 30);
   const b = bake('chess', 22, 20, 11, 19, (p) => {
