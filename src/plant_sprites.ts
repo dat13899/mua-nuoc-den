@@ -283,6 +283,28 @@ export function drawSugarcane(ctx: Ctx, x: number, y: number, stalks: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawSweetPotato(ctx: Ctx, x: number, y: number, plantedDay: number, ready: boolean) {
+  const b = bake('sweetpotato|' + (plantedDay < 0 ? 0 : ready ? 2 : 1), 30, 22, 15, 21, (p) => {
+    // sweet-potato bed: a raised earth mound with furrows; vines when growing, tubers when ready
+    p.dither(4, 16, 22, 4, '#7a5a34', 2);
+    p.dither(6, 18, 18, 2, '#5a4024', 2);
+    if (plantedDay < 0) {
+      p.line(6, 16, 24, 16, '#4a3218', 1);
+      return;
+    }
+    p.ellipse(9, 12, 5, 2, '#3a7a2a');
+    p.ellipse(20, 11, 5, 2, '#4a9a3a');
+    p.ellipse(14, 14, 4, 2, '#2a6a1e');
+    if (ready) {
+      p.ball(8, 18, 3, 2, '#c88a4a');
+      p.ball(15, 19, 3, 2, '#b87a3a');
+      p.ball(22, 18, 3, 2, '#c88a4a');
+      p.fx(8, 17, 1, 1, '#e8b060');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawBanTree(ctx: Ctx, x: number, y: number, grown: boolean, fruit: boolean, seed: number) {
   const b = bake(`ban|${grown ? 1 : 0}|${fruit ? 1 : 0}`, 26, 34, 13, 33, (p) => {
     if (!grown) {
