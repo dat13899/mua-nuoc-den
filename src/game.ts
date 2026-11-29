@@ -15994,7 +15994,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.mangoTree && !this.dayCycle.isNight && Math.hypot(this.mangoTree.x - this.player.x, this.mangoTree.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.mangoTree.x, this.mangoTree.y - 70);
         const ready = this.mangoTree.plantedDay >= 0 && this.nightNumber > this.mangoTree.plantedDay + 1;
-        this.promptScreen = { label: ready ? 'HÁI XOÀI CÁT (ăn 1 +25 bụng, bán 2 +$20)' : this.mangoTree.plantedDay < 0 ? 'TRỒNG XOÀI (1 rau làm giống)' : 'XOÀI ĐANG LỚN (2 đêm mới hái)', x: s.x, y: s.y };
+        this.promptScreen = { label: ready ? 'HÁI XOÀI CÁT (ăn 1 +25 bụng, bán 2 +$20)' : this.mangoTree.plantedDay < 0 ? 'TRỒNG XOÀI (1 rau làm giống)' : 'XOÀI ĐANG LỚN (còn ' + (this.mangoTree.plantedDay + 2 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
       } else if (!promptPoi && this.soDuaTree && !this.dayCycle.isNight && Math.hypot(this.soDuaTree.x - this.player.x, this.soDuaTree.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.soDuaTree.x, this.soDuaTree.y - 70);
         this.promptScreen = { label: this.soDuaTree.flowers > 0 ? `HÁI BÔNG SO ĐŨA (đang có ${this.soDua}/6 bông)` : 'CÂY SO ĐŨA (hôm nay hái hết rồi)', x: s.x, y: s.y };
