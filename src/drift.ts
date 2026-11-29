@@ -1,4 +1,7 @@
 // Things drifting down the river: crates to fish out by wading, oil drums to shoot.
+// Drawn as baked pixel sprites (sprite_kit); only the water ripple stays live.
+
+import { bake, blit } from './sprite_kit';
 
 export interface Drift {
   id: number;
@@ -14,14 +17,12 @@ export function renderDrift(ctx: CanvasRenderingContext2D, d: Drift, time: numbe
   const x = Math.round(d.x * 0.5) * 2;
   const bob = d.beached ? 0 : Math.round(Math.sin(time * 2 + d.id) * 1) * 2;
   const y = Math.round(d.y * 0.5) * 2 + bob;
-  const r = (c: string, rx: number, ry: number, w: number, h: number) => {
-    ctx.fillStyle = c;
-    ctx.fillRect(x + rx, y + ry, w, h);
-  };
   if (!d.beached) {
+    // an expanding ripple ring trailing the drift
     const k = (time * 0.8 + d.id * 0.3) % 1;
     ctx.globalAlpha = 0.5 * (1 - k);
-    r('#d8ecf0', Math.round(-14 - k * 12), 2, Math.round(28 + k * 24), 2);
+    ctx.fillStyle = '#d8ecf0';
+    ctx.fillRect(Math.round(x - 14 - k * 12), y + 2, Math.round(28 + k * 24), 2);
     ctx.globalAlpha = 1;
   }
   if (d.kind === 'LANTERN') {
@@ -29,37 +30,49 @@ export function renderDrift(ctx: CanvasRenderingContext2D, d: Drift, time: numbe
     return;
   }
   if (d.kind === 'CRATE') {
-    r('#2a1a0e', -12, -12, 24, 14);
-    r('#8a5a30', -10, -12, 20, 12);
-    r('#b07a44', -10, -12, 20, 2);
-    r('#5a3a1e', -10, -6, 20, 2);
-    r('#5a3a1e', -2, -12, 2, 12);
-    r('#e8d07a', 4, -10, 2, 2);
+    // a plank crate, rope-bound, straw poking out of the lid
+    const b = bake('drift|crate', 14, 9, 7, 7, (p) => {
+      p.box(1, 1, 12, 7, '#8a5a30');
+      p.rect(1, 1, 12, 1, '#b07a44');
+      p.rect(1, 4, 12, 1, '#5a3a1e');
+      p.rect(6, 1, 1, 7, '#5a3a1e');
+      p.rect(3, 0, 2, 1, '#e8d07a');
+      p.rect(9, 0, 2, 1, '#e8d07a');
+      p.px(2, 6, '#2a1a0e');
+    });
+    blit(ctx, b, x, y);
   } else {
-    // Oil drum floating on its side, hazard band, a sheen around it
-    r('rgba(140, 90, 170, 0.35)', -18, 0, 36, 4);
-    r('#1a1a20', -14, -12, 28, 14);
-    r('#7a2a22', -12, -12, 24, 12);
-    r('#a8402e', -12, -12, 24, 2);
-    r('#e8c040', -4, -12, 4, 12);
-    r('#3a1410', 10, -12, 2, 12);
+    // an oil drum floating on its side, rust-red with a yellow band, oil sheen round it
+    const b = bake('drift|drum', 16, 9, 8, 7, (p) => {
+      p.ellipse(8, 4, 7, 3.4, '#1a1a20');
+      p.rect(1, 1, 14, 6, '#7a2a22');
+      p.rect(1, 1, 14, 1, '#a8402e');
+      p.rect(6, 1, 2, 6, '#e8c040');
+      p.rect(13, 1, 1, 6, '#3a1410');
+      p.px(3, 2, '#c86040');
+    });
+    ctx.fillStyle = 'rgba(140, 90, 170, 0.35)';
+    ctx.fillRect(x - 18, y, 36, 4);
+    blit(ctx, b, x, y);
   }
 }
 
 /** Hoa đăng: a paper lotus with a candle, glowing on the water */
 export function drawLotusLantern(ctx: CanvasRenderingContext2D, x: number, y: number, time: number) {
-  const r = (c: string, rx: number, ry: number, w: number, h: number) => {
-    ctx.fillStyle = c;
-    ctx.fillRect(x + rx, y + ry, w, h);
-  };
-  r('rgba(255, 200, 120, 0.35)', -16, 0, 32, 4);
-  r('#5a8a3a', -12, -2, 24, 4);
-  r('#e87898', -10, -8, 6, 6);
-  r('#e87898', 4, -8, 6, 6);
-  r('#f4b0c4', -4, -12, 8, 10);
-  r('#f8d0dc', -8, -10, 4, 4);
-  r('#f8d0dc', 4, -10, 4, 4);
-  r('#f0e8d0', -1, -16, 2, 4);
   const f = Math.floor(time * 8) % 2;
-  r(f ? '#ffd27a' : '#ffb04a', -2, -20 - f * 2, 4, 4);
+  const b = bake(`drift|lotus|${f}`, 18, 12, 9, 10, (p) => {
+    // green leaf raft, pink lotus petals, a white candle with a live flame
+    p.ellipse(9, 9, 8, 2, '#3a5a22');
+    p.rect(2, 8, 14, 2, '#5a8a3a');
+    p.ball(5, 6, 3, 2.4, '#e87898');
+    p.ball(13, 6, 3, 2.4, '#e87898');
+    p.ball(9, 5, 3.4, 2.8, '#f4b0c4');
+    p.rect(6, 3, 2, 2, '#f8d0dc');
+    p.rect(10, 3, 2, 2, '#f8d0dc');
+    p.rect(8, 2, 2, 3, '#f0e8d0');
+    p.fx(8, 0 - f, 2, 2 + f, f ? '#ffd27a' : '#ffb04a');
+  });
+  ctx.fillStyle = 'rgba(255, 200, 120, 0.35)';
+  ctx.fillRect(Math.round(x / 2) * 2 - 16, Math.round(y / 2) * 2, 32, 4);
+  blit(ctx, b, x, y);
 }

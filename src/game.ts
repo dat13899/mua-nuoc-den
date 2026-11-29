@@ -74,6 +74,7 @@ import { spawnBoat, updateBoats, renderBoat, type Boat } from './boats';
 import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
 import * as VP from './village_props';
 import * as CS from './critter_sprites';
+import * as TR from './trap_sprites';
 import * as PS from './plant_sprites';
 import * as SP from './spirit_sprites';
 import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
@@ -12153,10 +12154,7 @@ ${this.runSummary()}`,
           const x = pd.x + 10 + ((i * 53) % Math.max(20, pd.w - 20)) + (sp.fly > 0 ? (i % 2 ? 1 : -1) * up * 0.6 : 0);
           const hop = sp.fly > 0 ? up : Math.floor(this.runClock * 6 + i) % 4 === 0 ? 4 : 0;
           const y = pd.y + 10 + ((i * 31) % Math.max(20, pd.h - 20)) - hop;
-          ctx.fillStyle = '#6a4a2a';
-          ctx.fillRect(Math.round(x / 2) * 2, Math.round(y / 2) * 2, 4, 2);
-          ctx.fillStyle = '#a8845a';
-          ctx.fillRect(Math.round(x / 2) * 2 + 2, Math.round(y / 2) * 2 - 2, 2, 2);
+          CS.drawSparrow(ctx, x, y, i % 2 ? 1 : -1, sp.fly > 0 ? 2 : hop > 0 ? 1 : 0);
         }
         this.camera.restoreTransform(ctx);
       }
@@ -12204,17 +12202,12 @@ ${this.runSummary()}`,
         const X = Math.round(l.x / 2) * 2;
         const Y = Math.round((l.y - l.h) / 2) * 2;
         const a = Math.min(1, (60 - l.t) / 8);
+        // soft glow behind the lantern, then the baked lantern itself
         ctx.globalAlpha = 0.25 * a;
         ctx.fillStyle = '#ffb040';
         ctx.fillRect(X - 14, Y - 18, 28, 32);
-        ctx.globalAlpha = a;
-        ctx.fillStyle = '#ffe8b0';
-        ctx.fillRect(X - 6, Y - 10, 12, 14);
-        ctx.fillStyle = '#ffb848';
-        ctx.fillRect(X - 6, Y - 10, 4, 14);
-        ctx.fillStyle = '#fff8e0';
-        ctx.fillRect(X - 2, Y + 2, 4, 2);
         ctx.globalAlpha = 1;
+        TR.drawFlyingSkyLantern(ctx, X, Y, a);
       }
       this.camera.restoreTransform(ctx);
     }
@@ -12266,21 +12259,7 @@ ${this.runSummary()}`,
     for (const b of this.storks) {
       // a white stork, wings flapping
       const flap = Math.sin(this.runClock * 9 + b.y) > 0;
-      const x = Math.round(b.x);
-      const y = Math.round(b.y);
-      ctx.fillStyle = '#f2f2ec';
-      ctx.fillRect(x, y, 6, 2);
-      ctx.fillRect(x + 6, y - 1, 3, 1);
-      ctx.fillStyle = '#e8a040';
-      ctx.fillRect(x + 9, y - 1, 2, 1);
-      ctx.fillStyle = '#f2f2ec';
-      if (flap) {
-        ctx.fillRect(x + 1, y - 3, 2, 3);
-        ctx.fillRect(x + 2, y - 5, 2, 2);
-      } else {
-        ctx.fillRect(x + 1, y + 2, 2, 2);
-        ctx.fillRect(x + 2, y + 4, 2, 1);
-      }
+      CS.drawStork(ctx, Math.round(b.x), Math.round(b.y), flap);
     }
     if (this.maNang) {
       // Ma Nắng: a pale woman in a white áo bà ba and nón lá, wavering in the heat, beckoning

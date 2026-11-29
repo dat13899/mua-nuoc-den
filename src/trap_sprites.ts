@@ -134,6 +134,23 @@ export function drawPaperLantern(ctx: Ctx, x: number, y: number, time: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawFlyingSkyLantern(ctx: Ctx, x: number, y: number, alpha: number) {
+  // a paper sky lantern already aloft: glowing amber body, red base band, live flame
+  const b = bake('trap|dentroi|bay', 16, 20, 8, 10, (p) => {
+    p.ball(8, 8, 6, 7, '#ffb848');
+    p.rect(4, 4, 8, 2, '#ffe8b0');
+    p.rect(4, 12, 8, 2, '#ffe8b0');
+    for (let k = 0; k < 3; k++) p.rect(5 + k * 3, 2, 1, 14, '#e8a040');
+    p.rect(4, 14, 8, 2, '#c8281e');
+    p.rect(6, 16, 4, 2, '#5a2a14');
+    p.fx(7, 7, 2, 4, '#fff8e0');
+  });
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  blit(ctx, b, x, y);
+  ctx.restore();
+}
+
 export function drawFirecrackers(ctx: Ctx, x: number, y: number, live: boolean) {
   const b = bake(`trap|phao|${live ? 1 : 0}`, 10, 22, 2, 21, (p) => {
     p.bamboo(1, 1, 2, 21, '#7a5a2e', 5);

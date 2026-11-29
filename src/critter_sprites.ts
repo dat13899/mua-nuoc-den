@@ -282,3 +282,49 @@ export function drawCrow(ctx: Ctx, x: number, y: number, face: number, hop: bool
   });
   blit(ctx, b, x, y - (hop ? 2 : 0), face < 0);
 }
+
+// ------------------------------------------------------------------ storks and sparrows (art pass 8)
+
+export function drawStork(ctx: Ctx, x: number, y: number, flap: boolean) {
+  // a white heron hurrying home before a storm: long neck, orange bill, trailing legs
+  const b = bake(`stork|${flap ? 1 : 0}`, 16, 9, 8, 4, (p) => {
+    p.line(13, 4, 15, 4, '#2a2018'); // trailing legs
+    p.line(12, 5, 14, 6, '#2a2018');
+    p.ball(7, 4, 4, 1.8, '#f2f2ec'); // body
+    p.rect(4, 3, 4, 1, '#d8d8cc'); // folded wing shading
+    p.line(10, 4, 13, 2, '#f2f2ec'); // neck up to the head
+    p.ball(13, 2, 1.4, 1.2, '#f2f2ec');
+    p.rect(14, 2, 2, 1, '#e8a040'); // orange bill
+    p.fx(13, 2, 1, 1, '#14100c');
+    if (flap) {
+      p.line(6, 3, 5, 0, '#f2f2ec'); // wing raised
+      p.line(5, 0, 4, 0, '#d8d8cc');
+    } else {
+      p.line(6, 5, 5, 8, '#e8e8dc'); // wing down
+      p.line(5, 8, 4, 8, '#d8d8cc');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
+export function drawSparrow(ctx: Ctx, x: number, y: number, face: number, variant: number) {
+  // a small brown sparrow on a ripe paddy: streaked back, pale belly, short beak
+  const b = bake(`sparrow|${variant}`, 7, 6, 3, 5, (p) => {
+    p.rect(2, 4, 1, 1, '#6a4a2a'); // legs
+    p.ball(3, 3, 2.4, 1.8, '#6a4a2a');
+    p.rect(2, 3, 3, 1, '#a8845a'); // pale belly
+    p.rect(1, 2, 2, 1, '#4a3018'); // streaked back
+    p.ball(5, 2, 1.4, 1.2, '#7a5a34'); // head
+    p.rect(6, 2, 1, 1, '#e8b040'); // beak
+    p.fx(5, 2, 1, 1, '#140a04');
+    if (variant === 2) {
+      p.line(2, 2, 1, 0, '#8a6a42'); // wings up, taking off
+      p.line(4, 2, 5, 0, '#8a6a42');
+    } else if (variant === 1) {
+      p.rect(1, 1, 2, 1, '#8a6a42'); // wing half-raised mid-hop
+    } else {
+      p.rect(1, 3, 2, 1, '#5a3a20'); // folded wing
+    }
+  });
+  blit(ctx, b, x, y - (variant ? 2 : 0), face < 0);
+}
