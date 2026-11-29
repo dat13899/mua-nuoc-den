@@ -8274,6 +8274,7 @@ ${this.runSummary()}`,
     const night = this.dayCycle.isNight;
     const tips: [string, boolean, string, string][] = [
       ['move', true, 'Đi lại', 'WASD để đi, chuột để ngắm, chuột trái bắn, Space lướt né. Chuột phải là đồ cận chiến, chém không gây tiếng động.'],
+      ['hook', true, 'Lao móc (Z)', 'Bấm Z ném lao móc: kéo Người Chìm lại gần mình, hoặc kéo bạn tới chỗ con to. Hồi 3 giây, dùng khéo thì cứu được cả chuyến.'],
       ['interact', !night, 'Bấm E', 'Đứng gần thứ gì có khung chữ thì bấm E: vuốt ve Mực, gặt lúa, múc giếng, xem quẻ, nói chuyện...'],
       ['build', this.village.res.TRE >= 3, 'Dựng làng (C)', 'Bấm C mở chế độ dựng: rào tre, tường đất, bẫy, đèn, chòi canh... Lăn chuột chọn, chuột trái đặt.'],
       ['bag', p.cash >= 60, 'Túi đồ (B)', 'Bấm B mở túi đồ: mua súng, nâng chỉ số súng, đồ cận chiến, đồ nghề, xem vật liệu và nhân vật.'],
@@ -8287,7 +8288,8 @@ ${this.runSummary()}`,
       seen.push(id);
       this.meta.save();
       this.ui.showNoteCard(title, text, true, seen.length, tips.length, 'Mẹo');
-      this.tipT = 25;
+      // Mấy mẹo đầu hiện nhanh, 12 s một cái, để người mới nắm hết trong phút đầu; sau đó thưa ra 25 s
+      this.tipT = seen.length <= 5 ? 12 : 25;
       return;
     }
     this.tipT = 10;
