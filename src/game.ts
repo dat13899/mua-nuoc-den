@@ -851,6 +851,9 @@ export class Game {
   private dragonflyT = 0;
   /** Vòng 34 — cải thiện B: Mực sủa báo chuồn chuồn bay về bãi cỏ lần đầu trong ngày (1 lần/ngày) */
   private dragonflyBarkDay = -1;
+  /** Vòng 35 — bắt bướm buổi sáng: sáng (0.05–0.3) nắng ráo, bướm bay quanh bãi hoa gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $5/con cho trẻ con */
+  private butterflies: { x: number; y: number; t: number }[] = [];
+  private butterflyT = 0;
   /** Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày (1 lần/ngày) */
   private cicadaBarkDay = -1;
   private cricketFightDay = -1;
@@ -6729,6 +6732,7 @@ export class Game {
     this.cicadas = [];
     this.cicadaT = 0;
     this.dragonflies = [];
+    this.butterflies = [];
     this.dragonflyT = 0;
     this.dragonflyBarkDay = -1;
     this.cicadaBarkDay = -1;
@@ -15173,6 +15177,34 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.particles.spawnFloatingText('Bắt được con chuồn chuồn ớt đỏ, bán cho trẻ con $4', c.x, c.y - 24, '#e85a3a', 11);
       }
     }
+    // Vòng 35 — bắt bướm buổi sáng: sáng nắng ráo bướm bay quanh bãi hoa gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $5/con cho trẻ con
+    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.weather.intensity < 0.3 && this.terrain.delta) {
+      this.butterflyT -= dt;
+      if (this.butterflyT <= 0 && this.butterflies.length < 3) {
+        this.butterflyT = 4;
+        const d = this.terrain.delta;
+        for (let k = 0; k < 10; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const rr = 100 + Math.random() * 220;
+          const x = d.village.x + Math.cos(a) * rr;
+          const y = d.village.y + Math.sin(a) * rr * 0.7;
+          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
+          this.butterflies.push({ x, y, t: 45 });
+          break;
+        }
+      }
+    } else if (this.butterflies.length) this.butterflies = [];
+    for (const c of this.butterflies) c.t -= dt;
+    this.butterflies = this.butterflies.filter((c) => c.t > 0);
+    for (let i = this.butterflies.length - 1; i >= 0; i--) {
+      const c = this.butterflies[i];
+      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
+        this.butterflies.splice(i, 1);
+        this.player.cash += 5;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Bắt được con bướm cánh vàng, bán cho trẻ con $5', c.x, c.y - 24, '#f0c040', 11);
+      }
+    }
     // Vong 21 — tom cang xanh dem: ban dem tom cang len bo song gan lang
     if (this.dayCycle.isNight && this.terrain.delta) {
       this.prawnT -= dt;
@@ -20016,7 +20048,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       });
       this.camera.restoreTransform(ctx);
     }
-    if (this.frogs.length || this.crickets.length || this.prawns.length || this.snakes.length || this.turtle || this.cicadas.length || this.dragonflies.length) {
+    if (this.frogs.length || this.crickets.length || this.prawns.length || this.snakes.length || this.turtle || this.cicadas.length || this.dragonflies.length || this.butterflies.length) {
       this.camera.applyTransform(ctx);
       for (const f of this.frogs) {
         if (this.camera.isVisible(f.x, f.y, 20)) CS.drawFrog(ctx, f.x, f.y, Math.floor(this.runClock * 2 + f.x) % 5 === 0);
@@ -20029,6 +20061,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       for (const c of this.dragonflies) {
         if (this.camera.isVisible(c.x, c.y, 20)) CS.drawDragonfly(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
+      }
+      for (const c of this.butterflies) {
+        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawButterfly(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
       }
       for (const q of this.prawns) {
         if (this.camera.isVisible(q.x, q.y, 20)) CS.drawPrawn(ctx, q.x, q.y, this.runClock + q.x);

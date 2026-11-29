@@ -414,6 +414,26 @@ export function drawDragonfly(ctx: Ctx, x: number, y: number, flutter: boolean) 
   blit(ctx, b, x, y - (flutter ? 2 : 0));
 }
 
+export function drawButterfly(ctx: Ctx, x: number, y: number, flutter: boolean) {
+  const b = bake(`butterfly|${flutter ? 1 : 0}`, 14, 10, 7, 9, (p) => {
+    // bướm vàng: thân mảnh, 2 cánh vàng tươi vỗ lên xuống, đốm đen viền cánh
+    p.line(7, 8, 7, 3, '#6a4a20', 1);
+    p.ball(7, 2, 2, 2, '#4a3010');
+    p.fx(8, 1, 1, 1, '#141008');
+    p.ellipse(3, 4, 4, 3, '#f0c040');
+    p.ellipse(11, 4, 4, 3, '#f0c040');
+    p.px(1, 3, '#8a5a10');
+    p.px(13, 3, '#8a5a10');
+    p.px(2, 5, '#8a5a10');
+    p.px(12, 5, '#8a5a10');
+    if (flutter) {
+      p.ellipse(3, 3, 4, 2, '#f8d060');
+      p.ellipse(11, 3, 4, 2, '#f8d060');
+    }
+  });
+  blit(ctx, b, x, y - (flutter ? 3 : 0));
+}
+
 export function drawCrow(ctx: Ctx, x: number, y: number, face: number, hop: boolean) {
   const b = bake(`crow|${hop ? 1 : 0}`, 12, 9, 6, 8, (p) => {
     // a glossy black crow with a heavy beak and a blue-green sheen on the wing
