@@ -86,7 +86,7 @@ export class Weather {
     // A front takes ~12 s to build and ~20 s to clear
     const rate = this.target > this.intensity ? 0.08 : 0.05;
     this.intensity += Math.max(-rate * dt, Math.min(rate * dt, this.target - this.intensity));
-    this.wind = 0.25 + 0.15 * Math.sin(this.clock * 0.13) + this.intensity * 0.35 + this.gust;
+    this.wind = 0.25 + 0.15 * Math.sin(this.clock * 0.13) + this.intensity * 0.55 + this.gust;
 
     this.flash = Math.max(0, this.flash - dt * 1.7);
     if (this.intensity > 0.55) {

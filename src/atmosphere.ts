@@ -56,16 +56,42 @@ function getMistSprite(): HTMLCanvasElement {
 
 const LEAF_COLORS = ['#7ab055', '#a8c060', '#d8b050', '#c07a3a', '#e8d8a0'];
 
+/** Soft grey smoke puff, baked once and stretched (nhu mist sprite nhung xam) */
+let smokeSprite: HTMLCanvasElement | null = null;
+function getSmokeSprite(): HTMLCanvasElement {
+  if (smokeSprite) return smokeSprite;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 16;
+  const g = c.getContext('2d');
+  if (g) {
+    g.setTransform(1, 0, 0, 0.25, 0, 0);
+    const grad = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(150, 148, 140, 1)');
+    grad.addColorStop(0.6, 'rgba(150, 148, 140, 0.45)');
+    grad.addColorStop(1, 'rgba(150, 148, 140, 0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+  }
+  smokeSprite = c;
+  return c;
+}
+
 export class Atmosphere {
   private leaves: Leaf[] = [];
   private herons: Heron[] = [];
   private fireflies: Firefly[] = [];
   private flockTimer = 6;
   private flockDir = 1;
+  private wind = 0.3;
+  /** Khoi bep: boc len tu bep lua/bep lang, troi theo gio (world space) */
+  private smoke: { x: number; y: number; t: number; life: number }[] = [];
+  private smokeTimer = 0;
 
-  update(dt: number, viewW: number, viewH: number, camera: Camera, daylight: number, night = 0, moonless = false) {
-    // Leaves only by day; they drift with a light breeze in screen space
-    const wanted = Math.round(26 * daylight);
+  update(dt: number, viewW: number, viewH: number, camera: Camera, daylight: number, night = 0, moonless = false, wind = 0.3, leafBase = 26, smokeSources: { x: number; y: number }[] = []) {
+    this.wind = wind;
+    // Leaves only by day; they drift with the wind in screen space (gio manh thi la bay ngang nhanh)
+    const wanted = Math.round(leafBase * daylight);
     while (this.leaves.length < wanted) {
       this.leaves.push({
         x: Math.random() * viewW,
@@ -79,7 +105,7 @@ export class Atmosphere {
     if (this.leaves.length > wanted) this.leaves.length = wanted;
     for (const l of this.leaves) {
       l.phase += dt;
-      l.x += (l.vx + Math.sin(l.phase * 1.7) * 12) * dt;
+      l.x += (l.vx + this.wind * 26 + Math.sin(l.phase * 1.7) * 12) * dt;
       l.y += l.vy * dt;
       if (l.x > viewW + 4) l.x = -4;
       if (l.y > viewH + 4) {
@@ -108,6 +134,26 @@ export class Atmosphere {
       else if (f.x > viewW + 4) f.x = -4;
       if (f.y < 0) f.y = viewH;
       else if (f.y > viewH) f.y = 0;
+    }
+
+    // Kitchen smoke: a puff rises from each hearth/campfire, drifts with the wind and fades
+    if (smokeSources.length) {
+      this.smokeTimer -= dt;
+      if (this.smokeTimer <= 0 && this.smoke.length < 14) {
+        this.smokeTimer = 0.9;
+        for (const s of smokeSources) {
+          if (this.smoke.length >= 14) break;
+          if (Math.abs(s.x - camera.x) > viewW * 1.2 || Math.abs(s.y - camera.y) > viewH * 1.2) continue;
+          this.smoke.push({ x: s.x, y: s.y - 10, t: 0, life: 3 + Math.random() });
+        }
+      }
+    } else this.smoke.length = 0;
+    for (let i = this.smoke.length - 1; i >= 0; i--) {
+      const s = this.smoke[i];
+      s.t += dt;
+      s.y -= 13 * dt;
+      s.x += this.wind * 22 * dt;
+      if (s.t >= s.life) this.smoke.splice(i, 1);
     }
 
     // A flock of herons crosses the screen every so often during the day (world space)
@@ -168,6 +214,15 @@ export class Atmosphere {
         }
       }
       ctx.restore();
+    }
+    if (this.smoke.length) {
+      for (const s of this.smoke) {
+        const k = s.t / s.life;
+        const w = 22 + k * 26;
+        ctx.globalAlpha = (1 - k) * 0.22;
+        ctx.drawImage(getSmokeSprite(), Math.round(s.x - w / 2), Math.round(s.y - 7), Math.round(w), 14);
+      }
+      ctx.globalAlpha = 1;
     }
     // Heron shadows fall well below the birds (they fly high)
     if (this.herons.length) {
