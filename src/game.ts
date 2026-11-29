@@ -983,6 +983,7 @@ export class Game {
   private applySettings(s: GameSettings) {
     this.meta.data.settings = s;
     this.graphicsQuality = s.graphicsQuality;
+    this.weather.flashStrength = s.graphicsQuality === 'THAP' ? 0.65 : s.graphicsQuality === 'CAO' ? 1.25 : 1;
     this.lighting.shadowsEnabled = s.shadowsEnabled;
     this.lighting.weatherEnabled = s.weatherEnabled;
     this.glCompositor?.setEnabled(s.glPostFxEnabled);

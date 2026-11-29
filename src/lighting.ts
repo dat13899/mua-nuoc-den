@@ -163,7 +163,7 @@ export class LightingSystem {
         this.nextThunderTimer -= dt;
         if (this.nextThunderTimer <= 0) {
           this.nextThunderTimer = 12 + Math.random() * 14;
-          this.lightningFlashAlpha = 0.28;
+          this.lightningFlashAlpha = 0.38;
         }
       }
 

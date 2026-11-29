@@ -29,6 +29,8 @@ export class Weather {
   gust = 0;
   /** Lightning flash, 1 at the strike and fading */
   flash = 0;
+  /** Do chop dem mua theo muc chat luong: Thap 0.65, Vua 1, Cao 1.25 (Game dat trong applySettings) */
+  flashStrength = 1;
   private target = 0;
   private timer = 50;
   private boltTimer = 4;
@@ -86,7 +88,7 @@ export class Weather {
     this.intensity += Math.max(-rate * dt, Math.min(rate * dt, this.target - this.intensity));
     this.wind = 0.25 + 0.15 * Math.sin(this.clock * 0.13) + this.intensity * 0.35 + this.gust;
 
-    this.flash = Math.max(0, this.flash - dt * 2.6);
+    this.flash = Math.max(0, this.flash - dt * 1.7);
     if (this.intensity > 0.55) {
       this.boltTimer -= dt;
       if (this.boltTimer <= 0) {
@@ -245,19 +247,25 @@ export class Weather {
     }
 
     if (this.flash > 0) {
-      // Double-flicker: bright, dip, bright again, then fade
+      // Double-flicker: bright, dip, bright again, then fade — loe ca man hinh
       const f = this.flash > 0.82 ? 1 : this.flash > 0.7 ? 0.35 : this.flash;
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = f * 0.32;
+      ctx.globalAlpha = f * 0.5 * this.flashStrength;
       ctx.fillStyle = '#b8c8ff';
       ctx.fillRect(0, 0, viewW, viewH);
-      if (this.flash > 0.6 && this.bolt.length >= 4) {
-        ctx.globalAlpha = 0.5;
+      // Loi trang o giua tia chop: chop danh xuong dau thi ca man hinh trang loa mot nhi
+      if (f > 0.6) {
+        ctx.globalAlpha = (f - 0.6) * 0.45 * this.flashStrength;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, viewW, viewH);
+      }
+      if (this.flash > 0.45 && this.bolt.length >= 4) {
+        ctx.globalAlpha = 0.5 * this.flashStrength;
         ctx.fillStyle = '#8fa8ff';
-        for (let i = 0; i + 3 < this.bolt.length; i += 2) this.segment(ctx, i, 3);
+        for (let i = 0; i + 3 < this.bolt.length; i += 2) this.segment(ctx, i, 5);
         ctx.globalAlpha = 1;
         ctx.fillStyle = '#ffffff';
-        for (let i = 0; i + 3 < this.bolt.length; i += 2) this.segment(ctx, i, 1);
+        for (let i = 0; i + 3 < this.bolt.length; i += 2) this.segment(ctx, i, 2);
       }
     }
     ctx.restore();
