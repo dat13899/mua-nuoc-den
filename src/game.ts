@@ -9075,6 +9075,26 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return null;
   }
 
+  /** Vong 20 — cai thien D: mon nau duoc thu hai (sau mon ngon nhat), de prompt bep hien them */
+  private secondDish(): string | null {
+    const k = this.pantry;
+    const dua = this.village.res.DUA;
+    const names: string[] = [];
+    if (this.lotusPods >= 1 && dua >= 1) names.push('Chè hạt sen nước cốt dừa');
+    if (k.CA >= 2 && k.GAO >= 1 && dua >= 1) names.push('Canh chua cá lóc với cơm');
+    if (k.GAO >= 2 && k.TRUNG >= 2 && dua >= 1) names.push('Bánh xèo nước cốt dừa, giòn rụm');
+    if (k.CA >= 1 && k.GAO >= 1) names.push('Cá kho tộ với cơm trắng');
+    if (k.CA >= 2) names.push('Chả cá thác lác chiên giòn');
+    if (k.RAU >= 2 && k.GAO >= 1) names.push('Rau muống xào tỏi với cơm');
+    if (k.TRUNG >= 1 && k.GAO >= 1) names.push('Cháo trứng nóng');
+    if (k.GAO >= 1 && dua >= 1) names.push('Cơm nấu nước dừa');
+    if (dua >= 2) names.push('Chè chuối chưng nước cốt dừa');
+    if (k.CA >= 1) names.push('Cá nướng trui');
+    if (k.RAU >= 1) names.push('Rau muống luộc chấm mắm');
+    if (k.TRUNG >= 1) names.push('Trứng luộc');
+    return names[1] ?? null;
+  }
+
   /** Vòng 16 — món gần đủ nguyên liệu nhất khi bếp trống: tên + món thiếu, để prompt chỉ đường */
   private closestDish(): { name: string; missing: string } | null {
     const k = this.pantry;
@@ -14725,9 +14745,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: 'NGHE KỂ CHUYỆN BÊN BẾP LỬA', x: sc.x, y: sc.y };
       } else if (this.atHearth() && (this.bestDish() || this.hunger < 60)) {
         const dish = this.bestDish();
+        const dish2 = dish ? this.secondDish() : null;
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         const close = dish ? null : this.closestDish();
-        this.promptScreen = { label: dish ? `NẤU: ${dish.name.toUpperCase()}` : close ? `BẾP TRỐNG (thiếu ${close.missing} là có ${close.name.toUpperCase()})` : 'BẾP TRỐNG', x: sc.x, y: sc.y };
+        this.promptScreen = { label: dish ? `NẤU: ${dish.name.toUpperCase()}${dish2 ? ` · KẾ ĐÓ: ${dish2.toUpperCase()}` : ''}` : close ? `BẾP TRỐNG (thiếu ${close.missing} là có ${close.name.toUpperCase()})` : 'BẾP TRỐNG', x: sc.x, y: sc.y };
       } else if (this.hasSkiff && this.atPierEnd() && !this.dayCycle.isNight && this.ferryTripDay !== this.nightNumber && !this.ferryTrip) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.ferryDamaged ? 'VÁ XUỒNG THỦNG (1 tre, không vá thì hôm nay mất chuyến đò)' : 'ĐƯA DÂN QUA SÔNG', x: sc.x, y: sc.y };
