@@ -497,3 +497,34 @@ export function drawWaterLily(ctx: Ctx, x: number, y: number, seed: number, time
   });
   blit(ctx, b, x, y);
 }
+
+/** Vong 27 — cay mit: than to thang, tan rong, qua mit to xanh vang treo duoi tan */
+export function drawJackfruit(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
+  const b = bake('jackfruit|' + (growing ? 1 : 0) + '|' + fruits, 34, 44, 17, 43, (p) => {
+    if (!growing) {
+      // bare mound with a seed pit
+      p.dither(12, 40, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // thick straight trunk, wide dark crown, huge bumpy jackfruits hanging under it
+    p.line(17, 42, 17, 20, '#5a3a22', 4);
+    p.line(17, 20, 12, 12, '#5a3a22', 2);
+    p.line(17, 20, 22, 12, '#5a3a22', 2);
+    p.ellipse(17, 12, 15, 8, '#2a5a1e');
+    p.ellipse(17, 8, 11, 6, '#3a7a2a');
+    p.dither(4, 6, 26, 7, '#1e4a16', 2);
+    for (let i = 0; i < fruits; i++) {
+      const fx = 11 + i * 12;
+      const fy = 28 + (i % 2) * 4;
+      p.ball(fx, fy, 5, 7, '#8aa83a');
+      p.ball(fx, fy - 2, 4, 4, '#a8c85a');
+      p.px(fx - 4, fy - 2, '#5a7a22');
+      p.px(fx + 4, fy - 2, '#5a7a22');
+      p.px(fx, fy - 5, '#5a7a22');
+      p.px(fx - 3, fy + 4, '#5a7a22');
+      p.px(fx + 3, fy + 4, '#5a7a22');
+      p.px(fx, fy + 1, '#6a8a2a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
