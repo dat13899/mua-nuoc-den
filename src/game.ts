@@ -18982,6 +18982,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         // Vòng 39 — cải thiện D: cây trồng mới vòng 39 đổ bóng (quýt đường 14/60, tía tô 10/25), mức Vừa/Cao như cây vòng 38
         if (this.quytDuong && this.quytDuong.plantedDay >= 0 && this.camera.isVisible(this.quytDuong.x, this.quytDuong.y, 120)) sp.castBlob(this.quytDuong.x, this.quytDuong.y, 14, 60);
         if (this.tiaTo && this.camera.isVisible(this.tiaTo.x, this.tiaTo.y, 120)) sp.castBlob(this.tiaTo.x, this.tiaTo.y, 10, 25);
+        // Vòng 40 — cải thiện D: cây trồng mới vòng 40 đổ bóng (mận 14/60, rau ngổ 10/25), mức Vừa/Cao như cây vòng 39
+        if (this.man && this.man.plantedDay >= 0 && this.camera.isVisible(this.man.x, this.man.y, 120)) sp.castBlob(this.man.x, this.man.y, 14, 60);
+        if (this.rauNgo && this.camera.isVisible(this.rauNgo.x, this.rauNgo.y, 120)) sp.castBlob(this.rauNgo.x, this.rauNgo.y, 10, 25);
       }
       // Đình là nhà cao nhất làng: đổ bóng dài theo nắng xiên (chiều cao giới hạn
       // để bóng không nuốt cả làng lúc mặt trời sát chân trời)
