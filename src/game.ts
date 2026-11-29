@@ -432,6 +432,10 @@ export class Game {
   /** Con trâu: graze, ride, gore */
   private buffalo = new Buffalo();
   private hasBuffalo = false;
+  /** Thuê trâu cày ruộng: việc đang làm + số ô đã thuê hôm nay (mệt sau 2 ô, cho ăn 1 rau thì cày tiếp được) */
+  private buffaloJob: { x: number; y: number; pd: Paddy } | null = null;
+  private buffaloPlowedDay = -1;
+  private buffaloPlowedCount = 0;
   /** Cá sấu in the shallows and on the mud */
   private crocs: Croc[] = [];
   private crocTeethGiven = false;
@@ -1479,7 +1483,40 @@ export class Game {
     }
     if (this.hasBuffalo && (this.buffalo.riding || Math.hypot(this.buffalo.x - this.player.x, this.buffalo.y - this.player.y) < 70)) {
       const b = this.buffalo;
+      // Thuê trâu cày ô ruộng mình đang đứng (ban ngày, trâu chưa có việc): $15 + 2 lon gạo một ô
+      if (!b.riding && !this.buffaloJob && !this.dayCycle.isNight) {
+        const pd = paddyAt(this.paddies, this.player.x, this.player.y);
+        if (pd && !pd.burnt && !pd.harvested && !pd.plowed) {
+          if (this.buffaloPlowedDay !== this.nightNumber) {
+            this.buffaloPlowedDay = this.nightNumber;
+            this.buffaloPlowedCount = 0;
+          }
+          if (this.buffaloPlowedCount >= 2) {
+            if (this.pantry.RAU < 1) {
+              this.particles.spawnFloatingText('Trâu mệt rồi, cho ăn 1 rau muống mới cày tiếp được', this.player.x, this.player.y - 60, '#c8b890', 11);
+            } else {
+              this.pantry.RAU--;
+              this.buffaloPlowedCount = 0;
+              this.sound.playPickup();
+              this.particles.spawnFloatingText('Cho trâu ăn rau muống, trâu khỏe lại, cày tiếp được', this.player.x, this.player.y - 60, '#9fe8a8', 12);
+            }
+            return true;
+          }
+          if (this.player.cash < 15 || this.pantry.GAO < 2) {
+            this.particles.spawnFloatingText('Thuê trâu cày ô này cần $15 + 2 lon gạo', this.player.x, this.player.y - 60, '#f87171', 11);
+            return true;
+          }
+          this.player.cash -= 15;
+          this.pantry.GAO -= 2;
+          this.buffaloPlowedCount++;
+          this.buffaloJob = { x: pd.x + pd.w / 2, y: pd.y + pd.h / 2, pd };
+          this.sound.playMoo();
+          this.particles.spawnFloatingText('Thuê trâu cày ô ruộng này: -$15, -2 lon gạo. Trâu đang lội tới cày...', this.player.x, this.player.y - 60, '#e8d07a', 12);
+          return true;
+        }
+      }
       b.riding = !b.riding;
+      if (b.riding) this.buffaloJob = null;
       if (!b.riding) {
         b.x = this.player.x;
         b.y = this.player.y;
@@ -2214,6 +2251,9 @@ export class Game {
     this.season = 'KHO';
     this.state = GameState.PLAYING;
     this.hasBuffalo = false;
+    this.buffaloJob = null;
+    this.buffaloPlowedDay = -1;
+    this.buffaloPlowedCount = 0;
     this.miniBase = null;
     this.bigMap = false;
     this.stormDay = -1;
@@ -7681,12 +7721,43 @@ ${this.runSummary()}`,
   }
 
   /** Aiming at a palm's crown when you fire knocks a coconut loose: a weapon from the trees, or a drink */
+  private buffaloPrompt(): string {
+    if (this.buffaloJob) return 'CƯỠI TRÂU';
+    if (this.dayCycle.isNight) return 'CƯỠI TRÂU';
+    const pd = paddyAt(this.paddies, this.player.x, this.player.y);
+    if (pd && !pd.burnt && !pd.harvested && !pd.plowed) {
+      if (this.buffaloPlowedDay === this.nightNumber && this.buffaloPlowedCount >= 2) return 'TRÂU MỆT — CHO ĂN 1 RAU';
+      return 'THUÊ TRÂU CÀY Ô NÀY ($15 + 2 GẠO)';
+    }
+    return 'CƯỠI TRÂU';
+  }
+
   /** The buffalo follows its day, carries you when ridden, and gores the drowned in its way */
   private updateBuffalo(dt: number) {
     const d = this.terrain.delta;
     if (!this.hasBuffalo || !d) return;
     const b = this.buffalo;
     const p = this.player;
+    // Thuê cày: trâu lội tới ô ruộng đã thuê, cày xong thì về; trời tối thì bỏ việc
+    if (this.buffaloJob) {
+      const job = this.buffaloJob;
+      if (this.dayCycle.isNight || job.pd.harvested || job.pd.burnt) {
+        this.buffaloJob = null;
+      } else if (job.pd.plowed) {
+        this.buffaloJob = null;
+        this.particles.spawnFloatingText('Ô ruộng đó cày xong rồi', b.x, b.y - 90, '#e8dcc0', 11);
+      } else {
+        b.tx = job.x;
+        b.ty = job.y;
+        b.waitT = 5;
+        if (Math.hypot(b.x - job.x, b.y - job.y) < 50) {
+          job.pd.plowed = true;
+          this.buffaloJob = null;
+          this.sound.playMoo();
+          this.particles.spawnFloatingText('Trâu cày xong ô ruộng: vụ tới gặt gấp đôi!', b.x, b.y - 90, '#e8d07a', 12);
+        }
+      }
+    }
     if (b.riding) {
       if (p.isDead) b.riding = false;
       else {
@@ -11679,7 +11750,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: this.tellerDay === this.nightNumber ? 'ĐÃ XEM QUẺ' : 'XEM QUẺ ($20)', x: s.x, y: s.y };
       } else if (!promptPoi && this.hasBuffalo && !this.buffalo.riding && Math.hypot(this.buffalo.x - this.player.x, this.buffalo.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.buffalo.x, this.buffalo.y - 90);
-        this.promptScreen = { label: 'CƯỠI TRÂU', x: s.x, y: s.y };
+        this.promptScreen = { label: this.buffaloPrompt(), x: s.x, y: s.y };
       } else if (!promptPoi && !this.dog.petToday && Math.hypot(this.dog.x - this.player.x, this.dog.y - this.player.y) < 56) {
         const s = this.camera.worldToScreen(this.dog.x, this.dog.y - 40);
         this.promptScreen = { label: 'VUỐT VE MỰC', x: s.x, y: s.y };
