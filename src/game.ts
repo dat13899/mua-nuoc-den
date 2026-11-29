@@ -266,6 +266,10 @@ export class Game {
   private bridgeSite: { x: number; y: number } | null = null;
   private bridgeSpan: { x0: number; y0: number; x1: number; y1: number } | null = null;
   private bridgeBuilt = false;
+  /** Vong 7 — lao ngu phu o ben: sang som ghe nghe chuyen (moi tuan 1 lan) thi hoc moi cau dac biet, cau dem dinh ca hiem gap doi ca tuan */
+  private fisherman: { x: number; y: number; state: string } | null = null;
+  private baitUntil = -1;
+  private baitWeek = -1;
   private calmNight = -1;
   private offeredNight = -1;
   /** Mõ báo động at the đình: seconds of alarm left, and the night it was rung */
@@ -2212,6 +2216,20 @@ export class Game {
       this.consultTeller();
       return true;
     }
+    const fm = this.fisherman;
+    if (fm && !this.dayCycle.isNight && this.dayCycle.time01 <= 0.2 && Math.hypot(fm.x - this.player.x, fm.y - this.player.y) < 60) {
+      const week = Math.floor(this.nightNumber / 7);
+      if (this.baitWeek === week) {
+        this.particles.spawnFloatingText('Lão cười khà khà: mồi câu tuần này còn hiệu nghiệm, cứ câu đêm đi', fm.x, fm.y - 60, '#c8b890', 11);
+      } else {
+        this.baitWeek = week;
+        this.baitUntil = this.nightNumber + 7;
+        this.fear = Math.max(0, this.fear - 5);
+        this.sound.playAchievement();
+        this.ui.showEventBanner('🎣 Lão ngư phủ dạy mồi câu đặc biệt: trùn đất trộn cám rang — câu đêm dính cá hiếm gấp đôi cả tuần nay!', 5000);
+      }
+      return true;
+    }
     for (const n of this.hornetNests) {
       if (n.state !== 'DOWN' || Math.hypot(n.x - this.player.x, n.y - this.player.y) > 60) continue;
       if (this.swarms.some((s) => s.nest === n)) {
@@ -2594,6 +2612,9 @@ export class Game {
     this.bridgeSite = null;
     this.bridgeSpan = null;
     this.bridgeBuilt = false;
+    this.fisherman = null;
+    this.baitUntil = -1;
+    this.baitWeek = -1;
     this.calmNight = -1;
     this.offeredNight = -1;
     this.alarmT = 0;
@@ -2945,6 +2966,10 @@ export class Game {
         if (len < 60 || len > 380) continue;
         this.bridgeSite = { x: bx, y: by };
         this.bridgeSpan = span;
+      }
+      {
+        const pier = delta.layout.boardwalks[0];
+        if (pier) this.fisherman = { x: pier.x + pier.w / 2, y: pier.y + pier.h - 12, state: 'OLD' };
       }
       const taken: ({ x: number; y: number } | null)[] = [this.well, this.altar, this.ongDia, this.militia, this.dinh, this.teller, this.temple, this.rainJar];
       for (let k = 0; k < 300 && !this.hammock; k++) {
@@ -4795,10 +4820,12 @@ ${this.runSummary()}`,
     }
     if (this.dayCycle.isNight) {
       // Night fishing: mutated catch worth far more, but sometimes something else bites back
+      // Vong 7 — moi cau cua lao ngu phu: cau dem dinh ca hiem gap doi ca tuan da hoc
+      const baited = this.nightNumber < this.baitUntil;
       if (r < 0.1) this.giveCharm('Đêm câu dính một thứ lạ');
-      else if (r < 0.45) {
+      else if (r < (baited ? 0.9 : 0.45)) {
         this.player.cash += 45;
-        this.particles.spawnFloatingText('Cá dị dạng ba mắt! Bán được $45', f.x, f.y - 30, '#c8a0f0', 13);
+        this.particles.spawnFloatingText(baited ? 'Cá dị dạng ba mắt! Mồi lão ngư phủ hiệu nghiệm — bán được $45' : 'Cá dị dạng ba mắt! Bán được $45', f.x, f.y - 30, '#c8a0f0', 13);
       } else {
         const z = new Zombie(this.spawner.nextZombieId++, f.x, f.y, ZombieType.WALKER, 1);
         z.emergeTimer = 1.2;
@@ -12309,6 +12336,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && this.dinh && !this.dayCycle.isNight && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 150);
         this.promptScreen = { label: this.dinhPrompt(), x: s.x, y: s.y };
+      } else if (!promptPoi && this.fisherman && !this.dayCycle.isNight && this.dayCycle.time01 <= 0.2 && Math.hypot(this.fisherman.x - this.player.x, this.fisherman.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.fisherman.x, this.fisherman.y - 70);
+        this.promptScreen = { label: this.baitWeek === Math.floor(this.nightNumber / 7) ? 'MỒI CÂU TUẦN NÀY CÒN HIỆU NGHIỆM' : 'NGHE LÃO NGƯ PHỦ DẠY CÂU (miễn phí, mỗi tuần 1 lần)', x: s.x, y: s.y };
       } else if (!promptPoi && this.teller && !this.dayCycle.isNight && Math.hypot(this.teller.x - this.player.x, this.teller.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.teller.x, this.teller.y - 60);
         this.promptScreen = { label: this.tellerDay === this.nightNumber ? 'ĐÃ XEM QUẺ' : 'XEM QUẺ ($20)', x: s.x, y: s.y };
@@ -12341,6 +12371,7 @@ ${this.runSummary()}`,
     if (!this.dayCycle.isNight) for (const k of this.kids) if (this.camera.isVisible(k.x, k.y, 30)) this.depthQueue.push(k.y, 34, k);
     if (this.lostKid && this.camera.isVisible(this.lostKid.x, this.lostKid.y, 30)) this.depthQueue.push(this.lostKid.y, 35, this.lostKid);
     if (this.wanderer && this.camera.isVisible(this.wanderer.x, this.wanderer.y, 30)) this.depthQueue.push(this.wanderer.y, 46, this.wanderer);
+    if (this.fisherman && this.camera.isVisible(this.fisherman.x, this.fisherman.y, 60)) this.depthQueue.push(this.fisherman.y, 46, this.fisherman);
     for (const c of this.crocs) if (this.camera.isVisible(c.x, c.y, 90)) this.depthQueue.push(c.y, 37, c);
     if (this.dinh && this.camera.isVisible(this.dinh.x, this.dinh.y - 60, 220)) this.depthQueue.push(this.dinh.y, 39, this.dinh);
     if (this.well && this.camera.isVisible(this.well.x, this.well.y, 60)) this.depthQueue.push(this.well.y, 41, this.well);
