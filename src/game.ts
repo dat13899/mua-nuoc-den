@@ -487,6 +487,8 @@ export class Game {
   /** Vòng 23 — cây so đũa hái bông nấu canh chua: mỗi sáng cây nở 2 bông, hái mang tối đa 6; 1 cá + 2 bông nấu canh chua bông so đũa ở bếp */
   private soDuaTree: { x: number; y: number; flowers: number } | null = null;
   private soDua: number = 0;
+  /** Vòng 23 — đánh đu ở sân làng: ban ngày chơi đu 1 lần/ngày, bớt 20 sợ, +5 máu */
+  private swing: { x: number; y: number; day: number } | null = null;
   /** Vòng 16 — kho lúa chung: gửi gạo vô kho, mỗi bình minh nhà nào ăn được gạo kho thì góp đạn nhiều hơn */
   private granary: { x: number; y: number; rice: number } | null = null;
   /** Vong 14 — trong dua nuoc lay la lop nha: trong ven rach ton 1 dua lam giong, qua 3 dem hai 2 tau la — lop mai dot khong ton tre, nha lop la dua khong dot mua mua sau do */
@@ -3329,6 +3331,19 @@ export class Game {
       }
       return true;
     }
+    // Vòng 23 — đánh đu ở sân làng: ban ngày chơi 1 lần/ngày, bớt 20 sợ, +5 máu
+    const swg = this.swing;
+    if (swg && !this.dayCycle.isNight && Math.hypot(swg.x - this.player.x, swg.y - this.player.y) < 50) {
+      if (swg.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay đu rồi, đi làm đi', swg.x, swg.y - 50, '#c8b890', 11);
+      else {
+        swg.day = this.nightNumber;
+        this.fear = Math.max(0, this.fear - 20);
+        this.player.health = Math.min(this.player.maxHealth, this.player.health + 5);
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Đánh đu vù vù trên sân làng: sợ bay hết, nhẹ cả người (-20 sợ, +5 máu)', swg.x, swg.y - 50, '#f0e0b0', 12);
+      }
+      return true;
+    }
     const hm = this.hammock;
     if (hm && Math.hypot(hm.x - this.player.x, hm.y - this.player.y) < 50) {
       const t = this.dayCycle.time01;
@@ -4883,6 +4898,7 @@ export class Game {
     this.coconutPalm = null;
     this.swallowNest = null;
     this.hammock = null;
+    this.swing = null;
     this.haystacks = [];
     this.liftNets = [];
     this.riverNet = null;
@@ -5349,6 +5365,16 @@ export class Game {
         this.hammock = { x: hx, y: hy, day: -1 };
       }
       taken.push(this.hammock);
+      for (let k = 0; k < 300 && !this.swing; k++) {
+        const a = k * 2.1 + 5.3;
+        const sx = delta.village.x + Math.cos(a) * (110 + k * 2.5);
+        const sy = delta.village.y + Math.sin(a) * (80 + k * 1.8);
+        if (delta.depthAt(sx, sy) > 0 || delta.inHouse(sx, sy, 130) || delta.inHouse(sx, sy + 120, 60) || delta.onPath(sx, sy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - sx, o.y - sy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - sx, o.y - sy) < 100)) continue;
+        this.swing = { x: sx, y: sy, day: -1 };
+      }
+      taken.push(this.swing);
       for (let k = 0; k < 320 && !this.sty; k++) {
         const a = k * 2.9 + 0.3;
         const sx = delta.village.x + Math.cos(a) * (160 + k * 2.5);
@@ -15574,6 +15600,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const n = this.liftNets.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 60)!;
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: n.down ? 'KÉO VÓ LÊN' : 'HẠ VÓ', x: s.x, y: s.y };
+      } else if (!promptPoi && this.swing && !this.dayCycle.isNight && Math.hypot(this.swing.x - this.player.x, this.swing.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.swing.x, this.swing.y - 70);
+        this.promptScreen = { label: this.swing.day === this.nightNumber ? 'ĐÁNH ĐU (hôm nay đu rồi)' : 'ĐÁNH ĐU (bớt 20 sợ, +5 máu — 1 lần/ngày)', x: s.x, y: s.y };
       } else if (!promptPoi && this.hammock && !this.dayCycle.isNight && Math.hypot(this.hammock.x - this.player.x, this.hammock.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'NẰM VÕNG NGỦ TRƯA', x: s.x, y: s.y };
@@ -16725,6 +16754,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.hammock && this.camera.isVisible(this.hammock.x, this.hammock.y, 90)) {
       this.camera.applyTransform(ctx);
       VP.drawHammock(ctx, this.hammock.x, this.hammock.y, this.runClock, this.hammock.day === this.nightNumber);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.swing && this.camera.isVisible(this.swing.x, this.swing.y, 90)) {
+      this.camera.applyTransform(ctx);
+      VP.drawSwing(ctx, this.swing.x, this.swing.y, this.runClock, this.swing.day === this.nightNumber);
       this.camera.restoreTransform(ctx);
     }
     if (this.riceCart && this.camera.isVisible(this.riceCart.x, this.riceCart.y, 90)) {

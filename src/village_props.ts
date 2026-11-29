@@ -956,6 +956,32 @@ export function drawHammock(ctx: Ctx, x: number, y: number, time: number, napped
   blit(ctx, b, x, y);
 }
 
+export function drawSwing(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 60, 0.26);
+  const sway = Math.round(Math.sin(time * 1.8) * 3);
+  const b = bake(`swing|${sway}|${played ? 1 : 0}`, 40, 34, 20, 33, (p) => {
+    // two bamboo posts + a crossbar, ropes and a wooden seat
+    for (const px of [4, 33]) {
+      p.rect(px, 4, 3, 29, WOOD);
+      p.rect(px, 4, 1, 29, sh(WOOD, 1.25));
+    }
+    p.rect(2, 2, 36, 3, WOOD);
+    p.rect(2, 2, 36, 1, sh(WOOD, 1.3));
+    // ropes hanging from the crossbar, swaying
+    p.line(12, 5, 12 + sway, 20, '#d8c8a0');
+    p.line(26, 5, 26 + sway, 20, '#d8c8a0');
+    // wooden seat
+    p.rect(10 + sway, 20, 18, 3, '#8a5a30');
+    p.rect(10 + sway, 20, 18, 1, '#a87040');
+    // a non la left on the seat after playing
+    if (played) {
+      p.ellipse(19 + sway, 19, 4, 1.5, '#e8d8a0');
+      p.px(19 + sway, 18, '#c8b070');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 // ------------------------------------------------------------------ graves of the taken
 
 export function drawGrave(ctx: Ctx, x: number, y: number, lit: boolean, seed: number, time: number) {
