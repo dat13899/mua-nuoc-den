@@ -1,4 +1,3 @@
-import { drawEgg, drawHen, drawRoostingHen } from './critter_sprites';
 import { drawHyacinth } from './plant_sprites';
 // Small river life that makes the world feel inhabited: fish leaping from deep water, dragonflies
 // over the shallows by day, frogs hopping along the wet margins at night, and puffs of mud or spray
@@ -144,14 +143,6 @@ export class Wildlife {
           h.ty = h.hy + (Math.random() - 0.5) * 130;
         }
       }
-    }
-  }
-
-  renderHens(ctx: CanvasRenderingContext2D, night: boolean) {
-    for (const e of this.eggs) drawEgg(ctx, e.x, e.y, e.gold);
-    for (const h of this.hens) {
-      if (night) drawRoostingHen(ctx, h.x, h.y, h.brown);
-      else drawHen(ctx, h.x, h.y, h.face, h.brown, h.peck > 0 && Math.floor(h.peck * 4) % 3 === 0, Math.floor((h.x + h.y) / 10) % 2);
     }
   }
 

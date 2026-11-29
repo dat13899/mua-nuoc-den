@@ -9,44 +9,49 @@ type Ctx = CanvasRenderingContext2D;
 // ------------------------------------------------------------------ hens
 
 export function drawHen(ctx: Ctx, x: number, y: number, face: number, brown: boolean, peck: boolean, step: number) {
-  footShadow(ctx, x, y, 16, 0.28);
+  // Ga nho dung ti le: bake 7x7 virtual = 14x14 world, ~27% chieu cao nguoi choi
+  // (52 world). Cu la 14x13 virtual = 28x26 world, to gap doi.
+  footShadow(ctx, x, y, 8, 0.28);
   const body = brown ? '#9a5426' : '#ece6d4';
   const dark = brown ? '#5a2a12' : '#a8a090';
   const head = brown ? '#b0662e' : '#f8f4e8';
-  const b = bake(`hen|${brown ? 1 : 0}|${peck ? 1 : 0}|${step}`, 14, 13, 6, 12, (p) => {
+  const b = bake(`hen|${brown ? 1 : 0}|${peck ? 1 : 0}|${step}`, 7, 7, 3, 6, (p) => {
     // legs and feet
-    p.rect(5, 10, 1, 2, '#d8a040');
-    p.rect(7 + (step ? 1 : 0), 10, 1, 2, '#d8a040');
-    p.rect(4, 12, 3, 1, '#d8a040');
-    p.rect(7 + (step ? 1 : 0), 12, 3, 1, '#d8a040');
+    p.rect(2, 5, 1, 1, '#d8a040');
+    p.rect(4 + (step ? 1 : 0), 5, 1, 1, '#d8a040');
+    p.rect(1, 6, 2, 1, '#d8a040');
+    p.rect(4 + (step ? 1 : 0), 6, 2, 1, '#d8a040');
     // a plump body, wing folded on the side and a cocked tail
-    p.ball(6, 7, 5, 3.4, body);
-    p.ellipse(5, 7, 3, 2, dark);
-    p.rect(4, 6, 3, 1, sh(dark, 1.25));
-    p.rect(1, 2, 2, 4, dark);
-    p.rect(0, 1, 2, 2, brown ? '#2a3a2a' : '#c8c0b0');
-    p.px(2, 1, brown ? '#3a5a3a' : '#e8e0d0');
+    p.ball(3, 3, 3, 2, body);
+    p.ellipse(2, 3, 2, 1, dark);
+    p.rect(2, 2, 2, 1, sh(dark, 1.25));
+    p.rect(0, 1, 1, 2, brown ? '#2a3a2a' : '#c8c0b0');
     // head (down to the ground when pecking), red comb and wattle, beak and eye
-    const hy = peck ? 7 : 2;
-    const hx = peck ? 11 : 9;
-    p.ball(hx, hy + 1, 2, 2, head);
-    p.rect(hx - 1, hy - 1, 3, 1, '#d83a2a');
-    p.px(hx, hy - 2, '#d83a2a');
-    p.px(hx + 1, hy + 3, '#c82a1e');
-    p.rect(hx + 2, hy + 1, 2, 1, '#e8b040');
-    p.fx(hx + 1, hy, 1, 1, '#140a04');
+    if (peck) {
+      p.ball(5, 4, 1, 1, head);
+      p.rect(4, 3, 2, 1, '#d83a2a');
+      p.px(6, 5, '#e8b040');
+      p.fx(5, 4, 1, 1, '#140a04');
+    } else {
+      p.ball(5, 1, 1, 1, head);
+      p.rect(4, 0, 2, 1, '#d83a2a');
+      p.px(6, 3, '#c82a1e');
+      p.rect(6, 1, 1, 1, '#e8b040');
+      p.fx(5, 1, 1, 1, '#140a04');
+    }
   });
   blit(ctx, b, x, y, face < 0);
 }
 
 export function drawRoostingHen(ctx: Ctx, x: number, y: number, brown: boolean) {
-  footShadow(ctx, x, y, 16, 0.28);
-  const b = bake(`henroost|${brown ? 1 : 0}`, 12, 8, 6, 7, (p) => {
+  // Ga ngu tren o: bake 6x4 virtual = 12x8 world, theo ti le ga moi (cu 12x8 virtual = 24x16 world).
+  footShadow(ctx, x, y, 8, 0.28);
+  const b = bake(`henroost|${brown ? 1 : 0}`, 6, 4, 3, 3, (p) => {
     const body = brown ? '#6a3a1c' : '#b0aa9c';
-    p.ball(6, 4, 5, 3.2, body);
-    p.ellipse(4, 4, 3, 1.6, sh(body, 0.75));
-    p.rect(8, 1, 3, 1, '#a82a1e');
-    p.px(1, 1, sh(body, 0.7));
+    p.ball(3, 2, 2, 1, body);
+    p.rect(2, 2, 2, 1, sh(body, 0.75));
+    p.rect(4, 0, 2, 1, '#a82a1e');
+    p.px(0, 1, sh(body, 0.7));
   });
   blit(ctx, b, x, y);
 }

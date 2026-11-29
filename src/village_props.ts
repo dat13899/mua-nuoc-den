@@ -925,55 +925,59 @@ export function drawWhetstone(ctx: Ctx, x: number, y: number, sharp: boolean) {
 // ------------------------------------------------------------------ rain jar and myna cage
 
 export function drawRainJar(ctx: Ctx, x: number, y: number, fill: number, myna: boolean, time: number, fish = 0, ro = 0) {
-  footShadow(ctx, x, y, 30);
+  // Lu dung ti le: bake 12x14 virtual = 24x28 world, ~54% chieu cao nguoi choi
+  // (cu 18x22 virtual = 36x44 world, gan bang nguoi). Lu van dat canh gieng
+  // tren mat dat, gio sort theo chan trong DepthQueue (kind 58) nen khong
+  // con chong len mai nha.
+  footShadow(ctx, x, y, 20);
   const lv = Math.round(fill * 3);
-  const b = bake(`jar|${lv}|${fish > 0 ? 1 : 0}|${ro > 0 ? 1 : 0}`, 18, 22, 9, 21, (p) => {
+  const b = bake(`jar|${lv}|${fish > 0 ? 1 : 0}|${ro > 0 ? 1 : 0}`, 12, 14, 6, 13, (p) => {
     // a big glazed brown lu with a dragon band and a wooden lid
-    p.ball(9, 13, 8, 8, '#6a3a1e');
-    p.ball(7, 10, 3, 4, '#8a5a32');
-    p.rect(2, 12, 14, 2, '#4a2a14');
-    for (let k = 0; k < 5; k++) p.px(3 + k * 3, 12 + (k % 2), '#c8a050');
-    p.rect(4, 3, 10, 2, '#5a3018');
-    p.ellipse(9, 3, 5, 1, lv > 0 ? '#2a5a7a' : '#1a0e08');
-    if (lv > 1) p.rect(6, 3, 4, 1, '#8ac0d8');
-    if (lv > 2) p.px(11, 3, '#c8e8f0');
+    p.ball(6, 9, 5, 4.5, '#6a3a1e');
+    p.ball(5, 7, 2, 2.5, '#8a5a32');
+    p.rect(1, 8, 10, 1, '#4a2a14');
+    for (let k = 0; k < 5; k++) p.px(2 + k * 2, 8 + (k % 2), '#c8a050');
+    p.rect(3, 3, 6, 2, '#5a3018');
+    p.ellipse(6, 3, 3, 1, lv > 0 ? '#2a5a7a' : '#1a0e08');
+    if (lv > 1) p.rect(4, 3, 3, 1, '#8ac0d8');
+    if (lv > 2) p.px(7, 3, '#c8e8f0');
     if (fish > 0) {
       // a snakehead tail breaking the surface, circling the lu
-      p.line(6, 2, 9, 0, '#6a7a8a', 1);
-      p.line(9, 0, 12, 2, '#6a7a8a', 1);
-      p.px(9, 2, '#2a3a4a');
+      p.line(4, 2, 6, 1, '#6a7a8a', 1);
+      p.line(6, 1, 8, 2, '#6a7a8a', 1);
+      p.px(6, 2, '#2a3a4a');
     }
     if (ro > 0) {
       // small grey-blue ro tails breaking the surface beside it
-      p.line(12, 2, 14, 0, '#8aa0b0', 1);
-      p.line(14, 0, 16, 2, '#8aa0b0', 1);
-      p.px(14, 2, '#3a4a5a');
+      p.line(8, 2, 10, 1, '#8aa0b0');
+      p.line(10, 1, 11, 2, '#8aa0b0');
+      p.px(10, 2, '#3a4a5a');
     }
     // a coconut-shell dipper on a stick, resting across the mouth
-    p.line(10, 2, 17, 0, '#8a6a34');
-    p.ball(16, 2, 2, 1.4, '#5a3a1a');
+    p.line(7, 2, 11, 1, '#8a6a34');
+    p.ball(11, 1, 1, 1, '#5a3a1a');
   });
   blit(ctx, b, x, y);
   if (!myna) return;
   const hop = Math.floor(time * 2) % 4 === 0 ? 1 : 0;
-  const c = bake(`myna|${hop}`, 14, 40, 2, 39, (p) => {
-    p.bamboo(1, 2, 2, 38, WOOD, 7); // pole
-    p.rect(1, 2, 9, 1, WOOD_D);
-    p.line(8, 3, 8, 6, '#3a2a14');
+  // Long sao cung thu nho theo ti le: 10x26 virtual = 20x52 world (cu 14x40 virtual = 28x80 world).
+  const c = bake(`myna|${hop}`, 10, 26, 2, 25, (p) => {
+    p.bamboo(1, 2, 1, 23, WOOD, 7); // pole
+    p.rect(1, 2, 6, 1, WOOD_D);
+    p.line(5, 3, 5, 4, '#3a2a14');
     // a domed bamboo cage
-    p.ellipse(8, 9, 5, 2, '#a08850');
-    for (let k = 0; k < 5; k++) p.rect(4 + k * 2, 9, 1, 9, '#a08850');
-    p.rect(3, 18, 11, 2, '#8a6a34');
+    p.ellipse(5, 6, 3, 1, '#a08850');
+    for (let k = 0; k < 5; k++) p.rect(2 + k, 6, 1, 6, '#a08850');
+    p.rect(2, 12, 7, 1, '#8a6a34');
     // the black myna with its yellow eye patch and beak
-    p.ball(8, 15 - hop, 2.4, 2, '#1a1a1e');
-    p.px(10, 14 - hop, '#e8c030');
-    p.px(11, 15 - hop, '#f0d040');
-    p.px(6, 16 - hop, '#f0f0f0');
-    p.rect(5, 17, 1, 1, '#e8c030');
+    p.ball(5, 10 - hop, 1.6, 1.4, '#1a1a1e');
+    p.px(6, 9 - hop, '#e8c030');
+    p.px(7, 10 - hop, '#f0d040');
+    p.px(4, 10 - hop, '#f0f0f0');
+    p.rect(3, 11, 1, 1, '#e8c030');
   });
-  blit(ctx, c, x + 36, y);
+  blit(ctx, c, x + 24, y);
 }
-
 // ------------------------------------------------------------------ vó bè (lift net)
 
 export function drawLiftNet(ctx: Ctx, x: number, y: number, dir: number, down: boolean, time: number) {

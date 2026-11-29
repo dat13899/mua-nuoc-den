@@ -12209,7 +12209,6 @@ ${this.runSummary()}`,
       const a = Math.min(1, g.t / 0.4) * Math.max(0, 1 - (g.t - (g.life - 0.5)) / 0.5) * 0.45;
       SP.drawHallucination(ctx, Math.round(g.x / 2) * 2, Math.round(g.y / 2) * 2, a);
     }
-    this.wildlife.renderHens(ctx, this.dayCycle.isNight);
   }
 
   /** Noise (a gunshot, an explosion) wakes any sleeping nest within earshot */
@@ -13821,6 +13820,10 @@ ${this.runSummary()}`,
       }
       for (const m of this.maLai) if (this.camera.isVisible(m.x, m.y, 80)) this.depthQueue.push(m.y, 28, m);
       for (const d of this.ducks) if (this.camera.isVisible(d.x, d.y, 30)) this.depthQueue.push(d.y, 29, d);
+      // Ga (va trung) sort theo chan trong DepthQueue nhu vit/dan lang: truoc day
+      // renderHens ve sau ca depth queue nen ga luon nam tren moi thu, ke ca mai nha.
+      for (const h of this.wildlife.hens) if (this.camera.isVisible(h.x, h.y, 30)) this.depthQueue.push(h.y, 56, h);
+      for (const e of this.wildlife.eggs) if (this.camera.isVisible(e.x, e.y, 20)) this.depthQueue.push(e.y, 57, e);
       const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
       const promptPaddy = !promptPoi && !this.dayCycle.isNight ? paddyAt(this.paddies, this.player.x, this.player.y) : null;
       const promptGear = !promptPoi ? this.gear.find((x) => Math.hypot(x.x - this.player.x, x.y - this.player.y) < 44) : undefined;
@@ -14205,6 +14208,9 @@ ${this.runSummary()}`,
     for (const c of this.crocs) if (this.camera.isVisible(c.x, c.y, 90)) this.depthQueue.push(c.y, 37, c);
     if (this.dinh) { const dm = dinhMetrics(this.dinhLv); if (this.camera.isVisible(this.dinh.x, this.dinh.y - dm.h / 2, Math.max(dm.w, dm.h) / 2 + 20)) this.depthQueue.push(this.dinh.y, 39, this.dinh); }
     if (this.well && this.camera.isVisible(this.well.x, this.well.y, 60)) this.depthQueue.push(this.well.y, 41, this.well);
+    // Lu nuoc mua dung canh gieng, sort theo chan nhu gieng: truoc day no ve sau
+    // ca depth queue nen cu nam tren mai nha khi dat trung hinh nha.
+    if (this.rainJar && this.camera.isVisible(this.rainJar.x, this.rainJar.y, 60)) this.depthQueue.push(this.rainJar.y, 58, this.rainJar);
     if (this.altar && this.camera.isVisible(this.altar.x, this.altar.y, 60)) this.depthQueue.push(this.altar.y, 42, this.altar);
     if (this.temple && this.camera.isVisible(this.temple.x, this.temple.y, 60)) this.depthQueue.push(this.temple.y, 47, this.temple);
     if (this.ongDia && this.camera.isVisible(this.ongDia.x, this.ongDia.y, 60)) this.depthQueue.push(this.ongDia.y, 43, this.ongDia);
@@ -14405,6 +14411,22 @@ ${this.runSummary()}`,
         case 29:
           renderDuck(ctx, item.ref as Duck, this.runClock, this.dayCycle.isNight);
           break;
+        case 56: {
+          const h = item.ref as (typeof this.wildlife.hens)[number];
+          if (this.dayCycle.isNight) CS.drawRoostingHen(ctx, h.x, h.y, h.brown);
+          else CS.drawHen(ctx, h.x, h.y, h.face, h.brown, h.peck > 0 && Math.floor(h.peck * 4) % 3 === 0, Math.floor((h.x + h.y) / 10) % 2);
+          break;
+        }
+        case 57: {
+          const e = item.ref as (typeof this.wildlife.eggs)[number];
+          CS.drawEgg(ctx, e.x, e.y, e.gold);
+          break;
+        }
+        case 58: {
+          const rj = item.ref as { x: number; y: number; fill: number };
+          VP.drawRainJar(ctx, rj.x, rj.y, rj.fill, this.kit.has('SAO'), this.runClock, this.locInJar, this.roInJar);
+          break;
+        }
         case 28:
           (item.ref as MaLai).render(ctx, this.runClock);
           break;
@@ -15095,11 +15117,6 @@ ${this.runSummary()}`,
         CS.drawDolphin(ctx, dph.x + k * 30, dph.y, Math.sin(k * Math.PI) * 8);
         this.camera.restoreTransform(ctx);
       }
-    }
-    if (this.rainJar && this.camera.isVisible(this.rainJar.x, this.rainJar.y, 60)) {
-      this.camera.applyTransform(ctx);
-      VP.drawRainJar(ctx, this.rainJar.x, this.rainJar.y, this.rainJar.fill, this.kit.has('SAO'), this.runClock, this.locInJar, this.roInJar);
-      this.camera.restoreTransform(ctx);
     }
     if (this.turtleNest && this.camera.isVisible(this.turtleNest.x, this.turtleNest.y, 80)) {
       this.camera.applyTransform(ctx);
