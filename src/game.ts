@@ -9763,7 +9763,7 @@ ${this.runSummary()}`,
           const fx = this.player.x + Math.cos(a) * r;
           const fy = this.player.y + Math.sin(a) * r * 0.7;
           if (this.terrain.delta!.depthAt(fx, fy) > 0) continue;
-          this.stunFish.push({ x: fx, y: fy, t: 40, land: true });
+          this.stunFish.push({ x: fx, y: fy, t: 60, land: true });
           n++;
         }
         if (n) this.particles.spawnFloatingText('Trời đổ mưa cá! Cá lóc cá rô rớt lốp bốp đầy sân', this.player.x, this.player.y - 70, '#c8e0f0', 12);
@@ -9996,7 +9996,7 @@ ${this.runSummary()}`,
         f.y += (f.vy ?? 0) * dt;
       }
       if (f.t <= 0) this.stunFish.splice(i, 1);
-      else if (!f.loc && !this.player.isDead && Math.hypot(f.x - this.player.x, f.y - this.player.y) < 34) {
+      else if (!f.loc && !this.player.isDead && Math.hypot(f.x - this.player.x, f.y - this.player.y) < 44) {
         this.stunFish.splice(i, 1);
         this.pantry.CA++;
         this.sound.playPickup();
