@@ -579,6 +579,8 @@ export class Game {
   /** Đình làng: the communal house, built up level by level for lasting boons */
   private dinh: { x: number; y: number } | null = null;
   private dinhLv = 0;
+  /** Vong 15 — le khai ha dau nam o dinh: ngay dau nam cung 1 ga + $15, ca tuan gat gap doi, Nguoi Chim keo len it hon 10% */
+  private khaiHaUntil = -1;
   private dinhSaveNight = -1;
   /** Bản đồ kho báu: torn pieces dropped by the drowned; three show where to dig */
   private mapPieces = 0;
@@ -1110,6 +1112,12 @@ export class Game {
         this.spawner.zombiesRemainingToSpawn -= cut;
         this.spawner.totalZombiesInWave -= cut;
         this.ui.showEventBanner('🌊 Mẹ Nước Đen nghe lời cúng: đêm nay nước lặng, Người Chìm kéo lên ít hơn hẳn.', 5000);
+      }
+      // Vong 15 — le khai ha: ca tuan dau nam Nguoi Chim keo len it hon 10%
+      if (this.khaiHaUntil >= this.nightNumber) {
+        const cut = Math.round(this.spawner.zombiesRemainingToSpawn * 0.1);
+        this.spawner.zombiesRemainingToSpawn -= cut;
+        this.spawner.totalZombiesInWave -= cut;
       }
       // Cân bằng đêm 1 chế độ vô tận: bớt 30% đợt đầu để người mới không bị dồn ngay, từ đêm 2 giữ nguyên
       if (this.endless && this.nightNumber === 1) {
@@ -1944,8 +1952,9 @@ export class Game {
     }
     const omenLabel = night && this.nightEvent !== 'NONE' ? ` · ${this.nightEventLabel()}` : '';
     const calmLabel = night && this.calmNight === this.nightNumber ? ' · NƯỚC LẶNG' : '';
+    const khaiLabel = this.khaiHaUntil >= this.nightNumber ? ' · KHAI HẠ' : '';
     const drumLabel = night && this.drumNight === this.nightNumber ? ' · TRỐNG CHẦU' : '';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
     this.ui.clockSub =
       night && remaining > 0
         ? `${hh}:${mm} · ${remaining} NGƯỜI CHÌM`
@@ -3241,6 +3250,23 @@ export class Game {
       this.ringAlarm();
       return true;
     }
+    // Vong 15 — le khai ha dau nam o dinh: ngay dau nam cung 1 ga + $15 mo mua moi
+    const dk = this.dinh;
+    if (dk && !this.dayCycle.isNight && this.nightNumber === 0 && this.khaiHaUntil < 0 && Math.hypot(dk.x - this.player.x, dk.y + 10 - this.player.y) < 90) {
+      if (this.wildlife.hens.length < 1) {
+        this.particles.spawnFloatingText('Lễ khai hạ cần 1 con gà — làng hết gà rồi', this.player.x, this.player.y - 60, '#f87171', 11);
+      } else if (this.player.cash < 15) {
+        this.particles.spawnFloatingText('Lễ khai hạ cần 1 gà + $15', this.player.x, this.player.y - 60, '#f87171', 11);
+      } else {
+        this.wildlife.hens.pop();
+        this.player.cash -= 15;
+        this.khaiHaUntil = this.nightNumber + 7;
+        this.deeds++;
+        this.sound.playAchievement();
+        this.ui.showEventBanner('🎋 Lễ khai hạ đầu năm ở đình! Cả làng vui, được phù hộ cả mùa — cả tuần này gặt gấp đôi, Người Chìm kéo lên ít hơn 10%.', 6000);
+      }
+      return true;
+    }
     const dn = this.dinh;
     if (dn && !this.dayCycle.isNight && Math.hypot(dn.x - this.player.x, dn.y + 10 - this.player.y) < 90) {
       if (this.stormDay === this.nightNumber && !this.stormSheltered) {
@@ -3605,6 +3631,7 @@ export class Game {
     this.frogSpawnT = 0;
     this.raft = null;
     this.snailsCaught = 0;
+    this.khaiHaUntil = -1;
     this.stormDay = -1;
     this.stormSheltered = false;
     this.stormActive = false;
@@ -6555,11 +6582,14 @@ ${this.runSummary()}`,
       const plow = pd.plowed ? 2 : 1;
       pd.plowed = false;
       const moon = this.bountiful ? 3 : 1;
-      p.cash += (ripe ? 30 : 10) * plow * moon;
-      this.pantry.GAO += (ripe ? 6 : 2) * plow * moon;
+      // Vong 15 — le khai ha: ca tuan dau nam gat gap doi
+      const khai = this.khaiHaUntil >= this.nightNumber ? 2 : 1;
+      p.cash += (ripe ? 30 : 10) * plow * moon * khai;
+      this.pantry.GAO += (ripe ? 6 : 2) * plow * moon * khai;
       if (plow > 1) this.particles.spawnFloatingText('Ruộng có trâu cày, được gấp đôi!', p.x, p.y - 70, '#ffe0a0', 11);
       this.sound.playPickup();
-      this.particles.spawnFloatingText(this.bountiful ? 'Vụ mùa bội thu đêm rằm: gặt gấp 3! +$' + (ripe ? 30 : 10) * plow * 3 + ', ' + (ripe ? 6 : 2) * plow * 3 + ' lon gạo' : ripe ? 'Lúa chín vàng, gặt được mùa: +$30, 6 lon gạo' : 'Gặt một ô lúa: +$10, 2 lon gạo đem về bếp', p.x, p.y - 50, '#e8d07a', 12);
+      if (khai > 1) this.particles.spawnFloatingText('Lễ khai hạ phù hộ: gặt gấp đôi! +$' + (ripe ? 30 : 10) * plow * moon * khai + ', ' + (ripe ? 6 : 2) * plow * moon * khai + ' lon gạo', p.x, p.y - 50, '#e8d07a', 12);
+      else this.particles.spawnFloatingText(this.bountiful ? 'Vụ mùa bội thu đêm rằm: gặt gấp 3! +$' + (ripe ? 30 : 10) * plow * 3 + ', ' + (ripe ? 6 : 2) * plow * 3 + ' lon gạo' : ripe ? 'Lúa chín vàng, gặt được mùa: +$30, 6 lon gạo' : 'Gặt một ô lúa: +$10, 2 lon gạo đem về bếp', p.x, p.y - 50, '#e8d07a', 12);
       this.bumpRequest('HARVEST');
       if (this.haystacks.length < 12) this.haystacks.push({ x: p.x + 30, y: p.y });
       return true;
@@ -13753,6 +13783,9 @@ ${this.runSummary()}`,
       } else if (this.starPriestess && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && Math.hypot(this.starPriestess.x - this.player.x, this.starPriestess.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.starPriestess.x, this.starPriestess.y - 70);
         this.promptScreen = { label: this.starBlessNight === this.nightNumber ? 'ĐÃ CÚNG SAO GIẢI HẠN (đêm nay đỡ sợ, không bị ma ám)' : 'CÚNG SAO GIẢI HẠN $15 (đêm nay sợ tăng chậm một nửa, không bị ma ám)', x: s.x, y: s.y };
+      } else if (this.dinh && !this.dayCycle.isNight && this.nightNumber === 0 && this.khaiHaUntil < 0 && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
+        const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 70);
+        this.promptScreen = { label: 'LỄ KHAI HẠ ĐẦU NĂM (1 gà + $15 — cả tuần gặt gấp đôi, Người Chìm kéo lên ít hơn)', x: s.x, y: s.y };
       } else if (this.dinh && !this.dayCycle.isNight && this.scrollsHeld > 0 && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 70);
         this.promptScreen = { label: 'DÁN SỚ CẦU AN TRƯỚC CỬA ĐÌNH (đêm nay Người Chìm kéo lên ít hơn 20%)', x: s.x, y: s.y };
