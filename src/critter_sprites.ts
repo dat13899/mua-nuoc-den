@@ -322,6 +322,26 @@ export function drawFrog(ctx: Ctx, x: number, y: number, hop: boolean) {
   blit(ctx, b, x, y - (hop ? 4 : 0));
 }
 
+export function drawCricket(ctx: Ctx, x: number, y: number, chirp: boolean) {
+  const b = bake(`cricket|${chirp ? 1 : 0}`, 9, 7, 4, 6, (p) => {
+    // a brown field cricket, long hind legs folded, antennae up, wings rubbing when it chirps
+    p.ball(4, 4, 3, 2, '#5a4020');
+    p.rect(2, 3, 4, 1, '#7a5a30');
+    p.dither(2, 4, 4, 1, '#3e2c14', 2);
+    p.line(1, 1, 0, 0, '#3e2c14');
+    p.line(7, 1, 8, 0, '#3e2c14');
+    if (chirp) {
+      p.rect(2, 2, 4, 1, '#a88040');
+    } else {
+      p.line(1, 5, 0, 6, '#4a3418');
+      p.line(7, 5, 8, 6, '#4a3418');
+    }
+    p.fx(2, 3, 1, 1, '#141008');
+    p.fx(6, 3, 1, 1, '#141008');
+  });
+  blit(ctx, b, x, y - (chirp ? 2 : 0));
+}
+
 export function drawCrow(ctx: Ctx, x: number, y: number, face: number, hop: boolean) {
   const b = bake(`crow|${hop ? 1 : 0}`, 12, 9, 6, 8, (p) => {
     // a glossy black crow with a heavy beak and a blue-green sheen on the wing

@@ -636,6 +636,11 @@ export class Game {
   private patrolShoutT = 0;
   /** Frogs out on the paddy dikes after rain, to be caught */
   private frogs: { x: number; y: number; t: number }[] = [];
+  /** Vong 21 — choi de: de tren bai co ban ngay, toi da 3 con dem ve da o dinh */
+  private crickets: { x: number; y: number; t: number }[] = [];
+  private cricketT = 0;
+  private cricketsCaught = 0;
+  private cricketFightDay = -1;
   /** Vong 18 — soi muc dem song sau: soi den 1 lan/dem, 3 con muc tu ve anh sang trong 45 giay, vot ban $15/con */
   private squids: { x: number; y: number; t: number }[] = [];
   private squidLitDay = -1;
@@ -3851,6 +3856,20 @@ export class Game {
         this.ui.showNoteCard('Sổ công đức', 'Công đức tích được: ' + this.deeds + ' (đủ 5 thì đổi lấy 1 bùa hộ mệnh, đủ 10 thì đổi lấy bùa vàng + hồi đầy máu). Đứa nhỏ dắt về: ' + kids + '. Người trong xóm còn: ' + alive + '. Đêm đã qua: ' + this.nightNumber + '.' + (this.deeds >= 10 ? ' Bấm E lần nữa ở đình để đổi bùa vàng.' : this.deeds >= 5 ? ' Bấm E lần nữa ở đình để đổi bùa.' : ''), false, this.deeds, 5, 'Công đức');
         return true;
       }
+      // Vong 21 — choi de: dem o dinh, co de thi da 1 tran, thang duoc $10 + bot 5 so, thua mat de
+      if (this.cricketsCaught > 0 && this.cricketFightDay !== this.nightNumber) {
+        this.cricketFightDay = this.nightNumber;
+        this.cricketsCaught--;
+        if (Math.random() < 0.5) {
+          this.player.cash += 10;
+          this.fear = Math.max(0, this.fear - 5);
+          this.particles.spawnFloatingText('Dế nhà đá thắng! +$10, cả đám reo hò, lòng nhẹ hẳn', dm.x, dm.y - 60, '#ffd27a', 12);
+        } else {
+          this.particles.spawnFloatingText('Dế nhà thua trận, mất con dế — mai bắt con khác đá lại', dm.x, dm.y - 60, '#c8b890', 11);
+        }
+        this.sound.playPickup();
+        return true;
+      }
       this.ringAlarm();
       return true;
     }
@@ -4572,6 +4591,10 @@ export class Game {
     this.figs = [];
     this.bottle = null;
     this.frogs = [];
+    this.crickets = [];
+    this.cricketT = 0;
+    this.cricketsCaught = 0;
+    this.cricketFightDay = -1;
     this.squids = [];
     this.squidLitDay = -1;
     this.crabs = [];
@@ -12051,6 +12074,34 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     for (const f of this.frogs) f.t -= dt;
     this.frogs = this.frogs.filter((f) => f.t > 0);
+    // Vong 21 — choi de: ban ngay nang rao, de ra bai co gan lang, di ngang cham la bat duoc
+    if (!this.dayCycle.isNight && this.weather.intensity < 0.3 && this.terrain.delta) {
+      this.cricketT -= dt;
+      if (this.cricketT <= 0 && this.crickets.length < 3 && this.cricketsCaught < 3) {
+        this.cricketT = 3;
+        const d = this.terrain.delta;
+        for (let k = 0; k < 10; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const rr = 100 + Math.random() * 220;
+          const x = d.village.x + Math.cos(a) * rr;
+          const y = d.village.y + Math.sin(a) * rr * 0.7;
+          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
+          this.crickets.push({ x, y, t: 60 });
+          break;
+        }
+      }
+    }
+    for (const c of this.crickets) c.t -= dt;
+    this.crickets = this.crickets.filter((c) => c.t > 0);
+    for (let i = this.crickets.length - 1; i >= 0; i--) {
+      const c = this.crickets[i];
+      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
+        this.crickets.splice(i, 1);
+        this.cricketsCaught++;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Bắt được con dế cơm (' + this.cricketsCaught + '/3 — tối ra đình đá dế)', c.x, c.y - 24, '#c8b060', 11);
+      }
+    }
     for (const q of this.squids) q.t -= dt;
     this.squids = this.squids.filter((q) => q.t > 0);
     // Vong 18 — dau chan bun: dem Nguoi Chim loi qua dat kho de lai vet bun, lan dau lan theo
@@ -15002,7 +15053,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
                     : this.meritReady && this.deeds >= 5
                       ? 'ĐỔI 5 CÔNG ĐỨC LẤY BÙA'
                       : 'XEM SỔ CÔNG ĐỨC'
-                  : 'GÕ MÕ BÁO ĐỘNG',
+                  : this.cricketsCaught > 0 && this.cricketFightDay !== this.nightNumber
+                    ? 'ĐÁ DẾ (còn ' + this.cricketsCaught + ' con dế — thắng được $10)'
+                    : 'GÕ MÕ BÁO ĐỘNG',
           x: s.x,
           y: s.y,
         };
@@ -16125,10 +16178,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       });
       this.camera.restoreTransform(ctx);
     }
-    if (this.frogs.length || this.turtle) {
+    if (this.frogs.length || this.crickets.length || this.turtle) {
       this.camera.applyTransform(ctx);
       for (const f of this.frogs) {
         if (this.camera.isVisible(f.x, f.y, 20)) CS.drawFrog(ctx, f.x, f.y, Math.floor(this.runClock * 2 + f.x) % 5 === 0);
+      }
+      for (const c of this.crickets) {
+        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawCricket(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 4 === 0);
       }
       for (const q of this.squids) {
         if (this.camera.isVisible(q.x, q.y, 20)) CS.drawSquid(ctx, q.x, q.y, this.runClock + q.x);
