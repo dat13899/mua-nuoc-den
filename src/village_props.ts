@@ -1044,6 +1044,28 @@ export function drawSwing(ctx: Ctx, x: number, y: number, time: number, played: 
   blit(ctx, b, x, y);
 }
 
+export function drawTugRope(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 70, 0.26);
+  const sway = Math.round(Math.sin(time * 1.4) * 2);
+  const b = bake(`tugrope|${sway}|${played ? 1 : 0}`, 44, 16, 22, 15, (p) => {
+    // two short stakes with a thick rope between them and a red cloth tied in the middle
+    for (const px of [2, 39]) {
+      p.rect(px, 4, 3, 11, WOOD);
+      p.rect(px, 4, 1, 11, sh(WOOD, 1.25));
+    }
+    p.line(4, 12, 40, 12, '#c8b088', 2);
+    p.line(4, 13, 40, 13, '#a89068', 1);
+    // red cloth marker in the middle, fluttering a little
+    p.rect(20 + sway, 6, 4, 6, '#d8382a');
+    p.rect(20 + sway, 6, 4, 1, '#f06050');
+    if (played) {
+      // footprints in the dust from the afternoon match
+      p.dither(8, 14, 28, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 // ------------------------------------------------------------------ graves of the taken
 
 export function drawGrave(ctx: Ctx, x: number, y: number, lit: boolean, seed: number, time: number) {
