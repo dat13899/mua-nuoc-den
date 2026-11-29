@@ -240,6 +240,25 @@ export function drawBananaBush(ctx: Ctx, x: number, y: number, pickedToday: bool
   blit(ctx, b, x, y);
 }
 
+export function drawSoDua(ctx: Ctx, x: number, y: number, flowers: number) {
+  const b = bake(`sodua|${flowers}`, 26, 34, 13, 33, (p) => {
+    // sesbania tree: slender trunk, feathery crown, white flowers
+    p.line(13, 32, 13, 12, '#6a4a28', 3);
+    p.ellipse(13, 9, 11, 5, '#3a7a2a');
+    p.ellipse(13, 6, 8, 4, '#4a9a3a');
+    p.dither(5, 5, 16, 4, '#2a6a1e', 2);
+    if (flowers > 0) {
+      p.fx(7, 10, 2, 2, '#ffffff');
+      p.fx(17, 12, 2, 2, '#ffffff');
+    }
+    if (flowers > 1) {
+      p.fx(12, 8, 2, 2, '#fff8d0');
+      p.fx(19, 8, 2, 2, '#ffffff');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawBanTree(ctx: Ctx, x: number, y: number, grown: boolean, fruit: boolean, seed: number) {
   const b = bake(`ban|${grown ? 1 : 0}|${fruit ? 1 : 0}`, 26, 34, 13, 33, (p) => {
     if (!grown) {
