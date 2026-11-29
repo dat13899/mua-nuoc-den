@@ -1642,3 +1642,22 @@ export function drawRadio(ctx: Ctx, x: number, y: number) {
   });
   blit(ctx, b, x, y);
 }
+
+export function drawJumpRope(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 60, 0.26);
+  const sway = Math.round(Math.sin(time * 2.2) * 3);
+  const b = bake(`jumprope|${sway}|${played ? 1 : 0}`, 36, 30, 18, 29, (p) => {
+    p.rect(4, 14, 3, 14, WOOD);
+    p.rect(29, 14, 3, 14, WOOD);
+    p.line(5, 14, 10, 6 - sway, '#e8d8a0', 2);
+    p.line(10, 6 - sway, 18, 4 - sway, '#e8d8a0', 2);
+    p.line(18, 4 - sway, 26, 6 - sway, '#e8d8a0', 2);
+    p.line(26, 6 - sway, 30, 14, '#e8d8a0', 2);
+    p.rect(4, 12, 4, 3, '#f0a0d0');
+    p.rect(28, 12, 4, 3, '#f0a0d0');
+    if (played) {
+      p.dither(8, 28, 20, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}

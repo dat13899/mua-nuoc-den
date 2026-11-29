@@ -516,6 +516,8 @@ export class Game {
   private pandanLeaves: number = 0;
   /** Vòng 25 — kéo co ở sân làng: chiều (0.3–0.45) chơi 1 ván/ngày với dân làng, thắng +$10 bớt 10 sợ, thua bớt 5 sợ */
   private tugRope: { x: number; y: number; day: number } | null = null;
+  /** Vòng 30 — nhảy dây với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, thắng +$5 bớt 15 sợ, thua bớt 5 sợ */
+  private jumpRope: { x: number; y: number; day: number } | null = null;
   /** Vòng 26 — đá gà ở sân làng: ban ngày đá 1 trận/ngày với dân làng, cược $5, thắng +$15 bớt 10 sợ, thua mất $5 bớt 5 sợ */
   private cockRing: { x: number; y: number; day: number } | null = null;
   /** Vòng 26 — đánh bài tứ sắc ở sân làng: chiều tối (0.45–0.6) đánh 1 ván/ngày, cược $5, thắng +$12 bớt 10 sợ, thua mất $5 bớt 5 sợ */
@@ -4208,6 +4210,26 @@ export class Game {
       }
       return true;
     }
+    // Vong 30 — nhay day voi tre con: chieu (0.3-0.45) choi 1 van/ngay, thang +$5 bot 15 so, thua bot 5 so
+    const jr = this.jumpRope;
+    if (jr && !this.dayCycle.isNight && Math.hypot(jr.x - this.player.x, jr.y - this.player.y) < 50) {
+      const t = this.dayCycle.time01;
+      if (jr.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay nhảy rồi, mai nhảy tiếp', jr.x, jr.y - 50, '#c8b890', 11);
+      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Nhảy dây chỉ chơi buổi chiều thôi, giờ trẻ con còn đi học', jr.x, jr.y - 50, '#c8b890', 11);
+      else {
+        jr.day = this.nightNumber;
+        if (Math.random() < 0.55) {
+          this.player.cash += 5;
+          this.fear = Math.max(0, this.fear - 15);
+          this.sound.playAchievement();
+          this.particles.spawnFloatingText('Nhảy dây thắng trẻ con cả xóm! +$5, bớt 15 sợ', jr.x, jr.y - 50, '#ffd27a', 12);
+        } else {
+          this.fear = Math.max(0, this.fear - 5);
+          this.particles.spawnFloatingText('Nhảy dây vướng chân ngã oạch, trẻ con cười ồ — bớt 5 sợ', jr.x, jr.y - 50, '#c8b890', 11);
+        }
+      }
+      return true;
+    }
     // Vòng 23 — đánh đu ở sân làng: ban ngày chơi 1 lần/ngày, bớt 20 sợ, +5 máu
     const swg = this.swing;
     if (swg && !this.dayCycle.isNight && Math.hypot(swg.x - this.player.x, swg.y - this.player.y) < 50) {
@@ -5824,6 +5846,7 @@ export class Game {
     this.pandan = null;
     this.pandanLeaves = 0;
     this.tugRope = null;
+    this.jumpRope = null;
     this.cockRing = null;
     this.tuSac = null;
     this.oAnQuan = null;
@@ -6708,6 +6731,17 @@ export class Game {
       }
       if (!this.tugRope) this.tugRope = { x: delta.village.x - 70, y: delta.village.y - 50, day: -1 };
       taken.push(this.tugRope);
+      for (let k = 0; k < 200 && !this.jumpRope; k++) {
+        const a = k * 2.3 + 1.1;
+        const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
+        const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
+        this.jumpRope = { x: gx, y: gy, day: -1 };
+      }
+      if (!this.jumpRope) this.jumpRope = { x: delta.village.x + 60, y: delta.village.y - 40, day: -1 };
+      taken.push(this.jumpRope);
       for (let k = 0; k < 200 && !this.cockRing; k++) {
         const a = k * 2.1 + 1.9;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
@@ -13139,6 +13173,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.chili) dot(this.chili.x, this.chili.y, '#e83828', s);
       if (this.starApple) dot(this.starApple.x, this.starApple.y, '#b08ad8', s);
       if (this.tugRope) dot(this.tugRope.x, this.tugRope.y, '#e8b060', s);
+      if (this.jumpRope) dot(this.jumpRope.x, this.jumpRope.y, '#f0a0d0', s);
       // Vong 26 — cai thien A: ban do hien them khe chua, ga choi, tu sac, ran nuoc, rau dang
       if (this.starfruit) dot(this.starfruit.x, this.starfruit.y, '#c8e85a', s);
       if (this.cockRing) dot(this.cockRing.x, this.cockRing.y, '#e83828', s);
@@ -17201,6 +17236,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.tugRope && !this.dayCycle.isNight && Math.hypot(this.tugRope.x - this.player.x, this.tugRope.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.tugRope.x, this.tugRope.y - 70);
         this.promptScreen = { label: this.tugRope.day === this.nightNumber ? 'KÉO CO (hôm nay kéo rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'KÉO CO VỚI DÂN LÀNG (thắng +$10, bớt 10 sợ — 1 ván/ngày)' : 'DÂY KÉO CO (chiều mới kéo được)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.jumpRope && !this.dayCycle.isNight && Math.hypot(this.jumpRope.x - this.player.x, this.jumpRope.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.jumpRope.x, this.jumpRope.y - 70);
+        this.promptScreen = { label: this.jumpRope.day === this.nightNumber ? 'NHẢY DÂY (hôm nay nhảy rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'NHẢY DÂY VỚI TRẺ CON (thắng +$5, bớt 15 sợ — 1 ván/ngày)' : 'DÂY NHẢY (chiều mới nhảy được)', x: s.x, y: s.y };
       } else if (!promptPoi && this.swing && !this.dayCycle.isNight && Math.hypot(this.swing.x - this.player.x, this.swing.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.swing.x, this.swing.y - 70);
         this.promptScreen = { label: this.swing.day === this.nightNumber ? 'ĐÁNH ĐU (hôm nay đu rồi)' : 'ĐÁNH ĐU (bớt 20 sợ, +5 máu — 1 lần/ngày)', x: s.x, y: s.y };
@@ -18552,6 +18590,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.tugRope && this.camera.isVisible(this.tugRope.x, this.tugRope.y, 90)) {
       this.camera.applyTransform(ctx);
       VP.drawTugRope(ctx, this.tugRope.x, this.tugRope.y, this.runClock, this.tugRope.day === this.nightNumber);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.jumpRope && this.camera.isVisible(this.jumpRope.x, this.jumpRope.y, 90)) {
+      this.camera.applyTransform(ctx);
+      VP.drawJumpRope(ctx, this.jumpRope.x, this.jumpRope.y, this.runClock, this.jumpRope.day === this.nightNumber);
       this.camera.restoreTransform(ctx);
     }
     if (this.cockRing && this.camera.isVisible(this.cockRing.x, this.cockRing.y, 90)) {
