@@ -377,6 +377,37 @@ export function drawHerbGarden(ctx: Ctx, x: number, y: number, ready: boolean, g
   blit(ctx, b, x, y);
 }
 
+// ------------------------------------------------------------------ paper kite (dieu giay tre con tha)
+
+export function drawPaperKite(ctx: Ctx, x: number, y: number, time: number, wind: number) {
+  const frame = Math.round(Math.sin(time * 1.5)) + 1;
+  const b = bake(`kite|${frame}`, 12, 14, 6, 6, (p) => {
+    const sway = frame - 1;
+    // a diamond paper kite, red with a yellow spine, tail bows fluttering below
+    p.line(6 + sway, 0, 6 + sway, 9, '#e8c050', 1);
+    p.line(1 + sway, 4, 11 + sway, 4, '#e8c050', 1);
+    p.line(6 + sway, 0, 11 + sway, 4, '#d83a22', 1);
+    p.line(11 + sway, 4, 6 + sway, 9, '#d83a22', 1);
+    p.line(6 + sway, 9, 1 + sway, 4, '#b8321e', 1);
+    p.line(1 + sway, 4, 6 + sway, 0, '#b8321e', 1);
+    p.rect(5 + sway, 3, 2, 2, '#ffd060');
+    p.line(6 + sway, 9, 6 - sway, 13, '#c8b890', 1);
+    p.rect(5 - sway, 11, 2, 1, '#e8c050');
+    p.rect(6 - sway, 13, 2, 1, '#e8c050');
+  });
+  blit(ctx, b, x, y);
+  // the string down to the child on the ground, bowed by the wind
+  ctx.fillStyle = '#c8b890';
+  const dx = Math.round(wind * 40);
+  for (let k = 0; k <= 12; k++) {
+    const t = k / 12;
+    const sx = Math.round((x + dx * t * t) / 2) * 2;
+    const sy = Math.round((y + 10 + t * 100) / 2) * 2;
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+}
+
+
 
 // ------------------------------------------------------------------ quán cà phê cóc
 

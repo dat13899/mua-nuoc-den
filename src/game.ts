@@ -337,6 +337,9 @@ export class Game {
   /** Vong 8 — vuon thuoc nam: gieo 1 rau, qua dem moc, hai duoc 2 la thuoc; sac thuoc uong hoi mau */
   private herbGarden: { x: number; y: number; plantedDay: number } | null = null;
   private herbs = 0;
+  /** Vong 8 — tre con tha dieu giay bao gio: chieu ra xem dieu doan gio, bao bao sap ve hay troi yen */
+  private kiteSpot: { x: number; y: number } | null = null;
+  private kiteReadDay = -1;
   /** Mộ gió: a wooden marker for each villager the drowned took; incense there calms the coming night */
   private graves: { x: number; y: number; day: number }[] = [];
   /** Chuồng heo: feed the pig scraps once a day; after three feeds it sells at the market */
@@ -1833,6 +1836,23 @@ export class Game {
       }
       return true;
     }
+    const kt = this.kiteSpot;
+    if (kt && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.52 && Math.hypot(kt.x - this.player.x, kt.y - this.player.y) < 70) {
+      if (this.kiteReadDay === this.nightNumber) {
+        this.particles.spawnFloatingText('Diều chiều nay coi rồi — mai tính tiếp', kt.x, kt.y - 90, '#c8b890', 11);
+      } else {
+        this.kiteReadDay = this.nightNumber;
+        const storm = this.weather.stormSoon || this.stormDay === this.nightNumber || this.stormActive;
+        const windy = Math.abs(this.weather.wind) > 0.6 || this.weather.gust > 0.2;
+        this.fear = Math.max(0, this.fear - 5);
+        this.sound.playPickup();
+        if (storm) this.ui.showEventBanner('🪁 Diều giấy chao đảo, dây căng như sắp đứt — trẻ con bảo bão sắp về! Lo chằng nhà cửa, gom đồ đạc đi.', 6000);
+        else if (windy) this.ui.showEventBanner('🪁 Diều giấy bay cao, gió thổi đều từ sông vô — mai trời yên, cứ việc ra đồng.', 5000);
+        else this.ui.showEventBanner('🪁 Diều giấy lơ lửng, gió nhẹ hiu hiu — mai trời yên, nắng đẹp.', 5000);
+        this.particles.spawnFloatingText(storm ? 'Diều chao đảo — bão sắp về!' : 'Diều bay cao — mai trời yên', kt.x, kt.y - 90, storm ? '#ff9a7a' : '#9ae07a', 12);
+      }
+      return true;
+    }
     const gv = !this.dayCycle.isNight ? this.graves.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40) : null;
     if (gv) {
       if (this.graves.some((q) => q.day === this.nightNumber)) this.particles.spawnFloatingText('Nhang đã thắp rồi, khói còn bay', gv.x, gv.y - 50, '#c8b890', 11);
@@ -2689,6 +2709,8 @@ export class Game {
     this.brickHouses = new Set();
     this.herbGarden = null;
     this.herbs = 0;
+    this.kiteSpot = null;
+    this.kiteReadDay = -1;
     this.visitDay = -1;
     this.casings = 0;
     this.foxT = 0;
@@ -3130,6 +3152,15 @@ export class Game {
         this.herbGarden = { x: hx, y: hy, plantedDay: -1 };
       }
       taken.push(this.herbGarden);
+      for (let k = 0; k < 300 && !this.kiteSpot; k++) {
+        const a = k * 2.3 + 0.4;
+        const kx = delta.village.x + Math.cos(a) * (180 + k * 2.5);
+        const ky = delta.village.y + Math.sin(a) * (130 + k * 1.8);
+        if (delta.depthAt(kx, ky) > 0 || delta.inHouse(kx, ky, 130) || delta.inHouse(kx, ky + 120, 60) || delta.onPath(kx, ky, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - kx, o.y - ky) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - kx, o.y - ky) < 100)) continue;
+        this.kiteSpot = { x: kx, y: ky };
+      }
       for (let k = 0; k < 260 && !this.cafe; k++) {
         const a = k * 2.3 + 1.1;
         const cx = delta.village.x + Math.cos(a) * (120 + k * 3);
@@ -12448,6 +12479,9 @@ ${this.runSummary()}`,
         const s = this.camera.worldToScreen(this.herbGarden.x, this.herbGarden.y - 70);
         const ready = this.herbGarden.plantedDay >= 0 && this.nightNumber > this.herbGarden.plantedDay;
         this.promptScreen = { label: ready ? 'HÁI LÁ THUỐC NAM' : this.herbGarden.plantedDay < 0 && this.herbs > 0 && this.player.health < this.player.maxHealth ? `SẮC THUỐC NAM UỐNG (+30 máu, còn ${this.herbs} lá)` : this.herbGarden.plantedDay < 0 ? 'GIEO THUỐC NAM (1 rau làm giống)' : 'THUỐC NAM ĐANG MỌC', x: s.x, y: s.y };
+      } else if (!promptPoi && this.kiteSpot && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.52 && Math.hypot(this.kiteSpot.x - this.player.x, this.kiteSpot.y - this.player.y) < 70) {
+        const s = this.camera.worldToScreen(this.kiteSpot.x, this.kiteSpot.y - 110);
+        this.promptScreen = { label: this.kiteReadDay === this.nightNumber ? 'ĐÃ XEM DIỀU CHIỀU NAY' : 'XEM DIỀU ĐOÁN GIÓ (báo bão hay trời yên)', x: s.x, y: s.y };
       } else if (!promptPoi && !this.dayCycle.isNight && this.graves.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.graves.some((q) => q.day === this.nightNumber) ? 'NHANG ĐÃ THẮP' : 'THẮP NHANG ($2)', x: s.x, y: s.y };
@@ -13190,6 +13224,11 @@ ${this.runSummary()}`,
     if (this.herbGarden && this.camera.isVisible(this.herbGarden.x, this.herbGarden.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawHerbGarden(ctx, this.herbGarden.x, this.herbGarden.y, this.herbGarden.plantedDay >= 0 && this.nightNumber > this.herbGarden.plantedDay, this.herbGarden.plantedDay >= 0);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.kiteSpot && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.52 && this.camera.isVisible(this.kiteSpot.x, this.kiteSpot.y - 110, 90)) {
+      this.camera.applyTransform(ctx);
+      VP.drawPaperKite(ctx, this.kiteSpot.x, this.kiteSpot.y - 110, this.runClock, this.weather.wind);
       this.camera.restoreTransform(ctx);
     }
     if (this.graves.length) {
