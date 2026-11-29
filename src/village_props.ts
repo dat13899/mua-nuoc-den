@@ -1850,3 +1850,28 @@ export function drawBlindGoat(ctx: Ctx, x: number, y: number, time: number, play
   });
   blit(ctx, b, x, y);
 }
+
+export function drawHideSeek(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 44, 0.26);
+  const wob = Math.round(Math.sin(time * 2.2) * 2);
+  const b = bake('hideseek|' + wob + '|' + (played ? 1 : 0), 30, 30, 15, 29, (p) => {
+    // tron tim: dua tre up mat vao goc cay dem, dua khac chui sau bui co
+    p.dither(6, 26, 18, 2, '#a88848', 2);
+    // goc cay: than nau, tan xanh
+    p.line(24, 28, 24, 14, '#5a3a20', 3);
+    p.ellipse(24, 11, 6, 4, '#2a6a24');
+    p.ellipse(24, 8, 4, 3, '#3a8a34');
+    // tre up mat: dau cui, tay che mat
+    p.ellipse(20 + wob, 20, 4, 4, '#e8b890');
+    p.line(16 + wob, 19, 24 + wob, 19, '#d83838', 2);
+    p.ellipse(20 + wob, 26, 4, 3, '#3a7ad8');
+    // tre tron sau bui: chi lo dau va chan
+    p.dither(4, 24, 8, 2, '#3a6a2a', 2);
+    p.ball(8, 24, 2, 2, '#f0c8a0');
+    p.px(7, 24, '#141008');
+    if (played) {
+      p.dither(6, 28, 18, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}
