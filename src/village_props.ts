@@ -1773,3 +1773,26 @@ export function drawSackRace(ctx: Ctx, x: number, y: number, time: number, playe
   });
   blit(ctx, b, x, y);
 }
+
+export function drawChuyen(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 40, 0.26);
+  const wob = Math.round(Math.sin(time * 2.4) * 2);
+  const b = bake('chuyen|' + wob + '|' + (played ? 1 : 0), 30, 24, 15, 23, (p) => {
+    // chơi chuyền: 5 hòn sỏi đủ màu xếp thành vòng trên sân, 1 hòn trắng tung lên
+    const cols = ['#d8503a', '#e8a83a', '#4a9a3a', '#3a7ad8', '#8a5aa8'];
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const sx = 15 + Math.round(Math.cos(a) * 8);
+      const sy = 16 + Math.round(Math.sin(a) * 5);
+      p.ball(sx, sy, 2, 2, cols[i]);
+      p.px(sx - 1, sy - 1, '#ffffff');
+    }
+    p.ball(15 + wob, 6, 2, 2, '#f0ead8');
+    p.px(14 + wob, 5, '#ffffff');
+    p.dither(6, 20, 18, 2, '#a88848', 2);
+    if (played) {
+      p.dither(8, 22, 14, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}
