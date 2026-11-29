@@ -308,6 +308,34 @@ export function drawStarApple(ctx: Ctx, x: number, y: number, fruits: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawStarfruit(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
+  const b = bake(`starfruit|${growing ? 1 : 0}|${ready ? 1 : 0}`, 28, 34, 14, 33, (p) => {
+    if (!growing) {
+      // bare mound with a seed pit
+      p.dither(8, 30, 12, 2, '#8a6a3a', 2);
+      return;
+    }
+    // small starfruit tree: short trunk, round canopy, star-shaped pale green fruit
+    p.rect(12, 22, 4, 11, '#6a4a2a');
+    p.rect(12, 22, 1, 11, '#8a6a3a');
+    p.ellipse(14, 14, 12, 9, '#2a6a1e');
+    p.ellipse(14, 10, 8, 6, '#3a8a2a');
+    p.dither(4, 8, 20, 8, '#1e4a16', 2);
+    if (ready) {
+      const pods: [number, number][] = [[6, 18], [14, 20], [22, 18], [10, 14], [18, 14]];
+      for (const [px, py] of pods) {
+        p.ball(px, py, 2, 3, '#c8e85a');
+        p.fx(px, py - 1, 1, 1, '#f0ffb0');
+      }
+    } else {
+      p.px(9, 12, '#7ac85a');
+      p.px(19, 12, '#7ac85a');
+      p.px(14, 8, '#e8f0e0');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawBananaBush(ctx: Ctx, x: number, y: number, pickedToday: boolean) {
   const b = bake(`bananabush|${pickedToday ? 1 : 0}`, 30, 34, 15, 33, (p) => {
     // banana bush: big drooping leaves; picked leaves show as pale stubs
