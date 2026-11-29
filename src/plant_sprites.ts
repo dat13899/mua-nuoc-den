@@ -863,6 +863,35 @@ export function drawTac(ctx: Ctx, x: number, y: number, growing: boolean, ready:
   blit(ctx, b, x, y);
 }
 
+export function drawPassion(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
+  const b = bake('passion|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 36, 34, 18, 33, (p) => {
+    if (!growing) {
+      p.dither(13, 30, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    p.dither(6, 28, 24, 4, '#3a5a1e', 2);
+    p.line(6, 32, 14, 18, '#3a7a2a', 2);
+    p.line(14, 18, 24, 26, '#3a7a2a', 2);
+    p.line(24, 26, 30, 14, '#3a7a2a', 2);
+    p.ellipse(10, 14, 6, 4, '#2a6a1e');
+    p.ellipse(22, 10, 6, 4, '#3a8a2a');
+    p.ellipse(28, 22, 5, 3, '#2a6a1e');
+    p.ball(16, 8, 3, 3, '#c08ae8');
+    p.ball(16, 8, 2, 2, '#e8d0f8');
+    p.px(16, 5, '#f0f0e8');
+    if (ready) {
+      for (let i = 0; i < 2; i++) {
+        const fx = 12 + i * 12;
+        const fy = 28;
+        p.ball(fx, fy, 4, 4, '#d8b25a');
+        p.ball(fx, fy - 1, 3, 3, '#f0d890');
+        p.px(fx, fy - 5, '#8a5a2a');
+      }
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawBambooGrove(ctx: Ctx, x: number, y: number, shoots: number) {
   const b = bake('bamboo|' + shoots, 40, 52, 20, 51, (p) => {
     const xs = [10, 16, 22, 28, 34];
