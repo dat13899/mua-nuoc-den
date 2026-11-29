@@ -1958,6 +1958,32 @@ export function drawLotteryLady(ctx: Ctx, x: number, y: number, time: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawXoiLady(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 40, 0.26);
+  const wob = Math.round(Math.sin(time * 2) * 1);
+  const b = bake('xoilady|' + wob, 30, 34, 15, 33, (p) => {
+    // ba ban xoi sang: khan ran do, ao ba ba nau, tay bung me xoi la chuoi, thung xoi truoc mat
+    p.dither(8, 30, 14, 2, '#a88848', 2);
+    // khan ran do tren dau
+    p.ellipse(15, 6, 6, 3, '#c83838');
+    p.dither(11, 5, 8, 2, '#f0d850', 1);
+    // dau + ao ba ba nau
+    p.ellipse(15, 11, 4, 4, '#e8b890');
+    p.px(13, 11, '#141008');
+    p.px(17, 11, '#141008');
+    p.line(15, 15, 15 + wob, 24, '#8a6a4a', 4);
+    p.ellipse(15, 18, 5, 3, '#7a5a3a');
+    // me xoi la chuoi xanh tren tay
+    p.ellipse(21 + wob, 16, 4, 2, '#3a8a3a');
+    p.ellipse(21 + wob, 15, 3, 2, '#f0d890');
+    p.px(21 + wob, 14, '#e8c820');
+    // thung xoi truoc mat
+    p.ellipse(11, 26, 4, 3, '#a88848');
+    p.ellipse(11, 24, 3, 2, '#d8c890');
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawKemOng(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y, 40, 0.26);
   const wob = Math.round(Math.sin(time * 2) * 1);
