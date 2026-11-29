@@ -2570,6 +2570,8 @@ export class Game {
           this.produceBoat = { x: sx, y: sy };
         }
         if (this.produceBoat) this.ui.showEventBanner('🚤 Ghe thu mua rau neo ở chợ nổi! Bán 3 rau muống lấy $14, ngày bán 1 lần.', 5000);
+        // Vòng 32 — cải thiện B: Mực sủa báo ghe thu mua rau neo ở bến buổi sáng, kẻo hết sáng ghe đi mà không để ý (như báo ve chai/chợ nổi)
+        if (this.produceBoat) this.dog.barked = 'Gâu gâu! Ghe thu mua rau neo ở bến rồi — có rau muống thì bán 3 rau lấy $14, hết sáng là ghe đi!';
       }
       this.dog.petToday = false;
       this.dog.fedToday = false;
