@@ -464,6 +464,10 @@ export class Game {
   private saltPiles: number = 0;
   private salt: number = 0;
   private mamSalted: boolean = false;
+  /** Vòng 22 — nuôi tằm lấy tơ (làng lụa Tân Châu): hái lá dâu cho tằm ăn 2 lần thì nhả tơ làm kén, thu kén bán $25/kén */
+  private mulberry: { x: number; y: number; leaves: number } | null = null;
+  private silkBasket: { x: number; y: number; fedDay: number; feedCount: number; cocoons: number } | null = null;
+  private silkLeaves: number = 0;
   /** Vòng 16 — trồng cây xoài: gieo 1 rau làm giống, 2 đêm sau hái 3 xoài cát */
   private mangoTree: { x: number; y: number; plantedDay: number } | null = null;
   /** Vòng 16 — kho lúa chung: gửi gạo vô kho, mỗi bình minh nhà nào ăn được gạo kho thì góp đạn nhiều hơn */
@@ -1957,6 +1961,8 @@ export class Game {
       if (goldDay) this.ui.showEventBanner('✨ Bãi vàng sau lũ! Đêm qua triều cường rút để lại vàng vụn với ngọc trai dưới bùn — Mực đánh hơi thấy hết.', 5000);
       // Vong 22 — ruong muoi: nang som ket tinh 2 dong muoi moi sang
       this.saltPiles = 2;
+      // Vong 22 — cay dau ra 2 la non moi sang cho tam an
+      if (this.mulberry) this.mulberry.leaves = 2;
       this.sunkSpots = [];
       if (this.sunkCap === 8) this.ui.showEventBanner('🌊 Bãi bồi sau lũ lộ ra nhiều đồ chìm — hôm nay Mực đánh hơi được gấp đôi (8 điểm thay vì 4).', 5000);
       // Vong 18 — bao truoc dem hoi ma tu sang hom truoc de chuan bi dan bua
@@ -2597,6 +2603,48 @@ export class Game {
         }
       } else {
         this.particles.spawnFloatingText('Thuốc nam mới gieo, sáng mai mới hái được lá', hg.x, hg.y - 50, '#c8b890', 11);
+      }
+      return true;
+    }
+    // Vòng 22 — nuôi tằm lấy tơ: hái lá dâu ở cây dâu, cho tằm ăn 2 lần thì làm kén
+    const mulb = this.mulberry;
+    if (mulb && !this.dayCycle.isNight && Math.hypot(mulb.x - this.player.x, mulb.y - this.player.y) < 60) {
+      if (mulb.leaves <= 0) {
+        this.particles.spawnFloatingText('Cây dâu hết lá non rồi, mai lại ra lá mới', mulb.x, mulb.y - 50, '#c8b890', 11);
+      } else if (this.silkLeaves >= 3) {
+        this.particles.spawnFloatingText('Mang đủ 3 lá dâu rồi — đem cho tằm ăn đi', mulb.x, mulb.y - 50, '#c8b890', 11);
+      } else {
+        mulb.leaves--;
+        this.silkLeaves++;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(`Hái lá dâu non cho tằm ăn (đang mang ${this.silkLeaves} lá)`, mulb.x, mulb.y - 50, '#7ac85a', 11);
+      }
+      return true;
+    }
+    const silkB = this.silkBasket;
+    if (silkB && !this.dayCycle.isNight && Math.hypot(silkB.x - this.player.x, silkB.y - this.player.y) < 60) {
+      if (silkB.cocoons > 0) {
+        const cash = silkB.cocoons * 25;
+        silkB.cocoons = 0;
+        this.player.cash += cash;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(`Thu kén tằm bán cho ghe chợ: +$${cash}`, silkB.x, silkB.y - 50, '#f2f0e8', 12);
+      } else if (silkB.fedDay === this.nightNumber) {
+        this.particles.spawnFloatingText('Hôm nay cho tằm ăn rồi, mai lại cho ăn tiếp', silkB.x, silkB.y - 50, '#c8b890', 11);
+      } else if (this.silkLeaves < 1) {
+        this.particles.spawnFloatingText('Tằm đói rồi — hái lá dâu ở cây dâu cho nó ăn', silkB.x, silkB.y - 50, '#f87171', 11);
+      } else {
+        this.silkLeaves--;
+        silkB.fedDay = this.nightNumber;
+        silkB.feedCount++;
+        this.sound.playPickup();
+        if (silkB.feedCount >= 2) {
+          silkB.feedCount = 0;
+          silkB.cocoons = Math.min(2, silkB.cocoons + 1);
+          this.particles.spawnFloatingText('Tằm ăn no, nhả tơ làm kén trắng — mai thu kén bán $25', silkB.x, silkB.y - 50, '#f2f0e8', 12);
+        } else {
+          this.particles.spawnFloatingText('Cho tằm ăn lá dâu (đã cho ăn 1/2 lần, mai cho ăn nữa là làm kén)', silkB.x, silkB.y - 50, '#7ac85a', 11);
+        }
       }
       return true;
     }
@@ -4605,6 +4653,9 @@ export class Game {
     this.saltPiles = 0;
     this.salt = 0;
     this.mamSalted = false;
+    this.mulberry = null;
+    this.silkBasket = null;
+    this.silkLeaves = 0;
     this.mangoTree = null;
     this.granary = null;
     this.herbs = 0;
@@ -5244,6 +5295,26 @@ export class Game {
         this.saltField = { x: sx, y: sy };
       }
       taken.push(this.saltField);
+      for (let k = 0; k < 300 && !this.mulberry; k++) {
+        const a = k * 2.1 + 2.2;
+        const mx = delta.village.x + Math.cos(a) * (165 + k * 2.5);
+        const my = delta.village.y + Math.sin(a) * (122 + k * 1.8);
+        if (delta.depthAt(mx, my) > 0 || delta.inHouse(mx, my, 130) || delta.inHouse(mx, my + 120, 60) || delta.onPath(mx, my, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - mx, o.y - my) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - mx, o.y - my) < 100)) continue;
+        this.mulberry = { x: mx, y: my, leaves: 2 };
+      }
+      taken.push(this.mulberry);
+      for (let k = 0; k < 300 && !this.silkBasket; k++) {
+        const a = k * 2.9 + 0.4;
+        const bx = delta.village.x + Math.cos(a) * (160 + k * 2.5);
+        const by = delta.village.y + Math.sin(a) * (118 + k * 1.8);
+        if (delta.depthAt(bx, by) > 0 || delta.inHouse(bx, by, 130) || delta.inHouse(bx, by + 120, 60) || delta.onPath(bx, by, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - bx, o.y - by) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - bx, o.y - by) < 100)) continue;
+        this.silkBasket = { x: bx, y: by, fedDay: -1, feedCount: 0, cocoons: 0 };
+      }
+      taken.push(this.silkBasket);
       for (let k = 0; k < 300 && !this.mangoTree; k++) {
         const a = k * 2.9 + 2.0;
         const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
@@ -15155,6 +15226,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const s = this.camera.worldToScreen(this.herbGarden.x, this.herbGarden.y - 70);
         const ready = this.herbGarden.plantedDay >= 0 && this.nightNumber > this.herbGarden.plantedDay;
         this.promptScreen = { label: ready ? 'HÁI LÁ THUỐC NAM' : this.herbGarden.plantedDay < 0 && this.herbs > 0 && this.player.health < this.player.maxHealth ? `SẮC THUỐC NAM UỐNG (+30 máu, còn ${this.herbs} lá)` : this.herbGarden.plantedDay < 0 ? 'GIEO THUỐC NAM (1 rau làm giống)' : 'THUỐC NAM ĐANG MỌC', x: s.x, y: s.y };
+      } else if (!promptPoi && this.mulberry && !this.dayCycle.isNight && Math.hypot(this.mulberry.x - this.player.x, this.mulberry.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.mulberry.x, this.mulberry.y - 70);
+        this.promptScreen = { label: this.mulberry.leaves > 0 ? `HÁI LÁ DÂU (còn ${this.mulberry.leaves} lá, đang mang ${this.silkLeaves} lá)` : 'CÂY DÂU (mai lại ra lá non)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.silkBasket && !this.dayCycle.isNight && Math.hypot(this.silkBasket.x - this.player.x, this.silkBasket.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.silkBasket.x, this.silkBasket.y - 70);
+        this.promptScreen = { label: this.silkBasket.cocoons > 0 ? `THU KÉN TẰM (${this.silkBasket.cocoons} kén, $25/kén)` : this.silkBasket.fedDay === this.nightNumber ? 'GIỎ TẰM (hôm nay cho ăn rồi)' : this.silkLeaves >= 1 ? `CHO TẰM ĂN LÁ DÂU (đang mang ${this.silkLeaves} lá, đã cho ăn ${this.silkBasket.feedCount}/2 lần)` : 'GIỎ TẰM (tằm đói — hái lá dâu cho nó ăn)', x: s.x, y: s.y };
       } else if (!promptPoi && this.saltField && !this.dayCycle.isNight && Math.hypot(this.saltField.x - this.player.x, this.saltField.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.saltField.x, this.saltField.y - 70);
         this.promptScreen = { label: this.saltPiles > 0 ? (this.salt >= 5 ? 'BAO MUỐI ĐẦY (5) — Ủ MẮM HOẶC BÁN VE CHAI' : `LƯỢM MUỐI TRẮNG (còn ${this.saltPiles} đống, đang có ${this.salt} muối)`) : 'RUỘNG MUỐI (mai nắng mới kết tinh)', x: s.x, y: s.y };
@@ -16082,6 +16159,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.saltField && this.camera.isVisible(this.saltField.x, this.saltField.y, 60)) {
       this.camera.applyTransform(ctx);
       VP.drawSaltField(ctx, this.saltField.x, this.saltField.y, this.saltPiles);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.mulberry && this.camera.isVisible(this.mulberry.x, this.mulberry.y, 60)) {
+      this.camera.applyTransform(ctx);
+      VP.drawMulberry(ctx, this.mulberry.x, this.mulberry.y, this.mulberry.leaves);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.silkBasket && this.camera.isVisible(this.silkBasket.x, this.silkBasket.y, 60)) {
+      this.camera.applyTransform(ctx);
+      VP.drawSilkBasket(ctx, this.silkBasket.x, this.silkBasket.y, this.silkBasket.cocoons, this.silkBasket.fedDay === this.nightNumber);
       this.camera.restoreTransform(ctx);
     }
     if (this.mangoTree && this.camera.isVisible(this.mangoTree.x, this.mangoTree.y, 80)) {

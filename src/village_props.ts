@@ -423,6 +423,45 @@ export function drawSaltField(ctx: Ctx, x: number, y: number, piles: number) {
   blit(ctx, b, x, y);
 }
 
+// ------------------------------------------------------------------ mulberry + silkworm basket (vong 22)
+// Cay dau lang lua Tan Chau: bui dau thap, la tron, trai trang; gio tam dan bang tre, ken trang
+export function drawMulberry(ctx: Ctx, x: number, y: number, leaves: number) {
+  footShadow(ctx, x, y, 30);
+  const b = bake(`mulberry|${leaves}`, 20, 26, 10, 25, (p) => {
+    p.box(9, 12, 2, 12, '#5a3a22');
+    p.line(10, 14, 5, 8, '#5a3a22', 1);
+    p.line(10, 14, 15, 8, '#5a3a22', 1);
+    p.ball(6, 8, 5, 4, '#3a7a2a');
+    p.ball(14, 8, 5, 4, '#4a9a3a');
+    p.ball(10, 5, 5, 4, '#2a6a22');
+    p.dither(3, 5, 14, 6, '#6ab84a', 2);
+    if (leaves > 0) p.fx(8, 6, 1, 1, '#f0f0e0');
+    if (leaves > 1) p.fx(12, 7, 1, 1, '#f0f0e0');
+  });
+  blit(ctx, b, x, y);
+}
+export function drawSilkBasket(ctx: Ctx, x: number, y: number, cocoons: number, fed: boolean) {
+  footShadow(ctx, x, y, 30);
+  const b = bake(`silk|${cocoons}|${fed ? 1 : 0}`, 22, 16, 11, 15, (p) => {
+    p.box(4, 10, 14, 4, '#8a6a3a');
+    p.dither(5, 11, 12, 2, '#6a4a28', 2);
+    p.box(5, 14, 2, 2, '#4a3218');
+    p.box(15, 14, 2, 2, '#4a3218');
+    p.ball(8, 8, 3, 2, '#3a7a2a');
+    p.ball(14, 8, 3, 2, '#4a9a3a');
+    if (cocoons > 0) {
+      p.ball(9, 6, 2, 2, '#f2f0e8');
+      p.fx(9, 5, 1, 1, '#fff8d0');
+    }
+    if (cocoons > 1) {
+      p.ball(13, 6, 2, 2, '#f2f0e8');
+      p.fx(13, 5, 1, 1, '#fff8d0');
+    }
+    if (fed) p.fx(11, 4, 1, 1, '#ffe080');
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawGranary(ctx: Ctx, x: number, y: number, rice: number) {
   footShadow(ctx, x, y, 44);
   const b = bake(`granary|${Math.min(4, Math.floor(rice / 5))}`, 34, 34, 17, 33, (p) => {
