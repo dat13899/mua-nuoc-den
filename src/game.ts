@@ -821,6 +821,9 @@ export class Game {
   private crickets: { x: number; y: number; t: number }[] = [];
   private cricketT = 0;
   private cricketsCaught = 0;
+  /** Vòng 33 — ve sầu buổi trưa: trưa nắng ráo ve đậu trên cây gần làng (tối đa 2 con), đi ngang chạm là bắt được, bán $6/con cho trẻ con */
+  private cicadas: { x: number; y: number; t: number }[] = [];
+  private cicadaT = 0;
   private cricketFightDay = -1;
   /** Vòng 30 — cải thiện E: Mực sủa báo dế ra bãi cỏ lần đầu trong ngày (1 lần/ngày) */
   private cricketBarkDay = -1;
@@ -6480,6 +6483,8 @@ export class Game {
     this.crickets = [];
     this.cricketT = 0;
     this.cricketsCaught = 0;
+    this.cicadas = [];
+    this.cicadaT = 0;
     this.cricketBarkDay = -1;
     this.cricketFightDay = -1;
     this.squids = [];
@@ -14753,6 +14758,34 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.particles.spawnFloatingText('Bắt được con dế cơm (' + this.cricketsCaught + '/3 — tối ra đình đá dế)', c.x, c.y - 24, '#c8b060', 11);
       }
     }
+    // Vòng 33 — bắt ve sầu buổi trưa: trưa nắng ráo ve đậu trên cây gần làng (tối đa 2 con), đi ngang chạm là bắt được, bán $6/con cho trẻ con
+    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.2 && this.dayCycle.time01 < 0.35 && this.weather.intensity < 0.3 && this.terrain.delta) {
+      this.cicadaT -= dt;
+      if (this.cicadaT <= 0 && this.cicadas.length < 2) {
+        this.cicadaT = 4;
+        const d = this.terrain.delta;
+        for (let k = 0; k < 10; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const rr = 100 + Math.random() * 220;
+          const x = d.village.x + Math.cos(a) * rr;
+          const y = d.village.y + Math.sin(a) * rr * 0.7;
+          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
+          this.cicadas.push({ x, y, t: 45 });
+          break;
+        }
+      }
+    } else if (this.cicadas.length) this.cicadas = [];
+    for (const c of this.cicadas) c.t -= dt;
+    this.cicadas = this.cicadas.filter((c) => c.t > 0);
+    for (let i = this.cicadas.length - 1; i >= 0; i--) {
+      const c = this.cicadas[i];
+      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
+        this.cicadas.splice(i, 1);
+        this.player.cash += 6;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Bắt được con ve sầu, bán cho trẻ con $6', c.x, c.y - 24, '#7ac85a', 11);
+      }
+    }
     // Vong 21 — tom cang xanh dem: ban dem tom cang len bo song gan lang
     if (this.dayCycle.isNight && this.terrain.delta) {
       this.prawnT -= dt;
@@ -19528,13 +19561,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       });
       this.camera.restoreTransform(ctx);
     }
-    if (this.frogs.length || this.crickets.length || this.prawns.length || this.snakes.length || this.turtle) {
+    if (this.frogs.length || this.crickets.length || this.prawns.length || this.snakes.length || this.turtle || this.cicadas.length) {
       this.camera.applyTransform(ctx);
       for (const f of this.frogs) {
         if (this.camera.isVisible(f.x, f.y, 20)) CS.drawFrog(ctx, f.x, f.y, Math.floor(this.runClock * 2 + f.x) % 5 === 0);
       }
       for (const c of this.crickets) {
         if (this.camera.isVisible(c.x, c.y, 20)) CS.drawCricket(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 4 === 0);
+      }
+      for (const c of this.cicadas) {
+        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawCicada(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
       }
       for (const q of this.prawns) {
         if (this.camera.isVisible(q.x, q.y, 20)) CS.drawPrawn(ctx, q.x, q.y, this.runClock + q.x);

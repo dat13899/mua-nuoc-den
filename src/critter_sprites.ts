@@ -377,6 +377,25 @@ export function drawCricket(ctx: Ctx, x: number, y: number, chirp: boolean) {
   blit(ctx, b, x, y - (chirp ? 2 : 0));
 }
 
+export function drawCicada(ctx: Ctx, x: number, y: number, sing: boolean) {
+  const b = bake(`cicada|${sing ? 1 : 0}`, 12, 9, 6, 8, (p) => {
+    // ve sầu xanh nâu, cánh trong veo xếp trên lưng, kêu râm ran buổi trưa
+    p.ball(6, 5, 4, 3, '#4a6a2a');
+    p.rect(3, 4, 6, 2, '#6a8a3a');
+    p.dither(3, 5, 6, 2, '#2a4a16', 2);
+    p.line(2, 3, 0, 1, '#2a4a16');
+    p.line(10, 3, 12, 1, '#2a4a16');
+    p.ellipse(4, 3, 3, 2, '#c8d8a0');
+    p.ellipse(8, 3, 3, 2, '#c8d8a0');
+    p.ball(10, 4, 2, 2, '#3a5a1e');
+    p.fx(11, 3, 1, 1, '#141008');
+    if (sing) {
+      p.rect(4, 2, 4, 1, '#e8f0c0');
+    }
+  });
+  blit(ctx, b, x, y - (sing ? 2 : 0));
+}
+
 export function drawCrow(ctx: Ctx, x: number, y: number, face: number, hop: boolean) {
   const b = bake(`crow|${hop ? 1 : 0}`, 12, 9, 6, 8, (p) => {
     // a glossy black crow with a heavy beak and a blue-green sheen on the wing
