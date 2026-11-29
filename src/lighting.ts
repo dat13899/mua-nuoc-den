@@ -243,17 +243,23 @@ export class LightingSystem {
       if (!terrain.delta) this.punchRadialLight(lctx, terrain.worldWidth / 2, terrain.worldHeight / 2, 240, 0.45);
 
       for (const f of terrain.fireZones) {
-        if (camera.isVisible(f.x, f.y, f.radius * 2.1 + 40)) this.punchRadialLight(lctx, f.x, f.y, f.radius * 2.1, Math.min(1, f.duration) * 0.9);
+        if (camera.isVisible(f.x, f.y, f.radius * 2.1 + 40)) {
+          const fl = this.flick(f.x, f.y, performance.now(), 1.6);
+          this.punchRadialLight(lctx, f.x, f.y, f.radius * 2.1 * fl, Math.min(1, f.duration) * 0.9 * fl);
+        }
       }
 
       for (const s of smallLights) {
-        if (camera.isVisible(s.x, s.y, 80)) this.punchRadialLight(lctx, s.x, s.y, 62, 0.55);
+        if (camera.isVisible(s.x, s.y, 80)) {
+          const fl = this.flick(s.x, s.y, performance.now(), 0.8);
+          this.punchRadialLight(lctx, s.x, s.y, 62 * fl, 0.55 * fl);
+        }
       }
 
       for (const c of campfires) {
         if (camera.isVisible(c.x, c.y, 170)) {
           const flk = 152 + Math.sin(performance.now() * 0.012 + c.x) * 14;
-          this.punchRadialLight(lctx, c.x, c.y - 8, flk, 0.88);
+          this.punchRadialLight(lctx, c.x, c.y - 8, flk, 0.88 * this.flick(c.x, c.y, performance.now(), 1.2));
         }
       }
 
@@ -378,7 +384,7 @@ export class LightingSystem {
       const warmth = Math.min(1, this.ambientDarkness * 1.6);
       for (const s of smallLights) {
         if (!camera.isVisible(s.x, s.y, 80)) continue;
-        mainCtx.globalAlpha = 0.22 * warmth;
+        mainCtx.globalAlpha = 0.22 * warmth * this.flick(s.x, s.y, performance.now(), 0.8);
         mainCtx.drawImage(this.glowAmber, s.x - 46, s.y - 46, 92, 92);
       }
       for (const c of campfires) {
@@ -575,6 +581,11 @@ export class LightingSystem {
     }
 
     ctx.restore();
+  }
+
+  /** Nhap nhay lua/den: 0.86..1.0, moi den mot pha theo vi tri (2 tan so le nhau de khong nhap dong bo). */
+  private flick(x: number, y: number, now: number, rate: number = 1): number {
+    return 0.93 + 0.07 * Math.sin(now * 0.011 * rate + x * 0.37) * Math.sin(now * 0.007 * rate + y * 0.53);
   }
 
   private punchRadialLight(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, strength: number) {
