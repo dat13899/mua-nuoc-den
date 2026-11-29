@@ -449,6 +449,8 @@ export class Game {
   private cakeStale = false;
   /** Vong 12 — ganh che dau xanh dem: toi ganh che dau xanh ghe san dinh, mua $8 mot chen an tai cho: no bung, +15 mau, che nong bot 20 so */
   private cheVendor: { x: number; y: number } | null = null;
+  /** Vong 12 — cai thien E: chen che thu hai trong cung mot dem chi $5 (ba ban quen mat giam gia) */
+  private cheBoughtNight = -1;
   /** Vong 11 — dua ghe ngo dem ram: dem TRANG_RAM, dat cuoc $20 o ben chieu toi; ghe lang thang duoc $50, ca lang vui dem do */
   private raceBetNight = -1;
   private raceWon = false;
@@ -2644,10 +2646,13 @@ export class Game {
     // Vong 12 — ganh che dau xanh dem: mua $8 mot chen an tai cho, no bung +15 mau, che nong bot 20 so
     const cv = this.cheVendor;
     if (cv && Math.hypot(cv.x - this.player.x, cv.y - this.player.y) < 70) {
-      if (this.player.cash < 8) {
-        this.particles.spawnFloatingText('Mua chè đậu xanh cần $8', this.player.x, this.player.y - 60, '#f87171', 11);
+      // Vong 12 — cai thien E: chen che thu hai trong cung mot dem chi $5
+      const chePrice = this.cheBoughtNight === this.nightNumber ? 5 : 8;
+      if (this.player.cash < chePrice) {
+        this.particles.spawnFloatingText('Mua chè đậu xanh cần $' + chePrice, this.player.x, this.player.y - 60, '#f87171', 11);
       } else {
-        this.player.cash -= 8;
+        this.player.cash -= chePrice;
+        this.cheBoughtNight = this.nightNumber;
         this.eat(50);
         this.player.health = Math.min(this.player.maxHealth, this.player.health + 15);
         this.fear = Math.max(0, this.fear - 20);
@@ -3375,6 +3380,7 @@ export class Game {
     this.cakesHeld = 0;
     this.cakeStale = false;
     this.cheVendor = null;
+    this.cheBoughtNight = -1;
     this.clams = [];
     this.bombs = [];
     this.figs = [];
@@ -13213,7 +13219,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: this.cakesHeld > 0 ? (this.cakeStale ? 'ĂN BÁNH BÒ HÔM QUA (thiu rồi, -10 máu)' : 'ĂN BÁNH BÒ THỐT NỐT (no bụng, +10 máu)') : 'MUA BÁNH BÒ THỐT NỐT $5 (mang về ăn trong đêm)', x: s.x, y: s.y };
       } else if (this.cheVendor && Math.hypot(this.cheVendor.x - this.player.x, this.cheVendor.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.cheVendor.x, this.cheVendor.y - 70);
-        this.promptScreen = { label: 'MUA CHÈ ĐẬU XANH $8 (no bụng, +15 máu, bớt 20 sợ)', x: s.x, y: s.y };
+        this.promptScreen = { label: this.cheBoughtNight === this.nightNumber ? 'MUA CHÈ ĐẬU XANH $5 (chén thứ hai trong đêm, bà bán quen mặt giảm giá)' : 'MUA CHÈ ĐẬU XANH $8 (no bụng, +15 máu, bớt 20 sợ)', x: s.x, y: s.y };
       } else if (this.scholar && !this.dayCycle.isNight && Math.hypot(this.scholar.x - this.player.x, this.scholar.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.scholar.x, this.scholar.y - 70);
         this.promptScreen = { label: this.scrollsHeld > 0 ? 'ĐÃ CÓ SỚ CẦU AN (ra cửa đình mà dán)' : 'MUA SỚ CẦU AN $10 (dán trước cửa đình, đêm nay Người Chìm kéo lên ít hơn)', x: s.x, y: s.y };
