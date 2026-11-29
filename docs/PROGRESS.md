@@ -38,20 +38,32 @@ Mục tiêu là mọi thứ vẽ bằng code đều có khối, ba tông sáng t
 | 5 | `trap_sprites.ts` | Thùng dầu, sắt vụn, dừa, lu dầu, chông, bù nhìn, Hộ Pháp, đèn trời, pháo, ổ mèo, bếp lửa | Đã xem |
 | 6 | `poi_sprites.ts` | Cọc thư, bia đá, chai thư, hòm, ghe chìm, xuồng, miếu cồn | **Chưa**, chỉ mới build qua |
 | 7 | `critter_sprites.ts`, `village_props.ts` | Chuột, mèo, ếch, quạ, cờ cọc dấu, châu chấu | **Chưa**, chỉ mới build qua |
+| 8 | `critter_sprites.ts`, `trap_sprites.ts`, `drift.ts` | Cò bay, chim sẻ, đèn trời bay, hoa đăng, thùng trôi sông | Build + check pass 29/11/2026 (`8684d0b`), chưa xem bằng mắt |
+| 9 | `critter_sprites.ts`, `trap_sprites.ts`, `poi_sprites.ts` | Rùa vàng, nghêu, bom cũ, chai thư (bản trong `game.ts`), xác ghe mắc cạn | Build + check pass 29/11/2026 (`45d92fe`), chưa xem bằng mắt |
+| 10 | `spirit_sprites.ts`, `matroi.ts`, `delta_render.ts` | Ma trơi, mắt Người Chìm rình, ma ảo giác, đèn khách lạ | Build + check pass 29/11/2026 (`170f227`), chưa xem bằng mắt |
+| 11 | `villagers.ts`, `delta_render.ts` | Trẻ con, dân quân đi tuần, bàn thợ, cột đo nước, bè chuối | Build + check pass 29/11/2026 (`36f8f02`), chưa xem bằng mắt |
+| 12 | `critter_sprites.ts`, `croc.ts`, `spirit_sprites.ts`, `malai.ts` | Cá sấu, ma lai | Build + check pass 29/11/2026 (`b5b85b0`), chưa xem bằng mắt |
+| 13 | `boat_sprites.ts` (mới), `ghostboat.ts`, `boats.ts`, `market.ts` | Ghe ma, ghe chợ, xuồng dọc sông, ghe chợ đen | Build + check pass 29/11/2026 (`7f81012`), chưa xem bằng mắt |
+| 14 | `sluice.ts`, `nests.ts`, `ducks.ts` | Cống, ổ Người Chìm, chuồng vịt | Build + check pass 29/11/2026 (`727a17b`), chưa xem bằng mắt |
+| 15 | `building_sprites.ts` (mới) | Đình (6 cấp), sân khấu | Build + check pass 29/11/2026 (`77bff08`), chưa xem bằng mắt |
+| 16 | `trap_sprites.ts`, `village.ts` | Các bẫy còn lại: lưới, dây lon, chuông gió, lưới sông, muối, súng bẫy, hố, chòi canh, tổ ong, dây chuông, nơm, cầu khỉ, ao cá, diều, cột sét, đèn cột; rào tre, tường đất | Build + check pass 29/11/2026 (`d3024f7`), chưa xem bằng mắt |
+| 17 | `critter_sprites.ts`, `buffalo.ts`, `companion.ts`, `spirit_sprites.ts`, `serpent.ts` | Trâu, chó Mực, đầu Thuồng Luồng (cuộn thân giữ live vì bám theo đầu liên tục) | Build + check pass 29/11/2026 (`6706833`), chưa xem bằng mắt |
 
 ### Còn thô, cần vẽ lại
 
-Ưu tiên theo mức hay gặp trong game:
+Đã vẽ lại xong hết 5 nhóm dưới đây ngày 29/11/2026 (đợt 8–17, build + check pass, chưa kiểm tra bằng mắt trong game — cần mở game, dịch người chơi tới chỗ asset bằng `window.game`, chụp xem, FPS ≤ 7 ms):
 
-1. Cò bay, chim sẻ trên ruộng, đèn trời đang bay, hoa đăng, thùng trôi sông.
-2. Rùa vàng, nghêu, bom cũ, chai thư (bản trong `game.ts`), xác ghe mắc cạn.
-3. Ma trơi, mắt Người Chìm rình, ma ảo giác, đèn khách lạ.
-4. Trẻ con, dân quân đi tuần, bàn thợ, cột đo nước, bè chuối.
-5. Nhóm "tạm được" cần nâng lên:
-   - Các con vật: trâu, chó Mực, cá sấu, Thuồng Luồng, ma lai.
-   - Ghe, xuồng: ghe ma, ghe chợ, xuồng dọc sông, ghe chợ đen.
-   - Công trình: đình, sân khấu, cống, ổ Người Chìm, chuồng vịt.
-   - Các bẫy còn lại trong `village.ts`.
+1. ~~Cò bay, chim sẻ trên ruộng, đèn trời đang bay, hoa đăng, thùng trôi sông.~~ ✓ đợt 8
+2. ~~Rùa vàng, nghêu, bom cũ, chai thư (bản trong `game.ts`), xác ghe mắc cạn.~~ ✓ đợt 9
+3. ~~Ma trơi, mắt Người Chìm rình, ma ảo giác, đèn khách lạ.~~ ✓ đợt 10
+4. ~~Trẻ con, dân quân đi tuần, bàn thợ, cột đo nước, bè chuối.~~ ✓ đợt 11
+5. ~~Nhóm "tạm được" cần nâng lên:~~ ✓ đợt 12–17
+   - ~~Các con vật: trâu, chó Mực, cá sấu, Thuồng Luồng, ma lai.~~ (Thuồng Luồng chỉ bake đầu, cuộn thân giữ live)
+   - ~~Ghe, xuồng: ghe ma, ghe chợ, xuồng dọc sông, ghe chợ đen.~~
+   - ~~Công trình: đình, sân khấu, cống, ổ Người Chìm, chuồng vịt.~~
+   - ~~Các bẫy còn lại trong `village.ts`.~~
+
+Còn lại: kiểm tra bằng mắt đợt 6, 7 và đợt 8–17 trong game đang chạy.
 
 Danh sách đầy đủ kèm vị trí code có thể lập lại bằng cách tìm các khối vẽ dùng `ctx.fillRect` hoặc hàm `r(...)` trực tiếp. Xem mục "Vẽ asset" trong CLAUDE.md.
 
