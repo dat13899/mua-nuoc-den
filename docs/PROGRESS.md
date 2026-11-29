@@ -400,3 +400,7 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 ## Đợt 10 vòng 6–15 — đã hoàn tất ngày 29/11/2026
 
 Đợt 10 vòng (vòng 6 đến vòng 15), mỗi vòng 5 ý + 5 cải thiện, đã làm xong toàn bộ, mỗi step một commit + push riêng lên `master`, build + check pass. Không còn ý tưởng tồn đọng trong đợt này.
+
+## Buoc x2 (pass do hoa, chen giua huong C va D) — da xong ngay 29/11/2026
+
+Ve lai nguoi choi va cho Muc o do chi tiet x2 that su (mat do diem gap doi, khong phai phong to anh cu), giu dung kich thuoc world va hitbox. Nguoi choi: sheet code-drawn trong `sprite_gen.ts` (khong phai PNG `public/assets/pixel/op_*` — do la sheet arena cu, map song dung `useRiverFolkArt()`) tu 20x26 len 40x52 sheet px, ve 1 world/px thay vi 2 (them mat 2x2 co anh sang, long may, mui, mieng, go ma, co tim, cuc, tui co nap, mieng va, that lung nut hong, khan ran caro 2 hang, non la 5 lop nan + day deo cam, kinh bao ho, hat cuom khan xep, ngon tay, dep co quai + ngon chan); `FOLK_FRAME` 40x52 (tay 11/26, co 18), `player.ts` doi scale ve theo tints de giu tay/sung/bong dung vi tri cu. Cho Muc: than bake tu 20x7/14x11/17x12 len 40x14/28x22/34x24 Pix (giu 40x14 nam, 28x22 ngoi, 34x24 dung world) qua `blit` them tham so scale=1, them long dither, ngon chan, chom duoi, vet long sang; dau ve live them anh mat, mui bong, ria mep, trong tai, vong co do co chuong. Build + check pass, 1 commit + push len master.

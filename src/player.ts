@@ -264,7 +264,7 @@ export class Player {
     const facingSign = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
     // Khăn rằn tail streams from the neck knot of the folk sprite
     const shoulderX = this.x - facingSign * 8;
-    const shoulderY = this.y + 2 - (FOLK_FRAME.h - FOLK_FRAME.neckY) * 2;
+    const shoulderY = this.y + 2 - (FOLK_FRAME.h - FOLK_FRAME.neckY); // folk sheet: 1 px = 1 world unit
     const windX = Math.cos(this.animClock * 1.9) * 0.25 - this.velX * 0.009;
     const windY = Math.sin(this.animClock * 2.3) * 0.2 - this.velY * 0.006;
     this.verletScarf.update(shoulderX, shoulderY, this.animClock, windX, windY);
@@ -677,14 +677,17 @@ export class Player {
     const pSheet = assets?.pixelOperatorSheets[this.operator.id];
     const hasPixelSheet = Boolean(pSheet && GameAssets.isReady(pSheet.img));
     const animFrame = this.sheetFrame(pSheet?.cols ?? 8);
-    const sprW = (pSheet?.frameW ?? 28) * 2;
-    const sprH = (pSheet?.frameH ?? 28) * 2;
+    // Folk sheets draw 1 world unit per sheet pixel (x2 density); the legacy PNG arena
+    // sheets still draw at 2 world units per pixel (folk sheets carry baked tints)
+    const folkScale = pSheet?.tints ? 1 : 2;
+    const sprW = (pSheet?.frameW ?? 28) * folkScale;
+    const sprH = (pSheet?.frameH ?? 28) * folkScale;
 
     const drawWeapon = () => {
-      // The front hand of the folk sprite (FOLK_FRAME.handX/handY, sheet pixels)
-      const handX = (FOLK_FRAME.handX - 1) * 2;
+      // The front hand of the folk sprite (FOLK_FRAME.handX/handY, sheet pixels, 1 px = 1 world unit)
+      const handX = FOLK_FRAME.handX - 1;
       const mountX = facingLeft ? -handX : handX;
-      const mountY = 2 - (FOLK_FRAME.h - FOLK_FRAME.handY) * 2 - bob;
+      const mountY = 2 - (FOLK_FRAME.h - FOLK_FRAME.handY) - bob;
 
       if (!this.isDashing) {
         // Khong ve tia laser dai nua: duong do xuyen man hinh doc thanh do sci-fi,
@@ -925,7 +928,7 @@ export class Player {
         r(glow === 0 ? '#ffd27a' : glow === 1 ? '#ff9a3a' : '#e85a2a', -16, -28, 2, 2);
         r('#c8b07a', -16, -34, 2, 6);
       }
-      // Each sheet pixel is 2 world units = 1 virtual pixel; the walk frames carry their own bob
+      // The folk sheet is 1 world unit per pixel (x2 density); the walk frames carry their own bob
       GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, sprW, sprH, 2);
       if (pSheet) this.renderGrime(ctx, pSheet, animFrame, sprW, sprH);
       if (opId === 'TECHNICIAN') {
@@ -1030,7 +1033,7 @@ export class Player {
     ctx.save();
     ctx.translate(snapWorldPx(this.x), snapWorldPx(this.y + 4));
     ctx.scale(facingLeft ? -1 : 1, -1);
-    GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, pSheet.frameW * 2, pSheet.frameH * 2, 2);
+    GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, pSheet.frameW * (pSheet.tints ? 1 : 2), pSheet.frameH * (pSheet.tints ? 1 : 2), 2);
     ctx.restore();
   }
 

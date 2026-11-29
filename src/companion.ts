@@ -378,6 +378,15 @@ export class Dog {
       r('#e8e0c8', hx + 8, hy + 8, 8, 2);
       r('#e8e0c8', hx + 14, hy + 6, 2, 6);
     }
+    // Chi tiet x2 tren dau (giu khung 12x12 world): anh sang trong mat, mui bong, ria mep,
+    // trong tai, vong co do co chuong nho
+    if (!blink) r('#f4ecd8', hx + 4 + Math.round(this.tilt), hy + 4, 1, 1); // anh sang trong mat
+    r('#6a4a58', hx + 10, hy + 6, 1, 1); // mui bong
+    r('#e8dcc0', hx + 12, hy + 8, 2, 1); // ria mep
+    r('#e8dcc0', hx + 12, hy + 10, 2, 1);
+    if (alert) r('#c86a5a', hx + 1, hy - 2, 2, 2); // trong tai khi canh giac
+    r('#a8322a', hx - 2, hy + 10, 14, 2); // vong co do
+    r('#ffd24a', hx + 4, hy + 12, 2, 2); // chuong nho
     if (this.hearts > 0) {
       const hy2 = -40 - Math.round((1.6 - this.hearts) * 10);
       r('#e84a5a', 4, hy2, 4, 4);

@@ -503,15 +503,16 @@ export function drawBuffaloSprite(ctx: Ctx, x: number, y: number, face: number, 
 export type DogPose = 'lie' | 'sit' | 'stand';
 
 /** The dog's body for one pose; the head (tilt, blink, tongue, hearts, fetch) is drawn live */
-// NOTE: old dog coords are WORLD units; Pix coords are world/2 (blit doubles
-// them back to world). The previous bake used the world numbers as Pix, so
-// the dog came out ~2x too big (lie 76 world wide vs old 38).
+// NOTE: the dog body is baked at x2 density: 1 Pix px = 1 world unit (blit scale 1),
+// so the old world-unit coords below map 1:1 into the bake and keep the fixed sizes
+// (lie 40x14, sit 28x22, stand 34x24 world) with twice the pixel detail.
 export function drawDogBody(ctx: Ctx, x: number, y: number, face: number, pose: DogPose, opt: { breathe?: number; dazed?: boolean; wag?: number; legA?: number; shakeX?: number; bob?: number }) {
   const wag = opt.wag ?? 0;
   if (pose === 'lie') {
     const breathe = opt.breathe ?? 0;
-    const b = bake(`dog|lie|${breathe}|${opt.dazed ? 1 : 0}`, 20, 7, 10, 6, (p) => {
-      const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(10 + Math.round(rx / 2), 6 + Math.round(ry / 2), Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)), c);
+    // Bake 40x14 o mat do x2 (truoc 20x7): giu 40x14 world, them long, ngon chan, chom duoi
+    const b = bake(`dog|lie|${breathe}|${opt.dazed ? 1 : 0}`, 40, 14, 20, 12, (p) => {
+      const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(20 + rx, 12 + ry, w, h, c);
       r('#3a2410', -14, -10 + breathe, 28, 10 - breathe);
       r('#c8913c', -12, -8 + breathe, 24, 6 - breathe);
       r('#e8c07a', -10, -4, 12, 2);
@@ -521,13 +522,21 @@ export function drawDogBody(ctx: Ctx, x: number, y: number, face: number, pose: 
       r('#1a1008', 18, -8, 2, 2);
       r('#8a5a24', 8, -12, 4, 4);
       r('#c8913c', -18, -6, 6, 4);
+      p.dither(8, 4 + breathe, 24, 3, '#8a5a24', 3); // long vang tren lung
+      p.px(35, 10, '#1a1008'); // ngon chan truoc gap lai
+      p.px(37, 10, '#1a1008');
+      p.px(2, 7, '#e8c07a'); // chom long duoi
+      p.px(3, 8, '#e8c07a');
+      p.px(12, 4 + breathe, '#e8c07a'); // vet long sang tren vai
+      p.px(14, 5 + breathe, '#e8c07a');
     });
-    blit(ctx, b, x, y, face < 0);
+    blit(ctx, b, x, y, face < 0, 1);
     return;
   }
   if (pose === 'sit') {
-    const b = bake(`dog|sit|${wag}`, 14, 11, 7, 10, (p) => {
-      const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(7 + Math.round(rx / 2), 10 + Math.round(ry / 2), Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)), c);
+    // Bake 28x22 o mat do x2 (truoc 14x11): giu 28x22 world, them long nguc, ngon chan, duoi
+    const b = bake(`dog|sit|${wag}`, 28, 22, 14, 20, (p) => {
+      const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(14 + rx, 20 + ry, w, h, c);
       r('#3a2410', -10, -8, 14, 8);
       r('#c8913c', -8, -8, 10, 6);
       r('#8a5a24', 4, -10, 4, 10);
@@ -536,15 +545,23 @@ export function drawDogBody(ctx: Ctx, x: number, y: number, face: number, pose: 
       r('#c8913c', -6, -20, 14, 12);
       r('#e8c07a', 2, -18, 6, 8);
       r('#c8913c', -14, -4 + wag * 2, 6, 2); // tail sweeping the dust
+      p.dither(6, 0, 14, 4, '#8a5a24', 3); // long nguc
+      p.px(16, 18, '#1a1008'); // ngon chan truoc
+      p.px(20, 18, '#1a1008');
+      p.px(0, 15 + wag * 2, '#e8c07a'); // chom long duoi
+      p.px(1, 16 + wag * 2, '#e8c07a');
+      p.px(10, 2, '#e8c07a'); // vet long sang tren nguc
+      p.px(12, 3, '#e8c07a');
     });
-    blit(ctx, b, x, y, face < 0);
+    blit(ctx, b, x, y, face < 0, 1);
     return;
   }
   const legA = opt.legA ?? 0;
   const shakeX = opt.shakeX ?? 0;
   const bob = opt.bob ?? 0;
-  const b = bake(`dog|stand|${legA}|${shakeX}|${bob}|${wag}`, 17, 12, 9, 11, (p) => {
-    const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(9 + Math.round(rx / 2), 11 + Math.round(ry / 2), Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)), c);
+  // Bake 34x24 o mat do x2 (truoc 17x12): giu 34x24 world, them song lung, ngon chan, chom duoi
+  const b = bake(`dog|stand|${legA}|${shakeX}|${bob}|${wag}`, 34, 24, 18, 22, (p) => {
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(18 + rx, 22 + ry, w, h, c);
     r('#3a2410', -10 + legA, -6, 4, 6);
     r('#3a2410', 6 - legA, -6, 4, 6);
     r('#8a5a24', -8 - legA, -6, 4, 6);
@@ -555,6 +572,14 @@ export function drawDogBody(ctx: Ctx, x: number, y: number, face: number, pose: 
     r('#e8c07a', -10 + shakeX, -16 + bob, 14, 2);
     r('#c8913c', -16, -20 + bob + wag * 2, 4, 6);
     r('#e8c07a', -18, -22 + bob + wag * 2, 4, 4);
+    p.dither(8, 6 + bob, 20, 3, '#8a5a24', 3); // long doc song lung
+    p.px(8 + legA, 20, '#1a1008'); // ngon chan
+    p.px(24 - legA, 20, '#1a1008');
+    p.px(10 - legA, 20, '#1a1008');
+    p.px(26 + legA, 20, '#1a1008');
+    p.px(0, 0 + bob + wag * 2, '#e8c07a'); // chom long duoi
+    p.px(1, 1 + bob + wag * 2, '#e8c07a');
+    p.px(14 + shakeX, 6 + bob, '#e8c07a'); // vet long sang tren hong
   });
-  blit(ctx, b, x, y, face < 0);
+  blit(ctx, b, x, y, face < 0, 1);
 }

@@ -163,16 +163,17 @@ export function bake(key: string, w: number, h: number, ax: number, ay: number, 
   return b;
 }
 
-/** Draw a baked sprite with its foot at world (x, y), 2 world units per pixel, optionally mirrored */
-export function blit(ctx: CanvasRenderingContext2D, b: Baked, x: number, y: number, flip = false) {
+/** Draw a baked sprite with its foot at world (x, y), optionally mirrored. `scale` is world units
+ *  per sprite pixel (2 by default; 1 for x2-density sprites such as the dog body) */
+export function blit(ctx: CanvasRenderingContext2D, b: Baked, x: number, y: number, flip = false, scale = 2) {
   const X = Math.round(x / 2) * 2;
   const Y = Math.round(y / 2) * 2;
-  if (!flip) ctx.drawImage(b.img, X - b.ax * 2, Y - b.ay * 2, b.img.width * 2, b.img.height * 2);
+  if (!flip) ctx.drawImage(b.img, X - b.ax * scale, Y - b.ay * scale, b.img.width * scale, b.img.height * scale);
   else {
     ctx.save();
     ctx.translate(X, Y);
     ctx.scale(-1, 1);
-    ctx.drawImage(b.img, -b.ax * 2, -b.ay * 2, b.img.width * 2, b.img.height * 2);
+    ctx.drawImage(b.img, -b.ax * scale, -b.ay * scale, b.img.width * scale, b.img.height * scale);
     ctx.restore();
   }
 }

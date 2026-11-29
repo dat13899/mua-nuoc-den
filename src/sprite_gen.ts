@@ -70,9 +70,9 @@ const FOLK: Record<OperatorId, FolkStyle> = {
  * Folk frame size and where the front hand / neck sit (sheet pixels). Villager scale: about
  * 22 pixels from hat to heel. player.ts mounts the weapon at the hand and the scarf at the neck.
  */
-export const FOLK_FRAME = { w: 20, h: 26, handX: 6, handY: 13, neckY: 9 };
-const CX = 9;
-const FOOT = 23;
+export const FOLK_FRAME = { w: 40, h: 52, handX: 11, handY: 26, neckY: 18 };
+const CX = 18;
+const FOOT = 46;
 const HAIR = DELTA_PALETTE.hair;
 const KHAN_L = DELTA_PALETTE.khanLight;
 const KHAN_D = DELTA_PALETTE.khanDark;
@@ -93,125 +93,173 @@ interface Pose {
 }
 
 function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
+  // Ve o 40x52 sheet px (x2 mat do so voi 20x26 cu): 1 sheet px = 1 world unit nen
+  // nhan vat giu dung 52 world cao, chi them chi tiet that (mat, ao, khan, giay...).
   const cx = CX + (p.lean ?? 0);
   const skin = val(s.skin);
   const skinD = sh(skin, 0.78);
   const shirtD = sh(s.shirt, 0.7);
   const shirtL = sh(s.shirt, 1.22);
-  const by = 10 + p.bob; // shoulders
-  const hy = by - 6; // top of the head
+  const by = 20 + p.bob; // vai
+  const hy = by - 12; // dinh dau
 
   if (s.hat === 'TURBAN') {
-    for (let i = 0; i < 6; i++) g.px(cx - 3 - (i > 3 ? p.flap : 0), hy + 4 + i, i % 2 ? HAIR : '#2e241c'); // braid
+    // Bim toc dai sau lung, duoi bim dung dua theo buoc chan
+    for (let i = 0; i < 12; i++) g.px(cx - 6 - (i > 6 ? p.flap : 0), hy + 8 + i, i % 2 ? HAIR : '#2e241c');
+    g.px(cx - 6 - (p.flap > 0 ? 1 : 0), hy + 20, '#c9443a'); // day buoc bim do
   }
-  if (s.hat === 'HOOD') g.rect(cx - 4 - p.flap, by, 3, 6 - p.flap, sh(s.hatColor, 0.8)); // cape
+  if (s.hat === 'HOOD') g.rect(cx - 8 - p.flap, by, 6, 12 - p.flap, sh(s.hatColor, 0.8)); // ao choang
 
-  // Wide black trousers and bare feet
+  // Quan den ong rong va chan tran di dep
   const leg = (dx: number, lift: number, back: boolean) => {
-    const x = cx - 2 + dx + (back ? -1 : 1);
-    const top = by + 6;
+    const x = cx - 4 + dx + (back ? -2 : 2);
+    const top = by + 12;
     const bot = FOOT - lift;
     const c = back ? sh(s.pants, 0.78) : val(s.pants);
-    g.rect(x, top, 3, bot - top, c);
-    if (!back) g.px(x + 1, top + 1, sh(s.pants, 1.6));
-    g.rect(x, bot - 2, 3, 1, back ? sh(s.pants, 1.1) : sh(s.pants, 1.9)); // rolled cuff
-    if (!back) g.px(x + 2, bot - 1, sh(s.pants, 1.4)); // frayed thread
-    g.rect(x, bot, 3, 1, back ? sh(skin, 0.62) : skinD);
-    g.px(x + 1, bot, '#3a2a1a'); // sandal strap
+    g.rect(x, top, 6, bot - top, c);
+    if (!back) g.px(x + 2, top + 2, sh(s.pants, 1.6)); // nep gap ong quan
+    if (!back) g.px(x + 2, top + 6, sh(s.pants, 0.85));
+    g.rect(x, bot - 4, 6, 2, back ? sh(s.pants, 1.1) : sh(s.pants, 1.9)); // gau quan xan
+    if (!back) g.px(x + 4, bot - 3, sh(s.pants, 1.4)); // soi chi so
+    g.rect(x, bot, 6, 2, back ? sh(skin, 0.62) : skinD); // ban chan
+    g.px(x + 1, bot, '#3a2a1a'); // quai dep
+    g.px(x + 4, bot, '#3a2a1a');
+    if (!back) g.px(x + 2, bot + 1, skin); // ngon chan
   };
   leg(p.b, p.bLift, true);
-  g.rect(cx - 4 + p.swing, by + 1, 2, 4, shirtD); // back arm
-  g.px(cx - 4 + p.swing, by + 5, skinD);
+  g.rect(cx - 8 + p.swing, by + 2, 4, 8, shirtD); // tay sau
+  g.rect(cx - 8 + p.swing, by + 10, 4, 2, skinD);
   leg(p.a, p.aLift, false);
 
-  // Áo bà ba
-  for (let r = 0; r < 7; r++) {
-    const flare = r >= 5 ? 1 : 0;
-    const x0 = cx - 3 - flare;
-    const wd = 7 + flare * 2;
+  // Ao ba ba: co tim, cuc, hai tui co nap, mieng va cham, that lung
+  for (let r = 0; r < 14; r++) {
+    const flare = r >= 10 ? 2 : 0;
+    const x0 = cx - 6 - flare;
+    const wd = 12 + flare * 2;
     g.rect(x0, by + r, wd, 1, s.shirt);
     g.px(x0, by + r, shirtL);
-    g.rect(x0 + wd - 2, by + r, 2, 1, shirtD);
+    g.rect(x0 + wd - 4, by + r, 4, 1, shirtD);
+    if (r % 2 === 0) g.px(x0 + 3, by + r, shirtL); // duong det vai
   }
-  g.rect(cx + 1, by + 1, 1, 6, shirtD); // placket
-  g.px(cx + 1, by + 3, '#e8dfc8');
-  // Two low patch pockets, the near one catching light
-  g.rect(cx - 2, by + 4, 2, 1, shirtD);
-  g.px(cx - 2, by + 4, shirtL);
-  g.rect(cx + 2, by + 4, 2, 1, shirtD);
-  // A darned patch in a different cloth, sitting differently on each person
-  const patchY = by + 1 + (s.shirt.charCodeAt(2) % 3);
-  g.px(cx - 1, patchY, sh(s.pants, 1.8));
-  g.px(cx, patchY, sh(s.pants, 1.5));
-  // Red-brown sash knotted at the hip, its tail swinging; a fold shadow on the shirt
-  g.rect(cx - 3, by + 6, 7, 1, DELTA_PALETTE.brick);
-  g.px(cx - 3, by + 6, '#b0503a');
-  g.rect(cx - 4 - p.flap, by + 7, 1, 2, DELTA_PALETTE.brick);
-  g.px(cx - 2, by + 3, shirtD);
+  g.rect(cx + 2, by + 2, 2, 12, shirtD); // nep ao
+  g.px(cx + 2, by + 4, '#e8dfc8'); // cuc
+  g.px(cx + 2, by + 8, '#e8dfc8');
+  g.px(cx + 2, by + 12, '#e8dfc8');
+  // Co ao tim: hai mep co cheo xuong nep
+  g.px(cx - 2, by, shirtD);
+  g.px(cx - 1, by + 1, shirtD);
+  g.px(cx + 3, by, shirtD);
+  g.px(cx + 4, by + 1, shirtD);
+  // Hai tui co nap, tui gan sang hon
+  g.rect(cx - 4, by + 8, 4, 2, shirtD);
+  g.px(cx - 4, by + 8, shirtL);
+  g.rect(cx + 4, by + 8, 4, 2, shirtD);
+  g.px(cx + 4, by + 8, shirtL);
+  g.px(cx - 3, by + 10, shirtD); // chi may mieng tui
+  g.px(cx + 5, by + 10, shirtD);
+  // Mieng va bang vai khac, moi nguoi mot cho
+  const patchY = by + 2 + (s.shirt.charCodeAt(2) % 3) * 2;
+  g.rect(cx - 2, patchY, 2, 2, sh(s.pants, 1.8));
+  g.px(cx - 1, patchY, sh(s.pants, 1.5));
+  // That lung do gach that nut ben hong, duoi day dung dua
+  g.rect(cx - 6, by + 12, 14, 2, DELTA_PALETTE.brick);
+  g.px(cx - 6, by + 12, '#b0503a');
+  g.rect(cx - 8 - p.flap, by + 14, 2, 4, DELTA_PALETTE.brick);
+  g.rect(cx - 8 - p.flap, by + 18, 2, 1, '#b0503a');
+  g.px(cx - 4, by + 6, shirtD); // nep gap tren ao
 
-  // Khăn rằn knotted at the neck
-  for (let i = 0; i < 6; i++) g.px(cx - 3 + i, by - 1, (i + p.flap) % 2 ? KHAN_L : KHAN_D);
-  g.px(cx + 3, by, KHAN_D);
-  g.px(cx + 3 + p.flap, by + 1, KHAN_L);
+  // Khan ran that o co: o caro hai hang, nut that va duoi khan
+  for (let i = 0; i < 12; i++) {
+    g.px(cx - 6 + i, by - 2, (i + p.flap) % 2 ? KHAN_L : KHAN_D);
+    g.px(cx - 6 + i, by - 1, (i + 1 + p.flap) % 2 ? KHAN_L : KHAN_D);
+  }
+  g.rect(cx + 6, by - 2, 2, 2, KHAN_D); // nut that
+  g.px(cx + 6 + p.flap, by, KHAN_L);
+  g.px(cx + 6 + p.flap, by + 1, KHAN_L);
 
-  // Head
-  g.rect(cx - 2, hy, 5, 5, skin);
-  g.rect(cx - 2, hy, 2, 4, HAIR);
-  g.rect(cx - 1, hy, 3, 1, HAIR);
-  g.px(cx + 3, hy + 2, skin); // nose
-  g.px(cx + 1, hy + 2, p.blink || p.hurt ? skinD : '#16100c');
-  if (!p.blink && !p.hurt) g.fx(cx + 1, hy + 1, 1, 1, '#f4ecd8');
+  // Dau: mat nhin sang phai, mat, long may, mui, mieng, tai, toc mai
+  g.rect(cx - 4, hy, 10, 10, skin);
+  g.rect(cx - 4, hy, 4, 8, HAIR); // toc sau gay
+  g.rect(cx - 2, hy, 6, 2, HAIR); // mai truoc
+  g.px(cx - 4, hy + 8, HAIR); // toc mai
+  g.px(cx + 2, hy + 2, HAIR); // soi toc ru tran
+  g.rect(cx - 4, hy + 4, 2, 3, skinD); // tai
+  g.px(cx + 1, hy + 3, HAIR); // long may
+  g.px(cx + 2, hy + 3, HAIR);
+  g.px(cx + 3, hy + 3, HAIR);
+  g.rect(cx + 2, hy + 4, 2, 2, p.blink || p.hurt ? skinD : '#16100c'); // mat
+  if (!p.blink && !p.hurt) g.fx(cx + 2, hy + 4, 1, 1, '#f4ecd8'); // anh mat
+  g.rect(cx + 6, hy + 4, 2, 2, skin); // mui
+  g.px(cx + 7, hy + 6, skinD);
+  g.px(cx + 4, hy + 6, sh(skin, 1.12)); // go ma
+  g.rect(cx + 2, hy + 8, 3, 1, p.hurt ? '#5a1a14' : '#7a2a20'); // mieng
   if (p.hurt) {
-    g.px(cx + 2, hy + 3, '#5a1a14');
-    g.px(cx + 1, hy + 1, '#16100c');
+    g.rect(cx + 4, hy + 6, 2, 2, '#5a1a14'); // vet bam
+    g.px(cx + 2, hy + 2, '#16100c');
   }
-  g.rect(cx - 1, hy + 4, 4, 1, skinD);
+  g.rect(cx - 2, hy + 8, 8, 2, skinD); // cam va co
 
   switch (s.hat) {
     case 'NON_LA': {
-      const hw = [0, 1, 2, 4, 5];
+      // Non la: 5 lop nan tre, vanh rong, day deo cam
+      const hw = [0, 2, 4, 8, 10];
       for (let i = 0; i < 5; i++) {
-        const y = hy - 3 + i;
-        const x0 = cx - hw[i];
-        const wd = hw[i] * 2 + 1;
-        g.rect(x0, y, wd, 1, sh(s.hatColor, i % 2 ? 0.93 : 1));
-        g.rect(x0, y, Math.ceil(wd * 0.35), 1, sh(s.hatColor, 1.1));
-        g.rect(x0 + wd - Math.ceil(wd * 0.3), y, Math.ceil(wd * 0.3), 1, sh(s.hatColor, 0.74));
+        for (let k = 0; k < 2; k++) {
+          const y = hy - 6 + i * 2 + k;
+          const x0 = cx - hw[i];
+          const wd = hw[i] * 2 + 2;
+          g.rect(x0, y, wd, 1, sh(s.hatColor, i % 2 ? 0.93 : 1));
+          g.rect(x0, y, Math.ceil(wd * 0.35), 1, sh(s.hatColor, 1.1));
+          g.rect(x0 + wd - Math.ceil(wd * 0.3), y, Math.ceil(wd * 0.3), 1, sh(s.hatColor, 0.74));
+        }
       }
-      g.rect(cx - 3, hy + 2, 7, 1, '#7c6438');
+      g.rect(cx - 11, hy + 3, 22, 1, '#7c6438'); // mep vanh
+      g.px(cx - 2, hy + 3, '#a8845a'); // nan tre vanh
+      g.px(cx + 2, hy + 3, '#a8845a');
+      g.px(cx - 10, hy + 4, '#7c6438'); // day deo cam
+      g.px(cx - 10, hy + 6, '#7c6438');
+      g.px(cx - 10, hy + 8, '#7c6438');
       break;
     }
     case 'BANDANA':
-      g.rect(cx - 2, hy - 1, 5, 2, s.hatColor);
-      g.px(cx - 3, hy, sh(s.hatColor, 0.8));
-      g.px(cx - 4 - p.flap, hy + 1, sh(s.hatColor, 0.8));
-      g.rect(cx, hy - 2, 3, 1, '#8a6a3a'); // goggles
+      g.rect(cx - 4, hy - 2, 10, 4, s.hatColor);
+      g.px(cx - 3, hy + 1, sh(s.hatColor, 1.25)); // nep gap khan
+      g.px(cx - 6, hy, sh(s.hatColor, 0.8)); // nut that sau gay
+      g.px(cx - 8 - p.flap, hy + 2, sh(s.hatColor, 0.8)); // duoi khan
+      g.rect(cx, hy - 2, 6, 2, '#8a6a3a'); // kinh bao ho tren tran
       g.px(cx + 1, hy - 2, '#9ad0e0');
+      g.px(cx + 4, hy - 2, '#9ad0e0');
+      g.px(cx + 3, hy - 2, '#8a6a3a');
       break;
     case 'TURBAN':
-      g.rect(cx - 3, hy - 2, 7, 3, s.hatColor);
-      g.px(cx - 1, hy - 1, sh(s.hatColor, 0.72));
-      g.px(cx + 2, hy - 1, sh(s.hatColor, 0.72));
-      g.rect(cx - 2, hy - 2, 5, 1, sh(s.hatColor, 1.25));
+      g.rect(cx - 6, hy - 4, 14, 6, s.hatColor);
+      g.px(cx - 2, hy - 3, sh(s.hatColor, 0.72)); // nep khan
+      g.px(cx + 2, hy - 2, sh(s.hatColor, 0.72));
+      g.px(cx + 5, hy - 3, sh(s.hatColor, 0.72));
+      g.rect(cx - 4, hy - 4, 10, 2, sh(s.hatColor, 1.25));
+      g.fx(cx + 2, hy - 3, 2, 2, '#e8c040'); // hat cuom tren khan
       break;
     case 'HOOD':
-      g.rect(cx - 3, hy - 1, 7, 2, s.hatColor);
-      g.rect(cx - 3, hy + 1, 3, 5, s.hatColor);
-      g.rect(cx, hy + 1, 3, 2, sh(skin, 0.62));
-      g.rect(cx, hy + 3, 4, 2, '#22202a'); // mask
-      g.fx(cx + 1, hy + 2, 1, 1, '#b8f0c4');
+      g.rect(cx - 2, hy - 4, 4, 2, s.hatColor); // chop mu
+      g.rect(cx - 6, hy - 2, 14, 4, s.hatColor);
+      g.rect(cx - 6, hy + 2, 6, 10, s.hatColor);
+      g.rect(cx, hy + 2, 6, 4, sh(skin, 0.62));
+      g.rect(cx, hy + 6, 8, 4, '#22202a'); // mat na
+      g.fx(cx + 2, hy + 4, 2, 2, '#b8f0c4');
       break;
   }
 
-  // Front arm out to the weapon
+  // Tay truoc dua ra cam sung: tay ao, co tay, ban tay co ngon
   if (p.dash) {
-    g.rect(cx - 1, by + 1, 2, 4, s.shirt);
-    g.px(cx - 2, by + 5, skin);
+    g.rect(cx - 2, by + 2, 4, 8, s.shirt);
+    g.rect(cx - 4, by + 10, 4, 2, skin);
   } else {
-    g.rect(cx + 1, by + 1, 2, 3, s.shirt);
-    g.rect(cx + 2, by + 3, 3, 2, s.shirt);
-    g.rect(cx + 2, by + 4, 3, 1, shirtD);
-    g.rect(cx + 5, by + 3, 2, 2, skin);
+    g.rect(cx + 2, by + 2, 4, 6, s.shirt);
+    g.rect(cx + 5, by + 6, 6, 3, s.shirt);
+    g.rect(cx + 5, by + 8, 6, 2, shirtD); // co tay ao
+    g.rect(cx + 10, by + 6, 4, 4, skin);
+    g.px(cx + 13, by + 7, skinD); // ngon tay
+    g.px(cx + 13, by + 9, skinD);
   }
 }
 
@@ -219,8 +267,8 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
 export const folkPortraits: Partial<Record<OperatorId, string>> = {};
 
 /**
- * 32x38 frames. Row 0: 8-frame walk. Row 1: frames 0-3 idle breathing (blink on 3), 4 dash lunge.
- * Feet rest on row 35, facing right.
+ * 40x52 frames (x2 density, 1 sheet px = 1 world unit). Row 0: 8-frame walk. Row 1: frames 0-3
+ * idle breathing (blink on 3), 4 dash lunge, 5 shooting stance, 6 hit. Feet rest on row 46.
  */
 function folkSheet(style: FolkStyle): SpriteSheetMeta {
   return makeSheet(FOLK_FRAME.w, FOLK_FRAME.h, 8, 2, (g, f, row) => {
@@ -229,27 +277,27 @@ function folkSheet(style: FolkStyle): SpriteSheetMeta {
       const s = Math.sin(ph);
       const c = Math.cos(ph);
       drawFolk(g, style, {
-        a: Math.round(s * 2),
-        aLift: c > 0.4 ? 1 : 0,
-        b: Math.round(-s * 2),
-        bLift: c < -0.4 ? 1 : 0,
-        bob: Math.abs(s) > 0.9 ? 1 : 0,
-        swing: Math.round(s * 1.5),
+        a: Math.round(s * 4),
+        aLift: c > 0.4 ? 2 : 0,
+        b: Math.round(-s * 4),
+        bLift: c < -0.4 ? 2 : 0,
+        bob: Math.abs(s) > 0.9 ? 2 : 0,
+        swing: Math.round(s * 3),
         blink: false,
-        flap: f % 4 < 2 ? 0 : 1,
+        flap: f % 4 < 2 ? 0 : 2,
         dash: false,
       });
     } else if (f === 4) {
-      drawFolk(g, style, { a: 3, aLift: 1, b: -3, bLift: 0, bob: 1, swing: -1, blink: false, flap: 1, dash: true });
+      drawFolk(g, style, { a: 6, aLift: 2, b: -6, bLift: 0, bob: 2, swing: -2, blink: false, flap: 2, dash: true });
     } else if (f === 5) {
       // Shooting: braced stance, shoulders kicked back by the recoil
-      drawFolk(g, style, { a: 2, aLift: 0, b: -2, bLift: 0, bob: 0, swing: -1, blink: false, flap: 1, dash: false, lean: -1 });
+      drawFolk(g, style, { a: 4, aLift: 0, b: -4, bLift: 0, bob: 0, swing: -2, blink: false, flap: 2, dash: false, lean: -2 });
     } else if (f === 6) {
       // Hit: knocked back, wincing
-      drawFolk(g, style, { a: -1, aLift: 1, b: -2, bLift: 0, bob: 1, swing: 2, blink: false, flap: 0, dash: false, lean: -1, hurt: true });
+      drawFolk(g, style, { a: -2, aLift: 2, b: -4, bLift: 0, bob: 2, swing: 4, blink: false, flap: 0, dash: false, lean: -2, hurt: true });
     } else {
       const i = f % 4;
-      drawFolk(g, style, { a: 1, aLift: 0, b: -1, bLift: 0, bob: i >= 2 ? 1 : 0, swing: 0, blink: f === 3, flap: i % 2, dash: false });
+      drawFolk(g, style, { a: 2, aLift: 0, b: -2, bLift: 0, bob: i >= 2 ? 2 : 0, swing: 0, blink: f === 3, flap: i % 2 ? 2 : 0, dash: false });
     }
   });
 }
@@ -265,7 +313,7 @@ export function buildFolkSheets(): Record<OperatorId, SpriteSheetMeta> {
     if (pctx) {
       pctx.fillStyle = '#6f9a4a';
       pctx.fillRect(0, 0, 16, 16);
-      pctx.drawImage(sheets[id].img, 2, FOLK_FRAME.h, 16, 16, 0, 1, 16, 16);
+      pctx.drawImage(sheets[id].img, 4, FOLK_FRAME.h, 32, 32, 0, 1, 16, 16);
       folkPortraits[id] = pc.toDataURL();
     }
   }
