@@ -345,6 +345,8 @@ export class Game {
   /** Vong 10 — nuoi ong lay mat: to ong rung duoi cay gan lang, moi sang co them 1 mat (toi da 2); E hun khoi 1 dau lay mat an toan, khong khoi thi bi ong dot -5 mau */
   private wildHive: { x: number; y: number } | null = null;
   private hiveHoney = 0;
+  /** Vong 10 — cai thien C: hun khoi ong mot lan thi ong hien ca ngay, lay mat lan nua khong ton dau, khong bi dot */
+  private hiveSmokedDay = -1;
   private wearingHat = false;
   /** Vong 9 — dom dom bo lo: dem KHONG_TRANG, dom dom bay tren bai co kho; du 3 con thanh 1 lo den sang ca dem, ma lai khong dam sa xuong */
   private fireflySpots: { x: number; y: number }[] = [];
@@ -2278,10 +2280,14 @@ export class Game {
         this.particles.spawnFloatingText('Tổ ong chưa có mật, mai lại ghé', wh.x, wh.y - 60, '#c8b890', 11);
       } else {
         this.hiveHoney--;
-        if (this.village.res.DAU >= 1) {
-          this.village.res.DAU--;
+        if (this.hiveSmokedDay === this.nightNumber) {
           this.sound.playPickup();
-          this.particles.spawnFloatingText('Hun khói lấy được 1 mật ong thơm phức', wh.x, wh.y - 60, '#f0c040', 12);
+          this.particles.spawnFloatingText('Ong hun khói hồi sáng còn hiền, lấy mật không tốn dầu, không bị đốt', wh.x, wh.y - 60, '#f0c040', 12);
+        } else if (this.village.res.DAU >= 1) {
+          this.village.res.DAU--;
+          this.hiveSmokedDay = this.nightNumber;
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Hun khói lấy được 1 mật ong thơm phức — ong hiền cả ngày, lấy nữa không tốn dầu', wh.x, wh.y - 60, '#f0c040', 12);
         } else {
           this.player.takeDamage(5);
           this.sound.playPickup();
@@ -2948,6 +2954,7 @@ export class Game {
     this.wearingHat = false;
     this.wildHive = null;
     this.hiveHoney = 0;
+    this.hiveSmokedDay = -1;
     this.visitDay = -1;
     this.casings = 0;
     this.foxT = 0;
@@ -12726,7 +12733,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: 'NGỒI NGHE ĐỜN CA TÀI TỬ (cả làng bớt sợ, dân quân bắn chuẩn hơn)', x: s.x, y: s.y };
       } else if (this.wildHive && Math.hypot(this.wildHive.x - this.player.x, this.wildHive.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.wildHive.x, this.wildHive.y - 70);
-        this.promptScreen = { label: this.hiveHoney > 0 ? (this.village.res.DAU >= 1 ? `LẤY MẬT ONG (hun khói 1 dầu, trong tổ còn ${this.hiveHoney} mật)` : `LẤY MẬT ONG (không có dầu hun khói, ong đốt -5 máu, còn ${this.hiveHoney} mật)`) : 'TỔ ONG RỪNG (chưa có mật, mai lại)', x: s.x, y: s.y };
+        this.promptScreen = { label: this.hiveHoney > 0 ? (this.hiveSmokedDay === this.nightNumber ? `LẤY MẬT ONG (ong đã hiền, lấy không tốn dầu, còn ${this.hiveHoney} mật)` : this.village.res.DAU >= 1 ? `LẤY MẬT ONG (hun khói 1 dầu, trong tổ còn ${this.hiveHoney} mật)` : `LẤY MẬT ONG (không có dầu hun khói, ong đốt -5 máu, còn ${this.hiveHoney} mật)`) : 'TỔ ONG RỪNG (chưa có mật, mai lại)', x: s.x, y: s.y };
       } else if (this.mirrorSpot && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && this.mirrorNight !== this.nightNumber && Math.hypot(this.mirrorSpot.x - this.player.x, this.mirrorSpot.y - this.player.y) < 56) {
         const s = this.camera.worldToScreen(this.mirrorSpot.x, this.mirrorSpot.y - 70);
         this.promptScreen = { label: 'SOI GƯƠNG NƯỚC (thấy điềm: chỗ đồ chìm nhiều nhất)', x: s.x, y: s.y };
