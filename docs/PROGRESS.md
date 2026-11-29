@@ -113,14 +113,32 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 - D. HUD đạn / độ bền súng (`95a46df`): hiện cảnh báo ĐẠN SẮP HẾT khi còn ≤1 băng, NÒNG NÓNG khi barrelHeat ≥0.7.
 - E. Nhật ký đêm (`66f97d1`): thêm dòng sáng ra đếm lại — dân còn/mất đêm qua, số nhà còn nguyên/tổng số.
 
-## Ý tưởng chưa làm — vòng 2 (chỉ đề xuất, chưa làm)
+## Vòng ý tưởng 2 — đã làm xong ngày 29/11/2026 (mỗi ý một commit + push riêng, build + check pass)
 
-Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 1:
+Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `b37849d`):
 
-1. Sửa tỉ lệ trâu và rùa vàng theo mắt thật: kiểm tra bằng mắt 29/11 thấy trâu cao 1,6–1,8 lần người chơi, rùa vàng dài 1,8–2,8 lần người, rùa còn khung xám mờ quanh sprite, có lúc nhân vật hiện trên mái nhà (nghi lỗi depth) — thu nhỏ trâu/rùa về tỉ lệ thật, sửa khung xám, kiểm tra lại depth nhà.
-2. Chợ phiên đêm rằm ở bến: đêm trăng rằm, ghe chợ neo ở bến bán đồ hiếm (charm, đạn, thuốc) giá cao, chỉ mở một đêm, hết đêm là đi.
-3. Đê bao chống lũ: dùng tre + đất đắp đê quanh nhà thấp, giảm ngập nhà đêm lũ, đê hư thì sáng hôm sau phải sửa lại.
-4. Chó Mực đánh hơi đồ chìm: lúc nước ròng, Mực sủa khi gần đồ chìm dưới bùn, đào lên được sắt, dầu hoặc charm.
-5. Bão lớn và trú bão trong đình: khi bão to sắp tới, dân làng chạy vào đình, người chơi phải gõ mõ tập hợp trước giờ bão, ai còn ngoài đồng thì sợ tăng nhanh.
+1. Sửa tỉ lệ trâu và rùa vàng theo mắt thật (`52f89c8`): trâu scale 0,73 (vai ~41 world, dài ~73 world); rùa vàng bake mới 8×4 px = 16×8 world, bỏ `fillRect` sáng gây khung xám; nhà sàn chỉ mờ khi chân người trong vòng 44 world phía trên chân nhà (sửa lỗi người hiện xuyên mái).
+2. Chợ phiên đêm rằm ở bến (`014a237`): đêm TRANG_RAM (từ đêm 2), ghe chợ neo ở đầu cầu bến, bán đồ hiếm giá gấp đôi (nhãn "PHIÊN RẰM"), hết đêm ghe rời đi.
+3. Đê bao chống lũ (`0b9a336`): E ở cửa nhà ban ngày, đắp đê mới 2 tre, sửa đê vỡ 1 tre; nhà có đê mà bị ngập thì đê vỡ thay nhà (không ngập nhà), vẽ vòng đất nén quanh chân nhà.
+4. Chó Mực đánh hơi đồ chìm (`017ad5e`): mỗi ngày 3 điểm đồ chìm trên bùn lúc nước ròng, Mực sủa và chạy tới chỉ chỗ, E đào lên được 2 sắt / 2 dầu / 1 bùa, tối đa 3 món/ngày.
+5. Bão lớn và trú bão trong đình (`75397da`): 40% ngày có bão, báo trước buổi sáng, bão ập tới buổi chiều (gió 0.95, sấm sét); E ở đình ban ngày gõ mõ tập hợp dân ngoài đồng vào đình trú, ngoài đồng lúc bão thì sợ tăng nhanh, trong đình thì an toàn và giảm sợ.
 
-Mỗi ý làm xong thì commit và push riêng, như vòng 1.
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. FPS vẽ ban đêm (`9072ba5`): phản chiếu nước chỉ vẽ đèn nhìn thấy trên màn hình (trước đây cửa sổ nhà ngoài tầm nhìn vẫn chạy đủ 34 lần `depthAt` mỗi đèn), bước phản chiếu 2 thay vì 1 — mắt không phân biệt được trên nước đang gợn.
+- B. Cò bay chạng vạng (`682b602`): đàn cò bay về tổ sáng sớm / chiều tối, 35% mỗi buổi (trước đây cò chỉ bay trước bão nên 3 ngày chơi không thấy).
+- C. Hoa đăng đêm rằm (`6999e76`): lễ thả hoa đăng cũng diễn ra đêm TRANG_RAM, không chỉ một lần trước đêm cuối.
+- D. Ghe ma sớm hơn (`769ad25`): ghe ma từ đêm 2 đã có (25%), đêm 3 trở đi 50% (trước đây chỉ từ đêm 3 với 35%).
+- E. Ma lai phát sáng trong đêm (`a34f71d`): đầu ma lai có quầng sáng xanh lục nhấp nháy vẽ sau lớp tối (trước đây sprite tối om nên 3 ngày chơi không thấy).
+
+## Ý tưởng chưa làm — vòng 3 (chỉ đề xuất, chưa làm)
+
+Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 2:
+
+1. Chợ nổi buổi sáng có "ngày chợ phiên": một buổi sáng mỗi chương, ghe chợ đông hơn, có thêm mặt hàng hiếm (ống phun dầu, đạn M79) giá cao, dân làng tụ tập ở bến đông vui.
+2. Lũ rút để lại "bãi bồi" buổi sáng: sau đêm lũ, bùn mới lộ ra có thêm nghêu, sò và đồ trôi dạt, Mực đánh hơi được nhiều hơn ngày thường.
+3. Đêm không trăng, ma trơi dẫn đường: đêm KHONG_TRANG, ma trơi bay thành hàng dẫn tới kho báu chìm hoặc tổ Người Chìm — đi theo thì được đồ, mà đi lạc thì gặp ổ.
+4. Dân làng kể chuyện bên bếp lửa: tối đến, dân ngồi quanh đống lửa kể chuyện, người chơi ngồi nghe một lúc thì giảm sợ và biết trước điềm đêm (đêm nay ma lai hay ghe ma).
+5. Chế độ vô tận có "mùa": cứ 3 đêm là đổi mùa (mùa khô nước thấp, mùa lũ nước cao), mỗi mùa thay đổi nguyên liệu sẵn có và loại Người Chìm kéo tới.
+
+Mỗi ý làm xong thì commit và push riêng, như vòng 1 và vòng 2.
