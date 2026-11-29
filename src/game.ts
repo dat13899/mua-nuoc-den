@@ -8048,8 +8048,9 @@ ${this.runSummary()}`,
     if (this.dayCycle.isNight) return 'CƯỠI TRÂU';
     const pd = paddyAt(this.paddies, this.player.x, this.player.y);
     if (pd && !pd.burnt && !pd.harvested && !pd.plowed) {
-      if (this.buffaloPlowedDay === this.nightNumber && this.buffaloPlowedCount >= this.plowCap()) return 'TRÂU MỆT — CHO ĂN 1 RAU';
-      return 'THUÊ TRÂU CÀY Ô NÀY ($15 + 2 GẠO)';
+      const done = this.buffaloPlowedDay === this.nightNumber ? this.buffaloPlowedCount : 0;
+      if (done >= this.plowCap()) return 'TRÂU MỆT — CHO ĂN 1 RAU';
+      return `THUÊ TRÂU CÀY Ô NÀY ($15 + 2 GẠO · ĐÃ CÀY ${done}/${this.plowCap()} HÔM NAY)`;
     }
     return 'CƯỠI TRÂU';
   }
