@@ -558,3 +558,49 @@ pass. Xuất phát từ HEAD `38b5b96`, 9 bước code kết thúc ở HEAD `f23
   M bản đồ, O đổi, N cắm cọc, Space lướt, 1–8 đổi súng, Esc tạm dừng).
 - Máu/đạn/sợ/nóng/bụng/tiền/công đức/nhiệm vụ hiện một chỗ duy nhất (DOM vitals + dock súng +
   khung sinh tồn canvas); đạn bạc hiện cạnh số đạn ở dock súng.
+
+## Pass sinh map + dân làng — đã xong ngày 29/11/2026
+
+Viết lại rule sinh map cho hợp lý + dễ nhìn, và sửa dân làng chạy qua sông vô lý.
+Mỗi bước một commit + push riêng, build + check pass. Xuất phát từ HEAD `606547c`,
+5 bước code kết thúc ở HEAD `36ad055`.
+
+1. `c731f6a` — Điểm sinh không bao giờ rơi vào giữa làng (`spot()` cũ hết chỗ là trả
+   về giữa sân làng — ghe chìm có thể nằm trên đất khô giữa làng); vòng tìm làng
+   thành nấc nới dần thay vì rơi về một vị trí mặc định — trước đây 26/36 seed
+   (7/12 chương 1, 11/12 chương 2, 8/12 chương 3) chơi cùng một làng ở (2400, 1200),
+   có seed chương 3 làng nằm cách đền giữa hồ đen chỉ 117 đơn vị; giờ làng tìm được
+   ở cả 36 seed, đền cách làng ít nhất 1001. Đèn lồng chỉ đặt trên đất khô lúc lũ cao
+   và không chắn đường/cầu; thùng nhiên liệu đặt trên đất khô (trước đây vòng tròn
+   quanh làng có thể ngập lúc triều cao), thùng đông lạnh không chắn đường.
+   Check mới: không điểm nào (trừ ghế đá, đồng hồ nước, ghi chú trên bến) nằm trong
+   sân làng; đèn/thùng không nằm trên đường; thùng nhiên liệu khô lúc lũ cao.
+2. `f63d3cc` — Cửa nhà phải khô lúc lũ cao (lưới mẫu 4×4 cũ có thể bỏ sót chỗ trũng
+   giữa các điểm mẫu — từng làm check flake 1 lần ở seed 12); nhà và cây mọc theo
+   seed của layout (`ChapterLayout.seed`, `DeltaWorld.seedRnd`) nên cùng seed luôn
+   ra cùng một làng — check hết flake, chạy 2 lần đều pass.
+3. `343e65a` — `DeltaWorld.landId`/`sameLand`: bản đồ các mảnh đất đi bộ được
+   (nền ≥ 0, sâu hơn thì là sông/kênh; cầu tính là đất vì nền dưới cầu được nâng,
+   bãi bồi lúc nước ròng cũng nối bờ). Ruộng không đè lên cầu, mộ không đứng giữa
+   đường. Check mới: mọi nhà cùng mảnh đất với làng (đi bộ về nhà được, không cần
+   qua sông) — bắt được 1 nhà chương 2 seed 8, sửa ngưỡng đất từ 0,2 xuống 0,0
+   (đầu cầu là bãi bùn thấp, vẫn lội được và leo lên bờ được như luật của người chơi)
+   thì hết.
+4. `4c94d24` — Điểm làm việc cùng bờ với nhà: ruộng chỉ giao ruộng cùng mảnh đất
+   (hết ruộng cùng bờ thì làm việc ở sân làng thay vì qua sông), điểm câu cá tìm
+   quanh nhà thay vì xoay quanh làng (trước đây có thể chọn bờ bên kia sông),
+   nhà xa làng (> 1,6 bán kính) chỉ làm ruộng/câu cá chứ không ra sân làng quét sân,
+   dân được cứu về thì điểm làm việc được kẹp vào đất khô cùng bờ với cửa nhà.
+   Kiểm chứng bằng mô phỏng: 1215 điểm làm việc (mọi nhà × mọi việc có thể giao)
+   trên 36 world, 0 điểm qua sông.
+5. `36ad055` — Dân làng né nước khi đi (`updateVillagers` thêm `canStep`: lội tối
+   đa 0,12 sâu, hoặc bước lên chỗ cạn hơn như luật của người chơi): tới bờ thì
+   trượt men theo bờ về phía mục tiêu (thử các góc ±35°/±70°/±110°), không bước nào
+   đi được thì đứng đợi ở bờ chứ không bơi qua sông — chạy trốn cũng vậy, về đúng
+   cửa nhà mình cùng bờ. Người đi lạc, trẻ lạc và dân quân theo người chơi dùng
+   chung `Game.stepDry` (men bờ; bị sông chặn mà cách xa trên 700 thì bắt kịp ngoài
+   màn hình, như dân quân đã làm).
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem dân làng buổi sáng đi làm
+có men theo bờ/cầu không, lúc chạng vạng có về nhà hết không, và làng mỗi seed có
+nằm chỗ khác nhau thật không.
