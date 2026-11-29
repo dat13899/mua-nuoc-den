@@ -4,7 +4,7 @@
 // Each one has their own look and pace, works in bursts, wanders, stops to chat with a neighbour,
 // turns to look at you and sometimes greets you as you pass.
 
-import { bake, blit, footShadow } from './sprite_kit';
+import { bake, blit, footShadow, sh } from './sprite_kit';
 
 export type Job = 'FARM' | 'FISH' | 'SQUARE';
 type Act = 'WALK' | 'WORK' | 'IDLE' | 'TALK' | 'WAVE' | 'FLEE';
@@ -306,7 +306,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
     // Goc toa do Pix: chan o (20, 34), 1 px = 2 world; toa do goc 40 x1.3 -> x0.65
     const OX = 20;
     const OY = 34;
-    const R = (c: string, rx: number, ry: number, w: number, h: number) => {
+    const R = (c: string | number, rx: number, ry: number, w: number, h: number) => {
       p.rect(OX + Math.round(rx * 0.65), OY + Math.round(ry * 0.65), Math.max(1, Math.round(w * 0.65)), Math.max(1, Math.round(h * 0.65)), c);
     };
     const out = '#14100c';
@@ -317,12 +317,23 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
     R(L.pants, 2 - legA, -12, 4, 10);
     R('#3a2a1a', -4 + legA, -2, 4, 2);
     R('#3a2a1a', 2 - legA, -2, 4, 2);
+    R('#6a4a2a', -3 + legA, -3, 2, 1); // quai dep
+    R('#6a4a2a', 3 - legA, -3, 2, 1);
     // Body (ao ba ba) leaning forward a little when bent over, old, or fleeing
     R(out, -8 + lean, -26 + top, 16, 16 - bend / 2);
     R(L.shirt, -6 + lean, -24 + top, 12, 14 - bend / 2);
     R(L.shirtLit, -6 + lean, -24 + top, 4, 14 - bend / 2);
     R(L.shirtLit, -6 + lean + flutQ * 2, -12 + top, 12, 2); // gau ao bay theo gio
     R('#1a1010', 2 + lean, -22 + top, 2, 8);
+    const shirtD = sh(L.shirt, 0.7);
+    // Co ao tim, cuc tren nep, tui ao co nap nhu ao nguoi choi
+    R(shirtD, -2 + lean, -24 + top, 2, 2);
+    R(shirtD, 4 + lean, -24 + top, 2, 2);
+    R('#e8dfc8', 2 + lean, -20 + top, 2, 1); // cuc
+    R('#e8dfc8', 2 + lean, -16 + top, 2, 1);
+    R(shirtD, -4 + lean, -16 + top, 4, 3); // tui ao
+    R(L.shirtLit, -4 + lean, -16 + top, 4, 1);
+    if (L.old) R(sh(L.shirt, 0.85), -6 + lean, -14 + top, 12, 1); // nep nhan ao cu
     // Head
     const hx = lean + (bend ? 2 : 0);
     const hy = -34 + top;
@@ -338,7 +349,22 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
       R('#1a1008', 2 + hx + (v.look === -1 ? -2 : 0), hy + 5, 2, 2);
       if (v.look === 1) R('#1a1008', -2 + hx, hy + 5, 2, 2);
     }
-    if (L.old) R('#a8a49c', 0 + hx, hy + 8, 4, 2);
+    const skinD = sh(L.skin, 0.72);
+    if (L.old) {
+      R('#a8a49c', 0 + hx, hy + 8, 4, 2); // rau bac
+      R(sh(L.skin, 0.82), -3 + hx, hy + 7, 4, 1); // nep nhan duoi mat
+    } else {
+      // Mieng: cuoi khi vay chao, mim lai luc binh thuong
+      const smiling = v.act === 'WAVE';
+      R(smiling ? '#8a3a24' : '#7a2a20', smiling ? 0 + hx : 1 + hx, hy + 8, smiling ? 4 : 2, 1);
+    }
+    R(skinD, 3 + hx, hy + 6, 2, 2); // mui
+    if (L.woman) {
+      // Khan quang co caro do/trang nhu khan ran
+      R('#b84a3a', -4 + hx, hy + 9, 8, 1);
+      R('#e8d0a0', -2 + hx, hy + 9, 2, 1);
+      R('#e8d0a0', 2 + hx, hy + 9, 2, 1);
+    }
     // Headwear
     if (L.hat === 'NON') {
       R('#a88a52', -12 + hx, hy + 1, 24, 2);
