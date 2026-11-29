@@ -336,6 +336,21 @@ export function drawStarfruit(ctx: Ctx, x: number, y: number, growing: boolean, 
   blit(ctx, b, x, y);
 }
 
+export function drawBitterHerb(ctx: Ctx, x: number, y: number, leaves: number) {
+  const b = bake(`bitterherb|${leaves}`, 28, 24, 14, 23, (p) => {
+    // low clump of bitter herb: serrated dark leaves, pale shoots when fresh leaves are out
+    const dirs: [number, number, number][] = [[-10, -12, 1], [-5, -16, 0], [0, -18, 1], [5, -16, 0], [10, -12, 1], [-7, -7, 0], [7, -7, 0]];
+    for (const [dx, dy, fresh] of dirs) {
+      p.line(14, 22, 14 + dx, 22 + dy, fresh && leaves > 0 ? '#8ac85a' : '#2a5a24', 2);
+      p.px(14 + dx, 22 + dy, fresh && leaves > 0 ? '#c8e88a' : '#1e4a1a');
+      p.px(14 + dx - 1, 22 + dy + 2, fresh && leaves > 0 ? '#7ab84a' : '#2a5a24');
+    }
+    p.ball(14, 21, 3, 2, '#1e4a1a');
+    p.dither(7, 20, 14, 2, '#3a7a30', 2);
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawBananaBush(ctx: Ctx, x: number, y: number, pickedToday: boolean) {
   const b = bake(`bananabush|${pickedToday ? 1 : 0}`, 30, 34, 15, 33, (p) => {
     // banana bush: big drooping leaves; picked leaves show as pale stubs
