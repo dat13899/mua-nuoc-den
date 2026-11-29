@@ -502,6 +502,7 @@
                 <button type="button" id="openLabFromStartBtn" class="secondary-btn">GIA TRUYỀN</button>
                 <button type="button" id="openCodexFromStartBtn" class="secondary-btn">SỔ TAY</button>
                 <button type="button" id="openSettingsFromStartBtn" class="secondary-btn" title="Cài đặt">CÀI ĐẶT</button>
+                <button type="button" id="openHowtoFromStartBtn" class="secondary-btn" title="Hướng dẫn">HƯỚNG DẪN</button>
               </div>
               <button type="button" id="deployBtn" class="primary-btn deploy-cta" autofocus>
                 <span>XUỐNG GHE</span>
@@ -604,6 +605,26 @@
         </div>
         <div class="modal-actions end">
           <button type="button" id="closeSettingsBtn" class="primary-btn" autofocus>LƯU &amp; ĐÓNG</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- HOW TO PLAY DIALOG -->
+    <dialog id="howtoDialog" aria-labelledby="howtoTitle" closedby="any">
+      <div class="modal-card howto-card">
+        <div class="modal-badge">HƯỚNG DẪN</div>
+        <h1 id="howtoTitle" class="modal-title">XUỐNG GHE NHƯ THẾ NÀO</h1>
+        <p class="modal-subtitle">Ban ngày nước ròng: đi dò đồ, gom tre, dầu, sắt vụn, dừa, cứu dân lạc. Chạng vạng về làng dựng rào, bẫy, đèn. Ban đêm giữ làng khỏi Người Chìm. Qua 3 đêm mỗi khúc sông là qua chương.</p>
+        <ul class="controls-list compact">
+          <li><kbd>W A S D</kbd> Di chuyển · <kbd>Chuột</kbd> Ngắm · <kbd>Chuột trái</kbd> Bắn</li>
+          <li><kbd>C</kbd> Dựng rào, bẫy, đèn, bù nhìn · <kbd>1–8</kbd> / <kbd>Cuộn</kbd> Chọn món dựng · <kbd>Chuột trái</kbd> Đặt xuống · <kbd>C</kbd> / <kbd>Chuột phải</kbd> Thôi dựng</li>
+          <li><kbd>E</kbd> Nhặt đồ, tương tác, vuốt chó · <kbd>B</kbd> Ghe hàng rong · <kbd>X</kbd> Uống nước dừa · <kbd>Z</kbd> Phóng lao móc</li>
+          <li><kbd>Space</kbd> Lướt / Đỡ đòn · <kbd>R</kbd> Nạp đạn · <kbd>G</kbd> Lựu đạn · <kbd>F</kbd> Tuyệt chiêu</li>
+          <li><kbd>Y</kbd> Gọi Mực · <kbd>M</kbd> Bản đồ · <kbd>N</kbd> Cắm cọc · <kbd>H</kbd> Bảng phím tắt · <kbd>Esc</kbd> Tạm dừng</li>
+        </ul>
+        <p class="modal-subtitle">Mẹo: Người Chìm sợ ánh đèn — cắm cột đèn quanh làng. Gõ mõ đình gọi dân về. Mực đánh hơi đồ chìm dưới sông, vuốt nó cho thân rồi nó dẫn đường.</p>
+        <div class="modal-actions end">
+          <button type="button" id="closeHowtoBtn" class="primary-btn" autofocus>HIỂU RỒI</button>
         </div>
       </div>
     </dialog>

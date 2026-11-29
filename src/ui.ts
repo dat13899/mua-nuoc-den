@@ -119,6 +119,7 @@ export class UIController {
   private armoryDialog: HTMLDialogElement;
   private pauseDialog: HTMLDialogElement;
   private gameOverDialog: HTMLDialogElement;
+  private howtoDialog: HTMLDialogElement;
 
   lightBtn: HTMLButtonElement;
   bgmBtn: HTMLButtonElement;
@@ -208,6 +209,7 @@ export class UIController {
     this.armoryDialog = this.el('armoryDialog') as HTMLDialogElement;
     this.pauseDialog = this.el('pauseDialog') as HTMLDialogElement;
     this.gameOverDialog = this.el('gameOverDialog') as HTMLDialogElement;
+    this.howtoDialog = this.el('howtoDialog') as HTMLDialogElement;
 
     this.lightBtn = this.el('lightBtn') as HTMLButtonElement;
     this.bgmBtn = this.el('bgmBtn') as HTMLButtonElement;
@@ -843,6 +845,7 @@ export class UIController {
     this.el('openLabFromStartBtn').onclick = () => onOpenLab();
     this.el('openCodexFromStartBtn').onclick = () => onOpenCodex();
     this.el('openSettingsFromStartBtn').onclick = () => onOpenSettings();
+    this.el('openHowtoFromStartBtn').onclick = () => this.openHowtoDialog();
 
     this.el('deployBtn').onclick = async () => {
       const diffEl = document.querySelector('input[name="difficulty"]:checked') as HTMLInputElement | null;
@@ -864,6 +867,15 @@ export class UIController {
     if (!this.startDialog.open) {
       this.startDialog.showModal();
     }
+  }
+
+  openHowtoDialog() {
+    this.el('closeHowtoBtn').onclick = () => this.howtoDialog.close('done');
+    this.howtoDialog.onclose = () => {
+      this.howtoDialog.returnValue = '';
+      if (!this.isAnyModalOpen()) this.focusCanvas();
+    };
+    if (!this.howtoDialog.open) this.howtoDialog.showModal();
   }
 
   openLabDialog(meta: MetaManager, onUpdate?: () => void) {

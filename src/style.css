@@ -2364,3 +2364,17 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
   color: var(--bone-dim);
 }
 .lobby-progress strong { color: #ffd27a; font-size: 0.85rem; letter-spacing: 0.04em; margin-left: 4px; }
+
+/* ---- Menu khoi dau tren man hep + hop huong dan (buoc 4) ---- */
+@media (max-width: 560px) {
+  .lobby-title { font-size: clamp(2.2rem, 11vw, 3rem); }
+  .lobby-progress { gap: 4px 16px; font-size: 0.66rem; }
+  .lobby-progress strong { font-size: 0.78rem; }
+  .lobby-footer { flex-direction: column; align-items: stretch; }
+  .lobby-footer .btn-group { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .lobby-footer .btn-group .secondary-btn { width: 100%; }
+  .deploy-cta { width: 100%; justify-content: center; }
+  .mode-switch button { padding: 7px 9px; }
+  .mode-switch button b { font-size: 0.82rem; }
+  .howto-card .controls-list li { font-size: 0.82rem; }
+}
