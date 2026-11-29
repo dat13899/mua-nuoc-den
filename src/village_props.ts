@@ -378,6 +378,25 @@ export function drawHerbGarden(ctx: Ctx, x: number, y: number, ready: boolean, g
 }
 
 // ------------------------------------------------------------------ lotus pond (ao sen)
+export function drawMamJar(ctx: Ctx, x: number, y: number, fermenting: boolean, ready: boolean) {
+  footShadow(ctx, x, y, 30);
+  const b = bake(`mam|${fermenting ? 1 : 0}|${ready ? 1 : 0}`, 20, 24, 10, 23, (p) => {
+    // clay jar: round belly, narrow neck, cloth lid tied with twine
+    p.ball(10, 16, 8, 7, '#8a5a34');
+    p.ball(10, 17, 6, 5, '#a06a3e');
+    p.box(7, 5, 6, 4, '#7a4a28');
+    p.box(5, 3, 10, 3, '#e8dcc0');
+    p.line(5, 6, 15, 6, '#c8a050', 1);
+    p.dither(4, 12, 12, 6, '#6a3a20', 2);
+    if (fermenting) {
+      p.fx(8, 10, 1, 1, '#ffd27a');
+      p.fx(12, 13, 1, 1, '#ffd27a');
+    }
+    if (ready) p.fx(9, 2, 2, 2, '#ffe080');
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawLotusPond(ctx: Ctx, x: number, y: number, ready: boolean, growing: boolean, time: number, carp = 0) {
   footShadow(ctx, x, y, 76);
   const sway = Math.floor(time * 1.2) % 2;
