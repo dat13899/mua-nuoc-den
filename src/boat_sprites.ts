@@ -123,6 +123,10 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
     p.rect(15, 27, 2, 5, '#8a4a6a');
     p.rect(15, 25, 2, 2, '#d8a878');
     p.rect(13, 24, 6, 1, '#e2cf96');
+    p.rect(14, 23, 4, 1, '#c9b27a'); // chop non
+    p.fx(16, 25, 1, 1, '#1a1008'); // mat
+    p.px(16, 26, '#7a2a20'); // mieng
+    p.rect(17, 27, 2, 3, '#8a4a6a'); // tay chong ghe
   });
   blit(ctx, b, x, y);
 }
@@ -151,6 +155,11 @@ export function drawRowBoatSprite(ctx: Ctx, x: number, y: number, face: number, 
     p.rect(8, 6, 3, 6, vendor ? '#8a4a6a' : '#3a5a8a');
     p.rect(8, 3, 3, 3, '#d8a878');
     p.rect(5, 2, 7, 1, '#a88a52');
+    p.rect(7, 1, 5, 1, '#c9b27a'); // chop non la
+    p.rect(8, 0, 3, 1, '#e8d6a0');
+    p.fx(10, 4, 1, 1, '#1a1008'); // mat
+    p.px(9, 5, '#7a2a20'); // mieng
+    p.rect(9, 7, 3, 2, vendor ? '#8a4a6a' : '#3a5a8a'); // tay cam mai cheo
     p.rect(8, 12, 3, 4, '#2a2420');
     p.line(6 + sweep, 8, 2 + sweep, 16, '#8a6a34');
     p.rect(1 + sweep, 15, 3, 3, '#6a4a24');
@@ -169,12 +178,22 @@ export function drawRaceBoatSprite(ctx: Ctx, x: number, y: number, ours: boolean
     // carved dragon head at the prow
     p.rect(58, 10, 6, 4, '#e8c050');
     p.px(62, 11, '#1a120a');
+    p.rect(58, 7, 2, 3, '#c8281e'); // sung rong
+    p.px(59, 11, '#c89a20'); // vay
+    p.px(61, 12, '#c89a20');
+    p.px(60, 13, '#f0ead8'); // rang
+    p.px(63, 12, '#7a2a1a'); // lo mui
+    p.px(63, 14, '#e8c050'); // ria mep
     // four rowers dipping their oars in turn
     for (let k = 0; k < 4; k++) {
       const rx = 12 + k * 12;
       p.rect(rx, 8, 5, 9, '#14100c');
       p.rect(rx + 1, 9, 3, 5, ours ? '#e8d8a0' : '#c8d8e8');
       p.rect(rx + 1, 6, 3, 3, '#d8a878');
+      p.rect(rx, 5, 5, 1, '#c9b27a'); // non la
+      p.rect(rx + 1, 4, 3, 1, '#e8d6a0');
+      p.fx(rx + 3, 7, 1, 1, '#1a1008'); // mat
+      p.rect(rx + 2, 10, 3, 2, ours ? '#e8d8a0' : '#c8d8e8'); // tay cam cheo
       p.line(rx + 2 + (sweep ? 2 : 0), 12, rx - 2 + (sweep ? 2 : 0), 20, '#8a6a34');
     }
     // crew flag at the stern
@@ -227,6 +246,8 @@ export function drawSongBoatSprite(ctx: Ctx, x: number, y: number, sway: number,
     p.rect(33, 24, 5, 6, '#2a3a5a');
     p.rect(34, 20, 3, 4, '#d8a878');
     p.rect(32, 19, 6, 1, '#e2cf96');
+    p.fx(35, 21, 1, 1, '#1a1008'); // mat
+    p.px(35, 22, '#7a2a20'); // mieng
     p.line(36, 24, 44, 14, '#6a4a24');
     p.rect(42, 12, 4, 4, '#8a5a2a');
     p.rect(43, 13, 2, 2, '#e8c050');
@@ -234,6 +255,8 @@ export function drawSongBoatSprite(ctx: Ctx, x: number, y: number, sway: number,
     p.rect(13, 24, 5, 6, '#8a3a4a');
     p.rect(14, 20, 3, 4, '#e8b890');
     p.rect(12, 19, 7, 1, '#3a1a1a');
+    p.fx(15, 21, 1, 1, '#1a1008'); // mat
+    p.px(15, 22, '#7a2a20'); // mieng mo hat
     p.rect(17, 21, 2, 2, '#e8b890');
     // a red paper lantern on a pole at the stern, glowing
     p.rect(8 + sway, 8, 1, 14, '#3a2410');
