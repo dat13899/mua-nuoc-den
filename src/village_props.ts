@@ -403,6 +403,28 @@ export function drawHatWeave(ctx: Ctx, x: number, y: number) {
   blit(ctx, b, x, y);
 }
 
+// ------------------------------------------------------------------ fireside gathering (ba con quay quan ben bep lua dem)
+export function drawFiresideFolk(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 60);
+  const frame = Math.round(Math.sin(time * 1.2)) + 1;
+  const b = bake('fireside|' + frame, 34, 16, 17, 15, (p) => {
+    // two villagers sitting cross-legged by the fire, heads bobbing as they listen
+    const bob = frame - 1;
+    p.ball(8, 4 + bob, 2.4, 2.4, '#c98e5c');
+    p.rect(6, 1 + bob, 4, 2, '#1a1a1e');
+    p.box(5, 6, 6, 7, '#3a6a5a');
+    p.rect(4, 12, 8, 2, '#2a2620');
+    p.ball(26, 4 - bob, 2.4, 2.4, '#d29a68');
+    p.rect(24, 1 - bob, 4, 2, '#3a2a1a');
+    p.box(23, 6, 6, 7, '#8e322b');
+    p.rect(22, 12, 8, 2, '#26221e');
+    // a clay pot between them, warming by the fire
+    p.ball(17, 12, 3, 2.4, '#5a3a1e');
+    p.rect(15, 9, 4, 1, '#8a5a32');
+  });
+  blit(ctx, b, x, y);
+}
+
 // ------------------------------------------------------------------ paper kite (dieu giay tre con tha)
 
 export function drawPaperKite(ctx: Ctx, x: number, y: number, time: number, wind: number) {

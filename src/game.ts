@@ -347,6 +347,8 @@ export class Game {
   private fireflySpots: { x: number; y: number }[] = [];
   private fireflies = 0;
   private fireflyJars = 0;
+  /** Vong 9 — bep lua dem quay quan: dem ngoi ben bep lua, so giam dan; E nghe chuyen ma 1 lan/dem, biet diem dem mai */
+  private firesideDay = -1;
   /** Mộ gió: a wooden marker for each villager the drowned took; incense there calms the coming night */
   private graves: { x: number; y: number; day: number }[] = [];
   /** Chuồng heo: feed the pig scraps once a day; after three feeds it sells at the market */
@@ -996,6 +998,8 @@ export class Game {
       // the chapter's own boss keeps the last night; the others are folk-tale monsters
       this.spawner.nightBossVariant = !this.endless && this.nightNumber >= 3 ? delta.layout.finalBoss : 'TYRANT';
       this.spawner.startNextWave();
+      // Vong 9 — bep lua dem quay quan: dem xuong, ba con quay quan ben bep lua, ghe ngoi cho am long
+      if (this.people.some((v) => v.state !== 'TAKEN')) this.ui.showEventBanner('🔥 Đêm xuống, bà con quây quần bên bếp lửa kể chuyện ma. Ghé ngồi một lúc cho ấm lòng, nghe đâu biết điềm đêm mai.', 6000);
       // Vong 6 — den Me Nuoc Den: dem nuoc lang thi chung keo len it hon 35%
       if (this.calmNight === this.nightNumber) {
         const cut = Math.round(this.spawner.zombiesRemainingToSpawn * 0.35);
@@ -2920,6 +2924,7 @@ export class Game {
     this.fireflySpots = [];
     this.fireflies = 0;
     this.fireflyJars = 0;
+    this.firesideDay = -1;
     this.charmKillCount = 0;
     this.fishing = null;
     this.drifts = [];
@@ -5179,6 +5184,28 @@ ${this.runSummary()}`,
       return true;
     }
     // Dân kể chuyện bên bếp lửa: chiều tối (0.45–0.52) ngồi nghe một lúc thì bớt sợ và biết trước điềm đêm
+    if (this.atHearth() && this.dayCycle.isNight && this.firesideDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
+      this.firesideDay = this.nightNumber;
+      this.fear = Math.max(0, this.fear - 20);
+      this.sound.playPickup();
+      // Nghe chuyen ma xong biet diem dem mai: gieo som diem cua dem sau, de sang mai crossed(0.4) khong gieo de len
+      if (!this.foreEvent) {
+        const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM'];
+        if (this.lighting.weatherEnabled) pool.push('GIONG');
+        const pick = pool.filter((e) => e !== this.lastNightEvent);
+        this.foreEvent = pick[Math.floor(Math.random() * pick.length)];
+      }
+      const stories = [
+        'Bà Tư kể: hồi đó có con ma da dưới bến, cứ đêm rằm là nó ngồi chải tóc trên cầu, ai đi ngang mà chào nó là nó cười theo về tới nhà.',
+        'Ông Sáu kể: cây đa đầu làng có ông thần giữ, đêm nào nghe tiếng ru con dưới gốc đa thì đừng có lại gần, cứ đi thẳng về nhà mà ngủ.',
+        'Cô Hai kể: có con ma trơi lạc đường, nó cứ đi theo ánh đèn dầu, nhà nào quên tắt đèn là sáng ra thấy dấu chân ướt trước cửa.',
+      ];
+      const omenLabel: Record<string, string> = { NONE: 'trời yên, sông lặng', SUONG: 'SƯƠNG MÙ — sương trắng xóa bờ sông', TRANG_MAU: 'TRĂNG MÁU — chúng kéo lên đông gấp bội', TRIEU_CUONG: 'TRIỀU CƯỜNG — nước tràn vô tới sân', GIONG: 'GIÔNG SÉT — sấm sét đầy trời', KHONG_TRANG: 'KHÔNG TRĂNG — tối đen như mực', TRANG_RAM: 'TRĂNG RẰM — sáng vằng vặc, núp bụi cũng không qua mắt tụi nó' };
+      const story = stories[Math.floor(Math.random() * stories.length)];
+      this.ui.showNoteCard('Chuyện ma bên bếp lửa', story + '\n\nĐêm mai: ' + (omenLabel[this.foreEvent ?? 'NONE'] ?? 'trời yên, sông lặng') + '.', true, 1, 1, 'Nghe kể');
+      this.particles.spawnFloatingText('Ngồi quây quần bên bếp lửa nghe chuyện ma: bớt 20 sợ, biết điềm đêm mai', this.player.x, this.player.y - 70, '#ffb04a', 12);
+      return true;
+    }
     if (this.atHearth() && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.45 && this.dayCycle.time01 < 0.52 && this.storyDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
       this.storyDay = this.nightNumber;
       this.fear = Math.max(0, this.fear - 25);
@@ -10706,6 +10733,7 @@ ${this.runSummary()}`,
       rate = inDinh ? -12 : 6;
       if (!inDinh && this.fear > 60 && Math.random() < dt * 0.2) this.particles.spawnFloatingText('Gió quật ngã cây, mưa xối xả — mau vô đình!', p.x, p.y - 70, '#c8d8e8', 11);
     }
+    else if (this.atHearth() && night) rate = -12;
     else if (lit) rate = -5;
     else {
       rate = 1.5;
@@ -12461,6 +12489,9 @@ ${this.runSummary()}`,
         const w = this.nearWreck()!;
         const sc = this.camera.worldToScreen(w.x, w.y - 50);
         this.promptScreen = { label: 'LỤC XÁC GHE', x: sc.x, y: sc.y };
+      } else if (this.atHearth() && this.dayCycle.isNight && this.firesideDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
+        const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'NGỒI QUÂY QUẦN BÊN BẾP LỬA (nghe chuyện ma, biết điềm đêm mai)', x: sc.x, y: sc.y };
       } else if (this.atHearth() && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.45 && this.dayCycle.time01 < 0.52 && this.storyDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'NGHE KỂ CHUYỆN BÊN BẾP LỬA', x: sc.x, y: sc.y };
@@ -13424,6 +13455,11 @@ ${this.runSummary()}`,
           if (q.gold) ctx.fillRect(Math.round(q.x / 2) * 2 - 6, Math.round(q.y / 2) * 2 - 6, 2, 2);
         }
       }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.dayCycle.isNight && this.people.some((v) => v.state !== 'TAKEN') && this.parallax.campfires[0] && this.camera.isVisible(this.parallax.campfires[0].x, this.parallax.campfires[0].y, 120)) {
+      this.camera.applyTransform(ctx);
+      VP.drawFiresideFolk(ctx, this.parallax.campfires[0].x, this.parallax.campfires[0].y + 26, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.liftNets.length) {
