@@ -40,7 +40,7 @@ import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
 import { nextChapter, RiverMapId } from './delta_chapters';
-import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape } from './delta_render';
+import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape, drawVillager } from './delta_render';
 import { Atmosphere } from './atmosphere';
 import { Weather } from './weather';
 import { UltFx } from './ult_fx';
@@ -496,6 +496,9 @@ export class Game {
   /** Trẻ con: kids playing tag in the square by day; some nights one has wandered off */
   private kids: { x: number; y: number; vx: number; vy: number; seed: number }[] = [];
   private lostKid: { x: number; y: number; state: 'LOST' | 'FOLLOW'; name: string } | null = null;
+  /** Người đi lạc trong sương: sáng sương mù có người lạ lạc ngoài đồng, dắt về làng trước trưa thì được thưởng */
+  private wanderer: { x: number; y: number; state: 'LOST' | 'FOLLOW'; name: string } | null = null;
+  private wandererDay = -1;
   private councilPending = 0;
   private dikeNight = -1;
   /** Rắn hổ mây: the giant snake of full-moon nights */
@@ -1081,6 +1084,24 @@ export class Game {
       this.weather.gust = this.nightNumber >= 1 && Math.random() < 0.25 ? 0.5 : 0;
       if (this.weather.gust) this.particles.spawnFloatingText('Gió chướng thổi lồng lộng: trưa mát, mà lửa bén là cháy lan dữ lắm', this.player.x, this.player.y - 70, '#d0e8f0', 12);
     }
+    if (crossed(0.05) && this.wandererDay !== this.nightNumber && this.terrain.delta) {
+      this.wandererDay = this.nightNumber;
+      const foggy = this.nightEvent === 'SUONG' || Math.random() < 0.25;
+      if (foggy) {
+        const d = this.terrain.delta;
+        for (let k = 0; k < 200; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const rr = 600 + Math.random() * 600;
+          const x = d.village.x + Math.cos(a) * rr;
+          const y = d.village.y + Math.sin(a) * rr * 0.8;
+          if (d.depthAt(x, y) > 0 || x < 300 || y < 400 || x > d.worldW - 300 || y > d.worldH - 300) continue;
+          const name = ['ông Ba', 'bà Tư', 'anh Hai', 'cô Út'][Math.floor(Math.random() * 4)];
+          this.wanderer = { x, y, state: 'LOST', name };
+          this.ui.showEventBanner(`🌫 Sáng sương mù dày đặc, ${name} đi chợ lạc đường ngoài đồng! Dắt về làng trước trưa thì được thưởng.`, 6000);
+          break;
+        }
+      }
+    }
     if ((crossed(0.05) || crossed(0.45)) && Math.random() < 0.35) {
       // Đàn cò bay về tổ lúc sáng sớm / chạng vạng — trước đây cò chỉ bay trước bão nên ít ai thấy
       const n = 4 + Math.floor(Math.random() * 3);
@@ -1348,6 +1369,7 @@ export class Game {
       this.maTroi = [];
       this.guideTroi = null;
       if (this.lostKid) this.lostKid = null;
+      if (this.wanderer) this.wanderer = null;
       if (this.hoMay && !this.hoMay.dead) this.hoMay = null;
       this.stranger = null;
       this.village.regrow();
@@ -2385,6 +2407,8 @@ export class Game {
     this.crafts.clear();
     this.kids = [];
     this.lostKid = null;
+    this.wanderer = null;
+    this.wandererDay = -1;
     this.hoMay = null;
     this.wrecks = [];
     this.critters = [];
@@ -6653,9 +6677,47 @@ ${this.runSummary()}`,
     }
   }
 
+  private updateWanderer(dt: number) {
+    const w = this.wanderer;
+    if (!w) return;
+    const d = this.terrain.delta;
+    if (!d) return;
+    const v = d.village;
+    const p = this.player;
+    const noon = this.dayCycle.time01 >= 0.27;
+    if (w.state === 'LOST') {
+      if (Math.hypot(w.x - p.x, w.y - p.y) < 40) {
+        w.state = 'FOLLOW';
+        this.particles.spawnFloatingText(`${w.name} mừng quá: "Sương dày quá tui lạc đường! Dắt tui về làng giùm!"`, w.x, w.y - 50, '#9fe8a8', 12);
+      }
+    } else {
+      const tx = p.x - 24;
+      const ty = p.y - 24;
+      const dx = tx - w.x;
+      const dy = ty - w.y;
+      const dd = Math.hypot(dx, dy) || 1;
+      if (dd > 30) {
+        w.x += (dx / dd) * 230 * dt;
+        w.y += (dy / dd) * 230 * dt;
+      }
+      if (Math.hypot(w.x - v.x, w.y - v.y) < v.r * 0.35) {
+        this.wanderer = null;
+        p.cash += 40;
+        this.deeds += 2;
+        this.particles.spawnFloatingText(`${w.name} về tới làng rồi, cảm ơn rối rít: +$40, +2 công đức`, w.x, w.y - 50, '#f0d8a0', 12);
+        return;
+      }
+    }
+    if (noon) {
+      this.wanderer = null;
+      this.particles.spawnFloatingText('Trưa rồi, người đi lạc tự mò đường về, không kịp thưởng', p.x, p.y - 70, '#c8b890', 11);
+    }
+  }
+
   private updateKids(dt: number) {
     const d = this.terrain.delta;
     if (!d) return;
+    this.updateWanderer(dt);
     const v = d.village;
     // tag in the square by day: chase the one ahead, scatter, giggle
     if (!this.dayCycle.isNight) {
@@ -11776,6 +11838,7 @@ ${this.runSummary()}`,
     for (const b of this.banyans) if (this.camera.isVisible(b.x, b.y, 260)) this.depthQueue.push(b.y, 32, b);
     if (!this.dayCycle.isNight) for (const k of this.kids) if (this.camera.isVisible(k.x, k.y, 30)) this.depthQueue.push(k.y, 34, k);
     if (this.lostKid && this.camera.isVisible(this.lostKid.x, this.lostKid.y, 30)) this.depthQueue.push(this.lostKid.y, 35, this.lostKid);
+    if (this.wanderer && this.camera.isVisible(this.wanderer.x, this.wanderer.y, 30)) this.depthQueue.push(this.wanderer.y, 46, this.wanderer);
     for (const c of this.crocs) if (this.camera.isVisible(c.x, c.y, 90)) this.depthQueue.push(c.y, 37, c);
     if (this.dinh && this.camera.isVisible(this.dinh.x, this.dinh.y - 60, 220)) this.depthQueue.push(this.dinh.y, 39, this.dinh);
     if (this.well && this.camera.isVisible(this.well.x, this.well.y, 60)) this.depthQueue.push(this.well.y, 41, this.well);
@@ -11903,6 +11966,17 @@ ${this.runSummary()}`,
         case 35: {
           const k = item.ref as { x: number; y: number };
           this.drawKid(ctx, k.x, k.y, this.runClock, true);
+          break;
+        }
+        case 46: {
+          const w = item.ref as { x: number; y: number; state: string };
+          drawVillager(ctx, w.x, w.y, 'FISHER', this.runClock, false);
+          if (w.state === 'LOST') {
+            ctx.fillStyle = '#f0d8a0';
+            ctx.font = 'bold 16px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('?', w.x, w.y - 66);
+          }
           break;
         }
         case 33:
