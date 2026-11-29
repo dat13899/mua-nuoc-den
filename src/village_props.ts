@@ -497,6 +497,30 @@ export function drawCheVendor(ctx: Ctx, x: number, y: number, time: number) {
   smoke(ctx, x + 12, y - 18, time + 1, 2, 0.4, 0.5);
 }
 
+// ------------------------------------------------------------------ buffalo leaf roof (mai la che nang cho trau)
+export function drawBuffaloRoof(ctx: Ctx, x: number, y: number) {
+  footShadow(ctx, x, y, 110);
+  const b = bake('buffaloroof', 62, 52, 31, 50, (p) => {
+    // four bamboo poles holding a thatched leaf roof
+    p.bamboo(4, 18, 4, 30, '#8a7a3a');
+    p.bamboo(57, 18, 4, 30, '#8a7a3a');
+    p.bamboo(10, 14, 4, 34, '#8a7a3a');
+    p.bamboo(51, 14, 4, 34, '#8a7a3a');
+    // leaf thatch: layered palm leaves sloping down both sides
+    p.ball(31, 12, 30, 7, '#4a7a2a');
+    p.ball(31, 9, 26, 6, '#5a8a32');
+    p.ball(31, 6, 20, 5, '#6a9a3a');
+    for (let k = 0; k < 14; k++) {
+      const lx = 6 + ((k * 9) % 50);
+      p.line(lx, 12, lx - 2, 17, k % 2 ? '#3a6a22' : '#7aaa42');
+    }
+    // a ridge of dried leaves along the top
+    p.rect(14, 2, 34, 2, '#c8a444');
+    p.rect(18, 4, 26, 1, '#a88834');
+  });
+  blit(ctx, b, x, y);
+}
+
 // ------------------------------------------------------------------ hat-weaving mat (chieu dan non la)
 export function drawHatWeave(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 70);

@@ -533,6 +533,8 @@ export class Game {
   private hasCalf = false;
   private calfAge = 0;
   private buffaloDays = 0;
+  /** Vong 12 — lop mai la che nang cho trau: trua nang E gan trau ton 2 tre lop mai la, trau khoe cay them duoc 1 o ruong moi ngay */
+  private buffaloRoof: { x: number; y: number } | null = null;
   /** Cá sấu in the shallows and on the mud */
   private crocs: Croc[] = [];
   private crocTeethGiven = false;
@@ -1891,6 +1893,18 @@ export class Game {
     }
     if (this.hasBuffalo && (this.buffalo.riding || Math.hypot(this.buffalo.x - this.player.x, this.buffalo.y - this.player.y) < 70)) {
       const b = this.buffalo;
+      // Vong 12 — lop mai la che nang cho trau: trua nang (0.2–0.35) E gan trau ton 2 tre lop mai la cho cho trau nam
+      if (!b.riding && !this.buffaloJob && !this.dayCycle.isNight && !this.buffaloRoof && this.dayCycle.time01 >= 0.2 && this.dayCycle.time01 <= 0.35) {
+        if (this.village.res.TRE < 2) {
+          this.particles.spawnFloatingText('Lợp mái lá cho trâu cần 2 tre', this.player.x, this.player.y - 60, '#f87171', 11);
+        } else {
+          this.village.res.TRE -= 2;
+          this.buffaloRoof = { x: b.x, y: b.y };
+          this.sound.playMinePlace();
+          this.particles.spawnFloatingText('Lợp xong mái lá che nắng cho trâu! Trưa nắng trâu có chỗ nằm mát, khỏe hơn — cày thêm được 1 ô ruộng mỗi ngày', b.x, b.y - 90, '#e8d07a', 12);
+        }
+        return true;
+      }
       // Thuê trâu cày ô ruộng mình đang đứng (ban ngày, trâu chưa có việc): $15 + 2 lon gạo một ô
       if (!b.riding && !this.buffaloJob && !this.dayCycle.isNight) {
         const pd = paddyAt(this.paddies, this.player.x, this.player.y);
@@ -3144,6 +3158,7 @@ export class Game {
     this.buffaloJob = null;
     this.buffaloPlowedDay = -1;
     this.buffaloPlowedCount = 0;
+    this.buffaloRoof = null;
     this.calf = new Buffalo();
     this.hasCalf = false;
     this.calfAge = 0;
@@ -9039,12 +9054,13 @@ ${this.runSummary()}`,
 
   /** Vong 6 — han muc cay ruong moi ngay: 2 o, them 1 o khi nghe da lon */
   private plowCap(): number {
-    return this.hasCalf && this.calfAge >= 2 ? 3 : 2;
+    return (this.hasCalf && this.calfAge >= 2 ? 3 : 2) + (this.buffaloRoof ? 1 : 0);
   }
 
   /** Aiming at a palm's crown when you fire knocks a coconut loose: a weapon from the trees, or a drink */
   private buffaloPrompt(): string {
     if (this.buffaloJob) return 'CƯỠI TRÂU';
+    if (!this.buffaloRoof && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.2 && this.dayCycle.time01 <= 0.35) return 'LỢP MÁI LÁ CHE NẮNG CHO TRÂU (2 tre, trâu khỏe cày thêm 1 ô/ngày)';
     if (this.dayCycle.isNight) return 'CƯỠI TRÂU';
     const pd = paddyAt(this.paddies, this.player.x, this.player.y);
     if (pd && !pd.burnt && !pd.harvested && !pd.plowed) {
@@ -9093,6 +9109,12 @@ ${this.runSummary()}`,
       }
     }
     b.update(dt, this.dayCycle.isNight, (x, y) => d.depthAt(x, y) <= 0.02 && !d.inHouse(x, y, 40));
+    // Vong 12 — lop mai la che nang cho trau: trua nang trau ve nam duoi mai la
+    if (this.buffaloRoof && !this.buffaloJob && !b.riding && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.2 && this.dayCycle.time01 <= 0.35) {
+      b.tx = this.buffaloRoof.x;
+      b.ty = this.buffaloRoof.y;
+      b.waitT = 5;
+    }
     // Vong 6 — nghe con leu deo theo trau me
     if (this.hasCalf) {
       const c = this.calf;
@@ -14035,6 +14057,11 @@ ${this.runSummary()}`,
     if (this.lotusPond && this.camera.isVisible(this.lotusPond.x, this.lotusPond.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawLotusPond(ctx, this.lotusPond.x, this.lotusPond.y, this.lotusPond.plantedDay >= 0 && this.nightNumber > this.lotusPond.plantedDay + 1, this.lotusPond.plantedDay >= 0, this.runClock);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.buffaloRoof && this.camera.isVisible(this.buffaloRoof.x, this.buffaloRoof.y, 90)) {
+      this.camera.applyTransform(ctx);
+      VP.drawBuffaloRoof(ctx, this.buffaloRoof.x, this.buffaloRoof.y);
       this.camera.restoreTransform(ctx);
     }
     if (this.leakyHouses.size) {
