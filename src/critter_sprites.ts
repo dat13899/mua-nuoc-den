@@ -415,3 +415,135 @@ export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: st
   });
   blit(ctx, b, x, y, face < 0);
 }
+
+// ------------------------------------------------------------------ water buffalo
+
+/** Big grey buffalo with swept-back horns; a child with a flute on its back by day */
+export function drawBuffaloSprite(ctx: Ctx, x: number, y: number, face: number, step: number, headQ: number, twQ: number, kid: boolean, peck: boolean) {
+  const leg = step === 1 ? 2 : step === 3 ? -2 : 0;
+  const head = headQ * 2;
+  const tw = twQ * 2;
+  const b = bake(`buf|${step}|${headQ}|${twQ}|${kid ? 1 : 0}|${peck ? 1 : 0}`, 56, 52, 28, 50, (p) => {
+    const X = (rx: number) => Math.round(28 + rx / 2);
+    const Y = (ry: number) => Math.round(50 + ry / 2);
+    const Wd = (w: number) => Math.max(1, Math.round(w / 2));
+    const Hd = (h: number) => Math.max(1, Math.round(h / 2));
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(X(rx), Y(ry), Wd(w), Hd(h), c);
+    const O = '#14100e';
+    const B = '#4a4a50';
+    const L = '#6a6a72';
+    const D = '#34343a';
+    // legs
+    for (const [lx, d] of [[-30, leg], [-18, -leg], [16, leg], [28, -leg]] as const) {
+      r(O, lx - 1, -24, 10, 24 + d);
+      r(D, lx, -22, 8, 20 + d);
+      r('#1a1a1a', lx, -2 + d, 8, 2);
+    }
+    // barrel body with a mud-caked belly and a hint of ribs
+    r(O, -40, -56, 80, 36);
+    r(B, -38, -54, 76, 32);
+    r(L, -36, -54, 60, 8);
+    r('#5a4a3a', -36, -28, 72, 6);
+    for (let k = 0; k < 4; k++) r(D, -12 + k * 8, -46, 2, 12);
+    // tail with a tuft
+    r(D, -44, -52, 4, 20 + tw);
+    r('#1a1a1a', -46, -34 + tw, 6, 6);
+    // head lowered when grazing or goring, big swept horns, ears, a nose ring rope
+    const hy = -60 + head;
+    r(O, 32, hy, 22, 24);
+    r(B, 34, hy + 2, 18, 20);
+    r(L, 34, hy + 2, 18, 4);
+    r('#8a8a90', 46, hy + 16, 8, 6);
+    r('#1a1a1a', 50, hy + 18, 2, 2);
+    r('#1a1008', 42, hy + 8, 2, 2);
+    r(D, 28, hy + 6, 6, 4);
+    const horn = '#d8ccb0';
+    const hornD = '#a89878';
+    r(horn, 26, hy - 2, 30, 4);
+    r(horn, 20, hy - 6, 8, 4);
+    r(horn, 16, hy - 12, 6, 6);
+    r(hornD, 26, hy, 30, 2);
+    r(hornD, 14, hy - 14, 4, 4);
+    r('#c8a050', 52, hy + 20, 2, 8);
+    if (kid) {
+      // a white egret perched on the rump, now and then pecking at a fly
+      const pk = peck ? 2 : 0;
+      r('#e8e8e0', -32, -66, 10, 8);
+      r('#ffffff', -30, -66, 6, 4);
+      r('#e8e8e0', -24, -74 + pk, 4, 8);
+      r('#ffffff', -24, -78 + pk, 6, 4);
+      r('#e8c030', -18, -76 + pk, 6, 2);
+      r('#2a2a2a', -30, -58, 2, 4);
+      r('#2a2a2a', -26, -58, 2, 4);
+      // a child sitting astride, playing a sáo trúc
+      r(O, -6, -74, 14, 20);
+      r('#e8e0d0', -4, -72, 10, 16);
+      r('#2a2420', -8, -58, 6, 6);
+      r('#2a2420', 8, -58, 6, 6);
+      r(O, -4, -86, 12, 12);
+      r('#d8a878', -2, -84, 8, 10);
+      r('#1a1210', -2, -86, 8, 4);
+      r('#8a6a34', 6, -78, 14, 2);
+    }
+  });
+  blit(ctx, b, x, y, face < 0);
+}
+
+// ------------------------------------------------------------------ companion dog (body only; head stays live)
+
+export type DogPose = 'lie' | 'sit' | 'stand';
+
+/** The dog's body for one pose; the head (tilt, blink, tongue, hearts, fetch) is drawn live */
+// NOTE: the dog is drawn at 1:1 pixel scale (its render uses raw px coords, not world units)
+export function drawDogBody(ctx: Ctx, x: number, y: number, face: number, pose: DogPose, opt: { breathe?: number; dazed?: boolean; wag?: number; legA?: number; shakeX?: number; bob?: number }) {
+  const wag = opt.wag ?? 0;
+  if (pose === 'lie') {
+    const breathe = opt.breathe ?? 0;
+    const b = bake(`dog|lie|${breathe}|${opt.dazed ? 1 : 0}`, 40, 14, 20, 12, (p) => {
+      const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(20 + rx, 12 + ry, w, h, c);
+      r('#3a2410', -14, -10 + breathe, 28, 10 - breathe);
+      r('#c8913c', -12, -8 + breathe, 24, 6 - breathe);
+      r('#e8c07a', -10, -4, 12, 2);
+      r('#3a2410', 8, -12, 12, 10);
+      r('#c8913c', 10, -12, 8, 8);
+      r('#e8c07a', 16, -8, 4, 4);
+      r('#1a1008', 18, -8, 2, 2);
+      r('#8a5a24', 8, -12, 4, 4);
+      r('#c8913c', -18, -6, 6, 4);
+    });
+    blit(ctx, b, x, y, face < 0);
+    return;
+  }
+  if (pose === 'sit') {
+    const b = bake(`dog|sit|${wag}`, 26, 22, 13, 21, (p) => {
+      const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(13 + rx, 21 + ry, w, h, c);
+      r('#3a2410', -10, -8, 14, 8);
+      r('#c8913c', -8, -8, 10, 6);
+      r('#8a5a24', 4, -10, 4, 10);
+      r('#8a5a24', 8, -10, 4, 10);
+      r('#3a2410', -8, -20, 18, 14);
+      r('#c8913c', -6, -20, 14, 12);
+      r('#e8c07a', 2, -18, 6, 8);
+      r('#c8913c', -14, -4 + wag * 2, 6, 2); // tail sweeping the dust
+    });
+    blit(ctx, b, x, y, face < 0);
+    return;
+  }
+  const legA = opt.legA ?? 0;
+  const shakeX = opt.shakeX ?? 0;
+  const bob = opt.bob ?? 0;
+  const b = bake(`dog|stand|${legA}|${shakeX}|${bob}|${wag}`, 32, 24, 16, 23, (p) => {
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(16 + rx, 23 + ry, w, h, c);
+    r('#3a2410', -10 + legA, -6, 4, 6);
+    r('#3a2410', 6 - legA, -6, 4, 6);
+    r('#8a5a24', -8 - legA, -6, 4, 6);
+    r('#8a5a24', 8 + legA, -6, 4, 6);
+    r('#3a2410', -12 + shakeX, -16 + bob, 24, 12);
+    r('#c8913c', -10 + shakeX, -16 + bob, 20, 10);
+    r('#e8c07a', -8 + shakeX, -10 + bob, 16, 2);
+    r('#e8c07a', -10 + shakeX, -16 + bob, 14, 2);
+    r('#c8913c', -16, -20 + bob + wag * 2, 4, 6);
+    r('#e8c07a', -18, -22 + bob + wag * 2, 4, 4);
+  });
+  blit(ctx, b, x, y, face < 0);
+}

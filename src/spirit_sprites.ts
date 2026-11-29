@@ -154,3 +154,28 @@ export function drawMaLaiSprite(ctx: Ctx, x: number, y: number, height: number, 
   blit(ctx, b, x, y - height);
   ctx.restore();
 }
+
+// ------------------------------------------------------------------ Thuồng Luồng head
+
+/** The serpent's head: blunt snout, gaping jaw while striking, horn nubs, glowing eyes.
+    The coiling body stays live — it follows the head's continuous rise and lunge. */
+export function drawSerpentHead(ctx: Ctx, x: number, y: number, open: number, hurt: boolean) {
+  const b = bake(`serp|head|${open}|${hurt ? 1 : 0}`, 18, 16, 9, 8, (p) => {
+    const flash = (c: string) => (hurt ? '#ffffff' : c);
+    const X = (rx: number) => Math.round(9 + rx / 2);
+    const Y = (ry: number) => Math.round(8 + ry / 2);
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(X(rx), Y(ry), Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)), c);
+    r(flash('#060a08'), -16, -14, 32, 24 + open);
+    r(flash('#4a8a5a'), -14, -12, 28, 10);
+    r(flash('#7aba7a'), -14, -12, 28, 2);
+    r(flash('#e0dcac'), -14, -2 + open, 28, 6);
+    r(flash('#5a0e0e'), -10, -2, 20, open);
+    r(flash('#e8e0c8'), -10, -2, 2, 2);
+    r(flash('#e8e0c8'), 8, -2, 2, 2);
+    r(flash('#f8d040'), -8, -10, 4, 2);
+    r(flash('#f8d040'), 4, -10, 4, 2);
+    r(flash('#c8b07a'), -12, -18, 4, 4);
+    r(flash('#c8b07a'), 8, -18, 4, 4);
+  });
+  blit(ctx, b, x, y);
+}

@@ -2,6 +2,8 @@
 // wake shows), rears up to strike whoever stands near the water, and can only be hurt while risen.
 // Hook it with the lao móc while it is up and you drag it onto the mud, where it flops helpless.
 
+import { drawSerpentHead } from './spirit_sprites';
+
 export type SerpentState = 'SWIM' | 'RISE' | 'STRIKE' | 'SINK' | 'BEACHED' | 'DEAD';
 
 export class Serpent {
@@ -216,17 +218,7 @@ export class Serpent {
     }
     // Head: blunt snout, gaping jaw while striking, barbels, horn nubs, glowing eyes
     const open = this.state === 'STRIKE' && this.t < 0.6 ? 8 : 2;
-    r('#060a08', hx - 16, hy - 14, 32, 24 + open);
-    r('#4a8a5a', hx - 14, hy - 12, 28, 10);
-    r('#7aba7a', hx - 14, hy - 12, 28, 2);
-    r('#e0dcac', hx - 14, hy - 2 + open, 28, 6);
-    r('#5a0e0e', hx - 10, hy - 2, 20, open);
-    r('#e8e0c8', hx - 10, hy - 2, 2, 2);
-    r('#e8e0c8', hx + 8, hy - 2, 2, 2);
-    r('#f8d040', hx - 8, hy - 10, 4, 2);
-    r('#f8d040', hx + 4, hy - 10, 4, 2);
-    r('#c8b07a', hx - 12, hy - 18, 4, 4);
-    r('#c8b07a', hx + 8, hy - 18, 4, 4);
+    drawSerpentHead(ctx, s(hx), s(hy), open, this.hurtFlash > 0);
     const barb = Math.round(Math.sin(time * 5) * 2);
     r('#3a5a3a', hx - 20, hy + 2 + barb, 6, 2);
     r('#3a5a3a', hx + 14, hy + 2 - barb, 6, 2);

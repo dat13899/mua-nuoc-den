@@ -1,3 +1,5 @@
+import { drawDogBody } from './critter_sprites';
+
 // Mực, the yellow village dog that follows you through the chapters. By day it sniffs out materials,
 // tracks a lost child, brings you little finds and plays with the hens; by night it bites any Người
 // Chìm that strays close and barks to warn of ones coming from off screen. Y tells it to stay and guard
@@ -321,16 +323,8 @@ export class Dog {
     if (this.state === 'DAZED' || this.idle === 'LIE') {
       // Lying on its side (dazed: stars; resting: slow breathing and closed eyes)
       const breathe = Math.floor(now * 1.2) % 2;
-      r(O, -14, -10 + breathe, 28, 10 - breathe);
-      r(B, -12, -8 + breathe, 24, 6 - breathe);
-      r(L, -10, -4, 12, 2);
-      r(O, 8, -12, 12, 10);
-      r(B, 10, -12, 8, 8);
-      r(L, 16, -8, 4, 4);
-      r(N, 18, -8, 2, 2);
-      r(D, 8, -12, 4, 4);
-      r(N, 12, -10, this.state === 'DAZED' ? 2 : 4, 2);
-      r(B, -18, -6, 6, 4);
+      drawDogBody(ctx, 0, 0, 1, 'lie', { breathe, dazed: this.state === 'DAZED' });
+      r(N, 12, -10, this.state === 'DAZED' ? 2 : 4, 2); // eye: open when dazed, closed when resting
       if (this.state === 'DAZED') {
         const s = Math.floor(now * 6.6) % 3;
         r('#ffe070', 8 + s * 4, -20, 2, 2);
@@ -346,15 +340,7 @@ export class Dog {
     const sniff = this.idle === 'SNIFF';
     if (sit) {
       // sitting: haunches down, front legs straight, chest up
-      r(O, -10, -8, 14, 8);
-      r(B, -8, -8, 10, 6);
-      r(D, 4, -10, 4, 10);
-      r(D, 8, -10, 4, 10);
-      r(O, -8, -20, 18, 14);
-      r(B, -6, -20, 14, 12);
-      r(L, 2, -18, 6, 8);
-      // tail sweeping the dust
-      r(B, -14, -4 + wag * 2, 6, 2);
+      drawDogBody(ctx, 0, 0, 1, 'sit', { wag });
       if (this.idle === 'SCRATCH') {
         // a hind leg kicking at the ear
         const k = Math.floor(now * 14) % 2;
@@ -362,16 +348,7 @@ export class Dog {
       }
     } else {
       const legA = moving ? (f < 2 ? 2 : -2) : 0;
-      r(O, -10 + legA, -6, 4, 6);
-      r(O, 6 - legA, -6, 4, 6);
-      r(D, -8 - legA, -6, 4, 6);
-      r(D, 8 + legA, -6, 4, 6);
-      r(O, -12 + shakeX, -16 + bob, 24, 12);
-      r(B, -10 + shakeX, -16 + bob, 20, 10);
-      r(L, -8 + shakeX, -10 + bob, 16, 2);
-      r(L, -10 + shakeX, -16 + bob, 14, 2);
-      r(B, -16, -20 + bob + wag * 2, 4, 6);
-      r(L, -18, -22 + bob + wag * 2, 4, 4);
+      drawDogBody(ctx, 0, 0, 1, 'stand', { legA, shakeX, bob, wag });
       if (this.idle === 'SHAKE') {
         for (let i = 0; i < 6; i++) r('#a8d0e8', -16 + i * 6 + shakeX, -22 - (i % 2) * 4, 2, 2);
       }
