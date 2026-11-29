@@ -1023,7 +1023,11 @@ export class Game {
     }
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
     if (crossed(0.74) && this.festival === 'GIO' && !this.stranger) this.spawnStranger();
-    if (crossed(0.58)) this.spawnMaTroi();
+    if (crossed(0.58)) {
+      this.spawnMaTroi();
+      // Đêm không trăng tối đen, chỉ một đốm lửa thì khó tìm — mọc thêm một đốm nữa để có nhiều cơ hội gặp
+      if (this.nightEvent === 'KHONG_TRANG') this.spawnMaTroi();
+    }
     // Ma trơi dẫn đường đêm không trăng: tới 0.85 mà bạn chưa lại gần thì nó tắt lịm, mất dấu
     if (crossed(0.85) && this.guideTroi && this.guideTroi.state === 'IDLE') {
       this.maTroi = this.maTroi.filter((m) => m !== this.guideTroi);
