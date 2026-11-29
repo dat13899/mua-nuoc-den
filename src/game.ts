@@ -913,8 +913,8 @@ export class Game {
   private dungBeetles: { x: number; y: number; t: number }[] = [];
   private dungBeetleT = 0;
   /** Vòng 39 — bắt ốc sên buổi sáng lúc mưa: sáng (0.05–0.3) đang mưa, ốc sên bò trên bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $2/con cho trẻ con */
-  private snails: { x: number; y: number; t: number }[] = [];
-  private snailT = 0;
+  private gardenSnails: { x: number; y: number; t: number }[] = [];
+  private gardenSnailT = 0;
   /** Vòng 37 — cải thiện B: Mực sủa báo bọ cánh cam đậu trên lá lần đầu trong ngày (1 lần/ngày) */
   private ladybugBarkDay = -1;
   /** Vòng 38 — cải thiện B: Mực sủa báo bọ hung bò lên bãi cỏ lần đầu trong ngày (1 lần/ngày) */
@@ -7293,8 +7293,8 @@ export class Game {
     this.ladybugT = 0;
     this.dungBeetles = [];
     this.dungBeetleT = 0;
-    this.snails = [];
-    this.snailT = 0;
+    this.gardenSnails = [];
+    this.gardenSnailT = 0;
     this.ladybugBarkDay = -1;
     this.dungBeetleBarkDay = -1;
     this.grasshopperBarkDay = -1;
@@ -16095,9 +16095,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     // Vòng 39 — bắt ốc sên buổi sáng lúc mưa: sáng mưa ốc sên bò trên bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $2/con cho trẻ con
     if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.weather.intensity >= 0.3 && this.terrain.delta) {
-      this.snailT -= dt;
-      if (this.snailT <= 0 && this.snails.length < 3) {
-        this.snailT = 4;
+      this.gardenSnailT -= dt;
+      if (this.gardenSnailT <= 0 && this.gardenSnails.length < 3) {
+        this.gardenSnailT = 4;
         const d = this.terrain.delta;
         for (let k = 0; k < 10; k++) {
           const a = Math.random() * Math.PI * 2;
@@ -16105,17 +16105,17 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const x = d.village.x + Math.cos(a) * rr;
           const y = d.village.y + Math.sin(a) * rr * 0.7;
           if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
-          this.snails.push({ x, y, t: 45 });
+          this.gardenSnails.push({ x, y, t: 45 });
           break;
         }
       }
-    } else if (this.snails.length) this.snails = [];
-    for (const c of this.snails) c.t -= dt;
-    this.snails = this.snails.filter((c) => c.t > 0);
-    for (let i = this.snails.length - 1; i >= 0; i--) {
-      const c = this.snails[i];
+    } else if (this.gardenSnails.length) this.gardenSnails = [];
+    for (const c of this.gardenSnails) c.t -= dt;
+    this.gardenSnails = this.gardenSnails.filter((c) => c.t > 0);
+    for (let i = this.gardenSnails.length - 1; i >= 0; i--) {
+      const c = this.gardenSnails[i];
       if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
-        this.snails.splice(i, 1);
+        this.gardenSnails.splice(i, 1);
         this.player.cash += 2;
         this.sound.playPickup();
         this.particles.spawnFloatingText('Bắt được con ốc sên bò chậm, bán cho trẻ con $2', c.x, c.y - 24, '#a88848', 11);
@@ -21107,7 +21107,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       });
       this.camera.restoreTransform(ctx);
     }
-    if (this.frogs.length || this.crickets.length || this.prawns.length || this.snakes.length || this.turtle || this.cicadas.length || this.dragonflies.length || this.butterflies.length || this.grasshoppers.length || this.ladybugs.length || this.dungBeetles.length || this.snails.length) {
+    if (this.frogs.length || this.crickets.length || this.prawns.length || this.snakes.length || this.turtle || this.cicadas.length || this.dragonflies.length || this.butterflies.length || this.grasshoppers.length || this.ladybugs.length || this.dungBeetles.length || this.gardenSnails.length) {
       this.camera.applyTransform(ctx);
       for (const f of this.frogs) {
         if (this.camera.isVisible(f.x, f.y, 20)) CS.drawFrog(ctx, f.x, f.y, Math.floor(this.runClock * 2 + f.x) % 5 === 0);
@@ -21133,7 +21133,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       for (const c of this.dungBeetles) {
         if (this.camera.isVisible(c.x, c.y, 20)) CS.drawDungBeetle(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
       }
-      for (const c of this.snails) {
+      for (const c of this.gardenSnails) {
         if (this.camera.isVisible(c.x, c.y, 20)) CS.drawSnail(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
       }
       for (const q of this.prawns) {
