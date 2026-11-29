@@ -14418,6 +14418,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!this.dayCycle.isNight && this.nearDoor() && this.leakyHouses.has(this.doors.indexOf(this.nearDoor()!))) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.nipaLeaves >= 1 ? 'LỢP MÁI DỘT (1 lá dừa nước, không tốn tre — mái lá dừa không dột nữa)' : 'LỢP MÁI DỘT (1 tre, không lợp thì dân trong nhà ốm)', x: sc.x, y: sc.y };
+      } else if (this.nearDoor() && this.sickHouses.has(this.doors.indexOf(this.nearDoor()!))) {
+        const dr = this.nearDoor()!;
+        const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
+        this.promptScreen = { label: this.healer ? 'NHÀ CÓ NGƯỜI ỐM — RA THẦY LANG CHỮA $20' : `NHÀ CÓ NGƯỜI ỐM (tự khỏi sau ${Math.max(0, 2 - (this.nightNumber - this.sickDay))} đêm, thầy lang ghé thì chữa $20)`, x: sc.x, y: sc.y };
       } else if (this.nearDoor() && this.nearDoor()!.hp < 20) {
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
