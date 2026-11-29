@@ -1738,6 +1738,11 @@ export class Game {
       if (this.cakesHeld > 0) this.cakeStale = true;
       this.cheVendor = null;
       this.fieldRats = [];
+      // Vong 12 — cai thien D: sang sau dem co so cau an, dan lang gop $10 tien huong den ta on
+      if (this.prayerNight === this.nightNumber) {
+        this.player.cash += 10;
+        this.particles.spawnFloatingText('Sáng ra dân làng góp $10 tiền hương đèn tạ ơn sớ cầu an đêm qua', this.player.x, this.player.y - 90, '#ffd27a', 11);
+      }
       this.scholar = null;
       this.scrollsHeld = 0;
       this.prayerNight = -1;
