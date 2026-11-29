@@ -450,6 +450,7 @@ export class Game {
   private snailsCaught = 0;
   /** Vòng 16 — nấm mối sau mưa: mưa tạnh thì nấm mọc trên bãi cỏ khô, đi ngang lượm */
   private mushrooms: { x: number; y: number }[] = [];
+  private mushroomBarkDay = -1;
   /** Lò than: a mud charcoal kiln; load 2 bamboo by day, rake out fuel (1 oil) at dawn */
   private kiln: { x: number; y: number; loaded: boolean } | null = null;
   /** Vong 8 — lo gach nung gach: nung 2 tre mot me duoc 3 vien gach, dung gach op nha gach chong ngap chong chay */
@@ -6075,6 +6076,7 @@ export class Game {
     this.lenSnailBarkDay = -1;
     this.ocLen = 0;
     this.mushrooms = [];
+    this.mushroomBarkDay = -1;
     this.sty = null;
     this.cashAtDusk = 0;
     this.fishRack = null;
@@ -14621,7 +14623,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             this.mushrooms.push({ x: sp.x, y: sp.y });
             n++;
           }
-          if (n) this.particles.spawnFloatingText('Mưa tạnh, nấm mối mọc trắng bãi cỏ khô! Đi ngang lượm: đói thì ăn +20 bụng, không thì bán $8', this.player.x, this.player.y - 85, '#e8dcc0', 12);
+          if (n) {
+            this.particles.spawnFloatingText('Mưa tạnh, nấm mối mọc trắng bãi cỏ khô! Đi ngang lượm: đói thì ăn +20 bụng, không thì bán $8', this.player.x, this.player.y - 85, '#e8dcc0', 12);
+            // Vòng 31 — cải thiện C: Mực sủa báo nấm mối mọc sau mưa + banner nhắc đi lượm, kẻo sáng sau tàn (như báo măng/ốc len)
+            if (this.mushroomBarkDay !== this.nightNumber) {
+              this.mushroomBarkDay = this.nightNumber;
+              this.dog.barked = 'Gâu gâu! Mưa tạnh, nấm mối mọc trắng bãi cỏ khô — đi ngang lượm đi, đói thì ăn, không thì bán $8!';
+              this.ui.showEventBanner('🍄 Nấm mối mọc sau mưa! Mực sủa báo — đi ngang bãi cỏ khô mà lượm, sáng sau là tàn.', 5000);
+            }
+          }
         }
       }
       if (stormy && !this.wasStormy) {
