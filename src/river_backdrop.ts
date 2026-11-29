@@ -32,7 +32,8 @@ function skyAt(t: number): [RGB, RGB] {
     const [t0, a0, b0] = SKY_KEYS[i];
     const [t1, a1, b1] = SKY_KEYS[i + 1];
     if (t >= t0 && t <= t1) {
-      const k = (t - t0) / (t1 - t0);
+      const kf = (t - t0) / (t1 - t0);
+      const k = kf * kf * (3 - 2 * kf); // smoothstep nhu day_cycle: troi doi tong muot, khong gay o moc
       return [mix(a0, a1, k), mix(b0, b1, k)];
     }
   }

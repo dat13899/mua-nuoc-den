@@ -79,7 +79,8 @@ export class DayCycle {
     const b = KEYS[(i + 1) % KEYS.length];
     const span = (b.t > a.t ? b.t : b.t + 1) - a.t;
     const f = span > 0 ? (t - a.t) / span : 0;
-    const lerp = (x: number, y: number) => x + (y - x) * f;
+    const e = f * f * (3 - 2 * f); // smoothstep: chuyen mau cham dan o hai dau doan keyframe
+    const lerp = (x: number, y: number) => x + (y - x) * e;
 
     const s = this.state;
     s.darkness = lerp(a.darkness, b.darkness);
