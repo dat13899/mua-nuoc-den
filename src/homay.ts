@@ -90,17 +90,37 @@ export class HoMay {
       ctx.fillRect(snap(s.x - w / 2), snap(s.y - 10), snap(w), 8);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
       ctx.fillRect(snap(s.x - w / 2), snap(s.y - 2), snap(w), 2);
+      // belly light strip + scale dots so the bands read as scales, not flat paint
+      ctx.fillStyle = this.hurt > 0 ? '#ffffff' : band ? '#4a4a34' : '#e8d878';
+      ctx.fillRect(snap(s.x - w / 2), snap(s.y - 4), snap(w), 2);
+      ctx.fillStyle = this.hurt > 0 ? '#ffffff' : '#8a7a20';
+      ctx.fillRect(snap(s.x - w / 4), snap(s.y - 8), 2, 2);
+      ctx.fillRect(snap(s.x + w / 4 - 2), snap(s.y - 7), 2, 2);
     }
     // the head: hood, eyes, flickering tongue
     const h = this.body[0];
     ctx.fillStyle = '#1e1e14';
     ctx.fillRect(snap(h.x - 10), snap(h.y - 16), 20, 10);
+    ctx.fillStyle = '#3a3a26'; // vien hood sang
+    ctx.fillRect(snap(h.x - 10), snap(h.y - 16), 20, 2);
     ctx.fillStyle = '#ff4a2a';
     ctx.fillRect(snap(h.x - 6), snap(h.y - 14), 2, 2);
     ctx.fillRect(snap(h.x + 4), snap(h.y - 14), 2, 2);
+    ctx.fillStyle = '#0a0a06'; // lo mui
+    ctx.fillRect(snap(h.x - 4), snap(h.y - 10), 2, 2);
+    ctx.fillRect(snap(h.x + 2), snap(h.y - 10), 2, 2);
+    ctx.fillStyle = '#0a0a06'; // duong ham
+    ctx.fillRect(snap(h.x - 8), snap(h.y - 8), 16, 2);
+    ctx.fillStyle = '#f0ead8'; // nanh
+    ctx.fillRect(snap(h.x - 8), snap(h.y - 8), 2, 4);
+    ctx.fillRect(snap(h.x + 6), snap(h.y - 8), 2, 4);
     if (Math.floor(this.t * 8) % 2) {
+      // luoi che doi
       ctx.fillStyle = '#d82a3a';
-      ctx.fillRect(snap(h.x + Math.cos(this.ang) * 14), snap(h.y - 10 + Math.sin(this.ang) * 8), 2, 2);
+      const tx = snap(h.x + Math.cos(this.ang) * 14);
+      const ty = snap(h.y - 10 + Math.sin(this.ang) * 8);
+      ctx.fillRect(tx, ty, 2, 2);
+      ctx.fillRect(tx + 2, ty + 2, 2, 2);
     }
   }
 }
