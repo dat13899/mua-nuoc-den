@@ -83,12 +83,16 @@ export function drawDuckSprite(ctx: Ctx, x: number, y: number, face: number, wad
     p.ball(6, 7, 5.5, 2.8, white);
     p.rect(0, 4, 2, 2, white);
     p.ellipse(5, 7, 3, 1.6, shade);
+    p.px(4, 8, shade); // van long canh
+    p.px(6, 8, shade);
+    p.px(8, 8, shade);
     p.rect(3, 6, 4, 1, sh(white, 1.08));
     // a long neck, round head, flat orange bill, beady eye
     p.rect(9, 2, 2, 5, white);
     p.ball(10, 2, 2.2, 2, white);
     p.rect(12, 2, 3, 1, '#f0a040');
     p.rect(12, 3, 2, 1, '#c87a2a');
+    p.px(13, 2, '#a86a1e'); // lo mui tren mo
     p.fx(10, 1, 1, 1, '#140a04');
   });
   blit(ctx, b, x, y, face < 0);
@@ -338,6 +342,10 @@ export function drawGoldenTurtle(ctx: Ctx, x: number, y: number) {
     p.ball(4, 2, 2.6, 1.2, '#e8c040');
     p.rect(3, 1, 1, 1, '#c89a20');
     p.rect(5, 1, 1, 1, '#c89a20');
+    p.px(2, 2, '#b8901e'); // duong vay mai
+    p.px(4, 1, '#b8901e');
+    p.px(6, 2, '#b8901e');
+    p.fx(3, 1, 1, 1, '#fff0a0'); // anh vang lap lanh tren mai
     p.ball(7, 2, 1, 0.8, '#a8a060');
     p.fx(7, 2, 1, 1, '#1a1008');
     p.rect(0, 2, 1, 1, '#8a6a1a'); // tail
@@ -454,6 +462,9 @@ export function drawBuffaloSprite(ctx: Ctx, x: number, y: number, face: number, 
     r(L, -36, -54, 60, 8);
     r('#5a4a3a', -36, -28, 72, 6);
     for (let k = 0; k < 4; k++) r(D, -12 + k * 8, -46, 2, 12);
+    // Bun kho tren lung va bung, kho duoi nang
+    p.dither(X(-34), Y(-52), Wd(64), Hd(4), '#3a3a34', 3);
+    p.dither(X(-34), Y(-30), Wd(66), Hd(4), '#6a5a42', 3);
     // tail with a tuft
     r(D, -44, -52, 4, 20 + tw);
     r('#1a1a1a', -46, -34 + tw, 6, 6);
@@ -465,7 +476,9 @@ export function drawBuffaloSprite(ctx: Ctx, x: number, y: number, face: number, 
     r('#8a8a90', 46, hy + 16, 8, 6);
     r('#1a1a1a', 50, hy + 18, 2, 2);
     r('#1a1008', 42, hy + 8, 2, 2);
+    r('#f0f0e8', 41, hy + 7, 1, 1); // tia sang trong mat
     r(D, 28, hy + 6, 6, 4);
+    r('#6a5a4a', 29, hy + 7, 3, 2); // trong tai
     const horn = '#d8ccb0';
     const hornD = '#a89878';
     r(horn, 26, hy - 2, 30, 4);
@@ -473,6 +486,9 @@ export function drawBuffaloSprite(ctx: Ctx, x: number, y: number, face: number, 
     r(horn, 16, hy - 12, 6, 6);
     r(hornD, 26, hy, 30, 2);
     r(hornD, 14, hy - 14, 4, 4);
+    r(hornD, 24, hy - 2, 2, 4); // van sung
+    r(hornD, 34, hy - 2, 2, 4);
+    r(hornD, 44, hy - 2, 2, 4);
     r('#c8a050', 52, hy + 20, 2, 8);
     if (kid) {
       // a white egret perched on the rump, now and then pecking at a fly
