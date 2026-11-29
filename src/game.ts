@@ -11326,6 +11326,10 @@ ${this.runSummary()}`,
         this.particles.spawnFloatingText('Cá rô leo cạn bò lổm ngổm quanh bờ ruộng!', this.player.x, this.player.y - 95, '#c8e0a0', 11);
       }
     }
+    // Vong 15 — cai thien E: mua dem vua do xuong thi bao de kip ra ruong soi ech
+    if (!this.wasRaining && raining && this.dayCycle.isNight && this.paddies.length) {
+      this.particles.spawnFloatingText('Trời đổ mưa đêm — ếch ra bờ ruộng, soi đèn bắt đi!', this.player.x, this.player.y - 80, '#a8d890', 11);
+    }
     this.wasRaining = raining;
     // Vong 15 — soi ech dem mua: dem mua ech ra bo ruong, soi den bat
     if (this.dayCycle.isNight && raining && this.paddies.length) {
