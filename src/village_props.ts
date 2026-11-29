@@ -1289,3 +1289,21 @@ export function drawLionDance(ctx: Ctx, x: number, y: number, time: number) {
   });
   blit(ctx, lion, x, y);
 }
+
+/** Vong 20 — cai dai phat thanh cu dat tren ghe go canh dinh: nghe du bao dem nay */
+export function drawRadio(ctx: Ctx, x: number, y: number) {
+  footShadow(ctx, x, y, 30);
+  const b = bake('village|radio', 18, 16, 9, 15, (p) => {
+    p.box(3, 8, 12, 6, WOOD); // ghe go
+    p.rect(4, 9, 10, 1, '#8a6a34');
+    p.box(4, 2, 10, 6, '#5a3a22'); // than dai go
+    p.rect(4, 2, 10, 1, '#8a6a3a');
+    p.rect(5, 4, 3, 3, '#e8c050'); // loa tron vang
+    p.px(6, 5, '#7a5a10');
+    for (let k = 0; k < 3; k++) p.rect(10 + k, 4, 1, 1, '#d8d0c0'); // luoi loa
+    p.rect(11, 7, 2, 1, '#c8ccd0'); // nut chinh
+    p.rect(12, 1, 1, 3, '#3a3a3a'); // an-ten
+    p.rect(11, 0, 3, 1, '#c8ccd0');
+  });
+  blit(ctx, b, x, y);
+}
