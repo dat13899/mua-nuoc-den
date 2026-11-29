@@ -11069,6 +11069,23 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ctx.restore();
     });
     if (this.bigMap) o.text('BẢN ĐỒ · M để đóng', this.viewWidth / 2, Math.round(this.viewHeight / 2 + (Math.min(this.viewWidth * 0.7, o.unit * 300) * d.worldH) / d.worldW / 2 + o.unit * 8), '#f0e0c0', 7);
+    // Vong 19 — cai thien C: ban do lon hien ten khu vuc, khoi mo duong
+    if (this.bigMap) {
+      const W = Math.round(Math.min(this.viewWidth * 0.7, o.unit * 300));
+      const Hm = Math.round((W * d.worldH) / d.worldW);
+      const x0 = Math.round(this.viewWidth / 2 - W / 2);
+      const y0 = Math.round(this.viewHeight / 2 - Hm / 2);
+      const sx = W / d.worldW;
+      const sy = Hm / d.worldH;
+      const label = (x: number, y: number, text: string) => {
+        o.text(text, Math.round(x0 + x * sx), Math.round(y0 + y * sy - o.unit * 5), '#ffe9b0', 6);
+      };
+      label(d.village.x, d.village.y, 'LÀNG');
+      const pier = d.layout.boardwalks[0];
+      if (pier) label(pier.x + pier.w / 2, pier.y + pier.h / 2, 'BẾN');
+      if (this.dinh) label(this.dinh.x, this.dinh.y, 'ĐÌNH');
+      if (this.temple) label(this.temple.x, this.temple.y, 'ĐỀN');
+    }
   }
 
   private updateTower(dt: number) {
