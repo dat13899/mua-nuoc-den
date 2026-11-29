@@ -2024,7 +2024,7 @@ body.river-hud .slot-ammo { font-size: 0.85rem; }
 .stat-lbl { font-size: 0.85rem; }
 kbd { font-size: 0.85rem; }
 .pause-card li, .controls-list li { font-size: 0.85rem; }
-.event-banner { white-space: normal; max-width: min(760px, 92vw); text-align: center; line-height: 1.35; }
+.event-banner, .achievement-toast { white-space: normal; max-width: min(760px, 92vw); text-align: center; line-height: 1.35; }
 
 /* =====================================================================================
    2026 pass: the menu and HUD drop the boxed control-panel look for an ink-wash overlay on
@@ -2192,6 +2192,11 @@ body.river-hud .mini-btn:hover { background: rgba(242, 179, 90, 0.3); }
   padding: 10px 60px;
   color: var(--bone);
   text-shadow: 0 1px 2px #000;
+}
+
+@media (max-width: 760px) {
+  .event-banner { padding: 10px 16px; }
+  .achievement-toast { top: 196px; }
 }
 
 .endless-toggle { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-radius: 12px; background: rgba(255, 170, 80, 0.08); color: #f0dcc0; font-size: 14px; cursor: pointer; }
