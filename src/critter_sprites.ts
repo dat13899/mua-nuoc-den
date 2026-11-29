@@ -207,6 +207,23 @@ export function drawPrawn(ctx: Ctx, x: number, y: number, t: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawWaterSnake(ctx: Ctx, x: number, y: number, t: number) {
+  const wig = Math.floor(t * 5) % 2;
+  const b = bake(`watersnake|${wig}`, 20, 8, 10, 7, (p) => {
+    // a banded water snake slithering on the bank, head raised, forked tongue out
+    p.line(1, 5, 6, 5 + wig, '#3a5a2a', 2);
+    p.line(6, 5 + wig, 12, 5, '#4a6a32', 2);
+    p.line(12, 5, 17, 5 + wig, '#3a5a2a', 2);
+    p.line(17, 5 + wig, 19, 4, '#5a7a3a', 2);
+    for (const bx of [4, 9, 14]) p.px(bx, 5, '#c8d85a');
+    p.ball(19, 4, 2, 2, '#6a8a42');
+    p.fx(19, 3, 1, 1, '#141008');
+    p.line(20, 4, 22, 3 + wig, '#c8402a', 1);
+    p.line(20, 4, 22, 5 - wig, '#c8402a', 1);
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawSnail(ctx: Ctx, x: number, y: number, face: number) {
   const b = bake('snail', 8, 6, 4, 5, (p) => {
     p.rect(0, 4, 7, 1, '#9a8060'); // soft foot

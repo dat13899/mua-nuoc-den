@@ -713,6 +713,9 @@ export class Game {
   /** Vong 21 — tom cang xanh dem: ban dem tom cang len bo song gan lang, E bat — doi thi nuong an +20 bung, khong thi de danh nuong muoi ot */
   private prawns: { x: number; y: number; t: number }[] = [];
   private prawnT = 0;
+  /** Vòng 26 — bắt rắn nước đêm: ban đêm rắn nước bò lên bờ sông gần làng, E bắt bán $12, 20% bị cắn -8 máu */
+  private snakes: { x: number; y: number; t: number }[] = [];
+  private snakeT = 0;
   private tomCang = 0;
   /** Vong 21 — choi de: de tren bai co ban ngay, toi da 3 con dem ve da o dinh */
   private crickets: { x: number; y: number; t: number }[] = [];
@@ -3867,6 +3870,20 @@ export class Game {
       }
       return true;
     }
+    // Vong 26 — bat ran nuoc dem: ban dem ran bo len bo song gan lang, E bat ban $12, 20% bi can -8 mau
+    const sn = this.dayCycle.isNight ? this.snakes.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40) : null;
+    if (sn) {
+      this.snakes.splice(this.snakes.indexOf(sn), 1);
+      this.player.cash += 12;
+      this.sound.playPickup();
+      if (Math.random() < 0.2) {
+        this.player.takeDamage(8);
+        this.particles.spawnFloatingText('Bắt được rắn nước bán $12 — nhưng nó cắn một phát đau điếng: -8 máu', sn.x, sn.y - 30, '#f87171', 11);
+      } else {
+        this.particles.spawnFloatingText('Bắt được rắn nước, bán cho ghe buôn $12', sn.x, sn.y - 30, '#7ae85a', 11);
+      }
+      return true;
+    }
     // Vong 18 — soi muc dem song sau: soi den du muc tu ve anh sang, vot ban $15/con
     const sq = this.dayCycle.isNight ? this.squids.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40) : null;
     if (sq) {
@@ -5373,6 +5390,8 @@ export class Game {
     this.frogs = [];
     this.prawns = [];
     this.prawnT = 0;
+    this.snakes = [];
+    this.snakeT = 0;
     this.tomCang = 0;
     this.crickets = [];
     this.cricketT = 0;
@@ -13196,6 +13215,25 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
       }
     }
+    // Vong 26 — ran nuoc dem: ban dem ran nuoc bo len bo song gan lang
+    if (this.dayCycle.isNight && this.terrain.delta) {
+      this.snakeT -= dt;
+      if (this.snakeT <= 0 && this.snakes.length < 2) {
+        this.snakeT = 6;
+        const d = this.terrain.delta;
+        for (let k = 0; k < 10; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const rr = 120 + Math.random() * 200;
+          const x = this.player.x + Math.cos(a) * rr;
+          const y = this.player.y + Math.sin(a) * rr * 0.7;
+          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.5) continue;
+          this.snakes.push({ x, y, t: 60 });
+          break;
+        }
+      }
+    }
+    for (const q of this.snakes) q.t -= dt;
+    this.snakes = this.snakes.filter((q) => q.t > 0);
     for (const q of this.prawns) q.t -= dt;
     this.prawns = this.prawns.filter((q) => q.t > 0);
     for (const q of this.squids) q.t -= dt;
@@ -15848,6 +15886,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (this.dayCycle.isNight && this.prawns.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'BẮT TÔM CÀNG XANH (đói thì nướng ăn +20 bụng, không thì để dành nướng muối ớt)', x: s.x, y: s.y };
+      } else if (this.dayCycle.isNight && this.snakes.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'BẮT RẮN NƯỚC (bán $12/con — coi chừng bị cắn -8 máu)', x: s.x, y: s.y };
       } else if (this.dayCycle.isNight && this.squids.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'VỚT MỰC ỐNG (bán $15/con)', x: s.x, y: s.y };
@@ -17582,7 +17623,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       });
       this.camera.restoreTransform(ctx);
     }
-    if (this.frogs.length || this.crickets.length || this.prawns.length || this.turtle) {
+    if (this.frogs.length || this.crickets.length || this.prawns.length || this.snakes.length || this.turtle) {
       this.camera.applyTransform(ctx);
       for (const f of this.frogs) {
         if (this.camera.isVisible(f.x, f.y, 20)) CS.drawFrog(ctx, f.x, f.y, Math.floor(this.runClock * 2 + f.x) % 5 === 0);
@@ -17592,6 +17633,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       for (const q of this.prawns) {
         if (this.camera.isVisible(q.x, q.y, 20)) CS.drawPrawn(ctx, q.x, q.y, this.runClock + q.x);
+      }
+      for (const q of this.snakes) {
+        if (this.camera.isVisible(q.x, q.y, 20)) CS.drawWaterSnake(ctx, q.x, q.y, this.runClock + q.x);
       }
       for (const q of this.squids) {
         if (this.camera.isVisible(q.x, q.y, 20)) CS.drawSquid(ctx, q.x, q.y, this.runClock + q.x);
