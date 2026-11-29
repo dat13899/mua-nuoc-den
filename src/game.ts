@@ -4412,28 +4412,28 @@ export class Game {
       return true;
     }
     // Vòng 35 — trồng dây khổ qua: gieo 1 rau, 2 đêm sau hái 2 quả (mang tối đa 6); 1 cá + 1 khổ qua nấu canh khổ qua nấu cá ở bếp
-    const bgr = this.bitterGourd;
-    if (bgr && !this.dayCycle.isNight && Math.hypot(bgr.x - this.player.x, bgr.y - this.player.y) < 60) {
-      const bgReady = bgr.plantedDay >= 0 && this.nightNumber > bgr.plantedDay + 1;
+    const bgd = this.bitterGourd;
+    if (bgd && !this.dayCycle.isNight && Math.hypot(bgd.x - this.player.x, bgd.y - this.player.y) < 60) {
+      const bgReady = bgd.plantedDay >= 0 && this.nightNumber > bgd.plantedDay + 1;
       if (bgReady) {
         if (this.bitterGourdPods >= 6) {
-          this.particles.spawnFloatingText('Khổ qua đầy giỏ (6) — đem nấu canh khổ qua với cá ở bếp đi', bgr.x, bgr.y - 50, '#c8b890', 11);
+          this.particles.spawnFloatingText('Khổ qua đầy giỏ (6) — đem nấu canh khổ qua với cá ở bếp đi', bgd.x, bgd.y - 50, '#c8b890', 11);
         } else {
-          bgr.plantedDay = -1;
+          bgd.plantedDay = -1;
           this.bitterGourdPods = Math.min(6, this.bitterGourdPods + 2);
           this.sound.playPickup();
-          this.particles.spawnFloatingText('Hái 2 quả khổ qua xanh non sần sùi (đang có ' + this.bitterGourdPods + '/6 quả — 1 cá + 1 khổ qua nấu canh)', bgr.x, bgr.y - 50, '#7ac85a', 11);
+          this.particles.spawnFloatingText('Hái 2 quả khổ qua xanh non sần sùi (đang có ' + this.bitterGourdPods + '/6 quả — 1 cá + 1 khổ qua nấu canh)', bgd.x, bgd.y - 50, '#7ac85a', 11);
         }
-      } else if (bgr.plantedDay < 0) {
-        if (this.pantry.RAU < 1) this.particles.spawnFloatingText('Trồng khổ qua cần 1 rau làm giống', bgr.x, bgr.y - 50, '#f87171', 11);
+      } else if (bgd.plantedDay < 0) {
+        if (this.pantry.RAU < 1) this.particles.spawnFloatingText('Trồng khổ qua cần 1 rau làm giống', bgd.x, bgd.y - 50, '#f87171', 11);
         else {
           this.pantry.RAU--;
-          bgr.plantedDay = this.nightNumber;
+          bgd.plantedDay = this.nightNumber;
           this.sound.playMinePlace();
-          this.particles.spawnFloatingText('Gieo hạt khổ qua xuống đất · 2 đêm nữa hái được 2 quả non', bgr.x, bgr.y - 50, '#7ac85a', 11);
+          this.particles.spawnFloatingText('Gieo hạt khổ qua xuống đất · 2 đêm nữa hái được 2 quả non', bgd.x, bgd.y - 50, '#7ac85a', 11);
         }
       } else {
-        this.particles.spawnFloatingText('Dây khổ qua mới trồng, 2 đêm nữa mới hái được', bgr.x, bgr.y - 50, '#c8b890', 11);
+        this.particles.spawnFloatingText('Dây khổ qua mới trồng, 2 đêm nữa mới hái được', bgd.x, bgd.y - 50, '#c8b890', 11);
       }
       return true;
     }
