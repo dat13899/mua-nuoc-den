@@ -888,6 +888,8 @@ export class Game {
   /** Vòng 37 — bắt bọ cánh cam buổi chiều: chiều (0.3–0.45) nắng ráo, bọ cánh cam đậu trên lá gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $4/con cho trẻ con */
   private ladybugs: { x: number; y: number; t: number }[] = [];
   private ladybugT = 0;
+  /** Vòng 37 — cải thiện B: Mực sủa báo bọ cánh cam đậu trên lá lần đầu trong ngày (1 lần/ngày) */
+  private ladybugBarkDay = -1;
   /** Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày (1 lần/ngày) */
   private cicadaBarkDay = -1;
   private cricketFightDay = -1;
@@ -7048,6 +7050,7 @@ export class Game {
     this.grasshopperT = 0;
     this.ladybugs = [];
     this.ladybugT = 0;
+    this.ladybugBarkDay = -1;
     this.grasshopperBarkDay = -1;
     this.dragonflyT = 0;
     this.dragonflyBarkDay = -1;
@@ -15702,6 +15705,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const y = d.village.y + Math.sin(a) * rr * 0.7;
           if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
           this.ladybugs.push({ x, y, t: 45 });
+          // Vòng 37 — cải thiện B: Mực sủa báo bọ cánh cam đậu trên lá lần đầu trong ngày + banner nhắc đi bắt (như báo cào cào)
+          if (this.ladybugs.length === 1 && this.ladybugBarkDay !== this.nightNumber) {
+            this.ladybugBarkDay = this.nightNumber;
+            this.dog.barked = 'Gâu gâu! Bọ cánh cam đậu trên lá rồi — đi ngang chạm là bắt được, bán cho trẻ con $4 một con!';
+            this.ui.showEventBanner('🐞 Bọ cánh cam đậu trên lá buổi chiều! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $4/con.', 5000);
+          }
           break;
         }
       }
