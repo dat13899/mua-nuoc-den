@@ -1902,6 +1902,36 @@ export function drawCuopCo(ctx: Ctx, x: number, y: number, time: number, played:
   blit(ctx, b, x, y);
 }
 
+export function drawRongRan(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 44, 0.26);
+  const wob = Math.round(Math.sin(time * 2.2) * 2);
+  const b = bake('rongran|' + wob + '|' + (played ? 1 : 0), 30, 30, 15, 29, (p) => {
+    // rong ran len may: ba dua tre noi duoi nhau uon luon, dua dau lam rong giơ tay, thay thuoc dung doi dien
+    p.dither(6, 26, 18, 2, '#a88848', 2);
+    // thay thuoc ben phai giơ tay bat duoi rong
+    p.ellipse(25, 14, 4, 4, '#e8b890');
+    p.line(25, 18, 25, 28, '#8a3a3a', 3);
+    p.line(22, 20, 19, 17, '#e8b890', 2);
+    // dau rong: dua tre dau tien giơ hai tay len nhu sung rong
+    p.ellipse(7 + wob, 14, 4, 4, '#f0c8a0');
+    p.line(7 + wob, 18, 7 + wob, 28, '#d83838', 3);
+    p.line(4 + wob, 16, 2 + wob, 12, '#f0c8a0', 2);
+    p.line(10 + wob, 16, 12 + wob, 12, '#f0c8a0', 2);
+    p.px(6 + wob, 12, '#f0d850');
+    p.px(8 + wob, 12, '#f0d850');
+    // hai dua noi duoi om vai nhau uon luon
+    p.ellipse(13, 18 + wob, 4, 4, '#e8b890');
+    p.line(13, 22, 13, 28, '#3a7ad8', 3);
+    p.line(15, 20, 17, 17, '#e8b890', 2);
+    p.ellipse(18, 22 - wob, 4, 4, '#f0c8a0');
+    p.line(18, 26, 18, 29, '#3a9a3a', 3);
+    if (played) {
+      p.dither(6, 28, 18, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawLotteryLady(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y, 40, 0.26);
   const wob = Math.round(Math.sin(time * 2) * 1);
