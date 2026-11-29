@@ -12775,6 +12775,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.bitterHerb) dot(this.bitterHerb.x, this.bitterHerb.y, '#3a7a4a', s);
       // Vong 27 — cai thien A: ban do hien them mit, la gai, coc, nhan, o an quan
       if (this.jackfruit) dot(this.jackfruit.x, this.jackfruit.y, '#e8c832', s);
+      // Vong 28 — cai thien A: ban do hien them chom chom, sa, ca ngua, gac, bau
+      if (this.rambutan) dot(this.rambutan.x, this.rambutan.y, '#e8503a', s);
+      if (this.lemongrass) dot(this.lemongrass.x, this.lemongrass.y, '#8ad88a', s);
+      if (this.horseChess) dot(this.horseChess.x, this.horseChess.y, '#f08a20', s);
+      if (this.gac) dot(this.gac.x, this.gac.y, '#f07030', s);
+      if (this.gourd) dot(this.gourd.x, this.gourd.y, '#a8d878', s);
       if (this.ramie) dot(this.ramie.x, this.ramie.y, '#2a6a2a', s);
       if (this.hogPlum) dot(this.hogPlum.x, this.hogPlum.y, '#a8d85a', s);
       if (this.longan) dot(this.longan.x, this.longan.y, '#f0d060', s);
