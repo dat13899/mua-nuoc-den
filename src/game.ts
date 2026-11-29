@@ -342,7 +342,7 @@ export class Game {
   /** A hammock strung between two posts in the village: a noon nap skips ahead and restores you */
   private hammock: { x: number; y: number; day: number } | null = null;
   /** Fish stunned belly-up by a bolt on the water: wade over to scoop them */
-  private stunFish: { x: number; y: number; t: number; land?: boolean; vx?: number; vy?: number }[] = [];
+  private stunFish: { x: number; y: number; t: number; land?: boolean; vx?: number; vy?: number; loc?: boolean }[] = [];
   /** A storm that may end in a rain of fish swept up by a waterspout */
   private fishRain = false;
   /** The storm tears branches off the trees: bamboo to gather once it passes */
@@ -541,6 +541,8 @@ export class Game {
   private moonShadowLured = false;
   /** Vong 5 — vu mua boi thu: dem ram qua thi hom sau gat gap 3 */
   private bountiful = false;
+  /** Vong 5 — ca loc nhay len bo khi mua lon: hoi chieu giua cac dot */
+  private locRainT = 0;
   /** Gian bếp: what you have brought home to cook */
   private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
   /** Rau muống patches in the shallows: pick a bunch once a day each */
@@ -2338,6 +2340,7 @@ export class Game {
     this.moonShadow = null;
     this.moonShadowLured = false;
     this.bountiful = false;
+    this.locRainT = 0;
     this.promptCycle = 0;
     this.promptNearbyCount = 0;
     this.marks = [];
@@ -4907,6 +4910,20 @@ ${this.runSummary()}`,
     }
     if (this.stranger && Math.hypot(this.stranger.x - p.x, this.stranger.y - p.y) < 50) {
       this.resolveStranger(false);
+      return true;
+    }
+    const lf = this.stunFish.find((f) => f.loc && Math.hypot(f.x - p.x, f.y - p.y) < 44);
+    if (lf) {
+      this.stunFish.splice(this.stunFish.indexOf(lf), 1);
+      this.sound.playPickup();
+      if (p.health < p.maxHealth * 0.7) {
+        p.health = Math.min(p.maxHealth, p.health + 15);
+        this.particles.spawnFloatingText('Nướng vội cá lóc ăn tại chỗ: +15 máu', lf.x, lf.y - 30, '#ffb04a', 12);
+      } else {
+        p.cash += 10;
+        this.particles.spawnFloatingText('Nhặt cá lóc nhảy lên bờ bán được $10', lf.x, lf.y - 30, '#e8d07a', 12);
+      }
+      this.bumpRequest('FISH');
       return true;
     }
     const pd = !this.dayCycle.isNight ? paddyAt(this.paddies, p.x, p.y) : null;
@@ -9702,6 +9719,22 @@ ${this.runSummary()}`,
         }
         if (n) this.particles.spawnFloatingText('Bão quật gãy cành cây ngã ngổn ngang, lượm về làm tre', this.player.x, this.player.y - 85, '#c8d8a0', 11);
       }
+      // Mưa lớn có cá lóc nhảy lên bờ: mưa to ban ngày thì cá lóc nhảy lên bờ khô, E nhặt (yếu thì nướng ăn, không thì bán $10)
+      this.locRainT = Math.max(0, this.locRainT - dt);
+      if (stormy && this.weather.intensity > 0.7 && this.locRainT <= 0 && !this.dayCycle.isNight && this.terrain.delta) {
+        this.locRainT = 45;
+        let n = 0;
+        for (let k = 0; k < 40 && n < 4; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 120 + Math.random() * 380;
+          const fx = this.player.x + Math.cos(a) * r;
+          const fy = this.player.y + Math.sin(a) * r * 0.7;
+          if (this.terrain.delta.depthAt(fx, fy) > 0) continue;
+          this.stunFish.push({ x: fx, y: fy, t: 60, land: true, loc: true });
+          n++;
+        }
+        if (n) this.particles.spawnFloatingText('Mưa lớn, cá lóc nhảy lên bờ! E nhặt: yếu thì nướng ăn, không thì bán $10', this.player.x, this.player.y - 70, '#c8e0f0', 12);
+      }
       if (this.fishRain && this.weather.intensity < 0.3) {
         // mưa cá: the waterspout drops what it sucked out of the river all over the land
         this.fishRain = false;
@@ -9945,7 +9978,7 @@ ${this.runSummary()}`,
         f.y += (f.vy ?? 0) * dt;
       }
       if (f.t <= 0) this.stunFish.splice(i, 1);
-      else if (!this.player.isDead && Math.hypot(f.x - this.player.x, f.y - this.player.y) < 34) {
+      else if (!f.loc && !this.player.isDead && Math.hypot(f.x - this.player.x, f.y - this.player.y) < 34) {
         this.stunFish.splice(i, 1);
         this.pantry.CA++;
         this.sound.playPickup();
@@ -11829,6 +11862,9 @@ ${this.runSummary()}`,
       } else if (promptPaddy && !promptPaddy.burnt && !promptPaddy.harvested) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.bountiful ? 'GẶT LÚA (BỘI THU ×3)' : 'GẶT LÚA', x: s.x, y: s.y };
+      } else if (this.stunFish.some((f) => f.loc && Math.hypot(f.x - this.player.x, f.y - this.player.y) < 44)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'NHẶT CÁ LÓC', x: s.x, y: s.y };
       } else if (promptPaddy && promptPaddy.harvested && promptPaddy.fishDay !== this.nightNumber) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'MÒ CÁ LÓC', x: s.x, y: s.y };
