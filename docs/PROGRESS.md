@@ -259,14 +259,34 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 - D. Dán câu đối được +1 công đức, dân đi ngang khen (`e333719`).
 - E. Prompt sạp đan nón hiện số tre đang có (`8d55b13`).
 
-## Ý tưởng chưa làm — vòng 10 (chỉ đề xuất, chưa làm)
+## Vòng ý tưởng 10 — đã làm xong ngày 29/11/2026 (mỗi ý một commit + push riêng, build + check pass)
 
-Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 9:
+Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `497ea27`):
 
-1. Ghe đờn ca tài tử trên sông: tối ghe đờn ca ghé bến, E ngồi nghe hát thì cả làng bớt sợ dần, dân quân đêm đó bắn chuẩn hơn.
-2. Đặt đó bắt cá qua đêm: chiều đặt cái đó ở mương/cống tốn 1 tre, sáng ra thu cá vô bếp, có hôm dính lươn to bán $15.
-3. Nuôi ong lấy mật: tổ ong treo dưới cây, E hun khói lấy mật — mật uống +20 máu hoặc bán $12, lấy lúc không có khói thì bị ong đốt mất 5 máu.
-4. Soi gương nước đêm rằm: đêm TRANG_RAM đứng bên vũng nước lặng soi mặt, thấy điềm — biết trước chỗ đồ chìm nhiều nhất hoặc chỗ sao băng rơi đêm sau.
-5. Đám cưới làng: có cặp dân làng cưới nhau đêm rằm, E mừng cưới $20 thì cả làng vui (sợ giảm một nửa đêm đó, dân quân bắn mạnh hơn), cô dâu chú rể dọn vô nhà trống.
+1. Ghe đờn ca tài tử trên sông (`797802e`): tối ghe đờn ca ghé bến (50% đêm, sprite riêng trong `boat_sprites.ts`: đờn kìm, ca sĩ, đèn lồng đỏ, nốt nhạc bay); E ngồi nghe thì bớt 25 sợ, đêm đó sợ tăng chậm một nửa, dân quân bắn mạnh hơn (55, bắn nhanh hơn) — dùng chung cờ `cheerNight` với đám cưới.
+2. Đặt đó bắt cá qua đêm (`c458466`): chiều (0.28–0.35) đứng ở mé nước, E đặt đó tốn 1 tre (vẽ lại bằng sprite nơm `TR.drawFishTrap`); sáng ra thu 2–4 cá vô bếp, 25% dính lươn to bán $15.
+3. Nuôi ong lấy mật (`5860a9d`): tổ ong rừng mới cạnh làng (vẽ `TR.drawBeehive` + ong bay live), mỗi sáng thêm 1 mật (tối đa 2); E hun khói 1 dầu lấy mật an toàn, không có dầu thì lấy tay không bị ong đốt -5 máu; mật uống +20 máu (máu dưới 70%) hoặc bán $12.
+4. Soi gương nước đêm rằm (`371f5ff`): đêm TRANG_RAM có vũng nước lặng gần làng (vẽ ánh trăng soi trên mặt nước); E soi thấy điềm — thẻ bài chỉ hướng + khoảng cách chỗ đồ chìm nhiều nhất, mọc ngay 1 điểm đồ chìm mới, sáng sau thêm 2 điểm đồ chìm, bớt 10 sợ.
+5. Đám cưới làng (`c546daf`): ngày cưới (đã có rước dâu tự động), E mừng cưới $20 ở sân làng (vẽ đèn lồng đỏ ở sân đình) thì cả làng vui — đêm đó sợ tăng chậm một nửa, dân quân bắn mạnh hơn, cô dâu chú rể dọn vô nhà trống (không còn nhà trống thì nhà gái lại quả $10), +1 công đức.
 
-Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5, vòng 6, vòng 7, vòng 8 và vòng 9.
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Đồng hồ HUD hiện "· ĐỜN CA" khi ghe đang neo và "· ĐÁM CƯỚI" ngày cưới (`90ac2b5`).
+- B. Đặt đó gần cống (trong 200) thì sáng thu thêm 2 cá, cá theo dòng vô (`fddf060`).
+- C. Hun khói ong một lần thì ong hiền cả ngày, lấy mật lần nữa không tốn dầu, không bị đốt (`e659464`).
+- D. Đám cưới đã mừng thì cô dâu chú rể ra gác đêm cưới (2 dân quân thêm, sát thương 55) (`86363a1`).
+- E. Đêm vui (đờn ca / đám cưới) thì Anh Sáu bắn mạnh hơn 34→55, nhanh hơn 1.1s→0.8s (`e9dab02`).
+
+Lưu ý: từ vòng 10, push lên `origin/master` bị chặn ngay từ commit đầu (`797802e`): SSH qua proxy báo `kex_exchange_identification: banner line 0: muse: Other TCP connections is turned off for this assistant. To allow it, ask the user to open Muse settings -> Permissions -> Direct network protocols and switch other_tcp from Deny to Ask.` rồi `Connection reset by 198.19.0.1 port 3128`. Cả 11 commit vòng 10 (5 ý + 5 cải thiện + docs) đều đã commit local trên `master`, build + check pass từng step, nhưng chưa push được — cần user bật quyền `other_tcp` rồi `git push origin master` một lần là đủ (không force-push). Kiểm tra: `gh` chưa đăng nhập, HTTPS API trả 403 nên không có đường push khác.
+
+## Ý tưởng chưa làm — vòng 11 (chỉ đề xuất, chưa làm)
+
+Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 10:
+
+1. Đua ghe ngo đêm rằm: đêm TRANG_RAM, ghe ngo làng đua với ghe xóm bên trên sông, E đặt cược $20 — ghe làng thắng thì được $50, cả làng vui đêm đó; thua thì mất tiền cược.
+2. Trồng sen lấy gương sen: ao sen mới cạnh làng, gieo hạt sen 1 rau, qua 2 đêm hái gương sen — bán $15 hoặc nấu chè sen +30 máu.
+3. Lợp mái nhà dột mùa mưa: mưa lớn làm mái nhà dột, nhà dột thì dân ốm không gác đêm đó; sáng báo mưa thì E lợp mái 1 tre trước khi mưa tới.
+4. Thầy lang ghé làng: một ngày mỗi tuần thầy lang chống xuồng tới, E mua thang thuốc $30 hồi đầy máu hoặc chữa dân ốm trong làng.
+5. Bánh bò thốt nốt đêm: tối có bà bán bánh gánh ngang sân đình, mua $5 ăn no bụng +10 máu; bánh mua để qua đêm thì thiu, ăn vào đau bụng -10 máu.
+
+Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5, vòng 6, vòng 7, vòng 8, vòng 9 và vòng 10.
