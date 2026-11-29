@@ -499,6 +499,25 @@ export function drawWaterLily(ctx: Ctx, x: number, y: number, seed: number, time
 }
 
 /** Vong 27 — cay mit: than to thang, tan rong, qua mit to xanh vang treo duoi tan */
+/** Vong 28 — bui sa: cum la dai xanh mo, goc tep trang vang, thom nong */
+export function drawLemongrass(ctx: Ctx, x: number, y: number, stalks: number) {
+  const b = bake('lemongrass|' + stalks, 30, 26, 15, 25, (p) => {
+    for (let i = 0; i < 7; i++) {
+      const bx = 4 + i * 4;
+      const lean = (i - 3) * 2;
+      p.line(bx, 25, bx + lean, 6 + (i % 3) * 3, i % 2 ? '#3a8a2a' : '#5aa83a', 2);
+    }
+    p.dither(3, 6, 24, 8, '#7ac85a', 2);
+    for (let i = 0; i < stalks; i++) {
+      const sx = 9 + i * 6;
+      p.box(sx, 20, 3, 5, '#e8d8a0');
+      p.box(sx, 20, 3, 2, '#f0e8c0');
+      p.px(sx + 1, 23, '#c8a860');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 /** Vong 28 — cay chom chom: tan tron, qua do gai mem treo thanh chum duoi tan */
 export function drawRambutan(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
   const b = bake('rambutan|' + (growing ? 1 : 0) + '|' + fruits, 34, 44, 17, 43, (p) => {
