@@ -82,7 +82,7 @@ import * as PO from './poi_sprites';
 import * as PS from './plant_sprites';
 import * as SP from './spirit_sprites';
 import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
-import { drawBlackBoatSprite, drawRaceBoatSprite, drawSongBoatSprite } from './boat_sprites';
+import { drawBlackBoatSprite, drawRaceBoatSprite, drawRowBoatSprite, drawSongBoatSprite } from './boat_sprites';
 import { dinhMetrics, drawDinhSprite, drawStageSprite } from './building_sprites';
 import { Wildlife } from './wildlife';
 import { EventBus } from './events';
@@ -594,6 +594,10 @@ export class Game {
   /** Vong 10 — ghe don ca tai tu tren song: toi ghe ghe ben, E ngoi nghe thi ca lang bot so, dan quan dem do ban chuan hon */
   private songBoat: { x: number; y: number } | null = null;
   private songHeardNight = -1;
+  /** Vong 19 — ghe ve chai mua sat vun: sang neo o ben, ban 1 sat lay $18, toi da 3 sat/ngay */
+  private scrapBoat: { x: number; y: number } | null = null;
+  private scrapSoldDay = -1;
+  private scrapSold = 0;
   /** Vong 11 — banh bo thot not dem: toi ba ban banh ganh ngang san dinh, mua $5 mang ve; an trong dem thi no bung +10 mau, de qua dem thi thiu, an vao dau bung -10 mau */
   private cakeSeller: { x: number; y: number } | null = null;
   private cakesHeld = 0;
@@ -1440,6 +1444,8 @@ export class Game {
         }
         if (this.lionPos) this.ui.showEventBanner('🦁 Đêm rằm, đội lân ghé sân đình múa mừng! Ra mừng $10: cả làng vui, đêm nay sợ tăng chậm một nửa.', 6000);
       }
+      // Vong 19 — ghe ve chai ve khi troi toi
+      this.scrapBoat = null;
       // Vong 10 — ghe don ca tai tu: toi ghe ghe ben (50% dem), E ngoi nghe thi ca lang bot so
       if (Math.random() < 0.5) {
         const pier0 = delta.layout.boardwalks[0];
@@ -2196,6 +2202,22 @@ export class Game {
             : '⛵ Tờ mờ sáng, ghe xuồng tụ về khúc sông gần làng: chợ nổi họp rồi! Coi cây bẹo mà mua.',
           5000
         );
+      // Vong 19 — ghe ve chai: 70% sang ghe ve chai neo o ben mua sat vun, ban 1 sat lay $18
+      this.scrapBoat = null;
+      this.scrapSold = 0;
+      if (Math.random() < 0.7) {
+        const pier = delta.layout.boardwalks[0];
+        const anchor = pier ? { x: pier.x + pier.w / 2, y: pier.y + pier.h / 2 } : delta.village;
+        for (let k = 0; k < 200 && !this.scrapBoat; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 120 + Math.random() * 200;
+          const sx = anchor.x + Math.cos(a) * r;
+          const sy = anchor.y + Math.sin(a) * r * 0.8;
+          if (delta.depthAt(sx, sy) < 0.12) continue;
+          this.scrapBoat = { x: sx, y: sy };
+        }
+        if (this.scrapBoat) this.ui.showEventBanner('🚤 Ghe ve chai neo ở bến! Có sắt vụn thì bán: 1 sắt lấy $18, ngày bán tối đa 3 sắt.', 5000);
+      }
       this.dog.petToday = false;
       this.dog.fedToday = false;
       this.dawnRebuild();
@@ -3301,6 +3323,23 @@ export class Game {
       this.particles.spawnFloatingText('Ngồi nghe đờn ca tài tử: bớt 25 sợ, đêm nay dân quân bắn mạnh hơn', this.player.x, this.player.y - 70, '#ffd890', 12);
       return true;
     }
+    // Vong 19 — ghe ve chai: ban 1 sat lay $18, toi da 3 sat/ngay
+    const scrap = this.scrapBoat;
+    if (scrap && !this.dayCycle.isNight && Math.hypot(scrap.x - this.player.x, scrap.y - this.player.y) < 130) {
+      if (this.scrapSoldDay !== this.nightNumber) { this.scrapSoldDay = this.nightNumber; this.scrapSold = 0; }
+      if (this.scrapSold >= 3) {
+        this.particles.spawnFloatingText('Hôm nay bán đủ 3 sắt rồi, mai ghe lại ghé', scrap.x, scrap.y - 60, '#c8b890', 11);
+      } else if (this.village.res.SAT < 1) {
+        this.particles.spawnFloatingText('Có sắt vụn mới bán được — sắt lấy ở lò rèn, ghe chìm, đồ chìm', scrap.x, scrap.y - 60, '#f87171', 11);
+      } else {
+        this.village.res.SAT -= 1;
+        this.scrapSold++;
+        this.player.cash += 18;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(`Bán 1 sắt vụn cho ghe ve chai: +$18 (hôm nay đã bán ${this.scrapSold}/3)`, scrap.x, scrap.y - 60, '#f0d890', 12);
+      }
+      return true;
+    }
     // Vong 10 — nuoi ong lay mat: hun khoi 1 dau lay mat an toan; khong co dau thi lay tay khong, bi ong dot -5 mau
     const wh = this.wildHive;
     if (wh && Math.hypot(wh.x - this.player.x, wh.y - this.player.y) < 60) {
@@ -4236,6 +4275,9 @@ export class Game {
     this.lionNight = -1;
     this.lionTippedNight = -1;
     this.lionPos = null;
+    this.scrapBoat = null;
+    this.scrapSoldDay = -1;
+    this.scrapSold = 0;
     this.fpsCounter.reset();
     this.cinemaT = 0;
     this.nightOmens.reset();
@@ -14356,6 +14398,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       for (const b of this.market) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 27, b);
       for (const b of this.morningFish) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 27, b);
       if (this.songBoat && this.camera.isVisible(this.songBoat.x, this.songBoat.y, 100)) this.depthQueue.push(this.songBoat.y, 48, this.songBoat);
+      if (this.scrapBoat && this.camera.isVisible(this.scrapBoat.x, this.scrapBoat.y, 100)) this.depthQueue.push(this.scrapBoat.y, 59, this.scrapBoat);
       if (this.raceStart && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.dayCycle.time01 >= 0.52 && this.dayCycle.time01 < 0.78) {
         const prog = (this.dayCycle.time01 - 0.52) / 0.26;
         const lead = this.raceWon ? 70 : -70;
@@ -14434,6 +14477,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (this.songBoat && this.dayCycle.isNight && this.songHeardNight !== this.nightNumber && Math.hypot(this.songBoat.x - this.player.x, this.songBoat.y - this.player.y) < 130) {
         const s = this.camera.worldToScreen(this.songBoat.x, this.songBoat.y - 90);
         this.promptScreen = { label: 'NGỒI NGHE ĐỜN CA TÀI TỬ (cả làng bớt sợ, dân quân bắn chuẩn hơn)', x: s.x, y: s.y };
+      } else if (this.scrapBoat && !this.dayCycle.isNight && Math.hypot(this.scrapBoat.x - this.player.x, this.scrapBoat.y - this.player.y) < 130) {
+        const s = this.camera.worldToScreen(this.scrapBoat.x, this.scrapBoat.y - 90);
+        this.promptScreen = { label: this.scrapSoldDay === this.nightNumber && this.scrapSold >= 3 ? 'GHE VE CHAI (hôm nay bán đủ 3 sắt rồi)' : this.village.res.SAT < 1 ? 'GHE VE CHAI (bán 1 sắt lấy $18 — đang không có sắt)' : `BÁN SẮT VỤN CHO GHE VE CHAI ($18/sắt, hôm nay đã bán ${this.scrapSoldDay === this.nightNumber ? this.scrapSold : 0}/3)`, x: s.x, y: s.y };
       } else if (this.wildHive && Math.hypot(this.wildHive.x - this.player.x, this.wildHive.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.wildHive.x, this.wildHive.y - 70);
         this.promptScreen = { label: this.hiveHoney > 0 ? (this.hiveSmokedDay === this.nightNumber ? `LẤY MẬT ONG (ong đã hiền, lấy không tốn dầu, còn ${this.hiveHoney} mật)` : this.village.res.DAU >= 1 ? `LẤY MẬT ONG (hun khói 1 dầu, trong tổ còn ${this.hiveHoney} mật)` : `LẤY MẬT ONG (không có dầu hun khói, ong đốt -5 máu, còn ${this.hiveHoney} mật)`) : 'TỔ ONG RỪNG (chưa có mật, mai lại)', x: s.x, y: s.y };
@@ -15029,6 +15075,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         case 58: {
           const rj = item.ref as { x: number; y: number; fill: number };
           VP.drawRainJar(ctx, rj.x, rj.y, rj.fill, this.kit.has('SAO'), this.runClock, this.locInJar, this.roInJar);
+          break;
+        }
+        case 59: {
+          const sb3 = item.ref as { x: number; y: number };
+          drawRowBoatSprite(ctx, sb3.x, sb3.y, 1, true, Math.floor(this.runClock * 2) % 2);
           break;
         }
         case 28:
