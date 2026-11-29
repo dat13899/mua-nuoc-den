@@ -167,6 +167,14 @@
         window.__bootProgress(8, 'Đang mở ghe...');
       })();
     </script>
+    <div id="runLoading" class="run-loading" role="status" aria-live="polite" hidden>
+      <div class="run-loading-card">
+        <div class="run-loading-lantern" aria-hidden="true"></div>
+        <div class="run-loading-label">Đang dọn làng...</div>
+        <div class="run-loading-bar"><b></b></div>
+        <div class="run-loading-tip">Đang sinh khúc sông mới — nhà, bến, cầu mọc lại từ đầu.</div>
+      </div>
+    </div>
     <main id="gameStage">
       <canvas id="gameCanvas" tabindex="-1" aria-label="Khung cảnh trò chơi"></canvas>
       <canvas id="glCanvas" aria-hidden="true" hidden></canvas>

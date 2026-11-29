@@ -2326,3 +2326,33 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
 .endless-board div { display: grid; grid-template-columns: 18px 64px 1fr; gap: 6px; align-items: baseline; }
 .endless-board em { font-style: normal; color: #ffd070; font-weight: 700; }
 .endless-board small { color: #8f8068; }
+
+/* ---- Man loading khi xuong ghe / choi lai: hien trong luc sinh map (dong bo) ---- */
+.run-loading {
+  position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center;
+  background: radial-gradient(ellipse at 50% 40%, rgba(58, 106, 120, 0.35), transparent 60%),
+    linear-gradient(180deg, rgba(20, 13, 7, 0.94), rgba(20, 13, 7, 0.97));
+}
+.run-loading[hidden] { display: none; }
+.run-loading-card {
+  text-align: center; padding: 26px 34px 22px; max-width: min(420px, 88vw);
+  background: rgba(14, 12, 10, 0.85); border: 2px solid #8a6238; border-radius: 4px 18px 4px 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  font-family: var(--font-display); color: #f4e6c2;
+}
+.run-loading-lantern {
+  width: 18px; height: 22px; margin: 0 auto 12px;
+  background: radial-gradient(circle at 50% 38%, #ffe9b0 0 22%, #ffb84d 55%, #ff8a3a 100%);
+  border-radius: 3px 3px 6px 6px;
+  box-shadow: 0 0 16px 5px rgba(255, 170, 80, 0.55), 0 0 46px 14px rgba(255, 150, 60, 0.18);
+  animation: run-lantern-sway 1.6s ease-in-out infinite;
+}
+@keyframes run-lantern-sway { 50% { transform: translateY(-4px) rotate(3deg); } }
+.run-loading-label { font-size: 1.7rem; letter-spacing: 0.08em; color: #ffd27a; text-shadow: 0 2px 0 #000; }
+.run-loading-bar { width: min(280px, 64vw); height: 10px; margin: 14px auto 10px; background: #2a1c0e; border: 2px solid #8a6238; overflow: hidden; }
+.run-loading-bar b { display: block; width: 35%; height: 100%; background: #e8b45a; animation: run-load 1.2s ease-in-out infinite; }
+@keyframes run-load { from { translate: -100% 0; } to { translate: 290% 0; } }
+.run-loading-tip { font-size: 1.05rem; color: #e8dcc0; opacity: 0.85; }
+@media (prefers-reduced-motion: reduce) {
+  .run-loading-lantern, .run-loading-bar b { animation: none; }
+}

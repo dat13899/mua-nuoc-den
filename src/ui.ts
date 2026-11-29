@@ -296,8 +296,20 @@ export class UIController {
   }
 
   /** The chuyen chuong/ngay kieu truyen tranh: khung pixel, chu to, mo vao/ra nhe. */
-  showChapterCard(kicker: string, title: string, sub: string, durationMs: number = 4500) {
-    const card = this.chapterCard;
+  /** Man loading khi xuong ghe / choi lai: hien truoc khi sinh map (dong bo) de
+   *  nguoi choi thay game dang lam viec chu khong phai dung hinh. */
+  showRunLoading(label: string) {
+    const el = this.el('runLoading');
+    const t = el.querySelector('.run-loading-label');
+    if (t) t.textContent = label;
+    el.removeAttribute('hidden');
+  }
+
+  hideRunLoading() {
+    this.el('runLoading').setAttribute('hidden', '');
+  }
+
+  showChapterCard(kicker: string, title: string, sub: string, durationMs: number = 4500) {    const card = this.chapterCard;
     this.el('chapterCardKicker').textContent = kicker;
     this.el('chapterCardTitle').textContent = title;
     this.el('chapterCardSub').textContent = sub;
@@ -827,17 +839,21 @@ export class UIController {
     this.el('openCodexFromStartBtn').onclick = () => onOpenCodex();
     this.el('openSettingsFromStartBtn').onclick = () => onOpenSettings();
 
-    this.el('deployBtn').onclick = () => {
+    this.el('deployBtn').onclick = async () => {
       const diffEl = document.querySelector('input[name="difficulty"]:checked') as HTMLInputElement | null;
       const mapEl = document.querySelector('input[name="mapSelect"]:checked') as HTMLInputElement | null;
       const opEl = document.querySelector('input[name="operatorSelect"]:checked') as HTMLInputElement | null;
       const diff: DifficultyMode = (diffEl?.value as DifficultyMode) || 'STANDARD';
       const mapId: MapId = (mapEl?.value as MapId) || 'BEN_DAU_NGUON';
       const opId: OperatorId = (opEl?.value as OperatorId) || 'VANGUARD';
+      this.showRunLoading('Đang dọn làng...');
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       this.startDialog.close('deploy');
       this.startDialog.returnValue = '';
       this.focusCanvas();
       onDeploy(opId, mapId, diff);
+      await new Promise((r) => requestAnimationFrame(r));
+      this.hideRunLoading();
     };
 
     if (!this.startDialog.open) {
@@ -1447,11 +1463,15 @@ export class UIController {
       this.gameOverDialog.returnValue = '';
       onBackToMenu();
     };
-    this.el('playAgainBtn').onclick = () => {
+    this.el('playAgainBtn').onclick = async () => {
       this.gameOverDialog.close('replay');
       this.gameOverDialog.returnValue = '';
       this.focusCanvas();
+      this.showRunLoading('Đang dọn lại làng...');
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       onPlayAgain();
+      await new Promise((r) => requestAnimationFrame(r));
+      this.hideRunLoading();
     };
 
     if (!this.gameOverDialog.open) this.gameOverDialog.showModal();
