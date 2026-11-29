@@ -259,6 +259,9 @@ export class Game {
   private showerT = 0;
   /** Cúng cô hồn: an offering table by the square; an offering by day thins the coming night's horde */
   private altar: { x: number; y: number } | null = null;
+  /** Vong 6 — den tho Me Nuoc Den: cung 3 cong duc xin nuoc lang mot dem, Nguoi Chim keo len it hon */
+  private temple: { x: number; y: number } | null = null;
+  private calmNight = -1;
   private offeredNight = -1;
   /** Mõ báo động at the đình: seconds of alarm left, and the night it was rung */
   private alarmT = 0;
@@ -951,6 +954,13 @@ export class Game {
       // the chapter's own boss keeps the last night; the others are folk-tale monsters
       this.spawner.nightBossVariant = !this.endless && this.nightNumber >= 3 ? delta.layout.finalBoss : 'TYRANT';
       this.spawner.startNextWave();
+      // Vong 6 — den Me Nuoc Den: dem nuoc lang thi chung keo len it hon 35%
+      if (this.calmNight === this.nightNumber) {
+        const cut = Math.round(this.spawner.zombiesRemainingToSpawn * 0.35);
+        this.spawner.zombiesRemainingToSpawn -= cut;
+        this.spawner.totalZombiesInWave -= cut;
+        this.ui.showEventBanner('🌊 Mẹ Nước Đen nghe lời cúng: đêm nay nước lặng, Người Chìm kéo lên ít hơn hẳn.', 5000);
+      }
       // Cân bằng đêm 1 chế độ vô tận: bớt 30% đợt đầu để người mới không bị dồn ngay, từ đêm 2 giữ nguyên
       if (this.endless && this.nightNumber === 1) {
         const cut = Math.round(this.spawner.zombiesRemainingToSpawn * 0.3);
@@ -1934,6 +1944,21 @@ export class Game {
       }
       return true;
     }
+    const tp = this.temple;
+    if (tp && !this.dayCycle.isNight && Math.hypot(tp.x - this.player.x, tp.y - this.player.y) < 60) {
+      if (this.calmNight === this.nightNumber + 1) {
+        this.particles.spawnFloatingText('Đã cúng rồi — đêm nay nước lặng, yên tâm mà giữ làng', tp.x, tp.y - 60, '#c8b890', 11);
+      } else if (this.deeds < 3) {
+        this.particles.spawnFloatingText(`Cúng Mẹ Nước Đen xin nước lặng cần 3 công đức (đang có ${this.deeds})`, tp.x, tp.y - 60, '#f87171', 11);
+      } else {
+        this.deeds -= 3;
+        this.calmNight = this.nightNumber + 1;
+        this.fear = Math.max(0, this.fear - 10);
+        this.sound.playBell();
+        this.particles.spawnFloatingText('Cúng Mẹ Nước Đen: -3 công đức, đêm nay nước lặng — chúng kéo lên ít hơn', tp.x, tp.y - 60, '#9fd8e8', 12);
+      }
+      return true;
+    }
     const al = this.altar;
     if (al && !this.dayCycle.isNight && Math.hypot(al.x - this.player.x, al.y - this.player.y) < 50) {
       this.makeOffering();
@@ -2476,6 +2501,8 @@ export class Game {
     this.wellCovered = false;
     this.showerT = 0;
     this.altar = null;
+    this.temple = null;
+    this.calmNight = -1;
     this.offeredNight = -1;
     this.alarmT = 0;
     this.leeches = 0;
@@ -2804,7 +2831,15 @@ export class Game {
         if (delta.layout.boardwalks.some((b) => x > b.x - 120 && x < b.x + b.w + 120 && y > b.y - 120 && y < b.y + b.h + 120)) continue;
         this.liftNets.push({ x, y, dir, down: false, t: 0 });
       }
-      const taken: ({ x: number; y: number } | null)[] = [this.well, this.altar, this.ongDia, this.militia, this.dinh, this.teller, this.rainJar];
+      for (let k = 0; k < 300 && !this.temple; k++) {
+        const a = k * 2.1 + 2.8;
+        const tx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
+        const ty = delta.village.y + Math.sin(a) * (120 + k * 1.8);
+        if (delta.depthAt(tx, ty) > 0 || delta.inHouse(tx, ty, 130) || delta.inHouse(tx, ty + 120, 60) || delta.onPath(tx, ty, 20)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - tx, o.y - ty) < 100)) continue;
+        this.temple = { x: tx, y: ty };
+      }
+      const taken: ({ x: number; y: number } | null)[] = [this.well, this.altar, this.ongDia, this.militia, this.dinh, this.teller, this.temple, this.rainJar];
       for (let k = 0; k < 300 && !this.hammock; k++) {
         const a = k * 1.7 + 4.1;
         const hx = delta.village.x + Math.cos(a) * (140 + k * 2.5);
@@ -12052,6 +12087,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.hasSkiff && this.raftT <= 0 && this.nearBanana()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'KẾT BÈ CHUỐI (1 tre)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.temple && !this.dayCycle.isNight && Math.hypot(this.temple.x - this.player.x, this.temple.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.temple.x, this.temple.y - 70);
+        this.promptScreen = { label: this.calmNight === this.nightNumber + 1 ? 'ĐÃ CÚNG MẸ NƯỚC ĐEN' : `CÚNG MẸ NƯỚC ĐEN — XIN NƯỚC LẶNG (3 CÔNG ĐỨC, ĐANG CÓ ${this.deeds})`, x: s.x, y: s.y };
       } else if (!promptPoi && this.ongDia && !this.dayCycle.isNight && Math.hypot(this.ongDia.x - this.player.x, this.ongDia.y - this.player.y) < 45) {
         const s = this.camera.worldToScreen(this.ongDia.x, this.ongDia.y - 56);
         this.promptScreen = { label: this.luckDay === this.nightNumber ? 'ĐÃ CÚNG ÔNG ĐỊA' : 'CÚNG ÔNG ĐỊA (1 dừa)', x: s.x, y: s.y };
@@ -12180,6 +12218,7 @@ ${this.runSummary()}`,
     if (this.dinh && this.camera.isVisible(this.dinh.x, this.dinh.y - 60, 220)) this.depthQueue.push(this.dinh.y, 39, this.dinh);
     if (this.well && this.camera.isVisible(this.well.x, this.well.y, 60)) this.depthQueue.push(this.well.y, 41, this.well);
     if (this.altar && this.camera.isVisible(this.altar.x, this.altar.y, 60)) this.depthQueue.push(this.altar.y, 42, this.altar);
+    if (this.temple && this.camera.isVisible(this.temple.x, this.temple.y, 60)) this.depthQueue.push(this.temple.y, 47, this.temple);
     if (this.ongDia && this.camera.isVisible(this.ongDia.x, this.ongDia.y, 60)) this.depthQueue.push(this.ongDia.y, 43, this.ongDia);
     if (this.stage && this.camera.isVisible(this.stage.x, this.stage.y - 50, 140)) this.depthQueue.push(this.stage.y, 44, this.stage);
     for (const f of this.figs) if (this.camera.isVisible(f.x, f.y - 60, 120)) this.depthQueue.push(f.y, 45, f);
@@ -12277,6 +12316,11 @@ ${this.runSummary()}`,
         case 42:
           this.drawAltar(ctx);
           break;
+        case 47: {
+          const t = item.ref as { x: number; y: number };
+          VP.drawWaterTemple(ctx, t.x, t.y, this.calmNight === this.nightNumber + 1 || this.calmNight === this.nightNumber, this.runClock);
+          break;
+        }
         case 41:
           this.drawWell(ctx);
           break;

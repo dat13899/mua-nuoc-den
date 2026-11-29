@@ -195,6 +195,44 @@ export function drawAltar(ctx: Ctx, x: number, y: number, set: boolean, time: nu
   if (set) incense(ctx, x + 2, y - 18, time);
 }
 
+// ------------------------------------------------------------------ den tho Me Nuoc Den
+
+export function drawWaterTemple(ctx: Ctx, x: number, y: number, blessed: boolean, time: number) {
+  footShadow(ctx, x, y, 52);
+  const b = bake(`temple|${blessed ? 1 : 0}`, 26, 34, 13, 33, (p) => {
+    // a low stone plinth on the bank, washed dark by the river
+    p.box(2, 27, 22, 6, '#5a5a52');
+    for (let k = 0; k < 5; k++) p.rect(3 + k * 4, 29, 1, 3, '#3a3a34');
+    p.dither(3, 31, 20, 2, '#2a4a3a', 5); // river weed at the foot
+    // the shrine house: deep teal-black walls, an arched niche of black water
+    p.box(5, 11, 16, 16, '#14282e');
+    p.rect(5, 11, 16, 2, '#1e3a42');
+    p.box(8, 14, 10, 11, '#060a0c');
+    p.ball(13, 17, 3.4, 4, '#0a1e26');
+    p.rect(11, 19, 4, 1, '#3a7a8a');
+    p.px(12, 16, '#8ac0d0');
+    p.px(14, 18, '#8ac0d0');
+    // gold trim and a small offering bowl on the step
+    p.rect(5, 24, 16, 1, GOLD);
+    p.ball(9, 26, 1.6, 1, '#e8d070');
+    p.px(18, 25, '#e8c050');
+    // roof: dark tiles with gold ridge and upturned corners
+    p.rect(3, 8, 20, 3, '#1a2a34');
+    p.rect(4, 7, 18, 1, '#2a3a44');
+    p.rect(2, 7, 2, 2, '#1a2a34');
+    p.rect(22, 7, 2, 2, '#1a2a34');
+    p.rect(10, 4, 6, 3, GOLD);
+    p.ball(13, 3, 1.2, 1.2, '#ffe8a0');
+    p.fx(13, 2, 1, 1, '#ffe8a0');
+    if (blessed) {
+      p.fx(8, 13, 1, 1, '#ffd060');
+      p.fx(18, 13, 1, 1, '#ffd060');
+    }
+  });
+  blit(ctx, b, x, y);
+  if (blessed) incense(ctx, x - 8, y - 6, time);
+}
+
 // ------------------------------------------------------------------ pig sty
 
 export function drawSty(ctx: Ctx, x: number, y: number, fed: number, time: number) {
