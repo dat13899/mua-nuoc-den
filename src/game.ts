@@ -784,6 +784,8 @@ export class Game {
   private cricketT = 0;
   private cricketsCaught = 0;
   private cricketFightDay = -1;
+  /** Vòng 30 — cải thiện E: Mực sủa báo dế ra bãi cỏ lần đầu trong ngày (1 lần/ngày) */
+  private cricketBarkDay = -1;
   /** Vong 18 — soi muc dem song sau: soi den 1 lan/dem, 3 con muc tu ve anh sang trong 45 giay, vot ban $15/con */
   private squids: { x: number; y: number; t: number }[] = [];
   private squidLitDay = -1;
@@ -6017,6 +6019,7 @@ export class Game {
     this.crickets = [];
     this.cricketT = 0;
     this.cricketsCaught = 0;
+    this.cricketBarkDay = -1;
     this.cricketFightDay = -1;
     this.squids = [];
     this.squidLitDay = -1;
@@ -14080,6 +14083,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const y = d.village.y + Math.sin(a) * rr * 0.7;
           if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
           this.crickets.push({ x, y, t: 60 });
+          // Vong 30 — cai thien E: Muc sua bao de ra bai co lan dau trong ngay + banner nhac di bat (nhu bao mang/cui troi)
+          if (this.crickets.length === 1 && this.cricketBarkDay !== this.nightNumber) {
+            this.cricketBarkDay = this.nightNumber;
+            this.dog.barked = 'Gâu gâu! Dế cơm ra bãi cỏ rồi — đi ngang chạm là bắt được, tối ra đình đá dế!';
+            this.ui.showEventBanner('🦗 Dế cơm ra bãi cỏ! Mực sủa báo — đi ngang chạm là bắt, tối ra đình đá dế thắng $10.', 5000);
+          }
           break;
         }
       }
