@@ -591,6 +591,8 @@ export class Game {
   private lionNight = -1;
   private lionTippedNight = -1;
   private lionPos: { x: number; y: number } | null = null;
+  /** Vong 19 — cai thien A: Muc sua bao truoc khi Nguoi Chim toi gan lang ban dem (hoi sau moi sua lai) */
+  private warnBarkT = 0;
   /** Vong 10 — ghe don ca tai tu tren song: toi ghe ghe ben, E ngoi nghe thi ca lang bot so, dan quan dem do ban chuan hon */
   private songBoat: { x: number; y: number } | null = null;
   private songHeardNight = -1;
@@ -4280,6 +4282,7 @@ export class Game {
     this.scrapBoat = null;
     this.scrapSoldDay = -1;
     this.scrapSold = 0;
+    this.warnBarkT = 0;
     this.fpsCounter.reset();
     this.cinemaT = 0;
     this.nightOmens.reset();
@@ -7817,6 +7820,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         z.applyStun(0.25);
         this.particles.spawnBloodSpurt(z.x, z.y, ang, 5, false);
         if (z.isDead) this.onZombieKilled(z);
+      }
+    }
+    // Vong 19 — cai thien A: Muc sua bao truoc khi Nguoi Chim toi gan lang ban dem
+    this.warnBarkT = Math.max(0, this.warnBarkT - dt);
+    if (night && this.warnBarkT <= 0 && !this.dog.barked && this.terrain.delta) {
+      const v = this.terrain.delta.village;
+      const near = this.zombies.find((z) => !z.isDead && z.emergeTimer <= 0 && Math.hypot(z.x - v.x, z.y - v.y) < 450);
+      if (near) {
+        this.dog.barked = 'Gâu gâu! Có ma mò tới làng!';
+        this.warnBarkT = 25;
       }
     }
     if (this.dog.barked) {
