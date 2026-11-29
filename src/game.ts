@@ -593,6 +593,8 @@ export class Game {
   private lionPos: { x: number; y: number } | null = null;
   /** Vong 19 — cai thien A: Muc sua bao truoc khi Nguoi Chim toi gan lang ban dem (hoi sau moi sua lai) */
   private warnBarkT = 0;
+  /** Vong 19 — cai thien B: het dan hoan toan thi bao ro (hoi sau moi bao lai) */
+  private dryFireT = 0;
   /** Vong 10 — ghe don ca tai tu tren song: toi ghe ghe ben, E ngoi nghe thi ca lang bot so, dan quan dem do ban chuan hon */
   private songBoat: { x: number; y: number } | null = null;
   private songHeardNight = -1;
@@ -4283,6 +4285,7 @@ export class Game {
     this.scrapSoldDay = -1;
     this.scrapSold = 0;
     this.warnBarkT = 0;
+    this.dryFireT = 0;
     this.fpsCounter.reset();
     this.cinemaT = 0;
     this.nightOmens.reset();
@@ -6175,6 +6178,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   private handleInput(dt: number) {
+    this.dryFireT = Math.max(0, this.dryFireT - dt);
     if (this.input.consumePauseToggle()) {
       this.openPauseMenu();
       return;
@@ -6306,6 +6310,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
     } else if (this.input.isMouseDown) {
       const shot = this.player.shoot();
+      // Vong 19 — cai thien B: het dan hoan toan thi bao ro, khoi bam co vo ich
+      if (!shot && this.player.activeWeapon.currentAmmo === 0 && this.player.activeWeapon.reserveAmmo === 0 && !this.player.activeWeapon.isReloading && this.dryFireT <= 0) {
+        this.dryFireT = 8;
+        this.particles.spawnFloatingText('Hết đạn rồi! Về lò rèn đúc thêm, hoặc rút dao rựa (chuột phải)', this.player.x, this.player.y - 60, '#f87171', 12);
+      }
       const quiet = this.player.attachments.has('SILENCER');
       if (shot && this.nests.length && !quiet) this.alertNests(this.player.x, this.player.y, 340);
       if (shot) this.casings++;
