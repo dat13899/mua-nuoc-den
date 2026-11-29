@@ -259,6 +259,30 @@ export function drawSoDua(ctx: Ctx, x: number, y: number, flowers: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawSugarcane(ctx: Ctx, x: number, y: number, stalks: number) {
+  const b = bake('sugarcane|' + stalks, 30, 40, 15, 39, (p) => {
+    // sugarcane clump on a low bank: jointed green stalks, long leaves on top
+    p.dither(7, 36, 16, 2, '#6a5a2a', 2);
+    if (stalks <= 0) {
+      p.rect(9, 33, 3, 5, '#c8b890');
+      p.rect(18, 33, 3, 5, '#b8a878');
+      return;
+    }
+    const tops = stalks >= 2 ? [9, 20] : [14];
+    for (const tx of tops) {
+      p.line(tx, 38, tx, 10, '#4a9a2a', 3);
+      for (let j = 0; j < 4; j++) p.line(tx - 1, 34 - j * 7, tx + 1, 34 - j * 7, '#8ac85a', 1);
+      p.ellipse(tx - 4, 9, 6, 2, '#3a7a22');
+      p.ellipse(tx + 4, 8, 6, 2, '#5aaa3a');
+    }
+    if (stalks >= 2) {
+      p.fx(9, 12, 1, 1, '#c8f0a0');
+      p.fx(20, 11, 1, 1, '#c8f0a0');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawBanTree(ctx: Ctx, x: number, y: number, grown: boolean, fruit: boolean, seed: number) {
   const b = bake(`ban|${grown ? 1 : 0}|${fruit ? 1 : 0}`, 26, 34, 13, 33, (p) => {
     if (!grown) {
