@@ -470,6 +470,8 @@ export class Game {
   private mulberry: { x: number; y: number; leaves: number } | null = null;
   private silkBasket: { x: number; y: number; fedDay: number; feedCount: number; cocoons: number } | null = null;
   private silkLeaves: number = 0;
+  /** Vòng 24 — may áo bà ba bằng tơ: 2 kén tơ may 1 áo (1 lần/ván), mặc áo thì sợ tăng chậm 15% + đi nhanh 5% */
+  private silkShirt: boolean = false;
   /** Vòng 22 — đê bao làng: góp 1 tre ở cọc đê cạnh đình, đủ 8 tre thì đê xong, chặn ngập triều cường */
   private dikePost: { x: number; y: number } | null = null;
   private villageDike: number = 0;
@@ -2452,7 +2454,7 @@ export class Game {
     // Vong 22 — cai thien B: dong ho hien trang thai thuy trieu (rong/len/lon/rut)
     const td = this.terrain.delta;
     const tideLabel = !td ? '' : td.tide < 0.25 ? ' · NƯỚC RÒNG' : td.tide > 0.75 ? ' · NƯỚC LỚN' : this.dayCycle.time01 > 0.25 && this.dayCycle.time01 < 0.75 ? ' · NƯỚC ĐANG LÊN' : ' · NƯỚC ĐANG RÚT';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}${this.silkShirt ? ' · ÁO TƠ' : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '');
     // Vong 20 — cai thien A: dong ho hien buoi trong ngay bang chu, khoi phai doan gio
     const tod = hours < 1 ? 'NỬA ĐÊM' : hours < 5 ? 'GẦN SÁNG' : hours < 8 ? 'SÁNG SỚM' : hours < 11 ? 'BUỔI SÁNG' : hours < 13 ? 'TRƯA' : hours < 16 ? 'BUỔI CHIỀU' : hours < 18 ? 'CHIỀU TỐI' : hours < 19 ? 'CHẬP TỐI' : hours < 22 ? 'ĐÊM' : 'NỬA ĐÊM';
     this.ui.clockSub =
@@ -2756,7 +2758,13 @@ export class Game {
     }
     const silkB = this.silkBasket;
     if (silkB && !this.dayCycle.isNight && Math.hypot(silkB.x - this.player.x, silkB.y - this.player.y) < 60) {
-      if (silkB.cocoons > 0) {
+      // Vong 24 — may ao ba ba bang to: 2 ken to may 1 ao (1 lan/van), mac ao thi so tang cham 15% + di nhanh 5%
+      if (!this.silkShirt && silkB.cocoons >= 2) {
+        silkB.cocoons -= 2;
+        this.silkShirt = true;
+        this.sound.playAchievement();
+        this.ui.showEventBanner('👘 May áo bà ba bằng tơ lụa! Áo mềm mát, mặc vào đêm bớt sợ hẳn (sợ tăng chậm 15%), đi cũng nhanh hơn một chút.', 5000);
+      } else if (silkB.cocoons > 0) {
         const cash = silkB.cocoons * 25;
         silkB.cocoons = 0;
         this.player.cash += cash;
@@ -4964,6 +4972,7 @@ export class Game {
     this.mulberry = null;
     this.silkBasket = null;
     this.silkLeaves = 0;
+    this.silkShirt = false;
     this.dikePost = null;
     this.villageDike = 0;
     this.villageDikeBuilt = false;
@@ -6691,6 +6700,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (pDepth > 0 && !this.player.inSkiff && this.character?.attrs.SONG) this.player.speedMultiplier = Math.min(1, this.player.speedMultiplier * (1 + this.character.attrs.SONG * 0.05));
     this.coffeeT = Math.max(0, this.coffeeT - dt);
     if (this.coffeeT > 0) this.player.speedMultiplier *= 1.15;
+    if (this.silkShirt) this.player.speedMultiplier *= 1.05;
     this.player.rooted = this.maDa > 0 || this.folkRootT > 0;
     {
       const p = this.player;
@@ -13549,6 +13559,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.nightOmens.event === 'TRANG_RAM') rate *= 0.5;
       if (this.foxT > 0) rate *= 0.5;
       if (this.player.attachments.has('LAMP')) rate *= 0.5;
+      if (this.silkShirt) rate *= 0.85;
       if (this.blessedNight === this.nightNumber) rate *= 0.5;
       if (this.taoBlessNight === this.nightNumber) rate *= 0.5;
       if (this.starBlessNight === this.nightNumber) rate *= 0.5;
@@ -15696,7 +15707,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: this.sugarcane.stalks > 0 ? (this.hunger < 60 ? 'CHẶT MÍA ĂN SỐNG (+15 bụng)' : this.mia >= 4 ? 'BỤI MÍA (mang đủ 4 cây rồi)' : 'CHẶT MÍA (đang mang ' + this.mia + ' cây, 2 cây ép nước mía)') : 'BỤI MÍA (mai lại mọc cây mới)', x: s.x, y: s.y };
       } else if (!promptPoi && this.silkBasket && !this.dayCycle.isNight && Math.hypot(this.silkBasket.x - this.player.x, this.silkBasket.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.silkBasket.x, this.silkBasket.y - 70);
-        this.promptScreen = { label: this.silkBasket.cocoons > 0 ? `THU KÉN TẰM (${this.silkBasket.cocoons} kén, $25/kén)` : this.silkBasket.fedDay === this.nightNumber ? 'GIỎ TẰM (hôm nay cho ăn rồi)' : this.silkLeaves >= 1 ? `CHO TẰM ĂN LÁ DÂU (đang mang ${this.silkLeaves} lá, đã cho ăn ${this.silkBasket.feedCount}/2 lần)` : 'GIỎ TẰM (tằm đói — hái lá dâu cho nó ăn)', x: s.x, y: s.y };
+        this.promptScreen = { label: !this.silkShirt && this.silkBasket.cocoons >= 2 ? 'MAY ÁO BÀ BA BẰNG TƠ (2 kén — bớt sợ, đi nhanh hơn)' : this.silkBasket.cocoons > 0 ? `THU KÉN TẰM (${this.silkBasket.cocoons} kén, $25/kén)` : this.silkBasket.fedDay === this.nightNumber ? 'GIỎ TẰM (hôm nay cho ăn rồi)' : this.silkLeaves >= 1 ? `CHO TẰM ĂN LÁ DÂU (đang mang ${this.silkLeaves} lá, đã cho ăn ${this.silkBasket.feedCount}/2 lần)` : 'GIỎ TẰM (tằm đói — hái lá dâu cho nó ăn)', x: s.x, y: s.y };
       } else if (!promptPoi && this.saltField && !this.dayCycle.isNight && Math.hypot(this.saltField.x - this.player.x, this.saltField.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.saltField.x, this.saltField.y - 70);
         this.promptScreen = { label: this.saltPiles > 0 ? (this.salt >= 5 ? 'BAO MUỐI ĐẦY (5) — Ủ MẮM HOẶC BÁN VE CHAI' : `LƯỢM MUỐI TRẮNG (còn ${this.saltPiles} đống, đang có ${this.salt} muối)`) : 'RUỘNG MUỐI (mai nắng mới kết tinh)', x: s.x, y: s.y };
