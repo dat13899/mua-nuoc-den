@@ -599,3 +599,18 @@ export function drawDogBody(ctx: Ctx, x: number, y: number, face: number, pose: 
   });
   blit(ctx, b, x, y, face < 0, 1);
 }
+
+// ------------------------------------------------------------------ leaping fish (baked; was live fillRect in wildlife.ts)
+
+/** Ca nhay khoi mat nuoc: lung bac, bung sang, duoi vay theo khung (0 len / 1 xuong) */
+export function drawLeapFish(ctx: Ctx, x: number, y: number, face: number, frame: number) {
+  const b = bake(`leapfish|${frame}`, 8, 5, 4, 3, (p) => {
+    p.ball(4, 2, 3, 1.6, '#c8d8d8'); // than bac
+    p.rect(2, 1, 5, 1, '#7a9a9a'); // lung xam
+    p.rect(3, 3, 4, 1, '#e8f0f0'); // bung sang
+    if (frame === 0) p.rect(0, 0, 2, 3, '#9ab0b0'); // duoi vat len
+    else p.rect(0, 2, 2, 3, '#9ab0b0'); // duoi dap xuong
+    p.fx(6, 2, 1, 1, '#141a1a'); // mat
+  });
+  blit(ctx, b, x, y, face < 0);
+}

@@ -1,4 +1,5 @@
 import { drawHyacinth } from './plant_sprites';
+import { drawLeapFish } from './critter_sprites';
 // Small river life that makes the world feel inhabited: fish leaping from deep water, dragonflies
 // over the shallows by day, frogs hopping along the wet margins at night, and puffs of mud or spray
 // at the player's feet. Pure decoration (world space, camera transform applied by the caller).
@@ -56,6 +57,9 @@ export class Wildlife {
   private prints: { x: number; y: number; t: number; dog: boolean; side: number }[] = [];
   private printSide = 1;
   private spawnT = 0;
+  /** La beo / la cay troi theo dong tren mat song sau */
+  private leaves: { x: number; y: number; t: number; seed: number; brown: boolean }[] = [];
+  private leafT = 0;
 
   /** A few village hens that scratch around the yard by day and scatter when you run at them */
   placeHens(x: number, y: number, n: number) {
@@ -188,6 +192,7 @@ export class Wildlife {
     this.prints.length = 0;
     this.critters.length = 0;
     this.puffs.length = 0;
+    this.leaves.length = 0;
   }
 
   /** Something hit the water: a spout of spray (for a bullet or a body) and a widening ring */
@@ -274,6 +279,19 @@ export class Wildlife {
       }
     }
     this.critters = this.critters.filter((c) => c.t < c.life);
+    // La troi: moc dan gan camera tren nuoc sau, troi theo dong ve huong dong
+    this.leafT -= dt;
+    if (this.leafT <= 0 && this.leaves.length < 8) {
+      this.leafT = 1.2;
+      const lx = camX + (Math.random() * 2 - 1) * halfW;
+      const ly = camY + (Math.random() * 2 - 1) * halfH;
+      if (depthAt(lx, ly) > 0.08) this.leaves.push({ x: lx, y: ly, t: 0, seed: Math.random() * 100, brown: Math.random() < 0.25 });
+    }
+    for (const l of this.leaves) {
+      l.t += dt;
+      l.x += 10 * dt;
+    }
+    this.leaves = this.leaves.filter((l) => l.t < 20 && Math.abs(l.x - camX) < halfW + 80 && Math.abs(l.y - camY) < halfH + 80);
     for (const p of this.puffs) {
       p.t += dt;
       p.x += p.vx * dt;
@@ -291,18 +309,13 @@ export class Wildlife {
       const x = s(c.x);
       const y = s(c.y);
       if (c.kind === 'FISH') {
-        // A silver fish arcs out of the water and splashes back in
+        // A silver fish arcs out of the water and splashes back in (baked sprite)
         const k = c.t / c.life;
         const h = s(Math.sin(k * Math.PI) * 26);
         const dx = s((k - 0.5) * 30 * c.dir);
         ctx.fillStyle = 'rgba(220, 236, 240, 0.6)';
         if (k < 0.2 || k > 0.8) ctx.fillRect(x - 8 + (k > 0.8 ? dx * 2 : 0), y, 16, 2);
-        ctx.fillStyle = '#c8d8d8';
-        ctx.fillRect(x + dx - 6, y - h - 2, 10, 4);
-        ctx.fillStyle = '#7a9a9a';
-        ctx.fillRect(x + dx - 6, y - h, 10, 2);
-        ctx.fillStyle = '#c8d8d8';
-        ctx.fillRect(x + dx + (c.dir > 0 ? -10 : 4), y - h - 4 + (k < 0.5 ? 0 : 4), 4, 4);
+        drawLeapFish(ctx, x + dx, y - h, c.dir, k < 0.5 ? 0 : 1);
       } else if (c.kind === 'FLY') {
         // Dragonfly: thin red body, flickering wings
         const bob = s(Math.sin(time * 6 + c.seed) * 3);
@@ -328,6 +341,15 @@ export class Wildlife {
         ctx.fillStyle = '#1a1008';
         ctx.fillRect(x + (c.dir > 0 ? 2 : -4), y - 6 - up, 2, 2);
       }
+    }
+    // La troi tren mat nuoc, lac nhe theo song
+    for (const l of this.leaves) {
+      const lx = s(l.x);
+      const ly = s(l.y + Math.sin(time * 1.5 + l.seed) * 2);
+      ctx.fillStyle = l.brown ? '#8a6a34' : '#4a7a34';
+      ctx.fillRect(lx, ly, 4, 2);
+      ctx.fillStyle = '#7aac48';
+      ctx.fillRect(lx + 1, ly, 2, 1);
     }
     for (const r of this.ripples) {
       const life = r.big ? 1.2 : 0.7;
