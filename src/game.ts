@@ -624,6 +624,8 @@ export class Game {
   /** Vong 18 — bat cua dong dem: dem cua bo len bo ruong/bai bun, toi da 4 con, bat ban $5, 20% bi kep cang -3 mau */
   private crabs: { x: number; y: number; t: number }[] = [];
   private crabSpawnT = 0;
+  /** Vong 18 — dau chan bun: Nguoi Chim loi qua dat kho de lai vet bun mo dan, lan dau lan theo */
+  private mudPrintT = 0;
   /** Vong 15 — soi ech dem mua: dem mua ech ra bo ruong, dem spawn tung con */
   private frogSpawnT = 0;
   private wasRaining = false;
@@ -4354,6 +4356,7 @@ export class Game {
     this.squidLitDay = -1;
     this.crabs = [];
     this.crabSpawnT = 0;
+    this.mudPrintT = 0;
     this.turtle = null;
     this.turtleDone = false;
     this.lotus = [];
@@ -11731,6 +11734,19 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.frogs = this.frogs.filter((f) => f.t > 0);
     for (const q of this.squids) q.t -= dt;
     this.squids = this.squids.filter((q) => q.t > 0);
+    // Vong 18 — dau chan bun: dem Nguoi Chim loi qua dat kho de lai vet bun, lan dau lan theo
+    this.mudPrintT -= dt;
+    if (this.mudPrintT <= 0) {
+      this.mudPrintT = 0.5;
+      if (this.dayCycle.isNight && this.terrain.delta) {
+        for (const z of this.zombies) {
+          if (z.isDead || !this.camera.isVisible(z.x, z.y, 60)) continue;
+          if (this.terrain.delta.depthAt(z.x, z.y) <= 0.01) {
+            this.particles.addBloodDecal(z.x + (Math.random() - 0.5) * 8, z.y + 8, 3, 'rgba(74, 54, 28, 0.4)');
+          }
+        }
+      }
+    }
     // Vong 18 — bat cua dong dem: dem cua bo len bo ruong/bai bun, toi da 4 con
     if (this.dayCycle.isNight && this.paddies.length) {
       this.crabSpawnT -= dt;
