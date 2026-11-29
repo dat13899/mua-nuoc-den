@@ -1017,6 +1017,31 @@ export function drawCustardApple(ctx: Ctx, x: number, y: number, growing: boolea
   blit(ctx, b, x, y);
 }
 
+export function drawCashew(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
+  const b = bake(`cashew|${growing ? 1 : 0}|${ready ? 1 : 0}`, 30, 40, 15, 39, (p) => {
+    if (!growing) {
+      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // thân nâu, tán xanh thẫm, quả điều đỏ vàng treo dưới tán, hạt điều cong phía dưới quả
+    p.line(15, 38, 15, 20, '#5a3a22', 3);
+    p.ellipse(15, 15, 12, 7, '#2a5a1e');
+    p.ellipse(15, 11, 9, 5, '#3a7a2a');
+    p.dither(4, 9, 22, 6, '#1e4a16', 2);
+    if (ready) {
+      for (let i = 0; i < 2; i++) {
+        const fx = 11 + i * 8;
+        const fy = 26 + (i % 2) * 3;
+        p.ball(fx, fy, 4, 4, i % 2 ? '#e8c832' : '#e8503a');
+        p.ball(fx, fy - 1, 3, 3, i % 2 ? '#f0d860' : '#f07050');
+        p.ball(fx, fy + 4, 2, 2, '#8a6a3a');
+        p.px(fx - 1, fy + 5, '#5a4020');
+      }
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawLoofah(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
   const b = bake(`loofah|${growing ? 1 : 0}|${ready ? 1 : 0}`, 30, 40, 15, 39, (p) => {
     if (!growing) {
