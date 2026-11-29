@@ -340,6 +340,9 @@ export class Game {
   /** Vong 8 — tre con tha dieu giay bao gio: chieu ra xem dieu doan gio, bao bao sap ve hay troi yen */
   private kiteSpot: { x: number; y: number } | null = null;
   private kiteReadDay = -1;
+  /** Vong 9 — dan non la: chieu dan non gan lang, 1 tre dan 1 non; doi non do nang trua, non thua ban $8 */
+  private hatWeave: { x: number; y: number } | null = null;
+  private wearingHat = false;
   /** Mộ gió: a wooden marker for each villager the drowned took; incense there calms the coming night */
   private graves: { x: number; y: number; day: number }[] = [];
   /** Chuồng heo: feed the pig scraps once a day; after three feeds it sells at the market */
@@ -1837,6 +1840,22 @@ export class Game {
       }
       return true;
     }
+    const hw = this.hatWeave;
+    if (hw && !this.dayCycle.isNight && Math.hypot(hw.x - this.player.x, hw.y - this.player.y) < 60) {
+      if (this.village.res.TRE < 1) this.particles.spawnFloatingText('Đan nón lá cần 1 tre', hw.x, hw.y - 60, '#f87171', 11);
+      else if (!this.wearingHat) {
+        this.village.res.TRE--;
+        this.wearingHat = true;
+        this.sound.playMinePlace();
+        this.particles.spawnFloatingText('Đan xong nón lá, đội lên mát rượi — nắng trưa đỡ hẳn', hw.x, hw.y - 60, '#e2cf96', 11);
+      } else {
+        this.village.res.TRE--;
+        this.player.cash += 8;
+        this.sound.playMinePlace();
+        this.particles.spawnFloatingText('Đan xong nón lá, có người mua liền: +$8', hw.x, hw.y - 60, '#e8d07a', 11);
+      }
+      return true;
+    }
     const kt = this.kiteSpot;
     if (kt && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.52 && Math.hypot(kt.x - this.player.x, kt.y - this.player.y) < 70) {
       if (this.kiteReadDay === this.nightNumber) {
@@ -2717,6 +2736,8 @@ export class Game {
     this.herbs = 0;
     this.kiteSpot = null;
     this.kiteReadDay = -1;
+    this.hatWeave = null;
+    this.wearingHat = false;
     this.visitDay = -1;
     this.casings = 0;
     this.foxT = 0;
@@ -3167,6 +3188,16 @@ export class Game {
         if (delta.pois.some((o) => Math.hypot(o.x - kx, o.y - ky) < 100)) continue;
         this.kiteSpot = { x: kx, y: ky };
       }
+      for (let k = 0; k < 300 && !this.hatWeave; k++) {
+        const a = k * 2.9 + 2.2;
+        const hx = delta.village.x + Math.cos(a) * (160 + k * 2.5);
+        const hy = delta.village.y + Math.sin(a) * (115 + k * 1.8);
+        if (delta.depthAt(hx, hy) > 0 || delta.inHouse(hx, hy, 130) || delta.inHouse(hx, hy + 120, 60) || delta.onPath(hx, hy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - hx, o.y - hy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - hx, o.y - hy) < 100)) continue;
+        this.hatWeave = { x: hx, y: hy };
+      }
+      taken.push(this.hatWeave);
       for (let k = 0; k < 260 && !this.cafe; k++) {
         const a = k * 2.3 + 1.1;
         const cx = delta.village.x + Math.cos(a) * (120 + k * 3);
@@ -5791,6 +5822,7 @@ ${this.runSummary()}`,
 
     this.player.gear.bamboo = this.village.res.TRE >= 3;
     this.player.gear.oil = this.village.res.DAU >= 1;
+    this.player.gear.hat = this.wearingHat;
     if (this.player.gear.charms.length !== this.village.charms.length) this.player.gear.charms = this.village.charms.slice(0, 4).map((c) => CHARMS[c].color);
     // Fire eats bamboo: fences standing in flames burn down
     for (const b of this.terrain.barricades) {
@@ -6656,7 +6688,7 @@ ${this.runSummary()}`,
     const t = this.dayCycle.time01;
     const sun = Math.max(0, 1 - Math.abs(t - 0.27) / 0.08) * (1 - Math.min(1, this.weather.intensity * 1.5));
     const shade = this.inShade(p.x, p.y);
-    if (sun > 0 && !shade && !p.isDead) this.heat = Math.min(100, this.heat + dt * 3 * sun * (this.kit.has('QUAT') ? 0.7 : 1) * (this.kit.has('NON') ? 0.7 : 1) * (this.weather.gust > 0 ? 0.5 : 1));
+    if (sun > 0 && !shade && !p.isDead) this.heat = Math.min(100, this.heat + dt * 3 * sun * (this.kit.has('QUAT') ? 0.7 : 1) * (this.kit.has('NON') ? 0.7 : 1) * (this.wearingHat ? 0.5 : 1) * (this.weather.gust > 0 ? 0.5 : 1));
     else this.heat = Math.max(0, this.heat - dt * (p.wadeDepth > 0 ? 25 : shade ? 9 : 4));
     if (this.heat > 60) p.speedMultiplier = Math.min(p.speedMultiplier, 1 - (this.heat - 60) / 160);
     if (this.dazeT > 0) {
@@ -12491,6 +12523,9 @@ ${this.runSummary()}`,
         const s = this.camera.worldToScreen(this.herbGarden.x, this.herbGarden.y - 70);
         const ready = this.herbGarden.plantedDay >= 0 && this.nightNumber > this.herbGarden.plantedDay;
         this.promptScreen = { label: ready ? 'HÁI LÁ THUỐC NAM' : this.herbGarden.plantedDay < 0 && this.herbs > 0 && this.player.health < this.player.maxHealth ? `SẮC THUỐC NAM UỐNG (+30 máu, còn ${this.herbs} lá)` : this.herbGarden.plantedDay < 0 ? 'GIEO THUỐC NAM (1 rau làm giống)' : 'THUỐC NAM ĐANG MỌC', x: s.x, y: s.y };
+      } else if (!promptPoi && this.hatWeave && !this.dayCycle.isNight && Math.hypot(this.hatWeave.x - this.player.x, this.hatWeave.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.hatWeave.x, this.hatWeave.y - 70);
+        this.promptScreen = { label: this.wearingHat ? 'ĐAN NÓN LÁ (1 tre → bán $8)' : 'ĐAN NÓN LÁ (1 tre, đội lên đỡ nắng trưa)', x: s.x, y: s.y };
       } else if (!promptPoi && this.kiteSpot && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.52 && Math.hypot(this.kiteSpot.x - this.player.x, this.kiteSpot.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.kiteSpot.x, this.kiteSpot.y - 110);
         this.promptScreen = { label: this.kiteReadDay === this.nightNumber ? 'ĐÃ XEM DIỀU CHIỀU NAY' : 'XEM DIỀU ĐOÁN GIÓ (báo bão hay trời yên)', x: s.x, y: s.y };
@@ -13236,6 +13271,11 @@ ${this.runSummary()}`,
     if (this.herbGarden && this.camera.isVisible(this.herbGarden.x, this.herbGarden.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawHerbGarden(ctx, this.herbGarden.x, this.herbGarden.y, this.herbGarden.plantedDay >= 0 && this.nightNumber > this.herbGarden.plantedDay, this.herbGarden.plantedDay >= 0);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.hatWeave && this.camera.isVisible(this.hatWeave.x, this.hatWeave.y, 80)) {
+      this.camera.applyTransform(ctx);
+      VP.drawHatWeave(ctx, this.hatWeave.x, this.hatWeave.y);
       this.camera.restoreTransform(ctx);
     }
     if (this.kiteSpot && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.52 && this.camera.isVisible(this.kiteSpot.x, this.kiteSpot.y - 110, 90)) {

@@ -84,7 +84,7 @@ export class Player {
   ultimateCooldownTimer: number = 0;
   bulletTimeTimer: number = 0;
   /** What the player visibly carries (set by Game each frame on river maps) */
-  gear: { bamboo: boolean; oil: boolean; charms: string[]; jar: number } = { bamboo: false, oil: false, charms: [], jar: 0 };
+  gear: { bamboo: boolean; oil: boolean; charms: string[]; jar: number; hat: boolean } = { bamboo: false, oil: false, charms: [], jar: 0, hat: false };
 
   weapons: WeaponInstance[] = [];
   currentWeaponIndex: number = 0;
@@ -969,6 +969,17 @@ export class Player {
           ctx.fillStyle = 'rgba(200, 230, 240, 0.85)';
           ctx.fillRect([-8, 2, 8][i], [-14, -6, -20][i] + Math.round(k * 7) * 2, 2, 2);
         }
+      }
+      if (this.gear.hat && opId !== 'VANGUARD') {
+        // a woven nón lá from the village mat, wide brim shading the face
+        ctx.fillStyle = '#8a6a34';
+        ctx.fillRect(-18, -52, 36, 2);
+        ctx.fillStyle = '#e2cf96';
+        ctx.fillRect(-14, -54, 28, 2);
+        ctx.fillStyle = '#f0e0a8';
+        ctx.fillRect(-8, -56, 16, 2);
+        ctx.fillStyle = '#8a6a34';
+        ctx.fillRect(-2, -58, 4, 2);
       }
       if (this.gear.jar > 0) {
         // A glass jar of fireflies on a string at the hip, blinking; dims as they tire out

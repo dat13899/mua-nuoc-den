@@ -377,6 +377,32 @@ export function drawHerbGarden(ctx: Ctx, x: number, y: number, ready: boolean, g
   blit(ctx, b, x, y);
 }
 
+// ------------------------------------------------------------------ hat-weaving mat (chieu dan non la)
+export function drawHatWeave(ctx: Ctx, x: number, y: number) {
+  footShadow(ctx, x, y, 70);
+  const b = bake('hatweave', 36, 20, 18, 19, (p) => {
+    // a low woven mat with palm leaves to split and a stack of finished hats
+    p.box(2, 14, 32, 4, '#a8884a');
+    p.dither(3, 15, 30, 2, '#6a4e28', 2);
+    p.bamboo(2, 13, 32, 1, BAMBOO, 8);
+    // green palm leaves fanned out, half-split into strips
+    for (let k = 0; k < 4; k++) p.line(6 + k * 6, 14, 4 + k * 6, 4 + (k % 2) * 2, k % 2 ? '#4a9a3a' : '#3a7a2a', 1);
+    p.line(10, 14, 12, 6, '#6aaa3e', 1);
+    p.line(26, 14, 28, 8, '#4a9a3a', 1);
+    // a finished nón lá, cone and wide brim, leaning on the mat
+    p.ellipse(28, 13, 6, 2, '#e2cf96');
+    p.line(28, 13, 28, 5, '#f0e0a8', 1);
+    p.line(28, 5, 23, 13, '#c8a860', 1);
+    p.line(28, 5, 33, 13, '#c8a860', 1);
+    p.line(25, 9, 31, 9, '#8a6a34', 1);
+    // a half-finished hat: loose strips curling off the frame
+    p.ellipse(13, 15, 4, 1, '#d8c078');
+    p.line(13, 15, 15, 10, '#e2cf96', 1);
+    p.line(15, 10, 18, 13, '#c8a860', 1);
+  });
+  blit(ctx, b, x, y);
+}
+
 // ------------------------------------------------------------------ paper kite (dieu giay tre con tha)
 
 export function drawPaperKite(ctx: Ctx, x: number, y: number, time: number, wind: number) {
