@@ -838,6 +838,28 @@ export function drawLaLot(ctx: Ctx, x: number, y: number, leaves: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawBoNgot(ctx: Ctx, x: number, y: number, leaves: number) {
+  const b = bake('bongot|' + leaves, 36, 30, 18, 29, (p) => {
+    // bụi bồ ngót lá tròn nhỏ xanh đậm, đọt non xanh sáng khi còn nắm hái được
+    p.dither(8, 24, 20, 4, '#2a4a1e', 2);
+    const xs = [8, 14, 20, 26, 31];
+    for (let i = 0; i < xs.length; i++) {
+      const lx = xs[i];
+      const ly = 22 - (i % 3) * 4;
+      p.ellipse(lx, ly, 6, 4, i % 2 ? '#1e4a1a' : '#2a6a22');
+      p.ellipse(lx, ly - 2, 4, 3, '#3a8a30');
+      p.px(lx, ly + 3, '#143a10');
+    }
+    if (leaves > 0) {
+      p.ball(12, 10, 3, 3, '#5ac85a');
+      p.ball(24, 8, 3, 3, '#7ae87a');
+      p.px(12, 6, '#c8f8a0');
+      p.px(24, 4, '#c8f8a0');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawTac(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
   const b = bake('tac|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 34, 42, 17, 41, (p) => {
     if (!growing) {
