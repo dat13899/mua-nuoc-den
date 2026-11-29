@@ -4,7 +4,7 @@
 import { DeltaPoi } from './delta_world';
 import type { WallProp } from './types';
 import * as PO from './poi_sprites';
-import { bake, blit, footShadow } from './sprite_kit';
+import { bake, blit, footShadow, sh } from './sprite_kit';
 
 const snap = (v: number) => Math.round(v * 0.5) * 2;
 
@@ -907,7 +907,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
   const b = bake('villager|' + role + '|' + (home ? 1 : 0) + '|' + phase, 38, 36, 9, 34, (p) => {
     const OX = 9;
     const OY = 34;
-    const r = (c: string, rx: number, ry: number, w: number, h: number) => {
+    const r = (c: string | number, rx: number, ry: number, w: number, h: number) => {
       p.rect(OX + Math.round(rx * 0.65), OY + Math.round(ry * 0.65), Math.max(1, Math.round(w * 0.65)), Math.max(1, Math.round(h * 0.65)), c);
     };
     // Props first, behind or beside the body
@@ -976,6 +976,8 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r(pants, 2, -12, 4, 10);
       r('#3a2a1a', -4, -2, 4, 2);
       r('#3a2a1a', 2, -2, 4, 2);
+      r('#6a4a2a', -3, -3, 2, 1); // quai dep
+      r('#6a4a2a', 3, -3, 2, 1);
     }
     // Ao ba ba with its side-placket line
     r(out, -8, -26 + lift, 16, 16);
@@ -983,10 +985,20 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
     r(shirtLit, -6, -24 + lift, 4, 14);
     r(shirtLit, -6 + swayQ * 2, -12 + lift, 12, 2); // gau ao bay theo gio
     r('#1a1010', 2, -22 + lift, 2, 10);
+    const shirtD = sh(shirt, 0.7);
+    // Co ao tim, cuc tren nep, tui ao co nap nhu ao nguoi choi
+    r(shirtD, -2, -24 + lift, 2, 2);
+    r(shirtD, 4, -24 + lift, 2, 2);
+    r('#e8dfc8', 2, -20 + lift, 2, 1); // cuc
+    r('#e8dfc8', 2, -16 + lift, 2, 1);
+    r(shirtD, -4, -16 + lift, 4, 3); // tui ao
+    r(shirtLit, -4, -16 + lift, 4, 1);
     // Head
     r(out, -6, -34 + lift, 12, 10);
     r(skin, -4, -32 + lift, 8, 8);
     r('#1a1008', 0, -30 + lift, 2, 2);
+    r(sh(skin, 0.72), 3, -28 + lift, 2, 2); // mui
+    r('#7a2a20', 0, -26 + lift, 3, 1); // mieng
     // Headwear: khan van for the healer, khan ran for the lampwright, a non la for the fisher
     if (role === 'HEALER' || role === 'COOK') {
       r('#3a2a3a', -6, -36 + lift, 12, 4);
