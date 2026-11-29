@@ -279,14 +279,32 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 
 Lưu ý: từ vòng 10, push lên `origin/master` bị chặn ngay từ commit đầu (`797802e`): SSH qua proxy báo `kex_exchange_identification: banner line 0: muse: Other TCP connections is turned off for this assistant. To allow it, ask the user to open Muse settings -> Permissions -> Direct network protocols and switch other_tcp from Deny to Ask.` rồi `Connection reset by 198.19.0.1 port 3128`. Cả 11 commit vòng 10 (5 ý + 5 cải thiện + docs) đều đã commit local trên `master`, build + check pass từng step, nhưng chưa push được — cần user bật quyền `other_tcp` rồi `git push origin master` một lần là đủ (không force-push). Kiểm tra: `gh` chưa đăng nhập, HTTPS API trả 403 nên không có đường push khác.
 
-## Ý tưởng chưa làm — vòng 11 (chỉ đề xuất, chưa làm)
+## Vòng ý tưởng 11 — đã làm xong ngày 29/11/2026 (mỗi ý một commit + push riêng, build + check pass)
 
-Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 10:
+Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `d1048aa`):
 
-1. Đua ghe ngo đêm rằm: đêm TRANG_RAM, ghe ngo làng đua với ghe xóm bên trên sông, E đặt cược $20 — ghe làng thắng thì được $50, cả làng vui đêm đó; thua thì mất tiền cược.
-2. Trồng sen lấy gương sen: ao sen mới cạnh làng, gieo hạt sen 1 rau, qua 2 đêm hái gương sen — bán $15 hoặc nấu chè sen +30 máu.
-3. Lợp mái nhà dột mùa mưa: mưa lớn làm mái nhà dột, nhà dột thì dân ốm không gác đêm đó; sáng báo mưa thì E lợp mái 1 tre trước khi mưa tới.
-4. Thầy lang ghé làng: một ngày mỗi tuần thầy lang chống xuồng tới, E mua thang thuốc $30 hồi đầy máu hoặc chữa dân ốm trong làng.
-5. Bánh bò thốt nốt đêm: tối có bà bán bánh gánh ngang sân đình, mua $5 ăn no bụng +10 máu; bánh mua để qua đêm thì thiu, ăn vào đau bụng -10 máu.
+1. Đua ghe ngo đêm rằm (`ea64be0`): đêm TRANG_RAM, chiều tối (0.4–0.52) E ở bến đặt cược $20 cho ghe làng; hai ghe ngo đua trên sông từ lúc chạng vạng (sprite riêng trong `boat_sprites.ts`, ghe làng cờ đỏ, ghe xóm bên cờ xanh), tới 0.7 ghe về đích — thắng được $50, cả làng vui đêm đó (dân quân bắn mạnh hơn, bớt 20 sợ), thua thì mất tiền cược; đồng hồ hiện "· ĐUA GHE NGO" ngày đặt cược và đêm đua.
+2. Trồng sen lấy gương sen (`405556d`): ao sen mới cạnh làng (sprite riêng trong `village_props.ts`), ban ngày E gieo 1 rau làm giống, qua 2 đêm hái được 2 gương sen — bán $15/gương ở ao, hoặc nấu chè hạt sen nước cốt dừa ở bếp lửa (+40 bụng, +30 máu).
+3. Lợp mái nhà dột mùa mưa (`74c011f`): sáng báo bão (40% ngày có bão) thì mưa lớn làm dột 2 mái nhà có dân ở, E ở cửa nhà dột lợp 1 tre trước tối (vẽ giọt mưa rỏ qua mái rách trên cửa); nhà nào còn dột tới đêm thì dân trong nhà ốm, sáng sau không góp đạn.
+4. Thầy lang ghé làng (`d06681b`): ngày 2, 9, 16... thầy lang chống xuồng ghé làng một ngày (sprite riêng trong `village_props.ts`: ông lang gánh thuốc), E mua thang thuốc $30 hồi đầy máu, nhà nào ốm thì thầy chữa hết $20 (+1 công đức); chiều tối thầy lại chèo đi.
+5. Bánh bò thốt nốt đêm (`baca4c7`): tối bà bán bánh gánh ngang sân đình (sprite riêng trong `village_props.ts`, hơi bánh bốc khói), E mua $5 một cái mang về — ăn trong đêm thì no bụng +10 máu, để qua đêm thì thiu, ăn vào đau bụng -10 máu.
 
-Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5, vòng 6, vòng 7, vòng 8, vòng 9 và vòng 10.
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Báo trước đua ghe ngo lúc gieo điềm (`ee523bf`): đêm rằm có đua thì báo ngay từ 0.4, để kịp ra bến đặt cược trước tối.
+- B. Sen nở gương thì báo lúc sáng (`0bd408f`): sáng ra ao sen vừa nở gương thì hiện chữ nhắc hái, khỏi quên.
+- C. Dân ốm tự khỏi sau 2 đêm (`704ff8f`): không gặp thầy lang thì dân ốm cũng tự khỏi sau 2 đêm, khỏi bị phạt góp đạn kéo dài vô hạn; thầy lang chữa thì xóa luôn đồng hồ ốm.
+- D. Đồng hồ hiện ngày thầy lang ghé (`c44f7c5`): ngày 2, 9, 16... đồng hồ hiện "· THẦY LANG GHÉ" để biết đường đi mua thuốc.
+- E. Không đặt cược vẫn báo kết quả đua (`dc908d7`): đêm rằm không cược thì tới 0.7 vẫn hiện chữ báo ghe nào về nhất, để cuộc đua là sự kiện của cả làng.
+
+## Ý tưởng chưa làm — vòng 12 (chỉ đề xuất, chưa làm)
+
+Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 11:
+
+1. Gánh chè đậu xanh đêm: tối có gánh chè đi ngang sân đình, mua $8 ăn no bụng +15 máu, chè nóng còn bớt 20 sợ.
+2. Đốt rơm hun chuột đồng: ban ngày đốt đống rơm ngoài đồng tốn 1 dầu, chuột chạy ra, E bắt được tối đa 3 con bán $5/con.
+3. Lợp mái lá che nắng cho trâu: trưa nắng trâu mệt không cày, E lợp mái lá 2 tre cho chỗ trâu nằm — trâu khỏe thì cày thêm được 1 ô ruộng mỗi ngày.
+4. Ông đồ viết sớ cầu an đêm Tết: đêm giao thừa ông đồ ngồi ở đình viết sớ $10, dán sớ trước cửa đình thì đêm đó Người Chìm kéo lên ít hơn 20%.
+5. Nuôi cá chép trong ao sen: ao sen thả 2 cá chép $20, cá lớn sau 3 đêm — bán $60 hoặc thả phóng sinh +2 công đức.
+
+Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5, vòng 6, vòng 7, vòng 8, vòng 9, vòng 10 và vòng 11.
