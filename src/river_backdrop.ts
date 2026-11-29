@@ -120,7 +120,9 @@ export function renderRiverBackdrop(
   const p = isDay ? t01 / 0.5 : (t01 - 0.5) / 0.5;
   const bx = Math.round(viewW * (0.08 + 0.84 * p) - camX * scale * 0.02);
   const by = Math.round(hy - 12 - (hy - 26) * Math.sin(Math.PI * p));
-  ctx.globalAlpha = 1 - storm * 0.9;
+  // May bay che mat troi: anh sang mo dan roi sang lai theo chu ky may troi (~1 phut)
+  const cloudVeil = 0.7 + 0.3 * Math.sin(time * 0.11 + 1.7);
+  ctx.globalAlpha = (1 - storm * 0.9) * cloudVeil;
   if (isDay) {
     const low = 1 - Math.sin(Math.PI * p);
     ctx.fillStyle = css(mix(hex('#fff4c8'), hex('#ffb070'), low));

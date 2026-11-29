@@ -185,9 +185,19 @@ export class Atmosphere {
     }
   }
 
-  /** Screen-space layer (no camera transform): sun shafts, herons, falling leaves, wild fireflies. */
-  renderScreen(ctx: CanvasRenderingContext2D, viewW: number, viewH: number, camera: Camera, time: number, sunShaft: number, daylight: number, night = 0) {
+  /** Screen-space layer (no camera transform): sun shafts, herons, falling leaves, wild fireflies, morning fog veil. */
+  renderScreen(ctx: CanvasRenderingContext2D, viewW: number, viewH: number, camera: Camera, time: number, sunShaft: number, daylight: number, night = 0, veil = 0) {
     ctx.save();
+    if (veil > 0.02) {
+      // Man suong sang: 3 dai suong mo troi ngang man hinh, day nhat luc binh minh roi tan dan
+      for (let i = 0; i < 3; i++) {
+        const drift = ((time * (5 + i * 2) + i * 173) % (viewW + 320)) - 160;
+        const y = viewH * (0.25 + i * 0.22) + Math.sin(time * 0.3 + i * 2) * 6;
+        ctx.globalAlpha = veil * (0.1 - i * 0.02);
+        ctx.drawImage(getMistSprite(), Math.round(drift), Math.round(y - 14), 320, 28);
+      }
+      ctx.globalAlpha = 1;
+    }
     if (sunShaft > 0.02) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = '#ffcf8a';
