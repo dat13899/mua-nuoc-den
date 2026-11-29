@@ -11470,8 +11470,10 @@ ${this.runSummary()}`,
       if (promptMarket) {
         const g2 = MARKET_GOODS[promptMarket.kind];
         const s = this.camera.worldToScreen(promptMarket.x + 25, promptMarket.y - 96);
-        const p2 = this.nightMarketNight === this.nightNumber ? g2.price * 2 : g2.price;
-        this.promptScreen = { label: `MUA ${g2.name.toUpperCase()} $${p2}${this.nightMarketNight === this.nightNumber ? ' (PHIÊN RẰM)' : this.morningFairDay === this.nightNumber + 1 && (promptMarket.kind === 'DAN' || promptMarket.kind === 'HIEM') ? ' (PHIÊN SÁNG)' : ''}`, x: s.x, y: s.y };
+        // Giá hiện trong prompt phải khớp giá lúc mua: phiên rằm gấp đôi, lễ chợ hoa giảm nửa
+        const p2 = this.nightMarketNight === this.nightNumber ? g2.price * 2 : this.festival === 'CHO_HOA' ? Math.ceil(g2.price / 2) : g2.price;
+        const fairTag = this.nightMarketNight === this.nightNumber ? ' (PHIÊN RẰM)' : this.festival === 'CHO_HOA' ? ' (GIẢM NỬA)' : this.morningFairDay === this.nightNumber + 1 && (promptMarket.kind === 'DAN' || promptMarket.kind === 'HIEM') ? ' (PHIÊN SÁNG)' : '';
+        this.promptScreen = { label: `MUA ${g2.name.toUpperCase()} $${p2}${fairTag}`, x: s.x, y: s.y };
       } else if (promptSluice) {
         const s = this.camera.worldToScreen(promptSluice.x, promptSluice.y - 84);
         this.promptScreen = { label: promptSluice.open ? 'ĐÓNG CỐNG' : 'MỞ CỐNG (xả nước vô)', x: s.x, y: s.y };
