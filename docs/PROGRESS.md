@@ -585,6 +585,28 @@ Lưu ý: lúc khảo sát đã phát hiện 3 cải thiện tưởng chưa có t
 
 Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem dế có ra bãi cỏ ban ngày và đá được ở đình không, cây bần có trồng được ven sông và chắn ngập thật không, củi trôi có dạt lên bờ sau đêm triều cường không, ốc len/tôm càng có bắt được và nấu được 2 món mới không, đồng hồ có hiện đúng số đêm đổi mùa/hội ma không, và prompt câu cắm/bếp/sổ công đức có hiện đúng số không.
 
+## Vòng ý tưởng 22 — đã làm xong ngày 30/11/2026 (mỗi ý một commit + push riêng, build + check pass)
+
+Vòng thứ bảy của vòng lặp vô hạn user dặn ngày 30/11/2026: mỗi vòng 5 ý tưởng mới + 5 góp ý cải thiện, phạm vi toàn bộ game (logic + đồ họa), tự quyết không cần hỏi, mỗi step commit + push và tóm tắt, xong vòng này lặp vòng mới. Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `6002067`):
+
+1. Ruộng muối ven sông (`6856edc`): ô muối mới ven sông cạnh làng (sprite riêng `drawSaltField` trong `village_props.ts`), nắng sớm kết tinh 2 đống muối mỗi sáng, mưa lớn làm tan; E lượm tối đa 5 muối mang theo — ủ mắm thì ướp muối trắng, mắm chín sau 1 đêm thay vì 2, hoặc bán cho ghe ve chai $8/muối.
+2. Nuôi tằm lấy tơ (`23671cf`): cây dâu + giỏ tằm mới cạnh làng (sprite riêng `drawMulberry`/`drawSilkBasket` trong `village_props.ts`), cây dâu ra 2 lá non mỗi sáng, E hái lá (mang tối đa 3) cho tằm ăn 2 lần thì tằm nhả tơ làm kén — thu kén bán $25/kén.
+3. Đê bao làng (`bacd2ff`): cọc đê mới cạnh đình (sprite riêng `drawDikePost` trong `village_props.ts`, tre xếp chồng theo tiến độ, xong thì cắm cờ đỏ), E góp 1 tre/lần, đủ 8 tre thì đê xong — đêm triều cường nhà không ngập, ruộng không úng; đồng hồ hiện tiến độ (x/8) và "· ĐÊ BAO" khi xong.
+4. Cờ tướng ở đình (`f59cfe6`): chiều (0.3–0.45, tránh đụng trống chầu từ 0.45) E ở đình đánh 1 ván/ngày với ông đồ — thắng (55%) +$15 bớt 15 sợ, thua bớt 5 sợ; bàn cờ vẽ trước đình buổi chiều (sprite riêng `drawChessBoard` trong `village_props.ts`).
+5. Cồn cát giữa sông (`4b1ab3a`): trưa nước ròng (0.27) nổi lên 3 điểm đồ quý giữa sông (ngọc trai +$80, trứng rùa +$30, tiền rơi +$40, bùa), E lượm; chiều nước lên (0.52) cồn cát chìm mất, đồ chưa lượm trôi theo sông (sprite riêng `drawSandbar` trong `village_props.ts`).
+
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Ghe hàng rong bán thêm dầu (`b2f92c6`): ghe thứ ba bán 1 dầu $20 (trước đây chỉ có đạn $15 và đồ ăn $10), prompt nói rõ loại hàng theo ghe.
+- B. Đồng hồ hiện trạng thái thủy triều (`f5afd4d`): thêm nhãn theo `delta.tide` thật — NƯỚC RÒNG / ĐANG LÊN / NƯỚC LỚN / ĐANG RÚT.
+- C. Bản đồ hiện chấm ruộng muối, giỏ tằm, cồn cát (`d8809d2`): minimap (nhỏ và lớn) thêm chấm trắng ruộng muối, chấm hồng giỏ tằm, chấm vàng nhấp nháy cồn cát.
+- D. Cây trồng mới đổ bóng (`a3e910b`): xoài, bần lớn, dừa xiêm, dừa nước, dâu cùng đổ bóng theo hướng mặt trời/mặt trăng trong hệ bóng đổ chung (mức Vừa/Cao).
+- E. Mực sủa báo cồn cát nổi lúc trưa (`983224f`): trưa cồn cát nổi thì Mực sủa "Gâu gâu! Cồn cát nổi giữa sông, có đồ kìa!" + banner nhắc đi lượm, đồng hồ hiện "· CỒN CÁT" khi cồn cát đang nổi.
+
+Lưu ý: lúc làm ý 1 từng build lỗi do biến `sf` trùng tên với `const sf = this.stranded` trong cùng hàm `tryDeltaInteract` (đã sửa ngay bằng script fix, đổi thành `saltF`, không commit lỗi nào lên master). Lúc làm ý 2, patch script lần đầu dừng giữa chừng do anchor reset `this.mamSalted = false;` có 2 chỗ (đã chạy tiếp các patch còn lại với anchor riêng). Lúc làm ý 3, script patch lần đầu lỗi cú pháp do template literal lồng nhau (chưa áp dụng gì, đã viết lại script sạch).
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem ruộng muối/cây dâu/giỏ tằm/cọc đê có đặt đúng chỗ khô gần làng không, muối có kết tinh mỗi sáng và mưa có làm tan không, ủ mắm có muối có chín sau 1 đêm không, tằm có làm kén sau 2 lần cho ăn không, góp đủ 8 tre đê có chặn ngập thật không, cờ tướng có đánh được buổi chiều không, cồn cát có nổi trưa nước ròng và chìm chiều không, Mực có sủa báo cồn cát không, và đồng hồ có hiện đúng thủy triều/đê bao/cồn cát không.
+
 ## Buoc x2 (pass do hoa, chen giua huong C va D) — da xong ngay 29/11/2026
 
 Ve lai nguoi choi va cho Muc o do chi tiet x2 that su (mat do diem gap doi, khong phai phong to anh cu), giu dung kich thuoc world va hitbox. Nguoi choi: sheet code-drawn trong `sprite_gen.ts` (khong phai PNG `public/assets/pixel/op_*` — do la sheet arena cu, map song dung `useRiverFolkArt()`) tu 20x26 len 40x52 sheet px, ve 1 world/px thay vi 2 (them mat 2x2 co anh sang, long may, mui, mieng, go ma, co tim, cuc, tui co nap, mieng va, that lung nut hong, khan ran caro 2 hang, non la 5 lop nan + day deo cam, kinh bao ho, hat cuom khan xep, ngon tay, dep co quai + ngon chan); `FOLK_FRAME` 40x52 (tay 11/26, co 18), `player.ts` doi scale ve theo tints de giu tay/sung/bong dung vi tri cu. Cho Muc: than bake tu 20x7/14x11/17x12 len 40x14/28x22/34x24 Pix (giu 40x14 nam, 28x22 ngoi, 34x24 dung world) qua `blit` them tham so scale=1, them long dither, ngon chan, chom duoi, vet long sang; dau ve live them anh mat, mui bong, ria mep, trong tai, vong co do co chuong. Build + check pass, 1 commit + push len master.
