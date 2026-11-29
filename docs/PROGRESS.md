@@ -95,8 +95,32 @@ Danh sách đầy đủ kèm vị trí code có thể lập lại bằng cách t
    - FPS không được tăng quá 7 ms mỗi khung.
 5. Commit từng phần, push lên `master` (tự deploy). Sau đó cập nhật bảng ở file này.
 
-## Ý tưởng chưa làm
+## Vòng ý tưởng 1 — đã làm xong ngày 29/11/2026 (mỗi ý một commit + push riêng, build + check pass)
 
-- Vòng lặp "5 ý tưởng → làm → lặp lại" đã dừng khi chạm 80% mức dùng tuần.
-- Muốn mở lại thì bắt đầu bằng 5 ý tưởng mới, ưu tiên bản đồ 1 và chế độ vô tận.
-- Mỗi ý làm xong thì commit và push riêng.
+Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `6431673`):
+
+1. Bến đò đưa dân qua sông (`24a0284`): E ở bến khi có xuồng, ban ngày, 1 chuyến/ngày, 2-3 dân, 14 s, Người Chìm níu xuồng là mất một người, thưởng $25/người an toàn.
+2. Lò rèn đúc đạn theo ngày (`60f0e37`): 1 sắt + 1 than mỗi mẻ, tối đa 3 mẻ/ngày, đúc xong nòng súng nguội hẳn, prompt đình hiện số mẻ đã đúc.
+3. Đêm hội thả đèn trời đêm rằm (`1cea7a3`): đêm TRANG_RAM, E ở sân đình đốt đèn trời, 1 dầu + 1 tre mỗi đèn, tối đa 3, xua ma lai đang có và chặn ma lai mới đêm đó, hết sợ.
+4. Điểm câu cá đêm ở bến (`7be23b2`): câu ở đầu bến ban đêm, cá hiếm $80, 15% charm, 15% hộp đạn, 20% bị níu dây.
+5. Tủ thuốc làng (`8435414`): tủ cạnh giếng, 1 rau + 1 cá chế thuốc mỗi ngày, vá cửa nhà và dân quân, dân gác đêm đó bắn mạnh hơn (sát thương 34→55, tốc bắn 1.6→2.4).
+
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Hướng dẫn đầu game (`f672026`): thêm tip lao móc Z, mấy mẹo đầu hiện mỗi 12 s để nắm hết trong phút đầu, lưu `meta.seenTips`.
+- B. Prompt E rõ hơn (`047a1cb`): hiện còn bao nhiêu thứ gần nhau, bấm O đổi ưu tiên điểm truyện / đồ gần (nguyên liệu, lờ, tổ, mộ).
+- C. Cân bằng đêm 1 vô tận (`c190843`): bớt 30% đợt đầu đêm 1, từ đêm 2 giữ nguyên.
+- D. HUD đạn / độ bền súng (`95a46df`): hiện cảnh báo ĐẠN SẮP HẾT khi còn ≤1 băng, NÒNG NÓNG khi barrelHeat ≥0.7.
+- E. Nhật ký đêm (`66f97d1`): thêm dòng sáng ra đếm lại — dân còn/mất đêm qua, số nhà còn nguyên/tổng số.
+
+## Ý tưởng chưa làm — vòng 2 (chỉ đề xuất, chưa làm)
+
+Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 1:
+
+1. Sửa tỉ lệ trâu và rùa vàng theo mắt thật: kiểm tra bằng mắt 29/11 thấy trâu cao 1,6–1,8 lần người chơi, rùa vàng dài 1,8–2,8 lần người, rùa còn khung xám mờ quanh sprite, có lúc nhân vật hiện trên mái nhà (nghi lỗi depth) — thu nhỏ trâu/rùa về tỉ lệ thật, sửa khung xám, kiểm tra lại depth nhà.
+2. Chợ phiên đêm rằm ở bến: đêm trăng rằm, ghe chợ neo ở bến bán đồ hiếm (charm, đạn, thuốc) giá cao, chỉ mở một đêm, hết đêm là đi.
+3. Đê bao chống lũ: dùng tre + đất đắp đê quanh nhà thấp, giảm ngập nhà đêm lũ, đê hư thì sáng hôm sau phải sửa lại.
+4. Chó Mực đánh hơi đồ chìm: lúc nước ròng, Mực sủa khi gần đồ chìm dưới bùn, đào lên được sắt, dầu hoặc charm.
+5. Bão lớn và trú bão trong đình: khi bão to sắp tới, dân làng chạy vào đình, người chơi phải gõ mõ tập hợp trước giờ bão, ai còn ngoài đồng thì sợ tăng nhanh.
+
+Mỗi ý làm xong thì commit và push riêng, như vòng 1.
