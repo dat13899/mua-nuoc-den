@@ -510,6 +510,8 @@ export class Game {
   /** Chuột đồng after the pantry at night, and the cat that hunts them */
   private rats: { x: number; y: number; t: number; fed: boolean }[] = [];
   private ratT = 20;
+  /** Vong 12 — dot rom hun chuot dong: ban ngay dot dong rom ton 1 dau, chuot chay ra, E bat duoc toi da 3 con ban $5/con */
+  private fieldRats: { x: number; y: number; t: number; face: number }[] = [];
   private cat: { x: number; y: number; t: number; face: number; pounce: number } | null = null;
   private maXo: { x: number; y: number; hp: number; loot: string | null; t: number; hurt: number; ex: number; ey: number }[] = [];
   /** Bản đồ nhỏ: a shrunk picture of the land and water, refreshed every few seconds; M blows it up */
@@ -1719,6 +1721,7 @@ export class Game {
       this.cakeSeller = null;
       if (this.cakesHeld > 0) this.cakeStale = true;
       this.cheVendor = null;
+      this.fieldRats = [];
       this.mirrorSpot = null;
       this.ghostLanternDoors = [];
       if (this.fireflyJars > 0 || this.fireflies > 0) this.particles.spawnFloatingText('Sáng ra, thả đom đóm trong lọ về đồng — tối lại bắt', this.player.x, this.player.y - 90, '#d8f08a', 11);
@@ -2032,6 +2035,39 @@ export class Game {
         this.particles.spawnFloatingText('Thuốc nam mới gieo, sáng mai mới hái được lá', hg.x, hg.y - 50, '#c8b890', 11);
       }
       return true;
+    }
+    // Vong 12 — dot rom hun chuot dong: E gan chuot dang chay thi bat duoc, ban $5/con
+    for (let i = this.fieldRats.length - 1; i >= 0; i--) {
+      const fr = this.fieldRats[i];
+      if (Math.hypot(fr.x - this.player.x, fr.y - this.player.y) < 40) {
+        this.fieldRats.splice(i, 1);
+        this.player.cash += 5;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Bắt được chuột đồng, bán $5 (chuột đồng béo, người ta mua làm thịt)', fr.x, fr.y - 30, '#e8d07a', 11);
+        return true;
+      }
+    }
+    // Vong 12 — dot rom hun chuot dong: ban ngay dot dong rom ton 1 dau, 3 chuot chay ra
+    if (!this.dayCycle.isNight) {
+      for (let i = this.haystacks.length - 1; i >= 0; i--) {
+        const h = this.haystacks[i];
+        if (Math.hypot(h.x - this.player.x, h.y - this.player.y) < 60) {
+          if (this.village.res.DAU < 1) {
+            this.particles.spawnFloatingText('Đốt rơm hun chuột cần 1 dầu', this.player.x, this.player.y - 60, '#f87171', 11);
+          } else {
+            this.village.res.DAU--;
+            this.haystacks.splice(i, 1);
+            this.chemistry.igniteAt(h.x, h.y, 40, 4);
+            for (let k = 0; k < 3; k++) {
+              const a = (k / 3) * Math.PI * 2 + Math.random();
+              this.fieldRats.push({ x: h.x + Math.cos(a) * 20, y: h.y + Math.sin(a) * 14, t: 25, face: Math.cos(a) > 0 ? 1 : -1 });
+            }
+            this.sound.playFlame();
+            this.particles.spawnFloatingText('Đốt rơm hun chuột! 3 con chuột đồng chạy tán loạn — đuổi theo mà bắt, bán $5/con', h.x, h.y - 50, '#ffb04a', 12);
+          }
+          return true;
+        }
+      }
     }
     // Vong 11 — trong sen lay guong sen: gieo 1 rau, qua 2 dem hai 2 guong; guong ban $15, nau che sen o bep lua +30 mau
     const lp = this.lotusPond;
@@ -3266,6 +3302,7 @@ export class Game {
     this.meteors = [];
     this.skyStones = [];
     this.rats = [];
+    this.fieldRats = [];
     this.cat = null;
     this.maXo = [];
     this.crocs = [];
@@ -10273,6 +10310,22 @@ ${this.runSummary()}`,
   private updateRats(dt: number) {
     const d = this.terrain.delta;
     if (!d) return;
+    // Vong 12 — dot rom hun chuot dong: chuot dong chay tron khoi dong rom dang chay, 25 s thi chui mat
+    for (let i = this.fieldRats.length - 1; i >= 0; i--) {
+      const r = this.fieldRats[i];
+      r.t -= dt;
+      if (r.t <= 0) {
+        this.fieldRats.splice(i, 1);
+        continue;
+      }
+      const dx = r.x - this.player.x;
+      const dy = r.y - this.player.y;
+      const dd = Math.hypot(dx, dy) || 1;
+      const sp = 120;
+      r.x += (dx / dd) * sp * dt + Math.sin(r.t * 14) * 14 * dt;
+      r.y += (dy / dd) * sp * dt * 0.7;
+      if (Math.abs(dx) > 2) r.face = dx > 0 ? 1 : -1;
+    }
     const home = d.village;
     const p = this.player;
     const night = this.dayCycle.isNight;
@@ -10345,6 +10398,10 @@ ${this.runSummary()}`,
 
   private drawRatsAndCat(ctx: CanvasRenderingContext2D) {
     const vx = this.terrain.delta?.village.x ?? this.player.x;
+    for (const r of this.fieldRats) {
+      if (!this.camera.isVisible(r.x, r.y, 20)) continue;
+      CS.drawRat(ctx, r.x, r.y, r.face, false, Math.floor(r.t * 10) % 2);
+    }
     for (const r of this.rats) {
       if (!this.camera.isVisible(r.x, r.y, 20)) continue;
       const toward = vx > r.x ? 1 : -1;
@@ -13187,6 +13244,12 @@ ${this.runSummary()}`,
         const s = this.camera.worldToScreen(this.herbGarden.x, this.herbGarden.y - 70);
         const ready = this.herbGarden.plantedDay >= 0 && this.nightNumber > this.herbGarden.plantedDay;
         this.promptScreen = { label: ready ? 'HÁI LÁ THUỐC NAM' : this.herbGarden.plantedDay < 0 && this.herbs > 0 && this.player.health < this.player.maxHealth ? `SẮC THUỐC NAM UỐNG (+30 máu, còn ${this.herbs} lá)` : this.herbGarden.plantedDay < 0 ? 'GIEO THUỐC NAM (1 rau làm giống)' : 'THUỐC NAM ĐANG MỌC', x: s.x, y: s.y };
+      } else if (!promptPoi && this.fieldRats.some((r) => Math.hypot(r.x - this.player.x, r.y - this.player.y) < 40)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'BẮT CHUỘT ĐỒNG (bán $5/con)', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.dayCycle.isNight && this.haystacks.some((h) => Math.hypot(h.x - this.player.x, h.y - this.player.y) < 60)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: this.village.res.DAU >= 1 ? 'ĐỐT RƠM HUN CHUỘT (1 dầu, chuột chạy ra bắt bán $5/con)' : 'ĐỐT RƠM HUN CHUỘT (cần 1 dầu)', x: s.x, y: s.y };
       } else if (!promptPoi && this.lotusPond && !this.dayCycle.isNight && Math.hypot(this.lotusPond.x - this.player.x, this.lotusPond.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.lotusPond.x, this.lotusPond.y - 70);
         const ready = this.lotusPond.plantedDay >= 0 && this.nightNumber > this.lotusPond.plantedDay + 1;
