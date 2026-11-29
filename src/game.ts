@@ -331,11 +331,13 @@ export class Game {
   /** Belongings left in a house given up to the flood: salvage them once the water drops */
   private salvage: { x: number; y: number }[] = [];
   /** Chó Mực đánh hơi đồ chìm: 3 điểm mỗi ngày trên bùn lúc nước ròng, Mực sủa và chạy tới */
-  private sunkSpots: { x: number; y: number }[] = [];
+  private sunkSpots: { x: number; y: number; gold?: boolean }[] = [];
   private sunkDay = -1;
   private sunkFound = 0;
   /** Bãi bồi sau lũ: ngày sau lũ có gấp đôi điểm đồ chìm (6 thay vì 3), Mực đánh hơi được nhiều hơn */
   private mudflatDay = -1;
+  /** Vong 6 — bai vang sau lu: sang sau dem TRIEU_CUONG, do chim duoi bun thanh vang vun / ngoc trai */
+  private goldBeachDay = -1;
   private sunkCap = 3;
   /** Vó bè: big lift nets on the bank; lower one, wait, haul it up full of fish */
   private liftNets: { x: number; y: number; dir: number; down: boolean; t: number }[] = [];
@@ -1346,6 +1348,8 @@ export class Game {
       this.sunkDay = this.nightNumber;
       this.sunkFound = 0;
       this.sunkCap = this.nightNumber === this.mudflatDay ? 6 : 3;
+      const goldDay = this.nightNumber === this.goldBeachDay;
+      if (goldDay) this.ui.showEventBanner('✨ Bãi vàng sau lũ! Đêm qua triều cường rút để lại vàng vụn với ngọc trai dưới bùn — Mực đánh hơi thấy hết.', 5000);
       this.sunkSpots = [];
       if (this.sunkCap === 6) this.ui.showEventBanner('🌊 Bãi bồi sau lũ lộ ra nhiều đồ chìm — hôm nay Mực đánh hơi được gấp đôi (6 điểm thay vì 3).', 5000);
       for (let k = 0; k < 200 && this.sunkSpots.length < this.sunkCap; k++) {
@@ -1356,7 +1360,7 @@ export class Game {
         if (Math.hypot(x - delta.village.x, y - delta.village.y) < 350) continue;
         if (delta.houses.some((h) => x > h.x - 60 && x < h.x + h.w + 60 && y > h.y - 60 && y < h.y + h.h + 60)) continue;
         if (this.sunkSpots.some((s) => Math.hypot(s.x - x, s.y - y) < 300)) continue;
-        this.sunkSpots.push({ x: Math.round(x / 2) * 2, y: Math.round(y / 2) * 2 });
+        this.sunkSpots.push({ x: Math.round(x / 2) * 2, y: Math.round(y / 2) * 2, gold: goldDay });
       }
     }
     if (crossed(0.75) && this.vow === 'DOT_DONG') this.burnTheFields();
@@ -1778,7 +1782,15 @@ export class Game {
       this.sunkFound++;
       const r = Math.random();
       this.sound.playPickup();
-      if (r < 0.5) {
+      if (sunk.gold) {
+        if (r < 0.5) {
+          this.player.cash += 80;
+          this.particles.spawnFloatingText(`Đào được vàng vụn dưới bùn bãi vàng: +$80 (${this.sunkFound}/${this.sunkCap} hôm nay)`, sunk.x, sunk.y - 50, '#ffd27a', 12);
+        } else {
+          this.player.cash += 120;
+          this.particles.spawnFloatingText(`Đào được viên ngọc trai dưới bùn bãi vàng: +$120 (${this.sunkFound}/${this.sunkCap} hôm nay)`, sunk.x, sunk.y - 50, '#f0e8ff', 12);
+        }
+      } else if (r < 0.5) {
         this.village.res.SAT += 2;
         this.particles.spawnFloatingText(`Mực đào được đống sắt chìm dưới bùn: +2 sắt (${this.sunkFound}/${this.sunkCap} hôm nay)`, sunk.x, sunk.y - 50, '#c8b890', 12);
       } else if (r < 0.8) {
@@ -2404,6 +2416,7 @@ export class Game {
     this.sunkDay = -1;
     this.sunkFound = 0;
     this.mudflatDay = -1;
+    this.goldBeachDay = -1;
     this.sunkCap = 3;
     this.dikes = new Set();
     this.dikeBroken = new Set();
@@ -10544,6 +10557,8 @@ ${this.runSummary()}`,
     switch (this.nightEvent) {
       case 'TRIEU_CUONG':
         delta.floodBoost += 0.08;
+        // Vong 6 — bai vang sau lu: sang sau dem nay, do chim duoi bun la vang vun voi ngoc trai
+        this.goldBeachDay = this.nightNumber;
         return ' 🌊 Triều cường: nước tràn vô tới sân làng.';
       case 'GIONG':
         this.weather.force(0.95);
@@ -12861,8 +12876,9 @@ ${this.runSummary()}`,
         ctx.fillStyle = '#6a4a2a';
         ctx.fillRect(Math.round(q.x / 2) * 2 - 6, Math.round(q.y / 2) * 2 - 4, 12, 4);
         if (Math.floor(this.runClock * 4) % 2 === 0) {
-          ctx.fillStyle = '#ffe8a0';
+          ctx.fillStyle = q.gold ? '#ffd27a' : '#ffe8a0';
           ctx.fillRect(Math.round(q.x / 2) * 2 + 4, Math.round(q.y / 2) * 2 - 6, 2, 2);
+          if (q.gold) ctx.fillRect(Math.round(q.x / 2) * 2 - 6, Math.round(q.y / 2) * 2 - 6, 2, 2);
         }
       }
       this.camera.restoreTransform(ctx);
