@@ -4,7 +4,7 @@
 
 import { drawMarketBoatSprite } from './boat_sprites';
 
-export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM' | 'CAU_DOI';
+export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM' | 'CAU_DOI' | 'PHAO';
 
 export interface MarketBoat {
   x: number;
@@ -24,6 +24,7 @@ export const MARKET_GOODS: Record<MarketKind, { name: string; price: number }> =
   DAN: { name: 'Đạn đặc biệt', price: 40 },
   HIEM: { name: 'Bó đồ hiếm', price: 60 },
   CAU_DOI: { name: 'Câu đối Tết', price: 15 },
+  PHAO: { name: 'Pháo Tết', price: 12 },
 };
 
 const snap = (v: number) => Math.round(v / 2) * 2;
@@ -36,7 +37,7 @@ export function gatherMarket(
   H: number,
   rare = false
 ): MarketBoat[] {
-  const kinds: MarketKind[] = ['FOOD', 'TRE', 'DAU', 'SAT', 'CHARM', 'GEAR', 'CAU_DOI'];
+  const kinds: MarketKind[] = ['FOOD', 'TRE', 'DAU', 'SAT', 'CHARM', 'GEAR', 'CAU_DOI', 'PHAO'];
   // Chợ phiên buổi sáng: thêm 2 ghe hàng hiếm, chỉ bán trong buổi chợ đó, hết buổi là hết
   if (rare) kinds.push('DAN', 'HIEM');
   let best: { x: number; y: number } | null = null;

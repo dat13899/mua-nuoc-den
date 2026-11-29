@@ -478,6 +478,8 @@ export class Game {
   private hatWeave: { x: number; y: number } | null = null;
   /** Vong 14 — dan gio tre ban cho: o chieu dan non, da doi non roi thi dan 1 tre thanh 1 gio (toi da 3) — ban cho noi $12/gio, do lo day them 1 ca */
   private baskets = 0;
+  /** Vong 18 — phao Tet: mua o cho noi $12/cai, mang toi da 5, dem dot phao xua Nguoi Chim trong 500 */
+  private firecrackers = 0;
   /** Vong 10 — nuoi ong lay mat: to ong rung duoi cay gan lang, moi sang co them 1 mat (toi da 2); E hun khoi 1 dau lay mat an toan, khong khoi thi bi ong dot -5 mau */
   private wildHive: { x: number; y: number } | null = null;
   private hiveHoney = 0;
@@ -3761,6 +3763,24 @@ export class Game {
         this.tombs.some((t) => t.tendedDay !== this.nightNumber && Math.hypot(t.x - this.player.x, t.y - this.player.y) < 50))
     )
       return false;
+    // Vong 18 — dot phao xua ma dem: choang 3 giay + hat vang Nguoi Chim trong 500, bot 10 so
+    if (this.dayCycle.isNight && this.firecrackers > 0 && this.zombies.some((z) => !z.isDead && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 500)) {
+      this.firecrackers--;
+      this.fear = Math.max(0, this.fear - 10);
+      this.sound.playExplosion();
+      this.particles.spawnExplosion(this.player.x, this.player.y - 30, 90);
+      this.particles.spawnSparks(this.player.x, this.player.y - 30, 14);
+      let n = 0;
+      for (const z of this.zombies) {
+        if (z.isDead || Math.hypot(z.x - this.player.x, z.y - this.player.y) >= 500) continue;
+        z.stunTimer = Math.max(z.stunTimer, 3);
+        z.applyKnockback(Math.atan2(z.y - this.player.y, z.x - this.player.x), 260);
+        n++;
+      }
+      this.addShake(5, 0.4);
+      this.particles.spawnFloatingText(`Đùng! Pháo nổ vang trời — ${n} Người Chìm choáng váng bật ngửa ra (còn ${this.firecrackers} pháo)`, this.player.x, this.player.y - 70, '#ffb04a', 12);
+      return true;
+    }
     const poi = delta.findInteractable(this.player.x, this.player.y, 80);
     if (!poi) return false;
     const say = (text: string, color = '#fff4b0') => this.particles.spawnFloatingText(text, poi.x, poi.y - 44, color, 13);
@@ -4144,6 +4164,7 @@ export class Game {
     this.hatWeave = null;
     this.hatWeave = null;
     this.baskets = 0;
+    this.firecrackers = 0;
     this.wearingHat = false;
     this.wildHive = null;
     this.hiveHoney = 0;
@@ -6899,6 +6920,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.particles.spawnFloatingText('Súng đủ đồ chế rồi', mb.x, mb.y - 80, '#c8b890', 11);
         return true;
       }
+      if (mb.kind === 'PHAO' && this.firecrackers >= 5) {
+        this.particles.spawnFloatingText('Mang đủ 5 pháo rồi, đốt bớt đi đã', mb.x, mb.y - 80, '#c8b890', 11);
+        return true;
+      }
       p.cash -= price;
       mb.sold = true;
       this.sound.playPickup();
@@ -6913,6 +6938,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.village.res.DAU += 2;
         this.village.res.TRE += 1;
       } else if (mb.kind === 'CAU_DOI') this.couplets++;
+      else if (mb.kind === 'PHAO') this.firecrackers++;
       this.particles.spawnFloatingText(`Mua ${good.name.toLowerCase()}: -$${price}`, mb.x, mb.y - 80, '#e8d07a', 12);
       this.bumpRequest('MARKET');
       return true;
@@ -14149,6 +14175,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (this.dayCycle.isNight && this.weather.intensity > 0.5 && this.frogs.some((f) => Math.hypot(f.x - this.player.x, f.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'SOI ẾCH (đói thì nướng ăn +15 bụng, không thì bán $6)', x: s.x, y: s.y };
+      } else if (this.dayCycle.isNight && this.firecrackers > 0 && this.zombies.some((z) => !z.isDead && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 500)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: `ĐỐT PHÁO XUA MA (còn ${this.firecrackers} pháo, choáng Người Chìm trong 500)`, x: s.x, y: s.y };
       } else if (promptRace) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐẶT CƯỢC ĐUA GHE NGO $20 (đêm rằm, ghe làng thắng được $50)', x: s.x, y: s.y };

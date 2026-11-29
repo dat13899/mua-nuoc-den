@@ -46,7 +46,7 @@ export function drawGhostBoatSprite(ctx: Ctx, x: number, y: number, face: number
 
 // ------------------------------------------------------------------ floating market ghe bầu
 
-export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM' | 'CAU_DOI';
+export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM' | 'CAU_DOI' | 'PHAO';
 
 export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: MarketKind, sold: boolean, sway: number) {
   const b = bake(`boat|market|${kind}|${sold ? 1 : 0}|${sway}`, 48, 42, 24, 37, (p) => {
@@ -115,6 +115,13 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
         p.rect(sx - 2, 6, 5, 4, '#a83a2a');
         p.rect(sx - 1, 6, 3, 1, '#e8c050');
         p.fx(sx, 7, 1, 1, '#fff0a0');
+        break;
+      case 'PHAO':
+        p.rect(sx - 2, 5, 4, 9, '#c83a2a');
+        p.rect(sx - 2, 5, 4, 1, '#e8c050');
+        p.rect(sx - 2, 8, 4, 1, '#e8c050');
+        p.rect(sx - 2, 11, 4, 1, '#e8c050');
+        p.fx(sx, 4, 1, 1, '#fff0a0');
         break;
     }
     if (sold) p.rect(sx - 3, 4, 6, 10, '#1a120a'); // sold out: the sample comes down
