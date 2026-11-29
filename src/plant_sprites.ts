@@ -1340,3 +1340,22 @@ export function drawAvocado(ctx: Ctx, x: number, y: number, growing: boolean, fr
   });
   blit(ctx, b, x, y);
 }
+
+export function drawPennywort(ctx: Ctx, x: number, y: number, leaves: number) {
+  const b = bake(`pennywort|${leaves}`, 26, 18, 13, 17, (p) => {
+    // bụi rau má: lá tròn như đồng xu xanh mướt mọc sát đất
+    p.dither(4, 15, 18, 2, '#5a7a3a', 2);
+    if (leaves <= 0) {
+      p.dither(6, 14, 14, 2, '#6a8a4a', 1);
+      return;
+    }
+    for (let i = 0; i < 5; i++) {
+      const lx = 5 + i * 4;
+      const ly = 12 - (i % 2) * 3;
+      p.ellipse(lx, ly, 4, 3, '#4a9a3a');
+      p.ellipse(lx, ly, 2, 2, '#6ac85a');
+      p.px(lx, ly, '#8ae88a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
