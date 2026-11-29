@@ -12322,8 +12322,7 @@ ${this.runSummary()}`,
       this.camera.applyTransform(ctx);
       for (const q of this.sunkSpots) {
         if (!this.camera.isVisible(q.x, q.y, 40)) continue;
-        const shown = this.dog.pointAt === q || Math.hypot(q.x - this.player.x, q.y - this.player.y) < 260;
-        if (!shown) continue;
+        // Điểm đồ chìm luôn hiện gò bùn + ánh lấp lánh khi trong tầm nhìn — trước đây chỉ hiện khi Mực chỉ điểm hoặc bạn tới gần 260, nên đi ngang bãi bùn cũng không thấy
         ctx.fillStyle = '#2a1e10';
         ctx.fillRect(Math.round(q.x / 2) * 2 - 8, Math.round(q.y / 2) * 2 - 2, 16, 4);
         ctx.fillStyle = '#6a4a2a';
