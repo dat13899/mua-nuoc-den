@@ -166,6 +166,29 @@ export function drawMudskipper(ctx: Ctx, x: number, y: number, face: number, hop
 
 // ------------------------------------------------------------------ golden apple snail
 
+/** Mực ống đêm: thân trắng trong, mắt to, xúc tu quẫy — tụ về ánh đèn soi trên sông sâu */
+export function drawSquid(ctx: Ctx, x: number, y: number, t: number) {
+  const wig = Math.floor(t * 8) % 2;
+  const b = bake(`squid|${wig}`, 10, 10, 5, 9, (p) => {
+    // the mantle, pale and translucent-looking
+    p.box(3, 1, 4, 5, '#d8d0c0');
+    p.rect(3, 1, 4, 1, '#f0ead8');
+    p.px(4, 2, '#8a8078'); // van than
+    p.px(6, 4, '#8a8078');
+    // two big eyes
+    p.px(3, 3, '#1a1008');
+    p.px(6, 3, '#1a1008');
+    // fins on top
+    p.px(2, 1, '#b8a898');
+    p.px(7, 1, '#b8a898');
+    // tentacles waving below
+    for (let k = 0; k < 4; k++) p.px(3 + k, 7 + (k % 2 === wig ? 1 : 0), '#c8bcb0');
+    p.px(4, 8, '#a89888');
+    p.px(5, 8, '#a89888');
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawSnail(ctx: Ctx, x: number, y: number, face: number) {
   const b = bake('snail', 8, 6, 4, 5, (p) => {
     p.rect(0, 4, 7, 1, '#9a8060'); // soft foot

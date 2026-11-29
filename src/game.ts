@@ -618,6 +618,9 @@ export class Game {
   private patrolShoutT = 0;
   /** Frogs out on the paddy dikes after rain, to be caught */
   private frogs: { x: number; y: number; t: number }[] = [];
+  /** Vong 18 — soi muc dem song sau: soi den 1 lan/dem, 3 con muc tu ve anh sang trong 45 giay, vot ban $15/con */
+  private squids: { x: number; y: number; t: number }[] = [];
+  private squidLitDay = -1;
   /** Vong 15 — soi ech dem mua: dem mua ech ra bo ruong, dem spawn tung con */
   private frogSpawnT = 0;
   private wasRaining = false;
@@ -1033,6 +1036,17 @@ export class Game {
     this.ui.setBgmButtonState(s.bgmEnabled);
     this.ui.setMuteButtonState(s.muted);
     this.meta.save();
+  }
+
+  /** Vong 18 — co cho nuoc sau (> 0.3) trong vong r quanh nguoi choi khong (de soi muc, cau ca tra dau) */
+  private nearDeepWater(r: number): boolean {
+    const d = this.terrain.delta;
+    if (!d) return false;
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      if (d.depthAt(this.player.x + Math.cos(a) * r, this.player.y + Math.sin(a) * r) > 0.3) return true;
+    }
+    return false;
   }
 
   private addShake(intensity: number, duration: number) {
@@ -3083,6 +3097,26 @@ export class Game {
       return true;
     }
     // Vong 15 — soi ech dem mua: dem mua bat ech, doi thi nuong an +15 bung, khong thi ban $6
+    // Vong 18 — soi muc dem song sau: soi den du muc tu ve anh sang, vot ban $15/con
+    const sq = this.dayCycle.isNight ? this.squids.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40) : null;
+    if (sq) {
+      this.squids.splice(this.squids.indexOf(sq), 1);
+      this.player.cash += 15;
+      this.sound.playPickup();
+      this.particles.spawnFloatingText('Vớt được mực ống tươi rói, bán $15', sq.x, sq.y - 30, '#d8d0c0', 11);
+      return true;
+    }
+    if (this.dayCycle.isNight && this.squidLitDay !== this.nightNumber && this.nearDeepWater(70)) {
+      this.squidLitDay = this.nightNumber;
+      this.sound.playClickSplash();
+      for (let k = 0; k < 3; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 20 + Math.random() * 50;
+        this.squids.push({ x: this.player.x + Math.cos(a) * r, y: this.player.y + Math.sin(a) * r, t: 45 });
+      }
+      this.particles.spawnFloatingText('Soi đèn xuống sông sâu — mực ống tụ về ánh sáng, vớt đi!', this.player.x, this.player.y - 60, '#d8d0c0', 12);
+      return true;
+    }
     const frn = this.dayCycle.isNight && this.weather.intensity > 0.5 ? this.frogs.find((f) => Math.hypot(f.x - this.player.x, f.y - this.player.y) < 40) : null;
     if (frn) {
       frn.t = 0;
@@ -4295,6 +4329,8 @@ export class Game {
     this.figs = [];
     this.bottle = null;
     this.frogs = [];
+    this.squids = [];
+    this.squidLitDay = -1;
     this.turtle = null;
     this.turtleDone = false;
     this.lotus = [];
@@ -11665,6 +11701,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     for (const f of this.frogs) f.t -= dt;
     this.frogs = this.frogs.filter((f) => f.t > 0);
+    for (const q of this.squids) q.t -= dt;
+    this.squids = this.squids.filter((q) => q.t > 0);
     if (this.turtle) {
       const tu = this.turtle;
       tu.t -= dt;
@@ -14244,6 +14282,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (this.dayCycle.isNight && this.firecrackers > 0 && this.zombies.some((z) => !z.isDead && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 500)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: `ĐỐT PHÁO XUA MA (còn ${this.firecrackers} pháo, choáng Người Chìm trong 500)`, x: s.x, y: s.y };
+      } else if (this.dayCycle.isNight && this.squids.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'VỚT MỰC ỐNG (bán $15/con)', x: s.x, y: s.y };
+      } else if (this.dayCycle.isNight && this.squidLitDay !== this.nightNumber && this.nearDeepWater(70)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'SOI ĐÈN DỤ MỰC (sông sâu, 1 lần/đêm)', x: s.x, y: s.y };
       } else if (promptRace) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐẶT CƯỢC ĐUA GHE NGO $20 (đêm rằm, ghe làng thắng được $50)', x: s.x, y: s.y };
@@ -15645,6 +15689,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.camera.applyTransform(ctx);
       for (const f of this.frogs) {
         if (this.camera.isVisible(f.x, f.y, 20)) CS.drawFrog(ctx, f.x, f.y, Math.floor(this.runClock * 2 + f.x) % 5 === 0);
+      }
+      for (const q of this.squids) {
+        if (this.camera.isVisible(q.x, q.y, 20)) CS.drawSquid(ctx, q.x, q.y, this.runClock + q.x);
       }
       if (this.turtle && this.camera.isVisible(this.turtle.x, this.turtle.y, 80)) {
         const X = Math.round(this.turtle.x / 2) * 2;
