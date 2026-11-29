@@ -15725,14 +15725,22 @@ ${this.runSummary()}`,
     }
     const say = this.narrator.current();
     if (say) {
-      const y = H - Math.round(o.unit * 70);
+      let y = H - Math.round(o.unit * 70);
+      const ps = this.promptScreen;
+      if (ps && ps.y > this.viewHeight * 0.55) y = ps.y - Math.round(o.unit * 30);
       o.draw((ctx, u) => {
-        const g = ctx.createLinearGradient(0, y - u * 8, 0, y + u * 8);
+        const fs = Math.max(15, Math.round(8 * u));
+        ctx.font = `${fs}px VT323, monospace`;
+        const tw = ctx.measureText(`“${say.text}”`).width;
+        const bw = Math.min(this.viewWidth * 0.8, tw + u * 24);
+        const bx = (this.viewWidth - bw) / 2;
+        const g = ctx.createLinearGradient(bx, 0, bx + bw, 0);
         g.addColorStop(0, 'rgba(8, 6, 4, 0)');
-        g.addColorStop(0.5, `rgba(8, 6, 4, ${(0.7 * say.alpha).toFixed(2)})`);
+        g.addColorStop(0.15, `rgba(8, 6, 4, ${(0.7 * say.alpha).toFixed(2)})`);
+        g.addColorStop(0.85, `rgba(8, 6, 4, ${(0.7 * say.alpha).toFixed(2)})`);
         g.addColorStop(1, 'rgba(8, 6, 4, 0)');
         ctx.fillStyle = g;
-        ctx.fillRect(this.viewWidth * 0.1, y - u * 10, this.viewWidth * 0.8, u * 18);
+        ctx.fillRect(bx, y - u * 10, bw, u * 18);
       });
       o.text('— Bà Ngoại —', this.viewWidth / 2, y - Math.round(o.unit * 5), '#d8b888', 5.5, say.alpha * 0.85);
       o.text(`“${say.text}${say.done ? '”' : ''}`, this.viewWidth / 2, y + Math.round(o.unit * 2), '#f8ecd0', 8, say.alpha);
