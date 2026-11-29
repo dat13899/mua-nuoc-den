@@ -2736,7 +2736,7 @@ export class Game {
       const v = this.terrain.delta?.village;
       if (this.doors.length && v) {
         const hi = Math.floor(Math.random() * this.doors.length);
-        for (let k = 0; k < 2; k++) this.people.push(newVillager(hi, this.doors[hi], (['FARM', 'FISH', 'SQUARE'] as Job[])[k], { x: v.x + (Math.random() - 0.5) * 200, y: v.y + 40 + Math.random() * 80 }));
+        for (let k = 0; k < 2; k++) this.people.push(newVillager(hi, this.doors[hi], (['FARM', 'FISH', 'SQUARE'] as Job[])[k], this.drySpotNear(v.x + (Math.random() - 0.5) * 200, v.y + 40 + Math.random() * 80, this.doors[hi].x, this.doors[hi].y)));
       }
       this.sound.playAchievement();
       this.ui.showEventBanner('🛶 Cứu được gia đình mắc kẹt trên gò! Họ về làng ở, biếu bạn $40.', 4500);
@@ -3030,7 +3030,7 @@ export class Game {
         const empty = this.doors.map((_, i) => i).filter((i) => !this.floodedHouses.has(i) && !this.people.some((v) => v.house === i && v.state !== 'TAKEN'));
         if (empty.length) {
           const hi = empty[Math.floor(Math.random() * empty.length)];
-          for (const job of ['FISH', 'FARM'] as Job[]) this.people.push(newVillager(hi, this.doors[hi], job, { x: dv.x + (Math.random() - 0.5) * 160, y: dv.y + 50 + Math.random() * 60 }));
+          for (const job of ['FISH', 'FARM'] as Job[]) this.people.push(newVillager(hi, this.doors[hi], job, this.drySpotNear(dv.x + (Math.random() - 0.5) * 160, dv.y + 50 + Math.random() * 60, this.doors[hi].x, this.doors[hi].y)));
           this.particles.spawnFloatingText('Mừng cưới $20! Cô dâu chú rể dọn vô nhà trống, cả làng vui — đêm nay đỡ sợ, dân quân bắn mạnh hơn', this.player.x, this.player.y - 70, '#ffd890', 12);
         } else {
           this.player.cash += 10;
@@ -4389,26 +4389,40 @@ export class Game {
           !(this.pen && x > this.pen.x - 24 && x < this.pen.x + this.pen.w + 24 && y > this.pen.y - 24 && y < this.pen.y + this.pen.h + 24);
         this.tallGrass = new TallGrass(delta.worldW, delta.worldH, (x, y) => !!ch.grass[Math.floor(y / cs) * ch.cols + Math.floor(x / cs)] && delta.elevationAt(x, y) > 0.54 && clear(x, y));
         const v = delta.village;
-        const bank = (i: number) => {
+        // A fishing spot on the bank near home, on the same piece of land: the old
+        // bank() spiralled round the village, so it could pick the far bank of the
+        // river and send the fisher straight across the water every morning
+        const bankNear = (hx: number, hy: number, i: number) => {
           for (let k = 0; k < 200; k++) {
             const a = (i * 2.4 + k * 0.7) % (Math.PI * 2);
-            const d = v.r * (0.9 + k * 0.02);
-            const x = v.x + Math.cos(a) * d;
-            const y = v.y + Math.sin(a) * d;
-            if (delta.depthAt(x, y) === 0 && delta.depthAt(x + Math.cos(a) * 50, y + Math.sin(a) * 50) > 0.02) return { x, y };
+            const d = 120 + k * 6;
+            const x = hx + Math.cos(a) * d;
+            const y = hy + Math.sin(a) * d;
+            if (delta.depthAt(x, y) === 0 && delta.depthAt(x + Math.cos(a) * 50, y + Math.sin(a) * 50) > 0.02 && delta.sameLand(hx, hy, x, y)) return { x, y };
           }
           return { x: v.x, y: v.y + 60 };
         };
-        const spot = (job: Job, i: number) => {
-          if (job === 'FARM' && this.paddies.length) {
-            const pd = this.paddies[i % this.paddies.length];
-            return { x: pd.x + 20 + ((i * 37) % Math.max(20, pd.w - 40)), y: pd.y + 20 + ((i * 23) % Math.max(20, pd.h - 40)) };
-          }
-          if (job === 'FISH') return bank(i);
+        const squareSpot = (i: number) => {
           const a = i * 1.7;
           return { x: v.x + Math.cos(a) * v.r * 0.22, y: v.y + Math.sin(a) * v.r * 0.16 };
         };
-        ({ people: this.people, doors: this.doors } = placeVillagers(delta.houses, spot));
+        const spot = (job: Job, i: number, house: { x: number; y: number; w: number; h: number }) => {
+          const hx = house.x + house.w / 2;
+          const hy = house.y + house.h / 2;
+          // Work stays on the same piece of land as home: nobody has to cross the river
+          // to get to work (that straight walk across the water was the bug)
+          if (job === 'FARM' && this.paddies.length) {
+            const same = this.paddies.filter((pd) => delta.sameLand(hx, hy, pd.x + pd.w / 2, pd.y + pd.h / 2));
+            if (same.length) {
+              const pd = same[i % same.length];
+              return { x: pd.x + 20 + ((i * 37) % Math.max(20, pd.w - 40)), y: pd.y + 20 + ((i * 23) % Math.max(20, pd.h - 40)) };
+            }
+            return squareSpot(i);
+          }
+          if (job === 'FISH') return bankNear(hx, hy, i);
+          return squareSpot(i);
+        };
+        ({ people: this.people, doors: this.doors } = placeVillagers(delta.houses, spot, delta.village));
         for (let i = 0; i < 4; i++) this.kids.push({ x: v.x + (Math.random() - 0.5) * 160, y: v.y + 60 + (Math.random() - 0.5) * 100, vx: 0, vy: 0, seed: Math.random() * 100 });
         for (let i = 0; i < 6000 && this.wrecks.length < 3; i++) {
           const x = 300 + Math.random() * (delta.worldW - 600);
@@ -7439,7 +7453,7 @@ ${this.runSummary()}`,
       if (empty.length) {
         const hi = empty[Math.floor(Math.random() * empty.length)];
         const v = d.village;
-        for (const job of ['FISH', 'FARM'] as Job[]) this.people.push(newVillager(hi, this.doors[hi], job, { x: v.x + (Math.random() - 0.5) * 200, y: v.y + 40 + Math.random() * 80 }));
+        for (const job of ['FISH', 'FARM'] as Job[]) this.people.push(newVillager(hi, this.doors[hi], job, this.drySpotNear(v.x + (Math.random() - 0.5) * 200, v.y + 40 + Math.random() * 80, this.doors[hi].x, this.doors[hi].y)));
         this.ui.showEventBanner('🛶 Một nhà chạy lũ trên thượng nguồn chống xuồng tới xin ở. Căn nhà trống có chủ mới.', 5000);
       }
     }
@@ -8646,6 +8660,23 @@ ${this.runSummary()}`,
       this.wanderer = null;
       this.particles.spawnFloatingText('Trưa rồi, người đi lạc tự mò đường về, không kịp thưởng', p.x, p.y - 70, '#c8b890', 11);
     }
+  }
+
+  /** Nearest dry point to (x, y) on the same piece of land as (fx, fy): a rescued
+   *  family's work spot must never land them in the river (a random offset can) */
+  private drySpotNear(x: number, y: number, fx: number, fy: number): { x: number; y: number } {
+    const d = this.terrain.delta;
+    if (!d) return { x, y };
+    if (d.depthAt(x, y) === 0 && d.sameLand(fx, fy, x, y)) return { x, y };
+    for (let r = 40; r <= 280; r += 40) {
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const px = x + Math.cos(a) * r;
+        const py = y + Math.sin(a) * r;
+        if (d.depthAt(px, py) === 0 && d.sameLand(fx, fy, px, py)) return { x: px, y: py };
+      }
+    }
+    return { x: fx, y: fy + 40 };
   }
 
   private updateKids(dt: number) {
@@ -10731,7 +10762,7 @@ ${this.runSummary()}`,
     this.player.health = Math.min(this.player.maxHealth, this.player.health + 25);
     if (this.doors.length) {
       const hi = Math.floor(Math.random() * this.doors.length);
-      for (let k = 0; k < 2; k++) this.people.push(newVillager(hi, this.doors[hi], (['FARM', 'SQUARE'] as Job[])[k], { x: v.x + (Math.random() - 0.5) * 160, y: v.y + 50 + Math.random() * 60 }));
+      for (let k = 0; k < 2; k++) this.people.push(newVillager(hi, this.doors[hi], (['FARM', 'SQUARE'] as Job[])[k], this.drySpotNear(v.x + (Math.random() - 0.5) * 160, v.y + 50 + Math.random() * 60, this.doors[hi].x, this.doors[hi].y)));
     }
     this.sound.playAchievement();
     this.ui.showEventBanner('💍 Hôm nay làng có đám cưới! Rước dâu bằng ghe về, cả xóm ăn cỗ, bạn được lì xì $30. Đôi vợ chồng mới về ở luôn trong làng.', 6500);

@@ -113,15 +113,20 @@ export function newVillager(house: number, door: Door, job: Job, spot: { x: numb
 
 export function placeVillagers(
   houses: { x: number; y: number; w: number; h: number }[],
-  jobSpot: (job: Job, i: number) => { x: number; y: number }
+  jobSpot: (job: Job, i: number, house: { x: number; y: number; w: number; h: number }) => { x: number; y: number },
+  village?: { x: number; y: number; r: number }
 ): { people: Villager[]; doors: Door[] } {
   const doors = houses.map((h) => ({ x: h.x + h.w / 2, y: h.y + h.h + 14, hp: 8 }));
   const people: Villager[] = [];
   houses.forEach((_h, i) => {
     const n = 1 + (i % 3 === 0 ? 1 : 0);
     for (let k = 0; k < n && people.length < 24; k++) {
-      const job: Job = (['FARM', 'FISH', 'SQUARE'] as Job[])[(i + k) % 3];
-      const s = jobSpot(job, people.length);
+      // A house far from the square works the fields and the bank, not the square:
+      // nobody walks halfway across the map to sweep the yard every morning
+      const far = village !== undefined && Math.hypot(_h.x + _h.w / 2 - village.x, _h.y + _h.h / 2 - village.y) > village.r * 1.6;
+      const jobs: Job[] = far ? ['FARM', 'FISH'] : ['FARM', 'FISH', 'SQUARE'];
+      const job: Job = jobs[(i + k) % jobs.length];
+      const s = jobSpot(job, people.length, _h);
       const seed = Math.random() * 100;
       people.push({
         x: doors[i].x, y: doors[i].y, house: i, job, jx: s.x, jy: s.y, role: ROLE[job], state: 'OUT', seed,
