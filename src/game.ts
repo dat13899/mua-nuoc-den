@@ -16744,7 +16744,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.starfruit && !this.dayCycle.isNight && Math.hypot(this.starfruit.x - this.player.x, this.starfruit.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.starfruit.x, this.starfruit.y - 70);
         const sfReady2 = this.starfruit.plantedDay >= 0 && this.nightNumber > this.starfruit.plantedDay;
-        this.promptScreen = { label: sfReady2 ? (this.starfruitPods >= 6 ? 'KHẾ CHUA CHÍN (đầy giỏ 6 trái rồi)' : 'HÁI KHẾ CHUA (đang có ' + this.starfruitPods + '/6 trái — 1 cá + 2 khế kho khế)') : this.starfruit.plantedDay < 0 ? 'TRỒNG KHẾ CHUA (1 rau làm giống)' : 'KHẾ CHUA ĐANG LỚN (mai hái được 3 trái)', x: s.x, y: s.y };
+        this.promptScreen = { label: sfReady2 ? (this.starfruitPods >= 6 ? 'KHẾ CHUA CHÍN (đầy giỏ 6 trái rồi)' : 'HÁI KHẾ CHUA (đang có ' + this.starfruitPods + '/6 trái — 1 cá + 2 khế kho khế)') : this.starfruit.plantedDay < 0 ? 'TRỒNG KHẾ CHUA (1 rau làm giống)' : 'KHẾ CHUA ĐANG LỚN (còn ' + Math.max(1, this.starfruit.plantedDay + 1 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
       } else if (!promptPoi && this.hogPlum && !this.dayCycle.isNight && Math.hypot(this.hogPlum.x - this.player.x, this.hogPlum.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.hogPlum.x, this.hogPlum.y - 70);
         const hpReady2 = this.hogPlum.plantedDay >= 0 && this.nightNumber > this.hogPlum.plantedDay;
