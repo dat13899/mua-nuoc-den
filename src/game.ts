@@ -16220,7 +16220,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // Người Chìm ban đêm: rim-light mờ + mắt phát sáng nhẹ để thấy địch mà không mất không khí kinh dị
       for (const z of this.zombies) {
         if (z.isDead || !this.camera.isVisible(z.x, z.y, 60)) continue;
-        z.renderNightGlow(ctx, this.assets, this.player);
+        z.renderNightGlow(ctx, this.assets, this.player, this.nightOmens.event === 'TRANG_MAU');
       }
       this.camera.restoreTransform(ctx);
     }

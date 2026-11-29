@@ -779,7 +779,7 @@ export class Zombie {
    * carry their own light (and folk bosses their own rendering), so both skip this. A far
    * stalker keeps its stealth: no glow until it is close enough to spot anyway.
    */
-  renderNightGlow(ctx: CanvasRenderingContext2D, assets: GameAssets | undefined, playerPos?: { x: number; y: number }) {
+  renderNightGlow(ctx: CanvasRenderingContext2D, assets: GameAssets | undefined, playerPos?: { x: number; y: number }, bloodMoon: boolean = false) {
     if (this.isDead || this.folk || this.type === ZombieType.BOSS) return;
     if (this.type === ZombieType.STALKER && playerPos && Math.hypot(playerPos.x - this.x, playerPos.y - this.y) > 230) return;
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
@@ -802,7 +802,16 @@ export class Zombie {
     halo.addColorStop(1, 'rgba(190, 225, 200, 0)');
     ctx.fillStyle = halo;
     ctx.fillRect(-drawH, -drawH * 1.3, drawH * 2, drawH * 1.6);
-    ctx.fillStyle = '#eaffb0';
+    if (bloodMoon) {
+      const blood = ctx.createRadialGradient(0, -drawH * 0.45, 4, 0, -drawH * 0.45, drawH * 0.85);
+      blood.addColorStop(0, 'rgba(255, 60, 40, 0.16)');
+      blood.addColorStop(1, 'rgba(255, 60, 40, 0)');
+      ctx.fillStyle = blood;
+      ctx.fillRect(-drawH, -drawH * 1.3, drawH * 2, drawH * 1.6);
+      ctx.fillStyle = '#ff5a3c';
+    } else {
+      ctx.fillStyle = '#eaffb0';
+    }
     for (const [ex, ey] of eyes) ctx.fillRect(ex, ey, 2, 2);
     ctx.restore();
   }
