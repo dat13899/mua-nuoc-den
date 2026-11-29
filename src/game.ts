@@ -79,7 +79,7 @@ import * as PO from './poi_sprites';
 import * as PS from './plant_sprites';
 import * as SP from './spirit_sprites';
 import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
-import { drawBlackBoatSprite } from './boat_sprites';
+import { drawBlackBoatSprite, drawSongBoatSprite } from './boat_sprites';
 import { drawDinhSprite, drawStageSprite } from './building_sprites';
 import { Wildlife } from './wildlife';
 import { placeNests, renderNest, type Nest } from './nests';
@@ -423,6 +423,11 @@ export class Game {
   /** Vong 8 — dem hat boi o san dinh: dem TRANG_RAM dung san khau, ngoi coi thi ca lang het so, dan quan dem do ban manh hon */
   private operaNight = -1;
   private operaWatchedNight = -1;
+  /** Vong 10 — ghe don ca tai tu tren song: toi ghe ghe ben, E ngoi nghe thi ca lang bot so, dan quan dem do ban chuan hon */
+  private songBoat: { x: number; y: number } | null = null;
+  private songHeardNight = -1;
+  /** Vong 10 — dem vui (don ca / dam cuoi): dan quan dem do ban manh hon, so tang cham mot nua */
+  private cheerNight = -1;
   /** Bubbling clam beds on the bared mud (low tide only) */
   private clams: { x: number; y: number }[] = [];
   private clamT = 5;
@@ -1112,6 +1117,15 @@ export class Game {
         }
         if (this.stage) this.ui.showEventBanner('🎭 Đêm rằm, gánh hát bội dựng sân khấu ở sân đình! Ra ngồi coi hát: cả làng bớt sợ, dân quân đêm nay bắn mạnh hơn.', 6000);
       }
+      // Vong 10 — ghe don ca tai tu: toi ghe ghe ben (50% dem), E ngoi nghe thi ca lang bot so
+      if (Math.random() < 0.5) {
+        const pier0 = delta.layout.boardwalks[0];
+        const anchor0 = pier0 ? { x: pier0.x + pier0.w / 2 + 130, y: pier0.y + pier0.h / 2 + 40 } : delta.village;
+        if (delta.depthAt(anchor0.x, anchor0.y) > 0.05) {
+          this.songBoat = { x: anchor0.x, y: anchor0.y };
+          this.ui.showEventBanner('🎶 Ghe đờn ca tài tử ghé bến! Ra ngồi nghe hát một lúc: cả làng bớt sợ dần, dân quân đêm nay bắn chuẩn hơn.', 6000);
+        }
+      }
       this.maybeSpawnSerpent();
       this.narrator.say(this.serpent ? 'SERPENT' : 'DUSK', true);
       // dân làng góp đạn: every household still standing scrapes together a few rounds
@@ -1547,6 +1561,7 @@ export class Game {
       this.maLai = [];
       this.maTroi = [];
       this.guideTroi = null;
+      this.songBoat = null;
       this.ghostLanternDoors = [];
       if (this.fireflyJars > 0 || this.fireflies > 0) this.particles.spawnFloatingText('Sáng ra, thả đom đóm trong lọ về đồng — tối lại bắt', this.player.x, this.player.y - 90, '#d8f08a', 11);
       this.fireflySpots = [];
@@ -2202,6 +2217,18 @@ export class Game {
       this.particles.spawnFloatingText(`Quăng lưới trúng mánh: ${n} con cá đem vô bếp`, sh.x, sh.y - 40, '#a8d8f0', 12);
       return true;
     }
+    // Vong 10 — ghe don ca tai tu: ngoi nghe hat thi ca lang bot so, dan quan dem do ban manh hon
+    const sb = this.songBoat;
+    if (sb && this.dayCycle.isNight && this.songHeardNight !== this.nightNumber && Math.hypot(sb.x - this.player.x, sb.y - this.player.y) < 130) {
+      this.songHeardNight = this.nightNumber;
+      this.cheerNight = this.nightNumber;
+      this.fear = Math.max(0, this.fear - 25);
+      for (const t of this.terrain.turrets) if (t.villager) { t.damage = 55; t.fireRate = 2.4; }
+      this.sound.playZither(2);
+      this.ui.showNoteCard('Đờn ca tài tử', 'Đàn kìm rung lên, giọng ca cổ bay trên mặt sông. Cả làng ngồi lại nghe, tay bớt run hẳn. Đêm nay sợ tăng chậm một nửa, dân quân bắn chuẩn hơn.', true, 1, 1, 'Nghe hát');
+      this.particles.spawnFloatingText('Ngồi nghe đờn ca tài tử: bớt 25 sợ, đêm nay dân quân bắn mạnh hơn', this.player.x, this.player.y - 70, '#ffd890', 12);
+      return true;
+    }
     if (this.riverNet && Math.hypot(this.riverNet.x - this.player.x, this.riverNet.y - this.player.y) < 70) {
       this.particles.spawnFloatingText(`Lưới đang giăng đây, sáng mai ra thu cá (còn bền ${3 - this.riverNet.nights} đêm)`, this.riverNet.x, this.riverNet.y - 40, '#a8d8f0', 11);
       return true;
@@ -2827,6 +2854,9 @@ export class Game {
     this.stage = null;
     this.operaNight = -1;
     this.operaWatchedNight = -1;
+    this.songBoat = null;
+    this.songHeardNight = -1;
+    this.cheerNight = -1;
     this.clams = [];
     this.bombs = [];
     this.figs = [];
@@ -6257,8 +6287,9 @@ ${this.runSummary()}`,
       const a = (i / Math.max(1, rescued.length)) * Math.PI * 2 + 0.6;
       const t = this.terrain.addTurret(d.village.x + Math.cos(a) * 110, d.village.y + 30 + Math.sin(a) * 70, 0.55);
       t.range = 330;
-      t.fireRate = this.medBoostNight === this.nightNumber ? 2.4 : 1.6;
-      t.damage = this.medBoostNight === this.nightNumber ? 55 : 34;
+      const boosted = this.medBoostNight === this.nightNumber || this.cheerNight === this.nightNumber;
+      t.fireRate = boosted ? 2.4 : 1.6;
+      t.damage = boosted ? 55 : 34;
       t.lifeTime = t.maxLifeTime = 9999;
       t.villager = { name: p.name ?? 'Dân làng', ...looks[i % looks.length] };
     });
@@ -10781,6 +10812,7 @@ ${this.runSummary()}`,
       if (!inDinh && this.fear > 60 && Math.random() < dt * 0.2) this.particles.spawnFloatingText('Gió quật ngã cây, mưa xối xả — mau vô đình!', p.x, p.y - 70, '#c8d8e8', 11);
     }
     else if (this.atHearth() && night) rate = -12;
+    else if (this.songBoat && night && Math.hypot(this.songBoat.x - p.x, this.songBoat.y - p.y) < 220) rate = -8;
     else if (lit) rate = -5;
     else {
       rate = 1.5;
@@ -10793,6 +10825,7 @@ ${this.runSummary()}`,
       if (this.player.attachments.has('LAMP')) rate *= 0.5;
       if (this.blessedNight === this.nightNumber) rate *= 0.5;
       if (this.drumNight === this.nightNumber) rate *= 0.75;
+      if (this.cheerNight === this.nightNumber) rate *= 0.5;
       if (this.village.traps.some((t) => t.kind === 'CHUONG_GIO' && Math.hypot(t.x - p.x, t.y - p.y) < 220)) rate *= 0.5;
       if (this.dinh && this.dinhLv >= 2 && Math.hypot(this.dinh.x - p.x, this.dinh.y - p.y) < 320) rate *= 0.5;
       if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 90 && this.dog.state !== 'DAZED') rate *= 0.55;
@@ -12489,6 +12522,7 @@ ${this.runSummary()}`,
       for (const s of this.sluices) if (this.camera.isVisible(s.x, s.y, 80)) this.depthQueue.push(s.y, 26, s);
       for (const b of this.market) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 27, b);
       for (const b of this.morningFish) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 27, b);
+      if (this.songBoat && this.camera.isVisible(this.songBoat.x, this.songBoat.y, 100)) this.depthQueue.push(this.songBoat.y, 48, this.songBoat);
       for (const m of this.maLai) if (this.camera.isVisible(m.x, m.y, 80)) this.depthQueue.push(m.y, 28, m);
       for (const d of this.ducks) if (this.camera.isVisible(d.x, d.y, 30)) this.depthQueue.push(d.y, 29, d);
       const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
@@ -12507,6 +12541,9 @@ ${this.runSummary()}`,
       } else if (this.riverNet && Math.hypot(this.riverNet.x - this.player.x, this.riverNet.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: `LƯỚI ĐANG GIĂNG (còn ${3 - this.riverNet.nights} đêm, sáng thu cá)`, x: s.x, y: s.y };
+      } else if (this.songBoat && this.dayCycle.isNight && this.songHeardNight !== this.nightNumber && Math.hypot(this.songBoat.x - this.player.x, this.songBoat.y - this.player.y) < 130) {
+        const s = this.camera.worldToScreen(this.songBoat.x, this.songBoat.y - 90);
+        this.promptScreen = { label: 'NGỒI NGHE ĐỜN CA TÀI TỬ (cả làng bớt sợ, dân quân bắn chuẩn hơn)', x: s.x, y: s.y };
       } else if (promptFish) {
         const s = this.camera.worldToScreen(promptFish.x + 25, promptFish.y - 96);
         this.promptScreen = { label: `MUA CÁ TƯƠI $5 (CHỢ SÁNG · CÒN ${this.morningFish.filter((b) => !b.sold).length} GHE)`, x: s.x, y: s.y };
@@ -12872,6 +12909,11 @@ ${this.runSummary()}`,
         case 47: {
           const t = item.ref as { x: number; y: number };
           VP.drawWaterTemple(ctx, t.x, t.y, this.calmNight === this.nightNumber + 1 || this.calmNight === this.nightNumber, this.runClock);
+          break;
+        }
+        case 48: {
+          const sb2 = item.ref as { x: number; y: number };
+          drawSongBoatSprite(ctx, sb2.x, sb2.y, Math.round(Math.sin(this.runClock) * 1), this.runClock);
           break;
         }
         case 41:

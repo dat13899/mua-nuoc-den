@@ -181,3 +181,47 @@ export function drawBlackBoatSprite(ctx: Ctx, x: number, y: number, sway: number
   });
   blit(ctx, b, x, y);
 }
+
+// ------------------------------------------------------------------ ghe don ca tai tu (vong 10)
+
+export function drawSongBoatSprite(ctx: Ctx, x: number, y: number, sway: number, time: number) {
+  const b = bake(`boat|song|${sway}`, 52, 40, 26, 34, (p) => {
+    // hull: tarred wood, lighter gunwale, painted eye at the bow
+    p.box(3, 30, 46, 7, '#4a3018');
+    p.rect(3, 30, 46, 1, '#7a5230');
+    p.rect(46, 27, 5, 3, '#140e08');
+    p.rect(45, 31, 2, 1, '#c8c0a8');
+    p.rect(45, 32, 2, 1, '#c83a2a');
+    // a little arched mui over the back half, red cloth trim
+    p.rect(6, 22, 20, 8, '#1a120a');
+    p.rect(7, 22, 18, 2, '#a8884a');
+    p.rect(6, 22, 20, 1, '#c83a2a');
+    for (let xx = 8; xx < 26; xx += 3) p.rect(xx, 24, 1, 5, '#6a4e28');
+    // the dan kim player, cross-legged at the bow, long-necked lute in hand
+    p.rect(33, 24, 5, 6, '#2a3a5a');
+    p.rect(34, 20, 3, 4, '#d8a878');
+    p.rect(32, 19, 6, 1, '#e2cf96');
+    p.line(36, 24, 44, 14, '#6a4a24');
+    p.rect(42, 12, 4, 4, '#8a5a2a');
+    p.rect(43, 13, 2, 2, '#e8c050');
+    // the singer under the mui, hand to her ear, listening to her own voice
+    p.rect(13, 24, 5, 6, '#8a3a4a');
+    p.rect(14, 20, 3, 4, '#e8b890');
+    p.rect(12, 19, 7, 1, '#3a1a1a');
+    p.rect(17, 21, 2, 2, '#e8b890');
+    // a red paper lantern on a pole at the stern, glowing
+    p.rect(8 + sway, 8, 1, 14, '#3a2410');
+    p.rect(6 + sway, 10, 4, 6, '#c8281e');
+    p.fx(7 + sway, 11, 2, 4, '#ffd070');
+  });
+  blit(ctx, b, x, y);
+  // music notes drifting up off the boat, live so they float
+  ctx.fillStyle = '#ffe0a0';
+  for (let k = 0; k < 2; k++) {
+    const yy = y - 46 - ((time * 6 + k * 18) % 24);
+    const xx = x - 8 + k * 16 + Math.round(Math.sin(time * 2 + k * 2) * 3);
+    ctx.fillRect(Math.round(xx / 2) * 2, Math.round(yy / 2) * 2, 2, 6);
+    ctx.fillRect(Math.round(xx / 2) * 2 + 2, Math.round(yy / 2) * 2, 4, 2);
+    ctx.fillRect(Math.round(xx / 2) * 2 + 4, Math.round(yy / 2) * 2 + 4, 2, 2);
+  }
+}
