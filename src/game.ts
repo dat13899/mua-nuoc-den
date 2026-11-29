@@ -905,6 +905,8 @@ export class Game {
   private dungBeetleT = 0;
   /** Vòng 37 — cải thiện B: Mực sủa báo bọ cánh cam đậu trên lá lần đầu trong ngày (1 lần/ngày) */
   private ladybugBarkDay = -1;
+  /** Vòng 38 — cải thiện B: Mực sủa báo bọ hung bò lên bãi cỏ lần đầu trong ngày (1 lần/ngày) */
+  private dungBeetleBarkDay = -1;
   /** Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày (1 lần/ngày) */
   private cicadaBarkDay = -1;
   private cricketFightDay = -1;
@@ -7190,6 +7192,7 @@ export class Game {
     this.dungBeetles = [];
     this.dungBeetleT = 0;
     this.ladybugBarkDay = -1;
+    this.dungBeetleBarkDay = -1;
     this.grasshopperBarkDay = -1;
     this.dragonflyT = 0;
     this.dragonflyBarkDay = -1;
@@ -15930,6 +15933,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const y = d.village.y + Math.sin(a) * rr * 0.7;
           if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
           this.dungBeetles.push({ x, y, t: 45 });
+          // Vòng 38 — cải thiện B: Mực sủa báo bọ hung bò lên bãi cỏ lần đầu trong ngày + banner nhắc đi bắt (như báo bọ cánh cam)
+          if (this.dungBeetles.length === 1 && this.dungBeetleBarkDay !== this.nightNumber) {
+            this.dungBeetleBarkDay = this.nightNumber;
+            this.dog.barked = 'Gâu gâu! Bọ hung bò lên bãi cỏ rồi — đi ngang chạm là bắt được, bán cho trẻ con $3 một con!';
+            this.ui.showEventBanner('🪲 Bọ hung bò lên bãi cỏ buổi sáng! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $3/con.', 5000);
+          }
           break;
         }
       }
