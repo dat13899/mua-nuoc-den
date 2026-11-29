@@ -1875,3 +1875,29 @@ export function drawHideSeek(ctx: Ctx, x: number, y: number, time: number, playe
   });
   blit(ctx, b, x, y);
 }
+
+export function drawLotteryLady(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 40, 0.26);
+  const wob = Math.round(Math.sin(time * 2) * 1);
+  const b = bake('lotterylady|' + wob, 30, 34, 15, 33, (p) => {
+    // ba ban ve so dao: ao ba ba tim, non la, xap ve so tren tay, tui deo hong
+    p.dither(8, 30, 14, 2, '#a88848', 2);
+    // non la
+    p.ellipse(15, 6, 7, 2, '#d8c890');
+    p.ellipse(15, 5, 5, 1, '#e8d8a0');
+    // dau + ao ba ba tim
+    p.ellipse(15, 11, 4, 4, '#e8b890');
+    p.px(13, 11, '#141008');
+    p.px(17, 11, '#141008');
+    p.line(15, 15, 15 + wob, 24, '#7a4a9a', 4);
+    p.ellipse(15, 18, 5, 3, '#8a5aaa');
+    // xap ve so trang tren tay
+    p.dither(19, 14, 6, 8, '#f0ead8', 1);
+    p.px(21, 16, '#d83838');
+    p.px(22, 18, '#3a7ad8');
+    // tui deo hong
+    p.ellipse(11, 24, 3, 4, '#c85a7a');
+    p.line(13, 17, 15, 20, '#8a3a5a', 1);
+  });
+  blit(ctx, b, x, y);
+}
