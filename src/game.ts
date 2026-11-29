@@ -680,6 +680,8 @@ export class Game {
   private ghostBoat: GhostBoat | null = null;
   /** Đình làng: the communal house, built up level by level for lasting boons */
   private dinh: { x: number; y: number } | null = null;
+  /** Vong 17 — to yen tren dinh: yen ve lam to tu dem 2, sang som hai to ban $100 nhung mat 1 cong duc, de yen thi moi sang yen tha qua ve */
+  private swallowNest: { x: number; y: number; harvested: boolean } | null = null;
   private dinhLv = 0;
   /** Vong 15 — le khai ha dau nam o dinh: ngay dau nam cung 1 ga + $15, ca tuan gat gap doi, Nguoi Chim keo len it hon 10% */
   private khaiHaUntil = -1;
@@ -1332,6 +1334,11 @@ export class Game {
         },
       });
       if (omen.starShards) this.starShards = omen.starShards;
+      // Vong 17 — to yen tren dinh: yen ve lam to duoi mai dinh tu dem 2
+      if (this.nightNumber === 2 && this.dinh && !this.swallowNest) {
+        this.swallowNest = { x: this.dinh.x - 70, y: this.dinh.y + 10, harvested: false };
+        this.ui.showEventBanner('🕊️ Yến về làm tổ dưới mái đình! Sáng sớm ghé hái tổ bán được $100, nhưng phá tổ thì mất 1 công đức — để yên thì yến tha quà về mỗi sáng.', 6000);
+      }
       if (omen.fireflySpots) this.fireflySpots = omen.fireflySpots;
       if (this.nightOmens.event === 'TRANG_MAU') {
         // Bong trang: dem trang mau co mot Nguoi Chim khong lo troi len — dan khong xuyen noi no, chi go mo dinh ma du ra khoi lang
@@ -1944,6 +1951,23 @@ export class Game {
       }
       if (this.terrain.delta && this.nightNumber >= 1) {
         const totalHouses = this.terrain.delta.houses.length;
+        // Vong 17 — to yen tren dinh: yen o lai thi moi sang tha qua ve cho lang
+        if (this.swallowNest && !this.swallowNest.harvested) {
+          const gr = Math.random();
+          if (gr < 0.4) {
+            this.village.res.SAT += 1;
+            this.particles.spawnFloatingText('Yến tha về 1 sắt xóm bên gửi tặng', this.player.x, this.player.y - 100, '#e8d07a', 11);
+          } else if (gr < 0.7) {
+            this.village.res.DAU += 1;
+            this.particles.spawnFloatingText('Yến tha về 1 dầu xóm bên gửi tặng', this.player.x, this.player.y - 100, '#e8d07a', 11);
+          } else if (gr < 0.9) {
+            this.player.cash += 15;
+            this.particles.spawnFloatingText('Yến tha về $15 buộc ở chân', this.player.x, this.player.y - 100, '#e8d07a', 11);
+          } else {
+            this.giveCharm('Yến tha về');
+            this.particles.spawnFloatingText('Yến tha về 1 lá bùa lạ', this.player.x, this.player.y - 100, '#ffd27a', 11);
+          }
+        }
         this.diary.writeDawnPage(
           {
             nightNumber: this.nightNumber,
@@ -3525,6 +3549,20 @@ export class Game {
       }
       return true;
     }
+    // Vong 17 — to yen tren dinh: sang som hai to ban $100 nhung mat 1 cong duc
+    const yn = this.swallowNest;
+    if (yn && !yn.harvested && !this.dayCycle.isNight && this.dayCycle.time01 < 0.3 && Math.hypot(yn.x - this.player.x, yn.y - this.player.y) < 70) {
+      if (this.deeds < 1) {
+        this.particles.spawnFloatingText('Hái tổ yến phải bù 1 công đức cho làng — đang có 0', this.player.x, this.player.y - 60, '#f87171', 11);
+      } else {
+        yn.harvested = true;
+        this.deeds -= 1;
+        this.player.cash += 100;
+        this.sound.playAchievement();
+        this.particles.spawnFloatingText('Hái tổ yến bán $100 — mất 1 công đức, yến bay đi mất rồi', yn.x, yn.y - 60, '#ffd27a', 12);
+      }
+      return true;
+    }
     const dn = this.dinh;
     if (dn && !this.dayCycle.isNight && Math.hypot(dn.x - this.player.x, dn.y + 10 - this.player.y) < 90) {
       if (this.stormDay === this.nightNumber && !this.stormSheltered) {
@@ -4013,6 +4051,7 @@ export class Game {
     this.snails = [];
     this.mushrooms = [];
     this.sty = null;
+    this.swallowNest = null;
     this.hammock = null;
     this.haystacks = [];
     this.liftNets = [];
@@ -10263,7 +10302,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   /** The đình: a tiled roof with upturned corners and a dragon ridge, red columns; it grows with each level */
   private drawDinh(ctx: CanvasRenderingContext2D, x: number, y: number, prayer = false) {
     const lv = this.dinhLv;
-    drawDinhSprite(ctx, x, y, lv, this.dayCycle.isNight, prayer);
+    drawDinhSprite(ctx, x, y, lv, this.dayCycle.isNight, prayer, !!this.swallowNest && !this.swallowNest.harvested);
     if (lv >= 2) {
       // shadow figures circling in the lantern window, live because they spin
       const dm = dinhMetrics(lv);
@@ -14265,6 +14304,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           x: s.x,
           y: s.y,
         };
+      } else if (!promptPoi && this.swallowNest && !this.swallowNest.harvested && !this.dayCycle.isNight && this.dayCycle.time01 < 0.3 && Math.hypot(this.swallowNest.x - this.player.x, this.swallowNest.y - this.player.y) < 70) {
+        const s = this.camera.worldToScreen(this.swallowNest.x, this.swallowNest.y - 60);
+        this.promptScreen = { label: this.deeds < 1 ? 'TỔ YẾN (CẦN 1 CÔNG ĐỨC MỚI HÁI ĐƯỢC)' : 'HÁI TỔ YẾN BÁN $100 (MẤT 1 CÔNG ĐỨC)', x: s.x, y: s.y };
       } else if (!promptPoi && this.dinh && !this.dayCycle.isNight && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 150);
         this.promptScreen = { label: this.dinhPrompt(), x: s.x, y: s.y };

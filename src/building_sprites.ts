@@ -44,9 +44,9 @@ export function dinhMetrics(lv: number): DinhMetrics {
 }
 
 /** The đình, level 0 (cleared ground) to 5 (pearl and dragons on the ridge) */
-export function drawDinhSprite(ctx: Ctx, x: number, y: number, lv: number, night: boolean, prayer = false) {
+export function drawDinhSprite(ctx: Ctx, x: number, y: number, lv: number, night: boolean, prayer = false, nest = false) {
   const m = dinhMetrics(lv);
-  const b = bake(`dinh|${lv}|${night ? 1 : 0}|${prayer ? 1 : 0}`, m.bakeW, m.bakeH, m.ax, m.ay, (p) => {
+  const b = bake(`dinh|${lv}|${night ? 1 : 0}|${prayer ? 1 : 0}|${nest ? 1 : 0}`, m.bakeW, m.bakeH, m.ax, m.ay, (p) => {
     const X = (rx: number) => Math.round(m.ax + (rx * m.sx) / 2);
     const Y = (ry: number) => Math.round(m.ay + (ry * m.sy) / 2);
     const Wd = (w: number) => Math.max(1, Math.round((w * m.sx) / 2));
@@ -63,6 +63,12 @@ export function drawDinhSprite(ctx: Ctx, x: number, y: number, lv: number, night
       for (let k = 0; k < 4; k++) r('#6a4424', -W / 2 + 12 + k * ((W - 24) / 3), -300, 10, 286);
       r('#5a3a1e', -W / 2 + 2, -300, W - 4, 14);
       r('#c8b890', -24, -286, 48, 10);
+      if (nest) {
+        r('#6a4a28', -W / 2 + 14, -286, 12, 4);
+        r('#4a3218', -W / 2 + 15, -285, 10, 2);
+        r('#3a4a5a', -W / 2 + 15, -290, 3, 3);
+        r('#3a4a5a', -W / 2 + 20, -290, 3, 3);
+      }
       return;
     }
     // red columns and the dark hall inside
@@ -114,6 +120,15 @@ export function drawDinhSprite(ctx: Ctx, x: number, y: number, lv: number, night
     for (const lx of [-W / 2 + 14, W / 2 - 20]) {
       r('#c8281e', lx, roofY + 6, 6, 8);
       r('#ffd070', lx + 2, roofY + 8, 2, 4);
+    }
+    // Vong 17 — to yen duoi mai hien ben trai
+    if (nest) {
+      r('#6a4a28', -W / 2 + 4, roofY + 2, 12, 4);
+      r('#4a3218', -W / 2 + 5, roofY + 3, 10, 2);
+      r('#3a4a5a', -W / 2 + 5, roofY - 2, 3, 3);
+      r('#3a4a5a', -W / 2 + 10, roofY - 2, 3, 3);
+      r('#f0e8d0', -W / 2 + 6, roofY - 1, 1, 1);
+      r('#f0e8d0', -W / 2 + 11, roofY - 1, 1, 1);
     }
   });
   // ground shadow, then the baked hall
