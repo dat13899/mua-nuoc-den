@@ -297,14 +297,32 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 - D. Đồng hồ hiện ngày thầy lang ghé (`c44f7c5`): ngày 2, 9, 16... đồng hồ hiện "· THẦY LANG GHÉ" để biết đường đi mua thuốc.
 - E. Không đặt cược vẫn báo kết quả đua (`dc908d7`): đêm rằm không cược thì tới 0.7 vẫn hiện chữ báo ghe nào về nhất, để cuộc đua là sự kiện của cả làng.
 
-## Ý tưởng chưa làm — vòng 12 (chỉ đề xuất, chưa làm)
+## Vòng ý tưởng 12 — đã làm xong ngày 29/11/2026 (mỗi ý một commit + push riêng, build + check pass)
 
-Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 11:
+Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `1f569fc`):
 
-1. Gánh chè đậu xanh đêm: tối có gánh chè đi ngang sân đình, mua $8 ăn no bụng +15 máu, chè nóng còn bớt 20 sợ.
-2. Đốt rơm hun chuột đồng: ban ngày đốt đống rơm ngoài đồng tốn 1 dầu, chuột chạy ra, E bắt được tối đa 3 con bán $5/con.
-3. Lợp mái lá che nắng cho trâu: trưa nắng trâu mệt không cày, E lợp mái lá 2 tre cho chỗ trâu nằm — trâu khỏe thì cày thêm được 1 ô ruộng mỗi ngày.
-4. Ông đồ viết sớ cầu an đêm Tết: đêm giao thừa ông đồ ngồi ở đình viết sớ $10, dán sớ trước cửa đình thì đêm đó Người Chìm kéo lên ít hơn 20%.
-5. Nuôi cá chép trong ao sen: ao sen thả 2 cá chép $20, cá lớn sau 3 đêm — bán $60 hoặc thả phóng sinh +2 công đức.
+1. Gánh chè đậu xanh đêm (`1f569fc`): tối gánh chè đậu xanh ghé sân đình (sprite riêng trong `village_props.ts`, hơi chè bốc khói), mua $8 một chén ăn tại chỗ — no bụng, +15 máu, chè nóng bớt 20 sợ; đồng hồ hiện "· GÁNH CHÈ" đêm gánh chè ghé.
+2. Đốt rơm hun chuột đồng (`0de4b5b`): ban ngày E ở đống rơm (rơm có sau khi gặt lúa) tốn 1 dầu thì đốt rơm, 3 chuột đồng chạy tán loạn trong 25 s — E đuổi bắt được bán $5/con; mèo nhà cũng vồ chuột đồng, nhanh tay hơn mèo thì được.
+3. Lợp mái lá che nắng cho trâu (`3619e40`): trưa nắng (0.2–0.35) E gần trâu tốn 2 tre lợp mái lá (sprite riêng trong `village_props.ts`) cho chỗ trâu nằm — trâu về nằm dưới mái lúc trưa, khỏe hơn nên cày thêm được 1 ô ruộng mỗi ngày (`plowCap` +1).
+4. Ông đồ viết sớ cầu an đêm Tết (`3dddc1b`): ngày Tết ông đồ ngồi ở đình viết sớ (sprite riêng trong `village_props.ts`), mua sớ $10 rồi E ở cửa đình dán sớ (sớ đỏ hiện trên mặt đình qua `drawDinhSprite`) thì đêm đó Người Chìm kéo lên ít hơn 20%; sáng sau dân làng góp $10 tiền hương đèn tạ ơn.
+5. Nuôi cá chép trong ao sen (`a63cc59`): lúc sen đang mọc, E ở ao sen thả 2 cá chép $20, cá lớn sau 3 đêm (vẽ trong ao, bé lúc nhỏ, to lúc lớn) — E ở ao bán $60, hoặc đứng ở mép nước gần ao thả phóng sinh +2 công đức; cá trong ao còn bón phân cho sen, hái gương được 3 gương thay vì 2.
 
-Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5, vòng 6, vòng 7, vòng 8, vòng 9, vòng 10 và vòng 11.
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Đồng hồ HUD hiện "· GÁNH CHÈ" vào đêm gánh chè ghé (`77be35f`).
+- B. Mèo nhà cũng vồ chuột đồng chạy ra từ đống rơm (`61e30b8`): chuột bị mèo vồ thì mất $5, nhanh tay hơn mèo thì được.
+- C. Cá chép bón phân cho sen (`fbeddb7`): hái gương sen lúc ao đang nuôi cá thì được 3 gương thay vì 2.
+- D. Sáng sau đêm có sớ cầu an, dân làng góp $10 tiền hương đèn tạ ơn (`2c3e82c`).
+- E. Chén chè thứ hai trong cùng một đêm chỉ $5 (`530c738`): bà bán quen mặt giảm giá.
+
+## Ý tưởng chưa làm — vòng 13 (chỉ đề xuất, chưa làm)
+
+Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 12:
+
+1. Gánh hàng rong bán kẹo kéo đêm: tối có gánh kẹo kéo đi ngang sân làng, mua $3 một cây ăn cho vui — no bụng ít, bớt 10 sợ, trẻ con trong làng bu lại xem kéo kẹo.
+2. Đốt đồng hun chuột sau mùa gặt: sau khi gặt hết ruộng, E đốt một đám ruộng rạ tốn 1 dầu thì chuột cả đồng chạy ra — bắt được tối đa 5 con, bán $5/con hoặc nướng ăn +20 bụng.
+3. Trâu kéo xe chở lúa về kho: ngày gặt, E thuê trâu kéo xe chở lúa — chở một chuyến được 4 lon gạo về kho thay vì gánh từng bó, trâu mệt thì cho ăn 1 rau.
+4. Bà đồ cúng sao giải hạn đêm rằm: đêm rằm bà đồ ngồi ở đình cúng sao $15, ai cúng thì đêm đó sợ tăng chậm một nửa và không bị ma ám (hallucination).
+5. Nuôi cá rô trong lu nước mưa: lu nước mưa thả 3 cá rô $10, cá lớn sau 2 đêm — bắt lên nướng ăn +25 bụng hoặc bán $25; mưa lớn thì cá trong lu nhảy ra ngoài, phải bắt lại.
+
+Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5, vòng 6, vòng 7, vòng 8, vòng 9, vòng 10, vòng 11 và vòng 12.
