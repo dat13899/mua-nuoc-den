@@ -923,6 +923,10 @@ export class Game {
   // Performance telemetry & zero-GC scratch buffers
   /** Bo dem FPS that (EMA khoang cach khung, xem src/fps_counter.ts) */
   private fpsCounter = new FpsCounter();
+  /** Giay con lai cua chuyen canh ngay/dem kieu dien anh (vien den tren/duoi, 2,5 s) */
+  private cinemaT = 0;
+  /** Vignette bake san (chi dung khi khong co WebGL — shader da co vignette) */
+  private vignetteCanvas: HTMLCanvasElement | null = null;
   currentFps: number = 60;
   /** Smoothed milliseconds spent in update and render (shown beside the FPS) */
   perfUpdateMs = 0;
@@ -984,6 +988,7 @@ export class Game {
     this.meta.data.settings = s;
     this.graphicsQuality = s.graphicsQuality;
     this.weather.flashStrength = s.graphicsQuality === 'THAP' ? 0.65 : s.graphicsQuality === 'CAO' ? 1.25 : 1;
+    this.glCompositor.bloomStrength = qualityGates(s.graphicsQuality).bloom;
     this.meteors.spawnIntervalMult = qualityGates(s.graphicsQuality).extraSky ? 0.55 : 1;
     this.lighting.shadowsEnabled = s.shadowsEnabled;
     this.lighting.weatherEnabled = s.weatherEnabled;
@@ -1201,6 +1206,7 @@ export class Game {
     const crossed = (mark: number) => prev < mark && t >= mark;
 
     if (crossed(0.52)) {
+      this.cinemaT = 2.5;
       this.nightNumber++;
       this.healer = null;
       // Vong 7 — cai thien D: tuan nao da hoc moi cau, chieu toi nao lao ngu phu cung bieu lang 1 con ca cau duoc
@@ -1463,6 +1469,7 @@ export class Game {
       this.ui.showEventBanner('☄️ Mưa sao băng! Đá trời rơi rào rào, coi vòng đỏ mà né. Sáng ra nhặt sắt trời.', 5000);
     }
     if (crossed(0.95)) {
+      this.cinemaT = 2.5;
       this.meteors.clearStones();
       this.lucky = false;
     }
@@ -3788,6 +3795,7 @@ export class Game {
     this.miniBase = null;
     this.bigMap = false;
     this.fpsCounter.reset();
+    this.cinemaT = 0;
     this.nightOmens.reset();
     if (isRiverMap(mapId)) {
       const chapter = RIVER_MAPS.indexOf(mapId) + 1;
@@ -5001,6 +5009,7 @@ export class Game {
 
     if (this.state === GameState.PLAYING) {
       this.glCompositor.update(dt, this.player.bulletTimeTimer > 0);
+      this.cinemaT = Math.max(0, this.cinemaT - dt);
       if (this.hitStopTimer > 0) {
         this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
       } else {
@@ -15284,6 +15293,37 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.ferryT > 0) this.renderFerry(ctx, virtW, virtH);
     if (this.talisman) this.renderTalisman(ctx, virtW, virtH);
     this.renderTextOverlay();
+
+    // Hau ky kieu dien anh (chi Vua/Cao): vignette khi khong co WebGL, vien den
+    // tren/duoi mo dan trong 2,5 s luc dem xuong / binh minh.
+    if (qualityGates(this.graphicsQuality).cinema) {
+      if (!useGl) {
+        if (!this.vignetteCanvas) {
+          const vc = document.createElement('canvas');
+          vc.width = 480;
+          vc.height = 270;
+          const g = vc.getContext('2d');
+          if (g) {
+            const grad = g.createRadialGradient(240, 135, 90, 240, 135, 300);
+            grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+            grad.addColorStop(0.75, 'rgba(0, 0, 0, 0)');
+            grad.addColorStop(1, 'rgba(0, 0, 0, 0.28)');
+            g.fillStyle = grad;
+            g.fillRect(0, 0, 480, 270);
+          }
+          this.vignetteCanvas = vc;
+        }
+        ctx.drawImage(this.vignetteCanvas, 0, 0, virtW, virtH);
+      }
+      if (this.cinemaT > 0) {
+        const barH = Math.round(virtH * 0.07 * (this.cinemaT / 2.5));
+        if (barH > 0) {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, virtW, barH);
+          ctx.fillRect(0, virtH - barH, virtW, barH);
+        }
+      }
+    }
 
     if (useGl) {
       this.glCompositor.compositeAndPresent(

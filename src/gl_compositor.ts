@@ -37,6 +37,7 @@ uniform vec3 u_fogColor;
 uniform float u_fogDensity;
 uniform float u_night;
 uniform float u_vivid;
+uniform float u_bloom;
 uniform vec4 u_waves[6];
 
 float hash21(vec2 p) {
@@ -142,7 +143,7 @@ void main() {
   bloom *= 0.14;
 
   // Stepped Bayer dithered bloom + Kingdom glow
-  col += bloom * (0.62 + u_bulletTime * 0.24);
+  col += bloom * (0.62 + u_bulletTime * 0.24) * u_bloom;
 
   // World-locked drifting FBM volumetric fog with Bayer 4x4 Pixel Dithering
   if (u_fogDensity > 0.005) {
@@ -207,6 +208,9 @@ export class WebGL2Compositor {
   private uFogDensityLoc: WebGLUniformLocation | null = null;
   private uNightLoc: WebGLUniformLocation | null = null;
   private uVividLoc: WebGLUniformLocation | null = null;
+  private uBloomLoc: WebGLUniformLocation | null = null;
+  /** Do bloom theo muc chat luong (Thap 0, Vua 0.6, Cao 1) — Game dat trong applySettings */
+  bloomStrength = 0.6;
   /** 0 = clear daylight, 1 = deep night; set each frame from the day cycle. */
   nightAmount: number = 1;
   private uWavesLoc: WebGLUniformLocation | null = null;
@@ -316,6 +320,7 @@ export class WebGL2Compositor {
       this.uFogDensityLoc = gl.getUniformLocation(prog, 'u_fogDensity');
       this.uNightLoc = gl.getUniformLocation(prog, 'u_night');
       this.uVividLoc = gl.getUniformLocation(prog, 'u_vivid');
+      this.uBloomLoc = gl.getUniformLocation(prog, 'u_bloom');
       this.uWavesLoc = gl.getUniformLocation(prog, 'u_waves');
 
       gl.deleteShader(vs);
@@ -446,6 +451,7 @@ export class WebGL2Compositor {
     gl.uniform1f(this.uAbLoc, this.aberration);
     gl.uniform2f(this.uSubLoc, subX, subY);
     gl.uniform1f(this.uBtLoc, this.bulletTimeBlend);
+    gl.uniform1f(this.uBloomLoc, this.bloomStrength);
 
     // 0 = clear daylight, 1 = full night mood (indigo shadow grade + thick fog)
     gl.uniform1f(this.uNightLoc, this.nightAmount);
