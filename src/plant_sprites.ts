@@ -817,6 +817,27 @@ export function drawGuava(ctx: Ctx, x: number, y: number, growing: boolean, read
   blit(ctx, b, x, y);
 }
 
+export function drawLaLot(ctx: Ctx, x: number, y: number, leaves: number) {
+  const b = bake('lalot|' + leaves, 36, 30, 18, 29, (p) => {
+    p.dither(8, 24, 20, 4, '#3a5a1e', 2);
+    const xs = [8, 14, 20, 26, 31];
+    for (let i = 0; i < xs.length; i++) {
+      const lx = xs[i];
+      const ly = 22 - (i % 3) * 4;
+      p.ellipse(lx, ly, 6, 4, i % 2 ? '#2a5a22' : '#3a7a2a');
+      p.ellipse(lx, ly - 2, 4, 3, '#4a9a3a');
+      p.px(lx, ly + 3, '#1e4a16');
+    }
+    if (leaves > 0) {
+      p.ball(12, 10, 3, 3, '#6ac85a');
+      p.ball(24, 8, 3, 3, '#8ad88a');
+      p.px(12, 6, '#d8f8a0');
+      p.px(24, 4, '#d8f8a0');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawBambooGrove(ctx: Ctx, x: number, y: number, shoots: number) {
   const b = bake('bamboo|' + shoots, 40, 52, 20, 51, (p) => {
     const xs = [10, 16, 22, 28, 34];
