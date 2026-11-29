@@ -1026,6 +1026,12 @@ export class Game {
       }
       // mùa nước nổi: every night the flood season brings the river higher
       delta.floodBoost = Math.max(0, Math.min(this.endless ? 0.2 : 9, (this.nightNumber - 1) * 0.06) - (this.dikeNight === this.nightNumber ? 0.05 : 0));
+      // Vong 11 — lop mai nha dot mua mua: nha nao con dot toi dem thi dan trong nha om, sang sau khong gop dan
+      if (this.leakyHouses.size) {
+        for (const hi of this.leakyHouses) this.sickHouses.add(hi);
+        this.particles.spawnFloatingText('🤒 ' + this.leakyHouses.size + ' nhà dột cả đêm, dân trong nhà ốm nằm bẹp — sáng sau họ không góp đạn được, thầy lang ghé mới chữa khỏi', this.player.x, this.player.y - 90, '#a8d8a0', 12);
+        this.leakyHouses.clear();
+      }
       this.spawner.nightBossPending = this.endless ? this.nightNumber % 3 === 0 : this.nightNumber >= 2;
       // the chapter's own boss keeps the last night; the others are folk-tale monsters
       this.spawner.nightBossVariant = !this.endless && this.nightNumber >= 3 ? delta.layout.finalBoss : 'TYRANT';
@@ -1175,7 +1181,7 @@ export class Game {
       this.maybeSpawnSerpent();
       this.narrator.say(this.serpent ? 'SERPENT' : 'DUSK', true);
       // dân làng góp đạn: every household still standing scrapes together a few rounds
-      const folks = this.people.filter((v) => v.state !== 'TAKEN').length;
+      const folks = this.people.filter((v) => v.state !== 'TAKEN' && !this.sickHouses.has(v.house)).length;
       if (folks > 0) {
         const per = Math.min(5, Math.ceil(folks / 4));
         for (const w of this.player.weapons) w.addReserveAmmo(per * Math.max(2, Math.round(w.config.magazineSize / 4)));
@@ -1339,7 +1345,13 @@ export class Game {
       this.stormDay = this.nightNumber;
       this.stormSheltered = false;
       this.stormActive = false;
-      this.ui.showEventBanner('⛈ Bão lớn sắp kéo tới chiều nay! Gõ mõ ở đình tập hợp dân vào đình trú — ai còn ngoài đồng lúc bão tới thì sợ tăng nhanh lắm.', 6500);
+      // Vong 11 — lop mai nha dot mua mua: mua lon lam dot 2 mai nha, sang bao mua la luc lop tre
+      const occupied = this.doors.map((_, i) => i).filter((i) => this.people.some((v) => v.house === i && v.state !== 'TAKEN'));
+      for (let k = 0; k < 2 && occupied.length; k++) {
+        const hi = occupied.splice(Math.floor(Math.random() * occupied.length), 1)[0];
+        this.leakyHouses.add(hi);
+      }
+      this.ui.showEventBanner('⛈ Bão lớn sắp kéo tới chiều nay! Gõ mõ ở đình tập hợp dân vào đình trú — ai còn ngoài đồng lúc bão tới thì sợ tăng nhanh lắm.' + (this.leakyHouses.size ? ' Mưa lớn còn làm dột ' + this.leakyHouses.size + ' mái nhà, ghé lợp tre (1 tre) trước tối.' : ''), 6500);
       this.narrator.say('DUSK', true);
     }
     if (crossed(0.22) && Math.random() < 0.6) {
@@ -2977,6 +2989,8 @@ export class Game {
     this.pearlFed = 0;
     this.dikes = new Set();
     this.dikeBroken = new Set();
+    this.leakyHouses = new Set();
+    this.sickHouses = new Set();
     this.nightMarketNight = -1;
     this.morningFairDay = -1;
     this.ferryTrip = null;
@@ -5606,6 +5620,18 @@ ${this.runSummary()}`,
       this.sound.playPickup();
       return true;
     }
+    // Vong 11 — lop mai nha dot mua mua: E o cua nha dot, lop 1 tre truoc toi
+    if (door && !this.dayCycle.isNight && this.leakyHouses.has(di)) {
+      if (this.village.res.TRE < 1) {
+        this.particles.spawnFloatingText('Lợp mái dột cần 1 tre', p.x, p.y - 40, '#f87171', 12);
+        return true;
+      }
+      this.village.res.TRE--;
+      this.leakyHouses.delete(di);
+      this.sound.playPickup();
+      this.particles.spawnFloatingText('Lợp tre kín mái dột · đêm nay nhà này khô ráo, dân trong nhà không ốm', door.x, door.y - 60, '#a8d8f0', 11);
+      return true;
+    }
     if (door && door.hp < 20) {
       if (this.village.res.TRE < 1) {
         this.particles.spawnFloatingText('Chèn cửa cần 1 tre', p.x, p.y - 40, '#f87171', 12);
@@ -7318,6 +7344,9 @@ ${this.runSummary()}`,
   /** Đê bao chống lũ: nhà đã đắp đê (chỉ số nhà) và đê đã vỡ chờ sửa lại */
   private dikes = new Set<number>();
   private dikeBroken = new Set<number>();
+  /** Vong 11 — lop mai nha dot mua mua: mua lon lam dot 2 mai nha; E lop 1 tre truoc toi; nha nao con dot toi dem thi dan trong nha om, khong gop dan sang sau */
+  private leakyHouses = new Set<number>();
+  private sickHouses = new Set<number>();
   /** Houses on fire (index -> seconds burning) and whether you are carrying a bucket of well water */
   private houseFire = new Map<number, number>();
   private bucket = false;
@@ -12905,6 +12934,9 @@ ${this.runSummary()}`,
       } else if (!this.hasSkiff && this.atPierEnd()) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐÓNG XUỒNG (4 tre, 1 dầu)', x: sc.x, y: sc.y };
+      } else if (!this.dayCycle.isNight && this.nearDoor() && this.leakyHouses.has(this.doors.indexOf(this.nearDoor()!))) {
+        const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'LỢP MÁI DỘT (1 tre, không lợp thì dân trong nhà ốm)', x: sc.x, y: sc.y };
       } else if (this.nearDoor() && this.nearDoor()!.hp < 20) {
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
@@ -13770,6 +13802,21 @@ ${this.runSummary()}`,
       this.camera.applyTransform(ctx);
       VP.drawLotusPond(ctx, this.lotusPond.x, this.lotusPond.y, this.lotusPond.plantedDay >= 0 && this.nightNumber > this.lotusPond.plantedDay + 1, this.lotusPond.plantedDay >= 0, this.runClock);
       this.camera.restoreTransform(ctx);
+    }
+    if (this.leakyHouses.size) {
+      for (const hi of this.leakyHouses) {
+        const dr = this.doors[hi];
+        if (!dr || !this.camera.isVisible(dr.x, dr.y, 100)) continue;
+        this.camera.applyTransform(ctx);
+        // rain dripping through the torn thatch above the door
+        for (let k = 0; k < 3; k++) {
+          const dx = dr.x - 24 + k * 24;
+          const drop = (this.runClock * 30 + k * 17) % 26;
+          ctx.fillStyle = 'rgba(140, 190, 230, 0.85)';
+          ctx.fillRect(Math.round(dx / 2) * 2, Math.round((dr.y - 44 + drop) / 2) * 2, 2, 6);
+        }
+        this.camera.restoreTransform(ctx);
+      }
     }
     if (this.hatWeave && this.camera.isVisible(this.hatWeave.x, this.hatWeave.y, 80)) {
       this.camera.applyTransform(ctx);
