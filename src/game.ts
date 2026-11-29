@@ -1644,6 +1644,10 @@ export class Game {
       if (this.keoVendor) this.particles.spawnFloatingText('🍬 Gánh kẹo kéo ghé sân làng! $3 một cây kẹo ngọt — trẻ con bu lại xem bà kéo kẹo', this.player.x, this.player.y - 90, '#f0c8d8', 12);
     }
     // Dân kể chuyện bên bếp lửa: chiều xuống, dân tụ quanh bếp lửa, ghé ngồi nghe thì biết trước điềm đêm
+    // Vong 20 — cai thien C: chieu xuong nhac con may diem do chim chua dao, mai nuoc len la mat
+    if (crossed(0.45) && this.sunkSpots.length > 0) {
+      this.particles.spawnFloatingText('Còn ' + this.sunkSpots.length + ' điểm đồ chìm chưa đào — mai nước lên là mất', this.player.x, this.player.y - 70, '#ffd27a', 12);
+    }
     if (crossed(0.45) && this.storyDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
       this.ui.showEventBanner('🔥 Chiều xuống, dân làng tụ quanh bếp lửa kể chuyện xưa. Ghé ngồi nghe một lúc, biết đâu nghe được điềm đêm nay.', 5000);
     }
