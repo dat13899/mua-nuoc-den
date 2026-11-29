@@ -966,3 +966,31 @@ export function drawSedgeBed(ctx: Ctx, x: number, y: number, bundles: number) {
   });
   blit(ctx, b, x, y);
 }
+
+export function drawCustardApple(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
+  const b = bake(`custard|${growing ? 1 : 0}|${ready ? 1 : 0}`, 30, 40, 15, 39, (p) => {
+    if (!growing) {
+      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // thân mảnh, tán tròn xanh nhạt, quả mãng cầu sần treo dưới tán
+    p.line(15, 38, 15, 20, '#5a3a22', 3);
+    p.ellipse(15, 15, 12, 7, '#3a6a2a');
+    p.ellipse(15, 11, 9, 5, '#4a8a3a');
+    p.dither(4, 9, 22, 6, '#2a5a20', 2);
+    if (ready) {
+      for (let i = 0; i < 2; i++) {
+        const fx = 11 + i * 8;
+        const fy = 26 + (i % 2) * 3;
+        p.ball(fx, fy, 4, 4, '#c8d890');
+        p.ball(fx, fy - 1, 3, 3, '#e0e8b0');
+        p.px(fx - 2, fy - 2, '#8aa860');
+        p.px(fx + 2, fy - 2, '#8aa860');
+        p.px(fx, fy + 2, '#8aa860');
+        p.px(fx - 3, fy + 1, '#8aa860');
+        p.px(fx + 3, fy + 1, '#8aa860');
+      }
+    }
+  });
+  blit(ctx, b, x, y);
+}
