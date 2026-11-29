@@ -1337,6 +1337,18 @@ dialog.lobby-dialog:modal {
   text-wrap: pretty;
 }
 
+.perk-diary {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  background: rgba(255, 210, 122, 0.08);
+  border-left: 3px solid #e8b45a;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: #f0e0b8;
+  text-wrap: pretty;
+}
+.perk-diary[hidden] { display: none; }
+
 .selector-box,
 .difficulty-group {
   border: 1px solid var(--border-subtle);

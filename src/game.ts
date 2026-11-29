@@ -7231,14 +7231,21 @@ ${this.runSummary()}`,
     const badge = card?.querySelector('.modal-badge');
     const sub = card?.querySelector('.modal-subtitle');
     const old = [title?.textContent, badge?.textContent, sub?.textContent];
+    const diaryEl = document.getElementById('perkDiary');
+    const oldDiaryHidden = diaryEl?.hidden ?? true;
     if (title) title.textContent = 'HỘI ĐỒNG LÀNG';
     if (badge) badge.textContent = 'SÁNG SỚM';
     const lastPage = this.diary[this.diary.length - 1];
-    if (sub) sub.textContent = (lastPage ? `📖 Nhật ký trang ${this.diary.length}: ${lastPage} ` : '') + 'Cả xóm tụ lại dưới gốc me. Hôm nay mình lo việc gì trước?';
+    if (diaryEl) {
+      if (lastPage) { diaryEl.textContent = `Nhật ký — trang ${this.diary.length}: ${lastPage}`; diaryEl.hidden = false; }
+      else diaryEl.hidden = true;
+    }
+    if (sub) sub.textContent = 'Cả xóm tụ lại dưới gốc me. Hôm nay mình lo việc gì trước?';
     this.ui.openPerkDialog(cards as unknown as Parameters<UIController['openPerkDialog']>[0], (id) => {
       if (title) title.textContent = old[0] ?? '';
       if (badge) badge.textContent = old[1] ?? '';
       if (sub) sub.textContent = old[2] ?? '';
+      if (diaryEl) diaryEl.hidden = oldDiaryHidden;
       this.applyCouncil(id as unknown as string);
       this.state = GameState.PLAYING;
     });
