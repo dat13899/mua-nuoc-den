@@ -1252,3 +1252,40 @@ export function drawFishRack(ctx: Ctx, x: number, y: number, drying: number, _ti
   });
   blit(ctx, rack, x, y);
 }
+
+// ------------------------------------------------------------------ lion dance troupe (Vong 19)
+
+/** Đội lân đêm rằm: đầu lân đỏ viền vàng, thân vải đỏ, hai người múa chân nhún theo nhịp trống */
+export function drawLionDance(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y + 4, 60, 0.3);
+  const bob = Math.floor(time * 2) % 2;
+  const lion = bake(`lionDance|${bob}`, 34, 30, 17, 28, (p) => {
+    // two dancers' legs under the cloth
+    p.rect(10, 24 + bob, 3, 4, '#2a2018');
+    p.rect(21, 24 + (1 - bob), 3, 4, '#2a2018');
+    // red body cloth with gold hem
+    p.box(4, 12, 26, 12, RED);
+    p.dither(4, 12, 26, 12, sh(RED, 0.8), 3);
+    p.rect(4, 22, 26, 2, GOLD);
+    p.rect(4, 12, 26, 1, sh(RED, 1.3));
+    // gold dots on the cloth
+    p.px(10, 16, GOLD); p.px(17, 18, GOLD); p.px(24, 16, GOLD); p.px(13, 20, GOLD); p.px(21, 20, GOLD);
+    // lion head: big, red with gold brow and ears
+    const hy = 2 + bob;
+    p.ball(17, hy + 6, 9, 7, RED);
+    p.dither(8, hy, 18, 12, sh(RED, 0.85), 4);
+    p.rect(10, hy, 14, 2, GOLD); // forehead trim
+    p.ball(11, hy + 1, 2, 2, GOLD); // ears
+    p.ball(23, hy + 1, 2, 2, GOLD);
+    // big round eyes
+    p.rect(12, hy + 4, 3, 3, '#fff3d0');
+    p.rect(19, hy + 4, 3, 3, '#fff3d0');
+    p.px(13, hy + 5, '#1a1a1a');
+    p.px(20, hy + 5, '#1a1a1a');
+    // open mouth with teeth
+    p.rect(13, hy + 9, 8, 3, '#4a0a0a');
+    p.rect(13, hy + 9, 8, 1, '#fff3d0');
+    p.rect(13, hy + 11, 8, 1, '#fff3d0');
+  });
+  blit(ctx, lion, x, y);
+}

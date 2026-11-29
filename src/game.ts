@@ -585,6 +585,10 @@ export class Game {
   /** Vong 8 — dem hat boi o san dinh: dem TRANG_RAM dung san khau, ngoi coi thi ca lang het so, dan quan dem do ban manh hon */
   private operaNight = -1;
   private operaWatchedNight = -1;
+  /** Vong 19 — mua lan dem ram: doi lan ghe san dinh dem TRANG_RAM, mung $10 thi ca lang vui */
+  private lionNight = -1;
+  private lionTippedNight = -1;
+  private lionPos: { x: number; y: number } | null = null;
   /** Vong 10 — ghe don ca tai tu tren song: toi ghe ghe ben, E ngoi nghe thi ca lang bot so, dan quan dem do ban chuan hon */
   private songBoat: { x: number; y: number } | null = null;
   private songHeardNight = -1;
@@ -1419,6 +1423,21 @@ export class Game {
         }
         if (this.stage) this.ui.showEventBanner('🎭 Đêm rằm, gánh hát bội dựng sân khấu ở sân đình! Ra ngồi coi hát: cả làng bớt sợ, dân quân đêm nay bắn mạnh hơn.', 6000);
       }
+      if (this.nightOmens.event === 'TRANG_RAM') {
+        // Vong 19 — mua lan dem ram: doi lan ghe san dinh, mung $10 thi ca lang vui dem do
+        this.lionNight = this.nightNumber;
+        if (!this.lionPos && this.dinh) {
+          const v = delta.village;
+          for (let k = 0; k < 60 && !this.lionPos; k++) {
+            const a = k * 1.1 + 0.3;
+            const sx = v.x + Math.cos(a) * (160 + k * 4);
+            const sy = v.y + Math.sin(a) * (120 + k * 3);
+            if (delta.depthAt(sx, sy) > 0 || delta.inHouse(sx, sy, 90)) continue;
+            this.lionPos = { x: sx, y: sy };
+          }
+        }
+        if (this.lionPos) this.ui.showEventBanner('🦁 Đêm rằm, đội lân ghé sân đình múa mừng! Ra mừng $10: cả làng vui, đêm nay sợ tăng chậm một nửa.', 6000);
+      }
       // Vong 10 — ghe don ca tai tu: toi ghe ghe ben (50% dem), E ngoi nghe thi ca lang bot so
       if (Math.random() < 0.5) {
         const pier0 = delta.layout.boardwalks[0];
@@ -2087,6 +2106,7 @@ export class Game {
       this.maLai = [];
       this.wisps.reset();
       this.songBoat = null;
+      this.lionPos = null;
       this.raceStart = null;
       this.cakeSeller = null;
       if (this.cakesHeld > 0) this.cakeStale = true;
@@ -2228,7 +2248,7 @@ export class Game {
     const calmLabel = night && this.calmNight === this.nightNumber ? ' · NƯỚC LẶNG' : '';
     const khaiLabel = this.khaiHaUntil >= this.nightNumber ? ' · KHAI HẠ' : '';
     const drumLabel = night && this.drumNight === this.nightNumber ? ' · TRỐNG CHẦU' : '';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
     this.ui.clockSub =
       night && remaining > 0
         ? `${hh}:${mm} · ${remaining} NGƯỜI CHÌM`
@@ -3807,6 +3827,23 @@ export class Game {
       this.ui.showEventBanner('🎭 Ngồi coi hát bội đêm rằm: cả làng hết sợ, dân quân đêm nay bắn mạnh hơn (sát thương 55, bắn nhanh hơn), bạn cũng khỏe người (+15 máu).', 5000);
       return true;
     }
+    // Vong 19 — mua lan dem ram: mung $10 thi ca lang vui, dan quan dem do ban manh hon
+    const lion = this.lionPos;
+    if (lion && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.lionNight === this.nightNumber && this.lionTippedNight !== this.nightNumber && Math.hypot(lion.x - this.player.x, lion.y - this.player.y) < 90) {
+      if (this.player.cash < 10) {
+        this.particles.spawnFloatingText('Mừng lân cần $10, lân múa xong là đi mất', lion.x, lion.y - 60, '#f87171', 11);
+        return true;
+      }
+      this.player.cash -= 10;
+      this.lionTippedNight = this.nightNumber;
+      this.cheerNight = this.nightNumber;
+      this.fear = Math.max(0, this.fear - 15);
+      for (const t of this.terrain.turrets) if (t.villager) { t.damage = 55; t.fireRate = 2.4; }
+      this.sound.playAchievement();
+      this.ui.showNoteCard('Múa lân đêm rằm', 'Trống lân thùng thùng, đầu lân gật gù xin lộc. Cả làng vỗ tay rần rần, tay ai cũng bớt run. Đêm nay sợ tăng chậm một nửa, dân quân bắn mạnh hơn.', true, 1, 1, 'Mừng lân');
+      this.particles.spawnFloatingText('Mừng lân $10: cả làng vui, đêm nay dân quân bắn mạnh hơn', this.player.x, this.player.y - 70, '#ffd890', 12);
+      return true;
+    }
     const fm = this.fisherman;
     if (fm && !this.dayCycle.isNight && this.dayCycle.time01 <= 0.2 && Math.hypot(fm.x - this.player.x, fm.y - this.player.y) < 60) {
       const week = Math.floor(this.nightNumber / 7);
@@ -4167,6 +4204,9 @@ export class Game {
     this.buffaloDays = 0;
     this.miniBase = null;
     this.bigMap = false;
+    this.lionNight = -1;
+    this.lionTippedNight = -1;
+    this.lionPos = null;
     this.fpsCounter.reset();
     this.cinemaT = 0;
     this.nightOmens.reset();
@@ -14682,6 +14722,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.stage && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.operaNight === this.nightNumber && this.operaWatchedNight !== this.nightNumber && Math.hypot(this.stage.x - this.player.x, this.stage.y + 40 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.stage.x, this.stage.y - 110);
         this.promptScreen = { label: 'NGỒI COI HÁT BỘI ĐÊM RẰM (cả làng bớt sợ, dân quân bắn mạnh hơn)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.lionPos && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.lionNight === this.nightNumber && this.lionTippedNight !== this.nightNumber && Math.hypot(this.lionPos.x - this.player.x, this.lionPos.y - this.player.y) < 90) {
+        const s = this.camera.worldToScreen(this.lionPos.x, this.lionPos.y - 70);
+        this.promptScreen = { label: this.player.cash < 10 ? 'MÚA LÂN ĐÊM RẰM (cần $10 để mừng lân)' : 'MỪNG LÂN $10 (cả làng vui, dân quân bắn mạnh hơn)', x: s.x, y: s.y };
       } else if (!promptPoi && this.fisherman && !this.dayCycle.isNight && this.dayCycle.time01 <= 0.2 && Math.hypot(this.fisherman.x - this.player.x, this.fisherman.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.fisherman.x, this.fisherman.y - 70);
         this.promptScreen = { label: this.baitWeek === Math.floor(this.nightNumber / 7) ? `MỒI CÂU TUẦN NÀY CÒN HIỆU NGHIỆM (còn ${this.baitUntil - this.nightNumber} đêm)` : 'NGHE LÃO NGƯ PHỦ DẠY CÂU (miễn phí, mỗi tuần 1 lần)', x: s.x, y: s.y };
@@ -15522,6 +15565,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.pigeonCoop && this.camera.isVisible(this.pigeonCoop.x, this.pigeonCoop.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawPigeonCoop(ctx, this.pigeonCoop.x, this.pigeonCoop.y, this.runClock);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.lionPos && this.camera.isVisible(this.lionPos.x, this.lionPos.y, 80)) {
+      this.camera.applyTransform(ctx);
+      VP.drawLionDance(ctx, this.lionPos.x, this.lionPos.y, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.henCoop && this.camera.isVisible(this.henCoop.x, this.henCoop.y, 80)) {
