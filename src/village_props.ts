@@ -1683,3 +1683,25 @@ export function drawMarbles(ctx: Ctx, x: number, y: number, time: number, played
   });
   blit(ctx, b, x, y);
 }
+
+export function drawSackRace(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 60, 0.26);
+  const sway = Math.round(Math.sin(time * 1.6) * 2);
+  const b = bake(`sackrace|${sway}|${played ? 1 : 0}`, 36, 34, 18, 33, (p) => {
+    // bao bố đứng giữa sân, dây thừng buộc miệng bao đưa theo gió, cờ nhỏ cắm bên
+    p.ellipse(18, 26, 9, 5, '#8a6a3a');
+    p.ellipse(18, 25, 8, 4, '#a8844a');
+    p.line(18, 12, 18 + sway, 24, '#c8a860', 2);
+    p.ellipse(18 + sway, 20, 6, 8, '#b89a58');
+    p.dither(13 + sway, 14, 10, 10, '#8a6a3a', 2);
+    p.line(18 + sway, 12, 18 + sway, 8, '#6a4a28', 1);
+    p.px(18 + sway - 2, 9, '#e83828');
+    p.px(18 + sway - 1, 9, '#e83828');
+    p.px(18 + sway, 9, '#e83828');
+    p.ball(30, 14, 2, 2, '#e8c832');
+    if (played) {
+      p.dither(8, 30, 20, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}
