@@ -506,8 +506,55 @@ thưa khi cao > 324.
 
 ### Việc tồn đọng phát hiện trong lúc làm
 
-- (a) Lỗi nhỏ có sẵn, chưa sửa: trong `renderVillageHud`, chữ "ĐANG NÚP — tụi nó mất dấu"
-  vẽ cùng hàng với nhãn BỤNG nên chồng nhau khi đang núp.
-- (b) Việc user dặn sau pass đồ họa: rà lại toàn bộ HUD/menu cho dễ nhìn/dễ điều khiển,
-  rồi mới tới refactor framework. Đồ sinh random cần nguyên tắc hợp lý (dân làng chạy qua
+- (a) Đã sửa ở pass HUD bước 1 (`3ea2474`): trong `renderVillageHud`, chữ "ĐANG NÚP — tụi nó
+  mất dấu" vẽ cùng hàng với nhãn BỤNG nên chồng nhau khi đang núp.
+- (b) Việc user dặn sau pass đồ họa: rà lại toàn bộ HUD/menu cho dễ nhìn/dễ điều khiển
+  (đã xong ngày 29/11/2026, xem mục "Pass HUD và menu" — 9 bước, HEAD `f231105`), rồi mới
+  tới refactor framework. Đồ sinh random cần nguyên tắc hợp lý (dân làng chạy qua
   sông vô lý — đi cầu/bến hoặc ở trên bờ) và rà lại asset cho đẹp/chi tiết, map sinh động hơn.
+
+## Pass HUD và menu — đã xong ngày 29/11/2026
+
+Rà lại toàn bộ HUD và menu sau pass đồ họa, mỗi bước một commit + push riêng, build + check
+pass. Xuất phát từ HEAD `38b5b96`, 9 bước code kết thúc ở HEAD `f231105`.
+
+1. `3ea2474` — Chữ "ĐANG NÚP — tụi nó mất dấu" xuống dòng riêng (y 62u, căn trái), các dòng
+   yêu cầu/thử thách/bếp lui xuống 7u khi đang núp — hết chồng nhãn BỤNG (lỗi (a) ở trên).
+2. `7e4dbb0` — Đồng hồ bỏ "(kỷ lục N)" khỏi tiêu đề (số kỷ lục đã có ở panel điểm);
+   `.wave-header` cho wrap + `.wave-title` `text-wrap: balance` để tiêu đề ngày không ngắt
+   vụng ("lục 2)" rơi xuống dòng một mình).
+3. `e13c511` — Cụm dưới màn hình: thanh XP ngắn lại (60u → 44u, căn giữa), nhãn CẤP và
+   "+N điểm · bấm B" gom thành một dòng căn giữa trên thanh (trước đây 2 nhãn ở 2 đầu
+   thanh, giữa trống); thoại Bà Ngoại dời lên H−70u để chừa chỗ.
+4. `e24df52` — Dòng gợi ý phím dời từ dưới trái (dễ chạm hàng phím kỹ năng màn hẹp) lên
+   góc phải trên, dưới bản đồ nhỏ, thành 2 dòng ngắn căn phải; dòng 2 giữ tên dao rựa đang cầm.
+5. `11f59f7` — Dải thoại Bà Ngoại chỉ rộng theo chữ thực (đo `measureText`, tối đa 80% màn
+   hình, mờ 2 đầu ngang); prompt E hiện ở nửa dưới màn hình thì dải thoại tự đẩy lên trên
+   tấm bảng để khỏi chồng nhau.
+6. `39c60d8` — Nhật ký bình minh tách khỏi subtitle hội đồng: hiện khối trích dẫn riêng
+   (`#perkDiary`, viền trái hổ phách, bỏ emoji 📖), subtitle chỉ giữ câu hỏi hội đồng;
+   đóng dialog khôi phục trạng thái cũ.
+7. `4778dfc` — Bảng phím tắt (H) và menu tạm dừng: bỏ mâu thuẫn "RMB / G Lựu đạn"
+   (chuột phải trên map sông là chém dao rựa, G mới là lựu đạn); thêm dòng J/K/L kỹ năng,
+   O đổi thứ tương tác gần, Y gọi Mực, M bản đồ, N cắm cọc, H mở bảng phím tắt; ghi rõ
+   Q mìn / T tháp pháo chỉ có tác dụng ở đấu trường (game.ts không dùng 2 phím này trên
+   map sông).
+8. `2442875` — Toast thành tích cũng được xuống dòng như banner sự kiện (trước đây vẫn
+   `white-space: nowrap` nên bị cắt 2 đầu màn hẹp); màn ≤760px banner bớt padding ngang
+   60px → 16px, toast lùi xuống 196px để khỏi chồng banner 2 dòng.
+9. `f231105` — Thống nhất tông DOM HUD sông về khung gỗ pixel: block "no plaques" ở cuối
+   style.css (kính tròn bo góc 14px) đang ghi đè block Readability pass (khung gỗ) vì cùng
+   specificity mà đứng sau; giờ HUD sông dùng chung một chuẩn với lobby, dialog và hudBar
+   trên canvas (nền rgba(16,10,4,0.72), viền 2px #5a3e24, góc vuông, nút mini-btn gỗ).
+
+Đã kiểm tra trong lúc rà (không cần sửa):
+- Note card (nhật ký/sổ công đức) đã responsive: `width: min(460px, 100vw − 32px)`, căn giữa.
+- Dialog ghe hàng (B) và các dialog khác đã có `max-width: min(980px, 96vw)`; thẻ chuyển
+  chương/ngày `min(560px, 100vw − 32px)`.
+- Minimap DOM chỉ dùng cho map đấu trường; map sông đã có minimap vẽ trong canvas và
+  `body.river-hud` ẩn cụm DOM phải — không còn 2 minimap chồng nhau.
+- Các phím còn lại không trùng nhau (R nạp đạn, F tuyệt chiêu, Q mìn, T tháp pháo, G lựu đạn,
+  V kết liễu, B ghe hàng, H trợ giúp, C dựng, X uống dừa, Z lao móc, U ném đuốc, Y gọi Mực,
+  M bản đồ, O đổi, N cắm cọc, Space lướt, 1–8 đổi súng, Esc tạm dừng).
+- Máu/đạn/sợ/nóng/bụng/tiền/công đức/nhiệm vụ hiện một chỗ duy nhất (DOM vitals + dock súng +
+  khung sinh tồn canvas); đạn bạc hiện cạnh số đạn ở dock súng.
