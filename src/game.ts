@@ -12576,7 +12576,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: this.bountiful ? 'GẶT LÚA (BỘI THU ×3)' : 'GẶT LÚA', x: s.x, y: s.y };
       } else if (this.stunFish.some((f) => f.loc && Math.hypot(f.x - this.player.x, f.y - this.player.y) < 44)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'NHẶT CÁ LÓC', x: s.x, y: s.y };
+        this.promptScreen = { label: this.rainJar && this.rainJar.fill >= 0.25 && this.locInJar < 3 ? 'NHẶT CÁ LÓC (thả vô lu nuôi, 3 ngày bán $25)' : 'NHẶT CÁ LÓC', x: s.x, y: s.y };
       } else if (promptPaddy && promptPaddy.harvested && promptPaddy.fishDay !== this.nightNumber) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'MÒ CÁ LÓC', x: s.x, y: s.y };
