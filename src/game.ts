@@ -12554,6 +12554,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.cockRing) dot(this.cockRing.x, this.cockRing.y, '#e83828', s);
       if (this.tuSac) dot(this.tuSac.x, this.tuSac.y, '#f08a20', s);
       if (this.bitterHerb) dot(this.bitterHerb.x, this.bitterHerb.y, '#3a7a4a', s);
+      // Vong 27 — cai thien A: ban do hien them mit, la gai, coc, nhan, o an quan
+      if (this.jackfruit) dot(this.jackfruit.x, this.jackfruit.y, '#e8c832', s);
+      if (this.ramie) dot(this.ramie.x, this.ramie.y, '#2a6a2a', s);
+      if (this.hogPlum) dot(this.hogPlum.x, this.hogPlum.y, '#a8d85a', s);
+      if (this.longan) dot(this.longan.x, this.longan.y, '#f0d060', s);
+      if (this.oAnQuan) dot(this.oAnQuan.x, this.oAnQuan.y, '#e8a040', s);
       if (this.dayCycle.isNight) for (const q of this.snakes) dot(q.x, q.y, blink ? '#7ae85a' : '#c8f0a0', s);
       if (this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.puppetNight === this.nightNumber) dot(this.mirrorSpot.x, this.mirrorSpot.y, blink ? '#c08aff' : '#e8d8ff', s + 1);
       if (this.silkBasket) dot(this.silkBasket.x, this.silkBasket.y, '#f0a0c0', s);
