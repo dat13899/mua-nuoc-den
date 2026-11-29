@@ -12648,7 +12648,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: ready ? 'HÁI LÁ THUỐC NAM' : this.herbGarden.plantedDay < 0 && this.herbs > 0 && this.player.health < this.player.maxHealth ? `SẮC THUỐC NAM UỐNG (+30 máu, còn ${this.herbs} lá)` : this.herbGarden.plantedDay < 0 ? 'GIEO THUỐC NAM (1 rau làm giống)' : 'THUỐC NAM ĐANG MỌC', x: s.x, y: s.y };
       } else if (!promptPoi && this.hatWeave && !this.dayCycle.isNight && Math.hypot(this.hatWeave.x - this.player.x, this.hatWeave.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.hatWeave.x, this.hatWeave.y - 70);
-        this.promptScreen = { label: this.wearingHat ? 'ĐAN NÓN LÁ (1 tre → bán $8)' : 'ĐAN NÓN LÁ (1 tre, đội lên đỡ nắng trưa)', x: s.x, y: s.y };
+        this.promptScreen = { label: this.wearingHat ? 'ĐAN NÓN LÁ (1 tre, đang có ' + this.village.res.TRE + ' tre → bán $8)' : 'ĐAN NÓN LÁ (1 tre, đang có ' + this.village.res.TRE + ' tre, đội lên đỡ nắng trưa)', x: s.x, y: s.y };
       } else if (!promptPoi && this.kiteSpot && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.52 && Math.hypot(this.kiteSpot.x - this.player.x, this.kiteSpot.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.kiteSpot.x, this.kiteSpot.y - 110);
         this.promptScreen = { label: this.kiteReadDay === this.nightNumber ? 'ĐÃ XEM DIỀU CHIỀU NAY' : 'XEM DIỀU ĐOÁN GIÓ (báo bão hay trời yên)', x: s.x, y: s.y };
