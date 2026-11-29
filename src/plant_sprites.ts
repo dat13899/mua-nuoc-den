@@ -889,6 +889,29 @@ export function drawBoNgot(ctx: Ctx, x: number, y: number, leaves: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawDocMung(ctx: Ctx, x: number, y: number, leaves: number) {
+  const b = bake('docmung|' + leaves, 36, 34, 18, 33, (p) => {
+    // bụi dọc mùng (bạc hà): cuống to mọng nước, lá to hình tim xanh nhạt
+    p.line(10, 32, 12, 14, '#7ac87a', 3);
+    p.line(18, 32, 18, 10, '#8ad88a', 3);
+    p.line(26, 32, 24, 16, '#6ab86a', 3);
+    p.ellipse(12, 12, 7, 5, '#9ad89a');
+    p.ellipse(12, 10, 5, 4, '#b8e8b8');
+    p.ellipse(18, 8, 7, 5, '#a8e0a8');
+    p.ellipse(18, 6, 5, 4, '#c8f0c8');
+    p.ellipse(24, 14, 7, 5, '#8ad08a');
+    p.ellipse(24, 12, 5, 4, '#a8e0a8');
+    p.dither(8, 20, 20, 6, '#5aa85a', 2);
+    if (leaves > 0) {
+      p.ball(14, 4, 3, 3, '#d8f8b0');
+      p.ball(22, 6, 3, 3, '#e8f8c0');
+      p.px(14, 1, '#f8ffd8');
+      p.px(22, 3, '#f8ffd8');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawTac(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
   const b = bake('tac|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 34, 42, 17, 41, (p) => {
     if (!growing) {
