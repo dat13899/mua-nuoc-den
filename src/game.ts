@@ -429,6 +429,8 @@ export class Game {
   private snails: { x: number; y: number; vx: number; fat: boolean }[] = [];
   /** Vong 15 — bat oc buou vang sau mua: gom du 10 con thi ba ban oc luoc ca lang an, +10 mau */
   private snailsCaught = 0;
+  /** Vòng 16 — nấm mối sau mưa: mưa tạnh thì nấm mọc trên bãi cỏ khô, đi ngang lượm */
+  private mushrooms: { x: number; y: number }[] = [];
   /** Lò than: a mud charcoal kiln; load 2 bamboo by day, rake out fuel (1 oil) at dawn */
   private kiln: { x: number; y: number; loaded: boolean } | null = null;
   /** Vong 8 — lo gach nung gach: nung 2 tre mot me duoc 3 vien gach, dung gach op nha gach chong ngap chong chay */
@@ -1696,6 +1698,7 @@ export class Game {
       this.particles.spawnFloatingText('Nhà trên gò không ai tới cứu... nước cuốn mất rồi', this.player.x, this.player.y - 90, '#c8a8a8', 11);
     }
     if (crossed(0.95)) this.lurkers = [];
+    if (crossed(0.95)) this.mushrooms = [];
     if (crossed(0.95) && this.sharp) {
       this.sharp = false;
       this.particles.spawnFloatingText('Lưỡi dao cùn lại sau một đêm chém', this.player.x, this.player.y - 70, '#c8b890', 11);
@@ -3950,6 +3953,7 @@ export class Game {
     this.banPicked.clear();
     this.locusts = null;
     this.snails = [];
+    this.mushrooms = [];
     this.sty = null;
     this.hammock = null;
     this.haystacks = [];
@@ -11464,6 +11468,18 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.packWarn.push({ x: this.rainbowFoot.x, y: this.rainbowFoot.y, t: 6 });
           this.particles.spawnFloatingText('Chân cầu vồng chạm đất đằng kia! Chạy tới trước khi tan', this.player.x, this.player.y - 70, '#ffe080', 12);
         }
+        // Vòng 16 — nấm mối sau mưa: mưa tạnh thì nấm mọc trắng bãi cỏ khô gần làng, đi ngang lượm
+        if (!this.mushrooms.length) {
+          let n = 0;
+          for (let k = 0; k < 40 && n < 5; k++) {
+            const sp = this.dryPointNear(this.player.x, this.player.y, 150, 500);
+            if (!sp) break;
+            if (this.mushrooms.some((m) => Math.hypot(m.x - sp.x, m.y - sp.y) < 60)) continue;
+            this.mushrooms.push({ x: sp.x, y: sp.y });
+            n++;
+          }
+          if (n) this.particles.spawnFloatingText('Mưa tạnh, nấm mối mọc trắng bãi cỏ khô! Đi ngang lượm: đói thì ăn +20 bụng, không thì bán $8', this.player.x, this.player.y - 85, '#e8dcc0', 12);
+        }
       }
       if (stormy && !this.wasStormy) {
         this.fishRain = Math.random() < 0.3;
@@ -11727,6 +11743,20 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.ui.showEventBanner('🐌 Gom đủ 10 con ốc bươu vàng! Bà bán ốc luộc cả nồi, cả làng xúm lại ăn — +10 máu.', 5000);
         } else {
           this.particles.spawnFloatingText(sn.fat ? 'Lượm ốc bươu vàng sau mưa +$4 (đã gom ' + this.snailsCaught + '/10)' : this.snails.length ? 'Lượm con ốc bươu vàng +$2 (đã gom ' + this.snailsCaught + '/10)' : 'Bờ ruộng sạch ốc! Bán cho trại vịt +$2', sn.x, sn.y - 24, '#f0c860', 10);
+        }
+      }
+    }
+    for (let i = this.mushrooms.length - 1; i >= 0; i--) {
+      const mu = this.mushrooms[i];
+      if (!this.player.isDead && Math.hypot(mu.x - this.player.x, mu.y - this.player.y) < 40) {
+        this.mushrooms.splice(i, 1);
+        this.sound.playPickup();
+        if (this.hunger < 50) {
+          this.eat(20);
+          this.particles.spawnFloatingText('Hái nấm mối nướng ăn tại chỗ +20 bụng', mu.x, mu.y - 24, '#e8dcc0', 10);
+        } else {
+          this.player.cash += 8;
+          this.particles.spawnFloatingText('Lượm nấm mối bán $8', mu.x, mu.y - 24, '#e8dcc0', 10);
         }
       }
     }
@@ -14833,6 +14863,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.snails.length) {
       this.camera.applyTransform(ctx);
       for (const sn of this.snails) if (this.camera.isVisible(sn.x, sn.y, 20)) CS.drawSnail(ctx, sn.x, sn.y, sn.vx >= 0 ? 1 : -1);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.mushrooms.length) {
+      this.camera.applyTransform(ctx);
+      for (const mu of this.mushrooms) if (this.camera.isVisible(mu.x, mu.y, 20)) PS.drawMushroom(ctx, mu.x, mu.y, Math.floor(mu.x + mu.y));
       this.camera.restoreTransform(ctx);
     }
     if (this.kiln && this.camera.isVisible(this.kiln.x, this.kiln.y, 80)) {

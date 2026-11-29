@@ -170,6 +170,18 @@ export function drawHyacinth(ctx: Ctx, x: number, y: number, seed: number, size:
 
 // ------------------------------------------------------------------ turtle nest
 
+export function drawMushroom(ctx: Ctx, x: number, y: number, seed: number) {
+  const b = bake(`shroom|${seed % 3}`, 12, 12, 6, 11, (p) => {
+    // a cluster of pale termite mushrooms: thin stems, wide flat caps
+    p.line(3, 11, 3, 5, '#e8e0c8', 1);
+    p.line(8, 11, 8, 4, '#e8e0c8', 1);
+    p.ellipse(3, 4, 3, 2, '#f0e8d8');
+    p.ellipse(8, 3, 4, 2, '#e8dcc0');
+    p.dither(1, 2, 10, 2, '#c8b890', 2);
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawTurtleNest(ctx: Ctx, x: number, y: number) {
   const b = bake('turtlenest', 26, 40, 13, 9, (p) => {
     // a scraped mound of mud, a few eggs peeping out, flipper tracks back down to the water
