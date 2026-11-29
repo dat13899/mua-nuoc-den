@@ -2993,15 +2993,17 @@ export class Game {
     const mt = this.mudTraps.find((t) => Math.hypot(t.x - this.player.x, t.y - this.player.y) < 60);
     if (mt && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.35) {
       this.mudTraps.splice(this.mudTraps.indexOf(mt), 1);
-      const n = 2 + Math.floor(Math.random() * 2);
+      const nearSluice = this.sluices.some((sl) => Math.hypot(sl.x - mt.x, sl.y - mt.y) < 200);
+      const n = 2 + Math.floor(Math.random() * 2) + (nearSluice ? 1 : 0);
+      const sluiceNote = nearSluice ? ' (đặt gần cống, cá theo dòng vô nhiều hơn)' : '';
       this.sound.playPickup();
       if (this.hunger < 50) {
         this.eat(20);
         this.player.cash += (n - 1) * 8;
-        this.particles.spawnFloatingText('Thu bẫy được ' + n + ' cá thòi lòi: nướng ăn 1 con tại chỗ +20 bụng, còn lại bán $' + ((n - 1) * 8), mt.x, mt.y - 50, '#ffb04a', 12);
+        this.particles.spawnFloatingText('Thu bẫy được ' + n + ' cá thòi lòi: nướng ăn 1 con tại chỗ +20 bụng, còn lại bán $' + ((n - 1) * 8) + sluiceNote, mt.x, mt.y - 50, '#ffb04a', 12);
       } else {
         this.player.cash += n * 8;
-        this.particles.spawnFloatingText('Thu bẫy được ' + n + ' cá thòi lòi, bán được $' + (n * 8), mt.x, mt.y - 50, '#e8d07a', 12);
+        this.particles.spawnFloatingText('Thu bẫy được ' + n + ' cá thòi lòi, bán được $' + (n * 8) + sluiceNote, mt.x, mt.y - 50, '#e8d07a', 12);
       }
       return true;
     }
