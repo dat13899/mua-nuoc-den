@@ -1023,6 +1023,8 @@ export class UIController {
 
     const glFx = this.el('setGlPostFx') as HTMLInputElement | null;
     if (glFx) glFx.checked = settings.glPostFxEnabled;
+    const crt = this.el('setCrt') as HTMLInputElement | null;
+    if (crt) crt.checked = settings.crtEnabled;
 
     const emit = () => {
       onChange({
@@ -1033,9 +1035,11 @@ export class UIController {
         shakeScale: parseFloat(sk.value) || 0,
         viewHeight: parseInt(zm.value, 10) || 270,
         glPostFxEnabled: glFx ? glFx.checked : settings.glPostFxEnabled,
+        crtEnabled: crt ? crt.checked : settings.crtEnabled,
       });
     };
     if (glFx) glFx.onchange = emit;
+    if (crt) crt.onchange = emit;
 
     sh.onchange = emit;
     we.onchange = emit;

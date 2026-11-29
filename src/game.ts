@@ -35,7 +35,7 @@ import { WebGL2Compositor } from './gl_compositor';
 import { ChemistryGrid, CHEM_WATER, CHEM_OIL, CHEM_ACID, CHEM_ICE, SteamShockEvent } from './chemistry';
 import { DepthQueue, ParallaxAtmosphere, CampfireProp, TreeProp } from './depth_renderer';
 import { WaterReflectionRenderer } from './water_renderer';
-import { drawPixelText } from './palette';
+import { drawPixelText, DELTA_PALETTE } from './palette';
 import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
@@ -879,6 +879,7 @@ export class Game {
     this.lighting.shadowsEnabled = s.shadowsEnabled;
     this.lighting.weatherEnabled = s.weatherEnabled;
     this.glCompositor?.setEnabled(s.glPostFxEnabled);
+    document.body.classList.toggle('crt-on', s.crtEnabled);
     this.sound.bgmEnabled = s.bgmEnabled;
     this.sound.isMuted = s.muted;
     this.shakeScale = s.shakeScale;
@@ -15695,7 +15696,7 @@ ${this.runSummary()}`,
       o.draw((ctx, u) => {
         const w = Math.round(u * 60);
         const x = Math.round(this.viewWidth / 2 - w / 2);
-        hudBar(ctx, x - u * 22, H - Math.round(u * 44), w + u * 22, u * 7, x, w, ch.xp / ch.need, '#a8d870', u);
+        hudBar(ctx, x - u * 22, H - Math.round(u * 44), w + u * 22, u * 7, x, w, ch.xp / ch.need, DELTA_PALETTE.leaf, u);
       });
       o.text(`CẤP ${ch.level}`, this.viewWidth / 2 - o.unit * 36, H - Math.round(o.unit * 40.5), '#e8f0c8', 6);
       ch.slots.forEach((k, i) => {
@@ -15732,6 +15733,21 @@ ${this.runSummary()}`,
       o.text('— Bà Ngoại —', this.viewWidth / 2, y - Math.round(o.unit * 5), '#d8b888', 5.5, say.alpha * 0.85);
       o.text(`“${say.text}${say.done ? '”' : ''}`, this.viewWidth / 2, y + Math.round(o.unit * 2), '#f8ecd0', 8, say.alpha);
     }
+    // Cum sinh ton (SO/NANG + BUNG) chung mot khung pixel (huong E, mon 3)
+    o.draw((ctx, u) => {
+      const px = Math.max(2, Math.round(u));
+      const x0 = 8;
+      const y0 = Math.round(u * 34);
+      const w0 = Math.round(u * 60) + 14;
+      const h0 = Math.round(u * 24);
+      ctx.fillStyle = 'rgba(8, 7, 6, 0.5)';
+      ctx.fillRect(x0, y0, w0, h0);
+      ctx.fillStyle = '#6b4a2a';
+      ctx.fillRect(x0, y0, w0, px);
+      ctx.fillRect(x0, y0 + h0 - px, w0, px);
+      ctx.fillRect(x0, y0, px, h0);
+      ctx.fillRect(x0 + w0 - px, y0, px, h0);
+    });
     if (this.fear > 1) {
       const f = this.fear / 100;
       o.draw((ctx, u) => {
@@ -15745,7 +15761,7 @@ ${this.runSummary()}`,
         const x = 14;
         const y = Math.round(u * 40);
         const w = Math.round(u * 40);
-        hudBar(ctx, x, y, w + u * 14, u * 7, x + u * 12, w, f, f > 0.65 ? '#e0506e' : '#9a7ac0', u);
+        hudBar(ctx, x, y, w + u * 14, u * 7, x + u * 12, w, f, f > 0.65 ? DELTA_PALETTE.brick : DELTA_PALETTE.drownedFlesh, u);
       });
       o.text('SỢ', 14 + o.unit * 6, Math.round(o.unit * 43.5), this.fear > 65 ? '#ff8a9a' : '#d8c8e8', 6);
       if (this.resolve !== 'NONE') o.text(this.resolve === 'GAN' ? 'GAN LÌ' : 'HOẢNG LOẠN', 14 + o.unit * 66, Math.round(o.unit * 43.5), this.resolve === 'GAN' ? '#ffd27a' : '#ff6a7a', 6);
@@ -15756,7 +15772,7 @@ ${this.runSummary()}`,
         const x = 14;
         const y = Math.round(u * 40);
         const w = Math.round(u * 40);
-        hudBar(ctx, x, y, w + u * 20, u * 7, x + u * 18, w, f, f > 0.85 ? (Math.floor(this.runClock * 4) % 2 ? '#ff6a3a' : '#ffd060') : '#ffb040', u);
+        hudBar(ctx, x, y, w + u * 20, u * 7, x + u * 18, w, f, f > 0.85 ? (Math.floor(this.runClock * 4) % 2 ? DELTA_PALETTE.brick : DELTA_PALETTE.lanternSoft) : DELTA_PALETTE.lantern, u);
       });
       o.text('NẮNG', 14 + o.unit * 9, Math.round(o.unit * 43.5), this.heat > 85 ? '#ff9a6a' : '#ffe0a0', 6);
     }
@@ -15766,7 +15782,7 @@ ${this.runSummary()}`,
         const x = 14;
         const y = Math.round(u * 49);
         const w = Math.round(u * 40);
-        hudBar(ctx, x, y, w + u * 20, u * 7, x + u * 18, w, f, f < 0.25 ? (Math.floor(this.runClock * 3) % 2 ? '#f07048' : '#a83a22') : '#f0b04a', u);
+        hudBar(ctx, x, y, w + u * 20, u * 7, x + u * 18, w, f, f < 0.25 ? (Math.floor(this.runClock * 3) % 2 ? DELTA_PALETTE.lanternSoft : DELTA_PALETTE.brick) : DELTA_PALETTE.lantern, u);
       });
       this.requests.forEach((r, i) => {
         const line = `${r.done ? '✓' : '•'} ${r.who}: ${r.text}${r.goal > 1 ? ` (${r.progress}/${r.goal})` : ''}`;
@@ -15789,7 +15805,7 @@ ${this.runSummary()}`,
         const w = Math.round(u * 120);
         const x = Math.round(W / 2 - w / 2);
         const y = Math.round(u * 64);
-        hudBar(ctx, x - u, y - u * 2, w + u * 2, u * 7, x, w, sp.hp / sp.maxHp, sp.state === 'BEACHED' ? '#f0c050' : '#4ea870', u);
+        hudBar(ctx, x - u, y - u * 2, w + u * 2, u * 7, x, w, sp.hp / sp.maxHp, sp.state === 'BEACHED' ? DELTA_PALETTE.lanternSoft : DELTA_PALETTE.riverDeep, u);
       });
       o.text(sp.state === 'BEACHED' ? 'THUỒNG LUỒNG — mắc cạn, bắn lẹ!' : sp.exposed ? 'THUỒNG LUỒNG' : 'THUỒNG LUỒNG — đang lặn', this.viewWidth / 2, Math.round(o.unit * 61), '#d8e8c8', 6);
     }
@@ -15973,27 +15989,27 @@ ${this.runSummary()}`,
   }
 }
 
-/** A rounded translucent plaque with a slim pill gauge inside, glowing in its own colour */
+/** Khung pixel chung cho moi thanh HUD (huong E, mon 3): nen toi + vien go goc vuong,
+ *  rach hieu trong, do day theo mau DELTA_PALETTE truyen vao (khong con tron pill rieng le) */
 function hudBar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, tx: number, tw: number, f: number, color: string, u: number) {
   ctx.fillStyle = 'rgba(8, 7, 6, 0.55)';
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, h / 2);
-  ctx.fill();
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#2b1d12';
+  ctx.fillRect(x, y, w, 2);
+  ctx.fillRect(x, y + h - 2, w, 2);
+  ctx.fillRect(x, y, 2, h);
+  ctx.fillRect(x + w - 2, y, 2, h);
   const ty = y + h / 2 - u * 1.2;
   const th = u * 2.4;
   ctx.fillStyle = 'rgba(239, 230, 210, 0.12)';
-  ctx.beginPath();
-  ctx.roundRect(tx, ty, tw, th, th / 2);
-  ctx.fill();
+  ctx.fillRect(tx, ty, tw, th);
   const fw = Math.max(0, Math.min(1, f)) * tw;
   if (fw > 0.5) {
     ctx.save();
     ctx.fillStyle = color;
     ctx.shadowColor = color;
     ctx.shadowBlur = 8;
-    ctx.beginPath();
-    ctx.roundRect(tx, ty, Math.max(th, fw), th, th / 2);
-    ctx.fill();
+    ctx.fillRect(tx, ty, Math.max(th, fw), th);
     ctx.restore();
   }
 }

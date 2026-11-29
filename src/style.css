@@ -141,6 +141,20 @@ body {
   background: radial-gradient(circle at center, transparent 42%, rgba(8, 14, 24, 0.62) 100%);
 }
 
+/* Lop scanline + vien toi kieu man hinh cu, chi bat khi cai dat CRT mo (huong E, mon 4).
+   Lop tinh, khong ve moi khung, phu len ca canvas lan HUD chu (nhu man hinh CRT that). */
+#crtOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  display: none;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.35) 100%);
+}
+body.crt-on #crtOverlay { display: block; }
+
 :where(button, input, select, [tabindex]):focus-visible {
   outline: 2px solid var(--accent-teal);
   outline-offset: 2px;

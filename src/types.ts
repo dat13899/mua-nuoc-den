@@ -459,6 +459,8 @@ export interface GameSettings {
   shadowsEnabled: boolean;
   weatherEnabled: boolean;
   glPostFxEnabled: boolean;
+  /** Hieu ung man hinh cu: lop scanline mo + vien toi, mac dinh TAT */
+  crtEnabled: boolean;
   shakeScale: number; // 0, 0.5, 1.0
   bgmEnabled: boolean;
   muted: boolean;

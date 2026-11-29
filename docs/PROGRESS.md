@@ -404,3 +404,28 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 ## Buoc x2 (pass do hoa, chen giua huong C va D) — da xong ngay 29/11/2026
 
 Ve lai nguoi choi va cho Muc o do chi tiet x2 that su (mat do diem gap doi, khong phai phong to anh cu), giu dung kich thuoc world va hitbox. Nguoi choi: sheet code-drawn trong `sprite_gen.ts` (khong phai PNG `public/assets/pixel/op_*` — do la sheet arena cu, map song dung `useRiverFolkArt()`) tu 20x26 len 40x52 sheet px, ve 1 world/px thay vi 2 (them mat 2x2 co anh sang, long may, mui, mieng, go ma, co tim, cuc, tui co nap, mieng va, that lung nut hong, khan ran caro 2 hang, non la 5 lop nan + day deo cam, kinh bao ho, hat cuom khan xep, ngon tay, dep co quai + ngon chan); `FOLK_FRAME` 40x52 (tay 11/26, co 18), `player.ts` doi scale ve theo tints de giu tay/sung/bong dung vi tri cu. Cho Muc: than bake tu 20x7/14x11/17x12 len 40x14/28x22/34x24 Pix (giu 40x14 nam, 28x22 ngoi, 34x24 dung world) qua `blit` them tham so scale=1, them long dither, ngon chan, chom duoi, vet long sang; dau ve live them anh mat, mui bong, ria mep, trong tai, vong co do co chuong. Build + check pass, 1 commit + push len master.
+
+## Hướng E — màn hình + UI (29/11/2026, đã xong)
+
+- Món 1 (`580a481`): màn tựa sống động — boot screen thêm 5 đèn trời bay lên trời hoàng hôn
+  (bay lên, lắc ngang, sáng mờ dần; tắt chuyển động khi giảm chuyển động) và nhà sàn bên phải
+  soi bóng xuống nước (phản chiếu qua box-reflect). Nút bấm/menu giữ nguyên.
+- Món 2 (`5ecf971`): thẻ chuyển chương/ngày kiểu truyện tranh (`#chapterCard` trong
+  `index.html` + `UIController.showChapterCard`): khung pixel viền gỗ + viền vàng đèn lồng,
+  chữ to VT323, tên chương/ngày + 1 câu dẫn tiếng Việt miền Nam theo điềm đêm (trăng máu,
+  triều cường, không trăng, trăng rằm, sương, giông) hoặc buổi sáng (phiên chợ sáng, dò bãi bùn...),
+  mờ vào theo bước pixel + mờ ra 0.4s, hiện 4.5s. Hiện lúc bắt đầu chương (kể cả vô tận),
+  chập tối (ĐÊM n) và bình minh (NGÀY n+1); khi xong chương thì màn kết chương cũ lo, không
+  hiện thêm thẻ ngày. Trước đây chỉ có banner chữ nhỏ + đồng hồ, chưa có thẻ chuyển ngày/chương.
+- Món 3 + 4 (`2c1f552`, chung 1 commit để vừa giới hạn 3 commit của hướng E): HUD gọn thành cụm pixel
+  đồng bộ + tùy chọn CRT. `hudBar` bỏ khung pill bo tròn riêng lẻ, đổi sang khung pixel chung
+  (nền tối + viền gỗ góc vuông) cho mọi thanh (kinh nghiệm, SỢ, NẮNG, BỤNG, Thuồng Luồng);
+  màu các thanh trỏ về `DELTA_PALETTE` (lá, gạch, đèn lồng, da Người Chìm, sông sâu) thay cho
+  mã màu rời rạc; thanh SỢ/NẮNG + BỤNG gom chung một khung ngoài ở góc trái trên, vị trí cũ
+  giữ nguyên. Setting CRT mới `GameSettings.crtEnabled` (mặc định TẮT, lưu localStorage,
+  setting cũ thiếu thì false): checkbox "Hiệu ứng màn hình cũ (kẻ sọc + viền tối)" trong dialog
+  Cài đặt, bật lớp `#crtOverlay` tĩnh (scanline + viền tối, không vẽ mỗi khung, phủ cả HUD chữ)
+  qua class `body.crt-on`. Không dùng shader scanline của gl_compositor vì chưa có sẵn
+  (chỉ có vignette trong grade); lobby vốn đã có `.lobby-scanlines` trang trí riêng, không đụng tới.
+- Chưa kiểm tra bằng mắt trong game đang chạy (subagent không dùng được browser): cần mở
+  game.btdat.io.vn, xem boot screen, chơi tới chập tối/bình minh coi thẻ, bật CRT trong Cài đặt.
