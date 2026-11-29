@@ -543,6 +543,26 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 
 Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem đội lân có ghé sân đình đêm rằm không, bông súng có nở sáng sớm và hái được không, gánh nước giếng có chữa khỏi nhà ốm không, ghe ve chai có neo ở bến và mua sắt không, xuồng thủng có bắt vá tre trước khi chở đò không, Mực có sủa báo ma tới gần làng không, báo hết đạn có hiện khi bóp cò súng rỗng không, nhãn khu vực có hiện trên bản đồ lớn không, vòng phạm vi có hiện khi dựng tháp/bù nhìn không, và màn kết có hiện dân còn lại + công đức không.
 
+## Vòng ý tưởng 20 — đã làm xong ngày 30/11/2026 (mỗi ý một commit + push riêng, build + check pass)
+
+Vòng thứ năm của vòng lặp vô hạn user dặn ngày 30/11/2026: mỗi vòng 5 ý tưởng mới + 5 góp ý cải thiện, phạm vi toàn bộ game (logic + đồ họa), tự quyết không cần hỏi, mỗi step commit + push và tóm tắt, xong vòng này lặp vòng mới. Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `3e3a828`):
+
+1. Cấy dặm lúa chét (`14752c0`): ô ruộng đã gặt (chưa cháy), E tốn 1 rau cấy lại thì gặt thêm được 1 lần trong ngày (giới hạn 1 lần cấy/ô/ngày qua `Paddy.replantDay`); prompt chỉ hiện khi đang có rau, không thì rơi xuống lựa chọn đốt đồng như cũ.
+2. Đặt ống tre bắt lươn (`653e877`): chiều (0.28–0.52) đứng chỗ nước nông ven bờ (sâu 0.05–0.25, không vướng lờ), E tốn 1 tre đặt ống (tối đa 2 ống, sprite `drawEelTube` mới trong `trap_sprites.ts`); sáng ra thu tự động 1–2 lươn/ống, bán $12/con. Lúc làm từng build lỗi do add text chứa luôn dòng anchor nên trùng `mudTraps` và biến `tb` trong vòng thu lươn không dùng tới — sửa ngay bằng script fix, không commit lỗi nào lên master.
+3. Nghe đài dự báo ở đình (`d82e370`): cái đài cũ trên ghế gỗ cạnh đình (sprite `drawRadio` mới trong `village_props.ts`, đặt bằng `drySpotNear` cạnh đình), ban ngày E nghe 1 lần/ngày — thẻ bài báo điềm đêm nay (gieo sớm `foreEvent` như bếp lửa nếu chưa gieo) + giông sắp tới/mưa lớn/gió chướng, bớt 5 sợ.
+4. Vớt lục bình ủ phân bón ruộng (`35108b7`): gần bè lục bình trôi, E vớt 1 lần/ngày (bè biến mất) bón ô ruộng gần nhất trong 700 chưa bón (cờ `Paddy.fed`) — gặt ô đó gấp đôi như trâu cày nhưng không cộng dồn (cày + bón vẫn ×2), prompt GẶT hiện "(ĐÃ BÓN PHÂN ×2)".
+5. Quết chả cá thác lác (`52ab421`): món mới ở bếp, 2 cá thành chả cá chiên giòn (+45 bụng, +20 máu, bớt 15 sợ) — xếp sau cá kho tộ trong `bestDish` và `closestDish`, chỉ nấu khi có 2 cá mà thiếu gạo làm cá kho.
+
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Đồng hồ hiện buổi trong ngày (`cdc722b`): dòng phụ đồng hồ thêm buổi bằng chữ theo giờ (SÁNG SỚM/BUỔI SÁNG/TRƯA/BUỔI CHIỀU/CHIỀU TỐI/CHẬP TỐI/ĐÊM/NỬA ĐÊM/GẦN SÁNG), khỏi phải đoán giờ.
+- B. Chập tối báo còn mấy dân ngoài đồng (`78af4b8`): đếm dân còn trạng thái OUT lúc 0.52, gộp chung vào banner bếp lửa ("còn X dân ngoài đồng chưa về nhà — coi chừng đêm nay!") thay vì banner riêng, khỏi bị banner sau đè mất.
+- C. Chiều nhắc còn mấy điểm đồ chìm chưa đào (`fb3f28d`): lúc 0.45, nếu còn điểm đồ chìm (`sunkSpots`) thì chữ nổi nhắc "mai nước lên là mất".
+- D. Bếp hiện món nấu được thứ hai (`26c195f`): thêm `secondDish()` (cùng thứ tự ưu tiên với `bestDish`, kể cả chả cá mới), prompt bếp thành "NẤU: ... · KẾ ĐÓ: ..." khi nấu được từ 2 món trở lên.
+- E. Prompt đào đồ chìm hiện còn mấy điểm (`7f7b930`): prompt đào đồ chìm và đào ngọc trai bãi vàng đều hiện "(còn X điểm)" theo `sunkSpots.length`.
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem cấy dặm có mọc lại ô ruộng để gặt thêm không, ống tre có đặt được ở nước nông và sáng thu lươn không, cái đài cạnh đình có nghe được điềm đêm nay không, vớt lục bình có bón đúng ô ruộng gần nhất và gặt gấp đôi không, chả cá có nấu được khi có 2 cá, đồng hồ có hiện buổi đúng giờ không, banner chập tối có đếm đúng dân ngoài đồng không, và prompt đào đồ chìm có đếm đúng số điểm còn lại không.
+
 ## Buoc x2 (pass do hoa, chen giua huong C va D) — da xong ngay 29/11/2026
 
 Ve lai nguoi choi va cho Muc o do chi tiet x2 that su (mat do diem gap doi, khong phai phong to anh cu), giu dung kich thuoc world va hitbox. Nguoi choi: sheet code-drawn trong `sprite_gen.ts` (khong phai PNG `public/assets/pixel/op_*` — do la sheet arena cu, map song dung `useRiverFolkArt()`) tu 20x26 len 40x52 sheet px, ve 1 world/px thay vi 2 (them mat 2x2 co anh sang, long may, mui, mieng, go ma, co tim, cuc, tui co nap, mieng va, that lung nut hong, khan ran caro 2 hang, non la 5 lop nan + day deo cam, kinh bao ho, hat cuom khan xep, ngon tay, dep co quai + ngon chan); `FOLK_FRAME` 40x52 (tay 11/26, co 18), `player.ts` doi scale ve theo tints de giu tay/sung/bong dung vi tri cu. Cho Muc: than bake tu 20x7/14x11/17x12 len 40x14/28x22/34x24 Pix (giu 40x14 nam, 28x22 ngoi, 34x24 dung world) qua `blit` them tham so scale=1, them long dither, ngon chan, chom duoi, vet long sang; dau ve live them anh mat, mui bong, ria mep, trong tai, vong co do co chuong. Build + check pass, 1 commit + push len master.
