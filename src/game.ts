@@ -53,6 +53,7 @@ import { drawPixelLine } from './palette';
 import { Serpent } from './serpent';
 import { MaLai } from './malai';
 import { MaTroiSystem, type WispCtx } from './wisps';
+import { MeteorShower, Waterspout, type SkyCtx } from './sky_events';
 import { Narrator } from './narrator';
 import { TallGrass, type Clump } from './grass';
 import { HoMay } from './homay';
@@ -326,8 +327,31 @@ export class Game {
   /** Planks over the well mouth: from night 5 the drowned climb out of an open well */
   private wellCovered = false;
   private wellT = 30;
-  /** Mưa sao băng: seconds left of the shower, stones in flight, sky iron lying where they struck */
-  private showerT = 0;
+  /** Mưa sao băng: seconds left of the shower, stones in flight, sky iron lying where they struck (xem src/sky_events.ts). */
+  meteors = new MeteorShower();
+
+  /** The shared objects a sky event can touch, built fresh per call (cheap plain object). */
+  private skyCtx(): SkyCtx {
+    return {
+      player: this.player,
+      delta: this.terrain.delta,
+      terrain: this.terrain,
+      storm: this.weather.intensity,
+      zombieGrid: this.zombieGrid,
+      scratch: this.scratchTrap,
+      chemistry: this.chemistry,
+      wildlife: this.wildlife,
+      village: this.village,
+      particles: this.particles,
+      sound: this.sound,
+      ui: this.ui,
+      addShake: (i, d) => this.addShake(i, d),
+      onZombieKilled: (z) => this.onZombieKilled(z),
+      setLastHitBy: (hit) => {
+        this.lastHitBy = hit;
+      },
+    };
+  }
   /** Cúng cô hồn: an offering table by the square; an offering by day thins the coming night's horde */
   private altar: { x: number; y: number } | null = null;
   /** Vong 6 — den tho Me Nuoc Den: cung 3 cong duc xin nuoc lang mot dem, Nguoi Chim keo len it hon */
@@ -599,9 +623,6 @@ export class Game {
   private leechT = 0;
   private dryT = 0;
   private alarmNight = -1;
-  private meteorT = 0;
-  private meteors: { x: number; y: number; t: number }[] = [];
-  private skyStones: { x: number; y: number }[] = [];
   /** Vong 6 — sao bang uoc dem khong trang: dem KHONG_TRANG co 3 manh sao roi xuong dong, E nhat roi doi o lo ren lay dan hoac bua */
   private starShards: { x: number; y: number }[] = [];
   /** Vong 10 — soi guong nuoc dem ram: dem TRANG_RAM co vung nuoc lang gan lang, E soi thay diem — biet cho do chim nhieu nhat, sang sau them 2 diem do chim */
@@ -681,9 +702,8 @@ export class Game {
   private folkRootT = 0;
   /** Cấp độ & thuộc tính, only in endless */
   character: Character | null = null;
-  /** Vòi rồng: a waterspout crossing the land in a big storm */
-  private spout: { x: number; y: number; vx: number; vy: number; t: number } | null = null;
-  private spoutRolled = false;
+  /** Vòi rồng: a waterspout crossing the land in a big storm (xem src/sky_events.ts). */
+  spout = new Waterspout();
   /** Cầu khỉ: bamboo bridges you built across narrow water */
   private monkeyBridges: { x0: number; y0: number; x1: number; y1: number }[] = [];
   /** Nhật ký: one page per night, written at dawn from what happened (xem src/diary.ts). */
@@ -1430,11 +1450,11 @@ export class Game {
     // Ma trơi dẫn đường đêm không trăng: tới 0.85 mà bạn chưa lại gần thì nó tắt lịm, mất dấu
     if (crossed(0.85)) this.wisps.dropIdleGuide(this.wispCtx());
     if (crossed(0.68) && this.nightNumber >= 2 && Math.random() < 0.22) {
-      this.showerT = 26;
+      this.meteors.startShower(26);
       this.ui.showEventBanner('☄️ Mưa sao băng! Đá trời rơi rào rào, coi vòng đỏ mà né. Sáng ra nhặt sắt trời.', 5000);
     }
     if (crossed(0.95)) {
-      this.skyStones = [];
+      this.meteors.clearStones();
       this.lucky = false;
     }
     // late afternoon: the coming night's omen is settled now, and if there is one the crows gather
@@ -3873,7 +3893,6 @@ export class Game {
     this.onTower = null;
     this.well = null;
     this.wellCovered = false;
-    this.showerT = 0;
     this.altar = null;
     this.temple = null;
     this.bridgeFund = 0;
@@ -3937,8 +3956,7 @@ export class Game {
     this.skyLanterns = [];
     this.packWarn = [];
     this.alarmNight = -1;
-    this.meteors = [];
-    this.skyStones = [];
+    this.meteors.reset();
     this.rats = [];
     this.fieldRats = [];
     this.cat = null;
@@ -3968,7 +3986,7 @@ export class Game {
     this.tallGrass = null;
     this.heat = 0;
     this.maNang = null;
-    this.spout = null;
+    this.spout.reset();
     this.monkeyBridges = [];
     this.diary.reset();
     this.crafts.clear();
@@ -8830,76 +8848,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** A big storm may throw down a waterspout that crosses the view, flinging whatever it meets */
-  private updateSpout(dt: number) {
-    const d = this.terrain.delta;
-    if (!d) return;
-    const p = this.player;
-    const storm = this.weather.intensity;
-    if (storm > 0.75 && !this.spout && !this.spoutRolled) {
-      this.spoutRolled = true;
-      if (Math.random() < 0.35) {
-        const side = Math.random() < 0.5 ? -1 : 1;
-        this.spout = { x: p.x - side * 700, y: p.y + (Math.random() - 0.5) * 300, vx: side * 70, vy: (Math.random() - 0.5) * 30, t: 0 };
-        this.addShake(5, 0.6);
-        this.ui.showEventBanner('🌪️ Vòi rồng! Cột nước xoáy đang quét ngang qua, tránh xa ra!', 4500);
-      }
-    }
-    if (storm < 0.3) this.spoutRolled = false;
-    const sp = this.spout;
-    if (!sp) return;
-    sp.t += dt;
-    sp.x += sp.vx * dt;
-    sp.y += sp.vy * dt + Math.sin(sp.t * 0.9) * 20 * dt;
-    const R = 90;
-    for (const z of this.zombieGrid.queryInto(sp.x, sp.y, R + 20, this.scratchTrap)) {
-      if (z.isDead || z.type === ZombieType.BOSS) continue;
-      if (Math.hypot(z.x - sp.x, z.y - sp.y) > R) continue;
-      const a = Math.atan2(z.y - sp.y, z.x - sp.x) + 1.2;
-      z.takeDamage(70 * dt * 3, a, 900);
-      if (z.isDead) this.onZombieKilled(z);
-    }
-    const pd = Math.hypot(p.x - sp.x, p.y - sp.y);
-    if (pd < R && !p.isDead) {
-      const a = Math.atan2(p.y - sp.y, p.x - sp.x) + 1.3;
-      p.x += Math.cos(a) * 160 * dt;
-      p.y += Math.sin(a) * 160 * dt;
-      this.spoutHurt = (this.spoutHurt ?? 0) + dt;
-      if (this.spoutHurt > 0.5) {
-        this.spoutHurt = 0;
-        if (p.takeDamage(4)) this.lastHitBy = 'vòi rồng';
-      }
-    }
-    for (const b of this.terrain.barricades) {
-      if (b.bamboo && !b.isDestroyed && Math.hypot(b.x + b.width / 2 - sp.x, b.y + b.height / 2 - sp.y) < R) b.isDestroyed = true;
-    }
-    for (const t of this.village.traps) if (Math.hypot(t.x - sp.x, t.y - sp.y) < R && t.kind !== 'AO_CA') t.life -= dt * 20;
-    if (sp.t > 20 || this.weather.intensity < 0.4) this.spout = null;
-  }
-  private spoutHurt = 0;
-
-  private renderSpout(ctx: CanvasRenderingContext2D) {
-    const sp = this.spout;
-    if (!sp || !this.camera.isVisible(sp.x, sp.y, 300)) return;
-    // a twisting column of grey water and spray, wide at the cloud and narrow at the ground
-    for (let h = 0; h < 260; h += 4) {
-      const k = h / 260;
-      const w = 18 + k * k * 90;
-      const twist = Math.sin(sp.t * 6 - h * 0.06) * (8 + k * 20);
-      const x = Math.round((sp.x + twist - w / 2) / 2) * 2;
-      const y = Math.round((sp.y - h) / 2) * 2;
-      ctx.globalAlpha = 0.35 + 0.25 * Math.sin(h * 0.3 + sp.t * 9);
-      ctx.fillStyle = h % 12 < 6 ? '#8a98a0' : '#5e6a72';
-      ctx.fillRect(x, y, Math.round(w / 2) * 2, 4);
-    }
-    ctx.globalAlpha = 0.6;
-    ctx.fillStyle = '#c8d4dc';
-    for (let i = 0; i < 16; i++) {
-      const a = sp.t * 5 + i;
-      ctx.fillRect(Math.round((sp.x + Math.cos(a) * (40 + i * 3)) / 2) * 2, Math.round((sp.y - 6 + Math.sin(a) * 14) / 2) * 2, 2, 2);
-    }
-    ctx.globalAlpha = 1;
-  }
-
   /** Bong trang dem trang mau: khong giet duoc; go mo dinh thi no quay lung troi ra khoi lang */
   private updateMoonShadow(dt: number) {
     const z = this.moonShadow;
@@ -10801,78 +10749,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
   }
 
-  private updateMeteors(dt: number) {
-    const d = this.terrain.delta;
-    if (!d) return;
-    const p = this.player;
-    if (this.showerT > 0) {
-      this.showerT -= dt;
-      this.meteorT -= dt;
-      if (this.meteorT <= 0) {
-        this.meteorT = 0.8 + Math.random() * 0.8;
-        const a = Math.random() * Math.PI * 2;
-        const r = Math.random() < 0.3 ? Math.random() * 120 : 150 + Math.random() * 550;
-        this.meteors.push({ x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r * 0.7, t: 0 });
-      }
-    }
-    for (const m of this.meteors) {
-      m.t += dt;
-      if (m.t < 1.1) continue;
-      // impact: everyone near gets hurt, dry ground catches fire, a lump of sky iron is left
-      if (Math.hypot(p.x - m.x, p.y - m.y) < 70 && !p.isDead && p.takeDamage(30)) this.lastHitBy = 'sao băng';
-      for (const z of this.zombieGrid.queryInto(m.x, m.y, 80, this.scratchTrap)) {
-        if (z.isDead || z.untargetable) continue;
-        z.takeDamage(z.type === ZombieType.BOSS ? 40 : 120, Math.atan2(z.y - m.y, z.x - m.x), 260);
-        if (z.isDead) this.onZombieKilled(z);
-      }
-      if (d.depthAt(m.x, m.y) < 0.02) {
-        this.chemistry.igniteAt(m.x, m.y, 40, 4);
-        if (Math.random() < 0.6) this.skyStones.push({ x: m.x, y: m.y });
-      } else this.wildlife.splash(m.x, m.y, true);
-      this.addShake(Math.hypot(p.x - m.x, p.y - m.y) < 300 ? 6 : 2, 0.3);
-      this.sound.playExplosion();
-      m.t = 99;
-    }
-    this.meteors = this.meteors.filter((m) => m.t < 99);
-    // walk over sky iron to pick it up
-    for (const st of this.skyStones) {
-      if (Math.hypot(st.x - p.x, st.y - p.y) < 24) {
-        st.x = -9999;
-        this.village.res.SAT += 1;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Nhặt được cục sắt trời · +1 sắt', p.x, p.y - 50, '#c8d0e8', 11);
-      }
-    }
-    this.skyStones = this.skyStones.filter((st) => st.x > -9000);
-  }
-
-  private drawMeteors(ctx: CanvasRenderingContext2D) {
-    const snap = (q: number) => Math.round(q / 2) * 2;
-    for (const m of this.meteors) {
-      const k = Math.min(1, m.t / 1.1);
-      ctx.fillStyle = `rgba(255, 90, 40, ${0.15 + k * 0.25})`;
-      ctx.beginPath();
-      ctx.ellipse(m.x, m.y, 70 * (1.2 - k * 0.2), 35 * (1.2 - k * 0.2), 0, 0, Math.PI * 2);
-      ctx.fill();
-      // the stone streaking down from the upper right with a fiery tail
-      const sx = m.x + (1 - k) * 260;
-      const sy = m.y - (1 - k) * 420;
-      for (let i = 0; i < 10; i++) {
-        ctx.fillStyle = i < 2 ? '#fff0c0' : i < 5 ? '#ffb040' : '#c84020';
-        ctx.fillRect(snap(sx + i * 6), snap(sy - i * 10), 6 - Math.floor(i / 3), 6 - Math.floor(i / 3));
-      }
-    }
-    for (const st of this.skyStones) {
-      if (!this.camera.isVisible(st.x, st.y, 20)) continue;
-      ctx.fillStyle = '#2a2a34';
-      ctx.fillRect(snap(st.x) - 6, snap(st.y) - 6, 12, 8);
-      ctx.fillStyle = '#8a90b8';
-      ctx.fillRect(snap(st.x) - 4, snap(st.y) - 6, 4, 2);
-      ctx.fillStyle = '#ff8040';
-      ctx.fillRect(snap(st.x) + 2, snap(st.y) - 4, 2, 2);
-    }
-  }
-
   private updateRats(dt: number) {
     const d = this.terrain.delta;
     if (!d) return;
@@ -11249,7 +11125,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.updateMoonShadow(dt);
     this.torches.update(dt, this.torchCtx());
     this.updatePeople(dt);
-    this.updateSpout(dt);
+    this.spout.update(dt, this.skyCtx());
     this.updateFolk(dt);
     this.updateSkills(dt);
     this.updateHornets(dt);
@@ -11258,7 +11134,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.updateTower(dt);
     this.updateMaXo(dt);
     this.updateRats(dt);
-    this.updateMeteors(dt);
+    this.meteors.update(dt, this.skyCtx());
     this.updateLeeches(dt);
     for (const w of this.packWarn) w.t -= dt;
     this.updateShoal(dt);
@@ -15256,9 +15132,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       this.camera.restoreTransform(ctx);
     }
-    if (this.meteors.length || this.skyStones.length) {
+    if (this.meteors.hasVisible) {
       this.camera.applyTransform(ctx);
-      this.drawMeteors(ctx);
+      this.meteors.render(ctx, (x, y, r) => this.camera.isVisible(x, y, r));
       this.camera.restoreTransform(ctx);
     }
     if (this.rats.length || this.cat) {
@@ -15295,9 +15171,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.renderFolkShots(ctx);
       this.camera.restoreTransform(ctx);
     }
-    if (this.spout) {
+    if (this.spout.active) {
       this.camera.applyTransform(ctx);
-      this.renderSpout(ctx);
+      this.spout.render(ctx, (x, y, r) => this.camera.isVisible(x, y, r));
       this.camera.restoreTransform(ctx);
     }
     if (this.terrain.delta) this.renderMoonAndMist(ctx);
