@@ -56,6 +56,8 @@ export class UIController {
   private overdriveVignette: HTMLElement;
   private bulletTimeVignette: HTMLElement;
   private eventBanner: HTMLElement;
+  private chapterCard: HTMLElement;
+  private chapterTimerId: number | null = null;
   private achievementToast: HTMLElement;
   private liveAnnouncer: HTMLElement;
   private eventTimerId: number | null = null;
@@ -142,6 +144,7 @@ export class UIController {
     this.overdriveVignette = this.el('overdriveVignette');
     this.bulletTimeVignette = this.el('bulletTimeVignette');
     this.eventBanner = this.el('eventBanner');
+    this.chapterCard = this.el('chapterCard');
     this.achievementToast = this.el('achievementToast');
     this.liveAnnouncer = this.el('liveAnnouncer');
 
@@ -289,6 +292,25 @@ export class UIController {
     if (this.eventTimerId !== null) window.clearTimeout(this.eventTimerId);
     this.eventTimerId = window.setTimeout(() => {
       this.eventBanner.setAttribute('hidden', '');
+    }, durationMs);
+  }
+
+  /** The chuyen chuong/ngay kieu truyen tranh: khung pixel, chu to, mo vao/ra nhe. */
+  showChapterCard(kicker: string, title: string, sub: string, durationMs: number = 4500) {
+    const card = this.chapterCard;
+    this.el('chapterCardKicker').textContent = kicker;
+    this.el('chapterCardTitle').textContent = title;
+    this.el('chapterCardSub').textContent = sub;
+    card.classList.remove('leaving');
+    card.removeAttribute('hidden');
+    this.announce(title + '. ' + sub);
+    if (this.chapterTimerId !== null) window.clearTimeout(this.chapterTimerId);
+    this.chapterTimerId = window.setTimeout(() => {
+      card.classList.add('leaving');
+      this.chapterTimerId = window.setTimeout(() => {
+        card.setAttribute('hidden', '');
+        card.classList.remove('leaving');
+      }, 450);
     }, durationMs);
   }
 

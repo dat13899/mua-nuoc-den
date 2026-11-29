@@ -39,7 +39,7 @@ import { drawPixelText } from './palette';
 import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
-import { nextChapter, RiverMapId } from './delta_chapters';
+import { nextChapter, RiverMapId, RIVER_MAPS, isRiverMap } from './delta_chapters';
 import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape, drawVillager, renderStiltHouseReflection, houseFacadeH } from './delta_render';
 import { Atmosphere } from './atmosphere';
 import { Weather } from './weather';
@@ -1111,6 +1111,7 @@ export class Game {
       // the chapter's own boss keeps the last night; the others are folk-tale monsters
       this.spawner.nightBossVariant = !this.endless && this.nightNumber >= 3 ? delta.layout.finalBoss : 'TYRANT';
       this.spawner.startNextWave();
+      this.ui.showChapterCard('MÙA NƯỚC ĐEN', 'ĐÊM ' + this.nightNumber, this.duskCardLine());
       // Vong 9 — bep lua dem quay quan: dem xuong, ba con quay quan ben bep lua, ghe ngoi cho am long
       if (this.people.some((v) => v.state !== 'TAKEN')) this.ui.showEventBanner('🔥 Đêm xuống, bà con quây quần bên bếp lửa kể chuyện ma. Ghé ngồi một lúc cho ấm lòng, nghe đâu biết điềm đêm mai.', 6000);
       // Vong 12 — ong do viet so cau an dem Tet: dan so truoc cua dinh thi dem do Nguoi Chim keo len it hon 20%
@@ -1953,6 +1954,7 @@ export class Game {
       }
       this.updateMusicState();
       this.ui.showEventBanner(`☀️ Trời hửng sáng. Bạn đã qua được đêm thứ ${this.nightNumber}, nước đang rút dần.`, 3600);
+      this.ui.showChapterCard('MÙA NƯỚC ĐEN', 'NGÀY ' + (this.nightNumber + 1), this.dawnCardLine());
     }
 
     const hours = (t * 24 + 6) % 24;
@@ -3648,6 +3650,13 @@ export class Game {
     this.buffaloDays = 0;
     this.miniBase = null;
     this.bigMap = false;
+    if (isRiverMap(mapId)) {
+      const chapter = RIVER_MAPS.indexOf(mapId) + 1;
+      if (this.endless)
+        this.ui.showChapterCard('MÙA NƯỚC ĐEN · VÔ TẬN', 'VÔ TẬN · ' + getMapMeta(mapId).name.toUpperCase(), 'Đêm nối đêm, sông không chịu sáng — ráng giữ làng.');
+      else
+        this.ui.showChapterCard('MÙA NƯỚC ĐEN', 'CHƯƠNG ' + chapter + ' · ' + getMapMeta(mapId).name.toUpperCase(), 'Ba đêm giữ làng — ngày nước ròng đi dò, đêm nước dâng giữ nhà.');
+    }
     this.frogSpawnT = 0;
     this.raft = null;
     this.snailsCaught = 0;
@@ -12366,6 +12375,30 @@ ${this.runSummary()}`,
 
   private nightEventLabel(): string {
     return { NONE: '', SUONG: 'SƯƠNG MÙ', TRANG_MAU: 'TRĂNG MÁU', TRIEU_CUONG: 'TRIỀU CƯỜNG', GIONG: 'GIÔNG SÉT', KHONG_TRANG: 'KHÔNG TRĂNG', TRANG_RAM: 'TRĂNG RẰM' }[this.nightEvent];
+  }
+
+  /** Cau dan ngan cho the chuyen dem, theo diem dem nay (huong E, mon 2) */
+  private duskCardLine(): string {
+    switch (this.foreEvent) {
+      case 'TRANG_MAU': return 'Trăng đỏ lên rồi — đạn bạc mới xuyên được bóng trăng.';
+      case 'TRIEU_CUONG': return 'Nước dâng cao lắm, coi chừng lũ cuốn trôi bẫy.';
+      case 'KHONG_TRANG': return 'Đêm không trăng, ma trơi dẫn đường đó — đi theo nó mà dò.';
+      case 'TRANG_RAM': return 'Đêm rằm, cả làng ra bến thả hoa đăng cầu an.';
+      case 'SUONG': return 'Sương dày đặc, mắt mở không ra — nghe tiếng mà bắn.';
+      case 'GIONG': return 'Giông kéo tới, sấm chớp đùng đùng — coi chừng sét đánh.';
+      default: return 'Trời tối rồi, giữ đèn cho sáng, giữ làng tới sáng.';
+    }
+  }
+
+  /** Cau dan ngan cho the chuyen ngay, theo buoi sang hom do (huong E, mon 2) */
+  private dawnCardLine(): string {
+    if (this.morningFairDay === this.nightNumber + 1) return 'Hôm nay phiên chợ sáng — ghe chở đồ hiếm về bến, hết buổi là đi.';
+    const lines = [
+      'Nắng lên, nước ròng — ra bãi bùn dò đồ chìm.',
+      'Sáng rồi, dân làng lại ra đồng — ghé bếp nấu nồi cơm đã.',
+      'Trời sáng, sông lặng — coi lại rào bẫy, vá lưới rồi hãy đi.',
+    ];
+    return lines[(this.nightNumber + 1) % lines.length];
   }
 
   /** Dusk: from the second night on, each night brings its own weather or omen */

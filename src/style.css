@@ -207,6 +207,56 @@ body {
   translate: -50% -10px;
 }
 
+/* THE CHUYEN CHUONG / NGAY — kieu truyen tranh, khung pixel, chu to, mo vao/ra (huong E, mon 2) */
+.chapter-card {
+  position: absolute;
+  left: 50%;
+  top: 24%;
+  translate: -50% 0;
+  width: min(560px, calc(100vw - 32px));
+  padding: 18px 26px 20px;
+  text-align: center;
+  background: #241a10;
+  color: #f4e6c2;
+  border: 3px solid #6b4a2a;
+  box-shadow: 0 0 0 3px #2b1d12, 0 0 0 5px rgba(255, 184, 77, 0.55), 8px 8px 0 rgba(0, 0, 0, 0.45);
+  font-family: 'Be Vietnam Pro', sans-serif;
+  z-index: 30;
+  pointer-events: none;
+  animation: chapter-in 0.45s steps(5) both;
+  transition: opacity 0.4s ease-out;
+}
+.chapter-card[hidden] { display: none; }
+.chapter-card.leaving { opacity: 0; }
+.chapter-card-kicker {
+  font: 700 12px/1.2 'JetBrains Mono', monospace;
+  letter-spacing: 0.28em;
+  color: #ffd27a;
+  text-transform: uppercase;
+}
+.chapter-card-title {
+  margin: 6px 0 0;
+  font: 800 40px/1.05 'VT323', monospace;
+  letter-spacing: 0.06em;
+  color: #fff3d0;
+  text-shadow: 0 3px 0 #6b3a1a, 0 6px 0 rgba(0, 0, 0, 0.5);
+}
+.chapter-card-rule {
+  width: 120px;
+  height: 3px;
+  margin: 10px auto;
+  background: #ffb84d;
+  box-shadow: 0 0 8px rgba(255, 184, 77, 0.7);
+}
+.chapter-card-sub { margin: 0; font: 500 15px/1.5 'Be Vietnam Pro', sans-serif; color: #f0e0b8; }
+@keyframes chapter-in {
+  from { opacity: 0; translate: -50% 14px; }
+  to { opacity: 1; translate: -50% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chapter-card { animation: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .event-banner,
   .achievement-toast {
@@ -1871,7 +1921,7 @@ dialog.lobby-dialog::backdrop { background: rgba(8, 6, 4, 0.18); backdrop-filter
 }
 .lobby-topbar { border-bottom: none; }
 body:has(dialog.lobby-dialog[open]) .hud-layer { visibility: hidden; }
-body:has(dialog.lobby-dialog[open]) .event-banner { visibility: hidden; }
+body:has(dialog.lobby-dialog[open]) .event-banner, body:has(dialog.lobby-dialog[open]) .chapter-card { visibility: hidden; }
 
 /* ===== Every other modal shares the lobby's wood panel look ===== */
 dialog::backdrop { background: rgba(10, 7, 4, 0.62); backdrop-filter: blur(2px); }
