@@ -6,6 +6,7 @@
 import type { DeltaWorld } from './delta_world';
 import { drawLotusLantern } from './drift';
 import * as TS from './trap_sprites';
+import { bake, blit } from './sprite_kit';
 
 export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
@@ -275,26 +276,12 @@ export class Village {
         TS.drawSpikes(ctx, x, y, 1 - t.life / t.maxLife, t.blood > 0);
         break;
       case 'LUOI': {
-        if (t.snap > 0) {
-          // Net thrown up over the catch
-          const h = Math.round(Math.sin((1 - t.snap) * Math.PI) * 20);
-          ctx.fillStyle = 'rgba(200, 180, 130, 0.8)';
-          for (let i = -30; i <= 30; i += 6) ctx.fillRect(x + i, y - 30 - h, 2, 32);
-          for (let j = -30; j <= 2; j += 6) ctx.fillRect(x - 30, y + j - h, 62, 2);
-        } else {
-          const armed = t.timer <= 0;
-          ctx.fillStyle = armed ? 'rgba(200, 180, 130, 0.55)' : 'rgba(150, 130, 90, 0.35)';
-          for (let i = -24; i <= 24; i += 6) ctx.fillRect(x + i, y - 12, 2, 24);
-          for (let j = -12; j <= 12; j += 6) ctx.fillRect(x - 24, y + j, 50, 2);
-          r('#e8d070', -26, -14, 4, 4); // floats
-          r('#e8d070', 22, -14, 4, 4);
-          r('#e8d070', -26, 12, 4, 4);
-          r('#e8d070', 22, 12, 4, 4);
-        }
+        const snapFrame = t.snap > 0 ? Math.max(1, Math.min(5, Math.round(Math.sin((1 - t.snap) * Math.PI) * 5))) : 0;
+        TS.drawNet(ctx, x, y, snapFrame, t.timer <= 0);
         for (let i = 0; i < t.life; i++) r('#c8a050', -6 + i * 6, 18, 4, 2);
         break;
       }
-      case 'LU_DAU':
+case 'LU_DAU':
         TS.drawOilJar(ctx, x, y);
         break;
       case 'HOA_DANG':
@@ -311,9 +298,7 @@ export class Village {
       case 'LON': {
         // two stakes with a cord strung between them, hung with old tin cans that jangle when touched
         const jig = t.timer > 18 ? Math.round(Math.sin(time * 40) * 2) : 0;
-        r('#5a3a1e', -30, -22, 3, 22);
-        r('#5a3a1e', 27, -22, 3, 22);
-        r('#c8b890', -28, -18, 56, 1);
+        TS.drawTinCansFrame(ctx, x, y);
         for (let k = 0; k < 5; k++) {
           const sw = Math.round(Math.sin(time * 2 + k) * 1) + jig;
           r('#3a2a14', -22 + k * 11 + sw, -17, 1, 4);
@@ -324,8 +309,7 @@ export class Village {
       }
       case 'CHUONG_GIO': {
         // a post with a crossbar hung with bamboo tubes and shells that swing in the wind
-        r('#5a3a1e', -2, -44, 4, 44);
-        r('#6a4a24', -14, -44, 28, 3);
+        TS.drawWindChimeFrame(ctx, x, y);
         for (let k = 0; k < 5; k++) {
           const sw = Math.round(Math.sin(time * 3 + k * 1.3) * 2);
           r('#3a2410', -12 + k * 6 + sw, -41, 1, 6);
@@ -335,29 +319,20 @@ export class Village {
       }
       case 'LUOI_SONG': {
         // floats on a line between two poles, the mesh hanging below the surface
-        r('#5a3a1e', -30, -26, 3, 26);
-        r('#5a3a1e', 27, -26, 3, 26);
-        r('#d8c8a0', -28, -22, 56, 2);
-        for (let k = 0; k < 7; k++) r('#e8d060', -26 + k * 8, -24, 4, 3);
-        for (let yy = -18; yy < 0; yy += 4) for (let xx = -26; xx < 26; xx += 6) r('rgba(220, 210, 180, 0.5)', xx + ((yy / 4) % 2 ? 3 : 0), yy, 2, 2);
+        TS.drawRiverNet(ctx, x, y);
         if (t.timer > 0) r('rgba(40, 60, 50, 0.6)', -8, -14, 16, 10);
         break;
       }
-      case 'HO_PHAP':
+case 'HO_PHAP':
         TS.drawHoPhap(ctx, x, y, t.timer <= 0);
         break;
       case 'MUOI': {
         // a dotted white line of coarse salt (along or across, as it was laid)
-        const rot = t.blood === 1;
         const n = Math.max(2, Math.round(10 * (t.life / t.maxLife)));
-        for (let k = 0; k < n; k++) {
-          const o = -36 + k * 8;
-          r(k % 2 ? '#e8e8e0' : '#ffffff', rot ? -2 : o, rot ? o : -2, 4, 2);
-          r('#c8c8c0', rot ? 0 : o + 2, rot ? o + 2 : 0, 2, 2);
-        }
+        TS.drawSaltLine(ctx, x, y, n, t.blood === 1);
         break;
       }
-      case 'DEN_TROI':
+case 'DEN_TROI':
         TS.drawPaperLantern(ctx, x, y, time);
         break;
       case 'LUA':
@@ -371,52 +346,30 @@ export class Village {
         const dx = Math.round(Math.cos(t.blood) * 2) * 2;
         const dy = Math.round(Math.sin(t.blood) * 2) * 2;
         r('rgba(10, 8, 4, 0.35)', -12, -2, 24, 4);
-        r('#5a3a1e', -2, -20, 4, 20);
-        r('#5a3a1e', -6, -24, 4, 6);
-        r('#5a3a1e', 2, -24, 4, 6);
-        for (let k = 0; k < 7; k++) r(k > 4 ? '#6a6a72' : '#4a2e14', -2 + dx * k * 0.8, -24 + dy * k * 0.5, 4, 3);
+        const dir8 = (((Math.round((t.blood / (Math.PI * 2)) * 8) % 8) + 8) % 8);
+        TS.drawRifleTrap(ctx, x, y, dir8);
         if (t.snap > 0) r('#ffe080', -2 + dx * 6, -26 + dy * 3, 6, 6);
         for (let k = 0; k < t.life; k++) r('#e8c050', -10 + k * 3, -30, 2, 2);
         break;
       }
       case 'HO': {
         // armed: a mat of sticks and leaves; sprung: an open dark hole with something clawing in it
+        TS.drawPitTrap(ctx, x, y, t.timer > 0);
         if (t.timer > 0) {
-          r('#1a1008', -18, -6, 36, 12);
-          r('#0a0604', -14, -4, 28, 8);
-          r('#3a2a1a', -18, -6, 36, 2);
           const claw = Math.round(Math.sin(time * 20)) * 2;
           r('#4a5a48', -4 + claw, -8, 4, 4);
           r('#4a5a48', 4 - claw, -8, 4, 4);
-        } else {
-          r('#5a4228', -18, -6, 36, 12);
-          for (let k = 0; k < 7; k++) r(k % 2 ? '#4a6a2a' : '#6a8a3a', -16 + k * 5, -6 + (k % 3) * 3, 6, 4);
-          r('#8a6a34', -18, -2, 36, 2);
         }
         break;
       }
-      case 'MEO':
+case 'MEO':
         TS.drawCatBed(ctx, x, y);
         break;
       case 'CHOI': {
         // four bamboo legs with cross braces, a plank deck and a thatch roof; shakes when battered
         const sh = t.timer > 0 ? Math.round(Math.sin(time * 40)) * 2 : 0;
         r('rgba(10, 8, 4, 0.4)', -26, -2, 52, 6);
-        for (const lx of [-22, 18]) {
-          r('#5a3a1e', lx + sh, -64, 4, 64);
-          r('#8a6a34', lx + sh, -64, 2, 64);
-        }
-        for (let k = 0; k < 6; k++) {
-          r('#6a4a24', -20 + k * 7 + sh, -12 - k * 8, 4, 2);
-          r('#6a4a24', 16 - k * 7 + sh, -12 - k * 8, 4, 2);
-        }
-        r('#3a2410', -28 + sh, -68, 56, 6);
-        r('#a8884a', -26 + sh, -68, 52, 4);
-        r('#5a3a1e', -26 + sh, -98, 4, 30);
-        r('#5a3a1e', 22 + sh, -98, 4, 30);
-        for (let k = 0; k < 6; k++) r(k % 2 ? '#b89858' : '#c8a868', -32 + k * 2 + sh, -104 + k * 2, 64 - k * 4, 2);
-        r('#3a2410', -12, -64, 4, 64);
-        for (let k = 0; k < 8; k++) r('#6a4a24', -14, -8 - k * 8, 8, 2);
+        TS.drawWatchShack(ctx, x, y, sh);
         if (t.life < t.maxLife) {
           r('#060606', -20, -112, 40, 3);
           r('#d8a050', -20, -112, Math.round((40 * t.life) / t.maxLife / 2) * 2, 3);
@@ -426,14 +379,7 @@ export class Village {
       case 'TO_ONG': {
         // a wooden hive box on a stake under a little thatch roof, bees drifting round it
         r('rgba(10, 8, 4, 0.35)', -14, -2, 28, 4);
-        r('#5a3a1e', -2, -20, 4, 20);
-        r('#3a2410', -14, -40, 28, 22);
-        r('#a87a40', -12, -38, 24, 18);
-        r('#c89a58', -12, -38, 24, 4);
-        r('#6a4a24', -12, -30, 24, 2);
-        r('#1a1008', -4, -24, 8, 2);
-        r('#c8a050', -18, -46, 36, 6);
-        r('#e2cf96', -16, -46, 32, 2);
+        TS.drawBeehive(ctx, x, y);
         for (let k = 0; k < 6; k++) {
           const a = time * (3 + (k % 3)) + k * 1.1;
           r(k % 2 ? '#1a1008' : '#e8c020', Math.round((Math.cos(a) * 20) / 2) * 2, Math.round((-30 + Math.sin(a * 1.3) * 14) / 2) * 2, 2, 2);
@@ -444,9 +390,7 @@ export class Village {
         // two stakes with a cord strung low between them, tin cans hanging; they swing when tripped
         const ring = t.timer > 0 ? Math.round(Math.sin(time * 40) * 2) : 0;
         r('rgba(10, 8, 4, 0.35)', -26, -2, 52, 4);
-        r('#5a3a1e', -24, -18, 4, 18);
-        r('#5a3a1e', 20, -18, 4, 18);
-        r('#d8c8a0', -22, -14 + (t.timer > 0 ? 2 : 0), 44, 2);
+        TS.drawAlarmCord(ctx, x, y, t.timer > 0);
         for (let k = 0; k < 4; k++) {
           const cx = -16 + k * 10 + (k % 2 ? ring : -ring);
           r('#8a8a90', cx, -12, 6, 8);
@@ -458,20 +402,8 @@ export class Village {
       case 'NOM': {
         // A bell-shaped bamboo nơm. Armed, it is propped up on a stick; sprung, it sits over its catch.
         const down = t.timer > 0;
-        const lift = down ? 0 : 10;
         r('rgba(10, 8, 4, 0.4)', -16, -2, 32, 4);
-        if (!down) r('#5a3a1e', 8, -12, 2, 12); // prop stick
-        // Bell shape: narrow open top widening to the rim, slats every 4 px and a woven band
-        for (let yy = 0; yy < 28; yy += 2) {
-          const half = Math.round((6 + yy * 0.42) / 2) * 2;
-          const y = -30 - lift + yy;
-          r('#3a2410', -half - 2, y, 2, 2);
-          r('#3a2410', half, y, 2, 2);
-          for (let x = -half; x < half; x += 4) r(down ? '#c8a860' : '#a8884a', x, y, 2, 2);
-          if (yy === 12 || yy === 22) r('#6a4a24', -half, y, half * 2, 2);
-        }
-        r('#e8d090', -4, -34 - lift, 8, 4); // open top where you reach in
-        r('#5a3a1e', -4, -34 - lift, 8, 2);
+        TS.drawFishTrap(ctx, x, y, down);
         if (down) {
           const shake = Math.round(Math.sin(time * 30) * 1) * 2;
           r('rgba(40, 60, 50, 0.6)', -8 + shake, -18, 16, 14); // something thrashing inside
@@ -479,34 +411,25 @@ export class Village {
         for (let i = 0; i < t.life; i++) r('#c8a050', -6 + i * 6, 6, 4, 2);
         break;
       }
-      case 'CAU_KHI': {
+      case 'CAU_KHI':
         // preview: a short bamboo span with a hand rail
-        r('#8a6a34', -34, -4, 68, 4);
-        r('#c8a050', -34, -4, 68, 2);
-        r('#6a5028', -34, -20, 68, 2);
-        for (let x = -30; x <= 30; x += 20) r('#5a4424', x, -20, 2, 20);
+        TS.drawMonkeyBridge(ctx, x, y);
         break;
-      }
       case 'AO_CA': {
         // a little dug pond: muddy rim, dark water, fish rings, a bamboo feeding pole
-        r('#5a4430', -34, -16, 68, 34);
-        r('#2e4a48', -30, -12, 60, 26);
-        r('#3e6a64', -30, -12, 60, 4);
-        r('#8ab0a4', -24, -10, 20, 2);
+        TS.drawFishPond(ctx, x, y);
         for (let k = 0; k < 3; k++) {
           const ph = (time * 0.8 + k * 0.37) % 1;
           const rr = Math.round(2 + ph * 8);
           r('rgba(200, 230, 220, 0.5)', -16 + k * 14 - rr, 2 - k * 4, rr * 2, 2);
         }
         if (t.fed) r('#e8d07a', -6, -2, 4, 2);
-        r('#8a6a34', 30, -30, 2, 30);
         break;
       }
       case 'DIEU': {
         // a tall bamboo pole, a long string and a diamond kite with a tail, riding the wind
         r('rgba(10, 8, 4, 0.4)', -6, -2, 12, 4);
-        r('#8a6a34', -2, -70, 4, 70);
-        r('#c8a050', -2, -70, 2, 70);
+        TS.drawKitePole(ctx, x, y);
         const kx = 40 + Math.round(Math.sin(time * 0.7) * 8);
         const ky = -170 + Math.round(Math.sin(time * 1.1) * 6);
         for (let k = 0; k <= 20; k++) r('rgba(240, 230, 200, 0.7)', Math.round((kx * k) / 20 / 2) * 2, Math.round((-70 + ((ky + 70) * k) / 20 + Math.sin((k / 20) * Math.PI) * 14) / 2) * 2, 2, 2);
@@ -521,13 +444,8 @@ export class Village {
         // A tall bamboo pole lashed with copper wire, an iron spike on top; it glows right after a strike
         const hot = t.timer > 0;
         r('rgba(10, 8, 4, 0.4)', -6, -2, 12, 4);
-        r('#6a7a32', -2, -60, 4, 60);
-        r('#9aaa4a', -2, -60, 2, 60);
-        for (let y = -56; y < -4; y += 6) r(hot ? '#ffe0a0' : '#c87a3a', -4, y, 8, 2);
-        r('#3a3a42', -2, -70, 4, 10);
-        r(hot ? '#ffffff' : '#8a8a92', 0, -72, 2, 4);
+        TS.drawLightningRod(ctx, x, y, hot);
         if (hot) {
-          r('rgba(200, 230, 255, 0.6)', -8, -76, 16, 4);
           r('#bde8ff', -10 + Math.round(Math.sin(time * 40) * 2) * 2, -40, 4, 2);
           r('#bde8ff', 6 - Math.round(Math.sin(time * 33) * 2) * 2, -24, 4, 2);
         }
@@ -536,19 +454,11 @@ export class Village {
       case 'DEN': {
         // Bamboo pole with a red paper lantern
         r('rgba(10, 8, 4, 0.4)', -6, -2, 12, 4);
-        r('#8a6a34', -2, -44, 4, 44);
-        r('#c8a050', -2, -44, 2, 44);
-        r('#6a4a24', -8, -46, 16, 2);
-        const sw = Math.round(Math.sin(time * 2 + t.id) * 1) * 2;
-        r('#3a2010', 4 + sw, -44, 2, 6);
-        r('#b8281e', 0 + sw, -38, 12, 14);
-        r('#e8483a', 2 + sw, -36, 4, 10);
-        r(night ? '#ffd27a' : '#d8a050', 4 + sw, -32, 4, 4);
-        r('#2a1a10', 2 + sw, -40, 8, 2);
-        r('#2a1a10', 2 + sw, -24, 8, 2);
+        const sw = Math.round(Math.sin(time * 2 + t.id) * 1);
+        TS.drawPoleLantern(ctx, x, y, sw, night);
         break;
       }
-    }
+}
   }
 
   /** Bamboo fence for a built barricade (x, y, w, h = its collision box) */
@@ -558,70 +468,61 @@ export class Village {
     const Y = Math.round(y / 2) * 2;
     const W = Math.round(w / 2) * 2;
     const H = Math.max(Math.round(h / 2) * 2, 8);
-    const top = Y - 30;
+    const band = hp < 0.35 ? 2 : hp < 0.7 ? 1 : 0;
+    // sprite anchored at its top-left corner (X-2, Y-32), so px = (worldX-X+2)/2, py = (worldY-Y+32)/2
+    const b = bake(`wall|mud|${W}|${H}|${band}`, (W + 4) / 2, (H + 34) / 2, 0, 0, (p) => {
+      p.rect(0, 0, (W + 4) / 2, (H + 34) / 2, '#2a1a0e');
+      p.rect(1, 1, W / 2, (H + 28) / 2, '#7a5a36');
+      p.rect(1, 1, W / 2, 2, '#9a7448');
+      p.rect(1, (H + 26) / 2, W / 2, 3, '#5a3e22');
+      for (let k = 4; k < W - 4; k += 10) {
+        p.rect(1 + k / 2, 4 + ((k * 7) % 14) / 2, 2, 1, '#c8b070');
+        p.rect(3 + k / 2, 7 + ((k * 3) % 10) / 2, 1, 3, '#6a4a2a');
+      }
+      if (band > 0) for (let k = 8; k < W - 8; k += 22) {
+        p.rect(1 + k / 2, 3, 1, 5, '#2a1a0e');
+        p.rect(2 + k / 2, 7, 1, 4, '#2a1a0e');
+        if (band > 1) p.rect(3 + k / 2, 10, 1, 5, '#2a1a0e');
+      }
+    });
     ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
     ctx.fillRect(X + 2, Y + H, W, 4);
-    ctx.fillStyle = '#2a1a0e';
-    ctx.fillRect(X - 2, top - 2, W + 4, H + 32);
-    ctx.fillStyle = '#7a5a36';
-    ctx.fillRect(X, top, W, H + 28);
-    ctx.fillStyle = '#9a7448';
-    ctx.fillRect(X, top, W, 4);
-    ctx.fillStyle = '#5a3e22';
-    ctx.fillRect(X, top + H + 22, W, 6);
-    // straw flecks and trowel marks
-    for (let k = 4; k < W - 4; k += 10) {
-      ctx.fillStyle = '#c8b070';
-      ctx.fillRect(X + k, top + 6 + ((k * 7) % 14), 4, 2);
-      ctx.fillStyle = '#6a4a2a';
-      ctx.fillRect(X + k + 4, top + 12 + ((k * 3) % 10), 2, 6);
-    }
-    // cracks open up as it takes damage
-    if (hp < 0.7) {
-      ctx.fillStyle = '#2a1a0e';
-      for (let k = 8; k < W - 8; k += 22) {
-        ctx.fillRect(X + k, top + 4, 2, 10);
-        ctx.fillRect(X + k + 2, top + 12, 2, 8);
-        if (hp < 0.35) ctx.fillRect(X + k + 4, top + 18, 2, 10);
-      }
-    }
+    blit(ctx, b, X - 2, Y - 32);
   }
 
   static renderFence(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, hp: number) {
     x = snap(x);
     y = snap(y);
-    ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
-    ctx.fillRect(x, y + h - 2, w, 6);
+    const band = hp < 0.5 ? 1 : 0;
     if (w >= h) {
-      const top = y + h - 30;
-      for (let px = x; px < x + w; px += 6) {
-        const tip = (px >> 1) % 3 === 0 ? 4 : 0;
-        ctx.fillStyle = '#7a6a34';
-        ctx.fillRect(px, top - tip, 6, h + 30 - h + tip);
-        ctx.fillStyle = hp > 0.5 ? '#b8a05a' : '#8a7a44';
-        ctx.fillRect(px, top - tip, 4, 26 + tip);
-        ctx.fillStyle = '#d8c88a';
-        ctx.fillRect(px, top - tip, 4, 2);
-      }
-      ctx.fillStyle = '#5a4424';
-      ctx.fillRect(x - 2, top + 8, w + 4, 4);
-      ctx.fillRect(x - 2, top + 18, w + 4, 4);
-      if (hp < 0.5)
-        for (let px = x + 8; px < x + w; px += 22) {
-          ctx.fillStyle = '#3a2a14';
-          ctx.fillRect(px, top + 4, 4, 18);
+      // horizontal fence: sprite anchored at its top-left corner (x-2, y+h-34)
+      const b = bake(`wall|fence|${w}|${h}|${band}|h`, (w + 4) / 2, 19, 0, 0, (p) => {
+        for (let px = 0; px < w; px += 6) {
+          const tip = ((x + px) >> 1) % 3 === 0 ? 2 : 0;
+          p.rect(1 + px / 2, 2 - tip, 3, 15 + tip, '#7a6a34');
+          p.rect(1 + px / 2, 2 - tip, 2, 13 + tip, band ? '#8a7a44' : '#b8a05a');
+          p.rect(1 + px / 2, 2 - tip, 2, 1, '#d8c88a');
         }
+        p.rect(0, 6, (w + 4) / 2, 2, '#5a4424');
+        p.rect(0, 11, (w + 4) / 2, 2, '#5a4424');
+        if (band) for (let px = 8; px < w; px += 22) p.rect(1 + px / 2, 4, 2, 9, '#3a2a14');
+      });
+      ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
+      ctx.fillRect(x, y + h - 2, w, 6);
+      blit(ctx, b, x - 2, y + h - 34);
     } else {
-      for (let py = y; py < y + h; py += 8) {
-        ctx.fillStyle = '#7a6a34';
-        ctx.fillRect(x + w / 2 - 4, py - 26, 8, 28);
-        ctx.fillStyle = hp > 0.5 ? '#b8a05a' : '#8a7a44';
-        ctx.fillRect(x + w / 2 - 4, py - 26, 6, 26);
-        ctx.fillStyle = '#d8c88a';
-        ctx.fillRect(x + w / 2 - 4, py - 26, 6, 2);
-      }
-      ctx.fillStyle = '#5a4424';
-      ctx.fillRect(x + w / 2 - 6, y - 18, 12, h);
+      // vertical fence: sprite anchored at its top-left corner (x+w/2-6, y-26)
+      const b = bake(`wall|fence|${w}|${h}|${band}|v`, 8, (h + 28) / 2, 0, 0, (p) => {
+        for (let py = 0; py < h; py += 8) {
+          p.rect(1, py / 2, 4, 14, '#7a6a34');
+          p.rect(1, py / 2, 3, 13, band ? '#8a7a44' : '#b8a05a');
+          p.rect(1, py / 2, 3, 1, '#d8c88a');
+        }
+        p.rect(0, 4, 6, h / 2, '#5a4424');
+      });
+      ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
+      ctx.fillRect(x, y + h - 2, w, 6);
+      blit(ctx, b, x + w / 2 - 6, y - 26);
     }
   }
 

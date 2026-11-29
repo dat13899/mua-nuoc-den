@@ -252,3 +252,230 @@ export function drawHoPhap(ctx: Ctx, x: number, y: number, ready: boolean) {
   });
   blit(ctx, b, x, y);
 }
+
+// ------------------------------------------------------------------ remaining village traps
+
+/** A net trap (LUOI): a mesh laid flat, or thrown up over the catch */
+export function drawNet(ctx: Ctx, x: number, y: number, snapFrame: number, armed: boolean) {
+  const b = bake(`trap|luoi|${snapFrame}|${armed ? 1 : 0}`, 34, 20, 17, 18, (p) => {
+    const X = (rx: number) => Math.round(17 + rx / 2);
+    const Y = (ry: number) => Math.round(18 + ry / 2);
+    if (snapFrame > 0) {
+      const h = snapFrame * 4;
+      // the net thrown up over the catch: a translucent mesh, approximated in one baked colour
+      for (let i = -30; i <= 30; i += 6) p.rect(X(i), Y(-30 - h), 1, 16, '#c8b482');
+      for (let j = -30; j <= 2; j += 6) p.rect(X(-30), Y(j - h), 31, 1, '#c8b482');
+    } else {
+      for (let i = -24; i <= 24; i += 6) p.rect(X(i), Y(-12), 1, 12, armed ? '#c8b482' : '#96805a');
+      for (let j = -12; j <= 12; j += 6) p.rect(X(-24), Y(j), 25, 1, armed ? '#c8b482' : '#96805a');
+      for (const [fx, fy] of [[-26, -14], [22, -14], [-26, 12], [22, 12]] as const) p.rect(X(fx), Y(fy), 2, 2, '#e8d070');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
+/** Two stakes with a cord strung between them, hung with old tin cans (LON) */
+export function drawTinCansFrame(ctx: Ctx, x: number, y: number) {
+  const b = bake('trap|lon|frame', 34, 14, 17, 13, (p) => {
+    p.rect(2, 2, 2, 11, '#5a3a1e');
+    p.rect(30, 2, 2, 11, '#5a3a1e');
+    p.rect(3, 4, 28, 1, '#c8b890');
+  });
+  blit(ctx, b, x, y);
+}
+
+/** A post with a crossbar hung with bamboo tubes and shells (CHUONG_GIO) */
+export function drawWindChimeFrame(ctx: Ctx, x: number, y: number) {
+  const b = bake('trap|chime|frame', 18, 24, 9, 23, (p) => {
+    p.rect(8, 1, 2, 22, '#5a3a1e');
+    p.rect(2, 1, 14, 2, '#6a4a24');
+  });
+  blit(ctx, b, x, y);
+}
+
+/** Floats on a line between two poles, the mesh hanging below (LUOI_SONG) */
+export function drawRiverNet(ctx: Ctx, x: number, y: number) {
+  const b = bake('trap|luoison', 34, 16, 17, 15, (p) => {
+    p.rect(2, 2, 2, 13, '#5a3a1e');
+    p.rect(30, 2, 2, 13, '#5a3a1e');
+    p.rect(3, 4, 28, 1, '#d8c8a0');
+    for (let k = 0; k < 7; k++) p.rect(4 + k * 4, 3, 2, 2, '#e8d060');
+    for (let yy = -18; yy < 0; yy += 4) for (let xx = -26; xx < 26; xx += 6) p.rect(17 + xx / 2 + ((yy / 4) % 2 ? 1 : 0), 15 + yy / 2, 1, 1, 'rgba(220, 210, 180, 0.5)');
+  });
+  blit(ctx, b, x, y);
+}
+
+/** A dotted white line of coarse salt (MUOI) */
+export function drawSaltLine(ctx: Ctx, x: number, y: number, n: number, rot: boolean) {
+  const b = bake(`trap|muoi|${n}|${rot ? 1 : 0}`, 40, 4, 20, 2, (p) => {
+    for (let k = 0; k < n; k++) {
+      const o = -36 + k * 8;
+      if (rot) {
+        p.rect(19, 2 + o / 2, 2, 1, k % 2 ? '#e8e8e0' : '#ffffff');
+        p.rect(20, 2 + o / 2 + 1, 1, 1, '#c8c8c0');
+      } else {
+        p.rect(2 + o / 2, 1, 2, 1, k % 2 ? '#e8e8e0' : '#ffffff');
+        p.rect(2 + o / 2 + 1, 2, 1, 1, '#c8c8c0');
+      }
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
+/** An old rifle lashed on a forked stake (SUNG_BAY), aiming in one of 8 directions */
+export function drawRifleTrap(ctx: Ctx, x: number, y: number, dir8: number) {
+  const b = bake(`trap|sung|${dir8}`, 22, 16, 11, 15, (p) => {
+    p.rect(10, 5, 2, 10, '#5a3a1e');
+    p.rect(8, 3, 2, 3, '#5a3a1e');
+    p.rect(12, 3, 2, 3, '#5a3a1e');
+    const a = (dir8 / 8) * Math.PI * 2;
+    const ex = 10 + Math.round(Math.cos(a) * 7);
+    const ey = 3 + Math.round(Math.sin(a) * 5);
+    p.line(10, 3, ex, ey, '#4a2e14', 2);
+    p.line(10 + Math.round(Math.cos(a) * 5), 3 + Math.round(Math.sin(a) * 3.5), ex, ey, '#6a6a72', 2);
+  });
+  blit(ctx, b, x, y);
+}
+
+/** A pit trap (HO): a mat of sticks and leaves, or an open dark hole */
+export function drawPitTrap(ctx: Ctx, x: number, y: number, sprung: boolean) {
+  const b = bake(`trap|ho|${sprung ? 1 : 0}`, 20, 8, 10, 7, (p) => {
+    if (sprung) {
+      p.rect(1, 4, 18, 6, '#1a1008');
+      p.rect(3, 5, 14, 4, '#0a0604');
+      p.rect(1, 4, 18, 1, '#3a2a1a');
+    } else {
+      p.rect(1, 4, 18, 6, '#5a4228');
+      for (let k = 0; k < 7; k++) p.rect(2 + k * 2, 4 + (k % 3) * 1, 3, 2, k % 2 ? '#4a6a2a' : '#6a8a3a');
+      p.rect(1, 6, 18, 1, '#8a6a34');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
+/** A watch shack (CHOI): four bamboo legs, a plank deck and a thatch roof */
+export function drawWatchShack(ctx: Ctx, x: number, y: number, sh: number) {
+  const b = bake('trap|choi', 36, 56, 18, 54, (p) => {
+    for (const lx of [-22, 18]) {
+      p.rect(7 + lx / 2, 22, 2, 32, '#5a3a1e');
+      p.rect(7 + lx / 2, 22, 1, 32, '#8a6a34');
+    }
+    for (let k = 0; k < 6; k++) {
+      p.rect(8 + (-20 + k * 7) / 2, 48 - k * 4, 2, 1, '#6a4a24');
+      p.rect(8 + (16 - k * 7) / 2, 48 - k * 4, 2, 1, '#6a4a24');
+    }
+    p.rect(4, 20, 28, 3, '#3a2410');
+    p.rect(5, 20, 26, 2, '#a8884a');
+    p.rect(5, 5, 2, 15, '#5a3a1e');
+    p.rect(29, 5, 2, 15, '#5a3a1e');
+    for (let k = 0; k < 6; k++) p.rect(2 + k, 2 + k, 32 - k * 2, 1, k % 2 ? '#b89858' : '#c8a868');
+    p.rect(12, 22, 2, 32, '#3a2410');
+    for (let k = 0; k < 8; k++) p.rect(11, 50 - k * 4, 4, 1, '#6a4a24');
+  });
+  blit(ctx, b, x + sh, y);
+}
+
+/** A wooden hive box on a stake under a little thatch roof (TO_ONG) */
+export function drawBeehive(ctx: Ctx, x: number, y: number) {
+  const b = bake('trap|ong', 20, 26, 10, 24, (p) => {
+    p.rect(9, 14, 2, 10, '#5a3a1e');
+    p.rect(3, 4, 14, 11, '#3a2410');
+    p.rect(4, 5, 12, 9, '#a87a40');
+    p.rect(4, 5, 12, 2, '#c89a58');
+    p.rect(4, 9, 12, 1, '#6a4a24');
+    p.rect(8, 12, 4, 1, '#1a1008');
+    p.rect(1, 1, 18, 3, '#c8a050');
+    p.rect(2, 1, 16, 1, '#e2cf96');
+  });
+  blit(ctx, b, x, y);
+}
+
+/** Two stakes with a cord strung low between them, tin cans hanging (CHUONG) */
+export function drawAlarmCord(ctx: Ctx, x: number, y: number, tripped: boolean) {
+  const b = bake(`trap|chuong|${tripped ? 1 : 0}`, 30, 12, 15, 11, (p) => {
+    p.rect(3, 2, 2, 9, '#5a3a1e');
+    p.rect(25, 2, 2, 9, '#5a3a1e');
+    p.rect(4, tripped ? 5 : 4, 22, 1, '#d8c8a0');
+  });
+  blit(ctx, b, x, y);
+}
+
+/** A bell-shaped bamboo nơm (NOM), propped up or sprung */
+export function drawFishTrap(ctx: Ctx, x: number, y: number, down: boolean) {
+  const b = bake(`trap|nom|${down ? 1 : 0}`, 20, 20, 10, 18, (p) => {
+    const lift = down ? 0 : 5;
+    if (!down) p.rect(14, 12, 1, 6, '#5a3a1e'); // prop stick
+    for (let yy = 0; yy < 28; yy += 2) {
+      const half = Math.round((6 + yy * 0.42) / 2) * 2;
+      const yy2 = 3 - lift + yy / 2;
+      p.rect(10 - half / 2 - 1, yy2, 1, 1, '#3a2410');
+      p.rect(10 + half / 2, yy2, 1, 1, '#3a2410');
+      for (let xx = -half; xx < half; xx += 4) p.rect(10 + xx / 2, yy2, 1, 1, down ? '#c8a860' : '#a8884a');
+      if (yy === 12 || yy === 22) p.rect(10 - half / 2, yy2, half, 1, '#6a4a24');
+    }
+    p.rect(8, 1 - lift, 4, 2, '#e8d090'); // open top where you reach in
+    p.rect(8, 1 - lift, 4, 1, '#5a3a1e');
+  });
+  blit(ctx, b, x, y);
+}
+
+/** A short bamboo monkey bridge, as a placement preview (CAU_KHI) */
+export function drawMonkeyBridge(ctx: Ctx, x: number, y: number) {
+  const b = bake('trap|caukhi', 36, 12, 18, 10, (p) => {
+    p.rect(1, 8, 34, 2, '#8a6a34');
+    p.rect(1, 8, 34, 1, '#c8a050');
+    p.rect(1, 0, 34, 1, '#6a5028');
+    for (let xx = -30; xx <= 30; xx += 20) p.rect(18 + xx / 2, 0, 1, 10, '#5a4424');
+  });
+  blit(ctx, b, x, y);
+}
+
+/** A little dug fish pond (AO_CA) */
+export function drawFishPond(ctx: Ctx, x: number, y: number) {
+  const b = bake('trap|aoca', 36, 20, 18, 18, (p) => {
+    p.rect(1, 2, 34, 17, '#5a4430');
+    p.rect(3, 4, 30, 13, '#2e4a48');
+    p.rect(3, 4, 30, 2, '#3e6a64');
+    p.rect(6, 5, 10, 1, '#8ab0a4');
+    p.rect(33, 3, 1, 15, '#8a6a34'); // bamboo feeding pole
+  });
+  blit(ctx, b, x, y);
+}
+
+/** A tall bamboo pole for the kite (DIEU) */
+export function drawKitePole(ctx: Ctx, x: number, y: number) {
+  const b = bake('trap|dieu|pole', 8, 38, 4, 37, (p) => {
+    p.rect(3, 2, 2, 35, '#8a6a34');
+    p.rect(3, 2, 1, 35, '#c8a050');
+  });
+  blit(ctx, b, x, y);
+}
+
+/** A tall bamboo pole lashed with copper wire, an iron spike on top (COT_SET) */
+export function drawLightningRod(ctx: Ctx, x: number, y: number, hot: boolean) {
+  const b = bake(`trap|cotset|${hot ? 1 : 0}`, 12, 38, 6, 37, (p) => {
+    p.rect(5, 7, 2, 30, '#6a7a32');
+    p.rect(5, 7, 1, 30, '#9aaa4a');
+    for (let yy = -56; yy < -4; yy += 6) p.rect(4, 37 + yy / 2, 4, 1, hot ? '#ffe0a0' : '#c87a3a');
+    p.rect(5, 2, 2, 5, '#3a3a42');
+    p.rect(6, 1, 1, 2, hot ? '#ffffff' : '#8a8a92');
+    if (hot) p.rect(2, 0, 8, 2, 'rgba(200, 230, 255, 0.6)');
+  });
+  blit(ctx, b, x, y);
+}
+
+/** A bamboo pole with a red paper lantern (DEN) */
+export function drawPoleLantern(ctx: Ctx, x: number, y: number, sway: number, night: boolean) {
+  const b = bake(`trap|den|${sway + 1}|${night ? 1 : 0}`, 10, 26, 5, 25, (p) => {
+    p.rect(4, 3, 2, 22, '#8a6a34');
+    p.rect(4, 3, 1, 22, '#c8a050');
+    p.rect(1, 2, 8, 1, '#6a4a24');
+    p.rect(7 + sway, 3, 1, 3, '#3a2010');
+    p.rect(5 + sway, 6, 6, 7, '#b8281e');
+    p.rect(6 + sway, 7, 2, 5, '#e8483a');
+    p.rect(7 + sway, 9, 2, 2, night ? '#ffd27a' : '#d8a050');
+    p.rect(6 + sway, 5, 4, 1, '#2a1a10');
+    p.rect(6 + sway, 13, 4, 1, '#2a1a10');
+  });
+  blit(ctx, b, x, y);
+}
