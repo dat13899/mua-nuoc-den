@@ -93,7 +93,7 @@ const VOWS: Record<Vow, { name: string; desc: string; tag: string }> = {
   DOT_DONG: { name: 'Đốt Đồng Nửa Đêm', tag: 'LIỀU LĨNH', desc: 'Nửa đêm, một vòng lửa bùng quanh làng thiêu sạch những gì đang bò tới, kể cả rào và bẫy nằm trong vòng lửa.' },
 };
 
-type NightEvent = 'NONE' | 'SUONG' | 'TRANG_MAU' | 'TRIEU_CUONG' | 'GIONG' | 'KHONG_TRANG' | 'TRANG_RAM';
+import { NightOmens, type NightEvent } from './night_omens';
 import { WALL_FACADE_H, AIM_HEIGHT } from './types';
 
 export enum GameState {
@@ -151,11 +151,11 @@ export class Game {
   village = new Village();
   /** Cross-system events (see src/events.ts): Game emits, systems subscribe. */
   events: EventBus = new EventBus();
+  /** Diem dem: dem nao, dem truoc, dem da doan truoc, mua boi thu (xem src/night_omens.ts). */
+  nightOmens = new NightOmens();
   /** Mực, the dog */
   dog = new Dog();
   private scratchTrap: Zombie[] = [];
-  private nightEvent: NightEvent = 'NONE';
-  private lastNightEvent: NightEvent = 'NONE';
   /** Lọ Đom Đóm: temporary lights left where Người Chìm fell */
   private fireflyLights: { x: number; y: number; life: number }[] = [];
   private charmKillCount = 0;
@@ -611,7 +611,6 @@ export class Game {
   /** Ông thầy bói: sits by the square by day; what he foretold for the coming night is kept to */
   private teller: { x: number; y: number } | null = null;
   private tellerDay = -1;
-  private foreEvent: NightEvent | null = null;
   private foreFolk: FolkId | null = null;
   /** Dân kể chuyện bên bếp lửa: ngày (nightNumber) đã nghe kể chưa, nghe rồi thì biết trước điềm đêm */
   private storyDay = -1;
@@ -694,7 +693,6 @@ export class Game {
   private moonShadow: Zombie | null = null;
   private moonShadowLured = false;
   /** Vong 5 — vu mua boi thu: dem ram qua thi hom sau gat gap 3 */
-  private bountiful = false;
   /** Vong 5 — ca loc nhay len bo khi mua lon: hoi chieu giua cac dot */
   private locRainT = 0;
   /** Vong 5 — so cong duc o dinh: da mo so thi E lan nua doi 5 cong duc lay bua */
@@ -1122,7 +1120,7 @@ export class Game {
       // the chapter's own boss keeps the last night; the others are folk-tale monsters
       this.spawner.nightBossVariant = !this.endless && this.nightNumber >= 3 ? delta.layout.finalBoss : 'TYRANT';
       this.spawner.startNextWave();
-      this.ui.showChapterCard('MÙA NƯỚC ĐEN', 'ĐÊM ' + this.nightNumber, this.duskCardLine());
+      this.ui.showChapterCard('MÙA NƯỚC ĐEN', 'ĐÊM ' + this.nightNumber, this.nightOmens.duskCardLine());
       // Vong 9 — bep lua dem quay quan: dem xuong, ba con quay quan ben bep lua, ghe ngoi cho am long
       if (this.people.some((v) => v.state !== 'TAKEN')) this.ui.showEventBanner('🔥 Đêm xuống, bà con quây quần bên bếp lửa kể chuyện ma. Ghé ngồi một lúc cho ấm lòng, nghe đâu biết điềm đêm mai.', 6000);
       // Vong 12 — ong do viet so cau an dem Tet: dan so truoc cua dinh thi dem do Nguoi Chim keo len it hon 20%
@@ -1202,8 +1200,22 @@ export class Game {
       this.updateMusicState();
       this.village.buildMode = false;
       this.postVillageGuards();
-      const omen = this.rollNightEvent();
-      if (this.nightEvent === 'TRANG_MAU') {
+      const omen = this.nightOmens.roll({
+        delta,
+        nightNumber: this.nightNumber,
+        weatherEnabled: this.lighting.weatherEnabled,
+        spawner: this.spawner,
+        playerX: this.player.x,
+        playerY: this.player.y,
+        showBanner: (text, ms) => this.ui.showEventBanner(text, ms),
+        forceStorm: (level) => this.weather.force(level),
+        onGoldBeachNight: (night) => {
+          this.goldBeachDay = night;
+        },
+      });
+      if (omen.starShards) this.starShards = omen.starShards;
+      if (omen.fireflySpots) this.fireflySpots = omen.fireflySpots;
+      if (this.nightOmens.event === 'TRANG_MAU') {
         // Bong trang: dem trang mau co mot Nguoi Chim khong lo troi len — dan khong xuyen noi no, chi go mo dinh ma du ra khoi lang
         const vg = delta.village;
         const a = Math.random() * Math.PI * 2;
@@ -1220,7 +1232,7 @@ export class Game {
         this.stormActive = false;
         this.ui.showEventBanner('⛈ Bão tan rồi, gió lặng, mưa ngớt. Dân trong đình ùa ra, ai nấy còn run.', 4000);
       }
-      if (this.nightEvent === 'TRANG_RAM') {
+      if (this.nightOmens.event === 'TRANG_RAM') {
         // Chợ phiên đêm rằm: ghe chợ neo ở bến (đầu cầu bến), bán đồ hiếm giá gấp đôi, chỉ đêm nay
         const pier = delta.layout.boardwalks[0];
         const anchor = pier ? { x: pier.x + pier.w / 2, y: pier.y + pier.h / 2 } : delta.village;
@@ -1228,7 +1240,7 @@ export class Game {
         this.nightMarketNight = this.nightNumber;
         if (this.market.length) this.ui.showEventBanner('🌕 Chợ phiên đêm rằm họp ở bến! Ghe chợ neo lại bán đồ hiếm — bùa, đồ chế súng, đạn — mà giá gấp đôi ngày thường. Hết đêm là ghe đi.', 6000);
       }
-      if (this.nightEvent === 'TRANG_RAM') {
+      if (this.nightOmens.event === 'TRANG_RAM') {
         // Đêm hát bội ở sân đình: gánh hát dựng sân khấu gần đình, ra ngồi coi thì cả làng bớt sợ, dân quân đêm đó bắn mạnh hơn
         this.operaNight = this.nightNumber;
         if (!this.stage) {
@@ -1253,7 +1265,7 @@ export class Game {
         }
       }
       // Vong 10 — soi guong nuoc dem ram: dem TRANG_RAM co vung nuoc lang gan lang de soi thay diem
-      if (this.nightEvent === 'TRANG_RAM') {
+      if (this.nightOmens.event === 'TRANG_RAM') {
         for (let k = 0; k < 200 && !this.mirrorSpot; k++) {
           const a = Math.random() * Math.PI * 2;
           const r = 180 + Math.random() * 420;
@@ -1265,12 +1277,12 @@ export class Game {
         if (this.mirrorSpot) this.ui.showEventBanner('🌕 Đêm rằm, có vũng nước lặng soi gương được gần làng! Ra soi mặt nước mà coi điềm — biết trước chỗ đồ chìm nhiều nhất.', 6000);
       }
       // Vong 13 — ba do cung sao giai han dem ram: dem TRANG_RAM ba do ngoi o dinh cung sao
-      if (this.nightEvent === 'TRANG_RAM' && this.dinh) {
+      if (this.nightOmens.event === 'TRANG_RAM' && this.dinh) {
         this.starPriestess = { x: this.dinh.x - 90, y: this.dinh.y + 60 };
         this.ui.showEventBanner('🌕 Đêm rằm, bà đồ ngồi ở đình cúng sao giải hạn! Ghé cúng $15: đêm nay sợ tăng chậm một nửa, không bị ma ám.', 6000);
       }
       // Vong 11 — dua ghe ngo dem ram: ghe lang dua voi ghe xom ben tren song, ket qua gieo tu luc chieu toi
-      if (this.nightEvent === 'TRANG_RAM') {
+      if (this.nightOmens.event === 'TRANG_RAM') {
         this.raceWon = Math.random() < 0.6;
         if (this.raceBetNight === this.nightNumber && this.raceWon) this.cheerNight = this.nightNumber;
         for (let k = 0; k < 200 && !this.raceStart; k++) {
@@ -1341,7 +1353,7 @@ export class Game {
     if (crossed(0.58)) {
       this.spawnMaTroi();
       // Đêm không trăng tối đen, chỉ một đốm lửa thì khó tìm — mọc thêm một đốm nữa để có nhiều cơ hội gặp
-      if (this.nightEvent === 'KHONG_TRANG') this.spawnMaTroi();
+      if (this.nightOmens.event === 'KHONG_TRANG') this.spawnMaTroi();
     }
     // Ma trơi dẫn đường đêm không trăng: tới 0.85 mà bạn chưa lại gần thì nó tắt lịm, mất dấu
     if (crossed(0.85) && this.guideTroi && this.guideTroi.state === 'IDLE') {
@@ -1358,17 +1370,17 @@ export class Game {
       this.lucky = false;
     }
     // late afternoon: the coming night's omen is settled now, and if there is one the crows gather
-    if (crossed(0.4) && this.nightNumber + 1 >= 2 && !this.foreEvent) {
+    if (crossed(0.4) && this.nightNumber + 1 >= 2 && !this.nightOmens.foreEvent) {
       const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM'];
       if (this.lighting.weatherEnabled) pool.push('GIONG');
-      const pick = pool.filter((e) => e !== this.lastNightEvent);
-      this.foreEvent = pick[Math.floor(Math.random() * pick.length)];
+      const pick = pool.filter((e) => e !== this.nightOmens.lastEvent);
+      this.nightOmens.foreEvent = pick[Math.floor(Math.random() * pick.length)];
     }
     // Vong 11 — cai thien A: dem ram co dua ghe ngo thi bao tu luc gieo diem, de kip ra ben dat cuoc truoc toi
-    if (crossed(0.4) && this.foreEvent === 'TRANG_RAM') {
+    if (crossed(0.4) && this.nightOmens.foreEvent === 'TRANG_RAM') {
       this.ui.showEventBanner('🌕 Đêm nay trăng rằm, làng mình đua ghe ngo với xóm bên! Chiều tối ghé bến đặt cược $20 — ghe làng thắng thì được $50.', 6000);
     }
-    if (crossed(0.4) && (this.foreEvent === 'TRANG_MAU' || this.foreEvent === 'TRIEU_CUONG')) {
+    if (crossed(0.4) && (this.nightOmens.foreEvent === 'TRANG_MAU' || this.nightOmens.foreEvent === 'TRIEU_CUONG')) {
       this.crows = [];
       for (const h of delta.houses) {
         const n = 2 + Math.floor(Math.random() * 4);
@@ -1438,7 +1450,7 @@ export class Game {
     }
     if (crossed(0.05) && this.wandererDay !== this.nightNumber && this.terrain.delta) {
       this.wandererDay = this.nightNumber;
-      const foggy = this.nightEvent === 'SUONG' || Math.random() < 0.25;
+      const foggy = this.nightOmens.event === 'SUONG' || Math.random() < 0.25;
       if (foggy) {
         const d = this.terrain.delta;
         for (let k = 0; k < 200; k++) {
@@ -1623,7 +1635,7 @@ export class Game {
     }
     // Vong 11 — dua ghe ngo dem ram: toi 0.7 ghe ve dich, tra thuong neu da dat cuoc
     // Vong 11 — cai thien E: khong dat cuoc thi van bao ket qua, de cuoc dua la su kien cua ca lang
-    if (crossed(0.7) && this.nightEvent === 'TRANG_RAM') {
+    if (crossed(0.7) && this.nightOmens.event === 'TRANG_RAM') {
       if (this.raceBetNight === this.nightNumber) {
         if (this.raceWon) {
           this.player.cash += 50;
@@ -1655,7 +1667,7 @@ export class Game {
     // Lễ thả hoa đăng: on the evening before the last night the village sets dozens of lotus lanterns
     // on the river; their light holds the drowned back and steadies everyone's nerve
     // (also on full-moon evenings — before, it only ever happened once, before the last night)
-    if (crossed(0.46) && (this.nightNumber === 2 || this.foreEvent === 'TRANG_RAM')) {
+    if (crossed(0.46) && (this.nightNumber === 2 || this.nightOmens.foreEvent === 'TRANG_RAM')) {
       let n = 0;
       for (let i = 0; i < 2000 && n < 26; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -1670,7 +1682,7 @@ export class Game {
         this.rebuildLightPoints();
         this.fear = Math.max(0, this.fear - 30);
         this.sound.playAchievement();
-        this.ui.showEventBanner(this.foreEvent === 'TRANG_RAM' && this.nightNumber !== 2 ? '🪷 Đêm rằm, cả làng ra bến thả hoa đăng cầu an. Mặt sông lấp lánh trăm đốm lửa dưới trăng.' : '🪷 Chiều xuống, cả làng ra bến thả hoa đăng cầu an. Mặt sông lấp lánh trăm đốm lửa trước đêm cuối.', 5500);
+        this.ui.showEventBanner(this.nightOmens.foreEvent === 'TRANG_RAM' && this.nightNumber !== 2 ? '🪷 Đêm rằm, cả làng ra bến thả hoa đăng cầu an. Mặt sông lấp lánh trăm đốm lửa dưới trăng.' : '🪷 Chiều xuống, cả làng ra bến thả hoa đăng cầu an. Mặt sông lấp lánh trăm đốm lửa trước đêm cuối.', 5500);
       }
     }
     if (crossed(0.35) && this.morningFish.length) {
@@ -1839,7 +1851,7 @@ export class Game {
       this.spawner.zombiesRemainingToSpawn = 0;
       this.spawner.isIntermission = true;
       this.adaptHorde();
-      this.nightEvent = 'NONE';
+      this.nightOmens.event = 'NONE';
       if (this.serpent && this.serpent.state !== 'DEAD') this.serpent = null;
       this.maLai = [];
       this.maTroi = [];
@@ -1965,7 +1977,7 @@ export class Game {
       }
       this.updateMusicState();
       this.ui.showEventBanner(`☀️ Trời hửng sáng. Bạn đã qua được đêm thứ ${this.nightNumber}, nước đang rút dần.`, 3600);
-      this.ui.showChapterCard('MÙA NƯỚC ĐEN', 'NGÀY ' + (this.nightNumber + 1), this.dawnCardLine());
+      this.ui.showChapterCard('MÙA NƯỚC ĐEN', 'NGÀY ' + (this.nightNumber + 1), this.nightOmens.dawnCardLine(this.morningFairDay, this.nightNumber));
     }
 
     const hours = (t * 24 + 6) % 24;
@@ -1982,7 +1994,7 @@ export class Game {
       this.ui.restHint = t > 0.15 && t < 0.35 ? 'Nước đang ròng, bãi bùn lộ ra — đi tìm đồ thôi' : 'Tranh thủ trời sáng: đi dò, cứu người, thắp đèn. 18:30 trời tối.';
       this.ui.restButton = 'NGHỈ TỚI CHIỀU [Enter]';
     }
-    const omenLabel = night && this.nightEvent !== 'NONE' ? ` · ${this.nightEventLabel()}` : '';
+    const omenLabel = night && this.nightOmens.event !== 'NONE' ? ` · ${this.nightOmens.label()}` : '';
     const calmLabel = night && this.calmNight === this.nightNumber ? ' · NƯỚC LẶNG' : '';
     const khaiLabel = this.khaiHaUntil >= this.nightNumber ? ' · KHAI HẠ' : '';
     const drumLabel = night && this.drumNight === this.nightNumber ? ' · TRỐNG CHẦU' : '';
@@ -2413,9 +2425,9 @@ export class Game {
         else if (windy) this.ui.showEventBanner('🪁 Diều giấy bay cao, gió thổi đều từ sông vô — mai trời yên, cứ việc ra đồng.', 5000);
         else this.ui.showEventBanner('🪁 Diều giấy lơ lửng, gió nhẹ hiu hiu — mai trời yên, nắng đẹp.', 5000);
         this.particles.spawnFloatingText(storm ? 'Diều chao đảo — bão sắp về!' : 'Diều bay cao — mai trời yên', kt.x, kt.y - 90, storm ? '#ff9a7a' : '#9ae07a', 12);
-        if (this.foreEvent) {
+        if (this.nightOmens.foreEvent) {
           const omenText: Record<string, string> = { SUONG: 'sương mù giăng trắng bờ sông', TRANG_MAU: 'trăng máu, chúng kéo lên đông gấp bội', TRIEU_CUONG: 'triều cường, nước tràn vô tới sân', GIONG: 'giông sét đầy trời', KHONG_TRANG: 'không trăng, tối đen như mực', TRANG_RAM: 'trăng rằm sáng vằng vặc' };
-          this.particles.spawnFloatingText('Trẻ con thì thầm: đêm nay ' + (omenText[this.foreEvent] ?? 'trời yên'), kt.x, kt.y - 110, '#c8b890', 11);
+          this.particles.spawnFloatingText('Trẻ con thì thầm: đêm nay ' + (omenText[this.nightOmens.foreEvent] ?? 'trời yên'), kt.x, kt.y - 110, '#c8b890', 11);
         }
       }
       return true;
@@ -2864,7 +2876,7 @@ export class Game {
     }
     // Vong 10 — soi guong nuoc dem ram: soi thay diem, biet cho do chim nhieu nhat; sang sau them 2 diem do chim
     const mr = this.mirrorSpot;
-    if (mr && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && this.mirrorNight !== this.nightNumber && Math.hypot(mr.x - this.player.x, mr.y - this.player.y) < 56) {
+    if (mr && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.mirrorNight !== this.nightNumber && Math.hypot(mr.x - this.player.x, mr.y - this.player.y) < 56) {
       this.mirrorNight = this.nightNumber;
       this.mirrorBonusDay = this.nightNumber + 1;
       this.fear = Math.max(0, this.fear - 10);
@@ -2894,7 +2906,7 @@ export class Game {
     }
     // Vong 11 — dua ghe ngo dem ram: chieu toi dem ram, E o ben dat cuoc $20 cho ghe lang
     const racePier = this.terrain.delta?.layout.boardwalks[0];
-    if (racePier && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.4 && this.dayCycle.time01 < 0.52 && this.foreEvent === 'TRANG_RAM' && this.raceBetNight !== this.nightNumber + 1 && Math.hypot(racePier.x + racePier.w / 2 - this.player.x, racePier.y + racePier.h / 2 - this.player.y) < 130) {
+    if (racePier && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.4 && this.dayCycle.time01 < 0.52 && this.nightOmens.foreEvent === 'TRANG_RAM' && this.raceBetNight !== this.nightNumber + 1 && Math.hypot(racePier.x + racePier.w / 2 - this.player.x, racePier.y + racePier.h / 2 - this.player.y) < 130) {
       if (this.player.cash < 20) {
         this.particles.spawnFloatingText('Đặt cược đua ghe ngo cần $20', this.player.x, this.player.y - 60, '#f87171', 11);
       } else {
@@ -3011,7 +3023,7 @@ export class Game {
     }
     // Vong 13 — ba do cung sao giai han dem ram: dem TRANG_RAM, E cung $15 thi dem do so tang cham mot nua va khong bi ma am
     const sp = this.starPriestess;
-    if (sp && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && Math.hypot(sp.x - this.player.x, sp.y - this.player.y) < 70) {
+    if (sp && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && Math.hypot(sp.x - this.player.x, sp.y - this.player.y) < 70) {
       if (this.starBlessNight === this.nightNumber) {
         this.particles.spawnFloatingText('Đêm nay đã cúng sao giải hạn rồi, yên tâm mà giữ làng', this.player.x, this.player.y - 60, '#c8b890', 11);
       } else if (this.player.cash < 15) {
@@ -3260,7 +3272,7 @@ export class Game {
     }
     const dm = this.dinh;
     if (dm && this.dayCycle.isNight && Math.hypot(dm.x - this.player.x, dm.y + 10 - this.player.y) < 90) {
-      if (this.nightEvent === 'TRANG_RAM' && this.fullMoonLanterns < 3) {
+      if (this.nightOmens.event === 'TRANG_RAM' && this.fullMoonLanterns < 3) {
         this.lightFullMoonLantern();
         return true;
       }
@@ -3329,7 +3341,7 @@ export class Game {
       return true;
     }
     const stg = this.stage;
-    if (stg && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && this.operaNight === this.nightNumber && this.operaWatchedNight !== this.nightNumber && Math.hypot(stg.x - this.player.x, stg.y + 40 - this.player.y) < 90) {
+    if (stg && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.operaNight === this.nightNumber && this.operaWatchedNight !== this.nightNumber && Math.hypot(stg.x - this.player.x, stg.y + 40 - this.player.y) < 90) {
       this.operaWatchedNight = this.nightNumber;
       this.fear = 0;
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 15);
@@ -3661,6 +3673,7 @@ export class Game {
     this.buffaloDays = 0;
     this.miniBase = null;
     this.bigMap = false;
+    this.nightOmens.reset();
     if (isRiverMap(mapId)) {
       const chapter = RIVER_MAPS.indexOf(mapId) + 1;
       if (this.endless)
@@ -3708,7 +3721,7 @@ export class Game {
     this.ghostLanternDoors = [];
     this.moonShadow = null;
     this.moonShadowLured = false;
-    this.bountiful = false;
+    this.nightOmens.bountiful = false;
     this.locRainT = 0;
     this.meritReady = false;
     this.promptCycle = 0;
@@ -3859,7 +3872,7 @@ export class Game {
     this.dare = null;
     this.teller = null;
     this.tellerDay = -1;
-    this.foreEvent = null;
+    this.nightOmens.foreEvent = null;
     this.foreFolk = null;
     this.storyDay = -1;
     this.buffalo.riding = false;
@@ -4006,8 +4019,8 @@ export class Game {
     this.palmNuts.clear();
     this.vow = null;
     this.vowHpTaken = 0;
-    this.nightEvent = 'NONE';
-    this.lastNightEvent = 'NONE';
+    this.nightOmens.event = 'NONE';
+    this.nightOmens.lastEvent = 'NONE';
     this.pendingStory = null;
     this.blackWaterTick = 0;
     this.hordeAdaptation = 'NONE';
@@ -5111,10 +5124,10 @@ ${this.runSummary()}`,
     this.chemistry.rain = storm;
     this.sound.rainLevel = storm;
     if (this.terrain.delta && this.dayCycle.isNight) {
-      if (this.nightEvent === 'SUONG') this.lighting.ambientDarkness = Math.min(0.9, this.lighting.ambientDarkness + 0.12);
-      if (this.nightEvent === 'KHONG_TRANG' && this.dayCycle.isNight) this.lighting.ambientDarkness = Math.min(0.96, this.lighting.ambientDarkness + 0.16);
-      if (this.nightEvent === 'TRANG_RAM' && this.dayCycle.isNight) this.lighting.ambientDarkness = Math.max(0.3, this.lighting.ambientDarkness - 0.18);
-      if (this.nightEvent === 'TRANG_MAU') {
+      if (this.nightOmens.event === 'SUONG') this.lighting.ambientDarkness = Math.min(0.9, this.lighting.ambientDarkness + 0.12);
+      if (this.nightOmens.event === 'KHONG_TRANG' && this.dayCycle.isNight) this.lighting.ambientDarkness = Math.min(0.96, this.lighting.ambientDarkness + 0.16);
+      if (this.nightOmens.event === 'TRANG_RAM' && this.dayCycle.isNight) this.lighting.ambientDarkness = Math.max(0.3, this.lighting.ambientDarkness - 0.18);
+      if (this.nightOmens.event === 'TRANG_MAU') {
         const c = this.lighting.ambientColor;
         c[0] = Math.round(c[0] + (70 - c[0]) * 0.6);
         c[1] = Math.round(c[1] * 0.5);
@@ -5401,7 +5414,7 @@ ${this.runSummary()}`,
     this.particles.update(dt);
     this.lighting.update(dt, this.camera.virtualWidth, this.camera.virtualHeight);
     if (this.terrain.delta) {
-      this.atmosphere.update(dt, this.camera.virtualWidth, this.camera.virtualHeight, this.camera, this.daylight() * (1 - this.weather.intensity), Math.min(1, this.dayCycle.state.darkness / 0.7), this.nightEvent === 'KHONG_TRANG');
+      this.atmosphere.update(dt, this.camera.virtualWidth, this.camera.virtualHeight, this.camera, this.daylight() * (1 - this.weather.intensity), Math.min(1, this.dayCycle.state.darkness / 0.7), this.nightOmens.event === 'KHONG_TRANG');
       if (this.lighting.weatherEnabled) {
         const ev = this.weather.update(dt, this.camera, this.camera.virtualWidth, this.camera.virtualHeight);
         if (ev === 'START') this.ui.showEventBanner('Trời kéo mây giông, mưa sắp đổ xuống sông', 3200);
@@ -6326,11 +6339,11 @@ ${this.runSummary()}`,
       this.fear = Math.max(0, this.fear - 20);
       this.sound.playPickup();
       // Nghe chuyen ma xong biet diem dem mai: gieo som diem cua dem sau, de sang mai crossed(0.4) khong gieo de len
-      if (!this.foreEvent) {
+      if (!this.nightOmens.foreEvent) {
         const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM'];
         if (this.lighting.weatherEnabled) pool.push('GIONG');
-        const pick = pool.filter((e) => e !== this.lastNightEvent);
-        this.foreEvent = pick[Math.floor(Math.random() * pick.length)];
+        const pick = pool.filter((e) => e !== this.nightOmens.lastEvent);
+        this.nightOmens.foreEvent = pick[Math.floor(Math.random() * pick.length)];
       }
       const stories = [
         'Bà Tư kể: hồi đó có con ma da dưới bến, cứ đêm rằm là nó ngồi chải tóc trên cầu, ai đi ngang mà chào nó là nó cười theo về tới nhà.',
@@ -6339,7 +6352,7 @@ ${this.runSummary()}`,
       ];
       const omenLabel: Record<string, string> = { NONE: 'trời yên, sông lặng', SUONG: 'SƯƠNG MÙ — sương trắng xóa bờ sông', TRANG_MAU: 'TRĂNG MÁU — chúng kéo lên đông gấp bội', TRIEU_CUONG: 'TRIỀU CƯỜNG — nước tràn vô tới sân', GIONG: 'GIÔNG SÉT — sấm sét đầy trời', KHONG_TRANG: 'KHÔNG TRĂNG — tối đen như mực', TRANG_RAM: 'TRĂNG RẰM — sáng vằng vặc, núp bụi cũng không qua mắt tụi nó' };
       const story = stories[Math.floor(Math.random() * stories.length)];
-      this.ui.showNoteCard('Chuyện ma bên bếp lửa', story + '\n\nĐêm mai: ' + (omenLabel[this.foreEvent ?? 'NONE'] ?? 'trời yên, sông lặng') + '.', true, 1, 1, 'Nghe kể');
+      this.ui.showNoteCard('Chuyện ma bên bếp lửa', story + '\n\nĐêm mai: ' + (omenLabel[this.nightOmens.foreEvent ?? 'NONE'] ?? 'trời yên, sông lặng') + '.', true, 1, 1, 'Nghe kể');
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 10);
       this.particles.spawnFloatingText('Ngồi quây quần bên bếp lửa nghe chuyện ma: bớt 20 sợ, +10 máu, biết điềm đêm mai', this.player.x, this.player.y - 70, '#ffb04a', 12);
       return true;
@@ -6350,7 +6363,7 @@ ${this.runSummary()}`,
       const omenLabel: Record<string, string> = { NONE: 'trời yên, sông lặng', SUONG: 'SƯƠNG MÙ — sương trắng xóa bờ sông', TRANG_MAU: 'TRĂNG MÁU — chúng kéo lên đông gấp bội', TRIEU_CUONG: 'TRIỀU CƯỜNG — nước tràn vô tới sân', GIONG: 'GIÔNG SÉT — sấm sét đầy trời', KHONG_TRANG: 'KHÔNG TRĂNG — tối đen như mực', TRANG_RAM: 'TRĂNG RẰM — sáng vằng vặc, núp bụi cũng không qua mắt tụi nó' };
       const story = ['Ngày xưa, bà ngoại tui kể: nước đen lên là ma trơi bay thành hàng, ai đi theo mà không cầm đèn thì về không được.', 'Ông Sáu kể hồi trẻ đi ghe đêm, nghe tiếng ai gọi tên mình dưới sông — không trả lời thì sống, trả lời thì chìm.', 'Bà Tư kể đêm trăng máu, cả làng phải đốt đuốc quanh sân, không thì Người Chìm bò vô tới cửa.'][Math.floor(Math.random() * 3)];
       const folkLine = this.foreFolk ? `\n\nCòn có thứ trong truyện sắp trồi lên đêm nay, ráng nhớ lời ông thầy bói dặn.` : '';
-      this.ui.showNoteCard('Chuyện bên bếp lửa', `${story}\n\nĐêm nay: ${omenLabel[this.foreEvent ?? 'NONE'] ?? 'trời yên, sông lặng'}.${folkLine}`, true, 1, 1, 'Nghe kể');
+      this.ui.showNoteCard('Chuyện bên bếp lửa', `${story}\n\nĐêm nay: ${omenLabel[this.nightOmens.foreEvent ?? 'NONE'] ?? 'trời yên, sông lặng'}.${folkLine}`, true, 1, 1, 'Nghe kể');
       this.particles.spawnFloatingText('Ngồi nghe chuyện bên bếp lửa: bớt sợ, biết trước điềm đêm nay', p.x, p.y - 60, '#ffd27a', 12);
       return true;
     }
@@ -6654,7 +6667,7 @@ ${this.runSummary()}`,
       pd.pecked = false;
       const plow = pd.plowed ? 2 : 1;
       pd.plowed = false;
-      const moon = this.bountiful ? 3 : 1;
+      const moon = this.nightOmens.bountiful ? 3 : 1;
       // Vong 15 — le khai ha: ca tuan dau nam gat gap doi
       const khai = this.khaiHaUntil >= this.nightNumber ? 2 : 1;
       p.cash += (ripe ? 30 : 10) * plow * moon * khai;
@@ -6662,7 +6675,7 @@ ${this.runSummary()}`,
       if (plow > 1) this.particles.spawnFloatingText('Ruộng có trâu cày, được gấp đôi!', p.x, p.y - 70, '#ffe0a0', 11);
       this.sound.playPickup();
       if (khai > 1) this.particles.spawnFloatingText('Lễ khai hạ phù hộ: gặt gấp đôi! +$' + (ripe ? 30 : 10) * plow * moon * khai + ', ' + (ripe ? 6 : 2) * plow * moon * khai + ' lon gạo', p.x, p.y - 50, '#e8d07a', 12);
-      else this.particles.spawnFloatingText(this.bountiful ? 'Vụ mùa bội thu đêm rằm: gặt gấp 3! +$' + (ripe ? 30 : 10) * plow * 3 + ', ' + (ripe ? 6 : 2) * plow * 3 + ' lon gạo' : ripe ? 'Lúa chín vàng, gặt được mùa: +$30, 6 lon gạo' : 'Gặt một ô lúa: +$10, 2 lon gạo đem về bếp', p.x, p.y - 50, '#e8d07a', 12);
+      else this.particles.spawnFloatingText(this.nightOmens.bountiful ? 'Vụ mùa bội thu đêm rằm: gặt gấp 3! +$' + (ripe ? 30 : 10) * plow * 3 + ', ' + (ripe ? 6 : 2) * plow * 3 + ' lon gạo' : ripe ? 'Lúa chín vàng, gặt được mùa: +$30, 6 lon gạo' : 'Gặt một ô lúa: +$10, 2 lon gạo đem về bếp', p.x, p.y - 50, '#e8d07a', 12);
       this.bumpRequest('HARVEST');
       if (this.haystacks.length < 12) this.haystacks.push({ x: p.x + 30, y: p.y });
       return true;
@@ -6768,7 +6781,7 @@ ${this.runSummary()}`,
       this.particles.spawnFloatingText('Cạy miếng củi mục lân tinh dưới gốc bần: ánh xanh lạnh, đỡ sợ mà không lộ chỗ núp', p.x, p.y - 60, '#9af0c8', 11);
       return true;
     }
-    const fs = this.dayCycle.isNight && this.nightEvent === 'KHONG_TRANG' ? this.fireflySpots.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50) : undefined;
+    const fs = this.dayCycle.isNight && this.nightOmens.event === 'KHONG_TRANG' ? this.fireflySpots.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50) : undefined;
     if (fs) {
       this.fireflySpots.splice(this.fireflySpots.indexOf(fs), 1);
       this.fireflies++;
@@ -7504,7 +7517,7 @@ ${this.runSummary()}`,
   /** From night 2, a king tide always wakes the Thuồng Luồng; other nights, sometimes */
   private maybeSpawnSerpent() {
     const d = this.terrain.delta;
-    if (!d || this.nightNumber < 2 || this.caOngNight === this.nightNumber || (this.nightEvent !== 'TRIEU_CUONG' && Math.random() > 0.4)) return;
+    if (!d || this.nightNumber < 2 || this.caOngNight === this.nightNumber || (this.nightOmens.event !== 'TRIEU_CUONG' && Math.random() > 0.4)) return;
     for (let i = 0; i < 600; i++) {
       const x = d.village.x + (Math.random() - 0.5) * 1400;
       const y = d.village.y + (Math.random() - 0.5) * 1000;
@@ -7876,7 +7889,7 @@ ${this.runSummary()}`,
     if (this.fishTrap && this.camera.isVisible(this.fishTrap.x, this.fishTrap.y, 80)) TR.drawFishTrap(ctx, this.fishTrap.x, this.fishTrap.y, true);
     if (this.fishTrap && this.camera.isVisible(this.fishTrap.x, this.fishTrap.y, 80)) TR.drawFishTrap(ctx, this.fishTrap.x, this.fishTrap.y, true);
     for (const t of this.mudTraps) if (this.camera.isVisible(t.x, t.y, 80)) TR.drawFishTrap(ctx, t.x, t.y, true);
-    if (this.mirrorSpot && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && this.camera.isVisible(this.mirrorSpot.x, this.mirrorSpot.y, 80)) {
+    if (this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.camera.isVisible(this.mirrorSpot.x, this.mirrorSpot.y, 80)) {
       const mx0 = Math.round(this.mirrorSpot.x / 2) * 2;
       const my0 = Math.round(this.mirrorSpot.y / 2) * 2;
       ctx.fillStyle = 'rgba(200, 215, 240, 0.55)';
@@ -9385,7 +9398,7 @@ ${this.runSummary()}`,
     const from = tomb ? { x: tomb.x, y: tomb.y - 20 } : this.dryPointNear(p.x, p.y, 420, 700);
     if (!from) return;
     // Đêm không trăng: ma trơi này dẫn đường về chỗ khô an toàn gần làng, không phải bẫy
-    const guiding = this.nightEvent === 'KHONG_TRANG' && !this.guideTroi;
+    const guiding = this.nightOmens.event === 'KHONG_TRANG' && !this.guideTroi;
     const to = guiding && this.terrain.delta ? this.dryPointNear(this.terrain.delta.village.x, this.terrain.delta.village.y, 200, 450) ?? this.dryPointNear(from.x, from.y, 500, 900) : this.dryPointNear(from.x, from.y, 500, 900);
     if (!to) return;
     const m = new MaTroi(from.x, from.y, to.x, to.y);
@@ -10039,13 +10052,13 @@ ${this.runSummary()}`,
     const n = this.nightNumber + 1;
     const lines: string[] = [];
     if (n < 2) {
-      this.foreEvent = null;
+      this.nightOmens.foreEvent = null;
       lines.push('Đêm nay trời yên, sông lặng. Chỉ lũ Người Chìm thường thôi.');
     } else {
       const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM'];
       if (this.lighting.weatherEnabled) pool.push('GIONG');
-      const pick = pool.filter((e) => e !== this.lastNightEvent);
-      this.foreEvent = pick[Math.floor(Math.random() * pick.length)];
+      const pick = pool.filter((e) => e !== this.nightOmens.lastEvent);
+      this.nightOmens.foreEvent = pick[Math.floor(Math.random() * pick.length)];
       const say: Record<string, string> = {
         SUONG: 'Quẻ Khảm: sương mù dày đặc, đứng gần lửa mà nghe ngóng.',
         TRANG_RAM: 'Quẻ Càn: trăng rằm sáng tỏ, lòng người yên. Mà đừng mong núp bụi, tụi nó thấy hết.',
@@ -10054,7 +10067,7 @@ ${this.runSummary()}`,
         TRIEU_CUONG: 'Quẻ Đoài: triều cường, nước tràn vô tới sân. Kê đồ lên cao.',
         GIONG: 'Quẻ Chấn: sấm sét đầy trời. Tránh xa chỗ nước, dựng cột thu lôi.',
       };
-      lines.push(say[this.foreEvent]);
+      lines.push(say[this.nightOmens.foreEvent]);
     }
     const bossNight = this.endless ? n % 3 === 0 : n === 2;
     if (bossNight) {
@@ -12181,7 +12194,7 @@ ${this.runSummary()}`,
       // caked in mud from head to toe and standing stock still, you pass for a lump of the bank
       (p.grime.mud > 0.7 && !p.isMoving && !!d && d.elevationAt(p.x, p.y) < 0.6);
     const wasHidden = this.hidden;
-    this.hidden = night && cover && !lit && this.nightEvent !== 'TRANG_RAM' && !this.player.attachments.has('LAMP') && this.noiseT <= 0 && !p.isDead;
+    this.hidden = night && cover && !lit && this.nightOmens.event !== 'TRANG_RAM' && !this.player.attachments.has('LAMP') && this.noiseT <= 0 && !p.isDead;
     if (!this.hidden) {
       this.lastSeenX = p.x;
       this.lastSeenY = p.y;
@@ -12204,8 +12217,8 @@ ${this.runSummary()}`,
       let near = 0;
       for (const z of this.zombieGrid.queryInto(p.x, p.y, 160, this.scratchTrap)) if (!z.isDead) near++;
       rate += Math.min(6, near * 1.5);
-      if (this.nightEvent === 'SUONG' || this.nightEvent === 'KHONG_TRANG') rate += 1.5;
-      if (this.nightEvent === 'TRANG_RAM') rate *= 0.5;
+      if (this.nightOmens.event === 'SUONG' || this.nightOmens.event === 'KHONG_TRANG') rate += 1.5;
+      if (this.nightOmens.event === 'TRANG_RAM') rate *= 0.5;
       if (this.foxT > 0) rate *= 0.5;
       if (this.player.attachments.has('LAMP')) rate *= 0.5;
       if (this.blessedNight === this.nightNumber) rate *= 0.5;
@@ -12517,99 +12530,6 @@ ${this.runSummary()}`,
       this.player.health += 30;
     }
     this.ui.showNoteCard(`${source}: ${CHARMS[id].name}`, CHARMS[id].desc, true, this.village.charms.length, CHARM_ORDER.length, `Bùa · ${this.village.charms.length}/${CHARM_ORDER.length}`);
-  }
-
-  private nightEventLabel(): string {
-    return { NONE: '', SUONG: 'SƯƠNG MÙ', TRANG_MAU: 'TRĂNG MÁU', TRIEU_CUONG: 'TRIỀU CƯỜNG', GIONG: 'GIÔNG SÉT', KHONG_TRANG: 'KHÔNG TRĂNG', TRANG_RAM: 'TRĂNG RẰM' }[this.nightEvent];
-  }
-
-  /** Cau dan ngan cho the chuyen dem, theo diem dem nay (huong E, mon 2) */
-  private duskCardLine(): string {
-    switch (this.foreEvent) {
-      case 'TRANG_MAU': return 'Trăng đỏ lên rồi — đạn bạc mới xuyên được bóng trăng.';
-      case 'TRIEU_CUONG': return 'Nước dâng cao lắm, coi chừng lũ cuốn trôi bẫy.';
-      case 'KHONG_TRANG': return 'Đêm không trăng, ma trơi dẫn đường đó — đi theo nó mà dò.';
-      case 'TRANG_RAM': return 'Đêm rằm, cả làng ra bến thả hoa đăng cầu an.';
-      case 'SUONG': return 'Sương dày đặc, mắt mở không ra — nghe tiếng mà bắn.';
-      case 'GIONG': return 'Giông kéo tới, sấm chớp đùng đùng — coi chừng sét đánh.';
-      default: return 'Trời tối rồi, giữ đèn cho sáng, giữ làng tới sáng.';
-    }
-  }
-
-  /** Cau dan ngan cho the chuyen ngay, theo buoi sang hom do (huong E, mon 2) */
-  private dawnCardLine(): string {
-    if (this.morningFairDay === this.nightNumber + 1) return 'Hôm nay phiên chợ sáng — ghe chở đồ hiếm về bến, hết buổi là đi.';
-    const lines = [
-      'Nắng lên, nước ròng — ra bãi bùn dò đồ chìm.',
-      'Sáng rồi, dân làng lại ra đồng — ghé bếp nấu nồi cơm đã.',
-      'Trời sáng, sông lặng — coi lại rào bẫy, vá lưới rồi hãy đi.',
-    ];
-    return lines[(this.nightNumber + 1) % lines.length];
-  }
-
-  /** Dusk: from the second night on, each night brings its own weather or omen */
-  private rollNightEvent(): string {
-    const delta = this.terrain.delta;
-    if (!delta || this.nightNumber < 2) {
-      this.nightEvent = 'NONE';
-      return '';
-    }
-    const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM'];
-    if (this.lighting.weatherEnabled) pool.push('GIONG');
-    const pick = pool.filter((e) => e !== this.lastNightEvent);
-    this.nightEvent = this.foreEvent ?? pick[Math.floor(Math.random() * pick.length)];
-    this.foreEvent = null;
-    this.lastNightEvent = this.nightEvent;
-    this.bountiful = this.nightEvent === 'TRANG_RAM';
-    switch (this.nightEvent) {
-      case 'TRIEU_CUONG':
-        delta.floodBoost += 0.08;
-        // Vong 6 — bai vang sau lu: sang sau dem nay, do chim duoi bun la vang vun voi ngoc trai
-        this.goldBeachDay = this.nightNumber;
-        return ' 🌊 Triều cường: nước tràn vô tới sân làng.';
-      case 'GIONG':
-        this.weather.force(0.95);
-        return ' ⛈ Giông sét: sét đánh liên hồi, tránh xa chỗ nước.';
-      case 'TRANG_MAU': {
-        const extra = Math.round(this.spawner.totalZombiesInWave * 0.35);
-        this.spawner.totalZombiesInWave += extra;
-        this.spawner.zombiesRemainingToSpawn += extra;
-        return ' 🌕 Trăng máu: chúng kéo lên đông gấp bội, mà con nào cũng đáng gấp đôi tiền. Nhớ đạn bạc: bắn ma thì đau gấp đôi!';
-      }
-      case 'SUONG':
-        return ' 🌫 Sương mù: trắng xóa bờ sông, chỉ nghe tiếng bì bõm.';
-      case 'TRANG_RAM':
-        return ' 🌕 Trăng rằm: sáng vằng vặc, lòng nhẹ hẳn, mà núp bụi cũng không qua mắt tụi nó. Lúa chín dưới trăng — mai gặt gấp 3!';
-      case 'KHONG_TRANG': {
-        // Vong 6 — sao bang uoc: 3 manh sao roi xuong cho kho quanh lang, E nhat dem ve lo ren doi dan hoac bua
-        this.starShards = [];
-        for (let k = 0; k < 300 && this.starShards.length < 3; k++) {
-          const a = Math.random() * Math.PI * 2;
-          const r = 300 + Math.random() * 500;
-          const x = Math.round((this.player.x + Math.cos(a) * r) / 2) * 2;
-          const y = Math.round((this.player.y + Math.sin(a) * r * 0.7) / 2) * 2;
-          if (x < 200 || y < 200 || x > delta.worldW - 200 || y > delta.worldH - 200) continue;
-          if (delta.elevationAt(x, y) < 0.56 || delta.inHouse(x, y, 60)) continue;
-          if (this.starShards.some((q) => Math.hypot(q.x - x, q.y - y) < 300)) continue;
-          this.starShards.push({ x, y });
-        }
-        if (this.starShards.length) this.ui.showEventBanner('🌠 Đêm không trăng, sao băng rơi xuống đồng! Nhặt mảnh sao đem về lò rèn đổi đạn hoặc bùa.', 6000);
-        // Vong 9 — dom dom bo lo: dom dom bay tren bai co kho quanh lang, E bat du 3 con thanh 1 lo den
-        this.fireflySpots = [];
-        for (let k = 0; k < 300 && this.fireflySpots.length < 5; k++) {
-          const a = Math.random() * Math.PI * 2;
-          const r = 200 + Math.random() * 500;
-          const x = Math.round((delta.village.x + Math.cos(a) * r) / 2) * 2;
-          const y = Math.round((delta.village.y + Math.sin(a) * r * 0.7) / 2) * 2;
-          if (x < 200 || y < 200 || x > delta.worldW - 200 || y > delta.worldH - 200) continue;
-          if (delta.elevationAt(x, y) < 0.56 || delta.inHouse(x, y, 60)) continue;
-          if (this.fireflySpots.some((q) => Math.hypot(q.x - x, q.y - y) < 200)) continue;
-          this.fireflySpots.push({ x, y });
-        }
-        return ' 🌑 Đêm không trăng: tối đen như mực, xa ánh đèn là không thấy gì hết.';
-      }
-    }
-    return '';
   }
 
   private tryContextInteract() {
@@ -13590,7 +13510,7 @@ ${this.runSummary()}`,
       this.player.cash += bag;
       this.particles.spawnFloatingText(`Túi bạc của nó rơi ra: +$${bag}`, z.x, z.y - 60, '#ffe080', 12);
     }
-    this.player.cash += (this.lucky ? 1.15 : 1) * (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightEvent === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1);
+    this.player.cash += (this.lucky ? 1.15 : 1) * (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightOmens.event === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1);
     this.bioShardsEarnedRun += z.config.bioValue * eliteMult;
 
     if (this.player.modifiers.lifeOnKill > 0) {
@@ -14097,7 +14017,7 @@ ${this.runSummary()}`,
       for (const b of this.market) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 27, b);
       for (const b of this.morningFish) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 27, b);
       if (this.songBoat && this.camera.isVisible(this.songBoat.x, this.songBoat.y, 100)) this.depthQueue.push(this.songBoat.y, 48, this.songBoat);
-      if (this.raceStart && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && this.dayCycle.time01 >= 0.52 && this.dayCycle.time01 < 0.78) {
+      if (this.raceStart && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.dayCycle.time01 >= 0.52 && this.dayCycle.time01 < 0.78) {
         const prog = (this.dayCycle.time01 - 0.52) / 0.26;
         const lead = this.raceWon ? 70 : -70;
         this.depthQueue.push(this.raceStart.y, 49, { x: this.raceStart.x + prog * 420 + lead * prog, y: this.raceStart.y, ours: true });
@@ -14120,7 +14040,7 @@ ${this.runSummary()}`,
       const promptFish = !promptPoi ? this.morningFish.find((b) => !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190) : undefined;
       const promptNet = !promptPoi && !this.riverNet && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.35 && this.dayCycle.time01 < 0.52 ? this.castSpot() : null;
       const racePier0 = this.terrain.delta?.layout.boardwalks[0];
-      const promptRace = !promptPoi && racePier0 && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.4 && this.dayCycle.time01 < 0.52 && this.foreEvent === 'TRANG_RAM' && this.raceBetNight !== this.nightNumber + 1 && Math.hypot(racePier0.x + racePier0.w / 2 - this.player.x, racePier0.y + racePier0.h / 2 - this.player.y) < 130;
+      const promptRace = !promptPoi && racePier0 && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.4 && this.dayCycle.time01 < 0.52 && this.nightOmens.foreEvent === 'TRANG_RAM' && this.raceBetNight !== this.nightNumber + 1 && Math.hypot(racePier0.x + racePier0.w / 2 - this.player.x, racePier0.y + racePier0.h / 2 - this.player.y) < 130;
       const promptTrap = !promptPoi && !this.fishTrap && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.28 && this.dayCycle.time01 < 0.35 ? this.castSpot() : null;
       const promptCaOng = !promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 < 0.35 && this.caOngDoneDay !== this.nightNumber && this.atPierEnd();
       if (promptTrap) {
@@ -14166,7 +14086,7 @@ ${this.runSummary()}`,
       } else if (this.wildHive && Math.hypot(this.wildHive.x - this.player.x, this.wildHive.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.wildHive.x, this.wildHive.y - 70);
         this.promptScreen = { label: this.hiveHoney > 0 ? (this.hiveSmokedDay === this.nightNumber ? `LẤY MẬT ONG (ong đã hiền, lấy không tốn dầu, còn ${this.hiveHoney} mật)` : this.village.res.DAU >= 1 ? `LẤY MẬT ONG (hun khói 1 dầu, trong tổ còn ${this.hiveHoney} mật)` : `LẤY MẬT ONG (không có dầu hun khói, ong đốt -5 máu, còn ${this.hiveHoney} mật)`) : 'TỔ ONG RỪNG (chưa có mật, mai lại)', x: s.x, y: s.y };
-      } else if (this.mirrorSpot && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && this.mirrorNight !== this.nightNumber && Math.hypot(this.mirrorSpot.x - this.player.x, this.mirrorSpot.y - this.player.y) < 56) {
+      } else if (this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.mirrorNight !== this.nightNumber && Math.hypot(this.mirrorSpot.x - this.player.x, this.mirrorSpot.y - this.player.y) < 56) {
         const s = this.camera.worldToScreen(this.mirrorSpot.x, this.mirrorSpot.y - 70);
         this.promptScreen = { label: 'SOI GƯƠNG NƯỚC (thấy điềm: chỗ đồ chìm nhiều nhất)', x: s.x, y: s.y };
       } else if (this.healer && Math.hypot(this.healer.x - this.player.x, this.healer.y - this.player.y) < 70) {
@@ -14184,7 +14104,7 @@ ${this.runSummary()}`,
       } else if (this.scholar && !this.dayCycle.isNight && Math.hypot(this.scholar.x - this.player.x, this.scholar.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.scholar.x, this.scholar.y - 70);
         this.promptScreen = { label: this.scrollsHeld > 0 ? 'ĐÃ CÓ SỚ CẦU AN (ra cửa đình mà dán)' : 'MUA SỚ CẦU AN $10 (dán trước cửa đình, đêm nay Người Chìm kéo lên ít hơn)', x: s.x, y: s.y };
-      } else if (this.starPriestess && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && Math.hypot(this.starPriestess.x - this.player.x, this.starPriestess.y - this.player.y) < 70) {
+      } else if (this.starPriestess && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && Math.hypot(this.starPriestess.x - this.player.x, this.starPriestess.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.starPriestess.x, this.starPriestess.y - 70);
         this.promptScreen = { label: this.starBlessNight === this.nightNumber ? 'ĐÃ CÚNG SAO GIẢI HẠN (đêm nay đỡ sợ, không bị ma ám)' : 'CÚNG SAO GIẢI HẠN $15 (đêm nay sợ tăng chậm một nửa, không bị ma ám)', x: s.x, y: s.y };
       } else if (this.dinh && !this.dayCycle.isNight && this.nightNumber === 0 && this.khaiHaUntil < 0 && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
@@ -14277,7 +14197,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: this.pen.gateOpen ? 'ĐÓNG CỔNG CHUỒNG' : 'MỞ CỔNG CHUỒNG', x: s.x, y: s.y };
       } else if (promptPaddy && !promptPaddy.burnt && !promptPaddy.harvested) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: this.bountiful ? 'GẶT LÚA (BỘI THU ×3)' : 'GẶT LÚA', x: s.x, y: s.y };
+        this.promptScreen = { label: this.nightOmens.bountiful ? 'GẶT LÚA (BỘI THU ×3)' : 'GẶT LÚA', x: s.x, y: s.y };
       } else if (this.stunFish.some((f) => f.loc && Math.hypot(f.x - this.player.x, f.y - this.player.y) < 44)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.rainJar && this.rainJar.fill >= 0.25 && this.locInJar < 3 ? 'NHẶT CÁ LÓC (thả vô lu nuôi, 3 ngày bán $25)' : 'NHẶT CÁ LÓC', x: s.x, y: s.y };
@@ -14435,7 +14355,7 @@ ${this.runSummary()}`,
           label:
             this.moonShadow && !this.moonShadow.isDead && !this.moonShadowLured
               ? 'GÕ MÕ DỤ BÓNG TRĂNG'
-              : this.nightEvent === 'TRANG_RAM' && this.fullMoonLanterns < 3
+              : this.nightOmens.event === 'TRANG_RAM' && this.fullMoonLanterns < 3
                 ? `ĐỐT ĐÈN TRỜI (${this.fullMoonLanterns}/3, 1 dầu 1 tre)`
                 : this.alarmNight === this.nightNumber
                   ? this.meritReady && this.deeds >= 5
@@ -14448,7 +14368,7 @@ ${this.runSummary()}`,
       } else if (!promptPoi && this.dinh && !this.dayCycle.isNight && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 150);
         this.promptScreen = { label: this.dinhPrompt(), x: s.x, y: s.y };
-      } else if (!promptPoi && this.stage && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && this.operaNight === this.nightNumber && this.operaWatchedNight !== this.nightNumber && Math.hypot(this.stage.x - this.player.x, this.stage.y + 40 - this.player.y) < 90) {
+      } else if (!promptPoi && this.stage && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.operaNight === this.nightNumber && this.operaWatchedNight !== this.nightNumber && Math.hypot(this.stage.x - this.player.x, this.stage.y + 40 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.stage.x, this.stage.y - 110);
         this.promptScreen = { label: 'NGỒI COI HÁT BỘI ĐÊM RẰM (cả làng bớt sợ, dân quân bắn mạnh hơn)', x: s.x, y: s.y };
       } else if (!promptPoi && this.fisherman && !this.dayCycle.isNight && this.dayCycle.time01 <= 0.2 && Math.hypot(this.fisherman.x - this.player.x, this.fisherman.y - this.player.y) < 60) {
@@ -14463,7 +14383,7 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dog.petToday && Math.hypot(this.dog.x - this.player.x, this.dog.y - this.player.y) < 56) {
         const s = this.camera.worldToScreen(this.dog.x, this.dog.y - 40);
         this.promptScreen = { label: 'VUỐT VE MỰC', x: s.x, y: s.y };
-      } else if (!promptPoi && this.dayCycle.isNight && this.nightEvent === 'KHONG_TRANG' && this.fireflySpots.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
+      } else if (!promptPoi && this.dayCycle.isNight && this.nightOmens.event === 'KHONG_TRANG' && this.fireflySpots.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'BẮT ĐOM ĐÓM BỎ LỌ (' + this.fireflies + '/3 con, đã có ' + this.fireflyJars + ' lọ)', x: s.x, y: s.y };
       } else if (!promptPoi && this.dayCycle.isNight && this.jarT <= 0 && this.terrain.delta!.elevationAt(this.player.x, this.player.y) > 0.55) {
@@ -15693,7 +15613,7 @@ ${this.runSummary()}`,
       const t = this.dayCycle.time01;
       const dark = this.dayCycle.state.darkness / 0.7;
       const rain = this.weather.intensity;
-      const mist = Math.max(dark * 0.8, t < 0.1 ? 1 - t / 0.1 : 0, rain * 0.7, this.nightEvent === 'SUONG' ? 1.6 : 0);
+      const mist = Math.max(dark * 0.8, t < 0.1 ? 1 - t / 0.1 : 0, rain * 0.7, this.nightOmens.event === 'SUONG' ? 1.6 : 0);
       // Slanted sun shafts swell around sunrise and late afternoon (clouds hide them in a storm)
       const shaft = (Math.max(0, 1 - Math.abs(t - 0.05) / 0.06) + Math.max(0, 1 - Math.abs(t - 0.45) / 0.07)) * (1 - rain);
       this.camera.applyTransform(ctx);
