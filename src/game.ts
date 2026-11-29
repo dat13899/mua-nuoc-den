@@ -1256,8 +1256,9 @@ export class Game {
       }
     }
     if (crossed(0.16) && this.market.length) {
+      const left = this.market.filter((b) => !b.sold).length;
       this.market = [];
-      this.particles.spawnFloatingText('Chợ nổi tan', this.player.x, this.player.y - 70, '#c8b890', 11);
+      this.particles.spawnFloatingText(left ? `Chợ nổi tan — còn ${left} ghe chưa ghé mua, mai họp lại` : 'Chợ nổi tan', this.player.x, this.player.y - 70, '#c8b890', 11);
     }
     if (crossed(0.2) && this.sunkDay !== this.nightNumber) {
       // Đồ chìm dưới bùn: 3 điểm mỗi ngày trên bãi bùn lộ ra lúc nước ròng, Mực sẽ đánh hơi
