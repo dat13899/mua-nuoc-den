@@ -1177,7 +1177,8 @@ export class Game {
     }
     // Lễ thả hoa đăng: on the evening before the last night the village sets dozens of lotus lanterns
     // on the river; their light holds the drowned back and steadies everyone's nerve
-    if (crossed(0.46) && this.nightNumber === 2) {
+    // (also on full-moon evenings — before, it only ever happened once, before the last night)
+    if (crossed(0.46) && (this.nightNumber === 2 || this.foreEvent === 'TRANG_RAM')) {
       let n = 0;
       for (let i = 0; i < 2000 && n < 26; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -1192,7 +1193,7 @@ export class Game {
         this.rebuildLightPoints();
         this.fear = Math.max(0, this.fear - 30);
         this.sound.playAchievement();
-        this.ui.showEventBanner('🪷 Chiều xuống, cả làng ra bến thả hoa đăng cầu an. Mặt sông lấp lánh trăm đốm lửa trước đêm cuối.', 5500);
+        this.ui.showEventBanner(this.foreEvent === 'TRANG_RAM' && this.nightNumber !== 2 ? '🪷 Đêm rằm, cả làng ra bến thả hoa đăng cầu an. Mặt sông lấp lánh trăm đốm lửa dưới trăng.' : '🪷 Chiều xuống, cả làng ra bến thả hoa đăng cầu an. Mặt sông lấp lánh trăm đốm lửa trước đêm cuối.', 5500);
       }
     }
     if (crossed(0.16) && this.market.length) {
