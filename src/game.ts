@@ -270,6 +270,8 @@ export class Game {
   private offeredNight = -1;
   /** Mõ báo động at the đình: seconds of alarm left, and the night it was rung */
   private alarmT = 0;
+  /** Vong 7 — trong chau o dinh: danh chieu toi ton 2 dau, dem do Nguoi Chim cham 20% */
+  private drumNight = -1;
   /** Bão lớn và trú bão trong đình: ngày đã báo bão, dân đã vào đình trú chưa, bão đang ập tới không */
   private stormDay = -1;
   private stormSheltered = false;
@@ -1585,7 +1587,8 @@ export class Game {
     }
     const omenLabel = night && this.nightEvent !== 'NONE' ? ` · ${this.nightEventLabel()}` : '';
     const calmLabel = night && this.calmNight === this.nightNumber ? ' · NƯỚC LẶNG' : '';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
+    const drumLabel = night && this.drumNight === this.nightNumber ? ' · TRỐNG CHẦU' : '';
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
     this.ui.clockSub =
       night && remaining > 0
         ? `${hh}:${mm} · ${remaining} NGƯỜI CHÌM`
@@ -2174,6 +2177,20 @@ export class Game {
         this.gatherStormShelter();
         return true;
       }
+      if (this.dayCycle.time01 >= 0.45) {
+        if (this.drumNight === this.nightNumber + 1) {
+          this.particles.spawnFloatingText('Trống chầu đã đánh rồi — đêm nay chúng nó chậm hẳn, yên tâm', dn.x, dn.y - 60, '#c8b890', 11);
+        } else if (this.village.res.DAU < 2) {
+          this.particles.spawnFloatingText('Đánh trống chầu cần 2 dầu thắp đèn đình', dn.x, dn.y - 60, '#f87171', 11);
+        } else {
+          this.village.res.DAU -= 2;
+          this.drumNight = this.nightNumber + 1;
+          this.fear = Math.max(0, this.fear - 10);
+          this.sound.playAchievement();
+          this.ui.showEventBanner('🥁 Trống chầu vang khắp làng! Đêm nay Người Chìm chậm lại 20%, dân làng cũng đỡ sợ hơn.', 4500);
+        }
+        return true;
+      }
       this.upgradeDinh();
       return true;
     }
@@ -2566,6 +2583,7 @@ export class Game {
     this.calmNight = -1;
     this.offeredNight = -1;
     this.alarmT = 0;
+    this.drumNight = -1;
     this.leeches = 0;
     this.feastNight = -1;
     this.ghostKingNight = -1;
@@ -8615,6 +8633,7 @@ ${this.runSummary()}`,
 
   private dinhPrompt(): string {
     const next = Game.DINH_LEVELS[this.dinhLv];
+    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.45) return this.drumNight === this.nightNumber + 1 ? 'TRỐNG CHẦU ĐÃ ĐÁNH' : 'ĐÁNH TRỐNG CHẦU (2 dầu, Người Chìm chậm 20% đêm nay)';
     if (this.dinhLv >= 4 && !this.meleeFire) return 'RÈN DAO LỬA (2 sắt 1 dầu)';
     if (this.dinhLv >= 4 && this.starHeld > 0) return `ĐỔI MẢNH SAO LẤY ${this.starTrade % 2 === 0 ? 'ĐẠN' : 'BÙA'} (còn ${this.starHeld} mảnh)`;
     if (this.forgeAmmoReady()) {
@@ -10977,6 +10996,7 @@ ${this.runSummary()}`,
       if (z.type !== ZombieType.BOSS && this.quicksand.some((q) => Math.hypot(q.x - z.x, (q.y - z.y) * 1.4) < q.r)) z.speedMultiplier *= 0.35;
       if (this.paddies.length && paddyAt(this.paddies, z.x, z.y)?.burnt === false) z.speedMultiplier *= 0.65;
       if (this.dayCycle.isNight && this.riverNet && z.type !== ZombieType.BOSS && Math.hypot(z.x - this.riverNet.x, z.y - this.riverNet.y) < 70) z.speedMultiplier *= 0.4;
+      if (this.drumNight === this.nightNumber) z.speedMultiplier *= 0.8;
 
       if (doChemTick) {
         if (zChem.onFire) {
