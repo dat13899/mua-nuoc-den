@@ -152,23 +152,37 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
   // ---- village: the best high ground with room around it -------------------------------------
   const vr = Math.max(300, base.village.r) * S * 1.3;
   let village = { x: W / 2, y: H / 3, r: vr };
-  let best = -Infinity;
-  for (let i = 0; i < 500; i++) {
-    // the whole village, lanterns and all, inside the playable area
-    const x = R(Math.max(W * 0.18, vr + 240), Math.min(W * 0.82, W - vr - 240));
-    const y = R(Math.max(H * 0.16, vr + 420), Math.min(H * 0.8, H - vr - 240));
-    if (lake && Math.hypot(x - lake.x, y - lake.y) < lake.r * 2.2) continue;
-    const cd = chDist(x, y);
-    if (cd < vr + 140 * S) continue;
-    let sum = 0;
-    for (let k = 0; k < 8; k++) sum += terrain0(x + Math.cos(k) * vr * 0.8, y + Math.sin(k) * vr * 0.8);
-    // a riverside village: high, but close enough to the water for a pier
-    const score = sum / 8 - Math.max(0, cd - (vr + 600 * S)) / (3000 * S) - (lake ? Math.abs(Math.hypot(x - lake.x, y - lake.y) - lake.r * 3) / (4000 * S) : 0);
-    if (score > best) {
-      best = score;
-      village = { x, y, r: vr };
+  const tryVillage = (lakeMin: number, cdMin: number, tries: number) => {
+    let bestV: { x: number; y: number; r: number } | null = null;
+    let best = -Infinity;
+    for (let i = 0; i < tries; i++) {
+      // the whole village, lanterns and all, inside the playable area
+      const x = R(Math.max(W * 0.18, vr + 240), Math.min(W * 0.82, W - vr - 240));
+      const y = R(Math.max(H * 0.16, vr + 420), Math.min(H * 0.8, H - vr - 240));
+      if (lake && Math.hypot(x - lake.x, y - lake.y) < lake.r * lakeMin) continue;
+      const cd = chDist(x, y);
+      if (cd < cdMin) continue;
+      let sum = 0;
+      for (let k = 0; k < 8; k++) sum += terrain0(x + Math.cos(k) * vr * 0.8, y + Math.sin(k) * vr * 0.8);
+      // a riverside village: high, but close enough to the water for a pier
+      const score = sum / 8 - Math.max(0, cd - (vr + 600 * S)) / (3000 * S) - (lake ? Math.abs(Math.hypot(x - lake.x, y - lake.y) - lake.r * 3) / (4000 * S) : 0);
+      if (score > best) {
+        best = score;
+        bestV = { x, y, r: vr };
+      }
     }
-  }
+    return bestV;
+  };
+  // Strict first (dry, clear of every channel, well away from the lake); relax step by step
+  // rather than falling back to one fixed spot — the old single-pass search failed outright
+  // on most seeds, so nearly every run played the same default village, and on black-lake
+  // maps the default could sit on top of the altar islet
+  village =
+    tryVillage(2.2, vr + 140 * S, 400) ??
+    tryVillage(1.5, vr * 0.7, 400) ??
+    tryVillage(1.15, vr * 0.35, 400) ??
+    tryVillage(1.05, 0, 400) ??
+    village;
   village.x = Math.round(village.x / 2) * 2;
   village.y = Math.round(village.y / 2) * 2;
   rises.push({ x: village.x, y: village.y, r: vr, top: base.ground === 'MANGROVE' ? 0.82 : 0.8 });
@@ -186,21 +200,45 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
   };
 
   const taken: { x: number; y: number }[] = [{ x: village.x, y: village.y }];
-  const spot = (ok: (x: number, y: number) => boolean, minV: number, maxV: number, gap = 420 * S, tries = 3000): { x: number; y: number } => {
+  const spot = (ok: (x: number, y: number) => boolean, minV: number, maxV: number, gap = 420 * S, tries = 3000, extraOk?: (x: number, y: number) => boolean): { x: number; y: number } => {
+    const good = (x: number, y: number) => x >= 220 && y >= 320 && x <= W - 220 && y <= H - 220 && ok(x, y) && (!extraOk || extraOk(x, y));
+    const claim = (x: number, y: number) => {
+      const p = { x: Math.round(x / 2) * 2, y: Math.round(y / 2) * 2 };
+      taken.push(p);
+      return p;
+    };
     for (let i = 0; i < tries; i++) {
       const a = R(0, 6.28);
       const d = R(minV, maxV);
       const x = village.x + Math.cos(a) * d;
       const y = village.y + Math.sin(a) * d;
-      if (x < 220 || y < 320 || x > W - 220 || y > H - 220) continue;
+      if (!good(x, y)) continue;
       if (taken.some((t) => Math.hypot(t.x - x, t.y - y) < gap)) continue;
-      if (!ok(x, y)) continue;
-      const p = { x: Math.round(x / 2) * 2, y: Math.round(y / 2) * 2 };
-      taken.push(p);
-      return p;
+      return claim(x, y);
     }
-    // give up on spacing rather than lose the point
-    return gap > 60 ? spot(ok, minV * 0.7, maxV * 1.2, gap * 0.5, tries) : { x: village.x + 120, y: village.y };
+    // Give up on spacing first, then on distance — but never on validity, and never
+    // inside the village: a point that lands in the square reads as a bug (a boat on dry land)
+    for (let ring = 0; ring < 3; ring++) {
+      for (let i = 0; i < 1200; i++) {
+        const a = R(0, 6.28);
+        const d = R(minV * 0.6, maxV * (1 + ring * 0.5));
+        const x = village.x + Math.cos(a) * d;
+        const y = village.y + Math.sin(a) * d;
+        if (!good(x, y)) continue;
+        if (Math.hypot(x - village.x, y - village.y) < vr * 0.9) continue;
+        return claim(x, y);
+      }
+    }
+    // Last resort: sweep the whole map on a coarse grid for any valid point
+    for (let gy = 320; gy <= H - 220; gy += 120) {
+      for (let gx = 220; gx <= W - 220; gx += 120) {
+        if (!good(gx, gy)) continue;
+        if (Math.hypot(gx - village.x, gy - village.y) < vr * 0.9) continue;
+        return claim(gx, gy);
+      }
+    }
+    // No valid ground anywhere (should not happen): the village edge, dry by the village rise
+    return claim(village.x + vr * 1.1, village.y);
   };
   const dry = (x: number, y: number) => elevation(x, y) > 0.56;
 
@@ -541,23 +579,48 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
   if (!paths.length) paths.push({ x0: village.x, y0: village.y, x1: village.x + 1, y1: village.y });
 
   // ---- lanterns round the square, fuel by the houses, cryo drums by the water ------------------
+  // A lantern or drum never stands in the middle of a road or on a bridge, and fuel drums
+  // never sit where the flood reaches them (the old ring put them in the mud at high tide)
+  const nearPath = (x: number, y: number, m: number) => {
+    for (const s of paths) {
+      const dx = s.x1 - s.x0;
+      const dy = s.y1 - s.y0;
+      const t = Math.max(0, Math.min(1, ((x - s.x0) * dx + (y - s.y0) * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(x - s.x0 - dx * t, y - s.y0 - dy * t) < m) return true;
+    }
+    return false;
+  };
+  const onBoardwalk = (x: number, y: number, m: number) => boardwalks.some((b) => x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m);
   const lanterns: [number, number][] = [];
   const n = 6;
   const a0 = R(0, 6.28);
   for (let i = 0; i < n; i++) {
-    const a = a0 + (i / n) * Math.PI * 2;
-    lanterns.push([Math.round((village.x + Math.cos(a) * vr * 0.74) / 2) * 2, Math.round((village.y + Math.sin(a) * vr * 0.62) / 2) * 2]);
+    // ring round the square, but only on ground that stays dry at the highest tide and
+    // clear of the paths, so no lantern ever stands in a road or in the flood
+    let placed: [number, number] | null = null;
+    for (let k = 0; k < 60 && !placed; k++) {
+      const a = a0 + (i / n) * Math.PI * 2 + R(-0.3, 0.3);
+      const rr = vr * R(0.6, 0.85);
+      const x = Math.round((village.x + Math.cos(a) * rr) / 2) * 2;
+      const y = Math.round((village.y + Math.sin(a) * rr * 0.84) / 2) * 2;
+      if (elevation(x, y) < 0.55) continue;
+      if (nearPath(x, y, 24) || onBoardwalk(x, y, 30)) continue;
+      if (lanterns.some(([lx, ly]) => Math.hypot(lx - x, ly - y) < 120)) continue;
+      placed = [x, y];
+    }
+    lanterns.push(placed ?? [Math.round((village.x + Math.cos(a0 + (i / n) * Math.PI * 2) * vr * 0.74) / 2) * 2, Math.round((village.y + Math.sin(a0 + (i / n) * Math.PI * 2) * vr * 0.62) / 2) * 2]);
   }
   const barrels: ChapterLayout['barrels'] = [];
   for (let i = 0; i < 3; i++) {
-    const a = R(0, 6.28);
-    barrels.push({ x: Math.round(village.x + Math.cos(a) * vr * 0.92), y: Math.round(village.y + Math.sin(a) * vr * 0.8), v: 'FUEL' });
+    // fuel drums on dry ground by the houses, never in the mud or on a road
+    const p = spot((x, y) => elevation(x, y) > 0.55, vr * 0.7, vr * 1.15, 120 * S, 800, (x, y) => !nearPath(x, y, 30) && !onBoardwalk(x, y, 30));
+    barrels.push({ x: p.x, y: p.y, v: 'FUEL' });
   }
   for (let i = 0; i < 3; i++) {
     const p = spot((x, y) => {
       const e = elevation(x, y);
       return e > 0.46 && e < 0.56;
-    }, 300 * S, 1000 * S, 120 * S, 800);
+    }, 300 * S, 1000 * S, 120 * S, 800, (x, y) => !nearPath(x, y, 30) && !onBoardwalk(x, y, 30));
     barrels.push({ x: p.x, y: p.y, v: 'CRYO' });
   }
 

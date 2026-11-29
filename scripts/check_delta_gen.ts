@@ -11,6 +11,18 @@ let worlds = 0;
 for (const id of RIVER_MAPS) {
   for (let seed = 1; seed <= 12; seed++) {
     const L = generateChapter(CHAPTERS[id], W, H, seed * 7919);
+    // gen-time roads only: DeltaWorld adds house footpaths later, and a footpath may
+    // legitimately pass beside a lantern
+    const genPaths = L.paths.slice();
+    const onGenPath = (x: number, y: number, m: number) => {
+      for (const s of genPaths) {
+        const dx = s.x1 - s.x0;
+        const dy = s.y1 - s.y0;
+        const t = Math.max(0, Math.min(1, ((x - s.x0) * dx + (y - s.y0) * dy) / (dx * dx + dy * dy || 1)));
+        if (Math.hypot(x - s.x0 - dx * t, y - s.y0 - dy * t) < m) return true;
+      }
+      return false;
+    };
     const w = new DeltaWorld(W, H, L);
     const tag = `${id} seed ${seed}`;
     // every story point made it into the world
@@ -21,6 +33,14 @@ for (const id of RIVER_MAPS) {
     assert.ok(!w.isWet(L.village.x, L.village.y), `${tag}: village dry at peak flood`);
     for (const h of w.houses) assert.ok(!w.isWet(h.x + h.w / 2, h.y + h.h + 10), `${tag}: house front dry`);
     for (const [x, y] of L.lanterns) assert.ok(!w.isWet(x, y), `${tag}: lantern spot dry`);
+    // lanterns and drums stand beside the roads, never in them; fuel drums stay dry
+    for (const [x, y] of L.lanterns) assert.ok(!onGenPath(x, y, 20), `${tag}: lantern off the paths`);
+    for (const b of L.barrels.filter((q) => q.v === 'FUEL')) assert.ok(!w.isWet(b.x, b.y), `${tag}: fuel drum dry at flood`);
+    for (const b of L.barrels) assert.ok(!onGenPath(b.x, b.y, 20), `${tag}: barrel off the paths`);
+    // no story point ever lands in the middle of the village square (except the bench,
+    // the gauge and the pier note, which belong there)
+    for (const p of w.pois.filter((q) => q.kind !== 'BENCH' && q.kind !== 'GAUGE' && q.id !== 'note_pier'))
+      assert.ok(Math.hypot(p.x - L.village.x, p.y - L.village.y) > L.village.r * 0.25, `${tag}: ${p.id} outside the village square`);
     for (const p of w.pois.filter((q) => q.kind === 'SURVIVOR' || q.kind === 'BENCH' || q.kind === 'SHRINE')) assert.ok(w.isExposed(p), `${tag}: ${p.id} above water at flood`);
     // every point can be reached at some time of day
     w.floodBoost = 0;
