@@ -1455,3 +1455,23 @@ export function drawGinger(ctx: Ctx, x: number, y: number, plantedDay: number, r
   });
   blit(ctx, b, x, y);
 }
+
+export function drawHungQue(ctx: Ctx, x: number, y: number, leaves: number) {
+  const b = bake(`hungque|${leaves}`, 26, 18, 13, 17, (p) => {
+    // bui hung que: la nho xanh tim than, mui thom nong, nuong ca
+    p.dither(4, 15, 18, 2, '#4a5a2a', 2);
+    if (leaves <= 0) {
+      p.dither(6, 14, 14, 2, '#5a6a3a', 1);
+      return;
+    }
+    for (let i = 0; i < 5; i++) {
+      const lx = 5 + i * 4;
+      const ly = 12 - (i % 2) * 3;
+      p.ellipse(lx, ly, 2, 4, '#3a5a2a');
+      p.ellipse(lx, ly, 1, 3, '#5a8a4a');
+      p.px(lx, ly - 1, '#7aaa5a');
+      p.px(lx + 1, ly + 2, '#6a3a8a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
