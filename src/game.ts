@@ -17605,6 +17605,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (this.pumpkin && this.pumpkin.plantedDay >= 0 && this.camera.isVisible(this.pumpkin.x, this.pumpkin.y, 120)) sp.castBlob(this.pumpkin.x, this.pumpkin.y, 12, 40);
         if (this.guava && this.guava.plantedDay >= 0 && this.camera.isVisible(this.guava.x, this.guava.y, 120)) sp.castBlob(this.guava.x, this.guava.y, 14, 60);
         if (this.starGoose && this.starGoose.plantedDay >= 0 && this.camera.isVisible(this.starGoose.x, this.starGoose.y, 120)) sp.castBlob(this.starGoose.x, this.starGoose.y, 12, 45);
+        // Vòng 34 — cải thiện D: cây trồng mới vòng 34 (măng cụt, chùm ruột) cùng đổ bóng theo nắng/mặt trăng (dây đậu bắp đã có bóng từ ý 2)
+        if (this.mangosteen && this.mangosteen.plantedDay >= 0 && this.camera.isVisible(this.mangosteen.x, this.mangosteen.y, 120)) sp.castBlob(this.mangosteen.x, this.mangosteen.y, 14, 60);
         if (this.laLot && this.camera.isVisible(this.laLot.x, this.laLot.y, 120)) sp.castBlob(this.laLot.x, this.laLot.y, 10, 25);
         if (this.tac && this.tac.plantedDay >= 0 && this.camera.isVisible(this.tac.x, this.tac.y, 120)) sp.castBlob(this.tac.x, this.tac.y, 12, 45);
         if (this.passion && this.passion.plantedDay >= 0 && this.camera.isVisible(this.passion.x, this.passion.y, 120)) sp.castBlob(this.passion.x, this.passion.y, 10, 30);
