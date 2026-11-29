@@ -266,6 +266,8 @@ export class Game {
   private bridgeSite: { x: number; y: number } | null = null;
   private bridgeSpan: { x0: number; y0: number; x1: number; y1: number } | null = null;
   private bridgeBuilt = false;
+  /** Vong 7 — cai thien E: cau khi muc dan sau moi mua lu, qua 2 mua thi gay, phai gop tre dung lai */
+  private bridgeWear = 0;
   /** Vong 7 — lao ngu phu o ben: sang som ghe nghe chuyen (moi tuan 1 lan) thi hoc moi cau dac biet, cau dem dinh ca hiem gap doi ca tuan */
   private fisherman: { x: number; y: number; state: string } | null = null;
   private baitUntil = -1;
@@ -1012,6 +1014,18 @@ export class Game {
             this.village.res.TRE += 2;
             this.village.res.DAU += 1;
             this.ui.showEventBanner('🌊 MÙA LŨ bắt đầu! Nước dâng cao, chúng kéo lên đông hơn 15% — sông trôi về 2 tre, 1 dầu.', 6000);
+            if (this.bridgeBuilt) {
+              this.bridgeWear++;
+              if (this.bridgeWear >= 2) {
+                this.monkeyBridges = this.monkeyBridges.filter((b) => b !== this.bridgeSpan);
+                this.bridgeBuilt = false;
+                this.bridgeFund = 0;
+                this.bridgeWear = 0;
+                this.ui.showEventBanner('🌉 Cầu khỉ ra bãi bồi mục sau hai mùa lũ, gãy mất rồi — góp tre dựng lại đi.', 5000);
+              } else {
+                this.particles.spawnFloatingText('Mùa lũ làm cầu khỉ mục thêm một nấc (1/2)', this.player.x, this.player.y - 70, '#c8b890', 11);
+              }
+            }
           }
         } else {
           adj(0.1);
@@ -2008,7 +2022,7 @@ export class Game {
     const bs = this.bridgeSite;
     if (bs && !this.dayCycle.isNight && Math.hypot(bs.x - this.player.x, bs.y - this.player.y) < 60) {
       if (this.bridgeBuilt) {
-        this.particles.spawnFloatingText('Cầu khỉ ra bãi bồi đây — cứ đi bộ qua, khỏi bơi khỏi chèo', bs.x, bs.y - 50, '#c8b890', 11);
+        this.particles.spawnFloatingText(`Cầu khỉ ra bãi bồi đây — cứ đi bộ qua, khỏi bơi khỏi chèo (mục ${this.bridgeWear}/2 mùa lũ)`, bs.x, bs.y - 50, '#c8b890', 11);
       } else if (this.village.res.TRE < 1) {
         this.particles.spawnFloatingText(`Góp tre dựng cầu khỉ ra bãi bồi cần 1 tre (đã góp ${this.bridgeFund}/6)`, bs.x, bs.y - 50, '#f87171', 11);
       } else {
@@ -2017,6 +2031,7 @@ export class Game {
         if (this.bridgeFund >= 6 && this.bridgeSpan) {
           this.monkeyBridges.push(this.bridgeSpan);
           this.bridgeBuilt = true;
+          this.bridgeWear = 0;
           this.sound.playMinePlace();
           this.ui.showEventBanner('🌉 Dân góp đủ 6 tre — cầu khỉ mới bắc xong ra bãi bồi! Từ nay đi bộ qua rạch, khỏi bơi khỏi chèo.', 5000);
         } else {
@@ -2621,6 +2636,7 @@ export class Game {
     this.bridgeSite = null;
     this.bridgeSpan = null;
     this.bridgeBuilt = false;
+    this.bridgeWear = 0;
     this.fisherman = null;
     this.baitUntil = -1;
     this.baitWeek = -1;
