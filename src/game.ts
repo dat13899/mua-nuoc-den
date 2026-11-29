@@ -17372,6 +17372,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (this.tamarind && this.tamarind.plantedDay >= 0 && this.camera.isVisible(this.tamarind.x, this.tamarind.y, 120)) sp.castBlob(this.tamarind.x, this.tamarind.y, 14, 60);
         if (this.turmeric && this.turmeric.plantedDay >= 0 && this.camera.isVisible(this.turmeric.x, this.turmeric.y, 120)) sp.castBlob(this.turmeric.x, this.turmeric.y, 10, 30);
         if (this.crabHerb && this.camera.isVisible(this.crabHerb.x, this.crabHerb.y, 120)) sp.castBlob(this.crabHerb.x, this.crabHerb.y, 10, 25);
+        // Vòng 33 — cải thiện D: cây trồng mới vòng 33 (lê ki ma, cây điều, bụi bồ ngót) cùng đổ bóng theo nắng/mặt trăng
+        if (this.leKiMa && this.leKiMa.plantedDay >= 0 && this.camera.isVisible(this.leKiMa.x, this.leKiMa.y, 120)) sp.castBlob(this.leKiMa.x, this.leKiMa.y, 14, 60);
+        if (this.cashew && this.cashew.plantedDay >= 0 && this.camera.isVisible(this.cashew.x, this.cashew.y, 120)) sp.castBlob(this.cashew.x, this.cashew.y, 14, 60);
+        if (this.boNgot && this.camera.isVisible(this.boNgot.x, this.boNgot.y, 120)) sp.castBlob(this.boNgot.x, this.boNgot.y, 10, 25);
       }
       // Đình là nhà cao nhất làng: đổ bóng dài theo nắng xiên (chiều cao giới hạn
       // để bóng không nuốt cả làng lúc mặt trời sát chân trời)
