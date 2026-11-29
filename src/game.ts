@@ -13751,6 +13751,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         for (const t of this.village.traps) {
           if (t.kind === 'DEN' && this.camera.isVisible(t.x, t.y, 90)) sp.castBlob(t.x, t.y, 6, 64);
         }
+        // Vòng 16 — ghe/xuồng dọc sông cũng đổ bóng theo nắng/mặt trăng như dân làng và trâu
+        for (const b of this.boats) {
+          if (this.camera.isVisible(b.x, b.y, 140)) sp.castBlob(b.x, b.y, 34, 22);
+        }
       }
       // Đình là nhà cao nhất làng: đổ bóng dài theo nắng xiên (chiều cao giới hạn
       // để bóng không nuốt cả làng lúc mặt trời sát chân trời)
