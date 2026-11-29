@@ -1010,6 +1010,12 @@ export class Game {
       this.weather.gust = this.nightNumber >= 1 && Math.random() < 0.25 ? 0.5 : 0;
       if (this.weather.gust) this.particles.spawnFloatingText('Gió chướng thổi lồng lộng: trưa mát, mà lửa bén là cháy lan dữ lắm', this.player.x, this.player.y - 70, '#d0e8f0', 12);
     }
+    if ((crossed(0.05) || crossed(0.45)) && Math.random() < 0.35) {
+      // Đàn cò bay về tổ lúc sáng sớm / chạng vạng — trước đây cò chỉ bay trước bão nên ít ai thấy
+      const n = 4 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) this.storks.push({ x: -30 - i * 26 - Math.random() * 20, y: 40 + i * 9 + Math.random() * 10, s: 60 + Math.random() * 20 });
+      this.particles.spawnFloatingText('Đàn cò bay về tổ, cánh trắng lướt ngang trời', this.player.x, this.player.y - 70, '#e0ecf4', 11);
+    }
     if (crossed(0.4) && this.stormDay === this.nightNumber && !this.stormActive) {
       this.stormActive = true;
       this.weather.force(0.95);
