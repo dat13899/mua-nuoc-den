@@ -411,6 +411,28 @@ export function drawSugarcane(ctx: Ctx, x: number, y: number, stalks: number) {
   blit(ctx, b, x, y);
 }
 
+/** Vong 29 — cay nghe: luong la to, cu nghe vang dao len khi chin, kho ca */
+export function drawTurmeric(ctx: Ctx, x: number, y: number, plantedDay: number, ready: boolean) {
+  const b = bake('turmeric|' + (plantedDay < 0 ? 0 : ready ? 2 : 1), 30, 24, 15, 23, (p) => {
+    p.dither(4, 17, 22, 4, '#7a5a34', 2);
+    p.dither(6, 19, 18, 2, '#5a4024', 2);
+    if (plantedDay < 0) {
+      p.line(6, 17, 24, 17, '#4a3218', 1);
+      return;
+    }
+    p.ellipse(9, 11, 5, 3, '#3a7a2a');
+    p.ellipse(20, 10, 5, 3, '#4a9a3a');
+    p.ellipse(14, 13, 4, 2, '#2a6a1e');
+    if (ready) {
+      p.ball(8, 19, 3, 2, '#e8a820');
+      p.ball(15, 20, 3, 2, '#d89010');
+      p.ball(22, 19, 3, 2, '#e8a820');
+      p.fx(8, 18, 1, 1, '#f0c040');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawSweetPotato(ctx: Ctx, x: number, y: number, plantedDay: number, ready: boolean) {
   const b = bake('sweetpotato|' + (plantedDay < 0 ? 0 : ready ? 2 : 1), 30, 22, 15, 21, (p) => {
     // sweet-potato bed: a raised earth mound with furrows; vines when growing, tubers when ready
