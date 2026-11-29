@@ -342,6 +342,9 @@ export class Game {
   private kiteReadDay = -1;
   /** Vong 9 — dan non la: chieu dan non gan lang, 1 tre dan 1 non; doi non do nang trua, non thua ban $8 */
   private hatWeave: { x: number; y: number } | null = null;
+  /** Vong 10 — nuoi ong lay mat: to ong rung duoi cay gan lang, moi sang co them 1 mat (toi da 2); E hun khoi 1 dau lay mat an toan, khong khoi thi bi ong dot -5 mau */
+  private wildHive: { x: number; y: number } | null = null;
+  private hiveHoney = 0;
   private wearingHat = false;
   /** Vong 9 — dom dom bo lo: dem KHONG_TRANG, dom dom bay tren bai co kho; du 3 con thanh 1 lo den sang ca dem, ma lai khong dam sa xuong */
   private fireflySpots: { x: number; y: number }[] = [];
@@ -1541,6 +1544,8 @@ export class Game {
         this.village.res.TRE += 1;
       }
       this.writeDiary();
+      // Vong 10 — nuoi ong lay mat: to ong rung moi sang co them 1 mat (toi da 2)
+      if (this.wildHive && this.hiveHoney < 2) this.hiveHoney++;
       const hives = this.village.traps.filter((t) => t.kind === 'TO_ONG').length;
       if (hives) {
         this.eat(20 * hives);
@@ -2243,6 +2248,32 @@ export class Game {
       this.particles.spawnFloatingText('Ngồi nghe đờn ca tài tử: bớt 25 sợ, đêm nay dân quân bắn mạnh hơn', this.player.x, this.player.y - 70, '#ffd890', 12);
       return true;
     }
+    // Vong 10 — nuoi ong lay mat: hun khoi 1 dau lay mat an toan; khong co dau thi lay tay khong, bi ong dot -5 mau
+    const wh = this.wildHive;
+    if (wh && Math.hypot(wh.x - this.player.x, wh.y - this.player.y) < 60) {
+      if (this.hiveHoney < 1) {
+        this.particles.spawnFloatingText('Tổ ong chưa có mật, mai lại ghé', wh.x, wh.y - 60, '#c8b890', 11);
+      } else {
+        this.hiveHoney--;
+        if (this.village.res.DAU >= 1) {
+          this.village.res.DAU--;
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Hun khói lấy được 1 mật ong thơm phức', wh.x, wh.y - 60, '#f0c040', 12);
+        } else {
+          this.player.takeDamage(5);
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Không có khói, ong đốt cho mấy phát (-5 máu) mà vẫn lấy được mật', wh.x, wh.y - 60, '#f0c040', 12);
+        }
+        if (this.player.health < this.player.maxHealth * 0.7) {
+          this.player.health = Math.min(this.player.maxHealth, this.player.health + 20);
+          this.particles.spawnFloatingText('Uống mật ong: +20 máu', this.player.x, this.player.y - 70, '#f0c040', 12);
+        } else {
+          this.player.cash += 12;
+          this.particles.spawnFloatingText('Mật ong bán được $12', this.player.x, this.player.y - 70, '#f0c040', 12);
+        }
+      }
+      return true;
+    }
     if (this.riverNet && Math.hypot(this.riverNet.x - this.player.x, this.riverNet.y - this.player.y) < 70) {
       this.particles.spawnFloatingText(`Lưới đang giăng đây, sáng mai ra thu cá (còn bền ${3 - this.riverNet.nights} đêm)`, this.riverNet.x, this.riverNet.y - 40, '#a8d8f0', 11);
       return true;
@@ -2835,6 +2866,8 @@ export class Game {
     this.kiteReadDay = -1;
     this.hatWeave = null;
     this.wearingHat = false;
+    this.wildHive = null;
+    this.hiveHoney = 0;
     this.visitDay = -1;
     this.casings = 0;
     this.foxT = 0;
@@ -3308,6 +3341,17 @@ export class Game {
         this.hatWeave = { x: hx, y: hy };
       }
       taken.push(this.hatWeave);
+      for (let k = 0; k < 300 && !this.wildHive; k++) {
+        const a = k * 2.5 + 0.9;
+        const hx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
+        const hy = delta.village.y + Math.sin(a) * (120 + k * 1.8);
+        if (delta.depthAt(hx, hy) > 0 || delta.inHouse(hx, hy, 130) || delta.inHouse(hx, hy + 120, 60) || delta.onPath(hx, hy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - hx, o.y - hy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - hx, o.y - hy) < 100)) continue;
+        this.wildHive = { x: hx, y: hy };
+        this.hiveHoney = 1;
+      }
+      taken.push(this.wildHive);
       for (let k = 0; k < 260 && !this.cafe; k++) {
         const a = k * 2.3 + 1.1;
         const cx = delta.village.x + Math.cos(a) * (120 + k * 3);
@@ -12586,6 +12630,9 @@ ${this.runSummary()}`,
       } else if (this.songBoat && this.dayCycle.isNight && this.songHeardNight !== this.nightNumber && Math.hypot(this.songBoat.x - this.player.x, this.songBoat.y - this.player.y) < 130) {
         const s = this.camera.worldToScreen(this.songBoat.x, this.songBoat.y - 90);
         this.promptScreen = { label: 'NGỒI NGHE ĐỜN CA TÀI TỬ (cả làng bớt sợ, dân quân bắn chuẩn hơn)', x: s.x, y: s.y };
+      } else if (this.wildHive && Math.hypot(this.wildHive.x - this.player.x, this.wildHive.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.wildHive.x, this.wildHive.y - 70);
+        this.promptScreen = { label: this.hiveHoney > 0 ? (this.village.res.DAU >= 1 ? `LẤY MẬT ONG (hun khói 1 dầu, trong tổ còn ${this.hiveHoney} mật)` : `LẤY MẬT ONG (không có dầu hun khói, ong đốt -5 máu, còn ${this.hiveHoney} mật)`) : 'TỔ ONG RỪNG (chưa có mật, mai lại)', x: s.x, y: s.y };
       } else if (promptFish) {
         const s = this.camera.worldToScreen(promptFish.x + 25, promptFish.y - 96);
         this.promptScreen = { label: `MUA CÁ TƯƠI $5 (CHỢ SÁNG · CÒN ${this.morningFish.filter((b) => !b.sold).length} GHE)`, x: s.x, y: s.y };
@@ -13486,6 +13533,17 @@ ${this.runSummary()}`,
     if (this.hatWeave && this.camera.isVisible(this.hatWeave.x, this.hatWeave.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawHatWeave(ctx, this.hatWeave.x, this.hatWeave.y);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.wildHive && this.camera.isVisible(this.wildHive.x, this.wildHive.y, 80)) {
+      this.camera.applyTransform(ctx);
+      TR.drawBeehive(ctx, this.wildHive.x, this.wildHive.y);
+      ctx.fillStyle = '#e8c040';
+      for (let k = 0; k < 3; k++) {
+        const bx = this.wildHive.x + Math.cos(this.runClock * 2 + k * 2.1) * 18;
+        const by = this.wildHive.y - 30 + Math.sin(this.runClock * 3 + k * 1.7) * 8;
+        ctx.fillRect(Math.round(bx / 2) * 2, Math.round(by / 2) * 2, 2, 2);
+      }
       this.camera.restoreTransform(ctx);
     }
     if (this.kiteSpot && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.52 && this.camera.isVisible(this.kiteSpot.x, this.kiteSpot.y - 110, 90)) {
