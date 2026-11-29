@@ -536,6 +536,9 @@ export class Game {
   private medUsedDay = -1;
   /** Vong 5 — den long ma: cua nha duoc treo den thi dem do Nguoi Chim ne cua do */
   private ghostLanternDoors: number[] = [];
+  /** Vong 5 — bong trang: Nguoi Chim khong lo dem trang mau, khong giet duoc, chi du ra khoi lang bang mo dinh */
+  private moonShadow: Zombie | null = null;
+  private moonShadowLured = false;
   /** Gian bếp: what you have brought home to cook */
   private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
   /** Rau muống patches in the shallows: pick a bunch once a day each */
@@ -975,6 +978,19 @@ export class Game {
       this.village.buildMode = false;
       this.postVillageGuards();
       const omen = this.rollNightEvent();
+      if (this.nightEvent === 'TRANG_MAU') {
+        // Bong trang: dem trang mau co mot Nguoi Chim khong lo troi len — dan khong xuyen noi no, chi go mo dinh ma du ra khoi lang
+        const vg = delta.village;
+        const a = Math.random() * Math.PI * 2;
+        const mz = new Zombie(this.spawner.nextZombieId++, vg.x + Math.cos(a) * (vg.r + 320), vg.y + Math.sin(a) * (vg.r + 320) * 0.8, ZombieType.TANK, 2.2, 'NONE', 'TYRANT');
+        mz.untargetable = true;
+        mz.dmgTakenMult = 0;
+        this.zombies.push(mz);
+        this.moonShadow = mz;
+        this.moonShadowLured = false;
+        this.packWarn.push({ x: mz.x, y: mz.y, t: 8 });
+        this.ui.showEventBanner('🌕 BÓNG TRĂNG! Đêm trăng máu có một Người Chìm khổng lồ trồi lên — đạn không xuyên nổi nó. Gõ mõ đình mà dụ nó ra khỏi làng!', 6500);
+      }
       if (this.stormActive) {
         this.stormActive = false;
         this.ui.showEventBanner('⛈ Bão tan rồi, gió lặng, mưa ngớt. Dân trong đình ùa ra, ai nấy còn run.', 4000);
@@ -1362,6 +1378,11 @@ export class Game {
       if (fish) {
         this.pantry.CA += fish;
         this.particles.spawnFloatingText(`Tát ao được ${fish} con cá đem vô bếp`, this.player.x, this.player.y - 90, '#e8d07a', 11);
+      }
+      if (this.moonShadow && !this.moonShadow.isDead) {
+        this.particles.spawnFloatingText('Bóng trăng tan khi trời sáng', this.moonShadow.x, this.moonShadow.y - 60, '#e8c8d8', 12);
+        this.moonShadow = null;
+        this.moonShadowLured = false;
       }
       for (const z of this.zombies) {
         if (!z.isDead) {
@@ -1967,6 +1988,7 @@ export class Game {
         this.lightFullMoonLantern();
         return true;
       }
+      if (this.moonShadow && !this.moonShadow.isDead && !this.moonShadowLured) this.alarmNight = -1;
       this.ringAlarm();
       return true;
     }
@@ -2311,6 +2333,8 @@ export class Game {
     this.medBoostNight = -1;
     this.medUsedDay = -1;
     this.ghostLanternDoors = [];
+    this.moonShadow = null;
+    this.moonShadowLured = false;
     this.promptCycle = 0;
     this.promptNearbyCount = 0;
     this.marks = [];
@@ -7080,6 +7104,30 @@ ${this.runSummary()}`,
     ctx.globalAlpha = 1;
   }
 
+  /** Bong trang dem trang mau: khong giet duoc; go mo dinh thi no quay lung troi ra khoi lang */
+  private updateMoonShadow(dt: number) {
+    const z = this.moonShadow;
+    if (!z) return;
+    if (z.isDead) {
+      this.moonShadow = null;
+      return;
+    }
+    if (!this.moonShadowLured) return;
+    const d = this.terrain.delta;
+    if (!d) return;
+    const vg = d.village;
+    const dx = z.x - vg.x;
+    const dy = z.y - vg.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    z.x += (dx / dist) * 95 * dt;
+    z.y += (dy / dist) * 95 * dt;
+    if (dist > 1100) {
+      this.zombies = this.zombies.filter((q) => q !== z);
+      this.moonShadow = null;
+      this.ui.showEventBanner('🌕 Bóng trăng khổng lồ trôi ra khỏi làng, chìm dần vào sương sông...', 5000);
+    }
+  }
+
   /** Turn the night boss into a monster from a folk tale, and run its trick */
   private updateFolk(dt: number) {
     const delta = this.terrain.delta;
@@ -8651,6 +8699,10 @@ ${this.runSummary()}`,
     for (const d of this.doors) d.hp = Math.min(20, d.hp + 10);
     for (const t of this.terrain.turrets) t.fireRate *= 2;
     this.fear = Math.max(0, this.fear - 25);
+    if (this.moonShadow && !this.moonShadow.isDead && !this.moonShadowLured) {
+      this.moonShadowLured = true;
+      this.ui.showEventBanner('🌕 Tiếng mõ dội xa — bóng trăng khổng lồ khựng lại, rồi quay lưng trôi ra khỏi làng...', 5000);
+    }
     for (let i = 0; i < 3; i++) setTimeout(() => this.sound.playBell(), i * 260);
     this.ui.showEventBanner('🥁 Cốc! Cốc! Cốc! Mõ đình báo động: nhà nhà chèn cửa, chòi gác bắn dồn dập!', 4500);
   }
@@ -9394,6 +9446,7 @@ ${this.runSummary()}`,
     }
     this.updateMaDa(dt);
     this.updateMaTroi(dt);
+    this.updateMoonShadow(dt);
     this.updateTorches(dt);
     this.updatePeople(dt);
     this.updateSpout(dt);
@@ -11866,11 +11919,13 @@ ${this.runSummary()}`,
         const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 150);
         this.promptScreen = {
           label:
-            this.nightEvent === 'TRANG_RAM' && this.fullMoonLanterns < 3
-              ? `ĐỐT ĐÈN TRỜI (${this.fullMoonLanterns}/3, 1 dầu 1 tre)`
-              : this.alarmNight === this.nightNumber
-                ? 'MÕ ĐÃ GÕ'
-                : 'GÕ MÕ BÁO ĐỘNG',
+            this.moonShadow && !this.moonShadow.isDead && !this.moonShadowLured
+              ? 'GÕ MÕ DỤ BÓNG TRĂNG'
+              : this.nightEvent === 'TRANG_RAM' && this.fullMoonLanterns < 3
+                ? `ĐỐT ĐÈN TRỜI (${this.fullMoonLanterns}/3, 1 dầu 1 tre)`
+                : this.alarmNight === this.nightNumber
+                  ? 'MÕ ĐÃ GÕ'
+                  : 'GÕ MÕ BÁO ĐỘNG',
           x: s.x,
           y: s.y,
         };
