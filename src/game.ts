@@ -16399,7 +16399,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: this.pandan.leaves > 0 ? (this.pandanLeaves >= 6 ? 'BỤI LÁ DỨA (đầy giỏ 6 lá rồi)' : 'HÁI LÁ DỨA (đang có ' + this.pandanLeaves + '/6 lá — 2 lá + 1 gạo nấu chè lá dứa)') : 'BỤI LÁ DỨA (mai lại ra lá mới)', x: s.x, y: s.y };
       } else if (!promptPoi && this.durian && !this.dayCycle.isNight && Math.hypot(this.durian.x - this.player.x, this.durian.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.durian.x, this.durian.y - 70);
-        this.promptScreen = { label: this.durian.fruits > 0 ? 'HÁI SẦU RIÊNG (còn ' + this.durian.fruits + ' quả — ăn +35 bụng, no thì bán $20)' : this.durian.plantedDay < 0 ? 'TRỒNG SẦU RIÊNG (1 rau làm giống)' : 'SẦU RIÊNG ĐANG LỚN (mai có quả)', x: s.x, y: s.y };
+        this.promptScreen = { label: this.durian.fruits > 0 ? 'HÁI SẦU RIÊNG (còn ' + this.durian.fruits + ' quả — ăn +35 bụng, no thì bán $20)' : this.durian.plantedDay < 0 ? 'TRỒNG SẦU RIÊNG (1 rau làm giống)' : 'SẦU RIÊNG ĐANG LỚN (còn ' + Math.max(1, this.durian.plantedDay + 2 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
       } else if (!promptPoi && this.jackfruit && !this.dayCycle.isNight && Math.hypot(this.jackfruit.x - this.player.x, this.jackfruit.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.jackfruit.x, this.jackfruit.y - 70);
         this.promptScreen = { label: this.jackfruit.fruits > 0 ? 'HÁI MÍT (còn ' + this.jackfruit.fruits + ' quả — ăn +40 bụng, no thì bán $25)' : this.jackfruit.plantedDay < 0 ? 'TRỒNG MÍT (1 rau làm giống)' : 'MÍT ĐANG LỚN (còn ' + Math.max(1, this.jackfruit.plantedDay + 2 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
