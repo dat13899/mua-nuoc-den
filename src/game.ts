@@ -13924,6 +13924,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && !this.dayCycle.isNight && this.raft && Math.hypot(this.raft.x - this.player.x, this.raft.y - this.player.y) < 80) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.raft.day === this.nightNumber ? 'BÈ RAU MUỐNG (hái rồi, mai đọt mới lên — cá tụ dưới bè, câu gần đây dễ dính)' : 'HÁI RAU MUỐNG TRÊN BÈ (cá tụ dưới bè, câu gần đây dễ dính)', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.dayCycle.isNight && this.frogs.some((f) => Math.hypot(f.x - this.player.x, f.y - this.player.y) < 40)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'BẮT ẾCH (vô bếp như cá)', x: s.x, y: s.y };
       } else if (!promptPoi && !this.dayCycle.isNight && this.rauMuong.some((q) => q.day !== this.nightNumber && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI RAU MUỐNG', x: s.x, y: s.y };
