@@ -515,6 +515,8 @@ export class Game {
   private sty: { x: number; y: number; fed: number; day: number } | null = null;
   /** Điên điển bushes on the low banks: yellow blossoms in the flood season (from night 2) */
   private dienDien: { x: number; y: number; day: number }[] = [];
+  /** Vong 19 — bong sung no sang som tren mat nuoc gan lang: hai ban $4/bong, doi thi an +15 bung */
+  private lilies: { x: number; y: number; taken: boolean }[] = [];
   /** Blade honed on the whetstone by the well: sharper until the next dawn */
   private sharp = false;
   /** Bùn non: soft sucking mud patches on the flats; you sink if you stand in them, dash to break free */
@@ -2107,6 +2109,7 @@ export class Game {
       this.wisps.reset();
       this.songBoat = null;
       this.lionPos = null;
+      this.lilies.forEach((q) => { q.taken = false; });
       this.raceStart = null;
       this.cakeSeller = null;
       if (this.cakesHeld > 0) this.cakeStale = true;
@@ -2372,6 +2375,20 @@ export class Game {
         this.eat(8);
         this.sound.playPickup();
         this.particles.spawnFloatingText('Hái mấy trái bần chua lè: ăn đỡ khát, đem về nấu canh (+1 rau)', this.player.x, this.player.y - 60, '#b8d890', 11);
+      }
+      return true;
+    }
+    // Vong 19 — bong sung no sang som: hai ban $4/bong, doi thi an +15 bung
+    const ly = !this.dayCycle.isNight && this.dayCycle.time01 < 0.25 ? this.lilies.find((q) => !q.taken && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50) : null;
+    if (ly) {
+      ly.taken = true;
+      this.sound.playPickup();
+      if (this.hunger < 60) {
+        this.eat(15);
+        this.particles.spawnFloatingText('Hái bông súng ăn tại chỗ: +15 bụng', ly.x, ly.y - 50, '#f0b8c8', 11);
+      } else {
+        this.player.cash += 4;
+        this.particles.spawnFloatingText('Hái bông súng bán $4', ly.x, ly.y - 50, '#f0b8c8', 11);
       }
       return true;
     }
@@ -4275,6 +4292,7 @@ export class Game {
     this.sinkT = 0;
     this.sharp = false;
     this.dienDien = [];
+    this.lilies = [];
     this.graves = [];
     this.kiln = null;
     this.brickKiln = null;
@@ -4711,6 +4729,15 @@ export class Game {
         if (e < 0.5 || e > 0.56 || delta.inHouse(x, y, 130) || delta.inHouse(x, y + 120, 60) || delta.onPath(x, y, 20)) continue;
         if (this.dienDien.some((q) => Math.hypot(q.x - x, q.y - y) < 300)) continue;
         this.dienDien.push({ x, y, day: -1 });
+      }
+      for (let k = 0; k < 400 && this.lilies.length < 5; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 200 + Math.random() * 500;
+        const lx = delta.village.x + Math.cos(a) * r;
+        const ly = delta.village.y + Math.sin(a) * r * 0.8;
+        if (delta.depthAt(lx, ly) < 0.12) continue;
+        if (this.lilies.some((q) => Math.hypot(q.x - lx, q.y - ly) < 200)) continue;
+        this.lilies.push({ x: lx, y: ly, taken: false });
       }
       for (let k = 0; k < 3000 && this.quicksand.length < 4; k++) {
         const x = 150 + Math.random() * (delta.worldW - 300);
@@ -14562,6 +14589,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.nightNumber >= 2 && !this.dayCycle.isNight && this.dienDien.some((q) => q.day !== this.nightNumber && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI BÔNG ĐIÊN ĐIỂN', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 < 0.25 && this.lilies.some((q) => !q.taken && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: this.hunger < 60 ? 'HÁI BÔNG SÚNG (đói, ăn +15 bụng)' : 'HÁI BÔNG SÚNG (bán $4/bông)', x: s.x, y: s.y };
       } else if (!promptPoi && !this.dayCycle.isNight && this.raft && Math.hypot(this.raft.x - this.player.x, this.raft.y - this.player.y) < 80) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.raft.day === this.nightNumber ? 'BÈ RAU MUỐNG (hái rồi, mai đọt mới lên — cá tụ dưới bè, câu gần đây dễ dính)' : 'HÁI RAU MUỐNG TRÊN BÈ (cá tụ dưới bè, câu gần đây dễ dính)', x: s.x, y: s.y };
@@ -15597,6 +15627,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const bloom = this.nightNumber >= 2;
       this.dienDien.forEach((q, i) => {
         if (this.camera.isVisible(q.x, q.y, 50)) PS.drawDienDien(ctx, q.x, q.y, i, bloom && q.day !== this.nightNumber, this.weather.wind, this.runClock);
+      });
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.lilies.length) {
+      this.camera.applyTransform(ctx);
+      this.lilies.forEach((q, i) => {
+        if (!q.taken && this.camera.isVisible(q.x, q.y, 40)) PS.drawWaterLily(ctx, q.x, q.y, i, this.runClock);
       });
       this.camera.restoreTransform(ctx);
     }

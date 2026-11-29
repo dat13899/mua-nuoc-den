@@ -217,3 +217,22 @@ export function drawTurtleNest(ctx: Ctx, x: number, y: number) {
   });
   blit(ctx, b, x, y);
 }
+
+// ------------------------------------------------------------------ water lily (Vong 19)
+
+/** Bông súng nở sáng sớm trên mặt nước: lá tròn xanh, hoa hồng nhạt năm cánh, nhụy vàng */
+export function drawWaterLily(ctx: Ctx, x: number, y: number, seed: number, time: number) {
+  const bob = Math.floor(time * 0.8 + seed) % 2;
+  const b = bake(`waterLily|${seed % 3}|${bob}`, 24, 16, 12, 12, (p) => {
+    pad(p, 12, 10, 9, '#4a7a3a');
+    // five pale pink petals around a yellow heart
+    const py = 5 + bob;
+    p.ball(12, py, 2, 2, '#f0b8c8');
+    p.ball(9, py + 1, 2, 2, '#e8a0b8');
+    p.ball(15, py + 1, 2, 2, '#e8a0b8');
+    p.ball(10, py + 3, 2, 2, '#f0b8c8');
+    p.ball(14, py + 3, 2, 2, '#f0b8c8');
+    p.ball(12, py + 2, 1.5, 1.5, '#ffd040');
+  });
+  blit(ctx, b, x, y);
+}
