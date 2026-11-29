@@ -2328,9 +2328,10 @@ export class Game {
     if (stg && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && this.operaNight === this.nightNumber && this.operaWatchedNight !== this.nightNumber && Math.hypot(stg.x - this.player.x, stg.y + 40 - this.player.y) < 90) {
       this.operaWatchedNight = this.nightNumber;
       this.fear = 0;
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + 15);
       for (const t of this.terrain.turrets) if (t.villager) { t.fireRate = 2.4; t.damage = 55; }
       this.sound.playAchievement();
-      this.ui.showEventBanner('🎭 Ngồi coi hát bội đêm rằm: cả làng hết sợ, dân quân đêm nay bắn mạnh hơn (sát thương 55, bắn nhanh hơn).', 5000);
+      this.ui.showEventBanner('🎭 Ngồi coi hát bội đêm rằm: cả làng hết sợ, dân quân đêm nay bắn mạnh hơn (sát thương 55, bắn nhanh hơn), bạn cũng khỏe người (+15 máu).', 5000);
       return true;
     }
     const fm = this.fisherman;
