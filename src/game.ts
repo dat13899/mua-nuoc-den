@@ -3482,7 +3482,16 @@ export class Game {
       }
       if (this.moonShadow && !this.moonShadow.isDead && !this.moonShadowLured) this.alarmNight = -1;
       if (this.alarmNight === this.nightNumber) {
-        // So cong duc o dinh: xem viec tot da lam trong run, doi 5 cong duc lay 1 bua ho menh
+        // So cong duc o dinh: xem viec tot da lam trong run, doi 5 cong duc lay 1 bua ho menh, 10 cong duc lay bua vang + hoi day mau
+        if (this.meritReady && this.deeds >= 10) {
+          this.deeds -= 10;
+          this.meritReady = false;
+          this.giveCharm('Đổi công đức ở đình');
+          this.player.health = this.player.maxHealth;
+          this.fear = 0;
+          this.particles.spawnFloatingText('Đổi 10 công đức lấy 1 bùa vàng: hồi đầy máu, lòng yên hẳn', dm.x, dm.y - 60, '#ffd27a', 12);
+          return true;
+        }
         if (this.meritReady && this.deeds >= 5) {
           this.deeds -= 5;
           this.meritReady = false;
@@ -3493,7 +3502,7 @@ export class Game {
         const kids = this.diary.runLog.kidsSaved + (this.diary.nightLog.kidSaved ? 1 : 0);
         const alive = this.people.filter((v) => v.state !== 'TAKEN').length;
         this.meritReady = this.deeds >= 5;
-        this.ui.showNoteCard('Sổ công đức', 'Công đức tích được: ' + this.deeds + ' (đủ 5 thì đổi lấy 1 bùa hộ mệnh). Đứa nhỏ dắt về: ' + kids + '. Người trong xóm còn: ' + alive + '. Đêm đã qua: ' + this.nightNumber + '.' + (this.deeds >= 5 ? ' Bấm E lần nữa ở đình để đổi bùa.' : ''), false, this.deeds, 5, 'Công đức');
+        this.ui.showNoteCard('Sổ công đức', 'Công đức tích được: ' + this.deeds + ' (đủ 5 thì đổi lấy 1 bùa hộ mệnh, đủ 10 thì đổi lấy bùa vàng + hồi đầy máu). Đứa nhỏ dắt về: ' + kids + '. Người trong xóm còn: ' + alive + '. Đêm đã qua: ' + this.nightNumber + '.' + (this.deeds >= 10 ? ' Bấm E lần nữa ở đình để đổi bùa vàng.' : this.deeds >= 5 ? ' Bấm E lần nữa ở đình để đổi bùa.' : ''), false, this.deeds, 5, 'Công đức');
         return true;
       }
       this.ringAlarm();
@@ -14205,9 +14214,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
               : this.nightOmens.event === 'TRANG_RAM' && this.fullMoonLanterns < 3
                 ? `ĐỐT ĐÈN TRỜI (${this.fullMoonLanterns}/3, 1 dầu 1 tre)`
                 : this.alarmNight === this.nightNumber
-                  ? this.meritReady && this.deeds >= 5
-                    ? 'ĐỔI 5 CÔNG ĐỨC LẤY BÙA'
-                    : 'XEM SỔ CÔNG ĐỨC'
+                  ? this.meritReady && this.deeds >= 10
+                    ? 'ĐỔI 10 CÔNG ĐỨC LẤY BÙA VÀNG'
+                    : this.meritReady && this.deeds >= 5
+                      ? 'ĐỔI 5 CÔNG ĐỨC LẤY BÙA'
+                      : 'XEM SỔ CÔNG ĐỨC'
                   : 'GÕ MÕ BÁO ĐỘNG',
           x: s.x,
           y: s.y,
