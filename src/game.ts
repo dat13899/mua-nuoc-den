@@ -682,6 +682,8 @@ export class Game {
   private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
   /** Rau muống patches in the shallows: pick a bunch once a day each */
   private rauMuong: { x: number; y: number; day: number }[] = [];
+  /** Vong 15 — be rau muong noi tren song: be tre troi gan lang, hai rau moi sang; ca tu duoi be nen cau gan be de dinh hon */
+  private raft: { x: number; y: number; day: number } | null = null;
   /** Chim báo bão: storks hurrying home across the sky before a storm */
   private storks: { x: number; y: number; s: number }[] = [];
   private stormWarned = false;
@@ -2077,6 +2079,18 @@ export class Game {
         this.player.cash += 6;
         this.sound.playPickup();
         this.particles.spawnFloatingText('Hái rổ bông điên điển vàng: nấu canh chua một nửa, bán một nửa (+12 bụng, +$6)', dd.x, dd.y - 50, '#ffe040', 11);
+      }
+      return true;
+    }
+    // Vong 15 — be rau muong noi tren song: hai rau tren be moi sang
+    const rf = this.raft && !this.dayCycle.isNight && Math.hypot(this.raft.x - this.player.x, this.raft.y - this.player.y) < 80 ? this.raft : null;
+    if (rf) {
+      if (rf.day === this.nightNumber) this.particles.spawnFloatingText('Bè rau muống hái rồi, mai đọt mới lên', rf.x, rf.y - 40, '#c8b890', 11);
+      else {
+        rf.day = this.nightNumber;
+        this.pantry.RAU += 2;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Ngắt hai bó rau muống trên bè đem về bếp — cá lượn dưới bè, câu gần đây dễ dính', rf.x, rf.y - 40, '#9ae07a', 11);
       }
       return true;
     }
@@ -3573,6 +3587,7 @@ export class Game {
     this.miniBase = null;
     this.bigMap = false;
     this.frogSpawnT = 0;
+    this.raft = null;
     this.stormDay = -1;
     this.stormSheltered = false;
     this.stormActive = false;
@@ -3959,6 +3974,17 @@ export class Game {
         if (dep < 0.01 || dep > 0.05) continue;
         if (this.rauMuong.some((l) => Math.hypot(l.x - lx, l.y - ly) < 350)) continue;
         this.rauMuong.push({ x: lx, y: ly, day: -1 });
+      }
+      // Vong 15 — be rau muong noi tren song: be tre troi tren me nuoc gan lang
+      for (let k = 0; k < 4000 && !this.raft; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 200 + Math.random() * 400;
+        const rx = delta.village.x + Math.cos(a) * r;
+        const ry = delta.village.y + Math.sin(a) * r * 0.8;
+        const dep = delta.depthAt(rx, ry);
+        if (dep < 0.04 || dep > 0.12) continue;
+        if (delta.inHouse(rx, ry, 100)) continue;
+        this.raft = { x: rx, y: ry, day: -1 };
       }
       for (let k = 0; k < 4000 && this.lotus.length < 4; k++) {
         const a = Math.random() * Math.PI * 2;
@@ -6050,12 +6076,14 @@ ${this.runSummary()}`,
       }
       return;
     }
+    // Vong 15 — ca tu duoi be rau muong nen cau gan be de dinh hon
+    const nearRaft = !!this.raft && Math.hypot(f.x - this.raft.x, f.y - this.raft.y) < 260;
     if (r < 0.05) {
       this.giveCharm('Câu dính một thứ lạ');
-    } else if (r < 0.55) {
+    } else if (r < (nearRaft ? 0.85 : 0.55)) {
       const kind = Math.random() < 0.5 ? 'Cá lóc' : Math.random() < 0.5 ? 'Cá rô' : 'Cá trê';
       this.player.cash += 15;
-      this.particles.spawnFloatingText(`${kind}! Bán được $15`, f.x, f.y - 30, '#9fe8a8', 13);
+      this.particles.spawnFloatingText(`${kind}! Bán được $15` + (nearRaft ? ' (cá tụ dưới bè rau muống)' : ''), f.x, f.y - 30, '#9fe8a8', 13);
     } else if (r < 0.75) {
       this.village.res.SAT++;
       this.particles.spawnFloatingText('Vớt được miếng sắt rỉ', f.x, f.y - 30, '#c8c8d0', 12);
@@ -13828,6 +13856,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && this.nightNumber >= 2 && !this.dayCycle.isNight && this.dienDien.some((q) => q.day !== this.nightNumber && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI BÔNG ĐIÊN ĐIỂN', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.dayCycle.isNight && this.raft && Math.hypot(this.raft.x - this.player.x, this.raft.y - this.player.y) < 80) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: this.raft.day === this.nightNumber ? 'BÈ RAU MUỐNG (hái rồi, mai đọt mới lên — cá tụ dưới bè, câu gần đây dễ dính)' : 'HÁI RAU MUỐNG TRÊN BÈ (cá tụ dưới bè, câu gần đây dễ dính)', x: s.x, y: s.y };
       } else if (!promptPoi && !this.dayCycle.isNight && this.rauMuong.some((q) => q.day !== this.nightNumber && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'HÁI RAU MUỐNG', x: s.x, y: s.y };
@@ -14918,6 +14949,11 @@ ${this.runSummary()}`,
       this.rauMuong.forEach((q, i) => {
         if (this.camera.isVisible(q.x, q.y, 60)) PS.drawRauMuong(ctx, q.x, q.y, i, q.day !== this.nightNumber);
       });
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.raft) {
+      this.camera.applyTransform(ctx);
+      if (this.camera.isVisible(this.raft.x, this.raft.y, 80)) PS.drawRaftRau(ctx, this.raft.x, this.raft.y, this.raft.day !== this.nightNumber);
       this.camera.restoreTransform(ctx);
     }
     if (this.lotus.length) {

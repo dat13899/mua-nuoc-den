@@ -77,6 +77,38 @@ export function drawRauMuong(ctx: Ctx, x: number, y: number, seed: number, fresh
   blit(ctx, b, x, y);
 }
 
+// ------------------------------------------------------------------ bè rau muống
+
+/** A bamboo raft floating on the river with rau muống runners on top */
+export function drawRaftRau(ctx: Ctx, x: number, y: number, fresh: boolean) {
+  const b = bake(`raftrau|${fresh ? 1 : 0}`, 64, 26, 32, 20, (p) => {
+    // six bamboo poles lashed together, a cross pole at each end
+    for (let k = 0; k < 6; k++) {
+      const y0 = 12 + k * 2;
+      p.line(2, y0, 62, y0, k % 2 ? '#a8894a' : '#b89a58', 1);
+      p.px(4 + k * 9, y0, '#8a6a34');
+    }
+    p.line(6, 11, 6, 23, '#7a5c2e', 2);
+    p.line(58, 11, 58, 23, '#7a5c2e', 2);
+    p.px(6, 12, '#d8b878');
+    p.px(58, 12, '#d8b878');
+    // rau muống runners and arrow leaves on top, taller when fresh
+    for (let k = 0; k < 16; k++) {
+      const lx = 8 + Math.round(rnd(k * 7 + 3) * 48);
+      const ly = 6 + Math.round(rnd(k * 3 + 1) * 6);
+      const tall = fresh ? 2 : 0;
+      p.rect(lx, ly - tall, 1, 3 + tall, '#4a7a2e');
+      p.rect(lx - 1, ly - 2 - tall, 3, 2, k % 3 ? '#5aa83e' : '#6ab84a');
+      p.px(lx, ly - 3 - tall, '#7ac85a');
+      if (fresh && k % 5 === 0) {
+        p.px(lx + 1, ly - 4 - tall, '#f0e8f0');
+        p.px(lx + 2, ly - 4 - tall, '#d8b8e0');
+      }
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 // ------------------------------------------------------------------ điên điển
 
 export function drawDienDien(ctx: Ctx, x: number, y: number, seed: number, bloom: boolean, wind: number, time: number) {
