@@ -817,6 +817,35 @@ export function drawGuava(ctx: Ctx, x: number, y: number, growing: boolean, read
   blit(ctx, b, x, y);
 }
 
+export function drawStarGooseberry(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
+  const b = bake('stargoose|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 36, 44, 18, 43, (p) => {
+    if (!growing) {
+      p.dither(13, 40, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // cây chùm ruột: thân nhỏ, tán tròn, chùm quả vàng nhạt treo lủng lẳng quanh thân
+    p.line(18, 42, 18, 22, '#6a4a2a', 4);
+    p.line(18, 22, 12, 14, '#6a4a2a', 2);
+    p.line(18, 22, 24, 14, '#6a4a2a', 2);
+    p.ellipse(18, 13, 15, 9, '#2a6a1e');
+    p.ellipse(18, 9, 11, 6, '#4a9a3a');
+    p.dither(4, 6, 28, 8, '#1e4a16', 2);
+    if (ready) {
+      for (let i = 0; i < 3; i++) {
+        const fx = 11 + i * 7;
+        const fy = 28 + (i % 2) * 3;
+        // chùm 4 quả nhỏ vàng nhạt
+        p.ball(fx, fy, 2, 2, '#e8d878');
+        p.ball(fx - 2, fy + 2, 2, 2, '#d8c868');
+        p.ball(fx + 2, fy + 2, 2, 2, '#f0e088');
+        p.ball(fx, fy + 4, 2, 2, '#d8c868');
+        p.px(fx, fy - 2, '#b8a848');
+      }
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawLaLot(ctx: Ctx, x: number, y: number, leaves: number) {
   const b = bake('lalot|' + leaves, 36, 30, 18, 29, (p) => {
     p.dither(8, 24, 20, 4, '#3a5a1e', 2);
