@@ -741,6 +741,8 @@ export class Game {
   /** Vong 21 — tom cang xanh dem: ban dem tom cang len bo song gan lang, E bat — doi thi nuong an +20 bung, khong thi de danh nuong muoi ot */
   private prawns: { x: number; y: number; t: number }[] = [];
   private prawnT = 0;
+  /** Vòng 28 — cải thiện D: đêm Mực sủa báo tôm càng xanh lần đầu lên bờ (1 lần/đêm) */
+  private prawnBarkDay = -1;
   /** Vòng 26 — bắt rắn nước đêm: ban đêm rắn nước bò lên bờ sông gần làng, E bắt bán $12, 20% bị cắn -8 máu */
   private snakes: { x: number; y: number; t: number }[] = [];
   private snakeT = 0;
@@ -5710,6 +5712,7 @@ export class Game {
     this.frogs = [];
     this.prawns = [];
     this.prawnT = 0;
+    this.prawnBarkDay = -1;
     this.snakes = [];
     this.snakeT = 0;
     this.snakeBarkDay = -1;
@@ -13686,6 +13689,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const y = this.player.y + Math.sin(a) * rr * 0.7;
           if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.5) continue;
           this.prawns.push({ x, y, t: 60 });
+          // Vong 28 — cai thien D: Muc sua bao tom cang xanh moi len bo + banner nhac di bat, nhu bao ran nuoc/con cat
+          if (this.prawns.length === 1 && this.prawnBarkDay !== this.nightNumber) {
+            this.prawnBarkDay = this.nightNumber;
+            this.dog.barked = 'Gâu gâu! Tôm càng xanh bò lên bờ sông — ra bắt đi, đói thì nướng ăn, đủ 2 con thì nướng muối ớt!';
+            this.ui.showEventBanner('🦐 Tôm càng xanh bò lên bờ sông! Mực sủa báo — ra bắt, đủ 2 con thì nướng muối ớt ở bếp.', 5000);
+          }
           break;
         }
       }
