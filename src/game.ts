@@ -620,6 +620,8 @@ export class Game {
   private camSanh: { x: number; y: number; plantedDay: number; fruits: number; total: number } | null = null;
   /** Vòng 37 — cải thiện E: Mực sủa báo vải ra quả chín buổi sáng (1 lần/ngày) */
   private lycheeBarkDay = -1;
+  /** Vòng 38 — cải thiện E: Mực sủa báo cam sành ra quả chín buổi sáng (1 lần/ngày) */
+  private camSanhBarkDay = -1;
   private avocadoBarkDay = -1;
   /** Vòng 34 — cải thiện E: Mực sủa báo măng cụt ra quả chín buổi sáng (1 lần/ngày) */
   private mangosteenBarkDay = -1;
@@ -2327,6 +2329,12 @@ export class Game {
       if (this.camSanh && this.camSanh.plantedDay >= 0 && this.camSanh.total < 2 && this.nightNumber > this.camSanh.plantedDay + 1) {
         this.camSanh.fruits++;
         this.camSanh.total++;
+        // Vòng 38 — cải thiện E: Mực sủa báo cam sành ra quả chín buổi sáng + banner nhắc đi hái
+        if (this.camSanh.fruits === 1 && this.camSanhBarkDay !== this.nightNumber) {
+          this.camSanhBarkDay = this.nightNumber;
+          this.dog.barked = 'Gâu gâu! Cây cam sành ra quả rồi — đói thì hái ăn +30 bụng, không thì bán $16!';
+          this.ui.showEventBanner('🍊 Cam sành chín trên cây! Mực sủa báo — hái ăn +30 bụng hoặc bán $16/quả.', 5000);
+        }
       }
       // Vong 28 — cay chom chom: 2 dem sau ra them 1 qua moi sang (toi da 2 qua roi tan)
       if (this.rambutan && this.rambutan.plantedDay >= 0 && this.rambutan.total < 2 && this.nightNumber > this.rambutan.plantedDay + 1) {
@@ -7020,6 +7028,7 @@ export class Game {
     this.avocadoBarkDay = -1;
     this.lychee = null;
     this.lycheeBarkDay = -1;
+    this.camSanhBarkDay = -1;
     this.camSanh = null;
     this.leKiMaBarkDay = -1;
     this.pumpkin = null;
