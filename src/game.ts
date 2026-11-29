@@ -16634,6 +16634,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (this.coconutPalm && this.camera.isVisible(this.coconutPalm.x, this.coconutPalm.y, 120)) sp.castPalm(this.coconutPalm.x, this.coconutPalm.y, 200, 70);
         for (const np of this.nipa) if (this.camera.isVisible(np.x, np.y, 120)) sp.castBlob(np.x, np.y, 14, 40);
         if (this.mulberry && this.camera.isVisible(this.mulberry.x, this.mulberry.y, 120)) sp.castBlob(this.mulberry.x, this.mulberry.y, 10, 30);
+        // Vong 30 — cai thien D: cay trong moi vong 29-30 (buoi, bi do, bui tre, bai coi, me, nghe, rau cang cua) cung do bong theo nang/mat trang
+        if (this.pomelo && this.pomelo.plantedDay >= 0 && this.camera.isVisible(this.pomelo.x, this.pomelo.y, 120)) sp.castBlob(this.pomelo.x, this.pomelo.y, 18, 90);
+        if (this.pumpkin && this.pumpkin.plantedDay >= 0 && this.camera.isVisible(this.pumpkin.x, this.pumpkin.y, 120)) sp.castBlob(this.pumpkin.x, this.pumpkin.y, 12, 40);
+        if (this.bambooGrove && this.camera.isVisible(this.bambooGrove.x, this.bambooGrove.y, 120)) sp.castBlob(this.bambooGrove.x, this.bambooGrove.y, 14, 60);
+        if (this.sedgeBed && this.camera.isVisible(this.sedgeBed.x, this.sedgeBed.y, 120)) sp.castBlob(this.sedgeBed.x, this.sedgeBed.y, 12, 30);
+        if (this.tamarind && this.tamarind.plantedDay >= 0 && this.camera.isVisible(this.tamarind.x, this.tamarind.y, 120)) sp.castBlob(this.tamarind.x, this.tamarind.y, 14, 60);
+        if (this.turmeric && this.turmeric.plantedDay >= 0 && this.camera.isVisible(this.turmeric.x, this.turmeric.y, 120)) sp.castBlob(this.turmeric.x, this.turmeric.y, 10, 30);
+        if (this.crabHerb && this.camera.isVisible(this.crabHerb.x, this.crabHerb.y, 120)) sp.castBlob(this.crabHerb.x, this.crabHerb.y, 10, 25);
       }
       // Đình là nhà cao nhất làng: đổ bóng dài theo nắng xiên (chiều cao giới hạn
       // để bóng không nuốt cả làng lúc mặt trời sát chân trời)
