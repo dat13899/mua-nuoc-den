@@ -1823,3 +1823,30 @@ export function drawCuckooCage(ctx: Ctx, x: number, y: number, time: number) {
   });
   blit(ctx, b, x, y);
 }
+
+export function drawBlindGoat(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 44, 0.26);
+  const wob = Math.round(Math.sin(time * 2.2) * 2);
+  const b = bake('blindgoat|' + wob + '|' + (played ? 1 : 0), 30, 30, 15, 29, (p) => {
+    // bịt mắt bắt dê: trẻ con bịt khăn đỏ, tay dang ra mò, con dê con trắng đứng cạnh
+    p.dither(6, 26, 18, 2, '#a88848', 2);
+    // dê con: thân trắng, sừng nhỏ, râu
+    p.ellipse(24, 24, 4, 3, '#f0ead8');
+    p.ball(24, 19, 2, 2, '#f0ead8');
+    p.line(22, 17, 21, 15, '#8a6a3a', 1);
+    p.line(26, 17, 27, 15, '#8a6a3a', 1);
+    p.px(23, 19, '#141008');
+    // trẻ bịt mắt: đầu tròn, khăn đỏ che mắt, tay dang
+    p.line(8 + wob, 14, 4 + wob, 18, '#e8b890', 2);
+    p.line(8 + wob, 14, 12 + wob, 18, '#e8b890', 2);
+    p.ellipse(8 + wob, 12, 4, 4, '#e8b890');
+    p.line(4 + wob, 11, 12 + wob, 11, '#d83838', 2);
+    p.line(12 + wob, 11, 14 + wob, 14, '#d83838', 1);
+    p.ellipse(8 + wob, 20, 4, 5, '#3a7ad8');
+    p.px(8 + wob, 24, '#2a2a2a');
+    if (played) {
+      p.dither(6, 28, 18, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}
