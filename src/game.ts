@@ -621,6 +621,9 @@ export class Game {
   /** Vong 18 — soi muc dem song sau: soi den 1 lan/dem, 3 con muc tu ve anh sang trong 45 giay, vot ban $15/con */
   private squids: { x: number; y: number; t: number }[] = [];
   private squidLitDay = -1;
+  /** Vong 18 — bat cua dong dem: dem cua bo len bo ruong/bai bun, toi da 4 con, bat ban $5, 20% bi kep cang -3 mau */
+  private crabs: { x: number; y: number; t: number }[] = [];
+  private crabSpawnT = 0;
   /** Vong 15 — soi ech dem mua: dem mua ech ra bo ruong, dem spawn tung con */
   private frogSpawnT = 0;
   private wasRaining = false;
@@ -3097,6 +3100,20 @@ export class Game {
       return true;
     }
     // Vong 15 — soi ech dem mua: dem mua bat ech, doi thi nuong an +15 bung, khong thi ban $6
+    // Vong 18 — bat cua dong dem: cua bo len bo ruong, bat ban $5, 20% bi kep cang -3 mau
+    const cb = this.dayCycle.isNight ? this.crabs.find((c) => Math.hypot(c.x - this.player.x, c.y - this.player.y) < 40) : null;
+    if (cb) {
+      cb.t = 0;
+      this.sound.playPickup();
+      if (Math.random() < 0.2) {
+        this.player.health = Math.max(1, this.player.health - 3);
+        this.particles.spawnFloatingText('Cua kẹp càng một cái đau điếng (-3 máu), tuột mất!', cb.x, cb.y - 30, '#ff9a7a', 11);
+      } else {
+        this.player.cash += 5;
+        this.particles.spawnFloatingText('Bắt được cua đồng, bán $5', cb.x, cb.y - 30, '#e8a040', 11);
+      }
+      return true;
+    }
     // Vong 18 — soi muc dem song sau: soi den du muc tu ve anh sang, vot ban $15/con
     const sq = this.dayCycle.isNight ? this.squids.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40) : null;
     if (sq) {
@@ -4331,6 +4348,8 @@ export class Game {
     this.frogs = [];
     this.squids = [];
     this.squidLitDay = -1;
+    this.crabs = [];
+    this.crabSpawnT = 0;
     this.turtle = null;
     this.turtleDone = false;
     this.lotus = [];
@@ -11703,6 +11722,17 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.frogs = this.frogs.filter((f) => f.t > 0);
     for (const q of this.squids) q.t -= dt;
     this.squids = this.squids.filter((q) => q.t > 0);
+    // Vong 18 — bat cua dong dem: dem cua bo len bo ruong/bai bun, toi da 4 con
+    if (this.dayCycle.isNight && this.paddies.length) {
+      this.crabSpawnT -= dt;
+      if (this.crabSpawnT <= 0 && this.crabs.length < 4) {
+        this.crabSpawnT = 4;
+        const pd = this.paddies[Math.floor(Math.random() * this.paddies.length)];
+        this.crabs.push({ x: pd.x + Math.random() * pd.w, y: pd.y + Math.random() * pd.h, t: 60 });
+      }
+    }
+    for (const c of this.crabs) c.t -= dt;
+    this.crabs = this.crabs.filter((c) => c.t > 0);
     if (this.turtle) {
       const tu = this.turtle;
       tu.t -= dt;
@@ -14285,6 +14315,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (this.dayCycle.isNight && this.squids.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'VỚT MỰC ỐNG (bán $15/con)', x: s.x, y: s.y };
+      } else if (this.dayCycle.isNight && this.crabs.some((c) => Math.hypot(c.x - this.player.x, c.y - this.player.y) < 40)) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'BẮT CUA ĐỒNG (bán $5/con, coi chừng kẹp càng)', x: s.x, y: s.y };
       } else if (this.dayCycle.isNight && this.squidLitDay !== this.nightNumber && this.nearDeepWater(70)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'SOI ĐÈN DỤ MỰC (sông sâu, 1 lần/đêm)', x: s.x, y: s.y };
@@ -15692,6 +15725,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       for (const q of this.squids) {
         if (this.camera.isVisible(q.x, q.y, 20)) CS.drawSquid(ctx, q.x, q.y, this.runClock + q.x);
+      }
+      for (const c of this.crabs) {
+        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawCrab(ctx, c.x, c.y, this.runClock + c.x);
       }
       if (this.turtle && this.camera.isVisible(this.turtle.x, this.turtle.y, 80)) {
         const X = Math.round(this.turtle.x / 2) * 2;
