@@ -963,6 +963,11 @@ export class Game {
 
     if (crossed(0.52)) {
       this.nightNumber++;
+      // Vong 7 — cai thien D: tuan nao da hoc moi cau, chieu toi nao lao ngu phu cung bieu lang 1 con ca cau duoc
+      if (this.baitUntil > this.nightNumber) {
+        this.pantry.CA += 1;
+        this.particles.spawnFloatingText('Lão ngư phủ biếu con cá câu được chiều nay: +1 cá vô bếp', this.player.x, this.player.y - 70, '#a8d8f0', 11);
+      }
       // mùa nước nổi: every night the flood season brings the river higher
       delta.floodBoost = Math.max(0, Math.min(this.endless ? 0.2 : 9, (this.nightNumber - 1) * 0.06) - (this.dikeNight === this.nightNumber ? 0.05 : 0));
       this.spawner.nightBossPending = this.endless ? this.nightNumber % 3 === 0 : this.nightNumber >= 2;
