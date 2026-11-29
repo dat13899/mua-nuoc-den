@@ -1300,7 +1300,9 @@ export class Game {
       this.spawner.startNextWave();
       this.ui.showChapterCard('MÙA NƯỚC ĐEN', 'ĐÊM ' + this.nightNumber, this.nightOmens.duskCardLine());
       // Vong 9 — bep lua dem quay quan: dem xuong, ba con quay quan ben bep lua, ghe ngoi cho am long
-      if (this.people.some((v) => v.state !== 'TAKEN')) this.ui.showEventBanner('🔥 Đêm xuống, bà con quây quần bên bếp lửa kể chuyện ma. Ghé ngồi một lúc cho ấm lòng, nghe đâu biết điềm đêm mai.', 6000);
+      // Vong 20 — cai thien B: chap toi bao con may dan ngoai dong chua ve
+      const outNow = this.people.filter((v) => v.state === 'OUT').length;
+      if (this.people.some((v) => v.state !== 'TAKEN')) this.ui.showEventBanner(outNow > 0 ? '🌆 Chập tối rồi, còn ' + outNow + ' dân ngoài đồng chưa về nhà — coi chừng đêm nay! Bà con quây quần bên bếp lửa, ghé ngồi một lúc cho ấm lòng.' : '🔥 Đêm xuống, bà con quây quần bên bếp lửa kể chuyện ma. Ghé ngồi một lúc cho ấm lòng, nghe đâu biết điềm đêm mai.', 6000);
       // Vong 12 — ong do viet so cau an dem Tet: dan so truoc cua dinh thi dem do Nguoi Chim keo len it hon 20%
       if (this.prayerNight === this.nightNumber) {
         const cut = Math.round(this.spawner.zombiesRemainingToSpawn * 0.2);
