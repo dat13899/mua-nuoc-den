@@ -13492,7 +13492,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       rctx.globalAlpha = 1;
     }
     if (this.chemistry.beginWaterReflectionClip(ctx, vLeft, vTop, vW, vH)) {
-      this.waterRenderer.compositeRippledScanlines(ctx, 0, virtH, this.runClock);
+      const reflGates = qualityGates(this.graphicsQuality);
+      this.waterRenderer.compositeRippledScanlines(ctx, 0, virtH, this.runClock, reflGates.softReflections, !reflGates.softReflections);
       this.chemistry.endWaterReflectionClip(ctx, vLeft, vTop, vW, vH, this.runClock);
     }
 

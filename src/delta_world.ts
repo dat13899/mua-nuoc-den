@@ -1020,8 +1020,11 @@ export class DeltaWorld {
     }
 
     // Bọt sóng vỗ bờ: chấm bọt trắng nhấp nháy dọc mép nước nông, chạy theo triều;
-    // chỉ xét ô đã qua cửa hash rồi mới hỏi depthAt, để khỏi tốn kém như vòng shimmer
-    ctx.globalAlpha = 0.55;
+    // chỉ xét ô đã qua cửa hash rồi mới hỏi depthAt, để khỏi tốn kém như vòng shimmer.
+    // Triều lên thì dải bọt rộng và đậm hơn (nước vỗ mạnh vào bờ).
+    const tide01 = Math.max(0, Math.min(1.3, (this.waterLine - LOW_WATER) / 0.31));
+    const foamEdge = 0.02 + 0.012 * tide01;
+    ctx.globalAlpha = 0.4 + 0.3 * tide01;
     ctx.fillStyle = black ? '#c8b8d8' : '#eef4e4';
     const fx0 = Math.floor(vLeft / 48) * 48;
     const fy0 = Math.floor(vTop / 16) * 16;
@@ -1030,10 +1033,21 @@ export class DeltaWorld {
         const hx = hash2(x, y);
         if (hx < 0.6) continue;
         const depth = this.depthAt(x, y);
-        if (depth <= 0 || depth >= 0.02) continue;
+        if (depth <= 0 || depth >= foamEdge) continue;
         if ((tick + Math.floor(hx * 11)) % 10 > 5) continue;
         ctx.fillRect(Math.round(x * 0.5) * 2, y, hx > 0.85 ? 6 : 4, 2);
       }
+    }
+    ctx.globalAlpha = 1;
+
+    // Sóng lăn tăn: vệt sáng dài trôi xuôi dòng trên mặt nước, nhanh hơn lúc triều lên
+    ctx.globalAlpha = 0.1 + 0.05 * tide01;
+    ctx.fillStyle = black ? '#8a7ab0' : '#d4ecd8';
+    for (let i = 0; i < 10; i++) {
+      const wy = vTop + ((i * 173 + time * (10 + tide01 * 10)) % Math.max(1, vH));
+      const wx = vLeft + (hash2(i, 7) * Math.max(1, vW - 60));
+      if (this.depthAt(wx, wy) < 0.05) continue;
+      ctx.fillRect(Math.round(wx * 0.5) * 2, Math.round(wy * 0.5) * 2, 24 + (i % 3) * 12, 2);
     }
     ctx.globalAlpha = 1;
 

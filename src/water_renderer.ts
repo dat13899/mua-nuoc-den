@@ -39,12 +39,16 @@ export class WaterReflectionRenderer {
   /**
    * Restores reflection buffer transform and blits 1px horizontal sine-wave scanlines
    * onto the main pixel scene inside the currently clipped water region.
+   * soft (Vua/Cao): them luot mo lech song gap doi, bong rung nhe theo song thay vi
+   * dung yen; coarse (Thap): gop 2 hang/goi de nhe may yeu.
    */
   compositeRippledScanlines(
     targetCtx: CanvasRenderingContext2D,
     minScreenY: number,
     maxScreenY: number,
-    time: number
+    time: number,
+    soft: boolean = false,
+    coarse: boolean = false
   ) {
     this.bctx.restore();
     const w = this.buffer.width;
@@ -56,11 +60,19 @@ export class WaterReflectionRenderer {
     targetCtx.setTransform(1, 0, 0, 1, 0, 0);
     targetCtx.globalAlpha = 0.52;
     // Zoom xa: gop 2 hang scanline vao 1 drawImage (405 hang -> 203 goi);
-    // muc 270/324 giu nguyen 1 hang/goi nhu cu.
-    const step = this.buffer.height > 324 ? 2 : 1;
+    // muc 270/324 giu nguyen 1 hang/goi nhu cu; muc Thap luon gop 2 hang.
+    const step = coarse || this.buffer.height > 324 ? 2 : 1;
     for (let sy = yStart; sy < yEnd; sy += step) {
       const wave = Math.round(Math.sin(sy * 0.48 + time * 4.8) * 1.6);
       targetCtx.drawImage(this.buffer, 0, sy, w, step, wave, sy, w, step);
+    }
+    if (soft) {
+      // Luot mo: cung anh phan chieu, lech song gap doi + mo hon, alpha thap
+      targetCtx.globalAlpha = 0.16;
+      for (let sy = yStart; sy < yEnd; sy += step * 2) {
+        const wave = Math.round(Math.sin(sy * 0.48 + time * 4.8 + 1.3) * 3.2);
+        targetCtx.drawImage(this.buffer, 0, sy, w, step * 2, wave, sy, w, step * 2);
+      }
     }
     targetCtx.restore();
   }
