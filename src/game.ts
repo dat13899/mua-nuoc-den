@@ -10015,10 +10015,10 @@ ${this.runSummary()}`,
         this.particles.spawnFloatingText('Cá nược trồi lên thở! Ông bà nói thấy cá nược là hên cả ngày', this.player.x, this.player.y - 70, '#c8e0f0', 12);
       }
     }
-    if (this.rainJar) this.rainJar.fill = Math.min(1, this.rainJar.fill + dt * this.weather.intensity / 40);
+    if (this.rainJar) this.rainJar.fill = Math.min(1, this.rainJar.fill + dt * this.weather.intensity / 20);
     if (this.well && this.well.level < 1) {
       const wasDry = this.well.level <= 0;
-      this.well.level = Math.min(1, this.well.level + dt * this.weather.intensity / 40);
+      this.well.level = Math.min(1, this.well.level + dt * this.weather.intensity / 20);
       if (wasDry && this.well.level > 0) this.particles.spawnFloatingText('Trời mưa, giếng làng đầy nước lại rồi', this.well.x, this.well.y - 50, '#a8d8f0', 12);
     }
     if (this.snakeCd <= 0 && this.player.wadeDepth > 0 && !this.player.isDead && hy.length && this.wildlife.tangled(this.player.x, this.player.y)) {
