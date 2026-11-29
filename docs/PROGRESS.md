@@ -2,6 +2,21 @@
 
 Cập nhật: 29/11/2026. File này ghi game đang làm tới đâu và việc gì còn dở, để lúc nào cũng làm tiếp được. Quy tắc kỹ thuật và cấu trúc code nằm ở [CLAUDE.md](../CLAUDE.md).
 
+## Pass loading + menu khởi đầu + menu chế tạo — đã xong ngày 29/11/2026
+
+Làm lại hết màn loading, menu khởi đầu và menu chế tạo (phím C), không chỉ sửa lặt vặt. Mỗi bước một commit + push riêng, build + check pass. Xuất phát từ HEAD `cfd7cff`, 6 bước code kết thúc ở HEAD `e302220`.
+
+1. `153e62c` — Loading mở game hiện tiến trình thật (`index.html` + `src/main.ts`): thanh boot thành thanh xác định có % và nhãn giai đoạn thật theo mốc (nạp module 25%, dựng xong game 52%, nạp xong chữ 78%, vẽ xong khung đầu 100%), thay thanh chạy giả vô định. Mẹo xoay vẫn chạy cho tới khi mốc thật đầu tiên báo về.
+2. `8ccf977` — Màn loading khi xuống ghe / chơi lại (`index.html` + `src/style.css` + `src/ui.ts`): overlay `#runLoading` khung gỗ + đèn lồng, hiện trước khi sinh map đồng bộ (đợi 2 khung hình để vẽ lên), ẩn sau khung hình đầu tiên của trận mới. Nút XUỐNG GHE và ĐI LẠI TỪ ĐẦU đều đi qua đó.
+3. `c94fece` — Menu khởi đầu thêm dải tiến trình đã chơi (`index.html` + `src/style.css` + `src/ui.ts`): điểm cao nhất, đêm vô tận cao nhất, khúc sông đã mở / đã phá đảo, tổng Người Chìm đã hạ — đọc từ `meta` sẵn có.
+4. `b2f1595` — Menu khởi đầu thêm nút HƯỚNG DẪN (`index.html` + `src/style.css` + `src/ui.ts`): hộp `howtoDialog` nói mục tiêu ngày/đêm, phím chính, mẹo (đèn, mõ đình, Mực); bố cục màn hẹp ≤560px: tiêu đề nhỏ lại, nút xếp lưới 2 cột, nút XUỐNG GHE full rộng.
+5. `3d260b3` — Menu chế tạo, thanh chọn mới (`src/game.ts`): 28 bản vẽ cũ xếp một hàng tràn cả hai bên màn hình, giờ thành cửa sổ trượt vừa màn hình (4–10 ô theo độ rộng), mũi tên hai đầu, mỗi ô có hình mini + giá từng món (đủ xanh, thiếu đỏ), bấm chuột vào ô là chọn, hiện vị trí món đang chọn (n/28). Phím 1–8 vẫn chọn nhanh 8 món đầu, lăn chuột duyệt hết.
+6. `e302220` — Menu chế tạo, báo lỗi đặt ngay tại chỗ (`src/game.ts`): dòng chi tiết tách thành tên + giá, dòng giữa báo đỏ ngay khi chưa đủ đồ hoặc chỗ đặt không được (ngập nước, xa quá, vướng nhà/rào, sát công trình khác) thay vì chỉ báo khi bấm đặt; thoại Bà Ngoại lên cao hơn khi đang chế tạo, khỏi đè lên dòng chi tiết.
+
+Lưu ý: lúc push bước 5, `/root/.ssh/config` lại bị mất khi VM thay mới (bệnh cũ) — đã copy lại từ `/home/hatch/.ssh/config` + `ssh-keyscan` github.com rồi push lại được.
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem thanh boot có chạy % thật không, overlay loading có hiện khi bấm XUỐNG GHE không, dải tiến trình có đúng số đã chơi không, hộp hướng dẫn có mở được không, thanh chế tạo trên màn 390px có vừa không, bấm chuột vào ô chế tạo có chọn đúng món không, dòng báo lỗi có đổi theo chỗ đặt không.
+
 ## Đã có
 
 - **Lối chơi chính:** ba chương sông (Bến Đầu Nguồn → Rừng Đước → Đầu Nguồn), có vòng ngày–đêm–thủy triều. Ban ngày đi khám phá lúc nước ròng, ban đêm giữ làng.
