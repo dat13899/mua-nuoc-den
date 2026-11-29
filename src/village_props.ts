@@ -1796,3 +1796,30 @@ export function drawChuyen(ctx: Ctx, x: number, y: number, time: number, played:
   });
   blit(ctx, b, x, y);
 }
+
+export function drawCuckooCage(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 44, 0.26);
+  const bob = Math.round(Math.sin(time * 2) * 1);
+  const b = bake('cuckoocage|' + bob, 30, 40, 15, 39, (p) => {
+    // lồng chim cu gáy: lồng tre mái vòm, chim cu xám nâu đậu trên cành trong lồng
+    p.line(15, 2, 15, 0, '#6a4a2a', 1);
+    p.ellipse(15, 6, 11, 4, '#8a6a3a');
+    p.line(4, 8, 4, 34, '#a88848', 1);
+    p.line(26, 8, 26, 34, '#a88848', 1);
+    for (let i = 0; i < 5; i++) {
+      p.line(7 + i * 4, 8, 7 + i * 4, 34, '#c8a860', 1);
+    }
+    p.line(4, 34, 26, 34, '#8a6a3a', 2);
+    p.line(9, 26, 21, 26, '#6a4a2a', 2);
+    // chim cu: thân xám nâu, đầu tròn, mỏ vàng, vệt trắng cổ
+    p.ellipse(15, 20 + bob, 5, 6, '#8a7a6a');
+    p.ball(15, 13 + bob, 3, 3, '#9a8a7a');
+    p.px(17, 13 + bob, '#e8a83a');
+    p.fx(16, 12 + bob, 1, 1, '#141008');
+    p.px(13, 17 + bob, '#e8e0d0');
+    p.px(17, 17 + bob, '#e8e0d0');
+    p.ellipse(12, 22 + bob, 3, 2, '#6a5a4a');
+    p.ellipse(18, 22 + bob, 3, 2, '#6a5a4a');
+  });
+  blit(ctx, b, x, y);
+}

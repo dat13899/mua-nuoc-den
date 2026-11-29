@@ -652,6 +652,8 @@ export class Game {
   private granary: { x: number; y: number; rice: number } | null = null;
   /** Vòng 29 — mèo Mun canh kho lúa: mèo tam thể ngồi cạnh kho lúa, cho ăn 1 cá/ngày thì đêm nó canh kho, chuột không ăn được gạo; vuốt mèo bớt 5 sợ */
   private catMun: { x: number; y: number } | null = null;
+  /** Vòng 36 — nuôi chim cu gáy trong lồng: cho ăn 1 gạo/ngày thì bớt 10 sợ, sáng hôm sau chim hót chào bình minh bớt thêm 5 sợ */
+  private cuGay: { x: number; y: number; fedDay: number } | null = null;
   private catFedDay: number = -1;
   private catPetDay: number = -1;
   /** Vong 14 — trong dua nuoc lay la lop nha: trong ven rach ton 1 dua lam giong, qua 3 dem hai 2 tau la — lop mai dot khong ton tre, nha lop la dua khong dot mua mua sau do */
@@ -2490,6 +2492,11 @@ export class Game {
           this.henCoop.eggs = 1 + (Math.random() < 0.5 ? 1 : 0);
           this.particles.spawnFloatingText(`Gà trong chuồng đẻ ${this.henCoop.eggs} trứng — ra chuồng thu về bếp`, this.player.x, this.player.y - 110, '#f0ead8', 11);
         }
+        // Vòng 36 — chim cu gáy trong lồng: hôm qua cho ăn thì sáng nay chim hót chào bình minh, bớt 5 sợ
+        if (this.cuGay && this.cuGay.fedDay === this.nightNumber - 1) {
+          this.fear = Math.max(0, this.fear - 5);
+          this.particles.spawnFloatingText('Sáng ra chim cu gáy hót cúc cu cu chào bình minh — bớt 5 sợ', this.player.x, this.player.y - 110, '#b8d0e8', 11);
+        }
         // Vong 17 — chuong bo cau dua thu: sang sau bo cau ve mang qua tu xom ben
         if (this.pigeonCoop && this.pigeonCoop.sentDay === this.nightNumber - 1) {
           const pr = Math.random();
@@ -3896,6 +3903,20 @@ export class Game {
         this.particles.spawnFloatingText('Vuốt mèo Mun, nó kêu meo meo, lim dim mắt — bớt 5 sợ', cm.x, cm.y - 50, '#f0c060', 11);
       } else {
         this.particles.spawnFloatingText('Mèo Mun đang lim dim ngủ cạnh kho lúa', cm.x, cm.y - 50, '#c8b890', 11);
+      }
+      return true;
+    }
+    // Vòng 36 — nuôi chim cu gáy trong lồng: cho ăn 1 gạo/ngày thì bớt 10 sợ, sáng hôm sau chim hót chào bình minh bớt thêm 5 sợ
+    const cug = this.cuGay;
+    if (cug && !this.dayCycle.isNight && Math.hypot(cug.x - this.player.x, cug.y - this.player.y) < 60) {
+      if (cug.fedDay === this.nightNumber) this.particles.spawnFloatingText('Hôm nay cho ăn rồi, mai chim hót chào bình minh', cug.x, cug.y - 50, '#c8b890', 11);
+      else if (this.pantry.GAO < 1) this.particles.spawnFloatingText('Cho chim cu gáy ăn cần 1 gạo', cug.x, cug.y - 50, '#f87171', 11);
+      else {
+        this.pantry.GAO--;
+        cug.fedDay = this.nightNumber;
+        this.fear = Math.max(0, this.fear - 10);
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Cho chim cu gáy ăn 1 vốc gạo, nó gáy cúc cu cu vui tai — bớt 10 sợ', cug.x, cug.y - 50, '#b8d0e8', 11);
       }
       return true;
     }
@@ -6753,6 +6774,7 @@ export class Game {
     this.longan = null;
     this.granary = null;
     this.catMun = null;
+    this.cuGay = null;
     this.catFedDay = -1;
     this.catPetDay = -1;
     this.herbs = 0;
@@ -8081,6 +8103,17 @@ export class Game {
       }
       if (!this.catMun && this.granary) this.catMun = { x: this.granary.x + 50, y: this.granary.y + 30 };
       taken.push(this.catMun);
+      for (let k = 0; k < 200 && !this.cuGay; k++) {
+        const a = k * 2.4 + 3.7;
+        const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
+        const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
+        this.cuGay = { x: gx, y: gy, fedDay: -1 };
+      }
+      if (!this.cuGay) this.cuGay = { x: delta.village.x + 90, y: delta.village.y - 60, fedDay: -1 };
+      taken.push(this.cuGay);
       for (let k = 0; k < 300 && !this.riceCart; k++) {
         const a = k * 2.1 + 1.7;
         const cx = delta.village.x + Math.cos(a) * (180 + k * 2.5);
@@ -18133,6 +18166,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.keoVendor && this.camera.isVisible(this.keoVendor.x, this.keoVendor.y, 80)) this.depthQueue.push(this.keoVendor.y, 53, this.keoVendor);
       if (this.granny && this.camera.isVisible(this.granny.x, this.granny.y, 80)) this.depthQueue.push(this.granny.y, 54, this.granny);
       if (this.catMun && this.camera.isVisible(this.catMun.x, this.catMun.y, 80)) this.depthQueue.push(this.catMun.y, 60, this.catMun);
+      if (this.cuGay && this.camera.isVisible(this.cuGay.x, this.cuGay.y, 80)) this.depthQueue.push(this.cuGay.y, 61, this.cuGay);
       if (this.scholar && this.camera.isVisible(this.scholar.x, this.scholar.y, 80)) this.depthQueue.push(this.scholar.y, 54, this.scholar);
       if (this.starPriestess && this.camera.isVisible(this.starPriestess.x, this.starPriestess.y, 80)) this.depthQueue.push(this.starPriestess.y, 55, this.starPriestess);
       for (const b of this.boats) if (this.camera.isVisible(b.x, b.y, 80)) this.depthQueue.push(b.y, 24, b);
@@ -18590,6 +18624,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.papaya && !this.dayCycle.isNight && Math.hypot(this.papaya.x - this.player.x, this.papaya.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.papaya.x, this.papaya.y - 70);
         this.promptScreen = { label: this.papaya.fruits > 0 ? `HÁI ĐU ĐỦ CHÍN (còn ${this.papaya.fruits} quả — ăn +20 bụng, no thì bán $8)` : this.papaya.plantedDay < 0 ? 'TRỒNG ĐU ĐỦ (1 rau làm giống)' : 'ĐU ĐỦ ĐANG MỌC (còn ' + (this.papaya.plantedDay + 1 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.cuGay && !this.dayCycle.isNight && Math.hypot(this.cuGay.x - this.player.x, this.cuGay.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.cuGay.x, this.cuGay.y - 70);
+        this.promptScreen = { label: this.cuGay.fedDay === this.nightNumber ? 'CHIM CU GÁY (hôm nay cho ăn rồi — mai chim hót)' : 'CHO CHIM CU GÁY ĂN (1 gạo — bớt 10 sợ, mai chim hót chào bình minh)', x: s.x, y: s.y };
       } else if (!promptPoi && this.catMun && !this.dayCycle.isNight && Math.hypot(this.catMun.x - this.player.x, this.catMun.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.catMun.x, this.catMun.y - 70);
         this.promptScreen = { label: this.catFedDay === this.nightNumber ? 'MÈO MUN (đêm nay canh kho lúa)' : this.pantry.CA >= 1 ? 'CHO MÈO MUN ĂN CÁ (1 cá — đêm nay canh kho lúa)' : this.catPetDay === this.nightNumber ? 'MÈO MUN (đang lim dim ngủ)' : 'VUỐT MÈO MUN (bớt 5 sợ)', x: s.x, y: s.y };
@@ -19017,6 +19054,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         case 60: {
           const ct = item.ref as { x: number; y: number };
           CS.drawCat(ctx, ct.x, ct.y, 1, false, Math.floor(this.runClock * 2) % 2, Math.round(Math.sin(this.runClock * 2)));
+          break;
+        }
+        case 61: {
+          const ct = item.ref as { x: number; y: number };
+          VP.drawCuckooCage(ctx, ct.x, ct.y, this.runClock);
           break;
         }
         case 41:
