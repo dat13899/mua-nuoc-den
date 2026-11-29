@@ -65,6 +65,23 @@ Mục tiêu là mọi thứ vẽ bằng code đều có khối, ba tông sáng t
 
 Còn lại: kiểm tra bằng mắt đợt 6, 7 và đợt 8–17 trong game đang chạy.
 
+## Sửa size asset đợt 8–17 (29/11/2026)
+
+Người chơi báo các asset mới vẽ bị to quá so với cái cũ. Audit theo kích thước màn hình thực (bounding box đã vẽ, không phải kích thước bake): sprite world dùng `blit` vẽ gấp đôi Pix, nên size đúng là Pix × 2; riêng cò bay vẽ ở màn hình (không qua camera) nên `blit` làm to gấp đôi cả vị trí lẫn kích thước.
+
+- Đợt 8 (`1fe0476`): thu nhỏ cò bay (32×18 → ~11×10 virtual, vẽ trực tiếp không qua `blit`), chim sẻ (14×12 → 6×4 world), đèn trời bay (32×40 → 12×14 world), hoa đăng (36 → 24 world rộng); thùng trôi/thùng dầu giữ nguyên (đã đúng).
+- Đợt 9 (`1b90d68`): thu nhỏ nghêu (12×12 → 8×10 world), chai thư (20×12 → 14×6 world); rùa vàng, bom cũ, xác ghe giữ nguyên (đã đúng).
+- Đợt 10 (`5b563ea`): thu nhỏ ma trơi (12×14 → 8×10 world), mắt Người Chìm rình (24×6 → 12×2 world), ma ảo giác (30×50 → 22×42 world); đèn khách lạ giữ nguyên (đã đúng).
+- Đợt 11: đã kiểm tra — trẻ con, dân quân, bàn thợ, cột đo nước, bè chuối đều khớp size cũ trong ±20%, không sửa.
+- Đợt 12: đã kiểm tra — cá sấu (các tư thế) và ma lai đều khớp size cũ, không sửa.
+- Đợt 13: đã kiểm tra — ghe ma, ghe chợ, xuồng, ghe chợ đen đều khớp size cũ, không sửa.
+- Đợt 14: đã kiểm tra — cống, ổ Người Chìm (người nằm + hòm), chuồng vịt đều khớp size cũ, không sửa.
+- Đợt 15: đã kiểm tra — đình và sân khấu đều khớp size cũ, không sửa.
+- Đợt 16: đã kiểm tra — các bẫy (lưới, dây lon, chuông gió, lưới sông, muối, súng bẫy, hố, chòi canh, tổ ong, dây chuông, nơm, cầu khỉ, ao cá, diều, cột sét, đèn cột) đều khớp size cũ, không sửa.
+- Đợt 17 (`24a011f`): thu nhỏ chó Mực — bake cũ dùng tọa độ world làm Pix nên to gấp đôi (nằm 76 → 38 world, ngồi 48×40 → 24×20 world, đứng 60×44 → 24×22 world); trâu và đầu Thuồng Luồng giữ nguyên (đã đúng).
+
+Mỗi commit sửa size đều build + check pass rồi mới push lên `master`. Sau đợt sửa này vẫn cần kiểm tra bằng mắt trong game đang chạy để xác nhận tỉ lệ cuối cùng.
+
 Danh sách đầy đủ kèm vị trí code có thể lập lại bằng cách tìm các khối vẽ dùng `ctx.fillRect` hoặc hàm `r(...)` trực tiếp. Xem mục "Vẽ asset" trong CLAUDE.md.
 
 ## Cách làm tiếp
