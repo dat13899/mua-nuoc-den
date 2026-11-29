@@ -450,6 +450,8 @@ export class Game {
   private tellerDay = -1;
   private foreEvent: NightEvent | null = null;
   private foreFolk: FolkId | null = null;
+  /** Dân kể chuyện bên bếp lửa: ngày (nightNumber) đã nghe kể chưa, nghe rồi thì biết trước điềm đêm */
+  private storyDay = -1;
   /** Tổ ong vò vẽ: nests in the trees and the swarms let loose from them */
   private hornetNests: WaspNest[] = [];
   private swarms: Swarm[] = [];
@@ -1015,6 +1017,10 @@ export class Game {
       }
       this.particles.spawnFloatingText('Quạ kéo về đậu kín mái nhà, kêu inh ỏi... đêm nay có điềm', this.player.x, this.player.y - 90, '#c8c0d8', 12);
       this.sound.playCaw();
+    }
+    // Dân kể chuyện bên bếp lửa: chiều xuống, dân tụ quanh bếp lửa, ghé ngồi nghe thì biết trước điềm đêm
+    if (crossed(0.45) && this.storyDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
+      this.ui.showEventBanner('🔥 Chiều xuống, dân làng tụ quanh bếp lửa kể chuyện xưa. Ghé ngồi nghe một lúc, biết đâu nghe được điềm đêm nay.', 5000);
     }
     if (crossed(0.55)) this.crows = [];
     // the golden turtle: once a run, maybe, around mid-morning
@@ -2248,6 +2254,7 @@ export class Game {
     this.tellerDay = -1;
     this.foreEvent = null;
     this.foreFolk = null;
+    this.storyDay = -1;
     this.buffalo.riding = false;
     this.hornetNests = [];
     this.swarms = [];
@@ -4499,6 +4506,17 @@ ${this.runSummary()}`,
     const wreck = this.nearWreck();
     if (wreck) {
       this.lootWreck(wreck);
+      return true;
+    }
+    // Dân kể chuyện bên bếp lửa: chiều tối (0.45–0.52) ngồi nghe một lúc thì bớt sợ và biết trước điềm đêm
+    if (this.atHearth() && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.45 && this.dayCycle.time01 < 0.52 && this.storyDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
+      this.storyDay = this.nightNumber;
+      this.fear = Math.max(0, this.fear - 25);
+      const omenLabel: Record<string, string> = { NONE: 'trời yên, sông lặng', SUONG: 'SƯƠNG MÙ — sương trắng xóa bờ sông', TRANG_MAU: 'TRĂNG MÁU — chúng kéo lên đông gấp bội', TRIEU_CUONG: 'TRIỀU CƯỜNG — nước tràn vô tới sân', GIONG: 'GIÔNG SÉT — sấm sét đầy trời', KHONG_TRANG: 'KHÔNG TRĂNG — tối đen như mực', TRANG_RAM: 'TRĂNG RẰM — sáng vằng vặc, núp bụi cũng không qua mắt tụi nó' };
+      const story = ['Ngày xưa, bà ngoại tui kể: nước đen lên là ma trơi bay thành hàng, ai đi theo mà không cầm đèn thì về không được.', 'Ông Sáu kể hồi trẻ đi ghe đêm, nghe tiếng ai gọi tên mình dưới sông — không trả lời thì sống, trả lời thì chìm.', 'Bà Tư kể đêm trăng máu, cả làng phải đốt đuốc quanh sân, không thì Người Chìm bò vô tới cửa.'][Math.floor(Math.random() * 3)];
+      const folkLine = this.foreFolk ? `\n\nCòn có thứ trong truyện sắp trồi lên đêm nay, ráng nhớ lời ông thầy bói dặn.` : '';
+      this.ui.showNoteCard('Chuyện bên bếp lửa', `${story}\n\nĐêm nay: ${omenLabel[this.foreEvent ?? 'NONE'] ?? 'trời yên, sông lặng'}.${folkLine}`, true, 1, 1, 'Nghe kể');
+      this.particles.spawnFloatingText('Ngồi nghe chuyện bên bếp lửa: bớt sợ, biết trước điềm đêm nay', p.x, p.y - 60, '#ffd27a', 12);
       return true;
     }
     if (this.atHearth() && (this.bestDish() || this.hunger < 60)) return this.cook();
@@ -11436,6 +11454,9 @@ ${this.runSummary()}`,
         const w = this.nearWreck()!;
         const sc = this.camera.worldToScreen(w.x, w.y - 50);
         this.promptScreen = { label: 'LỤC XÁC GHE', x: sc.x, y: sc.y };
+      } else if (this.atHearth() && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.45 && this.dayCycle.time01 < 0.52 && this.storyDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
+        const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'NGHE KỂ CHUYỆN BÊN BẾP LỬA', x: sc.x, y: sc.y };
       } else if (this.atHearth() && (this.bestDish() || this.hunger < 60)) {
         const dish = this.bestDish();
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
