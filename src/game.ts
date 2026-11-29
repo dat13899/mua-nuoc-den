@@ -42,6 +42,7 @@ import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
 import { nextChapter, RiverMapId, RIVER_MAPS, isRiverMap } from './delta_chapters';
 import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape, drawVillager, renderStiltHouseReflection, houseFacadeH } from './delta_render';
 import { Atmosphere } from './atmosphere';
+import { type GraphicsQuality } from './graphics_quality';
 import { Weather } from './weather';
 import { UltFx } from './ult_fx';
 import { renderRiverBackdrop } from './river_backdrop';
@@ -907,6 +908,8 @@ export class Game {
   private flameSoundTick: number = 0;
   private minigunSoundTick: number = 0;
   private shakeScale: number = 1.0;
+  /** Muc chat luong do hoa hien tai (Thap/Vua/Cao, mac dinh Vua) — cac he do hoa doc qua qualityGates() */
+  graphicsQuality: GraphicsQuality = 'VUA';
 
   private hitStopTimer: number = 0;
   private playerChemTick: number = 0;
@@ -976,6 +979,7 @@ export class Game {
 
   private applySettings(s: GameSettings) {
     this.meta.data.settings = s;
+    this.graphicsQuality = s.graphicsQuality;
     this.lighting.shadowsEnabled = s.shadowsEnabled;
     this.lighting.weatherEnabled = s.weatherEnabled;
     this.glCompositor?.setEnabled(s.glPostFxEnabled);

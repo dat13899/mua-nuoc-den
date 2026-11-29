@@ -45,6 +45,7 @@ export const META_UPGRADE_DEFS: MetaUpgradeDef[] = [
 ];
 
 const DEFAULT_SETTINGS: GameSettings = {
+  graphicsQuality: 'VUA',
   shadowsEnabled: true,
   weatherEnabled: true,
   glPostFxEnabled: true,
@@ -86,6 +87,7 @@ export class MetaManager {
           seenTips: Array.isArray(parsed.seenTips) ? parsed.seenTips : [],
           upgrades: Object.fromEntries(META_UPGRADE_DEFS.map((d) => [d.key, Math.min(d.maxRank, parsed.upgrades?.[d.key] ?? 0)])) as Record<MetaUpgradeKey, number>,
           settings: {
+            graphicsQuality: parsed.settings?.graphicsQuality ?? DEFAULT_SETTINGS.graphicsQuality,
             shadowsEnabled: parsed.settings?.shadowsEnabled ?? DEFAULT_SETTINGS.shadowsEnabled,
             weatherEnabled: parsed.settings?.weatherEnabled ?? DEFAULT_SETTINGS.weatherEnabled,
             glPostFxEnabled: parsed.settings?.glPostFxEnabled ?? DEFAULT_SETTINGS.glPostFxEnabled,

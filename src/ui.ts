@@ -1046,8 +1046,9 @@ export class UIController {
     const mu = this.el('setMute') as HTMLInputElement;
     const sk = this.el('setShake') as HTMLSelectElement;
     const zm = this.el('setZoom') as HTMLSelectElement;
+    const ql = this.el('setQuality') as HTMLSelectElement | null;
 
-    sh.checked = settings.shadowsEnabled;
+    if (ql) ql.value = settings.graphicsQuality;
     we.checked = settings.weatherEnabled;
     bgm.checked = settings.bgmEnabled;
     mu.checked = settings.muted;
@@ -1061,6 +1062,7 @@ export class UIController {
 
     const emit = () => {
       onChange({
+        graphicsQuality: ql ? (ql.value as 'THAP' | 'VUA' | 'CAO') : settings.graphicsQuality,
         shadowsEnabled: sh.checked,
         weatherEnabled: we.checked,
         bgmEnabled: bgm.checked,
@@ -1074,6 +1076,7 @@ export class UIController {
     if (glFx) glFx.onchange = emit;
     if (crt) crt.onchange = emit;
 
+    if (ql) ql.onchange = emit;
     sh.onchange = emit;
     we.onchange = emit;
     bgm.onchange = emit;

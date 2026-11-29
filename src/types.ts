@@ -1,3 +1,5 @@
+import type { GraphicsQuality } from './graphics_quality';
+
 export interface Vec2 {
   x: number;
   y: number;
@@ -456,6 +458,7 @@ export type MetaUpgradeKey =
   | 'foodRank';
 
 export interface GameSettings {
+  graphicsQuality: GraphicsQuality;
   shadowsEnabled: boolean;
   weatherEnabled: boolean;
   glPostFxEnabled: boolean;
