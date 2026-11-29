@@ -1036,6 +1036,7 @@ export class Game {
       // Vong 11 — lop mai nha dot mua mua: nha nao con dot toi dem thi dan trong nha om, sang sau khong gop dan
       if (this.leakyHouses.size) {
         for (const hi of this.leakyHouses) this.sickHouses.add(hi);
+        this.sickDay = this.nightNumber;
         this.particles.spawnFloatingText('🤒 ' + this.leakyHouses.size + ' nhà dột cả đêm, dân trong nhà ốm nằm bẹp — sáng sau họ không góp đạn được, thầy lang ghé mới chữa khỏi', this.player.x, this.player.y - 90, '#a8d8a0', 12);
         this.leakyHouses.clear();
       }
@@ -1637,6 +1638,12 @@ export class Game {
         } else {
           this.particles.spawnFloatingText(`Thu đó được ${n} con cá đem vô bếp${nearSluice ? ' (đặt gần cống, cá theo dòng vô nhiều hơn)' : ''}`, this.player.x, this.player.y - 104, '#a8d8f0', 11);
         }
+      }
+      // Vong 11 — cai thien C: dan om tu khoi sau 2 dem neu khong gap thay lang
+      if (this.sickHouses.size && this.sickDay >= 0 && this.nightNumber - this.sickDay >= 2) {
+        this.sickHouses.clear();
+        this.sickDay = -1;
+        this.particles.spawnFloatingText('Dân ốm đã tự khỏi sau 2 đêm, lại ra đồng làm việc được rồi', this.player.x, this.player.y - 90, '#a8d8a0', 12);
       }
       // Vong 11 — cai thien B: sen trong ao vua no guong thi bao luc sang, khoi quen khong hai
       if (this.lotusPond && this.lotusPond.plantedDay >= 0 && this.nightNumber > this.lotusPond.plantedDay + 1) {
@@ -2470,6 +2477,7 @@ export class Game {
           const n = this.sickHouses.size;
           this.player.cash -= 20;
           this.sickHouses.clear();
+          this.sickDay = -1;
           this.deeds++;
           this.fear = Math.max(0, this.fear - 10);
           this.sound.playAchievement();
@@ -3085,6 +3093,7 @@ export class Game {
     this.dikeBroken = new Set();
     this.leakyHouses = new Set();
     this.sickHouses = new Set();
+    this.sickDay = -1;
     this.nightMarketNight = -1;
     this.morningFairDay = -1;
     this.ferryTrip = null;
@@ -7445,6 +7454,7 @@ ${this.runSummary()}`,
   /** Vong 11 — lop mai nha dot mua mua: mua lon lam dot 2 mai nha; E lop 1 tre truoc toi; nha nao con dot toi dem thi dan trong nha om, khong gop dan sang sau */
   private leakyHouses = new Set<number>();
   private sickHouses = new Set<number>();
+  private sickDay = -1;
   /** Houses on fire (index -> seconds burning) and whether you are carrying a bucket of well water */
   private houseFire = new Map<number, number>();
   private bucket = false;
