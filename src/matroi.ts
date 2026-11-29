@@ -73,11 +73,12 @@ export class MaTroi {
     ctx.restore();
     // the flame: a pixel teardrop licking upward, baked as a sprite
     const tip = Math.round(Math.sin(clock * 9) * 1) * 2;
-    const fb = bake(`matroi|flame|${tip > 0 ? 1 : 0}`, 6, 8, 3, 7, (p) => {
-      p.ball(3, 5, 2.4, 2, '#5fd8c0');
-      p.rect(2, 2, 2, 3, '#5fd8c0');
-      p.rect(2 + (tip > 0 ? 1 : 0), 0, 1, 3, '#5fd8c0');
-      p.fx(2, 5, 2, 1, '#e0fff4');
+    // Old flame was 8x10 world = 4x5 virtual px; the 6x8 bake was 12x14 world.
+    const fb = bake(`matroi|flame|${tip > 0 ? 1 : 0}`, 4, 5, 2, 4, (p) => {
+      p.ball(2, 3, 1.6, 1.4, '#5fd8c0');
+      p.rect(1, 1, 1, 2, '#5fd8c0');
+      p.rect(2 + (tip > 0 ? 1 : 0), 0, 1, 2, '#5fd8c0');
+      p.fx(1, 3, 1, 1, '#e0fff4');
     });
     blit(ctx, fb, cx, cy + 4);
     // marks the ground once it has settled

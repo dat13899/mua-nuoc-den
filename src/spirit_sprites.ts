@@ -92,13 +92,13 @@ export function drawMaXo(ctx: Ctx, x: number, y: number, t: number, hurt: boolea
 // ------------------------------------------------------------------ fear hallucinations and lurkers (art pass 10)
 
 export function drawHallucination(ctx: Ctx, x: number, y: number, alpha: number) {
-  // a drowned silhouette at the edge of sight, gone when you look closer
-  const b = bake('spirit|hallucin', 12, 26, 6, 25, (p) => {
-    p.ball(6, 4, 3.4, 3, '#0a0e12'); // head
-    p.rect(2, 7, 8, 17, '#0a0e12'); // hunched body
-    p.rect(0, 10, 2, 8, '#0a0e12'); // hanging arm
-    p.rect(10, 12, 5, 1, '#0a0e12'); // arm stretched out
-    p.fx(6, 3, 1, 1, '#e4fff0'); // one pale eye
+  // Old size was 22x42 world = 11x21 virtual px. The 12x26 bake was 30x50 world.
+  const b = bake('spirit|hallucin', 11, 21, 5, 20, (p) => {
+    p.ball(5, 3, 2.6, 2.2, '#0a0e12'); // head
+    p.rect(2, 6, 7, 14, '#0a0e12'); // hunched body
+    p.rect(0, 8, 2, 6, '#0a0e12'); // hanging arm
+    p.rect(8, 9, 2, 1, '#0a0e12'); // arm stretched out
+    p.fx(5, 3, 1, 1, '#e4fff0'); // one pale eye
   });
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -107,14 +107,15 @@ export function drawHallucination(ctx: Ctx, x: number, y: number, alpha: number)
 }
 
 export function drawLurkerEyes(ctx: Ctx, x: number, y: number, blink: boolean) {
-  // two pale-green eyes just above the water, watching from the river
-  const b = bake(`spirit|lurker|${blink ? 1 : 0}`, 14, 4, 7, 2, (p) => {
+  // Old eyes were 2x2 world each, 12 world apart = 6x1 virtual px.
+  // The 14x4 bake was 24x6 world, 2-3x too big.
+  const b = bake(`spirit|lurker|${blink ? 1 : 0}`, 6, 2, 3, 1, (p) => {
     if (!blink) {
-      p.fx(2, 1, 2, 2, '#9fe8b0');
-      p.fx(10, 1, 2, 2, '#9fe8b0');
+      p.fx(1, 0, 1, 1, '#9fe8b0');
+      p.fx(4, 0, 1, 1, '#9fe8b0');
     }
-    p.rect(1, 0, 4, 1, '#1a2a22');
-    p.rect(9, 0, 4, 1, '#1a2a22');
+    p.rect(0, 1, 2, 1, '#1a2a22');
+    p.rect(4, 1, 2, 1, '#1a2a22');
   });
   blit(ctx, b, x, y);
 }
