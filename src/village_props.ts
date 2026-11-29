@@ -482,6 +482,48 @@ export function drawWaterPuppet(ctx: Ctx, x: number, y: number, frame: number) {
   blit(ctx, b, x, y);
 }
 
+/** Vòng 24 — giàn trầu leo dưới gốc cau: lá trầu xanh + buồng cau non (leaves/nuts còn lại) */
+export function drawBetel(ctx: Ctx, x: number, y: number, leaves: number, nuts: number) {
+  const b = bake('betel|' + leaves + '|' + nuts, 26, 40, 13, 39, (p) => {
+    // areca palm: tall slender trunk, crown of fronds, nut cluster; betel vine at the base
+    p.line(17, 38, 17, 10, '#8a7a4a', 3);
+    p.dither(16, 12, 2, 24, '#6a5a34', 1);
+    p.ellipse(11, 9, 7, 2, '#3a7a22');
+    p.ellipse(23, 9, 7, 2, '#4a9a2a');
+    p.ellipse(17, 6, 8, 3, '#5aaa3a');
+    if (nuts > 0) {
+      p.ball(14, 14, 2, 3, '#e8b040');
+      if (nuts > 1) p.ball(19, 15, 2, 3, '#d8a030');
+    }
+    p.line(6, 38, 6, 26, '#3a6a2a', 2);
+    if (leaves > 0) {
+      p.ellipse(5, 24, 4, 3, '#2a8a2a');
+      if (leaves > 1) p.ellipse(9, 28, 4, 3, '#3a9a3a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
+/** Vòng 24 — bà Tư ngồi ở sân làng ăn trầu: khăn xếp, áo bà ba nâu, khay trầu trước mặt */
+export function drawGranny(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 26);
+  const bob = Math.floor(time * 1.2) % 2;
+  const b = bake('granny|' + bob, 22, 24, 11, 23, (p) => {
+    // seated elder: crossed legs, brown ba ba, dark headscarf, betel tray with red lime pot
+    p.ellipse(11, 21, 8, 2, '#5a3a1e');
+    p.box(6, 14, 10, 6, '#6a4a3a');
+    p.box(7, 10, 8, 5, '#7a5a48');
+    p.ball(11, 7, 3, 3, '#d8a878');
+    p.ellipse(11, 5, 4, 2, '#3a2a1a');
+    p.fx(10, 7, 1, 1, '#2a1a08');
+    p.fx(12, 7, 1, 1, '#2a1a08');
+    p.box(16, 18, 5, 2, '#8a6a3a');
+    p.ball(17, 17, 1, 1, '#c83a2a');
+    if (bob) p.ball(11, 8, 1, 1, '#c83a2a');
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawGranary(ctx: Ctx, x: number, y: number, rice: number) {
   footShadow(ctx, x, y, 44);
   const b = bake(`granary|${Math.min(4, Math.floor(rice / 5))}`, 34, 34, 17, 33, (p) => {

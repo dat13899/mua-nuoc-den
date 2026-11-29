@@ -490,6 +490,11 @@ export class Game {
   /** Vòng 24 — trồng mía ven sông: mỗi sáng mọc 2 cây, chặt mang tối đa 4; đói thì ăn sống +15 bụng, 2 cây ép nước mía ở bếp */
   private sugarcane: { x: number; y: number; stalks: number } | null = null;
   private mia: number = 0;
+  /** Vòng 24 — hái trầu cau biếu bà Tư ở sân làng: giàn trầu + cây cau ra 2 lá + 2 quả mỗi sáng, hái 1 bộ (1 lá + 1 cau) mang tối đa 2, biếu bà 1 lần/ngày +1 công đức */
+  private betel: { x: number; y: number; leaves: number; nuts: number } | null = null;
+  private betelSets: number = 0;
+  private betelGiftDay: number = -1;
+  private granny: { x: number; y: number } | null = null;
   /** Vòng 23 — đánh đu ở sân làng: ban ngày chơi đu 1 lần/ngày, bớt 20 sợ, +5 máu */
   private swing: { x: number; y: number; day: number } | null = null;
   /** Vòng 23 — ghe thu mua rau ở chợ nổi: sáng ghe neo ở bến, bán 3 rau muống lấy $14, 1 lần/ngày */
@@ -2009,6 +2014,8 @@ export class Game {
       if (this.soDuaTree) this.soDuaTree.flowers = 2;
       // Vong 24 — bui mia: moi sang moc 2 cay moi
       if (this.sugarcane) this.sugarcane.stalks = 2;
+      // Vong 24 — gian trau cau: moi sang ra 2 la trau + 2 qua cau moi
+      if (this.betel) { this.betel.leaves = 2; this.betel.nuts = 2; }
       this.sunkSpots = [];
       if (this.sunkCap === 8) this.ui.showEventBanner('🌊 Bãi bồi sau lũ lộ ra nhiều đồ chìm — hôm nay Mực đánh hơi được gấp đôi (8 điểm thay vì 4).', 5000);
       // Vong 18 — bao truoc dem hoi ma tu sang hom truoc de chuan bi dan bua
@@ -2693,6 +2700,22 @@ export class Game {
         }
       } else {
         this.particles.spawnFloatingText('Thuốc nam mới gieo, sáng mai mới hái được lá', hg.x, hg.y - 50, '#c8b890', 11);
+      }
+      return true;
+    }
+    // Vong 24 — hai trau cau: moi sang ra 2 la + 2 qua, hai 1 bo (1 la + 1 cau) mang toi da 2 bo
+    const btl = this.betel;
+    if (btl && !this.dayCycle.isNight && Math.hypot(btl.x - this.player.x, btl.y - this.player.y) < 60) {
+      if (btl.leaves <= 0 || btl.nuts <= 0) {
+        this.particles.spawnFloatingText('Giàn trầu hết lá cau rồi, mai lại ra lá mới', btl.x, btl.y - 50, '#c8b890', 11);
+      } else if (this.betelSets >= 2) {
+        this.particles.spawnFloatingText('Mang đủ 2 bộ trầu cau rồi — đem biếu bà Tư ở sân làng đi', btl.x, btl.y - 50, '#c8b890', 11);
+      } else {
+        btl.leaves--;
+        btl.nuts--;
+        this.betelSets++;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Hái 1 bộ trầu cau (đang mang ' + this.betelSets + ' bộ — biếu bà Tư ở sân làng)', btl.x, btl.y - 50, '#e8a8b8', 11);
       }
       return true;
     }
@@ -4300,6 +4323,23 @@ export class Game {
       }
       return true;
     }
+    // Vong 24 — bieu trau cau cho ba Tu o san lang: 1 lan/ngay, +1 cong duc, bot 10 so
+    const gn = this.granny;
+    if (gn && !this.dayCycle.isNight && Math.hypot(gn.x - this.player.x, gn.y - this.player.y) < 60) {
+      if (this.betelSets <= 0) {
+        this.particles.spawnFloatingText('Bà Tư cười móm mém: "Có trầu cau thì biếu bà một bộ nghe con"', gn.x, gn.y - 60, '#e8a8b8', 11);
+      } else if (this.betelGiftDay === this.nightNumber) {
+        this.particles.spawnFloatingText('Hôm nay biếu bà rồi, mai lại biếu tiếp', gn.x, gn.y - 60, '#c8b890', 11);
+      } else {
+        this.betelSets--;
+        this.betelGiftDay = this.nightNumber;
+        this.deeds++;
+        this.fear = Math.max(0, this.fear - 10);
+        this.sound.playAchievement();
+        this.particles.spawnFloatingText('Bà Tư nhai trầu, khen bạn ngoan: +1 công đức, bớt 10 sợ', gn.x, gn.y - 60, '#ffd27a', 12);
+      }
+      return true;
+    }
     const dn = this.dinh;
     if (dn && !this.dayCycle.isNight && Math.hypot(dn.x - this.player.x, dn.y + 10 - this.player.y) < 90) {
       if (this.stormDay === this.nightNumber && !this.stormSheltered) {
@@ -4937,6 +4977,10 @@ export class Game {
     this.soDua = 0;
     this.sugarcane = null;
     this.mia = 0;
+    this.betel = null;
+    this.betelSets = 0;
+    this.betelGiftDay = -1;
+    this.granny = null;
     this.granary = null;
     this.herbs = 0;
     this.lotusPond = null;
@@ -5661,6 +5705,28 @@ export class Game {
         this.sugarcane = { x: gx, y: gy, stalks: 2 };
       }
       taken.push(this.sugarcane);
+      for (let k = 0; k < 300 && !this.betel; k++) {
+        const a = k * 2.9 + 1.7;
+        const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
+        const gy = delta.village.y + Math.sin(a) * (125 + k * 1.8);
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.inHouse(gx, gy + 120, 60) || delta.onPath(gx, gy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 100)) continue;
+        this.betel = { x: gx, y: gy, leaves: 2, nuts: 2 };
+      }
+      taken.push(this.betel);
+      // Vong 24 — ba Tu ngoi o san lang an trau: dat gan giua san, cho kho, cach cac do khac 80
+      for (let k = 0; k < 200 && !this.granny; k++) {
+        const a = k * 2.3 + 0.8;
+        const gx = delta.village.x + Math.cos(a) * (70 + k * 1.5);
+        const gy = delta.village.y + Math.sin(a) * (55 + k * 1.2);
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
+        this.granny = { x: gx, y: gy };
+      }
+      if (!this.granny) this.granny = { x: delta.village.x + 40, y: delta.village.y + 30 };
+      taken.push(this.granny);
       for (let k = 0; k < 300 && !this.granary; k++) {
         const a = k * 2.4 + 1.1;
         const gx = delta.village.x + Math.cos(a) * (180 + k * 2.5);
@@ -15310,6 +15376,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.cakeSeller && this.camera.isVisible(this.cakeSeller.x, this.cakeSeller.y, 80)) this.depthQueue.push(this.cakeSeller.y, 51, this.cakeSeller);
       if (this.cheVendor && this.camera.isVisible(this.cheVendor.x, this.cheVendor.y, 80)) this.depthQueue.push(this.cheVendor.y, 52, this.cheVendor);
       if (this.keoVendor && this.camera.isVisible(this.keoVendor.x, this.keoVendor.y, 80)) this.depthQueue.push(this.keoVendor.y, 53, this.keoVendor);
+      if (this.granny && this.camera.isVisible(this.granny.x, this.granny.y, 80)) this.depthQueue.push(this.granny.y, 54, this.granny);
       if (this.scholar && this.camera.isVisible(this.scholar.x, this.scholar.y, 80)) this.depthQueue.push(this.scholar.y, 54, this.scholar);
       if (this.starPriestess && this.camera.isVisible(this.starPriestess.x, this.starPriestess.y, 80)) this.depthQueue.push(this.starPriestess.y, 55, this.starPriestess);
       for (const b of this.boats) if (this.camera.isVisible(b.x, b.y, 80)) this.depthQueue.push(b.y, 24, b);
@@ -15621,6 +15688,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.mulberry && !this.dayCycle.isNight && Math.hypot(this.mulberry.x - this.player.x, this.mulberry.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.mulberry.x, this.mulberry.y - 70);
         this.promptScreen = { label: this.mulberry.leaves > 0 ? `HÁI LÁ DÂU (còn ${this.mulberry.leaves} lá, đang mang ${this.silkLeaves} lá)` : 'CÂY DÂU (mai lại ra lá non)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.betel && !this.dayCycle.isNight && Math.hypot(this.betel.x - this.player.x, this.betel.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.betel.x, this.betel.y - 70);
+        this.promptScreen = { label: this.betel.leaves > 0 && this.betel.nuts > 0 ? (this.betelSets >= 2 ? 'GIÀN TRẦU CAU (mang đủ 2 bộ rồi)' : 'HÁI TRẦU CAU (đang mang ' + this.betelSets + ' bộ)') : 'GIÀN TRẦU CAU (mai lại ra lá mới)', x: s.x, y: s.y };
       } else if (!promptPoi && this.sugarcane && !this.dayCycle.isNight && Math.hypot(this.sugarcane.x - this.player.x, this.sugarcane.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.sugarcane.x, this.sugarcane.y - 70);
         this.promptScreen = { label: this.sugarcane.stalks > 0 ? (this.hunger < 60 ? 'CHẶT MÍA ĂN SỐNG (+15 bụng)' : this.mia >= 4 ? 'BỤI MÍA (mang đủ 4 cây rồi)' : 'CHẶT MÍA (đang mang ' + this.mia + ' cây, 2 cây ép nước mía)') : 'BỤI MÍA (mai lại mọc cây mới)', x: s.x, y: s.y };
@@ -15783,6 +15853,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.kids.length >= 2 && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.terrain.delta && Math.hypot(this.terrain.delta.village.x - this.player.x, this.terrain.delta.village.y - this.player.y) < 130) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.teachDay === this.nightNumber ? 'HÔM NAY DẠY RỒI' : 'DẠY TRẺ HỌC CHỮ (+1 CÔNG ĐỨC, BỚT 10 SỢ)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.granny && !this.dayCycle.isNight && Math.hypot(this.granny.x - this.player.x, this.granny.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.granny.x, this.granny.y - 60);
+        this.promptScreen = { label: this.betelSets > 0 ? (this.betelGiftDay === this.nightNumber ? 'BÀ TƯ (hôm nay biếu rồi)' : 'BIẾU TRẦU CAU CHO BÀ TƯ (+1 công đức, bớt 10 sợ)') : 'BÀ TƯ (có trầu cau thì biếu bà một bộ)', x: s.x, y: s.y };
       } else if (!promptPoi && this.dikePost && !this.dayCycle.isNight && Math.hypot(this.dikePost.x - this.player.x, this.dikePost.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.dikePost.x, this.dikePost.y - 60);
         this.promptScreen = { label: this.villageDikeBuilt ? 'ĐÊ BAO LÀNG ĐÃ XONG (nước lũ không vô làng)' : `GÓP TRE XÂY ĐÊ BAO LÀNG (${this.villageDike}/8, 1 tre)`, x: s.x, y: s.y };
@@ -15978,6 +16051,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         case 53: {
           const kv2 = item.ref as { x: number; y: number };
           VP.drawKeoVendor(ctx, kv2.x, kv2.y, this.runClock);
+          break;
+        }
+        case 54: {
+          const gn = item.ref as { x: number; y: number };
+          VP.drawGranny(ctx, gn.x, gn.y, this.runClock);
           break;
         }
         case 54: {
@@ -16628,6 +16706,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.sugarcane && this.camera.isVisible(this.sugarcane.x, this.sugarcane.y, 80)) {
       this.camera.applyTransform(ctx);
       PS.drawSugarcane(ctx, this.sugarcane.x, this.sugarcane.y, this.sugarcane.stalks);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.betel && this.camera.isVisible(this.betel.x, this.betel.y, 80)) {
+      this.camera.applyTransform(ctx);
+      VP.drawBetel(ctx, this.betel.x, this.betel.y, this.betel.leaves, this.betel.nuts);
       this.camera.restoreTransform(ctx);
     }
     if (this.granary && this.camera.isVisible(this.granary.x, this.granary.y, 80)) {
