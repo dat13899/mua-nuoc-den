@@ -1851,6 +1851,10 @@ export class Game {
         else if (windy) this.ui.showEventBanner('🪁 Diều giấy bay cao, gió thổi đều từ sông vô — mai trời yên, cứ việc ra đồng.', 5000);
         else this.ui.showEventBanner('🪁 Diều giấy lơ lửng, gió nhẹ hiu hiu — mai trời yên, nắng đẹp.', 5000);
         this.particles.spawnFloatingText(storm ? 'Diều chao đảo — bão sắp về!' : 'Diều bay cao — mai trời yên', kt.x, kt.y - 90, storm ? '#ff9a7a' : '#9ae07a', 12);
+        if (this.foreEvent) {
+          const omenText: Record<string, string> = { SUONG: 'sương mù giăng trắng bờ sông', TRANG_MAU: 'trăng máu, chúng kéo lên đông gấp bội', TRIEU_CUONG: 'triều cường, nước tràn vô tới sân', GIONG: 'giông sét đầy trời', KHONG_TRANG: 'không trăng, tối đen như mực', TRANG_RAM: 'trăng rằm sáng vằng vặc' };
+          this.particles.spawnFloatingText('Trẻ con thì thầm: đêm nay ' + (omenText[this.foreEvent] ?? 'trời yên'), kt.x, kt.y - 110, '#c8b890', 11);
+        }
       }
       return true;
     }
