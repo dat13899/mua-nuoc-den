@@ -792,3 +792,22 @@ export function drawGrasshopper(ctx: Ctx, x: number, y: number, hop: boolean) {
   });
   blit(ctx, b, x, y - (hop ? 3 : 0));
 }
+
+export function drawLadybug(ctx: Ctx, x: number, y: number, crawl: boolean) {
+  const b = bake(`ladybug|${crawl ? 1 : 0}`, 12, 10, 6, 9, (p) => {
+    // bọ cánh cam: mai đỏ tròn bóng, chấm đen 7 nốt, đầu đen, chân nhỏ
+    p.ellipse(6, 5, 5, 4, '#e84a3a');
+    p.ellipse(6, 4, 4, 3, '#f05a4a');
+    p.px(6, 2, '#f08a7a');
+    p.px(4, 4, '#141008');
+    p.px(8, 4, '#141008');
+    p.px(6, 5, '#141008');
+    p.px(4, 7, '#141008');
+    p.px(8, 7, '#141008');
+    p.line(6, 1, 6, 9, '#141008', 1);
+    p.ball(6, 1, 1, 1, '#141008');
+    p.line(2, 7, 1, crawl ? 9 : 8, '#141008', 1);
+    p.line(10, 7, 11, crawl ? 9 : 8, '#141008', 1);
+  });
+  blit(ctx, b, x, y);
+}
