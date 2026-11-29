@@ -11860,8 +11860,14 @@ ${this.runSummary()}`,
       // Lantern, window and campfire light shimmering in the water (Kingdom-style signature)
       this.camera.applyTransform(ctx);
       const glow = Math.min(1, this.dayCycle.state.darkness * 1.8);
-      this.terrain.delta.renderLightReflections(ctx, this.lightPoints, this.runClock, glow);
-      if (this.terrain.isNight) this.terrain.delta.renderLightReflections(ctx, this.windowLights, this.runClock, glow * 0.6);
+      // Reflections are the night's biggest draw cost (34 depthAt calls per light): only reflect
+      // lights actually on screen — window lights off screen were the bulk of it
+      const visLights = this.lightPoints.filter((l) => this.camera.isVisible(l.x, l.y, 200));
+      this.terrain.delta.renderLightReflections(ctx, visLights, this.runClock, glow);
+      if (this.terrain.isNight) {
+        const visWindows = this.windowLights.filter((l) => this.camera.isVisible(l.x, l.y, 200));
+        this.terrain.delta.renderLightReflections(ctx, visWindows, this.runClock, glow * 0.6);
+      }
       this.camera.restoreTransform(ctx);
     }
     if (this.terrain.delta && this.terrain.isNight) {

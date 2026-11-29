@@ -1012,7 +1012,8 @@ export class DeltaWorld {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const l of lights) {
-      for (let k = 0; k < 34; k++) {
+      const lx = Math.round(l.x * 0.5) * 2;
+      for (let k = 0; k < 34; k += 2) {
         const wy = l.y + 20 + k * 4;
         if (this.depthAt(l.x, wy) < 0.01) continue;
         const fade = 1 - k / 34;
@@ -1021,7 +1022,7 @@ export class DeltaWorld {
         if ((k + Math.floor(time * 8)) % 3 === 0) continue;
         ctx.globalAlpha = 0.5 * fade * strength;
         ctx.fillStyle = k < 6 ? '#ffd27a' : '#ff9a4a';
-        ctx.fillRect(Math.round(l.x * 0.5) * 2 - half + wob, Math.round(wy * 0.5) * 2, half * 2, 2);
+        ctx.fillRect(lx - half + wob, Math.round(wy * 0.5) * 2, half * 2, 4);
       }
     }
     ctx.restore();
