@@ -731,6 +731,8 @@ export class Game {
   /** Vòng 26 — bắt rắn nước đêm: ban đêm rắn nước bò lên bờ sông gần làng, E bắt bán $12, 20% bị cắn -8 máu */
   private snakes: { x: number; y: number; t: number }[] = [];
   private snakeT = 0;
+  /** Vòng 27 — cải thiện E: đêm Mực sủa báo rắn nước lần đầu bò lên bờ (1 lần/đêm) */
+  private snakeBarkDay = -1;
   private tomCang = 0;
   /** Vong 21 — choi de: de tren bai co ban ngay, toi da 3 con dem ve da o dinh */
   private crickets: { x: number; y: number; t: number }[] = [];
@@ -5559,6 +5561,7 @@ export class Game {
     this.prawnT = 0;
     this.snakes = [];
     this.snakeT = 0;
+    this.snakeBarkDay = -1;
     this.tomCang = 0;
     this.crickets = [];
     this.cricketT = 0;
@@ -13480,6 +13483,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const y = this.player.y + Math.sin(a) * rr * 0.7;
           if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.5) continue;
           this.snakes.push({ x, y, t: 60 });
+          // Vong 27 — cai thien E: Muc sua bao ran nuoc moi bo len bo + banner nhac di bat, nhu bao se/con cat
+          if (this.snakes.length === 1 && this.snakeBarkDay !== this.nightNumber) {
+            this.snakeBarkDay = this.nightNumber;
+            this.dog.barked = 'Gâu gâu! Rắn nước bò lên bờ sông — ra bắt bán $12 đi, coi chừng nó cắn!';
+            this.ui.showEventBanner('🐍 Rắn nước bò lên bờ sông! Mực sủa báo — ra bắt bán $12/con, coi chừng bị cắn.', 5000);
+          }
           break;
         }
       }
