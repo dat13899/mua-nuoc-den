@@ -354,6 +354,8 @@ export class Game {
   private kiteReadDay = -1;
   /** Vong 9 — dan non la: chieu dan non gan lang, 1 tre dan 1 non; doi non do nang trua, non thua ban $8 */
   private hatWeave: { x: number; y: number } | null = null;
+  /** Vong 14 — dan gio tre ban cho: o chieu dan non, da doi non roi thi dan 1 tre thanh 1 gio (toi da 3) — ban cho noi $12/gio, do lo day them 1 ca */
+  private baskets = 0;
   /** Vong 10 — nuoi ong lay mat: to ong rung duoi cay gan lang, moi sang co them 1 mat (toi da 2); E hun khoi 1 dau lay mat an toan, khong khoi thi bi ong dot -5 mau */
   private wildHive: { x: number; y: number } | null = null;
   private hiveHoney = 0;
@@ -2242,6 +2244,11 @@ export class Game {
         this.wearingHat = true;
         this.sound.playMinePlace();
         this.particles.spawnFloatingText('Đan xong nón lá, đội lên mát rượi — nắng trưa đỡ hẳn', hw.x, hw.y - 60, '#e2cf96', 11);
+      } else if (this.baskets < 3) {
+        this.village.res.TRE--;
+        this.baskets++;
+        this.sound.playMinePlace();
+        this.particles.spawnFloatingText('Đan xong giỏ tre (đang có ' + this.baskets + '/3 giỏ — mang ra chợ nổi bán $12/giỏ, dỡ lờ thì đựng thêm 1 cá)', hw.x, hw.y - 60, '#c8a860', 11);
       } else {
         this.village.res.TRE--;
         this.player.cash += 8;
@@ -3534,6 +3541,8 @@ export class Game {
     this.kiteSpot = null;
     this.kiteReadDay = -1;
     this.hatWeave = null;
+    this.hatWeave = null;
+    this.baskets = 0;
     this.wearingHat = false;
     this.wildHive = null;
     this.hiveHoney = 0;
@@ -6252,6 +6261,16 @@ ${this.runSummary()}`,
     }
     const mb = this.market.find((b) => !b.sold && Math.hypot(b.x - p.x, b.y - p.y) < 190);
     if (mb) {
+      // Vong 14 — dan gio tre ban cho: ghe cho mua gio tre $12/gio, ban xong roi moi mua do nhu thuong
+      if (this.baskets > 0) {
+        const n = this.baskets;
+        this.baskets = 0;
+        this.player.cash += n * 12;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Bán ' + n + ' giỏ tre ở chợ nổi: +$' + (n * 12), mb.x, mb.y - 80, '#e8d07a', 12);
+        this.bumpRequest('MARKET');
+        return true;
+      }
       const good = MARKET_GOODS[mb.kind];
       const price = this.nightMarketNight === this.nightNumber ? good.price * 2 : this.festival === 'CHO_HOA' ? Math.ceil(good.price / 2) : good.price;
       if (p.cash < price) {
@@ -6396,10 +6415,12 @@ ${this.runSummary()}`,
           const cash = Math.round(gr.fill * 30);
           p.cash += cash;
           p.health = Math.min(p.maxHealth, p.health + Math.round(gr.fill * 20));
-          const fish = Math.max(1, Math.round(gr.fill * 3)) * (this.crafts.has('LO') ? 2 : 1);
+          let fish = Math.max(1, Math.round(gr.fill * 3)) * (this.crafts.has('LO') ? 2 : 1);
+          let basketNote = '';
+          if (this.baskets > 0) { this.baskets--; fish++; basketNote = ' (giỏ tre đựng thêm 1 cá)'; }
           this.pantry.CA += fish;
           this.sound.playPickup();
-          this.particles.spawnFloatingText(`Dỡ lờ được ${fish} con cá: +$${cash}, đem về bếp`, gr.x, gr.y - 50, '#e8d07a', 12);
+          this.particles.spawnFloatingText(`Dỡ lờ được ${fish} con cá: +$${cash}, đem về bếp${basketNote}`, gr.x, gr.y - 50, '#e8d07a', 12);
           this.bumpRequest('FISH');
           gr.fill = 0;
         }
@@ -13536,7 +13557,7 @@ ${this.runSummary()}`,
         // Giá hiện trong prompt phải khớp giá lúc mua: phiên rằm gấp đôi, lễ chợ hoa giảm nửa
         const p2 = this.nightMarketNight === this.nightNumber ? g2.price * 2 : this.festival === 'CHO_HOA' ? Math.ceil(g2.price / 2) : g2.price;
         const fairTag = this.nightMarketNight === this.nightNumber ? ' (PHIÊN RẰM)' : this.festival === 'CHO_HOA' ? ' (GIẢM NỬA)' : this.morningFairDay === this.nightNumber + 1 && (promptMarket.kind === 'DAN' || promptMarket.kind === 'HIEM') ? ' (PHIÊN SÁNG)' : '';
-        this.promptScreen = { label: `MUA ${g2.name.toUpperCase()} $${p2}${fairTag}`, x: s.x, y: s.y };
+        this.promptScreen = { label: this.baskets > 0 ? 'BÁN GIỎ TRE (' + this.baskets + ' giỏ, $12/giỏ)' : `MUA ${g2.name.toUpperCase()} $${p2}${fairTag}`, x: s.x, y: s.y };
       } else if (promptSluice) {
         const s = this.camera.worldToScreen(promptSluice.x, promptSluice.y - 84);
         this.promptScreen = { label: promptSluice.open ? 'ĐÓNG CỐNG' : 'MỞ CỐNG (xả nước vô)', x: s.x, y: s.y };
@@ -13620,7 +13641,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: promptPaddy.burnt ? 'MÒ CÁ LÓC (tro đồng bón ruộng, cá tụ về nhiều)' : 'MÒ CÁ LÓC', x: s.x, y: s.y };
       } else if (promptGear) {
         const s = this.camera.worldToScreen(promptGear.x, promptGear.y - 70);
-        this.promptScreen = { label: promptGear.kind === 'LO' ? (promptGear.submerged ? 'LỜ CÁ (đợi nước ròng)' : 'DỠ LỜ') : promptGear.bite < 0 ? 'GIẬT CẦN!' : 'CẦN CÂU CẮM', x: s.x, y: s.y };
+        this.promptScreen = { label: promptGear.kind === 'LO' ? (promptGear.submerged ? 'LỜ CÁ (đợi nước ròng)' : this.baskets > 0 ? 'DỠ LỜ (có giỏ tre, đựng thêm 1 cá)' : 'DỠ LỜ') : promptGear.bite < 0 ? 'GIẬT CẦN!' : 'CẦN CÂU CẮM', x: s.x, y: s.y };
       } else if (promptNest) {
         const s = this.camera.worldToScreen(promptNest.x, promptNest.y - 50);
         this.promptScreen = { label: promptNest.awake ? 'LỤC RƯƠNG' : 'LỤC RƯƠNG (khẽ thôi)', x: s.x, y: s.y };
@@ -13688,7 +13709,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: carpGrown ? 'BÁN CÁ CHÉP $60 (2 con lớn — hoặc ra sông thả phóng sinh lấy công đức)' : ready ? 'HÁI GƯƠNG SEN (được 2 gương)' : this.lotusPond.plantedDay < 0 && this.lotusPods > 0 ? `BÁN GƯƠNG SEN $15 (còn ${this.lotusPods} gương, nấu chè sen ở bếp lửa)` : this.lotusPond.plantedDay < 0 ? 'GIEO HẠT SEN (1 rau làm giống)' : this.carpCount === 0 ? 'THẢ 2 CÁ CHÉP $20 (nuôi trong ao sen, 3 đêm nữa lớn)' : 'CÁ CHÉP ĐANG LỚN (' + (this.carpDay + 3 - this.nightNumber) + ' đêm nữa)', x: s.x, y: s.y };
       } else if (!promptPoi && this.hatWeave && !this.dayCycle.isNight && Math.hypot(this.hatWeave.x - this.player.x, this.hatWeave.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.hatWeave.x, this.hatWeave.y - 70);
-        this.promptScreen = { label: this.wearingHat ? 'ĐAN NÓN LÁ (1 tre, đang có ' + this.village.res.TRE + ' tre → bán $8)' : 'ĐAN NÓN LÁ (1 tre, đang có ' + this.village.res.TRE + ' tre, đội lên đỡ nắng trưa)', x: s.x, y: s.y };
+        this.promptScreen = { label: !this.wearingHat ? 'ĐAN NÓN LÁ (1 tre, đang có ' + this.village.res.TRE + ' tre, đội lên đỡ nắng trưa)' : this.baskets < 3 ? 'ĐAN GIỎ TRE (1 tre, đang có ' + this.baskets + '/3 giỏ — bán chợ $12/giỏ)' : 'ĐAN NÓN LÁ (1 tre, đang có ' + this.village.res.TRE + ' tre → bán $8)', x: s.x, y: s.y };
       } else if (!promptPoi && this.kiteSpot && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.52 && Math.hypot(this.kiteSpot.x - this.player.x, this.kiteSpot.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.kiteSpot.x, this.kiteSpot.y - 110);
         this.promptScreen = { label: this.kiteReadDay === this.nightNumber ? 'ĐÃ XEM DIỀU CHIỀU NAY' : 'XEM DIỀU ĐOÁN GIÓ (báo bão hay trời yên)', x: s.x, y: s.y };
