@@ -373,6 +373,7 @@ export class Game {
   /** Vong 13 — nuoi ca ro trong lu nuoc mua: tha 3 ca ro $10, lon sau 2 dem — nuong an +25 bung hoac ban $25; mua lon ca nhay ra ngoai, phai bat lai */
   private roInJar = 0;
   private roJarDay = -1;
+  private roFedDay = -1;
   private roLoose: { x: number; y: number; t: number }[] = [];
   private roEscapeT = 0;
   /** Vong 9 — cau doi Tet dan cua: mua $15 o cho noi, dan truoc cua nha, dem do Nguoi Chim ne cua nhu den long ma ma khong ton dau */
@@ -2471,6 +2472,15 @@ export class Game {
         this.particles.spawnFloatingText('Cá lóc trong lu lớn rồi, bán được $' + 25 * n + ' (' + n + ' con)', rj.x, rj.y - 50, '#e8d07a', 12);
         return true;
       }
+      // Vong 13 — cai thien E: cho ca ro trong lu an 1 rau thi lon nhanh hon 1 ngay, 1 lan/ngay
+      if (this.roInJar > 0 && this.nightNumber - this.roJarDay < 2 && this.roFedDay !== this.nightNumber && this.pantry.RAU >= 1) {
+        this.pantry.RAU--;
+        this.roJarDay--;
+        this.roFedDay = this.nightNumber;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Cho cá rô trong lu ăn rau muống — lớn nhanh hơn 1 ngày', rj.x, rj.y - 50, '#9ae07a', 11);
+        return true;
+      }
       // Vong 13 — nuoi ca ro trong lu: ca lon sau 2 dem thi bat len — doi thi nuong an +25 bung, khong thi ban $25
       if (this.roInJar > 0 && this.nightNumber - this.roJarDay >= 2) {
         this.roInJar--;
@@ -3684,6 +3694,7 @@ export class Game {
     this.locFedDay = -1;
     this.roInJar = 0;
     this.roJarDay = -1;
+    this.roFedDay = -1;
     this.roLoose = [];
     this.roEscapeT = 0;
     this.couplets = 0;
@@ -13648,7 +13659,7 @@ ${this.runSummary()}`,
         this.promptScreen = { label: 'BẮT CÁ RÔ NHẢY RA NGOÀI (thả lại vô lu)', x: s.x, y: s.y };
       } else if (!promptPoi && this.rainJar && Math.hypot(this.rainJar.x - this.player.x, this.rainJar.y - this.player.y) < 40) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        const jarLabel = this.locInJar > 0 && this.nightNumber - this.locJarDay >= 3 ? 'BÁN CÁ LÓC TRONG LU ($25/con, có ' + this.locInJar + ' con)' : this.locInJar > 0 ? 'LU CÓ CÁ LÓC ĐANG LỚN (' + this.locInJar + ' con, còn ' + (3 - (this.nightNumber - this.locJarDay)) + ' ngày)' + (this.locFedDay !== this.nightNumber && this.pantry.RAU >= 1 ? ' · CHO ĂN 1 RAU' : '') : this.roInJar > 0 && this.nightNumber - this.roJarDay >= 2 ? 'BẮT CÁ RÔ TRONG LU (lớn rồi — đói thì nướng ăn +25 bụng, không thì bán $25)' : this.roInJar > 0 ? 'LU CÓ CÁ RÔ ĐANG LỚN (' + this.roInJar + ' con, còn ' + (2 - (this.nightNumber - this.roJarDay)) + ' ngày)' : this.rainJar.fill >= 0.25 && this.heat <= 0 && this.player.health >= this.player.maxHealth ? 'THẢ CÁ RÔ VÔ LU NUÔI ($10, 3 con, 2 đêm sau lớn)' : this.rainJar.fill >= 0.25 ? 'MÚC NƯỚC MƯA' : 'LU CẠN';
+        const jarLabel = this.locInJar > 0 && this.nightNumber - this.locJarDay >= 3 ? 'BÁN CÁ LÓC TRONG LU ($25/con, có ' + this.locInJar + ' con)' : this.locInJar > 0 ? 'LU CÓ CÁ LÓC ĐANG LỚN (' + this.locInJar + ' con, còn ' + (3 - (this.nightNumber - this.locJarDay)) + ' ngày)' + (this.locFedDay !== this.nightNumber && this.pantry.RAU >= 1 ? ' · CHO ĂN 1 RAU' : '') : this.roInJar > 0 && this.nightNumber - this.roJarDay >= 2 ? 'BẮT CÁ RÔ TRONG LU (lớn rồi — đói thì nướng ăn +25 bụng, không thì bán $25)' : this.roInJar > 0 ? 'LU CÓ CÁ RÔ ĐANG LỚN (' + this.roInJar + ' con, còn ' + (2 - (this.nightNumber - this.roJarDay)) + ' ngày)' + (this.roFedDay !== this.nightNumber && this.pantry.RAU >= 1 ? ' · CHO ĂN 1 RAU' : '') : this.rainJar.fill >= 0.25 && this.heat <= 0 && this.player.health >= this.player.maxHealth ? 'THẢ CÁ RÔ VÔ LU NUÔI ($10, 3 con, 2 đêm sau lớn)' : this.rainJar.fill >= 0.25 ? 'MÚC NƯỚC MƯA' : 'LU CẠN';
         this.promptScreen = { label: jarLabel, x: s.x, y: s.y };
       } else if (!promptPoi && this.turtleNest && Math.hypot(this.turtleNest.x - this.player.x, this.turtleNest.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
