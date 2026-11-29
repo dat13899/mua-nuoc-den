@@ -445,6 +445,8 @@ export class Game {
   private mamJar: { x: number; y: number; startedDay: number } | null = null;
   /** Vòng 16 — trồng cây xoài: gieo 1 rau làm giống, 2 đêm sau hái 3 xoài cát */
   private mangoTree: { x: number; y: number; plantedDay: number } | null = null;
+  /** Vòng 16 — kho lúa chung: gửi gạo vô kho, mỗi bình minh nhà nào ăn được gạo kho thì góp đạn nhiều hơn */
+  private granary: { x: number; y: number; rice: number } | null = null;
   /** Vong 14 — trong dua nuoc lay la lop nha: trong ven rach ton 1 dua lam giong, qua 3 dem hai 2 tau la — lop mai dot khong ton tre, nha lop la dua khong dot mua mua sau do */
   private nipa: { x: number; y: number; plantedNight: number }[] = [];
   private nipaLeaves = 0;
@@ -1416,9 +1418,16 @@ export class Game {
       // dân làng góp đạn: every household still standing scrapes together a few rounds
       const folks = this.people.filter((v) => v.state !== 'TAKEN' && !this.sickHouses.has(v.house)).length;
       if (folks > 0) {
-        const per = Math.min(5, Math.ceil(folks / 4));
+        // Vòng 16 — kho lúa chung: nhà nào ăn được 1 lon gạo kho thì góp đạn nhiều hơn
+        let fed = 0;
+        const gr0 = this.granary;
+        if (gr0 && gr0.rice > 0) {
+          fed = Math.min(folks, gr0.rice);
+          gr0.rice -= fed;
+        }
+        const per = Math.min(5, Math.ceil(folks / 4)) + (fed > 0 ? 1 : 0);
         for (const w of this.player.weapons) w.addReserveAmmo(per * Math.max(2, Math.round(w.config.magazineSize / 4)));
-        this.particles.spawnFloatingText(`Bà con góp đạn: ${folks} người dúi vào túi mấy băng`, this.player.x, this.player.y - 70, '#f0d890', 12);
+        this.particles.spawnFloatingText(fed > 0 ? `Bà con góp đạn: ${folks} người dúi vào túi mấy băng (ăn gạo kho no bụng nên góp thêm, kho còn ${gr0 ? gr0.rice : 0} lon)` : `Bà con góp đạn: ${folks} người dúi vào túi mấy băng`, this.player.x, this.player.y - 70, '#f0d890', 12);
       }
       if (this.pen) {
         const pen = this.pen;
@@ -2391,6 +2400,19 @@ export class Game {
         }
       } else {
         this.particles.spawnFloatingText('Cây xoài mới trồng, 2 đêm nữa mới hái được', mg.x, mg.y - 50, '#c8b890', 11);
+      }
+      return true;
+    }
+    // Vòng 16 — kho lúa chung: gửi gạo vô kho, mỗi bình minh nhà nào ăn được gạo kho thì góp đạn nhiều hơn
+    const gr = this.granary;
+    if (gr && !this.dayCycle.isNight && Math.hypot(gr.x - this.player.x, gr.y - this.player.y) < 60) {
+      if (this.pantry.GAO < 5) this.particles.spawnFloatingText(`Gửi kho lúa cần 5 lon gạo (kho đang có ${gr.rice}/20)`, gr.x, gr.y - 50, '#f87171', 11);
+      else if (gr.rice >= 20) this.particles.spawnFloatingText('Kho lúa đầy rồi (20/20), bà con no ấm', gr.x, gr.y - 50, '#c8b890', 11);
+      else {
+        this.pantry.GAO -= 5;
+        gr.rice += 5;
+        this.sound.playMinePlace();
+        this.particles.spawnFloatingText(`Gửi 5 lon gạo vô kho lúa chung (kho đang có ${gr.rice}/20) — sáng mai nhà nào ăn được thì góp đạn nhiều hơn`, gr.x, gr.y - 50, '#e8c090', 11);
       }
       return true;
     }
@@ -3950,6 +3972,7 @@ export class Game {
     this.herbGarden = null;
     this.mamJar = null;
     this.mangoTree = null;
+    this.granary = null;
     this.herbs = 0;
     this.lotusPond = null;
     this.lotusPond = null;
@@ -4495,6 +4518,16 @@ export class Game {
         this.mangoTree = { x: gx, y: gy, plantedDay: -1 };
       }
       taken.push(this.mangoTree);
+      for (let k = 0; k < 300 && !this.granary; k++) {
+        const a = k * 2.4 + 1.1;
+        const gx = delta.village.x + Math.cos(a) * (180 + k * 2.5);
+        const gy = delta.village.y + Math.sin(a) * (130 + k * 1.8);
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.inHouse(gx, gy + 120, 60) || delta.onPath(gx, gy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 100)) continue;
+        this.granary = { x: gx, y: gy, rice: 0 };
+      }
+      taken.push(this.granary);
       for (let k = 0; k < 300 && !this.riceCart; k++) {
         const a = k * 2.1 + 1.7;
         const cx = delta.village.x + Math.cos(a) * (180 + k * 2.5);
@@ -14078,6 +14111,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const s = this.camera.worldToScreen(this.mangoTree.x, this.mangoTree.y - 70);
         const ready = this.mangoTree.plantedDay >= 0 && this.nightNumber > this.mangoTree.plantedDay + 1;
         this.promptScreen = { label: ready ? 'HÁI XOÀI CÁT (ăn 1 +25 bụng, bán 2 +$20)' : this.mangoTree.plantedDay < 0 ? 'TRỒNG XOÀI (1 rau làm giống)' : 'XOÀI ĐANG LỚN (2 đêm mới hái)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.granary && !this.dayCycle.isNight && Math.hypot(this.granary.x - this.player.x, this.granary.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.granary.x, this.granary.y - 70);
+        this.promptScreen = { label: `GỬI KHO LÚA CHUNG (5 lon gạo, kho đang có ${this.granary.rice}/20)`, x: s.x, y: s.y };
       } else if (!promptPoi && this.fieldRats.some((r) => Math.hypot(r.x - this.player.x, r.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'BẮT CHUỘT ĐỒNG (bán $5/con)', x: s.x, y: s.y };
@@ -14933,6 +14969,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.mangoTree && this.camera.isVisible(this.mangoTree.x, this.mangoTree.y, 80)) {
       this.camera.applyTransform(ctx);
       PS.drawMango(ctx, this.mangoTree.x, this.mangoTree.y, this.mangoTree.plantedDay >= 0 && this.nightNumber > this.mangoTree.plantedDay + 1, this.mangoTree.plantedDay >= 0);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.granary && this.camera.isVisible(this.granary.x, this.granary.y, 80)) {
+      this.camera.applyTransform(ctx);
+      VP.drawGranary(ctx, this.granary.x, this.granary.y, this.granary.rice);
       this.camera.restoreTransform(ctx);
     }
     if (this.lotusPond && this.camera.isVisible(this.lotusPond.x, this.lotusPond.y, 80)) {

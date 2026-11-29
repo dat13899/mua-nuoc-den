@@ -397,6 +397,24 @@ export function drawMamJar(ctx: Ctx, x: number, y: number, fermenting: boolean, 
   blit(ctx, b, x, y);
 }
 
+export function drawGranary(ctx: Ctx, x: number, y: number, rice: number) {
+  footShadow(ctx, x, y, 44);
+  const b = bake(`granary|${Math.min(4, Math.floor(rice / 5))}`, 34, 34, 17, 33, (p) => {
+    // stilted rice store: 4 legs, plank body, thatch roof, sacks by the door
+    p.box(6, 22, 3, 10, '#4a3218');
+    p.box(25, 22, 3, 10, '#4a3218');
+    p.box(4, 14, 26, 8, '#8a6a3a');
+    p.dither(5, 15, 24, 6, '#6a4a28', 2);
+    p.line(4, 14, 30, 14, '#a8944a', 1);
+    p.box(2, 8, 30, 6, '#b8964a');
+    p.dither(3, 9, 28, 4, '#8a6a3a', 2);
+    p.box(14, 16, 6, 6, '#3e2a16');
+    const sacks = Math.min(4, Math.floor(rice / 5));
+    for (let k = 0; k < sacks; k++) p.ball(6 + k * 6, 30, 3, 3, '#e8dcc0');
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawLotusPond(ctx: Ctx, x: number, y: number, ready: boolean, growing: boolean, time: number, carp = 0) {
   footShadow(ctx, x, y, 76);
   const sway = Math.floor(time * 1.2) % 2;
