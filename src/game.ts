@@ -9725,6 +9725,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.sound.playBell();
     this.addShake(3, 0.4);
     this.lighting.addFlash(x, y, 200);
+    // Vong 17 — cai thien E: vong song lan ra cho thay tam chuong du Nguoi Chim (900)
+    this.particles.spawnSplash(x, y, 900);
     for (const z of this.zombies) {
       if (z.isDead || z.type === ZombieType.BOSS || Math.hypot(z.x - x, z.y - y) > 900) continue;
       z.applyStun(2.5);
@@ -10804,6 +10806,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.alarmT = 20;
     for (const d of this.doors) d.hp = Math.min(20, d.hp + 10);
     for (const t of this.terrain.turrets) t.fireRate *= 2;
+    // Vong 17 — cai thien E: vong song mo dinh lan ra
+    if (this.dinh) this.particles.spawnSplash(this.dinh.x, this.dinh.y, 700);
     this.fear = Math.max(0, this.fear - 25);
     if (this.moonShadow && !this.moonShadow.isDead && !this.moonShadowLured) {
       this.moonShadowLured = true;
