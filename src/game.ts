@@ -439,6 +439,10 @@ export class Game {
   private lullabyT = 0;
   /** Ốc bươu vàng: golden apple snails creeping on the paddy dikes each morning; pick them off for the duck farmers */
   private snails: { x: number; y: number; vx: number; fat: boolean }[] = [];
+  /** Vong 21 — oc len xao dua: oc len bo tren bai bun ven rach ban ngay, luom du 2 con + 1 dua thi xao dua o bep */
+  private lenSnails: { x: number; y: number; vx: number }[] = [];
+  private lenSnailT = 0;
+  private ocLen = 0;
   /** Vong 15 — bat oc buou vang sau mua: gom du 10 con thi ba ban oc luoc ca lang an, +10 mau */
   private snailsCaught = 0;
   /** Vòng 16 — nấm mối sau mưa: mưa tạnh thì nấm mọc trên bãi cỏ khô, đi ngang lượm */
@@ -4563,6 +4567,9 @@ export class Game {
     this.banPicked.clear();
     this.locusts = null;
     this.snails = [];
+    this.lenSnails = [];
+    this.lenSnailT = 0;
+    this.ocLen = 0;
     this.mushrooms = [];
     this.sty = null;
     this.cashAtDusk = 0;
@@ -9135,7 +9142,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** The best dish the pantry can make, or null */
-  private bestDish(): { name: string; use: Partial<Record<'CA' | 'GAO' | 'TRUNG' | 'RAU' | 'DUA' | 'SEN', number>>; belly: number; hp: number; cool: number; calm: number } | null {
+  private bestDish(): { name: string; use: Partial<Record<'CA' | 'GAO' | 'TRUNG' | 'RAU' | 'DUA' | 'SEN' | 'LEN', number>>; belly: number; hp: number; cool: number; calm: number } | null {
     const k = this.pantry;
     const dua = this.village.res.DUA;
     if (this.lotusPods >= 1 && dua >= 1) return { name: 'Chè hạt sen nước cốt dừa', use: { SEN: 1, DUA: 1 }, belly: 40, hp: 30, cool: 20, calm: 20 };
@@ -9143,6 +9150,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (k.GAO >= 2 && k.TRUNG >= 2 && dua >= 1) return { name: 'Bánh xèo nước cốt dừa, giòn rụm', use: { GAO: 2, TRUNG: 2, DUA: 1 }, belly: 90, hp: 45, cool: 0, calm: 35 };
     if (k.CA >= 1 && k.GAO >= 1) return { name: 'Cá kho tộ với cơm trắng', use: { CA: 1, GAO: 1 }, belly: 75, hp: 25, cool: 0, calm: 25 };
     if (k.CA >= 2) return { name: 'Chả cá thác lác chiên giòn', use: { CA: 2 }, belly: 45, hp: 20, cool: 0, calm: 15 };
+    if (this.ocLen >= 2 && dua >= 1) return { name: 'Ốc len xào dừa', use: { LEN: 2, DUA: 1 }, belly: 40, hp: 15, cool: 0, calm: 10 };
     if (k.RAU >= 2 && k.GAO >= 1) return { name: 'Rau muống xào tỏi với cơm', use: { RAU: 2, GAO: 1 }, belly: 60, hp: 20, cool: 30, calm: 10 };
     if (k.TRUNG >= 1 && k.GAO >= 1) return { name: 'Cháo trứng nóng', use: { TRUNG: 1, GAO: 1 }, belly: 55, hp: 40, cool: 40, calm: 0 };
     if (k.GAO >= 1 && dua >= 1) return { name: 'Cơm nấu nước dừa', use: { GAO: 1, DUA: 1 }, belly: 50, hp: 10, cool: 70, calm: 0 };
@@ -9163,6 +9171,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (k.GAO >= 2 && k.TRUNG >= 2 && dua >= 1) names.push('Bánh xèo nước cốt dừa, giòn rụm');
     if (k.CA >= 1 && k.GAO >= 1) names.push('Cá kho tộ với cơm trắng');
     if (k.CA >= 2) names.push('Chả cá thác lác chiên giòn');
+    if (this.ocLen >= 2 && dua >= 1) names.push('Ốc len xào dừa');
     if (k.RAU >= 2 && k.GAO >= 1) names.push('Rau muống xào tỏi với cơm');
     if (k.TRUNG >= 1 && k.GAO >= 1) names.push('Cháo trứng nóng');
     if (k.GAO >= 1 && dua >= 1) names.push('Cơm nấu nước dừa');
@@ -9176,14 +9185,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   /** Vòng 16 — món gần đủ nguyên liệu nhất khi bếp trống: tên + món thiếu, để prompt chỉ đường */
   private closestDish(): { name: string; missing: string } | null {
     const k = this.pantry;
-    const have: Record<string, number> = { CA: k.CA, GAO: k.GAO, TRUNG: k.TRUNG, RAU: k.RAU, DUA: this.village.res.DUA, SEN: this.lotusPods };
-    const label: Record<string, string> = { CA: 'cá', GAO: 'gạo', TRUNG: 'trứng', RAU: 'rau', DUA: 'dừa', SEN: 'gương sen' };
+    const have: Record<string, number> = { CA: k.CA, GAO: k.GAO, TRUNG: k.TRUNG, RAU: k.RAU, DUA: this.village.res.DUA, SEN: this.lotusPods, LEN: this.ocLen };
+    const label: Record<string, string> = { CA: 'cá', GAO: 'gạo', TRUNG: 'trứng', RAU: 'rau', DUA: 'dừa', SEN: 'gương sen', LEN: 'ốc len' };
     const recipes: { name: string; use: Partial<Record<string, number>> }[] = [
       { name: 'Chè hạt sen nước cốt dừa', use: { SEN: 1, DUA: 1 } },
       { name: 'Canh chua cá lóc với cơm', use: { CA: 2, GAO: 1, DUA: 1 } },
       { name: 'Bánh xèo nước cốt dừa, giòn rụm', use: { GAO: 2, TRUNG: 2, DUA: 1 } },
       { name: 'Cá kho tộ với cơm trắng', use: { CA: 1, GAO: 1 } },
       { name: 'Chả cá thác lác chiên giòn', use: { CA: 2 } },
+      { name: 'Ốc len xào dừa', use: { LEN: 2, DUA: 1 } },
       { name: 'Rau muống xào tỏi với cơm', use: { RAU: 2, GAO: 1 } },
       { name: 'Cháo trứng nóng', use: { TRUNG: 1, GAO: 1 } },
       { name: 'Cơm nấu nước dừa', use: { GAO: 1, DUA: 1 } },
@@ -9221,6 +9231,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     for (const [key, n] of Object.entries(dish.use)) {
       if (key === 'DUA') this.village.res.DUA -= n!;
       else if (key === 'SEN') this.lotusPods -= n!;
+      else if (key === 'LEN') this.ocLen -= n!;
       else this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 'RAU'] -= n!;
     }
     this.eat(dish.belly + (this.crafts.has('MAM') ? 20 : 0));
@@ -12660,6 +12671,38 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
       }
     }
+    // Vong 21 — oc len xao dua: ban ngay nuoc rong, oc len bo tren bai bun ven rach, luom du 2 con + 1 dua thi xao dua o bep
+    if (!this.dayCycle.isNight && this.terrain.delta) {
+      const d = this.terrain.delta;
+      this.lenSnailT -= dt;
+      if (this.lenSnailT <= 0 && this.lenSnails.length < 4 && d.depthAt(this.player.x, this.player.y) === 0 && d.elevationAt(this.player.x, this.player.y) < 0.5) {
+        this.lenSnailT = 3;
+        for (let k = 0; k < 10; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const rr = 80 + Math.random() * 140;
+          const x = this.player.x + Math.cos(a) * rr;
+          const y = this.player.y + Math.sin(a) * rr * 0.7;
+          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) >= 0.5) continue;
+          this.lenSnails.push({ x, y, vx: (Math.random() - 0.5) * 4 });
+          break;
+        }
+      }
+    }
+    for (let i = this.lenSnails.length - 1; i >= 0; i--) {
+      const sn = this.lenSnails[i];
+      sn.x += sn.vx * dt;
+      if (!this.player.isDead && Math.hypot(sn.x - this.player.x, sn.y - this.player.y) < 22) {
+        this.lenSnails.splice(i, 1);
+        this.sound.playPickup();
+        if (this.ocLen >= 6) {
+          this.player.cash += 5;
+          this.particles.spawnFloatingText('Giỏ ốc len đầy rồi (6 con), con này bán luôn $5', sn.x, sn.y - 24, '#f0c860', 10);
+        } else {
+          this.ocLen++;
+          this.particles.spawnFloatingText('Lượm ốc len (đang có ' + this.ocLen + ' con — đủ 2 con + 1 dừa thì xào dừa ở bếp)', sn.x, sn.y - 24, '#f0c860', 10);
+        }
+      }
+    }
     for (let i = this.mushrooms.length - 1; i >= 0; i--) {
       const mu = this.mushrooms[i];
       if (!this.player.isDead && Math.hypot(mu.x - this.player.x, mu.y - this.player.y) < 40) {
@@ -15881,6 +15924,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.snails.length) {
       this.camera.applyTransform(ctx);
       for (const sn of this.snails) if (this.camera.isVisible(sn.x, sn.y, 20)) CS.drawSnail(ctx, sn.x, sn.y, sn.vx >= 0 ? 1 : -1);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.lenSnails.length) {
+      this.camera.applyTransform(ctx);
+      for (const sn of this.lenSnails) if (this.camera.isVisible(sn.x, sn.y, 20)) CS.drawSnail(ctx, sn.x, sn.y, sn.vx >= 0 ? 1 : -1);
       this.camera.restoreTransform(ctx);
     }
     if (this.mushrooms.length) {
