@@ -52,7 +52,7 @@ import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
 import { Serpent } from './serpent';
 import { MaLai } from './malai';
-import { MaTroi } from './matroi';
+import { MaTroiSystem, type WispCtx } from './wisps';
 import { Narrator } from './narrator';
 import { TallGrass, type Clump } from './grass';
 import { HoMay } from './homay';
@@ -281,10 +281,34 @@ export class Game {
   private morningFairDay = -1;
   /** Ma lai: flying heads that hunt after midnight */
   private maLai: MaLai[] = [];
-  /** Will-o'-the-wisps: follow one at night to treasure, or to an ambush */
-  private maTroi: MaTroi[] = [];
-  /** Ma trơi dẫn đường đêm không trăng: đốm đang dẫn bạn, đi theo thì được thưởng */
-  private guideTroi: MaTroi | null = null;
+  /** Will-o'-the-wisps: follow one at night to treasure, or to an ambush (xem src/wisps.ts). */
+  wisps = new MaTroiSystem();
+
+  /** The shared objects a wisp can touch, built fresh per call (cheap plain object). */
+  private wispCtx(): WispCtx {
+    return {
+      player: this.player,
+      tombs: this.tombs,
+      village: this.terrain.delta ? { x: this.terrain.delta.village.x, y: this.terrain.delta.village.y } : null,
+      isMoonlessNight: this.nightOmens.event === 'KHONG_TRANG',
+      starBlessNight: this.starBlessNight,
+      nightNumber: this.nightNumber,
+      spawner: this.spawner,
+      zombies: this.zombies,
+      particles: this.particles,
+      sound: this.sound,
+      ui: this.ui,
+      narrator: this.narrator,
+      addFear: (d) => {
+        this.fear = Math.max(0, Math.min(100, this.fear + d));
+      },
+      giveCharm: (source) => this.giveCharm(source),
+      giveAttachment: (where) => {
+        this.giveAttachment(where);
+      },
+      dryPointNear: (x, y, minD, maxD) => this.dryPointNear(x, y, minD, maxD),
+    };
+  }
   /** Bà Ngoại, telling this story years later, comments on what you do */
   private narrator = new Narrator();
   private deepWarnT = 0;
@@ -1399,16 +1423,12 @@ export class Game {
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
     if (crossed(0.74) && this.festival === 'GIO' && !this.stranger) this.spawnStranger();
     if (crossed(0.58)) {
-      this.spawnMaTroi();
+      this.wisps.spawn(this.wispCtx());
       // Đêm không trăng tối đen, chỉ một đốm lửa thì khó tìm — mọc thêm một đốm nữa để có nhiều cơ hội gặp
-      if (this.nightOmens.event === 'KHONG_TRANG') this.spawnMaTroi();
+      if (this.nightOmens.event === 'KHONG_TRANG') this.wisps.spawn(this.wispCtx());
     }
     // Ma trơi dẫn đường đêm không trăng: tới 0.85 mà bạn chưa lại gần thì nó tắt lịm, mất dấu
-    if (crossed(0.85) && this.guideTroi && this.guideTroi.state === 'IDLE') {
-      this.maTroi = this.maTroi.filter((m) => m !== this.guideTroi);
-      this.guideTroi = null;
-      this.ui.showEventBanner('🌑 Ma trơi dẫn đường tắt lịm giữa đêm không trăng — không đi theo thì mất dấu rồi.', 4500);
-    }
+    if (crossed(0.85)) this.wisps.dropIdleGuide(this.wispCtx());
     if (crossed(0.68) && this.nightNumber >= 2 && Math.random() < 0.22) {
       this.showerT = 26;
       this.ui.showEventBanner('☄️ Mưa sao băng! Đá trời rơi rào rào, coi vòng đỏ mà né. Sáng ra nhặt sắt trời.', 5000);
@@ -1920,8 +1940,7 @@ export class Game {
       this.nightOmens.event = 'NONE';
       if (this.serpent && this.serpent.state !== 'DEAD') this.serpent = null;
       this.maLai = [];
-      this.maTroi = [];
-      this.guideTroi = null;
+      this.wisps.reset();
       this.songBoat = null;
       this.raceStart = null;
       this.cakeSeller = null;
@@ -3944,8 +3963,7 @@ export class Game {
     this.hornetNests = [];
     this.swarms = [];
     this.maLai = [];
-    this.maTroi = [];
-    this.guideTroi = null;
+    this.wisps.reset();
     this.torches.reset();
     this.tallGrass = null;
     this.heat = 0;
@@ -9187,77 +9205,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
   }
 
-  private spawnMaTroi() {
-    const p = this.player;
-    // rises over a grave if there is one nearby, otherwise somewhere out in the dark
-    const tomb = this.tombs.find((t) => Math.hypot(t.x - p.x, t.y - p.y) > 300 && Math.hypot(t.x - p.x, t.y - p.y) < 1100);
-    const from = tomb ? { x: tomb.x, y: tomb.y - 20 } : this.dryPointNear(p.x, p.y, 420, 700);
-    if (!from) return;
-    // Đêm không trăng: ma trơi này dẫn đường về chỗ khô an toàn gần làng, không phải bẫy
-    const guiding = this.nightOmens.event === 'KHONG_TRANG' && !this.guideTroi;
-    const to = guiding && this.terrain.delta ? this.dryPointNear(this.terrain.delta.village.x, this.terrain.delta.village.y, 200, 450) ?? this.dryPointNear(from.x, from.y, 500, 900) : this.dryPointNear(from.x, from.y, 500, 900);
-    if (!to) return;
-    const m = new MaTroi(from.x, from.y, to.x, to.y);
-    // Vong 13 — cai thien D: dem da cung sao giai han thi ma troi khong con la bay
-    if (this.starBlessNight === this.nightNumber) m.trap = false;
-    if (guiding) {
-      m.guide = true;
-      this.guideTroi = m;
-    }
-    this.maTroi.push(m);
-    this.ui.showEventBanner(
-      guiding
-        ? '🌑 Đêm không trăng, có đốm lửa xanh bay chầm chậm như muốn dẫn đường... Đi theo nó tới chỗ khô an toàn thì được thưởng, không đi thì mất dấu.'
-        : '🔥 Đằng xa có đốm lửa xanh lập lòe... Ma trơi. Người xưa nói theo nó thì gặp của, mà cũng có khi gặp họa.',
-      5000
-    );
-  }
-
-  private updateMaTroi(dt: number) {
-    if (!this.maTroi.length) return;
-    const p = this.player;
-    for (const m of this.maTroi) {
-      const was = m.state;
-      const settled = m.update(dt, p.x, p.y);
-      if (was === 'IDLE' && m.state === 'LEAD') this.particles.spawnFloatingText('Ma trơi bay đi... như muốn dắt mình theo', m.x, m.y - 60, '#9fe8d8', 11);
-      if (!settled) continue;
-      // it settled and you walked up to it
-      if (m.guide) {
-        // Ma trơi dẫn đường đêm không trăng: tới được chỗ an toàn thì thưởng chắc, không có bẫy
-        const cash = 90 + Math.floor(Math.random() * 60);
-        p.cash += cash;
-        this.fear = Math.max(0, this.fear - 20);
-        this.sound.playAchievement();
-        this.particles.spawnFloatingText(`Theo ma trơi tới chỗ khô an toàn: đào được hũ bạc (+$${cash}), được một lá bùa, nhẹ cả người`, m.x, m.y - 50, '#9affd8', 13);
-        this.narrator.say('TREASURE', true);
-        this.giveCharm('Ma trơi dẫn đường đêm không trăng');
-        if (this.guideTroi === m) this.guideTroi = null;
-      } else if (m.trap) {
-        this.sound.playBossRoar();
-        this.fear = Math.min(100, this.fear + 15);
-        this.particles.spawnFloatingText('Lửa tắt phụt, dưới đất có tay thò lên!', m.x, m.y - 50, '#ff6a5a', 13);
-        this.narrator.say('AMBUSH', true);
-        const kinds = [ZombieType.RUNNER, ZombieType.WALKER, ZombieType.WALKER, ZombieType.RUNNER];
-        kinds.forEach((k, i) => {
-          const a = (i / kinds.length) * Math.PI * 2;
-          const z = new Zombie(this.spawner.nextZombieId++, m.x + Math.cos(a) * 70, m.y + Math.sin(a) * 50, k, 1);
-          z.emergeTimer = 0.6;
-          this.zombies.push(z);
-        });
-      } else {
-        const cash = 50 + Math.floor(Math.random() * 60);
-        p.cash += cash;
-        this.sound.playAchievement();
-        this.particles.spawnFloatingText(`Đào lên được hũ bạc cũ (+$${cash})`, m.x, m.y - 50, '#9affd8', 13);
-        this.narrator.say('TREASURE', true);
-        const r = Math.random();
-        if (r < 0.4) this.giveCharm('Trong hũ của ma trơi');
-        else if (r < 0.7) this.giveAttachment('Trong hũ của ma trơi');
-      }
-    }
-    this.maTroi = this.maTroi.filter((m) => m.state !== 'GONE');
-  }
-
   private giveAttachment(where: string): boolean {
     const all: { id: 'SILENCER' | 'BAYONET' | 'LAMP'; name: string }[] = [
       { id: 'SILENCER', name: 'ống tre giảm thanh (bắn không đánh động)' },
@@ -11298,7 +11245,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.maLai = this.maLai.filter((m) => !(m.state === 'DEAD' && m.t > 0.8));
     }
     this.updateMaDa(dt);
-    this.updateMaTroi(dt);
+    this.wisps.update(dt, this.wispCtx());
     this.updateMoonShadow(dt);
     this.torches.update(dt, this.torchCtx());
     this.updatePeople(dt);
@@ -12968,8 +12915,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
       }
       // Đạn bạc xua tan ma trơi (đạn thường thì bay xuyên qua, ma trơi chỉ là lửa)
-      if (this.maTroi.length) {
-        const mt = this.maTroi.find((q) => q.state !== 'GONE' && !q.guide && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, q.x, q.y, 14));
+      if (this.wisps.count) {
+        const mt = this.wisps.list.find((q) => q.state !== 'GONE' && !q.guide && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, q.x, q.y, 14));
         if (mt && b.isSilver) {
           b.isDead = true;
           mt.state = 'GONE';
@@ -14614,7 +14561,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       renderFireflies(ctx, vLeft, vTop, vW, vH, this.runClock, (x, y) => this.terrain.delta!.elevationAt(x, y));
       this.serpent?.renderGlow(ctx, this.runClock);
       if (this.stranger) drawStrangerGlow(ctx, this.stranger.x, this.stranger.y, this.runClock, this.stranger.fake);
-      for (const m of this.maTroi) m.renderGlow(ctx, this.runClock);
+      for (const m of this.wisps.list) m.renderGlow(ctx, this.runClock);
       for (const m of this.maLai) m.renderGlow(ctx, this.runClock);
       // drowned with a silver purse at the belt glint in the dark
       const tw = Math.floor(this.runClock * 4) % 3;
