@@ -791,6 +791,8 @@ export class Game {
   /** Bến đò đưa dân qua sông: một chuyến mỗi ngày, 2-3 dân, 14 s, Người Chìm chạm tới xuồng là mất một người */
   private ferryTrip: { count: number; t: number } | null = null;
   private ferryTripDay = -1;
+  /** Vong 19 — va xuong ben do: Nguoi Chim niu xuong lam thung, sang sau E va 1 tre moi cho do duoc */
+  private ferryDamaged = false;
   /** Lò rèn đúc đạn theo ngày: 1 sắt + 1 than mỗi mẻ, tối đa 3 mẻ mỗi ngày, đúc xong thì nòng súng nguội hẳn */
   private forgeMadeDay = -1;
   private forgeMade = 0;
@@ -4314,6 +4316,7 @@ export class Game {
     this.morningFairDay = -1;
     this.ferryTrip = null;
     this.ferryTripDay = -1;
+    this.ferryDamaged = false;
     this.forgeMadeDay = -1;
     this.forgeMade = 0;
     this.silverAmmo = 0;
@@ -6897,8 +6900,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const near = this.zombies.find((z) => !z.isDead && z.emergeTimer <= 0 && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 90);
     if (near) {
       trip.count--;
+      this.ferryDamaged = true;
       near.x += (near.x - this.player.x) * 0.5;
-      this.particles.spawnFloatingText('Người Chìm níu xuồng, một bà con bị kéo xuống nước!', this.player.x, this.player.y - 60, '#ff9a7a', 12);
+      this.particles.spawnFloatingText('Người Chìm níu xuồng, một bà con bị kéo xuống nước! Xuồng bị thủng, sáng mai vá 1 tre mới chở được.', this.player.x, this.player.y - 60, '#ff9a7a', 12);
       this.sound.playSplashBig();
       if (trip.count <= 0) {
         this.ferryTrip = null;
@@ -6994,6 +6998,18 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.raftT = 50;
       this.sound.playMinePlace();
       this.particles.spawnFloatingText('Đốn mấy thân chuối kết bè: thả trôi qua sông được chừng một lát', p.x, p.y - 50, '#c8d090', 12);
+      return true;
+    }
+    // Vong 19 — va xuong ben do: xuong bi niu thung thi sang sau E va 1 tre moi cho do duoc
+    if (this.hasSkiff && this.atPierEnd() && !this.dayCycle.isNight && this.ferryDamaged) {
+      if (this.village.res.TRE < 1) {
+        this.particles.spawnFloatingText('Vá xuồng thủng cần 1 tre', p.x, p.y - 40, '#f87171', 11);
+      } else {
+        this.village.res.TRE -= 1;
+        this.ferryDamaged = false;
+        this.sound.playMinePlace();
+        this.particles.spawnFloatingText('Vá kín đáy xuồng rồi, hôm nay chở đò được lại', p.x, p.y - 40, '#e8dcc0', 11);
+      }
       return true;
     }
     if (this.hasSkiff && this.atPierEnd() && !this.dayCycle.isNight && this.ferryTripDay !== this.nightNumber && !this.ferryTrip) {
@@ -14555,7 +14571,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: dish ? `NẤU: ${dish.name.toUpperCase()}` : close ? `BẾP TRỐNG (thiếu ${close.missing} là có ${close.name.toUpperCase()})` : 'BẾP TRỐNG', x: sc.x, y: sc.y };
       } else if (this.hasSkiff && this.atPierEnd() && !this.dayCycle.isNight && this.ferryTripDay !== this.nightNumber && !this.ferryTrip) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'ĐƯA DÂN QUA SÔNG', x: sc.x, y: sc.y };
+        this.promptScreen = { label: this.ferryDamaged ? 'VÁ XUỒNG THỦNG (1 tre, không vá thì hôm nay mất chuyến đò)' : 'ĐƯA DÂN QUA SÔNG', x: sc.x, y: sc.y };
       } else if (!this.hasSkiff && this.atPierEnd()) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐÓNG XUỒNG (4 tre, 1 dầu)', x: sc.x, y: sc.y };
