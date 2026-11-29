@@ -1233,6 +1233,33 @@ export function drawSapodilla(ctx: Ctx, x: number, y: number, growing: boolean, 
   blit(ctx, b, x, y);
 }
 
+export function drawBonBon(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
+  const b = bake(`bonbon|${growing ? 1 : 0}|${fruits}`, 30, 40, 15, 39, (p) => {
+    if (!growing) {
+      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // tán tròn xanh sáng, chùm bòn bon vàng nâu treo thành chùm dài
+    p.line(15, 38, 15, 20, '#5a3a20', 3);
+    p.ellipse(15, 16, 13, 7, '#3a7a2a');
+    p.ellipse(15, 12, 9, 5, '#4a9a3a');
+    p.dither(4, 10, 22, 6, '#2a5a1e', 2);
+    p.px(10, 12, '#7ac85a');
+    p.px(20, 10, '#7ac85a');
+    p.px(15, 8, '#7ac85a');
+    for (let i = 0; i < fruits; i++) {
+      const fx = 11 + i * 8;
+      p.line(fx, 20, fx, 24, '#8a6a3a', 1);
+      for (let j = 0; j < 3; j++) {
+        const fy = 26 + j * 3;
+        p.ball(fx - 2 + (j % 2) * 3, fy, 2, 2, '#d8b060');
+        p.ball(fx - 1 + (j % 2) * 2, fy, 1.5, 1.5, '#f0d090');
+      }
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawMangosteen(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
   const b = bake(`mangosteen|${growing ? 1 : 0}|${fruits}`, 30, 40, 15, 39, (p) => {
     if (!growing) {
