@@ -14943,6 +14943,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         for (const b of this.boats) {
           if (this.camera.isVisible(b.x, b.y, 140)) sp.castBlob(b.x, b.y, 34, 22);
         }
+        // Vong 22 — cai thien D: cay trong moi (xoai, ban, dua xiem, dua nuoc, dau) cung do bong theo nang/mat trang
+        if (this.mangoTree && this.camera.isVisible(this.mangoTree.x, this.mangoTree.y, 120)) sp.castBlob(this.mangoTree.x, this.mangoTree.y, 18, 90);
+        for (const btree of this.banTrees) if (this.nightNumber - btree.day >= 2 && this.camera.isVisible(btree.x, btree.y, 120)) sp.castBlob(btree.x, btree.y, 16, 70);
+        if (this.coconutPalm && this.camera.isVisible(this.coconutPalm.x, this.coconutPalm.y, 120)) sp.castPalm(this.coconutPalm.x, this.coconutPalm.y, 200, 70);
+        for (const np of this.nipa) if (this.camera.isVisible(np.x, np.y, 120)) sp.castBlob(np.x, np.y, 14, 40);
+        if (this.mulberry && this.camera.isVisible(this.mulberry.x, this.mulberry.y, 120)) sp.castBlob(this.mulberry.x, this.mulberry.y, 10, 30);
       }
       // Đình là nhà cao nhất làng: đổ bóng dài theo nắng xiên (chiều cao giới hạn
       // để bóng không nuốt cả làng lúc mặt trời sát chân trời)
