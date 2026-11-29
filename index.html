@@ -71,8 +71,8 @@
       .boot-sub { font-size: 22px; color: #ffd8a0; margin-top: 10px; letter-spacing: 0.12em; }
       .boot-foot { position: absolute; left: 0; right: 0; bottom: 9vh; text-align: center; }
       .boot-bar { width: min(320px, 70vw); height: 10px; margin: 0 auto 12px; background: #2a1c0e; border: 2px solid #8a6238; overflow: hidden; }
-      .boot-bar b { display: block; width: 35%; height: 100%; background: #e8b45a; animation: boot-load 1.2s ease-in-out infinite; }
-      @keyframes boot-load { from { translate: -100% 0; } to { translate: 290% 0; } }
+      .boot-bar b { display: block; width: 0%; height: 100%; background: #e8b45a; transition: width 0.25s ease; }
+      .boot-pct { font-size: 20px; color: #ffd27a; letter-spacing: 0.1em; margin-bottom: 4px; }
       .boot-tip { font-size: 22px; color: #f4e6c2; text-shadow: 0 2px 0 #000; min-height: 1.2em; }
 () => `      /* Den troi bay len, nha san soi bong xuong nuoc (huong E, mon 1) */
       .boot-lanterns { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -137,7 +137,8 @@
         <div class="boot-sub">MỘT CHUYẾN XUỐNG GHE</div>
       </div>
       <div class="boot-foot">
-        <div class="boot-bar"><b></b></div>
+        <div class="boot-bar"><b id="bootBarFill"></b></div>
+        <div class="boot-pct" id="bootPct">0%</div>
         <div class="boot-tip" id="bootTip">Đang thả ghe xuống nước...</div>
       </div>
     </div>
@@ -146,10 +147,24 @@
         var tips = ['Đang thả ghe xuống nước...', 'Thắp đèn lồng quanh làng...', 'Nước ròng ban ngày, đêm nước dâng...', 'Người Chìm sợ ánh đèn...'];
         var i = 0;
         var el = document.getElementById('bootTip');
+        var fill = document.getElementById('bootBarFill');
+        var pct = document.getElementById('bootPct');
         window.__bootTips = setInterval(function () {
           i = (i + 1) % tips.length;
           if (el) el.textContent = tips[i];
         }, 1400);
+        /* Tien trinh that: main.ts bao cao tung moc that (nap xong module, dung xong
+           game, nap xong chu, ve xong khung dau) thay vi thanh chay gia vo dinh. */
+        window.__bootProgress = function (p, label) {
+          p = Math.max(0, Math.min(100, Math.round(p)));
+          if (fill) fill.style.width = p + '%';
+          if (pct) pct.textContent = p + '%';
+          if (label && el) {
+            el.textContent = label;
+            if (window.__bootTips) { clearInterval(window.__bootTips); window.__bootTips = 0; }
+          }
+        };
+        window.__bootProgress(8, 'Đang mở ghe...');
       })();
     </script>
     <main id="gameStage">
