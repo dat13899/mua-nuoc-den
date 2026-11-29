@@ -341,6 +341,10 @@ export class Game {
   /** Vong 11 — trong sen lay guong sen: ao sen canh lang, gieo 1 rau, qua 2 dem hai 2 guong sen — ban $15/gương hoặc nấu chè sen +30 máu */
   private lotusPond: { x: number; y: number; plantedDay: number } | null = null;
   private lotusPods = 0;
+  /** Vong 13 — trau keo xe cho lua: xe cho lua canh lang, ngay gat E thue trau keo mot chuyen cho 4 lon gao ve kho; 2 chuyen/ngay, trau met thi cho an 1 rau */
+  private riceCart: { x: number; y: number } | null = null;
+  private cartTripDay = -1;
+  private cartTripCount = 0;
   /** Vong 12 — nuoi ca chep trong ao sen: tha 2 ca chep $20 luc sen dang moc, ca lon sau 3 dem — ban $60 hoac tha phong sinh +2 cong duc */
   private carpDay = -1;
   private carpCount = 0;
@@ -2386,6 +2390,34 @@ export class Game {
       }
       return true;
     }
+    // Vong 13 — trau keo xe cho lua: ban ngay o xe, ngay da gat thi trau keo mot chuyen cho 4 lon gao ve kho; 2 chuyen/ngay, met thi cho an 1 rau
+    const rc = this.riceCart;
+    if (rc && !this.dayCycle.isNight && Math.hypot(rc.x - this.player.x, rc.y - this.player.y) < 60) {
+      if (this.cartTripDay !== this.nightNumber) {
+        this.cartTripDay = this.nightNumber;
+        this.cartTripCount = 0;
+      }
+      if (!this.paddies.some((pd) => pd.harvested)) {
+        this.particles.spawnFloatingText('Chưa gặt ô lúa nào hôm nay — ra ruộng gặt lúa trước đã, rồi trâu mới có lúa mà chở', this.player.x, this.player.y - 60, '#c8b890', 11);
+        return true;
+      }
+      if (this.cartTripCount >= 2) {
+        if (this.pantry.RAU < 1) {
+          this.particles.spawnFloatingText('Trâu kéo xe mệt rồi, cho ăn 1 rau muống mới chở tiếp được', this.player.x, this.player.y - 60, '#c8b890', 11);
+        } else {
+          this.pantry.RAU--;
+          this.cartTripCount = 0;
+          this.sound.playPickup();
+          this.particles.spawnFloatingText('Cho trâu ăn rau muống, trâu khỏe lại, kéo xe chở lúa tiếp được', this.player.x, this.player.y - 60, '#9fe8a8', 12);
+        }
+        return true;
+      }
+      this.cartTripCount++;
+      this.pantry.GAO += 4;
+      this.sound.playMoo();
+      this.particles.spawnFloatingText('Trâu kéo xe chở lúa về kho: +4 lon gạo (chuyến ' + this.cartTripCount + '/2 hôm nay)', rc.x, rc.y - 60, '#e8d07a', 12);
+      return true;
+    }
     const rj = this.rainJar;
     if (rj && Math.hypot(rj.x - this.player.x, rj.y - this.player.y) < 40) {
       if (this.locInJar > 0 && this.nightNumber - this.locJarDay < 3 && this.locFedDay !== this.nightNumber && this.pantry.RAU >= 1) {
@@ -3361,6 +3393,9 @@ export class Game {
     this.herbs = 0;
     this.lotusPond = null;
     this.lotusPods = 0;
+    this.riceCart = null;
+    this.cartTripDay = -1;
+    this.cartTripCount = 0;
     this.carpDay = -1;
     this.carpCount = 0;
     this.kiteSpot = null;
@@ -3849,6 +3884,16 @@ export class Game {
         this.lotusPond = { x: px, y: py, plantedDay: -1 };
       }
       taken.push(this.lotusPond);
+      for (let k = 0; k < 300 && !this.riceCart; k++) {
+        const a = k * 2.1 + 1.7;
+        const cx = delta.village.x + Math.cos(a) * (180 + k * 2.5);
+        const cy = delta.village.y + Math.sin(a) * (130 + k * 1.8);
+        if (delta.depthAt(cx, cy) > 0 || delta.inHouse(cx, cy, 130) || delta.inHouse(cx, cy + 120, 60) || delta.onPath(cx, cy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - cx, o.y - cy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - cx, o.y - cy) < 100)) continue;
+        this.riceCart = { x: cx, y: cy };
+      }
+      taken.push(this.riceCart);
       for (let k = 0; k < 300 && !this.kiteSpot; k++) {
         const a = k * 2.3 + 0.4;
         const kx = delta.village.x + Math.cos(a) * (180 + k * 2.5);
@@ -13484,6 +13529,10 @@ ${this.runSummary()}`,
       } else if (!promptPoi && this.hammock && !this.dayCycle.isNight && Math.hypot(this.hammock.x - this.player.x, this.hammock.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'NẰM VÕNG NGỦ TRƯA', x: s.x, y: s.y };
+      } else if (!promptPoi && this.riceCart && !this.dayCycle.isNight && Math.hypot(this.riceCart.x - this.player.x, this.riceCart.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        const done = this.cartTripDay === this.nightNumber ? this.cartTripCount : 0;
+        this.promptScreen = { label: !this.paddies.some((pd) => pd.harvested) ? 'XE CHỞ LÚA (chưa gặt ô nào hôm nay)' : done >= 2 ? 'TRÂU KÉO XE MỆT — CHO ĂN 1 RAU' : 'THUÊ TRÂU KÉO XE CHỞ LÚA (chở 4 lon gạo về kho · đã chở ' + done + '/2 hôm nay)', x: s.x, y: s.y };
       } else if (!promptPoi && this.rainJar && Math.hypot(this.rainJar.x - this.player.x, this.rainJar.y - this.player.y) < 40) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.locInJar > 0 && this.nightNumber - this.locJarDay >= 3 ? 'BÁN CÁ LÓC TRONG LU ($25/con, có ' + this.locInJar + ' con)' : this.locInJar > 0 ? 'LU CÓ CÁ LÓC ĐANG LỚN (' + this.locInJar + ' con, còn ' + (3 - (this.nightNumber - this.locJarDay)) + ' ngày)' + (this.locFedDay !== this.nightNumber && this.pantry.RAU >= 1 ? ' · CHO ĂN 1 RAU' : '') : this.rainJar.fill >= 0.25 ? 'MÚC NƯỚC MƯA' : 'LU CẠN', x: s.x, y: s.y };
@@ -14421,6 +14470,11 @@ ${this.runSummary()}`,
     if (this.hammock && this.camera.isVisible(this.hammock.x, this.hammock.y, 90)) {
       this.camera.applyTransform(ctx);
       VP.drawHammock(ctx, this.hammock.x, this.hammock.y, this.runClock, this.hammock.day === this.nightNumber);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.riceCart && this.camera.isVisible(this.riceCart.x, this.riceCart.y, 90)) {
+      this.camera.applyTransform(ctx);
+      VP.drawRiceCart(ctx, this.riceCart.x, this.riceCart.y);
       this.camera.restoreTransform(ctx);
     }
     if (this.stunFish.length) {

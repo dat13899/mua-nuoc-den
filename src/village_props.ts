@@ -550,6 +550,35 @@ export function drawKeoVendor(ctx: Ctx, x: number, y: number, time: number) {
   blit(ctx, b, x, y);
 }
 
+// ------------------------------------------------------------------ rice cart (xe cho lua trau keo)
+// Wooden cart with two big spoked wheels, loaded with golden rice sheaves.
+export function drawRiceCart(ctx: Ctx, x: number, y: number) {
+  footShadow(ctx, x, y, 70);
+  const b = bake('ricecart', 44, 26, 22, 25, (p) => {
+    // bed planks
+    p.box(6, 8, 32, 4, '#8a6a3a');
+    p.rect(6, 8, 32, 1, '#a8884a');
+    // side rails
+    p.rect(6, 5, 32, 2, '#6a4a28');
+    // rice sheaves piled golden on the bed
+    p.rect(10, 1, 10, 5, '#e8c848');
+    p.rect(12, 0, 6, 2, '#f0d868');
+    p.rect(24, 2, 10, 4, '#d8b838');
+    p.rect(26, 1, 6, 2, '#e8c848');
+    // shafts reaching forward to the buffalo
+    p.line(38, 10, 44, 12, '#6a4a28');
+    p.line(38, 12, 44, 12, '#6a4a28');
+    // two big spoked wheels
+    p.rect(8, 12, 10, 10, '#5a3a20');
+    p.rect(10, 14, 6, 6, '#8a6a3a');
+    p.rect(12, 16, 2, 2, '#3a2810');
+    p.rect(28, 12, 10, 10, '#5a3a20');
+    p.rect(30, 14, 6, 6, '#8a6a3a');
+    p.rect(32, 16, 2, 2, '#3a2810');
+  });
+  blit(ctx, b, x, y);
+}
+
 // ------------------------------------------------------------------ buffalo leaf roof (mai la che nang cho trau)
 export function drawBuffaloRoof(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 110);
