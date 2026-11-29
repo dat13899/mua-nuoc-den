@@ -11883,6 +11883,7 @@ ${this.runSummary()}`,
       this.serpent?.renderGlow(ctx, this.runClock);
       if (this.stranger) drawStrangerGlow(ctx, this.stranger.x, this.stranger.y, this.runClock, this.stranger.fake);
       for (const m of this.maTroi) m.renderGlow(ctx, this.runClock);
+      for (const m of this.maLai) m.renderGlow(ctx, this.runClock);
       // drowned with a silver purse at the belt glint in the dark
       const tw = Math.floor(this.runClock * 4) % 3;
       for (const z of this.zombies) {

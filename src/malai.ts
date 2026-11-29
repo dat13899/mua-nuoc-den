@@ -108,6 +108,25 @@ export class MaLai {
     return true;
   }
 
+  /** Marsh-gas glow around the head, drawn after the darkness layer so it can be seen at night */
+  renderGlow(ctx: CanvasRenderingContext2D, time: number) {
+    if (this.state === 'DEAD') return;
+    const hx = Math.round(this.x / 2) * 2;
+    const hy = Math.round((this.y - this.height) / 2) * 2;
+    const pulse = 0.7 + 0.3 * Math.sin(time * 3 + this.x * 0.05);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const halo = (size: number, alpha: number) => {
+      ctx.globalAlpha = alpha * pulse;
+      ctx.fillStyle = '#7aff9a';
+      ctx.fillRect(hx - size / 2, hy - size / 2, size, size);
+    };
+    halo(26, 0.06);
+    halo(16, 0.12);
+    halo(8, 0.28);
+    ctx.restore();
+  }
+
   render(ctx: CanvasRenderingContext2D, time: number) {
     const dying = this.state === 'DEAD';
     const fade = dying ? Math.max(0, 1 - this.t / 0.8) : 1;
