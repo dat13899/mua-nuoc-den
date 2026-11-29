@@ -82,6 +82,7 @@ import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
 import { drawBlackBoatSprite, drawRaceBoatSprite, drawSongBoatSprite } from './boat_sprites';
 import { dinhMetrics, drawDinhSprite, drawStageSprite } from './building_sprites';
 import { Wildlife } from './wildlife';
+import { EventBus } from './events';
 import { placeNests, renderNest, type Nest } from './nests';
 
 type Vow = 'LIEU_MANG' | 'CUNG_SONG' | 'CANH_CHUNG' | 'DOT_DONG';
@@ -148,6 +149,8 @@ export class Game {
   private promptNearbyCount = 0;
   /** Materials, built traps and build mode (river chapters) */
   village = new Village();
+  /** Cross-system events (see src/events.ts): Game emits, systems subscribe. */
+  events: EventBus = new EventBus();
   /** Mực, the dog */
   dog = new Dog();
   private scratchTrap: Zombie[] = [];
@@ -868,6 +871,11 @@ export class Game {
     this.resizeCanvas();
     window.addEventListener('resize', () => this.resizeCanvas());
 
+    // Charm hooks used to be a direct call inside onZombieKilled; they now
+    // listen on the bus so kill reactions live outside the combat path.
+    this.events.on('zombie-killed', ({ zombie }) => {
+      if (this.terrain.delta) this.charmsOnKill(zombie);
+    });
     this.bindUIControls();
     this.syncAllUI();
     this.openMainMenu();
@@ -13517,7 +13525,7 @@ ${this.runSummary()}`,
     }
     if (this.character) this.gainXp(Math.max(2, z.config.cashValue * 0.6) * (1 + this.meta.data.upgrades.xpRank * 0.1));
     if (this.terrain.delta && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 80) this.player.grime.blood = Math.min(1, this.player.grime.blood + 0.04);
-    if (this.terrain.delta) this.charmsOnKill(z);
+    this.events.emit('zombie-killed', { zombie: z, fromBarrel });
     if (this.terrain.delta && this.dayCycle.isNight) {
       this.nightLog.kills++;
       if (this.dare?.kind === 'KILLS') this.dare.n++;
