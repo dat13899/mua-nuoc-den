@@ -94,8 +94,11 @@ export function renderRiverBackdrop(
     ctx.fillRect(0, y0, viewW, Math.min(bandH, hy - y0));
     if (b > 0) {
       ctx.fillStyle = css(mix(top, bot, Math.pow((b - 1) / (bands - 1), 1.4)));
-      for (let x = 0; x < viewW; x += 4) ctx.fillRect(x, y0, 2, 1);
-      for (let x = 2; x < viewW; x += 4) ctx.fillRect(x, y0 + 1, 2, 1);
+      // Zoom xa (cao > 324): checker thua gap doi, moi pixel ao nho hon
+      // tren man hinh nen nhin van nhu cu; 270/324 giu nguyen.
+      const ds = viewH > 324 ? 8 : 4;
+      for (let x = 0; x < viewW; x += ds) ctx.fillRect(x, y0, 2, 1);
+      for (let x = ds / 2; x < viewW; x += ds) ctx.fillRect(x, y0 + 1, 2, 1);
     }
   }
 

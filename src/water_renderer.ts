@@ -55,9 +55,12 @@ export class WaterReflectionRenderer {
     targetCtx.save();
     targetCtx.setTransform(1, 0, 0, 1, 0, 0);
     targetCtx.globalAlpha = 0.52;
-    for (let sy = yStart; sy < yEnd; sy++) {
+    // Zoom xa: gop 2 hang scanline vao 1 drawImage (405 hang -> 203 goi);
+    // muc 270/324 giu nguyen 1 hang/goi nhu cu.
+    const step = this.buffer.height > 324 ? 2 : 1;
+    for (let sy = yStart; sy < yEnd; sy += step) {
       const wave = Math.round(Math.sin(sy * 0.48 + time * 4.8) * 1.6);
-      targetCtx.drawImage(this.buffer, 0, sy, w, 1, wave, sy, w, 1);
+      targetCtx.drawImage(this.buffer, 0, sy, w, step, wave, sy, w, step);
     }
     targetCtx.restore();
   }

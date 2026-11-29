@@ -13869,7 +13869,9 @@ ${this.runSummary()}`,
       }
     }
     for (const door of this.terrain.blastDoors) {
-      this.depthQueue.push(door.y + door.height, 2, door);
+      if (this.camera.isVisible(door.x + door.width * 0.5, door.y + door.height * 0.5, Math.max(door.width, door.height) * 0.6 + 40)) {
+        this.depthQueue.push(door.y + door.height, 2, door);
+      }
     }
     for (const car of this.terrain.carWrecks) {
       if (this.camera.isVisible(car.x + car.width * 0.5, car.y + car.height * 0.5, Math.max(car.width, car.height) * 0.6 + 25)) {
@@ -13892,10 +13894,12 @@ ${this.runSummary()}`,
       }
     }
     for (const t of this.terrain.turrets) {
-      this.depthQueue.push(t.y + 4, 7, t);
+      if (this.camera.isVisible(t.x, t.y, 80)) this.depthQueue.push(t.y + 4, 7, t);
     }
     for (const gate of this.terrain.laserGates) {
-      this.depthQueue.push(gate.y + gate.height, 12, gate);
+      if (this.camera.isVisible(gate.x + gate.width * 0.5, gate.y + gate.height * 0.5, Math.max(gate.width, gate.height) * 0.6 + 40)) {
+        this.depthQueue.push(gate.y + gate.height, 12, gate);
+      }
     }
     for (const c of this.parallax.campfires) {
       if (this.camera.isVisible(c.x, c.y, 40)) {

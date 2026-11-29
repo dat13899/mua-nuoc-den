@@ -19,13 +19,19 @@ export class ShadowPass {
 
   /** dirX/dirY: unit direction shadows fall; length: world units of shadow per unit of height. */
   begin(camera: Camera, virtW: number, virtH: number, dirX: number, dirY: number, length: number) {
-    if (this.canvas.width !== virtW || this.canvas.height !== virtH) {
-      this.canvas.width = virtW;
-      this.canvas.height = virtH;
+    // Cap o muc viewHeight 324: 405 cho buffer 720x405 thi cap ve 576x324
+    // (bot ~36% so pixel xoa + ve bong), 270/324 giu nguyen kich thuoc.
+    const cw = Math.min(virtW, Math.round((virtW / Math.max(1, virtH)) * 324));
+    const ch = Math.min(virtH, 324);
+    if (this.canvas.width !== cw || this.canvas.height !== ch) {
+      this.canvas.width = cw;
+      this.canvas.height = ch;
     }
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    this.ctx.clearRect(0, 0, virtW, virtH);
+    this.ctx.clearRect(0, 0, cw, ch);
     camera.applyTransform(this.ctx);
+    // Ve vao buffer nho hon: thu nho toa do ao ve dung kich thuoc buffer.
+    this.ctx.scale(cw / virtW, ch / virtH);
     this.ctx.fillStyle = '#000';
     this.ox = dirX * length;
     this.oy = dirY * length;
@@ -101,7 +107,8 @@ export class ShadowPass {
     scene.save();
     scene.setTransform(1, 0, 0, 1, 0, 0);
     scene.globalAlpha = alpha;
-    scene.drawImage(this.canvas, 0, 0);
+    // Buffer bong co the nho hon scene (cap o 324): phong to ve dung khung.
+    scene.drawImage(this.canvas, 0, 0, scene.canvas.width, scene.canvas.height);
     scene.restore();
   }
 }

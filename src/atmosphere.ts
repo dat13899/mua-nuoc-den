@@ -196,8 +196,11 @@ export class Atmosphere {
         const a = sunShaft * (0.05 + 0.03 * Math.sin(time * 0.3 + i * 2));
         ctx.globalAlpha = a;
         const w = 10 + (i % 3) * 8;
-        for (let y = 0; y < viewH; y += 2) {
-          ctx.fillRect(Math.round(base + y * 0.45), y, w, 2);
+        // Zoom xa (cao > 324): doan tia dai gap doi, buoc gap doi — cung do
+        // phu, bot mot nua so goi; 270/324 giu nguyen.
+        const step = viewH > 324 ? 4 : 2;
+        for (let y = 0; y < viewH; y += step) {
+          ctx.fillRect(Math.round(base + y * 0.45), y, w, step);
         }
       }
       ctx.globalCompositeOperation = 'source-over';

@@ -56,17 +56,13 @@ export class DepthQueue {
     const n = this.count;
     if (n === 0) return;
 
+    // Native sort (TimSort, O(n log n)) thay insertion sort O(n^2): khi zoom xa
+    // so item trong khung tang ~2.25x thi insertion sort ton gap ~5x. Cac slot
+    // thua ngoai count mang sortY cu nen danh dau Infinity de chung rot xuong
+    // cuoi; push() ghi de lai sortY/kind/ref khi tai su dung slot do.
     const arr = this.items;
-    for (let i = 1; i < n; i++) {
-      const key = arr[i];
-      const keySortY = key.sortY;
-      let j = i - 1;
-      while (j >= 0 && arr[j].sortY > keySortY) {
-        arr[j + 1] = arr[j];
-        j--;
-      }
-      arr[j + 1] = key;
-    }
+    for (let i = n; i < arr.length; i++) arr[i].sortY = Infinity;
+    arr.sort((a, b) => a.sortY - b.sortY);
 
     for (let i = 0; i < n; i++) {
       visitor(arr[i]);

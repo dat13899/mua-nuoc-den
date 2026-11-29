@@ -30,6 +30,7 @@ export class LightingSystem {
   private glowCyan: HTMLCanvasElement;
   private glowCrimson: HTMLCanvasElement;
   private nearbyWalls: WallProp[] = [];
+  private coneHits: number[] = [];
   private dustMotes: { x: number; y: number; vx: number; vy: number; r: number }[] = [];
   enabled: boolean = true;
   /** Alpha of the darkness layer; driven by the day/night cycle. */
@@ -135,9 +136,11 @@ export class LightingSystem {
   }
 
   resize(width: number, height: number) {
-    // Stepped half-virtual resolution for crisp pixel-art light shadows
-    this.lightCanvas.width = Math.max(160, Math.floor(width * 0.5));
-    this.lightCanvas.height = Math.max(90, Math.floor(height * 0.5));
+    // Stepped half-virtual resolution for crisp pixel-art light shadows,
+    // cap o muc viewHeight 324: 405 cho 360x202 px thi cap ve 288x162
+    // (bot ~46% so pixel lop toi), 270/324 giu nguyen nhu cu.
+    this.lightCanvas.width = Math.max(160, Math.min(288, Math.floor(width * 0.5)));
+    this.lightCanvas.height = Math.max(90, Math.min(162, Math.floor(height * 0.5)));
     this.lightCtx.imageSmoothingEnabled = false;
   }
 
@@ -240,7 +243,7 @@ export class LightingSystem {
       if (!terrain.delta) this.punchRadialLight(lctx, terrain.worldWidth / 2, terrain.worldHeight / 2, 240, 0.45);
 
       for (const f of terrain.fireZones) {
-        this.punchRadialLight(lctx, f.x, f.y, f.radius * 2.1, Math.min(1, f.duration) * 0.9);
+        if (camera.isVisible(f.x, f.y, f.radius * 2.1 + 40)) this.punchRadialLight(lctx, f.x, f.y, f.radius * 2.1, Math.min(1, f.duration) * 0.9);
       }
 
       for (const s of smallLights) {
@@ -255,23 +258,23 @@ export class LightingSystem {
       }
 
       for (const u of terrain.uplinkZones) {
-        this.punchRadialLight(lctx, u.x, u.y, u.radius * 1.6, 0.72);
+        if (camera.isVisible(u.x, u.y, u.radius * 1.6 + 40)) this.punchRadialLight(lctx, u.x, u.y, u.radius * 1.6, 0.72);
       }
 
       for (const s of terrain.orbitalStrikes) {
-        this.punchRadialLight(lctx, s.x, s.y, s.radius * 1.5, 0.85);
+        if (camera.isVisible(s.x, s.y, s.radius * 1.5 + 40)) this.punchRadialLight(lctx, s.x, s.y, s.radius * 1.5, 0.85);
       }
 
       for (const p of terrain.shockPylons) {
-        this.punchRadialLight(lctx, p.x, p.y, p.flashTimer > 0 ? 280 : 95, p.flashTimer > 0 ? 1.0 : 0.45);
+        if (camera.isVisible(p.x, p.y, 320)) this.punchRadialLight(lctx, p.x, p.y, p.flashTimer > 0 ? 280 : 95, p.flashTimer > 0 ? 1.0 : 0.45);
       }
 
       for (const t of terrain.turrets) {
-        this.punchRadialLight(lctx, t.x, t.y, t.muzzleFlashTimer > 0 ? 185 : 105, 0.58);
+        if (camera.isVisible(t.x, t.y, 225)) this.punchRadialLight(lctx, t.x, t.y, t.muzzleFlashTimer > 0 ? 185 : 105, 0.58);
       }
 
       for (const c of terrain.supplyCrates) {
-        this.punchRadialLight(lctx, c.x, c.y, 125, 0.75);
+        if (camera.isVisible(c.x, c.y, 165)) this.punchRadialLight(lctx, c.x, c.y, 125, 0.75);
       }
 
       for (const b of terrain.barrels) {
@@ -365,6 +368,7 @@ export class LightingSystem {
       }
 
       for (const f of terrain.fireZones) {
+        if (!camera.isVisible(f.x, f.y, f.radius * 1.5 + 40)) continue;
         mainCtx.globalAlpha = Math.min(1, f.duration) * 0.24;
         const r = f.radius * 1.5;
         mainCtx.drawImage(this.glowAmber, f.x - r, f.y - r, r * 2, r * 2);
@@ -478,6 +482,31 @@ export class LightingSystem {
     coneGrad.addColorStop(0.68, 'rgba(255, 255, 255, 0.88)');
     coneGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
 
+    // Raycast 1 lan o goc rong nhat, 2 band hep noi suy khoang cach tu bang do:
+    // truoc day moi band raycast lai toan bo tuong (3x so tia). Hinh non giu
+    // nguyen vi cac tia cua band hep deu nam trong goc cua band rong.
+    const hits = this.coneHits;
+    hits.length = 0;
+    for (let i = 0; i <= rayCount; i++) {
+      const angle = aimAngle - halfAngle + (i / rayCount) * (halfAngle * 2);
+      const ex = px + Math.cos(angle) * coneLen;
+      const ey = py + Math.sin(angle) * coneLen;
+      let bestT = 1.0;
+      for (let wi = 0; wi < this.nearbyWalls.length; wi++) {
+        const w = this.nearbyWalls[wi];
+        const hit = MathUtils.segmentIntersectsRect(px, py, ex, ey, w.x, w.y, w.width, w.height);
+        if (hit && hit.t < bestT) {
+          bestT = hit.t;
+        }
+      }
+      hits.push(bestT);
+    }
+    const hitAt = (angle: number): number => {
+      const pos = ((angle - (aimAngle - halfAngle)) / (halfAngle * 2)) * rayCount;
+      const i0 = Math.max(0, Math.min(rayCount - 1, Math.floor(pos)));
+      const f = Math.max(0, Math.min(1, pos - i0));
+      return hits[i0] * (1 - f) + hits[i0 + 1] * f;
+    };
     // Layered bands: each pass punches the dark a little less far toward the edge, so the beam
     // fades out softly at its rim instead of cutting the screen into a lit half and a dark half
     lctx.save();
@@ -489,16 +518,9 @@ export class LightingSystem {
       lctx.moveTo(px, py);
       for (let i = 0; i <= rayCount; i++) {
         const angle = aimAngle - half + (i / rayCount) * (half * 2);
+        const bestT = hitAt(angle);
         const ex = px + Math.cos(angle) * coneLen;
         const ey = py + Math.sin(angle) * coneLen;
-        let bestT = 1.0;
-        for (let wi = 0; wi < this.nearbyWalls.length; wi++) {
-          const w = this.nearbyWalls[wi];
-          const hit = MathUtils.segmentIntersectsRect(px, py, ex, ey, w.x, w.y, w.width, w.height);
-          if (hit && hit.t < bestT) {
-            bestT = hit.t;
-          }
-        }
         // Let flashlight illuminate slightly past wall surface (+14px) so concrete top edges remain visible!
         const hx = px + (ex - px) * Math.min(1, bestT + 0.024);
         const hy = py + (ey - py) * Math.min(1, bestT + 0.024);
