@@ -473,8 +473,13 @@ export function drawKidSprite(ctx: CanvasRenderingContext2D, x: number, y: numbe
     p.rect(5, 11, 1, 2 + step, '#2a2420');
     p.ball(4, 8, 3, 2.6, lost ? '#c84a3a' : '#e8d8a8');
     p.rect(3, 7, 2, 1, '#f0e0b8');
+    p.px(4, 8, '#fff8ec'); // cuc ao
     p.ball(4, 4, 2.4, 2.2, '#d8a878');
     p.rect(2, 1, 4, 2, '#1a1410'); // hair
+    p.px(3, 3, '#1a1410'); // toc mai ru tran
+    p.px(5, 3, '#1a1410');
+    p.px(5, 5, '#a87a4a'); // mui
+    p.rect(3, 6, 2, 1, '#7a2a20'); // mieng
     p.fx(4, 4, 1, 1, '#141008');
     if (lost) p.fx(7, 7 + step, 1, 1, '#e8ff8a'); // firefly jar in hand
   });
@@ -504,8 +509,15 @@ export function drawMilitiaSprite(
     p.rect(7, 8, 12, 8, '#6a6a3a');
     p.rect(7, 8, 2, 8, '#8a8a4a');
     p.rect(7, 13, 12, 1, '#3a2a1a');
+    p.rect(8, 10, 3, 2, '#5a5a30'); // tui nguc
+    p.px(9, 10, '#8a8a4a');
+    p.rect(15, 13, 3, 2, '#4a3a22'); // tui dan o that lung
     p.ball(13, 4, 3.4, 3, '#d8a878');
     p.fx(15, 4, 1, 1, '#1a1008');
+    p.px(16, 5, '#a87a4a'); // mui
+    p.rect(14, 6, 2, 1, '#7a2a20'); // mieng
+    p.rect(10, 3, 1, 4, '#3a2a1a'); // day deo mu coi
+    p.rect(16, 3, 1, 4, '#3a2a1a');
     p.rect(5, 0, 16, 3, '#5a6a3a'); // mũ cối
     p.rect(7, 0, 12, 1, '#7a8a4a');
     if (firing) {
