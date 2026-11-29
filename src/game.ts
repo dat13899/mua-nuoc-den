@@ -389,6 +389,8 @@ export class Game {
   private alarmT = 0;
   /** Vong 7 — trong chau o dinh: danh chieu toi ton 2 dau, dem do Nguoi Chim cham 20% */
   private drumNight = -1;
+  /** Vòng 22 — cờ tướng ở đình: chiều (0.3–0.45) đánh 1 ván/ngày với ông đồ, thắng +$15 bớt 15 sợ */
+  private chessDay: number = -1;
   /** Bão lớn và trú bão trong đình: ngày đã báo bão, dân đã vào đình trú chưa, bão đang ập tới không */
   private stormDay = -1;
   private stormSheltered = false;
@@ -4093,6 +4095,24 @@ export class Game {
         this.gatherStormShelter();
         return true;
       }
+      // Vong 22 — co tuong o dinh: chieu (0.3-0.45) danh 1 van/ngay, thang +$15 bot 15 so
+      if (this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45) {
+        if (this.chessDay === this.nightNumber) {
+          this.particles.spawnFloatingText('Hôm nay đánh rồi, mai đánh tiếp', dn.x, dn.y - 60, '#c8b890', 11);
+        } else {
+          this.chessDay = this.nightNumber;
+          if (Math.random() < 0.55) {
+            this.player.cash += 15;
+            this.fear = Math.max(0, this.fear - 15);
+            this.sound.playAchievement();
+            this.particles.spawnFloatingText('Chiếu tướng! Thắng ván cờ với ông đồ — +$15, bớt 15 sợ', dn.x, dn.y - 60, '#ffd27a', 12);
+          } else {
+            this.fear = Math.max(0, this.fear - 5);
+            this.particles.spawnFloatingText('Thua ván cờ, ông đồ cười khà: "Mai đánh lại, đừng nóng!" — bớt 5 sợ', dn.x, dn.y - 60, '#c8b890', 11);
+          }
+        }
+        return true;
+      }
       if (this.dayCycle.time01 >= 0.45) {
         if (this.drumNight === this.nightNumber + 1) {
           this.particles.spawnFloatingText('Trống chầu đã đánh rồi — đêm nay chúng nó chậm hẳn, yên tâm', dn.x, dn.y - 60, '#c8b890', 11);
@@ -4759,6 +4779,7 @@ export class Game {
     this.offeredNight = -1;
     this.alarmT = 0;
     this.drumNight = -1;
+    this.chessDay = -1;
     this.leeches = 0;
     this.feastNight = -1;
     this.ghostKingNight = -1;
@@ -11180,6 +11201,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
   private dinhPrompt(): string {
     const next = Game.DINH_LEVELS[this.dinhLv];
+    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45) return this.chessDay === this.nightNumber ? 'ĐÁNH CỜ TƯỚNG (hôm nay đánh rồi)' : 'ĐÁNH CỜ TƯỚNG VỚI ÔNG ĐỒ (thắng +$15, bớt 15 sợ)';
     if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.45) return this.drumNight === this.nightNumber + 1 ? 'TRỐNG CHẦU ĐÃ ĐÁNH' : 'ĐÁNH TRỐNG CHẦU (2 dầu, Người Chìm chậm 20% đêm nay)';
     if (this.dinhLv >= 4 && !this.meleeFire) return 'RÈN DAO LỬA (2 sắt 1 dầu)';
     if (this.dinhLv >= 4 && this.starHeld > 0) return `ĐỔI MẢNH SAO LẤY ${this.starTrade % 2 === 0 ? 'ĐẠN' : 'BÙA'} (còn ${this.starHeld} mảnh)`;
@@ -16272,6 +16294,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.dikePost && this.camera.isVisible(this.dikePost.x, this.dikePost.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawDikePost(ctx, this.dikePost.x, this.dikePost.y, this.villageDike, this.villageDikeBuilt);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.dinh && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.55 && this.camera.isVisible(this.dinh.x + 40, this.dinh.y + 80, 60)) {
+      this.camera.applyTransform(ctx);
+      VP.drawChessBoard(ctx, this.dinh.x + 40, this.dinh.y + 80);
       this.camera.restoreTransform(ctx);
     }
     if (this.terrain.delta && !this.dayCycle.isNight && this.nightNumber === this.weddingDay && this.dayCycle.time01 >= 0.12) {

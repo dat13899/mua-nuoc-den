@@ -1358,6 +1358,21 @@ export function drawLionDance(ctx: Ctx, x: number, y: number, time: number) {
 /** Vong 20 — cai dai phat thanh cu dat tren ghe go canh dinh: nghe du bao dem nay */
 // ------------------------------------------------------------------ dike post (coc de, vong 22)
 // Coc de canh dinh: coc go dong dat, tre xep chong len theo tien do, xong thi cam co do
+// ------------------------------------------------------------------ chess board (ban co tuong, vong 22)
+// Ban co tuong dat truoc dinh buoi chieu: o vang, quan do/xanh
+export function drawChessBoard(ctx: Ctx, x: number, y: number) {
+  footShadow(ctx, x, y, 30);
+  const b = bake('chess', 22, 20, 11, 19, (p) => {
+    p.box(1, 1, 20, 16, '#c8a050');
+    p.box(2, 2, 18, 14, '#e8d0a0');
+    for (let k = 0; k < 9; k++) p.line(2 + k * 2, 2, 2 + k * 2, 16, '#8a6a3a', 1);
+    for (let k = 0; k < 5; k++) p.line(2, 2 + k * 3, 20, 2 + k * 3, '#8a6a3a', 1);
+    p.ball(5, 5, 2, 2, '#c8402a');
+    p.ball(17, 13, 2, 2, '#2a4a8a');
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawDikePost(ctx: Ctx, x: number, y: number, progress: number, built: boolean) {
   footShadow(ctx, x, y, 34);
   const b = bake(`dike|${Math.min(8, progress)}|${built ? 1 : 0}`, 24, 30, 12, 29, (p) => {
