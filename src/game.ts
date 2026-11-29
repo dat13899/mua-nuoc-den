@@ -10713,6 +10713,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ctx.lineWidth = 1;
       ctx.strokeRect(x0 + tl.x * sx, y0 + tl.y * sy, (br.x - tl.x) * sx, (br.y - tl.y) * sy);
       if (this.dinh) dot(this.dinh.x, this.dinh.y, '#e8c050', s + 2);
+      // Vong 17 — cai thien A: ban do hien them lao ngu phu o ben va thay lang ghe lang, khoi phai nho mo
+      if (this.fisherman) dot(this.fisherman.x, this.fisherman.y, '#a8d8f0', s);
+      if (this.healer) dot(this.healer.x, this.healer.y, '#7ac85a', s + 1);
       if (this.stranded) dot(this.stranded.x, this.stranded.y, '#5ad0ff', s + 2);
       if (this.turtle) dot(this.turtle.x, this.turtle.y, '#ffd040', s + 3);
       if (this.treasure) dot(this.treasure.x, this.treasure.y, '#ffd040', s + 2);
