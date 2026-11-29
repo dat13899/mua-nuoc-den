@@ -95,6 +95,7 @@ const VOWS: Record<Vow, { name: string; desc: string; tag: string }> = {
 
 import { NightOmens, type NightEvent } from './night_omens';
 import { Diary } from './diary';
+import { FishingSystem, type FishingCtx } from './fishing';
 import { WALL_FACADE_H, AIM_HEIGHT } from './types';
 
 export enum GameState {
@@ -161,8 +162,32 @@ export class Game {
   private fireflyLights: { x: number; y: number; life: number }[] = [];
   private charmKillCount = 0;
   private dashBitten = new Set<number>();
-  /** Fishing from the bank by day: bobber position, time cast, when a fish bites */
-  private fishing: { x: number; y: number; t: number; biteAt: number; bite: boolean } | null = null;
+  /** Cau ca: bobber, bite timing, pier-night spot (xem src/fishing.ts). */
+  fishing = new FishingSystem();
+
+  /** The shared objects a catch can touch, built fresh per call (cheap plain object). */
+  private fishingCtx(): FishingCtx {
+    return {
+      player: this.player,
+      delta: this.terrain.delta,
+      isNight: this.dayCycle.isNight,
+      nightNumber: this.nightNumber,
+      baitUntil: this.baitUntil,
+      raft: this.raft,
+      spawner: this.spawner,
+      zombies: this.zombies,
+      wildlife: this.wildlife,
+      village: this.village,
+      particles: this.particles,
+      sound: this.sound,
+      ui: this.ui,
+      giveCharm: (source) => this.giveCharm(source),
+      addDeeds: (n) => {
+        this.deeds += n;
+      },
+      addShake: (i, d) => this.addShake(i, d),
+    };
+  }
   /** Crates and oil drums floating down the river */
   private drifts: Drift[] = [];
   private driftTimer = 8;
@@ -680,8 +705,6 @@ export class Game {
   /** Đêm hội thả đèn trời đêm rằm: đốt ở sân đình, 1 dầu + 1 tre mỗi đèn, tối đa 3 đèn, xua ma lai và hết sợ đêm đó */
   private fullMoonLanterns = 0;
   private fullMoonDay = -1;
-  /** Điểm câu cá đêm ở bến: câu ở đầu bến ban đêm thì cá hiếm hơn, thỉnh thoảng dính đồ lạ */
-  private nightSpot = false;
   /** Tủ thuốc làng cạnh giếng: 1 rau + 1 cá chế thuốc, chữa cửa nhà và dân quân, dân gác mạnh hơn đêm đó */
   private medBoostNight = -1;
   private medUsedDay = -1;
@@ -2302,7 +2325,7 @@ export class Game {
       return true;
     }
     if (!this.dayCycle.isNight && this.dayCycle.time01 < 0.28 && this.nipa.length < 4) {
-      const spot = this.castSpot();
+      const spot = this.fishing.castSpot(this.player, this.terrain.delta);
       if (spot && !this.nipa.some((q) => Math.hypot(q.x - spot.x, q.y - spot.y) < 120)) {
         if (this.village.res.DUA < 1) {
           this.particles.spawnFloatingText('Trồng dừa nước cần 1 trái dừa làm giống', this.player.x, this.player.y - 60, '#f87171', 11);
@@ -3097,7 +3120,7 @@ export class Game {
     }
     // Vong 10 — dat do bat ca qua dem: dat chieu o me nuoc ton 1 tre, sang thu ca, co hom dinh luon to ban $15
     if (!this.fishTrap && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.28 && this.dayCycle.time01 < 0.35) {
-      const spot = this.castSpot();
+      const spot = this.fishing.castSpot(this.player, this.terrain.delta);
       if (spot) {
         if (this.village.res.TRE < 1) {
           this.particles.spawnFloatingText('Đặt đó cần 1 tre', this.player.x, this.player.y - 60, '#f87171', 11);
@@ -3152,7 +3175,7 @@ export class Game {
       return true;
     }
     if (!this.riverNet && !this.dayCycle.isNight) {
-      const spot = this.castSpot();
+      const spot = this.fishing.castSpot(this.player, this.terrain.delta);
       if (spot && this.dayCycle.time01 >= 0.35 && this.dayCycle.time01 < 0.52) {
         if (this.village.res.TRE < 1) {
           this.particles.spawnFloatingText('Giăng lưới cần 1 tre', this.player.x, this.player.y - 60, '#f87171', 11);
@@ -3731,7 +3754,6 @@ export class Game {
     this.starTrade = 0;
     this.fullMoonLanterns = 0;
     this.fullMoonDay = -1;
-    this.nightSpot = false;
     this.medBoostNight = -1;
     this.medUsedDay = -1;
     this.ghostLanternDoors = [];
@@ -3992,7 +4014,7 @@ export class Game {
     this.couplets = 0;
     this.coupletDoors = [];
     this.charmKillCount = 0;
-    this.fishing = null;
+    this.fishing.reset();
     this.drifts = [];
     this.driftTimer = 8;
     this.wildlife.clear();
@@ -5492,7 +5514,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
     const moveDir = this.input.getMovementVector();
     this.player.move(moveDir, dt);
-    this.updateFishing(dt, moveDir.x !== 0 || moveDir.y !== 0);
+    this.fishing.update(dt, moveDir.x !== 0 || moveDir.y !== 0, this.fishingCtx());
 
     if (this.input.consumeDash() && this.player.triggerDash(moveDir)) {
       this.addShake(4, 0.14);
@@ -6149,98 +6171,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   /** Vong 14 — ngay cung Ong Tao: ngay 7, 14, 21... cua chuyen di */
   private taoDay(): boolean { return (this.nightNumber + 1) % 7 === 0; }
 
-  private castSpot(): { x: number; y: number } | null {
-    const d = this.terrain.delta;
-    if (!d || this.player.inSkiff) return null;
-    if (d.depthAt(this.player.x, this.player.y) > 0.02) return null;
-    for (const dist of [70, 100, 130]) {
-      const x = this.player.x + Math.cos(this.player.aimAngle) * dist;
-      const y = this.player.y + Math.sin(this.player.aimAngle) * dist;
-      if (d.depthAt(x, y) > 0.04) return { x, y };
-    }
-    return null;
-  }
-
-  private reelIn() {
-    const f = this.fishing;
-    if (!f) return;
-    this.fishing = null;
-    if (!f.bite) {
-      this.particles.spawnFloatingText('Thu cần', this.player.x, this.player.y - 36, '#94a3b8', 11);
-      return;
-    }
-    const r = Math.random();
-    this.sound.playPickup();
-    if (this.nightSpot && this.dayCycle.isNight) {
-      // Điểm câu đêm ở bến: cá hiếm đáng tiền hơn, thỉnh thoảng dính đồ lạ
-      this.nightSpot = false;
-      if (r < 0.15) this.giveCharm('Câu đêm ở bến dính một thứ lạ');
-      else if (r < 0.3) {
-        for (const w of this.player.weapons) w.addReserveAmmo(Math.max(4, Math.round(w.config.magazineSize / 2)));
-        this.particles.spawnFloatingText('Câu dính hộp đạn cũ còn nguyên! Mỗi súng thêm nửa băng', f.x, f.y - 30, '#f0d890', 13);
-      } else if (r < 0.8) {
-        this.player.cash += 80;
-        this.particles.spawnFloatingText('Cá tra dầu đêm! Bán được $80', f.x, f.y - 30, '#c8a0f0', 13);
-      } else {
-        const z = new Zombie(this.spawner.nextZombieId++, f.x, f.y, ZombieType.WALKER, 1);
-        z.emergeTimer = 1.2;
-        this.zombies.push(z);
-        this.wildlife.splash(f.x, f.y, true);
-        this.particles.spawnFloatingText('Có bàn tay níu dây câu!', f.x, f.y - 30, '#ff8a7a', 14);
-      }
-      return;
-    }
-    if (this.dayCycle.isNight) {
-      // Night fishing: mutated catch worth far more, but sometimes something else bites back
-      // Vong 7 — moi cau cua lao ngu phu: cau dem dinh ca hiem gap doi ca tuan da hoc
-      const baited = this.nightNumber < this.baitUntil;
-      const deep = !!this.terrain.delta && this.terrain.delta.depthAt(f.x, f.y) > 0.3;
-      if (baited && deep && r < 0.35) {
-        // Vong 8 — ca tra dau khong lo duoi song sau: chi dinh khi dang co moi cau dac biet cua lao ngu phu
-        this.player.cash += 200;
-        this.deeds++;
-        this.sound.playAchievement();
-        this.ui.showEventBanner('🐟 CÁ TRA DẦU KHỔNG LỒ! Mồi lão ngư phủ dụ được con cá tra dầu to bằng chiếc xuồng dưới sông sâu — bán được $200, cả làng có bữa cá no nê (+1 công đức).', 6000);
-        this.particles.spawnFloatingText('Cá tra dầu khổng lồ! Bán được $200', f.x, f.y - 30, '#ffd060', 14);
-        return;
-      }
-      if (r < 0.1) this.giveCharm('Đêm câu dính một thứ lạ');
-      else if (r < (baited ? 0.9 : 0.45)) {
-        this.player.cash += 45;
-        this.particles.spawnFloatingText(baited ? 'Cá dị dạng ba mắt! Mồi lão ngư phủ hiệu nghiệm — bán được $45' : 'Cá dị dạng ba mắt! Bán được $45', f.x, f.y - 30, '#c8a0f0', 13);
-      } else {
-        const z = new Zombie(this.spawner.nextZombieId++, f.x, f.y, ZombieType.WALKER, 1);
-        z.emergeTimer = 1.2;
-        this.zombies.push(z);
-        const a = Math.atan2(f.y - this.player.y, f.x - this.player.x);
-        this.player.x += Math.cos(a) * 24;
-        this.player.y += Math.sin(a) * 24;
-        this.addShake(6, 0.2);
-        this.particles.spawnFloatingText('Có bàn tay níu dây câu!', f.x, f.y - 30, '#ff8a7a', 14);
-      }
-      return;
-    }
-    // Vong 15 — ca tu duoi be rau muong nen cau gan be de dinh hon
-    const nearRaft = !!this.raft && Math.hypot(f.x - this.raft.x, f.y - this.raft.y) < 260;
-    if (r < 0.05) {
-      this.giveCharm('Câu dính một thứ lạ');
-    } else if (r < (nearRaft ? 0.85 : 0.55)) {
-      const kind = Math.random() < 0.5 ? 'Cá lóc' : Math.random() < 0.5 ? 'Cá rô' : 'Cá trê';
-      this.player.cash += 15;
-      this.particles.spawnFloatingText(`${kind}! Bán được $15` + (nearRaft ? ' (cá tụ dưới bè rau muống)' : ''), f.x, f.y - 30, '#9fe8a8', 13);
-    } else if (r < 0.75) {
-      this.village.res.SAT++;
-      this.particles.spawnFloatingText('Vớt được miếng sắt rỉ', f.x, f.y - 30, '#c8c8d0', 12);
-    } else if (r < 0.9) {
-      this.village.res.DAU++;
-      this.particles.spawnFloatingText('Vớt được can dầu trôi', f.x, f.y - 30, '#a8b8e0', 12);
-    } else {
-      this.village.res.DUA++;
-      this.particles.spawnFloatingText('Trái dừa trôi ngang, vớt luôn', f.x, f.y - 30, '#a8d878', 12);
-    }
-    this.particles.spawnBloodSpurt(f.x, f.y, -Math.PI / 2, 6, false);
-  }
-
   /** Đêm rằm: đốt đèn trời ở sân đình, ma lai đang lảng vảng thì bay đi, cả làng hết sợ đêm đó */
   private lightFullMoonLantern() {
     const res = this.village.res;
@@ -6304,25 +6234,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.fear = Math.max(0, this.fear - 10);
       this.sound.playAchievement();
       this.particles.spawnFloatingText(`Đưa ${trip.count} bà con qua sông an toàn: +$${pay}`, this.player.x, this.player.y - 60, '#f0d890', 12);
-    }
-  }
-
-  private updateFishing(dt: number, moving: boolean) {
-    const f = this.fishing;
-    if (!f) return;
-    if (moving || this.player.isDead) {
-      this.fishing = null;
-      this.nightSpot = false;
-      return;
-    }
-    f.t += dt;
-    if (!f.bite && f.t >= f.biteAt) {
-      f.bite = true;
-      this.sound.playClickSplash();
-      this.particles.spawnFloatingText('Cá cắn câu! Bấm E', f.x, f.y - 34, '#ffe08a', 13);
-    } else if (f.bite && f.t > f.biteAt + 0.8) {
-      this.fishing = null;
-      this.particles.spawnFloatingText('Cá sổng mất rồi', f.x, f.y - 34, '#94a3b8', 12);
     }
   }
 
@@ -6777,14 +6688,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.particles.spawnFloatingText(`Tháo ${bp.name.toLowerCase()}, lấy lại nửa đồ`, near.x, near.y - 40, '#e8d07a', 12);
       return true;
     }
-    if (this.fishing) {
-      this.reelIn();
+    if (this.fishing.isFishing) {
+      this.fishing.reelIn(this.fishingCtx());
       return true;
     }
-    const spot = this.castSpot();
+    const spot = this.fishing.castSpot(this.player, this.terrain.delta);
     if (spot) {
-      this.fishing = { x: Math.round(spot.x / 2) * 2, y: Math.round(spot.y / 2) * 2, t: 0, biteAt: 2 + Math.random() * 4, bite: false };
-      this.nightSpot = this.dayCycle.isNight && this.atPierEnd();
+      this.fishing.startCast(spot, this.atPierEnd(), this.dayCycle.isNight);
       this.sound.playReload();
       return true;
     }
@@ -13996,7 +13906,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // renderHens ve sau ca depth queue nen ga luon nam tren moi thu, ke ca mai nha.
       for (const h of this.wildlife.hens) if (this.camera.isVisible(h.x, h.y, 30)) this.depthQueue.push(h.y, 56, h);
       for (const e of this.wildlife.eggs) if (this.camera.isVisible(e.x, e.y, 20)) this.depthQueue.push(e.y, 57, e);
-      const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
+      const cast = !promptPoi && !promptNode ? (this.fishing.isFishing ? null : this.fishing.castSpot(this.player, this.terrain.delta)) : null;
       const promptPaddy = !promptPoi && !this.dayCycle.isNight ? paddyAt(this.paddies, this.player.x, this.player.y) : null;
       const promptGear = !promptPoi ? this.gear.find((x) => Math.hypot(x.x - this.player.x, x.y - this.player.y) < 44) : undefined;
       const promptNest = !promptPoi && !promptGear ? this.nests.find((n) => !n.looted && Math.hypot(n.x - this.player.x, n.y - this.player.y) < 46) : undefined;
@@ -14005,10 +13915,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const promptSluice = !promptPoi ? this.sluices.find((s) => Math.hypot(s.x - this.player.x, s.y - this.player.y) < 56) : undefined;
       const promptMarket = !promptPoi ? this.market.find((b) => !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190) : undefined;
       const promptFish = !promptPoi ? this.morningFish.find((b) => !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190) : undefined;
-      const promptNet = !promptPoi && !this.riverNet && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.35 && this.dayCycle.time01 < 0.52 ? this.castSpot() : null;
+      const promptNet = !promptPoi && !this.riverNet && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.35 && this.dayCycle.time01 < 0.52 ? this.fishing.castSpot(this.player, this.terrain.delta) : null;
       const racePier0 = this.terrain.delta?.layout.boardwalks[0];
       const promptRace = !promptPoi && racePier0 && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.4 && this.dayCycle.time01 < 0.52 && this.nightOmens.foreEvent === 'TRANG_RAM' && this.raceBetNight !== this.nightNumber + 1 && Math.hypot(racePier0.x + racePier0.w / 2 - this.player.x, racePier0.y + racePier0.h / 2 - this.player.y) < 130;
-      const promptTrap = !promptPoi && !this.fishTrap && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.28 && this.dayCycle.time01 < 0.35 ? this.castSpot() : null;
+      const promptTrap = !promptPoi && !this.fishTrap && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.28 && this.dayCycle.time01 < 0.35 ? this.fishing.castSpot(this.player, this.terrain.delta) : null;
       const promptCaOng = !promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 < 0.35 && this.caOngDoneDay !== this.nightNumber && this.atPierEnd();
       if (promptTrap) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
@@ -14029,7 +13939,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const nq = this.nipa.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)!;
         const grown = this.nightNumber > nq.plantedNight + 2;
         this.promptScreen = { label: grown ? 'HÁI LÁ DỪA NƯỚC (2 tàu lá — lợp mái dột không tốn tre)' : 'DỪA NƯỚC ĐANG LỚN (còn ' + (nq.plantedNight + 3 - this.nightNumber) + ' đêm nữa hái lá)', x: s.x, y: s.y };
-      } else if (!promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 < 0.28 && this.nipa.length < 4 && this.village.res.DUA >= 1 && this.castSpot()) {
+      } else if (!promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 < 0.28 && this.nipa.length < 4 && this.village.res.DUA >= 1 && this.fishing.castSpot(this.player, this.terrain.delta)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'TRỒNG DỪA NƯỚC (1 dừa làm giống, 3 đêm sau hái 2 tàu lá lợp nhà)', x: s.x, y: s.y };
       } else if (promptCaOng) {
@@ -14183,7 +14093,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (promptNode) {
         const s = this.camera.worldToScreen(promptNode.x, promptNode.y - 58);
         this.promptScreen = { label: this.nodeVerb(promptNode), x: s.x, y: s.y };
-      } else if (this.fishing) {
+      } else if (this.fishing.isFishing) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.fishing.bite ? 'GIẬT CẦN!' : 'THU CẦN', x: s.x, y: s.y };
       } else if (cast) {
@@ -14658,33 +14568,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
     this.wildlife.render(ctx, this.runClock);
     this.renderVillageLife(ctx);
-    if (this.fishing) {
-      const f = this.fishing;
-      const hx = this.player.x + Math.cos(this.player.aimAngle) * 14;
-      const hy = this.player.y - AIM_HEIGHT;
-      const dip = f.bite ? 4 : Math.round(Math.sin(this.runClock * 3) * 1) * 2;
-      // Sagging line
-      ctx.fillStyle = 'rgba(230, 230, 220, 0.7)';
-      for (let k = 0; k <= 16; k++) {
-        const u = k / 16;
-        const lx = hx + (f.x - hx) * u;
-        const ly = hy + (f.y - 4 - hy) * u + Math.sin(u * Math.PI) * 18;
-        ctx.fillRect(Math.round(lx / 2) * 2, Math.round(ly / 2) * 2, 2, 2);
-      }
-      // Ripples and the red-and-white bobber
-      ctx.fillStyle = 'rgba(220, 236, 240, 0.5)';
-      const rr = 6 + ((this.runClock * 10) % 10) * 2;
-      ctx.fillRect(f.x - rr, f.y, rr * 2, 2);
-      ctx.fillStyle = '#f0f0e8';
-      ctx.fillRect(f.x - 2, f.y - 6 + dip, 4, 4);
-      ctx.fillStyle = '#d83a2a';
-      ctx.fillRect(f.x - 2, f.y - 10 + dip, 4, 4);
-      if (f.bite) {
-        ctx.fillStyle = '#ffe08a';
-        ctx.fillRect(f.x - 1, f.y - 28, 2, 10);
-        ctx.fillRect(f.x - 1, f.y - 16, 2, 2);
-      }
-    }
+    this.fishing.renderLine(ctx, this.player, this.runClock);
     if (this.village.buildMode && this.state === GameState.PLAYING) {
       const bp = this.buildPoint();
       const k = this.village.selected;
