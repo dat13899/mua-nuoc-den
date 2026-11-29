@@ -76,12 +76,12 @@ export class Buffalo {
     const peck = kid && Math.floor(time * 0.9) % 5 === 0;
     if (wade <= 0) {
       ctx.fillStyle = 'rgba(10, 8, 6, 0.4)';
-      ctx.fillRect(X - 44, Y - 4, 88, 8);
+      ctx.fillRect(X - 36, Y - 4, 72, 8);
     }
     drawBuffaloSprite(ctx, X, Y, this.face, step, headQ, twQ, kid, peck);
     if (kid && Math.floor(time * 1.2) % 3 === 0) {
       // notes drifting up from the flute, live
-      const ny = -96 - ((time * 20) % 16);
+      const ny = -76 - ((time * 20) % 16);
       ctx.fillStyle = '#f0e8d0';
       ctx.fillRect(this.face > 0 ? X + 16 : X - 18, Y + ny, 2, 4);
       ctx.fillRect(this.face > 0 ? X + 18 : X - 20, Y + ny, 2, 2);

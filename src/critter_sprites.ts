@@ -325,18 +325,25 @@ export function drawSparrow(ctx: Ctx, x: number, y: number, face: number, varian
 // ------------------------------------------------------------------ golden turtle and clams (art pass 9)
 
 export function drawGoldenTurtle(ctx: Ctx, x: number, y: number) {
-  // Rùa Vàng surfacing: a golden domed shell, pale head stretched out, blessing glow
-  const b = bake('turtle|vang', 34, 12, 17, 9, (p) => {
-    p.ellipse(17, 8, 13, 3, '#8a6a1a');
-    p.ball(17, 6, 12, 4, '#e8c040');
-    for (let k = 0; k < 4; k++) p.rect(9 + k * 5, 3, 3, 3, '#c89a20');
-    p.rect(5, 5, 24, 1, '#f0d070');
-    p.ball(31, 6, 3, 2.4, '#a8a060');
-    p.fx(32, 5, 1, 1, '#1a1008');
-    p.rect(3, 7, 3, 2, '#8a6a1a'); // tail
+  // Rùa Vàng surfacing: a golden domed shell, pale head stretched out, blessing glow.
+  // Eye-checked size: 8x4 px = 16x8 world, ~0.3x a 52-world person long (was 68x24 world).
+  const b = bake('turtle|vang', 8, 4, 4, 3, (p) => {
+    p.ellipse(4, 2, 3, 1.4, '#8a6a1a');
+    p.ball(4, 2, 2.6, 1.2, '#e8c040');
+    p.rect(3, 1, 1, 1, '#c89a20');
+    p.rect(5, 1, 1, 1, '#c89a20');
+    p.ball(7, 2, 1, 0.8, '#a8a060');
+    p.fx(7, 2, 1, 1, '#1a1008');
+    p.rect(0, 2, 1, 1, '#8a6a1a'); // tail
   });
-  ctx.fillStyle = 'rgba(255, 220, 120, 0.25)';
-  ctx.fillRect(Math.round(x / 2) * 2 - 40, Math.round(y / 2) * 2 - 22, 80, 34);
+  // Soft oval glow, not a rectangle: the old 80x34 fillRect read as a grey frame.
+  ctx.save();
+  ctx.globalAlpha = 0.16;
+  ctx.fillStyle = '#ffd870';
+  ctx.beginPath();
+  ctx.ellipse(Math.round(x / 2) * 2, Math.round(y / 2) * 2 - 2, 14, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
   blit(ctx, b, x, y);
 }
 
@@ -416,11 +423,14 @@ export function drawBuffaloSprite(ctx: Ctx, x: number, y: number, face: number, 
   const leg = step === 1 ? 2 : step === 3 ? -2 : 0;
   const head = headQ * 2;
   const tw = twQ * 2;
+  // Eye-checked scale (not the old size): shoulder ~0.85x a 52-world person, length ~1.4x.
+  // The old drawing was ~1.6-1.8x person tall, so world coords are scaled by 0.73 here.
+  const S = 0.73;
   const b = bake(`buf|${step}|${headQ}|${twQ}|${kid ? 1 : 0}|${peck ? 1 : 0}`, 56, 52, 28, 50, (p) => {
-    const X = (rx: number) => Math.round(28 + rx / 2);
-    const Y = (ry: number) => Math.round(50 + ry / 2);
-    const Wd = (w: number) => Math.max(1, Math.round(w / 2));
-    const Hd = (h: number) => Math.max(1, Math.round(h / 2));
+    const X = (rx: number) => Math.round(28 + (rx * S) / 2);
+    const Y = (ry: number) => Math.round(50 + (ry * S) / 2);
+    const Wd = (w: number) => Math.max(1, Math.round((w * S) / 2));
+    const Hd = (h: number) => Math.max(1, Math.round((h * S) / 2));
     const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(X(rx), Y(ry), Wd(w), Hd(h), c);
     const O = '#14100e';
     const B = '#4a4a50';
