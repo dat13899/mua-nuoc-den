@@ -15221,7 +15221,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
                     ? 'ĐỔI 10 CÔNG ĐỨC LẤY BÙA VÀNG'
                     : this.meritReady && this.deeds >= 5
                       ? 'ĐỔI 5 CÔNG ĐỨC LẤY BÙA'
-                      : 'XEM SỔ CÔNG ĐỨC'
+                      : 'XEM SỔ CÔNG ĐỨC (' + this.deeds + '/5 ĐỔI BÙA)'
                   : this.cricketsCaught > 0 && this.cricketFightDay !== this.nightNumber
                     ? 'ĐÁ DẾ (còn ' + this.cricketsCaught + ' con dế — thắng được $10)'
                     : 'GÕ MÕ BÁO ĐỘNG',
