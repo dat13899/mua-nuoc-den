@@ -531,11 +531,16 @@ export class UIController {
     const infTag = activeW.infusion ? (activeW.infusion === 'FIRE' ? ' 🔥' : activeW.infusion === 'SHOCK' ? ' ⚡' : ' 💥') : '';
     this.setCachedText('wName', this.activeWeaponName, `${activeW.config.name}${lvTag}${infTag}`);
     const reserveStr = activeW.reserveAmmo === Infinity ? '∞' : String(activeW.reserveAmmo);
+    // Đạn / độ bền súng rõ hơn trên HUD: đạn còn ít hoặc nòng sắp kẹt vì nóng thì hiện cảnh báo ngay cạnh số đạn
+    const totalAmmo = activeW.currentAmmo + (activeW.reserveAmmo === Infinity ? 9999 : activeW.reserveAmmo);
+    const lowAmmo = totalAmmo <= activeW.config.magazineSize;
+    const hotBarrel = player.barrelHeat >= 0.7;
+    const ammoWarn = `${lowAmmo ? ' · ⚠ ĐẠN SẮP HẾT' : ''}${hotBarrel ? ' · 🔥 NÒNG NÓNG' : ''}`;
     const ammoText = activeW.isReloading
       ? 'RELOADING [R]'
       : activeW.activeReloadBonus
-        ? `⚡ ${activeW.currentAmmo} / ${reserveStr}`
-        : `${activeW.currentAmmo} / ${reserveStr}`;
+        ? `⚡ ${activeW.currentAmmo} / ${reserveStr}${ammoWarn}`
+        : `${activeW.currentAmmo} / ${reserveStr}${ammoWarn}`;
     this.setCachedText('ammo', this.activeAmmoText, ammoText);
 
     player.weapons.forEach((w, i) => {
