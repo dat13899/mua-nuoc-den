@@ -559,6 +559,8 @@ export class Game {
   /** Vòng 30 — bụi tre: mưa tạnh ban ngày thì nhú 2 búp măng, hái mang tối đa 4; 1 cá + 2 măng nấu canh măng chua ở bếp */
   private bambooGrove: { x: number; y: number; shoots: number } | null = null;
   private bambooShoots: number = 0;
+  /** Vòng 30 — cải thiện B: Mực sủa báo măng tre mới nhú sau mưa (1 lần/ngày) */
+  private bambooBarkDay = -1;
   /** Vòng 30 — bãi cói ven sông: mỗi sáng ra 2 bó cói, cắt mang tối đa 6; 2 cói + 1 tre dệt chiếu bán $30 */
   private sedgeBed: { x: number; y: number; bundles: number } | null = null;
   private sedgeCarried: number = 0;
@@ -5875,6 +5877,7 @@ export class Game {
     this.lemongrassStalks = 0;
     this.bambooGrove = null;
     this.bambooShoots = 0;
+    this.bambooBarkDay = -1;
     this.sedgeBed = null;
     this.sedgeCarried = 0;
     this.crabHerb = null;
@@ -14367,6 +14370,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (this.bambooGrove && this.bambooGrove.shoots === 0) {
           this.bambooGrove.shoots = 2;
           this.particles.spawnFloatingText('Mưa tạnh, măng tre nhú khỏi gốc tre! Ra bụi tre hái: 1 cá + 2 măng nấu canh măng chua', this.player.x, this.player.y - 85, '#c8d878', 12);
+          // Vong 30 — cai thien B: Muc sua bao mang tre moi nhu + banner nhac di hai, keo toi la tan (nhu bao se/ran/tom)
+          if (this.bambooBarkDay !== this.nightNumber) {
+            this.bambooBarkDay = this.nightNumber;
+            this.dog.barked = 'Gâu gâu! Mưa tạnh, măng tre nhú khỏi gốc tre — ra hái đi, kẻo tối là tàn!';
+            this.ui.showEventBanner('🎋 Măng tre nhú sau mưa! Mực sủa báo — ra bụi tre hái, 1 cá + 2 măng nấu canh măng chua.', 5000);
+          }
         }
         // Vòng 16 — nấm mối sau mưa: mưa tạnh thì nấm mọc trắng bãi cỏ khô gần làng, đi ngang lượm
         if (!this.mushrooms.length) {
