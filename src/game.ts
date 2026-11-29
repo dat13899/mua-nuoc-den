@@ -15788,19 +15788,20 @@ ${this.runSummary()}`,
         const w = Math.round(u * 40);
         hudBar(ctx, x, y, w + u * 20, u * 7, x + u * 18, w, f, f < 0.25 ? (Math.floor(this.runClock * 3) % 2 ? DELTA_PALETTE.lanternSoft : DELTA_PALETTE.brick) : DELTA_PALETTE.lantern, u);
       });
+      const hideY = this.hidden ? 7 : 0;
       this.requests.forEach((r, i) => {
         const line = `${r.done ? '✓' : '•'} ${r.who}: ${r.text}${r.goal > 1 ? ` (${r.progress}/${r.goal})` : ''}`;
-        o.text(line, 14, Math.round(o.unit * (62 + i * 7)), r.done ? '#9fe8a8' : '#f0e0b8', 5.5, 1, 'left');
+        o.text(line, 14, Math.round(o.unit * (62 + hideY + i * 7)), r.done ? '#9fe8a8' : '#f0e0b8', 5.5, 1, 'left');
       });
       o.text('BỤNG', 14 + o.unit * 9, Math.round(o.unit * 52.5), this.hunger < 25 ? '#ff9a7a' : '#f0d8a8', 6);
       if (this.leeches > 0) o.text(`🩸 Đỉa bám: ${this.leeches} con · lên bờ hoặc hơ đuốc để gỡ`, this.viewWidth / 2, Math.round(o.unit * 40), '#ff9a8a', 6);
       if (this.dare) {
         const d = this.dare;
         const done = !d.failed && (d.kind === 'NO_TAKEN' || d.kind === 'DRY' ? false : d.n >= d.goal);
-        o.text(`⚑ Thử thách: ${this.dareText()}`, 14, Math.round(o.unit * (62 + this.requests.length * 7)), d.failed ? '#ff9a7a' : done ? '#9fe8a8' : '#ffe0a0', 5.5, 1, 'left');
+        o.text(`⚑ Thử thách: ${this.dareText()}`, 14, Math.round(o.unit * (62 + hideY + this.requests.length * 7)), d.failed ? '#ff9a7a' : done ? '#9fe8a8' : '#ffe0a0', 5.5, 1, 'left');
       }
       const k = this.pantry;
-      if (k.CA + k.GAO + k.TRUNG + k.RAU > 0) o.text(`Bếp: ${k.CA} cá · ${k.GAO} gạo · ${k.TRUNG} trứng${k.RAU ? ` · ${k.RAU} rau` : ''}`, 14, Math.round(o.unit * (62 + this.requests.length * 7 + (this.dare ? 7 : 0))), '#f0d8a8', 5.5, 0.9, 'left');
+      if (k.CA + k.GAO + k.TRUNG + k.RAU > 0) o.text(`Bếp: ${k.CA} cá · ${k.GAO} gạo · ${k.TRUNG} trứng${k.RAU ? ` · ${k.RAU} rau` : ''}`, 14, Math.round(o.unit * (62 + hideY + this.requests.length * 7 + (this.dare ? 7 : 0))), '#f0d8a8', 5.5, 0.9, 'left');
     }
     const sp = this.serpent;
     if (sp && sp.state !== 'DEAD') {
@@ -15814,7 +15815,7 @@ ${this.runSummary()}`,
       o.text(sp.state === 'BEACHED' ? 'THUỒNG LUỒNG — mắc cạn, bắn lẹ!' : sp.exposed ? 'THUỒNG LUỒNG' : 'THUỒNG LUỒNG — đang lặn', this.viewWidth / 2, Math.round(o.unit * 61), '#d8e8c8', 6);
     }
     if (this.hidden) {
-      o.text('ĐANG NÚP — tụi nó mất dấu', 14 + o.unit * 2, Math.round(o.unit * 52), '#b8e0a8', 6);
+      o.text('ĐANG NÚP — tụi nó mất dấu', 14, Math.round(o.unit * 62), '#b8e0a8', 6, 1, 'left');
     }
     o.draw((ctx, u) => {
       const px = Math.max(2, Math.round(u));
