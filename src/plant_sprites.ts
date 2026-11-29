@@ -528,3 +528,20 @@ export function drawJackfruit(ctx: Ctx, x: number, y: number, growing: boolean, 
   });
   blit(ctx, b, x, y);
 }
+
+/** Vong 27 — bui la gai: la to rang cua xanh dam, mat duoi trang bac, hai goi banh it */
+export function drawRamie(ctx: Ctx, x: number, y: number, leaves: number) {
+  const b = bake('ramie|' + leaves, 30, 26, 15, 25, (p) => {
+    // clump of big serrated ramie leaves, pale silver undersides flashing when fresh
+    const dirs = [[-12, -15, 1], [-6, -19, 0], [0, -21, 1], [6, -19, 0], [12, -15, 1], [-9, -9, 0], [9, -9, 0]];
+    for (const d of dirs) {
+      const dx = d[0], dy = d[1], fresh = d[2];
+      p.line(15, 24, 15 + dx, 24 + dy, fresh && leaves > 0 ? '#5a9a4a' : '#2a5a26', 2);
+      p.px(15 + dx, 24 + dy, fresh && leaves > 0 ? '#c8e8c8' : '#1e4a1e');
+      p.px(15 + Math.floor(dx / 2), 24 + Math.floor(dy / 2), '#3a7a34');
+    }
+    p.ball(15, 23, 3, 2, '#224a1e');
+    p.dither(8, 22, 14, 2, '#4a8a3a', 2);
+  });
+  blit(ctx, b, x, y);
+}
