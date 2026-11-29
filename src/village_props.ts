@@ -1102,3 +1102,38 @@ export function drawLocust(ctx: Ctx, x: number, y: number, flap: number) {
   }, false);
   blit(ctx, b, x, y);
 }
+
+// ------------------------------------------------------------------ pigeon coop (Vong 17)
+
+/** Chuồng bồ câu đưa thư: chuồng gỗ trên cọc, hai con bồ câu xám đậu trên mái */
+export function drawPigeonCoop(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y + 4, 52, 0.28);
+  const bob = Math.floor(time * 1.5) % 2;
+  const coop = bake(`pigeonCoop|${bob}`, 30, 30, 15, 28, (p) => {
+    // legs and floor
+    p.rect(6, 20, 2, 8, WOOD_D);
+    p.rect(22, 20, 2, 8, WOOD_D);
+    p.rect(4, 18, 22, 3, WOOD);
+    // the coop box with two round holes
+    p.box(5, 8, 20, 10, '#7a5a34');
+    p.dither(5, 8, 20, 10, '#6a4a28', 3);
+    p.rect(5, 8, 20, 1, '#8a6a40');
+    p.ball(10, 13, 3, 3, '#2a1a0c');
+    p.ball(20, 13, 3, 3, '#2a1a0c');
+    // slanted thatch roof
+    p.rect(3, 5, 24, 3, THATCH);
+    p.dither(3, 5, 24, 3, sh(THATCH, 0.8), 2);
+    p.rect(3, 5, 24, 1, sh(THATCH, 1.25));
+    // two grey pigeons on the roof, bobbing
+    const pigeon = (px: number, dir: number, up: number) => {
+      const py = 3 + up;
+      p.ball(px, py, 2.5, 2, '#8a8a92');
+      p.ball(px + dir, py - 2, 1.5, 1.5, '#8a8a92');
+      p.px(px + dir + 1, py - 2, '#e8a040'); // beak
+      p.px(px, py - 1, '#5a8a6a'); // iridescent neck
+    };
+    pigeon(9, 1, bob);
+    pigeon(21, -1, 1 - bob);
+  });
+  blit(ctx, coop, x, y);
+}
