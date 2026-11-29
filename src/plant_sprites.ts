@@ -1075,3 +1075,30 @@ export function drawSapodilla(ctx: Ctx, x: number, y: number, growing: boolean, 
   });
   blit(ctx, b, x, y);
 }
+
+export function drawLeKiMa(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
+  const b = bake(`lekima|${growing ? 1 : 0}|${fruits}`, 30, 40, 15, 39, (p) => {
+    if (!growing) {
+      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // tán dày xanh đậm, quả trứng gà vàng cam hình trứng treo dưới tán
+    p.line(15, 38, 15, 20, '#4a3218', 3);
+    p.ellipse(15, 16, 13, 7, '#2a5a1e');
+    p.ellipse(15, 12, 9, 5, '#3a7a2a');
+    p.dither(4, 10, 22, 6, '#1e4a16', 2);
+    p.px(10, 12, '#6aa84a');
+    p.px(20, 10, '#6aa84a');
+    p.px(15, 8, '#6aa84a');
+    for (let i = 0; i < fruits; i++) {
+      const fx = 11 + i * 8;
+      const fy = 27 + (i % 2) * 2;
+      p.ball(fx, fy, 4, 5, '#e8a83a');
+      p.ball(fx, fy - 1, 3, 4, '#f0c060');
+      p.px(fx - 2, fy - 2, '#a87020');
+      p.px(fx + 2, fy - 2, '#a87020');
+      p.px(fx, fy + 4, '#a87020');
+    }
+  });
+  blit(ctx, b, x, y);
+}
