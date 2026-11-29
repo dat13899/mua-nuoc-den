@@ -16738,6 +16738,23 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.camera.restoreTransform(ctx);
       }
     }
+    // Vong 24 — cai thien C: vet nang tren song ban ngay — anh nang lap lanh tren mat nuoc (muc Vua/Cao)
+    if (!this.dayCycle.isNight && qualityGates(this.graphicsQuality).softReflections) {
+      const d = this.terrain.delta;
+      if (d) {
+        this.camera.applyTransform(ctx);
+        for (let i = 0; i < 18; i++) {
+          const sx = this.player.x + ((i * 173) % 1300) - 650;
+          const sy = this.player.y + ((i * 149) % 850) - 425;
+          if (!this.camera.isVisible(sx, sy, 10)) continue;
+          if (d.depthAt(sx, sy) < 0.15) continue;
+          const a = 0.08 + 0.09 * (0.5 + 0.5 * Math.sin(this.runClock * 1.6 + i * 2.1));
+          ctx.fillStyle = 'rgba(255, 228, 160, ' + a.toFixed(3) + ')';
+          ctx.fillRect(sx - 7, sy, 14, 2);
+        }
+        this.camera.restoreTransform(ctx);
+      }
+    }
     if (this.mulberry && this.camera.isVisible(this.mulberry.x, this.mulberry.y, 60)) {
       this.camera.applyTransform(ctx);
       VP.drawMulberry(ctx, this.mulberry.x, this.mulberry.y, this.mulberry.leaves);
