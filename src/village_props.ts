@@ -1356,6 +1356,26 @@ export function drawLionDance(ctx: Ctx, x: number, y: number, time: number) {
 }
 
 /** Vong 20 — cai dai phat thanh cu dat tren ghe go canh dinh: nghe du bao dem nay */
+// ------------------------------------------------------------------ dike post (coc de, vong 22)
+// Coc de canh dinh: coc go dong dat, tre xep chong len theo tien do, xong thi cam co do
+export function drawDikePost(ctx: Ctx, x: number, y: number, progress: number, built: boolean) {
+  footShadow(ctx, x, y, 34);
+  const b = bake(`dike|${Math.min(8, progress)}|${built ? 1 : 0}`, 24, 30, 12, 29, (p) => {
+    p.box(10, 4, 4, 24, '#5a3a22');
+    p.box(8, 2, 8, 4, '#7a5230');
+    // stacked bamboo: one per 2 tre contributed
+    const n = Math.min(4, Math.floor(progress / 2));
+    for (let k = 0; k < n; k++) {
+      p.box(3, 25 - k * 3, 18, 2, k % 2 ? '#7a9a3a' : '#8ab84a');
+    }
+    if (built) {
+      p.box(12, 2, 6, 3, '#c8402a');
+      p.fx(13, 3, 1, 1, '#ffd27a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawRadio(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 30);
   const b = bake('village|radio', 18, 16, 9, 15, (p) => {

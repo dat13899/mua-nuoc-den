@@ -468,6 +468,10 @@ export class Game {
   private mulberry: { x: number; y: number; leaves: number } | null = null;
   private silkBasket: { x: number; y: number; fedDay: number; feedCount: number; cocoons: number } | null = null;
   private silkLeaves: number = 0;
+  /** Vòng 22 — đê bao làng: góp 1 tre ở cọc đê cạnh đình, đủ 8 tre thì đê xong, chặn ngập triều cường */
+  private dikePost: { x: number; y: number } | null = null;
+  private villageDike: number = 0;
+  private villageDikeBuilt: boolean = false;
   /** Vòng 16 — trồng cây xoài: gieo 1 rau làm giống, 2 đêm sau hái 3 xoài cát */
   private mangoTree: { x: number; y: number; plantedDay: number } | null = null;
   /** Vòng 16 — kho lúa chung: gửi gạo vô kho, mỗi bình minh nhà nào ăn được gạo kho thì góp đạn nhiều hơn */
@@ -2355,7 +2359,7 @@ export class Game {
     const calmLabel = night && this.calmNight === this.nightNumber ? ' · NƯỚC LẶNG' : '';
     const khaiLabel = this.khaiHaUntil >= this.nightNumber ? ' · KHAI HẠ' : '';
     const drumLabel = night && this.drumNight === this.nightNumber ? ' · TRỐNG CHẦU' : '';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '');
     // Vong 20 — cai thien A: dong ho hien buoi trong ngay bang chu, khoi phai doan gio
     const tod = hours < 1 ? 'NỬA ĐÊM' : hours < 5 ? 'GẦN SÁNG' : hours < 8 ? 'SÁNG SỚM' : hours < 11 ? 'BUỔI SÁNG' : hours < 13 ? 'TRƯA' : hours < 16 ? 'BUỔI CHIỀU' : hours < 18 ? 'CHIỀU TỐI' : hours < 19 ? 'CHẬP TỐI' : hours < 22 ? 'ĐÊM' : 'NỬA ĐÊM';
     this.ui.clockSub =
@@ -4106,6 +4110,27 @@ export class Game {
       this.upgradeDinh();
       return true;
     }
+    // Vòng 22 — đê bao làng: góp 1 tre ở cọc đê cạnh đình, đủ 8 tre thì đê xong, chặn ngập triều cường
+    const dikeP = this.dikePost;
+    if (dikeP && !this.dayCycle.isNight && Math.hypot(dikeP.x - this.player.x, dikeP.y - this.player.y) < 60) {
+      if (this.villageDikeBuilt) {
+        this.particles.spawnFloatingText('Đê bao làng đã xây xong — nước lũ không vô làng được nữa', dikeP.x, dikeP.y - 50, '#9ac078', 11);
+      } else if (this.village.res.TRE < 1) {
+        this.particles.spawnFloatingText('Góp tre xây đê bao cần 1 tre — chặt tre ở bụi đước, nhặt củi trôi', dikeP.x, dikeP.y - 50, '#f87171', 11);
+      } else {
+        this.village.res.TRE -= 1;
+        this.villageDike++;
+        this.sound.playMinePlace();
+        if (this.villageDike >= 8) {
+          this.villageDikeBuilt = true;
+          this.sound.playAchievement();
+          this.ui.showEventBanner('🛡 Đê bao làng xây xong! Từ đêm nay, triều cường không còn ngập nhà, ruộng lúa cũng khô ráo.', 5000);
+        } else {
+          this.particles.spawnFloatingText(`Góp 1 tre xây đê bao làng (${this.villageDike}/8)`, dikeP.x, dikeP.y - 50, '#d8b078', 11);
+        }
+      }
+      return true;
+    }
     const tl = this.teller;
     if (tl && !this.dayCycle.isNight && Math.hypot(tl.x - this.player.x, tl.y - this.player.y) < 60) {
       this.consultTeller();
@@ -4656,6 +4681,9 @@ export class Game {
     this.mulberry = null;
     this.silkBasket = null;
     this.silkLeaves = 0;
+    this.dikePost = null;
+    this.villageDike = 0;
+    this.villageDikeBuilt = false;
     this.mangoTree = null;
     this.granary = null;
     this.herbs = 0;
@@ -5082,6 +5110,7 @@ export class Game {
         this.dinh = { x: dx, y: dy };
       }
       if (this.dinh) this.radioSpot = this.drySpotNear(this.dinh.x + 130, this.dinh.y + 30, this.dinh.x, this.dinh.y);
+      if (this.dinh) this.dikePost = this.drySpotNear(this.dinh.x - 150, this.dinh.y + 40, this.dinh.x, this.dinh.y);
       for (let k = 0; k < 40 && !this.teller; k++) {
         const a = k * 0.8;
         const tx = delta.village.x + Math.cos(a) * (130 + k * 4);
@@ -9093,6 +9122,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const d = this.terrain.delta;
     if (!d || !this.dayCycle.isNight || d.tide < 0.97 || this.floodChecked === this.nightNumber) return;
     this.floodChecked = this.nightNumber;
+    // Vong 22 — de bao lang: da xay xong thi chan het nuoc lu dem nay
+    if (this.villageDikeBuilt) {
+      this.ui.showEventBanner('🌊 Đê bao làng chặn nước lũ — nhà cửa, ruộng lúa đều khô ráo!', 4000);
+      return;
+    }
     let moved = 0;
     d.houses.forEach((h, i) => {
       if (this.floodedHouses.has(i) || !d.isWet(h.x + h.w / 2, h.y + h.h + 10)) return;
@@ -15372,6 +15406,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.kids.length >= 2 && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.terrain.delta && Math.hypot(this.terrain.delta.village.x - this.player.x, this.terrain.delta.village.y - this.player.y) < 130) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.teachDay === this.nightNumber ? 'HÔM NAY DẠY RỒI' : 'DẠY TRẺ HỌC CHỮ (+1 CÔNG ĐỨC, BỚT 10 SỢ)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.dikePost && !this.dayCycle.isNight && Math.hypot(this.dikePost.x - this.player.x, this.dikePost.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.dikePost.x, this.dikePost.y - 60);
+        this.promptScreen = { label: this.villageDikeBuilt ? 'ĐÊ BAO LÀNG ĐÃ XONG (nước lũ không vô làng)' : `GÓP TRE XÂY ĐÊ BAO LÀNG (${this.villageDike}/8, 1 tre)`, x: s.x, y: s.y };
       } else if (!promptPoi && this.radioSpot && !this.dayCycle.isNight && Math.hypot(this.radioSpot.x - this.player.x, this.radioSpot.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.radioSpot.x, this.radioSpot.y - 60);
         this.promptScreen = { label: this.radioDay === this.nightNumber ? 'ĐÀI PHÁT THANH (HÔM NAY NGHE RỒI)' : 'NGHE ĐÀI DỰ BÁO (biết điềm đêm nay)', x: s.x, y: s.y };
@@ -16230,6 +16267,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.radioSpot && this.camera.isVisible(this.radioSpot.x, this.radioSpot.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawRadio(ctx, this.radioSpot.x, this.radioSpot.y);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.dikePost && this.camera.isVisible(this.dikePost.x, this.dikePost.y, 80)) {
+      this.camera.applyTransform(ctx);
+      VP.drawDikePost(ctx, this.dikePost.x, this.dikePost.y, this.villageDike, this.villageDikeBuilt);
       this.camera.restoreTransform(ctx);
     }
     if (this.terrain.delta && !this.dayCycle.isNight && this.nightNumber === this.weddingDay && this.dayCycle.time01 >= 0.12) {
