@@ -349,6 +349,35 @@ export function drawBrickKiln(ctx: Ctx, x: number, y: number, firing: boolean, t
   if (firing) smoke(ctx, x + 16, y - 56, time, 4, 0.5);
 }
 
+// ------------------------------------------------------------------ herb garden (vuon thuoc nam)
+
+export function drawHerbGarden(ctx: Ctx, x: number, y: number, ready: boolean, growing: boolean) {
+  footShadow(ctx, x, y, 66);
+  const b = bake(`herb|${ready ? 1 : 0}|${growing ? 1 : 0}`, 34, 22, 17, 21, (p) => {
+    // a low soil bed edged with split bamboo
+    p.box(2, 14, 30, 6, '#5a3c22');
+    p.dither(3, 15, 28, 4, '#3e2a16', 2);
+    p.bamboo(1, 13, 32, 2, BAMBOO, 8);
+    p.bamboo(1, 20, 32, 1, BAMBOO, 8);
+    if (!growing) {
+      // bare bed, a few seed dots waiting
+      p.dither(6, 16, 22, 2, '#8a6a3a', 3);
+      return;
+    }
+    // rows of herb shoots: short sprouts while growing, tall leafy stems with white flowers when ready
+    const h = ready ? 9 : 4;
+    for (let k = 0; k < 6; k++) {
+      const sx = 6 + k * 4 + (k % 2);
+      p.line(sx, 14, sx, 14 - h, '#3a7a2a', 1);
+      p.line(sx, 14 - Math.floor(h / 2), sx - 2, 14 - h, '#4a9a3a', 1);
+      p.line(sx, 14 - Math.floor(h / 2), sx + 2, 14 - h, '#2a6a22', 1);
+      if (ready) p.fx(sx - 1, 13 - h, 2, 2, '#f0f0e0');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
+
 // ------------------------------------------------------------------ quán cà phê cóc
 
 export function drawCafe(ctx: Ctx, x: number, y: number, open: boolean, time: number) {

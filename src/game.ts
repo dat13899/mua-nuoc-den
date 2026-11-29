@@ -334,6 +334,9 @@ export class Game {
   private brickKiln: { x: number; y: number; firing: boolean } | null = null;
   private bricks = 0;
   private brickHouses = new Set<number>();
+  /** Vong 8 — vuon thuoc nam: gieo 1 rau, qua dem moc, hai duoc 2 la thuoc; sac thuoc uong hoi mau */
+  private herbGarden: { x: number; y: number; plantedDay: number } | null = null;
+  private herbs = 0;
   /** Mộ gió: a wooden marker for each villager the drowned took; incense there calms the coming night */
   private graves: { x: number; y: number; day: number }[] = [];
   /** Chuồng heo: feed the pig scraps once a day; after three feeds it sells at the market */
@@ -1803,6 +1806,33 @@ export class Game {
       }
       return true;
     }
+    const hg = this.herbGarden;
+    if (hg && !this.dayCycle.isNight && Math.hypot(hg.x - this.player.x, hg.y - this.player.y) < 60) {
+      const ready = hg.plantedDay >= 0 && this.nightNumber > hg.plantedDay;
+      if (ready) {
+        hg.plantedDay = -1;
+        this.herbs += 2;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Hái 2 lá thuốc nam phơi khô (đang có ' + this.herbs + ' lá)', hg.x, hg.y - 50, '#9ae07a', 11);
+      } else if (hg.plantedDay < 0 && this.herbs > 0 && this.player.health < this.player.maxHealth) {
+        this.herbs--;
+        this.player.health = Math.min(this.player.maxHealth, this.player.health + 30);
+        this.fear = Math.max(0, this.fear - 10);
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Sắc lá thuốc nam uống: +30 máu, lòng nhẹ hẳn', hg.x, hg.y - 50, '#9ae07a', 11);
+      } else if (hg.plantedDay < 0) {
+        if (this.pantry.RAU < 1) this.particles.spawnFloatingText('Gieo thuốc nam cần 1 bó rau làm giống', hg.x, hg.y - 50, '#f87171', 11);
+        else {
+          this.pantry.RAU--;
+          hg.plantedDay = this.nightNumber;
+          this.sound.playMinePlace();
+          this.particles.spawnFloatingText('Gieo hạt thuốc nam xuống luống · qua đêm là mọc, sáng mai hái lá', hg.x, hg.y - 50, '#9ae07a', 11);
+        }
+      } else {
+        this.particles.spawnFloatingText('Thuốc nam mới gieo, sáng mai mới hái được lá', hg.x, hg.y - 50, '#c8b890', 11);
+      }
+      return true;
+    }
     const gv = !this.dayCycle.isNight ? this.graves.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40) : null;
     if (gv) {
       if (this.graves.some((q) => q.day === this.nightNumber)) this.particles.spawnFloatingText('Nhang đã thắp rồi, khói còn bay', gv.x, gv.y - 50, '#c8b890', 11);
@@ -2657,6 +2687,8 @@ export class Game {
     this.brickKiln = null;
     this.bricks = 0;
     this.brickHouses = new Set();
+    this.herbGarden = null;
+    this.herbs = 0;
     this.visitDay = -1;
     this.casings = 0;
     this.foxT = 0;
@@ -3088,6 +3120,16 @@ export class Game {
         this.brickKiln = { x: kx, y: ky, firing: false };
       }
       taken.push(this.brickKiln);
+      for (let k = 0; k < 300 && !this.herbGarden; k++) {
+        const a = k * 2.7 + 1.3;
+        const hx = delta.village.x + Math.cos(a) * (150 + k * 2.5);
+        const hy = delta.village.y + Math.sin(a) * (110 + k * 1.8);
+        if (delta.depthAt(hx, hy) > 0 || delta.inHouse(hx, hy, 130) || delta.inHouse(hx, hy + 120, 60) || delta.onPath(hx, hy, 20)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - hx, o.y - hy) < 150)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - hx, o.y - hy) < 100)) continue;
+        this.herbGarden = { x: hx, y: hy, plantedDay: -1 };
+      }
+      taken.push(this.herbGarden);
       for (let k = 0; k < 260 && !this.cafe; k++) {
         const a = k * 2.3 + 1.1;
         const cx = delta.village.x + Math.cos(a) * (120 + k * 3);
@@ -12402,6 +12444,10 @@ ${this.runSummary()}`,
       } else if (!promptPoi && this.brickKiln && !this.dayCycle.isNight && Math.hypot(this.brickKiln.x - this.player.x, this.brickKiln.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.brickKiln.x, this.brickKiln.y - 70);
         this.promptScreen = { label: this.brickKiln.firing ? 'LÒ GẠCH ĐANG NUNG' : `NUNG GẠCH (2 tre → 3 viên, đang có ${this.bricks} viên)`, x: s.x, y: s.y };
+      } else if (!promptPoi && this.herbGarden && !this.dayCycle.isNight && Math.hypot(this.herbGarden.x - this.player.x, this.herbGarden.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.herbGarden.x, this.herbGarden.y - 70);
+        const ready = this.herbGarden.plantedDay >= 0 && this.nightNumber > this.herbGarden.plantedDay;
+        this.promptScreen = { label: ready ? 'HÁI LÁ THUỐC NAM' : this.herbGarden.plantedDay < 0 && this.herbs > 0 && this.player.health < this.player.maxHealth ? `SẮC THUỐC NAM UỐNG (+30 máu, còn ${this.herbs} lá)` : this.herbGarden.plantedDay < 0 ? 'GIEO THUỐC NAM (1 rau làm giống)' : 'THUỐC NAM ĐANG MỌC', x: s.x, y: s.y };
       } else if (!promptPoi && !this.dayCycle.isNight && this.graves.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.graves.some((q) => q.day === this.nightNumber) ? 'NHANG ĐÃ THẮP' : 'THẮP NHANG ($2)', x: s.x, y: s.y };
@@ -13139,6 +13185,11 @@ ${this.runSummary()}`,
     if (this.brickKiln && this.camera.isVisible(this.brickKiln.x, this.brickKiln.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawBrickKiln(ctx, this.brickKiln.x, this.brickKiln.y, this.brickKiln.firing, this.runClock);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.herbGarden && this.camera.isVisible(this.herbGarden.x, this.herbGarden.y, 80)) {
+      this.camera.applyTransform(ctx);
+      VP.drawHerbGarden(ctx, this.herbGarden.x, this.herbGarden.y, this.herbGarden.plantedDay >= 0 && this.nightNumber > this.herbGarden.plantedDay, this.herbGarden.plantedDay >= 0);
       this.camera.restoreTransform(ctx);
     }
     if (this.graves.length) {
