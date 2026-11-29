@@ -158,6 +158,32 @@ export function drawRowBoatSprite(ctx: Ctx, x: number, y: number, face: number, 
   blit(ctx, b, x, y, face < 0);
 }
 
+// ------------------------------------------------------------------ racing ghe ngo
+export function drawRaceBoatSprite(ctx: Ctx, x: number, y: number, ours: boolean, sweep: number) {
+  const b = bake(`boat|ghengo|${ours ? 1 : 0}|${sweep}`, 64, 26, 32, 20, (p) => {
+    // long narrow racing hull, painted in the crew's colour
+    p.box(2, 16, 60, 5, ours ? '#a8321e' : '#245a8a');
+    p.rect(2, 16, 60, 1, ours ? '#d85a3a' : '#4a8ac8');
+    p.rect(0, 14, 4, 4, '#1a120a');
+    p.rect(60, 14, 4, 4, '#1a120a');
+    // carved dragon head at the prow
+    p.rect(58, 10, 6, 4, '#e8c050');
+    p.px(62, 11, '#1a120a');
+    // four rowers dipping their oars in turn
+    for (let k = 0; k < 4; k++) {
+      const rx = 12 + k * 12;
+      p.rect(rx, 8, 5, 9, '#14100c');
+      p.rect(rx + 1, 9, 3, 5, ours ? '#e8d8a0' : '#c8d8e8');
+      p.rect(rx + 1, 6, 3, 3, '#d8a878');
+      p.line(rx + 2 + (sweep ? 2 : 0), 12, rx - 2 + (sweep ? 2 : 0), 20, '#8a6a34');
+    }
+    // crew flag at the stern
+    p.rect(6, 2, 1, 14, '#8a6a34');
+    p.rect(7, 2, 8, 4, ours ? '#e83a2a' : '#2a6ac8');
+  });
+  blit(ctx, b, x, y);
+}
+
 // ------------------------------------------------------------------ black-market boat
 
 export function drawBlackBoatSprite(ctx: Ctx, x: number, y: number, sway: number) {

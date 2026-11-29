@@ -79,7 +79,7 @@ import * as PO from './poi_sprites';
 import * as PS from './plant_sprites';
 import * as SP from './spirit_sprites';
 import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
-import { drawBlackBoatSprite, drawSongBoatSprite } from './boat_sprites';
+import { drawBlackBoatSprite, drawRaceBoatSprite, drawSongBoatSprite } from './boat_sprites';
 import { drawDinhSprite, drawStageSprite } from './building_sprites';
 import { Wildlife } from './wildlife';
 import { placeNests, renderNest, type Nest } from './nests';
@@ -435,6 +435,10 @@ export class Game {
   /** Vong 10 — ghe don ca tai tu tren song: toi ghe ghe ben, E ngoi nghe thi ca lang bot so, dan quan dem do ban chuan hon */
   private songBoat: { x: number; y: number } | null = null;
   private songHeardNight = -1;
+  /** Vong 11 — dua ghe ngo dem ram: dem TRANG_RAM, dat cuoc $20 o ben chieu toi; ghe lang thang duoc $50, ca lang vui dem do */
+  private raceBetNight = -1;
+  private raceWon = false;
+  private raceStart: { x: number; y: number } | null = null;
   /** Vong 10 — dem vui (don ca / dam cuoi): dan quan dem do ban manh hon, so tang cham mot nua */
   private cheerNight = -1;
   /** Bubbling clam beds on the bared mud (low tide only) */
@@ -1151,6 +1155,20 @@ export class Game {
         }
         if (this.mirrorSpot) this.ui.showEventBanner('🌕 Đêm rằm, có vũng nước lặng soi gương được gần làng! Ra soi mặt nước mà coi điềm — biết trước chỗ đồ chìm nhiều nhất.', 6000);
       }
+      // Vong 11 — dua ghe ngo dem ram: ghe lang dua voi ghe xom ben tren song, ket qua gieo tu luc chieu toi
+      if (this.nightEvent === 'TRANG_RAM') {
+        this.raceWon = Math.random() < 0.6;
+        if (this.raceBetNight === this.nightNumber && this.raceWon) this.cheerNight = this.nightNumber;
+        for (let k = 0; k < 200 && !this.raceStart; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 260 + Math.random() * 300;
+          const rx = delta.village.x + Math.cos(a) * r;
+          const ry = delta.village.y + Math.sin(a) * r * 0.8;
+          if (delta.depthAt(rx, ry) < 0.12) continue;
+          this.raceStart = { x: Math.round(rx / 2) * 2, y: Math.round(ry / 2) * 2 };
+        }
+        if (this.raceStart && this.raceBetNight === this.nightNumber) this.ui.showEventBanner('🚣 Đua ghe ngo đêm rằm bắt đầu! Ghe làng với ghe xóm bên đang rẽ nước — coi ghe nào về nhất.', 5000);
+      }
       this.maybeSpawnSerpent();
       this.narrator.say(this.serpent ? 'SERPENT' : 'DUSK', true);
       // dân làng góp đạn: every household still standing scrapes together a few rounds
@@ -1426,6 +1444,18 @@ export class Game {
       this.sound.playBossRoar();
       this.ui.showEventBanner('🐍 Trăng sáng vằng vặc... cỏ ngoài đồng rạp xuống từng đường dài. Rắn hổ mây ra mồi!', 5500);
     }
+    // Vong 11 — dua ghe ngo dem ram: toi 0.7 ghe ve dich, tra thuong neu da dat cuoc
+    if (crossed(0.7) && this.raceBetNight === this.nightNumber && this.nightEvent === 'TRANG_RAM') {
+      if (this.raceWon) {
+        this.player.cash += 50;
+        this.fear = Math.max(0, this.fear - 20);
+        this.sound.playAchievement();
+        this.ui.showEventBanner('🚣 Ghe ngo làng về nhất! Thắng cược $50, cả làng vui — đêm nay đỡ sợ, dân quân bắn mạnh hơn.', 6000);
+      } else {
+        this.ui.showEventBanner('🚣 Ghe xóm bên về nhất, mất $20 tiền cược. Mai mốt tập chèo lại, ghe làng mình không thua hoài được.', 5000);
+      }
+      this.raceBetNight = -1;
+    }
     if (crossed(0.7) && this.nightNumber >= 1 && !(this.fullMoonDay === this.nightNumber && this.fullMoonLanterns > 0)) {
       // Vua hội ma chưa hạ được thì trốn lúc bình minh, mất phần thưởng gấp 5
       if (this.ghostKingNight === this.nightNumber && this.ghostKingId !== -1) {
@@ -1605,6 +1635,7 @@ export class Game {
       this.maTroi = [];
       this.guideTroi = null;
       this.songBoat = null;
+      this.raceStart = null;
       this.mirrorSpot = null;
       this.ghostLanternDoors = [];
       if (this.fireflyJars > 0 || this.fireflies > 0) this.particles.spawnFloatingText('Sáng ra, thả đom đóm trong lọ về đồng — tối lại bắt', this.player.x, this.player.y - 90, '#d8f08a', 11);
@@ -1729,7 +1760,7 @@ export class Game {
     const omenLabel = night && this.nightEvent !== 'NONE' ? ` · ${this.nightEventLabel()}` : '';
     const calmLabel = night && this.calmNight === this.nightNumber ? ' · NƯỚC LẶNG' : '';
     const drumLabel = night && this.drumNight === this.nightNumber ? ' · TRỐNG CHẦU' : '';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
     this.ui.clockSub =
       night && remaining > 0
         ? `${hh}:${mm} · ${remaining} NGƯỜI CHÌM`
@@ -2331,6 +2362,19 @@ export class Game {
       this.ui.showNoteCard('Gương nước đêm rằm', near ? 'Mặt nước lặng in bóng trăng rằm. Trong gương, bạn thấy một vệt sáng lấp lánh phía ' + dir + ', cách chừng ' + dist + ' bước — chỗ đồ chìm nhiều nhất quanh làng. Sáng mai bãi bùn còn lộ thêm 2 điểm đồ chìm nữa.' : 'Mặt nước lặng in bóng trăng rằm. Đêm nay bùn chưa lộ gì, nhưng sáng mai bãi bùn sẽ lộ thêm 2 điểm đồ chìm.', true, 1, 1, 'Soi gương');
       this.sound.playPickup();
       this.particles.spawnFloatingText('Soi gương nước thấy điềm: bớt 10 sợ, sáng mai thêm đồ chìm', this.player.x, this.player.y - 70, '#c8d8f0', 12);
+      return true;
+    }
+    // Vong 11 — dua ghe ngo dem ram: chieu toi dem ram, E o ben dat cuoc $20 cho ghe lang
+    const racePier = this.terrain.delta?.layout.boardwalks[0];
+    if (racePier && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.4 && this.dayCycle.time01 < 0.52 && this.foreEvent === 'TRANG_RAM' && this.raceBetNight !== this.nightNumber + 1 && Math.hypot(racePier.x + racePier.w / 2 - this.player.x, racePier.y + racePier.h / 2 - this.player.y) < 130) {
+      if (this.player.cash < 20) {
+        this.particles.spawnFloatingText('Đặt cược đua ghe ngo cần $20', this.player.x, this.player.y - 60, '#f87171', 11);
+      } else {
+        this.player.cash -= 20;
+        this.raceBetNight = this.nightNumber + 1;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Đặt cược $20 cho ghe ngo làng — tối nay ghe về nhất thì được $50, cả làng vui', this.player.x, this.player.y - 70, '#ffd890', 12);
+      }
       return true;
     }
     // Vong 10 — dam cuoi lang: ngay cuoi, mung $20 o san lang thi ca lang vui, dem do do so, dan quan ban manh hon
@@ -3012,6 +3056,9 @@ export class Game {
     this.songBoat = null;
     this.songHeardNight = -1;
     this.cheerNight = -1;
+    this.raceBetNight = -1;
+    this.raceWon = false;
+    this.raceStart = null;
     this.clams = [];
     this.bombs = [];
     this.figs = [];
@@ -12721,6 +12768,12 @@ ${this.runSummary()}`,
       for (const b of this.market) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 27, b);
       for (const b of this.morningFish) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 27, b);
       if (this.songBoat && this.camera.isVisible(this.songBoat.x, this.songBoat.y, 100)) this.depthQueue.push(this.songBoat.y, 48, this.songBoat);
+      if (this.raceStart && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && this.dayCycle.time01 >= 0.52 && this.dayCycle.time01 < 0.78) {
+        const prog = (this.dayCycle.time01 - 0.52) / 0.26;
+        const lead = this.raceWon ? 70 : -70;
+        this.depthQueue.push(this.raceStart.y, 49, { x: this.raceStart.x + prog * 420 + lead * prog, y: this.raceStart.y, ours: true });
+        this.depthQueue.push(this.raceStart.y + 46, 49, { x: this.raceStart.x + prog * 420 - lead * prog, y: this.raceStart.y + 46, ours: false });
+      }
       for (const m of this.maLai) if (this.camera.isVisible(m.x, m.y, 80)) this.depthQueue.push(m.y, 28, m);
       for (const d of this.ducks) if (this.camera.isVisible(d.x, d.y, 30)) this.depthQueue.push(d.y, 29, d);
       const cast = !promptPoi && !promptNode ? (this.fishing ? null : this.castSpot()) : null;
@@ -12733,6 +12786,8 @@ ${this.runSummary()}`,
       const promptMarket = !promptPoi ? this.market.find((b) => !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190) : undefined;
       const promptFish = !promptPoi ? this.morningFish.find((b) => !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190) : undefined;
       const promptNet = !promptPoi && !this.riverNet && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.35 && this.dayCycle.time01 < 0.52 ? this.castSpot() : null;
+      const racePier0 = this.terrain.delta?.layout.boardwalks[0];
+      const promptRace = !promptPoi && racePier0 && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.4 && this.dayCycle.time01 < 0.52 && this.foreEvent === 'TRANG_RAM' && this.raceBetNight !== this.nightNumber + 1 && Math.hypot(racePier0.x + racePier0.w / 2 - this.player.x, racePier0.y + racePier0.h / 2 - this.player.y) < 130;
       const promptTrap = !promptPoi && !this.fishTrap && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.28 && this.dayCycle.time01 < 0.35 ? this.castSpot() : null;
       if (promptTrap) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
@@ -12746,6 +12801,9 @@ ${this.runSummary()}`,
       } else if (this.riverNet && Math.hypot(this.riverNet.x - this.player.x, this.riverNet.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: `LƯỚI ĐANG GIĂNG (còn ${3 - this.riverNet.nights} đêm, sáng thu cá)`, x: s.x, y: s.y };
+      } else if (promptRace) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'ĐẶT CƯỢC ĐUA GHE NGO $20 (đêm rằm, ghe làng thắng được $50)', x: s.x, y: s.y };
       } else if (this.songBoat && this.dayCycle.isNight && this.songHeardNight !== this.nightNumber && Math.hypot(this.songBoat.x - this.player.x, this.songBoat.y - this.player.y) < 130) {
         const s = this.camera.worldToScreen(this.songBoat.x, this.songBoat.y - 90);
         this.promptScreen = { label: 'NGỒI NGHE ĐỜN CA TÀI TỬ (cả làng bớt sợ, dân quân bắn chuẩn hơn)', x: s.x, y: s.y };
@@ -13128,6 +13186,11 @@ ${this.runSummary()}`,
         case 48: {
           const sb2 = item.ref as { x: number; y: number };
           drawSongBoatSprite(ctx, sb2.x, sb2.y, Math.round(Math.sin(this.runClock) * 1), this.runClock);
+          break;
+        }
+        case 49: {
+          const rb = item.ref as { x: number; y: number; ours: boolean };
+          drawRaceBoatSprite(ctx, rb.x, rb.y, rb.ours, Math.floor(this.runClock * 3) % 2);
           break;
         }
         case 41:
