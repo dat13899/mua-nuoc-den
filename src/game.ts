@@ -12526,6 +12526,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (!open.length) return;
     this.sparrows = { pd: open[Math.floor(Math.random() * open.length)], t: 25, fly: 0 };
     this.particles.spawnFloatingText('Bầy chim sẻ sà xuống ruộng lúa chín! Ra đuổi lẹ', this.player.x, this.player.y - 70, '#f0d8a0', 11);
+    // Vong 25 — cai thien E: Muc sua bao bay chim se sa xuong ruong + banner nhac duoi, keo mat lua ma khong de y
+    this.dog.barked = 'Gâu gâu! Chim sẻ sà xuống ruộng lúa — ra đuổi lẹ kẻo mất lúa!';
+    this.ui.showEventBanner('🐦 Bầy chim sẻ sà xuống ruộng lúa chín! Mực sủa báo — chạy ra đuổi lẹ kẻo chúng ăn sạch hạt.', 5000);
   }
 
   private updateShoal(dt: number) {
