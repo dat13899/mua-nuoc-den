@@ -315,6 +315,10 @@ export class Game {
   private coffeeT = 0;
   /** Belongings left in a house given up to the flood: salvage them once the water drops */
   private salvage: { x: number; y: number }[] = [];
+  /** Chó Mực đánh hơi đồ chìm: 3 điểm mỗi ngày trên bùn lúc nước ròng, Mực sủa và chạy tới */
+  private sunkSpots: { x: number; y: number }[] = [];
+  private sunkDay = -1;
+  private sunkFound = 0;
   /** Vó bè: big lift nets on the bank; lower one, wait, haul it up full of fish */
   private liftNets: { x: number; y: number; dir: number; down: boolean; t: number }[] = [];
   /** Rơm stacks left on cut paddies: cover to hide in at night, and they burn */
@@ -1169,6 +1173,22 @@ export class Game {
       this.market = [];
       this.particles.spawnFloatingText('Chợ nổi tan', this.player.x, this.player.y - 70, '#c8b890', 11);
     }
+    if (crossed(0.2) && this.sunkDay !== this.nightNumber) {
+      // Đồ chìm dưới bùn: 3 điểm mỗi ngày trên bãi bùn lộ ra lúc nước ròng, Mực sẽ đánh hơi
+      this.sunkDay = this.nightNumber;
+      this.sunkFound = 0;
+      this.sunkSpots = [];
+      for (let k = 0; k < 200 && this.sunkSpots.length < 3; k++) {
+        const x = 120 + Math.random() * (delta.worldW - 240);
+        const y = 200 + Math.random() * (delta.worldH - 400);
+        const e = delta.elevationAt(x, y);
+        if (e < 0.32 || e > 0.5) continue;
+        if (Math.hypot(x - delta.village.x, y - delta.village.y) < 350) continue;
+        if (delta.houses.some((h) => x > h.x - 60 && x < h.x + h.w + 60 && y > h.y - 60 && y < h.y + h.h + 60)) continue;
+        if (this.sunkSpots.some((s) => Math.hypot(s.x - x, s.y - y) < 300)) continue;
+        this.sunkSpots.push({ x: Math.round(x / 2) * 2, y: Math.round(y / 2) * 2 });
+      }
+    }
     if (crossed(0.75) && this.vow === 'DOT_DONG') this.burnTheFields();
     if (crossed(0.75)) {
       const digits = ['7', '7 · 3', '7 · 3 · 1'][Math.min(2, this.nightNumber - 1)];
@@ -1487,6 +1507,24 @@ export class Game {
       this.player.cash += cash;
       this.sound.playPickup();
       this.particles.spawnFloatingText(`Dọn đồ trong căn nhà ngập: 2 tre, ${r < 0.4 ? '1 dầu, ' : r < 0.8 ? '1 sắt, ' : ''}+$${cash}`, sv.x, sv.y - 50, '#e8d0a0', 11);
+      return true;
+    }
+    const sunk = this.sunkSpots.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
+    if (sunk && this.terrain.delta && !this.terrain.delta.isWet(sunk.x, sunk.y) && this.sunkFound < 3) {
+      this.sunkSpots.splice(this.sunkSpots.indexOf(sunk), 1);
+      this.sunkFound++;
+      const r = Math.random();
+      this.sound.playPickup();
+      if (r < 0.5) {
+        this.village.res.SAT += 2;
+        this.particles.spawnFloatingText(`Mực đào được đống sắt chìm dưới bùn: +2 sắt (${this.sunkFound}/3 hôm nay)`, sunk.x, sunk.y - 50, '#c8b890', 12);
+      } else if (r < 0.8) {
+        this.village.res.DAU += 2;
+        this.particles.spawnFloatingText(`Mực đào được can dầu chìm dưới bùn: +2 dầu (${this.sunkFound}/3 hôm nay)`, sunk.x, sunk.y - 50, '#c8b890', 12);
+      } else {
+        this.giveCharm('Mực đào được dưới bùn');
+        this.particles.spawnFloatingText(`Mực đào được một lá bùa chìm dưới bùn! (${this.sunkFound}/3 hôm nay)`, sunk.x, sunk.y - 50, '#ffd27a', 12);
+      }
       return true;
     }
     const ln = this.liftNets.find((n) => Math.hypot(n.x - this.player.x, n.y - this.player.y) < 60);
@@ -2045,6 +2083,9 @@ export class Game {
     this.hasBuffalo = false;
     this.miniBase = null;
     this.bigMap = false;
+    this.sunkSpots = [];
+    this.sunkDay = -1;
+    this.sunkFound = 0;
     this.dikes = new Set();
     this.dikeBroken = new Set();
     this.nightMarketNight = -1;
@@ -5047,6 +5088,11 @@ ${this.runSummary()}`,
       },
       crowd,
       (x, y) => {
+        // Mực đánh hơi đồ chìm dưới bùn trước mọi thứ khác, lúc nước ròng, tối đa 3 món/ngày
+        if (!night && this.sunkFound < 3) {
+          const sunk = this.sunkSpots.find((s) => Math.hypot(s.x - x, s.y - y) < 900);
+          if (sunk) return sunk;
+        }
         // Mực noses out a turtle nest on the mud before any scrap
         const tn = this.turtleNest;
         if (tn && Math.hypot(tn.x - x, tn.y - y) < 900) return tn;
@@ -11356,6 +11402,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && this.salvage.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y))) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'DỌN ĐỒ NHÀ NGẬP', x: s.x, y: s.y };
+      } else if (!promptPoi && this.sunkSpots.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y))) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'ĐÀO ĐỒ CHÌM (Mực đánh hơi thấy)', x: s.x, y: s.y };
       } else if (!promptPoi && this.liftNets.some((n) => Math.hypot(n.x - this.player.x, n.y - this.player.y) < 60)) {
         const n = this.liftNets.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 60)!;
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
@@ -12085,6 +12134,23 @@ ${this.runSummary()}`,
     if (this.salvage.length) {
       this.camera.applyTransform(ctx);
       for (const q of this.salvage) if (this.camera.isVisible(q.x, q.y, 40)) VP.drawSalvage(ctx, q.x, q.y);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.sunkSpots.length) {
+      this.camera.applyTransform(ctx);
+      for (const q of this.sunkSpots) {
+        if (!this.camera.isVisible(q.x, q.y, 40)) continue;
+        const shown = this.dog.pointAt === q || Math.hypot(q.x - this.player.x, q.y - this.player.y) < 260;
+        if (!shown) continue;
+        ctx.fillStyle = '#2a1e10';
+        ctx.fillRect(Math.round(q.x / 2) * 2 - 8, Math.round(q.y / 2) * 2 - 2, 16, 4);
+        ctx.fillStyle = '#6a4a2a';
+        ctx.fillRect(Math.round(q.x / 2) * 2 - 6, Math.round(q.y / 2) * 2 - 4, 12, 4);
+        if (Math.floor(this.runClock * 4) % 2 === 0) {
+          ctx.fillStyle = '#ffe8a0';
+          ctx.fillRect(Math.round(q.x / 2) * 2 + 4, Math.round(q.y / 2) * 2 - 6, 2, 2);
+        }
+      }
       this.camera.restoreTransform(ctx);
     }
     if (this.liftNets.length) {
