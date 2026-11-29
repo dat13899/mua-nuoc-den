@@ -658,6 +658,8 @@ export class Game {
   private fishTrap: { x: number; y: number } | null = null;
   /** Vòng 16 — quăng chài bắt cá: đứng chỗ nước nông ban ngày, quăng chài 1 lần/ngày */
   private castNetDay = -1;
+  /** Vòng 29 — tắm sông buổi trưa: trưa nắng đứng chỗ nước nông ven sông tắm cho mát, 1 lần/ngày */
+  private swimDay: number = -1;
   private castNetFx: { x: number; y: number; t: number } | null = null;
   /** Vong 14 — bay ca thoi loi tren bai bun luc nuoc rong: dat bay tre luc trua, chieu thu 2-3 con — doi thi nuong an +20 bung, khong thi ban $8/con; de qua dem thi bay troi mat */
   private mudTraps: { x: number; y: number }[] = [];
@@ -2567,12 +2569,14 @@ export class Game {
     const oaqLabel = !night && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.oAnQuan && this.oAnQuan.day !== this.nightNumber ? ' · Ô ĂN QUAN' : '';
     // Vong 28 — y 3: dong ho hien CA NGUA buoi chap toi de biet gio choi, nhu KEO CO/TU SAC/O AN QUAN
     const horseLabel = !night && this.dayCycle.time01 >= 0.6 && this.dayCycle.time01 < 0.75 && this.horseChess && this.horseChess.day !== this.nightNumber ? ' · CÁ NGỰA' : '';
+    // Vong 29 — y 5: dong ho hien TAM SONG buoi trua khi chua tam hom nay, nhu KEO CO/TU SAC
+    const swimLabel = !night && this.dayCycle.time01 >= 0.2 && this.dayCycle.time01 < 0.35 && this.swimDay !== this.nightNumber ? ' · TẮM SÔNG' : '';
     // Vong 27 — cai thien D: dong ho hien DA GA ban ngay khi chua da tran hom nay, nhu KEO CO/TU SAC/O AN QUAN
     const cockLabel = !night && this.cockRing && this.cockRing.day !== this.nightNumber ? ' · ĐÁ GÀ' : '';
     // Vong 22 — cai thien B: dong ho hien trang thai thuy trieu (rong/len/lon/rut)
     const td = this.terrain.delta;
     const tideLabel = !td ? '' : td.tide < 0.25 ? ' · NƯỚC RÒNG' : td.tide > 0.75 ? ' · NƯỚC LỚN' : this.dayCycle.time01 > 0.25 && this.dayCycle.time01 < 0.75 ? ' · NƯỚC ĐANG LÊN' : ' · NƯỚC ĐANG RÚT';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}${this.silkShirt ? ' · ÁO TƠ' : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}${tugLabel}${tuSacLabel}${oaqLabel}${cockLabel}${horseLabel}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '') + (this.village.charms.length ? ' · BÙA ×' + this.village.charms.length : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}${this.silkShirt ? ' · ÁO TƠ' : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}${tugLabel}${tuSacLabel}${oaqLabel}${cockLabel}${horseLabel}${swimLabel}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '') + (this.village.charms.length ? ' · BÙA ×' + this.village.charms.length : '');
     // Vong 20 — cai thien A: dong ho hien buoi trong ngay bang chu, khoi phai doan gio
     const tod = hours < 1 ? 'NỬA ĐÊM' : hours < 5 ? 'GẦN SÁNG' : hours < 8 ? 'SÁNG SỚM' : hours < 11 ? 'BUỔI SÁNG' : hours < 13 ? 'TRƯA' : hours < 16 ? 'BUỔI CHIỀU' : hours < 18 ? 'CHIỀU TỐI' : hours < 19 ? 'CHẬP TỐI' : hours < 22 ? 'ĐÊM' : 'NỬA ĐÊM';
     this.ui.clockSub =
@@ -5228,6 +5232,19 @@ export class Game {
         return true;
       }
     }
+    // Vong 29 — tam song buoi trua: trua nang dung cho nuoc nong ven song tam cho mat, het nong +10 mau bot 10 so, 1 lan/ngay
+    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.2 && this.dayCycle.time01 < 0.35 && this.swimDay !== this.nightNumber && this.terrain.delta) {
+      const d = this.terrain.delta.depthAt(this.player.x, this.player.y);
+      if (d > 0.05 && d <= 0.4) {
+        this.swimDay = this.nightNumber;
+        this.heat = 0;
+        this.player.health = Math.min(this.player.maxHealth, this.player.health + 10);
+        this.fear = Math.max(0, this.fear - 10);
+        this.sound.playClickSplash();
+        this.particles.spawnFloatingText('Nhảy xuống sông tắm cho mát: hết nóng hẳn, +10 máu, bớt 10 sợ', this.player.x, this.player.y - 60, '#a8d8f0', 12);
+        return true;
+      }
+    }
     // Vong 20 — nghe dai du bao o dinh: ban ngay nghe 1 lan/ngay, biet diem dem nay + gio chuong/giong, bot 5 so
     const rs = this.radioSpot;
     if (rs && !this.dayCycle.isNight && this.radioDay !== this.nightNumber && Math.hypot(rs.x - this.player.x, rs.y - this.player.y) < 60) {
@@ -5598,6 +5615,7 @@ export class Game {
     this.sunkCap = 4;
     this.pearlFed = 0;
     this.castNetDay = -1;
+    this.swimDay = -1;
     this.castNetFx = null;
     this.dikes = new Set();
     this.dikeBroken = new Set();
@@ -16714,6 +16732,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!this.dayCycle.isNight && this.terrain.delta && this.castNetDay !== this.nightNumber && this.terrain.delta.depthAt(this.player.x, this.player.y) > 0.02 && this.terrain.delta.depthAt(this.player.x, this.player.y) <= 0.12) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'QUĂNG CHÀI BẮT CÁ (1 lần/ngày)', x: s.x, y: s.y };
+      } else if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.2 && this.dayCycle.time01 < 0.35 && this.swimDay !== this.nightNumber && this.terrain.delta && this.terrain.delta.depthAt(this.player.x, this.player.y) > 0.05 && this.terrain.delta.depthAt(this.player.x, this.player.y) <= 0.4) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'TẮM SÔNG CHO MÁT (hết nóng, +10 máu, bớt 10 sợ — 1 lần/ngày)', x: s.x, y: s.y };
       } else if (promptPaddy && promptPaddy.harvested && !promptPaddy.burnt && promptPaddy.replantDay !== this.nightNumber && this.pantry.RAU >= 1) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'CẤY DẶM LÚA CHÉT (1 rau — gặt lại được hôm nay)', x: s.x, y: s.y };
