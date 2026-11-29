@@ -32,6 +32,8 @@ export interface DawnPageSnapshot {
   totalHouses: number;
   intactHouses: number;
   someoneAlive: boolean;
+  /** Tiền kiếm thêm được trong đêm qua (tiền lúc bình minh trừ tiền lúc chập tối). */
+  earned?: number;
 }
 
 function freshNightLog(): NightLog {
@@ -93,6 +95,7 @@ export class Diary {
     const L = this.nightLog;
     const lines: string[] = [];
     lines.push(L.kills ? `Đêm ${snap.nightNumber}, nó hạ ${L.kills} đứa Người Chìm.` : `Đêm ${snap.nightNumber} yên ắng lạ thường.`);
+    if (snap.earned && snap.earned > 0) lines.push(`Đêm qua làng kiếm thêm $${Math.round(snap.earned)} từ tay nó.`);
     if (L.taken) lines.push(`Xóm mất ${L.taken} người, cửa phên không giữ nổi.`);
     else lines.push('Không nhà nào bị phá cửa.');
     if (L.kidSaved) lines.push('Thằng nhỏ đi lạc được dắt về tới nhà.');

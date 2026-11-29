@@ -376,6 +376,8 @@ export class Game {
   /** Vong 11 — thay lang ghe lang: ngay 2, 9, 16... thay lang chong xuong toi, mua thang thuoc $30 hoi day mau, chua dan om $20 */
   private healer: { x: number; y: number } | null = null;
   private baitUntil = -1;
+  /** Vong 17 — cai thien B: tien luc chap toi, de nhat ky sang mai ghi dem qua kiem them bao nhieu */
+  private cashAtDusk = 0;
   private baitWeek = -1;
   private calmNight = -1;
   private offeredNight = -1;
@@ -1342,6 +1344,8 @@ export class Game {
         },
       });
       if (omen.starShards) this.starShards = omen.starShards;
+      // Vong 17 — cai thien B: chup so tien luc chap toi de nhat ky sang mai ghi duoc dem qua kiem them bao nhieu
+      this.cashAtDusk = this.player.cash;
       // Vong 17 — gian phoi ca kho: dem giong thi ca dang phoi uot het, uon mat
       if (this.fishRack && this.fishRack.drying > 0 && this.nightOmens.event === 'GIONG') this.fishRack.spoiled = true;
       // Vong 17 — to yen tren dinh: yen ve lam to duoi mai dinh tu dem 2
@@ -2004,6 +2008,7 @@ export class Game {
             totalHouses,
             intactHouses: Math.max(0, totalHouses - this.floodedHouses.size),
             someoneAlive: this.people.some((v) => v.state !== 'TAKEN'),
+            earned: this.player.cash - this.cashAtDusk,
           },
           () => {
             this.player.cash += 15;
@@ -4151,6 +4156,7 @@ export class Game {
     this.snails = [];
     this.mushrooms = [];
     this.sty = null;
+    this.cashAtDusk = 0;
     this.fishRack = null;
     this.teachDay = -1;
     this.mangrove = null;
