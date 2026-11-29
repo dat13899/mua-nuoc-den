@@ -902,7 +902,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
   const waveQ = Math.floor(time * 4) % 2;
   const reachQ = Math.round(Math.sin(time * 3) * 2);
   const swayQ = Math.round(Math.sin(time * 2));
-  const phase = !home ? 'wave|' + waveQ : role === 'HEALER' ? 'beat|' + beat : role === 'FISHER' ? 'reach|' + reachQ : role === 'COOK' ? 'stir|' + beat : role === 'WASH' ? 'scrub|' + beat : 'beat|' + beat + '|sway|' + swayQ;
+  const phase = !home ? 'wave|' + waveQ + '|sway|' + swayQ : role === 'HEALER' ? 'beat|' + beat + '|sway|' + swayQ : role === 'FISHER' ? 'reach|' + reachQ + '|sway|' + swayQ : role === 'COOK' ? 'stir|' + beat + '|sway|' + swayQ : role === 'WASH' ? 'scrub|' + beat + '|sway|' + swayQ : 'beat|' + beat + '|sway|' + swayQ;
   footShadow(ctx, x, y, 20);
   const b = bake('villager|' + role + '|' + (home ? 1 : 0) + '|' + phase, 38, 36, 9, 34, (p) => {
     const OX = 9;
@@ -981,6 +981,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
     r(out, -8, -26 + lift, 16, 16);
     r(shirt, -6, -24 + lift, 12, 14);
     r(shirtLit, -6, -24 + lift, 4, 14);
+    r(shirtLit, -6 + swayQ * 2, -12 + lift, 12, 2); // gau ao bay theo gio
     r('#1a1010', 2, -22 + lift, 2, 10);
     // Head
     r(out, -6, -34 + lift, 12, 10);
@@ -1011,31 +1012,31 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r('#4a4a48', -6, -6, 14, 6);
       r('#7a7a72', -4, -8, 10, 2);
       r('#3a6a2a', -2, -8, 6, 2);
-      const up = beat ? 8 : 0;
+      const up = beat ? 12 : 0;
       r(skin, 4, -20 + lift - up / 2, 4, 4);
       r('#8a6a42', 4, -18 - up, 2, 12);
       if (!beat) r('#8cc878', -6, -12, 4, 2);
     } else if (role === 'FISHER') {
       // Hands working the netting needle across the frame
-      const reach = reachQ * 2;
+      const reach = reachQ * 3;
       r(shirt, 6, -16 + lift, 6, 4);
       r(skin, 12 + reach, -16 + lift, 4, 4);
       r('#c8b07a', 14 + reach, -18 + lift, 2, 2);
     } else if (role === 'COOK') {
       // Tay khuay noi theo nhip, thia go cham vao noi
-      const stir = beat ? 2 : 0;
+      const stir = beat ? 4 : 0;
       r(shirt, 6, -16 + lift, 6, 4);
       r(skin, 10 + stir, -14 + lift, 4, 4);
       r('#8a6a34', 12 + stir, -20 + lift, 2, 8); // thia go
     } else if (role === 'WASH') {
       // Hai tay cha qua cha lai tren ban giat
-      const scrub = beat ? 3 : 0;
+      const scrub = beat ? 5 : 0;
       r(shirt, 6, -16 + lift, 6, 4);
       r(skin, 10 + scrub, -18 + lift, 4, 4);
       r(skin, 12 - scrub, -14 + lift, 4, 4);
     } else {
       // Reaching up with a brush to the nearest lantern
-      const dab = beat ? 2 : 0;
+      const dab = beat ? 3 : 0;
       r(shirt, 6, -30, 4, 8);
       r(skin, 8, -34 - dab, 4, 4);
       r('#c8b07a', 10, -40 - dab, 2, 6);

@@ -277,7 +277,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
   const step = v.moving ? Math.floor(v.walkT) % 4 : 0;
   const bob = v.moving && step % 2 === 1 ? -2 : 0;
   const working = v.act === 'WORK' && !v.moving;
-  const bend = working && v.job === 'FARM' ? (Math.floor(t * 0.8) % 3 === 0 ? 0 : 6) : 0;
+  const bend = working && v.job === 'FARM' ? (Math.floor(t * 0.8) % 3 === 0 ? 0 : 8) : 0;
   const stoop = L.old ? 2 : 0;
   const top = -L.tall + bob + bend;
   const flee = v.act === 'FLEE';
@@ -288,6 +288,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
   const talkDots = Math.floor(t * 2) % 3;
   const bubbleOn = Math.floor(t * 0.7 + v.seed) % 2 === 0;
   const tipQ = Math.sin(t * 2) > 0.85 ? 1 : 0;
+  const flutQ = Math.round(Math.sin(t * 2.5)); // -1..1: gau ao + loc toc bay theo gio
   const sweepQ = Math.round(Math.sin(t * 4) * 1.5);
   const blink = v.blinkT < 0 ? 1 : 0;
   let pose: string;
@@ -301,7 +302,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
   else pose = 'idle';
   const lk = SKINS.indexOf(L.skin) + '' + SHIRTS.findIndex((s) => s[0] === L.shirt) + (L.pants === '#2a2420' ? 0 : 1) + L.hat + (L.woman ? 1 : 0) + (L.old ? 1 : 0) + L.tall;
   footShadow(ctx, x, y, 20);
-  const b = bake('person|' + lk + '|' + v.job + '|' + pose + '|' + blink + '|' + v.look, 52, 36, 20, 34, (p) => {
+  const b = bake('person|' + lk + '|' + v.job + '|' + pose + '|' + blink + '|' + v.look + '|f' + flutQ, 52, 36, 20, 34, (p) => {
     // Goc toa do Pix: chan o (20, 34), 1 px = 2 world; toa do goc 40 x1.3 -> x0.65
     const OX = 20;
     const OY = 34;
@@ -320,6 +321,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
     R(out, -8 + lean, -26 + top, 16, 16 - bend / 2);
     R(L.shirt, -6 + lean, -24 + top, 12, 14 - bend / 2);
     R(L.shirtLit, -6 + lean, -24 + top, 4, 14 - bend / 2);
+    R(L.shirtLit, -6 + lean + flutQ * 2, -12 + top, 12, 2); // gau ao bay theo gio
     R('#1a1010', 2 + lean, -22 + top, 2, 8);
     // Head
     const hx = lean + (bend ? 2 : 0);
@@ -330,6 +332,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
     R(L.hair, -4 + hx, hy + 2, 8, 2);
     R(L.hair, -4 + hx, hy + 2, 2, 4);
     if (L.woman) R(L.hair, -8 + hx, hy + 2, 4, 4);
+    if (L.woman) R(L.hair, -8 + hx - flutQ * 2, hy + 6, 2, 6); // loc toc bay theo gio
     // eyes look where the head is turned, and blink
     if (!blink) {
       R('#1a1008', 2 + hx + (v.look === -1 ? -2 : 0), hy + 5, 2, 2);
@@ -399,7 +402,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
       // holding a rod out over the water, the line twitching
       R(L.shirt, 4 + lean, armY + 2, 6, 4);
       R(L.skin, 10 + lean, armY + 2, 2, 2);
-      const tip = tipQ ? 2 : 0;
+      const tip = tipQ ? 3 : 0;
       for (let k = 0; k < 16; k++) R('#8a6a34', 12 + k * 2 + lean, armY - k + tip * (k / 16), 2, 2);
       for (let k = 0; k < 10; k++) R('#e6e6dc', 44 + lean, armY - 16 + tip + k * 3, 1, 2);
       R('#e04030', 44 + lean, armY + 14 + tip, 2, 2);
