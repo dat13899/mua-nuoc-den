@@ -5362,7 +5362,7 @@ ${this.runSummary()}`,
     this.particles.update(dt);
     this.lighting.update(dt, this.camera.virtualWidth, this.camera.virtualHeight);
     if (this.terrain.delta) {
-      this.atmosphere.update(dt, this.camera.virtualWidth, this.camera.virtualHeight, this.camera, this.daylight() * (1 - this.weather.intensity));
+      this.atmosphere.update(dt, this.camera.virtualWidth, this.camera.virtualHeight, this.camera, this.daylight() * (1 - this.weather.intensity), Math.min(1, this.dayCycle.state.darkness / 0.7), this.nightEvent === 'KHONG_TRANG');
       if (this.lighting.weatherEnabled) {
         const ev = this.weather.update(dt, this.camera, this.camera.virtualWidth, this.camera.virtualHeight);
         if (ev === 'START') this.ui.showEventBanner('Trời kéo mây giông, mưa sắp đổ xuống sông', 3200);
@@ -15510,7 +15510,7 @@ ${this.runSummary()}`,
       this.atmosphere.renderWorld(ctx, vLeft, vTop, vW, vH, this.runClock, mist, (x, y) => delta.depthAt(x, y));
       this.weather.renderWorld(ctx, (x, y) => delta.depthAt(x, y));
       this.camera.restoreTransform(ctx);
-      this.atmosphere.renderScreen(ctx, virtW, virtH, this.camera, this.runClock, shaft, this.daylight() * (1 - rain));
+      this.atmosphere.renderScreen(ctx, virtW, virtH, this.camera, this.runClock, shaft, this.daylight() * (1 - rain), Math.min(1, this.dayCycle.state.darkness / 0.7) * (1 - rain));
       this.weather.renderScreen(ctx, virtW, virtH);
     }
 

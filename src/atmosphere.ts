@@ -19,6 +19,20 @@ interface Heron {
   phase: number;
 }
 
+interface Firefly {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  phase: number;
+}
+
+/** Hash 0..1 de cho suong co cho dac cho loang, khong deu nhau */
+const h1 = (n: number) => {
+  const s = Math.sin(n * 127.1) * 43758.5453;
+  return s - Math.floor(s);
+};
+
 /** Soft horizontal mist puff, baked once and stretched */
 let mistSprite: HTMLCanvasElement | null = null;
 function getMistSprite(): HTMLCanvasElement {
@@ -45,10 +59,11 @@ const LEAF_COLORS = ['#7ab055', '#a8c060', '#d8b050', '#c07a3a', '#e8d8a0'];
 export class Atmosphere {
   private leaves: Leaf[] = [];
   private herons: Heron[] = [];
+  private fireflies: Firefly[] = [];
   private flockTimer = 6;
   private flockDir = 1;
 
-  update(dt: number, viewW: number, viewH: number, camera: Camera, daylight: number) {
+  update(dt: number, viewW: number, viewH: number, camera: Camera, daylight: number, night = 0, moonless = false) {
     // Leaves only by day; they drift with a light breeze in screen space
     const wanted = Math.round(26 * daylight);
     while (this.leaves.length < wanted) {
@@ -71,6 +86,28 @@ export class Atmosphere {
         l.y = -4;
         l.x = Math.random() * viewW;
       }
+    }
+
+    // Dom dom hoang bay lap loe ban dem, dem khong trang thi dong hon gap doi; ban ngay thi tan het
+    const wantedFlies = Math.round((moonless ? 22 : 10) * night);
+    while (this.fireflies.length < wantedFlies) {
+      this.fireflies.push({
+        x: Math.random() * viewW,
+        y: viewH * 0.25 + Math.random() * viewH * 0.65,
+        vx: (Math.random() - 0.5) * 8,
+        vy: (Math.random() - 0.5) * 6,
+        phase: Math.random() * 10,
+      });
+    }
+    if (this.fireflies.length > wantedFlies) this.fireflies.length = wantedFlies;
+    for (const f of this.fireflies) {
+      f.phase += dt;
+      f.x += (f.vx + Math.sin(f.phase * 0.9) * 6) * dt;
+      f.y += (f.vy + Math.cos(f.phase * 0.7) * 5) * dt;
+      if (f.x < -4) f.x = viewW + 4;
+      else if (f.x > viewW + 4) f.x = -4;
+      if (f.y < 0) f.y = viewH;
+      else if (f.y > viewH) f.y = 0;
     }
 
     // A flock of herons crosses the screen every so often during the day (world space)
@@ -107,8 +144,13 @@ export class Atmosphere {
     depthAt: (x: number, y: number) => number
   ) {
     if (mist > 0.02) {
-      // Long low wisps: horizontal dithered bands that drift and breathe
+      // Long low wisps: horizontal dithered bands that drift and breathe.
+      // Suong dac gan tam nhin, loang dan ra xa (chieu sau thay vi mot tam man deu),
+      // va cuon thanh dai co cho dac cho loang theo hash cua hang/cot.
       ctx.save();
+      const cx0 = vLeft + vW / 2;
+      const cy0 = vTop + vH / 2;
+      const maxD = Math.hypot(vW, vH) / 2;
       const y0 = Math.floor(vTop / 36) * 36;
       for (let y = y0; y < vTop + vH + 36; y += 36) {
         const row = Math.floor(y / 36);
@@ -118,7 +160,10 @@ export class Atmosphere {
           if (depthAt(cx, y) < 0.02) continue;
           const breathe = 0.5 + 0.5 * Math.sin(time * 0.4 + row + k);
           const len = 70 + ((row * 37 + k * 13) % 5) * 24;
-          ctx.globalAlpha = mist * (0.16 + 0.16 * breathe);
+          const patch = 0.35 + 0.65 * h1(row * 7.3 + k * 3.1); // dai suong co cho dac, cho loang
+          const dist01 = Math.min(1, Math.hypot(cx - cx0, y - cy0) / maxD);
+          const fade = 1 - 0.75 * dist01; // cang xa tam nhin cang loang
+          ctx.globalAlpha = mist * (0.16 + 0.16 * breathe) * patch * fade;
           ctx.drawImage(getMistSprite(), cx - len, y - 14, len * 2, 28);
         }
       }
@@ -140,8 +185,8 @@ export class Atmosphere {
     }
   }
 
-  /** Screen-space layer (no camera transform): sun shafts, herons, falling leaves. */
-  renderScreen(ctx: CanvasRenderingContext2D, viewW: number, viewH: number, camera: Camera, time: number, sunShaft: number, daylight: number) {
+  /** Screen-space layer (no camera transform): sun shafts, herons, falling leaves, wild fireflies. */
+  renderScreen(ctx: CanvasRenderingContext2D, viewW: number, viewH: number, camera: Camera, time: number, sunShaft: number, daylight: number, night = 0) {
     ctx.save();
     if (sunShaft > 0.02) {
       ctx.globalCompositeOperation = 'lighter';
@@ -175,6 +220,19 @@ export class Atmosphere {
         ctx.fillRect(x + 7, y + (up ? -3 : 2), 1, 1);
         ctx.fillStyle = '#e8c040';
         ctx.fillRect(x + (this.flockDir > 0 ? 3 : -3), y, 1, 1);
+      }
+    }
+    if (night > 0.05) {
+      for (const f of this.fireflies) {
+        const blink = 0.5 + 0.5 * Math.sin(time * 2.2 + f.phase * 2.1);
+        if (blink < 0.35) continue;
+        ctx.globalAlpha = night * blink;
+        ctx.fillStyle = '#e8ff8a';
+        ctx.fillRect(Math.round(f.x), Math.round(f.y), 2, 2);
+        if (blink > 0.85) {
+          ctx.globalAlpha = night * blink * 0.35;
+          ctx.fillRect(Math.round(f.x) - 1, Math.round(f.y), 4, 2);
+        }
       }
     }
     if (daylight > 0.05) {
