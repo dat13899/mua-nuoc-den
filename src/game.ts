@@ -9441,11 +9441,13 @@ ${this.runSummary()}`,
       }
     }
     if (!best) return;
-    m.cd = 1.1;
+    // Vong 10 — cai thien E: dem vui (don ca / dam cuoi) thi Anh Sau cung hung, ban manh va nhanh hon
+    const cheer = this.cheerNight === this.nightNumber;
+    m.cd = cheer ? 0.8 : 1.1;
     m.shotT = 0.12;
     m.face = best.x > m.x ? 1 : -1;
     const ang = Math.atan2(best.y - m.y, best.x - m.x);
-    best.takeDamage(34, ang, 160);
+    best.takeDamage(cheer ? 55 : 34, ang, 160);
     this.particles.spawnBeam(m.x + m.face * 14, m.y - 30, best.x, best.y - 24, '#ffe0a0', 2);
     this.sound.playRifle();
     if (best.isDead) this.onZombieKilled(best);
