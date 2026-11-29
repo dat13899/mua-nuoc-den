@@ -149,14 +149,32 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 - D. Chợ phiên sáng thiếu chỗ neo vẫn họp chợ thường (`65d3558`): khúc sông hẹp không đủ chỗ neo 8 ghe thì họp lại chợ thường 6 ghe thay vì mất hẳn buổi chợ.
 - E. Chợ tan báo còn bao nhiêu ghe chưa mua (`b6d0c11`): lúc 0.16 chợ tan, giờ báo "còn X ghe chưa ghé mua, mai họp lại" thay vì chỉ "Chợ nổi tan".
 
-## Ý tưởng chưa làm — vòng 4 (chỉ đề xuất, chưa làm)
+## Vòng ý tưởng 4 — đã làm xong ngày 29/11/2026 (mỗi ý một commit + push riêng, build + check pass)
 
-Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 3:
+Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `02e7745`):
 
-1. Giếng làng có "nước giếng mát" buổi trưa: trưa nắng, múc nước giếng uống thì hết nóng và hồi máu, nhưng giếng cạn dần nếu cả làng cùng múc — phải đợi mưa mới đầy lại.
-2. Đêm hội ma mỗi 10 đêm có "vua hội ma": đêm HỘI MA (đêm 10, 20, 30...) xuất hiện một con Người Chìm đội vương miện, hạ nó được gấp 5 tiền và một bùa hiếm.
-3. Trâu cày ruộng thuê: ban ngày dắt trâu ra ruộng cày thuê cho dân, mỗi ô ruộng cày xong được $15 và 2 lon gạo, trâu mệt thì phải cho ăn cỏ.
-4. Sương mù buổi sáng có "người đi lạc": sáng sương mù, có dân làng đi lạc ngoài đồng, dắt họ về làng trước trưa thì được thưởng, để tới trưa thì họ bị Người Chìm rình.
-5. Lò rèn đúc "đạn bạc" diệt ma: 1 sắt + 1 dầu + 1 bùa đúc được 1 băng đạn bạc, bắn ma lai, ma trơi và ghe ma đau gấp đôi, nhưng đạn bạc không dùng được cho Người Chìm thường.
+1. Giếng làng có "nước giếng mát" buổi trưa (`1d4c190`): giếng có mực nước 4 gàu, mỗi lần múc hạ 1 gàu; uống buổi trưa (0.19–0.35) thì hết nóng hẳn +30 máu, ngoài trưa +20 máu và bớt 50 nóng như cũ; giếng cạn thì phải đợi mưa mới đầy lại (đầy cùng tốc độ với hũ hứng nước mưa), prompt hiện mực giếng (x/4).
+2. Đêm hội ma mỗi 10 đêm có "vua hội ma" (`dab2f70`): đêm HỘI MA (đêm 10, 20, 30...) ngoài bầy gấp đôi còn có một trùm đội vương miện (TYRANT) trồi lên; hạ được thì tổng cộng gấp 5 tiền (đêm hội đã nhân đôi, cộng thêm 3 lần tiền trùm) + 1 bùa hiếm, đồng hồ hiện "HỘI MA · VUA HỘI MA".
+3. Trâu cày ruộng thuê ban ngày (`15f5820`): đứng trong ô ruộng chưa cày, E thuê trâu $15 + 2 lon gạo một ô — trâu tự lội tới cày xong thì vụ tới gặt gấp đôi; mỗi ngày cày tối đa 2 ô, mệt thì phải cho ăn 1 rau muống mới cày tiếp được.
+4. Sương mù buổi sáng có "người đi lạc" (`075be9d`): sáng sương mù (đêm SUONG hoặc 25% sáng thường) có một người lạ lạc ngoài đồng, chạm vào thì đi theo, dắt về tới làng trước trưa thì thưởng $40 + 2 công đức; tới trưa chưa về thì họ tự mò đường về, mất thưởng.
+5. Lò rèn đúc "đạn bạc" diệt ma (`54fd756`): sau 3 mẻ đạn thường mỗi ngày, lò còn đúc được đạn bạc — 1 sắt + 1 dầu + 1 bùa = 1 băng đạn bạc (theo cỡ băng súng đang cầm); đạn bạc màu trắng bạc, đau gấp đôi với ma lai / ghe ma / trùm, xua tan ma trơi khi trúng (không lấy được kho báu), nhưng chỉ bằng 1/4 sát thương với Người Chìm thường.
 
-Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2 và vòng 3.
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. HUD hiện số đạn bạc (`b8d3cef`): cạnh số đạn hiện "· ĐẠN BẠC x" khi đang có đạn bạc.
+- B. Đạn bạc không xua tan ma trơi dẫn đường (`5b0a379`): đốm ma trơi dẫn đường đêm không trăng được miễn — bắn nhầm cũng không mất đường về chỗ an toàn.
+- C. Giếng cạn được mưa đầy lại thì báo (`690000f`): giếng từ cạn khô được mưa đầy lại thì hiện chữ báo một lần.
+- D. Vua hội ma trốn lúc bình minh thì báo (`9021dc5`): đêm hội qua mà chưa hạ vua thì lúc 0.7 báo "vua trốn mất, mất phần thưởng gấp 5" thay vì im lặng.
+- E. Bắn viên đạn bạc cuối thì báo (`01ff07b`): hết đạn bạc thì hiện chữ "Hết đạn bạc rồi, về lò rèn đúc thêm" ngay lúc bắn viên cuối.
+
+## Ý tưởng chưa làm — vòng 5 (chỉ đề xuất, chưa làm)
+
+Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 4:
+
+1. Đèn lồng ma ở chợ đêm: chợ đêm bán đèn lồng treo trước cửa nhà, một đêm đuổi Người Chìm khỏi cửa nhà đó, sáng ra đèn tắt.
+2. Đêm trăng máu có "bóng trăng": đêm TRĂNG MÁU xuất hiện một Người Chìm khổng lồ đi chậm, không giết được, chỉ dụ ra khỏi làng bằng tiếng chuông đình.
+3. Vụ mùa bội thu đêm rằm: ô ruộng đã cày mà gặt đúng đêm trăng rằm thì gấp 3 gạo, gặt trễ thì chỉ gấp đôi như thường.
+4. Mưa lớn có cá lóc nhảy lên bờ: mưa to buổi chiều, cá lóc nhảy lên bờ ruộng, nhặt bán được $10 một con hoặc nướng ăn hồi 15 máu.
+5. Đình làng có "sổ công đức": xem lại việc tốt đã làm trong run (cứu dân, dắt người lạc, đúc đạn bạc...) và đổi công đức lấy bùa ở đình.
+
+Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3 và vòng 4.
