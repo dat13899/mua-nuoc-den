@@ -7708,6 +7708,19 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.particles.spawnFloatingText('Ghe bán đạn lén: mỗi súng thêm nửa băng (-$15)', vendor.x, vendor.y - 50, '#e8d07a', 12);
         return true;
       }
+      // Vong 22 — cai thien A: ghe hang rong thu ba ban dau len
+      else if (Math.floor(vendor.seed) % 3 === 2) {
+        if (p.cash < 20) {
+          this.particles.spawnFloatingText('Dầu 20 đồng', vendor.x, vendor.y - 50, '#f87171', 12);
+          return true;
+        }
+        p.cash -= 20;
+        vendor.sold = true;
+        this.village.res.DAU += 1;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Ghe bán dầu lén: +1 dầu (-$20)', vendor.x, vendor.y - 50, '#e8d07a', 12);
+        return true;
+      }
       p.cash -= 10;
       vendor.sold = true;
       this.eat(40);
@@ -15167,7 +15180,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: 'THẮP NHANG (1 dừa)', x: s.x, y: s.y };
       } else if (promptVendor) {
         const s = this.camera.worldToScreen(promptVendor.x, promptVendor.y - 60);
-        this.promptScreen = { label: Math.floor(promptVendor.seed) % 3 === 0 ? 'MUA ĐẠN $15' : 'MUA ĐỒ ĂN $10', x: s.x, y: s.y };
+        this.promptScreen = { label: Math.floor(promptVendor.seed) % 3 === 0 ? 'MUA ĐẠN $15' : Math.floor(promptVendor.seed) % 3 === 2 ? 'MUA DẦU $20' : 'MUA ĐỒ ĂN $10', x: s.x, y: s.y };
       } else if (this.stranger && Math.hypot(this.stranger.x - this.player.x, this.stranger.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.stranger.x, this.stranger.y - 70);
         this.promptScreen = { label: 'CHO VÔ LÀNG (hay bắn?)', x: s.x, y: s.y };
