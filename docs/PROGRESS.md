@@ -333,14 +333,34 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 - D. Đêm đã cúng sao thì ma trơi không còn là bẫy (`634d862`): ma trơi mọc lên đêm đó chỉ dẫn tới của, không gài bẫy nữa (cờ `trap` trong `matroi.ts` đổi từ `readonly` sang sửa được).
 - E. Cho cá rô trong lu ăn 1 rau thì lớn nhanh hơn 1 ngày (`1fc7b01`): 1 lần/ngày, như cá lóc trong lu.
 
-## Ý tưởng chưa làm — vòng 14 (chỉ đề xuất, chưa làm)
+## Vòng ý tưởng 14 — đã làm xong ngày 29/11/2026 (mỗi ý một commit + push riêng, build + check pass)
 
-Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 13:
+Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `894e712`):
 
-1. Bẫy cá thòi lòi trên bãi bùn lúc nước ròng: trưa nước ròng, E đặt bẫy tre trên bãi bùn, chiều thu được 2–3 cá thòi lòi — nướng ăn +20 bụng hoặc bán $8/con.
-2. Đan giỏ tre bán chợ: ban ngày ở chiếu đan nón, E đan 1 tre thành 1 giỏ tre — mang ra chợ nổi bán $12, hoặc dùng giỏ đựng cá nên lờ đầy thêm 1 cá.
-3. Trồng dừa nước lấy lá lợp nhà: trồng dừa nước ven rạch, qua 3 đêm hái 2 tàu lá — lợp mái nhà dột không tốn tre, nhà lợp lá dừa không dột mùa mưa sau đó.
-4. Thả cá chép tiễn Ông Táo: ngày cúng Ông Táo, E ở ao sen thả 1 cá chép phóng sinh — Ông Táo về trời tâu việc tốt, được +1 bùa hộ mệnh, đêm đó sợ tăng chậm một nửa.
-5. Lễ cúng Cá Ông ở bến: sáng E cúng 2 cá + $10 ở bến — Cá Ông phù hộ, đêm đó Thuồng Luồng không trồi lên, ghe hàng rong ghé thêm 1 chuyến.
+1. Bẫy cá thòi lòi trên bãi bùn lúc nước ròng (`bc409bd`): trưa nước ròng (0.15–0.35) đứng trên bãi bùn lộ ra, E đặt bẫy tre tốn 1 tre (tối đa 3 bẫy); chiều (từ 0.35) thu được 2–3 cá thòi lòi — đói thì nướng ăn 1 con tại chỗ +20 bụng, còn lại bán $8/con, không đói thì bán hết; bẫy để qua đêm thì cá nhảy mất hết, bẫy trôi theo nước.
+2. Đan giỏ tre bán chợ (`0f08e01`): ở chiếu đan nón, đã đội nón rồi thì E đan 1 tre thành 1 giỏ tre (tối đa 3 giỏ mang theo) thay vì đan nón bán $8 — mang ra chợ nổi bán $12/giỏ (E ở ghe chợ bán giỏ trước rồi mới mua đồ như thường); dỡ lờ mà có giỏ tre thì đựng thêm 1 cá.
+3. Trồng dừa nước lấy lá lợp nhà (`01b93ad`): buổi sáng đứng ở mé nước, E trồng dừa nước ven rạch tốn 1 dừa làm giống (tối đa 4 bụi, sprite riêng trong `village_props.ts`); qua 3 đêm hái được 2 tàu lá — lợp mái nhà dột bằng lá thay vì 1 tre, nhà lợp lá dừa không dột mùa mưa sau đó (bão không làm dột mái đó nữa), prompt cửa nhà dột hiện lựa chọn lá dừa.
+4. Thả cá chép tiễn Ông Táo (`0e37581`): ngày cúng Ông Táo (ngày 7, 14, 21...), E ở ao sen thả 1 cá chép trong bếp phóng sinh — được 1 bùa hộ mệnh, đêm đó sợ tăng chậm một nửa; đồng hồ hiện "· ÔNG TÁO" ngày cúng và "· ÔNG TÁO PHÙ HỘ" đêm được phù hộ, sáng ngày cúng có banner nhắc.
+5. Lễ cúng Cá Ông ở bến (`9405ee6`): sáng đứng ở đầu bến, E cúng 2 cá + $10 — đêm đó Thuồng Luồng không trồi lên, ghe hàng rong ghé thêm 1 chuyến (một xuồng bán hàng mọc ngay gần đó); đồng hồ hiện "· CÁ ÔNG" đêm đã cúng.
 
-Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5, vòng 6, vòng 7, vòng 8, vòng 9, vòng 10, vòng 11, vòng 12 và vòng 13.
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Bẫy thòi lòi đặt gần cống thì dính thêm 1 con (`da7b29f`): cá theo dòng vô, như cái đó (vòng 10 B).
+- B. Giỏ tre bán ở chợ phiên rằm được $18/giỏ (`99805e2`): gấp rưỡi giá thường, đêm rằm buôn bán đắt — prompt chợ hiện đúng giá theo phiên.
+- C. Hái lá dừa nước cũng được +1 dừa (`c7c1e03`): quả dừa nước rụng kèm khi hái lá.
+- D. Thả cá chép Ông Táo mà ao sen đang nuôi cá chép thì thả luôn 2 cá trong ao (`3ef98b2`): phóng sinh thêm, +1 công đức; prompt ao sen báo trước.
+- E. Sáng sau đêm cúng Cá Ông, dân làng góp $10 tiền lễ tạ (`65b2d76`): đêm qua sóng yên biển lặng.
+
+Lưu ý: lúc làm vòng 14 ý 1 và ý 4 từng build lỗi do patch script chèn nhầm — hàm `rep()` chèn sau anchor nên phần thêm vào không được lặp lại dòng anchor (đã sửa ngay bằng script fix, không commit lỗi nào lên master).
+
+## Ý tưởng chưa làm — vòng 15 (chỉ đề xuất, chưa làm)
+
+Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 14:
+
+1. Soi ếch đêm mưa: đêm mưa, E soi đèn bắt ếch quanh ruộng — bán $6/con, đói thì nướng ăn +15 bụng; ếch kêu râm ran báo mưa sắp tạnh.
+2. Bè rau muống nổi trên sông: trồng rau muống trên bè tre trôi gần làng, hái rau mỗi sáng; cá tụ dưới bè nên câu ở gần bè dễ dính hơn.
+3. Vá lưới giăng sông rách: lưới giăng sông sắp mục thì E vá 1 tre thay vì giăng tấm mới — giữ lại lưới cũ thêm 2 đêm, sáng vẫn thu cá như thường.
+4. Bắt ốc bươu vàng sau mưa: mưa lớn xong ốc bươu bò lên bờ ruộng, E nhặt bán $4/con; gom đủ 10 con thì bà bán ốc luộc cả làng ăn, +10 máu.
+5. Lễ khai hạ đầu năm ở đình: ngày đầu năm E ở đình cúng 1 gà + $15 mở mùa mới — cả tuần đó gặt gấp đôi, Người Chìm kéo lên ít hơn 10%.
+
+Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5, vòng 6, vòng 7, vòng 8, vòng 9, vòng 10, vòng 11, vòng 12, vòng 13 và vòng 14.
