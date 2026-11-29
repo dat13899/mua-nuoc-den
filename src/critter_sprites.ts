@@ -487,13 +487,15 @@ export function drawBuffaloSprite(ctx: Ctx, x: number, y: number, face: number, 
 export type DogPose = 'lie' | 'sit' | 'stand';
 
 /** The dog's body for one pose; the head (tilt, blink, tongue, hearts, fetch) is drawn live */
-// NOTE: the dog is drawn at 1:1 pixel scale (its render uses raw px coords, not world units)
+// NOTE: old dog coords are WORLD units; Pix coords are world/2 (blit doubles
+// them back to world). The previous bake used the world numbers as Pix, so
+// the dog came out ~2x too big (lie 76 world wide vs old 38).
 export function drawDogBody(ctx: Ctx, x: number, y: number, face: number, pose: DogPose, opt: { breathe?: number; dazed?: boolean; wag?: number; legA?: number; shakeX?: number; bob?: number }) {
   const wag = opt.wag ?? 0;
   if (pose === 'lie') {
     const breathe = opt.breathe ?? 0;
-    const b = bake(`dog|lie|${breathe}|${opt.dazed ? 1 : 0}`, 40, 14, 20, 12, (p) => {
-      const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(20 + rx, 12 + ry, w, h, c);
+    const b = bake(`dog|lie|${breathe}|${opt.dazed ? 1 : 0}`, 20, 7, 10, 6, (p) => {
+      const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(10 + Math.round(rx / 2), 6 + Math.round(ry / 2), Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)), c);
       r('#3a2410', -14, -10 + breathe, 28, 10 - breathe);
       r('#c8913c', -12, -8 + breathe, 24, 6 - breathe);
       r('#e8c07a', -10, -4, 12, 2);
@@ -508,8 +510,8 @@ export function drawDogBody(ctx: Ctx, x: number, y: number, face: number, pose: 
     return;
   }
   if (pose === 'sit') {
-    const b = bake(`dog|sit|${wag}`, 26, 22, 13, 21, (p) => {
-      const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(13 + rx, 21 + ry, w, h, c);
+    const b = bake(`dog|sit|${wag}`, 13, 11, 6, 10, (p) => {
+      const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(6 + Math.round(rx / 2), 10 + Math.round(ry / 2), Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)), c);
       r('#3a2410', -10, -8, 14, 8);
       r('#c8913c', -8, -8, 10, 6);
       r('#8a5a24', 4, -10, 4, 10);
@@ -525,8 +527,8 @@ export function drawDogBody(ctx: Ctx, x: number, y: number, face: number, pose: 
   const legA = opt.legA ?? 0;
   const shakeX = opt.shakeX ?? 0;
   const bob = opt.bob ?? 0;
-  const b = bake(`dog|stand|${legA}|${shakeX}|${bob}|${wag}`, 32, 24, 16, 23, (p) => {
-    const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(16 + rx, 23 + ry, w, h, c);
+  const b = bake(`dog|stand|${legA}|${shakeX}|${bob}|${wag}`, 16, 12, 8, 11, (p) => {
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(8 + Math.round(rx / 2), 11 + Math.round(ry / 2), Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)), c);
     r('#3a2410', -10 + legA, -6, 4, 6);
     r('#3a2410', 6 - legA, -6, 4, 6);
     r('#8a5a24', -8 - legA, -6, 4, 6);
