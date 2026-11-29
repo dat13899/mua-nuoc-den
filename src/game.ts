@@ -5223,7 +5223,8 @@ ${this.runSummary()}`,
       const omenLabel: Record<string, string> = { NONE: 'trời yên, sông lặng', SUONG: 'SƯƠNG MÙ — sương trắng xóa bờ sông', TRANG_MAU: 'TRĂNG MÁU — chúng kéo lên đông gấp bội', TRIEU_CUONG: 'TRIỀU CƯỜNG — nước tràn vô tới sân', GIONG: 'GIÔNG SÉT — sấm sét đầy trời', KHONG_TRANG: 'KHÔNG TRĂNG — tối đen như mực', TRANG_RAM: 'TRĂNG RẰM — sáng vằng vặc, núp bụi cũng không qua mắt tụi nó' };
       const story = stories[Math.floor(Math.random() * stories.length)];
       this.ui.showNoteCard('Chuyện ma bên bếp lửa', story + '\n\nĐêm mai: ' + (omenLabel[this.foreEvent ?? 'NONE'] ?? 'trời yên, sông lặng') + '.', true, 1, 1, 'Nghe kể');
-      this.particles.spawnFloatingText('Ngồi quây quần bên bếp lửa nghe chuyện ma: bớt 20 sợ, biết điềm đêm mai', this.player.x, this.player.y - 70, '#ffb04a', 12);
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + 10);
+      this.particles.spawnFloatingText('Ngồi quây quần bên bếp lửa nghe chuyện ma: bớt 20 sợ, +10 máu, biết điềm đêm mai', this.player.x, this.player.y - 70, '#ffb04a', 12);
       return true;
     }
     if (this.atHearth() && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.45 && this.dayCycle.time01 < 0.52 && this.storyDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
