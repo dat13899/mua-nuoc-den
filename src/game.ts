@@ -8458,11 +8458,48 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return null;
   }
 
+  /** Vòng 16 — món gần đủ nguyên liệu nhất khi bếp trống: tên + món thiếu, để prompt chỉ đường */
+  private closestDish(): { name: string; missing: string } | null {
+    const k = this.pantry;
+    const have: Record<string, number> = { CA: k.CA, GAO: k.GAO, TRUNG: k.TRUNG, RAU: k.RAU, DUA: this.village.res.DUA, SEN: this.lotusPods };
+    const label: Record<string, string> = { CA: 'cá', GAO: 'gạo', TRUNG: 'trứng', RAU: 'rau', DUA: 'dừa', SEN: 'gương sen' };
+    const recipes: { name: string; use: Partial<Record<string, number>> }[] = [
+      { name: 'Chè hạt sen nước cốt dừa', use: { SEN: 1, DUA: 1 } },
+      { name: 'Canh chua cá lóc với cơm', use: { CA: 2, GAO: 1, DUA: 1 } },
+      { name: 'Bánh xèo nước cốt dừa, giòn rụm', use: { GAO: 2, TRUNG: 2, DUA: 1 } },
+      { name: 'Cá kho tộ với cơm trắng', use: { CA: 1, GAO: 1 } },
+      { name: 'Rau muống xào tỏi với cơm', use: { RAU: 2, GAO: 1 } },
+      { name: 'Cháo trứng nóng', use: { TRUNG: 1, GAO: 1 } },
+      { name: 'Cơm nấu nước dừa', use: { GAO: 1, DUA: 1 } },
+      { name: 'Chè chuối chưng nước cốt dừa', use: { DUA: 2 } },
+      { name: 'Cá nướng trui', use: { CA: 1 } },
+      { name: 'Rau muống luộc chấm mắm', use: { RAU: 1 } },
+      { name: 'Trứng luộc', use: { TRUNG: 1 } },
+    ];
+    let best: { name: string; missing: string } | null = null;
+    let bestMiss = Infinity;
+    for (const r of recipes) {
+      let miss = 0;
+      const parts: string[] = [];
+      for (const [key, n] of Object.entries(r.use)) {
+        const short = Math.max(0, (n ?? 0) - (have[key] ?? 0));
+        miss += short;
+        if (short > 0) parts.push(`${short} ${label[key]}`);
+      }
+      if (miss > 0 && miss < bestMiss) {
+        bestMiss = miss;
+        best = { name: r.name, missing: parts.join(', ') };
+      }
+    }
+    return best;
+  }
+
   private cook(): boolean {
     const dish = this.bestDish();
     const p = this.player;
     if (!dish) {
-      this.particles.spawnFloatingText('Bếp trống trơn. Đi gặt lúa, câu cá, lượm trứng đem về', p.x, p.y - 50, '#94a3b8', 11);
+      const close = this.closestDish();
+      this.particles.spawnFloatingText(close ? `Bếp trống trơn — thiếu ${close.missing} là nấu được ${close.name}` : 'Bếp trống trơn. Đi gặt lúa, câu cá, lượm trứng đem về', p.x, p.y - 50, '#94a3b8', 11);
       return true;
     }
     for (const [key, n] of Object.entries(dish.use)) {
@@ -14000,7 +14037,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (this.atHearth() && (this.bestDish() || this.hunger < 60)) {
         const dish = this.bestDish();
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: dish ? `NẤU: ${dish.name.toUpperCase()}` : 'BẾP TRỐNG', x: sc.x, y: sc.y };
+        const close = dish ? null : this.closestDish();
+        this.promptScreen = { label: dish ? `NẤU: ${dish.name.toUpperCase()}` : close ? `BẾP TRỐNG (thiếu ${close.missing} là có ${close.name.toUpperCase()})` : 'BẾP TRỐNG', x: sc.x, y: sc.y };
       } else if (this.hasSkiff && this.atPierEnd() && !this.dayCycle.isNight && this.ferryTripDay !== this.nightNumber && !this.ferryTrip) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐƯA DÂN QUA SÔNG', x: sc.x, y: sc.y };
