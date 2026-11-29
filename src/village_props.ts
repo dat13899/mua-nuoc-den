@@ -604,6 +604,36 @@ export function drawBuffaloRoof(ctx: Ctx, x: number, y: number) {
 }
 
 // ------------------------------------------------------------------ scholar (ong do viet so)
+// ------------------------------------------------------------------ star priestess (ba do cung sao dem ram)
+// Ba do ao dai nau, khan dong, truoc mat la ban cung nho voi nen va sao giay.
+export function drawStarPriestess(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 44);
+  const flick = Math.floor(time * 6) % 2;
+  const b = bake('starpriestess|' + flick, 36, 30, 18, 29, (p) => {
+    // low altar table with candles and paper stars
+    p.box(6, 20, 24, 4, '#6a4424');
+    p.rect(6, 24, 2, 5, '#4a2a14');
+    p.rect(28, 24, 2, 5, '#4a2a14');
+    // two candles, flames glow (fx skips the outline)
+    p.rect(9, 15, 2, 5, '#f0e8d0');
+    p.fx(10, 13, 1, 1, '#ffd27a');
+    p.rect(25, 15, 2, 5, '#f0e8d0');
+    p.fx(26, 13, 1, 1, '#ffd27a');
+    // paper stars on the altar, gold on red
+    p.rect(15, 17, 6, 3, '#c8321e');
+    p.rect(17, 18, 2, 1, '#ffd27a');
+    // old priestess behind the table: brown ao dai, grey hair, black khan dong
+    p.rect(13, 8, 10, 12, '#7a5230');
+    p.rect(15, 4, 6, 4, '#d8c8b8');
+    p.rect(13, 2, 10, 3, '#1a1a1a');
+    p.rect(17, 0, 2, 2, '#1a1a1a');
+    // star wand in her hand
+    p.line(23, 12, 25, 6, '#8a6a34');
+    p.fx(25, 5, 1, 1, '#ffd27a');
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawScholar(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y, 44);
   const sway = Math.floor(time * 1.5) % 2;

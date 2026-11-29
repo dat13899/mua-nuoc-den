@@ -669,6 +669,9 @@ export class Game {
   private scholar: { x: number; y: number } | null = null;
   private scrollsHeld = 0;
   private prayerNight = -1;
+  /** Vong 13 — ba do cung sao giai han dem ram: dem TRANG_RAM ba do ngoi o dinh, E cung $15 thi dem do so tang cham mot nua va khong bi ma am */
+  private starPriestess: { x: number; y: number } | null = null;
+  private starBlessNight = -1;
   private festivalKind: 'RAM' | 'GIO' | 'CHO_HOA' | 'TRUNG_THU' | 'TET' = 'RAM';
   /** The people of the village and the doors they shut at night */
   private people: Villager[] = [];
@@ -1199,6 +1202,11 @@ export class Game {
           this.mirrorSpot = { x: Math.round(mx / 2) * 2, y: Math.round(my / 2) * 2 };
         }
         if (this.mirrorSpot) this.ui.showEventBanner('🌕 Đêm rằm, có vũng nước lặng soi gương được gần làng! Ra soi mặt nước mà coi điềm — biết trước chỗ đồ chìm nhiều nhất.', 6000);
+      }
+      // Vong 13 — ba do cung sao giai han dem ram: dem TRANG_RAM ba do ngoi o dinh cung sao
+      if (this.nightEvent === 'TRANG_RAM' && this.dinh) {
+        this.starPriestess = { x: this.dinh.x - 90, y: this.dinh.y + 60 };
+        this.ui.showEventBanner('🌕 Đêm rằm, bà đồ ngồi ở đình cúng sao giải hạn! Ghé cúng $15: đêm nay sợ tăng chậm một nửa, không bị ma ám.', 6000);
       }
       // Vong 11 — dua ghe ngo dem ram: ghe lang dua voi ghe xom ben tren song, ket qua gieo tu luc chieu toi
       if (this.nightEvent === 'TRANG_RAM') {
@@ -1767,6 +1775,7 @@ export class Game {
       this.scholar = null;
       this.scrollsHeld = 0;
       this.prayerNight = -1;
+      this.starPriestess = null;
       this.mirrorSpot = null;
       this.ghostLanternDoors = [];
       if (this.fireflyJars > 0 || this.fireflies > 0) this.particles.spawnFloatingText('Sáng ra, thả đom đóm trong lọ về đồng — tối lại bắt', this.player.x, this.player.y - 90, '#d8f08a', 11);
@@ -1891,7 +1900,7 @@ export class Game {
     const omenLabel = night && this.nightEvent !== 'NONE' ? ` · ${this.nightEventLabel()}` : '';
     const calmLabel = night && this.calmNight === this.nightNumber ? ' · NƯỚC LẶNG' : '';
     const drumLabel = night && this.drumNight === this.nightNumber ? ' · TRỐNG CHẦU' : '';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
     this.ui.clockSub =
       night && remaining > 0
         ? `${hh}:${mm} · ${remaining} NGƯỜI CHÌM`
@@ -2763,6 +2772,22 @@ export class Game {
       }
       return true;
     }
+    // Vong 13 — ba do cung sao giai han dem ram: dem TRANG_RAM, E cung $15 thi dem do so tang cham mot nua va khong bi ma am
+    const sp = this.starPriestess;
+    if (sp && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && Math.hypot(sp.x - this.player.x, sp.y - this.player.y) < 70) {
+      if (this.starBlessNight === this.nightNumber) {
+        this.particles.spawnFloatingText('Đêm nay đã cúng sao giải hạn rồi, yên tâm mà giữ làng', this.player.x, this.player.y - 60, '#c8b890', 11);
+      } else if (this.player.cash < 15) {
+        this.particles.spawnFloatingText('Cúng sao giải hạn cần $15', this.player.x, this.player.y - 60, '#f87171', 11);
+      } else {
+        this.player.cash -= 15;
+        this.starBlessNight = this.nightNumber;
+        this.fear = Math.max(0, this.fear - 15);
+        this.sound.playAchievement();
+        this.particles.spawnFloatingText('Bà đồ cúng sao giải hạn xong: đêm nay sợ tăng chậm một nửa, không bị ma ám — bớt 15 sợ', sp.x, sp.y - 70, '#ffd27a', 12);
+      }
+      return true;
+    }
     // Vong 10 — dam cuoi lang: ngay cuoi, mung $20 o san lang thi ca lang vui, dem do do so, dan quan ban manh hon
     const dv = this.terrain.delta?.village;
     if (dv && !this.dayCycle.isNight && this.nightNumber === this.weddingDay && this.dayCycle.time01 >= 0.12 && this.weddingGiftNight !== this.nightNumber && Math.hypot(dv.x - this.player.x, dv.y - this.player.y) < 160) {
@@ -3544,6 +3569,8 @@ export class Game {
     this.scholar = null;
     this.scrollsHeld = 0;
     this.prayerNight = -1;
+    this.starPriestess = null;
+    this.starBlessNight = -1;
     this.festivalKind = (['RAM', 'GIO', 'CHO_HOA', 'TRUNG_THU', 'TET'] as const)[Math.floor(Math.random() * 5)];
     this.festival = 'NONE';
     this.floodChecked = 0;
@@ -11564,6 +11591,7 @@ ${this.runSummary()}`,
       if (this.foxT > 0) rate *= 0.5;
       if (this.player.attachments.has('LAMP')) rate *= 0.5;
       if (this.blessedNight === this.nightNumber) rate *= 0.5;
+      if (this.starBlessNight === this.nightNumber) rate *= 0.5;
       if (this.drumNight === this.nightNumber) rate *= 0.75;
       if (this.cheerNight === this.nightNumber) rate *= 0.5;
       if (this.village.traps.some((t) => t.kind === 'CHUONG_GIO' && Math.hypot(t.x - p.x, t.y - p.y) < 220)) rate *= 0.5;
@@ -11589,7 +11617,7 @@ ${this.runSummary()}`,
     }
     if (this.resolve === 'GAN' && !p.isDead) p.health = Math.min(p.maxHealth, p.health + dt * 1.5);
     // Hallucinations: drowned silhouettes at the edge of sight that are gone when you look closer
-    if (this.fear > 78 && this.ghosts.length < 3 && Math.random() < dt * 0.6) {
+    if (this.fear > 78 && this.starBlessNight !== this.nightNumber && this.ghosts.length < 3 && Math.random() < dt * 0.6) {
       const a = Math.random() * Math.PI * 2;
       this.ghosts.push({ x: p.x + Math.cos(a) * 220, y: p.y + Math.sin(a) * 150, t: 0, life: 2.5 });
     }
@@ -13261,7 +13289,8 @@ ${this.runSummary()}`,
       if (this.cakeSeller && this.camera.isVisible(this.cakeSeller.x, this.cakeSeller.y, 80)) this.depthQueue.push(this.cakeSeller.y, 51, this.cakeSeller);
       if (this.cheVendor && this.camera.isVisible(this.cheVendor.x, this.cheVendor.y, 80)) this.depthQueue.push(this.cheVendor.y, 52, this.cheVendor);
       if (this.keoVendor && this.camera.isVisible(this.keoVendor.x, this.keoVendor.y, 80)) this.depthQueue.push(this.keoVendor.y, 53, this.keoVendor);
-      if (this.scholar && this.camera.isVisible(this.scholar.x, this.scholar.y, 80)) this.depthQueue.push(this.scholar.y, 53, this.scholar);
+      if (this.scholar && this.camera.isVisible(this.scholar.x, this.scholar.y, 80)) this.depthQueue.push(this.scholar.y, 54, this.scholar);
+      if (this.starPriestess && this.camera.isVisible(this.starPriestess.x, this.starPriestess.y, 80)) this.depthQueue.push(this.starPriestess.y, 55, this.starPriestess);
       for (const b of this.boats) if (this.camera.isVisible(b.x, b.y, 80)) this.depthQueue.push(b.y, 24, b);
       for (const t of this.tombs) if (this.camera.isVisible(t.x, t.y, 70)) this.depthQueue.push(t.y, 25, t);
       for (const s of this.sluices) if (this.camera.isVisible(s.x, s.y, 80)) this.depthQueue.push(s.y, 26, s);
@@ -13328,6 +13357,9 @@ ${this.runSummary()}`,
       } else if (this.scholar && !this.dayCycle.isNight && Math.hypot(this.scholar.x - this.player.x, this.scholar.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.scholar.x, this.scholar.y - 70);
         this.promptScreen = { label: this.scrollsHeld > 0 ? 'ĐÃ CÓ SỚ CẦU AN (ra cửa đình mà dán)' : 'MUA SỚ CẦU AN $10 (dán trước cửa đình, đêm nay Người Chìm kéo lên ít hơn)', x: s.x, y: s.y };
+      } else if (this.starPriestess && this.dayCycle.isNight && this.nightEvent === 'TRANG_RAM' && Math.hypot(this.starPriestess.x - this.player.x, this.starPriestess.y - this.player.y) < 70) {
+        const s = this.camera.worldToScreen(this.starPriestess.x, this.starPriestess.y - 70);
+        this.promptScreen = { label: this.starBlessNight === this.nightNumber ? 'ĐÃ CÚNG SAO GIẢI HẠN (đêm nay đỡ sợ, không bị ma ám)' : 'CÚNG SAO GIẢI HẠN $15 (đêm nay sợ tăng chậm một nửa, không bị ma ám)', x: s.x, y: s.y };
       } else if (this.dinh && !this.dayCycle.isNight && this.scrollsHeld > 0 && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 70);
         this.promptScreen = { label: 'DÁN SỚ CẦU AN TRƯỚC CỬA ĐÌNH (đêm nay Người Chìm kéo lên ít hơn 20%)', x: s.x, y: s.y };
@@ -13755,9 +13787,14 @@ ${this.runSummary()}`,
           VP.drawKeoVendor(ctx, kv2.x, kv2.y, this.runClock);
           break;
         }
-        case 53: {
+        case 54: {
           const sc2 = item.ref as { x: number; y: number };
           VP.drawScholar(ctx, sc2.x, sc2.y, this.runClock);
+          break;
+        }
+        case 55: {
+          const sp2 = item.ref as { x: number; y: number };
+          VP.drawStarPriestess(ctx, sp2.x, sp2.y, this.runClock);
           break;
         }
         case 41:
