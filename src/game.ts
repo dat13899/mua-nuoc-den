@@ -1821,8 +1821,9 @@ export class Game {
         this.herbs--;
         this.player.health = Math.min(this.player.maxHealth, this.player.health + 30);
         this.fear = Math.max(0, this.fear - 10);
+        this.heat = Math.max(0, this.heat - 30);
         this.sound.playPickup();
-        this.particles.spawnFloatingText('Sắc lá thuốc nam uống: +30 máu, lòng nhẹ hẳn', hg.x, hg.y - 50, '#9ae07a', 11);
+        this.particles.spawnFloatingText('Sắc lá thuốc nam uống: +30 máu, bớt 30 nóng, lòng nhẹ hẳn', hg.x, hg.y - 50, '#9ae07a', 11);
       } else if (hg.plantedDay < 0) {
         if (this.pantry.RAU < 1) this.particles.spawnFloatingText('Gieo thuốc nam cần 1 bó rau làm giống', hg.x, hg.y - 50, '#f87171', 11);
         else {
