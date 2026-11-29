@@ -11573,6 +11573,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (spot) dot(spot.x, spot.y, blink ? '#ffd040' : '#fff0a0', s + 2);
       }
       if (this.rainbowFoot) dot(this.rainbowFoot.x, this.rainbowFoot.y, blink ? '#ffe080' : '#ff80c0', s + 3);
+      // Vong 22 — cai thien C: ban do hien them ruong muoi, gio tam, con cat
+      if (this.saltField) dot(this.saltField.x, this.saltField.y, '#f2f0e8', s);
+      if (this.silkBasket) dot(this.silkBasket.x, this.silkBasket.y, '#f0a0c0', s);
+      for (const spt of this.sandbarSpots) dot(spt.x, spt.y, blink ? '#ffd27a' : '#fff0a0', s + 1);
       if (this.turtleNest) dot(this.turtleNest.x, this.turtleNest.y, '#c8a070', s + 1);
       if (this.locusts) dot(this.locusts.x, this.locusts.y, blink ? '#e8d070' : '#6a6a2a', s + 3);
       for (const m of this.marks) {
