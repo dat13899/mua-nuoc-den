@@ -6528,6 +6528,11 @@ ${this.runSummary()}`,
     if (L.kidLost) lines.push('Có đứa nhỏ không bao giờ về nữa.');
     if (L.flooded) lines.push(`Nước nổi lấy mất ${L.flooded} căn nhà.`);
     if (this.festival !== 'NONE') lines.push('Hôm sau là ngày lễ, cả xóm nhóm bếp.');
+    // Tóm tắt hậu quả đêm qua ngay trong nhật ký: dân còn/mất, nhà còn nguyên
+    const aliveNow = this.people.filter((v) => v.state !== 'TAKEN').length;
+    const totalHouses = this.terrain.delta?.houses.length ?? 0;
+    const intactHouses = Math.max(0, totalHouses - this.floodedHouses.size);
+    lines.push(`Sáng ra đếm lại: xóm còn ${aliveNow} người (mất ${L.taken} đêm qua), ${intactHouses}/${totalHouses} căn nhà còn nguyên.`);
     const page = lines.join(' ');
     this.diary.push(page);
     // a night with nobody taken: the neighbours bring a tray to say thanks
