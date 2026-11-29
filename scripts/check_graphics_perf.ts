@@ -12,6 +12,53 @@ import { Weather } from '../src/weather';
 import { Atmosphere } from '../src/atmosphere';
 import { Camera } from '../src/camera';
 import { qualityGates, leafCountFor } from '../src/graphics_quality';
+import { FpsCounter } from '../src/fps_counter';
+
+// 0. Bo dem FPS: chay dung o 60 Hz, 10 Hz, va ~143 khi khung chi 7 ms (logic+ve);
+//    mot khung giat 400 ms giua dong 60 Hz khong duoc keo so xuong qua 1 giay.
+{
+  const feed = (c: FpsCounter, gaps: number[], start = 1000) => {
+    let t = start;
+    for (const g of gaps) {
+      t += g;
+      c.tick(t);
+    }
+    return c;
+  };
+  const steady = (gap: number, n: number) => new Array(n).fill(gap);
+  let c = feed(new FpsCounter(), steady(1000 / 60, 120));
+  console.log(`fps_counter 60Hz: ${c.fps} FPS (khung ${c.frameMs.toFixed(2)}ms)`);
+  assert.ok(c.fps >= 58 && c.fps <= 62, '60Hz phai hien 58-62 FPS');
+  c = feed(new FpsCounter(), steady(100, 60));
+  console.log(`fps_counter 10Hz: ${c.fps} FPS (khung ${c.frameMs.toFixed(2)}ms)`);
+  assert.ok(c.fps >= 9 && c.fps <= 11, '10Hz phai hien 9-11 FPS');
+  c = feed(new FpsCounter(), steady(7, 120));
+  console.log(`fps_counter khung 7ms (logic+ve): ${c.fps} FPS ~ 1000/7`);
+  assert.ok(c.fps >= 135 && c.fps <= 150, 'khung 7ms phai hien ~143 FPS');
+  c = feed(new FpsCounter(), [...steady(1000 / 60, 60), 400, ...steady(1000 / 60, 30)]);
+  console.log(`fps_counter sau 1 giat 400ms + 30 khung 60Hz: ${c.fps} FPS`);
+  assert.ok(c.fps >= 50, 'sau giat 400ms, 30 khung sau phai hoi lai >=50 FPS');
+  // Bo dem CU (cua so 0,5 s reset): cung trace giat do hien bao nhieu? -> chung minh benh cu.
+  const oldCounter = (gaps: number[]) => {
+    let frames = 0;
+    let accum = 0;
+    let shown = 60;
+    for (const g of gaps) {
+      frames++;
+      accum += g / 1000;
+      if (accum >= 0.5) {
+        shown = Math.max(1, Math.round(frames / accum));
+        frames = 0;
+        accum = 0;
+      }
+    }
+    return shown;
+  };
+  const hitchTrace = [...steady(1000 / 60, 6), 400, ...steady(1000 / 60, 6)];
+  console.log(`bo dem CU voi 1 giat 400ms trong cua so 0,5s: ${oldCounter(hitchTrace)} FPS (benh cu: giat chiem tron cua so)`);
+  assert.ok(oldCounter(hitchTrace) <= 20, 'bo dem cu phai sup xuong <=20 FPS sau giat 400ms');
+  console.log(`bo dem CU chay deu 60Hz: ${oldCounter(steady(1000 / 60, 120))} FPS (cong thuc cu dung khi khong giat)`);
+}
 
 const gradientStub = { addColorStop(_o: number, _c: string) {} };
 function stubCtx(): any {

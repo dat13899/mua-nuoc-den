@@ -43,6 +43,7 @@ import { nextChapter, RiverMapId, RIVER_MAPS, isRiverMap } from './delta_chapter
 import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape, drawVillager, renderStiltHouseReflection, houseFacadeH } from './delta_render';
 import { Atmosphere } from './atmosphere';
 import { type GraphicsQuality } from './graphics_quality';
+import { FpsCounter } from './fps_counter';
 import { Weather } from './weather';
 import { UltFx } from './ult_fx';
 import { renderRiverBackdrop } from './river_backdrop';
@@ -920,12 +921,14 @@ export class Game {
   private runClock: number = 0;
 
   // Performance telemetry & zero-GC scratch buffers
-  private fpsFrames: number = 0;
-  private fpsAccum: number = 0;
+  /** Bo dem FPS that (EMA khoang cach khung, xem src/fps_counter.ts) */
+  private fpsCounter = new FpsCounter();
   currentFps: number = 60;
   /** Smoothed milliseconds spent in update and render (shown beside the FPS) */
   perfUpdateMs = 0;
   perfRenderMs = 0;
+  /** EMA khoang cach giua 2 khung rAF (ms): FPS = 1000/khung; khung ~= logic + ve + present */
+  perfFrameMs = 16.7;
   private frameTick: number = 0;
   private scratchNeighbors: Zombie[] = [];
   private scratchQuery: Zombie[] = [];
@@ -3782,6 +3785,7 @@ export class Game {
     this.buffaloDays = 0;
     this.miniBase = null;
     this.bigMap = false;
+    this.fpsCounter.reset();
     this.nightOmens.reset();
     if (isRiverMap(mapId)) {
       const chapter = RIVER_MAPS.indexOf(mapId) + 1;
@@ -4985,16 +4989,13 @@ export class Game {
     this.lastTime = currentTime;
     this.frameTick++;
 
-    this.fpsFrames++;
-    this.fpsAccum += rawDt;
-    // Dem so khung that trong 0,5 s gan nhat: cua so 0,25 s truoc day de mot khung
-    // giat le (bake sprite, dung lai ban do nho, don rac) chiem tron cua so roi
-    // keo so hien xuong chi con vai FPS du may van chay deu.
-    if (this.fpsAccum >= 0.5) {
-      this.currentFps = Math.max(1, Math.round(this.fpsFrames / this.fpsAccum));
-      this.fpsFrames = 0;
-      this.fpsAccum = 0;
-    }
+    // Dem FPS that: EMA khoang cach khung theo performance.now() (xem fps_counter.ts).
+    // Bo dem cu dem khung/0,5 s: mot khung giat 400 ms chiem tron cua so nen hien
+    // 10-14 FPS du logic + ve chi ~7 ms; timestamp rAF lai la luc vsync bat dau
+    // khung nen khi trinh duyet don khung thi so do la toc do present, khong phai game.
+    this.fpsCounter.tick(performance.now());
+    this.currentFps = this.fpsCounter.fps;
+    this.perfFrameMs = this.fpsCounter.frameMs;
 
     if (this.state === GameState.PLAYING) {
       this.glCompositor.update(dt, this.player.bulletTimeTimer > 0);
@@ -15298,7 +15299,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     logic/ve. Map song ve qua renderVillageHud, map arena ve qua renderTextOverlay. */
   private renderFpsLine(o: TextOverlay) {
     const fps = this.currentFps;
-    o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms`, this.viewWidth - 10, this.viewHeight - Math.round(o.unit * 46), fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'right');
+    o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms · khung ${this.perfFrameMs.toFixed(1)}ms`, this.viewWidth - 10, this.viewHeight - Math.round(o.unit * 46), fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'right');
   }
 
   /** Materials strip (bottom left) and, in build mode, the blueprint bar */
