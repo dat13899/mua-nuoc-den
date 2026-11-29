@@ -15847,7 +15847,10 @@ ${this.runSummary()}`,
       });
       o.text(v.charms.map((c) => CHARMS[c].name).join(' · '), 14 + v.charms.length * px * 9 + 6, cy + px * 3, '#f0e0b0', 6, 1, 'left');
     }
-    o.text(v.buildMode ? '' : `C: dựng · X: uống dừa · Z: lao móc · U: ném đuốc · Y: gọi Mực · M: bản đồ · N: cắm cọc · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, 16, y0 - px * 7, '#e8dcc0', 6, 0.55, 'left');
+    if (!v.buildMode) {
+      o.text('C: dựng · X: dừa · Z: lao · U: đuốc', this.viewWidth - 14, Math.round(o.unit * 88), '#e8dcc0', 6, 0.55, 'right');
+      o.text(`Y: gọi Mực · M: bản đồ · N: cắm cọc · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, this.viewWidth - 14, Math.round(o.unit * 95), '#e8dcc0', 6, 0.55, 'right');
+    }
     if (!v.buildMode) return;
 
     // Build bar: one slot per blueprint, mini sprite, key number, cost
