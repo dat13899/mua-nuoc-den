@@ -592,6 +592,8 @@ export class Game {
   private bonBon: { x: number; y: number; plantedDay: number; fruits: number; total: number } | null = null;
   /** Vòng 34 — cải thiện E: Mực sủa báo măng cụt ra quả chín buổi sáng (1 lần/ngày) */
   private mangosteenBarkDay = -1;
+  /** Vòng 35 — cải thiện E: Mực sủa báo bòn bon ra quả chín buổi sáng (1 lần/ngày) */
+  private bonBonBarkDay = -1;
   /** Vòng 33 — cải thiện E: Mực sủa báo lê ki ma ra quả chín buổi sáng (1 lần/ngày) */
   private leKiMaBarkDay = -1;
   /** Vòng 30 — trồng dây bí đỏ: gieo 1 rau làm giống, 2 đêm sau hái 2 quả (mang tối đa 6); 1 cá + 1 bí nấu canh bí đỏ nấu cá ở bếp */
@@ -2245,6 +2247,12 @@ export class Game {
       if (this.bonBon && this.bonBon.plantedDay >= 0 && this.bonBon.total < 2 && this.nightNumber > this.bonBon.plantedDay + 1) {
         this.bonBon.fruits++;
         this.bonBon.total++;
+        // Vòng 35 — cải thiện E: Mực sủa báo bòn bon ra quả chín buổi sáng + banner nhắc đi hái
+        if (this.bonBon.fruits === 1 && this.bonBonBarkDay !== this.nightNumber) {
+          this.bonBonBarkDay = this.nightNumber;
+          this.dog.barked = 'Gâu gâu! Cây bòn bon ra chùm vàng rồi — đói thì hái ăn +30 bụng, không thì bán $16!';
+          this.ui.showEventBanner('🟡 Bòn bon chín vàng trên cây! Mực sủa báo — hái ăn +30 bụng hoặc bán $16/quả.', 5000);
+        }
       }
       // Vong 28 — cay chom chom: 2 dem sau ra them 1 qua moi sang (toi da 2 qua roi tan)
       if (this.rambutan && this.rambutan.plantedDay >= 0 && this.rambutan.total < 2 && this.nightNumber > this.rambutan.plantedDay + 1) {
@@ -6617,6 +6625,7 @@ export class Game {
     this.mangosteen = null;
     this.mangosteenBarkDay = -1;
     this.bonBon = null;
+    this.bonBonBarkDay = -1;
     this.leKiMaBarkDay = -1;
     this.pumpkin = null;
     this.pumpkinPods = 0;
