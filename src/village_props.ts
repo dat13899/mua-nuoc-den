@@ -320,6 +320,35 @@ export function drawKiln(ctx: Ctx, x: number, y: number, loaded: boolean, time: 
   if (loaded) smoke(ctx, x + 14, y - 46, time, 4, 0.5);
 }
 
+// ------------------------------------------------------------------ brick kiln (lo gach)
+
+export function drawBrickKiln(ctx: Ctx, x: number, y: number, firing: boolean, time: number) {
+  footShadow(ctx, x, y, 72);
+  const b = bake(`brickkiln|${firing ? 1 : 0}`, 38, 34, 19, 33, (p) => {
+    // a beehive kiln of red brick, banded where the courses were laid
+    p.ball(17, 22, 15, 11, '#9a4a30');
+    for (let k = 0; k < 4; k++) p.rect(4 + k, 14 + k * 3, 26 - k * 2, 1, '#c86a48');
+    p.dither(5, 24, 24, 6, '#6a3018', 3);
+    p.rect(3, 28, 28, 3, '#6a3018');
+    // mortar joints down the face
+    for (let k = 0; k < 4; k++) p.rect(8 + k * 6, 16, 1, 12, '#d89a78');
+    // the stoke mouth, glowing while a batch fires, and a tall brick chimney
+    p.ellipse(17, 27, 4, 3, '#1a100a');
+    if (firing) {
+      p.fx(14, 26, 6, 3, '#ff7a2a');
+      p.fx(16, 27, 2, 2, '#ffd060');
+    }
+    p.box(26, 2, 5, 12, '#8a3e26');
+    p.rect(26, 2, 5, 1, '#1a100a');
+    // a stack of fresh red bricks drying beside the kiln
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 3 - (r % 2); k++) p.box(1 + k * 5 + (r % 2) * 2, 24 - r * 3, 4, 2, '#b05030');
+    // a heap of river clay waiting to be shaped
+    p.ball(33, 30, 4, 3, '#7a5a3a');
+  });
+  blit(ctx, b, x, y);
+  if (firing) smoke(ctx, x + 16, y - 56, time, 4, 0.5);
+}
+
 // ------------------------------------------------------------------ quán cà phê cóc
 
 export function drawCafe(ctx: Ctx, x: number, y: number, open: boolean, time: number) {

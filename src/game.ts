@@ -330,6 +330,10 @@ export class Game {
   private snails: { x: number; y: number; vx: number }[] = [];
   /** Lò than: a mud charcoal kiln; load 2 bamboo by day, rake out fuel (1 oil) at dawn */
   private kiln: { x: number; y: number; loaded: boolean } | null = null;
+  /** Vong 8 — lo gach nung gach: nung 2 tre mot me duoc 3 vien gach, dung gach op nha gach chong ngap chong chay */
+  private brickKiln: { x: number; y: number; firing: boolean } | null = null;
+  private bricks = 0;
+  private brickHouses = new Set<number>();
   /** Mộ gió: a wooden marker for each villager the drowned took; incense there calms the coming night */
   private graves: { x: number; y: number; day: number }[] = [];
   /** Chuồng heo: feed the pig scraps once a day; after three feeds it sells at the market */
@@ -1769,6 +1773,18 @@ export class Game {
       }
       return true;
     }
+    const bk = this.brickKiln;
+    if (bk && !this.dayCycle.isNight && Math.hypot(bk.x - this.player.x, bk.y - this.player.y) < 60) {
+      if (bk.firing) this.particles.spawnFloatingText('Lò gạch đang nung, sáng mai mới dỡ gạch', bk.x, bk.y - 60, '#c8b890', 11);
+      else if (this.village.res.TRE < 2) this.particles.spawnFloatingText('Nung gạch cần 2 tre làm củi (đất sét lấy ở bờ sông)', bk.x, bk.y - 60, '#f87171', 11);
+      else {
+        this.village.res.TRE -= 2;
+        bk.firing = true;
+        this.sound.playMinePlace();
+        this.particles.spawnFloatingText('Chất đất sét vô lò gạch, nhóm lửa nung tới sáng', bk.x, bk.y - 60, '#e8c090', 11);
+      }
+      return true;
+    }
     const gv = !this.dayCycle.isNight ? this.graves.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40) : null;
     if (gv) {
       if (this.graves.some((q) => q.day === this.nightNumber)) this.particles.spawnFloatingText('Nhang đã thắp rồi, khói còn bay', gv.x, gv.y - 50, '#c8b890', 11);
@@ -2611,6 +2627,9 @@ export class Game {
     this.dienDien = [];
     this.graves = [];
     this.kiln = null;
+    this.brickKiln = null;
+    this.bricks = 0;
+    this.brickHouses = new Set();
     this.visitDay = -1;
     this.casings = 0;
     this.foxT = 0;
@@ -3029,6 +3048,17 @@ export class Game {
         this.kiln = { x: kx, y: ky, loaded: false };
       }
       taken.push(this.kiln);
+      for (let k = 0; k < 320 && !this.brickKiln; k++) {
+        const a = k * 3.1 + 0.6;
+        const kx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
+        const ky = delta.village.y + Math.sin(a) * (120 + k * 1.8);
+        if (delta.depthAt(kx, ky) > 0 || delta.elevationAt(kx, ky) < 0.53 || delta.inHouse(kx, ky, 130) || delta.inHouse(kx, ky + 120, 60) || delta.onPath(kx, ky, 30)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - kx, o.y - ky) < 160)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - kx, o.y - ky) < 100)) continue;
+        if ([...this.figs, ...this.tombs].some((o) => Math.hypot(o.x - kx, o.y - ky) < 200)) continue;
+        this.brickKiln = { x: kx, y: ky, firing: false };
+      }
+      taken.push(this.brickKiln);
       for (let k = 0; k < 260 && !this.cafe; k++) {
         const a = k * 2.3 + 1.1;
         const cx = delta.village.x + Math.cos(a) * (120 + k * 3);
@@ -5084,6 +5114,14 @@ ${this.runSummary()}`,
       this.particles.spawnFloatingText(`Chèn cửa bằng cây tre · cửa chịu được ${Math.round(door.hp)} giây`, door.x, door.y - 60, '#f0e0b0', 11);
       return true;
     }
+    if (door && !this.dayCycle.isNight && !this.floodedHouses.has(di) && !this.brickHouses.has(di) && this.bricks >= 2) {
+      // Nhà gạch: ốp gạch quanh chân nhà, từ nay không ngập khi triều cường, không bén lửa khi cháy lan
+      this.bricks -= 2;
+      this.brickHouses.add(di);
+      this.sound.playMinePlace();
+      this.particles.spawnFloatingText('Ốp gạch quanh chân nhà · từ nay nhà này không ngập, không bén lửa', door.x, door.y - 60, '#e08a5a', 11);
+      return true;
+    }
     if (door && !this.dayCycle.isNight && !this.ghostLanternDoors.includes(di)) {
       // Den long ma o cho dem: treo truoc cua nha, mot dem duoi Nguoi Chim khoi cua do
       if (this.village.res.DAU < 1) {
@@ -5999,6 +6037,11 @@ ${this.runSummary()}`,
       this.village.res.DAU++;
       this.particles.spawnFloatingText('Lò than nguội, cào ra một bao than: +1 dầu đốt', this.kiln.x, this.kiln.y - 60, '#c8c0b0', 11);
     }
+    if (this.brickKiln?.firing) {
+      this.brickKiln.firing = false;
+      this.bricks += 3;
+      this.particles.spawnFloatingText('Lò gạch nguội, dỡ ra 3 viên gạch đỏ au (đang có ' + this.bricks + ' viên)', this.brickKiln.x, this.brickKiln.y - 60, '#e08a5a', 11);
+    }
     // mắm cá linh: in the flood season spare fish in the pantry go into a jar of mắm that a market boat buys
     if (this.terrain.delta && this.nightNumber >= 2 && this.pantry.CA >= 4) {
       this.pantry.CA -= 3;
@@ -6390,6 +6433,22 @@ ${this.runSummary()}`,
         ctx.fillRect(x0, y0, w0, 2);
       }
     }
+    if (dw0) {
+      for (const h of dw0.houses) {
+        const hi = dw0.houses.indexOf(h);
+        if (!this.brickHouses.has(hi)) continue;
+        if (!this.camera.isVisible(h.x + h.w / 2, h.y + h.h / 2, h.w + 60)) continue;
+        ctx.fillStyle = '#9a4a30';
+        const x0 = Math.round((h.x - 10) / 2) * 2;
+        const y0 = Math.round((h.y + h.h - 12) / 2) * 2;
+        const w0 = Math.round((h.w + 20) / 2) * 2;
+        ctx.fillRect(x0, y0, w0, 10);
+        ctx.fillStyle = '#c86a48';
+        ctx.fillRect(x0, y0, w0, 2);
+        ctx.fillStyle = '#7a3620';
+        for (let bx = x0 + 8; bx < x0 + w0 - 4; bx += 16) ctx.fillRect(bx, y0 + 4, 2, 6);
+      }
+    }
     const dw = this.terrain.delta;
     for (const w of this.wrecks) {
       if (!dw || w.e <= dw.waterLine || !this.camera.isVisible(w.x, w.y, 80)) continue;
@@ -6607,7 +6666,7 @@ ${this.runSummary()}`,
     if (this.fireScanT <= 0) {
       this.fireScanT = 0.5;
       d.houses.forEach((h, i) => {
-        if (this.houseFire.has(i) || this.floodedHouses.has(i)) return;
+        if (this.houseFire.has(i) || this.floodedHouses.has(i) || this.brickHouses.has(i)) return;
         for (const [fx, fy] of [[0.5, 1], [0, 1], [1, 1], [0.5, 0.5]]) {
           if (this.chemistry.sampleAt(h.x + h.w * fx, h.y + h.h * fy).onFire) {
             this.houseFire.set(i, 0);
@@ -6649,6 +6708,10 @@ ${this.runSummary()}`,
     let moved = 0;
     d.houses.forEach((h, i) => {
       if (this.floodedHouses.has(i) || !d.isWet(h.x + h.w / 2, h.y + h.h + 10)) return;
+      if (this.brickHouses.has(i)) {
+        this.particles.spawnFloatingText('Nhà gạch đứng vững giữa nước lũ!', h.x + h.w / 2, h.y - 40, '#e08a5a', 12);
+        return;
+      }
       if (this.dikes.has(i)) {
         this.dikes.delete(i);
         this.dikeBroken.add(i);
@@ -12228,11 +12291,15 @@ ${this.runSummary()}`,
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
         this.promptScreen = { label: 'CHÈN CỬA (1 tre, cửa còn ' + Math.floor(dr.hp) + '/20)', x: sc.x, y: sc.y };
+      } else if (!this.dayCycle.isNight && this.nearDoor() && !this.floodedHouses.has(this.doors.indexOf(this.nearDoor()!)) && !this.brickHouses.has(this.doors.indexOf(this.nearDoor()!)) && this.bricks >= 2) {
+        const dr = this.nearDoor()!;
+        const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
+        this.promptScreen = { label: `ỐP GẠCH CHO NHÀ (2 gạch, đang có ${this.bricks} viên)`, x: sc.x, y: sc.y };
       } else if (!this.dayCycle.isNight && this.nearDoor() && !this.ghostLanternDoors.includes(this.doors.indexOf(this.nearDoor()!))) {
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
         this.promptScreen = { label: this.village.res.DAU < 1 ? 'TREO DEN LONG MA (can 1 dau)' : 'TREO DEN LONG MA (1 dau)', x: sc.x, y: sc.y };
-      } else if (!this.dayCycle.isNight && this.nearDoor() && !this.floodedHouses.has(this.doors.indexOf(this.nearDoor()!)) && !this.dikes.has(this.doors.indexOf(this.nearDoor()!))) {
+      } else if (!this.dayCycle.isNight && this.nearDoor() && !this.floodedHouses.has(this.doors.indexOf(this.nearDoor()!)) && !this.brickHouses.has(this.doors.indexOf(this.nearDoor()!)) && !this.dikes.has(this.doors.indexOf(this.nearDoor()!))) {
         const dr = this.nearDoor()!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
         this.promptScreen = { label: this.dikeBroken.has(this.doors.indexOf(dr)) ? 'SỬA ĐÊ BAO (1 tre)' : 'ĐẮP ĐÊ BAO (2 tre)', x: sc.x, y: sc.y };
@@ -12293,6 +12360,9 @@ ${this.runSummary()}`,
       } else if (!promptPoi && this.kiln && !this.dayCycle.isNight && Math.hypot(this.kiln.x - this.player.x, this.kiln.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.kiln.loaded ? 'LÒ ĐANG HẦM THAN' : 'HẦM THAN (2 tre)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.brickKiln && !this.dayCycle.isNight && Math.hypot(this.brickKiln.x - this.player.x, this.brickKiln.y - this.player.y) < 60) {
+        const s = this.camera.worldToScreen(this.brickKiln.x, this.brickKiln.y - 70);
+        this.promptScreen = { label: this.brickKiln.firing ? 'LÒ GẠCH ĐANG NUNG' : `NUNG GẠCH (2 tre → 3 viên, đang có ${this.bricks} viên)`, x: s.x, y: s.y };
       } else if (!promptPoi && !this.dayCycle.isNight && this.graves.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.graves.some((q) => q.day === this.nightNumber) ? 'NHANG ĐÃ THẮP' : 'THẮP NHANG ($2)', x: s.x, y: s.y };
@@ -13022,6 +13092,11 @@ ${this.runSummary()}`,
     if (this.kiln && this.camera.isVisible(this.kiln.x, this.kiln.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawKiln(ctx, this.kiln.x, this.kiln.y, this.kiln.loaded, this.runClock);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.brickKiln && this.camera.isVisible(this.brickKiln.x, this.brickKiln.y, 80)) {
+      this.camera.applyTransform(ctx);
+      VP.drawBrickKiln(ctx, this.brickKiln.x, this.brickKiln.y, this.brickKiln.firing, this.runClock);
       this.camera.restoreTransform(ctx);
     }
     if (this.graves.length) {
