@@ -353,14 +353,24 @@ Cải thiện (mỗi ý một commit + push riêng, build + check pass):
 
 Lưu ý: lúc làm vòng 14 ý 1 và ý 4 từng build lỗi do patch script chèn nhầm — hàm `rep()` chèn sau anchor nên phần thêm vào không được lặp lại dòng anchor (đã sửa ngay bằng script fix, không commit lỗi nào lên master).
 
-## Ý tưởng chưa làm — vòng 15 (chỉ đề xuất, chưa làm)
+## Vòng ý tưởng 15 — đã làm xong ngày 29/11/2026 (mỗi ý một commit + push riêng, build + check pass)
 
-Ưu tiên bản đồ 1 và chế độ vô tận, đề xuất ngày 29/11/2026 sau vòng 14:
+VÒNG CUỐI của đợt 10 vòng (vòng 6–15). Ưu tiên bản đồ 1 và chế độ vô tận. Commit trên `master` (từ `b32e9c9`):
 
-1. Soi ếch đêm mưa: đêm mưa, E soi đèn bắt ếch quanh ruộng — bán $6/con, đói thì nướng ăn +15 bụng; ếch kêu râm ran báo mưa sắp tạnh.
-2. Bè rau muống nổi trên sông: trồng rau muống trên bè tre trôi gần làng, hái rau mỗi sáng; cá tụ dưới bè nên câu ở gần bè dễ dính hơn.
-3. Vá lưới giăng sông rách: lưới giăng sông sắp mục thì E vá 1 tre thay vì giăng tấm mới — giữ lại lưới cũ thêm 2 đêm, sáng vẫn thu cá như thường.
-4. Bắt ốc bươu vàng sau mưa: mưa lớn xong ốc bươu bò lên bờ ruộng, E nhặt bán $4/con; gom đủ 10 con thì bà bán ốc luộc cả làng ăn, +10 máu.
-5. Lễ khai hạ đầu năm ở đình: ngày đầu năm E ở đình cúng 1 gà + $15 mở mùa mới — cả tuần đó gặt gấp đôi, Người Chìm kéo lên ít hơn 10%.
+1. Soi ếch đêm mưa (`3b2a681`): đêm mưa ếch ra bờ ruộng (mọc dần, tối đa 6 con), E bắt — đói (bụng < 60) thì nướng ăn tại chỗ +15 bụng, không đói thì bán $6; mưa tạnh đêm thì ếch kêu râm ran nhắc đi soi ếch.
+2. Bè rau muống nổi trên sông (`a74a0c5`): bè tre trôi trên mé nước gần làng (sprite riêng trong `plant_sprites.ts`), hái rau mỗi sáng +2 rau; cá tụ dưới bè nên câu gần bè (trong 260) dễ dính hơn, tỉ lệ dính cá 55% lên 85%.
+3. Vá lưới giăng sông rách (`a9e444d`): lưới sắp mục (còn 1 đêm) thì E vá 1 tre thay vì giăng tấm mới — giữ lại lưới cũ thêm 2 đêm, sáng vẫn thu cá như thường; mỗi lưới chỉ vá được 1 lần, prompt và chữ báo hiện rõ đã vá.
+4. Bắt ốc bươu vàng sau mưa (`2f2c561`): mưa lớn xong ốc bươu vàng béo bò lên bờ ruộng (6 con, mở rộng hệ ốc buổi sáng đã có), lượm bán $4/con (ốc sáng $2); gom đủ 10 con thì bà bán ốc luộc cả nồi, cả làng xúm lại ăn, +10 máu.
+5. Lễ khai hạ đầu năm ở đình (`8983692`): ngày đầu năm E ở đình cúng 1 gà (bớt 1 gà trong làng) + $15 mở mùa mới — cả tuần đó gặt gấp đôi, Người Chìm kéo lên ít hơn 10%; đồng hồ hiện "· KHAI HẠ" trong tuần được phù hộ.
 
-Mỗi ý làm xong thì commit và push riêng, như vòng 1, vòng 2, vòng 3, vòng 4, vòng 5, vòng 6, vòng 7, vòng 8, vòng 9, vòng 10, vòng 11, vòng 12, vòng 13 và vòng 14.
+Cải thiện (mỗi ý một commit + push riêng, build + check pass):
+
+- A. Thêm prompt BẮT ẾCH ban ngày (`ec0a442`): nhánh E bắt ếch ban ngày (vô bếp như cá) đã có mà không có prompt nên khó biết.
+- B. Chữ báo lượm ốc hiện tiến độ gom (X/10) (`df221c9`): biết đã gom mấy con hướng tới bữa ốc luộc cả làng.
+- C. Banner sáng ngày đầu năm nhắc làm lễ khai hạ (`2dfa6e6`): lễ chỉ làm được ngày đầu, dễ quên mất.
+- D. Prompt THẢ CÂU gần bè rau hiện ưu đãi cá tụ dễ dính (`aec5d3d`): trước đây chỉ thấy khi dính cá.
+- E. Báo ngay khi mưa đêm vừa đổ xuống để kịp ra ruộng soi ếch (`0633263`): trước đây chỉ báo lúc mưa tạnh.
+
+## Đợt 10 vòng 6–15 — đã hoàn tất ngày 29/11/2026
+
+Đợt 10 vòng (vòng 6 đến vòng 15), mỗi vòng 5 ý + 5 cải thiện, đã làm xong toàn bộ, mỗi step một commit + push riêng lên `master`, build + check pass. Không còn ý tưởng tồn đọng trong đợt này.
