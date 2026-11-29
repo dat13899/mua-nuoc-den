@@ -1876,6 +1876,32 @@ export function drawHideSeek(ctx: Ctx, x: number, y: number, time: number, playe
   blit(ctx, b, x, y);
 }
 
+export function drawCuopCo(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 44, 0.26);
+  const wob = Math.round(Math.sin(time * 2.2) * 2);
+  const b = bake('cuopco|' + wob + '|' + (played ? 1 : 0), 30, 30, 15, 29, (p) => {
+    // cuop co: co do cam giua san, hai dua tre hai ben chay ve phia co
+    p.dither(6, 26, 18, 2, '#a88848', 2);
+    // cot co + la co do phap phoi
+    p.line(15, 28, 15, 8, '#8a6a3a', 2);
+    p.ellipse(15 + wob, 10, 5, 3, '#d83838');
+    p.px(15 + wob, 9, '#f06060');
+    p.px(15, 7, '#f0d850');
+    // tre ben trai chay toi
+    p.ellipse(7, 20, 4, 4, '#e8b890');
+    p.line(7, 24, 7, 28, '#3a7ad8', 3);
+    p.line(10, 22, 13, 20, '#e8b890', 2);
+    // tre ben phai chay toi
+    p.ellipse(23, 21, 4, 4, '#f0c8a0');
+    p.line(23, 25, 23, 28, '#3a9a3a', 3);
+    p.line(20, 23, 17, 21, '#f0c8a0', 2);
+    if (played) {
+      p.dither(6, 28, 18, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawLotteryLady(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y, 40, 0.26);
   const wob = Math.round(Math.sin(time * 2) * 1);

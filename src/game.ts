@@ -575,6 +575,8 @@ export class Game {
   private blindGoat: { x: number; y: number; day: number } | null = null;
   /** Vòng 38 — chơi trốn tìm ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ */
   private hideSeek: { x: number; y: number; day: number } | null = null;
+  /** Vòng 39 — chơi cướp cờ ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ */
+  private cuopCo: { x: number; y: number; day: number } | null = null;
   /** Vòng 28 — chơi cờ cá ngựa buổi chập tối ở sân làng: chập tối (0.6–0.75) chơi 1 ván/ngày, cược $4, thắng +$12 bớt 10 sợ, thua mất $4 bớt 5 sợ */
   private horseChess: { x: number; y: number; day: number } | null = null;
   /** Vòng 25 — trồng cây ớt hiểm: gieo 1 rau làm giống, 1 đêm sau hái 3 trái (mang tối đa 6); 1 cá + 1 ớt kho ớt hiểm ở bếp */
@@ -2867,6 +2869,8 @@ export class Game {
     const chuyenLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.chuyen && this.chuyen.day !== this.nightNumber ? ' · CHUYỀN' : '';
     const blindGoatLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.blindGoat && this.blindGoat.day !== this.nightNumber ? ' · BỊT MẮT' : '';
     const hideSeekLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.hideSeek && this.hideSeek.day !== this.nightNumber ? ' · TRỐN TÌM' : '';
+    // Vòng 39 — ý 3: đồng hồ hiện CƯỚP CỜ buổi chiều khi chưa chơi hôm nay, như TRỐN TÌM
+    const cuopCoLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.cuopCo && this.cuopCo.day !== this.nightNumber ? ' · CƯỚP CỜ' : '';
     // Vong 28 — y 3: dong ho hien CA NGUA buoi chap toi de biet gio choi, nhu KEO CO/TU SAC/O AN QUAN
     const horseLabel = !night && this.dayCycle.time01 >= 0.6 && this.dayCycle.time01 < 0.75 && this.horseChess && this.horseChess.day !== this.nightNumber ? ' · CÁ NGỰA' : '';
     // Vong 29 — y 5: dong ho hien TAM SONG buoi trua khi chua tam hom nay, nhu KEO CO/TU SAC
@@ -2896,7 +2900,7 @@ export class Game {
     // Vong 22 — cai thien B: dong ho hien trang thai thuy trieu (rong/len/lon/rut)
     const td = this.terrain.delta;
     const tideLabel = !td ? '' : td.tide < 0.25 ? ' · NƯỚC RÒNG' : td.tide > 0.75 ? ' · NƯỚC LỚN' : this.dayCycle.time01 > 0.25 && this.dayCycle.time01 < 0.75 ? ' · NƯỚC ĐANG LÊN' : ' · NƯỚC ĐANG RÚT';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}${this.silkShirt ? ' · ÁO TƠ' : ''}${cricketLabel}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}${tugLabel}${jumpLabel}${marblesLabel}${sackLabel}${tuSacLabel}${oaqLabel}${loCoLabel}${moCauLabel}${spinTopLabel}${chuyenLabel}${blindGoatLabel}${hideSeekLabel}${cockLabel}${horseLabel}${swimLabel}${cicadaLabel}${dragonflyLabel}${butterflyLabel}${grasshopperLabel}${ladybugLabel}${dungBeetleLabel}${scrapLabel}${marketLabel}${vendorLabel}${produceLabel}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '') + (this.village.charms.length ? ' · BÙA ×' + this.village.charms.length : '') + (this.granary && this.granary.rice > 0 ? ' · KHO ' + this.granary.rice + ' LON' : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}${this.silkShirt ? ' · ÁO TƠ' : ''}${cricketLabel}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}${tugLabel}${jumpLabel}${marblesLabel}${sackLabel}${tuSacLabel}${oaqLabel}${loCoLabel}${moCauLabel}${spinTopLabel}${chuyenLabel}${blindGoatLabel}${hideSeekLabel}${cuopCoLabel}${cockLabel}${horseLabel}${swimLabel}${cicadaLabel}${dragonflyLabel}${butterflyLabel}${grasshopperLabel}${ladybugLabel}${dungBeetleLabel}${scrapLabel}${marketLabel}${vendorLabel}${produceLabel}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '') + (this.village.charms.length ? ' · BÙA ×' + this.village.charms.length : '') + (this.granary && this.granary.rice > 0 ? ' · KHO ' + this.granary.rice + ' LON' : '');
     // Vong 20 — cai thien A: dong ho hien buoi trong ngay bang chu, khoi phai doan gio
     const tod = hours < 1 ? 'NỬA ĐÊM' : hours < 5 ? 'GẦN SÁNG' : hours < 8 ? 'SÁNG SỚM' : hours < 11 ? 'BUỔI SÁNG' : hours < 13 ? 'TRƯA' : hours < 16 ? 'BUỔI CHIỀU' : hours < 18 ? 'CHIỀU TỐI' : hours < 19 ? 'CHẬP TỐI' : hours < 22 ? 'ĐÊM' : 'NỬA ĐÊM';
     this.ui.clockSub =
@@ -5151,6 +5155,28 @@ export class Game {
       }
       return true;
     }
+    // Vòng 39 — chơi cướp cờ ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ
+    const ccf = this.cuopCo;
+    if (ccf && !this.dayCycle.isNight && Math.hypot(ccf.x - this.player.x, ccf.y - this.player.y) < 50) {
+      const t = this.dayCycle.time01;
+      if (ccf.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay chơi rồi, mai chơi tiếp', ccf.x, ccf.y - 50, '#c8b890', 11);
+      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Cướp cờ chỉ chơi buổi chiều thôi, sáng trẻ con đi học rồi', ccf.x, ccf.y - 50, '#c8b890', 11);
+      else if (this.player.cash < 3) this.particles.spawnFloatingText('Chơi cướp cờ cần cược $3 — trong túi không đủ tiền', ccf.x, ccf.y - 50, '#f87171', 11);
+      else {
+        ccf.day = this.nightNumber;
+        if (Math.random() < 0.5) {
+          this.player.cash += 10;
+          this.fear = Math.max(0, this.fear - 15);
+          this.sound.playAchievement();
+          this.particles.spawnFloatingText('Chạy như bay cướp được cờ đỏ, trẻ con hò reo cả sân! +$10, bớt 15 sợ', ccf.x, ccf.y - 50, '#ffd27a', 12);
+        } else {
+          this.player.cash -= 3;
+          this.fear = Math.max(0, this.fear - 5);
+          this.particles.spawnFloatingText('Chạy hụt cờ, đối phương cướp trước mất rồi — mất $3 cược, bớt 5 sợ', ccf.x, ccf.y - 50, '#c8b890', 11);
+        }
+      }
+      return true;
+    }
     // Vong 27 — choi o an quan buoi sang voi tre con o san lang: sang (0.05-0.3) choi 1 van/ngay, cuoc $3, thang +$10 bot 10 so, thua mat $3 bot 5 so
     const oq = this.oAnQuan;
     if (oq && !this.dayCycle.isNight && Math.hypot(oq.x - this.player.x, oq.y - this.player.y) < 50) {
@@ -7059,6 +7085,7 @@ export class Game {
     this.chuyen = null;
     this.blindGoat = null;
     this.hideSeek = null;
+    this.cuopCo = null;
     this.horseChess = null;
     this.chili = null;
     this.chiliPods = 0;
@@ -8217,6 +8244,17 @@ export class Game {
       }
       if (!this.hideSeek) this.hideSeek = { x: delta.village.x + 60, y: delta.village.y - 50, day: -1 };
       taken.push(this.hideSeek);
+      for (let k = 0; k < 200 && !this.cuopCo; k++) {
+        const a = k * 2.4 + 7.3;
+        const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
+        const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
+        this.cuopCo = { x: gx, y: gy, day: -1 };
+      }
+      if (!this.cuopCo) this.cuopCo = { x: delta.village.x - 60, y: delta.village.y - 50, day: -1 };
+      taken.push(this.cuopCo);
       for (let k = 0; k < 200 && !this.horseChess; k++) {
         const a = k * 2.1 + 1.4;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
@@ -19347,6 +19385,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.blindGoat && !this.dayCycle.isNight && Math.hypot(this.blindGoat.x - this.player.x, this.blindGoat.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.blindGoat.x, this.blindGoat.y - 70);
         this.promptScreen = { label: this.blindGoat.day === this.nightNumber ? 'BỊT MẮT BẮT DÊ (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'BỊT MẮT BẮT DÊ VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'BỊT MẮT BẮT DÊ (buổi chiều mới chơi được)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.cuopCo && !this.dayCycle.isNight && Math.hypot(this.cuopCo.x - this.player.x, this.cuopCo.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.cuopCo.x, this.cuopCo.y - 70);
+        this.promptScreen = { label: this.cuopCo.day === this.nightNumber ? 'CƯỚP CỜ (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI CƯỚP CỜ VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'CƯỚP CỜ (buổi chiều mới chơi được)', x: s.x, y: s.y };
       } else if (!promptPoi && this.hideSeek && !this.dayCycle.isNight && Math.hypot(this.hideSeek.x - this.player.x, this.hideSeek.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.hideSeek.x, this.hideSeek.y - 70);
         this.promptScreen = { label: this.hideSeek.day === this.nightNumber ? 'TRỐN TÌM (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI TRỐN TÌM VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'TRỐN TÌM (buổi chiều mới chơi được)', x: s.x, y: s.y };
@@ -20916,6 +20957,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.hideSeek && this.camera.isVisible(this.hideSeek.x, this.hideSeek.y, 90)) {
       this.camera.applyTransform(ctx);
       VP.drawHideSeek(ctx, this.hideSeek.x, this.hideSeek.y, this.runClock, this.hideSeek.day === this.nightNumber);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.cuopCo && this.camera.isVisible(this.cuopCo.x, this.cuopCo.y, 90)) {
+      this.camera.applyTransform(ctx);
+      VP.drawCuopCo(ctx, this.cuopCo.x, this.cuopCo.y, this.runClock, this.cuopCo.day === this.nightNumber);
       this.camera.restoreTransform(ctx);
     }
     if (this.lotteryLady && this.camera.isVisible(this.lotteryLady.x, this.lotteryLady.y, 90)) {
