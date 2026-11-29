@@ -433,6 +433,20 @@ export function drawEelTube(ctx: Ctx, x: number, y: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawDriftwood(ctx: Ctx, x: number, y: number) {
+  const b = bake('trap|driftwood', 24, 8, 12, 7, (p) => {
+    // a waterlogged log, pale from the flood, one branch stub and a tangle of weed
+    p.rect(1, 3, 22, 3, '#8a7a5a');
+    p.rect(1, 3, 22, 1, '#b8a888');
+    p.rect(1, 5, 22, 1, '#5a4a30');
+    p.rect(0, 4, 2, 2, '#4a3a22');
+    p.rect(18, 1, 2, 3, '#6a4a28');
+    p.rect(6, 6, 4, 1, '#4a7a3a');
+    p.rect(14, 6, 3, 1, '#5a8a42');
+  });
+  blit(ctx, b, x, y);
+}
+
 /** A short bamboo monkey bridge, as a placement preview (CAU_KHI) */
 export function drawMonkeyBridge(ctx: Ctx, x: number, y: number) {
   const b = bake('trap|caukhi', 36, 12, 18, 10, (p) => {

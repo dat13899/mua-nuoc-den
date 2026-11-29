@@ -531,6 +531,8 @@ export class Game {
   private salvage: { x: number; y: number }[] = [];
   /** Chó Mực đánh hơi đồ chìm: 4 điểm mỗi ngày trên bùn lúc nước ròng, Mực sủa và chạy tới */
   private sunkSpots: { x: number; y: number; gold?: boolean }[] = [];
+  /** Vong 21 — cui troi sau dem trieu cuong: sang sau dem TRIEU_CUONG, 3 khuc cui dat len bo gan lang, luom +1 tre/khuc */
+  private driftwood: { x: number; y: number }[] = [];
   private sunkDay = -1;
   private sunkFound = 0;
   /** Bãi bồi sau lũ: ngày sau lũ có gấp đôi điểm đồ chìm (8 thay vì 4), Mực đánh hơi được nhiều hơn */
@@ -1966,6 +1968,21 @@ export class Game {
         this.particles.spawnFloatingText('Mảnh sao chưa nhặt tan theo nắng sớm', this.player.x, this.player.y - 70, '#c8b890', 11);
         this.starShards = [];
       }
+      // Vong 21 — cui troi sau dem trieu cuong: sang sau dem TRIEU_CUONG, 3 khuc cui troi dat len bo gan lang
+      this.driftwood = [];
+      if (this.nightOmens.lastEvent === 'TRIEU_CUONG' && this.terrain.delta) {
+        const d = this.terrain.delta;
+        for (let k = 0; k < 200 && this.driftwood.length < 3; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const rr = 250 + Math.random() * 350;
+          const x = d.village.x + Math.cos(a) * rr;
+          const y = d.village.y + Math.sin(a) * rr * 0.7;
+          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.5) continue;
+          if (this.driftwood.some((q) => Math.hypot(q.x - x, q.y - y) < 200)) continue;
+          this.driftwood.push({ x: Math.round(x / 2) * 2, y: Math.round(y / 2) * 2 });
+        }
+        if (this.driftwood.length) this.ui.showEventBanner('🪵 Đêm triều cường trôi về mấy khúc củi — lượm về làm tre, đừng để nước cuốn mất!', 5000);
+      }
       // Vong 14 — bay ca thoi loi: bay de qua dem, ca nhay mat het, bay troi theo nuoc
       if (this.mudTraps.length) {
         this.particles.spawnFloatingText('Bẫy thòi lòi để qua đêm, cá nhảy mất hết, bẫy trôi theo nước...', this.player.x, this.player.y - 70, '#c8b890', 11);
@@ -3016,6 +3033,14 @@ export class Game {
       this.player.cash += cash;
       this.sound.playPickup();
       this.particles.spawnFloatingText(`Dọn đồ trong căn nhà ngập: 2 tre, ${r < 0.4 ? '1 dầu, ' : r < 0.8 ? '1 sắt, ' : ''}+$${cash}`, sv.x, sv.y - 50, '#e8d0a0', 11);
+      return true;
+    }
+    const dw = this.driftwood.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
+    if (dw && this.terrain.delta && !this.terrain.delta.isWet(dw.x, dw.y)) {
+      this.driftwood.splice(this.driftwood.indexOf(dw), 1);
+      this.village.res.TRE += 1;
+      this.sound.playPickup();
+      this.particles.spawnFloatingText('Lượm khúc củi trôi về làm tre (+1 tre)', dw.x, dw.y - 40, '#c8b890', 11);
       return true;
     }
     const sunk = this.sunkSpots.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
@@ -4444,6 +4469,7 @@ export class Game {
     this.stormSheltered = false;
     this.stormActive = false;
     this.sunkSpots = [];
+    this.driftwood = [];
     this.sunkDay = -1;
     this.sunkFound = 0;
     this.mudflatDay = -1;
@@ -15027,6 +15053,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.salvage.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y))) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'DỌN ĐỒ NHÀ NGẬP', x: s.x, y: s.y };
+      } else if (!promptPoi && this.driftwood.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y))) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: 'LƯỢM CỦI TRÔI (+1 tre)', x: s.x, y: s.y };
       } else if (!promptPoi && this.sunkSpots.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y))) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         const goldSpot = this.sunkSpots.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50 && !this.terrain.delta!.isWet(q.x, q.y));
@@ -16105,6 +16134,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           ctx.fillRect(Math.round(q.x / 2) * 2 + 4, Math.round(q.y / 2) * 2 - 6, 2, 2);
           if (q.gold) ctx.fillRect(Math.round(q.x / 2) * 2 - 6, Math.round(q.y / 2) * 2 - 6, 2, 2);
         }
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.driftwood.length) {
+      this.camera.applyTransform(ctx);
+      for (const q of this.driftwood) {
+        if (this.camera.isVisible(q.x, q.y, 40)) TR.drawDriftwood(ctx, q.x, q.y);
       }
       this.camera.restoreTransform(ctx);
     }
