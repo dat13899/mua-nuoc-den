@@ -1021,3 +1021,30 @@ export function drawLoofah(ctx: Ctx, x: number, y: number, growing: boolean, rea
   });
   blit(ctx, b, x, y);
 }
+
+export function drawDragonFruit(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
+  const b = bake(`dragon|${growing ? 1 : 0}|${fruits}`, 30, 40, 15, 39, (p) => {
+    if (!growing) {
+      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // trụ xương rồng xanh leo cột, cành ba cạnh vươn ra, quả thanh long hồng vảy xanh
+    p.line(15, 38, 15, 22, '#4a6a3a', 4);
+    p.ellipse(15, 20, 10, 4, '#3a7a2a');
+    p.line(15, 24, 8, 16, '#3a7a2a', 2);
+    p.line(15, 24, 22, 16, '#3a7a2a', 2);
+    p.dither(6, 12, 18, 8, '#2a5a20', 2);
+    for (let i = 0; i < fruits; i++) {
+      const fx = 11 + i * 8;
+      const fy = 28 + (i % 2) * 2;
+      p.ball(fx, fy, 4, 4, '#e84a7a');
+      p.ball(fx, fy - 1, 3, 3, '#f0709a');
+      p.px(fx - 3, fy - 2, '#7ac85a');
+      p.px(fx + 3, fy - 2, '#7ac85a');
+      p.px(fx, fy - 4, '#7ac85a');
+      p.px(fx - 2, fy + 3, '#7ac85a');
+      p.px(fx + 2, fy + 3, '#7ac85a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
