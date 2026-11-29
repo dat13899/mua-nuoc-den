@@ -243,6 +243,8 @@ export class Game {
   private heat = 0;
   /** Sinh tồn vô tận: the Bến Đầu Nguồn chapter never ends, count the nights */
   endless = false;
+  /** Mùa vô tận: cứ 3 đêm đổi mùa — KHO (khô), LU (lũ), BAO (bão), xoay vòng */
+  private season: 'KHO' | 'LU' | 'BAO' = 'KHO';
   private stepT = 0;
   /** Up a watchtower (the trap it stands on) */
   private onTower: Trap | null = null;
@@ -920,6 +922,40 @@ export class Game {
         this.spawner.totalZombiesInWave -= cut;
         this.particles.spawnFloatingText(`Đêm đầu làng còn lạ nước: bớt ${cut} đứa lên bờ cho quen tay`, this.player.x, this.player.y - 90, '#c8d8e8', 11);
       }
+      // Mùa vô tận: cứ 3 đêm đổi mùa (khô → lũ → bão, xoay vòng); mùa nào cũng đổi spawn, nước và thời tiết
+      if (this.endless) {
+        const s = (['KHO', 'LU', 'BAO'] as const)[Math.floor((this.nightNumber - 1) / 3) % 3];
+        const changed = (this.nightNumber - 1) % 3 === 0;
+        this.season = s;
+        const adj = (f: number) => {
+          const c = Math.round(this.spawner.zombiesRemainingToSpawn * f);
+          this.spawner.zombiesRemainingToSpawn += c;
+          this.spawner.totalZombiesInWave += c;
+        };
+        if (s === 'KHO') {
+          adj(-0.1);
+          delta.floodBoost = Math.max(0, delta.floodBoost - 0.05);
+          if (changed) {
+            this.player.cash += 20;
+            this.ui.showEventBanner('☀️ MÙA KHÔ bắt đầu! Nước thấp, bãi bùn lộ ra nhiều, chúng kéo lên ít hơn 10% — bán lúa khô được $20.', 6000);
+          }
+        } else if (s === 'LU') {
+          adj(0.15);
+          delta.floodBoost = Math.min(0.2, delta.floodBoost + 0.06);
+          if (changed) {
+            this.village.res.TRE += 2;
+            this.village.res.DAU += 1;
+            this.ui.showEventBanner('🌊 MÙA LŨ bắt đầu! Nước dâng cao, chúng kéo lên đông hơn 15% — sông trôi về 2 tre, 1 dầu.', 6000);
+          }
+        } else {
+          adj(0.1);
+          this.weather.force(0.7);
+          if (changed) {
+            this.player.cash += 30;
+            this.ui.showEventBanner('⛈ MÙA BÃO bắt đầu! Giông gió suốt đêm, chúng kéo lên đông hơn 10% — làng trợ cấp $30 chống bão.', 6000);
+          }
+        }
+      }
       this.sound.playBossRoar();
       this.updateMusicState();
       this.village.buildMode = false;
@@ -1380,7 +1416,7 @@ export class Game {
       this.ui.restButton = 'NGHỈ TỚI CHIỀU [Enter]';
     }
     const omenLabel = night && this.nightEvent !== 'NONE' ? ` · ${this.nightEventLabel()}` : '';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${this.feastNight === this.nightNumber ? ' · HỘI MA' : ''}` : `NGÀY ${this.nightNumber + 1}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest})` : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${this.feastNight === this.nightNumber ? ' · HỘI MA' : ''}` : `NGÀY ${this.nightNumber + 1}`) + (this.endless ? ` · VÔ TẬN (kỷ lục ${this.meta.data.endlessBest}) · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'}` : '');
     this.ui.clockSub =
       night && remaining > 0
         ? `${hh}:${mm} · ${remaining} NGƯỜI CHÌM`
@@ -2142,6 +2178,7 @@ export class Game {
     this.selectedMap = mapId;
     this.difficulty = difficulty;
     this.endless = mapId === 'BEN_DAU_NGUON' && !!(document.getElementById('endlessToggle') as HTMLInputElement | null)?.checked;
+    this.season = 'KHO';
     this.state = GameState.PLAYING;
     this.hasBuffalo = false;
     this.miniBase = null;
