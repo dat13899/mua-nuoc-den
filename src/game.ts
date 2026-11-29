@@ -14266,6 +14266,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.starGoose) dot(this.starGoose.x, this.starGoose.y, '#e8d878', s);
       if (this.moCau) dot(this.moCau.x, this.moCau.y, '#f08a20', s);
       for (const c of this.dragonflies) dot(c.x, c.y, blink ? '#5aa8e8' : '#a0d8f0', s);
+      // Vòng 35 — cải thiện A: bản đồ hiện thêm chấm dọc mùng, khổ qua, đánh quay, bướm, bòn bon
+      if (this.docMung) dot(this.docMung.x, this.docMung.y, '#7ac87a', s);
+      if (this.bitterGourd) dot(this.bitterGourd.x, this.bitterGourd.y, '#2a6a2a', s);
+      if (this.spinTop) dot(this.spinTop.x, this.spinTop.y, '#f08a20', s);
+      for (const c of this.butterflies) dot(c.x, c.y, blink ? '#f0a0d8' : '#f8d0e8', s);
+      if (this.bonBon) dot(this.bonBon.x, this.bonBon.y, '#d8b060', s);
       if (this.dayCycle.isNight) for (const q of this.snakes) dot(q.x, q.y, blink ? '#7ae85a' : '#c8f0a0', s);
       if (this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.puppetNight === this.nightNumber) dot(this.mirrorSpot.x, this.mirrorSpot.y, blink ? '#c08aff' : '#e8d8ff', s + 1);
       if (this.silkBasket) dot(this.silkBasket.x, this.silkBasket.y, '#f0a0c0', s);
