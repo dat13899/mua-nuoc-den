@@ -70,7 +70,7 @@ import {
   makeVillageStructure,
   type PersistentBuildKind,
 } from './bigupdate';
-import { folkCap, folkName, FOLK_VALUE, guardStats, applyFolkXp, TURRET_UNMANNED_BASE } from './folk_roles';
+import { folkCap, folkName, FOLK_VALUE, guardStats, applyFolkXp, TURRET_UNMANNED_BASE, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity } from './folk_roles';
 import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
@@ -1039,6 +1039,8 @@ export class Game {
   private folkHomeSpot = new Map<number, { x: number; y: number }>();
   /** GĐ3: id dan da len thap gac dem qua — sang hom sau cong xp roi xoa */
   private postedGuards = new Set<number>();
+  /** GĐ3: HP tho da sua tich luy theo folk (du 25 HP thi tru 1 go + 1 xp) */
+  private folkRepairProg = new Map<number, number>();
   /** Ma Nắng: the noon ghost that shows when you are close to sunstroke */
   private maNang: { x: number; y: number; t: number } | null = null;
   /** Living tall grass on the dry high ground (river maps) */
@@ -9920,6 +9922,88 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return r.leveledUp;
   }
 
+  /** GĐ3: cat do vao kho lang, gioi han suc chua (20 + 50 moi Kho). Tra ve so cat duoc. */
+  private addToStored(id: string, n: number): number {
+    const v = this.meta.data.village;
+    const cap = storedCapacity(v.structures.filter((s) => s.kind === 'KHO' && s.hp > 0).length);
+    const used = v.stored.reduce((a, it) => a + it.n, 0);
+    const add = Math.min(n, Math.max(0, cap - used));
+    if (add <= 0) return 0;
+    const it = v.stored.find((x) => x.id === id);
+    if (it) it.n += add;
+    else v.stored.push({ id, n: add });
+    return add;
+  }
+
+  /**
+   * GĐ3: tho sua cong trinh vinh vien — chay moi khung gio lam viec (ban ngay).
+   * Chon barricade vinh vien % HP thap nhat; sua theo cum 25 HP (1 go/cum, +1 xp/cum);
+   * het go thi dung doi (giu tien do). Tho di toi cho sua (doi diem lam viec theo muc tieu),
+   * xong viec thi ve cho cu. Bay (CHONG/PHAO/CHOI...) khong sua duoc (do dung 1 lan).
+   */
+  private updateFolkBuilder(dt: number): void {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const t01 = this.dayCycle.time01;
+    if (t01 < 0.08 || t01 > 0.46) return;
+    const v = this.meta.data.village;
+    for (const f of v.folk) {
+      if (f.role !== 'THO') continue;
+      const body = this.folkVillager(f.id);
+      if (body && body.state === 'TAKEN') continue;
+      let target: BarricadeProp | null = null;
+      let targetPct = 1;
+      for (const b of this.terrain.barricades) {
+        if (!b.persistent || b.isDestroyed) continue;
+        const pct = b.health / b.maxHealth;
+        if (pct < 1 && pct < targetPct) {
+          targetPct = pct;
+          target = b;
+        }
+      }
+      if (!target) {
+        if (body) {
+          const home = this.folkHomeSpot.get(f.id);
+          if (home && (body.jx !== home.x || body.jy !== home.y)) {
+            body.jx = home.x;
+            body.jy = home.y;
+            body.ox = 0;
+            body.oy = 0;
+          }
+        }
+        continue;
+      }
+      if (body) {
+        body.jx = target.x + target.width / 2;
+        body.jy = target.y + target.height / 2;
+        body.ox = 0;
+        body.oy = 0;
+      }
+      const prog = (this.folkRepairProg.get(f.id) ?? 0) + builderRepairRate(f.level) * dt;
+      const missing = target.maxHealth - target.health;
+      if (prog < BUILDER_WOOD_PER_HP && prog < missing) {
+        this.folkRepairProg.set(f.id, prog);
+        continue;
+      }
+      if (v.wood < 1) {
+        this.folkRepairProg.set(f.id, prog);
+        continue;
+      }
+      const chunk = Math.min(BUILDER_WOOD_PER_HP, missing, prog);
+      if (chunk <= 0) continue;
+      target.health += chunk;
+      this.folkRepairProg.set(f.id, prog - chunk);
+      v.wood -= 1;
+      this.awardFolkXp(f.id, 1);
+      if (target.health >= target.maxHealth) {
+        this.syncPersistentVillage();
+        const px = body ? body.x : target.x;
+        const py = body ? body.y : target.y;
+        this.particles.spawnFloatingText('Thợ vá xong công trình!', px, py - 60, '#9fe8a8', 12);
+      }
+    }
+  }
+
   /** Dawn: the village patches up broken bamboo fences and chips in for every structure still standing */
   private dawnRebuild() {
     // ve chai: the night's spent casings are swept up and sold to the scrap woman
@@ -9986,6 +10070,42 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     for (const gid of this.postedGuards) {
       const body = this.folkVillager(gid);
       if (!body || body.state !== 'TAKEN') this.awardFolkXp(gid, 2);
+    }
+    // GĐ3: nong dan + buon ban — thu hoach buoi sang (dan bi bat thi khong).
+    {
+      const v = this.meta.data.village;
+      let rau = 0;
+      let cu = 0;
+      let cash = 0;
+      let khoFull = false;
+      let anyWork = false;
+      for (const f of v.folk) {
+        const body = this.folkVillager(f.id);
+        if (body && body.state === 'TAKEN') continue;
+        if (f.role === 'NONG_DAN') {
+          anyWork = true;
+          for (const it of farmerYield(f.level)) {
+            const got = this.addToStored(it.id, it.n);
+            if (it.id === 'RAU') rau += got;
+            else cu += got;
+            if (got < it.n) khoFull = true;
+          }
+          this.awardFolkXp(f.id, 2);
+        } else if (f.role === 'BUON_BAN') {
+          anyWork = true;
+          cash += vendorIncome(f.level);
+          this.awardFolkXp(f.id, 2);
+        }
+      }
+      if (cash > 0) this.player.cash += cash;
+      if (anyWork) this.meta.save();
+      if (rau > 0 || cu > 0 || cash > 0) {
+        const parts: string[] = [];
+        if (rau > 0 || cu > 0) parts.push('nông dân +' + rau + ' rau, +' + cu + ' củ vào kho');
+        if (cash > 0) parts.push('buôn bán +$' + cash);
+        if (khoFull) parts.push('kho làng đầy!');
+        this.particles.spawnFloatingText('Sáng nay: ' + parts.join(' · '), this.player.x, this.player.y - 80, '#e8d07a', 12);
+      }
     }
     this.postedGuards.clear();
     this.unmanPersistentTowers();
@@ -10472,6 +10592,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // like the player: always allowed to climb toward shallower ground
       return d.elevationAt(x, y) > d.elevationAt(fx, fy);
     });
+    this.updateFolkBuilder(dt);
     if (!this.dayCycle.isNight) return;
     this.doors.forEach((door, i) => {
       const inside = this.people.filter((v) => v.house === i && v.state === 'HOME');
