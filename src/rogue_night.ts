@@ -6,6 +6,7 @@
 // (SUONG/TRANG_MAU/TRIEU_CUONG/GIONG/KHONG_TRANG/TRANG_RAM) giữ nguyên trong
 // night_omens.ts, chỉ thêm hiệu quả roguelite còn thiếu, không viết lại hệ quẻ cũ.
 import type { NightEvent } from './night_omens';
+import { TACTICAL_ICONS } from './icons';
 
 /** Hiệu quả roguelite của 1 sự kiện đêm (nhân vào số lượng/Hồn/tầm nhìn...). */
 export interface NightEventEffects {
@@ -96,6 +97,8 @@ export interface NightBlessingDef {
   name: string;
   tag: string;
   desc: string;
+  /** Audit 4.10: icon SVG rieng cua phuoc (hien tren the chon phuoc). */
+  icon: string;
   effects: BlessingEffects;
 }
 
@@ -104,9 +107,10 @@ function def(
   name: string,
   tag: string,
   desc: string,
-  effects: Partial<BlessingEffects>
+  effects: Partial<BlessingEffects>,
+  icon: string
 ): NightBlessingDef {
-  return { id, name, tag, desc, effects: { ...BLESSING_EFFECTS_DEFAULT, ...effects } };
+  return { id, name, tag, desc, icon, effects: { ...BLESSING_EFFECTS_DEFAULT, ...effects } };
 }
 
 export const NIGHT_BLESSING_IDS: NightBlessingId[] = [
@@ -128,51 +132,51 @@ export const NIGHT_BLESSING_DEFS: Record<NightBlessingId, NightBlessingDef> = {
   TAY_NHANH: def('TAY_NHANH', 'Tay nhanh', 'Tốc bắn +20%', 'Bắn nhanh hơn hẳn, mà đạn nhẹ đi: tốc bắn +20%, sát thương -10%.', {
     fireRateMult: 1.2,
     damageMult: 0.9,
-  }),
+  }, TACTICAL_ICONS.ult),
   DA_DAY: def('DA_DAY', 'Da dày', 'Máu tối đa +20', 'Da dày thịt chắc, đi hơi chậm: máu tối đa +20, tốc chạy -10%.', {
     maxHpBonus: 20,
     moveSpeedMult: 0.9,
-  }),
+  }, TACTICAL_ICONS.shield),
   MAT_TINH: def('MAT_TINH', 'Mắt tinh', 'Tầm nhìn +20%', 'Mắt tinh như cú vọ, mà chúng nghe mùi kéo lên đông hơn: tầm nhìn +20%, quái đông hơn 10%.', {
     visionMult: 1.2,
     zombieCountMult: 1.1,
-  }),
+  }, TACTICAL_ICONS.eye),
   CHAN_NHE: def('CHAN_NHE', 'Chân nhẹ', 'Tốc chạy +15%', 'Chân nhẹ như không, mà người mỏng đi: tốc chạy +15%, máu tối đa -10%.', {
     moveSpeedMult: 1.15,
     maxHpMult: 0.9,
-  }),
+  }, TACTICAL_ICONS.boot),
   TAY_CHAC: def('TAY_CHAC', 'Tay chắc', 'Sát thương +20%', 'Tay chắc như kìm, mà bắn chậm lại: sát thương +20%, tốc bắn -10%.', {
     damageMult: 1.2,
     fireRateMult: 0.9,
-  }),
+  }, TACTICAL_ICONS.hand),
   LONG_GAN: def('LONG_GAN', 'Lòng gan', 'Sợ tăng chậm 30%', 'Gan lì không biết sợ, mà chúng đánh đau hơn: sợ tăng -30%, quái mạnh hơn 10%.', {
     fearMult: 0.7,
     zombieDmgMult: 1.1,
-  }),
+  }, TACTICAL_ICONS.medal),
   TIM_THEP: def('TIM_THEP', 'Tim thép', 'Máu tối đa +15', 'Tim thép đập đều, mà người nặng nề: máu tối đa +15, tốc chạy -5%.', {
     maxHpBonus: 15,
     moveSpeedMult: 0.95,
-  }),
+  }, TACTICAL_ICONS.heart),
   MAT_SANG: def('MAT_SANG', 'Mắt sáng', 'Tầm nhìn +30%', 'Mắt sáng rực trong đêm, mà chúng cũng nhanh chân hơn: tầm nhìn +30%, quái nhanh hơn 5%.', {
     visionMult: 1.3,
     zombieSpeedMult: 1.05,
-  }),
+  }, TACTICAL_ICONS.light),
   SAN_HON: def('SAN_HON', 'Săn hồn', 'Hồn rơi +25%', 'Hồn tụ về nhiều hơn, mà bầy kéo lên đông hơn: Hồn rơi +25%, quái đông hơn 10%.', {
     honMult: 1.25,
     zombieCountMult: 1.1,
-  }),
+  }, TACTICAL_ICONS.skull),
   DA_SAT: def('DA_SAT', 'Da sắt', 'Sát thương nhận -15%', 'Da cứng như sắt, mà người nặng nề: sát thương nhận -15%, tốc chạy -10%.', {
     dmgTakenMult: 0.85,
     moveSpeedMult: 0.9,
-  }),
+  }, TACTICAL_ICONS.anvil),
   MAU_LIEU: def('MAU_LIEU', 'Máu liều', 'Sát thương +20%', 'Liều mạng thì đạn mới đau: sát thương +20%, sát thương nhận +15%.', {
     damageMult: 1.2,
     dmgTakenMult: 1.15,
-  }),
+  }, TACTICAL_ICONS.grenade),
   LONG_SAT: def('LONG_SAT', 'Lòng sắt', 'Sợ tăng chậm 20%', 'Lòng sắt không run, mà da chúng dày hơn: sợ tăng -20%, quái cứng hơn 10%.', {
     fearMult: 0.8,
     zombieHpMult: 1.1,
-  }),
+  }, TACTICAL_ICONS.moon),
 };
 
 /**

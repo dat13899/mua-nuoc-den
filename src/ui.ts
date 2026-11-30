@@ -1251,7 +1251,7 @@ export class UIController {
       btn.className = 'perk-option-btn';
       btn.innerHTML = `
         <div class="perk-top">
-          <span class="tac-ico teal">${TACTICAL_ICONS.ult}</span>
+          <span class="tac-ico teal">${perk.icon || TACTICAL_ICONS.ult}</span>
           <span class="perk-tag">${perk.tag}</span>
         </div>
         <div class="perk-name">${perk.name}</div>

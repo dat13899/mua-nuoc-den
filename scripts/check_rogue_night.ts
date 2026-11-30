@@ -175,4 +175,13 @@ must(game, /blessingDpsNote/, 'game phai co ham ghi chu DPS rong');
 must(game, /description: d\.desc \+ this\.blessingDpsNote\(id\)/, 'dialog chon phuoc phai ghep ghi chu DPS rong');
 must(ui, /blessingDpsMult/, 'muc hien Hon phai hien DPS rong');
 
+// Audit 4.10: 12 phuoc moi phuoc 1 icon SVG rieng (khong dung chung tia set).
+const blessIcons = NIGHT_BLESSING_IDS.map((id) => NIGHT_BLESSING_DEFS[id].icon);
+assert.equal(blessIcons.length, 12, '4.10: phai co du 12 icon phuoc');
+for (const id of NIGHT_BLESSING_IDS) {
+  const icon = NIGHT_BLESSING_DEFS[id].icon;
+  assert.ok(icon.startsWith('<svg'), `4.10: phuoc ${id} phai co icon SVG`);
+}
+assert.equal(new Set(blessIcons).size, 12, '4.10: 12 phuoc phai co 12 icon khac nhau');
+
 console.log('rogue_night OK');

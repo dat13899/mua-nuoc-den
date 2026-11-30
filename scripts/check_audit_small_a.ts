@@ -129,4 +129,15 @@ const shadows = fs.readFileSync(root + 'src/shadows.ts', 'utf8');
 assert.ok(!shadows.includes('#000'), '3.8: shadows.ts khong duoc dung den thuan #000');
 assert.ok(shadows.includes("fillStyle = '#1a120a'"), '3.8: bong do phai dung nau sam hue-shifted #1a120a');
 
-console.log('check_audit_small_a: OK (1.5, 2.4, 2.11, 2.12, 2.13, 2.14, 3.7, 3.8-khoa)');
+// Audit 4.10: 4 khan moi khan 1 icon rieng; the phuoc/khan dung icon that,
+// the khac (hoi dong/cho den) rong thi fallback ve tia set trong ui.ts.
+const ui = fs.readFileSync(root + 'src/ui.ts', 'utf8');
+const vowBlock = game.slice(game.indexOf('const VOWS'), game.indexOf('import { NightOmens'));
+const vowIconNames = [...vowBlock.matchAll(/icon: TACTICAL_ICONS\.(\w+)/g)].map((m) => m[1]);
+assert.equal(vowIconNames.length, 4, '4.10: phai co du 4 icon khan');
+assert.equal(new Set(vowIconNames).size, 4, '4.10: 4 khan phai co 4 icon khac nhau');
+assert.ok(game.includes('icon: d.icon'), '4.10: the phuoc phai dung icon cua phuoc');
+assert.ok(game.includes('icon: VOWS[id].icon'), '4.10: the khan phai dung icon cua khan');
+assert.ok(ui.includes('perk.icon || TACTICAL_ICONS.ult'), '4.10: dialog the phai dung perk.icon, rong thi fallback ve tia set');
+
+console.log('check_audit_small_a: OK (1.5, 2.4, 2.11, 2.12, 2.13, 2.14, 3.7, 3.8-khoa, 4.10)');

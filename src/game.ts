@@ -163,14 +163,15 @@ type Vow = 'LIEU_MANG' | 'CUNG_SONG' | 'CANH_CHUNG' | 'DOT_DONG';
 // nguoi moi van du tien dan/sua, nut that go (thap ngay 4-5) khong doi.
 const NIGHT_CASH_MULT = 0.85;
 
-const VOWS: Record<Vow, { name: string; desc: string; tag: string }> = {
-  LIEU_MANG: { name: 'Liều Mạng', tag: 'ĐÁNH ĐỔI', desc: 'Đêm nay súng nào cũng bắn đau gấp rưỡi, nhưng máu tối đa chỉ còn một nửa tới sáng.' },
-  CUNG_SONG: { name: 'Cúng Sông', tag: 'MẤT TIỀN', desc: 'Bỏ $60 sắm lễ thả xuống sông. Đêm nay Người Chìm lên ít hơn một phần ba.' },
-  CANH_CHUNG: { name: 'Cả Làng Thức Canh', tag: 'MẤT THƯỞNG', desc: 'Dân làng gác bắn nhanh gấp đôi, Mực cắn mạnh gấp đôi. Nhưng đêm nay hạ quái không được đồng nào.' },
-  DOT_DONG: { name: 'Đốt Đồng Nửa Đêm', tag: 'LIỀU LĨNH', desc: 'Nửa đêm, một vòng lửa bùng quanh làng thiêu sạch những gì đang bò tới, kể cả rào và bẫy nằm trong vòng lửa.' },
+const VOWS: Record<Vow, { name: string; desc: string; tag: string; icon: string }> = {
+  LIEU_MANG: { name: 'Liều Mạng', tag: 'ĐÁNH ĐỔI', desc: 'Đêm nay súng nào cũng bắn đau gấp rưỡi, nhưng máu tối đa chỉ còn một nửa tới sáng.', icon: TACTICAL_ICONS.warning },
+  CUNG_SONG: { name: 'Cúng Sông', tag: 'MẤT TIỀN', desc: 'Bỏ $60 sắm lễ thả xuống sông. Đêm nay Người Chìm lên ít hơn một phần ba.', icon: TACTICAL_ICONS.credits },
+  CANH_CHUNG: { name: 'Cả Làng Thức Canh', tag: 'MẤT THƯỞNG', desc: 'Dân làng gác bắn nhanh gấp đôi, Mực cắn mạnh gấp đôi. Nhưng đêm nay hạ quái không được đồng nào.', icon: TACTICAL_ICONS.medal },
+  DOT_DONG: { name: 'Đốt Đồng Nửa Đêm', tag: 'LIỀU LĨNH', desc: 'Nửa đêm, một vòng lửa bùng quanh làng thiêu sạch những gì đang bò tới, kể cả rào và bẫy nằm trong vòng lửa.', icon: TACTICAL_ICONS.flame },
 };
 
 import { NightOmens, type NightEvent } from './night_omens';
+import { TACTICAL_ICONS } from './icons';
 import { Diary } from './diary';
 import { FishingSystem, type FishingCtx } from './fishing';
 import { TorchSystem, type TorchCtx } from './torches';
@@ -7245,7 +7246,7 @@ export class Game {
     }
     const cards = pickBlessings(3).map((id) => {
       const d = NIGHT_BLESSING_DEFS[id];
-      return { id, name: d.name, tag: d.tag, description: d.desc + this.blessingDpsNote(id), icon: '' };
+      return { id, name: d.name, tag: d.tag, description: d.desc + this.blessingDpsNote(id), icon: d.icon };
     });
     this.state = GameState.PAUSED;
     this.input.clearAll();
@@ -10310,7 +10311,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private offerVow() {
     const ids = Object.keys(VOWS) as Vow[];
     const pick = ids.sort(() => Math.random() - 0.5).slice(0, 3);
-    const cards = pick.map((id) => ({ id, name: VOWS[id].name, tag: VOWS[id].tag, description: VOWS[id].desc, icon: '' }));
+    const cards = pick.map((id) => ({ id, name: VOWS[id].name, tag: VOWS[id].tag, description: VOWS[id].desc, icon: VOWS[id].icon }));
     this.state = GameState.PAUSED;
     this.input.clearAll();
     const title = document.getElementById('perkTitle');
