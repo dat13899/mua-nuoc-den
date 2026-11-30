@@ -144,7 +144,7 @@ export function placeVillagers(
       if (job === 'SQUARE') squareN++;
       const s = jobSpot(job, people.length, _h);
       const seed = Math.random() * 100;
-      // Dan san giu o luoi 48 thay cho slot tron: ox/oy = 0 de tam o cach nhau dung 48
+      // Dan san giu o luoi 96 thay cho slot tron: ox/oy = 0 de tam o cach nhau dung 96
       const so = job === 'SQUARE' ? { x: 0, y: 0 } : slotOffset(people.length);
       people.push({
         x: doors[i].x, y: doors[i].y, house: i, job, jx: s.x, jy: s.y, ox: so.x, oy: so.y, role: ROLE[job], state: 'OUT', seed,
@@ -292,7 +292,7 @@ export function updateVillagers(
       let placed = false;
       for (let k = 0; k < 4 && !placed; k++) {
         const a = Math.random() * Math.PI * 2;
-        // Dan san chi dao quanh trong o luoi cua minh (64 world): ban kinh 28x20
+        // Dan san chi dao quanh trong o luoi cua minh (96 world): ban kinh 28x20
         const rx = v.job === 'SQUARE' ? 28 : 30;
         const ry = v.job === 'SQUARE' ? 20 : 20;
         const nx = v.jx + v.ox + Math.cos(a) * rx;

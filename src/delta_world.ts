@@ -413,11 +413,18 @@ export class DeltaWorld {
     return x >= this.plaza.x0 - margin && x < this.plaza.x1 + margin && y >= this.plaza.y0 - margin && y < this.plaza.y1 + margin;
   }
 
-  /** Luoi o 64 world tren san: o thu i (bo qua o giu cho vong tron/ban/o lo co va
+  /** Co o luoi theo co san: 96 world neu san du rong ca hai chieu (>= 480x300),
+   *  khong thi 64 de san hep van du o cho 4 dan san (o 96 tren san hep chi con 3-7 o
+   *  vi vong tron/vach ke an mat). San khong doi trong run nen co o on dinh. */
+  private get plazaCellSize(): number {
+    return this.plaza.w >= 480 && this.plaza.h >= 300 ? 96 : 64;
+  }
+
+  /** Luoi o tren san: o thu i (bo qua o giu cho vong tron/ban/o lo co va
    *  o khong kho hoac trong nha), tra ve tam o hoac null khi san het o. Dan SQUARE
-   *  moi nguoi mot o nen tam o cach nhau toi thieu 64 world, khong dinh nhau duoc. */
+   *  moi nguoi mot o nen tam o cach nhau toi thieu mot o, khong dinh nhau duoc. */
   plazaCell(i: number): { x: number; y: number } | null {
-    const CELL = 64;
+    const CELL = this.plazaCellSize;
     const cols = Math.floor(this.plaza.w / CELL);
     const rows = Math.floor(this.plaza.h / CELL);
     let seen = -1;
@@ -438,7 +445,7 @@ export class DeltaWorld {
     return null;
   }
 
-  /** San be tong random theo seed: rong 640-1040, cao 440-720 (gap 2 lan pass truoc),
+  /** San be tong random theo seed: rong 1280-2080, cao 880-1440 (gap 2 lan nua, nha chan thi co lai),
    *  moc tu tam lang
    *  (hat giong 80x60, tam lang khong bao gio nam trong nha — do o 36 world mep
    *  nha gan tam nhat la 103) roi mo tung phia 20 world mot buoc, dung khi cham
@@ -447,8 +454,8 @@ export class DeltaWorld {
   private placePlaza() {
     const v = this.layout.village;
     const r = this.seedRnd;
-    const tW = 320 + r() * 200;
-    const tH = 220 + r() * 140;
+    const tW = 640 + r() * 400;
+    const tH = 440 + r() * 280;
     let x0 = v.x - 40;
     let x1 = v.x + 40;
     let y0 = v.y - 30;

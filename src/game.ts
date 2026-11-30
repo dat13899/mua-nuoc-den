@@ -6470,7 +6470,7 @@ export class Game {
           }
           if (job === 'FISH') return bankNear(hx, hy, i);
           if (job === 'SQUARE') {
-            // Moi dan quet san giu mot o luoi 48 tren san be tong; het o thi ve cho cu
+            // Moi dan quet san giu mot o luoi 96 tren san be tong; het o thi ve cho cu
             const cell = this.claimPlazaCell();
             if (cell) return cell;
           }
