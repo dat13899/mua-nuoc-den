@@ -2,6 +2,48 @@
 
 Cập nhật: 30/11/2026. File này ghi game đang làm tới đâu và việc gì còn dở, để lúc nào cũng làm tiếp được. Quy tắc kỹ thuật và cấu trúc code nằm ở [CLAUDE.md](../CLAUDE.md).
 
+## Pass refactor lớn (lần 2) — đã xong ngày 30/11/2026
+
+User dặn sau pass sân chơi: "xong thì check lại lỗi rồi refactor lại code hết đi sao cho về sau dễ tích hợp thêm chức năng mới và tránh code quá dài khó kiểm soát". Xuất phát từ HEAD `1995ddf`, `src/game.ts` 23.480 dòng (đã phình lại rất to sau 44 vòng ý tưởng + hàng loạt pass). Kết luận đợt refactor trước (HEAD `43d8353`, ngày 29/11) vẫn giữ: **ở lại vanilla TypeScript + Vite, không chuyển engine/framework**. Các system đã tách rồi thì không tách lại. 6 bước code + 1 docs, mỗi bước commit + push riêng, build + check pass, không commit lỗi nào lên master. HEAD cuối code `c078438`, docs này commit riêng ngay sau.
+
+### Bước 1 — quét lỗi (`8045391`)
+
+Quét toàn bộ code bằng script (`/tmp/bugsweep.cjs`, `/tmp/bugsweep2.cjs`): chỉ có đúng 1 case trùng — `case 54` trùng 2 lần trong visitor switch của `Game.render` (bà Tư/granny rồi ông đồ/scholar, case thứ hai chết nên ông đồ vẽ thành bà Tư; đã ghi từ pass mái nhà). Không có method trùng tên trong Game, không có private field/method không dùng (ngoại trừ constructor, false positive), danh sách export không dùng ngoài file hầu hết là type/interface hoặc được dùng trong `scripts/` nên không xóa. Đã sửa: (1) ông đồ/scholar đổi kind 54→95 (kind 95 còn trống), (2) xóa export chết duy nhất thật sự `GRAPHICS_QUALITY_LABELS` trong `src/graphics_quality.ts`.
+
+### Bước 2a — bảng hình người sân làng (`2308a26`, `src/plaza_figures.ts`)
+
+`PLAZA_FIGURE_DRAW: Record<number, PlazaFigureDraw>` + `PlazaFigureEnv` + `PlazaFigureRef`: gom toàn bộ case vẽ kind 50–61, 62–95, 56–59 trong visitor switch thành bảng tra (helper `plain` cho hình chỉ cần x/y/t, `dayGame` cho trò chơi chỉ "đang chơi" khi `ref.day === night`); visitor switch thêm `default:` dispatch qua bảng; khối push depth-queue gom thành 2 bảng local (`plazaSingles`, `plazaSpots`; fireside kind 62 giữ dòng push riêng vì không có camera check). game.ts 23.480 → 23.236 dòng (−244).
+
+### Bước 2b — CritterSystem (`0d2350e`, `src/critters.ts`)
+
+`CritterSystem` (state `critters`, `critterT`; `reset()`, `update(dt, CritterCtx)`, `render(ctx2d, CritterCtx)`) — chuyển nguyên văn `updateCritters`/`renderCritters` (cá kèo ban ngày, cua/lươn ban đêm, chạm vào bắt được: cá vào kho +$3/$6/$4). Game giữ `private critterSystem` + `critterCtx()` theo mẫu FishingCtx. Critter bắt tay theo vòng ý tưởng (bướm, chuồn chuồn, bọ...) KHÔNG nằm ở đây — mỗi con có spawn/update/prompt/minimap riêng rải khắp Game, giữ lại (xem mục bỏ qua). game.ts 23.236 → 23.171 dòng (−65).
+
+### Bước 3a — registry gánh rong (`365467d`, `src/vendors.ts`)
+
+`VENDOR_DEFS` (7 gánh: lotteryLady, xoiLady, chaoGa, caPhe, huTieu, banhMi, kemOng — mỗi dòng gồm kind, spiralA0/spiralStep, fallback, window, price, hiệu ứng belly/hp/fear/heat, 4 câu thoại, 3 nhãn prompt, màu chấm bản đồ) + `VENDOR_SPAWN_ORDER` (thứ tự spawn cũ, quyết định vị trí đứng vì mảng `taken`, giữ nguyên) + `VendorSystem` (`pos/day`, `reset()`, `spawnAll(delta, taken)`, `tryInteract(VendorCtx)`, `promptLabel(id, time01, nightNumber)`, `dots()`, `maybeBarkChaoGa(nightNumber)`, `resolveLottery(LotteryCtx)` — dò vé số lúc bình minh: 15% $50, 35% $5). Game thay: 7 khối spawn xoắn ốc → `spawnAll`, 7 khối tương tác → `tryInteract`, 7 nhánh prompt → `promptLabel`, 7 chấm minimap → `dots()`, block Mực sủa cháo gà → `maybeBarkChaoGa`, block dò vé số → `resolveLottery`, 14 field cũ → `private vendors = new VendorSystem()` + `vendorCtx()`. game.ts 23.171 → 22.945 dòng (−226). Thêm gánh mới chỉ bằng dữ liệu: thêm 1 dòng `VENDOR_DEFS` + 1 dòng `VENDOR_SPAWN_ORDER` + kind mới vào `PLAZA_FIGURE_DRAW` (lưu ý `VendorId` là union type nên id mới phải thêm vào union); xem comment ví dụ trong `src/vendors.ts`.
+
+### Bước 3b — registry món ăn (`861ae9b`, `src/cooking.ts`)
+
+`DISHES` (54 món, mỗi dòng `{ name, use, belly, hp, cool, calm }`) + `INGREDIENT_LABELS` + `CLOSEST_ORDER` + `bestDishDef(have)`, `secondDishName(have)`, `dishCountDef(have, dish)`, `closestDishDef(have)`. Bảng được trích xuất bằng script parse trực tiếp từ `bestDish()` cũ (không gõ tay) và kiểm chứng: điều kiện món == nguyên liệu dùng ở cả 54 món, `secondDish()` cùng thứ tự với `bestDish()`, `closestDish()` cùng tập 54 món (thứ tự riêng được giữ nguyên trong `CLOSEST_ORDER` vì quyết định hòa khi thiếu nguyên liệu bằng nhau). Game: `bestDish()`/`secondDish()`/`dishCount()`/`closestDish()` thành wrapper mỏng 3 dòng qua `ingredientHave()` (một chỗ duy nhất đọc các field kho) và `takeIngredients(use)` (một chỗ duy nhất trừ kho); `cook()` giữ lại ở Game nhưng dùng `takeIngredients()`. Dọn luôn 1 dòng thừa chết trong `dishCount()` cũ (expression statement `key === 'NGO' ? ...` đứng riêng sau chuỗi ternary, không có hiệu ứng). game.ts 22.945 → 22.764 dòng (−181). Thêm món mới chỉ cần thêm một dòng vào `DISHES` (đúng vị trí ưu tiên muốn nấu trước); `secondDish`/`closestDish` tự nhận món mới.
+
+### Bước 3c — registry trò chơi sân làng (`c078438`, `src/yard_games.ts`)
+
+`YARD_GAMES` (20 trò cược, mỗi dòng gồm kind, window, bet, win, winP, winFear, loseFear, 5 câu floating text, 3 nhãn prompt, nhãn đồng hồ + cờ `clockCheckPlayed`, màu chấm bản đồ) + `YardGameSystem` (`pos/day`, `reset()`, `set/clear/pos`, `tryInteract(YardGameCtx)`, `promptLabel(id, time01, nightNumber)`, `clockLabel(id, time01, night, nightNumber)`, `dots()`, `plazaRefs()`). Bảng được trích xuất bằng script parse trực tiếp từ code cũ và kiểm chứng từng trò: khung tương tác chung (đã chơi hôm nay / ngoài cửa giờ / thiếu tiền cược / thắng / thua), cửa giờ ở interact == cửa giờ ở prompt == cửa giờ ở nhãn đồng hồ, tiền thua == tiền cược khi có cược, kiểu chữ/màu câu floating text đúng từng vai. Giữ nguyên các trường hợp đặc biệt: đá gà không có cửa giờ, kéo co/nhảy dây chơi không cược (chỉ thắng tiền, thua chỉ bớt sợ), kéo co/tứ sắc nhãn đồng hồ không ẩn sau khi đã chơi, đá cầu (vòng 44) vốn không có nhãn đồng hồ nên `clockLabel: null`. Đu (swing) và võng (hammock) KHÔNG theo khung cược (đu bớt sợ + máu, võng tua thời gian + kiểm tra Người Chìm gần đó) nên giữ code riêng trong Game. Spawn (neo vạch kẻ/xoắn ốc) vẫn ở Game vì dùng chung mảng `taken` với các điểm sinh khác — Game gán qua `yardGames.set()`, reset qua `clear()`. game.ts 22.764 → 22.285 dòng (−479). Thêm trò cược mới chỉ cần thêm một dòng vào `YARD_GAMES` (đúng vị trí trong thứ tự tương tác muốn ưu tiên) + một kind mới vào `PLAZA_FIGURE_DRAW`; xem comment ví dụ trong `src/yard_games.ts`.
+
+### Tổng kết pass
+
+- `src/game.ts`: 23.480 → 22.285 dòng (−1.195). File mới: `src/plaza_figures.ts`, `src/critters.ts`, `src/vendors.ts`, `src/cooking.ts`, `src/yard_games.ts`.
+- Hiệu năng (harness `scripts/check_graphics_perf.ts`, stub ctx): trước pass (HEAD `1995ddf`) weather+atmosphere Vừa 0,232 / Thấp 0,290 / Cao 0,208 ms/khung; sau pass (HEAD `c078438`) Vừa 0,202 / Thấp 0,213 / Cao 0,191 ms/khung — trong dải nhiễu của các pass trước (0,16–0,29), refactor không làm chậm game. Mục tiêu trình duyệt thật vẫn là vẽ ≤ 7 ms/khung ở Vừa, viewHeight 270.
+- Không đổi luật/số liệu/UI/hành vi game; chỉ thay đổi cấu trúc code. Chưa kiểm chứng bằng mắt trên bản live (subagent không dùng được live browser): các trò chơi sân làng, gánh rong, món bếp cần chơi thử lại một lượt để chắc chắn registry mới cho cùng giờ/cùng giá/cùng thưởng/cùng prompt như cũ.
+
+### Các cụm đã bỏ qua + lý do (để pass sau làm tiếp nếu cần)
+
+- **Cây trồng (~40 loại)**: không đồng nhất — 3+ dạng field (`{x,y,plantedDay}`, `{x,y,plantedDay,fruits,total}`, bụi lá...), mỗi cây có code tăng trưởng đêm/báo Mực/bóng đổ riêng, gắn với nguyên liệu bếp qua `ingredientHave()`. Registry được nhưng phải mô hình hóa nhiều biến thể, rủi ro đổi hành vi cao; mẫu để làm theo là `src/yard_games.ts` (parse + kiểm chứng bằng script trước khi patch).
+- **Critter bắt tay theo vòng ý tưởng** (bướm, chuồn chuồn, bọ, ốc, còng gió, tắc kè, kiến vàng...): mỗi con có spawn/update/prompt/minimap/báo Mực riêng rải khắp Game, kiểu di chuyển khác nhau (bay, bò, bám tường, bám gốc cây); chỉ `CritterSystem` (cá kèo/cua/lươn) là khung chung đã tách.
+- **Dân làng/NPC phần còn trong game.ts** (`updatePeople`, `updateFear` ~95 dòng ~30 field, bếp/lu chứa đồ ~77 chỗ dùng `this.pantry`, nhiệt độ ~15 chỗ): phụ thuộc chéo quá nhiều, tách ra rủi ro cao — đã bỏ qua từ đợt refactor trước (HEAD `43d8353`) với cùng lý do.
+- **HUD/đồng hồ/dải sự kiện**: đã là một template string duy nhất trong Game + `clockLabelFull`/`hudIsStatus` (pass HUD ngày 30/11), không còn rải rác để tách; các nhãn trò chơi/gánh rong đã chuyển sang registry gọi qua `clockLabel()`.
+- **Thời tiết/bầu trời phần còn lại**: đã tách `src/weather.ts`, `src/atmosphere.ts`, `src/sky_events.ts` (MeteorShower/Waterspout) từ các pass trước; phần còn lại là các tham số quality gates trong `src/graphics_quality.ts`, không còn cụm lớn để tách.
+
 ## Pass nới sân chơi chung gấp 2 lần + ô lưới 64 — đã xong ngày 30/11/2026
 
 User dặn sau pass sân chơi: "sân to gấp 2 lần vào và khoảng cách giữa các npc phải đủ để không bị đè nhau và dễ tương tác nha". Xuất phát từ HEAD `9648c74`, 2 lớp code + 1 docs, mỗi lớp commit + push riêng, build + check pass. Không gặp lỗi SSH lần này. Không commit lỗi nào lên master.
