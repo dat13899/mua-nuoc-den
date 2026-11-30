@@ -19648,7 +19648,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
         this.promptNearbyCount = nearby;
         const label = nearby > 1 ? `${ps.label} · còn ${nearby - 1} thứ (O đổi)` : ps.label;
-        o.prompt(label, 'E', ps.x, ps.y);
+        // Audit2 2.3: prompt o nua tren man hinh bi panel muc tieu (DOM, ve
+        // tren canvas) che — lat xuong duoi nguoi choi khi neo nam trong vung
+        // panel muc tieu (doi xung qua vi tri nguoi choi tren man hinh).
+        let py = ps.y;
+        if (ps.y < this.viewHeight * 0.35) {
+          const playerSy = this.camera.worldToScreen(this.player.x, this.player.y).y;
+          py = 2 * playerSy - ps.y;
+        }
+        o.prompt(label, 'E', ps.x, py);
       }
       if (this.terrain.delta && this.state === GameState.PLAYING) this.renderVillageHud(o);
       else if (!this.terrain.delta && this.state === GameState.PLAYING) this.renderFpsLine(o);

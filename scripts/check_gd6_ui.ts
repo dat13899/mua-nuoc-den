@@ -147,4 +147,9 @@ must(css, /\.rogue-tabpane\.can-scroll\s*\{[^}]*mask-image/, 'CSS audit2 2.2: ta
 must(ui, /updateRogueScrollCue/, 'ui audit2 2.2: phai co updateRogueScrollCue');
 must(ui, /rogueScrollHint/, 'ui audit2 2.2: phai cap nhat rogueScrollHint');
 
+// Audit2 2.3: prompt E o nua tren man hinh phai lat xuong duoi nguoi choi
+// (panel muc tieu la DOM, ve tren canvas nen doi thu tu ve khong an thua).
+must(game, /ps\.y < this\.viewHeight \* 0\.35/, 'game audit2 2.3: prompt E phai lat xuong khi neo o nua tren man hinh');
+must(game, /2 \* playerSy - ps\.y/, 'game audit2 2.3: prompt lat phai doi xung qua vi tri nguoi choi');
+
 console.log('gd6_ui OK');
