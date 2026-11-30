@@ -668,6 +668,8 @@ export class Game {
   private manBarkDay = -1;
   /** Vòng 41 — cải thiện E: Mực sủa báo trứng cá ra quả chín buổi sáng (1 lần/ngày) */
   private trungCaBarkDay = -1;
+  /** Vòng 42 — cải thiện E: Mực sủa báo dâu tằm ra quả chín buổi sáng (1 lần/ngày) */
+  private dauTamBarkDay = -1;
   private avocadoBarkDay = -1;
   /** Vòng 34 — cải thiện E: Mực sủa báo măng cụt ra quả chín buổi sáng (1 lần/ngày) */
   private mangosteenBarkDay = -1;
@@ -2428,6 +2430,12 @@ export class Game {
       if (this.dauTam && this.dauTam.plantedDay >= 0 && this.dauTam.total < 2 && this.nightNumber > this.dauTam.plantedDay + 1) {
         this.dauTam.fruits++;
         this.dauTam.total++;
+        // Vòng 42 — cải thiện E: Mực sủa báo dâu tằm ra quả chín buổi sáng + banner nhắc đi hái
+        if (this.dauTam.fruits === 1 && this.dauTamBarkDay !== this.nightNumber) {
+          this.dauTamBarkDay = this.nightNumber;
+          this.dog.barked = 'Gâu gâu! Cây dâu tằm ra quả rồi — đói thì hái ăn +25 bụng, không thì bán $14!';
+          this.ui.showEventBanner('🍇 Dâu tằm chín trên cây! Mực sủa báo — hái ăn +25 bụng hoặc bán $14/chùm.', 5000);
+        }
       }
       // Vòng 40 — cây mận: 2 đêm sau ra thêm 1 quả mỗi sáng (tối đa 2 quả rồi tàn)
       if (this.man && this.man.plantedDay >= 0 && this.man.total < 2 && this.nightNumber > this.man.plantedDay + 1) {
@@ -7517,6 +7525,7 @@ export class Game {
     this.quytBarkDay = -1;
     this.manBarkDay = -1;
     this.trungCaBarkDay = -1;
+    this.dauTamBarkDay = -1;
     this.camSanh = null;
     this.quytDuong = null;
     this.man = null;
