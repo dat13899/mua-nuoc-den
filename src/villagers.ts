@@ -279,7 +279,7 @@ export function updateVillagers(
     if (v.actT > 0) continue;
     // pick the next thing to do: back to work, a stroll, or a chat with whoever is near
     const r = Math.random();
-    const mate = people.find((o) => o !== v && o.state === 'OUT' && !o.moving && o.act !== 'TALK' && Math.hypot(o.x - v.x, o.y - v.y) < 70);
+    const mate = people.find((o) => o !== v && o.state === 'OUT' && !o.moving && o.act !== 'TALK' && Math.hypot(o.x - v.x, o.y - v.y) < 100);
     if (mate && r < 0.35) {
       v.act = mate.act = 'TALK';
       v.actT = mate.actT = 4 + Math.random() * 5;
@@ -292,9 +292,9 @@ export function updateVillagers(
       let placed = false;
       for (let k = 0; k < 4 && !placed; k++) {
         const a = Math.random() * Math.PI * 2;
-        // Dan san chi dao quanh trong o luoi cua minh (48 world): ban kinh 20x14
-        const rx = v.job === 'SQUARE' ? 20 : 30;
-        const ry = v.job === 'SQUARE' ? 14 : 20;
+        // Dan san chi dao quanh trong o luoi cua minh (64 world): ban kinh 28x20
+        const rx = v.job === 'SQUARE' ? 28 : 30;
+        const ry = v.job === 'SQUARE' ? 20 : 20;
         const nx = v.jx + v.ox + Math.cos(a) * rx;
         const ny = v.jy + v.oy + Math.sin(a) * ry;
         if (!canStep || canStep(nx, ny, v.x, v.y)) {
