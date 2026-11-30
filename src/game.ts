@@ -1,6 +1,7 @@
 import { Player } from './player';
 import { Camera } from './camera';
 import { InputManager } from './input';
+import { TouchControls } from './touch_controls';
 import { TerrainManager, getMapMeta } from './terrain';
 import { SpatialGrid } from './spatial_grid';
 import { FlowField } from './flow_field';
@@ -183,6 +184,7 @@ export class Game {
   meta: MetaManager;
   camera: Camera;
   input: InputManager;
+  touchControls: TouchControls;
   terrain: TerrainManager;
   flowField: FlowField;
   zombieGrid: SpatialGrid<Zombie>;
@@ -1250,6 +1252,12 @@ export class Game {
     this.rebuildParallaxFlora();
     this.ui = new UIController(this.canvas);
     this.input = new InputManager(this.canvas, () => this.ui.isAnyModalOpen());
+    this.touchControls = new TouchControls(
+      this.canvas,
+      this.input,
+      () => this.ui.isAnyModalOpen(),
+      () => this.state === GameState.PLAYING
+    );
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.zombieGrid = new SpatialGrid<Zombie>(this.terrain.worldWidth, this.terrain.worldHeight, 100);
 
@@ -7293,6 +7301,8 @@ export class Game {
       this.perfRenderMs += (performance.now() - r0 - this.perfRenderMs) * 0.05;
       this.menuDirty = false;
     }
+    // Audit 7.1: an/hien dieu khien cam ung theo trang thai choi that.
+    this.touchControls.update();
     requestAnimationFrame((t) => this.loop(t));
   }
 
