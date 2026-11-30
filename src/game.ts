@@ -1290,7 +1290,9 @@ export class Game {
     this.touchControls = new TouchControls(
       this.canvas,
       this.input,
-      () => this.ui.isAnyModalOpen(),
+      // Audit2 1.5: an nut cham ca khi bang phim tat (aside, khong phai dialog)
+      // mo — truoc day chi an khi dialog mo nen nut cham de len panel.
+      () => this.ui.isTouchBlockingOverlayOpen(),
       () => this.state === GameState.PLAYING,
       // Audit 5.3: nut "?" cam ung mo bang phim tat (nhu phim H / helpBtn).
       () => this.ui.toggleControlsHelp()

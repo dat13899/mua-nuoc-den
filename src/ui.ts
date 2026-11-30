@@ -233,6 +233,11 @@ export class UIController {
     this.mineCount = this.el('mineCount');
     this.turretCount = this.el('turretCount');
     this.controlsPanel = this.el('controlsPanel');
+    // Audit2 1.5: nut dong trong panel — tren cam ung, nut cham (ke ca "?")
+    // an khi panel mo nen can nut dong rieng de thoat.
+    this.el('controlsCloseBtn').addEventListener('click', () => {
+      if (!this.controlsPanel.hasAttribute('hidden')) this.toggleControlsHelp();
+    });
 
     this.weaponSlots = Array.from(document.querySelectorAll('.weapon-slot'));
     // Pixel weapon icons drawn in code replace the old vector ones in the HUD slots (same order as the player's weapons)
@@ -412,6 +417,13 @@ export class UIController {
     this.eventTimerId = window.setTimeout(() => {
       this.eventBanner.setAttribute('hidden', '');
     }, this.bannerDurationMs);
+  }
+
+  /** Audit2 1.5: overlay chan dieu khien cam ung — dialog mo hoac bang phim
+   *  tat mo. Khong tinh buildMode (nguoi choi van can joystick + cham de
+   *  dat cong trinh khi xay). */
+  isTouchBlockingOverlayOpen(): boolean {
+    return this.isAnyModalOpen() || !this.controlsPanel.hasAttribute('hidden');
   }
 
   /** Audit2 4.1: co panel/dialog nao dang mo khong — dialog (dialog[open]),

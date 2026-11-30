@@ -201,6 +201,9 @@ body.crt-on #crtOverlay { display: block; }
    renderTextOverlay). */
 body.overlay-open .objective-panel { display: none; }
 body.overlay-open .event-banner { display: none; }
+/* Audit2 1.5: goi y xoay ngang cung la banner — an khi panel mo de khoi de
+   len hang cuoi cua bang phim portrait. */
+body.overlay-open .rotate-hint { display: none; }
 /* Audit2 4.1: nut hanh dong cua dai dong ho (NGHI TOI CHIEU / VAO DOT NGAY)
    nam duoi dai dong ho, de len panel phim — an luon khi panel mo (chu cua
    no lo mo qua nen panel 0.96 alpha). */
@@ -869,6 +872,25 @@ body.river-hud .hud-toolbar {
 .controls-panel .controls-list li {
   white-space: nowrap;
 }
+/* Audit2 1.5: nut dong trong bang phim — tren cam ung, nut cham an khi
+   panel mo nen can nut dong rieng de thoat. */
+.controls-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  min-width: 36px;
+  min-height: 36px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.controls-close:hover { border-color: var(--accent-amber); color: var(--accent-amber); }
+
 .controls-title {
   font-family: var(--font-display);
   font-size: 0.76rem;
@@ -1968,6 +1990,21 @@ dialog.lobby-dialog:modal {
   .weapon-dock::-webkit-scrollbar { display: none; }
   .weapon-slot { flex: 0 0 auto; min-width: 56px; }
   .gear-panel { min-width: 0; }
+  /* Audit2 1.5: bang phim portrait thanh 1 cot, moi phim 1 hang, chu wrap
+     duoc — 3 cot nowrap cat mat cot phai o 390px. Panel phu kin man hinh
+     (overlay doc) co cuon doc, nen dac (2.1) + an banner khi mo (4.1). */
+  .controls-panel {
+    top: 8px;
+    bottom: 8px;
+    left: 12px;
+    right: 12px;
+    transform: none;
+    max-width: none;
+    max-height: none;
+    overflow-y: auto;
+  }
+  .controls-panel .controls-list { grid-template-columns: 1fr; }
+  .controls-panel .controls-list li { white-space: normal; }
 }
 
 @media (forced-colors: active) {

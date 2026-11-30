@@ -108,4 +108,14 @@ must(game, /setBuildModeOpen\(this\.village\.buildMode\)/, 'game audit2 4.1: loo
 must(game, /setPromptNearby\(showPrompt\)/, 'game audit2 4.1: phai goi setPromptNearby khi ve prompt E');
 must(game, /!this\.ui\.isOverlayOpen\(\)/, 'game audit2 4.1: prompt E phai an khi panel mo');
 
+// Audit2 1.5: bang phim portrait 1 cot, wrap, full-width, co nut dong; nut
+// cham an khi panel mo (tru buildMode).
+must(html, /id="controlsCloseBtn"/, 'html audit2 1.5: bang phim phai co nut dong rieng');
+must(css, /\.controls-panel \.controls-list\s*\{\s*grid-template-columns:\s*1fr/, 'CSS audit2 1.5: bang phim portrait phai 1 cot');
+must(css, /\.controls-panel \.controls-list li\s*\{\s*white-space:\s*normal/, 'CSS audit2 1.5: muc phim portrait phai wrap duoc');
+must(css, /body\.overlay-open \.rotate-hint\s*\{[^}]*display:\s*none/, 'CSS audit2 1.5: goi y xoay ngang phai an khi panel mo');
+must(ui, /isTouchBlockingOverlayOpen\(\)/, 'ui audit2 1.5: phai co isTouchBlockingOverlayOpen');
+must(ui, /controlsCloseBtn/, 'ui audit2 1.5: phai noi nut dong bang phim');
+must(game, /isTouchBlockingOverlayOpen\(\)/, 'game audit2 1.5: nut cham phai an khi bang phim mo');
+
 console.log('gd6_ui OK');
