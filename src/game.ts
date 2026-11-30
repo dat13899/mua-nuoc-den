@@ -16238,6 +16238,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         continue;
       }
 
+      // Audit 6.6: bbox doan dan — loc truoc, khoi goi segmentIntersects* cho
+      // vat o xa doan dan (truoc day moi vien dan quet het walls/barricades/
+      // carWrecks/barrels/cryoVats + 3 lan .find).
+      const segMinX = Math.min(b.prevX, b.x);
+      const segMaxX = Math.max(b.prevX, b.x);
+      const segMinY = Math.min(b.prevY, b.y);
+      const segMaxY = Math.max(b.prevY, b.y);
+      const midX = (b.prevX + b.x) * 0.5;
+      const midY = (b.prevY + b.y) * 0.5;
+      const segHalfLen = MathUtils.distance(b.prevX, b.prevY, b.x, b.y) * 0.5;
       let minSolidT = 2.0;
       let solidHitX = b.x;
       let solidHitY = b.y;
@@ -16246,6 +16256,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       let hitCarWreck: CarWreck | null = null;
 
       for (const wall of this.terrain.walls) {
+        if (wall.x > segMaxX || wall.x + wall.width < segMinX || wall.y > segMaxY || wall.y + wall.height < segMinY) continue;
         const hit = MathUtils.segmentIntersectsRect(b.prevX, b.prevY, b.x, b.y, wall.x, wall.y, wall.width, wall.height);
         if (hit && hit.t < minSolidT) {
           minSolidT = hit.t;
@@ -16257,6 +16268,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
       for (const bar of this.terrain.barricades) {
         if (bar.isDestroyed) continue;
+        if (bar.x > segMaxX || bar.x + bar.width < segMinX || bar.y > segMaxY || bar.y + bar.height < segMinY) continue;
         const hit = MathUtils.segmentIntersectsRect(b.prevX, b.prevY, b.x, b.y, bar.x, bar.y, bar.width, bar.height);
         if (hit && hit.t < minSolidT) {
           minSolidT = hit.t;
@@ -16267,6 +16279,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
 
       for (const car of this.terrain.carWrecks) {
+        if (car.x > segMaxX || car.x + car.width < segMinX || car.y > segMaxY || car.y + car.height < segMinY) continue;
         const hit = MathUtils.segmentIntersectsRect(b.prevX, b.prevY, b.x, b.y, car.x, car.y, car.width, car.height);
         if (hit && hit.t < minSolidT) {
           minSolidT = hit.t;
@@ -16280,7 +16293,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       let hitBarrel: BarrelProp | null = null;
       for (const barrel of this.terrain.barrels) {
         if (barrel.isExploded) continue;
-        const hit = MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, barrel.x, barrel.y, barrel.radius + b.radius);
+        const br = barrel.radius + b.radius;
+        if (barrel.x + br < segMinX || barrel.x - br > segMaxX || barrel.y + br < segMinY || barrel.y - br > segMaxY) continue;
+        const hit = MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, barrel.x, barrel.y, br);
         if (hit && hit.t < minSolidT) {
           minSolidT = hit.t;
           solidHitX = hit.x;
@@ -16293,7 +16308,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
       for (const vat of this.terrain.cryoVats) {
         if (vat.isShattered) continue;
-        const hit = MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, vat.x, vat.y, vat.radius + b.radius);
+        const vr = vat.radius + b.radius;
+        if (vat.x + vr < segMinX || vat.x - vr > segMaxX || vat.y + vr < segMinY || vat.y - vr > segMaxY) continue;
+        const hit = MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, vat.x, vat.y, vr);
         if (hit && hit.t < minSolidT) {
           minSolidT = hit.t;
           solidHitX = hit.x;
@@ -16310,7 +16327,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       // Tools, not keys: a lantern post shot down spills burning oil where it falls
       if (this.village.traps.length) {
-        const post = this.village.traps.find((t) => t.kind === 'DEN' && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, t.x, t.y - 34, 12));
+        const post = this.village.traps.find((t) => t.kind === 'DEN' && Math.abs(t.x - midX) <= segHalfLen + 12 && Math.abs(t.y - 34 - midY) <= segHalfLen + 12 && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, t.x, t.y - 34, 12));
         if (post) {
           b.isDead = true;
           this.village.traps.splice(this.village.traps.indexOf(post), 1);
@@ -16323,7 +16340,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
       }
       if (this.maLai.length) {
-        const m = this.maLai.find((q) => q.state !== 'DEAD' && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, q.x, q.y, 16));
+        const m = this.maLai.find((q) => q.state !== 'DEAD' && Math.abs(q.x - midX) <= segHalfLen + 16 && Math.abs(q.y - midY) <= segHalfLen + 16 && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, q.x, q.y, 16));
         if (m) {
           b.isDead = true;
           m.hit(b.isSilver ? b.damage * 2 : b.damage);
@@ -16333,7 +16350,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       // Đạn bạc xua tan ma trơi (đạn thường thì bay xuyên qua, ma trơi chỉ là lửa)
       if (this.wisps.count) {
-        const mt = this.wisps.list.find((q) => q.state !== 'GONE' && !q.guide && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, q.x, q.y, 14));
+        const mt = this.wisps.list.find((q) => q.state !== 'GONE' && !q.guide && Math.abs(q.x - midX) <= segHalfLen + 14 && Math.abs(q.y - midY) <= segHalfLen + 14 && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, q.x, q.y, 14));
         if (mt && b.isSilver) {
           b.isDead = true;
           mt.state = 'GONE';
@@ -16363,16 +16380,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
       }
       if (this.drifts.length) {
-        const drum = this.drifts.find((d) => d.kind === 'DRUM' && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, d.x, d.y - 6, 18));
+        const drum = this.drifts.find((d) => d.kind === 'DRUM' && Math.abs(d.x - midX) <= segHalfLen + 18 && Math.abs(d.y - 6 - midY) <= segHalfLen + 18 && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, d.x, d.y - 6, 18));
         if (drum) {
           b.isDead = true;
           this.explodeDrum(drum);
           continue;
         }
       }
-      const midX = (b.prevX + b.x) * 0.5;
-      const midY = (b.prevY + b.y) * 0.5;
-      const segHalfLen = MathUtils.distance(b.prevX, b.prevY, b.x, b.y) * 0.5;
       const potentialZombies = this.zombieGrid.queryInto(midX, midY, segHalfLen + b.radius + 42, this.scratchQuery);
 
       const zombieHits: { z: Zombie; t: number; x: number; y: number }[] = [];
