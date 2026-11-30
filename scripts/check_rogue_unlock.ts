@@ -80,9 +80,35 @@ for (const id of ROGUE_GUN_IDS) {
 }
 // Định nghĩa súng mới: chùm 5 viên / xa chuẩn / nhanh / tên vô hạn.
 must(weapons, /ROGUE_SHOTGUN\]: \{[\s\S]*?bulletsPerShot: 5/, 'Sung San phai ban chum 5 vien');
-must(weapons, /ROGUE_RIFLE\]: \{[\s\S]*?damage: 160/, 'Sung Ban Tia phai damage 160');
+must(weapons, /ROGUE_RIFLE\]: \{[\s\S]*?damage: 450/, 'Sung Ban Tia phai damage 450 (audit 2.1)');
 must(weapons, /ROGUE_DUAL\]: \{[\s\S]*?fireRate: 9/, 'Luc Doi phai fireRate 9');
 must(weapons, /type === WeaponType\.ROGUE_CROSSBOW \? Infinity/, 'No Lien Thanh phai dan du tru vo han');
+// Audit 2.1: DPS sung roguelite (dmg x fireRate x bulletsPerShot) phai ~400-500,
+// vuot Sung Truong (38x9.8 = 372 DPS) — phan thuong meta phai dang mo bang Hon.
+{
+  const dpsOf = (key: string): number => {
+    const block = weapons.split(`[WeaponType.${key}]`)[1].split('},')[0];
+    const num = (re: RegExp, name: string): number => {
+      const m = block.match(re);
+      assert.ok(m, `${key} thieu ${name}`);
+      return parseFloat(m[1]);
+    };
+    return num(/damage: ([\d.]+)/, 'damage') * num(/fireRate: ([\d.]+)/, 'fireRate') * num(/bulletsPerShot: (\d+)/, 'bulletsPerShot');
+  };
+  for (const [key, want] of [
+    ['ROGUE_SHOTGUN', 412.5],
+    ['ROGUE_RIFLE', 405],
+    ['ROGUE_DUAL', 450],
+    ['ROGUE_CROSSBOW', 402.5],
+  ] as const) {
+    const dps = dpsOf(key);
+    assert.ok(Math.abs(dps - want) < 1, `${key} DPS phai ~${want}, thay ${dps}`);
+    assert.ok(dps >= 400 && dps <= 500, `${key} DPS ${dps} phai trong 400-500`);
+    assert.ok(dps > 372, `${key} DPS ${dps} phai vuot Sung Truong 372`);
+  }
+  const pistol = dpsOf('PISTOL');
+  assert.ok(pistol < 400, `Luc Cu DPS ${pistol} phai thap hon sung roguelite`);
+}
 must(player, /rogueGuns\.includes\('SUNG_SAN'\)/, 'Player chua mo SUNG_SAN tu meta.meta.guns');
 must(player, /rogueGuns\.includes\('NO_LIEN_THANH'\)/, 'Player chua mo NO_LIEN_THANH tu meta.meta.guns');
 must(html, /data-slot="8"/, 'HUD thieu o sung 8');

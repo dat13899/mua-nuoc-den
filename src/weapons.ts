@@ -166,7 +166,7 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
     cost: 0,
     ammoPackCost: 0,
     ammoPackAmount: 20,
-    damage: 30,
+    damage: 75, // audit 2.1: 75x1.1x5 = 412 DPS (truoc 165)
     fireRate: 1.1,
     magazineSize: 5,
     reloadTime: 1.8,
@@ -185,7 +185,7 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
     cost: 0,
     ammoPackCost: 0,
     ammoPackAmount: 20,
-    damage: 160,
+    damage: 450, // audit 2.1: 450x0.9 = 405 DPS (truoc 144)
     fireRate: 0.9,
     magazineSize: 5,
     reloadTime: 2.0,
@@ -204,7 +204,7 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
     cost: 0,
     ammoPackCost: 0,
     ammoPackAmount: 60,
-    damage: 26,
+    damage: 50, // audit 2.1: 50x9.0 = 450 DPS (truoc 234)
     fireRate: 9.0,
     magazineSize: 24,
     reloadTime: 1.3,
@@ -223,8 +223,8 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
     cost: 0,
     ammoPackCost: 0,
     ammoPackAmount: 0,
-    damage: 55,
-    fireRate: 2.2,
+    damage: 115, // audit 2.1: 115x3.5 = 402 DPS (truoc 121)
+    fireRate: 3.5, // audit 2.1: tang toc ban cung dmg
     magazineSize: 10,
     reloadTime: 1.1,
     bulletSpeed: 900,
