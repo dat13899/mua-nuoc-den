@@ -504,6 +504,7 @@
             <div class="modal-actions lobby-footer">
               <div class="btn-group">
                 <button type="button" id="openLabFromStartBtn" class="secondary-btn">GIA TRUYỀN</button>
+                <button type="button" id="openRogueFromStartBtn" class="secondary-btn">MỞ KHÓA</button>
                 <button type="button" id="openCodexFromStartBtn" class="secondary-btn">SỔ TAY</button>
                 <button type="button" id="openSettingsFromStartBtn" class="secondary-btn" title="Cài đặt">CÀI ĐẶT</button>
                 <button type="button" id="openHowtoFromStartBtn" class="secondary-btn" title="Hướng dẫn">HƯỚNG DẪN</button>
@@ -688,6 +689,32 @@
       </div>
     </dialog>
 
+    <!-- ROGUE UNLOCK (GĐ4) -->
+    <dialog id="rogueDialog" aria-labelledby="rogueTitle" closedby="any">
+      <div class="modal-card rogue-card">
+        <div class="modal-header-row">
+          <div>
+            <div class="modal-badge">MỞ KHÓA · GIỮA CÁC LẦN CHƠI</div>
+            <h1 id="rogueTitle" class="modal-title">MỞ KHÓA BẰNG HỒN</h1>
+          </div>
+        </div>
+        <p class="modal-subtitle">Hồn giữ mãi qua các lần chơi. Mở 1 lần dùng mãi — bùa đeo tối đa 3 cái.</p>
+        <div class="rogue-summary">
+          <div class="rogue-hon"><span class="rogue-hon-lbl">HỒN ĐANG CÓ</span><strong id="rogueHonValue" class="rogue-hon-val">0</strong></div>
+          <div id="rogueRecords" class="rogue-records"></div>
+        </div>
+        <h2 class="rogue-sec">SÚNG</h2>
+        <div id="rogueGuns" class="rogue-list"></div>
+        <h2 class="rogue-sec">BÙA <span class="rogue-sec-note">· đeo tối đa 3</span></h2>
+        <div id="rogueCharms" class="rogue-list"></div>
+        <h2 class="rogue-sec">CHÓ MỰC</h2>
+        <div id="rogueDogs" class="rogue-list"></div>
+        <div class="modal-actions end">
+          <button type="button" id="closeRogueBtn" class="primary-btn" autofocus>ĐÓNG [Esc]</button>
+        </div>
+      </div>
+    </dialog>
+
     <!-- PAUSE DIALOG -->
     <dialog id="pauseDialog" aria-labelledby="pauseTitle">
       <div class="modal-card pause-card">
@@ -750,6 +777,7 @@
         <p id="newRecordBanner" class="new-record" hidden>KỶ LỤC MỚI</p>
         <div class="modal-actions">
           <button type="button" id="openLabFromOverBtn" class="secondary-btn">GIA TRUYỀN</button>
+          <button type="button" id="openRogueFromOverBtn" class="secondary-btn">MỞ KHÓA</button>
           <button type="button" id="backToMenuBtn" class="secondary-btn">VỀ BẾN</button>
           <button type="button" id="playAgainBtn" class="primary-btn" autofocus>ĐI LẠI TỪ ĐẦU</button>
         </div>

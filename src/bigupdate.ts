@@ -12,6 +12,7 @@ import type {
   VillageStructure,
   VillageStructureKind,
   VillagerRole,
+  WeaponType,
 } from './types';
 
 export const VILLAGE_STRUCTURE_KINDS: VillageStructureKind[] = [
@@ -420,6 +421,15 @@ export const ROGUE_GUN_COSTS: Record<RogueGunId, number> = {
   SUNG_TRUONG: 60,
   LUC_DOI: 50,
   NO_LIEN_THANH: 30,
+};
+
+/** GĐ4: ánh xạ súng roguelite sang WeaponType để lấy tên/mô tả/icon từ WEAPON_DEFINITIONS.
+ * Dùng string literal + cast (không import value enum) vì types.ts có enum, Node strip-only không load được. */
+export const ROGUE_GUN_TO_WEAPON: Record<RogueGunId, WeaponType> = {
+  SUNG_SAN: 'ROGUE_SHOTGUN' as WeaponType,
+  SUNG_TRUONG: 'ROGUE_RIFLE' as WeaponType,
+  LUC_DOI: 'ROGUE_DUAL' as WeaponType,
+  NO_LIEN_THANH: 'ROGUE_CROSSBOW' as WeaponType,
 };
 
 export interface RogueCharmDef {

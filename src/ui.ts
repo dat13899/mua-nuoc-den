@@ -17,7 +17,8 @@ import {
   VillagerRole,
 } from './types';
 import { FOLK_ROLE_NAMES, FOLK_ROLE_DESCS } from './folk_roles';
-import { VILLAGER_ROLES } from './bigupdate';
+import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, MAX_EQUIPPED_CHARMS } from './bigupdate';
+import type { RogueGunId, RogueCharmId, RogueDogId, RogueMetaData } from './types';
 import { MetaManager, META_UPGRADE_DEFS } from './meta';
 import { JOURNAL_PAGES } from './delta_world';
 import { isRiverMap } from './delta_chapters';
@@ -145,6 +146,7 @@ export class UIController {
   private perkDialog: HTMLDialogElement;
   private armoryDialog: HTMLDialogElement;
   private folkDialog: HTMLDialogElement;
+  private rogueDialog: HTMLDialogElement;
   private pauseDialog: HTMLDialogElement;
   private gameOverDialog: HTMLDialogElement;
   private howtoDialog: HTMLDialogElement;
@@ -237,6 +239,7 @@ export class UIController {
     this.perkDialog = this.el('perkDialog') as HTMLDialogElement;
     this.armoryDialog = this.el('armoryDialog') as HTMLDialogElement;
     this.folkDialog = this.el('folkDialog') as HTMLDialogElement;
+    this.rogueDialog = this.el('rogueDialog') as HTMLDialogElement;
     this.pauseDialog = this.el('pauseDialog') as HTMLDialogElement;
     this.gameOverDialog = this.el('gameOverDialog') as HTMLDialogElement;
     this.howtoDialog = this.el('howtoDialog') as HTMLDialogElement;
@@ -274,7 +277,7 @@ export class UIController {
         const r = dialog.getBoundingClientRect();
         return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
       };
-      for (const dlg of [this.armoryDialog, this.folkDialog, this.labDialog, this.codexDialog, this.settingsDialog]) {
+      for (const dlg of [this.armoryDialog, this.folkDialog, this.rogueDialog, this.labDialog, this.codexDialog, this.settingsDialog]) {
         let pressedOutside = false;
         dlg.addEventListener('pointerdown', (e) => {
           pressedOutside = isOutside(e, dlg);
@@ -731,6 +734,7 @@ export class UIController {
     selectedMap: MapId,
     onDeploy: (opId: OperatorId, mapId: MapId, difficulty: DifficultyMode) => void,
     onOpenLab: () => void,
+    onOpenRogue: () => void,
     onOpenCodex: () => void,
     onOpenSettings: () => void
   ) {
@@ -875,6 +879,7 @@ export class UIController {
     setMode(true);
 
     this.el('openLabFromStartBtn').onclick = () => onOpenLab();
+    this.el('openRogueFromStartBtn').onclick = () => onOpenRogue();
     this.el('openCodexFromStartBtn').onclick = () => onOpenCodex();
     this.el('openSettingsFromStartBtn').onclick = () => onOpenSettings();
     this.el('openHowtoFromStartBtn').onclick = () => this.openHowtoDialog();
@@ -1494,6 +1499,103 @@ export class UIController {
     return this.folkDialog.open;
   }
 
+  /** GĐ4: màn Mở khóa bằng Hồn (giữa các lần chơi). Mua/đeo xong lưu ngay ở phía game. */
+  openRogueDialog(
+    getMeta: () => RogueMetaData,
+    onBuyGun: (id: RogueGunId) => boolean,
+    onBuyCharm: (id: RogueCharmId) => boolean,
+    onToggleCharm: (id: RogueCharmId) => boolean,
+    onBuyDog: (id: RogueDogId) => boolean,
+  ) {
+    const row = (
+      name: string,
+      desc: string,
+      owned: boolean,
+      action: { label: string; disabled: boolean; equipped?: boolean; onClick: () => void } | null,
+    ) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'rogue-row' + (owned ? ' owned' : '');
+      const nm = document.createElement('div');
+      nm.className = 'rogue-name';
+      const b = document.createElement('b');
+      b.textContent = name;
+      const small = document.createElement('small');
+      small.textContent = desc;
+      nm.appendChild(b);
+      nm.appendChild(small);
+      wrap.appendChild(nm);
+      if (action) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'rogue-buy' + (action.equipped ? ' equipped' : '');
+        btn.textContent = action.label;
+        btn.disabled = action.disabled;
+        btn.addEventListener('click', () => {
+          action.onClick();
+          render();
+        });
+        wrap.appendChild(btn);
+      } else {
+        const badge = document.createElement('span');
+        badge.className = 'rogue-badge';
+        badge.textContent = 'ĐÃ MỞ';
+        wrap.appendChild(badge);
+      }
+      return wrap;
+    };
+    const render = () => {
+      const meta = getMeta();
+      this.el('rogueHonValue').textContent = `${meta.hon}`;
+      this.el('rogueRecords').textContent = `ĐÊM CAO NHẤT ${meta.bestNight} · CHƯƠNG ĐÃ QUA ${meta.chaptersDone} · CẤP HIỂM ${meta.danger}`;
+      const guns = this.el('rogueGuns');
+      guns.innerHTML = '';
+      for (const id of ROGUE_GUN_IDS) {
+        const def = WEAPON_DEFINITIONS[ROGUE_GUN_TO_WEAPON[id]];
+        const owned = meta.guns.includes(id);
+        guns.appendChild(row(
+          def.name,
+          def.description,
+          owned,
+          owned ? null : { label: `MỞ · ${ROGUE_GUN_COSTS[id]} HỒN`, disabled: meta.hon < ROGUE_GUN_COSTS[id], onClick: () => onBuyGun(id) },
+        ));
+      }
+      const charms = this.el('rogueCharms');
+      charms.innerHTML = '';
+      for (const id of ROGUE_CHARM_IDS) {
+        const def = ROGUE_CHARM_DEFS[id];
+        const owned = meta.charms.includes(id);
+        const equipped = meta.equippedCharms.includes(id);
+        charms.appendChild(row(
+          def.name,
+          def.desc,
+          owned,
+          owned
+            ? { label: equipped ? 'ĐANG ĐEO ✓' : 'ĐEO', disabled: !equipped && meta.equippedCharms.length >= MAX_EQUIPPED_CHARMS, equipped, onClick: () => onToggleCharm(id) }
+            : { label: `MỞ · ${def.cost} HỒN`, disabled: meta.hon < def.cost, onClick: () => onBuyCharm(id) },
+        ));
+      }
+      const dogs = this.el('rogueDogs');
+      dogs.innerHTML = '';
+      for (const id of ROGUE_DOG_IDS) {
+        const def = ROGUE_DOG_DEFS[id];
+        const owned = meta.dog.includes(id);
+        dogs.appendChild(row(
+          def.name,
+          def.desc,
+          owned,
+          owned ? null : { label: `MỞ · ${def.cost} HỒN`, disabled: meta.hon < def.cost, onClick: () => onBuyDog(id) },
+        ));
+      }
+    };
+    render();
+    this.el('closeRogueBtn').onclick = () => this.rogueDialog.close('done');
+    this.rogueDialog.onclose = () => {
+      this.rogueDialog.returnValue = '';
+      this.focusCanvas();
+    };
+    if (!this.rogueDialog.open) this.rogueDialog.showModal();
+  }
+
   openPauseDialog(onResume: () => void, onOpenSettings: () => void, onBackToMenu: () => void) {
     this.el('resumeBtn').onclick = () => this.pauseDialog.close('resume');
     this.el('pauseSettingsBtn').onclick = () => onOpenSettings();
@@ -1534,6 +1636,7 @@ export class UIController {
     },
     onPlayAgain: () => void,
     onOpenLab: () => void,
+    onOpenRogue: () => void,
     onBackToMenu: () => void
   ) {
     const card = this.gameOverDialog.querySelector('.gameover-card');
@@ -1584,6 +1687,7 @@ export class UIController {
     else rec.setAttribute('hidden', '');
 
     this.el('openLabFromOverBtn').onclick = () => onOpenLab();
+    this.el('openRogueFromOverBtn').onclick = () => onOpenRogue();
     this.el('backToMenuBtn').onclick = () => {
       this.gameOverDialog.close('menu');
       this.gameOverDialog.returnValue = '';

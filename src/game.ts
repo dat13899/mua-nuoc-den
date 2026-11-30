@@ -72,6 +72,11 @@ import {
   makeVillageStructure,
   rogueHonForKill,
   rogueKillKind,
+  buyRogueGun,
+  buyRogueCharm,
+  toggleRogueCharm,
+  buyRogueDog,
+  MAX_EQUIPPED_CHARMS,
   type PersistentBuildKind,
 } from './bigupdate';
 import { folkCap, folkName, FOLK_VALUE, guardStats, applyFolkXp, TURRET_UNMANNED_BASE, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity, availableGuardPosts, availableGardenPosts, postLabel, FOLK_XP_LEVEL_2, FOLK_XP_LEVEL_3 } from './folk_roles';
@@ -1313,12 +1318,32 @@ export class Game {
           if (bioEl) bioEl.textContent = this.meta.data.bioShards.toLocaleString('en-US');
         });
       },
+      () => this.openRogueDialog(),
       () => {
         this.ui.openCodexDialog(this.meta);
       },
       () => {
         this.ui.openSettingsDialog(this.meta.data.settings, (next) => this.applySettings(next));
       }
+    );
+  }
+
+  /** GĐ4: mở màn Mở khóa bằng Hồn (giữa các lần chơi). Mua xong lưu ngay. */
+  private openRogueDialog() {
+    this.ui.openRogueDialog(
+      () => this.meta.data.meta,
+      (id) => { const ok = buyRogueGun(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
+      (id) => {
+        const ok = buyRogueCharm(this.meta.data.meta, id);
+        if (ok) {
+          // Mua xong tự đeo luôn nếu còn chỗ (tối đa 3)
+          if (this.meta.data.meta.equippedCharms.length < MAX_EQUIPPED_CHARMS) toggleRogueCharm(this.meta.data.meta, id);
+          this.meta.save();
+        }
+        return ok;
+      },
+      (id) => { const ok = toggleRogueCharm(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
+      (id) => { const ok = buyRogueDog(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
     );
   }
 
@@ -7115,6 +7140,7 @@ export class Game {
       },
       () => this.startNewRun(this.selectedOperator, this.selectedMap, this.difficulty),
       () => this.ui.openLabDialog(this.meta),
+      () => this.openRogueDialog(),
       () => this.openMainMenu()
     );
   }
@@ -7271,6 +7297,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         },
         () => this.startNewRun(this.selectedOperator, this.selectedMap, this.difficulty),
         () => this.ui.openLabDialog(this.meta),
+        () => this.openRogueDialog(),
         () => this.openMainMenu()
       );
       return;

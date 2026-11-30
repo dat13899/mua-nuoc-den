@@ -2259,6 +2259,24 @@ body.river-hud .mini-btn:hover { background: #8a6238; }
 .bag-val em { color: #9fd88a; font-style: normal; }
 .folk-list { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow-y: auto; }
 .folk-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid rgba(240, 200, 120, 0.25); border-radius: 10px; background: rgba(20, 14, 8, 0.45); }
+
+/* GĐ4: màn Mở khóa bằng Hồn */
+.rogue-card { max-height: 86vh; overflow-y: auto; }
+.rogue-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid rgba(183, 148, 246, 0.35); border-radius: 10px; background: rgba(24, 16, 40, 0.5); margin-bottom: 12px; }
+.rogue-hon-lbl { display: block; font-size: 11px; letter-spacing: 1px; color: #c9b8f0; }
+.rogue-hon-val { font-size: 26px; color: #b794f6; }
+.rogue-records { font-size: 13px; color: #cfc4e8; text-align: right; }
+.rogue-sec { margin: 14px 0 6px; font-size: 15px; letter-spacing: 1px; color: #e8ddff; }
+.rogue-sec-note { font-size: 12px; color: #a99cc9; letter-spacing: 0; }
+.rogue-list { display: flex; flex-direction: column; gap: 8px; }
+.rogue-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid rgba(183, 148, 246, 0.25); border-radius: 10px; background: rgba(20, 14, 8, 0.45); }
+.rogue-row.owned { border-color: rgba(183, 148, 246, 0.55); background: rgba(60, 40, 110, 0.35); }
+.rogue-name b { display: block; font-size: 15px; }
+.rogue-name small { color: #cbbfae; font-size: 12px; line-height: 1.35; }
+.rogue-buy { flex-shrink: 0; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(183, 148, 246, 0.6); background: rgba(90, 60, 160, 0.55); color: #f0e8ff; font-family: inherit; font-size: 13px; cursor: pointer; }
+.rogue-buy:disabled { opacity: 0.45; cursor: default; }
+.rogue-buy.equipped { border-color: rgba(120, 220, 160, 0.6); background: rgba(30, 90, 55, 0.5); color: #c9f0d8; }
+.rogue-badge { flex-shrink: 0; padding: 6px 12px; border-radius: 8px; background: rgba(60, 40, 110, 0.5); color: #d9ccff; font-size: 13px; }
 .folk-name { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .folk-name b { color: #ffe9b0; }
 .folk-name small { color: #c9b48a; }
