@@ -15,6 +15,7 @@ const ui = read('src/ui.ts');
 const game = read('src/game.ts');
 const overlay = read('src/text_overlay.ts');
 const render = read('src/delta_render.ts');
+const terrain = read('src/terrain.ts');
 
 // B1. Pill cấp làng trên HUD (cạnh Hồn): markup + CSS + syncHUD cập nhật số.
 must(html, /id="villageLevelValue"/, 'HUD: phai co #villageLevelValue');
@@ -178,5 +179,12 @@ must(render, /blobMode: 'round' \| 'mangrove' = 'round'/, 'delta_render audit2 3
 must(render, /canopySprite\(seed % 6, 64, 40, MANGROVE_LEAVES, 2, 'mangrove'\)/, 'delta_render audit2 3.1: duoc phai dung blobMode mangrove');
 must(render, /drawBranch\(branchDir, by - 118, 78\)/, 'delta_render audit2 3.1: duoc phai co canh ngang chia ra');
 must(render, /if \(seed % 3 === 0\) \{\n    const sprite2 = canopySprite/, 'delta_render audit2 3.1: 1/3 cay phai co tan doi');
+
+// Audit2 3.2: arena — bien the san + bo cay xanh + minimap sang hon.
+must(terrain, /Audit2 3\.2: bien the san arena/, 'terrain audit2 3.2: SECTOR_04 phai co bien the san (vet dau, vung nuoc, vet banh, day cap)');
+must(render, /Audit2 3\.2: KHONG dat cay xanh o map arena cong nghiep/, 'depth_renderer audit2 3.2: khong dat cay thong xanh o arena cong nghiep');
+must(ui, /Audit2 3\.2: minimap arena sang hon/, 'ui audit2 3.2: minimap arena phai sang hon');
+must(ui, /ctx\.fillStyle = '#1c2637'/, 'ui audit2 3.2: nen minimap phai la #1c2637');
+must(ui, /ctx\.fillStyle = '#8a9bb8'/, 'ui audit2 3.2: tuong minimap phai la #8a9bb8');
 
 console.log('gd6_ui OK');

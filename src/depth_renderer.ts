@@ -211,8 +211,11 @@ export class ParallaxAtmosphere {
     }
 
     // Place atmospheric pixel pine/overgrown trees along outer perimeter & park clearings
+    // Audit2 3.2: KHONG dat cay xanh o map arena cong nghiep (SECTOR_04, BIO_LAB,
+    // HIGHWAY, SUBWAY_RUINS) — 1 cay xanh lac long tren san toi trong nhu dan len.
+    const isIndustrialArena = mapId === 'SECTOR_04' || mapId === 'BIO_LAB' || mapId === 'HIGHWAY' || mapId === 'SUBWAY_RUINS';
     let tid = 1;
-    for (let i = 0; i < 90 && this.trees.length < 26; i++) {
+    for (let i = 0; i < 90 && this.trees.length < 26 && !isIndustrialArena; i++) {
       const tx = Math.round((110 + rand() * (worldW - 220)) * 0.5) * 2;
       const ty = Math.round((168 + rand() * (worldH - 240)) * 0.5) * 2;
       if (Math.hypot(tx - cx, ty - cy) < 280) continue;

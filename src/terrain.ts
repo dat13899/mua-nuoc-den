@@ -566,6 +566,87 @@ export class TerrainManager {
       this.drawExitThreshold(ctx, cx, cy + 194, 130, 34, true);
       this.drawExitThreshold(ctx, cx - 264, cy, 34, 130, false);
       this.drawExitThreshold(ctx, cx + 264, cy, 34, 130, false);
+
+      // Audit2 3.2: bien the san arena (vet dau, vach mon, mang sang/toi,
+      // vung nuoc phan chieu, vet banh xe, day cap) — decal phang, bake 1 lan
+      // vao floor cache nen khong anh huong collision/gameplay.
+      let s32 = 0x9e3779b9;
+      const rnd32 = () => {
+        s32 = (s32 * 1664525 + 1013904223) >>> 0;
+        return s32 / 4294967296;
+      };
+      const inCenter = (x: number, y: number) => Math.abs(x - cx) < 300 && Math.abs(y - cy) < 230;
+      // Mang sang/toi lon (10 mang, alpha thap) — pha vo su dong deu cua luoi o
+      for (let i = 0; i < 10; i++) {
+        const px = 60 + rnd32() * (W - 120);
+        const py = horizonY + 30 + rnd32() * (H - horizonY - 60);
+        const pw = 120 + rnd32() * 260;
+        const ph = 80 + rnd32() * 160;
+        ctx.fillStyle = rnd32() < 0.5 ? 'rgba(255,255,255,0.025)' : 'rgba(4,6,14,0.20)';
+        ctx.fillRect(px, py, pw, ph);
+      }
+      // Vet dau (8 vet, cum ellipse toi bong + vien xanh nhat)
+      for (let i = 0; i < 8; i++) {
+        const px = 80 + rnd32() * (W - 160);
+        const py = horizonY + 40 + rnd32() * (H - horizonY - 80);
+        if (inCenter(px, py)) continue;
+        const r = 14 + rnd32() * 26;
+        ctx.fillStyle = 'rgba(4,6,12,0.68)';
+        ctx.beginPath();
+        ctx.ellipse(px, py, r, r * (0.5 + rnd32() * 0.4), rnd32() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(90,140,190,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(px - r * 0.25, py - r * 0.2, r * 0.45, r * 0.22, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Vung nuoc phan chieu (4 vung, xanh nhat + vien sang tren)
+      for (let i = 0; i < 4; i++) {
+        const px = 100 + rnd32() * (W - 200);
+        const py = horizonY + 60 + rnd32() * (H - horizonY - 120);
+        if (inCenter(px, py)) continue;
+        const pw = 34 + rnd32() * 40;
+        const ph = 16 + rnd32() * 14;
+        ctx.fillStyle = 'rgba(96,148,190,0.38)';
+        ctx.fillRect(px, py, pw, ph);
+        ctx.fillStyle = 'rgba(190,225,255,0.55)';
+        ctx.fillRect(px + 2, py, pw - 4, 2);
+        ctx.fillStyle = 'rgba(10,16,30,0.35)';
+        ctx.fillRect(px, py + ph - 2, pw, 2);
+      }
+      // Vet banh xe mon (3 cung toi, di ngang san)
+      ctx.strokeStyle = 'rgba(4,6,12,0.40)';
+      ctx.lineWidth = 10;
+      for (let i = 0; i < 3; i++) {
+        const py = horizonY + 80 + rnd32() * (H - horizonY - 160);
+        ctx.beginPath();
+        ctx.moveTo(40, py);
+        ctx.bezierCurveTo(W * 0.3, py + (rnd32() - 0.5) * 60, W * 0.7, py + (rnd32() - 0.5) * 60, W - 40, py + (rnd32() - 0.5) * 40);
+        ctx.stroke();
+      }
+      // Day cap chay doc san (2 duong, toi + soi vang)
+      for (let i = 0; i < 2; i++) {
+        const py = horizonY + 100 + rnd32() * (H - horizonY - 200);
+        ctx.strokeStyle = 'rgba(8,10,18,0.6)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(60, py);
+        ctx.bezierCurveTo(W * 0.35, py + 26, W * 0.65, py - 26, W - 60, py + 10);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,184,77,0.25)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(60, py - 1);
+        ctx.bezierCurveTo(W * 0.35, py + 25, W * 0.65, py - 27, W - 60, py + 9);
+        ctx.stroke();
+      }
+      // Manh vo lon (12 manh, xen ke sang/toi, pha vo o vuong)
+      for (let i = 0; i < 12; i++) {
+        const px = 60 + rnd32() * (W - 120);
+        const py = horizonY + 30 + rnd32() * (H - horizonY - 60);
+        ctx.fillStyle = rnd32() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(4,6,14,0.3)';
+        ctx.fillRect(px, py, 18 + rnd32() * 40, 3 + rnd32() * 6);
+      }
     } else if (this.currentMap === 'BIO_LAB') {
       ctx.fillStyle = 'rgba(22, 59, 56, 0.24)';
       ctx.fillRect(cx - 220, cy - 170, 440, 340);

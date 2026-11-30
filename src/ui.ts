@@ -815,7 +815,10 @@ export class UIController {
     const sy = mh / terrain.worldHeight;
 
     ctx.clearRect(0, 0, mw, mh);
-    ctx.fillStyle = '#05070b';
+    // Audit2 3.2: minimap arena sang hon — nen toi xanh (#1c2637) thay vi gan
+    // den (#05070b) de tuong (#8a9bb8) tuong phan doc duoc. Minimap nay chi
+    // dung cho arena (!terrain.delta) nen khong anh huong map song.
+    ctx.fillStyle = '#1c2637';
     ctx.fillRect(0, 0, mw, mh);
 
     ctx.fillStyle = 'rgba(120, 80, 40, 0.5)';
@@ -823,7 +826,7 @@ export class UIController {
       ctx.fillRect(m.x * sx, m.y * sy, m.width * sx, m.height * sy);
     }
 
-    ctx.fillStyle = '#3e4756';
+    ctx.fillStyle = '#8a9bb8';
     for (const w of terrain.walls) {
       ctx.fillRect(w.x * sx, w.y * sy, Math.max(1.5, w.width * sx), Math.max(1.5, w.height * sy));
     }
