@@ -128,4 +128,14 @@ must(game, /Chạm ô: chọn · chạm đất: dựng/, 'game audit2 1.6: dong 
 must(game, /còn \$\{n - \(start \+ cols\)\} món ▶/, 'game audit2 1.6: goi y xay phai bao so mon con lai ngoai cua so');
 must(game, /fade mep phai\/trai khi con mon ngoai cua so/, 'game audit2 1.6: hang o xay phai co fade mep khi con mon ngoai cua so');
 
+// Audit2 1.7: armory + dan lang mo duoc tren cam ung — nut GHE/DAN von da
+// map sang shopToggle/folkToggle (mo armory/dan lang), nhung tap mo xong bi
+// chinh tap do dong lai do closedby="any" (light dismiss: pointerdown xay ra
+// truoc khi dialog mo nen bi tinh la "bam ngoai"). Doi sang closerequest
+// (van dong bang Esc/nut dong, chi bo bam-ngoai-dong).
+must(html, /id="armoryDialog"[^>]*closedby="closerequest"/, 'html audit2 1.7: armoryDialog phai closedby=closerequest (tap GHE khong bi tu dong)');
+must(html, /id="folkDialog"[^>]*closedby="closerequest"/, 'html audit2 1.7: folkDialog phai closedby=closerequest (tap DAN khong bi tu dong)');
+mustNot(html, /id="armoryDialog"[^>]*closedby="any"/, 'html audit2 1.7: armoryDialog khong duoc closedby=any');
+mustNot(html, /id="folkDialog"[^>]*closedby="any"/, 'html audit2 1.7: folkDialog khong duoc closedby=any');
+
 console.log('gd6_ui OK');
