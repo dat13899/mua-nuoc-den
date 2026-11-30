@@ -8978,7 +8978,7 @@ export class Game {
         const a = k * 2.1 + 1.9;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15) || !delta.inPlaza(gx, gy)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.cockRing = { x: gx, y: gy, day: -1 };
@@ -8996,22 +8996,32 @@ export class Game {
       }
       if (!this.tuSac) this.tuSac = { x: delta.village.x - 70, y: delta.village.y + 50, day: -1 };
       taken.push(this.tuSac);
+      // Neo vao ban o an quan ve san tren san be tong (neu kho, de xoan oc cu tim)
+      {
+        const m = delta.plazaMarks.oaq;
+        if (delta.depthAt(m.x, m.y) === 0 && !delta.inHouse(m.x, m.y, 24) && !taken.some((o) => o && Math.hypot(o.x - m.x, o.y - m.y) < 80) && !delta.pois.some((o) => Math.hypot(o.x - m.x, o.y - m.y) < 60)) this.oAnQuan = { x: m.x, y: m.y, day: -1 };
+      }
       for (let k = 0; k < 200 && !this.oAnQuan; k++) {
         const a = k * 2.1 + 5.2;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15) || !delta.inPlaza(gx, gy)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.oAnQuan = { x: gx, y: gy, day: -1 };
       }
       if (!this.oAnQuan) this.oAnQuan = { x: delta.village.x + 70, y: delta.village.y - 50, day: -1 };
       taken.push(this.oAnQuan);
+      // Neo vao o lo co ve san tren san be tong (neu kho, de xoan oc cu tim)
+      {
+        const m = delta.plazaMarks.loco;
+        if (delta.depthAt(m.x, m.y) === 0 && !delta.inHouse(m.x, m.y, 24) && !taken.some((o) => o && Math.hypot(o.x - m.x, o.y - m.y) < 80) && !delta.pois.some((o) => Math.hypot(o.x - m.x, o.y - m.y) < 60)) this.loCo = { x: m.x, y: m.y, day: -1 };
+      }
       for (let k = 0; k < 200 && !this.loCo; k++) {
         const a = k * 2.4 + 0.8;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15) || !delta.inPlaza(gx, gy)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.loCo = { x: gx, y: gy, day: -1 };
@@ -9033,7 +9043,7 @@ export class Game {
         const a = k * 2.2 + 4.8;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15) || !delta.inPlaza(gx, gy)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.spinTop = { x: gx, y: gy, day: -1 };
@@ -9044,7 +9054,7 @@ export class Game {
         const a = k * 2.3 + 5.9;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15) || !delta.inPlaza(gx, gy)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.chuyen = { x: gx, y: gy, day: -1 };
@@ -9055,7 +9065,7 @@ export class Game {
         const a = k * 2.4 + 4.1;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15) || !delta.inPlaza(gx, gy)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.blindGoat = { x: gx, y: gy, day: -1 };
@@ -9700,7 +9710,14 @@ export class Game {
         };
         const squareSpot = (i: number) => {
           const a = i * 1.7;
-          return { x: v.x + Math.cos(a) * v.r * 0.28, y: v.y + Math.sin(a) * v.r * 0.22 };
+          const px = v.x + Math.cos(a) * v.r * 0.28;
+          const py = v.y + Math.sin(a) * v.r * 0.22;
+          // Tu ve san be tong: diem lam o san lang phai nam trong san (luoi o cung o lop 3)
+          const pz = delta.plaza;
+          return {
+            x: Math.max(pz.x0 + 24, Math.min(pz.x1 - 24, px)),
+            y: Math.max(pz.y0 + 24, Math.min(pz.y1 - 24, py)),
+          };
         };
         const spot = (job: Job, i: number, house: { x: number; y: number; w: number; h: number }) => {
           const hx = house.x + house.w / 2;
@@ -9719,7 +9736,7 @@ export class Game {
           return squareSpot(i);
         };
         ({ people: this.people, doors: this.doors } = placeVillagers(delta.houses, spot, delta.village));
-        for (let i = 0; i < 4; i++) this.kids.push({ x: v.x + (Math.random() - 0.5) * 160, y: v.y + 60 + (Math.random() - 0.5) * 100, vx: 0, vy: 0, seed: Math.random() * 100 });
+        for (let i = 0; i < 4; i++) this.kids.push({ x: delta.plaza.x + (Math.random() - 0.5) * Math.min(120, delta.plaza.w * 0.4), y: delta.plaza.y + (Math.random() - 0.5) * Math.min(80, delta.plaza.h * 0.4), vx: 0, vy: 0, seed: Math.random() * 100 });
         for (let i = 0; i < 6000 && this.wrecks.length < 3; i++) {
           const x = 300 + Math.random() * (delta.worldW - 600);
           const y = 500 + Math.random() * (delta.worldH - 700);
@@ -14130,10 +14147,15 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
     const v = d.village;
     // tag in the square by day: chase the one ahead, scatter, giggle
     if (!this.dayCycle.isNight) {
+      // Tre duoi bat trong san be tong: dua dan chay vong quanh tam san, ban kinh
+      // vua trong san (khong vuot mep san 30 world); ke duoi chay theo dua truoc.
+      const pc = d.plaza;
+      const ox = Math.min(v.r * 0.18, pc.w / 2 - 30);
+      const oy = Math.min(v.r * 0.12, pc.h / 2 - 30);
       this.kids.forEach((k, i) => {
         const tgt = this.kids[(i + 1) % this.kids.length];
-        const tx = i === 0 ? v.x + Math.cos(this.runClock * 0.6 + k.seed) * v.r * 0.18 : tgt.x;
-        const ty = i === 0 ? v.y + Math.sin(this.runClock * 0.8 + k.seed) * v.r * 0.12 : tgt.y;
+        const tx = i === 0 ? pc.x + Math.cos(this.runClock * 0.6 + k.seed) * ox : tgt.x;
+        const ty = i === 0 ? pc.y + Math.sin(this.runClock * 0.8 + k.seed) * oy : tgt.y;
         const dx = tx - k.x;
         const dy = ty - k.y;
         const dd = Math.hypot(dx, dy) || 1;
@@ -14142,6 +14164,11 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
           k.y += (dy / dd) * 70 * dt;
         }
       });
+      // Ra toi mep san thi dung lai o mep (luoi an toan, thuong khong chay toi vi dich da trong san)
+      for (const k of this.kids) {
+        k.x = Math.max(pc.x0 + 10, Math.min(pc.x1 - 10, k.x));
+        k.y = Math.max(pc.y0 + 10, Math.min(pc.y1 - 10, k.y));
+      }
       // Tre choi duoi bat cung tach nhau ra nhu dan lang: khong chong len nhau o san lang
       for (let i = 0; i < this.kids.length; i++) {
         const a = this.kids[i];
