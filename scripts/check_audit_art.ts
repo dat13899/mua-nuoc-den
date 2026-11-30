@@ -31,4 +31,12 @@ assert.ok(dayCycle.includes('grade: [255, 205, 178]'), '3.2: grade binh minh pha
   assert.ok(d.state.gradeB >= 150, '3.2: gradeB luc chap toi phai >= 150, thuc te ' + d.state.gradeB);
   assert.ok(d.state.gradeR - d.state.gradeB <= 100, '3.2: chap toi khong duoc lech do qua 100, thuc te ' + (d.state.gradeR - d.state.gradeB));
 }
-console.log('audit_art OK (3.1-3.2)');
+
+// --- 3.3: san be tong het luoi o vuong ---
+const deltaWorld = read('src/delta_world.ts');
+assert.ok(deltaWorld.includes('rgb(0x8a8578)'), '3.3: CONC phai co 4 tone (them 0x8a8578)');
+assert.ok(deltaWorld.includes('(x - this.plaza.x0) % 160 < 2'), '3.3: mach gian no phai cach 160 (cu 80)');
+assert.ok(!deltaWorld.includes("(x - this.plaza.x0) % 80 < 2"), '3.3: khong con mach 80 deu');
+assert.ok(deltaWorld.includes('rgb(0x7e7b73)'), '3.3: mach gian no phai mo 0x7e7b73 (cu 0x6a675f dam)');
+assert.ok(deltaWorld.includes('Clutter tren san be tong (audit 3.3)'), '3.3: phai co clutter phu tren san');
+console.log('audit_art OK (3.1-3.3)');

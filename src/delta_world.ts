@@ -760,7 +760,7 @@ export class DeltaWorld {
           ? [rgb(0x2f5330), rgb(0x3b6436), rgb(0x48713c), rgb(0x5f8a46)]
           : [rgb(0x3f6b34), rgb(0x4f7d3b), rgb(0x5d8c43), rgb(0x76a34f)];
     const YARD = [rgb(0x8c7452), rgb(0x7d6748), rgb(0x9a8360)];
-    const CONC = [rgb(0x8f8c85), rgb(0x87847c), rgb(0x98958c)];
+    const CONC = [rgb(0x8f8c85), rgb(0x87847c), rgb(0x98958c), rgb(0x8a8578)];
     const PATH = [rgb(0x95795a), rgb(0x806849)];
     const PATH_EDGE = rgb(0x5f4e37);
     const BANK = rgb(0x4e3a26);
@@ -837,10 +837,18 @@ export class DeltaWorld {
         // moi 80 world, vet nut theo nhieu, vien toi hon. Chi ve tren dat kho (e > 0.4)
         // nen mep san gap cho trung se tu het o do; nhanh duong ben duoi van de len tren.
         if (e > 0.4 && x >= this.plaza.x0 && x < this.plaza.x1 && y >= this.plaza.y0 && y < this.plaza.y1) {
-          col = CONC[n + (b - 0.5) * 0.4 > 0.64 ? 2 : n + (b - 0.5) * 0.3 < 0.24 ? 1 : 0];
+          const tConc = n + (b - 0.5) * 0.4;
+          let ciConc = tConc > 0.7 ? 2 : tConc < 0.25 ? 1 : 0;
+          const cellConc = hash2(Math.floor((x - this.plaza.x0) / 160), Math.floor((y - this.plaza.y0) / 160));
+          if (cellConc > 0.72) ciConc = 3;
+          else if (cellConc < 0.22 && ciConc === 0) ciConc = 1;
+          col = CONC[ciConc];
           if (speck > 0.992) col = rgb(0x7a766c); // vet ban
           if (Math.abs(valueNoise(x / 28, y / 28) - 0.5) < 0.008) col = rgb(0x5a564e); // vet nut
-          if ((x - this.plaza.x0) % 80 < 2 || (y - this.plaza.y0) % 80 < 2) col = rgb(0x6a675f); // mach gian no
+          const col160 = Math.floor((x - this.plaza.x0) / 160);
+          const jx = (x - this.plaza.x0) % 160 < 2;
+          const jy = (y - this.plaza.y0 + (col160 % 2) * 80) % 160 < 2;
+          if ((jx || jy) && hash2(vx, vy) > 0.25) col = rgb(0x7e7b73); // mach gian no mo, thua, dut doan, lech cot
           if (x - this.plaza.x0 < 4 || this.plaza.x1 - x < 4 || y - this.plaza.y0 < 4 || this.plaza.y1 - y < 4) col = rgb(0x6f6c64); // vien san
         }
 
@@ -1077,6 +1085,53 @@ export class DeltaWorld {
             put(lx, ly, c);
             put(lx + 1, ly, c);
           }
+        }
+      }
+    }
+
+    // Clutter tren san be tong (audit 3.3): la kho, vet nut dai, co dai moc ke mach, vung nuoc
+    // nho — san khong con la mang xam tron. Ne vong tron/o choi giua san.
+    {
+      const pz = this.plaza;
+      const m = this.plazaMarks;
+      const CL_LEAF = [rgb(0xa8843c), rgb(0x8a6a30), rgb(0xc09a4a)];
+      const CL_WEED = [rgb(0x4a6a2e), rgb(0x5d7a35)];
+      const CL_POOL = rgb(0x4d5c50);
+      const CL_POOL_LIT = rgb(0x8a9a86);
+      const CL_CRACK = rgb(0x5a564e);
+      for (let i = 0; i < 170; i++) {
+        const x = pz.x0 + rnd() * pz.w;
+        const y = pz.y0 + rnd() * pz.h;
+        const vx = Math.floor(x / 2);
+        const vy = Math.floor(y / 2);
+        if (vx < 2 || vy < 2 || vx >= vw - 2 || vy >= vh - 2) continue;
+        if (Math.hypot(x - pz.x, y - pz.y) < m.circleR + 10) continue;
+        if (Math.hypot(x - m.oaq.x, y - m.oaq.y) < 60) continue;
+        if (Math.hypot(x - m.loco.x, y - m.loco.y) < 50) continue;
+        if (this.elevationAt(x, y) < 0.4) continue;
+        const kind = rnd();
+        if (kind < 0.34) {
+          const n2 = 2 + Math.floor(rnd() * 3);
+          for (let k = 0; k < n2; k++) {
+            const c = CL_LEAF[Math.floor(rnd() * CL_LEAF.length)];
+            put(vx + Math.floor(rnd() * 5) - 2, vy + Math.floor(rnd() * 3) - 1, c);
+          }
+        } else if (kind < 0.52) {
+          const a = rnd() * Math.PI;
+          const len = 4 + Math.floor(rnd() * 5);
+          for (let k = 0; k < len; k++) put(Math.round(vx + Math.cos(a) * k), Math.round(vy + Math.sin(a) * k * 0.6), CL_CRACK);
+        } else if (kind < 0.72) {
+          const blades = 2 + Math.floor(rnd() * 2);
+          for (let k = 0; k < blades; k++) {
+            const bx = vx + k - 1;
+            put(bx, vy, CL_WEED[k & 1]);
+            put(bx, vy - 1, CL_WEED[(k + 1) & 1]);
+          }
+        } else if (kind < 0.86) {
+          const w = 3 + Math.floor(rnd() * 3);
+          for (let dx = 0; dx < w; dx++) { put(vx + dx, vy, CL_POOL_LIT); put(vx + dx, vy + 1, CL_POOL); }
+        } else {
+          pebbles(vx, vy);
         }
       }
     }
