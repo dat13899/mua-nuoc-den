@@ -550,8 +550,8 @@ case 'MEO':
   }
 
   /** Footprint (hộp va chạm) của công trình dạng barricade: tường dùng fenceBox, nhà/kho/giếng có cỡ riêng */
-  structureBox(k: BuildKind, x: number, y: number): { x: number; y: number; w: number; h: number } {
-    if (k === 'RAO' || k === 'TUONG' || k === 'TUONG_DA') return this.fenceBox(x, y);
+  structureBox(k: BuildKind, x: number, y: number, rot?: boolean): { x: number; y: number; w: number; h: number } {
+    if (k === 'RAO' || k === 'TUONG' || k === 'TUONG_DA') return this.fenceBox(x, y, rot);
     if (k === 'NHA_DAN') return { x: snap(x - 50), y: snap(y - 32), w: 100, h: 64 };
     if (k === 'KHO') return { x: snap(x - 40), y: snap(y - 28), w: 80, h: 56 };
     if (k === 'GIENG') return { x: snap(x - 20), y: snap(y - 20), w: 40, h: 40 };
@@ -724,9 +724,9 @@ case 'MEO':
     blit(ctx, b, X - 24, Y - 40, false, 1);
   }
 
-  /** Fence box for a placement at (x, y) */
-  fenceBox(x: number, y: number): { x: number; y: number; w: number; h: number } {
-    return this.rotated ? { x: snap(x - 8), y: snap(y - 36), w: 16, h: 72 } : { x: snap(x - 40), y: snap(y - 8), w: 80, h: 16 };
+  /** Fence box for a placement at (x, y); rot tuy chon de khoi phuc dung huong tuong da luu (mac dinh lay this.rotated) */
+  fenceBox(x: number, y: number, rot?: boolean): { x: number; y: number; w: number; h: number } {
+    return (rot ?? this.rotated) ? { x: snap(x - 8), y: snap(y - 36), w: 16, h: 72 } : { x: snap(x - 40), y: snap(y - 8), w: 80, h: 16 };
   }
 
   /** Translucent preview of the selected blueprint; red when it can't go there */

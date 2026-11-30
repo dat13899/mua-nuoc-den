@@ -21,6 +21,7 @@ import {
   Infusion,
   type BarricadeProp,
   type SentryTurret,
+  type VillageStructure,
   type VillageStructureKind,
 } from './types';
 import { Bullet } from './bullet';
@@ -62,6 +63,10 @@ import {
   STRUCTURE_KIND_NAME,
   villageLevelForValue,
   villageRingSealed,
+  runtimeToSavedHp,
+  savedHpToRuntime,
+  PERSISTENT_RUNTIME_MAX,
+  DEFAULT_BUILD_FOR_KIND,
   makeVillageStructure,
   type PersistentBuildKind,
 } from './bigupdate';
@@ -2626,7 +2631,7 @@ export class Game {
         this.vowHpTaken = 0;
       }
       this.vow = null;
-      this.terrain.turrets = this.terrain.turrets.filter((t) => !t.villager);
+      this.terrain.turrets = this.terrain.turrets.filter((t) => !t.villager && !t.persistent);
       if (this.village.charms.includes('HAT_SEN')) this.player.health = this.player.maxHealth;
       if (this.nightNumber < 3) this.giveCharm('🐕 Mực đào được dưới bùn');
       if (this.hasSurvivor('FISHER')) {
@@ -5599,6 +5604,7 @@ export class Game {
       this.spawner.nightMode = true;
       const seed = [...delta.layout.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7);
       this.village.generate(delta, seed, (x, y) => this.placeFree(x, y, 30));
+      this.restorePersistentStructures();
       this.dog.placeAt(delta.village.x, delta.village.y + 40);
       // what earlier runs left you (lab upgrades): materials, a stocked pantry, a dog that already knows you
       const up = this.meta.data.upgrades;
@@ -8186,13 +8192,164 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const v = this.meta.data.village;
     const sk = BUILD_KIND_TO_STRUCTURE_KIND[k];
     const id = v.nextId++;
-    const rec = makeVillageStructure(id, sk, Math.round(x - d.village.x), Math.round(y - d.village.y));
+    const rec = makeVillageStructure(
+      id,
+      sk,
+      Math.round(x - d.village.x),
+      Math.round(y - d.village.y),
+      k,
+      k === 'RAO' || k === 'TUONG' || k === 'TUONG_DA' ? this.village.rotated : undefined
+    );
     v.structures.push(rec);
     obj.persistent = true;
     obj.structId = id;
     if ('repairCost' in obj) {
       (obj as BarricadeProp).repairCost = Math.max(5, Math.ceil(PERSISTENT_BUILD_COSTS[k].cash / 2));
     }
+    this.recomputeVillageLevel();
+    this.meta.save();
+  }
+
+  /** Khôi phục công trình vĩnh viễn từ save khi bắt đầu run mới (offset so với tâm làng) */
+  private restorePersistentStructures(): void {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const v = this.meta.data.village;
+    const kept: VillageStructure[] = [];
+    for (const s of v.structures) {
+      if (s.hp <= 0) continue;
+      const build = s.build ?? DEFAULT_BUILD_FOR_KIND[s.kind];
+      const spot = this.findRestoreSpot(build, d.village.x + s.x, d.village.y + s.y, s.rot);
+      if (!spot) continue; // đất làng đổi khác, không còn chỗ gần đó -> mất, phải xây lại
+      const obj = this.spawnPersistentStructure(s, spot.x, spot.y);
+      if (!obj) continue;
+      obj.persistent = true;
+      obj.structId = s.id;
+      // Cập nhật offset nếu đã nudge sang chỗ mới
+      s.x = Math.round(spot.x - d.village.x);
+      s.y = Math.round(spot.y - d.village.y);
+      kept.push(s);
+    }
+    v.structures = kept;
+    this.recomputeVillageLevel();
+    this.meta.save();
+    if (kept.length) {
+      this.particles.spawnFloatingText(
+        `Khôi phục ${kept.length} công trình làng còn lại từ lần chơi trước`,
+        this.player.x,
+        this.player.y - 60,
+        '#e8d07a',
+        13
+      );
+    }
+  }
+
+  /** Tìm chỗ đặt lại gần vị trí cũ (nudge xoắn ốc tối đa 8 vòng × 40 world) khi đất làng đổi theo seed */
+  private findRestoreSpot(build: PersistentBuildKind, x: number, y: number, rot?: boolean): { x: number; y: number } | null {
+    if (this.restoreSpotOk(build, x, y, rot)) return { x, y };
+    for (let ring = 1; ring <= 8; ring++) {
+      for (let a = 0; a < 8; a++) {
+        const ang = (a / 8) * Math.PI * 2 + ring * 0.7;
+        const nx = x + Math.cos(ang) * ring * 40;
+        const ny = y + Math.sin(ang) * ring * 40 * 0.8;
+        if (this.restoreSpotOk(build, nx, ny, rot)) return { x: nx, y: ny };
+      }
+    }
+    return null;
+  }
+
+  /** Chỗ này có đặt lại được công trình không: đất đứng được, không trong nhà/nước sâu, không chồng công trình khác */
+  private restoreSpotOk(build: PersistentBuildKind, x: number, y: number, rot?: boolean): boolean {
+    const d = this.terrain.delta;
+    if (!d) return false;
+    if (d.inHouse(x, y, 30) || d.depthAt(x, y) > 0.1) return false;
+    if (build === 'RAO' || build === 'TUONG' || build === 'TUONG_DA' || build === 'NHA_DAN' || build === 'KHO' || build === 'GIENG') {
+      const b = this.village.structureBox(build, x, y, rot);
+      const corners: [number, number][] = [
+        [b.x, b.y],
+        [b.x + b.w, b.y],
+        [b.x, b.y + b.h],
+        [b.x + b.w, b.y + b.h],
+        [b.x + b.w / 2, b.y + b.h / 2],
+      ];
+      for (const [cx, cy] of corners) {
+        if (!this.placeFree(cx, cy, 10) || d.inHouse(cx, cy, 10)) return false;
+      }
+      for (const o of this.terrain.barricades) {
+        if (o.isDestroyed) continue;
+        if (b.x < o.x + o.width && b.x + b.w > o.x && b.y < o.y + o.height && b.y + b.h > o.y) return false;
+      }
+    } else {
+      if (!this.placeFree(x, y, 30)) return false;
+      for (const t of this.village.traps) {
+        if (Math.hypot(t.x - x, t.y - y) < 40) return false;
+      }
+    }
+    return true;
+  }
+
+  /** Dựng object runtime cho một bản ghi đã lưu (HP theo tỉ lệ đã lưu) */
+  private spawnPersistentStructure(s: VillageStructure, x: number, y: number): Trap | BarricadeProp | SentryTurret | null {
+    const build = s.build ?? DEFAULT_BUILD_FOR_KIND[s.kind];
+    const runtimeMax = PERSISTENT_RUNTIME_MAX[build];
+    const hp = savedHpToRuntime(s.kind, s.hp, runtimeMax);
+    if (hp <= 0) return null;
+    if (build === 'RAO' || build === 'TUONG' || build === 'TUONG_DA' || build === 'NHA_DAN' || build === 'KHO' || build === 'GIENG') {
+      const b = this.village.structureBox(build, x, y, s.rot);
+      const bar = this.terrain.addBarricade(b.x, b.y, b.w, b.h, runtimeMax);
+      bar.health = Math.max(1, Math.round(hp));
+      if (build === 'RAO') bar.bamboo = true;
+      else if (build === 'TUONG') bar.mud = true;
+      else if (build === 'TUONG_DA') bar.stone = true;
+      else if (build === 'NHA_DAN') bar.house = true;
+      else if (build === 'KHO') bar.shed = true;
+      else bar.well = true;
+      bar.repairCost = Math.max(5, Math.ceil(PERSISTENT_BUILD_COSTS[build].cash / 2));
+      this.flowField.markDirty();
+      return bar;
+    }
+    if (build === 'THAP') {
+      const t = this.terrain.addTurret(x, y, this.player.modifiers.turretPowerMult);
+      t.lifeTime = t.maxLifeTime = 9999;
+      return t;
+    }
+    // Bẫy: CHONG/PHAO/CHOI/DEN/AO_CA/TO_ONG — life theo HP đã lưu
+    const t = this.village.addTrap(build, x, y);
+    t.life = Math.max(0.01, hp);
+    t.maxLife = runtimeMax;
+    return t;
+  }
+
+  /** Đồng bộ save từ runtime: mọi công trình vĩnh viễn đang đứng (HP hiện tại); công trình đã mất (HP 0/bị phá/bẫy hết lượt) thì xóa khỏi save */
+  private syncPersistentVillage(): void {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const v = this.meta.data.village;
+    const byId = new Map<number, VillageStructure>();
+    for (const s of v.structures) byId.set(s.id, s);
+    const next: VillageStructure[] = [];
+    for (const t of this.village.traps) {
+      if (!t.persistent || t.structId == null) continue;
+      const rec = byId.get(t.structId);
+      if (!rec) continue;
+      rec.hp = runtimeToSavedHp(rec.kind, t.life, PERSISTENT_RUNTIME_MAX[t.kind as PersistentBuildKind]);
+      if (rec.hp > 0) next.push(rec);
+    }
+    for (const b of this.terrain.barricades) {
+      if (!b.persistent || b.isDestroyed || b.structId == null) continue;
+      const rec = byId.get(b.structId);
+      if (!rec) continue;
+      rec.hp = runtimeToSavedHp(rec.kind, b.health, b.maxHealth);
+      if (rec.hp > 0) next.push(rec);
+    }
+    for (const t of this.terrain.turrets) {
+      if (!t.persistent || t.structId == null) continue;
+      const rec = byId.get(t.structId);
+      if (!rec) continue;
+      rec.hp = rec.maxHp; // tháp không có HP
+      next.push(rec);
+    }
+    v.structures = next;
     this.recomputeVillageLevel();
     this.meta.save();
   }
@@ -9518,7 +9675,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private postVillageGuards() {
     const d = this.terrain.delta;
     if (!d) return;
-    this.terrain.turrets = this.terrain.turrets.filter((t) => !t.villager);
+    this.terrain.turrets = this.terrain.turrets.filter((t) => !t.villager && !t.persistent);
     const rescued = d.pois.filter((p) => p.kind === 'SURVIVOR' && p.done);
     const looks = [
       { shirt: '#6a4a8a', hat: '#e2cf96' },
@@ -9599,7 +9756,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     let fixed = 0;
     for (const b of this.terrain.barricades) {
-      if (!b.bamboo) continue;
+      if (!b.bamboo || b.persistent) continue; // rào tre vĩnh viễn không được vá miễn phí — phải sửa bằng tiền (B6)
       if (b.isDestroyed || b.health < b.maxHealth) fixed++;
       b.isDestroyed = false;
       b.health = b.maxHealth;
@@ -9618,6 +9775,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         13
       );
     }
+    // Công trình vĩnh viễn bị phá/hết lượt trong đêm thì xóa khỏi save (phá là mất)
+    this.syncPersistentVillage();
   }
 
   /** River current: crates to fish out, oil drums to shoot */

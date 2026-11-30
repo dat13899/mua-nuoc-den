@@ -1,3 +1,4 @@
+import type { PersistentBuildKind } from './bigupdate';
 import type { GraphicsQuality } from './graphics_quality';
 
 export interface Vec2 {
@@ -517,6 +518,10 @@ export interface VillageStructure {
   maxHp: number;
   /** Cap cong trinh 1..3 (nang cap o giai doan sau) */
   level: number;
+  /** Blueprint đã dựng — phân biệt RAO/TUONG (chung TUONG_GO), THAP/CHOI (chung THAP_CANH), AO_CA/TO_ONG (chung VUON_LANG) để khôi phục đúng HP/cơ chế */
+  build?: PersistentBuildKind;
+  /** Tường dựng dọc (rotated) hay ngang — chỉ dùng cho tường */
+  rot?: boolean;
 }
 
 export type VillagerRole = 'CANH_GAC' | 'NONG_DAN' | 'THO' | 'BUON_BAN' | 'DAN_THUONG';

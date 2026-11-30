@@ -53,8 +53,8 @@ m.data.village.level = 2;
 m.data.village.wood = 40;
 m.data.village.stone = 12;
 m.data.village.structures = [
-  { id: 1, kind: 'TUONG_GO', x: 100, y: 200, hp: 80, maxHp: 100, level: 1 },
-  { id: 2, kind: 'THAP_CANH', x: 300, y: 400, hp: 150, maxHp: 150, level: 2 },
+  { id: 1, kind: 'TUONG_GO', x: 100, y: 200, hp: 80, maxHp: 100, level: 1, build: 'TUONG' },
+  { id: 2, kind: 'THAP_CANH', x: 300, y: 400, hp: 150, maxHp: 150, level: 2, build: 'THAP' },
 ];
 m.data.village.folk = [{ id: 3, role: 'CANH_GAC', level: 2, postId: 2 }];
 m.data.village.stored = [{ id: 'GAO', n: 5 }];
@@ -120,6 +120,8 @@ assert.equal(v.stone, 3, 'da lam tron xuong');
 assert.equal(v.structures.length, 2, 'chi giu 2 cong trinh hop le (trung id + loai la bi loai)');
 assert.equal(v.structures[0].hp, 0, 'hp am kep ve 0');
 assert.equal(v.structures[0].level, 3, 'cap cong trinh kep toi da 3');
+assert.equal(v.structures[0].build, 'TUONG', 'thieu build thi ve mac dinh theo loai');
+assert.equal(v.structures[1].build, 'THAP', 'thieu build thi ve mac dinh theo loai');
 assert.equal(v.structures[1].hp, 150, 'hp vuot max kep ve max');
 assert.equal(v.folk.length, 2, 'chi giu 2 dan hop le (role la bi loai)');
 assert.equal(v.folk[0].level, 3, 'cap dan kep toi da 3');

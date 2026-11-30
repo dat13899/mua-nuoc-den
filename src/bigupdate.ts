@@ -83,9 +83,19 @@ export function defaultRogueMeta(): RogueMetaData {
 }
 
 /** Cong trinh moi xay: day HP, cap 1 */
-export function makeVillageStructure(id: number, kind: VillageStructureKind, x: number, y: number): VillageStructure {
+export function makeVillageStructure(
+  id: number,
+  kind: VillageStructureKind,
+  x: number,
+  y: number,
+  build?: PersistentBuildKind,
+  rot?: boolean
+): VillageStructure {
   const maxHp = VILLAGE_STRUCTURE_MAX_HP[kind];
-  return { id, kind, x: Math.round(x), y: Math.round(y), hp: maxHp, maxHp, level: 1 };
+  const rec: VillageStructure = { id, kind, x: Math.round(x), y: Math.round(y), hp: maxHp, maxHp, level: 1 };
+  if (build) rec.build = build;
+  if (rot) rec.rot = true;
+  return rec;
 }
 
 /** Chuan hoa khoi village doc tu save: thieu/hong -> mac dinh hop le, khong bao gio throw */
@@ -105,7 +115,13 @@ export function normalizeVillageSave(raw: unknown): VillageSaveData {
       seenIds.add(id);
       const kind = s.kind as VillageStructureKind;
       const maxHp = VILLAGE_STRUCTURE_MAX_HP[kind];
-      d.structures.push({
+      // build la (loai khong khop -> ve mac dinh); ban ghi cu thieu build thi lay mac dinh
+      const rawBuild =
+        typeof s.build === 'string' && (PERSISTENT_BUILD_KINDS as readonly string[]).includes(s.build)
+          ? (s.build as PersistentBuildKind)
+          : null;
+      const build = rawBuild && BUILD_KIND_TO_STRUCTURE_KIND[rawBuild] === kind ? rawBuild : DEFAULT_BUILD_FOR_KIND[kind];
+      const rec: VillageStructure = {
         id,
         kind,
         x: intOr(s.x, 0),
@@ -113,7 +129,10 @@ export function normalizeVillageSave(raw: unknown): VillageSaveData {
         hp: clampInt(intOr(s.hp, maxHp), 0, maxHp),
         maxHp,
         level: clampInt(intOr(s.level, 1), 1, STRUCTURE_MAX_LEVEL),
-      });
+        build,
+      };
+      if (s.rot === true) rec.rot = true;
+      d.structures.push(rec);
     }
   }
   if (Array.isArray(raw.folk)) {
@@ -237,6 +256,20 @@ export const STRUCTURE_MIN_LEVEL: Record<VillageStructureKind, number> = {
   VUON_LANG: 3,
   GIENG: 3,
   DEN_LONG: 1,
+};
+
+/** Blueprint mặc định khi bản ghi cũ không lưu build (RAO/TUONG -> TUONG, THAP/CHOI -> THAP, AO_CA/TO_ONG -> AO_CA). */
+export const DEFAULT_BUILD_FOR_KIND: Record<VillageStructureKind, PersistentBuildKind> = {
+  TUONG_GO: 'TUONG',
+  TUONG_DA: 'TUONG_DA',
+  BAY_CHONG: 'CHONG',
+  BAY_NO: 'PHAO',
+  THAP_CANH: 'THAP',
+  NHA_DAN: 'NHA_DAN',
+  KHO: 'KHO',
+  VUON_LANG: 'AO_CA',
+  GIENG: 'GIENG',
+  DEN_LONG: 'DEN',
 };
 
 /** Số lượng tối đa mỗi loại theo cấp làng [cấp 1, cấp 2, cấp 3]. */
