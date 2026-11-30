@@ -556,7 +556,10 @@ body.crt-on #crtOverlay { display: block; }
 }
 
 .wave-title {
-  font-family: var(--font-display);
+  /* Rieng dai dong ho dung Be Vietnam Pro thay VT323: dau '…' cua VT323 chi cao ~1,6px nen nhin nhu '_'
+     (anh live 2026-11-30); Be Vietnam Pro co '…' 3 cham ro, da load san trong game. Chi doi o day,
+     toan bo HUD con lai giu nguyen VT323. */
+  font-family: 'Be Vietnam Pro', system-ui, sans-serif;
   text-wrap: balance;
   font-size: 1rem;
   font-weight: 700;
