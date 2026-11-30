@@ -405,6 +405,9 @@ export class UIController {
   }
 
   showChapterCard(kicker: string, title: string, sub: string, durationMs: number = 4500) {    const card = this.chapterCard;
+    // Audit2 1.2: dung doc thi the chuong chi hien 2,2s (mac dinh 4,5s che 1/4
+    // man hinh 390px); man ngang/desktop giu nguyen.
+    if (window.innerWidth <= 480 && window.innerHeight > window.innerWidth) durationMs = Math.min(durationMs, 2200);
     this.el('chapterCardKicker').textContent = kicker;
     this.el('chapterCardTitle').textContent = title;
     this.el('chapterCardSub').textContent = sub;
