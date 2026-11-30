@@ -14793,16 +14793,19 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
     const bar = this.terrain.findNearestRepairableBarricade(this.player.x, this.player.y, 95);
     if (bar) {
-      if (this.player.cash < 30) {
-        this.particles.spawnFloatingText('Cần $30 để sửa rào!', bar.x + bar.width / 2, bar.y - 12, '#f87171', 12);
+      // Công trình vĩnh viễn sửa = 50% giá xây (ghi sẵn ở bar.repairCost, tối thiểu $5); rào theo run vẫn $30
+      const cost = bar.repairCost ?? 30;
+      if (this.player.cash < cost) {
+        this.particles.spawnFloatingText(`Cần $${cost} để sửa rào!`, bar.x + bar.width / 2, bar.y - 12, '#f87171', 12);
         return;
       }
-      this.player.cash -= 30;
+      this.player.cash -= cost;
       bar.health = bar.maxHealth;
       bar.isDestroyed = false;
       this.flowField.markDirty();
       this.sound.playMinePlace();
       this.particles.spawnFloatingText('ĐÃ SỬA RÀO!', bar.x + bar.width / 2, bar.y - 15, '#4ade80', 13);
+      if (bar.persistent) this.syncPersistentVillage();
     }
   }
 
