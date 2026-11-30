@@ -990,6 +990,8 @@ export class Game {
   private congGioBarkDay = -1;
   /** Vòng 42 — cải thiện B: Mực sủa báo bọ ngựa đậu trên bãi cỏ lần đầu trong ngày (1 lần/ngày) */
   private mantisBarkDay = -1;
+  /** Vòng 43 — cải thiện B: Mực sủa báo tắc kè đậu trên vách nhà lần đầu trong ngày (1 lần/ngày) */
+  private tokayBarkDay = -1;
   /** Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày (1 lần/ngày) */
   private cicadaBarkDay = -1;
   private cricketFightDay = -1;
@@ -7841,6 +7843,7 @@ export class Game {
     this.riceSnailBarkDay = -1;
     this.congGioBarkDay = -1;
     this.mantisBarkDay = -1;
+    this.tokayBarkDay = -1;
     this.grasshopperBarkDay = -1;
     this.dragonflyT = 0;
     this.dragonflyBarkDay = -1;
@@ -17014,6 +17017,12 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
           const y = h.y + h.h - 6 - Math.random() * 20;
           if (d.depthAt(x, y) > 0) continue;
           this.tokays.push({ x, y, t: 45 });
+          // Vòng 43 — cải thiện B: Mực sủa báo tắc kè đậu trên vách nhà lần đầu trong ngày + banner nhắc đi bắt (như báo bọ ngựa)
+          if (this.tokays.length === 1 && this.tokayBarkDay !== this.nightNumber) {
+            this.tokayBarkDay = this.nightNumber;
+            this.dog.barked = 'Gâu gâu! Tắc kè đậu trên vách nhà rồi — đi ngang chạm là bắt được, bán cho trẻ con $5 một con!';
+            this.ui.showEventBanner('🦎 Tắc kè đậu trên vách nhà! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $5/con.', 5000);
+          }
           break;
         }
       }
