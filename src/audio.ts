@@ -6,6 +6,14 @@ export class SoundManager {
   private ctx: AudioContext | null = null;
   isMuted: boolean = false;
   bgmEnabled: boolean = true;
+  /** Am luong tong 0..1 — mac dinh 0.85 (gain cu, truoc khi co slider) */
+  volume: number = 0.85;
+
+  /** Audit 8.1: chinh am luong — ap ngay vao master gain neu bus da tao. */
+  setVolume(v: number): void {
+    this.volume = Math.min(1, Math.max(0, v));
+    if (this.master) this.master.gain.value = this.volume;
+  }
 
   private musicIntervalId: number | null = null;
   private musicIntensity: MusicIntensity = 'OFF';
@@ -25,7 +33,7 @@ export class SoundManager {
     const ctx = this.ctx!;
     if (this.master) return this.master;
     const master = ctx.createGain();
-    master.gain.value = 0.85;
+    master.gain.value = this.volume;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16;
     comp.knee.value = 12;

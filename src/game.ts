@@ -1327,6 +1327,7 @@ export class Game {
     document.body.classList.toggle('crt-on', s.crtEnabled);
     this.sound.bgmEnabled = s.bgmEnabled;
     this.sound.isMuted = s.muted;
+    this.sound.setVolume(s.volume);
     this.shakeScale = s.shakeScale;
     if (this.camera && this.camera.baseVirtualHeight !== s.viewHeight) {
       this.camera.baseVirtualHeight = s.viewHeight;

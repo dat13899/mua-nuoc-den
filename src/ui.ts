@@ -1166,6 +1166,8 @@ export class UIController {
     const we = this.el('setWeather') as HTMLInputElement;
     const bgm = this.el('setBgm') as HTMLInputElement;
     const mu = this.el('setMute') as HTMLInputElement;
+    const vol = this.el('setVolume') as HTMLInputElement | null;
+    const volLabel = this.el('setVolumeValue') as HTMLElement | null;
     const sk = this.el('setShake') as HTMLSelectElement;
     const zm = this.el('setZoom') as HTMLSelectElement;
     const ql = this.el('setQuality') as HTMLSelectElement | null;
@@ -1174,6 +1176,8 @@ export class UIController {
     we.checked = settings.weatherEnabled;
     bgm.checked = settings.bgmEnabled;
     mu.checked = settings.muted;
+    if (vol) vol.value = String(Math.round((settings.volume ?? 0.85) * 100));
+    if (volLabel) volLabel.textContent = `${Math.round((settings.volume ?? 0.85) * 100)}%`;
     sk.value = String(settings.shakeScale);
     zm.value = String(settings.viewHeight);
 
@@ -1189,6 +1193,7 @@ export class UIController {
         weatherEnabled: we.checked,
         bgmEnabled: bgm.checked,
         muted: mu.checked,
+        volume: vol ? parseInt(vol.value, 10) / 100 : settings.volume,
         shakeScale: parseFloat(sk.value) || 0,
         viewHeight: parseInt(zm.value, 10) || 270,
         glPostFxEnabled: glFx ? glFx.checked : settings.glPostFxEnabled,
@@ -1203,6 +1208,11 @@ export class UIController {
     we.onchange = emit;
     bgm.onchange = emit;
     mu.onchange = emit;
+    // Slider keo toi dau am luong doi toi do (oninput, khong doi tha chuot).
+    if (vol) vol.oninput = () => {
+      if (volLabel) volLabel.textContent = `${vol.value}%`;
+      emit();
+    };
     zm.onchange = emit;
     sk.onchange = emit;
 

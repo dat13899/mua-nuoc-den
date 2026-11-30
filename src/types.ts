@@ -491,6 +491,8 @@ export interface GameSettings {
   shakeScale: number; // 0, 0.5, 1.0
   bgmEnabled: boolean;
   muted: boolean;
+  /** Am luong tong 0..1 (mac dinh 0.85 = gain cu) */
+  volume: number;
   /** Camera distance as the virtual screen height in pixels: 216 close, 270 normal, 324 far, 405 farthest */
   viewHeight: number;
 }

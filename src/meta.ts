@@ -57,6 +57,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   shakeScale: 1.0,
   bgmEnabled: true,
   muted: false,
+  volume: 0.85,
   viewHeight: 270,
 };
 
@@ -102,6 +103,10 @@ export class MetaManager {
             shakeScale: parsed.settings?.shakeScale ?? DEFAULT_SETTINGS.shakeScale,
             bgmEnabled: parsed.settings?.bgmEnabled ?? DEFAULT_SETTINGS.bgmEnabled,
             muted: parsed.settings?.muted ?? DEFAULT_SETTINGS.muted,
+            volume:
+              typeof parsed.settings?.volume === 'number'
+                ? Math.min(1, Math.max(0, parsed.settings.volume))
+                : DEFAULT_SETTINGS.volume,
             viewHeight: parsed.settings?.viewHeight ?? DEFAULT_SETTINGS.viewHeight,
           },
           village: normalizeVillageSave(parsed.village),
