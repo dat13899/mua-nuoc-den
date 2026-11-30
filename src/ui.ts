@@ -64,6 +64,8 @@ export class UIController {
   private noteTimerId: number | null = null;
   /** When set (day/night maps), replaces the WAVE title and remaining-count line */
   clockLabel: string | null = null;
+  /** Pass HUD: chuoi su kien day du (chua gom +N), hien o man tam dung */
+  clockLabelFull: string | null = null;
   clockSub: string | null = null;
   /** Day/night maps: text for the rest bar (null hides it) and its button label (null hides the button) */
   restHint: string | null = null;
@@ -1418,6 +1420,13 @@ export class UIController {
       else onResume();
     };
 
+    const pauseEvents = this.el('pauseEvents');
+    if (this.clockLabelFull) {
+      pauseEvents.removeAttribute('hidden');
+      this.setCachedText('pauseEvents', pauseEvents, `SỰ KIỆN HÔM NAY: ${this.clockLabelFull}`);
+    } else {
+      pauseEvents.setAttribute('hidden', '');
+    }
     if (!this.pauseDialog.open) this.pauseDialog.showModal();
   }
 
