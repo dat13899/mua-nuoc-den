@@ -2122,6 +2122,33 @@ export function drawBanhMi(ctx: Ctx, x: number, y: number, time: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawCaPhe(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 44, 0.26);
+  const b = bake('caphe|' + Math.floor(time * 2) % 2, 30, 34, 15, 33, (p) => {
+    // chu ban ca phe sua da: non ket nau, ao so mi trang, tay cam ly ca phe, xe ca phe truoc mat
+    p.dither(6, 30, 18, 2, '#a88848', 2);
+    // xe ca phe
+    p.box(6, 24, 18, 6, '#5a3a1a');
+    p.box(7, 22, 16, 2, '#8a5a2a');
+    p.px(8, 26, '#e8d8a0');
+    p.px(21, 26, '#e8d8a0');
+    // chu ban ca phe
+    p.ellipse(15, 14, 4, 4, '#e8b890');
+    p.line(15, 18, 15, 24, '#f0f0e8', 3);
+    p.line(15, 18, 11, 15, '#e8b890', 2);
+    p.line(15, 18, 19, 15, '#e8b890', 2);
+    p.px(13, 12, '#141008');
+    p.px(17, 12, '#141008');
+    // non ket nau
+    p.ellipse(15, 10, 5, 2, '#5a3a1a');
+    // ly ca phe sua da tren tay
+    p.box(19, 12, 3, 4, '#d8c8a0');
+    p.box(19, 12, 3, 2, '#3a2410');
+    p.px(20, 11, '#e8f0f0');
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawHuTieu(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y, 40, 0.26);
   const wob = Math.round(Math.sin(time * 2) * 1);
