@@ -79,6 +79,7 @@ import * as VP from './village_props';
 import { PLAZA_FIGURE_DRAW, type PlazaFigureRef } from './plaza_figures';
 import { CritterSystem, type CritterCtx } from './critters';
 import { VendorSystem, type VendorCtx } from './vendors';
+import { bestDishDef, secondDishName, dishCountDef, closestDishDef, type DishDef } from './cooking';
 import * as CS from './critter_sprites';
 import * as TR from './trap_sprites';
 import * as PO from './poi_sprites';
@@ -13358,227 +13359,19 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** The best dish the pantry can make, or null */
-  private bestDish(): { name: string; use: Partial<Record<'CA' | 'GAO' | 'TRUNG' | 'RAU' | 'DUA' | 'SEN' | 'LEN' | 'TOM' | 'LA' | 'SD' | 'MIA' | 'DU' | 'OT' | 'KHE' | 'RD' | 'GAI' | 'COC' | 'SA' | 'GAC' | 'BAU' | 'ME' | 'CC' | 'NGH' | 'MANG' | 'BI' | 'OI' | 'MUOI' | 'LL' | 'TAC' | 'CD' | 'MC' | 'MP' | 'BN' | 'HD' | 'DB' | 'CR' | 'DM' | 'KQ' | 'BO' | 'RM' | 'LG' | 'GUN' | 'HQ' | 'TT' | 'NGO' | 'RR' | 'DC' | 'NG' | 'HE', number>>; belly: number; hp: number; cool: number; calm: number } | null {
+  private bestDish(): DishDef | null {
+    return bestDishDef(this.ingredientHave());
+  }
+
+  /** Bảng nguyên liệu đang có, để bếp tra món (một chỗ duy nhất đọc các field kho). */
+  private ingredientHave(): Record<string, number> {
     const k = this.pantry;
-    const dua = this.village.res.DUA;
-    if (this.lotusPods >= 1 && dua >= 1) return { name: 'Chè hạt sen nước cốt dừa', use: { SEN: 1, DUA: 1 }, belly: 40, hp: 30, cool: 20, calm: 20 };
-    if (k.CA >= 2 && k.GAO >= 1 && dua >= 1) return { name: 'Canh chua cá lóc với cơm', use: { CA: 2, GAO: 1, DUA: 1 }, belly: 100, hp: 60, cool: 50, calm: 40 };
-    if (k.GAO >= 2 && k.TRUNG >= 2 && dua >= 1) return { name: 'Bánh xèo nước cốt dừa, giòn rụm', use: { GAO: 2, TRUNG: 2, DUA: 1 }, belly: 90, hp: 45, cool: 0, calm: 35 };
-    if (k.CA >= 1 && k.GAO >= 1) return { name: 'Cá kho tộ với cơm trắng', use: { CA: 1, GAO: 1 }, belly: 75, hp: 25, cool: 0, calm: 25 };
-    if (k.CA >= 1 && this.bitterLeaves >= 2) return { name: 'Lẩu cá kèo rau đắng', use: { CA: 1, RD: 2 }, belly: 60, hp: 20, cool: 0, calm: 10 };
-    if (k.CA >= 1 && this.chiliPods >= 1) return { name: 'Cá kho ớt hiểm', use: { CA: 1, OT: 1 }, belly: 55, hp: 20, cool: 0, calm: 5 };
-    if (k.CA >= 1 && this.lemongrassStalks >= 1) return { name: 'Cá kho sả ớt', use: { CA: 1, SA: 1 }, belly: 55, hp: 20, cool: 0, calm: 5 };
-    if (k.CA >= 1 && this.laLotLeaves >= 2) return { name: 'Cá nướng lá lốt', use: { CA: 1, LL: 2 }, belly: 55, hp: 15, cool: 0, calm: 5 };
-    if (k.CA >= 1 && this.bambooShoots >= 2) return { name: 'Canh măng chua', use: { CA: 1, MANG: 2 }, belly: 55, hp: 15, cool: 0, calm: 10 };
-    if (k.CA >= 1 && this.pumpkinPods >= 1) return { name: 'Canh bí đỏ nấu cá', use: { CA: 1, BI: 1 }, belly: 55, hp: 15, cool: 0, calm: 5 };
-    if (k.CA >= 1 && this.loofahPods >= 1) return { name: 'Canh mướp nấu cá', use: { CA: 1, MP: 1 }, belly: 55, hp: 15, cool: 0, calm: 5 };
-    if (k.CA >= 1 && this.okraPods >= 1) return { name: 'Canh đậu bắp nấu cá', use: { CA: 1, DB: 1 }, belly: 55, hp: 15, cool: 0, calm: 5 };
-    if (k.CA >= 1 && this.bitterGourdPods >= 1) return { name: 'Canh khổ qua nấu cá', use: { CA: 1, KQ: 1 }, belly: 55, hp: 20, cool: 0, calm: 5 };
-    if (k.CA >= 1 && this.turmericRoots >= 1) return { name: 'Cá kho nghệ', use: { CA: 1, NGH: 1 }, belly: 55, hp: 20, cool: 0, calm: 5 };
-    if (k.CA >= 1 && this.gingerRoots >= 1) return { name: 'Cá kho gừng', use: { CA: 1, GUN: 1 }, belly: 55, hp: 20, cool: 0, calm: 5 };
-    if (this.crabHerbLeaves >= 2 && k.TRUNG >= 1) return { name: 'Gỏi rau càng cua', use: { CC: 2, TRUNG: 1 }, belly: 50, hp: 15, cool: 0, calm: 5 };
-    if (this.boNgotLeaves >= 2 && this.tomCang >= 1) return { name: 'Canh bồ ngót nấu tôm', use: { BN: 2, TOM: 1 }, belly: 55, hp: 20, cool: 0, calm: 10 };
-    if (k.CA >= 1 && this.docMungLeaves >= 2) return { name: 'Canh chua dọc mùng nấu cá', use: { CA: 1, DM: 2 }, belly: 55, hp: 15, cool: 0, calm: 10 };
-    if (k.CA >= 1 && this.laGiangLeaves >= 2) return { name: 'Canh chua lá giang nấu cá', use: { CA: 1, LG: 2 }, belly: 55, hp: 15, cool: 0, calm: 10 };
-    if (k.CA >= 1 && this.hungQueLeaves >= 2) return { name: 'Cá nướng húng quế', use: { CA: 1, HQ: 2 }, belly: 55, hp: 15, cool: 0, calm: 5 };
-    if (k.CA >= 1 && this.tiaToLeaves >= 2) return { name: 'Cá hấp tía tô', use: { CA: 1, TT: 2 }, belly: 55, hp: 15, cool: 0, calm: 5 };
-    if (k.CA >= 1 && this.rauNgoLeaves >= 2) return { name: 'Canh chua cá rau ngổ', use: { CA: 1, NGO: 2 }, belly: 55, hp: 15, cool: 0, calm: 10 };
-    if (k.CA >= 1 && this.rauRamLeaves >= 2) return { name: 'Canh chua cá rau răm', use: { CA: 1, RR: 2 }, belly: 55, hp: 15, cool: 0, calm: 10 };
-    if (k.CA >= 1 && this.diepCaLeaves >= 2) return { name: 'Gỏi cá diếp cá', use: { CA: 1, DC: 2 }, belly: 55, hp: 15, cool: 0, calm: 10 };
-    if (k.CA >= 1 && this.ngoGaiLeaves >= 2) return { name: 'Canh chua cá ngò gai', use: { CA: 1, NG: 2 }, belly: 55, hp: 15, cool: 0, calm: 10 };
-    if (k.CA >= 1 && this.heLeaves >= 2) return { name: 'Canh hẹ nấu cá', use: { CA: 1, HE: 2 }, belly: 55, hp: 15, cool: 0, calm: 10 };
-    if (k.CA >= 1 && this.bauPods >= 1) return { name: 'Canh bầu nấu cá', use: { CA: 1, BAU: 1 }, belly: 55, hp: 15, cool: 0, calm: 5 };
-    if (k.CA >= 1 && this.hogPlumPods >= 1) return { name: 'Canh chua cá cóc', use: { CA: 1, COC: 1 }, belly: 55, hp: 15, cool: 0, calm: 10 };
-    if (k.CA >= 1 && this.tamarindPods >= 1) return { name: 'Canh chua cá nấu me', use: { CA: 1, ME: 1 }, belly: 55, hp: 15, cool: 0, calm: 10 };
-    if (k.CA >= 1 && this.soDua >= 2) return { name: 'Canh chua bông so đũa', use: { CA: 1, SD: 2 }, belly: 50, hp: 20, cool: 0, calm: 10 };
-    if (k.CA >= 1 && this.starfruitPods >= 2) return { name: 'Cá kho khế', use: { CA: 1, KHE: 2 }, belly: 50, hp: 15, cool: 0, calm: 5 };
-    if (this.ramieLeaves >= 2 && k.GAO >= 1) return { name: 'Bánh ít lá gai', use: { GAI: 2, GAO: 1 }, belly: 50, hp: 10, cool: 0, calm: 5 };
-    if (this.gacPods >= 1 && k.GAO >= 1) return { name: 'Xôi gấc', use: { GAC: 1, GAO: 1 }, belly: 50, hp: 15, cool: 0, calm: 5 };
-    if (k.CA >= 2) return { name: 'Chả cá thác lác chiên giòn', use: { CA: 2 }, belly: 45, hp: 20, cool: 0, calm: 15 };
-    if (this.bananaLeaves >= 4 && k.GAO >= 1) return { name: 'Bánh tét lá chuối', use: { LA: 4, GAO: 1 }, belly: 55, hp: 15, cool: 0, calm: 5 };
-    if (this.ocLen >= 2 && dua >= 1) return { name: 'Ốc len xào dừa', use: { LEN: 2, DUA: 1 }, belly: 40, hp: 15, cool: 0, calm: 10 };
-    if (this.tomCang >= 2) return { name: 'Tôm càng nướng muối ớt', use: { TOM: 2 }, belly: 50, hp: 20, cool: 0, calm: 10 };
-    if (this.guavaPods >= 1 && this.salt >= 1) return { name: 'Ổi chấm muối ớt', use: { OI: 1, MUOI: 1 }, belly: 35, hp: 10, cool: 0, calm: 5 };
-    if (this.starGoosePods >= 1 && this.salt >= 1) return { name: 'Chùm ruột chấm muối ớt', use: { CR: 1, MUOI: 1 }, belly: 35, hp: 10, cool: 0, calm: 5 };
-    if (this.cashewPods >= 2 && this.salt >= 1) return { name: 'Hạt điều rang muối', use: { HD: 2, MUOI: 1 }, belly: 40, hp: 10, cool: 0, calm: 5 };
-    if (this.pandanLeaves >= 2 && k.GAO >= 1) return { name: 'Chè lá dứa', use: { DU: 2, GAO: 1 }, belly: 45, hp: 10, cool: 10, calm: 5 };
-    if (this.mia >= 2) return { name: 'Nước mía đá', use: { MIA: 2 }, belly: 35, hp: 10, cool: 15, calm: 5 };
-    if (this.tacPods >= 2) return { name: 'Nước tắc đá', use: { TAC: 2 }, belly: 35, hp: 10, cool: 10, calm: 5 };
-    if (this.custardPods >= 1 && dua >= 1) return { name: 'Sinh tố mãng cầu', use: { MC: 1, DUA: 1 }, belly: 45, hp: 10, cool: 15, calm: 5 };
-    if (this.avocadoPods >= 1 && dua >= 1) return { name: 'Sinh tố bơ', use: { BO: 1, DUA: 1 }, belly: 45, hp: 10, cool: 15, calm: 5 };
-    if (this.pennywortLeaves >= 2) return { name: 'Nước rau má', use: { RM: 2 }, belly: 40, hp: 10, cool: 20, calm: 5 };
-    if (this.passionPods >= 2) return { name: 'Nước chanh dây', use: { CD: 2 }, belly: 35, hp: 10, cool: 15, calm: 5 };
-    if (k.RAU >= 2 && k.GAO >= 1) return { name: 'Rau muống xào tỏi với cơm', use: { RAU: 2, GAO: 1 }, belly: 60, hp: 20, cool: 30, calm: 10 };
-    if (k.TRUNG >= 1 && k.GAO >= 1) return { name: 'Cháo trứng nóng', use: { TRUNG: 1, GAO: 1 }, belly: 55, hp: 40, cool: 40, calm: 0 };
-    if (k.GAO >= 1 && dua >= 1) return { name: 'Cơm nấu nước dừa', use: { GAO: 1, DUA: 1 }, belly: 50, hp: 10, cool: 70, calm: 0 };
-    if (dua >= 2) return { name: 'Chè chuối chưng nước cốt dừa', use: { DUA: 2 }, belly: 30, hp: 10, cool: 20, calm: 45 };
-    if (k.CA >= 1) return { name: 'Cá nướng trui', use: { CA: 1 }, belly: 35, hp: 10, cool: 0, calm: 0 };
-    if (k.RAU >= 1) return { name: 'Rau muống luộc chấm mắm', use: { RAU: 1 }, belly: 15, hp: 5, cool: 20, calm: 0 };
-    if (k.TRUNG >= 1) return { name: 'Trứng luộc', use: { TRUNG: 1 }, belly: 20, hp: 5, cool: 0, calm: 0 };
-    return null;
+    return { CA: k.CA, GAO: k.GAO, TRUNG: k.TRUNG, RAU: k.RAU, DUA: this.village.res.DUA, SEN: this.lotusPods, LEN: this.ocLen, TOM: this.tomCang, LA: this.bananaLeaves, SD: this.soDua, MIA: this.mia, DU: this.pandanLeaves, OT: this.chiliPods, KHE: this.starfruitPods, RD: this.bitterLeaves, GAI: this.ramieLeaves, COC: this.hogPlumPods, ME: this.tamarindPods, SA: this.lemongrassStalks, CC: this.crabHerbLeaves, GAC: this.gacPods, BAU: this.bauPods, NGH: this.turmericRoots, MANG: this.bambooShoots, BI: this.pumpkinPods, OI: this.guavaPods, MUOI: this.salt, LL: this.laLotLeaves, TAC: this.tacPods, CD: this.passionPods, MC: this.custardPods, MP: this.loofahPods, BN: this.boNgotLeaves, DM: this.docMungLeaves, HD: this.cashewPods, DB: this.okraPods, KQ: this.bitterGourdPods, CR: this.starGoosePods, BO: this.avocadoPods, RM: this.pennywortLeaves, LG: this.laGiangLeaves, GUN: this.gingerRoots, HQ: this.hungQueLeaves, TT: this.tiaToLeaves, NGO: this.rauNgoLeaves, RR: this.rauRamLeaves, DC: this.diepCaLeaves, NG: this.ngoGaiLeaves, HE: this.heLeaves };
   }
 
-  /** Vong 20 — cai thien D: mon nau duoc thu hai (sau mon ngon nhat), de prompt bep hien them */
-  private secondDish(): string | null {
-    const k = this.pantry;
-    const dua = this.village.res.DUA;
-    const names: string[] = [];
-    if (this.lotusPods >= 1 && dua >= 1) names.push('Chè hạt sen nước cốt dừa');
-    if (k.CA >= 2 && k.GAO >= 1 && dua >= 1) names.push('Canh chua cá lóc với cơm');
-    if (k.GAO >= 2 && k.TRUNG >= 2 && dua >= 1) names.push('Bánh xèo nước cốt dừa, giòn rụm');
-    if (k.CA >= 1 && k.GAO >= 1) names.push('Cá kho tộ với cơm trắng');
-    if (k.CA >= 1 && this.bitterLeaves >= 2) names.push('Lẩu cá kèo rau đắng');
-    if (k.CA >= 1 && this.chiliPods >= 1) names.push('Cá kho ớt hiểm');
-    if (k.CA >= 1 && this.lemongrassStalks >= 1) names.push('Cá kho sả ớt');
-    if (k.CA >= 1 && this.laLotLeaves >= 2) names.push('Cá nướng lá lốt');
-    if (k.CA >= 1 && this.bambooShoots >= 2) names.push('Canh măng chua');
-    if (k.CA >= 1 && this.pumpkinPods >= 1) names.push('Canh bí đỏ nấu cá');
-    if (k.CA >= 1 && this.loofahPods >= 1) names.push('Canh mướp nấu cá');
-    if (k.CA >= 1 && this.okraPods >= 1) names.push('Canh đậu bắp nấu cá');
-    if (k.CA >= 1 && this.bitterGourdPods >= 1) names.push('Canh khổ qua nấu cá');
-    if (k.CA >= 1 && this.turmericRoots >= 1) names.push('Cá kho nghệ');
-    if (k.CA >= 1 && this.gingerRoots >= 1) names.push('Cá kho gừng');
-    if (this.crabHerbLeaves >= 2 && k.TRUNG >= 1) names.push('Gỏi rau càng cua');
-    if (this.boNgotLeaves >= 2 && this.tomCang >= 1) names.push('Canh bồ ngót nấu tôm');
-    if (k.CA >= 1 && this.docMungLeaves >= 2) names.push('Canh chua dọc mùng nấu cá');
-    if (k.CA >= 1 && this.laGiangLeaves >= 2) names.push('Canh chua lá giang nấu cá');
-    if (k.CA >= 1 && this.hungQueLeaves >= 2) names.push('Cá nướng húng quế');
-    if (k.CA >= 1 && this.tiaToLeaves >= 2) names.push('Cá hấp tía tô');
-    if (k.CA >= 1 && this.rauNgoLeaves >= 2) names.push('Canh chua cá rau ngổ');
-    if (k.CA >= 1 && this.rauRamLeaves >= 2) names.push('Canh chua cá rau răm');
-    if (k.CA >= 1 && this.diepCaLeaves >= 2) names.push('Gỏi cá diếp cá');
-    if (k.CA >= 1 && this.ngoGaiLeaves >= 2) names.push('Canh chua cá ngò gai');
-    if (k.CA >= 1 && this.heLeaves >= 2) names.push('Canh hẹ nấu cá');
-    if (k.CA >= 1 && this.bauPods >= 1) names.push('Canh bầu nấu cá');
-    if (k.CA >= 1 && this.hogPlumPods >= 1) names.push('Canh chua cá cóc');
-    if (k.CA >= 1 && this.tamarindPods >= 1) names.push('Canh chua cá nấu me');
-    if (k.CA >= 1 && this.soDua >= 2) names.push('Canh chua bông so đũa');
-    if (k.CA >= 1 && this.starfruitPods >= 2) names.push('Cá kho khế');
-    if (this.ramieLeaves >= 2 && k.GAO >= 1) names.push('Bánh ít lá gai');
-    if (this.gacPods >= 1 && k.GAO >= 1) names.push('Xôi gấc');
-    if (k.CA >= 2) names.push('Chả cá thác lác chiên giòn');
-    if (this.bananaLeaves >= 4 && k.GAO >= 1) names.push('Bánh tét lá chuối');
-    if (this.ocLen >= 2 && dua >= 1) names.push('Ốc len xào dừa');
-    if (this.tomCang >= 2) names.push('Tôm càng nướng muối ớt');
-    if (this.guavaPods >= 1 && this.salt >= 1) names.push('Ổi chấm muối ớt');
-    if (this.starGoosePods >= 1 && this.salt >= 1) names.push('Chùm ruột chấm muối ớt');
-    if (this.cashewPods >= 2 && this.salt >= 1) names.push('Hạt điều rang muối');
-    if (this.pandanLeaves >= 2 && k.GAO >= 1) names.push('Chè lá dứa');
-    if (this.mia >= 2) names.push('Nước mía đá');
-    if (this.tacPods >= 2) names.push('Nước tắc đá');
-    if (this.custardPods >= 1 && dua >= 1) names.push('Sinh tố mãng cầu');
-    if (this.avocadoPods >= 1 && dua >= 1) names.push('Sinh tố bơ');
-    if (this.pennywortLeaves >= 2) names.push('Nước rau má');
-    if (this.passionPods >= 2) names.push('Nước chanh dây');
-    if (k.RAU >= 2 && k.GAO >= 1) names.push('Rau muống xào tỏi với cơm');
-    if (k.TRUNG >= 1 && k.GAO >= 1) names.push('Cháo trứng nóng');
-    if (k.GAO >= 1 && dua >= 1) names.push('Cơm nấu nước dừa');
-    if (dua >= 2) names.push('Chè chuối chưng nước cốt dừa');
-    if (k.CA >= 1) names.push('Cá nướng trui');
-    if (k.RAU >= 1) names.push('Rau muống luộc chấm mắm');
-    if (k.TRUNG >= 1) names.push('Trứng luộc');
-    return names[1] ?? null;
-  }
-
-  /** Vong 21 — cai thien C: mon dang chon nau duoc toi da may lan voi nguyen lieu dang co */
-  private dishCount(dish: { use: Partial<Record<string, number>> }): number {
-    let n = Infinity;
-    for (const [key, need] of Object.entries(dish.use)) {
-      const have = key === 'DUA' ? this.village.res.DUA : key === 'SEN' ? this.lotusPods : key === 'LEN' ? this.ocLen : key === 'TOM' ? this.tomCang : key === 'LA' ? this.bananaLeaves : key === 'SD' ? this.soDua : key === 'MIA' ? this.mia : key === 'DU' ? this.pandanLeaves : key === 'OT' ? this.chiliPods : key === 'KHE' ? this.starfruitPods : key === 'RD' ? this.bitterLeaves : key === 'GAI' ? this.ramieLeaves : key === 'COC' ? this.hogPlumPods : key === 'ME' ? this.tamarindPods : key === 'SA' ? this.lemongrassStalks : key === 'CC' ? this.crabHerbLeaves : key === 'NGH' ? this.turmericRoots : key === 'GAC' ? this.gacPods : key === 'BAU' ? this.bauPods : key === 'MANG' ? this.bambooShoots : key === 'BI' ? this.pumpkinPods : key === 'OI' ? this.guavaPods : key === 'MUOI' ? this.salt : key === 'LL' ? this.laLotLeaves : key === 'TAC' ? this.tacPods : key === 'CD' ? this.passionPods : key === 'MC' ? this.custardPods : key === 'MP' ? this.loofahPods : key === 'BN' ? this.boNgotLeaves : key === 'DM' ? this.docMungLeaves : key === 'HD' ? this.cashewPods : key === 'DB' ? this.okraPods : key === 'KQ' ? this.bitterGourdPods : key === 'CR' ? this.starGoosePods : key === 'BO' ? this.avocadoPods : key === 'RM' ? this.pennywortLeaves : key === 'LG' ? this.laGiangLeaves : key === 'GUN' ? this.gingerRoots : key === 'HQ' ? this.hungQueLeaves : key === 'TT' ? this.tiaToLeaves : key === 'NGO' ? this.rauNgoLeaves : key === 'RR' ? this.rauRamLeaves : key === 'DC' ? this.diepCaLeaves : key === 'NG' ? this.ngoGaiLeaves : key === 'HE' ? this.heLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 'RAU'];
-key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 'RAU'];
-      n = Math.min(n, Math.floor(have / (need ?? 1)));
-    }
-    return n === Infinity ? 0 : n;
-  }
-
-  /** Vòng 16 — món gần đủ nguyên liệu nhất khi bếp trống: tên + món thiếu, để prompt chỉ đường */
-  private closestDish(): { name: string; missing: string } | null {
-    const k = this.pantry;
-    const have: Record<string, number> = { CA: k.CA, GAO: k.GAO, TRUNG: k.TRUNG, RAU: k.RAU, DUA: this.village.res.DUA, SEN: this.lotusPods, LEN: this.ocLen, TOM: this.tomCang, LA: this.bananaLeaves, SD: this.soDua, MIA: this.mia, DU: this.pandanLeaves, OT: this.chiliPods, KHE: this.starfruitPods, RD: this.bitterLeaves, GAI: this.ramieLeaves, COC: this.hogPlumPods, ME: this.tamarindPods, SA: this.lemongrassStalks, CC: this.crabHerbLeaves, GAC: this.gacPods, BAU: this.bauPods, NGH: this.turmericRoots, MANG: this.bambooShoots, BI: this.pumpkinPods, OI: this.guavaPods, MUOI: this.salt, LL: this.laLotLeaves, TAC: this.tacPods, CD: this.passionPods, MC: this.custardPods, MP: this.loofahPods, BN: this.boNgotLeaves, DM: this.docMungLeaves, HD: this.cashewPods, DB: this.okraPods, KQ: this.bitterGourdPods, CR: this.starGoosePods, BO: this.avocadoPods, RM: this.pennywortLeaves, LG: this.laGiangLeaves, GUN: this.gingerRoots, HQ: this.hungQueLeaves, TT: this.tiaToLeaves, NGO: this.rauNgoLeaves, RR: this.rauRamLeaves, DC: this.diepCaLeaves, NG: this.ngoGaiLeaves, HE: this.heLeaves };
-    const label: Record<string, string> = { CA: 'cá', GAO: 'gạo', TRUNG: 'trứng', RAU: 'rau', DUA: 'dừa', SEN: 'gương sen', LEN: 'ốc len', TOM: 'tôm càng', LA: 'lá chuối', SD: 'bông so đũa', MIA: 'mía', DU: 'lá dứa', OT: 'ớt hiểm', KHE: 'khế chua', RD: 'rau đắng', GAI: 'lá gai', COC: 'cóc', ME: 'me', SA: 'sả', CC: 'rau càng cua', GAC: 'gấc', BAU: 'bầu', NGH: 'nghệ', MANG: 'măng tre', BI: 'bí đỏ', OI: 'ổi', MUOI: 'muối', LL: 'lá lốt', TAC: 'tắc', CD: 'chanh dây', MC: 'mãng cầu', MP: 'mướp', BN: 'bồ ngót', DM: 'dọc mùng', HD: 'hạt điều', DB: 'đậu bắp', KQ: 'khổ qua', CR: 'chùm ruột', BO: 'bơ', RM: 'rau má', LG: 'lá giang', GUN: 'gừng', HQ: 'húng quế', TT: 'tía tô', NGO: 'rau ngổ', RR: 'rau răm', DC: 'diếp cá', NG: 'ngò gai', HE: 'hẹ' };
-    const recipes: { name: string; use: Partial<Record<string, number>> }[] = [
-      { name: 'Chè hạt sen nước cốt dừa', use: { SEN: 1, DUA: 1 } },
-      { name: 'Canh chua cá lóc với cơm', use: { CA: 2, GAO: 1, DUA: 1 } },
-      { name: 'Bánh xèo nước cốt dừa, giòn rụm', use: { GAO: 2, TRUNG: 2, DUA: 1 } },
-      { name: 'Cá kho tộ với cơm trắng', use: { CA: 1, GAO: 1 } },
-      { name: 'Canh chua bông so đũa', use: { CA: 1, SD: 2 } },
-      { name: 'Chả cá thác lác chiên giòn', use: { CA: 2 } },
-      { name: 'Bánh tét lá chuối', use: { LA: 4, GAO: 1 } },
-      { name: 'Ốc len xào dừa', use: { LEN: 2, DUA: 1 } },
-      { name: 'Tôm càng nướng muối ớt', use: { TOM: 2 } },
-      { name: 'Ổi chấm muối ớt', use: { OI: 1, MUOI: 1 } },
-      { name: 'Chùm ruột chấm muối ớt', use: { CR: 1, MUOI: 1 } },
-      { name: 'Nước mía đá', use: { MIA: 2 } },
-      { name: 'Nước tắc đá', use: { TAC: 2 } },
-      { name: 'Sinh tố mãng cầu', use: { MC: 1, DUA: 1 } },
-      { name: 'Sinh tố bơ', use: { BO: 1, DUA: 1 } },
-      { name: 'Nước rau má', use: { RM: 2 } },
-      { name: 'Nước chanh dây', use: { CD: 2 } },
-      { name: 'Chè lá dứa', use: { DU: 2, GAO: 1 } },
-      { name: 'Cá kho ớt hiểm', use: { CA: 1, OT: 1 } },
-      { name: 'Cá kho sả ớt', use: { CA: 1, SA: 1 } },
-      { name: 'Cá nướng lá lốt', use: { CA: 1, LL: 2 } },
-      { name: 'Canh măng chua', use: { CA: 1, MANG: 2 } },
-      { name: 'Canh bí đỏ nấu cá', use: { CA: 1, BI: 1 } },
-      { name: 'Canh mướp nấu cá', use: { CA: 1, MP: 1 } },
-      { name: 'Canh đậu bắp nấu cá', use: { CA: 1, DB: 1 } },
-      { name: 'Canh khổ qua nấu cá', use: { CA: 1, KQ: 1 } },
-      { name: 'Gỏi rau càng cua', use: { CC: 2, TRUNG: 1 } },
-      { name: 'Canh bồ ngót nấu tôm', use: { BN: 2, TOM: 1 } },
-      { name: 'Canh chua dọc mùng nấu cá', use: { CA: 1, DM: 2 } },
-      { name: 'Canh chua lá giang nấu cá', use: { CA: 1, LG: 2 } },
-      { name: 'Cá nướng húng quế', use: { CA: 1, HQ: 2 } },
-      { name: 'Cá hấp tía tô', use: { CA: 1, TT: 2 } },
-      { name: 'Canh chua cá rau ngổ', use: { CA: 1, NGO: 2 } },
-      { name: 'Canh chua cá rau răm', use: { CA: 1, RR: 2 } },
-      { name: 'Gỏi cá diếp cá', use: { CA: 1, DC: 2 } },
-      { name: 'Canh chua cá ngò gai', use: { CA: 1, NG: 2 } },
-      { name: 'Canh hẹ nấu cá', use: { CA: 1, HE: 2 } },
-      { name: 'Cá kho gừng', use: { CA: 1, GUN: 1 } },
-      { name: 'Hạt điều rang muối', use: { HD: 2, MUOI: 1 } },
-      { name: 'Canh chua cá cóc', use: { CA: 1, COC: 1 } },
-      { name: 'Canh chua cá nấu me', use: { CA: 1, ME: 1 } },
-      { name: 'Cá kho khế', use: { CA: 1, KHE: 2 } },
-      { name: 'Bánh ít lá gai', use: { GAI: 2, GAO: 1 } },
-      { name: 'Xôi gấc', use: { GAC: 1, GAO: 1 } },
-      { name: 'Canh bầu nấu cá', use: { CA: 1, BAU: 1 } },
-      { name: 'Cá kho nghệ', use: { CA: 1, NGH: 1 } },
-      { name: 'Lẩu cá kèo rau đắng', use: { CA: 1, RD: 2 } },
-      { name: 'Rau muống xào tỏi với cơm', use: { RAU: 2, GAO: 1 } },
-      { name: 'Cháo trứng nóng', use: { TRUNG: 1, GAO: 1 } },
-      { name: 'Cơm nấu nước dừa', use: { GAO: 1, DUA: 1 } },
-      { name: 'Chè chuối chưng nước cốt dừa', use: { DUA: 2 } },
-      { name: 'Cá nướng trui', use: { CA: 1 } },
-      { name: 'Rau muống luộc chấm mắm', use: { RAU: 1 } },
-      { name: 'Trứng luộc', use: { TRUNG: 1 } },
-    ];
-    let best: { name: string; missing: string } | null = null;
-    let bestMiss = Infinity;
-    for (const r of recipes) {
-      let miss = 0;
-      const parts: string[] = [];
-      for (const [key, n] of Object.entries(r.use)) {
-        const short = Math.max(0, (n ?? 0) - (have[key] ?? 0));
-        miss += short;
-        if (short > 0) parts.push(`${short} ${label[key]}`);
-      }
-      if (miss > 0 && miss < bestMiss) {
-        bestMiss = miss;
-        best = { name: r.name, missing: parts.join(', ') };
-      }
-    }
-    return best;
-  }
-
-  private cook(): boolean {
-    const dish = this.bestDish();
-    const p = this.player;
-    if (!dish) {
-      const close = this.closestDish();
-      this.particles.spawnFloatingText(close ? `Bếp trống trơn — thiếu ${close.missing} là nấu được ${close.name}` : 'Bếp trống trơn. Đi gặt lúa, câu cá, lượm trứng đem về', p.x, p.y - 50, '#94a3b8', 11);
-      return true;
-    }
-    for (const [key, n] of Object.entries(dish.use)) {
+  /** Trừ nguyên liệu theo món vừa nấu (một chỗ duy nhất ghi các field kho). */
+  private takeIngredients(use: Partial<Record<string, number>>): void {
+    for (const [key, n] of Object.entries(use)) {
       if (key === 'DUA') this.village.res.DUA -= n!;
       else if (key === 'SEN') this.lotusPods -= n!;
       else if (key === 'LEN') this.ocLen -= n!;
@@ -13626,6 +13419,32 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       else if (key === 'MP') this.loofahPods -= n!;
       else this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 'RAU'] -= n!;
     }
+  }
+
+  /** Vong 20 — cai thien D: mon nau duoc thu hai (sau mon ngon nhat), de prompt bep hien them */
+  private secondDish(): string | null {
+    return secondDishName(this.ingredientHave());
+  }
+
+  /** Vong 21 — cai thien C: mon dang chon nau duoc toi da may lan voi nguyen lieu dang co */
+  private dishCount(dish: { use: Partial<Record<string, number>> }): number {
+    return dishCountDef(this.ingredientHave(), dish);
+  }
+
+  /** Vòng 16 — món gần đủ nguyên liệu nhất khi bếp trống: tên + món thiếu, để prompt chỉ đường */
+  private closestDish(): { name: string; missing: string } | null {
+    return closestDishDef(this.ingredientHave());
+  }
+
+  private cook(): boolean {
+    const dish = this.bestDish();
+    const p = this.player;
+    if (!dish) {
+      const close = this.closestDish();
+      this.particles.spawnFloatingText(close ? `Bếp trống trơn — thiếu ${close.missing} là nấu được ${close.name}` : 'Bếp trống trơn. Đi gặt lúa, câu cá, lượm trứng đem về', p.x, p.y - 50, '#94a3b8', 11);
+      return true;
+    }
+    this.takeIngredients(dish.use);
     this.eat(dish.belly + (this.crafts.has('MAM') ? 20 : 0));
     p.health = Math.min(p.maxHealth, p.health + dish.hp);
     this.heat = Math.max(0, this.heat - dish.cool);
