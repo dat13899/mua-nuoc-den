@@ -13701,11 +13701,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ['hook', true, 'Lao móc (Z)', 'Bấm Z ném lao móc: kéo Người Chìm lại gần mình, hoặc kéo bạn tới chỗ con to. Hồi 3 giây, dùng khéo thì cứu được cả chuyến.'],
       ['interact', !night, 'Bấm E', 'Đứng gần thứ gì có khung chữ thì bấm E: vuốt ve Mực, gặt lúa, múc giếng, xem quẻ, nói chuyện...'],
       ['build', this.village.res.TRE >= 3, 'Dựng làng (C)', 'Bấm C mở chế độ dựng: rào tre, tường đất, bẫy, đèn, chòi canh... Lăn chuột chọn, chuột trái đặt.'],
+      ['persistent', this.meta.data.village.structures.length > 0, 'Công trình giữ lại (◆)', 'Công trình có dấu ◆ (tường đá, nhà dân, kho, giếng, tháp...) giữ lại vĩnh viễn qua các lần chơi, kể cả khi thua. Bẫy và rào tre thì theo run — hết run là mất, nhưng tháo ra được hoàn một nửa.'],
       ['bag', p.cash >= 60, 'Túi đồ (B)', 'Bấm B mở túi đồ: mua súng, nâng chỉ số súng, đồ cận chiến, đồ nghề, xem vật liệu và nhân vật.'],
       ['map', true, 'Bản đồ (M)', 'Bản đồ nhỏ ở góc phải trên. Bấm M để mở bản đồ lớn.'],
       ['night', night, 'Đêm xuống', 'Người Chìm lên theo con nước. Đứng gần đèn, lửa cho đỡ sợ. Mũi tên đỏ ở mép màn hình chỉ hướng bầy mới lên bờ.'],
+      ['hon', this.meta.data.meta.hon > 0, 'Hồn để mở khóa', 'Hạ Người Chìm rơi Hồn: quái thường 1, mạnh 5, boss 20; qua đêm an toàn được thêm 20 Hồn. Hồn giữ 100% qua các lần chơi — ở menu chính bấm MỞ KHÓA để mua súng, bùa, nâng cấp chó Mực bằng Hồn.'],
+      ['blessing', night && this.nightNumber >= 1, 'Phước đầu đêm', 'Mỗi đêm, chập tối sẽ cho chọn 1 trong 3 phước: mỗi phước 1 lợi + 1 hại, chỉ có tác dụng đêm đó, sáng ra là hết. Đọc kỹ cả hai mặt rồi hãy chọn.'],
       ['skills', !!this.character && this.character.skillPoints > 0, 'Kỹ năng (J K L)', 'Có điểm kỹ năng: bấm B, tab Nhân vật để học. Kỹ năng chủ động bấm J, K, L.'],
       ['dog', true, 'Mực (Y)', 'Bấm Y để bảo Mực ngồi giữ một chỗ, bấm lại để gọi về. Cho Mực ăn cá cho thân, nó cắn mạnh hơn.'],
+      ['gameover', this.meta.data.totalKillsAllTime > 0, 'Tiền giữ lại một nửa', 'Lần chơi trước kết thúc rồi: tiền mang theo giữ lại một nửa cho lần sau (xem ô TIỀN GIỮ LẠI ở màn game-over), Hồn giữ nguyên 100%. Dân làng, cấp làng và công trình ◆ cũng giữ nguyên.'],
     ];
     for (const [id, when, title, text] of tips) {
       if (!when || seen.includes(id)) continue;
