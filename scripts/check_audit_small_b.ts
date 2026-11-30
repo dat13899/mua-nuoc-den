@@ -23,4 +23,58 @@ assert.ok(
   '10.9: addHon phai cong ca meta.hon va honEarnedRun',
 );
 
-console.log('check_audit_small_b: OK (10.9)');
+// Audit 10.7: stats thap gom vao TOWER_STATS; KHONG dung 3 cho fireRate *= 2.
+import {
+  TOWER_STATS,
+  turretStatsForPower,
+  unmannedTowerStats,
+  applyTowerStats,
+} from '../src/tower_stats.ts';
+import { GUARD_TOWER_BASE, TURRET_UNMANNED_BASE } from '../src/folk_roles.ts';
+assert.deepEqual(
+  TOWER_STATS.unmanned,
+  { range: 430, fireRate: 7.0, damage: 24 },
+  '10.7: thap trong phai 430 tam / 7.0 toc / 24 dmg',
+);
+assert.deepEqual(TOWER_STATS.guardBase, TOWER_STATS.unmanned, '10.7: nen thap gac = thap trong');
+assert.equal(TOWER_STATS.lifeSeconds, 45, '10.7: thap tam song 45 giay');
+{
+  // 7.0*0.55 ra 3.8500000000000005 (float) — so gan dung, dung gia tri cu
+  // addTurret van tinh y vay (7.0 * powerMult), khong doi luat.
+  const s055 = turretStatsForPower(0.55);
+  assert.equal(s055.range, 430, '10.7: addTurret(0.55) tam phai 430');
+  assert.ok(Math.abs(s055.fireRate - 3.85) < 1e-9, '10.7: addTurret(0.55) toc phai ~3.85');
+  assert.equal(s055.damage, 13, '10.7: addTurret(0.55) dmg phai 13 (24*0.55=13.2 lam tron)');
+  assert.equal(s055.lifeSeconds, 25, '10.7: addTurret(0.55) tuoi tho phai 25 (45*0.55=24.75 lam tron)');
+}
+assert.deepEqual(
+  turretStatsForPower(1),
+  { range: 430, fireRate: 7, damage: 24, lifeSeconds: 45 },
+  '10.7: addTurret(1) phai ra so goc',
+);
+assert.deepEqual(
+  unmannedTowerStats(2),
+  { range: 430, fireRate: 14, damage: 48 },
+  '10.7: go dan gac voi mult 2 phai nhan toc/dmg, tam giu 430',
+);
+{
+  const t: any = { range: 0, fireRate: 0, damage: 0 };
+  applyTowerStats(t, { range: 450, fireRate: 7, damage: 27.6 });
+  assert.deepEqual(t, { range: 450, fireRate: 7, damage: 28 }, '10.7: applyTowerStats phai gan bo 3 + lam tron dmg');
+}
+assert.equal(GUARD_TOWER_BASE, TOWER_STATS.guardBase, '10.7: GUARD_TOWER_BASE phai tro ve TOWER_STATS');
+assert.equal(TURRET_UNMANNED_BASE, TOWER_STATS.unmanned, '10.7: TURRET_UNMANNED_BASE phai tro ve TOWER_STATS');
+const terrainSrc = fs.readFileSync(root + 'src/terrain.ts', 'utf8');
+assert.ok(!terrainSrc.includes('range: 430'), '10.7: terrain.ts khong duoc con literal range: 430');
+assert.ok(!terrainSrc.includes('Math.round(45 * powerMult)'), '10.7: terrain.ts khong duoc con literal 45 * powerMult');
+assert.ok(game.includes("return TOWER_STATS.unmanned.range;"), '10.7: buildRange THAP phai doc TOWER_STATS');
+assert.ok(!game.includes('t.range = gs.range'), '10.7: game.ts khong duoc con gan bo 3 thu cong (gs)');
+assert.ok(!game.includes('t.range = stats.range'), '10.7: game.ts khong duoc con gan bo 3 thu cong (stats)');
+assert.ok(!game.includes('TURRET_UNMANNED_BASE'), '10.7: game.ts khong duoc dung TURRET_UNMANNED_BASE nua');
+assert.equal(
+  (game.match(/fireRate \*= 2/g) ?? []).length,
+  3,
+  '10.7: 3 cho fireRate *= 2 (TUAN/CANH_CHUNG/ringAlarm) phai giu nguyen, khong dung toi',
+);
+
+console.log('check_audit_small_b: OK (10.9, 10.7)');

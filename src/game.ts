@@ -110,7 +110,8 @@ import {
   type BlessingEffects,
   type NightBlessingId,
 } from './rogue_night';
-import { folkCap, folkName, FOLK_VALUE, guardStats, guardCheerStats, applyFolkXp, TURRET_UNMANNED_BASE, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity, availableGuardPosts, availableGardenPosts, FOLK_XP_LEVEL_2, FOLK_XP_LEVEL_3 } from './folk_roles';
+import { folkCap, folkName, FOLK_VALUE, guardStats, guardCheerStats, applyFolkXp, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity, availableGuardPosts, availableGardenPosts, FOLK_XP_LEVEL_2, FOLK_XP_LEVEL_3 } from './folk_roles';
+import { TOWER_STATS, applyTowerStats, unmannedTowerStats } from './tower_stats';
 import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
@@ -8611,7 +8612,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
   /** Vong 19 — cai thien D: tam tac dung cua cong trinh co vong pham vi (de ve vong xem truoc khi dung) */
   private buildRange(k: BuildKind): number {
-    if (k === 'THAP') return 430;
+    if (k === 'THAP') return TOWER_STATS.unmanned.range;
     if (k === 'BU_NHIN') return 300;
     if (k === 'HO_PHAP') return 260;
     if (k === 'DEN') return 120;
@@ -10394,9 +10395,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const t = this.terrain.addTurret(d.village.x + Math.cos(a) * 110, d.village.y + 30 + Math.sin(a) * 70, 0.55);
       const boosted = this.medBoostNight === this.nightNumber || this.cheerNight === this.nightNumber;
       const gs = boosted ? guardCheerStats(1) : guardStats(1);
-      t.range = gs.range;
-      t.fireRate = gs.fireRate;
-      t.damage = Math.round(gs.damage);
+      applyTowerStats(t, gs);
       t.lifeTime = t.maxLifeTime = 9999;
       t.villager = { name: p.name ?? 'Dân làng', ...looks[i % looks.length] };
     });
@@ -10412,9 +10411,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       pair.forEach((look, i) => {
         const t = this.terrain.addTurret(d.village.x + (i === 0 ? -90 : 90), d.village.y + 30, 0.55);
         const gs = guardStats(1);
-        t.range = gs.range;
-        t.fireRate = gs.fireRate;
-        t.damage = Math.round(gs.damage);
+        applyTowerStats(t, gs);
         t.lifeTime = t.maxLifeTime = 9999;
         t.villager = { name: look.name, shirt: look.shirt, hat: look.hat };
       });
@@ -10450,9 +10447,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     for (const t of this.terrain.turrets) {
       if (!t.persistent || !t.villager) continue;
       delete t.villager;
-      t.range = TURRET_UNMANNED_BASE.range;
-      t.fireRate = TURRET_UNMANNED_BASE.fireRate * mult;
-      t.damage = Math.round(TURRET_UNMANNED_BASE.damage * mult);
+      applyTowerStats(t, unmannedTowerStats(mult));
     }
   }
 
@@ -10468,9 +10463,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (!t.villager) continue;
       const f = folk.find((ff) => ff.role === 'CANH_GAC' && ff.postId != null && ff.postId === t.structId);
       const st = guardCheerStats(f ? f.level : 1);
-      t.range = st.range;
-      t.fireRate = st.fireRate;
-      t.damage = Math.round(st.damage);
+      applyTowerStats(t, st);
     }
   }
 
@@ -10501,17 +10494,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const t = this.terrain.turrets.find((tt) => tt.structId === f.postId);
         if (!t) continue;
         t.villager = look;
-        t.range = stats.range;
-        t.fireRate = stats.fireRate;
-        t.damage = Math.round(stats.damage);
+        applyTowerStats(t, stats);
         this.postedGuards.add(f.id);
       } else if (rec.build === 'CHOI') {
         const trap = this.village.traps.find((tt) => tt.structId === f.postId && tt.kind === 'CHOI');
         if (!trap) continue;
         const t = this.terrain.addTurret(trap.x, trap.y + 10, 0.55);
-        t.range = stats.range;
-        t.fireRate = stats.fireRate;
-        t.damage = Math.round(stats.damage);
+        applyTowerStats(t, stats);
         t.lifeTime = t.maxLifeTime = 9999;
         t.villager = look;
         this.postedGuards.add(f.id);

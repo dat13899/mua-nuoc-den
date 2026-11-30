@@ -2,6 +2,7 @@
 // Node import duoc. Game (game.ts) goi cac ham nay; moi so theo ke hoach muc 2.2,
 // tru cho ghi ro la giu thang cu cua game (thap co dan gac).
 import type { VillageFolk, VillageStructure, VillagerRole } from './types';
+import { TOWER_STATS } from './tower_stats';
 
 /** Ten hien thi + mo ta 1 dong cua 5 vai tro (cho bang dan lang phim I). */
 export const FOLK_ROLE_NAMES: Record<VillagerRole, string> = {
@@ -60,9 +61,11 @@ export function applyFolkXp(folk: VillageFolk, amount: number): { folk: VillageF
  * (330 tam, 2.4/s, 55 dmg = 132 DPS) yeu hon ca thap trong (430 tam, 7.0/s,
  * 24 dmg = 168 DPS) nen giao dan gac len thap lai lam thap yeu di — da bo.
  */
-export const GUARD_TOWER_BASE = { range: 430, fireRate: 7.0, damage: 24 };
+// Audit 10.7: 2 bang nay la 1 — deu tro ve TOWER_STATS (src/tower_stats.ts).
+// Giu ten export cu de game.ts/check khong phai doi.
+export const GUARD_TOWER_BASE = TOWER_STATS.guardBase;
 /** Thap khong co dan gac: tu ban nhu cu (addTurret mac dinh). */
-export const TURRET_UNMANNED_BASE = { range: 430, fireRate: 7.0, damage: 24 };
+export const TURRET_UNMANNED_BASE = TOWER_STATS.unmanned;
 export function guardStats(level: number): { range: number; fireRate: number; damage: number } {
   const lv = Math.max(1, Math.min(3, level));
   return {

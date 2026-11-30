@@ -34,6 +34,7 @@ import {
 } from './types';
 import { MathUtils } from './math';
 import { GameAssets } from './assets';
+import { turretStatsForPower } from './tower_stats';
 import { drawPixelText, snapWorldPx } from './palette';
 import { CampfireProp, TreeProp } from './depth_renderer';
 
@@ -740,19 +741,20 @@ export class TerrainManager {
   }
 
   addTurret(x: number, y: number, powerMult: number = 1.0): SentryTurret {
-    const life = Math.round(45 * powerMult);
+    // Audit 10.7: stats thap doc tu TOWER_STATS, khong ghi literal rieng.
+    const st = turretStatsForPower(powerMult);
     const turret: SentryTurret = {
       id: this.nextId++,
       x,
       y,
       radius: 16,
       angle: 0,
-      range: 430,
-      fireRate: 7.0 * powerMult,
+      range: st.range,
+      fireRate: st.fireRate,
       fireCooldown: 0,
-      damage: Math.round(24 * powerMult),
-      lifeTime: life,
-      maxLifeTime: life,
+      damage: st.damage,
+      lifeTime: st.lifeSeconds,
+      maxLifeTime: st.lifeSeconds,
       muzzleFlashTimer: 0,
     };
     this.turrets.push(turret);
