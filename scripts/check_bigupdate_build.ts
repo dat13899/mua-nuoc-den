@@ -12,7 +12,9 @@ import {
   PERSISTENT_BUILD_KINDS,
   PERSISTENT_RUNTIME_MAX,
   STRUCTURE_CAPS,
+  STRUCTURE_KIND_NAME,
   STRUCTURE_MIN_LEVEL,
+  STRUCTURE_VALUE,
   VILLAGE_STRUCTURE_KINDS,
   VILLAGE_STRUCTURE_MAX_HP,
   runtimeToSavedHp,
@@ -127,5 +129,13 @@ assert.equal(PERSISTENT_BUILD_COSTS.THAP.cash, 150);
 assert.equal(PERSISTENT_BUILD_COSTS.DEN.cash, 20);
 assert.equal(PERSISTENT_BUILD_COSTS.GIENG.stone, 10);
 assert.equal(PERSISTENT_BUILD_COSTS.GIENG.wood, 0);
+
+// 8. Giá trị cấp làng + tên hiển thị: đủ 10 loại, tường đá giá trị hơn tường gỗ
+for (const kind of VILLAGE_STRUCTURE_KINDS) {
+  assert.ok(STRUCTURE_VALUE[kind] > 0, `gia tri ${kind}`);
+  assert.ok(STRUCTURE_KIND_NAME[kind].length > 0, `ten ${kind}`);
+}
+assert.ok(STRUCTURE_VALUE.TUONG_DA > STRUCTURE_VALUE.TUONG_GO);
+assert.equal(STRUCTURE_VALUE.THAP_CANH, 150);
 
 console.log('bigupdate_build OK');

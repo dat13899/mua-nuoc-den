@@ -341,3 +341,34 @@ export function villageRingSealed(
   }
   return false;
 }
+
+/**
+ * Giá trị $ đại diện của mỗi loại công trình (để tính cấp làng từ tổng giá trị).
+ * RAO/TUONG chung loại TUONG_GO nên lấy giá TUONG ($40); THAP/CHOI chung THAP_CANH lấy giá THAP ($150).
+ */
+export const STRUCTURE_VALUE: Record<VillageStructureKind, number> = {
+  TUONG_GO: 40,
+  TUONG_DA: 120,
+  BAY_CHONG: 25,
+  BAY_NO: 80,
+  THAP_CANH: 150,
+  NHA_DAN: 100,
+  KHO: 60,
+  VUON_LANG: 50,
+  GIENG: 70,
+  DEN_LONG: 20,
+};
+
+/** Tên hiển thị của mỗi loại công trình (cho thông báo giới hạn số lượng). */
+export const STRUCTURE_KIND_NAME: Record<VillageStructureKind, string> = {
+  TUONG_GO: 'tường gỗ',
+  TUONG_DA: 'tường đá',
+  BAY_CHONG: 'bẫy chông',
+  BAY_NO: 'bẫy nổ',
+  THAP_CANH: 'tháp canh',
+  NHA_DAN: 'nhà dân',
+  KHO: 'kho',
+  VUON_LANG: 'vườn làng',
+  GIENG: 'giếng',
+  DEN_LONG: 'đèn lồng',
+};

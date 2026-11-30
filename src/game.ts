@@ -19,6 +19,9 @@ import {
   GameSettings,
   AdaptKind,
   Infusion,
+  type BarricadeProp,
+  type SentryTurret,
+  type VillageStructureKind,
 } from './types';
 import { Bullet } from './bullet';
 import { WaveSpawner, DropType } from './spawner';
@@ -49,6 +52,19 @@ import { UltFx } from './ult_fx';
 import { renderRiverBackdrop } from './river_backdrop';
 import { TextOverlay } from './text_overlay';
 import { Village, BLUEPRINTS, BUILD_ORDER, RES_ORDER, RES_NAME, CHARMS, CHARM_ORDER, drawResIcon, drawCharmIcon, type BuildKind, type ResNode, type Trap, type CharmId } from './village';
+import {
+  PERSISTENT_BUILD_KINDS,
+  PERSISTENT_BUILD_COSTS,
+  BUILD_KIND_TO_STRUCTURE_KIND,
+  STRUCTURE_MIN_LEVEL,
+  STRUCTURE_CAPS,
+  STRUCTURE_VALUE,
+  STRUCTURE_KIND_NAME,
+  villageLevelForValue,
+  villageRingSealed,
+  makeVillageStructure,
+  type PersistentBuildKind,
+} from './bigupdate';
 import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
@@ -8060,21 +8076,133 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const p = this.player;
       if (p.x > b.x - 16 && p.x < b.x + b.w + 16 && p.y > b.y - 16 && p.y < b.y + b.h + 16) return 'Đang đứng chắn chỗ rào';
     }
+    if (this.isPersistentBuildKind(k)) {
+      const sk = BUILD_KIND_TO_STRUCTURE_KIND[k];
+      const v = this.meta.data.village;
+      if (v.level < STRUCTURE_MIN_LEVEL[sk]) return `Cần làng cấp ${STRUCTURE_MIN_LEVEL[sk]} mới dựng được`;
+      if (this.persistentCount(sk) >= STRUCTURE_CAPS[sk][v.level - 1]) return `Đã dựng tối đa ${STRUCTURE_CAPS[sk][v.level - 1]} ${STRUCTURE_KIND_NAME[sk]}`;
+      // Tường/nhà/kho/giếng không được bịt kín làng — luôn chừa ít nhất 1 cổng
+      if (k === 'RAO' || k === 'TUONG' || k === 'TUONG_DA' || k === 'NHA_DAN' || k === 'KHO' || k === 'GIENG') {
+        const cand = this.village.structureBox(k, x, y);
+        const rects = this.terrain.barricades.filter((b) => !b.isDestroyed).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height }));
+        rects.push({ x: cand.x, y: cand.y, w: cand.w, h: cand.h });
+        if (villageRingSealed(rects, d.village.x, d.village.y, d.village.r)) return 'Bịt kín làng mất — chừa một cổng ra vào';
+      }
+    }
     return null;
   }
 
   private costText(k: BuildKind): string {
+    if (this.isPersistentBuildKind(k)) return this.persistentCostText(k);
     const c = BLUEPRINTS[k].cost;
     return RES_ORDER.filter((r) => c[r])
       .map((r) => `${c[r]} ${RES_NAME[r].toLowerCase()}`)
       .join(', ');
   }
 
+  // ---------------------------------------------------------- GĐ2: công trình vĩnh viễn
+  // Công trình giữ lại trả bằng $ + gỗ/đá (PERSISTENT_BUILD_COSTS, bigupdate.ts),
+  // 16 blueprint còn lại vẫn trả bằng tre/dầu/sắt/dừa và reset theo run như cũ.
+
+  private isPersistentBuildKind(k: BuildKind): k is PersistentBuildKind {
+    return (PERSISTENT_BUILD_KINDS as readonly string[]).includes(k);
+  }
+
+  private persistentCostText(k: PersistentBuildKind): string {
+    const c = PERSISTENT_BUILD_COSTS[k];
+    const parts = [`$${c.cash}`];
+    if (c.wood > 0) parts.push(`${c.wood} gỗ`);
+    if (c.stone > 0) parts.push(`${c.stone} đá`);
+    return parts.join(' + ');
+  }
+
+  /** Đủ tiền/nguyên liệu để dựng? (vĩnh viễn: $+gỗ/đá; còn lại: tre/dầu/sắt/dừa) */
+  private canAffordBuild(k: BuildKind): boolean {
+    return this.isPersistentBuildKind(k) ? this.canAffordPersistent(k) : this.village.canAfford(k);
+  }
+
+  private canAffordPersistent(k: PersistentBuildKind): boolean {
+    const c = PERSISTENT_BUILD_COSTS[k];
+    const v = this.meta.data.village;
+    return this.player.cash >= c.cash && v.wood >= c.wood && v.stone >= c.stone;
+  }
+
+  private payPersistent(k: PersistentBuildKind): void {
+    const c = PERSISTENT_BUILD_COSTS[k];
+    const v = this.meta.data.village;
+    this.player.cash -= c.cash;
+    v.wood -= c.wood;
+    v.stone -= c.stone;
+    this.meta.save();
+  }
+
+  /** Loại công trình lưu của một barricade (theo cờ stone/house/shed/well/mud/bamboo) */
+  private barricadeStructureKind(b: BarricadeProp): VillageStructureKind | null {
+    if (b.stone) return 'TUONG_DA';
+    if (b.house) return 'NHA_DAN';
+    if (b.shed) return 'KHO';
+    if (b.well) return 'GIENG';
+    if (b.mud || b.bamboo) return 'TUONG_GO';
+    return null;
+  }
+
+  /** Đếm công trình vĩnh viễn đang đứng (theo runtime, không theo save) */
+  private persistentCount(kind: VillageStructureKind): number {
+    let n = 0;
+    for (const t of this.village.traps) {
+      if (!t.persistent) continue;
+      if (BUILD_KIND_TO_STRUCTURE_KIND[t.kind as PersistentBuildKind] === kind) n++;
+    }
+    for (const b of this.terrain.barricades) {
+      if (!b.persistent || b.isDestroyed) continue;
+      if (this.barricadeStructureKind(b) === kind) n++;
+    }
+    for (const t of this.terrain.turrets) {
+      if (t.persistent && kind === 'THAP_CANH') n++;
+    }
+    return n;
+  }
+
+  /** Tính lại cấp làng từ tổng giá trị $ công trình vĩnh viễn (300 -> cấp 2, 900 -> cấp 3) */
+  private recomputeVillageLevel(): void {
+    const v = this.meta.data.village;
+    let value = 0;
+    for (const s of v.structures) value += STRUCTURE_VALUE[s.kind] ?? 0;
+    const next = villageLevelForValue(value);
+    if (next !== v.level) {
+      const up = next > v.level;
+      v.level = next;
+      if (up) {
+        this.particles.spawnFloatingText(`Làng lên cấp ${next}! Mở thêm công trình mới.`, this.player.x, this.player.y - 60, '#ffd27a', 14);
+        this.sound.playAchievement();
+      }
+    }
+  }
+
+  /** Ghi công trình vĩnh viễn vừa dựng vào save (x/y là offset so với tâm làng) + nối structId vào object runtime */
+  private registerPersistentStructure(k: PersistentBuildKind, obj: Trap | BarricadeProp | SentryTurret, x: number, y: number): void {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const v = this.meta.data.village;
+    const sk = BUILD_KIND_TO_STRUCTURE_KIND[k];
+    const id = v.nextId++;
+    const rec = makeVillageStructure(id, sk, Math.round(x - d.village.x), Math.round(y - d.village.y));
+    v.structures.push(rec);
+    obj.persistent = true;
+    obj.structId = id;
+    if ('repairCost' in obj) {
+      (obj as BarricadeProp).repairCost = Math.max(5, Math.ceil(PERSISTENT_BUILD_COSTS[k].cash / 2));
+    }
+    this.recomputeVillageLevel();
+    this.meta.save();
+  }
+
   private tryBuild() {
     const k = this.village.selected;
     const bp = BLUEPRINTS[k];
     const p = this.buildPoint();
-    if (!this.village.canAfford(k)) {
+    const persistent = this.isPersistentBuildKind(k);
+    if (persistent ? !this.canAffordPersistent(k) : !this.village.canAfford(k)) {
       this.particles.spawnFloatingText(`Thiếu đồ: cần ${this.costText(k)}`, this.player.x, this.player.y - 40, '#f8a070', 12);
       return;
     }
@@ -8095,19 +8223,26 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.particles.spawnFloatingText('Bắc xong cây cầu khỉ', p.x, p.y - 34, '#e8d07a', 12);
       return;
     }
-    this.village.pay(k);
+    if (persistent) this.payPersistent(k);
+    else this.village.pay(k);
+    // Object runtime vừa dựng (để nối vào save nếu là công trình vĩnh viễn)
+    let placedObj: Trap | BarricadeProp | SentryTurret | null = null;
     if (k === 'RAO') {
       const b = this.village.fenceBox(p.x, p.y);
       const bar = this.terrain.addBarricade(b.x, b.y, b.w, b.h, 320);
       bar.bamboo = true;
+      placedObj = bar;
       this.flowField.markDirty();
     } else if (k === 'TUONG') {
       const b = this.village.fenceBox(p.x, p.y);
       const bar = this.terrain.addBarricade(b.x, b.y, b.w, b.h, 960);
       bar.mud = true;
+      placedObj = bar;
       this.flowField.markDirty();
     } else if (k === 'THAP') {
-      this.terrain.addTurret(p.x, p.y, this.player.modifiers.turretPowerMult);
+      placedObj = this.terrain.addTurret(p.x, p.y, this.player.modifiers.turretPowerMult);
+      // Tháp vĩnh viễn không hết hạn trong run (như tháp có dân gác: lifeTime 9999)
+      placedObj.lifeTime = placedObj.maxLifeTime = 9999;
     } else if (k === 'HOA_DANG') {
       this.drifts.push({ id: this.driftId++, kind: 'LANTERN', x: p.x, y: p.y, vx: (Math.random() < 0.5 ? -1 : 1) * 12, life: 90, beached: false });
       this.rebuildLightPoints();
@@ -8121,14 +8256,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       else if (k === 'NHA_DAN') bar.house = true;
       else if (k === 'KHO') bar.shed = true;
       else bar.well = true;
+      placedObj = bar;
       this.flowField.markDirty();
     } else {
-      this.village.addTrap(k, p.x, p.y);
+      placedObj = this.village.addTrap(k, p.x, p.y);
       if (k === 'LU_DAU') this.chemistry.paintDisc(p.x, p.y, 95, CHEM_OIL, 600);
       if (k === 'DEN' || k === 'LUA') this.rebuildLightPoints();
       if (k === 'SUNG_BAY') this.village.traps[this.village.traps.length - 1].blood = this.player.aimAngle;
       if (k === 'MUOI') this.village.traps[this.village.traps.length - 1].blood = this.village.rotated ? 1 : 0;
     }
+    if (persistent && placedObj) this.registerPersistentStructure(k, placedObj, p.x, p.y);
     this.sound.playMinePlace();
     this.addShake(2, 0.08);
     this.particles.spawnFloatingText(`Dựng ${bp.name.toLowerCase()}`, p.x, p.y - 34, '#e8d07a', 12);
@@ -17032,7 +17169,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         ctx.fill();
         ctx.restore();
       }
-      this.village.renderGhost(ctx, bp.x, bp.y, this.village.canAfford(k) && this.canPlaceAt(k, bp.x, bp.y), this.runClock);
+      this.village.renderGhost(ctx, bp.x, bp.y, this.canAffordBuild(k) && this.canPlaceAt(k, bp.x, bp.y), this.runClock);
     }
     for (const b of this.bullets) b.render(ctx);
     this.particles.renderParticles(ctx, this.assets);
@@ -18555,7 +18692,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const k = BUILD_ORDER[i];
         const x = bx + j * sw;
         const sel = k === v.selected;
-        const ok = v.canAfford(k);
+        const ok = this.canAffordBuild(k);
         ctx.fillStyle = sel ? 'rgba(242, 179, 90, 0.22)' : 'rgba(8, 7, 6, 0.6)';
         ctx.beginPath();
         ctx.roundRect(x + 3, by, sw - 6, sh, u * 3);
@@ -18636,7 +18773,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       o.text(String(i + 1), x + 12, by + 10, '#e8b45a', 6);
     }
     const k = v.selected;
-    const afford = v.canAfford(k);
+    const afford = this.canAffordBuild(k);
     const bp = this.buildPoint();
     const problem = this.placeProblem(k, bp.x, bp.y);
     const br2 = this.buildRange(k);
