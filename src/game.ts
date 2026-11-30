@@ -1219,6 +1219,9 @@ export class Game {
   /** EMA khoang cach giua 2 khung rAF (ms): FPS = 1000/khung; khung ~= logic + ve + present */
   perfFrameMs = 16.7;
   private frameTick: number = 0;
+  /** Audit 6.2: menu/pause chi ve 1 khung tinh khi dirty (state vua doi hoac resize). */
+  private menuDirty = true;
+  private lastLoopState: GameState | null = null;
   private scratchNeighbors: Zombie[] = [];
   private scratchQuery: Zombie[] = [];
   private playerPosScratch = { x: 0, y: 0 };
@@ -1422,6 +1425,7 @@ export class Game {
     this.canvas.height = Math.floor(this.viewHeight * this.dpr);
 
     this.camera?.resize(this.viewWidth, this.viewHeight);
+    this.menuDirty = true;
     const vW = this.camera?.virtualWidth ?? 480;
     const vH = this.camera?.virtualHeight ?? 270;
     this.lighting?.resize(vW, vH);
@@ -7281,9 +7285,20 @@ export class Game {
       this.camera.update(dt);
     }
 
-    const r0 = performance.now();
-    this.render();
-    this.perfRenderMs += (performance.now() - r0 - this.perfRenderMs) * 0.05;
+    // Audit 6.2: menu/pause khong chay update nen khung hinh tinh — chi ve lai 1 khung
+    // khi vua chuyen sang MENU/PAUSED (hoac resize); PLAYING/GAME_OVER ve moi khung.
+    // An toan vi o MENU/PAUSED runClock/glCompositor deu dung yen nen khung tinh
+    // giong het khung ve lap lai truoc day.
+    if (this.lastLoopState !== this.state) {
+      if (this.state === GameState.MENU || this.state === GameState.PAUSED) this.menuDirty = true;
+      this.lastLoopState = this.state;
+    }
+    if (this.state === GameState.PLAYING || this.state === GameState.GAME_OVER || this.menuDirty) {
+      const r0 = performance.now();
+      this.render();
+      this.perfRenderMs += (performance.now() - r0 - this.perfRenderMs) * 0.05;
+      this.menuDirty = false;
+    }
     requestAnimationFrame((t) => this.loop(t));
   }
 
