@@ -1156,6 +1156,8 @@ export class Game {
   private keysPrev = new Set<string>();
   /** Trẻ con: kids playing tag in the square by day; some nights one has wandered off */
   private kids: { x: number; y: number; vx: number; vy: number; seed: number }[] = [];
+  /** O luoi san be tong tiep theo cap cho dan SQUARE (dat luc lap lang + cuu ve) */
+  private plazaCellNext = 0;
   /** Vong 17 — day tre hoc chu o san lang: chieu day 1 lan/ngay, +1 cong duc, bot 10 so */
   private teachDay = -1;
   private lostKid: { x: number; y: number; state: 'LOST' | 'FOLLOW'; name: string } | null = null;
@@ -6367,7 +6369,11 @@ export class Game {
       const v = this.terrain.delta?.village;
       if (this.doors.length && v) {
         const hi = Math.floor(Math.random() * this.doors.length);
-        for (let k = 0; k < 2; k++) this.people.push(newVillager(hi, this.doors[hi], (['FARM', 'FISH', 'SQUARE'] as Job[])[k], this.drySpotNear(v.x + (Math.random() - 0.5) * 200, v.y + 40 + Math.random() * 80, this.doors[hi].x, this.doors[hi].y)));
+        for (let k = 0; k < 2; k++) {
+          const job = (['FARM', 'FISH', 'SQUARE'] as Job[])[k];
+          const dry = this.drySpotNear(v.x + (Math.random() - 0.5) * 200, v.y + 40 + Math.random() * 80, this.doors[hi].x, this.doors[hi].y);
+          this.people.push(newVillager(hi, this.doors[hi], job, job === 'SQUARE' ? this.claimPlazaCell() ?? dry : dry));
+        }
       }
       this.sound.playAchievement();
       this.ui.showEventBanner('🛶 Cứu được gia đình mắc kẹt trên gò! Họ về làng ở, biếu bạn $40.', 4500);
@@ -9733,8 +9739,14 @@ export class Game {
             return squareSpot(i);
           }
           if (job === 'FISH') return bankNear(hx, hy, i);
+          if (job === 'SQUARE') {
+            // Moi dan quet san giu mot o luoi 48 tren san be tong; het o thi ve cho cu
+            const cell = this.claimPlazaCell();
+            if (cell) return cell;
+          }
           return squareSpot(i);
         };
+        this.plazaCellNext = 0;
         ({ people: this.people, doors: this.doors } = placeVillagers(delta.houses, spot, delta.village));
         for (let i = 0; i < 4; i++) this.kids.push({ x: delta.plaza.x + (Math.random() - 0.5) * Math.min(120, delta.plaza.w * 0.4), y: delta.plaza.y + (Math.random() - 0.5) * Math.min(80, delta.plaza.h * 0.4), vx: 0, vy: 0, seed: Math.random() * 100 });
         for (let i = 0; i < 6000 && this.wrecks.length < 3; i++) {
@@ -14115,6 +14127,15 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       }
     }
     return { x: fx, y: fy + 40 };
+  }
+
+  /** Cap o luoi san tiep theo cho dan SQUARE: het o thi tra null de dung diem cu. */
+  private claimPlazaCell(): { x: number; y: number } | null {
+    const d = this.terrain.delta;
+    if (!d) return null;
+    const cell = d.plazaCell(this.plazaCellNext);
+    if (cell) this.plazaCellNext++;
+    return cell;
   }
 
   /** One step toward (tx, ty) that never wades into deep water: try straight, then slide

@@ -115,7 +115,7 @@ function makeLook(seed: number): Look {
 /** One more villager moving into house `house` (a rescued family member) */
 export function newVillager(house: number, door: Door, job: Job, spot: { x: number; y: number }): Villager {
   const seed = Math.random() * 100;
-  const so = slotOffset(Math.floor(seed * 10));
+  const so = job === 'SQUARE' ? { x: 0, y: 0 } : slotOffset(Math.floor(seed * 10));
   return {
     x: door.x, y: door.y, house, job, jx: spot.x, jy: spot.y, ox: so.x, oy: so.y, role: ROLE[job], state: 'OUT', seed,
     act: 'WALK', actT: 0, wx: spot.x + so.x, wy: spot.y + so.y, face: 1, walkT: 0, moving: false, look: 0, lookT: 2, blinkT: 3, greetT: 0,
@@ -144,7 +144,8 @@ export function placeVillagers(
       if (job === 'SQUARE') squareN++;
       const s = jobSpot(job, people.length, _h);
       const seed = Math.random() * 100;
-      const so = slotOffset(people.length);
+      // Dan san giu o luoi 48 thay cho slot tron: ox/oy = 0 de tam o cach nhau dung 48
+      const so = job === 'SQUARE' ? { x: 0, y: 0 } : slotOffset(people.length);
       people.push({
         x: doors[i].x, y: doors[i].y, house: i, job, jx: s.x, jy: s.y, ox: so.x, oy: so.y, role: ROLE[job], state: 'OUT', seed,
         act: 'WALK', actT: 0, wx: s.x + so.x, wy: s.y + so.y, face: 1, walkT: 0, moving: false, look: 0, lookT: 2, blinkT: 3, greetT: 0,
@@ -291,8 +292,11 @@ export function updateVillagers(
       let placed = false;
       for (let k = 0; k < 4 && !placed; k++) {
         const a = Math.random() * Math.PI * 2;
-        const nx = v.jx + v.ox + Math.cos(a) * 30;
-        const ny = v.jy + v.oy + Math.sin(a) * 20;
+        // Dan san chi dao quanh trong o luoi cua minh (48 world): ban kinh 20x14
+        const rx = v.job === 'SQUARE' ? 20 : 30;
+        const ry = v.job === 'SQUARE' ? 14 : 20;
+        const nx = v.jx + v.ox + Math.cos(a) * rx;
+        const ny = v.jy + v.oy + Math.sin(a) * ry;
         if (!canStep || canStep(nx, ny, v.x, v.y)) {
           v.wx = nx;
           v.wy = ny;
@@ -323,7 +327,8 @@ export function updateVillagers(
     if (canStep && !canStep(px, py, v.x, v.y)) return false;
     v.x = px;
     v.y = py;
-    if (v.act === 'WORK' || v.act === 'IDLE') {
+    // Dan san khong doi diem dung theo luc day: bi day ra thi tu di ve tam o cua minh
+    if ((v.act === 'WORK' || v.act === 'IDLE') && v.job !== 'SQUARE') {
       v.wx += sx;
       v.wy += sy;
     }

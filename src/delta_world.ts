@@ -413,6 +413,31 @@ export class DeltaWorld {
     return x >= this.plaza.x0 - margin && x < this.plaza.x1 + margin && y >= this.plaza.y0 - margin && y < this.plaza.y1 + margin;
   }
 
+  /** Luoi o 48 world tren san: o thu i (bo qua o giu cho vong tron/ban/o lo co va
+   *  o khong kho hoac trong nha), tra ve tam o hoac null khi san het o. Dan SQUARE
+   *  moi nguoi mot o nen tam o cach nhau toi thieu 48 world, khong dinh nhau duoc. */
+  plazaCell(i: number): { x: number; y: number } | null {
+    const CELL = 48;
+    const cols = Math.floor(this.plaza.w / CELL);
+    const rows = Math.floor(this.plaza.h / CELL);
+    let seen = -1;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const x = this.plaza.x0 + c * CELL + CELL / 2;
+        const y = this.plaza.y0 + r * CELL + CELL / 2;
+        // Giu cho: vong tron giua san, ban o an quan, o lo co
+        if (Math.hypot(x - this.plaza.x, y - this.plaza.y) < this.plazaMarks.circleR + 24) continue;
+        if (Math.hypot(x - this.plazaMarks.oaq.x, y - this.plazaMarks.oaq.y) < 48) continue;
+        if (Math.hypot(x - this.plazaMarks.loco.x, y - this.plazaMarks.loco.y) < 48) continue;
+        // Chi dung o kho, khong trong nha
+        if (this.elevationAt(x, y) <= 0.4 || this.inHouseFootprint(x, y)) continue;
+        seen++;
+        if (seen === i) return { x, y };
+      }
+    }
+    return null;
+  }
+
   /** San be tong random theo seed: rong 320-520, cao 220-360, moc tu tam lang
    *  (hat giong 80x60, tam lang khong bao gio nam trong nha — do o 36 world mep
    *  nha gan tam nhat la 103) roi mo tung phia 20 world mot buoc, dung khi cham

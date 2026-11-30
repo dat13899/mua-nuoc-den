@@ -117,6 +117,25 @@ for (const id of RIVER_MAPS) {
     }
     // a real village
     assert.ok(w.houses.length >= (id === 'BEN_DAU_NGUON' ? 9 : 5), `${tag}: village has houses (${w.houses.length})`);
+    // san choi chung bang be tong giua lang: co vua, khong de nha/cua, giu tam lang,
+    // luoi o 48 du cho dan san dung rieng tung o
+    const pz = w.plaza;
+    assert.ok(pz.w >= 200 && pz.w <= 560 && pz.h >= 140 && pz.h <= 400, `${tag}: plaza ${pz.w}x${pz.h}`);
+    assert.ok(w.inPlaza(L.village.x, L.village.y), `${tag}: plaza holds the village centre`);
+    for (const h of w.houses) {
+      assert.ok(!(pz.x0 < h.x + h.w + 24 && pz.x1 > h.x - 24 && pz.y0 < h.y + h.h + 24 && pz.y1 > h.y - 24), `${tag}: plaza clear of houses`);
+      assert.ok(!w.inPlaza(h.x + h.w / 2, h.y + h.h + 14), `${tag}: plaza clear of doors`);
+    }
+    const cells: { x: number; y: number }[] = [];
+    for (let i = 0; i < 12; i++) {
+      const c = w.plazaCell(i);
+      if (!c) break;
+      cells.push(c);
+    }
+    assert.ok(cells.length >= 8, `${tag}: plaza cells (${cells.length})`);
+    for (let i = 0; i < cells.length; i++)
+      for (let j = i + 1; j < cells.length; j++)
+        assert.ok(Math.hypot(cells[i].x - cells[j].x, cells[i].y - cells[j].y) >= 48, `${tag}: plaza cells 48 apart`);
     // every house stands on the same piece of walkable ground as the village square,
     // so a villager can always walk home without crossing water
     const villageLand = w.landId(L.village.x, L.village.y);
