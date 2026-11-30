@@ -692,6 +692,8 @@ export class Game {
   private dauTamBarkDay = -1;
   /** Vòng 43 — cải thiện E: Mực sủa báo lựu ra quả chín buổi sáng (1 lần/ngày) */
   private luuBarkDay = -1;
+  /** Vòng 44 — cải thiện E: Mực sủa báo sa kê ra quả chín buổi sáng (1 lần/ngày) */
+  private saKeBarkDay = -1;
   private avocadoBarkDay = -1;
   /** Vòng 34 — cải thiện E: Mực sủa báo măng cụt ra quả chín buổi sáng (1 lần/ngày) */
   private mangosteenBarkDay = -1;
@@ -2492,6 +2494,12 @@ export class Game {
       if (this.saKe && this.saKe.plantedDay >= 0 && this.saKe.total < 2 && this.nightNumber > this.saKe.plantedDay + 1) {
         this.saKe.fruits++;
         this.saKe.total++;
+        // Vòng 44 — cải thiện E: Mực sủa báo sa kê ra quả chín buổi sáng + banner nhắc đi hái
+        if (this.saKe.fruits === 1 && this.saKeBarkDay !== this.nightNumber) {
+          this.saKeBarkDay = this.nightNumber;
+          this.dog.barked = 'Gâu gâu! Cây sa kê ra quả rồi — đói thì hái ăn +30 bụng, không thì bán $18!';
+          this.ui.showEventBanner('🍈 Sa kê chín trên cây! Mực sủa báo — hái ăn +30 bụng hoặc bán $18/quả.', 5000);
+        }
       }
       // Vòng 40 — cây mận: 2 đêm sau ra thêm 1 quả mỗi sáng (tối đa 2 quả rồi tàn)
       if (this.man && this.man.plantedDay >= 0 && this.man.total < 2 && this.nightNumber > this.man.plantedDay + 1) {
@@ -7770,6 +7778,7 @@ export class Game {
     this.trungCaBarkDay = -1;
     this.dauTamBarkDay = -1;
     this.luuBarkDay = -1;
+    this.saKeBarkDay = -1;
     this.camSanh = null;
     this.quytDuong = null;
     this.man = null;
