@@ -45,6 +45,13 @@ export class Dog {
   hearts = 0;
   /** 0..10: grows with petting and feeding, makes the bite stronger */
   bond = 2;
+  /** GĐ4: nâng cấp chó Mực mở bằng Hồn (đặt lại mỗi run từ meta.dog trong startNewRun) */
+  rogueBiteMult = 1;
+  rogueSpeedMult = 1;
+  /** GĐ4: Giữ Nhà — ban đêm ở lại làng, cắn quái tới gần tường */
+  guardVillage = false;
+  villageX = 0;
+  villageY = 0;
   /** Where it was told to stay */
   stayX = 0;
   stayY = 0;
@@ -90,7 +97,8 @@ export class Dog {
   }
 
   get biteDamage() {
-    return 22 + this.bond * 3;
+    // GĐ4: Cắn Mạnh — sát thương cắn +50%
+    return (22 + this.bond * 3) * this.rogueBiteMult;
   }
 
   update(
@@ -126,8 +134,10 @@ export class Dog {
     }
 
     const guarding = this.state === 'STAY';
-    const homeX = guarding ? this.stayX : px;
-    const homeY = guarding ? this.stayY : py;
+    // GĐ4: Giữ Nhà — ban đêm nhà của chó là làng, không phải chỗ người chơi đứng
+    const villageGuard = this.guardVillage && night;
+    const homeX = guarding ? this.stayX : villageGuard ? this.villageX : px;
+    const homeY = guarding ? this.stayY : villageGuard ? this.villageY : py;
     if (guarding) {
       tx = this.stayX;
       ty = this.stayY;
@@ -137,7 +147,7 @@ export class Dog {
       this.pointAt = null;
       if (this.target && (this.target.isDead || Math.hypot(this.target.x - homeX, this.target.y - homeY) > 320)) this.target = null;
       if (!this.target) {
-        this.target = findEnemy(homeX, homeY, guarding ? 260 : 230);
+        this.target = findEnemy(homeX, homeY, guarding || villageGuard ? 260 : 230);
         if (this.target && this.barkCd <= 0) {
           this.barked = 'GÂU GÂU!';
           this.barkCd = 4;
@@ -155,6 +165,11 @@ export class Dog {
         if (crowd >= 5 + Math.floor(this.bond / 4)) this.daze(6);
       } else {
         if (!guarding) this.state = 'FOLLOW';
+        // GĐ4: Giữ Nhà — không có quái thì về giữa làng chờ, không bám theo người chơi
+        if (villageGuard) {
+          tx = this.villageX;
+          ty = this.villageY;
+        }
         const far = findEnemy(homeX, homeY, 520);
         if (far && this.barkCd <= 0) {
           this.barked = 'Gừ...';
@@ -223,6 +238,8 @@ export class Dog {
       }
     }
 
+    // GĐ4: Chạy Nhanh — tốc độ chó +25%
+    speed *= this.rogueSpeedMult;
     const dx = tx - this.x;
     const dy = ty - this.y;
     const d = Math.hypot(dx, dy);
@@ -235,8 +252,8 @@ export class Dog {
       this.vx *= 0.7;
       this.vy *= 0.7;
     }
-    // Never get left behind (unless told to stay)
-    if (!guarding && Math.hypot(px - this.x, py - this.y) > 700) {
+    // Never get left behind (unless told to stay, or guarding the village — GĐ4 Giữ Nhà)
+    if (!guarding && !villageGuard && Math.hypot(px - this.x, py - this.y) > 700) {
       this.x = px - 30;
       this.y = py + 12;
     }

@@ -27,7 +27,7 @@ import {
   type VillagerRole,
 } from './types';
 import { Bullet } from './bullet';
-import { WaveSpawner, DropType } from './spawner';
+import { WaveSpawner, DropType, type ItemDrop } from './spawner';
 import { ParticleSystem } from './particles';
 import { SoundManager } from './audio';
 import { LightingSystem } from './lighting';
@@ -5574,6 +5574,11 @@ export class Game {
     const startX = this.terrain.delta ? this.terrain.delta.village.x : this.terrain.worldWidth / 2;
     const startY = this.terrain.delta ? this.terrain.delta.village.y + 40 : this.terrain.worldHeight / 2;
     this.player = new Player(startX, startY, this.meta.data, opId);
+    // GĐ4: nâng cấp chó Mực từ meta.dog (mở bằng Hồn, cộng dồn) — áp dụng mọi map
+    const dogUp = this.meta.data.meta.dog;
+    this.dog.rogueBiteMult = dogUp.includes('MUC_CAN_MANH') ? 1.5 : 1;
+    this.dog.rogueSpeedMult = dogUp.includes('MUC_CHAY_NHANH') ? 1.25 : 1;
+    this.dog.guardVillage = dogUp.includes('MUC_GIU_NHA');
     this.camera.snapTo(startX, startY);
 
     this.zombies = [];
@@ -5662,6 +5667,9 @@ export class Game {
       this.village.generate(delta, seed, (x, y) => this.placeFree(x, y, 30));
       this.restorePersistentStructures();
       this.dog.placeAt(delta.village.x, delta.village.y + 40);
+      // GĐ4: Giữ Nhà — cho chó biết tâm làng để ở lại canh đêm
+      this.dog.villageX = delta.village.x;
+      this.dog.villageY = delta.village.y;
       // what earlier runs left you (lab upgrades): materials, a stocked pantry, a dog that already knows you
       const up = this.meta.data.upgrades;
       this.village.res.TRE += up.resRank;
@@ -9741,10 +9749,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.warnBarkT = Math.max(0, this.warnBarkT - dt);
     if (night && this.warnBarkT <= 0 && !this.dog.barked && this.terrain.delta) {
       const v = this.terrain.delta.village;
-      const near = this.zombies.find((z) => !z.isDead && z.emergeTimer <= 0 && Math.hypot(z.x - v.x, z.y - v.y) < 450);
+      // GĐ4: Cảnh Giới — chó sủa báo sớm hơn (tầm 700 thay vì 450) và nhắc lại sau 15s thay vì 25s
+      const alert = this.meta.data.meta.dog.includes('MUC_CANH_GIOI');
+      const near = this.zombies.find((z) => !z.isDead && z.emergeTimer <= 0 && Math.hypot(z.x - v.x, z.y - v.y) < (alert ? 700 : 450));
       if (near) {
-        this.dog.barked = 'Gâu gâu! Có ma mò tới làng!';
-        this.warnBarkT = 25;
+        this.dog.barked = alert ? 'Gâu gâu! Có quái tới gần!' : 'Gâu gâu! Có ma mò tới làng!';
+        this.warnBarkT = alert ? 15 : 25;
       }
     }
     if (this.dog.barked) {
@@ -16432,9 +16442,27 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     for (let i = this.spawner.itemDrops.length - 1; i >= 0; i--) {
       const drop = this.spawner.itemDrops[i];
       const dist = MathUtils.distance(this.player.x, this.player.y, drop.x, drop.y);
-
       if (dist <= this.player.radius + drop.radius + 8) {
-        this.sound.playPickup();
+        this.collectDrop(drop);
+        this.spawner.itemDrops.splice(i, 1);
+      }
+    }
+    // GĐ4: Đánh Hơi — chó Mực tự nhặt đồ rơi quanh bạn (trong 120 world), mang về
+    if (this.meta.data.meta.dog.includes('MUC_DANH_HOI')) {
+      for (let i = this.spawner.itemDrops.length - 1; i >= 0; i--) {
+        const drop = this.spawner.itemDrops[i];
+        if (MathUtils.distance(this.player.x, this.player.y, drop.x, drop.y) <= 120) {
+          this.collectDrop(drop);
+          this.particles.spawnFloatingText('Mực mang về!', this.dog.x, this.dog.y - 34, '#f0d8a0', 11);
+          this.spawner.itemDrops.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  /** Nhặt một món đồ rơi: hiệu quả giống hệt khi người chơi chạm vào. */
+  private collectDrop(drop: ItemDrop) {
+    this.sound.playPickup();
         if (drop.type === DropType.MEDKIT) {
           this.player.heal(35);
           this.particles.spawnFloatingText('+35 MÁU', this.player.x, this.player.y - 30, '#4ade80', 15);
@@ -16462,9 +16490,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.player.switchWeapon(3);
           this.particles.spawnFloatingText(`CÓ SÚNG MỚI: ${WEAPON_DEFINITIONS[WeaponType.GRENADE_LAUNCHER].name}`, this.player.x, this.player.y - 34, '#f87171', 16);
         }
-        this.spawner.itemDrops.splice(i, 1);
-      }
-    }
   }
 
   private updateSupplyCrates() {
