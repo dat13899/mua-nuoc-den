@@ -438,7 +438,8 @@ export class DeltaWorld {
     return null;
   }
 
-  /** San be tong random theo seed: rong 320-520, cao 220-360, moc tu tam lang
+  /** San be tong random theo seed: rong 640-1040, cao 440-720 (gap 2 lan pass truoc),
+   *  moc tu tam lang
    *  (hat giong 80x60, tam lang khong bao gio nam trong nha — do o 36 world mep
    *  nha gan tam nhat la 103) roi mo tung phia 20 world mot buoc, dung khi cham
    *  dich random hoac nha gan nhat (+24 de khong de len cua nha). San luon giu
@@ -446,8 +447,8 @@ export class DeltaWorld {
   private placePlaza() {
     const v = this.layout.village;
     const r = this.seedRnd;
-    const tW = 160 + r() * 100;
-    const tH = 110 + r() * 70;
+    const tW = 320 + r() * 200;
+    const tH = 220 + r() * 140;
     let x0 = v.x - 40;
     let x1 = v.x + 40;
     let y0 = v.y - 30;
