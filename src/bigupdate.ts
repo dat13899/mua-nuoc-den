@@ -454,6 +454,15 @@ export function postLabel(s: VillageStructure): string {
   return `${name ?? 'Công trình'} #${s.id}`;
 }
 
+// Audit 1.5: lan keo ve thu 2 (vet seo thu 2) phai co gia that — 1 cong trinh
+// vinh vien ngau nhien bi pha (neu lang chua co cong trinh nao thi mat them
+// 25% tien mang theo). Chi chon cong trinh con HP (> 0).
+export function pickStructureToSacrifice(structures: VillageStructure[]): VillageStructure | null {
+  const alive = structures.filter((s) => s.hp > 0);
+  if (!alive.length) return null;
+  return alive[Math.floor(Math.random() * alive.length)];
+}
+
 // ------------------------------------------------------------------ GĐ4: mở khóa roguelite
 // Hồn + 4 súng + 6 bùa roguelite + 5 nâng cấp chó Mực (kế hoạch mục 3.1).
 // LƯU Ý TÁCH HỌ BÙA: 6 bùa này (RogueCharmId, lưu trong meta.charms/equippedCharms,

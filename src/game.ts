@@ -69,6 +69,7 @@ import {
   STRUCTURE_VALUE,
   STRUCTURE_KIND_NAME,
   postLabel,
+  pickStructureToSacrifice,
   villageLevelForValue,
   villageRingSealed,
   runtimeToSavedHp,
@@ -7470,6 +7471,10 @@ export class Game {
     this.narrator.say('REVIVE', true);
     p.isDead = false;
     let lost = 0;
+    // Audit 1.5: lan keo ve thu 2 (vet seo thu 2) mat them 1 cong trinh vinh vien
+    // ngau nhien bi pha, hoac 25% tien mang theo neu lang chua co cong trinh nao.
+    let sacrificed: string | null = null;
+    let extraLost = 0;
     if (paid) {
       // the ferryman takes your good deeds as the fare and rows you back whole
       this.deeds = Math.max(0, this.deeds - need);
@@ -7478,6 +7483,16 @@ export class Game {
       p.maxHealth = Math.max(40, p.maxHealth - 15);
       lost = Math.floor(p.cash / 2);
       p.cash -= lost;
+      if (this.scars >= 2) {
+        const victim = pickStructureToSacrifice(this.meta.data.village.structures);
+        if (victim) {
+          sacrificed = postLabel(victim);
+          this.destroyPersistentStructure(victim.id);
+        } else {
+          extraLost = Math.floor(p.cash * 0.25);
+          p.cash -= extraLost;
+        }
+      }
     }
     p.health = p.maxHealth;
     // The villagers burn lantern oil to find you: up to two lit lanterns go dark
@@ -7499,8 +7514,8 @@ export class Game {
     this.updateMusicState();
     this.ui.showNoteCard(
       paid ? `Ông lái đò nhận tiền đò — bạn ngã xuống vì ${this.lastHitBy}` : `Vết sẹo ${this.scars}/2 — bạn ngã xuống vì ${this.lastHitBy}`,
-      paid ? `Bao nhiêu việc tốt bạn làm cho xóm đủ trả tiền đò. Ông chèo bạn ngược về bến lúc rạng sáng, lành lặn như cũ${doused.length ? `, chỉ ${doused.length} đèn lồng đã tắt` : ''}.` : `Không đủ tiền đò (cần ${need} việc tốt). Dân làng kéo bạn về bến lúc rạng sáng. Mất $${lost}, 15 máu tối đa${doused.length ? ` và ${doused.length} đèn lồng đã tắt` : ''}. ${
-        this.scars >= 2 ? 'Lần ngã tới sẽ không ai cứu nổi nữa.' : 'Đêm nay nhớ thắp đèn, đứng gần chỗ sáng.'
+      paid ? `Bao nhiêu việc tốt bạn làm cho xóm đủ trả tiền đò. Ông chèo bạn ngược về bến lúc rạng sáng, lành lặn như cũ${doused.length ? `, chỉ ${doused.length} đèn lồng đã tắt` : ''}.` : `Không đủ tiền đò (cần ${need} việc tốt). Dân làng kéo bạn về bến lúc rạng sáng. Mất ${lost}, 15 máu tối đa${doused.length ? ` và ${doused.length} đèn lồng đã tắt` : ''}${sacrificed ? `, ${sacrificed} bị phá tan` : ''}${extraLost ? `, mất thêm ${extraLost}` : ''}. ${
+        this.scars >= 2 ? 'Lần ngã tới sẽ không ai cứu nổi nữa.' : 'Lần ngã tới mà còn được kéo về, làng sẽ mất 1 công trình (hoặc 25% tiền nếu chưa có công trình).'
       }`,
       false,
       this.meta.data.journal.length,
@@ -8969,6 +8984,23 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       next.push(rec);
     }
     v.structures = next;
+    this.recomputeVillageLevel();
+    this.meta.save();
+  }
+
+  /** Audit 1.5: pha 1 cong trinh vinh vien theo id save (keo ve lan 2) — xoa khoi
+   * save + runtime (trap/barricade/turret), tinh lai cap lang. */
+  private destroyPersistentStructure(structId: number): void {
+    const v = this.meta.data.village;
+    v.structures = v.structures.filter((s) => s.id !== structId);
+    const ti = this.village.traps.findIndex((t) => t.structId === structId);
+    if (ti >= 0) this.village.traps.splice(ti, 1);
+    for (const b of this.terrain.barricades) {
+      if (b.structId === structId) b.isDestroyed = true;
+    }
+    const tu = this.terrain.turrets.findIndex((t) => t.structId === structId);
+    if (tu >= 0) this.terrain.turrets.splice(tu, 1);
+    this.flowField.markDirty();
     this.recomputeVillageLevel();
     this.meta.save();
   }
