@@ -19790,13 +19790,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       o.text(tl.end > 0 ? (tl.failed ? 'Hỏng rồi' : 'Bùa linh nghiệm!') : `Vẽ theo nét: ${pattern}   (${Math.ceil(tl.t)} giây)`, this.viewWidth / 2, Math.round(o.unit * 222), '#f8ecd0', 8);
     }
     const say = this.narrator.current();
-    if (say) {
+    // Audit2 2.12: an khung thoai Ba Ngoai khi buildMode mo (panel menu xay
+    // che mo chu thoai) — dong menu la hien lai neu cau thoai van con, nhu
+    // da an cum cap/XP khi buildMode. Bo nhanh doi len H-132u (khong du).
+    if (say && !v.buildMode) {
       // Audit 4.3: doi khung thoai len H-100u (truoc H-70u) — nen + chu thoai
       // de dung len 2 dong goi y phim (H-69u/H-62u) va dong CAP (H-52u).
       let y = H - Math.round(o.unit * 100);
       const ps = this.promptScreen;
-      if (v.buildMode) y = H - Math.round(o.unit * 132);
-      else if (ps && ps.y > this.viewHeight * 0.55) y = Math.min(ps.y - Math.round(o.unit * 30), H - Math.round(o.unit * 100));
+      if (ps && ps.y > this.viewHeight * 0.55) y = Math.min(ps.y - Math.round(o.unit * 30), H - Math.round(o.unit * 100));
       const full = `“${say.text}${say.done ? '”' : ''}`;
       const sayLay = o.layoutText(full, 8);
       o.draw((ctx, u) => {

@@ -83,9 +83,10 @@ must(game, /this\.meta\.data\.meta = defaultRogueMeta\(\);/, 'game: reset phai v
 // B5. Sửa tràn/chồng thấy qua ảnh chụp thật.
 // 5a. Dialog mở khóa không cuộn xuống đáy khi mở (autofocus ở nút ĐÓNG gây cuộn).
 mustNot(html, /id="closeRogueBtn"[^>]*autofocus/, 'html: nut ĐÓNG dialog mo khoa khong duoc autofocus');
-// 5b. Chế độ xây: ẩn cụm cấp/XP/kỹ năng (nằm đúng vùng ô xây), phụ đề dời lên cao.
+// 5b. Chế độ xây: ẩn cụm cấp/XP/kỹ năng (nằm đúng vùng ô xây), phu de an han
+// (Audit2 2.12: doi len 132u van bi panel che mo nen an han thay vi doi).
 must(game, /if \(ch && !v\.buildMode\) \{/, 'game: cum cap/XP/ky nang phai an khi o che do xay');
-must(game, /if \(v\.buildMode\) y = H - Math\.round\(o\.unit \* 132\);/, 'game: phu de phai doi len 132u khi o che do xay');
+must(game, /if \(say && !v\.buildMode\) \{/, 'game: phu de phai an khi o che do xay');
 // 5c. Gợi ý phím C ghi đúng chức năng hiện tại (menu Xây làng, không còn "Dựng rào...").
 must(html, /<kbd>C<\/kbd> Xây làng/, 'html: goi y phim C phai ghi Xay lang');
 mustNot(html, /Dựng rào, bẫy, đèn, bù nhìn/, 'html: khong con goi y phim C cu "Dung rao..."');
@@ -203,5 +204,9 @@ must(game, /this\.viewWidth - 12, hint2Y/, 'game audit2 2.10: goi y dong 2 phai 
 
 // Audit2 2.11: FPS chi hien khi ?debug hoac build DEV; ban live mac dinh an.
 must(game, /if \(!import\.meta\.env\.DEV && !new URLSearchParams\(window\.location\.search\)\.has\('debug'\)\) return;/, 'game audit2 2.11: renderFpsLine phai an khi khong ?debug va khong DEV');
+
+// Audit2 2.12: an khung thoai Ba Ngoai khi buildMode mo (panel menu xay che mo).
+// (assert must cho if (say && !v.buildMode) da co o muc 5b tren.)
+mustNot(game, /if \(v\.buildMode\) y = H - Math\.round\(o\.unit \* 132\);/, 'game audit2 2.12: bo nhanh doi thoai len H-132u (khong du, da an han)');
 
 console.log('gd6_ui OK');
