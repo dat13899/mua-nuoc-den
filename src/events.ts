@@ -11,10 +11,6 @@ import type { Zombie } from './zombie';
 export interface GameEvents {
   /** A drowned died (any cause). Emitted from Game.onZombieKilled. */
   'zombie-killed': { zombie: Zombie; fromBarrel: boolean };
-  /** A night just ended (dawn crossed). Payload is the night that ended. */
-  dawn: { night: number };
-  /** A night just began (dusk crossed). Payload is the night starting. */
-  dusk: { night: number };
 }
 
 export type GameEventName = keyof GameEvents;

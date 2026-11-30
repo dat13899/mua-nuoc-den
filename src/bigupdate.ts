@@ -514,12 +514,6 @@ export function rogueKillKind(type: string, affix: string, isFolkBoss: boolean):
   return 'normal';
 }
 
-export function hasRogueGun(meta: RogueMetaData, id: RogueGunId): boolean {
-  return meta.guns.includes(id);
-}
-export function hasRogueCharm(meta: RogueMetaData, id: RogueCharmId): boolean {
-  return meta.charms.includes(id);
-}
 export function hasRogueDog(meta: RogueMetaData, id: RogueDogId): boolean {
   return meta.dog.includes(id);
 }

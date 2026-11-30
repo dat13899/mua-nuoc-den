@@ -115,29 +115,3 @@ export class VerletChain {
     ctx.restore();
   }
 }
-
-export class LowerBodyRig {
-  /** Renders grounded pixel contact shadow & subtle foot indicator in 3/4 oblique view */
-  static renderLegs(
-    ctx: CanvasRenderingContext2D,
-    moveAngle: number,
-    isMoving: boolean,
-    walkCycle: number,
-    pantColor: string = '#090b14',
-    bootAccent: string = '#334155',
-    alpha: number = 1.0
-  ) {
-    ctx.save();
-    ctx.globalAlpha = alpha * 0.52;
-    ctx.fillStyle = pantColor;
-    ctx.fillRect(-10, -2, 20, 6);
-    if (isMoving) {
-      ctx.globalAlpha = alpha * 0.65;
-      const step = Math.round(Math.sin(walkCycle) * 4);
-      const dustX = Math.round(-Math.cos(moveAngle) * 10 + step);
-      ctx.fillStyle = bootAccent;
-      ctx.fillRect(dustX - 1, 2, 3, 2);
-    }
-    ctx.restore();
-  }
-}

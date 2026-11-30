@@ -626,4 +626,3 @@ export interface AchievementDef {
   rewardShards: number;
 }
 
-export type TerrainProp = WallProp | BarrelProp | BarricadeProp | MudProp;

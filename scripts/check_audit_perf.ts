@@ -62,4 +62,21 @@ assert.ok(delta.includes('const depth = this.cellDepth(gx, y);'), 'shimmer phai 
 assert.ok(delta.includes('const depth = this.cellDepth(x, y);'), 'bot phai tra cellDepth thay vi depthAt');
 assert.ok(!delta.includes('const depth = this.depthAt(gx, y);') && !delta.includes('const depth = this.depthAt(x, y);'), 'renderWater khong goi depthAt cho shimmer/bot nua');
 
-console.log('audit_perf 6.6-6.11 OK');
+
+// --- 10.3: code chet da xoa khong duoc quay lai
+const kin = fs.readFileSync(root + 'src/kinematics.ts', 'utf8');
+const types = fs.readFileSync(root + 'src/types.ts', 'utf8');
+const folk = fs.readFileSync(root + 'src/folk_roles.ts', 'utf8');
+const events = fs.readFileSync(root + 'src/events.ts', 'utf8');
+const big = fs.readFileSync(root + 'src/bigupdate.ts', 'utf8');
+const deltaWorld = fs.readFileSync(root + 'src/delta_world.ts', 'utf8');
+assert.ok(!kin.includes('LowerBodyRig'), 'LowerBodyRig chet phai giu xoa');
+assert.ok(!types.includes('TerrainProp'), 'TerrainProp chet phai giu xoa');
+assert.ok(!folk.includes('folkAtPost'), 'folkAtPost chet phai giu xoa');
+assert.ok(!events.includes('dawn:') && !events.includes('dusk:'), 'event dawn/dusk chet phai giu xoa');
+assert.ok(!big.includes('hasRogueGun') && !big.includes('hasRogueCharm'), 'hasRogueGun/hasRogueCharm chet phai giu xoa');
+assert.ok(!deltaWorld.includes('export const HOUSES'), 'HOUSES chet phai giu xoa khoi src');
+assert.ok(game.includes('hasRogueDog(this.meta.data.meta,'), 'game.ts phai dung hasRogueDog thay check inline');
+assert.ok(game.includes('isRogueCharmEquipped(this.meta.data.meta,'), 'game.ts phai dung isRogueCharmEquipped thay check inline');
+
+console.log('audit_perf 6.6-6.11 + 10.3 OK');

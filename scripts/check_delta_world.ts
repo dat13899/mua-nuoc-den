@@ -2,7 +2,8 @@
 // Guards the design promises: the boat only shows around noon, the sandbar only at low tide,
 // the village never floods, and Người Chìm always spawn in deep water away from the player.
 import assert from 'node:assert/strict';
-import { DeltaWorld, VILLAGE, HOUSES } from '../src/delta_world.ts';
+import { DeltaWorld, VILLAGE } from '../src/delta_world.ts';
+const HOUSES = CHAPTERS.BEN_DAU_NGUON.houses;
 
 const w = new DeltaWorld(2400, 1800);
 const poi = (id: string) => {

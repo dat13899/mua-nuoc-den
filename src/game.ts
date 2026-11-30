@@ -82,6 +82,8 @@ import {
   buyRogueCharm,
   toggleRogueCharm,
   buyRogueDog,
+  hasRogueDog,
+  isRogueCharmEquipped,
   offerBlessing,
   grantEndlessMilestones,
   buyEndlessDmg,
@@ -10095,7 +10097,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (night && this.warnBarkT <= 0 && !this.dog.barked && this.terrain.delta) {
       const v = this.terrain.delta.village;
       // GĐ4: Cảnh Giới — chó sủa báo sớm hơn (tầm 700 thay vì 450) và nhắc lại sau 15s thay vì 25s
-      const alert = this.meta.data.meta.dog.includes('MUC_CANH_GIOI');
+      const alert = hasRogueDog(this.meta.data.meta, 'MUC_CANH_GIOI');
       const near = this.zombies.find((z) => !z.isDead && z.emergeTimer <= 0 && Math.hypot(z.x - v.x, z.y - v.y) < (alert ? 700 : 450));
       if (near) {
         this.dog.barked = alert ? 'Gâu gâu! Có quái tới gần!' : 'Gâu gâu! Có ma mò tới làng!';
@@ -15330,7 +15332,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (rate > 0 && this.character) rate *= 1 - this.character.attrs.GAN * 0.07;
     // GĐ4: Bùa Lặng đang đeo — sợ tăng chậm hơn 20% (chỉ khi sợ đang tăng)
-    if (rate > 0 && this.meta.data.meta.equippedCharms.includes('BUA_LANG')) rate *= 0.8;
+    if (rate > 0 && isRogueCharmEquipped(this.meta.data.meta, 'BUA_LANG')) rate *= 0.8;
     // GĐ5: phước Lòng gan/Lòng sắt — sợ tăng chậm hơn đêm nay.
     if (rate > 0) rate *= this.nightBlessingEffects().fearMult;
     if (this.resolve === 'GAN') rate = Math.min(rate, 0) - 5;
@@ -16639,7 +16641,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   /** GĐ5: nhân tầm nhìn đêm = bùa Sáng (×1.2) × sương mù (×0.7) × phước Mắt tinh/Mắt sáng (B4). */
   private applyNightLightMult(): void {
     let m = 1;
-    if (this.meta.data.meta.equippedCharms.includes('BUA_SANG')) m *= 1.2;
+    if (isRogueCharmEquipped(this.meta.data.meta, 'BUA_SANG')) m *= 1.2;
     if (this.nightOmens.event === 'SUONG') m *= NIGHT_EVENT_EFFECTS.SUONG.visionMult;
     m *= this.nightBlessingEffects().visionMult;
     // Audit 11.1 — Chương 2: tán đước che ánh trăng, tầm nhìn đêm ×0,8.
@@ -16825,7 +16827,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       },
       z.affix !== 'NONE' || z.type === ZombieType.BOSS,
       // GĐ4: Bùa May đang đeo — tỉ lệ rơi đồ tốt +15%
-      this.meta.data.meta.equippedCharms.includes('BUA_MAY') ? 1.15 : 1
+      isRogueCharmEquipped(this.meta.data.meta, 'BUA_MAY') ? 1.15 : 1
     );
   }
 
@@ -16937,7 +16939,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
     }
     // GĐ4: Đánh Hơi — chó Mực tự nhặt đồ rơi quanh bạn (trong 120 world), mang về
-    if (this.meta.data.meta.dog.includes('MUC_DANH_HOI')) {
+    if (hasRogueDog(this.meta.data.meta, 'MUC_DANH_HOI')) {
       for (let i = this.spawner.itemDrops.length - 1; i >= 0; i--) {
         const drop = this.spawner.itemDrops[i];
         if (MathUtils.distance(this.player.x, this.player.y, drop.x, drop.y) <= 120) {

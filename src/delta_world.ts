@@ -167,7 +167,6 @@ export const JOURNAL_PAGES: JournalPage[] = [
 
 /** Exposed for tests: chapter 1 layout constants */
 export const VILLAGE = CHAPTERS.BEN_DAU_NGUON.village;
-export const HOUSES = CHAPTERS.BEN_DAU_NGUON.houses;
 
 const FINE = 8; // elevation grid resolution in world units
 const WATER_RES = 4; // water mask resolution in world units (2x2 virtual pixels)

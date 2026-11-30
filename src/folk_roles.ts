@@ -147,7 +147,3 @@ export function availableGardenPosts(structures: VillageStructure[], folk: Villa
   return structures.filter((s) => s.kind === 'VUON_LANG' && s.hp > 0 && !taken.has(s.id));
 }
 
-/** Dan gac co chiem cho nay khong (dung khi xoa/sua cong trinh). */
-export function folkAtPost(folk: VillageFolk[], postId: number): VillageFolk | undefined {
-  return folk.find((f) => f.postId === postId);
-}

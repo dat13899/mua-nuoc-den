@@ -17,8 +17,6 @@ import {
   ROGUE_DOG_IDS,
   ROGUE_GUN_TO_WEAPON,
   rogueGunIdForWeapon,
-  hasRogueGun,
-  hasRogueCharm,
   hasRogueDog,
   isRogueCharmEquipped,
   buyRogueGun,
@@ -74,13 +72,13 @@ assert.deepEqual(ROGUE_GUN_COSTS, { SUNG_SAN: 200, SUNG_TRUONG: 300, LUC_DOI: 25
   m.hon = 500;
   assert.equal(buyRogueGun(m, 'SUNG_SAN'), true, 'phai mua duoc SUNG_SAN voi 500 Hon');
   assert.equal(m.hon, 300, 'mua SUNG_SAN 200 Hon thi con 300');
-  assert.ok(hasRogueGun(m, 'SUNG_SAN'), 'da mua thi hasRogueGun phai true');
+  assert.ok(m.guns.includes('SUNG_SAN'), 'da mua thi guns phai co SUNG_SAN');
   assert.equal(buyRogueGun(m, 'SUNG_SAN'), false, 'mua lai sung da mo phai false');
   assert.equal(m.hon, 300, 'mua lai khong duoc tru Hon');
   assert.equal(buyRogueGun(m, 'SUNG_TRUONG'), true, 'phai mua duoc SUNG_TRUONG voi 300 Hon');
   assert.equal(m.hon, 0, 'mua SUNG_TRUONG 300 Hon thi het');
   assert.equal(buyRogueGun(m, 'LUC_DOI'), false, 'het Hon thi khong mua duoc');
-  assert.ok(!hasRogueGun(m, 'LUC_DOI'), 'chua mua thi hasRogueGun phai false');
+  assert.ok(!m.guns.includes('LUC_DOI'), 'chua mua thi guns khong co LUC_DOI');
 }
 // Map súng roguelite -> WeaponType: đủ 4, khác nhau, khứ hồi đúng.
 assert.equal(ROGUE_GUN_IDS.length, 4, 'phai co 4 sung roguelite');
@@ -169,12 +167,12 @@ assert.equal(MAX_EQUIPPED_CHARMS, 3, 'bua deo toi da phai la 3');
 must(player, /rogueCharms\.includes\('BUA_DA'\)\) this\.maxHealth \+= 30/, 'BUA_DA chua +30 mau toi da o Player');
 must(player, /rogueCharms\.includes\('BUA_GIO'\)\) this\.modifiers\.moveSpeedMult \+= 0\.15/, 'BUA_GIO chua +15% toc chay o Player');
 must(player, /rogueCharms\.includes\('BUA_SAT'\)\) this\.modifiers\.damageMult \+= 0\.2/, 'BUA_SAT chua +20% sat thuong o Player');
-must(game, /equippedCharms\.includes\('BUA_LANG'\)\) rate \*= 0\.8/, 'BUA_LANG chua giam so tang 20% o updateFear');
-must(game, /equippedCharms\.includes\('BUA_MAY'\) \? 1\.15 : 1/, 'BUA_MAY chua +15% roi o rollDrop');
+must(game, /isRogueCharmEquipped\(this\.meta\.data\.meta, 'BUA_LANG'\)\) rate \*= 0\.8/, 'BUA_LANG chua giam so tang 20% o updateFear');
+must(game, /isRogueCharmEquipped\(this\.meta\.data\.meta, 'BUA_MAY'\) \? 1\.15 : 1/, 'BUA_MAY chua +15% roi o rollDrop');
 must(spawner, /roll > 0\.23 \* dropMult/, 'rollDrop chua nhan dropMult');
 must(lighting, /playerLightMult: number = 1/, 'Lighting chua co playerLightMult');
 must(lighting, /230 \* this\.playerLightMult/, 'BUA_SANG chua mo rong tam nhin dem (audit 3.1: ban kinh goc 185 -> 230)');
-must(game, /equippedCharms\.includes\('BUA_SANG'\)\) m \*= 1\.2/, 'BUA_SANG chua x1.2 tam nhin trong applyNightLightMult (GĐ5)');
+must(game, /isRogueCharmEquipped\(this\.meta\.data\.meta, 'BUA_SANG'\)\) m \*= 1\.2/, 'BUA_SANG chua x1.2 tam nhin trong applyNightLightMult (GĐ5)');
 
 // 4. Chó Mực: mua đủ 5, cộng dồn, không mua trùng.
 assert.deepEqual(
