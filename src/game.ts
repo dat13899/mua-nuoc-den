@@ -80,6 +80,7 @@ import {
   MAX_EQUIPPED_CHARMS,
   type PersistentBuildKind,
 } from './bigupdate';
+import { NIGHT_EVENT_EFFECTS, honForKill, nightSpeedMult, rogueZombieDamage } from './rogue_night';
 import { folkCap, folkName, FOLK_VALUE, guardStats, applyFolkXp, TURRET_UNMANNED_BASE, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity, availableGuardPosts, availableGardenPosts, postLabel, FOLK_XP_LEVEL_2, FOLK_XP_LEVEL_3 } from './folk_roles';
 import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
@@ -1522,6 +1523,7 @@ export class Game {
         this.particles.spawnFloatingText('🤒 ' + this.leakyHouses.size + ' nhà dột cả đêm, dân trong nhà ốm nằm bẹp — sáng sau họ không góp đạn được, thầy lang ghé mới chữa khỏi', this.player.x, this.player.y - 90, '#a8d8a0', 12);
         this.leakyHouses.clear();
       }
+      this.spawner.dangerLevel = this.meta.data.meta.danger;
       this.spawner.nightBossPending = this.endless ? this.nightNumber % 3 === 0 : this.nightNumber >= 2;
       // the chapter's own boss keeps the last night; the others are folk-tale monsters
       this.spawner.nightBossVariant = !this.endless && this.nightNumber >= 3 ? delta.layout.finalBoss : 'TYRANT';
@@ -2813,7 +2815,11 @@ export class Game {
   private finishChapter(id: RiverMapId, chapter: number) {
     const next = nextChapter(id);
     this.meta.data.chapterUnlocked = Math.max(this.meta.data.chapterUnlocked, chapter + 1);
-    this.meta.data.meta.chaptersDone = Math.max(this.meta.data.meta.chaptersDone, chapter);
+    const prevDone = this.meta.data.meta.chaptersDone;
+    this.meta.data.meta.chaptersDone = Math.max(prevDone, chapter);
+    // GĐ5: hoàn thành 1 chương mới thì cấp hiểm +1 — quái toàn game +5% máu/sát thương, Hồn rơi +10%.
+    const dangerUp = chapter > prevDone;
+    if (dangerUp) this.meta.data.meta.danger += 1;
     this.recruitFolk(2, `Xong chương ${chapter}`);
     const ending = JOURNAL_PAGES.find((p) => p.id === 'ending');
     this.pendingStory = {
@@ -2832,7 +2838,7 @@ export class Game {
       this.discoverPage('ending');
       this.ui.showEventBanner('🌅 Mùa nước đen đã qua. Cảm ơn bạn đã theo con sông tới tận đầu nguồn.', 9000);
     } else {
-      this.ui.showEventBanner(`☀️ Xong chương ${chapter}. Ngược dòng lên ${getMapMeta(next).name} — chương ${chapter + 1} đã mở.`, 7000);
+      this.ui.showEventBanner(`☀️ Xong chương ${chapter}. Ngược dòng lên ${getMapMeta(next).name} — chương ${chapter + 1} đã mở.${dangerUp ? ` Cấp hiểm ${this.meta.data.meta.danger}: quái +5% máu/sát thương, Hồn rơi +10%.` : ''}`, 7000);
       this.selectedMap = next;
     }
     this.meta.save();
@@ -5586,6 +5592,7 @@ export class Game {
     this.acidProjectiles = [];
     this.particles = new ParticleSystem(this.terrain.worldWidth, this.terrain.worldHeight);
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
+    this.spawner.dangerLevel = this.meta.data.meta.danger;
     this.nightNumber = 0;
     this.scars = 0;
     this.hasSkiff = false;
@@ -15558,6 +15565,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         z.speedMultiplier *= 0.3;
       }
       if (z.wadeDepth > 0 && this.wildlife.hyacinths.length && this.wildlife.tangled(z.x, z.y)) z.speedMultiplier *= 0.5;
+      // GĐ5: khó dần theo đêm + triều cường bơi nhanh (xem rogueZombieSpeedMult).
+      z.speedMultiplier *= this.rogueZombieSpeedMult(z);
       if (z.type !== ZombieType.BOSS && this.quicksand.some((q) => Math.hypot(q.x - z.x, (q.y - z.y) * 1.4) < q.r)) z.speedMultiplier *= 0.35;
       if (this.paddies.length && paddyAt(this.paddies, z.x, z.y)?.burnt === false) z.speedMultiplier *= 0.65;
       if (this.dayCycle.isNight && this.riverNet && z.type !== ZombieType.BOSS && Math.hypot(z.x - this.riverNet.x, z.y - this.riverNet.y) < 70) z.speedMultiplier *= 0.4;
@@ -15687,7 +15696,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             targetY: st.y,
             elapsed: 0,
             flightTime: Math.max(0.35, dist / 460),
-            damage: z.config.damage,
+            damage: this.zombieHitDamage(z.config.damage),
             poolRadius: 65,
           });
         }
@@ -15705,7 +15714,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (!bar.isDestroyed && MathUtils.resolveCircleRect(z, bar)) {
           if (z.canAttack()) {
             z.onAttack();
-            const barDamage = z.type === ZombieType.BOSS ? z.config.damage * 3 : z.type === ZombieType.TANK ? z.config.damage * 1.8 : z.config.damage;
+            const barDamage = this.zombieHitDamage(z.config.damage) * (z.type === ZombieType.BOSS ? 3 : z.type === ZombieType.TANK ? 1.8 : 1);
             bar.health -= barDamage;
             this.sound.playZombieHit();
             this.particles.spawnFloatingText(`-${Math.round(barDamage)}`, bar.x + bar.width / 2, bar.y, '#fb923c', 11);
@@ -15743,7 +15752,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           if (z.isDead) this.onZombieKilled(z);
         } else if (z.canAttack()) {
           z.onAttack();
-          if (this.player.takeDamage(z.config.damage)) {
+          if (this.player.takeDamage(this.zombieHitDamage(z.config.damage))) {
             this.lastHitBy = z.config.name;
             this.sound.playZombieHit();
             this.addShake(8, 0.2);
@@ -16182,6 +16191,19 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
   }
 
+  /** GĐ5: sát thương quái gây ra = gốc × cấp hiểm (+5%/cấp). Phước (quái mạnh hơn / chịu đòn) nhân thêm ở B4. */
+  private zombieHitDamage(base: number): number {
+    return rogueZombieDamage(base, this.meta.data.meta.danger);
+  }
+
+  /** GĐ5: nhân tốc độ quái mỗi khung — khó dần theo đêm (+5%/đêm, chỉ đêm sông/vô tận) × triều cường lội nước bơi nhanh hơn. Phước nhân thêm ở B4. */
+  private rogueZombieSpeedMult(z: Zombie): number {
+    let m = 1;
+    if (this.spawner.nightMode) m *= nightSpeedMult(this.spawner.currentWave);
+    if (this.nightOmens.event === 'TRIEU_CUONG' && z.wadeDepth > 0) m *= NIGHT_EVENT_EFFECTS.TRIEU_CUONG.swimSpeedMult;
+    return m;
+  }
+
   private onZombieKilled(z: Zombie, fromBarrel: boolean = false) {
     if (z.folk && !z.decoy) {
       const def = FOLK[z.folk.id];
@@ -16196,7 +16218,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.totalKills++;
     // GĐ4: hạ Người Chìm rơi Hồn (thường 1, mạnh 5, boss 20), giữ 100% qua các lần chơi
     const honKind = rogueKillKind(z.type, z.affix, !!(z.folk && !z.decoy));
-    const honGot = rogueHonForKill(honKind);
+    // GĐ5: Hồn rơi × cấp hiểm (+10%/cấp) × trăng máu (gấp đôi); phước săn hồn nhân thêm ở B4.
+    const honGot = honForKill(rogueHonForKill(honKind), this.meta.data.meta.danger, this.nightOmens.event === 'TRANG_MAU');
     this.meta.data.meta.hon += honGot;
     this.honEarnedRun += honGot;
     this.honDirty = true;

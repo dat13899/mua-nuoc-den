@@ -95,4 +95,25 @@ const omens = read('src/night_omens.ts');
 must(omens, /'DEM_YEN'/, 'night_omens.ts thieu DEM_YEN trong NightEvent');
 must(omens, /DEM_YEN: 'ĐÊM YÊN'/, 'night_omens.ts thieu nhan DEM_YEN');
 
+// 8. B2: leo khó nối vào spawner + game (số lượng/máu/tốc theo đêm, cấp hiểm).
+const game = read('src/game.ts');
+const spawner = read('src/spawner.ts');
+must(spawner, /dangerLevel: number = 0/, 'spawner thieu dangerLevel');
+must(spawner, /nightCountMult\(this\.currentWave\)/, 'spawner chua nhan so quai theo dem');
+must(spawner, /nightHpMult\(this\.currentWave\)/, 'spawner chua nhan mau quai theo dem');
+must(spawner, /dangerHpMult\(this\.dangerLevel\)/, 'spawner chua nhan mau quai theo cap hiem');
+must(game, /this\.spawner\.dangerLevel = this\.meta\.data\.meta\.danger/, 'game chua set dangerLevel cho spawner');
+must(game, /const dangerUp = chapter > prevDone/, 'finishChapter chua tinh chuong moi');
+must(game, /if \(dangerUp\) this\.meta\.data\.meta\.danger \+= 1/, 'finishChapter chua tang cap hiem');
+must(game, /Cấp hiểm \$\{this\.meta\.data\.meta\.danger\}/, 'banner xong chuong chua bao cap hiem');
+must(game, /honForKill\(rogueHonForKill\(honKind\), this\.meta\.data\.meta\.danger, this\.nightOmens\.event === 'TRANG_MAU'\)/, 'Hon roi chua nhan cap hiem/trang mau');
+must(game, /private zombieHitDamage\(base: number\)/, 'game thieu zombieHitDamage');
+must(game, /this\.player\.takeDamage\(this\.zombieHitDamage\(z\.config\.damage\)\)/, 'quai can chua chiu cap hiem');
+must(game, /const barDamage = this\.zombieHitDamage\(z\.config\.damage\)/, 'quai pha tuong chua chiu cap hiem');
+must(game, /damage: this\.zombieHitDamage\(z\.config\.damage\)/, 'dan axit chua chiu cap hiem');
+must(game, /private rogueZombieSpeedMult\(z: Zombie\)/, 'game thieu rogueZombieSpeedMult');
+must(game, /z\.speedMultiplier \*= this\.rogueZombieSpeedMult\(z\)/, 'toc quai chua nhan theo dem/trieu cuong');
+must(game, /nightSpeedMult\(this\.spawner\.currentWave\)/, 'toc quai chua nhan +5%/dem');
+must(game, /NIGHT_EVENT_EFFECTS\.TRIEU_CUONG\.swimSpeedMult/, 'trieu cuong chua cho quai boi nhanh');
+
 console.log('rogue_night OK');

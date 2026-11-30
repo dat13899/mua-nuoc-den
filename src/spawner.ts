@@ -3,6 +3,7 @@ import { ZombieType, DifficultyMode, EliteAffix, BossVariant, ExtractionBeacon, 
 import { MathUtils } from './math';
 import { GameAssets } from './assets';
 import { drawPixelText, snapWorldPx } from './palette';
+import { dangerHpMult, nightCountMult, nightHpMult } from './rogue_night';
 
 export enum DropType {
   MEDKIT = 'MEDKIT',
@@ -56,6 +57,10 @@ export class WaveSpawner {
   activeMutator: WaveMutatorId = 'NONE';
   /** Day/night maps: waves are started at dusk by the game, intermission never counts down, no extraction. */
   nightMode: boolean = false;
+  /** GĐ5: cấp hiểm (Game set từ meta.danger) — quái +5% máu mỗi cấp. */
+  dangerLevel: number = 0;
+  /** GĐ5 B4: phước Lòng sắt — quái cứng hơn (Game set khi chọn phước, mặc định 1). */
+  blessingHpMult: number = 1;
   /** Night mode: spawn the boss this night (the chapter's final night), with this variant */
   nightBossPending: boolean = false;
   nightBossVariant: BossVariant = 'TYRANT';
@@ -177,6 +182,8 @@ export class WaveSpawner {
       // nights get bigger, tighter hordes and night 3 eases off a little for an even climb
       const mult = this.currentWave === 1 ? 2.3 : this.currentWave === 2 ? 1.5 : 1.05;
       this.totalZombiesInWave = Math.round(this.totalZombiesInWave * mult);
+      // GĐ5: khó dần theo đêm — mỗi đêm đông hơn 25% (tuyến tính, đêm 1 hệ số 1).
+      this.totalZombiesInWave = Math.round(this.totalZombiesInWave * nightCountMult(this.currentWave));
       this.spawnInterval = Math.max(0.22, (this.currentWave === 1 ? 45 : this.currentWave === 2 ? 55 : 70) / this.totalZombiesInWave);
     }
     this.zombiesRemainingToSpawn = this.totalZombiesInWave;
@@ -288,7 +295,9 @@ export class WaveSpawner {
   private generateZombie(playerPos: { x: number; y: number }): Zombie {
     const pos = this.pickSpawnPosition(playerPos);
     const diffHp = this.difficulty === 'NIGHTMARE' ? 1.4 : this.difficulty === 'HARDCORE' ? 1.22 : 1.0;
-    const hpScale = diffHp * (1 + Math.max(0, this.currentWave - 3) * 0.1);
+    // GĐ5: khó dần theo đêm (máu +15%/đêm, chỉ đêm sông/vô tận) × cấp hiểm (+5%/cấp) × phước Lòng sắt.
+    const hpScale =
+      diffHp * (1 + Math.max(0, this.currentWave - 3) * 0.1) * (this.nightMode ? nightHpMult(this.currentWave) : 1) * dangerHpMult(this.dangerLevel) * this.blessingHpMult;
 
     if (this.bossPendingForWave && this.zombiesRemainingToSpawn <= Math.floor(this.totalZombiesInWave * 0.65)) {
       this.bossPendingForWave = false;
