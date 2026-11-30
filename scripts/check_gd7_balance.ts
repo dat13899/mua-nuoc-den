@@ -114,7 +114,7 @@ must(meta, /this\.data\.cashKept = kept;/, 'keepCash phai ghi vao data.cashKept'
 const player = read('src/player.ts');
 must(player, /startCashFor\(meta\.cashKept \?\? 0, meta\.upgrades\.cashRank\)/, 'Player phai khoi dau bang startCashFor(cashKept, cashRank)');
 // Ghi khi run kết thúc thật: thắng + thua + bỏ run từ menu tạm dừng (3 chỗ).
-assert.equal((game.match(/this\.meta\.keepCash\(this\.player\.cash\)/g) ?? []).length, 3, 'game phai goi keepCash o 3 cho: thang, thua, bo run');
+assert.equal((game.match(/this\.meta\.keepCash\(this\.player\.cash\)/g) ?? []).length, 4, 'game phai goi keepCash o 4 cho: thang, thua, bo run + checkpoint giua run (audit 9.2)');
 assert.equal((game.match(/^\s*cashKept,$/gm) ?? []).length, 2, 'game phai truyen cashKept vao dialog o 2 duong game-over');
 // Màn game-over hiện số tiền giữ lại.
 const ui = read('src/ui.ts');

@@ -83,4 +83,13 @@ assert.ok(meta.includes('importSave(json: string): boolean'), 'meta thieu import
 assert.ok(ui.includes('saveIO?: { onExport: () => void; onImport: (text: string) => void }'), 'ui chua co tham so saveIO');
 assert.equal((game.match(/this\.saveIOHandlers\(\)/g) ?? []).length, 3, 'game phai truyen saveIO o 3 cho goi openSettingsDialog');
 
+// 6. Audit 9.2: checkpoint giua run + luu khi tat tab.
+assert.ok(game.includes(`window.addEventListener('beforeunload', () => this.saveRunCheckpoint());`), 'game thieu beforeunload -> saveRunCheckpoint');
+assert.ok(game.includes(`window.addEventListener('pagehide', () => this.saveRunCheckpoint());`), 'game thieu pagehide -> saveRunCheckpoint');
+assert.ok(game.includes('private saveRunCheckpoint(): void'), 'game thieu saveRunCheckpoint');
+assert.ok(game.includes('if (this.state !== GameState.PLAYING && this.state !== GameState.PAUSED) return;'), 'checkpoint phai chi chay khi PLAYING/PAUSED (menu khong duoc ghi de tien giu)');
+assert.ok(game.includes('this.meta.keepCash(this.player.cash);'), 'checkpoint phai keepCash(tien hien co)');
+assert.ok(game.includes('private checkpointT = 30;'), 'checkpoint autosave phai ~30 giay');
+assert.ok(game.includes('this.checkpointT -= dt;'), 'updatePlaying phai dem checkpointT');
+
 console.log('save_backup OK');

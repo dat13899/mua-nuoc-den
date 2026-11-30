@@ -1182,6 +1182,8 @@ export class Game {
   /** GĐ4: Hồn đã đổi từ lần save meta gần nhất — save throttled 5s để khỏi ghi localStorage mỗi kill */
   private honDirty = false;
   private lastHonSaveT = 0;
+  /** Audit 9.2: dem nguoc toi checkpoint autosave tiep theo trong run (~30 giay). */
+  private checkpointT = 30;
   combo: number = 1;
   comboTimer: number = 0;
   comboMaxTime: number = 3.5;
@@ -1253,6 +1255,10 @@ export class Game {
     this.applySettings(this.meta.data.settings);
     this.resizeCanvas();
     window.addEventListener('resize', () => this.resizeCanvas());
+    // Audit 9.2: tat tab / chuyen app giua run thi van giu 50% tien + Hon.
+    // beforeunload cho desktop, pagehide cho mobile/Safari — ca hai chay dong bo.
+    window.addEventListener('beforeunload', () => this.saveRunCheckpoint());
+    window.addEventListener('pagehide', () => this.saveRunCheckpoint());
 
     // Charm hooks used to be a direct call inside onZombieKilled; they now
     // listen on the bus so kill reactions live outside the combat path.
@@ -1265,6 +1271,17 @@ export class Game {
 
     this.lastTime = performance.now();
     requestAnimationFrame((t) => this.loop(t));
+  }
+
+  /**
+   * Audit 9.2: checkpoint giua run — giu 50% tien hien co vao save + luu Hon va
+   * tien trinh. Chi chay khi dang trong run (PLAYING/PAUSED); o menu thi khong
+   * ghi gi de khoi ghi de tien giu cua run truoc bang tien khoi dau $60.
+   */
+  private saveRunCheckpoint(): void {
+    if (this.state !== GameState.PLAYING && this.state !== GameState.PAUSED) return;
+    this.meta.keepCash(this.player.cash);
+    this.meta.save();
   }
 
   private applySettings(s: GameSettings) {
@@ -7376,6 +7393,12 @@ export class Game {
   }
 
   private updatePlaying(dt: number) {
+    // Audit 9.2: autosave checkpoint moi ~30 giay trong run (giu 50% tien hien co + Hon).
+    this.checkpointT -= dt;
+    if (this.checkpointT <= 0) {
+      this.checkpointT = 30;
+      this.saveRunCheckpoint();
+    }
     if (this.talisman) {
       this.updateTalisman(dt);
       return;
