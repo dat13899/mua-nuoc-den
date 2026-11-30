@@ -151,12 +151,12 @@ function runSim(seed: number, iters: number, dayCash: number) {
     let runsToCharm: number[] = [], runsToGun: number[] = [];
     for (let it = 0; it < iters; it++) {
       const rnd = mulberry32(seed * 100003 + it * 7919);
-      // Mô phỏng tối đa 6 run liên tiếp: làng + Hồn giữ lại, tiền reset $60 mỗi run.
+      // Mô phỏng tối đa 6 run liên tiếp: làng + Hồn + 50% tiền giữ lại qua run.
       const st: BuildState = { cash: 60, wood: 0, stone: 0, kinds: {}, value: 0, level: 1, wallNight: 0, towerNight: 0 };
-      let hon = 0, firstRunSouls = 0, firstRunCash = 0, nights = 0;
+      let hon = 0, firstRunSouls = 0, firstRunCash = 0, nights = 0, keptCash = 0;
       let rCharm = -1, rGun = -1;
       for (let run = 1; run <= 6; run++) {
-        st.cash = 60; // tiền reset mỗi lần chơi (hiện tại chưa giữ 50% — xem ghi chú GĐ7)
+        st.cash = Math.max(60, keptCash); // giữ 50% tiền: run mới bắt đầu với max($60, 50% tiền cuối run trước)
         let runSouls = 0, runCash = 0;
         for (let night = 1; night <= 3; night++) {
           nights++;
@@ -166,6 +166,7 @@ function runSim(seed: number, iters: number, dayCash: number) {
           st.cash += cash; // tiền rơi từ quái đêm về túi sáng hôm sau
           if (night > a.surviveNights) break; // chết đêm này, run kết thúc
         }
+        keptCash = Math.floor(st.cash / 2); // cuối run: ghi 50% tiền còn lại cho run sau
         if (run === 1) { firstRunSouls = runSouls; firstRunCash = runCash; }
         if (rCharm < 0 && hon >= CHEAPEST_CHARM) rCharm = run;
         if (rGun < 0 && hon >= CHEAPEST_GUN) rGun = run;
