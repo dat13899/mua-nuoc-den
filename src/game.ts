@@ -973,6 +973,8 @@ export class Game {
   private riceSnailBarkDay = -1;
   /** Vòng 41 — cải thiện B: Mực sủa báo còng gió chạy lên bãi bùn lần đầu trong ngày (1 lần/ngày) */
   private congGioBarkDay = -1;
+  /** Vòng 42 — cải thiện B: Mực sủa báo bọ ngựa đậu trên bãi cỏ lần đầu trong ngày (1 lần/ngày) */
+  private mantisBarkDay = -1;
   /** Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày (1 lần/ngày) */
   private cicadaBarkDay = -1;
   private cricketFightDay = -1;
@@ -7711,6 +7713,7 @@ export class Game {
     this.gardenSnailBarkDay = -1;
     this.riceSnailBarkDay = -1;
     this.congGioBarkDay = -1;
+    this.mantisBarkDay = -1;
     this.grasshopperBarkDay = -1;
     this.dragonflyT = 0;
     this.dragonflyBarkDay = -1;
@@ -16797,6 +16800,12 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
           const y = d.village.y + Math.sin(a) * rr * 0.7;
           if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
           this.mantises.push({ x, y, t: 45 });
+          // Vòng 42 — cải thiện B: Mực sủa báo bọ ngựa đậu trên bãi cỏ lần đầu trong ngày + banner nhắc đi bắt (như báo cào cào)
+          if (this.mantises.length === 1 && this.mantisBarkDay !== this.nightNumber) {
+            this.mantisBarkDay = this.nightNumber;
+            this.dog.barked = 'Gâu gâu! Bọ ngựa đậu trên bãi cỏ rồi — đi ngang chạm là bắt được, bán cho trẻ con $4 một con!';
+            this.ui.showEventBanner('🦗 Bọ ngựa đậu trên bãi cỏ! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $4/con.', 5000);
+          }
           break;
         }
       }
