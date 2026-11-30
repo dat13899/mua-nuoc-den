@@ -1728,3 +1728,27 @@ giữ nguyên):
 Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử một đêm mưa to trên
 https://game.btdat.io.vn xem số "vẽ Xms" có còn vượt 7 ms không, và xem
 ma trơi/sao băng/vòi rồng có hoạt động như trước refactor không.
+
+## Pilot Stardew — bước 1: vẽ lại NGƯỜI CHƠI bằng pixel map đặt tay (30/11/2026, đã xong)
+
+Chỉ người chơi, chưa đụng dân làng (bước 2 làm sau). Template gốc 40×52 đặt tay
+(`src/folk_pixelmap.ts`, mới) + 1 layer nón riêng mỗi operator, sinh 16 khung bằng
+cách dịch vùng template theo đúng bảng Pose cũ (đi 8 khung, idle 0–3 + nháy mắt,
+dash, bắn, trúng đòn). `src/sprite_gen.ts` chỉ còn bake map bằng vòng lặp
+`g.px` — không còn vẽ thân bằng hình khối; `makeSheet` (outline/rim/shade +
+6 tint) giữ nguyên. Giữ nguyên: sheet 320×104, frame 40×52, CX=18, FOOT=46,
+tay cầm súng (29,26), khăn rằn y18, hitbox, logic chọn khung, súng cầm tay,
+Người Chìm/trùm. Mỗi operator đúng 8 màu (da, bóng da, áo, sáng áo, tối áo,
+quần, nón, tối nhất; mắt dùng lại màu tối nhất, riêng PHANTOM mắt dùng màu
+sáng áo), không đen/trắng tuyệt đối, tô bóng đổi sắc (sáng ngả vàng ấm, tối
+ngả xanh/tím), mắt 2×2 sát mép trước, tay sau xắn tay áo để lộ cẳng tay.
+
+Kiểm chứng bằng `scripts/check_folk_pixelmap.ts` (đã thêm vào `npm run check`):
+64 khung (4 operator × 16) đều 52×40, đúng ký tự bảng màu, ≤8 màu/khung,
+mắt/tay/portrait (idle f0 nằm trong x 4..36, y 0..32) đúng vị trí; xuất sheet
+VANGUARD 16 khung ra `/tmp/folk-player-vanguard.png` (320×104, 8 màu).
+Build + check pass.
+
+Chưa kiểm chứng bằng mắt trên bản live: dáng đi (tay sau có lúc khuất sau
+thân khi vung hết cỡ, như bản cũ), tay cầm súng có khớp mount không, portrait
+có cắt đúng đầu không, nón lá/bandana/khăn xếp/hood có đọc được không.
