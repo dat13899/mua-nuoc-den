@@ -2338,7 +2338,15 @@ body.river-hud .mini-btn:hover { background: #8a6238; }
 .bag-pips i.on { background: linear-gradient(180deg, #ffd070, #e08a30); box-shadow: 0 0 6px rgba(255, 190, 90, 0.5); }
 .bag-val { font-family: var(--font-mono); font-size: 0.78rem; color: #f0e0c0; }
 .bag-val em { color: #9fd88a; font-style: normal; }
-.folk-list { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow-y: auto; }
+/* Audit 4.5: thanh cuon thay duoc + mo dan mep duoi khi con dan phia duoi —
+   truoc day list cuon duoc nhung khong co dau hieu nao, nguoi choi tuong chi co 5 dan. */
+.folk-list { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #e8b45a rgba(8, 7, 6, 0.4); }
+.folk-list::-webkit-scrollbar { width: 10px; }
+.folk-list::-webkit-scrollbar-track { background: rgba(8, 7, 6, 0.4); border-radius: 5px; }
+.folk-list::-webkit-scrollbar-thumb { background: #e8b45a; border-radius: 5px; }
+.folk-list.can-scroll { -webkit-mask-image: linear-gradient(180deg, #000 88%, transparent 100%); mask-image: linear-gradient(180deg, #000 88%, transparent 100%); }
+.folk-scroll-hint { color: #ffd070; font-size: 0.8rem; margin: 6px 2px 0; text-align: center; }
+.folk-scroll-hint[hidden] { display: none; }
 .folk-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid rgba(240, 200, 120, 0.25); border-radius: 10px; background: rgba(20, 14, 8, 0.45); }
 
 /* GĐ4: màn Mở khóa bằng Hồn */

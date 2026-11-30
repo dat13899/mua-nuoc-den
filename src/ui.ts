@@ -1590,6 +1590,14 @@ export class UIController {
         wrap.appendChild(roles);
         list.appendChild(wrap);
       }
+      // Audit 4.5: chi hien mo + goi y cuon khi list that su tran khung.
+      updateScrollCue();
+    };
+    const updateScrollCue = () => {
+      const el = this.el('folkList');
+      const scrollable = el.scrollHeight > el.clientHeight + 4;
+      el.classList.toggle('can-scroll', scrollable);
+      this.el('folkScrollHint').hidden = !scrollable;
     };
     render();
     this.el('closeFolkBtn').onclick = () => this.folkDialog.close('done');
@@ -1599,6 +1607,12 @@ export class UIController {
       onClose();
     };
     if (!this.folkDialog.open) this.folkDialog.showModal();
+    // Do lai sau khi dialog da mo (luc render() chay dialog con dong nen
+    // clientHeight = 0, khong do duoc); + them 1 nhip nua cho chac.
+    requestAnimationFrame(() => {
+      updateScrollCue();
+      requestAnimationFrame(updateScrollCue);
+    });
   }
 
   closeFolkDialog() {
