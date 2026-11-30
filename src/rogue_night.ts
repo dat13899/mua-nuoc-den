@@ -21,6 +21,10 @@ export interface NightEventEffects {
   swimSpeedMult: number;
 }
 
+// Audit 2.4: GIONG/KHONG_TRANG/TRANG_RAM giu he so nhan = 1 vi hieu qua cua
+// chung khong phai he so — xem game.ts: GIONG set danh 1 quai ngau nhien moi
+// 20s (stormStrikeT), KHONG_TRANG ma troi dan duong thu 2 (+1 ruong/dem),
+// TRANG_RAM hoa dang hoi so nhanh gap doi (updateFear).
 export const NIGHT_EVENT_EFFECTS: Record<NightEvent, NightEventEffects> = {
   NONE: { countMult: 1, honMult: 1, visionMult: 1, sightRange: 440, swimSpeedMult: 1 },
   SUONG: { countMult: 1, honMult: 1, visionMult: 0.7, sightRange: 300, swimSpeedMult: 1 },

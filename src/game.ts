@@ -1035,6 +1035,8 @@ export class Game {
   private songStep = 0;
   /** Bến đò âm phủ: seconds left of the ferry scene after you fall; good deeds pay the fare */
   private ferryT = 0;
+  /** Audit 2.4: dem GIONG — dem nguoc toi lan set danh quai ngau nhien ke tiep (20s) */
+  private stormStrikeT = 20;
   private deeds = 0;
   /** Bến đò đưa dân qua sông: một chuyến mỗi ngày, 2-3 dân, 14 s, Người Chìm chạm tới xuồng là mất một người */
   private ferryTrip: { count: number; t: number } | null = null;
@@ -1924,6 +1926,9 @@ export class Game {
       // Đêm không trăng tối đen, chỉ một đốm lửa thì khó tìm — mọc thêm một đốm nữa để có nhiều cơ hội gặp
       if (this.nightOmens.event === 'KHONG_TRANG') this.wisps.spawn(this.wispCtx());
     }
+    // Audit 2.4: dem KHONG_TRANG — ma troi dan duong thu 2 (+1 ruong/dem): toi 0.74
+    // neu dom dan duong dau da xong/mat dau thi moc them 1 dom dan duong nua.
+    if (crossed(0.74) && this.nightOmens.event === 'KHONG_TRANG' && !this.wisps.guide) this.wisps.spawn(this.wispCtx());
     // Ma trơi dẫn đường đêm không trăng: tới 0.85 mà bạn chưa lại gần thì nó tắt lịm, mất dấu
     if (crossed(0.85)) this.wisps.dropIdleGuide(this.wispCtx());
     if (crossed(0.68) && this.nightNumber >= 2 && Math.random() < 0.22) {
@@ -7622,6 +7627,19 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       return;
     }
 
+    // Audit 2.4: dem GIONG — cu 20s set danh 1 con Nguoi Chim ngau nhien (con song).
+    if (this.terrain.delta && this.dayCycle.isNight && this.nightOmens.event === 'GIONG' && !this.player.isDead) {
+      this.stormStrikeT -= dt;
+      if (this.stormStrikeT <= 0) {
+        this.stormStrikeT = 20;
+        const alive = this.zombies.filter((z) => !z.isDead);
+        if (alive.length) {
+          const z = alive[Math.floor(Math.random() * alive.length)];
+          this.lightningStrike({ x: z.x, y: z.y });
+        }
+      }
+    }
+
     if (this.hitmarkerTimer > 0) this.hitmarkerTimer -= dt;
     if (this.flameSoundTick > 0) this.flameSoundTick -= dt;
     if (this.minigunSoundTick > 0) this.minigunSoundTick -= dt;
@@ -10148,7 +10166,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** A storm bolt hits the ground: Người Chìm caught in it fry, water carries the shock, palms catch fire */
-  private lightningStrike() {
+  private lightningStrike(target?: { x: number; y: number }) {
     const delta = this.terrain.delta;
     if (!delta) return;
     this.noiseT = Math.max(this.noiseT, 1.5);
@@ -10156,22 +10174,28 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const vis = this.zombies.filter((z) => !z.isDead && this.camera.isVisible(z.x, z.y, 0));
     let x: number;
     let y: number;
-    // A cột thu lôi within reach takes the bolt: the storm becomes your weapon
-    const rods = this.village.traps.filter((t) => t.kind === 'COT_SET' && Math.hypot(t.x - p.x, t.y - p.y) < 800);
-    const rod = rods.length && Math.random() < 0.85 ? rods[Math.floor(Math.random() * rods.length)] : null;
-    if (rod) {
-      x = rod.x;
-      y = rod.y;
-      rod.timer = 0.8;
-    } else if (vis.length && Math.random() < 0.65) {
-      const z = vis[Math.floor(Math.random() * vis.length)];
-      x = z.x;
-      y = z.y;
+    // Audit 2.4: dich ep buoc (set giông danh quai ngau nhien) — bo qua chon cot/quai
+    if (target) {
+      x = target.x;
+      y = target.y;
     } else {
-      const a = Math.random() * Math.PI * 2;
-      const d = 160 + Math.random() * 260;
-      x = p.x + Math.cos(a) * d;
-      y = p.y + Math.sin(a) * d * 0.7;
+      // A cột thu lôi within reach takes the bolt: the storm becomes your weapon
+      const rods = this.village.traps.filter((t) => t.kind === 'COT_SET' && Math.hypot(t.x - p.x, t.y - p.y) < 800);
+      const rod = rods.length && Math.random() < 0.85 ? rods[Math.floor(Math.random() * rods.length)] : null;
+      if (rod) {
+        x = rod.x;
+        y = rod.y;
+        rod.timer = 0.8;
+      } else if (vis.length && Math.random() < 0.65) {
+        const z = vis[Math.floor(Math.random() * vis.length)];
+        x = z.x;
+        y = z.y;
+      } else {
+        const a = Math.random() * Math.PI * 2;
+        const d = 160 + Math.random() * 260;
+        x = p.x + Math.cos(a) * d;
+        y = p.y + Math.sin(a) * d * 0.7;
+      }
     }
     this.ultFx.boltAt(x, y);
     this.lighting.addFlash(x, y, 320);
@@ -15343,7 +15367,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     else if (this.atHearth() && night) rate = -12;
     else if (this.songBoat && night && Math.hypot(this.songBoat.x - p.x, this.songBoat.y - p.y) < 220) rate = -8;
-    else if (lit) rate = -5;
+    // Audit 2.4: dem TRANG_RAM — dung gan hoa dang thi so hoi nhanh gap doi.
+    else if (lit) rate = this.nightOmens.event === 'TRANG_RAM' && this.village.traps.some((t) => t.kind === 'HOA_DANG' && Math.hypot(t.x - p.x, t.y - p.y) < 220) ? -10 : -5;
     else {
       rate = 1.5;
       let near = 0;

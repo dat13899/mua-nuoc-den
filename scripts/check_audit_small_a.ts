@@ -37,3 +37,27 @@ assert.ok(
 );
 
 console.log('check_audit_small_a: OK (1.5)');
+
+// Audit 2.4: 3 su kien dem phai co hieu qua gameplay that (khong chi he so = 1)
+assert.ok(
+  game.includes('private stormStrikeT = 20;'),
+  '2.4: phai co timer set giông 20s',
+);
+assert.ok(
+  game.includes("this.nightOmens.event === 'GIONG'") && game.includes('this.lightningStrike({ x: z.x, y: z.y })'),
+  '2.4: dem GIONG cu 20s phai set danh 1 quai ngau nhien',
+);
+assert.ok(
+  game.includes('private lightningStrike(target?: { x: number; y: number })'),
+  '2.4: lightningStrike phai nhan dich ep buoc',
+);
+assert.ok(
+  game.includes("crossed(0.74) && this.nightOmens.event === 'KHONG_TRANG' && !this.wisps.guide"),
+  '2.4: dem KHONG_TRANG phai moc them ma troi dan duong thu 2 (+1 ruong/dem)',
+);
+assert.ok(
+  game.includes("this.nightOmens.event === 'TRANG_RAM'") && game.includes("t.kind === 'HOA_DANG'") && game.includes('? -10 : -5'),
+  '2.4: dem TRANG_RAM dung gan hoa dang phai hoi so -10 thay vi -5',
+);
+
+console.log('check_audit_small_a: OK (1.5, 2.4)');
