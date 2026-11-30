@@ -19901,8 +19901,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // va bay/do theo run (gia tre/dau/sat/dua, mat khi het run).
     const n = BUILD_ORDER.length;
     const selIdx = BUILD_ORDER.indexOf(v.selected);
-    const sw = Math.round(o.unit * 26);
-    const sh = Math.round(o.unit * 34);
+    const sw = Math.round(o.unit * 30);
+    const sh = Math.round(o.unit * 38);
     const cols = Math.max(4, Math.min(10, Math.floor((this.viewWidth - 32) / sw)));
     const start = Math.max(0, Math.min(n - cols, selIdx - Math.floor(cols / 2)));
     const bx = Math.round((this.viewWidth - cols * sw) / 2);
@@ -19937,7 +19937,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const x = bx + j * sw;
         const sel = k === v.selected;
         const ok = this.canAffordBuild(k);
-        ctx.fillStyle = sel ? 'rgba(242, 179, 90, 0.22)' : 'rgba(8, 7, 6, 0.6)';
+        ctx.fillStyle = sel ? 'rgba(242, 179, 90, 0.3)' : 'rgba(8, 7, 6, 0.85)';
         ctx.beginPath();
         ctx.roundRect(x + 3, by, sw - 6, sh, u * 3);
         ctx.fill();
@@ -19950,8 +19950,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           ctx.shadowBlur = 0;
         }
         ctx.save();
-        ctx.translate(x + sw / 2, by + sh * 0.52);
-        ctx.scale(u / 3.4, u / 3.4);
+        // Audit 4.9: icon to hon (scale u/2.7 thay u/3.4) + doi len tren (0.44
+        // thay 0.52) de gia o day o khong de len icon.
+        ctx.translate(x + sw / 2, by + sh * 0.44);
+        ctx.scale(u / 2.7, u / 2.7);
         ctx.globalAlpha = ok ? 1 : 0.4;
         if (k === 'RAO') Village.renderFence(ctx, -40, -8, 80, 16, 1);
         else if (k === 'TUONG') Village.renderMudWall(ctx, -40, -8, 80, 16, 1);

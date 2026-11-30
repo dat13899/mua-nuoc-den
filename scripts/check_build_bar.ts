@@ -25,4 +25,11 @@ assert.ok(game.includes('ctx.roundRect(panelCx - panelW / 2 - pad'), 'panel phai
 assert.ok(!game.includes('· Cần ${this.costText(k)}'), 'dong ten cong trinh khong duoc lap lai gia');
 assert.ok(game.includes('Thiếu đồ: cần ${this.costText(k)}'), 'dong trang thai phai giu gia de biet thieu bao nhieu');
 
+// Audit 4.9: o xay to hon, icon to hon + doi len tren, nen o toi dac.
+assert.ok(game.includes('const sw = Math.round(o.unit * 30);'), '4.9: o xay rong 30u (truoc 26u)');
+assert.ok(game.includes('const sh = Math.round(o.unit * 38);'), '4.9: o xay cao 38u (truoc 34u)');
+assert.ok(game.includes("ctx.fillStyle = sel ? 'rgba(242, 179, 90, 0.3)' : 'rgba(8, 7, 6, 0.85)';"), '4.9: nen o toi dac 0.85 (truoc 0.6)');
+assert.ok(game.includes('ctx.translate(x + sw / 2, by + sh * 0.44);'), '4.9: icon doi len tren (0.44 thay 0.52) de gia o day khong de len icon');
+assert.ok(game.includes('ctx.scale(u / 2.7, u / 2.7);'), '4.9: icon to hon (scale u/2.7 thay u/3.4)');
+
 console.log('build_bar OK');
