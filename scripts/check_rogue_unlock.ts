@@ -62,7 +62,9 @@ assert.equal(rogueKillKind('SUMMONER', 'NONE', false), 'strong', 'SUMMONER phai 
 assert.equal(rogueKillKind('WALKER', 'SHOCK', false), 'strong', 'quai co affix phai la manh');
 assert.equal(rogueKillKind('WALKER', 'NONE', false), 'normal', 'quai thuong phai la normal');
 must(game, /rogueKillKind\(z\.type, z\.affix, !!\(z\.folk && !z\.decoy\)\)/, 'onZombieKilled chua phan loai quai de tinh Hon');
-must(game, /this\.meta\.data\.meta\.hon \+= honGot/, 'onZombieKilled chua cong Hon vao meta.hon');
+// Audit 10.9: onZombieKilled khong cong Hon truc tiep nua — qua addHon duy nhat.
+// addHon moi la cho cong vao meta.hon (xem check_audit_small_b).
+must(game, /this\.addHon\(honGot, 'kill'\)/, 'onZombieKilled chua cong Hon qua addHon(honGot, kill)');
 
 // 2. Mua súng trừ Hồn đúng + mở 1 lần dùng mãi.
 // GĐ7: giá súng x5 so với kế hoạch gốc (sim: 1 run cho 26-314 Hồn, giá cũ về ngay run 1).

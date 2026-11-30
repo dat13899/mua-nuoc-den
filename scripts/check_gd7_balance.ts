@@ -129,7 +129,9 @@ assert.equal(NIGHT_SURVIVAL_HON, 20, 'Hon san phai +20 Hon/dem song sot');
 const sim = read('scripts/sim_gd7_balance.ts');
 must(sim, /NIGHT_SURVIVAL_HON/, 'sim phai import NIGHT_SURVIVAL_HON');
 must(sim, /survived \? NIGHT_SURVIVAL_HON : 0/, 'sim phai cong Hon san khi dem song sot');
-must(game, /this\.meta\.data\.meta\.hon \+= NIGHT_SURVIVAL_HON;/, 'binh minh phai cong Hon san vao meta.hon');
+// Audit 10.9: binh minh khong cong Hon truc tiep nua — qua addHon duy nhat.
+// addHon moi la cho cong vao meta.hon (xem check_audit_small_b).
+must(game, /this\.addHon\(NIGHT_SURVIVAL_HON, 'dawn'\);/, 'binh minh phai cong Hon san qua addHon(NIGHT_SURVIVAL_HON, dawn)');
 must(game, /Qua đêm an toàn: \+\$\{NIGHT_SURVIVAL_HON\} Hồn/, 'binh minh phai hien chu noi Hon san');
 
 // 8. Audit 1.4: boss nho cuoi dem 1 (~600 mau) + lam muot he so dem 2 (1,5 -> 1,25).

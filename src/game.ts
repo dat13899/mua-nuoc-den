@@ -2851,9 +2851,7 @@ export class Game {
       }
       // Audit 2.3: Hồn sàn mỗi đêm sống sót tới bình minh (tính cả đêm được dân kéo về:
       // bình minh vẫn chạy thì vẫn tính là qua đêm).
-      this.meta.data.meta.hon += NIGHT_SURVIVAL_HON;
-      this.honEarnedRun += NIGHT_SURVIVAL_HON;
-      this.honDirty = true;
+      this.addHon(NIGHT_SURVIVAL_HON, 'dawn');
       this.particles.spawnFloatingText(`Qua đêm an toàn: +${NIGHT_SURVIVAL_HON} Hồn`, this.player.x, this.player.y - 70, '#b794f6', 13);
       this.updateMusicState();
       this.ui.showEventBanner(`☀️ Trời hửng sáng. Bạn đã qua được đêm thứ ${this.nightNumber}, nước đang rút dần. Qua đêm an toàn được +${NIGHT_SURVIVAL_HON} Hồn.`, 3600);
@@ -16748,6 +16746,21 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return m;
   }
 
+  /**
+   * Audit 10.9: 1 cho duy nhat cong Hon — moi nguon (ha quai, qua dem an toan)
+   * deu qua day: cong vao meta.hon (giu 100% qua cac lan choi), cong vao
+   * honEarnedRun (hien o man game-over) va danh dau honDirty de syncAllUI luu.
+   * Boss khong co duong rieng: onZombieKilled da tinh honGot theo loai quai
+   * (thuong 1, manh 5, boss 20) qua honForKill roi moi goi day. _source chi de
+   * doc duoc nguon o cho goi (khong doi luat).
+   */
+  private addHon(n: number, _source: 'kill' | 'dawn'): void {
+    if (n <= 0) return;
+    this.meta.data.meta.hon += n;
+    this.honEarnedRun += n;
+    this.honDirty = true;
+  }
+
   private onZombieKilled(z: Zombie, fromBarrel: boolean = false) {
     if (z.folk && !z.decoy) {
       const def = FOLK[z.folk.id];
@@ -16765,9 +16778,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const honKind = rogueKillKind(z.type, z.affix, !!(z.folk && !z.decoy));
     // GĐ5: Hồn rơi × cấp hiểm (+10%/cấp) × trăng máu (gấp đôi) × phước săn hồn.
     const honGot = honForKill(rogueHonForKill(honKind), this.meta.data.meta.danger, this.nightOmens.event === 'TRANG_MAU', this.nightBlessingEffects().honMult);
-    this.meta.data.meta.hon += honGot;
-    this.honEarnedRun += honGot;
-    this.honDirty = true;
+    this.addHon(honGot, 'kill');
     if (honKind !== 'normal') {
       this.particles.spawnFloatingText(`+${honGot} Hồn`, z.x, z.y - 56, '#b794f6', 12);
     }
