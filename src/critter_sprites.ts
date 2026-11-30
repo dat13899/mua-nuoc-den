@@ -46,6 +46,11 @@ export function drawHen(ctx: Ctx, x: number, y: number, face: number, brown: boo
     p.rect(1.5, 3, 1, 0.5, sh(dark, 1.3)); // soi long canh
     p.px(3.5, 4.5, dark); // long bung
     p.px(0.5, 6, '#c88a30'); // ngon chan nho ra
+    p.px(0.5, 1.5, sh(dark, 1.4)); // long duoi tach soi
+    p.rect(2.5, 3.5, 2, 0.5, sh(dark, 1.15)); // hang long canh tren
+    p.rect(2.5, 4.5, 2, 0.5, dark); // hang long canh duoi
+    p.px(2.5, 5.5, '#c88a30'); // vay chan
+    p.px(1.5, 2.5, sh(dark, 1.4)); // long vai sang
   });
   blit(ctx, b, x, y, face < 0, 1);
 }
@@ -63,6 +68,10 @@ export function drawRoostingHen(ctx: Ctx, x: number, y: number, brown: boolean) 
     p.rect(4.5, 1, 1, 0.5, '#3a2410'); // mat nham lim dim
     p.px(2.5, 2.5, sh(body, 1.3)); // soi long lung
     p.px(1.5, 1.5, sh(body, 0.7)); // chom long duoi
+    p.px(5.5, 0.5, '#c82a1e'); // go mao do tuoi
+    p.rect(2.5, 2.5, 2, 0.5, sh(body, 0.7)); // nep canh gap
+    p.px(4.5, 2.5, sh(body, 1.25)); // long nguc sang
+    p.px(0.5, 2.5, sh(body, 0.7)); // long duoi
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -76,6 +85,8 @@ export function drawEgg(ctx: Ctx, x: number, y: number, gold = false) {
     p.px(2.5, 3.5, gold ? '#c89a20' : '#d8c8a8'); // dom vo trung
     p.px(1.5, 2.5, '#ffffff'); // vet sang vo
     p.px(3.5, 1.5, gold ? '#ffe080' : '#e8dcc0'); // dom vo tren
+    p.px(3.5, 2.5, gold ? '#b8901a' : '#c8b898'); // dom vo
+    p.rect(1.5, 3, 1, 0.5, gold ? '#d8a820' : '#d8c8a8'); // van vo
   });
   footShadow(ctx, x, y + 2, 8, 0.25);
   blit(ctx, b, x, y, false, 1);
@@ -114,6 +125,11 @@ export function drawDuckSprite(ctx: Ctx, x: number, y: number, face: number, wad
     p.px(13.5, 2.5, '#c87a2a'); // ranh mo
     p.rect(5.5, 6.5, 2, 0.5, shade); // soi long canh
     p.px(4.5, 11.5, '#c87a2a'); // ke mang chan
+    p.px(11.5, 2.5, '#a86a1e'); // lo mui thu hai
+    p.rect(4.5, 7.5, 3, 0.5, shade); // hang long canh duoi
+    p.px(6.5, 5.5, sh(white, 1.1)); // long lung sang
+    p.px(5.5, 10.5, '#c87a2a'); // vay chan
+    p.px(1.5, 4.5, white); // long duoi
   });
   blit(ctx, b, x, y, face < 0, 1);
 }
@@ -148,6 +164,11 @@ export function drawCrab(ctx: Ctx, x: number, y: number, t: number) {
     p.px(7.5, 1.5, '#ffffff'); // tia sang mat phai
     p.px(5.5, 2.5, '#d86a4a'); // gai mai
     p.px(2.5, 0.5, '#f0a080'); // rang cang lon
+    p.px(5.5, 3.5, '#5a1e12'); // van vo giua
+    p.rect(3.5, 5, 5, 0.5, '#7a2a1e'); // mep vo duoi
+    p.px(2.5, 1.5, '#e86a4a'); // gai cang lon
+    p.px(8.5, 2.5, '#c84a2e'); // khop cang nho
+    p.px(1.5, 4.5, '#6a2a1e'); // khop chan
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -163,11 +184,13 @@ export function drawEel(ctx: Ctx, x: number, y: number, t: number) {
       if (k > 1 && k < 13 && k % 2 === 0) p.px(1 + k, yy - 1, '#7a6a3a'); // vay lung
       if (k < 13 && k % 3 === 0) p.px(1 + k, yy + 2, '#8a7a4a'); // bung sang
       if (k % 4 === 1) p.px(1 + k, yy + 0.5, '#a89868'); // cham bung
+      if (k % 4 === 3) p.px(1 + k + 0.5, yy + 1.5, '#5a4a22'); // vay sam
     }
     p.rect(15, 2 + Math.round(Math.sin(14 * 0.7 + f * 1.57) * 1.2) - 1, 2, 3, '#4a3a20'); // dau to hon than
     p.px(14, 2 + Math.round(Math.sin(14 * 0.7 + f * 1.57) * 1.2), '#1a1408'); // mang
     p.fx(15, 2 + Math.round(Math.sin(14 * 0.7 + f * 1.57) * 1.2), 1, 1, '#e8d080');
     p.px(0.5, 2.5, '#5a4a22'); // chop duoi nhon
+    p.px(1.5, 3.5, '#6a5a32'); // chop duoi duoi
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -189,6 +212,10 @@ export function drawMudskipper(ctx: Ctx, x: number, y: number, face: number, hop
     p.px(8.5, by - 0.5, '#ffffff'); // tia sang trong mat
     p.px(3.5, by + 1.5, '#a8986a'); // dom lung
     p.px(6.5, by + 2.5, '#3a2e1a'); // vay nguc
+    p.px(4.5, by + 0.5, '#9a8a62'); // soc lung sang
+    p.px(6.5, by + 3.5, '#4a3a22'); // ngon vay nguc
+    p.px(9.5, by + 1.5, '#7a6a42'); // vay lung sau
+    p.px(0.5, by + 1.5, '#3a2e1a'); // duoi
   });
   blit(ctx, b, x, y - (hopping ? 4 : 0), face < 0, 1);
 }
@@ -219,6 +246,11 @@ export function drawSquid(ctx: Ctx, x: number, y: number, t: number) {
     p.px(6.5, 3.5, '#ffffff'); // tia sang mat phai
     p.px(4.5, 5.5, '#b8a898'); // cham muc tren than
     p.px(5.5, 7.5, '#d8ccc0'); // giac hut xuc tu
+    p.px(4.5, 1.5, '#f0ead8'); // chop dau sang
+    p.px(5.5, 4.5, '#8a8078'); // cham muc duoi
+    p.px(3.5, 6.5, '#a89888'); // khop xuc tu
+    p.px(6.5, 8.5, '#c8bcb0'); // dau xuc tu
+    p.px(2.5, 2.5, '#b8a898'); // vay ben
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -241,6 +273,11 @@ export function drawPrawn(ctx: Ctx, x: number, y: number, t: number) {
     p.px(3.5, 3.5, '#ffffff'); // tia sang trong mat
     p.px(6.5, 4.5, '#3a4a58'); // dot vo
     p.px(9.5, 3.5, '#b8c8d8'); // soc vo
+    p.px(5.5, 3.5, '#5a6a78'); // dot vo thu hai
+    p.px(8.5, 4.5, '#6a7a88'); // soc vo
+    p.px(2.5, 2.5, '#4a5a68'); // goc rau
+    p.px(10.5, 5.5, '#2a5a7a'); // gai cang
+    p.px(6.5, 5.5, '#7a8a9a'); // chan boi
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -262,6 +299,10 @@ export function drawWaterSnake(ctx: Ctx, x: number, y: number, t: number) {
     p.px(19.5, 3.5, '#ffffff'); // tia sang trong mat
     p.px(9.5, 4.5, '#e8f06a'); // khoang vang giua than
     p.px(1.5, 4.5, '#6a8a42'); // vay duoi
+    p.px(6.5, 5.5, '#c8d85a'); // khoang vang thu hai
+    p.px(16.5, 5.5, '#d8e86a'); // khoang gan dau
+    p.px(18.5, 4.5, '#5a7a3a'); // vay dau
+    p.px(19.5, 4.5, '#c8402a'); // mieng
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -285,6 +326,10 @@ export function drawSnail(ctx: Ctx, x: number, y: number, face: number) {
     p.px(5.5, 0.5, '#ffffff'); // tia sang trong mat
     p.px(3.5, 2.5, '#e8c060'); // vong xoan sang
     p.px(1.5, 4.5, '#b89070'); // mep chan
+    p.px(2.5, 3.5, '#5a3a14'); // vong xoan duoi
+    p.px(4.5, 1.5, '#8a5a20'); // van vo sang
+    p.px(6.5, 3.5, '#9a8060'); // dau oc
+    p.px(5.5, 4.5, '#8a7050'); // nep chan truoc
   });
   blit(ctx, b, x, y, face < 0, 1);
 }
@@ -305,6 +350,10 @@ export function drawStunFish(ctx: Ctx, x: number, y: number, flop: number, land:
     p.px(2.5, 2.5, '#ffffff'); // tia sang trong mat
     p.px(5.5, 1.5, '#f0f4f6'); // vay bac
     p.px(7.5, 2.5, '#9aa8b0'); // vay lung
+    p.px(4.5, 3.5, '#b8c4c8'); // vay bung
+    p.px(8.5, 1.5, '#7a8890'); // vay lung
+    p.px(3.5, 1.5, '#e8f0f0'); // lung bac sang
+    p.px(6.5, 3.5, '#8a98a0'); // vay bung
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -329,6 +378,9 @@ export function drawDolphin(ctx: Ctx, x: number, y: number, rise: number) {
     if (top + 3 <= 8) p.px(18.5, top + 2.5, '#ffffff'); // tia sang trong mat
     if (top + 1 <= 8) p.px(6.5, top + 1.5, '#8a9aa4'); // vet nuoc tren lung
     if (top + 2 <= 8) p.px(15.5, top + 1.5, '#3a4a54'); // lo tho
+    if (top + 2 <= 8) p.px(12.5, top + 1.5, '#7a8a94'); // nep da lung
+    if (top + 2 <= 8) p.px(11.5, top + 2.5, '#8a9aa4'); // dom lung
+    if (top + 3 <= 8) p.px(17.5, top + 3.5, '#5e6e78'); // ham
   });
   blit(ctx, b, x, y, false, 1);
   ctx.fillStyle = 'rgba(220, 235, 245, 0.6)';
@@ -354,6 +406,11 @@ export function drawRat(ctx: Ctx, x: number, y: number, face: number, fed: boole
     p.px(11.5, 2.5, '#ffffff'); // tia sang trong mat
     p.px(13.5, 2.5, '#c8b8a8'); // rau mep
     p.px(7.5, 4.5, '#6a6258'); // long lung
+    p.px(8.5, 1.5, '#7a7266'); // long lung sang
+    p.px(10.5, 4.5, '#4a4238'); // chan sau
+    p.px(12.5, 1.5, '#c89a8a'); // tai trong
+    p.px(3.5, 3.5, '#c89a8a'); // khop duoi
+    p.px(13.5, 3.5, '#f0e8d0'); // rang cua
   });
   blit(ctx, b, x, y, face < 0, 1);
 }
@@ -375,6 +432,8 @@ export function drawCat(ctx: Ctx, x: number, y: number, face: number, asleep: bo
       p.rect(10, 7, 2, 1, '#5a2a0a');
       p.px(10.5, 7.5, '#2a1408'); // mat nham
       p.px(6.5, 8.5, '#f0d0a0'); // long bung
+      p.px(8.5, 6.5, stripe); // van lung khi cuon
+      p.px(12.5, 8.5, '#f0d0a0'); // mom
       return;
     }
     // a lean ginger mouser stalking: tiger stripes, tail up and twitching, green-gold eyes
@@ -395,6 +454,10 @@ export function drawCat(ctx: Ctx, x: number, y: number, face: number, asleep: bo
     p.px(13.5, 4.5, '#ffffff'); // tia sang trong mat
     p.px(15.5, 4.5, '#f0e8d8'); // rau mep
     p.px(12.5, 6.5, '#f0d0a0'); // long cam
+    p.px(8.5, 5.5, stripe); // van hong
+    p.px(11.5, 2.5, '#8a4a1a'); // van tran
+    p.px(7.5, 8.5, '#f0d0a0'); // long bung
+    p.px(1.5, 3.5, '#8a4a1a'); // chop duoi
   });
   blit(ctx, b, x, y, face < 0, 1);
 }
@@ -422,6 +485,10 @@ export function drawFrog(ctx: Ctx, x: number, y: number, hop: boolean) {
     p.px(7.5, 2.5, '#ffffff'); // tia sang mat phai
     p.px(5.5, 4.5, '#2a4a16'); // dom lung
     p.px(1.5, 6.5, '#6a9a3a'); // ngon chan
+    p.px(4.5, 3.5, '#6a9a3a'); // soc lung
+    p.px(6.5, 5.5, '#3a5a1e'); // dom bung
+    p.px(2.5, 1.5, '#e8e030'); // mi mat
+    p.px(8.5, 6.5, '#4a7a2a'); // ngon chan sau
   });
   blit(ctx, b, x, y - (hop ? 4 : 0), false, 1);
 }
@@ -446,6 +513,10 @@ export function drawCricket(ctx: Ctx, x: number, y: number, chirp: boolean) {
     p.px(2.5, 3.5, '#ffffff'); // tia sang trong mat
     p.px(4.5, 2.5, '#8a6a38'); // gan canh
     p.px(7.5, 5.5, '#3e2c14'); // gai chan sau
+    p.px(3.5, 4.5, '#7a5a30'); // soc lung
+    p.px(5.5, 3.5, '#a88040'); // gan canh
+    p.px(1.5, 1.5, '#3e2c14'); // goc rau
+    p.px(7.5, 6.5, '#4a3418'); // gai chan
   });
   blit(ctx, b, x, y - (chirp ? 2 : 0), false, 1);
 }
@@ -469,6 +540,10 @@ export function drawCicada(ctx: Ctx, x: number, y: number, sing: boolean) {
     p.px(11.5, 3.5, '#ffffff'); // tia sang trong mat
     p.px(4.5, 2.5, '#8a9a5a'); // gan canh trai
     p.px(8.5, 2.5, '#8a9a5a'); // gan canh phai
+    p.px(6.5, 4.5, '#8a9a5a'); // gan giua canh
+    p.px(3.5, 5.5, '#2a4a16'); // dom bung
+    p.px(10.5, 5.5, '#5a7a2a'); // chan sau
+    p.px(11.5, 4.5, '#e8f0c0'); // mat kep sang
   });
   blit(ctx, b, x, y - (sing ? 2 : 0), false, 1);
 }
@@ -492,6 +567,10 @@ export function drawDragonfly(ctx: Ctx, x: number, y: number, flutter: boolean) 
     p.px(3.5, 4.5, '#e8f0f8'); // gan canh trai
     p.px(11.5, 4.5, '#e8f0f8'); // gan canh phai
     p.px(7.5, 5.5, '#f06a4a'); // dot than
+    p.px(7.5, 6.5, '#f06a4a'); // dot than
+    p.px(5.5, 5.5, '#c8d8e8'); // gan canh duoi trai
+    p.px(9.5, 5.5, '#c8d8e8'); // gan canh duoi phai
+    p.px(6.5, 1.5, '#d8402a'); // rau
   });
   blit(ctx, b, x, y - (flutter ? 2 : 0), false, 1);
 }
@@ -517,6 +596,10 @@ export function drawButterfly(ctx: Ctx, x: number, y: number, flutter: boolean) 
     p.px(3.5, 4.5, '#c89020'); // gan canh trai
     p.px(11.5, 4.5, '#c89020'); // gan canh phai
     p.px(6.5, 0.5, '#6a4a20'); // rau
+    p.px(4.5, 5.5, '#f8d060'); // dom canh trai
+    p.px(10.5, 5.5, '#f8d060'); // dom canh phai
+    p.px(7.5, 5.5, '#8a6a30'); // dot than
+    p.px(5.5, 3.5, '#d8a820'); // vien canh
   });
   blit(ctx, b, x, y - (flutter ? 3 : 0), false, 1);
 }
@@ -537,6 +620,10 @@ export function drawCrow(ctx: Ctx, x: number, y: number, face: number, hop: bool
     p.px(9.5, 1.5, '#ffffff'); // tia sang trong mat
     p.px(3.5, 4.5, '#3a4a50'); // anh xanh luc tren canh
     p.px(11.5, 2.5, '#1a1a18'); // lo mui tren mo
+    p.px(6.5, 5.5, '#2a3a40'); // anh xanh canh
+    p.px(1.5, 6.5, '#2a2a30'); // long duoi
+    p.px(10.5, 1.5, '#4a4a40'); // goc mo
+    p.px(4.5, 8.5, '#1a1a1a'); // mong chan
   });
   blit(ctx, b, x, y - (hop ? 2 : 0), face < 0, 1);
 }
@@ -566,6 +653,10 @@ export function drawStork(ctx: Ctx, x: number, y: number, flap: boolean) {
     p.px(9.5, 2.5, '#ffffff'); // tia sang trong mat
     p.px(5.5, 3.5, '#c8c8bc'); // long canh
     p.px(10.5, 2.5, '#c87828'); // lo mui tren mo
+    p.px(6.5, 4.5, '#d8d8cc'); // long bung
+    p.px(8.5, 3.5, '#f2f2ec'); // co
+    p.px(4.5, 2.5, '#e8e8dc'); // chop canh
+    p.px(9.5, 5.5, '#2a2018'); // khop chan
   });
   ctx.drawImage(b.img, Math.round(x) - b.ax, Math.round(y) - b.ay, b.img.width / 2, b.img.height / 2);
 }
@@ -584,6 +675,8 @@ export function drawSparrow(ctx: Ctx, x: number, y: number, face: number, varian
     p.px(2.5, 0.5, '#ffffff'); // tia sang trong mat
     p.px(1.5, 1.5, '#c8a878'); // long bung
     p.px(0.5, 0.5, '#8a6a42'); // canh
+    p.px(0.5, 1.5, '#8a6a42'); // duoi
+    p.px(1.5, 0.5, '#c8a878'); // ma
   });
   blit(ctx, b, x, y - (variant ? 2 : 0), face < 0, 1);
 }
@@ -609,6 +702,10 @@ export function drawGoldenTurtle(ctx: Ctx, x: number, y: number) {
     p.px(7.5, 2.5, '#ffffff'); // tia sang trong mat
     p.px(4.5, 2.5, '#d8a820'); // vay mai giua
     p.px(2.5, 1.5, '#f0d060'); // vien mai sang
+    p.px(5.5, 1.5, '#c89a20'); // vay mai phai
+    p.px(3.5, 2.5, '#8a6a1a'); // ranh mai
+    p.px(6.5, 1.5, '#a8a060'); // co
+    p.px(1.5, 2.5, '#6a5210'); // chan sau
   });
   // Soft oval glow, not a rectangle: the old 80x34 fillRect read as a grey frame.
   ctx.save();
@@ -636,6 +733,10 @@ export function drawClam(ctx: Ctx, x: number, y: number, bubble: number) {
     p.px(2.5, 3.5, '#7a6248'); // van vo duoi
     p.px(3.5, 2.5, '#8a7a5a'); // mep vo
     p.px(1.5, 1.5, '#e8e0d0'); // bot nuoc
+    p.px(2.5, 1.5, '#5a4630'); // ranh vo
+    p.px(0.5, 3.5, '#4a3a28'); // mep vo trai
+    p.px(3.5, 3.5, '#4a3a28'); // mep vo phai
+    p.px(2.5, 4.5, '#6a5238'); // chan vui cat
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -653,6 +754,9 @@ export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: st
       p.px(20.5, 1.5, '#8a8078'); // vay bung
       p.px(10.5, 0.5, '#e8e0c8'); // vet sang bung
       p.px(30.5, 2.5, '#5a5a4a'); // chan gap
+      p.px(15.5, 3.5, '#5a5a4a'); // vay lung
+      p.px(28.5, 0.5, '#e8e0c8'); // vet sang bung
+      p.px(38.5, 3.5, '#3a3a2a'); // duoi
     });
     blit(ctx, b, x, y, face < 0, 1);
     return;
@@ -670,6 +774,9 @@ export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: st
       p.px(13.5, 0.5, '#ffffff'); // tia sang mat trai
       p.px(21.5, 0.5, '#ffffff'); // tia sang mat phai
       p.px(31.5, 2.5, '#6a7a52'); // gon nuoc truoc mui
+      p.px(14.5, 1.5, '#3a4a2a'); // mi mat
+      p.px(32.5, 3.5, '#5a6a3a'); // gon nuoc
+      p.px(25.5, 2.5, '#2a3a22'); // song nuoc
     });
     blit(ctx, b, x, y, face < 0, 1);
     return;
@@ -706,6 +813,10 @@ export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: st
     p.px(50.5, 3.5, '#ffffff'); // tia sang trong mat
     p.px(24.5, 5.5, '#5a6a3a'); // vay lung
     p.px(62.5, 5.5, '#2a2a1a'); // lo mui thu hai
+    p.px(30.5, 6.5, '#26301a'); // gai lung
+    p.px(40.5, 10.5, '#c8c090'); // vay bung
+    p.px(18.5, 11.5, '#f0ead8'); // mong chan
+    p.px(58.5, 6.5, '#4a5a32'); // nep mom
   });
   blit(ctx, b, x, y, face < 0, 1);
 }
@@ -794,6 +905,11 @@ export function drawBuffaloSprite(ctx: Ctx, x: number, y: number, face: number, 
     p.px(X(42) + 0.5, Y(hy + 8) + 0.5, '#ffffff'); // tia sang trong mat trau
     r('#7a7a82', -20, -50, 4, 2); // long roi tren lung
     if (kid) p.px(X(-21) + 0.5, Y(-77 + (peck ? 2 : 0)) + 0.5, '#1a1a1a'); // mat co trang dau lung
+    r('#5a5a62', -10, -48, 6, 2); // nep da vai
+    r('#3a3a40', 20, -30, 8, 2); // nep da hong
+    p.px(X(50) + 0.5, Y(hy + 20) + 0.5, '#8a6a3a'); // khoen mui
+    p.px(X(30) + 0.5, Y(hy - 4) + 0.5, '#c8b890'); // chop sung
+    if (kid) r('#d8d8d0', -30, -64, 4, 2); // canh co gap
   });
   blit(ctx, b, x, y, face < 0, 1);
 }
@@ -899,6 +1015,9 @@ export function drawLeapFish(ctx: Ctx, x: number, y: number, face: number, frame
     p.px(6.5, 2.5, '#ffffff'); // tia sang trong mat
     p.px(4.5, 1.5, '#e8f0f0'); // vay lung
     p.px(2.5, 3.5, '#9ab0b0'); // vay bung
+    p.px(3.5, 2.5, '#d8e0e0'); // vay giua
+    p.px(5.5, 0.5, '#7a9a9a'); // vay lung
+    p.px(1.5, 2.5, '#9ab0b0'); // vay nguc
   });
   blit(ctx, b, x, y, face < 0, 1);
 }
@@ -920,6 +1039,10 @@ export function drawGrasshopper(ctx: Ctx, x: number, y: number, hop: boolean) {
     p.px(6.5, 3.5, '#ffffff'); // tia sang trong mat
     p.px(7.5, 7.5, '#6ab84a'); // khop chan sau
     p.px(5.5, 5.5, '#8ad86a'); // soc lung
+    p.px(6.5, 5.5, '#5a9a3a'); // soc bung
+    p.px(8.5, 4.5, '#7ac85a'); // ma
+    p.px(4.5, 9.5, '#3a6a1e'); // gai chan giua trai
+    p.px(9.5, 9.5, '#3a6a1e'); // gai chan giua phai
   });
   blit(ctx, b, x, y - (hop ? 3 : 0), false, 1);
 }
@@ -944,6 +1067,10 @@ export function drawLadybug(ctx: Ctx, x: number, y: number, crawl: boolean) {
     p.px(5.5, 0.5, '#141008'); // rau trai
     p.px(6.5, 0.5, '#141008'); // rau phai
     p.px(9.5, 6.5, '#141008'); // cham mai duoi
+    p.px(4.5, 5.5, '#141008'); // cham nho trai
+    p.px(7.5, 6.5, '#141008'); // cham nho phai
+    p.px(6.5, 8.5, '#c82a1e'); // mep mai
+    p.px(5.5, 1.5, '#f08a7a'); // vet sang mai
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -974,6 +1101,10 @@ export function drawTokay(ctx: Ctx, x: number, y: number, call: boolean) {
     p.px(5.5, 2.5, '#ffffff'); // tia sang trong mat
     p.px(7.5, 6.5, '#d8c8a0'); // dom bung
     p.px(6.5, 9.5, '#c8b890'); // van duoi
+    p.px(6.5, 2.5, '#a89878'); // ma
+    p.px(6.5, 7.5, '#3a2a1a'); // dom lung
+    p.px(7.5, 3.5, '#c8b890'); // cam
+    p.px(3.5, 9.5, '#8a7a5a'); // ngon chan
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -1000,6 +1131,10 @@ export function drawKienVang(ctx: Ctx, x: number, y: number, crawl: boolean) {
     p.px(10.5, 4.5, '#ffffff'); // tia sang trong mat
     p.px(7.5, 5.5, '#d89a28'); // khop bung
     p.px(4.5, 4.5, '#e8b848'); // long to nguc
+    p.px(5.5, 4.5, '#e8a838'); // eo
+    p.px(8.5, 5.5, '#f0c858'); // dot bung
+    p.px(11.5, 5.5, '#8a5a1a'); // ham
+    p.px(2.5, 6.5, '#a87820'); // gai chan
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -1022,6 +1157,10 @@ export function drawDungBeetle(ctx: Ctx, x: number, y: number, crawl: boolean) {
     p.px(5.5, 3.5, '#ffffff'); // vet sang mai
     p.px(6.5, 6.5, '#3a3020'); // ranh mai
     p.px(4.5, 8.5, '#1a1410'); // gai chan
+    p.px(4.5, 4.5, '#2a2218'); // ranh mai trai
+    p.px(7.5, 5.5, '#2a2218'); // ranh mai phai
+    p.px(6.5, 1.5, '#4a4030'); // dau
+    p.px(3.5, 8.5, '#1a1410'); // gai chan sau
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -1049,6 +1188,10 @@ export function drawMantis(ctx: Ctx, x: number, y: number, hop: boolean) {
     p.px(5.5, 2.5, '#ffffff'); // tia sang trong mat
     p.px(7.5, 10.5, '#5a9a3a'); // dot bung
     p.px(2.5, (hop ? 2 : 5) + 0.5, '#8ad86a'); // gai cang trai
+    p.px(6.5, 4.5, '#5a9a3a'); // nguc
+    p.px(7.5, 9.5, '#6ab84a'); // dot bung
+    p.px(4.5, 5.5, '#5a9a3a'); // gai cang
+    p.px(10.5, 10.5, '#3a6a1e'); // gai chan sau
   });
   blit(ctx, b, x, y - (hop ? 2 : 0), false, 1);
 }

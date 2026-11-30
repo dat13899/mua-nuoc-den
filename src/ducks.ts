@@ -159,6 +159,8 @@ export function renderPen(ctx: CanvasRenderingContext2D, p: Pen, night: boolean)
       px.rect(sx, sy, 2, 1, i % 2 ? straw : straw2);
     }
     px.rect(60.5, 50, 2, 0.5, straw2); // rom vuong tren dat
+    px.px(30.5, 30.5, straw); // cong rom le goc chuong
+    px.rect(80.5, 60, 2, 0.5, straw); // rom vuong goc phai
     // the roost: a little thatched box on legs in the back-left corner
     const bx = 6;
     const by = 16;
@@ -173,6 +175,7 @@ export function renderPen(ctx: CanvasRenderingContext2D, p: Pen, night: boolean)
     px.px(bx + 15.5, by + 0.5, night ? '#5a4a28' : '#e8c880'); // ngon ra mai
     px.rect(bx + 12, by + 12, 8, 0.5, '#2a1a0a'); // thanh ngang cua o
     px.px(bx + 5.5, by + 8.5, '#8a6a30'); // rom lot o
+    px.px(bx + 20.5, by + 13.5, '#c8a462'); // rom tho ra cua o
     // split-bamboo fence: posts and two rails all round, a gate on the near side
     const post = night ? '#3a2a14' : '#6a4a24';
     const postLit = night ? '#4a3a1e' : '#9a7444';
@@ -188,6 +191,7 @@ export function renderPen(ctx: CanvasRenderingContext2D, p: Pen, night: boolean)
     px.rect(0, 8, 100, 1, rail);
     for (let x = 0; x <= 100; x += 8) { px.px(x - 0.5, 3.5, '#d8c890'); px.px(x - 0.5, 8.5, '#d8c890'); } // day lat buoc nan vao coc
     for (let x = 4; x < 100; x += 8) px.rect(x, 3.5, 0.5, 9, rail); // nan tre manh giua coc
+    px.rect(0, 2.5, 100, 0.5, night ? '#5a4a28' : '#c89a5e'); // go sang thanh ngang tren
     px.rect(0, 3, 1, 65, rail);
     px.rect(99, 3, 1, 65, rail);
     const gx0 = (g0 - p.x) / 2;
@@ -211,6 +215,7 @@ export function renderPen(ctx: CanvasRenderingContext2D, p: Pen, night: boolean)
       for (let k = 0; k < gx1 - gx0 - 2; k += 1) px.rect(gx0 + 1 + k, 74 - Math.round((k / (gx1 - gx0)) * 7), 1, 1, postLit);
       px.rect(gx1 - 2, 70, 2, 2, '#d8c890');
       px.px(gx1 - 1.5, 69.5, '#f0e0a0'); // khoen cua
+      px.px(gx0 + 1.5, 70.5, '#d8c890'); // ban le cua
     }
   });
   blit(ctx, b, p.x, p.y + p.h, false, 1);
