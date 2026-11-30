@@ -963,6 +963,82 @@ export class DeltaWorld {
         put(vx + 5, vy - 3, rgb(0x5a4430));
       }
     }
+    // Chi tiet nen bun giua lang: mang nau giua cac nha trong anh live gan nhu tron,
+    // nen them co dai, soi, vung nuoc nho, dau chan bun, la kho — chi trong vong 1.3r
+    // quanh tam lang, tren dat kho (e >= 0.45), ne san be tong, duong, nha, POI.
+    // Ve 1 lan vao bake nen khong ton ms/khung; khong dung vet nut bun luc nuoc rut.
+    {
+      const V = this.layout.village;
+      const R = V.r * 1.3;
+      const YARD_WEED = [rgb(0x4a6a2e), rgb(0x5d7a35), rgb(0x6d8a3e)];
+      const DRY_LEAF = [rgb(0xa8843c), rgb(0x8a6a30), rgb(0xc09a4a)];
+      const POOL = rgb(0x4d5c50);
+      const POOL_LIT = rgb(0x8a9a86);
+      const POOL_DEEP = rgb(0x3d4a42);
+      const MUD_PRINT = rgb(0x4a3826);
+      for (let i = 0; i < 420; i++) {
+        const a = rnd() * Math.PI * 2;
+        const d = Math.sqrt(rnd()) * R;
+        const x = V.x + Math.cos(a) * d;
+        const y = V.y + Math.sin(a) * d * 0.8;
+        const vx = Math.floor(x / 2);
+        const vy = Math.floor(y / 2);
+        if (vx < 2 || vy < 2 || vx >= vw - 2 || vy >= vh - 2) continue;
+        if (y < horizonY) continue;
+        if (this.elevationAt(x, y) < 0.45) continue;
+        if (this.inPlaza(x, y)) continue;
+        if (segDist(x, y) < 20) continue;
+        if (this.inHouse(x, y, 14)) continue;
+        if (this.pois.some((p) => Math.hypot(p.x - x, p.y - y) < 60)) continue;
+        const kind = rnd();
+        if (kind < 0.3) {
+          // Co dai lua thua: 2-4 la hep, goc toi, ngon sang
+          const blades = 2 + Math.floor(rnd() * 3);
+          for (let k = 0; k < blades; k++) {
+            const bx = vx + k - (blades >> 1);
+            const hgt = 2 + Math.floor(rnd() * 2);
+            for (let h = 0; h < hgt; h++) put(bx, vy - h, h === hgt - 1 ? YARD_WEED[2] : YARD_WEED[h & 1]);
+          }
+        } else if (kind < 0.5) {
+          // Da soi nho (dung lai cum pebbles co san)
+          pebbles(vx, vy);
+        } else if (kind < 0.65) {
+          // Vung nuoc nho: than toi xanh, mep tren sang nhu phan chieu troi
+          const w = 3 + Math.floor(rnd() * 4);
+          const h = 2 + Math.floor(rnd() * 2);
+          for (let dx = 0; dx < w; dx++)
+            for (let dy = 0; dy < h; dy++) {
+              const edge = dx === 0 || dx === w - 1 || dy === 0 || dy === h - 1;
+              put(vx + dx, vy + dy, dy === 0 ? POOL_LIT : edge ? POOL : POOL_DEEP);
+            }
+        } else if (kind < 0.82) {
+          // Dau chan bun: 3-4 cap vet tron doc theo mot huong ngau nhien
+          const dir = rnd() * Math.PI * 2;
+          const steps = 3 + Math.floor(rnd() * 2);
+          const px2 = Math.cos(dir);
+          const py2 = Math.sin(dir);
+          const ox = Math.cos(dir + Math.PI / 2);
+          const oy = Math.sin(dir + Math.PI / 2);
+          for (let st = 0; st < steps; st++) {
+            const cx = Math.round(vx + px2 * st * 4 + ox * (st % 2 ? 1 : -1));
+            const cy = Math.round(vy + py2 * st * 4 + oy * (st % 2 ? 1 : -1));
+            put(cx, cy, MUD_PRINT);
+            put(cx + 1, cy, MUD_PRINT);
+          }
+        } else {
+          // Cum la kho: 3-5 la vang nau nam rai
+          const leaves = 3 + Math.floor(rnd() * 3);
+          for (let k = 0; k < leaves; k++) {
+            const lx = vx + Math.floor(rnd() * 7) - 3;
+            const ly = vy + Math.floor(rnd() * 4) - 2;
+            const c = DRY_LEAF[Math.floor(rnd() * DRY_LEAF.length)];
+            put(lx, ly, c);
+            put(lx + 1, ly, c);
+          }
+        }
+      }
+    }
+
     sctx.putImageData(img, 0, 0);
 
     ctx.save();
