@@ -196,6 +196,15 @@ body.crt-on #crtOverlay { display: block; }
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
 }
 
+/* Audit2 1.6: khi dang xay tren cam ung, chi giu joystick + nut XAY (de
+   thoat buildMode); an cac nut phu (GHE/DAN/II/?, E, R, LUOT, BAN) de khoi
+   de len panel thong tin + hang o xay. */
+body.build-mode #touchControls .touch-side .touch-btn:not(.touch-act-build) { display: none; }
+body.build-mode #touchControls .touch-act-interact,
+body.build-mode #touchControls .touch-act-reload,
+body.build-mode #touchControls .touch-act-dash,
+body.build-mode #touchControls .touch-fire { display: none; }
+
 /* Audit2 4.1: 1 quy tac lop duy nhat cho vung giua-tren — dialog/panel mo thi
    an banner su kien + panel muc tieu/checklist (prompt E an bang code trong
    renderTextOverlay). */

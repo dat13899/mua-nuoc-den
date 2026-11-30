@@ -464,6 +464,8 @@ export class UIController {
   setBuildModeOpen(open: boolean): void {
     if (open === this.buildModeOpen) return;
     this.buildModeOpen = open;
+    // Audit2 1.6: danh dau body de CSS an nut cham phu khi dang xay.
+    document.body.classList.toggle('build-mode', open);
     this.refreshOverlayLayer();
   }
 

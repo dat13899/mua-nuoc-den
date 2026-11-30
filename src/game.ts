@@ -20083,6 +20083,23 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
         }
       }
+      // Audit2 1.6: fade mep phai/trai khi con mon ngoai cua so — bao nguoi
+      // choi biet hang o cuon duoc (mui ten cu qua nho, sat mep man hinh).
+      const fadeW = Math.min(sw, Math.round(u * 12));
+      if (start + cols < n) {
+        const g = ctx.createLinearGradient(bx + cols * sw - fadeW, 0, bx + cols * sw, 0);
+        g.addColorStop(0, 'rgba(8, 7, 6, 0)');
+        g.addColorStop(1, 'rgba(8, 7, 6, 0.9)');
+        ctx.fillStyle = g;
+        ctx.fillRect(bx + cols * sw - fadeW, by, fadeW, sh);
+      }
+      if (start > 0) {
+        const g = ctx.createLinearGradient(bx, 0, bx + fadeW, 0);
+        g.addColorStop(0, 'rgba(8, 7, 6, 0.9)');
+        g.addColorStop(1, 'rgba(8, 7, 6, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(bx, by, fadeW, sh);
+      }
     });
     for (let j = 0; j < cols; j++) {
       const i = start + j;
@@ -20100,11 +20117,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // Audit 4.1: 4 dong thong tin cach nhau 18u (truoc 8u nen chu de nhau khi dong
     // dai bi tach 2 dong), 1 panel nen toi mo ben duoi ca cum; dong 2 bo phan gia
     // trung lap (gia da co o dong "Thieu do" va trong tung o xay ben duoi).
+    // Audit2 1.6: tren cam ung portrait, doi panel thong tin len 40u (tren
+    // joystick) de nut cham khong de len chu; dong goi y doi sang ngon ngu
+    // cham + bao so mon con lai ngoai cua so.
+    const infoLift = this.input.touchMode && this.viewWidth <= 480 ? Math.round(o.unit * 40) : 0;
     const buildLines: { str: string; y: number; color: string; size: number }[] = [
-      { str: `Tiền ${this.player.cash} · Gỗ ${vv.wood} · Đá ${vv.stone} · Làng cấp ${vv.level} · ◆ = giữ lại`, y: by - o.unit * 72, color: '#e8dcc0', size: 6 },
-      { str: `${BLUEPRINTS[k].name} (${selIdx + 1}/${n})${br2 ? ` · Tầm ${br2}` : ''} · ${persistent ? '◆ GIỮ LẠI' : 'THEO RUN'}`, y: by - o.unit * 54, color: afford ? '#fff3d0' : '#f8a070', size: 7.5 },
-      { str: !afford ? `Thiếu đồ: cần ${this.costText(k)}` : problem ? problem : BLUEPRINTS[k].hint, y: by - o.unit * 36, color: !afford || problem ? '#f8a070' : '#fff3d0', size: 7 },
-      { str: `Chuột trái: dựng · bấm vào ô: chọn · 1-8: 8 món đầu · lăn chuột: duyệt hết${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi`, y: by - o.unit * 18, color: '#e8dcc0', size: 6 },
+      { str: `Tiền ${this.player.cash} · Gỗ ${vv.wood} · Đá ${vv.stone} · Làng cấp ${vv.level} · ◆ = giữ lại`, y: by - o.unit * 72 - infoLift, color: '#e8dcc0', size: 6 },
+      { str: `${BLUEPRINTS[k].name} (${selIdx + 1}/${n})${br2 ? ` · Tầm ${br2}` : ''} · ${persistent ? '◆ GIỮ LẠI' : 'THEO RUN'}`, y: by - o.unit * 54 - infoLift, color: afford ? '#fff3d0' : '#f8a070', size: 7.5 },
+      { str: !afford ? `Thiếu đồ: cần ${this.costText(k)}` : problem ? problem : BLUEPRINTS[k].hint, y: by - o.unit * 36 - infoLift, color: !afford || problem ? '#f8a070' : '#fff3d0', size: 7 },
+      { str: this.input.touchMode ? `Chạm ô: chọn · chạm đất: dựng${k === 'RAO' ? ' · R: xoay' : ''} · XÂY: thôi${start + cols < n ? ` · còn ${n - (start + cols)} món ▶` : ''}` : `Chuột trái: dựng · bấm vào ô: chọn · 1-8: 8 món đầu · lăn chuột: duyệt hết${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi`, y: by - o.unit * 18 - infoLift, color: '#e8dcc0', size: 6 },
     ];
     {
       const pad = Math.round(o.unit * 4);

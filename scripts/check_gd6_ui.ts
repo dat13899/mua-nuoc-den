@@ -118,4 +118,14 @@ must(ui, /isTouchBlockingOverlayOpen\(\)/, 'ui audit2 1.5: phai co isTouchBlocki
 must(ui, /controlsCloseBtn/, 'ui audit2 1.5: phai noi nut dong bang phim');
 must(game, /isTouchBlockingOverlayOpen\(\)/, 'game audit2 1.5: nut cham phai an khi bang phim mo');
 
+// Audit2 1.6: menu xay portrait — an nut cham phu khi xay, panel thong tin
+// len tren joystick, fade + hint cuon hang o.
+must(css, /body\.build-mode #touchControls \.touch-side \.touch-btn:not\(\.touch-act-build\)\s*\{[^}]*display:\s*none/, 'CSS audit2 1.6: khi xay thi an nut cham phu, chi giu XAY');
+must(css, /body\.build-mode #touchControls \.touch-fire\s*\{[^}]*display:\s*none/, 'CSS audit2 1.6: khi xay thi an nut BAN');
+must(ui, /document\.body\.classList\.toggle\('build-mode', open\)/, 'ui audit2 1.6: phai danh dau body.build-mode khi bat/tat menu xay');
+must(game, /infoLift = this\.input\.touchMode && this\.viewWidth <= 480/, 'game audit2 1.6: panel thong tin xay phai doi len tren joystick o portrait cam ung');
+must(game, /Chạm ô: chọn · chạm đất: dựng/, 'game audit2 1.6: dong goi y xay tren cam ung phai dung ngon ngu cham');
+must(game, /còn \$\{n - \(start \+ cols\)\} món ▶/, 'game audit2 1.6: goi y xay phai bao so mon con lai ngoai cua so');
+must(game, /fade mep phai\/trai khi con mon ngoai cua so/, 'game audit2 1.6: hang o xay phai co fade mep khi con mon ngoai cua so');
+
 console.log('gd6_ui OK');
