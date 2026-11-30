@@ -1053,6 +1053,30 @@ export class DeltaWorld {
     }
     ctx.globalAlpha = 1;
 
+    // Re duoc chuong 2: cum re chong nho khoi mat nuoc nong ven bo, dung yen
+    // theo hash, chi o rung duoc.
+    if (this.layout.ground === 'MANGROVE') {
+      const rx0 = Math.floor(vLeft / 36) * 36;
+      const ry0 = Math.floor(vTop / 30) * 30;
+      for (let y = ry0; y < vTop + vH; y += 30) {
+        for (let x = rx0; x < vLeft + vW; x += 36) {
+          const hx = hash2(x, y);
+          if (hx < 0.72) continue;
+          const rd = this.depthAt(x, y);
+          if (rd < 0.02 || rd > 0.12) continue;
+          const bx = Math.round(x * 0.5) * 2;
+          const by = Math.round(y * 0.5) * 2;
+          for (let k = -1; k <= 1; k++) {
+            const hgt = 4 + Math.floor(hash2(x + k * 7, y) * 4) * 2;
+            ctx.fillStyle = '#2a2018';
+            ctx.fillRect(bx + k * 6, by - hgt, 2, hgt);
+            ctx.fillStyle = '#5a6a3a';
+            ctx.fillRect(bx + k * 6, by - hgt, 2, 2);
+          }
+        }
+      }
+    }
+
     // Lục bình rafts drifting slowly with the current
     if (!this.hyacinths) {
       this.hyacinths = [];
