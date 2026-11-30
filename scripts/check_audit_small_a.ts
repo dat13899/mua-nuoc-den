@@ -97,3 +97,12 @@ assert.ok(game.includes('const stoneCost = barBuild ? persistentRepairStone(barB
 assert.ok(game.includes('this.meta.data.village.stone -= stoneCost;'), '2.12: sua phai tru da kho lang');
 
 console.log('check_audit_small_a: OK (1.5, 2.4, 2.11, 2.12)');
+
+// Audit 2.13: Hon theo cap hiem dong bo +5%/cap voi mau/dmg quai
+import { dangerHonMult, dangerHpMult, dangerDmgMult } from '../src/rogue_night';
+assert.equal(dangerHonMult(0), 1, '2.13: cap hiem 0 khong doi');
+assert.equal(dangerHonMult(2), 1.1, '2.13: cap hiem 2 Hon +10% (khong con +20%)');
+assert.equal(dangerHonMult(4), dangerHpMult(4), '2.13: ti le Hon bang ti le mau quai o moi cap');
+assert.equal(dangerHonMult(4), dangerDmgMult(4), '2.13: ti le Hon bang ti le sat thuong quai o moi cap');
+
+console.log('check_audit_small_a: OK (1.5, 2.4, 2.11, 2.12, 2.13)');

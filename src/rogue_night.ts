@@ -228,9 +228,10 @@ export function dangerDmgMult(danger: number): number {
   return 1 + 0.05 * Math.max(0, danger);
 }
 
-/** Hồn rơi theo cấp hiểm: +10%/cấp. */
+/** Hồn rơi theo cấp hiểm: +5%/cấp (audit 2.13) — dong bo voi mau/sat thuong quai
+ * (+5%/cap) de ti le thuong/kho khong tang theo cap, cang ve sau cang de farm Hon. */
 export function dangerHonMult(danger: number): number {
-  return 1 + 0.1 * Math.max(0, danger);
+  return 1 + 0.05 * Math.max(0, danger);
 }
 
 /** Hồn rơi khi hạ 1 quái: gốc × cấp hiểm × trăng máu (gấp đôi) × phước săn hồn. */

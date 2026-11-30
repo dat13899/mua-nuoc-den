@@ -76,13 +76,13 @@ assert.equal(nightCountMult(0), 1, 'wave <= 0 kep ve 1');
 assert.equal(dangerHpMult(0), 1, 'cap hiem 0: khong doi');
 assert.equal(dangerHpMult(2), 1.1, 'cap hiem 2: mau +10%');
 assert.equal(dangerDmgMult(3), 1.15, 'cap hiem 3: sat thuong +15%');
-assert.equal(dangerHonMult(3), 1.3, 'cap hiem 3: Hon +30%');
+assert.equal(dangerHonMult(3), 1.15, 'cap hiem 3: Hon +15% (audit 2.13: dong bo +5%/cap voi mau/dmg quai)');
 
 // 5. Hồn rơi: gốc × cấp hiểm × trăng máu × phước, tối thiểu 1.
 assert.equal(honForKill(1, 0, false), 1, 'quai thuong dem thuong: 1 Hon');
 assert.equal(honForKill(1, 0, true), 2, 'quai thuong dem trang mau: 2 Hon');
-assert.equal(honForKill(5, 2, true, 1.25), 15, 'quai manh, cap hiem 2, trang mau, phuoc san hon: 5*1.2*2*1.25=15');
-assert.equal(honForKill(20, 1, false), 22, 'boss cap hiem 1: 20*1.1=22');
+assert.equal(honForKill(5, 2, true, 1.25), 14, 'quai manh, cap hiem 2, trang mau, phuoc san hon: 5*1.1*2*1.25=13.75->14 (audit 2.13)');
+assert.equal(honForKill(20, 1, false), 21, 'boss cap hiem 1: 20*1.05=21 (audit 2.13)');
 assert.equal(honForKill(1, 0, false, 0.5), 1, 'Hon toi thieu 1');
 
 // 6. Sát thương quái gây ra: gốc × cấp hiểm × phước, tối thiểu 1.
