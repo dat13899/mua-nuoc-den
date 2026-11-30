@@ -14421,6 +14421,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.drumNight === this.nightNumber) rate *= 0.75;
       if (this.cheerNight === this.nightNumber) rate *= 0.5;
       if (this.village.traps.some((t) => t.kind === 'CHUONG_GIO' && Math.hypot(t.x - p.x, t.y - p.y) < 220)) rate *= 0.5;
+      // GĐ2 B9: giếng làng đã xây — đứng gần giếng thì lòng yên, sợ lên chậm một nửa
+      if (this.terrain.barricades.some((b) => b.well && b.persistent && !b.isDestroyed && Math.hypot(b.x + b.width / 2 - p.x, b.y + b.height / 2 - p.y) < 220)) rate *= 0.5;
       if (this.dinh && this.dinhLv >= 2 && Math.hypot(this.dinh.x - p.x, this.dinh.y - p.y) < 320) rate *= 0.5;
       if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 90 && this.dog.state !== 'DAZED') rate *= 0.55;
     }
