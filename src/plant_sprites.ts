@@ -1626,6 +1626,27 @@ export function drawNgoGai(ctx: Ctx, x: number, y: number, leaves: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawHe(ctx: Ctx, x: number, y: number, leaves: number) {
+  const b = bake(`he|${leaves}`, 26, 18, 13, 17, (p) => {
+    // bụi hẹ: lá dài mảnh xanh tươi mọc thành túm đứng, đầu lá hơi rủ xuống
+    p.dither(4, 15, 18, 2, '#3a6a2a', 2);
+    if (leaves <= 0) {
+      p.dither(6, 14, 14, 2, '#5a7a3a', 1);
+      return;
+    }
+    for (let i = 0; i < 7; i++) {
+      const lx = 4 + i * 3;
+      const lh = 9 + (i % 3) * 2;
+      const lean = (i - 3) * 0.6;
+      p.line(lx, 16, Math.round(lx + lean), 16 - lh, '#2a8a3a', 1);
+      p.px(Math.round(lx + lean), 16 - lh, '#7ac85a');
+    }
+    p.px(7, 9, '#a8e88a');
+    p.px(19, 8, '#a8e88a');
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawDiepCa(ctx: Ctx, x: number, y: number, leaves: number) {
   const b = bake('diepca|' + leaves, 26, 18, 13, 17, (p) => {
     // bụi diếp cá: lá hình tim xanh đậm, gân lá nhạt, mọc sát đất thành bụi thấp
