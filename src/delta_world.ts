@@ -393,6 +393,12 @@ export class DeltaWorld {
     return this.houses.some((h) => x > h.x - margin && x < h.x + h.w + margin && y > h.y - margin && y < h.y + h.h + margin + 30);
   }
 
+  /** Strictement trong than nha (khong tinh san truoc 30 don vi): dan lang khong duoc buoc vao.
+   *  Cua o y = h.y + h.h + 14, ngoai chan nay nen dan van ra vao duoc. */
+  inHouseFootprint(x: number, y: number): boolean {
+    return this.houses.some((h) => x > h.x && x < h.x + h.w && y > h.y && y < h.y + h.h);
+  }
+
   /** The chapter's fixed houses plus the ones this run grew along the village paths */
   houses: Rect[] = [];
 

@@ -8439,7 +8439,7 @@ export class Game {
         const a = k * 2.9 + 4.4;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.lotteryLady = { x: gx, y: gy };
@@ -8450,7 +8450,7 @@ export class Game {
         const a = k * 2.9 + 6.8;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.kemOng = { x: gx, y: gy };
@@ -8461,7 +8461,7 @@ export class Game {
         const a = k * 2.6 + 3.3;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.banhMi = { x: gx, y: gy };
@@ -8472,7 +8472,7 @@ export class Game {
         const a = k * 2.6 + 4.7;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.huTieu = { x: gx, y: gy };
@@ -8483,7 +8483,7 @@ export class Game {
         const a = k * 2.8 + 1.3;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.caPhe = { x: gx, y: gy };
@@ -8494,7 +8494,7 @@ export class Game {
         const a = k * 2.7 + 4.4;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.chaoGa = { x: gx, y: gy };
@@ -8505,7 +8505,7 @@ export class Game {
         const a = k * 2.5 + 2.2;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.xoiLady = { x: gx, y: gy };
@@ -8934,7 +8934,7 @@ export class Game {
         const a = k * 2.1 + 4.4;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.tugRope = { x: gx, y: gy, day: -1 };
@@ -8945,7 +8945,7 @@ export class Game {
         const a = k * 2.3 + 1.1;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.jumpRope = { x: gx, y: gy, day: -1 };
@@ -8956,7 +8956,7 @@ export class Game {
         const a = k * 2.3 + 1.9;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.marbles = { x: gx, y: gy, day: -1 };
@@ -8967,7 +8967,7 @@ export class Game {
         const a = k * 2.2 + 2.7;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.sackRace = { x: gx, y: gy, day: -1 };
@@ -8978,7 +8978,7 @@ export class Game {
         const a = k * 2.1 + 1.9;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.cockRing = { x: gx, y: gy, day: -1 };
@@ -8989,7 +8989,7 @@ export class Game {
         const a = k * 2.1 + 3.6;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.tuSac = { x: gx, y: gy, day: -1 };
@@ -9000,7 +9000,7 @@ export class Game {
         const a = k * 2.1 + 5.2;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.oAnQuan = { x: gx, y: gy, day: -1 };
@@ -9011,7 +9011,7 @@ export class Game {
         const a = k * 2.4 + 0.8;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.loCo = { x: gx, y: gy, day: -1 };
@@ -9022,7 +9022,7 @@ export class Game {
         const a = k * 2.2 + 2.6;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.moCau = { x: gx, y: gy, day: -1 };
@@ -9033,7 +9033,7 @@ export class Game {
         const a = k * 2.2 + 4.8;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.spinTop = { x: gx, y: gy, day: -1 };
@@ -9044,7 +9044,7 @@ export class Game {
         const a = k * 2.3 + 5.9;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.chuyen = { x: gx, y: gy, day: -1 };
@@ -9055,7 +9055,7 @@ export class Game {
         const a = k * 2.4 + 4.1;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.blindGoat = { x: gx, y: gy, day: -1 };
@@ -9066,7 +9066,7 @@ export class Game {
         const a = k * 2.4 + 5.8;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.hideSeek = { x: gx, y: gy, day: -1 };
@@ -9077,7 +9077,7 @@ export class Game {
         const a = k * 2.4 + 7.3;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.cuopCo = { x: gx, y: gy, day: -1 };
@@ -9088,7 +9088,7 @@ export class Game {
         const a = k * 2.2 + 4.4;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.rongRan = { x: gx, y: gy, day: -1 };
@@ -9099,7 +9099,7 @@ export class Game {
         const a = k * 2.4 + 1.1;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.choiU = { x: gx, y: gy, day: -1 };
@@ -9110,7 +9110,7 @@ export class Game {
         const a = k * 2.4 + 2.9;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.nemCon = { x: gx, y: gy, day: -1 };
@@ -9121,7 +9121,7 @@ export class Game {
         const a = k * 2.2 + 5.1;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.caKheo = { x: gx, y: gy, day: -1 };
@@ -9132,7 +9132,7 @@ export class Game {
         const a = k * 2.4 + 0.7;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.daCau = { x: gx, y: gy, day: -1 };
@@ -9143,7 +9143,7 @@ export class Game {
         const a = k * 2.1 + 1.4;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.horseChess = { x: gx, y: gy, day: -1 };
@@ -9506,7 +9506,7 @@ export class Game {
         const a = k * 2.3 + 0.8;
         const gx = delta.village.x + Math.cos(a) * (70 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (55 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.granny = { x: gx, y: gy };
@@ -9528,7 +9528,7 @@ export class Game {
         const a = k * 2.3 + 1.9;
         const gx = this.granary ? this.granary.x + Math.cos(a) * (60 + k * 1.2) : delta.village.x;
         const gy = this.granary ? this.granary.y + Math.sin(a) * (50 + k) : delta.village.y;
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 50)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.catMun = { x: gx, y: gy };
@@ -9539,7 +9539,7 @@ export class Game {
         const a = k * 2.4 + 3.7;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         this.cuGay = { x: gx, y: gy, fedDay: -1 };
@@ -13208,6 +13208,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     updateVillagers(this.people, this.doors, dt, this.dayCycle.time01, this.player.x, this.player.y, (v, text) => this.particles.spawnFloatingText(text, v.x, v.y - 60, '#f4ead0', 11), (x, y) => this.zombieGrid.queryInto(x, y, 130, this.scratchTrap).some((z) => !z.isDead && z.emergeTimer <= 0), (x, y, fx, fy) => {
       const d = this.terrain.delta;
       if (!d) return true;
+      // Khong buoc vao trong than nha: cua o y = h.y + h.h + 14, ngoai chan nha nen
+      // dan van ra vao duoc; buoc vao trong thi dung ket o tuong, ke ca render co
+      // truc trac thi dan cung khong bao gio dung tren mai.
+      if (d.inHouseFootprint(x, y)) return false;
       if (d.depthAt(x, y) <= 0.12) return true;
       // like the player: always allowed to climb toward shallower ground
       return d.elevationAt(x, y) > d.elevationAt(fx, fy);
@@ -14156,7 +14160,7 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
           const step = ((40 * (22 - dd)) / 22) * dt * 0.5;
           const nx = dx / dd;
           const ny = dy / dd;
-          const dry = (x: number, y: number) => d.depthAt(x, y) < 0.05;
+          const dry = (x: number, y: number) => d.depthAt(x, y) < 0.05 && !d.inHouseFootprint(x, y);
           if (dry(a.x - nx * step, a.y - ny * step)) {
             a.x -= nx * step;
             a.y -= ny * step;

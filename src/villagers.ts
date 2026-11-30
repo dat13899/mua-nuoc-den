@@ -169,6 +169,21 @@ export function updateVillagers(
   canStep?: (x: number, y: number, fx: number, fy: number) => boolean
 ) {
   const working = t01 > 0.08 && t01 < 0.46;
+  // Dich dung ma nam trong nha (hoac vung nuoc sau) thi dan ket o tuong mai khong toi:
+  // doi sang diem gan nhat di duoc quanh dich cu (vong 28/52, 8 huong). Chi chay khi
+  // dich that su khong di duoc nen khong ton them chi phi moi khung.
+  const nudgeTarget = (tx: number, ty: number, fx: number, fy: number): [number, number] => {
+    if (!canStep || canStep(tx, ty, fx, fy)) return [tx, ty];
+    for (const r of [28, 52]) {
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const nx = tx + Math.cos(a) * r;
+        const ny = ty + Math.sin(a) * r;
+        if (canStep(nx, ny, fx, fy)) return [nx, ny];
+      }
+    }
+    return [tx, ty];
+  };
   for (const v of people) {
     if (v.state === 'TAKEN') continue;
     const door = doors[v.house];
@@ -195,8 +210,9 @@ export function updateVillagers(
       tx = door.x;
       ty = door.y;
     } else if (v.act === 'WALK') {
-      tx = v.jx + v.ox;
-      ty = v.jy + v.oy;
+      const nt = nudgeTarget(v.jx + v.ox, v.jy + v.oy, v.x, v.y);
+      tx = nt[0];
+      ty = nt[1];
     } else {
       tx = v.wx;
       ty = v.wy;
@@ -271,14 +287,29 @@ export function updateVillagers(
     } else if (r < 0.6) {
       v.act = 'IDLE';
       v.actT = 3 + Math.random() * 4;
-      const a = Math.random() * Math.PI * 2;
-      v.wx = v.jx + v.ox + Math.cos(a) * 30;
-      v.wy = v.jy + v.oy + Math.sin(a) * 20;
+      // Diem di dao cung khong duoc nam trong nha: thu 4 huong, khong duoc thi ve cho lam
+      let placed = false;
+      for (let k = 0; k < 4 && !placed; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const nx = v.jx + v.ox + Math.cos(a) * 30;
+        const ny = v.jy + v.oy + Math.sin(a) * 20;
+        if (!canStep || canStep(nx, ny, v.x, v.y)) {
+          v.wx = nx;
+          v.wy = ny;
+          placed = true;
+        }
+      }
+      if (!placed) {
+        const nt = nudgeTarget(v.jx + v.ox, v.jy + v.oy, v.x, v.y);
+        v.wx = nt[0];
+        v.wy = nt[1];
+      }
     } else {
       v.act = 'WORK';
       v.actT = 6 + Math.random() * 10;
-      v.wx = v.jx + v.ox;
-      v.wy = v.jy + v.oy;
+      const nt = nudgeTarget(v.jx + v.ox, v.jy + v.oy, v.x, v.y);
+      v.wx = nt[0];
+      v.wy = nt[1];
     }
   }
   // Tach nhau ra: dan lang dung gan nhau qua thi day nhe ra, khong dung chong len nhau.
