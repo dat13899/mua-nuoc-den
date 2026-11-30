@@ -107,11 +107,12 @@ export interface FolkState {
   alt: number;
 }
 
-// Drawing: each boss is painted into an offscreen buffer at 1 px = 2 world units, then finished like the
-// other sprites: a dark outline, a rim of light along the top edges, shade along the bottom edges and
-// a little dithered grain, and blitted at 2x. Ground shadows and loose spray go straight to the world.
-const BUF_W = 200;
-const BUF_H = 200;
+// Drawing: each boss is painted into an offscreen buffer at 1 px = 1 world unit (x2 density, truoc
+// day 1 px = 2 world), then finished like the other sprites: a dark outline, a rim of light along
+// the top edges, shade along the bottom edges and a little dithered grain. Ground shadows and loose
+// spray go straight to the world.
+const BUF_W = 400;
+const BUF_H = 400;
 /** anchor (the feet) inside the buffer, in world units */
 const AX = 200;
 const AY = 380;
@@ -168,7 +169,7 @@ export function renderFolkBoss(ctx: CanvasRenderingContext2D, x: number, y: numb
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, BUF_W, BUF_H);
   g.imageSmoothingEnabled = false;
-  g.setTransform(0.5, 0, 0, 0.5, AX / 2, AY / 2);
+  g.setTransform(1, 0, 0, 1, AX, AY);
   drawBody(g, ctx, X, Y, s, face, charging, time, ground);
   g.setTransform(1, 0, 0, 1, 0, 0);
   finish(g);
@@ -181,7 +182,7 @@ export function renderFolkBoss(ctx: CanvasRenderingContext2D, x: number, y: numb
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   if (decoy) ctx.globalAlpha *= 0.85;
-  ctx.drawImage(buf, X - AX, Y - AY, BUF_W * 2, BUF_H * 2);
+  ctx.drawImage(buf, X - AX, Y - AY, BUF_W, BUF_H);
   ctx.restore();
 }
 
@@ -221,6 +222,7 @@ function drawBody(
         r('#2a1e14', lx, -10, 18, 2);
         r('#e8dcc0', lx + 2, -2, 4, 2);
         r('#e8dcc0', lx + 10, -2, 4, 2);
+        r('#ffffff', lx + 3, -2, 2, 1); // tia sang mong chan
       }
       // loincloth of tiger hide with a belt of bones
       r('#c8782a', -26, -42 + bob, 52, 18);
@@ -232,6 +234,10 @@ function drawBody(
       r('#8a9a5a', -14, -70 + bob, 30, 22);
       r('#a8b070', -10, -66 + bob, 18, 12);
       for (const [wx, wy] of [[-20, -80], [14, -84], [20, -60], [-24, -58]]) r('#3a4a28', wx, wy + bob, 4, 4);
+      r('#c8d8a0', -19, -79 + bob, 2, 2); // mun co do sang
+      r('#c8d8a0', 15, -83 + bob, 2, 2);
+      r('#8a6a3a', 30, -112 + bob, 10, 2); // day thung buoc dui
+      r('#8a6a3a', 30, -104 + bob, 10, 2);
       r('#8a3a2a', 4, -88 + bob, 2, 18);
       r('#8a3a2a', 0, -82 + bob, 10, 2);
       // spikes along the shoulders
@@ -298,7 +304,9 @@ function drawBody(
       for (let k = 0; k < 4; k++) r('#efe6d4', 10 - k * 3, fy - 34 + k * 2, 6, 4);
       r('#e8b030', 32, fy - 24, 10, 6);
       r('#a87810', 38, fy - 20, 4, 6);
+      r('#5a3a10', 34, fy - 22, 2, 2); // lo mui tren mo
       r('#e82a1a', 26, fy - 24, 4, 4);
+      r('#ffffff', 27, fy - 23, 2, 2); // tia sang trong mat
       r('#1a0a04', 28, fy - 24, 2, 2);
       r('#1a1008', 22, fy - 28, 12, 2);
       // talons, open when diving
@@ -307,6 +315,7 @@ function drawBody(
         r('#e8b030', tx, fy + 12, 4, 10);
         r('#2a1a08', tx - 2 - open, fy + 22, 4, 4);
         r('#2a1a08', tx + 2 + open, fy + 22, 4, 4);
+        r('#f0e0a0', tx + 1, fy + 23, 2, 2); // vuot sang
       }
       break;
     }
@@ -325,6 +334,7 @@ function drawBody(
         for (let k = 0; k < 6; k++) r(k % 2 ? '#7ab8d8' : '#c8e8f0', -20 + k * 7, band + bob + (k % 2) * 2, 6, 2);
       r('#4aa87a', -22, -52 + bob, 44, 6);
       r('#8ae0b0', -4, -52 + bob, 8, 6);
+      for (let k = 0; k < 3; k++) r('#f8f4ec', -16 + k * 16, -50 + bob, 2, 2); // ngoc trai that lung
       // sleeves flowing, a hand on the trident
       r('#1a3a5a', 14, -74 + bob, 16, 24);
       r('#c8d8d8', 22, -52 + bob, 8, 6);
@@ -340,10 +350,12 @@ function drawBody(
         r('#e8f8ff', 6, -94 + bob, 4, 2);
       }
       for (let k = 0; k < 6; k++) r(k % 2 ? '#e8eef0' : '#ffffff', -12 + k * 4, -84 + bob, 4, 14 + ((k * 5 + Math.floor(time * 3)) % 3) * 2);
+      r('#ffffff', -2, -82 + bob, 2, 4); // soi rau dai nhat
       // crown of coral and pearls
       r('#e8c050', -14, -112 + bob, 28, 8);
       for (let k = 0; k < 4; k++) r('#e86a5a', -12 + k * 7, -122 + bob - (k % 2) * 4, 4, 10 + (k % 2) * 4);
       for (let k = 0; k < 3; k++) r('#f8f4ec', -8 + k * 8, -110 + bob, 4, 4);
+      r('#ff8a7a', -2, -110 + bob, 4, 4); // vien ngoc do vuong mien
       // trident
       r('#7a7a82', 26, -126 + bob, 4, 120);
       r('#b8b8c0', 26, -126 + bob, 2, 120);
@@ -398,6 +410,9 @@ function drawBody(
       }
       r('#d82a4a', 22, -62 + bob, 4, 2);
       r('#a0606a', 34, -42 + bob, 8, 2);
+      for (let k = 0; k < 3; k++) r('#f8f4ec', 42, -48 + bob + k * 2, 6, 1); // ria mep
+      r('#ffffff', 16, -74 + bob, 2, 4); // chom long tai
+      r('#d8c8b8', 10, -38 + bob, 2, 2); // dom long nguc
       break;
     }
     case 'NGU_TINH': {
@@ -437,6 +452,9 @@ function drawBody(
       }
       r('#e8c030', 22, -98 + rise, 8, 8);
       r('#1a1a1a', 26, -96 + rise, 2, 4);
+      for (let k = 0; k < 4; k++) r('#8abaaa', -30 + k * 12, -70 + rise, 2, 2); // vay lap lanh
+      r('#ffffff', 36, -84 + rise, 2, 2); // rang sang
+      r('#7aba9a', -40, -92 + rise, 2, 6); // tia vay lung
       for (let k = 0; k < 3; k++) r('#1a2a2a', 14 + k * 4, -84 + rise, 2, 10);
       for (let k = 0; k < 8; k++) {
         const sw = Math.round(Math.sin(time * 3 + k * 0.6) * 2);
@@ -466,6 +484,10 @@ function drawBody(
         r('#4a6a2a', mx, my, 10, 6);
         r('#6a8a3a', mx + 2, my, 4, 2);
       }
+      r('#e8d8b0', 22, -36, 4, 4); // nam moc tren than
+      r('#c83a2a', 22, -40, 4, 4);
+      r('#e8d8b0', -26, -66, 3, 3);
+      r('#c83a2a', -26, -69, 3, 3);
       // face carved into the bark
       r('#140804', -12, -82, 10, 8);
       r('#140804', 6, -82, 10, 8);
@@ -496,6 +518,7 @@ function drawBody(
         const ly = -156 + Math.round(Math.sin(an) * 20);
         r(i % 3 === 0 ? '#1e3a18' : i % 3 === 1 ? '#2e4e22' : '#3e6a2a', lx, ly, 34, 24);
         r('#5a8a3a', lx + 4, ly, 10, 4);
+        r('#7aba4a', lx + 14, ly + 8, 6, 2); // gan la
       }
       break;
     }
@@ -507,6 +530,8 @@ function drawBody(
       r('#4a2418', -12, -58 + bob, 24, 54);
       r('#6a3420', -12, -58 + bob, 8, 54);
       r('#c86a3a', -12, -24 + bob, 24, 3);
+      for (let k = 0; k < 3; k++) r('#ff8030', -8 + k * 8, -40 + bob, 2, 2); // dom lua tren ao
+      r('#ffe080', -12, -90 + bob, 2, 2); // tay lua
       r('#d8a878', -8, -76 + bob, 16, 16);
       r('#1a0a04', -4, -70 + bob, 3, 2);
       r('#1a0a04', 3, -70 + bob, 3, 2);
@@ -519,6 +544,7 @@ function drawBody(
       }
       // the ember pot
       r('#3a2a1a', 14, -40 + bob, 12, 10);
+      r('#5a3a24', 12, -38 + bob, 2, 6); // quai binh than
       r('#ff7030', 16, -42 + bob - fl, 8, 4);
       r('#ffd060', 18, -46 + bob, 4, 4);
       break;
@@ -533,6 +559,7 @@ function drawBody(
       for (const [lx, d] of [[-32, run], [-18, -run], [14, run], [28, -run]]) {
         r('#c8782a', lx, -20, 10, 20 + d);
         r('#f0e0c8', lx, -2 + d, 10, 4);
+        r('#ffffff', lx + 4, -1 + d, 2, 2); // mong sang
       }
       // body: orange with burnt black stripes (from the tale), cream belly
       r('#d8882a', -40, -50, 80, 34);
@@ -557,6 +584,8 @@ function drawBody(
       }
       r('#7a2a1a', 42, -66, 2, 8);
       r('#2a1408', 58, -54, 6, 4);
+      r('#5a3a3a', 59, -53, 2, 2); // mui bong
+      r('#e8a0a0', 30, -73, 2, 4); // long trong tai
       for (let k = 0; k < 3; k++) r('#f8f4ec', 62, -52 + k * 3, 10, 1);
       if (charging) {
         r('#3a0a0a', 46, -44, 16, 6);

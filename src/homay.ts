@@ -96,6 +96,10 @@ export class HoMay {
       ctx.fillStyle = this.hurt > 0 ? '#ffffff' : '#8a7a20';
       ctx.fillRect(snap(s.x - w / 4), snap(s.y - 8), 2, 2);
       ctx.fillRect(snap(s.x + w / 4 - 2), snap(s.y - 7), 2, 2);
+      ctx.fillStyle = this.hurt > 0 ? '#ffffff' : '#6a5a18';
+      ctx.fillRect(snap(s.x), snap(s.y - 6), 2, 2); // vay giua lung
+      ctx.fillStyle = this.hurt > 0 ? '#ffffff' : band ? '#3a3a28' : '#f0e090';
+      ctx.fillRect(snap(s.x - w / 2), snap(s.y - 2), snap(w), 1); // duong vay bung
     }
     // the head: hood, eyes, flickering tongue
     const h = this.body[0];
@@ -106,6 +110,15 @@ export class HoMay {
     ctx.fillStyle = '#ff4a2a';
     ctx.fillRect(snap(h.x - 6), snap(h.y - 14), 2, 2);
     ctx.fillRect(snap(h.x + 4), snap(h.y - 14), 2, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(snap(h.x - 6), snap(h.y - 14), 1, 1); // tia sang mat trai
+    ctx.fillRect(snap(h.x + 4), snap(h.y - 14), 1, 1); // tia sang mat phai
+    ctx.fillStyle = '#c8a848';
+    ctx.fillRect(snap(h.x - 8), snap(h.y - 16), 2, 2); // dom mat tren mang
+    ctx.fillRect(snap(h.x + 6), snap(h.y - 16), 2, 2);
+    ctx.fillStyle = '#3a3a26';
+    ctx.fillRect(snap(h.x - 8), snap(h.y - 15), 1, 1);
+    ctx.fillRect(snap(h.x + 7), snap(h.y - 15), 1, 1);
     ctx.fillStyle = '#0a0a06'; // lo mui
     ctx.fillRect(snap(h.x - 4), snap(h.y - 10), 2, 2);
     ctx.fillRect(snap(h.x + 2), snap(h.y - 10), 2, 2);

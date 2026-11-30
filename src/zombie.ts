@@ -671,9 +671,9 @@ export class Zombie {
 
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     const hasSheet = Boolean(pSheet && GameAssets.isReady(pSheet.img));
-    // Exact 1:1 texel scale: each sheet pixel is 2 world units = 1 virtual pixel
-    const drawW = (pSheet?.frameW ?? 28) * 2;
-    const drawH = (pSheet?.frameH ?? 28) * 2;
+    // Exact 1:1 texel scale: code-drawn x2 sheet = 1 px = 1 world; PNG fallback cu (khong tints) giu *2
+    const drawW = (pSheet?.frameW ?? 28) * (pSheet?.tints ? 1 : 2);
+    const drawH = (pSheet?.frameH ?? 28) * (pSheet?.tints ? 1 : 2);
     const lungeX =
       this.staggerTimer > 0
         ? Math.round(Math.sin(this.animClock * 40)) * 2
@@ -783,7 +783,7 @@ export class Zombie {
     if (this.isDead || this.folk || this.type === ZombieType.BOSS) return;
     if (this.type === ZombieType.STALKER && playerPos && Math.hypot(playerPos.x - this.x, playerPos.y - this.y) > 230) return;
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
-    const drawH = (pSheet?.frameH ?? 28) * 2;
+    const drawH = (pSheet?.frameH ?? 28) * (pSheet?.tints ? 1 : 2);
     const facingLeft = Math.cos(this.angle) < 0;
     // Eye glints in flipped local coords (+x faces the player): upright bodies share the
     // violet-eye convention from renderChapterSkin, crawlers carry their head out front
@@ -822,8 +822,8 @@ export class Zombie {
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     if (!pSheet || !GameAssets.isReady(pSheet.img)) return;
     const facingLeft = Math.cos(this.angle) < 0;
-    const drawW = pSheet.frameW * 2;
-    const drawH = pSheet.frameH * 2;
+    const drawW = pSheet.frameW * (pSheet.tints ? 1 : 2);
+    const drawH = pSheet.frameH * (pSheet.tints ? 1 : 2);
     const walkFps = Math.max(8, Math.min(16, Math.round(7 + this.currentSpeed / 18)));
     const frame = Math.floor(this.animClock * walkFps) % pSheet.cols;
 

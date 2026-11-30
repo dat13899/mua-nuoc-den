@@ -8,12 +8,13 @@ type Ctx = CanvasRenderingContext2D;
 
 /** Draw a baked sprite in horizontal bands, each nudged sideways: a heat-haze or ghostly waver */
 function waver(ctx: Ctx, b: Baked, x: number, y: number, time: number, amp: number, band = 3) {
-  const X = Math.round(x / 2) * 2 - b.ax * 2;
-  const Y = Math.round(y / 2) * 2 - b.ay * 2;
-  for (let r = 0; r < b.img.height; r += band) {
+  // Bake x2 (1 px = 1 world) nen dich ve ti le 1, dai song = 6 px bake = 3 world cu
+  const X = Math.round(x / 2) * 2 - b.ax;
+  const Y = Math.round(y / 2) * 2 - b.ay;
+  for (let r = 0; r < b.img.height; r += band * 2) {
     const off = Math.round(Math.sin(time * 7 + r * 0.45) * amp) * 2;
-    const h = Math.min(band, b.img.height - r);
-    ctx.drawImage(b.img, 0, r, b.img.width, h, X + off, Y + r * 2, b.img.width * 2, h * 2);
+    const h = Math.min(band * 2, b.img.height - r);
+    ctx.drawImage(b.img, 0, r, b.img.width, h, X + off, Y + r, b.img.width, h);
   }
 }
 
@@ -21,7 +22,8 @@ function waver(ctx: Ctx, b: Baked, x: number, y: number, time: number, amp: numb
 
 export function drawMaNang(ctx: Ctx, x: number, y: number, time: number, fade: number) {
   const arm = Math.floor(time * 2) % 2;
-  const b = bake(`manang|${arm}`, 20, 32, 10, 31, (p) => {
+  const b = bake(`manang|${arm}`, 40, 64, 20, 62, (p) => {
+    p.zoom(2);
     // a pale woman in a white áo bà ba and black trousers, a nón lá low over her face,
     // long black hair down her back, her feet never quite touching the ground
     p.rect(7, 22, 2, 7, '#24242a');
@@ -35,6 +37,12 @@ export function drawMaNang(ctx: Ctx, x: number, y: number, time: number, fade: n
     p.rect(4, 7, 2, 14, '#141418'); // hair falling behind
     p.rect(8, 9, 5, 3, '#e8e0d4'); // the pale chin and neck under the hat
     p.px(10, 10, '#8a2a2a');
+    p.fx(9.5, 9.5, 0.5, 0.5, '#e8f0ff'); // mat trang duoi vanh non
+    p.px(9.5, 10.5, '#c8a0a0'); // moi nhat
+    p.px(4.5, 12.5, '#2a2a34'); // soi toc loe khoi lung
+    p.rect(9.5, 12, 1, 0.5, '#d8d6cc'); // co ao
+    p.px(14.5, 12.5, '#c8c4b8'); // vien tay ao
+    p.px(6.5, 22.5, '#d8d6cc'); // gau ao
     // the nón lá: a wide cone with a faded ribbon
     for (let k = 0; k < 6; k++) p.rect(10 - k * 2 + 1, 2 + k, k * 4, 1, k % 2 ? '#e0d098' : '#ecdca8');
     p.rect(1, 8, 18, 1, '#b8a870');
@@ -54,7 +62,8 @@ export function drawMaNang(ctx: Ctx, x: number, y: number, time: number, fade: n
 export function drawMaXo(ctx: Ctx, x: number, y: number, t: number, hurt: boolean, loot: boolean) {
   footShadow(ctx, x, y, 18, 0.3);
   const f = Math.floor(t * 12) % 2;
-  const b = bake(`maxo|${f}|${hurt ? 1 : 0}|${loot ? 1 : 0}`, 20, 20, 9, 19, (p) => {
+  const b = bake(`maxo|${f}|${hurt ? 1 : 0}|${loot ? 1 : 0}`, 40, 40, 18, 38, (p) => {
+    p.zoom(2);
     const skin = hurt ? '#ffffff' : '#241a2a';
     const lit = hurt ? '#ffffff' : '#3e2e46';
     // a hunched little imp: knobbly limbs, pot belly, ragged ears and two stubby horns
@@ -77,15 +86,23 @@ export function drawMaXo(ctx: Ctx, x: number, y: number, t: number, hurt: boolea
     p.fx(10, 6, 1, 1, '#ff5a3a');
     p.rect(7, 8, 3, 1, '#8a1a1a'); // a grin
     p.px(8, 9, '#f0f0e0');
+    p.px(7.5, 8.5, '#f0f0e0'); // rang cua
+    p.px(9.5, 8.5, '#f0f0e0');
+    p.fx(6.5, 6.5, 0.5, 0.5, '#ffffff'); // tia sang mat
+    p.px(8.5, 12.5, '#1a1220'); // ron bung
+    p.px(5.5, 18.5, '#e8e0c8'); // mong chan
+    p.px(5.5, 0.5, '#e8d8a0'); // chop sung
     if (loot) {
       // a stolen sack slung over the shoulder
       p.ball(15, 7, 3.4, 3, '#a8884a');
       p.rect(14, 3, 2, 2, '#6a4a24');
       p.px(16, 8, '#8a6a34');
+      p.px(15.5, 6.5, '#6a4a24'); // chi khau bao
+      p.px(16.5, 5.5, '#d8b878'); // mieng bao lo tien
     }
   });
   ctx.globalAlpha = 0.9;
-  blit(ctx, b, x, y + Math.round(Math.sin(t * 12)) * 2);
+  blit(ctx, b, x, y + Math.round(Math.sin(t * 12)) * 2, false, 1);
   ctx.globalAlpha = 1;
 }
 
@@ -93,38 +110,51 @@ export function drawMaXo(ctx: Ctx, x: number, y: number, t: number, hurt: boolea
 
 export function drawHallucination(ctx: Ctx, x: number, y: number, alpha: number) {
   // Old size was 22x42 world = 11x21 virtual px. The 12x26 bake was 30x50 world.
-  const b = bake('spirit|hallucin', 11, 21, 5, 20, (p) => {
+  const b = bake('spirit|hallucin', 22, 42, 10, 40, (p) => {
+    p.zoom(2);
     p.ball(5, 3, 2.6, 2.2, '#0a0e12'); // head
     p.rect(2, 6, 7, 14, '#0a0e12'); // hunched body
     p.rect(0, 8, 2, 6, '#0a0e12'); // hanging arm
     p.rect(8, 9, 2, 1, '#0a0e12'); // arm stretched out
     p.fx(5, 3, 1, 1, '#e4fff0'); // one pale eye
+    p.fx(7.5, 3.5, 0.5, 0.5, '#9fe8c0'); // mat thu hai mo hon
+    p.rect(3.5, 9, 3, 0.5, '#1c262c'); // xuong suon
+    p.rect(3.5, 12, 3, 0.5, '#1c262c');
+    p.px(0.5, 13.5, '#0a0e12'); // ngon tay dai
+    p.px(5.5, 0.5, '#0a0e12'); // soi toc dung
   });
   ctx.save();
   ctx.globalAlpha = alpha;
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
   ctx.restore();
 }
 
 export function drawLurkerEyes(ctx: Ctx, x: number, y: number, blink: boolean) {
   // Old eyes were 2x2 world each, 12 world apart = 6x1 virtual px.
   // The 14x4 bake was 24x6 world, 2-3x too big.
-  const b = bake(`spirit|lurker|${blink ? 1 : 0}`, 6, 2, 3, 1, (p) => {
+  const b = bake(`spirit|lurker|${blink ? 1 : 0}`, 12, 4, 6, 2, (p) => {
+    p.zoom(2);
     if (!blink) {
       p.fx(1, 0, 1, 1, '#9fe8b0');
       p.fx(4, 0, 1, 1, '#9fe8b0');
     }
     p.rect(0, 1, 2, 1, '#1a2a22');
     p.rect(4, 1, 2, 1, '#1a2a22');
+    if (!blink) {
+      p.fx(1.5, 0.5, 0.5, 0.5, '#ffffff'); // tia sang trong mat
+      p.fx(4.5, 0.5, 0.5, 0.5, '#ffffff');
+    }
+    p.rect(0, 1.5, 6, 0.5, '#0e1a14'); // bong mi duoi
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 // ------------------------------------------------------------------ ma lai (art pass 12)
 
 export function drawMaLaiSprite(ctx: Ctx, x: number, y: number, height: number, sway: number, hurt: boolean, fade: number) {
   // a flying head with trailing entrails, lit by marsh-gas glow
-  const b = bake(`malai|${sway}|${hurt ? 1 : 0}`, 20, 26, 10, 7, (p) => {
+  const b = bake(`malai|${sway}|${hurt ? 1 : 0}`, 40, 52, 20, 14, (p) => {
+    p.zoom(2);
     const skin = hurt ? '#ffffff' : '#d8d0c0';
     const hair = hurt ? '#ffffff' : '#0a0808';
     const gut = hurt ? '#ffffff' : '#c86a6a';
@@ -143,6 +173,13 @@ export function drawMaLaiSprite(ctx: Ctx, x: number, y: number, height: number, 
     p.fx(13, 4, 1, 1, '#ff3a2a');
     p.rect(7, 8, 6, 1, '#3a0a0a');
     p.rect(9, 8, 2, 1, '#f0f0e0');
+    p.px(10.5, 8.5, '#ffffff'); // rang nanh
+    p.px(12.5, 8.5, '#ffffff');
+    p.fx(6.5, 4.5, 0.5, 0.5, '#ff8a7a'); // tia sang mat do
+    p.px(2.5, 4.5, '#1e1414'); // soi toc mai
+    p.px(17.5, 5.5, '#1e1414');
+    p.px(8.5, 17.5, '#8a1a1a'); // nut that ruot
+    p.fx(3.5, 6.5, 0.5, 0.5, '#e8c050'); // bong tai vang
   });
   ctx.save();
   ctx.globalAlpha = 0.35 * fade;
@@ -159,7 +196,7 @@ export function drawMaLaiSprite(ctx: Ctx, x: number, y: number, height: number, 
   ctx.fillStyle = g;
   ctx.fillRect(cx - 17, cy - 17, 34, 34);
   ctx.globalAlpha = fade;
-  blit(ctx, b, x, y - height);
+  blit(ctx, b, x, y - height, false, 1);
   ctx.restore();
 }
 
@@ -168,11 +205,13 @@ export function drawMaLaiSprite(ctx: Ctx, x: number, y: number, height: number, 
 /** The serpent's head: blunt snout, gaping jaw while striking, horn nubs, glowing eyes.
     The coiling body stays live — it follows the head's continuous rise and lunge. */
 export function drawSerpentHead(ctx: Ctx, x: number, y: number, open: number, hurt: boolean) {
-  const b = bake(`serp|head|${open}|${hurt ? 1 : 0}`, 18, 16, 9, 8, (p) => {
+  const b = bake(`serp|head|${open}|${hurt ? 1 : 0}`, 36, 32, 18, 16, (p) => {
+    p.zoom(2);
     const flash = (c: string) => (hurt ? '#ffffff' : c);
-    const X = (rx: number) => Math.round(9 + rx / 2);
-    const Y = (ry: number) => Math.round(8 + ry / 2);
-    const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(X(rx), Y(ry), Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)), c);
+    // rx/ry la world so voi tam dau: x2 thi 1 world = 1 px bake, neo (18,16)
+    const X = (rx: number) => Math.round(18 + rx);
+    const Y = (ry: number) => Math.round(16 + ry);
+    const r = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(X(rx), Y(ry), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), c);
     r(flash('#060a08'), -16, -14, 32, 24 + open);
     r(flash('#4a8a5a'), -14, -12, 28, 10);
     r(flash('#7aba7a'), -14, -12, 28, 2);
@@ -184,6 +223,16 @@ export function drawSerpentHead(ctx: Ctx, x: number, y: number, open: number, hu
     r(flash('#f8d040'), 4, -10, 4, 2);
     r(flash('#c8b07a'), -12, -18, 4, 4);
     r(flash('#c8b07a'), 8, -18, 4, 4);
+    // Chi tiet them o x2: vay, lo mui, tia sang mat, nhanh rang
+    p.px(10.5, 6.5, '#5a9a6a');
+    p.px(14.5, 8.5, '#5a9a6a');
+    p.px(24.5, 7.5, '#5a9a6a');
+    p.px(8.5, 4.5, '#1a2a1a'); // lo mui
+    p.px(27.5, 4.5, '#1a2a1a');
+    p.fx(11.5, 6.5, 0.5, 0.5, '#ffffff'); // tia sang mat
+    p.fx(8.5, 15.5, 0.5, 0.5, '#ffffff'); // nhanh rang
+    p.px(7.5, 0.5, '#e8d8a0'); // vong sung
+    p.px(28.5, 0.5, '#e8d8a0');
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }

@@ -76,7 +76,8 @@ export class MaTroi {
     // the flame: a pixel teardrop licking upward, baked as a sprite
     const tip = Math.round(Math.sin(clock * 9) * 1) * 2;
     // Old flame was 8x10 world = 4x5 virtual px; the 6x8 bake was 12x14 world.
-    const fb = bake(`matroi|flame|${tip > 0 ? 1 : 0}`, 4, 5, 2, 4, (p) => {
+    const fb = bake(`matroi|flame|${tip > 0 ? 1 : 0}`, 8, 10, 4, 8, (p) => {
+      p.zoom(2);
       p.ball(2, 3, 1.6, 1.4, '#5fd8c0');
       p.rect(1, 1, 1, 2, '#5fd8c0');
       p.rect(2 + (tip > 0 ? 1 : 0), 0, 1, 2, '#5fd8c0');
@@ -84,8 +85,11 @@ export class MaTroi {
       p.px(1, 4, '#2a8a78'); // duoi lua mo phia duoi
       p.fx(1, 3, 1, 1, '#e0fff4');
       p.fx(2, 3, 1, 1, '#ffffff'); // loi trang nong nhat
+      p.px(2.5, 1.5, '#a8f0e0'); // tia lua trong
+      p.fx(1.5, 2.5, 0.5, 0.5, '#ffffff'); // tia sang loi
+      p.px(3.5, 0.5, '#5fd8c0'); // ngon lua tach ra
     });
-    blit(ctx, fb, cx, cy + 4);
+    blit(ctx, fb, cx, cy + 4, false, 1);
     // marks the ground once it has settled
     if (this.state === 'SETTLE') {
       ctx.globalAlpha = 0.5 * fl;

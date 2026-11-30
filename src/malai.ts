@@ -124,6 +124,7 @@ export class MaLai {
     halo(26, 0.06);
     halo(16, 0.12);
     halo(8, 0.28);
+    halo(4, 0.4); // loi sang xanh dac quanh dau
     ctx.restore();
   }
 

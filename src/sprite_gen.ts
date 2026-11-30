@@ -358,6 +358,7 @@ interface DrownedOpts {
 
 /** Upright drowned villager, 6-frame shamble: hunched, one arm reaching, rotted clothes, river weed for hair */
 function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
+  g.zoom(2);
   const ph = (f / 6) * Math.PI * 2;
   const cx = Math.floor(o.w / 2) - 1;
   const foot = o.h - 3;
@@ -379,6 +380,7 @@ function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
     g.rect(lx, hip, lw, rag, back ? sh(clothD, 0.8) : clothD);
     g.px(lx + ((f + (back ? 1 : 0)) % lw), hip + rag, clothD);
     g.rect(lx, foot - 1 - lift, lw + 1, 2, back ? sh(FDD, 0.85) : FDD);
+    if (!back) g.px(lx + 1.5, hip + 2.5, FDD); // vet nut chay doc chan
   };
   leg(true);
 
@@ -412,6 +414,12 @@ function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
     hemX = x0;
     hemW = wd;
   }
+  // Da rua o mat do 2x: vet nut, vảy bong va mang thit thoi lo ro tren nguc
+  g.px(cx - 2.5, top + 2.5, FDD);
+  g.px(cx + 1.5, top + 4.5, FDD);
+  g.rect(cx - 1.5, top + 3.5, 2, 0.5, sh(FD, 0.85));
+  g.px(cx + 2.5, top + 1.5, FL);
+  g.px(cx - 0.5, top + 5.5, sh(FDD, 0.9));
   for (let i = 0; i < hemW; i++) if ((i * 3 + f) % 4 === 0) g.rect(hemX + i, top + o.torsoH, 1, 1 + (i % 2), clothD); // hanging threads
   if (o.net)
     for (const [bx, by] of [
@@ -420,6 +428,11 @@ function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
       [1, 8],
     ])
       g.px(cx - 4 + bx, top + by, '#d8d0b8'); // barnacles
+  if (o.net) {
+    g.px(cx - 2.5, top + 5.5, '#d8d0b8'); // nut luoi rach
+    g.px(cx + 3.5, top + 2.5, '#3a3426'); // soi luoi dut
+    g.px(cx - 0.5, top + 7.5, '#d8d0b8');
+  }
   if (o.belly) {
     const ey = top + Math.round(o.torsoH * 0.6);
     g.ellipse(cx + 1, ey, (o.torsoW >> 1) + bloat - 2, Math.round(o.torsoH * 0.34), '#b6c47a');
@@ -428,6 +441,11 @@ function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
     g.px(cx + 3, ey, '#6a5a78');
     g.fx(cx - 1 + (f % 3), ey - (f % 2), 2, 2, '#eaff9a');
     g.fx(cx + 3, ey + 1 - ((f >> 1) % 2), 1, 1, '#f4ffc0');
+    // Mach mau noi tren bung chuong: gan xanh do chay ngang qua lop da cang
+    g.px(cx - 1.5, ey + 0.5, '#7a2a3a');
+    g.px(cx + 1.5, ey + 1.5, '#7a2a3a');
+    g.rect(cx - 0.5, ey - 0.5, 1, 0.5, '#a83a4a');
+    g.px(cx + 2.5, ey - 1.5, '#7a2a3a');
   }
 
   // Head sunk forward between the shoulders
@@ -452,8 +470,13 @@ function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
   g.rect(hcx - o.head, crown, hw - 2, 1, HAIR_WET_L); // wet sheen on the crown
   g.px(hcx - o.head + 1, crown + 2, WEED);
   g.px(hcx - o.head + 2, crown + 4, WEED_L);
+  g.px(hcx - o.head + 0.5, crown + 2.5, WEED_L); // rong bam ke toc
+  g.px(hcx + 0.5, crown + 1.5, HAIR_WET_L); // soi toc uot loe ra
+  g.px(hcx - 1.5, crown + 5.5, WEED);
   g.fx(hcx + 1, hcy - 1, 2, 1, EYE);
   g.fx(hcx + 3, hcy - 1, 1, 1, sh(EYE, 0.75));
+  g.fx(hcx + 0.5, hcy - 1.5, 1, 0.5, sh(EYE, 0.6)); // quang mat phat sang
+  g.fx(hcx + 2.5, hcy - 0.5, 0.5, 0.5, EYE);
 
   // Front arm reaching for you, clawed fingers twitching
   const ay = top + 3 + (f % 3 === 0 ? 1 : 0) - Math.round(o.lean / 2);
@@ -464,6 +487,8 @@ function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
   g.rect(ax + o.reach, ay - 1, 2, thick + 1, FD);
   g.px(ax + o.reach + 2, ay - 1, FDD);
   g.px(ax + o.reach + 2, ay + 1 + (f % 2), FDD);
+  g.px(ax + o.reach + 1.5, ay + 0.5, TOOTH); // mong vuot nhon
+  g.px(ax + o.reach + 0.5, ay + thick - 0.5, TOOTH);
 
   // Water running off
   g.fx(hcx - o.head, hcy + ((f * 2) % 7), 1, 1, DRIP);
@@ -475,6 +500,7 @@ function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
  * head craned up with hair hanging to the mud. `roots` grows mangrove roots through it instead of skin.
  */
 function drawCrawler(g: Pix, o: { w: number; h: number; body: string; roots?: boolean; bile?: boolean }, f: number) {
+  g.zoom(2);
   const ph = (f / 6) * Math.PI * 2;
   const foot = o.h - 3;
   const step = Math.round(Math.sin(ph) * 2);
@@ -512,6 +538,9 @@ function drawCrawler(g: Pix, o: { w: number; h: number; body: string; roots?: bo
     const y = Math.round(hipY + ((shY - hipY) * i) / 6) - 3;
     g.px(x, y, o.roots ? '#6a5a40' : FL);
   }
+  // Vay/gai doc song lung, thay ro o mat do 2x
+  for (let i = 0; i < 3; i++) g.px(hipX + 2 + i * 4.5, hipY - 1.5 - (i % 2) * 0.5, o.roots ? '#7a6a48' : FL);
+  if (o.roots) g.px(hipX + 6.5, hipY + 1.5, '#4a5a2a'); // re non moc qua lung
   if (!o.roots) {
     g.line(hipX + 1, hipY, hipX + 6, hipY - 1, '#4a4436', 3); // torn shirt over the back
     g.px(hipX + 3, hipY + 2, '#4a4436');
@@ -534,16 +563,22 @@ function drawCrawler(g: Pix, o: { w: number; h: number; body: string; roots?: bo
     g.px(hx + 2, hy + 2, TOOTH);
     g.fx(hx + 3, hy + 5 + (f % 3), 1, 2, '#b8e060');
     g.fx(hx + 2, foot - 1, 2, 1, '#8ab040');
+    g.px(hx + 1.5, hy + 2.5, TOOTH); // rang nanh duoi
+    g.fx(hx + 2.5, hy + 6.5, 0.5, 0.5, '#d8f080'); // giot mat xanh roi
+    g.px(hx + 2.5, hy + 1.5, '#e8e0c8'); // rang cua tren
   } else {
     g.rect(hx + 1, hy + 2, 3, 1, MAW);
   }
   g.fx(hx + 1, hy - 1, 2, 1, o.roots ? '#e8d070' : EYE);
   g.fx(hx + 3, hy - 1, 1, 1, o.roots ? '#c8a850' : sh(EYE, 0.75));
+  g.fx(hx + 0.5, hy - 1.5, 1, 0.5, o.roots ? '#c8a850' : sh(EYE, 0.6)); // quang mat
+  g.px(hx + 4.5, hy + 3.5, FDD); // mong vuot ban tay chong dat
   g.fx(hipX + 4 + ((f * 3) % 8), hipY + 4, 1, 1, DRIP);
 }
 
 /** Bà Đồng Nước: long wet hair over the face, áo dài dragging, incense raised to call the river */
 function drawSummoner(g: Pix, f: number) {
+  g.zoom(2);
   const sway = f % 3 === 0 ? 0 : f % 3 === 1 ? 1 : -1;
   const robe = '#3a2a4a';
   const robeD = '#271c34';
@@ -554,6 +589,11 @@ function drawSummoner(g: Pix, f: number) {
     g.rect(cx - (wd >> 1) + (r > 6 ? sway : 0), foot - 9 + r, wd, 1, robe);
     g.rect(cx + (wd >> 1) - 2 + (r > 6 ? sway : 0), foot - 9 + r, 2, 1, robeD);
   }
+  // Hoa van theu hinh thoi tren ao choang, that lung dong vang
+  for (let k = 0; k < 4; k++) g.px(cx - 2 + k * 1.5, foot - 7 + (k % 2), '#6a4a7a');
+  g.px(cx - 0.5, foot - 12.5, '#c8a850'); // chuoi hat co
+  g.px(cx + 0.5, foot - 12.5, '#c8a850');
+  g.rect(cx - 3.5, foot - 10.5, 7, 0.5, '#c8a850');
   g.rect(cx, foot - 9, 1, 9, '#4c3a5e');
   g.rect(cx - 3, foot - 16, 6, 8, robe);
   g.rect(cx + 1, foot - 16, 2, 8, robeD);
@@ -564,6 +604,8 @@ function drawSummoner(g: Pix, f: number) {
     g.rect(cx - 3 + k + (k > 3 ? sway : 0), foot - 22, 1, len, k % 2 ? '#141016' : '#221a26');
   }
   g.fx(cx + 1, foot - 19, 2, 1, EYE);
+  g.fx(cx + 0.5, foot - 19.5, 1, 0.5, sh(EYE, 0.6)); // quang mat duoi toc
+  g.px(cx - 3.5, foot - 20.5, '#221a26'); // soi toc phu mat
   g.line(cx + 3, foot - 15, cx + 6, foot - 19 + sway, F);
   g.rect(cx + 6, foot - 19 + sway, 2, 2, FD);
   for (let i = 0; i < 3; i++) {
@@ -571,12 +613,14 @@ function drawSummoner(g: Pix, f: number) {
     g.fx(cx + 7 + i, foot - 24 + sway, 1, 1, '#ffb84d');
   }
   for (let i = 0; i < 2; i++) g.fx(cx + 7 + ((i + f) % 3), foot - 26 + sway - i, 1, 1, '#bdb6c6');
+  g.fx(cx + 7.5, foot - 24.5, 0.5, 0.5, '#ffdc8a'); // than nhang chay sang
   g.rect(cx - 4, foot - 15, 1, 5, FD);
   g.fx(cx - 4, foot - 9 + ((f * 2) % 5), 1, 1, DRIP);
 }
 
 /** Thủy Quái (76x44): a giant drowned catfish-beast on stubby legs */
 function drawTyrant(g: Pix, f: number) {
+  g.zoom(2);
   const ph = (f / 6) * Math.PI * 2;
   const sway = Math.round(Math.sin(ph) * 2);
   const open = f % 3 === 0 ? 2 : f % 3 === 1 ? 1 : 0;
@@ -596,6 +640,9 @@ function drawTyrant(g: Pix, f: number) {
     const y = 15 + ((i * 13) % 12);
     if (y < 27) g.rect(x, y, 2, 1, bodyD);
   }
+  // Vay lung lap lanh thanh hang, thay ro o mat do 2x
+  for (let i = 0; i < 10; i++) g.px(18 + i * 4.5, 20.5 + (i % 2), '#5a7a68');
+  for (let i = 0; i < 8; i++) g.px(22 + i * 4.5, 25.5 - (i % 2) * 0.5, '#6a8a78');
   // Dorsal spines with membrane
   for (let x = 20; x <= 48; x += 4) {
     g.line(x, 13, x - 2, 6 + ((x >> 2) % 2), '#2f4038');
@@ -616,6 +663,8 @@ function drawTyrant(g: Pix, f: number) {
   g.ellipse(63, 23, 11, 9, '#566f60'); // hep 1px ben phai de outline khong bi cat
   g.rect(56, 27, 18, 2 + open, MAW);
   for (let x = 57; x < 73; x += 2) g.px(x, 27, TOOTH);
+  for (let x = 58; x < 72; x += 3) g.px(x + 0.5, 28 + open, TOOTH); // rang ham duoi
+  for (let k = 0; k < 3; k++) g.px(54.5, 20 + k * 1.5, '#2f4038'); // khe mang
   g.rect(56, 26, 18, 1, '#3e5248');
   // Barbels sweeping down
   g.line(73, 25, 74, 31 + sway, '#2c3a30');
@@ -628,12 +677,15 @@ function drawTyrant(g: Pix, f: number) {
   }
   g.fx(65, 19, 2, 2, '#f0e090');
   g.fx(66, 20, 1, 1, '#1a1410');
+  g.fx(65.5, 19.5, 0.5, 0.5, '#ffffff'); // tia sang trong mat
+  g.px(73.5, 24.5, '#2c3a30'); // ria mep
   g.fx(40 + ((f * 5) % 16), 33, 1, 1, DRIP);
   g.fx(60, 30 + open + ((f * 2) % 6), 1, 1, DRIP);
 }
 
 /** Mẹ Nước Đen (76x30): a mound of black hair and water lilies with a pale face inside */
 function drawOverlord(g: Pix, f: number) {
+  g.zoom(2);
   const sway = f % 3 === 0 ? 0 : f % 3 === 1 ? 1 : -1;
   g.ellipse(38, 19, 35, 9, '#141016');
   g.ellipse(38, 13, 22, 8, '#1a1520');
@@ -641,6 +693,9 @@ function drawOverlord(g: Pix, f: number) {
     const top = 19 - Math.round(Math.sqrt(Math.max(0, 1 - ((x - 38) / 35) ** 2)) * 8);
     g.line(x, top + 1, x + ((x + f) % 3) - 1, 27, (x >> 1) % 2 ? '#2e2636' : '#241e2c');
   }
+  // Soi toc ru le te tren mat dat, thay ro o mat do 2x
+  for (let x = 10; x < 68; x += 7) g.px(x + 0.5, 22.5, '#3a3048');
+  for (let x = 14; x < 64; x += 9) g.px(x + 0.5, 25.5, '#2e2636');
   // Hair spreading over the ground at the edges
   for (let i = 0; i < 4; i++) {
     g.line(7, 24 + i, 2 + sway, 27 + (i % 2), '#141016');
@@ -655,8 +710,13 @@ function drawOverlord(g: Pix, f: number) {
     g.line(39 + i, 4, 44 + i - (i === 0 ? sway : 0), 18, i % 2 ? '#241e2c' : '#141016');
   }
   g.rect(36, 15, 5, 1 + (f % 2), '#5a1a2a');
+  g.px(37.5, 15.5, '#e8d0d0'); // rang lo ra khoi moi tham
+  g.px(39.5, 15.5, '#e8d0d0');
   g.fx(36, 10, 1, 2, EYE);
   g.fx(40, 10, 1, 2, EYE);
+  g.fx(35.5, 9.5, 0.5, 1, sh(EYE, 0.6)); // quang mat phat sang
+  g.fx(39.5, 9.5, 0.5, 1, sh(EYE, 0.6));
+  g.px(38.5, 12.5, '#a8ac9c'); // song mui
   // Lilies and pads
   for (const [x, y] of [
     [14, 15],
@@ -670,6 +730,8 @@ function drawOverlord(g: Pix, f: number) {
     g.px(x - 2, y, '#d898ac');
     g.px(x + 2, y, '#d898ac');
     g.px(x, y, '#f0d060');
+    g.px(x + 1.5, y + 0.5, '#c87890'); // gan canh hoa
+    g.px(x - 1.5, y - 0.5, '#f6dce4');
   }
   g.fx(20 + ((f * 7) % 36), 26, 1, 1, DRIP);
 }
@@ -678,9 +740,9 @@ function drawOverlord(g: Pix, f: number) {
 export const drownedThumbs: Partial<Record<ZombieType, string>> = {};
 
 export function buildDrownedSheets(): { zombies: Record<ZombieType, SpriteSheetMeta>; overlord: SpriteSheetMeta } {
-  const drowned = (o: DrownedOpts) => makeSheet(o.w, o.h, 6, 1, (g, f) => drawDrowned(g, o, f));
+  const drowned = (o: DrownedOpts) => makeSheet(o.w * 2, o.h * 2, 6, 1, (g, f) => drawDrowned(g, o, f));
   const crawler = (o: { w: number; h: number; body: string; roots?: boolean; bile?: boolean }) =>
-    makeSheet(o.w, o.h, 6, 1, (g, f) => drawCrawler(g, o, f));
+    makeSheet(o.w * 2, o.h * 2, 6, 1, (g, f) => drawCrawler(g, o, f));
   const out = {
     zombies: {
       [ZombieType.WALKER]: drowned({ w: 22, h: 26, torsoW: 6, torsoH: 7, legH: 7, head: 3, lean: 1, stride: 1, reach: 4, cloth: '#55553f' }),
@@ -689,10 +751,10 @@ export function buildDrownedSheets(): { zombies: Record<ZombieType, SpriteSheetM
       [ZombieType.EXPLODER]: drowned({ w: 24, h: 26, torsoW: 7, torsoH: 8, legH: 6, head: 2.5, lean: 1, stride: 1, reach: 4, cloth: '#4e3c2a', bloat: 2, belly: true }),
       [ZombieType.SPITTER]: crawler({ w: 26, h: 18, body: F, bile: true }),
       [ZombieType.STALKER]: crawler({ w: 26, h: 17, body: '#2f4038', roots: true }),
-      [ZombieType.SUMMONER]: makeSheet(20, 28, 6, 1, (g, f) => drawSummoner(g, f)),
-      [ZombieType.BOSS]: makeSheet(76, 44, 6, 1, (g, f) => drawTyrant(g, f)),
+      [ZombieType.SUMMONER]: makeSheet(40, 56, 6, 1, (g, f) => drawSummoner(g, f)),
+      [ZombieType.BOSS]: makeSheet(152, 88, 6, 1, (g, f) => drawTyrant(g, f)),
     },
-    overlord: makeSheet(76, 30, 6, 1, (g, f) => drawOverlord(g, f)),
+    overlord: makeSheet(152, 60, 6, 1, (g, f) => drawOverlord(g, f)),
   };
   for (const [type, sheet] of Object.entries(out.zombies) as [ZombieType, SpriteSheetMeta][]) {
     const c = document.createElement('canvas');

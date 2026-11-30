@@ -176,7 +176,10 @@ export class Serpent {
       if (this.state === 'DEAD') return;
       // Only a wake: a dark shape under the surface and a V of ripples
       ctx.globalAlpha = 0.35;
-      for (let i = 0; i < 6; i++) r('#08100e', this.x - f * i * 12 - 8, this.y + Math.sin(time * 3 + i) * 3, 16, 6);
+      for (let i = 0; i < 6; i++) {
+        r('#08100e', this.x - f * i * 12 - 8, this.y + Math.sin(time * 3 + i) * 3, 16, 6);
+        r('#e8f4f4', this.x - f * i * 12 + 4, this.y + Math.sin(time * 3 + i) * 3 - 2, 2, 2); // anh sang tren vet nuoc
+      }
       ctx.globalAlpha = 0.6;
       for (let i = 1; i < 5; i++) {
         r('#c8e0e0', this.x - f * i * 10, this.y - i * 4, 6, 2);
@@ -207,6 +210,8 @@ export class Serpent {
       r('#6aaa6a', bx - w / 2, by - w / 2, w, 4);
       r(i % 2 ? '#2a5038' : '#4a7a52', bx - 2, by - 2, 4, 4);
       r('#e0dcac', bx - w / 2, by + w / 2 - 4, w, 4);
+      if (i % 2 === 0) r('#8ac89a', bx - 6, by - w / 2 + 2, 2, 2); // vay sang tren lung
+      if (i % 2 === 1) r('#2a5038', bx + 4, by + 2, 2, 2); // dom vay toi
       if (i % 2 === 0) r('#c83a2a', bx - 2, by - w / 2 - 8, 4, 8); // dorsal fin spines
     }
     if (!beached && rise > 4) {
