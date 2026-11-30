@@ -11,7 +11,8 @@ type Ctx = CanvasRenderingContext2D;
 export function drawGhostBoatSprite(ctx: Ctx, x: number, y: number, face: number, hurt: boolean, bob: number, sway: number) {
   const hull = hurt ? '#e8fff0' : '#2a3430';
   const dark = hurt ? '#e8fff0' : '#0e1410';
-  const b = bake(`boat|ghost|${hurt ? 1 : 0}|${bob + 1}|${sway}`, 84, 62, 42, 56, (p) => {
+  const b = bake(`boat|ghost|${hurt ? 1 : 0}|${bob + 1}|${sway}`, 168, 124, 84, 112, (p) => {
+    p.zoom(2);
     // hull: a junk with a raised stern, rotten planks, a dark waterline
     p.rect(7, 46, 70, 11, dark);
     p.rect(9, 47, 66, 7, hull);
@@ -23,6 +24,11 @@ export function drawGhostBoatSprite(ctx: Ctx, x: number, y: number, face: number
     // a painted eye on the prow (mắt ghe), faded
     p.rect(69, 49, 4, 3, '#c8d0c0');
     p.px(71, 50, dark);
+    p.rect(69, 48.5, 4, 0.5, '#1a2420'); // mi mat tren
+    p.px(71.5, 49.5, '#e8fff0'); // anh sang trong con nguoi
+    p.rect(12, 50.5, 54, 0.5, '#1a2420'); // van go than ghe
+    p.rect(20, 52.5, 8, 0.5, '#1a2420');
+    p.rect(44, 52.5, 10, 0.5, '#1a2420');
     // masts with ragged batten sails
     for (const [mx, h] of [[32, 45], [54, 35]] as const) {
       p.rect(mx - 1, 46 - h, 2, h, '#1a1410');
@@ -31,17 +37,23 @@ export function drawGhostBoatSprite(ctx: Ctx, x: number, y: number, face: number
         const tear = ((k * 7 + mx) % 3 === 0 ? 4 : 0);
         p.rect(mx - Math.floor(w / 2) + 1, 48 - h / 2 + k * 6, w - tear, 5, '#4a5a52');
         p.rect(mx - Math.floor(w / 2) + 1, 48 - h / 2 + k * 6, w - tear, 1, '#6a7a70');
+        p.rect(mx - Math.floor(w / 2) + 1, 48 - h / 2 + k * 6 + 2.5, w - tear, 0.5, '#33423a'); // duong chi giua nan buom
       }
     }
+    // den long xanh treo o cot buom sau
+    p.rect(55, 11, 1, 2, '#1a1410');
+    p.rect(54, 13, 3, 3, '#1a2a22');
+    p.fx(54.5, 13.5, 2, 2, '#7aff9a');
     // shapes of the drowned crowding the deck
     for (let k = 0; k < 5; k++) {
       const dx = 18 + k * 10 + sway;
       p.rect(dx, 39, 4, 8, '#1a2a22');
       p.rect(dx + 1, 36, 3, 3, '#2a3a30');
       p.fx(dx + 2, 37, 1, 1, '#a8f0b0');
+      p.px(dx + 1.5, 37, '#a8f0b0'); // mat thu hai cua nguoi chim
     }
   });
-  blit(ctx, b, x, y + bob * 2, face < 0);
+  blit(ctx, b, x, y + bob * 2, face < 0, 1);
 }
 
 // ------------------------------------------------------------------ floating market ghe bầu
@@ -211,12 +223,15 @@ export function drawRowBoatSprite(ctx: Ctx, x: number, y: number, face: number, 
 
 // ------------------------------------------------------------------ racing ghe ngo
 export function drawRaceBoatSprite(ctx: Ctx, x: number, y: number, ours: boolean, sweep: number) {
-  const b = bake(`boat|ghengo|${ours ? 1 : 0}|${sweep}`, 64, 26, 32, 20, (p) => {
+  const b = bake(`boat|ghengo|${ours ? 1 : 0}|${sweep}`, 128, 52, 64, 40, (p) => {
+    p.zoom(2);
     // long narrow racing hull, painted in the crew's colour
     p.box(2, 16, 60, 5, ours ? '#a8321e' : '#245a8a');
     p.rect(2, 16, 60, 1, ours ? '#d85a3a' : '#4a8ac8');
     p.rect(0, 14, 4, 4, '#1a120a');
     p.rect(60, 14, 4, 4, '#1a120a');
+    p.rect(4, 18.5, 56, 0.5, ours ? '#7a2410' : '#1a4066'); // van go than ghe
+    p.rect(10, 19.5, 14, 0.5, ours ? '#7a2410' : '#1a4066');
     // carved dragon head at the prow
     p.rect(58, 10, 6, 4, '#e8c050');
     p.px(62, 11, '#1a120a');
@@ -226,6 +241,8 @@ export function drawRaceBoatSprite(ctx: Ctx, x: number, y: number, ours: boolean
     p.px(60, 13, '#f0ead8'); // rang
     p.px(63, 12, '#7a2a1a'); // lo mui
     p.px(63, 14, '#e8c050'); // ria mep
+    p.px(62.5, 10.5, '#fff0c0'); // anh sang trong mat rong
+    p.rect(63, 13.5, 2, 0.5, '#e8c050'); // ria mep thu hai
     // four rowers dipping their oars in turn
     for (let k = 0; k < 4; k++) {
       const rx = 12 + k * 12;
@@ -235,77 +252,111 @@ export function drawRaceBoatSprite(ctx: Ctx, x: number, y: number, ours: boolean
       p.rect(rx, 5, 5, 1, '#c9b27a'); // non la
       p.rect(rx + 1, 4, 3, 1, '#e8d6a0');
       p.fx(rx + 3, 7, 1, 1, '#1a1008'); // mat
+      p.px(rx + 1.5, 7, '#1a1008'); // mat thu hai
+      p.px(rx + 2.5, 8, '#c89068'); // mui
+      p.rect(rx + 1.5, 11, 2, 0.5, ours ? '#c8b880' : '#a8b8c8'); // nep gap ao
       p.rect(rx + 2, 10, 3, 2, ours ? '#e8d8a0' : '#c8d8e8'); // tay cam cheo
       p.line(rx + 2 + (sweep ? 2 : 0), 12, rx - 2 + (sweep ? 2 : 0), 20, '#8a6a34');
     }
     // crew flag at the stern
     p.rect(6, 2, 1, 14, '#8a6a34');
     p.rect(7, 2, 8, 4, ours ? '#e83a2a' : '#2a6ac8');
+    p.rect(7, 3.5, 8, 0.5, ours ? '#c82a1a' : '#1a4a8a'); // nep gap co
+    p.px(6, 1.5, '#e8c050'); // dau cot co
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 // ------------------------------------------------------------------ black-market boat
 
 export function drawBlackBoatSprite(ctx: Ctx, x: number, y: number, sway: number) {
-  const b = bake(`boat|black|${sway}`, 52, 32, 26, 26, (p) => {
+  const b = bake(`boat|black|${sway}`, 104, 64, 52, 52, (p) => {
+    p.zoom(2);
     // a dark hull with raised ends
     p.box(3, 20, 46, 7, '#1e1814');
     p.rect(1, 17, 5, 4, '#0a0806');
     p.rect(46, 17, 5, 4, '#0a0806');
+    p.rect(5, 23.5, 42, 0.5, '#0a0806'); // van go than ghe
+    p.rect(10, 25.5, 12, 0.5, '#0a0806');
+    p.rect(47, 21.5, 2, 1.5, '#c8c0a8'); // mat ghe
+    p.px(48, 22, '#0a0806'); // con nguoi
     // a low awning of dark cloth and the hooded seller
     p.box(13, 6, 26, 13, '#2a1a2e');
     p.rect(13, 6, 26, 2, '#3a2440');
     p.rect(24, 11, 6, 9, '#120a10');
     p.rect(23, 8, 8, 4, '#2a1a2e');
     p.fx(26, 11, 2, 1, '#c8a878');
+    p.px(26.5, 11, '#0a0608'); // mat trong mu
+    p.px(27.5, 11, '#0a0608');
+    p.rect(24.5, 9, 5, 0.5, '#3a2440'); // nep gap mu
     // goods crates and a red lantern
     p.box(34, 16, 7, 5, '#5a3a1e');
     p.box(9, 16, 6, 5, '#6a4a24');
+    p.rect(34, 18.5, 7, 0.5, '#3a2410'); // nan thung hang
+    p.rect(9, 18.5, 6, 0.5, '#4a3018');
+    p.px(36, 16.5, '#e8c050'); // anh sang tren hang
     p.rect(43 + sway, 0, 1, 7, '#3a2410');
     p.rect(41 + sway, 4, 4, 5, '#c8281e');
     p.fx(42 + sway, 5, 2, 3, '#ffd070');
+    p.rect(41.5 + sway, 6.5, 3, 0.5, '#8a1a10'); // nan den long
+    p.px(42.5 + sway, 5.5, '#fff0a0'); // anh sang den
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 // ------------------------------------------------------------------ ghe don ca tai tu (vong 10)
 
 export function drawSongBoatSprite(ctx: Ctx, x: number, y: number, sway: number, time: number) {
-  const b = bake(`boat|song|${sway}`, 52, 40, 26, 34, (p) => {
+  const b = bake(`boat|song|${sway}`, 104, 80, 52, 68, (p) => {
+    p.zoom(2);
     // hull: tarred wood, lighter gunwale, painted eye at the bow
     p.box(3, 30, 46, 7, '#4a3018');
     p.rect(3, 30, 46, 1, '#7a5230');
     p.rect(46, 27, 5, 3, '#140e08');
     p.rect(45, 31, 2, 1, '#c8c0a8');
     p.rect(45, 32, 2, 1, '#c83a2a');
+    p.px(45.5, 31, '#1a1008'); // con nguoi mat ghe
+    p.rect(5, 33.5, 42, 0.5, '#2a1a08'); // van go than ghe
+    p.rect(12, 35.5, 10, 0.5, '#2a1a08');
     // a little arched mui over the back half, red cloth trim
     p.rect(6, 22, 20, 8, '#1a120a');
     p.rect(7, 22, 18, 2, '#a8884a');
     p.rect(6, 22, 20, 1, '#c83a2a');
     for (let xx = 8; xx < 26; xx += 3) p.rect(xx, 24, 1, 5, '#6a4e28');
+    p.rect(8, 26.5, 16, 0.5, '#8a6a3a'); // nan mui dan ngang
     // the dan kim player, cross-legged at the bow, long-necked lute in hand
     p.rect(33, 24, 5, 6, '#2a3a5a');
     p.rect(34, 20, 3, 4, '#d8a878');
     p.rect(32, 19, 6, 1, '#e2cf96');
     p.fx(35, 21, 1, 1, '#1a1008'); // mat
+    p.px(36, 21, '#1a1008'); // mat thu hai
+    p.px(35.5, 22, '#c89068'); // mui
+    p.px(40, 19, '#e8c050'); // phim dan tren can
+    p.px(42, 16.5, '#e8c050');
     p.px(35, 22, '#7a2a20'); // mieng
     p.line(36, 24, 44, 14, '#6a4a24');
     p.rect(42, 12, 4, 4, '#8a5a2a');
     p.rect(43, 13, 2, 2, '#e8c050');
+    p.px(45, 11.5, '#6a4a24'); // chot chinh day
+    p.px(42.5, 11.5, '#6a4a24');
     // the singer under the mui, hand to her ear, listening to her own voice
     p.rect(13, 24, 5, 6, '#8a3a4a');
     p.rect(14, 20, 3, 4, '#e8b890');
     p.rect(12, 19, 7, 1, '#3a1a1a');
     p.fx(15, 21, 1, 1, '#1a1008'); // mat
+    p.px(16, 21, '#1a1008'); // mat thu hai
+    p.px(15.5, 22, '#d8a878'); // mui
+    p.px(14, 22.5, '#e8c050'); // bong tai
     p.px(15, 22, '#7a2a20'); // mieng mo hat
     p.rect(17, 21, 2, 2, '#e8b890');
     // a red paper lantern on a pole at the stern, glowing
     p.rect(8 + sway, 8, 1, 14, '#3a2410');
     p.rect(6 + sway, 10, 4, 6, '#c8281e');
     p.fx(7 + sway, 11, 2, 4, '#ffd070');
+    p.rect(6.5 + sway, 12.5, 3, 0.5, '#8a1a10'); // nan den long
+    p.px(7 + sway, 11.5, '#fff0a0'); // anh sang den
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
   // music notes drifting up off the boat, live so they float
   ctx.fillStyle = '#ffe0a0';
   for (let k = 0; k < 2; k++) {

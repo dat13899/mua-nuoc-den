@@ -61,6 +61,13 @@ export class GhostBoat {
       ctx.fillRect(x - 4, y - 6, 8, 10);
       ctx.fillStyle = '#e8ffe8';
       ctx.fillRect(x - 2, y - 4, 4, 4);
+      ctx.fillStyle = '#1a2a22'; // day treo den long (chi tiet 1 world)
+      ctx.fillRect(x, y - 14, 1, 8);
+      ctx.fillStyle = '#0e1410';
+      ctx.fillRect(x - 4, y - 6, 8, 1); // vien tren den
+      ctx.fillRect(x - 4, y + 3, 8, 1); // vien duoi den
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x - 1, y - 3, 1, 1); // anh sang trong loi den
     }
   }
 }
