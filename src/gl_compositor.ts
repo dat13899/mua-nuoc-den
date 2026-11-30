@@ -35,6 +35,7 @@ uniform vec2 u_subpixel;
 uniform float u_bulletTime;
 uniform vec3 u_fogColor;
 uniform float u_fogDensity;
+uniform float u_fog;
 uniform float u_night;
 uniform float u_vivid;
 uniform float u_bloom;
@@ -132,21 +133,25 @@ void main() {
   vec2 r1 = px * 2.0;
   vec2 r2 = px * 4.5;
   vec3 bloom = vec3(0.0);
-  bloom += sampleBright(baseUv + vec2(r1.x, 0.0));
-  bloom += sampleBright(baseUv - vec2(r1.x, 0.0));
-  bloom += sampleBright(baseUv + vec2(0.0, r1.y));
-  bloom += sampleBright(baseUv - vec2(0.0, r1.y));
-  bloom += sampleBright(baseUv + vec2(r2.x, r2.y)) * 0.7;
-  bloom += sampleBright(baseUv + vec2(-r2.x, r2.y)) * 0.7;
-  bloom += sampleBright(baseUv + vec2(r2.x, -r2.y)) * 0.7;
-  bloom += sampleBright(baseUv + vec2(-r2.x, -r2.y)) * 0.7;
-  bloom *= 0.14;
+  // Audit 6.1: Thap co bloom=0 thi 8 tap nay la cong vut di - bo qua han khi tat.
+  if (u_bloom > 0.01) {
+    bloom += sampleBright(baseUv + vec2(r1.x, 0.0));
+    bloom += sampleBright(baseUv - vec2(r1.x, 0.0));
+    bloom += sampleBright(baseUv + vec2(0.0, r1.y));
+    bloom += sampleBright(baseUv - vec2(0.0, r1.y));
+    bloom += sampleBright(baseUv + vec2(r2.x, r2.y)) * 0.7;
+    bloom += sampleBright(baseUv + vec2(-r2.x, r2.y)) * 0.7;
+    bloom += sampleBright(baseUv + vec2(r2.x, -r2.y)) * 0.7;
+    bloom += sampleBright(baseUv + vec2(-r2.x, -r2.y)) * 0.7;
+    bloom *= 0.14;
+  }
 
   // Stepped Bayer dithered bloom + Kingdom glow
   col += bloom * (0.62 + u_bulletTime * 0.24) * u_bloom;
 
   // World-locked drifting FBM volumetric fog with Bayer 4x4 Pixel Dithering
-  if (u_fogDensity > 0.005) {
+  // Audit 6.1: u_fog = 0 o muc Thap de bo qua khoi FBM (8 hash/pixel).
+  if (u_fog > 0.5 && u_fogDensity > 0.005) {
     vec2 worldPos = u_camWorldPos + (baseUv - 0.5) * u_viewportWorldSize;
     vec2 drift = vec2(u_time * 0.045, -u_time * 0.02);
     float fogNoise = fbm2(worldPos * 0.0032 + drift);
@@ -206,11 +211,14 @@ export class WebGL2Compositor {
   private uBtLoc: WebGLUniformLocation | null = null;
   private uFogColorLoc: WebGLUniformLocation | null = null;
   private uFogDensityLoc: WebGLUniformLocation | null = null;
+  private uFogLoc: WebGLUniformLocation | null = null;
   private uNightLoc: WebGLUniformLocation | null = null;
   private uVividLoc: WebGLUniformLocation | null = null;
   private uBloomLoc: WebGLUniformLocation | null = null;
   /** Do bloom theo muc chat luong (Thap 0, Vua 0.6, Cao 1) — Game dat trong applySettings */
   bloomStrength = 0.6;
+  /** Audit 6.1: false o muc Thap thi shader bo qua khoi suong FBM — Game dat trong applySettings */
+  fogEnabled = true;
   /** 0 = clear daylight, 1 = deep night; set each frame from the day cycle. */
   nightAmount: number = 1;
   private uWavesLoc: WebGLUniformLocation | null = null;
@@ -318,6 +326,7 @@ export class WebGL2Compositor {
       this.uBtLoc = gl.getUniformLocation(prog, 'u_bulletTime');
       this.uFogColorLoc = gl.getUniformLocation(prog, 'u_fogColor');
       this.uFogDensityLoc = gl.getUniformLocation(prog, 'u_fogDensity');
+      this.uFogLoc = gl.getUniformLocation(prog, 'u_fog');
       this.uNightLoc = gl.getUniformLocation(prog, 'u_night');
       this.uVividLoc = gl.getUniformLocation(prog, 'u_vivid');
       this.uBloomLoc = gl.getUniformLocation(prog, 'u_bloom');
@@ -455,6 +464,7 @@ export class WebGL2Compositor {
 
     // 0 = clear daylight, 1 = full night mood (indigo shadow grade + thick fog)
     gl.uniform1f(this.uNightLoc, this.nightAmount);
+    gl.uniform1f(this.uFogLoc, this.fogEnabled ? 1 : 0);
 
     // Biome atmospheric fog palette
     const river = mapId === 'BEN_DAU_NGUON' || mapId === 'RUNG_DUOC' || mapId === 'DAU_NGUON';
