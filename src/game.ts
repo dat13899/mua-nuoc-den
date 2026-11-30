@@ -17407,6 +17407,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const promptRace = !promptPoi && racePier0 && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.4 && this.dayCycle.time01 < 0.52 && this.nightOmens.foreEvent === 'TRANG_RAM' && this.raceBetNight !== this.nightNumber + 1 && Math.hypot(racePier0.x + racePier0.w / 2 - this.player.x, racePier0.y + racePier0.h / 2 - this.player.y) < 130;
       const promptTrap = !promptPoi && !this.fishTrap && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.28 && this.dayCycle.time01 < 0.35 ? this.fishing.castSpot(this.player, this.terrain.delta) : null;
       const promptCaOng = !promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 < 0.35 && this.caOngDoneDay !== this.nightNumber && this.atPierEnd();
+      // Audit 10.5: cua/dan con song chi tinh 1 lan/khung o dau chuoi prompt —
+      // truoc day chuoi nay goi nearDoor() toi 17 lan + indexOf lap lai moi nhanh.
+      const promptDoor = this.nearDoor();
+      const promptDoorIdx = promptDoor ? this.doors.indexOf(promptDoor) : -1;
+      const promptWreck = this.nearWreck();
+      const anyoneAlive = this.people.some((v) => v.state !== 'TAKEN');
       if (promptTrap) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐẶT ĐÓ BẮT CÁ (1 tre, sáng thu cá)', x: s.x, y: s.y };
@@ -17525,14 +17531,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!this.dayCycle.isNight && this.banyans.some((b) => b.cutDay !== this.nightNumber && Math.hypot(b.x - this.player.x, (b.y - this.player.y) * 1.3) < BANYAN_REACH + 20)) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'CHẶT RỄ ĐA', x: sc.x, y: sc.y };
-      } else if (this.nearWreck()) {
-        const w = this.nearWreck()!;
+      } else if (promptWreck) {
+        const w = promptWreck!;
         const sc = this.camera.worldToScreen(w.x, w.y - 50);
         this.promptScreen = { label: 'LỤC XÁC GHE', x: sc.x, y: sc.y };
-      } else if (this.atHearth() && this.dayCycle.isNight && this.firesideDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
+      } else if (this.atHearth() && this.dayCycle.isNight && this.firesideDay !== this.nightNumber && anyoneAlive) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'NGỒI QUÂY QUẦN BÊN BẾP LỬA (nghe chuyện ma, biết điềm đêm mai)', x: sc.x, y: sc.y };
-      } else if (this.atHearth() && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.45 && this.dayCycle.time01 < 0.52 && this.storyDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
+      } else if (this.atHearth() && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.45 && this.dayCycle.time01 < 0.52 && this.storyDay !== this.nightNumber && anyoneAlive) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'NGHE KỂ CHUYỆN BÊN BẾP LỬA', x: sc.x, y: sc.y };
       } else if (this.atHearth() && (this.bestDish() || this.hunger < 60)) {
@@ -17547,39 +17553,39 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!this.hasSkiff && this.atPierEnd()) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐÓNG XUỒNG (4 tre, 1 dầu)', x: sc.x, y: sc.y };
-      } else if (!this.dayCycle.isNight && this.nearDoor() && this.leakyHouses.has(this.doors.indexOf(this.nearDoor()!))) {
+      } else if (!this.dayCycle.isNight && promptDoor && this.leakyHouses.has(promptDoorIdx)) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.nipaLeaves >= 1 ? 'LỢP MÁI DỘT (1 lá dừa nước, không tốn tre — mái lá dừa không dột nữa)' : 'LỢP MÁI DỘT (1 tre, không lợp thì dân trong nhà ốm)', x: sc.x, y: sc.y };
-      } else if (this.nearDoor() && this.sickHouses.has(this.doors.indexOf(this.nearDoor()!))) {
-        const dr = this.nearDoor()!;
+      } else if (promptDoor && this.sickHouses.has(promptDoorIdx)) {
+        const dr = promptDoor!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
         this.promptScreen = { label: this.healer ? 'NHÀ CÓ NGƯỜI ỐM — RA THẦY LANG CHỮA $20' : `NHÀ CÓ NGƯỜI ỐM (tự khỏi sau ${Math.max(0, 2 - (this.nightNumber - this.sickDay))} đêm, thầy lang ghé thì chữa $20)`, x: sc.x, y: sc.y };
-      } else if (this.nearDoor() && this.nearDoor()!.hp < 20) {
-        const dr = this.nearDoor()!;
+      } else if (promptDoor && promptDoor!.hp < 20) {
+        const dr = promptDoor!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
         this.promptScreen = { label: 'CHÈN CỬA (1 tre, cửa còn ' + Math.floor(dr.hp) + '/20)', x: sc.x, y: sc.y };
-      } else if (!this.dayCycle.isNight && this.nearDoor() && !this.floodedHouses.has(this.doors.indexOf(this.nearDoor()!)) && !this.brickHouses.has(this.doors.indexOf(this.nearDoor()!)) && this.bricks >= 2) {
-        const dr = this.nearDoor()!;
+      } else if (!this.dayCycle.isNight && promptDoor && !this.floodedHouses.has(promptDoorIdx) && !this.brickHouses.has(promptDoorIdx) && this.bricks >= 2) {
+        const dr = promptDoor!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
         this.promptScreen = { label: `ỐP GẠCH CHO NHÀ (2 gạch, đang có ${this.bricks} viên)`, x: sc.x, y: sc.y };
-      } else if (!this.dayCycle.isNight && this.nearDoor() && this.brickHouses.has(this.doors.indexOf(this.nearDoor()!))) {
-        const dr = this.nearDoor()!;
+      } else if (!this.dayCycle.isNight && promptDoor && this.brickHouses.has(promptDoorIdx)) {
+        const dr = promptDoor!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
         this.promptScreen = { label: 'NHÀ GẠCH (không ngập, không cháy)', x: sc.x, y: sc.y };
-      } else if (!this.dayCycle.isNight && this.nearDoor() && !this.coupletDoors.includes(this.doors.indexOf(this.nearDoor()!)) && !this.ghostLanternDoors.includes(this.doors.indexOf(this.nearDoor()!)) && this.couplets > 0) {
-        const dr = this.nearDoor()!;
+      } else if (!this.dayCycle.isNight && promptDoor && !this.coupletDoors.includes(promptDoorIdx) && !this.ghostLanternDoors.includes(promptDoorIdx) && this.couplets > 0) {
+        const dr = promptDoor!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
         this.promptScreen = { label: 'DÁN CÂU ĐỐI TẾT (còn ' + this.couplets + ' tờ, ma né cửa này)', x: sc.x, y: sc.y };
-      } else if (!this.dayCycle.isNight && this.nearDoor() && this.coupletDoors.includes(this.doors.indexOf(this.nearDoor()!))) {
-        const dr = this.nearDoor()!;
+      } else if (!this.dayCycle.isNight && promptDoor && this.coupletDoors.includes(promptDoorIdx)) {
+        const dr = promptDoor!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
         this.promptScreen = { label: 'CỬA ĐÃ DÁN CÂU ĐỐI (ma né cửa này)', x: sc.x, y: sc.y };
-      } else if (!this.dayCycle.isNight && this.nearDoor() && !this.ghostLanternDoors.includes(this.doors.indexOf(this.nearDoor()!))) {
-        const dr = this.nearDoor()!;
+      } else if (!this.dayCycle.isNight && promptDoor && !this.ghostLanternDoors.includes(promptDoorIdx)) {
+        const dr = promptDoor!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
         this.promptScreen = { label: this.village.res.DAU < 1 ? 'TREO DEN LONG MA (can 1 dau)' : 'TREO DEN LONG MA (1 dau)', x: sc.x, y: sc.y };
-      } else if (!this.dayCycle.isNight && this.nearDoor() && !this.floodedHouses.has(this.doors.indexOf(this.nearDoor()!)) && !this.brickHouses.has(this.doors.indexOf(this.nearDoor()!)) && !this.dikes.has(this.doors.indexOf(this.nearDoor()!))) {
-        const dr = this.nearDoor()!;
+      } else if (!this.dayCycle.isNight && promptDoor && !this.floodedHouses.has(promptDoorIdx) && !this.brickHouses.has(promptDoorIdx) && !this.dikes.has(promptDoorIdx)) {
+        const dr = promptDoor!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
         this.promptScreen = { label: this.dikeBroken.has(this.doors.indexOf(dr)) ? 'SỬA ĐÊ BAO (1 tre)' : 'ĐẮP ĐÊ BAO (2 tre)', x: sc.x, y: sc.y };
       } else if (this.pen && this.nearGate()) {

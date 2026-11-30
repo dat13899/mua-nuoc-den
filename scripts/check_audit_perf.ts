@@ -89,4 +89,13 @@ const crops = fs.readFileSync(root + 'src/crops.ts', 'utf8');
 assert.ok(crops.includes('for (const def of CROPS) this.renderOne(def.id'), 'renderAll phai lap qua CROPS');
 assert.ok(crops.includes('for (const def of CROPS) this.shadowOne(def.id'), 'shadowAll phai lap qua CROPS');
 
-console.log('audit_perf 6.6-6.11 + 10.3-10.4 OK');
+
+// --- 10.5: chuoi prompt chi tinh cua/ghe/dan 1 lan/khung
+assert.ok(!game.includes('this.doors.indexOf(this.nearDoor()!)'), 'chuoi prompt khong con indexOf(nearDoor) lap lai (10.5)');
+assert.ok(game.includes('const promptDoor = this.nearDoor();'), 'chuoi prompt phai tinh nearDoor 1 lan');
+assert.ok(game.includes('const promptDoorIdx = promptDoor ? this.doors.indexOf(promptDoor) : -1;'), 'chuoi prompt phai tinh promptDoorIdx 1 lan');
+assert.ok(game.includes('const promptWreck = this.nearWreck();'), 'chuoi prompt phai tinh nearWreck 1 lan');
+assert.ok(game.includes("const anyoneAlive = this.people.some((v) => v.state !== 'TAKEN');"), 'chuoi prompt phai tinh anyoneAlive 1 lan');
+assert.ok((game.match(/this\.nearDoor\(\)/g) || []).length === 2, 'toan file chi con 2 lan goi nearDoor() (dong 9275 + promptDoor)');
+
+console.log('audit_perf 6.6-6.11 + 10.3-10.5 OK');
