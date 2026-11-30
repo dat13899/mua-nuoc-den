@@ -3,6 +3,7 @@
 // MetaManager.load() goi normalize* de save cu (thieu 2 khoi) ve mac dinh
 // va save hong (loai la, so am, trung lap) ve gia tri hop le.
 import { FOLK_MAX_XP } from './folk_roles';
+import { NIGHT_BLESSING_IDS } from './rogue_night';
 import type {
   RogueCharmId,
   RogueDogId,
@@ -81,7 +82,7 @@ export function defaultVillageSave(): VillageSaveData {
 
 /** Meta moi: 0 Hon, cap hiem 0, chua mo khoa gi */
 export function defaultRogueMeta(): RogueMetaData {
-  return { hon: 0, danger: 0, guns: [], charms: [], equippedCharms: [], dog: [], bestNight: 0, chaptersDone: 0 };
+  return { hon: 0, danger: 0, guns: [], charms: [], equippedCharms: [], dog: [], bestNight: 0, chaptersDone: 0, offeredBlessing: null, titles: [] };
 }
 
 /** Cong trinh moi xay: day HP, cap 1 */
@@ -183,6 +184,8 @@ export function normalizeRogueMeta(raw: unknown): RogueMetaData {
     .slice(0, MAX_EQUIPPED_CHARMS);
   d.bestNight = Math.max(0, intOr(raw.bestNight, 0));
   d.chaptersDone = clampInt(intOr(raw.chaptersDone, 0), 0, MAX_CHAPTERS_DONE);
+  d.offeredBlessing = typeof raw.offeredBlessing === 'string' && (NIGHT_BLESSING_IDS as readonly string[]).includes(raw.offeredBlessing) ? raw.offeredBlessing : null;
+  d.titles = Array.isArray(raw.titles) ? raw.titles.filter((t): t is string => typeof t === 'string') : [];
   return d;
 }
 
@@ -554,6 +557,42 @@ export function toggleRogueCharm(meta: RogueMetaData, id: RogueCharmId): boolean
   if (meta.equippedCharms.length >= MAX_EQUIPPED_CHARMS) return false;
   meta.equippedCharms.push(id);
   return true;
+}
+
+// ------------------------------------------------------------------ Audit 2.5: sink Hon + moc vo tan
+// Hon het gia tri sau ~7 run (mo het 1.785 Hon): hien 100 Hon de chon truoc 1 phuoc
+// cho dem sau (lap lai duoc, dung bao nhieu cung duoc) + moc vo tan mo tuoc hieu.
+
+/** Gia hien Hon cho 1 phuoc chon truoc (dem sau tu ap, khong can chon lai). */
+export const OFFERING_HON_COST = 100;
+
+/** Hien Hon chon truoc phuoc dem sau: tru 100 Hon, luu id; chi duoc hien 1 phuoc/lan. */
+export function offerBlessing(meta: RogueMetaData, id: string): boolean {
+  if (meta.offeredBlessing) return false;
+  if (!(NIGHT_BLESSING_IDS as readonly string[]).includes(id)) return false;
+  if (meta.hon < OFFERING_HON_COST) return false;
+  meta.hon -= OFFERING_HON_COST;
+  meta.offeredBlessing = id;
+  return true;
+}
+
+/** Moc vo tan: tru du 15/25/50 dem thi mo tuoc hieu tuong ung. */
+export const ENDLESS_MILESTONES: { night: number; title: string; desc: string }[] = [
+  { night: 15, title: 'Người Giữ Bến', desc: 'Trụ 15 đêm vô tận' },
+  { night: 25, title: 'Kẻ Canh Sông Đen', desc: 'Trụ 25 đêm vô tận' },
+  { night: 50, title: 'Huyền Thoại Bến Đầu Nguồn', desc: 'Trụ 50 đêm vô tận' },
+];
+
+/** Cap tuoc hieu cho cac moc da dat: tra danh sach tuoc hieu MOI mo (rong neu khong co). */
+export function grantEndlessMilestones(meta: RogueMetaData, night: number): string[] {
+  const newly: string[] = [];
+  for (const m of ENDLESS_MILESTONES) {
+    if (night >= m.night && !meta.titles.includes(m.title)) {
+      meta.titles.push(m.title);
+      newly.push(m.title);
+    }
+  }
+  return newly;
 }
 
 /** Mua nâng cấp chó bằng Hồn (cộng dồn, mua 1 lần). */

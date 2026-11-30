@@ -17,7 +17,8 @@ import {
   VillagerRole,
 } from './types';
 import { FOLK_ROLE_NAMES, FOLK_ROLE_DESCS } from './folk_roles';
-import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS } from './bigupdate';
+import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST } from './bigupdate';
+import { NIGHT_BLESSING_IDS, NIGHT_BLESSING_DEFS } from './rogue_night';
 import type { RogueGunId, RogueCharmId, RogueDogId, RogueMetaData } from './types';
 import { MetaManager, META_UPGRADE_DEFS } from './meta';
 import { JOURNAL_PAGES } from './delta_world';
@@ -1577,6 +1578,7 @@ export class UIController {
     onBuyCharm: (id: RogueCharmId) => boolean,
     onToggleCharm: (id: RogueCharmId) => boolean,
     onBuyDog: (id: RogueDogId) => boolean,
+    onOfferBlessing: (id: string) => boolean,
     onResetVillage: () => void,
   ) {
     const row = (
@@ -1618,7 +1620,7 @@ export class UIController {
     const render = () => {
       const meta = getMeta();
       this.el('rogueHonValue').textContent = `${meta.hon}`;
-      this.el('rogueRecords').textContent = `ĐÊM CAO NHẤT ${meta.bestNight} · CHƯƠNG ĐÃ QUA ${meta.chaptersDone} · CẤP HIỂM ${meta.danger}`;
+      this.el('rogueRecords').textContent = `ĐÊM CAO NHẤT ${meta.bestNight} · CHƯƠNG ĐÃ QUA ${meta.chaptersDone} · CẤP HIỂM ${meta.danger}${meta.titles.length ? ` · TƯỚC HIỆU: ${meta.titles.join(', ')}` : ''}`;
       const guns = this.el('rogueGuns');
       guns.innerHTML = '';
       for (const id of ROGUE_GUN_IDS) {
@@ -1656,6 +1658,19 @@ export class UIController {
           def.desc,
           owned,
           owned ? null : { label: `MỞ · ${def.cost} HỒN`, disabled: meta.hon < def.cost, onClick: () => onBuyDog(id) },
+        ));
+      }
+      // Audit 2.5: hien 100 Hon chon truoc 1 phuoc cho dem sau (lap lai duoc).
+      const offering = this.el('rogueOffering');
+      offering.innerHTML = '';
+      for (const id of NIGHT_BLESSING_IDS) {
+        const def = NIGHT_BLESSING_DEFS[id];
+        const chosen = meta.offeredBlessing === id;
+        offering.appendChild(row(
+          def.name,
+          chosen ? `${def.desc} — đã hiến, đêm sau tự áp` : def.desc,
+          chosen,
+          chosen ? null : { label: `HIẾN · ${OFFERING_HON_COST} HỒN`, disabled: meta.hon < OFFERING_HON_COST || !!meta.offeredBlessing, onClick: () => onOfferBlessing(id) },
         ));
       }
     };

@@ -25,8 +25,13 @@ import {
   buyRogueCharm,
   toggleRogueCharm,
   buyRogueDog,
+  offerBlessing,
+  grantEndlessMilestones,
+  OFFERING_HON_COST,
+  ENDLESS_MILESTONES,
   MAX_EQUIPPED_CHARMS,
 } from '../src/bigupdate';
+import { NIGHT_BLESSING_IDS } from '../src/rogue_night';
 
 const root = new URL('..', import.meta.url).pathname;
 const read = (p: string) => fs.readFileSync(root + p, 'utf8');
@@ -217,5 +222,50 @@ mustNot(village, /BUA_SAT|BUA_GIO|BUA_DA|BUA_LANG|BUA_MAY|BUA_SANG/, 'village.ts
 mustNot(village, /equippedCharms/, 'village.ts khong duoc dung equippedCharms (cua ho roguelite)');
 assert.equal(ROGUE_CHARM_IDS.length, 6, 'phai co 6 bua roguelite');
 assert.equal(ROGUE_DOG_IDS.length, 5, 'phai co 5 nang cap cho');
+
+// Audit 2.5: sink Hon lap lai duoc — hien 100 Hon chon truoc 1 phuoc dem sau.
+assert.equal(OFFERING_HON_COST, 100, 'hien Hon phai 100 Hon/lan');
+{
+  const m = defaultRogueMeta();
+  m.hon = 250;
+  assert.equal(offerBlessing(m, 'TAY_CHAC'), true, 'du Hon thi hien duoc phuoc');
+  assert.equal(m.hon, 150, 'hien tru 100 Hon');
+  assert.equal(m.offeredBlessing, 'TAY_CHAC', 'luu phuoc da hien');
+  assert.equal(offerBlessing(m, 'TAY_NHANH'), false, 'dang co phuoc da hien thi khong hien them');
+  assert.equal(m.hon, 150, 'hien that bai khong tru Hon');
+  const poor = defaultRogueMeta();
+  poor.hon = 99;
+  assert.equal(offerBlessing(poor, 'TAY_CHAC'), false, 'thieu Hon thi khong hien duoc');
+  assert.equal(offerBlessing(poor, 'KHONG_CO_PHUOC_NAY'), false, 'id phuoc la thi khong hien duoc');
+  // normalize: save cu thieu 2 field moi thi ve mac dinh, gia tri la bi loc.
+  const nm = normalizeRogueMeta({ hon: 10, offeredBlessing: 'TAY_CHAC', titles: ['Người Giữ Bến'] });
+  assert.equal(nm.offeredBlessing, 'TAY_CHAC', 'normalize giu phuoc da hien hop le');
+  assert.deepEqual(nm.titles, ['Người Giữ Bến'], 'normalize giu tuoc hieu');
+  const nm2 = normalizeRogueMeta({ offeredBlessing: 'LA', titles: 'khong-phai-mang' });
+  assert.equal(nm2.offeredBlessing, null, 'normalize loc phuoc la ve null');
+  assert.deepEqual(nm2.titles, [], 'normalize loc titles khong phai mang ve []');
+}
+// Audit 2.5: moc vo tan 15/25/50 mo tuoc hieu.
+assert.deepEqual(ENDLESS_MILESTONES.map((m) => m.night), [15, 25, 50], 'moc vo tan phai la dem 15/25/50');
+{
+  const m = defaultRogueMeta();
+  assert.deepEqual(grantEndlessMilestones(m, 14), [], 'dem 14 chua mo tuoc hieu nao');
+  assert.deepEqual(grantEndlessMilestones(m, 15), ['Người Giữ Bến'], 'dem 15 mo Nguoi Giu Ben');
+  assert.deepEqual(grantEndlessMilestones(m, 15), [], 'mo roi thi khong mo lai');
+  assert.deepEqual(grantEndlessMilestones(m, 50), ['Kẻ Canh Sông Đen', 'Huyền Thoại Bến Đầu Nguồn'], 'dem 50 mo not 2 tuoc hieu con lai');
+  assert.equal(m.titles.length, 3, 'du 3 tuoc hieu sau dem 50');
+}
+// Game + UI noi sink/moc.
+const gameSrc = read('src/game.ts');
+must(gameSrc, /offerBlessing,/, 'game phai import offerBlessing');
+must(gameSrc, /grantEndlessMilestones\(this\.meta\.data\.meta, this\.nightNumber\)/, 'binh minh vo tan phai cap tuoc hieu');
+must(gameSrc, /this\.meta\.data\.meta\.offeredBlessing = null;/, 'chap toi phai tieu thu phuoc da hien');
+must(gameSrc, /Phước đã hiến Hồn đêm trước ứng nghiệm/, 'phuoc da hien phai co banner khi ap');
+const uiSrc = read('src/ui.ts');
+must(uiSrc, /onOfferBlessing: \(id: string\) => boolean/, 'man mo khoa phai nhan onOfferBlessing');
+must(uiSrc, /rogueOffering/, 'man mo khoa phai render muc hien Hon');
+must(uiSrc, /HIẾN · \$\{OFFERING_HON_COST\} HỒN/, 'nut hien phai ghi dung gia 100 Hon');
+const indexSrc = read('index.html');
+must(indexSrc, /id="rogueOffering"/, 'index.html thieu muc hien Hon');
 
 console.log('rogue_unlock OK');

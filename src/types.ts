@@ -576,6 +576,10 @@ export interface RogueMetaData {
   bestNight: number;
   /** So chuong da hoan thanh (0..3) */
   chaptersDone: number;
+  /** Phuoc da hien Hon de chon truoc cho dem sau (id trong NIGHT_BLESSING_IDS, null = chua hien) */
+  offeredBlessing: string | null;
+  /** Tuoc hieu mo duoc o cac moc vo tan (dem 15/25/50) */
+  titles: string[];
 }
 
 export interface MetaSaveData {

@@ -82,6 +82,8 @@ import {
   buyRogueCharm,
   toggleRogueCharm,
   buyRogueDog,
+  offerBlessing,
+  grantEndlessMilestones,
   defaultRogueMeta,
   defaultVillageSave,
   rogueGunIdForWeapon,
@@ -91,6 +93,7 @@ import {
 import {
   BLESSING_EFFECTS_DEFAULT,
   NIGHT_BLESSING_DEFS,
+  NIGHT_BLESSING_IDS,
   NIGHT_EVENT_EFFECTS,
   pickBlessings,
   honForKill,
@@ -1424,6 +1427,7 @@ export class Game {
       },
       (id) => { const ok = toggleRogueCharm(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
       (id) => { const ok = buyRogueDog(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
+      (id) => { const ok = offerBlessing(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
       () => {
         // GĐ6: xây lại làng từ đầu — xóa village + meta, không đụng save chính của game
         this.meta.data.village = defaultVillageSave();
@@ -2785,6 +2789,12 @@ export class Game {
       }
       if (this.endless) {
         for (const m of [5, 10, 20, 30]) if (this.nightNumber >= m) this.tryUnlockAchievement(`ENDLESS_${m}`);
+        // Audit 2.5: moc vo tan 15/25/50 dem mo tuoc hieu.
+        const newTitles = grantEndlessMilestones(this.meta.data.meta, this.nightNumber);
+        if (newTitles.length) {
+          this.meta.save();
+          this.ui.showEventBanner(`🏅 Tước hiệu mới: ${newTitles.join(', ')} — trụ ${this.nightNumber} đêm vô tận!`, 7000);
+        }
         this.gainXp((50 + this.nightNumber * 15) * (1 + this.meta.data.upgrades.xpRank * 0.1));
         if (this.nightNumber > this.meta.data.endlessBest) {
           this.meta.data.endlessBest = this.nightNumber;
@@ -7157,6 +7167,15 @@ export class Game {
 
   /** GĐ5: đầu đêm chọn 1 trong 3 phước/nguyền (có lợi + có hại, chỉ đêm nay). Dùng lại dialog perk như hội đồng làng. */
   private openNightBlessing(): void {
+    // Audit 2.5: da hien Hon chon truoc thi phuoc tu ap cho dem nay, khoi chon lai.
+    const offered = this.meta.data.meta.offeredBlessing;
+    if (offered && (NIGHT_BLESSING_IDS as readonly string[]).includes(offered)) {
+      this.meta.data.meta.offeredBlessing = null;
+      this.meta.save();
+      this.applyNightBlessing(offered as NightBlessingId);
+      this.ui.showEventBanner(`🕯️ Phước đã hiến Hồn đêm trước ứng nghiệm: ${NIGHT_BLESSING_DEFS[offered as NightBlessingId].name}.`, 4500);
+      return;
+    }
     const cards = pickBlessings(3).map((id) => {
       const d = NIGHT_BLESSING_DEFS[id];
       return { id, name: d.name, tag: d.tag, description: d.desc, icon: '' };
