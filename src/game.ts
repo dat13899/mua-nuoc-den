@@ -1496,7 +1496,7 @@ export class Game {
       }
       // Mùa vô tận: cứ 3 đêm đổi mùa (khô → lũ → bão, xoay vòng); mùa nào cũng đổi spawn, nước và thời tiết
       if (this.endless) {
-        const s = (['KHO', 'LU', 'BAO'] as const)[Math.floor((this.nightNumber - 1) / 3) % 3];
+        const s = (['KHO', 'LU', 'BAO'] as const)[Math.floor(Math.max(0, this.nightNumber - 1) / 3) % 3]; // kep >=0: dem 0 thi floor(-1/3)=-1, index -1 ra undefined (roi nhanh BAO sai), phai ra KHO
         const changed = (this.nightNumber - 1) % 3 === 0;
         this.season = s;
         const adj = (f: number) => {

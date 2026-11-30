@@ -85,4 +85,16 @@ for (let n = 0; n <= 30; n++) {
   assert.ok(Number.isInteger(v) && v >= 1 && v <= 3, `seasonLeft=${v} o nightNumber=${n}, cong thuc: ${m[1]}`);
 }
 
+// 6. Hoi quy loi mua ra undefined khi nightNumber=0: floor((0-1)/3)=-1,
+// index -1 vao mang mua ra undefined, roi roi vao nhanh BAO (bao + tang
+// spawn) sai. Chi so phai luon 0..2, dem 0 ra KHO.
+const sm = gameSrc.match(/const s = \(\['KHO', 'LU', 'BAO'\] as const\)\[([^\]]+)\];/);
+assert.ok(sm, 'khong tim thay cong thuc chi so mua');
+const seasons = ['KHO', 'LU', 'BAO'] as const;
+for (let n = 0; n <= 30; n++) {
+  const idx = new Function('nightNumber', `return (${sm[1].replace(/this\.nightNumber/g, 'nightNumber')});`)(n);
+  assert.ok(Number.isInteger(idx) && idx >= 0 && idx <= 2, `chi so mua=${idx} o nightNumber=${n}`);
+  assert.ok(seasons[idx] !== undefined, `mua undefined o nightNumber=${n}`);
+}
+
 console.log('clock_label OK');
