@@ -132,4 +132,18 @@ must(sim, /survived \? NIGHT_SURVIVAL_HON : 0/, 'sim phai cong Hon san khi dem s
 must(game, /this\.meta\.data\.meta\.hon \+= NIGHT_SURVIVAL_HON;/, 'binh minh phai cong Hon san vao meta.hon');
 must(game, /Qua đêm an toàn: \+\$\{NIGHT_SURVIVAL_HON\} Hồn/, 'binh minh phai hien chu noi Hon san');
 
+// 8. Audit 1.4: boss nho cuoi dem 1 (~600 mau) + lam muot he so dem 2 (1,5 -> 1,25).
+const spawner = read('src/spawner.ts');
+must(spawner, /this\.currentWave === 2 \? 1\.25 : 1\.05/, 'he so so luong dem 2 phai la 1,25 (khong con bac nhay 1,5)');
+must(spawner, /nightBossHpMult: number = 1;/, 'spawner thieu nightBossHpMult');
+must(spawner, /nightBossSpawnFrac: number = 0\.65;/, 'spawner thieu nightBossSpawnFrac');
+must(spawner, /bossScale = hpScale \* \(1 \+ \(bossIndex - 1\) \* 0\.45\) \* this\.nightBossHpMult;/, 'boss phai nhan nightBossHpMult');
+must(spawner, /this\.totalZombiesInWave \* this\.nightBossSpawnFrac/, 'boss xuat hien theo nightBossSpawnFrac');
+must(game, /this\.spawner\.nightBossPending = this\.endless \? this\.nightNumber % 3 === 0 : this\.nightNumber >= 1;/, 'dem 1 da co boss nho (nightBossPending tu dem 1)');
+must(game, /this\.spawner\.nightBossHpMult = !this\.endless && this\.nightNumber <= 2 \? 0\.6 : 1;/, 'boss dem 1-2 mau x0,6');
+must(game, /this\.spawner\.nightBossSpawnFrac = !this\.endless && this\.nightNumber === 1 \? 0\.25 : 0\.65;/, 'boss nho dem 1 ra muon cuoi dem');
+must(game, /Thủy Quái con trồi lên!/, 'boss nho dem 1 phai co banner day cach danh boss');
+must(sim, /const NIGHT_MULT = \[2\.3, 1\.25, 1\.05\];/, 'sim phai dung he so dem moi [2.3, 1.25, 1.05]');
+must(sim, /const isBossNight = wave === 3 \|\| wave === 1;/, 'sim phai tinh boss nho dem 1');
+
 console.log('gd7_balance OK');

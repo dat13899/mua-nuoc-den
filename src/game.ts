@@ -1611,7 +1611,11 @@ export class Game {
         this.leakyHouses.clear();
       }
       this.spawner.dangerLevel = this.meta.data.meta.danger;
-      this.spawner.nightBossPending = this.endless ? this.nightNumber % 3 === 0 : this.nightNumber >= 2;
+      // Audit 1.4: dem 1 da co boss nho (~600 mau, ra muon cuoi dem) de day nguoi choi
+      // cach danh boss; dem 2 boss yeu di x0,6 thay vi dung 1850 mau day du.
+      this.spawner.nightBossPending = this.endless ? this.nightNumber % 3 === 0 : this.nightNumber >= 1;
+      this.spawner.nightBossHpMult = !this.endless && this.nightNumber <= 2 ? 0.6 : 1;
+      this.spawner.nightBossSpawnFrac = !this.endless && this.nightNumber === 1 ? 0.25 : 0.65;
       // the chapter's own boss keeps the last night; the others are folk-tale monsters
       this.spawner.nightBossVariant = !this.endless && this.nightNumber >= 3 ? delta.layout.finalBoss : 'TYRANT';
       this.spawner.startNextWave();
@@ -7757,6 +7761,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       { x: this.player.x, y: this.player.y },
       (newZombie) => {
         this.zombies.push(newZombie);
+        if (!this.endless && this.nightNumber === 1 && newZombie.type === ZombieType.BOSS) {
+          this.ui.showEventBanner('👹 Thủy Quái con trồi lên! Nó nhỏ hơn trùm thật — tập đánh boss đi, đừng để nó tới làng!', 6000);
+        }
         if (this.terrain.delta && this.nightNumber >= 4 && newZombie.type !== ZombieType.BOSS && Math.random() < 0.04) {
           newZombie.drummer = true;
           newZombie.maxHealth = Math.round(newZombie.maxHealth * 1.4);

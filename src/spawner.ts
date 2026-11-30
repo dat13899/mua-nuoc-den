@@ -63,6 +63,10 @@ export class WaveSpawner {
   blessingHpMult: number = 1;
   /** Night mode: spawn the boss this night (the chapter's final night), with this variant */
   nightBossPending: boolean = false;
+  /** He so mau boss dem (audit 1.4): dem 1-2 boss nho x0,6 (~600 mau dem 1, ~700 dem 2). */
+  nightBossHpMult: number = 1;
+  /** Ti le quai con lai thi boss moi xuat hien (audit 1.4): dem 1 boss nho ra muon (0,25). */
+  nightBossSpawnFrac: number = 0.65;
   nightBossVariant: BossVariant = 'TYRANT';
   /** Optional custom spawn point picker (e.g. emerge from deep water); null falls back to arena edges. */
   spawnPicker: ((playerPos: { x: number; y: number }) => { x: number; y: number } | null) | null = null;
@@ -180,7 +184,8 @@ export class WaveSpawner {
       // River nights: a bigger first horde (playtest: night 1 was too safe at the village fire)
       // Bot playtests (aim error, reaction delay): nights 1-2 cost nothing while night 3 killed, so the early
       // nights get bigger, tighter hordes and night 3 eases off a little for an even climb
-      const mult = this.currentWave === 1 ? 2.3 : this.currentWave === 2 ? 1.5 : 1.05;
+      // Audit 1.4: lam muot bac nhay dem 2 (1,5 -> 1,25); dem 1 giu 2,3, dem 3 giu 1,05.
+      const mult = this.currentWave === 1 ? 2.3 : this.currentWave === 2 ? 1.25 : 1.05;
       this.totalZombiesInWave = Math.round(this.totalZombiesInWave * mult);
       // GĐ5: khó dần theo đêm — mỗi đêm đông hơn 25% (tuyến tính, đêm 1 hệ số 1).
       this.totalZombiesInWave = Math.round(this.totalZombiesInWave * nightCountMult(this.currentWave));
@@ -299,11 +304,11 @@ export class WaveSpawner {
     const hpScale =
       diffHp * (1 + Math.max(0, this.currentWave - 3) * 0.1) * (this.nightMode ? nightHpMult(this.currentWave) : 1) * dangerHpMult(this.dangerLevel) * this.blessingHpMult;
 
-    if (this.bossPendingForWave && this.zombiesRemainingToSpawn <= Math.floor(this.totalZombiesInWave * 0.65)) {
+    if (this.bossPendingForWave && this.zombiesRemainingToSpawn <= Math.floor(this.totalZombiesInWave * this.nightBossSpawnFrac)) {
       this.bossPendingForWave = false;
       const bossIndex = Math.floor(this.currentWave / 3);
       const variant: BossVariant = this.nightMode ? this.nightBossVariant : bossIndex % 2 === 0 ? 'OVERLORD' : 'TYRANT';
-      const bossScale = hpScale * (1 + (bossIndex - 1) * 0.45);
+      const bossScale = hpScale * (1 + (bossIndex - 1) * 0.45) * this.nightBossHpMult;
       return new Zombie(this.nextZombieId++, pos.x, pos.y, ZombieType.BOSS, bossScale, 'NONE', variant);
     }
 
