@@ -755,16 +755,33 @@
           <div class="rogue-hon"><span class="rogue-hon-lbl">HỒN ĐANG CÓ</span><strong id="rogueHonValue" class="rogue-hon-val">0</strong></div>
           <div id="rogueRecords" class="rogue-records"></div>
         </div>
-        <h2 class="rogue-sec">SÚNG</h2>
-        <div id="rogueGuns" class="rogue-list"></div>
-        <h2 class="rogue-sec">BÙA <span class="rogue-sec-note">· đeo tối đa 3</span></h2>
-        <div id="rogueCharms" class="rogue-list"></div>
-        <h2 class="rogue-sec">CHÓ MỰC</h2>
-        <div id="rogueDogs" class="rogue-list"></div>
-        <h2 class="rogue-sec">HIẾN HỒN <span class="rogue-sec-note">· 100 Hồn chọn trước 1 phước cho đêm sau</span></h2>
-        <div id="rogueOffering" class="rogue-list"></div>
-        <h2 class="rogue-sec">RÈN SỨC MẠNH <span class="rogue-sec-note">· +5% sát thương mỗi lần, giá tăng dần</span></h2>
-        <div id="rogueDmg" class="rogue-list"></div>
+        <div class="rogue-tabs" role="tablist" aria-label="Nhóm mở khóa">
+          <button type="button" class="rogue-tab on" data-tab="guns" role="tab">SÚNG</button>
+          <button type="button" class="rogue-tab" data-tab="charms" role="tab">BÙA</button>
+          <button type="button" class="rogue-tab" data-tab="dogs" role="tab">CHÓ MỰC</button>
+          <button type="button" class="rogue-tab" data-tab="offering" role="tab">HIẾN HỒN</button>
+          <button type="button" class="rogue-tab" data-tab="dmg" role="tab">RÈN</button>
+        </div>
+        <section class="rogue-tabpane" data-pane="guns">
+          <h2 class="rogue-sec">SÚNG</h2>
+          <div id="rogueGuns" class="rogue-list"></div>
+        </section>
+        <section class="rogue-tabpane" data-pane="charms" hidden>
+          <h2 class="rogue-sec">BÙA <span class="rogue-sec-note">· đeo tối đa 3</span></h2>
+          <div id="rogueCharms" class="rogue-list"></div>
+        </section>
+        <section class="rogue-tabpane" data-pane="dogs" hidden>
+          <h2 class="rogue-sec">CHÓ MỰC</h2>
+          <div id="rogueDogs" class="rogue-list"></div>
+        </section>
+        <section class="rogue-tabpane" data-pane="offering" hidden>
+          <h2 class="rogue-sec">HIẾN HỒN <span class="rogue-sec-note">· 100 Hồn chọn trước 1 phước cho đêm sau</span></h2>
+          <div id="rogueOffering" class="rogue-list"></div>
+        </section>
+        <section class="rogue-tabpane" data-pane="dmg" hidden>
+          <h2 class="rogue-sec">RÈN SỨC MẠNH <span class="rogue-sec-note">· +5% sát thương mỗi lần, giá tăng dần</span></h2>
+          <div id="rogueDmg" class="rogue-list"></div>
+        </section>
         <div class="modal-actions end">
           <button type="button" id="resetVillageBtn" class="secondary-btn" title="Xóa toàn bộ làng đã xây + Hồn + mở khóa, về lại từ đầu">XÂY LẠI LÀNG TỪ ĐẦU</button>
           <button type="button" id="closeRogueBtn" class="primary-btn">ĐÓNG [Esc]</button>

@@ -2357,6 +2357,14 @@ body.river-hud .mini-btn:hover { background: #8a6238; }
 .rogue-records { font-size: 13px; color: #cfc4e8; text-align: right; }
 .rogue-sec { margin: 14px 0 6px; font-size: 15px; letter-spacing: 1px; color: #e8ddff; }
 .rogue-sec-note { font-size: 12px; color: #a99cc9; letter-spacing: 0; }
+/* Audit 4.6: tab mo khoa — 1 tab hien 1 nhom nen khong con 1497px phai cuon;
+   nut hanh dong dinh day card nen XAY LAI / DONG luon thay duoc. */
+.rogue-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+.rogue-tab { padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(183, 148, 246, 0.4); background: rgba(90, 60, 160, 0.18); color: #d9ccff; font-weight: 700; font-family: var(--font-mono); font-size: 0.85rem; letter-spacing: 0.05em; cursor: pointer; }
+.rogue-tab:hover { background: rgba(90, 60, 160, 0.38); }
+.rogue-tab.on { background: linear-gradient(180deg, #b794f6, #8a5fd0); color: #1a1030; border-color: transparent; }
+.rogue-tabpane[hidden] { display: none; }
+.rogue-card .modal-actions { position: sticky; bottom: 0; background: linear-gradient(180deg, rgba(24, 16, 40, 0.92), rgba(24, 16, 40, 0.98)); padding: 10px 0 2px; }
 .rogue-list { display: flex; flex-direction: column; gap: 8px; }
 .rogue-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid rgba(183, 148, 246, 0.25); border-radius: 10px; background: rgba(20, 14, 8, 0.45); }
 .rogue-row.owned { border-color: rgba(183, 148, 246, 0.55); background: rgba(60, 40, 110, 0.35); }

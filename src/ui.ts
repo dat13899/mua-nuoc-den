@@ -1739,6 +1739,16 @@ export class UIController {
       }
     };
     render();
+    // Audit 4.6: tab SUNG/BUA/CHO/HIEN/REN — chi hien 1 nhom 1 luc.
+    const tabs = Array.from(this.rogueDialog.querySelectorAll<HTMLButtonElement>('.rogue-tab'));
+    const panes = Array.from(this.rogueDialog.querySelectorAll<HTMLElement>('.rogue-tabpane'));
+    const selectTab = (tab: string) => {
+      for (const t of tabs) t.classList.toggle('on', t.dataset.tab === tab);
+      for (const p of panes) p.hidden = p.dataset.pane !== tab;
+      this.rogueDialog.querySelector('.rogue-card')?.scrollTo({ top: 0 });
+    };
+    for (const t of tabs) t.addEventListener('click', () => selectTab(t.dataset.tab ?? 'guns'));
+    selectTab('guns');
     // GĐ6: xây lại làng từ đầu — bấm 2 lần để xác nhận (không có hộp xác nhận riêng)
     const resetBtn = this.el('resetVillageBtn') as HTMLButtonElement;
     const RESET_LABEL = 'XÂY LẠI LÀNG TỪ ĐẦU';
