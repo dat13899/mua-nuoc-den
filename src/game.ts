@@ -19423,6 +19423,9 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
         // Vòng 41 — cải thiện D: cây trồng mới vòng 41 đổ bóng (trứng cá 14/60, rau răm 10/25), mức Vừa/Cao như cây vòng 40
         if (this.trungCa && this.trungCa.plantedDay >= 0 && this.camera.isVisible(this.trungCa.x, this.trungCa.y, 120)) sp.castBlob(this.trungCa.x, this.trungCa.y, 14, 60);
         if (this.rauRam && this.camera.isVisible(this.rauRam.x, this.rauRam.y, 120)) sp.castBlob(this.rauRam.x, this.rauRam.y, 10, 25);
+        // Vòng 42 — cải thiện D: cây trồng mới vòng 42 đổ bóng (dâu tằm 14/60, diếp cá 10/25), mức Vừa/Cao như cây vòng 41
+        if (this.dauTam && this.dauTam.plantedDay >= 0 && this.camera.isVisible(this.dauTam.x, this.dauTam.y, 120)) sp.castBlob(this.dauTam.x, this.dauTam.y, 14, 60);
+        if (this.diepCa && this.camera.isVisible(this.diepCa.x, this.diepCa.y, 120)) sp.castBlob(this.diepCa.x, this.diepCa.y, 10, 25);
       }
       // Đình là nhà cao nhất làng: đổ bóng dài theo nắng xiên (chiều cao giới hạn
       // để bóng không nuốt cả làng lúc mặt trời sát chân trời)
