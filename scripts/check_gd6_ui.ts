@@ -87,4 +87,10 @@ must(html, /<kbd>C<\/kbd> Xây làng/, 'html: goi y phim C phai ghi Xay lang');
 mustNot(html, /Dựng rào, bẫy, đèn, bù nhìn/, 'html: khong con goi y phim C cu "Dung rao..."');
 must(game, /C: xây làng · X: dừa · Z: lao · U: đuốc/, 'game: goi y phim duoi man hinh phai ghi C: xay lang');
 
+// Audit2 2.1: bang phim tat phai co nen dac de doc duoc tren canh game sang —
+// ca rule goc (.controls-panel) va override river-hud (rule river-hud 0.72
+// alpha thang cascade nen phai co rule rieng cho river-hud).
+must(css, /\.controls-panel\s*\{[^}]*background:\s*rgba\(8,\s*7,\s*6,\s*0\.96\)/, 'CSS audit2 2.1: bang phim tat phai nen dac rgba(8,7,6,0.96)');
+must(css, /body\.river-hud \.hud-panel\.controls-panel\s*\{[^}]*background:\s*rgba\(8,\s*7,\s*6,\s*0\.96\)/, 'CSS audit2 2.1: bang phim tat tren map song phai nen dac (override river-hud 0.72)');
+
 console.log('gd6_ui OK');

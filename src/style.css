@@ -841,6 +841,12 @@ body.river-hud .hud-toolbar {
   padding: 12px 16px;
   max-width: min(820px, calc(100vw - 24px));
   pointer-events: auto;
+  /* Audit2 2.1: nen dac + vien + bong — truoc day trong suot nen chu
+     lan vao canh game sang, khong doc duoc. */
+  background: rgba(8, 7, 6, 0.96);
+  border: 1px solid rgba(45, 226, 230, 0.35);
+  border-radius: 3px 12px 3px 12px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.62);
 }
 .controls-panel .controls-list {
   display: grid;
@@ -2142,6 +2148,13 @@ body.river-hud .wave-panel {
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
   color: #f4e6c2;
   text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000;
+}
+/* Audit2 2.1: bang phim tat can nen dac hon ca (0.96) de doc duoc — quy tac
+   river-hud o tren (0.72) qua trong nen chu lan vao canh game sang. */
+body.river-hud .hud-panel.controls-panel {
+  background: rgba(8, 7, 6, 0.96);
+  border: 1px solid rgba(45, 226, 230, 0.35);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.62);
 }
 body.river-hud .wave-panel { padding: 4px 12px 6px; }
 body.river-hud .wave-title { font-size: 1.25rem; color: #ffd27a; text-wrap: balance; }
