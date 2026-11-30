@@ -7,7 +7,7 @@ import { GameAssets } from './assets';
 import { renderWadeOverlay, renderSkiffHull, renderBananaRaft } from './delta_render';
 import { VerletChain } from './kinematics';
 import { drawContactShadow, drawPixelLine, snapWorldPx } from './palette';
-import { FOLK_FRAME, heldGuns, GUN_ANGLES } from './sprite_gen';
+import { PLAYER_WALK_FRAME, heldGuns, GUN_ANGLES } from './sprite_gen';
 
 export class Player {
   x: number = 0;
@@ -264,7 +264,7 @@ export class Player {
     const facingSign = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
     // Khăn rằn tail streams from the neck knot of the folk sprite
     const shoulderX = this.x - facingSign * 8;
-    const shoulderY = this.y + 2 - (FOLK_FRAME.h - FOLK_FRAME.neckY); // folk sheet: 1 px = 1 world unit
+    const shoulderY = this.y + 2 - (PLAYER_WALK_FRAME.h - PLAYER_WALK_FRAME.neckY); // walk sheet: 1 px = 1 world unit
     const windX = Math.cos(this.animClock * 1.9) * 0.25 - this.velX * 0.009;
     const windY = Math.sin(this.animClock * 2.3) * 0.2 - this.velY * 0.006;
     this.verletScarf.update(shoulderX, shoulderY, this.animClock, windX, windY);
@@ -681,18 +681,18 @@ export class Player {
 
     const pSheet = assets?.pixelOperatorSheets[this.operator.id];
     const hasPixelSheet = Boolean(pSheet && GameAssets.isReady(pSheet.img));
-    const animFrame = this.sheetFrame(pSheet?.cols ?? 8);
-    // Folk sheets draw 1 world unit per sheet pixel (x2 density); the legacy PNG arena
-    // sheets still draw at 2 world units per pixel (folk sheets carry baked tints)
+    const animFrame = this.sheetFrame();
+    // The walk sheet draws 1 world unit per sheet pixel (it carries baked tints,
+    // like the old code-drawn folk sheets); a sheet without tints draws at 2.
     const folkScale = pSheet?.tints ? 1 : 2;
     const sprW = (pSheet?.frameW ?? 28) * folkScale;
     const sprH = (pSheet?.frameH ?? 28) * folkScale;
 
     const drawWeapon = () => {
-      // The front hand of the folk sprite (FOLK_FRAME.handX/handY, sheet pixels, 1 px = 1 world unit)
-      const handX = FOLK_FRAME.handX - 1;
+      // The front hand of the walk sheet (PLAYER_WALK_FRAME.handX/handY, sheet pixels, 1 px = 1 world unit)
+      const handX = PLAYER_WALK_FRAME.handX - 1;
       const mountX = facingLeft ? -handX : handX;
-      const mountY = 2 - (FOLK_FRAME.h - FOLK_FRAME.handY) - bob;
+      const mountY = 2 - (PLAYER_WALK_FRAME.h - PLAYER_WALK_FRAME.handY) - bob;
 
       if (!this.isDashing) {
         // Khong ve tia laser dai nua: duong do xuyen man hinh doc thanh do sci-fi,
@@ -875,19 +875,24 @@ export class Player {
 
     if (aimingUp) drawWeapon();
 
-    // Dash afterimage ghost (1:1 texel-snapped)
+    // Dash afterimage ghost (1:1 texel-snapped). The walk sheet has real
+    // left/right rows, so the ghost is never mirrored.
     if (this.isDashing && hasPixelSheet) {
       ctx.save();
       ctx.globalAlpha = 0.45;
       ctx.translate(snapWorldPx(-this.dashDir.x * 18), snapWorldPx(-this.dashDir.y * 12));
-      if (facingLeft) ctx.scale(-1, 1);
       GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, sprW, sprH, 2);
       ctx.restore();
     }
 
     if (hasPixelSheet) {
       ctx.save();
-      if (facingLeft) ctx.scale(-1, 1);
+      // The walk sheet has real left/right rows, so the body is never mirrored.
+      // Gear slung on the back/hip mirrors with the facing instead, so it stays
+      // on the back side when the player turns left.
+      const gearMirror = facingLeft;
+      ctx.save();
+      if (gearMirror) ctx.scale(-1, 1);
       // Gear carried on the back reflects what you're hauling (drawn behind the body)
       const sway = this.isMoving ? Math.round(Math.sin(this.walkCycle) * 1) * 2 : 0;
       if (this.gear.bamboo) {
@@ -927,9 +932,12 @@ export class Player {
         r(glow === 0 ? '#ffd27a' : glow === 1 ? '#ff9a3a' : '#e85a2a', -16, -28, 2, 2);
         r('#c8b07a', -16, -34, 2, 6);
       }
-      // The folk sheet is 1 world unit per pixel (x2 density); the walk frames carry their own bob
+      ctx.restore();
+      // The walk sheet is 1 world unit per pixel; the walk frames carry their own bob
       GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, sprW, sprH, 2);
       if (pSheet) this.renderGrime(ctx, pSheet, animFrame, sprW, sprH);
+      ctx.save();
+      if (gearMirror) ctx.scale(-1, 1);
       if (opId === 'TECHNICIAN') {
         // Chú Bảy: a canvas tool satchel at the hip, a wrench poking out
         r('#1a1208', -16, -26, 12, 10);
@@ -998,6 +1006,7 @@ export class Player {
           ctx.fillRect(6 + ((i * 2) % 6), -20 + ((i * 3) % 6), 2, 2);
         }
       }
+      ctx.restore();
       if (this.hurtFlashTimer > 0 && pSheet) {
         const blink = Math.floor(this.hurtFlashTimer * 24) % 2 === 0;
         GameAssets.drawTint(ctx, pSheet, 'white', animFrame, sprW, sprH, 2, blink ? 0.85 : 0.25);
@@ -1026,23 +1035,33 @@ export class Player {
     if (this.isDead) return;
     const pSheet = assets?.pixelOperatorSheets[this.operator.id];
     if (!pSheet || !GameAssets.isReady(pSheet.img)) return;
-    const facingLeft = Math.cos(this.aimAngle) < 0;
-    const animFrame = this.sheetFrame(pSheet.cols);
+    const animFrame = this.sheetFrame();
 
     ctx.save();
     ctx.translate(snapWorldPx(this.x), snapWorldPx(this.y + 4));
-    ctx.scale(facingLeft ? -1 : 1, -1);
+    ctx.scale(1, -1);
     GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, pSheet.frameW * (pSheet.tints ? 1 : 2), pSheet.frameH * (pSheet.tints ? 1 : 2), 2);
     ctx.restore();
   }
 
-  /** Row 0 of the folk sheet is the walk cycle; row 1 holds idle breathing (0-3) and the dash lunge (4) */
-  private sheetFrame(cols: number): number {
-    if (this.isDashing) return cols + 4;
-    if (this.hurtFlashTimer > 0) return cols + 6;
-    if (this.shootAnimTimer > 0 && !this.isMoving) return cols + 5;
-    if (this.isMoving) return Math.floor(this.animClock * 15) % cols;
-    return cols + (Math.floor(this.animClock * 3) % 4);
+  /** Walk-sheet row from the aim direction: 0 down, 1 left, 2 up, 3 right */
+  private walkRow(): number {
+    const ax = Math.cos(this.aimAngle);
+    const ay = Math.sin(this.aimAngle);
+    if (Math.abs(ay) > Math.abs(ax)) return ay > 0 ? 0 : 2;
+    return ax > 0 ? 3 : 1;
+  }
+
+  /** Walk sheet (4 rows x 4 cols): row = direction, col = stand / walk A /
+   *  stand / walk B. The 4-frame cycle runs at 7.5 fps so one full step cycle
+   *  takes the same ~0.53s the old 8-frame walk did at 15 fps. Idle, hurt and
+   *  the shooting stance use the standing frame; the dash borrows a walk frame
+   *  (its ghost afterimage carries the lunge). */
+  private sheetFrame(): number {
+    const row = this.walkRow();
+    if (this.isDashing) return row * 4 + 1;
+    if (this.isMoving) return row * 4 + (Math.floor(this.animClock * 7.5) % 4);
+    return row * 4;
   }
 
   /** Small hand-held gun drawn as pixel lines along the aim (villager scale), recoil pulls it back */

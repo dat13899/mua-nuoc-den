@@ -63,6 +63,72 @@ export const FOLK_FRAME = { w: 32, h: 64, handX: 11, handY: 26, neckY: 18 };
 /** Portrait data URLs (head and shoulders of the idle frame), filled by buildFolkSheets for the menus and HUD */
 export const folkPortraits: Partial<Record<OperatorId, string>> = {};
 
+/**
+ * Approved PNG walk sheet (public/assets/pixel/player_walk.png): 4 directions
+ * (0 down, 1 left, 2 up, 3 right) x 4 frames (stand / walk A / stand / walk B),
+ * 40x64 per frame, 1 sheet px = 1 world unit, feet on row 62. Shared by all
+ * four operators (one approved design). hand/neck are the gun-mount and
+ * scarf-knot positions in sheet pixels, measured off the approved sheet:
+ * the scarf knot sits ~26px down the 64px frame, the held-gun grip at ~28px.
+ */
+export const PLAYER_WALK_FRAME = { w: 40, h: 64, handX: 11, handY: 28, neckY: 26 };
+
+const WALK_TINTS = [
+  ['white', '#fff6e0'],
+  ['ice', '#8fe8f4'],
+  ['fire', '#ff8a3a'],
+  ['mud', '#5e4222'],
+  ['blood', '#3e4a26'],
+  ['soot', '#16120e'],
+] as const;
+
+/** Silhouette tints the walk sheet never baked (hurt flash, grime) */
+const attachedWalkSheets = new WeakSet<object>();
+
+/**
+ * Build the walk sheet's baked silhouettes (hurt flash, grime tints) and the
+ * HUD / operator-select portraits from the loaded PNG, exactly like makeSheet
+ * does for the code-drawn sheets. Runs once the image is ready (immediately
+ * when cached, otherwise on load); safe to call twice.
+ */
+export function attachPlayerWalkArt(sheet: SpriteSheetMeta): void {
+  const img = sheet.img;
+  if (!(img instanceof HTMLImageElement)) return;
+  if (attachedWalkSheets.has(sheet)) return;
+  attachedWalkSheets.add(sheet);
+  const build = () => {
+    if (!sheet.tints) sheet.tints = {};
+    for (const [k, c] of WALK_TINTS) {
+      if (sheet.tints[k]) continue;
+      const t = document.createElement('canvas');
+      t.width = img.naturalWidth;
+      t.height = img.naturalHeight;
+      const tctx = t.getContext('2d');
+      if (!tctx) continue;
+      tctx.drawImage(img, 0, 0);
+      tctx.globalCompositeOperation = 'source-in';
+      tctx.fillStyle = c;
+      tctx.fillRect(0, 0, t.width, t.height);
+      sheet.tints[k] = t;
+    }
+    // Portrait: head + shoulders of the down-standing frame (row 0, col 0).
+    for (const id of Object.keys(FOLK) as OperatorId[]) {
+      if (folkPortraits[id]) continue;
+      const pc = document.createElement('canvas');
+      pc.width = 16;
+      pc.height = 16;
+      const pctx = pc.getContext('2d');
+      if (!pctx) continue;
+      pctx.fillStyle = '#6f9a4a';
+      pctx.fillRect(0, 0, 16, 16);
+      pctx.drawImage(img, 0, 0, 40, 40, 0, 0, 16, 16);
+      folkPortraits[id] = pc.toDataURL();
+    }
+  };
+  if (img.complete && img.naturalWidth > 0) build();
+  else img.addEventListener('load', build, { once: true });
+}
+
 /** Bake one hand-placed pixel-map frame: loop the 40x52 char map through the operator palette. */
 function drawFolkMap(g: Pix, pal: Record<string, string>, map: readonly string[]): void {
   for (let y = 0; y < FOLK_FRAME.h; y++) {
