@@ -19688,6 +19688,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (o.layoutText(text, size).width <= maxW) return text;
     let t = text;
     while (t.length > 4 && o.layoutText(t + '…', size).width > maxW) t = t.slice(0, -1);
+    // Audit2 2.9: cat theo ranh gioi tu — lui toi khoang trang gan nhat truoc
+    // khi gan "…" (truoc day cat cung giua tu, vd "chuẩ...").
+    const sp = t.lastIndexOf(' ');
+    if (sp > 4) t = t.slice(0, sp);
     return t + '…';
   }
 

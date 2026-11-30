@@ -193,4 +193,8 @@ const countOcc = (hay: string, re: RegExp) => (hay.match(re) || []).length;
 assert.equal(countOcc(game, /PROMPT_FISH_TRAP_WAITING/g), 1, 'game audit2 5.1: prompt bay ca chi con 1 nhanh');
 assert.equal(countOcc(game, /Cái đó đang ngâm đây/g), 1, 'game audit2 5.1: handler E bay ca chi con 1 nhanh');
 
+// Audit2 2.9: fitHudLine phai cat theo ranh gioi tu, khong cat giua tu.
+must(game, /const sp = t\.lastIndexOf\(' '\);/, 'game audit2 2.9: fitHudLine phai lui toi khoang trang gan nhat');
+must(game, /if \(sp > 4\) t = t\.slice\(0, sp\);/, 'game audit2 2.9: fitHudLine phai cat o khoang trang');
+
 console.log('gd6_ui OK');
