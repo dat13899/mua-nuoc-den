@@ -2035,3 +2035,31 @@ export function drawKemOng(ctx: Ctx, x: number, y: number, time: number) {
   });
   blit(ctx, b, x, y);
 }
+
+export function drawBanhMi(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 40, 0.26);
+  const wob = Math.round(Math.sin(time * 2) * 1);
+  const b = bake('banhmi|' + wob, 30, 34, 15, 33, (p) => {
+    // chu ban banh mi sang: non ket trang, ao so mi xanh, tay cam o banh mi vang, thung banh mi truoc mat
+    p.dither(8, 30, 14, 2, '#a88848', 2);
+    // non ket trang + dau
+    p.ellipse(15, 6, 6, 2, '#f0f0f0');
+    p.rect(9, 6, 12, 1, '#d8d8d8');
+    p.ellipse(15, 11, 4, 4, '#e8b890');
+    p.px(13, 11, '#141008');
+    p.px(17, 11, '#141008');
+    // ao so mi xanh
+    p.line(15, 15, 15 + wob, 24, '#3a7ad8', 4);
+    p.ellipse(15, 18, 5, 3, '#2a6ac8');
+    // o banh mi vang tren tay
+    p.ellipse(21 + wob, 16, 4, 2, '#e8b830');
+    p.line(18 + wob, 15, 24 + wob, 15, '#a87810', 1);
+    p.px(21 + wob, 14, '#f8e890');
+    // thung banh mi truoc mat
+    p.ellipse(11, 26, 4, 3, '#8a6a3a');
+    p.ellipse(11, 24, 3, 2, '#e8c820');
+    p.px(10, 24, '#a87810');
+    p.px(12, 24, '#a87810');
+  });
+  blit(ctx, b, x, y);
+}
