@@ -12275,8 +12275,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     g.drawImage(floor, 0, 0, w, h);
     if (d.waterCanvas) g.drawImage(d.waterCanvas, 0, 0, w, h);
     // the houses as little roofs
-    g.fillStyle = '#8a4632';
-    for (const hs of d.houses) g.fillRect((hs.x / d.worldW) * w, (hs.y / d.worldH) * h, Math.max(2, (hs.w / d.worldW) * w), Math.max(2, (hs.h / d.worldH) * h));
+    g.fillStyle = '#c85a30';
+    for (const hs of d.houses) g.fillRect((hs.x / d.worldW) * w, (hs.y / d.worldH) * h, Math.max(3, (hs.w / d.worldW) * w), Math.max(3, (hs.h / d.worldH) * h));
   }
 
   /** Top-right corner map (M: big map in the middle of the screen) */
@@ -12286,7 +12286,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.miniT -= 1 / 60;
     o.draw((ctx, u) => {
       const big = this.bigMap;
-      const W = Math.round(big ? Math.min(this.viewWidth * 0.7, u * 300) : u * 72);
+      // Buoc 4 pass 4 loi nho: minimap nho 72u -> 86u (+43% dien tich), van gon trong goc phai tren
+      const W = Math.round(big ? Math.min(this.viewWidth * 0.7, u * 300) : u * 86);
       const Hm = Math.round((W * d.worldH) / d.worldW);
       const x0 = big ? Math.round(this.viewWidth / 2 - W / 2) : this.viewWidth - W - Math.round(u * 6);
       const y0 = big ? Math.round(this.viewHeight / 2 - Hm / 2) : Math.round(u * 26);
@@ -12296,9 +12297,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       if (!this.miniBase) return;
       ctx.save();
-      ctx.fillStyle = 'rgba(10, 8, 6, 0.75)';
+      ctx.fillStyle = 'rgba(8, 6, 4, 0.88)';
       ctx.fillRect(x0 - 3, y0 - 3, W + 6, Hm + 6);
-      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = '#d8b878';
+      ctx.lineWidth = Math.max(1, Math.round(u / 2));
+      ctx.strokeRect(x0 - 3, y0 - 3, W + 6, Hm + 6);
+      ctx.globalAlpha = 1;
       ctx.drawImage(this.miniBase, x0, y0, W, Hm);
       ctx.globalAlpha = 1;
       const sx = W / d.worldW;
@@ -12307,13 +12311,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         ctx.fillStyle = c;
         ctx.fillRect(Math.round(x0 + x * sx - r / 2), Math.round(y0 + y * sy - r / 2), r, r);
       };
-      const s = Math.max(2, Math.round(u * (big ? 1.6 : 1.2)));
+      const s = Math.max(2, Math.round(u * 1.6));
       // the view rectangle
       const cam = this.camera;
       const tl = cam.screenToWorld(0, 0);
       const br = cam.screenToWorld(this.viewWidth, this.viewHeight);
-      ctx.strokeStyle = 'rgba(255, 240, 200, 0.7)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255, 233, 176, 0.95)';
+      ctx.lineWidth = Math.max(1, Math.round(u / 2));
       ctx.strokeRect(x0 + tl.x * sx, y0 + tl.y * sy, (br.x - tl.x) * sx, (br.y - tl.y) * sy);
       if (this.dinh) dot(this.dinh.x, this.dinh.y, '#e8c050', s + 2);
       // Vong 17 — cai thien A: ban do hien them lao ngu phu o ben va thay lang ghe lang, khoi phai nho mo
@@ -12327,8 +12331,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.hasBuffalo) dot(this.buffalo.x, this.buffalo.y, '#9a9aa2', s);
       for (const z of this.zombies) {
         if (z.isDead) continue;
-        if (z.type === ZombieType.BOSS) dot(z.x, z.y, '#ff3020', s + 3);
-        else dot(z.x, z.y, '#e85a4a', Math.max(1, s - 1));
+        if (z.type === ZombieType.BOSS) { dot(z.x, z.y, '#1a0a08', s + 5); dot(z.x, z.y, '#ff3020', s + 3); }
+        else dot(z.x, z.y, '#ff6a50', Math.max(1, s - 1));
       }
       const blink = Math.floor(performance.now() / 400) % 2 === 0;
       // Vong 18 — ban do hien cham vang cho Muc dang chi do chim (ban ngay, Muc chay toi trong 900)
@@ -12439,6 +12443,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         dot(m.x, m.y, blink ? '#ff6a5a' : '#ffd0c0', s + 2);
       }
       dot(this.dog.x, this.dog.y, '#e8b060', s);
+      dot(this.player.x, this.player.y, '#1a0a08', s + 4);
       dot(this.player.x, this.player.y, '#ffffff', s + 2);
       ctx.restore();
     });
