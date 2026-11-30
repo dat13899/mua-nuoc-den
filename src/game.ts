@@ -16943,7 +16943,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (this.chemistry.beginWaterReflectionClip(ctx, vLeft, vTop, vW, vH)) {
       const reflGates = qualityGates(this.graphicsQuality);
-      this.waterRenderer.compositeRippledScanlines(ctx, 0, virtH, this.runClock, reflGates.softReflections, !reflGates.softReflections);
+      // Audit 6.4: zoom 405 thi tat luot soft (them ~102 drawImage/khung, mo khong thay ro o xa).
+      this.waterRenderer.compositeRippledScanlines(ctx, 0, virtH, this.runClock, reflGates.softReflections && virtH <= 324, !reflGates.softReflections);
       this.chemistry.endWaterReflectionClip(ctx, vLeft, vTop, vW, vH, this.runClock);
     }
 
@@ -18326,11 +18327,20 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.camera.applyTransform(ctx);
       const glow = Math.min(1, this.dayCycle.state.darkness * 1.8);
       // Reflections are the night's biggest draw cost (34 depthAt calls per light): only reflect
-      // lights actually on screen — window lights off screen were the bulk of it
-      const visLights = this.lightPoints.filter((l) => this.camera.isVisible(l.x, l.y, 200));
+      // lights actually on screen — window lights off screen were the bulk of it.
+      // Audit 6.4: cap toi da 8 den / 8 cua so gan nguoi choi nhat — lang lon co the
+      // co 30+ den trong khung, moi den 17 lan depthAt + hang tram fillRect.
+      const px = this.player.x;
+      const py = this.player.y;
+      const nearest8 = (ls: { x: number; y: number }[]) =>
+        ls
+          .filter((l) => this.camera.isVisible(l.x, l.y, 200))
+          .sort((a, b) => (a.x - px) * (a.x - px) + (a.y - py) * (a.y - py) - ((b.x - px) * (b.x - px) + (b.y - py) * (b.y - py)))
+          .slice(0, 8);
+      const visLights = nearest8(this.lightPoints);
       this.terrain.delta.renderLightReflections(ctx, visLights, this.runClock, glow);
       if (this.terrain.isNight) {
-        const visWindows = this.windowLights.filter((l) => this.camera.isVisible(l.x, l.y, 200));
+        const visWindows = nearest8(this.windowLights);
         this.terrain.delta.renderLightReflections(ctx, visWindows, this.runClock, glow * 0.6);
       }
       this.camera.restoreTransform(ctx);

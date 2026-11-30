@@ -1426,12 +1426,13 @@ export class DeltaWorld {
     for (const l of lights) {
       const lx = Math.round(l.x * 0.5) * 2;
       for (let k = 0; k < 34; k += 2) {
+        // Audit 6.4: bo hang truoc khi hoi depthAt (truoc day tinh xong moi bo).
+        if ((k + Math.floor(time * 8)) % 3 === 0) continue;
         const wy = l.y + 20 + k * 4;
         if (this.depthAt(l.x, wy) < 0.01) continue;
         const fade = 1 - k / 34;
         const wob = Math.round(Math.sin(time * 3 + k * 0.9 + l.x) * 2) * 2;
         const half = Math.max(2, Math.round((6 - k * 0.12) * (0.6 + 0.4 * Math.sin(time * 5 + k))) * 2);
-        if ((k + Math.floor(time * 8)) % 3 === 0) continue;
         ctx.globalAlpha = 0.5 * fade * strength;
         ctx.fillStyle = k < 6 ? '#ffd27a' : '#ff9a4a';
         ctx.fillRect(lx - half + wob, Math.round(wy * 0.5) * 2, half * 2, 4);
