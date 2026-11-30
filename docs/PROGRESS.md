@@ -2,6 +2,18 @@
 
 Cập nhật: 30/11/2026. File này ghi game đang làm tới đâu và việc gì còn dở, để lúc nào cũng làm tiếp được. Quy tắc kỹ thuật và cấu trúc code nằm ở [CLAUDE.md](../CLAUDE.md).
 
+## Pass tách NPC chồng chéo — đã xong ngày 30/11/2026
+
+User gửi ảnh chụp live ngày 30/11: giữa làng, quanh khu sạp chợ có cả chục dân làng đứng dồn vào đúng vài điểm, sprite chồng lên nhau thành một đám. Đã kiểm tra code: trong `src/` KHÔNG có bất kỳ logic tách nhau nào (grep separat|avoid|repel|pushApart đều không có kết quả); dân làng nào cũng đi tới đúng cùng một tọa độ điểm làm việc rồi đứng yên ở đó; sort theo chân (depth sort) chỉ quyết định thứ tự vẽ, không ngăn 2 người đứng cùng một chỗ. Buổi sáng nhiều lịch cùng chạy (chợ, nấu ăn, làm việc) nên mọi người đổ về chợ cùng lúc, đám càng to. Mỗi lớp một commit + push riêng, build + check pass. Xuất phát từ HEAD `2da8826`, 3 lớp code + 1 docs.
+
+1. `bf77851` — Lớp 1, chia ô đứng (slot) (`src/villagers.ts`, `src/game.ts`): mỗi dân làng có ô đứng riêng quanh điểm làm việc (`ox, oy` mới trên `Villager`, helper `slotOffset` — góc vàng trải đều theo thứ tự tạo, bán kính 30–42 world), đích đi làm/di dạo/làm việc đều cộng ô riêng; điểm SQUARE ở sân làng cũng mở rộng ellipse (0.22/0.16 → 0.28/0.22 bán kính làng).
+2. `c822f54` — Lớp 2, đẩy nhẹ (separation) (`src/villagers.ts` cuối `updateVillagers`, `src/game.ts` `updateKids`): dân làng đứng yên mà gần nhau dưới 24 world thì đẩy nhau ra với tốc độ 36 world/s theo độ chồng lấp (trẻ con đuổi bắt dưới 22 world, 40 world/s); chỉ đẩy người đang đứng yên (không đẩy người đang đi, đang chạy trốn); tôn trọng `canStep`/bờ sông như lúc đi bộ (đẩy không được thì trượt dọc bờ, không thì đứng yên, không lội xuống sông hay xuyên nhà); người đang làm việc/đi dạo thì dịch cả điểm đứng theo (wx/wy) để khỏi vừa bị đẩy ra đã quay lại chỗ cũ. Dân làng tối đa 24 người nên O(n²) không đáng kể.
+3. `861e6e1` — Lớp 3, giới hạn mật độ (`src/villagers.ts` `placeVillagers`): sân làng chỉ chứa tối đa 4 dân job SQUARE quét dọn, thừa thì ra đồng làm ruộng (job chỉ đổi dáng làm việc/điểm làm việc, không đổi luật/số liệu — `role` của dân làng không dùng trong logic game).
+
+Không gặp lỗi SSH lần này. Không commit lỗi nào lên master.
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử buổi sáng ở sân làng xem dân làng còn đứng chồng lên nhau không (đặc biệt quanh sạp chợ), trẻ con đuổi bắt có còn dí nhau thành một đám không, dân bị đẩy có bị lọt xuống nước hay xuyên qua nhà không, dân chạy trốn ban đêm có còn chạy bình thường không, và số dân quét sân có tối đa 4 người không.
+
 ## Pass nâng cấp đồ họa toàn bộ — đã xong ngày 30/11/2026
 
 User dặn lúc 07:58 ngày 30/11: game hiện tại nhìn đơn điệu, mau chán — nâng cấp đồ họa toàn diện cho sinh động, bắt mắt hơn. Đã rà lại những gì các pass trước làm rồi (bầu trời/sương/mưa/nước/lửa/nền đã khá đầy; tia lửa nòng súng, vệt đạn, cửa sổ sáng đèn, khói bếp, mây bóng, cầu vồng đều đã có) rồi chỉ làm những chỗ còn phẳng, giữ phong cách pixel, giữ nguyên kích thước world/hitbox, không đổi luật/số liệu. Mỗi bước một commit + push riêng, build + check pass. Xuất phát từ HEAD `56158d1`, 10 bước code + 1 docs, kết thúc ở HEAD `539ece9` (+ commit bổ sung `84c1cda`).
