@@ -18163,6 +18163,38 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
     const t = this.dayCycle.time01;
     const cooking = t < 0.12 || (t > 0.4 && t < 0.56);
     const wind = this.weather.wind;
+    // Day co phuon giang qua san lang: 2 cot tre + day vong + co tam giac
+    // nhieu mau phap phoi theo gio; diem nhan giua lang, thay ngay khi ve lang.
+    {
+      const sq = d.layout.village;
+      if (this.camera.isVisible(sq.x, sq.y, sq.r)) {
+        const x0 = sq.x - 130;
+        const x1 = sq.x + 130;
+        const y0 = sq.y - 60;
+        ctx.fillStyle = '#8a6a34';
+        ctx.fillRect(x0, y0, 2, 60);
+        ctx.fillRect(x1, y0, 2, 60);
+        ctx.fillStyle = '#5a4a26';
+        ctx.fillRect(x0 - 2, y0 - 4, 6, 4);
+        ctx.fillRect(x1 - 2, y0 - 4, 6, 4);
+        const cols = ['#c84a3a', '#e8c040', '#3d6a8a', '#4a8a3a', '#d86a9a'];
+        for (let i = 0; i <= 10; i++) {
+          const fx = x0 + ((x1 - x0) * i) / 10;
+          const sag = Math.round(Math.sin((i / 10) * Math.PI) * 10);
+          const flut = Math.round(Math.sin(this.runClock * 3 + i * 1.3) * 2 + wind * 2);
+          ctx.fillStyle = 'rgba(220, 210, 190, 0.9)';
+          ctx.fillRect(Math.round(fx / 2) * 2, y0 + sag, 2, 2);
+          if (i < 10) {
+            ctx.fillStyle = cols[i % cols.length];
+            const fy = y0 + sag + 2;
+            ctx.fillRect(Math.round((fx + 2 + flut) / 2) * 2, fy, 8, 2);
+            ctx.fillRect(Math.round((fx + 3 + flut) / 2) * 2, fy + 2, 6, 2);
+            ctx.fillRect(Math.round((fx + 4 + flut) / 2) * 2, fy + 4, 4, 2);
+            ctx.fillRect(Math.round((fx + 5 + flut) / 2) * 2, fy + 6, 2, 2);
+          }
+        }
+      }
+    }
     for (const h of d.houses) {
       if (!this.camera.isVisible(h.x + h.w / 2, h.y, h.w + 100)) continue;
       if (cooking) {
