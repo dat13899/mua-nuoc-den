@@ -1,4 +1,4 @@
-import { AchievementDef } from './types';
+import type { AchievementDef } from './types';
 
 export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'ENDLESS_5', name: 'Năm Đêm Không Ngủ', icon: '🌙', description: 'Sinh tồn vô tận: sống qua 5 đêm.', rewardShards: 20 },

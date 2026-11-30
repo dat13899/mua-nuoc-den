@@ -1,4 +1,4 @@
-import { MetaSaveData, MetaUpgradeKey, GameSettings } from './types';
+import type { MetaSaveData, MetaUpgradeKey, GameSettings } from './types';
 import { defaultRogueMeta, defaultVillageSave, normalizeRogueMeta, normalizeVillageSave } from './bigupdate';
 import { ACHIEVEMENTS } from './achievements';
 
