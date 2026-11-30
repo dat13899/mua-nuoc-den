@@ -15940,6 +15940,12 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       if (this.caKheo) dot(this.caKheo.x, this.caKheo.y, '#f0a050', s);
       for (const c of this.tokays) dot(c.x, c.y, blink ? '#7ac85a' : '#c8f0a0', s);
       if (this.caPhe) dot(this.caPhe.x, this.caPhe.y, '#8a5a2a', s);
+      // Vòng 44 — cải thiện A: bản đồ hiện thêm chấm sa kê, hẹ, đá cầu, kiến vàng, bà bán cháo gà
+      if (this.saKe) dot(this.saKe.x, this.saKe.y, '#5a8a2a', s);
+      if (this.he) dot(this.he.x, this.he.y, '#2a9a5a', s);
+      if (this.daCau) dot(this.daCau.x, this.daCau.y, '#f0a050', s);
+      for (const c of this.kienVang) dot(c.x, c.y, blink ? '#e8c020' : '#f0e060', s);
+      if (this.chaoGa) dot(this.chaoGa.x, this.chaoGa.y, '#d8a040', s);
       if (this.dayCycle.isNight) for (const q of this.snakes) dot(q.x, q.y, blink ? '#7ae85a' : '#c8f0a0', s);
       if (this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.puppetNight === this.nightNumber) dot(this.mirrorSpot.x, this.mirrorSpot.y, blink ? '#c08aff' : '#e8d8ff', s + 1);
       if (this.silkBasket) dot(this.silkBasket.x, this.silkBasket.y, '#f0a0c0', s);
