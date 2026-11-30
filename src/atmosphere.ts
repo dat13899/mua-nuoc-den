@@ -33,10 +33,12 @@ const h1 = (n: number) => {
   return s - Math.floor(s);
 };
 
-/** Soft horizontal mist puff, baked once and stretched */
-let mistSprite: HTMLCanvasElement | null = null;
-function getMistSprite(): HTMLCanvasElement {
-  if (mistSprite) return mistSprite;
+/** Soft horizontal mist puff, baked once and stretched (co ban tim cho ho den) */
+const mistSprites = new Map<string, HTMLCanvasElement>();
+function getMistSprite(violet = false): HTMLCanvasElement {
+  const key = violet ? 'violet' : 'pale';
+  const hit = mistSprites.get(key);
+  if (hit) return hit;
   const c = document.createElement('canvas');
   c.width = 64;
   c.height = 16;
@@ -44,13 +46,14 @@ function getMistSprite(): HTMLCanvasElement {
   if (g) {
     g.setTransform(1, 0, 0, 0.25, 0, 0);
     const grad = g.createRadialGradient(32, 32, 2, 32, 32, 32);
-    grad.addColorStop(0, 'rgba(206, 220, 228, 1)');
-    grad.addColorStop(0.6, 'rgba(206, 220, 228, 0.45)');
-    grad.addColorStop(1, 'rgba(206, 220, 228, 0)');
+    const base = violet ? '150, 120, 200' : '206, 220, 228';
+    grad.addColorStop(0, 'rgba(' + base + ', 1)');
+    grad.addColorStop(0.6, 'rgba(' + base + ', 0.45)');
+    grad.addColorStop(1, 'rgba(' + base + ', 0)');
     g.fillStyle = grad;
     g.fillRect(0, 0, 64, 64);
   }
-  mistSprite = c;
+  mistSprites.set(key, c);
   return c;
 }
 
@@ -187,8 +190,13 @@ export class Atmosphere {
     vH: number,
     time: number,
     mist: number,
-    depthAt: (x: number, y: number) => number
+    depthAt: (x: number, y: number) => number,
+    ground: string = 'DELTA'
   ) {
+    // Chuong 3 ho den: suong nhuom tim, dac hon mot chut
+    const violetMist = ground === 'BLIGHT';
+    const mistSprite = getMistSprite(violetMist);
+    const mistBoost = violetMist ? 1.25 : 1;
     if (mist > 0.02) {
       // Long low wisps: horizontal dithered bands that drift and breathe.
       // Suong dac gan tam nhin, loang dan ra xa (chieu sau thay vi mot tam man deu),
@@ -209,8 +217,8 @@ export class Atmosphere {
           const patch = 0.35 + 0.65 * h1(row * 7.3 + k * 3.1); // dai suong co cho dac, cho loang
           const dist01 = Math.min(1, Math.hypot(cx - cx0, y - cy0) / maxD);
           const fade = 1 - 0.75 * dist01; // cang xa tam nhin cang loang
-          ctx.globalAlpha = mist * (0.16 + 0.16 * breathe) * patch * fade;
-          ctx.drawImage(getMistSprite(), cx - len, y - 14, len * 2, 28);
+          ctx.globalAlpha = mist * mistBoost * (0.16 + 0.16 * breathe) * patch * fade;
+          ctx.drawImage(mistSprite, cx - len, y - 14, len * 2, 28);
         }
       }
       ctx.restore();
