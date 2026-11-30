@@ -2,7 +2,7 @@
 // fear hallucinations. They are drawn translucent and wavering, sliced into bands that sway apart
 // like heat haze.
 
-import { bake, blit, footShadow, type Baked } from './sprite_kit';
+import { bake, blit, footShadow, haloSprite, type Baked } from './sprite_kit';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -189,12 +189,9 @@ export function drawMaLaiSprite(ctx: Ctx, x: number, y: number, height: number, 
   // de lai vien vuong mo quanh ma lai (cung ho loi khung xam cua rua vang)
   const cx = Math.round(x / 2) * 2;
   const cy = Math.round((y - height) / 2) * 2 + 1;
-  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 17);
-  g.addColorStop(0, `rgba(154, 255, 176, ${0.18 * fade})`);
-  g.addColorStop(1, 'rgba(154, 255, 176, 0)');
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = g;
-  ctx.fillRect(cx - 17, cy - 17, 34, 34);
+  // Audit 6.3: gradient moi khung -> sprite bake san (fade dat bang globalAlpha)
+  ctx.globalAlpha = fade;
+  ctx.drawImage(haloSprite('malai', 34, [[0, 'rgba(154, 255, 176, 0.18)'], [1, 'rgba(154, 255, 176, 0)']]), cx - 17, cy - 17, 34, 34);
   ctx.globalAlpha = fade;
   blit(ctx, b, x, y - height, false, 1);
   ctx.restore();

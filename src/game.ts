@@ -42,6 +42,7 @@ import { ChemistryGrid, CHEM_WATER, CHEM_OIL, CHEM_ACID, CHEM_ICE, SteamShockEve
 import { DepthQueue, ParallaxAtmosphere, CampfireProp, TreeProp } from './depth_renderer';
 import { WaterReflectionRenderer } from './water_renderer';
 import { drawPixelText, DELTA_PALETTE } from './palette';
+import { haloSprite } from './sprite_kit';
 import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
@@ -19204,15 +19205,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const X = Math.round(l.x / 2) * 2;
         const Y = Math.round((l.y - l.h) / 2) * 2;
         const a = Math.min(1, (60 - l.t) / 8);
-        // quang den troi bay tron mem (radial gradient, kieu matroi.ts renderGlow),
+        // quang den troi bay tron mem (halo bake san, kieu matroi.ts renderGlow),
         // thay cho rect vuong, roi moi ve den long da bake
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const lg = ctx.createRadialGradient(X, Y - 2, 0, X, Y - 2, 30);
-        lg.addColorStop(0, 'rgba(255, 176, 64, ' + (0.32 * a).toFixed(3) + ')');
-        lg.addColorStop(1, 'rgba(255, 176, 64, 0)');
-        ctx.fillStyle = lg;
-        ctx.fillRect(X - 30, Y - 32, 60, 60);
+        ctx.globalAlpha = a;
+        ctx.drawImage(haloSprite('sky-lantern', 64, [[0, 'rgba(255, 176, 64, 0.32)'], [1, 'rgba(255, 176, 64, 0)']]), X - 30, Y - 32, 60, 60);
+        ctx.globalAlpha = 1;
         ctx.restore();
         TR.drawFlyingSkyLantern(ctx, X, Y, a);
       }
@@ -19226,12 +19225,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const X = Math.round(dr.x / 2) * 2;
         const Y = Math.round((dr.y - 44) / 2) * 2;
         const flick = Math.floor(this.runClock * 6) % 2;
-        // quang den long ma tron mem (radial gradient) thay cho rect vuong
-        const lg = ctx.createRadialGradient(X, Y, 0, X, Y, 8);
-        lg.addColorStop(0, 'rgba(255, 176, 72, 0.25)');
-        lg.addColorStop(1, 'rgba(255, 176, 72, 0)');
-        ctx.fillStyle = lg;
-        ctx.fillRect(X - 8, Y - 8, 16, 16);
+        // quang den long ma tron mem (halo bake san) thay cho rect vuong
+        ctx.drawImage(haloSprite('ghost-door', 16, [[0, 'rgba(255, 176, 72, 0.25)'], [1, 'rgba(255, 176, 72, 0)']]), X - 8, Y - 8, 16, 16);
         ctx.fillStyle = '#ffb848';
         ctx.fillRect(X - 4, Y - 6, 8, 10);
         ctx.fillStyle = '#ffe8b0';

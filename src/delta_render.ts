@@ -4,7 +4,7 @@
 import { DeltaPoi } from './delta_world';
 import type { WallProp } from './types';
 import * as PO from './poi_sprites';
-import { bake, blit, footShadow, sh } from './sprite_kit';
+import { bake, blit, footShadow, haloSprite, sh } from './sprite_kit';
 
 const snap = (v: number) => Math.round(v * 0.5) * 2;
 
@@ -1182,16 +1182,8 @@ export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number
   const cy = y - 11;
   ctx.save();
   ctx.globalAlpha = 1;
-  const g1 = ctx.createRadialGradient(cx, cy, 0, cx, cy, 11);
-  g1.addColorStop(0, `rgba(${lc}, 0.18)`);
-  g1.addColorStop(1, `rgba(${lc}, 0)`);
-  ctx.fillStyle = g1;
-  ctx.fillRect(cx - 11, cy - 11, 22, 22);
-  const g2 = ctx.createRadialGradient(cx, cy, 0, cx, cy, 15);
-  g2.addColorStop(0, `rgba(${lc}, 0.18)`);
-  g2.addColorStop(1, `rgba(${lc}, 0)`);
-  ctx.fillStyle = g2;
-  ctx.fillRect(cx - 15, cy - 15, 30, 30);
+  // Audit 6.3: 2 gradient chong nhau -> 1 sprite bake san (tam giua ~0.32 = 2 lop 0.18 chong)
+  ctx.drawImage(haloSprite('stranger|' + (fake ? 1 : 0), 30, [[0, 'rgba(' + lc + ', 0.32)'], [1, 'rgba(' + lc + ', 0)']]), cx - 15, cy - 15, 30, 30);
   ctx.restore();
   blit(ctx, b, x - 11 + sw, y - 2, false, 1);
   if (fake) {
@@ -1218,11 +1210,8 @@ export function drawStrangerGlow(ctx: CanvasRenderingContext2D, x: number, y: nu
   const cy = y - 11;
   ctx.save();
   ctx.globalAlpha = 1;
-  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 9);
-  g.addColorStop(0, `rgba(${lc}, 0.3)`);
-  g.addColorStop(1, `rgba(${lc}, 0)`);
-  ctx.fillStyle = g;
-  ctx.fillRect(cx - 9, cy - 9, 18, 18);
+  // Audit 6.3: gradient moi khung -> sprite bake san
+  ctx.drawImage(haloSprite('stranger-glow|' + (fake ? 1 : 0), 18, [[0, 'rgba(' + lc + ', 0.3)'], [1, 'rgba(' + lc + ', 0)']]), cx - 9, cy - 9, 18, 18);
   ctx.restore();
   blit(ctx, b, x - 9 + sw, y - 2, false, 1);
 }

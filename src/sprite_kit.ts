@@ -189,6 +189,28 @@ export function blit(ctx: CanvasRenderingContext2D, b: Baked, x: number, y: numb
   }
 }
 
+/** Audit 6.3: halo radial bake san 1 lan theo key, ve lai bang drawImage thay vi
+ * createRadialGradient moi khung cho moi thuc the (dem: quai/ma troi/nguoi la/
+ * ma lai/duoc/den troi...). Alpha bien thien theo khung thi dat bang
+ * ctx.globalAlpha truoc khi drawImage, khong bake lai sprite. */
+const haloCache = new Map<string, HTMLCanvasElement>();
+export function haloSprite(key: string, size: number, stops: [number, string][]): HTMLCanvasElement {
+  const hit = haloCache.get(key);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const g = c.getContext('2d');
+  if (g) {
+    const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    for (const [o, col] of stops) grad.addColorStop(o, col);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+  }
+  haloCache.set(key, c);
+  return c;
+}
+
 /** A soft oval contact shadow under an object, `w` world units wide */
 export function footShadow(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, alpha = 0.32) {
   const X = Math.round(x / 2) * 2;

@@ -10,6 +10,7 @@
 // run clock and a visibility test so it stays a pure draw of its own state.
 
 import type { Player } from './player';
+import { haloSprite } from './sprite_kit';
 import type { Village } from './village';
 import type { DeltaWorld } from './delta_world';
 import type { ChemistryGrid } from './chemistry';
@@ -144,12 +145,11 @@ export class TorchSystem {
       if (darkness > 0.15) {
         g.save();
         g.globalCompositeOperation = 'lighter';
+        // Audit 6.3: gradient moi duoc moi khung -> sprite bake san
         const rad = 70 * dying;
-        const gr = g.createRadialGradient(bx, by - 16, 0, bx, by - 16, rad);
-        gr.addColorStop(0, `rgba(255,170,70,${0.4 * fl * Math.min(1, darkness * 1.6)})`);
-        gr.addColorStop(1, 'rgba(255,90,20,0)');
-        g.fillStyle = gr;
-        g.fillRect(bx - rad, by - 16 - rad, rad * 2, rad * 2);
+        g.globalAlpha = fl * Math.min(1, darkness * 1.6);
+        g.drawImage(haloSprite('torch', 128, [[0, 'rgba(255,170,70,0.4)'], [1, 'rgba(255,90,20,0)']]), bx - rad, by - 16 - rad, rad * 2, rad * 2);
+        g.globalAlpha = 1;
         g.restore();
       }
       if (t.landed) {

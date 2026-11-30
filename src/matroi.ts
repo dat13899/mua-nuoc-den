@@ -3,7 +3,7 @@
 // Where it finally settles, it either marks something buried (old money, a charm, a gun part)
 // or it was leading you into the drowned all along.
 
-import { bake, blit } from './sprite_kit';
+import { bake, blit, haloSprite } from './sprite_kit';
 
 export type MaTroiState = 'IDLE' | 'LEAD' | 'SETTLE' | 'GONE';
 
@@ -67,11 +67,10 @@ export class MaTroi {
     const cy = Math.round((this.y - h) / 2) * 2;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 46);
-    g.addColorStop(0, `rgba(120,230,210,${0.45 * fl})`);
-    g.addColorStop(1, 'rgba(40,120,140,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(cx - 46, cy - 46, 92, 92);
+    // Audit 6.3: halo bake san, do nhap nhay fl dat bang globalAlpha
+    ctx.globalAlpha = fl;
+    ctx.drawImage(haloSprite('matroi', 92, [[0, 'rgba(120,230,210,0.45)'], [1, 'rgba(40,120,140,0)']]), cx - 46, cy - 46, 92, 92);
+    ctx.globalAlpha = 1;
     ctx.restore();
     // the flame: a pixel teardrop licking upward, baked as a sprite
     const tip = Math.round(Math.sin(clock * 9) * 1) * 2;

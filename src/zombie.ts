@@ -4,6 +4,7 @@ import { GameAssets } from './assets';
 import { renderWadeOverlay } from './delta_render';
 import { VerletChain } from './kinematics';
 import { drawContactShadow, snapWorldPx } from './palette';
+import { haloSprite } from './sprite_kit';
 
 export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.WALKER]: {
@@ -797,17 +798,11 @@ export class Zombie {
     ctx.translate(snapWorldPx(this.x), snapWorldPx(this.y));
     if (facingLeft) ctx.scale(-1, 1);
     ctx.globalCompositeOperation = 'lighter';
-    const halo = ctx.createRadialGradient(0, -drawH * 0.45, 4, 0, -drawH * 0.45, drawH * 0.85);
-    halo.addColorStop(0, 'rgba(190, 225, 200, 0.1)');
-    halo.addColorStop(1, 'rgba(190, 225, 200, 0)');
-    ctx.fillStyle = halo;
-    ctx.fillRect(-drawH, -drawH * 1.3, drawH * 2, drawH * 1.6);
+    // Audit 6.3: halo bake san, ve bang drawImage (truoc day 1-2 gradient moi con moi khung)
+    const haloR = drawH * 0.85;
+    ctx.drawImage(haloSprite('night', 64, [[0, 'rgba(190, 225, 200, 0.1)'], [1, 'rgba(190, 225, 200, 0)']]), -haloR, -drawH * 0.45 - haloR, haloR * 2, haloR * 2);
     if (bloodMoon) {
-      const blood = ctx.createRadialGradient(0, -drawH * 0.45, 4, 0, -drawH * 0.45, drawH * 0.85);
-      blood.addColorStop(0, 'rgba(255, 60, 40, 0.16)');
-      blood.addColorStop(1, 'rgba(255, 60, 40, 0)');
-      ctx.fillStyle = blood;
-      ctx.fillRect(-drawH, -drawH * 1.3, drawH * 2, drawH * 1.6);
+      ctx.drawImage(haloSprite('night-blood', 64, [[0, 'rgba(255, 60, 40, 0.16)'], [1, 'rgba(255, 60, 40, 0)']]), -haloR, -drawH * 0.45 - haloR, haloR * 2, haloR * 2);
       ctx.fillStyle = '#ff5a3c';
     } else {
       ctx.fillStyle = '#eaffb0';
