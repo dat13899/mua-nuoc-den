@@ -156,6 +156,12 @@ import { EventBus } from './events';
 import { placeNests, renderNest, type Nest } from './nests';
 
 type Vow = 'LIEU_MANG' | 'CUNG_SONG' | 'CANH_CHUNG' | 'DOT_DONG';
+// Audit 2.14: do bang sim (scripts/sim_audit_214.ts) — sau khi sua 1.1/2.3, tien van
+// thua $368-$1.977/run (sau khi tru dan + sua hao phong) vi cong trinh vinh vien
+// chi ton mot lan, go moi la nut that. Giam nhe tien roi moi con quai ha 15%:
+// nguoi moi van du tien dan/sua, nut that go (thap ngay 4-5) khong doi.
+const NIGHT_CASH_MULT = 0.85;
+
 const VOWS: Record<Vow, { name: string; desc: string; tag: string }> = {
   LIEU_MANG: { name: 'Liều Mạng', tag: 'ĐÁNH ĐỔI', desc: 'Đêm nay súng nào cũng bắn đau gấp rưỡi, nhưng máu tối đa chỉ còn một nửa tới sáng.' },
   CUNG_SONG: { name: 'Cúng Sông', tag: 'MẤT TIỀN', desc: 'Bỏ $60 sắm lễ thả xuống sông. Đêm nay Người Chìm lên ít hơn một phần ba.' },
@@ -16863,7 +16869,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.player.cash += bag;
       this.particles.spawnFloatingText(`Túi bạc của nó rơi ra: +$${bag}`, z.x, z.y - 60, '#ffe080', 12);
     }
-    this.player.cash += (this.lucky ? 1.15 : 1) * (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightOmens.event === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1);
+    this.player.cash += NIGHT_CASH_MULT * (this.lucky ? 1.15 : 1) * (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightOmens.event === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1);
     this.bioShardsEarnedRun += z.config.bioValue * eliteMult;
 
     if (this.player.modifiers.lifeOnKill > 0) {
