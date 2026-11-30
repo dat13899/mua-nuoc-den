@@ -1,5 +1,6 @@
-// Build the in-game player walk sheet from the approved narrow-stride sheet.
-// Input:  ~/workspace/pilot-previews/player-walk-sheet-narrow.png
+// Build the in-game player walk sheet from the approved up-fixed sheet
+// (narrow stride + up-walk frame B mirrored so the left leg lifts).
+// Input:  ~/workspace/pilot-previews/player-walk-sheet-upfixed2.png
 //         1560x2360, white background, 4x4 grid, cells 360x560, gap 24, offset 24.
 //         Rows: 0=down, 1=left, 2=up, 3=right. Cols: 0=stand, 1=walk A, 2=stand, 3=walk B.
 // Output: public/assets/pixel/player_walk.png — 160x256, 16 frames of 40x64,
@@ -18,7 +19,7 @@ const { PNG } = require('pngjs');
 const fs = require('fs');
 const path = require('path');
 
-const SRC = '/home/hatch/workspace/pilot-previews/player-walk-sheet-narrow.png';
+const SRC = '/home/hatch/workspace/pilot-previews/player-walk-sheet-upfixed2.png';
 const OUT = path.join(__dirname, '..', 'public', 'assets', 'pixel', 'player_walk.png');
 const PREVIEW = '/home/hatch/workspace/pilot-previews/player-walk-game-preview.png';
 
