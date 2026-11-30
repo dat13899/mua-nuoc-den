@@ -18231,10 +18231,14 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
         const ridgeY = h.y - F - 8 + Math.round((h.h + 16) * 0.38);
         const nBird = (h.x * 7 + h.w) % 3;
         for (let bi = 0; bi < nBird; bi++) {
-          const bx = Math.round((h.x + h.w * (0.3 + bi * 0.35)) / 2) * 2;
           const hop = Math.floor(this.runClock * 2 + bi + h.x) % 5 === 0 ? 4 : 0;
-          const by = Math.round((ridgeY - hop) / 2) * 2;
-          CS.drawSparrow(ctx, bx, by, bi % 2 ? 1 : -1, hop > 0 ? 1 : 0);
+          // Binh minh (t < 0.08): chim se bay khoi mai nha, vot len roi ha dan
+          // xuong khi nang len; het binh minh thi lai dau tren noc nhu cu.
+          const lift = t < 0.08 ? ((0.08 - t) / 0.08) * 50 : 0;
+          const drift = lift > 0 ? Math.round(lift * 0.6) * (bi % 2 ? 1 : -1) : 0;
+          const bx = Math.round((h.x + h.w * (0.3 + bi * 0.35)) / 2) * 2 + drift;
+          const by = Math.round((ridgeY - hop - lift) / 2) * 2;
+          CS.drawSparrow(ctx, bx, by, bi % 2 ? 1 : -1, hop > 0 || lift > 0 ? 1 : 0);
         }
       }
     }
