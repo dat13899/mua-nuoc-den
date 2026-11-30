@@ -133,7 +133,7 @@ import * as VP from './village_props';
 import { PLAZA_FIGURE_DRAW, type PlazaFigureRef } from './plaza_figures';
 import { CritterSystem, type CritterCtx } from './critters';
 import { VendorSystem, type VendorCtx } from './vendors';
-import { bestDishDef, secondDishName, dishCountDef, closestDishDef, type DishDef } from './cooking';
+import { bestDishDef, secondDishName, dishCountDef, closestDishDef, dishBuffFor, type DishDef } from './cooking';
 import { YardGameSystem, type YardGameCtx } from './yard_games';
 import { CropSystem, type CropCtx } from './crops';
 import * as CS from './critter_sprites';
@@ -5775,6 +5775,8 @@ export class Game {
     this.blessingDmgDelta = 0;
     this.blessingRofDelta = 0;
     this.blessingMaxHpDelta = 0;
+    this.dishBuff = null;
+    this.dishBuffNight = -1;
     this.pendingStory = null;
     this.blackWaterTick = 0;
     this.hordeAdaptation = 'NONE';
@@ -11418,7 +11420,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.heat = Math.max(0, this.heat - dish.cool);
     this.fear = Math.max(0, this.fear - dish.calm);
     this.sound.playAchievement();
-    this.particles.spawnFloatingText(`🍲 ${dish.name}: no bụng${dish.hp ? `, +${dish.hp} máu` : ''}${dish.cool ? ', mát người' : ''}${dish.calm ? ', yên dạ' : ''}`, p.x, p.y - 56, '#ffe0a0', 12);
+    // Audit 2.6: mon co buff nhom thi ap cho dem nay (mon sau cung nhom ghi de mon truoc).
+    const buff = dishBuffFor(dish);
+    if (buff) {
+      this.dishBuff = buff.effects;
+      this.dishBuffNight = this.nightNumber;
+    }
+    this.particles.spawnFloatingText(`🍲 ${dish.name}: no bụng${dish.hp ? `, +${dish.hp} máu` : ''}${dish.cool ? ', mát người' : ''}${dish.calm ? ', yên dạ' : ''}${buff ? ` — ${buff.label}` : ''}`, p.x, p.y - 56, '#ffe0a0', 12);
     return true;
   }
 
@@ -16470,10 +16478,20 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private blessingRofDelta = 0;
   /** GĐ5: phần đã cộng/trừ vào player.maxHealth khi chọn phước. */
   private blessingMaxHpDelta = 0;
+  /** Audit 2.6: buff mon an dem nay (gop vao nightBlessingEffects, het dem la het). */
+  private dishBuff: Partial<BlessingEffects> | null = null;
+  private dishBuffNight = -1;
 
-  /** Hiệu quả phước đêm nay (mặc định = không đổi khi chưa chọn). */
+  /** Hiệu quả phước đêm nay (mặc định = không đổi khi chưa chọn) + buff món ăn đêm nay. */
   private nightBlessingEffects(): BlessingEffects {
-    return this.nightBlessing ? NIGHT_BLESSING_DEFS[this.nightBlessing].effects : BLESSING_EFFECTS_DEFAULT;
+    const base = this.nightBlessing ? NIGHT_BLESSING_DEFS[this.nightBlessing].effects : BLESSING_EFFECTS_DEFAULT;
+    if (!this.dishBuff || this.dishBuffNight !== this.nightNumber) return base;
+    const merged: BlessingEffects = { ...base };
+    for (const [k, v] of Object.entries(this.dishBuff)) {
+      const key = k as keyof BlessingEffects;
+      merged[key] = (k.endsWith('Mult') ? (merged[key] as number) * (v as number) : (merged[key] as number) + (v as number)) as never;
+    }
+    return merged;
   }
 
   /** GĐ5: nhân tầm nhìn đêm = bùa Sáng (×1.2) × sương mù (×0.7) × phước Mắt tinh/Mắt sáng (B4). */
@@ -17416,7 +17434,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const dish2 = dish ? this.secondDish() : null;
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         const close = dish ? null : this.closestDish();
-        this.promptScreen = { label: dish ? `NẤU: ${dish.name.toUpperCase()} (×${this.dishCount(dish)})${dish2 ? ` · KẾ ĐÓ: ${dish2.toUpperCase()}` : ''}` : close ? `BẾP TRỐNG (thiếu ${close.missing} là có ${close.name.toUpperCase()})` : 'BẾP TRỐNG', x: sc.x, y: sc.y };
+        this.promptScreen = { label: dish ? `NẤU: ${dish.name.toUpperCase()} (×${this.dishCount(dish)})${(() => { const b = dishBuffFor(dish); return b ? ` · ${b.tag}` : ''; })()}${dish2 ? ` · KẾ ĐÓ: ${dish2.toUpperCase()}` : ''}` : close ? `BẾP TRỐNG (thiếu ${close.missing} là có ${close.name.toUpperCase()})` : 'BẾP TRỐNG', x: sc.x, y: sc.y };
       } else if (this.hasSkiff && this.atPierEnd() && !this.dayCycle.isNight && this.ferryTripDay !== this.nightNumber && !this.ferryTrip) {
         const sc = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.ferryDamaged ? 'VÁ XUỒNG THỦNG (1 tre, không vá thì hôm nay mất chuyến đò)' : 'ĐƯA DÂN QUA SÔNG', x: sc.x, y: sc.y };

@@ -1,3 +1,5 @@
+import type { BlessingEffects } from './rogue_night';
+
 // Bếp làng: món ăn nấu từ nguyên liệu trong kho (cá, gạo, trứng, rau, dừa
 // và rau củ quả hái quanh làng). Trước đây bestDish() là một chuỗi if dài
 // (54 món), secondDish() lặp lại đúng chuỗi đó để lấy tên, closestDish()
@@ -139,6 +141,34 @@ const DISH_BY_NAME: Record<string, DishDef> = Object.fromEntries(DISHES.map((d) 
 
 function canCook(have: Record<string, number>, dish: DishDef): boolean {
   return Object.entries(dish.use).every(([key, need]) => (have[key] ?? 0) >= (need ?? 0));
+}
+
+/**
+ * Audit 2.6 (cach 1: buff theo nhom mon): moi nhom mon co 1 buff dem rieng co y
+ * nghia — khong con ~30 mon chi khac nhau 2 con so belly/hp. Buff chi co tac
+ * dung trong dem cua ngay nau (het dem la het, xem dishBuffNight o game.ts).
+ * Nhom xet theo ten mon: Canh -> khang so, Ca kho -> +dmg, Ca nuong/Lau/Ca hap/
+ * Cha ca -> +toc chay, Che/Nuoc/Sinh to -> chiu don tot hon, Goi -> Hon roi
+ * nhieu hon. Banh/Xoi/Com/Chao/Trung/Rau luoc giu nguyen belly/hp/cool/calm
+ * rieng (chung von da khac nhau ro, khong phai nhom ban sao).
+ */
+export interface DishBuff {
+  /** Nhan ngan cho prompt bep. */
+  tag: string;
+  /** Mo ta day du cho thong bao khi nau xong. */
+  label: string;
+  /** Hieu qua gop vao nightBlessingEffects() (chi dung cac truong *Mult). */
+  effects: Partial<BlessingEffects>;
+}
+
+export function dishBuffFor(dish: DishDef): DishBuff | null {
+  const n = dish.name;
+  if (n.startsWith('Canh')) return { tag: 'kháng sợ đêm nay', label: 'Canh nóng hổi: sợ tăng chậm 30% đêm nay', effects: { fearMult: 0.7 } };
+  if (n.startsWith('Cá kho')) return { tag: '+10% sát thương đêm nay', label: 'Cá kho đậm đà: sát thương +10% đêm nay', effects: { damageMult: 1.1 } };
+  if (n.startsWith('Cá nướng') || n.startsWith('Lẩu') || n.startsWith('Cá hấp') || n.startsWith('Chả cá')) return { tag: '+10% tốc chạy đêm nay', label: 'Ăn nóng hổi: chạy nhanh hơn 10% đêm nay', effects: { moveSpeedMult: 1.1 } };
+  if (n.startsWith('Chè') || n.startsWith('Nước') || n.startsWith('Sinh tố')) return { tag: 'chịu đòn tốt hơn đêm nay', label: 'Ăn ngọt mát người: sát thương nhận -10% đêm nay', effects: { dmgTakenMult: 0.9 } };
+  if (n.startsWith('Gỏi')) return { tag: '+20% Hồn rơi đêm nay', label: 'Gỏi tươi tỉnh táo: Hồn rơi +20% đêm nay', effects: { honMult: 1.2 } };
+  return null;
 }
 
 /** Món ngon nhất nấu được với nguyên liệu đang có (món đầu tiên đủ trong DISHES). */
