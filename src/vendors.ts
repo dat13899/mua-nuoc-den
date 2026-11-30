@@ -199,10 +199,16 @@ export class VendorSystem {
     for (const id of VENDOR_SPAWN_ORDER) {
       const def = DEFS_BY_ID[id];
       let found: { x: number; y: number } | null = null;
+      // Gánh sau đứng xa tâm hơn gánh trước để 7 gánh rải khắp sân thay vì dồn một cụm
+      // ở giữa (spiral cũ 60+k*1.5 dồn cả 7 gánh vào ~240 world giữa sân 1240x820,
+      // sân càng to càng lộ rõ). Gánh cuối ở ~390 world, vẫn trong sân (nửa sân 620x410).
+      const placed = Object.values(this.pos).filter((o) => o).length;
+      const baseRx = 60 + placed * 55;
+      const baseRy = 45 + placed * 41;
       for (let k = 0; k < 200 && !found; k++) {
         const a = k * def.spiralStep + def.spiralA0;
-        const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
-        const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
+        const gx = delta.village.x + Math.cos(a) * (baseRx + k * 1.5);
+        const gy = delta.village.y + Math.sin(a) * (baseRy + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
