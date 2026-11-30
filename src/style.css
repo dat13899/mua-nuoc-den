@@ -1348,6 +1348,34 @@ dialog.lobby-dialog:modal {
   text-align: left;
 }
 
+/* Audit 4.14: su kien hom nay thanh danh sach 2 cot, moi muc 1 dong. */
+.pause-events-title {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent-teal);
+  margin-bottom: 6px;
+}
+.pause-events-list {
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  column-gap: 16px;
+  row-gap: 3px;
+  font-size: 0.82rem;
+}
+.pause-events-list li {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pause-events-list li::before {
+  content: '· ';
+  color: var(--accent-amber);
+  font-weight: 700;
+}
+
 .modal-header-row {
   display: flex;
   justify-content: space-between;

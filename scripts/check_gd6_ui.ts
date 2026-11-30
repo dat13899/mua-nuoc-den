@@ -40,6 +40,16 @@ must(css, /\.controls-panel \.controls-list li\s*\{[^}]*white-space:\s*nowrap/, 
 must(css, /\.hud-layer\s*\{[^}]*padding:\s*12px 14px 20px/, 'CSS audit 4.12: day HUD phai 20px (truoc 12px) de dock dan len khoi mep duoi');
 must(css, /body\.river-hud \.hud-layer\s*\{\s*padding:\s*10px 12px 20px/, 'CSS audit 4.12: day HUD map song cung phai 20px (truoc 10px)');
 must(css, /\.slot-ammo\s*\{[^}]*font-size:\s*0\.72rem/, 'CSS audit 4.12: chu dan trong o sung phai 0.72rem (truoc 0.63rem)');
+
+// Audit 4.14: su kien hom nay o menu tam dung thanh danh sach 3 cot, moi muc
+// 1 dong, tieu de gom muc dau (NGAY/DEM n).
+must(html, /id="pauseEvents" class="pause-events"/, 'HTML audit 4.14: #pauseEvents phai la div chua tieu de + danh sach');
+must(html, /class="pause-events-list"/, 'HTML audit 4.14: phai co ul.pause-events-list');
+must(css, /\.pause-events-list\s*\{[^}]*grid-template-columns:\s*1fr 1fr 1fr/, 'CSS audit 4.14: danh sach su kien 3 cot');
+must(css, /\.pause-events-list li\s*\{[^}]*white-space:\s*nowrap/, 'CSS audit 4.14: moi muc su kien 1 dong, khong gay giua chung');
+must(ui, /SỰ KIỆN HÔM NAY — \$\{parts\[0\]\}/, 'ui audit 4.14: tieu de su kien gom muc dau (NGAY/DEM n)');
+must(ui, /for \(const part of parts\.slice\(1\)\)/, 'ui audit 4.14: tach clockLabelFull thanh tung muc li');
+mustNot(ui, /SỰ KIỆN HÔM NAY: \$\{this\.clockLabelFull\}/, 'ui audit 4.14: khong con doan van 1 dong liet ke het su kien');
 must(ui, /`CẤP \$\{villageLevel\}`/, 'ui: syncHUD phai viet CẤP <cấp làng>');
 must(game, /this\.meta\.data\.village\.level/, 'game: syncHUD phai truyen cap lang tu meta');
 

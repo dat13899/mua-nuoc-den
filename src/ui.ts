@@ -1798,7 +1798,20 @@ export class UIController {
     const pauseEvents = this.el('pauseEvents');
     if (this.clockLabelFull) {
       pauseEvents.removeAttribute('hidden');
-      this.setCachedText('pauseEvents', pauseEvents, `SỰ KIỆN HÔM NAY: ${this.clockLabelFull}`);
+      // Audit 4.14: 14 muc su kien khong con la 1 doan dac — tach thanh danh
+      // sach 2 cot, moi muc 1 dong de quet nhanh; muc dau (NGAY/DEM n) len tieu de.
+      const parts = this.clockLabelFull.split(' · ').filter((p) => p.trim().length > 0);
+      const titleEl = pauseEvents.querySelector('.pause-events-title');
+      if (titleEl) titleEl.textContent = parts.length > 0 ? `SỰ KIỆN HÔM NAY — ${parts[0]}` : 'SỰ KIỆN HÔM NAY';
+      const listEl = pauseEvents.querySelector('.pause-events-list');
+      if (listEl) {
+        listEl.innerHTML = '';
+        for (const part of parts.slice(1)) {
+          const li = document.createElement('li');
+          li.textContent = part;
+          listEl.appendChild(li);
+        }
+      }
     } else {
       pauseEvents.setAttribute('hidden', '');
     }
