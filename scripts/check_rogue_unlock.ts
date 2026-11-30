@@ -29,6 +29,12 @@ import {
   grantEndlessMilestones,
   OFFERING_HON_COST,
   ENDLESS_MILESTONES,
+  buyEndlessDmg,
+  endlessDmgCost,
+  endlessDmgMult,
+  ENDLESS_DMG_BASE_COST,
+  ENDLESS_DMG_COST_STEP,
+  ENDLESS_DMG_PER_STEP,
   MAX_EQUIPPED_CHARMS,
 } from '../src/bigupdate';
 import { NIGHT_BLESSING_IDS } from '../src/rogue_night';
@@ -267,5 +273,39 @@ must(uiSrc, /rogueOffering/, 'man mo khoa phai render muc hien Hon');
 must(uiSrc, /HIẾN · \$\{OFFERING_HON_COST\} HỒN/, 'nut hien phai ghi dung gia 100 Hon');
 const indexSrc = read('index.html');
 must(indexSrc, /id="rogueOffering"/, 'index.html thieu muc hien Hon');
+
+// Audit 2.9 (chon cach 1: nang cap DPS vo han dat dan): moi lan +5% dmg vinh vien.
+assert.equal(ENDLESS_DMG_BASE_COST, 500, 'gia ren khoi dau 500 Hon');
+assert.equal(ENDLESS_DMG_COST_STEP, 100, 'moi lan ren sau dat them 100 Hon');
+assert.equal(ENDLESS_DMG_PER_STEP, 0.05, 'moi lan ren +5% dmg');
+{
+  const m = defaultRogueMeta();
+  assert.equal(endlessDmgCost(m), 500, 'lan ren dau 500 Hon');
+  assert.equal(endlessDmgMult(m), 1, 'chua ren thi nhan dmg = 1');
+  assert.equal(endlessDmgMult(null), 1, 'meta null thi nhan dmg = 1');
+  m.hon = 1200;
+  assert.equal(buyEndlessDmg(m), true, 'du Hon thi ren duoc');
+  assert.equal(m.dmgBonus, 1, 'ren xong tang 1 lan');
+  assert.equal(m.hon, 700, 'ren lan 1 tru 500 Hon');
+  assert.equal(endlessDmgCost(m), 600, 'lan ren 2 gia 600 Hon');
+  assert.equal(endlessDmgMult(m), 1.05, 'ren 1 lan thi +5% dmg');
+  assert.equal(buyEndlessDmg(m), true, 'ren lan 2 duoc voi 700 Hon');
+  assert.equal(endlessDmgMult(m), 1.1, 'ren 2 lan thi +10% dmg');
+  assert.equal(buyEndlessDmg(m), false, 'con 100 Hon thi khong ren duoc lan 3 (gia 700)');
+  assert.equal(m.dmgBonus, 2, 'ren that bai khong tang lan');
+  const nm = normalizeRogueMeta({ dmgBonus: -3 });
+  assert.equal(nm.dmgBonus, 0, 'normalize kep dmgBonus am ve 0');
+  const nm2 = normalizeRogueMeta({ dmgBonus: 4 });
+  assert.equal(nm2.dmgBonus, 4, 'normalize giu dmgBonus');
+}
+// Player ap nhan dmg luc khoi tao run; man mo khoa co muc ren.
+const playerSrc = read('src/player.ts');
+must(playerSrc, /endlessDmgMult/, 'player phai import endlessDmgMult');
+must(playerSrc, /this\.modifiers\.damageMult \+= endlessDmgMult\(meta\.meta\) - 1;/, 'player phai cong nhan dmg da ren vao modifiers');
+must(gameSrc, /buyEndlessDmg\(this\.meta\.data\.meta\)/, 'man mo khoa phai noi buyEndlessDmg');
+must(uiSrc, /onBuyDmg: \(\) => boolean/, 'man mo khoa phai nhan onBuyDmg');
+must(uiSrc, /rogueDmg/, 'man mo khoa phai render muc ren suc manh');
+must(uiSrc, /RÈN · \$\{endlessDmgCost\(meta\)\} HỒN/, 'nut ren phai ghi dung gia lan nay');
+must(indexSrc, /id="rogueDmg"/, 'index.html thieu muc ren suc manh');
 
 console.log('rogue_unlock OK');

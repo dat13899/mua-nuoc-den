@@ -580,6 +580,8 @@ export interface RogueMetaData {
   offeredBlessing: string | null;
   /** Tuoc hieu mo duoc o cac moc vo tan (dem 15/25/50) */
   titles: string[];
+  /** So lan da ren suc manh vo tan (moi lan +5% sat thuong vinh vien) */
+  dmgBonus: number;
 }
 
 export interface MetaSaveData {

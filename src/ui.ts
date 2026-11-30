@@ -17,7 +17,7 @@ import {
   VillagerRole,
 } from './types';
 import { FOLK_ROLE_NAMES, FOLK_ROLE_DESCS } from './folk_roles';
-import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST } from './bigupdate';
+import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST, endlessDmgCost, endlessDmgMult } from './bigupdate';
 import { NIGHT_BLESSING_IDS, NIGHT_BLESSING_DEFS } from './rogue_night';
 import type { RogueGunId, RogueCharmId, RogueDogId, RogueMetaData } from './types';
 import { MetaManager, META_UPGRADE_DEFS } from './meta';
@@ -1579,6 +1579,7 @@ export class UIController {
     onToggleCharm: (id: RogueCharmId) => boolean,
     onBuyDog: (id: RogueDogId) => boolean,
     onOfferBlessing: (id: string) => boolean,
+    onBuyDmg: () => boolean,
     onResetVillage: () => void,
   ) {
     const row = (
@@ -1660,6 +1661,15 @@ export class UIController {
           owned ? null : { label: `MỞ · ${def.cost} HỒN`, disabled: meta.hon < def.cost, onClick: () => onBuyDog(id) },
         ));
       }
+      // Audit 2.9: ren suc manh vo tan — moi lan +5% sat thuong vinh vien.
+      const dmg = this.el('rogueDmg');
+      dmg.innerHTML = '';
+      dmg.appendChild(row(
+        `Rèn sức mạnh (đã rèn ${meta.dmgBonus} lần)`,
+        `Sát thương hiện tại +${Math.round((endlessDmgMult(meta) - 1) * 100)}% — mỗi lần rèn +5% vĩnh viễn, giá tăng dần`,
+        meta.dmgBonus > 0,
+        { label: `RÈN · ${endlessDmgCost(meta)} HỒN`, disabled: meta.hon < endlessDmgCost(meta), onClick: () => onBuyDmg() },
+      ));
       // Audit 2.5: hien 100 Hon chon truoc 1 phuoc cho dem sau (lap lai duoc).
       const offering = this.el('rogueOffering');
       offering.innerHTML = '';

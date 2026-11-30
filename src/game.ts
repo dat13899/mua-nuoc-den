@@ -84,6 +84,7 @@ import {
   buyRogueDog,
   offerBlessing,
   grantEndlessMilestones,
+  buyEndlessDmg,
   defaultRogueMeta,
   defaultVillageSave,
   rogueGunIdForWeapon,
@@ -1431,6 +1432,7 @@ export class Game {
       (id) => { const ok = toggleRogueCharm(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
       (id) => { const ok = buyRogueDog(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
       (id) => { const ok = offerBlessing(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
+      () => { const ok = buyEndlessDmg(this.meta.data.meta); if (ok) this.meta.save(); return ok; },
       () => {
         // GĐ6: xây lại làng từ đầu — xóa village + meta, không đụng save chính của game
         this.meta.data.village = defaultVillageSave();

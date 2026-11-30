@@ -1,7 +1,7 @@
 import type { SpriteSheetMeta } from './assets';
 import { WeaponInstance } from './weapons';
 import { WeaponType, PlayerModifiers, PerkId, MetaSaveData, OperatorConfig, OperatorId, Vec2 } from './types';
-import { startCashFor } from './bigupdate';
+import { startCashFor, endlessDmgMult } from './bigupdate';
 import { getOperatorById } from './operators';
 import { Bullet } from './bullet';
 import { GameAssets } from './assets';
@@ -144,6 +144,8 @@ export class Player {
       if (rogueCharms.includes('BUA_DA')) this.maxHealth += 30;
       if (rogueCharms.includes('BUA_GIO')) this.modifiers.moveSpeedMult += 0.15;
       if (rogueCharms.includes('BUA_SAT')) this.modifiers.damageMult += 0.2;
+      // Audit 2.9: suc manh da ren bang Hon (vo tan, +5%/lan) ap ngay tu dau run.
+      this.modifiers.damageMult += endlessDmgMult(meta.meta) - 1;
       const bonusG = Math.floor(meta.upgrades.gearRank / 2);
       this.maxGrenades += bonusG;
       this.grenades = Math.min(this.maxGrenades, this.grenades + bonusG);

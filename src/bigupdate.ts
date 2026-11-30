@@ -82,7 +82,7 @@ export function defaultVillageSave(): VillageSaveData {
 
 /** Meta moi: 0 Hon, cap hiem 0, chua mo khoa gi */
 export function defaultRogueMeta(): RogueMetaData {
-  return { hon: 0, danger: 0, guns: [], charms: [], equippedCharms: [], dog: [], bestNight: 0, chaptersDone: 0, offeredBlessing: null, titles: [] };
+  return { hon: 0, danger: 0, guns: [], charms: [], equippedCharms: [], dog: [], bestNight: 0, chaptersDone: 0, offeredBlessing: null, titles: [], dmgBonus: 0 };
 }
 
 /** Cong trinh moi xay: day HP, cap 1 */
@@ -186,6 +186,7 @@ export function normalizeRogueMeta(raw: unknown): RogueMetaData {
   d.chaptersDone = clampInt(intOr(raw.chaptersDone, 0), 0, MAX_CHAPTERS_DONE);
   d.offeredBlessing = typeof raw.offeredBlessing === 'string' && (NIGHT_BLESSING_IDS as readonly string[]).includes(raw.offeredBlessing) ? raw.offeredBlessing : null;
   d.titles = Array.isArray(raw.titles) ? raw.titles.filter((t): t is string => typeof t === 'string') : [];
+  d.dmgBonus = Math.max(0, intOr(raw.dmgBonus, 0));
   return d;
 }
 
@@ -582,6 +583,37 @@ export const ENDLESS_MILESTONES: { night: number; title: string; desc: string }[
   { night: 25, title: 'Kẻ Canh Sông Đen', desc: 'Trụ 25 đêm vô tận' },
   { night: 50, title: 'Huyền Thoại Bến Đầu Nguồn', desc: 'Trụ 50 đêm vô tận' },
 ];
+
+// ------------------------------------------------------------------ Audit 2.9: nang cap DPS vo han
+// Quai vo tan manh len khong gioi han, DPS nguoi choi co tran (+60% nang cap +20%
+// bua Sat): moi lan ren +5% sat thuong vinh vien, gia khoi 500 Hon, moi lan sau
+// +100 Hon — sink Hon lap lai duoc, duoi kip duong cong dem cao.
+
+/** Gia ren lan khoi dau (Hon). */
+export const ENDLESS_DMG_BASE_COST = 500;
+/** Moi lan ren xong, lan sau dat them bao nhieu Hon. */
+export const ENDLESS_DMG_COST_STEP = 100;
+/** Moi lan ren tang bao nhieu sat thuong (vinh vien). */
+export const ENDLESS_DMG_PER_STEP = 0.05;
+
+/** Gia ren lan tiep theo (Hon) theo so lan da ren. */
+export function endlessDmgCost(meta: RogueMetaData): number {
+  return ENDLESS_DMG_BASE_COST + ENDLESS_DMG_COST_STEP * Math.max(0, meta.dmgBonus);
+}
+
+/** Nhan sat thuong tu so lan da ren (1 = chua ren). */
+export function endlessDmgMult(meta: RogueMetaData | undefined | null): number {
+  return 1 + ENDLESS_DMG_PER_STEP * Math.max(0, meta?.dmgBonus ?? 0);
+}
+
+/** Ren suc manh: tru Hon theo gia lan nay, tang 1 lan ren. Tra false neu thieu Hon. */
+export function buyEndlessDmg(meta: RogueMetaData): boolean {
+  const cost = endlessDmgCost(meta);
+  if (meta.hon < cost) return false;
+  meta.hon -= cost;
+  meta.dmgBonus++;
+  return true;
+}
 
 /** Cap tuoc hieu cho cac moc da dat: tra danh sach tuoc hieu MOI mo (rong neu khong co). */
 export function grantEndlessMilestones(meta: RogueMetaData, night: number): string[] {
