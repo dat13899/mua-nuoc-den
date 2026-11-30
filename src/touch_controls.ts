@@ -87,7 +87,9 @@ export class TouchControls {
     const helpBtn = document.createElement('button');
     helpBtn.type = 'button';
     helpBtn.className = 'touch-btn touch-act-help';
-    helpBtn.textContent = '?';
+    // Audit2 1.8: nhan PHIM nho duoi dau "?" — truoc day chi co "?" tron
+    // lan trong cum XAY/GHE/DAN/II, khong biet la mo bang phim tat.
+    helpBtn.innerHTML = '<span class="touch-help-q">?</span><span class="touch-help-lbl">PHÍM</span>';
     helpBtn.title = 'Bảng phím tắt [H]';
     helpBtn.setAttribute('aria-label', 'Bảng phím tắt');
     helpBtn.addEventListener('pointerdown', (e) => {

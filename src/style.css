@@ -2771,8 +2771,17 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
   font-size: 0.8rem;
 }
 /* Audit 5.3: nut "?" mo bang phim tat — dau hoi to hon chu cai cua cum nut. */
+/* Audit2 1.8: nhan PHIM nho duoi dau "?" (2 dong trong cung nut 48px). */
 .touch-side .touch-btn.touch-act-help {
   font-size: 1.15rem;
+  flex-direction: column;
+  line-height: 1.05;
+  gap: 1px;
+}
+.touch-side .touch-btn.touch-act-help .touch-help-q { font-size: 1.05rem; }
+.touch-side .touch-btn.touch-act-help .touch-help-lbl {
+  font-size: 0.52rem;
+  letter-spacing: 0.08em;
 }
 
 /* Audit 7.1 (bo sung): cum nut cham tranh chong HUD duoi o portrait,

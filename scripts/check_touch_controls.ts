@@ -64,7 +64,8 @@ assert.ok(cssSrc.includes('@media (orientation: portrait) and (pointer: coarse)'
 
 // Audit 5.3: nut "?" mo bang phim tat tren cam ung (goc duoi-trai).
 assert.ok(touchSrc.includes('touch-act-help'), '5.3: touch_controls thieu nut ? (touch-act-help)');
-assert.ok(touchSrc.includes("helpBtn.textContent = '?'"), '5.3: nut giup phai ghi dau ?');
+// Audit2 1.8: nut ? gio gom 2 dong (? + nhan PHIM) thay vi textContent '?'.
+assert.ok(touchSrc.includes('touch-help-q'), '5.3: nut giup phai ghi dau ? (span touch-help-q)');
 assert.ok(touchSrc.includes('Bảng phím tắt [H]'), '5.3: nut ? phai ghi title Bang phim tat [H]');
 assert.ok(touchSrc.includes('onHelp'), '5.3: TouchControls phai nhan callback onHelp');
 assert.ok(touchSrc.includes('this.onHelp?.()'), '5.3: bam nut ? phai goi onHelp');
@@ -90,5 +91,10 @@ assert.ok(cssSrc.includes("translate: none;\n    width: auto;\n    max-width: 22
 assert.ok(cssSrc.includes('.chapter-card-title { font-size: 28px; }'), '1.2: the chuong portrait phai thu gon tieu de 28px');
 assert.ok(uiSrc.includes('Math.min(durationMs, 2200)'), '1.2: the chuong portrait phai tu an sau 2,2s');
 assert.ok(cssSrc.includes('.hud-bottom { flex-wrap: nowrap; }'), '1.2: dock + gear portrait phai 1 hang (khong wrap xuong duoi roi cat o mep)');
+
+// Audit2 1.8: nut "?" cam ung co nhan PHIM nho duoi dau "?" (khong lan trong cum).
+assert.ok(touchSrc.includes('touch-help-lbl'), '1.8: nut ? phai co nhan PHIM');
+assert.ok(touchSrc.includes('<span class="touch-help-q">?</span><span class="touch-help-lbl">PHÍM</span>'), '1.8: nut ? gom 2 dong ? + PHIM');
+assert.ok(cssSrc.includes('.touch-side .touch-btn.touch-act-help .touch-help-lbl'), '1.8: CSS phai co kieu cho nhan PHIM');
 
 console.log('touch_controls OK');
