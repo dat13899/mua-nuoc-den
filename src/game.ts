@@ -1289,6 +1289,30 @@ export class Game {
     this.meta.save();
   }
 
+  /** Audit 9.1: cac ham xuat/nhap save cho man cai dat (ui truyen qua saveIO). */
+  private saveIOHandlers(): { onExport: () => void; onImport: (text: string) => void } {
+    return {
+      onExport: () => {
+        const blob = new Blob([this.meta.exportSave()], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'mua-nuoc-den-save.json';
+        a.click();
+        URL.revokeObjectURL(a.href);
+        this.ui.showEventBanner('💾 Đã xuất save ra file mua-nuoc-den-save.json — giữ file này để nhập lại khi cần.', 4000);
+      },
+      onImport: (text: string) => {
+        const ok = this.meta.importSave(text);
+        this.ui.showEventBanner(
+          ok
+            ? '💾 Đã nhập save: làng, Hồn và tiền giữ lại đã về — bắt đầu lần chơi sau để áp dụng hết.'
+            : '❌ File save không đọc được — giữ nguyên save cũ.',
+          5000,
+        );
+      },
+    };
+  }
+
   /** Vong 18 — co cho nuoc sau (> 0.3) trong vong r quanh nguoi choi khong (de soi muc, cau ca tra dau) */
   private nearDeepWater(r: number): boolean {
     const d = this.terrain.delta;
@@ -1339,7 +1363,7 @@ export class Game {
         this.ui.openCodexDialog(this.meta);
       },
       () => {
-        this.ui.openSettingsDialog(this.meta.data.settings, (next) => this.applySettings(next));
+        this.ui.openSettingsDialog(this.meta.data.settings, (next) => this.applySettings(next), undefined, this.saveIOHandlers());
       }
     );
   }
@@ -5147,7 +5171,8 @@ export class Game {
           (next) => this.applySettings(next),
           () => {
             if (this.state === GameState.PAUSED) this.state = GameState.PLAYING;
-          }
+          },
+          this.saveIOHandlers(),
         );
       }
     });
@@ -6654,7 +6679,7 @@ export class Game {
         }
       },
       () => {
-        this.ui.openSettingsDialog(this.meta.data.settings, (next) => this.applySettings(next));
+        this.ui.openSettingsDialog(this.meta.data.settings, (next) => this.applySettings(next), undefined, this.saveIOHandlers());
       },
       () => {
         // Bo run giua chung cung tinh la ket thuc run: giu 50% tien hien co.

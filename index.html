@@ -644,6 +644,13 @@
             </select>
           </label>
         </div>
+        <div class="settings-save-row">
+          <span>Lưu trữ (save)</span>
+          <button type="button" id="exportSaveBtn" class="secondary-btn">XUẤT SAVE (JSON)</button>
+          <button type="button" id="importSaveBtn" class="secondary-btn">NHẬP SAVE (JSON)</button>
+          <input type="file" id="importSaveFile" accept=".json,application/json" hidden />
+        </div>
+        <p class="modal-subtitle">Save tự sao lưu 1 bản trong trình duyệt; xuất file JSON ra ngoài để giữ bản riêng, nhập lại khi đổi máy hoặc save bị hỏng.</p>
         <div class="modal-actions end">
           <button type="button" id="closeSettingsBtn" class="primary-btn" autofocus>LƯU &amp; ĐÓNG</button>
         </div>

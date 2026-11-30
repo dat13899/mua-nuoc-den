@@ -1600,6 +1600,24 @@ dialog.lobby-dialog:modal {
   margin: 12px 0 18px;
 }
 
+/* Audit 9.1: hang nut Xuat / Nhap save trong man cai dat. */
+.settings-save-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 2px 8px 2px 8px;
+  background: rgba(6, 7, 10, 0.68);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.82rem;
+  margin: 0 0 12px;
+}
+
+.settings-save-row span {
+  flex: 1 1 auto;
+}
+
 .setting-row {
   display: flex;
   justify-content: space-between;

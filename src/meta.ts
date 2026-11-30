@@ -4,6 +4,9 @@ import { ACHIEVEMENTS } from './achievements';
 
 const STORAGE_KEY = 'zombie_sector04_meta_v2';
 const LEGACY_V1_KEY = 'zombie_sector04_meta_v1';
+/** Audit 9.1: ban backup xoay vong — ghi ban save cu (doc duoc) vao day truoc moi
+ * lan ghi key chinh, de load() khoi phuc khi save chinh hong. */
+const BACKUP_KEY = 'zombie_sector04_meta_v2_backup';
 const LEGACY_HIGH_SCORE_KEY = 'zombie_game_high_score';
 
 export interface MetaUpgradeDef {
@@ -64,15 +67,18 @@ export class MetaManager {
     this.data = this.load();
   }
 
-  private load(): MetaSaveData {
-    const legacyRaw = localStorage.getItem(LEGACY_HIGH_SCORE_KEY);
-    const legacyBest = legacyRaw ? parseInt(legacyRaw, 10) || 0 : 0;
-
+  /**
+   * Audit 9.1: doc 1 save JSON, tra null neu hong — de load() thu backup xoay vong
+   * thay vi tra thang save trang (save trang ma ghi de thi mat vinh vien).
+   */
+  private tryParseSave(raw: string, legacyBest: number): MetaSaveData | null {
+    let parsed: Partial<MetaSaveData>;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_V1_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<MetaSaveData>;
-        return {
+      parsed = JSON.parse(raw) as Partial<MetaSaveData>;
+    } catch {
+      return null;
+    }
+    return {
           highScore: Math.max(legacyBest, parsed.highScore ?? 0),
           bioShards: parsed.bioShards ?? 0,
           totalKillsAllTime: parsed.totalKillsAllTime ?? 0,
@@ -102,6 +108,27 @@ export class MetaManager {
           meta: normalizeRogueMeta(parsed.meta),
           cashKept: Math.max(0, Math.floor(parsed.cashKept ?? 0)),
         };
+  }
+
+  private load(): MetaSaveData {
+    const legacyRaw = localStorage.getItem(LEGACY_HIGH_SCORE_KEY);
+    const legacyBest = legacyRaw ? parseInt(legacyRaw, 10) || 0 : 0;
+
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_V1_KEY);
+      if (raw) {
+        const parsed = this.tryParseSave(raw, legacyBest);
+        if (parsed) return parsed;
+        // Save chinh hong: khoi phuc tu backup xoay vong, roi sua lai key chinh
+        // de lan save sau khong ghi de ban tot bang ban trang.
+        const backupRaw = localStorage.getItem(BACKUP_KEY);
+        if (backupRaw) {
+          const backup = this.tryParseSave(backupRaw, legacyBest);
+          if (backup) {
+            try { localStorage.setItem(STORAGE_KEY, backupRaw); } catch { /* ignore */ }
+            return backup;
+          }
+        }
       }
     } catch {
       // ignore corrupted storage
@@ -130,8 +157,52 @@ export class MetaManager {
   }
 
   save() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
-    localStorage.setItem(LEGACY_HIGH_SCORE_KEY, String(this.data.highScore));
+    try {
+      // Audit 9.1: giu ban backup xoay vong o key phu TRUOC moi lan ghi — chi
+      // backup khi ban cu doc duoc JSON (khong ghi de backup tot bang ban hong).
+      try {
+        const prev = localStorage.getItem(STORAGE_KEY);
+        if (prev) {
+          JSON.parse(prev);
+          localStorage.setItem(BACKUP_KEY, prev);
+        }
+      } catch { /* ignore: khong co ban cu doc duoc thi bo qua backup */ }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+      localStorage.setItem(LEGACY_HIGH_SCORE_KEY, String(this.data.highScore));
+    } catch {
+      // QuotaExceededError (bo nho day) / che do rieng tu: khong de game crash;
+      // ban backup van con, lan sau doc duoc thi khoi phuc.
+    }
+  }
+
+  /** Audit 9.1: xuat toan bo save thanh JSON (nut Xuat save o man cai dat). */
+  exportSave(): string {
+    return JSON.stringify(this.data);
+  }
+
+  /**
+   * Audit 9.1: nhap save tu JSON. Sai dinh dang / khong phai save game thi tra
+   * false va giu nguyen save cu. Nhap dung thi backup ban cu truoc khi ghi de,
+   * roi nap lai qua load() de chuan hoa nhu save thuong.
+   */
+  importSave(json: string): boolean {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(json);
+    } catch {
+      return false;
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    const rec = parsed as Record<string, unknown>;
+    if (!('village' in rec || 'meta' in rec || 'highScore' in rec || 'upgrades' in rec)) return false;
+    this.save(); // backup ban cu truoc khi ghi de
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+    } catch {
+      return false;
+    }
+    this.data = this.load();
+    return true;
   }
 
   getUpgradeCost(def: MetaUpgradeDef): number {

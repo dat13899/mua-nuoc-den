@@ -1105,7 +1105,7 @@ export class UIController {
     if (!this.codexDialog.open) this.codexDialog.showModal();
   }
 
-  openSettingsDialog(settings: GameSettings, onChange: (next: GameSettings) => void, onClose?: () => void) {
+  openSettingsDialog(settings: GameSettings, onChange: (next: GameSettings) => void, onClose?: () => void, saveIO?: { onExport: () => void; onImport: (text: string) => void }) {
     const sh = this.el('setShadows') as HTMLInputElement;
     const we = this.el('setWeather') as HTMLInputElement;
     const bgm = this.el('setBgm') as HTMLInputElement;
@@ -1149,6 +1149,21 @@ export class UIController {
     mu.onchange = emit;
     zm.onchange = emit;
     sk.onchange = emit;
+
+    // Audit 9.1: nut Xuat / Nhap save JSON trong man cai dat.
+    const exBtn = this.el('exportSaveBtn') as HTMLButtonElement | null;
+    const imBtn = this.el('importSaveBtn') as HTMLButtonElement | null;
+    const imFile = this.el('importSaveFile') as HTMLInputElement | null;
+    if (exBtn && saveIO) exBtn.onclick = () => saveIO.onExport();
+    if (imBtn && saveIO && imFile) {
+      imBtn.onclick = () => imFile.click();
+      imFile.onchange = async () => {
+        const f = imFile.files?.[0];
+        imFile.value = '';
+        if (!f) return;
+        saveIO.onImport(await f.text());
+      };
+    }
 
     this.el('closeSettingsBtn').onclick = () => this.settingsDialog.close('done');
     this.settingsDialog.onclose = () => {
