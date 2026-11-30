@@ -58,7 +58,7 @@ export function drawGhostBoatSprite(ctx: Ctx, x: number, y: number, face: number
 
 // ------------------------------------------------------------------ floating market ghe bầu
 
-export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM' | 'CAU_DOI' | 'PHAO';
+export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM' | 'CAU_DOI' | 'PHAO' | 'GO' | 'DA';
 
 export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: MarketKind, sold: boolean, sway: number) {
   const b = bake(`boat|market|${kind}|${sold ? 1 : 0}|${sway}`, 96, 84, 48, 74, (p) => {
@@ -166,6 +166,17 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
         p.rect(sx - 2, 11, 4, 1, '#e8c050');
         p.fx(sx, 4, 1, 1, '#fff0a0');
         p.px(sx, 4, '#ffffff'); // chop phao sang
+        break;
+      case 'GO':
+        p.rect(sx - 2, 6, 5, 2, '#6a4a28');
+        p.rect(sx - 2, 9, 5, 2, '#5a3a1e');
+        p.px(sx - 2, 6, '#c8a060'); // dau go
+        p.px(sx + 2, 9, '#c8a060');
+        break;
+      case 'DA':
+        p.rect(sx - 2, 6, 5, 6, '#7a7a72');
+        p.rect(sx - 2, 6, 5, 1, '#a8a89e');
+        p.px(sx, 8, '#5a5a52'); // vet nut da
         break;
     }
     if (sold) p.rect(sx - 3, 4, 6, 10, '#1a120a'); // sold out: the sample comes down

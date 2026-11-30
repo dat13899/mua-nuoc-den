@@ -3478,12 +3478,14 @@ export class Game {
       } else {
         mv.day = this.nightNumber;
         this.village.res.TRE += 2;
+        this.meta.data.village.wood += 1;
+        this.meta.save();
         this.sound.playPickup();
         if (Math.random() < 0.2) {
           this.player.takeDamage(5);
-          this.particles.spawnFloatingText('Chặt được 2 tre mà gai đước cào rách tay -5 máu', mv.x, mv.y - 60, '#f87171', 11);
+          this.particles.spawnFloatingText('Chặt được 2 tre + 1 gỗ mà gai đước cào rách tay -5 máu', mv.x, mv.y - 60, '#f87171', 11);
         } else {
-          this.particles.spawnFloatingText('Chặt được 2 tre đước mang về', mv.x, mv.y - 60, '#e8dcc0', 11);
+          this.particles.spawnFloatingText('Chặt được 2 tre + 1 gỗ đước mang về', mv.x, mv.y - 60, '#e8dcc0', 11);
         }
       }
       return true;
@@ -8597,8 +8599,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else {
         tree.cutDay = this.nightNumber;
         this.village.res.TRE += 2;
+        this.meta.data.village.wood += 1;
+        this.meta.save();
         this.sound.playPickup();
-        this.particles.spawnFloatingText('Chặt mấy sợi rễ đa: +2 tre (khấn xin ông đa trước)', p.x, p.y - 40, '#e8d07a', 11);
+        this.particles.spawnFloatingText('Chặt mấy sợi rễ đa: +2 tre + 1 gỗ (khấn xin ông đa trước)', p.x, p.y - 40, '#e8d07a', 11);
       }
       return true;
     }
@@ -8810,6 +8814,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       else if (mb.kind === 'TRE') this.village.res.TRE += 3;
       else if (mb.kind === 'DAU') this.village.res.DAU += 2;
       else if (mb.kind === 'SAT') this.village.res.SAT += 2;
+      else if (mb.kind === 'GO') {
+        this.meta.data.village.wood += 5;
+        this.meta.save();
+      } else if (mb.kind === 'DA') {
+        this.meta.data.village.stone += 5;
+        this.meta.save();
+      }
       else if (mb.kind === 'CHARM') this.giveCharm('Mua ở chợ nổi');
       else if (mb.kind === 'DAN') for (const w of p.weapons) w.addReserveAmmo(w.config.magazineSize);
       else if (mb.kind === 'HIEM') {
@@ -8818,7 +8829,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.village.res.TRE += 1;
       } else if (mb.kind === 'CAU_DOI') this.couplets++;
       else if (mb.kind === 'PHAO') this.firecrackers++;
-      this.particles.spawnFloatingText(`Mua ${good.name.toLowerCase()}: -$${price}`, mb.x, mb.y - 80, '#e8d07a', 12);
+      const gain =
+        mb.kind === 'GO'
+          ? ` · +5 gỗ (đang có ${this.meta.data.village.wood})`
+          : mb.kind === 'DA'
+            ? ` · +5 đá (đang có ${this.meta.data.village.stone})`
+            : '';
+      this.particles.spawnFloatingText(`Mua ${good.name.toLowerCase()}: -$${price}${gain}`, mb.x, mb.y - 80, '#e8d07a', 12);
       this.bumpRequest('MARKET');
       return true;
     }
