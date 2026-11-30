@@ -25,6 +25,7 @@ export class InputManager {
   private interactRequested: boolean = false;
   private executeRequested: boolean = false;
   private shopToggleRequested: boolean = false;
+  private rogueToggleRequested: boolean = false;
   private pauseToggleRequested: boolean = false;
   private skipIntermissionRequested: boolean = false;
   private controlsToggleRequested: boolean = false;
@@ -86,7 +87,11 @@ export class InputManager {
       else if (code === 'KeyG') this.grenadeRequested = true;
       else if (code === 'KeyE') this.interactRequested = true;
       else if (code === 'KeyV') this.executeRequested = true;
-      else if (code === 'KeyB') this.shopToggleRequested = true;
+      else if (code === 'KeyB') {
+        // Audit2 2.13: Shift+B mo man Mo khoa bang Hon; B thuong mo Ghe hang.
+        if (e.shiftKey) this.rogueToggleRequested = true;
+        else this.shopToggleRequested = true;
+      }
       else if (code === 'KeyH') this.controlsToggleRequested = true;
       else if (code === 'KeyC') this.buildToggleRequested = true;
       else if (code === 'KeyI') this.folkToggleRequested = true;
@@ -174,6 +179,7 @@ export class InputManager {
     this.rightClickRequested = false;
     this.interactRequested = false;
     this.shopToggleRequested = false;
+    this.rogueToggleRequested = false;
     this.pauseToggleRequested = false;
     this.skipIntermissionRequested = false;
     this.buildToggleRequested = false;
@@ -349,6 +355,13 @@ export class InputManager {
   consumeShopToggle(): boolean {
     const val = this.shopToggleRequested;
     this.shopToggleRequested = false;
+    return val;
+  }
+
+  // Audit2 2.13: Shift+B mo man Mo khoa bang Hon.
+  consumeRogueToggle(): boolean {
+    const val = this.rogueToggleRequested;
+    this.rogueToggleRequested = false;
     return val;
   }
 

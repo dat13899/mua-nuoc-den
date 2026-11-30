@@ -17,6 +17,7 @@ const overlay = read('src/text_overlay.ts');
 const render = read('src/delta_render.ts');
 const terrain = read('src/terrain.ts');
 const depth = read('src/depth_renderer.ts');
+const input = read('src/input.ts');
 
 // B1. Pill cấp làng trên HUD (cạnh Hồn): markup + CSS + syncHUD cập nhật số.
 must(html, /id="villageLevelValue"/, 'HUD: phai co #villageLevelValue');
@@ -36,7 +37,8 @@ must(css, /\.controls-panel \.controls-list li\s*\{[^}]*white-space:\s*nowrap/, 
 {
   const panelBlock = html.slice(html.indexOf('id="controlsPanel"'), html.indexOf('</aside>', html.indexOf('id="controlsPanel"')));
   const rows = (panelBlock.match(/<li>/g) || []).length;
-  assert.equal(rows, 25, `4.11: bang phim tat phai co 25 hang (moi phim 1 hang), duoc ${rows}`);
+  // Audit2 2.13: them 1 hang Shift+B mo khoa -> 26 hang.
+  assert.equal(rows, 26, `4.11: bang phim tat phai co 26 hang (moi phim 1 hang), duoc ${rows}`);
   assert.ok(!panelBlock.includes(' · <kbd>'), '4.11: khong duoc gop nhieu phim vao 1 hang bang dau ·');
 }
 
@@ -202,7 +204,13 @@ must(game, /if \(sp > 4\) t = t\.slice\(0, sp\);/, 'game audit2 2.9: fitHudLine 
 must(game, /this\.viewWidth - 12, hint1Y/, 'game audit2 2.10: goi y dong 1 phai le phai 12px');
 must(game, /this\.viewWidth - 12, hint2Y/, 'game audit2 2.10: goi y dong 2 phai le phai 12px');
 
-// Audit2 2.11: FPS chi hien khi ?debug hoac build DEV; ban live mac dinh an.
+// Audit2 2.13: phim tat Shift+B mo man Mo khoa bang Hon (B thuong mo Ghe hang).
+must(input, /rogueToggleRequested/, 'input audit2 2.13: co co rogueToggleRequested');
+must(input, /if \(e\.shiftKey\) this\.rogueToggleRequested = true;/, 'input audit2 2.13: Shift+B dat co mo khoa');
+must(input, /consumeRogueToggle/, 'input audit2 2.13: co consumeRogueToggle');
+must(game, /if \(this\.input\.consumeRogueToggle\(\)\) \{/, 'game audit2 2.13: handleInput tieu thu co mo khoa');
+must(game, /if \(this\.state === GameState\.PLAYING\) \{\s*this\.state = GameState\.PAUSED;\s*this\.input\.clearAll\(\);\s*this\.sound\.setMusicIntensity\('CALM'\);\s*\}\s*this\.ui\.openRogueDialog\(/, 'game audit2 2.13: mo khoa giua run tam dung game nhu Ghe hang');
+must(html, /<kbd>Shift<\/kbd> \+ <kbd>B<\/kbd> Mở khóa bằng Hồn/, 'html audit2 2.13: bang phim tat ghi Shift+B mo khoa');
 must(game, /if \(!import\.meta\.env\.DEV && !new URLSearchParams\(window\.location\.search\)\.has\('debug'\)\) return;/, 'game audit2 2.11: renderFpsLine phai an khi khong ?debug va khong DEV');
 
 // Audit2 2.12: an khung thoai Ba Ngoai khi buildMode mo (panel menu xay che mo).

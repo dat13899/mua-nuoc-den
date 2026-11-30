@@ -1454,8 +1454,15 @@ export class Game {
     );
   }
 
-  /** GĐ4: mở màn Mở khóa bằng Hồn (giữa các lần chơi). Mua xong lưu ngay. */
+  /** GĐ4: mở màn Mở khóa bằng Hồn (giữa các lần chơi). Mua xong lưu ngay.
+   * Audit2 2.13: mo giua run (Shift+B) thi tam dung game nhu Ghe hang,
+   * dong dialog thi choi tiep (chi khi dang PAUSED vi dialog nay mo). */
   private openRogueDialog() {
+    if (this.state === GameState.PLAYING) {
+      this.state = GameState.PAUSED;
+      this.input.clearAll();
+      this.sound.setMusicIntensity('CALM');
+    }
     this.ui.openRogueDialog(
       () => this.meta.data.meta,
       (id) => { const ok = buyRogueGun(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
@@ -1479,6 +1486,13 @@ export class Game {
         this.meta.save();
         this.honDirty = false;
         this.syncAllUI();
+      },
+      // Audit2 2.13: dong dialog mo giua run thi choi tiep (giong Ghe hang).
+      () => {
+        if (this.state === GameState.PAUSED) {
+          this.state = GameState.PLAYING;
+          this.updateMusicState();
+        }
       },
     );
   }
@@ -8083,6 +8097,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
     if (this.input.consumeShopToggle()) {
       this.openArmory();
+      return;
+    }
+
+    // Audit2 2.13: Shift+B mo man Mo khoa bang Hon.
+    if (this.input.consumeRogueToggle()) {
+      this.openRogueDialog();
       return;
     }
 

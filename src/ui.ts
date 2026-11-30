@@ -1743,6 +1743,8 @@ export class UIController {
     onOfferBlessing: (id: string) => boolean,
     onBuyDmg: () => boolean,
     onResetVillage: () => void,
+    // Audit2 2.13: callback khi dialog dong (de game mo giua run tiep tuc choi).
+    onClose?: () => void,
   ) {
     const row = (
       name: string,
@@ -1900,6 +1902,7 @@ export class UIController {
       this.rogueDialog.returnValue = '';
       disarmReset();
       this.focusCanvas();
+      onClose?.();
     };
     this.openDialog(this.rogueDialog);
     // Audit2 2.2: do lai sau khi dialog da mo (luc render chay dialog con
