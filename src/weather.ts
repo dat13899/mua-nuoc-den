@@ -285,6 +285,15 @@ export class Weather {
         ctx.globalAlpha = 1;
         ctx.fillStyle = '#ffffff';
         for (let i = 0; i + 3 < this.bolt.length; i += 2) this.segment(ctx, i, 2);
+        // nhanh set phu: tia 1px re ra o moi khop thu 3, doi ben xen ke
+        ctx.globalAlpha = 0.5 * this.flashStrength;
+        ctx.fillStyle = '#c8d8ff';
+        for (let i = 2; i + 3 < this.bolt.length; i += 6) {
+          const bx = this.bolt[i];
+          const by = this.bolt[i + 1];
+          const dir = (i / 2) % 2 === 0 ? 1 : -1;
+          for (let k = 0; k < 5; k++) ctx.fillRect(bx + dir * k, by + k, 1, 1);
+        }
       }
     }
     ctx.restore();

@@ -469,6 +469,19 @@ export class ParticleSystem {
       this.decalCtx.beginPath();
       this.decalCtx.arc(x, y, radius, 0, Math.PI * 2);
       this.decalCtx.fill();
+      // vet ban li ti + cham toi o giua: vet mau khong con la mot dia tron tron
+      for (let k = 0; k < 3; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = radius * (1.1 + Math.random() * 0.7);
+        this.decalCtx.beginPath();
+        this.decalCtx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.6, Math.max(1, radius * 0.22), 0, Math.PI * 2);
+        this.decalCtx.fill();
+      }
+      this.decalCtx.globalAlpha = alpha * 0.8;
+      this.decalCtx.fillStyle = '#1a0505';
+      this.decalCtx.beginPath();
+      this.decalCtx.arc(x, y, Math.max(1, radius * 0.35), 0, Math.PI * 2);
+      this.decalCtx.fill();
       this.decalCtx.restore();
       return;
     }
@@ -582,6 +595,10 @@ export class ParticleSystem {
       ctx.rotate(c.angle);
       ctx.fillStyle = c.color;
       ctx.fillRect(-3, -1.2, 6, 2.4);
+      ctx.fillStyle = '#fff0c0';
+      ctx.fillRect(-1, -1.2, 2, 0.8); // anh kim loai tren than vo
+      ctx.fillStyle = '#7a5a10';
+      ctx.fillRect(2, -1.2, 1, 2.4); // dau vo toi
       ctx.restore();
     }
 
@@ -653,6 +670,13 @@ export class ParticleSystem {
         const a = (i / n) * Math.PI * 2;
         ctx.fillRect(snapWorldPx(s.x + Math.cos(a) * r) - 2, snapWorldPx(s.y + Math.sin(a) * r * 0.55) - 1, 4, 2);
       }
+      // vong bot trong: dot bot nho hon, lech nua buoc, mo hon — bot nuoc co chieu sau
+      ctx.globalAlpha = Math.max(0, s.alpha * 0.55);
+      for (let i = 0; i < n; i++) {
+        const a = ((i + 0.5) / n) * Math.PI * 2;
+        const r2 = r * 0.78;
+        ctx.fillRect(snapWorldPx(s.x + Math.cos(a) * r2) - 1, snapWorldPx(s.y + Math.sin(a) * r2 * 0.55), 2, 1);
+      }
       ctx.restore();
     }
 
@@ -663,6 +687,10 @@ export class ParticleSystem {
       for (let i = 0; i < arc.points.length - 1; i++) {
         drawPixelLine(ctx, arc.points[i].x, arc.points[i].y, arc.points[i + 1].x, arc.points[i + 1].y, arc.color, 2);
       }
+      // loi trang o giua tia set: nhin nhu dien that, khong phai mot net mau don
+      for (let i = 0; i < arc.points.length - 1; i++) {
+        drawPixelLine(ctx, arc.points[i].x, arc.points[i].y, arc.points[i + 1].x, arc.points[i + 1].y, '#ffffff', 1);
+      }
       ctx.restore();
     }
 
@@ -670,9 +698,22 @@ export class ParticleSystem {
     for (let i = 0; i < this.particles.length; i++) {
       const p = this.particles[i];
       const sz = Math.max(2, snapWorldPx(p.radius * 2));
+      const px0 = snapWorldPx(p.x - sz * 0.5);
+      const py0 = snapWorldPx(p.y - sz * 0.5);
       ctx.globalAlpha = Math.max(0, p.alpha);
       ctx.fillStyle = p.color;
-      ctx.fillRect(snapWorldPx(p.x - sz * 0.5), snapWorldPx(p.y - sz * 0.5), sz, sz);
+      ctx.fillRect(px0, py0, sz, sz);
+      // hat lon co khoi: vien sang tren trai + vien toi duoi phai (mau, khoi, bot, tia lua)
+      if (sz >= 6) {
+        ctx.globalAlpha = Math.max(0, p.alpha * 0.35);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(px0, py0, sz - 2, 1);
+        ctx.fillRect(px0, py0, 1, sz - 2);
+        ctx.globalAlpha = Math.max(0, p.alpha * 0.3);
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(px0, py0 + sz - 1, sz, 1);
+        ctx.fillRect(px0 + sz - 1, py0, 1, sz);
+      }
     }
     ctx.restore();
 

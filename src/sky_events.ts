@@ -140,6 +140,12 @@ export class MeteorShower {
         g.fillStyle = i < 2 ? '#fff0c0' : i < 5 ? '#ffb040' : '#c84020';
         g.fillRect(snap(sx + i * 6), snap(sy - i * 10), 6 - Math.floor(i / 3), 6 - Math.floor(i / 3));
       }
+      // dau da trang nong o truoc duoi + tan lua roi lech hai ben duoi
+      g.fillStyle = '#ffffff';
+      g.fillRect(snap(sx) - 1, snap(sy) - 1, 4, 4);
+      g.fillStyle = '#ffd27a';
+      g.fillRect(snap(sx + 18) + 2, snap(sy - 30) - 2, 2, 2);
+      g.fillRect(snap(sx + 30) - 2, snap(sy - 50) + 2, 2, 2);
     }
     for (const st of this.skyStones) {
       if (!isVisible(st.x, st.y, 20)) continue;
@@ -149,6 +155,13 @@ export class MeteorShower {
       g.fillRect(snap(st.x) - 4, snap(st.y) - 6, 4, 2);
       g.fillStyle = '#ff8040';
       g.fillRect(snap(st.x) + 2, snap(st.y) - 4, 2, 2);
+      g.fillStyle = '#14141e';
+      g.fillRect(snap(st.x) - 2, snap(st.y) - 4, 1, 6); // vet nut doc than da
+      g.fillRect(snap(st.x) + 1, snap(st.y) - 2, 1, 4);
+      g.fillStyle = '#ffffff';
+      g.fillRect(snap(st.x) - 4, snap(st.y) - 6, 1, 1); // diem sang kim loai
+      g.fillStyle = '#a85a2a';
+      g.fillRect(snap(st.x) + 4, snap(st.y), 2, 2); // gieng o mep da
     }
   }
 }

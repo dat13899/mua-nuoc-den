@@ -575,27 +575,50 @@ case 'MEO':
   }
 }
 
-// ------------------------------------------------------------------ small pixel icons for the HUD (8x8)
+// ------------------------------------------------------------------ small pixel icons for the HUD
+// (16x16 ve o mat do gap doi, hien thi dung 8x8 cu: moi o cu = 2x2 o moi)
 
 const ICON_ROWS: Record<Res, string[]> = {
-  TRE: ['..g.g...', '..g.g.l.', '..y.y.g.', '..g.g.g.', '..g.y.g.', '..y.g.y.', '..g.g.g.', '..g.g.g.'],
-  DAU: ['.bbbbbb.', '.BBBBBB.', '.bbbbbb.', '.rrrrrr.', '.bbbbbb.', '.bbbbbb.', '.BBBBBB.', '........'],
-  SAT: ['.....ww.', '....wsw.', '..sss.w.', '.sssss..', 'ssrsss..', 'sssss...', '.sss....', '........'],
-  DUA: ['........', '..GGG...', '.GGLGG..', '.GGGGGG.', '.GGGGGG.', '..GGGG..', '........', '........'],
+  TRE: [
+    '...gg......gg...', '..gLg......gLg..', '...gg......gg...', '...gg......gg...',
+    '...ll......ll...', '...gg......gg...', '..L.gg....gg.L..', '...gg......gg...',
+    '...ll......ll...', '...gg......gg...', '.y..gg....gg..y.', '...gg......gg...',
+    '...ll......ll...', '...gg......gg...', '...ggrr..rrgg...', '...ggyy..yygg...',
+  ],
+  DAU: [
+    '....BBBBBB......', '...bbbbbbbbbb...', '...bWbbbbbbbb...', '...bBBBBBBBBb...',
+    '...bbbbbbbbbb...', '...bWbbbbbbbb...', '...brrrrrrrrb...', '...brRrrrrrrb...',
+    '...brrrrrrrrb...', '...bbbbbbbbbb...', '...bWbbbbbbbb...', '...bBBBBBBBBb...',
+    '...bbbbbbbbbb...', '...bWbbbbbbbb...', '...bKbbbbbbbK...', '....bbbbbb......',
+  ],
+  SAT: [
+    '.....ssss.......', '....ssssss......', '...ssssssssss...', '...sWssssssss...',
+    '...ssssssssss...', '...sssssrrsss...', '...ssssssssss...', '..ssssssssssss..',
+    '..sWssssssssss..', '..sssssrrsssss..', '..ssssssssssss..', '..swssssssssss..',
+    '.ssssssssssssss.', '.sWssssssssssss.', '.ssssssrrssssss.', '..KKKKKKKKKKKK..',
+  ],
+  DUA: [
+    '......GG........', '.....GGGG.......', '....GGGGGG......', '...GGGGGGGG.....',
+    '..GGGGGGGGGG....', '..GLGGGGGGGGGG..', '..GGGGGGGGGGGG..', '..GGooGGGGGGGG..',
+    '..GGGGGGGGGGGG..', '..GGGGooGGGGGG..', '...GGGGGGGGGG...', '...GGLGGGGGGG...',
+    '....GGGGGGGG....', '....GGooGGGG....', '.....GGGGGG.....', '......KKKK......',
+  ],
 };
 const ICON_COL: Record<string, string> = {
   g: '#8ab448', l: '#5a8a2a', y: '#d8d07a', b: '#2a3a5a', B: '#4a6a98', r: '#a86a30',
   s: '#7a7a82', w: '#b8b8c0', G: '#5a8a2a', L: '#9aca5a',
+  K: '#241a10', W: '#f4f0e0', o: '#c89048', R: '#e8604a',
 };
 
 export function drawResIcon(ctx: CanvasRenderingContext2D, res: Res, x: number, y: number, px: number) {
   const rows = ICON_ROWS[res];
-  for (let j = 0; j < 8; j++)
-    for (let i = 0; i < 8; i++) {
+  const sub = px / 2; // 16 o moi = 8 o cu, tong kich thuoc hien thi khong doi
+  for (let j = 0; j < 16; j++)
+    for (let i = 0; i < 16; i++) {
       const c = rows[j][i];
       if (c === '.') continue;
       ctx.fillStyle = ICON_COL[c];
-      ctx.fillRect(Math.round(x + i * px), Math.round(y + j * px), Math.ceil(px), Math.ceil(px));
+      ctx.fillRect(Math.round(x + i * sub), Math.round(y + j * sub), Math.ceil(sub), Math.ceil(sub));
     }
 }
 
@@ -615,25 +638,50 @@ export const CHARMS: Record<CharmId, { name: string; desc: string; color: string
 };
 export const CHARM_ORDER = Object.keys(CHARMS) as CharmId[];
 
-/** Little 6x6 glyph for a charm (HUD) */
+/** Little 12x12 glyph for a charm (HUD) — ve o mat do gap doi, hien thi dung 6x6 cu */
 export function drawCharmIcon(ctx: CanvasRenderingContext2D, id: CharmId, x: number, y: number, px: number) {
   const c = CHARMS[id].color;
   const dark = '#2a1a0e';
   const cells: Record<CharmId, string[]> = {
-    DOM_DOM: ['.dddd.', 'dccccd', 'dc.c.d', 'dc.c.d', 'dccccd', '.dddd.'],
-    RANG_CA_SAU: ['c.....', 'cc....', 'ccc...', '.ccc..', '..ccc.', '...ddd'],
-    NOI_DONG: ['......', 'dccccd', 'cccccc', 'cccccc', '.cccc.', '.d..d.'],
-    VAY_CA_TRE: ['..cc..', '.cddc.', 'cdccdc', 'cdccdc', '.cddc.', '..cc..'],
-    CHUONG_DONG: ['..dd..', '.cccc.', '.cccc.', 'cccccc', 'dddddd', '..cc..'],
-    ONG_THOI_LUA: ['....c.', '...cc.', '..dd..', '.dd...', 'dd....', 'd.....'],
-    HAT_SEN: ['......', '.cccc.', 'cdccdc', 'cccccc', 'cdccdc', '.cccc.'],
-    LUOI_CAU: ['..dd..', '...c..', '...c..', 'c..c..', 'cc.c..', '.ccc..'],
+    DOM_DOM: [
+      '....dddd....', '...dddddd...', '..dccccccd..', '..dcwccccd..', '..dccccccd..', '..dccwcccd..',
+      '..dccccccd..', '..dcwccccd..', '..dccccccd..', '..dccccccd..', '...dddddd...', '....dddd....',
+    ],
+    RANG_CA_SAU: [
+      'cc..........', 'ccc.........', 'cccc........', '.cccc.......', '.cccc.......', '..cccc......',
+      '..cccc......', '..cccc......', '..cccccc....', '..ccddcc....', '..cwcccc....', '...dddd.....',
+    ],
+    NOI_DONG: [
+      '............', '..dddddd....', '.dccccccd...', 'ddccccccdd..', '.cccccccc...', '.cgcgcgcg...',
+      '.cccccccc...', '..cccccc....', '..cwcccc....', '...cccc.....', '...d..d.....', '............',
+    ],
+    VAY_CA_TRE: [
+      '....cc......', '...cccc.....', '..cccccc....', '..cwcccc....', '.cdccccdc...', '.cdccccdc...',
+      '.cdccccdc...', '.cdccccdc...', '..cccccc....', '...cccc.....', '....cc......', '............',
+    ],
+    CHUONG_DONG: [
+      '....dd......', '...dddd.....', '...cccc.....', '..cccccc....', '..cwcccc....', '..cccccc....',
+      '.cccccccc...', '.cgcgcgcg...', 'dddddddddd..', '.....cc.....', '.....rr.....', '....rrrr....',
+    ],
+    ONG_THOI_LUA: [
+      '........c...', '.......cc...', '......wcc...', '.....dd.....', '....cc......', '...cc.......',
+      '..dd........', '..cc........', '.cc.........', '.dd.........', 'cc..........', 'dd..........',
+    ],
+    HAT_SEN: [
+      '............', '.....gg.....', '....gggg....', '....cccc....', '...cccccc...', '..cdccccdc..',
+      '..cwccccdc..', '..cccccccc..', '..cdccccdc..', '...cccccc...', '....cccc....', '............',
+    ],
+    LUOI_CAU: [
+      '....dd......', '.....c......', '.....c......', '.....c......', '....cc......', '...cc.......',
+      '...c........', '..cc........', '..cw........', '..ccc.......', '..cc.c......', '...cc.......',
+    ],
   };
+  const sub = px / 2; // 12 o moi = 6 o cu, tong kich thuoc hien thi khong doi
   cells[id].forEach((row, j) =>
     [...row].forEach((ch, i) => {
       if (ch === '.') return;
-      ctx.fillStyle = ch === 'd' ? dark : c;
-      ctx.fillRect(Math.round(x + i * px), Math.round(y + j * px), Math.ceil(px), Math.ceil(px));
+      ctx.fillStyle = ch === 'd' ? dark : ch === 'w' ? '#fff8e0' : ch === 'r' ? '#c83a2a' : ch === 'g' ? '#d8c040' : c;
+      ctx.fillRect(Math.round(x + i * sub), Math.round(y + j * sub), Math.ceil(sub), Math.ceil(sub));
     })
   );
 }

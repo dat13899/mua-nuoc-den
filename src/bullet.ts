@@ -135,6 +135,11 @@ export class Bullet {
       ctx.fillStyle = this.isDragonBreath ? '#e0f2fe' : '#fde047';
       const inner = Math.max(2, Math.round(sz * 0.5));
       ctx.fillRect(Math.round(this.x - inner * 0.5), Math.round(this.y - inner * 0.5), inner, inner);
+      // tan lua do: 2 dom nho bay lech khoi ngon lua, nhap nhay theo quang duong bay
+      const em = Math.floor(this.distanceTraveled / 6) % 4;
+      ctx.fillStyle = this.isDragonBreath ? '#7dd3fc' : '#ffd27a';
+      ctx.fillRect(Math.round(this.x - sz * 0.5) + em, Math.round(this.y - sz * 0.5) + 2, 2, 2);
+      ctx.fillRect(Math.round(this.x + sz * 0.5) - 2 - em, Math.round(this.y + sz * 0.5) - 4, 2, 2);
       ctx.restore();
       return;
     }
@@ -157,6 +162,12 @@ export class Bullet {
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = this.isExplosive ? 2 : 1.5;
       ctx.stroke();
+      // khoi thuoc sung loang o duoi dan: 1 cum nho mo dan theo vet
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = '#9a9a92';
+      ctx.fillRect(Math.round(tail.x) - 2, Math.round(tail.y) - 2, 4, 4);
+      ctx.globalAlpha = 0.18;
+      ctx.fillRect(Math.round(tail.x) - 1, Math.round(tail.y) - 1, 2, 2);
       ctx.restore();
     }
 
@@ -171,14 +182,34 @@ export class Bullet {
       ctx.fillRect(-5, -3, 8, 6);
       ctx.fillStyle = '#ff5e3a';
       ctx.fillRect(2, -2, 3, 4);
+      ctx.fillStyle = '#ffd27a';
+      ctx.fillRect(4, -1, 1, 2); // ngoi no sang o dau dan
+      ctx.fillStyle = '#2a3444';
+      ctx.fillRect(-2, -3, 1, 6); // vanh kim loai giua than
+      ctx.fillRect(1, -3, 1, 6);
+      ctx.fillStyle = '#c8d0dc';
+      ctx.fillRect(-5, -3, 2, 1); // anh kim loai tren than
     } else if (this.isTesla) {
       ctx.fillStyle = '#2de2e6';
       ctx.fillRect(-4, -4, 8, 8);
       ctx.fillStyle = '#ecfeff';
       ctx.fillRect(-2, -2, 4, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(3, -4, 1, 1); // tia dien o 4 goc
+      ctx.fillRect(3, 3, 1, 1);
+      ctx.fillRect(-4, -4, 1, 1);
+      ctx.fillRect(-4, 3, 1, 1);
+      ctx.fillStyle = '#0e7490';
+      ctx.fillRect(-4, 3, 8, 1); // vien toi duoi
     } else {
       ctx.fillStyle = this.isOvercharged ? '#2de2e6' : this.isCrit ? '#ffb800' : '#fef08a';
       ctx.fillRect(-4, -2, 8, 4);
+      ctx.fillStyle = '#8a6a1a';
+      ctx.fillRect(-4, -2, 1, 4); // day dong o duoi dan
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(3, -1, 1, 2); // dau dan nong trang
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      ctx.fillRect(-4, 1, 8, 1); // bong duoi than dan
     }
 
     ctx.restore();

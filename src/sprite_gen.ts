@@ -773,19 +773,19 @@ const WOOD_D = '#5a3f28';
 const IRON = '#4a4a50';
 const IRON_L = '#8a8a90';
 
-/** 20x10 pixel icons for each weapon, as data URLs (filled once at startup). */
+/** 40x20 pixel icons for each weapon (20x10 ve o mat do gap doi), as data URLs (filled once at startup). */
 export const weaponIcons: Partial<Record<string, string>> = {};
 
 export function buildWeaponIcons() {
   const make = (draw: (p: Plot) => void): string => {
     const c = document.createElement('canvas');
-    c.width = 20;
-    c.height = 10;
+    c.width = 40;
+    c.height = 20;
     const ctx = c.getContext('2d');
     if (!ctx) return '';
     draw((x, y, w, h, col) => {
       ctx.fillStyle = col;
-      ctx.fillRect(x, y, w, h);
+      ctx.fillRect(x * 2, y * 2, w * 2, h * 2);
     });
     return c.toDataURL();
   };
@@ -795,6 +795,13 @@ export function buildWeaponIcons() {
     p(6, 5, 3, 4, WOOD);
     p(6, 8, 3, 1, WOOD_D);
     p(9, 5, 2, 1, IRON);
+    p(7, 4.5, 7, 0.5, '#2a2a30'); // ranh nong
+    p(7, 3.5, 0.5, 0.5, '#c9a24a'); // oc vit truoc
+    p(13, 3.5, 0.5, 0.5, '#c9a24a'); // oc vit sau
+    p(6.5, 6, 0.5, 2, WOOD_D); // van go bang
+    p(7.5, 5.5, 0.5, 2, WOOD_D);
+    p(9, 6.5, 2, 0.5, IRON); // vong co sung
+    p(14.5, 3, 0.5, 2, '#1a1a1e'); // dau nong
   });
   weaponIcons.SHOTGUN = make((p) => {
     p(7, 3, 13, 1, IRON_L);
@@ -803,6 +810,12 @@ export function buildWeaponIcons() {
     p(0, 5, 3, 3, WOOD);
     p(0, 7, 3, 1, WOOD_D);
     p(9, 5, 4, 1, WOOD);
+    p(7, 3.5, 13, 0.5, '#2a2a30'); // ranh nong doi
+    p(11, 3.5, 0.5, 0.5, '#c9a24a'); // oc vit
+    p(1.5, 5, 0.5, 2, WOOD_D); // van go bang
+    p(3.5, 4.5, 0.5, 1.5, WOOD_D);
+    p(10.5, 5, 0.5, 1, WOOD_D); // khia op tay
+    p(19.5, 3, 0.5, 2, '#1a1a1e'); // dau nong
   });
   weaponIcons.RIFLE = make((p) => {
     p(6, 3, 14, 1, IRON);
@@ -810,6 +823,14 @@ export function buildWeaponIcons() {
     p(0, 5, 3, 3, WOOD);
     p(8, 2, 3, 1, IRON_L);
     p(10, 6, 2, 2, IRON);
+    p(7, 3.5, 12, 0.5, '#2a2a30'); // ranh nong
+    p(6.5, 2.5, 0.5, 0.5, '#1a1a1e'); // thuoc ngam sau
+    p(4, 4.5, 0.5, 0.5, '#c9a24a'); // oc vit
+    p(2.5, 4.5, 0.5, 1, WOOD_D); // van go
+    p(5.5, 5, 0.5, 1, WOOD_D);
+    p(10.5, 6.5, 0.5, 1, IRON_L); // khia bang dan
+    p(11.5, 6.5, 0.5, 1, IRON_L);
+    p(19.5, 3, 0.5, 1, '#1a1a1e'); // dau nong
   });
   weaponIcons.GRENADE_LAUNCHER = make((p) => {
     p(8, 2, 10, 4, IRON);
@@ -817,6 +838,11 @@ export function buildWeaponIcons() {
     p(17, 2, 2, 4, '#2a2a2a');
     p(1, 4, 8, 2, WOOD);
     p(0, 5, 3, 3, WOOD);
+    p(9, 3.5, 8, 0.5, '#2a2a30'); // ranh ong
+    p(9, 5, 8, 0.5, '#2a2a30');
+    p(10, 2.5, 0.5, 0.5, '#c9a24a'); // oc vit
+    p(2.5, 4.5, 0.5, 1, WOOD_D); // van go
+    p(16.5, 2, 0.5, 4, IRON_L); // vanh nong
   });
   weaponIcons.FLAMETHROWER = make((p) => {
     p(1, 2, 6, 6, '#a8322a');
@@ -824,6 +850,13 @@ export function buildWeaponIcons() {
     p(7, 4, 10, 2, IRON);
     p(17, 3, 2, 4, IRON_L);
     p(19, 4, 1, 2, '#ffb84d');
+    p(4.5, 3, 1, 1, '#e8e0d0'); // dong ho ap suat
+    p(4.5, 3, 0.5, 0.5, '#c8281e'); // kim dong ho
+    p(9, 4.5, 0.5, 1, '#2a2a30'); // khia ong
+    p(12, 4.5, 0.5, 1, '#2a2a30');
+    p(15, 4.5, 0.5, 1, '#2a2a30');
+    p(17.5, 3.5, 0.5, 0.5, '#c9a24a'); // oc vit voi
+    p(19.5, 4.5, 0.5, 1, '#fff0c0'); // loi lua pilot
   });
   weaponIcons.TESLA_CANNON = make((p) => {
     p(2, 4, 8, 3, WOOD);
@@ -832,6 +865,11 @@ export function buildWeaponIcons() {
     p(18, 2, 1, 1, '#bde8ff');
     p(19, 4, 1, 1, '#bde8ff');
     p(18, 6, 1, 1, '#bde8ff');
+    p(3.5, 4.5, 0.5, 2, WOOD_D); // van go
+    p(10.5, 3.5, 0.5, 0.5, '#e8c040'); // oc vit dong
+    p(13.5, 3, 0.5, 4, '#e8a860'); // vong cuon sang
+    p(18.5, 3, 0.5, 0.5, '#ffffff'); // tia dien
+    p(18.5, 5, 0.5, 0.5, '#ffffff');
   });
   weaponIcons.RAILGUN = make((p) => {
     p(1, 4, 8, 2, WOOD);
@@ -839,6 +877,13 @@ export function buildWeaponIcons() {
     p(17, 3, 3, 3, IRON_L); // harpoon head
     p(19, 4, 1, 1, '#e8e0d0');
     p(3, 6, 9, 1, '#c9b27a'); // rope
+    p(9, 4.5, 8, 0.5, '#2a2a30'); // ranh ray
+    p(9.5, 4, 0.5, 0.5, '#c9a24a'); // oc vit
+    p(2.5, 4.5, 0.5, 1, WOOD_D); // van go
+    p(4.5, 6, 0.5, 1, '#8a7a3a'); // khia day thung
+    p(7.5, 6, 0.5, 1, '#8a7a3a');
+    p(10.5, 6, 0.5, 1, '#8a7a3a');
+    p(17.5, 3.5, 0.5, 0.5, '#ffffff'); // mui lao sang
   });
   weaponIcons.MINIGUN = make((p) => {
     p(6, 2, 12, 1, IRON_L);
@@ -847,6 +892,13 @@ export function buildWeaponIcons() {
     p(6, 5, 12, 1, IRON);
     p(2, 2, 5, 5, IRON);
     p(3, 7, 2, 3, '#c9a24a'); // ammo belt
+    p(7, 2.5, 10, 0.5, '#2a2a30'); // ranh nong
+    p(7, 4.5, 10, 0.5, '#2a2a30');
+    p(3.5, 3.5, 0.5, 0.5, '#c9a24a'); // oc vit than
+    p(4.5, 5.5, 0.5, 0.5, '#c9a24a');
+    p(3.5, 8, 0.5, 1, '#8a6a1a'); // khia day dan
+    p(4.5, 8, 0.5, 1, '#8a6a1a');
+    p(17.5, 2, 0.5, 4, '#1a1a1e'); // dau nong
   });
 }
 
@@ -855,15 +907,17 @@ export function buildWeaponIcons() {
 /**
  * Each held gun is drawn once flat (pointing right, grip at GUN_GRIP) with outline and shading,
  * then baked at 32 angles by nearest-neighbour rotation so it stays pixel-crisp in the hand.
- * Index = round(angle / 2π · 32); frames are 40x40 with the grip at the centre.
+ * Index = round(angle / 2π · 32); frames are 80x80 with the grip at the centre
+ * (sung ve o mat do gap doi: GUN_W/H nhan doi, player.ts van ve dest 80x80).
  */
-const GUN_W = 28;
-const GUN_H = 11;
-const GUN_GRIP = { x: 6, y: 6 };
-const GUN_FRAME = 40;
+const GUN_W = 56;
+const GUN_H = 22;
+const GUN_GRIP = { x: 12, y: 12 };
+const GUN_FRAME = 80;
 export const GUN_ANGLES = 32;
 
 function drawGunFlat(g: Pix, type: string) {
+  g.zoom(2);
   const WOOD = '#8a5a30';
   const WOOD_L = '#b07a44';
   const IRON = '#45454e';
@@ -880,6 +934,11 @@ function drawGunFlat(g: Pix, type: string) {
       g.rect(9, 4, 4, 1, IRON_L);
       g.px(12, 5, IRON);
       g.px(8, 6, IRON); // trigger
+      g.rect(9, 4.5, 4, 0.5, '#2a2a30'); // ranh nong
+      g.px(7.5, 4.5, BRASS); // oc vit o dan
+      g.rect(5.5, 7, 0.5, 2, '#5a3f28'); // van go bang
+      g.px(6.5, 3.5, IRON_L); // thuoc ngam
+      g.rect(12.5, 4, 0.5, 1, '#1a1a1e'); // dau nong
       break;
     case 'SHOTGUN':
       g.rect(0, 5, 8, 4, WOOD); // stock
@@ -890,6 +949,12 @@ function drawGunFlat(g: Pix, type: string) {
       g.rect(12, 5, 8, 2, WOOD_L); // fore-end
       g.px(25, 3, '#1a1a1e');
       g.px(25, 4, '#1a1a1e');
+      g.rect(10, 3.5, 16, 0.5, '#2a2a30'); // ranh nong doi
+      g.rect(1.5, 6, 0.5, 2, '#5a3f28'); // van go bang
+      g.rect(4.5, 5.5, 0.5, 2, '#5a3f28');
+      g.px(9.5, 4.5, BRASS); // oc vit
+      g.rect(13.5, 5, 0.5, 2, '#6a4a2a'); // khia op tay
+      g.px(9, 7, IRON); // co sung
       break;
     case 'RIFLE':
       g.rect(0, 5, 7, 3, WOOD);
@@ -902,6 +967,13 @@ function drawGunFlat(g: Pix, type: string) {
       g.rect(14, 5, 6, 1, WOOD_L); // handguard
       g.px(25, 3, IRON_L); // front sight
       g.rect(2, 8, 12, 1, '#6a4a2a'); // sling
+      g.rect(16, 4.5, 10, 0.5, '#2a2a30'); // ranh nong
+      g.px(7.5, 3.5, IRON_L); // thuoc ngam sau
+      g.rect(1.5, 6, 0.5, 1.5, '#5a3f28'); // van go
+      g.rect(10.5, 7.5, 0.5, 2, IRON_L); // khia bang dan
+      g.rect(11.5, 7.5, 0.5, 2, IRON_L);
+      g.px(8.5, 5.5, BRASS); // oc vit
+      g.rect(25.5, 4, 0.5, 1, '#1a1a1e'); // dau nong
       break;
     case 'GRENADE_LAUNCHER':
       g.rect(0, 5, 7, 4, WOOD);
@@ -911,6 +983,12 @@ function drawGunFlat(g: Pix, type: string) {
       g.rect(21, 2, 2, 7, '#2a2a30'); // fat muzzle
       g.rect(12, 8, 3, 2, IRON);
       g.px(16, 2, BRASS);
+      g.rect(8, 4.5, 13, 0.5, '#2a2a30'); // ranh ong
+      g.rect(8, 6.5, 13, 0.5, '#2a2a30');
+      g.px(9.5, 3.5, BRASS); // oc vit
+      g.rect(1.5, 6, 0.5, 2, '#5a3f28'); // van go
+      g.rect(20.5, 2, 0.5, 7, IRON_L); // vanh nong
+      g.px(7.5, 8, IRON); // co sung
       break;
     case 'FLAMETHROWER':
       g.rect(0, 2, 6, 8, '#a8322a'); // fuel jug
@@ -921,6 +999,13 @@ function drawGunFlat(g: Pix, type: string) {
       g.rect(21, 4, 3, 4, BRASS); // nozzle
       g.fx(24, 5, 2, 2, '#ff8c1a'); // pilot flame: orange, like a real oil flame
       g.fx(25, 5, 1, 1, '#ffd27a');
+      g.rect(2.5, 2.5, 1, 1, '#e8e0d0'); // dong ho ap suat
+      g.px(2.5, 2.5, '#c8281e'); // kim dong ho
+      g.rect(8.5, 5.5, 0.5, 1, '#2a2a30'); // khia ong
+      g.rect(12.5, 5.5, 0.5, 1, '#2a2a30');
+      g.rect(16.5, 5.5, 0.5, 1, '#2a2a30');
+      g.rect(0.5, 8.5, 1, 1, '#5a1a14'); // van binh
+      g.px(22.5, 4.5, '#8a6a1a'); // oc vit voi
       break;
     case 'TESLA_CANNON':
       g.rect(0, 5, 7, 3, WOOD);
@@ -931,6 +1016,10 @@ function drawGunFlat(g: Pix, type: string) {
       g.rect(23, 5, 2, 2, IRON_L);
       g.fx(25, 4, 1, 1, '#bde8ff');
       g.fx(25, 7, 1, 1, '#bde8ff');
+      g.rect(1.5, 6, 0.5, 1.5, '#5a3f28'); // van go
+      g.rect(13.5, 4, 0.5, 4, '#e8a860'); // vong cuon sang
+      g.px(8.5, 8, BRASS); // oc vit pin
+      g.px(25.5, 5.5, '#ffffff'); // tia dien giua hai cuc
       break;
     case 'RAILGUN':
       g.rect(0, 5, 8, 3, WOOD);
@@ -942,6 +1031,14 @@ function drawGunFlat(g: Pix, type: string) {
       g.px(26, 5, '#f0e8d0');
       g.rect(3, 8, 14, 1, '#c9b27a'); // rope coil
       g.rect(4, 9, 4, 1, '#c9b27a');
+      g.rect(9, 4.5, 12, 0.5, '#2a2a30'); // ranh ray
+      g.rect(1.5, 6, 0.5, 1.5, '#5a3f28'); // van go
+      g.px(9.5, 4, BRASS); // oc vit
+      g.rect(5.5, 8, 0.5, 1, '#8a7a3a'); // khia day thung
+      g.rect(9.5, 8, 0.5, 1, '#8a7a3a');
+      g.rect(13.5, 8, 0.5, 1, '#8a7a3a');
+      g.px(21.5, 3.5, '#ffffff'); // mui lao sang
+      g.px(25.5, 5.5, '#ffffff');
       break;
     default: // MINIGUN
       g.rect(1, 3, 9, 6, IRON);
@@ -954,6 +1051,13 @@ function drawGunFlat(g: Pix, type: string) {
       g.rect(14, 2, 2, 7, '#2a2a30'); // clamp
       g.rect(3, 9, 3, 2, BRASS); // ammo belt
       g.px(6, 10, BRASS);
+      g.rect(11, 3.5, 13, 0.5, '#2a2a30'); // ranh nong
+      g.rect(11, 5.5, 13, 0.5, '#2a2a30');
+      g.px(2.5, 4, BRASS); // oc vit than
+      g.px(7.5, 7.5, BRASS);
+      g.rect(3.5, 9.5, 0.5, 1, '#8a6a1a'); // khia day dan
+      g.rect(4.5, 9.5, 0.5, 1, '#8a6a1a');
+      g.rect(24.5, 3, 0.5, 5, '#1a1a1e'); // dau nong
       break;
   }
   drawFolkMods(g, type);
@@ -974,6 +1078,7 @@ function drawFolkMods(g: Pix, type: string) {
       g.px(3, 10, '#a82a1e');
       g.px(7, 10, '#a82a1e');
       g.px(5, 9, '#e8c040');
+      g.px(6.5, 9.5, '#e8c040'); // hat dong thu hai tren khan
       break;
     case 'SHOTGUN':
       g.rect(18, 3, 2, 2, ROPE);
@@ -982,18 +1087,22 @@ function drawFolkMods(g: Pix, type: string) {
         g.rect(x, 6, 1, 2, '#c83a2a');
         g.px(x, 6, '#e8c040');
       }
+      g.rect(6, 6, 1, 2, '#c83a2a'); // vien dan du phong thu sau
+      g.px(6, 6, '#e8c040');
       break;
     case 'RIFLE':
       for (let x = 2; x < 14; x++) g.px(x, 8, x % 2 ? '#e8e0d0' : '#2a2622');
       g.px(2, 6, '#3a2410');
       g.px(4, 6, '#3a2410');
       g.px(6, 6, '#3a2410');
+      g.px(8, 6, '#3a2410'); // khac thu tu
       break;
     case 'GRENADE_LAUNCHER':
       g.rect(13, 3, 2, 5, TAPE);
       g.rect(13, 3, 1, 5, '#a8a89e');
       g.rect(9, 1, 2, 2, '#b8bcc0');
       g.px(9, 1, '#e8ecf0');
+      g.px(10.5, 1.5, '#e8ecf0'); // dinh tam lon thiec
       break;
     case 'FLAMETHROWER':
       g.rect(2, 0, 1, 2, '#45454e');
@@ -1001,6 +1110,7 @@ function drawFolkMods(g: Pix, type: string) {
       g.px(6, 9, '#1a1a1e');
       g.px(7, 10, '#1a1a1e');
       g.px(8, 10, '#1a1a1e');
+      g.px(5.5, 9.5, '#1a1a1e'); // ong dan them
       break;
     case 'TESLA_CANNON':
       g.px(9, 2, '#d83a2a');
@@ -1009,16 +1119,19 @@ function drawFolkMods(g: Pix, type: string) {
       g.px(8, 9, '#1a1a1e');
       g.px(9, 10, '#1a1a1e');
       g.px(10, 10, '#1a1a1e');
+      g.px(11.5, 0.5, '#d83a2a'); // dau day dien thua
       break;
     case 'RAILGUN':
       g.rect(4, 2, 3, 3, '#6a8a32');
       g.px(5, 3, '#c8c060');
       g.px(5, 1, '#4a6a22');
+      g.px(6.5, 2.5, '#c8c060'); // mat cuon chi
       break;
     default:
       g.rect(8, 9, 1, 1, '#45454e');
       g.rect(8, 10, 3, 1, '#8a5a30');
       g.rect(18, 3, 2, 5, ROPE);
+      g.rect(18.5, 4, 1, 0.5, '#f0e0b0'); // nut day thung
       break;
   }
 }

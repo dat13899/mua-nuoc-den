@@ -336,7 +336,18 @@ export class Atmosphere {
         ctx.globalAlpha = Math.min(1, daylight * 1.2);
         ctx.fillStyle = l.color;
         const flip = Math.sin(l.phase * 3) > 0;
-        ctx.fillRect(Math.round(l.x), Math.round(l.y), flip ? 2 : 1, 1);
+        const lx = Math.round(l.x);
+        const ly = Math.round(l.y);
+        ctx.fillRect(lx, ly, flip ? 2 : 1, 1);
+        if (flip) {
+          // gan la toi o giua + mep sang: la co gan, khong phai mot cham mau don
+          ctx.globalAlpha = Math.min(1, daylight * 1.2) * 0.4;
+          ctx.fillStyle = '#1a2a08';
+          ctx.fillRect(lx + 1, ly, 1, 1);
+          ctx.globalAlpha = Math.min(1, daylight * 1.2) * 0.45;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(lx, ly, 1, 1);
+        }
       }
     }
     ctx.restore();

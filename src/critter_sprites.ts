@@ -1018,6 +1018,11 @@ export function drawLeapFish(ctx: Ctx, x: number, y: number, face: number, frame
     p.px(3.5, 2.5, '#d8e0e0'); // vay giua
     p.px(5.5, 0.5, '#7a9a9a'); // vay lung
     p.px(1.5, 2.5, '#9ab0b0'); // vay nguc
+    p.px(5.5, 2.5, '#5a7a7a'); // khe mang
+    p.px(0.5, 1.5, '#7a9a9a'); // khia vay duoi
+    p.px(0.5, 2.5, '#7a9a9a');
+    p.fx(7.5, 0.5, 1, 1, '#d8f4f8'); // giot nuoc ban khoi vay
+    p.fx(1.5, 4.5, 1, 1, '#d8f4f8'); // giot nuoc duoi bung
   });
   blit(ctx, b, x, y, face < 0, 1);
 }

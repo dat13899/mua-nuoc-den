@@ -176,6 +176,10 @@ export function drawFlyingSkyLantern(ctx: Ctx, x: number, y: number, alpha: numb
     p.fx(3, 3, 1, 2, '#fff8e0');
     p.px(2.5, 2, '#ffe0a0'); // lua trong den
     p.px(3.5, 4, '#e8a040'); // nan doc
+    p.px(1.5, 3.5, '#e8a040'); // nan ngang trai
+    p.px(4.5, 3.5, '#e8a040'); // nan ngang phai
+    p.px(2.5, 6.5, '#c8281e'); // tua rua day
+    p.px(3.5, 6.5, '#c8281e');
   });
   ctx.save();
   ctx.globalAlpha = alpha;
