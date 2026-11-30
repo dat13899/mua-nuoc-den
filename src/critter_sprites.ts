@@ -9,13 +9,14 @@ type Ctx = CanvasRenderingContext2D;
 // ------------------------------------------------------------------ hens
 
 export function drawHen(ctx: Ctx, x: number, y: number, face: number, brown: boolean, peck: boolean, step: number) {
-  // Ga nho dung ti le: bake 7x7 virtual = 14x14 world, ~27% chieu cao nguoi choi
+  // Ga nho dung ti le: bake 14x14 o mat do x2 = 14x14 world, ~27% chieu cao nguoi choi
   // (52 world). Cu la 14x13 virtual = 28x26 world, to gap doi.
   footShadow(ctx, x, y, 8, 0.28);
   const body = brown ? '#9a5426' : '#ece6d4';
   const dark = brown ? '#5a2a12' : '#a8a090';
   const head = brown ? '#b0662e' : '#f8f4e8';
-  const b = bake(`hen|${brown ? 1 : 0}|${peck ? 1 : 0}|${step}`, 7, 7, 3, 6, (p) => {
+  const b = bake(`hen|${brown ? 1 : 0}|${peck ? 1 : 0}|${step}`, 14, 14, 6, 12, (p) => {
+    p.zoom(2);
     // legs and feet
     p.rect(2, 5, 1, 1, '#d8a040');
     p.rect(4 + (step ? 1 : 0), 5, 1, 1, '#d8a040');
@@ -42,31 +43,42 @@ export function drawHen(ctx: Ctx, x: number, y: number, face: number, brown: boo
       p.rect(6, 1, 1, 1, '#e8b040');
       p.fx(5, 1, 1, 1, '#140a04');
     }
+    p.rect(1.5, 3, 1, 0.5, sh(dark, 1.3)); // soi long canh
+    p.px(3.5, 4.5, dark); // long bung
+    p.px(0.5, 6, '#c88a30'); // ngon chan nho ra
   });
-  blit(ctx, b, x, y, face < 0);
+  blit(ctx, b, x, y, face < 0, 1);
 }
 
 export function drawRoostingHen(ctx: Ctx, x: number, y: number, brown: boolean) {
-  // Ga ngu tren o: bake 6x4 virtual = 12x8 world, theo ti le ga moi (cu 12x8 virtual = 24x16 world).
+  // Ga ngu tren o: bake 12x8 o mat do x2 = 12x8 world, theo ti le ga moi (cu 12x8 virtual = 24x16 world).
   footShadow(ctx, x, y, 8, 0.28);
-  const b = bake(`henroost|${brown ? 1 : 0}`, 6, 4, 3, 3, (p) => {
+  const b = bake(`henroost|${brown ? 1 : 0}`, 12, 8, 6, 6, (p) => {
+    p.zoom(2);
     const body = brown ? '#6a3a1c' : '#b0aa9c';
     p.ball(3, 2, 2, 1, body);
     p.rect(2, 2, 2, 1, sh(body, 0.75));
     p.rect(4, 0, 2, 1, '#a82a1e');
     p.px(0, 1, sh(body, 0.7));
+    p.rect(4.5, 1, 1, 0.5, '#3a2410'); // mat nham lim dim
+    p.px(2.5, 2.5, sh(body, 1.3)); // soi long lung
+    p.px(1.5, 1.5, sh(body, 0.7)); // chom long duoi
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 export function drawEgg(ctx: Ctx, x: number, y: number, gold = false) {
-  const b = bake(gold ? 'egg|gold' : 'egg', 5, 5, 2, 4, (p) => {
+  const b = bake(gold ? 'egg|gold' : 'egg', 10, 10, 4, 8, (p) => {
+    p.zoom(2);
     p.ball(2, 2, 1.7, 2, gold ? '#ffd24a' : '#f0e6d0');
     p.px(1, 1, gold ? '#fff0a0' : '#ffffff');
     if (gold) p.fx(3, 0, 1, 1, '#fff0a0');
+    p.px(2.5, 3.5, gold ? '#c89a20' : '#d8c8a8'); // dom vo trung
+    p.px(1.5, 2.5, '#ffffff'); // vet sang vo
+    p.px(3.5, 1.5, gold ? '#ffe080' : '#e8dcc0'); // dom vo tren
   });
   footShadow(ctx, x, y + 2, 8, 0.25);
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 // ------------------------------------------------------------------ ducks
@@ -74,7 +86,8 @@ export function drawEgg(ctx: Ctx, x: number, y: number, gold = false) {
 export function drawDuckSprite(ctx: Ctx, x: number, y: number, face: number, waddle: number, night: boolean) {
   footShadow(ctx, x, y, 16, 0.28);
   const w = waddle ? 1 : 0;
-  const b = bake(`duck|${w}|${night ? 1 : 0}`, 15, 13, 6, 12, (p) => {
+  const b = bake(`duck|${w}|${night ? 1 : 0}`, 30, 26, 12, 24, (p) => {
+    p.zoom(2);
     const white = night ? '#8a8a82' : '#f2eee2';
     const shade = night ? '#6a6a62' : '#c8c2b2';
     // webbed orange feet
@@ -97,15 +110,20 @@ export function drawDuckSprite(ctx: Ctx, x: number, y: number, face: number, wad
     p.rect(12, 3, 2, 1, '#c87a2a');
     p.px(13, 2, '#a86a1e'); // lo mui tren mo
     p.fx(10, 1, 1, 1, '#140a04');
+    p.fx(10.5, 0.5, 0.5, 0.5, '#ffffff'); // tia sang trong mat
+    p.px(13.5, 2.5, '#c87a2a'); // ranh mo
+    p.rect(5.5, 6.5, 2, 0.5, shade); // soi long canh
+    p.px(4.5, 11.5, '#c87a2a'); // ke mang chan
   });
-  blit(ctx, b, x, y, face < 0);
+  blit(ctx, b, x, y, face < 0, 1);
 }
 
 // ------------------------------------------------------------------ mud-flat critters
 
 export function drawCrab(ctx: Ctx, x: number, y: number, t: number) {
   const leg = Math.floor(t * 12) % 2;
-  const b = bake(`crab|${leg}`, 12, 7, 6, 6, (p) => {
+  const b = bake(`crab|${leg}`, 24, 14, 12, 12, (p) => {
+    p.zoom(2);
     // ba khía: a squarish purple-brown shell, one big claw raised, scuttling legs
     for (let k = 0; k < 3; k++) {
       p.px(1 + leg, 3 + k, '#6a2a1e');
@@ -126,30 +144,38 @@ export function drawCrab(ctx: Ctx, x: number, y: number, t: number) {
     p.px(3, 0, '#e86a4a');
     p.fx(4, 1, 1, 1, '#f0e0a0');
     p.fx(7, 1, 1, 1, '#f0e0a0');
+    p.px(4.5, 1.5, '#ffffff'); // tia sang mat trai
+    p.px(7.5, 1.5, '#ffffff'); // tia sang mat phai
+    p.px(5.5, 2.5, '#d86a4a'); // gai mai
+    p.px(2.5, 0.5, '#f0a080'); // rang cang lon
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 export function drawEel(ctx: Ctx, x: number, y: number, t: number) {
   const f = Math.floor(t * 10) % 4;
-  const b = bake(`eel|${f}`, 18, 6, 9, 4, (p) => {
+  const b = bake(`eel|${f}`, 36, 12, 18, 8, (p) => {
+    p.zoom(2);
     for (let k = 0; k < 16; k++) {
       const yy = 2 + Math.round(Math.sin(k * 0.7 + f * 1.57) * 1.2);
       p.rect(1 + k, yy, 1, 2, k > 13 ? '#5a4a22' : '#3a3420');
       if (k % 2 === 0) p.px(1 + k, yy, '#6a5a32');
       if (k > 1 && k < 13 && k % 2 === 0) p.px(1 + k, yy - 1, '#7a6a3a'); // vay lung
       if (k < 13 && k % 3 === 0) p.px(1 + k, yy + 2, '#8a7a4a'); // bung sang
+      if (k % 4 === 1) p.px(1 + k, yy + 0.5, '#a89868'); // cham bung
     }
     p.rect(15, 2 + Math.round(Math.sin(14 * 0.7 + f * 1.57) * 1.2) - 1, 2, 3, '#4a3a20'); // dau to hon than
     p.px(14, 2 + Math.round(Math.sin(14 * 0.7 + f * 1.57) * 1.2), '#1a1408'); // mang
     p.fx(15, 2 + Math.round(Math.sin(14 * 0.7 + f * 1.57) * 1.2), 1, 1, '#e8d080');
+    p.px(0.5, 2.5, '#5a4a22'); // chop duoi nhon
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 export function drawMudskipper(ctx: Ctx, x: number, y: number, face: number, hopping: boolean) {
   footShadow(ctx, x, y, 12, 0.22);
-  const b = bake(`keo|${hopping ? 1 : 0}`, 11, 7, 5, 6, (p) => {
+  const b = bake(`keo|${hopping ? 1 : 0}`, 22, 14, 10, 12, (p) => {
+    p.zoom(2);
     const by = hopping ? 1 : 3;
     // a slick grey-brown body, propped on its pectoral fins, eyes popping on top
     p.ball(5, by + 1.5, 4.5, 1.6, '#6a5a3a');
@@ -160,8 +186,11 @@ export function drawMudskipper(ctx: Ctx, x: number, y: number, face: number, hop
     p.rect(1, by - 1, 3, 1, '#7a6a42'); // dorsal fin
     p.ball(8, by - 0.5, 1, 1, '#8a7a52');
     p.fx(8, by - 1, 1, 1, '#141008');
+    p.px(8.5, by - 0.5, '#ffffff'); // tia sang trong mat
+    p.px(3.5, by + 1.5, '#a8986a'); // dom lung
+    p.px(6.5, by + 2.5, '#3a2e1a'); // vay nguc
   });
-  blit(ctx, b, x, y - (hopping ? 4 : 0), face < 0);
+  blit(ctx, b, x, y - (hopping ? 4 : 0), face < 0, 1);
 }
 
 // ------------------------------------------------------------------ golden apple snail
@@ -169,7 +198,8 @@ export function drawMudskipper(ctx: Ctx, x: number, y: number, face: number, hop
 /** Mực ống đêm: thân trắng trong, mắt to, xúc tu quẫy — tụ về ánh đèn soi trên sông sâu */
 export function drawSquid(ctx: Ctx, x: number, y: number, t: number) {
   const wig = Math.floor(t * 8) % 2;
-  const b = bake(`squid|${wig}`, 10, 10, 5, 9, (p) => {
+  const b = bake(`squid|${wig}`, 20, 20, 10, 18, (p) => {
+    p.zoom(2);
     // the mantle, pale and translucent-looking
     p.box(3, 1, 4, 5, '#d8d0c0');
     p.rect(3, 1, 4, 1, '#f0ead8');
@@ -185,13 +215,18 @@ export function drawSquid(ctx: Ctx, x: number, y: number, t: number) {
     for (let k = 0; k < 4; k++) p.px(3 + k, 7 + (k % 2 === wig ? 1 : 0), '#c8bcb0');
     p.px(4, 8, '#a89888');
     p.px(5, 8, '#a89888');
+    p.px(3.5, 3.5, '#ffffff'); // tia sang mat trai
+    p.px(6.5, 3.5, '#ffffff'); // tia sang mat phai
+    p.px(4.5, 5.5, '#b8a898'); // cham muc tren than
+    p.px(5.5, 7.5, '#d8ccc0'); // giac hut xuc tu
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 export function drawPrawn(ctx: Ctx, x: number, y: number, t: number) {
   const wig = Math.floor(t * 6) % 2;
-  const b = bake(`prawn|${wig}`, 12, 8, 6, 7, (p) => {
+  const b = bake(`prawn|${wig}`, 24, 16, 12, 14, (p) => {
+    p.zoom(2);
     // a big blue-clawed freshwater prawn, curled body, long antennae, claws raised
     p.ball(6, 4, 4, 2, '#7a8a9a');
     p.rect(2, 3, 6, 2, '#9aaab8');
@@ -203,13 +238,17 @@ export function drawPrawn(ctx: Ctx, x: number, y: number, t: number) {
     p.ball(0, 6 + wig, 1, 1, '#2a5a7a');
     p.ball(11, 6 + wig, 1, 1, '#2a5a7a');
     p.fx(3, 3, 1, 1, '#141008');
+    p.px(3.5, 3.5, '#ffffff'); // tia sang trong mat
+    p.px(6.5, 4.5, '#3a4a58'); // dot vo
+    p.px(9.5, 3.5, '#b8c8d8'); // soc vo
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 export function drawWaterSnake(ctx: Ctx, x: number, y: number, t: number) {
   const wig = Math.floor(t * 5) % 2;
-  const b = bake(`watersnake|${wig}`, 20, 8, 10, 7, (p) => {
+  const b = bake(`watersnake|${wig}`, 40, 16, 20, 14, (p) => {
+    p.zoom(2);
     // a banded water snake slithering on the bank, head raised, forked tongue out
     p.line(1, 5, 6, 5 + wig, '#3a5a2a', 2);
     p.line(6, 5 + wig, 12, 5, '#4a6a32', 2);
@@ -220,12 +259,16 @@ export function drawWaterSnake(ctx: Ctx, x: number, y: number, t: number) {
     p.fx(19, 3, 1, 1, '#141008');
     p.line(20, 4, 22, 3 + wig, '#c8402a', 1);
     p.line(20, 4, 22, 5 - wig, '#c8402a', 1);
+    p.px(19.5, 3.5, '#ffffff'); // tia sang trong mat
+    p.px(9.5, 4.5, '#e8f06a'); // khoang vang giua than
+    p.px(1.5, 4.5, '#6a8a42'); // vay duoi
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 export function drawSnail(ctx: Ctx, x: number, y: number, face: number) {
-  const b = bake('snail', 8, 6, 4, 5, (p) => {
+  const b = bake('snail', 16, 12, 8, 10, (p) => {
+    p.zoom(2);
     p.rect(0, 4, 7, 1, '#9a8060'); // soft foot
     p.px(7, 3, '#9a8060');
     p.ball(3, 2.5, 2.8, 2.4, '#b8862a');
@@ -239,8 +282,11 @@ export function drawSnail(ctx: Ctx, x: number, y: number, face: number) {
     p.rect(6, 1, 1, 1, '#9a8060');
     p.fx(5, 0, 1, 1, '#1a1008');
     p.fx(6, 1, 1, 1, '#1a1008');
+    p.px(5.5, 0.5, '#ffffff'); // tia sang trong mat
+    p.px(3.5, 2.5, '#e8c060'); // vong xoan sang
+    p.px(1.5, 4.5, '#b89070'); // mep chan
   });
-  blit(ctx, b, x, y, face < 0);
+  blit(ctx, b, x, y, face < 0, 1);
 }
 
 // ------------------------------------------------------------------ stunned fish
@@ -248,22 +294,27 @@ export function drawSnail(ctx: Ctx, x: number, y: number, face: number) {
 export function drawStunFish(ctx: Ctx, x: number, y: number, flop: number, land: boolean) {
   const f = flop % 2;
   if (land) footShadow(ctx, x, y + 2, 14, 0.25);
-  const b = bake(`sfish|${f}`, 11, 6, 5, 4, (p) => {
+  const b = bake(`sfish|${f}`, 22, 12, 10, 8, (p) => {
+    p.zoom(2);
     // belly-up: a silver belly, dark back below, the tail flicking
     p.ball(5, 2.5, 4, 1.8, '#d8e0e4');
     p.rect(2, 3, 6, 1, '#7a8890');
     p.rect(9, 1 + f, 2, 3, '#8a98a0');
     p.px(2, 2, '#e8c840');
     p.fx(2, 2, 1, 1, '#1a1a1a');
+    p.px(2.5, 2.5, '#ffffff'); // tia sang trong mat
+    p.px(5.5, 1.5, '#f0f4f6'); // vay bac
+    p.px(7.5, 2.5, '#9aa8b0'); // vay lung
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 // ------------------------------------------------------------------ river dolphin (cá nược)
 
 export function drawDolphin(ctx: Ctx, x: number, y: number, rise: number) {
   const r = Math.max(0, Math.min(4, Math.round(rise / 2)));
-  const b = bake(`dolphin|${r}`, 24, 10, 12, 8, (p) => {
+  const b = bake(`dolphin|${r}`, 48, 20, 24, 16, (p) => {
+    p.zoom(2);
     // only the part above water: a blunt grey head, rounded back and a small dorsal fin
     const top = 8 - r * 2;
     for (let k = 0; k < 20; k++) {
@@ -275,8 +326,11 @@ export function drawDolphin(ctx: Ctx, x: number, y: number, rise: number) {
     }
     if (top + 1 <= 8) p.rect(10, top, 2, 2, '#4e5e68');
     if (top + 3 <= 8) p.fx(18, top + 2, 1, 1, '#141a1e');
+    if (top + 3 <= 8) p.px(18.5, top + 2.5, '#ffffff'); // tia sang trong mat
+    if (top + 1 <= 8) p.px(6.5, top + 1.5, '#8a9aa4'); // vet nuoc tren lung
+    if (top + 2 <= 8) p.px(15.5, top + 1.5, '#3a4a54'); // lo tho
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
   ctx.fillStyle = 'rgba(220, 235, 245, 0.6)';
   ctx.fillRect(Math.round(x / 2) * 2 - 22, Math.round(y / 2) * 2, 44, 2);
 }
@@ -284,7 +338,8 @@ export function drawDolphin(ctx: Ctx, x: number, y: number, rise: number) {
 // ------------------------------------------------------------------ rats, the village cat, frogs, crows
 
 export function drawRat(ctx: Ctx, x: number, y: number, face: number, fed: boolean, step: number) {
-  const b = bake(`rat|${fed ? 1 : 0}|${step}`, 14, 6, 7, 5, (p) => {
+  const b = bake(`rat|${fed ? 1 : 0}|${step}`, 28, 12, 14, 10, (p) => {
+    p.zoom(2);
     // a sleek grey-brown rat, pink naked tail, a grain of rice in its mouth once it has fed
     p.line(0, 4, 4, 3, '#c89a8a');
     p.ball(7, 3, 3.4, 1.8, '#5a5248');
@@ -296,15 +351,19 @@ export function drawRat(ctx: Ctx, x: number, y: number, face: number, fed: boole
     p.px(9 - step, 5, '#4a4238');
     p.fx(11, 2, 1, 1, '#141010');
     if (fed) p.px(13, 4, '#f0e8d0');
+    p.px(11.5, 2.5, '#ffffff'); // tia sang trong mat
+    p.px(13.5, 2.5, '#c8b8a8'); // rau mep
+    p.px(7.5, 4.5, '#6a6258'); // long lung
   });
-  blit(ctx, b, x, y, face < 0);
+  blit(ctx, b, x, y, face < 0, 1);
 }
 
 export function drawCat(ctx: Ctx, x: number, y: number, face: number, asleep: boolean, leg: number, tail: number) {
   footShadow(ctx, x, y, 18, 0.28);
   const fur = '#c8782a';
   const stripe = '#8a4a1a';
-  const b = bake(`cat|${asleep ? 1 : 0}|${leg}|${tail}`, 16, 12, 7, 11, (p) => {
+  const b = bake(`cat|${asleep ? 1 : 0}|${leg}|${tail}`, 32, 24, 14, 22, (p) => {
+    p.zoom(2);
     if (asleep) {
       // curled in a ball, tail wrapped round, ears up
       p.ball(7, 8, 5, 3, fur);
@@ -314,6 +373,8 @@ export function drawCat(ctx: Ctx, x: number, y: number, face: number, asleep: bo
       p.px(12, 4, fur);
       p.line(2, 10, 9, 10, stripe);
       p.rect(10, 7, 2, 1, '#5a2a0a');
+      p.px(10.5, 7.5, '#2a1408'); // mat nham
+      p.px(6.5, 8.5, '#f0d0a0'); // long bung
       return;
     }
     // a lean ginger mouser stalking: tiger stripes, tail up and twitching, green-gold eyes
@@ -331,12 +392,16 @@ export function drawCat(ctx: Ctx, x: number, y: number, face: number, asleep: bo
     p.fx(13, 4, 1, 1, '#c8e030');
     p.line(2, 6, 0, 1 + tail, fur);
     p.px(0, 1 + tail, stripe);
+    p.px(13.5, 4.5, '#ffffff'); // tia sang trong mat
+    p.px(15.5, 4.5, '#f0e8d8'); // rau mep
+    p.px(12.5, 6.5, '#f0d0a0'); // long cam
   });
-  blit(ctx, b, x, y, face < 0);
+  blit(ctx, b, x, y, face < 0, 1);
 }
 
 export function drawFrog(ctx: Ctx, x: number, y: number, hop: boolean) {
-  const b = bake(`frog|${hop ? 1 : 0}`, 10, 8, 5, 7, (p) => {
+  const b = bake(`frog|${hop ? 1 : 0}`, 20, 16, 10, 14, (p) => {
+    p.zoom(2);
     // a squat green frog, gold-rimmed eyes on top, legs folded (or flung out mid-hop)
     p.ball(5, 4, 3.4, 2.4, '#4a7a2a');
     p.rect(3, 3, 4, 1, '#6a9a3a');
@@ -353,12 +418,17 @@ export function drawFrog(ctx: Ctx, x: number, y: number, hop: boolean) {
     p.fx(3, 2, 1, 1, '#141008');
     p.fx(7, 2, 1, 1, '#141008');
     p.rect(4, 5, 2, 1, '#c8c890');
+    p.px(3.5, 2.5, '#ffffff'); // tia sang mat trai
+    p.px(7.5, 2.5, '#ffffff'); // tia sang mat phai
+    p.px(5.5, 4.5, '#2a4a16'); // dom lung
+    p.px(1.5, 6.5, '#6a9a3a'); // ngon chan
   });
-  blit(ctx, b, x, y - (hop ? 4 : 0));
+  blit(ctx, b, x, y - (hop ? 4 : 0), false, 1);
 }
 
 export function drawCricket(ctx: Ctx, x: number, y: number, chirp: boolean) {
-  const b = bake(`cricket|${chirp ? 1 : 0}`, 9, 7, 4, 6, (p) => {
+  const b = bake(`cricket|${chirp ? 1 : 0}`, 18, 14, 8, 12, (p) => {
+    p.zoom(2);
     // a brown field cricket, long hind legs folded, antennae up, wings rubbing when it chirps
     p.ball(4, 4, 3, 2, '#5a4020');
     p.rect(2, 3, 4, 1, '#7a5a30');
@@ -373,12 +443,16 @@ export function drawCricket(ctx: Ctx, x: number, y: number, chirp: boolean) {
     }
     p.fx(2, 3, 1, 1, '#141008');
     p.fx(6, 3, 1, 1, '#141008');
+    p.px(2.5, 3.5, '#ffffff'); // tia sang trong mat
+    p.px(4.5, 2.5, '#8a6a38'); // gan canh
+    p.px(7.5, 5.5, '#3e2c14'); // gai chan sau
   });
-  blit(ctx, b, x, y - (chirp ? 2 : 0));
+  blit(ctx, b, x, y - (chirp ? 2 : 0), false, 1);
 }
 
 export function drawCicada(ctx: Ctx, x: number, y: number, sing: boolean) {
-  const b = bake(`cicada|${sing ? 1 : 0}`, 12, 9, 6, 8, (p) => {
+  const b = bake(`cicada|${sing ? 1 : 0}`, 24, 18, 12, 16, (p) => {
+    p.zoom(2);
     // ve sầu xanh nâu, cánh trong veo xếp trên lưng, kêu râm ran buổi trưa
     p.ball(6, 5, 4, 3, '#4a6a2a');
     p.rect(3, 4, 6, 2, '#6a8a3a');
@@ -392,12 +466,16 @@ export function drawCicada(ctx: Ctx, x: number, y: number, sing: boolean) {
     if (sing) {
       p.rect(4, 2, 4, 1, '#e8f0c0');
     }
+    p.px(11.5, 3.5, '#ffffff'); // tia sang trong mat
+    p.px(4.5, 2.5, '#8a9a5a'); // gan canh trai
+    p.px(8.5, 2.5, '#8a9a5a'); // gan canh phai
   });
-  blit(ctx, b, x, y - (sing ? 2 : 0));
+  blit(ctx, b, x, y - (sing ? 2 : 0), false, 1);
 }
 
 export function drawDragonfly(ctx: Ctx, x: number, y: number, flutter: boolean) {
-  const b = bake(`dragonfly|${flutter ? 1 : 0}`, 14, 10, 7, 9, (p) => {
+  const b = bake(`dragonfly|${flutter ? 1 : 0}`, 28, 20, 14, 18, (p) => {
+    p.zoom(2);
     // chuồn chuồn ớt đỏ, thân dài đỏ rực, 4 cánh trong veo xòe ngang
     p.line(7, 8, 7, 2, '#d8402a', 1);
     p.ball(7, 2, 2, 2, '#e8503a');
@@ -410,12 +488,17 @@ export function drawDragonfly(ctx: Ctx, x: number, y: number, flutter: boolean) 
       p.ellipse(3, 3, 4, 2, '#e8f0f8');
       p.ellipse(11, 3, 4, 2, '#e8f0f8');
     }
+    p.px(8.5, 1.5, '#ffffff'); // tia sang trong mat
+    p.px(3.5, 4.5, '#e8f0f8'); // gan canh trai
+    p.px(11.5, 4.5, '#e8f0f8'); // gan canh phai
+    p.px(7.5, 5.5, '#f06a4a'); // dot than
   });
-  blit(ctx, b, x, y - (flutter ? 2 : 0));
+  blit(ctx, b, x, y - (flutter ? 2 : 0), false, 1);
 }
 
 export function drawButterfly(ctx: Ctx, x: number, y: number, flutter: boolean) {
-  const b = bake(`butterfly|${flutter ? 1 : 0}`, 14, 10, 7, 9, (p) => {
+  const b = bake(`butterfly|${flutter ? 1 : 0}`, 28, 20, 14, 18, (p) => {
+    p.zoom(2);
     // bướm vàng: thân mảnh, 2 cánh vàng tươi vỗ lên xuống, đốm đen viền cánh
     p.line(7, 8, 7, 3, '#6a4a20', 1);
     p.ball(7, 2, 2, 2, '#4a3010');
@@ -430,12 +513,17 @@ export function drawButterfly(ctx: Ctx, x: number, y: number, flutter: boolean) 
       p.ellipse(3, 3, 4, 2, '#f8d060');
       p.ellipse(11, 3, 4, 2, '#f8d060');
     }
+    p.px(8.5, 1.5, '#ffffff'); // tia sang trong mat
+    p.px(3.5, 4.5, '#c89020'); // gan canh trai
+    p.px(11.5, 4.5, '#c89020'); // gan canh phai
+    p.px(6.5, 0.5, '#6a4a20'); // rau
   });
-  blit(ctx, b, x, y - (flutter ? 3 : 0));
+  blit(ctx, b, x, y - (flutter ? 3 : 0), false, 1);
 }
 
 export function drawCrow(ctx: Ctx, x: number, y: number, face: number, hop: boolean) {
-  const b = bake(`crow|${hop ? 1 : 0}`, 12, 9, 6, 8, (p) => {
+  const b = bake(`crow|${hop ? 1 : 0}`, 24, 18, 12, 16, (p) => {
+    p.zoom(2);
     // a glossy black crow with a heavy beak and a blue-green sheen on the wing
     p.rect(4, 7, 1, 2, '#2a2a2a');
     p.rect(6, 7, 1, 2, '#2a2a2a');
@@ -446,18 +534,22 @@ export function drawCrow(ctx: Ctx, x: number, y: number, face: number, hop: bool
     p.rect(11, 2, 1, 1, '#4a4a40');
     p.px(10, 3, '#3a3a34');
     p.fx(9, 1, 1, 1, '#c8c060');
+    p.px(9.5, 1.5, '#ffffff'); // tia sang trong mat
+    p.px(3.5, 4.5, '#3a4a50'); // anh xanh luc tren canh
+    p.px(11.5, 2.5, '#1a1a18'); // lo mui tren mo
   });
-  blit(ctx, b, x, y - (hop ? 2 : 0), face < 0);
+  blit(ctx, b, x, y - (hop ? 2 : 0), face < 0, 1);
 }
 
 // ------------------------------------------------------------------ storks and sparrows (art pass 8)
 
 export function drawStork(ctx: Ctx, x: number, y: number, flap: boolean) {
   // Screen-space bird (b.x/b.y are virtual screen px, no camera transform here):
-  // draw the baked image 1:1 in virtual px, NOT via blit() (blit assumes world
+  // draw the baked image at half size in virtual px, NOT via blit() (blit assumes world
   // coords and would double the size and halve the position). Old size on screen
-  // was ~11x10 virtual px; bake 11x9 keeps it there.
-  const b = bake(`stork|${flap ? 1 : 0}`, 11, 9, 5, 4, (p) => {
+  // was ~11x10 virtual px; bake 22x18 o mat do x2, ve 11x9 tren man hinh nhu cu.
+  const b = bake(`stork|${flap ? 1 : 0}`, 22, 18, 10, 8, (p) => {
+    p.zoom(2);
     p.line(9, 4, 10, 4, '#2a2018'); // trailing legs
     p.line(8, 5, 9, 6, '#2a2018');
     p.ball(5, 4, 3, 1.6, '#f2f2ec'); // body
@@ -471,30 +563,38 @@ export function drawStork(ctx: Ctx, x: number, y: number, flap: boolean) {
     } else {
       p.line(4, 5, 3, 8, '#e8e8dc'); // wing down
     }
+    p.px(9.5, 2.5, '#ffffff'); // tia sang trong mat
+    p.px(5.5, 3.5, '#c8c8bc'); // long canh
+    p.px(10.5, 2.5, '#c87828'); // lo mui tren mo
   });
-  ctx.drawImage(b.img, Math.round(x) - b.ax, Math.round(y) - b.ay);
+  ctx.drawImage(b.img, Math.round(x) - b.ax, Math.round(y) - b.ay, b.img.width / 2, b.img.height / 2);
 }
 
 export function drawSparrow(ctx: Ctx, x: number, y: number, face: number, variant: number) {
   // Old size was 6x4 world (4x2 body + 2x2 head) = 3x2 virtual px on screen.
-  // The 7x6 bake was 14x12 world, ~2-3x too big. Bake 3x2 keeps the old size.
-  const b = bake(`sparrow|${variant}`, 3, 2, 1, 1, (p) => {
+  // The 7x6 bake was 14x12 world, ~2-3x too big. Bake 6x4 o mat do x2 keeps the old size.
+  const b = bake(`sparrow|${variant}`, 6, 4, 2, 2, (p) => {
+    p.zoom(2);
     p.px(0, 1, '#6a4a2a'); // body
     p.px(1, 1, '#a8845a'); // pale belly
     p.px(2, 0, '#7a5a34'); // head
     p.fx(2, 0, 1, 1, '#140a04');
     if (variant === 2) p.px(1, 0, '#8a6a42'); // wings up, taking off
     else if (variant === 1) p.px(0, 0, '#8a6a42'); // wing half-raised mid-hop
+    p.px(2.5, 0.5, '#ffffff'); // tia sang trong mat
+    p.px(1.5, 1.5, '#c8a878'); // long bung
+    p.px(0.5, 0.5, '#8a6a42'); // canh
   });
-  blit(ctx, b, x, y - (variant ? 2 : 0), face < 0);
+  blit(ctx, b, x, y - (variant ? 2 : 0), face < 0, 1);
 }
 
 // ------------------------------------------------------------------ golden turtle and clams (art pass 9)
 
 export function drawGoldenTurtle(ctx: Ctx, x: number, y: number) {
   // Rùa Vàng surfacing: a golden domed shell, pale head stretched out, blessing glow.
-  // Eye-checked size: 8x4 px = 16x8 world, ~0.3x a 52-world person long (was 68x24 world).
-  const b = bake('turtle|vang', 8, 4, 4, 3, (p) => {
+  // Eye-checked size: bake 16x8 o mat do x2 = 16x8 world, ~0.3x a 52-world person long (was 68x24 world).
+  const b = bake('turtle|vang', 16, 8, 8, 6, (p) => {
+    p.zoom(2);
     p.ellipse(4, 2, 3, 1.4, '#8a6a1a');
     p.ball(4, 2, 2.6, 1.2, '#e8c040');
     p.rect(3, 1, 1, 1, '#c89a20');
@@ -506,6 +606,9 @@ export function drawGoldenTurtle(ctx: Ctx, x: number, y: number) {
     p.ball(7, 2, 1, 0.8, '#a8a060');
     p.fx(7, 2, 1, 1, '#1a1008');
     p.rect(0, 2, 1, 1, '#8a6a1a'); // tail
+    p.px(7.5, 2.5, '#ffffff'); // tia sang trong mat
+    p.px(4.5, 2.5, '#d8a820'); // vay mai giua
+    p.px(2.5, 1.5, '#f0d060'); // vien mai sang
   });
   // Soft oval glow, not a rectangle: the old 80x34 fillRect read as a grey frame.
   ctx.save();
@@ -515,12 +618,13 @@ export function drawGoldenTurtle(ctx: Ctx, x: number, y: number) {
   ctx.ellipse(Math.round(x / 2) * 2, Math.round(y / 2) * 2 - 2, 14, 6, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 export function drawClam(ctx: Ctx, x: number, y: number, bubble: number) {
-  // Old size was 8x10 world = 4x5 virtual px. The 6x6 bake was 12x12 world.
-  const b = bake(`clam|${bubble}`, 4, 5, 2, 4, (p) => {
+  // Old size was 8x10 world = 4x5 virtual px. The 6x6 bake was 12x12 world. Bake 8x10 o mat do x2 giu 8x10 world.
+  const b = bake(`clam|${bubble}`, 8, 10, 4, 8, (p) => {
+    p.zoom(2);
     p.ellipse(2, 3, 2, 1.2, '#2a1e14');
     p.rect(1, 2, 2, 1, '#4a3a28');
     p.px(1, 2, '#6a5238'); // van vo
@@ -529,8 +633,11 @@ export function drawClam(ctx: Ctx, x: number, y: number, bubble: number) {
     p.px(2, 1, '#8a7a5a'); // voi hut nuoc
     p.px(1 + bubble, 1 - bubble, '#c8d0d0');
     if (bubble > 0) p.px(2, 0, '#c8d0d0');
+    p.px(2.5, 3.5, '#7a6248'); // van vo duoi
+    p.px(3.5, 2.5, '#8a7a5a'); // mep vo
+    p.px(1.5, 1.5, '#e8e0d0'); // bot nuoc
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 // ------------------------------------------------------------------ crocodiles (art pass 12)
 
@@ -539,28 +646,37 @@ export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: st
   const dark = hurt ? '#ffffff' : '#26301a';
   const belly = hurt ? '#ffffff' : '#c8c090';
   if (state === 'DEAD') {
-    const b = bake('croc|dead', 42, 6, 21, 4, (p) => {
+    const b = bake('croc|dead', 84, 12, 42, 8, (p) => {
+      p.zoom(2);
       p.rect(1, 2, 40, 4, '#3a3a2a');
       p.rect(6, 0, 25, 2, '#c8c0a0');
+      p.px(20.5, 1.5, '#8a8078'); // vay bung
+      p.px(10.5, 0.5, '#e8e0c8'); // vet sang bung
+      p.px(30.5, 2.5, '#5a5a4a'); // chan gap
     });
-    blit(ctx, b, x, y, face < 0);
+    blit(ctx, b, x, y, face < 0, 1);
     return;
   }
   if (state === 'LURK') {
     // only the eyes, snout and a ripple on the water
-    const b = bake('croc|lurk', 36, 6, 18, 4, (p) => {
+    const b = bake('croc|lurk', 72, 12, 36, 8, (p) => {
+      p.zoom(2);
       p.rect(12, 0, 4, 3, '#3a4a2a');
       p.rect(20, 0, 4, 3, '#3a4a2a');
       p.fx(13, 0, 1, 1, '#e8c030');
       p.fx(21, 0, 1, 1, '#e8c030');
       p.rect(30, 2, 6, 2, '#3a4a2a');
       p.px(35, 2, '#1a1a10');
+      p.px(13.5, 0.5, '#ffffff'); // tia sang mat trai
+      p.px(21.5, 0.5, '#ffffff'); // tia sang mat phai
+      p.px(31.5, 2.5, '#6a7a52'); // gon nuoc truoc mui
     });
-    blit(ctx, b, x, y, face < 0);
+    blit(ctx, b, x, y, face < 0, 1);
     return;
   }
   // BASK / LUNGE: armoured body, scutes, splayed legs, long snout with teeth
-  const b = bake(`croc|${state}|${open}|${tail}|${hurt ? 1 : 0}`, 72, 14, 36, 12, (p) => {
+  const b = bake(`croc|${state}|${open}|${tail}|${hurt ? 1 : 0}`, 144, 28, 72, 24, (p) => {
+    p.zoom(2);
     // tail tapering back, ridged
     for (let k = 0; k < 8; k++) {
       const tx = 2 + k * 3;
@@ -587,8 +703,11 @@ export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: st
     for (let k = 0; k < 4; k++) p.px(48 + k * 4, 8 + open, '#f0ead8');
     p.fx(50, 3, 1, 1, '#e8c030');
     p.px(62, 5, '#1a1a10');
+    p.px(50.5, 3.5, '#ffffff'); // tia sang trong mat
+    p.px(24.5, 5.5, '#5a6a3a'); // vay lung
+    p.px(62.5, 5.5, '#2a2a1a'); // lo mui thu hai
   });
-  blit(ctx, b, x, y, face < 0);
+  blit(ctx, b, x, y, face < 0, 1);
 }
 
 // ------------------------------------------------------------------ water buffalo
@@ -601,7 +720,8 @@ export function drawBuffaloSprite(ctx: Ctx, x: number, y: number, face: number, 
   // Eye-checked scale (not the old size): shoulder ~0.85x a 52-world person, length ~1.4x.
   // The old drawing was ~1.6-1.8x person tall, so world coords are scaled by 0.73 here.
   const S = 0.73;
-  const b = bake(`buf|${step}|${headQ}|${twQ}|${kid ? 1 : 0}|${peck ? 1 : 0}`, 56, 52, 28, 50, (p) => {
+  const b = bake(`buf|${step}|${headQ}|${twQ}|${kid ? 1 : 0}|${peck ? 1 : 0}`, 112, 104, 56, 100, (p) => {
+    p.zoom(2);
     const X = (rx: number) => Math.round(28 + (rx * S) / 2);
     const Y = (ry: number) => Math.round(50 + (ry * S) / 2);
     const Wd = (w: number) => Math.max(1, Math.round((w * S) / 2));
@@ -671,8 +791,11 @@ export function drawBuffaloSprite(ctx: Ctx, x: number, y: number, face: number, 
       r('#1a1210', -2, -86, 8, 4);
       r('#8a6a34', 6, -78, 14, 2);
     }
+    p.px(X(42) + 0.5, Y(hy + 8) + 0.5, '#ffffff'); // tia sang trong mat trau
+    r('#7a7a82', -20, -50, 4, 2); // long roi tren lung
+    if (kid) p.px(X(-21) + 0.5, Y(-77 + (peck ? 2 : 0)) + 0.5, '#1a1a1a'); // mat co trang dau lung
   });
-  blit(ctx, b, x, y, face < 0);
+  blit(ctx, b, x, y, face < 0, 1);
 }
 
 // ------------------------------------------------------------------ companion dog (body only; head stays live)
@@ -765,19 +888,24 @@ export function drawDogBody(ctx: Ctx, x: number, y: number, face: number, pose: 
 
 /** Ca nhay khoi mat nuoc: lung bac, bung sang, duoi vay theo khung (0 len / 1 xuong) */
 export function drawLeapFish(ctx: Ctx, x: number, y: number, face: number, frame: number) {
-  const b = bake(`leapfish|${frame}`, 8, 5, 4, 3, (p) => {
+  const b = bake(`leapfish|${frame}`, 16, 10, 8, 6, (p) => {
+    p.zoom(2);
     p.ball(4, 2, 3, 1.6, '#c8d8d8'); // than bac
     p.rect(2, 1, 5, 1, '#7a9a9a'); // lung xam
     p.rect(3, 3, 4, 1, '#e8f0f0'); // bung sang
     if (frame === 0) p.rect(0, 0, 2, 3, '#9ab0b0'); // duoi vat len
     else p.rect(0, 2, 2, 3, '#9ab0b0'); // duoi dap xuong
     p.fx(6, 2, 1, 1, '#141a1a'); // mat
+    p.px(6.5, 2.5, '#ffffff'); // tia sang trong mat
+    p.px(4.5, 1.5, '#e8f0f0'); // vay lung
+    p.px(2.5, 3.5, '#9ab0b0'); // vay bung
   });
-  blit(ctx, b, x, y, face < 0);
+  blit(ctx, b, x, y, face < 0, 1);
 }
 
 export function drawGrasshopper(ctx: Ctx, x: number, y: number, hop: boolean) {
-  const b = bake(`grasshopper|${hop ? 1 : 0}`, 14, 12, 7, 11, (p) => {
+  const b = bake(`grasshopper|${hop ? 1 : 0}`, 28, 24, 14, 22, (p) => {
+    p.zoom(2);
     // cào cào xanh: thân dài, chân sau to nhảy cao, râu dài
     p.line(7, 6, 7, 10, '#4a8a2a', 2);
     p.ball(7, 4, 2, 2, '#3a6a1e');
@@ -789,12 +917,16 @@ export function drawGrasshopper(ctx: Ctx, x: number, y: number, hop: boolean) {
     p.line(7, 8, 7, 11, '#5a9a3a', 1);
     p.px(6, 5, '#7ac85a');
     p.px(8, 6, '#7ac85a');
+    p.px(6.5, 3.5, '#ffffff'); // tia sang trong mat
+    p.px(7.5, 7.5, '#6ab84a'); // khop chan sau
+    p.px(5.5, 5.5, '#8ad86a'); // soc lung
   });
-  blit(ctx, b, x, y - (hop ? 3 : 0));
+  blit(ctx, b, x, y - (hop ? 3 : 0), false, 1);
 }
 
 export function drawLadybug(ctx: Ctx, x: number, y: number, crawl: boolean) {
-  const b = bake(`ladybug|${crawl ? 1 : 0}`, 12, 10, 6, 9, (p) => {
+  const b = bake(`ladybug|${crawl ? 1 : 0}`, 24, 20, 12, 18, (p) => {
+    p.zoom(2);
     // bọ cánh cam: mai đỏ tròn bóng, chấm đen 7 nốt, đầu đen, chân nhỏ
     p.ellipse(6, 5, 5, 4, '#e84a3a');
     p.ellipse(6, 4, 4, 3, '#f05a4a');
@@ -808,12 +940,17 @@ export function drawLadybug(ctx: Ctx, x: number, y: number, crawl: boolean) {
     p.ball(6, 1, 1, 1, '#141008');
     p.line(2, 7, 1, crawl ? 9 : 8, '#141008', 1);
     p.line(10, 7, 11, crawl ? 9 : 8, '#141008', 1);
+    p.px(6.5, 2.5, '#ffffff'); // vet sang tren mai
+    p.px(5.5, 0.5, '#141008'); // rau trai
+    p.px(6.5, 0.5, '#141008'); // rau phai
+    p.px(9.5, 6.5, '#141008'); // cham mai duoi
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 export function drawTokay(ctx: Ctx, x: number, y: number, call: boolean) {
-  const b = bake('tokay|' + (call ? 1 : 0), 14, 12, 7, 11, (p) => {
+  const b = bake('tokay|' + (call ? 1 : 0), 28, 24, 14, 22, (p) => {
+    p.zoom(2);
     // tac ke: da xam cam co dom den, dau to mat lo, chan co ngon dinh, duoi dai
     p.line(7, 4, 7, 10, '#8a7a5a', 2);
     p.ball(7, 3, 2, 2, '#a89878');
@@ -834,12 +971,16 @@ export function drawTokay(ctx: Ctx, x: number, y: number, call: boolean) {
     if (call) {
       p.fx(7, 0, 1, 1, '#ffd27a');
     }
+    p.px(5.5, 2.5, '#ffffff'); // tia sang trong mat
+    p.px(7.5, 6.5, '#d8c8a0'); // dom bung
+    p.px(6.5, 9.5, '#c8b890'); // van duoi
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 export function drawKienVang(ctx: Ctx, x: number, y: number, crawl: boolean) {
-  const b = bake('kienvang|' + (crawl ? 1 : 0), 12, 10, 6, 9, (p) => {
+  const b = bake('kienvang|' + (crawl ? 1 : 0), 24, 20, 12, 18, (p) => {
+    p.zoom(2);
     // kien vang: than 3 dot nau vang, dau to co ham, 6 chan khoe, rau dai cong ve truoc
     p.ball(4, 5, 2, 2, '#c89028');
     p.ball(7, 5, 2, 2, '#e8a838');
@@ -856,12 +997,16 @@ export function drawKienVang(ctx: Ctx, x: number, y: number, crawl: boolean) {
       p.px(3, 4, '#f0d878');
       p.px(8, 4, '#f0d878');
     }
+    p.px(10.5, 4.5, '#ffffff'); // tia sang trong mat
+    p.px(7.5, 5.5, '#d89a28'); // khop bung
+    p.px(4.5, 4.5, '#e8b848'); // long to nguc
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 export function drawDungBeetle(ctx: Ctx, x: number, y: number, crawl: boolean) {
-  const b = bake(`dungbeetle|${crawl ? 1 : 0}`, 12, 10, 6, 9, (p) => {
+  const b = bake(`dungbeetle|${crawl ? 1 : 0}`, 24, 20, 12, 18, (p) => {
+    p.zoom(2);
     // bo hung: mai den bong tron nhu hat dau, chan khoe dao dat, sung nho
     p.ellipse(6, 5, 5, 4, '#1a1410');
     p.ellipse(6, 4, 4, 3, '#2a2218');
@@ -874,12 +1019,16 @@ export function drawDungBeetle(ctx: Ctx, x: number, y: number, crawl: boolean) {
     p.line(10, 7, 11, crawl ? 9 : 8, '#1a1410', 1);
     p.line(3, 8, 2, 9, '#1a1410', 1);
     p.line(9, 8, 10, 9, '#1a1410', 1);
+    p.px(5.5, 3.5, '#ffffff'); // vet sang mai
+    p.px(6.5, 6.5, '#3a3020'); // ranh mai
+    p.px(4.5, 8.5, '#1a1410'); // gai chan
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 export function drawMantis(ctx: Ctx, x: number, y: number, hop: boolean) {
-  const b = bake('mantis|' + (hop ? 1 : 0), 14, 14, 7, 13, (p) => {
+  const b = bake('mantis|' + (hop ? 1 : 0), 28, 28, 14, 26, (p) => {
+    p.zoom(2);
     // bọ ngựa xanh: đầu tam giác mắt to, hai càng trước gập như lưỡi hái, thân dài
     p.line(7, 5, 7, 12, '#4a8a2a', 2);
     p.ball(7, 3, 2, 2, '#3a6a1e');
@@ -897,7 +1046,10 @@ export function drawMantis(ctx: Ctx, x: number, y: number, hop: boolean) {
     p.line(9, 9, 11, 12, '#3a6a1e', 1);
     p.px(6, 6, '#7ac85a');
     p.px(8, 7, '#7ac85a');
+    p.px(5.5, 2.5, '#ffffff'); // tia sang trong mat
+    p.px(7.5, 10.5, '#5a9a3a'); // dot bung
+    p.px(2.5, (hop ? 2 : 5) + 0.5, '#8ad86a'); // gai cang trai
   });
-  blit(ctx, b, x, y - (hop ? 2 : 0));
+  blit(ctx, b, x, y - (hop ? 2 : 0), false, 1);
 }
 
