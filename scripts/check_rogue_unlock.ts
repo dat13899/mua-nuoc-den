@@ -57,7 +57,7 @@ must(game, /this\.meta\.data\.meta\.hon \+= honGot/, 'onZombieKilled chua cong H
 
 // 2. Mua súng trừ Hồn đúng + mở 1 lần dùng mãi.
 // GĐ7: giá súng x5 so với kế hoạch gốc (sim: 1 run cho 26-314 Hồn, giá cũ về ngay run 1).
-assert.deepEqual(ROGUE_GUN_COSTS, { SUNG_SAN: 200, SUNG_TRUONG: 300, LUC_DOI: 250, NO_LIEN_THANH: 150 }, 'gia sung khong dung can bang GD7');
+assert.deepEqual(ROGUE_GUN_COSTS, { SUNG_SAN: 200, SUNG_TRUONG: 300, LUC_DOI: 250, NO_LIEN_THANH: 60 }, 'gia sung khong dung can bang GD7 + audit 2.3 (No 150 -> 60)');
 {
   const m = defaultRogueMeta();
   m.hon = 500;

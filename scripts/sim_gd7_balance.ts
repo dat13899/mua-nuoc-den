@@ -13,6 +13,7 @@ import {
   ROGUE_DOG_DEFS,
   rogueHonForKill,
   rogueKillKind,
+  NIGHT_SURVIVAL_HON,
 } from '../src/bigupdate';
 import { nightCountMult, honForKill, NIGHT_EVENT_EFFECTS } from '../src/rogue_night';
 
@@ -54,7 +55,8 @@ function rollType(wave: number, rnd: () => number): { type: string; cash: number
 }
 
 // Một đêm: trả { souls, cash } theo tỉ lệ giết killRate.
-function simulateNight(wave: number, killRate: number, danger: number, rnd: () => number) {
+// Audit 2.3: đêm nào sống sót tới bình minh thì +NIGHT_SURVIVAL_HON Hồn sàn.
+function simulateNight(wave: number, killRate: number, danger: number, rnd: () => number, survived: boolean = false) {
   const ev = EVENTS[Math.floor(rnd() * EVENTS.length)];
   const eff = NIGHT_EVENT_EFFECTS[ev];
   let n = Math.round(BASE[wave - 1]);
@@ -62,7 +64,7 @@ function simulateNight(wave: number, killRate: number, danger: number, rnd: () =
   n = Math.round(n * nightCountMult(wave));
   n = Math.max(1, Math.round(n * eff.countMult));
   const isBossNight = wave === 3;
-  let souls = 0, cash = 0;
+  let souls = survived ? NIGHT_SURVIVAL_HON : 0, cash = 0;
   for (let i = 0; i < n; i++) {
     if (rnd() > killRate) continue; // không giết được con này
     if (isBossNight && i === 0) { // trùm đêm 3 (thay 1 quái thường)
@@ -161,7 +163,7 @@ function runSim(seed: number, iters: number, dayCash: number) {
         for (let night = 1; night <= 3; night++) {
           nights++;
           simulateDay(st, nights, dayCash);
-          const { souls, cash } = simulateNight(night, a.killRate, run - 1, rnd);
+          const { souls, cash } = simulateNight(night, a.killRate, run - 1, rnd, night <= a.surviveNights);
           runSouls += souls; runCash += cash; hon += souls;
           st.cash += cash; // tiền rơi từ quái đêm về túi sáng hôm sau
           if (night > a.surviveNights) break; // chết đêm này, run kết thúc

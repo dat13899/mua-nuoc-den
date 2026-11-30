@@ -1,9 +1,10 @@
 // Self-check GĐ7: cân bằng big update — giá Hồn mở khóa, gỗ/tháp/cấp làng,
 // giá $ leo +10% mỗi cái cùng loại.
 // Số đo từ Monte Carlo scripts/sim_gd7_balance.ts (400 run x 4 kiểu người chơi,
-// số thật từ spawner/zombie/bigupdate): Hồn/run: mới 26, đang lên 108, khá 259,
-// giỏi 314; tường gỗ ngày 1; tháp ngày 4-5 (mục tiêu ~3 đêm); bùa rẻ nhất run 1,
-// súng đầu tiên ~2 run (người đang lên).
+// số thật từ spawner/zombie/bigupdate): Hồn/run: mới 26, đang lên 128, khá 299,
+// giỏi 374 (đã gồm Hồn sàn audit 2.3: +20 Hồn/đêm sống sót); tường gỗ ngày 1;
+// tháp ngày 4-5 (mục tiêu ~3 đêm); bùa rẻ nhất run 1, súng đầu tiên ~2-3 run
+// (người mới, sau khi hạ Nỏ 150 -> 60 Hồn ở audit 2.3) / run 1 (người đang lên).
 // LƯU Ý: kế hoạch mục 2.3 giữ 50% tiền qua lần chơi ĐÃ triển khai trong pass bổ sung
 // (sau GĐ7): MetaSaveData.cashKept = floor(tiền cuối run / 2), run mới bắt đầu với
 // max($60 + $35/cấp cashRank, tiền đã giữ); sim đã mô hình theo luật mới.
@@ -19,6 +20,7 @@ import {
   villageLevelForValue,
   STRUCTURE_VALUE,
   ROGUE_GUN_COSTS,
+  NIGHT_SURVIVAL_HON,
   ROGUE_CHARM_DEFS,
   ROGUE_DOG_DEFS,
 } from '../src/bigupdate';
@@ -74,16 +76,19 @@ assert.equal(PERSISTENT_BUILD_COSTS.THAP.wood, 15, 'thap 15 go (GD7)');
 const cheapestGun = Math.min(...Object.values(ROGUE_GUN_COSTS));
 const cheapestCharm = Math.min(...Object.values(ROGUE_CHARM_DEFS).map((d) => d.cost));
 const cheapestDog = Math.min(...Object.values(ROGUE_DOG_DEFS).map((d) => d.cost));
-assert.equal(cheapestGun, 150, 'sung re nhat phai 150 Hon (GD7 x5)');
+assert.equal(cheapestGun, 60, 'sung re nhat phai 60 Hon (audit 2.3: No 150 -> 60)');
 assert.equal(cheapestCharm, 60, 'bua re nhat phai 60 Hon (GD7 x3)');
 assert.equal(cheapestDog, 60, 'cho re nhat phai 60 Hon (GD7 x3)');
 assert.ok(cheapestCharm <= 108, 'bua re nhat phai ve run 1 cho nguoi dang len (108 Hon/run)');
-assert.ok(cheapestGun > 108 && cheapestGun <= 2 * 108, 'sung re nhat phai ve run 2, khong ve run 1, cho nguoi dang len');
-assert.ok(cheapestGun > 3 * 26, 'sung re nhat khong ve truoc run 4 cho nguoi moi choi (26 Hon/run)');
+assert.ok(cheapestGun <= 128, 'sung re nhat phai ve run 1 cho nguoi dang len (128 Hon/run, gom Hon san)');
+assert.ok(cheapestGun > 2 * 26, 'sung re nhat khong ve truoc run 3 cho nguoi moi theo duong thang (26 Hon/run x 2 = 52 < 60)');
+assert.ok(cheapestGun <= 3 * 26, 'sung re nhat phai ve trong 3 run cho nguoi moi theo duong thang (26 Hon/run x 3 = 78 >= 60)');
 assert.ok(Math.max(...Object.values(ROGUE_GUN_COSTS)) <= 314, 'sung dat nhat phai ve trong 1 run cho nguoi gioi (314 Hon/run)');
 // Thứ tự mở khóa: bùa rẻ mở trước, súng đắt mở sau.
-assert.ok(cheapestCharm < cheapestGun, 'bua re nhat phai re hon sung re nhat');
-assert.ok(Math.max(...Object.values(ROGUE_CHARM_DEFS).map((d) => d.cost)) < cheapestGun, 'bua dat nhat van re hon sung re nhat');
+assert.ok(cheapestCharm <= cheapestGun, 'bua re nhat (60) khong dat hon sung re nhat (60) sau audit 2.3');
+// Audit 2.3 co tinh pha thu tu cu: sung re nhat (60) gio ngang bua re nhat (60) va
+  // re hon bua dat nhat (105) de nguoi moi mo duoc sung som.
+assert.ok(Math.max(...Object.values(ROGUE_CHARM_DEFS).map((d) => d.cost)) > cheapestGun, 'sau audit 2.3 bua dat nhat (105) dat hon sung re nhat (60)');
 
 // 6. Giữ 50% tiền qua lần chơi (kế hoạch 2.3, pass bổ sung sau GĐ7).
 assert.equal(cashKeptFor(1701), 850, 'giu 50% lam tron xuong: floor(1701/2)=850');
@@ -117,5 +122,14 @@ must(ui, /cashKept\?: number;/, 'ui stats thieu cashKept');
 must(ui, /finalCashKept/, 'ui phai set finalCashKept');
 const indexHtml = read('index.html');
 must(indexHtml, /id="finalCashKept"/, 'index.html thieu o finalCashKept');
+
+// 7. Audit 2.3: Hồn sàn mỗi đêm sống sót +20 Hồn (NIGHT_SURVIVAL_HON), nối vào
+// bình minh trong game; sim phải tính sàn cho đêm sống sót.
+assert.equal(NIGHT_SURVIVAL_HON, 20, 'Hon san phai +20 Hon/dem song sot');
+const sim = read('scripts/sim_gd7_balance.ts');
+must(sim, /NIGHT_SURVIVAL_HON/, 'sim phai import NIGHT_SURVIVAL_HON');
+must(sim, /survived \? NIGHT_SURVIVAL_HON : 0/, 'sim phai cong Hon san khi dem song sot');
+must(game, /this\.meta\.data\.meta\.hon \+= NIGHT_SURVIVAL_HON;/, 'binh minh phai cong Hon san vao meta.hon');
+must(game, /Qua đêm an toàn: \+\$\{NIGHT_SURVIVAL_HON\} Hồn/, 'binh minh phai hien chu noi Hon san');
 
 console.log('gd7_balance OK');

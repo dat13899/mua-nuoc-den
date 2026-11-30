@@ -73,6 +73,7 @@ import {
   makeVillageStructure,
   rogueHonForKill,
   rogueKillKind,
+  NIGHT_SURVIVAL_HON,
   buyRogueGun,
   buyRogueCharm,
   toggleRogueCharm,
@@ -2725,8 +2726,14 @@ export class Game {
         this.finishChapter(delta.layout.id, delta.layout.chapter);
         return;
       }
+      // Audit 2.3: Hồn sàn mỗi đêm sống sót tới bình minh (tính cả đêm được dân kéo về:
+      // bình minh vẫn chạy thì vẫn tính là qua đêm).
+      this.meta.data.meta.hon += NIGHT_SURVIVAL_HON;
+      this.honEarnedRun += NIGHT_SURVIVAL_HON;
+      this.honDirty = true;
+      this.particles.spawnFloatingText(`Qua đêm an toàn: +${NIGHT_SURVIVAL_HON} Hồn`, this.player.x, this.player.y - 70, '#b794f6', 13);
       this.updateMusicState();
-      this.ui.showEventBanner(`☀️ Trời hửng sáng. Bạn đã qua được đêm thứ ${this.nightNumber}, nước đang rút dần.`, 3600);
+      this.ui.showEventBanner(`☀️ Trời hửng sáng. Bạn đã qua được đêm thứ ${this.nightNumber}, nước đang rút dần. Qua đêm an toàn được +${NIGHT_SURVIVAL_HON} Hồn.`, 3600);
       this.ui.showChapterCard('MÙA NƯỚC ĐEN', 'NGÀY ' + (this.nightNumber + 1), this.nightOmens.dawnCardLine(this.morningFairDay, this.nightNumber));
     }
 

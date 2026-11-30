@@ -438,12 +438,16 @@ export const STRUCTURE_KIND_NAME: Record<VillageStructureKind, string> = {
 
 /** Giá Hồn mở súng — GĐ7 cân bằng lại (gốc kế hoạch mục 3.1 x5: sim cho thấy
  * 1 run cho 26-314 Hồn nên giá cũ 30-60 về ngay run 1; mục tiêu súng đầu tiên
- * sau ~2-3 lần chơi). */
+ * sau ~2-3 lần chơi).
+ * Audit 2.3: Nỏ Liên Thanh 150 -> 60 Hon — Hồn sàn +20/đêm không chạm được người
+ * mới (chết đêm 1, 0 đêm sống sót trong sim) nên súng rẻ nhất vẫn cần 5,6 run;
+ * hạ giá để người mới mở được súng đầu sau ~2-3 run (80 Hon cho tb 3,6 run,
+ * 60 Hon cho ~2,8 run theo sim). */
 export const ROGUE_GUN_COSTS: Record<RogueGunId, number> = {
   SUNG_SAN: 200,
   SUNG_TRUONG: 300,
   LUC_DOI: 250,
-  NO_LIEN_THANH: 150,
+  NO_LIEN_THANH: 60,
 };
 
 /** GĐ4: ánh xạ súng roguelite sang WeaponType để lấy tên/mô tả/icon từ WEAPON_DEFINITIONS.
@@ -487,6 +491,10 @@ export const ROGUE_DOG_DEFS: Record<RogueDogId, RogueDogDef> = {
   MUC_CANH_GIOI: { name: 'Mực Cảnh Giới', desc: 'Chó sủa báo trước khi quái tới gần', cost: 90 },
   MUC_GIU_NHA: { name: 'Mực Giữ Nhà', desc: 'Ban đêm chó ở lại làng, cắn quái tới gần tường', cost: 120 },
 };
+
+/** Audit 2.3: Hồn sàn mỗi đêm sống sót tới bình minh — qua đêm dù giết ít vẫn có
+ * Hồn để mở khóa (người mới giết ít không còn trắng tay nhiều run liền). */
+export const NIGHT_SURVIVAL_HON = 20;
 
 /** Hồn rơi khi hạ 1 Người Chìm (kế hoạch mục 3.1): thường 1, mạnh 5, boss 20. */
 export function rogueHonForKill(kind: 'normal' | 'strong' | 'boss'): number {
