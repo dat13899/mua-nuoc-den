@@ -172,4 +172,11 @@ must(game, /capY - Math\.max\(Math\.round\(o\.unit \* 10\), lineGap\)/, 'game au
 must(overlay, /const top = Math\.max\(8, Math\.round\(y - h\)\)/, 'text_overlay audit2 2.6: prompt phai clamp top >= 8');
 must(render, /const top = Math\.max\(4, snap\(y - 12\)\)/, 'delta_render audit2 2.6: drawPrompt cu phai clamp top >= 4');
 
+// Audit2 3.1: tan duoc 2-3 thuy lech tam + canh ngang + tan doi cay lon —
+// khong con khoi cau tron deu ("keo mut"). Mau: duoc do Rhizophora.
+must(render, /blobMode: 'round' \| 'mangrove' = 'round'/, 'delta_render audit2 3.1: canopySprite phai co blobMode mangrove');
+must(render, /canopySprite\(seed % 6, 64, 40, MANGROVE_LEAVES, 2, 'mangrove'\)/, 'delta_render audit2 3.1: duoc phai dung blobMode mangrove');
+must(render, /drawBranch\(branchDir, by - 118, 78\)/, 'delta_render audit2 3.1: duoc phai co canh ngang chia ra');
+must(render, /if \(seed % 3 === 0\) \{\n    const sprite2 = canopySprite/, 'delta_render audit2 3.1: 1/3 cay phai co tan doi');
+
 console.log('gd6_ui OK');

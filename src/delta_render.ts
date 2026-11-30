@@ -480,9 +480,11 @@ const canopyCache = new Map<string, HTMLCanvasElement>();
 /**
  * Leafy canopy sprite in virtual pixels: a union of round clusters shaded as a lumpy sphere
  * (light from the north-west), Bayer-dithered between 4 tones, with a dark lower rim.
+ * blobMode 'mangrove' (Audit2 3.1): 2-3 thuy lech tam thay vi cum tron deu —
+ * cay duoc that tan xoe ngang, co eo that giua cac thuy, khong phai khoi cau.
  */
-export function canopySprite(seed: number, w: number, h: number, palette: string[], scale = 1): HTMLCanvasElement {
-  const key = `${seed}|${w}|${h}|${palette.join()}|${scale}`;
+export function canopySprite(seed: number, w: number, h: number, palette: string[], scale = 1, blobMode: 'round' | 'mangrove' = 'round'): HTMLCanvasElement {
+  const key = `${seed}|${w}|${h}|${palette.join()}|${scale}|${blobMode}`;
   const hit = canopyCache.get(key);
   if (hit) return hit;
   const c = document.createElement('canvas');
@@ -491,15 +493,35 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
   const g = c.getContext('2d');
   if (!g) return c;
   const blobs: { x: number; y: number; r: number }[] = [];
-  const count = 6 + Math.floor(hash(seed) * 3);
-  for (let i = 0; i < count; i++) {
-    const ru = Math.min(w, h) * (0.18 + hash(seed * 7 + i) * 0.13);
-    const r = ru * scale;
-    blobs.push({
-      x: (ru + hash(seed * 13 + i) * (w - ru * 2)) * scale,
-      y: (ru + hash(seed * 29 + i) * (h - ru * 2) * 0.8) * scale,
-      r,
-    });
+  if (blobMode === 'mangrove') {
+    // Audit2 3.1: thuy chinh lech trai, thuy phai cao hon, thuy nho tren dinh,
+    // 2 cum dem day — tao silhouette bat doi xung co eo that. Jitter theo seed
+    // de 6 bien the khac nhau; seed le lat guong (cay nghieng phai thay vi trai).
+    const mirror = seed % 2 === 1;
+    const j = (n: number) => (hash(seed * 31 + n) - 0.5) * 6;
+    const base: { x: number; y: number; r: number }[] = [
+      { x: 22, y: 24, r: 14 },
+      { x: 44, y: 17, r: 11 },
+      { x: 33, y: 9, r: 7 },
+      { x: 30, y: 29, r: 8 },
+      { x: 50, y: 29, r: 7 },
+    ];
+    for (let i = 0; i < base.length; i++) {
+      const b = base[i];
+      const bx = mirror ? w - b.x : b.x;
+      blobs.push({ x: (bx + j(i)) * scale, y: (b.y + j(i + 10)) * scale, r: (b.r + j(i + 20) * 0.4) * scale });
+    }
+  } else {
+    const count = 6 + Math.floor(hash(seed) * 3);
+    for (let i = 0; i < count; i++) {
+      const ru = Math.min(w, h) * (0.18 + hash(seed * 7 + i) * 0.13);
+      const r = ru * scale;
+      blobs.push({
+        x: (ru + hash(seed * 13 + i) * (w - ru * 2)) * scale,
+        y: (ru + hash(seed * 29 + i) * (h - ru * 2) * 0.8) * scale,
+        r,
+      });
+    }
   }
   const inside = (px: number, py: number) => {
     let best = -1;
@@ -565,8 +587,39 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
   ctx.fillRect(bx - 1, by - 96, 1, 64); // van doc than 1-world
   ctx.fillStyle = '#7a6248';
   ctx.fillRect(bx + 2, by - 90, 1, 40); // tho sang than 1-world
-  const sprite = canopySprite(seed % 6, 64, 40, MANGROVE_LEAVES, 2);
+  // Audit2 3.1: 1-2 canh ngang chia ra ngoai mep tan (ve TRUOC tan de goc canh
+  // bi la che, chi ngon canh + cum la nho o dau canh lo ra). Canh chinh dai
+  // mot ben, canh phu ngan hon ben doi dien, huong doi theo seed.
+  const branchFlip = seed % 2 === 1;
+  const branchDir = branchFlip ? 1 : -1;
+  const drawBranch = (dir: number, y: number, len: number) => {
+    const x0 = bx + dir * 4;
+    const x1 = bx + dir * len;
+    ctx.fillStyle = '#3e3022';
+    ctx.fillRect(Math.min(x0, x1), y, Math.abs(x1 - x0), 2);
+    ctx.fillStyle = '#6a5238';
+    ctx.fillRect(Math.min(x0, x1), y, Math.abs(x1 - x0), 1);
+    // Cum la nho o dau canh (2-3 diem la theo palette, khong phai vong tron)
+    const tipX = x1;
+    const tipY = y - 2;
+    ctx.fillStyle = MANGROVE_LEAVES[2];
+    ctx.fillRect(tipX - 3, tipY - 4, 5, 4);
+    ctx.fillRect(tipX - 1, tipY - 7, 4, 4);
+    ctx.fillStyle = MANGROVE_LEAVES[3];
+    ctx.fillRect(tipX - 2, tipY - 5, 3, 2);
+    ctx.fillStyle = MANGROVE_LEAVES[4];
+    ctx.fillRect(tipX, tipY - 7, 2, 2);
+  };
+  drawBranch(branchDir, by - 118, 78);
+  drawBranch(-branchDir, by - 128, 72);
+  const sprite = canopySprite(seed % 6, 64, 40, MANGROVE_LEAVES, 2, 'mangrove');
   ctx.drawImage(sprite, bx - 64, by - 156, 128, 80);
+  // Audit2 3.1: tan doi cho cay lon (1/3 cay): tan phu nho hon, lech phai va
+  // thap hon mot chut, dung bien the khac de khong trung lap hinh dang.
+  if (seed % 3 === 0) {
+    const sprite2 = canopySprite((seed + 3) % 6, 64, 40, MANGROVE_LEAVES, 2, 'mangrove');
+    ctx.drawImage(sprite2, bx - 6, by - 148, 76, 48);
+  }
 }
 const sparkle = (ctx: CanvasRenderingContext2D, x: number, y: number, time: number, color = '#fff4b0') => {
   const p = Math.floor(time * 4 + x) % 4;
