@@ -484,7 +484,9 @@ export class LightingSystem {
       }
     }
 
-    const rayCount = 42;
+    // Audit 6.5: zoom 405 khung rong ~2,25x dien tich so voi 270 nen nearbyWalls
+    // tang theo — giam tia 42 -> 28 o muc nay (3 band noi suy lai tu bang tia nay).
+    const rayCount = camera.virtualHeight >= 405 ? 28 : 42;
     const coneGrad = lctx.createRadialGradient(px, py, 20, px, py, coneLen);
     coneGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
     coneGrad.addColorStop(0.68, 'rgba(255, 255, 255, 0.88)');
