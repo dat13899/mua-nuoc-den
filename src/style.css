@@ -827,10 +827,27 @@ body.river-hud .hud-toolbar {
 }
 
 .controls-panel {
-  align-self: flex-end;
-  padding: 10px 14px;
-  max-width: 360px;
+  /* Audit 4.11: khong con la flex-item trong header (truoc day wrap xuong duoi
+     minimap, che ca minimap + khung thoai) — neo giua-tren, duoi dai dong ho,
+     3 cot, moi phim 1 hang khong gay giua cum phim + mo ta; khong cham
+     minimap (phai-tren) cung khung thoai (duoi-giua). */
+  position: fixed;
+  left: 50%;
+  top: 132px;
+  transform: translateX(-50%);
+  z-index: 30;
+  padding: 12px 16px;
+  max-width: min(820px, calc(100vw - 24px));
   pointer-events: auto;
+}
+.controls-panel .controls-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  column-gap: 18px;
+  row-gap: 4px;
+}
+.controls-panel .controls-list li {
+  white-space: nowrap;
 }
 .controls-title {
   font-family: var(--font-display);

@@ -21,6 +21,20 @@ must(css, /\.village-pill\s*\{/, 'CSS: phai co .village-pill');
 must(css, /\.village-pill\s*\{[^}]*min-width:\s*62px/, 'CSS audit 4.8: .village-pill phai co min-width 62px');
 must(css, /\.cash-pill,\s*\.bio-pill,\s*\.hon-pill,\s*\.village-pill\s*\{[^}]*white-space:\s*nowrap/, 'CSS audit 4.8: cac pill tien/hon/cap phai nowrap');
 must(css, /\.cash-pill,\s*\.bio-pill,\s*\.hon-pill,\s*\.village-pill\s*\{[^}]*flex-shrink:\s*0/, 'CSS audit 4.8: cac pill khong duoc co lai khi chen nhau');
+
+// Audit 4.11: bang phim tat (H) — moi phim 1 hang, khong gay giua cum phim +
+// mo ta; neo giua-tren duoi dai dong ho, tranh minimap (phai-tren) + khung
+// thoai (duoi-giua); 3 cot.
+must(css, /\.controls-panel\s*\{[^}]*position:\s*fixed/, 'CSS audit 4.11: bang phim tat phai fixed, khong con la flex-item trong header');
+must(css, /\.controls-panel\s*\{[^}]*top:\s*132px/, 'CSS audit 4.11: bang phim tat neo duoi dai dong ho (top 132px)');
+must(css, /\.controls-panel \.controls-list\s*\{[^}]*grid-template-columns:\s*1fr 1fr 1fr/, 'CSS audit 4.11: bang phim tat 3 cot');
+must(css, /\.controls-panel \.controls-list li\s*\{[^}]*white-space:\s*nowrap/, 'CSS audit 4.11: moi hang phim khong duoc gay dong giua chung');
+{
+  const panelBlock = html.slice(html.indexOf('id="controlsPanel"'), html.indexOf('</aside>', html.indexOf('id="controlsPanel"')));
+  const rows = (panelBlock.match(/<li>/g) || []).length;
+  assert.equal(rows, 25, `4.11: bang phim tat phai co 25 hang (moi phim 1 hang), duoc ${rows}`);
+  assert.ok(!panelBlock.includes(' · <kbd>'), '4.11: khong duoc gop nhieu phim vao 1 hang bang dau ·');
+}
 must(ui, /`CẤP \$\{villageLevel\}`/, 'ui: syncHUD phai viet CẤP <cấp làng>');
 must(game, /this\.meta\.data\.village\.level/, 'game: syncHUD phai truyen cap lang tu meta');
 
