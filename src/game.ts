@@ -14138,6 +14138,35 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
           k.y += (dy / dd) * 70 * dt;
         }
       });
+      // Tre choi duoi bat cung tach nhau ra nhu dan lang: khong chong len nhau o san lang
+      for (let i = 0; i < this.kids.length; i++) {
+        const a = this.kids[i];
+        for (let j = i + 1; j < this.kids.length; j++) {
+          const b = this.kids[j];
+          let dx = b.x - a.x;
+          let dy = b.y - a.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= 22 * 22) continue;
+          let dd = Math.sqrt(d2);
+          if (dd < 0.01) {
+            dx = Math.cos(a.seed);
+            dy = Math.sin(a.seed);
+            dd = 1;
+          }
+          const step = ((40 * (22 - dd)) / 22) * dt * 0.5;
+          const nx = dx / dd;
+          const ny = dy / dd;
+          const dry = (x: number, y: number) => d.depthAt(x, y) < 0.05;
+          if (dry(a.x - nx * step, a.y - ny * step)) {
+            a.x -= nx * step;
+            a.y -= ny * step;
+          }
+          if (dry(b.x + nx * step, b.y + ny * step)) {
+            b.x += nx * step;
+            b.y += ny * step;
+          }
+        }
+      }
     }
     const lk = this.lostKid;
     if (!lk) return;

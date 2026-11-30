@@ -277,6 +277,47 @@ export function updateVillagers(
       v.wy = v.jy + v.oy;
     }
   }
+  // Tach nhau ra: dan lang dung gan nhau qua thi day nhe ra, khong dung chong len nhau.
+  // Chi day nguoi dang dung yen (khong day nguoi dang di, dang chay tron); luc day nhe
+  // (36 world/s theo do chong lap) nen khong giat, va ton trong canStep nhu luc di bo:
+  // day khong duoc thi truot doc bo, khong thi dung yen. Nguoi dang lam viec/di dao thi
+  // dich ca diem dung theo (wx/wy) de khoi vua bi day ra da quay lai cho cu.
+  const pushOne = (v: Villager, sx: number, sy: number): boolean => {
+    const px = v.x + sx;
+    const py = v.y + sy;
+    if (canStep && !canStep(px, py, v.x, v.y)) return false;
+    v.x = px;
+    v.y = py;
+    if (v.act === 'WORK' || v.act === 'IDLE') {
+      v.wx += sx;
+      v.wy += sy;
+    }
+    return true;
+  };
+  for (let i = 0; i < people.length; i++) {
+    const a = people[i];
+    if (a.state !== 'OUT' || a.act === 'FLEE' || a.moving) continue;
+    for (let j = i + 1; j < people.length; j++) {
+      const b = people[j];
+      if (b.state !== 'OUT' || b.act === 'FLEE' || b.moving) continue;
+      let dx = b.x - a.x;
+      let dy = b.y - a.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= 24 * 24) continue;
+      let d = Math.sqrt(d2);
+      if (d < 0.01) {
+        const ang = rand(a.seed, 11) * Math.PI * 2;
+        dx = Math.cos(ang);
+        dy = Math.sin(ang);
+        d = 1;
+      }
+      const step = ((36 * (24 - d)) / 24) * dt * 0.5;
+      const nx = dx / d;
+      const ny = dy / d;
+      if (!pushOne(a, -nx * step, -ny * step)) pushOne(a, ny * step, -nx * step) || pushOne(a, -ny * step, nx * step);
+      if (!pushOne(b, nx * step, ny * step)) pushOne(b, -ny * step, nx * step) || pushOne(b, ny * step, -nx * step);
+    }
+  }
 }
 
 /** A villager with their own look, walking, working at their trade, chatting or waving.
