@@ -104,4 +104,20 @@ assert.equal(d.folk[0].xp, 0, 'xp am -> 0');
 d = norm({ folk: [{ id: 1, role: 'THO', level: 3, postId: null, xp: 99999 }] });
 assert.equal(d.folk[0].xp, 1000, 'xp qua lon -> kep 1000');
 
+// --- 9. Giao viec (B6): gac chiem thap theo thu tu, het thap thi khong con; doi vai
+// tro ve Dan thuong thi thap trong lai; nong dan chiem vuon, het vuon thi dung ruong
+const gstructs = [mk(1, 'THAP_CANH', 'THAP'), mk(2, 'THAP_CANH', 'CHOI')];
+const gfolk = [
+  { id: 1, role: 'CANH_GAC' as const, level: 1, postId: 1 },
+  { id: 2, role: 'CANH_GAC' as const, level: 1, postId: 2 },
+];
+assert.deepEqual(availableGuardPosts(gstructs as never, gfolk), [], '2 thap da co 2 dan gac -> het thap trong');
+const gfolkBack = [{ id: 1, role: 'DAN_THUONG' as const, level: 1, postId: null }, gfolk[1]];
+assert.deepEqual(availableGuardPosts(gstructs as never, gfolkBack).map((s) => s.id), [1], 'dan 1 ve Dan thuong -> thap 1 trong lai');
+const vstructs = [mk(5, 'VUON_LANG', 'AO_CA', 80)];
+const vfolk = [{ id: 3, role: 'NONG_DAN' as const, level: 1, postId: 5 }];
+assert.deepEqual(availableGardenPosts(vstructs as never, vfolk), [], 'vuon duy nhat da co nong dan -> het vuon');
+assert.deepEqual(availableGardenPosts(vstructs as never, []), [vstructs[0]], 'chua ai trong vuon -> vuon trong');
+assert.equal(postLabel(mk(5, 'VUON_LANG', 'AO_CA') as never), 'Ao cá #5', 'nhan vuon');
+
 console.log('folk_roles OK');
