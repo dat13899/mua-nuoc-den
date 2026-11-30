@@ -18271,25 +18271,6 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
         }
       }
     }
-    // Ba nau an ben bep lua luc nau com (sang som / chieu toi), ba giat do ben bo gan ben
-    const fire = this.parallax.campfires[0];
-    if (cooking && fire && !this.dayCycle.isNight && this.camera.isVisible(fire.x, fire.y, 120)) {
-      drawVillager(ctx, fire.x - 46, fire.y + 30, 'COOK', this.runClock, true);
-    }
-    if (!this.dayCycle.isNight) {
-      const pier = d.layout.boardwalks[0];
-      if (pier && this.camera.isVisible(pier.x + pier.w / 2, pier.y + pier.h, 160)) {
-        // Tim cho kho ven bo gan dau ben: di tu dau ben ve phia lang cho toi khi het nuoc
-        let wx = pier.x + pier.w / 2 + 30;
-        let wy = pier.y + pier.h - 10;
-        for (let k = 0; k < 12; k++) {
-          if (d.depthAt(wx, wy) < 0.05) break;
-          wx += (d.village.x - wx) * 0.15;
-          wy += (d.village.y - wy) * 0.15;
-        }
-        if (d.depthAt(wx, wy) < 0.05) drawVillager(ctx, Math.round(wx / 2) * 2, Math.round(wy / 2) * 2, 'WASH', this.runClock, true);
-      }
-    }
     // Tre choi da cau o san lang ban ngay: qua cau bay vong giua hai dua tre
     if (!this.dayCycle.isNight && this.kids.length >= 2) {
       const k0 = this.kids[0];
@@ -19976,6 +19957,34 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       sp.end(ctx, shadowAlpha);
     }
 
+    // Ba nau an / ba giat do / dan quay bep lua dem: truoc day ve SAU depth queue nen
+    // dung trung hinh nha thi hien tren mai nha (anh user chup 30/11: ba ban ve so va
+    // ba ban xoi dung tren mai). Tinh vi tri truoc de day vao queue, sort theo chan.
+    const villageLifeDelta = this.terrain.delta;
+    const cookingNow = this.dayCycle.time01 < 0.12 || (this.dayCycle.time01 > 0.4 && this.dayCycle.time01 < 0.56);
+    const lifeFire = this.parallax.campfires[0];
+    const cookPos = villageLifeDelta && cookingNow && lifeFire && !this.dayCycle.isNight && this.camera.isVisible(lifeFire.x, lifeFire.y, 120)
+      ? { x: lifeFire.x - 46, y: lifeFire.y + 30 }
+      : null;
+    let washPos: { x: number; y: number } | null = null;
+    if (villageLifeDelta && !this.dayCycle.isNight) {
+      const pier = villageLifeDelta.layout.boardwalks[0];
+      if (pier && this.camera.isVisible(pier.x + pier.w / 2, pier.y + pier.h, 160)) {
+        // Tim cho kho ven bo gan dau ben: di tu dau ben ve phia lang cho toi khi het nuoc
+        let wx = pier.x + pier.w / 2 + 30;
+        let wy = pier.y + pier.h - 10;
+        for (let k = 0; k < 12; k++) {
+          if (villageLifeDelta.depthAt(wx, wy) < 0.05) break;
+          wx += (villageLifeDelta.village.x - wx) * 0.15;
+          wy += (villageLifeDelta.village.y - wy) * 0.15;
+        }
+        if (villageLifeDelta.depthAt(wx, wy) < 0.05) washPos = { x: Math.round(wx / 2) * 2, y: Math.round(wy / 2) * 2 };
+      }
+    }
+    const firesidePos = this.dayCycle.isNight && this.people.some((v) => v.state !== 'TAKEN') && lifeFire && this.camera.isVisible(lifeFire.x, lifeFire.y, 120)
+      ? { x: lifeFire.x, y: lifeFire.y + 26 }
+      : null;
+
     // Layer 3: Zero-GC Y-Sorted Depth Queue (Walls, Props, Campfires, Trees, Zombies & Player ordered by footY)
     this.depthQueue.begin();
     for (const w of this.terrain.walls) {
@@ -20912,6 +20921,42 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
     for (const v of this.people) {
       if (v.state === 'OUT' && this.camera.isVisible(v.x, v.y, 40)) this.depthQueue.push(v.y, 31, v);
     }
+    // Ganh rong, tro choi san lang, ba nau an/giat do, dan quay bep lua: truoc day ve sau
+    // depth queue nen dung trung hinh nha thi hien tren mai nha. Dua het vao queue,
+    // sort theo chan nhu dan lang/dinh/lu nuoc mua (kind 62-94, chua dung o dau).
+    if (firesidePos) this.depthQueue.push(firesidePos.y, 62, firesidePos);
+    if (this.hammock && this.camera.isVisible(this.hammock.x, this.hammock.y, 90)) this.depthQueue.push(this.hammock.y, 63, this.hammock);
+    if (this.swing && this.camera.isVisible(this.swing.x, this.swing.y, 90)) this.depthQueue.push(this.swing.y, 64, this.swing);
+    if (this.tugRope && this.camera.isVisible(this.tugRope.x, this.tugRope.y, 90)) this.depthQueue.push(this.tugRope.y, 65, this.tugRope);
+    if (this.jumpRope && this.camera.isVisible(this.jumpRope.x, this.jumpRope.y, 90)) this.depthQueue.push(this.jumpRope.y, 66, this.jumpRope);
+    if (this.sackRace && this.camera.isVisible(this.sackRace.x, this.sackRace.y, 90)) this.depthQueue.push(this.sackRace.y, 67, this.sackRace);
+    if (this.marbles && this.camera.isVisible(this.marbles.x, this.marbles.y, 90)) this.depthQueue.push(this.marbles.y, 68, this.marbles);
+    if (this.cockRing && this.camera.isVisible(this.cockRing.x, this.cockRing.y, 90)) this.depthQueue.push(this.cockRing.y, 69, this.cockRing);
+    if (this.tuSac && this.camera.isVisible(this.tuSac.x, this.tuSac.y, 90)) this.depthQueue.push(this.tuSac.y, 70, this.tuSac);
+    if (this.oAnQuan && this.camera.isVisible(this.oAnQuan.x, this.oAnQuan.y, 90)) this.depthQueue.push(this.oAnQuan.y, 71, this.oAnQuan);
+    if (this.loCo && this.camera.isVisible(this.loCo.x, this.loCo.y, 90)) this.depthQueue.push(this.loCo.y, 72, this.loCo);
+    if (this.spinTop && this.camera.isVisible(this.spinTop.x, this.spinTop.y, 90)) this.depthQueue.push(this.spinTop.y, 73, this.spinTop);
+    if (this.blindGoat && this.camera.isVisible(this.blindGoat.x, this.blindGoat.y, 90)) this.depthQueue.push(this.blindGoat.y, 74, this.blindGoat);
+    if (this.hideSeek && this.camera.isVisible(this.hideSeek.x, this.hideSeek.y, 90)) this.depthQueue.push(this.hideSeek.y, 75, this.hideSeek);
+    if (this.cuopCo && this.camera.isVisible(this.cuopCo.x, this.cuopCo.y, 90)) this.depthQueue.push(this.cuopCo.y, 76, this.cuopCo);
+    if (this.choiU && this.camera.isVisible(this.choiU.x, this.choiU.y, 90)) this.depthQueue.push(this.choiU.y, 77, this.choiU);
+    if (this.nemCon && this.camera.isVisible(this.nemCon.x, this.nemCon.y, 90)) this.depthQueue.push(this.nemCon.y, 78, this.nemCon);
+    if (this.daCau && this.camera.isVisible(this.daCau.x, this.daCau.y, 90)) this.depthQueue.push(this.daCau.y, 79, this.daCau);
+    if (this.caKheo && this.camera.isVisible(this.caKheo.x, this.caKheo.y, 90)) this.depthQueue.push(this.caKheo.y, 80, this.caKheo);
+    if (this.rongRan && this.camera.isVisible(this.rongRan.x, this.rongRan.y, 90)) this.depthQueue.push(this.rongRan.y, 81, this.rongRan);
+    if (this.lotteryLady && this.camera.isVisible(this.lotteryLady.x, this.lotteryLady.y, 90)) this.depthQueue.push(this.lotteryLady.y, 82, this.lotteryLady);
+    if (this.banhMi && this.camera.isVisible(this.banhMi.x, this.banhMi.y, 90)) this.depthQueue.push(this.banhMi.y, 83, this.banhMi);
+    if (this.huTieu && this.camera.isVisible(this.huTieu.x, this.huTieu.y, 90)) this.depthQueue.push(this.huTieu.y, 84, this.huTieu);
+    if (this.chaoGa && this.camera.isVisible(this.chaoGa.x, this.chaoGa.y, 90)) this.depthQueue.push(this.chaoGa.y, 85, this.chaoGa);
+    if (this.caPhe && this.camera.isVisible(this.caPhe.x, this.caPhe.y, 90)) this.depthQueue.push(this.caPhe.y, 86, this.caPhe);
+    if (this.kemOng && this.camera.isVisible(this.kemOng.x, this.kemOng.y, 90)) this.depthQueue.push(this.kemOng.y, 87, this.kemOng);
+    if (this.xoiLady && this.camera.isVisible(this.xoiLady.x, this.xoiLady.y, 90)) this.depthQueue.push(this.xoiLady.y, 88, this.xoiLady);
+    if (this.chuyen && this.camera.isVisible(this.chuyen.x, this.chuyen.y, 90)) this.depthQueue.push(this.chuyen.y, 89, this.chuyen);
+    if (this.moCau && this.camera.isVisible(this.moCau.x, this.moCau.y, 90)) this.depthQueue.push(this.moCau.y, 90, this.moCau);
+    if (this.horseChess && this.camera.isVisible(this.horseChess.x, this.horseChess.y, 90)) this.depthQueue.push(this.horseChess.y, 91, this.horseChess);
+    if (this.riceCart && this.camera.isVisible(this.riceCart.x, this.riceCart.y, 90)) this.depthQueue.push(this.riceCart.y, 92, this.riceCart);
+    if (cookPos) this.depthQueue.push(cookPos.y, 93, cookPos);
+    if (washPos) this.depthQueue.push(washPos.y, 94, washPos);
     this.depthQueue.sortAndIterate((item) => {
       switch (item.kind) {
         case 0:
@@ -21056,6 +21101,171 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
         case 61: {
           const ct = item.ref as { x: number; y: number };
           VP.drawCuckooCage(ctx, ct.x, ct.y, this.runClock);
+          break;
+        }
+        case 62: {
+          const s = item.ref as { x: number; y: number };
+          VP.drawFiresideFolk(ctx, s.x, s.y, this.runClock);
+          break;
+        }
+        case 63: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawHammock(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 64: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawSwing(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 65: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawTugRope(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 66: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawJumpRope(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 67: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawSackRace(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 68: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawMarbles(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 69: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawCockRing(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 70: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawTuSacMat(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 71: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawOAnQuan(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 72: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawLoCo(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 73: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawSpinTop(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 74: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawBlindGoat(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 75: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawHideSeek(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 76: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawCuopCo(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 77: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawChoiU(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 78: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawNemCon(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 79: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawDaCau(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 80: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawCaKheo(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 81: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawRongRan(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 82: {
+          const s = item.ref as { x: number; y: number };
+          VP.drawLotteryLady(ctx, s.x, s.y, this.runClock);
+          break;
+        }
+        case 83: {
+          const s = item.ref as { x: number; y: number };
+          VP.drawBanhMi(ctx, s.x, s.y, this.runClock);
+          break;
+        }
+        case 84: {
+          const s = item.ref as { x: number; y: number };
+          VP.drawHuTieu(ctx, s.x, s.y, this.runClock);
+          break;
+        }
+        case 85: {
+          const s = item.ref as { x: number; y: number };
+          VP.drawChaoGa(ctx, s.x, s.y, this.runClock);
+          break;
+        }
+        case 86: {
+          const s = item.ref as { x: number; y: number };
+          VP.drawCaPhe(ctx, s.x, s.y, this.runClock);
+          break;
+        }
+        case 87: {
+          const s = item.ref as { x: number; y: number };
+          VP.drawKemOng(ctx, s.x, s.y, this.runClock);
+          break;
+        }
+        case 88: {
+          const s = item.ref as { x: number; y: number };
+          VP.drawXoiLady(ctx, s.x, s.y, this.runClock);
+          break;
+        }
+        case 89: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawChuyen(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 90: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawMoCau(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 91: {
+          const s = item.ref as { x: number; y: number; day: number };
+          VP.drawHorseChess(ctx, s.x, s.y, this.runClock, s.day === this.nightNumber);
+          break;
+        }
+        case 92: {
+          const s = item.ref as { x: number; y: number };
+          VP.drawRiceCart(ctx, s.x, s.y);
+          break;
+        }
+        case 93: {
+          const s = item.ref as { x: number; y: number };
+          drawVillager(ctx, s.x, s.y, 'COOK', this.runClock, true);
+          break;
+        }
+        case 94: {
+          const s = item.ref as { x: number; y: number };
+          drawVillager(ctx, s.x, s.y, 'WASH', this.runClock, true);
           break;
         }
         case 41:
@@ -22275,11 +22485,6 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       }
       this.camera.restoreTransform(ctx);
     }
-    if (this.dayCycle.isNight && this.people.some((v) => v.state !== 'TAKEN') && this.parallax.campfires[0] && this.camera.isVisible(this.parallax.campfires[0].x, this.parallax.campfires[0].y, 120)) {
-      this.camera.applyTransform(ctx);
-      VP.drawFiresideFolk(ctx, this.parallax.campfires[0].x, this.parallax.campfires[0].y + 26, this.runClock);
-      this.camera.restoreTransform(ctx);
-    }
     if (this.liftNets.length) {
       this.camera.applyTransform(ctx);
       for (const n of this.liftNets) if (this.camera.isVisible(n.x + n.dir * 50, n.y, 130)) VP.drawLiftNet(ctx, n.x, n.y, n.dir, n.down, this.runClock);
@@ -22292,156 +22497,7 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       });
       this.camera.restoreTransform(ctx);
     }
-    if (this.hammock && this.camera.isVisible(this.hammock.x, this.hammock.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawHammock(ctx, this.hammock.x, this.hammock.y, this.runClock, this.hammock.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.swing && this.camera.isVisible(this.swing.x, this.swing.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawSwing(ctx, this.swing.x, this.swing.y, this.runClock, this.swing.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.tugRope && this.camera.isVisible(this.tugRope.x, this.tugRope.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawTugRope(ctx, this.tugRope.x, this.tugRope.y, this.runClock, this.tugRope.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.jumpRope && this.camera.isVisible(this.jumpRope.x, this.jumpRope.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawJumpRope(ctx, this.jumpRope.x, this.jumpRope.y, this.runClock, this.jumpRope.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.sackRace && this.camera.isVisible(this.sackRace.x, this.sackRace.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawSackRace(ctx, this.sackRace.x, this.sackRace.y, this.runClock, this.sackRace.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.marbles && this.camera.isVisible(this.marbles.x, this.marbles.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawMarbles(ctx, this.marbles.x, this.marbles.y, this.runClock, this.marbles.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.cockRing && this.camera.isVisible(this.cockRing.x, this.cockRing.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawCockRing(ctx, this.cockRing.x, this.cockRing.y, this.runClock, this.cockRing.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.tuSac && this.camera.isVisible(this.tuSac.x, this.tuSac.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawTuSacMat(ctx, this.tuSac.x, this.tuSac.y, this.runClock, this.tuSac.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.oAnQuan && this.camera.isVisible(this.oAnQuan.x, this.oAnQuan.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawOAnQuan(ctx, this.oAnQuan.x, this.oAnQuan.y, this.runClock, this.oAnQuan.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.loCo && this.camera.isVisible(this.loCo.x, this.loCo.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawLoCo(ctx, this.loCo.x, this.loCo.y, this.runClock, this.loCo.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.spinTop && this.camera.isVisible(this.spinTop.x, this.spinTop.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawSpinTop(ctx, this.spinTop.x, this.spinTop.y, this.runClock, this.spinTop.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.blindGoat && this.camera.isVisible(this.blindGoat.x, this.blindGoat.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawBlindGoat(ctx, this.blindGoat.x, this.blindGoat.y, this.runClock, this.blindGoat.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.hideSeek && this.camera.isVisible(this.hideSeek.x, this.hideSeek.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawHideSeek(ctx, this.hideSeek.x, this.hideSeek.y, this.runClock, this.hideSeek.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.cuopCo && this.camera.isVisible(this.cuopCo.x, this.cuopCo.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawCuopCo(ctx, this.cuopCo.x, this.cuopCo.y, this.runClock, this.cuopCo.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.choiU && this.camera.isVisible(this.choiU.x, this.choiU.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawChoiU(ctx, this.choiU.x, this.choiU.y, this.runClock, this.choiU.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.nemCon && this.camera.isVisible(this.nemCon.x, this.nemCon.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawNemCon(ctx, this.nemCon.x, this.nemCon.y, this.runClock, this.nemCon.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.daCau && this.camera.isVisible(this.daCau.x, this.daCau.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawDaCau(ctx, this.daCau.x, this.daCau.y, this.runClock, this.daCau.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.caKheo && this.camera.isVisible(this.caKheo.x, this.caKheo.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawCaKheo(ctx, this.caKheo.x, this.caKheo.y, this.runClock, this.caKheo.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.rongRan && this.camera.isVisible(this.rongRan.x, this.rongRan.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawRongRan(ctx, this.rongRan.x, this.rongRan.y, this.runClock, this.rongRan.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.lotteryLady && this.camera.isVisible(this.lotteryLady.x, this.lotteryLady.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawLotteryLady(ctx, this.lotteryLady.x, this.lotteryLady.y, this.runClock);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.banhMi && this.camera.isVisible(this.banhMi.x, this.banhMi.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawBanhMi(ctx, this.banhMi.x, this.banhMi.y, this.runClock);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.huTieu && this.camera.isVisible(this.huTieu.x, this.huTieu.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawHuTieu(ctx, this.huTieu.x, this.huTieu.y, this.runClock);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.chaoGa && this.camera.isVisible(this.chaoGa.x, this.chaoGa.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawChaoGa(ctx, this.chaoGa.x, this.chaoGa.y, this.runClock);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.caPhe && this.camera.isVisible(this.caPhe.x, this.caPhe.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawCaPhe(ctx, this.caPhe.x, this.caPhe.y, this.runClock);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.kemOng && this.camera.isVisible(this.kemOng.x, this.kemOng.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawKemOng(ctx, this.kemOng.x, this.kemOng.y, this.runClock);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.xoiLady && this.camera.isVisible(this.xoiLady.x, this.xoiLady.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawXoiLady(ctx, this.xoiLady.x, this.xoiLady.y, this.runClock);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.chuyen && this.camera.isVisible(this.chuyen.x, this.chuyen.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawChuyen(ctx, this.chuyen.x, this.chuyen.y, this.runClock, this.chuyen.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.moCau && this.camera.isVisible(this.moCau.x, this.moCau.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawMoCau(ctx, this.moCau.x, this.moCau.y, this.runClock, this.moCau.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.horseChess && this.camera.isVisible(this.horseChess.x, this.horseChess.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawHorseChess(ctx, this.horseChess.x, this.horseChess.y, this.runClock, this.horseChess.day === this.nightNumber);
-      this.camera.restoreTransform(ctx);
-    }
-    if (this.riceCart && this.camera.isVisible(this.riceCart.x, this.riceCart.y, 90)) {
-      this.camera.applyTransform(ctx);
-      VP.drawRiceCart(ctx, this.riceCart.x, this.riceCart.y);
-      this.camera.restoreTransform(ctx);
-    }
+    // Ganh rong / tro choi san lang / xe lua: da chuyen vao depth queue (kind 63-92) de nha che dung.
     if (this.stunFish.length) {
       this.camera.applyTransform(ctx);
       for (const f of this.stunFish) {
