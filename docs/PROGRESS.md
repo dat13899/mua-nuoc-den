@@ -2,6 +2,37 @@
 
 Cập nhật: 30/11/2026. File này ghi game đang làm tới đâu và việc gì còn dở, để lúc nào cũng làm tiếp được. Quy tắc kỹ thuật và cấu trúc code nằm ở [CLAUDE.md](../CLAUDE.md).
 
+## Pass thử x2 dân làng + sạp chợ — đã xong ngày 30/11/2026
+
+User hỏi lúc 10:49 ngày 30/11/2026 "em xem các asset tăng gấp 2 lần pixel để tăng thêm độ chi tiết thì như nào có ổn không". Đánh giá: x2 được nhưng không nên làm hết một lúc — sprite vẽ bằng code rải khắp mấy chục file, x2 là vẽ lại từng sprite bằng tay (việc tính bằng tuần), tốn bộ nhớ bake gấp 4 lần điểm ảnh, đổi phong cách từ pixel thô sang mịn hơn, x2 dở dang thì lệch nhau; x2 không tự sinh chi tiết, chi tiết phải vẽ thêm. User duyệt thử nhóm nhìn nhiều nhất và xấu nhất trong ảnh live: dân làng + sạp chợ. Xuất phát từ HEAD `e0d20df`, 2 bước code + 1 docs, mỗi bước commit + push riêng, build + check pass. Không gặp lỗi SSH lần này. Không commit lỗi nào lên master.
+
+### Cơ chế x2 tập trung (`Pix.zoom`, `src/sprite_kit.ts`)
+
+Thêm `Pix.zoom(s)` (field `z`, mặc định 1): mọi lệnh vẽ sau `zoom(2)` tự nhân đôi tọa độ, code vẽ cũ giữ nguyên số cũ; mỗi hàm vẽ chỉ cần nhân đôi kích thước/anchor của `bake`, thêm `p.zoom(2)` đầu callback, blit scale 1. `rect()` nhân x/y/w/h với z rồi mới round; `fx()` nhân x/y/w/h; `plank()` nhân số vệt với z² để mật độ vân gỗ không thưa đi. Các phương thức khác funnel qua `rect`/`px`/`ellipse` nên không cần sửa riêng. Ở z=1 hành vi đồng nhất cũ. Riêng 2 hàm dùng helper hệ số 0.65 (`drawPerson` trong `src/villagers.ts`, `drawVillager` trong `src/delta_render.ts` — tọa độ gốc 40×1.3 rồi ×0.65 vào lưới pixel 2 world) đổi hệ số 0.65 → 1.3, OX/OY nhân đôi, buffer nhân đôi, anchor nhân đôi, blit scale 1 — cho chi tiết thật 1 world (kể cả tọa độ R phân số như 0.5, 0.8), không dùng `p.zoom(2)` ở 2 hàm này. Kiểm chứng cơ chế bằng unit test (`/tmp/x2_zoom_test.ts`, bundle esbuild rồi chạy node): zoom(1) đồng nhất với không zoom; zoom(2) là bản phóng đúng 2× của bản 1× (0 pixel lệch); `finish()` ở 2× không crash và có outline; mật độ vân gỗ `plank` giữ đúng tỉ lệ 4.00×. Tia sáng trong mắt dùng tọa độ phân số .5 (vd `p.rect(13.5, 11, 0.5, 0.5, '#ffffff')` → đúng 1 px buffer ở 2×).
+
+### Bước 1 — dân làng x2 (`8c658e4`)
+
+- `drawPerson` (ngoài đồng, ~60 key bake): bake 52×36 → 104×72, neo (20,34) → (40,68); thêm ánh sáng trong mắt, tai, lỗ mũi, khóe miệng cười, nếp nhăn trán người già, vòng đan nón lá + dây đeo cằm, trâm cài tóc bà, đế dép, bo tay áo, phao trắng (câu cá), rơm chổi (quét sân), lá mạ non (cấy lúa), nếp gấp + đường chỉ gấu áo.
+- `drawKidSprite` (16×30) + `drawMilitiaSprite` (52×44): mắt + ánh sáng, tóc mai, cúc áo, đế dép; dải mũ + sao, cổ áo, khóa thắt lưng, mũi giày (dân quân).
+- `drawVillager` (5 nghề ở nhà COOK/WASH/HEALER/FISHER/LAMPWRIGHT): bake 38×36 → 76×72, neo (9,34) → (18,68); thêm mắt thứ hai + ánh sáng, tai, khóe miệng, chỉ cổ áo, nếp gấp áo, dây đeo + cạp tạp dề COOK, gờ bàn giặt WASH, viên cối + tay cầm chày HEALER, nút lưới + sợi chỉ FISHER, tua đèn lồng LAMPWRIGHT, nếp khăn vấn, vòng đan nón lá.
+- `drawStranger` (người lạ): dùng `drawVillager` nên tự x2; đèn lồng 12×16 → 24×32 + quầng đèn 10×8 → 20×16, thêm viền khung + ánh lửa.
+- `village_props.ts` 15 hàm người (bà Tư ngồi, thầy lang, bà bánh bò, bà chè, bà kẹo kéo + 2 đứa trẻ, bà đồ, ông đồ, 2 người bên bếp lửa, 7 gánh rong vé số/xôi/kem ống/bánh mì/cháo gà/cà phê/hủ tiếu): bake ×2, `p.zoom(2)`, blit scale 1; thêm mắt + ánh sáng (tọa độ .5), mũi, miệng, vòng đan nón, nếp khăn/áo, hàng hóa rõ từng món (hạt đậu xanh trên chè, sợi kẹo kéo, thịt gà trong cháo, sữa đặc dưới đáy ly cà phê, sợi mì trong tô hủ tiếu...).
+- `drawRowBoatSprite` (xuồng chèo): bake 36×20 → 72×40, neo (18,16) → (36,32); thêm vân gỗ thân ghe, mắt ghe, mũi, vòng đan nón, nếp gấp áo, trái cây trên ghe, nắp nồi, ánh sáng trên mái chèo.
+- Giữ nguyên kích thước world (dân làng 52 world), hitbox, khung animation, luật, số liệu. `footShadow` (world units), hơi nước live, phản chiếu nước, prompt/khoảng cách tương tác/minimap không đổi.
+
+### Bước 2 — sạp chợ x2 (`4dc5c91`)
+
+- `drawMarketBoatSprite` (ghe chợ phiên, `src/boat_sprites.ts`): bake 48×42 → 96×84, neo (24,37) → (48,74), `p.zoom(2)`, blit scale 1; `renderMarketBoatReflection` (`src/market.ts`) gọi lại hàm này nên tự x2 theo. Không còn prop sạp đất nào khác (đã grep `stall|choPhien|fair` — chợ phiên chính là ghe chợ + 7 gánh rong đã xong bước 1).
+- Thêm chi tiết thật: vân gỗ thân ghe, con ngươi mắt ghe, nan mui đan chéo, đọt lá non trên cây cảnh, nút dây bẹo; hàng mẫu rõ hơn theo từng loại (FOOD: ánh sáng trái cây + lá rau; TRE: đọt tre non; DAU: ánh sáng can dầu; SAT: lưỡi dao; CHARM/HIEM: lõi bùa; GEAR: lưỡi lưỡi câu; DAN: ánh sáng trên đàn; CAU_DOI: chữ vàng; PHAO: chóp phao sáng); người lái ghe có mắt thứ hai + ánh sáng, mũi, vòng đan nón, nếp gấp áo.
+- Giữ nguyên kích thước world, vị trí, hitbox, giá/thưởng, prompt. Gánh rong đã là registry `VENDOR_DEFS` (`src/vendors.ts`) từ refactor vòng 1 — chỉ đổi phần vẽ, không đổi dữ liệu registry.
+
+### Hiệu năng
+
+- Bench bake 1 lần (`/tmp/x2_sprite_bench.ts`, stub ctx, đo toàn bộ key dân làng + sạp chợ): gốc 42,70 ms → sau bước 1: 70,73 ms → sau bước 2: 56,70 ms (dao động giữa các lần đo trên stub ctx; bake chỉ chạy 1 lần lúc load, không phải chi phí mỗi khung). Bộ nhớ bake tăng 4× mỗi sprite (buffer gấp đôi mỗi chiều).
+- Harness `scripts/check_graphics_perf.ts` (stub ctx): gốc Vừa 0,209 / Thấp 0,232 / Cao 0,205 ms/khung; sau bước 1 Vừa 0,173 / Thấp 0,182 / Cao 0,162; sau bước 2 Vừa 0,185 / Thấp 0,194 / Cao 0,168 — trong dải nhiễu, không chậm thêm (harness chỉ đo weather+atmosphere; chi phí raster mỗi khung theo diện tích đích blit, không đổi vì kích thước world giữ nguyên).
+
+Chưa kiểm chứng bằng mắt trên bản live: dân làng có rõ mắt/mũi/miệng và nếp áo hơn không (đặc biệt bà Tư/bà bán vé số/xôi trong ảnh live trước), ghe chợ có rõ vân gỗ/hàng mẫu hơn không, sprite x2 có lệch vị trí/neo so với chân không (đặc biệt dân làng ngoài đồng và người chèo ghe), và game có nặng hơn lúc load không (bake 1 lần tăng ~15–30 ms).
+
 ## Pass refactor vòng 2 — đã xong ngày 30/11/2026
 
 User duyệt làm tiếp sau khi hỏi "sao giảm ít thế" ở refactor lần 2 (vòng 1 chỉ giảm vì code chuyển nhà chứ không biến mất). Xuất phát từ HEAD `6c0ea5f`, `src/game.ts` 22.284 dòng. 2 cụm code + 1 docs, mỗi cụm commit + push riêng, build + check pass, không commit lỗi nào lên master. HEAD cuối code `b06add1`, docs này commit riêng ngay sau. Vẫn ở lại vanilla TypeScript + Vite.
