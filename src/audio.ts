@@ -260,6 +260,20 @@ export class SoundManager {
     return this.bgmEnabled;
   }
 
+  /**
+   * Audit 8.2: an tab -> tat nhac + treo AudioContext (ambience tick da tu
+   * bo qua khi ctx khong 'running'). Hien lai -> mo ctx, nhac do game
+   * khoi dong lai qua updateMusicState (khi resume tu menu tam dung).
+   */
+  suspendForHidden(): void {
+    this.setMusicIntensity('OFF');
+    if (this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+  }
+
+  resumeFromHidden(): void {
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+  }
+
   setMusicIntensity(mode: MusicIntensity) {
     this.musicIntensity = mode;
     if (mode === 'OFF') {

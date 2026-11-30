@@ -1289,6 +1289,17 @@ export class Game {
     // beforeunload cho desktop, pagehide cho mobile/Safari — ca hai chay dong bo.
     window.addEventListener('beforeunload', () => this.saveRunCheckpoint());
     window.addEventListener('pagehide', () => this.saveRunCheckpoint());
+    // Audit 8.2: an tab / chuyen app -> tu tam dung game + dung nhac; hien lai
+    // thi mo lai am thanh (nhac chay lai khi nguoi choi resume tu menu tam dung).
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (this.state === GameState.PLAYING) this.openPauseMenu();
+        this.sound.suspendForHidden();
+      } else {
+        this.sound.resumeFromHidden();
+        if (this.state === GameState.PLAYING) this.updateMusicState();
+      }
+    });
 
     // Charm hooks used to be a direct call inside onZombieKilled; they now
     // listen on the bus so kill reactions live outside the combat path.
