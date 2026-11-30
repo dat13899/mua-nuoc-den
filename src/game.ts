@@ -84,6 +84,7 @@ import {
   BLESSING_EFFECTS_DEFAULT,
   NIGHT_BLESSING_DEFS,
   NIGHT_EVENT_EFFECTS,
+  pickBlessings,
   honForKill,
   nightSpeedMult,
   rogueZombieDamage,
@@ -1633,6 +1634,7 @@ export class Game {
         },
       });
       this.applyNightLightMult();
+      this.openNightBlessing();
       if (omen.starShards) this.starShards = omen.starShards;
       // Vong 17 — cai thien B: chup so tien luc chap toi de nhat ky sang mai ghi duoc dem qua kiem them bao nhieu
       this.cashAtDusk = this.player.cash;
@@ -2552,6 +2554,7 @@ export class Game {
       this.spawner.isIntermission = true;
       this.adaptHorde();
       this.nightOmens.event = 'NONE';
+      this.clearNightBlessing();
       this.applyNightLightMult();
       if (this.serpent && this.serpent.state !== 'DEAD') this.serpent = null;
       this.maLai = [];
@@ -5669,6 +5672,9 @@ export class Game {
     this.nightOmens.event = 'NONE';
     this.nightOmens.lastEvent = 'NONE';
     this.nightBlessing = null;
+    this.blessingDmgDelta = 0;
+    this.blessingRofDelta = 0;
+    this.blessingMaxHpDelta = 0;
     this.pendingStory = null;
     this.blackWaterTick = 0;
     this.hordeAdaptation = 'NONE';
@@ -7066,6 +7072,76 @@ export class Game {
     return d ? { x: d.village.x, y: d.village.y } : null;
   }
 
+  /** GĐ5: đầu đêm chọn 1 trong 3 phước/nguyền (có lợi + có hại, chỉ đêm nay). Dùng lại dialog perk như hội đồng làng. */
+  private openNightBlessing(): void {
+    const cards = pickBlessings(3).map((id) => {
+      const d = NIGHT_BLESSING_DEFS[id];
+      return { id, name: d.name, tag: d.tag, description: d.desc, icon: '' };
+    });
+    this.state = GameState.PAUSED;
+    this.input.clearAll();
+    this.sound.setMusicIntensity('CALM');
+    const title = document.getElementById('perkTitle');
+    const card = title?.parentElement;
+    const badge = card?.querySelector('.modal-badge');
+    const sub = card?.querySelector('.modal-subtitle');
+    const old = [title?.textContent, badge?.textContent, sub?.textContent];
+    const diaryEl = document.getElementById('perkDiary');
+    const oldDiaryHidden = diaryEl?.hidden ?? true;
+    if (title) title.textContent = 'PHƯỚC ĐÊM';
+    if (badge) badge.textContent = this.nightOmens.event !== 'NONE' ? this.nightOmens.label() : 'CHẬP TỐI';
+    if (diaryEl) diaryEl.hidden = true;
+    if (sub) sub.textContent = 'Trời tối rồi — chọn một phước cho đêm nay (có lợi, có hại):';
+    this.ui.openPerkDialog(cards as unknown as Parameters<UIController['openPerkDialog']>[0], (pid) => {
+      if (title) title.textContent = old[0] ?? '';
+      if (badge) badge.textContent = old[1] ?? '';
+      if (sub) sub.textContent = old[2] ?? '';
+      if (diaryEl) diaryEl.hidden = oldDiaryHidden;
+      this.applyNightBlessing(pid as unknown as NightBlessingId);
+      this.state = GameState.PLAYING;
+      this.updateMusicState();
+      this.syncAllUI();
+    });
+  }
+
+  /** GĐ5: áp phước đã chọn cho đêm nay (sát thương/tốc bắn cộng vào modifiers, máu tối đa đổi ngay, quái đông/thêm máu tính vào spawner). */
+  private applyNightBlessing(id: NightBlessingId): void {
+    this.nightBlessing = id;
+    const e = NIGHT_BLESSING_DEFS[id].effects;
+    this.blessingDmgDelta = e.damageMult - 1;
+    this.blessingRofDelta = e.fireRateMult - 1;
+    this.player.modifiers.damageMult += this.blessingDmgDelta;
+    this.player.modifiers.fireRateMult += this.blessingRofDelta;
+    const newMax = Math.max(1, Math.round((this.player.maxHealth + e.maxHpBonus) * e.maxHpMult));
+    this.blessingMaxHpDelta = newMax - this.player.maxHealth;
+    this.player.maxHealth = newMax;
+    this.player.health = Math.min(this.player.health + Math.max(0, this.blessingMaxHpDelta), newMax);
+    if (e.zombieCountMult > 1) {
+      const add = Math.round(this.spawner.zombiesRemainingToSpawn * (e.zombieCountMult - 1));
+      this.spawner.zombiesRemainingToSpawn += add;
+      this.spawner.totalZombiesInWave += add;
+    }
+    this.spawner.blessingHpMult = e.zombieHpMult;
+    this.applyNightLightMult();
+    this.ui.showEventBanner(`✨ Phước đêm: ${NIGHT_BLESSING_DEFS[id].name} — ${NIGHT_BLESSING_DEFS[id].tag}.`, 4500);
+  }
+
+  /** GĐ5: hết đêm — gỡ phước đêm nay (trả lại sát thương/tốc bắn/máu tối đa, quái về bình thường). */
+  private clearNightBlessing(): void {
+    if (!this.nightBlessing) return;
+    this.player.modifiers.damageMult -= this.blessingDmgDelta;
+    this.player.modifiers.fireRateMult -= this.blessingRofDelta;
+    this.blessingDmgDelta = 0;
+    this.blessingRofDelta = 0;
+    if (this.blessingMaxHpDelta !== 0) {
+      this.player.maxHealth -= this.blessingMaxHpDelta;
+      this.player.health = Math.min(this.player.health, this.player.maxHealth);
+      this.blessingMaxHpDelta = 0;
+    }
+    this.spawner.blessingHpMult = 1;
+    this.nightBlessing = null;
+  }
+
   private openPerkDraft() {
     this.state = GameState.PAUSED;
     this.input.clearAll();
@@ -7467,6 +7543,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.coffeeT = Math.max(0, this.coffeeT - dt);
     if (this.coffeeT > 0) this.player.speedMultiplier *= 1.15;
     if (this.silkShirt) this.player.speedMultiplier *= 1.05;
+    // GĐ5: phước Chân nhẹ/Da sắt — tốc chạy đêm nay.
+    this.player.speedMultiplier *= this.nightBlessingEffects().moveSpeedMult;
     this.player.rooted = this.maDa > 0 || this.folkRootT > 0;
     {
       const p = this.player;
@@ -14956,6 +15034,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (rate > 0 && this.character) rate *= 1 - this.character.attrs.GAN * 0.07;
     // GĐ4: Bùa Lặng đang đeo — sợ tăng chậm hơn 20% (chỉ khi sợ đang tăng)
     if (rate > 0 && this.meta.data.meta.equippedCharms.includes('BUA_LANG')) rate *= 0.8;
+    // GĐ5: phước Lòng gan/Lòng sắt — sợ tăng chậm hơn đêm nay.
+    if (rate > 0) rate *= this.nightBlessingEffects().fearMult;
     if (this.resolve === 'GAN') rate = Math.min(rate, 0) - 5;
     this.fear = Math.max(this.resolve === 'HOANG' ? 60 : 0, Math.min(100, this.fear + rate * dt));
     if (this.resolve === 'NONE' && night && this.fear >= 99.5 && !p.isDead) {
@@ -16205,6 +16285,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
   /** GĐ5: phước/nguyền đã chọn cho đêm nay (null = chưa chọn / ban ngày). */
   private nightBlessing: NightBlessingId | null = null;
+  /** GĐ5: phần đã cộng/trừ vào player.modifiers khi chọn phước (để trả lại đúng số lúc bình minh). */
+  private blessingDmgDelta = 0;
+  private blessingRofDelta = 0;
+  /** GĐ5: phần đã cộng/trừ vào player.maxHealth khi chọn phước. */
+  private blessingMaxHpDelta = 0;
 
   /** Hiệu quả phước đêm nay (mặc định = không đổi khi chưa chọn). */
   private nightBlessingEffects(): BlessingEffects {
@@ -16225,16 +16310,18 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return NIGHT_EVENT_EFFECTS[this.nightOmens.event].sightRange;
   }
 
-  /** GĐ5: sát thương quái gây ra = gốc × cấp hiểm (+5%/cấp). Phước (quái mạnh hơn / chịu đòn) nhân thêm ở B4. */
+  /** GĐ5: sát thương quái gây ra = gốc × cấp hiểm (+5%/cấp) × phước (quái mạnh hơn / chịu đòn). */
   private zombieHitDamage(base: number): number {
-    return rogueZombieDamage(base, this.meta.data.meta.danger);
+    const e = this.nightBlessingEffects();
+    return rogueZombieDamage(base, this.meta.data.meta.danger, e.zombieDmgMult, e.dmgTakenMult);
   }
 
-  /** GĐ5: nhân tốc độ quái mỗi khung — khó dần theo đêm (+5%/đêm, chỉ đêm sông/vô tận) × triều cường lội nước bơi nhanh hơn. Phước nhân thêm ở B4. */
+  /** GĐ5: nhân tốc độ quái mỗi khung — khó dần theo đêm (+5%/đêm, chỉ đêm sông/vô tận) × triều cường lội nước bơi nhanh hơn × phước (quái nhanh hơn). */
   private rogueZombieSpeedMult(z: Zombie): number {
     let m = 1;
     if (this.spawner.nightMode) m *= nightSpeedMult(this.spawner.currentWave);
     if (this.nightOmens.event === 'TRIEU_CUONG' && z.wadeDepth > 0) m *= NIGHT_EVENT_EFFECTS.TRIEU_CUONG.swimSpeedMult;
+    m *= this.nightBlessingEffects().zombieSpeedMult;
     return m;
   }
 
@@ -16252,8 +16339,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.totalKills++;
     // GĐ4: hạ Người Chìm rơi Hồn (thường 1, mạnh 5, boss 20), giữ 100% qua các lần chơi
     const honKind = rogueKillKind(z.type, z.affix, !!(z.folk && !z.decoy));
-    // GĐ5: Hồn rơi × cấp hiểm (+10%/cấp) × trăng máu (gấp đôi); phước săn hồn nhân thêm ở B4.
-    const honGot = honForKill(rogueHonForKill(honKind), this.meta.data.meta.danger, this.nightOmens.event === 'TRANG_MAU');
+    // GĐ5: Hồn rơi × cấp hiểm (+10%/cấp) × trăng máu (gấp đôi) × phước săn hồn.
+    const honGot = honForKill(rogueHonForKill(honKind), this.meta.data.meta.danger, this.nightOmens.event === 'TRANG_MAU', this.nightBlessingEffects().honMult);
     this.meta.data.meta.hon += honGot;
     this.honEarnedRun += honGot;
     this.honDirty = true;

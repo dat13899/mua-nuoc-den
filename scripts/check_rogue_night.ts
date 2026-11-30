@@ -107,7 +107,7 @@ must(game, /this\.spawner\.dangerLevel = this\.meta\.data\.meta\.danger/, 'game 
 must(game, /const dangerUp = chapter > prevDone/, 'finishChapter chua tinh chuong moi');
 must(game, /if \(dangerUp\) this\.meta\.data\.meta\.danger \+= 1/, 'finishChapter chua tang cap hiem');
 must(game, /Cấp hiểm \$\{this\.meta\.data\.meta\.danger\}/, 'banner xong chuong chua bao cap hiem');
-must(game, /honForKill\(rogueHonForKill\(honKind\), this\.meta\.data\.meta\.danger, this\.nightOmens\.event === 'TRANG_MAU'\)/, 'Hon roi chua nhan cap hiem/trang mau');
+must(game, /honForKill\(rogueHonForKill\(honKind\), this\.meta\.data\.meta\.danger, this\.nightOmens\.event === 'TRANG_MAU', this\.nightBlessingEffects\(\)\.honMult\)/, 'Hon roi chua nhan cap hiem/trang mau/phuoc san hon');
 must(game, /private zombieHitDamage\(base: number\)/, 'game thieu zombieHitDamage');
 must(game, /this\.player\.takeDamage\(this\.zombieHitDamage\(z\.config\.damage\)\)/, 'quai can chua chiu cap hiem');
 must(game, /const barDamage = this\.zombieHitDamage\(z\.config\.damage\)/, 'quai pha tuong chua chiu cap hiem');
@@ -131,5 +131,23 @@ must(game, /this\.nightBlessing = null;/, 'startNewRun chua reset phuoc dem');
 must(game, /private zombieSightRange\(\): number/, 'game thieu zombieSightRange');
 must(game, /if \(distToPlayer < this\.zombieSightRange\(\)\) \{/, 'tam nhin quai chua dung zombieSightRange');
 mustNot(game, /playerLightMult = this\.meta\.data\.meta\.equippedCharms\.includes\('BUA_SANG'\) \? 1\.2 : 1/, 'tam nhin dem phai tinh qua applyNightLightMult, khong gan truc tiep nua');
+
+// 10. B4: phước/nguyền đầu đêm — dialog chọn 1 trong 3 + áp/gỡ + các hook.
+must(game, /private openNightBlessing\(\): void/, 'game thieu openNightBlessing');
+must(game, /pickBlessings\(3\)/, 'dialog phuoc phai chon 3');
+must(game, /title\.textContent = 'PHƯỚC ĐÊM'/, 'dialog phuoc thieu tieu de PHƯỚC ĐÊM');
+must(game, /this\.openNightBlessing\(\);/, 'chap toi chua mo dialog chon phuoc');
+must(game, /private applyNightBlessing\(id: NightBlessingId\): void/, 'game thieu applyNightBlessing');
+must(game, /this\.player\.modifiers\.damageMult \+= this\.blessingDmgDelta/, 'phuoc chua cong sat thuong vao modifiers');
+must(game, /this\.player\.modifiers\.fireRateMult \+= this\.blessingRofDelta/, 'phuoc chua cong toc ban vao modifiers');
+must(game, /this\.player\.maxHealth = newMax/, 'phuoc chua doi mau toi da');
+must(game, /this\.spawner\.blessingHpMult = e\.zombieHpMult/, 'phuoc Long sat chua set blessingHpMult');
+must(game, /private clearNightBlessing\(\): void/, 'game thieu clearNightBlessing');
+must(game, /this\.clearNightBlessing\(\);/, 'binh minh chua go phuoc dem');
+must(game, /this\.player\.modifiers\.damageMult -= this\.blessingDmgDelta/, 'go phuoc chua tra lai sat thuong');
+must(game, /this\.player\.speedMultiplier \*= this\.nightBlessingEffects\(\)\.moveSpeedMult/, 'phuoc chua nhan toc chay');
+must(game, /rate \*= this\.nightBlessingEffects\(\)\.fearMult/, 'phuoc chua nhan toc do so tang');
+must(game, /rogueZombieDamage\(base, this\.meta\.data\.meta\.danger, e\.zombieDmgMult, e\.dmgTakenMult\)/, 'zombieHitDamage chua nhan phuoc');
+must(game, /m \*= this\.nightBlessingEffects\(\)\.zombieSpeedMult/, 'toc quai chua nhan phuoc');
 
 console.log('rogue_night OK');
