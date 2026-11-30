@@ -80,7 +80,16 @@ import {
   MAX_EQUIPPED_CHARMS,
   type PersistentBuildKind,
 } from './bigupdate';
-import { NIGHT_EVENT_EFFECTS, honForKill, nightSpeedMult, rogueZombieDamage } from './rogue_night';
+import {
+  BLESSING_EFFECTS_DEFAULT,
+  NIGHT_BLESSING_DEFS,
+  NIGHT_EVENT_EFFECTS,
+  honForKill,
+  nightSpeedMult,
+  rogueZombieDamage,
+  type BlessingEffects,
+  type NightBlessingId,
+} from './rogue_night';
 import { folkCap, folkName, FOLK_VALUE, guardStats, applyFolkXp, TURRET_UNMANNED_BASE, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity, availableGuardPosts, availableGardenPosts, postLabel, FOLK_XP_LEVEL_2, FOLK_XP_LEVEL_3 } from './folk_roles';
 import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
@@ -1623,6 +1632,7 @@ export class Game {
           this.goldBeachDay = night;
         },
       });
+      this.applyNightLightMult();
       if (omen.starShards) this.starShards = omen.starShards;
       // Vong 17 — cai thien B: chup so tien luc chap toi de nhat ky sang mai ghi duoc dem qua kiem them bao nhieu
       this.cashAtDusk = this.player.cash;
@@ -1834,7 +1844,7 @@ export class Game {
     }
     // late afternoon: the coming night's omen is settled now, and if there is one the crows gather
     if (crossed(0.4) && this.nightNumber + 1 >= 2 && !this.nightOmens.foreEvent) {
-      const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM'];
+      const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM', 'DEM_YEN'];
       if (this.lighting.weatherEnabled) pool.push('GIONG');
       const pick = pool.filter((e) => e !== this.nightOmens.lastEvent);
       this.nightOmens.foreEvent = pick[Math.floor(Math.random() * pick.length)];
@@ -2542,6 +2552,7 @@ export class Game {
       this.spawner.isIntermission = true;
       this.adaptHorde();
       this.nightOmens.event = 'NONE';
+      this.applyNightLightMult();
       if (this.serpent && this.serpent.state !== 'DEAD') this.serpent = null;
       this.maLai = [];
       this.wisps.reset();
@@ -4876,7 +4887,7 @@ export class Game {
     if (rs && !this.dayCycle.isNight && this.radioDay !== this.nightNumber && Math.hypot(rs.x - this.player.x, rs.y - this.player.y) < 60) {
       this.radioDay = this.nightNumber;
       if (!this.nightOmens.foreEvent) {
-        const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM'];
+        const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM', 'DEM_YEN'];
         if (this.lighting.weatherEnabled) pool.push('GIONG');
         const pick = pool.filter((e) => e !== this.nightOmens.lastEvent);
         this.nightOmens.foreEvent = pick[Math.floor(Math.random() * pick.length)];
@@ -5571,8 +5582,8 @@ export class Game {
     this.glCompositor.clearEffects();
     if (this.terrain.delta) this.lighting.clearWeather();
     else this.lighting.initWeather(getMapMeta(mapId).weather);
-    // GĐ4: Bùa Sáng đang đeo — tầm nhìn đêm +20%
-    this.lighting.playerLightMult = this.meta.data.meta.equippedCharms.includes('BUA_SANG') ? 1.2 : 1;
+    // GĐ5: tầm nhìn đêm = bùa Sáng × sương mù × phước (xem applyNightLightMult).
+    this.applyNightLightMult();
     this.weather.reset();
     this.ultFx.clear();
     this.flowField.markDirty();
@@ -5657,6 +5668,7 @@ export class Game {
     this.vowHpTaken = 0;
     this.nightOmens.event = 'NONE';
     this.nightOmens.lastEvent = 'NONE';
+    this.nightBlessing = null;
     this.pendingStory = null;
     this.blackWaterTick = 0;
     this.hordeAdaptation = 'NONE';
@@ -8840,7 +8852,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.sound.playPickup();
       // Nghe chuyen ma xong biet diem dem mai: gieo som diem cua dem sau, de sang mai crossed(0.4) khong gieo de len
       if (!this.nightOmens.foreEvent) {
-        const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM'];
+        const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM', 'DEM_YEN'];
         if (this.lighting.weatherEnabled) pool.push('GIONG');
         const pick = pool.filter((e) => e !== this.nightOmens.lastEvent);
         this.nightOmens.foreEvent = pick[Math.floor(Math.random() * pick.length)];
@@ -12584,7 +12596,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.nightOmens.foreEvent = null;
       lines.push('Đêm nay trời yên, sông lặng. Chỉ lũ Người Chìm thường thôi.');
     } else {
-      const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM'];
+      const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM', 'DEM_YEN'];
       if (this.lighting.weatherEnabled) pool.push('GIONG');
       const pick = pool.filter((e) => e !== this.nightOmens.lastEvent);
       this.nightOmens.foreEvent = pick[Math.floor(Math.random() * pick.length)];
@@ -15599,7 +15611,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
       const distToPlayer = MathUtils.distance(z.x, z.y, px, py);
       let hasLOS = false;
-      if (distToPlayer < 440) {
+      if (distToPlayer < this.zombieSightRange()) {
         if (!highCrowd || distToPlayer < 160 || z.type === ZombieType.BOSS || z.type === ZombieType.SPITTER || ((z.id + this.frameTick) & 1) === 0) {
           hasLOS = this.terrain.checkLineOfSight(z.x, z.y, px, py);
         }
@@ -16189,6 +16201,28 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
       curr = nextTarget;
     }
+  }
+
+  /** GĐ5: phước/nguyền đã chọn cho đêm nay (null = chưa chọn / ban ngày). */
+  private nightBlessing: NightBlessingId | null = null;
+
+  /** Hiệu quả phước đêm nay (mặc định = không đổi khi chưa chọn). */
+  private nightBlessingEffects(): BlessingEffects {
+    return this.nightBlessing ? NIGHT_BLESSING_DEFS[this.nightBlessing].effects : BLESSING_EFFECTS_DEFAULT;
+  }
+
+  /** GĐ5: nhân tầm nhìn đêm = bùa Sáng (×1.2) × sương mù (×0.7) × phước Mắt tinh/Mắt sáng (B4). */
+  private applyNightLightMult(): void {
+    let m = 1;
+    if (this.meta.data.meta.equippedCharms.includes('BUA_SANG')) m *= 1.2;
+    if (this.nightOmens.event === 'SUONG') m *= NIGHT_EVENT_EFFECTS.SUONG.visionMult;
+    m *= this.nightBlessingEffects().visionMult;
+    this.lighting.playerLightMult = m;
+  }
+
+  /** GĐ5: tầm quái nhìn thấy bạn — sương mù rút ngắn (440 → 300), spitter/boss phát hiện muộn hơn. */
+  private zombieSightRange(): number {
+    return NIGHT_EVENT_EFFECTS[this.nightOmens.event].sightRange;
   }
 
   /** GĐ5: sát thương quái gây ra = gốc × cấp hiểm (+5%/cấp). Phước (quái mạnh hơn / chịu đòn) nhân thêm ở B4. */

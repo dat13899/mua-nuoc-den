@@ -9,6 +9,7 @@
 // goes through NightOmens now.
 
 import type { DeltaWorld } from './delta_world';
+import { NIGHT_EVENT_EFFECTS } from './rogue_night';
 import type { WaveSpawner } from './spawner';
 
 export type NightEvent = 'NONE' | 'SUONG' | 'TRANG_MAU' | 'TRIEU_CUONG' | 'GIONG' | 'KHONG_TRANG' | 'TRANG_RAM' | 'DEM_YEN';
@@ -71,6 +72,7 @@ export class NightOmens {
   duskCardLine(): string {
     switch (this.foreEvent) {
       case 'TRANG_MAU': return 'Trăng đỏ lên rồi — đạn bạc mới xuyên được bóng trăng.';
+      case 'DEM_YEN': return 'Đêm yên, sông lặng — thở phào một đêm, ráng hồi sức.';
       case 'TRIEU_CUONG': return 'Nước dâng cao lắm, coi chừng lũ cuốn trôi bẫy.';
       case 'KHONG_TRANG': return 'Đêm không trăng, ma trơi dẫn đường đó — đi theo nó mà dò.';
       case 'TRANG_RAM': return 'Đêm rằm, cả làng ra bến thả hoa đăng cầu an.';
@@ -98,7 +100,7 @@ export class NightOmens {
       this.event = 'NONE';
       return { text: '' };
     }
-    const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM'];
+    const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM', 'DEM_YEN'];
     if (ctx.weatherEnabled) pool.push('GIONG');
     const pick = pool.filter((e) => e !== this.lastEvent);
     this.event = this.foreEvent ?? pick[Math.floor(Math.random() * pick.length)];
@@ -115,10 +117,16 @@ export class NightOmens {
         ctx.forceStorm(0.95);
         return { text: ' ⛈ Giông sét: sét đánh liên hồi, tránh xa chỗ nước.' };
       case 'TRANG_MAU': {
-        const extra = Math.round(ctx.spawner.totalZombiesInWave * 0.35);
+        const extra = Math.round(ctx.spawner.totalZombiesInWave * (NIGHT_EVENT_EFFECTS.TRANG_MAU.countMult - 1));
         ctx.spawner.totalZombiesInWave += extra;
         ctx.spawner.zombiesRemainingToSpawn += extra;
         return { text: ' 🌕 Trăng máu: chúng kéo lên đông gấp bội, mà con nào cũng đáng gấp đôi tiền. Nhớ đạn bạc: bắn ma thì đau gấp đôi!' };
+      }
+      case 'DEM_YEN': {
+        const cut = Math.round(ctx.spawner.totalZombiesInWave * (1 - NIGHT_EVENT_EFFECTS.DEM_YEN.countMult));
+        ctx.spawner.totalZombiesInWave -= cut;
+        ctx.spawner.zombiesRemainingToSpawn -= cut;
+        return { text: ' 🌙 Đêm yên: sông lặng gió êm, chúng kéo lên thưa hơn hẳn.' };
       }
       case 'SUONG':
         return { text: ' 🌫 Sương mù: trắng xóa bờ sông, chỉ nghe tiếng bì bõm.' };

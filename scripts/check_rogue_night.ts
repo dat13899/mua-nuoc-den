@@ -21,6 +21,7 @@ import {
 const root = new URL('..', import.meta.url).pathname;
 const read = (p: string) => fs.readFileSync(root + p, 'utf8');
 const must = (hay: string, re: RegExp, msg: string) => assert.ok(re.test(hay), msg);
+const mustNot = (hay: string, re: RegExp, msg: string) => assert.ok(!re.test(hay), msg);
 
 // 1. Bảng hiệu quả sự kiện đêm: đủ 8 sự kiện (7 cũ + DEM_YEN mới).
 assert.equal(Object.keys(NIGHT_EVENT_EFFECTS).length, 8, 'phai co 8 su kien dem');
@@ -115,5 +116,20 @@ must(game, /private rogueZombieSpeedMult\(z: Zombie\)/, 'game thieu rogueZombieS
 must(game, /z\.speedMultiplier \*= this\.rogueZombieSpeedMult\(z\)/, 'toc quai chua nhan theo dem/trieu cuong');
 must(game, /nightSpeedMult\(this\.spawner\.currentWave\)/, 'toc quai chua nhan +5%/dem');
 must(game, /NIGHT_EVENT_EFFECTS\.TRIEU_CUONG\.swimSpeedMult/, 'trieu cuong chua cho quai boi nhanh');
+
+// 9. B3: sự kiện đêm roguelite (DEM_YEN, trăng máu +50%, sương mù tối + nhìn gần).
+must(omens, /\['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM', 'DEM_YEN'\]/, 'pool roll chua co DEM_YEN');
+must(omens, /case 'DEM_YEN': \{/, 'roll chua co case DEM_YEN');
+must(omens, /NIGHT_EVENT_EFFECTS\.DEM_YEN\.countMult/, 'DEM_YEN chua tru quai theo bang');
+must(omens, /NIGHT_EVENT_EFFECTS\.TRANG_MAU\.countMult - 1/, 'trang mau chua +50% theo bang');
+must(omens, /case 'DEM_YEN': return 'Đêm yên/, 'du bao chieu toi chua co DEM_YEN');
+assert.equal((game.match(/\['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM', 'DEM_YEN'\]/g) || []).length, 4, '4 pool du bao (thay lang/dai/chuyen ma/thay boi) phai co DEM_YEN');
+must(game, /private applyNightLightMult\(\): void/, 'game thieu applyNightLightMult');
+must(game, /NIGHT_EVENT_EFFECTS\.SUONG\.visionMult/, 'suong mu chua toi tam nhin');
+must(game, /this\.applyNightLightMult\(\);/, 'chua goi applyNightLightMult');
+must(game, /this\.nightBlessing = null;/, 'startNewRun chua reset phuoc dem');
+must(game, /private zombieSightRange\(\): number/, 'game thieu zombieSightRange');
+must(game, /if \(distToPlayer < this\.zombieSightRange\(\)\) \{/, 'tam nhin quai chua dung zombieSightRange');
+mustNot(game, /playerLightMult = this\.meta\.data\.meta\.equippedCharms\.includes\('BUA_SANG'\) \? 1\.2 : 1/, 'tam nhin dem phai tinh qua applyNightLightMult, khong gan truc tiep nua');
 
 console.log('rogue_night OK');

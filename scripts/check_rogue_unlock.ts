@@ -136,7 +136,7 @@ must(game, /equippedCharms\.includes\('BUA_MAY'\) \? 1\.15 : 1/, 'BUA_MAY chua +
 must(spawner, /roll > 0\.23 \* dropMult/, 'rollDrop chua nhan dropMult');
 must(lighting, /playerLightMult: number = 1/, 'Lighting chua co playerLightMult');
 must(lighting, /185 \* this\.playerLightMult/, 'BUA_SANG chua mo rong tam nhin dem');
-must(game, /equippedCharms\.includes\('BUA_SANG'\) \? 1\.2 : 1/, 'BUA_SANG chua set playerLightMult o startNewRun');
+must(game, /equippedCharms\.includes\('BUA_SANG'\)\) m \*= 1\.2/, 'BUA_SANG chua x1.2 tam nhin trong applyNightLightMult (GĐ5)');
 
 // 4. Chó Mực: mua đủ 5, cộng dồn, không mua trùng.
 assert.deepEqual(
