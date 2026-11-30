@@ -78,6 +78,7 @@ import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
 import * as VP from './village_props';
 import { PLAZA_FIGURE_DRAW, type PlazaFigureRef } from './plaza_figures';
 import { CritterSystem, type CritterCtx } from './critters';
+import { VendorSystem, type VendorCtx } from './vendors';
 import * as CS from './critter_sprites';
 import * as TR from './trap_sprites';
 import * as PO from './poi_sprites';
@@ -204,6 +205,27 @@ export class Game {
       sound: this.sound,
       particles: this.particles,
       camera: this.camera,
+    };
+  }
+
+  private vendorCtx(): VendorCtx {
+    return {
+      player: this.player,
+      isNight: this.dayCycle.isNight,
+      time01: this.dayCycle.time01,
+      nightNumber: this.nightNumber,
+      particles: this.particles,
+      sound: this.sound,
+      eat: (n) => this.eat(n),
+      heal: (n) => {
+        this.player.health = Math.min(this.player.maxHealth, this.player.health + n);
+      },
+      addFear: (n) => {
+        this.fear = Math.max(0, this.fear + n);
+      },
+      addHeat: (n) => {
+        this.heat = Math.max(0, this.heat + n);
+      },
     };
   }
   /** Crates and oil drums floating down the river */
@@ -383,27 +405,8 @@ export class Game {
   private fisherman: { x: number; y: number; state: string } | null = null;
   /** Vong 17 — chuong bo cau dua thu: gui thu $5 mot lan/ngay, sang sau bo cau ve mang qua tu xom ben */
   private pigeonCoop: { x: number; y: number; sentDay: number } | null = null;
-  /** Vòng 38 — mua vé số của bà bán vé số dạo: chiều (0.3–0.45) bà ghé sân làng, E mua 1 vé $2/ngày; sáng hôm sau dò số: 15% trúng độc đắc $50, 35% trúng an ủi $5, còn lại trượt */
-  private lotteryLady: { x: number; y: number } | null = null;
-  private lotteryTicketDay = -1;
-  /** Vòng 39 — chú bán kem ống ghé làng buổi trưa: trưa (0.2–0.35) chú ghé sân làng, E mua 1 kem ống $2/ngày, ăn ngay +15 bụng, mát 10, bớt 5 sợ */
-  private kemOng: { x: number; y: number } | null = null;
-  private kemOngDay = -1;
-  /** Vòng 41 — chú bán bánh mì ghé làng buổi sáng: sáng (0.05–0.3) chú ghé sân làng, E mua 1 ổ bánh mì $3/ngày, ăn ngay +30 bụng, bớt 5 sợ */
-  private banhMi: { x: number; y: number } | null = null;
-  private banhMiDay = -1;
-  /** Vòng 42 — chú bán hủ tiếu gõ ghé làng buổi sáng: sáng (0.05–0.3) chú ghé sân làng, E mua 1 tô hủ tiếu $4/ngày, ăn ngay +35 bụng, bớt 5 sợ */
-  private huTieu: { x: number; y: number } | null = null;
-  private huTieuDay = -1;
-  /** Vòng 43 — chú bán cà phê sữa đá ghé làng buổi sáng: sáng (0.05–0.3) chú ghé sân làng, E mua 1 ly $3/ngày, uống ngay +10 bụng, bớt 10 sợ */
-  private caPhe: { x: number; y: number } | null = null;
-  private caPheDay = -1;
-  /** Vòng 44 — bà bán cháo gà ghé làng buổi sáng: sáng (0.05–0.3) bà ghé sân làng, E mua 1 tô cháo gà $4/ngày, ăn ngay +30 bụng, +10 máu, bớt 5 sợ */
-  private chaoGa: { x: number; y: number } | null = null;
-  private chaoGaDay = -1;
-  /** Vòng 40 — bà bán xôi ghé làng buổi sáng: sáng (0.05–0.3) bà ghé sân làng, E mua 1 gói xôi $3/ngày, ăn ngay +25 bụng, bớt 5 sợ */
-  private xoiLady: { x: number; y: number } | null = null;
-  private xoiDay = -1;
+  /** Gánh rong ghé sân làng (vòng 38-44): vị trí + ngày đã mua của cả 7 gánh nằm trong VendorSystem. */
+  private vendors = new VendorSystem();
   /** Vong 18 — chuong ga de trung: cho an 1 rau ban ngay, sang sau ga de 1-2 trung vo bep */
   private henCoop: { x: number; y: number; fedDay: number; eggs: number } | null = null;
   /** Vong 18 — cay dua xiem: treo 1 lan/ngay hai 2 dua vo kho (dua dung uong, cung mo, nau an) */
@@ -1025,8 +1028,6 @@ export class Game {
   private tokayBarkDay = -1;
   /** Vòng 44 — cải thiện B: Mực sủa báo kiến vàng bò lên gốc cây lần đầu trong ngày (1 lần/ngày) */
   private kienVangBarkDay = -1;
-  /** Vòng 44 — cải thiện C: Mực sủa báo bà bán cháo gà ghé sân làng buổi sáng (1 lần/ngày) */
-  private chaoGaBarkDay = -1;
   /** Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày (1 lần/ngày) */
   private cicadaBarkDay = -1;
   private cricketFightDay = -1;
@@ -2075,10 +2076,12 @@ export class Game {
       if (this.weather.gust) this.particles.spawnFloatingText('Gió chướng thổi lồng lộng: trưa mát, mà lửa bén là cháy lan dữ lắm', this.player.x, this.player.y - 70, '#d0e8f0', 12);
     }
     // Vòng 44 — cải thiện C: Mực sủa báo bà bán cháo gà ghé sân làng buổi sáng, kẻo hết sáng bà gánh đi mà không để ý (như báo gánh chè)
-    if (crossed(0.05) && this.chaoGa && this.chaoGaBarkDay !== this.nightNumber) {
-      this.chaoGaBarkDay = this.nightNumber;
-      this.dog.barked = 'Gâu gâu! Bà bán cháo gà ghé sân làng rồi — $4 một tô nóng hổi, ăn vô no bụng lại hồi máu!';
-      this.ui.showEventBanner('🍲 Bà bán cháo gà ghé sân làng! Mực sủa báo — $4 một tô, ăn +30 bụng, +10 máu.', 5000);
+    if (crossed(0.05)) {
+      const bark = this.vendors.maybeBarkChaoGa(this.nightNumber);
+      if (bark) {
+        this.dog.barked = bark.bark;
+        this.ui.showEventBanner(bark.banner, 5000);
+      }
     }
     // Vong 11 — thay lang ghe lang: ngay 2, 9, 16... thay lang chong xuong toi ghe lang mot ngay
     if (crossed(0.05) && this.nightNumber % 7 === 2 && this.terrain.delta && !this.healer) {
@@ -2785,22 +2788,7 @@ export class Game {
             this.particles.spawnFloatingText('Bồ câu về mang theo 1 lá bùa lạ', this.player.x, this.player.y - 110, '#ffd27a', 11);
           }
         }
-        // Vòng 38 — vé số: sáng hôm sau dò số vé mua chiều qua — 15% trúng độc đắc $50, 35% trúng an ủi $5, còn lại trượt
-        if (this.lotteryTicketDay === this.nightNumber - 1) {
-          this.lotteryTicketDay = -1;
-          const lr = Math.random();
-          if (lr < 0.15) {
-            this.player.cash += 50;
-            this.sound.playAchievement();
-            this.particles.spawnFloatingText('Dò số trúng độc đắc! Tờ vé số $2 hóa $50 — cả làng xúm lại chúc mừng', this.player.x, this.player.y - 120, '#ffd27a', 12);
-          } else if (lr < 0.5) {
-            this.player.cash += 5;
-            this.sound.playPickup();
-            this.particles.spawnFloatingText('Dò số trúng an ủi $5 — gỡ lại vốn vé số chiều qua', this.player.x, this.player.y - 120, '#e8d07a', 11);
-          } else {
-            this.particles.spawnFloatingText('Dò số trượt rồi — tờ vé số chiều qua chỉ là giấy lộn, mai mua lại vận may mới', this.player.x, this.player.y - 120, '#c8b890', 11);
-          }
-        }
+        this.vendors.resolveLottery({ nightNumber: this.nightNumber, player: this.player, sound: this.sound, particles: this.particles });
         this.diary.writeDawnPage(
           {
             nightNumber: this.nightNumber,
@@ -4932,125 +4920,7 @@ export class Game {
       return true;
     }
     // Vong 17 — chuong bo cau dua thu: gui thu $5 mot lan/ngay, sang sau bo cau ve mang qua
-    // Vòng 38 — mua vé số của bà bán vé số dạo: chiều (0.3-0.45) bà ghé sân làng, E mua 1 vé $2/ngày; sáng hôm sau dò số — 15% trúng độc đắc $50, 35% trúng an ủi $5
-    const ltl = this.lotteryLady;
-    if (ltl && !this.dayCycle.isNight && Math.hypot(ltl.x - this.player.x, ltl.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (this.lotteryTicketDay === this.nightNumber) this.particles.spawnFloatingText('Hôm nay mua vé rồi, sáng mai dò số nhé', ltl.x, ltl.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Bà bán vé số chỉ ghé buổi chiều thôi, chiều ra sân làng gặp bà', ltl.x, ltl.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 2) this.particles.spawnFloatingText('Mua 1 vé số cần $2 — trong túi không đủ tiền', ltl.x, ltl.y - 50, '#f87171', 11);
-      else {
-        this.player.cash -= 2;
-        this.lotteryTicketDay = this.nightNumber;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Mua 1 vé số $2 của bà — sáng mai dò số, trúng độc đắc $50, an ủi $5', ltl.x, ltl.y - 50, '#e8d07a', 11);
-      }
-      return true;
-    }
-    // Vòng 40 — bà bán xôi ghé làng buổi sáng: sáng (0.05–0.3) bà ghé sân làng, E mua 1 gói xôi $3/ngày, ăn ngay +25 bụng, bớt 5 sợ
-    const xoi = this.xoiLady;
-    if (xoi && !this.dayCycle.isNight && Math.hypot(xoi.x - this.player.x, xoi.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (this.xoiDay === this.nightNumber) this.particles.spawnFloatingText('Hôm nay ăn xôi rồi, mai bà lại ghé', xoi.x, xoi.y - 50, '#c8b890', 11);
-      else if (t < 0.05 || t >= 0.3) this.particles.spawnFloatingText('Bà bán xôi chỉ ghé buổi sáng thôi, sáng ra sân làng gặp bà', xoi.x, xoi.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 3) this.particles.spawnFloatingText('Mua 1 gói xôi cần $3 — trong túi không đủ tiền', xoi.x, xoi.y - 50, '#f87171', 11);
-      else {
-        this.player.cash -= 3;
-        this.xoiDay = this.nightNumber;
-        this.eat(25);
-        this.fear = Math.max(0, this.fear - 5);
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Ăn gói xôi đậu xanh thơm dẻo: +25 bụng, bớt 5 sợ', xoi.x, xoi.y - 50, '#f0d890', 11);
-      }
-      return true;
-    }
-    // Vòng 44 — bà bán cháo gà ghé làng buổi sáng: sáng (0.05–0.3) bà ghé sân làng, E mua 1 tô cháo gà $4/ngày, ăn ngay +30 bụng, +10 máu, bớt 5 sợ
-    const cg = this.chaoGa;
-    if (cg && !this.dayCycle.isNight && Math.hypot(cg.x - this.player.x, cg.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (this.chaoGaDay === this.nightNumber) this.particles.spawnFloatingText('Hôm nay ăn cháo gà rồi, mai bà lại ghé', cg.x, cg.y - 50, '#c8b890', 11);
-      else if (t < 0.05 || t >= 0.3) this.particles.spawnFloatingText('Bà bán cháo gà chỉ ghé buổi sáng thôi, sáng ra sân làng gặp bà', cg.x, cg.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 4) this.particles.spawnFloatingText('Mua 1 tô cháo gà cần $4 — trong túi không đủ tiền', cg.x, cg.y - 50, '#f87171', 11);
-      else {
-        this.player.cash -= 4;
-        this.chaoGaDay = this.nightNumber;
-        this.eat(30);
-        this.player.health = Math.min(this.player.maxHealth, this.player.health + 10);
-        this.fear = Math.max(0, this.fear - 5);
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Ăn tô cháo gà nóng hổi thơm nức: +30 bụng, +10 máu, bớt 5 sợ', cg.x, cg.y - 50, '#f0d8a0', 11);
-      }
-      return true;
-    }
-    // Vòng 43 — chú bán cà phê sữa đá ghé làng buổi sáng: sáng (0.05–0.3) chú ghé sân làng, E mua 1 ly $3/ngày, uống ngay +10 bụng, bớt 10 sợ
-    const cpf = this.caPhe;
-    if (cpf && !this.dayCycle.isNight && Math.hypot(cpf.x - this.player.x, cpf.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (this.caPheDay === this.nightNumber) this.particles.spawnFloatingText('Hôm nay uống cà phê rồi, mai chú lại ghé', cpf.x, cpf.y - 50, '#c8b890', 11);
-      else if (t < 0.05 || t >= 0.3) this.particles.spawnFloatingText('Chú bán cà phê chỉ ghé buổi sáng thôi, sáng ra sân làng gặp chú', cpf.x, cpf.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 3) this.particles.spawnFloatingText('Mua 1 ly cà phê sữa đá cần $3 — trong túi không đủ tiền', cpf.x, cpf.y - 50, '#f87171', 11);
-      else {
-        this.player.cash -= 3;
-        this.caPheDay = this.nightNumber;
-        this.eat(10);
-        this.fear = Math.max(0, this.fear - 10);
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Uống ly cà phê sữa đá mát lạnh tỉnh cả người: +10 bụng, bớt 10 sợ', cpf.x, cpf.y - 50, '#8a5a2a', 11);
-      }
-      return true;
-    }
-    // Vòng 42 — chú bán hủ tiếu gõ ghé làng buổi sáng: sáng (0.05–0.3) chú ghé sân làng, E mua 1 tô hủ tiếu $4/ngày, ăn ngay +35 bụng, bớt 5 sợ
-    const ht = this.huTieu;
-    if (ht && !this.dayCycle.isNight && Math.hypot(ht.x - this.player.x, ht.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (this.huTieuDay === this.nightNumber) this.particles.spawnFloatingText('Hôm nay ăn hủ tiếu rồi, mai chú lại ghé', ht.x, ht.y - 50, '#c8b890', 11);
-      else if (t < 0.05 || t >= 0.3) this.particles.spawnFloatingText('Chú bán hủ tiếu chỉ ghé buổi sáng thôi, sáng ra sân làng gặp chú', ht.x, ht.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 4) this.particles.spawnFloatingText('Mua 1 tô hủ tiếu cần $4 — trong túi không đủ tiền', ht.x, ht.y - 50, '#f87171', 11);
-      else {
-        this.player.cash -= 4;
-        this.huTieuDay = this.nightNumber;
-        this.eat(35);
-        this.fear = Math.max(0, this.fear - 5);
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Ăn tô hủ tiếu gõ nóng hổi thơm nước lèo: +35 bụng, bớt 5 sợ', ht.x, ht.y - 50, '#e8a020', 11);
-      }
-      return true;
-    }
-    // Vòng 41 — chú bán bánh mì ghé làng buổi sáng: sáng (0.05–0.3) chú ghé sân làng, E mua 1 ổ bánh mì $3/ngày, ăn ngay +30 bụng, bớt 5 sợ
-    const bm = this.banhMi;
-    if (bm && !this.dayCycle.isNight && Math.hypot(bm.x - this.player.x, bm.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (this.banhMiDay === this.nightNumber) this.particles.spawnFloatingText('Hôm nay ăn bánh mì rồi, mai chú lại ghé', bm.x, bm.y - 50, '#c8b890', 11);
-      else if (t < 0.05 || t >= 0.3) this.particles.spawnFloatingText('Chú bán bánh mì chỉ ghé buổi sáng thôi, sáng ra sân làng gặp chú', bm.x, bm.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 3) this.particles.spawnFloatingText('Mua 1 ổ bánh mì cần $3 — trong túi không đủ tiền', bm.x, bm.y - 50, '#f87171', 11);
-      else {
-        this.player.cash -= 3;
-        this.banhMiDay = this.nightNumber;
-        this.eat(30);
-        this.fear = Math.max(0, this.fear - 5);
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Ăn ổ bánh mì giòn rụm thơm bơ: +30 bụng, bớt 5 sợ', bm.x, bm.y - 50, '#e8c820', 11);
-      }
-      return true;
-    }
-    // Vòng 39 — chú bán kem ống ghé làng buổi trưa: trưa (0.2–0.35) chú ghé sân làng, E mua 1 kem ống $2/ngày, ăn ngay +15 bụng, mát 10, bớt 5 sợ
-    const kem = this.kemOng;
-    if (kem && !this.dayCycle.isNight && Math.hypot(kem.x - this.player.x, kem.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (this.kemOngDay === this.nightNumber) this.particles.spawnFloatingText('Hôm nay ăn kem rồi, mai chú lại ghé', kem.x, kem.y - 50, '#c8b890', 11);
-      else if (t < 0.2 || t >= 0.35) this.particles.spawnFloatingText('Chú bán kem ống chỉ ghé buổi trưa thôi, trưa ra sân làng gặp chú', kem.x, kem.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 2) this.particles.spawnFloatingText('Mua 1 kem ống cần $2 — trong túi không đủ tiền', kem.x, kem.y - 50, '#f87171', 11);
-      else {
-        this.player.cash -= 2;
-        this.kemOngDay = this.nightNumber;
-        this.eat(15);
-        this.heat = Math.max(0, this.heat - 10);
-        this.fear = Math.max(0, this.fear - 5);
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Ăn kem ống mát lạnh ngọt lịm: +15 bụng, mát người, bớt 5 sợ', kem.x, kem.y - 50, '#a8e8f0', 11);
-      }
-      return true;
-    }
+    if (this.vendors.tryInteract(this.vendorCtx())) return true;
     const pc = this.pigeonCoop;
     if (pc && !this.dayCycle.isNight && Math.hypot(pc.x - this.player.x, pc.y - this.player.y) < 60) {
       if (pc.sentDay === this.nightNumber) {
@@ -7894,20 +7764,7 @@ export class Game {
     this.teachDay = -1;
     this.mangrove = null;
     this.pigeonCoop = null;
-    this.lotteryLady = null;
-    this.lotteryTicketDay = -1;
-    this.kemOng = null;
-    this.kemOngDay = -1;
-    this.banhMi = null;
-    this.banhMiDay = -1;
-    this.huTieu = null;
-    this.huTieuDay = -1;
-    this.caPhe = null;
-    this.caPheDay = -1;
-    this.chaoGa = null;
-    this.chaoGaDay = -1;
-    this.xoiLady = null;
-    this.xoiDay = -1;
+    this.vendors.reset();
     this.henCoop = null;
     this.coconutPalm = null;
     this.swallowNest = null;
@@ -8023,7 +7880,6 @@ export class Game {
     this.mantisBarkDay = -1;
     this.tokayBarkDay = -1;
     this.kienVangBarkDay = -1;
-    this.chaoGaBarkDay = -1;
     this.grasshopperBarkDay = -1;
     this.dragonflyT = 0;
     this.dragonflyBarkDay = -1;
@@ -8454,83 +8310,7 @@ export class Game {
         this.pigeonCoop = { x: px, y: py, sentDay: -1 };
       }
       taken.push(this.pigeonCoop);
-      for (let k = 0; k < 200 && !this.lotteryLady; k++) {
-        const a = k * 2.9 + 4.4;
-        const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
-        const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
-        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.lotteryLady = { x: gx, y: gy };
-      }
-      if (!this.lotteryLady) this.lotteryLady = { x: delta.village.x + 80, y: delta.village.y + 30 };
-      taken.push(this.lotteryLady);
-      for (let k = 0; k < 200 && !this.kemOng; k++) {
-        const a = k * 2.9 + 6.8;
-        const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
-        const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
-        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.kemOng = { x: gx, y: gy };
-      }
-      if (!this.kemOng) this.kemOng = { x: delta.village.x - 80, y: delta.village.y + 30 };
-      taken.push(this.kemOng);
-      for (let k = 0; k < 200 && !this.banhMi; k++) {
-        const a = k * 2.6 + 3.3;
-        const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
-        const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
-        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.banhMi = { x: gx, y: gy };
-      }
-      if (!this.banhMi) this.banhMi = { x: delta.village.x - 80, y: delta.village.y - 30 };
-      taken.push(this.banhMi);
-      for (let k = 0; k < 200 && !this.huTieu; k++) {
-        const a = k * 2.6 + 4.7;
-        const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
-        const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
-        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.huTieu = { x: gx, y: gy };
-      }
-      if (!this.huTieu) this.huTieu = { x: delta.village.x + 80, y: delta.village.y + 30 };
-      taken.push(this.huTieu);
-      for (let k = 0; k < 200 && !this.caPhe; k++) {
-        const a = k * 2.8 + 1.3;
-        const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
-        const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
-        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.caPhe = { x: gx, y: gy };
-      }
-      if (!this.caPhe) this.caPhe = { x: delta.village.x - 80, y: delta.village.y + 30 };
-      taken.push(this.caPhe);
-      for (let k = 0; k < 200 && !this.chaoGa; k++) {
-        const a = k * 2.7 + 4.4;
-        const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
-        const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
-        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.chaoGa = { x: gx, y: gy };
-      }
-      if (!this.chaoGa) this.chaoGa = { x: delta.village.x + 100, y: delta.village.y + 30 };
-      taken.push(this.chaoGa);
-      for (let k = 0; k < 200 && !this.xoiLady; k++) {
-        const a = k * 2.5 + 2.2;
-        const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
-        const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
-        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
-        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.xoiLady = { x: gx, y: gy };
-      }
-      if (!this.xoiLady) this.xoiLady = { x: delta.village.x + 80, y: delta.village.y - 30 };
-      taken.push(this.xoiLady);
+      this.vendors.spawnAll(delta, taken);
       for (let k = 0; k < 320 && !this.henCoop; k++) {
         const a = k * 4.1 + 2.7;
         const px = delta.village.x + Math.cos(a) * (150 + k * 2.5);
@@ -15961,43 +15741,37 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       if (this.hungQue) dot(this.hungQue.x, this.hungQue.y, '#3a7a3a', s);
       if (this.hideSeek) dot(this.hideSeek.x, this.hideSeek.y, '#f0a050', s);
       for (const c of this.dungBeetles) dot(c.x, c.y, blink ? '#8a6a3a' : '#c8b090', s);
-      if (this.lotteryLady) dot(this.lotteryLady.x, this.lotteryLady.y, '#e88ab0', s);
+      for (const d of this.vendors.dots()) dot(d.x, d.y, d.color, s);
       // Vòng 39 — cải thiện A: bản đồ hiện thêm chấm quýt đường, tía tô, cướp cờ, ốc sên, chú bán kem ống
       if (this.quytDuong) dot(this.quytDuong.x, this.quytDuong.y, '#e8c820', s);
       if (this.tiaTo) dot(this.tiaTo.x, this.tiaTo.y, '#7a4a9a', s);
       if (this.cuopCo) dot(this.cuopCo.x, this.cuopCo.y, '#f0a050', s);
       for (const c of this.gardenSnails) dot(c.x, c.y, blink ? '#8ac85a' : '#c8f0a0', s);
-      if (this.kemOng) dot(this.kemOng.x, this.kemOng.y, '#f0a8c8', s);
       // Vòng 40 — cải thiện A: bản đồ hiện thêm chấm mận, rau ngổ, rồng rắn lên mây, ốc gạo, bà bán xôi
       if (this.man) dot(this.man.x, this.man.y, '#e85a7a', s);
       if (this.rauNgo) dot(this.rauNgo.x, this.rauNgo.y, '#3a7a2a', s);
       if (this.rongRan) dot(this.rongRan.x, this.rongRan.y, '#f0a050', s);
       for (const c of this.riceSnails) dot(c.x, c.y, blink ? '#e8c820' : '#f0e0a0', s);
-      if (this.xoiLady) dot(this.xoiLady.x, this.xoiLady.y, '#c89030', s);
       // Vòng 41 — cải thiện A: bản đồ hiện thêm chấm trứng cá, rau răm, chơi ù, còng gió, chú bán bánh mì
       if (this.trungCa) dot(this.trungCa.x, this.trungCa.y, '#e84a4a', s);
       if (this.rauRam) dot(this.rauRam.x, this.rauRam.y, '#3a7a2a', s);
       if (this.choiU) dot(this.choiU.x, this.choiU.y, '#f0a050', s);
       for (const c of this.congGios) dot(c.x, c.y, blink ? '#8a5a3a' : '#c8a888', s);
-      if (this.banhMi) dot(this.banhMi.x, this.banhMi.y, '#e8c820', s);
       // Vòng 42 — cải thiện A: bản đồ hiện thêm chấm dâu tằm, diếp cá, ném còn, bọ ngựa, chú bán hủ tiếu gõ
       if (this.dauTam) dot(this.dauTam.x, this.dauTam.y, '#8a4a9a', s);
       if (this.diepCa) dot(this.diepCa.x, this.diepCa.y, '#3a7a2a', s);
       if (this.nemCon) dot(this.nemCon.x, this.nemCon.y, '#f0a050', s);
       for (const c of this.mantises) dot(c.x, c.y, blink ? '#7ac85a' : '#c8f0a0', s);
-      if (this.huTieu) dot(this.huTieu.x, this.huTieu.y, '#e8a020', s);
       // Vòng 43 — cải thiện A: bản đồ hiện thêm chấm lựu, ngò gai, cà kheo, tắc kè, chú bán cà phê
       if (this.luu) dot(this.luu.x, this.luu.y, '#c03a3a', s);
       if (this.ngoGai) dot(this.ngoGai.x, this.ngoGai.y, '#2a7a3a', s);
       if (this.caKheo) dot(this.caKheo.x, this.caKheo.y, '#f0a050', s);
       for (const c of this.tokays) dot(c.x, c.y, blink ? '#7ac85a' : '#c8f0a0', s);
-      if (this.caPhe) dot(this.caPhe.x, this.caPhe.y, '#8a5a2a', s);
       // Vòng 44 — cải thiện A: bản đồ hiện thêm chấm sa kê, hẹ, đá cầu, kiến vàng, bà bán cháo gà
       if (this.saKe) dot(this.saKe.x, this.saKe.y, '#5a8a2a', s);
       if (this.he) dot(this.he.x, this.he.y, '#2a9a5a', s);
       if (this.daCau) dot(this.daCau.x, this.daCau.y, '#f0a050', s);
       for (const c of this.kienVang) dot(c.x, c.y, blink ? '#e8c020' : '#f0e060', s);
-      if (this.chaoGa) dot(this.chaoGa.x, this.chaoGa.y, '#d8a040', s);
       if (this.dayCycle.isNight) for (const q of this.snakes) dot(q.x, q.y, blink ? '#7ae85a' : '#c8f0a0', s);
       if (this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.puppetNight === this.nightNumber) dot(this.mirrorSpot.x, this.mirrorSpot.y, blink ? '#c08aff' : '#e8d8ff', s + 1);
       if (this.silkBasket) dot(this.silkBasket.x, this.silkBasket.y, '#f0a0c0', s);
@@ -20707,9 +20481,9 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       } else if (!promptPoi && this.hideSeek && !this.dayCycle.isNight && Math.hypot(this.hideSeek.x - this.player.x, this.hideSeek.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.hideSeek.x, this.hideSeek.y - 70);
         this.promptScreen = { label: this.hideSeek.day === this.nightNumber ? 'TRỐN TÌM (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI TRỐN TÌM VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'TRỐN TÌM (buổi chiều mới chơi được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.xoiLady && !this.dayCycle.isNight && Math.hypot(this.xoiLady.x - this.player.x, this.xoiLady.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.xoiLady.x, this.xoiLady.y - 70);
-        this.promptScreen = { label: this.xoiDay === this.nightNumber ? 'XÔI (hôm nay ăn rồi — mai bà lại ghé)' : this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 ? 'MUA XÔI CỦA BÀ ($3/gói — ăn +25 bụng, bớt 5 sợ)' : 'BÀ BÁN XÔI (buổi sáng mới ghé làng)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.vendors.pos.xoiLady && !this.dayCycle.isNight && Math.hypot(this.vendors.pos.xoiLady.x - this.player.x, this.vendors.pos.xoiLady.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.vendors.pos.xoiLady.x, this.vendors.pos.xoiLady.y - 70);
+        this.promptScreen = { label: this.vendors.promptLabel('xoiLady', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
       } else if (!promptPoi && this.nemCon && !this.dayCycle.isNight && Math.hypot(this.nemCon.x - this.player.x, this.nemCon.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.nemCon.x, this.nemCon.y - 70);
         this.promptScreen = { label: this.nemCon.day === this.nightNumber ? 'NÉM CÒN (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI NÉM CÒN VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'NÉM CÒN (buổi chiều mới chơi được)', x: s.x, y: s.y };
@@ -20719,24 +20493,24 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       } else if (!promptPoi && this.caKheo && !this.dayCycle.isNight && Math.hypot(this.caKheo.x - this.player.x, this.caKheo.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.caKheo.x, this.caKheo.y - 70);
         this.promptScreen = { label: this.caKheo.day === this.nightNumber ? 'CÀ KHEO (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI CÀ KHEO VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'CÀ KHEO (buổi chiều mới chơi được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.banhMi && !this.dayCycle.isNight && Math.hypot(this.banhMi.x - this.player.x, this.banhMi.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.banhMi.x, this.banhMi.y - 70);
-        this.promptScreen = { label: this.banhMiDay === this.nightNumber ? 'BÁNH MÌ (hôm nay ăn rồi — mai chú lại ghé)' : this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 ? 'MUA BÁNH MÌ CỦA CHÚ ($3/ổ — ăn +30 bụng, bớt 5 sợ)' : 'CHÚ BÁN BÁNH MÌ (buổi sáng mới ghé làng)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.huTieu && !this.dayCycle.isNight && Math.hypot(this.huTieu.x - this.player.x, this.huTieu.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.huTieu.x, this.huTieu.y - 70);
-        this.promptScreen = { label: this.huTieuDay === this.nightNumber ? 'HỦ TIẾU GÕ (hôm nay ăn rồi — mai chú lại ghé)' : this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 ? 'MUA HỦ TIẾU GÕ CỦA CHÚ ($4/tô — ăn +35 bụng, bớt 5 sợ)' : 'CHÚ BÁN HỦ TIẾU (buổi sáng mới ghé làng)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.chaoGa && !this.dayCycle.isNight && Math.hypot(this.chaoGa.x - this.player.x, this.chaoGa.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.chaoGa.x, this.chaoGa.y - 70);
-        this.promptScreen = { label: this.chaoGaDay === this.nightNumber ? 'CHÁO GÀ (hôm nay ăn rồi — mai bà lại ghé)' : this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 ? 'MUA CHÁO GÀ CỦA BÀ ($4/tô — ăn +30 bụng, +10 máu, bớt 5 sợ)' : 'BÀ BÁN CHÁO GÀ (buổi sáng mới ghé làng)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.caPhe && !this.dayCycle.isNight && Math.hypot(this.caPhe.x - this.player.x, this.caPhe.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.caPhe.x, this.caPhe.y - 70);
-        this.promptScreen = { label: this.caPheDay === this.nightNumber ? 'CÀ PHÊ SỮA ĐÁ (hôm nay uống rồi — mai chú lại ghé)' : this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 ? 'MUA CÀ PHÊ SỮA ĐÁ CỦA CHÚ ($3/ly — uống +10 bụng, bớt 10 sợ)' : 'CHÚ BÁN CÀ PHÊ (buổi sáng mới ghé làng)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.kemOng && !this.dayCycle.isNight && Math.hypot(this.kemOng.x - this.player.x, this.kemOng.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.kemOng.x, this.kemOng.y - 70);
-        this.promptScreen = { label: this.kemOngDay === this.nightNumber ? 'KEM ỐNG (hôm nay ăn rồi — mai chú lại ghé)' : this.dayCycle.time01 >= 0.2 && this.dayCycle.time01 < 0.35 ? 'MUA KEM ỐNG CỦA CHÚ ($2/cây — ăn +15 bụng, mát người, bớt 5 sợ)' : 'CHÚ BÁN KEM ỐNG (buổi trưa mới ghé làng)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.lotteryLady && !this.dayCycle.isNight && Math.hypot(this.lotteryLady.x - this.player.x, this.lotteryLady.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.lotteryLady.x, this.lotteryLady.y - 70);
-        this.promptScreen = { label: this.lotteryTicketDay === this.nightNumber ? 'VÉ SỐ (hôm nay mua rồi — sáng mai dò số)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'MUA VÉ SỐ CỦA BÀ ($2/vé — sáng mai dò số, độc đắc $50, an ủi $5)' : 'BÀ BÁN VÉ SỐ (buổi chiều mới ghé làng)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.vendors.pos.banhMi && !this.dayCycle.isNight && Math.hypot(this.vendors.pos.banhMi.x - this.player.x, this.vendors.pos.banhMi.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.vendors.pos.banhMi.x, this.vendors.pos.banhMi.y - 70);
+        this.promptScreen = { label: this.vendors.promptLabel('banhMi', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.vendors.pos.huTieu && !this.dayCycle.isNight && Math.hypot(this.vendors.pos.huTieu.x - this.player.x, this.vendors.pos.huTieu.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.vendors.pos.huTieu.x, this.vendors.pos.huTieu.y - 70);
+        this.promptScreen = { label: this.vendors.promptLabel('huTieu', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.vendors.pos.chaoGa && !this.dayCycle.isNight && Math.hypot(this.vendors.pos.chaoGa.x - this.player.x, this.vendors.pos.chaoGa.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.vendors.pos.chaoGa.x, this.vendors.pos.chaoGa.y - 70);
+        this.promptScreen = { label: this.vendors.promptLabel('chaoGa', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.vendors.pos.caPhe && !this.dayCycle.isNight && Math.hypot(this.vendors.pos.caPhe.x - this.player.x, this.vendors.pos.caPhe.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.vendors.pos.caPhe.x, this.vendors.pos.caPhe.y - 70);
+        this.promptScreen = { label: this.vendors.promptLabel('caPhe', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.vendors.pos.kemOng && !this.dayCycle.isNight && Math.hypot(this.vendors.pos.kemOng.x - this.player.x, this.vendors.pos.kemOng.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.vendors.pos.kemOng.x, this.vendors.pos.kemOng.y - 70);
+        this.promptScreen = { label: this.vendors.promptLabel('kemOng', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.vendors.pos.lotteryLady && !this.dayCycle.isNight && Math.hypot(this.vendors.pos.lotteryLady.x - this.player.x, this.vendors.pos.lotteryLady.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.vendors.pos.lotteryLady.x, this.vendors.pos.lotteryLady.y - 70);
+        this.promptScreen = { label: this.vendors.promptLabel('lotteryLady', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
       } else if (!promptPoi && this.chuyen && !this.dayCycle.isNight && Math.hypot(this.chuyen.x - this.player.x, this.chuyen.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.chuyen.x, this.chuyen.y - 70);
         this.promptScreen = { label: this.chuyen.day === this.nightNumber ? 'CHƠI CHUYỀN (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI CHUYỀN VỚI TRẺ CON (cược $2, thắng +$8, bớt 10 sợ — 1 ván/ngày)' : 'CHƠI CHUYỀN (buổi chiều mới chơi được)', x: s.x, y: s.y };
@@ -20919,8 +20693,8 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
         [71, this.oAnQuan], [72, this.loCo], [73, this.spinTop], [74, this.blindGoat],
         [75, this.hideSeek], [76, this.cuopCo], [77, this.choiU], [78, this.nemCon],
         [79, this.daCau], [80, this.caKheo], [81, this.rongRan],
-        [82, this.lotteryLady], [83, this.banhMi], [84, this.huTieu], [85, this.chaoGa],
-        [86, this.caPhe], [87, this.kemOng], [88, this.xoiLady],
+        [82, this.vendors.pos.lotteryLady], [83, this.vendors.pos.banhMi], [84, this.vendors.pos.huTieu], [85, this.vendors.pos.chaoGa],
+        [86, this.vendors.pos.caPhe], [87, this.vendors.pos.kemOng], [88, this.vendors.pos.xoiLady],
         [89, this.chuyen], [90, this.moCau], [91, this.horseChess], [92, this.riceCart],
         [93, cookPos], [94, washPos],
       ];
