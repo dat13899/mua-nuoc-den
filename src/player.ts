@@ -678,7 +678,7 @@ export class Player {
       else ctx.scale(0.95, 1.08);
     }
 
-    if (this.wadeDepth <= 0 && !this.inSkiff && !this.perch) drawContactShadow(ctx, 12);
+    if (this.wadeDepth <= 0 && !this.inSkiff && !this.perch) drawContactShadow(ctx, 14, 0.5);
 
     if (this.parryWindowTimer > 0 || this.parryFlashTimer > 0) {
       ctx.strokeStyle = '#2de2e6';

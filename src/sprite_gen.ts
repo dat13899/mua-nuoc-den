@@ -60,7 +60,7 @@ interface FolkStyle {
 }
 
 const FOLK: Record<OperatorId, FolkStyle> = {
-  VANGUARD: { shirt: '#3d5488', pants: '#26221e', skin: '#c98e5c', hat: 'NON_LA', hatColor: '#e2cf96' },
+  VANGUARD: { shirt: '#2fa89a', pants: '#26221e', skin: '#c98e5c', hat: 'NON_LA', hatColor: '#e2cf96' },
   TECHNICIAN: { shirt: '#86643e', pants: '#2a2620', skin: '#d29a68', hat: 'BANDANA', hatColor: '#3a6a5a' },
   PYRO: { shirt: '#8e322b', pants: '#26221e', skin: '#e0ad80', hat: 'TURBAN', hatColor: '#c9443a' },
   PHANTOM: { shirt: '#2e2c36', pants: '#18171c', skin: '#c99468', hat: 'HOOD', hatColor: '#363440' },

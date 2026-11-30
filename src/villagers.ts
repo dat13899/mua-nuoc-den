@@ -399,7 +399,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
   else if (working && v.job === 'SQUARE') pose = 'workS|' + sweepQ;
   else pose = 'idle';
   const lk = SKINS.indexOf(L.skin) + '' + SHIRTS.findIndex((s) => s[0] === L.shirt) + (L.pants === '#2a2420' ? 0 : 1) + L.hat + (L.woman ? 1 : 0) + (L.old ? 1 : 0) + L.tall;
-  footShadow(ctx, x, y, 20);
+  footShadow(ctx, x, y, 22, 0.4);
   const b = bake('person|' + lk + '|' + v.job + '|' + pose + '|' + blink + '|' + v.look + '|f' + flutQ, 104, 72, 40, 68, (p) => {
     // Goc toa do Pix o mat do x2: chan o (40, 68), 1 px = 1 world; toa do goc 40 x1.3
     const OX = 40;

@@ -32,7 +32,7 @@ export class ShadowPass {
     camera.applyTransform(this.ctx);
     // Ve vao buffer nho hon: thu nho toa do ao ve dung kich thuoc buffer.
     this.ctx.scale(cw / virtW, ch / virtH);
-    this.ctx.fillStyle = '#000';
+    this.ctx.fillStyle = '#1a120a';
     this.ox = dirX * length;
     this.oy = dirY * length;
   }
@@ -86,7 +86,7 @@ export class ShadowPass {
       p.height = 4;
       const pg = p.getContext('2d');
       if (pg) {
-        pg.fillStyle = '#000';
+        pg.fillStyle = '#1a120a';
         pg.fillRect(0, 0, 2, 2);
         pg.fillRect(2, 2, 2, 2);
       }

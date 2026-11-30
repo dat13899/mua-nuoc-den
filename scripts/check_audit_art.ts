@@ -52,4 +52,16 @@ const villageProps = read('src/village_props.ts');
 assert.ok(villageProps.includes("'#a8c85e'"), '3.4: FIG tone sang nhat phai vang-xanh #a8c85e');
 const banyan = read('src/banyan.ts');
 assert.ok(banyan.includes("'#a8c85e'"), '3.4: BANYAN phai co 5 tone (them #a8c85e)');
-console.log('audit_art OK (3.1-3.4)');
+
+// --- 3.5: nguoi choi ao sang + bong do hue-shifted ---
+const spriteGen = read('src/sprite_gen.ts');
+assert.ok(spriteGen.includes("VANGUARD: { shirt: '#2fa89a'"), '3.5: ao VANGUARD phai xanh ngoc #2fa89a (cu navy #3d5488)');
+const palette = read('src/palette.ts');
+assert.ok(palette.includes('rgba(26, 18, 10,'), '3.5: bong tiep xuc phai nau sam hue-shifted, khong den thuan');
+assert.ok(!palette.includes('rgba(8, 12, 20,'), '3.5: khong con bong xanh den cu');
+const playerSrc = read('src/player.ts');
+assert.ok(playerSrc.includes('drawContactShadow(ctx, 14, 0.5);'), '3.5: bong chan nguoi choi phai 14/0.5 (cu 12/mac dinh)');
+const shadows = read('src/shadows.ts');
+assert.ok(!shadows.includes("fillStyle = '#000'"), '3.5: ShadowPass khong duoc dung den thuan #000');
+assert.ok(shadows.includes("fillStyle = '#1a120a'"), '3.5: ShadowPass phai dung nau sam #1a120a');
+console.log('audit_art OK (3.1-3.5)');
