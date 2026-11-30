@@ -56,10 +56,12 @@ export class Pix {
   px(x: number, y: number, c: Col) {
     this.rect(x, y, 1, 1, c);
   }
+  /** Xoa 1 px logic tai (x, y): nhan theo zoom, xoa khoi z×z o z=1 giu y he cu. */
   clear(x: number, y: number) {
-    x = Math.round(x);
-    y = Math.round(y);
-    if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.buf[y * this.w + x] = 0;
+    const bx = Math.round(x * this.z);
+    const by = Math.round(y * this.z);
+    for (let yy = by; yy < by + this.z; yy++)
+      for (let xx = bx; xx < bx + this.z; xx++) if (xx >= 0 && yy >= 0 && xx < this.w && yy < this.h) this.buf[yy * this.w + xx] = 0;
   }
   ellipse(cx: number, cy: number, rx: number, ry: number, c: Col) {
     for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++)

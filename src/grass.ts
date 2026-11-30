@@ -53,7 +53,19 @@ function clumpSprite(hq: number, lq: number, variant: number): HTMLCanvasElement
       ctx.fillStyle = u < 0.3 ? '#3a5424' : u < 0.6 ? '#7a8c40' : u < 0.85 ? '#b8b068' : '#e4dcae';
       ctx.fillRect(snap(SPR_OX + ox + lean * u * u), snap(SPR_OY - bh * u - 4), 2, 4);
     }
+    // gan la doc theo cong co: 1px mong, mau dam hon nua tren
+    ctx.fillStyle = '#2a3c18';
+    ctx.fillRect(snap(SPR_OX + ox + lean * 0.5), snap(SPR_OY - bh * 0.7 - 4), 1, Math.max(4, Math.round(bh * 0.3)));
   }
+  // cong co manh 1px ben canh + bong co (hat co) o ngon
+  const thinX = snap(SPR_OX + 10 + variant * 3 + sway * 0.4);
+  ctx.fillStyle = '#5a6a30';
+  ctx.fillRect(thinX, snap(SPR_OY - h - 8), 1, h + 4);
+  ctx.fillStyle = '#c8b878';
+  ctx.fillRect(thinX - 1, snap(SPR_OY - h - 10), 1, 2);
+  ctx.fillRect(thinX + 1, snap(SPR_OY - h - 8), 1, 2);
+  ctx.fillStyle = '#e4dcae';
+  ctx.fillRect(thinX, snap(SPR_OY - h - 12), 1, 2);
   sprites.set(key, c);
   return c;
 }
@@ -165,6 +177,8 @@ export class TallGrass {
         ctx.fillStyle = '#5a7a30';
         ctx.fillRect(bx - 4, by - g, 2, g);
         ctx.fillRect(bx + 2, by - g, 2, g);
+        ctx.fillStyle = '#3a5a20';
+        ctx.fillRect(bx + 6, by - g, 1, g); // cong co tai moc manh 1px
         ctx.fillStyle = '#b8b070';
         ctx.fillRect(bx - 4, by - g, 2, 2);
         ctx.fillRect(bx + 2, by - g, 2, 2);
