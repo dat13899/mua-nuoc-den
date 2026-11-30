@@ -1987,6 +1987,34 @@ export function drawNemCon(ctx: Ctx, x: number, y: number, time: number, played:
   blit(ctx, b, x, y);
 }
 
+export function drawCaKheo(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 44, 0.26);
+  const wob = Math.round(Math.sin(time * 3) * 2);
+  const b = bake('cakheo|' + wob + '|' + (played ? 1 : 0), 30, 34, 15, 33, (p) => {
+    // ca kheo: dua tre dung tren doi gay tre cao, tay vin nhau giu thang bang
+    p.dither(6, 30, 18, 2, '#a88848', 2);
+    // hai cay kheo tre
+    p.line(10, 32, 10, 8, '#8a6a3a', 2);
+    p.line(20, 32, 20, 8, '#8a6a3a', 2);
+    p.line(8, 20, 12, 20, '#a88848', 2);
+    p.line(18, 20, 22, 20, '#a88848', 2);
+    // dua tre dung tren kheo
+    p.ellipse(15 + wob, 12, 4, 4, '#f0c8a0');
+    p.line(15 + wob, 16, 15 + wob, 24, '#d83838', 3);
+    p.line(15 + wob, 18, 11, 14, '#f0c8a0', 2);
+    p.line(15 + wob, 18, 19, 14, '#f0c8a0', 2);
+    p.px(13 + wob, 10, '#141008');
+    p.px(17 + wob, 10, '#141008');
+    // ban chan dap tren bac kheo
+    p.line(13 + wob, 24, 10, 20, '#f0c8a0', 2);
+    p.line(17 + wob, 24, 20, 20, '#f0c8a0', 2);
+    if (played) {
+      p.dither(6, 32, 18, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawLotteryLady(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y, 40, 0.26);
   const wob = Math.round(Math.sin(time * 2) * 1);
