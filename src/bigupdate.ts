@@ -240,6 +240,16 @@ export function escalatedBuildCash(baseCash: number, ownedSameKind: number): num
   return Math.round(baseCash * (1 + 0.1 * Math.max(0, ownedSameKind)));
 }
 
+/** Tien $ giu lai qua lan choi (ke hoach 2.3): 50% tien luc run ket thuc, lam tron xuong, khong am. */
+export function cashKeptFor(cash: number): number {
+  return Math.max(0, Math.floor(cash / 2));
+}
+
+/** Tien khoi dau run moi: san $60 (+$35 moi cap nang cap cashRank) hoac tien da giu, lay so lon hon. */
+export function startCashFor(cashKept: number, cashRank: number): number {
+  return Math.max(60 + cashRank * 35, Math.floor(cashKept));
+}
+
 /** Blueprint cũ -> loại công trình lưu vĩnh viễn (GĐ1). */
 export const BUILD_KIND_TO_STRUCTURE_KIND: Record<PersistentBuildKind, VillageStructureKind> = {
   RAO: 'TUONG_GO',

@@ -603,6 +603,8 @@ export interface MetaSaveData {
   village: VillageSaveData;
   /** Dem Sinh Tu: Hon + mo khoa vinh vien + cap hiem + ky luc */
   meta: RogueMetaData;
+  /** Tien $ giu lai qua lan choi (ke hoach 2.3): 50% tien cuoi run truoc, lam tron xuong */
+  cashKept: number;
 }
 
 export interface AchievementDef {

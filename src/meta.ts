@@ -1,5 +1,5 @@
 import type { MetaSaveData, MetaUpgradeKey, GameSettings } from './types';
-import { defaultRogueMeta, defaultVillageSave, normalizeRogueMeta, normalizeVillageSave } from './bigupdate';
+import { cashKeptFor, defaultRogueMeta, defaultVillageSave, normalizeRogueMeta, normalizeVillageSave } from './bigupdate';
 import { ACHIEVEMENTS } from './achievements';
 
 const STORAGE_KEY = 'zombie_sector04_meta_v2';
@@ -100,6 +100,7 @@ export class MetaManager {
           },
           village: normalizeVillageSave(parsed.village),
           meta: normalizeRogueMeta(parsed.meta),
+          cashKept: Math.max(0, Math.floor(parsed.cashKept ?? 0)),
         };
       }
     } catch {
@@ -124,6 +125,7 @@ export class MetaManager {
       settings: { ...DEFAULT_SETTINGS },
       village: defaultVillageSave(),
       meta: defaultRogueMeta(),
+      cashKept: 0,
     };
   }
 
@@ -168,5 +170,15 @@ export class MetaManager {
     this.data.bioShards += earnedShards;
     this.save();
     return isNewRecord;
+  }
+
+  /** Giu 50% tien qua lan choi (ke hoach 2.3): ghi floor(cash/2) vao save, tra ve so da giu.
+   * Chi goi khi run ket thuc that (game-over thang/thua, bo run tu menu tam dung);
+   * qua chuong trong run khong goi (tien giu nguyen trong run). */
+  keepCash(cash: number): number {
+    const kept = cashKeptFor(cash);
+    this.data.cashKept = kept;
+    this.save();
+    return kept;
   }
 }
