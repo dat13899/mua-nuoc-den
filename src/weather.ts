@@ -35,6 +35,9 @@ export class Weather {
   private timer = 50;
   private boltTimer = 4;
   private bolt: number[] = [];
+  /** Vi tri the gioi cua diem chop danh xuong, de ve phan chieu tren song */
+  private boltWorldX = 0;
+  private boltWorldY = 0;
   private clock = 0;
   private drops: Drop[] = [];
   private splashes: Splash[] = [];
@@ -95,6 +98,9 @@ export class Weather {
         this.boltTimer = 6 + Math.random() * 12 * (1.4 - this.intensity);
         this.flash = 1;
         this.makeBolt(viewW, viewH);
+        const bsc = camera.getVirtualScale();
+        this.boltWorldX = camera.x + (this.bolt[this.bolt.length - 2] - viewW / 2) / bsc;
+        this.boltWorldY = camera.y + (this.bolt[this.bolt.length - 1] - viewH / 2) / bsc;
         event = 'BOLT';
       }
     }
@@ -175,6 +181,19 @@ export class Weather {
         const up = Math.round((1 - k * 2) * 2) * 2;
         const spr = this.dropSprite(up);
         ctx.drawImage(spr, x - 4, y - up - 2, 10, up + 4);
+      }
+    }
+    // Chop phan chieu tren song: cot lap lanh duoi diem chop danh xuong,
+    // chi khi flash con manh va cho do co nuoc.
+    if (this.flash > 0.4 && this.boltWorldX !== 0) {
+      for (let k = 0; k < 26; k += 2) {
+        const wy = this.boltWorldY + 10 + k * 6;
+        if (depthAt(this.boltWorldX, wy) < 0.02) continue;
+        const fade = 1 - k / 26;
+        const wob = Math.round(Math.sin(this.clock * 9 + k) * 4);
+        ctx.globalAlpha = this.flash * 0.55 * fade;
+        ctx.fillStyle = '#dfe8ff';
+        ctx.fillRect(Math.round((this.boltWorldX + wob) * 0.5) * 2 - 8, Math.round(wy * 0.5) * 2, 16, 2);
       }
     }
     ctx.restore();
