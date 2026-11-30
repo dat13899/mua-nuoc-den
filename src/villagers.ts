@@ -130,6 +130,8 @@ export function placeVillagers(
 ): { people: Villager[]; doors: Door[] } {
   const doors = houses.map((h) => ({ x: h.x + h.w / 2, y: h.y + h.h + 14, hp: 8 }));
   const people: Villager[] = [];
+  // San lang chi chua toi da 4 nguoi quet don: thua thi ra dong, khoi dong 1 cho
+  let squareN = 0;
   houses.forEach((_h, i) => {
     const n = 1 + (i % 3 === 0 ? 1 : 0);
     for (let k = 0; k < n && people.length < 24; k++) {
@@ -137,7 +139,9 @@ export function placeVillagers(
       // nobody walks halfway across the map to sweep the yard every morning
       const far = village !== undefined && Math.hypot(_h.x + _h.w / 2 - village.x, _h.y + _h.h / 2 - village.y) > village.r * 1.6;
       const jobs: Job[] = far ? ['FARM', 'FISH'] : ['FARM', 'FISH', 'SQUARE'];
-      const job: Job = jobs[(i + k) % jobs.length];
+      let job: Job = jobs[(i + k) % jobs.length];
+      if (job === 'SQUARE' && squareN >= 4) job = 'FARM';
+      if (job === 'SQUARE') squareN++;
       const s = jobSpot(job, people.length, _h);
       const seed = Math.random() * 100;
       const so = slotOffset(people.length);
