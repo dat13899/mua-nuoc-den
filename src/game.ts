@@ -5236,6 +5236,8 @@ export class Game {
     this.talisman = null; // minigame ve bua dang do: khong reset thi UI bua hien sang run moi
     this.talismanDay = -1; // ngay ve bua: khong reset thi run moi toi dem do bi bao "hom nay ve roi" du chua ve
     this.councilPending = 0; // hoi dong sang som: khong reset thi run moi ~2s sau tu bat hop hoi dong sai luc
+    this.hook = null; // lao moc dang bay/keo: khong reset thi sang run moi keo nguoi/zombie ve toa do cu
+    this.hookCd = 0;
     this.sandbarSpots = [];
     this.sandbarDay = -1;
     this.betelGiftDay = -1;
