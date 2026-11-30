@@ -51,7 +51,7 @@ assert.ok(depth.includes('smallFrames > 600'), 'phai thu mang khi count nho hon 
 // --- 6.10: cay parallax + cap foreground bake thanh sprite
 assert.ok(depth.includes('ensurePineSprites'), 'parallax phai bake sprite cay thong');
 assert.ok(depth.includes('ctx.drawImage(sp, sx, baseH2 - sp.height);'), 'lop giua phai ve cay bang drawImage sprite');
-assert.ok(!depth.includes('for (let row = 0; row < h; row++)'), 'khong ve cay tung hang fillRect moi khung nua');
+assert.ok(!depth.includes('ctx.fillRect(sx + 7 - Math.floor(w * 0.5), baseH2 - h + row, w, 1);'), 'khong ve cay tung hang fillRect moi khung nua (vong bake 1 lan thi van co)');
 assert.ok(depth.includes('ensureCableSprite'), 'cap foreground phai bake thanh sprite');
 
 console.log('audit_perf 6.6-6.10 OK');
