@@ -191,7 +191,8 @@ export class Atmosphere {
     time: number,
     mist: number,
     depthAt: (x: number, y: number) => number,
-    ground: string = 'DELTA'
+    ground: string = 'DELTA',
+    dew: number = 0
   ) {
     // Chuong 3 ho den: suong nhuom tim, dac hon mot chut
     const violetMist = ground === 'BLIGHT';
@@ -219,6 +220,25 @@ export class Atmosphere {
           const fade = 1 - 0.75 * dist01; // cang xa tam nhin cang loang
           ctx.globalAlpha = mist * mistBoost * (0.16 + 0.16 * breathe) * patch * fade;
           ctx.drawImage(mistSprite, cx - len, y - 14, len * 2, 28);
+        }
+      }
+      ctx.restore();
+    }
+    // Suong mai: cham sang trang li ti tren co kho luc binh minh, nhap nhay
+    // nhe roi tan dan khi nang len.
+    if (dew > 0.02) {
+      ctx.save();
+      const dx0 = Math.floor(vLeft / 24) * 24;
+      const dy0 = Math.floor(vTop / 24) * 24;
+      for (let y = dy0; y < vTop + vH; y += 24) {
+        for (let x = dx0; x < vLeft + vW; x += 24) {
+          const hx = h1(Math.floor(x / 24) * 3.7 + Math.floor(y / 24) * 9.1);
+          if (hx < 0.55) continue;
+          if (depthAt(x, y) > 0.02) continue;
+          const tw = 0.5 + 0.5 * Math.sin(time * 2 + hx * 20);
+          ctx.globalAlpha = dew * (0.15 + 0.35 * tw);
+          ctx.fillStyle = '#e8f4ff';
+          ctx.fillRect(Math.round(x * 0.5) * 2, Math.round(y * 0.5) * 2, 2, 2);
         }
       }
       ctx.restore();

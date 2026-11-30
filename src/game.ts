@@ -22766,12 +22766,12 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       const mist = Math.max(dark * 0.8, t < 0.1 ? 1 - t / 0.1 : 0, rain * 0.7, this.nightOmens.event === 'SUONG' ? 1.6 : 0);
       // Slanted sun shafts swell around sunrise and late afternoon (clouds hide them in a storm)
       const shaft = (Math.max(0, 1 - Math.abs(t - 0.05) / 0.06) + Math.max(0, 1 - Math.abs(t - 0.45) / 0.07)) * (1 - rain);
+      const dawnVeil = t < 0.12 ? (1 - t / 0.12) * (this.nightOmens.event === 'SUONG' ? 1 : 0.7) : 0;
       this.camera.applyTransform(ctx);
       this.ultFx.render(ctx, this.runClock);
-      this.atmosphere.renderWorld(ctx, vLeft, vTop, vW, vH, this.runClock, mist, (x, y) => delta.depthAt(x, y), delta.layout.ground);
+      this.atmosphere.renderWorld(ctx, vLeft, vTop, vW, vH, this.runClock, mist, (x, y) => delta.depthAt(x, y), delta.layout.ground, dawnVeil);
       this.weather.renderWorld(ctx, (x, y) => delta.depthAt(x, y));
       this.camera.restoreTransform(ctx);
-      const dawnVeil = t < 0.12 ? (1 - t / 0.12) * (this.nightOmens.event === 'SUONG' ? 1 : 0.7) : 0;
       this.atmosphere.renderScreen(ctx, virtW, virtH, this.camera, this.runClock, shaft, this.daylight() * (1 - rain), Math.min(1, this.dayCycle.state.darkness / 0.7) * (1 - rain), dawnVeil);
       this.weather.renderScreen(ctx, virtW, virtH);
     }
