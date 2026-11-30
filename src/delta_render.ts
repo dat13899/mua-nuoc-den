@@ -16,9 +16,10 @@ function hash(n: number): number {
 
 /** Thatched nipa-palm stilt house with a hipped roof. `night` lights the windows and porch lantern. */
 /**
- * Pre-rendered sprite cache (half resolution = virtual pixels). Houses and palms are thousands of
- * fillRects each, so they are drawn once per variant and blitted every frame. Callers draw in world
- * units with the anchor at (0, 0); the sprite covers [-left, right] x [-up, down] around it.
+ * Pre-rendered sprite cache (FULL resolution: 1 canvas px = 1 world, x2 so voi virtual px).
+ * Houses and palms are thousands of fillRects each, so they are drawn once per variant and
+ * blitted every frame. Callers draw in world units with the anchor at (0, 0); the sprite
+ * covers [-left, right] x [-up, down] around it.
  */
 /**
  * A 1-pixel dark outline around everything solid in a sprite (the crisp edge of Stardew-style art):
@@ -62,12 +63,12 @@ function blitCached(
   let c = spriteCache.get(key);
   if (!c) {
     c = document.createElement('canvas');
-    c.width = w / 2;
-    c.height = h / 2;
+    c.width = w;
+    c.height = h;
     const g = c.getContext('2d');
     if (g) {
       g.imageSmoothingEnabled = false;
-      g.scale(0.5, 0.5);
+      g.scale(1, 1);
       g.translate(left, up);
       draw(g);
       outlineSprite(c);
@@ -166,6 +167,7 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
   for (let sx = x + 4; P.stilts && sx < x + w - 4; sx += 30) {
     rect('#4e3622', sx, stiltTop, 6, stiltH);
     rect('#7a5a3a', sx, stiltTop, 2, stiltH);
+    rect('#2e1e10', sx + 3, stiltTop + 2, 1, stiltH - 4); // van go doc cot
     if (sx + 30 < x + w - 4) {
       // X bracing between the posts
       for (let k = 0; k < 24; k += 2) {
@@ -179,6 +181,7 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
   const wallH = stiltTop - wallTop;
   rect(P.wall[0], x, wallTop, w, wallH);
   if (P.wallKind === 'weave') {
+    for (let py = wallTop + 7; py < stiltTop; py += 8) rect('#5a4020', x, py, w, 1); // day buoc ngang giu phen
     for (let py = wallTop; py < stiltTop; py += 4) {
       for (let px = x; px < x + w; px += 4) {
         const weave = ((px - x) / 4 + (py - wallTop) / 4) & 1;
@@ -187,6 +190,7 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
     }
   } else if (P.wallKind === 'plank') {
     for (let py = wallTop + 4; py < stiltTop; py += 6) rect(P.wall[2], x, py, w, 2);
+    for (let py = wallTop + 1; py < stiltTop; py += 6) rect(P.wall[1], x + 6 + ((py * 7) % Math.max(8, w - 12)), py, 10, 1); // van go ngang tung tam van
     for (let i = 0; i < w / 6; i++) rect(P.wall[1], snap(x + hash(id * 71 + i) * (w - 8)), snap(wallTop + hash(id * 19 + i) * (wallH - 4)), 6, 2);
   } else {
     // plaster or mud: blotches, a damp band along the bottom, a few cracks
@@ -214,6 +218,9 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
   rect(night ? door[0] : door[1], doorX, stiltTop - DH, DW, 4);
   for (let k = 4; k < DW; k += 6) rect(door[2], doorX + k, stiltTop - DH + 6, 2, DH - 6);
   rect('#e8c040', doorX + DW - 6, stiltTop - DH / 2, 2, 2); // latch
+  rect('#1e120a', doorX - 1, stiltTop - DH, 1, DH); // khung cua trai 1-world
+  rect('#1e120a', doorX + DW, stiltTop - DH, 1, DH); // khung cua phai 1-world
+  rect(door[2], doorX, stiltTop - DH / 2 - 1, DW, 1); // thanh ngang giua cua
   // Rem cua phai mau, keo lech sang mot ben (ban dem toi hon)
   const curtain = night ? '#6a6050' : '#e8dcbe';
   const curtainD = night ? '#4a4438' : '#c8b48c';
@@ -241,6 +248,7 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
     rect('#3a2616', wx - 2, winY - 2, 28, 22);
     rect(night ? '#ffd27a' : '#241810', wx, winY, 24, 18);
     rect(night ? '#e8a040' : '#3a2a1a', wx + 11, winY, 2, 18); // centre bar
+    rect(night ? '#e8a040' : '#3a2a1a', wx, winY + 8, 24, 1); // thanh ngang cua so 1-world
     if (night) rect('#ffb44e', wx, winY + 12, 24, 6);
     rect('#6b4a2c', wx - 4, winY - 8, 32, 4); // propped shutter
     rect('#8a6440', wx - 4, winY - 8, 32, 2);
@@ -283,12 +291,14 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
     for (let ry = roofTop + 4; ry < eaveY - 2; ry += 6) {
       const back = ry < ridgeY;
       rect(back ? '#8a3a22' : '#6e2c18', rx + 2, ry, rw - 4, 2);
+      for (let ex = rx + 6 + (((ry - roofTop) / 6) & 1) * 4; ex < rx + rw - 4; ex += 8) rect(back ? '#7a3220' : '#5e2414', ex, ry - 4, 1, 4); // mach doc giua vien ngoi
       for (let ex = rx + 4 + (((ry - roofTop) / 6) & 1) * 4; ex < rx + rw - 4; ex += 8) rect(back ? '#c8603a' : '#a04a2a', ex, ry - 4, 2, 4);
     }
     for (let i = 0; i < rw / 10; i++) rect('#5a6a3a', snap(rx + 4 + hash(id * 7 + i) * (rw - 8)), snap(roofTop + 4 + hash(id * 9 + i) * (eaveY - roofTop - 8)), 4, 2);
   } else if (P.roofKind === 'tin') {
     // corrugated tin: vertical ribs, rust bleeding down from the nails
     for (let ex = rx + 2; ex < rx + rw - 2; ex += 4) rect('rgba(30, 40, 46, 0.35)', ex, roofTop + 2, 2, eaveY - roofTop - 2);
+    for (let ex = rx + 4; ex < rx + rw - 2; ex += 8) rect('rgba(220, 230, 230, 0.5)', ex, roofTop + 2, 1, eaveY - roofTop - 2); // song ton sang 1-world
     for (let i = 0; i < 6; i++) {
       const ex = snap(rx + 6 + hash(id * 17 + i) * (rw - 12));
       const ey = snap(roofTop + 4 + hash(id * 23 + i) * (eaveY - roofTop - 16));
@@ -303,6 +313,11 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
     for (let ex = rx + 2; ex < rx + rw - 2; ex += 2) {
       if (hash(id * 4099 + ex * 31 + ry) < 0.45) rect(back ? P.roof[10] : P.roof[11], ex, ry, 2, 2);
     }
+  }
+  // Soi la doc 1-world chay doc mai la
+  for (let ex = rx + 3; ex < rx + rw - 2; ex += 5) {
+    const strand = hash(id * 311 + ex) > 0.5 ? P.roof[12] : P.roof[13];
+    rect(strand, ex, roofTop + 4 + Math.floor(hash(id * 17 + ex) * 8) * 2, 1, Math.max(4, (eaveY - roofTop) / 3));
   }
   // Leaf-tip highlights
   for (let i = 0; i < (rw * (eaveY - roofTop)) / 70; i++) {
@@ -338,6 +353,8 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
   rect('#2a1c12', lx + 2, eaveY + 2, 2, 6);
   rect(night ? '#ff6a3a' : '#a8302a', lx - 2, eaveY + 8, 10, 10);
   rect(night ? '#ffc070' : '#c8463a', lx, eaveY + 10, 6, 6);
+  rect(night ? '#d84a2a' : '#7a2018', lx + 1, eaveY + 9, 1, 8); // nan den long 1-world
+  rect(night ? '#d84a2a' : '#7a2018', lx + 6, eaveY + 9, 1, 8);
   rect('#f2c04a', lx, eaveY + 18, 6, 2);
   rect('#f2c04a', lx + 2, eaveY + 20, 2, 4);
 
@@ -411,6 +428,7 @@ function drawPalm(ctx: CanvasRenderingContext2D, bx: number, by: number, seed: n
     const half = t < 0.1 ? 8 : t < 0.5 ? 6 : 5;
     const ring = ((i >> 1) % 3) === 0;
     r(ring ? '#5a412a' : '#7a5a3a', tx - half, by - i - 2, half * 2, 2);
+    if (i % 6 === 0) r('#3a2818', tx - 1, by - i - 2, 1, 2); // gan doc than 1-world
     r(ring ? '#7a5e3e' : '#9a7a50', tx - half, by - i - 2, 2, 2);
     r('#4a3420', tx + half - 2, by - i - 2, 2, 2);
     topX = tx;
@@ -435,6 +453,7 @@ function drawPalm(ctx: CanvasRenderingContext2D, bx: number, by: number, seed: n
       const fy = snap(cy + dy * k * 3.6 + (k / len) * (k / len) * 44);
       const tip = k > len - 3;
       r(back ? '#2a4a26' : '#3a6a34', fx - 2, fy - 2, 4, 2);
+      r(back ? '#4a7a3e' : '#7aba5a', fx - 1, fy - 2, 2, 1); // gan giua tau la 1-world
       if (k > 1 && !tip) {
         const leaf = Math.max(1, Math.min(6, Math.round((len - k) / 4)));
         for (let l = 1; l <= leaf; l++) {
@@ -448,7 +467,9 @@ function drawPalm(ctx: CanvasRenderingContext2D, bx: number, by: number, seed: n
   // Coconut cluster tucked under the crown
   r('#3e2e18', topX - 10, cy + 2, 20, 10);
   r('#6a5a2a', topX - 10, cy + 2, 6, 6);
+  r('#8a7a3a', topX - 9, cy + 3, 1, 1); // diem sang tren trai dua
   r('#7a6a32', topX + 2, cy + 4, 6, 6);
+  r('#9a8a42', topX + 3, cy + 5, 1, 1);
   r('#58482a', topX - 4, cy + 8, 6, 6);
   r('#8ac85a', topX - 4, cy - 6, 6, 6);
 }
@@ -460,22 +481,23 @@ const canopyCache = new Map<string, HTMLCanvasElement>();
  * Leafy canopy sprite in virtual pixels: a union of round clusters shaded as a lumpy sphere
  * (light from the north-west), Bayer-dithered between 4 tones, with a dark lower rim.
  */
-export function canopySprite(seed: number, w: number, h: number, palette: string[]): HTMLCanvasElement {
-  const key = `${seed}|${w}|${h}|${palette.join()}`;
+export function canopySprite(seed: number, w: number, h: number, palette: string[], scale = 1): HTMLCanvasElement {
+  const key = `${seed}|${w}|${h}|${palette.join()}|${scale}`;
   const hit = canopyCache.get(key);
   if (hit) return hit;
   const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
+  c.width = w * scale;
+  c.height = h * scale;
   const g = c.getContext('2d');
   if (!g) return c;
   const blobs: { x: number; y: number; r: number }[] = [];
   const count = 5 + Math.floor(hash(seed) * 3);
   for (let i = 0; i < count; i++) {
-    const r = Math.min(w, h) * (0.22 + hash(seed * 7 + i) * 0.16);
+    const ru = Math.min(w, h) * (0.22 + hash(seed * 7 + i) * 0.16);
+    const r = ru * scale;
     blobs.push({
-      x: r + hash(seed * 13 + i) * (w - r * 2),
-      y: r + hash(seed * 29 + i) * (h - r * 2) * 0.8,
+      x: (ru + hash(seed * 13 + i) * (w - ru * 2)) * scale,
+      y: (ru + hash(seed * 29 + i) * (h - ru * 2) * 0.8) * scale,
       r,
     });
   }
@@ -492,14 +514,14 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
     }
     return { depth: best, k: bestK };
   };
-  for (let py = 0; py < h; py++) {
-    for (let px = 0; px < w; px++) {
+  for (let py = 0; py < h * scale; py++) {
+    for (let px = 0; px < w * scale; px++) {
       const { depth, k } = inside(px + 0.5, py + 0.5);
       if (depth <= 0) continue;
       const b = blobs[k];
       const nx = (px + 0.5 - b.x) / b.r;
       const ny = (py + 0.5 - b.y) / b.r;
-      const light = -nx * 0.55 - ny * 0.8 + depth * 0.35 + (py / h) * -0.5 + 0.2;
+      const light = -nx * 0.55 - ny * 0.8 + depth * 0.35 + (py / (h * scale)) * -0.5 + 0.2;
       const d = (BAYER[(py & 3) * 4 + (px & 3)] / 16 - 0.5) * 0.45;
       let idx = Math.max(0, Math.min(palette.length - 2, Math.floor((light + d + 0.6) * 2.2)));
       if (hash(seed * 97 + px * 131 + py * 7919) > 0.93) idx = Math.min(palette.length - 1, idx + 1);
@@ -528,13 +550,18 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
       if (fy > by) break;
       ctx.fillStyle = k < 4 ? '#6a5238' : '#3e3022';
       ctx.fillRect(fx, fy, 2, 2);
+      if (k % 4 === 2) { ctx.fillStyle = '#8a7050'; ctx.fillRect(fx, fy, 1, 1); } // van re chong 1-world
     }
   }
   ctx.fillStyle = '#4e3c2a';
   ctx.fillRect(bx - 4, by - 96, 8, 64);
   ctx.fillStyle = '#6a5238';
   ctx.fillRect(bx - 4, by - 96, 2, 64);
-  const sprite = canopySprite(seed % 6, 64, 40, MANGROVE_LEAVES);
+  ctx.fillStyle = '#2e2012';
+  ctx.fillRect(bx - 1, by - 96, 1, 64); // van doc than 1-world
+  ctx.fillStyle = '#7a6248';
+  ctx.fillRect(bx + 2, by - 90, 1, 40); // tho sang than 1-world
+  const sprite = canopySprite(seed % 6, 64, 40, MANGROVE_LEAVES, 2);
   ctx.drawImage(sprite, bx - 64, by - 156, 128, 80);
 }
 const sparkle = (ctx: CanvasRenderingContext2D, x: number, y: number, time: number, color = '#fff4b0') => {
@@ -827,13 +854,16 @@ export function renderBush(ctx: CanvasRenderingContext2D, x: number, y: number, 
   const by = snap(y);
   ctx.fillStyle = 'rgba(10, 16, 8, 0.35)';
   ctx.fillRect(bx - 28, by - 2, 56, 4);
-  const sprite = canopySprite((seed % 5) + 10, 30, 18, BUSH_LEAVES);
+  const sprite = canopySprite((seed % 5) + 10, 30, 18, BUSH_LEAVES, 2);
   ctx.drawImage(sprite, bx - 30, by - 36, 60, 36);
   if (seed % 3 !== 0) {
     ctx.fillStyle = '#d83a3a';
     for (let i = 0; i < 3; i++) ctx.fillRect(bx - 12 + ((seed * 7 + i * 11) % 24), by - 20 + ((seed + i * 5) % 10), 4, 2);
     ctx.fillStyle = '#ffd27a';
     ctx.fillRect(bx - 10 + (seed % 20), by - 18, 2, 2);
+    ctx.fillStyle = '#fff2c0';
+    ctx.fillRect(bx - 11 + ((seed * 7) % 24), by - 21, 1, 1); // nhuy hoa 1-world
+    ctx.fillRect(bx - 9 + ((seed * 11) % 22), by - 16, 1, 1);
   }
 }
 
@@ -858,6 +888,7 @@ function drawBanana(ctx: CanvasRenderingContext2D, seed: number, sway: number) {
   }
   r('#8a6a3a', -6, -16, 2, 10);
   r('#8a6a3a', 4, -24, 2, 12);
+  r('#5a4a22', -5, -14, 1, 8); // be than 1-world
   // Paddle leaves: long arcs bending out from the crown, lit on top, torn at the edges
   const leaves = 6;
   for (let l = 0; l < leaves; l++) {
@@ -873,13 +904,15 @@ function drawBanana(ctx: CanvasRenderingContext2D, seed: number, sway: number) {
       r('#24400f', lx - wid / 2 - 2, ly - 2, wid + 4, 2);
       r(l < 2 ? '#3a6a24' : '#5a9a34', lx - wid / 2, ly, wid, torn ? 2 : 4);
       r('#8ac85a', lx - wid / 2, ly, wid, 2);
-      r('#c8d870', lx - 1, ly, 2, 2); // midrib
+      r('#c8d870', lx - 1, ly, 1, 2); // gan giua 1-world
+      if (!torn) r('#6aa83e', lx - wid / 2 + 2, ly + 2, 1, 1); // gan phu 1-world
     }
   }
   if (seed % 2 === 0) {
     // Hanging bunch of green bananas and the purple flower
     r('#6a7a24', 6, -40, 2, 6);
     for (let i = 0; i < 3; i++) r(i % 2 ? '#8aa83a' : '#a8c04a', 4, -34 + i * 4, 8, 4);
+    r('#c8d870', 5, -33, 1, 10); // song nai chuoi 1-world
     r('#6a2a4a', 6, -22, 4, 6);
     r('#8a3a5a', 6, -22, 2, 4);
   }
