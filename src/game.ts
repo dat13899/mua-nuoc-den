@@ -19673,6 +19673,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   /** Mot cho duy nhat hien FPS tren man hinh: goc duoi phai cua canvas, kem ms
     logic/ve. Map song ve qua renderVillageHud, map arena ve qua renderTextOverlay. */
   private renderFpsLine(o: TextOverlay) {
+    // Audit2 2.11: chi hien FPS khi ?debug hoac build DEV; ban live mac dinh an
+    // (truoc day hien ca tren ban live, lai de len dong CAP o day).
+    if (!import.meta.env.DEV && !new URLSearchParams(window.location.search).has('debug')) return;
     // Audit 4.13: an FPS khi mo menu xay — dong FPS nam dung vung o xay
     // (y = H-46u, o xay o H-66u..H-28u) nen de len o so 8 o goc phai.
     if (this.village.buildMode) return;

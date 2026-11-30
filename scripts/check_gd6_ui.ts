@@ -201,4 +201,7 @@ must(game, /if \(sp > 4\) t = t\.slice\(0, sp\);/, 'game audit2 2.9: fitHudLine 
 must(game, /this\.viewWidth - 12, hint1Y/, 'game audit2 2.10: goi y dong 1 phai le phai 12px');
 must(game, /this\.viewWidth - 12, hint2Y/, 'game audit2 2.10: goi y dong 2 phai le phai 12px');
 
+// Audit2 2.11: FPS chi hien khi ?debug hoac build DEV; ban live mac dinh an.
+must(game, /if \(!import\.meta\.env\.DEV && !new URLSearchParams\(window\.location\.search\)\.has\('debug'\)\) return;/, 'game audit2 2.11: renderFpsLine phai an khi khong ?debug va khong DEV');
+
 console.log('gd6_ui OK');
