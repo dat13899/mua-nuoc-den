@@ -23072,8 +23072,8 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       o.text(v.charms.map((c) => CHARMS[c].name).join(' · '), 14 + v.charms.length * px * 9 + 6, cy + px * 3, '#f0e0b0', 6, 1, 'left');
     }
     if (!v.buildMode) {
-      o.text('C: dựng · X: dừa · Z: lao · U: đuốc', this.viewWidth - 14, Math.round(o.unit * 88), '#e8dcc0', 6, 0.55, 'right');
-      o.text(`Y: gọi Mực · M: bản đồ · N: cắm cọc · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, this.viewWidth - 14, Math.round(o.unit * 95), '#e8dcc0', 6, 0.55, 'right');
+      o.text('C: dựng · X: dừa · Z: lao · U: đuốc', this.viewWidth - 10, H - Math.round(o.unit * 69), '#e8dcc0', 6, 0.55, 'right');
+      o.text(`Y: gọi Mực · M: bản đồ · N: cắm cọc · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, this.viewWidth - 10, H - Math.round(o.unit * 62), '#e8dcc0', 6, 0.55, 'right');
     }
     if (!v.buildMode) return;
 
