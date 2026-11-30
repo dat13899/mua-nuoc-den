@@ -9700,7 +9700,7 @@ export class Game {
         };
         const squareSpot = (i: number) => {
           const a = i * 1.7;
-          return { x: v.x + Math.cos(a) * v.r * 0.22, y: v.y + Math.sin(a) * v.r * 0.16 };
+          return { x: v.x + Math.cos(a) * v.r * 0.28, y: v.y + Math.sin(a) * v.r * 0.22 };
         };
         const spot = (job: Job, i: number, house: { x: number; y: number; w: number; h: number }) => {
           const hx = house.x + house.w / 2;

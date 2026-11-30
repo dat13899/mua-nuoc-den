@@ -16,6 +16,9 @@ export interface Villager {
   job: Job;
   jx: number;
   jy: number;
+  /** O dung rieng quanh diem lam viec (slot): moi nguoi 1 o, khong dung chong len nhau */
+  ox: number;
+  oy: number;
   role: string;
   state: 'OUT' | 'HOME' | 'TAKEN';
   seed: number;
@@ -83,6 +86,14 @@ function rand(seed: number, k: number) {
   return s - Math.floor(s);
 }
 
+/** O dung rieng quanh diem lam viec: goc vang trai deu theo thu tu tao, ban kinh 30-42 world
+ *  (ellipse 30x22 den 42x31) nen nhung nguoi chung mot diem lam viec van dung cach nhau. */
+function slotOffset(slotIndex: number): { x: number; y: number } {
+  const a = (slotIndex * 2.39996) % (Math.PI * 2);
+  const r = 30 + (slotIndex % 3) * 6;
+  return { x: Math.cos(a) * r, y: Math.sin(a) * r * 0.75 };
+}
+
 function makeLook(seed: number): Look {
   const woman = rand(seed, 1) < 0.5;
   const old = rand(seed, 2) < 0.3;
@@ -104,9 +115,10 @@ function makeLook(seed: number): Look {
 /** One more villager moving into house `house` (a rescued family member) */
 export function newVillager(house: number, door: Door, job: Job, spot: { x: number; y: number }): Villager {
   const seed = Math.random() * 100;
+  const so = slotOffset(Math.floor(seed * 10));
   return {
-    x: door.x, y: door.y, house, job, jx: spot.x, jy: spot.y, role: ROLE[job], state: 'OUT', seed,
-    act: 'WALK', actT: 0, wx: spot.x, wy: spot.y, face: 1, walkT: 0, moving: false, look: 0, lookT: 2, blinkT: 3, greetT: 0,
+    x: door.x, y: door.y, house, job, jx: spot.x, jy: spot.y, ox: so.x, oy: so.y, role: ROLE[job], state: 'OUT', seed,
+    act: 'WALK', actT: 0, wx: spot.x + so.x, wy: spot.y + so.y, face: 1, walkT: 0, moving: false, look: 0, lookT: 2, blinkT: 3, greetT: 0,
     speed: 36 + rand(seed, 8) * 18, look_: makeLook(seed),
   };
 }
@@ -128,9 +140,10 @@ export function placeVillagers(
       const job: Job = jobs[(i + k) % jobs.length];
       const s = jobSpot(job, people.length, _h);
       const seed = Math.random() * 100;
+      const so = slotOffset(people.length);
       people.push({
-        x: doors[i].x, y: doors[i].y, house: i, job, jx: s.x, jy: s.y, role: ROLE[job], state: 'OUT', seed,
-        act: 'WALK', actT: 0, wx: s.x, wy: s.y, face: 1, walkT: 0, moving: false, look: 0, lookT: 2, blinkT: 3, greetT: 0,
+        x: doors[i].x, y: doors[i].y, house: i, job, jx: s.x, jy: s.y, ox: so.x, oy: so.y, role: ROLE[job], state: 'OUT', seed,
+        act: 'WALK', actT: 0, wx: s.x + so.x, wy: s.y + so.y, face: 1, walkT: 0, moving: false, look: 0, lookT: 2, blinkT: 3, greetT: 0,
         speed: 36 + rand(seed, 8) * 18, look_: makeLook(seed),
       });
     }
@@ -178,8 +191,8 @@ export function updateVillagers(
       tx = door.x;
       ty = door.y;
     } else if (v.act === 'WALK') {
-      tx = v.jx;
-      ty = v.jy;
+      tx = v.jx + v.ox;
+      ty = v.jy + v.oy;
     } else {
       tx = v.wx;
       ty = v.wy;
@@ -255,13 +268,13 @@ export function updateVillagers(
       v.act = 'IDLE';
       v.actT = 3 + Math.random() * 4;
       const a = Math.random() * Math.PI * 2;
-      v.wx = v.jx + Math.cos(a) * 30;
-      v.wy = v.jy + Math.sin(a) * 20;
+      v.wx = v.jx + v.ox + Math.cos(a) * 30;
+      v.wy = v.jy + v.oy + Math.sin(a) * 20;
     } else {
       v.act = 'WORK';
       v.actT = 6 + Math.random() * 10;
-      v.wx = v.jx;
-      v.wy = v.jy;
+      v.wx = v.jx + v.ox;
+      v.wy = v.jy + v.oy;
     }
   }
 }
