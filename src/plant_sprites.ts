@@ -1574,6 +1574,28 @@ export function drawRauRam(ctx: Ctx, x: number, y: number, leaves: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawNgoGai(ctx: Ctx, x: number, y: number, leaves: number) {
+  const b = bake(`ngogai|${leaves}`, 26, 18, 13, 17, (p) => {
+    // bụi ngò gai: lá dài hẹp xanh đậm có răng cưa, gân trắng nổi giữa lá, mọc sát đất
+    p.dither(4, 15, 18, 2, '#3a6a2a', 2);
+    if (leaves <= 0) {
+      p.dither(6, 14, 14, 2, '#5a7a3a', 1);
+      return;
+    }
+    for (let i = 0; i < 5; i++) {
+      const lx = 5 + i * 4;
+      const lh = 8 + (i % 3) * 2;
+      p.line(lx, 16, lx, 16 - lh, '#2a5a22', 2);
+      p.line(lx, 16, lx, 16 - lh, '#e8f0d8', 1);
+      p.px(lx - 1, 16 - lh + 2, '#4a8a34');
+      p.px(lx + 1, 16 - lh + 4, '#4a8a34');
+    }
+    p.px(8, 8, '#7ac85a');
+    p.px(18, 7, '#7ac85a');
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawDiepCa(ctx: Ctx, x: number, y: number, leaves: number) {
   const b = bake('diepca|' + leaves, 26, 18, 13, 17, (p) => {
     // bụi diếp cá: lá hình tim xanh đậm, gân lá nhạt, mọc sát đất thành bụi thấp
