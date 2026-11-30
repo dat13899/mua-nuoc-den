@@ -125,7 +125,13 @@ export class TextOverlay {
   prompt(label: string, key: string, x: number, y: number) {
     const ctx = this.ctx;
     if (!ctx) return;
-    const maxW = Math.max(120, Math.round(this.cssW * 0.9));
+    // Audit 4.2: prompt o dai tren (noi minimap nam) thi chua le phai ~360px;
+    // tam bang van co chu tung nac 2px / tach 2 dong nhu cu, nhung khong bao gio
+    // chay ra khoi mep phai nua — truoc day chi can giua theo x cua vat nen
+    // nua phai tam bang dut ngang, mat mo ta/gia.
+    const inMinimapBand = y < 150;
+    const rightEdge = inMinimapBand ? Math.max(200, this.cssW - 360) : this.cssW - 8;
+    const maxW = Math.max(120, Math.min(Math.round(this.cssW * 0.9), rightEdge - 8));
     const MIN_PX = 14;
     let px = Math.max(18, Math.round(9 * this.unit));
     // Be rong tam bang theo co chu va dong chu dai nhat (gom phim E + dem)
@@ -154,7 +160,7 @@ export class TextOverlay {
     const w = plaqueW(px, lines);
     const lineStep = Math.round(px * 1.15);
     const h = lines.length > 1 ? Math.round(px * 1.5) + lineStep : Math.round(px * 1.5);
-    const left = Math.round(x - w / 2);
+    const left = Math.max(8, Math.min(Math.round(x - w / 2), rightEdge - w));
     const top = Math.round(y - h);
     ctx.fillStyle = 'rgba(8, 5, 2, 0.5)';
     ctx.fillRect(left + b * 2, top + b * 2, w, h);
