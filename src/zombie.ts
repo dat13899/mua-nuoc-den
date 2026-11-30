@@ -175,6 +175,14 @@ export class Zombie {
   burnFlashTimer: number = 0;
   staggerTimer: number = 0;
   isSlippingOnIce: boolean = false;
+  /** Audit 6.7: cache he so moi truong — tinh lai moi 0.25s (xem updateZombies). */
+  envStamp: number = -1;
+  envMult: number = 1;
+  envWade: number = 0;
+  envSlippery: boolean = false;
+  envChemSurface: number = 0;
+  envChemFire: boolean = false;
+  envChemShock: boolean = false;
   tendrilChain: VerletChain | null = null;
 
   spitCooldown: number = 2.2;

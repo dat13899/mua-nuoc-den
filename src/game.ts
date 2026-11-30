@@ -15930,20 +15930,36 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         continue;
       }
 
-      const zChem = this.chemistry.sampleAt(z.x, z.y);
-      z.isSlippingOnIce = zChem.slippery;
-      z.speedMultiplier = Math.min(this.terrain.getMudSlowFactor(z.x, z.y), zChem.speedMult);
-      const wadeDelta = this.terrain.delta;
-      z.wadeDepth = wadeDelta ? Math.min(z.radius * 1.4, wadeDelta.depthAt(z.x, z.y) * 130) : 0;
-      if (wadeDelta && z.type !== ZombieType.BOSS && z.wadeDepth > 8) z.x += this.riverCurrent(z.x, z.y) * dt;
+      // Audit 6.7: he so moi truong chi tinh lai moi 0.25s/con, lech theo id
+      // (envStamp khoi tao am theo id%16) — truoc day moi khung moi con quet
+      // chemistry + mudPits + depthAt/floodZones + lanternLights + quicksand
+      // + paddies. Do tre toi da 0.25s, khong anh huong gameplay.
+      if (z.envStamp < 0) z.envStamp = -((z.id % 16) * 0.015625);
+      if (this.runClock - z.envStamp >= 0.25) {
+        z.envStamp = this.runClock;
+        const zChem = this.chemistry.sampleAt(z.x, z.y);
+        z.envChemSurface = zChem.surface;
+        z.envChemFire = zChem.onFire;
+        z.envChemShock = zChem.electrified;
+        z.envSlippery = zChem.slippery;
+        z.envMult = Math.min(this.terrain.getMudSlowFactor(z.x, z.y), zChem.speedMult);
+        const wadeDelta = this.terrain.delta;
+        z.envWade = wadeDelta ? Math.min(z.radius * 1.4, wadeDelta.depthAt(z.x, z.y) * 130) : 0;
+        // Nguoi Chim shy away from lantern light
+        if (this.lanternLights.length > 0 && this.isInLanternLight(z.x, z.y)) z.envMult *= 0.6;
+        if (z.type !== ZombieType.BOSS && this.quicksand.some((q) => Math.hypot(q.x - z.x, (q.y - z.y) * 1.4) < q.r)) z.envMult *= 0.35;
+        if (this.paddies.length && paddyAt(this.paddies, z.x, z.y)?.burnt === false) z.envMult *= 0.65;
+      }
+      z.isSlippingOnIce = z.envSlippery;
+      z.speedMultiplier = z.envMult;
+      z.wadeDepth = z.envWade;
+      if (this.terrain.delta && z.type !== ZombieType.BOSS && z.wadeDepth > 8) z.x += this.riverCurrent(z.x, z.y) * dt;
       // Người Chìm are at home in the river: deep water barely slows them, unlike the player
       if (z.wadeDepth > 0) z.speedMultiplier = Math.max(z.speedMultiplier, 0.75);
       if (z.emergeTimer > 0) {
         z.emergeTimer -= dt;
         z.speedMultiplier *= 0.15;
       }
-      // Người Chìm shy away from lantern light
-      if (this.lanternLights.length > 0 && this.isInLanternLight(z.x, z.y)) z.speedMultiplier *= 0.6;
       // Audit 2.7: mui ngai cuu lam Nguoi Chim toi gan cham lai.
       if (wards.length) for (const w of wards) if (Math.hypot(z.x - w.x, z.y - w.y) < WARD_RADIUS) { z.speedMultiplier *= WARD_SLOW; break; }
       if (z.wadeDepth > 0) {
@@ -15961,13 +15977,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (z.wadeDepth > 0 && this.wildlife.hyacinths.length && this.wildlife.tangled(z.x, z.y)) z.speedMultiplier *= 0.5;
       // GĐ5: khó dần theo đêm + triều cường bơi nhanh (xem rogueZombieSpeedMult).
       z.speedMultiplier *= this.rogueZombieSpeedMult(z);
-      if (z.type !== ZombieType.BOSS && this.quicksand.some((q) => Math.hypot(q.x - z.x, (q.y - z.y) * 1.4) < q.r)) z.speedMultiplier *= 0.35;
-      if (this.paddies.length && paddyAt(this.paddies, z.x, z.y)?.burnt === false) z.speedMultiplier *= 0.65;
       if (this.dayCycle.isNight && this.riverNet && z.type !== ZombieType.BOSS && Math.hypot(z.x - this.riverNet.x, z.y - this.riverNet.y) < 70) z.speedMultiplier *= 0.4;
       if (this.drumNight === this.nightNumber) z.speedMultiplier *= 0.8;
 
       if (doChemTick) {
-        if (zChem.onFire) {
+        if (z.envChemFire) {
           z.isBurning = true;
           z.burnFlashTimer = 0.35;
           z.takeDamage(Math.round(14 * this.adaptMult(z, 'FIRE')));
@@ -15975,14 +15989,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             this.onZombieKilled(z);
             continue;
           }
-        } else if (zChem.electrified) {
+        } else if (z.envChemShock) {
           z.applyStun(0.32);
           z.takeDamage(Math.round(18 * this.adaptMult(z, 'SHOCK')));
           if (z.isDead) {
             this.onZombieKilled(z);
             continue;
           }
-        } else if (zChem.surface === CHEM_ACID) {
+        } else if (z.envChemSurface === CHEM_ACID) {
           z.takeDamage(10);
           if (z.isDead) {
             this.onZombieKilled(z);

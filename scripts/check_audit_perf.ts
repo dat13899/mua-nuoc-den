@@ -31,4 +31,13 @@ assert.ok(
   '.find den phai loc khoang cach truoc khi segmentIntersectsCircle',
 );
 
-console.log('audit_perf 6.6 OK');
+
+// --- 6.7: he so moi truong zombie cache 0.25s/con
+const zombie = fs.readFileSync(root + 'src/zombie.ts', 'utf8');
+assert.ok(zombie.includes('envStamp: number = -1;'), 'Zombie phai co envStamp cache moi truong');
+assert.ok(game.includes('if (this.runClock - z.envStamp >= 0.25)'), 'updateZombies phai refresh env moi 0.25s');
+assert.ok(game.includes('z.speedMultiplier = z.envMult;'), 'speedMultiplier phai lay tu env cache');
+assert.ok(!game.includes('z.speedMultiplier = Math.min(this.terrain.getMudSlowFactor(z.x, z.y), zChem.speedMult);'), 'khong tinh mud/chem moi khung nua');
+assert.ok(game.includes('z.envChemFire'), 'doChemTick phai dung chem da cache');
+
+console.log('audit_perf 6.6-6.7 OK');
