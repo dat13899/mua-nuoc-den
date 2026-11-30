@@ -160,4 +160,9 @@ must(game, /vitalsBottomPx - Math\.round\(o\.unit \* 34\)/, 'game audit2 2.4: cl
 must(game, /const clusterShift = Math\.max\(0, this\.vitalsBottomPx/, 'game audit2 2.4: clusterShift phai la max(0, vitalsBottom - u*34)');
 must(html, /id="vitalsPanel"/, 'index audit2 2.4: panel vitals phai co id de do');
 
+// Audit2 2.5: khoang cach dong duoi theo pixel tuyet doi — co chu co san duoi
+// 15px nen o zoom xa khoang 10u nho hon chieu cao chu, dong goi y de len CAP.
+must(game, /const lineGap = Math\.ceil\(hudPx \* 1\.25\) \+ 6/, 'game audit2 2.5: lineGap phai tinh tu co chu that + 6px');
+must(game, /capY - Math\.max\(Math\.round\(o\.unit \* 10\), lineGap\)/, 'game audit2 2.5: goi y dong 2 phai cach CAP toi thieu lineGap');
+
 console.log('gd6_ui OK');

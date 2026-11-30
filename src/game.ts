@@ -19753,6 +19753,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     this.renderFpsLine(o);
     const ch = this.character;
+    // Audit2 2.5: khoang cach cac dong duoi theo pixel tuyet doi — co chu co
+    // san duoi 15px (khong nho theo u) nen o zoom xa khoang 10u nho hon chieu
+    // cao chu + outline, dong goi y de len dong CAP. lineGap = chieu cao chu
+    // that (ke outline) + 6px, dung cho ca goi y phai lan CAP.
+    const hudPx = Math.max(15, Math.round(6 * o.unit));
+    const lineGap = Math.ceil(hudPx * 1.25) + 6;
+    const capY = H - Math.round(o.unit * 52);
     // GĐ6: chế độ xây — ẩn cụm cấp/XP/kỹ năng (nằm đúng vùng ô xây, chồng lên nhau); tắt xây là hiện lại
     if (ch && !v.buildMode) {
       o.draw((ctx, u) => {
@@ -19761,7 +19768,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         hudBar(ctx, x, H - Math.round(u * 44), w, u * 7, x, w, ch.xp / ch.need, DELTA_PALETTE.leaf, u);
       });
       const pts = ch.points + ch.skillPoints;
-      o.text(pts ? `CẤP ${ch.level} · +${pts} điểm · bấm B` : `CẤP ${ch.level}`, this.viewWidth / 2, H - Math.round(o.unit * 52), pts ? (Math.floor(this.runClock * 2) % 2 ? '#ffd070' : '#f0b040') : '#e8f0c8', 6);
+      o.text(pts ? `CẤP ${ch.level} · +${pts} điểm · bấm B` : `CẤP ${ch.level}`, this.viewWidth / 2, capY, pts ? (Math.floor(this.runClock * 2) % 2 ? '#ffd070' : '#f0b040') : '#e8f0c8', 6);
       ch.slots.forEach((k, i) => {
         const cd = ch.cds[k] ?? 0;
         const x = this.viewWidth / 2 + (i - 1) * o.unit * 46;
@@ -19929,9 +19936,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     // Audit 4.3a: tren cam ung thi an dong goi y phim ban phim (de len cum
     // nut cham joystick/BAN); nguoi choi cham dung nut tren man hinh.
+    // Audit2 2.5: goi y cach dong CAP toi thieu lineGap (px tuyet doi).
     if (!v.buildMode && !this.input.touchMode) {
-      o.text('C: xây làng · X: dừa · Z: lao · U: đuốc', this.viewWidth - 10, H - Math.round(o.unit * 69), '#e8dcc0', 6, 0.55, 'right');
-      o.text(`Y: gọi Mực · M: bản đồ · N: cắm cọc · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, this.viewWidth - 10, H - Math.round(o.unit * 62), '#e8dcc0', 6, 0.55, 'right');
+      const hint2Y = capY - Math.max(Math.round(o.unit * 10), lineGap);
+      const hint1Y = hint2Y - Math.max(Math.round(o.unit * 7), lineGap);
+      o.text('C: xây làng · X: dừa · Z: lao · U: đuốc', this.viewWidth - 10, hint1Y, '#e8dcc0', 6, 0.55, 'right');
+      o.text(`Y: gọi Mực · M: bản đồ · N: cắm cọc · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, this.viewWidth - 10, hint2Y, '#e8dcc0', 6, 0.55, 'right');
     }
     if (!v.buildMode) return;
 
