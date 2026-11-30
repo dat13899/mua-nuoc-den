@@ -2477,7 +2477,17 @@ body.river-hud .mini-btn:hover { background: #8a6238; }
 .folk-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid rgba(240, 200, 120, 0.25); border-radius: 10px; background: rgba(20, 14, 8, 0.45); }
 
 /* GĐ4: màn Mở khóa bằng Hồn */
-.rogue-card { max-height: 86vh; overflow-y: auto; }
+/* Audit2 2.2: card la flex column — tabpane (danh sach) cuon rieng, footer
+   co dinh o day khong con de len hang cuoi; truoc day ca card cuon + footer
+   sticky nen hang cuoi bi che va khong co dau hieu cuon. */
+.rogue-card { max-height: 86vh; overflow: hidden; display: flex; flex-direction: column; }
+.rogue-tabpane { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: 8px; scrollbar-width: thin; scrollbar-color: #b794f6 rgba(8, 7, 6, 0.4); }
+.rogue-tabpane::-webkit-scrollbar { width: 10px; }
+.rogue-tabpane::-webkit-scrollbar-track { background: rgba(8, 7, 6, 0.4); border-radius: 5px; }
+.rogue-tabpane::-webkit-scrollbar-thumb { background: #b794f6; border-radius: 5px; }
+/* Audit2 2.2: fade mep duoi khi con noi dung ben duoi (mau bang dan). */
+.rogue-tabpane.can-scroll { -webkit-mask-image: linear-gradient(180deg, #000 88%, transparent 100%); mask-image: linear-gradient(180deg, #000 88%, transparent 100%); }
+.rogue-scroll-hint { flex: 0 0 auto; text-align: center; color: #d9ccff; font-size: 0.85rem; font-weight: 700; padding: 2px 0 6px; }
 .rogue-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid rgba(183, 148, 246, 0.35); border-radius: 10px; background: rgba(24, 16, 40, 0.5); margin-bottom: 12px; }
 .rogue-hon-lbl { display: block; font-size: 11px; letter-spacing: 1px; color: #c9b8f0; }
 .rogue-hon-val { font-size: 26px; color: #b794f6; }
@@ -2491,7 +2501,7 @@ body.river-hud .mini-btn:hover { background: #8a6238; }
 .rogue-tab:hover { background: rgba(90, 60, 160, 0.38); }
 .rogue-tab.on { background: linear-gradient(180deg, #b794f6, #8a5fd0); color: #1a1030; border-color: transparent; }
 .rogue-tabpane[hidden] { display: none; }
-.rogue-card .modal-actions { position: sticky; bottom: 0; background: linear-gradient(180deg, rgba(24, 16, 40, 0.92), rgba(24, 16, 40, 0.98)); padding: 10px 0 2px; }
+.rogue-card .modal-actions { position: static; flex: 0 0 auto; background: linear-gradient(180deg, rgba(24, 16, 40, 0.92), rgba(24, 16, 40, 0.98)); padding: 10px 0 2px; }
 .rogue-list { display: flex; flex-direction: column; gap: 8px; }
 .rogue-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid rgba(183, 148, 246, 0.25); border-radius: 10px; background: rgba(20, 14, 8, 0.45); }
 .rogue-row.owned { border-color: rgba(183, 148, 246, 0.55); background: rgba(60, 40, 110, 0.35); }

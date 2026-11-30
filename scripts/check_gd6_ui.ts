@@ -138,4 +138,13 @@ must(html, /id="folkDialog"[^>]*closedby="closerequest"/, 'html audit2 1.7: folk
 mustNot(html, /id="armoryDialog"[^>]*closedby="any"/, 'html audit2 1.7: armoryDialog khong duoc closedby=any');
 mustNot(html, /id="folkDialog"[^>]*closedby="any"/, 'html audit2 1.7: folkDialog khong duoc closedby=any');
 
+// Audit2 2.2: man mo khoa — footer co dinh khong che hang cuoi, hint cuon + fade.
+must(html, /id="rogueScrollHint"/, 'html audit2 2.2: man mo khoa phai co hint cuon');
+must(css, /\.rogue-card\s*\{[^}]*display:\s*flex[^}]*flex-direction:\s*column/, 'CSS audit2 2.2: rogue-card phai flex column (footer tach khoi vung cuon)');
+must(css, /\.rogue-tabpane\s*\{[^}]*overflow-y:\s*auto/, 'CSS audit2 2.2: tabpane phai cuon rieng');
+must(css, /\.rogue-card \.modal-actions\s*\{[^}]*position:\s*static/, 'CSS audit2 2.2: footer mo khoa phai static (khong sticky de len hang cuoi)');
+must(css, /\.rogue-tabpane\.can-scroll\s*\{[^}]*mask-image/, 'CSS audit2 2.2: tabpane phai co fade mep duoi khi can-scroll');
+must(ui, /updateRogueScrollCue/, 'ui audit2 2.2: phai co updateRogueScrollCue');
+must(ui, /rogueScrollHint/, 'ui audit2 2.2: phai cap nhat rogueScrollHint');
+
 console.log('gd6_ui OK');

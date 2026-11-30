@@ -1849,10 +1849,22 @@ export class UIController {
     // Audit 4.6: tab SUNG/BUA/CHO/HIEN/REN — chi hien 1 nhom 1 luc.
     const tabs = Array.from(this.rogueDialog.querySelectorAll<HTMLButtonElement>('.rogue-tab'));
     const panes = Array.from(this.rogueDialog.querySelectorAll<HTMLElement>('.rogue-tabpane'));
+    // Audit2 2.2: hint cuon + fade mep duoi khi tab dang mo con noi dung ben
+    // duoi (mau updateScrollCue o bang dan); an khi da cuon toi day.
+    const updateRogueScrollCue = () => {
+      const pane = panes.find((p) => !p.hidden);
+      if (!pane) return;
+      const moreBelow = pane.scrollHeight > pane.clientHeight + 4 && pane.scrollTop < pane.scrollHeight - pane.clientHeight - 4;
+      pane.classList.toggle('can-scroll', moreBelow);
+      this.el('rogueScrollHint').hidden = !moreBelow;
+    };
+    for (const p of panes) p.addEventListener('scroll', updateRogueScrollCue, { passive: true });
     const selectTab = (tab: string) => {
       for (const t of tabs) t.classList.toggle('on', t.dataset.tab === tab);
       for (const p of panes) p.hidden = p.dataset.pane !== tab;
-      this.rogueDialog.querySelector('.rogue-card')?.scrollTo({ top: 0 });
+      const pane = panes.find((p) => !p.hidden);
+      pane?.scrollTo({ top: 0 });
+      updateRogueScrollCue();
     };
     for (const t of tabs) t.addEventListener('click', () => selectTab(t.dataset.tab ?? 'guns'));
     selectTab('guns');
@@ -1887,6 +1899,12 @@ export class UIController {
       this.focusCanvas();
     };
     this.openDialog(this.rogueDialog);
+    // Audit2 2.2: do lai sau khi dialog da mo (luc render chay dialog con
+    // dong nen clientHeight = 0, khong do duoc).
+    requestAnimationFrame(() => {
+      updateRogueScrollCue();
+      requestAnimationFrame(updateRogueScrollCue);
+    });
   }
 
   openPauseDialog(onResume: () => void, onOpenSettings: () => void, onBackToMenu: () => void) {
