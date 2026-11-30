@@ -47,16 +47,23 @@ export function renderTomb(ctx: CanvasRenderingContext2D, t: Tomb, time: number,
   r(lime, -14, -30, 28, 6);
   r(moss, -24, -6, 6, 2);
   r(moss, 14, -18, 4, 2);
+  r(moss, -10, -26, 2, 2); // reu moc them tren mo
+  r(limeSh, -20, -12, 2, 2); // vet nut voi
+  r(limeSh, 16, -8, 2, 2);
   // Headstone with a carved name and a little roof
   r('#3a3630', -6, -44, 12, 20);
   r('#5a564e', -4, -42, 8, 16);
   r('#c8a040', -2, -40, 4, 2);
   r('#c8a040', -2, -36, 4, 2);
   r('#c8a040', -2, -32, 4, 2);
+  r('#8a6a30', -2, -38, 4, 1); // dong chu khac them
+  r('#8a6a30', -2, -34, 2, 1);
   r('#8a3a2a', -10, -48, 20, 4);
   r('#a84a34', -8, -50, 16, 2);
   // Incense bowl in front; sticks smoking and a candle flame if tended
   r('#6a5a3a', -4, -14, 8, 4);
+  r('#8a7a4a', -3, -13, 6, 1); // tro nhang trong bat
+  r('#c8c0a8', -2, -13, 1, 1); // tan nhang
   if (tended) {
     for (let i = 0; i < 3; i++) {
       r('#8a2a1e', -2 + i * 2, -20, 1, 6);

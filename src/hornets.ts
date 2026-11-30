@@ -33,6 +33,9 @@ export function renderNest(ctx: CanvasRenderingContext2D, n: Nest, time: number)
     ctx.fillRect(x - 12, y - 10, 24, 8);
     ctx.fillStyle = '#e8b030';
     for (let i = 0; i < 4; i++) ctx.fillRect(x - 8 + i * 5, y - 8, 4, 4);
+    ctx.fillStyle = '#f8d060';
+    ctx.fillRect(x - 4, y - 7, 1, 1); // mat ong sanh
+    ctx.fillRect(x + 4, y - 7, 1, 1);
     return;
   }
   const top = y - n.h;
@@ -52,6 +55,9 @@ export function renderNest(ctx: CanvasRenderingContext2D, n: Nest, time: number)
   });
   ctx.fillStyle = '#140c06';
   ctx.fillRect(x - 3 + sway, top + 30, 6, 4);
+  ctx.fillStyle = '#b8a888';
+  ctx.fillRect(x - 8 + sway, top + 12, 2, 2); // soi giay to ong
+  ctx.fillRect(x + 6 + sway, top + 20, 2, 2);
   // a few wasps crawling on it
   ctx.fillStyle = '#e8c020';
   for (let i = 0; i < 3; i++) {
@@ -68,5 +74,6 @@ export function renderSwarm(ctx: CanvasRenderingContext2D, s: Swarm, time: numbe
     const y = Math.round((s.y - 30 + Math.sin(a * 1.3) * r * 0.6) / 2) * 2;
     ctx.fillStyle = i % 3 === 0 ? '#1a1008' : '#e8c020';
     ctx.fillRect(x, y, 2, 2);
+    if (i % 3 === 1) { ctx.fillStyle = '#f8f8f8'; ctx.fillRect(x + 1, y - 1, 1, 1); } // canh ong
   }
 }

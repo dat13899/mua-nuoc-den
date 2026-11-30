@@ -41,7 +41,8 @@ export function placeNests(
 
 /** Curled bodies half-sunk in mud around a barnacled chest; they breathe while asleep */
 function drawSleeper(ctx: CanvasRenderingContext2D, x: number, y: number, breathe: number) {
-  const b = bake(`nest|sleeper|${breathe}`, 16, 8, 8, 6, (p) => {
+  const b = bake(`nest|sleeper|${breathe}`, 32, 16, 16, 12, (p) => {
+    p.zoom(2);
     // a drowned body curled on its side, half in the mud: pale skin, rags, wet hair
     p.rect(1, 1, 14, 6, '#141a16');
     p.rect(2, 2, 12, 4, '#8ea592');
@@ -50,14 +51,19 @@ function drawSleeper(ctx: CanvasRenderingContext2D, x: number, y: number, breath
     p.rect(11, 1, 4, 4, '#1a2220');
     p.px(13, 5, '#3f6a34');
     p.rect(1, 6, 14, 1, '#5a4a30'); // mud lapping over them
+    p.px(4.5, 3, '#7a8a72'); // xuong suon
+    p.px(9.5, 4, '#7a8a72');
+    p.px(12.5, 2, '#2a3a30'); // toc uot
   });
-  blit(ctx, b, x, y + breathe);
+  blit(ctx, b, x, y + breathe, false, 1);
 }
 
 function drawNestChest(ctx: CanvasRenderingContext2D, x: number, y: number, looted: boolean, near: boolean, time: number) {
-  const b = bake(`nest|chest|${looted ? 1 : 0}`, 14, 10, 7, 8, (p) => {
+  const b = bake(`nest|chest|${looted ? 1 : 0}`, 28, 20, 14, 16, (p) => {
+    p.zoom(2);
     if (looted) {
       p.box(2, 6, 10, 3, '#4a3a24'); // opened, empty
+      p.px(4.5, 7, '#2a1a0e'); // day ruong trong
       return;
     }
     p.box(2, 2, 10, 6, '#6a4a2a');
@@ -65,8 +71,11 @@ function drawNestChest(ctx: CanvasRenderingContext2D, x: number, y: number, loot
     p.px(3, 4, '#c8c0a8'); // barnacles
     p.px(10, 6, '#c8c0a8');
     p.rect(6, 4, 2, 2, '#e8c040'); // lock
+    p.px(5.5, 3, '#a89878'); // hau them
+    p.px(11.5, 5, '#a89878');
+    p.rect(2.5, 7, 9, 0.5, '#3a2a1a'); // bun bam day ruong
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
   if (!looted && near) {
     const gl = Math.floor(time * 4) % 2 ? 2 : 0;
     ctx.fillStyle = '#fff0a0';

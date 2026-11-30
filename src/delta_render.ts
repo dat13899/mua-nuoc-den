@@ -772,7 +772,8 @@ export function renderFireflies(
 
 /** Ông Hai's workbench: a plank table with a vise, tools and a lamp. */
 export function renderBench(ctx: CanvasRenderingContext2D, x0: number, y0: number, night: boolean) {
-  const b = bake(`bench|${night ? 1 : 0}`, 26, 14, 13, 12, (p) => {
+  const b = bake(`bench|${night ? 1 : 0}`, 52, 28, 26, 24, (p) => {
+    p.zoom(2);
     // legs, plank top with a lit edge, vise, tools and an oil lamp
     p.rect(1, 8, 2, 3, '#3b2a1c');
     p.rect(23, 8, 2, 3, '#3b2a1c');
@@ -784,8 +785,11 @@ export function renderBench(ctx: CanvasRenderingContext2D, x0: number, y0: numbe
     p.rect(16, 3, 1, 3, '#4a3220');
     p.rect(19, 0, 2, 3, night ? '#ffcf6a' : '#c9a24a'); // oil lamp
     p.fx(19, 0, 2, 1, night ? '#ffe8a0' : '#c9a24a');
+    p.px(5.5, 1, '#7a7a7a'); // oc vit e-to
+    p.px(13.5, 4.5, '#e8c050'); // luoi cua
+    p.rect(2.5, 3, 21, 0.5, '#b89058'); // van go mat ban
   });
-  blit(ctx, b, snap(x0), snap(y0));
+  blit(ctx, b, snap(x0), snap(y0), false, 1);
 }
 
 /** Tide gauge post on the pier, marked 0–100 with a red line at 73 (the radio secret). */
@@ -793,14 +797,18 @@ export function renderGauge(ctx: CanvasRenderingContext2D, x0: number, y0: numbe
   const x = snap(x0);
   const y = snap(y0);
   const h = 52;
-  const b = bake('gauge', 10, 28, 5, 26, (p) => {
+  const b = bake('gauge', 20, 56, 10, 52, (p) => {
+    p.zoom(2);
     // a whitewashed post with 0-100 marks and a red line at 73
     p.rect(2, 0, 3, 26, '#e8e0d0');
     p.rect(2, 0, 1, 26, '#ffffff');
     for (let i = 0; i <= 10; i++) p.rect(2, 25 - Math.round((i / 10) * 24), i % 5 === 0 ? 3 : 2, 1, '#2b1d12');
     p.rect(1, 25 - Math.round(0.73 * 24), 5, 1, '#d9443a');
+    p.px(3.5, 12, '#2b1d12'); // vach phu
+    p.px(3.5, 20, '#2b1d12');
+    p.px(2.5, 6, '#7a8a6a'); // reu bam chan cot
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
   // current water mark sliding on the post, and the opened iron box once solved
   ctx.fillStyle = '#7fb8a8';
   ctx.fillRect(x + 3, y - 2 - snap(Math.min(1, tide) * (h - 4)), 4, 2);
@@ -816,7 +824,8 @@ export function renderGauge(ctx: CanvasRenderingContext2D, x0: number, y0: numbe
 /** Bè chuối: four banana trunks lashed with rope, riding low in the water */
 export function renderBananaRaft(ctx: CanvasRenderingContext2D, wear: number) {
   const worn = wear > 0.6 ? 1 : 0;
-  const b = bake(`raft|banana|${worn}`, 28, 10, 14, 5, (p) => {
+  const b = bake(`raft|banana|${worn}`, 56, 20, 28, 10, (p) => {
+    p.zoom(2);
     // four banana trunks lashed with rope, a trunk splaying apart once worn out
     for (let k = 0; k < 4; k++) {
       const y = 1 + k * 2;
@@ -827,8 +836,11 @@ export function renderBananaRaft(ctx: CanvasRenderingContext2D, wear: number) {
     p.rect(7, 1, 1, 8, '#8a6a34');
     p.rect(20, 1, 1, 8, '#8a6a34');
     if (worn) p.rect(25, 7, 2, 1, '#3a4a22');
+    p.px(7.5, 3, '#5a4a20'); // nut day buoc
+    p.px(20.5, 6, '#5a4a20');
+    p.rect(3.5, 2, 21, 0.5, '#d8e0a0'); // xo chuoi sang
   });
-  blit(ctx, b, 0, 0);
+  blit(ctx, b, 0, 0, false, 1);
 }
 
 export function renderSkiffHull(ctx: CanvasRenderingContext2D, facingLeft: boolean) {
@@ -844,6 +856,14 @@ export function renderSkiffHull(ctx: CanvasRenderingContext2D, facingLeft: boole
   ctx.fillStyle = 'rgba(185, 214, 196, 0.6)';
   ctx.fillRect(-28, 2, 6, 2);
   ctx.fillRect(22, 2, 6, 2);
+  ctx.fillStyle = '#8a6040';
+  ctx.fillRect(-14, -6, 2, 6); // xuong ngang mui
+  ctx.fillRect(10, -6, 2, 6);
+  ctx.fillStyle = '#c8a060';
+  ctx.fillRect(-22, -8, 2, 2); // dinh mui
+  ctx.fillRect(20, -8, 2, 2);
+  ctx.fillStyle = 'rgba(185, 214, 196, 0.4)';
+  ctx.fillRect(-10, 2, 20, 1); // vet nuoc than xuong
 }
 
 const BUSH_LEAVES = ['#1a3016', '#284a1e', '#3a6628', '#548a34', '#7aac48'];

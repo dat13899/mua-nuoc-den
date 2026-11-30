@@ -473,11 +473,13 @@ case 'MEO':
     const H = Math.max(Math.round(h / 2) * 2, 8);
     const band = hp < 0.35 ? 2 : hp < 0.7 ? 1 : 0;
     // sprite anchored at its top-left corner (X-2, Y-32), so px = (worldX-X+2)/2, py = (worldY-Y+32)/2
-    const b = bake(`wall|mud|${W}|${H}|${band}`, (W + 4) / 2, (H + 34) / 2, 0, 0, (p) => {
+    const b = bake(`wall|mud|${W}|${H}|${band}`, W + 4, H + 34, 0, 0, (p) => {
+      p.zoom(2);
       p.rect(0, 0, (W + 4) / 2, (H + 34) / 2, '#2a1a0e');
       p.rect(1, 1, W / 2, (H + 28) / 2, '#7a5a36');
       p.rect(1, 1, W / 2, 2, '#9a7448');
       p.rect(1, (H + 26) / 2, W / 2, 3, '#5a3e22');
+      for (let k = 6; k < W - 6; k += 30) p.px(2 + k / 2, 5 + ((k * 3) % 12) / 2, '#a88858'); // soi tron trong dat
       for (let k = 4; k < W - 4; k += 10) {
         p.rect(1 + k / 2, 4 + ((k * 7) % 14) / 2, 2, 1, '#c8b070');
         p.rect(3 + k / 2, 7 + ((k * 3) % 10) / 2, 1, 3, '#6a4a2a');
@@ -490,7 +492,7 @@ case 'MEO':
     });
     ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
     ctx.fillRect(X + 2, Y + H, W, 4);
-    blit(ctx, b, X - 2, Y - 32);
+    blit(ctx, b, X - 2, Y - 32, false, 1);
   }
 
   static renderFence(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, hp: number) {
@@ -499,7 +501,8 @@ case 'MEO':
     const band = hp < 0.5 ? 1 : 0;
     if (w >= h) {
       // horizontal fence: sprite anchored at its top-left corner (x-2, y+h-34)
-      const b = bake(`wall|fence|${w}|${h}|${band}|h`, (w + 4) / 2, 19, 0, 0, (p) => {
+      const b = bake(`wall|fence|${w}|${h}|${band}|h`, w + 4, 38, 0, 0, (p) => {
+        p.zoom(2);
         for (let px = 0; px < w; px += 6) {
           const tip = ((x + px) >> 1) % 3 === 0 ? 2 : 0;
           p.rect(1 + px / 2, 2 - tip, 3, 15 + tip, '#7a6a34');
@@ -509,23 +512,26 @@ case 'MEO':
         p.rect(0, 6, (w + 4) / 2, 2, '#5a4424');
         p.rect(0, 11, (w + 4) / 2, 2, '#5a4424');
         if (band) for (let px = 8; px < w; px += 22) p.rect(1 + px / 2, 4, 2, 9, '#3a2a14');
+        for (let px = 4; px < w; px += 18) p.px(2 + px / 2, 3, '#e8d89a'); // dau cot tre vat
       });
       ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
       ctx.fillRect(x, y + h - 2, w, 6);
-      blit(ctx, b, x - 2, y + h - 34);
+      blit(ctx, b, x - 2, y + h - 34, false, 1);
     } else {
       // vertical fence: sprite anchored at its top-left corner (x+w/2-6, y-26)
-      const b = bake(`wall|fence|${w}|${h}|${band}|v`, 8, (h + 28) / 2, 0, 0, (p) => {
+      const b = bake(`wall|fence|${w}|${h}|${band}|v`, 16, h + 28, 0, 0, (p) => {
+        p.zoom(2);
         for (let py = 0; py < h; py += 8) {
           p.rect(1, py / 2, 4, 14, '#7a6a34');
           p.rect(1, py / 2, 3, 13, band ? '#8a7a44' : '#b8a05a');
           p.rect(1, py / 2, 3, 1, '#d8c88a');
         }
         p.rect(0, 4, 6, h / 2, '#5a4424');
+        for (let py = 6; py < h; py += 16) p.px(2, py / 2, '#e8d89a'); // mat tre doc
       });
       ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
       ctx.fillRect(x, y + h - 2, w, 6);
-      blit(ctx, b, x + w / 2 - 6, y - 26);
+      blit(ctx, b, x + w / 2 - 6, y - 26, false, 1);
     }
   }
 

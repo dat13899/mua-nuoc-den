@@ -52,7 +52,8 @@ export function updateSluices(sluices: Sluice[], dt: number): boolean {
 
 export function renderSluice(ctx: CanvasRenderingContext2D, s: Sluice, time: number, near: boolean) {
   const turn = s.open ? Math.floor(time * 3) % 4 : 0;
-  const b = bake(`sluice|${s.open ? 1 : 0}|${turn}`, 28, 36, 14, 33, (p) => {
+  const b = bake(`sluice|${s.open ? 1 : 0}|${turn}`, 56, 72, 28, 66, (p) => {
+    p.zoom(2);
     // two heavy posts and a crossbeam with a wooden wheel
     p.rect(3, 8, 4, 25, '#2a1c0e');
     p.rect(4, 8, 2, 24, '#6a4a28');
@@ -63,16 +64,20 @@ export function renderSluice(ctx: CanvasRenderingContext2D, s: Sluice, time: num
     p.box(11, 0, 6, 6, '#3a2410');
     p.rect(12, 1, 4, 4, '#a87a44');
     p.rect(13 + (turn % 2 ? -1 : 0), 1 + (turn > 1 ? 1 : 0), 1, 4, '#3a2410');
+    p.px(12.5, 2, '#c89a58'); // nan banh xe
+    p.px(14.5, 4, '#c89a58');
     // the gate boards: down when shut, hauled up when open
     const lift = s.open ? 10 : 0;
     for (let i = 0; i < 4; i++) {
       p.rect(7, 15 + i * 4 - lift, 14, 4, '#1a120a');
       p.rect(8, 16 + i * 4 - lift, 12, 3, i % 2 ? '#7a5230' : '#8a6038');
+      p.px(9.5, 17 + i * 4 - lift, '#5a3a20'); // dinh cua cong
+      p.px(17.5, 17 + i * 4 - lift, '#5a3a20');
     }
   });
   ctx.fillStyle = 'rgba(10, 14, 8, 0.35)';
   ctx.fillRect(s.x - 26, s.y - 2, 52, 6);
-  blit(ctx, b, s.x, s.y);
+  blit(ctx, b, s.x, s.y, false, 1);
   if (s.open) {
     // water roaring under the raised gate
     for (let i = 0; i < 5; i++) {

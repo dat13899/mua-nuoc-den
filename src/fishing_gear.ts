@@ -61,6 +61,9 @@ export function renderGear(ctx: CanvasRenderingContext2D, g: Gear, time: number,
     for (let x = -14; x < 12; x += 4) r('#a8884a', x, -14 + sink, 2, 14 - sink);
     for (let y = -12 + sink; y < 0; y += 4) r('#c8a860', -16, y, 30, 2);
     r('#2a1e0c', 12, -10 + sink, 4, Math.max(2, 8 - sink));
+    r('#8a6a34', -14, -12 + sink, 2, 2); // nut day buoc lo
+    r('#8a6a34', 8, -12 + sink, 2, 2);
+    if (!g.submerged) r('#e8e8d8', -6, -6, 1, 1); // mat ca trong lo
     if (!g.submerged && g.fill > 0.3) {
       // Fish flapping inside
       const f = Math.floor(time * 6) % 2;
@@ -75,11 +78,13 @@ export function renderGear(ctx: CanvasRenderingContext2D, g: Gear, time: number,
     for (let k = 0; k <= 20; k++) {
       const bend = biting ? Math.round((k * k) / 40) * 2 : 0;
       r(k % 6 === 5 ? '#e0e0a0' : '#8a9a42', -2 + Math.round(k * 0.3) * 2 * 0.5, -6 - k * 2 + bend + (k > 14 ? tw : 0), 2, 2);
+      if (k % 6 === 0) r('#5a6a2a', -2 + Math.round(k * 0.3) * 2 * 0.5, -6 - k * 2 + bend + (k > 14 ? tw : 0), 1, 1); // mat tre can cau
     }
     // Line hanging from the tip to a red float out on the water; the float ducks under on a bite
     const tipY = biting ? -26 + tw : -46;
     for (let y = tipY; y > tipY - 14; y -= 4) r('rgba(230, 230, 220, 0.55)', 4, y, 2, 2);
     if (!biting || Math.floor(time * 6) % 2) r('#e83a2a', 2, tipY - 18, 4, 4);
+    if (!biting) r('#f8f8f8', 3, tipY - 17, 2, 1); // soc trang tren phao
     if (biting) r('rgba(220, 236, 240, 0.7)', -2, tipY - 14, 12, 2);
   }
   if (near) {

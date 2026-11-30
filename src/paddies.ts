@@ -79,6 +79,7 @@ export function renderPaddy(ctx: CanvasRenderingContext2D, p: Paddy, time: numbe
       const gy = snap(p.y + 10 + hsh(30 + i) * (p.h - 20));
       const tw = Math.sin(time * 2 + i) > 0.3 ? 6 : 4;
       r(night ? '#3e545c' : '#b4d4c8', gx, gy, tw, 2);
+      if (i % 3 === 0) r(night ? '#4a6068' : '#d8ece2', gx + 2, gy + 1, 1, 1); // chop nuoc nho
     }
   }
   // Rice transplanted in straight rows: three-stalk clumps that lean with the wind in a travelling wave
@@ -108,6 +109,7 @@ export function renderPaddy(ctx: CanvasRenderingContext2D, p: Paddy, time: numbe
         r(tip, x + lean * 2, y - tall, 2, 2);
         r(tip, x + 2 + lean * 2, y - tall + 2, 2, 2);
         if (ripe || k > 0.82) r(night ? '#5a5a2a' : ripe ? '#f8e888' : '#e8d070', x + lean * 2, y - tall - 2, 2, 2); // ripening heads
+        if (!p.harvested && k > 0.6) r(night ? '#3a4a1e' : ripe ? '#d8b848' : '#8ab84a', x + 1 + lean * 2, y - tall + 1, 1, 1); // hat lua 1-world
       }
     }
   }
@@ -133,6 +135,7 @@ export function renderPaddy(ctx: CanvasRenderingContext2D, p: Paddy, time: numbe
   dike(p.x - 8, p.y - 8, 8, p.h + 16);
   dike(p.x + p.w, p.y - 8, 8, p.h + 16);
   r(sh, p.x - 8, p.y + p.h + 10, p.w + 16, 2);
+  for (let i = 0; i < p.w / 30; i++) r(night ? '#3a2e1e' : '#a88858', snap(p.x + 10 + hsh(90 + i) * (p.w - 20)), p.y - 8, 2, 2); // soi tren bo ruong
   // A gap in the dike where water is let in
   r(p.burnt ? '#2a2a22' : night ? '#22323a' : '#4e7470', p.x + snap(p.w / 2), p.y + p.h, 10, 10);
 }
