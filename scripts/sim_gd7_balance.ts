@@ -79,7 +79,7 @@ function simulateNight(wave: number, killRate: number, danger: number, rnd: () =
 
 // --- Kinh tế làng: gỗ/ngày = chặt (2 đa + 1 đước = 3) + ghe chợ 1 bó.
 // BUNDLE_WOOD: số gỗ trong 1 bó chợ ($10). Chặt mỗi cây 1 lần/ngày.
-export const BUNDLE_WOOD = 5; // số hiện tại trong game (đổi ở đây để thử tuning)
+export const BUNDLE_WOOD = 8; // GĐ7: bó gỗ chợ +5 -> +8 (đọc từ game.ts, sửa ở đây nếu đổi lại)
 const CHOP_WOOD_PER_DAY = 3;
 const DAY_CASH = 50; // thu nhập ban ngày (câu cá/nhiệm vụ/trò chơi) — xem nhạy ở cuối
 
@@ -116,14 +116,13 @@ function simulateDay(st: BuildState, nightIndex: number, dayCash: number): void 
   st.wood += CHOP_WOOD_PER_DAY;
   if (st.cash >= 10) { st.cash -= 10; st.wood += BUNDLE_WOOD; } // ghe bó gỗ $10
   st.cash += dayCash;
-  // Ưu tiên: tường gỗ đầu tiên -> lên cấp 2 với ÍT GỖ NHẤT (6 đèn 12 gỗ +
-  // 2 nhà dân 30 gỗ = 42 gỗ, $320) -> tháp canh ngay khi đủ cấp 2.
-  // Không xây tường làm "độn" vì tường $/gỗ kém nhất — để dành gỗ cho nhà dân.
+  // Ưu tiên: tường gỗ đầu tiên -> lên cấp 2 với ÍT GỖ NHẤT (2 nhà dân = 20 gỗ,
+  // $200, rẻ gỗ nhất; đèn $/gỗ cao nhưng tốn 12 gỗ cho 6 cái nên chậm hơn) ->
+  // tháp canh ngay khi đủ cấp 2. Không xây đèn/tường làm "độn" — để dành gỗ.
   if (!st.wallNight && tryBuild(st, 'TUONG')) st.wallNight = nightIndex;
   while (st.level < 2) {
-    if ((st.kinds['DEN_LONG'] ?? 0) < 6 && tryBuild(st, 'DEN')) continue;
     if ((st.kinds['NHA_DAN'] ?? 0) < 2 && tryBuild(st, 'NHA_DAN')) continue;
-    break; // chưa đủ gỗ cho nhà dân -> để dành, không phí gỗ
+    break; // chưa đủ gỗ/tiền cho nhà dân -> để dành, không phí gỗ
   }
   if (st.level >= 2 && !st.towerNight && tryBuild(st, 'THAP')) st.towerNight = nightIndex;
 }

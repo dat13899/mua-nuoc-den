@@ -216,16 +216,16 @@ export interface PersistentBuildCost {
  */
 export const PERSISTENT_BUILD_COSTS: Record<PersistentBuildKind, PersistentBuildCost> = {
   RAO: { cash: 25, wood: 5, stone: 0 },
-  TUONG: { cash: 40, wood: 8, stone: 0 },
+  TUONG: { cash: 40, wood: 6, stone: 0 },
   CHONG: { cash: 25, wood: 5, stone: 0 },
   PHAO: { cash: 80, wood: 5, stone: 0 },
-  THAP: { cash: 150, wood: 25, stone: 0 },
+  THAP: { cash: 150, wood: 15, stone: 0 },
   CHOI: { cash: 100, wood: 15, stone: 0 },
   DEN: { cash: 20, wood: 2, stone: 0 },
   AO_CA: { cash: 50, wood: 5, stone: 0 },
   TO_ONG: { cash: 50, wood: 5, stone: 0 },
   TUONG_DA: { cash: 120, wood: 20, stone: 10 },
-  NHA_DAN: { cash: 100, wood: 15, stone: 0 },
+  NHA_DAN: { cash: 100, wood: 10, stone: 0 },
   KHO: { cash: 60, wood: 10, stone: 0 },
   GIENG: { cash: 70, wood: 0, stone: 10 },
 };
@@ -290,11 +290,12 @@ export const STRUCTURE_CAPS: Record<VillageStructureKind, [number, number, numbe
 };
 
 /**
- * Ngưỡng tổng giá trị $ công trình vĩnh viễn để lên cấp làng (cấp 2: $300,
- * cấp 3: $900). Chỉ tính giá $ (không tính gỗ/đá) cho đơn giản; dân làng
- * (kế hoạch: "giá trị công trình + số dân") sẽ cộng vào ở GĐ3.
+ * Ngưỡng tổng giá trị $ công trình vĩnh viễn để lên cấp làng — GĐ7: cấp 2
+ * $300 -> $200 (sim: ngưỡng cũ + tháp 25 gỗ đẩy tháp canh tới ngày 10-11,
+ * mục tiêu sau ~3 đêm); cấp 3 giữ $900. Chỉ tính giá $ (không tính gỗ/đá)
+ * cho đơn giản; dân làng (kế hoạch: "giá trị công trình + số dân") cộng vào ở GĐ3.
  */
-export const VILLAGE_LEVEL_VALUES = [0, 300, 900];
+export const VILLAGE_LEVEL_VALUES = [0, 200, 900];
 export function villageLevelForValue(value: number): number {
   if (value >= VILLAGE_LEVEL_VALUES[2]) return 3;
   if (value >= VILLAGE_LEVEL_VALUES[1]) return 2;

@@ -71,8 +71,8 @@ assert.equal(STRUCTURE_CAPS.DEN_LONG[0], 6);
 
 // 4. Ngưỡng lên cấp làng theo tổng giá trị $
 assert.equal(villageLevelForValue(0), 1);
-assert.equal(villageLevelForValue(299), 1);
-assert.equal(villageLevelForValue(300), 2);
+assert.equal(villageLevelForValue(199), 1);
+assert.equal(villageLevelForValue(200), 2); // GĐ7: ngưỡng cấp 2 $300 -> $200
 assert.equal(villageLevelForValue(899), 2);
 assert.equal(villageLevelForValue(900), 3);
 assert.equal(villageLevelForValue(5000), 3);
@@ -146,14 +146,14 @@ assert.ok(gameSrc.includes('findNearestFullHpPersistentBarricade'), 'tháo rào/
 assert.ok(gameSrc.includes('findNearestPersistentTurret'), 'tháo tháp canh');
 assert.ok(gameSrc.includes('refundPersistentHalf'), 'hoàn một nửa chi phí');
 // Hoàn một nửa (làm tròn xuống): tường đá $120+20 gỗ+10 đá -> $60+10 gỗ+5 đá;
-// tháp $150+25 gỗ -> $75+12 gỗ; rào $25+5 gỗ -> $12+2 gỗ; giếng $70+10 đá -> $35+5 đá
+// tháp $150+15 gỗ -> $75+7 gỗ (GĐ7: tháp 25 -> 15 gỗ); rào $25+5 gỗ -> $12+2 gỗ; giếng $70+10 đá -> $35+5 đá
 const half = (c: { cash: number; wood: number; stone: number }) => ({
   cash: Math.floor(c.cash / 2),
   wood: Math.floor(c.wood / 2),
   stone: Math.floor(c.stone / 2),
 });
 assert.deepEqual(half(PERSISTENT_BUILD_COSTS.TUONG_DA), { cash: 60, wood: 10, stone: 5 });
-assert.deepEqual(half(PERSISTENT_BUILD_COSTS.THAP), { cash: 75, wood: 12, stone: 0 });
+assert.deepEqual(half(PERSISTENT_BUILD_COSTS.THAP), { cash: 75, wood: 7, stone: 0 });
 assert.deepEqual(half(PERSISTENT_BUILD_COSTS.RAO), { cash: 12, wood: 2, stone: 0 });
 assert.deepEqual(half(PERSISTENT_BUILD_COSTS.GIENG), { cash: 35, wood: 0, stone: 5 });
 

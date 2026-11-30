@@ -9196,7 +9196,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       else if (mb.kind === 'DAU') this.village.res.DAU += 2;
       else if (mb.kind === 'SAT') this.village.res.SAT += 2;
       else if (mb.kind === 'GO') {
-        this.meta.data.village.wood += 5;
+        // GĐ7: bó gỗ +5 -> +8 (gỗ là nút thắt: tháp cần 15 gỗ + lên cấp 2)
+        this.meta.data.village.wood += 8;
         this.meta.save();
       } else if (mb.kind === 'DA') {
         this.meta.data.village.stone += 5;
@@ -9212,7 +9213,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       else if (mb.kind === 'PHAO') this.firecrackers++;
       const gain =
         mb.kind === 'GO'
-          ? ` · +5 gỗ (đang có ${this.meta.data.village.wood})`
+          ? ` · +8 gỗ (đang có ${this.meta.data.village.wood})`
           : mb.kind === 'DA'
             ? ` · +5 đá (đang có ${this.meta.data.village.stone})`
             : '';
