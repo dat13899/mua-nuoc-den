@@ -688,6 +688,8 @@ export class DeltaWorld {
           // Tide ripple marks on the flats
           if (((vy + Math.floor(valueNoise(x / 60, y / 30) * 6)) % 5 === 0) && n > 0.35) col = MUD[2];
           if (speck > 0.993) col = rgb(0xa89676); // shells
+          // Vet nut bun khi nuoc rut: duong toi mong uon theo nhieu tren bai bun
+          if (Math.abs(valueNoise(x / 28, y / 28) - 0.5) < 0.012) col = rgb(0x3a2c1e);
         } else if (e < 0.4) {
           col = SILT[(e - 0.33) / 0.07 + (b - 0.5) * 0.6 > 0.5 ? 1 : 0];
         } else if (e < 0.74) {
