@@ -74,4 +74,15 @@ for (const p of short.split(' · ')) {
 }
 assert.ok(short.includes('+'), 'dai rut gon mat muc +N gom su kien an');
 
+// 5. Hoi quy loi ngay 1 hien 'ĐỔI MÙA SAU 4 ĐÊM': (nightNumber-1)%3 am khi
+// nightNumber=0 vi % JS giu dau am, nen 3-(-1)=4. Cong thuc trong game.ts
+// phai cho ra 1..3 voi moi nightNumber 0..30 (ngay 1 ra 3).
+const m = gameSrc.match(/const seasonLeft = ([^;]+);/);
+assert.ok(m, 'khong tim thay cong thuc seasonLeft');
+const seasonExpr = m[1].replace(/this\.nightNumber/g, 'nightNumber');
+for (let n = 0; n <= 30; n++) {
+  const v = new Function('nightNumber', `return (${seasonExpr});`)(n);
+  assert.ok(Number.isInteger(v) && v >= 1 && v <= 3, `seasonLeft=${v} o nightNumber=${n}, cong thuc: ${m[1]}`);
+}
+
 console.log('clock_label OK');

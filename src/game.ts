@@ -2655,7 +2655,7 @@ export class Game {
     }
     const omenLabel = night && this.nightOmens.event !== 'NONE' ? ` · ${this.nightOmens.label()}` : '';
     // Vong 21 — cai thien A: mua vo tan doi sau 3 dem, dong ho hien con may dem nua doi mua
-    const seasonLeft = 3 - ((this.nightNumber - 1) % 3);
+    const seasonLeft = 3 - ((Math.max(1, this.nightNumber) - 1) % 3); // kep nightNumber>=1: ngay 1 (0-1)%3=-1 nen ra 4 dem, phai ra 3
     // Vong 21 — cai thien E: dem hoi ma moi 10 dem, dong ho hien con may dem nua toi hoi (chi hien khi sap toi, dem truoc da co bao HOI MA MAI)
     const feastIn = 10 - (this.nightNumber % 10);
     const feastLabel = this.endless && feastIn > 1 && feastIn <= 5 ? ` · HỘI MA SAU ${feastIn} ĐÊM` : '';
