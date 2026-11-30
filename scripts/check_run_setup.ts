@@ -1,0 +1,21 @@
+// Self-check: lat tach thu 2 cua audit 10.2 — dat tre/xac ghe/cay da nam trong
+// src/run_setup.ts dang ham thuan, Game.startNewRun() chi goi ham.
+// Chay: node --import ./scripts/ts-resolve.mjs scripts/check_run_setup.ts
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const root = new URL('..', import.meta.url).pathname;
+const setupSrc = fs.readFileSync(root + 'src/run_setup.ts', 'utf8');
+const gameSrc = fs.readFileSync(root + 'src/game.ts', 'utf8');
+
+assert.ok(setupSrc.includes('export function placeKids('), 'run_setup phai export placeKids');
+assert.ok(setupSrc.includes('export function placeWrecks('), 'run_setup phai export placeWrecks');
+assert.ok(setupSrc.includes('export function placeBanyans('), 'run_setup phai export placeBanyans');
+assert.ok(gameSrc.includes('placeKids(delta.plaza, this.kids);'), 'startNewRun phai goi placeKids');
+assert.ok(gameSrc.includes('placeWrecks(delta, this.wrecks);'), 'startNewRun phai goi placeWrecks');
+assert.ok(gameSrc.includes('placeBanyans(delta, v, this.paddies, this.banyans);'), 'startNewRun phai goi placeBanyans');
+assert.ok(!gameSrc.includes('this.wrecks.push('), 'vong dat xac ghe inline phai duoc chuyen het');
+assert.ok(!gameSrc.includes('this.banyans.push('), 'vong dat cay da inline phai duoc chuyen het');
+assert.ok(!gameSrc.includes('this.kids.push('), 'vong dat tre inline phai duoc chuyen het');
+
+console.log('run_setup OK');

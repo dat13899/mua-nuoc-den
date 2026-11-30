@@ -49,6 +49,7 @@ import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
 import { nextChapter, RiverMapId, RIVER_MAPS, isRiverMap } from './delta_chapters';
 import { renderPoi, renderBench, renderGauge, drawStranger, palmShape, drawVillager, renderStiltHouseReflection, houseFacadeH } from './delta_render';
 import { renderNightGlows } from './render_passes';
+import { placeKids, placeWrecks, placeBanyans } from './run_setup';
 import { Atmosphere } from './atmosphere';
 import { qualityGates, leafCountFor, type GraphicsQuality } from './graphics_quality';
 import { FpsCounter } from './fps_counter';
@@ -6633,23 +6634,10 @@ export class Game {
         this.plazaClaimed = [];
         ({ people: this.people, doors: this.doors } = placeVillagers(delta.houses, spot, delta.village));
         this.seedAndLinkFolk();
-        for (let i = 0; i < 4; i++) this.kids.push({ x: delta.plaza.x + (Math.random() - 0.5) * Math.min(120, delta.plaza.w * 0.4), y: delta.plaza.y + (Math.random() - 0.5) * Math.min(80, delta.plaza.h * 0.4), vx: 0, vy: 0, seed: Math.random() * 100 });
-        for (let i = 0; i < 6000 && this.wrecks.length < 3; i++) {
-          const x = 300 + Math.random() * (delta.worldW - 600);
-          const y = 500 + Math.random() * (delta.worldH - 700);
-          const e = delta.elevationAt(x, y);
-          if (e < 0.124 || e > 0.138 || this.wrecks.some((w) => Math.hypot(w.x - x, w.y - y) < 700)) continue;
-          if (delta.palms.some((t) => Math.hypot(t.x - x, t.y - y) < 220)) continue;
-          this.wrecks.push({ x, y, e, looted: false, seed: Math.floor(Math.random() * 100) });
-        }
-        for (let i = 0; i < 400 && this.banyans.length < 2; i++) {
-          const x = 300 + Math.random() * (delta.worldW - 600);
-          const y = 500 + Math.random() * (delta.worldH - 700);
-          if (delta.elevationAt(x, y) < 0.6 || Math.hypot(x - v.x, y - v.y) < v.r * 1.3) continue;
-          if (delta.onPath(x, y, 160) || delta.inHouse(x, y, 260) || this.banyans.some((b) => Math.hypot(b.x - x, b.y - y) < 900)) continue;
-          if (this.paddies.some((pd) => x > pd.x - 200 && x < pd.x + pd.w + 200 && y > pd.y - 200 && y < pd.y + pd.h + 200)) continue;
-          this.banyans.push({ x, y, seed: Math.floor(Math.random() * 100), cutDay: -1 });
-        }
+        // Audit 10.2 (lat 2): dat tre/xac ghe/cay da tach sang run_setup.ts
+        placeKids(delta.plaza, this.kids);
+        placeWrecks(delta, this.wrecks);
+        placeBanyans(delta, v, this.paddies, this.banyans);
       }
       this.gear = placeGear(delta.worldW, delta.worldH, (x, y) => delta.depthAt(x, y), (x, y) => Math.hypot(x - delta.village.x, y - delta.village.y) < delta.village.r || this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 160));
       this.dog.petToday = false;
