@@ -56,7 +56,7 @@ m.data.village.structures = [
   { id: 1, kind: 'TUONG_GO', x: 100, y: 200, hp: 80, maxHp: 100, level: 1, build: 'TUONG' },
   { id: 2, kind: 'THAP_CANH', x: 300, y: 400, hp: 150, maxHp: 150, level: 2, build: 'THAP' },
 ];
-m.data.village.folk = [{ id: 3, role: 'CANH_GAC', level: 2, postId: 2 }];
+m.data.village.folk = [{ id: 3, role: 'CANH_GAC', level: 2, xp: 0, postId: 2 }];
 m.data.village.stored = [{ id: 'GAO', n: 5 }];
 m.data.village.nextId = 4;
 m.data.meta.hon = 25;

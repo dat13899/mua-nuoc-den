@@ -531,6 +531,8 @@ export interface VillageFolk {
   role: VillagerRole;
   /** Cap dan 1..3, tang khi lam viec */
   level: number;
+  /** Kinh nghiem tich luy (cap 2 can 6, cap 3 can 18); tuy chon de save cu van hop le */
+  xp?: number;
   /** Id cong trinh dan dang dung chan (thap canh, vuon...), null neu chua giao viec */
   postId: number | null;
 }

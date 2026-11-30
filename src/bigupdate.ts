@@ -2,6 +2,7 @@
 // Chi dinh nghia + mac dinh + chuan hoa; khong co luat choi hay UI o day.
 // MetaManager.load() goi normalize* de save cu (thieu 2 khoi) ve mac dinh
 // va save hong (loai la, so am, trung lap) ve gia tri hop le.
+import { FOLK_MAX_XP } from './folk_roles';
 import type {
   RogueCharmId,
   RogueDogId,
@@ -147,6 +148,7 @@ export function normalizeVillageSave(raw: unknown): VillageSaveData {
         id,
         role: f.role as VillagerRole,
         level: clampInt(intOr(f.level, 1), 1, FOLK_MAX_LEVEL),
+        xp: clampInt(intOr(f.xp, 0), 0, FOLK_MAX_XP),
         postId: postId >= 0 && d.structures.some((s) => s.id === postId) ? postId : null,
       });
     }

@@ -1,0 +1,107 @@
+// Self-check: GĐ3 dan lang co vai tro — logic thuan trong folk_roles.ts + xp trong normalize.
+// - Cong thuc cap dan, cap dan, so dan, thu nhap/san luong/sua chua theo cap.
+// - Thap gac: thap trong, uu tien THAP truoc CHOI; thap khong dan van tu ban (thang cu).
+// - Ten dan on dinh theo id; xp luu trong normalize (thieu -> 0, am -> 0, qua lon -> kep).
+// Chay: node --import ./scripts/ts-resolve.mjs scripts/check_folk_roles.ts
+import assert from 'node:assert/strict';
+
+const {
+  folkCap,
+  folkLevelForXp,
+  applyFolkXp,
+  guardStats,
+  GUARD_TOWER_BASE,
+  TURRET_UNMANNED_BASE,
+  farmerYield,
+  builderRepairRate,
+  BUILDER_WOOD_PER_HP,
+  vendorIncome,
+  storedCapacity,
+  FOLK_VALUE,
+  folkName,
+  availableGuardPosts,
+  availableGardenPosts,
+  postLabel,
+} = await import('../src/folk_roles.ts');
+const { normalizeVillageSave } = await import('../src/bigupdate.ts');
+
+// --- 1. Dan so toi da: 6 + 2×cap lang + 2×nha dan
+assert.equal(folkCap(1, 0), 8, 'cap 1, 0 nha -> 8 dan');
+assert.equal(folkCap(2, 1), 12, 'cap 2, 1 nha -> 12 dan');
+assert.equal(folkCap(3, 3), 18, 'cap 3, 3 nha -> 18 dan');
+assert.equal(folkCap(0, 0), 8, 'cap lang kep toi thieu 1');
+
+// --- 2. Cap dan theo xp: 6 -> cap 2, 18 -> cap 3
+assert.equal(folkLevelForXp(0), 1, '0 xp -> cap 1');
+assert.equal(folkLevelForXp(5), 1, '5 xp -> cap 1');
+assert.equal(folkLevelForXp(6), 2, '6 xp -> cap 2');
+assert.equal(folkLevelForXp(17), 2, '17 xp -> cap 2');
+assert.equal(folkLevelForXp(18), 3, '18 xp -> cap 3');
+assert.equal(folkLevelForXp(999), 3, 'xp lon -> cap 3');
+
+// --- 3. Cong xp: len cap dung nguong, khong doi object goc
+const f0 = { id: 1, role: 'THO' as const, level: 1, postId: null };
+const r1 = applyFolkXp(f0, 5);
+assert.equal(r1.folk.level, 1, '5 xp chua len cap');
+assert.equal(r1.leveledUp, false, 'khong len cap');
+assert.equal(f0.level, 1, 'khong doi object goc');
+const r2 = applyFolkXp(f0, 6);
+assert.equal(r2.folk.level, 2, '6 xp len cap 2');
+assert.equal(r2.leveledUp, true, 'bao len cap');
+const r3 = applyFolkXp({ ...f0, level: 2, xp: 17 }, 1);
+assert.equal(r3.folk.level, 3, '18 xp len cap 3');
+assert.equal(r3.leveledUp, true, 'bao len cap 3');
+
+// --- 4. Thap gac: thang cu cua game, tang theo cap dan
+assert.deepEqual(GUARD_TOWER_BASE, { range: 330, fireRate: 2.4, damage: 55 }, 'thap gac giu thang cu');
+assert.deepEqual(TURRET_UNMANNED_BASE, { range: 430, fireRate: 7.0, damage: 24 }, 'thap khong dan tu ban nhu cu');
+const g1 = guardStats(1);
+assert.equal(g1.range, 330, 'tam gac 330');
+assert.ok(Math.abs(g1.fireRate - 2.4) < 1e-9 && Math.abs(g1.damage - 55) < 1e-9, 'cap 1: 2.4/s, 55 dmg');
+const g3 = guardStats(3);
+assert.ok(Math.abs(g3.fireRate - 3.36) < 1e-9, 'cap 3: toc ban +40%');
+assert.ok(Math.abs(g3.damage - 71.5) < 1e-9, 'cap 3: sat thuong +30%');
+
+// --- 5. Nong dan / tho / buon ban / kho
+assert.deepEqual(farmerYield(1), [{ id: 'RAU', n: 3 }, { id: 'CU', n: 2 }], 'nong dan cap 1: 3 rau + 2 cu');
+assert.deepEqual(farmerYield(3), [{ id: 'RAU', n: 5 }, { id: 'CU', n: 4 }], 'nong dan cap 3: 5 rau + 4 cu');
+assert.equal(builderRepairRate(1), 5, 'tho cap 1: 5 HP/s');
+assert.equal(builderRepairRate(3), 9, 'tho cap 3: 9 HP/s');
+assert.equal(BUILDER_WOOD_PER_HP, 25, '1 go / 25 HP sua');
+assert.equal(vendorIncome(1), 10, 'buon ban cap 1: $10/sang');
+assert.equal(vendorIncome(3), 30, 'buon ban cap 3: $30/sang');
+assert.equal(storedCapacity(0), 20, 'khong kho: chua 20 do');
+assert.equal(storedCapacity(2), 120, '2 kho: chua 120 do');
+assert.equal(FOLK_VALUE, 25, '1 dan tinh $25 vao cap lang');
+
+// --- 6. Ten dan on dinh theo id
+assert.equal(folkName(1), 'Anh Sáu', 'id 1 -> Anh Sáu');
+assert.equal(folkName(2), 'Cô Ba', 'id 2 -> Cô Ba');
+assert.notEqual(folkName(1), folkName(21), 'id 21 khac ten id 1');
+assert.equal(folkName(21), 'Anh Sáu 2', 'id 21 -> Anh Sáu 2');
+
+// --- 7. Thap trong: loai thap da co dan, uu tien THAP truoc CHOI
+const mk = (id: number, kind: 'THAP_CANH' | 'VUON_LANG', build: 'THAP' | 'CHOI' | 'AO_CA', hp = 150) =>
+  ({ id, kind, x: 0, y: 0, hp, maxHp: 150, level: 1, build }) as never;
+const structs = [mk(2, 'THAP_CANH', 'CHOI'), mk(1, 'THAP_CANH', 'THAP'), mk(3, 'THAP_CANH', 'THAP', 0)];
+const folk = [{ id: 10, role: 'CANH_GAC' as const, level: 1, postId: 1 }];
+const free = availableGuardPosts(structs as never, folk);
+assert.deepEqual(free.map((s) => s.id), [2], 'thap 1 da co dan, thap 3 het HP -> chi con chòi 2');
+assert.deepEqual(availableGuardPosts(structs as never, []).map((s) => s.id), [1, 2], 'khong ai gac: THAP truoc CHOI, thap het HP loai');
+const gardens = [mk(5, 'VUON_LANG', 'AO_CA', 80), mk(6, 'VUON_LANG', 'AO_CA', 0)];
+assert.deepEqual(availableGardenPosts(gardens as never, []), [gardens[0]], 'vuon het HP khong dung duoc');
+assert.equal(postLabel(mk(1, 'THAP_CANH', 'THAP') as never), 'Tháp súng #1', 'nhan thap');
+assert.equal(postLabel(mk(2, 'THAP_CANH', 'CHOI') as never), 'Chòi canh #2', 'nhan chòi');
+
+// --- 8. xp trong normalize: thieu -> 0, am -> 0, qua lon -> kep
+const norm = (raw: unknown) => normalizeVillageSave(raw);
+let d = norm({ folk: [{ id: 1, role: 'THO', level: 2, postId: null, xp: 12 }] });
+assert.equal(d.folk[0].xp, 12, 'xp giu nguyen');
+d = norm({ folk: [{ id: 1, role: 'THO', level: 1, postId: null }] });
+assert.equal(d.folk[0].xp, 0, 'thieu xp -> 0');
+d = norm({ folk: [{ id: 1, role: 'THO', level: 1, postId: null, xp: -5 }] });
+assert.equal(d.folk[0].xp, 0, 'xp am -> 0');
+d = norm({ folk: [{ id: 1, role: 'THO', level: 3, postId: null, xp: 99999 }] });
+assert.equal(d.folk[0].xp, 1000, 'xp qua lon -> kep 1000');
+
+console.log('folk_roles OK');
