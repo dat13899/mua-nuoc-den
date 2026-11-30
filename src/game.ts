@@ -6637,6 +6637,7 @@ export class Game {
       }
       this.requests = rollRequests((k) => this.requestAvailable(k), { chapter: this.terrain.delta?.layout.chapter ?? 1, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
       this.narrator.reset();
+      this.narrator.setChapter(this.terrain.delta?.layout.chapter ?? 1);
       this.nightKillsTold = 0;
       this.narrator.say('START', true);
       {
