@@ -1112,6 +1112,31 @@ export class DeltaWorld {
         ctx.globalAlpha = 1;
       }
     }
+
+    // Beo tam: mang xanh li ti troi cham tren mat nuoc lang gan bo, cum theo
+    // hash, troi xuoi dong; khong ve o ho den.
+    if (!black) {
+      for (let i = 0; i < 14; i++) {
+        const dx = hash2(i, 31) * this.worldW + time * (2 + (i % 3)) + Math.sin(time * 0.1 + i) * 8;
+        const dy = hash2(i, 47) * this.worldH + Math.cos(time * 0.07 + i * 2) * 5;
+        const wx = ((dx % this.worldW) + this.worldW) % this.worldW;
+        if (wx < vLeft - 30 || wx > vLeft + vW + 30 || dy < vTop - 20 || dy > vTop + vH + 20) continue;
+        if (this.depthAt(wx, dy) < 0.03) continue;
+        const px = Math.round(wx * 0.5) * 2;
+        const py = Math.round(dy * 0.5) * 2;
+        const n = 5 + (i % 4);
+        for (let k = 0; k < n; k++) {
+          const ox = Math.round((hash2(i, k) - 0.5) * 22) * 2;
+          const oy = Math.round((hash2(k, i) - 0.5) * 8) * 2;
+          ctx.fillStyle = k % 3 === 0 ? '#5a8a3a' : '#3f7030';
+          ctx.fillRect(px + ox - 2, py + oy - 1, 4, 2);
+        }
+        if (i % 4 === 0) {
+          ctx.fillStyle = '#8ab055';
+          ctx.fillRect(px, py - 2, 2, 2);
+        }
+      }
+    }
     ctx.restore();
   }
 
