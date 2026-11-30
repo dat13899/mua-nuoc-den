@@ -926,6 +926,38 @@ export class TerrainManager {
     return nearest;
   }
 
+  /** Rào/tường/nhà/kho/giếng vĩnh viễn còn đầy HP gần nhất — E tháo dỡ (GĐ2 B9b) */
+  findNearestFullHpPersistentBarricade(x: number, y: number, maxRange: number = 95): BarricadeProp | null {
+    let nearest: BarricadeProp | null = null;
+    let bestDist = maxRange;
+    for (const bar of this.barricades) {
+      if (!bar.persistent || bar.isDestroyed || bar.health < bar.maxHealth) continue;
+      const cx = bar.x + bar.width / 2;
+      const cy = bar.y + bar.height / 2;
+      const d = MathUtils.distance(x, y, cx, cy);
+      if (d <= bestDist) {
+        bestDist = d;
+        nearest = bar;
+      }
+    }
+    return nearest;
+  }
+
+  /** Tháp canh vĩnh viễn gần nhất — E tháo dỡ (GĐ2 B9b) */
+  findNearestPersistentTurret(x: number, y: number, maxRange: number = 95): SentryTurret | null {
+    let nearest: SentryTurret | null = null;
+    let bestDist = maxRange;
+    for (const t of this.turrets) {
+      if (!t.persistent) continue;
+      const d = MathUtils.distance(x, y, t.x, t.y);
+      if (d <= bestDist) {
+        bestDist = d;
+        nearest = t;
+      }
+    }
+    return nearest;
+  }
+
   addLaserGate(x: number, y: number, width: number, height: number, switchX: number, switchY: number): LaserGate {
     const gate: LaserGate = {
       id: this.nextId++,
@@ -1976,7 +2008,16 @@ export class TerrainManager {
       const cx = snapWorldPx(bx + bw / 2);
       const cy = snapWorldPx(by + bh / 2);
       if (MathUtils.distance(playerPos.x, playerPos.y, cx, cy) <= 95) {
-        drawPixelText(ctx, `[E] SỬA $${bar.repairCost ?? 30}`, cx, spriteTop - 20, '#ffb84d', 2, 'center', true);
+        drawPixelText(ctx, `[E] SỬA ${bar.repairCost ?? 30}`, cx, spriteTop - 20, '#ffb84d', 2, 'center', true);
+      }
+    }
+    // GĐ2 B9b: công trình vĩnh viễn còn đầy HP thì E tháo dỡ, lấy lại một nửa
+    // chi phí — phần $ bằng đúng repairCost (50% giá xây), gỗ/đá hiện trong chữ nổi
+    if (playerPos && bar.persistent && !bar.isDestroyed && bar.health >= bar.maxHealth) {
+      const cx = snapWorldPx(bx + bw / 2);
+      const cy = snapWorldPx(by + bh / 2);
+      if (MathUtils.distance(playerPos.x, playerPos.y, cx, cy) <= 95) {
+        drawPixelText(ctx, `[E] THÁO +${bar.repairCost ?? 0}`, cx, spriteTop - 20, '#e8b45a', 2, 'center', true);
       }
     }
   }

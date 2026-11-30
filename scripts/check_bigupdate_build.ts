@@ -5,6 +5,7 @@
 // - Kiểm tra bịt kín làng: vòng tường kín -> true, hở 1 cổng -> false.
 // Chạy: node --import ./scripts/ts-resolve.mjs scripts/check_bigupdate_build.ts
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   BUILD_KIND_TO_STRUCTURE_KIND,
@@ -137,5 +138,23 @@ for (const kind of VILLAGE_STRUCTURE_KINDS) {
 }
 assert.ok(STRUCTURE_VALUE.TUONG_DA > STRUCTURE_VALUE.TUONG_GO);
 assert.equal(STRUCTURE_VALUE.THAP_CANH, 150);
+
+// 9. GĐ2 B9: giếng giảm sợ + tháo dỡ hoàn một nửa $+gỗ/đá (kiểm tra nguồn + số học)
+const gameSrc = readFileSync(new URL('../src/game.ts', import.meta.url), 'utf8');
+assert.ok(gameSrc.includes('b.well && b.persistent'), 'giếng giảm sợ');
+assert.ok(gameSrc.includes('findNearestFullHpPersistentBarricade'), 'tháo rào/tường/nhà/kho/giếng');
+assert.ok(gameSrc.includes('findNearestPersistentTurret'), 'tháo tháp canh');
+assert.ok(gameSrc.includes('refundPersistentHalf'), 'hoàn một nửa chi phí');
+// Hoàn một nửa (làm tròn xuống): tường đá $120+20 gỗ+10 đá -> $60+10 gỗ+5 đá;
+// tháp $150+25 gỗ -> $75+12 gỗ; rào $25+5 gỗ -> $12+2 gỗ; giếng $70+10 đá -> $35+5 đá
+const half = (c: { cash: number; wood: number; stone: number }) => ({
+  cash: Math.floor(c.cash / 2),
+  wood: Math.floor(c.wood / 2),
+  stone: Math.floor(c.stone / 2),
+});
+assert.deepEqual(half(PERSISTENT_BUILD_COSTS.TUONG_DA), { cash: 60, wood: 10, stone: 5 });
+assert.deepEqual(half(PERSISTENT_BUILD_COSTS.THAP), { cash: 75, wood: 12, stone: 0 });
+assert.deepEqual(half(PERSISTENT_BUILD_COSTS.RAO), { cash: 12, wood: 2, stone: 0 });
+assert.deepEqual(half(PERSISTENT_BUILD_COSTS.GIENG), { cash: 35, wood: 0, stone: 5 });
 
 console.log('bigupdate_build OK');

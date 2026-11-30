@@ -8145,6 +8145,21 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.meta.save();
   }
 
+  /** GĐ2 B9b: tháo dỡ công trình vĩnh viễn — hoàn một nửa chi phí $+gỗ/đá (làm tròn xuống) */
+  private refundPersistentHalf(k: PersistentBuildKind, name: string, x: number, y: number): void {
+    const c = PERSISTENT_BUILD_COSTS[k];
+    const cash = Math.floor(c.cash / 2);
+    const wood = Math.floor(c.wood / 2);
+    const stone = Math.floor(c.stone / 2);
+    this.player.cash += cash;
+    this.meta.data.village.wood += wood;
+    this.meta.data.village.stone += stone;
+    this.particles.spawnFloatingText(
+      `Tháo ${name}, lấy lại ${cash}${wood ? ` + ${wood} gỗ` : ''}${stone ? ` + ${stone} đá` : ''}`,
+      x, y, '#e8b45a', 12,
+    );
+  }
+
   /** Loại công trình lưu của một barricade (theo cờ stone/house/shed/well/mud/bamboo) */
   private barricadeStructureKind(b: BarricadeProp): VillageStructureKind | null {
     if (b.stone) return 'TUONG_DA';
@@ -9028,6 +9043,17 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     const near = !this.dayCycle.isNight ? this.village.traps.find((t) => Math.hypot(t.x - p.x, t.y - p.y) < 40) : undefined;
     if (near) {
+      if (near.persistent && this.isPersistentBuildKind(near.kind as BuildKind)) {
+        // GĐ2 B9b: bẫy vĩnh viễn tháo ra hoàn một nửa $+gỗ/đá đã trả (không phải tre/dầu/sắt/dừa),
+        // và xóa khỏi save để lần chơi sau không mọc lại
+        const sk = BUILD_KIND_TO_STRUCTURE_KIND[near.kind as PersistentBuildKind];
+        this.village.traps.splice(this.village.traps.indexOf(near), 1);
+        if (near.kind === 'DEN') this.rebuildLightPoints();
+        this.refundPersistentHalf(near.kind as PersistentBuildKind, STRUCTURE_KIND_NAME[sk], near.x, near.y - 40);
+        this.sound.playReload();
+        this.syncPersistentVillage();
+        return true;
+      }
       const bp = BLUEPRINTS[near.kind as BuildKind];
       for (const r of RES_ORDER) this.village.res[r] += Math.floor((bp.cost[r] ?? 0) / 2);
       this.village.traps.splice(this.village.traps.indexOf(near), 1);
@@ -14839,6 +14865,37 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.sound.playMinePlace();
       this.particles.spawnFloatingText('ĐÃ SỬA RÀO!', bar.x + bar.width / 2, bar.y - 15, '#4ade80', 13);
       if (bar.persistent) this.syncPersistentVillage();
+    }
+
+    // GĐ2 B9b: tháo dỡ công trình vĩnh viễn còn nguyên — E gần rào/tường/nhà/kho/giếng
+    // còn đầy HP thì tháo, lấy lại một nửa chi phí $+gỗ/đá (rào hư thì E sửa như cũ).
+    const fullBar = this.terrain.findNearestFullHpPersistentBarricade(this.player.x, this.player.y, 95);
+    if (fullBar) {
+      const rec = this.meta.data.village.structures.find((s) => s.id === fullBar.structId);
+      const sk = rec ? rec.kind : this.barricadeStructureKind(fullBar);
+      const build = rec?.build ?? (sk ? DEFAULT_BUILD_FOR_KIND[sk] : null);
+      if (build) {
+        const idx = this.terrain.barricades.indexOf(fullBar);
+        if (idx >= 0) this.terrain.barricades.splice(idx, 1);
+        this.refundPersistentHalf(build, sk ? STRUCTURE_KIND_NAME[sk] : 'công trình', fullBar.x + fullBar.width / 2, fullBar.y - 10);
+        this.syncPersistentVillage();
+        this.flowField.markDirty();
+        this.sound.playClickSplash();
+        return;
+      }
+    }
+    const turret = this.terrain.findNearestPersistentTurret(this.player.x, this.player.y, 95);
+    if (turret) {
+      const rec = this.meta.data.village.structures.find((s) => s.id === turret.structId);
+      // Mọi tháp canh vĩnh viễn đều là THAP nên thiếu bản ghi save vẫn tháo được
+      const build = rec ? (rec.build ?? DEFAULT_BUILD_FOR_KIND[rec.kind]) : 'THAP';
+      const idx = this.terrain.turrets.indexOf(turret);
+      if (idx >= 0) this.terrain.turrets.splice(idx, 1);
+      this.refundPersistentHalf(build as PersistentBuildKind, rec ? STRUCTURE_KIND_NAME[rec.kind] : 'Tháp canh', turret.x, turret.y - 20);
+      this.syncPersistentVillage();
+      this.flowField.markDirty();
+      this.sound.playClickSplash();
+      return;
     }
   }
 
