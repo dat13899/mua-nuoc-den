@@ -615,6 +615,8 @@ export class Game {
   private nemCon: { x: number; y: number; day: number } | null = null;
   /** Vòng 43 — chơi cà kheo ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ */
   private caKheo: { x: number; y: number; day: number } | null = null;
+  /** Vòng 44 — chơi đá cầu ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ */
+  private daCau: { x: number; y: number; day: number } | null = null;
   /** Vòng 28 — chơi cờ cá ngựa buổi chập tối ở sân làng: chập tối (0.6–0.75) chơi 1 ván/ngày, cược $4, thắng +$12 bớt 10 sợ, thua mất $4 bớt 5 sợ */
   private horseChess: { x: number; y: number; day: number } | null = null;
   /** Vòng 25 — trồng cây ớt hiểm: gieo 1 rau làm giống, 1 đêm sau hái 3 trái (mang tối đa 6); 1 cá + 1 ớt kho ớt hiểm ở bếp */
@@ -5642,6 +5644,28 @@ export class Game {
       }
       return true;
     }
+    // Vòng 44 — chơi đá cầu ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ
+    const dcu = this.daCau;
+    if (dcu && !this.dayCycle.isNight && Math.hypot(dcu.x - this.player.x, dcu.y - this.player.y) < 50) {
+      const t = this.dayCycle.time01;
+      if (dcu.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay đá cầu rồi, mai chơi tiếp', dcu.x, dcu.y - 50, '#c8b890', 11);
+      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Đá cầu chỉ chơi buổi chiều thôi, sáng trẻ con đi học rồi', dcu.x, dcu.y - 50, '#c8b890', 11);
+      else if (this.player.cash < 3) this.particles.spawnFloatingText('Chơi đá cầu cần cược $3 — trong túi không đủ tiền', dcu.x, dcu.y - 50, '#f87171', 11);
+      else {
+        dcu.day = this.nightNumber;
+        if (Math.random() < 0.5) {
+          this.player.cash += 10;
+          this.fear = Math.max(0, this.fear - 15);
+          this.sound.playAchievement();
+          this.particles.spawnFloatingText('Đá cầu qua lại mấy chục nhịp không rơi, cả bọn vỗ tay reo hò! +$10, bớt 15 sợ', dcu.x, dcu.y - 50, '#ffd27a', 12);
+        } else {
+          this.player.cash -= 3;
+          this.fear = Math.max(0, this.fear - 5);
+          this.particles.spawnFloatingText('Đá hụt quả cầu, nó rơi tõm xuống sân, thua rồi — mất $3 cược, bớt 5 sợ', dcu.x, dcu.y - 50, '#c8b890', 11);
+        }
+      }
+      return true;
+    }
     // Vòng 43 — chơi cà kheo ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ
     const ckh = this.caKheo;
     if (ckh && !this.dayCycle.isNight && Math.hypot(ckh.x - this.player.x, ckh.y - this.player.y) < 50) {
@@ -7675,6 +7699,7 @@ export class Game {
     this.choiU = null;
     this.nemCon = null;
     this.caKheo = null;
+    this.daCau = null;
     this.horseChess = null;
     this.chili = null;
     this.chiliPods = 0;
@@ -9029,6 +9054,17 @@ export class Game {
       }
       if (!this.caKheo) this.caKheo = { x: delta.village.x - 60, y: delta.village.y + 50, day: -1 };
       taken.push(this.caKheo);
+      for (let k = 0; k < 200 && !this.daCau; k++) {
+        const a = k * 2.4 + 0.7;
+        const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
+        const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
+        if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 90) || delta.onPath(gx, gy, 15)) continue;
+        if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
+        if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
+        this.daCau = { x: gx, y: gy, day: -1 };
+      }
+      if (!this.daCau) this.daCau = { x: delta.village.x + 60, y: delta.village.y - 50, day: -1 };
+      taken.push(this.daCau);
       for (let k = 0; k < 200 && !this.horseChess; k++) {
         const a = k * 2.1 + 1.4;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
@@ -20495,6 +20531,9 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       } else if (!promptPoi && this.nemCon && !this.dayCycle.isNight && Math.hypot(this.nemCon.x - this.player.x, this.nemCon.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.nemCon.x, this.nemCon.y - 70);
         this.promptScreen = { label: this.nemCon.day === this.nightNumber ? 'NÉM CÒN (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI NÉM CÒN VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'NÉM CÒN (buổi chiều mới chơi được)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.daCau && !this.dayCycle.isNight && Math.hypot(this.daCau.x - this.player.x, this.daCau.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.daCau.x, this.daCau.y - 70);
+        this.promptScreen = { label: this.daCau.day === this.nightNumber ? 'ĐÁ CẦU (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI ĐÁ CẦU VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'ĐÁ CẦU (buổi chiều mới chơi được)', x: s.x, y: s.y };
       } else if (!promptPoi && this.caKheo && !this.dayCycle.isNight && Math.hypot(this.caKheo.x - this.player.x, this.caKheo.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.caKheo.x, this.caKheo.y - 70);
         this.promptScreen = { label: this.caKheo.day === this.nightNumber ? 'CÀ KHEO (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI CÀ KHEO VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'CÀ KHEO (buổi chiều mới chơi được)', x: s.x, y: s.y };
@@ -22141,6 +22180,11 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
     if (this.nemCon && this.camera.isVisible(this.nemCon.x, this.nemCon.y, 90)) {
       this.camera.applyTransform(ctx);
       VP.drawNemCon(ctx, this.nemCon.x, this.nemCon.y, this.runClock, this.nemCon.day === this.nightNumber);
+      this.camera.restoreTransform(ctx);
+    }
+    if (this.daCau && this.camera.isVisible(this.daCau.x, this.daCau.y, 90)) {
+      this.camera.applyTransform(ctx);
+      VP.drawDaCau(ctx, this.daCau.x, this.daCau.y, this.runClock, this.daCau.day === this.nightNumber);
       this.camera.restoreTransform(ctx);
     }
     if (this.caKheo && this.camera.isVisible(this.caKheo.x, this.caKheo.y, 90)) {

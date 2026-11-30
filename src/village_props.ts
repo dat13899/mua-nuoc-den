@@ -1987,6 +1987,39 @@ export function drawNemCon(ctx: Ctx, x: number, y: number, time: number, played:
   blit(ctx, b, x, y);
 }
 
+export function drawDaCau(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 44, 0.26);
+  const hop = Math.round(Math.abs(Math.sin(time * 3)) * 3);
+  const b = bake('dacau|' + hop + '|' + (played ? 1 : 0), 30, 34, 15, 33, (p) => {
+    // da cau: hai dua tre dung doi dien, qua cau long ga bay vong giua, mot dua dang co chan da
+    p.dither(6, 30, 18, 2, '#a88848', 2);
+    // dua tre ben trai
+    p.ellipse(9, 16, 4, 4, '#f0c8a0');
+    p.line(9, 20, 9, 28, '#2a7a3a', 3);
+    p.line(9, 28, 6, 32, '#f0c8a0', 2);
+    p.line(9, 28, 12, 32, '#f0c8a0', 2);
+    p.px(7, 14, '#141008');
+    p.px(11, 14, '#141008');
+    // dua tre ben phai, dang co chan da cau
+    p.ellipse(21, 16 - hop, 4, 4, '#f0c8a0');
+    p.line(21, 20 - hop, 21, 28, '#d83838', 3);
+    p.line(21, 28, 18, 32, '#f0c8a0', 2);
+    p.line(21, 28, 24, 30, '#f0c8a0', 2);
+    p.line(21, 28, 17, 26, '#f0c8a0', 2);
+    p.px(19, 14 - hop, '#141008');
+    p.px(23, 14 - hop, '#141008');
+    // qua cau long ga bay giua
+    p.ball(15, 10 - hop, 2, 2, '#e8d8a0');
+    p.px(14, 7 - hop, '#f0f0e8');
+    p.px(16, 7 - hop, '#f0f0e8');
+    p.px(15, 6 - hop, '#f0f0e8');
+    if (played) {
+      p.dither(6, 32, 18, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawCaKheo(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
   footShadow(ctx, x, y, 44, 0.26);
   const wob = Math.round(Math.sin(time * 3) * 2);
