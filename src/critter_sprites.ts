@@ -830,3 +830,26 @@ export function drawDungBeetle(ctx: Ctx, x: number, y: number, crawl: boolean) {
   blit(ctx, b, x, y);
 }
 
+export function drawMantis(ctx: Ctx, x: number, y: number, hop: boolean) {
+  const b = bake('mantis|' + (hop ? 1 : 0), 14, 14, 7, 13, (p) => {
+    // bọ ngựa xanh: đầu tam giác mắt to, hai càng trước gập như lưỡi hái, thân dài
+    p.line(7, 5, 7, 12, '#4a8a2a', 2);
+    p.ball(7, 3, 2, 2, '#3a6a1e');
+    p.fx(5, 2, 1, 1, '#141008');
+    p.fx(9, 2, 1, 1, '#141008');
+    p.line(6, 2, 5, 0, '#2a4a14', 1);
+    p.line(8, 2, 9, 0, '#2a4a14', 1);
+    // hai càng trước gập như lưỡi hái
+    p.line(5, 6, 2, hop ? 2 : 5, '#3a6a1e', 1);
+    p.line(9, 6, 12, hop ? 2 : 5, '#3a6a1e', 1);
+    p.px(2, hop ? 2 : 5, '#5a9a3a');
+    p.px(12, hop ? 2 : 5, '#5a9a3a');
+    // chân sau
+    p.line(5, 9, 3, 12, '#3a6a1e', 1);
+    p.line(9, 9, 11, 12, '#3a6a1e', 1);
+    p.px(6, 6, '#7ac85a');
+    p.px(8, 7, '#7ac85a');
+  });
+  blit(ctx, b, x, y - (hop ? 2 : 0));
+}
+
