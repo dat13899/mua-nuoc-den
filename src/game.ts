@@ -6682,6 +6682,10 @@ export class Game {
     this.acidStormTick = 0;
     this.runClock = 0;
 
+    // Audit 10.1: den run cu con sang sang run moi — dung lai lightPoints/
+    // windowLights/lanternLights tu the gioi moi o cuoi ham, reset lullabyDay.
+    this.lullabyDay = -1;
+    this.rebuildLightPoints();
     this.input.clearAll();
     this.sound.setMusicIntensity('COMBAT');
     this.ui.showEventBanner(`🚀 ${this.player.operator.icon} ${this.player.operator.name.toUpperCase()} — ${getMapMeta(mapId).name}`, 2800);

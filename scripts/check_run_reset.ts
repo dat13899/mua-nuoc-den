@@ -34,6 +34,12 @@ const REQUIRED: [string, string][] = [
   ['season', "this.season = 'KHO';"],
   ['villageDike', 'this.villageDike = 0;'],
   ['villageDikeBuilt', 'this.villageDikeBuilt = false;'],
+  // Audit 10.1: den phai dung lai tu the gioi moi (rebuildLightPoints o cuoi ham),
+  // lullabyDay phai reset (khong thi bai ru dem cu con tac dung sang run moi).
+  ['lightPoints', 'this.rebuildLightPoints();'],
+  ['windowLights', 'this.rebuildLightPoints();'],
+  ['lanternLights', 'this.rebuildLightPoints();'],
+  ['lullabyDay', 'this.lullabyDay = -1;'],
 ];
 for (const [field, stmt] of REQUIRED) {
   assert.ok(body.includes(stmt), `startNewRun khong reset ${field} (${stmt})`);
