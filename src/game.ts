@@ -18832,8 +18832,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (!v.buildMode) return;
 
-    // Build bar: cua so truot tren 28 ban ve — chi hien vua man hinh, o nao cung
-    // co hinh mini + gia tung mon (du thi xanh, thieu thi do), bam chuot la chon
+    // Build bar: cua so truot tren 32 ban ve — chi hien vua man hinh, o nao cung
+    // co hinh mini + gia tung mon (du thi xanh, thieu thi do), bam chuot la chon.
+    // 2 nhom: cong trinh vinh vien (dau ◆ vang, gia $+go/da, giu lai qua cac lan choi)
+    // va bay/do theo run (gia tre/dau/sat/dua, mat khi het run).
     const n = BUILD_ORDER.length;
     const selIdx = BUILD_ORDER.indexOf(v.selected);
     const sw = Math.round(o.unit * 26);
@@ -18925,8 +18927,60 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           ctx.fillRect(-2, -34, 20, 6);
         } else v.renderTrap(ctx, { id: 1, kind: k, x: 0, y: 0, life: 3, maxLife: 3, timer: 0, snap: 0, blood: 0 }, this.runClock, false);
         ctx.restore();
+        if (this.isPersistentBuildKind(k)) {
+          // Dấu công trình giữ lại: hình thoi vàng nhỏ góc trên-phải ô
+          ctx.fillStyle = '#ffd24a';
+          const dxm = x + sw - u * 5;
+          const dym = by + u * 5;
+          ctx.beginPath();
+          ctx.moveTo(dxm, dym - u * 1.6);
+          ctx.lineTo(dxm + u * 1.6, dym);
+          ctx.lineTo(dxm, dym + u * 1.6);
+          ctx.lineTo(dxm - u * 1.6, dym);
+          ctx.closePath();
+          ctx.fill();
+        }
         // gia tung mon: icon + so luong, du thi xanh, thieu thi do
-        const cost = BLUEPRINTS[k].cost;
+        if (this.isPersistentBuildKind(k)) {
+          // Công trình vĩnh viễn: giá $ + gỗ/đá (BLUEPRINTS.cost trống với loại này)
+          const pc = PERSISTENT_BUILD_COSTS[k];
+          const vv = this.meta.data.village;
+          const tw = Math.max(11, Math.round(u * 4.5));
+          ctx.font = `${tw}px VT323, monospace`;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          const cy = by + sh - u * 7;
+          const cashW = ctx.measureText(`$${pc.cash}`).width;
+          const woodW = pc.wood > 0 ? u * 3 + ctx.measureText(String(pc.wood)).width : 0;
+          const stoneW = pc.stone > 0 ? u * 3 + ctx.measureText(String(pc.stone)).width : 0;
+          const gap = u * 2;
+          const segs = (pc.wood > 0 ? 1 : 0) + (pc.stone > 0 ? 1 : 0);
+          const rowW = cashW + woodW + stoneW + gap * segs;
+          let cx = x + sw / 2 - rowW / 2;
+          ctx.fillStyle = this.player.cash >= pc.cash ? '#c8e0a0' : '#f8a070';
+          ctx.fillText(`$${pc.cash}`, cx, cy);
+          cx += cashW + gap;
+          if (pc.wood > 0) {
+            ctx.fillStyle = '#8a6a34';
+            ctx.fillRect(cx, cy - u * 1.5, u * 2.5, u * 3);
+            ctx.fillStyle = '#c8a060';
+            ctx.fillRect(cx + u * 2, cy - u * 1.5, u * 0.5, u * 3);
+            cx += u * 3;
+            ctx.fillStyle = vv.wood >= pc.wood ? '#c8e0a0' : '#f8a070';
+            ctx.fillText(String(pc.wood), cx, cy);
+            cx += ctx.measureText(String(pc.wood)).width + gap;
+          }
+          if (pc.stone > 0) {
+            ctx.fillStyle = '#8a8a82';
+            ctx.fillRect(cx, cy - u * 1.5, u * 2.5, u * 3);
+            ctx.fillStyle = '#c8c8bc';
+            ctx.fillRect(cx, cy - u * 1.5, u * 2.5, u);
+            cx += u * 3;
+            ctx.fillStyle = vv.stone >= pc.stone ? '#c8e0a0' : '#f8a070';
+            ctx.fillText(String(pc.stone), cx, cy);
+          }
+        } else {
+          const cost = BLUEPRINTS[k].cost;
         const parts = RES_ORDER.filter((r) => cost[r]);
         const ipx = Math.max(2, Math.round(u));
         const tw = Math.max(11, Math.round(u * 4.5));
@@ -18943,6 +18997,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           ctx.fillText(String(need), cx + 8 * ipx + tw * 0.35, by + sh - u * 7 + 4 * ipx);
           cx += 8 * ipx + tw * 0.7 + u * 2;
         }
+        }
       }
     });
     for (let j = 0; j < cols; j++) {
@@ -18956,7 +19011,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const bp = this.buildPoint();
     const problem = this.placeProblem(k, bp.x, bp.y);
     const br2 = this.buildRange(k);
-    o.text(`${BLUEPRINTS[k].name} (${selIdx + 1}/${n}) · Cần ${this.costText(k)}${br2 ? ` · Tầm ${br2}` : ''}`, this.viewWidth / 2, by - o.unit * 22, afford ? '#fff3d0' : '#f8a070', 7.5);
+    const persistent = this.isPersistentBuildKind(k);
+    const vv = this.meta.data.village;
+    o.text(`Tiền $${this.player.cash} · Gỗ ${vv.wood} · Đá ${vv.stone} · Làng cấp ${vv.level} · ◆ = giữ lại`, this.viewWidth / 2, by - o.unit * 30, '#e8dcc0', 6);
+    o.text(`${BLUEPRINTS[k].name} (${selIdx + 1}/${n}) · Cần ${this.costText(k)}${br2 ? ` · Tầm ${br2}` : ''} · ${persistent ? '◆ GIỮ LẠI' : 'THEO RUN'}`, this.viewWidth / 2, by - o.unit * 22, afford ? '#fff3d0' : '#f8a070', 7.5);
     if (!afford) o.text(`Thiếu đồ: cần ${this.costText(k)}`, this.viewWidth / 2, by - o.unit * 14, '#f8a070', 7);
     else if (problem) o.text(problem, this.viewWidth / 2, by - o.unit * 14, '#f8a070', 7);
     else o.text(BLUEPRINTS[k].hint, this.viewWidth / 2, by - o.unit * 14, '#fff3d0', 7);
