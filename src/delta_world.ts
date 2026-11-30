@@ -219,6 +219,7 @@ export class DeltaWorld {
 
     this.placePois();
     this.placeHouses();
+    this.placePlaza();
     this.placeVegetation();
   }
 
@@ -399,6 +400,61 @@ export class DeltaWorld {
     return this.houses.some((h) => x > h.x && x < h.x + h.w && y > h.y && y < h.y + h.h);
   }
 
+  /** San choi chung bang be tong giua lang: tam + kich thuoc day du + goc.
+   *  Tinh mot lan trong constructor (sau khi moc nha) nen floor bake va logic game
+   *  doc chung mot hinh chu nhat. */
+  plaza: { x: number; y: number; w: number; h: number; x0: number; y0: number; x1: number; y1: number } = { x: 0, y: 0, w: 0, h: 0, x0: 0, y0: 0, x1: 0, y1: 0 };
+  /** Vach ke tro choi tren san: ban o an quan (tay tren), o lo co (dong duoi),
+   *  vong tron giua san — game.ts neo diem choi vao dung cac vi tri nay. */
+  plazaMarks: { oaq: { x: number; y: number }; loco: { x: number; y: number }; circleR: number; boardW: number; boardH: number; hopS: number } = { oaq: { x: 0, y: 0 }, loco: { x: 0, y: 0 }, circleR: 36, boardW: 96, boardH: 48, hopS: 28 };
+
+  /** Diem co nam trong san be tong khong (margin mo rong ra ngoai)? */
+  inPlaza(x: number, y: number, margin: number = 0): boolean {
+    return x >= this.plaza.x0 - margin && x < this.plaza.x1 + margin && y >= this.plaza.y0 - margin && y < this.plaza.y1 + margin;
+  }
+
+  /** San be tong random theo seed: rong 320-520, cao 220-360, moc tu tam lang
+   *  (hat giong 80x60, tam lang khong bao gio nam trong nha — do o 36 world mep
+   *  nha gan tam nhat la 103) roi mo tung phia 20 world mot buoc, dung khi cham
+   *  dich random hoac nha gan nhat (+24 de khong de len cua nha). San luon giu
+   *  duoc tam lang ben trong, hinh dang lech theo nha xung quanh nhu san that. */
+  private placePlaza() {
+    const v = this.layout.village;
+    const r = this.seedRnd;
+    const tW = 160 + r() * 100;
+    const tH = 110 + r() * 70;
+    let x0 = v.x - 40;
+    let x1 = v.x + 40;
+    let y0 = v.y - 30;
+    let y1 = v.y + 30;
+    const hitsHouse = (nx0: number, ny0: number, nx1: number, ny1: number) =>
+      this.houses.some((h) => nx0 < h.x + h.w + 24 && nx1 > h.x - 24 && ny0 < h.y + h.h + 24 && ny1 > h.y - 24);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      if (v.x - x0 < tW && !hitsHouse(x0 - 20, y0, x1, y1)) { x0 -= 20; grew = true; }
+      if (x1 - v.x < tW && !hitsHouse(x0, y0, x1 + 20, y1)) { x1 += 20; grew = true; }
+      if (v.y - y0 < tH && !hitsHouse(x0, y0 - 20, x1, y1)) { y0 -= 20; grew = true; }
+      if (y1 - v.y < tH && !hitsHouse(x0, y0, x1, y1 + 20)) { y1 += 20; grew = true; }
+    }
+    this.plaza = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, x0, y0, x1, y1 };
+    // Vach ke: ban o an quan o tay tren, o lo co o dong duoi (cheo nhau de khong
+    // de len vong tron giua san), moi vach cach mep san it nhat 8 world.
+    const bw = Math.max(56, Math.min(96, Math.floor(this.plaza.w * 0.24)));
+    const bh = Math.floor(bw / 2);
+    const hs = Math.max(16, Math.min(28, Math.floor(this.plaza.h / 8)));
+    const oaqY = this.plaza.y - Math.min(Math.floor(this.plaza.h * 0.22), Math.floor(this.plaza.h / 2) - Math.floor(bh / 2) - 8);
+    const locoY = this.plaza.y + Math.min(Math.floor(this.plaza.h * 0.22), Math.floor(this.plaza.h / 2) - 3 * hs - 8);
+    this.plazaMarks = {
+      oaq: { x: this.plaza.x0 + Math.floor(bw / 2) + 12, y: oaqY },
+      loco: { x: this.plaza.x1 - hs - 8, y: locoY },
+      circleR: 36,
+      boardW: bw,
+      boardH: bh,
+      hopS: hs,
+    };
+  }
+
   /** The chapter's fixed houses plus the ones this run grew along the village paths */
   houses: Rect[] = [];
 
@@ -558,6 +614,7 @@ export class DeltaWorld {
     };
     const blocked = (x: number, y: number) => {
       const L = this.layout;
+      if (this.inPlaza(x, y)) return true;
       for (const h of this.houses) if (x > h.x - 50 && x < h.x + h.w + 50 && y > h.y - 70 && y < h.y + h.h + 40) return true;
       // canopies are wide and trees south of a bridge are drawn over it, so keep well clear
       for (const b of L.boardwalks) if (x > b.x - 70 && x < b.x + b.w + 70 && y > b.y - 50 && y < b.y + b.h + 130) return true;
@@ -635,6 +692,7 @@ export class DeltaWorld {
           ? [rgb(0x2f5330), rgb(0x3b6436), rgb(0x48713c), rgb(0x5f8a46)]
           : [rgb(0x3f6b34), rgb(0x4f7d3b), rgb(0x5d8c43), rgb(0x76a34f)];
     const YARD = [rgb(0x8c7452), rgb(0x7d6748), rgb(0x9a8360)];
+    const CONC = [rgb(0x8f8c85), rgb(0x87847c), rgb(0x98958c)];
     const PATH = [rgb(0x95795a), rgb(0x806849)];
     const PATH_EDGE = rgb(0x5f4e37);
     const BANK = rgb(0x4e3a26);
@@ -705,6 +763,17 @@ export class DeltaWorld {
         } else {
           col = YARD[n + (b - 0.5) * 0.4 > 0.64 ? 2 : n + (b - 0.5) * 0.3 < 0.24 ? 1 : 0];
           if (speck > 0.99) col = rgb(0xc9a960); // straw
+        }
+
+        // San be tong giua lang: nen xam khac han dat bun xung quanh, mach gian no
+        // moi 80 world, vet nut theo nhieu, vien toi hon. Chi ve tren dat kho (e > 0.4)
+        // nen mep san gap cho trung se tu het o do; nhanh duong ben duoi van de len tren.
+        if (e > 0.4 && x >= this.plaza.x0 && x < this.plaza.x1 && y >= this.plaza.y0 && y < this.plaza.y1) {
+          col = CONC[n + (b - 0.5) * 0.4 > 0.64 ? 2 : n + (b - 0.5) * 0.3 < 0.24 ? 1 : 0];
+          if (speck > 0.992) col = rgb(0x7a766c); // vet ban
+          if (Math.abs(valueNoise(x / 28, y / 28) - 0.5) < 0.008) col = rgb(0x5a564e); // vet nut
+          if ((x - this.plaza.x0) % 80 < 2 || (y - this.plaza.y0) % 80 < 2) col = rgb(0x6a675f); // mach gian no
+          if (x - this.plaza.x0 < 4 || this.plaza.x1 - x < 4 || y - this.plaza.y0 < 4 || this.plaza.y1 - y < 4) col = rgb(0x6f6c64); // vien san
         }
 
         if (e > 0.36) {
@@ -873,6 +942,51 @@ export class DeltaWorld {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(small, 0, 0, vw * 2, vh * 2);
+
+    // Vach ke tro choi tren san be tong: ban o an quan, o lo co, vong tron giua san
+    {
+      const m = this.plazaMarks;
+      const pz = this.plaza;
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 2;
+      // Vong tron giua san (phan vang mo)
+      ctx.strokeStyle = '#d8c860';
+      ctx.beginPath();
+      ctx.arc(pz.x, pz.y, m.circleR, 0, Math.PI * 2);
+      ctx.stroke();
+      // Ban o an quan: khung chu nhat, vach giua, 6 vach doc chia 7 cot, 2 o lon hai dau
+      ctx.strokeStyle = '#e8e4d8';
+      const bw = m.boardW;
+      const bh = m.boardH;
+      ctx.strokeRect(m.oaq.x - bw / 2, m.oaq.y - bh / 2, bw, bh);
+      ctx.beginPath();
+      ctx.moveTo(m.oaq.x - bw / 2, m.oaq.y);
+      ctx.lineTo(m.oaq.x + bw / 2, m.oaq.y);
+      const cellW = bw / 7;
+      for (let j = 1; j < 7; j++) {
+        ctx.moveTo(m.oaq.x - bw / 2 + cellW * j, m.oaq.y - bh / 2);
+        ctx.lineTo(m.oaq.x - bw / 2 + cellW * j, m.oaq.y + bh / 2);
+      }
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(m.oaq.x - bw / 2, m.oaq.y, bh / 4, 0, Math.PI * 2);
+      ctx.arc(m.oaq.x + bw / 2, m.oaq.y, bh / 4, 0, Math.PI * 2);
+      ctx.stroke();
+      // Lo co: 6 o xep doc, xen ke don/doi
+      const s = m.hopS;
+      const rows = [1, 1, 2, 1, 2, 1];
+      let hy = m.loco.y - 3 * s;
+      for (const n of rows) {
+        if (n === 1) ctx.strokeRect(m.loco.x - s / 2, hy, s, s);
+        else {
+          ctx.strokeRect(m.loco.x - s, hy, s, s);
+          ctx.strokeRect(m.loco.x, hy, s, s);
+        }
+        hy += s;
+      }
+      ctx.restore();
+    }
 
     // Boardwalks: weathered planks on posts
     for (const bw of this.layout.boardwalks) {

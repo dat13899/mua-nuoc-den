@@ -8314,7 +8314,7 @@ export class Game {
         const a = k * 0.62 + 1.2;
         const dx = delta.village.x + Math.cos(a) * (240 + k * 5);
         const dy = delta.village.y + Math.sin(a) * (170 + k * 4);
-        if (delta.depthAt(dx, dy) > 0 || delta.depthAt(dx - 80, dy) > 0 || delta.depthAt(dx + 80, dy) > 0 || delta.inHouse(dx, dy, 110) || delta.inHouse(dx, dy - 60, 110)) continue;
+        if (delta.depthAt(dx, dy) > 0 || delta.depthAt(dx - 80, dy) > 0 || delta.depthAt(dx + 80, dy) > 0 || delta.inHouse(dx, dy, 110) || delta.inHouse(dx, dy - 60, 110) || delta.inPlaza(dx, dy, 100)) continue;
         this.dinh = { x: dx, y: dy };
       }
       if (this.dinh) this.radioSpot = this.drySpotNear(this.dinh.x + 130, this.dinh.y + 30, this.dinh.x, this.dinh.y);
