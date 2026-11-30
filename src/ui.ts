@@ -105,6 +105,7 @@ export class UIController {
   private ultLabel: HTMLElement;
   private cashValue: HTMLElement;
   private bioRunValue: HTMLElement;
+  private honValue: HTMLElement;
 
   private waveTitle: HTMLElement;
   private mutatorBadge: HTMLElement;
@@ -185,6 +186,7 @@ export class UIController {
     this.ultLabel = this.el('ultLabel');
     this.cashValue = this.el('cashValue');
     this.bioRunValue = this.el('bioRunValue');
+    this.honValue = this.el('honValue');
 
     this.waveTitle = this.el('waveTitle');
     this.mutatorBadge = this.el('mutatorBadge');
@@ -420,7 +422,8 @@ export class UIController {
     highScore: number,
     combo: number,
     bioEarnedRun: number,
-    silverAmmo = 0
+    silverAmmo = 0,
+    hon = 0
   ) {
     this.setCachedText('opBadge', this.hudOpBadge, player.operator.name);
     const portraitKey = `portrait_${player.operator.id}`;
@@ -477,7 +480,8 @@ export class UIController {
       ultReady ? player.operator.ultimateName : `${Math.ceil(player.ultimateCooldownTimer)}s`
     );
 
-    this.setCachedText('cash', this.cashValue, `$${player.cash}`);
+    this.setCachedText('cash', this.cashValue, `${player.cash}`);
+    this.setCachedText('hon', this.honValue, `${hon}`);
     this.setCachedText('bioRun', this.bioRunValue, `${bioEarnedRun}`);
     this.setCachedText('grenades', this.grenadeCount, String(player.grenades));
     this.setCachedText('mines', this.mineCount, String(player.landmines));
@@ -1519,6 +1523,7 @@ export class UIController {
       kills: number;
       score: number;
       bioEarned: number;
+    honEarned?: number;
       isNewRecord: boolean;
       isVictory?: boolean;
       /** Vong 19 — cai thien E: dan con lai + cong duc (chi co o map song) */
@@ -1567,6 +1572,7 @@ export class UIController {
     this.el('finalKills').textContent = String(stats.kills);
     this.el('finalScore').textContent = stats.score.toLocaleString('en-US');
     this.el('finalBioEarned').textContent = `+${stats.bioEarned} NGỌC TRAI`;
+    this.el('finalHonEarned').textContent = `+${stats.honEarned ?? 0} HỒN`;
     // Vong 19 — cai thien E: dan con lai + cong duc (an o khi map dau truong khong co du lieu)
     this.el('finalAliveBox').toggleAttribute('hidden', stats.alive === undefined);
     this.el('finalDeedsBox').toggleAttribute('hidden', stats.deeds === undefined);

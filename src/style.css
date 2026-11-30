@@ -406,7 +406,8 @@ body.crt-on #crtOverlay { display: block; }
 }
 
 .cash-pill,
-.bio-pill {
+.bio-pill,
+.hon-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -420,6 +421,11 @@ body.crt-on #crtOverlay { display: block; }
 .bio-pill {
   border-color: rgba(52, 211, 153, 0.38);
   color: var(--accent-bio);
+}
+
+.hon-pill {
+  border-color: rgba(183, 148, 246, 0.45);
+  color: #b794f6;
 }
 
 .vital-row {
@@ -1793,6 +1799,7 @@ dialog.lobby-dialog:modal {
 }
 .stat-val.highlight { color: var(--accent-amber); }
 .stat-val.bio { color: var(--accent-bio); }
+.stat-val.hon { color: #b794f6; }
 
 .new-record {
   text-align: center;

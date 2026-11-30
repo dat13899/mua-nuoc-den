@@ -70,6 +70,8 @@ import {
   PERSISTENT_RUNTIME_MAX,
   DEFAULT_BUILD_FOR_KIND,
   makeVillageStructure,
+  rogueHonForKill,
+  rogueKillKind,
   type PersistentBuildKind,
 } from './bigupdate';
 import { folkCap, folkName, FOLK_VALUE, guardStats, applyFolkXp, TURRET_UNMANNED_BASE, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity, availableGuardPosts, availableGardenPosts, postLabel, FOLK_XP_LEVEL_2, FOLK_XP_LEVEL_3 } from './folk_roles';
@@ -1154,6 +1156,11 @@ export class Game {
   score: number = 0;
   totalKills: number = 0;
   bioShardsEarnedRun: number = 0;
+  /** GĐ4: Hồn kiếm được trong run này (hiện ở màn game-over) */
+  honEarnedRun: number = 0;
+  /** GĐ4: Hồn đã đổi từ lần save meta gần nhất — save throttled 5s để khỏi ghi localStorage mỗi kill */
+  private honDirty = false;
+  private lastHonSaveT = 0;
   combo: number = 1;
   comboTimer: number = 0;
   comboMaxTime: number = 3.5;
@@ -6532,6 +6539,8 @@ export class Game {
     this.score = 0;
     this.totalKills = 0;
     this.bioShardsEarnedRun = 0;
+    this.honEarnedRun = 0;
+    this.honDirty = false;
     this.combo = 1;
     this.comboTimer = 0;
     this.hitmarkerTimer = 0;
@@ -7082,6 +7091,8 @@ export class Game {
     this.input.clearAll();
     this.sound.setMusicIntensity('OFF');
 
+    // GĐ4: kỷ lục đêm cao nhất + Hồn đã cộng dồn trong meta.hon (recordRunEnd save luôn)
+    this.meta.data.meta.bestNight = Math.max(this.meta.data.meta.bestNight, this.nightNumber);
     const waveBonus = this.spawner.currentWave * 5 + this.spawner.overstayTier * 15;
     const diffBonus = this.difficulty === 'NIGHTMARE' ? 1.75 : this.difficulty === 'HARDCORE' ? 1.35 : 1.0;
     const totalBio = Math.round((this.bioShardsEarnedRun + waveBonus) * diffBonus);
@@ -7095,6 +7106,7 @@ export class Game {
         kills: this.totalKills,
         score: this.score,
         bioEarned: totalBio,
+        honEarned: this.honEarnedRun,
         isNewRecord,
         isVictory: true,
         alive: this.terrain.delta ? this.people.filter((v) => v.state !== 'TAKEN').length : undefined,
@@ -7219,7 +7231,9 @@ export class Game {
         this.meta.data.endlessRuns = runs.slice(0, 5);
         this.meta.save();
       }
-      const waveBonus = this.spawner.currentWave * 3 + (this.endless ? this.nightNumber * 12 + (this.character?.level ?? 1) * 4 : 0);
+      // GĐ4: kỷ lục đêm cao nhất + Hồn đã cộng dồn trong meta.hon (recordRunEnd save luôn)
+    this.meta.data.meta.bestNight = Math.max(this.meta.data.meta.bestNight, this.nightNumber);
+    const waveBonus = this.spawner.currentWave * 3 + (this.endless ? this.nightNumber * 12 + (this.character?.level ?? 1) * 4 : 0);
       const diffBonus = this.difficulty === 'NIGHTMARE' ? 1.75 : this.difficulty === 'HARDCORE' ? 1.35 : 1.0;
       const totalBio = Math.round((this.bioShardsEarnedRun + waveBonus) * diffBonus);
       const isNewRecord = this.meta.recordRunEnd(this.score, this.spawner.currentWave, this.totalKills, totalBio);
@@ -7238,6 +7252,7 @@ export class Game {
           kills: this.totalKills,
           score: this.score,
           bioEarned: totalBio,
+          honEarned: this.honEarnedRun,
           isNewRecord,
           alive: this.terrain.delta ? this.people.filter((v) => v.state !== 'TAKEN').length : undefined,
           deeds: this.terrain.delta ? this.deeds : undefined,
@@ -7606,6 +7621,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   private syncAllUI() {
+    // GĐ4: lưu Hồn throttled (tối đa 5s/lần) để khỏi ghi localStorage mỗi kill
+    if (this.honDirty && performance.now() - this.lastHonSaveT > 5000) {
+      this.meta.save();
+      this.honDirty = false;
+      this.lastHonSaveT = performance.now();
+    }
     this.ui.syncHUD(
       this.player,
       this.terrain,
@@ -7616,7 +7637,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.meta.data.highScore,
       this.combo,
       this.bioShardsEarnedRun,
-      this.silverAmmo
+      this.silverAmmo,
+      this.meta.data.meta.hon
     );
   }
 
@@ -16127,6 +16149,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.folkShots = [];
     }
     this.totalKills++;
+    // GĐ4: hạ Người Chìm rơi Hồn (thường 1, mạnh 5, boss 20), giữ 100% qua các lần chơi
+    const honKind = rogueKillKind(z.type, z.affix, !!(z.folk && !z.decoy));
+    const honGot = rogueHonForKill(honKind);
+    this.meta.data.meta.hon += honGot;
+    this.honEarnedRun += honGot;
+    this.honDirty = true;
+    if (honKind !== 'normal') {
+      this.particles.spawnFloatingText(`+${honGot} Hồn`, z.x, z.y - 56, '#b794f6', 12);
+    }
     if (this.terrain.delta && this.dayCycle.isNight && !this.treasure && z.type !== ZombieType.BOSS && Math.random() < 0.03) {
       this.mapPieces++;
       this.sound.playPickup();
