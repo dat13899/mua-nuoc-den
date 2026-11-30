@@ -1957,6 +1957,36 @@ export function drawChoiU(ctx: Ctx, x: number, y: number, time: number, played: 
   blit(ctx, b, x, y);
 }
 
+export function drawNemCon(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 44, 0.26);
+  const wob = Math.round(Math.sin(time * 3) * 2);
+  const b = bake('nemcon|' + wob + '|' + (played ? 1 : 0), 30, 30, 15, 29, (p) => {
+    // nem con: qua con vai do dang tung len, vong tre cam tay, hai dua doi nhau
+    p.dither(6, 26, 18, 2, '#a88848', 2);
+    // vong tre
+    p.ellipse(15, 24, 7, 2, '#8a6a3a');
+    p.ellipse(15, 23, 7, 1, '#a88848');
+    // dua tung con ben trai
+    p.ellipse(8, 16, 4, 4, '#f0c8a0');
+    p.line(8, 20, 8, 28, '#d83838', 3);
+    p.line(8, 22, 12, 18, '#f0c8a0', 2);
+    p.px(6, 14, '#141008');
+    p.px(10, 14, '#141008');
+    // qua con vai do dang bay len
+    p.ball(15 + wob, 8 - wob, 3, 3, '#d83838');
+    p.px(14 + wob, 7 - wob, '#f08a7a');
+    p.line(15 + wob, 11 - wob, 17 + wob, 13 - wob, '#e8d8a0', 1);
+    // dua hung con ben phai
+    p.ellipse(22, 18, 4, 4, '#e8b890');
+    p.line(22, 22, 22, 28, '#3a7ad8', 3);
+    p.line(22, 22, 19, 17, '#e8b890', 2);
+    if (played) {
+      p.dither(6, 28, 18, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawLotteryLady(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y, 40, 0.26);
   const wob = Math.round(Math.sin(time * 2) * 1);
