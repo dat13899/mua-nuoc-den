@@ -208,6 +208,18 @@ export class Game {
       sound: this.sound,
       particles: this.particles,
       camera: this.camera,
+      time01: this.dayCycle.time01,
+      nightNumber: this.nightNumber,
+      weatherIntensity: this.weather.intensity,
+      dog: this.dog,
+      ui: this.ui,
+      hunger: this.hunger,
+      eat: (n) => this.eat(n),
+      tomCang: () => this.tomCang,
+      setTomCang: (n) => {
+        this.tomCang = n;
+      },
+      runClock: this.runClock,
     };
   }
 
@@ -757,82 +769,36 @@ export class Game {
   /** Frogs out on the paddy dikes after rain, to be caught */
   private frogs: { x: number; y: number; t: number }[] = [];
   /** Vong 21 — tom cang xanh dem: ban dem tom cang len bo song gan lang, E bat — doi thi nuong an +20 bung, khong thi de danh nuong muoi ot */
-  private prawns: { x: number; y: number; t: number }[] = [];
-  private prawnT = 0;
   /** Vòng 28 — cải thiện D: đêm Mực sủa báo tôm càng xanh lần đầu lên bờ (1 lần/đêm) */
-  private prawnBarkDay = -1;
   /** Vòng 26 — bắt rắn nước đêm: ban đêm rắn nước bò lên bờ sông gần làng, E bắt bán $12, 20% bị cắn -8 máu */
-  private snakes: { x: number; y: number; t: number }[] = [];
-  private snakeT = 0;
   /** Vòng 27 — cải thiện E: đêm Mực sủa báo rắn nước lần đầu bò lên bờ (1 lần/đêm) */
-  private snakeBarkDay = -1;
   private tomCang = 0;
   /** Vong 21 — choi de: de tren bai co ban ngay, toi da 3 con dem ve da o dinh */
-  private crickets: { x: number; y: number; t: number }[] = [];
-  private cricketT = 0;
-  private cricketsCaught = 0;
   /** Vòng 33 — ve sầu buổi trưa: trưa nắng ráo ve đậu trên cây gần làng (tối đa 2 con), đi ngang chạm là bắt được, bán $6/con cho trẻ con */
-  private cicadas: { x: number; y: number; t: number }[] = [];
-  private cicadaT = 0;
   /** Vòng 34 — chuồn chuồn buổi sáng: sáng nắng ráo chuồn chuồn bay quanh bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $4/con cho trẻ con */
-  private dragonflies: { x: number; y: number; t: number }[] = [];
-  private dragonflyT = 0;
   /** Vòng 34 — cải thiện B: Mực sủa báo chuồn chuồn bay về bãi cỏ lần đầu trong ngày (1 lần/ngày) */
-  private dragonflyBarkDay = -1;
   /** Vòng 35 — cải thiện B: Mực sủa báo bướm bay về bãi hoa buổi sáng (1 lần/ngày) */
-  private butterflyBarkDay = -1;
   /** Vòng 35 — bắt bướm buổi sáng: sáng (0.05–0.3) nắng ráo, bướm bay quanh bãi hoa gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $5/con cho trẻ con */
-  private butterflies: { x: number; y: number; t: number }[] = [];
-  private butterflyT = 0;
   /** Vòng 36 — bắt cào cào buổi sáng: sáng (0.05–0.3) nắng ráo, cào cào nhảy trên bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $3/con cho trẻ con */
-  private grasshoppers: { x: number; y: number; t: number }[] = [];
-  private grasshopperT = 0;
-  private grasshopperBarkDay = -1;
   /** Vòng 37 — bắt bọ cánh cam buổi chiều: chiều (0.3–0.45) nắng ráo, bọ cánh cam đậu trên lá gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $4/con cho trẻ con */
-  private ladybugs: { x: number; y: number; t: number }[] = [];
-  private ladybugT = 0;
   /** Vòng 38 — bắt bọ hung buổi sáng: sáng (0.05–0.3) nắng ráo, bọ hung bò trên bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $3/con cho trẻ con */
-  private dungBeetles: { x: number; y: number; t: number }[] = [];
-  private dungBeetleT = 0;
   /** Vòng 39 — bắt ốc sên buổi sáng lúc mưa: sáng (0.05–0.3) đang mưa, ốc sên bò trên bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $2/con cho trẻ con */
-  private gardenSnails: { x: number; y: number; t: number }[] = [];
-  private gardenSnailT = 0;
   /** Vòng 40 — bắt ốc gạo buổi sáng: sáng (0.05–0.3) nắng ráo, ốc gạo bò trên bờ ruộng gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $3/con cho trẻ con */
-  private riceSnails: { x: number; y: number; t: number }[] = [];
-  private riceSnailT = 0;
   /** Vòng 41 — bắt còng gió buổi sáng: sáng (0.05–0.3) nắng ráo, còng gió chạy trên bãi bùn gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $3/con cho trẻ con */
-  private congGios: { x: number; y: number; t: number }[] = [];
-  private congGioT = 0;
   /** Vòng 42 — bắt bọ ngựa buổi sáng: sáng (0.05–0.3) nắng ráo, bọ ngựa đậu trên bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $4/con cho trẻ con */
-  private mantises: { x: number; y: number; t: number }[] = [];
-  private mantisT = 0;
   /** Vòng 43 — bắt tắc kè buổi sáng: sáng (0.05–0.3) nắng ráo, tắc kè đậu trên vách nhà gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $5/con cho trẻ con */
-  private tokays: { x: number; y: number; t: number }[] = [];
-  private tokayT = 0;
   /** Vòng 44 — bắt kiến vàng buổi sáng: sáng (0.05–0.3) nắng ráo, kiến vàng bò trên gốc cây gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $2/con cho trẻ con */
-  private kienVang: { x: number; y: number; t: number }[] = [];
-  private kienVangT = 0;
   /** Vòng 37 — cải thiện B: Mực sủa báo bọ cánh cam đậu trên lá lần đầu trong ngày (1 lần/ngày) */
-  private ladybugBarkDay = -1;
   /** Vòng 38 — cải thiện B: Mực sủa báo bọ hung bò lên bãi cỏ lần đầu trong ngày (1 lần/ngày) */
-  private dungBeetleBarkDay = -1;
   /** Vòng 39 — cải thiện B: Mực sủa báo ốc sên bò ra bãi cỏ lần đầu trong ngày (1 lần/ngày) */
-  private gardenSnailBarkDay = -1;
   /** Vòng 40 — cải thiện B: Mực sủa báo ốc gạo bò lên bờ ruộng lần đầu trong ngày (1 lần/ngày) */
-  private riceSnailBarkDay = -1;
   /** Vòng 41 — cải thiện B: Mực sủa báo còng gió chạy lên bãi bùn lần đầu trong ngày (1 lần/ngày) */
-  private congGioBarkDay = -1;
   /** Vòng 42 — cải thiện B: Mực sủa báo bọ ngựa đậu trên bãi cỏ lần đầu trong ngày (1 lần/ngày) */
-  private mantisBarkDay = -1;
   /** Vòng 43 — cải thiện B: Mực sủa báo tắc kè đậu trên vách nhà lần đầu trong ngày (1 lần/ngày) */
-  private tokayBarkDay = -1;
   /** Vòng 44 — cải thiện B: Mực sủa báo kiến vàng bò lên gốc cây lần đầu trong ngày (1 lần/ngày) */
-  private kienVangBarkDay = -1;
   /** Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày (1 lần/ngày) */
-  private cicadaBarkDay = -1;
   private cricketFightDay = -1;
   /** Vòng 30 — cải thiện E: Mực sủa báo dế ra bãi cỏ lần đầu trong ngày (1 lần/ngày) */
-  private cricketBarkDay = -1;
   /** Vong 18 — soi muc dem song sau: soi den 1 lan/dem, 3 con muc tu ve anh sang trong 45 giay, vot ban $15/con */
   private squids: { x: number; y: number; t: number }[] = [];
   private squidLitDay = -1;
@@ -2732,25 +2698,15 @@ export class Game {
     // Vong 29 — y 5: dong ho hien TAM SONG buoi trua khi chua tam hom nay, nhu KEO CO/TU SAC
     const swimLabel = !night && this.dayCycle.time01 >= 0.2 && this.dayCycle.time01 < 0.35 && this.swimDay !== this.nightNumber ? ' · TẮM SÔNG' : '';
     // Vòng 33 — cải thiện C: đồng hồ hiện VE SẦU buổi trưa khi ve đang đậu trên cây, như TẮM SÔNG
-    const cicadaLabel = !night && this.dayCycle.time01 >= 0.2 && this.dayCycle.time01 < 0.35 && this.cicadas.length > 0 ? ' · VE SẦU' : '';
+    const critterLabels = this.critterSystem.clockLabels(this.dayCycle.time01, night);
     // Vòng 34 — cải thiện C: đồng hồ hiện CHUỒN CHUỒN buổi sáng khi chuồn chuồn đang bay, như VE SẦU
-    const dragonflyLabel = !night && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.dragonflies.length > 0 ? ' · CHUỒN CHUỒN' : '';
     // Vòng 35 — cải thiện C: đồng hồ hiện BƯỚM buổi sáng khi bướm đang bay (như CHUỒN CHUỒN)
-    const butterflyLabel = !night && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.butterflies.length > 0 ? ' · BƯỚM' : '';
     // Vòng 36 — cải thiện C: đồng hồ hiện CÀO CÀO buổi sáng khi cào cào đang nhảy, như BƯỚM
-    const grasshopperLabel = !night && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.grasshoppers.length > 0 ? ' · CÀO CÀO' : '';
-    const ladybugLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.ladybugs.length > 0 ? ' · BỌ CÁNH CAM' : '';
-    const dungBeetleLabel = !night && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.dungBeetles.length > 0 ? ' · BỌ HUNG' : '';
     // Vòng 39 — cải thiện C: đồng hồ hiện ỐC SÊN buổi sáng khi ốc sên đang bò, như BỌ HUNG
-    const gardenSnailLabel = !night && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.gardenSnails.length > 0 ? ' · ỐC SÊN' : '';
     // Vòng 40 — cải thiện C: đồng hồ hiện ỐC GẠO buổi sáng khi ốc gạo đang bò, như ỐC SÊN
-    const riceSnailLabel = !night && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.riceSnails.length > 0 ? ' · ỐC GẠO' : '';
     // Vòng 41 — cải thiện C: đồng hồ hiện CÒNG GIÓ buổi sáng khi còng gió đang chạy, như ỐC GẠO
-    const congGioLabel = !night && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.congGios.length > 0 ? ' · CÒNG GIÓ' : '';
     // Vòng 42 — cải thiện C: đồng hồ hiện BỌ NGỰA buổi sáng khi bọ ngựa đang đậu, như CÒNG GIÓ
-    const mantisLabel = !night && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.mantises.length > 0 ? ' · BỌ NGỰA' : '';
     // Vòng 43 — cải thiện C: đồng hồ hiện TẮC KÈ buổi sáng khi tắc kè đang đậu, như BỌ NGỰA
-    const tokayLabel = !night && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.tokays.length > 0 ? ' · TẮC KÈ' : '';
     // Vong 29 — cai thien E: dong ho hien VE CHAI buoi sang khi ghe ve chai dang neo o ben, nhu TAM SONG/KEO CO
     const scrapLabel = !night && this.scrapBoat ? ' · VE CHAI' : '';
     // Vòng 31 — cải thiện D: đồng hồ hiện CHỢ NỔI buổi sáng khi chợ nổi đang họp, để biết giờ ra chợ mua đồ, như VE CHAI
@@ -2762,11 +2718,11 @@ export class Game {
     // Vong 27 — cai thien D: dong ho hien DA GA ban ngay khi chua da tran hom nay, nhu KEO CO/TU SAC/O AN QUAN
     const cockLabel = this.yardGames.clockLabel('cockRing', this.dayCycle.time01, night, this.nightNumber);
     // Vòng 31 — cải thiện E: đồng hồ hiện ĐÁ DẾ ban đêm khi đang có dế mang theo mà chưa đá trận hôm nay, như ĐÁ GÀ ban ngày
-    const cricketLabel = night && this.cricketsCaught > 0 && this.cricketFightDay !== this.nightNumber ? ' · ĐÁ DẾ' : '';
+    const cricketLabel = night && this.critterSystem.cricketsCaught > 0 && this.cricketFightDay !== this.nightNumber ? ' · ĐÁ DẾ' : '';
     // Vong 22 — cai thien B: dong ho hien trang thai thuy trieu (rong/len/lon/rut)
     const td = this.terrain.delta;
     const tideLabel = !td ? '' : td.tide < 0.25 ? ' · NƯỚC RÒNG' : td.tide > 0.75 ? ' · NƯỚC LỚN' : this.dayCycle.time01 > 0.25 && this.dayCycle.time01 < 0.75 ? ' · NƯỚC ĐANG LÊN' : ' · NƯỚC ĐANG RÚT';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}${this.silkShirt ? ' · ÁO TƠ' : ''}${cricketLabel}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}${tugLabel}${jumpLabel}${marblesLabel}${sackLabel}${tuSacLabel}${oaqLabel}${loCoLabel}${moCauLabel}${spinTopLabel}${chuyenLabel}${blindGoatLabel}${hideSeekLabel}${cuopCoLabel}${rongRanLabel}${choiULabel}${nemConLabel}${caKheoLabel}${cockLabel}${horseLabel}${swimLabel}${cicadaLabel}${dragonflyLabel}${butterflyLabel}${grasshopperLabel}${ladybugLabel}${dungBeetleLabel}${gardenSnailLabel}${riceSnailLabel}${congGioLabel}${mantisLabel}${tokayLabel}${scrapLabel}${marketLabel}${vendorLabel}${produceLabel}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '') + (this.village.charms.length ? ' · BÙA ×' + this.village.charms.length : '') + (this.granary && this.granary.rice > 0 ? ' · KHO ' + this.granary.rice + ' LON' : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}${this.silkShirt ? ' · ÁO TƠ' : ''}${cricketLabel}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}${tugLabel}${jumpLabel}${marblesLabel}${sackLabel}${tuSacLabel}${oaqLabel}${loCoLabel}${moCauLabel}${spinTopLabel}${chuyenLabel}${blindGoatLabel}${hideSeekLabel}${cuopCoLabel}${rongRanLabel}${choiULabel}${nemConLabel}${caKheoLabel}${cockLabel}${horseLabel}${swimLabel}${critterLabels}${scrapLabel}${marketLabel}${vendorLabel}${produceLabel}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '') + (this.village.charms.length ? ' · BÙA ×' + this.village.charms.length : '') + (this.granary && this.granary.rice > 0 ? ' · KHO ' + this.granary.rice + ' LON' : '');
     // Pass HUD: dai su kien chi hien toi da 3 muc su kien + cac muc trang thai
     // (thuy trieu, mua, om, bua, kho...), con lai gom thanh '· +N' de dai khong
     // dai vo han khi vong y tuong them nhan moi; danh sach day du xem o man tam dung
@@ -3897,37 +3853,7 @@ export class Game {
       }
       return true;
     }
-    // Vong 21 — tom cang xanh dem: ban dem tom cang len bo song gan lang, E bat — doi thi nuong an +20 bung, khong thi de danh nuong muoi ot
-    const pr = this.dayCycle.isNight ? this.prawns.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40) : null;
-    if (pr) {
-      this.prawns.splice(this.prawns.indexOf(pr), 1);
-      this.sound.playPickup();
-      if (this.hunger < 60) {
-        this.eat(20);
-        this.particles.spawnFloatingText('Bắt được tôm càng xanh, nướng vội ăn tại chỗ: +20 bụng', pr.x, pr.y - 30, '#e8a040', 11);
-      } else if (this.tomCang >= 4) {
-        this.player.cash += 12;
-        this.particles.spawnFloatingText('Giỏ tôm càng đầy rồi (4 con), con này bán luôn $12', pr.x, pr.y - 30, '#e8a040', 11);
-      } else {
-        this.tomCang++;
-        this.particles.spawnFloatingText('Bắt được tôm càng xanh (đang có ' + this.tomCang + ' con — đủ 2 con thì nướng muối ớt ở bếp)', pr.x, pr.y - 30, '#e8a040', 11);
-      }
-      return true;
-    }
-    // Vong 26 — bat ran nuoc dem: ban dem ran bo len bo song gan lang, E bat ban $12, 20% bi can -8 mau
-    const sn = this.dayCycle.isNight ? this.snakes.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40) : null;
-    if (sn) {
-      this.snakes.splice(this.snakes.indexOf(sn), 1);
-      this.player.cash += 12;
-      this.sound.playPickup();
-      if (Math.random() < 0.2) {
-        this.player.takeDamage(8);
-        this.particles.spawnFloatingText('Bắt được rắn nước bán $12 — nhưng nó cắn một phát đau điếng: -8 máu', sn.x, sn.y - 30, '#f87171', 11);
-      } else {
-        this.particles.spawnFloatingText('Bắt được rắn nước, bán cho ghe buôn $12', sn.x, sn.y - 30, '#7ae85a', 11);
-      }
-      return true;
-    }
+    if (this.critterSystem.tryInteract(this.critterCtx())) return true;
     // Vong 18 — soi muc dem song sau: soi den du muc tu ve anh sang, vot ban $15/con
     const sq = this.dayCycle.isNight ? this.squids.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40) : null;
     if (sq) {
@@ -4588,9 +4514,9 @@ export class Game {
         return true;
       }
       // Vong 21 — choi de: dem o dinh, co de thi da 1 tran, thang duoc $10 + bot 5 so, thua mat de
-      if (this.cricketsCaught > 0 && this.cricketFightDay !== this.nightNumber) {
+      if (this.critterSystem.cricketsCaught > 0 && this.cricketFightDay !== this.nightNumber) {
         this.cricketFightDay = this.nightNumber;
-        this.cricketsCaught--;
+        this.critterSystem.cricketsCaught--;
         if (Math.random() < 0.5) {
           this.player.cash += 10;
           this.fear = Math.max(0, this.fear - 5);
@@ -5453,52 +5379,7 @@ export class Game {
     this.figs = [];
     this.bottle = null;
     this.frogs = [];
-    this.prawns = [];
-    this.prawnT = 0;
-    this.prawnBarkDay = -1;
-    this.snakes = [];
-    this.snakeT = 0;
-    this.snakeBarkDay = -1;
     this.tomCang = 0;
-    this.crickets = [];
-    this.cricketT = 0;
-    this.cricketsCaught = 0;
-    this.cicadas = [];
-    this.cicadaT = 0;
-    this.dragonflies = [];
-    this.butterflies = [];
-    this.grasshoppers = [];
-    this.grasshopperT = 0;
-    this.ladybugs = [];
-    this.ladybugT = 0;
-    this.dungBeetles = [];
-    this.dungBeetleT = 0;
-    this.gardenSnails = [];
-    this.gardenSnailT = 0;
-    this.riceSnails = [];
-    this.riceSnailT = 0;
-    this.congGios = [];
-    this.congGioT = 0;
-    this.mantises = [];
-    this.mantisT = 0;
-    this.tokays = [];
-    this.tokayT = 0;
-    this.kienVang = [];
-    this.kienVangT = 0;
-    this.ladybugBarkDay = -1;
-    this.dungBeetleBarkDay = -1;
-    this.gardenSnailBarkDay = -1;
-    this.riceSnailBarkDay = -1;
-    this.congGioBarkDay = -1;
-    this.mantisBarkDay = -1;
-    this.tokayBarkDay = -1;
-    this.kienVangBarkDay = -1;
-    this.grasshopperBarkDay = -1;
-    this.dragonflyT = 0;
-    this.dragonflyBarkDay = -1;
-    this.butterflyBarkDay = -1;
-    this.cicadaBarkDay = -1;
-    this.cricketBarkDay = -1;
     this.cricketFightDay = -1;
     this.squids = [];
     this.squidLitDay = -1;
@@ -12508,57 +12389,45 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.crops.dotOne('leKiMa', dot, s);
       this.crops.dotOne('boNgot', dot, s);
       this.crops.dotOne('cashew', dot, s);
-      for (const c of this.cicadas) dot(c.x, c.y, blink ? '#7ae85a' : '#c8f0a0', s);
+      this.critterSystem.dots(dot, blink, s, this.dayCycle.isNight);
       // Vòng 34 — cải thiện A: bản đồ hiện thêm chấm măng cụt, đậu bắp, chùm ruột, kéo mo cau, chuồn chuồn
       this.crops.dotOne('mangosteen', dot, s);
       this.crops.dotOne('okra', dot, s);
       this.crops.dotOne('starGoose', dot, s);
-      for (const c of this.dragonflies) dot(c.x, c.y, blink ? '#5aa8e8' : '#a0d8f0', s);
       // Vòng 35 — cải thiện A: bản đồ hiện thêm chấm dọc mùng, khổ qua, đánh quay, bướm, bòn bon
       this.crops.dotOne('docMung', dot, s);
       this.crops.dotOne('bitterGourd', dot, s);
-      for (const c of this.butterflies) dot(c.x, c.y, blink ? '#f0a0d8' : '#f8d0e8', s);
       this.crops.dotOne('bonBon', dot, s);
       // Vòng 36 — cải thiện A: bản đồ hiện thêm chấm bơ, rau má, chơi chuyền, cào cào, lồng chim cu gáy
       this.crops.dotOne('avocado', dot, s);
       this.crops.dotOne('pennywort', dot, s);
-      for (const c of this.grasshoppers) dot(c.x, c.y, blink ? '#6ac85a' : '#c8f0a0', s);
       if (this.cuGay) dot(this.cuGay.x, this.cuGay.y, '#a8c8d8', s);
       // Vòng 37 — cải thiện A: bản đồ hiện thêm chấm vải, lá giang, gừng, bọ cánh cam, bịt mắt bắt dê
       this.crops.dotOne('lychee', dot, s);
       this.crops.dotOne('laGiang', dot, s);
       this.crops.dotOne('ginger', dot, s);
-      for (const c of this.ladybugs) dot(c.x, c.y, blink ? '#e84a3a' : '#f0a0a0', s);
       // Vòng 38 — cải thiện A: bản đồ hiện thêm chấm cam sành, húng quế, trốn tìm, bọ hung, bà bán vé số
       this.crops.dotOne('camSanh', dot, s);
       this.crops.dotOne('hungQue', dot, s);
-      for (const c of this.dungBeetles) dot(c.x, c.y, blink ? '#8a6a3a' : '#c8b090', s);
       for (const d of this.vendors.dots()) dot(d.x, d.y, d.color, s);
       // Vòng 39 — cải thiện A: bản đồ hiện thêm chấm quýt đường, tía tô, cướp cờ, ốc sên, chú bán kem ống
       this.crops.dotOne('quytDuong', dot, s);
       this.crops.dotOne('tiaTo', dot, s);
-      for (const c of this.gardenSnails) dot(c.x, c.y, blink ? '#8ac85a' : '#c8f0a0', s);
       // Vòng 40 — cải thiện A: bản đồ hiện thêm chấm mận, rau ngổ, rồng rắn lên mây, ốc gạo, bà bán xôi
       this.crops.dotOne('man', dot, s);
       this.crops.dotOne('rauNgo', dot, s);
-      for (const c of this.riceSnails) dot(c.x, c.y, blink ? '#e8c820' : '#f0e0a0', s);
       // Vòng 41 — cải thiện A: bản đồ hiện thêm chấm trứng cá, rau răm, chơi ù, còng gió, chú bán bánh mì
       this.crops.dotOne('trungCa', dot, s);
       this.crops.dotOne('rauRam', dot, s);
-      for (const c of this.congGios) dot(c.x, c.y, blink ? '#8a5a3a' : '#c8a888', s);
       // Vòng 42 — cải thiện A: bản đồ hiện thêm chấm dâu tằm, diếp cá, ném còn, bọ ngựa, chú bán hủ tiếu gõ
       this.crops.dotOne('dauTam', dot, s);
       this.crops.dotOne('diepCa', dot, s);
-      for (const c of this.mantises) dot(c.x, c.y, blink ? '#7ac85a' : '#c8f0a0', s);
       // Vòng 43 — cải thiện A: bản đồ hiện thêm chấm lựu, ngò gai, cà kheo, tắc kè, chú bán cà phê
       this.crops.dotOne('luu', dot, s);
       this.crops.dotOne('ngoGai', dot, s);
-      for (const c of this.tokays) dot(c.x, c.y, blink ? '#7ac85a' : '#c8f0a0', s);
       // Vòng 44 — cải thiện A: bản đồ hiện thêm chấm sa kê, hẹ, đá cầu, kiến vàng, bà bán cháo gà
       this.crops.dotOne('saKe', dot, s);
       this.crops.dotOne('he', dot, s);
-      for (const c of this.kienVang) dot(c.x, c.y, blink ? '#e8c020' : '#f0e060', s);
-      if (this.dayCycle.isNight) for (const q of this.snakes) dot(q.x, q.y, blink ? '#7ae85a' : '#c8f0a0', s);
       if (this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.puppetNight === this.nightNumber) dot(this.mirrorSpot.x, this.mirrorSpot.y, blink ? '#c08aff' : '#e8d8ff', s + 1);
       if (this.silkBasket) dot(this.silkBasket.x, this.silkBasket.y, '#f0a0c0', s);
       if (this.catMun) dot(this.catMun.x, this.catMun.y, '#b8b0a0', s);
@@ -13419,500 +13288,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     for (const f of this.frogs) f.t -= dt;
     this.frogs = this.frogs.filter((f) => f.t > 0);
-    // Vong 21 — choi de: ban ngay nang rao, de ra bai co gan lang, di ngang cham la bat duoc
-    if (!this.dayCycle.isNight && this.weather.intensity < 0.3 && this.terrain.delta) {
-      this.cricketT -= dt;
-      if (this.cricketT <= 0 && this.crickets.length < 3 && this.cricketsCaught < 3) {
-        this.cricketT = 3;
-        const d = this.terrain.delta;
-        for (let k = 0; k < 10; k++) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = 100 + Math.random() * 220;
-          const x = d.village.x + Math.cos(a) * rr;
-          const y = d.village.y + Math.sin(a) * rr * 0.7;
-          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
-          this.crickets.push({ x, y, t: 60 });
-          // Vong 30 — cai thien E: Muc sua bao de ra bai co lan dau trong ngay + banner nhac di bat (nhu bao mang/cui troi)
-          if (this.crickets.length === 1 && this.cricketBarkDay !== this.nightNumber) {
-            this.cricketBarkDay = this.nightNumber;
-            this.dog.barked = 'Gâu gâu! Dế cơm ra bãi cỏ rồi — đi ngang chạm là bắt được, tối ra đình đá dế!';
-            this.ui.showEventBanner('🦗 Dế cơm ra bãi cỏ! Mực sủa báo — đi ngang chạm là bắt, tối ra đình đá dế thắng $10.', 5000);
-          }
-          break;
-        }
-      }
-    }
-    for (const c of this.crickets) c.t -= dt;
-    this.crickets = this.crickets.filter((c) => c.t > 0);
-    for (let i = this.crickets.length - 1; i >= 0; i--) {
-      const c = this.crickets[i];
-      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
-        this.crickets.splice(i, 1);
-        this.cricketsCaught++;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Bắt được con dế cơm (' + this.cricketsCaught + '/3 — tối ra đình đá dế)', c.x, c.y - 24, '#c8b060', 11);
-      }
-    }
-    // Vòng 33 — bắt ve sầu buổi trưa: trưa nắng ráo ve đậu trên cây gần làng (tối đa 2 con), đi ngang chạm là bắt được, bán $6/con cho trẻ con
-    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.2 && this.dayCycle.time01 < 0.35 && this.weather.intensity < 0.3 && this.terrain.delta) {
-      this.cicadaT -= dt;
-      if (this.cicadaT <= 0 && this.cicadas.length < 2) {
-        this.cicadaT = 4;
-        const d = this.terrain.delta;
-        for (let k = 0; k < 10; k++) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = 100 + Math.random() * 220;
-          const x = d.village.x + Math.cos(a) * rr;
-          const y = d.village.y + Math.sin(a) * rr * 0.7;
-          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
-          this.cicadas.push({ x, y, t: 45 });
-          // Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày + banner nhắc đi bắt (như báo dế/măng)
-          if (this.cicadas.length === 1 && this.cicadaBarkDay !== this.nightNumber) {
-            this.cicadaBarkDay = this.nightNumber;
-            this.dog.barked = 'Gâu gâu! Ve sầu đậu trên cây kêu râm ran — đi ngang chạm là bắt được, bán cho trẻ con $6 một con!';
-            this.ui.showEventBanner('🪰 Ve sầu đậu trên cây buổi trưa! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $6/con.', 5000);
-          }
-          break;
-        }
-      }
-    } else if (this.cicadas.length) this.cicadas = [];
-    for (const c of this.cicadas) c.t -= dt;
-    this.cicadas = this.cicadas.filter((c) => c.t > 0);
-    for (let i = this.cicadas.length - 1; i >= 0; i--) {
-      const c = this.cicadas[i];
-      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
-        this.cicadas.splice(i, 1);
-        this.player.cash += 6;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Bắt được con ve sầu, bán cho trẻ con $6', c.x, c.y - 24, '#7ac85a', 11);
-      }
-    }
-    // Vòng 34 — bắt chuồn chuồn buổi sáng: sáng nắng ráo chuồn chuồn bay quanh bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $4/con cho trẻ con
-    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.weather.intensity < 0.3 && this.terrain.delta) {
-      this.dragonflyT -= dt;
-      if (this.dragonflyT <= 0 && this.dragonflies.length < 3) {
-        this.dragonflyT = 4;
-        const d = this.terrain.delta;
-        for (let k = 0; k < 10; k++) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = 100 + Math.random() * 220;
-          const x = d.village.x + Math.cos(a) * rr;
-          const y = d.village.y + Math.sin(a) * rr * 0.7;
-          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
-          this.dragonflies.push({ x, y, t: 45 });
-          // Vòng 34 — cải thiện B: Mực sủa báo chuồn chuồn bay về bãi cỏ lần đầu trong ngày + banner nhắc đi bắt (như báo dế/ve sầu)
-          if (this.dragonflies.length === 1 && this.dragonflyBarkDay !== this.nightNumber) {
-            this.dragonflyBarkDay = this.nightNumber;
-            this.dog.barked = 'Gâu gâu! Chuồn chuồn ớt bay về bãi cỏ rồi — đi ngang chạm là bắt được, bán cho trẻ con $4 một con!';
-            this.ui.showEventBanner('🪰 Chuồn chuồn bay về bãi cỏ buổi sáng! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $4/con.', 5000);
-          }
-          break;
-        }
-      }
-    } else if (this.dragonflies.length) this.dragonflies = [];
-    for (const c of this.dragonflies) c.t -= dt;
-    this.dragonflies = this.dragonflies.filter((c) => c.t > 0);
-    for (let i = this.dragonflies.length - 1; i >= 0; i--) {
-      const c = this.dragonflies[i];
-      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
-        this.dragonflies.splice(i, 1);
-        this.player.cash += 4;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Bắt được con chuồn chuồn ớt đỏ, bán cho trẻ con $4', c.x, c.y - 24, '#e85a3a', 11);
-      }
-    }
-    // Vòng 35 — bắt bướm buổi sáng: sáng nắng ráo bướm bay quanh bãi hoa gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $5/con cho trẻ con
-    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.weather.intensity < 0.3 && this.terrain.delta) {
-      this.butterflyT -= dt;
-      if (this.butterflyT <= 0 && this.butterflies.length < 3) {
-        this.butterflyT = 4;
-        const d = this.terrain.delta;
-        for (let k = 0; k < 10; k++) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = 100 + Math.random() * 220;
-          const x = d.village.x + Math.cos(a) * rr;
-          const y = d.village.y + Math.sin(a) * rr * 0.7;
-          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
-          this.butterflies.push({ x, y, t: 45 });
-          // Vòng 35 — cải thiện B: Mực sủa báo bướm bay về bãi hoa lần đầu trong ngày + banner nhắc đi bắt (như báo chuồn chuồn)
-          if (this.butterflies.length === 1 && this.butterflyBarkDay !== this.nightNumber) {
-            this.butterflyBarkDay = this.nightNumber;
-            this.dog.barked = 'Gâu gâu! Bướm vàng bay về bãi hoa rồi — đi ngang chạm là bắt được, bán cho trẻ con $5 một con!';
-            this.ui.showEventBanner('🦋 Bướm bay về bãi hoa buổi sáng! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $5/con.', 5000);
-          }
-          break;
-        }
-      }
-    } else if (this.butterflies.length) this.butterflies = [];
-    for (const c of this.butterflies) c.t -= dt;
-    this.butterflies = this.butterflies.filter((c) => c.t > 0);
-    for (let i = this.butterflies.length - 1; i >= 0; i--) {
-      const c = this.butterflies[i];
-      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
-        this.butterflies.splice(i, 1);
-        this.player.cash += 5;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Bắt được con bướm cánh vàng, bán cho trẻ con $5', c.x, c.y - 24, '#f0c040', 11);
-      }
-    }
-    // Vòng 36 — bắt cào cào buổi sáng: sáng nắng ráo cào cào nhảy trên bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $3/con cho trẻ con
-    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.weather.intensity < 0.3 && this.terrain.delta) {
-      this.grasshopperT -= dt;
-      if (this.grasshopperT <= 0 && this.grasshoppers.length < 3) {
-        this.grasshopperT = 4;
-        const d = this.terrain.delta;
-        for (let k = 0; k < 10; k++) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = 100 + Math.random() * 220;
-          const x = d.village.x + Math.cos(a) * rr;
-          const y = d.village.y + Math.sin(a) * rr * 0.7;
-          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
-          this.grasshoppers.push({ x, y, t: 45 });
-          // Vòng 36 — cải thiện B: Mực sủa báo cào cào bay về bãi cỏ lần đầu trong ngày + banner nhắc đi bắt (như báo bướm)
-          if (this.grasshoppers.length === 1 && this.grasshopperBarkDay !== this.nightNumber) {
-            this.grasshopperBarkDay = this.nightNumber;
-            this.dog.barked = 'Gâu gâu! Cào cào bay về bãi cỏ rồi — đi ngang chạm là bắt được, bán cho trẻ con $3 một con!';
-            this.ui.showEventBanner('🦗 Cào cào bay về bãi cỏ buổi sáng! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $3/con.', 5000);
-          }
-          break;
-        }
-      }
-    } else if (this.grasshoppers.length) this.grasshoppers = [];
-    for (const c of this.grasshoppers) c.t -= dt;
-    this.grasshoppers = this.grasshoppers.filter((c) => c.t > 0);
-    for (let i = this.grasshoppers.length - 1; i >= 0; i--) {
-      const c = this.grasshoppers[i];
-      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
-        this.grasshoppers.splice(i, 1);
-        this.player.cash += 3;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Bắt được con cào cào xanh, bán cho trẻ con $3', c.x, c.y - 24, '#7ac85a', 11);
-      }
-    }
-    // Vòng 37 — bắt bọ cánh cam buổi chiều: chiều nắng ráo bọ cánh cam đậu trên lá gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $4/con cho trẻ con
-    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.weather.intensity < 0.3 && this.terrain.delta) {
-      this.ladybugT -= dt;
-      if (this.ladybugT <= 0 && this.ladybugs.length < 3) {
-        this.ladybugT = 4;
-        const d = this.terrain.delta;
-        for (let k = 0; k < 10; k++) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = 100 + Math.random() * 220;
-          const x = d.village.x + Math.cos(a) * rr;
-          const y = d.village.y + Math.sin(a) * rr * 0.7;
-          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
-          this.ladybugs.push({ x, y, t: 45 });
-          // Vòng 37 — cải thiện B: Mực sủa báo bọ cánh cam đậu trên lá lần đầu trong ngày + banner nhắc đi bắt (như báo cào cào)
-          if (this.ladybugs.length === 1 && this.ladybugBarkDay !== this.nightNumber) {
-            this.ladybugBarkDay = this.nightNumber;
-            this.dog.barked = 'Gâu gâu! Bọ cánh cam đậu trên lá rồi — đi ngang chạm là bắt được, bán cho trẻ con $4 một con!';
-            this.ui.showEventBanner('🐞 Bọ cánh cam đậu trên lá buổi chiều! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $4/con.', 5000);
-          }
-          break;
-        }
-      }
-    } else if (this.ladybugs.length) this.ladybugs = [];
-    for (const c of this.ladybugs) c.t -= dt;
-    this.ladybugs = this.ladybugs.filter((c) => c.t > 0);
-    for (let i = this.ladybugs.length - 1; i >= 0; i--) {
-      const c = this.ladybugs[i];
-      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
-        this.ladybugs.splice(i, 1);
-        this.player.cash += 4;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Bắt được con bọ cánh cam, bán cho trẻ con $4', c.x, c.y - 24, '#e84a3a', 11);
-      }
-    }
-    // Vòng 38 — bắt bọ hung buổi sáng: sáng nắng ráo bọ hung bò trên bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $3/con cho trẻ con
-    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.weather.intensity < 0.3 && this.terrain.delta) {
-      this.dungBeetleT -= dt;
-      if (this.dungBeetleT <= 0 && this.dungBeetles.length < 3) {
-        this.dungBeetleT = 4;
-        const d = this.terrain.delta;
-        for (let k = 0; k < 10; k++) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = 100 + Math.random() * 220;
-          const x = d.village.x + Math.cos(a) * rr;
-          const y = d.village.y + Math.sin(a) * rr * 0.7;
-          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
-          this.dungBeetles.push({ x, y, t: 45 });
-          // Vòng 38 — cải thiện B: Mực sủa báo bọ hung bò lên bãi cỏ lần đầu trong ngày + banner nhắc đi bắt (như báo bọ cánh cam)
-          if (this.dungBeetles.length === 1 && this.dungBeetleBarkDay !== this.nightNumber) {
-            this.dungBeetleBarkDay = this.nightNumber;
-            this.dog.barked = 'Gâu gâu! Bọ hung bò lên bãi cỏ rồi — đi ngang chạm là bắt được, bán cho trẻ con $3 một con!';
-            this.ui.showEventBanner('🪲 Bọ hung bò lên bãi cỏ buổi sáng! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $3/con.', 5000);
-          }
-          break;
-        }
-      }
-    } else if (this.dungBeetles.length) this.dungBeetles = [];
-    for (const c of this.dungBeetles) c.t -= dt;
-    this.dungBeetles = this.dungBeetles.filter((c) => c.t > 0);
-    for (let i = this.dungBeetles.length - 1; i >= 0; i--) {
-      const c = this.dungBeetles[i];
-      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
-        this.dungBeetles.splice(i, 1);
-        this.player.cash += 3;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Bắt được con bọ hung đen bóng, bán cho trẻ con $3', c.x, c.y - 24, '#8a7a5a', 11);
-      }
-    }
-    // Vòng 39 — bắt ốc sên buổi sáng lúc mưa: sáng mưa ốc sên bò trên bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $2/con cho trẻ con
-    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.weather.intensity >= 0.3 && this.terrain.delta) {
-      this.gardenSnailT -= dt;
-      if (this.gardenSnailT <= 0 && this.gardenSnails.length < 3) {
-        this.gardenSnailT = 4;
-        const d = this.terrain.delta;
-        for (let k = 0; k < 10; k++) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = 100 + Math.random() * 220;
-          const x = d.village.x + Math.cos(a) * rr;
-          const y = d.village.y + Math.sin(a) * rr * 0.7;
-          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
-          this.gardenSnails.push({ x, y, t: 45 });
-          // Vòng 39 — cải thiện B: Mực sủa báo ốc sên bò ra bãi cỏ lần đầu trong ngày + banner nhắc đi bắt (như báo bọ hung)
-          if (this.gardenSnails.length === 1 && this.gardenSnailBarkDay !== this.nightNumber) {
-            this.gardenSnailBarkDay = this.nightNumber;
-            this.dog.barked = 'Gâu gâu! Ốc sên bò ra bãi cỏ rồi — đi ngang chạm là bắt được, bán cho trẻ con $2 một con!';
-            this.ui.showEventBanner('🐌 Ốc sên bò ra bãi cỏ sau mưa! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $2/con.', 5000);
-          }
-          break;
-        }
-      }
-    } else if (this.gardenSnails.length) this.gardenSnails = [];
-    for (const c of this.gardenSnails) c.t -= dt;
-    this.gardenSnails = this.gardenSnails.filter((c) => c.t > 0);
-    for (let i = this.gardenSnails.length - 1; i >= 0; i--) {
-      const c = this.gardenSnails[i];
-      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
-        this.gardenSnails.splice(i, 1);
-        this.player.cash += 2;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Bắt được con ốc sên bò chậm, bán cho trẻ con $2', c.x, c.y - 24, '#a88848', 11);
-      }
-    }
-    // Vòng 40 — bắt ốc gạo buổi sáng: sáng nắng ráo ốc gạo bò trên bờ ruộng gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $3/con cho trẻ con
-    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.weather.intensity < 0.3 && this.terrain.delta) {
-      this.riceSnailT -= dt;
-      if (this.riceSnailT <= 0 && this.riceSnails.length < 3) {
-        this.riceSnailT = 4;
-        const d = this.terrain.delta;
-        for (let k = 0; k < 10; k++) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = 100 + Math.random() * 220;
-          const x = d.village.x + Math.cos(a) * rr;
-          const y = d.village.y + Math.sin(a) * rr * 0.7;
-          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
-          this.riceSnails.push({ x, y, t: 45 });
-          // Vòng 40 — cải thiện B: Mực sủa báo ốc gạo bò lên bờ ruộng lần đầu trong ngày + banner nhắc đi bắt (như báo ốc sên)
-          if (this.riceSnails.length === 1 && this.riceSnailBarkDay !== this.nightNumber) {
-            this.riceSnailBarkDay = this.nightNumber;
-            this.dog.barked = 'Gâu gâu! Ốc gạo bò lên bờ ruộng rồi — đi ngang chạm là bắt được, bán cho trẻ con $3 một con!';
-            this.ui.showEventBanner('🐌 Ốc gạo bò lên bờ ruộng! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $3/con.', 5000);
-          }
-          break;
-        }
-      }
-    } else if (this.riceSnails.length) this.riceSnails = [];
-    for (const c of this.riceSnails) c.t -= dt;
-    this.riceSnails = this.riceSnails.filter((c) => c.t > 0);
-    for (let i = this.riceSnails.length - 1; i >= 0; i--) {
-      const c = this.riceSnails[i];
-      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
-        this.riceSnails.splice(i, 1);
-        this.player.cash += 3;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Bắt được con ốc gạo vỏ vàng, bán cho trẻ con $3', c.x, c.y - 24, '#c8a848', 11);
-      }
-    }
-    // Vòng 41 — bắt còng gió buổi sáng: sáng nắng ráo còng gió chạy trên bãi bùn gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $3/con cho trẻ con
-    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.weather.intensity < 0.3 && this.terrain.delta) {
-      this.congGioT -= dt;
-      if (this.congGioT <= 0 && this.congGios.length < 3) {
-        this.congGioT = 4;
-        const d = this.terrain.delta;
-        for (let k = 0; k < 10; k++) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = 100 + Math.random() * 220;
-          const x = d.village.x + Math.cos(a) * rr;
-          const y = d.village.y + Math.sin(a) * rr * 0.7;
-          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
-          this.congGios.push({ x, y, t: 45 });
-          // Vòng 41 — cải thiện B: Mực sủa báo còng gió chạy lên bãi bùn lần đầu trong ngày + banner nhắc đi bắt (như báo ốc gạo)
-          if (this.congGios.length === 1 && this.congGioBarkDay !== this.nightNumber) {
-            this.congGioBarkDay = this.nightNumber;
-            this.dog.barked = 'Gâu gâu! Còng gió chạy lên bãi bùn rồi — đi ngang chạm là bắt được, bán cho trẻ con $3 một con!';
-            this.ui.showEventBanner('🦀 Còng gió chạy lên bãi bùn! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $3/con.', 5000);
-          }
-          break;
-        }
-      }
-    } else if (this.congGios.length) this.congGios = [];
-    for (const c of this.congGios) c.t -= dt;
-    this.congGios = this.congGios.filter((c) => c.t > 0);
-    for (let i = this.congGios.length - 1; i >= 0; i--) {
-      const c = this.congGios[i];
-      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
-        this.congGios.splice(i, 1);
-        this.player.cash += 3;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Bắt được con còng gió càng to, bán cho trẻ con $3', c.x, c.y - 24, '#c86a44', 11);
-      }
-    }
-    // Vòng 42 — bắt bọ ngựa buổi sáng: sáng nắng ráo bọ ngựa đậu trên bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $4/con cho trẻ con
-    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.weather.intensity < 0.3 && this.terrain.delta) {
-      this.mantisT -= dt;
-      if (this.mantisT <= 0 && this.mantises.length < 3) {
-        this.mantisT = 4;
-        const d = this.terrain.delta;
-        for (let k = 0; k < 10; k++) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = 100 + Math.random() * 220;
-          const x = d.village.x + Math.cos(a) * rr;
-          const y = d.village.y + Math.sin(a) * rr * 0.7;
-          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.55) continue;
-          this.mantises.push({ x, y, t: 45 });
-          // Vòng 42 — cải thiện B: Mực sủa báo bọ ngựa đậu trên bãi cỏ lần đầu trong ngày + banner nhắc đi bắt (như báo cào cào)
-          if (this.mantises.length === 1 && this.mantisBarkDay !== this.nightNumber) {
-            this.mantisBarkDay = this.nightNumber;
-            this.dog.barked = 'Gâu gâu! Bọ ngựa đậu trên bãi cỏ rồi — đi ngang chạm là bắt được, bán cho trẻ con $4 một con!';
-            this.ui.showEventBanner('🦗 Bọ ngựa đậu trên bãi cỏ! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $4/con.', 5000);
-          }
-          break;
-        }
-      }
-    } else if (this.mantises.length) this.mantises = [];
-    for (const c of this.mantises) c.t -= dt;
-    this.mantises = this.mantises.filter((c) => c.t > 0);
-    for (let i = this.mantises.length - 1; i >= 0; i--) {
-      const c = this.mantises[i];
-      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
-        this.mantises.splice(i, 1);
-        this.player.cash += 4;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Bắt được con bọ ngựa xanh rì, bán cho trẻ con $4', c.x, c.y - 24, '#7ac85a', 11);
-      }
-    }
-    // Vòng 43 — bắt tắc kè buổi sáng: sáng nắng ráo tắc kè đậu trên vách nhà gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $5/con cho trẻ con
-    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.weather.intensity < 0.3 && this.terrain.delta) {
-      this.tokayT -= dt;
-      if (this.tokayT <= 0 && this.tokays.length < 3) {
-        this.tokayT = 4;
-        const d = this.terrain.delta;
-        const hs = d.houses;
-        for (let k = 0; k < 10; k++) {
-          if (hs.length === 0) break;
-          const h = hs[Math.floor(Math.random() * hs.length)];
-          const x = h.x + 8 + Math.random() * Math.max(8, h.w - 16);
-          const y = h.y + h.h - 6 - Math.random() * 20;
-          if (d.depthAt(x, y) > 0) continue;
-          this.tokays.push({ x, y, t: 45 });
-          // Vòng 43 — cải thiện B: Mực sủa báo tắc kè đậu trên vách nhà lần đầu trong ngày + banner nhắc đi bắt (như báo bọ ngựa)
-          if (this.tokays.length === 1 && this.tokayBarkDay !== this.nightNumber) {
-            this.tokayBarkDay = this.nightNumber;
-            this.dog.barked = 'Gâu gâu! Tắc kè đậu trên vách nhà rồi — đi ngang chạm là bắt được, bán cho trẻ con $5 một con!';
-            this.ui.showEventBanner('🦎 Tắc kè đậu trên vách nhà! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $5/con.', 5000);
-          }
-          break;
-        }
-      }
-    } else if (this.tokays.length) this.tokays = [];
-    for (const c of this.tokays) c.t -= dt;
-    this.tokays = this.tokays.filter((c) => c.t > 0);
-    for (let i = this.tokays.length - 1; i >= 0; i--) {
-      const c = this.tokays[i];
-      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
-        this.tokays.splice(i, 1);
-        this.player.cash += 5;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Bắt được con tắc kè kêu tắc tắc, bán cho trẻ con $5', c.x, c.y - 24, '#e8a040', 11);
-      }
-    }
-    // Vòng 44 — bắt kiến vàng buổi sáng: sáng nắng ráo kiến vàng bò trên gốc cây gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $2/con cho trẻ con
-    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.weather.intensity < 0.3 && this.terrain.delta) {
-      this.kienVangT -= dt;
-      if (this.kienVangT <= 0 && this.kienVang.length < 3) {
-        this.kienVangT = 4;
-        const d = this.terrain.delta;
-        const trees = d.palms.filter((t) => Math.hypot(t.x - d.village.x, t.y - d.village.y) < 450);
-        for (let k = 0; k < 10; k++) {
-          if (trees.length === 0) break;
-          const tr = trees[Math.floor(Math.random() * trees.length)];
-          const x = tr.x + (Math.random() * 24 - 12);
-          const y = tr.y + 6 + Math.random() * 10;
-          if (d.depthAt(x, y) > 0) continue;
-          this.kienVang.push({ x, y, t: 45 });
-          // Vòng 44 — cải thiện B: Mực sủa báo kiến vàng bò lên gốc cây lần đầu trong ngày + banner nhắc đi bắt (như báo bọ ngựa)
-          if (this.kienVang.length === 1 && this.kienVangBarkDay !== this.nightNumber) {
-            this.kienVangBarkDay = this.nightNumber;
-            this.dog.barked = 'Gâu gâu! Kiến vàng bò lên gốc cây rồi — đi ngang chạm là bắt được, bán cho trẻ con $2 một con!';
-            this.ui.showEventBanner('🐜 Kiến vàng bò lên gốc cây! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $2/con.', 5000);
-          }
-          break;
-        }
-      }
-    } else if (this.kienVang.length) this.kienVang = [];
-    for (const c of this.kienVang) c.t -= dt;
-    this.kienVang = this.kienVang.filter((c) => c.t > 0);
-    for (let i = this.kienVang.length - 1; i >= 0; i--) {
-      const c = this.kienVang[i];
-      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
-        this.kienVang.splice(i, 1);
-        this.player.cash += 2;
-        this.sound.playPickup();
-        this.particles.spawnFloatingText('Bắt được con kiến vàng bụng to, bán cho trẻ con $2', c.x, c.y - 24, '#e8c020', 11);
-      }
-    }
-    // Vong 21 — tom cang xanh dem: ban dem tom cang len bo song gan lang
-    if (this.dayCycle.isNight && this.terrain.delta) {
-      this.prawnT -= dt;
-      if (this.prawnT <= 0 && this.prawns.length < 3) {
-        this.prawnT = 4;
-        const d = this.terrain.delta;
-        for (let k = 0; k < 10; k++) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = 120 + Math.random() * 200;
-          const x = this.player.x + Math.cos(a) * rr;
-          const y = this.player.y + Math.sin(a) * rr * 0.7;
-          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.5) continue;
-          this.prawns.push({ x, y, t: 60 });
-          // Vong 28 — cai thien D: Muc sua bao tom cang xanh moi len bo + banner nhac di bat, nhu bao ran nuoc/con cat
-          if (this.prawns.length === 1 && this.prawnBarkDay !== this.nightNumber) {
-            this.prawnBarkDay = this.nightNumber;
-            this.dog.barked = 'Gâu gâu! Tôm càng xanh bò lên bờ sông — ra bắt đi, đói thì nướng ăn, đủ 2 con thì nướng muối ớt!';
-            this.ui.showEventBanner('🦐 Tôm càng xanh bò lên bờ sông! Mực sủa báo — ra bắt, đủ 2 con thì nướng muối ớt ở bếp.', 5000);
-          }
-          break;
-        }
-      }
-    }
-    // Vong 26 — ran nuoc dem: ban dem ran nuoc bo len bo song gan lang
-    if (this.dayCycle.isNight && this.terrain.delta) {
-      this.snakeT -= dt;
-      if (this.snakeT <= 0 && this.snakes.length < 2) {
-        this.snakeT = 6;
-        const d = this.terrain.delta;
-        for (let k = 0; k < 10; k++) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = 120 + Math.random() * 200;
-          const x = this.player.x + Math.cos(a) * rr;
-          const y = this.player.y + Math.sin(a) * rr * 0.7;
-          if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.5) continue;
-          this.snakes.push({ x, y, t: 60 });
-          // Vong 27 — cai thien E: Muc sua bao ran nuoc moi bo len bo + banner nhac di bat, nhu bao se/con cat
-          if (this.snakes.length === 1 && this.snakeBarkDay !== this.nightNumber) {
-            this.snakeBarkDay = this.nightNumber;
-            this.dog.barked = 'Gâu gâu! Rắn nước bò lên bờ sông — ra bắt bán $12 đi, coi chừng nó cắn!';
-            this.ui.showEventBanner('🐍 Rắn nước bò lên bờ sông! Mực sủa báo — ra bắt bán $12/con, coi chừng bị cắn.', 5000);
-          }
-          break;
-        }
-      }
-    }
-    for (const q of this.snakes) q.t -= dt;
-    this.snakes = this.snakes.filter((q) => q.t > 0);
-    for (const q of this.prawns) q.t -= dt;
-    this.prawns = this.prawns.filter((q) => q.t > 0);
+    this.critterSystem.updateRound(dt, this.critterCtx());
     for (const q of this.squids) q.t -= dt;
     this.squids = this.squids.filter((q) => q.t > 0);
     // Vong 18 — dau chan bun: dem Nguoi Chim loi qua dat kho de lai vet bun, lan dau lan theo
@@ -16600,6 +15976,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const deltaWorld = this.terrain.delta;
     const promptPoi = deltaWorld && !this.player.isDead ? deltaWorld.findInteractable(this.player.x, this.player.y, 80) : null;
     let cropPrompt: { label: string; x: number; y: number } | null = null;
+    let critterPrompt: { label: string; x: number; y: number } | null = null;
     if (deltaWorld) {
       for (const poi of deltaWorld.pois) {
         if ((deltaWorld.isExposed(poi) || poi.done) && this.camera.isVisible(poi.x, poi.y, 80)) {
@@ -16697,12 +16074,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (this.dayCycle.isNight && this.firecrackers > 0 && this.zombies.some((z) => !z.isDead && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 500)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: `ĐỐT PHÁO XUA MA (còn ${this.firecrackers} pháo, choáng Người Chìm trong 500)`, x: s.x, y: s.y };
-      } else if (this.dayCycle.isNight && this.prawns.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40)) {
-        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'BẮT TÔM CÀNG XANH (đói thì nướng ăn +20 bụng, không thì để dành nướng muối ớt)', x: s.x, y: s.y };
-      } else if (this.dayCycle.isNight && this.snakes.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40)) {
-        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'BẮT RẮN NƯỚC (bán $12/con — coi chừng bị cắn -8 máu)', x: s.x, y: s.y };
+      } else if ((critterPrompt = this.critterSystem.promptAt(this.critterCtx()))) {
+        this.promptScreen = critterPrompt;
       } else if (this.dayCycle.isNight && this.squids.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'VỚT MỰC ỐNG (bán $15/con)', x: s.x, y: s.y };
@@ -17293,8 +16666,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
                     : this.meritReady && this.deeds >= 5
                       ? 'ĐỔI 5 CÔNG ĐỨC LẤY BÙA'
                       : 'XEM SỔ CÔNG ĐỨC (' + this.deeds + '/5 ĐỔI BÙA)'
-                  : this.cricketsCaught > 0 && this.cricketFightDay !== this.nightNumber
-                    ? 'ĐÁ DẾ (còn ' + this.cricketsCaught + ' con dế — thắng được $10)'
+                  : this.critterSystem.cricketsCaught > 0 && this.cricketFightDay !== this.nightNumber
+                    ? 'ĐÁ DẾ (còn ' + this.critterSystem.cricketsCaught + ' con dế — thắng được $10)'
                     : 'GÕ MÕ BÁO ĐỘNG',
           x: s.x,
           y: s.y,
@@ -18538,56 +17911,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       });
       this.camera.restoreTransform(ctx);
     }
-    if (this.frogs.length || this.crickets.length || this.prawns.length || this.snakes.length || this.turtle || this.cicadas.length || this.dragonflies.length || this.butterflies.length || this.grasshoppers.length || this.ladybugs.length || this.dungBeetles.length || this.gardenSnails.length || this.riceSnails.length || this.congGios.length || this.mantises.length || this.tokays.length || this.kienVang.length) {
+    if (this.frogs.length || this.critterSystem.anyRound() || this.turtle) {
       this.camera.applyTransform(ctx);
       for (const f of this.frogs) {
         if (this.camera.isVisible(f.x, f.y, 20)) CS.drawFrog(ctx, f.x, f.y, Math.floor(this.runClock * 2 + f.x) % 5 === 0);
       }
-      for (const c of this.crickets) {
-        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawCricket(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 4 === 0);
-      }
-      for (const c of this.cicadas) {
-        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawCicada(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
-      }
-      for (const c of this.dragonflies) {
-        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawDragonfly(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
-      }
-      for (const c of this.butterflies) {
-        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawButterfly(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
-      }
-      for (const c of this.grasshoppers) {
-        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawGrasshopper(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
-      }
-      for (const c of this.ladybugs) {
-        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawLadybug(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
-      }
-      for (const c of this.dungBeetles) {
-        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawDungBeetle(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
-      }
-      for (const c of this.gardenSnails) {
-        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawSnail(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 2 === 0 ? 1 : -1);
-      }
-      for (const c of this.riceSnails) {
-        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawSnail(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 2 === 0 ? 1 : -1);
-      }
-      for (const c of this.congGios) {
-        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawCrab(ctx, c.x, c.y, this.runClock + c.x);
-      }
-      for (const c of this.mantises) {
-        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawMantis(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
-      }
-      for (const c of this.tokays) {
-        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawTokay(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 4 === 0);
-      }
-      for (const c of this.kienVang) {
-        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawKienVang(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
-      }
-      for (const q of this.prawns) {
-        if (this.camera.isVisible(q.x, q.y, 20)) CS.drawPrawn(ctx, q.x, q.y, this.runClock + q.x);
-      }
-      for (const q of this.snakes) {
-        if (this.camera.isVisible(q.x, q.y, 20)) CS.drawWaterSnake(ctx, q.x, q.y, this.runClock + q.x);
-      }
+      this.critterSystem.renderRound(ctx, this.critterCtx());
       for (const q of this.squids) {
         if (this.camera.isVisible(q.x, q.y, 20)) CS.drawSquid(ctx, q.x, q.y, this.runClock + q.x);
       }
