@@ -22,9 +22,8 @@ const {
   folkName,
   availableGuardPosts,
   availableGardenPosts,
-  postLabel,
 } = await import('../src/folk_roles.ts');
-const { normalizeVillageSave } = await import('../src/bigupdate.ts');
+const { normalizeVillageSave, postLabel } = await import('../src/bigupdate.ts');
 import fs from 'node:fs';
 const gameSrc = fs.readFileSync(new URL('../src/game.ts', import.meta.url), 'utf8');
 

@@ -68,6 +68,7 @@ import {
   STRUCTURE_CAPS,
   STRUCTURE_VALUE,
   STRUCTURE_KIND_NAME,
+  postLabel,
   villageLevelForValue,
   villageRingSealed,
   runtimeToSavedHp,
@@ -106,7 +107,7 @@ import {
   type BlessingEffects,
   type NightBlessingId,
 } from './rogue_night';
-import { folkCap, folkName, FOLK_VALUE, guardStats, guardCheerStats, applyFolkXp, TURRET_UNMANNED_BASE, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity, availableGuardPosts, availableGardenPosts, postLabel, FOLK_XP_LEVEL_2, FOLK_XP_LEVEL_3 } from './folk_roles';
+import { folkCap, folkName, FOLK_VALUE, guardStats, guardCheerStats, applyFolkXp, TURRET_UNMANNED_BASE, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity, availableGuardPosts, availableGardenPosts, FOLK_XP_LEVEL_2, FOLK_XP_LEVEL_3 } from './folk_roles';
 import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
@@ -5818,9 +5819,7 @@ export class Game {
     this.nightOmens.event = 'NONE';
     this.nightOmens.lastEvent = 'NONE';
     this.nightBlessing = null;
-    this.blessingDmgDelta = 0;
-    this.blessingRofDelta = 0;
-    this.blessingMaxHpDelta = 0;
+    this.blessingApplied = null;
     this.dishBuff = null;
     this.dishBuffNight = -1;
     this.pendingStory = null;
@@ -7273,16 +7272,19 @@ export class Game {
 
   /** GĐ5: áp phước đã chọn cho đêm nay (sát thương/tốc bắn cộng vào modifiers, máu tối đa đổi ngay, quái đông/thêm máu tính vào spawner). */
   private applyNightBlessing(id: NightBlessingId): void {
+    // Audit 10.6: phong khi goi 2 lan trong 1 dem — go phuoc cu truoc roi moi ap moi.
+    if (this.blessingApplied) this.clearNightBlessing();
     this.nightBlessing = id;
     const e = NIGHT_BLESSING_DEFS[id].effects;
-    this.blessingDmgDelta = e.damageMult - 1;
-    this.blessingRofDelta = e.fireRateMult - 1;
-    this.player.modifiers.damageMult += this.blessingDmgDelta;
-    this.player.modifiers.fireRateMult += this.blessingRofDelta;
+    const dmg = e.damageMult - 1;
+    const rof = e.fireRateMult - 1;
+    this.player.modifiers.damageMult += dmg;
+    this.player.modifiers.fireRateMult += rof;
     const newMax = Math.max(1, Math.round((this.player.maxHealth + e.maxHpBonus) * e.maxHpMult));
-    this.blessingMaxHpDelta = newMax - this.player.maxHealth;
+    const maxHp = newMax - this.player.maxHealth;
     this.player.maxHealth = newMax;
-    this.player.health = Math.min(this.player.health + Math.max(0, this.blessingMaxHpDelta), newMax);
+    this.player.health = Math.min(this.player.health + Math.max(0, maxHp), newMax);
+    this.blessingApplied = { dmg, rof, maxHp };
     if (e.zombieCountMult > 1) {
       const add = Math.round(this.spawner.zombiesRemainingToSpawn * (e.zombieCountMult - 1));
       this.spawner.zombiesRemainingToSpawn += add;
@@ -7296,14 +7298,15 @@ export class Game {
   /** GĐ5: hết đêm — gỡ phước đêm nay (trả lại sát thương/tốc bắn/máu tối đa, quái về bình thường). */
   private clearNightBlessing(): void {
     if (!this.nightBlessing) return;
-    this.player.modifiers.damageMult -= this.blessingDmgDelta;
-    this.player.modifiers.fireRateMult -= this.blessingRofDelta;
-    this.blessingDmgDelta = 0;
-    this.blessingRofDelta = 0;
-    if (this.blessingMaxHpDelta !== 0) {
-      this.player.maxHealth -= this.blessingMaxHpDelta;
-      this.player.health = Math.min(this.player.health, this.player.maxHealth);
-      this.blessingMaxHpDelta = 0;
+    const a = this.blessingApplied;
+    if (a) {
+      this.player.modifiers.damageMult -= a.dmg;
+      this.player.modifiers.fireRateMult -= a.rof;
+      if (a.maxHp !== 0) {
+        this.player.maxHealth -= a.maxHp;
+        this.player.health = Math.min(this.player.health, this.player.maxHealth);
+      }
+      this.blessingApplied = null;
     }
     this.spawner.blessingHpMult = 1;
     this.nightBlessing = null;
@@ -16617,11 +16620,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
   /** GĐ5: phước/nguyền đã chọn cho đêm nay (null = chưa chọn / ban ngày). */
   private nightBlessing: NightBlessingId | null = null;
-  /** GĐ5: phần đã cộng/trừ vào player.modifiers khi chọn phước (để trả lại đúng số lúc bình minh). */
-  private blessingDmgDelta = 0;
-  private blessingRofDelta = 0;
-  /** GĐ5: phần đã cộng/trừ vào player.maxHealth khi chọn phước. */
-  private blessingMaxHpDelta = 0;
+  /** GĐ5: phần đã áp khi chọn phước — 1 object duy nhất nắm cả 3 delta (audit 10.6):
+   * trước đây 3 field rời (dmg/rof/maxHp), quên 1 delta khi gỡ là lệch vĩnh viễn. */
+  private blessingApplied: { dmg: number; rof: number; maxHp: number } | null = null;
+  /** Audit 10.6: cache hiệu quả phước đêm nay — nightBlessingEffects() trước đây
+   * merge buff món ăn lại 5+ lần/khung; giờ chỉ merge khi đêm/phước/buff đổi. */
+  private blessingEffectsCache: { night: number; blessing: NightBlessingId | null; dish: Partial<BlessingEffects> | null; dishNight: number; effects: BlessingEffects } | null = null;
   /** Audit 2.6: buff mon an dem nay (gop vao nightBlessingEffects, het dem la het). */
   private dishBuff: Partial<BlessingEffects> | null = null;
   private dishBuffNight = -1;
@@ -16630,11 +16634,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private nightBlessingEffects(): BlessingEffects {
     const base = this.nightBlessing ? NIGHT_BLESSING_DEFS[this.nightBlessing].effects : BLESSING_EFFECTS_DEFAULT;
     if (!this.dishBuff || this.dishBuffNight !== this.nightNumber) return base;
+    // Audit 10.6: chi merge buff mon an khi dem/phuoc/buff doi (goi 5+ lan/khung).
+    const c = this.blessingEffectsCache;
+    if (c && c.night === this.nightNumber && c.blessing === this.nightBlessing && c.dish === this.dishBuff && c.dishNight === this.dishBuffNight) return c.effects;
     const merged: BlessingEffects = { ...base };
     for (const [k, v] of Object.entries(this.dishBuff)) {
       const key = k as keyof BlessingEffects;
       merged[key] = (k.endsWith('Mult') ? (merged[key] as number) * (v as number) : (merged[key] as number) + (v as number)) as never;
     }
+    this.blessingEffectsCache = { night: this.nightNumber, blessing: this.nightBlessing, dish: this.dishBuff, dishNight: this.dishBuffNight, effects: merged };
     return merged;
   }
 

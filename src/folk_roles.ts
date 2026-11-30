@@ -109,29 +109,6 @@ export function storedCapacity(khoCount: number): number {
 /** Gia tri $ cua 1 dan (cong vao tong gia tri tinh cap lang, ke hoach muc 2.1). */
 export const FOLK_VALUE = 25;
 
-/** Ten hien thi cua 1 cong trinh lam cho lam viec (theo build). */
-export function postLabel(s: VillageStructure): string {
-  switch (s.build) {
-    case 'THAP':
-      return `Tháp súng #${s.id}`;
-    case 'CHOI':
-      return `Chòi canh #${s.id}`;
-    case 'AO_CA':
-      return `Ao cá #${s.id}`;
-    case 'TO_ONG':
-      return `Thùng ong #${s.id}`;
-    case 'TUONG_DA':
-      return `Tường đá #${s.id}`;
-    case 'NHA_DAN':
-      return `Nhà dân #${s.id}`;
-    case 'KHO':
-      return `Kho làng #${s.id}`;
-    case 'GIENG':
-      return `Giếng #${s.id}`;
-    default:
-      return `Công trình #${s.id}`;
-  }
-}
 
 /** Thap canh con trong (chua co dan gac dung chan), uu tien THAP truoc CHOI. */
 export function availableGuardPosts(structures: VillageStructure[], folk: VillageFolk[]): VillageStructure[] {

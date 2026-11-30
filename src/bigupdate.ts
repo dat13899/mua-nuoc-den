@@ -434,6 +434,26 @@ export const STRUCTURE_KIND_NAME: Record<VillageStructureKind, string> = {
   DEN_LONG: 'đèn lồng',
 };
 
+/** Ten hien thi cho lam viec theo blueprint (build) — audit 10.6: bang duy nhat
+ * cho postLabel(); truoc day switch-case o folk_roles.ts song song voi
+ * VillageStructureKind, them 1 loai cong trinh phai sua 2 file. */
+export const BUILD_POST_NAME: Partial<Record<PersistentBuildKind, string>> = {
+  THAP: 'Tháp súng',
+  CHOI: 'Chòi canh',
+  AO_CA: 'Ao cá',
+  TO_ONG: 'Thùng ong',
+  TUONG_DA: 'Tường đá',
+  NHA_DAN: 'Nhà dân',
+  KHO: 'Kho làng',
+  GIENG: 'Giếng',
+};
+
+/** Ten hien thi cua 1 cong trinh lam cho lam viec (bang dan, phim I). */
+export function postLabel(s: VillageStructure): string {
+  const name = s.build ? BUILD_POST_NAME[s.build] : undefined;
+  return `${name ?? 'Công trình'} #${s.id}`;
+}
+
 // ------------------------------------------------------------------ GĐ4: mở khóa roguelite
 // Hồn + 4 súng + 6 bùa roguelite + 5 nâng cấp chó Mực (kế hoạch mục 3.1).
 // LƯU Ý TÁCH HỌ BÙA: 6 bùa này (RogueCharmId, lưu trong meta.charms/equippedCharms,

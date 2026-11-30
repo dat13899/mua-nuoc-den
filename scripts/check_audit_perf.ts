@@ -98,4 +98,15 @@ assert.ok(game.includes('const promptWreck = this.nearWreck();'), 'chuoi prompt 
 assert.ok(game.includes("const anyoneAlive = this.people.some((v) => v.state !== 'TAKEN');"), 'chuoi prompt phai tinh anyoneAlive 1 lan');
 assert.ok((game.match(/this\.nearDoor\(\)/g) || []).length === 2, 'toan file chi con 2 lan goi nearDoor() (dong 9275 + promptDoor)');
 
-console.log('audit_perf 6.6-6.11 + 10.3-10.5 OK');
+
+// --- 10.6: phuoc dem 1 object delta + cache effects; postLabel 1 bang o bigupdate
+assert.ok(!game.includes('blessingDmgDelta') && !game.includes('blessingRofDelta') && !game.includes('blessingMaxHpDelta'), '3 field delta roi phai bien mat (10.6)');
+assert.ok(game.includes('private blessingApplied: { dmg: number; rof: number; maxHp: number } | null = null;'), 'phuoc phai nam 1 object blessingApplied');
+assert.ok(game.includes('if (this.blessingApplied) this.clearNightBlessing();'), 'applyNightBlessing phai go cu truoc khi ap moi');
+assert.ok(game.includes('this.blessingApplied = { dmg, rof, maxHp };'), 'apply phai luu ca 3 delta vao 1 object');
+assert.ok(game.includes('private blessingEffectsCache'), 'nightBlessingEffects phai co cache');
+assert.ok(big.includes('BUILD_POST_NAME'), 'ten cho lam viec phai nam o bigupdate (10.6)');
+assert.ok(big.includes('export function postLabel'), 'postLabel phai o bigupdate');
+assert.ok(!folk.includes('export function postLabel'), 'postLabel khong con o folk_roles');
+
+console.log('audit_perf 6.6-6.11 + 10.3-10.6 OK');
