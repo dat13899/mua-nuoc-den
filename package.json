@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "check": "node --import ./scripts/ts-resolve.mjs scripts/check_delta_world.ts && node --import ./scripts/ts-resolve.mjs scripts/check_day_cycle.ts && node --import ./scripts/ts-resolve.mjs scripts/check_delta_gen.ts && node --import ./scripts/ts-resolve.mjs scripts/check_clock_label.ts",
+    "check": "node --import ./scripts/ts-resolve.mjs scripts/check_delta_world.ts && node --import ./scripts/ts-resolve.mjs scripts/check_day_cycle.ts && node --import ./scripts/ts-resolve.mjs scripts/check_delta_gen.ts && node --import ./scripts/ts-resolve.mjs scripts/check_clock_label.ts && node --import ./scripts/ts-resolve.mjs scripts/check_narrator_subtitle.ts",
     "deploy": "npm run build && wrangler deploy"
   },
   "devDependencies": {
