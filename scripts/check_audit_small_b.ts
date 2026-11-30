@@ -139,4 +139,13 @@ assert.ok(game.includes('STRINGS.ENDING_PLAY_LABEL'), '10.10: nut choi lai ket g
   assert.ok(depthSrc.includes('it.ref !== this.prevRef[i]'), '6.13: phai so ref voi khung truoc');
 }
 
-console.log('check_audit_small_b: OK (10.9, 10.7, 10.8, 10.10, 6.13)');
+// Audit 6.12: BO QUA gom draw call bay zombie (co do bang check_graphics_perf:
+// than chi 1 drawImage/con qua sheet dung chung; Canvas2D khong co
+// drawMany/instancing, gop offscreen ton them 1 blit nen cham hon).
+// Khoa o day: zombie phai ve than qua sheet atlas dung chung.
+assert.ok(
+  fs.readFileSync(root + 'src/zombie.ts', 'utf8').includes('getPixelZombieSheet(this.type, this.bossVariant)'),
+  '6.12: zombie phai ve than qua sheet atlas dung chung (1 drawImage/con)',
+);
+
+console.log('check_audit_small_b: OK (10.9, 10.7, 10.8, 10.10, 6.13, 6.12-khoa)');

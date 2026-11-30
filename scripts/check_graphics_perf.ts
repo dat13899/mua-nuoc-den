@@ -17,6 +17,7 @@ import { LightingSystem } from '../src/lighting';
 import { DepthQueue } from '../src/depth_renderer';
 import { WaterReflectionRenderer } from '../src/water_renderer';
 import { ZombieType } from '../src/types';
+import { Zombie } from '../src/zombie';
 
 // 0. Bo dem FPS: chay dung o 60 Hz, 10 Hz, va ~143 khi khung chi 7 ms (logic+ve);
 //    mot khung giat 400 ms giua dong 60 Hz khong duoc keo so xuong qua 1 giay.
@@ -219,6 +220,46 @@ for (const q of ['THAP', 'VUA', 'CAO'] as const) {
   const reflDraws = drawImageCount.n / 300;
   console.log(`  water reflection 405: ~${reflDraws.toFixed(0)} drawImage/khung`);
   assert.ok(reflDraws >= 95 && reflDraws <= 110, 'phan chieu nuoc 405 phai co ~102 drawImage/khung (gop 4 hang)');
+  // 4d. Audit 6.12: dem drawImage moi zombie — ket luan BO QUA gom bay.
+  // Than zombie da chi 1 drawImage/con qua sheet dung chung (atlas):
+  // Canvas 2D khong co drawMany/instancing; gop bay vao offscreen canvas
+  // van ton du N drawImage + them 1 blit nen cham hon, khong nhanh hon.
+  // Gom 3 bien the pho bien nhat cung khong bot duoc drawImage vi moi con
+  // khac vi tri/khung di/flip. Bench nay khoa hanh vi: 1 drawImage/con.
+  (globalThis as any).HTMLCanvasElement = class {};
+  const fakeSheetImg: any = { complete: true, naturalWidth: 112 };
+  const fakeSheet: any = {
+    img: fakeSheetImg,
+    frameW: 28,
+    frameH: 28,
+    cols: 4,
+    rows: 1,
+    tints: { white: fakeSheetImg, ice: fakeSheetImg, fire: fakeSheetImg },
+  };
+  const fakeAssets: any = { getPixelZombieSheet: () => fakeSheet };
+  const countZombieDraws = (z: Zombie): number => {
+    drawImageCount.n = 0;
+    z.render(ctx, { x: 1000, y: 900 }, fakeAssets);
+    return drawImageCount.n;
+  };
+  for (const t of [ZombieType.WALKER, ZombieType.TANK, ZombieType.SPITTER]) {
+    const z = new Zombie(1, 1000, 1000, t);
+    z.animClock = 1.3;
+    const d = countZombieDraws(z);
+    console.log(`  zombie ${t}: ${d} drawImage/con (than sheet, khong tint/flash)`);
+    assert.equal(d, 1, '6.12: zombie thuong phai chi 1 drawImage than/con');
+  }
+  {
+    // Bay 60 con WALKER pha di bo khac nhau: 60 drawImage (1/con), khong gom duoc.
+    drawImageCount.n = 0;
+    for (let i = 0; i < 60; i++) {
+      const z = new Zombie(i, 1000 + (i % 10) * 40, 1000 + Math.floor(i / 10) * 40, ZombieType.WALKER);
+      z.animClock = i * 0.37;
+      z.render(ctx, { x: 1000, y: 900 }, fakeAssets);
+    }
+    console.log(`  bay 60 WALKER: ${drawImageCount.n} drawImage (1/con — Canvas2D khong co instancing)`);
+    assert.equal(drawImageCount.n, 60, '6.12: bay 60 zombie phai 60 drawImage than (1/con, da toi thieu)');
+  }
 }
 // 5. Bang tong hop muc tieu
 
