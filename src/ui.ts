@@ -89,6 +89,12 @@ export class UIController {
   private eventTimerId: number | null = null;
   private bannerPaused = false;
   private bannerDurationMs = 3200;
+  // Audit2 4.1: quy tac lop duy nhat cho vung giua-tren — dialog/panel mo thi
+  // an banner su kien + panel muc tieu/checklist + prompt E.
+  private overlayOpen = false;
+  private buildModeOpen = false;
+  private bannerHiddenByOverlay = false;
+  private promptNearby = false;
   private noteTimerId: number | null = null;
   /** When set (day/night maps), replaces the WAVE title and remaining-count line */
   clockLabel: string | null = null;
@@ -271,6 +277,11 @@ export class UIController {
     this.setupDialogSafety();
     this.setupHudFocusHygiene();
     this.bindRotateHint();
+    // Audit2 4.1: bat moi lan dialog mo/dong (thuoc tinh open) hay panel phim
+    // an/hien (thuoc tinh hidden) de cap nhat lop phu — khong can sua tung
+    // cho mo dialog.
+    const overlayObserver = new MutationObserver(() => this.refreshOverlayLayer());
+    overlayObserver.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] });
   }
 
   private el(id: string): HTMLElement {
@@ -361,11 +372,24 @@ export class UIController {
 
   showEventBanner(text: string, durationMs: number = 3200) {
     this.eventBanner.textContent = text;
-    this.eventBanner.removeAttribute('hidden');
     this.bannerDurationMs = durationMs;
+    // Audit2 4.1: banner su kien chi hien khi khong co panel nao mo — neu
+    // dang co panel mo thi giu banner an, hien lai + dem gio khi panel dong
+    // (khong mat thong tin). refreshOverlayLayer co the khoi dong timer cu
+    // (qua resumeEventBanner) nen xoa timer SAU khi goi no.
+    this.refreshOverlayLayer();
+    if (this.overlayOpen) {
+      this.bannerHiddenByOverlay = true;
+      this.eventBanner.setAttribute('hidden', '');
+      if (this.eventTimerId !== null) window.clearTimeout(this.eventTimerId);
+      this.eventTimerId = null;
+      return;
+    }
+    this.eventBanner.removeAttribute('hidden');
     if (this.eventTimerId !== null) window.clearTimeout(this.eventTimerId);
     this.eventTimerId = null;
-    // GĐ6: dialog phước đang mở — giữ banner hiện, chưa đếm giờ
+    // GĐ6: dialog phước đang mở — giữ banner hiện, chưa đếm giờ (du phong:
+    // truong hop bannerPaused bat ma khong co dialog mo).
     if (this.bannerPaused) return;
     this.eventTimerId = window.setTimeout(() => {
       this.eventBanner.setAttribute('hidden', '');
@@ -388,6 +412,55 @@ export class UIController {
     this.eventTimerId = window.setTimeout(() => {
       this.eventBanner.setAttribute('hidden', '');
     }, this.bannerDurationMs);
+  }
+
+  /** Audit2 4.1: co panel/dialog nao dang mo khong — dialog (dialog[open]),
+   *  bang phim tat (aside, khong phai dialog) hay menu xay (game bao qua
+   *  setBuildModeOpen). Dung gia tri cache de goi moi khung (renderTextOverlay)
+   *  khong ton querySelector; cache duoc cap nhat boi refreshOverlayLayer. */
+  isOverlayOpen(): boolean {
+    return this.overlayOpen;
+  }
+
+  /** Audit2 4.1: 1 quy tac lop duy nhat cho vung giua-tren — dialog/panel mo
+   *  thi an banner su kien + panel muc tieu/checklist (CSS body.overlay-open)
+   *  + prompt E (game kiem tra isOverlayOpen truoc khi ve); banner su kien
+   *  khong mat thong tin: banner dang hien duoc giu lai (tam dung timer kieu
+   *  GĐ6) va hien lai + dem gio tiep khi panel dong. */
+  refreshOverlayLayer(): void {
+    const open = this.isAnyModalOpen() || !this.controlsPanel.hasAttribute('hidden') || this.buildModeOpen;
+    if (open === this.overlayOpen) return;
+    this.overlayOpen = open;
+    document.body.classList.toggle('overlay-open', open);
+    if (open) {
+      if (!this.eventBanner.hasAttribute('hidden')) {
+        this.bannerHiddenByOverlay = true;
+        this.eventBanner.setAttribute('hidden', '');
+      }
+      this.pauseEventBanner();
+    } else {
+      if (this.bannerHiddenByOverlay) {
+        this.bannerHiddenByOverlay = false;
+        this.eventBanner.removeAttribute('hidden');
+      }
+      this.resumeEventBanner();
+    }
+  }
+
+  /** Audit2 4.1: game bao khi menu xay (C) bat/tat — buildMode khong phai
+   *  dialog nen UI khong tu biet duoc. */
+  setBuildModeOpen(open: boolean): void {
+    if (open === this.buildModeOpen) return;
+    this.buildModeOpen = open;
+    this.refreshOverlayLayer();
+  }
+
+  /** Audit2 4.1: co prompt E gan do thi checklist thu ve 1 dong (CSS
+   *  body.prompt-nearby an #riverChecklist, chi con tieu de muc tieu). */
+  setPromptNearby(nearby: boolean): void {
+    if (nearby === this.promptNearby) return;
+    this.promptNearby = nearby;
+    document.body.classList.toggle('prompt-nearby', nearby);
   }
 
   /** The chuyen chuong/ngay kieu truyen tranh: khung pixel, chu to, mo vao/ra nhe. */
@@ -447,15 +520,19 @@ export class UIController {
 
   toggleControlsHelp(): boolean {
     const isHidden = this.controlsPanel.hasAttribute('hidden');
+    let opened: boolean;
     if (isHidden) {
       this.controlsPanel.removeAttribute('hidden');
       this.helpBtn.setAttribute('aria-expanded', 'true');
-      return true;
+      opened = true;
     } else {
       this.controlsPanel.setAttribute('hidden', '');
       this.helpBtn.setAttribute('aria-expanded', 'false');
-      return false;
+      opened = false;
     }
+    // Audit2 4.1: panel phim mo thi an banner + checklist + prompt.
+    this.refreshOverlayLayer();
+    return opened;
   }
 
   setLightButtonState(enabled: boolean) {

@@ -7410,6 +7410,9 @@ export class Game {
     }
     // Audit 7.1: an/hien dieu khien cam ung theo trang thai choi that.
     this.touchControls.update();
+    // Audit2 4.1: dong bo menu xay (C) vao lop phu — dialog/panel mo thi an
+    // banner + checklist + prompt (xem ui.refreshOverlayLayer).
+    this.ui.setBuildModeOpen(this.village.buildMode);
     requestAnimationFrame((t) => this.loop(t));
   }
 
@@ -19621,7 +19624,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const s = this.camera.worldToScreen(t.x, t.y);
         o.text(t.text, s.x, s.y, t.color, Math.max(8, t.fontSize * 0.75), Math.min(1, t.alpha * 1.4));
       }
-      if (this.promptScreen && this.state === GameState.PLAYING) {
+      // Audit2 4.1: panel/dialog mo thi an prompt E; co prompt E thi
+      // checklist thu ve 1 dong (ui.setPromptNearby). promptScreen bi xoa o cuoi ham.
+      const ps = this.promptScreen;
+      const showPrompt = ps !== null && this.state === GameState.PLAYING && !this.ui.isOverlayOpen();
+      this.ui.setPromptNearby(showPrompt);
+      if (showPrompt && ps) {
         // Đếm vật tương tác gần nhau để hiện rõ: tên vật đang chọn + còn bao nhiêu thứ, bấm O để đổi
         const p = this.player;
         const d = this.terrain.delta;
@@ -19637,8 +19645,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           if (this.market.some((b) => !b.sold && Math.hypot(b.x - p.x, b.y - p.y) < 190)) nearby++;
         }
         this.promptNearbyCount = nearby;
-        const label = nearby > 1 ? `${this.promptScreen.label} · còn ${nearby - 1} thứ (O đổi)` : this.promptScreen.label;
-        o.prompt(label, 'E', this.promptScreen.x, this.promptScreen.y);
+        const label = nearby > 1 ? `${ps.label} · còn ${nearby - 1} thứ (O đổi)` : ps.label;
+        o.prompt(label, 'E', ps.x, ps.y);
       }
       if (this.terrain.delta && this.state === GameState.PLAYING) this.renderVillageHud(o);
       else if (!this.terrain.delta && this.state === GameState.PLAYING) this.renderFpsLine(o);

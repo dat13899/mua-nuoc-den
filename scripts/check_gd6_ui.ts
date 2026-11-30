@@ -93,4 +93,19 @@ must(game, /C: xây làng · X: dừa · Z: lao · U: đuốc/, 'game: goi y phi
 must(css, /\.controls-panel\s*\{[^}]*background:\s*rgba\(8,\s*7,\s*6,\s*0\.96\)/, 'CSS audit2 2.1: bang phim tat phai nen dac rgba(8,7,6,0.96)');
 must(css, /body\.river-hud \.hud-panel\.controls-panel\s*\{[^}]*background:\s*rgba\(8,\s*7,\s*6,\s*0\.96\)/, 'CSS audit2 2.1: bang phim tat tren map song phai nen dac (override river-hud 0.72)');
 
+// Audit2 4.1: 1 quy tac lop duy nhat cho vung giua-tren — dialog/panel mo thi
+// an banner + checklist + prompt; banner chi hien khi khong co panel mo.
+must(css, /body\.overlay-open \.objective-panel\s*\{[^}]*display:\s*none/, 'CSS audit2 4.1: panel mo thi an panel muc tieu/checklist');
+must(css, /body\.overlay-open \.event-banner\s*\{[^}]*display:\s*none/, 'CSS audit2 4.1: panel mo thi an banner su kien');
+must(css, /body\.overlay-open \.intermission-bar\s*\{[^}]*display:\s*none/, 'CSS audit2 4.1: panel mo thi an nut hanh dong dai dong ho');
+must(css, /body\.prompt-nearby #riverChecklist\s*\{[^}]*display:\s*none/, 'CSS audit2 4.1: co prompt E thi checklist thu ve 1 dong');
+must(ui, /isOverlayOpen\(\)/, 'ui audit2 4.1: phai co isOverlayOpen');
+must(ui, /refreshOverlayLayer\(\)/, 'ui audit2 4.1: phai co refreshOverlayLayer');
+must(ui, /setBuildModeOpen\(/, 'ui audit2 4.1: phai co setBuildModeOpen (buildMode khong phai dialog)');
+must(ui, /setPromptNearby\(/, 'ui audit2 4.1: phai co setPromptNearby');
+must(ui, /MutationObserver/, 'ui audit2 4.1: phai co MutationObserver bat dialog mo/dong');
+must(game, /setBuildModeOpen\(this\.village\.buildMode\)/, 'game audit2 4.1: loop phai dong bo buildMode vao lop phu');
+must(game, /setPromptNearby\(showPrompt\)/, 'game audit2 4.1: phai goi setPromptNearby khi ve prompt E');
+must(game, /!this\.ui\.isOverlayOpen\(\)/, 'game audit2 4.1: prompt E phai an khi panel mo');
+
 console.log('gd6_ui OK');

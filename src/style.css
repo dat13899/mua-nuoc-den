@@ -196,6 +196,18 @@ body.crt-on #crtOverlay { display: block; }
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
 }
 
+/* Audit2 4.1: 1 quy tac lop duy nhat cho vung giua-tren — dialog/panel mo thi
+   an banner su kien + panel muc tieu/checklist (prompt E an bang code trong
+   renderTextOverlay). */
+body.overlay-open .objective-panel { display: none; }
+body.overlay-open .event-banner { display: none; }
+/* Audit2 4.1: nut hanh dong cua dai dong ho (NGHI TOI CHIEU / VAO DOT NGAY)
+   nam duoi dai dong ho, de len panel phim — an luon khi panel mo (chu cua
+   no lo mo qua nen panel 0.96 alpha). */
+body.overlay-open .intermission-bar { display: none; }
+/* Audit2 4.1: co prompt E gan do thi checklist thu ve 1 dong (chi con tieu de muc tieu). */
+body.prompt-nearby #riverChecklist { display: none; }
+
 .achievement-toast {
   top: 170px;
   background: linear-gradient(90deg var(--in-oklab), rgba(6, 52, 40, 0.95), rgba(11, 14, 20, 0.96));
