@@ -2,6 +2,17 @@
 
 Cập nhật: 30/11/2026. File này ghi game đang làm tới đâu và việc gì còn dở, để lúc nào cũng làm tiếp được. Quy tắc kỹ thuật và cấu trúc code nằm ở [CLAUDE.md](../CLAUDE.md).
 
+## Pass nới sân chơi chung gấp 2 lần + ô lưới 64 — đã xong ngày 30/11/2026
+
+User dặn sau pass sân chơi: "sân to gấp 2 lần vào và khoảng cách giữa các npc phải đủ để không bị đè nhau và dễ tương tác nha". Xuất phát từ HEAD `9648c74`, 2 lớp code + 1 docs, mỗi lớp commit + push riêng, build + check pass. Không gặp lỗi SSH lần này. Không commit lỗi nào lên master.
+
+1. `cbdb479` — Lớp 1, sân to gấp 2 lần (`src/delta_world.ts`, `scripts/check_delta_gen.ts`): đích random trong `placePlaza` nhân đôi cả hai chiều — rộng 640–1040, cao 440–720 (trước: rộng 320–520, cao 220–360). Giữ nguyên logic mọc sân (hạt giống 80×60 quanh tâm làng, mở từng phía 20 world một vòng, dừng khi chạm đích hoặc nhà gần nhất +24 để không đè lên cửa nhà); không dời nhà, không đè cửa/đường đi chính/bến đò/sạp chợ. Đo thật 36 world sau khi nhân đôi: rộng trung bình 584 (trước 421, ×1,39), nhỏ nhất 240 (không đổi), lớn nhất 820; cao trung bình 329 (trước 262, ×1,26), nhỏ nhất 160 (không đổi), lớn nhất 520. Nhà chặn nên không đạt đủ gấp đôi — sân nhỏ nhất vẫn 240×160 như cũ vì đã bị nhà vây kín từ trước, sân lớn nhất cũng chỉ tới 820×520. Vạch kẻ (bàn ô ăn quan, ô lò cò, vòng tròn) tính theo tỉ lệ sân mới nên vẫn nằm gọn trong sân; cỡ bàn/ô có chặn trên cũ (96/28) nên không phình theo sân. Assert kích thước sân trong `check_delta_gen.ts` cập nhật theo đích mới (rộng 200–1060, cao 140–740).
+2. `50a3fd9` — Lớp 2, ô lưới 64 + tán gẫu xa hơn (`src/delta_world.ts`, `src/villagers.ts`, `scripts/check_delta_gen.ts`): `plazaCell` chia ô 64 world thay vì 48 (dân cao 52 nên hai người đứng ô kề còn khe hở rõ ~12 world, không đè nhau được); khoảng giữ chỗ quanh vòng tròn/bàn/ô lò cò cũng theo cỡ ô mới (vòng tròn + CELL/2, bàn/ô lò cò + CELL). Dân SQUARE đi dạo quanh trong ô của mình với bán kính 28×20 (< nửa ô 32), bị separation đẩy ra thì tự đi về tâm ô như trước. Dân tán gẫu theo cặp chọn bạn trong 100 world thay vì 70 — bạn ô kề chéo cách ~90 world (64×√2) vẫn tán gẫu được, tức đủ xa để không đè nhau nhưng đủ gần để tương tác. Separation 24 world giữ nguyên làm lớp dự phòng. Đo thật 36 world: ô trống ít nhất 10 (trước 15, vẫn trên ngưỡng assert ≥ 8), khoảng cách tâm ô nhỏ nhất đúng 64.0, ô lỗi 0. Assert trong `check_delta_gen.ts`: các ô cách nhau ≥ 64.
+
+Ngập nước: sân to hơn lan ra vùng đất thấp hơn một chút (độ cao thấp nhất trong 5 điểm đo 4 góc + tâm là 0,787, trước 0,800) nhưng đo ở triều cường đỉnh (floodBoost 0,06, time 0,75) vẫn không ngập điểm nào trong sân (độ sâu 0,000) — dân tụ về sân ban ngày không bị ảnh hưởng.
+
+Chưa kiểm chứng bằng mắt trên bản live: sân bê tông to hơn có hiện rõ giữa làng không, dân SQUARE có đứng cách nhau đều 64 không (nhìn thoáng hơn hẳn 48 không), dân ô kề chéo có tán gẫu với nhau không, trẻ con đuổi bắt trong sân to có còn gọn trong sân không, sân nhỏ nhất (240×160) với ô 64 có chật không (chỉ còn ~10 ô).
+
 ## Pass sân chơi chung bê tông giữa làng — đã xong ngày 30/11/2026
 
 User đưa ý tưởng sau khi xem ảnh live: ở giữa làm sân chơi chung bằng bê tông kích thước random để chứa các NPC tương tác được, với khoảng cách giữa các NPC sao cho không dính hay đè lên nhau. Xuất phát từ HEAD `39ce110`, 3 lớp code + 1 docs, mỗi lớp commit + push riêng, build + check pass. Không gặp lỗi SSH lần này. Không commit lỗi nào lên master.
