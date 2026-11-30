@@ -959,7 +959,8 @@ export class Game {
   /** Trẻ con: kids playing tag in the square by day; some nights one has wandered off */
   private kids: { x: number; y: number; vx: number; vy: number; seed: number }[] = [];
   /** O luoi san be tong tiep theo cap cho dan SQUARE (dat luc lap lang + cuu ve) */
-  private plazaCellNext = 0;
+  /** O san da cap cho dan SQUARE (de claim o moi xa cac o da cap nhat co the) */
+  private plazaClaimed: { x: number; y: number }[] = [];
   /** Vong 17 — day tre hoc chu o san lang: chieu day 1 lan/ngay, +1 cong duc, bot 10 so */
   private teachDay = -1;
   private lostKid: { x: number; y: number; state: 'LOST' | 'FOLLOW'; name: string } | null = null;
@@ -6476,7 +6477,7 @@ export class Game {
           }
           return squareSpot(i);
         };
-        this.plazaCellNext = 0;
+        this.plazaClaimed = [];
         ({ people: this.people, doors: this.doors } = placeVillagers(delta.houses, spot, delta.village));
         for (let i = 0; i < 4; i++) this.kids.push({ x: delta.plaza.x + (Math.random() - 0.5) * Math.min(120, delta.plaza.w * 0.4), y: delta.plaza.y + (Math.random() - 0.5) * Math.min(80, delta.plaza.h * 0.4), vx: 0, vy: 0, seed: Math.random() * 100 });
         for (let i = 0; i < 6000 && this.wrecks.length < 3; i++) {
@@ -10861,13 +10862,26 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return { x: fx, y: fy + 40 };
   }
 
-  /** Cap o luoi san tiep theo cho dan SQUARE: het o thi tra null de dung diem cu. */
+  /** Cap o luoi san cho dan SQUARE: moi o la o con trong xa cac o da cap nhat co the
+   *  (lay tuan tu theo hang thi dan don het mot goc san); het o thi tra null de dung diem cu. */
   private claimPlazaCell(): { x: number; y: number } | null {
     const d = this.terrain.delta;
     if (!d) return null;
-    const cell = d.plazaCell(this.plazaCellNext);
-    if (cell) this.plazaCellNext++;
-    return cell;
+    let best: { x: number; y: number } | null = null;
+    let bestD = -1;
+    for (let i = 0; ; i++) {
+      const c = d.plazaCell(i);
+      if (!c) break;
+      if (this.plazaClaimed.some((o) => o.x === c.x && o.y === c.y)) continue;
+      let m = Infinity;
+      for (const o of this.plazaClaimed) m = Math.min(m, Math.hypot(c.x - o.x, c.y - o.y));
+      if (m > bestD) {
+        bestD = m;
+        best = c;
+      }
+    }
+    if (best) this.plazaClaimed.push(best);
+    return best;
   }
 
   /** One step toward (tx, ty) that never wades into deep water: try straight, then slide

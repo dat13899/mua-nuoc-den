@@ -86,11 +86,13 @@ function rand(seed: number, k: number) {
   return s - Math.floor(s);
 }
 
-/** O dung rieng quanh diem lam viec: goc vang trai deu theo thu tu tao, ban kinh 30-42 world
- *  (ellipse 30x22 den 42x31) nen nhung nguoi chung mot diem lam viec van dung cach nhau. */
+/** O dung rieng quanh diem lam viec: spiral goc vang no dan theo thu tu tao, ban kinh
+ *  40 + chi so*4 (40-132 world, ellipse y x0.75). Vong tron cu (30-42, ban kinh lap
+ *  lai theo %3) co cap slot chi cach nhau 3 world nen dan chung diem lam viec dung
+ *  chong len nhau; spiral no dan thi cap gan nhat cung cach ~26 world. */
 function slotOffset(slotIndex: number): { x: number; y: number } {
   const a = (slotIndex * 2.39996) % (Math.PI * 2);
-  const r = 30 + (slotIndex % 3) * 6;
+  const r = 40 + slotIndex * 4;
   return { x: Math.cos(a) * r, y: Math.sin(a) * r * 0.75 };
 }
 
@@ -316,7 +318,7 @@ export function updateVillagers(
       v.wy = nt[1];
     }
   }
-  // Tach nhau ra: dan lang dung gan nhau qua thi day nhe ra, khong dung chong len nhau.
+  // Tach nhau ra: dan lang dung gan nhau duoi 40 world thi day nhe ra, khong dung chong len nhau.
   // Chi day nguoi dang dung yen (khong day nguoi dang di, dang chay tron); luc day nhe
   // (36 world/s theo do chong lap) nen khong giat, va ton trong canStep nhu luc di bo:
   // day khong duoc thi truot doc bo, khong thi dung yen. Nguoi dang lam viec/di dao thi
@@ -343,7 +345,7 @@ export function updateVillagers(
       let dx = b.x - a.x;
       let dy = b.y - a.y;
       const d2 = dx * dx + dy * dy;
-      if (d2 >= 24 * 24) continue;
+      if (d2 >= 40 * 40) continue;
       let d = Math.sqrt(d2);
       if (d < 0.01) {
         const ang = rand(a.seed, 11) * Math.PI * 2;
@@ -351,7 +353,7 @@ export function updateVillagers(
         dy = Math.sin(ang);
         d = 1;
       }
-      const step = ((36 * (24 - d)) / 24) * dt * 0.5;
+      const step = ((36 * (40 - d)) / 40) * dt * 0.5;
       const nx = dx / d;
       const ny = dy / d;
       if (!pushOne(a, -nx * step, -ny * step)) pushOne(a, ny * step, -nx * step) || pushOne(a, -ny * step, nx * step);
