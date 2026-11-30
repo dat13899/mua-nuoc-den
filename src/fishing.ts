@@ -26,6 +26,26 @@ export interface FishingCast {
   t: number;
   biteAt: number;
   bite: boolean;
+  /** Dang o minigame giu can: bam E khi kim vao vung xanh, 2 lan thi dinh ca. */
+  reel: boolean;
+  reelHits: number;
+  reelT: number;
+}
+
+/** Vung xanh cua minigame giu can (kim = 0,5 + 0,45*sin(reelT*3,5)). */
+export const REEL_GREEN: [number, number] = [0.3, 0.7];
+/** So lan bam E dung nhip can de dinh ca. */
+export const REEL_HITS_TO_LAND = 2;
+/** Qua 5 giay giu can khong xong thi ca song. */
+export const REEL_TIMEOUT = 5;
+
+export function reelTension(reelT: number): number {
+  return 0.5 + 0.45 * Math.sin(reelT * 3.5);
+}
+
+export function reelTensionInGreen(reelT: number): boolean {
+  const t = reelTension(reelT);
+  return t >= REEL_GREEN[0] && t <= REEL_GREEN[1];
 }
 
 export interface FishingCtx {
@@ -47,6 +67,10 @@ export interface FishingCtx {
   giveCharm: (source: string) => void;
   addDeeds: (n: number) => void;
   addShake: (intensity: number, duration: number) => void;
+  /** Them ca vao kho bep (pantry.CA) — cau duoc ca that, khong chi ban lay tien. */
+  addFish: (n: number) => void;
+  /** Goi khi dinh duoc 1 con ca (de tinh tien do nho viec FISH). */
+  onCatch: () => void;
 }
 
 export class FishingSystem {
@@ -61,6 +85,10 @@ export class FishingSystem {
 
   get bite(): boolean {
     return this.cast?.bite ?? false;
+  }
+
+  get reeling(): boolean {
+    return this.cast?.reel ?? false;
   }
 
   reset(): void {
@@ -81,18 +109,38 @@ export class FishingSystem {
 
   /** Drop the line at a spot found by castSpot. `atPier` marks a night pier cast. */
   startCast(spot: { x: number; y: number }, atPier: boolean, isNight: boolean): void {
-    this.cast = { x: Math.round(spot.x / 2) * 2, y: Math.round(spot.y / 2) * 2, t: 0, biteAt: 2 + Math.random() * 4, bite: false };
+    this.cast = { x: Math.round(spot.x / 2) * 2, y: Math.round(spot.y / 2) * 2, t: 0, biteAt: 2 + Math.random() * 4, bite: false, reel: false, reelHits: 0, reelT: 0 };
     this.nightSpot = isNight && atPier;
   }
 
   reelIn(ctx: FishingCtx): void {
     const f = this.cast;
     if (!f) return;
-    this.cast = null;
     if (!f.bite) {
+      this.cast = null;
       ctx.particles.spawnFloatingText('Thu cần', ctx.player.x, ctx.player.y - 36, '#94a3b8', 11);
       return;
     }
+    // Minigame giu can: lan bam E dau tien chuyen sang giai doan giu can,
+    // cac lan sau chi tinh khi kim cang dang o vung xanh — bam sai nhip la song.
+    if (!f.reel) {
+      f.reel = true;
+      f.reelHits = 0;
+      f.reelT = 0;
+      ctx.particles.spawnFloatingText('Cá giãy mạnh! Bấm E khi kim vào vùng xanh (2 lần)', f.x, f.y - 34, '#ffe08a', 13);
+      return;
+    }
+    if (!reelTensionInGreen(f.reelT)) {
+      this.cast = null;
+      ctx.particles.spawnFloatingText('Giật sai nhịp — cá sổng mất rồi', f.x, f.y - 34, '#94a3b8', 12);
+      return;
+    }
+    f.reelHits++;
+    if (f.reelHits < REEL_HITS_TO_LAND) {
+      ctx.particles.spawnFloatingText(`Giữ cần! Còn ${REEL_HITS_TO_LAND - f.reelHits} nhịp nữa`, f.x, f.y - 34, '#ffe08a', 13);
+      return;
+    }
+    this.cast = null;
     const r = Math.random();
     ctx.sound.playPickup();
     if (this.nightSpot && ctx.isNight) {
@@ -104,7 +152,9 @@ export class FishingSystem {
         ctx.particles.spawnFloatingText('Câu dính hộp đạn cũ còn nguyên! Mỗi súng thêm nửa băng', f.x, f.y - 30, '#f0d890', 13);
       } else if (r < 0.8) {
         ctx.player.cash += 80;
-        ctx.particles.spawnFloatingText('Cá tra dầu đêm! Bán được $80', f.x, f.y - 30, '#c8a0f0', 13);
+        ctx.addFish(3);
+        ctx.onCatch();
+        ctx.particles.spawnFloatingText('Cá tra dầu đêm! 3 con về bếp, bán được $80', f.x, f.y - 30, '#c8a0f0', 13);
       } else {
         const z = new Zombie(ctx.spawner.nextZombieId++, f.x, f.y, ZombieType.WALKER, 1);
         z.emergeTimer = 1.2;
@@ -122,16 +172,20 @@ export class FishingSystem {
       if (baited && deep && r < 0.35) {
         // Vong 8 — ca tra dau khong lo duoi song sau: chi dinh khi dang co moi cau dac biet cua lao ngu phu
         ctx.player.cash += 200;
+        ctx.addFish(3);
+        ctx.onCatch();
         ctx.addDeeds(1);
         ctx.sound.playAchievement();
-        ctx.ui.showEventBanner('🐟 CÁ TRA DẦU KHỔNG LỒ! Mồi lão ngư phủ dụ được con cá tra dầu to bằng chiếc xuồng dưới sông sâu — bán được $200, cả làng có bữa cá no nê (+1 công đức).', 6000);
-        ctx.particles.spawnFloatingText('Cá tra dầu khổng lồ! Bán được $200', f.x, f.y - 30, '#ffd060', 14);
+        ctx.ui.showEventBanner('🐟 CÁ TRA DẦU KHỔNG LỒ! Mồi lão ngư phủ dụ được con cá tra dầu to bằng chiếc xuồng dưới sông sâu — 3 con về bếp, bán được $200, cả làng có bữa cá no nê (+1 công đức).', 6000);
+        ctx.particles.spawnFloatingText('Cá tra dầu khổng lồ! 3 con về bếp, bán được $200', f.x, f.y - 30, '#ffd060', 14);
         return;
       }
       if (r < 0.1) ctx.giveCharm('Đêm câu dính một thứ lạ');
       else if (r < (baited ? 0.9 : 0.45)) {
         ctx.player.cash += 45;
-        ctx.particles.spawnFloatingText(baited ? 'Cá dị dạng ba mắt! Mồi lão ngư phủ hiệu nghiệm — bán được $45' : 'Cá dị dạng ba mắt! Bán được $45', f.x, f.y - 30, '#c8a0f0', 13);
+        ctx.addFish(3);
+        ctx.onCatch();
+        ctx.particles.spawnFloatingText(baited ? 'Cá dị dạng ba mắt! 3 con về bếp, bán được $45' : 'Cá dị dạng ba mắt! 3 con về bếp, bán được $45', f.x, f.y - 30, '#c8a0f0', 13);
       } else {
         const z = new Zombie(ctx.spawner.nextZombieId++, f.x, f.y, ZombieType.WALKER, 1);
         z.emergeTimer = 1.2;
@@ -150,8 +204,10 @@ export class FishingSystem {
       ctx.giveCharm('Câu dính một thứ lạ');
     } else if (r < (nearRaft ? 0.85 : 0.55)) {
       const kind = Math.random() < 0.5 ? 'Cá lóc' : Math.random() < 0.5 ? 'Cá rô' : 'Cá trê';
-      ctx.player.cash += 15;
-      ctx.particles.spawnFloatingText(`${kind}! Bán được $15` + (nearRaft ? ' (cá tụ dưới bè rau muống)' : ''), f.x, f.y - 30, '#9fe8a8', 13);
+      const n = 1 + (Math.random() < 0.5 ? 1 : 0);
+      ctx.addFish(n);
+      ctx.onCatch();
+      ctx.particles.spawnFloatingText(`${kind}! Được ${n} con, đem về bếp nấu ăn` + (nearRaft ? ' (cá tụ dưới bè rau muống)' : ''), f.x, f.y - 30, '#9fe8a8', 13);
     } else if (r < 0.75) {
       ctx.village.res.SAT++;
       ctx.particles.spawnFloatingText('Vớt được miếng sắt rỉ', f.x, f.y - 30, '#c8c8d0', 12);
@@ -174,6 +230,15 @@ export class FishingSystem {
       return;
     }
     f.t += dt;
+    if (f.reel) {
+      // Minigame giu can: qua thoi gian ma khong bam du 2 nhip dung thi ca song.
+      f.reelT += dt;
+      if (f.reelT > REEL_TIMEOUT) {
+        this.cast = null;
+        ctx.particles.spawnFloatingText('Giữ cần lâu quá — cá sổng mất rồi', f.x, f.y - 34, '#94a3b8', 12);
+      }
+      return;
+    }
     if (!f.bite && f.t >= f.biteAt) {
       f.bite = true;
       ctx.sound.playClickSplash();
@@ -207,10 +272,27 @@ export class FishingSystem {
     ctx.fillRect(f.x - 2, f.y - 6 + dip, 4, 4);
     ctx.fillStyle = '#d83a2a';
     ctx.fillRect(f.x - 2, f.y - 10 + dip, 4, 4);
-    if (f.bite) {
+    if (f.bite && !f.reel) {
       ctx.fillStyle = '#ffe08a';
       ctx.fillRect(f.x - 1, f.y - 28, 2, 10);
       ctx.fillRect(f.x - 1, f.y - 16, 2, 2);
+    }
+    if (f.reel) {
+      // Thanh cang luc: vung xanh o giua, kim trang dao qua lai theo reelT.
+      const bw = 44;
+      const bx = f.x - bw / 2;
+      const by = f.y - 34;
+      ctx.fillStyle = 'rgba(10, 14, 20, 0.75)';
+      ctx.fillRect(bx - 2, by - 2, bw + 4, 10);
+      ctx.fillStyle = '#3a7a3a';
+      ctx.fillRect(bx, by, bw, 6);
+      ctx.fillStyle = '#7ae07a';
+      ctx.fillRect(bx + Math.round(bw * REEL_GREEN[0]), by, Math.round(bw * (REEL_GREEN[1] - REEL_GREEN[0])), 6);
+      const needle = bx + Math.round(bw * reelTension(f.reelT));
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(needle - 1, by - 2, 2, 10);
+      ctx.fillStyle = '#ffe08a';
+      ctx.fillRect(bx, by + 10, Math.round(bw * (f.reelHits / REEL_HITS_TO_LAND)), 2);
     }
   }
 }

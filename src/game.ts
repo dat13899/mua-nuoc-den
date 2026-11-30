@@ -248,6 +248,10 @@ export class Game {
         this.deeds += n;
       },
       addShake: (i, d) => this.addShake(i, d),
+      addFish: (n) => {
+        this.pantry.CA += n;
+      },
+      onCatch: () => this.bumpRequest('FISH'),
     };
   }
 
@@ -17469,7 +17473,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: this.nodeVerb(promptNode), x: s.x, y: s.y };
       } else if (this.fishing.isFishing) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: this.fishing.bite ? 'GIẬT CẦN!' : 'THU CẦN', x: s.x, y: s.y };
+        this.promptScreen = { label: this.fishing.reeling ? 'GIỮ CẦN! Bấm E khi kim vào vùng xanh' : this.fishing.bite ? 'GIẬT CẦN!' : 'THU CẦN', x: s.x, y: s.y };
       } else if (cast) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         const baited = this.nightNumber < this.baitUntil;
