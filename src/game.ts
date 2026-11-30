@@ -369,6 +369,10 @@ export class Game {
   private macheteCd = 0;
   /** Two favours the villagers ask for each morning */
   private requests: VillageRequest[] = [];
+  /** Buoc chuoi nho viec tiep theo can giao (1..3); 0 = chua bat dau chuoi. */
+  private requestChainStep = 1;
+  /** Vong chuoi hien tai: xong 1 chuoi thi lap lai voi thuong +50%/vong. */
+  private requestChainRound = 1;
   private macheteT = 0;
   private macheteAng = 0;
   /** Vũ khí cận chiến: owned, carried, sharpened levels, and the mã tấu's running combo */
@@ -2661,7 +2665,7 @@ export class Game {
       for (const pd of this.paddies) pd.harvested = false;
       this.resolve = 'NONE';
       this.wildlife.layEggs();
-      this.requests = rollRequests((k) => this.requestAvailable(k));
+      this.requests = rollRequests((k) => this.requestAvailable(k), { chapter: this.terrain.delta?.layout.chapter ?? 1, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
       if (this.requests.length) this.particles.spawnFloatingText(`${this.requests[0].who} nhờ: ${this.requests[0].text}`, this.player.x, this.player.y - 90, '#f0d8a0', 11);
       if (this.pen) {
         const pen = this.pen;
@@ -5639,6 +5643,8 @@ export class Game {
     this.ducks = [];
     this.pen = null;
     this.requests = [];
+    this.requestChainStep = 1;
+    this.requestChainRound = 1;
     this.meleeOwned = new Set(['DAO_RUA']);
     this.meleeEquip = 'DAO_RUA';
     this.meleeFire = false;
@@ -6563,7 +6569,7 @@ export class Game {
         const field = this.paddies[0] ? { x: this.paddies[0].x + this.paddies[0].w / 2, y: this.paddies[0].y + this.paddies[0].h + 50 } : { x: px + 300, y: py };
         this.ducks = placeFlock(7, field.x, field.y);
       }
-      this.requests = rollRequests((k) => this.requestAvailable(k));
+      this.requests = rollRequests((k) => this.requestAvailable(k), { chapter: this.terrain.delta?.layout.chapter ?? 1, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
       this.narrator.reset();
       this.nightKillsTold = 0;
       this.narrator.say('START', true);
@@ -12426,7 +12432,18 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.player.cash += r.reward.cash;
       if (r.reward.res) this.village.res[r.reward.res] += r.reward.resN ?? 1;
       this.sound.playAchievement();
-      this.ui.showEventBanner(`🤝 ${r.who} cảm ơn rối rít: +$${r.reward.cash}${r.reward.res ? ` và ${r.reward.resN} ${r.reward.res === 'TRE' ? 'tre' : r.reward.res === 'DAU' ? 'dầu' : r.reward.res === 'SAT' ? 'sắt' : 'dừa'}` : ''}${r.reward.charm ? ', kèm một lá bùa' : ''}.`, 4000);
+      let chainNote = '';
+      if (r.chainStep) {
+        if (r.chainStep >= 3) {
+          chainNote = ' Chuỗi nhờ việc xong — cả làng tin tưởng hơn, mai lại có chuỗi mới (thưởng cao hơn).';
+          this.requestChainStep = 1;
+          this.requestChainRound++;
+        } else {
+          chainNote = ` Chuỗi nhờ việc ${r.chainStep}/3 xong — mai có bước tiếp theo.`;
+          this.requestChainStep = r.chainStep + 1;
+        }
+      }
+      this.ui.showEventBanner(`🤝 ${r.who} cảm ơn rối rít: +$${r.reward.cash}${r.reward.res ? ` và ${r.reward.resN} ${r.reward.res === 'TRE' ? 'tre' : r.reward.res === 'DAU' ? 'dầu' : r.reward.res === 'SAT' ? 'sắt' : 'dừa'}` : ''}${r.reward.charm ? ', kèm một lá bùa' : ''}.${chainNote}`, 4000);
       if (r.reward.charm) this.giveCharm(`${r.who} tặng`);
     }
   }

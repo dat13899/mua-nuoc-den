@@ -12,6 +12,8 @@ export interface VillageRequest {
   progress: number;
   reward: { cash: number; charm?: boolean; res?: 'TRE' | 'DAU' | 'SAT' | 'DUA'; resN?: number };
   done: boolean;
+  /** Buoc 1..3 cua chuoi nho viec theo ngay (undefined = nhiem vu le thuong ngay). */
+  chainStep?: number;
 }
 
 const TEMPLATES: Omit<VillageRequest, 'progress' | 'done'>[] = [
@@ -25,9 +27,48 @@ const TEMPLATES: Omit<VillageRequest, 'progress' | 'done'>[] = [
   { kind: 'STRANGER', who: 'Má Hai', text: 'đêm nay xử đúng người lạ', goal: 1, reward: { cash: 30, charm: true } },
 ];
 
-export function rollRequests(available: (k: RequestKind) => boolean): VillageRequest[] {
+/** Chuoi nho viec 3 buoc theo ngay: thuong tang dan, buoc cuoi cho bua hiem.
+ *  Xong ca chuoi thi chuoi lap lai o vong sau voi thuong +50%/vong. */
+const CHAIN_STEPS: Omit<VillageRequest, 'progress' | 'done' | 'chainStep'>[] = [
+  { kind: 'HARVEST', who: 'Bà Tư', text: 'gặt giùm 3 ô lúa — chuỗi 1/3: chuẩn bị gạo cho chuyến ngược dòng', goal: 3, reward: { cash: 50, res: 'DUA', resN: 2 } },
+  { kind: 'FISH', who: 'Ông Năm', text: 'câu hay dỡ lờ 3 lần — chuỗi 2/3: cá khô để dành đi xa', goal: 3, reward: { cash: 80, res: 'TRE', resN: 3 } },
+  { kind: 'KILLS', who: 'Chú Sáu', text: 'đêm nay hạ 25 Người Chìm — chuỗi 3/3: giữ làng yên cho chuyến đi', goal: 25, reward: { cash: 150, charm: true } },
+];
+
+/** Nhiem vu kho chi co o chuong cao: muc tieu lon hon, thuong xung dang hon. */
+const HARD_REQUESTS: { chapter: number; template: Omit<VillageRequest, 'progress' | 'done'> }[] = [
+  { chapter: 2, template: { kind: 'CRATE', who: 'Chú Bảy Đờn', text: 'vớt 3 thùng hàng trôi sông (rừng đước)', goal: 3, reward: { cash: 70, res: 'SAT', resN: 3 } } },
+  { chapter: 3, template: { kind: 'KILLS', who: 'Má Hai', text: 'đêm nay hạ 40 Người Chìm (hồ đen)', goal: 40, reward: { cash: 120, charm: true } } },
+];
+
+export interface RollRequestsOpts {
+  /** Chuong hien tai (1..3): mo nhiem vu kho tuong ung. */
+  chapter?: number;
+  /** Buoc chuoi tiep theo can giao (1..3); undefined = khong giao buoc chuoi sang nay. */
+  chainStep?: number;
+  /** Vong chuoi hien tai: thuong chuoi nhan 1 + 0,5*(vong-1). */
+  chainRound?: number;
+}
+
+export function rollRequests(available: (k: RequestKind) => boolean, opts: RollRequestsOpts = {}): VillageRequest[] {
   const pool = TEMPLATES.filter((t) => available(t.kind));
+  // Nhiem vu kho theo chuong: chi them khi chuong dat, van phai kha thi tren map.
+  for (const h of HARD_REQUESTS) {
+    if ((opts.chapter ?? 1) >= h.chapter && available(h.template.kind)) pool.push(h.template);
+  }
   const out: VillageRequest[] = [];
+  // Buoc chuoi luon duoc giao truoc (neu chua xong buoc hom truoc thi giao lai buoc do).
+  if (opts.chainStep && opts.chainStep >= 1 && opts.chainStep <= CHAIN_STEPS.length) {
+    const step = CHAIN_STEPS[opts.chainStep - 1];
+    if (available(step.kind)) {
+      const round = Math.max(1, opts.chainRound ?? 1);
+      const cash = Math.round(step.reward.cash * (1 + 0.5 * (round - 1)));
+      out.push({ ...step, reward: { ...step.reward, cash }, progress: 0, done: false, chainStep: opts.chainStep });
+      // Khong giao them nhiem vu le cung kind voi buoc chuoi (tien do dem chung se gay nham).
+      const ci = pool.findIndex((t) => t.kind === step.kind);
+      if (ci >= 0) pool.splice(ci, 1);
+    }
+  }
   while (out.length < 2 && pool.length) {
     const t = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
     out.push({ ...t, progress: 0, done: false });
