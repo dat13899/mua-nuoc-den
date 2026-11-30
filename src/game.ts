@@ -70,6 +70,7 @@ import {
   makeVillageStructure,
   type PersistentBuildKind,
 } from './bigupdate';
+import { folkCap, folkName, FOLK_VALUE } from './folk_roles';
 import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
@@ -1034,6 +1035,8 @@ export class Game {
   /** The people of the village and the doors they shut at night */
   private people: Villager[] = [];
   private doors: Door[] = [];
+  /** GĐ3: diem lam viec goc (jx/jy) cua moi dan da lien ket folk — tra lai khi doi ve Dan thuong */
+  private folkHomeSpot = new Map<number, { x: number; y: number }>();
   /** Ma Nắng: the noon ghost that shows when you are close to sunstroke */
   private maNang: { x: number; y: number; t: number } | null = null;
   /** Living tall grass on the dry high ground (river maps) */
@@ -2771,6 +2774,8 @@ export class Game {
   private finishChapter(id: RiverMapId, chapter: number) {
     const next = nextChapter(id);
     this.meta.data.chapterUnlocked = Math.max(this.meta.data.chapterUnlocked, chapter + 1);
+    this.meta.data.meta.chaptersDone = Math.max(this.meta.data.meta.chaptersDone, chapter);
+    this.recruitFolk(2, `Xong chương ${chapter}`);
     const ending = JOURNAL_PAGES.find((p) => p.id === 'ending');
     this.pendingStory = {
       badge: next ? `CHƯƠNG ${chapter} · ĐÃ QUA` : 'MÙA NƯỚC ĐEN · HẾT',
@@ -6479,6 +6484,7 @@ export class Game {
         };
         this.plazaClaimed = [];
         ({ people: this.people, doors: this.doors } = placeVillagers(delta.houses, spot, delta.village));
+        this.seedAndLinkFolk();
         for (let i = 0; i < 4; i++) this.kids.push({ x: delta.plaza.x + (Math.random() - 0.5) * Math.min(120, delta.plaza.w * 0.4), y: delta.plaza.y + (Math.random() - 0.5) * Math.min(80, delta.plaza.h * 0.4), vx: 0, vy: 0, seed: Math.random() * 100 });
         for (let i = 0; i < 6000 && this.wrecks.length < 3; i++) {
           const x = 300 + Math.random() * (delta.worldW - 600);
@@ -8187,11 +8193,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return n;
   }
 
-  /** Tính lại cấp làng từ tổng giá trị $ công trình vĩnh viễn (300 -> cấp 2, 900 -> cấp 3) */
+  /** Tính lại cấp làng từ tổng giá trị $ công trình vĩnh viễn (300 -> cấp 2, 900 -> cấp 3) + $25 mỗi dân (GĐ3) */
   private recomputeVillageLevel(): void {
     const v = this.meta.data.village;
     let value = 0;
     for (const s of v.structures) value += STRUCTURE_VALUE[s.kind] ?? 0;
+    value += v.folk.length * FOLK_VALUE;
     const next = villageLevelForValue(value);
     if (next !== v.level) {
       const up = next > v.level;
@@ -8201,6 +8208,58 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.sound.playAchievement();
       }
     }
+  }
+
+  /** GĐ3: so nha dan trong save (dung de tinh cap dan, khong phu thuoc thu tu khoi phuc cong trinh). */
+  private savedNhaDanCount(): number {
+    return this.meta.data.village.structures.filter((s) => s.kind === 'NHA_DAN' && s.hp > 0).length;
+  }
+
+  /**
+   * GĐ3: khoi tao + lien ket dan lang vinh vien.
+   * - Xoa postId tro toi cong trinh khong con (bi pha run truoc).
+   * - Lan dau (folk rong): dang ky dan lang hien co thanh folk, toi da = cap dan,
+   *   vai tro Dan thuong cap 1 — lang von da co dan, bang chi ghi nhan ho lai.
+   * - Lien ket folk[i] <-> people[i] theo thu tu de dan di toi cho lam.
+   */
+  private seedAndLinkFolk(): void {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const v = this.meta.data.village;
+    for (const f of v.folk) {
+      if (f.postId != null && !v.structures.some((s) => s.id === f.postId)) f.postId = null;
+    }
+    if (v.folk.length === 0) {
+      const cap = folkCap(v.level, this.savedNhaDanCount());
+      const n = Math.min(cap, this.people.length);
+      for (let i = 0; i < n; i++) {
+        v.folk.push({ id: v.nextId++, role: 'DAN_THUONG', level: 1, xp: 0, postId: null });
+      }
+      if (n > 0) this.meta.save();
+    }
+    this.folkHomeSpot.clear();
+    for (let i = 0; i < v.folk.length && i < this.people.length; i++) {
+      const p = this.people[i];
+      p.folkId = v.folk[i].id;
+      this.folkHomeSpot.set(v.folk[i].id, { x: p.jx, y: p.jy });
+    }
+  }
+
+  /**
+   * GĐ3: tuyen dan moi (vai tro Dan thuong cap 1), toi da = cap dan.
+   * Goị khi xay Nha dan (+2) va khi hoan thanh chuong (+2).
+   */
+  private recruitFolk(n: number, reason: string): void {
+    const v = this.meta.data.village;
+    const cap = folkCap(v.level, this.savedNhaDanCount());
+    const add = Math.min(n, Math.max(0, cap - v.folk.length));
+    if (add <= 0) return;
+    for (let k = 0; k < add; k++) {
+      v.folk.push({ id: v.nextId++, role: 'DAN_THUONG', level: 1, xp: 0, postId: null });
+    }
+    this.meta.save();
+    const names = v.folk.slice(-add).map((f) => folkName(f.id)).join(', ');
+    this.ui.showEventBanner(`🛶 ${reason}: ${add} dân mới tới làng (${names}). Mở bảng dân làng [I] để giao việc.`, 6000);
   }
 
   /** Ghi công trình vĩnh viễn vừa dựng vào save (x/y là offset so với tâm làng) + nối structId vào object runtime */
@@ -8441,6 +8500,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (k === 'MUOI') this.village.traps[this.village.traps.length - 1].blood = this.village.rotated ? 1 : 0;
     }
     if (persistent && placedObj) this.registerPersistentStructure(k, placedObj, p.x, p.y);
+    if (k === 'NHA_DAN' && placedObj) this.recruitFolk(2, 'Nhà dân mới dựng xong');
     this.sound.playMinePlace();
     this.addShake(2, 0.08);
     this.particles.spawnFloatingText(`Dựng ${bp.name.toLowerCase()}`, p.x, p.y - 34, '#e8d07a', 12);

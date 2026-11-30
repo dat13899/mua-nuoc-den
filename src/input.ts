@@ -23,6 +23,7 @@ export class InputManager {
   private skipIntermissionRequested: boolean = false;
   private controlsToggleRequested: boolean = false;
   private buildToggleRequested: boolean = false;
+  private folkToggleRequested: boolean = false;
   private drinkRequested: boolean = false;
   private hookRequested: boolean = false;
   private torchRequested: boolean = false;
@@ -82,6 +83,7 @@ export class InputManager {
       else if (code === 'KeyB') this.shopToggleRequested = true;
       else if (code === 'KeyH') this.controlsToggleRequested = true;
       else if (code === 'KeyC') this.buildToggleRequested = true;
+      else if (code === 'KeyI') this.folkToggleRequested = true;
       else if (code === 'KeyX') this.drinkRequested = true;
       else if (code === 'KeyZ') this.hookRequested = true;
       else if (code === 'KeyU') this.torchRequested = true;
@@ -167,6 +169,7 @@ export class InputManager {
     this.pauseToggleRequested = false;
     this.skipIntermissionRequested = false;
     this.buildToggleRequested = false;
+    this.folkToggleRequested = false;
     this.drinkRequested = false;
     this.hookRequested = false;
     this.torchRequested = false;
@@ -177,6 +180,13 @@ export class InputManager {
   consumeBuildToggle(): boolean {
     const v = this.buildToggleRequested;
     this.buildToggleRequested = false;
+    return v;
+  }
+
+  /** I: mo bang dan lang (giao viec) */
+  consumeFolkToggle(): boolean {
+    const v = this.folkToggleRequested;
+    this.folkToggleRequested = false;
     return v;
   }
 

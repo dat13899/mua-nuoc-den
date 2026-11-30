@@ -13,6 +13,8 @@ export interface Villager {
   x: number;
   y: number;
   house: number;
+  /** GĐ3: id ban ghi VillageFolk vinh vien ma dan nay dang dai dien (undefined neu khong co) */
+  folkId?: number;
   job: Job;
   jx: number;
   jy: number;
