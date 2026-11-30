@@ -5232,6 +5232,7 @@ export class Game {
     this.dikePost = null;
     this.villageDike = 0;
     this.villageDikeBuilt = false;
+    this.dikeNight = -1; // hoi dong dap de chi giam lu dem ke tiep; khong reset thi run sau huong ke -0.05 dung dem do
     this.sandbarSpots = [];
     this.sandbarDay = -1;
     this.betelGiftDay = -1;
