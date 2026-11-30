@@ -19804,18 +19804,39 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const br2 = this.buildRange(k);
     const persistent = this.isPersistentBuildKind(k);
     const vv = this.meta.data.village;
-    o.text(`Tiền $${this.player.cash} · Gỗ ${vv.wood} · Đá ${vv.stone} · Làng cấp ${vv.level} · ◆ = giữ lại`, this.viewWidth / 2, by - o.unit * 30, '#e8dcc0', 6);
-    o.text(`${BLUEPRINTS[k].name} (${selIdx + 1}/${n}) · Cần ${this.costText(k)}${br2 ? ` · Tầm ${br2}` : ''} · ${persistent ? '◆ GIỮ LẠI' : 'THEO RUN'}`, this.viewWidth / 2, by - o.unit * 22, afford ? '#fff3d0' : '#f8a070', 7.5);
-    if (!afford) o.text(`Thiếu đồ: cần ${this.costText(k)}`, this.viewWidth / 2, by - o.unit * 14, '#f8a070', 7);
-    else if (problem) o.text(problem, this.viewWidth / 2, by - o.unit * 14, '#f8a070', 7);
-    else o.text(BLUEPRINTS[k].hint, this.viewWidth / 2, by - o.unit * 14, '#fff3d0', 7);
-    o.text(
-      `Chuột trái: dựng · bấm vào ô: chọn · 1-8: 8 món đầu · lăn chuột: duyệt hết${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi`,
-      this.viewWidth / 2,
-      by - o.unit * 6,
-      '#e8dcc0',
-      6
-    );
+    // Audit 4.1: 4 dong thong tin cach nhau 18u (truoc 8u nen chu de nhau khi dong
+    // dai bi tach 2 dong), 1 panel nen toi mo ben duoi ca cum; dong 2 bo phan gia
+    // trung lap (gia da co o dong "Thieu do" va trong tung o xay ben duoi).
+    const buildLines: { str: string; y: number; color: string; size: number }[] = [
+      { str: `Tiền ${this.player.cash} · Gỗ ${vv.wood} · Đá ${vv.stone} · Làng cấp ${vv.level} · ◆ = giữ lại`, y: by - o.unit * 72, color: '#e8dcc0', size: 6 },
+      { str: `${BLUEPRINTS[k].name} (${selIdx + 1}/${n})${br2 ? ` · Tầm ${br2}` : ''} · ${persistent ? '◆ GIỮ LẠI' : 'THEO RUN'}`, y: by - o.unit * 54, color: afford ? '#fff3d0' : '#f8a070', size: 7.5 },
+      { str: !afford ? `Thiếu đồ: cần ${this.costText(k)}` : problem ? problem : BLUEPRINTS[k].hint, y: by - o.unit * 36, color: !afford || problem ? '#f8a070' : '#fff3d0', size: 7 },
+      { str: `Chuột trái: dựng · bấm vào ô: chọn · 1-8: 8 món đầu · lăn chuột: duyệt hết${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi`, y: by - o.unit * 18, color: '#e8dcc0', size: 6 },
+    ];
+    {
+      const pad = Math.round(o.unit * 4);
+      let panelW = 0;
+      let panelTop = Infinity;
+      let panelBottom = -Infinity;
+      for (const bl of buildLines) {
+        const lay = o.layoutText(bl.str, bl.size);
+        panelW = Math.max(panelW, lay.width);
+        const step = Math.round(lay.px * 1.1);
+        panelTop = Math.min(panelTop, bl.y - ((lay.lines.length - 1) / 2) * step - lay.px / 2);
+        panelBottom = Math.max(panelBottom, bl.y + ((lay.lines.length - 1) / 2) * step + lay.px / 2);
+      }
+      const panelCx = this.viewWidth / 2;
+      o.draw((ctx) => {
+        ctx.fillStyle = 'rgba(8, 7, 6, 0.72)';
+        ctx.beginPath();
+        ctx.roundRect(panelCx - panelW / 2 - pad, panelTop - pad, panelW + pad * 2, panelBottom - panelTop + pad * 2, o.unit * 3);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(242, 179, 90, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
+      for (const bl of buildLines) o.text(bl.str, panelCx, bl.y, bl.color, bl.size);
+    }
   }
 
   private renderOffscreenIndicators(ctx: CanvasRenderingContext2D, virtW: number, virtH: number) {
