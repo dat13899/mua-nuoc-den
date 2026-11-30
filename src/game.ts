@@ -58,6 +58,7 @@ import { Village, BLUEPRINTS, BUILD_ORDER, RES_ORDER, RES_NAME, CHARMS, CHARM_OR
 import {
   PERSISTENT_BUILD_KINDS,
   PERSISTENT_BUILD_COSTS,
+  escalatedBuildCash,
   BUILD_KIND_TO_STRUCTURE_KIND,
   STRUCTURE_MIN_LEVEL,
   STRUCTURE_CAPS,
@@ -8428,9 +8429,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return (PERSISTENT_BUILD_KINDS as readonly string[]).includes(k);
   }
 
+  /** GĐ7: giá $ thực tế của công trình sắp xây = giá gốc +10% mỗi cái cùng loại đã đứng. */
+  private persistentBuildCash(k: PersistentBuildKind): number {
+    const sk = BUILD_KIND_TO_STRUCTURE_KIND[k];
+    return escalatedBuildCash(PERSISTENT_BUILD_COSTS[k].cash, this.persistentCount(sk));
+  }
+
   private persistentCostText(k: PersistentBuildKind): string {
     const c = PERSISTENT_BUILD_COSTS[k];
-    const parts = [`$${c.cash}`];
+    const parts = [`${this.persistentBuildCash(k)}`];
     if (c.wood > 0) parts.push(`${c.wood} gỗ`);
     if (c.stone > 0) parts.push(`${c.stone} đá`);
     return parts.join(' + ');
@@ -8444,13 +8451,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private canAffordPersistent(k: PersistentBuildKind): boolean {
     const c = PERSISTENT_BUILD_COSTS[k];
     const v = this.meta.data.village;
-    return this.player.cash >= c.cash && v.wood >= c.wood && v.stone >= c.stone;
+    return this.player.cash >= this.persistentBuildCash(k) && v.wood >= c.wood && v.stone >= c.stone;
   }
 
   private payPersistent(k: PersistentBuildKind): void {
     const c = PERSISTENT_BUILD_COSTS[k];
     const v = this.meta.data.village;
-    this.player.cash -= c.cash;
+    this.player.cash -= this.persistentBuildCash(k);
     v.wood -= c.wood;
     v.stone -= c.stone;
     this.meta.save();
@@ -8498,7 +8505,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return n;
   }
 
-  /** Tính lại cấp làng từ tổng giá trị $ công trình vĩnh viễn (300 -> cấp 2, 900 -> cấp 3) + $25 mỗi dân (GĐ3) */
+  /** Tính lại cấp làng từ tổng giá trị $ công trình vĩnh viễn (200 -> cấp 2, 900 -> cấp 3; GĐ7 đổi 300 -> 200) + $25 mỗi dân (GĐ3) */
   private recomputeVillageLevel(): void {
     const v = this.meta.data.village;
     let value = 0;
@@ -19689,22 +19696,24 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         // gia tung mon: icon + so luong, du thi xanh, thieu thi do
         if (this.isPersistentBuildKind(k)) {
           // Công trình vĩnh viễn: giá $ + gỗ/đá (BLUEPRINTS.cost trống với loại này)
+          // GĐ7: giá $ hiển thị là giá leo (+10% mỗi cái cùng loại đã xây).
           const pc = PERSISTENT_BUILD_COSTS[k];
+          const cash = this.persistentBuildCash(k);
           const vv = this.meta.data.village;
           const tw = Math.max(11, Math.round(u * 4.5));
           ctx.font = `${tw}px VT323, monospace`;
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
           const cy = by + sh - u * 7;
-          const cashW = ctx.measureText(`$${pc.cash}`).width;
+          const cashW = ctx.measureText(`${cash}`).width;
           const woodW = pc.wood > 0 ? u * 3 + ctx.measureText(String(pc.wood)).width : 0;
           const stoneW = pc.stone > 0 ? u * 3 + ctx.measureText(String(pc.stone)).width : 0;
           const gap = u * 2;
           const segs = (pc.wood > 0 ? 1 : 0) + (pc.stone > 0 ? 1 : 0);
           const rowW = cashW + woodW + stoneW + gap * segs;
           let cx = x + sw / 2 - rowW / 2;
-          ctx.fillStyle = this.player.cash >= pc.cash ? '#c8e0a0' : '#f8a070';
-          ctx.fillText(`$${pc.cash}`, cx, cy);
+          ctx.fillStyle = this.player.cash >= cash ? '#c8e0a0' : '#f8a070';
+          ctx.fillText(`${cash}`, cx, cy);
           cx += cashW + gap;
           if (pc.wood > 0) {
             ctx.fillStyle = '#8a6a34';

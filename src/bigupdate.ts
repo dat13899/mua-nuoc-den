@@ -230,6 +230,16 @@ export const PERSISTENT_BUILD_COSTS: Record<PersistentBuildKind, PersistentBuild
   GIENG: { cash: 70, wood: 0, stone: 10 },
 };
 
+/**
+ * GĐ7: giá $ của công trình thứ (owned + 1) cùng loại: tăng +10% mỗi cái đã
+ * xây cùng loại (kế hoạch mục 4, chống spam một loại). Chỉ tăng tiền $,
+ * gỗ/đá giữ nguyên; hoàn tháo dỡ + sửa chữa vẫn tính theo giá gốc.
+ * Vd: tường gỗ $40 -> cái thứ 2 $44, thứ 3 $48, thứ 6 $60.
+ */
+export function escalatedBuildCash(baseCash: number, ownedSameKind: number): number {
+  return Math.round(baseCash * (1 + 0.1 * Math.max(0, ownedSameKind)));
+}
+
 /** Blueprint cũ -> loại công trình lưu vĩnh viễn (GĐ1). */
 export const BUILD_KIND_TO_STRUCTURE_KIND: Record<PersistentBuildKind, VillageStructureKind> = {
   RAO: 'TUONG_GO',
