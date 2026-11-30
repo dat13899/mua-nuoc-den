@@ -762,6 +762,11 @@ body.crt-on #crtOverlay { display: block; }
   margin-top: 3px;
   pointer-events: auto;
 }
+body.river-hud .hud-toolbar {
+  background: rgba(20, 14, 8, 0.55);
+  padding: 4px;
+  border-radius: 4px;
+}
 
 .icon-btn {
   display: inline-flex;
@@ -1967,7 +1972,11 @@ dialog.lobby-dialog:modal {
 }
 
 /* ===== River chapters: near-diegetic HUD. The world owns the screen; only what you need stays. ===== */
-body.river-hud .hud-right,
+/* Audit 4.4: map song chi an score-panel (DIEM/KY LUC, chi co o arena) va
+   minimap DOM (map song ve minimap bang canvas); toolbar van hien de nguoi
+   choi tat/mo den pin, nhac, cai dat, tro giup, tam dung duoc. */
+body.river-hud .score-panel,
+body.river-hud .minimap-frame,
 body.river-hud .vital-subrow,
 body.river-hud .bio-pill,
 body.river-hud .op-badge,
