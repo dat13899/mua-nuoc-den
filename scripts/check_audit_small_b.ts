@@ -77,4 +77,25 @@ assert.equal(
   '10.7: 3 cho fireRate *= 2 (TUAN/CANH_CHUNG/ringAlarm) phai giu nguyen, khong dung toi',
 );
 
-console.log('check_audit_small_b: OK (10.9, 10.7)');
+// Audit 10.8: 1 helper mo/dong dialog chung trong UIController.
+{
+  const uiSrc = fs.readFileSync(root + 'src/ui.ts', 'utf8');
+  assert.ok(uiSrc.includes('private openDialog(d: HTMLDialogElement): void'), '10.8: thieu helper openDialog');
+  assert.ok(uiSrc.includes('private closeDialog(d: HTMLDialogElement, returnValue: string): void'), '10.8: thieu helper closeDialog');
+  assert.ok(uiSrc.includes('if (!d.open) d.showModal();'), '10.8: openDialog phai kiem tra .open truoc showModal');
+  assert.ok(uiSrc.includes('if (d.open) d.close(returnValue);'), '10.8: closeDialog phai kiem tra .open truoc close');
+  assert.equal(
+    (uiSrc.match(/if \(!this\.\w+Dialog\.open\) this\.\w+Dialog\.showModal\(\);/g) ?? []).length,
+    0,
+    '10.8: khong duoc con cho mo dialog viet tay kieu if (!d.open) showModal()',
+  );
+  // Chi con 1 cho .close('...') truc tiep: handler chung dong dialog khi bam
+  // ra ngoai (dlg.close('dismiss')) — da gom san, khong lap lai theo dialog.
+  const directCloses = uiSrc.match(/\.close\('/g) ?? [];
+  assert.equal(directCloses.length, 1, '10.8: chi duoc con 1 cho .close truc tiep (dismiss chung), con ' + directCloses.length);
+  assert.ok(uiSrc.includes("dlg.close('dismiss')"), '10.8: cho .close truc tiep con lai phai la handler dismiss chung');
+  assert.ok(uiSrc.includes('this.openDialog(this.startDialog);'), '10.8: mo start phai qua helper');
+  assert.ok(uiSrc.includes('this.closeDialog(this.gameOverDialog, \'replay\');'), '10.8: dong game-over replay phai qua helper');
+}
+
+console.log('check_audit_small_b: OK (10.9, 10.7, 10.8)');

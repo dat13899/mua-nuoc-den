@@ -813,6 +813,21 @@ export class UIController {
     }
   }
 
+  /**
+   * Audit 10.8: 1 cho mo/dong dialog — showModal goi 2 lan se throw nen mo
+   * phai kiem tra .open; close() tren dialog dong la no-op nhung giu guard
+   * cho ro. Truoc day 11 cho mo + 15 cho dong lap lai 2 dong nay.
+   * Luu y: game.ts/bigupdate.ts/folk_roles.ts khong he mo dialog truc tiep
+   * (chi goi ui.openXDialog) — trung lap that nam o day, trong UIController.
+   */
+  private openDialog(d: HTMLDialogElement): void {
+    if (!d.open) d.showModal();
+  }
+
+  private closeDialog(d: HTMLDialogElement, returnValue: string): void {
+    if (d.open) d.close(returnValue);
+  }
+
   openStartDialog(
     meta: MetaManager,
     selectedOperator: OperatorId,
@@ -978,7 +993,7 @@ export class UIController {
       const opId: OperatorId = (opEl?.value as OperatorId) || 'VANGUARD';
       this.showRunLoading('Đang dọn làng...');
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      this.startDialog.close('deploy');
+      this.closeDialog(this.startDialog, 'deploy');
       this.startDialog.returnValue = '';
       this.focusCanvas();
       onDeploy(opId, mapId, diff);
@@ -986,18 +1001,16 @@ export class UIController {
       this.hideRunLoading();
     };
 
-    if (!this.startDialog.open) {
-      this.startDialog.showModal();
-    }
+    this.openDialog(this.startDialog);
   }
 
   openHowtoDialog() {
-    this.el('closeHowtoBtn').onclick = () => this.howtoDialog.close('done');
+    this.el('closeHowtoBtn').onclick = () => this.closeDialog(this.howtoDialog, 'done');
     this.howtoDialog.onclose = () => {
       this.howtoDialog.returnValue = '';
       if (!this.isAnyModalOpen()) this.focusCanvas();
     };
-    if (!this.howtoDialog.open) this.howtoDialog.showModal();
+    this.openDialog(this.howtoDialog);
   }
 
   openLabDialog(meta: MetaManager, onUpdate?: () => void) {
@@ -1056,13 +1069,13 @@ export class UIController {
 
     renderLab();
 
-    this.el('closeLabBtn').onclick = () => this.labDialog.close('done');
+    this.el('closeLabBtn').onclick = () => this.closeDialog(this.labDialog, 'done');
     this.labDialog.onclose = () => {
       this.labDialog.returnValue = '';
       if (!this.isAnyModalOpen()) this.focusCanvas();
     };
 
-    if (!this.labDialog.open) this.labDialog.showModal();
+    this.openDialog(this.labDialog);
   }
 
   openCodexDialog(meta: MetaManager) {
@@ -1152,13 +1165,13 @@ export class UIController {
     });
 
     renderTab('medals');
-    this.el('closeCodexBtn').onclick = () => this.codexDialog.close('done');
+    this.el('closeCodexBtn').onclick = () => this.closeDialog(this.codexDialog, 'done');
     this.codexDialog.onclose = () => {
       this.codexDialog.returnValue = '';
       if (!this.isAnyModalOpen()) this.focusCanvas();
     };
 
-    if (!this.codexDialog.open) this.codexDialog.showModal();
+    this.openDialog(this.codexDialog);
   }
 
   openSettingsDialog(settings: GameSettings, onChange: (next: GameSettings) => void, onClose?: () => void, saveIO?: { onExport: () => void; onImport: (text: string) => void }) {
@@ -1231,14 +1244,14 @@ export class UIController {
       };
     }
 
-    this.el('closeSettingsBtn').onclick = () => this.settingsDialog.close('done');
+    this.el('closeSettingsBtn').onclick = () => this.closeDialog(this.settingsDialog, 'done');
     this.settingsDialog.onclose = () => {
       this.settingsDialog.returnValue = '';
       if (!this.isAnyModalOpen()) this.focusCanvas();
       if (onClose) onClose();
     };
 
-    if (!this.settingsDialog.open) this.settingsDialog.showModal();
+    this.openDialog(this.settingsDialog);
   }
 
   openPerkDialog(perks: PerkConfig[], onPick: (perkId: PerkId) => void) {
@@ -1258,7 +1271,7 @@ export class UIController {
         <div class="perk-desc">${perk.description}</div>
       `;
       btn.addEventListener('click', () => {
-        this.perkDialog.close('picked');
+        this.closeDialog(this.perkDialog, 'picked');
         this.perkDialog.returnValue = '';
         this.focusCanvas();
         onPick(perk.id);
@@ -1266,7 +1279,7 @@ export class UIController {
       grid.appendChild(btn);
     }
 
-    if (!this.perkDialog.open) this.perkDialog.showModal();
+    this.openDialog(this.perkDialog);
   }
 
   private armoryTab: 'GUN' | 'MELEE' | 'GEAR' | 'BAG' | 'CHAR' = 'GUN';
@@ -1537,19 +1550,19 @@ export class UIController {
     };
 
     render();
-    this.el('closeArmoryBtn').onclick = () => this.armoryDialog.close('done');
+    this.el('closeArmoryBtn').onclick = () => this.closeDialog(this.armoryDialog, 'done');
     this.armoryDialog.onclose = () => {
       this.armoryDialog.returnValue = '';
       this.focusCanvas();
       onClose();
     };
 
-    if (!this.armoryDialog.open) this.armoryDialog.showModal();
+    this.openDialog(this.armoryDialog);
   }
 
 
   closeArmoryDialog() {
-    if (this.armoryDialog.open) this.armoryDialog.close('toggle');
+    this.closeDialog(this.armoryDialog, 'toggle');
   }
 
   /** GĐ3: bang dan lang (phim I) — 1 hang/dan, bam nut de giao/doi vai tro. */
@@ -1600,13 +1613,13 @@ export class UIController {
       this.el('folkScrollHint').hidden = !scrollable;
     };
     render();
-    this.el('closeFolkBtn').onclick = () => this.folkDialog.close('done');
+    this.el('closeFolkBtn').onclick = () => this.closeDialog(this.folkDialog, 'done');
     this.folkDialog.onclose = () => {
       this.folkDialog.returnValue = '';
       this.focusCanvas();
       onClose();
     };
-    if (!this.folkDialog.open) this.folkDialog.showModal();
+    this.openDialog(this.folkDialog);
     // Do lai sau khi dialog da mo (luc render() chay dialog con dong nen
     // clientHeight = 0, khong do duoc); + them 1 nhip nua cho chac.
     requestAnimationFrame(() => {
@@ -1616,7 +1629,7 @@ export class UIController {
   }
 
   closeFolkDialog() {
-    if (this.folkDialog.open) this.folkDialog.close('toggle');
+    this.closeDialog(this.folkDialog, 'toggle');
   }
 
   isFolkOpen(): boolean {
@@ -1773,19 +1786,19 @@ export class UIController {
       onResetVillage();
       render();
     };
-    this.el('closeRogueBtn').onclick = () => this.rogueDialog.close('done');
+    this.el('closeRogueBtn').onclick = () => this.closeDialog(this.rogueDialog, 'done');
     this.rogueDialog.onclose = () => {
       this.rogueDialog.returnValue = '';
       disarmReset();
       this.focusCanvas();
     };
-    if (!this.rogueDialog.open) this.rogueDialog.showModal();
+    this.openDialog(this.rogueDialog);
   }
 
   openPauseDialog(onResume: () => void, onOpenSettings: () => void, onBackToMenu: () => void) {
-    this.el('resumeBtn').onclick = () => this.pauseDialog.close('resume');
+    this.el('resumeBtn').onclick = () => this.closeDialog(this.pauseDialog, 'resume');
     this.el('pauseSettingsBtn').onclick = () => onOpenSettings();
-    this.el('pauseRestartBtn').onclick = () => this.pauseDialog.close('menu');
+    this.el('pauseRestartBtn').onclick = () => this.closeDialog(this.pauseDialog, 'menu');
 
     this.pauseDialog.onclose = () => {
       const val = this.pauseDialog.returnValue;
@@ -1815,7 +1828,7 @@ export class UIController {
     } else {
       pauseEvents.setAttribute('hidden', '');
     }
-    if (!this.pauseDialog.open) this.pauseDialog.showModal();
+    this.openDialog(this.pauseDialog);
   }
 
   openGameOverDialog(
@@ -1890,12 +1903,12 @@ export class UIController {
     this.el('openLabFromOverBtn').onclick = () => onOpenLab();
     this.el('openRogueFromOverBtn').onclick = () => onOpenRogue();
     this.el('backToMenuBtn').onclick = () => {
-      this.gameOverDialog.close('menu');
+      this.closeDialog(this.gameOverDialog, 'menu');
       this.gameOverDialog.returnValue = '';
       onBackToMenu();
     };
     this.el('playAgainBtn').onclick = async () => {
-      this.gameOverDialog.close('replay');
+      this.closeDialog(this.gameOverDialog, 'replay');
       this.gameOverDialog.returnValue = '';
       this.focusCanvas();
       this.showRunLoading('Đang dọn lại làng...');
@@ -1905,6 +1918,6 @@ export class UIController {
       this.hideRunLoading();
     };
 
-    if (!this.gameOverDialog.open) this.gameOverDialog.showModal();
+    this.openDialog(this.gameOverDialog);
   }
 }
