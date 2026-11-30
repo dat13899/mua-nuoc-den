@@ -263,12 +263,39 @@ export class UIController {
 
     this.setupDialogSafety();
     this.setupHudFocusHygiene();
+    this.bindRotateHint();
   }
 
   private el(id: string): HTMLElement {
     const node = document.getElementById(id);
     if (!node) throw new Error(`Missing DOM element #${id}`);
     return node;
+  }
+
+  /** Audit 7.4: goi y xoay ngang 1 lan moi phien khi dung doc tren thiet bi cam ung. */
+  private bindRotateHint(): void {
+    const hint = document.getElementById('rotateHint');
+    const closeBtn = document.getElementById('rotateHintClose');
+    if (!hint || !closeBtn) return;
+    const isTouch =
+      window.matchMedia('(pointer: coarse)').matches ||
+      'ontouchstart' in window ||
+      navigator.maxTouchPoints > 0;
+    try {
+      if (isTouch && !window.sessionStorage.getItem('rotateHintDismissed')) {
+        hint.hidden = false;
+      }
+    } catch {
+      if (isTouch) hint.hidden = false;
+    }
+    closeBtn.addEventListener('click', () => {
+      hint.hidden = true;
+      try {
+        window.sessionStorage.setItem('rotateHintDismissed', '1');
+      } catch {
+        // Bo qua: trinh duyet chan storage thi banner hien lai phien sau.
+      }
+    });
   }
 
   private setupDialogSafety() {

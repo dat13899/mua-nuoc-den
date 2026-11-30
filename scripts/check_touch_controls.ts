@@ -47,4 +47,19 @@ assert.ok(cssSrc.includes('overscroll-behavior: none;'), 'stage phai chan oversc
 // 7.2: viewport chan zoom/cuon bang ngon tay
 assert.ok(htmlSrc.includes('maximum-scale=1, user-scalable=no, viewport-fit=cover'), 'meta viewport phai chan zoom (7.2)');
 
+// 7.3: breakpoint dien thoai <=480px
+assert.ok(cssSrc.includes('@media (max-width: 480px)'), 'CSS phai co breakpoint 480px (7.3)');
+assert.ok(cssSrc.includes(".icon-btn { min-width: 44px; min-block-size: 44px;"), 'icon-btn phai dat 44px o <=480px (7.3)');
+assert.ok(cssSrc.includes('flex-wrap: nowrap;'), 'dock sung phai 1 hang khong wrap o <=480px (7.3)');
+assert.ok(cssSrc.includes('overflow-x: auto;'), 'dock sung phai cuon ngang o <=480px (7.3)');
+assert.ok(cssSrc.includes('#minimapCanvas { width: 96px; height: 72px; }'), 'minimap phai nho lai o <=480px (7.3)');
+
+// 7.4: goi y xoay ngang khi portrait tren cam ung
+assert.ok(htmlSrc.includes('id="rotateHint"'), 'index.html phai co banner xoay ngang (7.4)');
+assert.ok(htmlSrc.includes('id="rotateHintClose"'), 'banner xoay ngang phai co nut tat (7.4)');
+const uiSrc = fs.readFileSync(root + 'src/ui.ts', 'utf8');
+assert.ok(uiSrc.includes('bindRotateHint'), 'ui.ts phai bind banner xoay ngang (7.4)');
+assert.ok(uiSrc.includes("sessionStorage.getItem('rotateHintDismissed')"), 'banner xoay ngang chi hien 1 lan moi phien (7.4)');
+assert.ok(cssSrc.includes('@media (orientation: portrait) and (pointer: coarse)'), 'banner xoay ngang chi hien khi portrait + cam ung (7.4)');
+
 console.log('touch_controls OK');

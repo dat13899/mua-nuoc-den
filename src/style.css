@@ -2618,3 +2618,53 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
   /* Nut phu doi xuong duoi bang dot, tranh vung cum nut phai */
   .touch-side { left: auto; right: 180px; top: 66px; bottom: auto; }
 }
+
+/* Audit 7.4: goi y xoay ngang — chi hien khi dung doc tren thiet bi cam ung */
+.rotate-hint {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  translate: -50% 0;
+  z-index: 45;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  width: min(360px, calc(100vw - 24px));
+  padding: 8px 10px 8px 12px;
+  border-radius: 3px 10px 3px 10px;
+  border: 1px solid rgba(255, 184, 0, 0.55);
+  background: rgba(20, 14, 8, 0.94);
+  color: #f4e6c2;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  pointer-events: auto;
+  /* Cho phep xuong 2 dong tren man hep — nowrap cat mat chu va nut tat */
+}
+.rotate-hint > span:not(.rotate-hint-icon) {
+  flex: 1;
+  min-width: 0;
+}
+@media (orientation: portrait) and (pointer: coarse) {
+  .rotate-hint:not([hidden]) {
+    display: flex;
+  }
+}
+.rotate-hint-icon {
+  font-size: 1.15rem;
+  color: var(--accent-amber);
+}
+.rotate-hint-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  border: 1px solid rgba(244, 230, 194, 0.4);
+  border-radius: 50%;
+  background: transparent;
+  color: #f4e6c2;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
