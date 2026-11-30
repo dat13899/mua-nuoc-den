@@ -1173,6 +1173,8 @@ export class Game {
   /** Bè chuối: seconds of floating left on a banana raft */
   private raftT = 0;
   private blackWaterTick: number = 0;
+  /** Audit 11.1: ngay (nightNumber) da bao duong da chim CH3 — bao 1 lan/ngay. */
+  private causewayAnnouncedDay: number = -1;
   /** Set by finishChapter so the end dialog tells the story instead of arena stats */
   private pendingStory: { badge: string; title: string; text: string; waveLabel: string; killsLabel: string; playLabel: string } | null = null;
   private lastHitBy: string = 'không rõ';
@@ -2921,6 +2923,11 @@ export class Game {
     // Vong 22 — cai thien B: dong ho hien trang thai thuy trieu (rong/len/lon/rut)
     const td = this.terrain.delta;
     const tideLabel = !td ? '' : td.tide < 0.25 ? ' · NƯỚC RÒNG' : td.tide > 0.75 ? ' · NƯỚC LỚN' : this.dayCycle.time01 > 0.25 && this.dayCycle.time01 < 0.75 ? ' · NƯỚC ĐANG LÊN' : ' · NƯỚC ĐANG RÚT';
+    // Audit 11.1 — Chương 3: nước ròng lộ đường đá chìm ra đền giữa hồ (1 lần/ngày).
+    if (td && td.layout.chapter === 3 && !night && td.tide < 0.25 && this.causewayAnnouncedDay !== this.nightNumber) {
+      this.causewayAnnouncedDay = this.nightNumber;
+      this.ui.showEventBanner('🌊 Nước ròng — đường đá chìm ra đền giữa hồ đã lộ, đi ngay trước khi nước lên!', 6000);
+    }
     this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}${this.silkShirt ? ' · ÁO TƠ' : ''}${cricketLabel}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}${tugLabel}${jumpLabel}${marblesLabel}${sackLabel}${tuSacLabel}${oaqLabel}${loCoLabel}${moCauLabel}${spinTopLabel}${chuyenLabel}${blindGoatLabel}${hideSeekLabel}${cuopCoLabel}${rongRanLabel}${choiULabel}${nemConLabel}${caKheoLabel}${cockLabel}${horseLabel}${swimLabel}${critterLabels}${scrapLabel}${marketLabel}${vendorLabel}${produceLabel}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'MÙA KHÔ' : this.season === 'LU' ? 'MÙA LŨ' : 'MÙA BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '') + (this.village.charms.length ? ' · BÙA ×' + this.village.charms.length : '') + (this.granary && this.granary.rice > 0 ? ' · KHO ' + this.granary.rice + ' LON' : '');
     // Pass HUD: dai su kien chi hien toi da 3 muc su kien + cac muc trang thai
     // (thuy trieu, mua, om, bua, kho...), con lai gom thanh '· +N' de dai khong
@@ -5742,6 +5749,7 @@ export class Game {
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.spawner.dangerLevel = this.meta.data.meta.danger;
     this.nightNumber = 0;
+    this.causewayAnnouncedDay = -1;
     this.scars = 0;
     this.hasSkiff = false;
     this.raftT = 0;
@@ -7748,14 +7756,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
     }
     if (this.terrain.delta) this.updateGrime(dt, pDepth);
-    // Chapter 3: the black water burns at night
-    if (this.terrain.delta?.layout.blackWaterHurts && this.dayCycle.isNight && pDepth > 0.02 && !this.player.inSkiff) {
+    // Audit 11.1 — Chương 3: hồ Đen rút máu cả ngày lẫn đêm (đêm -7, ngày -4),
+    // nên phải đi đường đá chìm lúc nước ròng hoặc chèo ghe, không lội bừa.
+    if (this.terrain.delta?.layout.blackWaterHurts && pDepth > 0.02 && !this.player.inSkiff) {
       this.blackWaterTick += dt;
       if (this.blackWaterTick >= 0.5) {
         this.blackWaterTick = 0;
-        if (this.player.takeDamage(7)) {
+        const bwDmg = this.dayCycle.isNight ? 7 : 4;
+        if (this.player.takeDamage(bwDmg)) {
           this.lastHitBy = 'Nước Đen';
-          this.particles.spawnFloatingText('-7 BỎNG NƯỚC ĐEN', this.player.x, this.player.y - 30, '#b08ad0', 11);
+          this.particles.spawnFloatingText(`-${bwDmg} BỎNG NƯỚC ĐEN`, this.player.x, this.player.y - 30, '#b08ad0', 11);
         }
       }
     }
@@ -13551,8 +13561,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.blackBoat) dot(this.blackBoat.x, this.blackBoat.y, '#c8281e', s + 1);
       if (this.ghostBoat) dot(this.ghostBoat.x, this.ghostBoat.y, '#7aff9a', s + 2);
       if (this.hasBuffalo) dot(this.buffalo.x, this.buffalo.y, '#9a9aa2', s);
+      // Audit 11.1 — Chương 2: rừng đước che giấu Người Chìm — quái thường không
+      // hiện trên bản đồ nhỏ, trừ khi đã lại gần (<= 350). Trùm vẫn luôn hiện.
+      const mangroveHide = d.layout.chapter === 2;
       for (const z of this.zombies) {
         if (z.isDead) continue;
+        if (mangroveHide && z.type !== ZombieType.BOSS && Math.hypot(z.x - this.player.x, z.y - this.player.y) > 350) continue;
         if (z.type === ZombieType.BOSS) { dot(z.x, z.y, '#1a0a08', s + 5); dot(z.x, z.y, '#ff3020', s + 3); }
         else dot(z.x, z.y, '#ff6a50', Math.max(1, s - 1));
       }
@@ -16595,6 +16609,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.meta.data.meta.equippedCharms.includes('BUA_SANG')) m *= 1.2;
     if (this.nightOmens.event === 'SUONG') m *= NIGHT_EVENT_EFFECTS.SUONG.visionMult;
     m *= this.nightBlessingEffects().visionMult;
+    // Audit 11.1 — Chương 2: tán đước che ánh trăng, tầm nhìn đêm ×0,8.
+    if (this.terrain.delta?.layout.chapter === 2 && this.dayCycle.isNight) m *= 0.8;
     this.lighting.playerLightMult = m;
   }
 

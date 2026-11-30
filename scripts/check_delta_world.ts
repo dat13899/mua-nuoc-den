@@ -108,4 +108,28 @@ c3.setTime(0.25);
 assert.ok(!c3.isWet(1200, 850), 'altar causeway dry at noon');
 c3.setTime(0.5);
 assert.ok(c3.isWet(1200, 850), 'altar causeway flooded by dusk');
+// Audit 11.1: CH3 them 4 POI (6 -> 10) + 3 trang nhat ky; CH2/CH3 co mechanic rieng.
+import { JOURNAL_PAGES } from '../src/delta_world.ts';
+import fs from 'node:fs';
+const read = (p: string) => fs.readFileSync(new URL('..', import.meta.url).pathname + p, 'utf8');
+const gameSrc = read('src/game.ts');
+const uiSrc = read('src/ui.ts');
+const must = (hay: string, re: RegExp, msg: string) => assert.ok(re.test(hay), msg);
+assert.equal(CHAPTERS.DAU_NGUON.pois.length, 10, 'CH3 phai co 10 POI (truoc 6)');
+for (const id of ['src_sunken', 'src_well', 'src_fisher', 'src_cache3']) {
+  assert.ok(CHAPTERS.DAU_NGUON.pois.some((p) => p.id === id), `CH3 thieu POI ${id}`);
+}
+assert.equal(CHAPTERS.DAU_NGUON.pois.filter((p) => p.kind === 'SURVIVOR').length, 1, 'CH3 co 1 nguoi song sot (Ba Sau)');
+for (const id of ['src_sunken', 'src_well', 'src_fisher']) {
+  assert.ok(JOURNAL_PAGES.some((p) => p.id === id), `thieu trang nhat ky ${id}`);
+}
+// CH2: tan duoc che tam nhin dem x0,8 + quai tang hinh tren minimap.
+must(gameSrc, /layout\.chapter === 2 && this\.dayCycle\.isNight\) m \*= 0\.8/, 'CH2 ban dem phai giam tam nhin x0,8');
+must(gameSrc, /const mangroveHide = d\.layout\.chapter === 2;/, 'minimap song phai biet chuong 2 de an quai');
+must(gameSrc, /mangroveHide && z\.type !== ZombieType\.BOSS && Math\.hypot\(z\.x - this\.player\.x, z\.y - this\.player\.y\) > 350/, 'CH2 phai an quai thuong tren minimap song khi xa hon 350');
+// CH3: ho Den rut mau ca ngay (dem -7, ngay -4) + banner duong da chim luc nuoc rong.
+must(gameSrc, /const bwDmg = this\.dayCycle\.isNight \? 7 : 4;/, 'ho Den ngay -4 / dem -7');
+must(gameSrc, /causewayAnnouncedDay/, 'phai co co bao duong da chim 1 lan/ngay');
+must(gameSrc, /Nước ròng — đường đá chìm ra đền giữa hồ đã lộ/, 'phai bao duong da chim khi nuoc rong CH3');
+
 console.log('chapters OK');

@@ -134,6 +134,21 @@ export const JOURNAL_PAGES: JournalPage[] = [
     text: 'Bát hương nguội lạnh từ lâu. Bạn thắp lại một nén. Mặt hồ khẽ rùng mình. Đêm nay, Mẹ Nước Đen sẽ tự trồi lên.',
   },
   {
+    id: 'src_sunken',
+    title: 'Ghe chìm dưới hồ Đen',
+    text: 'Mũi ghe nhô lên khỏi mặt hồ mỗi khi nước ròng. Trong khoang còn nguyên lưới và mấy hũ gạo — người chèo đã bỏ lại tất cả mà chạy về phía đền.',
+  },
+  {
+    id: 'src_well',
+    title: 'Giếng cổ đầu nguồn',
+    text: 'Giếng đào trước cả làng, nước trong veo dù hồ bên cạnh đen kịt. Dân làng tin nước giếng này rửa được lời nguyền — uống một ngụm là bớt sợ.',
+  },
+  {
+    id: 'src_fisher',
+    title: 'Bà Sáu câu cá',
+    text: 'Bà Sáu kẹt bên kia hồ từ hôm nước đen dâng. Bà bảo cá ở đây ăn mồi đen mà vẫn sống — ai câu được cá hồ Đen thì đem về làng đổi lấy tiền.',
+  },
+  {
     id: 'ending',
     title: 'Nước có nguồn',
     text: 'Mẹ Nước Đen chìm xuống lần cuối. Sáng ra, nước hồ trong dần từ giữa ra ngoài, rồi trôi xuôi về rừng đước, về bến cũ. Ở làng, Bà Tư thắp nhang cho những người không về. Mùa nước đen đã hết.',

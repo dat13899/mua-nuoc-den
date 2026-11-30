@@ -288,6 +288,7 @@ const CH3: ChapterLayout = {
   stamps: [
     { x: 700, y: 900, r: 26, e: 0.24 },
     { x: 1720, y: 880, r: 26, e: 0.24 },
+    { x: 1500, y: 1600, r: 26, e: 0.24 },
   ],
   pois: [
     { id: 'src_gate', kind: 'NOTE', x: 1110, y: 1400, page: 'src_gate' },
@@ -296,6 +297,10 @@ const CH3: ChapterLayout = {
     { id: 'src_cache1', kind: 'CACHE', x: 700, y: 900, page: 'cache' },
     { id: 'src_cache2', kind: 'CACHE', x: 1720, y: 880, page: 'cache' },
     { id: 'src_bench', kind: 'BENCH', x: 1320, y: 1400, page: 'bench' },
+    { id: 'src_sunken', kind: 'NOTE', x: 1080, y: 1000, page: 'src_sunken' },
+    { id: 'src_well', kind: 'NOTE', x: 1050, y: 1500, page: 'src_well' },
+    { id: 'src_fisher', kind: 'SURVIVOR', x: 1750, y: 1320, page: 'src_fisher', name: 'Bà Sáu', role: 'FISHER' },
+    { id: 'src_cache3', kind: 'CACHE', x: 1500, y: 1600, page: 'cache' },
   ],
   lanterns: [
     [1200, 1180],
