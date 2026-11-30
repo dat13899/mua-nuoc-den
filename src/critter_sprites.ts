@@ -838,6 +838,28 @@ export function drawTokay(ctx: Ctx, x: number, y: number, call: boolean) {
   blit(ctx, b, x, y);
 }
 
+export function drawKienVang(ctx: Ctx, x: number, y: number, crawl: boolean) {
+  const b = bake('kienvang|' + (crawl ? 1 : 0), 12, 10, 6, 9, (p) => {
+    // kien vang: than 3 dot nau vang, dau to co ham, 6 chan khoe, rau dai cong ve truoc
+    p.ball(4, 5, 2, 2, '#c89028');
+    p.ball(7, 5, 2, 2, '#e8a838');
+    p.ball(10, 5, 2, 2, '#f0c858');
+    p.fx(10, 4, 1, 1, '#141008');
+    p.line(11, 4, 13, 2, '#8a5a1a', 1);
+    p.line(10, 3, 11, 1, '#8a5a1a', 1);
+    p.line(11, 5, 13, 6, '#8a5a1a', 1);
+    p.line(4, 7, 2, 9, '#a87820', 1);
+    p.line(7, 7, 6, 9, '#a87820', 1);
+    p.line(7, 3, 6, 1, '#a87820', 1);
+    p.line(4, 3, 2, 1, '#a87820', 1);
+    if (crawl) {
+      p.px(3, 4, '#f0d878');
+      p.px(8, 4, '#f0d878');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawDungBeetle(ctx: Ctx, x: number, y: number, crawl: boolean) {
   const b = bake(`dungbeetle|${crawl ? 1 : 0}`, 12, 10, 6, 9, (p) => {
     // bo hung: mai den bong tron nhu hat dau, chan khoe dao dat, sung nho

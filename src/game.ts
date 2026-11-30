@@ -987,6 +987,9 @@ export class Game {
   /** Vòng 43 — bắt tắc kè buổi sáng: sáng (0.05–0.3) nắng ráo, tắc kè đậu trên vách nhà gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $5/con cho trẻ con */
   private tokays: { x: number; y: number; t: number }[] = [];
   private tokayT = 0;
+  /** Vòng 44 — bắt kiến vàng buổi sáng: sáng (0.05–0.3) nắng ráo, kiến vàng bò trên gốc cây gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $2/con cho trẻ con */
+  private kienVang: { x: number; y: number; t: number }[] = [];
+  private kienVangT = 0;
   /** Vòng 37 — cải thiện B: Mực sủa báo bọ cánh cam đậu trên lá lần đầu trong ngày (1 lần/ngày) */
   private ladybugBarkDay = -1;
   /** Vòng 38 — cải thiện B: Mực sủa báo bọ hung bò lên bãi cỏ lần đầu trong ngày (1 lần/ngày) */
@@ -7935,6 +7938,8 @@ export class Game {
     this.mantisT = 0;
     this.tokays = [];
     this.tokayT = 0;
+    this.kienVang = [];
+    this.kienVangT = 0;
     this.ladybugBarkDay = -1;
     this.dungBeetleBarkDay = -1;
     this.gardenSnailBarkDay = -1;
@@ -17171,6 +17176,35 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
         this.particles.spawnFloatingText('Bắt được con tắc kè kêu tắc tắc, bán cho trẻ con $5', c.x, c.y - 24, '#e8a040', 11);
       }
     }
+    // Vòng 44 — bắt kiến vàng buổi sáng: sáng nắng ráo kiến vàng bò trên gốc cây gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $2/con cho trẻ con
+    if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.weather.intensity < 0.3 && this.terrain.delta) {
+      this.kienVangT -= dt;
+      if (this.kienVangT <= 0 && this.kienVang.length < 3) {
+        this.kienVangT = 4;
+        const d = this.terrain.delta;
+        const trees = d.palms.filter((t) => Math.hypot(t.x - d.village.x, t.y - d.village.y) < 450);
+        for (let k = 0; k < 10; k++) {
+          if (trees.length === 0) break;
+          const tr = trees[Math.floor(Math.random() * trees.length)];
+          const x = tr.x + (Math.random() * 24 - 12);
+          const y = tr.y + 6 + Math.random() * 10;
+          if (d.depthAt(x, y) > 0) continue;
+          this.kienVang.push({ x, y, t: 45 });
+          break;
+        }
+      }
+    } else if (this.kienVang.length) this.kienVang = [];
+    for (const c of this.kienVang) c.t -= dt;
+    this.kienVang = this.kienVang.filter((c) => c.t > 0);
+    for (let i = this.kienVang.length - 1; i >= 0; i--) {
+      const c = this.kienVang[i];
+      if (!this.player.isDead && Math.hypot(c.x - this.player.x, c.y - this.player.y) < 22) {
+        this.kienVang.splice(i, 1);
+        this.player.cash += 2;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText('Bắt được con kiến vàng bụng to, bán cho trẻ con $2', c.x, c.y - 24, '#e8c020', 11);
+      }
+    }
     // Vong 21 — tom cang xanh dem: ban dem tom cang len bo song gan lang
     if (this.dayCycle.isNight && this.terrain.delta) {
       this.prawnT -= dt;
@@ -22332,7 +22366,7 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       });
       this.camera.restoreTransform(ctx);
     }
-    if (this.frogs.length || this.crickets.length || this.prawns.length || this.snakes.length || this.turtle || this.cicadas.length || this.dragonflies.length || this.butterflies.length || this.grasshoppers.length || this.ladybugs.length || this.dungBeetles.length || this.gardenSnails.length || this.riceSnails.length || this.congGios.length || this.mantises.length || this.tokays.length) {
+    if (this.frogs.length || this.crickets.length || this.prawns.length || this.snakes.length || this.turtle || this.cicadas.length || this.dragonflies.length || this.butterflies.length || this.grasshoppers.length || this.ladybugs.length || this.dungBeetles.length || this.gardenSnails.length || this.riceSnails.length || this.congGios.length || this.mantises.length || this.tokays.length || this.kienVang.length) {
       this.camera.applyTransform(ctx);
       for (const f of this.frogs) {
         if (this.camera.isVisible(f.x, f.y, 20)) CS.drawFrog(ctx, f.x, f.y, Math.floor(this.runClock * 2 + f.x) % 5 === 0);
@@ -22372,6 +22406,9 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       }
       for (const c of this.tokays) {
         if (this.camera.isVisible(c.x, c.y, 20)) CS.drawTokay(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 4 === 0);
+      }
+      for (const c of this.kienVang) {
+        if (this.camera.isVisible(c.x, c.y, 20)) CS.drawKienVang(ctx, c.x, c.y, Math.floor(this.runClock * 2 + c.x) % 3 === 0);
       }
       for (const q of this.prawns) {
         if (this.camera.isVisible(q.x, q.y, 20)) CS.drawPrawn(ctx, q.x, q.y, this.runClock + q.x);
