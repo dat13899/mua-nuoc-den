@@ -12,8 +12,8 @@ export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
 export const RES_NAME: Record<Res, string> = { TRE: 'Tre', DAU: 'Dầu', SAT: 'Sắt vụn', DUA: 'Dừa' };
 
-export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'TUONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY' | 'DEN_TROI' | 'MUOI' | 'LUOI_SONG' | 'HO_PHAP' | 'CHUONG_GIO' | 'LON';
-export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG', 'TUONG', 'CHOI', 'MEO', 'HO', 'LUA', 'PHAO', 'SUNG_BAY', 'DEN_TROI', 'MUOI', 'LUOI_SONG', 'HO_PHAP', 'CHUONG_GIO', 'LON'];
+export type BuildKind = 'RAO' | 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'THAP' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'TUONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY' | 'DEN_TROI' | 'MUOI' | 'LUOI_SONG' | 'HO_PHAP' | 'CHUONG_GIO' | 'LON' | 'TUONG_DA' | 'NHA_DAN' | 'KHO' | 'GIENG';
+export const BUILD_ORDER: BuildKind[] = ['RAO', 'CHONG', 'LUOI', 'LU_DAU', 'DEN', 'THAP', 'BU_NHIN', 'HOA_DANG', 'COT_SET', 'NOM', 'DIEU', 'AO_CA', 'CAU_KHI', 'CHUONG', 'TO_ONG', 'TUONG', 'CHOI', 'MEO', 'HO', 'LUA', 'PHAO', 'SUNG_BAY', 'DEN_TROI', 'MUOI', 'LUOI_SONG', 'HO_PHAP', 'CHUONG_GIO', 'LON', 'TUONG_DA', 'NHA_DAN', 'KHO', 'GIENG'];
 
 export interface Blueprint {
   name: string;
@@ -52,7 +52,14 @@ export const BLUEPRINTS: Record<BuildKind, Blueprint> = {
   DIEU: { name: 'Diều sáo', cost: { TRE: 2 }, hint: 'Thả diều có gắn sáo. Tiếng sáo vi vu làm ma lai không dám sà xuống quanh đây', wet: false },
   COT_SET: { name: 'Cột thu lôi', cost: { TRE: 2, SAT: 2 }, hint: 'Trời giông thì sét đánh vô đây. Cắm giữa nước hay giữa bầy là ăn trọn', wet: true },
   BU_NHIN: { name: 'Bù nhìn', cost: { TRE: 2, DUA: 1 }, hint: 'Dụ cả bầy xúm lại cấu xé. Đặt giữa vũng dầu hay hố chông', wet: true },
+  TUONG_DA: { name: 'Tường đá', cost: {}, hint: 'Xây tường bằng đá tảng: cứng hơn tường đất nhiều, Người Chìm phá lâu mới đổ. Công trình giữ lại qua các lần chơi.', wet: false },
+  NHA_DAN: { name: 'Nhà dân', cost: {}, hint: 'Dựng thêm một căn nhà sàn cho dân mới tới ở: +2 chỗ ở. Công trình giữ lại qua các lần chơi.', wet: false },
+  KHO: { name: 'Kho làng', cost: {}, hint: 'Dựng kho chứa đồ chung của làng: +50 ô chứa. Công trình giữ lại qua các lần chơi.', wet: false },
+  GIENG: { name: 'Giếng làng', cost: {}, hint: 'Đào giếng đá: đứng gần giếng thì lòng yên, bớt sợ. Công trình giữ lại qua các lần chơi.', wet: false },
 };
+
+/** 4 loại công trình vĩnh viễn mới (GĐ2): giá $+gỗ/đá ở bigupdate.ts, không trả bằng nguyên liệu cũ. */
+export const NEW_VILLAGE_KINDS: readonly BuildKind[] = ['TUONG_DA', 'NHA_DAN', 'KHO', 'GIENG'];
 
 export interface ResNode {
   id: number;
@@ -67,6 +74,10 @@ export interface ResNode {
 export interface Trap {
   id: number;
   kind: 'CHONG' | 'LUOI' | 'LU_DAU' | 'DEN' | 'BU_NHIN' | 'HOA_DANG' | 'COT_SET' | 'NOM' | 'DIEU' | 'AO_CA' | 'CAU_KHI' | 'CHUONG' | 'TO_ONG' | 'CHOI' | 'MEO' | 'HO' | 'LUA' | 'PHAO' | 'SUNG_BAY' | 'DEN_TROI' | 'MUOI' | 'LUOI_SONG' | 'HO_PHAP' | 'CHUONG_GIO' | 'LON';
+  /** GĐ2: bẫy/công trình giữ lại qua các lần chơi (đồng bộ với VillageSaveData.structures) */
+  persistent?: boolean;
+  /** Id của bản ghi VillageStructure tương ứng trong save (để đồng bộ HP khi phá/hỏng) */
+  structId?: number;
   x: number;
   y: number;
   /** Spikes: seconds of stabbing left. Net: drops left. Jar: seconds until it crumbles. */
@@ -177,6 +188,9 @@ export class Village {
   }
 
   canAfford(k: BuildKind): boolean {
+    // 4 loại mới trả bằng $+gỗ/đá (không phải tre/dầu/sắt/dừa): Village không biết tiền,
+    // game kiểm tra riêng bằng canAffordPersistent (B4). Chặn ở đây để không dựng miễn phí.
+    if ((NEW_VILLAGE_KINDS as readonly string[]).includes(k)) return false;
     const c = BLUEPRINTS[k].cost;
     return RES_ORDER.every((r) => this.res[r] >= (c[r] ?? 0));
   }
@@ -535,6 +549,181 @@ case 'MEO':
     }
   }
 
+  /** Footprint (hộp va chạm) của công trình dạng barricade: tường dùng fenceBox, nhà/kho/giếng có cỡ riêng */
+  structureBox(k: BuildKind, x: number, y: number): { x: number; y: number; w: number; h: number } {
+    if (k === 'RAO' || k === 'TUONG' || k === 'TUONG_DA') return this.fenceBox(x, y);
+    if (k === 'NHA_DAN') return { x: snap(x - 50), y: snap(y - 32), w: 100, h: 64 };
+    if (k === 'KHO') return { x: snap(x - 40), y: snap(y - 28), w: 80, h: 56 };
+    if (k === 'GIENG') return { x: snap(x - 20), y: snap(y - 20), w: 40, h: 40 };
+    return { x: snap(x - 8), y: snap(y - 8), w: 16, h: 16 };
+  }
+
+  /** Tường đá: đá tảng xám xếp so le trên nền vữa, nứt dần khi bị phá (đặt sau renderFence) */
+  static renderStoneWall(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, hp: number) {
+    const X = Math.round(x / 2) * 2;
+    const Y = Math.round(y / 2) * 2;
+    const W = Math.round(w / 2) * 2;
+    const H = Math.max(Math.round(h / 2) * 2, 8);
+    const band = hp < 0.35 ? 2 : hp < 0.7 ? 1 : 0;
+    const b = bake(`wall|stone|${W}|${H}|${band}`, W + 4, H + 34, 0, 0, (p) => {
+      p.zoom(2);
+      p.rect(0, 0, (W + 4) / 2, (H + 34) / 2, '#17130e');
+      p.rect(1, 1, W / 2, (H + 28) / 2, '#4a463e');
+      // từng hàng đá so le: đá xám nhạt xen đá xám đậm, mạch vữa tối
+      const rows = 3;
+      for (let r = 0; r < rows; r++) {
+        const y0 = 2 + Math.floor((r * (H + 26)) / rows / 2);
+        const y1 = 2 + Math.floor(((r + 1) * (H + 26)) / rows / 2);
+        const off = r % 2 ? 5 : 0;
+        for (let kx = 1 + off; kx < W / 2 - 2; kx += 10) {
+          const c = (kx + r * 3) % 20 < 10 ? '#8a8578' : '#6e6a60';
+          p.rect(kx, y0, Math.min(9, W / 2 - 2 - kx), Math.max(1, y1 - y0 - 1), c);
+          p.rect(kx, y0, Math.min(9, W / 2 - 2 - kx), 1, '#a8a294');
+        }
+      }
+      p.rect(1, 1, W / 2, 2, '#b8b2a4');
+      if (band > 0) for (let k = 8; k < W - 8; k += 22) {
+        p.rect(1 + k / 2, 3, 1, 5, '#17130e');
+        p.rect(2 + k / 2, 7, 1, 4, '#17130e');
+        if (band > 1) p.rect(3 + k / 2, 10, 1, 5, '#17130e');
+      }
+    });
+    ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
+    ctx.fillRect(X + 2, Y + H, W, 4);
+    blit(ctx, b, X - 2, Y - 32, false, 1);
+  }
+
+  /** Nhà dân: nhà sàn nhỏ — mái lá, vách ván, cửa + cửa sổ sáng đèn, chân cột có giằng chéo */
+  static renderHouse(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, hp: number) {
+    const X = Math.round(x / 2) * 2;
+    const Y = Math.round(y / 2) * 2;
+    const W = Math.round(w / 2) * 2;
+    const H = Math.max(Math.round(h / 2) * 2, 8);
+    const band = hp < 0.35 ? 2 : hp < 0.7 ? 1 : 0;
+    // canvas: rộng W+4, cao H+92; chân nhà (đáy hộp) ở đáy canvas -> blit tại Y-92
+    const b = bake(`house|village|${W}|${band}`, W + 4, H + 92, 0, 0, (p) => {
+      p.zoom(2);
+      const VW = (W + 4) / 2;
+      const VH = (H + 92) / 2;
+      p.rect(0, 0, VW, VH, '#2a1a0e');
+      const cx = VW / 2;
+      // mái lá: 3 bậc thu dần lên, rìa tối, gân rơm vàng
+      for (let r = 0; r < 3; r++) {
+        const y0 = 2 + r * 5;
+        const w0 = VW - 4 - r * 6;
+        p.rect(cx - w0 / 2, y0, w0, 5, r === 2 ? '#6a4a24' : '#8a6a34');
+        p.rect(cx - w0 / 2, y0, w0, 1, '#c8a05a');
+      }
+      // vách ván: nâu ấm, khe tối giữa các tấm
+      p.rect(4, 17, VW - 8, 26, '#a8804a');
+      for (let kx = 8; kx < VW - 8; kx += 6) p.rect(kx, 17, 1, 26, '#6a4a2a');
+      p.rect(4, 17, VW - 8, 2, '#c8a05a');
+      // cửa + cửa sổ sáng đèn
+      p.rect(cx - 5, 29, 10, 14, '#3a2410');
+      p.rect(cx - 4, 30, 8, 12, '#5a3a1a');
+      p.rect(cx - 4, 30, 8, 2, '#ffd890');
+      p.rect(cx + 10, 22, 8, 8, '#2a1a0e');
+      p.rect(cx + 11, 23, 6, 6, '#ffd890');
+      p.rect(cx - 18, 22, 8, 8, '#2a1a0e');
+      p.rect(cx - 17, 23, 6, 6, '#c8e8f0');
+      // chân cột + giằng chéo
+      for (const sx of [6, VW - 10]) {
+        p.rect(sx, 43, 4, VH - 43, '#5a3a1a');
+        p.rect(sx, 43, 4, 2, '#7a5a34');
+      }
+      p.rect(8, 52, 4, 2, '#5a3a1a');
+      p.rect(VW - 12, 52, 4, 2, '#5a3a1a');
+      for (let k = 0; k < 8; k++) {
+        p.px(10 + k, 50 + Math.floor(k / 2), '#5a3a1a');
+        p.px(VW - 10 - k, 50 + Math.floor(k / 2), '#5a3a1a');
+      }
+      if (band > 0) {
+        p.rect(cx - 12, 20, 1, 10, '#2a1a0e');
+        p.rect(cx + 6, 26, 1, 8, '#2a1a0e');
+        if (band > 1) p.rect(cx - 2, 18, 1, 12, '#2a1a0e');
+      }
+    });
+    ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
+    ctx.fillRect(X + 2, Y + H, W, 4);
+    blit(ctx, b, X - 2, Y - 92, false, 1);
+  }
+
+  /** Kho làng: chòi chứa đồ — mái tôn nghiêng, vách ván xám, cửa lớn có giằng chéo, bao tải bên cạnh */
+  static renderShed(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, hp: number) {
+    const X = Math.round(x / 2) * 2;
+    const Y = Math.round(y / 2) * 2;
+    const W = Math.round(w / 2) * 2;
+    const H = Math.max(Math.round(h / 2) * 2, 8);
+    const band = hp < 0.35 ? 2 : hp < 0.7 ? 1 : 0;
+    const b = bake(`shed|village|${W}|${band}`, W + 4, H + 70, 0, 0, (p) => {
+      p.zoom(2);
+      const VW = (W + 4) / 2;
+      const VH = (H + 70) / 2;
+      p.rect(0, 0, VW, VH, '#2a1a0e');
+      const cx = VW / 2;
+      // mái tôn nghiêng
+      p.rect(2, 2, VW - 4, 6, '#5a6a72');
+      p.rect(2, 2, VW - 4, 1, '#8a9aa2');
+      for (let kx = 6; kx < VW - 4; kx += 6) p.rect(kx, 3, 1, 4, '#3a4a52');
+      // vách ván xám nâu
+      p.rect(4, 8, VW - 8, VH - 8, '#8a6a44');
+      for (let kx = 8; kx < VW - 8; kx += 6) p.rect(kx, 8, 1, VH - 8, '#5a4424');
+      // cửa lớn có giằng chéo
+      p.rect(cx - 8, VH - 22, 16, 22, '#3a2410');
+      p.rect(cx - 7, VH - 21, 14, 20, '#6a4a2a');
+      for (let k = 0; k < 12; k++) {
+        p.px(cx - 6 + k, VH - 20 + k, '#3a2410');
+        p.px(cx + 6 - k, VH - 20 + k, '#3a2410');
+      }
+      // bao tải + thúng bên cạnh
+      p.rect(5, VH - 10, 8, 10, '#c8b070');
+      p.rect(6, VH - 10, 6, 2, '#a88858');
+      p.rect(VW - 13, VH - 8, 8, 8, '#7a5a34');
+      if (band > 0) {
+        p.rect(cx + 12, 12, 1, 10, '#2a1a0e');
+        if (band > 1) p.rect(cx - 12, 16, 1, 8, '#2a1a0e');
+      }
+    });
+    ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
+    ctx.fillRect(X + 2, Y + H, W, 4);
+    blit(ctx, b, X - 2, Y - 70, false, 1);
+  }
+
+  /** Giếng làng: thành giếng đá tròn, hai cột + mái lá nhỏ, dây + gàu, mặt nước xanh lấp lánh */
+  static renderWell(ctx: CanvasRenderingContext2D, x: number, y: number, hp: number) {
+    const X = Math.round(x / 2) * 2;
+    const Y = Math.round(y / 2) * 2;
+    const band = hp < 0.35 ? 2 : hp < 0.7 ? 1 : 0;
+    const b = bake(`well|village|${band}`, 48, 64, 0, 0, (p) => {
+      p.zoom(2);
+      p.rect(0, 0, 24, 32, '#2a1a0e');
+      // hai cột + mái lá
+      p.rect(3, 2, 2, 14, '#5a3a1a');
+      p.rect(19, 2, 2, 14, '#5a3a1a');
+      p.rect(1, 0, 22, 4, '#8a6a34');
+      p.rect(1, 0, 22, 1, '#c8a05a');
+      // dây + gàu treo giữa
+      p.rect(11, 4, 2, 6, '#c8b070');
+      p.rect(9, 10, 6, 4, '#6a4a2a');
+      // thành giếng: đá xám xếp vòng, mặt nước xanh
+      for (let kx = 4; kx < 20; kx += 4) {
+        p.rect(kx, 16, 3, 4, (kx / 4) % 2 ? '#8a8578' : '#6e6a60');
+        p.rect(kx, 20, 3, 4, (kx / 4) % 2 ? '#6e6a60' : '#8a8578');
+      }
+      p.rect(5, 17, 14, 6, '#2a4a5a');
+      p.px(8, 19, '#7ac8e8');
+      p.px(14, 21, '#7ac8e8');
+      p.px(11, 18, '#a8e0f0');
+      if (band > 0) {
+        p.rect(7, 16, 1, 8, '#17130e');
+        if (band > 1) p.rect(16, 16, 1, 8, '#17130e');
+      }
+    });
+    ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
+    ctx.fillRect(X - 22, Y + 2, 44, 4);
+    blit(ctx, b, X - 24, Y - 40, false, 1);
+  }
+
   /** Fence box for a placement at (x, y) */
   fenceBox(x: number, y: number): { x: number; y: number; w: number; h: number } {
     return this.rotated ? { x: snap(x - 8), y: snap(y - 36), w: 16, h: 72 } : { x: snap(x - 40), y: snap(y - 8), w: 80, h: 16 };
@@ -560,6 +749,18 @@ case 'MEO':
       ctx.fillRect(snap(x) - 12, snap(y) - 24, 24, 24);
       ctx.fillStyle = '#8a6a34';
       ctx.fillRect(snap(x) - 2, snap(y) - 34, 20, 6);
+    } else if (k === 'TUONG_DA') {
+      const b = this.structureBox(k, x, y);
+      Village.renderStoneWall(ctx, b.x, b.y, b.w, b.h, 1);
+    } else if (k === 'NHA_DAN') {
+      const b = this.structureBox(k, x, y);
+      Village.renderHouse(ctx, b.x, b.y, b.w, b.h, 1);
+    } else if (k === 'KHO') {
+      const b = this.structureBox(k, x, y);
+      Village.renderShed(ctx, b.x, b.y, b.w, b.h, 1);
+    } else if (k === 'GIENG') {
+      const b = this.structureBox(k, x, y);
+      Village.renderWell(ctx, b.x + b.w / 2, b.y + b.h, 1);
     } else {
       const fake: Trap = { id: 0, kind: k, x: snap(x), y: snap(y), life: k === 'LUOI' ? 3 : 1, maxLife: 1, timer: 0, snap: 0, blood: 0 };
       this.renderTrap(ctx, fake, time, false);
