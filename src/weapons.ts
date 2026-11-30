@@ -157,6 +157,83 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
     range: 1050,
     color: '#facc15',
   },
+  /** GĐ4: 4 súng mở bằng Hồn (cost $ = 0: không bán ở ghe hàng rong, chỉ mở ở màn Mở khóa). */
+  [WeaponType.ROGUE_SHOTGUN]: {
+    type: WeaponType.ROGUE_SHOTGUN,
+    name: 'Súng Săn',
+    shortName: 'SĂN',
+    description: 'Súng săn hai nòng cưa ngắn: một phát xòe năm viên, mạnh ở gần, chậm mà chắc.',
+    cost: 0,
+    ammoPackCost: 0,
+    ammoPackAmount: 20,
+    damage: 30,
+    fireRate: 1.1,
+    magazineSize: 5,
+    reloadTime: 1.8,
+    bulletSpeed: 860,
+    spread: 0.24,
+    bulletsPerShot: 5,
+    knockback: 300,
+    range: 480,
+    color: '#f97316',
+  },
+  [WeaponType.ROGUE_RIFLE]: {
+    type: WeaponType.ROGUE_RIFLE,
+    name: 'Súng Bắn Tỉa',
+    shortName: 'TỈA',
+    description: 'Súng bắn tỉa độ lại: xa, chuẩn, một viên là một con nằm xuống.',
+    cost: 0,
+    ammoPackCost: 0,
+    ammoPackAmount: 20,
+    damage: 160,
+    fireRate: 0.9,
+    magazineSize: 5,
+    reloadTime: 2.0,
+    bulletSpeed: 1600,
+    spread: 0.005,
+    bulletsPerShot: 1,
+    knockback: 260,
+    range: 1400,
+    color: '#7dd3fc',
+  },
+  [WeaponType.ROGUE_DUAL]: {
+    type: WeaponType.ROGUE_DUAL,
+    name: 'Lục Đôi',
+    shortName: 'ĐÔI',
+    description: 'Hai cây lục cùng bắn: nhanh như chớp, đạn bay như mưa.',
+    cost: 0,
+    ammoPackCost: 0,
+    ammoPackAmount: 60,
+    damage: 26,
+    fireRate: 9.0,
+    magazineSize: 24,
+    reloadTime: 1.3,
+    bulletSpeed: 1100,
+    spread: 0.09,
+    bulletsPerShot: 1,
+    knockback: 90,
+    range: 800,
+    color: '#facc15',
+  },
+  [WeaponType.ROGUE_CROSSBOW]: {
+    type: WeaponType.ROGUE_CROSSBOW,
+    name: 'Nỏ Liên Thanh',
+    shortName: 'NỎ',
+    description: 'Nỏ liên thanh tự chế: không tiếng, không tốn đạn thường — tên tự vót lấy.',
+    cost: 0,
+    ammoPackCost: 0,
+    ammoPackAmount: 0,
+    damage: 55,
+    fireRate: 2.2,
+    magazineSize: 10,
+    reloadTime: 1.1,
+    bulletSpeed: 900,
+    spread: 0.02,
+    bulletsPerShot: 1,
+    knockback: 120,
+    range: 900,
+    color: '#a78bfa',
+  },
 };
 
 /** Per-gun stats you can work on at the trader's boat, each 0..GUN_STAT_MAX */
@@ -198,7 +275,7 @@ export class WeaponInstance {
     this.base = WEAPON_DEFINITIONS[type];
     this.config = { ...this.base };
     this.currentAmmo = this.config.magazineSize;
-    this.reserveAmmo = type === WeaponType.PISTOL ? Infinity : initialReserve;
+    this.reserveAmmo = type === WeaponType.PISTOL || type === WeaponType.ROGUE_CROSSBOW ? Infinity : initialReserve;
     this.isUnlocked = isUnlocked;
   }
 
@@ -224,6 +301,14 @@ export class WeaponInstance {
         return 'Void Prism';
       case WeaponType.MINIGUN:
         return 'Shredder HE';
+      case WeaponType.ROGUE_SHOTGUN:
+        return 'Săn Đêm';
+      case WeaponType.ROGUE_RIFLE:
+        return 'Mắt Đại Bàng';
+      case WeaponType.ROGUE_DUAL:
+        return 'Song Sát';
+      case WeaponType.ROGUE_CROSSBOW:
+        return 'Nỏ Vô Thanh';
     }
   }
 

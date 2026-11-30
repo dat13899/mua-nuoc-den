@@ -121,6 +121,12 @@ export class GameAssets {
       [WeaponType.TESLA_CANNON]: loadSheet('/assets/pixel/wp_tesla_cannon_rot.png', 24, 24, 16, 1),
       [WeaponType.RAILGUN]: loadSheet('/assets/pixel/wp_railgun_rot.png', 24, 24, 16, 1),
       [WeaponType.MINIGUN]: loadSheet('/assets/pixel/wp_minigun_rot.png', 24, 24, 16, 1),
+      // GĐ4: tam dung sheet cua sung cu gan nhat (map nay hien chua dung o dau;
+      // hinh sung cam tay that dung buildHeldGuns trong useRiverFolkArt).
+      [WeaponType.ROGUE_SHOTGUN]: loadSheet('/assets/pixel/wp_shotgun_rot.png', 24, 24, 16, 1),
+      [WeaponType.ROGUE_RIFLE]: loadSheet('/assets/pixel/wp_rifle_rot.png', 24, 24, 16, 1),
+      [WeaponType.ROGUE_DUAL]: loadSheet('/assets/pixel/wp_pistol_rot.png', 24, 24, 16, 1),
+      [WeaponType.ROGUE_CROSSBOW]: loadSheet('/assets/pixel/wp_railgun_rot.png', 24, 24, 16, 1),
     };
     this.pixelCampfireSheet = loadSheet('/assets/pixel/prop_campfire.png', 16, 13, 6, 1);
     this.pixelTree = loadImage('/assets/pixel/prop_tree.png');
@@ -146,7 +152,7 @@ export class GameAssets {
   /** Replace the operator and enemy sheets with the code-drawn Mùa Nước Đen characters. */
   useRiverFolkArt() {
     this.pixelOperatorSheets = buildFolkSheets();
-    buildHeldGuns(['PISTOL', 'SHOTGUN', 'RIFLE', 'GRENADE_LAUNCHER', 'FLAMETHROWER', 'TESLA_CANNON', 'RAILGUN', 'MINIGUN']);
+    buildHeldGuns(['PISTOL', 'SHOTGUN', 'RIFLE', 'GRENADE_LAUNCHER', 'FLAMETHROWER', 'TESLA_CANNON', 'RAILGUN', 'MINIGUN', 'ROGUE_SHOTGUN', 'ROGUE_RIFLE', 'ROGUE_DUAL', 'ROGUE_CROSSBOW']);
     const drowned = buildDrownedSheets();
     this.pixelZombieSheets = drowned.zombies;
     this.pixelBossTyrantSheet = drowned.zombies[ZombieType.BOSS];

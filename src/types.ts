@@ -15,6 +15,11 @@ export enum WeaponType {
   TESLA_CANNON = 'TESLA_CANNON',
   RAILGUN = 'RAILGUN',
   MINIGUN = 'MINIGUN',
+  /** GĐ4: 4 súng mở bằng Hồn (không bán bằng $ ở ghe hàng rong). */
+  ROGUE_SHOTGUN = 'ROGUE_SHOTGUN',
+  ROGUE_RIFLE = 'ROGUE_RIFLE',
+  ROGUE_DUAL = 'ROGUE_DUAL',
+  ROGUE_CROSSBOW = 'ROGUE_CROSSBOW',
 }
 
 export interface WeaponConfig {

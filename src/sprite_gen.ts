@@ -910,6 +910,49 @@ export function buildWeaponIcons() {
     p(4.5, 8, 0.5, 1, '#8a6a1a');
     p(17.5, 2, 0.5, 4, '#1a1a1e'); // dau nong
   });
+  // GĐ4: icon 4 súng mở bằng Hồn
+  weaponIcons.ROGUE_SHOTGUN = make((p) => {
+    p(4, 4, 8, 2, '#6a3a1a'); // bang cua ngan
+    p(4, 4, 8, 1, '#8a5a30');
+    p(12, 3, 8, 1, IRON_L);
+    p(12, 4, 8, 1, IRON);
+    p(12, 3.5, 8, 0.5, '#2a2a30'); // ranh nong doi
+    p(14, 5, 3, 1, '#c9a24a'); // dai dong
+    p(5, 6, 2, 3, '#6a3a1a'); // tay cam
+    p(19.5, 3, 0.5, 2, '#1a1a1e'); // dau nong
+    p(9, 5, 0.5, 1, '#c9a24a'); // oc vit
+  });
+  weaponIcons.ROGUE_RIFLE = make((p) => {
+    p(2, 4, 7, 2, WOOD);
+    p(2, 4, 7, 1, '#b07a44');
+    p(9, 4, 11, 1, IRON); // nong dai
+    p(9, 3.5, 11, 0.5, IRON_L);
+    p(11, 2, 4, 1, IRON); // ong ngam
+    p(12, 2, 1, 1, '#bde8ff'); // kinh ngam
+    p(15, 5, 3, 1, '#8a5a30'); // op tay
+    p(6, 6, 2, 3, WOOD_D); // tay cam
+    p(19.5, 3.5, 0.5, 1, '#1a1a1e'); // dau nong
+  });
+  weaponIcons.ROGUE_DUAL = make((p) => {
+    p(4, 2, 9, 1, IRON_L);
+    p(4, 3, 9, 1, IRON); // nong tren
+    p(4, 5, 9, 1, IRON_L);
+    p(4, 6, 9, 1, IRON); // nong duoi
+    p(5, 7, 2, 2, WOOD); // tay cam tren
+    p(8, 7, 2, 2, WOOD_D); // tay cam duoi
+    p(13, 2.5, 0.5, 1, '#c9a24a');
+    p(13, 5.5, 0.5, 1, '#c9a24a');
+  });
+  weaponIcons.ROGUE_CROSSBOW = make((p) => {
+    p(2, 4, 10, 2, WOOD); // bang no
+    p(2, 4, 10, 1, '#b07a44');
+    p(10, 2, 2, 6, IRON); // canh no
+    p(8, 1, 1, 2, IRON_L); // canh tren
+    p(8, 7, 1, 2, IRON_L); // canh duoi
+    p(12, 4, 7, 1, '#8a6a3a'); // ten
+    p(18.5, 4, 1, 1, '#e8e0c8'); // mui ten
+    p(5, 6, 2, 2, WOOD_D); // tay cam
+  });
 }
 
 // ------------------------------------------------------------------ held guns, pre-rotated
@@ -1049,6 +1092,61 @@ function drawGunFlat(g: Pix, type: string) {
       g.rect(13.5, 8, 0.5, 1, '#8a7a3a');
       g.px(21.5, 3.5, '#ffffff'); // mui lao sang
       g.px(25.5, 5.5, '#ffffff');
+      break;
+    case 'ROGUE_SHOTGUN':
+      // sung san cua ngan: bang go toi, nong doi ngan, dai dong
+      g.rect(0, 5, 7, 4, '#6a3a1a');
+      g.rect(0, 5, 7, 1, '#8a5a30');
+      g.rect(7, 4, 4, 3, '#6a3a1a');
+      g.rect(11, 3, 13, 2, IRON);
+      g.rect(11, 3, 13, 1, IRON_L);
+      g.rect(11, 3.5, 13, 0.5, '#2a2a30');
+      g.rect(14, 5, 4, 2, BRASS);
+      g.px(23.5, 3, '#1a1a1e');
+      g.px(23.5, 4, '#1a1a1e');
+      g.px(8.5, 4.5, BRASS);
+      g.rect(1.5, 6, 0.5, 2, '#5a3f28');
+      g.px(8, 7, IRON);
+      break;
+    case 'ROGUE_RIFLE':
+      // sung ban tia: nong dai manh, ong ngam, bang dan
+      g.rect(0, 5, 7, 3, WOOD);
+      g.rect(0, 5, 7, 1, WOOD_L);
+      g.rect(7, 4, 9, 3, IRON);
+      g.rect(7, 4, 9, 1, IRON_L);
+      g.rect(16, 4, 12, 1, IRON);
+      g.rect(11, 2, 5, 1, IRON);
+      g.px(13, 2, '#bde8ff');
+      g.rect(14, 5, 6, 1, WOOD_L);
+      g.rect(10, 7, 3, 3, IRON);
+      g.px(27.5, 4, '#1a1a1e');
+      g.rect(16, 4.5, 12, 0.5, '#2a2a30');
+      g.px(8.5, 5.5, BRASS);
+      break;
+    case 'ROGUE_DUAL':
+      // luc doi: hai khau luc chong len nhau
+      g.rect(5, 3, 3, 3, WOOD);
+      g.rect(5, 7, 3, 3, WOOD);
+      g.rect(8, 3, 6, 2, IRON);
+      g.rect(8, 3, 6, 1, IRON_L);
+      g.rect(8, 7, 6, 2, IRON);
+      g.rect(8, 7, 6, 1, IRON_L);
+      g.px(13.5, 3, '#1a1a1e');
+      g.px(13.5, 7, '#1a1a1e');
+      g.px(9, 4, BRASS);
+      g.px(9, 8, BRASS);
+      break;
+    case 'ROGUE_CROSSBOW':
+      // no lien thanh: bang go, canh no, ten san
+      g.rect(0, 5, 10, 3, WOOD);
+      g.rect(0, 5, 10, 1, WOOD_L);
+      g.rect(10, 2, 2, 8, IRON);
+      g.rect(8, 0, 2, 3, IRON_L);
+      g.rect(8, 9, 2, 3, IRON_L);
+      g.rect(11, 4, 12, 1, '#8a6a3a');
+      g.px(23, 4, '#e8e0c8');
+      g.rect(12, 5, 1, 2, IRON);
+      g.px(6, 8, IRON);
       break;
     default: // MINIGUN
       g.rect(1, 3, 9, 6, IRON);
