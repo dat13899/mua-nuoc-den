@@ -1,4 +1,5 @@
 import { MetaSaveData, MetaUpgradeKey, GameSettings } from './types';
+import { defaultRogueMeta, defaultVillageSave, normalizeRogueMeta, normalizeVillageSave } from './bigupdate';
 import { ACHIEVEMENTS } from './achievements';
 
 const STORAGE_KEY = 'zombie_sector04_meta_v2';
@@ -97,6 +98,8 @@ export class MetaManager {
             muted: parsed.settings?.muted ?? DEFAULT_SETTINGS.muted,
             viewHeight: parsed.settings?.viewHeight ?? DEFAULT_SETTINGS.viewHeight,
           },
+          village: normalizeVillageSave(parsed.village),
+          meta: normalizeRogueMeta(parsed.meta),
         };
       }
     } catch {
@@ -119,6 +122,8 @@ export class MetaManager {
       seenTips: [],
       upgrades: Object.fromEntries(META_UPGRADE_DEFS.map((d) => [d.key, 0])) as Record<MetaUpgradeKey, number>,
       settings: { ...DEFAULT_SETTINGS },
+      village: defaultVillageSave(),
+      meta: defaultRogueMeta(),
     };
   }
 

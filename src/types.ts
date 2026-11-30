@@ -471,6 +471,83 @@ export interface GameSettings {
   viewHeight: number;
 }
 
+// ------------------------------------------------------------------ big update: Lang Song + Dem Sinh Tu
+// Tang du lieu luu tru vinh vien (giua cac lan choi). Giai doan 1 chi co type +
+// mac dinh + chuan hoa; luat choi (xay, giao viec, mo khoa) o cac giai doan sau.
+
+/** 10 loai cong trinh cua Lang Song (ke hoach muc 2.1) */
+export type VillageStructureKind =
+  | 'TUONG_GO'
+  | 'TUONG_DA'
+  | 'BAY_CHONG'
+  | 'BAY_NO'
+  | 'THAP_CANH'
+  | 'NHA_DAN'
+  | 'KHO'
+  | 'VUON_LANG'
+  | 'GIENG'
+  | 'DEN_LONG';
+
+export interface VillageStructure {
+  id: number;
+  kind: VillageStructureKind;
+  /** Toa do world */
+  x: number;
+  y: number;
+  /** HP hien tai. Voi bay: so lan dung con lai */
+  hp: number;
+  maxHp: number;
+  /** Cap cong trinh 1..3 (nang cap o giai doan sau) */
+  level: number;
+}
+
+export type VillagerRole = 'CANH_GAC' | 'NONG_DAN' | 'THO' | 'BUON_BAN' | 'DAN_THUONG';
+
+export interface VillageFolk {
+  id: number;
+  role: VillagerRole;
+  /** Cap dan 1..3, tang khi lam viec */
+  level: number;
+  /** Id cong trinh dan dang dung chan (thap canh, vuon...), null neu chua giao viec */
+  postId: number | null;
+}
+
+/** Khoi luu lang: cong trinh + dan + cap lang + tai nguyen xay dung + kho do */
+export interface VillageSaveData {
+  /** Cap lang 1..3 */
+  level: number;
+  wood: number;
+  stone: number;
+  structures: VillageStructure[];
+  folk: VillageFolk[];
+  /** Do cat trong Kho lang (id vat pham -> so luong), giu lai qua cac lan choi */
+  stored: { id: string; n: number }[];
+  /** Bo dem id dung chung cho structures + folk */
+  nextId: number;
+}
+
+/** 4 sung mo khoa vinh vien (ke hoach muc 3.1) */
+export type RogueGunId = 'SUNG_SAN' | 'SUNG_TRUONG' | 'LUC_DOI' | 'NO_LIEN_THANH';
+/** 6 bua bi dong, deo toi da 3 cai */
+export type RogueCharmId = 'BUA_SAT' | 'BUA_GIO' | 'BUA_DA' | 'BUA_LANG' | 'BUA_MAY' | 'BUA_SANG';
+/** 5 nang cap cho Muc, cong don */
+export type RogueDogId = 'MUC_CAN_MANH' | 'MUC_CHAY_NHANH' | 'MUC_DANH_HOI' | 'MUC_CANH_GIOI' | 'MUC_GIU_NHA';
+
+/** Khoi luu roguelite Dem Sinh Tu: Hon + mo khoa + cap hiem + ky luc */
+export interface RogueMetaData {
+  hon: number;
+  /** Cap hiem: +1 moi lan hoan thanh 1 chuong, quai manh hon, Hon roi nhieu hon */
+  danger: number;
+  guns: RogueGunId[];
+  charms: RogueCharmId[];
+  equippedCharms: RogueCharmId[];
+  dog: RogueDogId[];
+  /** Dem cao nhat da tru trong 1 lan choi */
+  bestNight: number;
+  /** So chuong da hoan thanh (0..3) */
+  chaptersDone: number;
+}
+
 export interface MetaSaveData {
   highScore: number;
   bioShards: number;
@@ -492,6 +569,10 @@ export interface MetaSaveData {
   seenTips: string[];
   upgrades: Record<MetaUpgradeKey, number>;
   settings: GameSettings;
+  /** Lang Song: cong trinh + dan + cap lang (giua cac lan choi) */
+  village: VillageSaveData;
+  /** Dem Sinh Tu: Hon + mo khoa vinh vien + cap hiem + ky luc */
+  meta: RogueMetaData;
 }
 
 export interface AchievementDef {
