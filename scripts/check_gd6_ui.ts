@@ -13,6 +13,8 @@ const html = read('index.html');
 const css = read('src/style.css');
 const ui = read('src/ui.ts');
 const game = read('src/game.ts');
+const overlay = read('src/text_overlay.ts');
+const render = read('src/delta_render.ts');
 
 // B1. Pill cấp làng trên HUD (cạnh Hồn): markup + CSS + syncHUD cập nhật số.
 must(html, /id="villageLevelValue"/, 'HUD: phai co #villageLevelValue');
@@ -164,5 +166,10 @@ must(html, /id="vitalsPanel"/, 'index audit2 2.4: panel vitals phai co id de do'
 // 15px nen o zoom xa khoang 10u nho hon chieu cao chu, dong goi y de len CAP.
 must(game, /const lineGap = Math\.ceil\(hudPx \* 1\.25\) \+ 6/, 'game audit2 2.5: lineGap phai tinh tu co chu that + 6px');
 must(game, /capY - Math\.max\(Math\.round\(o\.unit \* 10\), lineGap\)/, 'game audit2 2.5: goi y dong 2 phai cach CAP toi thieu lineGap');
+
+// Audit2 2.6: prompt E phai clamp mep tren (top >= 8) — truoc day top = y - h
+// co the am khi vat sat mep tren, tam bang bi cat dinh.
+must(overlay, /const top = Math\.max\(8, Math\.round\(y - h\)\)/, 'text_overlay audit2 2.6: prompt phai clamp top >= 8');
+must(render, /const top = Math\.max\(4, snap\(y - 12\)\)/, 'delta_render audit2 2.6: drawPrompt cu phai clamp top >= 4');
 
 console.log('gd6_ui OK');

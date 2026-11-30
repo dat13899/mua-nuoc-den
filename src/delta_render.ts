@@ -591,7 +591,9 @@ export function drawPrompt(ctx: CanvasRenderingContext2D, text: string, x: numbe
   const tw = Math.ceil(ctx.measureText(label).width / 2) * 2;
   const w = tw + 34;
   const left = snap(x - w / 2);
-  const top = snap(y - 12);
+  // Audit2 2.6: clamp mep tren nhu TextOverlay.prompt (tam bang cao 24px,
+  // tam o y; vat sat mep tren thi top am, bi cat dinh).
+  const top = Math.max(4, snap(y - 12));
   ctx.fillStyle = 'rgba(12, 8, 4, 0.55)';
   ctx.fillRect(left + 2, top + 4, w, 24);
   ctx.fillStyle = '#3a2716';

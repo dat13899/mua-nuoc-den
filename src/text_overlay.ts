@@ -161,7 +161,10 @@ export class TextOverlay {
     const lineStep = Math.round(px * 1.15);
     const h = lines.length > 1 ? Math.round(px * 1.5) + lineStep : Math.round(px * 1.5);
     const left = Math.max(8, Math.min(Math.round(x - w / 2), rightEdge - w));
-    const top = Math.round(y - h);
+    // Audit2 2.6: clamp mep tren — truoc day top = y - h co the am khi vat
+    // sat mep tren man hinh, tam bang bi cat dinh (2.3 da lat prompt xuong
+    // duoi nguoi choi khi neo o nua tren; day la luoi an toan cho moi duong).
+    const top = Math.max(8, Math.round(y - h));
     ctx.fillStyle = 'rgba(8, 5, 2, 0.5)';
     ctx.fillRect(left + b * 2, top + b * 2, w, h);
     ctx.fillStyle = '#2a1c0e';
