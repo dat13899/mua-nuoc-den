@@ -245,6 +245,49 @@ export class ParallaxAtmosphere {
     this.skyMapId = mapId;
   }
 
+  /** Audit 6.10: 3 silhouette cay thong bake san (cao 14/22/36) + 1 sprite cap
+   *  foreground — nhu skyCache: ve 1 lan bang fillRect roi moi khung chi drawImage. */
+  private pineSprites: HTMLCanvasElement[] | null = null;
+  private pineMapId: MapId | null = null;
+  private cableSprite: HTMLCanvasElement | null = null;
+
+  private ensurePineSprites(mapId: MapId) {
+    if (this.pineSprites && this.pineMapId === mapId) return;
+    const color = mapId === 'BIO_LAB' ? '#0d2424' : '#131b33';
+    const heights = [14, 22, 36];
+    this.pineSprites = heights.map((h) => {
+      const c = document.createElement('canvas');
+      c.width = 14;
+      c.height = h;
+      const g = c.getContext('2d');
+      if (!g) return c;
+      g.fillStyle = color;
+      // Cung cong thuc tam giac nhu vong ve cu (w tang theo row/h).
+      for (let row = 0; row < h; row++) {
+        const w = Math.max(1, Math.floor((row / h) * 14));
+        g.fillRect(7 - Math.floor(w * 0.5), row, w, 1);
+      }
+      return c;
+    });
+    this.pineMapId = mapId;
+  }
+
+  private ensureCableSprite() {
+    if (this.cableSprite) return;
+    const c = document.createElement('canvas');
+    c.width = 58;
+    c.height = 12;
+    const g = c.getContext('2d');
+    if (!g) return;
+    g.fillStyle = '#060812';
+    for (let k = 0; k <= 18; k++) {
+      const cx = k * 3;
+      const cy = Math.round(3 + Math.sin((k / 18) * Math.PI) * 8);
+      g.fillRect(cx, cy, 3, 1);
+    }
+    this.cableSprite = c;
+  }
+
   /**
    * Renders true Kingdom Two Crowns multi-plane sky, moon, drifting clouds, distant ruins
    * & pine silhouettes across the abyss and above the open North parapet.
@@ -295,7 +338,11 @@ export class ParallaxAtmosphere {
     }
 
     // Mid Layer 2: Closer Pine Canopy & Industrial Towers (0.26x parallax)
+    // Audit 6.10: cay ve bang sprite bake san (1 drawImage/cay) thay cho
+    // ~14-36 fillRect 1px/cay; chon bien the gan chieu cao that nhat, day
+    // cay van nam o baseH2 nhu cu.
     const midX = -(camX * 0.24);
+    this.ensurePineSprites(mapId);
     ctx.fillStyle = mapId === 'BIO_LAB' ? '#0d2424' : '#131b33';
     const midStep = 22;
     const midStart = Math.floor(-midX / midStep) - 1;
@@ -303,11 +350,8 @@ export class ParallaxAtmosphere {
     for (let i = midStart; i < midStart + Math.ceil(viewW / midStep) + 2; i++) {
       const sx = Math.round(i * midStep + (midX % midStep));
       const h = 14 + Math.abs((i * 23) % 22);
-      // Pointed pine tree pixel triangles
-      for (let row = 0; row < h; row++) {
-        const w = Math.max(1, Math.floor((row / h) * 14));
-        ctx.fillRect(sx + 7 - Math.floor(w * 0.5), baseH2 - h + row, w, 1);
-      }
+      const sp = this.pineSprites![h <= 18 ? 0 : h <= 29 ? 1 : 2];
+      ctx.drawImage(sp, sx, baseH2 - sp.height);
       ctx.fillRect(sx, baseH2, midStep, viewH - baseH2 + 20);
     }
     ctx.restore();
@@ -379,16 +423,13 @@ export class ParallaxAtmosphere {
     ctx.fillRect(0, 0, viewW, 3);
     ctx.fillRect(0, viewH - 4, viewW, 4);
 
+    this.ensureCableSprite();
     for (let i = startIdx; i < startIdx + Math.ceil(viewW / beamStep) + 2; i++) {
       const bx = Math.round(i * beamStep + (scrollX % beamStep));
       ctx.fillRect(bx, 0, 7, 11);
       ctx.fillRect(bx - 5, 0, 17, 4);
-      // 1px stepped foreground cable sag
-      for (let k = 0; k <= 18; k++) {
-        const cx = bx + 7 + k * 3;
-        const cy = Math.round(3 + Math.sin((k / 18) * Math.PI) * 8);
-        ctx.fillRect(cx, cy, 3, 1);
-      }
+      // Audit 6.10: cap vo 1px bake san thanh sprite (1 drawImage/dam thay 19 fillRect).
+      if (this.cableSprite) ctx.drawImage(this.cableSprite, bx + 7, 0);
       // Bottom grass/fence foreground silhouettes
       ctx.fillRect(bx + 24, viewH - 9, 3, 9);
       ctx.fillRect(bx + 28, viewH - 7, 2, 7);
