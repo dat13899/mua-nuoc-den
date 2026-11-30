@@ -19644,6 +19644,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** Materials strip (bottom left) and, in build mode, the blueprint bar */
+  /** Audit 4.3b: cat ngan dong HUD trai bang '…' de duoi khong chay duoi panel
+   *  muc tieu giua man hinh (panel toi da 360px, mep trai ~ giua man - 180). */
+  private fitHudLine(o: TextOverlay, text: string, size: number): string {
+    const maxW = Math.max(200, this.viewWidth / 2 - 204);
+    if (o.layoutText(text, size).width <= maxW) return text;
+    let t = text;
+    while (t.length > 4 && o.layoutText(t + '…', size).width > maxW) t = t.slice(0, -1);
+    return t + '…';
+  }
+
   private renderVillageHud(o: TextOverlay) {
     const v = this.village;
     const H = this.viewHeight;
@@ -19730,10 +19740,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     const say = this.narrator.current();
     if (say) {
-      let y = H - Math.round(o.unit * 70);
+      // Audit 4.3: doi khung thoai len H-100u (truoc H-70u) — nen + chu thoai
+      // de dung len 2 dong goi y phim (H-69u/H-62u) va dong CAP (H-52u).
+      let y = H - Math.round(o.unit * 100);
       const ps = this.promptScreen;
       if (v.buildMode) y = H - Math.round(o.unit * 132);
-      else if (ps && ps.y > this.viewHeight * 0.55) y = Math.min(ps.y - Math.round(o.unit * 30), H - Math.round(o.unit * 70));
+      else if (ps && ps.y > this.viewHeight * 0.55) y = Math.min(ps.y - Math.round(o.unit * 30), H - Math.round(o.unit * 100));
       const full = `“${say.text}${say.done ? '”' : ''}`;
       const sayLay = o.layoutText(full, 8);
       o.draw((ctx, u) => {
@@ -19812,7 +19824,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       });
       const hideY = this.hidden ? 7 : 0;
       this.requests.forEach((r, i) => {
-        const line = `${r.done ? '✓' : '•'} ${r.who}: ${r.text}${r.goal > 1 ? ` (${r.progress}/${r.goal})` : ''}`;
+        const line = this.fitHudLine(o, `${r.done ? '✓' : '•'} ${r.who}: ${r.text}${r.goal > 1 ? ` (${r.progress}/${r.goal})` : ''}`, 5.5);
         o.text(line, 14, Math.round(o.unit * (62 + hideY + i * 7)), r.done ? '#9fe8a8' : '#f0e0b8', 5.5, 1, 'left');
       });
       o.text('BỤNG', 14 + o.unit * 9, Math.round(o.unit * 52.5), this.hunger < 25 ? '#ff9a7a' : '#f0d8a8', 6);
@@ -19820,10 +19832,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.dare) {
         const d = this.dare;
         const done = !d.failed && (d.kind === 'NO_TAKEN' || d.kind === 'DRY' ? false : d.n >= d.goal);
-        o.text(`⚑ Thử thách: ${this.dareText()}`, 14, Math.round(o.unit * (62 + hideY + this.requests.length * 7)), d.failed ? '#ff9a7a' : done ? '#9fe8a8' : '#ffe0a0', 5.5, 1, 'left');
+        o.text(this.fitHudLine(o, `⚑ Thử thách: ${this.dareText()}`, 5.5), 14, Math.round(o.unit * (62 + hideY + this.requests.length * 7)), d.failed ? '#ff9a7a' : done ? '#9fe8a8' : '#ffe0a0', 5.5, 1, 'left');
       }
       const k = this.pantry;
-      if (k.CA + k.GAO + k.TRUNG + k.RAU > 0) o.text(`Bếp: ${k.CA} cá · ${k.GAO} gạo · ${k.TRUNG} trứng${k.RAU ? ` · ${k.RAU} rau` : ''}`, 14, Math.round(o.unit * (62 + hideY + this.requests.length * 7 + (this.dare ? 7 : 0))), '#f0d8a8', 5.5, 0.9, 'left');
+      if (k.CA + k.GAO + k.TRUNG + k.RAU > 0) o.text(this.fitHudLine(o, `Bếp: ${k.CA} cá · ${k.GAO} gạo · ${k.TRUNG} trứng${k.RAU ? ` · ${k.RAU} rau` : ''}`, 5.5), 14, Math.round(o.unit * (62 + hideY + this.requests.length * 7 + (this.dare ? 7 : 0))), '#f0d8a8', 5.5, 0.9, 'left');
     }
     const sp = this.serpent;
     if (sp && sp.state !== 'DEAD') {
@@ -19869,7 +19881,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       });
       o.text(v.charms.map((c) => CHARMS[c].name).join(' · '), 14 + v.charms.length * px * 9 + 6, cy + px * 3, '#f0e0b0', 6, 1, 'left');
     }
-    if (!v.buildMode) {
+    // Audit 4.3a: tren cam ung thi an dong goi y phim ban phim (de len cum
+    // nut cham joystick/BAN); nguoi choi cham dung nut tren man hinh.
+    if (!v.buildMode && !this.input.touchMode) {
       o.text('C: xây làng · X: dừa · Z: lao · U: đuốc', this.viewWidth - 10, H - Math.round(o.unit * 69), '#e8dcc0', 6, 0.55, 'right');
       o.text(`Y: gọi Mực · M: bản đồ · N: cắm cọc · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, this.viewWidth - 10, H - Math.round(o.unit * 62), '#e8dcc0', 6, 0.55, 'right');
     }
