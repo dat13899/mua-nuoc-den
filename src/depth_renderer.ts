@@ -39,6 +39,23 @@ export class DepthQueue {
   private spare: DepthRenderItem[] = [];
   /** So khung lien tiep count << suc chua (de thu mang). */
   private smallFrames: number = 0;
+  /**
+   * Audit 6.13: cache thu tu da sort cua khung truoc — chi sort lai khi co
+   * vat doi vi tri (sortY doi), doi tap item (ref/kind doi) hay doi so luong.
+   * Canh tinh (camera dung yen, vat dung yen) thi bo qua sort O(n log n),
+   * chi tra O(n) so sanh. TimSort cua V8 von nhanh voi mang gan sap nhung
+   * van phai so sanh + di chuyen; cache nay bo ca phan do. Cac mang phu deu
+   * tai dung, khong cap phat moi khung.
+   */
+  private prevSortY: number[] = [];
+  private prevRef: unknown[] = [];
+  private prevKind: number[] = [];
+  /** Thu tu da sort cua khung truoc (tham chieu toi cac slot pool). */
+  private cachedOrder: DepthRenderItem[] = [];
+  private hasCache = false;
+  /** Dem de check/test: so lan sort that + so lan dung cache. */
+  sortsRun = 0;
+  sortsSkipped = 0;
 
   begin() {
     this.count = 0;
@@ -60,6 +77,36 @@ export class DepthQueue {
     const n = this.count;
     if (n === 0) return;
 
+    // Audit 6.13: khung giong het khung truoc (cung tap item, cung sortY theo
+    // dung thu tu push) thi thu tu sort cu van dung — duyet thang cachedOrder.
+    // push() ghi slot 0..n-1 theo thu tu push moi khung nen so sanh theo chi
+    // so la du; camera di chuyen lam doi tap item (cull khac) nen tu vo hieu.
+    if (this.hasCache && n === this.cachedOrder.length) {
+      let same = true;
+      for (let i = 0; i < n; i++) {
+        const it = this.items[i];
+        if (it.sortY !== this.prevSortY[i] || it.ref !== this.prevRef[i] || it.kind !== this.prevKind[i]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) {
+        this.sortsSkipped++;
+        for (let i = 0; i < n; i++) visitor(this.cachedOrder[i]);
+        return;
+      }
+    }
+    // Chup nhanh trang thai push hien tai truoc khi sort (de khung sau so).
+    this.prevSortY.length = n;
+    this.prevRef.length = n;
+    this.prevKind.length = n;
+    for (let i = 0; i < n; i++) {
+      const it = this.items[i];
+      this.prevSortY[i] = it.sortY;
+      this.prevRef[i] = it.ref;
+      this.prevKind[i] = it.kind;
+    }
+
     // Native sort (TimSort, O(n log n)) thay insertion sort O(n^2): khi zoom xa
     // so item trong khung tang ~2.25x thi insertion sort ton gap ~5x.
     // Audit 6.8: chi sort n item song — truoc day danh dau Infinity cho slot
@@ -72,9 +119,14 @@ export class DepthQueue {
     for (let i = n; i < arr.length; i++) spare.push(arr[i]);
     arr.length = n;
     arr.sort((a, b) => a.sortY - b.sortY);
+    this.sortsRun++;
     for (let i = 0; i < n; i++) {
       visitor(arr[i]);
     }
+    // Luu thu tu vua sort cho khung sau (slot object, khong phai vi tri).
+    this.cachedOrder.length = 0;
+    for (let i = 0; i < n; i++) this.cachedOrder.push(arr[i]);
+    this.hasCache = true;
     for (let i = 0; i < spare.length; i++) arr.push(spare[i]);
     // Thu mang khi count nho hon 1/4 suc chua trong 600 khung lien tiep (~10s):
     // dem dong thi pool phong to, dem vang thi mang khong giu mai high-water mark.

@@ -177,6 +177,30 @@ for (const q of ['THAP', 'VUA', 'CAO'] as const) {
     for (const y of ys) dq.push(y, 10, null);
     dq.sortAndIterate(() => undefined);
   });
+  // Audit 6.13: bench day push CUNG 300 item moi khung (canh tinh) — chi khung
+  // dau sort that, cac khung sau dung cache (so sanh O(n)). bench() goi fn()
+  // 1 lan khoi dong + 300 lan do nen sortsRun phai = 1, sortsSkipped = 300.
+  console.log(`  depth_queue cache: sort that ${dq.sortsRun} lan, dung cache ${dq.sortsSkipped} lan (canh tinh)`);
+  assert.equal(dq.sortsRun, 1, '6.13: 301 khung giong nhau chi duoc sort that 1 lan');
+  assert.equal(dq.sortsSkipped, 300, '6.13: 300 khung giong nhau phai dung cache');
+  {
+    // Doi 1 sortY -> phai sort lai, thu tu van dung.
+    const ysMoved = [...ys];
+    ysMoved[0] += 1;
+    dq.begin();
+    for (const y of ysMoved) dq.push(y, 10, null);
+    const seenMoved: number[] = [];
+    dq.sortAndIterate((it) => seenMoved.push(it.sortY));
+    assert.equal(dq.sortsRun, 2, '6.13: doi 1 sortY phai sort lai');
+    assert.equal(seenMoved.length, 300, '6.13: sau sort lai phai duyet du 300 item');
+    for (let i = 1; i < seenMoved.length; i++) assert.ok(seenMoved[i] >= seenMoved[i - 1], '6.13: sau sort lai thu tu phai dung');
+    // Khung sau giong het khung vua sort -> lai dung cache.
+    dq.begin();
+    for (const y of ysMoved) dq.push(y, 10, null);
+    dq.sortAndIterate(() => undefined);
+    assert.equal(dq.sortsRun, 2, '6.13: khung lap lai sau sort phai dung cache');
+    assert.equal(dq.sortsSkipped, 301, '6.13: dem skip phai tang sau khung lap lai');
+  }
   {
     dq.begin();
     for (const y of ys) dq.push(y, 10, null);

@@ -125,4 +125,18 @@ for (const lit of [
 assert.ok(game.includes('STRINGS.CHAPTER_CARD_TITLE'), '10.10: the chuong phai dung STRINGS');
 assert.ok(game.includes('STRINGS.ENDING_PLAY_LABEL'), '10.10: nut choi lai ket game phai dung STRINGS');
 
-console.log('check_audit_small_b: OK (10.9, 10.7, 10.8, 10.10)');
+// Audit 6.13: DepthQueue co cache thu tu da sort (khoa o muc source —
+// depth_renderer import types.ts co enum nen khong chay truc tiep qua
+// ts-resolve; hanh vi + so do nam o check_graphics_perf.ts chay bang esbuild).
+{
+  const depthSrc = fs.readFileSync(root + 'src/depth_renderer.ts', 'utf8');
+  assert.ok(depthSrc.includes('private cachedOrder: DepthRenderItem[]'), '6.13: thieu mang cachedOrder');
+  assert.ok(depthSrc.includes('private hasCache = false'), '6.13: thieu co hasCache');
+  assert.ok(depthSrc.includes('sortsRun = 0'), '6.13: thieu dem sortsRun');
+  assert.ok(depthSrc.includes('sortsSkipped = 0'), '6.13: thieu dem sortsSkipped');
+  assert.ok(depthSrc.includes('for (let i = 0; i < n; i++) visitor(this.cachedOrder[i]);'), '6.13: cache-hit phai duyet cachedOrder');
+  assert.ok(depthSrc.includes('it.sortY !== this.prevSortY[i]'), '6.13: phai so sortY voi khung truoc');
+  assert.ok(depthSrc.includes('it.ref !== this.prevRef[i]'), '6.13: phai so ref voi khung truoc');
+}
+
+console.log('check_audit_small_b: OK (10.9, 10.7, 10.8, 10.10, 6.13)');
