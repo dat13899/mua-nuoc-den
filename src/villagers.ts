@@ -396,12 +396,12 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
   else pose = 'idle';
   const lk = SKINS.indexOf(L.skin) + '' + SHIRTS.findIndex((s) => s[0] === L.shirt) + (L.pants === '#2a2420' ? 0 : 1) + L.hat + (L.woman ? 1 : 0) + (L.old ? 1 : 0) + L.tall;
   footShadow(ctx, x, y, 20);
-  const b = bake('person|' + lk + '|' + v.job + '|' + pose + '|' + blink + '|' + v.look + '|f' + flutQ, 52, 36, 20, 34, (p) => {
-    // Goc toa do Pix: chan o (20, 34), 1 px = 2 world; toa do goc 40 x1.3 -> x0.65
-    const OX = 20;
-    const OY = 34;
+  const b = bake('person|' + lk + '|' + v.job + '|' + pose + '|' + blink + '|' + v.look + '|f' + flutQ, 104, 72, 40, 68, (p) => {
+    // Goc toa do Pix o mat do x2: chan o (40, 68), 1 px = 1 world; toa do goc 40 x1.3
+    const OX = 40;
+    const OY = 68;
     const R = (c: string | number, rx: number, ry: number, w: number, h: number) => {
-      p.rect(OX + Math.round(rx * 0.65), OY + Math.round(ry * 0.65), Math.max(1, Math.round(w * 0.65)), Math.max(1, Math.round(h * 0.65)), c);
+      p.rect(OX + Math.round(rx * 1.3), OY + Math.round(ry * 1.3), Math.max(1, Math.round(w * 1.3)), Math.max(1, Math.round(h * 1.3)), c);
     };
     const out = '#14100c';
     // Legs: four-frame stride while walking, planted otherwise; flee thi buoc dai hon
@@ -411,6 +411,8 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
     R(L.pants, 2 - legA, -12, 4, 10);
     R('#3a2a1a', -4 + legA, -2, 4, 2);
     R('#3a2a1a', 2 - legA, -2, 4, 2);
+    R('#1a1008', -4 + legA, -1, 4, 1); // de dep
+    R('#1a1008', 2 - legA, -1, 4, 1);
     R('#6a4a2a', -3 + legA, -3, 2, 1); // quai dep
     R('#6a4a2a', 3 - legA, -3, 2, 1);
     // Body (ao ba ba) leaning forward a little when bent over, old, or fleeing
@@ -427,6 +429,9 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
     R('#e8dfc8', 2 + lean, -16 + top, 2, 1);
     R(shirtD, -4 + lean, -16 + top, 4, 3); // tui ao
     R(L.shirtLit, -4 + lean, -16 + top, 4, 1);
+    R(shirtD, -3 + lean, -22 + top, 1, 10); // nep gap ao ba ba
+    R(shirtD, 3 + lean, -22 + top, 1, 10);
+    R(shirtD, -6 + lean, -13 + top, 12, 1); // duong chi gau ao
     if (L.old) R(sh(L.shirt, 0.85), -6 + lean, -14 + top, 12, 1); // nep nhan ao cu
     // Head
     const hx = lean + (bend ? 2 : 0);
@@ -438,21 +443,33 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
     R(L.hair, -4 + hx, hy + 2, 2, 4);
     if (L.woman) R(L.hair, -8 + hx, hy + 2, 4, 4);
     if (L.woman) R(L.hair, -8 + hx - flutQ * 2, hy + 6, 2, 6); // loc toc bay theo gio
+    if (L.woman) R('#e8c820', -8 + hx, hy + 2, 2, 1); // tram cai toc
+    if (L.woman) R(L.hair, 6 + hx, hy + 4, 2, 4); // loc toc ben phai
     // eyes look where the head is turned, and blink
     if (!blink) {
       R('#1a1008', 2 + hx + (v.look === -1 ? -2 : 0), hy + 5, 2, 2);
       if (v.look === 1) R('#1a1008', -2 + hx, hy + 5, 2, 2);
+      R('#ffffff', 2 + hx + (v.look === -1 ? -2 : 0), hy + 5, 1, 1); // anh sang trong mat
+      if (v.look === 1) R('#ffffff', -2 + hx, hy + 5, 1, 1);
     }
+    R(L.skin, -6 + hx, hy + 4, 2, 3); // tai
+    R(L.skin, 4 + hx, hy + 4, 2, 3);
     const skinD = sh(L.skin, 0.72);
     if (L.old) {
       R('#a8a49c', 0 + hx, hy + 8, 4, 2); // rau bac
       R(sh(L.skin, 0.82), -3 + hx, hy + 7, 4, 1); // nep nhan duoi mat
+      R(sh(L.skin, 0.8), -3 + hx, hy + 3, 6, 1); // nep nhan tran
     } else {
       // Mieng: cuoi khi vay chao, mim lai luc binh thuong
       const smiling = v.act === 'WAVE';
       R(smiling ? '#8a3a24' : '#7a2a20', smiling ? 0 + hx : 1 + hx, hy + 8, smiling ? 4 : 2, 1);
+      if (smiling) {
+        R('#8a3a24', -1 + hx, hy + 7, 1, 1); // khoe mieng cuoi
+        R('#8a3a24', 4 + hx, hy + 7, 1, 1);
+      }
     }
     R(skinD, 3 + hx, hy + 6, 2, 2); // mui
+    R(sh(L.skin, 0.6), 3 + hx, hy + 7, 2, 1); // lo mui
     if (L.woman) {
       // Khan quang co caro do/trang nhu khan ran
       R('#b84a3a', -4 + hx, hy + 9, 8, 1);
@@ -465,6 +482,9 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
       R('#c9b27a', -10 + hx, hy - 1, 20, 2);
       R('#e8d6a0', -6 + hx, hy - 3, 12, 2);
       R('#e8d6a0', -2 + hx, hy - 5, 4, 2);
+      R('#8a6a34', -10 + hx, hy, 20, 1); // vong dan non la
+      R('#8a6a34', -4 + hx, hy - 4, 8, 1);
+      R('#5a4a2a', 5 + hx, hy + 2, 1, 6); // day deo non
     } else if (L.hat === 'KHAN_RAN') {
       R('#2a2622', -6 + hx, hy - 1, 12, 4);
       R('#e8e0d0', -4 + hx, hy - 1, 2, 2);
@@ -516,6 +536,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
       R(L.skin, 6 + lean, armY + 14 + (bend ? 0 : -6), 4, 2);
       R('#6aa040', 8 + lean, armY + 10 + (bend ? 2 : -6), 2, 6);
       R('#8ac050', 10 + lean, armY + 8 + (bend ? 2 : -6), 2, 4);
+      R('#a8d860', 9 + lean, armY + 9 + (bend ? 2 : -6), 2, 2); // la ma non
       return;
     }
     if (working && v.job === 'FISH') {
@@ -525,6 +546,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
       const tip = tipQ ? 3 : 0;
       for (let k = 0; k < 16; k++) R('#8a6a34', 12 + k * 2 + lean, armY - k + tip * (k / 16), 2, 2);
       for (let k = 0; k < 10; k++) R('#e6e6dc', 44 + lean, armY - 16 + tip + k * 3, 1, 2);
+      R('#f0ead8', 43 + lean, armY + 8 + tip, 3, 2); // phao trang
       R('#e04030', 44 + lean, armY + 14 + tip, 2, 2);
       return;
     }
@@ -533,13 +555,17 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
       R(L.shirt, 4 + lean, armY + 2, 4, 8);
       for (let k = 0; k < 10; k++) R('#8a6a34', 6 + lean + Math.round((sweepQ * k) / 10), armY + 6 + k * 2, 2, 2);
       R('#c8a050', 2 + lean + sweepQ, armY + 26, 10, 4);
+      R('#8a6a34', 3 + lean + sweepQ, armY + 27, 1, 2); // rom choi
+      R('#8a6a34', 6 + lean + sweepQ, armY + 27, 1, 2);
+      R('#8a6a34', 9 + lean + sweepQ, armY + 27, 1, 2);
       return;
     }
     // idle: arms at the sides, now and then hands behind the back
     R(L.shirt, 4 + lean, armY + 2, 4, 10);
+    R(L.shirtLit, 4 + lean, armY + 10, 4, 1); // bo tay ao
     R(L.skin, 4 + lean, armY + 12, 4, 2);
   });
-  blit(ctx, b, x, y, v.face < 0);
+  blit(ctx, b, x, y, v.face < 0, 1);
 }
 
 // ------------------------------------------------------------------ kids and the militia (art pass 11)
@@ -561,7 +587,8 @@ export function drawKidSprite(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.translate(x, y);
   ctx.scale(1.3, 1.3);
   footShadow(ctx, 0, 0, 14, 0.3);
-  const b = bake(`kid|${step}|${lost ? 1 : 0}`, 8, 15, 4, 14, (p) => {
+  const b = bake(`kid|${step}|${lost ? 1 : 0}`, 16, 30, 8, 28, (p) => {
+    p.zoom(2);
     // legs mid-stride, a bright shirt, skin head and dark hair
     p.rect(2, 11, 1, 3 - step, '#2a2420');
     p.rect(5, 11, 1, 2 + step, '#2a2420');
@@ -574,10 +601,18 @@ export function drawKidSprite(ctx: CanvasRenderingContext2D, x: number, y: numbe
     p.px(5, 3, '#1a1410');
     p.px(5, 5, '#a87a4a'); // mui
     p.rect(3, 6, 2, 1, '#7a2a20'); // mieng
+    p.px(3, 4, '#1a1008'); // mat
+    p.px(5, 4, '#1a1008');
+    p.px(3.5, 4, '#ffffff'); // anh sang trong mat
+    p.px(2, 4, '#1a1410'); // toc mai hai ben
+    p.px(6, 4, '#1a1410');
+    p.px(4, 9, '#fff8ec'); // cuc ao thu hai
+    p.rect(1, 14, 3, 1, '#3a2a1a'); // de dep
+    p.rect(4, 14, 3, 1, '#3a2a1a');
     p.fx(4, 4, 1, 1, '#141008');
     if (lost) p.fx(7, 7 + step, 1, 1, '#e8ff8a'); // firefly jar in hand
   });
-  blit(ctx, b, 0, 0);
+  blit(ctx, b, 0, 0, false, 1);
   ctx.restore();
 }
 
@@ -596,13 +631,18 @@ export function drawMilitiaSprite(
   ctx.translate(x, y);
   ctx.scale(S, S);
   footShadow(ctx, 0, 0, 22, 0.3);
-  const b = bake(`militia|${firing ? 1 : 0}`, 26, 22, 13, 21, (p) => {
+  const b = bake(`militia|${firing ? 1 : 0}`, 52, 44, 26, 42, (p) => {
+    p.zoom(2);
     // legs, olive uniform, belt, head and pith helmet, drawn facing right
     p.rect(9, 16, 2, 5, '#14100c');
     p.rect(14, 16, 2, 5, '#14100c');
+    p.rect(8, 20, 4, 1, '#2a2018'); // mui giay
+    p.rect(13, 20, 4, 1, '#2a2018');
     p.rect(7, 8, 12, 8, '#6a6a3a');
+    p.rect(11, 7, 4, 1, '#8a8a4a'); // co ao
     p.rect(7, 8, 2, 8, '#8a8a4a');
     p.rect(7, 13, 12, 1, '#3a2a1a');
+    p.rect(12, 13, 2, 1, '#c8a040'); // khoa that lung
     p.rect(8, 10, 3, 2, '#5a5a30'); // tui nguc
     p.px(9, 10, '#8a8a4a');
     p.rect(15, 13, 3, 2, '#4a3a22'); // tui dan o that lung
@@ -614,6 +654,8 @@ export function drawMilitiaSprite(
     p.rect(16, 3, 1, 4, '#3a2a1a');
     p.rect(5, 0, 16, 3, '#5a6a3a'); // mũ cối
     p.rect(7, 0, 12, 1, '#7a8a4a');
+    p.rect(5, 2, 16, 1, '#4a5a30'); // dai mu coi
+    p.px(13, 1, '#e8c820'); // sao tren mu
     if (firing) {
       p.rect(14, 9, 11, 1, '#3a2a1a'); // rifle levelled
       p.rect(24, 8, 2, 1, '#5a5a60');
@@ -623,7 +665,7 @@ export function drawMilitiaSprite(
       for (let k = 0; k < 6; k++) p.rect(7 + k, 2 + k, 1, 1, '#3a2a1a');
     }
   });
-  blit(ctx, b, 0, 0, face < 0);
+  blit(ctx, b, 0, 0, face < 0, 1);
   ctx.restore();
   if (hp < 100) {
     const X = Math.round(x / 2) * 2;

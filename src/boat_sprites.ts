@@ -141,10 +141,14 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
 // ------------------------------------------------------------------ rowing xuồng ba lá
 
 export function drawRowBoatSprite(ctx: Ctx, x: number, y: number, face: number, vendor: boolean, sweep: number) {
-  const b = bake(`boat|xuong|${vendor ? 1 : 0}|${sweep + 1}`, 36, 20, 18, 16, (p) => {
+  const b = bake(`boat|xuong|${vendor ? 1 : 0}|${sweep + 1}`, 72, 40, 36, 32, (p) => {
+    p.zoom(2);
     // long narrow hull with raised ends, painted eye at the bow
     p.box(3, 14, 30, 4, '#5a3a1e');
     p.rect(3, 14, 30, 1, '#7a5230');
+    p.line(4, 16, 32, 16, '#3a2410', 1); // van go than ghe
+    p.rect(29, 16, 3, 1, '#f0e8d0'); // mat ghe
+    p.px(30, 16, '#1a1008');
     p.rect(31, 12, 3, 2, '#1a120a');
     p.rect(2, 12, 3, 2, '#1a120a');
     p.rect(28, 15, 2, 1, '#c83a2a');
@@ -155,23 +159,29 @@ export function drawRowBoatSprite(ctx: Ctx, x: number, y: number, face: number, 
       p.rect(12, 13, 5, 3, '#5a3a1e');
       p.px(13, 12, '#e8a040');
       p.px(15, 12, '#d83a2a');
+      p.px(14, 12, '#e8c820'); // trai cay tren ghe
       p.rect(18, 13, 4, 3, '#3a3a3a');
+      p.px(19, 13, '#8a8a8a'); // nap noi
     }
     // rower standing at the stern, the oar sweeping
     p.rect(7, 5, 5, 11, '#14100c');
     p.rect(8, 6, 3, 6, vendor ? '#8a4a6a' : '#3a5a8a');
+    p.line(9, 7, 9, 11, vendor ? '#6a2a4a' : '#2a3a6a', 1); // nep gap ao
     p.rect(8, 3, 3, 3, '#d8a878');
     p.rect(5, 2, 7, 1, '#a88a52');
     p.rect(7, 1, 5, 1, '#c9b27a'); // chop non la
+    p.line(6, 2, 12, 2, '#8a6a34', 1); // vong dan non
     p.rect(8, 0, 3, 1, '#e8d6a0');
     p.fx(10, 4, 1, 1, '#1a1008'); // mat
+    p.px(9, 4, '#c89068'); // mui
     p.px(9, 5, '#7a2a20'); // mieng
     p.rect(9, 7, 3, 2, vendor ? '#8a4a6a' : '#3a5a8a'); // tay cam mai cheo
     p.rect(8, 12, 3, 4, '#2a2420');
     p.line(6 + sweep, 8, 2 + sweep, 16, '#8a6a34');
     p.rect(1 + sweep, 15, 3, 3, '#6a4a24');
+    p.px(2 + sweep, 16, '#8a6a3a'); // anh sang tren mai cheo
   });
-  blit(ctx, b, x, y, face < 0);
+  blit(ctx, b, x, y, face < 0, 1);
 }
 
 // ------------------------------------------------------------------ racing ghe ngo

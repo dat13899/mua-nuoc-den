@@ -37,10 +37,19 @@ export class Pix {
   ) {
     this.buf = new Uint32Array(w * h);
   }
+  /** Mat do diem ve: 1 = mac dinh (1 px = 2 world); 2 = ve o mat do gap doi
+   *  (1 px = 1 world) nhu nguoi choi/cho Muc — moi lenh ve sau do tu nhan doi
+   *  toa do, code ve cu giu nguyen so cu, kich thuoc world khong doi. */
+  private z = 1;
+  zoom(s: number) {
+    this.z = s;
+  }
   rect(x: number, y: number, w: number, h: number, c: Col) {
     const v = val(c);
-    x = Math.round(x);
-    y = Math.round(y);
+    x = Math.round(x * this.z);
+    y = Math.round(y * this.z);
+    w = Math.round(w * this.z);
+    h = Math.round(h * this.z);
     for (let yy = Math.max(0, y); yy < Math.min(this.h, y + h); yy++)
       for (let xx = Math.max(0, x); xx < Math.min(this.w, x + w); xx++) this.buf[yy * this.w + xx] = v;
   }
@@ -82,7 +91,7 @@ export class Pix {
   plank(x: number, y: number, w: number, h: number, c: Col, seed = 0) {
     this.box(x, y, w, h, c);
     const dark = sh(c, 0.82);
-    for (let k = 0; k < Math.max(1, Math.floor((w * h) / 10)); k++) {
+    for (let k = 0; k < Math.max(1, Math.floor((w * h * this.z * this.z) / 10)); k++) {
       const r = (Math.sin((seed + k) * 91.7) * 43758.5) % 1;
       const gx = x + Math.floor(Math.abs(r) * (w - 1));
       const gy = y + 1 + Math.floor(Math.abs((r * 7.3) % 1) * Math.max(1, h - 2));
@@ -106,7 +115,7 @@ export class Pix {
   }
   /** Emissive pixels painted after the outline pass */
   fx(x: number, y: number, w: number, h: number, c: Col) {
-    this.glow.push([Math.round(x), Math.round(y), w, h, val(c)]);
+    this.glow.push([Math.round(x * this.z), Math.round(y * this.z), Math.round(w * this.z), Math.round(h * this.z), val(c)]);
   }
   finish() {
     const { w, h } = this;

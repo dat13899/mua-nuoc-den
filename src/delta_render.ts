@@ -892,7 +892,7 @@ function drawBanana(ctx: CanvasRenderingContext2D, seed: number, sway: number) {
  */
 export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number, role: string, time: number, home: boolean) {
   // Bake theo (role, home, frame) nhu dan lang ngoai dong: 1 blit thay ~40 fillRect live.
-  // Cao 52 world: toa do ve goc 40 nhan 1.3 roi ve luoi pixel 2 world (x0.65 trong Pix).
+  // Cao 52 world o mat do x2: toa do ve goc 40 nhan 1.3 (1 px = 1 world).
   const shirt = role === 'HEALER' ? '#7a4a8a' : role === 'LAMPWRIGHT' ? '#8a5a2a' : role === 'COOK' ? '#a84a3a' : role === 'WASH' ? '#3a7a6a' : '#3a5a8a';
   const shirtLit = role === 'HEALER' ? '#9a6aaa' : role === 'LAMPWRIGHT' ? '#aa7a3a' : role === 'COOK' ? '#c86a52' : role === 'WASH' ? '#5a9a86' : '#5a7aaa';
   const skin = '#d8a878';
@@ -904,11 +904,11 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
   const swayQ = Math.round(Math.sin(time * 2));
   const phase = !home ? 'wave|' + waveQ + '|sway|' + swayQ : role === 'HEALER' ? 'beat|' + beat + '|sway|' + swayQ : role === 'FISHER' ? 'reach|' + reachQ + '|sway|' + swayQ : role === 'COOK' ? 'stir|' + beat + '|sway|' + swayQ : role === 'WASH' ? 'scrub|' + beat + '|sway|' + swayQ : 'beat|' + beat + '|sway|' + swayQ;
   footShadow(ctx, x, y, 20);
-  const b = bake('villager|' + role + '|' + (home ? 1 : 0) + '|' + phase, 38, 36, 9, 34, (p) => {
-    const OX = 9;
-    const OY = 34;
+  const b = bake('villager|' + role + '|' + (home ? 1 : 0) + '|' + phase, 76, 72, 18, 68, (p) => {
+    const OX = 18;
+    const OY = 68;
     const r = (c: string | number, rx: number, ry: number, w: number, h: number) => {
-      p.rect(OX + Math.round(rx * 0.65), OY + Math.round(ry * 0.65), Math.max(1, Math.round(w * 0.65)), Math.max(1, Math.round(h * 0.65)), c);
+      p.rect(OX + Math.round(rx * 1.3), OY + Math.round(ry * 1.3), Math.max(1, Math.round(w * 1.3)), Math.max(1, Math.round(h * 1.3)), c);
     };
     // Props first, behind or beside the body
     if (home && role === 'FISHER') {
@@ -917,6 +917,8 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r('#6a4a24', 36, -34, 2, 34);
       r('#6a4a24', 14, -34, 24, 2);
       for (let yy = -30; yy < -4; yy += 4) for (let xx = 16; xx < 36; xx += 4) r('#dcd2b4', xx + ((yy / 4) % 2 ? 2 : 0), yy, 2, 2);
+      r('#8a7a5a', 16, -30, 2, 2); // nut luoi
+      r('#8a7a5a', 28, -18, 2, 2);
       r('#8a6a34', -8, -10, 16, 4); // low stool
       r('#5a3a1e', -6, -6, 2, 6);
       r('#5a3a1e', 4, -6, 2, 6);
@@ -943,6 +945,9 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r('#7a9ab0', -10, -8, 16, 4); // nuoc trong chau
       r('#c8a878', -2, -20, 10, 12); // ban giat nghieng
       r('#a8885a', -2, -20, 10, 2);
+      r('#a8885a', -2, -18, 10, 1); // ganh ban giat
+      r('#a8885a', -2, -14, 10, 1);
+      r('#a8885a', -2, -10, 10, 1);
       r('#3d5488', 12, -6, 8, 6); // dong do giat
       r('#c84a3a', 14, -8, 6, 4);
       if (beat) {
@@ -961,6 +966,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
         r(out, 6 + i * 10 + sw, -46, 8, 12);
         r(c, 8 + i * 10 + sw, -46, 4, 10);
         r('#7a2a20', 6 + i * 10 + sw, -48, 8, 2);
+        r('#e8c850', 9 + i * 10 + sw, -34, 2, 2); // tua den long
       });
     }
     const sitting = home && (role === 'FISHER' || role === 'HEALER' || role === 'COOK' || role === 'WASH');
@@ -993,16 +999,32 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
     r('#e8dfc8', 2, -16 + lift, 2, 1);
     r(shirtD, -4, -16 + lift, 4, 3); // tui ao
     r(shirtLit, -4, -16 + lift, 4, 1);
+    r(shirtLit, -6, -24 + lift, 12, 1); // chi co ao
+    r(shirtD, -3, -22 + lift, 1, 10); // nep gap ao
+    r(shirtD, 3, -22 + lift, 1, 10);
+    if (role === 'COOK') {
+      r('#d8c8a8', -5, -24 + lift, 2, 8); // day deo tap de
+      r('#d8c8a8', 3, -24 + lift, 2, 8);
+      r('#d8c8a8', -6, -10 + lift, 12, 1); // cap tap de
+    }
     // Head
     r(out, -6, -34 + lift, 12, 10);
     r(skin, -4, -32 + lift, 8, 8);
     r('#1a1008', 0, -30 + lift, 2, 2);
+    r('#1a1008', -3, -30 + lift, 2, 2); // mat thu hai
+    r('#ffffff', 0, -30 + lift, 1, 1); // anh sang trong mat
+    r('#ffffff', -3, -30 + lift, 1, 1);
+    r(skin, -6, -32 + lift, 2, 3); // tai
+    r(skin, 4, -32 + lift, 2, 3);
     r(sh(skin, 0.72), 3, -28 + lift, 2, 2); // mui
     r('#7a2a20', 0, -26 + lift, 3, 1); // mieng
+    r('#7a2a20', -1, -27 + lift, 1, 1); // khoe mieng
+    r('#7a2a20', 3, -27 + lift, 1, 1);
     // Headwear: khan van for the healer, khan ran for the lampwright, a non la for the fisher
     if (role === 'HEALER' || role === 'COOK') {
       r('#3a2a3a', -6, -36 + lift, 12, 4);
       r('#5a4a5a', -6, -36 + lift, 12, 2);
+      r('#6a5a6a', -6, -34 + lift, 12, 1); // nep khan van
     } else if (role === 'LAMPWRIGHT') {
       r('#2a2622', -6, -36 + lift, 12, 4);
       r('#e8e0d0', -4, -36 + lift, 2, 2);
@@ -1012,6 +1034,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r('#c9b27a', -10, -36 + lift, 20, 2);
       r('#e8d6a0', -6, -38 + lift, 12, 2);
       r('#e8d6a0', -2, -40 + lift, 4, 2);
+      r('#8a6a34', -10, -35 + lift, 20, 1); // vong dan non la
     }
     // Arms and the trade
     if (!home) {
@@ -1027,6 +1050,9 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       const up = beat ? 12 : 0;
       r(skin, 4, -20 + lift - up / 2, 4, 4);
       r('#8a6a42', 4, -18 - up, 2, 12);
+      r('#8a8a7a', -4, -6, 2, 1); // vien coi
+      r('#8a8a7a', 4, -6, 2, 1);
+      r('#6a4a28', 4, -14 - up, 2, 2); // tay cam chay
       if (!beat) r('#8cc878', -6, -12, 4, 2);
     } else if (role === 'FISHER') {
       // Hands working the netting needle across the frame
@@ -1034,6 +1060,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r(shirt, 6, -16 + lift, 6, 4);
       r(skin, 12 + reach, -16 + lift, 4, 4);
       r('#c8b07a', 14 + reach, -18 + lift, 2, 2);
+      r('#e8e0c8', 16 + reach, -16 + lift, 4, 1); // soi chi
     } else if (role === 'COOK') {
       // Tay khuay noi theo nhip, thia go cham vao noi
       const stir = beat ? 4 : 0;
@@ -1054,7 +1081,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r('#c8b07a', 10, -40 - dab, 2, 6);
     }
   });
-  blit(ctx, b, x, y);
+  blit(ctx, b, x, y, false, 1);
 }
 
 /**
@@ -1066,11 +1093,14 @@ export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number
   drawVillager(ctx, x, y, 'FISHER', time, false);
   const sw = Math.round(Math.sin(time * 2.2) * 1) * 2;
   // the stranger's lantern: a dark frame with a green (fake) or amber (real) flame, baked
-  const b = bake(`stranger|lantern|${fake ? 1 : 0}`, 12, 16, 6, 14, (p) => {
+  const b = bake(`stranger|lantern|${fake ? 1 : 0}`, 24, 32, 12, 28, (p) => {
+    p.zoom(2);
     p.rect(1, 1, 2, 8, '#5a3f28'); // handle post
     p.rect(0, 3, 6, 7, '#14100c'); // frame
     p.fx(1, 4, 4, 5, fake ? '#7ae0a0' : '#ffcf6a');
     p.rect(0, 10, 6, 1, '#14100c');
+    p.rect(0, 3, 6, 1, '#3a2a18'); // vien khung den
+    p.px(3, 6, '#ffffff'); // anh lua
   });
   // quang den tron mem (radial gradient) thay cho 2 rect vuong: ban dem rect cu
   // de lai vien vuong mo quanh ngon den; giu nguyen mau, alpha tam 0,18 va tam den
@@ -1090,7 +1120,7 @@ export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.fillStyle = g2;
   ctx.fillRect(cx - 15, cy - 15, 30, 30);
   ctx.restore();
-  blit(ctx, b, x - 11 + sw, y - 2);
+  blit(ctx, b, x - 11 + sw, y - 2, false, 1);
   if (fake) {
     const k = (time * 1.4) % 1;
     ctx.fillStyle = 'rgba(190, 225, 235, 0.8)';
@@ -1104,7 +1134,8 @@ export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number
 /** After the night lighting: the stranger's lantern flame, so its colour still reads in the dark */
 export function drawStrangerGlow(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, fake: boolean) {
   const sw = Math.round(Math.sin(time * 2.2) * 1) * 2;
-  const b = bake(`stranger|glow|${fake ? 1 : 0}`, 10, 8, 5, 7, (p) => {
+  const b = bake(`stranger|glow|${fake ? 1 : 0}`, 20, 16, 10, 14, (p) => {
+    p.zoom(2);
     p.fx(2, 2, 6, 5, fake ? '#7ae0a0' : '#ffcf6a');
     p.rect(1, 1, 8, 1, fake ? '#3a8a5a' : '#c89a3a');
   });
@@ -1120,5 +1151,5 @@ export function drawStrangerGlow(ctx: CanvasRenderingContext2D, x: number, y: nu
   ctx.fillStyle = g;
   ctx.fillRect(cx - 9, cy - 9, 18, 18);
   ctx.restore();
-  blit(ctx, b, x - 9 + sw, y - 2);
+  blit(ctx, b, x - 9 + sw, y - 2, false, 1);
 }
