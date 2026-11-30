@@ -2155,6 +2155,36 @@ export function drawBanhMi(ctx: Ctx, x: number, y: number, time: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawChaoGa(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 44, 0.26);
+  const b = bake('chaoga|' + Math.floor(time * 2) % 2, 30, 34, 15, 33, (p) => {
+    // ba ban chao ga: khan ran do, ao ba ba tim, ganh chao co noi chao boc khoi + to chao tren tay
+    p.dither(6, 30, 18, 2, '#a88848', 2);
+    // ganh chao: hai thung hai ben
+    p.box(5, 24, 7, 7, '#6a4a28');
+    p.box(18, 24, 7, 7, '#6a4a28');
+    p.box(6, 22, 5, 2, '#e8d8a0');
+    p.box(19, 22, 5, 2, '#e8d8a0');
+    p.line(5, 23, 25, 23, '#8a6a3a', 1);
+    // ba ban chao ga
+    p.ellipse(15, 14, 4, 4, '#e8b890');
+    p.line(15, 18, 15, 24, '#7a4a8a', 3);
+    p.line(15, 18, 11, 15, '#e8b890', 2);
+    p.line(15, 18, 19, 15, '#e8b890', 2);
+    p.px(13, 12, '#141008');
+    p.px(17, 12, '#141008');
+    // khan ran do
+    p.ellipse(15, 10, 5, 2, '#c03a3a');
+    p.px(13, 9, '#f0f0e8');
+    p.px(17, 9, '#f0f0e8');
+    // to chao ga tren tay + khoi bay
+    p.box(19, 12, 3, 3, '#f0e8d0');
+    p.px(20, 11, '#e8f0f0');
+    p.px(19, 10, '#e8f0f0');
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawCaPhe(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y, 44, 0.26);
   const b = bake('caphe|' + Math.floor(time * 2) % 2, 30, 34, 15, 33, (p) => {
