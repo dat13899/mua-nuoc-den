@@ -2093,3 +2093,31 @@ export function drawBanhMi(ctx: Ctx, x: number, y: number, time: number) {
   });
   blit(ctx, b, x, y);
 }
+
+export function drawHuTieu(ctx: Ctx, x: number, y: number, time: number) {
+  footShadow(ctx, x, y, 40, 0.26);
+  const wob = Math.round(Math.sin(time * 2) * 1);
+  const b = bake('hutieu|' + wob, 30, 34, 15, 33, (p) => {
+    // chu ban hu tieu go sang: non ket den, ao so mi trang, tay go muong vao to, xe hu tieu truoc mat
+    p.dither(8, 30, 14, 2, '#a88848', 2);
+    // non ket den + dau
+    p.ellipse(15, 6, 6, 2, '#2a2a2a');
+    p.rect(9, 6, 12, 1, '#1a1a1a');
+    p.ellipse(15, 11, 4, 4, '#e8b890');
+    p.px(13, 11, '#141008');
+    p.px(17, 11, '#141008');
+    // ao so mi trang
+    p.line(15, 15, 15 + wob, 24, '#e8e8e8', 4);
+    p.ellipse(15, 18, 5, 3, '#d8d8d8');
+    // to hu tieu tren tay
+    p.ellipse(21 + wob, 16, 4, 2, '#f0ead8');
+    p.line(18 + wob, 15, 24 + wob, 15, '#c8b890', 1);
+    p.px(21 + wob, 14, '#d83838');
+    // xe hu tieu truoc mat
+    p.ellipse(11, 26, 4, 3, '#6a4a2a');
+    p.ellipse(11, 24, 3, 2, '#c8a060');
+    p.px(10, 24, '#8a5a3a');
+    p.px(12, 24, '#8a5a3a');
+  });
+  blit(ctx, b, x, y);
+}
