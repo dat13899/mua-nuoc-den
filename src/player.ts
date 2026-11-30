@@ -145,6 +145,8 @@ export class Player {
     this.health = this.maxHealth;
     this.armor = this.maxArmor;
 
+    // GĐ4: 4 súng mở bằng Hồn (mở 1 lần dùng mãi, theo meta.meta.guns) — đổi bằng lăn chuột/click ô HUD
+    const rogueGuns = meta?.meta?.guns ?? [];
     this.weapons = [
       new WeaponInstance(WeaponType.PISTOL, true, Infinity),
       new WeaponInstance(WeaponType.SHOTGUN, false, 36),
@@ -154,6 +156,10 @@ export class Player {
       new WeaponInstance(WeaponType.TESLA_CANNON, false, 36),
       new WeaponInstance(WeaponType.RAILGUN, false, 16),
       new WeaponInstance(WeaponType.MINIGUN, false, 240),
+      new WeaponInstance(WeaponType.ROGUE_SHOTGUN, rogueGuns.includes('SUNG_SAN'), 24),
+      new WeaponInstance(WeaponType.ROGUE_RIFLE, rogueGuns.includes('SUNG_TRUONG'), 24),
+      new WeaponInstance(WeaponType.ROGUE_DUAL, rogueGuns.includes('LUC_DOI'), 48),
+      new WeaponInstance(WeaponType.ROGUE_CROSSBOW, rogueGuns.includes('NO_LIEN_THANH'), Infinity),
     ];
   }
 

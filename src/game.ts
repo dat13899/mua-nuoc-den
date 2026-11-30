@@ -76,6 +76,7 @@ import {
   buyRogueCharm,
   toggleRogueCharm,
   buyRogueDog,
+  rogueGunIdForWeapon,
   MAX_EQUIPPED_CHARMS,
   type PersistentBuildKind,
 } from './bigupdate';
@@ -5159,6 +5160,9 @@ export class Game {
         if (idx >= 0) {
           if (this.player.weapons[idx]?.isUnlocked) {
             if (this.player.switchWeapon(idx)) this.sound.playReload();
+          } else if (this.player.weapons[idx] && rogueGunIdForWeapon(this.player.weapons[idx].config.type)) {
+            // GĐ4: ô súng roguelite chưa mở -> mở màn Mở khóa bằng Hồn (không mở armory)
+            this.openRogueDialog();
           } else {
             this.openArmory();
           }
@@ -7841,16 +7845,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           }
 
           const wType = this.player.activeWeapon.config.type;
-          if (wType === WeaponType.PISTOL) {
+          if (wType === WeaponType.PISTOL || wType === WeaponType.ROGUE_DUAL) {
             this.sound.playPistol();
             this.addShake(2, 0.08);
             this.particles.spawnShellCasing(this.player.x, this.player.y, this.player.aimAngle, '#facc15');
-          } else if (wType === WeaponType.SHOTGUN) {
+          } else if (wType === WeaponType.SHOTGUN || wType === WeaponType.ROGUE_SHOTGUN) {
             this.sound.playShotgun();
             this.addShake(6.5, 0.16);
             this.camera.applyRecoil(this.player.aimAngle, 9);
             this.particles.spawnShellCasing(this.player.x, this.player.y, this.player.aimAngle, '#ef4444');
-          } else if (wType === WeaponType.RIFLE) {
+          } else if (wType === WeaponType.RIFLE || wType === WeaponType.ROGUE_RIFLE) {
             this.sound.playRifle();
             this.addShake(2.8, 0.08);
             this.particles.spawnShellCasing(this.player.x, this.player.y, this.player.aimAngle, '#eab308');

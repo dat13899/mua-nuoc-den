@@ -17,7 +17,7 @@ import {
   VillagerRole,
 } from './types';
 import { FOLK_ROLE_NAMES, FOLK_ROLE_DESCS } from './folk_roles';
-import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, MAX_EQUIPPED_CHARMS } from './bigupdate';
+import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS } from './bigupdate';
 import type { RogueGunId, RogueCharmId, RogueDogId, RogueMetaData } from './types';
 import { MetaManager, META_UPGRADE_DEFS } from './meta';
 import { JOURNAL_PAGES } from './delta_world';
@@ -220,7 +220,7 @@ export class UIController {
     this.weaponSlots = Array.from(document.querySelectorAll('.weapon-slot'));
     // Pixel weapon icons drawn in code replace the old vector ones in the HUD slots (same order as the player's weapons)
     buildWeaponIcons();
-    const slotOrder = ['PISTOL', 'SHOTGUN', 'RIFLE', 'GRENADE_LAUNCHER', 'FLAMETHROWER', 'TESLA_CANNON', 'RAILGUN', 'MINIGUN'];
+    const slotOrder = ['PISTOL', 'SHOTGUN', 'RIFLE', 'GRENADE_LAUNCHER', 'FLAMETHROWER', 'TESLA_CANNON', 'RAILGUN', 'MINIGUN', 'ROGUE_SHOTGUN', 'ROGUE_RIFLE', 'ROGUE_DUAL', 'ROGUE_CROSSBOW'];
     this.weaponSlots.forEach((slot, i) => {
       const img = slot.querySelector('img.gun-img') as HTMLImageElement | null;
       const url = weaponIcons[slotOrder[i]];
@@ -229,8 +229,8 @@ export class UIController {
         img.style.imageRendering = 'pixelated';
       }
     });
-    this.slotNames = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => this.el(`slotName${i}`));
-    this.slotAmmos = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => this.el(`slotAmmo${i}`));
+    this.slotNames = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => this.el(`slotName${i}`));
+    this.slotAmmos = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => this.el(`slotAmmo${i}`));
 
     this.startDialog = this.el('startDialog') as HTMLDialogElement;
     this.labDialog = this.el('labDialog') as HTMLDialogElement;
@@ -620,7 +620,8 @@ export class UIController {
       const ammoEl = this.slotAmmos[i];
       if (ammoEl) {
         const res = w.reserveAmmo === Infinity ? '∞' : w.reserveAmmo;
-        const label = w.isUnlocked ? `${w.currentAmmo}/${res}` : `$${w.config.cost}`;
+        const rogueId = rogueGunIdForWeapon(w.config.type);
+        const label = w.isUnlocked ? `${w.currentAmmo}/${res}` : rogueId ? `${ROGUE_GUN_COSTS[rogueId]} HỒN` : `${w.config.cost}`;
         this.setCachedText(`slot${i}`, ammoEl, label);
       }
     });

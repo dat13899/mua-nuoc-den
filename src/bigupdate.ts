@@ -432,6 +432,12 @@ export const ROGUE_GUN_TO_WEAPON: Record<RogueGunId, WeaponType> = {
   NO_LIEN_THANH: 'ROGUE_CROSSBOW' as WeaponType,
 };
 
+/** GĐ4: súng roguelite tương ứng của một WeaponType (undefined nếu là súng cổ điển). */
+export function rogueGunIdForWeapon(type: WeaponType): RogueGunId | undefined {
+  for (const id of ROGUE_GUN_IDS) if (ROGUE_GUN_TO_WEAPON[id] === type) return id;
+  return undefined;
+}
+
 export interface RogueCharmDef {
   name: string;
   desc: string;
