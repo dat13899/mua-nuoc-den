@@ -11,7 +11,7 @@
 import type { DeltaWorld } from './delta_world';
 import type { WaveSpawner } from './spawner';
 
-export type NightEvent = 'NONE' | 'SUONG' | 'TRANG_MAU' | 'TRIEU_CUONG' | 'GIONG' | 'KHONG_TRANG' | 'TRANG_RAM';
+export type NightEvent = 'NONE' | 'SUONG' | 'TRANG_MAU' | 'TRIEU_CUONG' | 'GIONG' | 'KHONG_TRANG' | 'TRANG_RAM' | 'DEM_YEN';
 
 const NIGHT_EVENT_LABELS: Record<NightEvent, string> = {
   NONE: '',
@@ -21,6 +21,7 @@ const NIGHT_EVENT_LABELS: Record<NightEvent, string> = {
   GIONG: 'GIÔNG SÉT',
   KHONG_TRANG: 'KHÔNG TRĂNG',
   TRANG_RAM: 'TRĂNG RẰM',
+  DEM_YEN: 'ĐÊM YÊN',
 };
 
 export interface NightOmenRoll {

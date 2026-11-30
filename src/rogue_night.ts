@@ -1,0 +1,236 @@
+// GĐ5: sự kiện đêm roguelite + phước/nguyền đầu đêm + cấp hiểm + khó dần theo đêm.
+// Logic thuần (không chạm DOM/canvas/Game) để check Node import được. Game
+// (game.ts, night_omens.ts, spawner.ts) gọi các hàm này; mọi số theo kế hoạch
+// mục 3.2/3.3, trừ chỗ ghi rõ là giữ thang cũ của game.
+// LƯU Ý: NightEvent 'DEM_YEN' (đêm yên) là sự kiện mới của GĐ5 — 6 sự kiện cũ
+// (SUONG/TRANG_MAU/TRIEU_CUONG/GIONG/KHONG_TRANG/TRANG_RAM) giữ nguyên trong
+// night_omens.ts, chỉ thêm hiệu quả roguelite còn thiếu, không viết lại hệ quẻ cũ.
+import type { NightEvent } from './night_omens';
+
+/** Hiệu quả roguelite của 1 sự kiện đêm (nhân vào số lượng/Hồn/tầm nhìn...). */
+export interface NightEventEffects {
+  /** Nhân số quái đêm đó (1 = không đổi). */
+  countMult: number;
+  /** Nhân Hồn rơi đêm đó. */
+  honMult: number;
+  /** Nhân tầm nhìn đêm của người chơi (ánh đèn). */
+  visionMult: number;
+  /** Tầm quái nhìn thấy bạn (m) — dùng cho hasLOS / spitter / boss. */
+  sightRange: number;
+  /** Nhân tốc độ quái đang lội nước (triều cường: quái bơi nhanh hơn). */
+  swimSpeedMult: number;
+}
+
+export const NIGHT_EVENT_EFFECTS: Record<NightEvent, NightEventEffects> = {
+  NONE: { countMult: 1, honMult: 1, visionMult: 1, sightRange: 440, swimSpeedMult: 1 },
+  SUONG: { countMult: 1, honMult: 1, visionMult: 0.7, sightRange: 300, swimSpeedMult: 1 },
+  TRANG_MAU: { countMult: 1.5, honMult: 2, visionMult: 1, sightRange: 440, swimSpeedMult: 1 },
+  TRIEU_CUONG: { countMult: 1, honMult: 1, visionMult: 1, sightRange: 440, swimSpeedMult: 1.15 },
+  GIONG: { countMult: 1, honMult: 1, visionMult: 1, sightRange: 440, swimSpeedMult: 1 },
+  KHONG_TRANG: { countMult: 1, honMult: 1, visionMult: 1, sightRange: 440, swimSpeedMult: 1 },
+  TRANG_RAM: { countMult: 1, honMult: 1, visionMult: 1, sightRange: 440, swimSpeedMult: 1 },
+  DEM_YEN: { countMult: 0.7, honMult: 1, visionMult: 1, sightRange: 440, swimSpeedMult: 1 },
+};
+
+// ------------------------------------------------------------------ Phước / nguyền đầu đêm
+// Mỗi đêm chọn 1 trong 3: có lợi + có hại, chỉ áp dụng cho đêm đó, sáng ra hết.
+// Chỉ dùng các cần gạt game đã có (sát thương, tốc bắn, tốc chạy, máu tối đa,
+// tầm nhìn, sợ, số quái, sát thương quái, tốc quái, máu quái, Hồn, sát thương nhận).
+
+export type NightBlessingId =
+  | 'TAY_NHANH'
+  | 'DA_DAY'
+  | 'MAT_TINH'
+  | 'CHAN_NHE'
+  | 'TAY_CHAC'
+  | 'LONG_GAN'
+  | 'TIM_THEP'
+  | 'MAT_SANG'
+  | 'SAN_HON'
+  | 'DA_SAT'
+  | 'MAU_LIEU'
+  | 'LONG_SAT';
+
+export interface BlessingEffects {
+  damageMult: number;
+  fireRateMult: number;
+  moveSpeedMult: number;
+  /** Cộng thẳng vào máu tối đa (âm = trừ). */
+  maxHpBonus: number;
+  /** Nhân máu tối đa (áp sau maxHpBonus). */
+  maxHpMult: number;
+  visionMult: number;
+  /** Nhân tốc độ sợ tăng. */
+  fearMult: number;
+  zombieCountMult: number;
+  zombieDmgMult: number;
+  zombieSpeedMult: number;
+  zombieHpMult: number;
+  honMult: number;
+  /** Nhân sát thương người chơi nhận. */
+  dmgTakenMult: number;
+}
+
+export const BLESSING_EFFECTS_DEFAULT: BlessingEffects = {
+  damageMult: 1,
+  fireRateMult: 1,
+  moveSpeedMult: 1,
+  maxHpBonus: 0,
+  maxHpMult: 1,
+  visionMult: 1,
+  fearMult: 1,
+  zombieCountMult: 1,
+  zombieDmgMult: 1,
+  zombieSpeedMult: 1,
+  zombieHpMult: 1,
+  honMult: 1,
+  dmgTakenMult: 1,
+};
+
+export interface NightBlessingDef {
+  id: NightBlessingId;
+  name: string;
+  tag: string;
+  desc: string;
+  effects: BlessingEffects;
+}
+
+function def(
+  id: NightBlessingId,
+  name: string,
+  tag: string,
+  desc: string,
+  effects: Partial<BlessingEffects>
+): NightBlessingDef {
+  return { id, name, tag, desc, effects: { ...BLESSING_EFFECTS_DEFAULT, ...effects } };
+}
+
+export const NIGHT_BLESSING_IDS: NightBlessingId[] = [
+  'TAY_NHANH',
+  'DA_DAY',
+  'MAT_TINH',
+  'CHAN_NHE',
+  'TAY_CHAC',
+  'LONG_GAN',
+  'TIM_THEP',
+  'MAT_SANG',
+  'SAN_HON',
+  'DA_SAT',
+  'MAU_LIEU',
+  'LONG_SAT',
+];
+
+export const NIGHT_BLESSING_DEFS: Record<NightBlessingId, NightBlessingDef> = {
+  TAY_NHANH: def('TAY_NHANH', 'Tay nhanh', 'Tốc bắn +20%', 'Bắn nhanh hơn hẳn, mà đạn nhẹ đi: tốc bắn +20%, sát thương -10%.', {
+    fireRateMult: 1.2,
+    damageMult: 0.9,
+  }),
+  DA_DAY: def('DA_DAY', 'Da dày', 'Máu tối đa +20', 'Da dày thịt chắc, đi hơi chậm: máu tối đa +20, tốc chạy -10%.', {
+    maxHpBonus: 20,
+    moveSpeedMult: 0.9,
+  }),
+  MAT_TINH: def('MAT_TINH', 'Mắt tinh', 'Tầm nhìn +20%', 'Mắt tinh như cú vọ, mà chúng nghe mùi kéo lên đông hơn: tầm nhìn +20%, quái đông hơn 10%.', {
+    visionMult: 1.2,
+    zombieCountMult: 1.1,
+  }),
+  CHAN_NHE: def('CHAN_NHE', 'Chân nhẹ', 'Tốc chạy +15%', 'Chân nhẹ như không, mà người mỏng đi: tốc chạy +15%, máu tối đa -10%.', {
+    moveSpeedMult: 1.15,
+    maxHpMult: 0.9,
+  }),
+  TAY_CHAC: def('TAY_CHAC', 'Tay chắc', 'Sát thương +15%', 'Tay chắc như kìm, mà bắn chậm lại: sát thương +15%, tốc bắn -15%.', {
+    damageMult: 1.15,
+    fireRateMult: 0.85,
+  }),
+  LONG_GAN: def('LONG_GAN', 'Lòng gan', 'Sợ tăng chậm 30%', 'Gan lì không biết sợ, mà chúng đánh đau hơn: sợ tăng -30%, quái mạnh hơn 10%.', {
+    fearMult: 0.7,
+    zombieDmgMult: 1.1,
+  }),
+  TIM_THEP: def('TIM_THEP', 'Tim thép', 'Máu tối đa +15', 'Tim thép đập đều, mà tay hơi run: máu tối đa +15, tốc bắn -10%.', {
+    maxHpBonus: 15,
+    fireRateMult: 0.9,
+  }),
+  MAT_SANG: def('MAT_SANG', 'Mắt sáng', 'Tầm nhìn +30%', 'Mắt sáng rực trong đêm, mà chúng cũng nhanh chân hơn: tầm nhìn +30%, quái nhanh hơn 5%.', {
+    visionMult: 1.3,
+    zombieSpeedMult: 1.05,
+  }),
+  SAN_HON: def('SAN_HON', 'Săn hồn', 'Hồn rơi +25%', 'Hồn tụ về nhiều hơn, mà bầy kéo lên đông hơn: Hồn rơi +25%, quái đông hơn 10%.', {
+    honMult: 1.25,
+    zombieCountMult: 1.1,
+  }),
+  DA_SAT: def('DA_SAT', 'Da sắt', 'Sát thương nhận -15%', 'Da cứng như sắt, mà người nặng nề: sát thương nhận -15%, tốc chạy -10%.', {
+    dmgTakenMult: 0.85,
+    moveSpeedMult: 0.9,
+  }),
+  MAU_LIEU: def('MAU_LIEU', 'Máu liều', 'Sát thương +20%', 'Liều mạng thì đạn mới đau: sát thương +20%, sát thương nhận +15%.', {
+    damageMult: 1.2,
+    dmgTakenMult: 1.15,
+  }),
+  LONG_SAT: def('LONG_SAT', 'Lòng sắt', 'Sợ tăng chậm 20%', 'Lòng sắt không run, mà da chúng dày hơn: sợ tăng -20%, quái cứng hơn 10%.', {
+    fearMult: 0.8,
+    zombieHpMult: 1.1,
+  }),
+};
+
+/** Chọn n phước khác nhau, ngẫu nhiên (truyền rand để test được). */
+export function pickBlessings(count: number, rand: () => number = Math.random): NightBlessingId[] {
+  const ids = [...NIGHT_BLESSING_IDS];
+  for (let i = ids.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const t = ids[i];
+    ids[i] = ids[j];
+    ids[j] = t;
+  }
+  return ids.slice(0, Math.max(0, Math.min(count, ids.length)));
+}
+
+// ------------------------------------------------------------------ Khó dần trong 1 lần chơi
+// Tuyến tính theo số đêm (wave = đêm trong run; vô tận wave cứ tăng) để không nổ
+// hàm mũ: đêm 1 hệ số 1, mỗi đêm sau cộng thêm.
+
+/** Số quái mỗi đêm: +25%/đêm (kế hoạch mục 3.3). */
+export function nightCountMult(wave: number): number {
+  return 1 + 0.25 * Math.max(0, wave - 1);
+}
+
+/** Máu quái mỗi đêm: +15%/đêm. */
+export function nightHpMult(wave: number): number {
+  return 1 + 0.15 * Math.max(0, wave - 1);
+}
+
+/** Tốc quái mỗi đêm: +5%/đêm. */
+export function nightSpeedMult(wave: number): number {
+  return 1 + 0.05 * Math.max(0, wave - 1);
+}
+
+// ------------------------------------------------------------------ Cấp hiểm (meta, qua các lần chơi)
+// Mỗi lần hoàn thành 1 chương (qua 3 đêm) cấp hiểm +1.
+
+/** Máu quái theo cấp hiểm: +5%/cấp. */
+export function dangerHpMult(danger: number): number {
+  return 1 + 0.05 * Math.max(0, danger);
+}
+
+/** Sát thương quái theo cấp hiểm: +5%/cấp. */
+export function dangerDmgMult(danger: number): number {
+  return 1 + 0.05 * Math.max(0, danger);
+}
+
+/** Hồn rơi theo cấp hiểm: +10%/cấp. */
+export function dangerHonMult(danger: number): number {
+  return 1 + 0.1 * Math.max(0, danger);
+}
+
+/** Hồn rơi khi hạ 1 quái: gốc × cấp hiểm × trăng máu (gấp đôi) × phước săn hồn. */
+export function honForKill(base: number, danger: number, bloodMoon: boolean, honMult: number = 1): number {
+  return Math.max(1, Math.round(base * dangerHonMult(danger) * (bloodMoon ? 2 : 1) * honMult));
+}
+
+/** Sát thương quái gây ra: gốc × cấp hiểm × phước (quái mạnh hơn) × phước (chịu đòn). */
+export function rogueZombieDamage(
+  base: number,
+  danger: number,
+  zombieDmgMult: number = 1,
+  dmgTakenMult: number = 1
+): number {
+  return Math.max(1, Math.round(base * dangerDmgMult(danger) * zombieDmgMult * dmgTakenMult));
+}
