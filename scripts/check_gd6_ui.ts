@@ -152,4 +152,12 @@ must(ui, /rogueScrollHint/, 'ui audit2 2.2: phai cap nhat rogueScrollHint');
 must(game, /ps\.y < this\.viewHeight \* 0\.35/, 'game audit2 2.3: prompt E phai lat xuong khi neo o nua tren man hinh');
 must(game, /2 \* playerSy - ps\.y/, 'game audit2 2.3: prompt lat phai doi xung qua vi tri nguoi choi');
 
+// Audit2 2.4: cum nhiem vu + BUNG neo theo pixel tuyet doi (duoi panel vitals
+// DOM do bang getBoundingClientRect), khong dung u*34 — o zoom xa u nho lai
+// nen cum chui vao panel vitals.
+must(game, /measureVitalsBottom\(\)/, 'game audit2 2.4: phai co ham do day panel vitals');
+must(game, /vitalsBottomPx - Math\.round\(o\.unit \* 34\)/, 'game audit2 2.4: clusterShift phai neo theo day vitals');
+must(game, /const clusterShift = Math\.max\(0, this\.vitalsBottomPx/, 'game audit2 2.4: clusterShift phai la max(0, vitalsBottom - u*34)');
+must(html, /id="vitalsPanel"/, 'index audit2 2.4: panel vitals phai co id de do');
+
 console.log('gd6_ui OK');

@@ -231,6 +231,9 @@ export class Game {
   /** Prompt E khi nhiều vật gần nhau: bấm O đổi ưu tiên (chẵn: điểm truyện trước, lẻ: đồ gần như đống nguyên liệu/lờ/tổ trước) */
   private promptCycle = 0;
   private promptNearbyCount = 0;
+  /** Audit2 2.4: day duoi panel vitals DOM (px man hinh) de neo cum nhiem vu +
+   *  BUNG — do bang getBoundingClientRect, lam moi o resize + moi 60 khung. */
+  private vitalsBottomPx = 113;
   /** Materials, built traps and build mode (river chapters) */
   village = new Village();
   /** Cross-system events (see src/events.ts): Game emits, systems subscribe. */
@@ -1484,7 +1487,6 @@ export class Game {
     this.dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     this.viewWidth = window.innerWidth;
     this.viewHeight = window.innerHeight;
-
     this.canvas.width = Math.floor(this.viewWidth * this.dpr);
     this.canvas.height = Math.floor(this.viewHeight * this.dpr);
 
@@ -1495,6 +1497,13 @@ export class Game {
     this.lighting?.resize(vW, vH);
     this.waterRenderer?.resize(vW, vH);
     this.glCompositor?.resize(this.canvas.width, this.canvas.height, vW, vH);
+    this.measureVitalsBottom();
+  }
+
+  /** Audit2 2.4: do day duoi panel vitals DOM de neo cum nhiem vu + BUNG. */
+  private measureVitalsBottom() {
+    const el = document.getElementById('vitalsPanel');
+    if (el) this.vitalsBottomPx = Math.ceil(el.getBoundingClientRect().bottom) + 8;
   }
 
   private rebuildParallaxFlora() {
@@ -7370,6 +7379,9 @@ export class Game {
     const dt = Math.min(rawDt, 0.05);
     this.lastTime = currentTime;
     this.frameTick++;
+    // Audit2 2.4: do lai day panel vitals moi 60 khung (tien dai co the lam
+    // hang tien te wrap, tang chieu cao panel).
+    if (this.frameTick % 60 === 0) this.measureVitalsBottom();
 
     // Dem FPS that: EMA khoang cach khung theo performance.now() (xem fps_counter.ts).
     // Bo dem cu dem khung/0,5 s: mot khung giat 400 ms chiem tron cua so nen hien
@@ -19802,11 +19814,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       o.text('— Bà Ngoại —', this.viewWidth / 2, y - Math.round(o.unit * 5), '#d8b888', 5.5, say.alpha * 0.85);
       o.text(full, this.viewWidth / 2, y + Math.round(o.unit * 2), '#f8ecd0', 8, say.alpha);
     }
+    // Audit2 2.4: cum nhiem vu + BUNG neo theo pixel tuyet doi (duoi panel
+    // vitals DOM) thay vi u*34 — o zoom xa u nho lai nen cum chui vao panel.
+    const clusterShift = Math.max(0, this.vitalsBottomPx - Math.round(o.unit * 34));
     // Cum sinh ton (SO/NANG + BUNG) chung mot khung pixel (huong E, mon 3)
     o.draw((ctx, u) => {
       const px = Math.max(2, Math.round(u));
       const x0 = 8;
-      const y0 = Math.round(u * 34);
+      const y0 = Math.round(u * 34) + clusterShift;
       const w0 = Math.round(u * 60) + 14;
       const h0 = Math.round(u * 24);
       ctx.fillStyle = 'rgba(8, 7, 6, 0.5)';
@@ -19828,45 +19843,45 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           ctx.fillRect(0, 0, this.viewWidth, H);
         }
         const x = 14;
-        const y = Math.round(u * 40);
+        const y = Math.round(u * 40) + clusterShift;
         const w = Math.round(u * 40);
         hudBar(ctx, x, y, w + u * 14, u * 7, x + u * 12, w, f, f > 0.65 ? DELTA_PALETTE.brick : DELTA_PALETTE.drownedFlesh, u);
       });
-      o.text('SỢ', 14 + o.unit * 6, Math.round(o.unit * 43.5), this.fear > 65 ? '#ff8a9a' : '#d8c8e8', 6);
-      if (this.resolve !== 'NONE') o.text(this.resolve === 'GAN' ? 'GAN LÌ' : 'HOẢNG LOẠN', 14 + o.unit * 66, Math.round(o.unit * 43.5), this.resolve === 'GAN' ? '#ffd27a' : '#ff6a7a', 6);
+      o.text('SỢ', 14 + o.unit * 6, Math.round(o.unit * 43.5) + clusterShift, this.fear > 65 ? '#ff8a9a' : '#d8c8e8', 6);
+      if (this.resolve !== 'NONE') o.text(this.resolve === 'GAN' ? 'GAN LÌ' : 'HOẢNG LOẠN', 14 + o.unit * 66, Math.round(o.unit * 43.5) + clusterShift, this.resolve === 'GAN' ? '#ffd27a' : '#ff6a7a', 6);
     }
     if (this.heat > 1 && this.fear <= 1) {
       const f = this.heat / 100;
       o.draw((ctx, u) => {
         const x = 14;
-        const y = Math.round(u * 40);
+        const y = Math.round(u * 40) + clusterShift;
         const w = Math.round(u * 40);
         hudBar(ctx, x, y, w + u * 20, u * 7, x + u * 18, w, f, f > 0.85 ? (Math.floor(this.runClock * 4) % 2 ? DELTA_PALETTE.brick : DELTA_PALETTE.lanternSoft) : DELTA_PALETTE.lantern, u);
       });
-      o.text('NẮNG', 14 + o.unit * 9, Math.round(o.unit * 43.5), this.heat > 85 ? '#ff9a6a' : '#ffe0a0', 6);
+      o.text('NẮNG', 14 + o.unit * 9, Math.round(o.unit * 43.5) + clusterShift, this.heat > 85 ? '#ff9a6a' : '#ffe0a0', 6);
     }
     {
       const f = this.hunger / 100;
       o.draw((ctx, u) => {
         const x = 14;
-        const y = Math.round(u * 49);
+        const y = Math.round(u * 49) + clusterShift;
         const w = Math.round(u * 40);
         hudBar(ctx, x, y, w + u * 20, u * 7, x + u * 18, w, f, f < 0.25 ? (Math.floor(this.runClock * 3) % 2 ? DELTA_PALETTE.lanternSoft : DELTA_PALETTE.brick) : DELTA_PALETTE.lantern, u);
       });
       const hideY = this.hidden ? 7 : 0;
       this.requests.forEach((r, i) => {
         const line = this.fitHudLine(o, `${r.done ? '✓' : '•'} ${r.who}: ${r.text}${r.goal > 1 ? ` (${r.progress}/${r.goal})` : ''}`, 5.5);
-        o.text(line, 14, Math.round(o.unit * (62 + hideY + i * 7)), r.done ? '#9fe8a8' : '#f0e0b8', 5.5, 1, 'left');
+        o.text(line, 14, Math.round(o.unit * (62 + hideY + i * 7)) + clusterShift, r.done ? '#9fe8a8' : '#f0e0b8', 5.5, 1, 'left');
       });
-      o.text('BỤNG', 14 + o.unit * 9, Math.round(o.unit * 52.5), this.hunger < 25 ? '#ff9a7a' : '#f0d8a8', 6);
+      o.text('BỤNG', 14 + o.unit * 9, Math.round(o.unit * 52.5) + clusterShift, this.hunger < 25 ? '#ff9a7a' : '#f0d8a8', 6);
       if (this.leeches > 0) o.text(`🩸 Đỉa bám: ${this.leeches} con · lên bờ hoặc hơ đuốc để gỡ`, this.viewWidth / 2, Math.round(o.unit * 40), '#ff9a8a', 6);
       if (this.dare) {
         const d = this.dare;
         const done = !d.failed && (d.kind === 'NO_TAKEN' || d.kind === 'DRY' ? false : d.n >= d.goal);
-        o.text(this.fitHudLine(o, `⚑ Thử thách: ${this.dareText()}`, 5.5), 14, Math.round(o.unit * (62 + hideY + this.requests.length * 7)), d.failed ? '#ff9a7a' : done ? '#9fe8a8' : '#ffe0a0', 5.5, 1, 'left');
+        o.text(this.fitHudLine(o, `⚑ Thử thách: ${this.dareText()}`, 5.5), 14, Math.round(o.unit * (62 + hideY + this.requests.length * 7)) + clusterShift, d.failed ? '#ff9a7a' : done ? '#9fe8a8' : '#ffe0a0', 5.5, 1, 'left');
       }
       const k = this.pantry;
-      if (k.CA + k.GAO + k.TRUNG + k.RAU > 0) o.text(this.fitHudLine(o, `Bếp: ${k.CA} cá · ${k.GAO} gạo · ${k.TRUNG} trứng${k.RAU ? ` · ${k.RAU} rau` : ''}`, 5.5), 14, Math.round(o.unit * (62 + hideY + this.requests.length * 7 + (this.dare ? 7 : 0))), '#f0d8a8', 5.5, 0.9, 'left');
+      if (k.CA + k.GAO + k.TRUNG + k.RAU > 0) o.text(this.fitHudLine(o, `Bếp: ${k.CA} cá · ${k.GAO} gạo · ${k.TRUNG} trứng${k.RAU ? ` · ${k.RAU} rau` : ''}`, 5.5), 14, Math.round(o.unit * (62 + hideY + this.requests.length * 7 + (this.dare ? 7 : 0))) + clusterShift, '#f0d8a8', 5.5, 0.9, 'left');
     }
     const sp = this.serpent;
     if (sp && sp.state !== 'DEAD') {
@@ -19880,7 +19895,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       o.text(sp.state === 'BEACHED' ? 'THUỒNG LUỒNG — mắc cạn, bắn lẹ!' : sp.exposed ? 'THUỒNG LUỒNG' : 'THUỒNG LUỒNG — đang lặn', this.viewWidth / 2, Math.round(o.unit * 61), '#d8e8c8', 6);
     }
     if (this.hidden) {
-      o.text('ĐANG NÚP — tụi nó mất dấu', 14, Math.round(o.unit * 62), '#b8e0a8', 6, 1, 'left');
+      o.text('ĐANG NÚP — tụi nó mất dấu', 14, Math.round(o.unit * 62) + clusterShift, '#b8e0a8', 6, 1, 'left');
     }
     o.draw((ctx, u) => {
       const px = Math.max(2, Math.round(u));
