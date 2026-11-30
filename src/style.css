@@ -2709,14 +2709,51 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
     flex-wrap: wrap;
   }
 }
+/* Audit2 1.1+1.3+1.4: layout HUD rieng cho man lun (cao <=500px) — o 390px
+   giu layout desktop thi moi thu chen nhau: minimap DOM an han (map song da
+   ve minimap bang canvas, arena khong can), vitals/diem thu gon con 1 hang,
+   dock + gear gom 1 hang cuon ngang o day, joystick ve goc trai-duoi,
+   cum nut phu len hang ngang duoi toolbar. */
 @media (max-height: 500px) and (orientation: landscape) {
-  .touch-joy { left: 12px; bottom: 205px; }
-  .touch-fire { right: 12px; bottom: 150px; }
-  .touch-act-interact { right: 104px; bottom: 160px; }
-  .touch-act-reload { right: 12px; bottom: 244px; }
-  .touch-act-dash { right: 72px; bottom: 244px; }
-  /* Nut phu doi xuong duoi bang dot, tranh vung cum nut phai */
-  .touch-side { left: auto; right: 180px; top: 66px; bottom: auto; }
+  /* 1.1: an minimap DOM; diem chi con 1 dong; vitals chi con tien + 2 thanh */
+  .minimap-frame { display: none; }
+  .score-panel { min-width: 0; padding: 4px 10px; }
+  .score-subline { display: none; }
+  .vitals-panel { min-width: 0; width: 210px; padding: 6px 8px; gap: 4px; }
+  .vitals-panel .op-identity,
+  .vitals-panel .vital-subrow { display: none; }
+  .center-stack { flex: 1 1 200px; max-width: 340px; }
+  /* body.river-hud dat max-width 360px (dac hieu cao hon) — can override
+     rieng de panel muc tieu khong chia ra duoi cum nut phu o mep phai. */
+  body.river-hud .center-stack { max-width: 340px; }
+  .wave-panel { padding: 5px 10px; }
+  /* 1.1: dock + gear 1 hang o day; chi chừa cho joystick + nut BAN khi co cam ung */
+  .hud-bottom { flex-wrap: nowrap; gap: 8px; }
+  body.touch-on .hud-bottom { padding-left: 210px; padding-right: 104px; }
+  .weapon-dock { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  .weapon-dock::-webkit-scrollbar { display: none; }
+  .weapon-slot { flex: 0 0 auto; min-width: 56px; min-block-size: 56px; }
+  .gear-panel { flex: 0 0 auto; flex-direction: row; align-items: center; min-width: 0; padding: 6px 8px; gap: 6px; }
+  .gear-panel .ammo-readout { display: none; }
+  .gear-grid { display: flex; flex-direction: row; gap: 6px; }
+  .gear-btn { min-block-size: 44px; }
+  /* 1.1 (bổ sung): nut gear chi con icon + phim + so luong — nhan dai
+     (GHE HANG RONG, Luu (2)...) lam panel rong 630px bop dock con 173px.
+     An chu nhan bang font-size 0 nhung giu so luong (span con) hien. */
+  .gear-panel .gear-btn > span:last-child { font-size: 0; }
+  .gear-panel .gear-btn > span:last-child span { font-size: 0.7rem; }
+  /* 1.1 (bổ sung): tren cam ung thi an luon phim tat tren nut gear (F/RMB/Q/T/B
+     vo nghia khi khong co ban phim) — gear gon tu ~368px xuong ~240px,
+     dock co cho tho hon. */
+  body.touch-on .gear-panel .gear-key { display: none; }
+  /* 1.3: joystick ve goc trai-duoi han — duoi vitals, khong de len chu */
+  .touch-joy { left: 12px; bottom: 12px; }
+  .touch-fire { right: 12px; bottom: 12px; }
+  .touch-act-interact { right: 112px; bottom: 84px; }
+  .touch-act-reload { right: 12px; bottom: 148px; }
+  .touch-act-dash { right: 72px; bottom: 148px; }
+  /* 1.4: cum nut phu thanh hang ngang o mep phai, duoi toolbar, tren cum BAN */
+  .touch-side { left: auto; right: 12px; top: 64px; bottom: auto; flex-direction: row; }
 }
 
 /* Audit 7.4: goi y xoay ngang — chi hien khi dung doc tren thiet bi cam ung */

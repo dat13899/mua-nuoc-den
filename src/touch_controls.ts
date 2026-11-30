@@ -142,6 +142,9 @@ export class TouchControls {
   update(): void {
     const show = this.touchDetected && this.isPlaying() && !this.isModalOpen();
     this.root.classList.toggle('touch-visible', show);
+    // Audit2 1.1: danh dau body de CSS landscape chừa cho joystick + nut BAN
+    // o hang dock/gear (chi khi dieu khien cam ung that su hien).
+    document.body.classList.toggle('touch-on', show);
   }
 
   private bindActionButton(btn: HTMLButtonElement, key: TouchActionKey): void {

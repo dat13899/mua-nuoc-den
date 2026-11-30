@@ -71,4 +71,16 @@ assert.ok(touchSrc.includes('this.onHelp?.()'), '5.3: bam nut ? phai goi onHelp'
 assert.ok(gameSrc.includes('() => this.ui.toggleControlsHelp()'), '5.3: game phai noi nut ? vao ui.toggleControlsHelp()');
 assert.ok(cssSrc.includes('.touch-side .touch-btn.touch-act-help'), '5.3: CSS thieu kieu nut ?');
 
+// Audit2 1.1+1.3+1.4: layout HUD rieng cho landscape lun (cao <=500px).
+assert.ok(cssSrc.includes('@media (max-height: 500px) and (orientation: landscape)'), '1.1: CSS thieu media query landscape lun');
+assert.ok(cssSrc.includes('.minimap-frame { display: none; }'), '1.1: landscape lun phai an minimap DOM');
+assert.ok(cssSrc.includes('.vitals-panel .op-identity,'), '1.1: landscape lun phai thu gon vitals (an op-identity)');
+assert.ok(cssSrc.includes('.score-subline { display: none; }'), '1.1: landscape lun phai thu gon diem con 1 dong');
+assert.ok(cssSrc.includes("body.touch-on .hud-bottom { padding-left: 210px; padding-right: 104px; }"), '1.1: hang dock phai chừa cho joystick + nut BAN + dai nguyen lieu khi co cam ung');
+assert.ok(cssSrc.includes('.gear-panel .ammo-readout { display: none; }'), '1.1: gear phai an ammo-readout o landscape lun');
+assert.ok(touchSrc.includes("document.body.classList.toggle('touch-on', show)"), '1.1: TouchControls phai danh dau body.touch-on khi hien');
+assert.ok(cssSrc.includes('.touch-joy { left: 12px; bottom: 12px; }'), '1.3: joystick landscape phai ve goc trai-duoi (bottom 12px)');
+assert.ok(cssSrc.includes('.touch-side { left: auto; right: 12px; top: 64px; bottom: auto; flex-direction: row; }'), '1.4: cum nut phu landscape phai len hang ngang duoi toolbar');
+assert.ok(cssSrc.includes('body.river-hud .center-stack { max-width: 340px; }'), '1.4: panel muc tieu map song khong duoc chia ra duoi cum nut phu o landscape');
+
 console.log('touch_controls OK');
