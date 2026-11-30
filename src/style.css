@@ -407,7 +407,8 @@ body.crt-on #crtOverlay { display: block; }
 
 .cash-pill,
 .bio-pill,
-.hon-pill {
+.hon-pill,
+.village-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -426,6 +427,11 @@ body.crt-on #crtOverlay { display: block; }
 .hon-pill {
   border-color: rgba(183, 148, 246, 0.45);
   color: #b794f6;
+}
+
+.village-pill {
+  border-color: rgba(127, 184, 168, 0.45);
+  color: var(--accent-teal);
 }
 
 .vital-row {

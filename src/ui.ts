@@ -107,6 +107,7 @@ export class UIController {
   private cashValue: HTMLElement;
   private bioRunValue: HTMLElement;
   private honValue: HTMLElement;
+  private villageLevelValue: HTMLElement;
 
   private waveTitle: HTMLElement;
   private mutatorBadge: HTMLElement;
@@ -189,6 +190,7 @@ export class UIController {
     this.cashValue = this.el('cashValue');
     this.bioRunValue = this.el('bioRunValue');
     this.honValue = this.el('honValue');
+    this.villageLevelValue = this.el('villageLevelValue');
 
     this.waveTitle = this.el('waveTitle');
     this.mutatorBadge = this.el('mutatorBadge');
@@ -426,7 +428,8 @@ export class UIController {
     combo: number,
     bioEarnedRun: number,
     silverAmmo = 0,
-    hon = 0
+    hon = 0,
+    villageLevel = 1
   ) {
     this.setCachedText('opBadge', this.hudOpBadge, player.operator.name);
     const portraitKey = `portrait_${player.operator.id}`;
@@ -485,6 +488,7 @@ export class UIController {
 
     this.setCachedText('cash', this.cashValue, `${player.cash}`);
     this.setCachedText('hon', this.honValue, `${hon}`);
+    this.setCachedText('villageLevel', this.villageLevelValue, `CẤP ${villageLevel}`);
     this.setCachedText('bioRun', this.bioRunValue, `${bioEarnedRun}`);
     this.setCachedText('grenades', this.grenadeCount, String(player.grenades));
     this.setCachedText('mines', this.mineCount, String(player.landmines));

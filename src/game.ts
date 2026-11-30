@@ -7776,7 +7776,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.combo,
       this.bioShardsEarnedRun,
       this.silverAmmo,
-      this.meta.data.meta.hon
+      this.meta.data.meta.hon,
+      this.meta.data.village.level
     );
   }
 
