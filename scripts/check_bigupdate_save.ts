@@ -136,4 +136,42 @@ assert.deepEqual(r.dog, ['MUC_CAN_MANH'], 'nang cap cho trung bi loai');
 assert.deepEqual(r.equippedCharms, ['BUA_SAT', 'BUA_GIO', 'BUA_DA'], 'bua deo: chi bua da so huu, toi da 3');
 assert.equal(r.chaptersDone, 3, 'chuong hoan thanh kep toi da 3');
 
+
+// --- 5. Audit 9.3: save version + migrate
+const { migrateSave, SAVE_VERSION } = await import('../src/meta.ts');
+assert.equal(SAVE_VERSION, 2, 'SAVE_VERSION hien tai la 2');
+// Save cu khong co saveVersion -> coi la v1, du lieu hop le giu nguyen, dem muc loai.
+{
+  const { data, report } = migrateSave({
+    highScore: 50, bioShards: -3,
+    village: { level: 2, wood: 5, stone: 0, structures: [
+      { id: 1, kind: 'TUONG_GO', x: 0, y: 0, hp: 10, maxHp: 100, level: 1 },
+      { id: 1, kind: 'TUONG_GO', x: 0, y: 0, hp: 10, maxHp: 100, level: 1 },
+      { id: 2, kind: 'TUONG_LA', x: 0, y: 0, hp: 10, maxHp: 100, level: 1 },
+    ], folk: [], stored: [], nextId: 3 },
+    meta: { hon: 10, danger: 0, guns: ['SUNG_SAN', 'SUNG_SAN'], charms: [], dog: [], equippedCharms: [], bestNight: 0, chaptersDone: 0, offeredBlessing: null, titles: [], dmgBonus: 0 },
+  } as any, 0);
+  assert.equal(data.saveVersion, 2, 'migrate phai dong dau v2');
+  assert.equal(report.fromVersion, 1, 'save khong co saveVersion duoc coi la v1');
+  assert.equal(report.droppedStructures, 2, 'migrate dem 2 cong trinh bi loai (trung id + loai la)');
+  assert.equal(report.droppedGuns, 1, 'migrate dem 1 sung trung bi loai');
+  assert.equal(data.bioShards, 0, 'bioShards am kep ve 0');
+  assert.equal(report.bioShardsClamped, true, 'report danh dau bioShards am');
+  assert.equal(data.village.structures.length, 1, 'cong trinh hop le van giu');
+  assert.equal(data.highScore, 50, 'field hop le giu nguyen');
+}
+// Save da co v2 + sach -> khong loai gi, fromVersion 2.
+{
+  const { data, report } = migrateSave({ saveVersion: 2, highScore: 10 } as any, 0);
+  assert.equal(report.fromVersion, 2, 'save v2 khong can migrate');
+  assert.equal(report.droppedStructures + report.droppedFolk + report.droppedGuns, 0, 'save sach khong loai muc nao');
+  assert.equal(data.saveVersion, 2, 'save v2 giu dau v2');
+}
+// MetaManager.load() dong dau v2 ca khi save cu khong co version.
+store.clear();
+store.set(KEY, JSON.stringify({ highScore: 120, bioShards: 5 }));
+m = new MetaManager();
+assert.equal(m.data.saveVersion, 2, 'load() save cu phai dong dau v2');
+assert.equal(m.data.highScore, 120, 'save cu van giu du lieu');
+
 console.log('bigupdate_save OK');

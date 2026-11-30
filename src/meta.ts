@@ -61,27 +61,54 @@ const DEFAULT_SETTINGS: GameSettings = {
   viewHeight: 270,
 };
 
-export class MetaManager {
-  data: MetaSaveData;
 
-  constructor() {
-    this.data = this.load();
-  }
+/** Audit 9.3: phien ban cau truc save hien tai. Tang len khi doi cau truc
+ *  MetaSaveData, viet them nhanh migrate trong migrateSave(). */
+export const SAVE_VERSION = 2;
 
-  /**
-   * Audit 9.1: doc 1 save JSON, tra null neu hong — de load() thu backup xoay vong
-   * thay vi tra thang save trang (save trang ma ghi de thi mat vinh vien).
-   */
-  private tryParseSave(raw: string, legacyBest: number): MetaSaveData | null {
-    let parsed: Partial<MetaSaveData>;
-    try {
-      parsed = JSON.parse(raw) as Partial<MetaSaveData>;
-    } catch {
-      return null;
-    }
-    return {
+export interface SaveMigrationReport {
+  fromVersion: number;
+  droppedStructures: number;
+  droppedFolk: number;
+  droppedGuns: number;
+  droppedCharms: number;
+  droppedDogs: number;
+  droppedEquipped: number;
+  bioShardsClamped: boolean;
+}
+
+/**
+ * Audit 9.3: migrate save cu len cau truc hien tai. Save khong co saveVersion
+ * duoc coi la v1 (ca key v1 lan v2 deu vay). Chi chuan hoa + kep gia tri, khong
+ * bao gio lam mat muc hop le nao — muc bi loai chi la kind la, id trung, mo
+ * khoa trung/lạ, bua deo chua so huu; so luong loai duoc tra ve trong report.
+ */
+export function migrateSave(parsed: Partial<MetaSaveData>, legacyBest: number): { data: MetaSaveData; report: SaveMigrationReport } {
+  const village = normalizeVillageSave(parsed.village);
+  const meta = normalizeRogueMeta(parsed.meta);
+  const rawStructures = Array.isArray((parsed.village as { structures?: unknown[] } | undefined)?.structures)
+    ? (parsed.village as { structures: unknown[] }).structures.length : 0;
+  const rawFolk = Array.isArray((parsed.village as { folk?: unknown[] } | undefined)?.folk)
+    ? (parsed.village as { folk: unknown[] }).folk.length : 0;
+  const rawGuns = Array.isArray(parsed.meta?.guns) ? parsed.meta.guns.length : 0;
+  const rawCharms = Array.isArray(parsed.meta?.charms) ? parsed.meta.charms.length : 0;
+  const rawDogs = Array.isArray(parsed.meta?.dog) ? parsed.meta.dog.length : 0;
+  const rawEquipped = Array.isArray(parsed.meta?.equippedCharms) ? parsed.meta.equippedCharms.length : 0;
+  const report: SaveMigrationReport = {
+    fromVersion: typeof parsed.saveVersion === 'number' ? parsed.saveVersion : 1,
+    droppedStructures: Math.max(0, rawStructures - village.structures.length),
+    droppedFolk: Math.max(0, rawFolk - village.folk.length),
+    droppedGuns: Math.max(0, rawGuns - meta.guns.length),
+    droppedCharms: Math.max(0, rawCharms - meta.charms.length),
+    droppedDogs: Math.max(0, rawDogs - meta.dog.length),
+    droppedEquipped: Math.max(0, rawEquipped - meta.equippedCharms.length),
+    bioShardsClamped: typeof parsed.bioShards === 'number' && parsed.bioShards < 0,
+  };
+  const data: MetaSaveData = {
+          saveVersion: SAVE_VERSION,
           highScore: Math.max(legacyBest, parsed.highScore ?? 0),
-          bioShards: parsed.bioShards ?? 0,
+          // Audit 9.3: bioShards cung kep >= 0 nhu cashKept (truoc day am van giu).
+          bioShards: Math.max(0, Math.floor(parsed.bioShards ?? 0)),
           totalKillsAllTime: parsed.totalKillsAllTime ?? 0,
           totalBossKills: parsed.totalBossKills ?? 0,
           totalBarrelKills: parsed.totalBarrelKills ?? 0,
@@ -109,10 +136,45 @@ export class MetaManager {
                 : DEFAULT_SETTINGS.volume,
             viewHeight: parsed.settings?.viewHeight ?? DEFAULT_SETTINGS.viewHeight,
           },
-          village: normalizeVillageSave(parsed.village),
-          meta: normalizeRogueMeta(parsed.meta),
+          village,
+          meta,
           cashKept: Math.max(0, Math.floor(parsed.cashKept ?? 0)),
-        };
+  };
+  return { data, report };
+}
+
+export class MetaManager {
+  data: MetaSaveData;
+
+  constructor() {
+    this.data = this.load();
+  }
+
+  /**
+   * Audit 9.1: doc 1 save JSON, tra null neu hong — de load() thu backup xoay vong
+   * thay vi tra thang save trang (save trang ma ghi de thi mat vinh vien).
+   */
+  private tryParseSave(raw: string, legacyBest: number): MetaSaveData | null {
+    let parsed: Partial<MetaSaveData>;
+    try {
+      parsed = JSON.parse(raw) as Partial<MetaSaveData>;
+    } catch {
+      return null;
+    }
+    const { data, report } = migrateSave(parsed, legacyBest);
+    // Audit 9.3: bao (console) khi save cu duoc migrate hoac co muc bi loai —
+    // truoc day normalize lang le loai structure/folk co kind la/id trung va
+    // dat postId ve null ma nguoi choi khong he biet.
+    if (report.fromVersion < SAVE_VERSION || report.droppedStructures + report.droppedFolk + report.droppedGuns + report.droppedCharms + report.droppedDogs + report.droppedEquipped > 0 || report.bioShardsClamped) {
+      console.warn(
+        '[save] migrate v' + report.fromVersion + ' -> v' + SAVE_VERSION +
+        ': loai ' + report.droppedStructures + ' cong trinh, ' + report.droppedFolk + ' dan, ' +
+        report.droppedGuns + ' sung, ' + report.droppedCharms + ' bua, ' + report.droppedDogs + ' nang cap cho, ' +
+        report.droppedEquipped + ' bua dang deo (khong hop le/trung lap)' +
+        (report.bioShardsClamped ? '; bioShards am -> 0' : ''),
+      );
+    }
+    return data;
   }
 
   private load(): MetaSaveData {
@@ -140,6 +202,7 @@ export class MetaManager {
     }
 
     return {
+      saveVersion: SAVE_VERSION,
       highScore: legacyBest,
       bioShards: 0,
       totalKillsAllTime: 0,

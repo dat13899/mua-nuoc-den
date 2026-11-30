@@ -587,6 +587,9 @@ export interface RogueMetaData {
 }
 
 export interface MetaSaveData {
+  /** Audit 9.3: phien ban cau truc save — save cu khong co truong nay duoc
+   *  coi la v1 va migrate len v2 khi load (khong mat du lieu). */
+  saveVersion: number;
   highScore: number;
   bioShards: number;
   totalKillsAllTime: number;
