@@ -80,6 +80,7 @@ import { PLAZA_FIGURE_DRAW, type PlazaFigureRef } from './plaza_figures';
 import { CritterSystem, type CritterCtx } from './critters';
 import { VendorSystem, type VendorCtx } from './vendors';
 import { bestDishDef, secondDishName, dishCountDef, closestDishDef, type DishDef } from './cooking';
+import { YardGameSystem, type YardGameCtx } from './yard_games';
 import * as CS from './critter_sprites';
 import * as TR from './trap_sprites';
 import * as PO from './poi_sprites';
@@ -226,6 +227,20 @@ export class Game {
       },
       addHeat: (n) => {
         this.heat = Math.max(0, this.heat + n);
+      },
+    };
+  }
+
+  private yardGameCtx(): YardGameCtx {
+    return {
+      player: this.player,
+      isNight: this.dayCycle.isNight,
+      time01: this.dayCycle.time01,
+      nightNumber: this.nightNumber,
+      particles: this.particles,
+      sound: this.sound,
+      addFear: (n) => {
+        this.fear = Math.max(0, this.fear + n);
       },
     };
   }
@@ -408,6 +423,7 @@ export class Game {
   private pigeonCoop: { x: number; y: number; sentDay: number } | null = null;
   /** Gánh rong ghé sân làng (vòng 38-44): vị trí + ngày đã mua của cả 7 gánh nằm trong VendorSystem. */
   private vendors = new VendorSystem();
+  private yardGames = new YardGameSystem();
   /** Vong 18 — chuong ga de trung: cho an 1 rau ban ngay, sang sau ga de 1-2 trung vo bep */
   private henCoop: { x: number; y: number; fedDay: number; eggs: number } | null = null;
   /** Vong 18 — cay dua xiem: treo 1 lan/ngay hai 2 dua vo kho (dua dung uong, cung mo, nau an) */
@@ -600,46 +616,6 @@ export class Game {
   /** Vòng 44 — bụi hẹ: mỗi sáng ra 2 nắm, hái mang tối đa 6; 1 cá + 2 hẹ nấu canh hẹ nấu cá ở bếp */
   private he: { x: number; y: number; leaves: number } | null = null;
   private heLeaves: number = 0;
-  /** Vòng 25 — kéo co ở sân làng: chiều (0.3–0.45) chơi 1 ván/ngày với dân làng, thắng +$10 bớt 10 sợ, thua bớt 5 sợ */
-  private tugRope: { x: number; y: number; day: number } | null = null;
-  /** Vòng 30 — nhảy dây với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, thắng +$5 bớt 15 sợ, thua bớt 5 sợ */
-  private jumpRope: { x: number; y: number; day: number } | null = null;
-  /** Vòng 31 — bắn bi với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $2, thắng +$8 bớt 10 sợ, thua mất $2 bớt 5 sợ */
-  private marbles: { x: number; y: number; day: number } | null = null;
-  /** Vòng 32 — nhảy bao bố với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $5, thắng +$12 bớt 15 sợ, thua mất $5 bớt 5 sợ */
-  private sackRace: { x: number; y: number; day: number } | null = null;
-  /** Vòng 26 — đá gà ở sân làng: ban ngày đá 1 trận/ngày với dân làng, cược $5, thắng +$15 bớt 10 sợ, thua mất $5 bớt 5 sợ */
-  private cockRing: { x: number; y: number; day: number } | null = null;
-  /** Vòng 26 — đánh bài tứ sắc ở sân làng: chiều tối (0.45–0.6) đánh 1 ván/ngày, cược $5, thắng +$12 bớt 10 sợ, thua mất $5 bớt 5 sợ */
-  private tuSac: { x: number; y: number; day: number } | null = null;
-  /** Vòng 27 — chơi ô ăn quan buổi sáng với trẻ con ở sân làng: sáng (0.05–0.3) chơi 1 ván/ngày, cược $3, thắng +$10 bớt 10 sợ, thua mất $3 bớt 5 sợ */
-  private oAnQuan: { x: number; y: number; day: number } | null = null;
-  /** Vòng 33 — chơi lò cò ở sân làng buổi sáng với trẻ con: sáng (0.05–0.3) chơi 1 ván/ngày, cược $3, thắng (55%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ */
-  private loCo: { x: number; y: number; day: number } | null = null;
-  /** Vòng 34 — chơi kéo mo cau ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 10 sợ, thua mất $3 bớt 5 sợ */
-  private moCau: { x: number; y: number; day: number } | null = null;
-  /** Vòng 35 — chơi đánh quay ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 10 sợ, thua mất $3 bớt 5 sợ */
-  private spinTop: { x: number; y: number; day: number } | null = null;
-  /** Vòng 36 — chơi chuyền ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $2, thắng +$8 bớt 10 sợ, thua mất $2 bớt 5 sợ */
-  private chuyen: { x: number; y: number; day: number } | null = null;
-  /** Vòng 37 — chơi bịt mắt bắt dê ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ */
-  private blindGoat: { x: number; y: number; day: number } | null = null;
-  /** Vòng 38 — chơi trốn tìm ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ */
-  private hideSeek: { x: number; y: number; day: number } | null = null;
-  /** Vòng 39 — chơi cướp cờ ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ */
-  private cuopCo: { x: number; y: number; day: number } | null = null;
-  /** Vòng 40 — chơi rồng rắn lên mây ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ */
-  private rongRan: { x: number; y: number; day: number } | null = null;
-  /** Vòng 41 — chơi ù ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ */
-  private choiU: { x: number; y: number; day: number } | null = null;
-  /** Vòng 42 — chơi ném còn ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ */
-  private nemCon: { x: number; y: number; day: number } | null = null;
-  /** Vòng 43 — chơi cà kheo ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ */
-  private caKheo: { x: number; y: number; day: number } | null = null;
-  /** Vòng 44 — chơi đá cầu ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ */
-  private daCau: { x: number; y: number; day: number } | null = null;
-  /** Vòng 28 — chơi cờ cá ngựa buổi chập tối ở sân làng: chập tối (0.6–0.75) chơi 1 ván/ngày, cược $4, thắng +$12 bớt 10 sợ, thua mất $4 bớt 5 sợ */
-  private horseChess: { x: number; y: number; day: number } | null = null;
   /** Vòng 25 — trồng cây ớt hiểm: gieo 1 rau làm giống, 1 đêm sau hái 3 trái (mang tối đa 6); 1 cá + 1 ớt kho ớt hiểm ở bếp */
   private chili: { x: number; y: number; plantedDay: number } | null = null;
   private chiliPods: number = 0;
@@ -3027,38 +3003,38 @@ export class Game {
     const khaiLabel = this.khaiHaUntil >= this.nightNumber ? ' · KHAI HẠ' : '';
     const drumLabel = night && this.drumNight === this.nightNumber ? ' · TRỐNG CHẦU' : '';
     // Vong 25 — cai thien B: dong ho hien KEO CO buoi chieu de biet gio choi
-    const tugLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? ' · KÉO CO' : '';
+    const tugLabel = this.yardGames.clockLabel('tuSac', this.dayCycle.time01, night, this.nightNumber);
     // Vong 30 — cai thien A: dong ho hien NHAY DAY buoi chieu khi chua nhay hom nay, nhu KEO CO/TU SAC
-    const jumpLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.jumpRope && this.jumpRope.day !== this.nightNumber ? ' · NHẢY DÂY' : '';
+    const jumpLabel = this.yardGames.clockLabel('jumpRope', this.dayCycle.time01, night, this.nightNumber);
     // Vòng 31 — ý 3: đồng hồ hiện BẮN BI buổi chiều khi chưa bắn hôm nay, như NHẢY DÂY/KÉO CO
-    const marblesLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.marbles && this.marbles.day !== this.nightNumber ? ' · BẮN BI' : '';
+    const marblesLabel = this.yardGames.clockLabel('marbles', this.dayCycle.time01, night, this.nightNumber);
     // Vòng 32 — ý 5: đồng hồ hiện NHẢY BAO buổi chiều khi chưa nhảy hôm nay, như BẮN BI/NHẢY DÂY
-    const sackLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.sackRace && this.sackRace.day !== this.nightNumber ? ' · NHẢY BAO' : '';
-    const tuSacLabel = !night && this.dayCycle.time01 >= 0.45 && this.dayCycle.time01 < 0.6 ? ' · TỨ SẮC' : '';
+    const sackLabel = this.yardGames.clockLabel('sackRace', this.dayCycle.time01, night, this.nightNumber);
+    const tuSacLabel = this.yardGames.clockLabel('tugRope', this.dayCycle.time01, night, this.nightNumber);
     // Vong 27 — y 5: dong ho hien O AN QUAN buoi sang de biet gio choi, nhu KEO CO/TU SAC
-    const oaqLabel = !night && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.oAnQuan && this.oAnQuan.day !== this.nightNumber ? ' · Ô ĂN QUAN' : '';
+    const oaqLabel = this.yardGames.clockLabel('oAnQuan', this.dayCycle.time01, night, this.nightNumber);
     // Vòng 33 — ý 4: đồng hồ hiện LÒ CÒ buổi sáng khi chưa chơi hôm nay, như Ô ĂN QUAN
-    const loCoLabel = !night && this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 && this.loCo && this.loCo.day !== this.nightNumber ? ' · LÒ CÒ' : '';
+    const loCoLabel = this.yardGames.clockLabel('loCo', this.dayCycle.time01, night, this.nightNumber);
     // Vòng 34 — ý 4: đồng hồ hiện KÉO MO buổi chiều khi chưa chơi hôm nay, như LÒ CÒ
-    const moCauLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.moCau && this.moCau.day !== this.nightNumber ? ' · KÉO MO' : '';
+    const moCauLabel = this.yardGames.clockLabel('moCau', this.dayCycle.time01, night, this.nightNumber);
     // Vòng 35 — ý 3: đồng hồ hiện ĐÁNH QUAY buổi chiều khi chưa chơi hôm nay, như KÉO MO
-    const spinTopLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.spinTop && this.spinTop.day !== this.nightNumber ? ' · ĐÁNH QUAY' : '';
+    const spinTopLabel = this.yardGames.clockLabel('spinTop', this.dayCycle.time01, night, this.nightNumber);
     // Vòng 36 — ý 3: đồng hồ hiện CHUYỀN buổi chiều khi chưa chơi hôm nay, như ĐÁNH QUAY
-    const chuyenLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.chuyen && this.chuyen.day !== this.nightNumber ? ' · CHUYỀN' : '';
-    const blindGoatLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.blindGoat && this.blindGoat.day !== this.nightNumber ? ' · BỊT MẮT' : '';
-    const hideSeekLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.hideSeek && this.hideSeek.day !== this.nightNumber ? ' · TRỐN TÌM' : '';
+    const chuyenLabel = this.yardGames.clockLabel('chuyen', this.dayCycle.time01, night, this.nightNumber);
+    const blindGoatLabel = this.yardGames.clockLabel('blindGoat', this.dayCycle.time01, night, this.nightNumber);
+    const hideSeekLabel = this.yardGames.clockLabel('hideSeek', this.dayCycle.time01, night, this.nightNumber);
     // Vòng 39 — ý 3: đồng hồ hiện CƯỚP CỜ buổi chiều khi chưa chơi hôm nay, như TRỐN TÌM
-    const cuopCoLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.cuopCo && this.cuopCo.day !== this.nightNumber ? ' · CƯỚP CỜ' : '';
+    const cuopCoLabel = this.yardGames.clockLabel('cuopCo', this.dayCycle.time01, night, this.nightNumber);
     // Vòng 40 — ý 3: đồng hồ hiện RỒNG RẮN buổi chiều khi chưa chơi hôm nay, như CƯỚP CỜ
-    const rongRanLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.rongRan && this.rongRan.day !== this.nightNumber ? ' · RỒNG RẮN' : '';
+    const rongRanLabel = this.yardGames.clockLabel('rongRan', this.dayCycle.time01, night, this.nightNumber);
     // Vòng 41 — ý 3: đồng hồ hiện CHƠI Ù buổi chiều khi chưa chơi hôm nay, như RỒNG RẮN
-    const choiULabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.choiU && this.choiU.day !== this.nightNumber ? ' · CHƠI Ù' : '';
+    const choiULabel = this.yardGames.clockLabel('choiU', this.dayCycle.time01, night, this.nightNumber);
     // Vòng 42 — ý 3: đồng hồ hiện NÉM CÒN buổi chiều khi chưa chơi hôm nay, như CHƠI Ù
-    const nemConLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.nemCon && this.nemCon.day !== this.nightNumber ? ' · NÉM CÒN' : '';
+    const nemConLabel = this.yardGames.clockLabel('nemCon', this.dayCycle.time01, night, this.nightNumber);
     // Vòng 43 — ý 3: đồng hồ hiện CÀ KHEO buổi chiều khi chưa chơi hôm nay, như NÉM CÒN
-    const caKheoLabel = !night && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.caKheo && this.caKheo.day !== this.nightNumber ? ' · CÀ KHEO' : '';
+    const caKheoLabel = this.yardGames.clockLabel('caKheo', this.dayCycle.time01, night, this.nightNumber);
     // Vong 28 — y 3: dong ho hien CA NGUA buoi chap toi de biet gio choi, nhu KEO CO/TU SAC/O AN QUAN
-    const horseLabel = !night && this.dayCycle.time01 >= 0.6 && this.dayCycle.time01 < 0.75 && this.horseChess && this.horseChess.day !== this.nightNumber ? ' · CÁ NGỰA' : '';
+    const horseLabel = this.yardGames.clockLabel('horseChess', this.dayCycle.time01, night, this.nightNumber);
     // Vong 29 — y 5: dong ho hien TAM SONG buoi trua khi chua tam hom nay, nhu KEO CO/TU SAC
     const swimLabel = !night && this.dayCycle.time01 >= 0.2 && this.dayCycle.time01 < 0.35 && this.swimDay !== this.nightNumber ? ' · TẮM SÔNG' : '';
     // Vòng 33 — cải thiện C: đồng hồ hiện VE SẦU buổi trưa khi ve đang đậu trên cây, như TẮM SÔNG
@@ -3090,7 +3066,7 @@ export class Game {
     // Vòng 32 — cải thiện E: đồng hồ hiện THU MUA RAU buổi sáng khi ghe thu mua rau đang neo ở bến, như VE CHAI/GHE HÀNG
     const produceLabel = !night && this.produceBoat ? ' · THU MUA RAU' : '';
     // Vong 27 — cai thien D: dong ho hien DA GA ban ngay khi chua da tran hom nay, nhu KEO CO/TU SAC/O AN QUAN
-    const cockLabel = !night && this.cockRing && this.cockRing.day !== this.nightNumber ? ' · ĐÁ GÀ' : '';
+    const cockLabel = this.yardGames.clockLabel('cockRing', this.dayCycle.time01, night, this.nightNumber);
     // Vòng 31 — cải thiện E: đồng hồ hiện ĐÁ DẾ ban đêm khi đang có dế mang theo mà chưa đá trận hôm nay, như ĐÁ GÀ ban ngày
     const cricketLabel = night && this.cricketsCaught > 0 && this.cricketFightDay !== this.nightNumber ? ' · ĐÁ DẾ' : '';
     // Vong 22 — cai thien B: dong ho hien trang thai thuy trieu (rong/len/lon/rut)
@@ -5544,440 +5520,8 @@ export class Game {
       }
       return true;
     }
-    // Vong 26 — da ga o san lang: ban ngay da 1 tran/ngay, cuoc $5, thang +$15 bot 10 so, thua mat $5 bot 5 so
-    const ck = this.cockRing;
-    if (ck && !this.dayCycle.isNight && Math.hypot(ck.x - this.player.x, ck.y - this.player.y) < 50) {
-      if (ck.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay đá rồi, mai đá tiếp', ck.x, ck.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 5) this.particles.spawnFloatingText('Đá gà cần cược $5 — trong túi không đủ tiền', ck.x, ck.y - 50, '#f87171', 11);
-      else {
-        ck.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 15;
-          this.fear = Math.max(0, this.fear - 10);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Gà chọi đá trúng cựa, thắng oanh liệt! +$15, bớt 10 sợ', ck.x, ck.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 5;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Gà chọi thua chạy mất dép, mất $5 cược — bớt 5 sợ', ck.x, ck.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vong 26 — danh bai tu sac o san lang: chieu toi (0.45-0.6) danh 1 van/ngay, cuoc $5, thang +$12 bot 10 so, thua mat $5 bot 5 so
-    const ts = this.tuSac;
-    if (ts && !this.dayCycle.isNight && Math.hypot(ts.x - this.player.x, ts.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (ts.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay đánh rồi, mai đánh tiếp', ts.x, ts.y - 50, '#c8b890', 11);
-      else if (t < 0.45 || t >= 0.6) this.particles.spawnFloatingText('Tứ sắc chỉ đánh chiều tối thôi, giờ dân còn đi làm', ts.x, ts.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 5) this.particles.spawnFloatingText('Đánh tứ sắc cần cược $5 — trong túi không đủ tiền', ts.x, ts.y - 50, '#f87171', 11);
-      else {
-        ts.day = this.nightNumber;
-        if (Math.random() < 0.45) {
-          this.player.cash += 12;
-          this.fear = Math.max(0, this.fear - 10);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Ù! Thắng ván tứ sắc, cả chiếu vỗ tay — +$12, bớt 10 sợ', ts.x, ts.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 5;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Thua ván tứ sắc, mất $5 cược — bớt 5 sợ', ts.x, ts.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vòng 44 — chơi đá cầu ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ
-    const dcu = this.daCau;
-    if (dcu && !this.dayCycle.isNight && Math.hypot(dcu.x - this.player.x, dcu.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (dcu.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay đá cầu rồi, mai chơi tiếp', dcu.x, dcu.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Đá cầu chỉ chơi buổi chiều thôi, sáng trẻ con đi học rồi', dcu.x, dcu.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 3) this.particles.spawnFloatingText('Chơi đá cầu cần cược $3 — trong túi không đủ tiền', dcu.x, dcu.y - 50, '#f87171', 11);
-      else {
-        dcu.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 10;
-          this.fear = Math.max(0, this.fear - 15);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Đá cầu qua lại mấy chục nhịp không rơi, cả bọn vỗ tay reo hò! +$10, bớt 15 sợ', dcu.x, dcu.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 3;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Đá hụt quả cầu, nó rơi tõm xuống sân, thua rồi — mất $3 cược, bớt 5 sợ', dcu.x, dcu.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vòng 43 — chơi cà kheo ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ
-    const ckh = this.caKheo;
-    if (ckh && !this.dayCycle.isNight && Math.hypot(ckh.x - this.player.x, ckh.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (ckh.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay đi cà kheo rồi, mai chơi tiếp', ckh.x, ckh.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Cà kheo chỉ chơi buổi chiều thôi, sáng trẻ con đi học rồi', ckh.x, ckh.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 3) this.particles.spawnFloatingText('Chơi cà kheo cần cược $3 — trong túi không đủ tiền', ckh.x, ckh.y - 50, '#f87171', 11);
-      else {
-        ckh.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 10;
-          this.fear = Math.max(0, this.fear - 15);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Đi cà kheo cao vút qua cả hàng rào, cả bọn vỗ tay reo hò! +$10, bớt 15 sợ', ckh.x, ckh.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 3;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Cà kheo nghiêng ngả rồi ngã chúi xuống sân, thua rồi — mất $3 cược, bớt 5 sợ', ckh.x, ckh.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vòng 42 — chơi ném còn ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ
-    const nc = this.nemCon;
-    if (nc && !this.dayCycle.isNight && Math.hypot(nc.x - this.player.x, nc.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (nc.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay ném còn rồi, mai chơi tiếp', nc.x, nc.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Ném còn chỉ chơi buổi chiều thôi, sáng trẻ con đi học rồi', nc.x, nc.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 3) this.particles.spawnFloatingText('Chơi ném còn cần cược $3 — trong túi không đủ tiền', nc.x, nc.y - 50, '#f87171', 11);
-      else {
-        nc.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 10;
-          this.fear = Math.max(0, this.fear - 15);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Quả còn bay vút qua vòng tre, cả bọn vỗ tay reo hò! +$10, bớt 15 sợ', nc.x, nc.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 3;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Quả còn rơi chệch vòng tre, thua rồi — mất $3 cược, bớt 5 sợ', nc.x, nc.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vòng 41 — chơi ù ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ
-    const cu = this.choiU;
-    if (cu && !this.dayCycle.isNight && Math.hypot(cu.x - this.player.x, cu.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (cu.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay chơi ù rồi, mai chơi tiếp', cu.x, cu.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Chơi ù chỉ chơi buổi chiều thôi, sáng trẻ con đi học rồi', cu.x, cu.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 3) this.particles.spawnFloatingText('Chơi ù cần cược $3 — trong túi không đủ tiền', cu.x, cu.y - 50, '#f87171', 11);
-      else {
-        cu.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 10;
-          this.fear = Math.max(0, this.fear - 15);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Ù một hơi dài chạy khắp sân không ai bắt được, cả bọn cười bò! +$10, bớt 15 sợ', cu.x, cu.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 3;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Ù chưa hết hơi đã bị chạm vai, thua rồi — mất $3 cược, bớt 5 sợ', cu.x, cu.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vòng 40 — chơi rồng rắn lên mây ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ
-    const rrm = this.rongRan;
-    if (rrm && !this.dayCycle.isNight && Math.hypot(rrm.x - this.player.x, rrm.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (rrm.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay chơi rồi, mai chơi tiếp', rrm.x, rrm.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Rồng rắn lên mây chỉ chơi buổi chiều thôi, sáng trẻ con đi học rồi', rrm.x, rrm.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 3) this.particles.spawnFloatingText('Chơi rồng rắn lên mây cần cược $3 — trong túi không đủ tiền', rrm.x, rrm.y - 50, '#f87171', 11);
-      else {
-        rrm.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 10;
-          this.fear = Math.max(0, this.fear - 15);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Rồng rắn uốn lượn qua mặt thầy thuốc, cả đoàn cười vang cả sân! +$10, bớt 15 sợ', rrm.x, rrm.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 3;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Thầy thuốc bắt được đuôi rồng, đoàn rắn đứt khúc mất rồi — mất $3 cược, bớt 5 sợ', rrm.x, rrm.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vòng 39 — chơi cướp cờ ở sân làng buổi chiều với trẻ con: chiều (0.3–0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ
-    const ccf = this.cuopCo;
-    if (ccf && !this.dayCycle.isNight && Math.hypot(ccf.x - this.player.x, ccf.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (ccf.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay chơi rồi, mai chơi tiếp', ccf.x, ccf.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Cướp cờ chỉ chơi buổi chiều thôi, sáng trẻ con đi học rồi', ccf.x, ccf.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 3) this.particles.spawnFloatingText('Chơi cướp cờ cần cược $3 — trong túi không đủ tiền', ccf.x, ccf.y - 50, '#f87171', 11);
-      else {
-        ccf.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 10;
-          this.fear = Math.max(0, this.fear - 15);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Chạy như bay cướp được cờ đỏ, trẻ con hò reo cả sân! +$10, bớt 15 sợ', ccf.x, ccf.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 3;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Chạy hụt cờ, đối phương cướp trước mất rồi — mất $3 cược, bớt 5 sợ', ccf.x, ccf.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vong 27 — choi o an quan buoi sang voi tre con o san lang: sang (0.05-0.3) choi 1 van/ngay, cuoc $3, thang +$10 bot 10 so, thua mat $3 bot 5 so
-    const oq = this.oAnQuan;
-    if (oq && !this.dayCycle.isNight && Math.hypot(oq.x - this.player.x, oq.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (oq.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay chơi rồi, mai chơi tiếp', oq.x, oq.y - 50, '#c8b890', 11);
-      else if (t < 0.05 || t >= 0.3) this.particles.spawnFloatingText('Ô ăn quan chỉ chơi buổi sáng thôi, giờ trẻ con đi học rồi', oq.x, oq.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 3) this.particles.spawnFloatingText('Chơi ô ăn quan cần cược $3 — trong túi không đủ tiền', oq.x, oq.y - 50, '#f87171', 11);
-      else {
-        oq.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 10;
-          this.fear = Math.max(0, this.fear - 10);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Ăn hết quan, thắng ván ô ăn quan! Trẻ con vỗ tay rần rần — +$10, bớt 10 sợ', oq.x, oq.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 3;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Thua ván ô ăn quan, mất $3 cược — bớt 5 sợ', oq.x, oq.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vòng 38 — chơi trốn tìm ở sân làng buổi chiều với trẻ con: chiều (0.3-0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ
-    const hsk = this.hideSeek;
-    if (hsk && !this.dayCycle.isNight && Math.hypot(hsk.x - this.player.x, hsk.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (hsk.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay chơi rồi, mai chơi tiếp', hsk.x, hsk.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Trốn tìm chỉ chơi buổi chiều thôi, sáng trẻ con đi học rồi', hsk.x, hsk.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 3) this.particles.spawnFloatingText('Chơi trốn tìm cần cược $3 — trong túi không đủ tiền', hsk.x, hsk.y - 50, '#f87171', 11);
-      else {
-        hsk.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 10;
-          this.fear = Math.max(0, this.fear - 15);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Đếm tới mười, mò ra đứa trốn sau bụi cỏ — trẻ con la ó cả sân! +$10, bớt 15 sợ', hsk.x, hsk.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 3;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Tìm mãi không ra ai, trẻ con cười trốn sau gốc cây — mất $3 cược, bớt 5 sợ', hsk.x, hsk.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vòng 37 — chơi bịt mắt bắt dê ở sân làng buổi chiều với trẻ con: chiều (0.3-0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ
-    const bgt = this.blindGoat;
-    if (bgt && !this.dayCycle.isNight && Math.hypot(bgt.x - this.player.x, bgt.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (bgt.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay chơi rồi, mai chơi tiếp', bgt.x, bgt.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Bịt mắt bắt dê chỉ chơi buổi chiều thôi, sáng trẻ con đi học rồi', bgt.x, bgt.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 3) this.particles.spawnFloatingText('Chơi bịt mắt bắt dê cần cược $3 — trong túi không đủ tiền', bgt.x, bgt.y - 50, '#f87171', 11);
-      else {
-        bgt.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 10;
-          this.fear = Math.max(0, this.fear - 15);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Bịt mắt mò trúng con dê con, trẻ con cười vang cả sân! +$10, bớt 15 sợ', bgt.x, bgt.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 3;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Mò hụt con dê, loạng choạng suýt ngã — mất $3 cược, bớt 5 sợ', bgt.x, bgt.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vòng 36 — chơi chuyền ở sân làng buổi chiều với trẻ con: chiều (0.3-0.45) chơi 1 ván/ngày, cược $2, thắng (50%) +$8 bớt 10 sợ, thua mất $2 bớt 5 sợ
-    const chn = this.chuyen;
-    if (chn && !this.dayCycle.isNight && Math.hypot(chn.x - this.player.x, chn.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (chn.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay chơi rồi, mai chơi tiếp', chn.x, chn.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Chơi chuyền chỉ chơi buổi chiều thôi, sáng trẻ con đi học rồi', chn.x, chn.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 2) this.particles.spawnFloatingText('Chơi chuyền cần cược $2 — trong túi không đủ tiền', chn.x, chn.y - 50, '#f87171', 11);
-      else {
-        chn.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 8;
-          this.fear = Math.max(0, this.fear - 10);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Chuyền 5 hòn sỏi thoăn thoắt không rớt hòn nào! +$8, bớt 10 sợ', chn.x, chn.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 2;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Sỏi chuyền rớt lả tả, mất $2 cược — bớt 5 sợ', chn.x, chn.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vòng 35 — chơi đánh quay ở sân làng buổi chiều với trẻ con: chiều (0.3-0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 10 sợ, thua mất $3 bớt 5 sợ
-    const spn = this.spinTop;
-    if (spn && !this.dayCycle.isNight && Math.hypot(spn.x - this.player.x, spn.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (spn.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay chơi rồi, mai chơi tiếp', spn.x, spn.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Đánh quay chỉ chơi buổi chiều thôi, sáng trẻ con đi học rồi', spn.x, spn.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 3) this.particles.spawnFloatingText('Chơi đánh quay cần cược $3 — trong túi không đủ tiền', spn.x, spn.y - 50, '#f87171', 11);
-      else {
-        spn.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 10;
-          this.fear = Math.max(0, this.fear - 10);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Con quay tre quay tít trên sân, trẻ con reo ầm ĩ! +$10, bớt 10 sợ', spn.x, spn.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 3;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Con quay văng ra ngoài sân, mất $3 cược — bớt 5 sợ', spn.x, spn.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vòng 34 — chơi kéo mo cau buổi chiều với trẻ con: chiều (0.3-0.45) chơi 1 ván/ngày, cược $3, thắng (50%) +$10 bớt 10 sợ, thua mất $3 bớt 5 sợ
-    const mc = this.moCau;
-    if (mc && !this.dayCycle.isNight && Math.hypot(mc.x - this.player.x, mc.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (mc.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay chơi rồi, mai chơi tiếp', mc.x, mc.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Kéo mo cau chỉ chơi buổi chiều thôi, sáng trẻ con đi học rồi', mc.x, mc.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 3) this.particles.spawnFloatingText('Chơi kéo mo cau cần cược $3 — trong túi không đủ tiền', mc.x, mc.y - 50, '#f87171', 11);
-      else {
-        mc.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 10;
-          this.fear = Math.max(0, this.fear - 10);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Kéo mo cau vù vù qua sân, trẻ con cười rần rần! +$10, bớt 10 sợ', mc.x, mc.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 3;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Mo cau vướng đá lật nhào, mất $3 cược — bớt 5 sợ', mc.x, mc.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vòng 33 — chơi lò cò buổi sáng với trẻ con: sáng (0.05-0.3) chơi 1 ván/ngày, cược $3, thắng (55%) +$10 bớt 15 sợ, thua mất $3 bớt 5 sợ
-    const lc = this.loCo;
-    if (lc && !this.dayCycle.isNight && Math.hypot(lc.x - this.player.x, lc.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (lc.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay chơi rồi, mai chơi tiếp', lc.x, lc.y - 50, '#c8b890', 11);
-      else if (t < 0.05 || t >= 0.3) this.particles.spawnFloatingText('Lò cò chỉ chơi buổi sáng thôi, giờ trẻ con đi học rồi', lc.x, lc.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 3) this.particles.spawnFloatingText('Chơi lò cò cần cược $3 — trong túi không đủ tiền', lc.x, lc.y - 50, '#f87171', 11);
-      else {
-        lc.day = this.nightNumber;
-        if (Math.random() < 0.55) {
-          this.player.cash += 10;
-          this.fear = Math.max(0, this.fear - 15);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Nhảy lò cò một chân tới đích, không chạm vạch! +$10, bớt 15 sợ', lc.x, lc.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 3;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Nhảy lò cò đạp trúng vạch, mất $3 cược — bớt 5 sợ', lc.x, lc.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vong 28 — choi co ca ngua buoi chap toi o san lang: chap toi (0.6-0.75) choi 1 van/ngay, cuoc $4, thang +$12 bot 10 so, thua mat $4 bot 5 so
-    const hch = this.horseChess;
-    if (hch && !this.dayCycle.isNight && Math.hypot(hch.x - this.player.x, hch.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (hch.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay chơi rồi, mai chơi tiếp', hch.x, hch.y - 50, '#c8b890', 11);
-      else if (t < 0.6 || t >= 0.75) this.particles.spawnFloatingText('Cờ cá ngựa chỉ chơi buổi chập tối thôi, giờ dân làng đang ăn cơm rồi', hch.x, hch.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 4) this.particles.spawnFloatingText('Chơi cờ cá ngựa cần cược $4 — trong túi không đủ tiền', hch.x, hch.y - 50, '#f87171', 11);
-      else {
-        hch.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 12;
-          this.fear = Math.max(0, this.fear - 10);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Ngựa về chuồng trước, thắng ván cờ cá ngựa! +$12, bớt 10 sợ', hch.x, hch.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 4;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Thua ván cờ cá ngựa, mất $4 cược — bớt 5 sợ', hch.x, hch.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vong 25 — keo co o san lang: chieu (0.3-0.45) choi 1 van/ngay voi dan lang, thang +$10 bot 10 so, thua bot 5 so
-    const tg = this.tugRope;
-    if (tg && !this.dayCycle.isNight && Math.hypot(tg.x - this.player.x, tg.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (tg.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay kéo rồi, mai kéo tiếp', tg.x, tg.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Kéo co chỉ chơi buổi chiều thôi, giờ dân còn đi làm', tg.x, tg.y - 50, '#c8b890', 11);
-      else {
-        tg.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 10;
-          this.fear = Math.max(0, this.fear - 10);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Kéo co thắng vang trời! Cả đội hò reo — +$10, bớt 10 sợ', tg.x, tg.y - 50, '#ffd27a', 12);
-        } else {
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Kéo co thua sấp mặt, cả làng cười ồ — bớt 5 sợ', tg.x, tg.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vong 30 — nhay day voi tre con: chieu (0.3-0.45) choi 1 van/ngay, thang +$5 bot 15 so, thua bot 5 so
-    const jr = this.jumpRope;
-    if (jr && !this.dayCycle.isNight && Math.hypot(jr.x - this.player.x, jr.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (jr.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay nhảy rồi, mai nhảy tiếp', jr.x, jr.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Nhảy dây chỉ chơi buổi chiều thôi, giờ trẻ con còn đi học', jr.x, jr.y - 50, '#c8b890', 11);
-      else {
-        jr.day = this.nightNumber;
-        if (Math.random() < 0.55) {
-          this.player.cash += 5;
-          this.fear = Math.max(0, this.fear - 15);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Nhảy dây thắng trẻ con cả xóm! +$5, bớt 15 sợ', jr.x, jr.y - 50, '#ffd27a', 12);
-        } else {
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Nhảy dây vướng chân ngã oạch, trẻ con cười ồ — bớt 5 sợ', jr.x, jr.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vòng 32 — nhảy bao bố với trẻ con: chiều (0.3-0.45) chơi 1 ván/ngày, cược $5, thắng +$12 bớt 15 sợ, thua mất $5 bớt 5 sợ
-    const skr = this.sackRace;
-    if (skr && !this.dayCycle.isNight && Math.hypot(skr.x - this.player.x, skr.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (skr.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay nhảy rồi, mai nhảy tiếp', skr.x, skr.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Nhảy bao bố chỉ chơi buổi chiều thôi, giờ trẻ con còn đi học', skr.x, skr.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 5) this.particles.spawnFloatingText('Nhảy bao bố cần cược $5 — trong túi không đủ tiền', skr.x, skr.y - 50, '#f87171', 11);
-      else {
-        skr.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 12;
-          this.fear = Math.max(0, this.fear - 15);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Nhảy bao bố về nhất! +$12, bớt 15 sợ', skr.x, skr.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 5;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Nhảy bao bố ngã chỏng vó, mất $5 cược — bớt 5 sợ', skr.x, skr.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
-    // Vòng 31 — bắn bi với trẻ con: chiều (0.3-0.45) chơi 1 ván/ngày, cược $2, thắng +$8 bớt 10 sợ, thua mất $2 bớt 5 sợ
-    const mbl = this.marbles;
-    if (mbl && !this.dayCycle.isNight && Math.hypot(mbl.x - this.player.x, mbl.y - this.player.y) < 50) {
-      const t = this.dayCycle.time01;
-      if (mbl.day === this.nightNumber) this.particles.spawnFloatingText('Hôm nay bắn rồi, mai bắn tiếp', mbl.x, mbl.y - 50, '#c8b890', 11);
-      else if (t < 0.3 || t >= 0.45) this.particles.spawnFloatingText('Bắn bi chỉ chơi buổi chiều thôi, giờ trẻ con còn đi học', mbl.x, mbl.y - 50, '#c8b890', 11);
-      else if (this.player.cash < 2) this.particles.spawnFloatingText('Bắn bi cần cược $2 — trong túi không đủ tiền', mbl.x, mbl.y - 50, '#f87171', 11);
-      else {
-        mbl.day = this.nightNumber;
-        if (Math.random() < 0.5) {
-          this.player.cash += 8;
-          this.fear = Math.max(0, this.fear - 10);
-          this.sound.playAchievement();
-          this.particles.spawnFloatingText('Bắn bi trúng phóc cả ổ! +$8, bớt 10 sợ', mbl.x, mbl.y - 50, '#ffd27a', 12);
-        } else {
-          this.player.cash -= 2;
-          this.fear = Math.max(0, this.fear - 5);
-          this.particles.spawnFloatingText('Bắn bi trật lất, mất $2 cược — bớt 5 sợ', mbl.x, mbl.y - 50, '#c8b890', 11);
-        }
-      }
-      return true;
-    }
+    // Trò chơi sân làng (20 trò cược) — xem src/yard_games.ts
+    if (this.yardGames.tryInteract(this.yardGameCtx())) return true;
     // Vòng 23 — đánh đu ở sân làng: ban ngày chơi 1 lần/ngày, bớt 20 sợ, +5 máu
     const swg = this.swing;
     if (swg && !this.dayCycle.isNight && Math.hypot(swg.x - this.player.x, swg.y - this.player.y) < 50) {
@@ -7627,26 +7171,26 @@ export class Game {
     this.he = null;
     this.heLeaves = 0;
     this.laLotLeaves = 0;
-    this.tugRope = null;
-    this.jumpRope = null;
-    this.marbles = null;
-    this.sackRace = null;
-    this.cockRing = null;
-    this.tuSac = null;
-    this.oAnQuan = null;
-    this.loCo = null;
-    this.moCau = null;
-    this.spinTop = null;
-    this.chuyen = null;
-    this.blindGoat = null;
-    this.hideSeek = null;
-    this.cuopCo = null;
-    this.rongRan = null;
-    this.choiU = null;
-    this.nemCon = null;
-    this.caKheo = null;
-    this.daCau = null;
-    this.horseChess = null;
+    this.yardGames.clear('tugRope');
+    this.yardGames.clear('jumpRope');
+    this.yardGames.clear('marbles');
+    this.yardGames.clear('sackRace');
+    this.yardGames.clear('cockRing');
+    this.yardGames.clear('tuSac');
+    this.yardGames.clear('oAnQuan');
+    this.yardGames.clear('loCo');
+    this.yardGames.clear('moCau');
+    this.yardGames.clear('spinTop');
+    this.yardGames.clear('chuyen');
+    this.yardGames.clear('blindGoat');
+    this.yardGames.clear('hideSeek');
+    this.yardGames.clear('cuopCo');
+    this.yardGames.clear('rongRan');
+    this.yardGames.clear('choiU');
+    this.yardGames.clear('nemCon');
+    this.yardGames.clear('caKheo');
+    this.yardGames.clear('daCau');
+    this.yardGames.clear('horseChess');
     this.chili = null;
     this.chiliPods = 0;
     this.gac = null;
@@ -8730,236 +8274,236 @@ export class Game {
         this.crabHerb = { x: gx, y: gy, leaves: 2 };
       }
       taken.push(this.crabHerb);
-      for (let k = 0; k < 200 && !this.tugRope; k++) {
+      for (let k = 0; k < 200 && !this.yardGames.pos('tugRope'); k++) {
         const a = k * 2.1 + 4.4;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.tugRope = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('tugRope', gx, gy);
       }
-      if (!this.tugRope) this.tugRope = { x: delta.village.x - 70, y: delta.village.y - 50, day: -1 };
-      taken.push(this.tugRope);
-      for (let k = 0; k < 200 && !this.jumpRope; k++) {
+      if (!this.yardGames.pos('tugRope')) this.yardGames.set('tugRope', delta.village.x - 70, delta.village.y - 50);
+      taken.push(this.yardGames.pos('tugRope'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('jumpRope'); k++) {
         const a = k * 2.3 + 1.1;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.jumpRope = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('jumpRope', gx, gy);
       }
-      if (!this.jumpRope) this.jumpRope = { x: delta.village.x + 60, y: delta.village.y - 40, day: -1 };
-      taken.push(this.jumpRope);
-      for (let k = 0; k < 200 && !this.marbles; k++) {
+      if (!this.yardGames.pos('jumpRope')) this.yardGames.set('jumpRope', delta.village.x + 60, delta.village.y - 40);
+      taken.push(this.yardGames.pos('jumpRope'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('marbles'); k++) {
         const a = k * 2.3 + 1.9;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.marbles = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('marbles', gx, gy);
       }
-      if (!this.marbles) this.marbles = { x: delta.village.x - 60, y: delta.village.y + 40, day: -1 };
-      taken.push(this.marbles);
-      for (let k = 0; k < 200 && !this.sackRace; k++) {
+      if (!this.yardGames.pos('marbles')) this.yardGames.set('marbles', delta.village.x - 60, delta.village.y + 40);
+      taken.push(this.yardGames.pos('marbles'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('sackRace'); k++) {
         const a = k * 2.2 + 2.7;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.sackRace = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('sackRace', gx, gy);
       }
-      if (!this.sackRace) this.sackRace = { x: delta.village.x + 60, y: delta.village.y + 40, day: -1 };
-      taken.push(this.sackRace);
-      for (let k = 0; k < 200 && !this.cockRing; k++) {
+      if (!this.yardGames.pos('sackRace')) this.yardGames.set('sackRace', delta.village.x + 60, delta.village.y + 40);
+      taken.push(this.yardGames.pos('sackRace'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('cockRing'); k++) {
         const a = k * 2.1 + 1.9;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15) || !delta.inPlaza(gx, gy)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.cockRing = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('cockRing', gx, gy);
       }
-      if (!this.cockRing) this.cockRing = { x: delta.village.x + 70, y: delta.village.y + 50, day: -1 };
-      taken.push(this.cockRing);
-      for (let k = 0; k < 200 && !this.tuSac; k++) {
+      if (!this.yardGames.pos('cockRing')) this.yardGames.set('cockRing', delta.village.x + 70, delta.village.y + 50);
+      taken.push(this.yardGames.pos('cockRing'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('tuSac'); k++) {
         const a = k * 2.1 + 3.6;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.tuSac = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('tuSac', gx, gy);
       }
-      if (!this.tuSac) this.tuSac = { x: delta.village.x - 70, y: delta.village.y + 50, day: -1 };
-      taken.push(this.tuSac);
+      if (!this.yardGames.pos('tuSac')) this.yardGames.set('tuSac', delta.village.x - 70, delta.village.y + 50);
+      taken.push(this.yardGames.pos('tuSac'));
       // Neo vao ban o an quan ve san tren san be tong (neu kho, de xoan oc cu tim)
       {
         const m = delta.plazaMarks.oaq;
-        if (delta.depthAt(m.x, m.y) === 0 && !delta.inHouse(m.x, m.y, 24) && !taken.some((o) => o && Math.hypot(o.x - m.x, o.y - m.y) < 80) && !delta.pois.some((o) => Math.hypot(o.x - m.x, o.y - m.y) < 60)) this.oAnQuan = { x: m.x, y: m.y, day: -1 };
+        if (delta.depthAt(m.x, m.y) === 0 && !delta.inHouse(m.x, m.y, 24) && !taken.some((o) => o && Math.hypot(o.x - m.x, o.y - m.y) < 80) && !delta.pois.some((o) => Math.hypot(o.x - m.x, o.y - m.y) < 60)) this.yardGames.set('oAnQuan', m.x, m.y);
       }
-      for (let k = 0; k < 200 && !this.oAnQuan; k++) {
+      for (let k = 0; k < 200 && !this.yardGames.pos('oAnQuan'); k++) {
         const a = k * 2.1 + 5.2;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15) || !delta.inPlaza(gx, gy)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.oAnQuan = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('oAnQuan', gx, gy);
       }
-      if (!this.oAnQuan) this.oAnQuan = { x: delta.village.x + 70, y: delta.village.y - 50, day: -1 };
-      taken.push(this.oAnQuan);
+      if (!this.yardGames.pos('oAnQuan')) this.yardGames.set('oAnQuan', delta.village.x + 70, delta.village.y - 50);
+      taken.push(this.yardGames.pos('oAnQuan'));
       // Neo vao o lo co ve san tren san be tong (neu kho, de xoan oc cu tim)
       {
         const m = delta.plazaMarks.loco;
-        if (delta.depthAt(m.x, m.y) === 0 && !delta.inHouse(m.x, m.y, 24) && !taken.some((o) => o && Math.hypot(o.x - m.x, o.y - m.y) < 80) && !delta.pois.some((o) => Math.hypot(o.x - m.x, o.y - m.y) < 60)) this.loCo = { x: m.x, y: m.y, day: -1 };
+        if (delta.depthAt(m.x, m.y) === 0 && !delta.inHouse(m.x, m.y, 24) && !taken.some((o) => o && Math.hypot(o.x - m.x, o.y - m.y) < 80) && !delta.pois.some((o) => Math.hypot(o.x - m.x, o.y - m.y) < 60)) this.yardGames.set('loCo', m.x, m.y);
       }
-      for (let k = 0; k < 200 && !this.loCo; k++) {
+      for (let k = 0; k < 200 && !this.yardGames.pos('loCo'); k++) {
         const a = k * 2.4 + 0.8;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15) || !delta.inPlaza(gx, gy)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.loCo = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('loCo', gx, gy);
       }
-      if (!this.loCo) this.loCo = { x: delta.village.x - 70, y: delta.village.y - 50, day: -1 };
-      taken.push(this.loCo);
-      for (let k = 0; k < 200 && !this.moCau; k++) {
+      if (!this.yardGames.pos('loCo')) this.yardGames.set('loCo', delta.village.x - 70, delta.village.y - 50);
+      taken.push(this.yardGames.pos('loCo'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('moCau'); k++) {
         const a = k * 2.2 + 2.6;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.moCau = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('moCau', gx, gy);
       }
-      if (!this.moCau) this.moCau = { x: delta.village.x + 70, y: delta.village.y - 50, day: -1 };
-      taken.push(this.moCau);
-      for (let k = 0; k < 200 && !this.spinTop; k++) {
+      if (!this.yardGames.pos('moCau')) this.yardGames.set('moCau', delta.village.x + 70, delta.village.y - 50);
+      taken.push(this.yardGames.pos('moCau'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('spinTop'); k++) {
         const a = k * 2.2 + 4.8;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15) || !delta.inPlaza(gx, gy)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.spinTop = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('spinTop', gx, gy);
       }
-      if (!this.spinTop) this.spinTop = { x: delta.village.x - 70, y: delta.village.y + 40, day: -1 };
-      taken.push(this.spinTop);
-      for (let k = 0; k < 200 && !this.chuyen; k++) {
+      if (!this.yardGames.pos('spinTop')) this.yardGames.set('spinTop', delta.village.x - 70, delta.village.y + 40);
+      taken.push(this.yardGames.pos('spinTop'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('chuyen'); k++) {
         const a = k * 2.3 + 5.9;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15) || !delta.inPlaza(gx, gy)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.chuyen = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('chuyen', gx, gy);
       }
-      if (!this.chuyen) this.chuyen = { x: delta.village.x + 60, y: delta.village.y + 50, day: -1 };
-      taken.push(this.chuyen);
-      for (let k = 0; k < 200 && !this.blindGoat; k++) {
+      if (!this.yardGames.pos('chuyen')) this.yardGames.set('chuyen', delta.village.x + 60, delta.village.y + 50);
+      taken.push(this.yardGames.pos('chuyen'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('blindGoat'); k++) {
         const a = k * 2.4 + 4.1;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15) || !delta.inPlaza(gx, gy)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.blindGoat = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('blindGoat', gx, gy);
       }
-      if (!this.blindGoat) this.blindGoat = { x: delta.village.x - 60, y: delta.village.y + 50, day: -1 };
-      taken.push(this.blindGoat);
-      for (let k = 0; k < 200 && !this.hideSeek; k++) {
+      if (!this.yardGames.pos('blindGoat')) this.yardGames.set('blindGoat', delta.village.x - 60, delta.village.y + 50);
+      taken.push(this.yardGames.pos('blindGoat'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('hideSeek'); k++) {
         const a = k * 2.4 + 5.8;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.hideSeek = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('hideSeek', gx, gy);
       }
-      if (!this.hideSeek) this.hideSeek = { x: delta.village.x + 60, y: delta.village.y - 50, day: -1 };
-      taken.push(this.hideSeek);
-      for (let k = 0; k < 200 && !this.cuopCo; k++) {
+      if (!this.yardGames.pos('hideSeek')) this.yardGames.set('hideSeek', delta.village.x + 60, delta.village.y - 50);
+      taken.push(this.yardGames.pos('hideSeek'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('cuopCo'); k++) {
         const a = k * 2.4 + 7.3;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.cuopCo = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('cuopCo', gx, gy);
       }
-      if (!this.cuopCo) this.cuopCo = { x: delta.village.x - 60, y: delta.village.y - 50, day: -1 };
-      taken.push(this.cuopCo);
-      for (let k = 0; k < 200 && !this.rongRan; k++) {
+      if (!this.yardGames.pos('cuopCo')) this.yardGames.set('cuopCo', delta.village.x - 60, delta.village.y - 50);
+      taken.push(this.yardGames.pos('cuopCo'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('rongRan'); k++) {
         const a = k * 2.2 + 4.4;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.rongRan = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('rongRan', gx, gy);
       }
-      if (!this.rongRan) this.rongRan = { x: delta.village.x + 60, y: delta.village.y - 50, day: -1 };
-      taken.push(this.rongRan);
-      for (let k = 0; k < 200 && !this.choiU; k++) {
+      if (!this.yardGames.pos('rongRan')) this.yardGames.set('rongRan', delta.village.x + 60, delta.village.y - 50);
+      taken.push(this.yardGames.pos('rongRan'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('choiU'); k++) {
         const a = k * 2.4 + 1.1;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.choiU = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('choiU', gx, gy);
       }
-      if (!this.choiU) this.choiU = { x: delta.village.x - 60, y: delta.village.y + 50, day: -1 };
-      taken.push(this.choiU);
-      for (let k = 0; k < 200 && !this.nemCon; k++) {
+      if (!this.yardGames.pos('choiU')) this.yardGames.set('choiU', delta.village.x - 60, delta.village.y + 50);
+      taken.push(this.yardGames.pos('choiU'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('nemCon'); k++) {
         const a = k * 2.4 + 2.9;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.nemCon = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('nemCon', gx, gy);
       }
-      if (!this.nemCon) this.nemCon = { x: delta.village.x + 60, y: delta.village.y + 50, day: -1 };
-      taken.push(this.nemCon);
-      for (let k = 0; k < 200 && !this.caKheo; k++) {
+      if (!this.yardGames.pos('nemCon')) this.yardGames.set('nemCon', delta.village.x + 60, delta.village.y + 50);
+      taken.push(this.yardGames.pos('nemCon'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('caKheo'); k++) {
         const a = k * 2.2 + 5.1;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.caKheo = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('caKheo', gx, gy);
       }
-      if (!this.caKheo) this.caKheo = { x: delta.village.x - 60, y: delta.village.y + 50, day: -1 };
-      taken.push(this.caKheo);
-      for (let k = 0; k < 200 && !this.daCau; k++) {
+      if (!this.yardGames.pos('caKheo')) this.yardGames.set('caKheo', delta.village.x - 60, delta.village.y + 50);
+      taken.push(this.yardGames.pos('caKheo'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('daCau'); k++) {
         const a = k * 2.4 + 0.7;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.daCau = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('daCau', gx, gy);
       }
-      if (!this.daCau) this.daCau = { x: delta.village.x + 60, y: delta.village.y - 50, day: -1 };
-      taken.push(this.daCau);
-      for (let k = 0; k < 200 && !this.horseChess; k++) {
+      if (!this.yardGames.pos('daCau')) this.yardGames.set('daCau', delta.village.x + 60, delta.village.y - 50);
+      taken.push(this.yardGames.pos('daCau'));
+      for (let k = 0; k < 200 && !this.yardGames.pos('horseChess'); k++) {
         const a = k * 2.1 + 1.4;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
         const gy = delta.village.y + Math.sin(a) * (45 + k * 1.2);
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.horseChess = { x: gx, y: gy, day: -1 };
+        this.yardGames.set('horseChess', gx, gy);
       }
-      if (!this.horseChess) this.horseChess = { x: delta.village.x - 70, y: delta.village.y - 50, day: -1 };
-      taken.push(this.horseChess);
+      if (!this.yardGames.pos('horseChess')) this.yardGames.set('horseChess', delta.village.x - 70, delta.village.y - 50);
+      taken.push(this.yardGames.pos('horseChess'));
       for (let k = 0; k < 300 && !this.chili; k++) {
         const a = k * 2.5 + 3.3;
         const gx = delta.village.x + Math.cos(a) * (170 + k * 2.5);
@@ -15488,12 +15032,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.pandan) dot(this.pandan.x, this.pandan.y, '#8ad88a', s);
       if (this.chili) dot(this.chili.x, this.chili.y, '#e83828', s);
       if (this.starApple) dot(this.starApple.x, this.starApple.y, '#b08ad8', s);
-      if (this.tugRope) dot(this.tugRope.x, this.tugRope.y, '#e8b060', s);
-      if (this.jumpRope) dot(this.jumpRope.x, this.jumpRope.y, '#f0a0d0', s);
+      for (const d of this.yardGames.dots()) dot(d.x, d.y, d.color, s);
       // Vong 26 — cai thien A: ban do hien them khe chua, ga choi, tu sac, ran nuoc, rau dang
       if (this.starfruit) dot(this.starfruit.x, this.starfruit.y, '#c8e85a', s);
-      if (this.cockRing) dot(this.cockRing.x, this.cockRing.y, '#e83828', s);
-      if (this.tuSac) dot(this.tuSac.x, this.tuSac.y, '#f08a20', s);
       if (this.bitterHerb) dot(this.bitterHerb.x, this.bitterHerb.y, '#3a7a4a', s);
       // Vong 27 — cai thien A: ban do hien them mit, la gai, coc, nhan, o an quan
       if (this.jackfruit) dot(this.jackfruit.x, this.jackfruit.y, '#e8c832', s);
@@ -15504,7 +15045,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.bambooGrove) dot(this.bambooGrove.x, this.bambooGrove.y, '#c8d878', s);
       if (this.sedgeBed) dot(this.sedgeBed.x, this.sedgeBed.y, '#7ac8a0', s);
       if (this.crabHerb) dot(this.crabHerb.x, this.crabHerb.y, '#7ac85a', s);
-      if (this.horseChess) dot(this.horseChess.x, this.horseChess.y, '#f08a20', s);
       if (this.gac) dot(this.gac.x, this.gac.y, '#f07030', s);
       if (this.gourd) dot(this.gourd.x, this.gourd.y, '#a8d878', s);
       if (this.pumpkin) dot(this.pumpkin.x, this.pumpkin.y, '#f0a020', s);
@@ -15512,84 +15052,69 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.hogPlum) dot(this.hogPlum.x, this.hogPlum.y, '#a8d85a', s);
       if (this.tamarind) dot(this.tamarind.x, this.tamarind.y, '#a85a2a', s);
       if (this.longan) dot(this.longan.x, this.longan.y, '#f0d060', s);
-      if (this.oAnQuan) dot(this.oAnQuan.x, this.oAnQuan.y, '#e8a040', s);
       // Vòng 31 — cải thiện A: bản đồ hiện thêm chấm ổi, lá lốt, tắc, chanh dây, bắn bi
       if (this.guava) dot(this.guava.x, this.guava.y, '#f0a0b0', s);
       if (this.laLot) dot(this.laLot.x, this.laLot.y, '#1e5a2a', s);
       if (this.tac) dot(this.tac.x, this.tac.y, '#f0d060', s);
       if (this.passion) dot(this.passion.x, this.passion.y, '#b08ad8', s);
-      if (this.marbles) dot(this.marbles.x, this.marbles.y, '#f08a20', s);
       // Vòng 32 — cải thiện A: bản đồ hiện thêm chấm mãng cầu, mướp, thanh long, sapoche, nhảy bao bố
       if (this.custardApple) dot(this.custardApple.x, this.custardApple.y, '#c8e8a0', s);
       if (this.loofah) dot(this.loofah.x, this.loofah.y, '#a8d878', s);
       if (this.dragonFruit) dot(this.dragonFruit.x, this.dragonFruit.y, '#f0709a', s);
       if (this.sapodilla) dot(this.sapodilla.x, this.sapodilla.y, '#c8a070', s);
-      if (this.sackRace) dot(this.sackRace.x, this.sackRace.y, '#e8d050', s);
       // Vòng 33 — cải thiện A: bản đồ hiện thêm chấm lê ki ma, bồ ngót, cây điều, lò cò, ve sầu
       if (this.leKiMa) dot(this.leKiMa.x, this.leKiMa.y, '#e8a83a', s);
       if (this.boNgot) dot(this.boNgot.x, this.boNgot.y, '#2a6a3a', s);
       if (this.cashew) dot(this.cashew.x, this.cashew.y, '#a85a3a', s);
-      if (this.loCo) dot(this.loCo.x, this.loCo.y, '#f08a20', s);
       for (const c of this.cicadas) dot(c.x, c.y, blink ? '#7ae85a' : '#c8f0a0', s);
       // Vòng 34 — cải thiện A: bản đồ hiện thêm chấm măng cụt, đậu bắp, chùm ruột, kéo mo cau, chuồn chuồn
       if (this.mangosteen) dot(this.mangosteen.x, this.mangosteen.y, '#6a3a8a', s);
       if (this.okra) dot(this.okra.x, this.okra.y, '#5a9a3a', s);
       if (this.starGoose) dot(this.starGoose.x, this.starGoose.y, '#e8d878', s);
-      if (this.moCau) dot(this.moCau.x, this.moCau.y, '#f08a20', s);
       for (const c of this.dragonflies) dot(c.x, c.y, blink ? '#5aa8e8' : '#a0d8f0', s);
       // Vòng 35 — cải thiện A: bản đồ hiện thêm chấm dọc mùng, khổ qua, đánh quay, bướm, bòn bon
       if (this.docMung) dot(this.docMung.x, this.docMung.y, '#7ac87a', s);
       if (this.bitterGourd) dot(this.bitterGourd.x, this.bitterGourd.y, '#2a6a2a', s);
-      if (this.spinTop) dot(this.spinTop.x, this.spinTop.y, '#f08a20', s);
       for (const c of this.butterflies) dot(c.x, c.y, blink ? '#f0a0d8' : '#f8d0e8', s);
       if (this.bonBon) dot(this.bonBon.x, this.bonBon.y, '#d8b060', s);
       // Vòng 36 — cải thiện A: bản đồ hiện thêm chấm bơ, rau má, chơi chuyền, cào cào, lồng chim cu gáy
       if (this.avocado) dot(this.avocado.x, this.avocado.y, '#2a5a1a', s);
       if (this.pennywort) dot(this.pennywort.x, this.pennywort.y, '#8ad08a', s);
-      if (this.chuyen) dot(this.chuyen.x, this.chuyen.y, '#e88030', s);
       for (const c of this.grasshoppers) dot(c.x, c.y, blink ? '#6ac85a' : '#c8f0a0', s);
       if (this.cuGay) dot(this.cuGay.x, this.cuGay.y, '#a8c8d8', s);
       // Vòng 37 — cải thiện A: bản đồ hiện thêm chấm vải, lá giang, gừng, bọ cánh cam, bịt mắt bắt dê
       if (this.lychee) dot(this.lychee.x, this.lychee.y, '#e85a6a', s);
       if (this.laGiang) dot(this.laGiang.x, this.laGiang.y, '#2a6a2a', s);
       if (this.ginger) dot(this.ginger.x, this.ginger.y, '#e8a820', s);
-      if (this.blindGoat) dot(this.blindGoat.x, this.blindGoat.y, '#f08a20', s);
       for (const c of this.ladybugs) dot(c.x, c.y, blink ? '#e84a3a' : '#f0a0a0', s);
       // Vòng 38 — cải thiện A: bản đồ hiện thêm chấm cam sành, húng quế, trốn tìm, bọ hung, bà bán vé số
       if (this.camSanh) dot(this.camSanh.x, this.camSanh.y, '#f0a030', s);
       if (this.hungQue) dot(this.hungQue.x, this.hungQue.y, '#3a7a3a', s);
-      if (this.hideSeek) dot(this.hideSeek.x, this.hideSeek.y, '#f0a050', s);
       for (const c of this.dungBeetles) dot(c.x, c.y, blink ? '#8a6a3a' : '#c8b090', s);
       for (const d of this.vendors.dots()) dot(d.x, d.y, d.color, s);
       // Vòng 39 — cải thiện A: bản đồ hiện thêm chấm quýt đường, tía tô, cướp cờ, ốc sên, chú bán kem ống
       if (this.quytDuong) dot(this.quytDuong.x, this.quytDuong.y, '#e8c820', s);
       if (this.tiaTo) dot(this.tiaTo.x, this.tiaTo.y, '#7a4a9a', s);
-      if (this.cuopCo) dot(this.cuopCo.x, this.cuopCo.y, '#f0a050', s);
       for (const c of this.gardenSnails) dot(c.x, c.y, blink ? '#8ac85a' : '#c8f0a0', s);
       // Vòng 40 — cải thiện A: bản đồ hiện thêm chấm mận, rau ngổ, rồng rắn lên mây, ốc gạo, bà bán xôi
       if (this.man) dot(this.man.x, this.man.y, '#e85a7a', s);
       if (this.rauNgo) dot(this.rauNgo.x, this.rauNgo.y, '#3a7a2a', s);
-      if (this.rongRan) dot(this.rongRan.x, this.rongRan.y, '#f0a050', s);
       for (const c of this.riceSnails) dot(c.x, c.y, blink ? '#e8c820' : '#f0e0a0', s);
       // Vòng 41 — cải thiện A: bản đồ hiện thêm chấm trứng cá, rau răm, chơi ù, còng gió, chú bán bánh mì
       if (this.trungCa) dot(this.trungCa.x, this.trungCa.y, '#e84a4a', s);
       if (this.rauRam) dot(this.rauRam.x, this.rauRam.y, '#3a7a2a', s);
-      if (this.choiU) dot(this.choiU.x, this.choiU.y, '#f0a050', s);
       for (const c of this.congGios) dot(c.x, c.y, blink ? '#8a5a3a' : '#c8a888', s);
       // Vòng 42 — cải thiện A: bản đồ hiện thêm chấm dâu tằm, diếp cá, ném còn, bọ ngựa, chú bán hủ tiếu gõ
       if (this.dauTam) dot(this.dauTam.x, this.dauTam.y, '#8a4a9a', s);
       if (this.diepCa) dot(this.diepCa.x, this.diepCa.y, '#3a7a2a', s);
-      if (this.nemCon) dot(this.nemCon.x, this.nemCon.y, '#f0a050', s);
       for (const c of this.mantises) dot(c.x, c.y, blink ? '#7ac85a' : '#c8f0a0', s);
       // Vòng 43 — cải thiện A: bản đồ hiện thêm chấm lựu, ngò gai, cà kheo, tắc kè, chú bán cà phê
       if (this.luu) dot(this.luu.x, this.luu.y, '#c03a3a', s);
       if (this.ngoGai) dot(this.ngoGai.x, this.ngoGai.y, '#2a7a3a', s);
-      if (this.caKheo) dot(this.caKheo.x, this.caKheo.y, '#f0a050', s);
       for (const c of this.tokays) dot(c.x, c.y, blink ? '#7ac85a' : '#c8f0a0', s);
       // Vòng 44 — cải thiện A: bản đồ hiện thêm chấm sa kê, hẹ, đá cầu, kiến vàng, bà bán cháo gà
       if (this.saKe) dot(this.saKe.x, this.saKe.y, '#5a8a2a', s);
       if (this.he) dot(this.he.x, this.he.y, '#2a9a5a', s);
-      if (this.daCau) dot(this.daCau.x, this.daCau.y, '#f0a050', s);
       for (const c of this.kienVang) dot(c.x, c.y, blink ? '#e8c020' : '#f0e060', s);
       if (this.dayCycle.isNight) for (const q of this.snakes) dot(q.x, q.y, blink ? '#7ae85a' : '#c8f0a0', s);
       if (this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.puppetNight === this.nightNumber) dot(this.mirrorSpot.x, this.mirrorSpot.y, blink ? '#c08aff' : '#e8d8ff', s + 1);
@@ -20276,42 +19801,42 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const s = this.camera.worldToScreen(this.gourd.x, this.gourd.y - 70);
         const bdReady2 = this.gourd.plantedDay >= 0 && this.nightNumber > this.gourd.plantedDay + 1;
         this.promptScreen = { label: bdReady2 ? (this.bauPods >= 6 ? 'BẦU CHÍN (đầy giỏ 6 quả rồi)' : 'HÁI BẦU (đang có ' + this.bauPods + '/6 quả — 1 cá + 1 bầu nấu canh bầu)') : this.gourd.plantedDay < 0 ? 'TRỒNG BẦU (1 rau làm giống)' : 'BẦU ĐANG LỚN (còn ' + Math.max(1, this.gourd.plantedDay + 2 - this.nightNumber) + ' đêm)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.tuSac && !this.dayCycle.isNight && Math.hypot(this.tuSac.x - this.player.x, this.tuSac.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.tuSac.x, this.tuSac.y - 70);
-        this.promptScreen = { label: this.tuSac.day === this.nightNumber ? 'TỨ SẮC (hôm nay đánh rồi)' : this.dayCycle.time01 >= 0.45 && this.dayCycle.time01 < 0.6 ? 'ĐÁNH BÀI TỨ SẮC (cược $5, thắng +$12, bớt 10 sợ — 1 ván/ngày)' : 'CHIẾU TỨ SẮC (chiều tối mới đánh được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.oAnQuan && !this.dayCycle.isNight && Math.hypot(this.oAnQuan.x - this.player.x, this.oAnQuan.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.oAnQuan.x, this.oAnQuan.y - 70);
-        this.promptScreen = { label: this.oAnQuan.day === this.nightNumber ? 'Ô ĂN QUAN (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 ? 'CHƠI Ô ĂN QUAN VỚI TRẺ CON (cược $3, thắng +$10, bớt 10 sợ — 1 ván/ngày)' : 'BÀN Ô ĂN QUAN (buổi sáng mới chơi được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.loCo && !this.dayCycle.isNight && Math.hypot(this.loCo.x - this.player.x, this.loCo.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.loCo.x, this.loCo.y - 70);
-        this.promptScreen = { label: this.loCo.day === this.nightNumber ? 'LÒ CÒ (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.05 && this.dayCycle.time01 < 0.3 ? 'CHƠI LÒ CÒ VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'Ô LÒ CÒ (buổi sáng mới chơi được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.blindGoat && !this.dayCycle.isNight && Math.hypot(this.blindGoat.x - this.player.x, this.blindGoat.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.blindGoat.x, this.blindGoat.y - 70);
-        this.promptScreen = { label: this.blindGoat.day === this.nightNumber ? 'BỊT MẮT BẮT DÊ (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'BỊT MẮT BẮT DÊ VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'BỊT MẮT BẮT DÊ (buổi chiều mới chơi được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.choiU && !this.dayCycle.isNight && Math.hypot(this.choiU.x - this.player.x, this.choiU.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.choiU.x, this.choiU.y - 70);
-        this.promptScreen = { label: this.choiU.day === this.nightNumber ? 'CHƠI Ù (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI Ù VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'CHƠI Ù (buổi chiều mới chơi được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.rongRan && !this.dayCycle.isNight && Math.hypot(this.rongRan.x - this.player.x, this.rongRan.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.rongRan.x, this.rongRan.y - 70);
-        this.promptScreen = { label: this.rongRan.day === this.nightNumber ? 'RỒNG RẮN LÊN MÂY (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI RỒNG RẮN LÊN MÂY VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'RỒNG RẮN LÊN MÂY (buổi chiều mới chơi được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.cuopCo && !this.dayCycle.isNight && Math.hypot(this.cuopCo.x - this.player.x, this.cuopCo.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.cuopCo.x, this.cuopCo.y - 70);
-        this.promptScreen = { label: this.cuopCo.day === this.nightNumber ? 'CƯỚP CỜ (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI CƯỚP CỜ VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'CƯỚP CỜ (buổi chiều mới chơi được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.hideSeek && !this.dayCycle.isNight && Math.hypot(this.hideSeek.x - this.player.x, this.hideSeek.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.hideSeek.x, this.hideSeek.y - 70);
-        this.promptScreen = { label: this.hideSeek.day === this.nightNumber ? 'TRỐN TÌM (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI TRỐN TÌM VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'TRỐN TÌM (buổi chiều mới chơi được)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('tuSac') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('tuSac')!.x - this.player.x, this.yardGames.pos('tuSac')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('tuSac')!.x, this.yardGames.pos('tuSac')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('tuSac', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('oAnQuan') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('oAnQuan')!.x - this.player.x, this.yardGames.pos('oAnQuan')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('oAnQuan')!.x, this.yardGames.pos('oAnQuan')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('oAnQuan', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('loCo') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('loCo')!.x - this.player.x, this.yardGames.pos('loCo')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('loCo')!.x, this.yardGames.pos('loCo')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('loCo', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('blindGoat') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('blindGoat')!.x - this.player.x, this.yardGames.pos('blindGoat')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('blindGoat')!.x, this.yardGames.pos('blindGoat')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('blindGoat', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('choiU') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('choiU')!.x - this.player.x, this.yardGames.pos('choiU')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('choiU')!.x, this.yardGames.pos('choiU')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('choiU', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('rongRan') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('rongRan')!.x - this.player.x, this.yardGames.pos('rongRan')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('rongRan')!.x, this.yardGames.pos('rongRan')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('rongRan', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('cuopCo') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('cuopCo')!.x - this.player.x, this.yardGames.pos('cuopCo')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('cuopCo')!.x, this.yardGames.pos('cuopCo')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('cuopCo', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('hideSeek') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('hideSeek')!.x - this.player.x, this.yardGames.pos('hideSeek')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('hideSeek')!.x, this.yardGames.pos('hideSeek')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('hideSeek', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
       } else if (!promptPoi && this.vendors.pos.xoiLady && !this.dayCycle.isNight && Math.hypot(this.vendors.pos.xoiLady.x - this.player.x, this.vendors.pos.xoiLady.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.vendors.pos.xoiLady.x, this.vendors.pos.xoiLady.y - 70);
         this.promptScreen = { label: this.vendors.promptLabel('xoiLady', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
-      } else if (!promptPoi && this.nemCon && !this.dayCycle.isNight && Math.hypot(this.nemCon.x - this.player.x, this.nemCon.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.nemCon.x, this.nemCon.y - 70);
-        this.promptScreen = { label: this.nemCon.day === this.nightNumber ? 'NÉM CÒN (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI NÉM CÒN VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'NÉM CÒN (buổi chiều mới chơi được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.daCau && !this.dayCycle.isNight && Math.hypot(this.daCau.x - this.player.x, this.daCau.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.daCau.x, this.daCau.y - 70);
-        this.promptScreen = { label: this.daCau.day === this.nightNumber ? 'ĐÁ CẦU (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI ĐÁ CẦU VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'ĐÁ CẦU (buổi chiều mới chơi được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.caKheo && !this.dayCycle.isNight && Math.hypot(this.caKheo.x - this.player.x, this.caKheo.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.caKheo.x, this.caKheo.y - 70);
-        this.promptScreen = { label: this.caKheo.day === this.nightNumber ? 'CÀ KHEO (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI CÀ KHEO VỚI TRẺ CON (cược $3, thắng +$10, bớt 15 sợ — 1 ván/ngày)' : 'CÀ KHEO (buổi chiều mới chơi được)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('nemCon') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('nemCon')!.x - this.player.x, this.yardGames.pos('nemCon')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('nemCon')!.x, this.yardGames.pos('nemCon')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('nemCon', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('daCau') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('daCau')!.x - this.player.x, this.yardGames.pos('daCau')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('daCau')!.x, this.yardGames.pos('daCau')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('daCau', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('caKheo') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('caKheo')!.x - this.player.x, this.yardGames.pos('caKheo')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('caKheo')!.x, this.yardGames.pos('caKheo')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('caKheo', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
       } else if (!promptPoi && this.vendors.pos.banhMi && !this.dayCycle.isNight && Math.hypot(this.vendors.pos.banhMi.x - this.player.x, this.vendors.pos.banhMi.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.vendors.pos.banhMi.x, this.vendors.pos.banhMi.y - 70);
         this.promptScreen = { label: this.vendors.promptLabel('banhMi', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
@@ -20330,33 +19855,33 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.vendors.pos.lotteryLady && !this.dayCycle.isNight && Math.hypot(this.vendors.pos.lotteryLady.x - this.player.x, this.vendors.pos.lotteryLady.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.vendors.pos.lotteryLady.x, this.vendors.pos.lotteryLady.y - 70);
         this.promptScreen = { label: this.vendors.promptLabel('lotteryLady', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
-      } else if (!promptPoi && this.chuyen && !this.dayCycle.isNight && Math.hypot(this.chuyen.x - this.player.x, this.chuyen.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.chuyen.x, this.chuyen.y - 70);
-        this.promptScreen = { label: this.chuyen.day === this.nightNumber ? 'CHƠI CHUYỀN (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI CHUYỀN VỚI TRẺ CON (cược $2, thắng +$8, bớt 10 sợ — 1 ván/ngày)' : 'CHƠI CHUYỀN (buổi chiều mới chơi được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.spinTop && !this.dayCycle.isNight && Math.hypot(this.spinTop.x - this.player.x, this.spinTop.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.spinTop.x, this.spinTop.y - 70);
-        this.promptScreen = { label: this.spinTop.day === this.nightNumber ? 'ĐÁNH QUAY (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI ĐÁNH QUAY VỚI TRẺ CON (cược $3, thắng +$10, bớt 10 sợ — 1 ván/ngày)' : 'CON QUAY (buổi chiều mới chơi được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.moCau && !this.dayCycle.isNight && Math.hypot(this.moCau.x - this.player.x, this.moCau.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.moCau.x, this.moCau.y - 70);
-        this.promptScreen = { label: this.moCau.day === this.nightNumber ? 'KÉO MO CAU (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'CHƠI KÉO MO CAU VỚI TRẺ CON (cược $3, thắng +$10, bớt 10 sợ — 1 ván/ngày)' : 'MO CAU (buổi chiều mới chơi được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.horseChess && !this.dayCycle.isNight && Math.hypot(this.horseChess.x - this.player.x, this.horseChess.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.horseChess.x, this.horseChess.y - 70);
-        this.promptScreen = { label: this.horseChess.day === this.nightNumber ? 'CỜ CÁ NGỰA (hôm nay chơi rồi)' : this.dayCycle.time01 >= 0.6 && this.dayCycle.time01 < 0.75 ? 'CHƠI CỜ CÁ NGỰA (cược $4, thắng +$12, bớt 10 sợ — 1 ván/ngày)' : 'BÀN CỜ CÁ NGỰA (chập tối mới chơi được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.cockRing && !this.dayCycle.isNight && Math.hypot(this.cockRing.x - this.player.x, this.cockRing.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.cockRing.x, this.cockRing.y - 70);
-        this.promptScreen = { label: this.cockRing.day === this.nightNumber ? 'ĐÁ GÀ (hôm nay đá rồi)' : 'ĐÁ GÀ VỚI DÂN LÀNG (cược $5, thắng +$15, bớt 10 sợ — 1 trận/ngày)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.tugRope && !this.dayCycle.isNight && Math.hypot(this.tugRope.x - this.player.x, this.tugRope.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.tugRope.x, this.tugRope.y - 70);
-        this.promptScreen = { label: this.tugRope.day === this.nightNumber ? 'KÉO CO (hôm nay kéo rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'KÉO CO VỚI DÂN LÀNG (thắng +$10, bớt 10 sợ — 1 ván/ngày)' : 'DÂY KÉO CO (chiều mới kéo được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.jumpRope && !this.dayCycle.isNight && Math.hypot(this.jumpRope.x - this.player.x, this.jumpRope.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.jumpRope.x, this.jumpRope.y - 70);
-        this.promptScreen = { label: this.jumpRope.day === this.nightNumber ? 'NHẢY DÂY (hôm nay nhảy rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'NHẢY DÂY VỚI TRẺ CON (thắng +$5, bớt 15 sợ — 1 ván/ngày)' : 'DÂY NHẢY (chiều mới nhảy được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.sackRace && !this.dayCycle.isNight && Math.hypot(this.sackRace.x - this.player.x, this.sackRace.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.sackRace.x, this.sackRace.y - 70);
-        this.promptScreen = { label: this.sackRace.day === this.nightNumber ? 'NHẢY BAO BỐ (hôm nay nhảy rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'NHẢY BAO BỐ VỚI TRẺ CON (cược $5, thắng +$12, bớt 15 sợ — 1 ván/ngày)' : 'NHẢY BAO BỐ (chiều mới nhảy được)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.marbles && !this.dayCycle.isNight && Math.hypot(this.marbles.x - this.player.x, this.marbles.y - this.player.y) < 50) {
-        const s = this.camera.worldToScreen(this.marbles.x, this.marbles.y - 70);
-        this.promptScreen = { label: this.marbles.day === this.nightNumber ? 'BẮN BI (hôm nay bắn rồi)' : this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 ? 'BẮN BI VỚI TRẺ CON (cược $2, thắng +$8, bớt 10 sợ — 1 ván/ngày)' : 'VÒNG BẮN BI (chiều mới bắn được)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('chuyen') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('chuyen')!.x - this.player.x, this.yardGames.pos('chuyen')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('chuyen')!.x, this.yardGames.pos('chuyen')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('chuyen', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('spinTop') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('spinTop')!.x - this.player.x, this.yardGames.pos('spinTop')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('spinTop')!.x, this.yardGames.pos('spinTop')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('spinTop', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('moCau') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('moCau')!.x - this.player.x, this.yardGames.pos('moCau')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('moCau')!.x, this.yardGames.pos('moCau')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('moCau', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('horseChess') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('horseChess')!.x - this.player.x, this.yardGames.pos('horseChess')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('horseChess')!.x, this.yardGames.pos('horseChess')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('horseChess', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('cockRing') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('cockRing')!.x - this.player.x, this.yardGames.pos('cockRing')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('cockRing')!.x, this.yardGames.pos('cockRing')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('cockRing', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('tugRope') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('tugRope')!.x - this.player.x, this.yardGames.pos('tugRope')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('tugRope')!.x, this.yardGames.pos('tugRope')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('tugRope', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('jumpRope') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('jumpRope')!.x - this.player.x, this.yardGames.pos('jumpRope')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('jumpRope')!.x, this.yardGames.pos('jumpRope')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('jumpRope', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('sackRace') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('sackRace')!.x - this.player.x, this.yardGames.pos('sackRace')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('sackRace')!.x, this.yardGames.pos('sackRace')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('sackRace', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardGames.pos('marbles') && !this.dayCycle.isNight && Math.hypot(this.yardGames.pos('marbles')!.x - this.player.x, this.yardGames.pos('marbles')!.y - this.player.y) < 50) {
+        const s = this.camera.worldToScreen(this.yardGames.pos('marbles')!.x, this.yardGames.pos('marbles')!.y - 70);
+        this.promptScreen = { label: this.yardGames.promptLabel('marbles', this.dayCycle.time01, this.nightNumber), x: s.x, y: s.y };
       } else if (!promptPoi && this.swing && !this.dayCycle.isNight && Math.hypot(this.swing.x - this.player.x, this.swing.y - this.player.y) < 50) {
         const s = this.camera.worldToScreen(this.swing.x, this.swing.y - 70);
         this.promptScreen = { label: this.swing.day === this.nightNumber ? 'ĐÁNH ĐU (hôm nay đu rồi)' : 'ĐÁNH ĐU (bớt 20 sợ, +5 máu — 1 lần/ngày)', x: s.x, y: s.y };
@@ -20507,14 +20032,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // Tro choi san lang + ganh rong + ba nau an/giat do: kind + vi tri gom trong mot
       // bang (them tro/ganh moi chi can them mot dong) — ve o PLAZA_FIGURE_DRAW
       const plazaSpots: [number, { x: number; y: number; day?: number } | null][] = [
-        [63, this.hammock], [64, this.swing], [65, this.tugRope], [66, this.jumpRope],
-        [67, this.sackRace], [68, this.marbles], [69, this.cockRing], [70, this.tuSac],
-        [71, this.oAnQuan], [72, this.loCo], [73, this.spinTop], [74, this.blindGoat],
-        [75, this.hideSeek], [76, this.cuopCo], [77, this.choiU], [78, this.nemCon],
-        [79, this.daCau], [80, this.caKheo], [81, this.rongRan],
+        [63, this.hammock], [64, this.swing], ...this.yardGames.plazaRefs(),
         [82, this.vendors.pos.lotteryLady], [83, this.vendors.pos.banhMi], [84, this.vendors.pos.huTieu], [85, this.vendors.pos.chaoGa],
         [86, this.vendors.pos.caPhe], [87, this.vendors.pos.kemOng], [88, this.vendors.pos.xoiLady],
-        [89, this.chuyen], [90, this.moCau], [91, this.horseChess], [92, this.riceCart],
+        [92, this.riceCart],
         [93, cookPos], [94, washPos],
       ];
       for (const [kind, ref] of plazaSpots) if (ref && this.camera.isVisible(ref.x, ref.y, 90)) this.depthQueue.push(ref.y, kind, ref);
