@@ -20,4 +20,15 @@ assert.ok(zombie.includes("ctx.fillStyle = 'rgba(200, 235, 210, 0.5)';"), '3.1: 
 const dayCycle = read('src/day_cycle.ts');
 assert.ok(dayCycle.includes('darkness: 0.64'), '3.1: toi nua dem phai 0.64 (cu 0.7)');
 
-console.log('audit_art OK (3.1)');
+
+// --- 3.2: chap toi chi phu am nhe, giu hue goc ---
+assert.ok(dayCycle.includes('grade: [255, 208, 170]'), '3.2: grade chap toi phai [255,208,170] (cu [255,150,96])');
+assert.ok(dayCycle.includes('grade: [255, 205, 178]'), '3.2: grade binh minh phai [255,205,178] (cu [255,168,140])');
+{
+  const { DayCycle } = await import('../src/day_cycle.ts');
+  const d = new DayCycle(100, 0.5);
+  assert.ok(d.state.gradeG >= 195, '3.2: gradeG luc chap toi phai >= 195, thuc te ' + d.state.gradeG);
+  assert.ok(d.state.gradeB >= 150, '3.2: gradeB luc chap toi phai >= 150, thuc te ' + d.state.gradeB);
+  assert.ok(d.state.gradeR - d.state.gradeB <= 100, '3.2: chap toi khong duoc lech do qua 100, thuc te ' + (d.state.gradeR - d.state.gradeB));
+}
+console.log('audit_art OK (3.1-3.2)');
