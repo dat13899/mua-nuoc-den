@@ -35,7 +35,7 @@ export class LightingSystem {
   enabled: boolean = true;
   /** Alpha of the darkness layer; driven by the day/night cycle. */
   ambientDarkness: number = 0.56;
-  /** GĐ4: hệ số tầm nhìn đêm của người chơi (Bùa Sáng ×1.2). */
+  /** GĐ4: hệ số tầm nhìn đêm của người chơi (Ấn Sáng ×1.2). */
   playerLightMult: number = 1;
   /** RGB of the darkness layer */
   ambientColor: [number, number, number] = [4, 7, 14];

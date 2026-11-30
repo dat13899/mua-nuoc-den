@@ -465,8 +465,8 @@ export function pickStructureToSacrifice(structures: VillageStructure[]): Villag
 
 // ------------------------------------------------------------------ GĐ4: mở khóa roguelite
 // Hồn + 4 súng + 6 bùa roguelite + 5 nâng cấp chó Mực (kế hoạch mục 3.1).
-// LƯU Ý TÁCH HỌ BÙA: 6 bùa này (RogueCharmId, lưu trong meta.charms/equippedCharms,
-// mở bằng Hồn, đeo tối đa 3) KHÁC HẲN 8 bùa cũ trong village.ts (CharmId, lưu trong
+// LƯU Ý TÁCH HỌ BÙA/ẤN: 6 ấn này (RogueCharmId, lưu trong meta.charms/equippedCharms,
+// mở bằng Hồn, đeo tối đa 3 — ten hien thi "Ấn ..." de phan biet) KHÁC HẲN 8 bùa cũ trong village.ts (CharmId, lưu trong
 // village.charms, lượm trong lúc chơi, tối đa 4). Không gộp, không đổi tên/hiệu quả bùa cũ.
 
 /** Giá Hồn mở súng — GĐ7 cân bằng lại (gốc kế hoạch mục 3.1 x5: sim cho thấy
@@ -504,12 +504,14 @@ export interface RogueCharmDef {
   cost: number;
 }
 export const ROGUE_CHARM_DEFS: Record<RogueCharmId, RogueCharmDef> = {
-  BUA_SAT: { name: 'Bùa Sắt', desc: 'Sát thương +20%', cost: 75 },
-  BUA_GIO: { name: 'Bùa Gió', desc: 'Tốc chạy +15%', cost: 75 },
-  BUA_DA: { name: 'Bùa Đá', desc: 'Máu tối đa +30', cost: 90 },
-  BUA_LANG: { name: 'Bùa Lặng', desc: 'Sợ tăng chậm hơn 20%', cost: 60 },
-  BUA_MAY: { name: 'Bùa May', desc: 'Tỉ lệ rơi đồ tốt +15%', cost: 105 },
-  BUA_SANG: { name: 'Bùa Sáng', desc: 'Tầm nhìn đêm +20%', cost: 60 },
+  BUA_SAT: { name: 'Ấn Sắt', desc: 'Sát thương +20%', cost: 75 },
+  BUA_GIO: { name: 'Ấn Gió', desc: 'Tốc chạy +15%', cost: 75 },
+  BUA_DA: { name: 'Ấn Đá', desc: 'Máu tối đa +30', cost: 90 },
+  BUA_LANG: { name: 'Ấn Lặng', desc: 'Sợ tăng chậm hơn 20%', cost: 60 },
+  // Audit 2.11: +15 diem phan tram tuyet doi (23% -> 38%) thay vi +15% tuong doi
+  // (23% -> 26,5%, gan nhu khong cam nhan duoc); gia giu 105 Hon.
+  BUA_MAY: { name: 'Ấn May', desc: 'Tỉ lệ rơi đồ tốt +15 điểm phần trăm', cost: 105 },
+  BUA_SANG: { name: 'Ấn Sáng', desc: 'Tầm nhìn đêm +20%', cost: 60 },
 };
 
 export interface RogueDogDef {

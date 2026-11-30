@@ -15391,7 +15391,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 90 && this.dog.state !== 'DAZED') rate *= 0.55;
     }
     if (rate > 0 && this.character) rate *= 1 - this.character.attrs.GAN * 0.07;
-    // GĐ4: Bùa Lặng đang đeo — sợ tăng chậm hơn 20% (chỉ khi sợ đang tăng)
+    // GĐ4: Ấn Lặng đang đeo — sợ tăng chậm hơn 20% (chỉ khi sợ đang tăng)
     if (rate > 0 && isRogueCharmEquipped(this.meta.data.meta, 'BUA_LANG')) rate *= 0.8;
     // GĐ5: phước Lòng gan/Lòng sắt — sợ tăng chậm hơn đêm nay.
     if (rate > 0) rate *= this.nightBlessingEffects().fearMult;
@@ -16882,6 +16882,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.updateMusicState();
     }
 
+    // GĐ4: Ấn May đang đeo — tỉ lệ rơi đồ tốt +15 điểm phần trăm (audit 2.11)
+    const mayBonus = isRogueCharmEquipped(this.meta.data.meta, 'BUA_MAY') ? 0.15 : 0;
     this.spawner.rollDrop(
       z.x,
       z.y,
@@ -16891,8 +16893,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         grenade: this.player.weapons[3].isUnlocked,
       },
       z.affix !== 'NONE' || z.type === ZombieType.BOSS,
-      // GĐ4: Bùa May đang đeo — tỉ lệ rơi đồ tốt +15%
-      isRogueCharmEquipped(this.meta.data.meta, 'BUA_MAY') ? 1.15 : 1
+      1,
+      mayBonus
     );
   }
 

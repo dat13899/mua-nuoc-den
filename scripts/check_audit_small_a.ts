@@ -61,3 +61,27 @@ assert.ok(
 );
 
 console.log('check_audit_small_a: OK (1.5, 2.4)');
+
+// Audit 2.11: nhom roguelite doi ten hien thi thanh "An"; An May +15 diem %
+import { ROGUE_CHARM_DEFS } from '../src/bigupdate';
+import { readFileSync as readFileSync2 } from 'node:fs';
+const rogueHtml = readFileSync2(root + 'index.html', 'utf8');
+const spawner = fs.readFileSync(root + 'src/spawner.ts', 'utf8');
+for (const [id, name] of [
+  ['BUA_SAT', 'Ấn Sắt'],
+  ['BUA_GIO', 'Ấn Gió'],
+  ['BUA_DA', 'Ấn Đá'],
+  ['BUA_LANG', 'Ấn Lặng'],
+  ['BUA_MAY', 'Ấn May'],
+  ['BUA_SANG', 'Ấn Sáng'],
+] as const) {
+  assert.equal(ROGUE_CHARM_DEFS[id].name, name, `2.11: ${id} phai hien thi la "${name}"`);
+}
+assert.ok(ROGUE_CHARM_DEFS.BUA_MAY.desc.includes('điểm phần trăm'), '2.11: Ấn May phai ghi +15 diem phan tram');
+assert.equal(ROGUE_CHARM_DEFS.BUA_MAY.cost, 105, '2.11: gia Ấn May giu 105 Hon (buff thay vi giam gia)');
+assert.ok(rogueHtml.includes('role="tab">ẤN</button>') && rogueHtml.includes('<h2 class="rogue-sec">ẤN '), '2.11: man mo khoa phai ghi tab/muc "ẤN"');
+assert.ok(!rogueHtml.includes('BÙA</button>') && !rogueHtml.includes('>BÙA <span'), '2.11: man mo khoa khong con nhan "BÙA" cho nhom roguelite');
+assert.ok(spawner.includes('roll > 0.23 * dropMult + dropBonus'), '2.11: rollDrop phai cong dropBonus tuyet doi');
+assert.ok(game.includes('const mayBonus = isRogueCharmEquipped(this.meta.data.meta, \'BUA_MAY\') ? 0.15 : 0;'), '2.11: game phai truyen mayBonus 0.15');
+
+console.log('check_audit_small_a: OK (1.5, 2.4, 2.11)');
