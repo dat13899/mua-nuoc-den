@@ -188,4 +188,9 @@ must(ui, /Audit2 3\.2: minimap arena sang hon/, 'ui audit2 3.2: minimap arena ph
 must(ui, /ctx\.fillStyle = '#1c2637'/, 'ui audit2 3.2: nen minimap phai la #1c2637');
 must(ui, /ctx\.fillStyle = '#8a9bb8'/, 'ui audit2 3.2: tuong minimap phai la #8a9bb8');
 
+// Audit2 5.1: xoa 2 nhanh prompt E lap nhau (bay ca) — moi nhanh chi con 1.
+const countOcc = (hay: string, re: RegExp) => (hay.match(re) || []).length;
+assert.equal(countOcc(game, /PROMPT_FISH_TRAP_WAITING/g), 1, 'game audit2 5.1: prompt bay ca chi con 1 nhanh');
+assert.equal(countOcc(game, /Cái đó đang ngâm đây/g), 1, 'game audit2 5.1: handler E bay ca chi con 1 nhanh');
+
 console.log('gd6_ui OK');

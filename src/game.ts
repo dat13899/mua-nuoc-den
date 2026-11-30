@@ -4550,10 +4550,6 @@ export class Game {
       this.particles.spawnFloatingText('Cái đó đang ngâm đây, sáng mai ra thu cá', this.fishTrap.x, this.fishTrap.y - 40, '#a8d8f0', 11);
       return true;
     }
-    if (this.fishTrap && Math.hypot(this.fishTrap.x - this.player.x, this.fishTrap.y - this.player.y) < 70) {
-      this.particles.spawnFloatingText('Cái đó đang ngâm đây, sáng mai ra thu cá', this.fishTrap.x, this.fishTrap.y - 40, '#a8d8f0', 11);
-      return true;
-    }
     // Vong 14 — bay ca thoi loi: chieu ra thu bay, ca thoi loi nhay vao bay ca buoi trua
     const mt = this.mudTraps.find((t) => Math.hypot(t.x - this.player.x, t.y - this.player.y) < 60);
     if (mt && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.35) {
@@ -17518,8 +17514,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: STRINGS.PROMPT_FISH_TRAP_SET, x: s.x, y: s.y };
       } else if (this.fishTrap && Math.hypot(this.fishTrap.x - this.player.x, this.fishTrap.y - this.player.y) < 70) {
-        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: STRINGS.PROMPT_FISH_TRAP_WAITING, x: s.x, y: s.y };      } else if (this.fishTrap && Math.hypot(this.fishTrap.x - this.player.x, this.fishTrap.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: STRINGS.PROMPT_FISH_TRAP_WAITING, x: s.x, y: s.y };
       } else if (!promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.35 && this.mudTraps.some((t) => Math.hypot(t.x - this.player.x, t.y - this.player.y) < 60)) {
