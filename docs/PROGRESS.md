@@ -2,6 +2,37 @@
 
 Cập nhật: 30/11/2026. File này ghi game đang làm tới đâu và việc gì còn dở, để lúc nào cũng làm tiếp được. Quy tắc kỹ thuật và cấu trúc code nằm ở [CLAUDE.md](../CLAUDE.md).
 
+## Pass sửa 4 lỗi nhỏ (từ ảnh live của user) — đã xong ngày 30/11/2026
+
+Từ 4 lỗi user chỉ ra trên ảnh live: (1) dấu "_" lạ trên dải đồng hồ, (2) câu thoại Bà Ngoại bị cắt, (3) nền bùn giữa làng phẳng trơ, (4) minimap nhỏ khó đọc. Kết quả: lỗi (1) và (2) KHÔNG phải lỗi code — đều là hiểu lầm từ ảnh chụp; lỗi (3) và (4) sửa thật. 4 bước code/check + docs này, mỗi bước commit + push riêng lên master, build + check pass. HEAD cuối code `8add727`, docs này commit riêng ngay sau.
+
+### Bước 1 — `eaa235a` "Check: khoa nhan dong ho khong '_' — '_' tren anh live la dau '…' cua line-clamp 2 trong font VT323"
+
+Dấu "_" KHÔNG phải nhãn lỗi trong code. Mô phỏng 216 tổ hợp ngày 1 vô tận buổi sáng (đọc thật `YARD_GAMES`/`CRITTER_DEFS`, chạy đúng công thức xây chuỗi + logic cắt 3 sự kiện + `'+N'`) cho 0 trường hợp có mục `'_'` hay mục rỗng. Đo font VT323 thật: glyph `'…'` (U+2026) là 3 chấm, glyph `'_'` là 1 vạch, cùng khung bao y hệt, cả hai chỉ cao 1,6px ở cỡ chữ 20px nên 3 chấm đọc như một vạch `'_'`. Chuỗi rút gọn rộng 873,6px ở VT323 20px trong khi khung sông chỉ ~344px, cần 3 dòng nên trình duyệt luôn gắn `'…'` cuối dòng 2. Đã khóa bằng check hồi quy mới `scripts/check_clock_label.ts` (nối vào `npm run check`).
+
+**Quyết định sản phẩm chưa chốt:** dấu "…" trên màn hình sẽ còn đó cho tới khi dải vừa 2 dòng — cần chọn một trong: bỏ `'ĐỔI MÙA SAU N ĐÊM'` và/hoặc `'NƯỚC …'` khỏi dải rút gọn, cho dải 3 dòng, đổi font, hoặc để nguyên.
+
+Ghi chú phụ (ngoài phạm vi pass, đáng kiểm tra riêng): ngày 1 `seasonLeft = 4` do `%` với số âm trong JS (hiện `'ĐỔI MÙA SAU 4 ĐÊM'`); đoạn cập nhật mùa ở `game.ts:~1501` dùng `['KHO','LU','BAO'][Math.floor((nightNumber-1)/3) % 3]` sẽ ra `undefined` nếu chạy khi `nightNumber = 0`.
+
+### Bước 2 — `8e5db97` "Check: cau thoai Ba Ngoai khong bi cat — anh live la go chu dang chay o t=1,62s (du cau o 2,25s, hien den 6,75s)"
+
+Câu thoại KHÔNG bị cắt. Câu đầy đủ ở `src/narrator.ts:35`, `DUSK[0]`, 64 ký tự: "Mặt trời vừa khuất là con nước bắt đầu lên. Ai cũng lo đóng cửa." Phần trong ảnh là đúng 46 ký tự đầu. Mô phỏng bằng đúng class `Narrator` thật: tiền tố 46 ký tự xuất hiện lần đầu ở t = 1,62s, câu đầy đủ ở t = 2,25s, hiển thị đến t = 6,75s — ảnh chụp đúng lúc hiệu ứng gõ chữ đang chạy. Đường vẽ subtitle (`renderVillageHud` → `text_overlay.ts` `text()`) không có chỗ nào cắt chữ; đo bằng font VT323 thật thì câu đủ chỉ 845px so với giới hạn 1728px ở 1920×1080, vừa 1 dòng. Đã khóa bằng check hồi quy mới `scripts/check_narrator_subtitle.ts` (nối vào `npm run check`; quét 49 câu × 6 cỡ màn hình × 4 mức Tầm nhìn).
+
+Lưu ý phụ: `say('DUSK')` và `offerVow()` chạy cùng tick `crossed(0.52)`, dialog Lời khấn làm game PAUSED nên gõ chữ đóng băng — user khả năng cao chụp ~1,6s sau khi đóng dialog. Lỗi thẩm mỹ khác (không sửa ở pass này): trên màn hình cao-hẹp/zoom xa, chữ có thể chờm ra ngoài dải nền (xấu nhất 80px ở 820×1180, Tầm nhìn Rất xa) vì dải nền giới hạn 80% bề rộng; nếu chữ tách 2 dòng thì dải nền vẫn cao 1 dòng.
+
+### Bước 3 — `b482cf2` "Nen bun giua lang them chi tiet: co dai, soi, vung nuoc nho, dau chan bun, la kho (bake 1 lan trong paintFloor)"
+
+Chỉ sửa `src/delta_world.ts`, hàm `paintFloor()` (+76 dòng, khối mới ngay sau vòng stamp chính, trước `putImageData`). 420 lần thử đặt trong vòng 1.3r quanh tâm làng, chỉ trên đất khô (e ≥ 0.45), né sân bê tông (`inPlaza`), đường (`segDist < 20`), nhà (`inHouse` margin 14) và POI (< 60), dùng chung `rnd`/seed deterministic: cỏ dại lưa thưa 30%, đá sỏi tái dùng helper `pebbles()` 20%, vũng nước nhỏ phản chiếu nhẹ 15%, dấu chân bùn 17%, cụm lá khô 18%. Mô phỏng đếm: 133–250/420 điểm đặt thành công mỗi world (9 world, 3 chương × 3 seed), cả 5 loại đều có mặt. Không đụng vòng lặp per-pixel (vết nứt bùn lúc nước ròng, màu nền tổng thể giữ nguyên), layout không đổi (`check_delta_gen` 36 world pass). Hiệu năng: bake 1 lần vào `floorCache`, 0 ms/khung thêm; đo bake `paintFloor` chênh ~+24/+69/+90 ms nằm trong nhiễu; harness `check_graphics_perf.ts` pass (Vừa 0,217 ms/khung).
+
+### Bước 4 — `8add727` "Buoc 4 pass 4 loi nho: phong to minimap +43% dien tich, tang tuong phan (vien dam, cham to + sang hon)"
+
+Chỉ sửa `src/game.ts` (+15/−10), hàm `renderMiniMap` (`game.ts:12283`) + `buildMiniBase`; bản đồ lớn phím M không đổi; DOM `#minimapCanvas` chỉ dùng cho đấu trường, không động tới. Kích thước: 72u × 54u → 86u × 64.5u (u = CSS px trên 1 px ảo), 1080p: 288×216 → 344×258 px, diện tích +42,7%. Tương phản: nền khung `rgba(10,8,6,0.75)` → `rgba(8,6,4,0.88)`, thêm viền vàng `#d8b878`, ảnh nền alpha 1.0 thay vì 0.95; khung vùng nhìn `rgba(255,233,176,0.95)` nét `max(1, u/2)`; hệ số chấm 1.2 → 1.6 (chấm thường 5→6px, Người Chìm 4→5px, người chơi 7→8px ở u=4); chấm người chơi `#ffffff` và chấm trùm `#ff3020` thêm viền tối `#1a0a08` lót dưới; chấm Người Chìm `#e85a4a` → `#ff6a50`; mái nhà trên nền minimap `#8a4632` → `#c85a30`, tối thiểu 2px → 3px. Không che HUD khác: minimap góc phải-trên cách mép phải 6u, cách đỉnh 26u, mép dưới mới ~94u (trên 270u); cụm SỢ/BỤNG góc trái-trên, dải đồng hồ giữa màn hình, gợi ý phím/FPS/thanh XP ở góc dưới cách mép dưới minimap mới ≥107u; mép trái mới (viewWidth−92u) vẫn phải hẳn dải đồng hồ, kể cả màn hẹp 960px (≈56px hở).
+
+### Hiệu năng chung + checklist kiểm chứng bằng mắt (chưa làm)
+
+- Harness `check_graphics_perf.ts` sau bước 3: Vừa 0,217 ms/khung, không tăng thật so với trước pass.
+- Cần user chơi thử trên bản live: xem dải đồng hồ còn dấu "…" không (lưu ý: "…" là dấu chuẩn "còn nữa", sẽ còn cho tới khi có quyết định sản phẩm ở bước 1); đợi câu thoại Bà Ngoại gõ đủ 2,25s rồi mới chụp; nền bùn giữa làng đã hết phẳng chưa; minimap đã đủ to/rõ chưa và có che gì không.
+
 ## Pass x2 toàn bộ asset — đã xong ngày 30/11/2026
 
 User dặn lúc 11:15 ngày 30/11/2026 "làm toàn bộ asset luôn đi x2 pixel và thêm chi tiết nhiều vào cho thật". Yêu cầu chất lượng cốt lõi lúc 11:38 cùng ngày: x2 PHẢI thêm thật nhiều chi tiết tả thực (vân gỗ, thớ vải, lông, vảy, nếp nhăn, mắt/mũi/miệng, ánh sáng/bóng, đồ vật nhỏ), không chỉ phóng to sprite 1×. Xuất phát từ HEAD `c136969` (pass thử), 11 nhóm code + 2 bước rà lại + docs này, mỗi bước commit + push riêng lên master, build + check pass, không commit lỗi nào lên master. HEAD cuối code `a61c9b7`, docs này commit riêng ngay sau.
