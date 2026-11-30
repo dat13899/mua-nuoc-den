@@ -47,7 +47,7 @@ import type { SoundManager } from './audio';
 // tryDeltaInteract. Them cay moi chi can them 1 dong vao CROPS + 1 dong spawn.
 // Tin nhan la template {n}=so dang mang sau thao tac, {f}=so qua tren cay,
 // {d:N}=plantedDay+N-nightNumber, {dm:N}=max(1, plantedDay+N-nightNumber).
-export type CropId = "mangoTree" | "papaya" | "sweetPotato" | "turmeric" | "ginger" | "durian" | "jackfruit" | "rambutan" | "pomelo" | "guava" | "starGoose" | "chili" | "gac" | "gourd" | "passion" | "custardApple" | "cashew" | "loofah" | "okra" | "bitterGourd" | "dragonFruit" | "sapodilla" | "leKiMa" | "mangosteen" | "bonBon" | "avocado" | "lychee" | "camSanh" | "quytDuong" | "trungCa" | "dauTam" | "luu" | "saKe" | "man" | "pumpkin" | "starfruit" | "hogPlum" | "tac" | "tamarind" | "mulberry" | "pandan" | "laLot" | "boNgot" | "docMung" | "pennywort" | "laGiang" | "hungQue" | "tiaTo" | "rauNgo" | "rauRam" | "diepCa" | "ngoGai" | "he" | "bitterHerb" | "ramie" | "lemongrass" | "sugarcane" | "betel" | "bananaBush" | "soDuaTree" | "starApple" | "longan" | "bambooGrove" | "sedgeBed" | "crabHerb";
+export type CropId = "mangoTree" | "papaya" | "sweetPotato" | "turmeric" | "ginger" | "durian" | "jackfruit" | "rambutan" | "pomelo" | "guava" | "starGoose" | "chili" | "gac" | "gourd" | "passion" | "custardApple" | "cashew" | "loofah" | "okra" | "bitterGourd" | "dragonFruit" | "sapodilla" | "leKiMa" | "mangosteen" | "bonBon" | "avocado" | "lychee" | "camSanh" | "quytDuong" | "trungCa" | "dauTam" | "luu" | "saKe" | "man" | "pumpkin" | "starfruit" | "hogPlum" | "tac" | "tamarind" | "mulberry" | "pandan" | "laLot" | "boNgot" | "docMung" | "pennywort" | "laGiang" | "hungQue" | "tiaTo" | "rauNgo" | "rauRam" | "diepCa" | "ngoGai" | "he" | "bitterHerb" | "ramie" | "lemongrass" | "sugarcane" | "betel" | "bananaBush" | "soDuaTree" | "starApple" | "longan" | "bambooGrove" | "sedgeBed" | "crabHerb" | "ngaiCuu" | "vanTho" | "nhanLong" | "khoQuaRung";
 
 export const CROPS: CropDef[] = [
   { id: "mangoTree", shape: "mango", dot: null,
@@ -543,6 +543,41 @@ export const CROPS: CropDef[] = [
     stock: "leaves", harvest: 2, capTake: false, carryMax: 6, carried: "crabHerbLeaves", code: "CC", daily: false, eatCane: false, weave: false, pair: false,
     msgs: {"empty":{"t":"Hôm nay hái hết rau càng cua rồi, mai bụi lại ra nắm mới","c":"#c8b890","s":11,"y":50},"full":{"t":"Rau càng cua đầy giỏ (6) — đem nấu gỏi ở bếp đi","c":"#c8b890","s":11,"y":50},"take":{"t":"Hái 2 nắm rau càng cua mọng nước (đang có {n}/6 nắm — 2 nắm + 1 trứng nấu gỏi)","c":"#8ad88a","s":11,"y":50}},
     prompt: (s) => s.stock > 0 ? (s.n >= 6 ? 'BỤI RAU CÀNG CUA (đầy giỏ 6 nắm rồi)' : 'HÁI RAU CÀNG CUA (đang có ' + s.n + '/6 nắm — 2 nắm + 1 trứng nấu gỏi)') : 'BỤI RAU CÀNG CUA (mai lại ra nắm mới)' },
+  // Audit 2.7: 4 cay co hieu qua dac biet (khong chi an/ban) — dung lai hinh san co.
+  { id: "ngaiCuu", shape: "fruit", dot: "#7a9a5a", special: "WARD",
+    spawn: {"step":2.6,"offset":5.1,"rx0":170,"rxk":2.5,"ry0":125,"ryk":1.8,"kMax":300,"elev":null,"onPath":20,"taken":150,"figs":false},
+    draw: (c, s, _night) => PS.drawLemongrass(c, s.x, s.y, s.plantedDay >= 0 ? 2 : 1),
+    shadow: null,
+    eat: 10, sell: 5,
+    delay: 0, cap: 4, thorn: null, carryInstead: null, carried: null, code: null,
+    bark: null, plantSound: "mine",
+    msgs: {"eat":{"t":"Hái lá ngải cứu ăn liền: +10 bụng (cây vẫn trồng đó, Người Chìm tới gần vẫn chậm lại)","c":"#7a9a5a","s":11,"y":50},"sell":{"t":"Hái lá ngải cứu bán $5 (còn {f} lá trên cây)","c":"#7a9a5a","s":11,"y":50},"wither":{"t":"Cây ngải cứu tàn rồi — gieo cây mới để giữ vòng trừ ma","c":"#c8b890","s":11,"y":70},"need":{"t":"Trồng ngải cứu cần 1 bó rau làm giống","c":"#f87171","s":11,"y":50},"plant":{"t":"Trồng ngải cứu quanh nhà · Người Chìm tới gần cây chậm lại 25%","c":"#7a9a5a","s":11,"y":50},"grow":{"t":"Ngải cứu mới trồng, mai mới có lá","c":"#c8b890","s":11,"y":50}},
+    prompt: (s) => s.fruits > 0 ? `HÁI LÁ NGẢI CỨU (còn ${s.fruits} lá — ăn +10 bụng, no thì bán $5)` : s.plantedDay < 0 ? 'TRỒNG NGẢI CỨU (1 rau làm giống — đuổi Người Chìm quanh cây)' : 'NGẢI CỨU ĐANG MỌC (cây đã trồng, Người Chìm tới gần chậm lại)' },
+  { id: "vanTho", shape: "leaf", dot: "#e8a020", special: "FLOWER",
+    spawn: {"step":2.6,"offset":6.3,"rx0":170,"rxk":2.5,"ry0":125,"ryk":1.8,"kMax":300,"elev":null,"onPath":20,"taken":150,"figs":false},
+    draw: (c, s, _night) => PS.drawSoDua(c, s.x, s.y, s.stock),
+    shadow: null,
+    stock: "flowers", harvest: 2, capTake: false, carryMax: 10, carried: "flowers", code: null, daily: false, eatCane: false, weave: false, pair: false,
+    msgs: {"empty":{"t":"Hôm nay hái hết vạn thọ rồi, mai bụi lại nở bông mới","c":"#c8b890","s":11,"y":50},"full":{"t":"Vạn thọ đầy giỏ (10) — đem cúng sao đêm rằm đi","c":"#c8b890","s":11,"y":50},"take":{"t":"Hái 2 bông vạn thọ vàng rực (đang có {n}/10 bông — 2 bông cúng sao đêm rằm thay $15)","c":"#e8a020","s":11,"y":50}},
+    prompt: (s) => s.stock > 0 ? (s.n >= 10 ? 'BỤI VẠN THỌ (đầy giỏ 10 bông rồi)' : 'HÁI VẠN THỌ (đang có ' + s.n + '/10 bông — 2 bông cúng sao đêm rằm)') : 'BỤI VẠN THỌ (mai lại nở bông mới)' },
+  { id: "nhanLong", shape: "fruit", dot: "#c8e86a", special: "CALM",
+    spawn: {"step":2.7,"offset":8.1,"rx0":170,"rxk":2.5,"ry0":125,"ryk":1.8,"kMax":300,"elev":null,"onPath":20,"taken":150,"figs":false},
+    draw: (c, s, _night) => PS.drawPassion(c, s.x, s.y, s.plantedDay >= 0, s.fruits > 0),
+    shadow: null,
+    eat: 20, sell: 10,
+    delay: 0, cap: 3, thorn: null, carryInstead: null, carried: null, code: null,
+    bark: null, plantSound: "mine",
+    msgs: {"eat":{"t":"Hái nhãn lồng ăn liền: +20 bụng, lòng nhẹ hẳn, bớt 15 sợ","c":"#c8e86a","s":11,"y":50},"sell":{"t":"Hái nhãn lồng bán $10 (còn {f} quả trên cây)","c":"#c8e86a","s":11,"y":50},"wither":{"t":"Dây nhãn lồng tàn rồi — gieo dây mới đi","c":"#c8b890","s":11,"y":70},"need":{"t":"Trồng nhãn lồng cần 1 bó rau làm giống","c":"#f87171","s":11,"y":50},"plant":{"t":"Gieo hạt nhãn lồng xuống đất · mai cây lớn, mỗi sáng ra 1 quả hồi sợ","c":"#c8e86a","s":11,"y":50},"grow":{"t":"Nhãn lồng mới trồng, mai mới có quả","c":"#c8b890","s":11,"y":50}},
+    prompt: (s) => s.fruits > 0 ? `HÁI NHÃN LỒNG (còn ${s.fruits} quả — ăn +20 bụng, bớt 15 sợ)` : s.plantedDay < 0 ? 'TRỒNG NHÃN LỒNG (1 rau làm giống)' : 'NHÃN LỒNG ĐANG MỌC (còn ' + (s.plantedDay + 1 - s.night) + ' đêm)' },
+  { id: "khoQuaRung", shape: "fruit", dot: "#4a8a3a", special: "HEAL",
+    spawn: {"step":2.7,"offset":9.4,"rx0":170,"rxk":2.5,"ry0":125,"ryk":1.8,"kMax":300,"elev":null,"onPath":20,"taken":150,"figs":false},
+    draw: (c, s, _night) => PS.drawBitterGourd(c, s.x, s.y, s.plantedDay >= 0, s.fruits > 0),
+    shadow: null,
+    eat: 15, sell: 10,
+    delay: 0, cap: 3, thorn: null, carryInstead: null, carried: null, code: null,
+    bark: null, plantSound: "mine",
+    msgs: {"eat":{"t":"Hái khổ qua rừng ăn liền: +15 bụng, đắng mà lành, +15 máu","c":"#4a8a3a","s":11,"y":50},"sell":{"t":"Hái khổ qua rừng bán $10 (còn {f} quả trên cây)","c":"#4a8a3a","s":11,"y":50},"wither":{"t":"Dây khổ qua rừng tàn rồi — gieo dây mới đi","c":"#c8b890","s":11,"y":70},"need":{"t":"Trồng khổ qua rừng cần 1 bó rau làm giống","c":"#f87171","s":11,"y":50},"plant":{"t":"Gieo hạt khổ qua rừng xuống đất · mai cây lớn, mỗi sáng ra 1 quả hồi máu","c":"#4a8a3a","s":11,"y":50},"grow":{"t":"Khổ qua rừng mới trồng, mai mới có quả","c":"#c8b890","s":11,"y":50}},
+    prompt: (s) => s.fruits > 0 ? `HÁI KHỔ QUA RỪNG (còn ${s.fruits} quả — ăn +15 bụng, +15 máu)` : s.plantedDay < 0 ? 'TRỒNG KHỔ QUA RỪNG (1 rau làm giống)' : 'KHỔ QUA RỪNG ĐANG MỌC (còn ' + (s.plantedDay + 1 - s.night) + ' đêm)' },
 ];
 
 export interface CropMsg {
@@ -588,6 +623,9 @@ export interface CropDef {
   carried?: string | null;
   code?: string | null;
   bark?: { dog: string; banner: string } | null;
+  /** Audit 2.7: hieu qua dac biet (ngoai an/ban) — WARD: trong thi quai toi gan
+   * cham lai; CALM: an bot so; HEAL: an hoi mau; FLOWER: hai hoa de cung sao. */
+  special?: 'WARD' | 'CALM' | 'HEAL' | 'FLOWER' | null;
   plantSound?: 'mine' | 'pickup' | null;
   yield?: number;
   carryMax?: number;
@@ -623,7 +661,7 @@ export interface CropState {
 }
 
 export interface CropCtx {
-  player: { x: number; y: number; cash: number; health: number };
+  player: { x: number; y: number; cash: number; health: number; maxHealth: number };
   pantry: { RAU: number };
   hunger: number;
   isNight: boolean;
@@ -636,6 +674,8 @@ export interface CropCtx {
   delta: DeltaWorld | null;
   villageRes: { TRE: number };
   eat: (n: number) => void;
+  /** Giam so (cho cay nhan long CALM). */
+  calmFear: (n: number) => void;
 }
 
 function fmt(tpl: string, n: number, f: number, plantedDay: number, night: number): string {
@@ -647,6 +687,10 @@ function fmt(tpl: string, n: number, f: number, plantedDay: number, night: numbe
 function newState(x: number, y: number): CropState {
   return { x, y, plantedDay: -1, fruits: 0, total: 0, stock: 0, stock2: 0, pickedDay: -1, barkDay: -1 };
 }
+
+// Audit 2.7: ngai cuu tru ma — ban kinh tru + toc quai con lai khi toi gan.
+export const WARD_RADIUS = 260;
+export const WARD_SLOW = 0.75;
 
 export class CropSystem {
   private states = new Map<CropId, CropState>();
@@ -664,6 +708,17 @@ export class CropSystem {
 
   def(id: CropId): CropDef {
     return this.defById.get(id)!;
+  }
+
+  /** Vi tri cac cay ngai cuu dang trong (special WARD): quai toi gan cham lai. */
+  wardSpots(): { x: number; y: number }[] {
+    const out: { x: number; y: number }[] = [];
+    for (const def of CROPS) {
+      if (def.special !== 'WARD') continue;
+      const s = this.states.get(def.id);
+      if (s && s.plantedDay >= 0) out.push({ x: s.x, y: s.y });
+    }
+    return out;
   }
 
   /** Số nguyên liệu đang mang (khoai, trầu, lá dâu, măng...), để ghe ve chai / bà Tư / giỏ tằm đọc. */
@@ -715,6 +770,9 @@ export class CropSystem {
           }
           if (ctx.hunger < 60) {
             ctx.eat(def.eat!);
+            // Audit 2.7: qua dac biet — nhan long bot so, kho qua rung hoi mau.
+            if (def.special === 'CALM') ctx.calmFear(15);
+            if (def.special === 'HEAL') ctx.player.health = Math.min(ctx.player.maxHealth, ctx.player.health + 15);
             ctx.sound.playPickup();
             say(def.msgs.eat, s.fruits);
           } else if (def.carryInstead) {

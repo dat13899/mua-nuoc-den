@@ -135,7 +135,7 @@ import { CritterSystem, type CritterCtx } from './critters';
 import { VendorSystem, type VendorCtx } from './vendors';
 import { bestDishDef, secondDishName, dishCountDef, closestDishDef, dishBuffFor, type DishDef } from './cooking';
 import { YardGameSystem, type YardGameCtx } from './yard_games';
-import { CropSystem, type CropCtx } from './crops';
+import { CropSystem, WARD_RADIUS, WARD_SLOW, type CropCtx } from './crops';
 import * as CS from './critter_sprites';
 import * as TR from './trap_sprites';
 import * as PO from './poi_sprites';
@@ -333,6 +333,9 @@ export class Game {
       delta: this.terrain.delta,
       villageRes: this.village.res,
       eat: (n) => this.eat(n),
+      calmFear: (n) => {
+        this.fear = Math.max(0, this.fear - n);
+      },
     };
   }
   /** Crates and oil drums floating down the river */
@@ -2376,6 +2379,10 @@ export class Game {
       this.crops.onDawnOne('sedgeBed', { nightNumber: this.nightNumber, dog: this.dog, ui: this.ui });
       // Vong 29 — bui rau cang cua: moi sang ra 2 nam moi
       this.crops.onDawnOne('crabHerb', { nightNumber: this.nightNumber, dog: this.dog, ui: this.ui });
+      this.crops.onDawnOne('ngaiCuu', { nightNumber: this.nightNumber, dog: this.dog, ui: this.ui });
+      this.crops.onDawnOne('vanTho', { nightNumber: this.nightNumber, dog: this.dog, ui: this.ui });
+      this.crops.onDawnOne('nhanLong', { nightNumber: this.nightNumber, dog: this.dog, ui: this.ui });
+      this.crops.onDawnOne('khoQuaRung', { nightNumber: this.nightNumber, dog: this.dog, ui: this.ui });
       // Vong 25 — cay vu sua: moi sang ra them 1 qua (toi da 2 qua tren cay)
       this.crops.onDawnOne('starApple', { nightNumber: this.nightNumber, dog: this.dog, ui: this.ui });
       // Vong 27 — cay nhan: moi sang ra them 1 chum (toi da 2 chum tren cay)
@@ -3851,6 +3858,10 @@ export class Game {
     if (this.crops.tryOne('tac', this.cropCtx())) return true;
     if (this.crops.tryOne('tamarind', this.cropCtx())) return true;
     if (this.crops.tryOne('chili', this.cropCtx())) return true;
+    if (this.crops.tryOne('ngaiCuu', this.cropCtx())) return true;
+    if (this.crops.tryOne('vanTho', this.cropCtx())) return true;
+    if (this.crops.tryOne('nhanLong', this.cropCtx())) return true;
+    if (this.crops.tryOne('khoQuaRung', this.cropCtx())) return true;
     // Trò chơi sân làng (20 trò cược) — xem src/yard_games.ts
     if (this.yardGames.tryInteract(this.yardGameCtx())) return true;
     // Vòng 23 — đánh đu ở sân làng: ban ngày chơi 1 lần/ngày, bớt 20 sợ, +5 máu
@@ -4411,6 +4422,13 @@ export class Game {
     if (sp && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && Math.hypot(sp.x - this.player.x, sp.y - this.player.y) < 70) {
       if (this.starBlessNight === this.nightNumber) {
         this.particles.spawnFloatingText('Đêm nay đã cúng sao giải hạn rồi, yên tâm mà giữ làng', this.player.x, this.player.y - 60, '#c8b890', 11);
+      } else if (this.crops.carried('flowers') >= 2) {
+        // Audit 2.7: 2 bong van tho cung sao thay $15.
+        this.crops.addCarried('flowers', -2);
+        this.starBlessNight = this.nightNumber;
+        this.fear = Math.max(0, this.fear - 15);
+        this.sound.playAchievement();
+        this.particles.spawnFloatingText('Dâng 2 bông vạn thọ cúng sao giải hạn: đêm nay sợ tăng chậm một nửa, không bị ma ám — bớt 15 sợ', sp.x, sp.y - 70, '#ffd27a', 12);
       } else if (this.player.cash < 15) {
         this.particles.spawnFloatingText('Cúng sao giải hạn cần $15', this.player.x, this.player.y - 60, '#f87171', 11);
       } else {
@@ -6171,6 +6189,10 @@ export class Game {
       this.crops.spawnOne('bambooGrove', delta, taken);
       this.crops.spawnOne('sedgeBed', delta, taken);
       this.crops.spawnOne('crabHerb', delta, taken);
+      this.crops.spawnOne('ngaiCuu', delta, taken);
+      this.crops.spawnOne('vanTho', delta, taken);
+      this.crops.spawnOne('nhanLong', delta, taken);
+      this.crops.spawnOne('khoQuaRung', delta, taken);
       for (let k = 0; k < 200 && !this.yardGames.pos('tugRope'); k++) {
         const a = k * 2.1 + 4.4;
         const gx = delta.village.x + Math.cos(a) * (60 + k * 1.5);
@@ -15808,6 +15830,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.zombieChemTick += dt;
     const doChemTick = this.zombieChemTick >= 0.25;
     if (doChemTick) this.zombieChemTick = 0;
+    // Audit 2.7: cay ngai cuu dang trong tru ma — quai toi gan cham lai 25%.
+    const wards = this.crops.wardSpots();
 
     for (let i = this.zombies.length - 1; i >= 0; i--) {
       const z = this.zombies[i];
@@ -15832,6 +15856,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       // Người Chìm shy away from lantern light
       if (this.lanternLights.length > 0 && this.isInLanternLight(z.x, z.y)) z.speedMultiplier *= 0.6;
+      // Audit 2.7: mui ngai cuu lam Nguoi Chim toi gan cham lai.
+      if (wards.length) for (const w of wards) if (Math.hypot(z.x - w.x, z.y - w.y) < WARD_RADIUS) { z.speedMultiplier *= WARD_SLOW; break; }
       if (z.wadeDepth > 0) {
         z.wetTimer = 4;
         if (z.isBurning) {
@@ -17384,7 +17410,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: this.scrollsHeld > 0 ? 'ĐÃ CÓ SỚ CẦU AN (ra cửa đình mà dán)' : 'MUA SỚ CẦU AN $10 (dán trước cửa đình, đêm nay Người Chìm kéo lên ít hơn)', x: s.x, y: s.y };
       } else if (this.starPriestess && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && Math.hypot(this.starPriestess.x - this.player.x, this.starPriestess.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.starPriestess.x, this.starPriestess.y - 70);
-        this.promptScreen = { label: this.starBlessNight === this.nightNumber ? 'ĐÃ CÚNG SAO GIẢI HẠN (đêm nay đỡ sợ, không bị ma ám)' : 'CÚNG SAO GIẢI HẠN $15 (đêm nay sợ tăng chậm một nửa, không bị ma ám)', x: s.x, y: s.y };
+        this.promptScreen = { label: this.starBlessNight === this.nightNumber ? 'ĐÃ CÚNG SAO GIẢI HẠN (đêm nay đỡ sợ, không bị ma ám)' : this.crops.carried('flowers') >= 2 ? 'CÚNG SAO GIẢI HẠN (2 bông vạn thọ — đêm nay sợ tăng chậm một nửa, không bị ma ám)' : 'CÚNG SAO GIẢI HẠN $15 (đêm nay sợ tăng chậm một nửa, không bị ma ám)', x: s.x, y: s.y };
       } else if (this.dinh && !this.dayCycle.isNight && this.nightNumber === 0 && this.khaiHaUntil < 0 && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 70);
         this.promptScreen = { label: 'LỄ KHAI HẠ ĐẦU NĂM (1 gà + $15 — gặt gấp đôi, Người Chìm lên ít hơn)', x: s.x, y: s.y };
@@ -18794,6 +18820,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.crops.renderOne('bambooGrove', ctx, { camera: this.camera, nightNumber: this.nightNumber });
     this.crops.renderOne('sedgeBed', ctx, { camera: this.camera, nightNumber: this.nightNumber });
     this.crops.renderOne('crabHerb', ctx, { camera: this.camera, nightNumber: this.nightNumber });
+    this.crops.renderOne('ngaiCuu', ctx, { camera: this.camera, nightNumber: this.nightNumber });
+    this.crops.renderOne('vanTho', ctx, { camera: this.camera, nightNumber: this.nightNumber });
+    this.crops.renderOne('nhanLong', ctx, { camera: this.camera, nightNumber: this.nightNumber });
+    this.crops.renderOne('khoQuaRung', ctx, { camera: this.camera, nightNumber: this.nightNumber });
     this.crops.renderOne('sapodilla', ctx, { camera: this.camera, nightNumber: this.nightNumber });
     this.crops.renderOne('leKiMa', ctx, { camera: this.camera, nightNumber: this.nightNumber });
     this.crops.renderOne('bonBon', ctx, { camera: this.camera, nightNumber: this.nightNumber });
