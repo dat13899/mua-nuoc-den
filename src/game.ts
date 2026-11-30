@@ -7080,6 +7080,8 @@ export class Game {
     });
     this.state = GameState.PAUSED;
     this.input.clearAll();
+    // GĐ6: giữ banner chập tối, không để hết hạn trong lúc đang chọn phước
+    this.ui.pauseEventBanner();
     this.sound.setMusicIntensity('CALM');
     const title = document.getElementById('perkTitle');
     const card = title?.parentElement;
@@ -7098,6 +7100,8 @@ export class Game {
       if (sub) sub.textContent = old[2] ?? '';
       if (diaryEl) diaryEl.hidden = oldDiaryHidden;
       this.applyNightBlessing(pid as unknown as NightBlessingId);
+      // GĐ6: chọn phước xong mới đếm giờ banner (banner phước vừa hiện trong applyNightBlessing)
+      this.ui.resumeEventBanner();
       this.state = GameState.PLAYING;
       this.updateMusicState();
       this.syncAllUI();

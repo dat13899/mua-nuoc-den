@@ -86,6 +86,8 @@ export class UIController {
   private achievementToast: HTMLElement;
   private liveAnnouncer: HTMLElement;
   private eventTimerId: number | null = null;
+  private bannerPaused = false;
+  private bannerDurationMs = 3200;
   private noteTimerId: number | null = null;
   /** When set (day/night maps), replaces the WAVE title and remaining-count line */
   clockLabel: string | null = null;
@@ -326,10 +328,32 @@ export class UIController {
   showEventBanner(text: string, durationMs: number = 3200) {
     this.eventBanner.textContent = text;
     this.eventBanner.removeAttribute('hidden');
+    this.bannerDurationMs = durationMs;
     if (this.eventTimerId !== null) window.clearTimeout(this.eventTimerId);
+    this.eventTimerId = null;
+    // GĐ6: dialog phước đang mở — giữ banner hiện, chưa đếm giờ
+    if (this.bannerPaused) return;
     this.eventTimerId = window.setTimeout(() => {
       this.eventBanner.setAttribute('hidden', '');
     }, durationMs);
+  }
+
+  /** GĐ6: tạm dừng timer banner trong lúc dialog phước mở — banner không hết hạn khi người chơi đang chọn. */
+  pauseEventBanner() {
+    this.bannerPaused = true;
+    if (this.eventTimerId !== null) {
+      window.clearTimeout(this.eventTimerId);
+      this.eventTimerId = null;
+    }
+  }
+
+  /** GĐ6: tiếp tục đếm giờ banner sau khi dialog phước đóng. */
+  resumeEventBanner() {
+    this.bannerPaused = false;
+    if (this.eventBanner.hasAttribute('hidden') || this.eventTimerId !== null) return;
+    this.eventTimerId = window.setTimeout(() => {
+      this.eventBanner.setAttribute('hidden', '');
+    }, this.bannerDurationMs);
   }
 
   /** The chuyen chuong/ngay kieu truyen tranh: khung pixel, chu to, mo vao/ra nhe. */
