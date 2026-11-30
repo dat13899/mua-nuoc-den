@@ -1382,6 +1382,46 @@ export class DeltaWorld {
       }
     }
 
+    // Audit 3.7: lap lanh rieng cho vung nuoc sau — luoi thua hon (96x28) de vet
+    // sang thua ma van doc duoc tren nen xanh dam; chi o nuoc sau (depth > 0.13).
+    {
+      const dx0 = Math.floor(vLeft / 96) * 96;
+      const dy0 = Math.floor(vTop / 28) * 28;
+      for (let y = dy0; y < vTop + vH; y += 28) {
+        for (let x = dx0; x < vLeft + vW; x += 96) {
+          const hx = hash2(x + 31, y + 17);
+          if (hx < 0.5) continue;
+          if (this.cellDepth(x, y) <= 0.13) continue;
+          const gx = x + ((tick + Math.floor(hx * 96)) % 96);
+          const life = (tick + Math.floor(hx * 13)) % 12;
+          if (life > 8) continue;
+          ctx.fillStyle = black ? '#6a4a80' : '#7fb8ae';
+          ctx.fillRect(Math.round(gx * 0.5) * 2, y, hx > 0.75 ? 12 : 8, 2);
+          if (!black) {
+            ctx.fillStyle = '#d4ecd8';
+            ctx.fillRect(Math.round(gx * 0.5) * 2 + 4, y, 2, 2);
+          }
+        }
+      }
+    }
+
+    // Audit 3.7: bong may troi tren vung nuoc sau — 3 vung toi mo, troi cham
+    // theo gio, chi tam giua phai la nuoc sau (me co the cham bo, nhu may that).
+    if (!black) {
+      ctx.globalAlpha = 0.09;
+      ctx.fillStyle = '#0e2a30';
+      for (let i = 0; i < 3; i++) {
+        const cx = (((hash2(i, 61) * this.worldW + time * (6 + i * 2)) % this.worldW) + this.worldW) % this.worldW;
+        const cy = hash2(i, 63) * this.worldH + Math.sin(time * 0.02 + i * 2) * 60;
+        if (cx < vLeft - 280 || cx > vLeft + vW + 280 || cy < vTop - 160 || cy > vTop + vH + 160) continue;
+        if (this.cellDepth(cx, cy) < 0.13) continue;
+        ctx.beginPath();
+        ctx.ellipse(Math.round(cx * 0.5) * 2, Math.round(cy * 0.5) * 2, 220 + i * 60, 90 + i * 20, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
     // Bọt sóng vỗ bờ: chấm bọt trắng nhấp nháy dọc mép nước nông, chạy theo triều;
     // chỉ xét ô đã qua cửa hash rồi mới tra mặt nạ độ sâu theo ô (cellDepth).
     // Triều lên thì dải bọt rộng và đậm hơn (nước vỗ mạnh vào bờ).
@@ -1441,7 +1481,7 @@ export class DeltaWorld {
     // Lục bình rafts drifting slowly with the current
     if (!this.hyacinths) {
       this.hyacinths = [];
-      for (let i = 0; i < 600 && this.hyacinths.length < 46; i++) {
+      for (let i = 0; i < 900 && this.hyacinths.length < 64; i++) {
         const hx = hash2(i, 17) * this.worldW;
         const hy = hash2(i, 91) * this.worldH;
         if (this.elevationAt(hx, hy) < 0.22) this.hyacinths.push({ x: hx, y: hy, seed: i });
@@ -1503,7 +1543,7 @@ export class DeltaWorld {
     // Beo tam: mang xanh li ti troi cham tren mat nuoc lang gan bo, cum theo
     // hash, troi xuoi dong; khong ve o ho den.
     if (!black) {
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 26; i++) {
         const dx = hash2(i, 31) * this.worldW + time * (2 + (i % 3)) + Math.sin(time * 0.1 + i) * 8;
         const dy = hash2(i, 47) * this.worldH + Math.cos(time * 0.07 + i * 2) * 5;
         const wx = ((dx % this.worldW) + this.worldW) % this.worldW;

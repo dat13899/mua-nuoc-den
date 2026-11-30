@@ -113,3 +113,20 @@ assert.ok(game.includes('const NIGHT_CASH_MULT = 0.85;'), '2.14: he so giam tien
 assert.ok(game.includes('this.player.cash += NIGHT_CASH_MULT *'), '2.14: tien roi moi con quai ha phai nhan NIGHT_CASH_MULT');
 
 console.log('check_audit_small_a: OK (1.5, 2.4, 2.11, 2.12, 2.13, 2.14)');
+
+// Audit 3.7: nuoc sau co lap lanh rieng + bong may + beo day hon
+const deltaWorld = fs.readFileSync(root + 'src/delta_world.ts', 'utf8');
+assert.ok(deltaWorld.includes('lap lanh rieng cho vung nuoc sau'), '3.7: phai co luot lap lanh rieng cho nuoc sau');
+assert.ok(deltaWorld.includes('if (this.cellDepth(x, y) <= 0.13) continue;'), '3.7: lap lanh sau chi o nuoc sau (depth > 0.13)');
+assert.ok(deltaWorld.includes('bong may troi tren vung nuoc sau'), '3.7: phai co bong may troi');
+assert.ok(deltaWorld.includes('this.hyacinths.length < 64'), '3.7: luc binh tang 46 -> 64 cum');
+assert.ok(deltaWorld.includes('for (let i = 0; i < 26; i++)'), '3.7: beo tam tang 14 -> 26 cum');
+
+// Audit 3.8: DA DUOC SUA BOI 3.5 — bong do khong con dung den thuan (#000);
+// shadows.ts dung '#1a120a' (nau sam hue-shifted); 2 cho '#000000' con lai
+// khong phai bong (vien toi hat + thanh den letterbox). Chi khoa hoi quy.
+const shadows = fs.readFileSync(root + 'src/shadows.ts', 'utf8');
+assert.ok(!shadows.includes('#000'), '3.8: shadows.ts khong duoc dung den thuan #000');
+assert.ok(shadows.includes("fillStyle = '#1a120a'"), '3.8: bong do phai dung nau sam hue-shifted #1a120a');
+
+console.log('check_audit_small_a: OK (1.5, 2.4, 2.11, 2.12, 2.13, 2.14, 3.7, 3.8-khoa)');
