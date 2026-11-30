@@ -9853,6 +9853,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (near) {
         this.dog.barked = alert ? 'Gâu gâu! Có quái tới gần!' : 'Gâu gâu! Có ma mò tới làng!';
         this.warnBarkT = alert ? 15 : 25;
+        // GĐ6: Cảnh Giới — cảnh báo hiện cả trên HUD (banner) để thấy được dù chó đang ngoài màn hình
+        if (alert) this.ui.showEventBanner('🐺 Mực sủa báo: Có quái tới gần làng!', 5000);
       }
     }
     if (this.dog.barked) {
