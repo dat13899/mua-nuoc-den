@@ -35,6 +35,10 @@ export interface TreeProp {
 export class DepthQueue {
   private items: DepthRenderItem[] = [];
   private count: number = 0;
+  /** Slot thua tach ra tam khi sort — tai dung, khong cap phat moi khung. */
+  private spare: DepthRenderItem[] = [];
+  /** So khung lien tiep count << suc chua (de thu mang). */
+  private smallFrames: number = 0;
 
   begin() {
     this.count = 0;
@@ -57,15 +61,31 @@ export class DepthQueue {
     if (n === 0) return;
 
     // Native sort (TimSort, O(n log n)) thay insertion sort O(n^2): khi zoom xa
-    // so item trong khung tang ~2.25x thi insertion sort ton gap ~5x. Cac slot
-    // thua ngoai count mang sortY cu nen danh dau Infinity de chung rot xuong
-    // cuoi; push() ghi de lai sortY/kind/ref khi tai su dung slot do.
+    // so item trong khung tang ~2.25x thi insertion sort ton gap ~5x.
+    // Audit 6.8: chi sort n item song — truoc day danh dau Infinity cho slot
+    // thua roi sort ca mang (do dai = high-water mark moi khung tu truoc, khong
+    // phai count khung nay). Tach slot thua ra spare roi tra lai sau khi sort
+    // nen pool van tai dung, khong cap phat moi khung.
     const arr = this.items;
-    for (let i = n; i < arr.length; i++) arr[i].sortY = Infinity;
+    const spare = this.spare;
+    spare.length = 0;
+    for (let i = n; i < arr.length; i++) spare.push(arr[i]);
+    arr.length = n;
     arr.sort((a, b) => a.sortY - b.sortY);
-
     for (let i = 0; i < n; i++) {
       visitor(arr[i]);
+    }
+    for (let i = 0; i < spare.length; i++) arr.push(spare[i]);
+    // Thu mang khi count nho hon 1/4 suc chua trong 600 khung lien tiep (~10s):
+    // dem dong thi pool phong to, dem vang thi mang khong giu mai high-water mark.
+    if (n * 4 < arr.length) {
+      if (++this.smallFrames > 600) {
+        // Chi thu, khong bao gio phinh: dat length lon hon hien tai se tao hole undefined lam push() crash.
+        this.items.length = Math.min(arr.length, Math.max(n * 2, 64));
+        this.smallFrames = 0;
+      }
+    } else {
+      this.smallFrames = 0;
     }
   }
 }

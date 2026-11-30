@@ -40,4 +40,11 @@ assert.ok(game.includes('z.speedMultiplier = z.envMult;'), 'speedMultiplier phai
 assert.ok(!game.includes('z.speedMultiplier = Math.min(this.terrain.getMudSlowFactor(z.x, z.y), zChem.speedMult);'), 'khong tinh mud/chem moi khung nua');
 assert.ok(game.includes('z.envChemFire'), 'doChemTick phai dung chem da cache');
 
-console.log('audit_perf 6.6-6.7 OK');
+
+// --- 6.8: DepthQueue chi sort item song
+const depth = fs.readFileSync(root + 'src/depth_renderer.ts', 'utf8');
+assert.ok(depth.includes('arr.length = n;'), 'sortAndIterate phai thu mang ve count truoc khi sort');
+assert.ok(!depth.includes('arr[i].sortY = Infinity;'), 'khong danh dau Infinity slot thua roi sort ca mang nua');
+assert.ok(depth.includes('smallFrames > 600'), 'phai thu mang khi count nho hon nhieu trong nhieu khung');
+
+console.log('audit_perf 6.6-6.8 OK');
