@@ -36,17 +36,21 @@ export class TouchControls {
   private aimPointerId = -1;
   private firePointerId = -1;
   private touchDetected: boolean;
+  /** Audit 5.3: mo bang phim tat (nut "?" goc duoi-trai). */
+  private onHelp: (() => void) | undefined;
 
   constructor(
     canvas: HTMLCanvasElement,
     input: InputManager,
     isModalOpen: () => boolean,
-    isPlaying: () => boolean
+    isPlaying: () => boolean,
+    onHelp?: () => void
   ) {
     this.canvas = canvas;
     this.input = input;
     this.isModalOpen = isModalOpen;
     this.isPlaying = isPlaying;
+    this.onHelp = onHelp;
     this.touchDetected =
       window.matchMedia('(pointer: coarse)').matches ||
       'ontouchstart' in window ||
@@ -76,6 +80,21 @@ export class TouchControls {
       this.bindActionButton(btn, def.key);
       side.appendChild(btn);
     }
+    // Audit 5.3: nut "?" mo bang phim tat — nam chung cum nut cham goc
+    // duoi-trai (XAY/GHE/DAN/II), chi hien khi co cam ung (cung #touchControls).
+    // Bang phim tat mac dinh an, tren mobile khong co phim H nen truoc day
+    // khong co cach nao mo bang nay bang cham.
+    const helpBtn = document.createElement('button');
+    helpBtn.type = 'button';
+    helpBtn.className = 'touch-btn touch-act-help';
+    helpBtn.textContent = '?';
+    helpBtn.title = 'Bảng phím tắt [H]';
+    helpBtn.setAttribute('aria-label', 'Bảng phím tắt');
+    helpBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.onHelp?.();
+    });
+    side.appendChild(helpBtn);
     this.root.appendChild(side);
 
     const interactBtn = this.makeActionButton('E', 'Tương tác / nhặt đồ [E]', 'touch-act-interact', 'interact');

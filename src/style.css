@@ -2688,6 +2688,10 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
   height: 48px;
   font-size: 0.8rem;
 }
+/* Audit 5.3: nut "?" mo bang phim tat — dau hoi to hon chu cai cua cum nut. */
+.touch-side .touch-btn.touch-act-help {
+  font-size: 1.15rem;
+}
 
 /* Audit 7.1 (bo sung): cum nut cham tranh chong HUD duoi o portrait,
    tranh toolbar + dock o landscape */

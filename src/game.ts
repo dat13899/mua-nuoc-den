@@ -1291,7 +1291,9 @@ export class Game {
       this.canvas,
       this.input,
       () => this.ui.isAnyModalOpen(),
-      () => this.state === GameState.PLAYING
+      () => this.state === GameState.PLAYING,
+      // Audit 5.3: nut "?" cam ung mo bang phim tat (nhu phim H / helpBtn).
+      () => this.ui.toggleControlsHelp()
     );
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.zombieGrid = new SpatialGrid<Zombie>(this.terrain.worldWidth, this.terrain.worldHeight, 100);

@@ -62,4 +62,13 @@ assert.ok(uiSrc.includes('bindRotateHint'), 'ui.ts phai bind banner xoay ngang (
 assert.ok(uiSrc.includes("sessionStorage.getItem('rotateHintDismissed')"), 'banner xoay ngang chi hien 1 lan moi phien (7.4)');
 assert.ok(cssSrc.includes('@media (orientation: portrait) and (pointer: coarse)'), 'banner xoay ngang chi hien khi portrait + cam ung (7.4)');
 
+// Audit 5.3: nut "?" mo bang phim tat tren cam ung (goc duoi-trai).
+assert.ok(touchSrc.includes('touch-act-help'), '5.3: touch_controls thieu nut ? (touch-act-help)');
+assert.ok(touchSrc.includes("helpBtn.textContent = '?'"), '5.3: nut giup phai ghi dau ?');
+assert.ok(touchSrc.includes('Bảng phím tắt [H]'), '5.3: nut ? phai ghi title Bang phim tat [H]');
+assert.ok(touchSrc.includes('onHelp'), '5.3: TouchControls phai nhan callback onHelp');
+assert.ok(touchSrc.includes('this.onHelp?.()'), '5.3: bam nut ? phai goi onHelp');
+assert.ok(gameSrc.includes('() => this.ui.toggleControlsHelp()'), '5.3: game phai noi nut ? vao ui.toggleControlsHelp()');
+assert.ok(cssSrc.includes('.touch-side .touch-btn.touch-act-help'), '5.3: CSS thieu kieu nut ?');
+
 console.log('touch_controls OK');
