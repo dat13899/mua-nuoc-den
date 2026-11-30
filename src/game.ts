@@ -1009,6 +1009,8 @@ export class Game {
   private tokayBarkDay = -1;
   /** Vòng 44 — cải thiện B: Mực sủa báo kiến vàng bò lên gốc cây lần đầu trong ngày (1 lần/ngày) */
   private kienVangBarkDay = -1;
+  /** Vòng 44 — cải thiện C: Mực sủa báo bà bán cháo gà ghé sân làng buổi sáng (1 lần/ngày) */
+  private chaoGaBarkDay = -1;
   /** Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày (1 lần/ngày) */
   private cicadaBarkDay = -1;
   private cricketFightDay = -1;
@@ -2054,6 +2056,12 @@ export class Game {
     if (crossed(0.05)) {
       this.weather.gust = this.nightNumber >= 1 && Math.random() < 0.25 ? 0.5 : 0;
       if (this.weather.gust) this.particles.spawnFloatingText('Gió chướng thổi lồng lộng: trưa mát, mà lửa bén là cháy lan dữ lắm', this.player.x, this.player.y - 70, '#d0e8f0', 12);
+    }
+    // Vòng 44 — cải thiện C: Mực sủa báo bà bán cháo gà ghé sân làng buổi sáng, kẻo hết sáng bà gánh đi mà không để ý (như báo gánh chè)
+    if (crossed(0.05) && this.chaoGa && this.chaoGaBarkDay !== this.nightNumber) {
+      this.chaoGaBarkDay = this.nightNumber;
+      this.dog.barked = 'Gâu gâu! Bà bán cháo gà ghé sân làng rồi — $4 một tô nóng hổi, ăn vô no bụng lại hồi máu!';
+      this.ui.showEventBanner('🍲 Bà bán cháo gà ghé sân làng! Mực sủa báo — $4 một tô, ăn +30 bụng, +10 máu.', 5000);
     }
     // Vong 11 — thay lang ghe lang: ngay 2, 9, 16... thay lang chong xuong toi ghe lang mot ngay
     if (crossed(0.05) && this.nightNumber % 7 === 2 && this.terrain.delta && !this.healer) {
@@ -7973,6 +7981,7 @@ export class Game {
     this.mantisBarkDay = -1;
     this.tokayBarkDay = -1;
     this.kienVangBarkDay = -1;
+    this.chaoGaBarkDay = -1;
     this.grasshopperBarkDay = -1;
     this.dragonflyT = 0;
     this.dragonflyBarkDay = -1;
