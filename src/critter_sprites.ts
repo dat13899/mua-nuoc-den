@@ -812,6 +812,32 @@ export function drawLadybug(ctx: Ctx, x: number, y: number, crawl: boolean) {
   blit(ctx, b, x, y);
 }
 
+export function drawTokay(ctx: Ctx, x: number, y: number, call: boolean) {
+  const b = bake('tokay|' + (call ? 1 : 0), 14, 12, 7, 11, (p) => {
+    // tac ke: da xam cam co dom den, dau to mat lo, chan co ngon dinh, duoi dai
+    p.line(7, 4, 7, 10, '#8a7a5a', 2);
+    p.ball(7, 3, 2, 2, '#a89878');
+    p.fx(5, 2, 1, 1, '#141008');
+    p.fx(9, 2, 1, 1, '#141008');
+    p.px(6, 4, '#3a2a1a');
+    p.px(8, 4, '#3a2a1a');
+    p.px(7, 5, '#3a2a1a');
+    // chan bam vach
+    p.line(5, 6, 2, 8, '#8a7a5a', 1);
+    p.line(9, 6, 12, 8, '#8a7a5a', 1);
+    p.line(5, 9, 3, 11, '#8a7a5a', 1);
+    p.line(9, 9, 11, 11, '#8a7a5a', 1);
+    // duoi dai cuon xuong
+    p.line(7, 10, 7, 11, '#a89878', 1);
+    p.px(6, 7, '#c8b890');
+    p.px(8, 8, '#c8b890');
+    if (call) {
+      p.fx(7, 0, 1, 1, '#ffd27a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawDungBeetle(ctx: Ctx, x: number, y: number, crawl: boolean) {
   const b = bake(`dungbeetle|${crawl ? 1 : 0}`, 12, 10, 6, 9, (p) => {
     // bo hung: mai den bong tron nhu hat dau, chan khoe dao dat, sung nho
