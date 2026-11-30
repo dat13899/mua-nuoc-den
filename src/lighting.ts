@@ -35,6 +35,8 @@ export class LightingSystem {
   enabled: boolean = true;
   /** Alpha of the darkness layer; driven by the day/night cycle. */
   ambientDarkness: number = 0.56;
+  /** GĐ4: hệ số tầm nhìn đêm của người chơi (Bùa Sáng ×1.2). */
+  playerLightMult: number = 1;
   /** RGB of the darkness layer */
   ambientColor: [number, number, number] = [4, 7, 14];
   shadowsEnabled: boolean = true;
@@ -226,7 +228,7 @@ export class LightingSystem {
       lctx.globalCompositeOperation = 'destination-out';
 
       if (!player.isDead) {
-        this.punchRadialLight(lctx, player.x, player.y, 185, 0.92);
+        this.punchRadialLight(lctx, player.x, player.y, 185 * this.playerLightMult, 0.92);
         if (this.ambientDarkness > 0.22) this.renderFlashlightCone(lctx, player.x, player.y, player.aimAngle, terrain.walls, camera);
 
         if (player.muzzleFlashTimer > 0) {

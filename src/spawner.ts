@@ -339,10 +339,11 @@ export class WaveSpawner {
     x: number,
     y: number,
     unlockedWeapons: { shotgun: boolean; rifle: boolean; grenade: boolean },
-    guaranteed: boolean = false
+    guaranteed: boolean = false,
+    dropMult: number = 1
   ) {
     const roll = Math.random();
-    if (!guaranteed && roll > 0.23) return;
+    if (!guaranteed && roll > 0.23 * dropMult) return;
 
     let type: DropType = DropType.CASH;
     const subRoll = Math.random();

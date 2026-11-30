@@ -137,6 +137,11 @@ export class Player {
       this.modifiers.moveSpeedMult += meta.upgrades.speedRank * 0.03;
       this.modifiers.damageMult += meta.upgrades.dmgRank * 0.04;
       this.landmines += meta.upgrades.gearRank;
+      // GĐ4: bùa roguelite đang đeo (meta.meta.equippedCharms) — họ khác với 8 bùa cũ village.ts
+      const rogueCharms = meta.meta?.equippedCharms ?? [];
+      if (rogueCharms.includes('BUA_DA')) this.maxHealth += 30;
+      if (rogueCharms.includes('BUA_GIO')) this.modifiers.moveSpeedMult += 0.15;
+      if (rogueCharms.includes('BUA_SAT')) this.modifiers.damageMult += 0.2;
       const bonusG = Math.floor(meta.upgrades.gearRank / 2);
       this.maxGrenades += bonusG;
       this.grenades = Math.min(this.maxGrenades, this.grenades + bonusG);

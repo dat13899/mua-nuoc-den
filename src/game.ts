@@ -5565,6 +5565,8 @@ export class Game {
     this.glCompositor.clearEffects();
     if (this.terrain.delta) this.lighting.clearWeather();
     else this.lighting.initWeather(getMapMeta(mapId).weather);
+    // GĐ4: Bùa Sáng đang đeo — tầm nhìn đêm +20%
+    this.lighting.playerLightMult = this.meta.data.meta.equippedCharms.includes('BUA_SANG') ? 1.2 : 1;
     this.weather.reset();
     this.ultFx.clear();
     this.flowField.markDirty();
@@ -14923,6 +14925,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 90 && this.dog.state !== 'DAZED') rate *= 0.55;
     }
     if (rate > 0 && this.character) rate *= 1 - this.character.attrs.GAN * 0.07;
+    // GĐ4: Bùa Lặng đang đeo — sợ tăng chậm hơn 20% (chỉ khi sợ đang tăng)
+    if (rate > 0 && this.meta.data.meta.equippedCharms.includes('BUA_LANG')) rate *= 0.8;
     if (this.resolve === 'GAN') rate = Math.min(rate, 0) - 5;
     this.fear = Math.max(this.resolve === 'HOANG' ? 60 : 0, Math.min(100, this.fear + rate * dt));
     if (this.resolve === 'NONE' && night && this.fear >= 99.5 && !p.isDead) {
@@ -16320,7 +16324,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         rifle: this.player.weapons[2].isUnlocked,
         grenade: this.player.weapons[3].isUnlocked,
       },
-      z.affix !== 'NONE' || z.type === ZombieType.BOSS
+      z.affix !== 'NONE' || z.type === ZombieType.BOSS,
+      // GĐ4: Bùa May đang đeo — tỉ lệ rơi đồ tốt +15%
+      this.meta.data.meta.equippedCharms.includes('BUA_MAY') ? 1.15 : 1
     );
   }
 
