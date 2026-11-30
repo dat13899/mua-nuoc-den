@@ -82,12 +82,16 @@ body {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
+  /* Audit 7.2: chan keo qua bien (pull-to-refresh) tren man hinh choi */
+  overscroll-behavior: none;
 }
 
 #gameCanvas {
   display: block;
   width: 100%;
   height: 100%;
+  /* Audit 7.2: cham keo tren canvas la dieu khien game, khong phai cuon/zoom trang */
+  touch-action: none;
   cursor: none;
   outline: none;
   image-rendering: pixelated;
