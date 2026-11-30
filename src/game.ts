@@ -19646,6 +19646,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   /** Mot cho duy nhat hien FPS tren man hinh: goc duoi phai cua canvas, kem ms
     logic/ve. Map song ve qua renderVillageHud, map arena ve qua renderTextOverlay. */
   private renderFpsLine(o: TextOverlay) {
+    // Audit 4.13: an FPS khi mo menu xay — dong FPS nam dung vung o xay
+    // (y = H-46u, o xay o H-66u..H-28u) nen de len o so 8 o goc phai.
+    if (this.village.buildMode) return;
     const fps = this.currentFps;
     o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms · khung ${this.perfFrameMs.toFixed(1)}ms`, this.viewWidth - 10, this.viewHeight - Math.round(o.unit * 46), fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'right');
   }

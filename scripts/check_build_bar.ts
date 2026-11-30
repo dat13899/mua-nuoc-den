@@ -32,4 +32,7 @@ assert.ok(game.includes("ctx.fillStyle = sel ? 'rgba(242, 179, 90, 0.3)' : 'rgba
 assert.ok(game.includes('ctx.translate(x + sw / 2, by + sh * 0.44);'), '4.9: icon doi len tren (0.44 thay 0.52) de gia o day khong de len icon');
 assert.ok(game.includes('ctx.scale(u / 2.7, u / 2.7);'), '4.9: icon to hon (scale u/2.7 thay u/3.4)');
 
+// Audit 4.13: an dong FPS khi mo menu xay (dong FPS de len o xay so 8).
+assert.ok(game.includes('if (this.village.buildMode) return;'), '4.13: renderFpsLine phai an FPS khi buildMode mo');
+
 console.log('build_bar OK');
