@@ -22943,7 +22943,7 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       let y = H - Math.round(o.unit * 70);
       const ps = this.promptScreen;
       if (v.buildMode) y = H - Math.round(o.unit * 102);
-      else if (ps && ps.y > this.viewHeight * 0.55) y = ps.y - Math.round(o.unit * 30);
+      else if (ps && ps.y > this.viewHeight * 0.55) y = Math.min(ps.y - Math.round(o.unit * 30), H - Math.round(o.unit * 70));
       o.draw((ctx, u) => {
         const fs = Math.max(15, Math.round(8 * u));
         ctx.font = `${fs}px VT323, monospace`;
