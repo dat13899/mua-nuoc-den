@@ -174,7 +174,7 @@ const VOWS: Record<Vow, { name: string; desc: string; tag: string; icon: string 
 
 import { NightOmens, type NightEvent } from './night_omens';
 import { TACTICAL_ICONS } from './icons';
-import { Diary } from './diary';
+import { Diary, endingText } from './diary';
 import { FishingSystem, type FishingCtx } from './fishing';
 import { TorchSystem, type TorchCtx } from './torches';
 import { WALL_FACADE_H, AIM_HEIGHT } from './types';
@@ -2980,7 +2980,7 @@ export class Game {
       title: next ? `${getMapMeta(id).name.toUpperCase()} ĐÃ QUA` : STRINGS.ENDING_TITLE,
       text: next
         ? `Ba đêm đã qua, trên người thêm ${this.scars} vết sẹo. Con sông còn dài về phía bắc — ${getMapMeta(next).name} đang đợi.`
-        : (ending?.text ?? ''),
+        : endingText(this.diary.runLog, ending?.text ?? ''),
       waveLabel: STRINGS.ENDING_WAVE_LABEL,
       killsLabel: STRINGS.ENDING_KILLS_LABEL,
       playLabel: next ? `CHƯƠNG ${chapter + 1}: ${getMapMeta(next).name.toUpperCase()}` : STRINGS.ENDING_PLAY_LABEL,
