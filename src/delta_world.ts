@@ -1296,8 +1296,46 @@ export class DeltaWorld {
   /** Floating water hyacinth (lục bình) rafts, placed once in the river channels. */
   private hyacinths: { x: number; y: number; seed: number }[] | null = null;
 
+  /** Audit 6.11: do sau nuoc theo o 48x16 cho vong shimmer/bot — tinh 1 lan
+   *  khi muc nuoc doi (>0.0025, cung nguong voi mat na nuoc), tra O(1) tu
+   *  waterElev da co san; truoc day moi o nhin thay goi depthAt (kem
+   *  floodBoost2 quet floodZones) sau cua hash — ~1.740 o shimmer + ~1.500 o
+   *  bot o zoom 405. Do sau lay o tam o: du cho vet sang/bot trang tri thua. */
+  private waterCellDepth: Float32Array | null = null;
+  private waterCellLine = -1;
+  private rebuildWaterCellDepth() {
+    const cols = Math.ceil(this.worldW / 48);
+    const rows = Math.ceil(this.worldH / 16);
+    if (!this.waterCellDepth || this.waterCellDepth.length !== cols * rows) this.waterCellDepth = new Float32Array(cols * rows);
+    if (!this.waterElev || !this.waterCanvas) return;
+    const ew = this.waterCanvas.width;
+    const eh = this.waterCanvas.height;
+    const line = this.waterLine;
+    const hasFlood = this.floodZones.length > 0;
+    for (let r = 0; r < rows; r++) {
+      const cy = r * 16 + 8;
+      const er = Math.min(eh - 1, Math.floor(cy / WATER_RES));
+      for (let c = 0; c < cols; c++) {
+        const cx = c * 48 + 24;
+        const ec = Math.min(ew - 1, Math.floor(cx / WATER_RES));
+        this.waterCellDepth[r * cols + c] = Math.max(0, line + (hasFlood ? this.floodBoost2(cx, cy) : 0) - this.waterElev[er * ew + ec]);
+      }
+    }
+    this.waterCellLine = line;
+  }
+  private cellDepth(x: number, y: number): number {
+    const m = this.waterCellDepth;
+    if (!m) return this.depthAt(x, y);
+    const cols = Math.ceil(this.worldW / 48);
+    const c = Math.max(0, Math.min(cols - 1, Math.floor(x / 48)));
+    const r = Math.max(0, Math.min(Math.ceil(this.worldH / 16) - 1, Math.floor(y / 16)));
+    return m[r * cols + c];
+  }
+
   /** Draws the tide water in world space (call with the camera transform applied). */
   renderWater(ctx: CanvasRenderingContext2D, vLeft: number, vTop: number, vW: number, vH: number, time: number) {
+    // Audit 6.11: giu lai co dirty truoc khi khoi mask phia duoi an no.
+    const waterWasDirty = this.waterDirty;
     if (!this.waterCanvas) this.rebuildWater();
     else if (this.waterRebuilding) this.rebuildWater(40);
     else if (this.waterDirty || Math.abs(this.waterDrawnLine - this.waterLine) > 0.0025) {
@@ -1316,6 +1354,11 @@ export class DeltaWorld {
     const sh = Math.min(this.waterCanvas.height - sy, Math.ceil(vH / WATER_RES) + 3);
     if (sw > 0 && sh > 0) ctx.drawImage(this.waterCanvas, sx, sy, sw, sh, sx * WATER_RES, sy * WATER_RES, sw * WATER_RES, sh * WATER_RES);
 
+    // Audit 6.11: mat na o chi tinh lai khi muc nuoc dich >0.0025 hoac co luc
+    // (sluice doi floodBoost2 ma waterLine khong doi).
+    if (!this.waterCellDepth || Math.abs(this.waterCellLine - this.waterLine) > 0.0025 || waterWasDirty) {
+      this.rebuildWaterCellDepth();
+    }
     // Current shimmer: broken horizontal glints that drift downstream, two tones
     const black = this.layout.water === 'BLACK';
     const tick = Math.floor(time * 6);
@@ -1326,7 +1369,7 @@ export class DeltaWorld {
         const hx = hash2(x, y);
         if (hx < 0.4) continue;
         const gx = x + ((tick * 2 + Math.floor(hx * 48)) % 48);
-        const depth = this.depthAt(gx, y);
+        const depth = this.cellDepth(gx, y);
         if (depth < 0.05) continue;
         const life = (tick + Math.floor(hx * 17)) % 12;
         if (life > 8) continue;
@@ -1341,7 +1384,7 @@ export class DeltaWorld {
     }
 
     // Bọt sóng vỗ bờ: chấm bọt trắng nhấp nháy dọc mép nước nông, chạy theo triều;
-    // chỉ xét ô đã qua cửa hash rồi mới hỏi depthAt, để khỏi tốn kém như vòng shimmer.
+    // chỉ xét ô đã qua cửa hash rồi mới tra mặt nạ độ sâu theo ô (cellDepth).
     // Triều lên thì dải bọt rộng và đậm hơn (nước vỗ mạnh vào bờ).
     const tide01 = Math.max(0, Math.min(1.3, (this.waterLine - LOW_WATER) / 0.31));
     const foamEdge = 0.02 + 0.012 * tide01;
@@ -1353,7 +1396,7 @@ export class DeltaWorld {
       for (let x = fx0; x < vLeft + vW; x += 48) {
         const hx = hash2(x, y);
         if (hx < 0.6) continue;
-        const depth = this.depthAt(x, y);
+        const depth = this.cellDepth(x, y);
         if (depth <= 0 || depth >= foamEdge) continue;
         if ((tick + Math.floor(hx * 11)) % 10 > 5) continue;
         ctx.fillRect(Math.round(x * 0.5) * 2, y, hx > 0.85 ? 6 : 4, 2);
@@ -1367,7 +1410,7 @@ export class DeltaWorld {
     for (let i = 0; i < 10; i++) {
       const wy = vTop + ((i * 173 + time * (10 + tide01 * 10)) % Math.max(1, vH));
       const wx = vLeft + (hash2(i, 7) * Math.max(1, vW - 60));
-      if (this.depthAt(wx, wy) < 0.05) continue;
+      if (this.cellDepth(wx, wy) < 0.05) continue;
       ctx.fillRect(Math.round(wx * 0.5) * 2, Math.round(wy * 0.5) * 2, 24 + (i % 3) * 12, 2);
     }
     ctx.globalAlpha = 1;
@@ -1381,7 +1424,7 @@ export class DeltaWorld {
         for (let x = rx0; x < vLeft + vW; x += 36) {
           const hx = hash2(x, y);
           if (hx < 0.72) continue;
-          const rd = this.depthAt(x, y);
+          const rd = this.cellDepth(x, y);
           if (rd < 0.02 || rd > 0.12) continue;
           const bx = Math.round(x * 0.5) * 2;
           const by = Math.round(y * 0.5) * 2;
@@ -1410,7 +1453,7 @@ export class DeltaWorld {
         const rx = r.x + Math.sin(time * 0.07 + r.seed) * 40;
         const ry = r.y + Math.sin(time * 0.05 + r.seed * 3) * 6;
         if (rx < vLeft - 40 || rx > vLeft + vW + 40 || ry < vTop - 30 || ry > vTop + vH + 30) continue;
-        if (this.depthAt(rx, ry) < 0.03) continue;
+        if (this.cellDepth(rx, ry) < 0.03) continue;
         const bx = Math.round(rx * 0.5) * 2;
         const by = Math.round(ry * 0.5) * 2;
         const n = 4 + (r.seed % 4);
@@ -1442,7 +1485,7 @@ export class DeltaWorld {
         const fx = hash2(i, 51) * this.worldW + Math.sin(time * 0.05 + i * 1.7) * 46;
         const fy = hash2(i, 77) * this.worldH + Math.cos(time * 0.04 + i * 2.3) * 12;
         if (fx < vLeft - 30 || fx > vLeft + vW + 30 || fy < vTop - 20 || fy > vTop + vH + 20) continue;
-        const fd = this.depthAt(fx, fy);
+        const fd = this.cellDepth(fx, fy);
         if (fd < 0.05 || fd > 0.25) continue;
         const dir = Math.sin(time * 0.05 + i * 1.7) > 0 ? 1 : -1;
         const bx = Math.round(fx * 0.5) * 2;
@@ -1466,7 +1509,7 @@ export class DeltaWorld {
         const dy = hash2(i, 47) * this.worldH + Math.cos(time * 0.07 + i * 2) * 5;
         const wx = ((dx % this.worldW) + this.worldW) % this.worldW;
         if (wx < vLeft - 30 || wx > vLeft + vW + 30 || dy < vTop - 20 || dy > vTop + vH + 20) continue;
-        if (this.depthAt(wx, dy) < 0.03) continue;
+        if (this.cellDepth(wx, dy) < 0.03) continue;
         const px = Math.round(wx * 0.5) * 2;
         const py = Math.round(dy * 0.5) * 2;
         const n = 5 + (i % 4);

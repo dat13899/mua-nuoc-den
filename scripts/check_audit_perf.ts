@@ -54,4 +54,12 @@ assert.ok(depth.includes('ctx.drawImage(sp, sx, baseH2 - sp.height);'), 'lop giu
 assert.ok(!depth.includes('ctx.fillRect(sx + 7 - Math.floor(w * 0.5), baseH2 - h + row, w, 1);'), 'khong ve cay tung hang fillRect moi khung nua (vong bake 1 lan thi van co)');
 assert.ok(depth.includes('ensureCableSprite'), 'cap foreground phai bake thanh sprite');
 
-console.log('audit_perf 6.6-6.10 OK');
+
+// --- 6.11: renderWater tra mat na o thay vi depthAt moi o
+const delta = fs.readFileSync(root + 'src/delta_world.ts', 'utf8');
+assert.ok(delta.includes('private waterCellDepth: Float32Array | null = null;'), 'phai co mat na do sau theo o 48x16');
+assert.ok(delta.includes('const depth = this.cellDepth(gx, y);'), 'shimmer phai tra cellDepth thay vi depthAt');
+assert.ok(delta.includes('const depth = this.cellDepth(x, y);'), 'bot phai tra cellDepth thay vi depthAt');
+assert.ok(!delta.includes('const depth = this.depthAt(gx, y);') && !delta.includes('const depth = this.depthAt(x, y);'), 'renderWater khong goi depthAt cho shimmer/bot nua');
+
+console.log('audit_perf 6.6-6.11 OK');
