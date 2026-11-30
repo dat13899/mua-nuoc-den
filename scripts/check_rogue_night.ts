@@ -7,6 +7,7 @@ import {
   NIGHT_EVENT_EFFECTS,
   NIGHT_BLESSING_IDS,
   NIGHT_BLESSING_DEFS,
+  blessingDpsMult,
   pickBlessings,
   nightCountMult,
   nightHpMult,
@@ -98,6 +99,7 @@ must(omens, /DEM_YEN: 'ĐÊM YÊN'/, 'night_omens.ts thieu nhan DEM_YEN');
 
 // 8. B2: leo khó nối vào spawner + game (số lượng/máu/tốc theo đêm, cấp hiểm).
 const game = read('src/game.ts');
+const ui = read('src/ui.ts');
 const spawner = read('src/spawner.ts');
 must(spawner, /dangerLevel: number = 0/, 'spawner thieu dangerLevel');
 must(spawner, /nightCountMult\(this\.currentWave\)/, 'spawner chua nhan so quai theo dem');
@@ -149,5 +151,25 @@ must(game, /this\.player\.speedMultiplier \*= this\.nightBlessingEffects\(\)\.mo
 must(game, /rate \*= this\.nightBlessingEffects\(\)\.fearMult/, 'phuoc chua nhan toc do so tang');
 must(game, /rogueZombieDamage\(base, this\.meta\.data\.meta\.danger, e\.zombieDmgMult, e\.dmgTakenMult\)/, 'zombieHitDamage chua nhan phuoc');
 must(game, /m \*= this\.nightBlessingEffects\(\)\.zombieSpeedMult/, 'toc quai chua nhan phuoc');
+
+// Audit 2.10: Tay chac khong con la bay + hien DPS rong trong dialog.
+// TAY_CHAC cu dmg 1,15 x toc 0,85 = DPS 0,9775 (GIAM); moi: 1,2 x 0,9 = 1,08.
+const dps = (id) => blessingDpsMult(id);
+assert.ok(Math.abs(dps('TAY_CHAC') - 1.08) < 1e-9, `DPS Tay chac phai 1,08, duoc ${dps('TAY_CHAC')}`);
+const tayChac = NIGHT_BLESSING_DEFS.TAY_CHAC;
+assert.equal(tayChac.effects.damageMult, 1.2, 'Tay chac dmg +20%');
+assert.equal(tayChac.effects.fireRateMult, 0.9, 'Tay chac toc ban -10%');
+assert.ok(tayChac.tag.includes('+20%'), 'tag Tay chac phai ghi +20%');
+// TIM_THEP: phuoc MAU nhung DPS cu 0,9 — doi cai hai sang toc chay -5%, DPS ve 1,0.
+assert.ok(Math.abs(dps('TIM_THEP') - 1) < 1e-9, `DPS Tim thep phai 1,0, duoc ${dps('TIM_THEP')}`);
+assert.equal(NIGHT_BLESSING_DEFS.TIM_THEP.effects.fireRateMult, 1, 'Tim thep khong giam toc ban nua');
+assert.equal(NIGHT_BLESSING_DEFS.TIM_THEP.effects.moveSpeedMult, 0.95, 'Tim thep giam toc chay -5%');
+// Ra het 12 phuoc: khong phuoc nao DPS rong am.
+for (const id of NIGHT_BLESSING_IDS) {
+  assert.ok(dps(id) >= 1, `phuoc ${id} DPS rong ${dps(id)} < 1`);
+}
+must(game, /blessingDpsNote/, 'game phai co ham ghi chu DPS rong');
+must(game, /description: d\.desc \+ this\.blessingDpsNote\(id\)/, 'dialog chon phuoc phai ghep ghi chu DPS rong');
+must(ui, /blessingDpsMult/, 'muc hien Hon phai hien DPS rong');
 
 console.log('rogue_night OK');

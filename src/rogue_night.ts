@@ -137,17 +137,17 @@ export const NIGHT_BLESSING_DEFS: Record<NightBlessingId, NightBlessingDef> = {
     moveSpeedMult: 1.15,
     maxHpMult: 0.9,
   }),
-  TAY_CHAC: def('TAY_CHAC', 'Tay chắc', 'Sát thương +15%', 'Tay chắc như kìm, mà bắn chậm lại: sát thương +15%, tốc bắn -15%.', {
-    damageMult: 1.15,
-    fireRateMult: 0.85,
+  TAY_CHAC: def('TAY_CHAC', 'Tay chắc', 'Sát thương +20%', 'Tay chắc như kìm, mà bắn chậm lại: sát thương +20%, tốc bắn -10%.', {
+    damageMult: 1.2,
+    fireRateMult: 0.9,
   }),
   LONG_GAN: def('LONG_GAN', 'Lòng gan', 'Sợ tăng chậm 30%', 'Gan lì không biết sợ, mà chúng đánh đau hơn: sợ tăng -30%, quái mạnh hơn 10%.', {
     fearMult: 0.7,
     zombieDmgMult: 1.1,
   }),
-  TIM_THEP: def('TIM_THEP', 'Tim thép', 'Máu tối đa +15', 'Tim thép đập đều, mà tay hơi run: máu tối đa +15, tốc bắn -10%.', {
+  TIM_THEP: def('TIM_THEP', 'Tim thép', 'Máu tối đa +15', 'Tim thép đập đều, mà người nặng nề: máu tối đa +15, tốc chạy -5%.', {
     maxHpBonus: 15,
-    fireRateMult: 0.9,
+    moveSpeedMult: 0.95,
   }),
   MAT_SANG: def('MAT_SANG', 'Mắt sáng', 'Tầm nhìn +30%', 'Mắt sáng rực trong đêm, mà chúng cũng nhanh chân hơn: tầm nhìn +30%, quái nhanh hơn 5%.', {
     visionMult: 1.3,
@@ -170,6 +170,15 @@ export const NIGHT_BLESSING_DEFS: Record<NightBlessingId, NightBlessingDef> = {
     zombieHpMult: 1.1,
   }),
 };
+
+/**
+ * Audit 2.10: DPS ròng của 1 phước = dmg x tốc bắn. Phước nào hứa sát thương
+ * mà DPS ròng < 1 là bẫy (TAY_CHAC cũ 1,15x0,85 = 0,9775) — đã sửa thành >= 1.
+ */
+export function blessingDpsMult(id: NightBlessingId): number {
+  const e = NIGHT_BLESSING_DEFS[id].effects;
+  return e.damageMult * e.fireRateMult;
+}
 
 /** Chọn n phước khác nhau, ngẫu nhiên (truyền rand để test được). */
 export function pickBlessings(count: number, rand: () => number = Math.random): NightBlessingId[] {

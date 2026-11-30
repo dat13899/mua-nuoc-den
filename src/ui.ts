@@ -18,7 +18,7 @@ import {
 } from './types';
 import { FOLK_ROLE_NAMES, FOLK_ROLE_DESCS } from './folk_roles';
 import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST, endlessDmgCost, endlessDmgMult } from './bigupdate';
-import { NIGHT_BLESSING_IDS, NIGHT_BLESSING_DEFS } from './rogue_night';
+import { NIGHT_BLESSING_IDS, NIGHT_BLESSING_DEFS, blessingDpsMult } from './rogue_night';
 import type { RogueGunId, RogueCharmId, RogueDogId, RogueMetaData } from './types';
 import { MetaManager, META_UPGRADE_DEFS } from './meta';
 import { JOURNAL_PAGES } from './delta_world';
@@ -1676,9 +1676,11 @@ export class UIController {
       for (const id of NIGHT_BLESSING_IDS) {
         const def = NIGHT_BLESSING_DEFS[id];
         const chosen = meta.offeredBlessing === id;
+        const dpsM = blessingDpsMult(id);
+        const dpsNote = dpsM === 1 ? '' : ` DPS ròng ${Math.round((dpsM - 1) * 100) >= 0 ? '+' : ''}${Math.round((dpsM - 1) * 100)}%.`;
         offering.appendChild(row(
           def.name,
-          chosen ? `${def.desc} — đã hiến, đêm sau tự áp` : def.desc,
+          chosen ? `${def.desc}${dpsNote} — đã hiến, đêm sau tự áp` : def.desc + dpsNote,
           chosen,
           chosen ? null : { label: `HIẾN · ${OFFERING_HON_COST} HỒN`, disabled: meta.hon < OFFERING_HON_COST || !!meta.offeredBlessing, onClick: () => onOfferBlessing(id) },
         ));

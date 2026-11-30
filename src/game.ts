@@ -95,6 +95,7 @@ import {
   BLESSING_EFFECTS_DEFAULT,
   NIGHT_BLESSING_DEFS,
   NIGHT_BLESSING_IDS,
+  blessingDpsMult,
   NIGHT_EVENT_EFFECTS,
   pickBlessings,
   honForKill,
@@ -7192,6 +7193,14 @@ export class Game {
   }
 
   /** GĐ5: đầu đêm chọn 1 trong 3 phước/nguyền (có lợi + có hại, chỉ đêm nay). Dùng lại dialog perk như hội đồng làng. */
+  /** Audit 2.10: ghi chu DPS rong de nguoi choi thay ngay phuoc loi/hai bao nhieu DPS. */
+  private blessingDpsNote(id: NightBlessingId): string {
+    const m = blessingDpsMult(id);
+    if (m === 1) return '';
+    const pct = Math.round((m - 1) * 100);
+    return ` DPS ròng ${pct >= 0 ? '+' : ''}${pct}%.`;
+  }
+
   private openNightBlessing(): void {
     // Audit 2.5: da hien Hon chon truoc thi phuoc tu ap cho dem nay, khoi chon lai.
     const offered = this.meta.data.meta.offeredBlessing;
@@ -7204,7 +7213,7 @@ export class Game {
     }
     const cards = pickBlessings(3).map((id) => {
       const d = NIGHT_BLESSING_DEFS[id];
-      return { id, name: d.name, tag: d.tag, description: d.desc, icon: '' };
+      return { id, name: d.name, tag: d.tag, description: d.desc + this.blessingDpsNote(id), icon: '' };
     });
     this.state = GameState.PAUSED;
     this.input.clearAll();
