@@ -5233,6 +5233,8 @@ export class Game {
     this.villageDike = 0;
     this.villageDikeBuilt = false;
     this.dikeNight = -1; // hoi dong dap de chi giam lu dem ke tiep; khong reset thi run sau huong ke -0.05 dung dem do
+    this.talisman = null; // minigame ve bua dang do: khong reset thi UI bua hien sang run moi
+    this.talismanDay = -1; // ngay ve bua: khong reset thi run moi toi dem do bi bao "hom nay ve roi" du chua ve
     this.sandbarSpots = [];
     this.sandbarDay = -1;
     this.betelGiftDay = -1;

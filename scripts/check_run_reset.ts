@@ -25,6 +25,8 @@ const body = gameSrc.slice(startIdx, endIdx);
 // field -> cau lenh reset bat buoc co trong startNewRun
 const REQUIRED: [string, string][] = [
   ['dikeNight', 'this.dikeNight = -1;'],
+  ['talisman', 'this.talisman = null;'],
+  ['talismanDay', 'this.talismanDay = -1;'],
   ['nightNumber', 'this.nightNumber = 0;'],
   ['season', "this.season = 'KHO';"],
   ['villageDike', 'this.villageDike = 0;'],
