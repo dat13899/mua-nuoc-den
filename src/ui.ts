@@ -1681,6 +1681,7 @@ export class UIController {
       score: number;
       bioEarned: number;
     honEarned?: number;
+    cashKept?: number;
       isNewRecord: boolean;
       isVictory?: boolean;
       /** Vong 19 — cai thien E: dan con lai + cong duc (chi co o map song) */
@@ -1731,6 +1732,7 @@ export class UIController {
     this.el('finalScore').textContent = stats.score.toLocaleString('en-US');
     this.el('finalBioEarned').textContent = `+${stats.bioEarned} NGỌC TRAI`;
     this.el('finalHonEarned').textContent = `+${stats.honEarned ?? 0} HỒN`;
+    this.el('finalCashKept').textContent = `+${stats.cashKept ?? 0}`;
     // Vong 19 — cai thien E: dan con lai + cong duc (an o khi map dau truong khong co du lieu)
     this.el('finalAliveBox').toggleAttribute('hidden', stats.alive === undefined);
     this.el('finalDeedsBox').toggleAttribute('hidden', stats.deeds === undefined);
