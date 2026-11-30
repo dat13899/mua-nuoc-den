@@ -8,6 +8,7 @@ import fs from 'node:fs';
 
 const root = new URL('..', import.meta.url).pathname;
 const gameSrc = fs.readFileSync(root + 'src/game.ts', 'utf8');
+const waterSrc = fs.readFileSync(root + 'src/water_renderer.ts', 'utf8');
 const deltaSrc = fs.readFileSync(root + 'src/delta_world.ts', 'utf8');
 
 assert.ok(gameSrc.includes('.slice(0, 8);'), 'phan chieu phai cap 8 den gan nhat (slice 0, 8)');
@@ -24,5 +25,12 @@ const skipIdx = body.indexOf('% 3 === 0) continue;');
 const depthIdx = body.indexOf('this.depthAt(l.x, wy)');
 assert.ok(skipIdx >= 0 && depthIdx >= 0, 'thieu lenh bo hang hoac depthAt');
 assert.ok(skipIdx < depthIdx, 'phai bo hang truoc khi goi depthAt');
+
+// Audit 6.14: zoom 405 (buffer cao > 324) gop 4 hang — nua do phan giai doc,
+// khong bo han pass (bong nha san/thuyen van thay duoc).
+assert.ok(
+  waterSrc.includes('this.buffer.height > 324 ? 4 :'),
+  'luot chinh o zoom 405 phai gop 4 hang (nua do phan giai, ~102 drawImage thay vi ~203)',
+);
 
 console.log('water_reflection OK');

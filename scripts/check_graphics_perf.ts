@@ -210,13 +210,15 @@ for (const q of ['THAP', 'VUA', 'CAO'] as const) {
     for (let i = 1; i < seen.length; i++) assert.ok(seen[i] >= seen[i - 1], 'depth queue phai sap theo sortY tang dan');
   }
   // 4c. WaterReflectionRenderer.compositeRippledScanlines o 405 (1440x810 world):
-  // luot chinh gop 2 hang (203 goi) + luot soft (102 goi).
+  // Audit 6.14: nua do phan giai doc — gop 4 hang/goi, luot chinh ~102 goi
+  // (truoc: gop 2 hang -> ~203 goi). Luot soft tat o 405 trong game (xem
+  // check_water_reflection) nen bench goi soft=false nhu game that.
   const wr = new WaterReflectionRenderer(720, 405);
   drawImageCount.n = 0;
-  results.waterRefl = bench('water.compositeRippledScanlines (405, soft)', () => wr.compositeRippledScanlines(ctx, 0, 405, 1.23, true, false));
+  results.waterRefl = bench('water.compositeRippledScanlines (405)', () => wr.compositeRippledScanlines(ctx, 0, 405, 1.23, false, false));
   const reflDraws = drawImageCount.n / 300;
-  console.log(`  water reflection 405 soft: ~${reflDraws.toFixed(0)} drawImage/khung`);
-  assert.ok(reflDraws >= 250, 'phan chieu nuoc 405 soft phai co >=250 drawImage/khung (203 chinh + 102 mo)');
+  console.log(`  water reflection 405: ~${reflDraws.toFixed(0)} drawImage/khung`);
+  assert.ok(reflDraws >= 95 && reflDraws <= 110, 'phan chieu nuoc 405 phai co ~102 drawImage/khung (gop 4 hang)');
 }
 // 5. Bang tong hop muc tieu
 

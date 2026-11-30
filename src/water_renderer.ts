@@ -59,9 +59,12 @@ export class WaterReflectionRenderer {
     targetCtx.save();
     targetCtx.setTransform(1, 0, 0, 1, 0, 0);
     targetCtx.globalAlpha = 0.52;
-    // Zoom xa: gop 2 hang scanline vao 1 drawImage (405 hang -> 203 goi);
-    // muc 270/324 giu nguyen 1 hang/goi nhu cu; muc Thap luon gop 2 hang.
-    const step = coarse || this.buffer.height > 324 ? 2 : 1;
+    // Audit 6.14: zoom 405 (buffer cao > 324) ve o nua do phan giai doc —
+    // gop 4 hang scanline vao 1 drawImage (405 hang -> ~102 goi thay vi ~203).
+    // O xa, bong soi theo dai 4px khong thay ro hon dai 2px nhung re hon 1 nua;
+    // khong bo han pass vi bong nha san/thuyen tren nuoc van thay duoc.
+    // Muc 270/324 giu nguyen 1 hang/goi nhu cu; muc Thap luon gop 2 hang.
+    const step = this.buffer.height > 324 ? 4 : coarse ? 2 : 1;
     for (let sy = yStart; sy < yEnd; sy += step) {
       const wave = Math.round(Math.sin(sy * 0.48 + time * 4.8) * 1.6);
       targetCtx.drawImage(this.buffer, 0, sy, w, step, wave, sy, w, step);
