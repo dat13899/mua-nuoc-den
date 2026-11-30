@@ -19378,6 +19378,10 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
     if (this.terrain.delta && z.type !== ZombieType.BOSS) {
       // The drowned come apart into the river water they were made of: a gush and a dark wet stain
       this.wildlife.splash(z.x, z.y, true);
+      // Chet duoi nuoc thi noi bot khi (chi muc Vua/Cao, dung cong combatSparks)
+      if (this.terrain.delta.depthAt(z.x, z.y) > 0.05 && qualityGates(this.graphicsQuality).combatSparks) {
+        this.particles.spawnBubbles(z.x, z.y, 8);
+      }
       this.particles.addBloodDecal(z.x, z.y + 2, 10 + z.radius * 0.4, '#1e2418');
       this.particles.addBloodDecal(z.x + 8, z.y + 4, 6, '#2a3424');
     }

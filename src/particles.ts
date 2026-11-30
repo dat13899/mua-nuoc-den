@@ -424,6 +424,23 @@ export class ParticleSystem {
     }
   }
 
+  /** Bot khi noi len khi Nguoi Chim chet duoi nuoc: tron nho, xanh nhat, bay len roi vo. */
+  spawnBubbles(x: number, y: number, count: number = 8) {
+    for (let i = 0; i < count; i++) {
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * 16,
+        y: y + (Math.random() - 0.5) * 8,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -MathUtils.randomRange(28, 70),
+        radius: MathUtils.randomRange(1.5, 3.2),
+        color: Math.random() < 0.5 ? '#bfe8f0' : '#d8f4f8',
+        alpha: 0.75,
+        decay: MathUtils.randomRange(1.1, 1.8),
+        isDead: false,
+      });
+    }
+  }
+
   /** Khoi xam boc len khi ha dich (nhat la no): to, cham, lan roi tan. */
   spawnSmokePuff(x: number, y: number, count: number = 6) {
     for (let i = 0; i < count; i++) {
