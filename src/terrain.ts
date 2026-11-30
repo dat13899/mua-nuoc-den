@@ -1920,19 +1920,14 @@ export class TerrainManager {
   }
 
   private renderBarricade(ctx: CanvasRenderingContext2D, bar: BarricadeProp, playerPos?: { x: number; y: number }, assets?: GameAssets) {
-    if (bar.mud) {
-      if (!bar.isDestroyed) Village.renderMudWall(ctx, bar.x, bar.y, bar.width, bar.height, bar.health / bar.maxHealth);
-      return;
-    }
-    if (bar.bamboo) {
-      if (!bar.isDestroyed) Village.renderFence(ctx, bar.x, bar.y, bar.width, bar.height, bar.health / bar.maxHealth);
-      return;
-    }
     const bx = snapWorldPx(bar.x);
     const by = snapWorldPx(bar.y);
     const bw = snapWorldPx(bar.width);
     const bh = snapWorldPx(bar.height);
+    // Đỉnh sprite để đặt thanh HP + nhãn sửa: tường/nhà/kho/giếng vẽ cao hơn hộp va chạm
+    const spriteTop = bar.house ? by - 92 : bar.shed ? by - 70 : bar.well ? by - 40 : bar.mud || bar.bamboo || bar.stone ? by - 32 : by;
     if (bar.isDestroyed) {
+      // vết tích mờ để người chơi tìm được chỗ mà sửa lại
       ctx.save();
       ctx.fillStyle = 'rgba(115, 79, 44, 0.28)';
       ctx.fillRect(bx, by, bw, bh);
@@ -1940,6 +1935,18 @@ export class TerrainManager {
       ctx.lineWidth = 2;
       ctx.strokeRect(bx, by, bw, bh);
       ctx.restore();
+    } else if (bar.mud) {
+      Village.renderMudWall(ctx, bar.x, bar.y, bar.width, bar.height, bar.health / bar.maxHealth);
+    } else if (bar.bamboo) {
+      Village.renderFence(ctx, bar.x, bar.y, bar.width, bar.height, bar.health / bar.maxHealth);
+    } else if (bar.stone) {
+      Village.renderStoneWall(ctx, bar.x, bar.y, bar.width, bar.height, bar.health / bar.maxHealth);
+    } else if (bar.house) {
+      Village.renderHouse(ctx, bar.x, bar.y, bar.width, bar.height, bar.health / bar.maxHealth);
+    } else if (bar.shed) {
+      Village.renderShed(ctx, bar.x, bar.y, bar.width, bar.height, bar.health / bar.maxHealth);
+    } else if (bar.well) {
+      Village.renderWell(ctx, bar.x + bar.width / 2, bar.y + bar.height, bar.health / bar.maxHealth);
     } else {
       ctx.save();
       const hpRatio = bar.health / bar.maxHealth;
@@ -1953,20 +1960,23 @@ export class TerrainManager {
         ctx.fillStyle = hpRatio > 0.45 ? '#734f2c' : '#4f3826';
         ctx.fillRect(bx, by - 6, bw, bh + 6);
       }
-      if (bar.health < bar.maxHealth) {
-        ctx.fillStyle = '#060812';
-        ctx.fillRect(bx, by - 14, bw, 4);
-        ctx.fillStyle = hpRatio > 0.4 ? '#6ba644' : '#d94a38';
-        ctx.fillRect(bx, by - 14, Math.round(bw * hpRatio * 0.5) * 2, 4);
-      }
       ctx.restore();
     }
-
+    // Thanh HP + nhãn sửa cho mọi rào/tường bị hư (trước đây chỉ rào thường mới có)
+    if (!bar.isDestroyed && bar.health < bar.maxHealth) {
+      const hpRatio = bar.health / bar.maxHealth;
+      ctx.save();
+      ctx.fillStyle = '#060812';
+      ctx.fillRect(bx, spriteTop - 8, bw, 4);
+      ctx.fillStyle = hpRatio > 0.4 ? '#6ba644' : '#d94a38';
+      ctx.fillRect(bx, spriteTop - 8, Math.round(bw * hpRatio * 0.5) * 2, 4);
+      ctx.restore();
+    }
     if (playerPos && (bar.isDestroyed || bar.health < bar.maxHealth)) {
       const cx = snapWorldPx(bx + bw / 2);
       const cy = snapWorldPx(by + bh / 2);
       if (MathUtils.distance(playerPos.x, playerPos.y, cx, cy) <= 95) {
-        drawPixelText(ctx, '[E] REPAIR $30', cx, by - 26, '#ffb84d', 2, 'center', true);
+        drawPixelText(ctx, `[E] SỬA $${bar.repairCost ?? 30}`, cx, spriteTop - 20, '#ffb84d', 2, 'center', true);
       }
     }
   }

@@ -8111,6 +8111,17 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     } else if (k === 'HOA_DANG') {
       this.drifts.push({ id: this.driftId++, kind: 'LANTERN', x: p.x, y: p.y, vx: (Math.random() < 0.5 ? -1 : 1) * 12, life: 90, beached: false });
       this.rebuildLightPoints();
+    } else if (k === 'TUONG_DA' || k === 'NHA_DAN' || k === 'KHO' || k === 'GIENG') {
+      // GĐ2: 4 loại mới đặt làm barricade (tường đá 1500 HP > tường đất 960; nhà 600; kho/giếng 400).
+      // Giá $+gỗ/đá + ghi save + đánh dấu vĩnh viễn nối ở B4 — tạm thời canAfford chặn nên chưa tới được.
+      const b = this.village.structureBox(k, p.x, p.y);
+      const hp = k === 'TUONG_DA' ? 1500 : k === 'NHA_DAN' ? 600 : 400;
+      const bar = this.terrain.addBarricade(b.x, b.y, b.w, b.h, hp);
+      if (k === 'TUONG_DA') bar.stone = true;
+      else if (k === 'NHA_DAN') bar.house = true;
+      else if (k === 'KHO') bar.shed = true;
+      else bar.well = true;
+      this.flowField.markDirty();
     } else {
       this.village.addTrap(k, p.x, p.y);
       if (k === 'LU_DAU') this.chemistry.paintDisc(p.x, p.y, 95, CHEM_OIL, 600);
@@ -18563,7 +18574,35 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         ctx.globalAlpha = ok ? 1 : 0.4;
         if (k === 'RAO') Village.renderFence(ctx, -40, -8, 80, 16, 1);
         else if (k === 'TUONG') Village.renderMudWall(ctx, -40, -8, 80, 16, 1);
-        else if (k === 'THAP') {
+        else if (k === 'TUONG_DA') Village.renderStoneWall(ctx, -40, -8, 80, 16, 1);
+        else if (k === 'NHA_DAN') {
+          // ô menu nhỏ: vẽ gọn mái lá + vách + cửa (bản đầy đủ vẽ ở world)
+          ctx.fillStyle = '#8a6a34';
+          ctx.fillRect(-24, -34, 48, 10);
+          ctx.fillStyle = '#a8804a';
+          ctx.fillRect(-20, -24, 40, 26);
+          ctx.fillStyle = '#3a2410';
+          ctx.fillRect(-5, -14, 10, 16);
+          ctx.fillStyle = '#ffd890';
+          ctx.fillRect(8, -20, 8, 8);
+        } else if (k === 'KHO') {
+          ctx.fillStyle = '#5a6a72';
+          ctx.fillRect(-22, -30, 44, 8);
+          ctx.fillStyle = '#8a6a44';
+          ctx.fillRect(-20, -22, 40, 24);
+          ctx.fillStyle = '#3a2410';
+          ctx.fillRect(-8, -14, 16, 16);
+        } else if (k === 'GIENG') {
+          ctx.fillStyle = '#8a6a34';
+          ctx.fillRect(-16, -34, 32, 6);
+          ctx.fillStyle = '#5a3a1a';
+          ctx.fillRect(-14, -28, 3, 16);
+          ctx.fillRect(11, -28, 3, 16);
+          ctx.fillStyle = '#8a8578';
+          ctx.fillRect(-14, -12, 28, 12);
+          ctx.fillStyle = '#2a4a5a';
+          ctx.fillRect(-10, -10, 20, 6);
+        } else if (k === 'THAP') {
           ctx.fillStyle = '#5a5a62';
           ctx.fillRect(-12, -24, 24, 24);
           ctx.fillStyle = '#8a6a34';

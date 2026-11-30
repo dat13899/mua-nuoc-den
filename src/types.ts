@@ -139,6 +139,20 @@ export interface BarricadeProp {
   bamboo?: boolean;
   /** Tường đất: a mud wall on a bamboo frame (tougher, does not burn) */
   mud?: boolean;
+  /** GĐ2: công trình giữ lại qua các lần chơi (đồng bộ với VillageSaveData.structures) */
+  persistent?: boolean;
+  /** Id của bản ghi VillageStructure tương ứng trong save */
+  structId?: number;
+  /** Tường đá (TUONG_DA) */
+  stone?: boolean;
+  /** Nhà dân (NHA_DAN) */
+  house?: boolean;
+  /** Kho làng (KHO) */
+  shed?: boolean;
+  /** Giếng làng (GIENG) */
+  well?: boolean;
+  /** Giá sửa bằng $ (mặc định 30 cho rào theo run; công trình vĩnh viễn = 50% giá xây) */
+  repairCost?: number;
 }
 
 export interface MudProp {
@@ -192,6 +206,10 @@ export interface SentryTurret {
   muzzleFlashTimer: number;
   /** A rescued villager standing guard for the night (drawn as a person with a musket) */
   villager?: { name: string; shirt: string; hat: string };
+  /** GĐ2: tháp canh giữ lại qua các lần chơi */
+  persistent?: boolean;
+  /** Id của bản ghi VillageStructure tương ứng trong save */
+  structId?: number;
 }
 
 export interface ThrownGrenade {
@@ -491,7 +509,7 @@ export type VillageStructureKind =
 export interface VillageStructure {
   id: number;
   kind: VillageStructureKind;
-  /** Toa do world */
+  /** Offset so với tâm làng (delta.village) — vị trí làng đổi theo seed mỗi run (GĐ2) */
   x: number;
   y: number;
   /** HP hien tai. Voi bay: so lan dung con lai */
