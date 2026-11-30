@@ -98,4 +98,31 @@ assert.equal(
   assert.ok(uiSrc.includes('this.closeDialog(this.gameOverDialog, \'replay\');'), '10.8: dong game-over replay phai qua helper');
 }
 
-console.log('check_audit_small_b: OK (10.9, 10.7, 10.8)');
+// Audit 10.10: bang STRINGS — it nhat 15 chuoi UI tieng Viet tu game.ts.
+import { STRINGS } from '../src/strings.ts';
+assert.ok(Object.keys(STRINGS).length >= 15, '10.10: STRINGS phai co it nhat 15 chuoi, co ' + Object.keys(STRINGS).length);
+assert.equal(STRINGS.REST_BUTTON, 'NGHỈ TỚI CHIỀU [Enter]', '10.10: nut nghi sai text');
+assert.equal(STRINGS.CHAPTER_CARD_TITLE, 'MÙA NƯỚC ĐEN', '10.10: tieu de the chuong sai text');
+assert.equal(STRINGS.ENDING_TITLE, 'NƯỚC CÓ NGUỒN', '10.10: tieu de ket game sai text');
+assert.equal(STRINGS.PROMPT_FISH_TRAP_WAITING, 'CÁI ĐÓ ĐANG ĐẶT (sáng ra thu cá)', '10.10: prompt do cho sai text');
+for (const lit of [
+  'Bờ sông tạm yên — ráng giữ làng tới sáng',
+  'Nước đang ròng, bãi bùn lộ ra — đi tìm đồ thôi',
+  'NGHỈ TỚI CHIỀU [Enter]',
+  'ĐẶT ĐÓ BẮT CÁ (1 tre, sáng thu cá)',
+  'CÁI ĐÓ ĐANG ĐẶT (sáng ra thu cá)',
+  'SOI ẾCH (đói thì nướng ăn +15 bụng, không thì bán $6)',
+  'BẮT CUA ĐỒNG (bán $5/con, coi chừng kẹp càng)',
+  'VỚT MỰC ỐNG (bán $15/con)',
+  'MÙA NƯỚC ĐEN · HẾT',
+  'NƯỚC CÓ NGUỒN',
+  'ĐÊM ĐÃ QUA',
+  'NGƯỜI CHÌM ĐÃ HẠ',
+  'ĐI LẠI TỪ BẾN ĐẦU NGUỒN',
+]) {
+  assert.ok(!game.includes("'" + lit + "'"), '10.10: game.ts khong duoc con hard-code chuoi ' + lit);
+}
+assert.ok(game.includes('STRINGS.CHAPTER_CARD_TITLE'), '10.10: the chuong phai dung STRINGS');
+assert.ok(game.includes('STRINGS.ENDING_PLAY_LABEL'), '10.10: nut choi lai ket game phai dung STRINGS');
+
+console.log('check_audit_small_b: OK (10.9, 10.7, 10.8, 10.10)');

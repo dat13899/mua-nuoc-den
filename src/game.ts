@@ -112,6 +112,7 @@ import {
 } from './rogue_night';
 import { folkCap, folkName, FOLK_VALUE, guardStats, guardCheerStats, applyFolkXp, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity, availableGuardPosts, availableGardenPosts, FOLK_XP_LEVEL_2, FOLK_XP_LEVEL_3 } from './folk_roles';
 import { TOWER_STATS, applyTowerStats, unmannedTowerStats } from './tower_stats';
+import { STRINGS } from './strings';
 import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
@@ -1659,7 +1660,7 @@ export class Game {
       // the chapter's own boss keeps the last night; the others are folk-tale monsters
       this.spawner.nightBossVariant = !this.endless && this.nightNumber >= 3 ? delta.layout.finalBoss : 'TYRANT';
       this.spawner.startNextWave();
-      this.ui.showChapterCard('MÙA NƯỚC ĐEN', 'ĐÊM ' + this.nightNumber, this.nightOmens.duskCardLine());
+      this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'ĐÊM ' + this.nightNumber, this.nightOmens.duskCardLine());
       // Vong 9 — bep lua dem quay quan: dem xuong, ba con quay quan ben bep lua, ghe ngoi cho am long
       // Vong 20 — cai thien B: chap toi bao con may dan ngoai dong chua ve
       const outNow = this.people.filter((v) => v.state === 'OUT').length;
@@ -2856,7 +2857,7 @@ export class Game {
       this.particles.spawnFloatingText(`Qua đêm an toàn: +${NIGHT_SURVIVAL_HON} Hồn`, this.player.x, this.player.y - 70, '#b794f6', 13);
       this.updateMusicState();
       this.ui.showEventBanner(`☀️ Trời hửng sáng. Bạn đã qua được đêm thứ ${this.nightNumber}, nước đang rút dần. Qua đêm an toàn được +${NIGHT_SURVIVAL_HON} Hồn.`, 3600);
-      this.ui.showChapterCard('MÙA NƯỚC ĐEN', 'NGÀY ' + (this.nightNumber + 1), this.nightOmens.dawnCardLine(this.morningFairDay, this.nightNumber));
+      this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'NGÀY ' + (this.nightNumber + 1), this.nightOmens.dawnCardLine(this.morningFairDay, this.nightNumber));
     }
 
     const hours = (t * 24 + 6) % 24;
@@ -2867,11 +2868,11 @@ export class Game {
     const night = t >= 0.52 && t < 0.95;
     const remaining = this.zombies.length + this.spawner.zombiesRemainingToSpawn;
     if (night) {
-      this.ui.restHint = remaining > 0 ? null : 'Bờ sông tạm yên — ráng giữ làng tới sáng';
+      this.ui.restHint = remaining > 0 ? null : STRINGS.REST_HINT_CALM;
       this.ui.restButton = null;
     } else {
-      this.ui.restHint = t > 0.15 && t < 0.35 ? 'Nước đang ròng, bãi bùn lộ ra — đi tìm đồ thôi' : 'Tranh thủ trời sáng: đi dò, cứu người, thắp đèn. 18:30 trời tối.';
-      this.ui.restButton = 'NGHỈ TỚI CHIỀU [Enter]';
+      this.ui.restHint = t > 0.15 && t < 0.35 ? STRINGS.REST_HINT_LOW_TIDE : STRINGS.REST_HINT_DAY;
+      this.ui.restButton = STRINGS.REST_BUTTON;
     }
     const omenLabel = night && this.nightOmens.event !== 'NONE' ? ` · ${this.nightOmens.label()}` : '';
     // Vong 21 — cai thien A: mua vo tan doi sau 3 dem, dong ho hien con may dem nua doi mua
@@ -2975,14 +2976,14 @@ export class Game {
     this.recruitFolk(2, `Xong chương ${chapter}`);
     const ending = JOURNAL_PAGES.find((p) => p.id === 'ending');
     this.pendingStory = {
-      badge: next ? `CHƯƠNG ${chapter} · ĐÃ QUA` : 'MÙA NƯỚC ĐEN · HẾT',
-      title: next ? `${getMapMeta(id).name.toUpperCase()} ĐÃ QUA` : 'NƯỚC CÓ NGUỒN',
+      badge: next ? `CHƯƠNG ${chapter} · ĐÃ QUA` : STRINGS.ENDING_BADGE,
+      title: next ? `${getMapMeta(id).name.toUpperCase()} ĐÃ QUA` : STRINGS.ENDING_TITLE,
       text: next
         ? `Ba đêm đã qua, trên người thêm ${this.scars} vết sẹo. Con sông còn dài về phía bắc — ${getMapMeta(next).name} đang đợi.`
         : (ending?.text ?? ''),
-      waveLabel: 'ĐÊM ĐÃ QUA',
-      killsLabel: 'NGƯỜI CHÌM ĐÃ HẠ',
-      playLabel: next ? `CHƯƠNG ${chapter + 1}: ${getMapMeta(next).name.toUpperCase()}` : 'ĐI LẠI TỪ BẾN ĐẦU NGUỒN',
+      waveLabel: STRINGS.ENDING_WAVE_LABEL,
+      killsLabel: STRINGS.ENDING_KILLS_LABEL,
+      playLabel: next ? `CHƯƠNG ${chapter + 1}: ${getMapMeta(next).name.toUpperCase()}` : STRINGS.ENDING_PLAY_LABEL,
     };
     if (!next) this.selectedMap = DELTA_MAP;
     if (!next) {
@@ -5395,7 +5396,7 @@ export class Game {
       if (this.endless)
         this.ui.showChapterCard('MÙA NƯỚC ĐEN · VÔ TẬN', 'VÔ TẬN · ' + getMapMeta(mapId).name.toUpperCase(), 'Đêm nối đêm, sông không chịu sáng — ráng giữ làng.');
       else
-        this.ui.showChapterCard('MÙA NƯỚC ĐEN', 'CHƯƠNG ' + chapter + ' · ' + getMapMeta(mapId).name.toUpperCase(), 'Ba đêm giữ làng — ngày nước ròng đi dò, đêm nước dâng giữ nhà.');
+        this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'CHƯƠNG ' + chapter + ' · ' + getMapMeta(mapId).name.toUpperCase(), 'Ba đêm giữ làng — ngày nước ròng đi dò, đêm nước dâng giữ nhà.');
     }
     this.frogSpawnT = 0;
     this.raft = null;
@@ -7614,8 +7615,8 @@ export class Game {
                 text: `Lần ngã thứ ba, vì ${this.lastHitBy}, không còn ai kéo bạn về. Sổ tay vẫn giữ mọi điều bạn đã biết — lần sau sẽ khác.
 
 ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this.player.cash)}`,
-                waveLabel: 'ĐÊM ĐÃ QUA',
-                killsLabel: 'NGƯỜI CHÌM ĐÃ HẠ',
+                waveLabel: STRINGS.ENDING_WAVE_LABEL,
+                killsLabel: STRINGS.ENDING_KILLS_LABEL,
                 playLabel: 'THỬ LẠI CHƯƠNG NÀY',
               }
             : undefined,
@@ -17496,15 +17497,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const anyoneAlive = this.people.some((v) => v.state !== 'TAKEN');
       if (promptTrap) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'ĐẶT ĐÓ BẮT CÁ (1 tre, sáng thu cá)', x: s.x, y: s.y };
+        this.promptScreen = { label: STRINGS.PROMPT_FISH_TRAP_SET, x: s.x, y: s.y };
       } else if (this.fishTrap && Math.hypot(this.fishTrap.x - this.player.x, this.fishTrap.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'CÁI ĐÓ ĐANG ĐẶT (sáng ra thu cá)', x: s.x, y: s.y };      } else if (this.fishTrap && Math.hypot(this.fishTrap.x - this.player.x, this.fishTrap.y - this.player.y) < 70) {
+        this.promptScreen = { label: STRINGS.PROMPT_FISH_TRAP_WAITING, x: s.x, y: s.y };      } else if (this.fishTrap && Math.hypot(this.fishTrap.x - this.player.x, this.fishTrap.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'CÁI ĐÓ ĐANG ĐẶT (sáng ra thu cá)', x: s.x, y: s.y };
+        this.promptScreen = { label: STRINGS.PROMPT_FISH_TRAP_WAITING, x: s.x, y: s.y };
       } else if (!promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.35 && this.mudTraps.some((t) => Math.hypot(t.x - this.player.x, t.y - this.player.y) < 60)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'THU BẪY THÒI LÒI (2–3 con — nướng ăn +20 bụng, bán $8/con)', x: s.x, y: s.y };
+        this.promptScreen = { label: STRINGS.PROMPT_MUD_TRAP_COLLECT, x: s.x, y: s.y };
       } else if (!promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.15 && this.dayCycle.time01 < 0.35 && this.mudTraps.length < 3 && this.onMudFlat()) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'ĐẶT BẪY THÒI LÒI (1 tre, chiều thu 2–3 con · đã đặt ' + this.mudTraps.length + '/3)', x: s.x, y: s.y };
@@ -17512,13 +17513,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         const nq = this.nipa.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50)!;
         const grown = this.nightNumber > nq.plantedNight + 2;
-        this.promptScreen = { label: grown ? 'HÁI LÁ DỪA NƯỚC (2 tàu lá — lợp mái dột không tốn tre)' : 'DỪA NƯỚC ĐANG LỚN (còn ' + (nq.plantedNight + 3 - this.nightNumber) + ' đêm nữa hái lá)', x: s.x, y: s.y };
+        this.promptScreen = { label: grown ? STRINGS.PROMPT_NIPA_HARVEST : 'DỪA NƯỚC ĐANG LỚN (còn ' + (nq.plantedNight + 3 - this.nightNumber) + ' đêm nữa hái lá)', x: s.x, y: s.y };
       } else if (!promptPoi && !this.dayCycle.isNight && this.dayCycle.time01 < 0.28 && this.nipa.length < 4 && this.village.res.DUA >= 1 && this.fishing.castSpot(this.player, this.terrain.delta)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'TRỒNG DỪA NƯỚC (1 dừa làm giống, 3 đêm sau hái 2 tàu lá lợp nhà)', x: s.x, y: s.y };
       } else if (promptCaOng) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: this.pantry.CA >= 2 && this.player.cash >= 10 ? 'CÚNG CÁ ÔNG (2 cá + $10 — đêm nay Thuồng Luồng không trồi lên, ghe hàng ghé thêm)' : 'CÚNG CÁ ÔNG CẦN 2 CÁ + $10', x: s.x, y: s.y };
+        this.promptScreen = { label: this.pantry.CA >= 2 && this.player.cash >= 10 ? STRINGS.PROMPT_CA_ONG : STRINGS.PROMPT_CA_ONG_NEED, x: s.x, y: s.y };
       } else if (promptNet) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'GIĂNG LƯỚI QUA ĐÊM (1 tre, sáng thu cá)', x: s.x, y: s.y };
@@ -17527,7 +17528,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: this.riverNet.nights >= 2 && !this.riverNet.patched ? 'LƯỚI SẮP MỤC — E VÁ 1 TRE (giữ lưới thêm 2 đêm)' : `LƯỚI ĐANG GIĂNG (còn ${3 - this.riverNet.nights} đêm, sáng thu cá${this.riverNet.patched ? ', đã vá' : ''})`, x: s.x, y: s.y };
       } else if (this.dayCycle.isNight && this.weather.intensity > 0.5 && this.frogs.some((f) => Math.hypot(f.x - this.player.x, f.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'SOI ẾCH (đói thì nướng ăn +15 bụng, không thì bán $6)', x: s.x, y: s.y };
+        this.promptScreen = { label: STRINGS.PROMPT_FROG, x: s.x, y: s.y };
       } else if (this.dayCycle.isNight && this.firecrackers > 0 && this.zombies.some((z) => !z.isDead && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 500)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: `ĐỐT PHÁO XUA MA (còn ${this.firecrackers} pháo, choáng Người Chìm trong 500)`, x: s.x, y: s.y };
@@ -17535,10 +17536,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = critterPrompt;
       } else if (this.dayCycle.isNight && this.squids.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'VỚT MỰC ỐNG (bán $15/con)', x: s.x, y: s.y };
+        this.promptScreen = { label: STRINGS.PROMPT_SQUID, x: s.x, y: s.y };
       } else if (this.dayCycle.isNight && this.crabs.some((c) => Math.hypot(c.x - this.player.x, c.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: 'BẮT CUA ĐỒNG (bán $5/con, coi chừng kẹp càng)', x: s.x, y: s.y };
+        this.promptScreen = { label: STRINGS.PROMPT_CRAB, x: s.x, y: s.y };
       } else if (this.dayCycle.isNight && this.squidLitDay !== this.nightNumber && this.nearDeepWater(70)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'SOI ĐÈN DỤ MỰC (sông sâu, 1 lần/đêm)', x: s.x, y: s.y };
