@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "check": "node --import ./scripts/ts-resolve.mjs scripts/check_delta_world.ts && node --import ./scripts/ts-resolve.mjs scripts/check_day_cycle.ts && node --import ./scripts/ts-resolve.mjs scripts/check_delta_gen.ts && node --import ./scripts/ts-resolve.mjs scripts/check_clock_label.ts && node --import ./scripts/ts-resolve.mjs scripts/check_narrator_subtitle.ts && node --import ./scripts/ts-resolve.mjs scripts/check_folk_pixelmap.ts",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "preview:folk": "esbuild scripts/render_folk_preview.ts --bundle --platform=node --format=cjs --outfile=/tmp/render_folk_preview.cjs --log-level=error && node /tmp/render_folk_preview.cjs"
   },
   "devDependencies": {
     "@types/jpeg-js": "^0.3.0",

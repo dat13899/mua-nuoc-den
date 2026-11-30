@@ -15798,7 +15798,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const z = this.zombies[i];
         if (!z.isDead && this.camera.isVisible(z.x, z.y, z.radius + 80)) sp.castBlob(z.x, z.y, z.radius, z.radius * 2.2);
       }
-      if (!this.player.isDead) sp.castBlob(this.player.x, this.player.y, this.player.radius, 40);
+      // Bong nang cua nguoi choi thu ngan kieu Stardew (height 40 cu cho vet dai ~100 world luc nang xien, cong them contact shadow duoi chan).
+      if (!this.player.isDead) sp.castBlob(this.player.x, this.player.y, this.player.radius, 20);
       if (fullShadow && this.terrain.delta) {
         for (const v of this.people) {
           if (v.state === 'OUT' && this.camera.isVisible(v.x, v.y, 80)) sp.castBlob(v.x, v.y, 10, 52);

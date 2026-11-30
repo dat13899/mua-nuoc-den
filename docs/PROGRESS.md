@@ -1752,3 +1752,46 @@ Build + check pass.
 Chưa kiểm chứng bằng mắt trên bản live: dáng đi (tay sau có lúc khuất sau
 thân khi vung hết cỡ, như bản cũ), tay cầm súng có khớp mount không, portrait
 có cắt đúng đầu không, nón lá/bandana/khăn xếp/hood có đọc được không.
+
+## Pilot Stardew — bước 1 LÀM LẠI: vẽ lại NGƯỜI CHƠI (30/11/2026, đã xong)
+
+Bước 1 cũ pass hết check số nhưng lên live vẫn xấu nên làm lại, không sửa
+lịch sử đã push. Nguyên nhân gốc tìm được: pipeline vẽ sheet 40×52
+(1 sheet px = 1 world) xuống canvas ảo 0,5× nên mọi chi tiết 1px (mắt, viền
+finish, vân nón) rơi vào downsample 2:1 — mất một nửa pixel theo pha. Bản
+làm lại vẽ trên lưới thiết kế 20×26 rồi upscale 2× thành khối 2×2 trong
+sheet 40×52 (`src/folk_pixelmap.ts` viết lại hoàn toàn): chuỗi scale thành
+số nguyên suốt (1 design px = 2 sheet px = 2 world = 1 virtual px = 4 CSS px
+ở viewHeight 270 / màn 1080p; ở viewHeight 405 thì 1 virtual px = 2,67 CSS px
+nên vẫn nhòe nhẹ như mọi art khác, không riêng người chơi). Giữ nguyên:
+frame 40×52, CX=18, FOOT=46, tay cầm súng (29,26), neckY y18, logic chọn
+khung, 6 tint, portrait, 4 operator, hitbox. Tỉ lệ/mặt theo sheet nông dân
+Stardew thật đã xem trước khi vẽ (itch.io 16 khung + webp 4 khung đi; mẫu
+nón lá Việt Nam tìm được chỉ là countryball nên hình nón lấy theo vành nón
+rơm Stardew): nón lá chóp nông, vành ngang trán, mặt y5–8 lộ hoàn toàn,
+2 mắt 2×1 design px màu tối áo (xanh navy/nâu, riêng PHANTOM mắt nhạt),
+má hồng, vai hẹp hơn, thắt lưng y15, chân dài hơn, ủng tối. Mỗi operator
+8 màu, tô bóng đổi sắc mạnh hơn (VANGUARD áo #4a6db0 sáng #82b4e6 tối
+#2c3f6e, nón rơm #f0d896). Bóng: thủ phạm vệt tối to là ShadowPass.castBlob
+người chơi height 40 × shadowLength tới 1,8 lúc nắng xiên (+ contact shadow
+dưới chân); đã hạ castBlob xuống 20, giữ contact shadow 12. Đốm đỏ là khăn
+đỏ dưới báng pistol trong drawFolkMods (trôi nổi, không đọc được): đã đổi
+thành dải khăn quấn quanh báng + nút thắt, không đụng hệ súng. Viền: giữ
+finish() (tint/portrait nguyên vẹn), không vẽ thêm viền trong map.
+
+Kiểm chứng bằng mắt (quy tắc mới): `scripts/check_folk_pixelmap.ts` mở rộng
+xuất composite cỡ game thật trên nền cỏ
+(`/tmp/folk-player-vanguard-composite.png`, finish + downsample 2:1 +
+upscale 4×) và `npm run preview:folk` xuất súng cầm tay ở cỡ game
+(`/tmp/folk-player-guns.png`); preview copy ra `~/workspace/pilot-previews/`
+(r1, r2). Nhìn 2 vòng: r1 mặt còn tối, nón lá như đĩa trắng chấm đen, ủng màu
+da, áo choán; r2 sửa mặt (tóc chỉ ôm tới mai, mắt màu tối áo), nón lá chóp
+côn + vân nâu ấm, ủng tối, thắt lưng lên y15 — cả 4 operator đều đọc được ở
+cỡ game (silhouette, mắt dưới vành nón, tách khỏi cỏ, 8 khung đi khác nhau
+rõ, súng đọc được). Build + check pass.
+
+Còn lại (không chặn): chu trình đi còn đơn giản (chân là cột thẳng dịch
+±2 design px, không có gối gập); PYRO khá đơn sắc đỏ (khăn xếp + áo cùng
+tông); miệng 1px gần như không thấy ở cỡ game. Chưa kiểm chứng bằng mắt
+trên bản live (cần chơi thử xem người chơi có nổi trên cỏ thật, bóng nắng
+xiên có ngắn như ý, súng có khớp tay khi ngắm các hướng không).

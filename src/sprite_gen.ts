@@ -688,13 +688,13 @@ export function buildWeaponIcons() {
  * Index = round(angle / 2π · 32); frames are 80x80 with the grip at the centre
  * (sung ve o mat do gap doi: GUN_W/H nhan doi, player.ts van ve dest 80x80).
  */
-const GUN_W = 56;
-const GUN_H = 22;
+export const GUN_W = 56;
+export const GUN_H = 22;
 const GUN_GRIP = { x: 12, y: 12 };
 const GUN_FRAME = 80;
 export const GUN_ANGLES = 32;
 
-function drawGunFlat(g: Pix, type: string) {
+export function drawGunFlat(g: Pix, type: string) {
   g.zoom(2);
   const WOOD = '#8a5a30';
   const WOOD_L = '#b07a44';
@@ -852,11 +852,13 @@ function drawFolkMods(g: Pix, type: string) {
   const TAPE = '#8a8a80';
   switch (type) {
     case 'PISTOL':
-      g.rect(4, 10, 3, 1, '#c83a2a');
-      g.px(3, 10, '#a82a1e');
-      g.px(7, 10, '#a82a1e');
-      g.px(5, 9, '#e8c040');
-      g.px(6.5, 9.5, '#e8c040'); // hat dong thu hai tren khan
+      // Khan do QUAN QUANH bang sung (truoc day la dai do roi duoi bang, o co
+      // game chi doc nhu mot dom do khong ro): dai khan boc giua bang + nut
+      // that lo ra hai ben, dinh dong xu vang lam cuc.
+      g.rect(5, 7, 2, 1, '#c83a2a');
+      g.px(4, 7, '#a82a1e');
+      g.px(7, 7, '#a82a1e');
+      g.px(5, 8, '#e8c040');
       break;
     case 'SHOTGUN':
       g.rect(18, 3, 2, 2, ROPE);
