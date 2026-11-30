@@ -1535,6 +1535,7 @@ export class UIController {
     onBuyCharm: (id: RogueCharmId) => boolean,
     onToggleCharm: (id: RogueCharmId) => boolean,
     onBuyDog: (id: RogueDogId) => boolean,
+    onResetVillage: () => void,
   ) {
     const row = (
       name: string,
@@ -1617,9 +1618,34 @@ export class UIController {
       }
     };
     render();
+    // GĐ6: xây lại làng từ đầu — bấm 2 lần để xác nhận (không có hộp xác nhận riêng)
+    const resetBtn = this.el('resetVillageBtn') as HTMLButtonElement;
+    const RESET_LABEL = 'XÂY LẠI LÀNG TỪ ĐẦU';
+    const RESET_ARM_LABEL = 'BẤM LẠI ĐỂ XÓA LÀNG + HỒN';
+    let resetArmed = false;
+    let resetArmTimer: number | null = null;
+    const disarmReset = () => {
+      resetArmed = false;
+      if (resetArmTimer !== null) { window.clearTimeout(resetArmTimer); resetArmTimer = null; }
+      resetBtn.textContent = RESET_LABEL;
+    };
+    resetBtn.textContent = RESET_LABEL;
+    resetBtn.onclick = () => {
+      if (!resetArmed) {
+        resetArmed = true;
+        resetBtn.textContent = RESET_ARM_LABEL;
+        if (resetArmTimer !== null) window.clearTimeout(resetArmTimer);
+        resetArmTimer = window.setTimeout(() => disarmReset(), 5000);
+        return;
+      }
+      disarmReset();
+      onResetVillage();
+      render();
+    };
     this.el('closeRogueBtn').onclick = () => this.rogueDialog.close('done');
     this.rogueDialog.onclose = () => {
       this.rogueDialog.returnValue = '';
+      disarmReset();
       this.focusCanvas();
     };
     if (!this.rogueDialog.open) this.rogueDialog.showModal();

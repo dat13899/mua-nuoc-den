@@ -76,6 +76,8 @@ import {
   buyRogueCharm,
   toggleRogueCharm,
   buyRogueDog,
+  defaultRogueMeta,
+  defaultVillageSave,
   rogueGunIdForWeapon,
   MAX_EQUIPPED_CHARMS,
   type PersistentBuildKind,
@@ -1356,6 +1358,14 @@ export class Game {
       },
       (id) => { const ok = toggleRogueCharm(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
       (id) => { const ok = buyRogueDog(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
+      () => {
+        // GĐ6: xây lại làng từ đầu — xóa village + meta, không đụng save chính của game
+        this.meta.data.village = defaultVillageSave();
+        this.meta.data.meta = defaultRogueMeta();
+        this.meta.save();
+        this.honDirty = false;
+        this.syncAllUI();
+      },
     );
   }
 
