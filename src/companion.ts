@@ -382,6 +382,8 @@ export class Dog {
     // trong tai, vong co do co chuong nho
     if (!blink) r('#f4ecd8', hx + 4 + Math.round(this.tilt), hy + 4, 1, 1); // anh sang trong mat
     r('#6a4a58', hx + 10, hy + 6, 1, 1); // mui bong
+    r(L, hx + 9, hy + 5, 1, 1); // song mui sang
+    r(L, hx + 5, hy, 2, 1); // vet long trang tran
     r('#e8dcc0', hx + 12, hy + 8, 2, 1); // ria mep
     r('#e8dcc0', hx + 12, hy + 10, 2, 1);
     if (alert) r('#c86a5a', hx + 1, hy - 2, 2, 2); // trong tai khi canh giac

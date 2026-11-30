@@ -119,6 +119,7 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
     g.rect(x, top, 6, bot - top, c);
     if (!back) g.px(x + 2, top + 2, sh(s.pants, 1.6)); // nep gap ong quan
     if (!back) g.px(x + 2, top + 6, sh(s.pants, 0.85));
+    if (!back) g.px(x + 3, top + 4, sh(s.pants, 0.8)); // nep gap goi
     g.rect(x, bot - 4, 6, 2, back ? sh(s.pants, 1.1) : sh(s.pants, 1.9)); // gau quan xan
     if (!back) g.px(x + 4, bot - 3, sh(s.pants, 1.4)); // soi chi so
     g.rect(x, bot, 6, 2, back ? sh(skin, 0.62) : skinD); // ban chan
@@ -130,6 +131,7 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
   leg(p.b, p.bLift, true);
   g.rect(cx - 8 + p.swing, by + 2, 4, 8, shirtD); // tay sau
   g.rect(cx - 8 + p.swing, by + 10, 4, 2, skinD);
+  g.px(cx - 7 + p.swing, by + 9, shirtL); // co tay ao sau
   leg(p.a, p.aLift, false);
 
   // Ao ba ba: co tim, cuc, hai tui co nap, mieng va cham, that lung
@@ -171,6 +173,7 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
   g.rect(cx - 8 - p.flap, by + 14, 2, 4, DELTA_PALETTE.brick);
   g.rect(cx - 8 - p.flap, by + 18, 2, 1, '#b0503a');
   g.px(cx - 4, by + 6, shirtD); // nep gap tren ao
+  g.px(cx - 5, by + 3, shirtD); // duong may vai
 
   // Khan ran that o co: o caro hai hang, nut that va duoi khan
   for (let i = 0; i < 12; i++) {
@@ -188,20 +191,24 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
   g.px(cx - 4, hy + 8, HAIR); // toc mai
   g.px(cx + 2, hy + 2, HAIR); // soi toc ru tran
   g.rect(cx - 4, hy + 4, 2, 3, skinD); // tai
+  g.px(cx - 3, hy + 5, sh(skin, 0.6)); // trong tai
   g.px(cx + 1, hy + 3, HAIR); // long may
   g.px(cx + 2, hy + 3, HAIR);
   g.px(cx + 3, hy + 3, HAIR);
+  g.px(cx + 4, hy + 2, skinD); // nep nhan tran
   g.rect(cx + 2, hy + 4, 2, 2, p.blink || p.hurt ? skinD : '#16100c'); // mat
   if (!p.blink && !p.hurt) g.fx(cx + 2, hy + 4, 1, 1, '#f4ecd8'); // anh mat
   g.rect(cx + 6, hy + 4, 2, 2, skin); // mui
   g.px(cx + 7, hy + 6, skinD);
   g.px(cx + 4, hy + 6, sh(skin, 1.12)); // go ma
-  g.rect(cx + 2, hy + 8, 3, 1, p.hurt ? '#5a1a14' : '#7a2a20'); // mieng
   if (p.hurt) {
     g.rect(cx + 4, hy + 6, 2, 2, '#5a1a14'); // vet bam
     g.px(cx + 2, hy + 2, '#16100c');
   }
   g.rect(cx - 2, hy + 8, 8, 2, skinD); // cam va co
+  g.rect(cx + 2, hy + 8, 3, 1, p.hurt ? '#5a1a14' : '#7a2a20'); // mieng (ve sau cam de khoi bi cam che)
+  g.px(cx + 7, hy + 5, '#3a2418'); // lo mui
+  g.px(cx + 3, hy + 9, sh(skin, 0.85)); // moi duoi
 
   switch (s.hat) {
     case 'NON_LA': {
@@ -261,9 +268,12 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
     g.rect(cx + 2, by + 2, 4, 6, s.shirt);
     g.rect(cx + 5, by + 6, 6, 3, s.shirt);
     g.rect(cx + 5, by + 8, 6, 2, shirtD); // co tay ao
+    g.px(cx + 7, by + 7, shirtD); // nep gap tay ao truoc
     g.rect(cx + 10, by + 6, 4, 4, skin);
     g.px(cx + 13, by + 7, skinD); // ngon tay
     g.px(cx + 13, by + 9, skinD);
+    g.px(cx + 10, by + 9, skin); // ngon cai
+    g.px(cx + 12, by + 6, skinD); // khop ngon tay
   }
 }
 

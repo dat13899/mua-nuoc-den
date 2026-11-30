@@ -945,6 +945,13 @@ export function drawDogBody(ctx: Ctx, x: number, y: number, face: number, pose: 
       p.px(3, 8, '#e8c07a');
       p.px(12, 4 + breathe, '#e8c07a'); // vet long sang tren vai
       p.px(14, 5 + breathe, '#e8c07a');
+      p.px(39, 5, '#1a1008'); // mui den o chop mom
+      p.px(37, 7, '#8a5a24'); // mep mieng
+      p.px(29, 1, '#c86a5a'); // trong tai
+      p.rect(28, 8, 10, 1, '#a8322a'); // vong co do luc nam
+      p.px(33, 9, '#ffd24a'); // chuong nho tren vong co
+      p.px(8, 10, '#1a1008'); // ngon chan sau gap lai
+      p.px(12, 10, '#8a5a24'); // nep bung
     });
     blit(ctx, b, x, y, face < 0, 1);
     return;
@@ -968,6 +975,9 @@ export function drawDogBody(ctx: Ctx, x: number, y: number, face: number, pose: 
       p.px(1, 16 + wag * 2, '#e8c07a');
       p.px(10, 2, '#e8c07a'); // vet long sang tren nguc
       p.px(12, 3, '#e8c07a');
+      p.px(5, 14, '#8a5a24'); // nep dui sau
+      p.px(19, 19, '#1a1008'); // dem chan truoc
+      p.px(23, 19, '#1a1008');
     });
     blit(ctx, b, x, y, face < 0, 1);
     return;
@@ -996,6 +1006,11 @@ export function drawDogBody(ctx: Ctx, x: number, y: number, face: number, pose: 
     p.px(0, 0 + bob + wag * 2, '#e8c07a'); // chom long duoi
     p.px(1, 1 + bob + wag * 2, '#e8c07a');
     p.px(14 + shakeX, 6 + bob, '#e8c07a'); // vet long sang tren hong
+    p.px(9 + legA, 17, '#8a5a24'); // soc chan truoc
+    p.px(25 - legA, 17, '#8a5a24');
+    p.px(9 + legA, 21, '#1a1008'); // dem chan
+    p.px(25 - legA, 21, '#1a1008');
+    p.px(12 + shakeX, 16 + bob, '#8a5a24'); // nep bung
   });
   blit(ctx, b, x, y, face < 0, 1);
 }
