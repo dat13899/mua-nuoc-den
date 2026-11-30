@@ -407,3 +407,114 @@ export const STRUCTURE_KIND_NAME: Record<VillageStructureKind, string> = {
   GIENG: 'giếng',
   DEN_LONG: 'đèn lồng',
 };
+
+// ------------------------------------------------------------------ GĐ4: mở khóa roguelite
+// Hồn + 4 súng + 6 bùa roguelite + 5 nâng cấp chó Mực (kế hoạch mục 3.1).
+// LƯU Ý TÁCH HỌ BÙA: 6 bùa này (RogueCharmId, lưu trong meta.charms/equippedCharms,
+// mở bằng Hồn, đeo tối đa 3) KHÁC HẲN 8 bùa cũ trong village.ts (CharmId, lưu trong
+// village.charms, lượm trong lúc chơi, tối đa 4). Không gộp, không đổi tên/hiệu quả bùa cũ.
+
+/** Giá Hồn mở súng (kế hoạch mục 3.1). */
+export const ROGUE_GUN_COSTS: Record<RogueGunId, number> = {
+  SUNG_SAN: 40,
+  SUNG_TRUONG: 60,
+  LUC_DOI: 50,
+  NO_LIEN_THANH: 30,
+};
+
+export interface RogueCharmDef {
+  name: string;
+  desc: string;
+  cost: number;
+}
+export const ROGUE_CHARM_DEFS: Record<RogueCharmId, RogueCharmDef> = {
+  BUA_SAT: { name: 'Bùa Sắt', desc: 'Sát thương +20%', cost: 25 },
+  BUA_GIO: { name: 'Bùa Gió', desc: 'Tốc chạy +15%', cost: 25 },
+  BUA_DA: { name: 'Bùa Đá', desc: 'Máu tối đa +30', cost: 30 },
+  BUA_LANG: { name: 'Bùa Lặng', desc: 'Sợ tăng chậm hơn 20%', cost: 20 },
+  BUA_MAY: { name: 'Bùa May', desc: 'Tỉ lệ rơi đồ tốt +15%', cost: 35 },
+  BUA_SANG: { name: 'Bùa Sáng', desc: 'Tầm nhìn đêm +20%', cost: 20 },
+};
+
+export interface RogueDogDef {
+  name: string;
+  desc: string;
+  cost: number;
+}
+export const ROGUE_DOG_DEFS: Record<RogueDogId, RogueDogDef> = {
+  MUC_CAN_MANH: { name: 'Mực Cắn Mạnh', desc: 'Sát thương cắn +50%', cost: 20 },
+  MUC_CHAY_NHANH: { name: 'Mực Chạy Nhanh', desc: 'Tốc độ chó +25%', cost: 20 },
+  MUC_DANH_HOI: { name: 'Mực Đánh Hơi', desc: 'Chó tự nhặt đồ rơi quanh bạn, mang về', cost: 30 },
+  MUC_CANH_GIOI: { name: 'Mực Cảnh Giới', desc: 'Chó sủa báo trước khi quái tới gần', cost: 30 },
+  MUC_GIU_NHA: { name: 'Mực Giữ Nhà', desc: 'Ban đêm chó ở lại làng, cắn quái tới gần tường', cost: 40 },
+};
+
+/** Hồn rơi khi hạ 1 Người Chìm (kế hoạch mục 3.1): thường 1, mạnh 5, boss 20. */
+export function rogueHonForKill(kind: 'normal' | 'strong' | 'boss'): number {
+  return kind === 'boss' ? 20 : kind === 'strong' ? 5 : 1;
+}
+
+/** Phân loại quái để tính Hồn: boss = BOSS hoặc trùm dân gian; mạnh = TANK/SUMMONER hoặc có affix tinh anh.
+ * Nhan string thuan (gia tri enum ZombieType/EliteAffix von la string o runtime) de check Node
+ * strip-only load duoc (types.ts co enum, khong import value duoc — xem GĐ1). */
+export function rogueKillKind(type: string, affix: string, isFolkBoss: boolean): 'normal' | 'strong' | 'boss' {
+  if (type === 'BOSS' || isFolkBoss) return 'boss';
+  if (type === 'TANK' || type === 'SUMMONER' || affix !== 'NONE') return 'strong';
+  return 'normal';
+}
+
+export function hasRogueGun(meta: RogueMetaData, id: RogueGunId): boolean {
+  return meta.guns.includes(id);
+}
+export function hasRogueCharm(meta: RogueMetaData, id: RogueCharmId): boolean {
+  return meta.charms.includes(id);
+}
+export function hasRogueDog(meta: RogueMetaData, id: RogueDogId): boolean {
+  return meta.dog.includes(id);
+}
+export function isRogueCharmEquipped(meta: RogueMetaData, id: RogueCharmId): boolean {
+  return meta.equippedCharms.includes(id);
+}
+
+/** Mua súng bằng Hồn: chưa có + đủ Hồn thì trừ và thêm vào kho, trả true; không thì false. */
+export function buyRogueGun(meta: RogueMetaData, id: RogueGunId): boolean {
+  if (meta.guns.includes(id)) return false;
+  const cost = ROGUE_GUN_COSTS[id];
+  if (meta.hon < cost) return false;
+  meta.hon -= cost;
+  meta.guns.push(id);
+  return true;
+}
+
+/** Mua bùa bằng Hồn (chưa đeo — đeo/tháo riêng bằng toggleRogueCharm). */
+export function buyRogueCharm(meta: RogueMetaData, id: RogueCharmId): boolean {
+  if (meta.charms.includes(id)) return false;
+  const cost = ROGUE_CHARM_DEFS[id].cost;
+  if (meta.hon < cost) return false;
+  meta.hon -= cost;
+  meta.charms.push(id);
+  return true;
+}
+
+/** Đeo/tháo bùa đã sở hữu: đeo tối đa 3 cái. Trả true nếu đổi trạng thái, false nếu đầy. */
+export function toggleRogueCharm(meta: RogueMetaData, id: RogueCharmId): boolean {
+  if (!meta.charms.includes(id)) return false;
+  const i = meta.equippedCharms.indexOf(id);
+  if (i >= 0) {
+    meta.equippedCharms.splice(i, 1);
+    return true;
+  }
+  if (meta.equippedCharms.length >= MAX_EQUIPPED_CHARMS) return false;
+  meta.equippedCharms.push(id);
+  return true;
+}
+
+/** Mua nâng cấp chó bằng Hồn (cộng dồn, mua 1 lần). */
+export function buyRogueDog(meta: RogueMetaData, id: RogueDogId): boolean {
+  if (meta.dog.includes(id)) return false;
+  const cost = ROGUE_DOG_DEFS[id].cost;
+  if (meta.hon < cost) return false;
+  meta.hon -= cost;
+  meta.dog.push(id);
+  return true;
+}
