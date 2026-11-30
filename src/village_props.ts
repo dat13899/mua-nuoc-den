@@ -1932,6 +1932,31 @@ export function drawRongRan(ctx: Ctx, x: number, y: number, time: number, played
   blit(ctx, b, x, y);
 }
 
+export function drawChoiU(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
+  footShadow(ctx, x, y, 44, 0.26);
+  const wob = Math.round(Math.sin(time * 3) * 2);
+  const b = bake('choiu|' + wob + '|' + (played ? 1 : 0), 30, 30, 15, 29, (p) => {
+    // choi u: mot dua bịt mieng chay u, hai dua khac dang ruot theo phia sau
+    p.dither(6, 26, 18, 2, '#a88848', 2);
+    // dua chay u phia truoc, tay bit mieng
+    p.ellipse(8 + wob, 14, 4, 4, '#f0c8a0');
+    p.line(8 + wob, 18, 8 + wob, 28, '#d83838', 3);
+    p.line(8 + wob, 20, 5 + wob, 16, '#f0c8a0', 2);
+    p.px(6 + wob, 12, '#f0d850');
+    p.px(9 + wob, 12, '#f0d850');
+    // hai dua ruot theo dang giơ tay
+    p.ellipse(18, 18 - wob, 4, 4, '#e8b890');
+    p.line(18, 22, 18, 28, '#3a7ad8', 3);
+    p.line(20, 20, 23, 17, '#e8b890', 2);
+    p.ellipse(24, 22 + wob, 4, 4, '#f0c8a0');
+    p.line(24, 26, 24, 29, '#3a9a3a', 3);
+    if (played) {
+      p.dither(6, 28, 18, 1, '#8a7a5a', 2);
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawLotteryLady(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y, 40, 0.26);
   const wob = Math.round(Math.sin(time * 2) * 1);
