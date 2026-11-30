@@ -1495,6 +1495,27 @@ export function drawRauNgo(ctx: Ctx, x: number, y: number, leaves: number) {
   blit(ctx, b, x, y);
 }
 
+export function drawRauRam(ctx: Ctx, x: number, y: number, leaves: number) {
+  const b = bake('rauram|' + leaves, 26, 18, 13, 17, (p) => {
+    // bụi rau răm: thân mảnh đỏ tía, lá dài nhọn xanh đậm thơm nồng
+    p.dither(4, 15, 18, 2, '#5a3a4a', 2);
+    if (leaves <= 0) {
+      p.dither(6, 14, 14, 2, '#6a4a5a', 1);
+      return;
+    }
+    p.line(5, 15, 21, 15, '#7a2a4a', 2);
+    p.line(8, 13, 18, 16, '#7a2a4a', 1);
+    for (let i = 0; i < 5; i++) {
+      const lx = 7 + i * 3;
+      const ly = 11 + (i % 2) * 4;
+      p.line(lx, ly + 2, lx, ly - 2, '#2a5a2a', 1);
+      p.px(lx, ly - 2, '#5ac85a');
+      p.px(lx + 1, ly, '#1a4a1a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawPennywort(ctx: Ctx, x: number, y: number, leaves: number) {
   const b = bake(`pennywort|${leaves}`, 26, 18, 13, 17, (p) => {
     // bụi rau má: lá tròn như đồng xu xanh mướt mọc sát đất
