@@ -1503,6 +1503,35 @@ export function drawDauTam(ctx: Ctx, x: number, y: number, growing: boolean, fru
   blit(ctx, b, x, y);
 }
 
+export function drawLuu(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
+  const b = bake('luu|' + (growing ? 1 : 0) + '|' + fruits, 30, 40, 15, 39, (p) => {
+    if (!growing) {
+      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      return;
+    }
+    // cay luu: than cao gay, tan tron xanh sang, qua luu do to vo cung co dai hoa
+    p.line(15, 38, 15, 18, '#6a4a28', 3);
+    p.line(13, 30, 10, 24, '#6a4a28', 2);
+    p.line(17, 32, 20, 26, '#6a4a28', 2);
+    p.ellipse(15, 14, 12, 7, '#3a8a34');
+    p.ellipse(15, 10, 8, 5, '#5ac84a');
+    p.dither(5, 9, 20, 5, '#2a6a24', 2);
+    p.px(9, 11, '#7ae85a');
+    p.px(21, 9, '#7ae85a');
+    p.px(15, 7, '#7ae85a');
+    for (let i = 0; i < fruits; i++) {
+      const fx = 11 + i * 8;
+      p.line(fx, 18, fx, 20, '#4a7a2a', 1);
+      p.ball(fx, 23, 3, 3, '#c03a3a');
+      p.px(fx - 1, 22, '#e85a5a');
+      p.px(fx, 20, '#8a2a2a');
+      p.px(fx - 1, 19, '#e85a5a');
+      p.px(fx + 1, 19, '#e85a5a');
+    }
+  });
+  blit(ctx, b, x, y);
+}
+
 export function drawRauNgo(ctx: Ctx, x: number, y: number, leaves: number) {
   const b = bake(`raungo|${leaves}`, 26, 18, 13, 17, (p) => {
     // bụi rau ngổ: thân bò sát đất, lá nhỏ hình bầu dục xanh đậm thơm mùi ngò om
