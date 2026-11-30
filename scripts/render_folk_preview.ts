@@ -19,7 +19,7 @@ function rng(seed: number): () => number {
 }
 
 const W = 424;
-const H = 296;
+const H = 440;
 const png = new PNG({ width: W, height: H });
 for (let i = 0; i < W * H * 4; i += 4) {
   png.data[i] = 0x6f;
@@ -47,29 +47,29 @@ const speckle = (ox: number, oy: number, w: number, h: number, seed: number) => 
     putBlock(ox + vx * 8, oy + vy * 8, 8, dark ? 0x5d : 0x7f, dark ? 0x8a : 0xae, dark ? 0x3c : 0x56);
   }
 };
-/** A finished buffer downsampled 2:1 (live pipeline) and drawn at 8x. */
-const drawBuf = (buf: Uint32Array, bw: number, bh: number, ox: number, oy: number) => {
+/** A finished buffer downsampled 2:1 (live pipeline) and drawn at `scale` (8x hero, 4x game size). */
+const drawBuf = (buf: Uint32Array, bw: number, bh: number, ox: number, oy: number, scale = 8) => {
   for (let vy = 0; vy < bh / 2; vy++)
     for (let vx = 0; vx < bw / 2; vx++) {
       const v = buf[vy * 2 * bw + vx * 2];
       if (!v) continue;
-      putBlock(ox + vx * 8, oy + vy * 8, 8, v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff);
+      putBlock(ox + vx * scale, oy + vy * scale, scale, v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff);
     }
 };
 
-// Idle player (VANGUARD row 1 f 0) at 8x, for scale.
+// Idle player (VANGUARD row 1 f 0) at 8x, for scale. The folk sheet skips
+// finish() (the outline is in the map), so the preview must skip it too.
 {
   const pal = FOLK_PAL.VANGUARD;
   const map = folkFrameMap(FOLK.VANGUARD, folkPose(0, 1));
-  const g = new Pix(40, 52);
-  for (let y = 0; y < 52; y++)
-    for (let x = 0; x < 40; x++) {
+  const g = new Pix(32, 64);
+  for (let y = 0; y < 64; y++)
+    for (let x = 0; x < 32; x++) {
       const ch = map[y][x];
       if (ch !== '.') g.px(x, y, pal[ch]);
     }
-  g.finish();
-  speckle(8, 8, 160, 208, 7);
-  drawBuf(g.buf, 40, 52, 8, 8);
+  speckle(8, 8, 128, 256, 7);
+  drawBuf(g.buf, 32, 64, 8, 8);
 }
 // PISTOL / SHOTGUN / RIFLE flat at 8x.
 ['PISTOL', 'SHOTGUN', 'RIFLE'].forEach((type, k) => {
@@ -80,6 +80,22 @@ const drawBuf = (buf: Uint32Array, bw: number, bh: number, ox: number, oy: numbe
   const oy = 8 + k * 96;
   speckle(ox, oy, 224, 88, 20 + k);
   drawBuf(g.buf, GUN_W, GUN_H, ox, oy);
+});
+// All four operators idle at 4x (true game size on a 1080p screen): the face
+// must read fully open under every headgear, eyes 2px clear.
+(Object.keys(FOLK) as (keyof typeof FOLK)[]).forEach((id, k) => {
+  const pal = FOLK_PAL[id];
+  const map = folkFrameMap(FOLK[id], folkPose(0, 1));
+  const g = new Pix(32, 64);
+  for (let y = 0; y < 64; y++)
+    for (let x = 0; x < 32; x++) {
+      const ch = map[y][x];
+      if (ch !== '.') g.px(x, y, pal[ch]);
+    }
+  const ox = 8 + k * 104;
+  const oy = 304;
+  speckle(ox, oy, 64, 128, 40 + k);
+  drawBuf(g.buf, 32, 64, ox, oy, 4);
 });
 const OUT = '/tmp/folk-player-guns.png';
 writeFileSync(OUT, PNG.sync.write(png));

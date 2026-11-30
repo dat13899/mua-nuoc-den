@@ -14,7 +14,7 @@ type Plot = (x: number, y: number, w: number, h: number, c: string) => void;
 
 // ------------------------------------------------------------------ pixel kit
 
-function makeSheet(fw: number, fh: number, cols: number, rows: number, draw: (g: Pix, f: number, row: number) => void): SpriteSheetMeta {
+function makeSheet(fw: number, fh: number, cols: number, rows: number, draw: (g: Pix, f: number, row: number) => void, finish = true): SpriteSheetMeta {
   const canvas = document.createElement('canvas');
   canvas.width = fw * cols;
   canvas.height = fh * rows;
@@ -24,7 +24,7 @@ function makeSheet(fw: number, fh: number, cols: number, rows: number, draw: (g:
       for (let f = 0; f < cols; f++) {
         const g = new Pix(fw, fh);
         draw(g, f, row);
-        g.finish();
+        if (finish) g.finish();
         ctx.putImageData(new ImageData(new Uint8ClampedArray(g.buf.buffer as ArrayBuffer), fw, fh), f * fw, row * fh);
       }
   }
@@ -54,10 +54,12 @@ function makeSheet(fw: number, fh: number, cols: number, rows: number, draw: (g:
 // ------------------------------------------------------------------ river folk (player operators)
 
 /**
- * Folk frame size and where the front hand / neck sit (sheet pixels). Villager scale: about
- * 22 pixels from hat to heel. player.ts mounts the weapon at the hand and the scarf at the neck.
+ * Folk frame size and where the front hand / neck sit (sheet pixels). True Stardew grid:
+ * 16x32 design upscaled 2x, so the player stands 64 world tall (villagers are still 52
+ * and converge to 64 when they are redrawn on the same grid). player.ts mounts the weapon
+ * at the hand and the scarf at the neck.
  */
-export const FOLK_FRAME = { w: 40, h: 52, handX: 11, handY: 26, neckY: 18 };
+export const FOLK_FRAME = { w: 32, h: 64, handX: 11, handY: 26, neckY: 18 };
 /** Portrait data URLs (head and shoulders of the idle frame), filled by buildFolkSheets for the menus and HUD */
 export const folkPortraits: Partial<Record<OperatorId, string>> = {};
 
@@ -73,15 +75,17 @@ function drawFolkMap(g: Pix, pal: Record<string, string>, map: readonly string[]
 }
 
 /**
- * 40x52 frames (1 sheet px = 1 world unit). Row 0: 8-frame walk. Row 1: frames 0-3
- * idle breathing (blink on 3), 4 dash lunge, 5 shooting stance, 6 hit. Feet rest on row 46.
+ * 32x64 frames (1 sheet px = 1 world unit). Row 0: 8-frame walk. Row 1: frames 0-3
+ * idle breathing (blink on 3), 4 dash lunge, 5 shooting stance, 6 hit. Feet rest on row 62.
  * Poses come from folkPose() and the body from the FOLK_TEMPLATE pixel map (folk_pixelmap.ts).
+ * No finish(): the 1-design-px outline is baked into the map itself, so it survives the
+ * live 2:1 downsample whole; finish() would add a second, phase-dropped ring.
  */
 function folkSheet(id: OperatorId, style: FolkStyle): SpriteSheetMeta {
   const pal = FOLK_PAL[id];
   return makeSheet(FOLK_FRAME.w, FOLK_FRAME.h, 8, 2, (g, f, row) => {
     drawFolkMap(g, pal, folkFrameMap(style, folkPose(f, row)));
-  });
+  }, false);
 }
 
 export function buildFolkSheets(): Record<OperatorId, SpriteSheetMeta> {
@@ -95,7 +99,7 @@ export function buildFolkSheets(): Record<OperatorId, SpriteSheetMeta> {
     if (pctx) {
       pctx.fillStyle = '#6f9a4a';
       pctx.fillRect(0, 0, 16, 16);
-      pctx.drawImage(sheets[id].img, 4, FOLK_FRAME.h, 32, 32, 0, 1, 16, 16);
+      pctx.drawImage(sheets[id].img, 0, FOLK_FRAME.h, 32, 32, 0, 1, 16, 16);
       folkPortraits[id] = pc.toDataURL();
     }
   }
@@ -698,25 +702,24 @@ export function drawGunFlat(g: Pix, type: string) {
   g.zoom(2);
   const WOOD = '#8a5a30';
   const WOOD_L = '#b07a44';
-  const IRON = '#45454e';
-  const IRON_L = '#8e8e98';
+  const IRON = '#55555f';
+  const IRON_L = '#a6a6b0';
   const BRASS = '#c89a3a';
   switch (type) {
     case 'PISTOL':
-      // an old revolver, hand-sized: short barrel, a wooden grip, a glint on the cylinder
+      // an old revolver, hand-sized: long two-tone barrel, a wooden grip, a glint on the cylinder
       g.rect(5, 6, 2, 3, WOOD); // grip
       g.px(5, 6, WOOD_L);
-      g.rect(6, 4, 3, 2, IRON); // cylinder
-      g.px(7, 4, IRON_L);
-      g.rect(9, 4, 4, 1, IRON); // barrel
-      g.rect(9, 4, 4, 1, IRON_L);
-      g.px(12, 5, IRON);
-      g.px(8, 6, IRON); // trigger
-      g.rect(9, 4.5, 4, 0.5, '#2a2a30'); // ranh nong
-      g.px(7.5, 4.5, BRASS); // oc vit o dan
       g.rect(5.5, 7, 0.5, 2, '#5a3f28'); // van go bang
-      g.px(6.5, 3.5, IRON_L); // thuoc ngam
-      g.rect(12.5, 4, 0.5, 1, '#1a1a1e'); // dau nong
+      g.rect(6, 4, 3, 2, IRON); // cylinder
+      g.px(6, 4, IRON_L);
+      g.px(8, 5, BRASS); // chốt ổ đạn
+      g.rect(8, 4, 8, 1, IRON_L); // barrel, light steel on top
+      g.rect(8, 5, 8, 1, IRON); // barrel underside
+      g.rect(15, 4, 1, 2, '#1a1a1e'); // muzzle tip
+      g.px(15, 3, IRON_L); // front sight
+      g.px(6.5, 3.5, IRON_L); // rear sight
+      g.px(8, 6, IRON); // trigger
       break;
     case 'SHOTGUN':
       g.rect(0, 5, 8, 4, WOOD); // stock
@@ -852,13 +855,9 @@ function drawFolkMods(g: Pix, type: string) {
   const TAPE = '#8a8a80';
   switch (type) {
     case 'PISTOL':
-      // Khan do QUAN QUANH bang sung (truoc day la dai do roi duoi bang, o co
-      // game chi doc nhu mot dom do khong ro): dai khan boc giua bang + nut
-      // that lo ra hai ben, dinh dong xu vang lam cuc.
-      g.rect(5, 7, 2, 1, '#c83a2a');
-      g.px(4, 7, '#a82a1e');
-      g.px(7, 7, '#a82a1e');
-      g.px(5, 8, '#e8c040');
+      // Khăn đỏ quấn báng cũ đọc như đốm đỏ mơ hồ ở cỡ game nên bỏ hẳn: chỉ
+      // còn một nút dây đỏ 1px dưới chuôi súng, không che hình báng gỗ.
+      g.px(6, 9, '#a82a1e');
       break;
     case 'SHOTGUN':
       g.rect(18, 3, 2, 2, ROPE);

@@ -1795,3 +1795,62 @@ Còn lại (không chặn): chu trình đi còn đơn giản (chân là cột th
 tông); miệng 1px gần như không thấy ở cỡ game. Chưa kiểm chứng bằng mắt
 trên bản live (cần chơi thử xem người chơi có nổi trên cỏ thật, bóng nắng
 xiên có ngắn như ý, súng có khớp tay khi ngắm các hướng không).
+
+## Pilot Stardew — bước 1 LÀM LẠI VÒNG 2: vẽ lại NGƯỜI CHƠI trên lưới 16×32 (30/11/2026, đã xong)
+
+Bản làm lại vòng 1 (f4cbfbc) vẫn bị chê qua ảnh zoom live: nón lá to hơn vai
+và phẳng vàng nhạt, mặt là dải hẹp dưới vành nón, người lùn bè chân ngắn, áo
+xanh phẳng, không viền tách khỏi cỏ, súng là khối đỏ/đen mơ hồ, bóng dưới
+chân là vệt tối to loang. Làm lại vòng 2, không sửa lịch sử, chỉ người chơi
+(dân làng dừng). Hai nguyên nhân gốc vòng 1 bỏ sót: (1) lưới thiết kế 20×26
+vốn đã lùn hơn chuẩn Stardew 16×32 nên không thể cao gầy được; (2) viền
+1 sheet px của finish() bị downsample 2:1 nuốt mất một nửa theo pha nên live
+không thấy viền.
+
+Đổi mapping (đồng bộ): lưới thiết kế 16×32, upscale 2× thành sheet 32×64
+(FOLK_FRAME 32×64, CX=16, FOOT=62, sheet 256×128, portrait crop (0,64,32×32));
+tay cầm súng vẫn offset +10 world (handX=11, handY=26), neckY=18, nhưng mount
+súng lên -36 world và khăn quàng lên -44 world so với chân (khung cao hơn 12);
+người chơi cao 64 world so với dân làng 52 — dân làng vẽ lại sau trên cùng
+chuẩn 16×32 nên chiều cao sẽ hội tụ; hitbox radius=18, logic chọn khung,
+6 tint, 4 operator không đổi. Chuỗi scale vẫn số nguyên suốt: 1 design px =
+2 sheet px = 2 world = 1 virtual px. Viền: vẽ TRONG map, 1 design px màu tối
+nhất 'E' ôm silhouette (kiểm chứng bằng assert trong check), và makeSheet bỏ
+finish() cho sheet người chơi (vẫn giữ 6 tint + portrait tự sinh); finish()
+chỉ còn cho Người Chìm/súng cầm tay. Màu: dải sáng áo L rộng 2 design px
+(VANGUARD #82b4e6) + dải tối K 2px (#2c3f6e), quần tô bóng bằng E (nâu tối,
+không dùng K xanh vì đọc thành sọc), ủng da nâu vàng ('s'/'S'/'E') tách khỏi
+quần tối, tóc nâu ấm #6e3f1e có highlight 's' trên-trái.
+
+Bỏ nón lá (user dặn 30/11): VANGUARD đội tóc nâu to tròn kiểu nông dân Stardew
+thay nón, mặt lộ hoàn toàn, mắt 2px; bandana/khăn xếp/hood giữ lại vì không che
+mặt (đã kiểm tra từng operator ở cỡ game trong preview). Bỏ cây sau lưng: ảnh
+zoom cho thấy (a) KHÔNG phải pixel của sprite (sprite không có pixel nào trên
+tóc) mà là (b) lá cọ/dừa của thế giới — vệt lá tối #1b2d07 có đốm sáng, chéo
+trên đầu, cộng thêm mái chèo sau lưng VANGUARD (lưỡi chèo thò 18 world trên
+đầu, đọc như cành cây). Xử lý cả hai: bỏ hẳn mái chèo khỏi player.ts; cây cọ
+giữ khỏi toàn bộ bán kính làng (blocked() 0.6r → 1.0r, lá cọ với tới ~108
+world và rủ xuống ngang đầu). Giới hạn: ngoài làng lá cọ vẫn có thể lướt sau
+lưng người chơi, nhưng depth queue đã vẽ nó phía sau (không che mặt).
+
+Súng: pistol vẽ lại (nòng dài 2 tông thép sáng/tối, ổ đạn + chốt đồng, báng gỗ
+có vân, cò súng); khăn đỏ quấn báng gây đốm đỏ mơ hồ đã bỏ, chỉ còn nút dây đỏ
+1px dưới chuôi; thép súng sáng lên (IRON #45454e → #55555f, IRON_L #8e8e98 →
+#a6a6b0) để không thành khối đen trên cỏ. Bóng: thủ phạm vệt loang là castBlob
+bán kính 18 (hitbox, không phải bàn chân) × height 20 chồng lên contact
+shadow rộng 24; nay castBlob (9, 6) + contact shadow halfW 10 = ellipse ngắn
+rộng đúng bàn chân (20 world).
+
+Kiểm chứng bằng mắt: check + preview:folk pass; nhìn 2 vòng composite cỡ game
+(r1: tóc còn vệt highlight dọc + túi áo 2×2 quá to → r2 sửa highlight chỉ còn
+trên đỉnh + túi 2×1; r2 đạt: cao gầy chân dài, mặt + mắt 2px rõ, viền đen ôm
+silhouette tách khỏi cỏ, dải sáng/tối áo thấy ở cỡ 4×, ủng tách quần, cả 4
+operator mặt lộ hoàn toàn) và khung live 4× có súng + bóng (súng đọc là pistol,
+bóng là ellipse ngắn dưới ủng). Preview ở ~/workspace/pilot-previews/
+(folk-player-vanguard-redo2-r2.png, -r2-guns.png, -r2-live.png).
+Build + check pass.
+
+Còn lại (không chặn): chu trình đi vẫn là chân cột thẳng dịch ±2 design px;
+ngoài làng lá cọ vẫn có thể lướt sau lưng; chưa kiểm chứng bằng mắt trên bản
+live (súng có khớp tay khi ngắm các hướng không, bóng nắng xiên có ngắn như ý
+không, portrait trong menu có cắt đúng đầu không).

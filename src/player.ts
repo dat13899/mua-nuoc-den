@@ -596,7 +596,7 @@ export class Player {
     if (!icon) return;
     const bob = Math.round(Math.sin(t * 3) * 1) * 2;
     const bx = 2;
-    const by = -78 + bob;
+    const by = -84 + bob;
     // Bubble: outline, paper, a little tail pointing at the head
     r('#1a120a', bx - 10, by - 10, 20, 18);
     r('#f4ecd8', bx - 8, by - 8, 16, 14);
@@ -663,7 +663,7 @@ export class Player {
       else ctx.scale(0.95, 1.08);
     }
 
-    if (this.wadeDepth <= 0 && !this.inSkiff && !this.perch) drawContactShadow(ctx, 12);
+    if (this.wadeDepth <= 0 && !this.inSkiff && !this.perch) drawContactShadow(ctx, 10);
 
     if (this.parryWindowTimer > 0 || this.parryFlashTimer > 0) {
       ctx.strokeStyle = '#2de2e6';
@@ -919,13 +919,7 @@ export class Player {
         ctx.fillRect(x, y, w, h);
       };
       const opId = this.operator.id;
-      if (opId === 'VANGUARD' && !this.gear.bamboo) {
-        // Anh Tư: a boat oar across the back, blade up over the shoulder
-        for (let s = 0; s <= 44; s += 2) r(s % 16 === 0 ? '#3a2410' : '#9a6a34', -20 + Math.round(s * 0.35) * 2 * 0.5 * 2, -60 + s + sway, 2, 2);
-        r('#2a1a0c', -24, -70 + sway, 8, 14);
-        r('#b8844a', -22, -68 + sway, 4, 10);
-        r('#d8a868', -22, -68 + sway, 2, 10);
-      } else if (opId === 'PYRO') {
+      if (opId === 'PYRO') {
         // Cô Ba: a clay fire-pot on a cord at the hip, embers breathing inside
         const glow = Math.floor(performance.now() / 120) % 3;
         r('#1a0e08', -20, -28, 10, 10);
@@ -980,13 +974,13 @@ export class Player {
       if (this.gear.hat && opId !== 'VANGUARD') {
         // a woven nón lá from the village mat, wide brim shading the face
         ctx.fillStyle = '#8a6a34';
-        ctx.fillRect(-18, -52, 36, 2);
+        ctx.fillRect(-18, -64, 36, 2);
         ctx.fillStyle = '#e2cf96';
-        ctx.fillRect(-14, -54, 28, 2);
+        ctx.fillRect(-14, -66, 28, 2);
         ctx.fillStyle = '#f0e0a8';
-        ctx.fillRect(-8, -56, 16, 2);
+        ctx.fillRect(-8, -68, 16, 2);
         ctx.fillStyle = '#8a6a34';
-        ctx.fillRect(-2, -58, 4, 2);
+        ctx.fillRect(-2, -70, 4, 2);
       }
       if (this.gear.jar > 0) {
         // A glass jar of fireflies on a string at the hip, blinking; dims as they tire out
@@ -1018,7 +1012,7 @@ export class Player {
 
     if (!aimingUp) drawWeapon();
     this.renderMood(ctx);
-    if (this.wadeDepth > 0) renderWadeOverlay(ctx, 11, this.wadeDepth, performance.now() / 1000, 7);
+    if (this.wadeDepth > 0) renderWadeOverlay(ctx, 10, this.wadeDepth, performance.now() / 1000, 7);
     if (this.inSkiff) {
       if (this.raftWear >= 0) renderBananaRaft(ctx, this.raftWear);
       else renderSkiffHull(ctx, Math.cos(this.aimAngle) < 0);

@@ -646,7 +646,7 @@ export class DeltaWorld {
       for (const b of L.boardwalks) if (x > b.x - 70 && x < b.x + b.w + 70 && y > b.y - 50 && y < b.y + b.h + 130) return true;
       if (this.onPath(x, y, 34)) return true;
       for (const poi of this.pois) if (Math.hypot(poi.x - x, poi.y - y) < 60) return true;
-      return Math.hypot(x - L.village.x, y - L.village.y) < L.village.r * 0.6;
+      return Math.hypot(x - L.village.x, y - L.village.y) < L.village.r;
     };
     for (let i = 0; i < 900 && this.palms.length < 95; i++) {
       const x = 80 + rand() * (this.worldW - 160);
