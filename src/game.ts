@@ -2623,6 +2623,8 @@ export class Game {
             intactHouses: Math.max(0, totalHouses - this.floodedHouses.size),
             someoneAlive: this.people.some((v) => v.state !== 'TAKEN'),
             earned: this.player.cash - this.cashAtDusk,
+            // Audit 11.3: chuong vua qua lan dau (finishChapter chay SAU writeDawnPage nen tinh tu state san co).
+            chapterCleared: !this.endless && this.nightNumber >= 3 && delta.layout.chapter > this.meta.data.meta.chaptersDone ? delta.layout.chapter : 0,
           },
           () => {
             this.player.cash += 15;
@@ -8791,6 +8793,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       v.folk.push({ id: v.nextId++, role: 'DAN_THUONG', level: 1, xp: 0, postId: null });
     }
     this.meta.save();
+    // Audit 11.3: dan moi toi -> nhat ky dem nay co cau bien the.
+    this.diary.noteFolkJoined(add);
     const names = v.folk.slice(-add).map((f) => folkName(f.id)).join(', ');
     this.ui.showEventBanner(`🛶 ${reason}: ${add} dân mới tới làng (${names}). Mở bảng dân làng [I] để giao việc.`, 6000);
   }
@@ -16669,6 +16673,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.events.emit('zombie-killed', { zombie: z, fromBarrel });
     if (this.terrain.delta && this.dayCycle.isNight) {
       this.diary.noteKill();
+      // Audit 11.3: boss dem bi ha -> nhat ky dem nay co cau bien the.
+      if (z.type === ZombieType.BOSS) this.diary.noteBossKilled();
       if (this.dare?.kind === 'KILLS') this.dare.n++;
       this.bumpRequest('KILLS');
       if (++this.nightKillsTold % 40 === 0) this.narrator.say('KILLS');

@@ -15,6 +15,10 @@ export interface NightLog {
   kidSaved: boolean;
   kidLost: boolean;
   flooded: number;
+  /** So boss dem (ZombieType.BOSS) bi ha trong dem. */
+  bossKills: number;
+  /** So dan moi toi lang trong ngay/dem (tuyen qua nha dan hoac xong chuong). */
+  folkJoined: number;
 }
 
 export interface RunLog {
@@ -34,10 +38,43 @@ export interface DawnPageSnapshot {
   someoneAlive: boolean;
   /** Tiền kiếm thêm được trong đêm qua (tiền lúc bình minh trừ tiền lúc chập tối). */
   earned?: number;
+  /** Chuong vua qua lan dau tien o binh minh nay (0/khong co = khong phai lan dau). */
+  chapterCleared?: number;
 }
 
 function freshNightLog(): NightLog {
-  return { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0 };
+  return { kills: 0, taken: 0, kidSaved: false, kidLost: false, flooded: 0, bossKills: 0, folkJoined: 0 };
+}
+
+// Audit 11.3: cau bien the theo su kien dem + cau cam xuc Ba Ngoai (khong lap trong 3 dem lien tiep).
+export const DIARY_BOSS_LINES = [
+  'Con quái to đêm qua gục xuống sông, cả xóm nghe tiếng nó chìm mà thở phào.',
+  'Nó hạ được con đầu đàn, xác nó chìm xuống, nước đen loang ra cả một vùng.',
+  'Đêm qua nó đánh gục con quái to nhất, sáng ra dân làng mới dám mở cửa.',
+];
+export const DIARY_FOLK_LINES = [
+  'Có {n} người mới chèo ghe tới xin ở lại, xóm lại thêm tiếng người.',
+  'Sáng ra thấy thêm {n} gương mặt lạ ở bến, toàn người chạy nạn nước đen.',
+  'Xóm đón thêm {n} người mới, bà con chia nhau từng bó củi, từng nồi cháo.',
+];
+export const DIARY_CHAPTER_LINES = [
+  'Ba đêm đã qua, chương {ch} khép lại — lần đầu tiên xóm mình đi xa tới vậy.',
+  'Qua được chương {ch} rồi, con sông phía trước còn dài, mà lòng người thì nhẹ hẳn.',
+  'Chương {ch} xong, ngoại ghi lại đây để mai mốt con cháu còn nhớ xóm mình từng đi tới đâu.',
+];
+export const DIARY_EMOTION_LINES = [
+  'Ngoại ngồi bên đèn dầu, nghĩ tới mấy đứa nhỏ, lòng cứ bồn chồn không yên.',
+  'Đêm qua ngoại mơ thấy sông trong lại, cá lội từng đàn, mà tỉnh dậy nước vẫn đen.',
+  'Ngoại thắp nén nhang cho những người đã mất, khói bay lên mà lòng nặng trĩu.',
+  'Có lúc ngoại tưởng mình nghe tiếng cười con nít ngoài sân, hóa ra là tiếng nước vỗ bờ.',
+  'Ngoại nhớ hồi xóm mình chưa có nước đen, trưa nào cũng nghe tiếng ghe bán hàng rong.',
+  'Sáng nay ngoại nấu nồi cháo trắng, ai còn sống thì còn được ăn cùng nhau.',
+  'Ngoại nhìn mặt trời lên mà thầm cảm ơn, qua thêm một đêm là thêm một lần được sống.',
+  'Đêm dài quá, ngoại đếm từng tiếng mõ mà đợi sáng, giờ thì sáng thật rồi.',
+];
+
+function pick<T>(arr: readonly T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
 }
 
 export class Diary {
@@ -45,11 +82,14 @@ export class Diary {
   nightLog: NightLog = freshNightLog();
   /** Whole-run tally for the end screen. */
   runLog: RunLog = { taken: 0, flooded: 0, kidsSaved: 0 };
+  /** Cau cam xuc Ba Ngoai da dung trong 3 dem gan nhat (khong lap lai). */
+  recentEmotions: string[] = [];
 
   reset(): void {
     this.pages = [];
     this.nightLog = freshNightLog();
     this.runLog = { taken: 0, flooded: 0, kidsSaved: 0 };
+    this.recentEmotions = [];
   }
 
   noteKill(): void {
@@ -70,6 +110,14 @@ export class Diary {
 
   noteKidLost(): void {
     this.nightLog.kidLost = true;
+  }
+
+  noteBossKilled(): void {
+    this.nightLog.bossKills++;
+  }
+
+  noteFolkJoined(n: number): void {
+    this.nightLog.folkJoined += n;
   }
 
   lastPage(): string | undefined {
@@ -101,10 +149,19 @@ export class Diary {
     if (L.kidSaved) lines.push('Thằng nhỏ đi lạc được dắt về tới nhà.');
     if (L.kidLost) lines.push('Có đứa nhỏ không bao giờ về nữa.');
     if (L.flooded) lines.push(`Nước nổi lấy mất ${L.flooded} căn nhà.`);
+    // Audit 11.3: cau bien the theo su kien dem (moi su kien 2-3 bien the, chon ngau nhien).
+    if (L.bossKills > 0) lines.push(pick(DIARY_BOSS_LINES));
+    if (snap.chapterCleared) lines.push(pick(DIARY_CHAPTER_LINES).replace('{ch}', String(snap.chapterCleared)));
+    if (L.folkJoined > 0) lines.push(pick(DIARY_FOLK_LINES).replace('{n}', String(L.folkJoined)));
     if (snap.festival !== 'NONE') lines.push('Hôm sau là ngày lễ, cả xóm nhóm bếp.');
     if (snap.deeds > 0) lines.push('Sổ công đức ghi thêm ' + snap.deeds + ' việc tốt, đủ thì ghé đình đổi bùa.');
     // Tóm tắt hậu quả đêm qua ngay trong nhật ký: dân còn/mất, nhà còn nguyên
     lines.push(`Sáng ra đếm lại: xóm còn ${snap.peopleAlive} người (mất ${L.taken} đêm qua), ${snap.intactHouses}/${snap.totalHouses} căn nhà còn nguyên.`);
+    // Audit 11.3: 1 cau cam xuc ngau nhien cua Ba Ngoai, khong lap trong 3 dem lien tiep.
+    const pool = DIARY_EMOTION_LINES.filter((e) => !this.recentEmotions.includes(e));
+    const emo = pick(pool.length ? pool : DIARY_EMOTION_LINES);
+    this.recentEmotions = [...this.recentEmotions.slice(-2), emo];
+    lines.push(emo);
     this.pages.push(lines.join(' '));
     // a night with nobody taken: the neighbours bring a tray to say thanks
     if (!L.taken && snap.someoneAlive) onQuietNight();
