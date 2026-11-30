@@ -120,6 +120,9 @@ export class UIController {
   private intermissionText: HTMLElement;
 
   private objectivePanel: HTMLElement;
+  private riverObjectivePanel: HTMLElement;
+  private riverObjectiveText: HTMLElement;
+  private riverChecklist: HTMLElement;
   private objectiveText: HTMLElement;
 
   private bossPanel: HTMLElement;
@@ -203,6 +206,9 @@ export class UIController {
     this.intermissionText = this.el('intermissionText');
 
     this.objectivePanel = this.el('objectivePanel');
+    this.riverObjectivePanel = this.el('riverObjectivePanel');
+    this.riverObjectiveText = this.el('riverObjectiveText');
+    this.riverChecklist = this.el('riverChecklist');
     this.objectiveText = this.el('objectiveText');
 
     this.bossPanel = this.el('bossPanel');
@@ -481,7 +487,8 @@ export class UIController {
     bioEarnedRun: number,
     silverAmmo = 0,
     hon = 0,
-    villageLevel = 1
+    villageLevel = 1,
+    riverObjective?: { text: string; checklist?: { label: string; done: boolean }[] } | null
   ) {
     this.setCachedText('opBadge', this.hudOpBadge, player.operator.name);
     const portraitKey = `portrait_${player.operator.id}`;
@@ -620,6 +627,27 @@ export class UIController {
       this.setCachedText('obj', this.objectiveText, `⚠ TÀU TỐC HÀNH (${terrain.subwayTrain.warningTimer.toFixed(1)}s) — TRÁNH RAY TRÊN!`);
     } else {
       this.objectivePanel.setAttribute('hidden', '');
+    }
+
+    // Audit 5.2: muc tieu thuong truc o map song (arena: null -> an).
+    if (riverObjective) {
+      this.riverObjectivePanel.removeAttribute('hidden');
+      this.setCachedText('riverObj', this.riverObjectiveText, `🎯 ${riverObjective.text}`);
+      const ck = riverObjective.checklist;
+      if (ck && ck.length > 0) {
+        const key = ck.map((c) => `${c.done ? '1' : '0'}:${c.label}`).join('|');
+        if (this.lastHudCache['riverCk'] !== key) {
+          this.lastHudCache['riverCk'] = key;
+          this.riverChecklist.innerHTML = ck
+            .map((c) => `<span class="${c.done ? 'done' : ''}">${c.done ? '☑' : '☐'} ${c.label}</span>`)
+            .join(' · ');
+        }
+        this.riverChecklist.removeAttribute('hidden');
+      } else {
+        this.riverChecklist.setAttribute('hidden', '');
+      }
+    } else {
+      this.riverObjectivePanel.setAttribute('hidden', '');
     }
 
     if (activeBoss && !activeBoss.isDead) {

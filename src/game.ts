@@ -7946,8 +7946,51 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.bioShardsEarnedRun,
       this.silverAmmo,
       this.meta.data.meta.hon,
-      this.meta.data.village.level
+      this.meta.data.village.level,
+      this.riverObjective()
     );
+  }
+
+  /**
+   * Audit 5.2: muc tieu thuong truc o map song. Ban ngay: viec can lam truoc
+   * chap toi; ban dem: giu lang toi sang. Checklist 3 viec dau game chi hien
+   * ngay 1 + dem 1 (nightNumber 0 ban ngay, 1 ban dem). Arena: null -> an.
+   */
+  private riverObjective(): { text: string; checklist?: { label: string; done: boolean }[] } | null {
+    const delta = this.terrain.delta;
+    if (!delta) return null;
+    const isNight = this.dayCycle.isNight;
+    const n = isNight ? this.nightNumber : this.nightNumber + 1;
+    const chapter = delta.layout.chapter ?? 1;
+    const chapterNote =
+      chapter === 2
+        ? ' · rừng đước che khuất, coi chừng mai phục'
+        : chapter === 3
+          ? ' · hồ đen rút máu — đi theo đường cạn lúc nước ròng'
+          : '';
+    let text: string;
+    if (isNight) {
+      text = `Đêm ${n}: giữ làng tới sáng, đừng để Người Chìm vào sân`;
+    } else if (n === 1) {
+      text = 'Ngày 1: gom tre và dầu, dựng rào trước chập tối';
+    } else {
+      text = `Ngày ${n}: sửa tường, gom đồ, chuẩn bị cho đêm ${n}${chapterNote}`;
+    }
+    // Checklist dau game: chi ngay 1 + dem 1.
+    if (this.nightNumber === 0 || (this.nightNumber === 1 && isNight)) {
+      const hasFence = this.meta.data.village.structures.some(
+        (s) => s.kind === 'TUONG_GO' && s.build === 'RAO' && s.hp > 0
+      );
+      return {
+        text,
+        checklist: [
+          { label: 'Gom 6 tre', done: this.village.res.TRE >= 6 || hasFence },
+          { label: 'Dựng 1 rào tre [C]', done: hasFence },
+          { label: 'Giữ làng tới sáng', done: false },
+        ],
+      };
+    }
+    return { text };
   }
 
   private handleInput(dt: number) {

@@ -615,6 +615,22 @@ body.crt-on #crtOverlay { display: block; }
 }
 .objective-panel[hidden] { display: none; }
 
+.river-objective {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.river-objective[hidden] { display: none; }
+.river-checklist {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #8fa3b8;
+}
+.river-checklist .done {
+  color: var(--accent-teal);
+  text-decoration: line-through;
+}
+
 .boss-panel {
   width: 100%;
   padding: 8px 14px;

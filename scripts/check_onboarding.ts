@@ -11,6 +11,8 @@ import fs from 'node:fs';
 const root = new URL('..', import.meta.url).pathname;
 const read = (p: string) => fs.readFileSync(root + p, 'utf8');
 const game = read('src/game.ts');
+const ui = read('src/ui.ts');
+const css = read('src/style.css');
 const html = read('index.html');
 const must = (hay: string, re: RegExp, msg: string) => assert.ok(re.test(hay), msg);
 
@@ -33,5 +35,24 @@ for (const phrase of ['Hồn', 'phước', 'giữ lại một nửa', '◆', 'ph
 }
 assert.ok(howto.includes('qua đêm an toàn +20 Hồn'), 'howto phai ghi Hon san +20/ dem');
 assert.ok(howto.includes('MỞ KHÓA'), 'howto phai ghi man MO KHOA');
+
+// Audit 5.2: muc tieu thuong truc duoi dai ngay/dem o map song + checklist ngay 1.
+must(html, /id="riverObjectivePanel"/, 'index.html thieu panel muc tieu song');
+must(html, /id="riverObjectiveText"/, 'index.html thieu dong muc tieu song');
+must(html, /id="riverChecklist"/, 'index.html thieu checklist dau game');
+must(css, /\.river-objective/, 'style.css thieu style panel muc tieu song');
+must(css, /\.river-checklist/, 'style.css thieu style checklist');
+must(ui, /riverObjective\?: \{ text: string; checklist\?:/, 'syncHUD phai nhan riverObjective');
+must(ui, /this\.riverObjectivePanel\.removeAttribute\('hidden'\)/, 'syncHUD phai hien panel muc tieu song');
+must(game, /private riverObjective\(\)/, 'game phai co ham tinh muc tieu song');
+must(game, /Ngày 1: gom tre và dầu, dựng rào trước chập tối/, 'muc tieu ngay 1 phai dung noi dung goi y');
+must(game, /Đêm \$\{n\}: giữ làng tới sáng/, 'muc tieu dem phai co dang giu lang toi sang');
+must(game, /Gom 6 tre/, 'checklist phai co gom tre');
+must(game, /Dựng 1 rào tre \[C\]/, 'checklist phai co dung rao tre');
+must(game, /Giữ làng tới sáng/, 'checklist phai co giu lang toi sang');
+must(game, /s\.kind === 'TUONG_GO' && s\.build === 'RAO'/, 'checklist rao phai dem cong trinh RAO con HP');
+must(game, /if \(this\.nightNumber === 0 \|\| \(this\.nightNumber === 1 && isNight\)\)/, 'checklist chi hien ngay 1 + dem 1');
+must(game, /this\.riverObjective\(\)/, 'syncHUD phai duoc noi riverObjective()');
+must(game, /if \(!delta\) return null;/, 'arena (khong co delta) thi khong co muc tieu song');
 
 console.log('onboarding OK');
