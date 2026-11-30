@@ -19938,8 +19938,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (!v.buildMode && !this.input.touchMode) {
       const hint2Y = capY - Math.max(Math.round(o.unit * 10), lineGap);
       const hint1Y = hint2Y - Math.max(Math.round(o.unit * 7), lineGap);
-      o.text('C: xây làng · X: dừa · Z: lao · U: đuốc', this.viewWidth - 10, hint1Y, '#e8dcc0', 6, 0.55, 'right');
-      o.text(`Y: gọi Mực · M: bản đồ · N: cắm cọc · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, this.viewWidth - 10, hint2Y, '#e8dcc0', 6, 0.55, 'right');
+      // Audit2 2.10: neo phai le 12px (truoc day 10px, duoi "dao rua" cham mep).
+      o.text('C: xây làng · X: dừa · Z: lao · U: đuốc', this.viewWidth - 12, hint1Y, '#e8dcc0', 6, 0.55, 'right');
+      o.text(`Y: gọi Mực · M: bản đồ · N: cắm cọc · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, this.viewWidth - 12, hint2Y, '#e8dcc0', 6, 0.55, 'right');
     }
     if (!v.buildMode) return;
 

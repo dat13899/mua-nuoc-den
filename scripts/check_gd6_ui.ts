@@ -197,4 +197,8 @@ assert.equal(countOcc(game, /Cái đó đang ngâm đây/g), 1, 'game audit2 5.1
 must(game, /const sp = t\.lastIndexOf\(' '\);/, 'game audit2 2.9: fitHudLine phai lui toi khoang trang gan nhat');
 must(game, /if \(sp > 4\) t = t\.slice\(0, sp\);/, 'game audit2 2.9: fitHudLine phai cat o khoang trang');
 
+// Audit2 2.10: goi y phim neo phai le 12px (khong cham mep phai).
+must(game, /this\.viewWidth - 12, hint1Y/, 'game audit2 2.10: goi y dong 1 phai le phai 12px');
+must(game, /this\.viewWidth - 12, hint2Y/, 'game audit2 2.10: goi y dong 2 phai le phai 12px');
+
 console.log('gd6_ui OK');
