@@ -1847,6 +1847,34 @@ dialog.lobby-dialog:modal {
   .gear-panel { min-width: 238px; }
 }
 
+/* Audit 7.3: breakpoint dien thoai — nut cham dat chuan 44px, HUD gon lai,
+   dock sung 1 hang cuon ngang thay vi wrap 2-3 hang de len vung choi */
+@media (max-width: 480px) {
+  .hud-layer { padding: 6px; gap: 6px; }
+  .hud-top { gap: 6px; }
+  .vitals-panel { min-width: 0; flex: 1 1 auto; padding: 8px 10px; }
+  .operator-hud-row { flex-wrap: wrap; }
+  .currencies { flex-wrap: wrap; }
+  /* Bang dot xuong hang rieng, rong het co — khong chen voi vitals/diem o hang 1 */
+  .center-stack { order: 3; flex: 1 1 100%; min-width: 0; max-width: none; }
+  .wave-panel { padding: 6px 10px; }
+  .hud-right { gap: 6px; }
+  .score-panel { min-width: 0; padding: 6px 8px; }
+  #minimapCanvas { width: 96px; height: 72px; }
+  .icon-btn { min-width: 44px; min-block-size: 44px; padding: 4px; }
+  .hud-toolbar { flex-wrap: wrap; gap: 6px; }
+  .weapon-dock {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    max-width: 100%;
+    scrollbar-width: none;
+  }
+  .weapon-dock::-webkit-scrollbar { display: none; }
+  .weapon-slot { flex: 0 0 auto; min-width: 56px; }
+  .gear-panel { min-width: 0; }
+}
+
 @media (forced-colors: active) {
   .hud-panel,
   .weapon-slot,
