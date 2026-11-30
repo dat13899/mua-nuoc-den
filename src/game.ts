@@ -4271,6 +4271,7 @@ export class Game {
           this.particles.spawnFloatingText('Hun khói lấy được 1 mật ong thơm phức — ong hiền cả ngày, lấy nữa không tốn dầu', wh.x, wh.y - 60, '#f0c040', 12);
         } else {
           this.player.takeDamage(5);
+          this.sound.playPlayerHurt();
           this.addShake(3, 0.12);
           this.sound.playPickup();
           this.particles.spawnFloatingText('Không có khói, ong đốt cho mấy phát (-5 máu) mà vẫn lấy được mật', wh.x, wh.y - 60, '#f0c040', 12);
@@ -7400,7 +7401,7 @@ export class Game {
     // Giu 50% tien: run ket thuc (thang/thua) thi ghi lai cho lan choi sau.
     const cashKept = this.meta.keepCash(this.player.cash);
 
-    this.sound.playPickup();
+    this.sound.playWinSting();
     this.syncAllUI();
     this.ui.openGameOverDialog(
       {
@@ -7554,7 +7555,7 @@ export class Game {
       }
 
       this.addShake(16, 0.55);
-      this.sound.playExplosion();
+      this.sound.playLoseSting();
       this.particles.spawnBloodSpurt(this.player.x, this.player.y, 0, 32);
       this.syncAllUI();
 
@@ -8974,7 +8975,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       this.village.pay(k);
       this.monkeyBridges.push(span);
-      this.sound.playMinePlace();
+      this.sound.playBuildPlace();
       this.particles.spawnFloatingText('Bắc xong cây cầu khỉ', p.x, p.y - 34, '#e8d07a', 12);
       return;
     }
@@ -9022,7 +9023,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (persistent && placedObj) this.registerPersistentStructure(k, placedObj, p.x, p.y);
     if (k === 'NHA_DAN' && placedObj) this.recruitFolk(2, 'Nhà dân mới dựng xong');
-    this.sound.playMinePlace();
+    this.sound.playBuildPlace();
     this.addShake(2, 0.08);
     this.particles.spawnFloatingText(`Dựng ${bp.name.toLowerCase()}`, p.x, p.y - 34, '#e8d07a', 12);
   }
@@ -15176,6 +15177,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.particles.spawnFloatingText('Chụp được con rắn nước trong đám lục bình: +12 bụng', px, py - 50, '#c8e0a0', 11);
       } else if (this.player.takeDamage(6)) {
         this.fear = Math.min(100, this.fear + 6);
+        this.sound.playPlayerHurt();
         this.addShake(4, 0.15);
         this.particles.spawnFloatingText('Rắn nước trong lục bình đớp chân! -6', px, py - 50, '#f87171', 11);
       }
@@ -15818,6 +15820,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (MathUtils.distance(a.targetX, a.targetY, this.player.x, this.player.y) <= a.poolRadius * 0.7) {
           if (this.player.takeDamage(a.damage)) {
             this.lastHitBy = 'axit phun';
+            this.sound.playPlayerHurt();
             this.addShake(4, 0.15);
             this.particles.spawnFloatingText(`-${a.damage}`, this.player.x, this.player.y - 24, '#a3e635', 14);
           }
@@ -16126,7 +16129,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           z.onAttack();
           if (this.player.takeDamage(this.zombieHitDamage(z.config.damage))) {
             this.lastHitBy = z.config.name;
-            this.sound.playZombieHit();
+            this.sound.playPlayerHurt();
             this.addShake(8, 0.2);
             this.particles.spawnBloodSpurt(this.player.x, this.player.y, z.angle, 12);
             if (z.affix === 'VAMPIRIC') {
@@ -16627,6 +16630,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.folkShots = [];
     }
     this.totalKills++;
+    this.sound.playZombieDie();
     // GĐ4: hạ Người Chìm rơi Hồn (thường 1, mạnh 5, boss 20), giữ 100% qua các lần chơi
     const honKind = rogueKillKind(z.type, z.affix, !!(z.folk && !z.decoy));
     // GĐ5: Hồn rơi × cấp hiểm (+10%/cấp) × trăng máu (gấp đôi) × phước săn hồn.

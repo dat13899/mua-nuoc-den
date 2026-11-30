@@ -969,6 +969,66 @@ export class SoundManager {
     [660, 880, 1320].forEach((f, i) => this.thump(t + i * 0.05, f, f * 1.02, 0.12, 0.12, 'triangle'));
   }
 
+  // Audit 8.3: am rieng cho cac su kien quan trong (truoc day dung chung
+  // playPickup/playExplosion hoac im lang). Hurt/die co chan 0,25s/0,12s
+  // de khong thanh buc tuong tieng on khi bi ca dam vay hoac quet sach.
+  private lastHurtAt = -1;
+  private lastDieAt = -1;
+
+  /** Nguoi choi bi thuong: tieng dap tram + hut hoi ngan. */
+  playPlayerHurt() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (t - this.lastHurtAt < 0.25) return;
+    this.lastHurtAt = t;
+    this.thump(t, 170, 60, 0.14, 0.32);
+    this.burst(t, 0.08, 0.18, 'lowpass', 600, 1);
+  }
+
+  /** Quai chet: tieng uc nghen chim xuong nuoc, ngan va nho hon tieng ren. */
+  playZombieDie() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (t - this.lastDieAt < 0.12) return;
+    this.lastDieAt = t;
+    this.thump(t, 150, 45, 0.3, 0.16, 'sawtooth');
+    this.burst(t, 0.14, 0.12, 'lowpass', 700, 1);
+  }
+
+  /** Thang (rut lui / het chuong): arpeggio truong sang, dai hon tieng nhat do. */
+  playWinSting() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.thump(t + i * 0.13, f, f * 1.01, 0.3, 0.14, 'triangle'));
+  }
+
+  /** Thua (chet): 4 not tram xuong, khong phai tieng no. */
+  playLoseSting() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [233.08, 196, 155.56, 116.54].forEach((f, i) => this.thump(t + i * 0.3, f, f * 0.98, 0.5, 0.16, 'sine'));
+  }
+
+  /** Dung cong trinh: 2 tieng go dong coc vao go. */
+  playBuildPlace() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (const off of [0, 0.11]) {
+      this.burst(t + off, 0.05, 0.3, 'bandpass', 900, 2);
+      this.thump(t + off, 240, 120, 0.08, 0.28);
+    }
+  }
+
   private playClick(t: number, freq: number, vol: number = 0.14) {
     if (!this.ctx) return;
     const osc = this.ctx.createOscillator();
