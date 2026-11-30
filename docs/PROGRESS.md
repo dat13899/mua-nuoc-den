@@ -1854,3 +1854,52 @@ Còn lại (không chặn): chu trình đi vẫn là chân cột thẳng dịch 
 ngoài làng lá cọ vẫn có thể lướt sau lưng; chưa kiểm chứng bằng mắt trên bản
 live (súng có khớp tay khi ngắm các hướng không, bóng nắng xiên có ngắn như ý
 không, portrait trong menu có cắt đúng đầu không).
+
+## Pilot Stardew — bước 1 LÀM LẠI VÒNG 3: vẽ lại NGƯỜI CHƠI (30/11/2026, đã xong)
+
+Bản vòng 2 (7b3232d) vẫn bị chê qua ảnh zoom live lúc 14:20: mắt là 2 ô vuông
+xanh dương to như kính râm, tóc nâu phẳng như mũ bảo hiểm, áo xanh phẳng một
+màu, quần và ủng cùng nâu tối không tách nhau, súng dài mỏng trôi nổi không
+thấy tay cầm, chân vẫn ngắn, viền không thấy tách khỏi cỏ. Làm lại vòng 3,
+không sửa lịch sử, chỉ người chơi (dân làng dừng). Nguyên nhân gốc: mắt dùng
+màu 'Y' trùng hệt màu tối áo K (xanh navy) lại rộng 2 design px nên đọc thành
+2 mảng xanh; tóc chỉ có 2px highlight 's' rời rạc; thân rộng 14 design px
+(tay x1-2/x13-14) với thắt lưng y17 nên chân chỉ còn 10 hàng.
+
+Đổi trong `src/folk_pixelmap.ts` (giữ nguyên mapping 16×32 / FOLK_FRAME
+32×64 / hand mount / neckY / portrait crop / logic chọn khung / hitbox):
+mắt thành 2 chấm tối 1 design px màu tối nhất 'E' tại (6,6) và (9,6), da bao
+quanh cả 4 phía (bỏ hẳn 'Y' khỏi bảng màu, còn đúng 8 màu/operator); tóc vòm
+tròn phồng với cụm highlight 's' chéo trên-trái (hàng 0–2), góc tối 'E'
+dưới-phải, lọn mai 2 bên xuống tới hàng 6, rãnh mái giữa trán (7–8,4); áo
+thêm nếp gấp K dọc x7 (hàng 12–14) + nút H (7,11), dải tối K x9 và cột viền
+'A' x10 để viền 'E' đọc được trên nền xanh vừa thay vì xanh navy tối; quần
+có dải highlight 's' 1px dọc đùi trái sáng đèn và cột ngoài x10 đổi sang 'P'
+để viền tách khỏi quần tối; thân hẹp lại (thân 6 rộng x5–10, tay sau x2–3,
+tay trước x11–13), thắt lưng lên y16, chân dài y17–27 (11 hàng); ủng nâu
+sáng ('S'/'s'/'E', đế hàng 31) có khe hở 1px giữa hai ủng; đuôi khăn rằn
+dời sang x13–14 để không che tay trước; bím PYRO dời sang x1–2 theo tay sau.
+`src/sprite_gen.ts` (drawGunFlat, tối thiểu): rifle + shotgun ngắn nòng
+26 → 21 flat unit, nòng dày hơn (2 unit, mặt sáng IRON_L), và 2 tay da
+(#d9a06c + ngón #a86a42) bake sẵn vào súng — tay sau ôm báng ngay chỗ mount,
+tay trước ôm ốp tay/báng trước — nên tay đọc được ở mọi góc ngắm (tay của
+body map vốn nằm dưới canvas súng nên không thấy). Check
+`scripts/check_folk_pixelmap.ts` cập nhật theo: mắt 1px 'E' + da bao quanh,
+tay sau x2–3, viền trái thân (4,11) + phải đuôi khăn (15,12) thay cho viền
+chân cũ (chân dịch theo sải nên không neo được assert).
+
+Kiểm chứng bằng mắt (1 vòng nhìn-sửa, đạt ngay): composite 16 khung ở 4× +
+3 khung hero ở 8×, preview súng flat, và preview súng gắn trên người ở đúng
+độ zoom ảnh user gửi (3×, sprite ~96px) đặt cạnh ảnh Stardew mẫu + ảnh live
+vòng 2 phóng to 4×. Ở 3×: mắt là 2 chấm tối trên nền da sáng, tóc vòm có
+highlight thấy được, dải sáng/tối áo + nếp gấp + dải sáng đùi đọc được, chân
+dài thân hẹp, ủng nâu sáng tách khỏi quần, súng ngắn dày hơn với báng đặt
+đúng tay, viền tối ôm toàn bộ silhouette tách khỏi cỏ. Preview ở
+~/workspace/pilot-previews/ (folk-player-vanguard-redo3.png,
+-redo3-guns.png, -redo3-mount.png). Build + check pass.
+
+Còn lại (không chặn): chu trình đi vẫn là chân cột thẳng dịch ±2 design px;
+tay bake trong súng dùng màu da VANGUARD chung cho cả 4 operator (chênh nhẹ
+với da PYRO/TECHNICIAN); chưa kiểm chứng bằng mắt trên bản live (súng có
+khớp tay khi ngắm các hướng không, portrait trong menu có cắt đúng đầu
+không).

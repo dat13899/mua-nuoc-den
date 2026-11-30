@@ -722,39 +722,55 @@ export function drawGunFlat(g: Pix, type: string) {
       g.px(8, 6, IRON); // trigger
       break;
     case 'SHOTGUN':
+      // Redo 3: shorter barrels (26 -> 21 flat units) with two skin hands
+      // baked on, same as the rifle: rear hand on the stock at the mount,
+      // fore hand under the fore-end.
       g.rect(0, 5, 8, 4, WOOD); // stock
       g.rect(0, 5, 8, 1, WOOD_L);
       g.rect(8, 4, 5, 3, WOOD);
-      g.rect(10, 3, 16, 2, IRON); // twin barrels
-      g.rect(10, 3, 16, 1, IRON_L);
+      g.rect(10, 3, 11, 2, IRON); // twin barrels
+      g.rect(10, 3, 11, 1, IRON_L);
       g.rect(12, 5, 8, 2, WOOD_L); // fore-end
-      g.px(25, 3, '#1a1a1e');
-      g.px(25, 4, '#1a1a1e');
-      g.rect(10, 3.5, 16, 0.5, '#2a2a30'); // ranh nong doi
+      g.px(20, 3, '#1a1a1e');
+      g.px(20, 4, '#1a1a1e');
+      g.rect(10, 3.5, 11, 0.5, '#2a2a30'); // ranh nong doi
       g.rect(1.5, 6, 0.5, 2, '#5a3f28'); // van go bang
       g.rect(4.5, 5.5, 0.5, 2, '#5a3f28');
       g.px(9.5, 4.5, BRASS); // oc vit
       g.rect(13.5, 5, 0.5, 2, '#6a4a2a'); // khia op tay
       g.px(9, 7, IRON); // co sung
+      g.rect(5, 7, 3, 2, '#d9a06c'); // rear hand on the stock, at the mount
+      g.rect(5, 8, 3, 1, '#a86a42'); // fingers
+      g.rect(15, 6, 2, 2, '#d9a06c'); // fore hand under the fore-end
+      g.rect(15, 7, 2, 1, '#a86a42'); // fingers
       break;
     case 'RIFLE':
+      // Redo 3: shorter (barrel 26 -> 21 flat units) and thicker, with two
+      // skin hands baked on — the rear hand grips the stock at the mount
+      // (the body hand hides under the gun canvas) and the fore hand holds
+      // the handguard, so the gun reads as held, not floating, at game size.
       g.rect(0, 5, 7, 3, WOOD);
       g.rect(0, 5, 7, 1, WOOD_L);
       g.rect(7, 4, 9, 3, IRON);
       g.rect(7, 4, 9, 1, IRON_L);
       g.rect(10, 7, 3, 3, IRON); // curved magazine
       g.px(12, 9, IRON_L);
-      g.rect(16, 4, 10, 1, IRON);
+      g.rect(16, 4, 5, 2, IRON); // barrel, shorter and thicker
+      g.rect(16, 4, 5, 1, IRON_L);
       g.rect(14, 5, 6, 1, WOOD_L); // handguard
-      g.px(25, 3, IRON_L); // front sight
+      g.px(20, 3, IRON_L); // front sight
       g.rect(2, 8, 12, 1, '#6a4a2a'); // sling
-      g.rect(16, 4.5, 10, 0.5, '#2a2a30'); // ranh nong
+      g.rect(16, 4.5, 5, 0.5, '#2a2a30'); // ranh nong
       g.px(7.5, 3.5, IRON_L); // thuoc ngam sau
       g.rect(1.5, 6, 0.5, 1.5, '#5a3f28'); // van go
       g.rect(10.5, 7.5, 0.5, 2, IRON_L); // khia bang dan
       g.rect(11.5, 7.5, 0.5, 2, IRON_L);
       g.px(8.5, 5.5, BRASS); // oc vit
-      g.rect(25.5, 4, 0.5, 1, '#1a1a1e'); // dau nong
+      g.rect(20.5, 4, 0.5, 1, '#1a1a1e'); // dau nong
+      g.rect(5, 7, 3, 2, '#d9a06c'); // rear hand on the stock, at the mount
+      g.rect(5, 8, 3, 1, '#a86a42'); // fingers
+      g.rect(16, 6, 2, 2, '#d9a06c'); // fore hand under the handguard
+      g.rect(16, 7, 2, 1, '#a86a42'); // fingers
       break;
     case 'GRENADE_LAUNCHER':
       g.rect(0, 5, 7, 4, WOOD);

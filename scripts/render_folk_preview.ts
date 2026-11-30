@@ -82,7 +82,7 @@ const drawBuf = (buf: Uint32Array, bw: number, bh: number, ox: number, oy: numbe
   drawBuf(g.buf, GUN_W, GUN_H, ox, oy);
 });
 // All four operators idle at 4x (true game size on a 1080p screen): the face
-// must read fully open under every headgear, eyes 2px clear.
+// must read fully open under every headgear, eyes 1px dark dots.
 (Object.keys(FOLK) as (keyof typeof FOLK)[]).forEach((id, k) => {
   const pal = FOLK_PAL[id];
   const map = folkFrameMap(FOLK[id], folkPose(0, 1));

@@ -1,4 +1,4 @@
-// Self-check for the hand-placed player pixel maps (Stardew pilot, player redo 2).
+// Self-check for the hand-placed player pixel maps (Stardew pilot, player redo 3).
 // Run: npm run check. Validates the 16x32 design maps, the 2x-upscaled 32x64
 // composed frames (palette, 2x2-block invariant, eyes/hands/portrait crop, the
 // 1-design-px in-map outline) and exports the finished VANGUARD sheet + a
@@ -14,7 +14,7 @@ import { FOLK, FOLK_PAL, FOLK_TEMPLATE, folkFrameMap, folkPose } from '../src/fo
 import type { OperatorId } from '../src/types.ts';
 
 const OPS = Object.keys(FOLK) as OperatorId[];
-const PAL_CHARS = 'SsALKPEHY';
+const PAL_CHARS = 'SsALKPEH';
 
 /** Pack '#rrggbb' the way sprite_kit.val does (ABGR in a Uint32). */
 function val(hex: string): number {
@@ -81,24 +81,31 @@ for (const id of OPS) {
         }
       // Boots end the frame: soles ('E') on rows 62-63, nothing below them.
       assert.ok(/[E]/.test(map[62]) || /[E]/.test(map[63]), tag + ': boot soles present');
-      // Eyes: two 2x1-design blocks -> 4 wide x 2 tall sheet blocks at
-      // (10-13,12-13) and (18-21,12-13), shifted by lean (x2 sheet) / bob
-      // (x2 sheet). One design row is two sheet rows: blink puts the lid
+      // Eyes: two 1-design-px dark dots ('E') at design (6,6) and (9,6) ->
+      // 2 wide x 2 tall sheet blocks at (12-13,12-13) and (18-19,12-13),
+      // shifted by lean (x2 sheet) / bob (x2 sheet). Skin ('S') must sit on
+      // both sides of each eye (design x5/x7-8/x10-11). Blink puts the lid
       // ('S') on the eye rows and the lash ('s') on the row below; hurt
-      // squeezes both rows shut ('s'). The row below the eye is template
-      // cheek/mouth in the normal case, so it is only asserted for blink/hurt.
+      // squeezes both rows shut ('s').
       const lean = (pose.lean ?? 0) * 2;
       const bob = pose.bob * 2;
       const eyeY = 12 + bob;
-      for (const ex of [10 + lean, 18 + lean]) {
-        for (let dx = 0; dx < 4; dx++) {
-          const lid = pose.blink ? 'S' : pose.hurt ? 's' : 'Y';
+      for (const ex of [12 + lean, 18 + lean]) {
+        for (let dx = 0; dx < 2; dx++) {
+          const lid = pose.blink ? 'S' : pose.hurt ? 's' : 'E';
           assert.equal(map[eyeY][ex + dx], lid, tag + ': eye top at (' + (ex + dx) + ',' + eyeY + ')');
           assert.equal(map[eyeY + 1][ex + dx], lid, tag + ': eye bottom at (' + (ex + dx) + ',' + (eyeY + 1) + ')');
           if (pose.blink || pose.hurt) {
             assert.equal(map[eyeY + 2][ex + dx], 's', tag + ': eye lash at (' + (ex + dx) + ',' + (eyeY + 2) + ')');
             assert.equal(map[eyeY + 3][ex + dx], 's', tag + ': eye lash at (' + (ex + dx) + ',' + (eyeY + 3) + ')');
           }
+        }
+      }
+      if (!pose.blink && !pose.hurt) {
+        // Skin around the eyes: design (5,6),(7,6),(8,6),(10,6) — (11,6) is
+        // the hood edge for PHANTOM, so it is not asserted here.
+        for (const sx of [10 + lean, 14 + lean, 16 + lean, 20 + lean]) {
+          assert.equal(map[eyeY][sx], 'S', tag + ': skin beside eye at (' + sx + ',' + eyeY + ')');
         }
       }
       if (pose.hurt) {
@@ -116,13 +123,13 @@ for (const id of OPS) {
           for (let x = 18; x <= 28; x++) if (map[y] && map[y][x] === 'S') found = true;
         assert.ok(found, tag + ': dash hand skin');
       }
-      // Back hand: a skin fist at design x1-2, row 15 -> sheet (2-5, 30-31),
+      // Back hand: a skin fist at design x2-3, row 15 -> sheet (4-7, 30-31),
       // shifted by lean+swing/bob. At full forward swing (swing >= 2) its
       // edge reaches the torso and the far arm passes behind the body.
       if (pose.swing < 2) {
         let backHand = false;
         for (let y = 30 + bob; y <= 31 + bob; y++)
-          for (let x = Math.max(0, 2 + lean + pose.swing * 2); x <= 5 + lean + pose.swing * 2; x++)
+          for (let x = Math.max(0, 4 + lean + pose.swing * 2); x <= 7 + lean + pose.swing * 2; x++)
             if (map[y] && map[y][x] === 'S') backHand = true;
         assert.ok(backHand, tag + ': back hand skin');
       }
@@ -143,11 +150,15 @@ for (const id of OPS) {
         assert.ok(maxX <= 31, tag + ': portrait maxX ' + maxX);
         assert.ok(minY <= 4, tag + ': portrait head top y ' + minY);
         assert.ok(maxX - minX >= 14, tag + ': portrait width ' + (maxX - minX));
-        // In-map outline: 1 design px of 'E' left of the torso (design (3,12)
-        // -> sheet (6-7,24-25)) and left of the hair (design (2,2) -> sheet (4-5,4-5)).
-        assert.equal(map[24][6], 'E', tag + ': outline left of torso');
-        assert.equal(map[25][7], 'E', tag + ': outline left of torso, lower row');
+        // In-map outline: 1 design px of 'E' left of the hair (design (2,2)
+        // -> sheet (4-5,4-5)), left of the torso (design (4,11) -> sheet
+        // (8-9,22-23); the legs shift with the stride so they cannot anchor
+        // an outline assert) and right of the scarf tail (design (15,12) ->
+        // sheet (30-31,24-25)).
         assert.equal(map[4][4], 'E', tag + ': outline left of hair');
+        assert.equal(map[22][8], 'E', tag + ': outline left of torso');
+        assert.equal(map[24][30], 'E', tag + ': outline right of tail');
+        assert.equal(map[25][31], 'E', tag + ': outline right of tail, lower row');
         console.log(tag + ': portrait x ' + minX + '..' + maxX + ', head top y ' + minY);
       }
     }
