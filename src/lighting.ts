@@ -228,7 +228,7 @@ export class LightingSystem {
       lctx.globalCompositeOperation = 'destination-out';
 
       if (!player.isDead) {
-        this.punchRadialLight(lctx, player.x, player.y, 185 * this.playerLightMult, 0.92);
+        this.punchRadialLight(lctx, player.x, player.y, 230 * this.playerLightMult, 0.92);
         if (this.ambientDarkness > 0.22) this.renderFlashlightCone(lctx, player.x, player.y, player.aimAngle, terrain.walls, camera);
 
         if (player.muzzleFlashTimer > 0) {
@@ -297,6 +297,8 @@ export class LightingSystem {
           this.punchRadialLight(lctx, z.x, z.y, 75, 0.48);
         } else if (z.type === ZombieType.BOSS) {
           this.punchRadialLight(lctx, z.x, z.y, 150, 0.72);
+        } else if (z.type !== ZombieType.STALKER || Math.hypot(player.x - z.x, player.y - z.y) <= 230) {
+          this.punchRadialLight(lctx, z.x, z.y, 58, 0.3);
         }
       }
 
@@ -336,7 +338,7 @@ export class LightingSystem {
           mainCtx.globalAlpha = alpha;
           mainCtx.beginPath();
           mainCtx.moveTo(0, 0);
-          mainCtx.arc(0, 0, 480, -half, half);
+          mainCtx.arc(0, 0, 640, -half, half);
           mainCtx.closePath();
           mainCtx.fill();
         };
@@ -352,12 +354,12 @@ export class LightingSystem {
             const dx = m.x - player.x;
             const dy = m.y - player.y;
             const dSq = dx * dx + dy * dy;
-            if (dSq > 500 * 500 || dSq < 900) continue;
+            if (dSq > 640 * 640 || dSq < 900) continue;
             let diff = Math.atan2(dy, dx) - player.aimAngle;
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;
-            if (Math.abs(diff) < 0.44) {
-              mainCtx.globalAlpha = 0.35 * (1 - Math.sqrt(dSq) / 500);
+            if (Math.abs(diff) < 0.62) {
+              mainCtx.globalAlpha = 0.35 * (1 - Math.sqrt(dSq) / 640);
               mainCtx.fillRect(m.x, m.y, m.r * 1.4, m.r * 1.4);
             }
           }
@@ -444,8 +446,8 @@ export class LightingSystem {
     walls: WallProp[],
     camera: Camera
   ) {
-    const coneLen = 580;
-    const halfAngle = 0.45;
+    const coneLen = 780;
+    const halfAngle = 0.62;
 
     if (!this.shadowsEnabled) {
       lctx.save();

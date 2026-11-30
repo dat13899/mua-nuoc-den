@@ -799,15 +799,25 @@ export class Zombie {
     if (facingLeft) ctx.scale(-1, 1);
     ctx.globalCompositeOperation = 'lighter';
     // Audit 6.3: halo bake san, ve bang drawImage (truoc day 1-2 gradient moi con moi khung)
-    const haloR = drawH * 0.85;
-    ctx.drawImage(haloSprite('night', 64, [[0, 'rgba(190, 225, 200, 0.1)'], [1, 'rgba(190, 225, 200, 0)']]), -haloR, -drawH * 0.45 - haloR, haloR * 2, haloR * 2);
+    const haloR = drawH * 1.05;
+    ctx.drawImage(haloSprite('night', 64, [[0, 'rgba(190, 225, 200, 0.22)'], [1, 'rgba(190, 225, 200, 0)']]), -haloR, -drawH * 0.45 - haloR, haloR * 2, haloR * 2);
     if (bloodMoon) {
-      ctx.drawImage(haloSprite('night-blood', 64, [[0, 'rgba(255, 60, 40, 0.16)'], [1, 'rgba(255, 60, 40, 0)']]), -haloR, -drawH * 0.45 - haloR, haloR * 2, haloR * 2);
+      ctx.drawImage(haloSprite('night-blood', 64, [[0, 'rgba(255, 60, 40, 0.24)'], [1, 'rgba(255, 60, 40, 0)']]), -haloR, -drawH * 0.45 - haloR, haloR * 2, haloR * 2);
       ctx.fillStyle = '#ff5a3c';
     } else {
       ctx.fillStyle = '#eaffb0';
     }
-    for (const [ex, ey] of eyes) ctx.fillRect(ex, ey, 2, 2);
+    // Rim-light: duong sang mo tren dinh dau/vai, tach silhouette khoi nen nuoc toi
+    const drawW = (pSheet?.frameW ?? 28) * (pSheet?.tints ? 1 : 2);
+    ctx.fillStyle = 'rgba(200, 235, 210, 0.5)';
+    ctx.fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), 2);
+    ctx.fillStyle = bloodMoon ? '#ff5a3c' : '#eaffb0';
+    for (const [ex, ey] of eyes) {
+      ctx.fillRect(ex - 1, ey, 4, 3);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(ex, ey, 2, 2);
+      ctx.fillStyle = bloodMoon ? '#ff5a3c' : '#eaffb0';
+    }
     ctx.restore();
   }
 
