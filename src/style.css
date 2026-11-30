@@ -2250,6 +2250,17 @@ body.river-hud .mini-btn:hover { background: #8a6238; }
 .bag-pips i.on { background: linear-gradient(180deg, #ffd070, #e08a30); box-shadow: 0 0 6px rgba(255, 190, 90, 0.5); }
 .bag-val { font-family: var(--font-mono); font-size: 0.78rem; color: #f0e0c0; }
 .bag-val em { color: #9fd88a; font-style: normal; }
+.folk-list { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow-y: auto; }
+.folk-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid rgba(240, 200, 120, 0.25); border-radius: 10px; background: rgba(20, 14, 8, 0.45); }
+.folk-name { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.folk-name b { color: #ffe9b0; }
+.folk-name small { color: #c9b48a; }
+.folk-roles { display: flex; flex-wrap: wrap; gap: 6px; }
+.folk-role-btn { padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(240, 200, 120, 0.35); background: rgba(240, 160, 64, 0.12); color: #ffd090; font-weight: 700; font-family: var(--font-mono); cursor: pointer; }
+.folk-role-btn:hover:not(:disabled) { background: rgba(240, 160, 64, 0.32); }
+.folk-role-btn.on { background: linear-gradient(180deg, #f0a040, #c06a20); color: #1a1008; border-color: transparent; }
+.folk-role-btn:disabled { opacity: 0.4; cursor: default; }
+.folk-store { color: #c9b48a; margin: 10px 2px 0; }
 .bag-btn { padding: 6px 10px; border-radius: 999px; border: 0; background: rgba(240, 160, 64, 0.2); color: #ffd090; font-weight: 700; font-family: var(--font-mono); cursor: pointer; }
 .bag-btn:hover:not(:disabled) { background: rgba(240, 160, 64, 0.38); }
 .bag-btn:disabled { opacity: 0.4; cursor: default; }

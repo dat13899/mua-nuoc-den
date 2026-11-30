@@ -665,6 +665,25 @@
       </div>
     </dialog>
 
+    <!-- FOLK PANEL (GĐ3) -->
+    <dialog id="folkDialog" aria-labelledby="folkTitle" closedby="any">
+      <div class="modal-card">
+        <div class="modal-header-row">
+          <div>
+            <div class="modal-badge">LÀNG SỐNG</div>
+            <h1 id="folkTitle" class="modal-title">BẢNG DÂN LÀNG</h1>
+          </div>
+          <div class="armory-balance"><strong id="folkCountLine">Dân: 0/6</strong></div>
+        </div>
+        <p class="modal-subtitle">Bấm chọn vai trò cho từng dân — dân đi tới chỗ làm ngay. Vai trò và cấp giữ lại qua các lần chơi.</p>
+        <div id="folkList" class="folk-list"></div>
+        <p id="folkStoreLine" class="folk-store"></p>
+        <div class="modal-actions end">
+          <button type="button" id="closeFolkBtn" class="primary-btn" autofocus>ĐÓNG [Esc / I]</button>
+        </div>
+      </div>
+    </dialog>
+
     <!-- PAUSE DIALOG -->
     <dialog id="pauseDialog" aria-labelledby="pauseTitle">
       <div class="modal-card pause-card">

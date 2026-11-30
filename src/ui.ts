@@ -14,7 +14,10 @@ import {
   OperatorId,
   AchievementDef,
   GameSettings,
+  VillagerRole,
 } from './types';
+import { FOLK_ROLE_NAMES, FOLK_ROLE_DESCS } from './folk_roles';
+import { VILLAGER_ROLES } from './bigupdate';
 import { MetaManager, META_UPGRADE_DEFS } from './meta';
 import { JOURNAL_PAGES } from './delta_world';
 import { isRiverMap } from './delta_chapters';
@@ -22,6 +25,27 @@ import { folkPortraits, weaponIcons, buildWeaponIcons, drownedThumbs } from './s
 import { OPERATOR_CATALOG, getOperatorById } from './operators';
 import { ACHIEVEMENTS } from './achievements';
 import { TACTICAL_ICONS } from './icons';
+
+/** GĐ3: 1 hang trong bang dan lang. */
+export interface FolkRow {
+  id: number;
+  name: string;
+  role: VillagerRole;
+  level: number;
+  /** Tien do xp dang hien, vd "4/6 xp" hoac "TỐI ĐA" */
+  xpText: string;
+  /** Ten cho lam viec (thap/vuon), null neu chua co */
+  post: string | null;
+  /** false neu dan da bi bat (khong giao viec duoc nua) */
+  alive: boolean;
+}
+
+/** GĐ3: toan bo du lieu bang dan lang (game.ts xay, ui.ts chi ve). */
+export interface FolkPanelData {
+  countLine: string;
+  storeLine: string;
+  rows: FolkRow[];
+}
 
 export interface ArmoryActions {
   buyWeapon: (slotIndex: number) => void;
@@ -119,6 +143,7 @@ export class UIController {
   private settingsDialog: HTMLDialogElement;
   private perkDialog: HTMLDialogElement;
   private armoryDialog: HTMLDialogElement;
+  private folkDialog: HTMLDialogElement;
   private pauseDialog: HTMLDialogElement;
   private gameOverDialog: HTMLDialogElement;
   private howtoDialog: HTMLDialogElement;
@@ -209,6 +234,7 @@ export class UIController {
     this.settingsDialog = this.el('settingsDialog') as HTMLDialogElement;
     this.perkDialog = this.el('perkDialog') as HTMLDialogElement;
     this.armoryDialog = this.el('armoryDialog') as HTMLDialogElement;
+    this.folkDialog = this.el('folkDialog') as HTMLDialogElement;
     this.pauseDialog = this.el('pauseDialog') as HTMLDialogElement;
     this.gameOverDialog = this.el('gameOverDialog') as HTMLDialogElement;
     this.howtoDialog = this.el('howtoDialog') as HTMLDialogElement;
@@ -246,7 +272,7 @@ export class UIController {
         const r = dialog.getBoundingClientRect();
         return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
       };
-      for (const dlg of [this.armoryDialog, this.labDialog, this.codexDialog, this.settingsDialog]) {
+      for (const dlg of [this.armoryDialog, this.folkDialog, this.labDialog, this.codexDialog, this.settingsDialog]) {
         let pressedOutside = false;
         dlg.addEventListener('pointerdown', (e) => {
           pressedOutside = isOutside(e, dlg);
@@ -1405,6 +1431,63 @@ export class UIController {
 
   closeArmoryDialog() {
     if (this.armoryDialog.open) this.armoryDialog.close('toggle');
+  }
+
+  /** GĐ3: bang dan lang (phim I) — 1 hang/dan, bam nut de giao/doi vai tro. */
+  openFolkDialog(getData: () => FolkPanelData, onAssign: (folkId: number, role: VillagerRole) => void, onClose: () => void) {
+    const render = () => {
+      const data = getData();
+      this.el('folkCountLine').textContent = data.countLine;
+      this.el('folkStoreLine').textContent = data.storeLine;
+      const list = this.el('folkList');
+      list.innerHTML = '';
+      for (const row of data.rows) {
+        const wrap = document.createElement('div');
+        wrap.className = 'folk-row';
+        const name = document.createElement('div');
+        name.className = 'folk-name';
+        const b = document.createElement('b');
+        b.textContent = row.name;
+        const small = document.createElement('small');
+        small.textContent = 'Cấp ' + row.level + ' · ' + row.xpText + (row.post ? ' · ' + row.post : '') + (row.alive ? '' : ' · ĐÃ MẤT');
+        name.appendChild(b);
+        name.appendChild(small);
+        wrap.appendChild(name);
+        const roles = document.createElement('div');
+        roles.className = 'folk-roles';
+        for (const r of VILLAGER_ROLES) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'folk-role-btn' + (row.role === r ? ' on' : '');
+          btn.textContent = FOLK_ROLE_NAMES[r];
+          btn.title = FOLK_ROLE_DESCS[r];
+          btn.disabled = !row.alive;
+          btn.addEventListener('click', () => {
+            onAssign(row.id, r);
+            render();
+          });
+          roles.appendChild(btn);
+        }
+        wrap.appendChild(roles);
+        list.appendChild(wrap);
+      }
+    };
+    render();
+    this.el('closeFolkBtn').onclick = () => this.folkDialog.close('done');
+    this.folkDialog.onclose = () => {
+      this.folkDialog.returnValue = '';
+      this.focusCanvas();
+      onClose();
+    };
+    if (!this.folkDialog.open) this.folkDialog.showModal();
+  }
+
+  closeFolkDialog() {
+    if (this.folkDialog.open) this.folkDialog.close('toggle');
+  }
+
+  isFolkOpen(): boolean {
+    return this.folkDialog.open;
   }
 
   openPauseDialog(onResume: () => void, onOpenSettings: () => void, onBackToMenu: () => void) {

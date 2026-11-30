@@ -23,13 +23,15 @@ import {
   type SentryTurret,
   type VillageStructure,
   type VillageStructureKind,
+  type VillageFolk,
+  type VillagerRole,
 } from './types';
 import { Bullet } from './bullet';
 import { WaveSpawner, DropType } from './spawner';
 import { ParticleSystem } from './particles';
 import { SoundManager } from './audio';
 import { LightingSystem } from './lighting';
-import { UIController } from './ui';
+import { UIController, type FolkPanelData } from './ui';
 import { MetaManager } from './meta';
 import { pickRandomPerks, applyPerkToPlayer } from './perks';
 import { WEAPON_DEFINITIONS } from './weapons';
@@ -70,7 +72,7 @@ import {
   makeVillageStructure,
   type PersistentBuildKind,
 } from './bigupdate';
-import { folkCap, folkName, FOLK_VALUE, guardStats, applyFolkXp, TURRET_UNMANNED_BASE, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity } from './folk_roles';
+import { folkCap, folkName, FOLK_VALUE, guardStats, applyFolkXp, TURRET_UNMANNED_BASE, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity, availableGuardPosts, availableGardenPosts, postLabel, FOLK_XP_LEVEL_2, FOLK_XP_LEVEL_3 } from './folk_roles';
 import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
@@ -5137,6 +5139,10 @@ export class Game {
         e.preventDefault();
         this.ui.closeArmoryDialog();
       }
+      if (e.code === 'KeyI' && this.ui.isFolkOpen()) {
+        e.preventDefault();
+        this.ui.closeFolkDialog();
+      }
     });
   }
 
@@ -6878,6 +6884,121 @@ export class Game {
     );
   }
 
+  /** GĐ3: mo bang dan lang (phim I) — tam dung game nhu ghe hang. */
+  private openFolkPanel() {
+    if (this.state !== GameState.PLAYING) return;
+    this.state = GameState.PAUSED;
+    this.input.clearAll();
+    this.sound.setMusicIntensity('CALM');
+    this.ui.openFolkDialog(
+      () => this.folkPanelRows(),
+      (folkId, role) => this.assignFolkRole(folkId, role),
+      () => {
+        if (this.state === GameState.PAUSED) {
+          this.state = GameState.PLAYING;
+          this.updateMusicState();
+        }
+        this.syncAllUI();
+      }
+    );
+  }
+
+  /** GĐ3: du lieu bang dan lang (hang + dong tom tat dan so/kho lang). */
+  private folkPanelRows(): FolkPanelData {
+    const v = this.meta.data.village;
+    const nhaDan = v.structures.filter((s) => s.kind === 'NHA_DAN' && s.hp > 0).length;
+    const cap = folkCap(v.level, nhaDan);
+    const khoCount = v.structures.filter((s) => s.kind === 'KHO' && s.hp > 0).length;
+    const storedCap = storedCapacity(khoCount);
+    const storedNames: Record<string, string> = { RAU: 'rau', CU: 'củ' };
+    const storedText = v.stored.length ? v.stored.map((it) => it.n + ' ' + (storedNames[it.id] ?? it.id.toLowerCase())).join(', ') : 'trống';
+    return {
+      countLine: 'Dân: ' + v.folk.length + '/' + cap + ' · Cấp làng ' + v.level,
+      storeLine: 'Kho làng: ' + storedText + ' / ' + storedCap + ' · Gỗ ' + v.wood + ' · Đá ' + v.stone,
+      rows: v.folk.map((f) => {
+        const body = this.folkVillager(f.id);
+        const post = f.postId != null ? v.structures.find((s) => s.id === f.postId) : undefined;
+        const xp = f.xp ?? 0;
+        return {
+          id: f.id,
+          name: folkName(f.id),
+          role: f.role,
+          level: f.level,
+          xpText: f.level >= 3 ? 'TỐI ĐA' : xp + '/' + (f.level === 1 ? FOLK_XP_LEVEL_2 : FOLK_XP_LEVEL_3) + ' xp',
+          post: post ? postLabel(post) : null,
+          alive: !body || body.state !== 'TAKEN',
+        };
+      }),
+    };
+  }
+
+  /**
+   * GĐ3: giao/doi vai tro cho 1 dan. Moi dan 1 vai tro; het thap canh trong thi bao
+   * (dan gac khong co thap thi ve Dan thuong). Giao xong dan lien ket di toi cho lam ngay.
+   */
+  private assignFolkRole(folkId: number, role: VillagerRole): void {
+    const v = this.meta.data.village;
+    const f = v.folk.find((x) => x.id === folkId);
+    if (!f || f.role === role) return;
+    f.role = role;
+    f.postId = null;
+    if (role === 'CANH_GAC') {
+      const posts = availableGuardPosts(v.structures, v.folk);
+      if (!posts.length) {
+        f.role = 'DAN_THUONG';
+        this.meta.save();
+        this.particles.spawnFloatingText('Hết tháp canh trống! Xây thêm tháp rồi giao việc.', this.player.x, this.player.y - 60, '#ff9a7a', 12);
+        return;
+      }
+      f.postId = posts[0].id;
+    } else if (role === 'NONG_DAN') {
+      const posts = availableGardenPosts(v.structures, v.folk);
+      if (posts.length) f.postId = posts[0].id;
+      // Khong co vuon: van lam nong dan, dung o ruong (hoac tam lang).
+    }
+    this.moveFolkToWork(f);
+    this.meta.save();
+  }
+
+  /** GĐ3: dan lien ket di toi cho lam (jx/jy = cho lam, ox/oy = 0); ve Dan thuong thi tra ve diem goc. */
+  private moveFolkToWork(f: VillageFolk): void {
+    const body = this.folkVillager(f.id);
+    if (!body) return;
+    let spot: { x: number; y: number } | null = null;
+    if (f.role === 'DAN_THUONG') {
+      spot = this.folkHomeSpot.get(f.id) ?? null;
+    } else if (f.postId != null) {
+      spot = this.postWorldPos(f.postId);
+    } else if (f.role === 'NONG_DAN') {
+      const pd = this.paddies[0];
+      spot = pd ? { x: pd.x + pd.w / 2, y: pd.y + pd.h / 2 } : this.villageCenter();
+    } else {
+      spot = this.villageCenter();
+    }
+    if (!spot) return;
+    body.jx = spot.x;
+    body.jy = spot.y;
+    body.ox = 0;
+    body.oy = 0;
+  }
+
+  /** GĐ3: toa do the gioi cua 1 cong trinh vinh vien (tim doi tuong runtime truoc, fallback offset save). */
+  private postWorldPos(postId: number): { x: number; y: number } | null {
+    for (const t of this.terrain.turrets) if (t.structId === postId) return { x: t.x, y: t.y };
+    for (const t of this.village.traps) if (t.structId === postId) return { x: t.x, y: t.y };
+    for (const b of this.terrain.barricades) if (b.structId === postId) return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    const d = this.terrain.delta;
+    const s = this.meta.data.village.structures.find((x) => x.id === postId);
+    if (d && s) return { x: d.village.x + s.x, y: d.village.y + s.y };
+    return null;
+  }
+
+  /** GĐ3: tam lang (tam san lang) — cho buon ban/tho dung khi chua co cho cu the. */
+  private villageCenter(): { x: number; y: number } | null {
+    const d = this.terrain.delta;
+    return d ? { x: d.village.x, y: d.village.y } : null;
+  }
+
   private openPerkDraft() {
     this.state = GameState.PAUSED;
     this.input.clearAll();
@@ -7508,6 +7629,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
     if (this.input.consumeShopToggle()) {
       this.openArmory();
+      return;
+    }
+
+    if (this.input.consumeFolkToggle()) {
+      this.openFolkPanel();
       return;
     }
 
