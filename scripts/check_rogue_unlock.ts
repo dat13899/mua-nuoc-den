@@ -56,17 +56,18 @@ must(game, /rogueKillKind\(z\.type, z\.affix, !!\(z\.folk && !z\.decoy\)\)/, 'on
 must(game, /this\.meta\.data\.meta\.hon \+= honGot/, 'onZombieKilled chua cong Hon vao meta.hon');
 
 // 2. Mua súng trừ Hồn đúng + mở 1 lần dùng mãi.
-assert.deepEqual(ROGUE_GUN_COSTS, { SUNG_SAN: 40, SUNG_TRUONG: 60, LUC_DOI: 50, NO_LIEN_THANH: 30 }, 'gia sung khong dung ke hoach');
+// GĐ7: giá súng x5 so với kế hoạch gốc (sim: 1 run cho 26-314 Hồn, giá cũ về ngay run 1).
+assert.deepEqual(ROGUE_GUN_COSTS, { SUNG_SAN: 200, SUNG_TRUONG: 300, LUC_DOI: 250, NO_LIEN_THANH: 150 }, 'gia sung khong dung can bang GD7');
 {
   const m = defaultRogueMeta();
-  m.hon = 100;
-  assert.equal(buyRogueGun(m, 'SUNG_SAN'), true, 'phai mua duoc SUNG_SAN voi 100 Hon');
-  assert.equal(m.hon, 60, 'mua SUNG_SAN 40 Hon thi con 60');
+  m.hon = 500;
+  assert.equal(buyRogueGun(m, 'SUNG_SAN'), true, 'phai mua duoc SUNG_SAN voi 500 Hon');
+  assert.equal(m.hon, 300, 'mua SUNG_SAN 200 Hon thi con 300');
   assert.ok(hasRogueGun(m, 'SUNG_SAN'), 'da mua thi hasRogueGun phai true');
   assert.equal(buyRogueGun(m, 'SUNG_SAN'), false, 'mua lai sung da mo phai false');
-  assert.equal(m.hon, 60, 'mua lai khong duoc tru Hon');
-  assert.equal(buyRogueGun(m, 'SUNG_TRUONG'), true, 'phai mua duoc SUNG_TRUONG voi 60 Hon');
-  assert.equal(m.hon, 0, 'mua SUNG_TRUONG 60 Hon thi het');
+  assert.equal(m.hon, 300, 'mua lai khong duoc tru Hon');
+  assert.equal(buyRogueGun(m, 'SUNG_TRUONG'), true, 'phai mua duoc SUNG_TRUONG voi 300 Hon');
+  assert.equal(m.hon, 0, 'mua SUNG_TRUONG 300 Hon thi het');
   assert.equal(buyRogueGun(m, 'LUC_DOI'), false, 'het Hon thi khong mua duoc');
   assert.ok(!hasRogueGun(m, 'LUC_DOI'), 'chua mua thi hasRogueGun phai false');
 }
@@ -91,15 +92,15 @@ must(ui, /'ROGUE_SHOTGUN', 'ROGUE_RIFLE', 'ROGUE_DUAL', 'ROGUE_CROSSBOW'/, 'slot
 // 3. Bùa: giá đúng, đeo tối đa 3, mua lại/không đủ Hồn thì false.
 assert.deepEqual(
   Object.fromEntries(ROGUE_CHARM_IDS.map((id) => [id, ROGUE_CHARM_DEFS[id].cost])),
-  { BUA_SAT: 25, BUA_GIO: 25, BUA_DA: 30, BUA_LANG: 20, BUA_MAY: 35, BUA_SANG: 20 },
-  'gia bua khong dung ke hoach',
+  { BUA_SAT: 75, BUA_GIO: 75, BUA_DA: 90, BUA_LANG: 60, BUA_MAY: 105, BUA_SANG: 60 },
+  'gia bua khong dung can bang GD7',
 );
 assert.equal(MAX_EQUIPPED_CHARMS, 3, 'bua deo toi da phai la 3');
 {
   const m = defaultRogueMeta();
-  m.hon = 200;
+  m.hon = 500;
   for (const id of ROGUE_CHARM_IDS) assert.equal(buyRogueCharm(m, id), true, `phai mua duoc ${id}`);
-  assert.equal(m.hon, 45, 'mua het 6 bua (155 Hon) thi con 45');
+  assert.equal(m.hon, 35, 'mua het 6 bua (465 Hon) thi con 35');
   assert.equal(buyRogueCharm(m, 'BUA_SAT'), false, 'mua lai bua da mo phai false');
   assert.equal(toggleRogueCharm(m, 'BUA_SAT'), true, 'phai deo duoc bua da mo');
   assert.equal(toggleRogueCharm(m, 'BUA_GIO'), true, 'phai deo duoc bua thu 2');
@@ -141,14 +142,14 @@ must(game, /equippedCharms\.includes\('BUA_SANG'\)\) m \*= 1\.2/, 'BUA_SANG chua
 // 4. Chó Mực: mua đủ 5, cộng dồn, không mua trùng.
 assert.deepEqual(
   Object.fromEntries(ROGUE_DOG_IDS.map((id) => [id, ROGUE_DOG_DEFS[id].cost])),
-  { MUC_CAN_MANH: 20, MUC_CHAY_NHANH: 20, MUC_DANH_HOI: 30, MUC_CANH_GIOI: 30, MUC_GIU_NHA: 40 },
-  'gia nang cap cho khong dung ke hoach',
+  { MUC_CAN_MANH: 60, MUC_CHAY_NHANH: 60, MUC_DANH_HOI: 90, MUC_CANH_GIOI: 90, MUC_GIU_NHA: 120 },
+  'gia nang cap cho khong dung can bang GD7',
 );
 {
   const m = defaultRogueMeta();
-  m.hon = 200;
+  m.hon = 500;
   for (const id of ROGUE_DOG_IDS) assert.equal(buyRogueDog(m, id), true, `phai mua duoc ${id}`);
-  assert.equal(m.hon, 60, 'mua het 5 nang cap cho (140 Hon) thi con 60');
+  assert.equal(m.hon, 80, 'mua het 5 nang cap cho (420 Hon) thi con 80');
   assert.equal(buyRogueDog(m, 'MUC_CAN_MANH'), false, 'mua lai nang cap cho phai false');
   assert.ok(hasRogueDog(m, 'MUC_GIU_NHA'), 'da mua thi hasRogueDog phai true');
 }

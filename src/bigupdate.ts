@@ -415,12 +415,14 @@ export const STRUCTURE_KIND_NAME: Record<VillageStructureKind, string> = {
 // mở bằng Hồn, đeo tối đa 3) KHÁC HẲN 8 bùa cũ trong village.ts (CharmId, lưu trong
 // village.charms, lượm trong lúc chơi, tối đa 4). Không gộp, không đổi tên/hiệu quả bùa cũ.
 
-/** Giá Hồn mở súng (kế hoạch mục 3.1). */
+/** Giá Hồn mở súng — GĐ7 cân bằng lại (gốc kế hoạch mục 3.1 x5: sim cho thấy
+ * 1 run cho 26-314 Hồn nên giá cũ 30-60 về ngay run 1; mục tiêu súng đầu tiên
+ * sau ~2-3 lần chơi). */
 export const ROGUE_GUN_COSTS: Record<RogueGunId, number> = {
-  SUNG_SAN: 40,
-  SUNG_TRUONG: 60,
-  LUC_DOI: 50,
-  NO_LIEN_THANH: 30,
+  SUNG_SAN: 200,
+  SUNG_TRUONG: 300,
+  LUC_DOI: 250,
+  NO_LIEN_THANH: 150,
 };
 
 /** GĐ4: ánh xạ súng roguelite sang WeaponType để lấy tên/mô tả/icon từ WEAPON_DEFINITIONS.
@@ -444,12 +446,12 @@ export interface RogueCharmDef {
   cost: number;
 }
 export const ROGUE_CHARM_DEFS: Record<RogueCharmId, RogueCharmDef> = {
-  BUA_SAT: { name: 'Bùa Sắt', desc: 'Sát thương +20%', cost: 25 },
-  BUA_GIO: { name: 'Bùa Gió', desc: 'Tốc chạy +15%', cost: 25 },
-  BUA_DA: { name: 'Bùa Đá', desc: 'Máu tối đa +30', cost: 30 },
-  BUA_LANG: { name: 'Bùa Lặng', desc: 'Sợ tăng chậm hơn 20%', cost: 20 },
-  BUA_MAY: { name: 'Bùa May', desc: 'Tỉ lệ rơi đồ tốt +15%', cost: 35 },
-  BUA_SANG: { name: 'Bùa Sáng', desc: 'Tầm nhìn đêm +20%', cost: 20 },
+  BUA_SAT: { name: 'Bùa Sắt', desc: 'Sát thương +20%', cost: 75 },
+  BUA_GIO: { name: 'Bùa Gió', desc: 'Tốc chạy +15%', cost: 75 },
+  BUA_DA: { name: 'Bùa Đá', desc: 'Máu tối đa +30', cost: 90 },
+  BUA_LANG: { name: 'Bùa Lặng', desc: 'Sợ tăng chậm hơn 20%', cost: 60 },
+  BUA_MAY: { name: 'Bùa May', desc: 'Tỉ lệ rơi đồ tốt +15%', cost: 105 },
+  BUA_SANG: { name: 'Bùa Sáng', desc: 'Tầm nhìn đêm +20%', cost: 60 },
 };
 
 export interface RogueDogDef {
@@ -458,11 +460,11 @@ export interface RogueDogDef {
   cost: number;
 }
 export const ROGUE_DOG_DEFS: Record<RogueDogId, RogueDogDef> = {
-  MUC_CAN_MANH: { name: 'Mực Cắn Mạnh', desc: 'Sát thương cắn +50%', cost: 20 },
-  MUC_CHAY_NHANH: { name: 'Mực Chạy Nhanh', desc: 'Tốc độ chó +25%', cost: 20 },
-  MUC_DANH_HOI: { name: 'Mực Đánh Hơi', desc: 'Chó tự nhặt đồ rơi quanh bạn, mang về', cost: 30 },
-  MUC_CANH_GIOI: { name: 'Mực Cảnh Giới', desc: 'Chó sủa báo trước khi quái tới gần', cost: 30 },
-  MUC_GIU_NHA: { name: 'Mực Giữ Nhà', desc: 'Ban đêm chó ở lại làng, cắn quái tới gần tường', cost: 40 },
+  MUC_CAN_MANH: { name: 'Mực Cắn Mạnh', desc: 'Sát thương cắn +50%', cost: 60 },
+  MUC_CHAY_NHANH: { name: 'Mực Chạy Nhanh', desc: 'Tốc độ chó +25%', cost: 60 },
+  MUC_DANH_HOI: { name: 'Mực Đánh Hơi', desc: 'Chó tự nhặt đồ rơi quanh bạn, mang về', cost: 90 },
+  MUC_CANH_GIOI: { name: 'Mực Cảnh Giới', desc: 'Chó sủa báo trước khi quái tới gần', cost: 90 },
+  MUC_GIU_NHA: { name: 'Mực Giữ Nhà', desc: 'Ban đêm chó ở lại làng, cắn quái tới gần tường', cost: 120 },
 };
 
 /** Hồn rơi khi hạ 1 Người Chìm (kế hoạch mục 3.1): thường 1, mạnh 5, boss 20. */
