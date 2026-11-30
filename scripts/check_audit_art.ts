@@ -64,4 +64,14 @@ assert.ok(playerSrc.includes('drawContactShadow(ctx, 14, 0.5);'), '3.5: bong cha
 const shadows = read('src/shadows.ts');
 assert.ok(!shadows.includes("fillStyle = '#000'"), '3.5: ShadowPass khong duoc dung den thuan #000');
 assert.ok(shadows.includes("fillStyle = '#1a120a'"), '3.5: ShadowPass phai dung nau sam #1a120a');
-console.log('audit_art OK (3.1-3.5)');
+
+// --- 3.6: dan lang phan biet theo nghe ---
+const villagers = read('src/villagers.ts');
+assert.ok(villagers.includes('JOB_SHIRTS: Record<Job, number[]>'), '3.6: phai co bang ao theo nghe JOB_SHIRTS');
+assert.ok(villagers.includes("FARM: [0, 1, 2], FISH: [3, 4, 5], SQUARE: [6, 7, 8]"), '3.6: moi nghe phai co 3 mau ao rieng');
+assert.ok(villagers.includes('function makeLook(seed: number, job: Job)'), '3.6: makeLook phai nhan job de chon ao theo nghe');
+assert.ok(!villagers.includes("['#e8e0d0', '#fff8ec']"), '3.6: khong con ao be/trang nhat giong nhau');
+assert.ok(villagers.includes("R('#b83028', -6 + hx, hy - 1, 12, 4);"), '3.6: khan ran phai do gach #b83028 (cu den #2a2622)');
+assert.ok(villagers.includes("R('#2a6a8a', -6 + hx, hy - 1, 12, 4);"), '3.6: khan van phai xanh bien #2a6a8a (cu xam den)');
+assert.ok(villagers.includes('Dao cu nghe cam tay ca luc dung choi (audit 3.6)'), '3.6: dan dung choi phai cam dao cu nghe');
+console.log('audit_art OK (3.1-3.6)');

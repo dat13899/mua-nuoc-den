@@ -62,15 +62,20 @@ export interface Door {
 }
 
 const ROLE: Record<Job, string> = { FARM: 'HEALER', FISH: 'FISHER', SQUARE: 'LAMPWRIGHT' };
+// Ao ba ba mau ruc theo nghe (audit 3.6): FARM vang/xanh la/do gach, FISH xanh bien/
+// xanh ngoc/cham, SQUARE do/tim/cam — nhin 1 cai la biet nghe, khong con "ai cung be/trang".
 const SHIRTS = [
-  ['#3a5a8a', '#5a7aaa'],
-  ['#7a4a8a', '#9a6aaa'],
-  ['#8a5a2a', '#aa7a3a'],
-  ['#2a2a2a', '#4a4a48'],
-  ['#e8e0d0', '#fff8ec'],
-  ['#4a7a4a', '#6a9a62'],
-  ['#9a3a32', '#ba5a48'],
+  ['#c8a020', '#e8c040'],
+  ['#4a8a2a', '#6aaa3e'],
+  ['#c8502e', '#e87048'],
+  ['#2a7a9a', '#4a9aba'],
+  ['#2fa89a', '#4fc8ba'],
+  ['#3a5a9a', '#5a7aba'],
+  ['#c83040', '#e85060'],
+  ['#8a2a6a', '#aa4a8a'],
+  ['#e86a20', '#ff8a40'],
 ];
+const JOB_SHIRTS: Record<Job, number[]> = { FARM: [0, 1, 2], FISH: [3, 4, 5], SQUARE: [6, 7, 8] };
 const SKINS = ['#d8a878', '#c89060', '#b87c50', '#e0b088'];
 const GREET = [
   'Chào con!',
@@ -98,10 +103,11 @@ function slotOffset(slotIndex: number): { x: number; y: number } {
   return { x: Math.cos(a) * r, y: Math.sin(a) * r * 0.75 };
 }
 
-function makeLook(seed: number): Look {
+function makeLook(seed: number, job: Job): Look {
   const woman = rand(seed, 1) < 0.5;
   const old = rand(seed, 2) < 0.3;
-  const sh = SHIRTS[Math.floor(rand(seed, 3) * SHIRTS.length)];
+  const picks = JOB_SHIRTS[job];
+  const sh = SHIRTS[picks[Math.floor(rand(seed, 3) * picks.length)]];
   const hats: Look['hat'][] = woman ? ['NON', 'KHAN_VAN', 'NONE', 'NON'] : ['NON', 'KHAN_RAN', 'NONE', 'NON'];
   return {
     skin: SKINS[Math.floor(rand(seed, 4) * SKINS.length)],
@@ -123,7 +129,7 @@ export function newVillager(house: number, door: Door, job: Job, spot: { x: numb
   return {
     x: door.x, y: door.y, house, job, jx: spot.x, jy: spot.y, ox: so.x, oy: so.y, role: ROLE[job], state: 'OUT', seed,
     act: 'WALK', actT: 0, wx: spot.x + so.x, wy: spot.y + so.y, face: 1, walkT: 0, moving: false, look: 0, lookT: 2, blinkT: 3, greetT: 0,
-    speed: 36 + rand(seed, 8) * 18, look_: makeLook(seed),
+    speed: 36 + rand(seed, 8) * 18, look_: makeLook(seed, job),
   };
 }
 
@@ -153,7 +159,7 @@ export function placeVillagers(
       people.push({
         x: doors[i].x, y: doors[i].y, house: i, job, jx: s.x, jy: s.y, ox: so.x, oy: so.y, role: ROLE[job], state: 'OUT', seed,
         act: 'WALK', actT: 0, wx: s.x + so.x, wy: s.y + so.y, face: 1, walkT: 0, moving: false, look: 0, lookT: 2, blinkT: 3, greetT: 0,
-        speed: 36 + rand(seed, 8) * 18, look_: makeLook(seed),
+        speed: 36 + rand(seed, 8) * 18, look_: makeLook(seed, job),
       });
     }
   });
@@ -500,13 +506,13 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
       R('#a8884a', 5 + hx, hy - 2, 1, 2);
       R('#5a4a2a', 5 + hx, hy + 8, 2, 1); // nut that day deo non
     } else if (L.hat === 'KHAN_RAN') {
-      R('#2a2622', -6 + hx, hy - 1, 12, 4);
-      R('#e8e0d0', -4 + hx, hy - 1, 2, 2);
-      R('#e8e0d0', 2 + hx, hy + 1, 2, 2);
-      R('#2a2622', -8 + hx, hy + 1, 2, 4);
+      R('#b83028', -6 + hx, hy - 1, 12, 4);
+      R('#f0e8d0', -4 + hx, hy - 1, 2, 2);
+      R('#f0e8d0', 2 + hx, hy + 1, 2, 2);
+      R('#b83028', -8 + hx, hy + 1, 2, 4);
     } else if (L.hat === 'KHAN_VAN') {
-      R('#3a2a3a', -6 + hx, hy - 1, 12, 4);
-      R('#5a4a5a', -6 + hx, hy - 1, 12, 2);
+      R('#2a6a8a', -6 + hx, hy - 1, 12, 4);
+      R('#4a9aba', -6 + hx, hy - 1, 12, 2);
     }
     // Arms and what is in the hands
     const armY = -24 + top;
@@ -578,6 +584,18 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
     R(L.shirt, 4 + lean, armY + 2, 4, 10);
     R(L.shirtLit, 4 + lean, armY + 10, 4, 1); // bo tay ao
     R(L.skin, 4 + lean, armY + 12, 4, 2);
+    // Dao cu nghe cam tay ca luc dung choi (audit 3.6): gio ma / can cau / choi
+    if (v.job === 'FARM') {
+      R('#8a6a34', 8 + lean, armY + 10, 6, 4); // gio tre
+      R('#6aa040', 9 + lean, armY + 8, 2, 2); // ma non trong gio
+      R('#8ac050', 11 + lean, armY + 9, 2, 2);
+    } else if (v.job === 'FISH') {
+      for (let k = 0; k < 9; k++) R('#8a6a34', 8 + lean + k, armY + 10 - k, 2, 2); // can cau cheo
+      R('#f0ead8', 16 + lean, armY + 1, 2, 2); // phao
+    } else {
+      R('#8a6a34', 8 + lean, armY + 2, 2, 14); // choi: can
+      R('#c8a050', 6 + lean, armY + 16, 6, 3); // rom choi
+    }
   });
   blit(ctx, b, x, y, v.face < 0, 1);
 }
