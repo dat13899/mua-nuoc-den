@@ -13,6 +13,10 @@ import { Atmosphere } from '../src/atmosphere';
 import { Camera } from '../src/camera';
 import { qualityGates, leafCountFor } from '../src/graphics_quality';
 import { FpsCounter } from '../src/fps_counter';
+import { LightingSystem } from '../src/lighting';
+import { DepthQueue } from '../src/depth_renderer';
+import { WaterReflectionRenderer } from '../src/water_renderer';
+import { ZombieType } from '../src/types';
 
 // 0. Bo dem FPS: chay dung o 60 Hz, 10 Hz, va ~143 khi khung chi 7 ms (logic+ve);
 //    mot khung giat 400 ms giua dong 60 Hz khong duoc keo so xuong qua 1 giay.
@@ -60,12 +64,16 @@ import { FpsCounter } from '../src/fps_counter';
   console.log(`bo dem CU chay deu 60Hz: ${oldCounter(steady(1000 / 60, 120))} FPS (cong thuc cu dung khi khong giat)`);
 }
 
+// Audit 6.9: dem drawImage tren stub ctx — bench phai ke ca so lenh ve chu
+// khong chi logic JS (so lenh ve moi la thu ton tren trinh duyet that).
+const drawImageCount = { n: 0 };
 const gradientStub = { addColorStop(_o: number, _c: string) {} };
 function stubCtx(): any {
   return new Proxy(
     {},
     {
       get(_t, prop) {
+        if (prop === 'drawImage') return (..._a: unknown[]) => { drawImageCount.n++; };
         if (prop === 'canvas') return stubCanvas();
         if (prop === 'createRadialGradient' || prop === 'createLinearGradient') return () => gradientStub;
         if (prop === 'createPattern') return () => null;
@@ -129,9 +137,68 @@ for (const q of ['THAP', 'VUA', 'CAO'] as const) {
   });
   assert.ok(qualityGates(q).bloom >= 0);
 }
-// 4. Bang tong hop muc tieu
+// 4. Audit 6.9: cac duong dat that su — lighting, depth queue, water reflection.
+// Truoc day check chi bench day_cycle/weather/atmosphere (tong Vua 0,204ms) nen
+// so do khong lien quan gi toi ngan sach ve <=7ms/khung tren trinh duyet that.
+{
+  // 4a. LightingSystem.render — dem, 60 quai, 20 dan, 40 tuong, 10 vung lua,
+  // 8 lua trai, 12 den nho. Dem ca drawImage tren lightCtx (punchRadialLight)
+  // lan mainCtx (composite + cone).
+  const lighting = new LightingSystem();
+  lighting.ambientDarkness = 0.8;
+  const playerStub = { x: 2400, y: 1200, aimAngle: 0.5, muzzleFlashTimer: 0, isDead: false };
+  const terrainStub: any = {
+    delta: null, worldWidth: 2400, worldHeight: 1800,
+    walls: Array.from({ length: 40 }, (_, i) => ({ x: 2000 + (i % 8) * 90, y: 900 + Math.floor(i / 8) * 90, width: 60, height: 20 })),
+    fireZones: Array.from({ length: 10 }, (_, i) => ({ x: 2100 + i * 50, y: 1000 + (i % 3) * 60, radius: 40, duration: 5 })),
+    uplinkZones: [], orbitalStrikes: [], shockPylons: [], turrets: [], supplyCrates: [],
+    barrels: Array.from({ length: 12 }, (_, i) => ({ x: 2200 + i * 30, y: 1150, isExploded: false })),
+  };
+  const zombiesStub: any[] = Array.from({ length: 60 }, (_, i) => ({
+    x: 2300 + (i % 10) * 40, y: 1100 + Math.floor(i / 10) * 40, isDead: false,
+    type: i % 7 === 0 ? ZombieType.BOSS : i % 5 === 0 ? ZombieType.EXPLODER : ZombieType.WALKER,
+  }));
+  const bulletsStub: any[] = Array.from({ length: 20 }, (_, i) => ({ x: 2350 + i * 10, y: 1180, isDead: false, isFlame: i % 4 === 0 }));
+  const campfires = Array.from({ length: 8 }, (_, i) => ({ x: 2200 + i * 40, y: 1050 }));
+  const smallLights = Array.from({ length: 12 }, (_, i) => ({ x: 2250 + i * 30, y: 1250 }));
+  drawImageCount.n = 0;
+  results.lighting = bench('lighting.render (dem, 60 quai, 20 dan)', () =>
+    lighting.render(ctx, 1280, 800, cam, playerStub, terrainStub, zombiesStub, bulletsStub, false, campfires, smallLights));
+  const lightingDraws = drawImageCount.n / 300;
+  console.log(`  lighting.render: ~${lightingDraws.toFixed(0)} drawImage/khung`);
+  assert.ok(lightingDraws >= 60, 'dem 60 quai phai co >=60 drawImage anh sang/khung (moi nguon sang 1 drawImage)');
+  // 4b. DepthQueue — 300 item, sort + duyet, kiem tra thu tu dung.
+  const dq = new DepthQueue();
+  let seed = 12345;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const ys = Array.from({ length: 300 }, () => Math.floor(rnd() * 3600));
+  results.depthQueue = bench('depth_queue.sortAndIterate (300 item)', () => {
+    dq.begin();
+    for (const y of ys) dq.push(y, 10, null);
+    dq.sortAndIterate(() => undefined);
+  });
+  {
+    dq.begin();
+    for (const y of ys) dq.push(y, 10, null);
+    const seen: number[] = [];
+    dq.sortAndIterate((it) => seen.push(it.sortY));
+    assert.equal(seen.length, 300, 'depth queue phai duyet du 300 item');
+    for (let i = 1; i < seen.length; i++) assert.ok(seen[i] >= seen[i - 1], 'depth queue phai sap theo sortY tang dan');
+  }
+  // 4c. WaterReflectionRenderer.compositeRippledScanlines o 405 (1440x810 world):
+  // luot chinh gop 2 hang (203 goi) + luot soft (102 goi).
+  const wr = new WaterReflectionRenderer(720, 405);
+  drawImageCount.n = 0;
+  results.waterRefl = bench('water.compositeRippledScanlines (405, soft)', () => wr.compositeRippledScanlines(ctx, 0, 405, 1.23, true, false));
+  const reflDraws = drawImageCount.n / 300;
+  console.log(`  water reflection 405 soft: ~${reflDraws.toFixed(0)} drawImage/khung`);
+  assert.ok(reflDraws >= 250, 'phan chieu nuoc 405 soft phai co >=250 drawImage/khung (203 chinh + 102 mo)');
+}
+// 5. Bang tong hop muc tieu
+
 console.log('---');
 console.log(`Tong uoc tinh (weather+atmo) Vua: ${(results.weatherUpdate + results.weatherScreen + results.weatherWorld + results.atmo_VUA).toFixed(3)} ms/khung (stub ctx, chua tinh raster that)`);
+console.log(`Duong dat that su (stub ctx, logic + so lenh ve): lighting ${results.lighting.toFixed(3)} + depthQueue ${results.depthQueue.toFixed(3)} + waterRefl405 ${results.waterRefl.toFixed(3)} ms/khung — cong vao tong tren moi ra ngan sach ve gan dung; so tuyet doi tren trinh duyet that se cao hon do raster that`);
 console.log(`Tong uoc tinh (weather+atmo) Thap: ${(results.weatherUpdate + results.weatherScreen + results.weatherWorld + results.atmo_THAP).toFixed(3)} ms/khung`);
 console.log(`Tong uoc tinh (weather+atmo) Cao: ${(results.weatherUpdate + results.weatherScreen + results.weatherWorld + results.atmo_CAO).toFixed(3)} ms/khung`);
 console.log('graphics_perf OK (muc tieu trinh duyet that: ve <= 7 ms/khung o Vua, viewHeight 270)');
