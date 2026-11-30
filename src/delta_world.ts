@@ -1089,6 +1089,29 @@ export class DeltaWorld {
         }
       }
     }
+
+    // Bong ca duoi nuoc nong: dan ca boi lu lo gan bo, silhouette toi 2 tong,
+    // troi cham theo dong roi doi huong; chi o nuoc thuong, khong ve o ho den.
+    if (!black) {
+      for (let i = 0; i < 8; i++) {
+        const fx = hash2(i, 51) * this.worldW + Math.sin(time * 0.05 + i * 1.7) * 46;
+        const fy = hash2(i, 77) * this.worldH + Math.cos(time * 0.04 + i * 2.3) * 12;
+        if (fx < vLeft - 30 || fx > vLeft + vW + 30 || fy < vTop - 20 || fy > vTop + vH + 20) continue;
+        const fd = this.depthAt(fx, fy);
+        if (fd < 0.05 || fd > 0.25) continue;
+        const dir = Math.sin(time * 0.05 + i * 1.7) > 0 ? 1 : -1;
+        const bx = Math.round(fx * 0.5) * 2;
+        const by = Math.round(fy * 0.5) * 2;
+        const wig = Math.round(Math.sin(time * 3 + i * 2) * 2);
+        ctx.globalAlpha = 0.45;
+        ctx.fillStyle = '#16302c';
+        ctx.fillRect(bx - 7, by - 2 + wig, 14, 4);
+        ctx.fillRect(bx + dir * 7, by - 2 + wig, 4, 4);
+        ctx.fillStyle = '#0e201e';
+        ctx.fillRect(bx - 3, by - 2 + wig, 6, 2);
+        ctx.globalAlpha = 1;
+      }
+    }
     ctx.restore();
   }
 
