@@ -85,3 +85,15 @@ assert.ok(spawner.includes('roll > 0.23 * dropMult + dropBonus'), '2.11: rollDro
 assert.ok(game.includes('const mayBonus = isRogueCharmEquipped(this.meta.data.meta, \'BUA_MAY\') ? 0.15 : 0;'), '2.11: game phai truyen mayBonus 0.15');
 
 console.log('check_audit_small_a: OK (1.5, 2.4, 2.11)');
+
+// Audit 2.12: sua cong trinh da ton da — sink da lap lai
+import { persistentRepairStone, PERSISTENT_BUILD_COSTS } from '../src/bigupdate';
+assert.equal(persistentRepairStone('TUONG_DA'), 5, '2.12: sua tuong da ton 5 da (50% gia xay 10 da)');
+assert.equal(persistentRepairStone('GIENG'), 5, '2.12: sua gieng ton 5 da (50% gia xay 10 da)');
+assert.equal(persistentRepairStone('THAP'), 0, '2.12: sua thap khong ton da');
+assert.equal(persistentRepairStone('NHA_DAN'), 0, '2.12: sua nha dan khong ton da');
+assert.ok(PERSISTENT_BUILD_COSTS.TUONG_DA.stone === 10 && PERSISTENT_BUILD_COSTS.GIENG.stone === 10, '2.12: chi TUONG_DA/GIENG dung da');
+assert.ok(game.includes('const stoneCost = barBuild ? persistentRepairStone(barBuild) : 0;'), '2.12: sua barricade phai tinh chi phi da');
+assert.ok(game.includes('this.meta.data.village.stone -= stoneCost;'), '2.12: sua phai tru da kho lang');
+
+console.log('check_audit_small_a: OK (1.5, 2.4, 2.11, 2.12)');

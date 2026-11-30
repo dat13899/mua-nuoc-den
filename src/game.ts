@@ -62,6 +62,7 @@ import { Village, BLUEPRINTS, BUILD_ORDER, RES_ORDER, RES_NAME, CHARMS, CHARM_OR
 import {
   PERSISTENT_BUILD_KINDS,
   PERSISTENT_BUILD_COSTS,
+  persistentRepairStone,
   escalatedBuildCash,
   BUILD_KIND_TO_STRUCTURE_KIND,
   STRUCTURE_MIN_LEVEL,
@@ -15796,17 +15797,29 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (bar) {
       // Công trình vĩnh viễn sửa = 50% giá xây (ghi sẵn ở bar.repairCost, tối thiểu $5); rào theo run vẫn $30
       const cost = bar.repairCost ?? 30;
-      if (this.player.cash < cost) {
-        this.particles.spawnFloatingText(`Cần $${cost} để sửa rào!`, bar.x + bar.width / 2, bar.y - 12, '#f87171', 12);
+      // Audit 2.12: sua cong trinh da ton them da (50% gia xay) — sink da lap lai.
+      const barRec = bar.persistent ? this.meta.data.village.structures.find((s) => s.id === bar.structId) : undefined;
+      const barBuild = barRec?.build ?? (bar.stone ? 'TUONG_DA' : bar.well ? 'GIENG' : null);
+      const stoneCost = barBuild ? persistentRepairStone(barBuild) : 0;
+      if (this.player.cash < cost || this.meta.data.village.stone < stoneCost) {
+        this.particles.spawnFloatingText(
+          stoneCost > 0 ? `Cần ${cost} + ${stoneCost} đá để sửa!` : `Cần ${cost} để sửa rào!`,
+          bar.x + bar.width / 2, bar.y - 12, '#f87171', 12,
+        );
         return;
       }
       this.player.cash -= cost;
+      this.meta.data.village.stone -= stoneCost;
       bar.health = bar.maxHealth;
       bar.isDestroyed = false;
       this.flowField.markDirty();
       this.sound.playMinePlace();
-      this.particles.spawnFloatingText('ĐÃ SỬA RÀO!', bar.x + bar.width / 2, bar.y - 15, '#4ade80', 13);
+      this.particles.spawnFloatingText(
+        stoneCost > 0 ? `ĐÃ SỬA (tốn ${stoneCost} đá)!` : 'ĐÃ SỬA RÀO!',
+        bar.x + bar.width / 2, bar.y - 15, '#4ade80', 13,
+      );
       if (bar.persistent) this.syncPersistentVillage();
+      else if (stoneCost > 0) this.meta.save();
     }
 
     // GĐ2 B9b: tháo dỡ công trình vĩnh viễn còn nguyên — E gần rào/tường/nhà/kho/giếng

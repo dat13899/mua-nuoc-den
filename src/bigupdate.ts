@@ -234,6 +234,13 @@ export const PERSISTENT_BUILD_COSTS: Record<PersistentBuildKind, PersistentBuild
   GIENG: { cash: 70, wood: 0, stone: 10 },
 };
 
+// Audit 2.12: da het sink sau khi xay xong cong trinh vinh vien — sua cong trinh
+// da (TUONG_DA/GIENG) ton them da = 50% gia xay (5 da), lap lai moi khi tuong
+// bi pha dem truoc. Cong trinh khong dung da thi chi phi da = 0.
+export function persistentRepairStone(build: PersistentBuildKind): number {
+  return Math.floor(PERSISTENT_BUILD_COSTS[build].stone / 2);
+}
+
 /**
  * GĐ7: giá $ của công trình thứ (owned + 1) cùng loại: tăng +10% mỗi cái đã
  * xây cùng loại (kế hoạch mục 4, chống spam một loại). Chỉ tăng tiền $,
