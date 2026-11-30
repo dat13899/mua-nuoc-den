@@ -1,0 +1,58 @@
+// Self-check GĐ6: UI hoàn thiện — pill cấp làng trên HUD, cảnh báo chó Cảnh Giới,
+// tạm dừng banner trong lúc chọn phước, nút xây lại làng, sửa tràn/chồng UI.
+// Chay: node --import ./scripts/ts-resolve.mjs scripts/check_gd6_ui.ts
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const root = new URL('..', import.meta.url).pathname;
+const read = (p: string) => fs.readFileSync(root + p, 'utf8');
+const must = (hay: string, re: RegExp, msg: string) => assert.ok(re.test(hay), msg);
+const mustNot = (hay: string, re: RegExp, msg: string) => assert.ok(!re.test(hay), msg);
+
+const html = read('index.html');
+const css = read('src/style.css');
+const ui = read('src/ui.ts');
+const game = read('src/game.ts');
+
+// B1. Pill cấp làng trên HUD (cạnh Hồn): markup + CSS + syncHUD cập nhật số.
+must(html, /id="villageLevelValue"/, 'HUD: phai co #villageLevelValue');
+must(html, /class="village-pill"/, 'HUD: phai co .village-pill');
+must(css, /\.village-pill\s*\{/, 'CSS: phai co .village-pill');
+must(ui, /`CẤP \$\{villageLevel\}`/, 'ui: syncHUD phai viet CẤP <cấp làng>');
+must(game, /this\.meta\.data\.village\.level/, 'game: syncHUD phai truyen cap lang tu meta');
+
+// B2. Cảnh báo chó Cảnh Giới: chỉ khi đã mở nâng cấp, banner HUD + chữ nổi trên đầu chó.
+must(game, /MUC_CANH_GIOI/, 'game: phai co nang cap MUC_CANH_GIOI');
+must(game, /if \(alert\) this\.ui\.showEventBanner\('🐺 Mực sủa báo: Có quái tới gần làng!', 5000\);/,
+  'game: canh gioi phai hien banner HUD khi cho sua bao');
+must(game, /const near = this\.zombies\.find\(\(z\) => !z\.isDead && z\.emergeTimer <= 0 && Math\.hypot\(z\.x - v\.x, z\.y - v\.y\) < \(alert \? 700 : 450\)\);/,
+  'game: canh gioi tam 700, thuong tam 450');
+
+// B3. Banner không hết hạn trong lúc chọn phước: pause/resume + nối đúng chỗ.
+must(ui, /pauseEventBanner\(\) \{\s*\n\s*this\.bannerPaused = true;/, 'ui: phai co pauseEventBanner dat co');
+must(ui, /resumeEventBanner\(\) \{\s*\n\s*this\.bannerPaused = false;/, 'ui: phai co resumeEventBanner ha co');
+must(ui, /if \(this\.bannerPaused\) return;/, 'ui: showEventBanner khong dem gio khi dang pause');
+must(game, /this\.ui\.pauseEventBanner\(\);/, 'game: mo dialog phuoc phai pause banner');
+must(game, /this\.ui\.resumeEventBanner\(\);/, 'game: chon phuoc xong phai resume banner');
+
+// B4. Nút xây lại làng từ đầu trong màn mở khóa: 2 lần bấm xác nhận, chỉ xóa village + meta.
+must(html, /id="resetVillageBtn"/, 'html: phai co #resetVillageBtn');
+must(ui, /onResetVillage: \(\) => void/, 'ui: openRogueDialog phai nhan onResetVillage');
+must(ui, /resetBtn\.onclick = \(\) => \{/, 'ui: nut reset phai co xu ly click');
+must(ui, /BẤM LẠI ĐỂ XÓA LÀNG \+ HỒN/, 'ui: nut reset phai xac nhan 2 lan (doi nhan o lan 1)');
+must(ui, /setTimeout\(\(\) => disarmReset\(\), 5000\)/, 'ui: xac nhan reset tu go sau 5s');
+must(game, /this\.meta\.data\.village = defaultVillageSave\(\);/, 'game: reset phai ve village mac dinh');
+must(game, /this\.meta\.data\.meta = defaultRogueMeta\(\);/, 'game: reset phai ve meta mac dinh');
+
+// B5. Sửa tràn/chồng thấy qua ảnh chụp thật.
+// 5a. Dialog mở khóa không cuộn xuống đáy khi mở (autofocus ở nút ĐÓNG gây cuộn).
+mustNot(html, /id="closeRogueBtn"[^>]*autofocus/, 'html: nut ĐÓNG dialog mo khoa khong duoc autofocus');
+// 5b. Chế độ xây: ẩn cụm cấp/XP/kỹ năng (nằm đúng vùng ô xây), phụ đề dời lên cao.
+must(game, /if \(ch && !v\.buildMode\) \{/, 'game: cum cap/XP/ky nang phai an khi o che do xay');
+must(game, /if \(v\.buildMode\) y = H - Math\.round\(o\.unit \* 132\);/, 'game: phu de phai doi len 132u khi o che do xay');
+// 5c. Gợi ý phím C ghi đúng chức năng hiện tại (menu Xây làng, không còn "Dựng rào...").
+must(html, /<kbd>C<\/kbd> Xây làng/, 'html: goi y phim C phai ghi Xay lang');
+mustNot(html, /Dựng rào, bẫy, đèn, bù nhìn/, 'html: khong con goi y phim C cu "Dung rao..."');
+must(game, /C: xây làng · X: dừa · Z: lao · U: đuốc/, 'game: goi y phim duoi man hinh phai ghi C: xay lang');
+
+console.log('gd6_ui OK');
