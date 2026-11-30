@@ -5,6 +5,7 @@
 // Chạy: node --import ./scripts/ts-resolve.mjs scripts/sim_gd7_balance.ts
 import {
   PERSISTENT_BUILD_COSTS,
+  escalatedBuildCash,
   VILLAGE_LEVEL_VALUES,
   STRUCTURE_VALUE,
   ROGUE_GUN_COSTS,
@@ -102,8 +103,10 @@ function tryBuild(st: BuildState, build: keyof typeof PERSISTENT_BUILD_COSTS): b
   const kind = KIND_OF[build];
   const cap = CAP_L1[kind] ?? 99;
   if ((st.kinds[kind] ?? 0) >= cap && st.level === 1) return false;
-  if (st.cash < c.cash || st.wood < c.wood || st.stone < c.stone) return false;
-  st.cash -= c.cash; st.wood -= c.wood; st.stone -= c.stone;
+  // GĐ7 B3: giá $ leo +10% mỗi cái cùng loại đã xây (gỗ/đá giữ nguyên).
+  const cash = escalatedBuildCash(c.cash, st.kinds[kind] ?? 0);
+  if (st.cash < cash || st.wood < c.wood || st.stone < c.stone) return false;
+  st.cash -= cash; st.wood -= c.wood; st.stone -= c.stone;
   st.kinds[kind] = (st.kinds[kind] ?? 0) + 1;
   st.value += STRUCTURE_VALUE[kind as keyof typeof STRUCTURE_VALUE];
   st.level = levelFor(st.value);
