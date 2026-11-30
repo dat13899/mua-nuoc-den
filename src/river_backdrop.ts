@@ -57,7 +57,8 @@ export function renderRiverBackdrop(
   t01: number,
   storm: number,
   time: number,
-  bloodMoon: boolean = false
+  bloodMoon: boolean = false,
+  extraSky: boolean = false
 ) {
   const hy = Math.round((HORIZON_WORLD_Y - camY) * scale + viewH / 2);
   let [top, bot] = skyAt(t01);
@@ -112,6 +113,20 @@ export function renderRiverBackdrop(
       ctx.globalAlpha = night * (1 - storm) * (0.35 + 0.65 * tw) * (1 - y / hy);
       ctx.fillStyle = i % 7 === 0 ? '#ffe8c0' : '#dfe8ff';
       ctx.fillRect(x, y, 1, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Dai ngan ha: dai cheo cham mo tren troi dem, chi o muc Cao
+  if (night > 0.5 && extraSky) {
+    for (let i = 0; i < 60; i++) {
+      const mx = Math.floor(wrap(h1(i * 3.3) * (viewW + 200) + time * 0.6 - camX * scale * 0.02, viewW + 100)) - 50;
+      const my = Math.floor(hy * 0.12 + (mx / Math.max(1, viewW)) * hy * 0.45 + h1(i * 7.1) * hy * 0.12);
+      if (my >= hy - 4) continue;
+      const tw = 0.5 + 0.5 * Math.sin(time * 0.8 + i * 1.7);
+      ctx.globalAlpha = night * (1 - storm) * (0.1 + 0.16 * tw);
+      ctx.fillStyle = '#c8d4f0';
+      ctx.fillRect(mx, my, 1, 1);
     }
     ctx.globalAlpha = 1;
   }
@@ -219,6 +234,22 @@ export function renderRiverBackdrop(
     const y = riverTop + 1 + Math.floor(h1(i * 1.7) * Math.max(1, hy - riverTop - 2));
     const x = Math.floor(wrap(h1(i * 8.3) * 900 + time * 5 - camX * scale * 0.25, viewW + 20)) - 10;
     ctx.fillRect(x, y, 4 + (i % 3) * 2, 1);
+  }
+  // Vet sang mat troi/mat trang tren song xa: cot lap lanh dung duoi vi tri
+  // mat troi/mat trang, vang ban ngay, bac ban dem, do khi trang mau.
+  {
+    const col = bloodMoon ? '#ff8090' : isDay ? '#ffe8a0' : '#dfe8ff';
+    const cx = Math.max(8, Math.min(viewW - 8, bx));
+    for (let y = riverTop + 1; y < hy - 1; y += 2) {
+      const k = (y - riverTop) / Math.max(1, hy - riverTop);
+      const half = Math.round(4 + k * 14);
+      const tw = 0.5 + 0.5 * Math.sin(time * 3 + y * 1.3);
+      ctx.globalAlpha = (0.25 + 0.45 * tw) * (1 - k * 0.6) * (1 - storm * 0.7);
+      ctx.fillStyle = col;
+      const off = Math.round(Math.sin(time * 1.7 + y * 0.9) * 3);
+      ctx.fillRect(cx - half + off, y, half * 2, 1);
+    }
+    ctx.globalAlpha = 1;
   }
   const boatX = Math.floor(wrap(time * 7 - camX * scale * 0.25 + 300, viewW + 120)) - 60;
   const boatY = riverTop + 4;
