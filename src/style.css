@@ -421,6 +421,10 @@ body.crt-on #crtOverlay { display: block; }
   background: rgba(6, 8, 12, 0.82);
   border: 1px solid rgba(255, 184, 0, 0.35);
   color: var(--accent-amber);
+  /* Audit 4.8: pill tien/hon/cap khong duoc gay dong khi hang tien chen nhau
+     (tien 3 chu so chen pill cap thanh "CẤP" / "1" hai dong). */
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .bio-pill {
@@ -436,6 +440,9 @@ body.crt-on #crtOverlay { display: block; }
 .village-pill {
   border-color: rgba(127, 184, 168, 0.45);
   color: var(--accent-teal);
+  /* Audit 4.8: du rong cho "CẤP 1" 1 dong ke ca khi tien 3 chu so chen ngang. */
+  min-width: 62px;
+  justify-content: center;
 }
 
 .vital-row {

@@ -18,6 +18,9 @@ const game = read('src/game.ts');
 must(html, /id="villageLevelValue"/, 'HUD: phai co #villageLevelValue');
 must(html, /class="village-pill"/, 'HUD: phai co .village-pill');
 must(css, /\.village-pill\s*\{/, 'CSS: phai co .village-pill');
+must(css, /\.village-pill\s*\{[^}]*min-width:\s*62px/, 'CSS audit 4.8: .village-pill phai co min-width 62px');
+must(css, /\.cash-pill,\s*\.bio-pill,\s*\.hon-pill,\s*\.village-pill\s*\{[^}]*white-space:\s*nowrap/, 'CSS audit 4.8: cac pill tien/hon/cap phai nowrap');
+must(css, /\.cash-pill,\s*\.bio-pill,\s*\.hon-pill,\s*\.village-pill\s*\{[^}]*flex-shrink:\s*0/, 'CSS audit 4.8: cac pill khong duoc co lai khi chen nhau');
 must(ui, /`CẤP \$\{villageLevel\}`/, 'ui: syncHUD phai viet CẤP <cấp làng>');
 must(game, /this\.meta\.data\.village\.level/, 'game: syncHUD phai truyen cap lang tu meta');
 
