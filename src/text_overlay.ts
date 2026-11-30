@@ -46,14 +46,16 @@ export class TextOverlay {
 
   /** Text with a solid dark outline; size is in virtual pixels and scales with the screen.
    *  Chu dai qua 90% rong man hinh thi co tung nac 2px, neu van tran thi tach 2 dong. */
-  text(str: string, x: number, y: number, color: string, size: number, alpha = 1, align: CanvasTextAlign = 'center') {
+  /** Layout that text() will draw: shrink font + optional 2-line split.
+   *  Returns the drawn lines, the font size (CSS px) and the widest line
+   *  (CSS px), so a background plaque can be sized to the real text. */
+  layoutText(str: string, size: number): { lines: string[]; px: number; width: number } {
     const ctx = this.ctx;
-    if (!ctx || alpha <= 0) return;
+    if (!ctx) return { lines: [str], px: Math.max(15, Math.round(size * this.unit)), width: 0 };
     const maxW = this.cssW > 0 ? Math.round(this.cssW * 0.9) : Infinity;
     const MIN_PX = 12;
     let px = Math.max(15, Math.round(size * this.unit));
     ctx.save();
-    ctx.globalAlpha = alpha;
     ctx.font = `${px}px ${FONT}`;
     let tw = ctx.measureText(str).width;
     while (tw > maxW && px > MIN_PX) {
@@ -73,6 +75,19 @@ export class TextOverlay {
         }
       }
     }
+    ctx.font = `${px}px ${FONT}`;
+    let width = 0;
+    for (const ln of lines) width = Math.max(width, ctx.measureText(ln).width);
+    ctx.restore();
+    return { lines, px, width };
+  }
+
+  text(str: string, x: number, y: number, color: string, size: number, alpha = 1, align: CanvasTextAlign = 'center') {
+    const ctx = this.ctx;
+    if (!ctx || alpha <= 0) return;
+    const { lines, px } = this.layoutText(str, size);
+    ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.font = `${px}px ${FONT}`;
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';

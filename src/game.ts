@@ -18358,22 +18358,30 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const ps = this.promptScreen;
       if (v.buildMode) y = H - Math.round(o.unit * 102);
       else if (ps && ps.y > this.viewHeight * 0.55) y = Math.min(ps.y - Math.round(o.unit * 30), H - Math.round(o.unit * 70));
+      const full = `“${say.text}${say.done ? '”' : ''}`;
+      const sayLay = o.layoutText(full, 8);
       o.draw((ctx, u) => {
-        const fs = Math.max(15, Math.round(8 * u));
-        ctx.font = `${fs}px VT323, monospace`;
-        const tw = ctx.measureText(`“${say.text}”`).width;
-        const bw = Math.min(this.viewWidth * 0.8, tw + u * 24);
+        // Nen om theo layout that cua chu (rong dong dai nhat + pad, cao om het so dong),
+        // cap 90% nhu gioi han chu cua text() — truoc day cap 80% nen chu cho ra ngoai o man cao-hep/zoom xa.
+        const padX = u * 12;
+        const bw = Math.min(this.viewWidth * 0.9, sayLay.width + padX * 2);
         const bx = (this.viewWidth - bw) / 2;
+        const step = Math.round(sayLay.px * 1.1);
+        const textH = (sayLay.lines.length - 1) * step + sayLay.px;
+        const padY = u * 4;
+        const bh = textH + padY * 2;
+        const ty = y + Math.round(o.unit * 2);
+        const top = ty - textH / 2 - padY;
         const g = ctx.createLinearGradient(bx, 0, bx + bw, 0);
         g.addColorStop(0, 'rgba(8, 6, 4, 0)');
         g.addColorStop(0.15, `rgba(8, 6, 4, ${(0.7 * say.alpha).toFixed(2)})`);
         g.addColorStop(0.85, `rgba(8, 6, 4, ${(0.7 * say.alpha).toFixed(2)})`);
         g.addColorStop(1, 'rgba(8, 6, 4, 0)');
         ctx.fillStyle = g;
-        ctx.fillRect(bx, y - u * 10, bw, u * 18);
+        ctx.fillRect(bx, top, bw, bh);
       });
       o.text('— Bà Ngoại —', this.viewWidth / 2, y - Math.round(o.unit * 5), '#d8b888', 5.5, say.alpha * 0.85);
-      o.text(`“${say.text}${say.done ? '”' : ''}`, this.viewWidth / 2, y + Math.round(o.unit * 2), '#f8ecd0', 8, say.alpha);
+      o.text(full, this.viewWidth / 2, y + Math.round(o.unit * 2), '#f8ecd0', 8, say.alpha);
     }
     // Cum sinh ton (SO/NANG + BUNG) chung mot khung pixel (huong E, mon 3)
     o.draw((ctx, u) => {

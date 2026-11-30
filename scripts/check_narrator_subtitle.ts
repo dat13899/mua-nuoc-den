@@ -100,10 +100,6 @@ const VIEWPORTS = [
   { w: 390, h: 844 }, { w: 820, h: 1180 },
 ];
 const VIRTUAL_H = [216, 270, 324, 405];
-// Tam nen chi la dai nen mo dan o 2 dau, rong co tinh gioi han 80% man hinh
-// nen man cao-hep/zoom xa chu co the cho ra ngoai tam nen doi chut; ghi nhan
-// truong hop xau nhat de theo doi chu khong rot check (chu van hien du).
-let worstOverhang = { over: 0, where: '' };
 for (const line of allLines) {
   const str = `“${line}”`;
   for (const vp of VIEWPORTS) {
@@ -118,19 +114,20 @@ for (const line of allLines) {
           assert.ok(measure(ln, px) <= Math.round(vp.w * 0.9), `${name} ${vp.w}x${vp.h} vh${vh}: dong tran man hinh: ${JSON.stringify(ln)}`);
         }
       }
-      // Tam nen khung thoai (game.ts renderVillageHud): rong = min(80% man
-      // hinh, rong chu + 24u). Man cao-hep/zoom xa (vd 820x1180 vh216:
-      // u = 5,46, co chu thoai 44px) thi chu sau khi co nho van co the
-      // rong hon tam nen doi chut; chu van hien du (assert o tren), chi
-      // ghi nhan do cho lon nhat de theo doi.
+      // Tam nen khung thoai (game.ts renderVillageHud) om theo layout that
+      // cua chu: rong = min(90% man hinh, rong dong dai nhat + 24u), cao
+      // om het so dong. Truoc day cap 80% nen man cao-hep/zoom xa (vd
+      // 820x1180 vh216: u = 5,46) chu cho ra ngoai tam nen toi 80px.
       {
-        const fs = Math.max(15, Math.round(8 * u));
-        const tw = measureVt323Px(str, fs);
-        const plaque = Math.min(vp.w * 0.8, tw + u * 24);
         const drawn = layoutSubtitle(str, vp.w, px0, measureVt323Px);
         const widest = Math.max(...drawn.lines.map((l) => measureVt323Px(l, drawn.px)));
+        const plaque = Math.min(vp.w * 0.9, widest + u * 24);
         const over = widest - plaque;
-        if (over > worstOverhang.over) worstOverhang = { over, where: `${vp.w}x${vp.h} vh${vh} ${JSON.stringify(str.slice(0, 24))}…` };
+        assert.ok(over <= 0, `chu cho tam nen ${over.toFixed(0)}px o ${vp.w}x${vp.h} vh${vh}: ${JSON.stringify(str.slice(0, 24))}…`);
+        const step = Math.round(drawn.px * 1.1);
+        const textH = (drawn.lines.length - 1) * step + drawn.px;
+        const plaqueH = textH + u * 8;
+        assert.ok(plaqueH >= textH, 'tam nen thap hon khoi chu');
       }
     }
   }
@@ -144,7 +141,10 @@ assert.ok(sayAt >= 0, 'khong tim thay khoi ve subtitle Ba Ngoai trong game.ts');
 const sayBlock = gameSrc.slice(sayAt, gameSrc.indexOf('// Cum sinh ton', sayAt));
 assert.ok(sayBlock.includes('say.text'), 'khoi subtitle khong dung say.text');
 assert.ok(!sayBlock.includes('slice(') && !sayBlock.includes('substring(') && !sayBlock.includes('…'), 'khoi subtitle co cat chuoi');
-assert.ok(gameSrc.includes('Math.min(this.viewWidth * 0.8, tw + u * 24)'), 'cong thuc rong tam nen thoai doi');
+assert.ok(gameSrc.includes('o.layoutText(full, 8)'), 'tam nen khong dung layoutText cua chu');
+assert.ok(gameSrc.includes('sayLay.width'), 'tam nen khong om theo rong dong dai nhat');
+assert.ok(gameSrc.includes('sayLay.lines.length'), 'tam nen khong om theo so dong');
+assert.ok(!gameSrc.includes('Math.min(this.viewWidth * 0.8, tw + u * 24)'), 'cong thuc tam nen cu cap 80% van con');
 
 // --- 5. Mo phong logic go chu bang dung class Narrator that ---
 const stepNarrator = (pick: number): { tPrefix: number; tDone: number; tClear: number; doneText: string } => {
@@ -204,4 +204,4 @@ for (let i = 0; i < 3; i++) {
   assert.ok(t > 2.2 && t < 2.32, `sau PAUSED cau phai go xong sau ~2,24 s update, thay ${t.toFixed(2)} s`);
 }
 
-console.log(`narrator_subtitle OK (anh live = go chu o t=${sim.tPrefix.toFixed(2)}s, du cau o t=${sim.tDone.toFixed(2)}s, hien den t=${sim.tClear.toFixed(2)}s; chu cho tam nen nhieu nhat ${worstOverhang.over.toFixed(0)}px o ${worstOverhang.where})`);
+console.log(`narrator_subtitle OK (anh live = go chu o t=${sim.tPrefix.toFixed(2)}s, du cau o t=${sim.tDone.toFixed(2)}s, hien den t=${sim.tClear.toFixed(2)}s; tam nen bao du chu moi co man hinh/zoom)`);
