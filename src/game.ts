@@ -20128,7 +20128,7 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
       if (this.granny && this.camera.isVisible(this.granny.x, this.granny.y, 80)) this.depthQueue.push(this.granny.y, 54, this.granny);
       if (this.catMun && this.camera.isVisible(this.catMun.x, this.catMun.y, 80)) this.depthQueue.push(this.catMun.y, 60, this.catMun);
       if (this.cuGay && this.camera.isVisible(this.cuGay.x, this.cuGay.y, 80)) this.depthQueue.push(this.cuGay.y, 61, this.cuGay);
-      if (this.scholar && this.camera.isVisible(this.scholar.x, this.scholar.y, 80)) this.depthQueue.push(this.scholar.y, 54, this.scholar);
+      if (this.scholar && this.camera.isVisible(this.scholar.x, this.scholar.y, 80)) this.depthQueue.push(this.scholar.y, 95, this.scholar);
       if (this.starPriestess && this.camera.isVisible(this.starPriestess.x, this.starPriestess.y, 80)) this.depthQueue.push(this.starPriestess.y, 55, this.starPriestess);
       for (const b of this.boats) if (this.camera.isVisible(b.x, b.y, 80)) this.depthQueue.push(b.y, 24, b);
       for (const t of this.tombs) if (this.camera.isVisible(t.x, t.y, 70)) this.depthQueue.push(t.y, 25, t);
@@ -21135,7 +21135,7 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
           VP.drawGranny(ctx, gn.x, gn.y, this.runClock);
           break;
         }
-        case 54: {
+        case 95: {
           const sc2 = item.ref as { x: number; y: number };
           VP.drawScholar(ctx, sc2.x, sc2.y, this.runClock);
           break;

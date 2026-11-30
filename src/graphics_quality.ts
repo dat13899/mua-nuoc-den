@@ -4,12 +4,6 @@
 
 export type GraphicsQuality = 'THAP' | 'VUA' | 'CAO';
 
-export const GRAPHICS_QUALITY_LABELS: Record<GraphicsQuality, string> = {
-  THAP: 'Thấp (máy yếu, mượt nhất)',
-  VUA: 'Vừa (mặc định)',
-  CAO: 'Cao (đẹp nhất, máy khỏe)',
-};
-
 export interface QualityGates {
   /** Bloom hậu kỳ (WebGL) / quầng sáng additive mạnh: 0 = tắt, 0.6 = vừa, 1 = đủ */
   bloom: number;
