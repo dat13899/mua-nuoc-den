@@ -2592,3 +2592,29 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
   height: 48px;
   font-size: 0.8rem;
 }
+
+/* Audit 7.1 (bo sung): cum nut cham tranh chong HUD duoi o portrait,
+   tranh toolbar + dock o landscape */
+@media (max-width: 480px) and (orientation: portrait) {
+  .touch-joy { bottom: 246px; }
+  .touch-fire { bottom: 246px; }
+  .touch-act-interact { bottom: 262px; }
+  .touch-act-reload { bottom: 346px; }
+  .touch-act-dash { bottom: 346px; }
+  /* Nut phu XAY/GHE/DAN/II xep 2x2 o mep trai, tren joystick, duoi bang dot */
+  .touch-side {
+    left: 18px;
+    bottom: 378px;
+    width: 104px;
+    flex-wrap: wrap;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .touch-joy { left: 12px; bottom: 205px; }
+  .touch-fire { right: 12px; bottom: 150px; }
+  .touch-act-interact { right: 104px; bottom: 160px; }
+  .touch-act-reload { right: 12px; bottom: 244px; }
+  .touch-act-dash { right: 72px; bottom: 244px; }
+  /* Nut phu doi xuong duoi bang dot, tranh vung cum nut phai */
+  .touch-side { left: auto; right: 180px; top: 66px; bottom: auto; }
+}
