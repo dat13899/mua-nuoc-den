@@ -19402,7 +19402,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     this.renderFpsLine(o);
     const ch = this.character;
-    if (ch) {
+    // GĐ6: chế độ xây — ẩn cụm cấp/XP/kỹ năng (nằm đúng vùng ô xây, chồng lên nhau); tắt xây là hiện lại
+    if (ch && !v.buildMode) {
       o.draw((ctx, u) => {
         const w = Math.round(u * 44);
         const x = Math.round(this.viewWidth / 2 - w / 2);
@@ -19433,7 +19434,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (say) {
       let y = H - Math.round(o.unit * 70);
       const ps = this.promptScreen;
-      if (v.buildMode) y = H - Math.round(o.unit * 102);
+      if (v.buildMode) y = H - Math.round(o.unit * 132);
       else if (ps && ps.y > this.viewHeight * 0.55) y = Math.min(ps.y - Math.round(o.unit * 30), H - Math.round(o.unit * 70));
       const full = `“${say.text}${say.done ? '”' : ''}`;
       const sayLay = o.layoutText(full, 8);
@@ -19571,7 +19572,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       o.text(v.charms.map((c) => CHARMS[c].name).join(' · '), 14 + v.charms.length * px * 9 + 6, cy + px * 3, '#f0e0b0', 6, 1, 'left');
     }
     if (!v.buildMode) {
-      o.text('C: dựng · X: dừa · Z: lao · U: đuốc', this.viewWidth - 10, H - Math.round(o.unit * 69), '#e8dcc0', 6, 0.55, 'right');
+      o.text('C: xây làng · X: dừa · Z: lao · U: đuốc', this.viewWidth - 10, H - Math.round(o.unit * 69), '#e8dcc0', 6, 0.55, 'right');
       o.text(`Y: gọi Mực · M: bản đồ · N: cắm cọc · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, this.viewWidth - 10, H - Math.round(o.unit * 62), '#e8dcc0', 6, 0.55, 'right');
     }
     if (!v.buildMode) return;
