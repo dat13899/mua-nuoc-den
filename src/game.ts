@@ -47,7 +47,8 @@ import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
 import { nextChapter, RiverMapId, RIVER_MAPS, isRiverMap } from './delta_chapters';
-import { renderPoi, renderFireflies, renderBench, renderGauge, drawStranger, drawStrangerGlow, palmShape, drawVillager, renderStiltHouseReflection, houseFacadeH } from './delta_render';
+import { renderPoi, renderBench, renderGauge, drawStranger, palmShape, drawVillager, renderStiltHouseReflection, houseFacadeH } from './delta_render';
+import { renderNightGlows } from './render_passes';
 import { Atmosphere } from './atmosphere';
 import { qualityGates, leafCountFor, type GraphicsQuality } from './graphics_quality';
 import { FpsCounter } from './fps_counter';
@@ -18349,33 +18350,23 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       this.camera.restoreTransform(ctx);
     }
+    // Audit 10.2 (lat 1): khoi glow dem tach sang render_passes.ts
     if (this.terrain.delta && this.terrain.isNight) {
       this.camera.applyTransform(ctx);
-      renderFireflies(ctx, vLeft, vTop, vW, vH, this.runClock, (x, y) => this.terrain.delta!.elevationAt(x, y));
-      this.serpent?.renderGlow(ctx, this.runClock);
-      if (this.stranger) drawStrangerGlow(ctx, this.stranger.x, this.stranger.y, this.runClock, this.stranger.fake);
-      for (const m of this.wisps.list) m.renderGlow(ctx, this.runClock);
-      for (const m of this.maLai) m.renderGlow(ctx, this.runClock);
-      // drowned with a silver purse at the belt glint in the dark
-      const tw = Math.floor(this.runClock * 4) % 3;
-      for (const z of this.zombies) {
-        if (z.isDead || !this.hasPurse(z) || !this.camera.isVisible(z.x, z.y, 30)) continue;
-        const x = Math.round(z.x / 2) * 2 + 6;
-        const y = Math.round(z.y / 2) * 2 - 22;
-        ctx.fillStyle = '#c8a040';
-        ctx.fillRect(x - 2, y, 6, 6);
-        ctx.fillStyle = '#fff0a0';
-        if (tw === 0) {
-          ctx.fillRect(x, y - 4, 2, 2);
-          ctx.fillRect(x - 4, y + 2, 2, 2);
-          ctx.fillRect(x + 4, y + 2, 2, 2);
-        } else ctx.fillRect(x, y + 2, 2, 2);
-      }
-      // Người Chìm ban đêm: rim-light mờ + mắt phát sáng nhẹ để thấy địch mà không mất không khí kinh dị
-      for (const z of this.zombies) {
-        if (z.isDead || !this.camera.isVisible(z.x, z.y, 60)) continue;
-        z.renderNightGlow(ctx, this.assets, this.player, this.nightOmens.event === 'TRANG_MAU');
-      }
+      renderNightGlows(ctx, vLeft, vTop, vW, vH, {
+        serpent: this.serpent,
+        stranger: this.stranger,
+        wisps: this.wisps,
+        maLai: this.maLai,
+        zombies: this.zombies,
+        runClock: this.runClock,
+        assets: this.assets,
+        player: this.player,
+        bloodMoon: this.nightOmens.event === 'TRANG_MAU',
+        isVisible: (x, y, r) => this.camera.isVisible(x, y, r),
+        hasPurse: (z) => this.hasPurse(z),
+        elevationAt: (x, y) => this.terrain.delta!.elevationAt(x, y),
+      });
       this.camera.restoreTransform(ctx);
     }
     if (this.torches.count) {
