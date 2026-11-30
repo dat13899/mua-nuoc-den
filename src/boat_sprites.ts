@@ -68,21 +68,33 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
     p.rect(3, 33, 42, 1, '#7a5230');
     p.line(4, 36, 44, 36, '#2a1a08', 1); // van go than ghe
     p.line(4, 38, 44, 38, '#2a1a08', 1);
+    p.px(8, 34, '#2a1a08'); // dinh tan than ghe
+    p.px(20, 34, '#2a1a08');
+    p.px(32, 34, '#2a1a08');
+    p.rect(3, 40, 42, 1, '#2a1a08'); // duong nuoc
     p.rect(42, 30, 5, 3, '#140e08');
     p.rect(41, 34, 2, 1, '#c8c0a8');
     p.px(41, 34, '#1a1008'); // con nguoi mat ghe
     p.rect(41, 35, 2, 1, '#c83a2a');
+    p.line(44, 30, 46, 33, '#8a6a34', 1); // day buoc mui ghe
+    p.line(4, 41, 44, 41, '#7a9ab0', 1); // vet nuoc sau ghe
     // mui: an arched woven roof over the back half
     p.rect(6, 24, 20, 9, '#1a120a');
     p.rect(7, 24, 18, 2, '#a8884a');
     for (let xx = 8; xx < 26; xx += 3) p.rect(xx, 26, 1, 6, '#6a4e28');
     p.line(7, 28, 25, 28, '#8a6a3a', 1); // nan mui dan cheo
     p.line(7, 31, 25, 31, '#8a6a3a', 1);
+    p.line(10, 24, 10, 33, '#6a4e28', 1); // day buoc mui
+    p.line(20, 24, 20, 33, '#6a4e28', 1);
     // a potted plant on the deck
     p.rect(31, 27, 3, 3, '#7a3a1e');
     p.rect(30, 25, 5, 3, '#3e7a2e');
     p.rect(31, 24, 2, 1, '#6aaa3e');
     p.px(32, 24, '#8ac850'); // dot la non
+    p.rect(27, 29, 5, 3, '#6a4a28'); // ro trai cay tren ghe
+    p.px(28, 28, '#e8a040'); // cam
+    p.px(30, 28, '#d83a2a'); // man
+    p.px(29, 28, '#e8c820'); // chuoi
     // cây bẹo: a tall pole at the bow with the sample hung from the top
     p.rect(35, 0, 3, 33, '#1a120a');
     p.rect(36, 0, 1, 33, '#6a4a24');
@@ -171,6 +183,9 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
     p.px(15, 26, '#c89068'); // mui
     p.px(16, 26, '#7a2a20'); // mieng
     p.rect(17, 27, 2, 3, '#8a4a6a'); // tay chong ghe
+    p.rect(13, 27, 2, 3, '#8a4a6a'); // tay kia chong ghe
+    p.px(14, 25, '#d8a878'); // tai
+    p.px(15, 27, '#e8dfc8'); // cuc ao
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -184,10 +199,17 @@ export function drawRowBoatSprite(ctx: Ctx, x: number, y: number, face: number, 
     p.box(3, 14, 30, 4, '#5a3a1e');
     p.rect(3, 14, 30, 1, '#7a5230');
     p.line(4, 16, 32, 16, '#3a2410', 1); // van go than ghe
+    p.line(4, 17, 32, 17, '#3a2410', 1); // van go than ghe thu hai
+    p.px(6, 15, '#2a1a08'); // dinh tan than ghe
+    p.px(18, 15, '#2a1a08');
+    p.px(30, 15, '#2a1a08');
+    p.rect(3, 18, 30, 1, '#2a1a08'); // duong nuoc
     p.rect(29, 16, 3, 1, '#f0e8d0'); // mat ghe
     p.px(30, 16, '#1a1008');
     p.rect(31, 12, 3, 2, '#1a120a');
+    p.px(32, 11, '#8a6a34'); // day buoc mui ghe
     p.rect(2, 12, 3, 2, '#1a120a');
+    p.rect(2, 11, 2, 1, '#8a6a34'); // cuon day thung mui
     p.rect(28, 15, 2, 1, '#c83a2a');
     if (vendor) {
       // goods under a little awning on a pole: baskets of fruit and a smoking pot
@@ -197,6 +219,10 @@ export function drawRowBoatSprite(ctx: Ctx, x: number, y: number, face: number, 
       p.px(13, 12, '#e8a040');
       p.px(15, 12, '#d83a2a');
       p.px(14, 12, '#e8c820'); // trai cay tren ghe
+      p.rect(23, 13, 4, 3, '#3a6a2a'); // ro rau
+      p.px(23, 12, '#6aaa3e'); // la rau
+      p.px(25, 12, '#8ac850');
+      p.px(17, 12, '#c8c8c8'); // ca tren ghe
       p.rect(18, 13, 4, 3, '#3a3a3a');
       p.px(19, 13, '#8a8a8a'); // nap noi
     }
@@ -210,13 +236,20 @@ export function drawRowBoatSprite(ctx: Ctx, x: number, y: number, face: number, 
     p.line(6, 2, 12, 2, '#8a6a34', 1); // vong dan non
     p.rect(8, 0, 3, 1, '#e8d6a0');
     p.fx(10, 4, 1, 1, '#1a1008'); // mat
+    p.px(10, 3, '#1a1008'); // long may
+    p.px(7, 4, '#d8a878'); // tai
     p.px(9, 4, '#c89068'); // mui
     p.px(9, 5, '#7a2a20'); // mieng
     p.rect(9, 7, 3, 2, vendor ? '#8a4a6a' : '#3a5a8a'); // tay cam mai cheo
     p.rect(8, 12, 3, 4, '#2a2420');
+    p.line(9, 12, 9, 15, '#14100c', 1); // khe hai chan
+    p.px(9, 15, '#6a4a2a'); // quai dep
     p.line(6 + sweep, 8, 2 + sweep, 16, '#8a6a34');
     p.rect(1 + sweep, 15, 3, 3, '#6a4a24');
     p.px(2 + sweep, 16, '#8a6a3a'); // anh sang tren mai cheo
+    p.line(1 + sweep, 15, 1 + sweep, 18, '#a8884a', 1); // mep mai cheo
+    p.px(3 + sweep, 18, '#e8f0f0'); // bot nuoc
+    p.line(4, 19, 30, 19, '#7a9ab0', 1); // vet nuoc sau ghe
   });
   blit(ctx, b, x, y, face < 0, 1);
 }

@@ -983,6 +983,8 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r('#1a1612', -8, -12, 16, 8); // noi gang
       r('#3a3a3a', -8, -12, 16, 2);
       r('#6a4a2a', -4, -12, 8, 2); // mon an trong noi
+      r('#e8e0c8', -2, -12, 1, 1); // hat muoi trong noi
+      r('#4a7a2a', 2, -12, 1, 1); // la thom
       if (beat) {
         r('#e8e8e0', -2, -22, 4, 4);
         r('#d8d8d0', 2, -26, 2, 2);
@@ -1003,6 +1005,8 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r('#a8885a', -2, -10, 10, 1);
       r('#3d5488', 12, -6, 8, 6); // dong do giat
       r('#c84a3a', 14, -8, 6, 4);
+      r('#e8e0c8', 13, -6, 2, 2); // cuc xa phong
+      r('#7a4a8a', 12, -12, 6, 2); // ao phoi tren day
       if (beat) {
         r('#f0f0e8', -6, -12, 2, 2);
         r('#f0f0e8', 2, -14, 2, 2);
@@ -1020,6 +1024,8 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
         r(c, 8 + i * 10 + sw, -46, 4, 10);
         r('#7a2a20', 6 + i * 10 + sw, -48, 8, 2);
         r('#e8c850', 9 + i * 10 + sw, -34, 2, 2); // tua den long
+        r('#8a6a34', 10 + i * 10 + sw, -48, 1, 2); // day treo den
+        r('#3a2a1a', 6, -50, 2, 2); // dinh dong khung den
       });
     }
     const sitting = home && (role === 'FISHER' || role === 'HEALER' || role === 'COOK' || role === 'WASH');
@@ -1035,6 +1041,10 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r(pants, 2, -12, 4, 10);
       r('#3a2a1a', -4, -2, 4, 2);
       r('#3a2a1a', 2, -2, 4, 2);
+      r(sh(pants, 1.4), -3, -11, 1, 8); // nep gap ong quan
+      r(sh(pants, 1.4), 3, -11, 1, 8);
+      r('#0a0806', -4, -1, 4, 1); // de dep
+      r('#0a0806', 2, -1, 4, 1);
       r('#6a4a2a', -3, -3, 2, 1); // quai dep
       r('#6a4a2a', 3, -3, 2, 1);
     }
@@ -1053,6 +1063,8 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
     r(shirtD, -4, -16 + lift, 4, 3); // tui ao
     r(shirtLit, -4, -16 + lift, 4, 1);
     r(shirtLit, -6, -24 + lift, 12, 1); // chi co ao
+    r(shirtD, -5, -20 + lift, 1, 1); // tho vai ao ba ba
+    r(shirtD, 5, -17 + lift, 1, 1);
     r(shirtD, -3, -22 + lift, 1, 10); // nep gap ao
     r(shirtD, 3, -22 + lift, 1, 10);
     if (role === 'COOK') {
@@ -1066,6 +1078,8 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
     r('#1a1008', 0, -30 + lift, 2, 2);
     r('#1a1008', -3, -30 + lift, 2, 2); // mat thu hai
     r('#ffffff', 0, -30 + lift, 1, 1); // anh sang trong mat
+    r('#1a1008', -3, -31 + lift, 2, 1); // long may
+    r('#1a1008', 0, -31 + lift, 2, 1);
     r('#ffffff', -3, -30 + lift, 1, 1);
     r(skin, -6, -32 + lift, 2, 3); // tai
     r(skin, 4, -32 + lift, 2, 3);
@@ -1088,6 +1102,10 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r('#e8d6a0', -6, -38 + lift, 12, 2);
       r('#e8d6a0', -2, -40 + lift, 4, 2);
       r('#8a6a34', -10, -35 + lift, 20, 1); // vong dan non la
+      r('#a8884a', -7, -37 + lift, 1, 2); // van la non toa ra
+      r('#a8884a', 5, -37 + lift, 1, 2);
+      r('#5a4a2a', 5, -33 + lift, 1, 3); // day deo non
+      r('#5a4a2a', 5, -30 + lift, 2, 1); // nut that day deo
     }
     // Arms and the trade
     if (!home) {
@@ -1114,6 +1132,8 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r(skin, 12 + reach, -16 + lift, 4, 4);
       r('#c8b07a', 14 + reach, -18 + lift, 2, 2);
       r('#e8e0c8', 16 + reach, -16 + lift, 4, 1); // soi chi
+      r('#c8b07a', 12 + reach, -20 + lift, 2, 2); // kim dan luoi
+      r('#8a7a5a', 22, -24, 2, 2); // nut luoi thu ba
     } else if (role === 'COOK') {
       // Tay khuay noi theo nhip, thia go cham vao noi
       const stir = beat ? 4 : 0;

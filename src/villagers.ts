@@ -413,6 +413,8 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
     R('#3a2a1a', 2 - legA, -2, 4, 2);
     R('#1a1008', -4 + legA, -1, 4, 1); // de dep
     R('#1a1008', 2 - legA, -1, 4, 1);
+    R(sh(L.pants, 1.4), -3 + legA, -11, 1, 8); // nep gap ong quan
+    R(sh(L.pants, 1.4), 3 - legA, -11, 1, 8);
     R('#6a4a2a', -3 + legA, -3, 2, 1); // quai dep
     R('#6a4a2a', 3 - legA, -3, 2, 1);
     // Body (ao ba ba) leaning forward a little when bent over, old, or fleeing
@@ -432,6 +434,8 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
     R(shirtD, -3 + lean, -22 + top, 1, 10); // nep gap ao ba ba
     R(shirtD, 3 + lean, -22 + top, 1, 10);
     R(shirtD, -6 + lean, -13 + top, 12, 1); // duong chi gau ao
+    R(shirtD, -5 + lean, -20 + top, 1, 1); // tho vai ao ba ba
+    R(shirtD, 5 + lean, -17 + top, 1, 1);
     if (L.old) R(sh(L.shirt, 0.85), -6 + lean, -14 + top, 12, 1); // nep nhan ao cu
     // Head
     const hx = lean + (bend ? 2 : 0);
@@ -452,11 +456,14 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
       R('#ffffff', 2 + hx + (v.look === -1 ? -2 : 0), hy + 5, 1, 1); // anh sang trong mat
       if (v.look === 1) R('#ffffff', -2 + hx, hy + 5, 1, 1);
     }
+    R(L.hair, -3 + hx, hy + 4, 3, 1); // long may
+    R(L.hair, 1 + hx, hy + 4, 3, 1);
     R(L.skin, -6 + hx, hy + 4, 2, 3); // tai
     R(L.skin, 4 + hx, hy + 4, 2, 3);
     const skinD = sh(L.skin, 0.72);
     if (L.old) {
       R('#a8a49c', 0 + hx, hy + 8, 4, 2); // rau bac
+      R('#a8a49c', -1 + hx, hy + 7, 6, 1); // ria mep bac
       R(sh(L.skin, 0.82), -3 + hx, hy + 7, 4, 1); // nep nhan duoi mat
       R(sh(L.skin, 0.8), -3 + hx, hy + 3, 6, 1); // nep nhan tran
     } else {
@@ -485,6 +492,9 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
       R('#8a6a34', -10 + hx, hy, 20, 1); // vong dan non la
       R('#8a6a34', -4 + hx, hy - 4, 8, 1);
       R('#5a4a2a', 5 + hx, hy + 2, 1, 6); // day deo non
+      R('#a8884a', -7 + hx, hy - 2, 1, 2); // van la non toa ra
+      R('#a8884a', 5 + hx, hy - 2, 1, 2);
+      R('#5a4a2a', 5 + hx, hy + 8, 2, 1); // nut that day deo non
     } else if (L.hat === 'KHAN_RAN') {
       R('#2a2622', -6 + hx, hy - 1, 12, 4);
       R('#e8e0d0', -4 + hx, hy - 1, 2, 2);
@@ -594,6 +604,10 @@ export function drawKidSprite(ctx: CanvasRenderingContext2D, x: number, y: numbe
     p.rect(5, 11, 1, 2 + step, '#2a2420');
     p.ball(4, 8, 3, 2.6, lost ? '#c84a3a' : '#e8d8a8');
     p.rect(3, 7, 2, 1, '#f0e0b8');
+    p.rect(1, 7, 1, 3, lost ? '#c84a3a' : '#e8d8a8'); // tay tre con
+    p.rect(6, 7, 1, 3, lost ? '#c84a3a' : '#e8d8a8');
+    p.px(1, 10, '#d8a878'); // ban tay
+    p.px(6, 10, '#d8a878');
     p.px(4, 8, '#fff8ec'); // cuc ao
     p.ball(4, 4, 2.4, 2.2, '#d8a878');
     p.rect(2, 1, 4, 2, '#1a1410'); // hair
@@ -608,7 +622,9 @@ export function drawKidSprite(ctx: CanvasRenderingContext2D, x: number, y: numbe
     p.px(6, 4, '#1a1410');
     p.px(4, 9, '#fff8ec'); // cuc ao thu hai
     p.rect(1, 14, 3, 1, '#3a2a1a'); // de dep
+    p.px(2, 14, '#6a4a2a'); // quai dep
     p.rect(4, 14, 3, 1, '#3a2a1a');
+    p.px(5, 14, '#6a4a2a'); // quai dep
     p.fx(4, 4, 1, 1, '#141008');
     if (lost) p.fx(7, 7 + step, 1, 1, '#e8ff8a'); // firefly jar in hand
   });
@@ -635,19 +651,29 @@ export function drawMilitiaSprite(
     p.zoom(2);
     // legs, olive uniform, belt, head and pith helmet, drawn facing right
     p.rect(9, 16, 2, 5, '#14100c');
+    p.px(10, 17, '#3a3438'); // nep gap ong quan
+    p.px(15, 17, '#3a3438');
     p.rect(14, 16, 2, 5, '#14100c');
     p.rect(8, 20, 4, 1, '#2a2018'); // mui giay
+    p.rect(8, 21, 4, 1, '#0a0806'); // de giay
     p.rect(13, 20, 4, 1, '#2a2018');
+    p.rect(13, 21, 4, 1, '#0a0806'); // de giay
     p.rect(7, 8, 12, 8, '#6a6a3a');
     p.rect(11, 7, 4, 1, '#8a8a4a'); // co ao
     p.rect(7, 8, 2, 8, '#8a8a4a');
     p.rect(7, 13, 12, 1, '#3a2a1a');
     p.rect(12, 13, 2, 1, '#c8a040'); // khoa that lung
+    p.rect(7, 9, 2, 6, '#6a6a3a'); // tay trai
+    p.rect(7, 13, 2, 1, '#8a8a4a'); // bo tay ao
+    p.px(7, 15, '#d8a878'); // ban tay
     p.rect(8, 10, 3, 2, '#5a5a30'); // tui nguc
     p.px(9, 10, '#8a8a4a');
+    p.rect(14, 10, 3, 2, '#5a5a30'); // tui nguc thu hai
+    p.px(15, 10, '#8a8a4a'); // cuc tui
     p.rect(15, 13, 3, 2, '#4a3a22'); // tui dan o that lung
     p.ball(13, 4, 3.4, 3, '#d8a878');
     p.fx(15, 4, 1, 1, '#1a1008');
+    p.px(15, 3, '#3a2a1a'); // long may
     p.px(16, 5, '#a87a4a'); // mui
     p.rect(14, 6, 2, 1, '#7a2a20'); // mieng
     p.rect(10, 3, 1, 4, '#3a2a1a'); // day deo mu coi
