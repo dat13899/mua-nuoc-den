@@ -163,3 +163,181 @@ export function normalizeRogueMeta(raw: unknown): RogueMetaData {
   d.chaptersDone = clampInt(intOr(raw.chaptersDone, 0), 0, MAX_CHAPTERS_DONE);
   return d;
 }
+
+// ------------------------------------------------------------------ GĐ2: xây làng
+// Logic thuần (không chạm DOM/canvas) để check Node import được. Game (game.ts,
+// village.ts, terrain.ts) gọi các hàm này; mọi số đều theo kế hoạch mục 2.1/4,
+// trừ chỗ ghi rõ là giữ thang cũ của game (HP barricade/bẫy).
+// QUY ƯỚC QUAN TRỌNG: VillageStructure.x/y KHÔNG phải tọa độ world tuyệt đối mà
+// là OFFSET so với tâm làng (delta.village) — vị trí làng đổi theo seed mỗi run,
+// nên lúc khôi phục phải cộng offset với tâm làng của run hiện tại rồi kiểm tra lại.
+
+/** 13 blueprint được giữ lại qua các lần chơi: 9 loại cũ gộp + 4 loại mới. */
+export type PersistentBuildKind =
+  | 'RAO' | 'TUONG' | 'CHONG' | 'PHAO' | 'THAP' | 'CHOI' | 'DEN' | 'AO_CA' | 'TO_ONG'
+  | 'TUONG_DA' | 'NHA_DAN' | 'KHO' | 'GIENG';
+
+export const PERSISTENT_BUILD_KINDS: readonly PersistentBuildKind[] = [
+  'RAO', 'TUONG', 'CHONG', 'PHAO', 'THAP', 'CHOI', 'DEN', 'AO_CA', 'TO_ONG',
+  'TUONG_DA', 'NHA_DAN', 'KHO', 'GIENG',
+];
+
+export interface PersistentBuildCost {
+  cash: number;
+  wood: number;
+  stone: number;
+}
+
+/**
+ * Giá xây công trình vĩnh viễn: $ + gỗ/đá (kế hoạch mục 2.1). RAO/CHOI rẻ hơn
+ * TUONG/THAP cùng họ vì yếu hơn (rào tre 320 HP so với tường đất 960 HP).
+ */
+export const PERSISTENT_BUILD_COSTS: Record<PersistentBuildKind, PersistentBuildCost> = {
+  RAO: { cash: 25, wood: 5, stone: 0 },
+  TUONG: { cash: 40, wood: 8, stone: 0 },
+  CHONG: { cash: 25, wood: 5, stone: 0 },
+  PHAO: { cash: 80, wood: 5, stone: 0 },
+  THAP: { cash: 150, wood: 25, stone: 0 },
+  CHOI: { cash: 100, wood: 15, stone: 0 },
+  DEN: { cash: 20, wood: 2, stone: 0 },
+  AO_CA: { cash: 50, wood: 5, stone: 0 },
+  TO_ONG: { cash: 50, wood: 5, stone: 0 },
+  TUONG_DA: { cash: 120, wood: 20, stone: 10 },
+  NHA_DAN: { cash: 100, wood: 15, stone: 0 },
+  KHO: { cash: 60, wood: 10, stone: 0 },
+  GIENG: { cash: 70, wood: 0, stone: 10 },
+};
+
+/** Blueprint cũ -> loại công trình lưu vĩnh viễn (GĐ1). */
+export const BUILD_KIND_TO_STRUCTURE_KIND: Record<PersistentBuildKind, VillageStructureKind> = {
+  RAO: 'TUONG_GO',
+  TUONG: 'TUONG_GO',
+  CHONG: 'BAY_CHONG',
+  PHAO: 'BAY_NO',
+  THAP: 'THAP_CANH',
+  CHOI: 'THAP_CANH',
+  DEN: 'DEN_LONG',
+  AO_CA: 'VUON_LANG',
+  TO_ONG: 'VUON_LANG',
+  TUONG_DA: 'TUONG_DA',
+  NHA_DAN: 'NHA_DAN',
+  KHO: 'KHO',
+  GIENG: 'GIENG',
+};
+
+/** Cấp làng tối thiểu để mở từng loại (kế hoạch mục 2.1). */
+export const STRUCTURE_MIN_LEVEL: Record<VillageStructureKind, number> = {
+  TUONG_GO: 1,
+  TUONG_DA: 2,
+  BAY_CHONG: 1,
+  BAY_NO: 2,
+  THAP_CANH: 2,
+  NHA_DAN: 1,
+  KHO: 3,
+  VUON_LANG: 3,
+  GIENG: 3,
+  DEN_LONG: 1,
+};
+
+/** Số lượng tối đa mỗi loại theo cấp làng [cấp 1, cấp 2, cấp 3]. */
+export const STRUCTURE_CAPS: Record<VillageStructureKind, [number, number, number]> = {
+  TUONG_GO: [6, 12, 20],
+  TUONG_DA: [0, 6, 12],
+  BAY_CHONG: [8, 14, 20],
+  BAY_NO: [0, 6, 10],
+  THAP_CANH: [0, 3, 5],
+  NHA_DAN: [3, 5, 8],
+  KHO: [0, 0, 2],
+  VUON_LANG: [0, 0, 3],
+  GIENG: [0, 0, 2],
+  DEN_LONG: [6, 10, 14],
+};
+
+/**
+ * Ngưỡng tổng giá trị $ công trình vĩnh viễn để lên cấp làng (cấp 2: $300,
+ * cấp 3: $900). Chỉ tính giá $ (không tính gỗ/đá) cho đơn giản; dân làng
+ * (kế hoạch: "giá trị công trình + số dân") sẽ cộng vào ở GĐ3.
+ */
+export const VILLAGE_LEVEL_VALUES = [0, 300, 900];
+export function villageLevelForValue(value: number): number {
+  if (value >= VILLAGE_LEVEL_VALUES[2]) return 3;
+  if (value >= VILLAGE_LEVEL_VALUES[1]) return 2;
+  return 1;
+}
+
+/**
+ * Giá trị tối đa runtime của từng blueprint vĩnh viễn, theo thang cũ của game:
+ * barricade health (rào 320, tường đất 960 — xem terrain.addBarricade ở tryBuild),
+ * bẫy life (hố chông 22 giây đâm, phao 1 lần, chòi 30), tháp/đèn/ao/ong không hao
+ * (tháp: lifeTime 9999 như tháp có dân gác; đèn/ao/ong: life 1e9).
+ * Tường đá mới: 1500 — phải cứng hơn tường đất 960 (kế hoạch ghi HP 300 theo thang
+ * khác, không dùng được chung với thang barricade). Nhà 600, kho/giếng 400.
+ */
+export const PERSISTENT_RUNTIME_MAX: Record<PersistentBuildKind, number> = {
+  RAO: 320,
+  TUONG: 960,
+  TUONG_DA: 1500,
+  NHA_DAN: 600,
+  KHO: 400,
+  GIENG: 400,
+  CHONG: 22,
+  PHAO: 1,
+  THAP: 9999,
+  CHOI: 30,
+  DEN: 1e9,
+  AO_CA: 1e9,
+  TO_ONG: 1e9,
+};
+
+/** Đổi giá trị runtime (máu/thời gian sống) sang HP lưu (0..maxHp của loại). */
+export function runtimeToSavedHp(kind: VillageStructureKind, runtime: number, runtimeMax: number): number {
+  const maxHp = VILLAGE_STRUCTURE_MAX_HP[kind];
+  if (runtime <= 0) return 0;
+  if (runtime >= runtimeMax) return maxHp;
+  return Math.max(1, Math.ceil((runtime / runtimeMax) * maxHp));
+}
+
+/** Đổi HP lưu sang giá trị runtime. */
+export function savedHpToRuntime(kind: VillageStructureKind, hp: number, runtimeMax: number): number {
+  const maxHp = VILLAGE_STRUCTURE_MAX_HP[kind];
+  if (hp <= 0) return 0;
+  if (hp >= maxHp) return runtimeMax;
+  return (hp / maxHp) * runtimeMax;
+}
+
+/**
+ * Kiểm tra vòng tường có bịt kín làng không. Lấy mẫu 24 điểm trên 3 vòng tròn
+ * (0.5r, 0.7r, 0.95r — làng là ellipse dẹt, y nhân 0.8 như code game); một điểm
+ * bị chặn nếu nằm trong/gần (30 world) một hình chữ nhật tường. Bịt kín = có
+ * một vòng mà mọi điểm đều bị chặn. Rects phải gồm cả tường sắp đặt.
+ */
+export function villageRingSealed(
+  rects: { x: number; y: number; w: number; h: number }[],
+  cx: number,
+  cy: number,
+  r: number
+): boolean {
+  const N = 24;
+  for (const frac of [0.5, 0.7, 0.95]) {
+    const R = r * frac;
+    let allBlocked = true;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      const px = cx + Math.cos(a) * R;
+      const py = cy + Math.sin(a) * R * 0.8;
+      let blocked = false;
+      for (const rc of rects) {
+        if (px > rc.x - 30 && px < rc.x + rc.w + 30 && py > rc.y - 30 && py < rc.y + rc.h + 30) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) {
+        allBlocked = false;
+        break;
+      }
+    }
+    if (allBlocked) return true;
+  }
+  return false;
+}
