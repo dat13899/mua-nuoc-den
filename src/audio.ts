@@ -386,7 +386,14 @@ export class SoundManager {
     // River chapters: pentatonic plucks with a bent (đàn bầu-like) tail instead of the cyber arpeggio
     const pentatonic = [293.66, 329.63, 392.0, 440.0, 523.25, 587.33];
     if (this.ambience && this.musicIntensity === 'CALM') {
-      if (step % 8 === 0 && Math.random() < 0.6) {
+      // Audit 8.4: ban ngay qua thua (1 not/3,1s: 2 co hoi/vong 16 buoc x 60%)
+      // -> day len ~3 not/3,7s (4 co hoi x 80%) + lop pad tram D3 (146,83 Hz)
+      // moi vong 16 buoc de nen khong trong. Am luong giu nho (pluck 0.03,
+      // pad 0.012) de van la nhac nen ban ngay, khong lan am thanh moi truong.
+      if (step === 0) {
+        this.playSynthNote(t, 146.83, 2.2, 0.012, 'sine');
+      }
+      if (step % 4 === 0 && Math.random() < 0.8) {
         const f = pentatonic[Math.floor(Math.random() * pentatonic.length)];
         this.playGlide(t, f, f * (Math.random() < 0.5 ? 1.06 : 0.94), 1.1, 0.03, 'sine');
       }

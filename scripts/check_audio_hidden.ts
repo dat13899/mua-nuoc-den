@@ -29,4 +29,15 @@ must(game, /if \(this\.state === GameState\.PLAYING\) this\.updateMusicState\(\)
 // Input van clear phim khi an tab (khong dinh phim).
 must(read('src/input.ts'), /visibilitychange[\s\S]*?this\.clearAll\(\)/, 'input phai clear phim khi an tab');
 
+// Audit 8.4: nhac CALM ban ngay (co ambience) phai day hon + co lop pad.
+{
+  const calmStart = audio.indexOf("this.musicIntensity === 'CALM'");
+  assert.ok(calmStart >= 0, '8.4: khong tim thay nhanh CALM co ambience');
+  const calmBody = audio.slice(calmStart, calmStart + 900);
+  assert.ok(calmBody.includes('step % 4 === 0'), '8.4: pluck CALM phai danh moi 4 buoc (cu la 8 buoc)');
+  assert.ok(calmBody.includes('Math.random() < 0.8'), '8.4: pluck CALM phai xac suat 0.8 (cu la 0.6)');
+  assert.ok(!calmBody.includes('step % 8 === 0'), '8.4: nhanh CALM khong duoc con step % 8 cu');
+  assert.ok(calmBody.includes('playSynthNote(t, 146.83, 2.2, 0.012'), '8.4: CALM phai co lop pad tram D3 moi vong');
+}
+
 console.log('audio_hidden OK');
