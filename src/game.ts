@@ -94,7 +94,7 @@ import {
   type BlessingEffects,
   type NightBlessingId,
 } from './rogue_night';
-import { folkCap, folkName, FOLK_VALUE, guardStats, applyFolkXp, TURRET_UNMANNED_BASE, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity, availableGuardPosts, availableGardenPosts, postLabel, FOLK_XP_LEVEL_2, FOLK_XP_LEVEL_3 } from './folk_roles';
+import { folkCap, folkName, FOLK_VALUE, guardStats, guardCheerStats, applyFolkXp, TURRET_UNMANNED_BASE, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity, availableGuardPosts, availableGardenPosts, postLabel, FOLK_XP_LEVEL_2, FOLK_XP_LEVEL_3 } from './folk_roles';
 import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
@@ -4095,7 +4095,7 @@ export class Game {
       this.songHeardNight = this.nightNumber;
       this.cheerNight = this.nightNumber;
       this.fear = Math.max(0, this.fear - 25);
-      for (const t of this.terrain.turrets) if (t.villager) { t.damage = 55; t.fireRate = 2.4; }
+      this.cheerMannedTurrets();
       this.sound.playZither(2);
       this.ui.showNoteCard('Đờn ca tài tử', 'Đàn kìm rung lên, giọng ca cổ bay trên mặt sông. Cả làng ngồi lại nghe, tay bớt run hẳn. Đêm nay sợ tăng chậm một nửa, dân quân bắn chuẩn hơn.', true, 1, 1, 'Nghe hát');
       this.particles.spawnFloatingText('Ngồi nghe đờn ca tài tử: bớt 25 sợ, đêm nay dân quân bắn mạnh hơn', this.player.x, this.player.y - 70, '#ffd890', 12);
@@ -4762,9 +4762,9 @@ export class Game {
       this.operaWatchedNight = this.nightNumber;
       this.fear = 0;
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 15);
-      for (const t of this.terrain.turrets) if (t.villager) { t.fireRate = 2.4; t.damage = 55; }
+      this.cheerMannedTurrets();
       this.sound.playAchievement();
-      this.ui.showEventBanner('🎭 Ngồi coi hát bội đêm rằm: cả làng hết sợ, dân quân đêm nay bắn mạnh hơn (sát thương 55, bắn nhanh hơn), bạn cũng khỏe người (+15 máu).', 5000);
+      this.ui.showEventBanner('🎭 Ngồi coi hát bội đêm rằm: cả làng hết sợ, dân quân đêm nay bắn mạnh hơn hẳn, bạn cũng khỏe người (+15 máu).', 5000);
       return true;
     }
     // Vong 19 — mua lan dem ram: mung $10 thi ca lang vui, dan quan dem do ban manh hon
@@ -4778,7 +4778,7 @@ export class Game {
       this.lionTippedNight = this.nightNumber;
       this.cheerNight = this.nightNumber;
       this.fear = Math.max(0, this.fear - 15);
-      for (const t of this.terrain.turrets) if (t.villager) { t.damage = 55; t.fireRate = 2.4; }
+      this.cheerMannedTurrets();
       this.sound.playAchievement();
       this.ui.showNoteCard('Múa lân đêm rằm', 'Trống lân thùng thùng, đầu lân gật gù xin lộc. Cả làng vỗ tay rần rần, tay ai cũng bớt run. Đêm nay sợ tăng chậm một nửa, dân quân bắn mạnh hơn.', true, 1, 1, 'Mừng lân');
       this.particles.spawnFloatingText('Mừng lân $10: cả làng vui, đêm nay dân quân bắn mạnh hơn', this.player.x, this.player.y - 70, '#ffd890', 12);
@@ -10114,10 +10114,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     rescued.forEach((p, i) => {
       const a = (i / Math.max(1, rescued.length)) * Math.PI * 2 + 0.6;
       const t = this.terrain.addTurret(d.village.x + Math.cos(a) * 110, d.village.y + 30 + Math.sin(a) * 70, 0.55);
-      t.range = 330;
       const boosted = this.medBoostNight === this.nightNumber || this.cheerNight === this.nightNumber;
-      t.fireRate = boosted ? 2.4 : 1.6;
-      t.damage = boosted ? 55 : 34;
+      const gs = boosted ? guardCheerStats(1) : guardStats(1);
+      t.range = gs.range;
+      t.fireRate = gs.fireRate;
+      t.damage = Math.round(gs.damage);
       t.lifeTime = t.maxLifeTime = 9999;
       t.villager = { name: p.name ?? 'Dân làng', ...looks[i % looks.length] };
     });
@@ -10132,9 +10133,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ];
       pair.forEach((look, i) => {
         const t = this.terrain.addTurret(d.village.x + (i === 0 ? -90 : 90), d.village.y + 30, 0.55);
-        t.range = 330;
-        t.fireRate = 2.4;
-        t.damage = 55;
+        const gs = guardStats(1);
+        t.range = gs.range;
+        t.fireRate = gs.fireRate;
+        t.damage = Math.round(gs.damage);
         t.lifeTime = t.maxLifeTime = 9999;
         t.villager = { name: look.name, shirt: look.shirt, hat: look.hat };
       });
@@ -10177,9 +10179,28 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /**
+   * Audit 2.2 — co vu (don ca / hat boi / mung lan): dat lai stats moi thap co dan
+   * theo guardCheerStats(cap dan do), khong ghi de bang so 55/2.4 cu (yeu hon ca
+   * thap trong). Thap khong biet cap dan (dan cuu/dam cuoi) tinh cap 1. Goi lai
+   * nhieu lan trong 1 dem cung khong cong don vi tinh lai tu nen moi lan.
+   */
+  private cheerMannedTurrets(): void {
+    const folk = this.meta.data.village.folk;
+    for (const t of this.terrain.turrets) {
+      if (!t.villager) continue;
+      const f = folk.find((ff) => ff.role === 'CANH_GAC' && ff.postId != null && ff.postId === t.structId);
+      const st = guardCheerStats(f ? f.level : 1);
+      t.range = st.range;
+      t.fireRate = st.fireRate;
+      t.damage = Math.round(st.damage);
+    }
+  }
+
+  /**
    * GĐ3: chieu toi — dan gac (CANH_GAC) len thap canh da xay.
-   * - THAP (thap sung, SentryTurret): gan hinh dan gac + chi so theo cap (damage 55, toc 2.4,
-   *   tam 330 — thang cu cua thap co dan gac). Thap khong co dan van tu ban nhu cu.
+   * - THAP (thap sung, SentryTurret): gan hinh dan gac + chi so theo cap (guardStats:
+   *   nen thap trong 430 tam / 7.0 toc / 24 dmg, +15% dmg va +20 tam moi cap).
+   *   Thap khong co dan van tu ban nhu cu.
    * - CHOI (choi canh, Trap): dung them 1 thap gac o chan choi (nhu postVillageGuards),
    *   sang hom sau tu do theo loc thap co dan (khong vinh vien).
    * - Dan gac bi bat (TAKEN) thi khong len thap dem do.

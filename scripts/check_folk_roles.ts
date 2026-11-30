@@ -10,6 +10,7 @@ const {
   folkLevelForXp,
   applyFolkXp,
   guardStats,
+  guardCheerStats,
   GUARD_TOWER_BASE,
   TURRET_UNMANNED_BASE,
   farmerYield,
@@ -24,6 +25,8 @@ const {
   postLabel,
 } = await import('../src/folk_roles.ts');
 const { normalizeVillageSave } = await import('../src/bigupdate.ts');
+import fs from 'node:fs';
+const gameSrc = fs.readFileSync(new URL('../src/game.ts', import.meta.url), 'utf8');
 
 // --- 1. Dan so toi da: 6 + 2×cap lang + 2×nha dan
 assert.equal(folkCap(1, 0), 8, 'cap 1, 0 nha -> 8 dan');
@@ -52,15 +55,30 @@ const r3 = applyFolkXp({ ...f0, level: 2, xp: 17 }, 1);
 assert.equal(r3.folk.level, 3, '18 xp len cap 3');
 assert.equal(r3.leveledUp, true, 'bao len cap 3');
 
-// --- 4. Thap gac: thang cu cua game, tang theo cap dan
-assert.deepEqual(GUARD_TOWER_BASE, { range: 330, fireRate: 2.4, damage: 55 }, 'thap gac giu thang cu');
+// --- 4. Thap gac (audit 2.2): thap trong lam nen, dan gac chi cong them —
+// giao dan len thap khong bao gio lam thap yeu di.
+assert.deepEqual(GUARD_TOWER_BASE, { range: 430, fireRate: 7.0, damage: 24 }, 'nen thap gac = thap trong');
 assert.deepEqual(TURRET_UNMANNED_BASE, { range: 430, fireRate: 7.0, damage: 24 }, 'thap khong dan tu ban nhu cu');
+const unmannedDps = TURRET_UNMANNED_BASE.damage * TURRET_UNMANNED_BASE.fireRate;
 const g1 = guardStats(1);
-assert.equal(g1.range, 330, 'tam gac 330');
-assert.ok(Math.abs(g1.fireRate - 2.4) < 1e-9 && Math.abs(g1.damage - 55) < 1e-9, 'cap 1: 2.4/s, 55 dmg');
+assert.equal(g1.range, 430, 'tam gac cap 1 = 430 (bang thap trong)');
+assert.ok(Math.abs(g1.fireRate - 7.0) < 1e-9 && Math.abs(g1.damage - 24) < 1e-9, 'cap 1: 7.0/s, 24 dmg = nen thap trong');
+assert.ok(g1.damage * g1.fireRate >= unmannedDps, 'cap 1: DPS gac phai >= DPS thap trong (168)');
 const g3 = guardStats(3);
-assert.ok(Math.abs(g3.fireRate - 3.36) < 1e-9, 'cap 3: toc ban +40%');
-assert.ok(Math.abs(g3.damage - 71.5) < 1e-9, 'cap 3: sat thuong +30%');
+assert.equal(g3.range, 470, 'cap 3: tam +40 (430 + 20 x 2)');
+assert.ok(Math.abs(g3.damage - 31.2) < 1e-9, 'cap 3: sat thuong +30% (24 x 1.3)');
+assert.ok(g3.damage * g3.fireRate > g1.damage * g1.fireRate, 'cap 3 DPS phai cao hon cap 1');
+// Co vu: manh hon nen gac, khong yeu hon thap trong.
+const c1 = guardCheerStats(1);
+assert.ok(c1.damage * c1.fireRate > g1.damage * g1.fireRate, 'co vu cap 1 DPS phai cao hon gac thuong');
+assert.ok(c1.damage * c1.fireRate > unmannedDps, 'co vu DPS phai cao hon thap trong');
+
+// --- 4b. Game dung chung 1 nguon so thap gac (audit 2.2): khong con hard-code 55/2.4.
+assert.ok(!gameSrc.includes('t.damage = 55'), 'game khong duoc ghi de t.damage = 55');
+assert.ok(!gameSrc.includes('t.fireRate = 2.4'), 'game khong duoc ghi de t.fireRate = 2.4');
+assert.equal((gameSrc.match(/this\.cheerMannedTurrets\(\);/g) ?? []).length, 3, 'co vu phai goi cheerMannedTurrets o 3 cho: don ca, hat boi, mung lan');
+assert.ok(gameSrc.includes('guardCheerStats(1)'), 'thap dan cuu phai dung guardCheerStats(1) khi co vu');
+assert.ok(gameSrc.includes('const gs = guardStats(1);'), 'co dau chu re phai dung guardStats(1)');
 
 // --- 5. Nong dan / tho / buon ban / kho
 assert.deepEqual(farmerYield(1), [{ id: 'RAU', n: 3 }, { id: 'CU', n: 2 }], 'nong dan cap 1: 3 rau + 2 cu');

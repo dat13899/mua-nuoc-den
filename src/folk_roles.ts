@@ -13,7 +13,7 @@ export const FOLK_ROLE_NAMES: Record<VillagerRole, string> = {
 };
 
 export const FOLK_ROLE_DESCS: Record<VillagerRole, string> = {
-  CANH_GAC: 'Đứng tháp canh, bắn Người Chìm trong tầm 330 world',
+  CANH_GAC: 'Đứng tháp canh, bắn Người Chìm trong tầm 430 world',
   NONG_DAN: 'Trồng ở vườn/ruộng, mỗi sáng cho rau củ vào kho làng',
   THO: 'Sửa công trình vĩnh viễn hỏng, 5 HP/giây, tốn gỗ',
   BUON_BAN: 'Đứng sạp chợ, mỗi sáng bán đồ cho dân, đem tiền về',
@@ -55,22 +55,30 @@ export function applyFolkXp(folk: VillageFolk, amount: number): { folk: VillageF
 }
 
 /**
- * Thap co dan gac: giu thang cu cua game (thap co dan gac duoc hoi dong/bo tro
- * tang len damage 55, fireRate 2.4 — xem postVillageGuards + cac cho boost
- * t.villager trong game.ts), nhan them theo cap dan. Tam 330 world nhu thap
- * gac cu; ke hoach ghi 220 nhung tam do se lam thap yeu hon tam co san (430)
- * nen giu 330 cho nhat quan voi thap gac cu.
+ * Thap co dan gac — audit 2.2: lay thap trong lam nen, dan gac cong them theo cap
+ * (dmg +15%/cap, tam +20/cap), khong thay the bang bo so thap hon nua. Thang cu
+ * (330 tam, 2.4/s, 55 dmg = 132 DPS) yeu hon ca thap trong (430 tam, 7.0/s,
+ * 24 dmg = 168 DPS) nen giao dan gac len thap lai lam thap yeu di — da bo.
  */
-export const GUARD_TOWER_BASE = { range: 330, fireRate: 2.4, damage: 55 };
+export const GUARD_TOWER_BASE = { range: 430, fireRate: 7.0, damage: 24 };
 /** Thap khong co dan gac: tu ban nhu cu (addTurret mac dinh). */
 export const TURRET_UNMANNED_BASE = { range: 430, fireRate: 7.0, damage: 24 };
 export function guardStats(level: number): { range: number; fireRate: number; damage: number } {
   const lv = Math.max(1, Math.min(3, level));
   return {
-    range: GUARD_TOWER_BASE.range,
-    fireRate: GUARD_TOWER_BASE.fireRate * (1 + 0.2 * (lv - 1)),
+    range: GUARD_TOWER_BASE.range + 20 * (lv - 1),
+    fireRate: GUARD_TOWER_BASE.fireRate,
     damage: GUARD_TOWER_BASE.damage * (1 + 0.15 * (lv - 1)),
   };
+}
+/**
+ * Co vu (don ca tai tu / hat boi / mung lan): dan quan ban manh hon — x1.3 sat
+ * thuong, x1.15 toc ban tren nen guardStats(cap). Goi lai nhieu lan trong 1 dem
+ * cung khong cong don (tinh lai tu nen moi lan).
+ */
+export function guardCheerStats(level: number): { range: number; fireRate: number; damage: number } {
+  const base = guardStats(level);
+  return { range: base.range, fireRate: base.fireRate * 1.15, damage: base.damage * 1.3 };
 }
 
 /** Nong dan: moi sang cho vao kho lang (RAU/CU tang theo cap). */
