@@ -27,6 +27,7 @@ const REQUIRED: [string, string][] = [
   ['dikeNight', 'this.dikeNight = -1;'],
   ['talisman', 'this.talisman = null;'],
   ['talismanDay', 'this.talismanDay = -1;'],
+  ['councilPending', 'this.councilPending = 0;'],
   ['nightNumber', 'this.nightNumber = 0;'],
   ['season', "this.season = 'KHO';"],
   ['villageDike', 'this.villageDike = 0;'],
