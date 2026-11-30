@@ -70,7 +70,7 @@ import {
   makeVillageStructure,
   type PersistentBuildKind,
 } from './bigupdate';
-import { folkCap, folkName, FOLK_VALUE } from './folk_roles';
+import { folkCap, folkName, FOLK_VALUE, guardStats, applyFolkXp, TURRET_UNMANNED_BASE } from './folk_roles';
 import { Dog } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
@@ -1037,6 +1037,8 @@ export class Game {
   private doors: Door[] = [];
   /** GĐ3: diem lam viec goc (jx/jy) cua moi dan da lien ket folk — tra lai khi doi ve Dan thuong */
   private folkHomeSpot = new Map<number, { x: number; y: number }>();
+  /** GĐ3: id dan da len thap gac dem qua — sang hom sau cong xp roi xoa */
+  private postedGuards = new Set<number>();
   /** Ma Nắng: the noon ghost that shows when you are close to sunstroke */
   private maNang: { x: number; y: number; t: number } | null = null;
   /** Living tall grass on the dry high ground (river maps) */
@@ -9815,6 +9817,107 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       });
       this.particles.spawnFloatingText('Cô dâu chú rể ra đứng gác đêm cưới', d.village.x, d.village.y - 40, '#ffd890', 13);
     }
+    // GĐ3: dan gac (CANH_GAC) len thap canh da xay
+    this.postFolkGuards();
+  }
+
+  /** GĐ3: tim dan lang runtime dang dai dien cho 1 ban ghi folk (undefined neu khong co). */
+  private folkVillager(folkId: number): Villager | undefined {
+    return this.people.find((p) => p.folkId === folkId);
+  }
+
+  /** GĐ3: mau ao/mu cua dan gac tren thap (lay tu dan lang duoc lien ket, mac dinh neu khong co). */
+  private folkGuardLook(folkId: number): { name: string; shirt: string; hat: string } {
+    const v = this.folkVillager(folkId);
+    const hatColor = !v
+      ? '#c8b27a'
+      : v.look_.hat === 'NON'
+        ? '#e2cf96'
+        : v.look_.hat === 'KHAN_RAN'
+          ? '#2a2622'
+          : v.look_.hat === 'KHAN_VAN'
+            ? '#3a2a3a'
+            : '#c8b27a';
+    return { name: folkName(folkId), shirt: v ? v.look_.shirt : '#6a4a8a', hat: hatColor };
+  }
+
+  /** GĐ3: tra moi thap vinh vien ve trang thai khong dan (tu ban nhu cu). */
+  private unmanPersistentTowers(): void {
+    const mult = this.player.modifiers.turretPowerMult;
+    for (const t of this.terrain.turrets) {
+      if (!t.persistent || !t.villager) continue;
+      delete t.villager;
+      t.range = TURRET_UNMANNED_BASE.range;
+      t.fireRate = TURRET_UNMANNED_BASE.fireRate * mult;
+      t.damage = Math.round(TURRET_UNMANNED_BASE.damage * mult);
+    }
+  }
+
+  /**
+   * GĐ3: chieu toi — dan gac (CANH_GAC) len thap canh da xay.
+   * - THAP (thap sung, SentryTurret): gan hinh dan gac + chi so theo cap (damage 55, toc 2.4,
+   *   tam 330 — thang cu cua thap co dan gac). Thap khong co dan van tu ban nhu cu.
+   * - CHOI (choi canh, Trap): dung them 1 thap gac o chan choi (nhu postVillageGuards),
+   *   sang hom sau tu do theo loc thap co dan (khong vinh vien).
+   * - Dan gac bi bat (TAKEN) thi khong len thap dem do.
+   */
+  private postFolkGuards(): void {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const v = this.meta.data.village;
+    this.unmanPersistentTowers();
+    this.postedGuards.clear();
+    for (const f of v.folk) {
+      if (f.role !== 'CANH_GAC' || f.postId == null) continue;
+      const rec = v.structures.find((s) => s.id === f.postId);
+      if (!rec || rec.hp <= 0) continue;
+      const body = this.folkVillager(f.id);
+      if (body && body.state === 'TAKEN') continue;
+      const stats = guardStats(f.level);
+      const look = this.folkGuardLook(f.id);
+      if (rec.build === 'THAP') {
+        const t = this.terrain.turrets.find((tt) => tt.structId === f.postId);
+        if (!t) continue;
+        t.villager = look;
+        t.range = stats.range;
+        t.fireRate = stats.fireRate;
+        t.damage = Math.round(stats.damage);
+        this.postedGuards.add(f.id);
+      } else if (rec.build === 'CHOI') {
+        const trap = this.village.traps.find((tt) => tt.structId === f.postId && tt.kind === 'CHOI');
+        if (!trap) continue;
+        const t = this.terrain.addTurret(trap.x, trap.y + 10, 0.55);
+        t.range = stats.range;
+        t.fireRate = stats.fireRate;
+        t.damage = Math.round(stats.damage);
+        t.lifeTime = t.maxLifeTime = 9999;
+        t.villager = look;
+        this.postedGuards.add(f.id);
+      }
+    }
+    if (this.postedGuards.size > 0) {
+      this.particles.spawnFloatingText(this.postedGuards.size + ' dân gác lên tháp canh', d.village.x, d.village.y - 60, '#e8d07a', 13);
+    }
+  }
+
+  /**
+   * GĐ3: cong xp cho 1 dan, luu neu len cap + thong bao. Tra ve true neu len cap.
+   */
+  private awardFolkXp(folkId: number, amount: number): boolean {
+    const v = this.meta.data.village;
+    const f = v.folk.find((x) => x.id === folkId);
+    if (!f) return false;
+    const r = applyFolkXp(f, amount);
+    Object.assign(f, r.folk);
+    if (r.leveledUp) {
+      this.meta.save();
+      const body = this.folkVillager(folkId);
+      const px = body ? body.x : this.player.x;
+      const py = body ? body.y : this.player.y;
+      this.particles.spawnFloatingText(folkName(folkId) + ' lên cấp ' + r.folk.level + '!', px, py - 60, '#ffd27a', 13);
+      this.sound.playAchievement();
+    }
+    return r.leveledUp;
   }
 
   /** Dawn: the village patches up broken bamboo fences and chips in for every structure still standing */
@@ -9879,6 +9982,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         13
       );
     }
+    // GĐ3: dan gac dem qua duoc xp (dan bi bat thi khong); tra thap ve trang thai khong dan.
+    for (const gid of this.postedGuards) {
+      const body = this.folkVillager(gid);
+      if (!body || body.state !== 'TAKEN') this.awardFolkXp(gid, 2);
+    }
+    this.postedGuards.clear();
+    this.unmanPersistentTowers();
     // Công trình vĩnh viễn bị phá/hết lượt trong đêm thì xóa khỏi save (phá là mất)
     this.syncPersistentVillage();
   }
