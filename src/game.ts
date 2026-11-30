@@ -15798,8 +15798,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const z = this.zombies[i];
         if (!z.isDead && this.camera.isVisible(z.x, z.y, z.radius + 80)) sp.castBlob(z.x, z.y, z.radius, z.radius * 2.2);
       }
-      // Bong nang cua nguoi choi ngan kieu Stardew: radius 9 = nua ban chan (khong dung hitbox 18), height 6 de vet khong dai ra khi nang xien; contact shadow duoi chan cung chi rong 20.
-      if (!this.player.isDead) sp.castBlob(this.player.x, this.player.y, 9, 6);
+      if (!this.player.isDead) sp.castBlob(this.player.x, this.player.y, this.player.radius, 40);
       if (fullShadow && this.terrain.delta) {
         for (const v of this.people) {
           if (v.state === 'OUT' && this.camera.isVisible(v.x, v.y, 80)) sp.castBlob(v.x, v.y, 10, 52);

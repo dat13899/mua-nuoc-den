@@ -1,5 +1,5 @@
 import { BossVariant, MapId, OperatorId, WeaponType, ZombieType } from './types';
-import { buildDrownedSheets, buildHeldGuns, attachPlayerWalkArt } from './sprite_gen';
+import { buildFolkSheets, buildDrownedSheets, buildHeldGuns } from './sprite_gen';
 
 export interface SpriteSheetMeta {
   /** PNG sheet, or a canvas drawn in code (sprite_gen.ts) */
@@ -47,8 +47,6 @@ export class GameAssets {
   pixelTiles: Partial<Record<MapId, HTMLImageElement>>;
   pixelWalls: Partial<Record<MapId, HTMLImageElement>>;
   pixelOperatorSheets: Record<OperatorId, SpriteSheetMeta>;
-  /** Approved player walk sheet (4 directions x 4 frames, 40x64 each) */
-  pixelPlayerWalkSheet: SpriteSheetMeta;
   pixelZombieSheets: Record<ZombieType, SpriteSheetMeta>;
   pixelBossTyrantSheet: SpriteSheetMeta;
   pixelBossOverlordSheet: SpriteSheetMeta;
@@ -114,13 +112,6 @@ export class GameAssets {
     this.pixelBossTyrantSheet = this.pixelZombieSheets[ZombieType.BOSS];
     this.pixelBossOverlordSheet = loadSheet('/assets/pixel/boss_overlord.png', 38, 15, 4, 1);
 
-    // Approved player walk sheet. Tints start empty so the player draws at
-    // 1 world unit per sheet pixel from the first frame; attachPlayerWalkArt
-    // fills them (and the portraits) once the PNG loads.
-    this.pixelPlayerWalkSheet = {
-      ...loadSheet('/assets/pixel/player_walk.png', 40, 64, 4, 4),
-      tints: {},
-    };
     this.pixelWeaponsRot = {
       [WeaponType.PISTOL]: loadSheet('/assets/pixel/wp_pistol_rot.png', 24, 24, 16, 1),
       [WeaponType.SHOTGUN]: loadSheet('/assets/pixel/wp_shotgun_rot.png', 24, 24, 16, 1),
@@ -152,17 +143,9 @@ export class GameAssets {
     return img.complete && img.naturalWidth > 0;
   }
 
-  /** Replace the operator and enemy sheets with the Mùa Nước Đen characters. */
+  /** Replace the operator and enemy sheets with the code-drawn Mùa Nước Đen characters. */
   useRiverFolkArt() {
-    // The approved PNG walk sheet replaces the code-drawn folk bodies (Stardew
-    // pilot): one design for all four operators, 4 directions x 4 frames.
-    this.pixelOperatorSheets = {
-      VANGUARD: this.pixelPlayerWalkSheet,
-      TECHNICIAN: this.pixelPlayerWalkSheet,
-      PYRO: this.pixelPlayerWalkSheet,
-      PHANTOM: this.pixelPlayerWalkSheet,
-    };
-    attachPlayerWalkArt(this.pixelPlayerWalkSheet);
+    this.pixelOperatorSheets = buildFolkSheets();
     buildHeldGuns(['PISTOL', 'SHOTGUN', 'RIFLE', 'GRENADE_LAUNCHER', 'FLAMETHROWER', 'TESLA_CANNON', 'RAILGUN', 'MINIGUN']);
     const drowned = buildDrownedSheets();
     this.pixelZombieSheets = drowned.zombies;
