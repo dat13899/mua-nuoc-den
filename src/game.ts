@@ -17222,67 +17222,24 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           if (this.camera.isVisible(b.x, b.y, 140)) sp.castBlob(b.x, b.y, 34, 22);
         }
         // Vong 22 — cai thien D: cay trong moi (xoai, ban, dua xiem, dua nuoc, dau) cung do bong theo nang/mat trang
-        this.crops.shadowOne('mangoTree', sp, this.camera);
+        // Audit 10.4: bong do tat ca cay trong bang 1 vong for qua CROPS.
+        this.crops.shadowAll(sp, this.camera);
         for (const btree of this.banTrees) if (this.nightNumber - btree.day >= 2 && this.camera.isVisible(btree.x, btree.y, 120)) sp.castBlob(btree.x, btree.y, 16, 70);
         if (this.coconutPalm && this.camera.isVisible(this.coconutPalm.x, this.coconutPalm.y, 120)) sp.castPalm(this.coconutPalm.x, this.coconutPalm.y, 200, 70);
         for (const np of this.nipa) if (this.camera.isVisible(np.x, np.y, 120)) sp.castBlob(np.x, np.y, 14, 40);
-        this.crops.shadowOne('mulberry', sp, this.camera);
         // Vong 30 — cai thien D: cay trong moi vong 29-30 (buoi, bi do, bui tre, bai coi, me, nghe, rau cang cua) cung do bong theo nang/mat trang
-        this.crops.shadowOne('pomelo', sp, this.camera);
-        this.crops.shadowOne('pumpkin', sp, this.camera);
-        this.crops.shadowOne('guava', sp, this.camera);
-        this.crops.shadowOne('starGoose', sp, this.camera);
         // Vòng 34 — cải thiện D: cây trồng mới vòng 34 (măng cụt, chùm ruột) cùng đổ bóng theo nắng/mặt trăng (dây đậu bắp đã có bóng từ ý 2)
-        this.crops.shadowOne('mangosteen', sp, this.camera);
-        this.crops.shadowOne('laLot', sp, this.camera);
-        this.crops.shadowOne('tac', sp, this.camera);
-        this.crops.shadowOne('passion', sp, this.camera);
-        this.crops.shadowOne('custardApple', sp, this.camera);
-        this.crops.shadowOne('loofah', sp, this.camera);
-        this.crops.shadowOne('okra', sp, this.camera);
-        this.crops.shadowOne('bitterGourd', sp, this.camera);
-        this.crops.shadowOne('dragonFruit', sp, this.camera);
-        this.crops.shadowOne('sapodilla', sp, this.camera);
-        this.crops.shadowOne('bambooGrove', sp, this.camera);
-        this.crops.shadowOne('sedgeBed', sp, this.camera);
-        this.crops.shadowOne('tamarind', sp, this.camera);
-        this.crops.shadowOne('turmeric', sp, this.camera);
-        this.crops.shadowOne('crabHerb', sp, this.camera);
         // Vòng 33 — cải thiện D: cây trồng mới vòng 33 (lê ki ma, cây điều, bụi bồ ngót) cùng đổ bóng theo nắng/mặt trăng
-        this.crops.shadowOne('leKiMa', sp, this.camera);
-        this.crops.shadowOne('cashew', sp, this.camera);
-        this.crops.shadowOne('boNgot', sp, this.camera);
         // Vòng 35 — cải thiện D: cây trồng mới vòng 35 đổ bóng — bòn bon (14/60) + dọc mùng (10/25) trong hệ bóng đổ chung mức Vừa/Cao (khổ qua đã có bóng từ ý 2)
-        this.crops.shadowOne('bonBon', sp, this.camera);
-        this.crops.shadowOne('docMung', sp, this.camera);
         // Vòng 36 — cải thiện D: cây trồng mới vòng 36 đổ bóng (bơ 14/60, rau má 10/25), mức Vừa/Cao như cây vòng 35
-        this.crops.shadowOne('avocado', sp, this.camera);
-        this.crops.shadowOne('pennywort', sp, this.camera);
         // Vòng 37 — cải thiện D: cây trồng mới vòng 37 đổ bóng (vải 14/60, lá giang 10/25, gừng 10/30), mức Vừa/Cao như cây vòng 36
-        this.crops.shadowOne('lychee', sp, this.camera);
-        this.crops.shadowOne('laGiang', sp, this.camera);
-        this.crops.shadowOne('ginger', sp, this.camera);
         // Vòng 38 — cải thiện D: cây trồng mới vòng 38 đổ bóng (cam sành 14/60, húng quế 10/25), mức Vừa/Cao như cây vòng 37
-        this.crops.shadowOne('camSanh', sp, this.camera);
-        this.crops.shadowOne('hungQue', sp, this.camera);
         // Vòng 39 — cải thiện D: cây trồng mới vòng 39 đổ bóng (quýt đường 14/60, tía tô 10/25), mức Vừa/Cao như cây vòng 38
-        this.crops.shadowOne('quytDuong', sp, this.camera);
-        this.crops.shadowOne('tiaTo', sp, this.camera);
         // Vòng 40 — cải thiện D: cây trồng mới vòng 40 đổ bóng (mận 14/60, rau ngổ 10/25), mức Vừa/Cao như cây vòng 39
-        this.crops.shadowOne('man', sp, this.camera);
-        this.crops.shadowOne('rauNgo', sp, this.camera);
         // Vòng 41 — cải thiện D: cây trồng mới vòng 41 đổ bóng (trứng cá 14/60, rau răm 10/25), mức Vừa/Cao như cây vòng 40
-        this.crops.shadowOne('trungCa', sp, this.camera);
-        this.crops.shadowOne('rauRam', sp, this.camera);
         // Vòng 42 — cải thiện D: cây trồng mới vòng 42 đổ bóng (dâu tằm 14/60, diếp cá 10/25), mức Vừa/Cao như cây vòng 41
-        this.crops.shadowOne('dauTam', sp, this.camera);
-        this.crops.shadowOne('diepCa', sp, this.camera);
         // Vòng 43 — cải thiện D: cây trồng mới vòng 43 đổ bóng (lựu 14/60, ngò gai 10/25), mức Vừa/Cao như cây vòng 42
-        this.crops.shadowOne('luu', sp, this.camera);
-        this.crops.shadowOne('ngoGai', sp, this.camera);
         // Vòng 44 — cải thiện D: cây trồng mới vòng 44 đổ bóng (sa kê 14/60, hẹ 10/25), mức Vừa/Cao như cây vòng 43
-        this.crops.shadowOne('saKe', sp, this.camera);
-        this.crops.shadowOne('he', sp, this.camera);
       }
       // Đình là nhà cao nhất làng: đổ bóng dài theo nắng xiên (chiều cao giới hạn
       // để bóng không nuốt cả làng lúc mặt trời sát chân trời)
@@ -18907,80 +18864,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.camera.restoreTransform(ctx);
       }
     }
-    this.crops.renderOne('mulberry', ctx, { camera: this.camera, nightNumber: this.nightNumber });
     if (this.silkBasket && this.camera.isVisible(this.silkBasket.x, this.silkBasket.y, 60)) {
       this.camera.applyTransform(ctx);
       VP.drawSilkBasket(ctx, this.silkBasket.x, this.silkBasket.y, this.silkBasket.cocoons, this.silkBasket.fedDay === this.nightNumber);
       this.camera.restoreTransform(ctx);
     }
-    this.crops.renderOne('mangoTree', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('papaya', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('starApple', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('longan', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('chili', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('gac', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('pumpkin', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('gourd', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('starfruit', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('hogPlum', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('tamarind', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('pandan', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('laLot', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('docMung', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('laGiang', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('hungQue', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('tiaTo', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('rauRam', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('diepCa', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('he', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('ngoGai', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('rauNgo', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('pennywort', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('boNgot', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('bitterHerb', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('ramie', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('lemongrass', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('bambooGrove', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('sedgeBed', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('crabHerb', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('ngaiCuu', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('vanTho', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('nhanLong', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('khoQuaRung', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('sapodilla', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('leKiMa', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('bonBon', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('lychee', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('camSanh', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('quytDuong', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('trungCa', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('dauTam', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('saKe', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('luu', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('man', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('avocado', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('mangosteen', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('dragonFruit', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('durian', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('jackfruit', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('rambutan', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('pomelo', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('guava', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('starGoose', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('tac', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('passion', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('loofah', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('bitterGourd', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('okra', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('custardApple', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('cashew', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('bananaBush', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('soDuaTree', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('sugarcane', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('betel', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('sweetPotato', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('ginger', ctx, { camera: this.camera, nightNumber: this.nightNumber });
-    this.crops.renderOne('turmeric', ctx, { camera: this.camera, nightNumber: this.nightNumber });
+    // Audit 10.4: ve tat ca cay trong bang 1 vong for qua CROPS (them cay moi chi can 1 dong vao CROPS).
+    this.crops.renderAll(ctx, { camera: this.camera, nightNumber: this.nightNumber });
     if (this.granary && this.camera.isVisible(this.granary.x, this.granary.y, 80)) {
       this.camera.applyTransform(ctx);
       VP.drawGranary(ctx, this.granary.x, this.granary.y, this.granary.rice);

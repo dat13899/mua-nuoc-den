@@ -32,10 +32,12 @@ assert.ok(cropsSrc.includes("if (def.special === 'HEAL') ctx.player.health = Mat
 assert.ok(cropsSrc.includes('carried: "flowers"'), 'van tho hai ra flowers');
 assert.ok(cropsSrc.includes('stock: "flowers", harvest: 2'), 'van tho hai 2 bong/lan');
 assert.ok(cropsSrc.includes('wardSpots()'), 'CropSystem phai co wardSpots()');
+assert.ok(cropsSrc.includes('renderAll(') && cropsSrc.includes('for (const def of CROPS) this.renderOne(def.id'), 'renderAll phai lap qua CROPS (audit 10.4)');
+assert.ok(cropsSrc.includes('shadowAll(') && cropsSrc.includes('for (const def of CROPS) this.shadowOne(def.id'), 'shadowAll phai lap qua CROPS (audit 10.4)');
 // Game noi du 4 diem cho moi cay moi.
 for (const id of ['ngaiCuu', 'vanTho', 'nhanLong', 'khoQuaRung']) {
   assert.ok(game.includes(`spawnOne('${id}'`), `game phai spawnOne ${id}`);
-  assert.ok(game.includes(`renderOne('${id}'`), `game phai renderOne ${id}`);
+  assert.ok(game.includes('this.crops.renderAll('), 'game phai ve cay bang renderAll (audit 10.4)');
   assert.ok(game.includes(`onDawnOne('${id}'`), `game phai onDawnOne ${id}`);
   assert.ok(game.includes(`tryOne('${id}'`), `game phai tryOne ${id}`);
 }

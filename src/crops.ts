@@ -981,6 +981,20 @@ export class CropSystem {
     else sp.castBlob(s.x, s.y, def.shadow.w, def.shadow.h);
   }
 
+  /** Ve tat ca cay trong — audit 10.4: thay 69 dong renderOne viet tay o game.ts.
+   * Them cay moi chi can 1 dong vao CROPS; thu tu ve doi sang thu tu CROPS
+   * (cac cay cach nhau >= 150 world nen khong chong lap, gio tam cung nam trong
+   * danh sach 'taken' tranh vi tri cay). */
+  renderAll(ctx2d: CanvasRenderingContext2D, ctx: { camera: Camera; nightNumber: number }): void {
+    for (const def of CROPS) this.renderOne(def.id, ctx2d, ctx);
+  }
+
+  /** Bong do tat ca cay trong — audit 10.4: thay 45 dong shadowOne viet tay o game.ts.
+   * Cay khong co shadow (shadow: null) thi shadowOne tu tra som, ket qua nhu cu. */
+  shadowAll(sp: ShadowPass, camera: Camera): void {
+    for (const def of CROPS) this.shadowOne(def.id, sp, camera);
+  }
+
   /** Một chấm bản đồ (thay cho dòng `if (this.X) dot(...)` cũ). */
   dotOne(id: CropId, dot: (x: number, y: number, color: string, size: number) => void, size: number): void {
     const def = this.defById.get(id);

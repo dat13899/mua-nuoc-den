@@ -79,4 +79,14 @@ assert.ok(!deltaWorld.includes('export const HOUSES'), 'HOUSES chet phai giu xoa
 assert.ok(game.includes('hasRogueDog(this.meta.data.meta,'), 'game.ts phai dung hasRogueDog thay check inline');
 assert.ok(game.includes('isRogueCharmEquipped(this.meta.data.meta,'), 'game.ts phai dung isRogueCharmEquipped thay check inline');
 
-console.log('audit_perf 6.6-6.11 + 10.3 OK');
+
+// --- 10.4: cay trong ve/bong bang 1 vong for qua CROPS, khong viet tay tung cay
+assert.ok(!game.includes('crops.renderOne('), 'game.ts khong con renderOne tung cay (10.4)');
+assert.ok(!game.includes('crops.shadowOne('), 'game.ts khong con shadowOne tung cay (10.4)');
+assert.ok(game.includes('this.crops.renderAll('), 'game.ts phai ve cay bang renderAll');
+assert.ok(game.includes('this.crops.shadowAll('), 'game.ts phai do bong cay bang shadowAll');
+const crops = fs.readFileSync(root + 'src/crops.ts', 'utf8');
+assert.ok(crops.includes('for (const def of CROPS) this.renderOne(def.id'), 'renderAll phai lap qua CROPS');
+assert.ok(crops.includes('for (const def of CROPS) this.shadowOne(def.id'), 'shadowAll phai lap qua CROPS');
+
+console.log('audit_perf 6.6-6.11 + 10.3-10.4 OK');
