@@ -2,6 +2,25 @@
 
 Cập nhật: 30/11/2026. File này ghi game đang làm tới đâu và việc gì còn dở, để lúc nào cũng làm tiếp được. Quy tắc kỹ thuật và cấu trúc code nằm ở [CLAUDE.md](../CLAUDE.md).
 
+## Pass nâng cấp đồ họa toàn bộ — đã xong ngày 30/11/2026
+
+User dặn lúc 07:58 ngày 30/11: game hiện tại nhìn đơn điệu, mau chán — nâng cấp đồ họa toàn diện cho sinh động, bắt mắt hơn. Đã rà lại những gì các pass trước làm rồi (bầu trời/sương/mưa/nước/lửa/nền đã khá đầy; tia lửa nòng súng, vệt đạn, cửa sổ sáng đèn, khói bếp, mây bóng, cầu vồng đều đã có) rồi chỉ làm những chỗ còn phẳng, giữ phong cách pixel, giữ nguyên kích thước world/hitbox, không đổi luật/số liệu. Mỗi bước một commit + push riêng, build + check pass. Xuất phát từ HEAD `56158d1`, 10 bước code + 1 docs, kết thúc ở HEAD `539ece9` (+ commit bổ sung `84c1cda`).
+
+1. `c4da524` — Bóng cá dưới nước nông (`src/delta_world.ts` renderWater): 8 bóng cá silhouette tối 2 tông bơi lững lờ ở nước nông gần bờ, trôi chậm theo dòng rồi đổi hướng; không vẽ ở hồ đen.
+2. `43a2118` — Bèo tấm trôi thành mảng (`src/delta_world.ts` renderWater): 14 cụm bèo tấm xanh li ti trôi chậm trên mặt nước lặng gần bờ, trôi xuôi dòng; không vẽ ở hồ đen.
+3. `df508c2` — Dây cờ phướn sân làng bay theo gió (`src/game.ts` renderVillageLife): 2 cột tre + dây võng qua sân làng (lấy từ `layout.village`), 10 cờ tam giác 5 màu phấp phới theo gió và thời gian; điểm nhấn giữa làng, thấy ngay khi về làng.
+4. `19b73ee` — Vệt sáng mặt trời/mặt trăng trên sông xa + dải ngân hà ở Cao (`src/river_backdrop.ts`, `src/game.ts`): cột lấp lánh đứng dưới vị trí mặt trời/mặt trăng trong dải sông xa (vàng ban ngày, bạc ban đêm, đỏ khi trăng máu); dải ngân hà chéo chấm mờ trên trời đêm, chỉ ở mức Cao (param `extraSky` mới, lấy từ quality gates).
+5. `0df1352` — Vết nứt bùn lúc nước ròng (`src/delta_world.ts` paintFloor): đường tối mỏng uốn theo nhiễu trên dải bùn (e 0.11–0.33), nướng sẵn trong floor bake, thấy rõ lúc nước rút.
+6. `8df4709` + `84c1cda` — Không khí theo chương (`src/atmosphere.ts`, `src/delta_world.ts`, `src/game.ts`): chương 3 hồ đen sương nhuộm tím, đậm hơn 1.25x (sprite sương bake theo màu, param `ground` mới cho renderWorld); chương 2 rừng đước có cụm rễ chông nhô khỏi mặt nước nông ven bờ. Lưu ý: commit `8df4709` thiếu phần rễ đước vì script patch quên `writeFileSync` cho delta_world.ts — đã bổ sung bằng `84c1cda`, không mất commit nào.
+7. `2eb23b5` — Sương mai lấp lánh trên cỏ lúc bình minh (`src/atmosphere.ts`, `src/game.ts`): chấm sáng trắng li ti trên đất khô lúc bình minh, nhấp nháy nhẹ rồi tan dần khi nắng lên (param `dew` mới, tái dùng `dawnVeil` đã tính sẵn).
+8. `4eb73a2` — Tia chớp phản chiếu trên sông (`src/weather.ts`): ghi lại vị trí thế giới của điểm chớp đánh xuống khi tạo tia, renderWorld vẽ cột lấp lánh trên mặt nước dưới điểm đó khi flash còn mạnh.
+9. `33d68cd` — Bọt khí khi Người Chìm chết dưới nước (`src/particles.ts` spawnBubbles mới, `src/game.ts` onZombieKilled): chết ở chỗ nước sâu > 0.05 thì nổi 8 bọt khí xanh nhạt bay lên rồi vỡ; chỉ mức Vừa/Cao (cổng combatSparks).
+10. `539ece9` — Chim sẻ bay khỏi mái nhà lúc bình minh (`src/game.ts` renderVillageLife): chim sẻ đậu nóc mái vọt lên, bay vòng rồi hạ dần xuống khi nắng lên (lift 50 → 0 trong t < 0.08), hết bình minh lại đậu như cũ.
+
+Số đo hiệu năng (harness Node `scripts/check_graphics_perf.ts`, stub ctx): weather+atmosphere Vừa 0,231 ms/khung, Thấp 0,215, Cao 0,202 — trong dải 0,16–0,25 của pass đột phá trước đó, không tăng thêm. Hiệu ứng nặng (bọt khí, dải ngân hà) chỉ bật ở Vừa/Cao; Thấp giữ nguyên.
+
+Chưa kiểm chứng bằng mắt trên bản live: cần chơi thử xem bóng cá/bèo tấm có thấy rõ ở nước nông không, cờ phướn có bay đúng giữa sân làng không, vệt sáng mặt trời/trăng trên sông xa và dải ngân hà đêm không trăng có hiện không, vết nứt bùn có thấy lúc nước ròng không, sương tím hồ đen và rễ đước chương 2 có đúng chương không, sương mai có lấp lánh lúc bình minh rồi tan không, chớp có phản chiếu trên sông khi bão không, chết dưới nước có nổi bọt khí không, chim sẻ có bay khỏi mái lúc bình minh không, và vẽ có còn ≤7 ms/khung ở mức Vừa không.
+
 ## Pass rà từng asset — đã xong ngày 30/11/2026
 
 Rà TỪNG asset một trong game (đọc code từng file sprite), asset nào chưa đủ chi tiết/chân thật thì thiết kế lại trong phong cách pixel, giữ nguyên kích thước world và hitbox, không đổi luật/số liệu. Mỗi bước một commit + push riêng, build + check pass. Xuất phát từ HEAD `5b35d03`, 8 bước kết thúc ở HEAD `d0b49d9`.
