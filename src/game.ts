@@ -6650,6 +6650,8 @@ export class Game {
         this.ui.openSettingsDialog(this.meta.data.settings, (next) => this.applySettings(next));
       },
       () => {
+        // Bo run giua chung cung tinh la ket thuc run: giu 50% tien hien co.
+        this.meta.keepCash(this.player.cash);
         this.openMainMenu();
       }
     );
@@ -7246,6 +7248,8 @@ export class Game {
     const diffBonus = this.difficulty === 'NIGHTMARE' ? 1.75 : this.difficulty === 'HARDCORE' ? 1.35 : 1.0;
     const totalBio = Math.round((this.bioShardsEarnedRun + waveBonus) * diffBonus);
     const isNewRecord = this.meta.recordRunEnd(this.score, this.spawner.currentWave, this.totalKills, totalBio);
+    // Giu 50% tien: run ket thuc (thang/thua) thi ghi lai cho lan choi sau.
+    const cashKept = this.meta.keepCash(this.player.cash);
 
     this.sound.playPickup();
     this.syncAllUI();
@@ -7256,6 +7260,7 @@ export class Game {
         score: this.score,
         bioEarned: totalBio,
         honEarned: this.honEarnedRun,
+        cashKept,
         isNewRecord,
         isVictory: true,
         alive: this.terrain.delta ? this.people.filter((v) => v.state !== 'TAKEN').length : undefined,
@@ -7387,6 +7392,8 @@ export class Game {
       const diffBonus = this.difficulty === 'NIGHTMARE' ? 1.75 : this.difficulty === 'HARDCORE' ? 1.35 : 1.0;
       const totalBio = Math.round((this.bioShardsEarnedRun + waveBonus) * diffBonus);
       const isNewRecord = this.meta.recordRunEnd(this.score, this.spawner.currentWave, this.totalKills, totalBio);
+      // Giu 50% tien: run ket thuc (thang/thua) thi ghi lai cho lan choi sau.
+      const cashKept = this.meta.keepCash(this.player.cash);
       if (this.meta.data.totalKillsAllTime >= 500) {
         this.tryUnlockAchievement('SLAYER_500');
       }
@@ -7403,6 +7410,7 @@ export class Game {
           score: this.score,
           bioEarned: totalBio,
           honEarned: this.honEarnedRun,
+          cashKept,
           isNewRecord,
           alive: this.terrain.delta ? this.people.filter((v) => v.state !== 'TAKEN').length : undefined,
           deeds: this.terrain.delta ? this.deeds : undefined,

@@ -1,6 +1,7 @@
 import type { SpriteSheetMeta } from './assets';
 import { WeaponInstance } from './weapons';
 import { WeaponType, PlayerModifiers, PerkId, MetaSaveData, OperatorConfig, OperatorId, Vec2 } from './types';
+import { startCashFor } from './bigupdate';
 import { getOperatorById } from './operators';
 import { Bullet } from './bullet';
 import { GameAssets } from './assets';
@@ -132,7 +133,8 @@ export class Player {
     if (meta) {
       this.maxHealth += meta.upgrades.hpRank * 12;
       this.maxArmor += meta.upgrades.armorRank * 12;
-      this.cash = 60 + meta.upgrades.cashRank * 35;
+      // Giu 50% tien: run moi bat dau voi max(san $60 + 35/cap cashRank, tien da giu o run truoc).
+      this.cash = startCashFor(meta.cashKept ?? 0, meta.upgrades.cashRank);
       this.modifiers.critChance += meta.upgrades.critRank * 0.03;
       this.modifiers.moveSpeedMult += meta.upgrades.speedRank * 0.03;
       this.modifiers.damageMult += meta.upgrades.dmgRank * 0.04;
