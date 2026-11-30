@@ -120,7 +120,7 @@ for (const id of RIVER_MAPS) {
     // san choi chung bang be tong giua lang: co vua, khong de nha/cua, giu tam lang,
     // luoi o (64/96 tuy co san) du cho dan san dung rieng tung o
     const pz = w.plaza;
-    assert.ok(pz.w >= 200 && pz.w <= 1400 && pz.h >= 140 && pz.h <= 800, `${tag}: plaza ${pz.w}x${pz.h}`);
+    assert.ok(pz.w >= 200 && pz.w <= 1500 && pz.h >= 140 && pz.h <= 1000, `${tag}: plaza ${pz.w}x${pz.h}`);
     assert.ok(w.inPlaza(L.village.x, L.village.y), `${tag}: plaza holds the village centre`);
     for (const h of w.houses) {
       assert.ok(!(pz.x0 < h.x + h.w + 24 && pz.x1 > h.x - 24 && pz.y0 < h.y + h.h + 24 && pz.y1 > h.y - 24), `${tag}: plaza clear of houses`);

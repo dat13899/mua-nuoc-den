@@ -150,7 +150,9 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
   };
 
   // ---- village: the best high ground with room around it -------------------------------------
-  const vr = Math.max(300, base.village.r) * S * 1.3;
+  // GĐ2 nới làng: gò làng to hơn (1.3 -> 1.6) để vòng nhà nới ra cho sân mọc mà nhà
+  // vẫn đứng trên đất khô (đất ngập Rừng Đước vốn ướt, nhà ra khỏi gò là rớt kiểm tra khô).
+  const vr = Math.max(300, base.village.r) * S * 1.6;
   let village = { x: W / 2, y: H / 3, r: vr };
   const tryVillage = (lakeMin: number, cdMin: number, tries: number) => {
     let bestV: { x: number; y: number; r: number } | null = null;

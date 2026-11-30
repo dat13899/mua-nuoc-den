@@ -445,17 +445,32 @@ export class DeltaWorld {
     return null;
   }
 
-  /** San be tong random theo seed: rong 1280-2080, cao 880-1440 (gap 2 lan nua, nha chan thi co lai),
+  /** San be tong random theo seed: rong ~1120, cao ~740 (gap doi tb cu 637x341 nho giu khoang trong
+   *  quanh tam lang cho san moc; nha chan thi co lai),
    *  moc tu tam lang
    *  (hat giong 80x60, tam lang khong bao gio nam trong nha — do o 36 world mep
    *  nha gan tam nhat la 103) roi mo tung phia 20 world mot buoc, dung khi cham
    *  dich random hoac nha gan nhat (+24 de khong de len cua nha). San luon giu
    *  duoc tam lang ben trong, hinh dang lech theo nha xung quanh nhu san that. */
+  /** Khoảng trống chữ nhật quanh tâm làng giữ cho sân mọc (GĐ2 nới làng): nửa rộng 0.58r,
+   *  nửa cao 0.38r. Nhà không được lấn vào vùng này (xem fits) nên sân mọc tới ~1120x740
+   *  thay vì ~640x340 như trước — vòng nhà quanh làng mới là giới hạn thật của sân.
+   *  Góc khoảng trống (~0.69r) nằm trong vùng khô của gò làng mới (tới ~0.85r) nên nhà
+   *  còn vành đai khô mà đứng; khoảng trống cũ 0.72r/0.48r đẩy góc ra ngoài gò, Rừng Đước
+   *  chỉ còn 4 nhà/trung bình, có thế giới 1 nhà. */
+  private get plazaReserve(): { hw: number; hh: number } {
+    const r = this.layout.village.r;
+    return { hw: r * 0.58, hh: r * 0.38 };
+  }
+
   private placePlaza() {
     const v = this.layout.village;
     const r = this.seedRnd;
-    const tW = 640 + r() * 400;
-    const tH = 440 + r() * 280;
+    // GĐ2 nới làng: đích sân chặn theo khoảng trống đã giữ (sân mọc tới ~1120x740)
+    // thay vì đích cũ 1280-2080 mà nhà chặn mất.
+    const res = this.plazaReserve;
+    const tW = Math.min(640 + r() * 400, res.hw);
+    const tH = Math.min(440 + r() * 280, res.hh);
     let x0 = v.x - 40;
     let x1 = v.x + 40;
     let y0 = v.y - 30;
@@ -517,6 +532,11 @@ export class DeltaWorld {
     };
     const fits = (x: number, y: number, w: number, h: number) => {
       if (x < 140 || y < 280 || x + w > this.worldW - 140 || y + h > this.worldH - 140) return false;
+      // GĐ2 nới làng: giữ khoảng trống chữ nhật quanh tâm làng cho sân mọc tới ~2x
+      // (rộng ~1120, cao ~740): nhà không được lấn vào vùng này (cộng 24 world mép
+      // như kiểm tra sân), nếu không sân mọc tới đâu nhà chặn tới đó.
+      const res = this.plazaReserve;
+      if (x < L.village.x + res.hw + 24 && x + w > L.village.x - res.hw - 24 && y < L.village.y + res.hh + 24 && y + h > L.village.y - res.hh - 24) return false;
       // dry at the highest tide, house and front yard
       for (let i = 0; i <= 3; i++) for (let j = 0; j <= 3; j++) if (this.rawElevation(x + (w * i) / 3, y + ((h + 30) * j) / 3) < 0.505) return false;
       const cx = x + w / 2;
