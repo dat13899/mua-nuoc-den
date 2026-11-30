@@ -39,4 +39,17 @@ assert.ok(deltaWorld.includes('(x - this.plaza.x0) % 160 < 2'), '3.3: mach gian 
 assert.ok(!deltaWorld.includes("(x - this.plaza.x0) % 80 < 2"), '3.3: khong con mach 80 deu');
 assert.ok(deltaWorld.includes('rgb(0x7e7b73)'), '3.3: mach gian no phai mo 0x7e7b73 (cu 0x6a675f dam)');
 assert.ok(deltaWorld.includes('Clutter tren san be tong (audit 3.3)'), '3.3: phai co clutter phu tren san');
-console.log('audit_art OK (3.1-3.3)');
+
+// --- 3.4: tan cay cum la 4-5 mau, highlight tren-trai, bong duoi-phai ---
+const deltaRender = read('src/delta_render.ts');
+assert.ok(deltaRender.includes('Math.floor((light + d + 0.6) * 2.6)'), '3.4: mapping sang-toi phai mo rong *2.6');
+assert.ok(deltaRender.includes('palette.length - 1, Math.floor'), '3.4: tone sang nhat phai duoc dung (cap len-1, cu len-2)');
+assert.ok(deltaRender.includes("if (nx < -0.35 && ny < -0.35)"), '3.4: phai co highlight goc tren-trai moi cum');
+assert.ok(deltaRender.includes("if (nx > 0.45 && ny > 0.45) idx = 0;"), '3.4: phai co bong dac goc duoi-phai moi cum');
+assert.ok(deltaRender.includes("'#93b95a'"), '3.4: MANGROVE tone sang nhat phai vang-xanh #93b95a');
+assert.ok(deltaRender.includes('footShadow(ctx, bx, by, 90, 0.36);'), '3.4: cay duoc phai co bong do duoi goc');
+const villageProps = read('src/village_props.ts');
+assert.ok(villageProps.includes("'#a8c85e'"), '3.4: FIG tone sang nhat phai vang-xanh #a8c85e');
+const banyan = read('src/banyan.ts');
+assert.ok(banyan.includes("'#a8c85e'"), '3.4: BANYAN phai co 5 tone (them #a8c85e)');
+console.log('audit_art OK (3.1-3.4)');

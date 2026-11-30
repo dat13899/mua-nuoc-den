@@ -111,7 +111,7 @@ export function drawMedCabinet(ctx: Ctx, x: number, y: number) {
 
 // ------------------------------------------------------------------ fig tree
 
-const FIG_LEAVES = ['#1c3418', '#2a4a22', '#3c6a2c', '#5a8a3a', '#7aa84c'];
+const FIG_LEAVES = ['#1c3418', '#2a4a22', '#3c6a2c', '#5a8a3a', '#a8c85e'];
 
 export function drawFigTree(ctx: Ctx, x: number, y: number, ripe: boolean, seed: number) {
   footShadow(ctx, x, y, 90, 0.36);

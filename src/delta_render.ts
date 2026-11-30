@@ -491,9 +491,9 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
   const g = c.getContext('2d');
   if (!g) return c;
   const blobs: { x: number; y: number; r: number }[] = [];
-  const count = 5 + Math.floor(hash(seed) * 3);
+  const count = 6 + Math.floor(hash(seed) * 3);
   for (let i = 0; i < count; i++) {
-    const ru = Math.min(w, h) * (0.22 + hash(seed * 7 + i) * 0.16);
+    const ru = Math.min(w, h) * (0.18 + hash(seed * 7 + i) * 0.13);
     const r = ru * scale;
     blobs.push({
       x: (ru + hash(seed * 13 + i) * (w - ru * 2)) * scale,
@@ -521,9 +521,12 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
       const b = blobs[k];
       const nx = (px + 0.5 - b.x) / b.r;
       const ny = (py + 0.5 - b.y) / b.r;
-      const light = -nx * 0.55 - ny * 0.8 + depth * 0.35 + (py / (h * scale)) * -0.5 + 0.2;
+      const light = -nx * 0.9 - ny * 1.1 + depth * 0.5 + (py / (h * scale)) * -0.5 + 0.2;
       const d = (BAYER[(py & 3) * 4 + (px & 3)] / 16 - 0.5) * 0.45;
-      let idx = Math.max(0, Math.min(palette.length - 2, Math.floor((light + d + 0.6) * 2.2)));
+      let idx = Math.max(0, Math.min(palette.length - 1, Math.floor((light + d + 0.6) * 2.6)));
+      // Highlight vang-xanh o goc tren-trai moi cum la, bong dac o goc duoi-phai
+      if (nx < -0.35 && ny < -0.35) idx = Math.max(idx, palette.length - 2);
+      if (nx > 0.45 && ny > 0.45) idx = 0;
       if (hash(seed * 97 + px * 131 + py * 7919) > 0.93) idx = Math.min(palette.length - 1, idx + 1);
       // Dark rim along the bottom edge
       if (inside(px + 0.5, py + 1.5).depth <= 0) idx = 0;
@@ -536,11 +539,12 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
   return c;
 }
 
-const MANGROVE_LEAVES = ['#162b1b', '#21422a', '#2f5c36', '#457a40', '#6a9a4e'];
+const MANGROVE_LEAVES = ['#162b1b', '#21422a', '#2f5c36', '#457a40', '#93b95a'];
 
 export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
   const bx = snap(x);
   const by = snap(y);
+  footShadow(ctx, bx, by, 90, 0.36);
   // true to scale: ~4.5 m, standing on a tangle of arching prop roots
   for (let r = -5; r <= 5; r++) {
     const rx = bx + r * 7;
@@ -866,7 +870,7 @@ export function renderSkiffHull(ctx: CanvasRenderingContext2D, facingLeft: boole
   ctx.fillRect(-10, 2, 20, 1); // vet nuoc than xuong
 }
 
-const BUSH_LEAVES = ['#1a3016', '#284a1e', '#3a6628', '#548a34', '#7aac48'];
+const BUSH_LEAVES = ['#1a3016', '#284a1e', '#3a6628', '#548a34', '#a8cc5e'];
 
 /** Low leafy bush with a few red flowers (dâm bụt) */
 export function renderBush(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {

@@ -14,7 +14,7 @@ export interface Banyan {
 
 export const BANYAN_REACH = 92;
 
-const LEAVES = ['#1e3a1a', '#2e5228', '#3e6a32', '#5a8a3e'];
+const LEAVES = ['#1e3a1a', '#2e5228', '#3e6a32', '#5a8a3e', '#a8c85e'];
 
 export function renderBanyan(ctx: CanvasRenderingContext2D, b: Banyan, time: number, night: boolean) {
   const snap = (v: number) => Math.round(v / 2) * 2;
