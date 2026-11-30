@@ -1007,6 +1007,8 @@ export class Game {
   private mantisBarkDay = -1;
   /** Vòng 43 — cải thiện B: Mực sủa báo tắc kè đậu trên vách nhà lần đầu trong ngày (1 lần/ngày) */
   private tokayBarkDay = -1;
+  /** Vòng 44 — cải thiện B: Mực sủa báo kiến vàng bò lên gốc cây lần đầu trong ngày (1 lần/ngày) */
+  private kienVangBarkDay = -1;
   /** Vòng 33 — cải thiện B: Mực sủa báo ve sầu đậu trên cây lần đầu trong ngày (1 lần/ngày) */
   private cicadaBarkDay = -1;
   private cricketFightDay = -1;
@@ -7970,6 +7972,7 @@ export class Game {
     this.congGioBarkDay = -1;
     this.mantisBarkDay = -1;
     this.tokayBarkDay = -1;
+    this.kienVangBarkDay = -1;
     this.grasshopperBarkDay = -1;
     this.dragonflyT = 0;
     this.dragonflyBarkDay = -1;
@@ -17230,6 +17233,12 @@ key === 'NGO' ? this.rauNgoLeaves : this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 
           const y = tr.y + 6 + Math.random() * 10;
           if (d.depthAt(x, y) > 0) continue;
           this.kienVang.push({ x, y, t: 45 });
+          // Vòng 44 — cải thiện B: Mực sủa báo kiến vàng bò lên gốc cây lần đầu trong ngày + banner nhắc đi bắt (như báo bọ ngựa)
+          if (this.kienVang.length === 1 && this.kienVangBarkDay !== this.nightNumber) {
+            this.kienVangBarkDay = this.nightNumber;
+            this.dog.barked = 'Gâu gâu! Kiến vàng bò lên gốc cây rồi — đi ngang chạm là bắt được, bán cho trẻ con $2 một con!';
+            this.ui.showEventBanner('🐜 Kiến vàng bò lên gốc cây! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $2/con.', 5000);
+          }
           break;
         }
       }
