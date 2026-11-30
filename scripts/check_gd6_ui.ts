@@ -35,6 +35,11 @@ must(css, /\.controls-panel \.controls-list li\s*\{[^}]*white-space:\s*nowrap/, 
   assert.equal(rows, 25, `4.11: bang phim tat phai co 25 hang (moi phim 1 hang), duoc ${rows}`);
   assert.ok(!panelBlock.includes(' · <kbd>'), '4.11: khong duoc gop nhieu phim vao 1 hang bang dau ·');
 }
+
+// Audit 4.12: chi bao dan o slot 01 khong cham mep duoi, chu to hon.
+must(css, /\.hud-layer\s*\{[^}]*padding:\s*12px 14px 20px/, 'CSS audit 4.12: day HUD phai 20px (truoc 12px) de dock dan len khoi mep duoi');
+must(css, /body\.river-hud \.hud-layer\s*\{\s*padding:\s*10px 12px 20px/, 'CSS audit 4.12: day HUD map song cung phai 20px (truoc 10px)');
+must(css, /\.slot-ammo\s*\{[^}]*font-size:\s*0\.72rem/, 'CSS audit 4.12: chu dan trong o sung phai 0.72rem (truoc 0.63rem)');
 must(ui, /`CẤP \$\{villageLevel\}`/, 'ui: syncHUD phai viet CẤP <cấp làng>');
 must(game, /this\.meta\.data\.village\.level/, 'game: syncHUD phai truyen cap lang tu meta');
 

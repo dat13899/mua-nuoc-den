@@ -291,7 +291,9 @@ body.crt-on #crtOverlay { display: block; }
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 12px 14px;
+  /* Audit 4.12: day duoi 20px (truoc 12px) — chi bao dan o slot 01 khong con
+     cham mep duoi man hinh. */
+  padding: 12px 14px 20px;
   pointer-events: none;
   gap: 8px;
 }
@@ -965,7 +967,8 @@ kbd {
 .slot-ammo {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.63rem;
+  /* Audit 4.12: chu dan to hon (0.63rem -> 0.72rem) de doc duoc o mep duoi. */
+  font-size: 0.72rem;
   font-weight: 700;
   color: var(--accent-amber);
   white-space: nowrap;
@@ -2018,7 +2021,7 @@ body.river-hud .weapon-slot {
   box-shadow: none;
 }
 body.river-hud .hud-panel::after { display: none; }
-body.river-hud .hud-layer { padding: 10px 12px; }
+body.river-hud .hud-layer { padding: 10px 12px 20px; }
 body.river-hud .vitals-panel { min-width: 0; width: 190px; padding: 6px 8px; gap: 4px; }
 body.river-hud .progress-track { height: 5px; }
 body.river-hud .vital-value { font-family: var(--font-mono); font-size: 0.95rem; }
