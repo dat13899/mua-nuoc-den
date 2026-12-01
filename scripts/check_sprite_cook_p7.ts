@@ -35,10 +35,10 @@ assert.ok(deltaSrc.includes('stageChanged = false;'), 'thieu field stageChanged'
 // Doi bac: huy rebuild cu + rebuild 40 hang (khong Infinity).
 const rwStart = deltaSrc.indexOf('renderWater(ctx: CanvasRenderingContext2D');
 assert.ok(rwStart >= 0, 'khong tim thay renderWater');
-const rwHead = deltaSrc.slice(rwStart, rwStart + 1500);
+const rwHead = deltaSrc.slice(rwStart, rwStart + 2200);
 assert.ok(rwHead.includes('this.stageChanged'), 'renderWater chua xu ly stageChanged');
 assert.ok(rwHead.includes('this.waterRebuilding = false;'), 'doi bac phai huy rebuild dang do (waterRebuilding = false)');
-assert.ok(/stageChanged[\s\S]{0,300}rebuildWater\(40\)/.test(rwHead), 'doi bac phai rebuild 40 hang/khung (mo dan ~0.4 s), khong Infinity');
+assert.ok(/stageChanged[\s\S]{0,600}rebuildWater\(40\)/.test(rwHead), 'doi bac phai rebuild 40 hang/khung (mo dan ~0.4 s), khong Infinity');
 
 // game.ts: bao 1 tin khi doi bac.
 assert.ok(gameSrc.includes('private prevTideStage = -1;'), 'thieu field prevTideStage o game.ts');
@@ -62,4 +62,48 @@ assert.ok(gameSrc.includes("'🌊 Nước đang rút…'"), 'thieu tin chat nuoc
   assert.ok(Math.abs(w.waterLine - 0.43) < 1e-9, 'bac 3 phai o muc lon nhat 0.43');
 }
 
-console.log('check_sprite_cook_p7: OK (4 bac cung + bao doi bac)');
+// --- P7-2: nhom nuoc mo/tu + nuoc tu cham hon ---
+assert.ok(deltaSrc.includes('private buildWaterGroups(w: number, h: number)'), 'thieu buildWaterGroups');
+assert.ok(deltaSrc.includes('this.buildWaterGroups(w, h);'), 'rebuildWater chua goi buildWaterGroups cung buildShoreFields');
+assert.ok(deltaSrc.includes('waterGroup: Uint8Array | null = null;'), 'thieu field waterGroup');
+assert.ok(deltaSrc.includes('stillStageLine: number = LOW_WATER;'), 'thieu field stillStageLine');
+assert.ok(deltaSrc.includes('private stillCatchUpAt = -1;'), 'thieu field stillCatchUpAt');
+assert.ok(deltaSrc.includes('private stillDrawnLine = -1;'), 'thieu field stillDrawnLine');
+assert.ok(deltaSrc.includes('private waterTargetStillLine = LOW_WATER;'), 'thieu field waterTargetStillLine');
+assert.ok(deltaSrc.includes('this.stillCatchUpAt = time + 0.5 + 0.2 * this.tideStage;'), 'thieu cong thuc delay bat kip 0.5 + 0.2*bac');
+assert.ok(deltaSrc.includes('grp[y * w + x] === 1 ? stillLine : line'), 'rebuildWater chua dung muc theo nhom (tu = stillLine)');
+assert.ok(deltaSrc.includes('Math.abs(this.stillDrawnLine - this.stillStageLine) > 0.0025'), 'trigger rebuild chua tinh stillDrawnLine');
+assert.ok(deltaSrc.includes('private firstSetTime = true;'), 'thieu firstSetTime (nuoc tu khoi dong cung muc)');
+assert.ok(deltaSrc.includes('this.stillStageLine = line;'), 'firstSetTime chua cho nuoc tu cung muc nuoc mo');
+
+// Runtime: lag ton tai o muc setTime (khong can renderWater).
+{
+  const w = new DeltaWorld(2400, 1800);
+  w.setTime(0.25); // lan dau: nuoc tu cung muc nuoc mo
+  assert.equal(w.stillStageLine, w.stageLine, 'mo run: nuoc tu phai cung muc nuoc mo');
+  assert.equal(w.stageLine, 0.12, 'mo run bac 0 muc 0.12');
+  w.setTime(0.42); // len bac 1: nuoc mo nhay, nuoc tu o lai muc cu
+  assert.equal(w.tideStage, 1, '0.42 phai bac 1');
+  assert.ok(Math.abs(w.stageLine - 0.223) < 0.002, 'bac 1 muc ~0.223');
+  assert.equal(w.stillStageLine, 0.12, 'nuoc tu chua bat kip ngay sau khi doi bac (con 0.12)');
+  assert.ok((w as any).stageChanged, 'doi bac phai dat stageChanged');
+}
+
+// Runtime: phan nhom co ca song (0) lan ao (1) trong map mac dinh.
+{
+  const w = new DeltaWorld(2400, 1800);
+  const W = Math.ceil(2400 / 4), H = Math.ceil(1800 / 4);
+  const elev = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) elev[y * W + x] = w.elevationAt(x * 4, y * 4);
+  (w as any).waterElev = elev;
+  (w as any).buildWaterGroups(W, H);
+  const grp = (w as any).waterGroup as Uint8Array;
+  assert.ok(grp && grp.length === W * H, 'waterGroup phai du W*H o');
+  let ones = 0, zeros = 0;
+  for (const v of grp) (v === 1 ? ones++ : zeros++);
+  assert.ok(ones > 0, 'phai co o nuoc tu (ao/vung) trong map mac dinh');
+  assert.ok(zeros > ones, 'nhom mo (song) phai lon hon nhom tu');
+  assert.ok(typeof (w as any).waterGroupBakeMs === 'number' && (w as any).waterGroupBakeMs >= 0, 'thieu waterGroupBakeMs');
+}
+
+console.log('check_sprite_cook_p7: OK (4 bac cung + bao doi bac + ao cham hon song)');
