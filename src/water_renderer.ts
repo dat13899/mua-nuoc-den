@@ -76,12 +76,14 @@ export class WaterReflectionRenderer {
     targetCtx.save();
     targetCtx.setTransform(1, 0, 0, 1, 0, 0);
     targetCtx.globalAlpha = 0.52;
-    // Audit 6.14: zoom 405 (buffer cao > 324) ve o nua do phan giai doc —
-    // gop 4 hang scanline vao 1 drawImage (405 hang -> ~102 goi thay vi ~203).
-    // O xa, bong soi theo dai 4px khong thay ro hon dai 2px nhung re hon 1 nua;
-    // khong bo han pass vi bong nha san/thuyen tren nuoc van thay duoc.
-    // Muc 270/324 giu nguyen 1 hang/goi nhu cu; muc Thap luon gop 2 hang.
-    const step = this.buffer.height > 324 ? 4 : coarse ? 2 : 1;
+    // H8 5.1: step theo zoom hien tai (maxScreenY = virtH) — nhanh cu chi theo
+    // buffer.height khong doi khi zoom (buffer chi resize khi cua so doi) nen
+    // gan nhu khong bao gio chay. Zoom 405: gop 4 hang (khoa audit 6.14:
+    // ~102 goi thay vi ~203 o buffer 405, ~68 thay vi ~270 o buffer 270);
+    // zoom 324: gop 4 khi buffer cao; muc thuong giu nguyen 1 hang/goi; muc
+    // Thap luon gop 2 hang. Khong bo han pass vi bong nha san/thuyen tren
+    // nuoc van thay duoc.
+    const step = maxScreenY >= 405 ? 4 : this.buffer.height > 324 ? 4 : coarse ? 2 : 1;
     for (let sy = yStart; sy < yEnd; sy += step) {
       const wave = windSwayQ(time, sy * 0.48, rippleAmp(sy) * windAmp(1), WIND_FREQ_RIPPLE); // P8: rung doc pha gio, bien do tang theo hang
       targetCtx.drawImage(this.buffer, 0, sy, w, step, wave, sy, w, step);

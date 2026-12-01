@@ -76,6 +76,8 @@ const cases: [string, string][] = [
   ['⛈ Bão lớn ập tới! Dân làng còn ngoài đồng run lẩy bẩy.', 'event'],
   ['🧧 Sớ cầu an dán trước cửa đình linh nghiệm: đêm nay Người Chìm kéo lên ít hơn 20%.', 'event'],
   ['🚣 Ghe ngo làng về nhất! Thắng cược $50, cả làng vui.', 'reward'],
+  ['⚓ Lục xác ghe đắm: +$120. Hũ sành còn nút sáp.', 'reward'],
+  ['⚱️ Đào trúng hũ vàng chôn! $240, 2 sắt, 2 dầu, một lá bùa.', 'reward'],
   ['🏅 Tước hiệu mới: Kẻ Trụ Đêm — trụ 5 đêm vô tận!', 'reward'],
   ['☀️ Trời hửng sáng. Bạn đã qua được đêm thứ 2. Qua đêm an toàn được +20 Hồn.', 'reward'],
   ['💾 Đã xuất save ra file mua-nuoc-den-save.json.', 'system'],
@@ -102,6 +104,9 @@ const overlaySrc = fs.readFileSync(root + 'src/text_overlay.ts', 'utf8');
 assert.ok(overlaySrc.includes('Math.round(7 * this.unit)'), 'text_overlay.ts prompt phai nho 9u -> 7u');
 assert.ok(overlaySrc.includes('this.cssW * 0.62'), 'text_overlay.ts prompt maxW phai 90% -> 62% man hinh');
 assert.ok(gameSrc.includes("document.querySelector('.center-stack')?.getBoundingClientRect().bottom"), 'game.ts thoai Ba Ngoai phai kep xuong duoi day center-stack');
+assert.ok(gameSrc.includes('!this.ui.isOverlayOpen() && !this.narrator.current()'), 'game.ts phai an prompt E trong luc thoai Ba Ngoai dang hien (H8 1.8)');
+assert.ok(gameSrc.includes('this.ui.isControlsHelpOpen()'), 'game.ts phai an thoai Ba Ngoai khi bang phim tat mo (H8 2.3)');
+assert.ok(uiSrc.includes('isControlsHelpOpen()'), 'ui.ts phai co isControlsHelpOpen (H8 2.3)');
 
 // Thoai Ba Ngoai: kep xuong duoi day center-stack (khong che dai dong ho/
 // menu nhiem vu); doi tam sayCenterX. (H0: nhanh tranh cum nut cham + an

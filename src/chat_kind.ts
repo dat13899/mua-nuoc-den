@@ -18,7 +18,7 @@ export const CHAT_TABS: { id: ChatTab; label: string }[] = [
 // kien van hay nhac tien ("ban lua kho duoc $20", "thang cuoc $50" trong tin
 // dua ghe) nhung diem chinh cua chung la su kien, khong phai khoan thu.
 const REWARD_RE =
-  /thắng cược|tước hiệu|được \+\d+ hồn|qua đêm an toàn|được thưởng|nhận được|bán được \$\d+|thu về \$\d+|\+ ?\d+ ngọc trai|huy hiệu mới/i;
+  /thắng cược|tước hiệu|được \+\d+ hồn|qua đêm an toàn|được thưởng|nhận được|bán được \$\d+|thu về \$\d+|\+ ?\d+ ngọc trai|huy hiệu mới|\+\$\d+|đào trúng[^$]*\$\d+/i;
 
 // Su kien: the gioi/dem dien ra. "dem" tran khong dung (nhieu tin he thong
 // cung nhac dem) — chi dung cum cu the cua tieu de su kien. Ghe/ganh chi bat

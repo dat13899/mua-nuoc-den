@@ -206,7 +206,10 @@ must(render, /if \(seed % 3 === 0\) \{\n    const sprite2 = canopySprite/, 'delt
 must(terrain, /Audit2 3\.2: bien the san arena/, 'terrain audit2 3.2: SECTOR_04 phai co bien the san (vet dau, vung nuoc, vet banh, day cap)');
 must(depth, /Audit2 3\.2: KHONG dat cay xanh o map arena cong nghiep/, 'depth_renderer audit2 3.2: khong dat cay thong xanh o arena cong nghiep');
 must(ui, /Audit2 3\.2: minimap arena sang hon/, 'ui audit2 3.2: minimap arena phai sang hon');
-must(ui, /ctx\.fillStyle = '#1c2637'/, 'ui audit2 3.2: nen minimap phai la #1c2637');
+// H8 4.2: audit 3 noi gia tri audit2 (#1c2637, mean ~40) chua du sang
+// (vung minimap mean 35.4) nen nang len #2e3d5c (mean ~66) — parent kiem
+// lai luc merge (tien le D2 sua literal 5 check cu o H7).
+must(ui, /ctx\.fillStyle = '#2e3d5c'/, 'ui audit2 3.2 + H8 4.2: nen minimap phai la #2e3d5c');
 must(ui, /ctx\.fillStyle = '#8a9bb8'/, 'ui audit2 3.2: tuong minimap phai la #8a9bb8');
 
 // Audit2 5.1: xoa 2 nhanh prompt E lap nhau (bay ca) — moi nhanh chi con 1.

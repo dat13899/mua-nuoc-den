@@ -745,6 +745,12 @@ export class UIController {
     this.chatLog(`🏅 HUY HIỆU MỚI: ${ach.name} · +${ach.rewardShards} NGỌC TRAI`, 'reward');
   }
 
+  /** H8 2.3: bang phim tat (H) co dang mo khong — game dung de an thoai
+   *  Ba Ngoai trong luc panel mo (thoai khong bi panel che/de vien). */
+  isControlsHelpOpen(): boolean {
+    return !this.controlsPanel.hasAttribute('hidden');
+  }
+
   toggleControlsHelp(): boolean {
     const isHidden = this.controlsPanel.hasAttribute('hidden');
     let opened: boolean;
@@ -1104,7 +1110,10 @@ export class UIController {
     // Audit2 3.2: minimap arena sang hon — nen toi xanh (#1c2637) thay vi gan
     // den (#05070b) de tuong (#8a9bb8) tuong phan doc duoc. Minimap nay chi
     // dung cho arena (!terrain.delta) nen khong anh huong map song.
-    ctx.fillStyle = '#1c2637';
+    // H8 4.2: audit 3 do vung minimap mean 35.4, 49% pixel gan den — nen cu
+    // (#1c2637, mean ~40) van toi; nang len #2e3d5c (mean ~66), tuong van
+    // #8a9bb8 doc duoc tren nen moi.
+    ctx.fillStyle = '#2e3d5c';
     ctx.fillRect(0, 0, mw, mh);
 
     ctx.fillStyle = 'rgba(120, 80, 40, 0.5)';
@@ -1114,7 +1123,10 @@ export class UIController {
 
     ctx.fillStyle = '#8a9bb8';
     for (const w of terrain.walls) {
-      ctx.fillRect(X(w.x), Y(w.y), Math.max(1.5, w.width * s), Math.max(1.5, w.height * s));
+      // H8 4.2: tuong day toi thieu 2px (goc H8 dung sx/sy cua renderMinimap
+      // cu; D1 H4 da viet lai dung ti le dong nhat s + letterbox X()/Y() nen
+      // giu mapping moi, chi lay muc 2px cua H8).
+      ctx.fillRect(X(w.x), Y(w.y), Math.max(2, w.width * s), Math.max(2, w.height * s));
     }
 
     ctx.fillStyle = 'rgba(255, 94, 58, 0.75)';

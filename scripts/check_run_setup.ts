@@ -21,4 +21,14 @@ assert.ok(!gameSrc.includes('this.wrecks.push('), 'vong dat xac ghe inline phai 
 assert.ok(!gameSrc.includes('this.banyans.push('), 'vong dat cay da inline phai duoc chuyen het');
 assert.ok(!gameSrc.includes('this.kids.push('), 'vong dat tre inline phai duoc chuyen het');
 
+// H8 5.2: khong con ve/gan trung trong startNewRun + renderGroundLayer.
+const count = (re) => (gameSrc.match(re) || []).length;
+assert.equal(count(/TR\.drawFishTrap\(ctx, this\.fishTrap\.x, this\.fishTrap\.y, true\)/g), 1, 'chi ve fishTrap 1 lan/khung (H8 5.2)');
+assert.equal(count(/this\.lotusPond = null;/g), 1, 'lotusPond chi gan null 1 lan (H8 5.2)');
+assert.equal(count(/this\.hatWeave = null;/g), 1, 'hatWeave chi gan null 1 lan (H8 5.2)');
+assert.equal(count(/this\.riverNet = null;/g), 2, 'riverNet = null chi 2 cho: go luoi + startNewRun (H8 5.2)');
+assert.equal(count(/this\.fishTrap = null;/g), 2, 'fishTrap = null chi 2 cho: go bay + startNewRun (H8 5.2)');
+// H8 5.3: startNewRun phai canh bao khi mapId la.
+assert.ok(gameSrc.includes('[H8 5.3] startNewRun: mapId') && gameSrc.includes('khong thuoc RIVER_MAPS hay arena'), 'startNewRun phai console.warn khi mapId la (H8 5.3)');
+
 console.log('run_setup OK');

@@ -52,6 +52,8 @@ export interface FloatingText {
   vy: number;
   alpha: number;
   decay: number;
+  // H8 2.1: giay cho truoc khi chu hien (xep hang theo cum neo).
+  delay: number;
   color: string;
   fontSize: number;
 }
@@ -176,6 +178,13 @@ export class ParticleSystem {
 
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const t = this.floatingTexts[i];
+      // H8 2.1: chu chua toi luot thi dung yen, an (alpha 0); het delay moi
+      // hien len (alpha = 1) va bat dau troi/mo dan nhu cu.
+      if (t.delay > 0) {
+        t.delay -= dt;
+        if (t.delay <= 0) t.alpha = 1.0;
+        continue;
+      }
       t.y += t.vy * dt;
       t.alpha -= t.decay * dt;
       if (t.alpha <= 0) this.floatingTexts.splice(i, 1);
@@ -547,16 +556,27 @@ export class ParticleSystem {
     }
   }
 
+  // H8 2.1: xep hang chu noi theo cum neo (cung vung x ±240, vi du quanh
+  // nguoi choi): toi da 2 dong hien cung luc, dong thu 2 lech len 18 don
+  // vi; dong thu 3 tro di cho (moi luot 0,75s ~ dung bang tuoi tho 1/1,45
+  // ≈ 0,69s cua 1 dong) roi moi hien — het canh 4-5 dong chong len nhau
+  // moi khi dem bat dau. Chu o cum khac (su kien o xa nguoi choi) khong bi
+  // anh huong.
   spawnFloatingText(text: string, x: number, y: number, color: string = '#fbbf24', fontSize: number = 14) {
     if (this.floatingTexts.length >= 42) this.floatingTexts.shift();
+    const nx = x + MathUtils.randomRange(-10, 10);
+    const cluster = this.floatingTexts.filter((t) => Math.abs(t.x - nx) < 240);
+    const visibleInCluster = cluster.filter((t) => t.delay <= 0 && t.alpha > 0).length;
+    const delay = cluster.length >= 2 ? (cluster.length - 1) * 0.75 : 0;
     this.floatingTexts.push({
       id: this.nextTextId++,
       text,
-      x: x + MathUtils.randomRange(-10, 10),
-      y,
+      x: nx,
+      y: delay === 0 ? y - Math.min(visibleInCluster, 1) * 18 : y,
       vy: -48,
-      alpha: 1.0,
+      alpha: delay === 0 ? 1.0 : 0,
       decay: 1.45,
+      delay,
       color,
       fontSize,
     });

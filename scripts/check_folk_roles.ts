@@ -137,4 +137,8 @@ assert.deepEqual(availableGardenPosts(vstructs as never, vfolk), [], 'vuon duy n
 assert.deepEqual(availableGardenPosts(vstructs as never, []), [vstructs[0]], 'chua ai trong vuon -> vuon trong');
 assert.equal(postLabel(mk(5, 'VUON_LANG', 'AO_CA') as never), 'Ao cá #5', 'nhan vuon');
 
+// H8 2.4: seedAndLinkFolk phai tinh lai cap lang (silent) sau khi link dan.
+assert.ok(gameSrc.includes('this.recomputeVillageLevel(true);'), 'seedAndLinkFolk phai goi recomputeVillageLevel(true) sau khi link dan (H8 2.4)');
+assert.ok(gameSrc.includes('private recomputeVillageLevel(silent = false)'), 'recomputeVillageLevel phai co tham so silent (H8 2.4)');
+
 console.log('folk_roles OK');

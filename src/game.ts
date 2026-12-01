@@ -1180,6 +1180,10 @@ export class Game {
   private palmNuts = new Map<number, number>();
   /** Nỗi Sợ, 0..100: rises in the dark, falls in light, by day and near Mực; high fear shakes your aim and shows things */
   fear = 0;
+  // H8 5.1: cache gradient vignette so theo kich thuoc man hinh; chi alpha
+  // thay doi theo fear nen dung globalAlpha thay vi tao gradient moi moi khung.
+  private fearVignetteGrad: CanvasGradient | null = null;
+  private fearVignetteKey = '';
   private ghosts: { x: number; y: number; t: number; life: number }[] = [];
   /** Sleeping Người Chìm nests guarding chests out on the mud flats */
   private nests: Nest[] = [];
@@ -5434,6 +5438,12 @@ export class Game {
     this.selectedOperator = opId;
     this.selectedMap = mapId;
     this.difficulty = difficulty;
+    // H8 5.3: mapId la thi bao ngay thay vi im lang roi ve arena — id dung
+    // la BEN_DAU_NGUON/RUNG_DUOC/DAU_NGUON (song) hoac SECTOR_04/BIO_LAB/
+    // HIGHWAY/SUBWAY_RUINS (arena, chi DEV API goi duoc).
+    if (!isRiverMap(mapId) && !(['SECTOR_04', 'BIO_LAB', 'HIGHWAY', 'SUBWAY_RUINS'] as string[]).includes(mapId)) {
+      console.warn('[H8 5.3] startNewRun: mapId "' + mapId + '" khong thuoc RIVER_MAPS hay arena — roi ve che do arena.');
+    }
     this.endless = mapId === 'BEN_DAU_NGUON' && !!(document.getElementById('endlessToggle') as HTMLInputElement | null)?.checked;
     this.season = 'KHO';
     this.state = GameState.PLAYING;
@@ -5590,7 +5600,6 @@ export class Game {
     this.catPetDay = -1;
     this.herbs = 0;
     this.lotusPond = null;
-    this.lotusPond = null;
     this.nipa = [];
     this.nipaLeaves = 0;
     this.nipaRoofed = new Set();
@@ -5604,7 +5613,6 @@ export class Game {
     this.taoDoneDay = -1;
     this.kiteSpot = null;
     this.kiteReadDay = -1;
-    this.hatWeave = null;
     this.hatWeave = null;
     this.baskets = 0;
     this.firecrackers = 0;
@@ -5638,8 +5646,6 @@ export class Game {
     this.swing = null;
     this.haystacks = [];
     this.liftNets = [];
-    this.riverNet = null;
-    this.fishTrap = null;
     this.riverNet = null;
     this.fishTrap = null;
     this.mudTraps = [];
@@ -8937,7 +8943,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** Tính lại cấp làng từ tổng giá trị $ công trình vĩnh viễn (200 -> cấp 2, 900 -> cấp 3; GĐ7 đổi 300 -> 200) + $25 mỗi dân (GĐ3) */
-  private recomputeVillageLevel(): void {
+  private recomputeVillageLevel(silent = false): void {
     const v = this.meta.data.village;
     let value = 0;
     for (const s of v.structures) value += STRUCTURE_VALUE[s.kind] ?? 0;
@@ -8946,7 +8952,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (next !== v.level) {
       const up = next > v.level;
       v.level = next;
-      if (up) {
+      if (up && !silent) {
         this.particles.spawnFloatingText(`Làng lên cấp ${next}! Mở thêm công trình mới.`, this.player.x, this.player.y - 60, '#ffd27a', 14);
         this.sound.playAchievement();
       }
@@ -8986,6 +8992,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       p.folkId = v.folk[i].id;
       this.folkHomeSpot.set(v.folk[i].id, { x: p.jx, y: p.jy });
     }
+    // H8 2.4: cap lang tinh lai ngay sau khi seed/link dan (8 dan x $25 =
+    // $200 -> cap 2) thay vi cho toi luc xay/do cong trinh dau tien; silent
+    // vi day la trang thai khoi tao dung, khong phai len cap trong luc choi.
+    this.recomputeVillageLevel(true);
   }
 
   /**
@@ -11158,7 +11168,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private renderGroundLayer(ctx: CanvasRenderingContext2D) {
     this.renderMonkeyBridges(ctx);
     if (this.riverNet && this.camera.isVisible(this.riverNet.x, this.riverNet.y, 80)) TR.drawRiverNet(ctx, this.riverNet.x, this.riverNet.y);
-    if (this.fishTrap && this.camera.isVisible(this.fishTrap.x, this.fishTrap.y, 80)) TR.drawFishTrap(ctx, this.fishTrap.x, this.fishTrap.y, true);
     if (this.fishTrap && this.camera.isVisible(this.fishTrap.x, this.fishTrap.y, 80)) TR.drawFishTrap(ctx, this.fishTrap.x, this.fishTrap.y, true);
     for (const t of this.mudTraps) if (this.camera.isVisible(t.x, t.y, 80)) TR.drawFishTrap(ctx, t.x, t.y, true);
     for (const tb of this.eelTubes) if (this.camera.isVisible(tb.x, tb.y, 80)) TR.drawEelTube(ctx, tb.x, tb.y);
@@ -19856,7 +19865,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // Audit2 4.1: panel/dialog mo thi an prompt E; co prompt E thi
       // checklist thu ve 1 dong (ui.setPromptNearby). promptScreen bi xoa o cuoi ham.
       const ps = this.promptScreen;
-      const showPrompt = ps !== null && this.state === GameState.PLAYING && !this.ui.isOverlayOpen();
+      // H8 1.8: an prompt E trong luc thoai Ba Ngoai dang hien — khung
+      // thoai co nen mo nen de len/che mat pill E khi 2 cai cung vung y
+      // (landscape); chi an goi y hinh anh, phim E van tuong tac duoc.
+      const showPrompt = ps !== null && this.state === GameState.PLAYING && !this.ui.isOverlayOpen() && !this.narrator.current();
       this.ui.setPromptNearby(showPrompt);
       if (showPrompt && ps) {
         // Đếm vật tương tác gần nhau để hiện rõ: tên vật đang chọn + còn bao nhiêu thứ, bấm O để đổi
@@ -20026,6 +20038,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // che mo chu thoai) — dong menu la hien lai neu cau thoai van con, nhu
     // da an cum cap/XP khi buildMode. Bo nhanh doi len H-132u (khong du).
     if (say && !v.buildMode) {
+      // H8 2.3: bang phim tat (H) mo thi an thoai — alpha 0 thi ca nen + chu
+      // deu khong ve gi (moi cho ve deu dung say.alpha); giu nguyen dieu
+      // kien if tren de check_gd6_ui cu van dung. Cau thoai van chay het
+      // timer, dong panel la hien lai neu cau van con (nhu tien le buildMode).
+      if (this.ui.isControlsHelpOpen()) say.alpha = 0;
       const full = `“${say.text}${say.done ? '”' : ''}`;
       // Fix text: tren portrait cam ung, khung thoai khong duoc chay duoi
       // cum nut cham phai (E/R/LUỘT/BẮN) — gioi han be rong theo mep trai
@@ -20081,11 +20098,19 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const f = this.fear / 100;
       o.draw((ctx) => {
         if (f > 0.4) {
-          const g = ctx.createRadialGradient(this.viewWidth / 2, H / 2, H * 0.25, this.viewWidth / 2, H / 2, H * 0.8);
-          g.addColorStop(0, 'rgba(0, 0, 0, 0)');
-          g.addColorStop(1, `rgba(4, 6, 10, ${((f - 0.4) * 1.2).toFixed(2)})`);
-          ctx.fillStyle = g;
+          const vgKey = this.viewWidth + 'x' + H;
+          if (!this.fearVignetteGrad || this.fearVignetteKey !== vgKey) {
+            const g = ctx.createRadialGradient(this.viewWidth / 2, H / 2, H * 0.25, this.viewWidth / 2, H / 2, H * 0.8);
+            g.addColorStop(0, 'rgba(0, 0, 0, 0)');
+            g.addColorStop(1, 'rgba(4, 6, 10, 1)');
+            this.fearVignetteGrad = g;
+            this.fearVignetteKey = vgKey;
+          }
+          ctx.save();
+          ctx.globalAlpha = (f - 0.4) * 1.2;
+          ctx.fillStyle = this.fearVignetteGrad;
           ctx.fillRect(0, 0, this.viewWidth, H);
+          ctx.restore();
         }
       });
     }

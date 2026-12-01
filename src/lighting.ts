@@ -33,6 +33,13 @@ export class LightingSystem {
   private glowCrimson: HTMLCanvasElement;
   private nearbyWalls: WallProp[] = [];
   private coneHits: number[] = [];
+  // H8 5.1: cache gradient den pin thay vi tao moi moi khung. Gradient khong
+  // gan voi canvas nao nen dung lai an toan; luot raycast luong tu tam theo
+  // luoi 16px (lech toi da ~11px, khong nhin thay vi vung giua gan nhu trang
+  // dac) de van dung lai khi nguoi choi dung yen/di cham.
+  private flashGradFlat: CanvasGradient | null = null;
+  private flashGrad: CanvasGradient | null = null;
+  private flashGradKey = '';
   private dustMotes: { x: number; y: number; vx: number; vy: number; r: number }[] = [];
   enabled: boolean = true;
   /** Alpha of the darkness layer; driven by the day/night cycle. */
@@ -461,10 +468,13 @@ export class LightingSystem {
       lctx.save();
       lctx.translate(px, py);
       lctx.rotate(aimAngle);
-      const coneGrad = lctx.createRadialGradient(0, 0, 20, 0, 0, coneLen);
-      coneGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-      coneGrad.addColorStop(0.65, 'rgba(255, 255, 255, 0.86)');
-      coneGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      if (!this.flashGradFlat) {
+        this.flashGradFlat = lctx.createRadialGradient(0, 0, 20, 0, 0, coneLen);
+        this.flashGradFlat.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        this.flashGradFlat.addColorStop(0.65, 'rgba(255, 255, 255, 0.86)');
+        this.flashGradFlat.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      }
+      const coneGrad = this.flashGradFlat;
       lctx.fillStyle = coneGrad;
       // Layered bands: the beam fades out toward its edges instead of ending in a hard line
       const band = (half: number, alpha: number) => {
@@ -497,10 +507,17 @@ export class LightingSystem {
     // Audit 6.5: zoom 405 khung rong ~2,25x dien tich so voi 270 nen nearbyWalls
     // tang theo — giam tia 42 -> 28 o muc nay (3 band noi suy lai tu bang tia nay).
     const rayCount = camera.virtualHeight >= 405 ? 28 : 42;
-    const coneGrad = lctx.createRadialGradient(px, py, 20, px, py, coneLen);
-    coneGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-    coneGrad.addColorStop(0.68, 'rgba(255, 255, 255, 0.88)');
-    coneGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    const flashKey = Math.round(px / 16) + ':' + Math.round(py / 16);
+    if (!this.flashGrad || this.flashGradKey !== flashKey) {
+      const gx = Math.round(px / 16) * 16;
+      const gy = Math.round(py / 16) * 16;
+      this.flashGrad = lctx.createRadialGradient(gx, gy, 20, gx, gy, coneLen);
+      this.flashGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+      this.flashGrad.addColorStop(0.68, 'rgba(255, 255, 255, 0.88)');
+      this.flashGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      this.flashGradKey = flashKey;
+    }
+    const coneGrad = this.flashGrad;
 
     // Raycast 1 lan o goc rong nhat, 2 band hep noi suy khoang cach tu bang do:
     // truoc day moi band raycast lai toan bo tuong (3x so tia). Hinh non giu
