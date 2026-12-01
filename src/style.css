@@ -701,6 +701,9 @@ body.overlay-open .intermission-bar { display: none; }
   max-height: 38vh;
   overflow-y: auto;
 }
+/* Fix: display:flex cua author thang quy tac UA [hidden]{display:none} nen
+   body menu luon hien du mac hidden=true (chi caret doi) — can rule rieng. */
+.quest-menu-body[hidden], .quest-group-body[hidden] { display: none; }
 .quest-group { display: flex; flex-direction: column; gap: 3px; }
 .quest-group-list { display: flex; flex-direction: column; gap: 2px; padding-left: 2px; }
 .quest-summary {

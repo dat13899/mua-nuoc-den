@@ -41,5 +41,6 @@ assert.ok(uiSrc.includes('questMenuOpen') && uiSrc.includes('toggleQuestMenu'), 
 assert.ok(gameSrc.includes('private sideQuests()'), 'game.ts thieu sideQuests() (nho viec + thu thach -> nhom PHU)');
 assert.ok(!gameSrc.includes('this.requests.forEach((r, i) =>'), 'game.ts con ve nho viec bang canvas (trung lap voi menu nhiem vu)');
 assert.ok(css.includes('.quest-menu-header'), 'style.css thieu CSS menu nhiem vu');
+assert.ok(css.includes('.quest-menu-body[hidden]'), 'style.css thieu rule .quest-menu-body[hidden] (display:flex de mat [hidden], menu luon mo)');
 
 console.log('check_text_ui: OK');
