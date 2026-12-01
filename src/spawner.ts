@@ -31,6 +31,7 @@ const AFFIX_LIST: EliteAffix[] = ['SHOCK', 'BLAZING', 'ARMORED', 'VAMPIRIC'];
 const VO_TAN_UNLOCK: { type: ZombieType; night: number }[] = [
   { type: ZombieType.SWIMMER, night: 4 },
   { type: ZombieType.GRABBER, night: 5 },
+  { type: ZombieType.DIVER, night: 5 },
 ];
 
 /**
@@ -306,7 +307,7 @@ export class WaveSpawner {
     // Elite affix chance starting Wave 2+
     let affix: EliteAffix = 'NONE';
     const eliteChance = this.currentWave >= 2 ? Math.min(0.18, 0.05 + (this.currentWave - 2) * 0.025) : 0;
-    if (Math.random() < eliteChance && (type === ZombieType.TANK || type === ZombieType.WALKER || type === ZombieType.RUNNER || type === ZombieType.SWIMMER || type === ZombieType.GRABBER)) {
+    if (Math.random() < eliteChance && (type === ZombieType.TANK || type === ZombieType.WALKER || type === ZombieType.RUNNER || type === ZombieType.SWIMMER || type === ZombieType.GRABBER || type === ZombieType.DIVER)) {
       affix = AFFIX_LIST[Math.floor(Math.random() * AFFIX_LIST.length)];
     }
 

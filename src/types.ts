@@ -59,6 +59,8 @@ export enum ZombieType {
   SWIMMER = 'SWIMMER',
   /** V3: Ma Da — tay dài quắp người chơi lôi về phía nước (mở đêm 5). */
   GRABBER = 'GRABBER',
+  /** V3: Kẻ Lặn — lặn mất dạng, trồi lên ngay cạnh người chơi (mở đêm 5). */
+  DIVER = 'DIVER',
 }
 
 export type EliteAffix = 'NONE' | 'SHOCK' | 'BLAZING' | 'ARMORED' | 'VAMPIRIC';

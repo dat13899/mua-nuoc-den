@@ -142,6 +142,21 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
     color: '#7a8a6a',
     headColor: '#4a5a3a',
   },
+  [ZombieType.DIVER]: {
+    type: ZombieType.DIVER,
+    name: 'Kẻ Lặn',
+    description: 'Lặn mất dạng dưới nước, chỉ thấy bong bóng nổi lên — rồi trồi lên ngay cạnh người chơi.',
+    maxHealth: 70,
+    speed: 120,
+    damage: 16,
+    attackRate: 1.1,
+    radius: 15,
+    scoreValue: 50,
+    cashValue: 24,
+    bioValue: 2,
+    color: '#1e3a5a',
+    headColor: '#0f1e30',
+  },
   [ZombieType.BOSS]: {
     type: ZombieType.BOSS,
     name: 'THỦY QUÁI',
@@ -456,6 +471,32 @@ export class Zombie {
       }
     }
 
+    // V3: Kẻ Lặn — lặn mất dạng (đạn không trúng), bơi ngầm về phía người chơi rồi trồi lên cạnh.
+    if (this.type === ZombieType.DIVER) {
+      if (this.submerged) {
+        this.v3Timer -= dt * freezeFactor;
+        const dd = Math.hypot(playerPos.x - this.x, playerPos.y - this.y) || 1;
+        const ds = this.baseSpeed * 1.25 * this.speedMultiplier * freezeFactor;
+        this.x += ((playerPos.x - this.x) / dd) * ds * dt;
+        this.y += ((playerPos.y - this.y) / dd) * ds * dt;
+        this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+        this.walkCycle += dt * 2;
+        if (this.v3Timer <= 0 || distToPlayer < 60) {
+          this.submerged = false;
+          this.untargetable = false;
+          this.emergeTimer = 0.8;
+          this.v3Cooldown = 3 + Math.random() * 2;
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 520 && distToPlayer > 90) {
+        this.submerged = true;
+        this.untargetable = true;
+        this.v3Timer = 2.5;
+      }
+    }
+
     // Separation force
     let sepX = 0;
     let sepY = 0;
@@ -629,6 +670,22 @@ export class Zombie {
         ctx.restore();
       }
       renderFolkBoss(ctx, this.x, this.y, this.folk, Math.cos(this.angle) < 0 ? -1 : 1, this.hurtFlashTimer > 0, this.bossState === 'CHARGE', this.animClock, this.decoy);
+      return;
+    }
+
+    // V3: Kẻ Lặn đang lặn — chỉ thấy bong bóng nổi lên + vòng gợn trên mặt nước.
+    if (this.submerged && this.type === ZombieType.DIVER) {
+      for (let i = 0; i < 3; i++) {
+        const bx = this.x - 8 + i * 8 + Math.sin(this.animClock * 2 + i * 2) * 2;
+        const by = this.y - 6 - ((this.animClock * 12 + i * 9) % 14);
+        ctx.fillStyle = 'rgba(200, 230, 240, 0.85)';
+        ctx.fillRect(Math.round(bx), Math.round(by), 3, 3);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.fillRect(Math.round(bx), Math.round(by), 1, 1);
+      }
+      ctx.strokeStyle = 'rgba(180, 220, 235, 0.5)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(Math.round(this.x - 14), Math.round(this.y - 4), 28, 8);
       return;
     }
 
@@ -838,7 +895,7 @@ export class Zombie {
    * stalker keeps its stealth: no glow until it is close enough to spot anyway.
    */
   renderNightGlow(ctx: CanvasRenderingContext2D, assets: GameAssets | undefined, playerPos?: { x: number; y: number }, bloodMoon: boolean = false) {
-    if (this.isDead || this.folk || this.type === ZombieType.BOSS) return;
+    if (this.isDead || this.folk || this.submerged || this.type === ZombieType.BOSS) return;
     if (this.type === ZombieType.STALKER && playerPos && Math.hypot(playerPos.x - this.x, playerPos.y - this.y) > 230) return;
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     const drawH = (pSheet?.frameH ?? 28) * (pSheet?.tints ? 1 : 2);
@@ -879,7 +936,7 @@ export class Zombie {
 
   /** Draws vertically flipped 1:1 pixel reflection anchored at feet for Kingdom Two Crowns water surface */
   renderReflection(ctx: CanvasRenderingContext2D, assets?: GameAssets) {
-    if (this.isDead) return;
+    if (this.isDead || this.submerged) return;
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     if (!pSheet || !GameAssets.isReady(pSheet.img)) return;
     const facingLeft = Math.cos(this.angle) < 0;
