@@ -13,9 +13,13 @@ const root = new URL('..', import.meta.url).pathname;
 const read = (p: string) => fs.readFileSync(root + p, 'utf8');
 
 // --- G1-02 P0: boss hero layer + don spawn ---
+// R-B#1 (rescan-fix-graphics): lop hero vo dieu kien da XOA (son de nha/cay
+// truoc boss). Boss tro lai depth queue (case 10) voi "hero boost" +32 sortY:
+// thang prop thap/gan chan, thua mat tien nha/cay cao co goc xa hon.
 const gm = read('src/game.ts');
-assert.ok(gm.includes('if (z.type === ZombieType.BOSS) continue;'), 'G1-02: boss phai bo qua depth queue');
-assert.ok(gm.includes('G1 P0 (hero layer)'), 'G1-02: phai co hero layer ve boss sau depth queue');
+assert.ok(!gm.includes('G1 P0 (hero layer)'), 'R-B#1: lop hero vo dieu kien phai xoa');
+assert.ok(!gm.includes('if (z.type === ZombieType.BOSS) continue;'), 'R-B#1: boss khong duoc bo qua depth queue nua');
+assert.ok(gm.includes('z.y + (z.type === ZombieType.BOSS ? 32 : 0)'), 'R-B#1: boss phai vao queue voi hero boost +32 sortY');
 assert.ok(gm.includes('G1 P0 (b)'), 'G1-02: phai don co quanh diem spawn boss');
 assert.ok(gm.includes('ch.scorch[r * ch.cols + c] = 160'), 'G1-02: don spawn phai dung scorch san co');
 

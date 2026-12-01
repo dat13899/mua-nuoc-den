@@ -18234,11 +18234,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     for (let i = 0; i < this.zombies.length; i++) {
       const z = this.zombies[i];
-      // G1 P0: boss KHONG vao depth queue — ve o lop hero sau queue (xem duoi),
-      // de prop cao trong lang khong che mat than boss 152x88.
-      if (z.type === ZombieType.BOSS) continue;
+      // R-B#1 (rescan-fix-graphics): boss TRO LAI depth queue voi "hero boost"
+      // +32 sortY — thang prop thap / prop co goc trong vong 32px truoc chan
+      // boss (co, sap, cay sat chan) nhung THUA mat tien nha/cay cao co goc
+      // xa hon truoc chan boss, nen boss dung sau nha van bi nha che dung
+      // thu tu sau. Lop hero cu (ve boss sau toan bo queue vo dieu kien)
+      // da xoa: no son de ca nha/cay dung truoc boss.
       if (this.camera.isVisible(z.x, z.y, z.radius + 55)) {
-        this.depthQueue.push(z.y, 10, z);
+        this.depthQueue.push(z.y + (z.type === ZombieType.BOSS ? 32 : 0), 10, z);
       }
     }
     this.depthQueue.push(this.player.y, 11, this.player);
@@ -19284,16 +19287,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
       }
     });
-
-    // G1 P0 (hero layer): boss ve SAU depth queue nen luon thay het than,
-    // du chan boss co dung sau nha/cay/sap. Cung cach ve nhu case 10 trong queue.
-    for (const z of this.zombies) {
-      if (z.isDead || z.type !== ZombieType.BOSS || !this.camera.isVisible(z.x, z.y, z.radius + 55)) continue;
-      const showExec = z.canExecute() && MathUtils.distance(this.player.x, this.player.y, z.x, z.y) <= 225;
-      z.render(ctx, this.playerPosScratch, this.assets, showExec, {
-        dark: this.dayCycle.isNight || this.nightOmens.event === 'SUONG',
-      });
-    }
 
     this.terrain.renderProjectilesOverlay(ctx);
 
