@@ -621,8 +621,16 @@ export class UIController {
   // thong bao deu vao lich su chat ben trai (giu nguyen chu ky de 153 caller
   // + callback showBanner khong doi). durationMs khong con y nghia (tin o
   // lai trong lich su toi da 60 tin) nhung giu tham so de khoi sua call site.
-  showEventBanner(text: string, durationMs: number = 3200): void {
+  showEventBanner(text: string, durationMs: number = 3200, openChat = false): void {
     void durationMs;
+    // Audit4-fix-menu (loi B17): tin chap toi/diem dem o 844 de bi bo lo vi
+    // chat mac dinh thu gon — mo chat 1 lan khi tin nay toi (chi call site
+    // chap toi truyen true). Neu phu de dang hien thi CSS H9 van an chat
+    // tam thoi; dong dialog phuoc xong chat hien lai.
+    if (openChat && !this.chatOpen) {
+      this.chatOpen = true;
+      this.applyChatState();
+    }
     this.chatLog(text);
   }
 
@@ -1069,25 +1077,50 @@ export class UIController {
     if (!d.open) d.showModal();
     // Fix text: dialog mo luon tu dau — autofocus o nut dong tung cuon
     // xuong cat tieu de (GĐ6 chi bo o man mo khoa). Reset scrollTop + cap
-    // nhat hint cuon (codex/lab) khi mo; lang nghe scroll de an hint khi
-    // cuon toi day.
+    // nhat hint cuon khi mo; lang nghe scroll (capture de bat ca vung cuon
+    // con ben trong) de an hint khi cuon toi day.
     const card = d.querySelector<HTMLElement>('.modal-card');
     if (card) {
       card.scrollTop = 0;
+      for (const el of this.scrollableDescendants(card)) el.scrollTop = 0;
       this.refreshScrollHint(d);
-      if (!card.dataset.scrollHintBound) {
-        card.dataset.scrollHintBound = '1';
-        card.addEventListener('scroll', () => this.refreshScrollHint(d), { passive: true });
+      if (!d.dataset.scrollHintBound) {
+        d.dataset.scrollHintBound = '1';
+        // Scroll khong bubble — dung capture de bat scroll cua ca the lan
+        // cac vung cuon con (.armory-grid, .bag-body, .settings-scroll...).
+        d.addEventListener('scroll', () => this.refreshScrollHint(d), { capture: true, passive: true });
       }
     }
   }
 
-  /** Fix text: cap nhat hint cuon cua 1 dialog (codex/lab) — hien pill
-   *  "CUON XUONG" khi noi dung dai hon khung va chua cuon toi day. */
+  /** Audit4-fix-menu: 1 vung cuon con noi dung phia duoi khong (the hoac
+   *  vung cuon con ben trong)? Dung nguong 4px nhu cu. */
+  private hasMoreBelow(el: HTMLElement): boolean {
+    return el.scrollHeight > el.clientHeight + 4 && el.scrollTop + el.clientHeight < el.scrollHeight - 4;
+  }
+
+  /** Audit4-fix-menu: cac vung cuon that ben trong 1 the (overflow-y auto/
+   *  scroll va that su tran) — .armory-grid, .bag-body, .folk-list,
+   *  .rogue-tabpane, .settings-scroll... Chi xet phan tu tran roi moi doc
+   *  computed style de tranh goi getComputedStyle vo toi. */
+  private scrollableDescendants(root: HTMLElement): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>('*'))) {
+      if (el.scrollHeight <= el.clientHeight + 4) continue;
+      const oy = getComputedStyle(el).overflowY;
+      if (oy === 'auto' || oy === 'scroll') out.push(el);
+    }
+    return out;
+  }
+
+  /** Fix text + Audit4-fix-menu: cap nhat hint cuon cua 1 dialog — hien
+   *  pill "CUON XUONG" khi the HOAC bat ky vung cuon con nao ben trong con
+   *  noi dung phia duoi va chua cuon toi day. Truoc day chi do .modal-card
+   *  nen codex/lab/armory tran o luoi con ma hint khong bao gio hien. */
   private refreshScrollHint(d: HTMLDialogElement): void {
     const card = d.querySelector<HTMLElement>('.modal-card');
     if (!card) return;
-    const moreBelow = card.scrollHeight > card.clientHeight + 4 && card.scrollTop + card.clientHeight < card.scrollHeight - 4;
+    const moreBelow = this.hasMoreBelow(card) || this.scrollableDescendants(card).some((el) => this.hasMoreBelow(el));
     card.classList.toggle('show-scroll-hint', moreBelow);
   }
 
@@ -1226,6 +1259,23 @@ export class UIController {
     };
 
     this.openDialog(this.startDialog);
+    // Audit4-fix-menu (loi B13): lobby 844 an 770px duoi fold ma khong co
+    // dau hieu cuon — vung cuon that la .lobby-shell (khong phai .modal-card
+    // nen refreshScrollHint khong thay). Do lai sau khi dialog da mo (luc
+    // dong clientHeight = 0, khong do duoc).
+    const lobbyShell = document.querySelector<HTMLElement>('.lobby-shell');
+    if (lobbyShell) {
+      lobbyShell.scrollTop = 0;
+      const updateLobbyHint = () => {
+        const more = lobbyShell.scrollHeight > lobbyShell.clientHeight + 4 && lobbyShell.scrollTop + lobbyShell.clientHeight < lobbyShell.scrollHeight - 4;
+        this.startDialog.classList.toggle('show-lobby-scroll-hint', more);
+      };
+      if (!lobbyShell.dataset.lobbyHintBound) {
+        lobbyShell.dataset.lobbyHintBound = '1';
+        lobbyShell.addEventListener('scroll', updateLobbyHint, { passive: true });
+      }
+      requestAnimationFrame(() => { updateLobbyHint(); requestAnimationFrame(updateLobbyHint); });
+    }
   }
 
   openHowtoDialog() {
@@ -1773,6 +1823,9 @@ export class UIController {
       else if (this.armoryTab === 'CHAR' && actions.character) renderChar(body);
       else renderBag(body);
       list.appendChild(body);
+      // Audit4-fix-menu: doi tab render lai noi dung — cap nhat hint cuon
+      // (vung cuon that la .bag-body ben trong, the khong tran).
+      this.refreshScrollHint(this.armoryDialog);
     };
 
     render();
