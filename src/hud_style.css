@@ -396,6 +396,37 @@ body.river-hud #topcenter .wave-track {
   width: 380px;
 }
 
+/* H5: hotbar DOM — 6 o bam duoc, goc trai-duoi (mockup bottom:28px). */
+#hotbar {
+  position: absolute;
+  left: 16px;
+  bottom: 28px;
+  z-index: 6;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 7px 16px 6px;
+  pointer-events: auto;
+}
+
+.hotbar-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 21px;
+  letter-spacing: 1px;
+  color: var(--hud-text);
+}
+
+.hotbar-item:hover .hotbar-label {
+  color: var(--hud-gold);
+}
+
 /* H4: quest tracker luon hien — theo mockup v5: tieu de 1 dong, muc tieu
    1 dong, pip 1 dong (moi dong 100% vi cot 280px khong du cho tieu de +
    pip cung dong). Header la nut bam mo menu CHINH/PHU cu. */
@@ -534,7 +565,9 @@ body.river-hud #topcenter .wave-track {
   position: absolute;
   left: 16px;
   right: 16px;
-  bottom: 18px;
+  /* H5: dock len hang 2 (tren hotbar/wheel) — mockup khong co dock nhung
+     plan giu dock 12 o; hotbar/wheel o hang duoi (bottom:28px). */
+  bottom: 81px;
   z-index: 6;
   display: flex;
   align-items: flex-end;
@@ -646,10 +679,32 @@ body.river-hud #topcenter .wave-track {
     display: none;
   }
 
+  /* H5: man thap hotbar thu gon (plan 4.7) — an nhan dai MO KHOA/PHIM,
+     chi con phim + nhan ngan; giu tooltip. */
+  #hotbar {
+    gap: 10px;
+    padding: 5px 10px 4px;
+  }
+
+  .hotbar-item {
+    font-size: 17px;
+    gap: 4px;
+  }
+
+  .hotbar-item .hud-key {
+    font-size: 15px;
+    min-width: 20px;
+    padding: 1px 4px;
+  }
+
+  .hotbar-label-long {
+    display: none;
+  }
+
   /* H5: man thap chat hep hon + log ngan hon (plan 4.6). */
   .chat-box {
     width: min(380px, 42vw);
-    bottom: 125px;
+    bottom: 132px;
   }
 
   .chat-log {
@@ -728,6 +783,7 @@ body.river-hud #topcenter .wave-track {
   #hudBottom {
     left: 10px;
     right: 10px;
-    bottom: 18px;
+    /* H5: man thap dock cung len hang 2 nhu desktop. */
+    bottom: 81px;
   }
 }

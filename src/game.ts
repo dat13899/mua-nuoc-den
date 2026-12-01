@@ -5364,6 +5364,15 @@ export class Game {
       if (this.state === GameState.PLAYING) this.openArmory();
     });
 
+    // H5: hotbar DOM — bam chuot dat co giong nhu phim (game tieu thu o
+    // update nhu phim that); chi khi dang choi.
+    this.ui.hotbarBuildBtn.addEventListener('click', () => { if (this.state === GameState.PLAYING) this.input.requestBuildToggle(); });
+    this.ui.hotbarShopBtn.addEventListener('click', () => { if (this.state === GameState.PLAYING) this.input.requestShopToggle(); });
+    this.ui.hotbarFolkBtn.addEventListener('click', () => { if (this.state === GameState.PLAYING) this.input.requestFolkToggle(); });
+    this.ui.hotbarRogueBtn.addEventListener('click', () => { if (this.state === GameState.PLAYING) this.input.requestRogueToggle(); });
+    this.ui.hotbarControlsBtn.addEventListener('click', () => { if (this.state === GameState.PLAYING) this.input.requestControlsToggle(); });
+    this.ui.hotbarPauseBtn.addEventListener('click', () => { if (this.state === GameState.PLAYING) this.input.requestPauseToggle(); });
+
     document.querySelectorAll('.weapon-slot').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (this.state !== GameState.PLAYING) return;
@@ -19879,15 +19888,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     this.renderFpsLine(o);
     const ch = this.character;
-    // Audit2 2.5: khoang cach cac dong duoi theo pixel tuyet doi — co chu co
-    // san duoi 15px (khong nho theo u) nen o zoom xa khoang 10u nho hon chieu
-    // cao chu + outline, dong goi y de len dong CAP. lineGap = chieu cao chu
-    // that (ke outline) + 6px, dung cho ca goi y phai lan CAP.
-    const hudPx = Math.max(15, Math.round(6 * o.unit));
-    const lineGap = Math.ceil(hudPx * 1.25) + 6;
     // H1-3 (P9-1b): CAP o H-52u chi cach dong FPS (H-46u) 6u nen dong
-    // "CẤP n · +x điểm · bấm B" de len chu FPS o 844x390 — doi len H-60u
-    // (cum goi y phim neo theo capY nen cung doi len theo, xa dock hon).
+    // "CẤP n · +x điểm · bấm B" de len chu FPS o 844x390 — doi len H-60u.
     const capY = H - Math.round(o.unit * 60);
     // GĐ6: chế độ xây — ẩn cụm cấp/XP/kỹ năng (nằm đúng vùng ô xây, chồng lên nhau); tắt xây là hiện lại
     if (ch && !v.buildMode) {
@@ -20028,35 +20030,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         });
       });
       o.text(v.charms.map((c) => CHARMS[c].name).join(' · '), 14 + v.charms.length * px * 9 + 6, cy + px * 3, '#f0e0b0', 6, 1, 'left');
-    }
-    // Audit 4.3a: tren cam ung thi an dong goi y phim ban phim (de len cum
-    // nut cham joystick/BAN); nguoi choi cham dung nut tren man hinh.
-    // Audit2 2.5: goi y cach dong CAP toi thieu lineGap (px tuyet doi).
-    if (!v.buildMode) {
-      const hint2Y = capY - Math.max(Math.round(o.unit * 10), lineGap);
-      const hint1Y = hint2Y - Math.max(Math.round(o.unit * 7), lineGap);
-      // Audit2 2.10: neo phai le 12px (truoc day 10px, duoi "dao rua" cham mep).
-      const hint1 = 'C: xây làng · X: dừa · Z: lao · U: đuốc';
-      const hint2 = `Y: gọi Mực · M: bản đồ · N: cắm cọc · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`;
-      // Fix text: goi y phim tuong phan thap (alpha 0.55, khong nen, tren
-      // nen ban) — ve pill toi dac sau 2 dong chu + alpha 0.9.
-      const hintLay1 = o.layoutText(hint1, 6);
-      const hintLay2 = o.layoutText(hint2, 6);
-      const hintW = Math.max(hintLay1.width, hintLay2.width);
-      o.draw((ctx, u) => {
-        const padX = Math.round(u * 4);
-        const padY = Math.round(u * 2);
-        const px = hintLay1.px;
-        const top = hint1Y - px / 2 - padY;
-        const h = (hint2Y - hint1Y) + px + padY * 2;
-        const w = hintW + padX * 2;
-        ctx.fillStyle = 'rgba(8, 6, 4, 0.65)';
-        ctx.beginPath();
-        ctx.roundRect(this.viewWidth - 12 - w, top, w, h, Math.round(u * 2));
-        ctx.fill();
-      });
-      o.text(hint1, this.viewWidth - 12, hint1Y, '#e8dcc0', 6, 0.9, 'right');
-      o.text(hint2, this.viewWidth - 12, hint2Y, '#e8dcc0', 6, 0.9, 'right');
     }
     if (!v.buildMode) return;
 

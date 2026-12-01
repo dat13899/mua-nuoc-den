@@ -220,6 +220,12 @@ export class UIController {
   settingsBtn: HTMLButtonElement;
   helpBtn: HTMLButtonElement;
   pauseBtn: HTMLButtonElement;
+  hotbarBuildBtn: HTMLButtonElement;
+  hotbarShopBtn: HTMLButtonElement;
+  hotbarFolkBtn: HTMLButtonElement;
+  hotbarRogueBtn: HTMLButtonElement;
+  hotbarControlsBtn: HTMLButtonElement;
+  hotbarPauseBtn: HTMLButtonElement;
   skipWaveBtn: HTMLButtonElement;
   ultBtn: HTMLButtonElement;
   grenadeBtn: HTMLButtonElement;
@@ -367,6 +373,12 @@ export class UIController {
     this.settingsBtn = this.el('settingsBtn') as HTMLButtonElement;
     this.helpBtn = this.el('helpBtn') as HTMLButtonElement;
     this.pauseBtn = this.el('pauseBtn') as HTMLButtonElement;
+    this.hotbarBuildBtn = this.el('hotbarBuildBtn') as HTMLButtonElement;
+    this.hotbarShopBtn = this.el('hotbarShopBtn') as HTMLButtonElement;
+    this.hotbarFolkBtn = this.el('hotbarFolkBtn') as HTMLButtonElement;
+    this.hotbarRogueBtn = this.el('hotbarRogueBtn') as HTMLButtonElement;
+    this.hotbarControlsBtn = this.el('hotbarControlsBtn') as HTMLButtonElement;
+    this.hotbarPauseBtn = this.el('hotbarPauseBtn') as HTMLButtonElement;
     this.skipWaveBtn = this.el('skipWaveBtn') as HTMLButtonElement;
     this.ultBtn = this.el('ultBtn') as HTMLButtonElement;
     this.grenadeBtn = this.el('grenadeBtn') as HTMLButtonElement;

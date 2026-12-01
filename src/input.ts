@@ -183,6 +183,14 @@ export class InputManager {
     this.clickRequested = false;
   }
 
+  /** H5: hotbar DOM bam chuot — dat co giong nhu phim da bam. */
+  requestBuildToggle(): void { this.buildToggleRequested = true; }
+  requestShopToggle(): void { this.shopToggleRequested = true; }
+  requestRogueToggle(): void { this.rogueToggleRequested = true; }
+  requestFolkToggle(): void { this.folkToggleRequested = true; }
+  requestControlsToggle(): void { this.controlsToggleRequested = true; }
+  requestPauseToggle(): void { this.pauseToggleRequested = true; }
+
   consumeBuildToggle(): boolean {
     const v = this.buildToggleRequested;
     this.buildToggleRequested = false;
