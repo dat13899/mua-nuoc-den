@@ -19,6 +19,8 @@ export interface SkyState {
   shadowLength: number;
   /** Opacity of cast shadows. */
   shadowAlpha: number;
+  /** P6: do lanh k 0..1 (0 = trua, 1 = nua dem) — cong thuc lam lanh bai tuyet. */
+  coolK: number;
 }
 
 interface Key {
@@ -42,6 +44,56 @@ const KEYS: Key[] = [
   { t: 0.92, darkness: 0.5, amb: [12, 14, 42], grade: [140, 140, 196], shadowLength: 1.2, shadowAlpha: 0.16 },
 ];
 
+// ---------------------------------------------------------------------------
+// P6 SpriteCook — cong thuc lam lanh (bai tuyet, muc anh sang).
+//   c = (c*(1-0.35k) + xam*0.35k) * (1-0.12k, 1-0.05k, 1+0.10k)
+//   bong multiply (0.56,0.62,0.74) -> (0.66,0.74,0.92)
+// k chay muot qua cac moc 0.12/0.38/0.62/0.86 theo giai doan, = 1 o dem sau.
+// Keyframe grade/amb giu lam MAU NEN AM; grade/amb cuoi = cong thuc tren
+// mau nen. Trua k = 0 tuyet doi nen grade trua bang dung keyframe goc.
+// ---------------------------------------------------------------------------
+/** Do lanh k tu darkness: 0 khi darkness <= 0.08, 1 khi darkness >= 0.64. */
+export function coolK(darkness: number): number {
+  const c = Math.min(1, Math.max(0, (darkness - 0.08) / (0.64 - 0.08)));
+  return c * c * (3 - 2 * c); // smoothstep
+}
+
+/** Lam lanh 1 mau: giam bao hoa 35% ve xam roi dich kenh (-12% R, -5% G, +10% B). */
+export function coolColor(c: [number, number, number], k: number): [number, number, number] {
+  const grey = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+  const m = 1 - 0.35 * k;
+  const g = grey * 0.35 * k;
+  const cl = (v: number) => Math.min(255, Math.max(0, Math.round(v)));
+  return [
+    cl((c[0] * m + g) * (1 - 0.12 * k)),
+    cl((c[1] * m + g) * (1 - 0.05 * k)),
+    cl((c[2] * m + g) * (1 + 0.10 * k)),
+  ];
+}
+
+/** He so nhan mau bong: (0.56,0.62,0.74) -> (0.66,0.74,0.92) khi k 0 -> 1. */
+export function shadowFactor(k: number): [number, number, number] {
+  return [0.56 + 0.10 * k, 0.62 + 0.12 * k, 0.74 + 0.18 * k];
+}
+
+/** Do toi tai thoi diem t01 (noi suy keyframe nhu recompute, khong can instance). */
+export function darknessAt(t01: number): number {
+  const t = ((t01 % 1) + 1) % 1;
+  let i = KEYS.length - 1;
+  while (i > 0 && KEYS[i].t > t) i--;
+  const a = KEYS[i];
+  const b = KEYS[(i + 1) % KEYS.length];
+  const span = (b.t > a.t ? b.t : b.t + 1) - a.t;
+  const f = span > 0 ? (t - a.t) / span : 0;
+  const e = f * f * (3 - 2 * f);
+  return a.darkness + (b.darkness - a.darkness) * e;
+}
+
+/** Do lanh k tai thoi diem t01 — dung chung cho day_cycle + backdrop. */
+export function coolKAt(t01: number): number {
+  return coolK(darknessAt(t01));
+}
+
 export class DayCycle {
   time01: number;
   /** Real seconds for one full day. */
@@ -58,6 +110,7 @@ export class DayCycle {
     shadowDirY: 1,
     shadowLength: 0,
     shadowAlpha: 0,
+    coolK: 0,
   };
 
   constructor(dayLength: number = 300, startTime01: number = 0.12) {
@@ -92,6 +145,20 @@ export class DayCycle {
     s.ambB = Math.round(lerp(a.amb[2], b.amb[2]));
     s.shadowLength = lerp(a.shadowLength, b.shadowLength);
     s.shadowAlpha = lerp(a.shadowAlpha, b.shadowAlpha);
+
+    // P6: grade/amb cuoi = cong thuc lam lanh tren keyframe (keyframe la
+    // mau nen am). k = 0 o trua nen grade trua khong doi (pixel-perfect);
+    // hoang hon/binh minh bot do-nau, dem lanh xanh (B > R ro).
+    const k = coolK(s.darkness);
+    s.coolK = k;
+    const cg = coolColor([s.gradeR, s.gradeG, s.gradeB], k);
+    s.gradeR = cg[0];
+    s.gradeG = cg[1];
+    s.gradeB = cg[2];
+    const sf = shadowFactor(k);
+    s.ambR = Math.round(Math.min(255, s.ambR * sf[0]));
+    s.ambG = Math.round(Math.min(255, s.ambG * sf[1]));
+    s.ambB = Math.round(Math.min(255, s.ambB * sf[2]));
 
     // Sun rises east, sets west (shadows sweep west -> north-ish -> east); moon takes over at night.
     // Sun arc phase over daytime half [0, 0.5], moon over [0.5, 1].
