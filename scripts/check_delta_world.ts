@@ -134,3 +134,28 @@ must(gameSrc, /causewayAnnouncedDay/, 'phai co co bao duong da chim 1 lan/ngay')
 must(gameSrc, /Nước ròng — đường đá chìm ra đền giữa hồ đã lộ/, 'phai bao duong da chim khi nuoc rong CH3');
 
 console.log('chapters OK');
+
+// Plaza 75%: sân thu còn 0.75 lần tuyến tính (rộng ×0.75, cao ×0.75).
+// Đo trên 5 seed cố định ở kích thước map sông thật (4800x3600): trước ~1060-1240x800-820,
+// sau 920x620 (w/2hw 0.75, h/2hh 0.77), 47 ô grid dùng được.
+import { generateChapter } from '../src/delta_gen.ts';
+{
+  const dwSrc = read('src/delta_world.ts');
+  must(dwSrc, /const PLAZA_SCALE = 0\.75;/, 'phai co PLAZA_SCALE = 0.75');
+  must(dwSrc, /\) \* PLAZA_SCALE;/, 'placePlaza phai nhan dich moc voi PLAZA_SCALE');
+  for (const seed of [11, 42, 777, 1234, 2024]) {
+    const L = generateChapter(CHAPTERS.BEN_DAU_NGUON, 4800, 3600, seed);
+    const w = new DeltaWorld(4800, 3600, L);
+    const pz = w.plaza;
+    const res = (w as any).plazaReserve as { hw: number; hh: number };
+    const rw = pz.w / (2 * res.hw);
+    const rh = pz.h / (2 * res.hh);
+    assert.ok(rw >= 0.7 && rw <= 0.82, `seed ${seed}: plaza w/2hw ${rw.toFixed(2)} phai ~0.75`);
+    assert.ok(rh >= 0.7 && rh <= 0.82, `seed ${seed}: plaza h/2hh ${rh.toFixed(2)} phai ~0.75`);
+    assert.ok(pz.x0 <= L.village.x && L.village.x <= pz.x1 && pz.y0 <= L.village.y && L.village.y <= pz.y1, `seed ${seed}: san phai chua tam lang`);
+    let cells = 0;
+    for (let i = 0; ; i++) { if (!w.plazaCell(i)) break; cells++; }
+    assert.ok(cells >= 30, `seed ${seed}: san phai co >= 30 o grid dung duoc (co ${cells})`);
+  }
+}
+console.log('plaza 75% OK');

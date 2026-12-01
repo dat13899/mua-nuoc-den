@@ -169,6 +169,8 @@ export const JOURNAL_PAGES: JournalPage[] = [
 export const VILLAGE = CHAPTERS.BEN_DAU_NGUON.village;
 
 const FINE = 8; // elevation grid resolution in world units
+/** Plaza 75%: sân làng thu còn 0.75 lần tuyến tính so với trước (rộng ×0.75, cao ×0.75). */
+const PLAZA_SCALE = 0.75;
 const WATER_RES = 4; // water mask resolution in world units (2x2 virtual pixels)
 const LOW_WATER = 0.12;
 
@@ -459,7 +461,7 @@ export class DeltaWorld {
     return null;
   }
 
-  /** San be tong random theo seed: rong ~1120, cao ~740 (gap doi tb cu 637x341 nho giu khoang trong
+  /** San be tong random theo seed: rong ~840, cao ~555 (75% cua ~1120x740 truoc day; gap doi tb cu 637x341 nho giu khoang trong
    *  quanh tam lang cho san moc; nha chan thi co lai),
    *  moc tu tam lang
    *  (hat giong 80x60, tam lang khong bao gio nam trong nha — do o 36 world mep
@@ -482,9 +484,11 @@ export class DeltaWorld {
     const r = this.seedRnd;
     // GĐ2 nới làng: đích sân chặn theo khoảng trống đã giữ (sân mọc tới ~1120x740)
     // thay vì đích cũ 1280-2080 mà nhà chặn mất.
+    // Plaza 75%: chỉ thu đích mọc (×0.75), nhà và khoảng trống giữ nhà không đổi
+    // nên vòng nhà vẫn ở yên, sân chỉ nhỏ lại quanh tâm làng.
     const res = this.plazaReserve;
-    const tW = Math.min(640 + r() * 400, res.hw);
-    const tH = Math.min(440 + r() * 280, res.hh);
+    const tW = Math.min(640 + r() * 400, res.hw) * PLAZA_SCALE;
+    const tH = Math.min(440 + r() * 280, res.hh) * PLAZA_SCALE;
     let x0 = v.x - 40;
     let x1 = v.x + 40;
     let y0 = v.y - 30;
