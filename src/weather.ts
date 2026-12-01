@@ -9,7 +9,16 @@ interface Drop {
   y: number;
   len: number;
   speed: number;
-  near: boolean;
+  /** P5: 0 = xa (nho/mo/cham), 1 = giua, 2 = gan (to/sang/nhanh) */
+  layer: 0 | 1 | 2;
+  /** P5: clock > 0 neu giot dang nghi o day man; 0 = dang roi */
+  restUntil: number;
+  /** P5: pha du dua ngang cua giot */
+  phase: number;
+  /** P5: bien do du dua 1.5-4px */
+  swayAmp: number;
+  /** P5: he so toc do rieng 0.85-1.15 */
+  speedFactor: number;
 }
 
 interface Splash {
@@ -19,6 +28,13 @@ interface Splash {
 }
 
 const SPLASH_LIFE = 0.36;
+/** P5: giot dap nghi o day man 0.55s (mau tuyet roi SpriteCook). */
+const REST_TIME = 0.55;
+/** P5: 3 lop mua — [toc do], [do dai], mau, alpha theo lop xa/giua/gan. */
+const LAYER_SPEED: [number, number][] = [[190, 230], [240, 280], [300, 360]];
+const LAYER_LEN: [number, number][] = [[3, 5], [5, 7], [7, 11]];
+const LAYER_COLOR = ['#8ea4b8', '#aec6d8', '#cfe0ec'];
+const LAYER_ALPHA = [0.4, 0.48, 0.55];
 
 export class Weather {
   /** 0 = clear, 1 = downpour */
@@ -31,6 +47,8 @@ export class Weather {
   flash = 0;
   /** Do chop dem mua theo muc chat luong: Thap 0.65, Vua 1, Cao 1.25 (Game dat trong applySettings) */
   flashStrength = 1;
+  /** P5: Vua/Cao = 3 lop mua + nghieng theo gio; Thap = 2 lop + mua thang (Game dat trong applySettings) */
+  slantedRain = true;
   private target = 0;
   private timer = 50;
   private boltTimer = 4;
@@ -54,6 +72,7 @@ export class Weather {
     this.flash = 0;
     this.timer = 40 + Math.random() * 50;
     this.splashes.length = 0;
+    this.drops.length = 0;
   }
 
   /** A storm will start building within ~25 s (the birds feel it first) */
@@ -105,25 +124,50 @@ export class Weather {
       }
     }
 
-    // Screen-space rain: far drops are short and dim, near drops long and bright
+    // Screen-space rain: 3 lop sau — xa nho/mo/cham, giua vua, gan to/sang/nhanh.
+    // Ti le 150:105:40 (P5, theo mau tuyet roi SpriteCook); Thap chi 2 lop (xa/gan).
     const wanted = Math.round(this.intensity * 340);
+    const layers = this.slantedRain ? 3 : 2;
     while (this.drops.length < wanted) {
-      const near = Math.random() < 0.35;
+      const r = Math.random();
+      const layer = layers === 3 ? (r < 140 / 295 ? 0 : r < 240 / 295 ? 1 : 2) : (r < 0.65 ? 0 : 2);
+      const [s0, s1] = LAYER_SPEED[layer];
+      const [l0, l1] = LAYER_LEN[layer];
+      const len = l0 + Math.floor(Math.random() * (l1 - l0 + 1));
+      const speedFactor = 0.85 + Math.random() * 0.3;
       this.drops.push({
         x: Math.random() * (viewW + 80) - 40,
-        y: Math.random() * viewH,
-        len: near ? 7 + Math.floor(Math.random() * 5) : 3 + Math.floor(Math.random() * 3),
-        speed: near ? 300 + Math.random() * 60 : 190 + Math.random() * 40,
-        near,
+        y: -len - Math.random() * 60, // roi vao tu tren man, khong hien dot ngot
+        len,
+        speed: (s0 + Math.random() * (s1 - s0)) * speedFactor,
+        layer: layer as 0 | 1 | 2,
+        restUntil: 0,
+        phase: Math.random() * Math.PI * 2,
+        swayAmp: 1.5 + Math.random() * 2.5,
+        speedFactor,
       });
     }
-    if (this.drops.length > wanted) this.drops.length = wanted;
-    for (const d of this.drops) {
+    // Khong cat bot dot ngot khi het mua: de giot roi not roi bien mat
+    // (nhanh dap/xoa o duoi), troi quang dan tu nhien.
+    const effWind = this.slantedRain ? this.wind : 0;
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      const d = this.drops[i];
+      if (d.restUntil > 0) {
+        if (this.clock < d.restUntil) continue; // dang nghi o day man
+        if (this.drops.length > wanted) { this.drops.splice(i, 1); continue; }
+        d.restUntil = 0;
+        d.y = -d.len - Math.random() * 60;
+        d.x = Math.random() * (viewW + 80) - 40;
+        continue;
+      }
       d.y += d.speed * dt;
-      d.x += d.speed * this.wind * dt;
+      d.x += d.speed * effWind * dt;
       if (d.y > viewH) {
-        d.y -= viewH + d.len;
-        d.x = Math.random() * (viewW + 80) - 40 - viewH * this.wind * 0.5;
+        if (this.target <= 0) { this.drops.splice(i, 1); continue; }
+        if (Math.random() < 1 / 3) { this.drops.splice(i, 1); continue; }
+        // 2/3 con lai dap xuong day man, nghi 0.55s roi moi roi lai.
+        d.restUntil = this.clock + REST_TIME;
+        d.y = viewH - 1;
       }
     }
 
@@ -241,27 +285,38 @@ export class Weather {
     ctx.globalAlpha = this.intensity * 0.22;
     ctx.fillRect(0, 0, viewW, viewH);
 
-    for (const near of [false, true]) {
-      ctx.globalAlpha = (near ? 0.55 : 0.4) * Math.min(1, this.intensity * 1.6);
-      const wq = Math.round(this.wind * 10) / 10;
+    // P5: 3 lop mua — xa nho/mo/cham, giua vua, gan to/sang/nhanh; gio
+    // chi nghieng mua o Vua/Cao (Thap: thang + 2 lop, xem slantedRain).
+    const effWind = this.slantedRain ? this.wind : 0;
+    for (let layer = 0; layer < 3; layer++) {
+      ctx.globalAlpha = LAYER_ALPHA[layer] * Math.min(1, this.intensity * 1.6);
+      const wq = Math.round(effWind * 10) / 10;
+      const wdt = layer === 2 ? 2 : 1;
       for (const d of this.drops) {
-        if (d.near !== near) continue;
-        // Bước 9: vệt mưa bake sẵn theo độ dài + độ nghiêng của gió, 1 drawImage thay cho
-        // 2-5 fillRect rời; mưa vẫn chéo theo gió và dày như cũ.
-        const key = (near ? 'n' : 'f') + d.len + ':' + wq;
+        if (d.layer !== layer) continue;
+        const sway = Math.sin(this.clock * 1.5 + d.phase) * d.swayAmp;
+        if (d.restUntil > this.clock) {
+          // Giot dang nghi o day man: cham 1px nam yen 0.55s.
+          ctx.fillStyle = LAYER_COLOR[layer];
+          ctx.fillRect(Math.round(d.x + sway), viewH - 1, 1, 1);
+          continue;
+        }
+        // Bước 9: vệt mưa bake sẵn theo (lop, độ dài, độ nghiêng của gió),
+        // 1 drawImage thay cho 2-5 fillRect rời; mưa vẫn chéo theo gió.
+        const key = 'L' + layer + ':' + d.len + ':' + wq;
         let spr = this.rainSprites.get(key);
         if (!spr) {
           spr = document.createElement('canvas');
           spr.width = Math.max(2, Math.ceil(d.len * wq) + 2);
           spr.height = d.len;
           const sc = spr.getContext('2d')!;
-          sc.fillStyle = near ? '#cfe0ec' : '#8ea4b8';
+          sc.fillStyle = LAYER_COLOR[layer];
           for (let k = 0; k < d.len; k += 2) {
-            sc.fillRect(Math.round(wq * k), k, 1, 2);
+            sc.fillRect(Math.round(wq * k), k, wdt, 2);
           }
           this.rainSprites.set(key, spr);
         }
-        ctx.drawImage(spr, Math.round(d.x), Math.round(d.y));
+        ctx.drawImage(spr, Math.round(d.x + sway), Math.round(d.y));
       }
     }
 
