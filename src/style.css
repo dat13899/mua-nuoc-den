@@ -281,6 +281,29 @@ body.crt-on #crtOverlay { display: block; }
   body.narrator-showing .chat-box:not(.chat-open) { visibility: hidden; }
 }
 
+/* Fix text: hint cuon cho dialog dai (codex/lab) — hang cuoi bi cat o day
+   dialog ma khong co dau hieu cuon. Pill dinh day khung (sticky), chi hien
+   khi con noi dung phia duoi (class show-scroll-hint do UIController set). */
+.scroll-hint {
+  position: sticky;
+  bottom: 8px;
+  z-index: 2;
+  display: none;
+  width: max-content;
+  margin: 8px auto 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(8, 6, 4, 0.85);
+  border: 1px solid rgba(255, 210, 122, 0.6);
+  color: #ffd27a;
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+.modal-card.show-scroll-hint .scroll-hint { display: block; }
+
 /* Audit2 1.6: khi dang xay tren cam ung, chi giu joystick + nut XAY (de
    thoat buildMode); an cac nut phu (GHE/DAN/II/?, E, R, LUOT, BAN) de khoi
    de len panel thong tin + hang o xay. */

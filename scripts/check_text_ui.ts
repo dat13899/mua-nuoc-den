@@ -117,4 +117,12 @@ assert.ok(gameSrc.includes("ctx.fillStyle = 'rgba(8, 6, 4, 0.65)'") && gameSrc.i
 // Rotate-hint tren portrait: o giua-day, tren dock (khong de len nut cham).
 assert.ok(css.includes('bottom: 96px;') && !css.includes('bottom: 150px;'), 'style.css rotate-hint portrait phai o giua-day tren dock (bottom 96px), khong o goc phai-duoi');
 
+// Dialog: khong con autofocus (cat tieu de khi mo), mo luon tu dau
+// (reset scrollTop), hint cuon cho codex/lab.
+assert.ok(!html.includes('autofocus'), 'index.html khong duoc con autofocus (nut dong cuon dialog xuong cat tieu de)');
+assert.ok(uiSrc.includes('card.scrollTop = 0;'), 'ui.ts openDialog phai reset scrollTop ve 0 khi mo dialog');
+assert.ok(uiSrc.includes('refreshScrollHint'), 'ui.ts phai co refreshScrollHint (hint cuon codex/lab)');
+assert.ok(html.includes('class="scroll-hint"'), 'index.html phai co pill scroll-hint trong dialog codex/lab');
+assert.ok(css.includes('.modal-card.show-scroll-hint .scroll-hint'), 'style.css phai hien pill scroll-hint khi con noi dung phia duoi');
+
 console.log('check_text_ui: OK');

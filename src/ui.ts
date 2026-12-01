@@ -1102,6 +1102,28 @@ export class UIController {
    */
   private openDialog(d: HTMLDialogElement): void {
     if (!d.open) d.showModal();
+    // Fix text: dialog mo luon tu dau — autofocus o nut dong tung cuon
+    // xuong cat tieu de (GĐ6 chi bo o man mo khoa). Reset scrollTop + cap
+    // nhat hint cuon (codex/lab) khi mo; lang nghe scroll de an hint khi
+    // cuon toi day.
+    const card = d.querySelector<HTMLElement>('.modal-card');
+    if (card) {
+      card.scrollTop = 0;
+      this.refreshScrollHint(d);
+      if (!card.dataset.scrollHintBound) {
+        card.dataset.scrollHintBound = '1';
+        card.addEventListener('scroll', () => this.refreshScrollHint(d), { passive: true });
+      }
+    }
+  }
+
+  /** Fix text: cap nhat hint cuon cua 1 dialog (codex/lab) — hien pill
+   *  "CUON XUONG" khi noi dung dai hon khung va chua cuon toi day. */
+  private refreshScrollHint(d: HTMLDialogElement): void {
+    const card = d.querySelector<HTMLElement>('.modal-card');
+    if (!card) return;
+    const moreBelow = card.scrollHeight > card.clientHeight + 4 && card.scrollTop + card.clientHeight < card.scrollHeight - 4;
+    card.classList.toggle('show-scroll-hint', moreBelow);
   }
 
   private closeDialog(d: HTMLDialogElement, returnValue: string): void {
@@ -1441,6 +1463,8 @@ export class UIController {
           content.appendChild(card);
         }
       }
+      // Fix text: doi tab doi chieu cao noi dung — cap nhat lai hint cuon.
+      this.refreshScrollHint(this.codexDialog);
     };
 
     document.querySelectorAll('.tab-btn').forEach((b) => {
