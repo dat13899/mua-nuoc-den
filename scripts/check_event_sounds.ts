@@ -14,9 +14,11 @@ const game = read('src/game.ts');
 
 // 4 am moi ton tai, co chan chong spam o hurt/die.
 // M9: playWinSting da xoa cung duong thang extraction (song khong co man thang).
-for (const fn of ['playPlayerHurt', 'playZombieDie', 'playLoseSting', 'playBuildPlace']) {
+// Audit 5 C#11: playZombieDie nhan them type tuy chon (tieng chet theo loai).
+for (const fn of ['playPlayerHurt', 'playLoseSting', 'playBuildPlace']) {
   must(audio, new RegExp(`${fn}\\(\\) \\{`), `SoundManager thieu ${fn}`);
 }
+must(audio, /playZombieDie\(type\?: ZombieType\) \{/, 'SoundManager thieu playZombieDie(type?)');
 must(audio, /lastHurtAt/, 'playPlayerHurt phai co chan 0,25s');
 must(audio, /lastDieAt/, 'playZombieDie phai co chan 0,12s');
 // Thua khong dung am cu (duong thang extraction da xoa o M9 nen khong con playWinSting).
@@ -24,7 +26,7 @@ mustNot(game, /playWinSting/, 'M9: khong con duong thang nao goi playWinSting');
 must(game, /this\.sound\.playLoseSting\(\);/, 'thua phai phat playLoseSting');
 assert.ok(!/addShake\(16, 0\.55\);\s*\n\s*this\.sound\.playExplosion/.test(game), 'duong thua (chet) khong duoc dung playExplosion nua');
 assert.ok(count(game, /this\.sound\.playExplosion\(\);/g) >= 1, 'no that (barrel/liu dan) van giu playExplosion');
-must(game, /this\.sound\.playZombieDie\(\);/, 'onZombieKilled phai phat playZombieDie');
+must(game, /this\.sound\.playZombieDie\(z\.type\);/, 'onZombieKilled phai phat playZombieDie(z.type)');
 // Bi thuong: quai can dung am hurt (khong dung am danh quai), axit/ran/ong co am hurt.
 must(game, /takeDamage\(this\.zombieHitDamage[\s\S]{0,120}playPlayerHurt/, 'quai can trung phai phat playPlayerHurt');
 must(game, /lastHitBy = 'axit phun';\s*\n\s*this\.sound\.playPlayerHurt/, 'axit phun trung phai phat playPlayerHurt');

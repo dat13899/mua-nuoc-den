@@ -498,6 +498,9 @@ export class Game {
   /** Mùa vô tận: cứ 3 đêm đổi mùa — KHO (khô), LU (lũ), BAO (bão), xoay vòng */
   private season: 'KHO' | 'LU' | 'BAO' = 'KHO';
   private stepT = 0;
+  /** C#20: timer nhip cheo ghe + tieng quai loi nuoc gan. */
+  private paddleT = 0;
+  private zombieWadeT = 0;
   /** Up a watchtower (the trap it stands on) */
   private onTower: Trap | null = null;
   /** Giếng làng: a stone well by the square; a drink heals and cools, once a minute. level 0..1 = 4 gàu; rain refills it */
@@ -1318,6 +1321,12 @@ export class Game {
     this.chemistry.initBiomeSurfaces();
     this.rebuildParallaxFlora();
     this.ui = new UIController(this.canvas);
+    // C#5: UI goi tieng click/confirm/error qua hook nay (ui.ts khong giu SoundManager).
+    this.ui.uiSfx = {
+      click: () => this.sound.playUIClick(),
+      confirm: () => this.sound.playUIConfirm(),
+      error: () => this.sound.playUIError(),
+    };
     this.input = new InputManager(this.canvas, () => this.ui.isAnyModalOpen());
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.zombieGrid = new SpatialGrid<Zombie>(this.terrain.worldWidth, this.terrain.worldHeight, 100);
@@ -1385,6 +1394,9 @@ export class Game {
     this.sound.bgmEnabled = s.bgmEnabled;
     this.sound.isMuted = s.muted;
     this.sound.setVolume(s.volume);
+    // C#19: ap 2 slider rieng nhac / hieu ung.
+    this.sound.setMusicVolume(s.musicVolume ?? 1);
+    this.sound.setSfxVolume(s.sfxVolume ?? 1);
     this.shakeScale = s.shakeScale;
     if (this.camera && this.camera.baseVirtualHeight !== s.viewHeight) {
       this.camera.baseVirtualHeight = s.viewHeight;
@@ -1447,7 +1459,10 @@ export class Game {
 
   private openMainMenu() {
     this.state = GameState.MENU;
-    this.sound.setMusicIntensity('OFF');
+    // C#12: menu chinh phat theme ngay nho (CALM); unlock de ctx san sang sau
+    // cu click dau tien (playUIClick se resume ctx).
+    this.sound.unlock();
+    this.sound.setMusicIntensity('CALM');
     this.ui.openStartDialog(
       this.meta,
       this.selectedOperator,
@@ -1775,7 +1790,9 @@ export class Game {
           }
         }
       }
-      this.sound.playBossRoar();
+      // C#6: chap toi khong gam boss nua (gam chi khi boss that troi len) —
+      // thay bang 1 nhip trong tram bao dem xuong.
+      this.sound.playDrum();
       this.updateMusicState();
       this.village.buildMode = false;
       this.postVillageGuards();
@@ -2899,6 +2916,9 @@ export class Game {
           this.meta.data.meta.milestone30Shown = true;
           this.meta.save();
           this.state = GameState.PAUSED;
+          // C#8: moc lon phai co fanfare — stinger chien thang + chuong dinh x3.
+          this.sound.playVictorySting();
+          this.sound.playBell();
           this.ui.openMilestoneDialog('BA MƯƠI ĐÊM GIỮ LÀNG', this.milestone30Text(), () => {
             this.state = GameState.PLAYING;
           });
@@ -3119,7 +3139,8 @@ export class Game {
         fg.day = this.nightNumber;
         this.eat(20);
         this.player.health = Math.min(this.player.maxHealth, this.player.health + 8);
-        this.sound.playPickup();
+        // C#3: an dung tieng uc, khong dung arpeggio nhat do.
+        this.sound.playEat();
         this.particles.spawnFloatingText('Hái một vốc sung chín: +20 bụng, +8 máu', fg.x, fg.y - 60, '#e8a0b0', 11);
       }
       return true;
@@ -4799,14 +4820,16 @@ export class Game {
       if (this.critterSystem.cricketsCaught > 0 && this.cricketFightDay !== this.nightNumber) {
         this.cricketFightDay = this.nightNumber;
         this.critterSystem.cricketsCaught--;
-        if (Math.random() < 0.5) {
+        // C#3: ghi lai ket qua de phat dung tieng (thang keng tien, thua loi tram).
+        const cricketWon = Math.random() < 0.5;
+        if (cricketWon) {
           this.player.cash += 10;
           this.fear = Math.max(0, this.fear - 5);
           this.particles.spawnFloatingText('Dế nhà đá thắng! +$10, cả đám reo hò, lòng nhẹ hẳn', dm.x, dm.y - 60, '#ffd27a', 12);
         } else {
           this.particles.spawnFloatingText('Dế nhà thua trận, mất con dế — mai bắt con khác đá lại', dm.x, dm.y - 60, '#c8b890', 11);
         }
-        this.sound.playPickup();
+        if (cricketWon) this.sound.playCoin(); else this.sound.playUIError();
         return true;
       }
       this.ringAlarm();
@@ -6971,7 +6994,8 @@ export class Game {
     this.lullabyDay = -1;
     this.rebuildLightPoints();
     this.input.clearAll();
-    this.sound.setMusicIntensity('COMBAT');
+    // C#7: ngay 1 phai la nhac CALM (intermission), khong phai COMBAT.
+    this.updateMusicState();
     this.ui.showEventBanner(`🚀 ${this.player.operator.icon} ${this.player.operator.name.toUpperCase()} — ${getMapMeta(DELTA_MAP).name}`, 2800);
     this.ui.announce('Đêm 1 ập tới');
     this.syncAllUI();
@@ -7115,7 +7139,8 @@ export class Game {
         if (lv % 5 === 0) this.addHon(10, 'level');
       }
       this.meta.save();
-      this.sound.playAchievement();
+      // C#4: len cap co jingle rieng (playAchievement chi cho thanh tich that).
+      this.sound.playLevelUp();
       this.particles.spawnFloatingText(`LÊN CẤP ${c.level}! +${up * 3} điểm · bấm B`, this.player.x, this.player.y - 70, '#ffd070', 14);
     }
     this.syncExpBar();
@@ -7559,7 +7584,8 @@ export class Game {
     const choices = pickRandomPerks(3);
     this.ui.openPerkDialog(choices, (perkId) => {
       applyPerkToPlayer(this.player, perkId);
-      this.sound.playPickup();
+      // C#3: chon perk la phan thuong — arpeggio dai hon.
+      this.sound.playQuestReward();
       this.terrain.respawnBarrels(7);
       // Vanguard regenerates 25 Armor between waves
       if (this.player.operator.id === 'VANGUARD') {
@@ -7573,12 +7599,15 @@ export class Game {
   }
 
   private updateMusicState() {
+    // C#12: tam dung -> nhac dim con ~30% (tra lai 100% khi choi tiep).
+    this.sound.setPausedDuck(this.state === GameState.PAUSED);
     if (this.state !== GameState.PLAYING) {
       this.sound.setMusicIntensity(this.state === GameState.PAUSED ? 'CALM' : 'OFF');
       return;
     }
     if (this.spawner.isIntermission) {
-      this.sound.setMusicIntensity('CALM');
+      // C#22: dem lang truoc wave co theme dem rieng, khong phai CALM ngay.
+      this.sound.setMusicIntensity(this.dayCycle.isNight ? 'NIGHT' : 'CALM');
     } else if (this.getActiveBoss() !== null) {
       this.sound.setMusicIntensity('BOSS');
     } else {
@@ -7936,7 +7965,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.ultFx.update(dt);
     this.updateVillage(worldDt);
     this.updateDrifts(worldDt);
-    if (this.player.bulletTimeTimer > 0.3) {
+    // C#14: mau thap (<30%) cung dap tim canh bao 0,75s/nhip nhu bullet-time.
+    if (this.player.bulletTimeTimer > 0.3 || this.player.health < this.player.maxHealth * 0.3) {
       this.heartbeatTimer -= dt;
       if (this.heartbeatTimer <= 0) {
         this.heartbeatTimer = 0.75;
@@ -8101,6 +8131,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           newZombie.emergeTimer = 1.2;
           this.particles.spawnSplash(newZombie.x, newZombie.y);
           this.wildlife.splash(newZombie.x, newZombie.y, true);
+          // C#10: quai troi len khoi nuoc phai co tieng nuoc (truoc day 80% cam).
+          this.sound.playSplashBig(0.5);
         }
         if (newZombie.type === ZombieType.BOSS) {
           this.sound.playBossRoar();
@@ -8108,7 +8140,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.ui.showEventBanner(`⚠️ ${newZombie.getDisplayName()} TRỒI LÊN TỪ ĐÁY SÔNG!`, 4200);
           this.updateMusicState();
         } else if (Math.random() < 0.2) {
-          this.sound.playZombieGroan();
+          // C#11: ren theo loai (Ma Da uc nuoc, Lan Tinh chuong cao...).
+          this.sound.playZombieGroan(newZombie.type);
         }
       },
     );
@@ -8461,6 +8494,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
               this.minigunSoundTick = 0.06;
               this.sound.playMinigun();
             }
+          } else if (wType === WeaponType.ROGUE_CROSSBOW) {
+            // C#1: No Lien Thanh truoc day cam — nhanh rieng trong dispatch.
+            this.sound.playCrossbow();
+            this.addShake(1.6, 0.06);
+            this.particles.spawnShellCasing(this.player.x, this.player.y, this.player.aimAngle, '#a8c8a0');
             this.addShake(3.2, 0.08);
             this.particles.spawnShellCasing(this.player.x, this.player.y, this.player.aimAngle, '#facc15');
           }
@@ -10107,6 +10145,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           else z.y = t.y + (z.y < t.y ? -hh - 2 : hh + 2);
           z.applyStun(0.5);
           t.life -= 1;
+          // C#15: duong muoi xeo khi day quai (chan 0,3s trong SoundManager).
+          this.sound.playTrapSalt();
           if (Math.random() < 0.15) this.particles.spawnFloatingText('Xì xì...', z.x, z.y - 30, '#e8e8e0', 10);
         }
       } else if (t.kind === 'PHAO') {
@@ -10224,10 +10264,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
       } else if (t.kind === 'LU_DAU') {
         t.life -= dt;
+        // C#15: vung dau sen set khi co quai loang quang trong do.
+        if (this.zombieGrid.queryInto(t.x, t.y, 60, this.scratchTrap).some((z) => !z.isDead && z.emergeTimer <= 0)) this.sound.playTrapOil();
         if (t.life <= 0) traps.splice(i, 1);
       } else if (t.kind === 'BU_NHIN') {
         if (t.life <= 0) {
           traps.splice(i, 1);
+          // C#15: bu nhin bi xe phai co tieng rach.
+          this.sound.playTrapRip();
           this.particles.spawnFloatingText('Bù nhìn bị xé tan', t.x, t.y - 50, '#d8c48a', 12);
         }
       }
@@ -10346,6 +10390,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const ang = Math.atan2(z.y - this.dog.y, z.x - this.dog.x);
         z.takeDamage(this.dog.biteDamage * (this.vow === 'CANH_CHUNG' ? 2 : 1), ang, 140);
         z.applyStun(0.25);
+        // C#16: cho Muc can phai co tieng can (truoc day cam).
+        this.sound.playDogBite();
         this.particles.spawnBloodSpurt(z.x, z.y, ang, 5, false);
         if (z.isDead) this.onZombieKilled(z);
       }
@@ -11597,6 +11643,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         for (const [fx, fy] of [[0.5, 1], [0, 1], [1, 1], [0.5, 0.5]]) {
           if (this.chemistry.sampleAt(h.x + h.w * fx, h.y + h.h * fy).onFire) {
             this.houseFire.set(i, 0);
+            // C#9: nha ben lua — tieng "bung" + loop crackle tu updateCampfire.
+            this.sound.playFireWhoosh();
             this.ui.showEventBanner('🔥 Cháy nhà! Lửa bén lên mái lá. Ra giếng xách nước (E) mà dập!', 4500);
             break;
           }
@@ -12770,7 +12818,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.floodDone = true;
       // Bãi bồi sau lũ: ngày hôm sau (nightNumber + 1) bùn mới lộ ra nhiều đồ chìm hơn
       this.mudflatDay = this.nightNumber + 1;
-      this.sound.playThunder();
+      // C#18: nuoc rut dung sting rieng (trong tram + nuoc rut), khong phai sam.
+      this.sound.playDrainSting();
       this.ui.showEventBanner('🌊 Nước sông rút cạn bất thường, lộ cả đáy... Ông bà nói: nước rút kiểu này là lũ sắp về. Vơ lẹ rồi lên chỗ cao!', 6000);
       // Things the river had swallowed lie on the bared bed
       for (let i = 0, n = 0; i < 1500 && n < 5; i++) {
@@ -15168,6 +15217,34 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
       }
     }
+    // C#20: cheo ghe — tieng mai cheo theo nhip khi di ghe.
+    if (this.player.isMoving && !this.player.isDead && this.player.inSkiff) {
+      this.paddleT -= dt;
+      if (this.paddleT <= 0) {
+        this.paddleT = 0.55;
+        this.sound.playPaddle();
+      }
+    }
+    // C#10/C#20: quai loi nuoc gan nguoi choi (<300px) — tieng loi nuoc nhe.
+    this.zombieWadeT -= dt;
+    if (this.zombieWadeT <= 0) {
+      this.zombieWadeT = 0.45;
+      if (this.terrain.delta) {
+        const wz = this.zombies.find((z) => !z.isDead && z.emergeTimer <= 0 && this.terrain.delta!.isWet(z.x, z.y) && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 300);
+        if (wz) this.sound.playStep(true, 0.6);
+      }
+    }
+    // C#9: loop lua trai — crackle theo khoang cach toi lua gan nhat.
+    {
+      let nearestFire = Infinity;
+      for (const c of this.parallax.campfires) nearestFire = Math.min(nearestFire, Math.hypot(c.x - this.player.x, c.y - this.player.y));
+      for (const f of this.terrain.fireZones) nearestFire = Math.min(nearestFire, Math.hypot(f.x - this.player.x, f.y - this.player.y));
+      for (const i of this.houseFire.keys()) {
+        const h = this.terrain.delta?.houses[i];
+        if (h) nearestFire = Math.min(nearestFire, Math.hypot(h.x + h.w / 2 - this.player.x, h.y + h.h / 2 - this.player.y));
+      }
+      this.sound.updateCampfire(dt, nearestFire);
+    }
     this.updateKids(dt);
     if (this.councilPending > 0) {
       this.councilPending -= dt;
@@ -16592,6 +16669,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
 
       // V3: Kẻ Ném — ném đá/xác cá theo vòng cung về phía người chơi đứng.
+      // C#11: whoosh truoc khi nem de nguoi choi nghe ma ne.
+      if (action.throwTargets) this.sound.playThrowWhoosh();
       if (action.throwTargets) {
         for (const st of action.throwTargets) {
           const dist = MathUtils.distance(z.x, z.y, st.x, st.y);
@@ -17238,7 +17317,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.folkShots = [];
     }
     this.totalKills++;
-    this.sound.playZombieDie();
+    this.sound.playZombieDie(z.type);
     // GĐ4: hạ Người Chìm rơi Hồn (thường 1, mạnh 5, boss 20), giữ 100% qua các lần chơi
     const honKind = rogueKillKind(z.type, z.affix, !!(z.folk && !z.decoy));
     // GĐ5: Hồn rơi × cấp hiểm (+5%/cấp, H7 3.5: banner cu ghi +10% la sai) × trăng máu (gấp đôi) × phước săn hồn.
@@ -17267,6 +17346,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.meta.data.meta.milestone30Shown = true;
         this.meta.save();
         this.state = GameState.PAUSED;
+        // C#8: ha Me Nuoc Den — stinger chien thang + chuong dinh.
+        this.sound.playVictorySting();
+        this.sound.playBell();
         this.ui.openMilestoneDialog('HẠ MẸ NƯỚC ĐEN', this.milestoneOverlordText(), () => {
           this.state = GameState.PLAYING;
         }, 'MỐC VÔ TẬN · MẸ NƯỚC ĐEN');

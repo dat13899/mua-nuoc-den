@@ -1,18 +1,60 @@
-export type MusicIntensity = 'OFF' | 'CALM' | 'COMBAT' | 'BOSS';
+export type MusicIntensity = 'OFF' | 'CALM' | 'COMBAT' | 'BOSS' | 'NIGHT';
 /** Region soundscape for the river (null = none) */
 export type Ambience = 'RIVER' | null;
 
+import type { ZombieType } from './types';
+
+/**
+ * Audit 5 pass C — am thanh. Thiet ke goc (chirp, seed co dinh, file
+ * ~/workspace/audit5fix-scripts/audit5-c-design.cx.js; preview
+ * ~/workspace/pilot-previews/audit5fix-*.png):
+ * crossbow: square 1200->280 Hz slide 0,09s + noise snap HP 3000 (2 bien the
+ * pitch 0 / -3 semitone); levelup: arpeggio D5-F#5-A5-D6-E6 + pad D4;
+ * victory: D5-A5-D6-F#6 + pad D5; uiClick 950 Hz 0,04s / uiConfirm 1180+1680 /
+ * uiError 240->185; eat: sine 220->90 + 180->80 (2 uc); buy: keng 1568+2093
+ * + E6; questReward: G5-B5-D6-G6; drainSting: thump 120->55 + noise nau
+ * LP 1200->150; dogBite: snap HP 2500 + thump 160->55; groanA 88->62 saw
+ * / groanB pitch -4; nightTheme: bpm 72, minor pentatonic, pad tram + sao thua.
+ * Bien the lap (C#21): gunshot 2 bien the, zombieHit 3, step 3 — chon ngau
+ * nhien luc phat. Peak muc tieu: SFX -6...-12 dBFS, nhac <= -18 dBFS.
+ */
 export class SoundManager {
   private ctx: AudioContext | null = null;
   isMuted: boolean = false;
   bgmEnabled: boolean = true;
   /** Am luong tong 0..1 — mac dinh 0.85 (gain cu, truoc khi co slider) */
   volume: number = 0.85;
+  /** C#19: am luong rieng nhac / hieu ung 0..1 (nhan them vao master). */
+  musicVolume: number = 1;
+  sfxVolume: number = 1;
 
   /** Audit 8.1: chinh am luong — ap ngay vao master gain neu bus da tao. */
   setVolume(v: number): void {
     this.volume = Math.min(1, Math.max(0, v));
     if (this.master) this.master.gain.value = this.volume;
+  }
+
+  /** C#19: slider Nhac — ap vao musicVol neu bus da tao. */
+  setMusicVolume(v: number): void {
+    this.musicVolume = Math.min(1, Math.max(0, v));
+    if (this.musicVol) this.musicVol.gain.value = this.musicVolume;
+  }
+
+  /** C#19: slider Hieu ung — ap vao sfxBus neu bus da tao. */
+  setSfxVolume(v: number): void {
+    this.sfxVolume = Math.min(1, Math.max(0, v));
+    if (this.sfxBus) this.sfxBus.gain.value = this.sfxVolume;
+  }
+
+  /** C#12: tam dung -> nhac dim con ~30% (goi tu game khi PAUSED). */
+  setPausedDuck(ducked: boolean): void {
+    this.pausedDuck = ducked;
+    this.applyMusicFade(0.5);
+  }
+
+  /** Ten intensity hien tai — de hook headless kiem chung C#7/C#22. */
+  musicIntensityName(): MusicIntensity {
+    return this.musicIntensity;
   }
 
   private musicIntervalId: number | null = null;
@@ -24,14 +66,26 @@ export class SoundManager {
   /** Set each frame by the game: 0 = dry, 1 = downpour (adds rain hiss to the soundscape) */
   rainLevel: number = 0;
   private ambienceIntervalId: number | null = null;
-  /** Master bus: everything → master → compressor → speakers, with a reverb send */
+  /** Master bus: everything → master → compressor → limiter → speakers, with a reverb send */
   private master: GainNode | null = null;
+  /** C#19: bus rieng — SFX -> sfxBus -> master; nhac -> musicVol -> musicFade -> master. */
+  private sfxBus: GainNode | null = null;
+  private musicVol: GainNode | null = null;
+  private musicFade: GainNode | null = null;
+  private pausedDuck: boolean = false;
   private noiseBuf: AudioBuffer | null = null;
+  /** C#9: loop lua trai — gain dich theo khoang cach, timer pop ngau nhien. */
+  private campfireT: number = 0;
+  private campfireGain: number = 0;
+  /** C#15: chan chong spam cho tieng bay. */
+  private lastTrapSaltAt: number = -1;
+  private lastTrapOilAt: number = -1;
 
-  /** The input of the mix bus (built on first use) */
+  /** The input of the mix bus (built on first use). C#19: tra ve sfxBus — cac
+   *  ham SFX cu giu nguyen duong di, chi them 1 nut gain rieng truoc master. */
   private bus(): AudioNode {
     const ctx = this.ctx!;
-    if (this.master) return this.master;
+    if (this.sfxBus) return this.sfxBus;
     const master = ctx.createGain();
     master.gain.value = this.volume;
     const comp = ctx.createDynamicsCompressor();
@@ -40,6 +94,13 @@ export class SoundManager {
     comp.ratio.value = 4;
     comp.attack.value = 0.003;
     comp.release.value = 0.22;
+    // C#2: limiter cuoi chuoi sau compressor — khong tieng don nao vuot -6 dBFS.
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.001;
+    limiter.release.value = 0.1;
     // a little air: a decaying noise impulse as a small open-air reverb
     const verb = ctx.createConvolver();
     const len = Math.floor(ctx.sampleRate * 1.6);
@@ -59,9 +120,38 @@ export class SoundManager {
     verb.connect(tone);
     tone.connect(wet);
     wet.connect(comp);
-    comp.connect(ctx.destination);
+    comp.connect(limiter);
+    limiter.connect(ctx.destination);
     this.master = master;
-    return master;
+    const sfxBus = ctx.createGain();
+    sfxBus.gain.value = this.sfxVolume;
+    sfxBus.connect(master);
+    this.sfxBus = sfxBus;
+    const musicVol = ctx.createGain();
+    musicVol.gain.value = this.musicVolume;
+    const musicFade = ctx.createGain();
+    musicFade.gain.value = this.pausedDuck ? 0.3 : 1;
+    musicVol.connect(musicFade);
+    musicFade.connect(master);
+    this.musicVol = musicVol;
+    this.musicFade = musicFade;
+    return sfxBus;
+  }
+
+  /** Duong vao cua nhac (musicVol -> musicFade -> master). */
+  private musicBus(): AudioNode {
+    this.bus();
+    return this.musicVol!;
+  }
+
+  /** C#12: ramp gain nhac ve muc dich (1, hoac 0.3 khi tam dung). */
+  private applyMusicFade(rampSec: number): void {
+    if (!this.musicFade || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    const target = this.pausedDuck ? 0.3 : 1;
+    this.musicFade.gain.cancelScheduledValues(t);
+    this.musicFade.gain.setValueAtTime(this.musicFade.gain.value, t);
+    this.musicFade.gain.linearRampToValueAtTime(target, t + rampSec);
   }
 
   /** One shared second of white noise; voices pick a random offset into it */
@@ -110,7 +200,8 @@ export class SoundManager {
     o.stop(t + dur + 0.02);
   }
 
-  /** Layered gunshot: crack, body, low punch, and a tail rolling off over the water. Each shot varies */
+  /** Layered gunshot: crack, body, low punch, and a tail rolling off over the water. Each shot varies.
+   *  C#21: 2 bien the that (bodyF/punchF doi nhau) chon ngau nhien + jitter cu. */
   private gunshot(o: { crack: number; body: number; bodyF: number; punch: number; punchF: number; tail: number; tailLen: number; vol: number }) {
     if (this.isMuted) return;
     this.init();
@@ -118,9 +209,12 @@ export class SoundManager {
     const t = this.ctx.currentTime;
     const v = o.vol * (0.9 + Math.random() * 0.2);
     const p = 0.92 + Math.random() * 0.16;
+    const variant = Math.random() < 0.5 ? 1 : 0;
+    const bodyF = o.bodyF * (variant ? 1.12 : 0.92);
+    const punchF = o.punchF * (variant ? 0.9 : 1.1);
     this.burst(t, 0.012, o.crack * v, 'highpass', 3500 * p, 0.5);
-    this.burst(t, 0.07, o.body * v, 'bandpass', o.bodyF * p, 1.1, o.bodyF * 0.4);
-    this.thump(t, o.punchF * p, 38, 0.11, o.punch * v);
+    this.burst(t, 0.07, o.body * v, 'bandpass', bodyF * p, 1.1, bodyF * 0.4);
+    this.thump(t, punchF * p, 38, 0.11, o.punch * v);
     this.burst(t + 0.01, o.tailLen, o.tail * v, 'lowpass', 1400 * p, 0.6, 180);
   }
 
@@ -145,14 +239,15 @@ export class SoundManager {
     this.thump(t, heavy ? 120 : 180, 50, heavy ? 0.18 : 0.08, heavy ? 0.5 : 0.25);
   }
 
-  /** Something heavy bursting out of the water */
-  playSplashBig() {
+  /** Something heavy bursting out of the water. vol 1 = day du (ghe/casau),
+   *  C#10 goi vol ~0.5 khi quai troi len. */
+  playSplashBig(vol: number = 1) {
     if (this.isMuted) return;
     this.init();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.burst(t, 0.45, 0.4, 'lowpass', 2200, 0.8, 300);
-    this.thump(t, 90, 40, 0.25, 0.3);
+    this.burst(t, 0.45, 0.4 * vol, 'lowpass', 2200, 0.8, 300);
+    this.thump(t, 90, 40, 0.25, 0.3 * vol);
   }
 
   /** A rooster's crow: four rising-falling squawks */
@@ -221,17 +316,53 @@ export class SoundManager {
     for (const f of [190, 203, 221]) this.thump(t, f, f * 0.96, 0.6, 0.035, 'sawtooth');
   }
 
-  /** Footstep: dry ground or a splash when wading */
-  playStep(wet: boolean) {
+  /** Footstep: dry ground or a splash when wading.
+   *  C#21: 3 bien the (tan so loc khac nhau) chon ngau nhien. */
+  playStep(wet: boolean, quiet: number = 1) {
     if (this.isMuted) return;
     this.init();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    const variant = Math.floor(Math.random() * 3);
     if (wet) {
-      this.burst(t, 0.14, 0.07, 'bandpass', 1200 + Math.random() * 600, 1.5, 500);
+      this.burst(t, 0.14, 0.07 * quiet, 'bandpass', [900, 1200, 1500][variant] + Math.random() * 600, 1.5, 500);
     } else {
-      this.burst(t, 0.05, 0.05, 'lowpass', 700 + Math.random() * 300, 0.8);
+      this.burst(t, 0.05, 0.05 * quiet, 'lowpass', [550, 700, 850][variant] + Math.random() * 300, 0.8);
     }
+  }
+
+  /** C#20: tieng mai cheo — splash nho + thump go nhe, theo nhip cheo. */
+  playPaddle() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.burst(t, 0.16, 0.06, 'bandpass', 1000 + Math.random() * 500, 1.2, 400);
+    this.thump(t, 130, 70, 0.07, 0.06);
+  }
+
+  /** C#9: goi moi frame tu game voi khoang cach toi lua gan nhat (px). Lua
+   *  cang gan cang to; qua 600px thi tat. Pop crackle ngau nhien theo gain. */
+  updateCampfire(dt: number, nearestDist: number): void {
+    if (this.isMuted || !this.ctx || this.ctx.state !== 'running') return;
+    this.campfireGain = nearestDist < 600 ? (1 - nearestDist / 600) * 0.22 : 0;
+    if (this.campfireGain <= 0) return;
+    this.campfireT -= dt;
+    if (this.campfireT > 0) return;
+    this.campfireT = 0.06 + Math.random() * 0.14;
+    const t = this.ctx.currentTime;
+    const loud = Math.random() < 0.12;
+    this.burst(t, loud ? 0.09 : 0.04, this.campfireGain * (loud ? 1 : 0.3 + Math.random() * 0.5), 'bandpass', 900 + Math.random() * 1800, 2.5, 500);
+  }
+
+  /** C#9: tieng "bung" khi nha ben lua — thump tram + noise lua ngan. */
+  playFireWhoosh() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.thump(t, 140, 50, 0.3, 0.3);
+    this.burst(t, 0.5, 0.22, 'lowpass', 1600, 0.8, 300);
   }
 
   unlock() {
@@ -275,13 +406,26 @@ export class SoundManager {
   }
 
   setMusicIntensity(mode: MusicIntensity) {
+    if (mode === this.musicIntensity && mode !== 'OFF') return;
+    // C#12: crossfade — dip xuong gan 0 trong 0,15s roi mo len muc dich trong
+    // 0,4s; reset stepIndex de pattern moi bat dau dung dau bar.
+    const changed = mode !== this.musicIntensity;
     this.musicIntensity = mode;
+    this.stepIndex = 0;
     if (mode === 'OFF') {
       if (this.musicIntervalId !== null) {
         window.clearInterval(this.musicIntervalId);
         this.musicIntervalId = null;
       }
       return;
+    }
+    if (changed && this.musicFade && this.ctx && this.ctx.state === 'running') {
+      const t = this.ctx.currentTime;
+      const target = this.pausedDuck ? 0.3 : 1;
+      this.musicFade.gain.cancelScheduledValues(t);
+      this.musicFade.gain.setValueAtTime(this.musicFade.gain.value, t);
+      this.musicFade.gain.linearRampToValueAtTime(0.05, t + 0.15);
+      this.musicFade.gain.linearRampToValueAtTime(target, t + 0.55);
     }
 
     if (this.musicIntervalId === null) {
@@ -320,7 +464,7 @@ export class SoundManager {
     }
   }
 
-  private playGlide(t: number, f0: number, f1: number, dur: number, vol: number, type: OscillatorType) {
+  private playGlide(t: number, f0: number, f1: number, dur: number, vol: number, type: OscillatorType, dest: 'sfx' | 'music' = 'sfx') {
     if (!this.ctx) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -330,7 +474,7 @@ export class SoundManager {
     gain.gain.setValueAtTime(vol, t);
     gain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
     osc.connect(gain);
-    gain.connect(this.bus());
+    gain.connect(dest === 'music' ? this.musicBus() : this.bus());
     osc.start(t);
     osc.stop(t + dur);
   }
@@ -377,23 +521,36 @@ export class SoundManager {
 
     // River chapters: pentatonic plucks with a bent (đàn bầu-like) tail instead of the cyber arpeggio
     const pentatonic = [293.66, 329.63, 392.0, 440.0, 523.25, 587.33];
+    // C#22: theme dem rieng — tempo cham (buoc 230ms nhung not thua hon), minor
+    // pentatonic, pad tram + sao thua; phat khi isNight && intermission.
+    if (this.musicIntensity === 'NIGHT') {
+      const nightScale = [220.0, 261.63, 293.66, 329.63, 392.0];
+      if (step === 0) this.playSynthNote(t, 110.0, 3.6, 0.02, 'sine', 600, 'music');
+      if (step === 8) this.playSynthNote(t, 55.0, 1.8, 0.03, 'triangle', 300, 'music');
+      if (step % 8 === 0 && Math.random() < 0.7) {
+        const f = nightScale[Math.floor(Math.random() * nightScale.length)];
+        this.playGlide(t, f, f * 0.97, 1.6, 0.05, 'sine', 'music');
+      }
+      return;
+    }
     if (this.ambience && this.musicIntensity === 'CALM') {
       // Audit 8.4: ban ngay qua thua (1 not/3,1s: 2 co hoi/vong 16 buoc x 60%)
       // -> day len ~3 not/3,7s (4 co hoi x 80%) + lop pad tram D3 (146,83 Hz)
       // moi vong 16 buoc de nen khong trong. Am luong giu nho (pluck 0.03,
       // pad 0.012) de van la nhac nen ban ngay, khong lan am thanh moi truong.
+      // C#13: pluck 0.03 -> 0.06, pad 0.012 -> 0.02 (nhac ngay chim hon sung ~25 dB).
       if (step === 0) {
-        this.playSynthNote(t, 146.83, 2.2, 0.012, 'sine');
+        this.playSynthNote(t, 146.83, 2.2, 0.02, 'sine', 600, 'music');
       }
       if (step % 4 === 0 && Math.random() < 0.8) {
         const f = pentatonic[Math.floor(Math.random() * pentatonic.length)];
-        this.playGlide(t, f, f * (Math.random() < 0.5 ? 1.06 : 0.94), 1.1, 0.03, 'sine');
+        this.playGlide(t, f, f * (Math.random() < 0.5 ? 1.06 : 0.94), 1.1, 0.06, 'sine', 'music');
       }
       return;
     }
     if (this.musicIntensity === 'CALM') {
       if (step % 4 === 0) {
-        this.playSynthNote(t, 82.41, 0.35, 0.035, 'triangle');
+        this.playSynthNote(t, 82.41, 0.35, 0.05, 'triangle', 600, 'music');
       }
       return;
     }
@@ -401,17 +558,17 @@ export class SoundManager {
     const pattern = this.musicIntensity === 'BOSS' ? bossBass : combatBass;
     const freq = pattern[step % pattern.length];
 
-    this.playSynthNote(t, freq, 0.19, this.musicIntensity === 'BOSS' ? 0.075 : 0.05, 'sawtooth', 340);
+    this.playSynthNote(t, freq, 0.19, this.musicIntensity === 'BOSS' ? 0.075 : 0.05, 'sawtooth', 340, 'music');
 
     // Subtle cyber arpeggio on alternating steps
     if (step % 2 === 0) {
-      this.playSynthNote(t, 58, 0.09, 0.055, 'sine');
+      this.playSynthNote(t, 58, 0.09, 0.055, 'sine', 600, 'music');
       if (this.ambience) {
         const f = pentatonic[(step >> 1) % pentatonic.length] * (this.musicIntensity === 'BOSS' ? 0.75 : 1);
-        this.playGlide(t, f, f * 0.97, 0.2, 0.02, 'triangle');
+        this.playGlide(t, f, f * 0.97, 0.2, 0.02, 'triangle', 'music');
       } else {
         const arpFreq = arpNotes[(step >> 1) % arpNotes.length] * (this.musicIntensity === 'BOSS' ? 1.12 : 1.0);
-        this.playSynthNote(t, arpFreq, 0.14, 0.022, 'triangle', 900);
+        this.playSynthNote(t, arpFreq, 0.14, 0.022, 'triangle', 900, 'music');
       }
     } else {
       this.playFilteredHat(t, 0.03, 0.018);
@@ -424,7 +581,8 @@ export class SoundManager {
     dur: number,
     vol: number,
     type: OscillatorType,
-    cutoff: number = 600
+    cutoff: number = 600,
+    dest: 'sfx' | 'music' = 'sfx'
   ) {
     if (!this.ctx) return;
     const osc = this.ctx.createOscillator();
@@ -442,7 +600,7 @@ export class SoundManager {
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(this.bus());
+    gain.connect(dest === 'music' ? this.musicBus() : this.bus());
     osc.start(t);
     osc.stop(t + dur);
   }
@@ -466,9 +624,186 @@ export class SoundManager {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.bus());
+    gain.connect(this.musicBus());
     src.start(t);
     src.stop(t + dur);
+  }
+
+  /** C#1: tieng no lien thanh — slide nhanh 1200->280 Hz + snap noise HP.
+   *  Chirp crossbow peak -2,5 dBFS o vol 0,5 nen ban Web Audio dung gain
+   *  thap (~0,22); 2 bien the pitch 0 / -3 semitone chon ngau nhien. */
+  playCrossbow() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const p = Math.random() < 0.5 ? 1 : Math.pow(2, -3 / 12);
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(1200 * p, t);
+    osc.frequency.exponentialRampToValueAtTime(280 * p, t + 0.09);
+    gain.gain.setValueAtTime(0.22, t);
+    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.1);
+    osc.connect(gain);
+    gain.connect(this.bus());
+    osc.start(t);
+    osc.stop(t + 0.1);
+    this.burst(t, 0.03, 0.18, 'highpass', 3000 * p, 0.5);
+  }
+
+  /** C#5: click UI ngan ~0,04s. */
+  playUIClick() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    this.playClick(this.ctx.currentTime, 950, 0.1);
+  }
+
+  /** C#5: xac nhan cao hon (mua/chon thanh cong). */
+  playUIConfirm() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.playClick(t, 1180, 0.14);
+    this.playClick(t + 0.05, 1680, 0.14);
+  }
+
+  /** C#5: loi tram (thieu tien / khong lam duoc). */
+  playUIError() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.playClick(t, 240, 0.14);
+    this.playClick(t + 0.09, 185, 0.14);
+  }
+
+  /** C#3: tien/vat — giu arpeggio cu cua playPickup (660/880/1320). */
+  playCoin() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [660, 880, 1320].forEach((f, i) => this.thump(t + i * 0.05, f, f * 1.02, 0.12, 0.12, 'triangle'));
+  }
+
+  /** C#3: an/uong — 2 tieng uc tram (chirp eat peak -7 dBFS). */
+  playEat() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.thump(t, 220, 90, 0.11, 0.2);
+    this.thump(t + 0.11, 180, 80, 0.09, 0.18);
+  }
+
+  /** C#3: mua ban — keng tien kim loai + xac nhan ngan (chirp buy -5,6 dBFS). */
+  playBuy() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.playClick(t, 1568, 0.14);
+    this.playClick(t + 0.05, 2093, 0.14);
+    this.thump(t + 0.13, 1318.5, 1318.5 * 1.02, 0.12, 0.12, 'triangle');
+  }
+
+  /** C#3: thuong nhiem vu / ca hiem — arpeggio dai hon (4 not G-B-D-G). */
+  playQuestReward() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [783.99, 987.77, 1174.66, 1567.98].forEach((f, i) => this.thump(t + i * 0.09, f, f * 1.02, 0.16, 0.13, 'triangle'));
+  }
+
+  /** C#4: jingle len cap rieng — arpeggio di len 5 not + pad (chirp levelup -5,4 dBFS). */
+  playLevelUp() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [587.33, 739.99, 880.0, 1174.66, 1318.51].forEach((f, i) => {
+      if (!this.ctx) return;
+      this.playSynthNote(t + i * 0.08, f, 0.14, 0.16, 'triangle', 3200);
+    });
+    this.playSynthNote(t + 0.32, 293.66, 0.6, 0.05, 'sine', 1200);
+  }
+
+  /** C#4/C#8: stinger chien thang moc lon — fanfare 4 not + pad (chirp victory -3,2 dBFS). */
+  playVictorySting() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [587.33, 880.0, 1174.66, 1479.98].forEach((f, i) => {
+      if (!this.ctx) return;
+      this.playSynthNote(t + i * 0.11, f, 0.2, 0.16, 'square', 3200);
+    });
+    this.playSynthNote(t + 0.33, 587.33, 0.8, 0.06, 'sine', 1200);
+  }
+
+  /** C#18: sting nuoc rut — trong tram + tieng nuoc rut (noise nau LP quet xuong). */
+  playDrainSting() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.thump(t, 120, 55, 0.28, 0.3);
+    this.burst(t, 0.9, 0.18, 'lowpass', 1200, 0.7, 150);
+  }
+
+  /** C#16: cho Muc can — snap ngan + thump nho (chirp dogBite -4 dBFS o vol
+   *  0,45 nen dung gain thap hon o day). */
+  playDogBite() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.burst(t, 0.03, 0.12, 'highpass', 2500, 0.5);
+    this.thump(t, 160, 55, 0.09, 0.18);
+  }
+
+  /** C#15: muoi xeo — noise burst HP ngan, chan 0,3s. */
+  playTrapSalt() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (t - this.lastTrapSaltAt < 0.3) return;
+    this.lastTrapSaltAt = t;
+    this.burst(t, 0.18, 0.14, 'highpass', 3200, 1.5);
+  }
+
+  /** C#15: vung dau sen set — burst LP tram, chan 0,3s. */
+  playTrapOil() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (t - this.lastTrapOilAt < 0.3) return;
+    this.lastTrapOilAt = t;
+    this.burst(t, 0.25, 0.16, 'lowpass', 420, 1, 180);
+  }
+
+  /** C#15: bu nhin bi xe — noise burst bandpass rach. */
+  playTrapRip() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.burst(t, 0.22, 0.2, 'bandpass', 1400, 2.2, 500);
+  }
+
+  /** C#11: tieng nem truoc khi Ke Nem nem — whoosh (goi tu game khi no gio tay). */
+  playThrowWhoosh() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.burst(t, 0.22, 0.14, 'bandpass', 1800, 2, 500);
   }
 
   playPistol() {
@@ -476,7 +811,8 @@ export class SoundManager {
   }
 
   playShotgun() {
-    this.gunshot({ crack: 0.6, body: 0.7, bodyF: 900, punch: 0.8, punchF: 110, tail: 0.35, tailLen: 0.7, vol: 1 });
+    // C#2: vol 1,0 -> 0,7 (peak truoc comp -0,11 dBFS).
+    this.gunshot({ crack: 0.6, body: 0.7, bodyF: 900, punch: 0.8, punchF: 110, tail: 0.35, tailLen: 0.7, vol: 0.45 });
   }
 
   playRifle() {
@@ -725,10 +1061,11 @@ export class SoundManager {
     this.init();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.burst(t, 0.03, 0.7, 'highpass', 2500, 0.5);
-    this.thump(t, 90, 22, 0.7, 0.9);
-    this.burst(t, 0.9, 0.8, 'lowpass', 1400, 0.7, 90);
-    this.burst(t + 0.05, 1.6, 0.25, 'lowpass', 500, 0.5, 60);
+    // C#2: cac lop 0,7/0,9/0,8 -> 0,5/0,55/0,5 (peak truoc comp +1,7...+4,7 dBFS).
+    this.burst(t, 0.03, 0.25, 'highpass', 2500, 0.5);
+    this.thump(t, 90, 22, 0.7, 0.3);
+    this.burst(t, 0.9, 0.25, 'lowpass', 1400, 0.7, 90);
+    this.burst(t + 0.05, 1.6, 0.2, 'lowpass', 500, 0.5, 60);
     // debris pattering down
     for (let i = 0; i < 6; i++) this.burst(t + 0.25 + Math.random() * 0.5, 0.04, 0.08, 'bandpass', 1800 + Math.random() * 1500, 2);
   }
@@ -784,24 +1121,41 @@ export class SoundManager {
     this.init();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    // C#21: 3 bien the (loc 700/900/1100 Hz + do to lech nhau) chon ngau nhien.
+    const variants: [number, number][] = [[700, 0.3], [900, 0.26], [1100, 0.32]];
+    const [freq, vol] = variants[Math.floor(Math.random() * variants.length)];
     // a wet slap into waterlogged flesh, never twice the same
     const p = 0.85 + Math.random() * 0.3;
-    this.burst(t, 0.09, 0.3, 'lowpass', 900 * p, 1.2, 200);
+    this.burst(t, 0.09, vol, 'lowpass', freq * p, 1.2, 200);
     this.thump(t, 140 * p, 55, 0.08, 0.3);
   }
 
-  playZombieGroan() {
+  /** C#11: ren quai — 2 bien the chung (pitch 0 / -4 semitone) + mau rieng:
+   *  GRABBER (Ma Da): uc nuoc tram; WISP (Lan Tinh): chuong nho cao;
+   *  DIVER (Ke Lan): ren ngan + splash. Giu throttle o diem goi. */
+  playZombieGroan(type?: ZombieType) {
     if (this.isMuted) return;
     this.init();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    if (type === 'WISP') {
+      this.playSynthNote(t, 1567.98, 0.3, 0.1, 'sine', 4000);
+      this.playSynthNote(t + 0.12, 2093.0, 0.35, 0.08, 'sine', 4000);
+      return;
+    }
+    if (type === 'GRABBER') {
+      this.thump(t, 70, 38, 0.4, 0.22);
+      this.burst(t, 0.3, 0.16, 'lowpass', 500, 1, 200);
+      return;
+    }
+    const p = Math.random() < 0.5 ? 1 : Math.pow(2, -4 / 12);
     const osc = this.ctx.createOscillator();
     const mod = this.ctx.createOscillator();
     const modGain = this.ctx.createGain();
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(88, t);
-    osc.frequency.linearRampToValueAtTime(62, t + 0.42);
+    osc.frequency.setValueAtTime(88 * p, t);
+    osc.frequency.linearRampToValueAtTime(62 * p, t + 0.42);
     mod.type = 'sine';
     mod.frequency.setValueAtTime(24, t);
     modGain.gain.setValueAtTime(28, t);
@@ -814,6 +1168,7 @@ export class SoundManager {
     osc.start(t);
     mod.stop(t + 0.44);
     osc.stop(t + 0.44);
+    if (type === 'DIVER') this.burst(t, 0.25, 0.1, 'lowpass', 900, 1, 300);
   }
 
   playReload() {
@@ -893,10 +1248,15 @@ export class SoundManager {
     const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     let last = 0;
+    let peak = 0;
     for (let i = 0; i < len; i++) {
       last = last * 0.96 + (Math.random() * 2 - 1) * 0.3; // brown-ish noise for the rumble
       data[i] = last;
+      if (Math.abs(last) > peak) peak = Math.abs(last);
     }
+    // C#2: bo dem sam chua chuan hoa co the vuot full-scale truoc moi gain —
+    // dua dinh ve 0,9 roi moi qua gain 0,35.
+    if (peak > 0.9) for (let i = 0; i < len; i++) data[i] *= 0.9 / peak;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     const filter = ctx.createBiquadFilter();
@@ -906,8 +1266,9 @@ export class SoundManager {
     filter.frequency.exponentialRampToValueAtTime(120, t + 1.2);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.55, t + 0.04);
-    gain.gain.exponentialRampToValueAtTime(0.18, t + 0.7);
+    // C#2 + C#13: 0,55 -> 0,35 (sam to -2,3 dBFS, dai 3,4s).
+    gain.gain.exponentialRampToValueAtTime(0.35, t + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.12, t + 0.7);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(filter);
     filter.connect(gain);
@@ -960,12 +1321,10 @@ export class SoundManager {
     this.playClick(t + 0.08, 880, 0.16);
   }
 
+  /** C#3: playPickup giu lai lam tieng tien/vat mac dinh (goi playCoin). An/uong
+   *  dung playEat, mua ban playBuy, thuong nhiem vu playQuestReward. */
   playPickup() {
-    if (this.isMuted) return;
-    this.init();
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    [660, 880, 1320].forEach((f, i) => this.thump(t + i * 0.05, f, f * 1.02, 0.12, 0.12, 'triangle'));
+    this.playCoin();
   }
 
   // Audit 8.3: am rieng cho cac su kien quan trong (truoc day dung chung
@@ -986,16 +1345,20 @@ export class SoundManager {
     this.burst(t, 0.08, 0.18, 'lowpass', 600, 1);
   }
 
-  /** Quai chet: tieng uc nghen chim xuong nuoc, ngan va nho hon tieng ren. */
-  playZombieDie() {
+  /** Quai chet: tieng uc nghen chim xuong nuoc, ngan va nho hon tieng ren.
+   *  C#13: thump 0,16 -> 0,25, burst 0,12 -> 0,18 (chet chim -17,6 dBFS).
+   *  C#11: 2 bien the chet chon ngau nhien. */
+  playZombieDie(type?: ZombieType) {
     if (this.isMuted) return;
     this.init();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     if (t - this.lastDieAt < 0.12) return;
     this.lastDieAt = t;
-    this.thump(t, 150, 45, 0.3, 0.16, 'sawtooth');
-    this.burst(t, 0.14, 0.12, 'lowpass', 700, 1);
+    const variant = Math.random() < 0.5 ? 1 : 0;
+    this.thump(t, variant ? 150 : 120, 45, 0.3, 0.25, 'sawtooth');
+    this.burst(t, 0.14, 0.18, 'lowpass', variant ? 700 : 500, 1);
+    if (type === 'WISP') this.playSynthNote(t, 2093.0, 0.25, 0.08, 'sine', 4000);
   }
 
   /** Thua (chet): 4 not tram xuong, khong phai tieng no. */

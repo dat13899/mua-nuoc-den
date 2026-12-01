@@ -37,7 +37,8 @@ must(read('src/input.ts'), /visibilitychange[\s\S]*?this\.clearAll\(\)/, 'input 
   assert.ok(calmBody.includes('step % 4 === 0'), '8.4: pluck CALM phai danh moi 4 buoc (cu la 8 buoc)');
   assert.ok(calmBody.includes('Math.random() < 0.8'), '8.4: pluck CALM phai xac suat 0.8 (cu la 0.6)');
   assert.ok(!calmBody.includes('step % 8 === 0'), '8.4: nhanh CALM khong duoc con step % 8 cu');
-  assert.ok(calmBody.includes('playSynthNote(t, 146.83, 2.2, 0.012'), '8.4: CALM phai co lop pad tram D3 moi vong');
+  // Audit 5 C#13: pad ngay 0.012 -> 0.02 (nhac ngay chim hon sung ~25 dB).
+  assert.ok(calmBody.includes('playSynthNote(t, 146.83, 2.2, 0.02'), '8.4: CALM phai co lop pad tram D3 moi vong');
 }
 
 console.log('audio_hidden OK');
