@@ -289,7 +289,11 @@ body.crt-on #crtOverlay { display: block; }
   z-index: 2;
   display: none;
   width: max-content;
-  margin: 8px auto 0;
+  /* Rescan-fix-ui (R-D#4): nhu .controls-scroll-hint — padding-bottom
+     cua vung cuon nam SAU hint nen khong tach duoc dong cuoi khoi pill
+     dinh. Margin-top day vi tri tu nhien cua pill xuong de dong cuoi
+     cuon len tren vung pill duoc trong luc hint van hien. */
+  margin: 38px auto 0;
   padding: 4px 12px;
   border-radius: 999px;
   background: rgba(8, 6, 4, 0.85);
@@ -302,6 +306,20 @@ body.crt-on #crtOverlay { display: block; }
   pointer-events: none;
 }
 .modal-card.show-scroll-hint .scroll-hint { display: block; }
+
+/* Rescan-fix-ui (R-D#4): pill .scroll-hint (sticky day khung) de dong
+   noi dung cuoi dang hien — lab/codex/armory/pause/gameover (pause
+   844: dong 2 cua "B Ghe hang rong..." bi che) + settings (hang
+   "Hieu ung anh sang nang cao" bi che nua o 844). Pill cao ~27px +
+   margin-top 8px: dem duoi vung cuon 36px de dong cuoi cuon len tren
+   vung pill duoc trong luc hint van hien. Lobby khong doi (hint co
+   dinh rieng, khong de noi dung); folk/rogue hint da nam trong flow. */
+#labDialog .modal-card,
+#codexDialog .modal-card,
+#armoryDialog .modal-card,
+#pauseDialog .modal-card,
+#gameOverDialog .modal-card { padding-bottom: 36px; }
+#settingsDialog .settings-scroll { padding-bottom: 36px; }
 
 /* Audit2 4.1: 1 quy tac lop duy nhat cho vung giua-tren — dialog/panel mo thi
    an banner su kien + panel muc tieu/checklist (prompt E an bang code trong
@@ -758,6 +776,11 @@ body.chat-open .note-card { display: none !important; }
   flex-direction: column;
   gap: 8px;
   margin-top: 6px;
+  /* Rescan-fix-ui (R-D#4): pill hint cuon absolute day panel de dong
+     cuoi (1280: "Ba Tu: ga..." bi che; 844: "Dung 1 rao tre (1..." bi
+     che nua). Dem duoi bang chieu cao pill (~21px + day 4px) + du
+     phong lam tron de dong cuoi cuon len tren vung pill duoc. */
+  padding-bottom: 34px;
   /* Gioi han chieu cao o hud_style.css (rule #rightcol .quest-menu-body,
      A4-HUD A3) — khong dat max-height o day nua: 38vh cu de panel tram
      cum skill o 1280 va vuot viewport o 844. */
@@ -954,7 +977,10 @@ body.river-hud .hud-toolbar {
   top: 132px;
   transform: translateX(-50%);
   z-index: 30;
-  padding: 12px 16px;
+  /* Rescan-fix-ui (R-D#4): pill hint cuon sticky day panel de hang cuoi
+     (844: "Y Goi Muc / M Ban do / N Cam coc" bi che nua). Dem duoi
+     bang chieu cao pill (~25px) de hang cuoi cuon len tren vung pill. */
+  padding: 12px 16px 30px;
   /* Audit5-fix-ui (D#3): width co dinh thay vi chi max-width — panel
      fixed shrink-to-fit: khi li duoc wrap (white-space:normal) thi luoi
      1fr co min-content theo tu dai nhat, panel co lai 422px o 844 va
@@ -996,6 +1022,12 @@ body.river-hud .hud-toolbar {
   position: sticky;
   bottom: 0;
   z-index: 2;
+  /* Rescan-fix-ui (R-D#4): padding-bottom cua panel nam SAU hint trong
+     flow nen khong tach duoc hang cuoi khoi pill dinh (do: pill van de
+     hang cuoi 10px o 844). Them margin-top cho chinh pill — day vi tri
+     tu nhien cua pill xuong, dong cuoi cuon len tren vung pill duoc
+     trong luc hint van hien. */
+  margin-top: 26px;
   padding: 3px 4px;
   border-radius: 4px;
   background: rgba(8, 7, 6, 0.92);
