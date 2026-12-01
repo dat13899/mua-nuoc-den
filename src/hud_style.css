@@ -386,6 +386,96 @@ body.river-hud #topcenter .wave-track {
   margin-bottom: 8px;
 }
 
+/* H4: quest tracker luon hien — theo mockup v5: tieu de 1 dong, muc tieu
+   1 dong, pip 1 dong (moi dong 100% vi cot 280px khong du cho tieu de +
+   pip cung dong). Header la nut bam mo menu CHINH/PHU cu. */
+.quest-menu-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  position: relative;
+  padding: 4px 6px;
+  background: var(--hud-pill-bg);
+  border: 1px solid var(--hud-gold);
+  border-radius: 6px;
+}
+
+.quest-tracker-top {
+  flex: 1 1 100%;
+  padding-right: 18px;
+}
+
+.quest-menu-header .quest-menu-title {
+  color: var(--hud-gold);
+  font-size: 21px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.quest-menu-header .quest-menu-caret {
+  position: absolute;
+  right: 6px;
+  top: 8px;
+}
+
+.quest-tracker-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.quest-pip {
+  display: inline-block;
+  width: 22px;
+  height: 12px;
+  border: 1px solid var(--hud-gold);
+  background: transparent;
+}
+
+.quest-pip.done {
+  background: var(--hud-gold);
+}
+
+.quest-pip-count {
+  font-family: var(--font-display);
+  font-size: 20px;
+  color: var(--hud-text);
+}
+
+.quest-tracker-text {
+  flex: 1 1 100%;
+  margin-top: 2px;
+  font-size: 21px;
+  line-height: 1.15;
+  color: var(--hud-text);
+}
+
+.quest-side-line {
+  flex: 1 1 100%;
+  margin-top: 2px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--hud-dim);
+}
+
+.quest-side-line[hidden] {
+  display: none;
+}
+
+/* H4-3b: header tracker cao hon truoc (186px o desktop) nen body menu mo
+   rong phai ngan lai de panel khong tram dock — gioi han theo chieu cao
+   man hinh, toi thieu 120px de van doc duoc o man thap. */
+.quest-menu-body {
+  max-height: max(120px, calc(100vh - 620px));
+}
+
+/* H4 (muc 2.2): dong "Dia bam" doi xuong duoi tracker. */
+.quest-status-line {
+  margin-top: 6px;
+  text-align: left;
+}
+
 /* H4: minimap tron 184px (mockup) — vien vang 4px + outline, phim M o
    goc duoi-trai vong. Khung cat tron canvas (overflow hidden). */
 #rightcol .minimap-frame {
@@ -544,6 +634,47 @@ body.river-hud #topcenter .wave-track {
 
   #rightcol .loc-sub {
     display: none;
+  }
+
+  /* H4: man thap tracker thu gon 1 dong that (plan 4.5) — an mo ta dai +
+     PHU + so dem pip; tieu de ngan lai (an chu CHINH), pip nho hon, tieu
+     de + pip cung dong (flex-wrap: top tu dong xuong 100%, pip len cung
+     dong vi con du cho). */
+  .quest-tracker-text,
+  .quest-side-line {
+    display: none;
+  }
+
+  .quest-title-main {
+    display: none;
+  }
+
+  .quest-tracker-top {
+    flex: 0 1 auto;
+    padding-right: 0;
+  }
+
+  .quest-menu-header .quest-menu-title {
+    font-size: 15px;
+  }
+
+  .quest-tracker-pips {
+    margin-top: 0;
+    margin-left: 8px;
+    gap: 4px;
+  }
+
+  .quest-pip {
+    width: 14px;
+    height: 8px;
+  }
+
+  .quest-pip-count {
+    display: none;
+  }
+
+  .quest-menu-header .quest-menu-caret {
+    top: 6px;
   }
 
   /* H4: man thap minimap 120px (plan 4.4) — khong an nhu cu. */

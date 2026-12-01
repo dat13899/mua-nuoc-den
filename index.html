@@ -244,7 +244,6 @@
               <div class="meter-track"><div id="hungerFill" class="meter-fill hunger-fill" style="width: 0%"></div></div>
             </div>
             <div id="pantryLine" class="meter-note" hidden></div>
-            <div id="leechLine" class="meter-note warn" hidden></div>
             <div id="hiddenLine" class="meter-note" hidden>ĐANG NÚP — tụi nó mất dấu</div>
           </div>
 <div class="vital-subrow">
@@ -330,8 +329,15 @@
             <div id="locSub" class="loc-sub">Mùa Nước Đen · Chương 1</div>
 <section id="questMenuPanel" class="hud-panel objective-panel river-objective quest-menu" hidden>
               <button type="button" id="questMenuHeader" class="quest-menu-header" aria-expanded="false" aria-controls="questMenuBody">
-                <span class="quest-menu-title">🎯 NHIỆM VỤ</span>
-                <span id="questMenuCount" class="quest-menu-count" hidden></span>
+                <span class="quest-tracker-top">
+                  <span class="quest-menu-title">✦ NHIỆM VỤ <span class="quest-title-main">CHÍNH</span></span>
+                </span>
+                <span id="questMainSummary" class="quest-summary quest-tracker-text"></span>
+                <span class="quest-tracker-pips" id="questPips" aria-label="Tiến độ nhiệm vụ">
+                  <span class="quest-pip"></span><span class="quest-pip"></span><span class="quest-pip"></span>
+                  <span id="questPipCount" class="quest-pip-count">0/3</span>
+                </span>
+                <span id="questSideLine" class="quest-side-line" hidden></span>
                 <span class="quest-menu-caret" aria-hidden="true">▸</span>
               </button>
               <div id="questMenuBody" class="quest-menu-body" hidden>
@@ -342,7 +348,6 @@
                     <span class="quest-menu-caret" aria-hidden="true">▸</span>
                   </button>
                   <div id="questMainBody" class="quest-group-body">
-                    <div id="questMainSummary" class="quest-summary"></div>
                     <div id="questMainList" class="quest-group-list"></div>
                   </div>
                 </div>
@@ -358,6 +363,7 @@
                 </div>
               </div>
             </section>
+            <div id="leechLine" class="meter-note warn quest-status-line" hidden></div>
         </div>
 
 <section id="chatBox" class="chat-box" aria-label="Lịch sử thông báo">

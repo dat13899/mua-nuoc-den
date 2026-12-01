@@ -158,7 +158,10 @@ export class UIController {
   private objectivePanel: HTMLElement;
   private questMenuPanel: HTMLElement;
   private questMenuHeader: HTMLElement;
-  private questMenuCount: HTMLElement;
+  private questPips: HTMLElement;
+  private questPipCount: HTMLElement;
+  private questPipEls: HTMLElement[];
+  private questSideLine: HTMLElement;
   private questMenuBody: HTMLElement;
   private questMainToggle: HTMLElement;
   private questMainCount: HTMLElement;
@@ -290,7 +293,10 @@ export class UIController {
     this.objectivePanel = this.el('objectivePanel');
     this.questMenuPanel = this.el('questMenuPanel');
     this.questMenuHeader = this.el('questMenuHeader');
-    this.questMenuCount = this.el('questMenuCount');
+    this.questPips = this.el('questPips');
+    this.questPipCount = this.el('questPipCount');
+    this.questPipEls = Array.from(this.questPips.querySelectorAll('.quest-pip'));
+    this.questSideLine = this.el('questSideLine');
     this.questMenuBody = this.el('questMenuBody');
     this.questMainToggle = this.el('questMainToggle');
     this.questMainCount = this.el('questMainCount');
@@ -445,20 +451,24 @@ export class UIController {
    *  tuy chon sau). Chi render lai danh sach khi key thay doi (cache nhu
    *  checklist cu); trang thai mo/dong khong bi reset khi sync. */
   private renderQuestMenu(
-    main: { text: string; checklist?: { label: string; done: boolean }[] },
+    main: { text: string; checklist?: { label: string; done: boolean }[]; pips: { done: number; total: number } },
     side: { label: string; done: boolean; failed?: boolean }[]
   ): void {
     const ck = main.checklist ?? [];
     const mainDone = ck.filter((c) => c.done).length;
     const sideDone = side.filter((s) => s.done).length;
-    const total = ck.length + side.length;
-    if (total > 0) {
-      this.questMenuCount.removeAttribute('hidden');
-      this.setCachedText('questCount', this.questMenuCount, `${mainDone + sideDone}/${total}`);
-    } else {
-      this.questMenuCount.setAttribute('hidden', '');
+    // H4: pip tracker — 3 o vang theo pips (checklist hoac dem da qua).
+    const pipKey = `${main.pips.done}/${main.pips.total}`;
+    if (this.lastHudCache['questPips'] !== pipKey) {
+      this.lastHudCache['questPips'] = pipKey;
+      this.questPipEls.forEach((el, i) => el.classList.toggle('done', i < main.pips.done));
+      this.setCachedText('questPipCount', this.questPipCount, pipKey);
     }
     this.setCachedText('questMainSummary', this.questMainSummary, main.text);
+    // H4: dong PHU duoi tracker chinh.
+    const sideTxt = side.length > 0 ? `PHỤ: ${sideDone}/${side.length} việc` : '';
+    this.setCachedText('questSideLine', this.questSideLine, sideTxt);
+    this.questSideLine.toggleAttribute('hidden', !sideTxt);
     const mainKey = ck.map((c) => `${c.done ? '1' : '0'}:${c.label}`).join('|');
     if (this.lastHudCache['questMain'] !== mainKey) {
       this.lastHudCache['questMain'] = mainKey;
@@ -768,7 +778,7 @@ export class UIController {
     silverAmmo = 0,
     hon = 0,
     villageLevel = 1,
-    riverObjective?: { text: string; checklist?: { label: string; done: boolean }[] } | null,
+    riverObjective?: { text: string; checklist?: { label: string; done: boolean }[]; pips: { done: number; total: number } } | null,
     sideQuests?: { label: string; done: boolean; failed?: boolean }[],
     survival?: { fear: number; heat: number; hunger: number; resolve: string; leeches: number; hidden: boolean; pantry: { CA: number; GAO: number; TRUNG: number; RAU: number } } | null
   ) {

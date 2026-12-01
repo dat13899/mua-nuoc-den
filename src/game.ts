@@ -8092,7 +8092,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
    * chap toi; ban dem: giu lang toi sang. Checklist 3 viec dau game chi hien
    * ngay 1 + dem 1 (nightNumber 0 ban ngay, 1 ban dem). Arena: null -> an.
    */
-  private riverObjective(): { text: string; checklist?: { label: string; done: boolean }[] } | null {
+  private riverObjective(): { text: string; checklist?: { label: string; done: boolean }[]; pips: { done: number; total: number } } | null {
     const delta = this.terrain.delta;
     if (!delta) return null;
     const isNight = this.dayCycle.isNight;
@@ -8117,16 +8117,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const hasFence = this.meta.data.village.structures.some(
         (s) => s.kind === 'TUONG_GO' && s.build === 'RAO' && s.hp > 0
       );
-      return {
-        text,
-        checklist: [
-          { label: 'Gom 6 tre', done: this.village.res.TRE >= 6 || hasFence },
-          { label: 'Dựng 1 rào tre [C]', done: hasFence },
-          { label: 'Giữ làng tới sáng', done: false },
-        ],
-      };
+      const checklist = [
+        { label: 'Gom 6 tre', done: this.village.res.TRE >= 6 || hasFence },
+        { label: 'Dựng 1 rào tre [C]', done: hasFence },
+        { label: 'Giữ làng tới sáng', done: false },
+      ];
+      return { text, checklist, pips: { done: checklist.filter((c) => c.done).length, total: checklist.length } };
     }
-    return { text };
+    // H4: khong co checklist — pip = dem da qua / 3 dem trong chuong.
+    const nightsPassed = Math.max(0, Math.min(3, isNight ? this.nightNumber - 1 : this.nightNumber));
+    return { text, pips: { done: nightsPassed, total: 3 } };
   }
 
   /** Nhiem vu phu cho menu nhiem vu: nho viec cua dan lang + thu thach dem.
