@@ -49,10 +49,10 @@ export class TextOverlay {
   /** Layout that text() will draw: shrink font + optional 2-line split.
    *  Returns the drawn lines, the font size (CSS px) and the widest line
    *  (CSS px), so a background plaque can be sized to the real text. */
-  layoutText(str: string, size: number): { lines: string[]; px: number; width: number } {
+  layoutText(str: string, size: number, maxWOverride?: number): { lines: string[]; px: number; width: number } {
     const ctx = this.ctx;
     if (!ctx) return { lines: [str], px: Math.max(15, Math.round(size * this.unit)), width: 0 };
-    const maxW = this.cssW > 0 ? Math.round(this.cssW * 0.9) : Infinity;
+    const maxW = maxWOverride ?? (this.cssW > 0 ? Math.round(this.cssW * 0.9) : Infinity);
     const MIN_PX = 12;
     let px = Math.max(15, Math.round(size * this.unit));
     ctx.save();
@@ -82,10 +82,10 @@ export class TextOverlay {
     return { lines, px, width };
   }
 
-  text(str: string, x: number, y: number, color: string, size: number, alpha = 1, align: CanvasTextAlign = 'center') {
+  text(str: string, x: number, y: number, color: string, size: number, alpha = 1, align: CanvasTextAlign = 'center', maxW?: number) {
     const ctx = this.ctx;
     if (!ctx || alpha <= 0) return;
-    const { lines, px } = this.layoutText(str, size);
+    const { lines, px } = this.layoutText(str, size, maxW);
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.font = `${px}px ${FONT}`;
@@ -131,9 +131,11 @@ export class TextOverlay {
     // nua phai tam bang dut ngang, mat mo ta/gia.
     const inMinimapBand = y < 150;
     const rightEdge = inMinimapBand ? Math.max(200, this.cssW - 360) : this.cssW - 8;
-    const maxW = Math.max(120, Math.min(Math.round(this.cssW * 0.9), rightEdge - 8));
+    // Fix text: prompt E nho lai 9u -> 7u va hep lai 90% -> 62% man hinh —
+    // truoc day prompt to (~27px o 800p) nam giua man hinh, che ca gameplay.
+    const maxW = Math.max(120, Math.min(Math.round(this.cssW * 0.62), rightEdge - 8));
     const MIN_PX = 14;
-    let px = Math.max(18, Math.round(9 * this.unit));
+    let px = Math.max(15, Math.round(7 * this.unit));
     // Be rong tam bang theo co chu va dong chu dai nhat (gom phim E + dem)
     const plaqueW = (size: number, lines: string[]): number => {
       ctx.font = `${size}px ${FONT}`;

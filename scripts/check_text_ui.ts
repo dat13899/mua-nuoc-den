@@ -96,4 +96,18 @@ for (const [text, want] of cases) {
 assert.ok(uiSrc.includes(".split(' · ')") && uiSrc.includes('\\u00A0'), 'ui.ts waveTitle phai doi khoang trang trong doan thanh nbsp (khong tach "LÒ CÒ")');
 assert.ok(css.includes("body.river-hud .wave-remaining { font-size: 1rem; color: #f4e6c2; font-family: 'Be Vietnam Pro'"), 'style.css wave-remaining river phai dung BVP (thong nhat voi tieu de + hint)');
 
+// Prompt E + thoai Ba Ngoai: prompt nho 9u -> 7u, hep 90% -> 62% man hinh;
+// thoai kep xuong duoi day center-stack (khong che dai dong ho/menu nhiem vu).
+const overlaySrc = fs.readFileSync(root + 'src/text_overlay.ts', 'utf8');
+assert.ok(overlaySrc.includes('Math.round(7 * this.unit)'), 'text_overlay.ts prompt phai nho 9u -> 7u');
+assert.ok(overlaySrc.includes('this.cssW * 0.62'), 'text_overlay.ts prompt maxW phai 90% -> 62% man hinh');
+assert.ok(gameSrc.includes("document.querySelector('.center-stack')?.getBoundingClientRect().bottom"), 'game.ts thoai Ba Ngoai phai kep xuong duoi day center-stack');
+
+// Thoai Ba Ngoai tren portrait: hep + doi tam sang trai (tranh cum nut
+// cham phai), an pill chat thu gon khi thoai dang hien.
+assert.ok(uiSrc.includes('setNarratorShowing'), 'ui.ts phai co setNarratorShowing (danh dau body khi thoai Ba Ngoai hien)');
+assert.ok(gameSrc.includes("'.touch-fire'"), 'game.ts thoai portrait phai do mep trai cum nut cham phai (gom .touch-fire)');
+assert.ok(gameSrc.includes('sayCenterX'), 'game.ts thoai Ba Ngoai phai doi tam sang trai (sayCenterX) tren portrait');
+assert.ok(css.includes('body.narrator-showing .chat-box:not(.chat-open)'), 'style.css phai an pill chat thu gon khi thoai Ba Ngoai hien');
+
 console.log('check_text_ui: OK');

@@ -19710,6 +19710,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
         o.prompt(label, 'E', ps.x, py);
       }
+      // Fix text: thoai Ba Ngoai dang hien (map song) thi an pill chat thu
+      // gon tren portrait — set moi khung o ca 2 map de class khong ket
+      // khi roi lang (arena khong co thoai).
+      this.ui.setNarratorShowing(!!(this.terrain.delta && this.state === GameState.PLAYING && this.narrator.current() && !this.village.buildMode));
       if (this.terrain.delta && this.state === GameState.PLAYING) this.renderVillageHud(o);
       else if (!this.terrain.delta && this.state === GameState.PLAYING) this.renderFpsLine(o);
     }
@@ -19843,7 +19847,30 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // da an cum cap/XP khi buildMode. Bo nhanh doi len H-132u (khong du).
     if (say && !v.buildMode) {
       const full = `“${say.text}${say.done ? '”' : ''}`;
-      const sayLay = o.layoutText(full, 8);
+      // Fix text: tren portrait cam ung, khung thoai khong duoc chay duoi
+      // cum nut cham phai (E/R/LUỘT/BẮN) — gioi han be rong theo mep trai
+      // cua cum nut phai va doi tam thoai sang trai (meo trai trong sau khi
+      // pill chat bi an theo class narrator-showing). Tinh truoc khi
+      // layoutText de chu wrap dung be rong moi.
+      let sayMaxW = this.viewWidth * 0.9;
+      let sayCenterX = this.viewWidth / 2;
+      let touchVisible = false;
+      if (this.viewHeight > this.viewWidth) {
+        const tc = document.getElementById('touchControls');
+        if (tc && tc.classList.contains('touch-visible')) {
+          touchVisible = true;
+          let clearLeft = Number.POSITIVE_INFINITY;
+          for (const sel of ['.touch-act-interact', '.touch-act-reload', '.touch-act-dash', '.touch-fire']) {
+            const r = document.querySelector(sel)?.getBoundingClientRect();
+            if (r && r.width > 0) clearLeft = Math.min(clearLeft, r.left);
+          }
+          if (Number.isFinite(clearLeft)) {
+            sayMaxW = Math.max(120, clearLeft - 16);
+            sayCenterX = sayMaxW / 2 + 8;
+          }
+        }
+      }
+      const sayLay = o.layoutText(full, 8, sayMaxW);
       // Audit 4.3: doi khung thoai len H-100u (truoc H-70u) — nen + chu thoai
       // de dung len 2 dong goi y phim (H-69u/H-62u) va dong CAP (H-52u).
       let y = H - Math.round(o.unit * 100);
@@ -19852,29 +19879,36 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // Fix verify3 wart1: tren cam ung doc, khung thoai de len joystick
       // (trai) va cum nut phai (R/LUOT) — doi khung len tren dinh cao nhat
       // cua cum nut cham dang hien (chi do rect khi thoai dang hien).
-      if (this.viewHeight > this.viewWidth) {
-        const tc = document.getElementById('touchControls');
-        if (tc && tc.classList.contains('touch-visible')) {
-          let clearTop = Number.POSITIVE_INFINITY;
-          for (const sel of ['.touch-joy', '.touch-act-reload', '.touch-act-dash']) {
-            const r = document.querySelector(sel)?.getBoundingClientRect();
-            if (r && r.width > 0) clearTop = Math.min(clearTop, r.top);
-          }
-          if (Number.isFinite(clearTop)) {
-            const sayStep = Math.round(sayLay.px * 1.1);
-            const sayTextH = (sayLay.lines.length - 1) * sayStep + sayLay.px;
-            const sayBoxBottom = Math.round(o.unit * 2) + sayTextH / 2 + o.unit * 4;
-            y = Math.min(y, Math.round(clearTop) - Math.ceil(sayBoxBottom) - 8);
-            y = Math.max(y, Math.round(o.unit * 45));
-          }
+      if (touchVisible) {
+        let clearTop = Number.POSITIVE_INFINITY;
+        for (const sel of ['.touch-joy', '.touch-act-reload', '.touch-act-dash']) {
+          const r = document.querySelector(sel)?.getBoundingClientRect();
+          if (r && r.width > 0) clearTop = Math.min(clearTop, r.top);
         }
+        if (Number.isFinite(clearTop)) {
+          const sayStep = Math.round(sayLay.px * 1.1);
+          const sayTextH = (sayLay.lines.length - 1) * sayStep + sayLay.px;
+          const sayBoxBottom = Math.round(o.unit * 2) + sayTextH / 2 + o.unit * 4;
+          y = Math.min(y, Math.round(clearTop) - Math.ceil(sayBoxBottom) - 8);
+          y = Math.max(y, Math.round(o.unit * 45));
+        }
+      }
+      // Fix text: kep khung thoai xuong duoi day center-stack (dai dong ho +
+      // menu nhiem vu) — tren portrait, viec doi len tren dinh cum nut cham
+      // co the day thoai len che dai dong ho; gioi han dinh thoai >= day
+      // center-stack (uu tien khong che HUD co dinh; nut cham o ria man hinh).
+      const csBottom = document.querySelector('.center-stack')?.getBoundingClientRect().bottom ?? 0;
+      if (csBottom > 0) {
+        const sayStep = Math.round(sayLay.px * 1.1);
+        const sayTextH = (sayLay.lines.length - 1) * sayStep + sayLay.px;
+        y = Math.max(y, Math.ceil(csBottom + sayTextH / 2 + o.unit * 6));
       }
       o.draw((ctx, u) => {
         // Nen om theo layout that cua chu (rong dong dai nhat + pad, cao om het so dong),
         // cap 90% nhu gioi han chu cua text() — truoc day cap 80% nen chu cho ra ngoai o man cao-hep/zoom xa.
         const padX = u * 12;
-        const bw = Math.min(this.viewWidth * 0.9, sayLay.width + padX * 2);
-        const bx = (this.viewWidth - bw) / 2;
+        const bw = Math.min(sayMaxW, sayLay.width + padX * 2);
+        const bx = sayCenterX - bw / 2;
         const step = Math.round(sayLay.px * 1.1);
         const textH = (sayLay.lines.length - 1) * step + sayLay.px;
         const padY = u * 4;
@@ -19889,8 +19923,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         ctx.fillStyle = g;
         ctx.fillRect(bx, top, bw, bh);
       });
-      o.text('— Bà Ngoại —', this.viewWidth / 2, y - Math.round(o.unit * 5), '#d8b888', 5.5, say.alpha * 0.85);
-      o.text(full, this.viewWidth / 2, y + Math.round(o.unit * 2), '#f8ecd0', 8, say.alpha);
+      o.text('— Bà Ngoại —', sayCenterX, y - Math.round(o.unit * 5), '#d8b888', 5.5, say.alpha * 0.85);
+      o.text(full, sayCenterX, y + Math.round(o.unit * 2), '#f8ecd0', 8, say.alpha, 'center', sayMaxW);
     }
     // Audit2 2.4: cum nhiem vu + BUNG neo theo pixel tuyet doi (duoi panel
     // vitals DOM) thay vi u*34 — o zoom xa u nho lai nen cum chui vao panel.

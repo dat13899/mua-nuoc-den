@@ -105,6 +105,7 @@ export class UIController {
   private overlayOpen = false;
   private buildModeOpen = false;
   private promptNearby = false;
+  private narratorShowing = false;
   private noteTimerId: number | null = null;
   /** When set (day/night maps), replaces the WAVE title and remaining-count line */
   clockLabel: string | null = null;
@@ -648,6 +649,15 @@ export class UIController {
     if (nearby === this.promptNearby) return;
     this.promptNearby = nearby;
     document.body.classList.toggle('prompt-nearby', nearby);
+  }
+
+  /** Fix text: thoai Ba Ngoai dang hien thi danh dau body (de CSS an pill
+   *  chat thu gon tren portrait) — game set moi khung o ca 2 map de class
+   *  khong ket khi roi lang (arena khong co thoai). */
+  setNarratorShowing(showing: boolean): void {
+    if (showing === this.narratorShowing) return;
+    this.narratorShowing = showing;
+    document.body.classList.toggle('narrator-showing', showing);
   }
 
   /** The chuyen chuong/ngay kieu truyen tranh: khung pixel, chu to, mo vao/ra nhe. */

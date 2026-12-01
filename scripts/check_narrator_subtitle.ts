@@ -141,7 +141,7 @@ assert.ok(sayAt >= 0, 'khong tim thay khoi ve subtitle Ba Ngoai trong game.ts');
 const sayBlock = gameSrc.slice(sayAt, gameSrc.indexOf('// Cum sinh ton', sayAt));
 assert.ok(sayBlock.includes('say.text'), 'khoi subtitle khong dung say.text');
 assert.ok(!sayBlock.includes('slice(') && !sayBlock.includes('substring(') && !sayBlock.includes('…'), 'khoi subtitle co cat chuoi');
-assert.ok(gameSrc.includes('o.layoutText(full, 8)'), 'tam nen khong dung layoutText cua chu');
+assert.ok(gameSrc.includes('o.layoutText(full, 8'), 'tam nen khong dung layoutText cua chu');
 assert.ok(gameSrc.includes('sayLay.width'), 'tam nen khong om theo rong dong dai nhat');
 assert.ok(gameSrc.includes('sayLay.lines.length'), 'tam nen khong om theo so dong');
 assert.ok(!gameSrc.includes('Math.min(this.viewWidth * 0.8, tw + u * 24)'), 'cong thuc tam nen cu cap 80% van con');

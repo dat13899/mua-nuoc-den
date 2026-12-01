@@ -274,6 +274,13 @@ body.crt-on #crtOverlay { display: block; }
   .chat-box.chat-open .chat-log { max-height: 120px; }
 }
 
+/* Fix text: khi thoai Ba Ngoai dang hien, an pill chat thu gon tren
+   portrait (chi khi chat dang dong) de thoai khong bi pill che — pill la
+   DOM nam tren canvas nen thoai (canvas) khong the ve de len no. */
+@media (max-width: 600px) and (orientation: portrait) {
+  body.narrator-showing .chat-box:not(.chat-open) { visibility: hidden; }
+}
+
 /* Audit2 1.6: khi dang xay tren cam ung, chi giu joystick + nut XAY (de
    thoat buildMode); an cac nut phu (GHE/DAN/II/?, E, R, LUOT, BAN) de khoi
    de len panel thong tin + hang o xay. */
