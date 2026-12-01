@@ -119,8 +119,7 @@ export class UIController {
   private hudOpBadge: HTMLElement;
   private armorFill: HTMLElement;
   private armorValue: HTMLElement;
-  private hpFill: HTMLElement;
-  private hpValue: HTMLElement;
+  private heartsEl: HTMLElement;
   private dashLabel: HTMLElement;
   private ultLabel: HTMLElement;
   private cashValue: HTMLElement;
@@ -238,8 +237,7 @@ export class UIController {
     this.hudOpBadge = this.el('hudOpBadge');
     this.armorFill = this.el('armorFill');
     this.armorValue = this.el('armorValue');
-    this.hpFill = this.el('hpFill');
-    this.hpValue = this.el('hpValue');
+    this.heartsEl = this.el('hearts');
     this.dashLabel = this.el('dashLabel');
     this.ultLabel = this.el('ultLabel');
     this.cashValue = this.el('cashValue');
@@ -754,13 +752,26 @@ export class UIController {
     this.setCachedText('armor', this.armorValue, `${Math.ceil(player.armor)} / ${player.maxArmor}`);
 
     const hpPct = Math.max(0, Math.min(100, (player.health / player.maxHealth) * 100));
-    const hpPctStr = `${hpPct.toFixed(1)}%`;
-    if (this.lastHudCache['hpW'] !== hpPctStr) {
-      this.lastHudCache['hpW'] = hpPctStr;
-      this.hpFill.style.width = hpPctStr;
-      this.hpFill.classList.toggle('low', hpPct <= 35);
+    // H2: tim mau DOM — 8 tim co dinh, 1 tim = 1/8 mau toi da; tim le la
+    // nua tim khi HP le (phan HP con lai trong o tim > 0 nhung chua day).
+    // So HP chinh xac khong hien nua (mockup v5 chi co tim).
+    const heartV = player.maxHealth / 8;
+    let fullHearts = 0;
+    let halfHearts = 0;
+    for (let i = 0; i < 8; i++) {
+      const slot = player.health - i * heartV;
+      if (slot >= heartV) fullHearts++;
+      else if (slot > 0) halfHearts++;
     }
-    this.setCachedText('hp', this.hpValue, `${Math.ceil(player.health)} / ${player.maxHealth}`);
+    const heartKey = `${fullHearts}/${halfHearts}`;
+    if (this.lastHudCache['hearts'] !== heartKey) {
+      this.lastHudCache['hearts'] = heartKey;
+      let heartsHtml = '';
+      for (let i = 0; i < 8; i++) {
+        heartsHtml += `<span class="heart ${i < fullHearts ? 'full' : i < fullHearts + halfHearts ? 'half' : 'empty'}">♥</span>`;
+      }
+      this.heartsEl.innerHTML = heartsHtml;
+    }
 
     if (player.hurtFlashTimer > 0) {
       this.damageVignette.style.opacity = '0.9';

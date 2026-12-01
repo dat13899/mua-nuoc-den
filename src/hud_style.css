@@ -54,6 +54,61 @@
   line-height: 1.1;
 }
 
+/* H2: tim mau DOM — 8 tim, 1 tim = 1/8 mau toi da; tim le = nua tim.
+   Tim day brick (P0); tim trong xam toi nhung van thay nho vien
+   lanternSoft; nua tim = lop ::before brick cat 50% ben trai. */
+.hearts-row {
+  display: flex;
+  align-items: center;
+}
+
+.hearts {
+  font-size: 28px;
+  line-height: 1;
+  letter-spacing: 1px;
+}
+
+.heart {
+  position: relative;
+  display: inline-block;
+  color: #3a332a;
+  text-shadow:
+    1px 0 0 var(--hud-gold),
+    -1px 0 0 var(--hud-gold),
+    0 1px 0 var(--hud-gold),
+    0 -1px 0 var(--hud-gold);
+}
+
+.heart::before {
+  content: '♥';
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--hud-brick);
+}
+
+.heart.full::before {
+  clip-path: inset(0 0 0 0);
+}
+
+.heart.half::before {
+  clip-path: inset(0 50% 0 0);
+}
+
+.heart.empty::before {
+  clip-path: inset(0 100% 0 0);
+}
+
+/* H2: giap giu thanh thanh mong duoi tim (mockup khong co giap nhung
+   thong tin giap khong duoc mat). */
+#vitals .armor-track {
+  height: 6px;
+}
+
+#vitals .armor-track .armor-fill {
+  height: 100%;
+}
+
 /* ---------- goc trai tren: vitals + pill tai nguyen ---------- */
 #vitals {
   position: absolute;
