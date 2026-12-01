@@ -158,11 +158,11 @@ import { EventBus } from './events';
 import { placeNests, renderNest, type Nest } from './nests';
 
 type Vow = 'LIEU_MANG' | 'CUNG_SONG' | 'CANH_CHUNG' | 'DOT_DONG';
-// Audit 2.14: do bang sim (scripts/sim_audit_214.ts) — sau khi sua 1.1/2.3, tien van
-// thua $368-$1.977/run (sau khi tru dan + sua hao phong) vi cong trinh vinh vien
-// chi ton mot lan, go moi la nut that. Giam nhe tien roi moi con quai ha 15%:
-// nguoi moi van du tien dan/sua, nut that go (thap ngay 4-5) khong doi.
-const NIGHT_CASH_MULT = 0.85;
+// H7 3.1: audit 3 do lai bang sim_hud_h7.ts — 0.85 van thua +$332..+$2.326/run,
+// thap canh ve ngay 4 cho ca 4 kieu choi. Giam manh tien roi dem xuong 0.5
+// (moi +$177, gioi +$875/run). Thap van ngay 4 vi thap bi chan boi go/cap lang
+// chu khong phai tien — muon doi ngay thap can doi gia go, de parent quyet rieng.
+const NIGHT_CASH_MULT = 0.5;
 
 const VOWS: Record<Vow, { name: string; desc: string; tag: string; icon: string }> = {
   LIEU_MANG: { name: 'Liều Mạng', tag: 'ĐÁNH ĐỔI', desc: 'Đêm nay súng nào cũng bắn đau gấp rưỡi, nhưng máu tối đa chỉ còn một nửa tới sáng.', icon: TACTICAL_ICONS.warning },
@@ -1676,7 +1676,7 @@ export class Game {
       // Audit 1.4: dem 1 da co boss nho (~600 mau, ra muon cuoi dem) de day nguoi choi
       // cach danh boss; dem 2 boss yeu di x0,6 thay vi dung 1850 mau day du.
       this.spawner.nightBossPending = this.endless ? this.nightNumber % 3 === 0 : this.nightNumber >= 1;
-      this.spawner.nightBossHpMult = !this.endless && this.nightNumber <= 2 ? 0.6 : 1;
+      this.spawner.nightBossHpMult = !this.endless && this.nightNumber <= 2 ? 0.6 : !this.endless && this.nightNumber === 3 ? 0.75 : 1; // H7 3.2: boss dem 3 x0,75 (2405 -> ~1804 mau)
       this.spawner.nightBossSpawnFrac = !this.endless && this.nightNumber === 1 ? 0.25 : 0.65;
       // the chapter's own boss keeps the last night; the others are folk-tale monsters
       this.spawner.nightBossVariant = !this.endless && this.nightNumber >= 3 ? delta.layout.finalBoss : 'TYRANT';
@@ -3021,7 +3021,9 @@ export class Game {
     this.meta.data.chapterUnlocked = Math.max(this.meta.data.chapterUnlocked, chapter + 1);
     const prevDone = this.meta.data.meta.chaptersDone;
     this.meta.data.meta.chaptersDone = Math.max(prevDone, chapter);
-    // GĐ5: hoàn thành 1 chương mới thì cấp hiểm +1 — quái toàn game +5% máu/sát thương, Hồn rơi +10%.
+    // GĐ5: hoàn thành 1 chương mới thì cấp hiểm +1 — quái toàn game +5% máu/sát thương, Hồn rơi +5%/cấp.
+    // H7 3.5: banner cu ghi +10% la sai — code dangerHonMult = 1 + 0.05 x danger (audit 2.13,
+    // dong bo mau/sat thuong quai +5%/cap); sua TEXT theo code, giu code +5%.
     const dangerUp = chapter > prevDone;
     if (dangerUp) this.meta.data.meta.danger += 1;
     this.recruitFolk(2, `Xong chương ${chapter}`);
@@ -3042,7 +3044,7 @@ export class Game {
       this.discoverPage('ending');
       this.ui.showEventBanner('🌅 Mùa nước đen đã qua. Cảm ơn bạn đã theo con sông tới tận đầu nguồn.', 9000);
     } else {
-      this.ui.showEventBanner(`☀️ Xong chương ${chapter}. Ngược dòng lên ${getMapMeta(next).name} — chương ${chapter + 1} đã mở.${dangerUp ? ` Cấp hiểm ${this.meta.data.meta.danger}: quái +5% máu/sát thương, Hồn rơi +10%.` : ''}`, 7000);
+      this.ui.showEventBanner(`☀️ Xong chương ${chapter}. Ngược dòng lên ${getMapMeta(next).name} — chương ${chapter + 1} đã mở.${dangerUp ? ` Cấp hiểm ${this.meta.data.meta.danger}: quái +5% máu/sát thương, Hồn rơi +5%/cấp.` : ''}`, 7000);
       this.selectedMap = next;
     }
     this.meta.save();
@@ -16954,7 +16956,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.sound.playZombieDie();
     // GĐ4: hạ Người Chìm rơi Hồn (thường 1, mạnh 5, boss 20), giữ 100% qua các lần chơi
     const honKind = rogueKillKind(z.type, z.affix, !!(z.folk && !z.decoy));
-    // GĐ5: Hồn rơi × cấp hiểm (+10%/cấp) × trăng máu (gấp đôi) × phước săn hồn.
+    // GĐ5: Hồn rơi × cấp hiểm (+5%/cấp, H7 3.5: banner cu ghi +10% la sai) × trăng máu (gấp đôi) × phước săn hồn.
     const honGot = honForKill(rogueHonForKill(honKind), this.meta.data.meta.danger, this.nightOmens.event === 'TRANG_MAU', this.nightBlessingEffects().honMult);
     this.addHon(honGot, 'kill');
     if (honKind !== 'normal') {

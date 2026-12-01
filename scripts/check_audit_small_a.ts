@@ -107,9 +107,9 @@ assert.equal(dangerHonMult(4), dangerDmgMult(4), '2.13: ti le Hon bang ti le sat
 
 console.log('check_audit_small_a: OK (1.5, 2.4, 2.11, 2.12, 2.13)');
 
-// Audit 2.14: da do (sim_audit_214.ts) — tien thua $368-$1.977/run truoc khi giam;
-// giam nhe tien roi dem 15% (0.85), nut that go khong doi.
-assert.ok(game.includes('const NIGHT_CASH_MULT = 0.85;'), '2.14: he so giam tien roi dem phai la 0.85');
+// Audit 2.14 + H7 3.1: da do (sim_audit_214.ts, sim_hud_h7.ts) — 0.85 van thua
+// +$332..+$2.326/run; H7 giam manh xuong 0.5 (moi +$177, gioi +$875/run).
+assert.ok(game.includes('const NIGHT_CASH_MULT = 0.5;'), 'H7 3.1: he so giam tien roi dem phai la 0.5');
 assert.ok(game.includes('this.player.cash += Math.round(NIGHT_CASH_MULT *'), '2.14: tien roi moi con quai ha phai nhan NIGHT_CASH_MULT (lam tron so nguyen — Fix verify3 cash: truoc day hien 74.6625)');
 
 console.log('check_audit_small_a: OK (1.5, 2.4, 2.11, 2.12, 2.13, 2.14)');

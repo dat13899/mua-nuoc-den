@@ -63,7 +63,7 @@ function mulberry32(seed: number) {
 
 // --- Tien dem/run: mo hinh sim GĐ7 (BASE/NIGHT_MULT/MIX nhu sim_gd7_balance.ts) ---
 const BASE = [18, 30, 42];
-const NIGHT_MULT = [2.3, 1.25, 1.05];
+const NIGHT_MULT = [2.3, 1.25, 0.85]; // H7 3.2: dem 3 1.05 -> 0.85 (dong bo voi spawner.ts)
 const MIX: [number, number][][] = [
   [[0.32, 15], [0.68, 10]],
   [[0.06, 40], [0.08, 30], [0.28, 15], [0.58, 10]],

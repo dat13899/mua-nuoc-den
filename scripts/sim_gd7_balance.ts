@@ -32,7 +32,7 @@ function mulberry32(seed: number) {
 // base [18,30,42] x he so dem song [2.3,1.25,1.05] x nightCountMult x he so su kien.
 // Audit 1.4: he so dem 2 lam muot 1,5 -> 1,25.
 const BASE = [18, 30, 42];
-const NIGHT_MULT = [2.3, 1.25, 1.05];
+const NIGHT_MULT = [2.3, 1.25, 0.85]; // H7 3.2: dem 3 1.05 -> 0.85 (dong bo voi spawner.ts)
 const EVENTS = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM', 'DEM_YEN'] as const;
 
 // Tỉ lệ loại quái theo đêm (spawner.ts roll) + tiền rơi (zombie.ts cashValue).

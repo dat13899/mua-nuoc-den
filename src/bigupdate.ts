@@ -618,7 +618,8 @@ export const ENDLESS_MILESTONES: { night: number; title: string; desc: string }[
 
 // ------------------------------------------------------------------ Audit 2.9: nang cap DPS vo han
 // Quai vo tan manh len khong gioi han, DPS nguoi choi co tran (+60% nang cap +20%
-// bua Sat): moi lan ren +5% sat thuong vinh vien, gia khoi 500 Hon, moi lan sau
+// bua Sat): moi lan ren +8% sat thuong vinh vien (H7 3.3: sim_hud_h7.ts — +5% chi
+// du toi wave 10, +8% du toi wave 11), gia khoi 500 Hon, moi lan sau
 // +100 Hon — sink Hon lap lai duoc, duoi kip duong cong dem cao.
 
 /** Gia ren lan khoi dau (Hon). */
@@ -626,7 +627,7 @@ export const ENDLESS_DMG_BASE_COST = 500;
 /** Moi lan ren xong, lan sau dat them bao nhieu Hon. */
 export const ENDLESS_DMG_COST_STEP = 100;
 /** Moi lan ren tang bao nhieu sat thuong (vinh vien). */
-export const ENDLESS_DMG_PER_STEP = 0.05;
+export const ENDLESS_DMG_PER_STEP = 0.08; // H7 3.3: +5% -> +8%/lan (sim wave 10-15)
 
 /** Gia ren lan tiep theo (Hon) theo so lan da ren. */
 export function endlessDmgCost(meta: RogueMetaData): number {
