@@ -1633,7 +1633,7 @@ export class TerrainManager {
     ctx.fillRect(-14, -2, 28, 6);
     if (sheet && GameAssets.isReady(sheet.img)) {
       const frame = Math.floor((this.animTime * 10 + c.id) % sheet.cols);
-      // 16x13 native -> 32x26 world units (exact 1:1 texel)
+      // 32x26 native -> 32x26 world units (1 texel = 1 world unit, x2)
       GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 32, 26, 2);
     } else {
       ctx.fillStyle = '#d94a38';
