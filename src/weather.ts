@@ -16,9 +16,50 @@ interface Splash {
   x: number;
   y: number;
   t: number;
+  /** 'rain': vet mua dap xuong (nhanh) — 'ring': vong gon cham 5 khung (P4) */
+  kind: 'rain' | 'ring';
 }
 
 const SPLASH_LIFE = 0.36;
+/** P4 SpriteCook (bai ao): vong gon song 1 s, 5 khung x 0.2 s, tu 3x1 px len cao
+ * 9 hang; 2 khung cuoi chi giu cung tren/duoi (vong vo dan khi mo). */
+export const RING_LIFE_S = 1;
+export const RING_FRAME_COUNT = 5;
+
+/** Vong gon bake san theo khung (dung chung cho mua + la dap nuoc): khung 0-2
+ * la ellipse kin (cung tren/duoi + 2 diem ben), khung 3-4 chi con cung
+ * tren/duoi ngan dan — vong vo khi mo. Canvas 1 px = 2 world. */
+const ringFrameSprites = new Map<number, HTMLCanvasElement>();
+export function getRingFrameSprite(frame: number): HTMLCanvasElement {
+  const f = Math.max(0, Math.min(RING_FRAME_COUNT - 1, Math.floor(frame)));
+  let spr = ringFrameSprites.get(f);
+  if (!spr) {
+    // Rong/noi khung (canvas px): 4x3, 8x4, 12x5, 16x6, 20x7 — cao toi da
+    // 7 canvas px = 14 world, gan 9 hang virtual px cua bai ao (2x).
+    const W = [4, 8, 12, 16, 20][f];
+    const H = [3, 4, 5, 6, 7][f];
+    spr = document.createElement('canvas');
+    spr.width = W;
+    spr.height = H;
+    const c = spr.getContext('2d')!;
+    c.fillStyle = '#d4e4ee';
+    const mid = Math.floor(H / 2);
+    if (f < 3) {
+      // Ellipse kin: cung tren/duoi + 2 diem ben.
+      c.fillRect(1, 0, W - 2, 1);
+      c.fillRect(1, H - 1, W - 2, 1);
+      c.fillRect(0, mid, 1, 1);
+      c.fillRect(W - 1, mid, 1, 1);
+    } else {
+      // Vong vo: chi cung tren/duoi, ngan dan (f4 chi giua 60% be rong).
+      const inset = f === 3 ? 1 : 4;
+      c.fillRect(inset, 0, W - inset * 2, 1);
+      c.fillRect(inset, H - 1, W - inset * 2, 1);
+    }
+    ringFrameSprites.set(f, spr);
+  }
+  return spr;
+}
 
 export class Weather {
   /** 0 = clear, 1 = downpour */
@@ -44,9 +85,16 @@ export class Weather {
   /** Bước 9: vệt mưa bake sẵn theo (gần/xa, độ dài, độ nghiêng của gió), vẽ bằng drawImage
    * thay vì 2-5 fillRect rời cho mỗi giọt. */
   private rainSprites = new Map<string, HTMLCanvasElement>();
-  /** Bước 9: vòng gợn trên nước bake sẵn theo bán kính, giọt bắn bake sẵn theo độ nảy. */
-  private ringSprites = new Map<number, HTMLCanvasElement>();
+  /** Bước 9: giọt bắn bake sẵn theo độ nảy (vòng gợn doi sang 5 khung
+   * module-level getRingFrameSprite, P4 — dung chung cho mua + la dap nuoc). */
   private dropSprites = new Map<number, HTMLCanvasElement>();
+
+  /** P4: them 1 vong gon cham (1 s, 5 khung) tai diem the gioi — la dap nuoc
+   * goi ham nay; P5 se goi khi giot mua dap xuong nuoc. Cap chung 160 splash. */
+  addRing(x: number, y: number) {
+    if (this.splashes.length >= 160) return;
+    this.splashes.push({ x, y, t: 0, kind: 'ring' });
+  }
 
   reset() {
     this.intensity = 0;
@@ -139,11 +187,13 @@ export class Weather {
         x: camera.x + (Math.random() * 2 - 1) * halfW,
         y: camera.y + (Math.random() * 2 - 1) * halfH,
         t: 0,
+        kind: 'rain',
       });
     }
     for (let i = this.splashes.length - 1; i >= 0; i--) {
       this.splashes[i].t += dt;
-      if (this.splashes[i].t > SPLASH_LIFE) this.splashes.splice(i, 1);
+      const life = this.splashes[i].kind === 'ring' ? RING_LIFE_S : SPLASH_LIFE;
+      if (this.splashes[i].t > life) this.splashes.splice(i, 1);
     }
     return event;
   }
@@ -167,15 +217,21 @@ export class Weather {
     if (!this.splashes.length) return;
     ctx.save();
     for (const s of this.splashes) {
-      const k = s.t / SPLASH_LIFE;
+      const life = s.kind === 'ring' ? RING_LIFE_S : SPLASH_LIFE;
+      const k = s.t / life;
       const x = Math.round(s.x * 0.5) * 2;
       const y = Math.round(s.y * 0.5) * 2;
-      ctx.globalAlpha = (1 - k) * 0.55 * this.intensity + 0.1;
+      // P4: vong ring (la dap nuoc) phai thay duoc ca khi troi quang — alpha
+      // rieng 0.6, khong phu thuoc cuong do mua nhu splash mua.
+      // San alpha 0.2: 2 khung cuoi (cung tren/duoi) van doc duoc khi mo dan,
+      // khong chim han vao nuoc toi truoc khi het 1 s.
+      ctx.globalAlpha = s.kind === 'ring' ? 0.2 + (1 - k) * 0.5 : (1 - k) * 0.55 * this.intensity + 0.1;
       if (depthAt(s.x, s.y) > 0.02) {
-        // Expanding flattened ring: 1 drawImage thay vì 4 fillRect (1 px sprite = 2 world)
-        const r = 2 + Math.round(k * 4) * 2;
-        const spr = this.ringSprite(r);
-        ctx.drawImage(spr, x - r, y - 4, r * 2, 6);
+        // P4: vong gon 5 khung bake san — rain chay nhanh qua khung 0-2,
+        // ring cham di het 5 khung (no tu 3x1 len cao 9 hang roi vo).
+        const frame = s.kind === 'ring' ? Math.min(4, Math.floor(k * 5)) : Math.min(2, Math.floor(k * 3));
+        const spr = getRingFrameSprite(frame);
+        ctx.drawImage(spr, x - spr.width, y - spr.height, spr.width * 2, spr.height * 2);
       } else if (k < 0.5) {
         // Two droplets jumping out of the mud: 1 drawImage thay vì 3 fillRect
         const up = Math.round((1 - k * 2) * 2) * 2;
@@ -197,23 +253,6 @@ export class Weather {
       }
     }
     ctx.restore();
-  }
-
-  private ringSprite(r: number): HTMLCanvasElement {
-    let spr = this.ringSprites.get(r);
-    if (!spr) {
-      spr = document.createElement('canvas');
-      spr.width = r;
-      spr.height = 3;
-      const c = spr.getContext('2d')!;
-      c.fillStyle = '#d4e4ee';
-      c.fillRect(0, 1, 1, 1);
-      c.fillRect(r - 1, 1, 1, 1);
-      c.fillRect(1, 0, r - 2, 1);
-      c.fillRect(1, 2, r - 2, 1);
-      this.ringSprites.set(r, spr);
-    }
-    return spr;
   }
 
   private dropSprite(up: number): HTMLCanvasElement {
