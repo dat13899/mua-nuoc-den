@@ -149,4 +149,11 @@ must(audio, /'NIGHT'/, 'MusicIntensity thieu NIGHT');
 must(audio, /if \(this\.musicIntensity === 'NIGHT'\) \{/, 'tickMusic thieu nhanh NIGHT');
 must(game, /this\.sound\.setMusicIntensity\(this\.dayCycle\.isNight \? 'NIGHT' : 'CALM'\);/, 'intermission dem phai dung theme NIGHT');
 
+// C#17 (pass 7): tieng cu rieng, khong dung nham tieng ga gay.
+must(audio, /playOwlHoot\(\) \{/, 'SoundManager thieu playOwlHoot');
+must(audio, /playOwlHoot\(\) \{[\s\S]{0,600}0\.25/, 'playOwlHoot phai co 3 tieng cach nhau 0.25s');
+must(game, /this\.sound\.playOwlHoot\(\);[\s\S]{0,200}Cú kêu ba tiếng/, 'cho cua sap be phai goi playOwlHoot');
+must(game, /this\.sound\.playCrow\(\);[\s\S]{0,300}Gà gáy, trời sắp sáng rồi/, 'ga gay bao sang van phai dung playCrow');
+mustNot(game, /this\.sound\.playCrow\(\);[\s\S]{0,200}Cú kêu ba tiếng/, 'cho cua sap be khong duoc goi playCrow nua');
+
 console.log('audit5_audio OK');

@@ -11721,7 +11721,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // the owl on the roof hoots three times when the door is about to give way
       if (door.hp > 3 && door.hp - dt <= 3) {
         this.packWarn.push({ x: door.x, y: door.y, t: 5 });
-        this.sound.playCrow();
+        this.sound.playOwlHoot(); // Audit 5 C#17: tieng cu, khong phai ga gay
         this.particles.spawnFloatingText('Cú kêu ba tiếng trên nóc nhà... cửa sắp bể rồi!', door.x, door.y - 110, '#ffb0a0', 12);
       }
       // a lamp or fire burning by the door makes them shy of it
