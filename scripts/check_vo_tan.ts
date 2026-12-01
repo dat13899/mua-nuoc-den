@@ -11,7 +11,7 @@ import {
   WAVE_TARGET_GOOD, WAVE_TARGET_GOOD_STRETCH, WAVE_TARGET_FAIR, POOL_GROWTH_MAX,
   RATIO_MIN_GOOD, RATIO_MIN_GOOD_W20, RATIO_MIN_FAIR,
 } from './sim_vo_tan';
-import { voTanMoney } from './sim_vo_tan_money';
+import { voTanMoney, LOC_PER_LEVEL } from './sim_vo_tan_money';
 import {
   SECTOR_DEFS, SECTOR_ZONE_LEVEL, SECTOR_ZONE_R, placeSectors, sectorFloodZones, pickWetPointInRect, pickPointInRect,
   type SectorRect, type SectorWorldInfo,
@@ -368,8 +368,12 @@ function mulberry32(seed: number): () => number {
   // gioi dem 20 (co sink + cung mieu) = +$3.769 -> DAT muc tieu <= +$10.000.
   // Moc dem 10 moi: +$15.836, CHUA DAT muc +$10.000 — khoa tam o <= $16.000
   // (muc chat nhat dat duoc) de chong hoi quy, CHO USER CHOT LAI chu khong
-  // tu doi muc tieu thanh 10000 khi chua dat. Duong Loc 'before' (max Loc
-  // dem ~3) van vuot o dem 20 (+$12.662) — chi duong 'after' (hop ly nhat) dat.
+  // tu doi muc tieu thanh 10000 khi chua dat.
+  // R-A#5: giam Loc +6% -> +5%/cap (toi da +75%) — duong Loc 'before' dem 20
+  // tu +$12.662 ve +$9.843 (DAT); duong 'after' dem 20 +$3.709 -> +$2.382
+  // (van dat, van duong); dem 1-5 khong doi +$6.234 (LOC=0 o dem 5 duong
+  // 'after'). Bien mong (+$157) — sim co dinh hat giong nen so nay on dinh,
+  // neu doi tham so sim khac thi check se bao lai de quyet tiep.
   const base = { killRate: 1, withSinks: true, withMieuOffer: true, collectRate: 1 };
   ok(voTanMoney(3, base).sinks === 0, 'song toi dem 3 sink phai = $0');
   ok(voTanMoney(5, base).sinks === 300, 'song toi dem 5 sink phai = $300 (Ben Phu)');
@@ -390,6 +394,15 @@ function mulberry32(seed: number): () => number {
   // hon han duong 'after' o dem 20 (kiem chung Loc co trong sim).
   ok(voTanMoney(20, { ...base, locMode: 'before' }).surplus > voTanMoney(20, { ...base, locMode: 'after' }).surplus, 'Loc phai co trong sim: duong before thang du phai cao hon after');
   ok(voTanMoney(20, { ...base, locMode: 'none' }).surplus < voTanMoney(20, { ...base, locMode: 'after' }).surplus, 'Loc phai co trong sim: khong Loc thang du phai thap hon co Loc');
+  // R-A#5: khoa them duong Loc-truoc dem 20 <= +$10.000 (Loc +5%/cap) +
+  // khoa dong bo game/sim/UI o 0,05. Duong 'after' dem 20 van duong
+  // (+$2.382, truoc +$3.709) va dem 1-5 khong doi (+$6.234).
+  ok(voTanMoney(20, { ...base, locMode: 'before' }).surplus <= 10000, `R-A#5 M6: gioi dem 20 duong Loc-truoc thang du phai <= +$10.000, do ${voTanMoney(20, { ...base, locMode: 'before' }).surplus}`);
+  ok(voTanMoney(20, base).surplus > 0, `R-A#5 duong Loc-sau dem 20 khong duoc am sau khi siet Loc, do ${voTanMoney(20, base).surplus}`);
+  ok(LOC_PER_LEVEL === 0.05, `R-A#5 LOC_PER_LEVEL sim = ${LOC_PER_LEVEL}, muon 0,05`);
+  ok(gameSrc.includes('attrs.LOC * 0.05'), 'R-A#5 game.ts cashGain chua dung LOC * 0,05');
+  const charSrc = fs.readFileSync(root11 + 'src/character.ts', 'utf8');
+  ok(charSrc.includes("'+5% tiền nhặt được'"), 'R-A#5 mo ta Loc trong character.ts chua doi +5%');
 }
 
 if (fails.length) { console.error('check_vo_tan: FAIL\n- ' + fails.join('\n- ')); process.exit(1); }

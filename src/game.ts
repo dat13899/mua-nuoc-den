@@ -17678,7 +17678,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // x LOC 1.06... tu fix 2.14) nen pill tien hien "74.6625" — lam tron ve
     // so nguyen o nguon, tien trong game luon la so nguyen.
     // V4-M6: tien roi nhan them cashDropDecay(dem) — dem <= 5 giu nguyen, sau do giam (5/dem)^2.75.
-    const cashGain = Math.round(NIGHT_CASH_MULT * cashDropDecay(this.nightNumber) * (this.lucky ? 1.15 : 1) * (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightOmens.event === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1));
+    const cashGain = Math.round(NIGHT_CASH_MULT * cashDropDecay(this.nightNumber) * (this.lucky ? 1.15 : 1) * (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.05 : 1) * z.config.cashValue * eliteMult * (this.nightOmens.event === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1));
     this.player.cash += cashGain;
     this.bioShardsEarnedRun += z.config.bioValue * eliteMult;
 

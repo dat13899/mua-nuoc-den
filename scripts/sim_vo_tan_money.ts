@@ -59,7 +59,8 @@ const MIEU_OFFER_CASH = 60;
 
 const EVENTS: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM', 'DEM_YEN'];
 
-// A#2: he so Loc (game.ts: cashGain nhan 1 + LOC*0,06, toi da +90% o LOC 15).
+// A#2: he so Loc (game.ts: cashGain nhan 1 + LOC*0,05, toi da +75% o LOC 15;
+// R-A#5: giam tu 0,06 de duong Loc-truoc dem 20 ve <= +$10.000).
 // Duong cap gioi theo sim_vo_tan (cap ~28 dem 10, ~43 dem 15, ~55 dem 20):
 // L(n) ~ 1 + 2,7n; diem thuoc tinh = 3*(L-1).
 // - 'after' (mac dinh, hop ly nhat): max MANH/LANH/HIEM truoc (~50 diem) roi
@@ -73,7 +74,7 @@ export function locLevelAtNight(night: number, mode: LocMode): number {
   if (mode === 'after') return Math.min(15, Math.max(0, pts - 50));
   return Math.min(15, pts);
 }
-export const LOC_PER_LEVEL = 0.06; // game.ts: 1 + LOC*0,06
+export const LOC_PER_LEVEL = 0.05; // game.ts: 1 + LOC*0,05 (R-A#5: giam tu 0,06 de duong Loc-truoc dem 20 ve <= +$10.000)
 
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
