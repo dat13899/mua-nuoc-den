@@ -98,7 +98,8 @@ must(game, /if \(this\.hitStopTimer <= 0\) this\.hitStopTimer = 0\.045;/, 'A412 
 must(game, /this\.hitStopTimer = 0\.10;/, 'A413 ha boss hit-stop 0,10s');
 
 // A414: no co hit-stop 0,06s (triggerExplosion + binh CRYO).
-must(game, /if \(this\.hitStopTimer <= 0\) this\.hitStopTimer = 0\.06;\n\s*this\.sound\.playExplosion\(\);/, 'A414 triggerExplosion hit-stop 0,06s');
+// R-C#6: triggerExplosion re nhanh toxic/thuong — hit-stop van dung truoc ca 2 tieng no.
+must(game, /if \(this\.hitStopTimer <= 0\) this\.hitStopTimer = 0\.06;\n\s*\/\/ R-C#6[^\n]*\n\s*if \(isToxic\) this\.sound\.playExplosionToxic\(\);\n\s*else this\.sound\.playExplosion\(\);/, 'A414 triggerExplosion hit-stop 0,06s');
 must(game, /if \(this\.hitStopTimer <= 0\) this\.hitStopTimer = 0\.06;\n\s*this\.sound\.playCryoShatter\(\);/, 'A414 vo binh cryo hit-stop 0,06s');
 
 // A415: camera.update chay trong hit-stop (trauma decay bang real-time).

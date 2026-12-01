@@ -80,6 +80,8 @@ export class SoundManager {
   /** C#15: chan chong spam cho tieng bay. */
   private lastTrapSaltAt: number = -1;
   private lastTrapOilAt: number = -1;
+  /** R-C#5: chan chong spam cho tieng dan lam viec (goi moi frame khi sua). */
+  private lastFolkWorkAt: number = -1;
 
   /** The input of the mix bus (built on first use). C#19: tra ve sfxBus — cac
    *  ham SFX cu giu nguyen duong di, chi them 1 nut gain rieng truoc master. */
@@ -1455,6 +1457,48 @@ export class SoundManager {
       this.burst(t + off, 0.05, 0.3, 'bandpass', 900, 2);
       this.thump(t + off, 240, 120, 0.08, 0.28);
     }
+  }
+
+  /** R-C#6: tieng gat lua / bat sinh vat — sot soat ngan (burst bandpass
+   *  + thump nhe), phan biet voi tieng tien playCoin. Dung cho crops.ts
+   *  (cac nhanh lay ve) va critters.ts (bat ca/cua/de...). */
+  playHarvest() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.burst(t, 0.12, 0.3, 'bandpass', 1800 + Math.random() * 600, 1.5, 600);
+    this.thump(t, 300, 140, 0.06, 0.08);
+  }
+
+  /** R-C#5: tieng tho sua nha — 1 tieng go nho (ban nho cua playBuildPlace),
+   *  chan 0,8s trong ham de nhieu tho cung sua khong thanh buc tuong
+   *  tieng on. Chi goi khi tho dang sua that (xem updateFolkBuilder). */
+  playFolkRepair() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (t - this.lastFolkWorkAt < 0.8) return;
+    this.lastFolkWorkAt = t;
+    this.burst(t, 0.05, 0.12, 'bandpass', 900, 2);
+    this.thump(t, 240, 120, 0.08, 0.12);
+  }
+
+  /** R-C#6: no doc rieng — burst LP thap hon + whoosh xuong + thump tram
+   *  hon playExplosion thuong, de phan biet bang tai (sheet no doc G3
+   *  truoc day dung chung tieng no thuong). */
+  playExplosionToxic() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.burst(t, 0.03, 0.2, 'highpass', 2000, 0.5);
+    this.thump(t, 70, 28, 0.7, 0.28);
+    this.burst(t, 0.9, 0.22, 'lowpass', 700, 0.7, 90);
+    this.burst(t + 0.05, 1.2, 0.18, 'lowpass', 400, 0.5, 60);
+    this.burst(t, 0.5, 0.16, 'bandpass', 1200, 1.5, 300);
+    for (let i = 0; i < 4; i++) this.burst(t + 0.3 + Math.random() * 0.5, 0.04, 0.06, 'bandpass', 1200 + Math.random() * 1000, 2);
   }
 
   private playClick(t: number, freq: number, vol: number = 0.14) {
