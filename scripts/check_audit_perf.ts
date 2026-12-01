@@ -115,3 +115,15 @@ assert.ok(big.includes('export function postLabel'), 'postLabel phai o bigupdate
 assert.ok(!folk.includes('export function postLabel'), 'postLabel khong con o folk_roles');
 
 console.log('audit_perf 6.6-6.11 + 10.3-10.6 OK');
+
+// --- Audit 5 E#1: ruong lua phai ve qua ban bake (1 drawImage/o/khung) chu
+// khong ve truc tiep (~6k fillRect/o/khung — nut that lon nhat, ~70% tong
+// fillRect scene). renderPaddy chi duoc goi ben trong ham bake.
+const paddies = fs.readFileSync(root + 'src/paddies.ts', 'utf8');
+assert.ok(game.includes('renderPaddyBaked(ctx, pd, this.runClock'), 'vong render phai ve ruong bang renderPaddyBaked');
+assert.ok(!game.includes('renderPaddy(ctx, pd,'), 'vong render khong duoc ve ruong truc tiep bang renderPaddy');
+assert.ok(paddies.includes('export function renderPaddyBaked'), 'paddies.ts phai co renderPaddyBaked');
+assert.ok(paddies.includes('PADDY_SPRITE_MAX'), 'cache sprite ruong phai co cap so luong (LRU)');
+assert.ok(paddies.includes('Math.floor(time * 8)'), 'pha dao dong ruong phai luong tu hoa de tai dung sprite');
+
+console.log('audit_perf E#1 paddy bake OK');

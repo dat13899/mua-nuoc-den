@@ -140,7 +140,7 @@ import { placeSluices, updateSluices, renderSluice, type Sluice } from './sluice
 import { placeSectors, sectorAt, sectorFloodZones, pickWetPointInRect, pickPointInRect, missingSectorDefs, type PlacedSector, type SectorFloodZone, type SectorId, type SectorRect } from './sectors';
 import { placeTombs, renderTomb, type Tomb } from './tombs';
 import { spawnBoat, updateBoats, renderBoat, renderBoatReflection, type Boat } from './boats';
-import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
+import { placePaddies, paddyAt, renderPaddyBaked, type Paddy } from './paddies';
 import * as VP from './village_props';
 import { PLAZA_FIGURE_DRAW, type PlazaFigureRef } from './plaza_figures';
 import { CritterSystem, type CritterCtx } from './critters';
@@ -11608,7 +11608,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.pen) renderPen(ctx, this.pen, this.dayCycle.isNight);
     this.wildlife.renderPrints(ctx);
     for (const pd of this.paddies) {
-      if (this.camera.isVisible(pd.x + pd.w / 2, pd.y + pd.h / 2, Math.max(pd.w, pd.h))) renderPaddy(ctx, pd, this.runClock, this.weather.wind, this.dayCycle.isNight, this.nightNumber >= 2);
+      if (this.camera.isVisible(pd.x + pd.w / 2, pd.y + pd.h / 2, Math.max(pd.w, pd.h))) renderPaddyBaked(ctx, pd, this.runClock, this.weather.wind, this.dayCycle.isNight, this.nightNumber >= 2);
     }
     this.wildlife.renderHyacinths(ctx, this.runClock, this.camera.x, this.camera.y, this.camera.virtualWidth / this.camera.getVirtualScale() / 2, this.camera.virtualHeight / this.camera.getVirtualScale() / 2);
     if (this.tallGrass) {

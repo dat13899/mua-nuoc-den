@@ -139,3 +139,69 @@ export function renderPaddy(ctx: CanvasRenderingContext2D, p: Paddy, time: numbe
   // A gap in the dike where water is let in
   r(p.burnt ? '#2a2a22' : night ? '#22323a' : '#4e7470', p.x + snap(p.w / 2), p.y + p.h, 10, 10);
 }
+
+// Audit 5 E#1: ruong lua la nut that ve lon nhat — do tach theo call site
+// (stack sample, 2026-12-01): renderPaddy chiem ~70% tong so fillRect/khung
+// (1 o ruong ~6k fillRect: moi cum lua 7-9 fillRect truc tiep). Bake toan bo
+// o ruong ra sprite 1 lan cho moi pha dao dong roi ve lai bang 1 drawImage.
+// Pha luong tu hoa 8 buoc/giay (dao dong lua chi ~0,25 Hz nen 8 Hz la thua
+// muot): lean da lam tron so nguyen + snap 2px nen anh bake gan nhu khong
+// khac ve truc tiep; trang thai (dem/chin/chay/gat) va gio (lam tron 0,25)
+// nam trong key nen doi trang thai la bake lai. Moi (o, trang thai) GIU 1
+// canvas va ve lai vao chinh no khi doi pha — khong cap phat canvas moi
+// moi pha ( tranh GC churn). Cache LRU toi da 12 sprite (~360x240px moi cai);
+// chi dung o trinh duyet.
+interface PaddyBake {
+  c: HTMLCanvasElement;
+  phase: number;
+  last: number;
+}
+const PADDY_SPRITE_CACHE = new Map<string, PaddyBake>();
+const PADDY_SPRITE_MAX = 12;
+let paddySpriteTick = 0;
+
+export function renderPaddyBaked(ctx: CanvasRenderingContext2D, p: Paddy, time: number, wind: number, night: boolean, ripe = false) {
+  if (typeof document === 'undefined') {
+    renderPaddy(ctx, p, time, wind, night, ripe);
+    return;
+  }
+  const phase = Math.floor(time * 8);
+  const windQ = Math.round(wind * 4) / 4;
+  const key = `${p.seed}|${night ? 1 : 0}|${ripe ? 1 : 0}|${p.burnt ? 1 : 0}|${p.harvested ? 1 : 0}|${windQ}`;
+  let hit = PADDY_SPRITE_CACHE.get(key);
+  if (!hit) {
+    // Khung bao cua renderPaddy: x tu p.x-8 den p.x+p.w+8, y tu p.y-8 den
+    // p.y+p.h+12 (bo duoi + soi); ngon lua cao nhat chi toi p.y-6.
+    const c = document.createElement('canvas');
+    c.width = p.w + 16;
+    c.height = p.h + 20;
+    if (PADDY_SPRITE_CACHE.size >= PADDY_SPRITE_MAX) {
+      let oldest = '';
+      let oldestLast = Infinity;
+      for (const [k, v] of PADDY_SPRITE_CACHE) {
+        if (v.last < oldestLast) {
+          oldest = k;
+          oldestLast = v.last;
+        }
+      }
+      if (oldest) PADDY_SPRITE_CACHE.delete(oldest);
+    }
+    hit = { c, phase: -1, last: ++paddySpriteTick };
+    PADDY_SPRITE_CACHE.set(key, hit);
+  }
+  if (hit.phase !== phase) {
+    const bctx = hit.c.getContext('2d');
+    if (!bctx) {
+      renderPaddy(ctx, p, time, wind, night, ripe);
+      return;
+    }
+    bctx.clearRect(0, 0, hit.c.width, hit.c.height);
+    bctx.save();
+    bctx.translate(-(p.x - 8), -(p.y - 8));
+    renderPaddy(bctx, p, phase / 8, windQ, night, ripe);
+    bctx.restore();
+    hit.phase = phase;
+  }
+  hit.last = ++paddySpriteTick;
+  ctx.drawImage(hit.c, p.x - 8, p.y - 8);
+}
