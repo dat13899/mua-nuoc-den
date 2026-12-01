@@ -238,6 +238,8 @@
   margin-top: 6px;
 }
 
+/* H2: pill tai nguyen hang rieng duoi 3 thanh (mockup: gap 8px,
+   margin-top 10px); ngoc trai (arena) giu sau Cap lang, nho hon. */
 #resources {
   display: flex;
   gap: 8px;
@@ -245,20 +247,14 @@
   pointer-events: none;
 }
 
-#resources .res {
-  padding: 2px 10px 1px;
-  font-size: 21px;
-  line-height: 1.15;
-  white-space: nowrap;
+#resources .currencies {
+  gap: 8px;
 }
 
-#resources .res b {
-  color: var(--hud-gold);
-  font-weight: normal;
-}
-
-#resources .res .soul {
-  color: var(--hud-soul);
+#resources .bio-pill {
+  font-size: 0.62rem;
+  padding: 1px 5px;
+  opacity: 0.9;
 }
 
 /* ---------- giua tren: pill ngay/gio + pill dot ---------- */
@@ -443,9 +439,8 @@
     gap: 6px;
   }
 
-  #resources .res {
-    font-size: 18px;
-    padding: 1px 8px;
+  #resources .currencies {
+    gap: 6px;
   }
 
   #topcenter {
