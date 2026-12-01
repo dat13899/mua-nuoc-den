@@ -156,11 +156,14 @@ check('D#2 hop nghi trong danh sach an cua body.build-mode',
 // D#5: the Meo an khi bat ky overlay nao mo.
 check('D#5 the Meo an khi overlay mo (body.overlay-open .note-card)',
   /body\.overlay-open\s+\.note-card\s*\{[^}]*display:\s*none/.test(css));
-// D#3: dong O khong tran panel — rut gon + wrap + panel width co dinh.
+// D#3: dong O khong tran panel — rut gon chu (GIU nowrap theo audit 4.11
+// / check_gd6_ui: khong wrap hang phim) + panel width co dinh.
 check('D#3 dong O rut gon (chu O)',
   html.includes('Đổi thứ tương tác (chữ O)'));
-check('D#3 dong phim wrap trong o (.controls-panel li white-space:normal)',
-  /\.controls-panel\s+\.controls-list\s+li\s*\{[^}]*white-space:\s*normal/.test(css));
+check('D#3 dong R rut gon (bam lan 2: nap nhanh)',
+  html.includes('Nạp đạn (bấm lần 2: nạp nhanh)'));
+check('D#3 hang phim giu nowrap (audit 4.11 / check_gd6_ui)',
+  /\.controls-panel\s+\.controls-list\s+li\s*\{[^}]*white-space:\s*nowrap/.test(css));
 check('D#3 panel phim width co dinh (khong shrink-to-fit khi wrap)',
   /\.controls-panel\s*\{[^}]*width:\s*min\(820px/.test(css));
 // D#6: hint cuon cho bang phim.

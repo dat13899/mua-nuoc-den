@@ -975,10 +975,12 @@ body.river-hud .hud-toolbar {
   row-gap: 4px;
 }
 .controls-panel .controls-list li {
-  /* Audit5-fix-ui (D#3): bo nowrap — cot 3 hep hon dong O dai nhat nen
-     chu tran 42px khoi panel ca 2 co (scrollW 861 > clientW 818); dong
-     dai gio wrap trong o. Dong O cung rut gon thanh "(chu O)". */
-  white-space: normal;
+  /* Audit5-fix-ui (D#3): GIU nowrap theo check_gd6_ui (audit 4.11: moi
+     hang phim khong gay giua chung) — KHONG wrap. Tran 42px duoc sua
+     bang cach rut gon chu: dong O -> "(chu O)", dong R -> "(bam lan 2:
+     nap nhanh)". Wrap o day pha ca check gd6_ui lan bo cuc (panel
+     shrink-to-fit co lai, hang wrap loang). */
+  white-space: nowrap;
 }
 /* Audit5-fix-ui (D#6): hint cuon cho bang phim — o 844 2 hang cuoi
    (H, Esc) duoi fold ma khong co dau hieu nao. Sticky day panel (panel
