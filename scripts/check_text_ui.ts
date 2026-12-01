@@ -109,9 +109,10 @@ assert.ok(gameSrc.includes("document.querySelector('.center-stack')?.getBounding
 assert.ok(uiSrc.includes('setNarratorShowing'), 'ui.ts phai co setNarratorShowing (danh dau body khi thoai Ba Ngoai hien)');
 assert.ok(gameSrc.includes('sayCenterX'), 'game.ts thoai Ba Ngoai phai doi tam (sayCenterX)');
 
-// Goi y phim goc phai-duoi: pill toi dac + alpha 0.9 (truoc alpha 0.55,
-// khong nen, tren nen ban).
-assert.ok(gameSrc.includes("ctx.fillStyle = 'rgba(8, 6, 4, 0.65)'") && gameSrc.includes("o.text(hint1, this.viewWidth - 12, hint1Y, '#e8dcc0', 6, 0.9, 'right')"), 'game.ts goi y phim phai co pill toi + alpha 0.9');
+// H5: goi y phim canvas goc phai-duoi da xoa han (hotbar DOM thay the,
+// P9-1a) — khong con pill hint + alpha 0.9; hotbar phai ton tai.
+assert.ok(!gameSrc.includes("o.text(hint1,"), 'game.ts khong con goi y phim canvas (H5 xoa, hotbar thay the)');
+assert.ok(html.includes('id="hotbar"'), 'index.html phai co hotbar DOM thay goi y phim canvas');
 
 // H0: rotate-hint da xoa han cung code cam ung (cong portrait C1 thay the).
 
