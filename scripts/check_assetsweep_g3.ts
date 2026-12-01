@@ -157,7 +157,7 @@ for (const sheet of ['fx_campfire_sheet.png', 'fx_explosion_toxic_sheet.png', 'f
 }
 assert.ok(assets.includes("loadSheet('/assets/sheets/fx_campfire_sheet.png', 64, 64, 8, 1)"), 'lua trai phai load sheet 64x64x8 moi');
 assert.ok(particles.includes('vfxSheets.toxic') && particles.includes('vfxSheets.bless') && particles.includes('vfxSheets.curse'), 'renderParticles chua blit sheet toxic/bless/curse');
-assert.ok(particles.includes('spawnBlessingFx('), 'particles.ts thieu spawnBlessingFx');
+assert.ok(particles.includes("if (v.kind === 'bless' || v.kind === 'curse') ctx.globalCompositeOperation = 'lighter'"), 'bless/curse phai ve kieu lighter de doc tren nen sang');
 assert.ok(game.includes('this.particles.spawnBlessingFx(this.player.x, this.player.y, cursed)'), 'game.ts chua wire spawnBlessingFx khi chon phuoc (applyNightBlessing)');
 assert.ok(terrain.includes('drawSheetFrameBottomAnchored(ctx, sheet, frame, 40, 40, 2)'), 'renderCampfire34 chua ve lua trai 40x40 moi');
 

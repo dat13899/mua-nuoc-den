@@ -729,6 +729,9 @@ export class ParticleSystem {
       if (sheet && GameAssets.isReady(sheet.img)) {
         ctx.save();
         ctx.translate(v.x, v.y);
+        // G3 A328: phuoc/nguyen ve kieu cong sang ('lighter') de vong mong +
+        // dau cong doc duoc ca tren nen dat sang ban ngay, khong chi ban dem
+        if (v.kind === 'bless' || v.kind === 'curse') ctx.globalCompositeOperation = 'lighter';
         // G3: sheet khong vuong (bless 128x68, curse 168x128) giu dung ti le khung
         GameAssets.drawSheetFrame(ctx, sheet, frame, v.size, (v.size * sheet.frameH) / sheet.frameW);
         ctx.restore();
