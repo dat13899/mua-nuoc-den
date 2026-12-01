@@ -5,6 +5,12 @@
 // - Truong khoang cach bo (shoreDist/shoreDir, bake 1 lan) + dai sang troi
 //   (waterTargetSky*) duoc dung trong rebuildWater; WET_SHINE la ngoai le duy
 //   nhat duoc phep (mau bun, khong phai tone nuoc — quyet dinh P1, xem style_ref.ts).
+// - P3 (bo): lapDist bake 1 lan trong buildShoreFields (closing 5x5, cap
+//   LAP_DIST_CAP), chi doc trong renderWater (khong tinh moi khung);
+//   nuoc nong RIVER_SHALLOW = WATER_RAMP[6] (tone 7 dem 1-based);
+//   song liem lapOuter + lapPhase2; duong tiep xuc contactCol/contactSeg;
+//   muc nuoc: nguong dai am (wetShineD/wetD/dampD/dampDryD) ti le tide01
+//   trong rebuildWater.
 // Chay: node --import ./scripts/ts-resolve.mjs scripts/check_sprite_cook_water.ts
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -62,7 +68,41 @@ for (const c of ['SHORE_REF_LINE', 'SHORE_DIST_CAP', 'SHORE_DIR_CAP']) {
 assert.ok(deltaSrc.includes('waterSkyKey'), 'setTime chua tinh waterSkyKey (dai sang doi theo gio)');
 assert.ok(deltaSrc.includes('waterSkyDirty'), 'thieu co waterSkyDirty de rebuild khi huong nang doi');
 
+// P3: mask bo bake 1 lan luc sinh map (khong tinh moi khung).
+// - lapDist: khoang cach toi bo da closing 5x5, bake trong buildShoreFields
+//   (cap LAP_DIST_CAP), chi doc trong renderWater qua lapD; accessor lapDistAt.
+const shoreStart = deltaSrc.indexOf('private buildShoreFields(');
+assert.ok(shoreStart >= 0, 'khong tim thay buildShoreFields');
+const shoreEnd = deltaSrc.indexOf('lapDistAt(', shoreStart);
+assert.ok(shoreEnd > shoreStart, 'khong tim thay cuoi buildShoreFields');
+const shoreBody = deltaSrc.slice(shoreStart, shoreEnd);
+assert.ok(shoreBody.includes('lapDist'), 'buildShoreFields chua bake lapDist (closing 5x5)');
+assert.ok(shoreBody.includes('this.lapDist = lap'), 'buildShoreFields chua gan this.lapDist');
+assert.ok(deltaSrc.includes('LAP_DIST_CAP'), 'thieu LAP_DIST_CAP (cap lapDist)');
+assert.ok(deltaSrc.includes('lapDistAt('), 'thieu lapDistAt (accessor lapDist)');
+assert.equal(
+  (deltaSrc.match(/this\.lapDist =/g) || []).length,
+  1,
+  'lapDist chi duoc gan 1 lan trong buildShoreFields — khong tinh moi khung',
+);
+assert.ok(deltaSrc.includes('const lapD = this.lapDist'), 'renderWater chua doc lapDist (dai song liem)');
+// - Nuoc nong: RIVER_SHALLOW doc WATER_RAMP[6] (tone 7 dem 1-based, xanh la).
+assert.ok(code.includes('WATER_RAMP[6]'), 'rebuildWater thieu WATER_RAMP[6] (nuoc nong xanh la, tone 7)');
+assert.ok(code.includes('RIVER_SHALLOW'), 'rebuildWater thieu RIVER_SHALLOW (nuoc nong ven bo)');
+// - Song liem: dai do sau hien tai mo rong theo lapOuter, nhip lapPhase2.
+assert.ok(deltaSrc.includes('lapOuter'), 'renderWater thieu lapOuter (dai song liem nho ra)');
+assert.ok(deltaSrc.includes('lapPhase2'), 'renderWater thieu lapPhase2 (nhip song liem 5 s)');
+// - Duong tiep xuc: mau bot + doan dut doan ben/duoi vat trong nuoc.
+assert.ok(deltaSrc.includes('contactCol'), 'renderWater thieu contactCol (duong tiep xuc)');
+assert.ok(deltaSrc.includes('contactSeg'), 'renderWater thieu contactSeg (doan sang ben/duoi)');
+// - Muc nuoc: nguong dai am trong rebuildWater ti le tide01.
+assert.ok(code.includes('tide01'), 'rebuildWater thieu tide01 (dai am ti le trieu)');
+for (const v of ['wetShineD', 'wetD', 'dampD', 'dampDryD']) {
+  assert.ok(code.includes(v), `rebuildWater thieu nguong ${v} (dai am ti le tide01)`);
+}
+
 console.log(
   `check_sprite_cook_water: OK (WATER_RAMP ${ramp.length} mau, BLACK ${blackRamp.length} mau, ` +
-    `rebuildWater 0 literal, tone R[0..5] + WATER_RAMP[7..9] + WET_SHINE_HEX)`,
+    `rebuildWater 0 literal, tone R[0..5] + WATER_RAMP[7..9] + WET_SHINE_HEX, ` +
+    `P3: lapDist bake 1 lan, RIVER_SHALLOW R[6], lapOuter/contactSeg, dai am ti le tide01)`,
 );
