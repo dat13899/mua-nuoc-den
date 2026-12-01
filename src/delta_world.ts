@@ -1792,6 +1792,37 @@ export class DeltaWorld {
         }
       }
     }
+    // STEP 5 — P3: duong tiep xuc: duong sang dut doan BEN VA DUOI vat
+    // dung trong nuoc (goc dua/duoc, chan nha san). Khong ve phia tren
+    // (se thanh vien). Nhap nhay nhe: pulse = sin(x*0.9 + y*0.4 -
+    // phase(t,2)) > 0.3, dung chung lapPhase2 cua vet liem. Ve trong
+    // renderWater (tren mask nuoc, duoi sprite vat) bang mau bot.
+    // (Lau say/da chi la stamp trong paintFloor, khong co props rieng
+    // nen khong lam rieng — re duoc + goc cay + coc nha la doi tuong.)
+    const contactCol = black ? '#c8b8d8' : '#eef4e4';
+    ctx.globalAlpha = 0.75;
+    ctx.fillStyle = contactCol;
+    const contactSeg = (x: number, y: number, len: number) => {
+      if (Math.sin(x * 0.9 + y * 0.4 - lapPhase2) > 0.3) ctx.fillRect(x, y, len, 2);
+    };
+    // (a) Goc dua/duoc dang dung trong nuoc nong: 2 doan ben + 1 doan duoi.
+    for (const p of this.palms) {
+      if (p.x < vLeft - 40 || p.x > vLeft + vW + 40 || p.y < vTop - 30 || p.y > vTop + vH + 30) continue;
+      const palmD = this.cellDepth(p.x, p.y);
+      if (palmD < 0.01 || palmD > 0.35) continue;
+      contactSeg(p.x - 16, p.y + 2, 10);
+      contactSeg(p.x + 6, p.y + 2, 10);
+      contactSeg(p.x - 7, p.y + 6, 14);
+    }
+    // (b) Chan nha san dang dung trong nuoc: doan dut doan doc chan truoc
+    // (baseY = h.y + h.h, coc/be nam ngay duoi do).
+    for (const h of this.houses) {
+      const baseY = h.y + h.h;
+      if (h.x + h.w < vLeft || h.x > vLeft + vW || baseY < vTop || baseY > vTop + vH + 30) continue;
+      const houseD = this.cellDepth(h.x + h.w / 2, baseY + 4);
+      if (houseD < 0.01 || houseD > 0.4) continue;
+      for (let sx = h.x + 4; sx < h.x + h.w - 6; sx += 16) contactSeg(sx, baseY + 2, 10);
+    }
     ctx.globalAlpha = 1;
 
     // Sóng lăn tăn: vệt sáng dài trôi xuôi dòng trên mặt nước, nhanh hơn lúc triều lên
@@ -1825,6 +1856,14 @@ export class DeltaWorld {
             ctx.fillStyle = '#5a6a3a';
             ctx.fillRect(bx + k * 6, by - hgt, 2, 2);
           }
+          // P3 step 5: duong tiep xuc duoi khom re (2 doan ben + 1 doan
+          // duoi), nhap nhay theo pulse — cung mau bot nhu vet liem.
+          ctx.globalAlpha = 0.75;
+          ctx.fillStyle = contactCol;
+          if (Math.sin((bx - 10) * 0.9 + by * 0.4 - lapPhase2) > 0.3) ctx.fillRect(bx - 14, by + 2, 10, 2);
+          if (Math.sin((bx + 10) * 0.9 + by * 0.4 - lapPhase2) > 0.3) ctx.fillRect(bx + 4, by + 2, 10, 2);
+          if (Math.sin(bx * 0.9 + (by + 6) * 0.4 - lapPhase2) > 0.3) ctx.fillRect(bx - 6, by + 6, 12, 2);
+          ctx.globalAlpha = 1;
         }
       }
     }
