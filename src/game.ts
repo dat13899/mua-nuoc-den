@@ -1130,6 +1130,8 @@ export class Game {
   private postedGuards = new Set<number>();
   /** GĐ3: HP tho da sua tich luy theo folk (du 25 HP thi tru 1 go + 1 xp) */
   private folkRepairProg = new Map<number, number>();
+  /** A#11/M6: $ phi sua tho da tieu cho cong trinh dang sua (hien luc va xong). */
+  private folkRepairCash = new Map<number, number>();
   /** Ma Nắng: the noon ghost that shows when you are close to sunstroke */
   private maNang: { x: number; y: number; t: number } | null = null;
   /** Living tall grass on the dry high ground (river maps) */
@@ -1992,7 +1994,7 @@ export class Game {
         this.ghostKingId = -1;
         this.spawner.nightBossPending = true;
         this.spawner.nightBossVariant = 'OVERLORD';
-        this.ui.showEventBanner(`👑 MẸ NƯỚC ĐEN! Đêm hội thứ ${this.nightNumber}, Mẹ Nước Đen đội vương miện trồi lên. Hạ Mẹ được gấp 5 tiền + 1 bùa hiếm!`, 6500);
+        this.ui.showEventBanner(`👑 MẸ NƯỚC ĐEN! Đêm hội thứ ${this.nightNumber}, Mẹ Nước Đen đội vương miện trồi lên. Hạ Mẹ được thưởng tiền hội + 1 bùa hiếm!`, 6500);
         this.spawner.zombiesRemainingToSpawn *= 2;
         this.spawner.totalZombiesInWave *= 2;
         this.addShake(6, 0.8);
@@ -2365,10 +2367,10 @@ export class Game {
       }
     }
     if (crossed(0.7) && this.nightNumber >= 1 && !(this.fullMoonDay === this.nightNumber && this.fullMoonLanterns > 0)) {
-      // Vua hội ma chưa hạ được thì trốn lúc bình minh, mất phần thưởng gấp 5
+      // Vua hội ma chưa hạ được thì trốn lúc bình minh, mất phần thưởng tiền hội
       if (this.ghostKingNight === this.nightNumber && this.ghostKingId !== -1) {
         this.ghostKingId = -1;
-        this.particles.spawnFloatingText('Trời sáng, vua hội ma trốn mất — mất phần thưởng gấp 5', this.player.x, this.player.y - 70, '#c8b890', 11);
+        this.particles.spawnFloatingText('Trời sáng, vua hội ma trốn mất — mất phần thưởng tiền hội', this.player.x, this.player.y - 70, '#c8b890', 11);
       }
       const n = this.nightNumber >= 2 ? 2 : 1;
       for (let i = 0; i < n; i++) {
@@ -7259,6 +7261,23 @@ export class Game {
     ];
   }
 
+  /** A#11/M6: gia dan tang theo dem (sink lap lai duoc) — +4%/dem tu dem 6
+   * (dem 10 x1,2; dem 20 x1,6; dem 1-5 giu nguyen). Sim mo hinh dung he so nay. */
+  private ammoPackPrice(slotIdx: number): number {
+    const w = this.player.weapons[slotIdx];
+    if (!w) return 0;
+    return Math.round(w.config.ammoPackCost * (1 + 0.04 * Math.max(0, this.nightNumber - 5)));
+  }
+
+  /** F#6/A#11/M6: phi sua cong trinh bang tien mat — tho sua 1 cum 25 HP ton
+   * 1 go + phi $ tang theo dem (dem <= 5: $0; dem 6-10: $1; +$1 moi 5 dem).
+   * Het tien thi tho dung doi nhu het go (khong am tien). Sim mo hinh phi
+   * nay qua chi phi sua/dem tang dan. */
+  private repairCashFee(): number {
+    if (this.nightNumber <= 5) return 0;
+    return 1 + Math.floor((this.nightNumber - 6) / 5);
+  }
+
   private openArmory() {
     if (this.state !== GameState.PLAYING) return;
     this.state = GameState.PAUSED;
@@ -7353,11 +7372,13 @@ export class Game {
         },
         buyAmmo: (slotIdx) => {
           const w = this.player.weapons[slotIdx];
-          if (!w || !w.isUnlocked || this.player.cash < w.config.ammoPackCost) return;
-          this.player.cash -= w.config.ammoPackCost;
+          const price = this.ammoPackPrice(slotIdx);
+          if (!w || !w.isUnlocked || this.player.cash < price) return;
+          this.player.cash -= price;
           w.addReserveAmmo(w.config.ammoPackAmount);
           this.sound.playReload();
         },
+        ammoPackPrice: (slotIdx) => this.ammoPackPrice(slotIdx),
         buyArmor: () => {
           if (this.player.cash < 65 || this.player.armor >= this.player.maxArmor) return;
           this.player.cash -= 65;
@@ -10895,17 +10916,30 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.folkRepairProg.set(f.id, prog);
         continue;
       }
+      // A#11/M6: sua 1 cum ton them phi $ tang theo dem; het tien thi dung
+      // doi nhu het go (khong am tien).
+      const fee = this.repairCashFee();
+      if (this.player.cash < fee) {
+        this.folkRepairProg.set(f.id, prog);
+        continue;
+      }
       const chunk = Math.min(BUILDER_WOOD_PER_HP, missing, prog);
       if (chunk <= 0) continue;
       target.health += chunk;
       this.folkRepairProg.set(f.id, prog - chunk);
       v.wood -= 1;
+      if (fee > 0) {
+        this.player.cash -= fee;
+        this.folkRepairCash.set(f.id, (this.folkRepairCash.get(f.id) ?? 0) + fee);
+      }
       this.awardFolkXp(f.id, 1);
       if (target.health >= target.maxHealth) {
         this.syncPersistentVillage();
         const px = body ? body.x : target.x;
         const py = body ? body.y : target.y;
-        this.particles.spawnFloatingText('Thợ vá xong công trình!', px, py - 60, '#9fe8a8', 12);
+        const spent = this.folkRepairCash.get(f.id) ?? 0;
+        this.folkRepairCash.set(f.id, 0);
+        this.particles.spawnFloatingText(spent > 0 ? `Thợ vá xong công trình! (−$${spent} phí sửa)` : 'Thợ vá xong công trình!', px, py - 60, '#9fe8a8', 12);
       }
     }
   }
@@ -12555,7 +12589,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const z = this.getActiveBoss();
     if (z && this.ghostKingNight === this.nightNumber && this.ghostKingId === -1) {
       this.ghostKingId = z.id;
-      this.ui.showEventBanner('👑 Vua hội ma đã trồi lên giữa đêm hội! Nó đội vương miện san hô — hạ nó được gấp 5 tiền + 1 bùa hiếm.', 5000);
+      this.ui.showEventBanner('👑 Vua hội ma đã trồi lên giữa đêm hội! Nó đội vương miện san hô — hạ nó được thưởng tiền hội + 1 bùa hiếm.', 5000);
     }
     if (z && !z.folk && z.bossVariant === 'TYRANT') {
       const left = FOLK_ORDER.filter((f) => !this.folkSeen.includes(f));
@@ -16212,9 +16246,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** Hand the player a charm they don't have yet */
-  private giveCharm(source: string) {
+  /** Tra ve true neu tang duoc 1 bua chua co, false neu da du bua. */
+  private giveCharm(source: string): boolean {
     const left = CHARM_ORDER.filter((c) => !this.village.charms.includes(c));
-    if (!left.length) return;
+    if (!left.length) return false;
     const id: CharmId = left[Math.floor(Math.random() * left.length)];
     this.village.charms.push(id);
     if (id === 'HAT_SEN') {
@@ -16222,6 +16257,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.player.health += 30;
     }
     this.ui.showNoteCard(`${source}: ${CHARMS[id].name}`, CHARMS[id].desc, true, this.village.charms.length, CHARM_ORDER.length, `Bùa · ${this.village.charms.length}/${CHARM_ORDER.length}`);
+    return true;
   }
 
   private tryContextInteract() {
@@ -17356,7 +17392,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
    * (thuong 1, manh 5, boss 20) qua honForKill roi moi goi day. _source chi de
    * doc duoc nguon o cho goi (khong doi luat).
    */
-  private addHon(n: number, _source: 'kill' | 'dawn' | 'level'): void {
+  private addHon(n: number, _source: 'kill' | 'dawn' | 'level' | 'king'): void {
     if (n <= 0) return;
     this.meta.data.meta.hon += n;
     this.honEarnedRun += n;
@@ -17529,11 +17565,20 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.meta.data.totalBossKills++;
       this.tryUnlockAchievement('BOSS_SLAYER');
       if (z.id === this.ghostKingId) {
-        const kingBonus = 3 * z.config.cashValue;
+        // F#5: thuong Vua Hoi Ma qua cashDropDecay nhu tien roi thuong — truoc
+        // day +$720 phang lot qua sink M6 (dem 30 van $720 trong khi boss
+        // thuong chi ~$1,7). Text ghi so thuc sau decay, khong noi "gap 5" nua.
+        const kingBonus = Math.max(1, Math.round(3 * z.config.cashValue * cashDropDecay(this.nightNumber)));
         this.player.cash += kingBonus;
         this.ghostKingId = -1;
-        this.giveCharm('Vua hội ma');
-        this.ui.showEventBanner(`👑 HẠ VUA HỘI MA! Gấp 5 tiền (+$${kingBonus}) + 1 bùa hiếm. Đêm hội tàn rồi.`, 5000);
+        const gotCharm = this.giveCharm('Vua hội ma');
+        if (!gotCharm) {
+          // F#5: het bua thi cho Hon thay the (banner hua 1 bua hiem).
+          this.addHon(30, 'king');
+          this.ui.showEventBanner(`👑 HẠ VUA HỘI MA! +$${kingBonus} tiền hội + 30 Hồn (đã đủ bùa). Đêm hội tàn rồi.`, 5000);
+        } else {
+          this.ui.showEventBanner(`👑 HẠ VUA HỘI MA! +$${kingBonus} tiền hội + 1 bùa hiếm. Đêm hội tàn rồi.`, 5000);
+        }
       } else {
         this.ui.showEventBanner(`🏆 ĐÃ HẠ TRÙM! +${cashGain} · +18 NGỌC TRAI`, 3500);
       }

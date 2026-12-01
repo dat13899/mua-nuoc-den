@@ -60,6 +60,8 @@ export interface ArmoryActions {
   learnSkill: (k: SkillId) => void;
   bag: () => { title: string; items: { name: string; count: string; desc: string; color?: string }[] }[];
   buyAmmo: (slotIndex: number) => void;
+  /** A#11/M6: gia 1 goi dan o dem hien tai (tang theo dem). */
+  ammoPackPrice: (slotIndex: number) => number;
   buyMedkit: () => void;
   buyArmor: () => void;
   buyTurret: () => void;
@@ -1729,8 +1731,10 @@ export class UIController {
       const foot = document.createElement('div');
       foot.className = 'bag-foot';
       if (!w.isUnlocked) foot.appendChild(btn(`Mua súng · $${w.base.cost}`, player.cash < w.base.cost, () => actions.buyWeapon(this.armorySlot), 'main'));
-      else if (w.base.ammoPackCost > 0)
-        foot.appendChild(btn(`Mua ${w.base.ammoPackAmount} đạn · $${w.base.ammoPackCost}`, player.cash < w.base.ammoPackCost, () => actions.buyAmmo(this.armorySlot)));
+      else if (w.base.ammoPackCost > 0) {
+        const ammoPrice = actions.ammoPackPrice(this.armorySlot);
+        foot.appendChild(btn(`Mua ${w.base.ammoPackAmount} đạn · $${ammoPrice}`, player.cash < ammoPrice, () => actions.buyAmmo(this.armorySlot)));
+      }
       det.appendChild(foot);
       wrap.appendChild(det);
       body.appendChild(wrap);
