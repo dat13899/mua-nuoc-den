@@ -137,7 +137,7 @@ import { rollRequests, type VillageRequest, type RequestKind } from './requests'
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, renderMarketBoatReflection, MARKET_GOODS, type MarketBoat } from './market';
 import { placeSluices, updateSluices, renderSluice, type Sluice } from './sluice';
-import { placeSectors, sectorAt, sectorFloodZones, pickWetPointInRect, pickPointInRect, type PlacedSector, type SectorFloodZone, type SectorId, type SectorRect } from './sectors';
+import { placeSectors, sectorAt, sectorFloodZones, pickWetPointInRect, pickPointInRect, missingSectorDefs, type PlacedSector, type SectorFloodZone, type SectorId, type SectorRect } from './sectors';
 import { placeTombs, renderTomb, type Tomb } from './tombs';
 import { spawnBoat, updateBoats, renderBoat, renderBoatReflection, type Boat } from './boats';
 import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
@@ -6801,6 +6801,10 @@ export class Game {
         worldH: delta.worldH,
         village: delta.village,
         isDry: (x, y) => delta.elevationAt(x, y) >= 0.15,
+        // Audit 5 F#2: placer uu tien rect co diem kho di bo toi duoc tu
+        // lang (sameLand = dat elev >= 0 + cau, cung luat voi
+        // keepOutOfDeepWater) thay vi dat vung vao cum dat bi song ngan.
+        isReachable: (x, y) => delta.sameLand(delta.village.x, delta.village.y, x, y),
         rectBlocked: (r) => {
           const cx = Math.max(r.x, Math.min(delta.village.x, r.x + r.w));
           const cy = Math.max(r.y, Math.min(delta.village.y, r.y + r.h));
@@ -6813,6 +6817,22 @@ export class Game {
         },
       });
       this.sectorZones = new Map();
+      // Audit 5 F#1: vung nao van thieu (placer da thu het fallback) thi
+      // bao nguoi choi qua o chat he thong, khong de vung "khong ton tai"
+      // im lang. F#2: vung nao chua di bo toi duoc thi bac cau thang toi
+      // no; bac khong duoc thi bao ro "chi di xuong toi duoc".
+      const missing = missingSectorDefs(this.sectors);
+      if (missing.length) {
+        console.warn(`[sectors] thieu vung: ${missing.map((d) => d.id).join(', ')}`);
+        this.ui.chatLog(`⚠️ Bản đồ thiếu vùng ${missing.map((d) => d.name).join(', ')} — hạt giống này sinh map lỗi, vùng đó sẽ không mở được.`, 'system');
+      }
+      for (const sc of this.sectors) {
+        const others = this.sectors.filter((o) => o !== sc).map((o) => o.rect);
+        if (!delta.ensureWalkableToRect(sc.rect, others)) {
+          console.warn(`[sectors] ${sc.def.id} khong bac cau toi duoc`);
+          this.ui.chatLog(`⚠️ ${sc.def.name} bị sông sâu ngăn cách, không đi bộ tới được — chỉ tới được bằng xuồng.`, 'system');
+        }
+      }
       for (const sc of this.sectors) {
         const zs = sectorFloodZones(sc.rect);
         this.sectorZones.set(sc.def.id, zs);
@@ -11216,7 +11236,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const d = this.terrain.delta;
     if (!d) return;
     for (const sc of this.sectors) {
-      if (sc.def.unlockNight !== this.nightNumber) continue;
+      if (sc.def.unlockNight > this.nightNumber) continue;
       const zs = this.sectorZones.get(sc.def.id);
       if (zs && zs.length) {
         d.floodZones = d.floodZones.filter((z) => !zs.includes(z));
@@ -11238,36 +11258,54 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (sc.def.id === 'rungDuoc') {
       // Cum duoc: 10 cay duoc (MANGROVE) — ran gio, choi am, noi ca
       for (let i = 0; i < 10; i++) {
-        const s = this.drySpotInRect(rect, 70, placed);
+        const s = (this.drySpotInRect(rect, 70, placed) ?? this.highestSpotInRect(rect, 70, placed));
         if (!s) break;
         placed.push(s);
         d.palms.push({ x: s.x, y: s.y, kind: 'MANGROVE' });
         this.parallax.trees.push({ id: d.palms.length, x: s.x, y: s.y, kind: 'MANGROVE' });
       }
       // V2-4: mieu nho Rung Duoc — cung 5 Hon -> danh manh +10% dem nay
-      const g = this.drySpotInRect(rect, 120, placed);
+      const g = (this.drySpotInRect(rect, 120, placed) ?? this.highestSpotInRect(rect, 120, placed));
       if (g) d.pois.push({ id: 'rungduoc-shrine', kind: 'GROVE_SHRINE', x: g.x, y: g.y, elev: d.elevationAt(g.x, g.y), done: false });
     } else if (sc.def.id === 'baiCan') {
       // Bai can: 6 dua (PALM — ban duoc bang sung, 3 trai/cay) + xac ghe
       for (let i = 0; i < 6; i++) {
-        const s = this.drySpotInRect(rect, 90, placed);
+        const s = (this.drySpotInRect(rect, 90, placed) ?? this.highestSpotInRect(rect, 90, placed));
         if (!s) break;
         placed.push(s);
         d.palms.push({ x: s.x, y: s.y, kind: 'PALM' });
         this.parallax.trees.push({ id: d.palms.length, x: s.x, y: s.y, kind: 'PALM' });
       }
-      const c = this.drySpotInRect(rect, 120, placed);
+      const c = (this.drySpotInRect(rect, 120, placed) ?? this.highestSpotInRect(rect, 120, placed));
       if (c) d.pois.push({ id: 'baican-wreck', kind: 'CACHE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
     } else if (sc.def.id === 'hoDen') {
       // Ho Den: ruong den lon (+$250) — thuong mo vung muon nhat
-      const c = this.drySpotInRect(rect, 120, placed);
+      const c = (this.drySpotInRect(rect, 120, placed) ?? this.highestSpotInRect(rect, 120, placed));
       if (c) d.pois.push({ id: 'hoden-cache', kind: 'BIG_CACHE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
     } else if (sc.def.id === 'mieuHoang') {
       // Mieu Hoang: mieu do — trung tu $500 + 10 go, roi cung 10 Hon -> $60/ngay
-      const c = this.drySpotInRect(rect, 120, placed);
+      const c = (this.drySpotInRect(rect, 120, placed) ?? this.highestSpotInRect(rect, 120, placed));
       if (c) d.pois.push({ id: 'mieuhoang-shrine', kind: 'RUINED_SHRINE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
     }
     // benPhu: ben + thuong nhan o V2-3.
+  }
+
+  /** Audit 5 F#3: diem cao nhat trong rect (quet luoi 80u, xac dinh) —
+   * fallback khi khong tim duoc diem kho: POI/tai nguyen van co cho dat
+   * (tren go cao nhat cua vung) thay vi bien mat im lang khi rect toan
+   * nuoc. Ton trong minGap voi cac diem da dat. */
+  private highestSpotInRect(rect: SectorRect, minGap: number, placed: { x: number; y: number }[]): { x: number; y: number } | null {
+    const d = this.terrain.delta;
+    if (!d) return null;
+    let best: { x: number; y: number; e: number } | null = null;
+    for (let y = rect.y + 40; y < rect.y + rect.h; y += 80) {
+      for (let x = rect.x + 40; x < rect.x + rect.w; x += 80) {
+        if (placed.some((p) => Math.hypot(p.x - x, p.y - y) < minGap)) continue;
+        const e = d.elevationAt(x, y);
+        if (!best || e > best.e) best = { x, y, e };
+      }
+    }
+    return best ? { x: best.x, y: best.y } : null;
   }
 
   /** Diem kho trong rect (depthAt 0, cao do >= 0.15), cach cac diem da dat. */

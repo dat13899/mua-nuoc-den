@@ -350,9 +350,11 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
     const step = horiz ? Math.sign(c1 - c0) : Math.sign(r1 - r0) * gc;
     for (let k = from; k !== to; k += step) land[k] = 1;
   };
-  /** Shortest straight crossing from linked land to the component `target` */
-  const bridgeTo = (target: number) => {
-    const maxK = Math.ceil((800 * S) / G); // long enough to span the river at high tide
+  /** Shortest straight crossing from linked land to the component `target`.
+   * maxKCells mac dinh du de bac qua song luc trieu cao (~1600u o S=2);
+   * pass sua F#4 co the goi voi cau dai hon cho POI o xa. */
+  const bridgeTo = (target: number, maxKCells = Math.ceil((800 * S) / G)) => {
+    const maxK = maxKCells; // long enough to span the river at high tide
     let best: { from: number; to: number; horiz: boolean; cost: number } | null = null;
     for (let i = 0; i < N; i++) {
       if (!land[i] || !linked.has(comp[i])) continue;
@@ -420,6 +422,102 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
   for (let i = 0; i < N; i++) if (comp[i] >= 0) size.set(comp[i], (size.get(comp[i]) ?? 0) + 1);
   const big = [...size.entries()].filter(([id, n]) => n > 500 && !linked.has(id)).sort((a, b) => b[1] - a[1]);
   for (const [id] of big.slice(0, 3)) bridgeTo(id);
+
+  // ---- Audit 5 F#4: POI bat buoc phai di bo toi duoc tu lang ------------------
+  // bridgeTo mac dinh chi bac toi da ~1600u; POI nam xa hon — hoac dung
+  // tren diem khong phai dat >= 0,47 nen comp = -1, khong thu bac cau —
+  // thi van co lap (Ba Tu seed 42/117, note_bottle 96/107/109/150).
+  // Kiem lai bang flood-fill theo luat di bo that (elev >= 0 + cau, nhu
+  // DeltaWorld.buildLand / sweep audit): POI nao khong toi duoc thi thu
+  // bac cau dai hon (3200u), roi neu van khong duoc thi doi POI ve diem
+  // kho gan nhat thuoc cum lang. Chi sua POI bat buoc (SURVIVOR/NOTE/...);
+  // BOAT/CACHE/SKIFF/GAUGE/SHRINE chi toi luc nuoc rong + BENCH o lang
+  // thi giu nguyen. Doi POI xay ra truoc khi ve duong (roads) nen duong
+  // van noi toi vi tri moi; go dap kem theo (rises) de cho moi van kho.
+  {
+    const FG = 40;
+    const fgc = Math.ceil(W / FG);
+    const fgr = Math.ceil(H / FG);
+    const buildFlood = () => {
+      const fw = new Uint8Array(fgc * fgr);
+      for (let r = 0; r < fgr; r++) {
+        for (let c = 0; c < fgc; c++) {
+          const x = c * FG + FG / 2;
+          const y = r * FG + FG / 2;
+          fw[r * fgc + c] = elevation(x, y) >= 0 ? 1 : 0;
+        }
+      }
+      for (const b of boardwalks) {
+        for (let y = b.y; y <= b.y + b.h; y += FG / 2) {
+          for (let x = b.x; x <= b.x + b.w; x += FG / 2) {
+            const ci = Math.floor(x / FG);
+            const ri = Math.floor(y / FG);
+            if (ci >= 0 && ri >= 0 && ci < fgc && ri < fgr) fw[ri * fgc + ci] = 1;
+          }
+        }
+      }
+      const seen = new Uint8Array(fgc * fgr);
+      const start = Math.floor(village.y / FG) * fgc + Math.floor(village.x / FG);
+      seen[start] = 1;
+      const stack = [start];
+      while (stack.length) {
+        const j = stack.pop()!;
+        const c = j % fgc;
+        for (const k of [j - fgc, j + fgc, c > 0 ? j - 1 : -1, c < fgc - 1 ? j + 1 : -1]) {
+          if (k < 0 || k >= fgc * fgr || !fw[k] || seen[k]) continue;
+          seen[k] = 1;
+          stack.push(k);
+        }
+      }
+      const cell = (x: number, y: number) => Math.max(0, Math.min(fgr - 1, Math.floor(y / FG))) * fgc + Math.max(0, Math.min(fgc - 1, Math.floor(x / FG)));
+      const reach = (x: number, y: number) => {
+        for (let dy = -60; dy <= 60; dy += 30) {
+          for (let dx = -60; dx <= 60; dx += 30) {
+            if (seen[cell(x + dx, y + dy)]) return true;
+          }
+        }
+        return false;
+      };
+      return { seen, reach };
+    };
+    let flood = buildFlood();
+    const LONG_BRIDGE = Math.ceil((1600 * S) / G); // ~3200u o S=2
+    for (const p of pois) {
+      if (lowTideOnly(p) || p.kind === 'BENCH') continue;
+      if (flood.reach(p.x, p.y)) continue;
+      // 1. bac cau dai hon toi cum dat gan POI nhat
+      const t = landOf(p.x, p.y);
+      if (t >= 0 && !linked.has(t) && bridgeTo(t, LONG_BRIDGE)) flood = buildFlood();
+      if (flood.reach(p.x, p.y)) continue;
+      // 2. doi POI ve diem kho gan nhat thuoc cum lang (quet luoi 40u,
+      // xac dinh — khong dung rnd de giu seed tai hien).
+      let bestPt: { x: number; y: number } | null = null;
+      let bestD = Infinity;
+      for (let r = 0; r < fgr; r++) {
+        for (let c = 0; c < fgc; c++) {
+          if (!flood.seen[r * fgc + c]) continue;
+          const x = c * FG + FG / 2;
+          const y = r * FG + FG / 2;
+          if (elevation(x, y) < 0.15) continue;
+          if (Math.hypot(x - village.x, y - village.y) < vr * 0.9) continue;
+          if (pois.some((q) => q !== p && Math.hypot(q.x - x, q.y - y) < 200)) continue;
+          const d = Math.hypot(x - p.x, y - p.y);
+          if (d < bestD) {
+            bestD = d;
+            bestPt = { x, y };
+          }
+        }
+      }
+      if (bestPt) {
+        p.x = Math.round(bestPt.x / 2) * 2;
+        p.y = Math.round(bestPt.y / 2) * 2;
+        if (p.kind === 'SURVIVOR') rises.push({ x: p.x, y: p.y, r: 150 * S, top: 0.62 });
+        else if (elevation(p.x, p.y) < 0.56) rises.push({ x: p.x, y: p.y, r: 90 * S, top: 0.62 });
+      } else {
+        console.warn(`[delta_gen] POI ${p.id} (${p.kind}) khong toi duoc va khong doi duoc`);
+      }
+    }
+  }
 
   // roads: grow one network outward from the village square (Dijkstra to the nearest road cell),
   // preferring firm ground and reusing roads already laid, so branches merge instead of running side by side
