@@ -393,7 +393,9 @@ body.river-hud #topcenter .wave-track {
   top: auto;
   bottom: 160px;
   translate: none;
-  width: 380px;
+  /* H9: hep tu 380px xuong 300px — mep phai 16+300=316 < 320 (x 25% o
+     1280) nen chat mo khong lan vung giua; log van doc duoc (wrap them). */
+  width: 300px;
 }
 
 /* H5: hotbar DOM — 6 o bam duoc, goc trai-duoi (mockup bottom:28px). */
@@ -815,6 +817,9 @@ body.river-hud #topcenter .wave-track {
   #hotbar {
     gap: 10px;
     padding: 5px 10px 4px;
+    /* H9: ha tu bottom 28px xuong 18px — khe voi thanh EXP con 2px (xem
+       ghi chu o #hudBottom). */
+    bottom: 18px;
   }
 
   .hotbar-item {
@@ -911,18 +916,31 @@ body.river-hud #topcenter .wave-track {
     width: min(380px, 42vw);
   }
 
+  /* H9: chat thu gon chi hien header — cho rong co theo noi dung (khoang
+     ~170px, mep phai < 211 = x 25% o 844) thay vi giu rong 354px cua panel
+     mo; khi mo lai lay rong day du. */
+  #chatBox:not(.chat-open) {
+    width: auto;
+  }
+
   #hudBottom {
     left: 10px;
     /* H5: man thap dock cung hep lai de chừa cho banh skill (290px). */
     right: 300px;
     /* H5: man thap dock cung len hang 2 nhu desktop. */
-    bottom: 81px;
+    /* H9: ha tu 81px xuong 57px — cum day (dock 40 + hotbar 36 + EXP 16)
+       chi vua trong 97.5px duoi vach 75% (y 292.5 o 390): khe giua cac hang
+       con 2px. Chi ap dung man thap; desktop giu nguyen. */
+    bottom: 57px;
   }
 
   /* H5: man thap banh skill nho hon (plan 4.8) — o thoi 38px, o lon 60px,
      an ten sung nho (chi so). */
   #skills {
     gap: 3px;
+    /* H9: ha theo hotbar (28px -> 18px) de day banh skill thang hang voi
+       hotbar nhu desktop. */
+    bottom: 18px;
   }
 
   .skill-dias {

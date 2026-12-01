@@ -1,18 +1,18 @@
-// Do bounding box cac phan tu HUD thuong truc tren master hien tai (baseline
-// giua chung cho H9) o 1280x800 + 844x390, assert khong cham vung giua man
-// (x 25%-75% rong, y 25%-75% cao — plan-hud-audit3.md muc 4, luat bo cuc).
+// Do bounding box cac phan tu HUD thuong truc tren master moi (HUD moi —
+// D1/D2/C/H8/mot-map da merge) o 1280x800 + 844x390, assert khong cham vung
+// giua man (x 25%-75% rong, y 25%-75% cao — plan-hud-audit3.md muc 4).
 // Chay tay, khong phai check tu dong (plan H9 buoc 2).
-// Dung: node scripts/hud_layout_measure.cjs  (can dev server o cong 5181)
-// Ket qua: ~/workspace/pilot-previews/hud-layout-check-baseline.json
-//   + anh hud-h9prep-baseline-{1280,844}.png (xem bang mat that).
-// GHI CHU: master hien tai van la HUD CU (H1–H5 chua merge) nen baseline nay
-// DU KIEN co vi pham (vd wave panel 340x180 che 46% man 844x390 — audit 1.6).
-// Cac vi pham duoc ghi lai trung thuc, khong sua gi o day.
-// 2 han che do DOM (ghi lai de H9 that xu ly):
-//  - #minimapCanvas do 0x0: minimap hien tren man hinh duoc ve tren game canvas
-//    (renderMiniMap, game.ts:8020), khong phai element DOM nay.
-//  - .score-panel display:none la CHU Y (style.css:2239: map song an score-panel
-//    DIEM/KY LUC chi co o arena); pill $/Hon/Cap lang nam trong #vitalsPanel.
+// Dung: node scripts/hud_layout_measure.cjs  (can dev server o cong 5184)
+// Ket qua: ~/workspace/pilot-previews/hud-layout-check-h9.json
+//   + anh h9-layout-{1280,844}.png (xem bang mat that).
+// Doi chieu baseline HUD CU (H9prep, commit 5b8663a):
+//   1280: 1 vi pham (chatBox mo lan vung giua 12px);
+//   844: 4 vi pham (wave-panel 340x180 dung audit 1.6, pill NHIEM VU trong
+//   vung giua, chat thu gon lan 121px, vitalsPanel lan mep 21x7.5px).
+// Muc tieu H9: 0 vi pham o ca 2 co (tru FPS dev-only neu co — FPS ve tren
+// canvas, khong phai DOM, nen khong nam trong bang do nay).
+// GHI CHU: #minimapCanvas bay gio la canvas DOM that 184px (D1 H4, giu qua
+// mot-map), khong con 0x0 nhu luc H9prep do.
 let chromium;
 try {
   chromium = require('/tmp/pw-shot/node_modules/playwright-core').chromium;
@@ -22,27 +22,32 @@ try {
 const fs = require('node:fs');
 const EXE = '/home/hatch/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell';
 const OUT = '/home/hatch/workspace/pilot-previews';
-const URL = 'http://localhost:5181/';
+const URL = 'http://localhost:5184/';
 
-// Cac phan tu HUD thuong truc tren master (DOM cu, truoc H1–H5).
+// Cac phan tu HUD thuong truc tren master moi (DOM moi, sau H1–H5).
 const TARGETS = [
-  { key: 'vitalsPanel', sel: '#vitalsPanel' },
-  { key: 'wave-panel', sel: '.wave-panel' },
-  { key: 'score-panel', sel: '.score-panel' },
-  { key: 'weapon-dock', sel: '.weapon-dock' },
-  { key: 'gear-panel', sel: '.gear-panel' },
+  { key: 'vitals', sel: '#vitals' },
+  { key: 'topcenter', sel: '#topcenter' },
+  { key: 'daypill', sel: '#daypill' },
+  { key: 'wavepill', sel: '#wavepill' },
+  { key: 'rightcol', sel: '#rightcol' },
+  { key: 'hudBottom', sel: '#hudBottom' },
+  { key: 'expbar', sel: '#expbar' },
+  { key: 'hotbar', sel: '#hotbar' },
+  { key: 'skills', sel: '#skills' },
   { key: 'chatBox', sel: '#chatBox' },
   { key: 'minimapCanvas', sel: '#minimapCanvas' },
   { key: 'questMenuPanel', sel: '#questMenuPanel' },
   { key: 'questMenuHeader', sel: '#questMenuHeader' },
   { key: 'objectivePanel', sel: '#objectivePanel' },
   { key: 'bossPanel', sel: '#bossPanel' },
-  { key: 'rotateHint', sel: '#rotateHint' },
+  { key: 'intermissionBar', sel: '#intermissionBar' },
+  { key: 'weapon-dock', sel: '.weapon-dock' },
 ];
 
 (async () => {
   const browser = await chromium.launch({ executablePath: EXE, args: ['--no-sandbox'] });
-  const result = { base: '5be587e (master, HUD cu — H1-H5 chua merge)', viewports: {} };
+  const result = { base: 'b66fb73 (master, HUD moi — D1/D2/C/H8/mot-map da merge)', viewports: {} };
   for (const [w, h] of [[1280, 800], [844, 390]]) {
     const page = await (await browser.newContext({ viewport: { width: w, height: h } })).newPage();
     page.on('pageerror', (e) => console.log(`PAGEERROR ${w}x${h}:`, String(e).slice(0, 200)));
@@ -53,7 +58,15 @@ const TARGETS = [
       g.startNewRun(g.selectedOperator, 'BEN_DAU_NGUON');
       document.getElementById('startDialog')?.close();
     });
-    await page.waitForTimeout(6000); // cho UI on dinh: questMenuPanel chi hien
+    await page.waitForTimeout(1500);
+    // Giai hint nghi (nut skip): intermissionBar la phan tu NHAT THOI (chi
+    // hien khi nghi/giua dot) — an no di de chi do HUD THUONG TRUC. Bam that
+    // nhu nguoi choi (nghi toi chieu), khong set hidden truc tiep.
+    await page.evaluate(() => {
+      const b = document.getElementById('skipWaveBtn');
+      if (b && !b.hidden) b.click();
+    });
+    await page.waitForTimeout(2500); // cho UI on dinh: questMenuPanel chi hien
     // sau ~3-6s (objective load xong) — do o 2.5s se bo sot pill NHIEM VU.
     await page.evaluate(() => { try { window.game.narrator.reset(); } catch (e) {} });
     const boxes = await page.evaluate((targets) => {
@@ -87,10 +100,10 @@ const TARGETS = [
     console.log(`=== ${w}x${h} ===`);
     console.log(JSON.stringify(boxes));
     console.log(`violations: ${violations.length}`, JSON.stringify(violations.map((v) => v.key)));
-    await page.screenshot({ path: `${OUT}/hud-h9prep-baseline-${w}.png` });
+    await page.screenshot({ path: `${OUT}/h9-layout-${w}.png` });
     await page.close();
   }
-  fs.writeFileSync(`${OUT}/hud-layout-check-baseline.json`, JSON.stringify(result, null, 2));
+  fs.writeFileSync(`${OUT}/hud-layout-check-h9.json`, JSON.stringify(result, null, 2));
   await browser.close();
-  console.log('DONE -> hud-layout-check-baseline.json + hud-h9prep-baseline-{1280,844}.png');
+  console.log('DONE -> hud-layout-check-h9.json + h9-layout-{1280,844}.png');
 })().catch((e) => { console.error(e); process.exit(1); });
