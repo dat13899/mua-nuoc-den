@@ -34,7 +34,7 @@ assert.ok(zb.includes('private renderBurningOverlay'), 'A326: phai co renderBurn
 assert.ok(zb.includes('private renderFrozenOverlay'), 'A326: phai co renderFrozenOverlay');
 assert.ok(zb.includes('this.renderBurningOverlay(ctx, drawW, drawH);'), 'A326: chay phai ve overlay khi isBurning');
 assert.ok(zb.includes('this.renderFrozenOverlay(ctx, drawW, drawH);'), 'A326: dong bang phai ve overlay khi freezeTimer > 0');
-assert.ok(zb.includes("drawTint(ctx, pSheet, 'fire', frame, drawW, drawH, 2, 0.35"), 'A326: tint lua van giu lam nen flash than (pixelfx flash moi tick)');
+assert.ok(zb.includes("drawTint(ctx, pSheet, 'fire', frame, drawW, drawH, 2, 0.5"), 'A326/R-B#4: tint lua dam 0.5 lam nen flash than (pixelfx flash moi tick)');
 assert.ok(zb.includes("drawTint(ctx, pSheet, 'ice', frame, drawW, drawH, 2, 0.5)"), 'A326: tint bang van giu lam nen lanh than');
 assert.ok(zb.includes('#2de2e6'), 'A326: thanh mau cyan khi dong bang van giu (zombie.ts: HP bar)');
 for (const c of ['#ff5a3c', '#ff8a3a', '#ffd27a', '#ffb84d', '#8a8a70', '#bdeef7', '#6fb8d8']) {
