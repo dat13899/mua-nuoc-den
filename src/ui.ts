@@ -1098,10 +1098,15 @@ export class UIController {
       const diff: DifficultyMode = (diffEl?.value as DifficultyMode) || 'STANDARD';
       const mapId: MapId = (mapEl?.value as MapId) || 'BEN_DAU_NGUON';
       const opId: OperatorId = (opEl?.value as OperatorId) || 'VANGUARD';
-      this.showRunLoading('Đang dọn làng...');
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      // Fix text loading: dong menu TRUOC khi hien loading. Dialog mo bang
+      // showModal nam o top layer, tren moi z-index, nen loading hien truoc se
+      // bi menu che/dim (chu loading chong len giua man hinh). Dong truoc thi
+      // khi loading chay chi man loading hien. Cho 2 frame de loading ve xong
+      // roi moi sinh map dong bo trong onDeploy.
       this.closeDialog(this.startDialog, 'deploy');
       this.startDialog.returnValue = '';
+      this.showRunLoading('Đang dọn làng...');
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       this.focusCanvas();
       onDeploy(opId, mapId, diff);
       await new Promise((r) => requestAnimationFrame(r));

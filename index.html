@@ -74,7 +74,7 @@
       .boot-bar b { display: block; width: 0%; height: 100%; background: #e8b45a; transition: width 0.25s ease; }
       .boot-pct { font-size: 20px; color: #ffd27a; letter-spacing: 0.1em; margin-bottom: 4px; }
       .boot-tip { font-size: 22px; color: #f4e6c2; text-shadow: 0 2px 0 #000; min-height: 1.2em; }
-() => `      /* Den troi bay len, nha san soi bong xuong nuoc (huong E, mon 1) */
+      /* Den troi bay len, nha san soi bong xuong nuoc (huong E, mon 1) */
       .boot-lanterns { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
       .boot-lanterns i {
         position: absolute; bottom: -40px; width: 14px; height: 18px;
@@ -102,14 +102,14 @@
       @media (prefers-reduced-motion: reduce) {
         .boot-water i, .boot-boat, .boot-bar b { animation: none; }
         .boot-lanterns i { animation: none; opacity: 0.9; bottom: 32%; }
-      }`
+      }
     </style>
   </head>
   <body>
     <div id="bootScreen" role="status" aria-live="polite">
       <div class="boot-sun"></div>
-() => `      <div class="boot-palms"></div>
-      <div class="boot-lanterns" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>`
+      <div class="boot-palms"></div>
+      <div class="boot-lanterns" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
       <div class="boot-water"><i></i><i></i><i></i><i></i></div>
       <svg class="boot-boat" viewBox="0 0 48 20" shape-rendering="crispEdges" aria-hidden="true">
         <rect x="4" y="12" width="40" height="4" fill="#3a2414" />
@@ -120,7 +120,7 @@
         <rect x="18" y="4" width="12" height="2" fill="#e2cf96" />
         <rect x="21" y="2" width="6" height="2" fill="#e2cf96" />
         <rect x="23" y="0" width="2" height="2" fill="#e2cf96" />
-() => `        <rect x="27" y="7" width="12" height="1" fill="#8a5f3a" />
+        <rect x="27" y="7" width="12" height="1" fill="#8a5f3a" />
       </svg>
       <svg class="boot-house" viewBox="0 0 60 44" shape-rendering="crispEdges" aria-hidden="true">
         <polygon points="0,20 30,4 60,20" fill="#1e1420" />
@@ -131,7 +131,7 @@
         <rect x="10" y="34" width="3" height="10" fill="#1e1420" />
         <rect x="28" y="34" width="3" height="10" fill="#1e1420" />
         <rect x="47" y="34" width="3" height="10" fill="#1e1420" />
-      </svg>`
+      </svg>
       <div class="boot-card">
         <div class="boot-title">MÙA NƯỚC ĐEN</div>
         <div class="boot-sub">MỘT CHUYẾN XUỐNG GHE</div>
