@@ -15,8 +15,8 @@ assert.ok(lighting.includes('this.punchRadialLight(lctx, z.x, z.y, 58, 0.3);'), 
 const zombie = read('src/zombie.ts');
 assert.ok(zombie.includes("[[0, 'rgba(190, 225, 200, 0.22)']"), '3.1: halo dem Nguoi Chim phai 0.22 (cu 0.1)');
 assert.ok(zombie.includes('const haloR = drawH * 1.05;'), '3.1: halo dem phai rong drawH*1.05');
-assert.ok(zombie.includes('ctx.fillRect(ex - 1, ey, 4, 3);'), '3.1: mat Nguoi Chim phai 4x3 co loi trang');
-assert.ok(zombie.includes("ctx.fillStyle = 'rgba(200, 235, 210, 0.5)';"), '3.1: phai co rim-light tren dinh dau/vai');
+assert.ok(zombie.includes('ctx.fillRect(ex - 1, ey, 6, 4);'), '3.1/Audit5 B#10: mat Nguoi Chim phai 6x4 co loi trang');
+assert.ok(zombie.includes('NIGHT_EYE_COLOR'), 'Audit5 B#10: phai co bang mau mat dem theo loai');
 const dayCycle = read('src/day_cycle.ts');
 assert.ok(dayCycle.includes('darkness: 0.64'), '3.1: toi nua dem phai 0.64 (cu 0.7)');
 

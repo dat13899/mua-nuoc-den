@@ -514,11 +514,15 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
     // dinh than. Jitter theo seed; seed le lat guong nhu cu.
     const mirror = seed % 2 === 1;
     const j = (n: number) => (hash(seed * 31 + n) - 0.5) * 6;
+    // Audit5 B#4 (TAI PHAT): lech MANH hon P8 — 1 vom to lech han 1 ben, THAP;
+    // 1 vom nho thap han ben doi dien; khe troi rong giua (khong xep hang ngang deu).
+    // Mau that: duoc Rhizophora/Bruguiera mien Tay — tan xoe ngang, det, co eo that
+    // giua cac thuy, canh khoe chia ra ngoai silhouette (khong phai 3 qua bong).
     const base: { x: number; y: number; r: number; rx?: number; ry?: number }[] = [
-      { x: 20, y: 24, r: 13, rx: 15, ry: 12 }, // vom to lech trai, thap (det ngang)
-      { x: 46, y: 16, r: 10, rx: 11, ry: 9 }, // vom lech phai, cao hon (det ngang)
-      { x: 31, y: 7, r: 6 }, // vom nho tren dinh (tron, giu)
-      { x: 34, y: 29, r: 5, rx: 11, ry: 4 }, // vay la phang che dinh than (khong phai vien bi)
+      { x: 18, y: 27, r: 14, rx: 15, ry: 11 }, // vom to lech han trai, thap, det ngang (khong cham mep sprite)
+      { x: 52, y: 31, r: 7, rx: 9, ry: 6 }, // vom nho thap han phai (thap hon vom to)
+      { x: 36, y: 8, r: 5 }, // chom la nho tren dinh, lech phai
+      { x: 30, y: 31, r: 4, rx: 9, ry: 3 }, // vay la phang che dinh than
     ];
     for (let i = 0; i < base.length; i++) {
       const b = base[i];
@@ -579,7 +583,7 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
   return c;
 }
 
-const MANGROVE_LEAVES = ['#162b1b', '#21422a', '#2f5c36', '#457a40', '#93b95a'];
+export const MANGROVE_LEAVES = ['#162b1b', '#21422a', '#2f5c36', '#457a40', '#93b95a'];
 
 export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number, time: number) {
   const bx = snap(x);
@@ -611,13 +615,16 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
   // mot ben, canh phu ngan hon ben doi dien, huong doi theo seed.
   const branchFlip = seed % 2 === 1;
   const branchDir = branchFlip ? 1 : -1;
+  // Audit5 B#4: canh DAY 4px (cu 2px) chia ra ngoai silhouette thay duoc o co choi
   const drawBranch = (dir: number, y: number, len: number) => {
     const x0 = bx + dir * 4;
     const x1 = bx + dir * len;
     ctx.fillStyle = '#3e3022';
-    ctx.fillRect(Math.min(x0, x1), y, Math.abs(x1 - x0), 2);
+    ctx.fillRect(Math.min(x0, x1), y, Math.abs(x1 - x0), 4);
     ctx.fillStyle = '#6a5238';
-    ctx.fillRect(Math.min(x0, x1), y, Math.abs(x1 - x0), 1);
+    ctx.fillRect(Math.min(x0, x1), y, Math.abs(x1 - x0), 2);
+    ctx.fillStyle = '#2e2012';
+    ctx.fillRect(Math.min(x0, x1), y + 3, Math.abs(x1 - x0), 1);
     // Cum la nho o dau canh (2-3 diem la theo palette, khong phai vong tron)
     const tipX = x1;
     const tipY = y - 2;
@@ -629,8 +636,8 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
     ctx.fillStyle = MANGROVE_LEAVES[4];
     ctx.fillRect(tipX, tipY - 7, 2, 2);
   };
-  drawBranch(branchDir, by - 118, 78);
-  drawBranch(-branchDir, by - 128, 72);
+  drawBranch(branchDir, by - 118, 96);
+  drawBranch(-branchDir, by - 130, 88);
   const sprite = canopySprite(seed % 6, 64, 40, MANGROVE_LEAVES, 2, 'mangrove');
   ctx.drawImage(sprite, bx - 64 + swayQ, by - 156, 128, 80);
   // Audit2 3.1: tan doi cho cay lon (1/3 cay): tan phu nho hon, lech phai va
@@ -649,7 +656,7 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
     const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
     ctx.fillStyle = '#2e2012';
     for (let s = 0; s <= steps; s++) {
-      ctx.fillRect(snap(x0 + ((x1 - x0) * s) / steps), snap(y0 + ((y1 - y0) * s) / steps), 2, 2);
+      ctx.fillRect(snap(x0 + ((x1 - x0) * s) / steps), snap(y0 + ((y1 - y0) * s) / steps), 3, 3);
     }
     // Cum la nho o dau canh (2-3 diem la theo palette)
     ctx.fillStyle = MANGROVE_LEAVES[2];
@@ -657,8 +664,8 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
     ctx.fillStyle = MANGROVE_LEAVES[4];
     ctx.fillRect(snap(x1) - 1, snap(y1) - 4, 2, 2);
   };
-  drawTwig(bx - 38 * twigDir + swayQ, by - 122, bx - 56 * twigDir + swayQ, by - 146);
-  drawTwig(bx + 38 * twigDir + swayQ, by - 134, bx + 58 * twigDir + swayQ, by - 150);
+  drawTwig(bx - 38 * twigDir + swayQ, by - 122, bx - 68 * twigDir + swayQ, by - 148);
+  drawTwig(bx + 38 * twigDir + swayQ, by - 134, bx + 70 * twigDir + swayQ, by - 152);
   drawTwig(bx - 2 * twigDir + swayQ, by - 148, bx + 4 * twigDir + swayQ, by - 168);
 }
 const sparkle = (ctx: CanvasRenderingContext2D, x: number, y: number, time: number, color = '#fff4b0') => {

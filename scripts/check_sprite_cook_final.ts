@@ -140,14 +140,14 @@ function checkRainP5(): void {
     'LAYER_SPEED phai la [[190,230],[240,280],[300,360]]',
   );
   assert.ok(
-    weatherSrc.includes('const LAYER_LEN: [number, number][] = [[3, 5], [5, 7], [7, 11]];'),
-    'LAYER_LEN phai la [[3,5],[5,7],[7,11]]',
+    weatherSrc.includes('const LAYER_LEN: [number, number][] = [[3, 5], [6, 9], [11, 17]];'),
+    'LAYER_LEN phai la [[3,5],[6,9],[11,17]] (Audit5 B#7: vet gan dai hon',
   );
   assert.ok(
-    weatherSrc.includes("const LAYER_COLOR = ['#8ea4b8', '#aec6d8', '#cfe0ec'];"),
-    'LAYER_COLOR phai la [#8ea4b8, #aec6d8, #cfe0ec]',
+    weatherSrc.includes("const LAYER_COLOR = ['#8ea4b8', '#b8d0e0', '#e8f2f8'];"),
+    'LAYER_COLOR phai la [#8ea4b8, #b8d0e0, #e8f2f8] (Audit5 B#7)',
   );
-  assert.ok(weatherSrc.includes('const LAYER_ALPHA = [0.4, 0.48, 0.55];'), 'LAYER_ALPHA phai la [0.4, 0.48, 0.55]');
+  assert.ok(weatherSrc.includes('const LAYER_ALPHA = [0.45, 0.55, 0.8];'), 'LAYER_ALPHA phai la [0.45, 0.55, 0.8] (Audit5 B#7)');
   assert.ok(weatherSrc.includes('r < 140 / 295'), 'thieu ti le sinh lop 140/295');
   assert.ok(weatherSrc.includes('r < 240 / 295'), 'thieu ti le sinh lop 240/295');
   assert.ok(weatherSrc.includes('const REST_TIME = 0.55;'), 'thieu REST_TIME = 0.55');
@@ -181,7 +181,7 @@ function checkRainP5(): void {
   );
   assert.ok(qualitySrc.includes('slantedRain: false'), 'QUALITY_GATES THAP phai co slantedRain: false');
   assert.ok(qualitySrc.includes('slantedRain: true'), 'QUALITY_GATES VUA/CAO phai co slantedRain: true');
-  assert.ok(weatherSrc.includes('const wdt = layer === 2 ? 2 : 1;'), 'thieu vet 2px cho lop gan');
+  assert.ok(weatherSrc.includes('const wdt = layer === 2 ? 3 : layer === 1 ? 2 : 1;'), 'thieu vet 3px cho lop gan (Audit5 B#7: cu 2px)');
   assert.ok(lightingSrc.includes('layer: number;'), 'WeatherDrop thieu layer');
   assert.ok(
     lightingSrc.includes('const layer = r < 1 / 3 ? 0 : r < 2 / 3 ? 1 : 2;'),
@@ -326,7 +326,7 @@ if (P5_MERGED) {
   // Tan duoc: sway + canh chia tu mep tan + vom lech + mu uot (7.1).
   assert.ok(deltaRenderSrc.includes('const swayQ = windSwayQ(time, seed, 2); // P8: tan nang, bien do nho'), 'renderMangrove chua tinh swayQ');
   assert.ok(deltaRenderSrc.includes('const drawTwig = (x0: number, y0: number, x1: number, y1: number) => {'), 'renderMangrove chua co drawTwig (canh chia)');
-  assert.ok(deltaRenderSrc.includes('{ x: 46, y: 16, r: 10, rx: 11, ry: 9 }, // vom lech phai, cao hon (det ngang)'), 'thieu vom lech phai (cum tach roi)');
+  assert.ok(deltaRenderSrc.includes('{ x: 52, y: 31, r: 7, rx: 9, ry: 6 }, // vom nho thap han phai (thap hon vom to)'), 'thieu vom nho phai thap (Audit5 B#4: lech manh hon P8)');
   assert.ok(!deltaRenderSrc.includes('{ x: 30, y: 29, r: 8 },'), 'con cum dem day cu (noi cac vom thanh khoi)');
   assert.ok(deltaRenderSrc.includes("if (blobMode === 'mangrove' && ny < -0.3 && inside(px + 0.5, py - 4.5).depth <= 0) idx = palette.length - 1;"), 'thieu mu uot tren dinh cum la (duoc)');
   assert.ok(deltaRenderSrc.includes("kind === 'MANGROVE' ? windSwayQ(time, seed, 2) : 0;"), 'treeReflectionSprite MANGROVE chua lay khung sway');

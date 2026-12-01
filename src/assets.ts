@@ -52,7 +52,6 @@ export class GameAssets {
   pixelBossOverlordSheet: SpriteSheetMeta;
   pixelWeaponsRot: Record<WeaponType, SpriteSheetMeta>;
   pixelCampfireSheet: SpriteSheetMeta;
-  pixelTree: HTMLImageElement;
   pixelProps: {
     barrelFuel: HTMLImageElement;
     barrelCryo: HTMLImageElement;
@@ -126,7 +125,6 @@ export class GameAssets {
       [WeaponType.ROGUE_CROSSBOW]: loadSheet('/assets/pixel/wp_railgun_rot.png', 24, 24, 16, 1),
     };
     this.pixelCampfireSheet = loadSheet('/assets/pixel/prop_campfire.png', 32, 26, 6, 1);
-    this.pixelTree = loadImage('/assets/pixel/prop_tree.png');
 
     this.pixelProps = {
       barrelFuel: loadImage('/assets/pixel/prop_barrel_fuel.png'),

@@ -12670,7 +12670,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       this.sound.playBossRoar();
       this.addShake(8, 0.8);
-      this.ui.showNoteCard(`${def.name} · truyện ${def.tale}`, `${def.story}\n\n${def.hint}`, true, this.folkSeen.length, FOLK_ORDER.length, 'Quái vật cổ tích');
+      // Audit5 B#8: the truyen boss KHONG mo ngay luc spawn (che 1/3 man hinh, che
+      // ca boss) — choi thay boss truoc, the chi hien sau 9s neu boss van song.
+      const folkZombie = z;
+      setTimeout(() => {
+        if (!folkZombie.isDead && this.state === GameState.PLAYING) {
+          this.ui.showNoteCard(`${def.name} · truyện ${def.tale}`, `${def.story}\n\n${def.hint}`, true, this.folkSeen.length, FOLK_ORDER.length, 'Quái vật cổ tích');
+        }
+      }, 9000);
       this.ui.showEventBanner(`📜 ${def.name} trồi lên từ truyện ${def.tale}!`, 4500);
     }
     // the fox's false copies fade after a while

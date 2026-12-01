@@ -199,7 +199,7 @@ must(render, /const top = Math\.max\(4, snap\(y - 12\)\)/, 'delta_render audit2 
 // khong con khoi cau tron deu ("keo mut"). Mau: duoc do Rhizophora.
 must(render, /blobMode: 'round' \| 'mangrove' = 'round'/, 'delta_render audit2 3.1: canopySprite phai co blobMode mangrove');
 must(render, /canopySprite\(seed % 6, 64, 40, MANGROVE_LEAVES, 2, 'mangrove'\)/, 'delta_render audit2 3.1: duoc phai dung blobMode mangrove');
-must(render, /drawBranch\(branchDir, by - 118, 78\)/, 'delta_render audit2 3.1: duoc phai co canh ngang chia ra');
+must(render, /drawBranch\(branchDir, by - 118, 96\)/, 'delta_render audit2 3.1 / Audit5 B#4: duoc phai co canh ngang chia ra (dai 96, cu 78)');
 must(render, /if \(seed % 3 === 0\) \{\n    const sprite2 = canopySprite/, 'delta_render audit2 3.1: 1/3 cay phai co tan doi');
 
 // M9: renderMinimap arena (ui.ts) da xoa han — minimap song gio do game.ts
