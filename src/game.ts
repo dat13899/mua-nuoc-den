@@ -11431,6 +11431,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (!d) return;
     for (const sc of this.sectors) {
       if (sc.def.unlockNight > this.nightNumber) continue;
+      // R-F#1: vung da mo thi bo qua — khong spawn lai noi dung + khong hien
+      // lai blurb moi chap toi. sectorZones la co "con khoa": chi set luc
+      // sinh map (game.ts:6923, sau new Map o 6904), delete duy nhat luc mo
+      // o duoi day, khong cho nao set lai sau khi mo.
+      if (!this.sectorZones.has(sc.def.id)) continue;
       const zs = this.sectorZones.get(sc.def.id);
       if (zs && zs.length) {
         d.floodZones = d.floodZones.filter((z) => !zs.includes(z));
@@ -11447,6 +11452,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private spawnSectorContents(sc: PlacedSector): void {
     const d = this.terrain.delta;
     if (!d) return;
+    // R-F#1 lop phong thu 2: POI vung co id duy nhat — neu da dat thi bo qua,
+    // du checkSectorUnlocks co goi lai (khong bao gio duoc co 2 ban sao
+    // cung id: moi ban sao Ho Den loot rieng +$250).
+    const pushPoiOnce = (poi: (typeof d.pois)[number]): void => {
+      if (!d.pois.some((p) => p.id === poi.id)) d.pois.push(poi);
+    };
     const placed: { x: number; y: number }[] = [];
     const rect = sc.rect;
     if (sc.def.id === 'rungDuoc') {
@@ -11460,7 +11471,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       // V2-4: mieu nho Rung Duoc — cung 5 Hon -> danh manh +10% dem nay
       const g = (this.drySpotInRect(rect, 120, placed) ?? this.highestSpotInRect(rect, 120, placed));
-      if (g) d.pois.push({ id: 'rungduoc-shrine', kind: 'GROVE_SHRINE', x: g.x, y: g.y, elev: d.elevationAt(g.x, g.y), done: false });
+      if (g) pushPoiOnce({ id: 'rungduoc-shrine', kind: 'GROVE_SHRINE', x: g.x, y: g.y, elev: d.elevationAt(g.x, g.y), done: false });
     } else if (sc.def.id === 'baiCan') {
       // Bai can: 6 dua (PALM — ban duoc bang sung, 3 trai/cay) + xac ghe
       for (let i = 0; i < 6; i++) {
@@ -11471,15 +11482,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.parallax.trees.push({ id: d.palms.length, x: s.x, y: s.y, kind: 'PALM' });
       }
       const c = (this.drySpotInRect(rect, 120, placed) ?? this.highestSpotInRect(rect, 120, placed));
-      if (c) d.pois.push({ id: 'baican-wreck', kind: 'CACHE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
+      if (c) pushPoiOnce({ id: 'baican-wreck', kind: 'CACHE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
     } else if (sc.def.id === 'hoDen') {
       // Ho Den: ruong den lon (+$250) — thuong mo vung muon nhat
       const c = (this.drySpotInRect(rect, 120, placed) ?? this.highestSpotInRect(rect, 120, placed));
-      if (c) d.pois.push({ id: 'hoden-cache', kind: 'BIG_CACHE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
+      if (c) pushPoiOnce({ id: 'hoden-cache', kind: 'BIG_CACHE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
     } else if (sc.def.id === 'mieuHoang') {
       // Mieu Hoang: mieu do — trung tu $500 + 10 go, roi cung 10 Hon -> $60/ngay
       const c = (this.drySpotInRect(rect, 120, placed) ?? this.highestSpotInRect(rect, 120, placed));
-      if (c) d.pois.push({ id: 'mieuhoang-shrine', kind: 'RUINED_SHRINE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
+      if (c) pushPoiOnce({ id: 'mieuhoang-shrine', kind: 'RUINED_SHRINE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
     }
     // benPhu: ben + thuong nhan o V2-3.
   }

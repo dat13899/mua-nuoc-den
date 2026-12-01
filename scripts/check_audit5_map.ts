@@ -10,6 +10,10 @@
 //  - F#3: khong rect nao 0% kho (dryMin >= 0,25 o placeOne)
 //  - F#4: POI bat buoc (tru loai chi toi luc nuoc rong + BENCH) toi duoc
 //  - determinism: chay lai cung seed 2 lan giong nhau
+// R-F#1 (rescan 2026-12-02): checkSectorUnlocks phai bo qua vung da mo,
+// neu khong moi chap toi spawn lai noi dung vung + spam blurb (duoc
+// 23->33->43, mieu x3, moi ban sao Ho Den loot rieng +$250).
+import fs from 'node:fs';
 import { generateChapter } from '../src/delta_gen';
 import { CHAPTERS } from '../src/delta_chapters';
 import { DeltaWorld } from '../src/delta_world';
@@ -154,6 +158,26 @@ ok(seedsWith5 === N, `du 5 vung: ${seedsWith5}/${N} seed (thieu: ${JSON.stringif
 ok(dryZero === 0, `rect 0% kho: ${dryZero}`);
 ok(sectorUnreachable.length === 0, `vung khong toi duoc: ${sectorUnreachable.length} ${JSON.stringify(sectorUnreachable.slice(0, 10))}`);
 ok(poiUnreachable.length === 0, `POI bat buoc khong toi duoc: ${poiUnreachable.length} ${JSON.stringify(poiUnreachable.slice(0, 10))}`);
+
+// R-F#1: khoa o muc source (checkSectorUnlocks/spawnSectorContents la
+// private tren Game, khong khoi tao headless duoc — hanh vi that duoc
+// kiem bang probe live: goi checkSectorUnlocks 3 lan, duoc/mieu khong doi).
+// Co "da mo" la sectorZones: chi set luc sinh map, delete duy nhat luc mo.
+{
+  const root = new URL('..', import.meta.url).pathname;
+  const gameSrc = fs.readFileSync(root + 'src/game.ts', 'utf8');
+  const unlockStart = gameSrc.indexOf('private checkSectorUnlocks');
+  const unlockEnd = gameSrc.indexOf('private spawnSectorContents', unlockStart);
+  const unlockFn = unlockStart >= 0 && unlockEnd > unlockStart ? gameSrc.slice(unlockStart, unlockEnd) : '';
+  ok(unlockFn.includes('if (!this.sectorZones.has(sc.def.id)) continue;'), 'R-F#1: checkSectorUnlocks thieu co bo qua vung da mo (sectorZones)');
+  const spawnStart = gameSrc.indexOf('private spawnSectorContents');
+  const spawnEnd = gameSrc.indexOf('/** Audit 5 F#3', spawnStart);
+  const spawnFn = spawnStart >= 0 && spawnEnd > spawnStart ? gameSrc.slice(spawnStart, spawnEnd) : '';
+  ok(spawnFn.includes('pushPoiOnce'), 'R-F#1: spawnSectorContents thieu chong trung POI theo id (pushPoiOnce)');
+  for (const poiId of ['rungduoc-shrine', 'baican-wreck', 'hoden-cache', 'mieuhoang-shrine']) {
+    ok(spawnFn.includes(`pushPoiOnce({ id: '${poiId}'`), `R-F#1: POI ${poiId} khong qua pushPoiOnce`);
+  }
+}
 
 console.log(`check_audit5_map: seeds=${N} determinismMismatch=${determinismMismatch} seedsWith5=${seedsWith5} dryZero=${dryZero} sectorUnreachable=${sectorUnreachable.length} poiUnreachable=${poiUnreachable.length}`);
 if (fails.length) {
