@@ -184,7 +184,11 @@ must(html, /id="vitals"/, 'index audit2 2.4: panel vitals phai co id de do'); //
 // Audit2 2.5 (H5): goi y phim canvas da xoa han (hotbar DOM thay the) nen
 // lineGap + neo goi y theo capY khong con — chi giu capY cho dong CAP.
 mustNot(game, /const lineGap/, 'game H5: khong con lineGap (goi y phim canvas da xoa)');
-must(game, /const capY = H - Math\.round\(o\.unit \* 60\)/, 'game: capY van o H-60u cho dong CAP (H1-3)');
+// H5-4: capY co dieu kien — man thap van H-60u (H1-3, tranh FPS cu o
+// duoi-phai), desktop H-188 (tren thanh XP moi H-175, tren dock hang 2).
+// FPS da doi ve goc trai-tren (y=78u) o H5-3 nen CAP khong con de len FPS.
+must(game, /const capY = compactHud \? H - Math\.round\(o\.unit \* 60\) : H - 188/, 'game H5: capY H-60u o man thap (H1-3) + H-188 o desktop (tren thanh XP, tren dock hang 2)');
+must(game, /Math\.round\(o\.unit \* 78\)/, 'game H5: dong FPS o goc trai-tren (y=78u), khong con o duoi-phai');
 
 // Audit2 2.6: prompt E phai clamp mep tren (top >= 8) — truoc day top = y - h
 // co the am khi vat sat mep tren, tam bang bi cat dinh.

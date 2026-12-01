@@ -959,4 +959,30 @@ body.river-hud #topcenter .wave-track {
   .skill-charms {
     display: none;
   }
+
+  /* H5: man thap dock chi chua ~8 o (534px) nen o 09-12 bi cat trong vung
+     cuon — thu nho o de du 12 o 1 hang: min-width 38px, anh sung 30px,
+     an ten sung, chi o dang chon hien dan (8px, vua 34px). */
+  .weapon-slot {
+    min-width: 38px;
+    padding: 3px 2px;
+  }
+
+  .weapon-slot .gun-img {
+    width: 30px;
+    height: 15px;
+  }
+
+  .weapon-slot .slot-name {
+    display: none;
+  }
+
+  .weapon-slot .slot-ammo {
+    display: none;
+  }
+
+  .weapon-slot.active .slot-ammo {
+    display: block;
+    font-size: 8px;
+  }
 }

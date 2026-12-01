@@ -19897,21 +19897,33 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const ch = this.character;
     // H1-3 (P9-1b): CAP o H-52u chi cach dong FPS (H-46u) 6u nen dong
     // "CẤP n · +x điểm · bấm B" de len chu FPS o 844x390 — doi len H-60u.
-    const capY = H - Math.round(o.unit * 60);
+    // H5: cum CAP/XP/ky nang neo theo day dock (hang 2, dinh o H-126px)
+    // chu khong neo theo game-unit — dock doi len hang 2 o H5-2 nen
+    // thanh XP (H-44u) + cum J/K/L (H-30u) bi dock che mat o 1280 (o 844
+    // da bi che san tu truoc). Man thap (H<=500, trung breakpoint CSS)
+    // an thanh XP + cum ky nang (da bi hotbar che), chi giu dong CAP.
+    const compactHud = H <= 500;
+    const capY = compactHud ? H - Math.round(o.unit * 60) : H - 188;
     // GĐ6: chế độ xây — ẩn cụm cấp/XP/kỹ năng (nằm đúng vùng ô xây, chồng lên nhau); tắt xây là hiện lại
     if (ch && !v.buildMode) {
-      o.draw((ctx, u) => {
-        const w = Math.round(u * 44);
-        const x = Math.round(this.viewWidth / 2 - w / 2);
-        hudBar(ctx, x, H - Math.round(u * 44), w, u * 7, x, w, ch.xp / ch.need, DELTA_PALETTE.leaf, u);
-      });
+      // H5: man thap an thanh XP (bi hotbar che); desktop doi len tren dock.
+      if (!compactHud) {
+        o.draw((ctx, u) => {
+          const w = Math.round(u * 44);
+          const x = Math.round(this.viewWidth / 2 - w / 2);
+          hudBar(ctx, x, H - 175, w, u * 7, x, w, ch.xp / ch.need, DELTA_PALETTE.leaf, u);
+        });
+      }
       const pts = ch.points + ch.skillPoints;
       o.text(pts ? `CẤP ${ch.level} · +${pts} điểm · bấm B` : `CẤP ${ch.level}`, this.viewWidth / 2, capY, pts ? (Math.floor(this.runClock * 2) % 2 ? '#ffd070' : '#f0b040') : '#e8f0c8', 6);
-      ch.slots.forEach((k, i) => {
-        const cd = ch.cds[k] ?? 0;
-        const x = this.viewWidth / 2 + (i - 1) * o.unit * 46;
-        o.text(`[${SKILL_KEYS[i]}] ${SKILLS[k].name}${cd > 0 ? ` ${Math.ceil(cd)}s` : ''}`, x, H - Math.round(o.unit * 30), cd > 0 ? '#8f8068' : '#ffe0a0', 5.5);
-      });
+      // H5: man thap an cum ky nang (bi hotbar che); desktop doi len tren dock.
+      if (!compactHud) {
+        ch.slots.forEach((k, i) => {
+          const cd = ch.cds[k] ?? 0;
+          const x = this.viewWidth / 2 + (i - 1) * o.unit * 46;
+          o.text(`[${SKILL_KEYS[i]}] ${SKILLS[k].name}${cd > 0 ? ` ${Math.ceil(cd)}s` : ''}`, x, H - 142, cd > 0 ? '#8f8068' : '#ffe0a0', 5.5);
+        });
+      }
     }
     if (this.ferryT > 0) {
       const need = 4 + this.scars * 3;
