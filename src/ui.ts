@@ -440,7 +440,10 @@ export class UIController {
    *  khong mat thong tin: banner dang hien duoc giu lai (tam dung timer kieu
    *  GĐ6) va hien lai + dem gio tiep khi panel dong. */
   refreshOverlayLayer(): void {
-    const open = this.isAnyModalOpen() || !this.controlsPanel.hasAttribute('hidden') || this.buildModeOpen;
+    // Fix verify3 wart3: the chuong (mo dau run/binh minh/chap toi) cung la
+    // panel — tinh vao overlay-open de banner su kien + panel muc tieu an
+    // trong luc the hien, tranh chong len nhau o dau man hinh portrait.
+    const open = this.isAnyModalOpen() || !this.controlsPanel.hasAttribute('hidden') || this.buildModeOpen || !this.chapterCard.hasAttribute('hidden');
     if (open === this.overlayOpen) return;
     this.overlayOpen = open;
     document.body.classList.toggle('overlay-open', open);
@@ -500,6 +503,8 @@ export class UIController {
     this.el('chapterCardSub').textContent = sub;
     card.classList.remove('leaving');
     card.removeAttribute('hidden');
+    // Fix verify3 wart3: the hien la overlay mo — an banner + panel muc tieu.
+    this.refreshOverlayLayer();
     this.announce(title + '. ' + sub);
     if (this.chapterTimerId !== null) window.clearTimeout(this.chapterTimerId);
     this.chapterTimerId = window.setTimeout(() => {
@@ -507,6 +512,8 @@ export class UIController {
       this.chapterTimerId = window.setTimeout(() => {
         card.setAttribute('hidden', '');
         card.classList.remove('leaving');
+        // Fix verify3 wart3: the an han la overlay dong — banner hien lai + dem gio tiep.
+        this.refreshOverlayLayer();
       }, 450);
     }, durationMs);
   }

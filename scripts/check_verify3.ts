@@ -23,4 +23,10 @@ assert.ok(cssSrc.includes('Fix verify3 wart2'), 'style.css thieu fix verify3 war
 assert.ok(cssSrc.includes('body.build-mode #touchControls .touch-side'), 'wart2: phai doi cum nut phu (chi con XAY) khi build-mode');
 assert.ok(cssSrc.includes('bottom: 246px'), 'wart2: cum XAY khi xay phai ngang tam nut BAN (bottom 246px)');
 
+// Wart3: the chuong tinh la overlay-open — banner su kien + panel muc tieu
+// an trong luc the hien, hien lai khi the an han (khong chong len nhau).
+assert.ok(uiSrc.includes('Fix verify3 wart3'), 'ui.ts thieu fix verify3 wart3 (the chuong la overlay)');
+assert.ok(uiSrc.includes("!this.chapterCard.hasAttribute('hidden')"), 'wart3: refreshOverlayLayer phai tinh the chuong dang hien vao overlay-open');
+assert.ok(uiSrc.includes("card.removeAttribute('hidden');\n    // Fix verify3 wart3"), 'wart3: showChapterCard phai bao overlay ngay khi the hien');
+
 console.log('check_verify3: OK');
