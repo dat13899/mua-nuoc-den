@@ -495,6 +495,10 @@ export interface GameSettings {
   muted: boolean;
   /** Am luong tong 0..1 (mac dinh 0.85 = gain cu) */
   volume: number;
+  /** C#19: am luong rieng nhac nen 0..1 (mac dinh 1 = khong giam them) */
+  musicVolume: number;
+  /** C#19: am luong rieng hieu ung 0..1 (mac dinh 1 = khong giam them) */
+  sfxVolume: number;
   /** Camera distance as the virtual screen height in pixels: 216 close, 270 normal, 324 far, 405 farthest */
   viewHeight: number;
 }

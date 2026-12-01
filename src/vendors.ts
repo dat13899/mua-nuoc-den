@@ -233,7 +233,8 @@ export class VendorSystem {
       const float = (text: string, color: string) => ctx.particles.spawnFloatingText(text, pos.x, pos.y - 50, color, 11);
       if (this.day[def.id] === ctx.nightNumber) float(def.alreadyMsg, '#c8b890');
       else if (t < def.window[0] || t >= def.window[1]) float(def.windowMsg, '#c8b890');
-      else if (ctx.player.cash < def.price) float(def.poorMsg, '#f87171');
+      // C#5: thieu tien — tieng loi tram.
+      else if (ctx.player.cash < def.price) { ctx.sound.playUIError(); float(def.poorMsg, '#f87171'); }
       else {
         ctx.player.cash -= def.price;
         this.day[def.id] = ctx.nightNumber;
@@ -241,7 +242,8 @@ export class VendorSystem {
         if (def.hp) ctx.heal(def.hp);
         if (def.heat) ctx.addHeat(def.heat);
         if (def.fear) ctx.addFear(def.fear);
-        ctx.sound.playPickup();
+        // C#3: mua ban dung tieng keng tien + xac nhan, khong dung arpeggio nhat do.
+        ctx.sound.playBuy();
         float(def.successMsg, def.successColor);
       }
       return true;
@@ -284,7 +286,8 @@ export class VendorSystem {
     const lr = Math.random();
     if (lr < 0.15) {
       ctx.player.cash += 50;
-      ctx.sound.playAchievement();
+      // C#3/C#4: trung doc dac la phan thuong lon — arpeggio dai, khong phai jingle thanh tich.
+      ctx.sound.playQuestReward();
       ctx.particles.spawnFloatingText('Dò số trúng độc đắc! Tờ vé số $2 hóa $50 — cả làng xúm lại chúc mừng', ctx.player.x, ctx.player.y - 120, '#ffd27a', 12);
     } else if (lr < 0.5) {
       ctx.player.cash += 5;

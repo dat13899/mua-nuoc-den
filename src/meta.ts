@@ -58,6 +58,8 @@ const DEFAULT_SETTINGS: GameSettings = {
   bgmEnabled: true,
   muted: false,
   volume: 0.85,
+  musicVolume: 1,
+  sfxVolume: 1,
   viewHeight: 270,
 };
 
@@ -142,6 +144,14 @@ export function migrateSave(parsed: Partial<MetaSaveData>, legacyBest: number): 
               typeof parsed.settings?.volume === 'number'
                 ? Math.min(1, Math.max(0, parsed.settings.volume))
                 : DEFAULT_SETTINGS.volume,
+            musicVolume:
+              typeof parsed.settings?.musicVolume === 'number'
+                ? Math.min(1, Math.max(0, parsed.settings.musicVolume))
+                : DEFAULT_SETTINGS.musicVolume,
+            sfxVolume:
+              typeof parsed.settings?.sfxVolume === 'number'
+                ? Math.min(1, Math.max(0, parsed.settings.sfxVolume))
+                : DEFAULT_SETTINGS.sfxVolume,
             viewHeight: parsed.settings?.viewHeight ?? DEFAULT_SETTINGS.viewHeight,
           },
           village,

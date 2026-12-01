@@ -74,6 +74,8 @@ export interface ArmoryActions {
 
 export class UIController {
   private canvas: HTMLCanvasElement;
+  /** C#5: hook tieng UI — game gan sau khi tao UI (ui.ts khong giu SoundManager). */
+  uiSfx?: { click(): void; confirm(): void; error(): void };
 
   private damageVignette: HTMLElement;
   private overdriveVignette: HTMLElement;
@@ -1113,6 +1115,8 @@ export class UIController {
    * (chi goi ui.openXDialog) — trung lap that nam o day, trong UIController.
    */
   private openDialog(d: HTMLDialogElement): void {
+    // C#5: mo dialog — click ngan (game gan hook sau khi tao UI).
+    this.uiSfx?.click();
     if (!d.open) d.showModal();
     // Fix text: dialog mo luon tu dau — autofocus o nut dong tung cuon
     // xuong cat tieu de (GĐ6 chi bo o man mo khoa). Reset scrollTop + cap
@@ -1164,6 +1168,8 @@ export class UIController {
   }
 
   private closeDialog(d: HTMLDialogElement, returnValue: string): void {
+    // C#5: dong dialog — click ngan.
+    this.uiSfx?.click();
     if (d.open) d.close(returnValue);
   }
 
@@ -1495,6 +1501,11 @@ export class UIController {
     const mu = this.el('setMute') as HTMLInputElement;
     const vol = this.el('setVolume') as HTMLInputElement | null;
     const volLabel = this.el('setVolumeValue') as HTMLElement | null;
+    // C#19: 2 slider rieng nhac / hieu ung.
+    const musVol = this.el('setMusicVolume') as HTMLInputElement | null;
+    const musVolLabel = this.el('setMusicVolumeValue') as HTMLElement | null;
+    const sfxVol = this.el('setSfxVolume') as HTMLInputElement | null;
+    const sfxVolLabel = this.el('setSfxVolumeValue') as HTMLElement | null;
     const sk = this.el('setShake') as HTMLSelectElement;
     const zm = this.el('setZoom') as HTMLSelectElement;
     const ql = this.el('setQuality') as HTMLSelectElement | null;
@@ -1505,6 +1516,10 @@ export class UIController {
     mu.checked = settings.muted;
     if (vol) vol.value = String(Math.round((settings.volume ?? 0.85) * 100));
     if (volLabel) volLabel.textContent = `${Math.round((settings.volume ?? 0.85) * 100)}%`;
+    if (musVol) musVol.value = String(Math.round((settings.musicVolume ?? 1) * 100));
+    if (musVolLabel) musVolLabel.textContent = `${Math.round((settings.musicVolume ?? 1) * 100)}%`;
+    if (sfxVol) sfxVol.value = String(Math.round((settings.sfxVolume ?? 1) * 100));
+    if (sfxVolLabel) sfxVolLabel.textContent = `${Math.round((settings.sfxVolume ?? 1) * 100)}%`;
     sk.value = String(settings.shakeScale);
     zm.value = String(settings.viewHeight);
 
@@ -1521,6 +1536,8 @@ export class UIController {
         bgmEnabled: bgm.checked,
         muted: mu.checked,
         volume: vol ? parseInt(vol.value, 10) / 100 : settings.volume,
+        musicVolume: musVol ? parseInt(musVol.value, 10) / 100 : (settings.musicVolume ?? 1),
+        sfxVolume: sfxVol ? parseInt(sfxVol.value, 10) / 100 : (settings.sfxVolume ?? 1),
         shakeScale: parseFloat(sk.value) || 0,
         viewHeight: parseInt(zm.value, 10) || 270,
         glPostFxEnabled: glFx ? glFx.checked : settings.glPostFxEnabled,
@@ -1538,6 +1555,15 @@ export class UIController {
     // Slider keo toi dau am luong doi toi do (oninput, khong doi tha chuot).
     if (vol) vol.oninput = () => {
       if (volLabel) volLabel.textContent = `${vol.value}%`;
+      emit();
+    };
+    // C#19: 2 slider moi cung doi ngay khi keo (oninput) nhu slider tong.
+    if (musVol) musVol.oninput = () => {
+      if (musVolLabel) musVolLabel.textContent = `${musVol.value}%`;
+      emit();
+    };
+    if (sfxVol) sfxVol.oninput = () => {
+      if (sfxVolLabel) sfxVolLabel.textContent = `${sfxVol.value}%`;
       emit();
     };
     zm.onchange = emit;

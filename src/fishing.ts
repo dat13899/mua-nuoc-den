@@ -175,7 +175,8 @@ export class FishingSystem {
         ctx.addFish(3);
         ctx.onCatch();
         ctx.addDeeds(1);
-        ctx.sound.playAchievement();
+        // C#3/C#4: ca hiem khung lo la phan thuong lon — arpeggio dai.
+        ctx.sound.playQuestReward();
         ctx.ui.showEventBanner('🐟 CÁ TRA DẦU KHỔNG LỒ! Mồi lão ngư phủ dụ được con cá tra dầu to bằng chiếc xuồng dưới sông sâu — 3 con về bếp, bán được $200, cả làng có bữa cá no nê (+1 công đức).', 6000);
         ctx.particles.spawnFloatingText('Cá tra dầu khổng lồ! 3 con về bếp, bán được $200', f.x, f.y - 30, '#ffd060', 14);
         return;
