@@ -16904,7 +16904,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.player.cash += bag;
       this.particles.spawnFloatingText(`Túi bạc của nó rơi ra: +$${bag}`, z.x, z.y - 60, '#ffe080', 12);
     }
-    this.player.cash += NIGHT_CASH_MULT * (this.lucky ? 1.15 : 1) * (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightOmens.event === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1);
+    // Fix verify3 cash: thuong tien giet quai la so thuc (NIGHT_CASH_MULT 0.85
+    // x LOC 1.06... tu fix 2.14) nen pill tien hien "74.6625" — lam tron ve
+    // so nguyen o nguon, tien trong game luon la so nguyen.
+    this.player.cash += Math.round(NIGHT_CASH_MULT * (this.lucky ? 1.15 : 1) * (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightOmens.event === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1));
     this.bioShardsEarnedRun += z.config.bioValue * eliteMult;
 
     if (this.player.modifiers.lifeOnKill > 0) {

@@ -110,7 +110,7 @@ console.log('check_audit_small_a: OK (1.5, 2.4, 2.11, 2.12, 2.13)');
 // Audit 2.14: da do (sim_audit_214.ts) — tien thua $368-$1.977/run truoc khi giam;
 // giam nhe tien roi dem 15% (0.85), nut that go khong doi.
 assert.ok(game.includes('const NIGHT_CASH_MULT = 0.85;'), '2.14: he so giam tien roi dem phai la 0.85');
-assert.ok(game.includes('this.player.cash += NIGHT_CASH_MULT *'), '2.14: tien roi moi con quai ha phai nhan NIGHT_CASH_MULT');
+assert.ok(game.includes('this.player.cash += Math.round(NIGHT_CASH_MULT *'), '2.14: tien roi moi con quai ha phai nhan NIGHT_CASH_MULT (lam tron so nguyen — Fix verify3 cash: truoc day hien 74.6625)');
 
 console.log('check_audit_small_a: OK (1.5, 2.4, 2.11, 2.12, 2.13, 2.14)');
 

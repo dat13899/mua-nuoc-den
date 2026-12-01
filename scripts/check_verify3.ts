@@ -29,4 +29,9 @@ assert.ok(uiSrc.includes('Fix verify3 wart3'), 'ui.ts thieu fix verify3 wart3 (t
 assert.ok(uiSrc.includes("!this.chapterCard.hasAttribute('hidden')"), 'wart3: refreshOverlayLayer phai tinh the chuong dang hien vao overlay-open');
 assert.ok(uiSrc.includes("card.removeAttribute('hidden');\n    // Fix verify3 wart3"), 'wart3: showChapterCard phai bao overlay ngay khi the hien');
 
+// Cash: thuong tien giet quai phai la so nguyen — truoc day la so thuc
+// (NIGHT_CASH_MULT 0.85 x LOC) nen pill tien hien "74.6625".
+assert.ok(gameSrc.includes('Fix verify3 cash'), 'game.ts thieu fix verify3 cash (tien giet quai so thuc)');
+assert.ok(gameSrc.includes('Math.round(NIGHT_CASH_MULT'), 'cash: thuong tien giet quai phai lam tron Math.round o nguon');
+
 console.log('check_verify3: OK');
