@@ -13,7 +13,6 @@ import {
   WallProp,
   CryoStasisVat,
   CarWreck,
-  MapId,
   OperatorId,
   AcidProjectile,
   GameSettings,
@@ -38,7 +37,7 @@ import { WEAPON_DEFINITIONS } from './weapons';
 import { MathUtils } from './math';
 import { GameAssets } from './assets';
 import { WebGL2Compositor } from './gl_compositor';
-import { ChemistryGrid, CHEM_WATER, CHEM_OIL, CHEM_ACID, CHEM_ICE, SteamShockEvent } from './chemistry';
+import { ChemistryGrid, CHEM_WATER, CHEM_OIL, CHEM_ACID, SteamShockEvent } from './chemistry';
 import { DepthQueue, ParallaxAtmosphere, CampfireProp, TreeProp } from './depth_renderer';
 import { WaterReflectionRenderer } from './water_renderer';
 import { drawPixelText, DELTA_PALETTE } from './palette';
@@ -46,7 +45,6 @@ import { haloSprite } from './sprite_kit';
 import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
-import { nextChapter, RiverMapId, RIVER_MAPS, isRiverMap } from './delta_chapters';
 import { renderPoi, renderBench, renderGauge, drawStranger, palmShape, drawVillager, renderStiltHouseReflection, houseFacadeH } from './delta_render';
 import { renderNightGlows } from './render_passes';
 import { placeKids, placeWrecks, placeBanyans } from './run_setup';
@@ -175,7 +173,7 @@ const VOWS: Record<Vow, { name: string; desc: string; tag: string; icon: string 
 
 import { NightOmens, type NightEvent } from './night_omens';
 import { TACTICAL_ICONS } from './icons';
-import { Diary, endingText } from './diary';
+import { Diary } from './diary';
 import { FishingSystem, type FishingCtx } from './fishing';
 import { TorchSystem, type TorchCtx } from './torches';
 import { WALL_FACADE_H, AIM_HEIGHT } from './types';
@@ -198,7 +196,6 @@ export class Game {
 
   state: GameState = GameState.MENU;
   difficulty: DifficultyMode = 'STANDARD';
-  selectedMap: MapId = DELTA_MAP;
   selectedOperator: OperatorId = 'VANGUARD';
   lastTime: number = 0;
 
@@ -462,7 +459,7 @@ export class Game {
     return {
       player: this.player,
       tombs: this.tombs,
-      village: this.terrain.delta ? { x: this.terrain.delta.village.x, y: this.terrain.delta.village.y } : null,
+      village: { x: this.terrain.delta!.village.x, y: this.terrain.delta!.village.y },
       isMoonlessNight: this.nightOmens.event === 'KHONG_TRANG',
       starBlessNight: this.starBlessNight,
       nightNumber: this.nightNumber,
@@ -1202,11 +1199,6 @@ export class Game {
   private hasSkiff: boolean = false;
   /** Bè chuối: seconds of floating left on a banana raft */
   private raftT = 0;
-  private blackWaterTick: number = 0;
-  /** Audit 11.1: ngay (nightNumber) da bao duong da chim CH3 — bao 1 lan/ngay. */
-  private causewayAnnouncedDay: number = -1;
-  /** Set by finishChapter so the end dialog tells the story instead of arena stats */
-  private pendingStory: { badge: string; title: string; text: string; waveLabel: string; killsLabel: string; playLabel: string } | null = null;
   private lastHitBy: string = 'không rõ';
   /** Kills per damage kind during the current night, and what the horde adapted to */
   private nightKills: Record<Exclude<AdaptKind, 'NONE'>, number> = { FIRE: 0, SHOCK: 0, BLAST: 0, LEAD: 0 };
@@ -1245,7 +1237,6 @@ export class Game {
 
   private hitmarkerTimer: number = 0;
   private hitmarkerKill: boolean = false;
-  private minimapTick: number = 0;
   private flameSoundTick: number = 0;
   private minigunSoundTick: number = 0;
   private shakeScale: number = 1.0;
@@ -1257,7 +1248,6 @@ export class Game {
   private zombieChemTick: number = 0;
   private laserGateTick: number = 0;
   private trainPlayerInvuln: number = 0;
-  private acidStormTick: number = 0;
   private runClock: number = 0;
 
   // Performance telemetry & zero-GC scratch buffers
@@ -1291,17 +1281,17 @@ export class Game {
     this.ctx = context;
 
     this.meta = new MetaManager();
-    this.terrain = new TerrainManager(this.selectedMap);
+    this.terrain = new TerrainManager();
     this.flowField = new FlowField(this.terrain.worldWidth, this.terrain.worldHeight);
     this.camera = new Camera(window.innerWidth, window.innerHeight);
     this.particles = new ParticleSystem();
     this.sound = new SoundManager();
     this.lighting = new LightingSystem();
-    this.assets = new GameAssets(() => this.terrain.invalidateFloorCache());
+    this.assets = new GameAssets();
     this.assets.useRiverFolkArt();
     this.glCompositor = new WebGL2Compositor(document.getElementById('glCanvas') as HTMLCanvasElement);
     this.chemistry = new ChemistryGrid(this.terrain.worldWidth, this.terrain.worldHeight);
-    this.chemistry.initBiomeSurfaces(this.selectedMap);
+    this.chemistry.initBiomeSurfaces();
     this.rebuildParallaxFlora();
     this.ui = new UIController(this.canvas);
     this.input = new InputManager(this.canvas, () => this.ui.isAnyModalOpen());
@@ -1437,13 +1427,11 @@ export class Game {
     this.ui.openStartDialog(
       this.meta,
       this.selectedOperator,
-      this.selectedMap,
-      (opId, mapId, selectedDiff) => {
+      (opId, selectedDiff) => {
         this.sound.unlock();
         this.selectedOperator = opId;
-        this.selectedMap = mapId;
         this.difficulty = selectedDiff;
-        this.startNewRun(opId, mapId, selectedDiff);
+        this.startNewRun(opId, selectedDiff);
       },
       () => {
         this.ui.openLabDialog(this.meta, () => {
@@ -1521,7 +1509,7 @@ export class Game {
   }
 
   private rebuildParallaxFlora() {
-    this.parallax.rebuildForMap(this.selectedMap, this.terrain.worldWidth, this.terrain.worldHeight, (x, y) => {
+    this.parallax.rebuildForMap(DELTA_MAP, this.terrain.worldWidth, this.terrain.worldHeight, (x, y) => {
       for (const w of this.terrain.walls) {
         if (x >= w.x - 10 && x <= w.x + w.width + 10 && y >= w.y - 10 && y <= w.y + w.height + 10) return true;
       }
@@ -1555,7 +1543,7 @@ export class Game {
       : [];
   }
 
-  private hasSurvivor(role: 'HEALER' | 'LAMPWRIGHT' | 'FISHER'): boolean {
+  private hasSurvivor(role: 'HEALER' | 'LAMPWRIGHT'): boolean {
     return !!this.terrain.delta?.pois.some((p) => p.kind === 'SURVIVOR' && p.role === role && p.done);
   }
 
@@ -1603,7 +1591,7 @@ export class Game {
 
   /** Soaked: wading, fresh out of the water, or caught in a downpour */
   private isWet(z: Zombie): boolean {
-    return z.wadeDepth > 0 || z.wetTimer > 0 || (!!this.terrain.delta && this.weather.intensity > 0.45) || (!!this.terrain.delta && this.chemistry.sampleAt(z.x, z.y).surface === CHEM_WATER);
+    return z.wadeDepth > 0 || z.wetTimer > 0 || this.weather.intensity > 0.45 || this.chemistry.sampleAt(z.x, z.y).surface === CHEM_WATER;
   }
 
   /** At dawn: the horde adapts to whatever killed most of it last night. */
@@ -1633,27 +1621,9 @@ export class Game {
 
   /** Tide, dusk/dawn transitions and the HUD clock for Bến Đầu Nguồn. */
   private updateDeltaCycle(dt: number) {
-    const delta = this.terrain.delta;
+    const delta = this.terrain.delta!;
     this.terrain.isNight = this.dayCycle.isNight;
     this.sound.ambienceNight = this.dayCycle.isNight;
-    if (!delta) {
-      this.ui.clockLabel = null;
-      this.ui.dayPill = null;
-      this.ui.wavePill = null;
-      const arenaMeta = getMapMeta(this.selectedMap);
-      this.ui.locName = arenaMeta.name;
-      this.ui.locSub = arenaMeta.subtitle;
-      return;
-    }
-    // Final chapter: the last night does not end while Mẹ Nước Đen lives
-    if (!nextChapter(delta.layout.id) && this.nightNumber >= 3 && this.dayCycle.time01 > 0.93 && this.dayCycle.time01 < 0.95 && this.getActiveBoss()) {
-      if (this.dayCycle.time01 > 0.931 && !this.ui.isBannerShowing()) {
-        this.ui.showEventBanner('🌑 Còn Mẹ Nước Đen thì trời không chịu sáng. Phải hạ bà!', 3000);
-      }
-      this.dayCycle.time01 = 0.93;
-      this.prevDayTime = 0.93;
-      this.dayCycle.update(0);
-    }
     const t = this.dayCycle.time01;
     delta.setTime(t);
     // P7: bao 1 tin khi nuoc doi bac (len/xuong) — chi doi bac moi bao, khong
@@ -1693,13 +1663,13 @@ export class Game {
         this.leakyHouses.clear();
       }
       this.spawner.dangerLevel = this.meta.data.meta.danger;
-      // Audit 1.4: dem 1 da co boss nho (~600 mau, ra muon cuoi dem) de day nguoi choi
-      // cach danh boss; dem 2 boss yeu di x0,6 thay vi dung 1850 mau day du.
-      this.spawner.nightBossPending = this.endless ? this.nightNumber % 3 === 0 : this.nightNumber >= 1;
-      this.spawner.nightBossHpMult = !this.endless && this.nightNumber <= 2 ? 0.6 : !this.endless && this.nightNumber === 3 ? 0.75 : 1; // H7 3.2: boss dem 3 x0,75 (2405 -> ~1804 mau)
-      this.spawner.nightBossSpawnFrac = !this.endless && this.nightNumber === 1 ? 0.25 : 0.65;
-      // the chapter's own boss keeps the last night; the others are folk-tale monsters
-      this.spawner.nightBossVariant = !this.endless && this.nightNumber >= 3 ? delta.layout.finalBoss : 'TYRANT';
+      // M6: luat boss dem vo tan — TYRANT moi dem %3==0; dem moc %10==0 thi
+      // Me Nuoc Den (OVERLORD) thay TYRANT dem do, khong cong them.
+      const overlordNight = this.nightNumber % 10 === 0;
+      this.spawner.nightBossPending = this.nightNumber % 3 === 0 || overlordNight;
+      this.spawner.nightBossHpMult = this.nightNumber <= 2 ? 0.6 : 1;
+      this.spawner.nightBossSpawnFrac = this.nightNumber === 1 ? 0.25 : 0.65;
+      this.spawner.nightBossVariant = overlordNight ? 'OVERLORD' : 'TYRANT';
       this.spawner.startNextWave();
       this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'ĐÊM ' + this.nightNumber, this.nightOmens.duskCardLine());
       // Vong 9 — bep lua dem quay quan: dem xuong, ba con quay quan ben bep lua, ghe ngoi cho am long
@@ -1937,13 +1907,15 @@ export class Game {
       this.offerVow();
       this.rollDare();
       this.placeLurkers();
-      if (this.endless && this.nightNumber % 10 === 0) {
+      // M6: dem hoi ma (%10) cung la dem moc Me Nuoc Den — boss dem do la OVERLORD
+      // (thay TYRANT, khong cong them); thuong Vua Hoi Ma van tinh theo ghostKingId (theo id, khong theo bien the).
+      if (this.nightNumber % 10 === 0) {
         this.feastNight = this.nightNumber;
         this.ghostKingNight = this.nightNumber;
         this.ghostKingId = -1;
         this.spawner.nightBossPending = true;
-        this.spawner.nightBossVariant = 'TYRANT';
-        this.ui.showEventBanner(`👑 VUA HỘI MA! Đêm hội thứ ${this.nightNumber} có một vua ma đội vương miện trồi lên. Hạ nó được gấp 5 tiền + 1 bùa hiếm!`, 6500);
+        this.spawner.nightBossVariant = 'OVERLORD';
+        this.ui.showEventBanner(`👑 MẸ NƯỚC ĐEN! Đêm hội thứ ${this.nightNumber}, Mẹ Nước Đen đội vương miện trồi lên. Hạ Mẹ được gấp 5 tiền + 1 bùa hiếm!`, 6500);
         this.spawner.zombiesRemainingToSpawn *= 2;
         this.spawner.totalZombiesInWave *= 2;
         this.addShake(6, 0.8);
@@ -2684,8 +2656,6 @@ export class Game {
             intactHouses: Math.max(0, totalHouses - this.floodedHouses.size),
             someoneAlive: this.people.some((v) => v.state !== 'TAKEN'),
             earned: this.player.cash - this.cashAtDusk,
-            // Audit 11.3: chuong vua qua lan dau (finishChapter chay SAU writeDawnPage nen tinh tu state san co).
-            chapterCleared: !this.endless && this.nightNumber >= 3 && delta.layout.chapter > this.meta.data.meta.chaptersDone ? delta.layout.chapter : 0,
           },
           () => {
             this.player.cash += 15;
@@ -2764,7 +2734,7 @@ export class Game {
       for (const pd of this.paddies) pd.harvested = false;
       this.resolve = 'NONE';
       this.wildlife.layEggs();
-      this.requests = rollRequests((k) => this.requestAvailable(k), { chapter: this.terrain.delta?.layout.chapter ?? 1, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
+      this.requests = rollRequests((k) => this.requestAvailable(k), { night: this.nightNumber, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
       if (this.requests.length) this.particles.spawnFloatingText(`${this.requests[0].who} nhờ: ${this.requests[0].text}`, this.player.x, this.player.y - 90, '#f0d8a0', 11);
       if (this.pen) {
         const pen = this.pen;
@@ -2865,11 +2835,6 @@ export class Game {
       this.terrain.turrets = this.terrain.turrets.filter((t) => !t.villager && !t.persistent);
       if (this.village.charms.includes('HAT_SEN')) this.player.health = this.player.maxHealth;
       if (this.nightNumber < 3) this.giveCharm('🐕 Mực đào được dưới bùn');
-      if (this.hasSurvivor('FISHER')) {
-        this.player.cash += 40;
-        this.player.activeWeapon.reserveAmmo += 30;
-        this.particles.spawnFloatingText('Ông Năm đem cá đổi được $40 và ít đạn', this.player.x, this.player.y - 56, '#7fb8a8', 13);
-      }
       if (this.hasSurvivor('HEALER')) {
         this.player.health = this.player.maxHealth;
         this.particles.spawnFloatingText('Bà Tư băng bó vết thương cho bạn', this.player.x, this.player.y - 40, '#9fe8a8', 13);
@@ -2888,9 +2853,29 @@ export class Game {
           this.meta.save();
           this.particles.spawnFloatingText(`Kỷ lục mới: ${this.nightNumber} đêm`, this.player.x, this.player.y - 70, '#ffd070', 14);
         }
-      } else if (this.nightNumber >= 3) {
-        this.finishChapter(delta.layout.id, delta.layout.chapter);
-        return;
+        // M6: cap hiem leo theo dem (quyet dinh §7 cau 3) — danger = floor(endlessBest/5), cap 10.
+        const newDanger = Math.min(10, Math.max(this.meta.data.meta.danger, Math.floor(this.meta.data.endlessBest / 5)));
+        if (newDanger > this.meta.data.meta.danger) {
+          this.meta.data.meta.danger = newDanger;
+          this.meta.save();
+          this.particles.spawnFloatingText(`Cấp hiểm tăng lên ${newDanger} — Người Chìm mạnh hơn`, this.player.x, this.player.y - 90, '#e08a8a', 13);
+        }
+        // M6: XP moc dem +150 o dem 5/10/20/30 (chuyen tu XP "qua chuong +150" cua thiet ke H6).
+        if ([5, 10, 20, 30].includes(this.nightNumber)) {
+          this.gainXp(150 * (1 + this.meta.data.upgrades.xpRank * 0.1));
+          this.particles.spawnFloatingText(`Mốc đêm ${this.nightNumber}: +150 XP`, this.player.x, this.player.y - 110, '#ffd070', 13);
+        }
+        // M5: man chuc mung moc dem 30 (quyet dinh §7 cau 1) — lan dau toi dem 30,
+        // dialog kieu ending nhung cho choi tiep (khong khoa game). Chi mo khi khong
+        // co dialog nao khac dang mo; neu dang co dialog thi de den binh minh sau.
+        if (this.nightNumber >= 30 && !this.meta.data.meta.milestone30Shown && !this.ui.isAnyModalOpen()) {
+          this.meta.data.meta.milestone30Shown = true;
+          this.meta.save();
+          this.state = GameState.PAUSED;
+          this.ui.openMilestoneDialog('BA MƯƠI ĐÊM GIỮ LÀNG', this.milestone30Text(), () => {
+            this.state = GameState.PLAYING;
+          });
+        }
       }
       // Audit 2.3: Hồn sàn mỗi đêm sống sót tới bình minh (tính cả đêm được dân kéo về:
       // bình minh vẫn chạy thì vẫn tính là qua đêm).
@@ -2984,12 +2969,7 @@ export class Game {
     // Vong 22 — cai thien B: dong ho hien trang thai thuy trieu (rong/len/lon/rut)
     const td = this.terrain.delta;
     const tideLabel = !td ? '' : td.tide < 0.25 ? ' · NƯỚC RÒNG' : td.tide > 0.75 ? ' · NƯỚC LỚN' : this.dayCycle.time01 > 0.25 && this.dayCycle.time01 < 0.75 ? ' · NƯỚC ĐANG LÊN' : ' · NƯỚC ĐANG RÚT';
-    // Audit 11.1 — Chương 3: nước ròng lộ đường đá chìm ra đền giữa hồ (1 lần/ngày).
-    if (td && td.layout.chapter === 3 && !night && td.tide < 0.25 && this.causewayAnnouncedDay !== this.nightNumber) {
-      this.causewayAnnouncedDay = this.nightNumber;
-      this.ui.showEventBanner('🌊 Nước ròng — đường đá chìm ra đền giữa hồ đã lộ, đi ngay trước khi nước lên!', 6000);
-    }
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}${this.silkShirt ? ' · ÁO TƠ' : ''}${cricketLabel}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}${tugLabel}${jumpLabel}${marblesLabel}${sackLabel}${tuSacLabel}${oaqLabel}${loCoLabel}${moCauLabel}${spinTopLabel}${chuyenLabel}${blindGoatLabel}${hideSeekLabel}${cuopCoLabel}${rongRanLabel}${choiULabel}${nemConLabel}${caKheoLabel}${cockLabel}${horseLabel}${swimLabel}${critterLabels}${scrapLabel}${marketLabel}${vendorLabel}${produceLabel}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'KHÔ' : this.season === 'LU' ? 'LŨ' : 'BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '') + (this.village.charms.length ? ' · BÙA ×' + this.village.charms.length : '') + (this.granary && this.granary.rice > 0 ? ' · KHO ' + this.granary.rice + ' LON' : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}${this.silkShirt ? ' · ÁO TƠ' : ''}${cricketLabel}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}${tugLabel}${jumpLabel}${marblesLabel}${sackLabel}${tuSacLabel}${oaqLabel}${loCoLabel}${moCauLabel}${spinTopLabel}${chuyenLabel}${blindGoatLabel}${hideSeekLabel}${cuopCoLabel}${rongRanLabel}${choiULabel}${nemConLabel}${caKheoLabel}${cockLabel}${horseLabel}${swimLabel}${critterLabels}${scrapLabel}${marketLabel}${vendorLabel}${produceLabel}`) + (this.endless ? ` · ${this.season === 'KHO' ? 'KHÔ' : this.season === 'LU' ? 'LŨ' : 'BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '') + (this.village.charms.length ? ' · BÙA ×' + this.village.charms.length : '') + (this.granary && this.granary.rice > 0 ? ' · KHO ' + this.granary.rice + ' LON' : '');
     // Pass HUD: dai su kien rut gon theo clock_label.ts (toi da 3 su kien +
     // nhan trang thai rut gon, vua 2 dong trong khung 360px); danh sach day du
     // xem o man tam dung (clockLabelFull).
@@ -3034,47 +3014,9 @@ export class Game {
     this.ui.locSub = riverMeta.subtitle;
   }
 
-  /** Surviving the third dawn: unlock the next chapter, or play the ending after the last. */
-  private finishChapter(id: RiverMapId, chapter: number) {
-    this.gainXp(150); // H6: qua chương +150 EXP (nguồn 5).
-    const next = nextChapter(id);
-    this.meta.data.chapterUnlocked = Math.max(this.meta.data.chapterUnlocked, chapter + 1);
-    const prevDone = this.meta.data.meta.chaptersDone;
-    this.meta.data.meta.chaptersDone = Math.max(prevDone, chapter);
-    // GĐ5: hoàn thành 1 chương mới thì cấp hiểm +1 — quái toàn game +5% máu/sát thương, Hồn rơi +5%/cấp.
-    // H7 3.5: banner cu ghi +10% la sai — code dangerHonMult = 1 + 0.05 x danger (audit 2.13,
-    // dong bo mau/sat thuong quai +5%/cap); sua TEXT theo code, giu code +5%.
-    const dangerUp = chapter > prevDone;
-    if (dangerUp) this.meta.data.meta.danger += 1;
-    this.recruitFolk(2, `Xong chương ${chapter}`);
-    const ending = JOURNAL_PAGES.find((p) => p.id === 'ending');
-    this.pendingStory = {
-      badge: next ? `CHƯƠNG ${chapter} · ĐÃ QUA` : STRINGS.ENDING_BADGE,
-      title: next ? `${getMapMeta(id).name.toUpperCase()} ĐÃ QUA` : STRINGS.ENDING_TITLE,
-      text: next
-        ? `Ba đêm đã qua, trên người thêm ${this.scars} vết sẹo. Con sông còn dài về phía bắc — ${getMapMeta(next).name} đang đợi.`
-        : endingText(this.diary.runLog, ending?.text ?? ''),
-      waveLabel: STRINGS.ENDING_WAVE_LABEL,
-      killsLabel: STRINGS.ENDING_KILLS_LABEL,
-      playLabel: next ? `CHƯƠNG ${chapter + 1}: ${getMapMeta(next).name.toUpperCase()}` : STRINGS.ENDING_PLAY_LABEL,
-    };
-    if (!next) this.selectedMap = DELTA_MAP;
-    if (!next) {
-      this.meta.data.gameCompleted = true;
-      this.discoverPage('ending');
-      this.ui.showEventBanner('🌅 Mùa nước đen đã qua. Cảm ơn bạn đã theo con sông tới tận đầu nguồn.', 9000);
-    } else {
-      this.ui.showEventBanner(`☀️ Xong chương ${chapter}. Ngược dòng lên ${getMapMeta(next).name} — chương ${chapter + 1} đã mở.${dangerUp ? ` Cấp hiểm ${this.meta.data.meta.danger}: quái +5% máu/sát thương, Hồn rơi +5%/cấp.` : ''}`, 7000);
-      this.selectedMap = next;
-    }
-    this.meta.save();
-    this.completeExtractionVictory();
-  }
-
   /** E on a Bến Đầu Nguồn point of interest. Returns true if something was used. */
   private tryDeltaInteract(): boolean {
-    const delta = this.terrain.delta;
-    if (!delta) return false;
+    const delta = this.terrain.delta!;
     if (this.onTower) {
       this.leaveTower(false);
       return true;
@@ -3178,7 +3120,7 @@ export class Game {
       return true;
     }
     const dd = this.nightNumber >= 2 && !this.dayCycle.isNight ? this.dienDien.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50) : null;
-    if (dd && this.terrain.delta && !this.terrain.delta.isWet(dd.x, dd.y)) {
+    if (dd && !delta.isWet(dd.x, dd.y)) {
       if (dd.day === this.nightNumber) this.particles.spawnFloatingText('Bông hái hết rồi, mai nở tiếp', dd.x, dd.y - 50, '#c8b890', 11);
       else {
         dd.day = this.nightNumber;
@@ -3851,7 +3793,7 @@ export class Game {
       return true;
     }
     const sv = this.salvage.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
-    if (sv && this.terrain.delta && !this.terrain.delta.isWet(sv.x, sv.y)) {
+    if (sv && !delta.isWet(sv.x, sv.y)) {
       this.salvage.splice(this.salvage.indexOf(sv), 1);
       const res = this.village.res;
       res.TRE += 2;
@@ -3865,7 +3807,7 @@ export class Game {
       return true;
     }
     const dw = this.driftwood.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
-    if (dw && this.terrain.delta && !this.terrain.delta.isWet(dw.x, dw.y)) {
+    if (dw && !delta.isWet(dw.x, dw.y)) {
       this.driftwood.splice(this.driftwood.indexOf(dw), 1);
       this.village.res.TRE += 1;
       this.sound.playPickup();
@@ -3873,7 +3815,7 @@ export class Game {
       return true;
     }
     const sunk = this.sunkSpots.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
-    if (sunk && this.terrain.delta && !this.terrain.delta.isWet(sunk.x, sunk.y) && this.sunkFound < this.sunkCap) {
+    if (sunk && !delta.isWet(sunk.x, sunk.y) && this.sunkFound < this.sunkCap) {
       this.sunkSpots.splice(this.sunkSpots.indexOf(sunk), 1);
       this.sunkFound++;
       const r = Math.random();
@@ -4123,7 +4065,7 @@ export class Game {
     }
     const lo = this.lotus.find((l) => Math.hypot(l.x - this.player.x, l.y - this.player.y) < 70);
     if (lo && !this.dayCycle.isNight) {
-      const bared = !!this.terrain.delta && this.terrain.delta.depthAt(lo.x, lo.y) === 0;
+      const bared = delta.depthAt(lo.x, lo.y) === 0;
       if (lo.day === this.nightNumber && bared && lo.rootDay !== this.nightNumber) {
         // nước ròng bared the mud: wade in and pull up a lotus root
         lo.rootDay = this.nightNumber;
@@ -5242,9 +5184,7 @@ export class Game {
         const home =
           poi.role === 'HEALER'
             ? { x: delta.village.x - 150, y: delta.village.y - 20 }
-            : poi.role === 'FISHER'
-              ? { x: delta.village.x, y: delta.village.y + 90 }
-              : { x: delta.village.x + 150, y: delta.village.y - 20 };
+            : { x: delta.village.x + 150, y: delta.village.y - 20 };
         say(`${poi.name} về làng!`, '#9fe8a8');
         poi.x = home.x;
         poi.y = home.y;
@@ -5377,11 +5317,7 @@ export class Game {
       if (this.state === GameState.PLAYING && this.terrain.delta) {
         if (!this.dayCycle.isNight) this.skipToDusk();
       } else if (this.state === GameState.PLAYING && this.spawner.isIntermission) {
-        if (this.spawner.extractionWindowOpen) {
-          this.triggerOverstayProtocol();
-        } else {
-          this.spawner.skipIntermission();
-        }
+        this.spawner.skipIntermission();
       }
     });
 
@@ -5432,19 +5368,13 @@ export class Game {
 
   startNewRun(
     opId: OperatorId = this.selectedOperator,
-    mapId: MapId = this.selectedMap,
     difficulty: DifficultyMode = this.difficulty
   ) {
     this.selectedOperator = opId;
-    this.selectedMap = mapId;
     this.difficulty = difficulty;
-    // H8 5.3: mapId la thi bao ngay thay vi im lang roi ve arena — id dung
-    // la BEN_DAU_NGUON/RUNG_DUOC/DAU_NGUON (song) hoac SECTOR_04/BIO_LAB/
-    // HIGHWAY/SUBWAY_RUINS (arena, chi DEV API goi duoc).
-    if (!isRiverMap(mapId) && !(['SECTOR_04', 'BIO_LAB', 'HIGHWAY', 'SUBWAY_RUINS'] as string[]).includes(mapId)) {
-      console.warn('[H8 5.3] startNewRun: mapId "' + mapId + '" khong thuoc RIVER_MAPS hay arena — roi ve che do arena.');
-    }
-    this.endless = mapId === 'BEN_DAU_NGUON' && !!(document.getElementById('endlessToggle') as HTMLInputElement | null)?.checked;
+    // M4: chi con 1 map vo tan — endless luon true; guard mapId cua H8 5.3
+    // tro nen vo nghia (khong con tham so mapId de sai).
+    this.endless = true;
     this.season = 'KHO';
     this.state = GameState.PLAYING;
     this.hasBuffalo = false;
@@ -5474,13 +5404,7 @@ export class Game {
     this.cinemaT = 0;
     this.nightOmens.reset();
     this.ui.clearChat();
-    if (isRiverMap(mapId)) {
-      const chapter = RIVER_MAPS.indexOf(mapId) + 1;
-      if (this.endless)
-        this.ui.showChapterCard('MÙA NƯỚC ĐEN · VÔ TẬN', 'VÔ TẬN · ' + getMapMeta(mapId).name.toUpperCase(), 'Đêm nối đêm, sông không chịu sáng — ráng giữ làng.');
-      else
-        this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'CHƯƠNG ' + chapter + ' · ' + getMapMeta(mapId).name.toUpperCase(), 'Ba đêm giữ làng — ngày nước ròng đi dò, đêm nước dâng giữ nhà.');
-    }
+    this.ui.showChapterCard('MÙA NƯỚC ĐEN · VÔ TẬN', 'VÔ TẬN · ' + getMapMeta(DELTA_MAP).name.toUpperCase(), 'Đêm nối đêm, sông không chịu sáng — ráng giữ làng.');
     this.frogSpawnT = 0;
     this.prevTideStage = -1; // P7: khong bao doi bac o run moi
     this.raft = null;
@@ -5809,26 +5733,26 @@ export class Game {
     this.character = new Character();
     if (this.character) this.character.points += this.meta.data.upgrades.pointRank * 2;
     this.syncExpBar();
-    this.terrain.generateMap(mapId);
+    // M2+M3: generateMap khong tham so — chi con 1 map.
+    this.terrain.generateMap();
     // The world can change size between maps: rebuild everything that is laid out over it
     if (this.chemistry.worldWidth !== this.terrain.worldWidth || this.chemistry.worldHeight !== this.terrain.worldHeight) {
       this.chemistry = new ChemistryGrid(this.terrain.worldWidth, this.terrain.worldHeight);
       this.flowField = new FlowField(this.terrain.worldWidth, this.terrain.worldHeight);
       this.zombieGrid = new SpatialGrid<Zombie>(this.terrain.worldWidth, this.terrain.worldHeight, 100);
     }
-    this.chemistry.initBiomeSurfaces(mapId);
+    this.chemistry.initBiomeSurfaces();
     this.rebuildParallaxFlora();
     this.glCompositor.clearEffects();
-    if (this.terrain.delta) this.lighting.clearWeather();
-    else this.lighting.initWeather(getMapMeta(mapId).weather);
+    this.lighting.clearWeather();
     // GĐ5: tầm nhìn đêm = bùa Sáng × sương mù × phước (xem applyNightLightMult).
     this.applyNightLightMult();
     this.weather.reset();
     this.ultFx.clear();
     this.flowField.markDirty();
 
-    const startX = this.terrain.delta ? this.terrain.delta.village.x : this.terrain.worldWidth / 2;
-    const startY = this.terrain.delta ? this.terrain.delta.village.y + 40 : this.terrain.worldHeight / 2;
+    const startX = this.terrain.delta!.village.x;
+    const startY = this.terrain.delta!.village.y + 40;
     this.player = new Player(startX, startY, this.meta.data, opId);
     // GĐ4: nâng cấp chó Mực từ meta.dog (mở bằng Hồn, cộng dồn) — áp dụng mọi map
     const dogUp = this.meta.data.meta.dog;
@@ -5844,7 +5768,6 @@ export class Game {
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.spawner.dangerLevel = this.meta.data.meta.danger;
     this.nightNumber = 0;
-    this.causewayAnnouncedDay = -1;
     this.scars = 0;
     this.reviveCount = 0; // H7 3.4: reset moi run
     this.hasSkiff = false;
@@ -5872,7 +5795,6 @@ export class Game {
     this.wildlife.clear();
     this.particles.casingSinks = null;
     this.particles.riverBlood = false;
-    Zombie.chapterSkin = 'NONE';
     this.fear = 0;
     this.ghosts = [];
     this.coconuts = [];
@@ -5914,8 +5836,6 @@ export class Game {
     this.blessingApplied = null;
     this.dishBuff = null;
     this.dishBuffNight = -1;
-    this.pendingStory = null;
-    this.blackWaterTick = 0;
     this.hordeAdaptation = 'NONE';
     this.nightKills = { FIRE: 0, SHOCK: 0, BLAST: 0, LEAD: 0 };
     this.lastHitBy = 'không rõ';
@@ -6686,7 +6606,6 @@ export class Game {
         this.wildlife.splash(x, y, false);
         return true;
       };
-      Zombie.chapterSkin = delta.layout.id === 'RUNG_DUOC' ? 'MANGROVE' : delta.layout.id === 'DAU_NGUON' ? 'BLACK' : 'NONE';
       this.nests = placeNests(3, seed + 99, delta.worldW, delta.worldH, delta.village, (x, y) => delta.elevationAt(x, y));
       this.paddies = placePaddies(7, delta.worldW, delta.worldH, (x, y) => delta.elevationAt(x, y), (x, y, w, h) => {
         const cx = x + w / 2;
@@ -6730,9 +6649,8 @@ export class Game {
         const field = this.paddies[0] ? { x: this.paddies[0].x + this.paddies[0].w / 2, y: this.paddies[0].y + this.paddies[0].h + 50 } : { x: px + 300, y: py };
         this.ducks = placeFlock(7, field.x, field.y);
       }
-      this.requests = rollRequests((k) => this.requestAvailable(k), { chapter: this.terrain.delta?.layout.chapter ?? 1, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
+      this.requests = rollRequests((k) => this.requestAvailable(k), { night: this.nightNumber, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
       this.narrator.reset();
-      this.narrator.setChapter(this.terrain.delta?.layout.chapter ?? 1);
       this.nightKillsTold = 0;
       this.narrator.say('START', true);
       {
@@ -6823,11 +6741,11 @@ export class Game {
       this.dog.petToday = false;
       this.spawner.isIntermission = true;
       document.body.classList.add('river-hud');
-      this.sound.setAmbience(delta.layout.water === 'BLACK' ? 'BLACK' : delta.layout.ground === 'MANGROVE' ? 'MANGROVE' : 'RIVER');
-      this.spawner.currentWave = delta.layout.waveOffset;
-      this.spawner.nightBossVariant = delta.layout.finalBoss;
+      this.sound.setAmbience('RIVER');
+      this.spawner.currentWave = 0;
+      this.spawner.nightBossVariant = 'TYRANT';
       this.spawner.spawnPicker = (p) => delta.pickNightSpawn(p.x, p.y);
-      this.ui.showEventBanner(`🌅 ${getMapMeta(mapId).name} · Ngày 1 — nước ròng thì đi dò bí mật, đêm xuống thì giữ làng.`, 5200);
+      this.ui.showEventBanner(`🌅 ${getMapMeta(DELTA_MAP).name} · Ngày 1 — nước ròng thì đi dò bí mật, đêm xuống thì giữ làng.`, 5200);
     } else {
       this.dayCycle = new DayCycle();
       this.sound.setAmbience(null);
@@ -6848,7 +6766,6 @@ export class Game {
     this.zombieChemTick = 0;
     this.laserGateTick = 0;
     this.trainPlayerInvuln = 0;
-    this.acidStormTick = 0;
     this.runClock = 0;
 
     // Audit 10.1: den run cu con sang sang run moi — dung lai lightPoints/
@@ -6857,7 +6774,7 @@ export class Game {
     this.rebuildLightPoints();
     this.input.clearAll();
     this.sound.setMusicIntensity('COMBAT');
-    this.ui.showEventBanner(`🚀 ${this.player.operator.icon} ${this.player.operator.name.toUpperCase()} — ${getMapMeta(mapId).name}`, 2800);
+    this.ui.showEventBanner(`🚀 ${this.player.operator.icon} ${this.player.operator.name.toUpperCase()} — ${getMapMeta(DELTA_MAP).name}`, 2800);
     this.ui.announce('Đợt 1 ập tới');
     this.syncAllUI();
   }
@@ -7554,52 +7471,28 @@ export class Game {
     requestAnimationFrame((t) => this.loop(t));
   }
 
-  private completeExtractionVictory() {
-    this.state = GameState.GAME_OVER;
-    this.input.clearAll();
-    this.sound.setMusicIntensity('OFF');
-
-    // GĐ4: kỷ lục đêm cao nhất + Hồn đã cộng dồn trong meta.hon (recordRunEnd save luôn)
-    this.meta.data.meta.bestNight = Math.max(this.meta.data.meta.bestNight, this.nightNumber);
-    const waveBonus = this.spawner.currentWave * 5 + this.spawner.overstayTier * 15;
-    const diffBonus = this.difficulty === 'NIGHTMARE' ? 1.75 : this.difficulty === 'HARDCORE' ? 1.35 : 1.0;
-    const totalBio = Math.round((this.bioShardsEarnedRun + waveBonus) * diffBonus);
-    const isNewRecord = this.meta.recordRunEnd(this.score, this.spawner.currentWave, this.totalKills, totalBio);
-    // Giu 50% tien: run ket thuc (thang/thua) thi ghi lai cho lan choi sau.
-    const cashKept = this.meta.keepCash(this.player.cash);
-
-    this.sound.playWinSting();
-    this.syncAllUI();
-    this.ui.openGameOverDialog(
-      {
-        wave: this.terrain.delta ? this.nightNumber : this.spawner.currentWave,
-        kills: this.totalKills,
-        score: this.score,
-        bioEarned: totalBio,
-        honEarned: this.honEarnedRun,
-        cashKept,
-        isNewRecord,
-        isVictory: true,
-        alive: this.terrain.delta ? this.people.filter((v) => v.state !== 'TAKEN').length : undefined,
-        deeds: this.terrain.delta ? this.deeds : undefined,
-        story: this.pendingStory ?? undefined,
-      },
-      () => this.startNewRun(this.selectedOperator, this.selectedMap, this.difficulty),
-      () => this.ui.openLabDialog(this.meta),
-      () => this.openRogueDialog(),
-      () => this.openMainMenu()
-    );
+  /** M5: text man chuc mung moc dem 30 — ghep tu runLog (thay endingText cu da xoa). */
+  private milestone30Text(): string {
+    const L = this.diary.runLog;
+    const alive = this.people.filter((v) => v.state !== 'TAKEN').length;
+    const bits = ['Ba mươi đêm giữ làng — sông vẫn đen, nhưng làng vẫn sáng đèn.'];
+    if (L.taken === 0) bits.push('Không một ai bị kéo xuống nước — cửa nào cũng còn người thắp đèn.');
+    else bits.push('Bà Tư thắp nhang cho ' + L.taken + ' người không về, tên họ khắc vào phên nhà đình để con cháu sau này còn nhớ.');
+    if (L.bossKills > 0) bits.push(L.bossKills + ' con quái đầu đàn đã gục trước làng.');
+    else if (L.kills > 0) bits.push('Bạn đã hạ ' + L.kills + ' đứa Người Chìm dọc con sông này.');
+    bits.push('Làng còn ' + alive + ' người. Đêm ' + (this.nightNumber + 1) + ' đang tới — ráng giữ làng.');
+    return bits.join(' ');
   }
 
-  private triggerOverstayProtocol() {
-    const mut = this.spawner.skipExtraction();
-    this.sound.playBossRoar();
-    this.glCompositor.triggerImpulse(0.5);
-    this.updateMusicState();
-    this.ui.showEventBanner(`☣️ ${this.spawner.getMutatorLabel()} — WAVE ${this.spawner.currentWave}!`, 3600);
-    if (mut === 'CRYO_BLACKOUT') {
-      this.chemistry.paintDisc(this.player.x, this.player.y, 240, CHEM_ICE, 12);
-    }
+  /** M6: text man chuc mung khi lan dau ha Me Nuoc Den — cung dialog moc dem 30. */
+  private milestoneOverlordText(): string {
+    const L = this.diary.runLog;
+    const alive = this.people.filter((v) => v.state !== 'TAKEN').length;
+    const bits = ['Mẹ Nước Đen vừa gục trước làng — con sông đen lặng đi một lúc, như chưa từng nuốt ai.'];
+    if (L.bossKills > 1) bits.push('Đây là con quái đầu đàn thứ ' + L.bossKills + ' gục trước làng.');
+    else if (L.kills > 0) bits.push('Bạn đã hạ ' + L.kills + ' đứa Người Chìm dọc con sông này.');
+    bits.push('Làng còn ' + alive + ' người. Đêm ' + (this.nightNumber + 1) + ' đang tới — ráng giữ làng.');
+    return bits.join(' ');
   }
 
   /**
@@ -7608,9 +7501,9 @@ export class Game {
    */
   /** What you did for others this run: rescued people, lanterns lit, favours done, strangers taken in */
   private fareWorth(): number {
-    const d = this.terrain.delta;
-    const rescued = d ? d.pois.filter((p) => p.kind === 'SURVIVOR' && p.done).length : 0;
-    const lit = d ? d.builtLanterns.length : 0;
+    const d = this.terrain.delta!;
+    const rescued = d.pois.filter((p) => p.kind === 'SURVIVOR' && p.done).length;
+    const lit = d.builtLanterns.length;
     return rescued * 2 + lit + this.deeds;
   }
 
@@ -7647,10 +7540,10 @@ export class Game {
     }
     p.health = p.maxHealth;
     // The villagers burn lantern oil to find you: up to two lit lanterns go dark
-    const doused = this.terrain.delta ? this.terrain.delta.builtLanterns.slice(0, 2) : [];
+    const doused = this.terrain.delta!.builtLanterns.slice(0, 2);
     for (const l of doused) l.done = false;
     this.rebuildLightPoints();
-    const home = this.terrain.delta?.village ?? { x: p.x, y: p.y - 40 };
+    const home = this.terrain.delta!.village;
     p.x = home.x;
     p.y = home.y + 40;
     this.camera.snapTo(p.x, p.y);
@@ -7729,7 +7622,7 @@ export class Game {
     const waveBonus = this.spawner.currentWave * 3 + (this.endless ? this.nightNumber * 12 + (this.character?.level ?? 1) * 4 : 0);
       const diffBonus = this.difficulty === 'NIGHTMARE' ? 1.75 : this.difficulty === 'HARDCORE' ? 1.35 : 1.0;
       const totalBio = Math.round((this.bioShardsEarnedRun + waveBonus) * diffBonus);
-      const isNewRecord = this.meta.recordRunEnd(this.score, this.spawner.currentWave, this.totalKills, totalBio);
+      const isNewRecord = this.meta.recordRunEnd(this.score, this.totalKills, totalBio);
       // Giu 50% tien: run ket thuc (thang/thua) thi ghi lai cho lan choi sau.
       const cashKept = this.meta.keepCash(this.player.cash);
       if (this.meta.data.totalKillsAllTime >= 500) {
@@ -7743,17 +7636,16 @@ export class Game {
 
       this.ui.openGameOverDialog(
         {
-          wave: this.terrain.delta ? this.nightNumber : this.spawner.currentWave,
+          wave: this.nightNumber,
           kills: this.totalKills,
           score: this.score,
           bioEarned: totalBio,
           honEarned: this.honEarnedRun,
           cashKept,
           isNewRecord,
-          alive: this.terrain.delta ? this.people.filter((v) => v.state !== 'TAKEN').length : undefined,
-          deeds: this.terrain.delta ? this.deeds : undefined,
-          story: this.terrain.delta
-            ? {
+          alive: this.people.filter((v) => v.state !== 'TAKEN').length,
+          deeds: this.deeds,
+          story: {
                 badge: 'MÙA NƯỚC ĐEN · CHÌM',
                 title: 'BẠN ĐÃ CHÌM XUỐNG SÔNG',
                 text: `Lần ngã thứ ba, vì ${this.lastHitBy}, không còn ai kéo bạn về. Sổ tay vẫn giữ mọi điều bạn đã biết — lần sau sẽ khác.
@@ -7761,11 +7653,10 @@ export class Game {
 ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this.player.cash)}`,
                 waveLabel: STRINGS.ENDING_WAVE_LABEL,
                 killsLabel: STRINGS.ENDING_KILLS_LABEL,
-                playLabel: 'THỬ LẠI CHƯƠNG NÀY',
-              }
-            : undefined,
+                playLabel: 'XUỐNG GHE LẠI',
+              },
         },
-        () => this.startNewRun(this.selectedOperator, this.selectedMap, this.difficulty),
+        () => this.startNewRun(this.selectedOperator, this.difficulty),
         () => this.ui.openLabDialog(this.meta),
         () => this.openRogueDialog(),
         () => this.openMainMenu()
@@ -7829,17 +7720,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.state !== GameState.PLAYING) return;
     if (this.trainPlayerInvuln > 0) this.trainPlayerInvuln = Math.max(0, this.trainPlayerInvuln - dt);
 
-    if (this.spawner.extractionWindowOpen && this.spawner.extractionBeacon) {
-      if (this.input.isInteractHeld()) {
-        if (this.spawner.holdExtractionBeacon(dt, { x: this.player.x, y: this.player.y })) {
-          this.completeExtractionVictory();
-          return;
-        }
-      } else {
-        this.spawner.holdExtractionBeacon(dt, { x: -9999, y: -9999 });
-      }
-    }
-
     this.terrain.update(dt);
     const trainEv = this.terrain.updateSubwayTrain(worldDt);
     if (trainEv === 'WARNING_STARTED') {
@@ -7874,20 +7754,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
     }
 
-    if (this.spawner.activeMutator === 'ACID_STORM') {
-      this.acidStormTick += worldDt;
-      if (this.acidStormTick >= 3.4) {
-        this.acidStormTick = 0;
-        const ax = MathUtils.clamp(this.player.x + MathUtils.randomRange(-340, 340), 120, this.terrain.worldWidth - 120);
-        const ay = MathUtils.clamp(this.player.y + MathUtils.randomRange(-280, 280), 120, this.terrain.worldHeight - 120);
-        this.chemistry.paintDisc(ax, ay, 88, CHEM_ACID, 8.5);
-      }
-    }
-
     this.updateOrbitalStrikes(dt);
     this.updateThrownGrenades(dt);
     this.updateAcidProjectiles(worldDt);
-    this.updateUplinkZones(dt);
 
     // where the player stood before this frame moved them (input, current, update): fences and deep water test against it
     const stepX0 = this.player.x;
@@ -7897,7 +7766,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const pChem = this.chemistry.sampleAt(this.player.x, this.player.y);
     this.player.slippingOnIce = pChem.slippery;
     this.player.speedMultiplier = Math.min(this.terrain.getMudSlowFactor(this.player.x, this.player.y), pChem.speedMult);
-    const pDepth = this.terrain.delta ? this.terrain.delta.depthAt(this.player.x, this.player.y) : 0;
+    const pDepth = this.terrain.delta!.depthAt(this.player.x, this.player.y);
     // With the skiff (chapter 2 find) the player paddles across deep water instead of wading
     this.player.inSkiff = (this.hasSkiff || this.raftT > 0) && pDepth > 0.04;
     this.player.raftWear = !this.hasSkiff && this.raftT > 0 ? 1 - this.raftT / 50 : -1;
@@ -7943,19 +7812,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
     }
     if (this.terrain.delta) this.updateGrime(dt, pDepth);
-    // Audit 11.1 — Chương 3: hồ Đen rút máu cả ngày lẫn đêm (đêm -7, ngày -4),
-    // nên phải đi đường đá chìm lúc nước ròng hoặc chèo ghe, không lội bừa.
-    if (this.terrain.delta?.layout.blackWaterHurts && pDepth > 0.02 && !this.player.inSkiff) {
-      this.blackWaterTick += dt;
-      if (this.blackWaterTick >= 0.5) {
-        this.blackWaterTick = 0;
-        const bwDmg = this.dayCycle.isNight ? 7 : 4;
-        if (this.player.takeDamage(bwDmg)) {
-          this.lastHitBy = 'Nước Đen';
-          this.particles.spawnFloatingText(`-${bwDmg} BỎNG NƯỚC ĐEN`, this.player.x, this.player.y - 30, '#b08ad0', 11);
-        }
-      }
-    }
     if (!this.player.inSkiff && !this.player.isDead && this.maDa <= 0 && this.player.operator.id !== 'VANGUARD') {
       const cur = this.riverCurrent(this.player.x, this.player.y);
       if (cur > 0) this.player.x += cur * dt;
@@ -8025,7 +7881,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       { x: this.player.x, y: this.player.y },
       (newZombie) => {
         this.zombies.push(newZombie);
-        if (!this.endless && this.nightNumber === 1 && newZombie.type === ZombieType.BOSS) {
+        // M6: boss dau tien la dem 3 (vo tan, khong con boss dem 1 truyen).
+        if (this.nightNumber === 3 && newZombie.type === ZombieType.BOSS) {
           this.ui.showEventBanner('👹 Thủy Quái con trồi lên! Nó nhỏ hơn trùm thật — tập đánh boss đi, đừng để nó tới làng!', 6000);
         }
         if (this.terrain.delta && this.nightNumber >= 4 && newZombie.type !== ZombieType.BOSS && Math.random() < 0.04) {
@@ -8040,8 +7897,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (this.terrain.delta && this.dayCycle.isNight && !this.packWarn.some((w) => Math.hypot(w.x - newZombie.x, w.y - newZombie.y) < 450)) {
           this.packWarn.push({ x: newZombie.x, y: newZombie.y, t: 4 });
         }
-        if (this.terrain.delta) newZombie.adaptation = this.hordeAdaptation;
-        if (this.terrain.delta?.isWet(newZombie.x, newZombie.y)) {
+        newZombie.adaptation = this.hordeAdaptation;
+        if (this.terrain.delta!.isWet(newZombie.x, newZombie.y)) {
           newZombie.emergeTimer = 1.2;
           this.particles.spawnSplash(newZombie.x, newZombie.y);
           this.wildlife.splash(newZombie.x, newZombie.y, true);
@@ -8055,16 +7912,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.sound.playZombieGroan();
         }
       },
-      () => {
-        this.terrain.spawnSupplyCrate({ x: this.player.x, y: this.player.y });
-        this.sound.playPickup();
-        this.ui.showEventBanner('📦 CÓ THÙNG TIẾP TẾ — ĐI THEO MŨI TÊN VÀNG!', 3600);
-      },
-      () => {
-        this.terrain.spawnUplinkZone({ x: this.player.x, y: this.player.y });
-        this.sound.playPickup();
-        this.ui.showEventBanner('📡 CÓ SÓNG ĐÀI LẠ — ĐỨNG TRONG VÙNG XANH ĐỂ NHẬN $180 VÀ 8 NGỌC TRAI!', 4200);
-      }
     );
 
     if (this.spawner.currentWave > prevWave) {
@@ -8076,10 +7923,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.spawner.justFinishedWave = false;
       if (this.spawner.currentWave >= 5) this.tryUnlockAchievement('WAVE_5');
       if (this.spawner.currentWave >= 10) this.tryUnlockAchievement('WAVE_10');
-      if (this.spawner.extractionWindowOpen) {
-        this.ui.showEventBanner('🚁 ĐÃ HẠ TRÙM! GIỮ [E] Ở CỘT HIỆU ĐỂ RÚT, HOẶC [Enter] Ở LẠI LIỀU THÊM!', 5500);
-        return;
-      }
       this.openPerkDraft();
       return;
     }
@@ -8099,8 +7942,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (!z.isDead) this.zombieGrid.insert(z);
     }
 
-    const zombieDt = this.spawner.activeMutator === 'HYPER_ADRENALINE' ? worldDt * 1.28 : worldDt;
-    this.updateZombies(zombieDt);
+    this.updateZombies(worldDt);
     this.updateTurrets();
     this.updateLandmines();
     this.updateFireZones();
@@ -8108,7 +7950,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
     this.updateBullets(dt);
     this.updateDrops();
-    this.updateSupplyCrates();
 
     this.particles.update(dt);
     this.lighting.update(dt, this.camera.virtualWidth, this.camera.virtualHeight);
@@ -8127,15 +7968,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
 
     this.syncAllUI();
-    // Ban do nho DOM chi dung cho map arena: map song da co ban do nho ve trong
-    // canvas (renderMiniMap, co cham dinh/rua/kho bau), con #minimapCanvas tren
-    // map song von da bi body.river-hud an nen khoi ve vao canvas dang an.
-    this.minimapTick += dt;
-    const minimapInterval = this.zombies.length > 40 ? 0.1 : 0.05;
-    if (!this.terrain.delta && this.minimapTick >= minimapInterval) {
-      this.minimapTick = 0;
-      this.ui.renderMinimap(this.terrain, this.player, this.zombies, this.spawner.itemDrops, this.spawner.extractionBeacon);
-    }
   }
 
   private syncAllUI() {
@@ -8173,13 +8005,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (!delta) return null;
     const isNight = this.dayCycle.isNight;
     const n = isNight ? this.nightNumber : this.nightNumber + 1;
-    const chapter = delta.layout.chapter ?? 1;
-    const chapterNote =
-      chapter === 2
-        ? ' · rừng đước che khuất, coi chừng mai phục'
-        : chapter === 3
-          ? ' · hồ đen rút máu — đi theo đường cạn lúc nước ròng'
-          : '';
+    const chapterNote = '';
     let text: string;
     if (isNight) {
       text = `Đêm ${n}: giữ làng tới sáng, đừng để Người Chìm vào sân`;
@@ -8255,11 +8081,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (skipPressed && this.terrain.delta) {
       if (!this.dayCycle.isNight) this.skipToDusk();
     } else if (skipPressed && this.spawner.isIntermission) {
-      if (this.spawner.extractionWindowOpen) {
-        this.triggerOverstayProtocol();
-      } else {
-        this.spawner.skipIntermission();
-      }
+      this.spawner.skipIntermission();
     }
 
     const moveDir = this.input.getMovementVector();
@@ -8274,7 +8096,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.village.buildMode = !this.village.buildMode;
       this.sound.playReload();
     }
-    if (!this.terrain.delta) this.village.buildMode = false;
     if (this.input.consumeDrink()) this.tryDrinkCoconut();
     if (this.input.consumeHook()) this.throwHook();
     if (this.input.consumeTorch() && this.terrain.delta) this.torches.throwTorch(this.torchCtx());
@@ -9279,7 +9100,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   private tryDrinkCoconut() {
-    if (!this.terrain.delta) return;
     if (this.village.res.DUA <= 0) {
       this.particles.spawnFloatingText('Hết dừa rồi', this.player.x, this.player.y - 36, '#94a3b8', 12);
       return;
@@ -13793,7 +13613,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.hasBuffalo) dot(this.buffalo.x, this.buffalo.y, '#9a9aa2', s);
     // Audit 11.1 — Chương 2: rừng đước che giấu Người Chìm — quái thường không
     // hiện trên bản đồ nhỏ, trừ khi đã lại gần (<= 350). Trùm vẫn luôn hiện.
-    const mangroveHide = d.layout.chapter === 2;
+    // M1: chi con 1 map — khong con chuong 2 che giau quai tren minimap.
+    const mangroveHide = false;
     for (const z of this.zombies) {
       if (z.isDead) continue;
       if (mangroveHide && z.type !== ZombieType.BOSS && Math.hypot(z.x - this.player.x, z.y - this.player.y) > 350) continue;
@@ -16078,26 +15899,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
   }
 
-  private updateUplinkZones(dt: number) {
-    for (let i = this.terrain.uplinkZones.length - 1; i >= 0; i--) {
-      const u = this.terrain.uplinkZones[i];
-      if (MathUtils.distance(this.player.x, this.player.y, u.x, u.y) <= u.radius) {
-        u.progress += dt * 18.5; // ~5.4 seconds to capture
-        if (u.progress >= 100) {
-          u.completed = true;
-          this.player.cash += 180;
-          this.player.turrets += 1;
-          this.bioShardsEarnedRun += 8;
-          this.sound.playPickup();
-          this.particles.spawnFloatingText('📡 GIẢI MÃ XONG! +$180 · +1 THÁP · +8 NGỌC TRAI', u.x, u.y - 25, '#22d3ee', 15);
-          this.ui.showEventBanner('📡 ĐÃ GIẢI MÃ SÓNG ĐÀI! +$180 · +8 NGỌC TRAI', 3200);
-          this.tryUnlockAchievement('UPLINK_HACKER');
-          this.terrain.uplinkZones.splice(i, 1);
-        }
-      }
-    }
-  }
-
   private updateThrownGrenades(dt: number) {
     for (let i = this.terrain.thrownGrenades.length - 1; i >= 0; i--) {
       const g = this.terrain.thrownGrenades[i];
@@ -16937,8 +16738,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (isRogueCharmEquipped(this.meta.data.meta, 'BUA_SANG')) m *= 1.2;
     if (this.nightOmens.event === 'SUONG') m *= NIGHT_EVENT_EFFECTS.SUONG.visionMult;
     m *= this.nightBlessingEffects().visionMult;
-    // Audit 11.1 — Chương 2: tán đước che ánh trăng, tầm nhìn đêm ×0,8.
-    if (this.terrain.delta?.layout.chapter === 2 && this.dayCycle.isNight) m *= 0.8;
     this.lighting.playerLightMult = m;
   }
 
@@ -17012,6 +16811,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.diary.noteKill();
       // Audit 11.3: boss dem bi ha -> nhat ky dem nay co cau bien the.
       if (z.type === ZombieType.BOSS) this.diary.noteBossKilled();
+      // M6: lan dau ha Me Nuoc Den (OVERLORD) — man chuc mung moc (quyet dinh §7 cau 1),
+      // dung co milestone30Shown: dialog chi mo 1 lan/save, dem 30 hay ha Me truoc tuy cai nao toi truoc.
+      if (z.type === ZombieType.BOSS && z.bossVariant === 'OVERLORD' && !this.meta.data.meta.milestone30Shown && !this.ui.isAnyModalOpen()) {
+        this.meta.data.meta.milestone30Shown = true;
+        this.meta.save();
+        this.state = GameState.PAUSED;
+        this.ui.openMilestoneDialog('HẠ MẸ NƯỚC ĐEN', this.milestoneOverlordText(), () => {
+          this.state = GameState.PLAYING;
+        }, 'MỐC VÔ TẬN · MẸ NƯỚC ĐEN');
+      }
       if (this.dare?.kind === 'KILLS') this.dare.n++;
       this.bumpRequest('KILLS');
       if (++this.nightKillsTold % 40 === 0) this.narrator.say('KILLS');
@@ -17052,7 +16861,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       z.config.color,
       z.freezeTimer > 0,
       z.type === ZombieType.EXPLODER || z.type === ZombieType.SPITTER,
-      this.spawner.activeMutator === 'LOW_GRAVITY_GORE'
+      false
     );
     if (qualityGates(this.graphicsQuality).combatSparks) {
       const boss = z.type === ZombieType.BOSS || (z.folk && !z.decoy);
@@ -17295,23 +17104,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
   }
 
-  private updateSupplyCrates() {
-    for (let i = this.terrain.supplyCrates.length - 1; i >= 0; i--) {
-      const c = this.terrain.supplyCrates[i];
-      if (MathUtils.distance(this.player.x, this.player.y, c.x, c.y) <= this.player.radius + c.radius + 10) {
-        this.sound.playPickup();
-        this.player.cash += 120;
-        this.player.heal(45);
-        this.player.restoreArmor(30);
-        this.player.turrets += 1;
-        this.player.landmines += 1;
-        this.bioShardsEarnedRun += 6;
-        this.particles.spawnFloatingText('THÙNG TIẾP TẾ! +$120 · +30 ÁO TƠI · +1 THÁP · +6 NGỌC', c.x, c.y - 26, '#facc15', 15);
-        this.terrain.supplyCrates.splice(i, 1);
-      }
-    }
-  }
-
   private render() {
     const useGl = this.glCompositor.isActive;
     const ctx = this.glCompositor.beginSceneRender();
@@ -17330,16 +17122,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.terrain.delta) {
       renderRiverBackdrop(ctx, virtW, virtH, this.camera.x, this.camera.y, sc, this.dayCycle.time01, this.weather.intensity, this.runClock, this.nightOmens.event === 'TRANG_MAU', qualityGates(this.graphicsQuality).extraSky);
     } else {
-      this.parallax.renderDeepBackdrop(ctx, virtW, virtH, this.camera.x, this.camera.y, this.selectedMap, this.runClock);
+      this.parallax.renderDeepBackdrop(ctx, virtW, virtH, this.camera.x, this.camera.y, DELTA_MAP, this.runClock);
     }
 
     this.camera.applyTransform(ctx);
 
-    // Layer 1: 4-Variant 16x16 Pixel Floor, Swaying 1px Flora, Kingdom Canal Water, Extraction Beacon
+    // Layer 1: 4-Variant 16x16 Pixel Floor, Swaying 1px Flora, Kingdom Canal Water
     this.terrain.renderFloorLayer(ctx, this.assets, vLeft, vTop, vW, vH);
     this.parallax.renderAmbientFlora(ctx, vLeft, vTop, vW, vH, this.runClock);
     this.chemistry.render(ctx, vLeft, vTop, vW, vH, this.runClock);
-    this.spawner.renderExtractionBeacon(ctx, this.runClock, this.playerPosScratch);
 
     // Layer 2: Real-Time Scanline Sinusoidal Water Reflections inside CHEM_WATER
     this.playerPosScratch.x = this.player.x;
@@ -19777,16 +19568,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const dawnVeil = t < 0.12 ? (1 - t / 0.12) * (this.nightOmens.event === 'SUONG' ? 1 : 0.7) : 0;
       this.camera.applyTransform(ctx);
       this.ultFx.render(ctx, this.runClock);
-      this.atmosphere.renderWorld(ctx, vLeft, vTop, vW, vH, this.runClock, mist, (x, y) => delta.depthAt(x, y), delta.layout.ground, dawnVeil);
+      this.atmosphere.renderWorld(ctx, vLeft, vTop, vW, vH, this.runClock, mist, (x, y) => delta.depthAt(x, y), 'DELTA', dawnVeil);
       this.weather.renderWorld(ctx, (x, y) => delta.depthAt(x, y));
       this.camera.restoreTransform(ctx);
       this.atmosphere.renderScreen(ctx, virtW, virtH, this.camera, this.runClock, shaft, this.daylight() * (1 - rain), Math.min(1, this.dayCycle.state.darkness / 0.7) * (1 - rain), dawnVeil);
       this.weather.renderScreen(ctx, virtW, virtH);
-    }
-
-    if (this.spawner.activeMutator === 'CRYO_BLACKOUT') {
-      ctx.fillStyle = 'rgba(4, 12, 26, 0.34)';
-      ctx.fillRect(0, 0, virtW, virtH);
     }
 
     // Layer 4: Fast Foreground Silhouette Parallax Girders & Hanging Cables (1.24x)
@@ -19839,7 +19625,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.camera.x,
         this.camera.y,
         this.camera.zoom,
-        this.selectedMap,
         this.camera.subX,
         this.camera.subY
       );
@@ -20434,11 +20219,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ctx.fillRect(ax, ay, 1, 1);
     };
 
-    for (const c of this.terrain.supplyCrates) drawMarker(c.x, c.y, '#ffb84d');
-    for (const u of this.terrain.uplinkZones) drawMarker(u.x, u.y, '#5fa8c9');
-    if (this.spawner.extractionWindowOpen && this.spawner.extractionBeacon) {
-      drawMarker(this.spawner.extractionBeacon.x, this.spawner.extractionBeacon.y, '#6ba644');
-    }
     const boss = this.getActiveBoss();
     if (boss) drawMarker(boss.x, boss.y, '#d94a38');
     if (this.treasure) drawMarker(this.treasure.x, this.treasure.y, '#f0c040');

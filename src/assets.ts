@@ -59,12 +59,11 @@ export class GameAssets {
     cryoVat: HTMLImageElement;
     pylon: HTMLImageElement;
     turret: HTMLImageElement;
-    crate: HTMLImageElement;
     barricade: HTMLImageElement;
     carWreck: HTMLImageElement;
   };
 
-  constructor(onTileLoaded?: () => void) {
+  constructor() {
     this.props = {
       mine: loadImage('/assets/sprites/prop_mine.png'),
     };
@@ -81,18 +80,8 @@ export class GameAssets {
       bioshard: loadImage('/assets/sprites/pickup_bioshard.png'),
     };
 
-    this.pixelTiles = {
-      SECTOR_04: loadImage('/assets/pixel/atlas_sector_04.png', onTileLoaded),
-      BIO_LAB: loadImage('/assets/pixel/atlas_bio_lab.png', onTileLoaded),
-      HIGHWAY: loadImage('/assets/pixel/atlas_highway.png', onTileLoaded),
-      SUBWAY_RUINS: loadImage('/assets/pixel/atlas_subway_ruins.png', onTileLoaded),
-    };
-    this.pixelWalls = {
-      SECTOR_04: loadImage('/assets/pixel/wall_sector_04.png'),
-      BIO_LAB: loadImage('/assets/pixel/wall_bio_lab.png'),
-      HIGHWAY: loadImage('/assets/pixel/wall_highway.png'),
-      SUBWAY_RUINS: loadImage('/assets/pixel/wall_subway_ruins.png'),
-    };
+    this.pixelTiles = {};
+    this.pixelWalls = {};
     this.pixelOperatorSheets = {
       VANGUARD: loadSheet('/assets/pixel/op_vanguard.png', 28, 28, 8, 1),
       TECHNICIAN: loadSheet('/assets/pixel/op_technician.png', 28, 28, 8, 1),
@@ -137,7 +126,6 @@ export class GameAssets {
       cryoVat: loadImage('/assets/pixel/prop_cryo_vat.png'),
       pylon: loadImage('/assets/pixel/prop_pylon.png'),
       turret: loadImage('/assets/pixel/prop_turret.png'),
-      crate: loadImage('/assets/pixel/prop_crate.png'),
       barricade: loadImage('/assets/pixel/prop_barricade.png'),
       carWreck: loadImage('/assets/pixel/prop_car_wreck.png'),
     };

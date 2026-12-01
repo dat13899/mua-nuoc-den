@@ -1,5 +1,4 @@
 import { renderFlames } from './ult_fx';
-import { MapId } from './types';
 
 export const CHEM_NONE = 0;
 export const CHEM_WATER = 1;
@@ -128,40 +127,9 @@ export class ChemistryGrid {
     }
   }
 
-  initBiomeSurfaces(mapId: MapId) {
+  initBiomeSurfaces() {
     this.clear();
-    const cx = this.worldWidth * 0.5;
-    const cy = this.worldHeight * 0.5;
-
-    if (mapId === 'BEN_DAU_NGUON' || mapId === 'RUNG_DUOC' || mapId === 'DAU_NGUON') {
-      // Water comes and goes with the tide (DeltaWorld drives applyTide); nothing pre-painted
-    } else if (mapId === 'SUBWAY_RUINS') {
-      // Flooded metro platforms & electrified track strips
-      this.paintRect(500, cy - 120, 260, 240, CHEM_WATER, 9999);
-      this.paintRect(this.worldWidth - 780, cy - 120, 260, 240, CHEM_WATER, 9999);
-      this.paintRect(cx - 180, 180, 360, 140, CHEM_WATER, 9999);
-      this.paintRect(cx - 180, this.worldHeight - 320, 360, 140, CHEM_WATER, 9999);
-      this.paintDisc(880, cy - 260, 95, CHEM_OIL, 9999);
-      this.paintDisc(1520, cy + 260, 95, CHEM_OIL, 9999);
-    } else if (mapId === 'BIO_LAB') {
-      // Bio-chemical leaks + containment cooling water
-      this.paintRect(cx - 300, 210, 600, 180, CHEM_WATER, 9999);
-      this.paintRect(cx - 300, this.worldHeight - 400, 600, 180, CHEM_WATER, 9999);
-      this.paintDisc(cx - 520, cy, 110, CHEM_ACID, 9999);
-      this.paintDisc(cx + 520, cy, 110, CHEM_ACID, 9999);
-    } else if (mapId === 'HIGHWAY') {
-      // Spilled motor oil slicks around highway dividers & wrecks
-      this.paintDisc(480, cy - 90, 105, CHEM_OIL, 9999);
-      this.paintDisc(this.worldWidth - 620, cy + 90, 105, CHEM_OIL, 9999);
-      this.paintDisc(cx - 210, cy - 110, 90, CHEM_OIL, 9999);
-      this.paintDisc(cx + 210, cy + 110, 90, CHEM_WATER, 9999);
-    } else {
-      // Sector 04 cooling runoff & diesel leaks
-      this.paintDisc(780, 390, 95, CHEM_WATER, 9999);
-      this.paintDisc(this.worldWidth - 780, this.worldHeight - 390, 95, CHEM_WATER, 9999);
-      this.paintDisc(cx - 210, cy - 145, 85, CHEM_OIL, 9999);
-      this.paintDisc(cx + 210, cy + 145, 85, CHEM_OIL, 9999);
-    }
+    // Water comes and goes with the tide (DeltaWorld drives applyTide); nothing pre-painted
   }
 
   paintRect(x: number, y: number, w: number, h: number, surfaceType: number, duration: number = 14) {

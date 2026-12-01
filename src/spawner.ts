@@ -1,5 +1,5 @@
 import { Zombie } from './zombie';
-import { ZombieType, DifficultyMode, EliteAffix, BossVariant, ExtractionBeacon, WaveMutatorId } from './types';
+import { ZombieType, DifficultyMode, EliteAffix, BossVariant } from './types';
 import { MathUtils } from './math';
 import { GameAssets } from './assets';
 import { drawPixelText, snapWorldPx } from './palette';
@@ -40,8 +40,6 @@ export class WaveSpawner {
   justFinishedWave: boolean = false;
 
   private bossPendingForWave: boolean = false;
-  private eventTimer: number = 16.0;
-  private nextEventIsUplink: boolean = false;
 
   nextZombieId: number = 1;
   nextDropId: number = 1;
@@ -51,11 +49,7 @@ export class WaveSpawner {
   arenaHeight: number;
   difficulty: DifficultyMode = 'STANDARD';
 
-  extractionBeacon: ExtractionBeacon | null = null;
-  extractionWindowOpen: boolean = false;
-  overstayTier: number = 0;
-  activeMutator: WaveMutatorId = 'NONE';
-  /** Day/night maps: waves are started at dusk by the game, intermission never counts down, no extraction. */
+  /** Day/night maps: waves are started at dusk by the game, intermission never counts down. */
   nightMode: boolean = false;
   /** GĐ5: cấp hiểm (Game set từ meta.danger) — quái +5% máu mỗi cấp. */
   dangerLevel: number = 0;
@@ -81,9 +75,7 @@ export class WaveSpawner {
     dt: number,
     activeZombiesCount: number,
     playerPos: { x: number; y: number },
-    onSpawnZombie: (zombie: Zombie) => void,
-    onTriggerAirdrop?: () => void,
-    onTriggerUplink?: () => void
+    onSpawnZombie: (zombie: Zombie) => void
   ) {
     for (let i = this.itemDrops.length - 1; i >= 0; i--) {
       const drop = this.itemDrops[i];
@@ -96,10 +88,6 @@ export class WaveSpawner {
 
     if (this.isIntermission) {
       if (this.nightMode) return;
-      if (this.extractionWindowOpen) {
-        // During extraction window, player chooses [E] at Beacon or [Enter] to Overstay
-        return;
-      }
       this.intermissionTimer -= dt;
       if (this.intermissionTimer <= 0) {
         this.startNextWave();
@@ -107,24 +95,11 @@ export class WaveSpawner {
       return;
     }
 
-    // Mid-wave alternating tactical events (Airdrop <-> Blackbox Uplink Capture)
-    this.eventTimer -= dt;
-    // Airdrops and uplinks belong to the arena maps, not the river chapters
-    if (this.eventTimer <= 0 && this.currentWave >= 2 && !this.nightMode) {
-      this.eventTimer = 22.0;
-      if (this.nextEventIsUplink) {
-        if (onTriggerUplink) onTriggerUplink();
-      } else {
-        if (onTriggerAirdrop) onTriggerAirdrop();
-      }
-      this.nextEventIsUplink = !this.nextEventIsUplink;
-    }
-
     if (this.zombiesRemainingToSpawn > 0) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         // River nights come in packs that crawl out of the water together, so they can't be picked off one by one
-        const pack = this.nightMode ? Math.min(this.zombiesRemainingToSpawn, (this.currentWave === 1 ? 5 : 6 + this.currentWave) + Math.floor(Math.random() * 3)) : 1;
+        const pack = Math.min(this.zombiesRemainingToSpawn, (this.currentWave === 1 ? 5 : 6 + this.currentWave) + Math.floor(Math.random() * 3));
         this.spawnTimer = this.spawnInterval * pack;
         const lead = this.generateZombie(playerPos);
         onSpawnZombie(lead);
@@ -160,9 +135,7 @@ export class WaveSpawner {
     this.currentWave++;
     this.isIntermission = false;
     this.justFinishedWave = false;
-    this.extractionWindowOpen = false;
-    this.extractionBeacon = null;
-    this.bossPendingForWave = this.nightMode ? this.nightBossPending : this.currentWave % 3 === 0;
+    this.bossPendingForWave = this.nightBossPending;
 
     const diffMult = this.difficulty === 'NIGHTMARE' ? 1.6 : this.difficulty === 'HARDCORE' ? 1.35 : 1.0;
 
@@ -201,59 +174,9 @@ export class WaveSpawner {
     this.intermissionTimer = this.intermissionDuration;
     this.justFinishedWave = true;
 
-    if (this.currentWave % 3 === 0 && !this.nightMode) {
-      this.extractionWindowOpen = true;
-      this.extractionBeacon = {
-        x: this.arenaWidth * 0.5,
-        y: this.arenaHeight * 0.5 - 125,
-        radius: 68,
-        holdProgress: 0,
-        active: true,
-      };
-    }
-  }
-
-  holdExtractionBeacon(dt: number, playerPos: { x: number; y: number }): boolean {
-    const b = this.extractionBeacon;
-    if (!b || !b.active || !this.extractionWindowOpen) return false;
-    const dist = MathUtils.distance(playerPos.x, playerPos.y, b.x, b.y);
-    if (dist <= b.radius) {
-      b.holdProgress = Math.min(1, b.holdProgress + dt / 3.5);
-      return b.holdProgress >= 1;
-    }
-    b.holdProgress = Math.max(0, b.holdProgress - dt * 0.6);
-    return false;
-  }
-
-  skipExtraction(): WaveMutatorId {
-    this.extractionWindowOpen = false;
-    this.extractionBeacon = null;
-    this.overstayTier++;
-    const mutators: WaveMutatorId[] = [
-      'LOW_GRAVITY_GORE',
-      'ACID_STORM',
-      'HYPER_ADRENALINE',
-      'CRYO_BLACKOUT',
-    ];
-    this.activeMutator = mutators[Math.floor(Math.random() * mutators.length)];
-    this.startNextWave();
-    return this.activeMutator;
-  }
-
-  getMutatorLabel(): string {
-    switch (this.activeMutator) {
-      case 'LOW_GRAVITY_GORE': return 'Ở LẠI LIỀU: NHẸ BỔNG';
-      case 'ACID_STORM': return 'Ở LẠI LIỀU: MƯA AXIT';
-      case 'HYPER_ADRENALINE': return 'Ở LẠI LIỀU: QUÁI CHẠY NHANH';
-      case 'CRYO_BLACKOUT': return 'Ở LẠI LIỀU: CÚP ĐIỆN, LẠNH CÓNG';
-      default: return '';
-    }
   }
 
   skipIntermission() {
-    if (this.extractionWindowOpen) {
-      return;
-    }
     if (this.isIntermission) {
       this.intermissionTimer = 0;
     }
@@ -303,12 +226,12 @@ export class WaveSpawner {
     const diffHp = this.difficulty === 'NIGHTMARE' ? 1.4 : this.difficulty === 'HARDCORE' ? 1.22 : 1.0;
     // GĐ5: khó dần theo đêm (máu +15%/đêm, chỉ đêm sông/vô tận) × cấp hiểm (+5%/cấp) × phước Lòng sắt.
     const hpScale =
-      diffHp * (1 + Math.max(0, this.currentWave - 3) * 0.1) * (this.nightMode ? nightHpMult(this.currentWave) : 1) * dangerHpMult(this.dangerLevel) * this.blessingHpMult;
+      diffHp * (1 + Math.max(0, this.currentWave - 3) * 0.1) * nightHpMult(this.currentWave) * dangerHpMult(this.dangerLevel) * this.blessingHpMult;
 
     if (this.bossPendingForWave && this.zombiesRemainingToSpawn <= Math.floor(this.totalZombiesInWave * this.nightBossSpawnFrac)) {
       this.bossPendingForWave = false;
       const bossIndex = Math.floor(this.currentWave / 3);
-      const variant: BossVariant = this.nightMode ? this.nightBossVariant : bossIndex % 2 === 0 ? 'OVERLORD' : 'TYRANT';
+      const variant: BossVariant = this.nightBossVariant;
       const bossScale = hpScale * (1 + (bossIndex - 1) * 0.45) * this.nightBossHpMult;
       return new Zombie(this.nextZombieId++, pos.x, pos.y, ZombieType.BOSS, bossScale, 'NONE', variant);
     }
@@ -318,9 +241,9 @@ export class WaveSpawner {
 
     if (this.currentWave === 1) {
       // Night 1 on the river already has a few fast waders so the first night bites a little
-      type = roll < (this.nightMode ? 0.32 : this.difficulty !== 'STANDARD' ? 0.18 : 0) ? ZombieType.RUNNER : ZombieType.WALKER;
+      type = roll < 0.32 ? ZombieType.RUNNER : ZombieType.WALKER;
     } else if (this.currentWave === 2) {
-      if (this.nightMode && roll < 0.06) type = ZombieType.TANK;
+      if (roll < 0.06) type = ZombieType.TANK;
       else if (roll < 0.14) type = ZombieType.STALKER;
       else if (roll < 0.42) type = ZombieType.RUNNER;
       else type = ZombieType.WALKER;
@@ -391,53 +314,6 @@ export class WaveSpawner {
       lifeTime: 32.0,
       bobTimer: 0,
     });
-  }
-
-  renderExtractionBeacon(ctx: CanvasRenderingContext2D, time: number, playerPos: { x: number; y: number }) {
-    const b = this.extractionBeacon;
-    if (!b || !b.active || !this.extractionWindowOpen) return;
-
-    const near = MathUtils.distance(playerPos.x, playerPos.y, b.x, b.y) <= b.radius;
-    const pulse = 0.22 + 0.1 * Math.sin(time * 5.2);
-    const bx = snapWorldPx(b.x);
-    const by = snapWorldPx(b.y);
-    const r = snapWorldPx(b.radius);
-
-    ctx.save();
-    ctx.translate(bx, by);
-
-    ctx.fillStyle = `rgba(95, 168, 201, ${pulse.toFixed(2)})`;
-    ctx.fillRect(-r, -r, r * 2, r * 2);
-
-    ctx.strokeStyle = '#5fa8c9';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-r, -r, r * 2, r * 2);
-
-    // Pixel extraction progress gauge bar
-    if (b.holdProgress > 0) {
-      const bw = 96;
-      ctx.fillStyle = '#060812';
-      ctx.fillRect(-bw / 2 - 2, -28, bw + 4, 8);
-      ctx.fillStyle = '#6ba644';
-      ctx.fillRect(-bw / 2, -26, Math.round(bw * b.holdProgress), 4);
-    }
-
-    drawPixelText(
-      ctx,
-      b.holdProgress > 0
-        ? `EXTRACTING ${Math.floor(b.holdProgress * 100)}%`
-        : near
-          ? 'HOLD [E] TO EXTRACT'
-          : 'EXTRACTION BEACON',
-      0,
-      -8,
-      '#d0e4f7',
-      2,
-      'center',
-      true
-    );
-    drawPixelText(ctx, '[ENTER] Ở LẠI LIỀU (+NGỌC)', 0, 12, '#ffb84d', 2, 'center', true);
-    ctx.restore();
   }
 
   renderDrops(ctx: CanvasRenderingContext2D, assets?: GameAssets) {

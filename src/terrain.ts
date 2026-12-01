@@ -1,7 +1,7 @@
-import { DeltaWorld } from './delta_world';
+import { DeltaWorld, DELTA_MAP } from './delta_world';
 import { renderFlames } from './ult_fx';
 import { Village } from './village';
-import { CHAPTERS, ChapterLayout, isRiverMap } from './delta_chapters';
+import { CHAPTERS, ChapterLayout } from './delta_chapters';
 import { generateChapter } from './delta_gen';
 
 /** Size of the generated river world (twice the old arenas on each side) */
@@ -21,9 +21,7 @@ import {
   SentryTurret,
   ThrownGrenade,
   OrbitalStrike,
-  UplinkZone,
   AcidPool,
-  SupplyCrate,
   LaserGate,
   CryoStasisVat,
   CarWreck,
@@ -42,51 +40,9 @@ export const MAP_CATALOG: MapMeta[] = [
   {
     id: 'BEN_DAU_NGUON',
     name: 'Bến Đầu Nguồn',
-    subtitle: 'Mùa Nước Đen · Chương 1',
+    subtitle: 'Mùa Nước Đen · Vô Tận',
     weather: 'SPORES',
-    description: 'Ngôi làng bên sông. Ngày nước ròng đi tìm những gì bị chôn vùi, đêm nước lên thì giữ lấy làng. Trụ qua ba đêm.',
-  },
-  {
-    id: 'RUNG_DUOC',
-    name: 'Rừng Đước',
-    subtitle: 'Mùa Nước Đen · Chương 2',
-    weather: 'SPORES',
-    description: 'Chợ nổi bỏ hoang giữa rừng đước. Nước lên là ngập gần hết, lạch sâu cắt đôi bờ. Tìm chiếc xuồng, cứu ông lão câu cá.',
-  },
-  {
-    id: 'DAU_NGUON',
-    name: 'Đầu Nguồn',
-    subtitle: 'Mùa Nước Đen · Chương 3 (cuối)',
-    weather: 'ASH',
-    description: 'Hồ Đen, nơi Nước Đen sinh ra. Đêm xuống, nước hồ bỏng rát da thịt. Tới đêm thứ ba, Mẹ Nước Đen trồi lên.',
-  },
-  {
-    id: 'SECTOR_04',
-    name: 'Sector 04: Bunker',
-    subtitle: '4 Cửa Ngã Tư · Tro Tàn',
-    weather: 'ASH',
-    description: 'Boongke trung tâm 4 cửa thoát, mê cung kho bãi phía Tây & bãi cột phía Đông.',
-  },
-  {
-    id: 'BIO_LAB',
-    name: 'Bio-Lab Courtyard',
-    subtitle: 'Cầu Hẹp & Đầm Lầy · Bào Tử',
-    weather: 'SPORES',
-    description: 'Hai phòng thí nghiệm đối xứng nối qua cầu trung tâm, hào bùn & cột điện.',
-  },
-  {
-    id: 'HIGHWAY',
-    name: 'Deadlock Highway',
-    subtitle: 'Xa Lộ Tử Thần · Mưa Bão',
-    weather: 'RAIN',
-    description: 'Cao tốc chia làn bê tông dài, cụm thùng dầu + bình Nitơ Cryo dày đặc.',
-  },
-  {
-    id: 'SUBWAY_RUINS',
-    name: 'Metro Station 09',
-    subtitle: 'Ga Tàu Ngầm · Tia Lửa',
-    weather: 'SPARKS',
-    description: 'Các toa tàu điện bỏ hoang, cổng soát vé hẹp, vũng nước nhiễm điện & 3 cột sét.',
+    description: 'Một khúc sông, vô tận đêm. Ngày nước ròng đi tìm những gì bị chôn vùi, đêm nước lên thì giữ lấy làng — đêm càng sâu, Người Chìm càng đông.',
   },
 ];
 
@@ -102,7 +58,7 @@ export class TerrainManager {
 
   worldWidth: number = 2400;
   worldHeight: number = 1800;
-  currentMap: MapId = 'SECTOR_04';
+  currentMap: MapId = DELTA_MAP;
 
   walls: WallProp[] = [];
   barrels: BarrelProp[] = [];
@@ -115,8 +71,6 @@ export class TerrainManager {
   turrets: SentryTurret[] = [];
   thrownGrenades: ThrownGrenade[] = [];
   orbitalStrikes: OrbitalStrike[] = [];
-  uplinkZones: UplinkZone[] = [];
-  supplyCrates: SupplyCrate[] = [];
 
   // Biome-specific event props
   laserGates: LaserGate[] = [];
@@ -134,8 +88,8 @@ export class TerrainManager {
   private floorBakedWithAsset: boolean = false;
   private animTime: number = 0;
 
-  constructor(mapId: MapId = 'SECTOR_04') {
-    this.generateMap(mapId);
+  constructor() {
+    this.generateMap();
   }
 
   invalidateFloorCache() {
@@ -143,8 +97,8 @@ export class TerrainManager {
     this.floorCache = null;
   }
 
-  generateMap(mapId: MapId = this.currentMap) {
-    this.currentMap = mapId;
+  generateMap() {
+    this.currentMap = DELTA_MAP;
     this.walls = [];
     this.barrels = [];
     this.barricades = [];
@@ -156,22 +110,20 @@ export class TerrainManager {
     this.turrets = [];
     this.thrownGrenades = [];
     this.orbitalStrikes = [];
-    this.uplinkZones = [];
-    this.supplyCrates = [];
     this.laserGates = [];
     this.cryoVats = [];
     this.carWrecks = [];
     this.blastDoors = [];
 
-    // River chapters are a big generated world; the old arenas keep their size
-    this.worldWidth = isRiverMap(mapId) ? RIVER_WORLD_W : 2400;
-    this.worldHeight = isRiverMap(mapId) ? RIVER_WORLD_H : 1800;
+    // Single river map: always the big generated world (4800x3600)
+    this.worldWidth = RIVER_WORLD_W;
+    this.worldHeight = RIVER_WORLD_H;
     const W = this.worldWidth;
     const H = this.worldHeight;
     const wallThick = 40;
 
     this.subwayTrain = {
-      enabled: mapId === 'SUBWAY_RUINS',
+      enabled: false,
       active: false,
       warningTimer: 0,
       trainX: -900,
@@ -199,19 +151,9 @@ export class TerrainManager {
     this.addWall(W - wallThick, 120, wallThick, H - 120);
 
     this.delta = null;
-    if (isRiverMap(mapId)) {
-      // The three border walls become bamboo fences (drawn by the parapet path, no facade or shadow)
-      for (const w of this.walls.slice(1, 4)) w.isParapet = true;
-      this.buildDeltaMap(generateChapter(CHAPTERS[mapId], W, H));
-    } else if (mapId === 'BIO_LAB') {
-      this.buildBioLabMap();
-    } else if (mapId === 'HIGHWAY') {
-      this.buildHighwayMap();
-    } else if (mapId === 'SUBWAY_RUINS') {
-      this.buildSubwayMap();
-    } else {
-      this.buildSector04Map();
-    }
+    // The three border walls become bamboo fences (drawn by the parapet path, no facade or shadow)
+    for (const w of this.walls.slice(1, 4)) w.isParapet = true;
+    this.buildDeltaMap(generateChapter(CHAPTERS.BEN_DAU_NGUON, W, H));
 
     this.floorBakedWithAsset = false;
     this.buildFloorCache();
@@ -228,236 +170,6 @@ export class TerrainManager {
     layout.barrels.forEach((b) => this.addBarrel(b.x, b.y, 18, b.v));
   }
 
-  private buildSector04Map() {
-    const W = this.worldWidth;
-    const H = this.worldHeight;
-    const cx = W / 2;
-    const cy = H / 2;
-    const bunkerW = 560;
-    const bunkerH = 420;
-    const doorSize = 140;
-
-    this.addWall(cx - bunkerW / 2, cy - bunkerH / 2, (bunkerW - doorSize) / 2, 32);
-    this.addWall(cx + doorSize / 2, cy - bunkerH / 2, (bunkerW - doorSize) / 2, 32);
-    this.addWall(cx - bunkerW / 2, cy + bunkerH / 2 - 32, (bunkerW - doorSize) / 2, 32);
-    this.addWall(cx + doorSize / 2, cy + bunkerH / 2 - 32, (bunkerW - doorSize) / 2, 32);
-    this.addWall(cx - bunkerW / 2, cy - bunkerH / 2, 32, (bunkerH - doorSize) / 2);
-    this.addWall(cx - bunkerW / 2, cy + doorSize / 2, 32, (bunkerH - doorSize) / 2);
-    this.addWall(cx + bunkerW / 2 - 32, cy - bunkerH / 2, 32, (bunkerH - doorSize) / 2);
-    this.addWall(cx + bunkerW / 2 - 32, cy + doorSize / 2, 32, (bunkerH - doorSize) / 2);
-
-    this.addBarricade(cx - 195, cy - 105, 80, 26, 260);
-    this.addBarricade(cx + 115, cy - 105, 80, 26, 260);
-    this.addBarricade(cx - 195, cy + 80, 80, 26, 260);
-    this.addBarricade(cx + 115, cy + 80, 80, 26, 260);
-
-    this.addWall(260, 240, 440, 36);
-    this.addWall(260, 460, 340, 36);
-    this.addWall(420, 680, 380, 36);
-    this.addWall(260, 900, 460, 36);
-    this.addWall(260, 240, 36, 480);
-
-    for (let x = W - 740; x < W - 200; x += 180) {
-      for (let y = 280; y < 840; y += 180) {
-        this.addWall(x, y, 54, 54);
-      }
-    }
-
-    this.addWall(300, H - 560, 36, 360);
-    this.addWall(540, H - 430, 36, 290);
-    this.addWall(300, H - 560, 330, 36);
-    this.addWall(W - 660, H - 480, 420, 36);
-    this.addWall(W - 660, H - 480, 36, 300);
-    this.addBarricade(W - 420, H - 480, 110, 36, 240);
-
-    this.addMud(740, 340, 240, 180, 0.42);
-    this.addMud(W - 860, H - 440, 220, 200, 0.42);
-    this.addMud(cx - 110, 180, 220, 150, 0.45);
-    this.addMud(cx - 110, H - 340, 220, 150, 0.45);
-
-    this.addShockPylon(cx + 150, cy - 310);
-    this.addShockPylon(cx - 150, cy + 310);
-
-    const barrels: { x: number; y: number; v: 'FUEL' | 'CRYO' }[] = [
-      { x: cx - bunkerW / 2 - 85, y: cy - bunkerH / 2 - 85, v: 'FUEL' },
-      { x: cx + bunkerW / 2 + 85, y: cy - bunkerH / 2 - 85, v: 'CRYO' },
-      { x: cx - bunkerW / 2 - 85, y: cy + bunkerH / 2 + 85, v: 'CRYO' },
-      { x: cx + bunkerW / 2 + 85, y: cy + bunkerH / 2 + 85, v: 'FUEL' },
-      { x: cx - 210, y: cy - 145, v: 'FUEL' },
-      { x: cx + 210, y: cy + 145, v: 'CRYO' },
-      { x: 340, y: 375, v: 'FUEL' },
-      { x: 670, y: 580, v: 'CRYO' },
-      { x: 340, y: 800, v: 'FUEL' },
-      { x: W - 650, y: 370, v: 'FUEL' },
-      { x: W - 470, y: 550, v: 'CRYO' },
-      { x: W - 290, y: 730, v: 'FUEL' },
-      { x: W - 650, y: 730, v: 'FUEL' },
-      { x: 420, y: H - 360, v: 'CRYO' },
-      { x: 620, y: H - 280, v: 'FUEL' },
-      { x: W - 510, y: H - 310, v: 'FUEL' },
-    ];
-    barrels.forEach((b) => this.addBarrel(b.x, b.y, 18, b.v));
-
-    // Blast Doors on West & East Bunker Thresholds
-    this.addBlastDoor(cx - bunkerW / 2, cy - doorSize / 2, 32, doorSize, cx - bunkerW / 2 + 58, cy);
-    this.addBlastDoor(cx + bunkerW / 2 - 32, cy - doorSize / 2, 32, doorSize, cx + bunkerW / 2 - 58, cy);
-  }
-
-  private buildBioLabMap() {
-    const W = this.worldWidth;
-    const H = this.worldHeight;
-    const cx = W / 2;
-    const cy = H / 2;
-
-    this.addWall(cx - 240, cy - 190, 190, 32);
-    this.addWall(cx + 50, cy - 190, 190, 32);
-    this.addWall(cx - 240, cy + 158, 190, 32);
-    this.addWall(cx + 50, cy + 158, 190, 32);
-
-    for (const side of [-1, 1]) {
-      const lx = cx + side * 520;
-      this.addWall(lx - 150, cy - 260, 300, 32);
-      this.addWall(lx - 150, cy + 228, 300, 32);
-      this.addWall(lx + side * 120, cy - 260, 32, 180);
-      this.addWall(lx + side * 120, cy + 80, 32, 180);
-      this.addBarricade(lx - 45, cy - 260, 90, 32, 260);
-      this.addBarricade(lx - 45, cy + 228, 90, 32, 260);
-    }
-
-    this.addMud(cx - 320, 210, 640, 220, 0.4);
-    this.addMud(cx - 320, H - 430, 640, 220, 0.4);
-    this.addMud(260, cy - 120, 220, 240, 0.44);
-    this.addMud(W - 480, cy - 120, 220, 240, 0.44);
-
-    this.addShockPylon(cx, cy - 290);
-    this.addShockPylon(cx, cy + 290);
-    this.addShockPylon(cx - 350, cy);
-
-    const barrels: { x: number; y: number; v: 'FUEL' | 'CRYO' }[] = [
-      { x: cx - 120, y: cy - 85, v: 'CRYO' },
-      { x: cx + 120, y: cy + 85, v: 'CRYO' },
-      { x: cx - 360, y: cy - 200, v: 'FUEL' },
-      { x: cx + 360, y: cy - 200, v: 'FUEL' },
-      { x: cx - 360, y: cy + 200, v: 'FUEL' },
-      { x: cx + 360, y: cy + 200, v: 'FUEL' },
-      { x: cx - 520, y: cy, v: 'CRYO' },
-      { x: cx + 520, y: cy, v: 'CRYO' },
-      { x: cx, y: 150, v: 'FUEL' },
-      { x: cx, y: H - 150, v: 'FUEL' },
-    ];
-    barrels.forEach((b) => this.addBarrel(b.x, b.y, 18, b.v));
-
-    // Laser Gates in North & South lab corridors
-    this.addLaserGate(cx - 50, cy - 182, 100, 16, cx - 80, cy - 135);
-    this.addLaserGate(cx - 50, cy + 166, 100, 16, cx + 80, cy + 135);
-
-    // Shootable Cryo Stasis Vats in West & East lab wings
-    this.addCryoVat(cx - 520, cy - 115);
-    this.addCryoVat(cx - 520, cy + 115);
-    this.addCryoVat(cx + 520, cy - 115);
-    this.addCryoVat(cx + 520, cy + 115);
-  }
-
-  private buildHighwayMap() {
-    const W = this.worldWidth;
-    const H = this.worldHeight;
-    const cx = W / 2;
-    const cy = H / 2;
-
-    const dividerXs = [240, 640, 1080, 1480, 1880];
-    for (const dx of dividerXs) {
-      this.addWall(dx, cy - 220, 250, 34);
-      this.addWall(dx + 80, cy + 186, 250, 34);
-    }
-
-    this.addWall(cx - 420, cy - 18, 220, 36);
-    this.addWall(cx + 200, cy - 18, 220, 36);
-    this.addBarricade(cx - 120, cy - 160, 100, 26, 250);
-    this.addBarricade(cx + 20, cy + 135, 100, 26, 250);
-
-    for (let x = 350; x < W - 300; x += 420) {
-      this.addWall(x, 220, 70, 70);
-      this.addWall(x, H - 290, 70, 70);
-    }
-
-    this.addMud(480, cy - 140, 210, 120, 0.44);
-    this.addMud(W - 720, cy + 30, 210, 120, 0.44);
-    this.addMud(cx - 130, 240, 260, 140, 0.44);
-    this.addMud(cx - 130, H - 380, 260, 140, 0.44);
-
-    this.addShockPylon(cx - 320, cy);
-    this.addShockPylon(cx + 320, cy);
-
-    const barrels: { x: number; y: number; v: 'FUEL' | 'CRYO' }[] = [
-      { x: cx - 220, y: cy - 100, v: 'FUEL' },
-      { x: cx + 220, y: cy + 100, v: 'CRYO' },
-      { x: 450, y: cy, v: 'FUEL' },
-      { x: 780, y: cy - 90, v: 'CRYO' },
-      { x: 780, y: cy + 90, v: 'FUEL' },
-      { x: W - 450, y: cy, v: 'FUEL' },
-      { x: W - 780, y: cy - 90, v: 'FUEL' },
-      { x: W - 780, y: cy + 90, v: 'CRYO' },
-      { x: 580, y: 310, v: 'FUEL' },
-      { x: W - 580, y: H - 310, v: 'CRYO' },
-    ];
-    barrels.forEach((b) => this.addBarrel(b.x, b.y, 18, b.v));
-
-    // Alarm-equipped Car Wrecks along the highway lanes (sized to match 1:1 64x22 pixel car sprite)
-    this.addCarWreck(cx - 320, cy - 125, 64, 26);
-    this.addCarWreck(cx + 220, cy - 125, 64, 26);
-    this.addCarWreck(cx - 260, cy + 75, 64, 26);
-    this.addCarWreck(cx + 310, cy + 75, 64, 26);
-  }
-
-  private buildSubwayMap() {
-    const W = this.worldWidth;
-    const H = this.worldHeight;
-    const cx = W / 2;
-    const cy = H / 2;
-
-    // Bottom track abandoned Subway Train Cars creating tactical cover alleys (North track cy-285 is active express line!)
-    const cars = [
-      { x: 340, y: cy + 235, w: 460, h: 95 },
-      { x: 1020, y: cy + 235, w: 360, h: 95 },
-      { x: 1600, y: cy + 235, w: 460, h: 95 },
-    ];
-    for (const c of cars) {
-      this.walls.push({ id: this.nextId++, type: PropType.WALL, x: c.x, y: c.y, width: c.w, height: c.h, isSubwayCar: true });
-    }
-
-    // Ticket-gate concrete pillars down the central concourse (keeping spawn cx,cy clear!)
-    for (const ox of [-380, -180, 180, 380]) {
-      this.addWall(cx + ox - 25, cy - 110, 50, 50);
-      this.addWall(cx + ox - 25, cy + 60, 50, 50);
-    }
-
-    this.addBarricade(cx - 260, cy - 35, 28, 70, 260);
-    this.addBarricade(cx + 232, cy - 35, 28, 70, 260);
-
-    // Flooded electrified track puddles (Mud)
-    this.addMud(520, cy - 110, 240, 220, 0.42);
-    this.addMud(W - 760, cy - 110, 240, 220, 0.42);
-    this.addMud(cx - 140, 180, 280, 130, 0.44);
-    this.addMud(cx - 140, H - 310, 280, 130, 0.44);
-
-    // 3 Shock Pylons in flooded concourse
-    this.addShockPylon(640, cy);
-    this.addShockPylon(W - 640, cy);
-    this.addShockPylon(cx, cy - 180);
-
-    const barrels: { x: number; y: number; v: 'FUEL' | 'CRYO' }[] = [
-      { x: 890, y: cy - 200, v: 'CRYO' },
-      { x: 1490, y: cy - 200, v: 'FUEL' },
-      { x: 890, y: cy + 205, v: 'FUEL' },
-      { x: 1490, y: cy + 205, v: 'CRYO' },
-      { x: cx - 280, y: cy + 120, v: 'CRYO' },
-      { x: cx + 280, y: cy - 120, v: 'FUEL' },
-      { x: 260, y: cy, v: 'FUEL' },
-      { x: W - 260, y: cy, v: 'CRYO' },
-    ];
-    barrels.forEach((b) => this.addBarrel(b.x, b.y, 18, b.v));
-  }
-
   private buildFloorCache(assets?: GameAssets) {
     const canvas = document.createElement('canvas');
     canvas.width = this.worldWidth;
@@ -467,8 +179,6 @@ export class TerrainManager {
 
     const W = this.worldWidth;
     const H = this.worldHeight;
-    const cx = W / 2;
-    const cy = H / 2;
     const horizonY = 120;
 
     // Keep y = 0..120 strictly transparent so Layer 0 Kingdom Sky, Moon & Mountain Parallax shine through!
@@ -496,12 +206,6 @@ export class TerrainManager {
     if (!this.floorBakedWithAsset) {
       const bgPalette: Record<MapId, string> = {
         BEN_DAU_NGUON: '#4f7d3b',
-        RUNG_DUOC: '#3b6436',
-        DAU_NGUON: '#45443a',
-        SECTOR_04: '#131b33',
-        BIO_LAB: '#0d2424',
-        HIGHWAY: '#141c2e',
-        SUBWAY_RUINS: '#0c1021',
       };
       ctx.fillStyle = bgPalette[this.currentMap];
       ctx.fillRect(0, horizonY, W, H - horizonY);
@@ -514,7 +218,6 @@ export class TerrainManager {
       }
     }
 
-    if (!this.delta) this.paintArenaMarkings(ctx, W, H, cx, cy, horizonY);
 
     for (const mud of this.mudPits) {
       this.bakeMudPit(ctx, mud);
@@ -530,191 +233,6 @@ export class TerrainManager {
     }
 
     this.floorCache = canvas;
-  }
-
-  /** Grid, road stripes and map-specific floor decals for the original arena maps */
-  private paintArenaMarkings(ctx: CanvasRenderingContext2D, W: number, H: number, cx: number, cy: number, horizonY: number) {
-    // Crisp 2px tile grid accent
-    const tileSize = 64;
-    ctx.fillStyle = 'rgba(114, 140, 181, 0.06)';
-    for (let x = 0; x <= W; x += tileSize) {
-      ctx.fillRect(x, horizonY, 2, H - horizonY);
-    }
-    for (let y = horizonY; y <= H; y += tileSize) {
-      ctx.fillRect(0, y, W, 2);
-    }
-
-    if (this.currentMap === 'SECTOR_04') {
-      ctx.fillStyle = 'rgba(30, 43, 74, 0.28)';
-      ctx.fillRect(cx - 74, horizonY + 16, 148, H - horizonY - 56);
-      ctx.fillRect(40, cy - 74, W - 80, 148);
-
-      // Dashed yellow pixel road stripes
-      ctx.fillStyle = 'rgba(255, 184, 77, 0.22)';
-      for (let y = horizonY + 24; y < cy - 230; y += 36) ctx.fillRect(cx - 2, y, 4, 18);
-      for (let y = cy + 230; y < H - 56; y += 36) ctx.fillRect(cx - 2, y, 4, 18);
-      for (let x = 64; x < cx - 300; x += 36) ctx.fillRect(x, cy - 2, 18, 4);
-      for (let x = cx + 300; x < W - 64; x += 36) ctx.fillRect(x, cy - 2, 18, 4);
-
-      ctx.fillStyle = 'rgba(12, 16, 33, 0.42)';
-      ctx.fillRect(cx - 264, cy - 194, 528, 388);
-      ctx.strokeStyle = 'rgba(95, 168, 201, 0.28)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(cx - 264, cy - 194, 528, 388);
-
-      this.drawExitThreshold(ctx, cx, cy - 194, 130, 34, true);
-      this.drawExitThreshold(ctx, cx, cy + 194, 130, 34, true);
-      this.drawExitThreshold(ctx, cx - 264, cy, 34, 130, false);
-      this.drawExitThreshold(ctx, cx + 264, cy, 34, 130, false);
-
-      // Audit2 3.2: bien the san arena (vet dau, vach mon, mang sang/toi,
-      // vung nuoc phan chieu, vet banh xe, day cap) — decal phang, bake 1 lan
-      // vao floor cache nen khong anh huong collision/gameplay.
-      let s32 = 0x9e3779b9;
-      const rnd32 = () => {
-        s32 = (s32 * 1664525 + 1013904223) >>> 0;
-        return s32 / 4294967296;
-      };
-      const inCenter = (x: number, y: number) => Math.abs(x - cx) < 300 && Math.abs(y - cy) < 230;
-      // Mang sang/toi lon (10 mang, alpha thap) — pha vo su dong deu cua luoi o
-      for (let i = 0; i < 10; i++) {
-        const px = 60 + rnd32() * (W - 120);
-        const py = horizonY + 30 + rnd32() * (H - horizonY - 60);
-        const pw = 120 + rnd32() * 260;
-        const ph = 80 + rnd32() * 160;
-        ctx.fillStyle = rnd32() < 0.5 ? 'rgba(255,255,255,0.025)' : 'rgba(4,6,14,0.20)';
-        ctx.fillRect(px, py, pw, ph);
-      }
-      // Vet dau (8 vet, cum ellipse toi bong + vien xanh nhat)
-      for (let i = 0; i < 8; i++) {
-        const px = 80 + rnd32() * (W - 160);
-        const py = horizonY + 40 + rnd32() * (H - horizonY - 80);
-        if (inCenter(px, py)) continue;
-        const r = 14 + rnd32() * 26;
-        ctx.fillStyle = 'rgba(4,6,12,0.68)';
-        ctx.beginPath();
-        ctx.ellipse(px, py, r, r * (0.5 + rnd32() * 0.4), rnd32() * Math.PI, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(90,140,190,0.28)';
-        ctx.beginPath();
-        ctx.ellipse(px - r * 0.25, py - r * 0.2, r * 0.45, r * 0.22, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Vung nuoc phan chieu (4 vung, xanh nhat + vien sang tren)
-      for (let i = 0; i < 4; i++) {
-        const px = 100 + rnd32() * (W - 200);
-        const py = horizonY + 60 + rnd32() * (H - horizonY - 120);
-        if (inCenter(px, py)) continue;
-        const pw = 34 + rnd32() * 40;
-        const ph = 16 + rnd32() * 14;
-        ctx.fillStyle = 'rgba(96,148,190,0.38)';
-        ctx.fillRect(px, py, pw, ph);
-        ctx.fillStyle = 'rgba(190,225,255,0.55)';
-        ctx.fillRect(px + 2, py, pw - 4, 2);
-        ctx.fillStyle = 'rgba(10,16,30,0.35)';
-        ctx.fillRect(px, py + ph - 2, pw, 2);
-      }
-      // Vet banh xe mon (3 cung toi, di ngang san)
-      ctx.strokeStyle = 'rgba(4,6,12,0.40)';
-      ctx.lineWidth = 10;
-      for (let i = 0; i < 3; i++) {
-        const py = horizonY + 80 + rnd32() * (H - horizonY - 160);
-        ctx.beginPath();
-        ctx.moveTo(40, py);
-        ctx.bezierCurveTo(W * 0.3, py + (rnd32() - 0.5) * 60, W * 0.7, py + (rnd32() - 0.5) * 60, W - 40, py + (rnd32() - 0.5) * 40);
-        ctx.stroke();
-      }
-      // Day cap chay doc san (2 duong, toi + soi vang)
-      for (let i = 0; i < 2; i++) {
-        const py = horizonY + 100 + rnd32() * (H - horizonY - 200);
-        ctx.strokeStyle = 'rgba(8,10,18,0.6)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(60, py);
-        ctx.bezierCurveTo(W * 0.35, py + 26, W * 0.65, py - 26, W - 60, py + 10);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,184,77,0.25)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(60, py - 1);
-        ctx.bezierCurveTo(W * 0.35, py + 25, W * 0.65, py - 27, W - 60, py + 9);
-        ctx.stroke();
-      }
-      // Manh vo lon (12 manh, xen ke sang/toi, pha vo o vuong)
-      for (let i = 0; i < 12; i++) {
-        const px = 60 + rnd32() * (W - 120);
-        const py = horizonY + 30 + rnd32() * (H - horizonY - 60);
-        ctx.fillStyle = rnd32() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(4,6,14,0.3)';
-        ctx.fillRect(px, py, 18 + rnd32() * 40, 3 + rnd32() * 6);
-      }
-    } else if (this.currentMap === 'BIO_LAB') {
-      ctx.fillStyle = 'rgba(22, 59, 56, 0.24)';
-      ctx.fillRect(cx - 220, cy - 170, 440, 340);
-      ctx.strokeStyle = 'rgba(100, 196, 150, 0.28)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(cx - 220, cy - 170, 440, 340);
-    } else if (this.currentMap === 'HIGHWAY') {
-      ctx.fillStyle = 'rgba(20, 28, 46, 0.56)';
-      ctx.fillRect(40, cy - 200, W - 80, 400);
-      ctx.fillStyle = 'rgba(255, 184, 77, 0.38)';
-      for (let x = 60; x < W - 60; x += 48) {
-        ctx.fillRect(x, cy - 102, 26, 4);
-        ctx.fillRect(x, cy + 98, 26, 4);
-      }
-    } else {
-      for (const trackY of [cy - 285, cy + 285]) {
-        ctx.fillStyle = '#060812';
-        ctx.fillRect(40, trackY - 62, W - 80, 124);
-        ctx.fillStyle = '#364459';
-        ctx.fillRect(40, trackY - 28, W - 80, 4);
-        ctx.fillRect(40, trackY + 24, W - 80, 4);
-        ctx.fillStyle = 'rgba(86, 100, 128, 0.38)';
-        for (let tx = 60; tx < W - 60; tx += 36) {
-          ctx.fillRect(tx, trackY - 36, 10, 72);
-        }
-      }
-      ctx.fillStyle = 'rgba(255, 184, 77, 0.35)';
-      ctx.fillRect(40, cy - 210, W - 80, 6);
-      ctx.fillRect(40, cy + 204, W - 80, 6);
-    }
-
-    // Diegetic pixel drop-zone reticle
-    ctx.strokeStyle = 'rgba(255, 184, 77, 0.28)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(cx - 56, cy - 56, 112, 112);
-    ctx.strokeStyle = 'rgba(95, 168, 201, 0.24)';
-    ctx.strokeRect(cx - 38, cy - 38, 76, 76);
-  }
-
-  private drawExitThreshold(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, horizontal: boolean) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(45, 226, 230, 0.08)';
-    ctx.fillRect(x - w / 2, y - h / 2, w, h);
-
-    // Hazard caution chevron stripes along threshold
-    ctx.beginPath();
-    ctx.rect(x - w / 2, y - h / 2, w, h);
-    ctx.clip();
-    ctx.strokeStyle = 'rgba(255, 184, 0, 0.24)';
-    ctx.lineWidth = 6;
-    const span = Math.max(w, h) + 40;
-    for (let offset = -span; offset < span; offset += 22) {
-      ctx.beginPath();
-      ctx.moveTo(x - w / 2 + offset, y - h / 2 - 8);
-      ctx.lineTo(x - w / 2 + offset - 20, y + h / 2 + 8);
-      ctx.stroke();
-    }
-
-    // Twin floor LED guide strips
-    ctx.fillStyle = 'rgba(45, 226, 230, 0.72)';
-    if (horizontal) {
-      ctx.fillRect(x - w / 2 + 6, y - h / 2 + 2, 16, 3);
-      ctx.fillRect(x + w / 2 - 22, y - h / 2 + 2, 16, 3);
-    } else {
-      ctx.fillRect(x - w / 2 + 2, y - h / 2 + 6, 3, 16);
-      ctx.fillRect(x - w / 2 + 2, y + h / 2 - 22, 3, 16);
-    }
-    ctx.restore();
   }
 
   private bakeMudPit(ctx: CanvasRenderingContext2D, mud: MudProp) {
@@ -881,41 +399,6 @@ export class TerrainManager {
     return strike;
   }
 
-  spawnUplinkZone(playerPos: { x: number; y: number }): UplinkZone {
-    let sx = this.worldWidth / 2;
-    let sy = this.worldHeight / 2;
-
-    for (let i = 0; i < 20; i++) {
-      const rx = MathUtils.randomRange(220, this.worldWidth - 220);
-      const ry = MathUtils.randomRange(220, this.worldHeight - 220);
-      if (MathUtils.distance(rx, ry, playerPos.x, playerPos.y) < 320) continue;
-      let blocked = false;
-      for (const w of this.walls) {
-        if (MathUtils.pointInRect(rx, ry, w.x - 55, w.y - 55, w.width + 110, w.height + 110)) {
-          blocked = true;
-          break;
-        }
-      }
-      if (!blocked) {
-        sx = rx;
-        sy = ry;
-        break;
-      }
-    }
-
-    const zone: UplinkZone = {
-      id: this.nextId++,
-      x: sx,
-      y: sy,
-      radius: 85,
-      progress: 0,
-      lifeTime: 40,
-      completed: false,
-    };
-    this.uplinkZones.push(zone);
-    return zone;
-  }
-
   addFireZone(x: number, y: number, radius: number = 95, duration: number = 5.5, dps: number = 48): FireZone {
     const fire: FireZone = {
       id: this.nextId++,
@@ -943,40 +426,6 @@ export class TerrainManager {
     };
     this.acidPools.push(pool);
     return pool;
-  }
-
-  spawnSupplyCrate(playerPos: { x: number; y: number }): SupplyCrate {
-    let sx = this.worldWidth / 2;
-    let sy = this.worldHeight / 2;
-
-    for (let i = 0; i < 20; i++) {
-      const rx = MathUtils.randomRange(160, this.worldWidth - 160);
-      const ry = MathUtils.randomRange(160, this.worldHeight - 160);
-      if (MathUtils.distance(rx, ry, playerPos.x, playerPos.y) < 350) continue;
-      let blocked = false;
-      for (const w of this.walls) {
-        if (MathUtils.pointInRect(rx, ry, w.x - 28, w.y - 28, w.width + 56, w.height + 56)) {
-          blocked = true;
-          break;
-        }
-      }
-      if (!blocked) {
-        sx = rx;
-        sy = ry;
-        break;
-      }
-    }
-
-    const crate: SupplyCrate = {
-      id: this.nextId++,
-      x: sx,
-      y: sy,
-      radius: 20,
-      lifeTime: 35,
-      bobTimer: 0,
-    };
-    this.supplyCrates.push(crate);
-    return crate;
   }
 
   respawnBarrels(maxToRespawn: number = 6) {
@@ -1290,21 +739,6 @@ export class TerrainManager {
       if (a.duration <= 0) this.acidPools.splice(i, 1);
     }
 
-    for (let i = this.supplyCrates.length - 1; i >= 0; i--) {
-      const c = this.supplyCrates[i];
-      c.lifeTime -= dt;
-      c.bobTimer += dt * 4;
-      if (c.lifeTime <= 0) this.supplyCrates.splice(i, 1);
-    }
-
-    for (let i = this.uplinkZones.length - 1; i >= 0; i--) {
-      const u = this.uplinkZones[i];
-      u.lifeTime -= dt;
-      if (u.lifeTime <= 0 && !u.completed) {
-        this.uplinkZones.splice(i, 1);
-      }
-    }
-
     for (const g of this.laserGates) {
       if (g.activeTimer > 0) g.activeTimer = Math.max(0, g.activeTimer - dt);
       if (g.cooldown > 0) g.cooldown = Math.max(0, g.cooldown - dt);
@@ -1406,13 +840,11 @@ export class TerrainManager {
     if (this.subwayTrain.enabled) {
       this.renderSubwayTrackWarning(ctx);
     }
-    for (const u of this.uplinkZones) this.renderUplinkZone(ctx, u);
     for (const a of this.acidPools) this.renderAcidPool(ctx, a);
     for (const f of this.fireZones) this.renderFireZone(ctx, f);
     for (const mine of this.landmines) {
       if (!mine.isDetonated) this.renderLandmine(ctx, mine, assets);
     }
-    for (const c of this.supplyCrates) this.renderSupplyCrate(ctx, c, assets);
   }
 
   renderPropsLayer(
@@ -1463,32 +895,6 @@ export class TerrainManager {
     }
     for (const g of this.thrownGrenades) this.renderThrownGrenade(ctx, g);
     for (const s of this.orbitalStrikes) this.renderOrbitalStrike(ctx, s);
-  }
-
-  private renderUplinkZone(ctx: CanvasRenderingContext2D, u: UplinkZone) {
-    const ux = snapWorldPx(u.x);
-    const uy = snapWorldPx(u.y);
-    const r = snapWorldPx(u.radius);
-    const pulse = 0.2 + 0.08 * Math.sin(this.animTime * 5);
-
-    ctx.save();
-    ctx.translate(ux, uy);
-    ctx.fillStyle = `rgba(45, 226, 230, ${pulse.toFixed(2)})`;
-    ctx.fillRect(-r, -r, r * 2, r * 2);
-    ctx.strokeStyle = '#5fa8c9';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-r, -r, r * 2, r * 2);
-
-    if (u.progress > 0) {
-      ctx.fillStyle = '#060812';
-      ctx.fillRect(-38, -24, 76, 6);
-      ctx.fillStyle = '#6ba644';
-      ctx.fillRect(-36, -22, Math.round(72 * (u.progress / 100)), 2);
-    }
-
-    drawPixelText(ctx, `UPLINK ${Math.floor(u.progress)}%`, 0, -10, '#d0e4f7', 2, 'center', true);
-    drawPixelText(ctx, `HOLD ZONE ${Math.ceil(u.lifeTime)}S`, 0, 8, '#728cb5', 2, 'center', true);
-    ctx.restore();
   }
 
   private renderOrbitalStrike(ctx: CanvasRenderingContext2D, s: OrbitalStrike) {
@@ -1595,30 +1001,6 @@ export class TerrainManager {
 
     ctx.fillStyle = armed ? (blink ? '#d94a38' : '#7a2520') : '#ffb84d';
     ctx.fillRect(-2, -2, 4, 4);
-    ctx.restore();
-  }
-
-  private renderSupplyCrate(ctx: CanvasRenderingContext2D, c: SupplyCrate, assets?: GameAssets) {
-    const cx = snapWorldPx(c.x);
-    const cy = snapWorldPx(c.y);
-    ctx.save();
-    ctx.translate(cx, cy);
-
-    // Ground shadow
-    ctx.fillStyle = 'rgba(6, 8, 18, 0.58)';
-    ctx.fillRect(-16, -2, 32, 6);
-
-    const crateImg = assets?.pixelProps.crate;
-    if (GameAssets.isReady(crateImg)) {
-      // prop_crate is 36x20 native -> 36x20 world units (1 texel = 1 world unit, x2)
-      ctx.drawImage(crateImg, -18, -20, 36, 20);
-    } else {
-      ctx.fillStyle = '#060812';
-      ctx.fillRect(-18, -20, 36, 20);
-      ctx.fillStyle = '#d99a32';
-      ctx.fillRect(-16, -18, 32, 16);
-    }
-
     ctx.restore();
   }
 
@@ -2019,9 +1401,9 @@ export class TerrainManager {
     }
 
     const roofY = wy - facadeH;
-    ctx.fillStyle = this.currentMap === 'BIO_LAB' ? '#071414' : '#0c1021';
+    ctx.fillStyle = '#0c1021';
     ctx.fillRect(wx, roofY, ww, wh);
-    ctx.fillStyle = this.currentMap === 'BIO_LAB' ? '#235c54' : '#364459';
+    ctx.fillStyle = '#364459';
     ctx.fillRect(wx, roofY, ww, 2);
 
     const wallTex = assets?.pixelWalls[this.currentMap];

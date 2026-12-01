@@ -243,16 +243,6 @@ export interface OrbitalStrike {
   detonated: boolean;
 }
 
-export interface UplinkZone {
-  id: number;
-  x: number;
-  y: number;
-  radius: number;
-  progress: number; // 0..100
-  lifeTime: number;
-  completed: boolean;
-}
-
 export interface FireZone {
   id: number;
   x: number;
@@ -286,15 +276,6 @@ export interface AcidPool {
   duration: number;
   dps: number;
   tickTimer: number;
-}
-
-export interface SupplyCrate {
-  id: number;
-  x: number;
-  y: number;
-  radius: number;
-  lifeTime: number;
-  bobTimer: number;
 }
 
 export interface LaserGate {
@@ -362,15 +343,6 @@ export interface SubwayTrainState {
   cycleInterval: number;
 }
 
-export type WaveMutatorId = 'NONE' | 'LOW_GRAVITY_GORE' | 'ACID_STORM' | 'HYPER_ADRENALINE' | 'CRYO_BLACKOUT';
-
-export interface ExtractionBeacon {
-  x: number;
-  y: number;
-  radius: number;
-  holdProgress: number; // 0..1 (3.5s hold [E])
-  active: boolean;
-}
 
 export interface LightningArc {
   points: Vec2[];
@@ -388,7 +360,7 @@ export interface BeamEffect {
   width: number;
 }
 
-export type MapId = 'BEN_DAU_NGUON' | 'RUNG_DUOC' | 'DAU_NGUON' | 'SECTOR_04' | 'BIO_LAB' | 'HIGHWAY' | 'SUBWAY_RUINS';
+export type MapId = 'BEN_DAU_NGUON';
 
 export type WeatherType = 'ASH' | 'SPORES' | 'RAIN' | 'SPARKS';
 
@@ -576,32 +548,28 @@ export interface RogueMetaData {
   dog: RogueDogId[];
   /** Dem cao nhat da tru trong 1 lan choi */
   bestNight: number;
-  /** So chuong da hoan thanh (0..3) */
-  chaptersDone: number;
   /** Phuoc da hien Hon de chon truoc cho dem sau (id trong NIGHT_BLESSING_IDS, null = chua hien) */
   offeredBlessing: string | null;
   /** Tuoc hieu mo duoc o cac moc vo tan (dem 15/25/50) */
   titles: string[];
   /** So lan da ren suc manh vo tan (moi lan +5% sat thuong vinh vien) */
   dmgBonus: number;
+  /** Da hien man chuc mung moc dem 30 chua (M5 — chi 1 lan moi save) */
+  milestone30Shown: boolean;
 }
 
 export interface MetaSaveData {
   /** Audit 9.3: phien ban cau truc save — save cu khong co truong nay duoc
-   *  coi la v1 va migrate len v2 khi load (khong mat du lieu). */
+   *  coi la v1 va migrate len v3 khi load (khong mat du lieu). */
   saveVersion: number;
   highScore: number;
   bioShards: number;
   totalKillsAllTime: number;
   totalBossKills: number;
   totalBarrelKills: number;
-  bestWave: number;
   unlockedAchievements: string[];
   /** Journal page ids discovered on any run (Bến Đầu Nguồn) */
   journal: string[];
-  /** Highest Mùa Nước Đen chapter unlocked (1..3) and whether the story has been finished */
-  chapterUnlocked: number;
-  gameCompleted: boolean;
   /** Sinh tồn vô tận (Bến Đầu Nguồn): most nights survived */
   endlessBest: number;
   /** The five longest endless runs */

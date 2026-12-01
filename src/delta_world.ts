@@ -77,7 +77,7 @@ export const JOURNAL_PAGES: JournalPage[] = [
   {
     id: 'source',
     title: 'Hộp sắt dưới cột đo nước',
-    text: 'Vạch 73. Nước chạm đúng vạch thì nắp hộp mới hở. Bên trong: cây súng bắn cá của ông Ba và tấm bản đồ vẽ tay — con sông ngược lên phía bắc, qua rừng đước, tới một vòng tròn đen ghi "Đầu Nguồn". Chương sau bắt đầu từ đó.',
+    text: 'Vạch 73. Nước chạm đúng vạch thì nắp hộp mới hở. Bên trong: cây súng bắn cá của ông Ba và tấm bản đồ vẽ tay — con sông ngược lên phía bắc, qua rừng đước, tới một vòng tròn đen ghi "Đầu Nguồn".',
   },
   {
     id: 'bench',
@@ -88,71 +88,6 @@ export const JOURNAL_PAGES: JournalPage[] = [
     id: 'adapt',
     title: 'Người Chìm biết học',
     text: 'Đêm qua đánh chúng kiểu gì, đêm nay chúng chịu được kiểu đó. Đổi cách đánh mỗi đêm — đừng để chúng quen tay.',
-  },
-  {
-    id: 'mg_arrival',
-    title: 'Bảng gỗ chợ nổi Rạch Đước',
-    text: 'Chợ nổi bỏ hoang, ghe còn neo mà không người. Rừng đước ở đây thấp hơn bến cũ — nước lên là ngập gần hết, chỉ còn mấy gò cao.',
-  },
-  {
-    id: 'mg_skiff',
-    title: 'Xuồng ba lá',
-    text: 'Chiếc xuồng nhỏ lật úp dưới bùn, chỉ lộ ra khi nước ròng. Có nó thì lạch sâu không còn cản bước — chèo nhanh như đi bộ.',
-  },
-  {
-    id: 'mg_tree',
-    title: 'Cây đước ngàn năm',
-    text: 'Rễ cây quấn cả một cái miếu nhỏ. Người xưa nói cây này giữ đất cho cả rừng. Dưới rễ có khắc: "Nước Đen sinh ra từ cái hồ không đáy ở đầu nguồn."',
-  },
-  {
-    id: 'mg_fisher',
-    title: 'Ông Năm câu cá',
-    text: 'Ông Năm kẹt trên gò bên kia lạch sâu. Về làng rồi, sáng nào ông cũng câu được ít cá đem đổi — thêm tiền và đạn mỗi bình minh.',
-  },
-  {
-    id: 'mg_nest',
-    title: 'Ổ Người Chìm',
-    text: 'Bùn ở đây lõm thành hình người nằm co, hàng chục cái. Ban ngày chúng ngủ dưới nước — càng ra xa làng, đêm xuống càng nhiều.',
-  },
-  {
-    id: 'mg_map',
-    title: 'Bản đồ thượng nguồn',
-    text: 'Ai đó vẽ tiếp con sông lên phía bắc: một cái hồ tròn đen kịt, giữa hồ có bàn thờ. Bên lề ghi: "Phải đợi nước ròng nhất, hoặc đóng băng mặt hồ."',
-  },
-  {
-    id: 'src_gate',
-    title: 'Cổng đình đổ nát',
-    text: 'Đây là nơi người ta tế sông từ trước khi có làng. Rêu đen phủ cả mái. Nước hồ không có sóng, không phản chiếu gì — kể cả trăng.',
-  },
-  {
-    id: 'src_bones',
-    title: 'Bờ bắc hồ Đen',
-    text: 'Đồ cúng mục nát xếp thành vòng. Nước Đen không phải bệnh. Nó là lời nguyền của một người mẹ mất con dưới sông, đòi cả vùng phải chìm theo.',
-  },
-  {
-    id: 'src_altar',
-    title: 'Bàn thờ giữa hồ',
-    text: 'Bát hương nguội lạnh từ lâu. Bạn thắp lại một nén. Mặt hồ khẽ rùng mình. Đêm nay, Mẹ Nước Đen sẽ tự trồi lên.',
-  },
-  {
-    id: 'src_sunken',
-    title: 'Ghe chìm dưới hồ Đen',
-    text: 'Mũi ghe nhô lên khỏi mặt hồ mỗi khi nước ròng. Trong khoang còn nguyên lưới và mấy hũ gạo — người chèo đã bỏ lại tất cả mà chạy về phía đền.',
-  },
-  {
-    id: 'src_well',
-    title: 'Giếng cổ đầu nguồn',
-    text: 'Giếng đào trước cả làng, nước trong veo dù hồ bên cạnh đen kịt. Dân làng tin nước giếng này rửa được lời nguyền — uống một ngụm là bớt sợ.',
-  },
-  {
-    id: 'src_fisher',
-    title: 'Bà Sáu câu cá',
-    text: 'Bà Sáu kẹt bên kia hồ từ hôm nước đen dâng. Bà bảo cá ở đây ăn mồi đen mà vẫn sống — ai câu được cá hồ Đen thì đem về làng đổi lấy tiền.',
-  },
-  {
-    id: 'ending',
-    title: 'Nước có nguồn',
-    text: 'Mẹ Nước Đen chìm xuống lần cuối. Sáng ra, nước hồ trong dần từ giữa ra ngoài, rồi trôi xuôi về rừng đước, về bến cũ. Ở làng, Bà Tư thắp nhang cho những người không về. Mùa nước đen đã hết.',
   },
   {
     id: 'healer',
@@ -645,7 +580,7 @@ export class DeltaWorld {
   private placeHouses() {
     const L = this.layout;
     const rnd = this.seedRnd;
-    const weights = L.ground === 'BLIGHT' ? [2, 1, 4, 2, 3] : L.ground === 'MANGROVE' ? [3, 1, 2, 3, 4] : [4, 3, 2, 2, 2];
+    const weights = [4, 3, 2, 2, 2];
     const pickStyle = () => {
       let t = rnd() * weights.reduce((a, b) => a + b, 0);
       for (let i = 0; i < weights.length; i++) if ((t -= weights[i]) < 0) return i;
@@ -869,12 +804,7 @@ export class DeltaWorld {
     const BED = [rgb(0x2e281f), rgb(0x3a3227)];
     const MUD = [rgb(0x5a4430), rgb(0x67503a), rgb(0x4d3a29)];
     const SILT = [rgb(0x7a6a45), rgb(0x6c6a3c)];
-    const GRASS =
-      this.layout.ground === 'BLIGHT'
-        ? [rgb(0x3a3a2c), rgb(0x45443a), rgb(0x524d3c), rgb(0x6a5f48)]
-        : this.layout.ground === 'MANGROVE'
-          ? [rgb(0x2f5330), rgb(0x3b6436), rgb(0x48713c), rgb(0x5f8a46)]
-          : [rgb(0x3f6b34), rgb(0x4f7d3b), rgb(0x5d8c43), rgb(0x76a34f)];
+    const GRASS = [rgb(0x3f6b34), rgb(0x4f7d3b), rgb(0x5d8c43), rgb(0x76a34f)];
     const YARD = [rgb(0x8c7452), rgb(0x7d6748), rgb(0x9a8360)];
     const CONC = [rgb(0x8f8c85), rgb(0x87847c), rgb(0x98958c), rgb(0x8a8578)];
     const PATH = [rgb(0x95795a), rgb(0x806849)];
@@ -995,7 +925,7 @@ export class DeltaWorld {
     }
 
     // Hand-placed-looking detail stamps (deterministic): grass tufts, reeds, stones, flowers
-    let seed = 7919 + this.layout.chapter * 101;
+    let seed = 8020; // single map (was CH1: 7919 + 1*101)
     const rnd = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
@@ -1589,7 +1519,7 @@ export class DeltaWorld {
     // giu nguyen nhu truoc (ho den dam hon nuoc thuong 1 chut).
     const tone = (hex: string, a: number) =>
       pack(parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16), a);
-    const black = this.layout.water === 'BLACK';
+    const black = false; // single river map: never black water
     const R = black ? WATER_RAMP_BLACK : WATER_RAMP;
     const A = black ? [230, 190, 150, 220, 240, 250] : [240, 190, 140, 205, 230, 242];
     const FOAM = tone(R[0], A[0]);
@@ -1821,7 +1751,8 @@ export class DeltaWorld {
     // + loi sang, nuoc nong tone WATER_RAMP[6]. Moi o 256x160 world co dung 1
     // diem co dinh (vi tri + lech chu ky theo hash), sang 0.6 s trong vong
     // 5 s: 1 px -> 3 px -> 5 px -> tach doi. Ho den dung WATER_RAMP_BLACK.
-    const black = this.layout.water === 'BLACK';
+    // M1: chi con 1 map song — khong bao gio co ho den.
+    const black = false;
     {
       const gx0 = Math.floor(vLeft / GLINT_CELL_W) * GLINT_CELL_W;
       const gy0 = Math.floor(vTop / GLINT_CELL_H) * GLINT_CELL_H;
@@ -1988,38 +1919,6 @@ export class DeltaWorld {
       ctx.fillRect(Math.round(wx * 0.5) * 2, Math.round(wy * 0.5) * 2, 24 + (i % 3) * 12, 2);
     }
     ctx.globalAlpha = 1;
-
-    // Re duoc chuong 2: cum re chong nho khoi mat nuoc nong ven bo, dung yen
-    // theo hash, chi o rung duoc.
-    if (this.layout.ground === 'MANGROVE') {
-      const rx0 = Math.floor(vLeft / 36) * 36;
-      const ry0 = Math.floor(vTop / 30) * 30;
-      for (let y = ry0; y < vTop + vH; y += 30) {
-        for (let x = rx0; x < vLeft + vW; x += 36) {
-          const hx = hash2(x, y);
-          if (hx < 0.72) continue;
-          const rd = this.cellDepth(x, y);
-          if (rd < 0.02 || rd > 0.12) continue;
-          const bx = Math.round(x * 0.5) * 2;
-          const by = Math.round(y * 0.5) * 2;
-          for (let k = -1; k <= 1; k++) {
-            const hgt = 4 + Math.floor(hash2(x + k * 7, y) * 4) * 2;
-            ctx.fillStyle = '#2a2018';
-            ctx.fillRect(bx + k * 6, by - hgt, 2, hgt);
-            ctx.fillStyle = '#5a6a3a';
-            ctx.fillRect(bx + k * 6, by - hgt, 2, 2);
-          }
-          // P3 step 5: duong tiep xuc duoi khom re (2 doan ben + 1 doan
-          // duoi), nhap nhay theo pulse — cung mau bot nhu vet liem.
-          ctx.globalAlpha = 0.75;
-          ctx.fillStyle = contactCol;
-          if (Math.sin((bx - 10) * 0.9 + by * 0.4 - lapPhase2) > 0.3) ctx.fillRect(bx - 14, by + 2, 10, 2);
-          if (Math.sin((bx + 10) * 0.9 + by * 0.4 - lapPhase2) > 0.3) ctx.fillRect(bx + 4, by + 2, 10, 2);
-          if (Math.sin(bx * 0.9 + (by + 6) * 0.4 - lapPhase2) > 0.3) ctx.fillRect(bx - 6, by + 6, 12, 2);
-          ctx.globalAlpha = 1;
-        }
-      }
-    }
 
     // Lục bình rafts drifting slowly with the current
     if (!this.hyacinths) {

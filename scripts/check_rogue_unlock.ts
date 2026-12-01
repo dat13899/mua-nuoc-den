@@ -215,7 +215,7 @@ must(html, /id="openRogueFromOverBtn"/, 'man game-over thieu nut MO KHOA');
 must(html, /id="honValue"/, 'HUD thieu pill Hon');
 must(html, /id="finalHonEarned"/, 'man game-over thieu o Hon nhan duoc');
 must(ui, /openRogueDialog\(/, 'ui.ts thieu openRogueDialog');
-must(ui, /ĐÊM CAO NHẤT.*CHƯƠNG ĐÃ QUA.*CẤP HIỂM/, 'dialog chua hien ky luc dem/chuong/cap hiem');
+must(ui, /ĐÊM CAO NHẤT.*CẤP HIỂM/, 'dialog chua hien ky luc dem/cap hiem (M10: khong con CHUONG DA QUA)');
 must(game, /private openRogueDialog\(\)/, 'game.ts thieu phuong thuc openRogueDialog');
 must(game, /this\.meta\.data\.meta\.bestNight = Math\.max\(this\.meta\.data\.meta\.bestNight, this\.nightNumber\)/, 'game-over chua cap nhat ky luc dem cao nhat');
 must(game, /honEarned: this\.honEarnedRun/, 'game-over chua truyen Hon kiem duoc vao dialog');

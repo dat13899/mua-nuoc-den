@@ -1,6 +1,6 @@
 import { Player } from './player';
-import { TerrainManager, MAP_CATALOG } from './terrain';
-import { WaveSpawner, ItemDrop, DropType } from './spawner';
+import { TerrainManager, getMapMeta } from './terrain';
+import { WaveSpawner } from './spawner';
 import { Zombie, ZOMBIE_DEFINITIONS } from './zombie';
 import type { MeleeId, MeleeDef } from './melee';
 import { ATTRS, SKILLS, SKILL_ORDER, SKILL_MAX, SKILL_KEYS, type Attr, type Character, type SkillId } from './character';
@@ -10,7 +10,6 @@ import {
   PerkConfig,
   PerkId,
   DifficultyMode,
-  MapId,
   OperatorId,
   AchievementDef,
   GameSettings,
@@ -21,8 +20,7 @@ import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GU
 import { NIGHT_BLESSING_IDS, NIGHT_BLESSING_DEFS, blessingDpsMult } from './rogue_night';
 import type { RogueGunId, RogueCharmId, RogueDogId, RogueMetaData } from './types';
 import { MetaManager, META_UPGRADE_DEFS } from './meta';
-import { JOURNAL_PAGES } from './delta_world';
-import { isRiverMap } from './delta_chapters';
+import { JOURNAL_PAGES, DELTA_MAP } from './delta_world';
 import { folkPortraits, weaponIcons, buildWeaponIcons, drownedThumbs } from './sprite_gen';
 import { OPERATOR_CATALOG, getOperatorById } from './operators';
 import { ACHIEVEMENTS } from './achievements';
@@ -76,8 +74,6 @@ export interface ArmoryActions {
 
 export class UIController {
   private canvas: HTMLCanvasElement;
-  private minimapCanvas: HTMLCanvasElement;
-  private minimapCtx: CanvasRenderingContext2D | null;
 
   private damageVignette: HTMLElement;
   private overdriveVignette: HTMLElement;
@@ -149,7 +145,6 @@ export class UIController {
   private villageLevelValue: HTMLElement;
 
   private waveTitle: HTMLElement;
-  private mutatorBadge: HTMLElement;
   private waveRemaining: HTMLElement;
   private waveFill: HTMLElement;
   private intermissionBar: HTMLElement;
@@ -212,6 +207,7 @@ export class UIController {
   private rogueDialog: HTMLDialogElement;
   private pauseDialog: HTMLDialogElement;
   private gameOverDialog: HTMLDialogElement;
+  private milestoneDialog: HTMLDialogElement;
   private howtoDialog: HTMLDialogElement;
 
   lightBtn: HTMLButtonElement;
@@ -233,8 +229,6 @@ export class UIController {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.minimapCanvas = this.el('minimapCanvas') as HTMLCanvasElement;
-    this.minimapCtx = this.minimapCanvas.getContext('2d');
 
     this.damageVignette = this.el('damageVignette');
     this.overdriveVignette = this.el('overdriveVignette');
@@ -286,7 +280,6 @@ export class UIController {
     this.villageLevelValue = this.el('villageLevelValue');
 
     this.waveTitle = this.el('waveTitle');
-    this.mutatorBadge = this.el('mutatorBadge');
     this.waveRemaining = this.el('waveRemaining');
     this.waveFill = this.el('waveFill');
     this.intermissionBar = this.el('intermissionBar');
@@ -361,6 +354,7 @@ export class UIController {
     this.rogueDialog = this.el('rogueDialog') as HTMLDialogElement;
     this.pauseDialog = this.el('pauseDialog') as HTMLDialogElement;
     this.gameOverDialog = this.el('gameOverDialog') as HTMLDialogElement;
+    this.milestoneDialog = this.el('milestoneDialog') as HTMLDialogElement;
     this.howtoDialog = this.el('howtoDialog') as HTMLDialogElement;
 
     this.lightBtn = this.el('lightBtn') as HTMLButtonElement;
@@ -938,20 +932,10 @@ export class UIController {
       this.wavePill ??
         (this.clockLabel && this.clockSub
           ? this.clockSub
-          : spawner.extractionWindowOpen
-            ? 'RÚT HAY Ở LẠI?'
-            : spawner.isIntermission
-              ? 'CHUẨN BỊ ĐỢT MỚI'
-              : `ĐỢT ${waveNum} · CÒN ${remaining}`)
+          : spawner.isIntermission
+            ? 'CHUẨN BỊ ĐỢT MỚI'
+            : `ĐỢT ${waveNum} · CÒN ${remaining}`)
     );
-
-    const mutLabel = spawner.getMutatorLabel();
-    if (mutLabel) {
-      this.mutatorBadge.removeAttribute('hidden');
-      this.setCachedText('mutator', this.mutatorBadge, mutLabel);
-    } else {
-      this.mutatorBadge.setAttribute('hidden', '');
-    }
 
     if (this.clockLabel) {
       if (this.restHint) {
@@ -968,32 +952,14 @@ export class UIController {
       this.setCachedText(
         'inter',
         this.intermissionText,
-        spawner.extractionWindowOpen
-          ? 'CỘT HIỆU ĐÃ SÁNG! GIỮ [E] ĐỂ RÚT, HOẶC Ở LẠI'
-          : `Đợt mới sau ${Math.ceil(spawner.intermissionTimer)} giây`
+        `Đợt mới sau ${Math.ceil(spawner.intermissionTimer)} giây`
       );
-      this.setCachedText(
-        'skipBtn',
-        this.skipWaveBtn,
-        spawner.extractionWindowOpen ? 'OVERSTAY PROTOCOL [Enter]' : 'VÀO ĐỢT NGAY [Enter]'
-      );
+      this.setCachedText('skipBtn', this.skipWaveBtn, 'VÀO ĐỢT NGAY [Enter]');
     } else {
       this.intermissionBar.setAttribute('hidden', '');
     }
 
-    if (spawner.extractionWindowOpen && spawner.extractionBeacon) {
-      const pct = Math.floor(spawner.extractionBeacon.holdProgress * 100);
-      this.objectivePanel.removeAttribute('hidden');
-      this.setCachedText(
-        'obj',
-        this.objectiveText,
-        pct > 0 ? `EXTRACTING TO CHOPPER // ${pct}%` : 'CỘT HIỆU ĐÃ SẴN · GIỮ [E] ĐỂ RÚT, [Enter] ĐỂ Ở LẠI'
-      );
-    } else if (terrain.uplinkZones.length > 0) {
-      const u = terrain.uplinkZones[0];
-      this.objectivePanel.removeAttribute('hidden');
-      this.setCachedText('obj', this.objectiveText, `UPLINK SYNC ${Math.floor(u.progress)}% // ${Math.ceil(u.lifeTime)}s`);
-    } else if (terrain.subwayTrain.enabled && terrain.subwayTrain.warningTimer > 0) {
+    if (terrain.subwayTrain.enabled && terrain.subwayTrain.warningTimer > 0) {
       this.objectivePanel.removeAttribute('hidden');
       this.setCachedText('obj', this.objectiveText, `⚠ TÀU TỐC HÀNH (${terrain.subwayTrain.warningTimer.toFixed(1)}s) — TRÁNH RAY TRÊN!`);
     } else {
@@ -1092,122 +1058,6 @@ export class UIController {
     this.setCachedText('expLabel', this.expLabel, `CẤP ${lv} · EXP ${cur}/${nd}`);
   }
 
-  renderMinimap(terrain: TerrainManager, player: Player, zombies: Zombie[], drops: ItemDrop[], extractionBeacon?: { x: number; y: number } | null) {
-    const ctx = this.minimapCtx;
-    if (!ctx) return;
-
-    const mw = this.minimapCanvas.width;
-    const mh = this.minimapCanvas.height;
-    // H4: minimap tron 184x184 — ti le dong nhat + letterbox (can giua) de
-    // ban do arena chu nhat khong meo khi ve vao canvas vuong.
-    const s = Math.min(mw / terrain.worldWidth, mh / terrain.worldHeight);
-    const ox = (mw - terrain.worldWidth * s) / 2;
-    const oy = (mh - terrain.worldHeight * s) / 2;
-    const X = (x: number) => ox + x * s;
-    const Y = (y: number) => oy + y * s;
-
-    ctx.clearRect(0, 0, mw, mh);
-    // Audit2 3.2: minimap arena sang hon — nen toi xanh (#1c2637) thay vi gan
-    // den (#05070b) de tuong (#8a9bb8) tuong phan doc duoc. Minimap nay chi
-    // dung cho arena (!terrain.delta) nen khong anh huong map song.
-    // H8 4.2: audit 3 do vung minimap mean 35.4, 49% pixel gan den — nen cu
-    // (#1c2637, mean ~40) van toi; nang len #2e3d5c (mean ~66), tuong van
-    // #8a9bb8 doc duoc tren nen moi.
-    ctx.fillStyle = '#2e3d5c';
-    ctx.fillRect(0, 0, mw, mh);
-
-    ctx.fillStyle = 'rgba(120, 80, 40, 0.5)';
-    for (const m of terrain.mudPits) {
-      ctx.fillRect(X(m.x), Y(m.y), m.width * s, m.height * s);
-    }
-
-    ctx.fillStyle = '#8a9bb8';
-    for (const w of terrain.walls) {
-      // H8 4.2: tuong day toi thieu 2px (goc H8 dung sx/sy cua renderMinimap
-      // cu; D1 H4 da viet lai dung ti le dong nhat s + letterbox X()/Y() nen
-      // giu mapping moi, chi lay muc 2px cua H8).
-      ctx.fillRect(X(w.x), Y(w.y), Math.max(2, w.width * s), Math.max(2, w.height * s));
-    }
-
-    ctx.fillStyle = 'rgba(255, 94, 58, 0.75)';
-    for (const f of terrain.fireZones) {
-      ctx.beginPath();
-      ctx.arc(X(f.x), Y(f.y), Math.max(2, f.radius * s), 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    for (const u of terrain.uplinkZones) {
-      ctx.strokeStyle = '#2de2e6';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(X(u.x), Y(u.y), Math.max(4, u.radius * s), 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    for (const b of terrain.barrels) {
-      if (!b.isExploded) {
-        ctx.fillStyle = b.variant === 'CRYO' ? '#2de2e6' : '#ff5e3a';
-        ctx.fillRect(X(b.x) - 1, Y(b.y) - 1, 2.5, 2.5);
-      }
-    }
-
-    ctx.fillStyle = '#2de2e6';
-    for (const t of terrain.turrets) {
-      ctx.fillRect(X(t.x) - 1.5, Y(t.y) - 1.5, 3, 3);
-    }
-
-    ctx.fillStyle = '#ffb800';
-    for (const c of terrain.supplyCrates) {
-      ctx.beginPath();
-      ctx.arc(X(c.x), Y(c.y), 3.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    if (extractionBeacon) {
-      ctx.strokeStyle = '#2de2e6';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(X(extractionBeacon.x), Y(extractionBeacon.y), 5.5, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    for (const d of drops) {
-      ctx.fillStyle = d.type === DropType.MEDKIT ? '#34d399' : d.type === DropType.ARMOR ? '#2de2e6' : '#ffb800';
-      ctx.beginPath();
-      ctx.arc(X(d.x), Y(d.y), 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    for (const z of zombies) {
-      if (z.isDead) continue;
-      if (z.config.type === 'BOSS') {
-        ctx.fillStyle = '#ffb800';
-        ctx.beginPath();
-        ctx.arc(X(z.x), Y(z.y), 4, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        ctx.fillStyle = z.affix !== 'NONE' ? '#c084fc' : '#ff3b5c';
-        ctx.fillRect(X(z.x) - 1.2, Y(z.y) - 1.2, 2.5, 2.5);
-      }
-    }
-
-    if (!player.isDead) {
-      const px = X(player.x);
-      const py = Y(player.y);
-      ctx.fillStyle = 'rgba(45, 226, 230, 0.25)';
-      ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.arc(px, py, 16, player.aimAngle - 0.45, player.aimAngle + 0.45);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = '#2de2e6';
-      ctx.beginPath();
-      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
   /**
    * Audit 10.8: 1 cho mo/dong dialog — showModal goi 2 lan se throw nen mo
    * phai kiem tra .open; close() tren dialog dong la no-op nhung giu guard
@@ -1248,8 +1098,7 @@ export class UIController {
   openStartDialog(
     meta: MetaManager,
     selectedOperator: OperatorId,
-    selectedMap: MapId,
-    onDeploy: (opId: OperatorId, mapId: MapId, difficulty: DifficultyMode) => void,
+    onDeploy: (opId: OperatorId, difficulty: DifficultyMode) => void,
     onOpenLab: () => void,
     onOpenRogue: () => void,
     onOpenCodex: () => void,
@@ -1262,7 +1111,7 @@ export class UIController {
       // Dai tien trinh da choi: doc ngay tu du lieu meta san co, khong can choi them
       this.el('progBestScore').textContent = meta.data.highScore.toLocaleString('en-US');
       this.el('progEndlessBest').textContent = `${meta.data.endlessBest} đêm`;
-      this.el('progChapter').textContent = meta.data.gameCompleted ? 'Đã phá đảo' : `${meta.data.chapterUnlocked}/3 chương`;
+      this.el('progChapter').textContent = `VÔ TẬN · KỶ LỤC ${meta.data.endlessBest} ĐÊM`;
       this.el('progKills').textContent = meta.data.totalKillsAllTime.toLocaleString('en-US');
     };
     refreshHeader();
@@ -1326,74 +1175,29 @@ export class UIController {
     }
     renderDossier(selectedOperator);
 
-    const thumbByMap: Record<MapId, string> = {
-      BEN_DAU_NGUON: 'linear-gradient(160deg, #6f9a4a 0 45%, #8a6a44 45% 60%, #2f6f86 60%)',
-      RUNG_DUOC: 'linear-gradient(160deg, #2f5330 0 40%, #4a3a2a 40% 52%, #2f6f86 52% 70%, #2f5330 70%)',
-      DAU_NGUON: 'radial-gradient(circle at 50% 40%, #0e0816 0 35%, #45443a 36%)',
-      SECTOR_04: "url('/assets/pixel/atlas_sector_04.png') 0 0 / auto 32px",
-      BIO_LAB: "url('/assets/pixel/atlas_bio_lab.png') 0 0 / auto 32px",
-      HIGHWAY: "url('/assets/pixel/atlas_highway.png') 0 0 / auto 32px",
-      SUBWAY_RUINS: "url('/assets/pixel/atlas_subway_ruins.png') 0 0 / auto 32px",
-    };
+    // M7: chi con 1 map — the duy nhat hien thi, khong chon; bang song sot luon hien.
     const mapGrid = this.el('mapCardsGrid');
     mapGrid.innerHTML = '';
-    const chapterOf: Partial<Record<MapId, number>> = { BEN_DAU_NGUON: 1, RUNG_DUOC: 2, DAU_NGUON: 3 };
-    for (const m of MAP_CATALOG) {
-      const lbl = document.createElement('label');
-      lbl.className = 'map-card-label';
-      const ch = chapterOf[m.id];
-      if (ch) lbl.dataset.ch = String(ch);
-      const locked = ch !== undefined && ch > meta.data.chapterUnlocked;
-      if (locked) lbl.classList.add('locked-medal');
-      lbl.innerHTML = `
-        <div class="map-card-top">
-          <input type="radio" name="mapSelect" value="${m.id}" ${m.id === selectedMap && !locked ? 'checked' : ''} ${locked ? 'disabled' : ''} />
-          <span class="map-tile-thumb" style="background:${thumbByMap[m.id]}; image-rendering: pixelated"></span>
-          <span>${m.name}</span>
-        </div>
-        <span class="map-card-sub">${TACTICAL_ICONS.weather} ${m.subtitle}</span>
-        <span class="map-card-desc">${locked ? `${TACTICAL_ICONS.lock} Qua chương ${(ch ?? 2) - 1} rồi mới mở.` : m.description}</span>
-      `;
-      if (ch === undefined) lbl.classList.add('arena-card');
-      mapGrid.appendChild(lbl);
-    }
-    const arenaToggle = document.createElement('button');
-    arenaToggle.type = 'button';
-    arenaToggle.className = 'secondary-btn arena-toggle';
-    arenaToggle.textContent = 'Đấu trường cũ ▸';
-    arenaToggle.onclick = () => {
-      const open = mapGrid.classList.toggle('show-arena');
-      arenaToggle.textContent = open ? 'Đấu trường cũ ▾' : 'Đấu trường cũ ▸';
-    };
-    if (!isRiverMap(selectedMap)) mapGrid.classList.add('show-arena');
-    mapGrid.appendChild(arenaToggle);
-    // mode switch at the top: endless (map 1 only, with the record) or the chapters
-    const mode = document.createElement('div');
-    mode.className = 'mode-switch';
-    mode.innerHTML = `<input type="checkbox" id="endlessToggle" checked hidden />
-      <button type="button" data-mode="endless" class="on"><b>Sinh tồn vô tận</b><small>Kỷ lục ${meta.data.endlessBest} đêm</small></button>
-      <button type="button" data-mode="story"><b>Theo chương</b><small>Ba đêm mỗi khúc sông</small></button>`;
-    mapGrid.prepend(mode);
-    // the five longest endless runs, shown under the switch while endless is picked
+    const m = getMapMeta(DELTA_MAP);
+    const card = document.createElement('div');
+    card.className = 'map-card-label';
+    card.innerHTML = `
+      <div class="map-card-top">
+        <span class="map-tile-thumb" style="background:linear-gradient(160deg, #6f9a4a 0 45%, #8a6a44 45% 60%, #2f6f86 60%); image-rendering: pixelated"></span>
+        <span>${m.name}</span>
+      </div>
+      <span class="map-card-sub">${TACTICAL_ICONS.weather} ${m.subtitle}</span>
+      <span class="map-card-desc">${m.description}</span>
+    `;
+    mapGrid.appendChild(card);
+    // the five longest endless runs, always shown under the map card
     const board = document.createElement('div');
     board.className = 'endless-board';
     const runs = meta.data.endlessRuns ?? [];
     board.innerHTML = runs.length
       ? `<b>Bảng sống sót</b>` + runs.map((r, i) => `<div><span>${i + 1}.</span><em>${r.nights} đêm</em><small>${r.kills} con · cấp ${r.level} · ${r.date}</small></div>`).join('')
       : '<b>Bảng sống sót</b><small>Chưa có ván nào. Xuống ghe đi!</small>';
-    mode.after(board);
-    const box = mode.querySelector('#endlessToggle') as HTMLInputElement;
-    const setMode = (endless: boolean) => {
-      box.checked = endless;
-      mapGrid.classList.toggle('endless-on', endless);
-      mode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b.dataset.mode === 'endless') === endless));
-      if (endless) {
-        const first = mapGrid.querySelector('input[value="BEN_DAU_NGUON"]') as HTMLInputElement | null;
-        if (first) first.checked = true;
-      }
-    };
-    mode.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode === 'endless')));
-    setMode(true);
+    mapGrid.appendChild(board);
 
     this.el('openLabFromStartBtn').onclick = () => onOpenLab();
     this.el('openRogueFromStartBtn').onclick = () => onOpenRogue();
@@ -1403,10 +1207,8 @@ export class UIController {
 
     this.el('deployBtn').onclick = async () => {
       const diffEl = document.querySelector('input[name="difficulty"]:checked') as HTMLInputElement | null;
-      const mapEl = document.querySelector('input[name="mapSelect"]:checked') as HTMLInputElement | null;
       const opEl = document.querySelector('input[name="operatorSelect"]:checked') as HTMLInputElement | null;
       const diff: DifficultyMode = (diffEl?.value as DifficultyMode) || 'STANDARD';
-      const mapId: MapId = (mapEl?.value as MapId) || 'BEN_DAU_NGUON';
       const opId: OperatorId = (opEl?.value as OperatorId) || 'VANGUARD';
       // Fix text loading: dong menu TRUOC khi hien loading. Dialog mo bang
       // showModal nam o top layer, tren moi z-index, nen loading hien truoc se
@@ -1418,7 +1220,7 @@ export class UIController {
       this.showRunLoading('Đang dọn làng...');
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       this.focusCanvas();
-      onDeploy(opId, mapId, diff);
+      onDeploy(opId, diff);
       await new Promise((r) => requestAnimationFrame(r));
       this.hideRunLoading();
     };
@@ -1502,7 +1304,7 @@ export class UIController {
 
   openCodexDialog(meta: MetaManager) {
     this.el('medalCountTab').textContent = `${meta.data.unlockedAchievements.length}/${ACHIEVEMENTS.length}`;
-    this.el('codexCareerStats').innerHTML = `<span>${TACTICAL_ICONS.skull} Đã hạ ${meta.data.totalKillsAllTime}</span><span>${TACTICAL_ICONS.trophy} Xa nhất: đợt ${meta.data.bestWave}</span>`;
+    this.el('codexCareerStats').innerHTML = `<span>${TACTICAL_ICONS.skull} Đã hạ ${meta.data.totalKillsAllTime}</span><span>${TACTICAL_ICONS.trophy} Xa nhất: ${meta.data.endlessBest} đêm</span>`;
 
     this.el('journalCountTab').textContent = `${meta.data.journal.length}/${JOURNAL_PAGES.length}`;
     const renderTab = (tab: 'medals' | 'weapons' | 'enemies' | 'journal') => {
@@ -2112,7 +1914,7 @@ export class UIController {
     const render = () => {
       const meta = getMeta();
       this.el('rogueHonValue').textContent = `${meta.hon}`;
-      this.el('rogueRecords').textContent = `ĐÊM CAO NHẤT ${meta.bestNight} · CHƯƠNG ĐÃ QUA ${meta.chaptersDone} · CẤP HIỂM ${meta.danger}${meta.titles.length ? ` · TƯỚC HIỆU: ${meta.titles.join(', ')}` : ''}`;
+      this.el('rogueRecords').textContent = `ĐÊM CAO NHẤT ${meta.bestNight} · CẤP HIỂM ${meta.danger}${meta.titles.length ? ` · TƯỚC HIỆU: ${meta.titles.join(', ')}` : ''}`;
       const guns = this.el('rogueGuns');
       guns.innerHTML = '';
       for (const id of ROGUE_GUN_IDS) {
@@ -2366,5 +2168,22 @@ export class UIController {
     };
 
     this.openDialog(this.gameOverDialog);
+  }
+
+  /** M5: man chuc mung moc dem 30 — dialog kieu ending nhung cho choi tiep. */
+  openMilestoneDialog(title: string, text: string, onContinue: () => void, badge?: string) {
+    this.el('milestoneTitle').textContent = title;
+    if (badge) this.el('milestoneBadge').textContent = badge;
+    this.el('milestoneStory').textContent = text;
+    this.el('milestoneContinueBtn').onclick = () => {
+      this.closeDialog(this.milestoneDialog, 'continue');
+      this.milestoneDialog.returnValue = '';
+      onContinue();
+    };
+    this.milestoneDialog.onclose = () => {
+      this.milestoneDialog.returnValue = '';
+      if (!this.isAnyModalOpen()) this.focusCanvas();
+    };
+    this.openDialog(this.milestoneDialog);
   }
 }

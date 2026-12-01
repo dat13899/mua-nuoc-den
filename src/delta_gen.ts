@@ -62,76 +62,37 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
 
   let baseLevel = 0.56;
   let baseAmp = 0.22;
-  if (base.ground === 'MANGROVE') {
-    baseLevel = 0.42;
-    baseAmp = 0.26;
-  } else if (base.ground === 'BLIGHT') {
-    baseLevel = 0.5;
-    baseAmp = 0.24;
-  }
   const landNoise = (x: number, y: number) =>
     baseLevel + (valueNoise((x + nox) / (260 * S), (y + noy) / (260 * S)) - 0.5) * baseAmp + (valueNoise((x + nox) / 90 + 40, (y + noy) / 90) - 0.5) * 0.08;
 
   // ---- water ---------------------------------------------------------------------------------
   let river: Channel | null = null;
-  let lake: { x: number; y: number; r: number } | null = null;
-  if (base.ground === 'DELTA') {
-    const y0 = H * R(0.62, 0.72);
-    const amp = R(80, 180) * S;
-    const per = R(320, 520) * S;
-    const ph = R(0, 6.28);
-    const ph2 = R(0, 6.28);
-    river = {
-      horiz: true,
-      c: (x) => y0 + amp * Math.sin(x / per + ph) + amp * 0.35 * Math.sin(x / (per * 0.47) + ph2),
-      half: (x) => (150 + 35 * Math.sin(x / 250)) * S * 0.9,
-      slope: 230 * S,
-      // deep enough that mid-river can never be waded, even at the lowest ebb
-      bed: -0.15,
-      from: -400,
-      to: W + 400,
-    };
-    channels.push(river);
-    const canals = 1 + Math.floor(rnd() * 2);
-    for (let i = 0; i < canals; i++) {
-      const x0 = W * (0.2 + (0.6 * (i + R(0.2, 0.8))) / canals);
-      const ph3 = R(0, 6.28);
-      const wob = R(40, 70) * S;
-      const startY = H * R(0.12, 0.3);
-      channels.push({ horiz: false, c: (y) => x0 + wob * Math.sin(y / (150 * S) + ph3), half: () => 36 * S, slope: 110 * S, bed: -0.06, from: startY, to: H + 400 });
-    }
-    const ponds = 1 + Math.floor(rnd() * 2);
-    for (let i = 0; i < ponds; i++) holes.push({ x: R(W * 0.1, W * 0.9), y: R(H * 0.12, H * 0.45), r: R(110, 190) * S, bed: 0.08, squash: 1 });
-  } else if (base.ground === 'MANGROVE') {
-    const n = 2 + Math.floor(rnd() * 2);
-    for (let i = 0; i < n; i++) {
-      const x0 = W * (0.12 + (0.76 * (i + R(0.25, 0.75))) / n);
-      const ph = R(0, 6.28);
-      const amp = R(70, 120) * S;
-      const per = R(190, 260) * S;
-      channels.push({ horiz: false, c: (y) => x0 + amp * Math.sin(y / per + ph), half: () => 84 * S, slope: 150 * S, bed: -0.05, from: -400, to: H + 400 });
-    }
-    const y0 = H * R(0.55, 0.75);
-    const ph = R(0, 6.28);
-    channels.push({ horiz: true, c: (x) => y0 + 80 * S * Math.sin(x / (260 * S) + ph), half: () => 70 * S, slope: 140 * S, bed: -0.03, from: -400, to: W + 400 });
-    river = channels[channels.length - 1];
-  } else {
-    lake = { x: W * R(0.3, 0.7), y: H * R(0.26, 0.42), r: R(230, 300) * S };
-    holes.push({ x: lake.x, y: lake.y, r: lake.r, bed: -0.12, squash: 1.15 });
-    const oy = lake.y + lake.r * R(0.8, 1.2);
-    const ph = R(0, 6.28);
-    const east = rnd() < 0.5;
-    channels.push({
-      horiz: true,
-      c: (x) => oy + 60 * S * Math.sin(x / (210 * S) + ph),
-      half: () => 60 * S,
-      slope: 120 * S,
-      bed: 0,
-      from: east ? lake.x : -400,
-      to: east ? W + 400 : lake.x,
-    });
-    river = channels[0];
+  const y0 = H * R(0.62, 0.72);
+  const amp = R(80, 180) * S;
+  const per = R(320, 520) * S;
+  const ph = R(0, 6.28);
+  const ph2 = R(0, 6.28);
+  river = {
+    horiz: true,
+    c: (x) => y0 + amp * Math.sin(x / per + ph) + amp * 0.35 * Math.sin(x / (per * 0.47) + ph2),
+    half: (x) => (150 + 35 * Math.sin(x / 250)) * S * 0.9,
+    slope: 230 * S,
+    // deep enough that mid-river can never be waded, even at the lowest ebb
+    bed: -0.15,
+    from: -400,
+    to: W + 400,
+  };
+  channels.push(river);
+  const canals = 1 + Math.floor(rnd() * 2);
+  for (let i = 0; i < canals; i++) {
+    const x0 = W * (0.2 + (0.6 * (i + R(0.2, 0.8))) / canals);
+    const ph3 = R(0, 6.28);
+    const wob = R(40, 70) * S;
+    const startY = H * R(0.12, 0.3);
+    channels.push({ horiz: false, c: (y) => x0 + wob * Math.sin(y / (150 * S) + ph3), half: () => 36 * S, slope: 110 * S, bed: -0.06, from: startY, to: H + 400 });
   }
+  const ponds = 1 + Math.floor(rnd() * 2);
+  for (let i = 0; i < ponds; i++) holes.push({ x: R(W * 0.1, W * 0.9), y: R(H * 0.12, H * 0.45), r: R(110, 190) * S, bed: 0.08, squash: 1 });
 
   /** Ground before the village and story features are added */
   const terrain0 = (x: number, y: number) => {
@@ -154,20 +115,19 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
   // vẫn đứng trên đất khô (đất ngập Rừng Đước vốn ướt, nhà ra khỏi gò là rớt kiểm tra khô).
   const vr = Math.max(300, base.village.r) * S * 1.6;
   let village = { x: W / 2, y: H / 3, r: vr };
-  const tryVillage = (lakeMin: number, cdMin: number, tries: number) => {
+  const tryVillage = (cdMin: number, tries: number) => {
     let bestV: { x: number; y: number; r: number } | null = null;
     let best = -Infinity;
     for (let i = 0; i < tries; i++) {
       // the whole village, lanterns and all, inside the playable area
       const x = R(Math.max(W * 0.18, vr + 240), Math.min(W * 0.82, W - vr - 240));
       const y = R(Math.max(H * 0.16, vr + 420), Math.min(H * 0.8, H - vr - 240));
-      if (lake && Math.hypot(x - lake.x, y - lake.y) < lake.r * lakeMin) continue;
       const cd = chDist(x, y);
       if (cd < cdMin) continue;
       let sum = 0;
       for (let k = 0; k < 8; k++) sum += terrain0(x + Math.cos(k) * vr * 0.8, y + Math.sin(k) * vr * 0.8);
       // a riverside village: high, but close enough to the water for a pier
-      const score = sum / 8 - Math.max(0, cd - (vr + 600 * S)) / (3000 * S) - (lake ? Math.abs(Math.hypot(x - lake.x, y - lake.y) - lake.r * 3) / (4000 * S) : 0);
+      const score = sum / 8 - Math.max(0, cd - (vr + 600 * S)) / (3000 * S);
       if (score > best) {
         best = score;
         bestV = { x, y, r: vr };
@@ -180,14 +140,14 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
   // on most seeds, so nearly every run played the same default village, and on black-lake
   // maps the default could sit on top of the altar islet
   village =
-    tryVillage(2.2, vr + 140 * S, 400) ??
-    tryVillage(1.5, vr * 0.7, 400) ??
-    tryVillage(1.15, vr * 0.35, 400) ??
-    tryVillage(1.05, 0, 400) ??
+    tryVillage(vr + 140 * S, 400) ??
+    tryVillage(vr * 0.7, 400) ??
+    tryVillage(vr * 0.35, 400) ??
+    tryVillage(0, 400) ??
     village;
   village.x = Math.round(village.x / 2) * 2;
   village.y = Math.round(village.y / 2) * 2;
-  rises.push({ x: village.x, y: village.y, r: vr, top: base.ground === 'MANGROVE' ? 0.82 : 0.8 });
+  rises.push({ x: village.x, y: village.y, r: vr, top: 0.8 });
 
   const pois: PoiSpec[] = [];
   const stamps: ChapterLayout['stamps'] = [];
@@ -287,7 +247,6 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
     if (spec.id === 'gauge') p = { x: pierEnd.x - pierDir.dx * 30, y: pierEnd.y - pierDir.dy * 30 };
     else if (spec.id === 'note_pier') p = { x: pierEnd.x - pierDir.dx * 90, y: pierEnd.y - pierDir.dy * 90 };
     else if (k === 'BENCH') p = { x: village.x + Math.round(vr * 0.32), y: village.y - 48 };
-    else if (spec.id === 'mg_sign' || spec.id === 'src_gate') p = { x: village.x - Math.round(vr * 0.28), y: village.y + 30 };
     else if (spec.id === 'note_bottle' && holes[0]) {
       const h = holes[0];
       p = { x: Math.round(h.x + h.r * 0.75), y: Math.round(h.y + h.r * 0.2) };
@@ -298,17 +257,7 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
       const by = p.y;
       forced.push((x, y, e) => (Math.abs(x - bx) < 44 && Math.abs(y - by) < 16 ? Math.max(e, 0.135) : e));
     } else if (k === 'SHRINE') {
-      if (lake) {
-        // the altar islet in the middle of the black lake, with a sunken causeway toward the shore
-        p = { x: Math.round(lake.x), y: Math.round(lake.y) };
-        const lx = lake.x;
-        const ly = lake.y;
-        // only near the islet: a max() everywhere would flatten every deeper bed to 0
-        forced.push((x, y, e) => (Math.hypot(x - lx, y - ly) < 70 * S ? Math.max(e, 0.6 * (1 - smooth(40 * S, 70 * S, Math.hypot(x - lx, y - ly)))) : e));
-        const dir = village.y > ly ? 1 : -1;
-        const reach = lake.r * 2.1;
-        forced.push((x, y, e) => (Math.abs(x - lx) < 18 && (y - ly) * dir > 40 * S && (y - ly) * dir < reach ? Math.max(e, 0.14) : e));
-      } else if (base.ground === 'DELTA' && river) {
+      if (river) {
         // a shrine islet in the river, reached at low tide by a sandbar from the near bank
         const rv = river;
         p = spot((x, y) => Math.abs(y - rv.c(x)) < rv.half(x) * 0.5 && terrain0(x, y - rv.half(x) * 2.2) > 0.4, 500 * S, 1500 * S, 400 * S);
@@ -325,18 +274,11 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
         return e > 0.22 && e < 0.4;
       }, 500 * S, 2000 * S, 380 * S);
       stamps.push({ x: p.x, y: p.y, r: 26, e: 0.24 });
-    } else if (k === 'SKIFF') {
-      p = spot((x, y) => {
-        const e = terrain0(x, y);
-        return e > 0.18 && e < 0.34;
-      }, 250 * S, 700 * S, 200 * S);
-      stamps.push({ x: p.x, y: p.y, r: 30, e: 0.26 });
     } else if (k === 'SURVIVOR') {
       // out past the water, on a hummock of their own
       p = spot((x, y) => chDist(x, y) > 160 * S, 800 * S, 1900 * S, 600 * S);
       rises.push({ x: p.x, y: p.y, r: 150 * S, top: 0.62 });
-    } else if (spec.id === 'src_bones' || spec.id === 'mg_nest') p = spot(dry, 1400 * S, 2600 * S, 500 * S);
-    else {
+    } else {
       // notes and the rest: dry ground, spread out
       p = spot((x, y) => dry(x, y) || terrain0(x, y) > 0.45, 450 * S, 1800 * S, 420 * S);
       if (!dry(p.x, p.y)) rises.push({ x: p.x, y: p.y, r: 90 * S, top: 0.62 });
@@ -437,7 +379,7 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
     return true;
   };
   // places reached at low tide (sandbar islet, causeway altar, boats, caches) are left as they are
-  const lowTideOnly = (p: PoiSpec) => p.kind === 'BOAT' || p.kind === 'CACHE' || p.kind === 'SKIFF' || p.kind === 'GAUGE' || (p.kind === 'SHRINE' && base.ground !== 'MANGROVE');
+  const lowTideOnly = (p: PoiSpec) => p.kind === 'BOAT' || p.kind === 'CACHE' || p.kind === 'SKIFF' || p.kind === 'GAUGE' || p.kind === 'SHRINE';
   const destinations = pois.filter((p) => !lowTideOnly(p) && p.kind !== 'BENCH');
   const byDist = [...destinations].sort((a, b) => Math.hypot(a.x - village.x, a.y - village.y) - Math.hypot(b.x - village.x, b.y - village.y));
   /** The piece of land a point stands on, or the nearest one within reach (for mud-flat and shallow points) */

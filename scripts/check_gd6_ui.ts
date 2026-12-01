@@ -202,15 +202,17 @@ must(render, /canopySprite\(seed % 6, 64, 40, MANGROVE_LEAVES, 2, 'mangrove'\)/,
 must(render, /drawBranch\(branchDir, by - 118, 78\)/, 'delta_render audit2 3.1: duoc phai co canh ngang chia ra');
 must(render, /if \(seed % 3 === 0\) \{\n    const sprite2 = canopySprite/, 'delta_render audit2 3.1: 1/3 cay phai co tan doi');
 
-// Audit2 3.2: arena — bien the san + bo cay xanh + minimap sang hon.
-must(terrain, /Audit2 3\.2: bien the san arena/, 'terrain audit2 3.2: SECTOR_04 phai co bien the san (vet dau, vung nuoc, vet banh, day cap)');
-must(depth, /Audit2 3\.2: KHONG dat cay xanh o map arena cong nghiep/, 'depth_renderer audit2 3.2: khong dat cay thong xanh o arena cong nghiep');
-must(ui, /Audit2 3\.2: minimap arena sang hon/, 'ui audit2 3.2: minimap arena phai sang hon');
-// H8 4.2: audit 3 noi gia tri audit2 (#1c2637, mean ~40) chua du sang
-// (vung minimap mean 35.4) nen nang len #2e3d5c (mean ~66) — parent kiem
-// lai luc merge (tien le D2 sua literal 5 check cu o H7).
-must(ui, /ctx\.fillStyle = '#2e3d5c'/, 'ui audit2 3.2 + H8 4.2: nen minimap phai la #2e3d5c');
-must(ui, /ctx\.fillStyle = '#8a9bb8'/, 'ui audit2 3.2: tuong minimap phai la #8a9bb8');
+// M9: renderMinimap arena (ui.ts) da xoa han — minimap song gio do game.ts
+// renderMiniMap ve vao DOM canvas tron #minimapCanvas (D1 H4), khong phai
+// ui.renderMinimap nua. Rebase: #minimapCanvas + .minimap-frame GIU LAI
+// (H4, game.ts renderMiniMap dung getElementById); chi nhan minimap-tag cu
+// cua arena moi xoa, va mau nen/tuong arena cu (#1c2637/#8a9bb8) khong con
+// trong ui.ts nua (nen H8 #2e3d5c cung di theo renderMinimap).
+mustNot(ui, /renderMinimap/, 'ui M9: renderMinimap arena phai da xoa');
+must(html, /minimapCanvas/, 'html H4: #minimapCanvas phai con — minimap song ve vao DOM canvas tron');
+mustNot(css, /minimap-tag/, 'css M9: nhan minimap arena cu phai da xoa');
+mustNot(ui, /#1c2637|#8a9bb8/, 'ui M9: mau nen/tuong minimap arena phai da xoa');
+must(game, /private renderMiniMap\(o: TextOverlay\)/, 'game M9: minimap canvas song phai con');
 
 // Audit2 5.1: xoa 2 nhanh prompt E lap nhau (bay ca) — moi nhanh chi con 1.
 const countOcc = (hay: string, re: RegExp) => (hay.match(re) || []).length;
