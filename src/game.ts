@@ -1275,6 +1275,8 @@ export class Game {
   private hitmarkerKill: boolean = false;
   private flameSoundTick: number = 0;
   private minigunSoundTick: number = 0;
+  /** A405: tick rung sung may (rieng voi tick am thanh). */
+  private minigunShakeTick: number = 0;
   private shakeScale: number = 1.0;
   /** A#15: giam chop sang (set/no) — xem applySettings. */
   private reduceFlash: boolean = false;
@@ -8008,6 +8010,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.hitmarkerTimer > 0) this.hitmarkerTimer -= dt;
     if (this.flameSoundTick > 0) this.flameSoundTick -= dt;
     if (this.minigunSoundTick > 0) this.minigunSoundTick -= dt;
+    if (this.minigunShakeTick > 0) this.minigunShakeTick -= dt;
 
     if (this.comboTimer > 0) {
       this.comboTimer -= dt;
@@ -8604,6 +8607,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             if (this.minigunSoundTick <= 0) {
               this.minigunSoundTick = 0.06;
               this.sound.playMinigun();
+            }
+            // A405: sung may truoc day khong co rung — them rung da throttle
+            // (I=1,2 moi 0,15s, trauma duy tri ~0,2 thay vi ghim cap nhu cong 0,085/phat).
+            if (this.minigunShakeTick <= 0) {
+              this.minigunShakeTick = 0.15;
+              this.addShake(1.2);
             }
           } else if (wType === WeaponType.ROGUE_CROSSBOW) {
             // C#1: No Lien Thanh truoc day cam — nhanh rieng trong dispatch.
