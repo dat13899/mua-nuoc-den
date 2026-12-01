@@ -112,6 +112,21 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
     color: '#6b21a8',
     headColor: '#3b0764',
   },
+  [ZombieType.SWIMMER]: {
+    type: ZombieType.SWIMMER,
+    name: 'Kẻ Bơi',
+    description: 'Lặn hụp dưới nước như cá, lên bờ thì lết chậm. Dụ nó lên cạn rồi bắn.',
+    maxHealth: 60,
+    speed: 170,
+    damage: 13,
+    attackRate: 1.3,
+    radius: 15,
+    scoreValue: 35,
+    cashValue: 16,
+    bioValue: 1,
+    color: '#2a6a72',
+    headColor: '#163a40',
+  },
   [ZombieType.BOSS]: {
     type: ZombieType.BOSS,
     name: 'THỦY QUÁI',
@@ -132,6 +147,12 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
 export interface ZombieActionResult {
   spitTargets?: { x: number; y: number }[];
   summonCount?: number;
+  /** V3: Ma Da keo nguoi choi ve phia no — toc do keo (world/s), Game ap dung. */
+  grabPull?: number;
+  /** V3: Kẻ Ném — diem roi cua da/xac ca nem (Game tao projectile rieng, khong de lai vung axit). */
+  throwTargets?: { x: number; y: number }[];
+  /** V3: Kẻ Húc bat dau rống bao truoc (Game phat am rống, gioi han tan suat). */
+  roar?: boolean;
 }
 
 export class Zombie {
@@ -185,6 +206,21 @@ export class Zombie {
 
   spitCooldown: number = 2.2;
   summonCooldown: number = 5.5;
+
+  /** V3: che do hanh vi rieng (Ma Da: 0 tim, 1 vươn tay, 2 keo). */
+  v3Mode: number = 0;
+  /** V3: dem nguoc che do hanh vi hien tai. */
+  v3Timer: number = 0;
+  /** V3: hoi chieu giua 2 lan dung chiêu rieng. */
+  v3Cooldown: number = 0;
+  /** V3: Kẻ Leo dang treo tren tuong/nha (x2 sat thuong khi leo). */
+  climbing: boolean = false;
+  /** V3: Kẻ Lặn / Kẻ Chui dang an duoi nuoc/bun (dan khong trung). */
+  submerged: boolean = false;
+  /** V3: Kẻ Húc: 0 binh thuong, 1 rống bao truoc, 2 dang húc. */
+  chargeState: 0 | 1 | 2 = 0;
+  /** V3: Ma Da dang keo nguoi choi. */
+  grabbing: boolean = false;
 
   bossState: 'CHASE' | 'TELEGRAPH' | 'CHARGE' = 'CHASE';
   /** A folk-tale boss (or one of the fox's false copies): Game runs its trick, it draws itself */
@@ -416,6 +452,8 @@ export class Zombie {
     this.angle += diff * Math.min(1, dt * 12);
 
     this.currentSpeed = this.baseSpeed * this.speedMultiplier * freezeFactor;
+    // V3: Kẻ Bơi — nhanh dưới nước, chậm trên cạn.
+    if (this.type === ZombieType.SWIMMER) this.currentSpeed *= this.wadeDepth > 0 ? 1.45 : 0.55;
     this.x += moveDirX * this.currentSpeed * dt;
     this.y += moveDirY * this.currentSpeed * dt;
 

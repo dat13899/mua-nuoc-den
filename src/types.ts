@@ -55,6 +55,8 @@ export enum ZombieType {
   STALKER = 'STALKER',
   SUMMONER = 'SUMMONER',
   BOSS = 'BOSS',
+  /** V3: Kẻ Bơi — bơi nhanh dưới nước, lên cạn thì chậm (mở đêm 4). */
+  SWIMMER = 'SWIMMER',
 }
 
 export type EliteAffix = 'NONE' | 'SHOCK' | 'BLAZING' | 'ARMORED' | 'VAMPIRIC';

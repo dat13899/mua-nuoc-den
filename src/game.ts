@@ -16003,6 +16003,23 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
   }
 
+  /**
+   * DEV-only: spawn 1 con thuoc loai chi dinh cach nguoi choi `dist` (dung de
+   * chup anh kiem chung sprite/AI tung loai vo-tan bang Playwright).
+   */
+  debugSpawnZombie(type: ZombieType, dist: number = 260): Zombie | null {
+    if (!import.meta.env.DEV) return null;
+    const a = Math.random() * Math.PI * 2;
+    const w = this.terrain.delta?.worldW ?? 2400;
+    const h = this.terrain.delta?.worldH ?? 1800;
+    const x = MathUtils.clamp(this.player.x + Math.cos(a) * dist, 80, w - 80);
+    const y = MathUtils.clamp(this.player.y + Math.sin(a) * dist, 200, h - 80);
+    const z = new Zombie(this.spawner.nextZombieId++, x, y, type, 1);
+    z.emergeTimer = 0;
+    this.zombies.push(z);
+    return z;
+  }
+
   private updateZombies(dt: number) {
     const px = this.player.x;
     const py = this.player.y;

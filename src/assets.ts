@@ -96,6 +96,7 @@ export class GameAssets {
       [ZombieType.SPITTER]: loadSheet('/assets/pixel/zom_spitter.png', 24, 19, 4, 1),
       [ZombieType.STALKER]: loadSheet('/assets/pixel/zom_stalker.png', 24, 17, 4, 1),
       [ZombieType.SUMMONER]: loadSheet('/assets/pixel/zom_summoner.png', 24, 18, 4, 1),
+      [ZombieType.SWIMMER]: loadSheet('/assets/pixel/zom_swimmer.png', 28, 28, 4, 1),
       [ZombieType.BOSS]: loadSheet('/assets/pixel/boss_tyrant.png', 38, 22, 4, 1),
     };
     this.pixelBossTyrantSheet = this.pixelZombieSheets[ZombieType.BOSS];
