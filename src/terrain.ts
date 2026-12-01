@@ -1054,33 +1054,59 @@ export class TerrainManager {
     if (t.kind === 'MANGROVE') return renderMangrove(ctx, t.x, t.y, t.id, performance.now() / 1000); // P8: tan sway theo gio
     if (t.kind === 'BANANA') return renderBanana(ctx, t.x, t.y, t.id, performance.now() / 1000);
     if (t.kind === 'BUSH') return renderBush(ctx, t.x, t.y, t.id);
-    // Audit5 B#5: cay chung ve bang code theo mau that (cay BAN — Sonneratia:
-    // than cong + tan xoe ngang), khong con PNG cay thong la kim.
+    // Audit5 B#5 / G2 A206 REDRAW: cay BAN — Sonneratia caseolaris theo mau that
+    // (la to tron bong, trai tron xanh co dai sao la dac diem nhan dang):
+    // than DAY (10) nghieng + tan xoe ngang CHONG len than (khong khe ho)
+    // + chum trai ban xanh duoi mep tan + re tho nho o goc. Mau dung lai
+    // literal da co trong src (khoa palette 2358 — khong them mau moi).
     const tx = snapWorldPx(t.x);
     const ty = snapWorldPx(t.y);
-    const lean = (t.id % 2 === 0 ? 1 : -1) * (6 + (t.id % 3) * 3);
+    const lean = (t.id % 2 === 0 ? 1 : -1) * (8 + (t.id % 3) * 3);
     ctx.save();
     ctx.translate(tx, ty);
     ctx.fillStyle = 'rgba(6, 8, 18, 0.55)';
-    ctx.fillRect(-16, -2, 32, 6);
-    // Than cong: than chinh lech dan ve phia tan, van doc + tho sang
-    for (let i = 0; i < 34; i += 2) {
-      const tt = i / 34;
+    ctx.fillRect(-18, -2, 36, 6);
+    // Than day nghieng: than chinh lech dan ve phia tan, van doc + tho sang
+    for (let i = 0; i < 46; i += 2) {
+      const tt = i / 46;
       const dx = Math.round(Math.sin(tt * 1.2) * lean * tt);
       ctx.fillStyle = i % 6 === 0 ? '#5a412a' : '#7a5a3a';
-      ctx.fillRect(dx - 3, -i - 2, 6, 2);
+      ctx.fillRect(dx - 5, -i - 2, 10, 2);
       ctx.fillStyle = '#9a7a50';
-      ctx.fillRect(dx - 3, -i - 2, 2, 2);
+      ctx.fillRect(dx - 5, -i - 2, 2, 2);
       ctx.fillStyle = '#4a3420';
-      ctx.fillRect(dx + 2, -i - 2, 1, 2);
+      ctx.fillRect(dx + 3, -i - 2, 2, 2);
     }
-    // Re goc xoe + tan xoe ngang (dung chung canopySprite, palette duoc)
+    // Re goc xoe + re tho (pneumatophore) nho dung quanh goc
     ctx.fillStyle = '#4a3420';
-    ctx.fillRect(-10, -4, 20, 4);
-    ctx.fillRect(-7, -6, 14, 2);
+    ctx.fillRect(-12, -4, 24, 4);
+    ctx.fillRect(-9, -6, 18, 2);
+    ctx.fillStyle = '#6a5238';
+    for (const rx of [-14, -8, 8, 14]) ctx.fillRect(rx, -10, 2, 8);
     const topX = Math.round(Math.sin(1.2) * lean);
-    const crown = canopySprite(t.id % 6, 64, 40, MANGROVE_LEAVES, 2, 'round');
-    ctx.drawImage(crown, topX - 64, -34 - 80, 128, 80);
+    // Tan xoe ngang, det (76x30 thay vi 64x40), day tan chong xuong dinh than
+    const crown = canopySprite(t.id % 6, 76, 30, MANGROVE_LEAVES, 2, 'round');
+    ctx.drawImage(crown, topX - 76, -46 - 50, 152, 60);
+    // Chum trai ban xanh duoi mep tan: qua tron xanh + dai sao tren dinh qua
+    const fruitX = [-52, -34, -16, 4, 22, 40, 54];
+    for (let k = 0; k < fruitX.length; k++) {
+      const fx = topX + fruitX[k] + ((t.id * 7 + k * 13) % 5) - 2;
+      const fy = -46 - ((t.id * 3 + k * 11) % 5);
+      // cuong treo qua vao tan
+      ctx.fillStyle = '#4a5a2a';
+      ctx.fillRect(fx, fy - 8, 1, 3);
+      ctx.fillStyle = '#5a7a34';
+      ctx.fillRect(fx - 3, fy - 3, 6, 6);
+      ctx.fillStyle = '#7a9a4a';
+      ctx.fillRect(fx - 3, fy - 3, 6, 4);
+      ctx.fillStyle = '#a8c85e';
+      ctx.fillRect(fx - 2, fy - 3, 2, 2);
+      // dai sao: 5 canh nho mau dam tren dinh qua
+      ctx.fillStyle = '#3a5a2a';
+      ctx.fillRect(fx - 1, fy - 5, 2, 2);
+      ctx.fillRect(fx - 3, fy - 4, 2, 1);
+      ctx.fillRect(fx + 1, fy - 4, 2, 1);
+    }
     ctx.restore();
   }
 

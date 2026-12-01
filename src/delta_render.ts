@@ -5,6 +5,7 @@ import { DeltaPoi } from './delta_world';
 import type { WallProp } from './types';
 import * as PO from './poi_sprites';
 import { bake, blit, footShadow, haloSprite, shade } from './sprite_kit';
+import { LEAF_RAMP, WATER_RAMP_BLACK } from './style_ref'; // G2 A202/A208: la dua + phan chieu gom ve ramp chuan
 import { windSwayQ } from './wind'; // P8: 1 nguon gio chung
 
 const snap = (v: number) => Math.round(v * 0.5) * 2;
@@ -468,16 +469,18 @@ function drawPalm(ctx: CanvasRenderingContext2D, bx: number, by: number, seed: n
       const fx = snap(topX + dx * k * 3.6 + sway * 1.2 * (k / len));
       const fy = snap(cy + dy * k * 3.6 + (k / len) * (k / len) * 44);
       const tip = k > len - 3;
-      r(back ? '#2a4a26' : '#3a6a34', fx - 2, fy - 2, 4, 2);
-      r(back ? '#4a7a3e' : '#7aba5a', fx - 1, fy - 2, 2, 1); // gan giua tau la 1-world
+      // G2 A202: tau la ve doan xien 2px (cu rect 4x2 doc cung tao bac thang
+      // jaggy 86-91) + xanh la gom ve LEAF_RAMP (cu ramp xanh rieng).
+      r(back ? LEAF_RAMP[2] : LEAF_RAMP[3], fx - 1, fy - 2, 2, 2);
+      r(back ? LEAF_RAMP[4] : LEAF_RAMP[5], fx - 1, fy - 2, 2, 1); // gan giua tau la 1-world
       if (k > 1 && !tip) {
         const leaf = Math.max(1, Math.min(6, Math.round((len - k) / 4)));
         for (let l = 1; l <= leaf; l++) {
-          r(back ? '#1e3a1e' : '#2f5a2c', fx + side * l * 2 - 2, fy + l * 2 - 2, 2, 2);
-          r(back ? '#3f6a34' : '#62a050', fx - side * l * 2 - 2, fy + l * 2 - 2, 2, 2);
+          r(back ? LEAF_RAMP[1] : LEAF_RAMP[3], fx + side * l * 2 - 2, fy + l * 2 - 2, 2, 2);
+          r(back ? LEAF_RAMP[3] : LEAF_RAMP[4], fx - side * l * 2 - 2, fy + l * 2 - 2, 2, 2);
         }
       }
-      if (tip) r(back ? '#4a7a3a' : '#9ac25a', fx - 2, fy, 2, 2);
+      if (tip) r(back ? LEAF_RAMP[4] : LEAF_RAMP[5], fx - 2, fy, 2, 2);
     }
   }
   // Coconut cluster tucked under the crown
@@ -487,7 +490,7 @@ function drawPalm(ctx: CanvasRenderingContext2D, bx: number, by: number, seed: n
   r('#7a6a32', topX + 2, cy + 4, 6, 6);
   r('#9a8a42', topX + 3, cy + 5, 1, 1);
   r('#58482a', topX - 4, cy + 8, 6, 6);
-  r('#8ac85a', topX - 4, cy - 6, 6, 6);
+  r(LEAF_RAMP[5], topX - 4, cy - 6, 6, 6);
 }
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -523,7 +526,9 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
     const base: { x: number; y: number; r: number; rx?: number; ry?: number }[] = [
       { x: 18, y: 27, r: 14, rx: 15, ry: 11 }, // vom to lech han trai, thap, det ngang (khong cham mep sprite)
       { x: 52, y: 31, r: 7, rx: 9, ry: 6 }, // vom nho thap han phai (thap hon vom to)
-      { x: 36, y: 8, r: 5 }, // chom la nho tren dinh, lech phai
+      // G2 A201: chom dinh cu (x:36,y:8) bay le tren dinh — HA xuong, chong
+      // vao vom to de thanh 1 cum lien (khong con chom le roi).
+      { x: 30, y: 16, r: 6, rx: 9, ry: 5 }, // chom dinh gan vao tan chinh
       { x: 30, y: 31, r: 4, rx: 9, ry: 3 }, // vay la phang che dinh than
     ];
     for (let i = 0; i < base.length; i++) {
@@ -556,10 +561,17 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
     }
     return { depth: best, k: bestK };
   };
+  // G2 A201: lo thay troi duc SAU outlineSprite (neu bo trong vong ve,
+  // outline se to vien toi vao dung lo do) — xem cuoi ham.
+  const holes: [number, number][] = [];
   for (let py = 0; py < h * scale; py++) {
     for (let px = 0; px < w * scale; px++) {
       const { depth, k } = inside(px + 0.5, py + 0.5);
       if (depth <= 0) continue;
+      // G2 A201: tan duoc that la cum la nho co khe ho thay troi — ghi lai
+      // vi tri lo 1px (o do sau giua cum, khong an vien) de duc sau outline.
+      // Chi mode 'mangrove'; bui/chuoi dung 'round' giu nguyen khoi dac.
+      if (blobMode === 'mangrove' && depth > 0.15 && depth < 0.65 && hash(seed * 57 + px * 17 + py * 101) > 0.96) { holes.push([px, py]); continue; }
       const b = blobs[k];
       const nx = (px + 0.5 - b.x) / (b.rx ?? b.r);
       const ny = (py + 0.5 - b.y) / (b.ry ?? b.r);
@@ -581,6 +593,9 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
     }
   }
   outlineSprite(c);
+  // G2 A201: duc lo thay troi (da ghi trong vong ve) — trong suot that,
+  // khong bi outline to vien toi.
+  for (const [hx, hy] of holes) g.clearRect(hx, hy, 1, 1);
   canopyCache.set(key, c);
   return c;
 }
@@ -593,6 +608,8 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
   const swayQ = windSwayQ(time, seed, 2); // P8: tan nang, bien do nho (±2 world = 1 virtual px; ±1 world la sub-pixel, khong thay)
   footShadow(ctx, bx, by, 90, 0.36);
   // true to scale: ~4.5 m, standing on a tangle of arching prop roots
+  // G2 A201: re DAY gap doi (4px thay vi 2px) + 2 re cheo dan nhau nhu
+  // re duoc that (day bang than, cao ~1/3 cay), khong con quat deu mong.
   for (let r = -5; r <= 5; r++) {
     const rx = bx + r * 7;
     for (let k = 0; k < 16; k++) {
@@ -600,36 +617,69 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
       const fy = by - 34 + k * 2 + Math.round(Math.abs(r) * 0.6) * 2;
       if (fy > by) break;
       ctx.fillStyle = k < 4 ? '#6a5238' : '#3e3022';
-      ctx.fillRect(fx, fy, 2, 2);
-      if (k % 4 === 2) { ctx.fillStyle = '#8a7050'; ctx.fillRect(fx, fy, 1, 1); } // van re chong 1-world
+      ctx.fillRect(fx, fy, 4, 2);
+      if (k % 4 === 2) { ctx.fillStyle = '#8a7050'; ctx.fillRect(fx, fy, 2, 1); } // van re chong
     }
   }
+  // Re cheo dan nhau (2 duong cheo cat nhau truoc than)
+  const crossRoot = (x0: number, y0: number, x1: number, y1: number) => {
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (let s = 0; s <= steps; s += 2) {
+      const cx = snap(x0 + ((x1 - x0) * s) / steps);
+      const cy = snap(y0 + ((y1 - y0) * s) / steps);
+      ctx.fillStyle = '#3e3022';
+      ctx.fillRect(cx, cy, 4, 2);
+      if (s % 8 === 0) { ctx.fillStyle = '#6a5238'; ctx.fillRect(cx, cy, 2, 1); }
+    }
+  };
+  crossRoot(bx - 34, by - 4, bx + 12, by - 34);
+  crossRoot(bx + 34, by - 4, bx - 12, by - 34);
+  // G2 A201: than CHE THAP thanh 2 canh (cu 1 que thang tu goc len tan):
+  // than chinh len toi -72 roi tach doi, 2 canh cheo ra 2 ben len tan.
   ctx.fillStyle = '#4e3c2a';
-  ctx.fillRect(bx - 4, by - 96, 8, 64);
+  ctx.fillRect(bx - 4, by - 72, 8, 40);
   ctx.fillStyle = '#6a5238';
-  ctx.fillRect(bx - 4, by - 96, 2, 64);
+  ctx.fillRect(bx - 4, by - 72, 2, 40);
   ctx.fillStyle = '#2e2012';
-  ctx.fillRect(bx - 1, by - 96, 1, 64); // van doc than 1-world
+  ctx.fillRect(bx - 1, by - 72, 1, 40); // van doc than 1-world
   ctx.fillStyle = '#7a6248';
-  ctx.fillRect(bx + 2, by - 90, 1, 40); // tho sang than 1-world
+  ctx.fillRect(bx + 2, by - 66, 1, 28); // tho sang than 1-world
+  const forkBranch = (x0: number, y0: number, x1: number, y1: number) => {
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (let s = 0; s <= steps; s += 2) {
+      const cx = snap(x0 + ((x1 - x0) * s) / steps);
+      const cy = snap(y0 + ((y1 - y0) * s) / steps);
+      ctx.fillStyle = '#4e3c2a';
+      ctx.fillRect(cx, cy, 4, 4);
+      ctx.fillStyle = '#6a5238';
+      ctx.fillRect(cx, cy, 4, 2);
+    }
+  };
+  forkBranch(bx - 2, by - 72, bx - 18, by - 100);
+  forkBranch(bx + 2, by - 72, bx + 16, by - 98);
   // Audit2 3.1: 1-2 canh ngang chia ra ngoai mep tan (ve TRUOC tan de goc canh
   // bi la che, chi ngon canh + cum la nho o dau canh lo ra). Canh chinh dai
   // mot ben, canh phu ngan hon ben doi dien, huong doi theo seed.
   const branchFlip = seed % 2 === 1;
   const branchDir = branchFlip ? 1 : -1;
   // Audit5 B#4: canh DAY 4px (cu 2px) chia ra ngoai silhouette thay duoc o co choi
+  // G2 A201: canh ngang NGAN hon + CONG XUONG (cu thang ngang 96px nhu
+  // ang-ten) — ve thanh doan bac thang ru xuong 10px tren ca chieu dai.
   const drawBranch = (dir: number, y: number, len: number) => {
-    const x0 = bx + dir * 4;
-    const x1 = bx + dir * len;
-    ctx.fillStyle = '#3e3022';
-    ctx.fillRect(Math.min(x0, x1), y, Math.abs(x1 - x0), 4);
-    ctx.fillStyle = '#6a5238';
-    ctx.fillRect(Math.min(x0, x1), y, Math.abs(x1 - x0), 2);
-    ctx.fillStyle = '#2e2012';
-    ctx.fillRect(Math.min(x0, x1), y + 3, Math.abs(x1 - x0), 1);
+    const steps = Math.max(1, Math.floor(len / 8));
+    for (let s = 0; s <= steps; s++) {
+      const bx0 = bx + dir * (4 + (len * s) / steps);
+      const by0 = y + Math.round((10 * s) / steps);
+      ctx.fillStyle = '#3e3022';
+      ctx.fillRect(Math.min(bx0, bx0 + dir * 8), by0, 8, 4);
+      ctx.fillStyle = '#6a5238';
+      ctx.fillRect(Math.min(bx0, bx0 + dir * 8), by0, 8, 2);
+      ctx.fillStyle = '#2e2012';
+      ctx.fillRect(Math.min(bx0, bx0 + dir * 8), by0 + 3, 8, 1);
+    }
     // Cum la nho o dau canh (2-3 diem la theo palette, khong phai vong tron)
-    const tipX = x1;
-    const tipY = y - 2;
+    const tipX = bx + dir * (4 + len);
+    const tipY = y + 10 - 2;
     ctx.fillStyle = MANGROVE_LEAVES[2];
     ctx.fillRect(tipX - 3, tipY - 4, 5, 4);
     ctx.fillRect(tipX - 1, tipY - 7, 4, 4);
@@ -638,8 +688,8 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
     ctx.fillStyle = MANGROVE_LEAVES[4];
     ctx.fillRect(tipX, tipY - 7, 2, 2);
   };
-  drawBranch(branchDir, by - 118, 96);
-  drawBranch(-branchDir, by - 130, 88);
+  drawBranch(branchDir, by - 118, 64);
+  drawBranch(-branchDir, by - 130, 56);
   const sprite = canopySprite(seed % 6, 64, 40, MANGROVE_LEAVES, 2, 'mangrove');
   ctx.drawImage(sprite, bx - 64 + swayQ, by - 156, 128, 80);
   // Audit2 3.1: tan doi cho cay lon (1/3 cay): tan phu nho hon, lech phai va
@@ -961,7 +1011,13 @@ export function renderBananaRaft(ctx: CanvasRenderingContext2D, wear: number) {
     }
     p.rect(7, 1, 1, 8, '#8a6a34');
     p.rect(20, 1, 1, 8, '#8a6a34');
-    if (worn) p.rect(25, 7, 2, 1, '#3a4a22');
+    if (worn) {
+      // G2 A364: be cu them reu + vet nut + day buoc sot — phan biet duoc
+      // voi be moi (cu chi khac 1px o goc phai).
+      p.px(4, 1, '#5a7a3a'); p.px(9, 5, '#5a7a3a'); p.px(16, 3, '#5a7a3a'); p.px(22, 7, '#5a7a3a'); // reu
+      p.px(12, 1, '#1a3016'); p.px(13, 3, '#1a3016'); p.px(12, 5, '#1a3016'); p.px(14, 7, '#1a3016'); // vet nut cheo
+      p.rect(7, 1, 1, 8, '#5a4a20'); // day buoc sot chi be cu
+    }
     p.px(7.5, 3, '#5a4a20'); // nut day buoc
     p.px(20.5, 6, '#5a4a20');
     p.rect(3.5, 2, 21, 0.5, '#d8e0a0'); // xo chuoi sang
@@ -1071,7 +1127,18 @@ function drawBanana(ctx: CanvasRenderingContext2D, seed: number, sway: number) {
 // phan giai (1 px = 2 world = 1 px buffer phan chieu o zoom 270) de
 // getImageData re; cache gioi han 96 muc (8 cay x 7 tu the sway + duoc/bui).
 const TREE_REFL_SQUASH = 0.38; // top-down: nen manh hon 55% cua bai ao 3/4, chot bang mat
-const TREE_REFL_TONES = [0.45, 0.65, 0.9]; // nhan do sang goc theo tone (bong toi hon vat that, nhung van doc ra mau la)
+// G2 A208: 3 tone phan chieu lay thang tu WATER_RAMP_BLACK (khong nhan do
+// sang tu do — cu nhan 0.45/0.65/0.9 sinh mau ngoai bang theo cau truc).
+const hexRgb = (hex: string): [number, number, number] => [
+  parseInt(hex.slice(1, 3), 16),
+  parseInt(hex.slice(3, 5), 16),
+  parseInt(hex.slice(5, 7), 16),
+];
+const TREE_REFL_TONES: [number, number, number][] = [
+  hexRgb(WATER_RAMP_BLACK[4]), // 15% pixel toi nhat
+  hexRgb(WATER_RAMP_BLACK[3]), // do sang < 110
+  hexRgb(WATER_RAMP_BLACK[2]), // con lai
+];
 const treeReflCache = new Map<string, { c: HTMLCanvasElement; dx: number; w: number; h: number }>();
 const TREE_REFL_CACHE_MAX = 96;
 
@@ -1103,8 +1170,8 @@ function treeUprightCanvas(
 
 /**
  * Luong tu 3 tone theo do sang (bai ao): 15% pixel toi nhat -> tone 0,
- * do sang < 110 -> tone 1, con lai tone 2. Giu nguyen hue goc, chi nhan
- * do sang theo tone (TREE_REFL_TONES) nen bong van doc ra cay.
+ * do sang < 110 -> tone 1, con lai tone 2. G2 A208: snap thang ve 3 mau
+ * WATER_RAMP_BLACK thay vi nhan do sang (cu sinh mau ngoai bang).
  */
 function quantize3Tone(c: HTMLCanvasElement): void {
   const g = c.getContext('2d');
@@ -1130,10 +1197,10 @@ function quantize3Tone(c: HTMLCanvasElement): void {
   for (let i = 0; i < a.length; i += 4) {
     if (a[i + 3] <= 40) continue;
     const lum = lumAt(i);
-    const f = lum <= l15 ? TREE_REFL_TONES[0] : lum < 110 ? TREE_REFL_TONES[1] : TREE_REFL_TONES[2];
-    a[i] *= f;
-    a[i + 1] *= f;
-    a[i + 2] *= f;
+    const t = lum <= l15 ? TREE_REFL_TONES[0] : lum < 110 ? TREE_REFL_TONES[1] : TREE_REFL_TONES[2];
+    a[i] = t[0];
+    a[i + 1] = t[1];
+    a[i + 2] = t[2];
   }
   g.putImageData(img, 0, 0);
 }
@@ -1165,7 +1232,9 @@ export function treeReflectionSprite(
   work.height = h2;
   const wg = work.getContext('2d');
   if (!wg) return null;
-  wg.imageSmoothingEnabled = false;
+  // G2 A208: downscale lay trung binh (smoothing ON) thay vi nearest —
+  // nua do phan giai nearest sinh orphan/jaggy o mep phan chieu.
+  wg.imageSmoothingEnabled = true;
   wg.drawImage(up.c, 0, 0, up.c.width, up.up, 0, 0, w2, h2);
   quantize3Tone(work);
   const fh = Math.max(1, Math.round(h2 * TREE_REFL_SQUASH));
