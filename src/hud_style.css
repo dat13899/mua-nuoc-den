@@ -426,6 +426,7 @@ body.narrator-showing .chat-box {
    style.css) da an no khi xay, tranh rule trung. */
 body.build-mode #skills,
 body.build-mode #rightcol,
+body.build-mode #intermissionBar,
 body.build-mode .note-card {
   display: none !important;
 }

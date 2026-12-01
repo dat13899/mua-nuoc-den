@@ -309,8 +309,13 @@ body.crt-on #crtOverlay { display: block; }
 body.overlay-open .objective-panel { display: none; }
 /* Audit2 4.1: nut hanh dong cua dai dong ho (NGHI TOI CHIEU / VAO DOT NGAY)
    nam duoi dai dong ho, de len panel phim — an luon khi panel mo (chu cua
-   no lo mo qua nen panel 0.96 alpha). */
-body.overlay-open .intermission-bar { display: none; }
+   no lo mo qua nen panel 0.96 alpha).
+   Audit5-fix-ui (D#2/D#4): rule nay THUA specificity cua
+   `#topcenter .intermission-bar { display: inline-flex }` (hud_style.css)
+   nen hop nghi van hien khi xay/bang phim mo — them !important de thang.
+   Cung ho: the Meo (.note-card) an khi bat ky overlay nao mo (D#5). */
+body.overlay-open .intermission-bar { display: none !important; }
+body.overlay-open .note-card { display: none !important; }
 /* Fix text quest menu: KHONG an body menu khi co prompt E gan do nua.
    Quy tac cu (audit2 4.1) hop ly voi checklist tu dong, nhung menu nay do
    nguoi choi CHU DONG an mo — an di thi menu gan nhu khong bao gio mo duoc
