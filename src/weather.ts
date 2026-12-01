@@ -370,8 +370,11 @@ export class Weather {
           spr.height = d.len;
           const sc = spr.getContext('2d')!;
           sc.fillStyle = LAYER_COLOR[layer];
-          for (let k = 0; k < d.len; k += 2) {
-            sc.fillRect(Math.round(wq * k), k, wdt, 2);
+          // G3 A305: vet lop gan to lien thanh vet dac (buoc 1px, cao 1px);
+          // lop xa/giua giu net dut cu (buoc 2px) cho nhe.
+          const step = layer === 2 ? 1 : 2;
+          for (let k = 0; k < d.len; k += step) {
+            sc.fillRect(Math.round(wq * k), k, wdt, step);
           }
           this.rainSprites.set(key, spr);
         }
