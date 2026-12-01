@@ -187,6 +187,15 @@ const SHORE_DIR_CAP = 120;
 /** P3: cap khoang cach toi bo da lam muot (cell WATER_RES = 4 world): dai
  *  song liem chi chay o ring 2-3 cell, cap 8 la du. */
 const LAP_DIST_CAP = 8;
+/** P4 SpriteCook (bai ao): bang GLINT — 1 diem lap lanh co dinh moi o
+ * 256x160 world, chu ky 5 s, moi diem sang 0.6 s. Trung binh ~2.4 diem sang
+ * cung luc tren 20 diem (0.6/5 = 12%): khung 1 px -> 3 px -> 5 px -> tach
+ * doi. Diem co dinh theo hash (khong random moi khung), so chu ky nguyen
+ * trong 5 s nen khong vet noi khi lap. */
+const GLINT_CELL_W = 256;
+const GLINT_CELL_H = 160;
+const GLINT_CYCLE_S = 5;
+const GLINT_LIFE_S = 0.6;
 
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
@@ -1677,48 +1686,49 @@ export class DeltaWorld {
     if (!this.waterCellDepth || Math.abs(this.waterCellLine - this.waterLine) > 0.0025 || waterWasDirty) {
       this.rebuildWaterCellDepth();
     }
-    // Current shimmer: broken horizontal glints that drift downstream, two tones
+    // P4: lap lanh theo bang GLINT (thay 2 luoi shimmer hash cu) —
+    // lap lanh rieng cho vung nuoc sau van giu: nuoc sau tone WATER_RAMP[2]
+    // + loi sang, nuoc nong tone WATER_RAMP[6]. Moi o 256x160 world co dung 1
+    // diem co dinh (vi tri + lech chu ky theo hash), sang 0.6 s trong vong
+    // 5 s: 1 px -> 3 px -> 5 px -> tach doi. Ho den dung WATER_RAMP_BLACK.
     const black = this.layout.water === 'BLACK';
-    const tick = Math.floor(time * 6);
-    const x0 = Math.floor(vLeft / 48) * 48;
-    const y0 = Math.floor(vTop / 14) * 14;
-    for (let y = y0; y < vTop + vH; y += 14) {
-      for (let x = x0; x < vLeft + vW; x += 48) {
-        const hx = hash2(x, y);
-        if (hx < 0.4) continue;
-        const gx = x + ((tick * 2 + Math.floor(hx * 48)) % 48);
-        const depth = this.cellDepth(gx, y);
-        if (depth < 0.05) continue;
-        const life = (tick + Math.floor(hx * 17)) % 12;
-        if (life > 8) continue;
-        const len = life < 2 || life > 6 ? 4 : hx > 0.8 ? 12 : 8;
-        ctx.fillStyle = black ? '#5a3e70' : depth > 0.13 ? '#5f9a98' : '#8fbcae';
-        ctx.fillRect(Math.round(gx * 0.5) * 2, y, len, 2);
-        if (len > 8 && !black) {
-          ctx.fillStyle = '#d4ecd8';
-          ctx.fillRect(Math.round(gx * 0.5) * 2 + 4, y, 2, 2);
-        }
-      }
-    }
-
-    // Audit 3.7: lap lanh rieng cho vung nuoc sau — luoi thua hon (96x28) de vet
-    // sang thua ma van doc duoc tren nen xanh dam; chi o nuoc sau (depth > 0.13).
     {
-      const dx0 = Math.floor(vLeft / 96) * 96;
-      const dy0 = Math.floor(vTop / 28) * 28;
-      for (let y = dy0; y < vTop + vH; y += 28) {
-        for (let x = dx0; x < vLeft + vW; x += 96) {
-          const hx = hash2(x + 31, y + 17);
-          if (hx < 0.5) continue;
-          if (this.cellDepth(x, y) <= 0.13) continue;
-          const gx = x + ((tick + Math.floor(hx * 96)) % 96);
-          const life = (tick + Math.floor(hx * 13)) % 12;
-          if (life > 8) continue;
-          ctx.fillStyle = black ? '#6a4a80' : '#7fb8ae';
-          ctx.fillRect(Math.round(gx * 0.5) * 2, y, hx > 0.75 ? 12 : 8, 2);
-          if (!black) {
-            ctx.fillStyle = '#d4ecd8';
-            ctx.fillRect(Math.round(gx * 0.5) * 2 + 4, y, 2, 2);
+      const gx0 = Math.floor(vLeft / GLINT_CELL_W) * GLINT_CELL_W;
+      const gy0 = Math.floor(vTop / GLINT_CELL_H) * GLINT_CELL_H;
+      for (let cy = gy0; cy < vTop + vH; cy += GLINT_CELL_H) {
+        for (let cx = gx0; cx < vLeft + vW; cx += GLINT_CELL_W) {
+          const hx = hash2(cx, cy);
+          const gx = cx + Math.floor(hx * (GLINT_CELL_W - 24)) + 12;
+          const y = cy + Math.floor(hash2(cx + 7, cy + 3) * (GLINT_CELL_H - 8)) + 4;
+          const depth = this.cellDepth(gx, y);
+          if (depth < 0.05) continue;
+          // Lech chu ky theo hash: diem sang dung 0.6 s roi tat 4.4 s.
+          const ct = (time + hash2(cx + 13, cy + 29) * GLINT_CYCLE_S) % GLINT_CYCLE_S;
+          if (ct >= GLINT_LIFE_S) continue;
+          const q = ct / GLINT_LIFE_S;
+          const bx = Math.round(gx * 0.5) * 2;
+          const by = Math.round(y * 0.5) * 2;
+          ctx.fillStyle = black
+            ? WATER_RAMP_BLACK[2]
+            : depth > 0.13
+              ? WATER_RAMP[2]
+              : WATER_RAMP[6];
+          if (q < 0.25) {
+            ctx.fillRect(bx, by, 2, 2);
+          } else if (q < 0.5) {
+            ctx.fillRect(bx - 2, by, 6, 2);
+          } else if (q < 0.75) {
+            ctx.fillRect(bx - 4, by, 10, 2);
+            // Loi sang chi o nuoc sau (depth > 0.13) — lap lanh rieng cho
+            // vung nuoc sau (audit 3.7); nuoc nong chi co vet mo.
+            if (depth > 0.13) {
+              ctx.fillStyle = black ? WATER_RAMP_BLACK[0] : WATER_RAMP[9];
+              ctx.fillRect(bx - 1, by, 2, 2);
+            }
+          } else {
+            // Tach doi: 2 vet 4 px cach nhau 4 px, mo dan ve het chu ky.
+            ctx.fillRect(bx - 6, by, 4, 2);
+            ctx.fillRect(bx + 2, by, 4, 2);
           }
         }
       }
@@ -1840,7 +1850,7 @@ export class DeltaWorld {
 
     // Sóng lăn tăn: vệt sáng dài trôi xuôi dòng trên mặt nước, nhanh hơn lúc triều lên
     ctx.globalAlpha = 0.1 + 0.05 * tide01;
-    ctx.fillStyle = black ? '#8a7ab0' : '#d4ecd8';
+    ctx.fillStyle = black ? WATER_RAMP_BLACK[0] : WATER_RAMP[9];
     for (let i = 0; i < 10; i++) {
       const wy = vTop + ((i * 173 + time * (10 + tide01 * 10)) % Math.max(1, vH));
       const wx = vLeft + (hash2(i, 7) * Math.max(1, vW - 60));

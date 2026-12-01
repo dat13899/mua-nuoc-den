@@ -117,7 +117,11 @@ console.log('check_audit_small_a: OK (1.5, 2.4, 2.11, 2.12, 2.13, 2.14)');
 // Audit 3.7: nuoc sau co lap lanh rieng + bong may + beo day hon
 const deltaWorld = fs.readFileSync(root + 'src/delta_world.ts', 'utf8');
 assert.ok(deltaWorld.includes('lap lanh rieng cho vung nuoc sau'), '3.7: phai co luot lap lanh rieng cho nuoc sau');
-assert.ok(deltaWorld.includes('if (this.cellDepth(x, y) <= 0.13) continue;'), '3.7: lap lanh sau chi o nuoc sau (depth > 0.13)');
+// P4: luoi 96x28 cu (gate cellDepth <= 0.13) gop vao bang GLINT — nuoc sau
+// van rieng: tone WATER_RAMP[2] + loi sang chi o depth > 0.13.
+assert.ok(deltaWorld.includes('GLINT_CYCLE_S'), '3.7 (P4): lap lanh phai theo bang GLINT');
+assert.ok(deltaWorld.includes('depth > 0.13'), '3.7 (P4): GLINT phan biet nuoc sau/nong theo depth > 0.13');
+assert.ok(deltaWorld.includes('Loi sang chi o nuoc sau'), '3.7 (P4): loi sang GLINT chi o nuoc sau');
 assert.ok(deltaWorld.includes('bong may troi tren vung nuoc sau'), '3.7: phai co bong may troi');
 assert.ok(deltaWorld.includes('this.hyacinths.length < 64'), '3.7: luc binh tang 46 -> 64 cum');
 assert.ok(deltaWorld.includes('for (let i = 0; i < 26; i++)'), '3.7: beo tam tang 14 -> 26 cum');
