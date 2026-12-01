@@ -91,7 +91,7 @@ const DROWNED: [string, DrownedOpts][] = [
   ['DIVER', { w: 26, h: 26, torsoW: 7, torsoH: 7, legH: 7, head: 2.5, lean: 2, stride: 1, reach: 4, cloth: '#1e3a5a', variant: 'diver' }],
   ['CLIMBER', { w: 24, h: 32, torsoW: 5, torsoH: 6, legH: 12, head: 2.5, lean: 4, stride: 3, reach: 5, cloth: '#3a4a2a', variant: 'climber' }],
   ['CHARGER', { w: 30, h: 30, torsoW: 10, torsoH: 9, legH: 8, head: 3.5, lean: 2, stride: 2, reach: 6, cloth: '#5a3a28', bloat: 2, variant: 'charger' }],
-  ['TANK', { w: 30, h: 32, torsoW: 10, torsoH: 10, legH: 8, head: 3.5, lean: 1, stride: 1, reach: 5, cloth: '#3e4a52', bloat: 3, net: true, variant: 'tank' }],
+  ['TANK', { w: 34, h: 31, torsoW: 12, torsoH: 10, legH: 7, head: 3.5, lean: 1, stride: 1, reach: 5, cloth: '#3e4a52', bloat: 3, net: true, variant: 'tank' }],
   ['EXPLODER', { w: 28, h: 26, torsoW: 8, torsoH: 8, legH: 6, head: 2.5, lean: 1, stride: 1, reach: 4, cloth: '#4e3c2a', bloat: 2, belly: true, variant: 'exploder' }],
 ];
 const masks = new Map<string, boolean[][]>();

@@ -8245,6 +8245,22 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
         if (newZombie.type === ZombieType.BOSS) {
           this.sound.playBossRoar();
+          // G1 P0 (b): don khoang trong quanh diem spawn boss — dot chay co cao
+          // trong ban kinh ~90 (chi o nao co co that; nuoc khong anh huong),
+          // de boss troi len khong bi co che ngay tu dau.
+          const ch = this.chemistry;
+          const cs = ch.cellSize;
+          const r0 = Math.max(0, Math.floor((newZombie.y - 90) / cs));
+          const r1 = Math.min(ch.rows - 1, Math.floor((newZombie.y + 90) / cs));
+          const c0 = Math.max(0, Math.floor((newZombie.x - 90) / cs));
+          const c1 = Math.min(ch.cols - 1, Math.floor((newZombie.x + 90) / cs));
+          for (let r = r0; r <= r1; r++) {
+            for (let c = c0; c <= c1; c++) {
+              const dx = c * cs + cs / 2 - newZombie.x;
+              const dy = r * cs + cs / 2 - newZombie.y;
+              if (dx * dx + dy * dy <= 90 * 90 && ch.grass[r * ch.cols + c]) ch.scorch[r * ch.cols + c] = 160;
+            }
+          }
           this.addShake(12, 0.5);
           this.ui.showEventBanner(`⚠️ ${newZombie.getDisplayName()} TRỒI LÊN TỪ ĐÁY SÔNG!`, 4200);
           this.updateMusicState();
@@ -18193,6 +18209,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     for (let i = 0; i < this.zombies.length; i++) {
       const z = this.zombies[i];
+      // G1 P0: boss KHONG vao depth queue — ve o lop hero sau queue (xem duoi),
+      // de prop cao trong lang khong che mat than boss 152x88.
+      if (z.type === ZombieType.BOSS) continue;
       if (this.camera.isVisible(z.x, z.y, z.radius + 55)) {
         this.depthQueue.push(z.y, 10, z);
       }
@@ -19240,6 +19259,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
       }
     });
+
+    // G1 P0 (hero layer): boss ve SAU depth queue nen luon thay het than,
+    // du chan boss co dung sau nha/cay/sap. Cung cach ve nhu case 10 trong queue.
+    for (const z of this.zombies) {
+      if (z.isDead || z.type !== ZombieType.BOSS || !this.camera.isVisible(z.x, z.y, z.radius + 55)) continue;
+      const showExec = z.canExecute() && MathUtils.distance(this.player.x, this.player.y, z.x, z.y) <= 225;
+      z.render(ctx, this.playerPosScratch, this.assets, showExec, {
+        dark: this.dayCycle.isNight || this.nightOmens.event === 'SUONG',
+      });
+    }
 
     this.terrain.renderProjectilesOverlay(ctx);
 

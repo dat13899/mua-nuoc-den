@@ -212,17 +212,16 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
 
   switch (s.hat) {
     case 'NON_LA': {
-      // Non la: 5 lop nan tre, vanh rong, day deo cam
-      const hw = [0, 2, 4, 8, 10];
-      for (let i = 0; i < 5; i++) {
-        for (let k = 0; k < 2; k++) {
-          const y = hy - 6 + i * 2 + k;
-          const x0 = cx - hw[i];
-          const wd = hw[i] * 2 + 2;
-          g.rect(x0, y, wd, 1, shade(s.hatColor, i % 2 ? 0.93 : 1));
-          g.rect(x0, y, Math.ceil(wd * 0.35), 1, shade(s.hatColor, 1.1));
-          g.rect(x0 + wd - Math.ceil(wd * 0.3), y, Math.ceil(wd * 0.3), 1, shade(s.hatColor, 0.74));
-        }
+      // Non la: 5 lop nan tre, vanh rong, day deo cam — G1 P2: moi hang rong
+      // dan 1-2px (khong nhay 4px/2 hang) de het jaggy goc L (pxl lint 6 diem).
+      const hw = [0, 1, 2, 3, 5, 6, 8, 9, 10, 10];
+      for (let i = 0; i < 10; i++) {
+        const y = hy - 6 + i;
+        const x0 = cx - hw[i];
+        const wd = hw[i] * 2 + 2;
+        g.rect(x0, y, wd, 1, shade(s.hatColor, i % 2 ? 0.93 : 1));
+        g.rect(x0, y, Math.ceil(wd * 0.35), 1, shade(s.hatColor, 1.1));
+        g.rect(x0 + wd - Math.ceil(wd * 0.3), y, Math.ceil(wd * 0.3), 1, shade(s.hatColor, 0.74));
       }
       g.rect(cx - 11, hy + 3, 22, 1, '#7c6438'); // mep vanh
       g.px(cx - 2, hy + 3, '#a8845a'); // nan tre vanh
@@ -465,7 +464,8 @@ export function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
 
   // Head sunk forward between the shoulders
   const hcx = cx + (o.torsoW >> 1) - 1 + o.lean;
-  const hcy = top - o.head + 2;
+  // G1 A122: EXPLODER dau nho han len tren bung (+4) de lo mat (cu bung nuot dau)
+  const hcy = top - o.head + 2 - (o.variant === 'exploder' ? 4 : 0);
   g.ellipse(hcx, hcy, o.head, o.head + 0.5, F);
   g.rect(hcx - 1, hcy + o.head - 1, o.head + 1, 2, FD);
   g.rect(hcx + 1, hcy - 1, 3, 2, FDD); // sunken sockets
@@ -516,12 +516,30 @@ export function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
     g.rect(ax + o.reach - 1, ay + thick + 1, 4, 1, FD);
     g.px(ax + o.reach + 3, ay, TOOTH);
   }
+  if (o.variant === 'exploder') {
+    // G1 A122: mat to 2x2 #eaff9a (de len mat mac dinh 2x1) + 2 gai nho tren
+    // bung — ca noc that co gai; giu bung vang (tin hieu manh nhat nhom).
+    g.fx(hcx - 1, hcy - 1, 2, 2, '#eaff9a');
+    g.fx(hcx + 2, hcy - 1, 2, 2, '#eaff9a');
+    g.fx(hcx + 1, hcy - 1, 1, 2, FDD); // khe toi giua 2 mat (de len mat mac dinh)
+    const ey = top + Math.round(o.torsoH * 0.6);
+    g.line(cx - 3, ey - 3, cx - 3, ey - 6, TOOTH);
+    g.line(cx + 5, ey - 2, cx + 5, ey - 5, TOOTH);
+    g.px(cx - 3, ey - 6, TOOTH);
+    g.px(cx + 5, ey - 5, TOOTH);
+  }
   if (o.variant === 'diver') {
-    // Gu to tren lung (binh hoi) + bong bong noi len khoi dau
-    g.ellipse(cx - 2, top + 1, 4, 3, FDD);
-    g.px(cx - 3, top, WEED);
-    for (let k = 0; k < 3; k++) g.fx(hcx - 2 + k * 2, hcy - 4 - ((f + k * 2) % 4), 1, 1, DRIP);
-    g.fx(hcx + 4, hcy - 6 - (f % 3), 1, 1, DRIP);
+    // Binh hoi tren lung: than binh dung co soc sang doc + van tren dinh
+    // + day gap khuc dan toi mieng (G1-04) — phai doc ra binh, khong phai gu toi.
+    g.ellipse(cx - 3, top + 2, 3, 4, FDD);
+    g.rect(cx - 5, top, 1, 6, FL); // soc sang doc than binh
+    g.rect(cx - 4, top - 2, 2, 2, TOOTH); // van binh
+    g.px(cx - 3, top - 3, TOOTH);
+    g.line(cx - 3, top - 2, hcx - 3, hcy - 2, DRIP); // day hoi (gap khuc)
+    g.line(hcx - 3, hcy - 2, hcx - 1, hcy + 1, DRIP);
+    // Bong bong TO 2x2, 4-5 bong (cu chi 1px, khong thay o co choi)
+    for (let k = 0; k < 4; k++) g.fx(hcx - 2 + k * 2, hcy - 4 - ((f + k * 2) % 4), 2, 2, DRIP);
+    g.fx(hcx + 4, hcy - 6 - (f % 3), 2, 2, DRIP);
   }
   if (o.variant === 'climber') {
     // Tay chan dai thoang xuong dat + mong vuot (vuon leo cay)
@@ -532,23 +550,29 @@ export function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
     g.px(ax + 2, foot - 2, TOOTH);
   }
   if (o.variant === 'grabber') {
-    // Tay truoc dai han, to + ban vuot 3 mong; tay sau cut ngan thanh goc
-    g.rect(ax, ay - 1, o.reach, thick + 1, F);
-    for (let k = 0; k < 3; k++) g.line(ax + o.reach + 1, ay + k, ax + o.reach + 3, ay + k - 1, TOOTH);
+    // Tay truoc dai han, TO them 1px + ban vuot 3 mong cong xuong (G1-04):
+    // mong ve trong khung (tay da cham mep sheet) thay vi vuon ra ngoai bi cat.
+    g.rect(ax, ay - 1, o.reach, thick + 2, F);
+    g.rect(ax, ay + thick + 1, o.reach, 1, FD);
+    for (let k = 0; k < 3; k++) g.line(ax + o.reach - 3, ay - 1 + k, ax + o.reach - 1, ay + 1 + k, TOOTH);
     g.rect(shoulderL - 1 + swing, top + 2, 2, 3, FDD);
   }
   if (o.variant === 'charger') {
-    // Sung trau nuoc cong 2 ben dau + u vai (trau rung huc)
-    g.line(hcx - 2, hcy - 2, hcx - 5, hcy - 4, TOOTH);
-    g.line(hcx + 3, hcy - 2, hcx + 6, hcy - 4, TOOTH);
-    g.px(hcx - 5, hcy - 4, TOOTH);
-    g.px(hcx + 6, hcy - 4, TOOTH);
+    // Sung trau dam lay that (Bubalus bubalis): moc ngang ra 2 ben roi cong
+    // len thanh nua vong tron, gan nhu cung mat phang voi tran — khong phai gai nhon.
+    g.line(hcx - 3, hcy - 1, hcx - 7, hcy - 2, TOOTH);
+    g.line(hcx - 7, hcy - 2, hcx - 8, hcy - 5, TOOTH);
+    g.line(hcx + 3, hcy - 1, hcx + 7, hcy - 2, TOOTH);
+    g.line(hcx + 7, hcy - 2, hcx + 8, hcy - 5, TOOTH);
+    g.px(hcx - 8, hcy - 5, TOOTH);
+    g.px(hcx + 8, hcy - 5, TOOTH);
     g.ellipse(cx, top + 1, (o.torsoW >> 1) + 1, 2, FDD);
   }
   if (o.variant === 'runner') {
-    // Khan rach bay sau gay khi chay (toc do doc duoc qua phu kien dong)
-    g.line(hcx - o.head - 1, hcy - 1, hcx - o.head - 4, hcy - 2 - (f % 2), o.cloth);
-    g.line(hcx - o.head - 1, hcy, hcx - o.head - 3, hcy + 1, o.cloth);
+    // Khan rach bay sau gay khi chay — G1-04: dai them 2px + do dam hon (brick)
+    g.line(hcx - o.head - 1, hcy - 1, hcx - o.head - 6, hcy - 2 - (f % 2), DELTA_PALETTE.brick);
+    g.line(hcx - o.head - 1, hcy, hcx - o.head - 5, hcy + 1, DELTA_PALETTE.brick);
+    g.px(hcx - o.head - 6, hcy - 2 - (f % 2), DELTA_PALETTE.brick);
   }
   if (o.variant === 'tank') {
     // Tam giap dong tren nguc + dinh tan
@@ -574,10 +598,12 @@ export function drawCrawler(g: Pix, o: { w: number; h: number; body: string; roo
   const step = Math.round(Math.sin(ph) * 2);
   const rise = Math.abs(Math.sin(ph)) > 0.85 ? 1 : 0;
   // Hong/vai nam gon trong khung 1px moi ben de finish() ve duoc outline.
+  // G1-04: ha thap lung STALKER 2px de gai dai gap doi khong cham mep tren.
+  const drop = o.kind === 'stalker' ? 2 : 0;
   const hipX = Math.round(o.w * 0.3) + 1;
-  const hipY = foot - 9 + rise;
+  const hipY = foot - 9 + rise + drop;
   const shX = o.w - Math.round(o.w * 0.32) - 1;
-  const shY = foot - 7 - rise;
+  const shY = foot - 7 - rise + drop;
   const skin = o.roots ? '#5a4a36' : F;
   const limb = o.roots ? '#4a3a2a' : FD;
   const limbFar = o.roots ? '#33281e' : FDD;
@@ -647,11 +673,13 @@ export function drawCrawler(g: Pix, o: { w: number; h: number; body: string; roo
     g.px(hipX + 7, hipY - 3, DELTA_PALETTE.drownedEye);
   }
   if (o.kind === 'stalker') {
+    // G1-04: gai re dai gap doi, cheo ra 2 ben de khong cham mep tren + dau gai sang WEED_L
     for (let i = 0; i < 4; i++) {
       const sx = hipX + 2 + i * 4;
       const sy = hipY - 2 - (i % 2);
-      g.line(sx, sy, sx + 1, sy - 4 - (i % 2) * 2, WEED);
-      g.px(sx + 1, sy - 5 - (i % 2) * 2, WEED_L);
+      const lean = i % 2 ? 2 : -2;
+      g.line(sx, sy, sx + lean, sy - 5 - (i % 2), WEED);
+      g.px(sx + lean, sy - 5 - (i % 2), WEED_L);
     }
   }
   if (o.kind === 'burrower') {
@@ -660,6 +688,10 @@ export function drawCrawler(g: Pix, o: { w: number; h: number; body: string; roo
     g.line(shX + 2, shY + 4, shX + 6, foot - 2, FDD, 2);
     g.px(shX + 6, foot - 4, DELTA_PALETTE.mud);
     g.px(shX + 8, foot - 2, DELTA_PALETTE.mud);
+    // Vet bun sau lung (G1-04): ve bun keo dai phia sau than
+    g.rect(hipX - 8, foot - 2, 7, 2, DELTA_PALETTE.mud);
+    g.px(hipX - 9, foot - 1, DELTA_PALETTE.mud);
+    g.px(hipX - 3, foot - 3, DELTA_PALETTE.mud);
   }
   g.fx(hx + 1, hy - 1, 2, 1, o.roots ? '#e8d070' : EYE);
   g.fx(hx + 3, hy - 1, 1, 1, o.roots ? '#c8a850' : shade(EYE, 0.75));
@@ -754,14 +786,15 @@ export function drawThrower(g: Pix, f: number) {
 }
 
 /** Lân Tinh (24x32): đốm lửa ma hình giọt nước — xanh lam/cyan, mắt phát sáng, đuôi lửa uốn */
-function drawWisp(g: Pix, f: number) {
+export function drawWisp(g: Pix, f: number) {
   g.zoom(2);
   const cx = 6;
   const sway = f % 3 === 0 ? 0 : f % 3 === 1 ? 1 : -1;
-  // Đuôi lửa uốn lượn phía dưới (3 đoạn, đung đưa theo khung)
+  // Duoi lua uon luon phia duoi — G1 P2: 3 doan cung truc x (khong le cheo)
+  // de het jaggy goc L (pxl lint 8 diem o duoi); van dung dua theo khung.
   g.rect(cx - 1 + sway, 11, 2, 2, '#2a9ab0');
-  g.rect(cx - 1 - sway, 13, 2, 2, '#4ac8dc');
-  g.rect(cx + sway, 15, 1, 1, '#2a9ab0');
+  g.rect(cx - 1 + sway, 13, 2, 2, '#4ac8dc');
+  g.rect(cx - 1 + sway, 15, 2, 1, '#2a9ab0');
   // Thân lửa hình giọt nước: ngoài xanh đậm, giữa cyan, lõi trắng nóng
   g.ellipse(cx, 7, 3.5, 5, '#2a9ab0');
   g.ellipse(cx, 7.5, 2.5, 4, '#7ad8e8');
@@ -851,7 +884,7 @@ export function drawTyrant(g: Pix, f: number) {
 }
 
 /** Mẹ Nước Đen (76x30): a mound of black hair and water lilies with a pale face inside */
-function drawOverlord(g: Pix, f: number) {
+export function drawOverlord(g: Pix, f: number) {
   g.zoom(2);
   const sway = f % 3 === 0 ? 0 : f % 3 === 1 ? 1 : -1;
   g.ellipse(38, 19, 35, 9, '#141016');
@@ -868,22 +901,23 @@ function drawOverlord(g: Pix, f: number) {
     g.line(7, 24 + i, 2 + sway, 27 + (i % 2), '#141016');
     g.line(69, 24 + i, 73 - sway, 27 + (i % 2), '#141016');
   }
-  // Face, half hidden by the parting
-  g.ellipse(38, 11, 5, 6, '#c8ccc0');
-  g.rect(36, 14, 5, 3, '#a8ac9c');
+  // Face, half hidden by the parting — G1 A127: mat to gap doi (~20px sheet),
+  // mat 2x3, vien toc re ro 2 ben; giu nguyen u toc + sen hong.
+  g.ellipse(38, 13, 10, 8, '#c8ccc0');
+  g.rect(34, 18, 8, 2, '#a8ac9c'); // cam
   // Hair parted in the middle and falling across both sides of the face
   for (let i = 0; i < 4; i++) {
-    g.line(37 - i, 4, 32 - i + (i === 0 ? sway : 0), 18, i % 2 ? '#241e2c' : '#141016');
-    g.line(39 + i, 4, 44 + i - (i === 0 ? sway : 0), 18, i % 2 ? '#241e2c' : '#141016');
+    g.line(37 - i, 4, 29 - i + (i === 0 ? sway : 0), 20, i % 2 ? '#241e2c' : '#141016');
+    g.line(39 + i, 4, 47 + i - (i === 0 ? sway : 0), 20, i % 2 ? '#241e2c' : '#141016');
   }
-  g.rect(36, 15, 5, 1 + (f % 2), '#5a1a2a');
-  g.px(37.5, 15.5, '#e8d0d0'); // rang lo ra khoi moi tham
-  g.px(39.5, 15.5, '#e8d0d0');
-  g.fx(36, 10, 1, 2, EYE);
-  g.fx(40, 10, 1, 2, EYE);
-  g.fx(35.5, 9.5, 0.5, 1, shade(EYE, 0.6)); // quang mat phat sang
-  g.fx(39.5, 9.5, 0.5, 1, shade(EYE, 0.6));
-  g.px(38.5, 12.5, '#a8ac9c'); // song mui
+  g.rect(35, 19, 6, 1 + (f % 2), '#5a1a2a'); // moi tham
+  g.px(36.5, 19.5, '#e8d0d0'); // rang lo ra khoi moi tham
+  g.px(39.5, 19.5, '#e8d0d0');
+  g.fx(33, 11, 2, 3, EYE);
+  g.fx(41, 11, 2, 3, EYE);
+  g.fx(32.5, 10.5, 0.5, 1, shade(EYE, 0.6)); // quang mat phat sang
+  g.fx(40.5, 10.5, 0.5, 1, shade(EYE, 0.6));
+  g.px(38.5, 14.5, '#a8ac9c'); // song mui
   // Lilies and pads
   for (const [x, y] of [
     [14, 15],
@@ -922,7 +956,7 @@ export function buildDrownedSheets(): { zombies: Record<ZombieType, SpriteSheetM
       [ZombieType.WISP]: makeSheet(24, 32, 6, 1, (g, f) => drawWisp(g, f)),
       [ZombieType.CHARGER]: drowned({ w: 30, h: 30, torsoW: 10, torsoH: 9, legH: 8, head: 3.5, lean: 2, stride: 2, reach: 6, cloth: '#5a3a28', bloat: 2, variant: 'charger' }),
       [ZombieType.THROWER]: makeSheet(40, 56, 6, 1, (g, f) => drawThrower(g, f)),
-      [ZombieType.TANK]: drowned({ w: 30, h: 32, torsoW: 10, torsoH: 10, legH: 8, head: 3.5, lean: 1, stride: 1, reach: 5, cloth: '#3e4a52', bloat: 3, net: true, variant: 'tank' }),
+      [ZombieType.TANK]: drowned({ w: 34, h: 31, torsoW: 12, torsoH: 10, legH: 7, head: 3.5, lean: 1, stride: 1, reach: 5, cloth: '#3e4a52', bloat: 3, net: true, variant: 'tank' }),
       [ZombieType.EXPLODER]: drowned({ w: 28, h: 26, torsoW: 8, torsoH: 8, legH: 6, head: 2.5, lean: 1, stride: 1, reach: 4, cloth: '#4e3c2a', bloat: 2, belly: true, variant: 'exploder' }),
       [ZombieType.SPITTER]: crawler({ w: 26, h: 20, body: F, bile: true, kind: 'spitter' }),
       [ZombieType.STALKER]: crawler({ w: 26, h: 17, body: '#2f4038', roots: true, kind: 'stalker' }),
