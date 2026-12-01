@@ -13670,20 +13670,191 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** Top-right corner map (M: big map in the middle of the screen) */
+  /** H4: noi dung minimap song (cham dinh/dan/quai/cay + khung nhin) —
+   *  dung chung cho big map (game canvas) va minimap nho (DOM canvas tron).
+   *  s = co cham, lineW = do day vien khung nhin. */
+  private drawMiniMapContent(ctx: CanvasRenderingContext2D, x0: number, y0: number, W: number, Hm: number, s: number, lineW: number) {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const sx = W / d.worldW;
+    const sy = Hm / d.worldH;
+    const dot = (x: number, y: number, c: string, r: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(Math.round(x0 + x * sx - r / 2), Math.round(y0 + y * sy - r / 2), r, r);
+    };
+    // the view rectangle
+    const cam = this.camera;
+    const tl = cam.screenToWorld(0, 0);
+    const br = cam.screenToWorld(this.viewWidth, this.viewHeight);
+    ctx.strokeStyle = 'rgba(255, 233, 176, 0.95)';
+    ctx.lineWidth = lineW;
+    ctx.strokeRect(x0 + tl.x * sx, y0 + tl.y * sy, (br.x - tl.x) * sx, (br.y - tl.y) * sy);
+    if (this.dinh) dot(this.dinh.x, this.dinh.y, '#e8c050', s + 2);
+    // Vong 17 — cai thien A: ban do hien them lao ngu phu o ben va thay lang ghe lang, khoi phai nho mo
+    if (this.fisherman) dot(this.fisherman.x, this.fisherman.y, '#a8d8f0', s);
+    if (this.healer) dot(this.healer.x, this.healer.y, '#7ac85a', s + 1);
+    if (this.stranded) dot(this.stranded.x, this.stranded.y, '#5ad0ff', s + 2);
+    if (this.turtle) dot(this.turtle.x, this.turtle.y, '#ffd040', s + 3);
+    if (this.treasure) dot(this.treasure.x, this.treasure.y, '#ffd040', s + 2);
+    if (this.blackBoat) dot(this.blackBoat.x, this.blackBoat.y, '#c8281e', s + 1);
+    if (this.ghostBoat) dot(this.ghostBoat.x, this.ghostBoat.y, '#7aff9a', s + 2);
+    if (this.hasBuffalo) dot(this.buffalo.x, this.buffalo.y, '#9a9aa2', s);
+    // Audit 11.1 — Chương 2: rừng đước che giấu Người Chìm — quái thường không
+    // hiện trên bản đồ nhỏ, trừ khi đã lại gần (<= 350). Trùm vẫn luôn hiện.
+    const mangroveHide = d.layout.chapter === 2;
+    for (const z of this.zombies) {
+      if (z.isDead) continue;
+      if (mangroveHide && z.type !== ZombieType.BOSS && Math.hypot(z.x - this.player.x, z.y - this.player.y) > 350) continue;
+      if (z.type === ZombieType.BOSS) { dot(z.x, z.y, '#1a0a08', s + 5); dot(z.x, z.y, '#ff3020', s + 3); }
+      else dot(z.x, z.y, '#ff6a50', Math.max(1, s - 1));
+    }
+    const blink = Math.floor(performance.now() / 400) % 2 === 0;
+    // Vong 18 — ban do hien cham vang cho Muc dang chi do chim (ban ngay, Muc chay toi trong 900)
+    if (!this.dayCycle.isNight && this.sunkFound < 3) {
+      const spot = this.sunkSpots.find((s2) => Math.hypot(s2.x - this.dog.x, s2.y - this.dog.y) < 900);
+      if (spot) dot(spot.x, spot.y, blink ? '#ffd040' : '#fff0a0', s + 2);
+    }
+    if (this.rainbowFoot) dot(this.rainbowFoot.x, this.rainbowFoot.y, blink ? '#ffe080' : '#ff80c0', s + 3);
+    // Vong 22 — cai thien C: ban do hien them ruong muoi, gio tam, con cat
+    if (this.saltField) dot(this.saltField.x, this.saltField.y, '#f2f0e8', s);
+    // Vong 23 — cai thien E: ban do hien them du du, bui chuoi, cay so dua, cay du, ghe thu mua rau
+    this.crops.dotOne('papaya', dot, s);
+    this.crops.dotOne('bananaBush', dot, s);
+    this.crops.dotOne('soDuaTree', dot, s);
+    if (this.swing) dot(this.swing.x, this.swing.y, '#e8b060', s);
+    if (this.produceBoat) dot(this.produceBoat.x, this.produceBoat.y, '#3a9ad8', s);
+    // Vong 24 — cai thien E: ban do hien them mia, trau cau, luong khoai, vung roi nuoc dem ram
+    this.crops.dotOne('sugarcane', dot, s);
+    this.crops.dotOne('betel', dot, s);
+    this.crops.dotOne('sweetPotato', dot, s);
+    this.crops.dotOne('turmeric', dot, s);
+    // Vong 25 — cai thien A: ban do hien them sau rieng, la dua, ot hiem, vu sua, day keo co
+    this.crops.dotOne('durian', dot, s);
+    this.crops.dotOne('pandan', dot, s);
+    this.crops.dotOne('chili', dot, s);
+    this.crops.dotOne('starApple', dot, s);
+    for (const d of this.yardGames.dots()) dot(d.x, d.y, d.color, s);
+    // Vong 26 — cai thien A: ban do hien them khe chua, ga choi, tu sac, ran nuoc, rau dang
+    this.crops.dotOne('starfruit', dot, s);
+    this.crops.dotOne('bitterHerb', dot, s);
+    // Vong 27 — cai thien A: ban do hien them mit, la gai, coc, nhan, o an quan
+    this.crops.dotOne('jackfruit', dot, s);
+    // Vong 28 — cai thien A: ban do hien them chom chom, sa, ca ngua, gac, bau
+    this.crops.dotOne('rambutan', dot, s);
+    this.crops.dotOne('pomelo', dot, s);
+    this.crops.dotOne('lemongrass', dot, s);
+    this.crops.dotOne('bambooGrove', dot, s);
+    this.crops.dotOne('sedgeBed', dot, s);
+    this.crops.dotOne('crabHerb', dot, s);
+    this.crops.dotOne('gac', dot, s);
+    this.crops.dotOne('gourd', dot, s);
+    this.crops.dotOne('pumpkin', dot, s);
+    this.crops.dotOne('ramie', dot, s);
+    this.crops.dotOne('hogPlum', dot, s);
+    this.crops.dotOne('tamarind', dot, s);
+    this.crops.dotOne('longan', dot, s);
+    // Vòng 31 — cải thiện A: bản đồ hiện thêm chấm ổi, lá lốt, tắc, chanh dây, bắn bi
+    this.crops.dotOne('guava', dot, s);
+    this.crops.dotOne('laLot', dot, s);
+    this.crops.dotOne('tac', dot, s);
+    this.crops.dotOne('passion', dot, s);
+    // Vòng 32 — cải thiện A: bản đồ hiện thêm chấm mãng cầu, mướp, thanh long, sapoche, nhảy bao bố
+    this.crops.dotOne('custardApple', dot, s);
+    this.crops.dotOne('loofah', dot, s);
+    this.crops.dotOne('dragonFruit', dot, s);
+    this.crops.dotOne('sapodilla', dot, s);
+    // Vòng 33 — cải thiện A: bản đồ hiện thêm chấm lê ki ma, bồ ngót, cây điều, lò cò, ve sầu
+    this.crops.dotOne('leKiMa', dot, s);
+    this.crops.dotOne('boNgot', dot, s);
+    this.crops.dotOne('cashew', dot, s);
+    this.critterSystem.dots(dot, blink, s, this.dayCycle.isNight);
+    // Vòng 34 — cải thiện A: bản đồ hiện thêm chấm măng cụt, đậu bắp, chùm ruột, kéo mo cau, chuồn chuồn
+    this.crops.dotOne('mangosteen', dot, s);
+    this.crops.dotOne('okra', dot, s);
+    this.crops.dotOne('starGoose', dot, s);
+    // Vòng 35 — cải thiện A: bản đồ hiện thêm chấm dọc mùng, khổ qua, đánh quay, bướm, bòn bon
+    this.crops.dotOne('docMung', dot, s);
+    this.crops.dotOne('bitterGourd', dot, s);
+    this.crops.dotOne('bonBon', dot, s);
+    // Vòng 36 — cải thiện A: bản đồ hiện thêm chấm bơ, rau má, chơi chuyền, cào cào, lồng chim cu gáy
+    this.crops.dotOne('avocado', dot, s);
+    this.crops.dotOne('pennywort', dot, s);
+    if (this.cuGay) dot(this.cuGay.x, this.cuGay.y, '#a8c8d8', s);
+    // Vòng 37 — cải thiện A: bản đồ hiện thêm chấm vải, lá giang, gừng, bọ cánh cam, bịt mắt bắt dê
+    this.crops.dotOne('lychee', dot, s);
+    this.crops.dotOne('laGiang', dot, s);
+    this.crops.dotOne('ginger', dot, s);
+    // Vòng 38 — cải thiện A: bản đồ hiện thêm chấm cam sành, húng quế, trốn tìm, bọ hung, bà bán vé số
+    this.crops.dotOne('camSanh', dot, s);
+    this.crops.dotOne('hungQue', dot, s);
+    for (const d of this.vendors.dots()) dot(d.x, d.y, d.color, s);
+    // Vòng 39 — cải thiện A: bản đồ hiện thêm chấm quýt đường, tía tô, cướp cờ, ốc sên, chú bán kem ống
+    this.crops.dotOne('quytDuong', dot, s);
+    this.crops.dotOne('tiaTo', dot, s);
+    // Vòng 40 — cải thiện A: bản đồ hiện thêm chấm mận, rau ngổ, rồng rắn lên mây, ốc gạo, bà bán xôi
+    this.crops.dotOne('man', dot, s);
+    this.crops.dotOne('rauNgo', dot, s);
+    // Vòng 41 — cải thiện A: bản đồ hiện thêm chấm trứng cá, rau răm, chơi ù, còng gió, chú bán bánh mì
+    this.crops.dotOne('trungCa', dot, s);
+    this.crops.dotOne('rauRam', dot, s);
+    // Vòng 42 — cải thiện A: bản đồ hiện thêm chấm dâu tằm, diếp cá, ném còn, bọ ngựa, chú bán hủ tiếu gõ
+    this.crops.dotOne('dauTam', dot, s);
+    this.crops.dotOne('diepCa', dot, s);
+    // Vòng 43 — cải thiện A: bản đồ hiện thêm chấm lựu, ngò gai, cà kheo, tắc kè, chú bán cà phê
+    this.crops.dotOne('luu', dot, s);
+    this.crops.dotOne('ngoGai', dot, s);
+    // Vòng 44 — cải thiện A: bản đồ hiện thêm chấm sa kê, hẹ, đá cầu, kiến vàng, bà bán cháo gà
+    this.crops.dotOne('saKe', dot, s);
+    this.crops.dotOne('he', dot, s);
+    if (this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.puppetNight === this.nightNumber) dot(this.mirrorSpot.x, this.mirrorSpot.y, blink ? '#c08aff' : '#e8d8ff', s + 1);
+    if (this.silkBasket) dot(this.silkBasket.x, this.silkBasket.y, '#f0a0c0', s);
+    if (this.catMun) dot(this.catMun.x, this.catMun.y, '#b8b0a0', s);
+    for (const spt of this.sandbarSpots) dot(spt.x, spt.y, blink ? '#ffd27a' : '#fff0a0', s + 1);
+    if (this.turtleNest) dot(this.turtleNest.x, this.turtleNest.y, '#c8a070', s + 1);
+    if (this.locusts) dot(this.locusts.x, this.locusts.y, blink ? '#e8d070' : '#6a6a2a', s + 3);
+    for (const m of this.marks) {
+      dot(m.x, m.y, '#1a0a08', s + 4);
+      dot(m.x, m.y, blink ? '#ff6a5a' : '#ffd0c0', s + 2);
+    }
+    dot(this.dog.x, this.dog.y, '#e8b060', s);
+    dot(this.player.x, this.player.y, '#1a0a08', s + 4);
+    dot(this.player.x, this.player.y, '#ffffff', s + 2);
+  }
   private renderMiniMap(o: TextOverlay) {
     const d = this.terrain.delta;
     if (!d) return;
     this.miniT -= 1 / 60;
-    o.draw((ctx, u) => {
-      const big = this.bigMap;
-      // Buoc 4 pass 4 loi nho: minimap nho 72u -> 86u (+43% dien tich), van gon trong goc phai tren
-      const W = Math.round(big ? Math.min(this.viewWidth * 0.7, u * 300) : u * 86);
+    if (!this.bigMap) {
+      // H4: minimap nho ve vao DOM canvas tron (#minimapCanvas, 184x184)
+      // thay vi game canvas — khung tron/vien vang do CSS lo; cot DOM
+      // (ten vung/quest) tu nam duoi khung, khong de len minimap nua.
+      const cv = document.getElementById('minimapCanvas') as HTMLCanvasElement | null;
+      const domCtx = cv?.getContext('2d');
+      if (!cv || !domCtx) return;
+      const W = 184;
       const Hm = Math.round((W * d.worldH) / d.worldW);
-      const x0 = big ? Math.round(this.viewWidth / 2 - W / 2) : this.viewWidth - W - Math.round(u * 6);
-      const y0 = big ? Math.round(this.viewHeight / 2 - Hm / 2) : Math.round(u * 26);
-      if (!this.miniBase || this.miniT <= 0 || (big && this.miniBase.width < W)) {
+      const oy = Math.round((184 - Hm) / 2);
+      if (!this.miniBase || this.miniT <= 0) {
         this.miniT = 5;
-        this.buildMiniBase(big ? W : Math.max(W, 200), big ? Hm : Math.max(Hm, 150));
+        this.buildMiniBase(Math.max(W, 200), Math.max(Hm, 150));
+      }
+      if (!this.miniBase) return;
+      domCtx.clearRect(0, 0, 184, 184);
+      domCtx.fillStyle = '#0e2a28';
+      domCtx.fillRect(0, 0, 184, 184);
+      domCtx.drawImage(this.miniBase, 0, oy, W, Hm);
+      this.drawMiniMapContent(domCtx, 0, oy, W, Hm, 3, 1);
+      return;
+    }
+    // Big map (M): giu nguyen tren game canvas, giua man hinh.
+    o.draw((ctx, u) => {
+      const W = Math.round(Math.min(this.viewWidth * 0.7, u * 300));
+      const Hm = Math.round((W * d.worldH) / d.worldW);
+      const x0 = Math.round(this.viewWidth / 2 - W / 2);
+      const y0 = Math.round(this.viewHeight / 2 - Hm / 2);
+      if (!this.miniBase || this.miniT <= 0 || this.miniBase.width < W) {
+        this.miniT = 5;
+        this.buildMiniBase(W, Hm);
       }
       if (!this.miniBase) return;
       ctx.save();
@@ -13695,150 +13866,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ctx.globalAlpha = 1;
       ctx.drawImage(this.miniBase, x0, y0, W, Hm);
       ctx.globalAlpha = 1;
-      const sx = W / d.worldW;
-      const sy = Hm / d.worldH;
-      const dot = (x: number, y: number, c: string, r: number) => {
-        ctx.fillStyle = c;
-        ctx.fillRect(Math.round(x0 + x * sx - r / 2), Math.round(y0 + y * sy - r / 2), r, r);
-      };
       const s = Math.max(2, Math.round(u * 1.6));
-      // the view rectangle
-      const cam = this.camera;
-      const tl = cam.screenToWorld(0, 0);
-      const br = cam.screenToWorld(this.viewWidth, this.viewHeight);
-      ctx.strokeStyle = 'rgba(255, 233, 176, 0.95)';
-      ctx.lineWidth = Math.max(1, Math.round(u / 2));
-      ctx.strokeRect(x0 + tl.x * sx, y0 + tl.y * sy, (br.x - tl.x) * sx, (br.y - tl.y) * sy);
-      if (this.dinh) dot(this.dinh.x, this.dinh.y, '#e8c050', s + 2);
-      // Vong 17 — cai thien A: ban do hien them lao ngu phu o ben va thay lang ghe lang, khoi phai nho mo
-      if (this.fisherman) dot(this.fisherman.x, this.fisherman.y, '#a8d8f0', s);
-      if (this.healer) dot(this.healer.x, this.healer.y, '#7ac85a', s + 1);
-      if (this.stranded) dot(this.stranded.x, this.stranded.y, '#5ad0ff', s + 2);
-      if (this.turtle) dot(this.turtle.x, this.turtle.y, '#ffd040', s + 3);
-      if (this.treasure) dot(this.treasure.x, this.treasure.y, '#ffd040', s + 2);
-      if (this.blackBoat) dot(this.blackBoat.x, this.blackBoat.y, '#c8281e', s + 1);
-      if (this.ghostBoat) dot(this.ghostBoat.x, this.ghostBoat.y, '#7aff9a', s + 2);
-      if (this.hasBuffalo) dot(this.buffalo.x, this.buffalo.y, '#9a9aa2', s);
-      // Audit 11.1 — Chương 2: rừng đước che giấu Người Chìm — quái thường không
-      // hiện trên bản đồ nhỏ, trừ khi đã lại gần (<= 350). Trùm vẫn luôn hiện.
-      const mangroveHide = d.layout.chapter === 2;
-      for (const z of this.zombies) {
-        if (z.isDead) continue;
-        if (mangroveHide && z.type !== ZombieType.BOSS && Math.hypot(z.x - this.player.x, z.y - this.player.y) > 350) continue;
-        if (z.type === ZombieType.BOSS) { dot(z.x, z.y, '#1a0a08', s + 5); dot(z.x, z.y, '#ff3020', s + 3); }
-        else dot(z.x, z.y, '#ff6a50', Math.max(1, s - 1));
-      }
-      const blink = Math.floor(performance.now() / 400) % 2 === 0;
-      // Vong 18 — ban do hien cham vang cho Muc dang chi do chim (ban ngay, Muc chay toi trong 900)
-      if (!this.dayCycle.isNight && this.sunkFound < 3) {
-        const spot = this.sunkSpots.find((s2) => Math.hypot(s2.x - this.dog.x, s2.y - this.dog.y) < 900);
-        if (spot) dot(spot.x, spot.y, blink ? '#ffd040' : '#fff0a0', s + 2);
-      }
-      if (this.rainbowFoot) dot(this.rainbowFoot.x, this.rainbowFoot.y, blink ? '#ffe080' : '#ff80c0', s + 3);
-      // Vong 22 — cai thien C: ban do hien them ruong muoi, gio tam, con cat
-      if (this.saltField) dot(this.saltField.x, this.saltField.y, '#f2f0e8', s);
-      // Vong 23 — cai thien E: ban do hien them du du, bui chuoi, cay so dua, cay du, ghe thu mua rau
-      this.crops.dotOne('papaya', dot, s);
-      this.crops.dotOne('bananaBush', dot, s);
-      this.crops.dotOne('soDuaTree', dot, s);
-      if (this.swing) dot(this.swing.x, this.swing.y, '#e8b060', s);
-      if (this.produceBoat) dot(this.produceBoat.x, this.produceBoat.y, '#3a9ad8', s);
-      // Vong 24 — cai thien E: ban do hien them mia, trau cau, luong khoai, vung roi nuoc dem ram
-      this.crops.dotOne('sugarcane', dot, s);
-      this.crops.dotOne('betel', dot, s);
-      this.crops.dotOne('sweetPotato', dot, s);
-      this.crops.dotOne('turmeric', dot, s);
-      // Vong 25 — cai thien A: ban do hien them sau rieng, la dua, ot hiem, vu sua, day keo co
-      this.crops.dotOne('durian', dot, s);
-      this.crops.dotOne('pandan', dot, s);
-      this.crops.dotOne('chili', dot, s);
-      this.crops.dotOne('starApple', dot, s);
-      for (const d of this.yardGames.dots()) dot(d.x, d.y, d.color, s);
-      // Vong 26 — cai thien A: ban do hien them khe chua, ga choi, tu sac, ran nuoc, rau dang
-      this.crops.dotOne('starfruit', dot, s);
-      this.crops.dotOne('bitterHerb', dot, s);
-      // Vong 27 — cai thien A: ban do hien them mit, la gai, coc, nhan, o an quan
-      this.crops.dotOne('jackfruit', dot, s);
-      // Vong 28 — cai thien A: ban do hien them chom chom, sa, ca ngua, gac, bau
-      this.crops.dotOne('rambutan', dot, s);
-      this.crops.dotOne('pomelo', dot, s);
-      this.crops.dotOne('lemongrass', dot, s);
-      this.crops.dotOne('bambooGrove', dot, s);
-      this.crops.dotOne('sedgeBed', dot, s);
-      this.crops.dotOne('crabHerb', dot, s);
-      this.crops.dotOne('gac', dot, s);
-      this.crops.dotOne('gourd', dot, s);
-      this.crops.dotOne('pumpkin', dot, s);
-      this.crops.dotOne('ramie', dot, s);
-      this.crops.dotOne('hogPlum', dot, s);
-      this.crops.dotOne('tamarind', dot, s);
-      this.crops.dotOne('longan', dot, s);
-      // Vòng 31 — cải thiện A: bản đồ hiện thêm chấm ổi, lá lốt, tắc, chanh dây, bắn bi
-      this.crops.dotOne('guava', dot, s);
-      this.crops.dotOne('laLot', dot, s);
-      this.crops.dotOne('tac', dot, s);
-      this.crops.dotOne('passion', dot, s);
-      // Vòng 32 — cải thiện A: bản đồ hiện thêm chấm mãng cầu, mướp, thanh long, sapoche, nhảy bao bố
-      this.crops.dotOne('custardApple', dot, s);
-      this.crops.dotOne('loofah', dot, s);
-      this.crops.dotOne('dragonFruit', dot, s);
-      this.crops.dotOne('sapodilla', dot, s);
-      // Vòng 33 — cải thiện A: bản đồ hiện thêm chấm lê ki ma, bồ ngót, cây điều, lò cò, ve sầu
-      this.crops.dotOne('leKiMa', dot, s);
-      this.crops.dotOne('boNgot', dot, s);
-      this.crops.dotOne('cashew', dot, s);
-      this.critterSystem.dots(dot, blink, s, this.dayCycle.isNight);
-      // Vòng 34 — cải thiện A: bản đồ hiện thêm chấm măng cụt, đậu bắp, chùm ruột, kéo mo cau, chuồn chuồn
-      this.crops.dotOne('mangosteen', dot, s);
-      this.crops.dotOne('okra', dot, s);
-      this.crops.dotOne('starGoose', dot, s);
-      // Vòng 35 — cải thiện A: bản đồ hiện thêm chấm dọc mùng, khổ qua, đánh quay, bướm, bòn bon
-      this.crops.dotOne('docMung', dot, s);
-      this.crops.dotOne('bitterGourd', dot, s);
-      this.crops.dotOne('bonBon', dot, s);
-      // Vòng 36 — cải thiện A: bản đồ hiện thêm chấm bơ, rau má, chơi chuyền, cào cào, lồng chim cu gáy
-      this.crops.dotOne('avocado', dot, s);
-      this.crops.dotOne('pennywort', dot, s);
-      if (this.cuGay) dot(this.cuGay.x, this.cuGay.y, '#a8c8d8', s);
-      // Vòng 37 — cải thiện A: bản đồ hiện thêm chấm vải, lá giang, gừng, bọ cánh cam, bịt mắt bắt dê
-      this.crops.dotOne('lychee', dot, s);
-      this.crops.dotOne('laGiang', dot, s);
-      this.crops.dotOne('ginger', dot, s);
-      // Vòng 38 — cải thiện A: bản đồ hiện thêm chấm cam sành, húng quế, trốn tìm, bọ hung, bà bán vé số
-      this.crops.dotOne('camSanh', dot, s);
-      this.crops.dotOne('hungQue', dot, s);
-      for (const d of this.vendors.dots()) dot(d.x, d.y, d.color, s);
-      // Vòng 39 — cải thiện A: bản đồ hiện thêm chấm quýt đường, tía tô, cướp cờ, ốc sên, chú bán kem ống
-      this.crops.dotOne('quytDuong', dot, s);
-      this.crops.dotOne('tiaTo', dot, s);
-      // Vòng 40 — cải thiện A: bản đồ hiện thêm chấm mận, rau ngổ, rồng rắn lên mây, ốc gạo, bà bán xôi
-      this.crops.dotOne('man', dot, s);
-      this.crops.dotOne('rauNgo', dot, s);
-      // Vòng 41 — cải thiện A: bản đồ hiện thêm chấm trứng cá, rau răm, chơi ù, còng gió, chú bán bánh mì
-      this.crops.dotOne('trungCa', dot, s);
-      this.crops.dotOne('rauRam', dot, s);
-      // Vòng 42 — cải thiện A: bản đồ hiện thêm chấm dâu tằm, diếp cá, ném còn, bọ ngựa, chú bán hủ tiếu gõ
-      this.crops.dotOne('dauTam', dot, s);
-      this.crops.dotOne('diepCa', dot, s);
-      // Vòng 43 — cải thiện A: bản đồ hiện thêm chấm lựu, ngò gai, cà kheo, tắc kè, chú bán cà phê
-      this.crops.dotOne('luu', dot, s);
-      this.crops.dotOne('ngoGai', dot, s);
-      // Vòng 44 — cải thiện A: bản đồ hiện thêm chấm sa kê, hẹ, đá cầu, kiến vàng, bà bán cháo gà
-      this.crops.dotOne('saKe', dot, s);
-      this.crops.dotOne('he', dot, s);
-      if (this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.puppetNight === this.nightNumber) dot(this.mirrorSpot.x, this.mirrorSpot.y, blink ? '#c08aff' : '#e8d8ff', s + 1);
-      if (this.silkBasket) dot(this.silkBasket.x, this.silkBasket.y, '#f0a0c0', s);
-      if (this.catMun) dot(this.catMun.x, this.catMun.y, '#b8b0a0', s);
-      for (const spt of this.sandbarSpots) dot(spt.x, spt.y, blink ? '#ffd27a' : '#fff0a0', s + 1);
-      if (this.turtleNest) dot(this.turtleNest.x, this.turtleNest.y, '#c8a070', s + 1);
-      if (this.locusts) dot(this.locusts.x, this.locusts.y, blink ? '#e8d070' : '#6a6a2a', s + 3);
-      for (const m of this.marks) {
-        dot(m.x, m.y, '#1a0a08', s + 4);
-        dot(m.x, m.y, blink ? '#ff6a5a' : '#ffd0c0', s + 2);
-      }
-      dot(this.dog.x, this.dog.y, '#e8b060', s);
-      dot(this.player.x, this.player.y, '#1a0a08', s + 4);
-      dot(this.player.x, this.player.y, '#ffffff', s + 2);
+      this.drawMiniMapContent(ctx, x0, y0, W, Hm, s, Math.max(1, Math.round(u / 2)));
       ctx.restore();
     });
     if (this.bigMap) o.text('BẢN ĐỒ · M để đóng', this.viewWidth / 2, Math.round(this.viewHeight / 2 + (Math.min(this.viewWidth * 0.7, o.unit * 300) * d.worldH) / d.worldW / 2 + o.unit * 8), '#f0e0c0', 7);

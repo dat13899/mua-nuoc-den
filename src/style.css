@@ -2217,11 +2217,11 @@ dialog.lobby-dialog:modal {
 }
 
 /* ===== River chapters: near-diegetic HUD. The world owns the screen; only what you need stays. ===== */
-/* Audit 4.4: map song chi an score-panel (DIEM/KY LUC, chi co o arena) va
-   minimap DOM (map song ve minimap bang canvas); toolbar van hien de nguoi
-   choi tat/mo den pin, nhac, cai dat, tro giup, tam dung duoc. */
+/* Audit 4.4: map song chi an score-panel (DIEM/KY LUC, chi co o arena);
+   minimap DOM hien ca 2 map tu H4 (song ve vao #minimapCanvas tron);
+   toolbar van hien de nguoi choi tat/mo den pin, nhac, cai dat, tro giup,
+   tam dung duoc. */
 body.river-hud .score-panel,
-body.river-hud .minimap-frame,
 body.river-hud .vital-subrow,
 body.river-hud .bio-pill,
 body.river-hud .op-badge,
