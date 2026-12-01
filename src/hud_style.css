@@ -496,10 +496,13 @@ body.quest-open #skills {
 }
 
 /* H5: banh skill goc phai-duoi (mockup #skills) — 4 o thoi + o Q MIN +
-   o lon sung dang cam + icon an da deo duoi (bi dong). */
+   o lon sung dang cam + icon an da deo duoi (bi dong).
+   Rescan-fix-ui (R-D#5): .dia.big xoay 45 do tran ~16px khoi khung
+   #skills (o 76px: (76*sqrt(2)-76)/2) nen right:16px cho bien thuc
+   0px o 1280 — tang len 32px de bien thuc ~16px. */
 #skills {
   position: absolute;
-  right: 16px;
+  right: 32px;
   bottom: 28px;
   z-index: 6;
   display: flex;
@@ -857,6 +860,15 @@ body.quest-open #skills {
     top: 8px;
   }
 
+  /* Rescan-fix-ui (R-D#3): chat mo day o man thap che dong text dau hop
+     nghi (844: overlap 142x94, elementFromPoint tra ve chat-tab) — day
+     hop nghi sang phai 160px khoi vung chat (chat mo rong toi x=370;
+     hop moi x=388..776, van trong viewport 844). Chi man thap
+     (max-height:500px); desktop chat o trai-duoi khong cham hop nghi. */
+  body.chat-open #topcenter .intermission-bar {
+    transform: translateX(160px);
+  }
+
   /* H3: man thap 2 pill ve 1 hang (plan 4.3), co 18px — an <br> giua 2 pill. */
   #topcenter br {
     display: none;
@@ -1024,6 +1036,10 @@ body.quest-open #skills {
     /* H9: ha theo hotbar (28px -> 18px) de day banh skill thang hang voi
        hotbar nhu desktop. */
     bottom: 18px;
+    /* Rescan-fix-ui (R-D#5): o lon 54px xoay 45 do tran ~11px khoi
+       khung nen right:16px chi con bien thuc 5px o 844 — tang len
+       28px de bien thuc ~17px (dock van du cho: do rieng o duoi). */
+    right: 28px;
   }
 
   .skill-dias {

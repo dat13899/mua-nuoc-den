@@ -633,6 +633,11 @@ export class UIController {
     this.chatToggle.setAttribute('aria-expanded', String(this.chatOpen));
     this.chatToggleCaret.textContent = this.chatOpen ? '▾' : '▸';
     this.chatBox.classList.toggle('chat-open', this.chatOpen);
+    // Rescan-fix-ui (R-D#2/R-D#3): danh dau body de CSS xu ly chong lan
+    // khi chat mo — an the Meo (R-D#2) + doi hop nghi sang phai o man
+    // thap (R-D#3). Moi doi chatOpen deu qua applyChatState nen class
+    // luon dong bo (ke ca mo chat tu showEventBanner luc chap toi).
+    document.body.classList.toggle('chat-open', this.chatOpen);
     this.chatTabsEl.hidden = !this.chatOpen;
     this.chatLogEl.hidden = !this.chatOpen;
     if (this.chatOpen) {
