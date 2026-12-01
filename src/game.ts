@@ -7743,6 +7743,9 @@ export class Game {
       this.cinemaT = Math.max(0, this.cinemaT - dt);
       if (this.hitStopTimer > 0) {
         this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+        // A415: rung van decay trong luc khung (real-time) thay vi dong bang
+        // lech tam — camera.update chi truot vi tri ve target cu + decay trauma.
+        this.camera.update(dt);
       } else {
         const t0 = performance.now();
         this.updatePlaying(dt);
@@ -8837,7 +8840,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const killAngle = MathUtils.angle(this.player.x, this.player.y, best.x, best.y);
     this.player.triggerExecute(best.x, best.y);
     best.takeDamage(99999, killAngle, 580);
-    this.hitStopTimer = 0.042;
+    // A411: guard nhu giet thuong (A410) — giet kep khong reset/keo dai stop.
+    if (this.hitStopTimer <= 0) this.hitStopTimer = 0.042;
     this.sound.playGloryExecute();
     this.glCompositor.triggerImpulse(0.48);
     const scr = this.camera.worldToScreen(best.x, best.y);
@@ -16949,7 +16953,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           z.applyStun(1.4);
           z.staggerTimer = 1.4;
           z.takeDamage(90, parryAngle, 440);
-          this.hitStopTimer = 0.036;
+          // A412: 0,036 -> 0,045 (ve day Medium 0,04-0,06) + guard nhu A410.
+          if (this.hitStopTimer <= 0) this.hitStopTimer = 0.045;
           this.sound.playPhaseParry();
           this.glCompositor.triggerImpulse(0.65);
           const scr = this.camera.worldToScreen(z.x, z.y);
@@ -17597,7 +17602,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // khoanh khac ha trum phai cam duoc nhu dien anh, khong chi them so diem.
     if (z.type === ZombieType.BOSS || (z.folk && !z.decoy)) {
       this.player.bulletTimeTimer = Math.max(this.player.bulletTimeTimer, 1.0);
-      this.hitStopTimer = 0.08;
+      // A413: ha boss 0,08 -> 0,10 (ve day Large 0,10-0,15).
+      this.hitStopTimer = 0.10;
       this.glCompositor.triggerImpulse(0.6);
       const scr = this.camera.worldToScreen(z.x, z.y);
       this.glCompositor.addShockwave(scr.x, scr.y, 220, 0.9, 0.4);
@@ -17711,6 +17717,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     fromBarrel: boolean = false
   ) {
     if (this.nests.length) this.alertNests(x, y, 420);
+    // A414: no la su kien Large — them hit-stop 0,06s, skip khi dang co stop.
+    if (this.hitStopTimer <= 0) this.hitStopTimer = 0.06;
     this.sound.playExplosion();
     this.addShake(13);
     this.lighting.addFlash(x, y, radius * 2.2);
@@ -17767,6 +17775,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     b.isExploded = true;
 
     if (b.variant === 'CRYO') {
+      // A414: vo binh cryo cung la no — hit-stop 0,06s nhu triggerExplosion.
+      if (this.hitStopTimer <= 0) this.hitStopTimer = 0.06;
       this.sound.playCryoShatter();
       this.addShake(9);
       this.lighting.addFlash(b.x, b.y, b.explosionRadius * 1.9);
