@@ -2069,7 +2069,7 @@ export class TerrainManager {
       ctx.fillRect(bx + 2, by + bh, bw, 4);
       const pixBar = assets?.pixelProps.barricade;
       if (GameAssets.isReady(pixBar)) {
-        // 24x7 native -> 48x14 world units (tile cleanly if bw > 48!)
+        // 48x14 native -> 48x14 world units (tile cleanly if bw > 48!, x2)
         ctx.drawImage(pixBar, bx + Math.round((bw - 48) * 0.5), by + Math.round((bh - 14) * 0.5), 48, 14);
       } else {
         ctx.fillStyle = hpRatio > 0.45 ? '#734f2c' : '#4f3826';
