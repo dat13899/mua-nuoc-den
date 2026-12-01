@@ -99,7 +99,9 @@ export function renderStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, 
   const w = snap(wall.width);
   const h = snap(wall.height);
   const up = houseFacadeH(wall.houseStyle ?? 0) + 84;
-  blitCached(ctx, `h${wall.id}|${x},${y}|${w}x${h}|${night ? 1 : 0}`, x, y, 48, up, w + 96, h + up + 48, (g) => {
+  // G2: them houseStyle vao key — cu key khong co style, doi style ma
+  // id/vi tri/kich thuoc giu nguyen se tai dung sprite cu (phat hien sweep).
+  blitCached(ctx, `h${wall.id}|${x},${y}|${w}x${h}|s${wall.houseStyle ?? 0}|${night ? 1 : 0}`, x, y, 48, up, w + 96, h + up + 48, (g) => {
     g.translate(-x, -y);
     drawStiltHouse(g, wall, night);
   });

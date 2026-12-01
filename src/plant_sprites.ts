@@ -2,7 +2,7 @@
 // điên điển shrubs, water hyacinth rafts and the turtle nest. Each patch is baked once per seed and
 // state; a gentle bob or sway picks one of a few cached frames.
 
-import { bake, blit, footShadow, sh, type Pix } from './sprite_kit';
+import { bake, blit, footShadow, shade, type Pix } from './sprite_kit';
 import { windSwayQ, WIND_FREQ_FAST } from './wind'; // P8: 1 nguon gio chung
 
 type Ctx = CanvasRenderingContext2D;
@@ -12,15 +12,17 @@ const rnd = (n: number) => {
   return x - Math.floor(x);
 };
 
-/** A round lily-pad leaf with a notch and a vein, lit on top */
+/** A round lily-pad leaf with a notch and a vein, lit on top.
+ *  G2 S1: dung shade() theo SHADE_TABLE (la sen trong bang) thay sh()
+ *  nhan mau tu do — pad() la 5 diem goi sh() cuoi cung cua plant_sprites. */
 function pad(p: Pix, cx: number, cy: number, r: number, c: string) {
-  p.ellipse(cx, cy, r, r * 0.55, sh(c, 0.7));
+  p.ellipse(cx, cy, r, r * 0.55, shade(c, 0.7));
   p.ellipse(cx - 0.4, cy - 0.4, r - 0.6, r * 0.5 - 0.3, c);
-  p.ellipse(cx - r * 0.35, cy - r * 0.2, r * 0.35, r * 0.18, sh(c, 1.25));
+  p.ellipse(cx - r * 0.35, cy - r * 0.2, r * 0.35, r * 0.18, shade(c, 1.25));
   p.clear(cx + r - 1, cy);
-  p.line(cx, cy, cx + r - 1, cy, sh(c, 0.8));
-  p.line(cx, cy, cx - r * 0.6, cy - r * 0.3, sh(c, 0.9)); // gan la cheo
-  p.px(cx - r * 0.6, cy - 0.5, sh(c, 1.3)); // dom sang mep la
+  p.line(cx, cy, cx + r - 1, cy, shade(c, 0.8));
+  p.line(cx, cy, cx - r * 0.6, cy - r * 0.3, shade(c, 0.9)); // gan la cheo
+  p.px(cx - r * 0.6, cy - 0.5, shade(c, 1.3)); // dom sang mep la
 }
 
 // ------------------------------------------------------------------ lotus

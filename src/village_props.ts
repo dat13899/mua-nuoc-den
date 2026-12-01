@@ -142,7 +142,10 @@ export function drawFigTree(ctx: Ctx, x: number, y: number, ripe: boolean, seed:
     p.px(21.5, 38.5, '#4a6a3a');
   });
   blit(ctx, b, x, y, false, 1);
-  const crown = canopySprite(40 + (seed % 3), 54, 30, FIG_LEAVES);
+  // G2 A285: bake tan dung kich thuoc ve (108x60, scale 2) roi drawImage 1:1.
+  // Cu: canvas 54x30 ve len 108x60 — smoothing ON (minimap/harness) noi suy
+  // bilinear sinh ~265 mau gia (do 308 mau o sweep, smoothing OFF chi 43).
+  const crown = canopySprite(40 + (seed % 3), 54, 30, FIG_LEAVES, 2);
   ctx.drawImage(crown, Math.round(x / 2) * 2 - 54, Math.round(y / 2) * 2 - 128, 108, 60);
 }
 
