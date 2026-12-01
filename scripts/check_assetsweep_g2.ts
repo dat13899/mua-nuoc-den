@@ -82,9 +82,12 @@ must(dw, /tint\(YARD\[ciConc\], 1\.12\)/, 'san lang phai la dat nen tint(YARD)')
 must(dw, /vet banh xe/, 'san lang phai co vet banh xe');
 
 // 10. A391 nuoc: bot dac theo do sau + LAP dac o bo doc + giam cham troi.
-must(dw, /if \(d < 0\.008\) c = FOAM;/, 'dai bot phai dac (d < 0.008 -> FOAM)');
+// R-B#6: FOAM rong hon (0.008 -> 0.015) de dai bot khong dut o bo doc;
+// cham troi thua hon nua (0.25 -> 0.12) + theo khoi 2x2, khong doc nhu mua.
+must(dw, /if \(d < 0\.015\) c = FOAM;/, 'dai bot phai dac (d < 0.015 -> FOAM)');
 must(dw, /if \(sc <= 1\) c = LAP;/, 'bo doc phai LAP dac');
-must(dw, /skyP \* 0\.25/, 'cham troi phai giam ve 0.25');
+must(dw, /skyP \* 0\.12/, 'cham troi phai giam ve 0.12');
+must(dw, /bSky = BAYER4/, 'cham troi phai theo khoi 2x2');
 
 // 11. A327 lu nuoc: long sao doi sat lu + ong tre dan noi cum.
 must(vp, /blit\(ctx, c, x \+ 15, y, false, 1\)/, 'long sao phai doi sat lu (x+15)');

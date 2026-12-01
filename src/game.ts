@@ -14328,7 +14328,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     dot(this.dog.x, this.dog.y, '#e8b060', s);
     dot(this.player.x, this.player.y, '#1a0a08', s + 4);
-    dot(this.player.x, this.player.y, '#ffffff', s + 2);
+    dot(this.player.x, this.player.y, '#ece4d2', s + 2);
   }
   /** A4-HUD (A7): khung ban do lon — gioi han theo viewport tru vung HUD
     (dock + hotbar + EXP o duoi ~150px, pill ngay/gio o tren ~56px) thay
@@ -16303,7 +16303,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           ctx.fillRect(fx - 6 + j, y - h + 4, 6, h - 4);
           ctx.fillStyle = '#e8f4f4';
           ctx.fillRect(fx - 20 + j, y - h - 4, 20, 6);
-          ctx.fillStyle = '#ffffff';
+          ctx.fillStyle = '#ece4d2';
           ctx.fillRect(fx + j, y - h - 2, 8, 6); // the lip curling forward
           ctx.fillRect(fx + 6 + j, y - h + 4, 4, 4);
           // Spray thrown ahead and up off the crest
@@ -17320,7 +17320,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           b.isCrit ? `TRÚNG HIỂM -${b.damage}!` : `-${b.damage}`,
           zh.z.x,
           zh.z.y - 14,
-          b.isOvercharged ? '#2de2e6' : b.isCrit ? '#fde047' : '#ffffff',
+          b.isOvercharged ? '#2de2e6' : b.isCrit ? '#fde047' : '#ece4d2',
           b.isCrit ? 14 : 12,
           'dmg'
         );
@@ -18255,11 +18255,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     for (let i = 0; i < this.zombies.length; i++) {
       const z = this.zombies[i];
-      // G1 P0: boss KHONG vao depth queue — ve o lop hero sau queue (xem duoi),
-      // de prop cao trong lang khong che mat than boss 152x88.
-      if (z.type === ZombieType.BOSS) continue;
+      // R-B#1 (rescan-fix-graphics): boss TRO LAI depth queue voi "hero boost"
+      // +32 sortY — thang prop thap / prop co goc trong vong 32px truoc chan
+      // boss (co, sap, cay sat chan) nhung THUA mat tien nha/cay cao co goc
+      // xa hon truoc chan boss, nen boss dung sau nha van bi nha che dung
+      // thu tu sau. Lop hero cu (ve boss sau toan bo queue vo dieu kien)
+      // da xoa: no son de ca nha/cay dung truoc boss.
       if (this.camera.isVisible(z.x, z.y, z.radius + 55)) {
-        this.depthQueue.push(z.y, 10, z);
+        this.depthQueue.push(z.y + (z.type === ZombieType.BOSS ? 32 : 0), 10, z);
       }
     }
     this.depthQueue.push(this.player.y, 11, this.player);
@@ -19306,16 +19309,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
     });
 
-    // G1 P0 (hero layer): boss ve SAU depth queue nen luon thay het than,
-    // du chan boss co dung sau nha/cay/sap. Cung cach ve nhu case 10 trong queue.
-    for (const z of this.zombies) {
-      if (z.isDead || z.type !== ZombieType.BOSS || !this.camera.isVisible(z.x, z.y, z.radius + 55)) continue;
-      const showExec = z.canExecute() && MathUtils.distance(this.player.x, this.player.y, z.x, z.y) <= 225;
-      z.render(ctx, this.playerPosScratch, this.assets, showExec, {
-        dark: this.dayCycle.isNight || this.nightOmens.event === 'SUONG',
-      });
-    }
-
     this.terrain.renderProjectilesOverlay(ctx);
 
     for (const a of this.acidProjectiles) {
@@ -20230,7 +20223,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const Y = Math.round(this.bottle.y / 2) * 2;
       PO.drawBottle(ctx, X, Y);
       if (Math.floor(this.runClock * 2) % 3 === 0) {
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = '#ece4d2';
         ctx.fillRect(X - 6, Y - 6, 2, 2);
       }
       this.camera.restoreTransform(ctx);
@@ -20271,7 +20264,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const a = this.runClock * 3 + i * 0.9;
         const x = Math.round((sh.x + Math.cos(a) * (10 + (i % 5) * 7)) / 2) * 2;
         const y = Math.round((sh.y + Math.sin(a * 1.3) * (6 + (i % 4) * 3)) / 2) * 2;
-        ctx.fillStyle = (Math.floor(this.runClock * 8) + i) % 3 === 0 ? '#ffffff' : '#c8dce8';
+        ctx.fillStyle = (Math.floor(this.runClock * 8) + i) % 3 === 0 ? '#ece4d2' : '#c8dce8';
         ctx.fillRect(x, y, 4, 2);
       }
       this.camera.restoreTransform(ctx);
@@ -21124,7 +21117,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ctx.fillRect(ax - 3, ay - 3, 7, 7);
       ctx.fillStyle = color;
       ctx.fillRect(ax - 2, ay - 2, 5, 5);
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#ece4d2';
       ctx.fillRect(ax, ay, 1, 1);
     };
 
@@ -21154,11 +21147,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     ctx.fillRect(gap + 1, 0, len, 1);
     ctx.fillRect(0, -gap - len, 1, len);
     ctx.fillRect(0, gap + 1, 1, len);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#ece4d2';
     ctx.fillRect(0, 0, 1, 1);
 
     if (this.hitmarkerTimer > 0) {
-      ctx.fillStyle = this.hitmarkerKill ? '#d94a38' : '#ffffff';
+      ctx.fillStyle = this.hitmarkerKill ? '#d94a38' : '#ece4d2';
       ctx.fillRect(-4, -4, 1, 1);
       ctx.fillRect(4, -4, 1, 1);
       ctx.fillRect(-4, 4, 1, 1);
@@ -21174,7 +21167,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ctx.fillStyle = '#060812';
       ctx.fillRect(-10, 8, bw, 4);
       if (!w.activeReloadAttempted) {
-        ctx.fillStyle = inSweetSpot ? '#ffffff' : '#5fa8c9';
+        ctx.fillStyle = inSweetSpot ? '#ece4d2' : '#5fa8c9';
         ctx.fillRect(-10 + Math.round(bw * 0.42), 8, Math.round(bw * 0.22), 4);
       }
       ctx.fillStyle = inSweetSpot ? '#b8e36b' : '#ffb84d';

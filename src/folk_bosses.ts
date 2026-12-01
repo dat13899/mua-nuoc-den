@@ -222,7 +222,7 @@ function drawBody(
         r('#2a1e14', lx, -10, 18, 2);
         r('#e8dcc0', lx + 2, -2, 4, 2);
         r('#e8dcc0', lx + 10, -2, 4, 2);
-        r('#ffffff', lx + 3, -2, 2, 1); // tia sang mong chan
+        r('#ece4d2', lx + 3, -2, 2, 1); // tia sang mong chan
       }
       // loincloth of tiger hide with a belt of bones
       r('#c8782a', -26, -42 + bob, 52, 18);
@@ -300,13 +300,13 @@ function drawBody(
       for (let k = 0; k < 4; k++) r(k % 2 ? '#2a1a0c' : '#5a3a1c', -44 + k * 4, fy - 8 + k * 3, 14, 6);
       // head: white with a crest, hooked golden beak, a fierce eye
       r('#efe6d4', 16, fy - 30, 18, 18);
-      r('#ffffff', 18, fy - 28, 8, 6);
+      r('#ece4d2', 18, fy - 28, 8, 6);
       for (let k = 0; k < 4; k++) r('#efe6d4', 10 - k * 3, fy - 34 + k * 2, 6, 4);
       r('#e8b030', 32, fy - 24, 10, 6);
       r('#a87810', 38, fy - 20, 4, 6);
       r('#5a3a10', 34, fy - 22, 2, 2); // lo mui tren mo
       r('#e82a1a', 26, fy - 24, 4, 4);
-      r('#ffffff', 27, fy - 23, 2, 2); // tia sang trong mat
+      r('#ece4d2', 27, fy - 23, 2, 2); // tia sang trong mat
       r('#1a0a04', 28, fy - 24, 2, 2);
       r('#1a1008', 22, fy - 28, 12, 2);
       // talons, open when diving
@@ -349,8 +349,8 @@ function drawBody(
         r('#e8f8ff', -6, -94 + bob, 4, 2);
         r('#e8f8ff', 6, -94 + bob, 4, 2);
       }
-      for (let k = 0; k < 6; k++) r(k % 2 ? '#e8eef0' : '#ffffff', -12 + k * 4, -84 + bob, 4, 14 + ((k * 5 + Math.floor(time * 3)) % 3) * 2);
-      r('#ffffff', -2, -82 + bob, 2, 4); // soi rau dai nhat
+      for (let k = 0; k < 6; k++) r(k % 2 ? '#e8eef0' : '#ece4d2', -12 + k * 4, -84 + bob, 4, 14 + ((k * 5 + Math.floor(time * 3)) % 3) * 2);
+      r('#ece4d2', -2, -82 + bob, 2, 4); // soi rau dai nhat
       // crown of coral and pearls
       r('#e8c050', -14, -112 + bob, 28, 8);
       for (let k = 0; k < 4; k++) r('#e86a5a', -12 + k * 7, -122 + bob - (k % 2) * 4, 4, 10 + (k % 2) * 4);
@@ -376,7 +376,7 @@ function drawBody(
           const w = j < 3 ? 8 : j < 7 ? 10 : 8;
           const px = -18 + Math.cos(an) * j * 7;
           const py = -34 + Math.sin(an) * j * 7;
-          ctx.fillStyle = j > 6 ? '#ffffff' : j > 3 ? '#f4ece4' : '#e8d8c8';
+          ctx.fillStyle = j > 6 ? '#ece4d2' : j > 3 ? '#f4ece4' : '#e8d8c8';
           ctx.fillRect(Math.round((face > 0 ? px : -px - w) / 2) * 2, Math.round(py / 2) * 2, w, w);
         }
         const tx = -18 + Math.cos(an) * 66;
@@ -389,7 +389,7 @@ function drawBody(
       }
       // body: slim, white with a cream chest ruff
       r('#f0e6dc', -22, -42 + bob, 44, 24);
-      r('#ffffff', -20, -42 + bob, 30, 6);
+      r('#ece4d2', -20, -42 + bob, 30, 6);
       r('#d8c8b8', -22, -22 + bob, 44, 4);
       r('#fff8f0', 8, -40 + bob, 14, 18);
       for (const lx of [-18, -8, 8, 16]) {
@@ -411,7 +411,7 @@ function drawBody(
       r('#d82a4a', 22, -62 + bob, 4, 2);
       r('#a0606a', 34, -42 + bob, 8, 2);
       for (let k = 0; k < 3; k++) r('#f8f4ec', 42, -48 + bob + k * 2, 6, 1); // ria mep
-      r('#ffffff', 16, -74 + bob, 2, 4); // chom long tai
+      r('#ece4d2', 16, -74 + bob, 2, 4); // chom long tai
       r('#d8c8b8', 10, -38 + bob, 2, 2); // dom long nguc
       break;
     }
@@ -453,7 +453,7 @@ function drawBody(
       r('#e8c030', 22, -98 + rise, 8, 8);
       r('#1a1a1a', 26, -96 + rise, 2, 4);
       for (let k = 0; k < 4; k++) r('#8abaaa', -30 + k * 12, -70 + rise, 2, 2); // vay lap lanh
-      r('#ffffff', 36, -84 + rise, 2, 2); // rang sang
+      r('#ece4d2', 36, -84 + rise, 2, 2); // rang sang
       r('#7aba9a', -40, -92 + rise, 2, 6); // tia vay lung
       for (let k = 0; k < 3; k++) r('#1a2a2a', 14 + k * 4, -84 + rise, 2, 10);
       for (let k = 0; k < 8; k++) {
@@ -559,7 +559,7 @@ function drawBody(
       for (const [lx, d] of [[-32, run], [-18, -run], [14, run], [28, -run]]) {
         r('#c8782a', lx, -20, 10, 20 + d);
         r('#f0e0c8', lx, -2 + d, 10, 4);
-        r('#ffffff', lx + 4, -1 + d, 2, 2); // mong sang
+        r('#ece4d2', lx + 4, -1 + d, 2, 2); // mong sang
       }
       // body: orange with burnt black stripes (from the tale), cream belly
       r('#d8882a', -40, -50, 80, 34);

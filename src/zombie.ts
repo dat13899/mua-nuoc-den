@@ -909,7 +909,8 @@ export class Zombie {
   }
 
   // A326 — overlay trang thai "song" (theo pixelfx status/burning + status/frozen):
-  // lua: luoi lua o 4 diem nong + khoi mong + tia lua, bung len moi 0,6s (tick flare);
+  // lua: luoi lua 3-4px o 6 diem nong + khoi day + tia lua + vien cam nhap
+  // nhay theo tick flare 0,6s, bung len moi 0,6s (tick flare);
   // bang: duong xi bang moc tu vien ngoai + cot bang o chan + tuyet tren dau/vai
   // + bang treo duoi cam/tay + hoi tho + run moi ~1s. Ve bang fillRect trong khong
   // gian cuc bo cua render() (goc 0,0 = chan, y am huong len), chi dung mau da co
@@ -918,34 +919,46 @@ export class Zombie {
   private renderBurningOverlay(ctx: CanvasRenderingContext2D, drawW: number, drawH: number): void {
     const t = this.animClock;
     const top = -drawH + 8;
-    // 4 diem nong: dinh dau, 2 vai, bung (nhu pixelfx: hair/shoulder/back/sleeve)
+    // R-B#4: 6 diem nong — dinh dau, 2 vai, bung + LUNG (tren) + CHAN (duoi)
     const spots = [
       { x: 0, y: top + 2, ph: 0 },
       { x: -Math.round(drawW * 0.28), y: top + Math.round(drawH * 0.28), ph: 1.7 },
       { x: Math.round(drawW * 0.28), y: top + Math.round(drawH * 0.28), ph: 3.1 },
       { x: 0, y: top + Math.round(drawH * 0.55), ph: 4.4 },
+      { x: -Math.round(drawW * 0.18), y: top + Math.round(drawH * 0.42), ph: 2.6 }, // lung
+      { x: Math.round(drawW * 0.2), y: -8, ph: 5.2 }, // chan
     ];
     // Flare moi 0,6s: lua bung len roi diu (exp decay theo pha tick)
     const tickPh = (t % 0.6) / 0.6;
     const flare = Math.exp(-tickPh / 0.18);
+    // R-B#4: vien cam nhap nhay theo tick 0,6s — khung nong quanh than,
+    // mo theo flare (mo nhat dung luc lua bung, mo dan khi lua diu)
+    ctx.save();
+    ctx.globalAlpha = 0.25 + 0.55 * flare;
+    ctx.strokeStyle = '#ff8a3a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-Math.round(drawW / 2) - 1, -drawH - 1, drawW + 2, drawH + 2);
+    ctx.restore();
     for (const sp of spots) {
       const flick = 0.8 + 0.2 * Math.sin(t * 13 + sp.ph * 5);
-      const h = Math.max(3, Math.round((4 + 2.5 * flare) * flick));
+      const h = Math.max(4, Math.round((5 + 3 * flare) * flick));
       const lean = Math.round(Math.sin(t * 7 + sp.ph * 3));
       const x = Math.round(sp.x) + lean;
       const y = Math.round(sp.y);
-      // Luoi lua 3 lop: goc do cam -> than cam -> chop vang
+      // Luoi lua 3 lop, RONG 3-4px (cu 2px): goc do cam -> than cam -> chop vang
       ctx.fillStyle = '#ff8a3a';
-      ctx.fillRect(x - 1, y - h, 2, h);
+      ctx.fillRect(x - 2, y - h, 4, h);
       ctx.fillStyle = '#ff5a3c';
-      ctx.fillRect(x - 1, y - 3, 3, 3);
+      ctx.fillRect(x - 2, y - 4, 4, 4);
       ctx.fillStyle = '#ffd27a';
-      ctx.fillRect(x, y - h - 1, 1, 2);
-      // Khoi mong bay len, mo dan theo do cao
-      const rise = (t * 9 + sp.ph * 7) % 12;
-      ctx.globalAlpha = 0.35 * (1 - rise / 12);
-      ctx.fillStyle = '#8a8a70';
-      ctx.fillRect(x - 2, y - 4 - Math.round(rise), 2, 2);
+      ctx.fillRect(x - 1, y - h - 1, 2, 3);
+      // Khoi DAY hon: 2 cum khoi 3x3 (cu 1 cum 2x2 mo 0.35), mo dan theo do cao
+      for (const [dx, dy] of [[-2, 0], [1, -3]] as const) {
+        const rise = (t * 9 + sp.ph * 7 + dy * 3) % 12;
+        ctx.globalAlpha = 0.5 * (1 - rise / 12);
+        ctx.fillStyle = '#8a8a70';
+        ctx.fillRect(x + dx, y - 5 - Math.round(rise), 3, 3);
+      }
       ctx.globalAlpha = 1;
       // Tia lua 1px bay cheo len, chi hien nua chu ky
       const sparkPh = (t * 3 + sp.ph) % 1;
@@ -1271,7 +1284,7 @@ export class Zombie {
         GameAssets.drawTint(ctx, pSheet, 'ice', frame, drawW, drawH, 2, 0.5);
         this.renderFrozenOverlay(ctx, drawW, drawH);
       } else if (this.isBurning) {
-        GameAssets.drawTint(ctx, pSheet, 'fire', frame, drawW, drawH, 2, 0.35 + 0.15 * Math.sin(this.animClock * 20));
+        GameAssets.drawTint(ctx, pSheet, 'fire', frame, drawW, drawH, 2, 0.5 + 0.15 * Math.sin(this.animClock * 20));
         this.renderBurningOverlay(ctx, drawW, drawH);
       }
       if (this.hurtFlashTimer > 0) GameAssets.drawTint(ctx, pSheet, 'white', frame, drawW, drawH, 2, 0.85);
@@ -1402,6 +1415,8 @@ export class Zombie {
     ctx.fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), 2);
     // G1-07: 4 loai toi mau nhat (WALKER/DIVER/RUNNER/CLIMBER) them vien sang mau
     // loai day hon 1px o dau + 1 dai o vai, de ban dem van phan biet duoc nhau.
+    // R-B#7: day them 1px nua (dau 3 -> 4px, vai 2 -> 3px) — vien cu mo qua,
+    // nhin dem chi thay mat, khong phan duoc dang.
     if (
       this.type === ZombieType.WALKER ||
       this.type === ZombieType.DIVER ||
@@ -1409,8 +1424,8 @@ export class Zombie {
       this.type === ZombieType.CLIMBER
     ) {
       ctx.globalAlpha = 0.65;
-      ctx.fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), 3);
-      ctx.fillRect(-Math.round(drawW * 0.3), -drawH + 12, Math.round(drawW * 0.6), 2);
+      ctx.fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), 4);
+      ctx.fillRect(-Math.round(drawW * 0.3), -drawH + 12, Math.round(drawW * 0.6), 3);
     }
     ctx.globalAlpha = 1;
     for (const [ex, ey] of eyes) {

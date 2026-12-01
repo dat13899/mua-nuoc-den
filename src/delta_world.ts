@@ -1671,7 +1671,7 @@ export class DeltaWorld {
     // (alpha 80, mau #241a12 dam hon) de doc duoc 2 nac am: uot sat nuoc
     // roi am dan ra ngoai.
     const DAMP_DRY = tone(WATER_RAMP[8], 70);
-    const SKY = tone(WATER_RAMP[9], 200);
+    const SKY = tone(WATER_RAMP[9], 150);
     // STEP 6 — P3: muc nuoc: do rong dai WET/DAMP ti le tide01 (tinh tu
     // waterTargetLine — muc trieu ma mask dang bake, khong phai muc hien
     // tai). Trieu thap (tide01=0): dai hep nhu cu (nguong goc);
@@ -1703,11 +1703,13 @@ export class DeltaWorld {
         let c = 0;
         if (d > 0) {
           // Dithered depth bands: foam, lapping edge, shallow (bed shows through), mid, deep, abyss
-          // G2 A391: dai bot DAC theo do sau (khong dither Bayer) de dai bot
+          // R-B#6: dai bot DAC theo do sau (khong dither Bayer) de dai bot
           // bam theo mep nuoc that o moi muc trieu, lien tuc thay vi dut doan
-          // thanh vet roi; LAP dac o bo doc (sc <= 1) cung vay.
-          if (d < 0.008) c = FOAM;
-          else if (d < 0.02) c = LAP;
+          // thanh vet roi; LAP dac o bo doc (sc <= 1) cung vay. Rong hon cu
+          // (FOAM 0.008 -> 0.015, LAP 0.02 -> 0.03) de dai bot khong dut o bo
+          // doc (do sau nhay qua nguong hep trong 1 cell).
+          if (d < 0.015) c = FOAM;
+          else if (d < 0.03) c = LAP;
           // P3: nuoc nong tren bun — dai nuoc nong nhat (d 0.014-0.03,
           // ngay trong mep bot) xanh la rieng (RIVER_SHALLOW #8fbcae, tone
           // 7 dem 1-based) thay cho SHALLOW. Key theo DO SAU hien tai
@@ -1767,7 +1769,11 @@ export class DeltaWorld {
               // dan trong nua be ngang song (f < 0.5).
               const band = Math.max(0, 1 - f / 0.5);
               const skyP = this.waterTargetSkyStrength * band * band;
-              if (b < skyP * 0.25) c = SKY; // G2 A391: 0.4 -> 0.25, bot cham troi tren mat nuoc
+              // R-B#6: giam do "cham" cua dai sang troi (doc nhu mua): thua
+              // hon (0.25 -> 0.12), cham theo khoi 2x2 thay vi 1 cell rieng
+              // le, mo hon (SKY alpha 200 -> 150, xem tren).
+              const bSky = BAYER4[((y >> 1) & 3) * 4 + ((x >> 1) & 3)];
+              if (bSky < skyP * 0.12) c = SKY;
             }
           }
           // Audit 5 B#6: dai bot/mep nuoc key theo lap[] (khoang cach toi
@@ -1779,10 +1785,11 @@ export class DeltaWorld {
           if (lap && !black && c !== SKY) {
             const foamCells = tide01 < 0.5 ? 3 : 1;
             const l = lap[y * w + x];
-            // G2 A391: chi ap bot theo lap[] khi nuoc thuc su nong (d < 0.06)
-            // — trieu cao lap[] van chi bo tham chieu, bot se roi giua song sau.
-            if (l <= foamCells && d < 0.06) c = FOAM;
-            else if (l <= foamCells + 3 && d < 0.06) c = LAP;
+            // R-B#6: bot theo lap[] rong + sau hon (d < 0.06 -> 0.10, LAP
+            // them 3 -> 4 cell) de dai bot lien tuc o bo doc; van giu
+            // nguong do sau de bot khong roi giua song sau khi trieu cao.
+            if (l <= foamCells && d < 0.10) c = FOAM;
+            else if (l <= foamCells + 4 && d < 0.10) c = LAP;
           }
         } else if (d > -dampD) {
           // Bùn ướt vừa lộ khi nước rút (đậm, có vệt bóng trời) rồi khô dần ra ngoài
@@ -2017,12 +2024,15 @@ export class DeltaWorld {
             }
             const dash =
               Math.sin(along * 0.55 - lapPhase2) + 0.6 * Math.sin(along * 0.23 + 1.3 - lapPhase1);
-            if (dash <= 0.55) continue;
-            // Moi cell "on" ve 1 doan 16x3 (can giua cell): cac doan ke nhau
-            // noi thanh vet dai 16-32 world, DAY 3px de doc duoc la "dai dut
+            // R-B#6: dai liem lien tuc hon (nguong 0.55 -> 0.35, vach dai
+            // 16 -> 24 de cac doan ke nhau noi thanh vet dai) thay vi dut
+            // doan roi rac nhu cu.
+            if (dash <= 0.35) continue;
+            // Moi cell "on" ve 1 doan 24x3 (can giua cell): cac doan ke nhau
+            // noi thanh vet dai 24-48 world, DAY 3px de doc duoc la "dai dut
             // doan" chu khong lan voi cham shimmer/dot dai sang (2px, cung
             // mau trang kem) — nhin that thay dot dai P1 at het vet liem.
-            ctx.fillRect(gx * WATER_RES - 6, gy * WATER_RES - 1, 16, 3);
+            ctx.fillRect(gx * WATER_RES - 10, gy * WATER_RES - 1, 24, 3);
           }
         }
       }

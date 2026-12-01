@@ -111,23 +111,58 @@ export function drawDinhSprite(ctx: Ctx, x: number, y: number, lv: number, night
     if (lv >= 5) {
       r('#e8dcc0', -4, ridge - 10, 8, 8);
       s('#fff6e0', -2, ridge - 8, 0.5, 2); // diem sang vien ngoc 1-world
+      // R-B#2 (rescan-fix-graphics): rong noc ve lai theo mau that luong long
+      // chau nguyet (dinh Hang Kenh / dinh lang VN) — dau ngong cao, mom ha
+      // ngam ngoc, sung cong + mao lua, than chu S LIEN MACH (khong roi doan
+      // nhu cu), vay vang thanh hang roi rac, chan 3 mong, duoi nhon cong len.
+      // Ban phac pxl: ~/workspace/rescanfix-b-scripts/pxl-dragon.px.js
+      // (lint clean). Khung bake chi co ~12 don vi tu dinh noc xuong ridge+2
+      // (top0=148) nen rong cao 13 don vi, goc y = ridge-10.
+      // D: ve 1 rect cua rong, cx = tam theo chieu ngang (pxl_x + 3 de mom
+      // cham mep vien ngoc), y = hang pxl; sx=-1 lat guong sang trai.
       for (const sx of [-1, 1]) {
-        // G2: rong noc — dau huong ve vien ngoc (sung vang, mat vang, ham
-        // duoi) + than uon nho dan ve duoi co vay vang + duoi cong. Cu la
-        // 5 hinh chu nhat xanh deu nhau, doc nhu sau xanh.
-        r('#21422a', sx * 8 - 3, ridge - 8, 6, 5); // dau
-        s('#e8c050', sx * 11, ridge - 11, 0.5, 3); // sung
-        s('#f2d070', sx * 7, ridge - 7, 0.5, 0.5); // mat
-        s('#21422a', sx * 6, ridge - 4, 2, 0.5); // ham duoi
-        const seg: [number, number, number][] = [[14, 4, 4], [19, 3, 3], [24, 3, 3], [29, 2, 2]];
-        for (let i = 0; i < seg.length; i++) {
-          const [dx, w, h] = seg[i];
-          const sy = ridge - 4 - (i % 2) * 3; // than uon len/xuong xen ke
-          r('#3a7a5a', sx * dx - 2, sy, w, h);
-          s('#e8c050', sx * dx, sy - 1, 0.5, 0.5); // vay lung vang
-          s('#162b1b', sx * dx - 2, sy + h, w, 0.5); // bung toi
+        const D = (c: string, cx: number, y: number, w: number, h: number) => r(c, sx * (cx + 3) - w / 2, ridge - 10 + y, w, h);
+        // Than chu S lien mach: dai uon 2 bung, day 4, cac doan chong len nhau
+        for (let bx = 14; bx <= 43; bx++) {
+          const yc = Math.round(8 + Math.sin(((bx - 14) / 29) * Math.PI * 2) * 2);
+          D('#3a7a5a', bx + 1.5, yc - 2, 3, 4);
+          D('#21422a', bx + 1.5, yc + 1, 3, 1); // bung toi
+          if ((bx - 14) % 5 === 0) D('#e8c050', bx + 2, yc - 2, 2, 2); // vay lung vang roi rac
         }
-        r('#3a7a5a', sx * 33 - 2, ridge - 9, 2, 4); // duoi cong len
+        // Duoi nhon dan + cong len, chop do
+        D('#3a7a5a', 44.5, 6, 3, 2);
+        D('#3a7a5a', 46, 5, 2, 2);
+        D('#c8281e', 46, 4, 2, 1);
+        // Chan 3 mong ngan duoi bung
+        for (const lx of [21, 34]) {
+          const yc = Math.round(8 + Math.sin(((lx - 14) / 29) * Math.PI * 2) * 2);
+          D('#3a7a5a', lx + 1, yc + 1, 2, 1);
+          D('#f2d070', lx + 1, yc + 2, 3, 1);
+        }
+        D('#3a7a5a', 13, 6, 2, 4); // co noi dau-than
+        // dau: khoi so to 9x7 + tran toi
+        D('#3a7a5a', 7.5, 3, 9, 7);
+        D('#21422a', 7.5, 3, 9, 1);
+        // Mom vuon ve vien ngoc + ham mo + nanh + luoi
+        D('#3a7a5a', 2, 6, 4, 3);
+        D('#1a1008', 2, 7, 4, 1);
+        D('#fff6e0', 1, 8, 2, 1);
+        D('#c8281e', 3, 8, 2, 1);
+        // Mat 2x2 vang + con nguoi + diem sang
+        D('#f2d070', 7, 4, 2, 2);
+        D('#1a1008', 6.5, 4, 1, 1);
+        D('#fff6e0', 7.5, 5, 1, 1);
+        // Sung cong bac thang (2 sung vuot len-sau, rong 2px)
+        D('#f2d070', 6, 1, 2, 2);
+        D('#f2d070', 7, 0, 2, 1);
+        D('#f2d070', 10, 1, 2, 2);
+        D('#f2d070', 11, 0, 2, 1);
+        // Mao gai do doc gay
+        D('#c8281e', 12.5, 3, 1, 2);
+        D('#c8281e', 13, 5, 2, 1);
+        // Rau vang vuot xuong-truoc tu mep
+        D('#f2d070', 2.5, 9, 1, 3);
+        D('#f2d070', 4.5, 9, 1, 2);
       }
     }
     if (lv >= 2) {

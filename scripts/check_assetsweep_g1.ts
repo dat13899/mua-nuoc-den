@@ -13,9 +13,13 @@ const root = new URL('..', import.meta.url).pathname;
 const read = (p: string) => fs.readFileSync(root + p, 'utf8');
 
 // --- G1-02 P0: boss hero layer + don spawn ---
+// R-B#1 (rescan-fix-graphics): lop hero vo dieu kien da XOA (son de nha/cay
+// truoc boss). Boss tro lai depth queue (case 10) voi "hero boost" +32 sortY:
+// thang prop thap/gan chan, thua mat tien nha/cay cao co goc xa hon.
 const gm = read('src/game.ts');
-assert.ok(gm.includes('if (z.type === ZombieType.BOSS) continue;'), 'G1-02: boss phai bo qua depth queue');
-assert.ok(gm.includes('G1 P0 (hero layer)'), 'G1-02: phai co hero layer ve boss sau depth queue');
+assert.ok(!gm.includes('G1 P0 (hero layer)'), 'R-B#1: lop hero vo dieu kien phai xoa');
+assert.ok(!gm.includes('if (z.type === ZombieType.BOSS) continue;'), 'R-B#1: boss khong duoc bo qua depth queue nua');
+assert.ok(gm.includes('z.y + (z.type === ZombieType.BOSS ? 32 : 0)'), 'R-B#1: boss phai vao queue voi hero boost +32 sortY');
 assert.ok(gm.includes('G1 P0 (b)'), 'G1-02: phai don co quanh diem spawn boss');
 assert.ok(gm.includes('ch.scorch[r * ch.cols + c] = 160'), 'G1-02: don spawn phai dung scorch san co');
 
@@ -23,14 +27,14 @@ assert.ok(gm.includes('ch.scorch[r * ch.cols + c] = 160'), 'G1-02: don spawn pha
 const zb = read('src/zombie.ts');
 assert.ok(zb.includes('G1-07'), 'G1-07: phai co vien sang dem cho 4 loai toi mau');
 assert.ok(zb.includes("this.type === ZombieType.WALKER ||"), 'G1-07: phai liet ke WALKER');
-assert.ok(zb.includes('fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), 3);'), 'G1-07: vien dau phai day 3px (cu 2px)');
+assert.ok(zb.includes('fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), 4);'), 'G1-07/R-B#7: vien dau phai day 4px (cu 3px)');
 
 // --- A326: overlay chay/dong bang song (pixelfx status/burning + status/frozen) ---
 assert.ok(zb.includes('private renderBurningOverlay'), 'A326: phai co renderBurningOverlay');
 assert.ok(zb.includes('private renderFrozenOverlay'), 'A326: phai co renderFrozenOverlay');
 assert.ok(zb.includes('this.renderBurningOverlay(ctx, drawW, drawH);'), 'A326: chay phai ve overlay khi isBurning');
 assert.ok(zb.includes('this.renderFrozenOverlay(ctx, drawW, drawH);'), 'A326: dong bang phai ve overlay khi freezeTimer > 0');
-assert.ok(zb.includes("drawTint(ctx, pSheet, 'fire', frame, drawW, drawH, 2, 0.35"), 'A326: tint lua van giu lam nen flash than (pixelfx flash moi tick)');
+assert.ok(zb.includes("drawTint(ctx, pSheet, 'fire', frame, drawW, drawH, 2, 0.5"), 'A326/R-B#4: tint lua dam 0.5 lam nen flash than (pixelfx flash moi tick)');
 assert.ok(zb.includes("drawTint(ctx, pSheet, 'ice', frame, drawW, drawH, 2, 0.5)"), 'A326: tint bang van giu lam nen lanh than');
 assert.ok(zb.includes('#2de2e6'), 'A326: thanh mau cyan khi dong bang van giu (zombie.ts: HP bar)');
 for (const c of ['#ff5a3c', '#ff8a3a', '#ffd27a', '#ffb84d', '#8a8a70', '#bdeef7', '#6fb8d8']) {

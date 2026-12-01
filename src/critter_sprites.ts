@@ -80,10 +80,10 @@ export function drawEgg(ctx: Ctx, x: number, y: number, gold = false) {
   const b = bake(gold ? 'egg|gold' : 'egg', 10, 10, 4, 8, (p) => {
     p.zoom(2);
     p.ball(2, 2, 1.7, 2, gold ? '#ffd24a' : '#f0e6d0');
-    p.px(1, 1, gold ? '#fff0a0' : '#ffffff');
+    p.px(1, 1, gold ? '#fff0a0' : '#ece4d2');
     if (gold) p.fx(3, 0, 1, 1, '#fff0a0');
     p.px(2.5, 3.5, gold ? '#c89a20' : '#d8c8a8'); // dom vo trung
-    p.px(1.5, 2.5, '#ffffff'); // vet sang vo
+    p.px(1.5, 2.5, '#ece4d2'); // vet sang vo
     p.px(3.5, 1.5, gold ? '#ffe080' : '#e8dcc0'); // dom vo tren
     p.px(3.5, 2.5, gold ? '#b8901a' : '#c8b898'); // dom vo
     p.rect(1.5, 3, 1, 0.5, gold ? '#d8a820' : '#d8c8a8'); // van vo
@@ -121,7 +121,7 @@ export function drawDuckSprite(ctx: Ctx, x: number, y: number, face: number, wad
     p.rect(12, 3, 2, 1, '#c87a2a');
     p.px(13, 2, '#a86a1e'); // lo mui tren mo
     p.fx(10, 1, 1, 1, '#140a04');
-    p.fx(10.5, 0.5, 0.5, 0.5, '#ffffff'); // tia sang trong mat
+    p.fx(10.5, 0.5, 0.5, 0.5, '#ece4d2'); // tia sang trong mat
     p.px(13.5, 2.5, '#c87a2a'); // ranh mo
     p.rect(5.5, 6.5, 2, 0.5, shade); // soi long canh
     p.px(4.5, 11.5, '#c87a2a'); // ke mang chan
@@ -160,8 +160,8 @@ export function drawCrab(ctx: Ctx, x: number, y: number, t: number) {
     p.px(3, 0, '#e86a4a');
     p.fx(4, 1, 1, 1, '#f0e0a0');
     p.fx(7, 1, 1, 1, '#f0e0a0');
-    p.px(4.5, 1.5, '#ffffff'); // tia sang mat trai
-    p.px(7.5, 1.5, '#ffffff'); // tia sang mat phai
+    p.px(4.5, 1.5, '#ece4d2'); // tia sang mat trai
+    p.px(7.5, 1.5, '#ece4d2'); // tia sang mat phai
     p.px(5.5, 2.5, '#d86a4a'); // gai mai
     p.px(2.5, 0.5, '#f0a080'); // rang cang lon
     p.px(5.5, 3.5, '#5a1e12'); // van vo giua
@@ -209,7 +209,7 @@ export function drawMudskipper(ctx: Ctx, x: number, y: number, face: number, hop
     p.rect(1, by - 1, 3, 1, '#7a6a42'); // dorsal fin
     p.ball(8, by - 0.5, 1, 1, '#8a7a52');
     p.fx(8, by - 1, 1, 1, '#141008');
-    p.px(8.5, by - 0.5, '#ffffff'); // tia sang trong mat
+    p.px(8.5, by - 0.5, '#ece4d2'); // tia sang trong mat
     p.px(3.5, by + 1.5, '#a8986a'); // dom lung
     p.px(6.5, by + 2.5, '#3a2e1a'); // vay nguc
     p.px(4.5, by + 0.5, '#9a8a62'); // soc lung sang
@@ -242,8 +242,8 @@ export function drawSquid(ctx: Ctx, x: number, y: number, t: number) {
     for (let k = 0; k < 4; k++) p.px(3 + k, 7 + (k % 2 === wig ? 1 : 0), '#c8bcb0');
     p.px(4, 8, '#a89888');
     p.px(5, 8, '#a89888');
-    p.px(3.5, 3.5, '#ffffff'); // tia sang mat trai
-    p.px(6.5, 3.5, '#ffffff'); // tia sang mat phai
+    p.px(3.5, 3.5, '#ece4d2'); // tia sang mat trai
+    p.px(6.5, 3.5, '#ece4d2'); // tia sang mat phai
     p.px(4.5, 5.5, '#b8a898'); // cham muc tren than
     p.px(5.5, 7.5, '#d8ccc0'); // giac hut xuc tu
     p.px(4.5, 1.5, '#f0ead8'); // chop dau sang
@@ -270,7 +270,7 @@ export function drawPrawn(ctx: Ctx, x: number, y: number, t: number) {
     p.ball(0, 6 + wig, 1, 1, '#2a5a7a');
     p.ball(11, 6 + wig, 1, 1, '#2a5a7a');
     p.fx(3, 3, 1, 1, '#141008');
-    p.px(3.5, 3.5, '#ffffff'); // tia sang trong mat
+    p.px(3.5, 3.5, '#ece4d2'); // tia sang trong mat
     p.px(6.5, 4.5, '#3a4a58'); // dot vo
     p.px(9.5, 3.5, '#b8c8d8'); // soc vo
     p.px(5.5, 3.5, '#5a6a78'); // dot vo thu hai
@@ -296,7 +296,7 @@ export function drawWaterSnake(ctx: Ctx, x: number, y: number, t: number) {
     p.fx(19, 3, 1, 1, '#141008');
     p.line(20, 4, 22, 3 + wig, '#c8402a', 1);
     p.line(20, 4, 22, 5 - wig, '#c8402a', 1);
-    p.px(19.5, 3.5, '#ffffff'); // tia sang trong mat
+    p.px(19.5, 3.5, '#ece4d2'); // tia sang trong mat
     p.px(9.5, 4.5, '#e8f06a'); // khoang vang giua than
     p.px(1.5, 4.5, '#6a8a42'); // vay duoi
     p.px(6.5, 5.5, '#c8d85a'); // khoang vang thu hai
@@ -323,7 +323,7 @@ export function drawSnail(ctx: Ctx, x: number, y: number, face: number) {
     p.rect(6, 1, 1, 1, '#9a8060');
     p.fx(5, 0, 1, 1, '#1a1008');
     p.fx(6, 1, 1, 1, '#1a1008');
-    p.px(5.5, 0.5, '#ffffff'); // tia sang trong mat
+    p.px(5.5, 0.5, '#ece4d2'); // tia sang trong mat
     p.px(3.5, 2.5, '#e8c060'); // vong xoan sang
     p.px(1.5, 4.5, '#b89070'); // mep chan
     p.px(2.5, 3.5, '#5a3a14'); // vong xoan duoi
@@ -347,7 +347,7 @@ export function drawStunFish(ctx: Ctx, x: number, y: number, flop: number, land:
     p.rect(9, 1 + f, 2, 3, '#8a98a0');
     p.px(2, 2, '#e8c840');
     p.fx(2, 2, 1, 1, '#1a1a1a');
-    p.px(2.5, 2.5, '#ffffff'); // tia sang trong mat
+    p.px(2.5, 2.5, '#ece4d2'); // tia sang trong mat
     p.px(5.5, 1.5, '#f0f4f6'); // vay bac
     p.px(7.5, 2.5, '#9aa8b0'); // vay lung
     p.px(4.5, 3.5, '#b8c4c8'); // vay bung
@@ -375,7 +375,7 @@ export function drawDolphin(ctx: Ctx, x: number, y: number, rise: number) {
     }
     if (top + 1 <= 8) p.rect(10, top, 2, 2, '#4e5e68');
     if (top + 3 <= 8) p.fx(18, top + 2, 1, 1, '#141a1e');
-    if (top + 3 <= 8) p.px(18.5, top + 2.5, '#ffffff'); // tia sang trong mat
+    if (top + 3 <= 8) p.px(18.5, top + 2.5, '#ece4d2'); // tia sang trong mat
     if (top + 1 <= 8) p.px(6.5, top + 1.5, '#8a9aa4'); // vet nuoc tren lung
     if (top + 2 <= 8) p.px(15.5, top + 1.5, '#3a4a54'); // lo tho
     if (top + 2 <= 8) p.px(12.5, top + 1.5, '#7a8a94'); // nep da lung
@@ -403,7 +403,7 @@ export function drawRat(ctx: Ctx, x: number, y: number, face: number, fed: boole
     p.px(9 - step, 5, '#4a4238');
     p.fx(11, 2, 1, 1, '#141010');
     if (fed) p.px(13, 4, '#f0e8d0');
-    p.px(11.5, 2.5, '#ffffff'); // tia sang trong mat
+    p.px(11.5, 2.5, '#ece4d2'); // tia sang trong mat
     p.px(13.5, 2.5, '#c8b8a8'); // rau mep
     p.px(7.5, 4.5, '#6a6258'); // long lung
     p.px(8.5, 1.5, '#7a7266'); // long lung sang
@@ -451,7 +451,7 @@ export function drawCat(ctx: Ctx, x: number, y: number, face: number, asleep: bo
     p.fx(13, 4, 1, 1, '#c8e030');
     p.line(2, 6, 0, 1 + tail, fur);
     p.px(0, 1 + tail, stripe);
-    p.px(13.5, 4.5, '#ffffff'); // tia sang trong mat
+    p.px(13.5, 4.5, '#ece4d2'); // tia sang trong mat
     p.px(15.5, 4.5, '#f0e8d8'); // rau mep
     p.px(12.5, 6.5, '#f0d0a0'); // long cam
     p.px(8.5, 5.5, stripe); // van hong
@@ -481,8 +481,8 @@ export function drawFrog(ctx: Ctx, x: number, y: number, hop: boolean) {
     p.fx(3, 2, 1, 1, '#141008');
     p.fx(7, 2, 1, 1, '#141008');
     p.rect(4, 5, 2, 1, '#c8c890');
-    p.px(3.5, 2.5, '#ffffff'); // tia sang mat trai
-    p.px(7.5, 2.5, '#ffffff'); // tia sang mat phai
+    p.px(3.5, 2.5, '#ece4d2'); // tia sang mat trai
+    p.px(7.5, 2.5, '#ece4d2'); // tia sang mat phai
     p.px(5.5, 4.5, '#2a4a16'); // dom lung
     p.px(1.5, 6.5, '#6a9a3a'); // ngon chan
     p.px(4.5, 3.5, '#6a9a3a'); // soc lung
@@ -510,7 +510,7 @@ export function drawCricket(ctx: Ctx, x: number, y: number, chirp: boolean) {
     }
     p.fx(2, 3, 1, 1, '#141008');
     p.fx(6, 3, 1, 1, '#141008');
-    p.px(2.5, 3.5, '#ffffff'); // tia sang trong mat
+    p.px(2.5, 3.5, '#ece4d2'); // tia sang trong mat
     p.px(4.5, 2.5, '#8a6a38'); // gan canh
     p.px(7.5, 5.5, '#3e2c14'); // gai chan sau
     p.px(3.5, 4.5, '#7a5a30'); // soc lung
@@ -537,7 +537,7 @@ export function drawCicada(ctx: Ctx, x: number, y: number, sing: boolean) {
     if (sing) {
       p.rect(4, 2, 4, 1, '#e8f0c0');
     }
-    p.px(11.5, 3.5, '#ffffff'); // tia sang trong mat
+    p.px(11.5, 3.5, '#ece4d2'); // tia sang trong mat
     p.px(4.5, 2.5, '#8a9a5a'); // gan canh trai
     p.px(8.5, 2.5, '#8a9a5a'); // gan canh phai
     p.px(6.5, 4.5, '#8a9a5a'); // gan giua canh
@@ -563,7 +563,7 @@ export function drawDragonfly(ctx: Ctx, x: number, y: number, flutter: boolean) 
       p.ellipse(3, 3, 4, 2, '#e8f0f8');
       p.ellipse(11, 3, 4, 2, '#e8f0f8');
     }
-    p.px(8.5, 1.5, '#ffffff'); // tia sang trong mat
+    p.px(8.5, 1.5, '#ece4d2'); // tia sang trong mat
     p.px(3.5, 4.5, '#e8f0f8'); // gan canh trai
     p.px(11.5, 4.5, '#e8f0f8'); // gan canh phai
     p.px(7.5, 5.5, '#f06a4a'); // dot than
@@ -592,7 +592,7 @@ export function drawButterfly(ctx: Ctx, x: number, y: number, flutter: boolean) 
       p.ellipse(3, 3, 4, 2, '#f8d060');
       p.ellipse(11, 3, 4, 2, '#f8d060');
     }
-    p.px(8.5, 1.5, '#ffffff'); // tia sang trong mat
+    p.px(8.5, 1.5, '#ece4d2'); // tia sang trong mat
     p.px(3.5, 4.5, '#c89020'); // gan canh trai
     p.px(11.5, 4.5, '#c89020'); // gan canh phai
     p.px(6.5, 0.5, '#6a4a20'); // rau
@@ -617,7 +617,7 @@ export function drawCrow(ctx: Ctx, x: number, y: number, face: number, hop: bool
     p.rect(11, 2, 1, 1, '#4a4a40');
     p.px(10, 3, '#3a3a34');
     p.fx(9, 1, 1, 1, '#c8c060');
-    p.px(9.5, 1.5, '#ffffff'); // tia sang trong mat
+    p.px(9.5, 1.5, '#ece4d2'); // tia sang trong mat
     p.px(3.5, 4.5, '#3a4a50'); // anh xanh luc tren canh
     p.px(11.5, 2.5, '#1a1a18'); // lo mui tren mo
     p.px(6.5, 5.5, '#2a3a40'); // anh xanh canh
@@ -650,7 +650,7 @@ export function drawStork(ctx: Ctx, x: number, y: number, flap: boolean) {
     } else {
       p.line(4, 5, 3, 8, '#e8e8dc'); // wing down
     }
-    p.px(9.5, 2.5, '#ffffff'); // tia sang trong mat
+    p.px(9.5, 2.5, '#ece4d2'); // tia sang trong mat
     p.px(5.5, 3.5, '#c8c8bc'); // long canh
     p.px(10.5, 2.5, '#c87828'); // lo mui tren mo
     p.px(6.5, 4.5, '#d8d8cc'); // long bung
@@ -672,7 +672,7 @@ export function drawSparrow(ctx: Ctx, x: number, y: number, face: number, varian
     p.fx(2, 0, 1, 1, '#140a04');
     if (variant === 2) p.px(1, 0, '#8a6a42'); // wings up, taking off
     else if (variant === 1) p.px(0, 0, '#8a6a42'); // wing half-raised mid-hop
-    p.px(2.5, 0.5, '#ffffff'); // tia sang trong mat
+    p.px(2.5, 0.5, '#ece4d2'); // tia sang trong mat
     p.px(1.5, 1.5, '#c8a878'); // long bung
     p.px(0.5, 0.5, '#8a6a42'); // canh
     p.px(0.5, 1.5, '#8a6a42'); // duoi
@@ -699,7 +699,7 @@ export function drawGoldenTurtle(ctx: Ctx, x: number, y: number) {
     p.ball(7, 2, 1, 0.8, '#a8a060');
     p.fx(7, 2, 1, 1, '#1a1008');
     p.rect(0, 2, 1, 1, '#8a6a1a'); // tail
-    p.px(7.5, 2.5, '#ffffff'); // tia sang trong mat
+    p.px(7.5, 2.5, '#ece4d2'); // tia sang trong mat
     p.px(4.5, 2.5, '#d8a820'); // vay mai giua
     p.px(2.5, 1.5, '#f0d060'); // vien mai sang
     p.px(5.5, 1.5, '#c89a20'); // vay mai phai
@@ -744,8 +744,8 @@ export function drawClam(ctx: Ctx, x: number, y: number, bubble: number) {
 
 export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: string, open: number, tail: number, hurt: boolean) {
   const w = hurt ? '#f0f0f0' : '#3a4a2a';
-  const dark = hurt ? '#ffffff' : '#26301a';
-  const belly = hurt ? '#ffffff' : '#c8c090';
+  const dark = hurt ? '#ece4d2' : '#26301a';
+  const belly = hurt ? '#ece4d2' : '#c8c090';
   if (state === 'DEAD') {
     const b = bake('croc|dead', 84, 12, 42, 8, (p) => {
       p.zoom(2);
@@ -771,8 +771,8 @@ export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: st
       p.fx(21, 0, 1, 1, '#e8c030');
       p.rect(30, 2, 6, 2, '#3a4a2a');
       p.px(35, 2, '#1a1a10');
-      p.px(13.5, 0.5, '#ffffff'); // tia sang mat trai
-      p.px(21.5, 0.5, '#ffffff'); // tia sang mat phai
+      p.px(13.5, 0.5, '#ece4d2'); // tia sang mat trai
+      p.px(21.5, 0.5, '#ece4d2'); // tia sang mat phai
       p.px(31.5, 2.5, '#6a7a52'); // gon nuoc truoc mui
       p.px(14.5, 1.5, '#3a4a2a'); // mi mat
       p.px(32.5, 3.5, '#5a6a3a'); // gon nuoc
@@ -788,8 +788,8 @@ export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: st
     for (let k = 0; k < 8; k++) {
       const tx = 2 + k * 3;
       const ty = 6 + (k > 3 ? tail : 0);
-      p.rect(tx, ty, 4, 5 - Math.floor(k / 2), hurt ? '#ffffff' : '#2e3a22');
-      p.rect(tx, ty, 4, 1, hurt ? '#ffffff' : '#4a5a32');
+      p.rect(tx, ty, 4, 5 - Math.floor(k / 2), hurt ? '#ece4d2' : '#2e3a22');
+      p.rect(tx, ty, 4, 1, hurt ? '#ece4d2' : '#4a5a32');
     }
     // body: armoured back, pale belly, legs
     p.box(18, 4, 28, 8, w);
@@ -801,7 +801,7 @@ export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: st
     p.px(36, 10, belly);
     // head: long snout, jaw open while lunging, a yellow eye
     p.box(44, 4, 20, 7, w);
-    p.rect(44, 4, 20, 1, hurt ? '#ffffff' : '#4a5a32');
+    p.rect(44, 4, 20, 1, hurt ? '#ece4d2' : '#4a5a32');
     if (open) {
       p.rect(46, 11, 16, 3, '#7a2a2a');
       for (let k = 0; k < 4; k++) p.px(48 + k * 4, 11, '#f0ead8');
@@ -810,7 +810,7 @@ export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: st
     for (let k = 0; k < 4; k++) p.px(48 + k * 4, 8 + open, '#f0ead8');
     p.fx(50, 3, 1, 1, '#e8c030');
     p.px(62, 5, '#1a1a10');
-    p.px(50.5, 3.5, '#ffffff'); // tia sang trong mat
+    p.px(50.5, 3.5, '#ece4d2'); // tia sang trong mat
     p.px(24.5, 5.5, '#5a6a3a'); // vay lung
     p.px(62.5, 5.5, '#2a2a1a'); // lo mui thu hai
     p.px(30.5, 6.5, '#26301a'); // gai lung
@@ -886,9 +886,9 @@ export function drawBuffaloSprite(ctx: Ctx, x: number, y: number, face: number, 
       // a white egret perched on the rump, now and then pecking at a fly
       const pk = peck ? 2 : 0;
       r('#e8e8e0', -32, -66, 10, 8);
-      r('#ffffff', -30, -66, 6, 4);
+      r('#ece4d2', -30, -66, 6, 4);
       r('#e8e8e0', -24, -74 + pk, 4, 8);
-      r('#ffffff', -24, -78 + pk, 6, 4);
+      r('#ece4d2', -24, -78 + pk, 6, 4);
       r('#e8c030', -18, -76 + pk, 6, 2);
       r('#2a2a2a', -30, -58, 2, 4);
       r('#2a2a2a', -26, -58, 2, 4);
@@ -902,7 +902,7 @@ export function drawBuffaloSprite(ctx: Ctx, x: number, y: number, face: number, 
       r('#1a1210', -2, -86, 8, 4);
       r('#8a6a34', 6, -78, 14, 2);
     }
-    p.px(X(42) + 0.5, Y(hy + 8) + 0.5, '#ffffff'); // tia sang trong mat trau
+    p.px(X(42) + 0.5, Y(hy + 8) + 0.5, '#ece4d2'); // tia sang trong mat trau
     r('#7a7a82', -20, -50, 4, 2); // long roi tren lung
     if (kid) p.px(X(-21) + 0.5, Y(-77 + (peck ? 2 : 0)) + 0.5, '#1a1a1a'); // mat co trang dau lung
     r('#5a5a62', -10, -48, 6, 2); // nep da vai
@@ -1027,7 +1027,7 @@ export function drawLeapFish(ctx: Ctx, x: number, y: number, face: number, frame
     if (frame === 0) p.rect(0, 0, 2, 3, '#9ab0b0'); // duoi vat len
     else p.rect(0, 2, 2, 3, '#9ab0b0'); // duoi dap xuong
     p.fx(6, 2, 1, 1, '#141a1a'); // mat
-    p.px(6.5, 2.5, '#ffffff'); // tia sang trong mat
+    p.px(6.5, 2.5, '#ece4d2'); // tia sang trong mat
     p.px(4.5, 1.5, '#e8f0f0'); // vay lung
     p.px(2.5, 3.5, '#9ab0b0'); // vay bung
     p.px(3.5, 2.5, '#d8e0e0'); // vay giua
@@ -1056,7 +1056,7 @@ export function drawGrasshopper(ctx: Ctx, x: number, y: number, hop: boolean) {
     p.line(7, 8, 7, 11, '#5a9a3a', 1);
     p.px(6, 5, '#7ac85a');
     p.px(8, 6, '#7ac85a');
-    p.px(6.5, 3.5, '#ffffff'); // tia sang trong mat
+    p.px(6.5, 3.5, '#ece4d2'); // tia sang trong mat
     p.px(7.5, 7.5, '#6ab84a'); // khop chan sau
     p.px(5.5, 5.5, '#8ad86a'); // soc lung
     p.px(6.5, 5.5, '#5a9a3a'); // soc bung
@@ -1083,7 +1083,7 @@ export function drawLadybug(ctx: Ctx, x: number, y: number, crawl: boolean) {
     p.ball(6, 1, 1, 1, '#141008');
     p.line(2, 7, 1, crawl ? 9 : 8, '#141008', 1);
     p.line(10, 7, 11, crawl ? 9 : 8, '#141008', 1);
-    p.px(6.5, 2.5, '#ffffff'); // vet sang tren mai
+    p.px(6.5, 2.5, '#ece4d2'); // vet sang tren mai
     p.px(5.5, 0.5, '#141008'); // rau trai
     p.px(6.5, 0.5, '#141008'); // rau phai
     p.px(9.5, 6.5, '#141008'); // cham mai duoi
@@ -1118,7 +1118,7 @@ export function drawTokay(ctx: Ctx, x: number, y: number, call: boolean) {
     if (call) {
       p.fx(7, 0, 1, 1, '#ffd27a');
     }
-    p.px(5.5, 2.5, '#ffffff'); // tia sang trong mat
+    p.px(5.5, 2.5, '#ece4d2'); // tia sang trong mat
     p.px(7.5, 6.5, '#d8c8a0'); // dom bung
     p.px(6.5, 9.5, '#c8b890'); // van duoi
     p.px(6.5, 2.5, '#a89878'); // ma
@@ -1148,7 +1148,7 @@ export function drawKienVang(ctx: Ctx, x: number, y: number, crawl: boolean) {
       p.px(3, 4, '#f0d878');
       p.px(8, 4, '#f0d878');
     }
-    p.px(10.5, 4.5, '#ffffff'); // tia sang trong mat
+    p.px(10.5, 4.5, '#ece4d2'); // tia sang trong mat
     p.px(7.5, 5.5, '#d89a28'); // khop bung
     p.px(4.5, 4.5, '#e8b848'); // long to nguc
     p.px(5.5, 4.5, '#e8a838'); // eo
@@ -1174,7 +1174,7 @@ export function drawDungBeetle(ctx: Ctx, x: number, y: number, crawl: boolean) {
     p.line(10, 7, 11, crawl ? 9 : 8, '#1a1410', 1);
     p.line(3, 8, 2, 9, '#1a1410', 1);
     p.line(9, 8, 10, 9, '#1a1410', 1);
-    p.px(5.5, 3.5, '#ffffff'); // vet sang mai
+    p.px(5.5, 3.5, '#ece4d2'); // vet sang mai
     p.px(6.5, 6.5, '#3a3020'); // ranh mai
     p.px(4.5, 8.5, '#1a1410'); // gai chan
     p.px(4.5, 4.5, '#2a2218'); // ranh mai trai
@@ -1205,7 +1205,7 @@ export function drawMantis(ctx: Ctx, x: number, y: number, hop: boolean) {
     p.line(9, 9, 11, 12, '#3a6a1e', 1);
     p.px(6, 6, '#7ac85a');
     p.px(8, 7, '#7ac85a');
-    p.px(5.5, 2.5, '#ffffff'); // tia sang trong mat
+    p.px(5.5, 2.5, '#ece4d2'); // tia sang trong mat
     p.px(7.5, 10.5, '#5a9a3a'); // dot bung
     p.px(2.5, (hop ? 2 : 5) + 0.5, '#8ad86a'); // gai cang trai
     p.px(6.5, 4.5, '#5a9a3a'); // nguc
