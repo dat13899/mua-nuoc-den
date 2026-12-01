@@ -101,8 +101,41 @@ for (const v of ['wetShineD', 'wetD', 'dampD', 'dampDryD']) {
   assert.ok(code.includes(v), `rebuildWater thieu nguong ${v} (dai am ti le tide01)`);
 }
 
+// P4: vong gop 5 khung + lap lanh GLINT (<= 3 sang cung luc trung binh).
+// - Vong: RING_FRAME_COUNT = 5, song 1 s (RING_LIFE_S), 2 khung cuoi chi giu
+//   cung tren/duoi (vong vo dan); Splash tach 2 loai rain/ring, addRing dung
+//   chung cho mua + la dap nuoc.
+const weatherSrc = fs.readFileSync(root + 'src/weather.ts', 'utf8');
+assert.ok(weatherSrc.includes('export const RING_FRAME_COUNT = 5'), 'P4: thieu RING_FRAME_COUNT = 5 (vong gop 5 khung)');
+assert.ok(weatherSrc.includes('export const RING_LIFE_S = 1'), 'P4: thieu RING_LIFE_S = 1 (vong song 1 s)');
+assert.ok(weatherSrc.includes('export function getRingFrameSprite(frame: number)'), 'P4: thieu getRingFrameSprite (5 khung bake san)');
+assert.ok(weatherSrc.includes("kind: 'rain' | 'ring'"), 'P4: Splash chua tach 2 loai rain/ring');
+assert.ok(weatherSrc.includes('addRing(x: number, y: number)'), 'P4: thieu Weather.addRing (la dap nuoc / mua -> vong)');
+const ringFn = weatherSrc.slice(weatherSrc.indexOf('export function getRingFrameSprite'));
+assert.ok(ringFn.includes('if (f < 3)'), 'P4: getRingFrameSprite chua phan biet khung kin (f<3) / khung vo (f>=3)');
+assert.ok(ringFn.includes('const W = [4, 8, 12, 16, 20][f]'), 'P4: vong chua no tu 4 px len 20 px');
+assert.ok(ringFn.includes('const H = [3, 4, 5, 6, 7][f]'), 'P4: vong chua cao dan len 7 px');
+// - Lap lanh: 1 diem co dinh/o (hash, khong random moi khung), chu ky 5 s,
+//   sang 0,6 s -> ti le sang 0,12; 20 diem -> trung binh 2,4 sang cung luc.
+assert.ok(deltaSrc.includes('const GLINT_CELL_W = 256'), 'P4: thieu GLINT_CELL_W = 256');
+assert.ok(deltaSrc.includes('const GLINT_CELL_H = 160'), 'P4: thieu GLINT_CELL_H = 160');
+function glintNum(name: string): number {
+  const m = deltaSrc.match(new RegExp(`const ${name} = ([0-9.]+);`));
+  assert.ok(m, `P4: khong tim thay ${name}`);
+  return parseFloat(m![1]);
+}
+const glintCycle = glintNum('GLINT_CYCLE_S');
+const glintLife = glintNum('GLINT_LIFE_S');
+assert.equal(glintCycle, 5, `P4: GLINT_CYCLE_S phai la 5 s, thay ${glintCycle}`);
+assert.equal(glintLife, 0.6, `P4: GLINT_LIFE_S phai la 0,6 s, thay ${glintLife}`);
+const glintLitAvg = 20 * (glintLife / glintCycle);
+assert.ok(glintLitAvg <= 3, `P4: lap lanh trung binh ${glintLitAvg} sang cung luc, vuot muc <= 3`);
+assert.ok(deltaSrc.includes('GLINT'), 'P4: renderWater chua dung bang GLINT (thay shimmer ngau nhien)');
+assert.ok(!deltaSrc.includes('#5f9a98') && !deltaSrc.includes('#d4ecd8'), 'P4: renderWater con literal shimmer cu (#5f9a98/#d4ecd8) — phai gom ve ramp');
+
 console.log(
   `check_sprite_cook_water: OK (WATER_RAMP ${ramp.length} mau, BLACK ${blackRamp.length} mau, ` +
     `rebuildWater 0 literal, tone R[0..5] + WATER_RAMP[7..9] + WET_SHINE_HEX, ` +
-    `P3: lapDist bake 1 lan, RIVER_SHALLOW R[6], lapOuter/contactSeg, dai am ti le tide01)`,
+    `P3: lapDist bake 1 lan, RIVER_SHALLOW R[6], lapOuter/contactSeg, dai am ti le tide01, ` +
+    `P4: vong 5 khung RING_LIFE_S=1, GLINT ${glintLife}/${glintCycle} s -> trung binh ${glintLitAvg} sang/20 diem)`,
 );
