@@ -8159,6 +8159,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private handleInput(dt: number) {
     this.dryFireT = Math.max(0, this.dryFireT - dt);
     if (this.input.consumePauseToggle()) {
+      // Esc thoat che do xay truoc (giong chuot phai/luu dan), an lan 2 moi mo menu tam dung.
+      if (this.village.buildMode) {
+        this.village.buildMode = false;
+        return;
+      }
       this.openPauseMenu();
       return;
     }
