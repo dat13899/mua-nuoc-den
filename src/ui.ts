@@ -17,7 +17,7 @@ import {
   VillagerRole,
 } from './types';
 import { FOLK_ROLE_NAMES, FOLK_ROLE_DESCS } from './folk_roles';
-import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST, endlessDmgCost, endlessDmgMult } from './bigupdate';
+import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST, endlessDmgCost, endlessDmgMult, ENDLESS_DMG_PER_STEP } from './bigupdate';
 import { NIGHT_BLESSING_IDS, NIGHT_BLESSING_DEFS, blessingDpsMult } from './rogue_night';
 import type { RogueGunId, RogueCharmId, RogueDogId, RogueMetaData } from './types';
 import { MetaManager, META_UPGRADE_DEFS } from './meta';
@@ -2140,12 +2140,14 @@ export class UIController {
           owned ? null : { label: `MỞ · ${def.cost} HỒN`, disabled: meta.hon < def.cost, onClick: () => onBuyDog(id) },
         ));
       }
-      // Audit 2.9: ren suc manh vo tan — moi lan +5% sat thuong vinh vien.
+      // H7 3.3: ren suc manh vo tan — moi lan +8% sat thuong vinh vien (lay tu hang so).
+      const dmgNote = document.getElementById('rogueDmgNote');
+      if (dmgNote) dmgNote.textContent = `· +${Math.round(ENDLESS_DMG_PER_STEP * 100)}% sát thương mỗi lần, giá tăng dần`;
       const dmg = this.el('rogueDmg');
       dmg.innerHTML = '';
       dmg.appendChild(row(
         `Rèn sức mạnh (đã rèn ${meta.dmgBonus} lần)`,
-        `Sát thương hiện tại +${Math.round((endlessDmgMult(meta) - 1) * 100)}% — mỗi lần rèn +5% vĩnh viễn, giá tăng dần`,
+        `Sát thương hiện tại +${Math.round((endlessDmgMult(meta) - 1) * 100)}% — mỗi lần rèn +${Math.round(ENDLESS_DMG_PER_STEP * 100)}% vĩnh viễn, giá tăng dần`,
         meta.dmgBonus > 0,
         { label: `RÈN · ${endlessDmgCost(meta)} HỒN`, disabled: meta.hon < endlessDmgCost(meta), onClick: () => onBuyDmg() },
       ));
@@ -2159,7 +2161,7 @@ export class UIController {
         const dpsNote = dpsM === 1 ? '' : ` DPS ròng ${Math.round((dpsM - 1) * 100) >= 0 ? '+' : ''}${Math.round((dpsM - 1) * 100)}%.`;
         offering.appendChild(row(
           def.name,
-          chosen ? `${def.desc}${dpsNote} — đã hiến, đêm sau tự áp` : def.desc + dpsNote,
+          chosen ? `${def.desc}${dpsNote} — đã hiến, đêm sau tự áp, mạnh hơn 25%` : def.desc + dpsNote + ' Hiến: phước mạnh hơn 25% đêm đó.',
           chosen,
           chosen ? null : { label: `HIẾN · ${OFFERING_HON_COST} HỒN`, disabled: meta.hon < OFFERING_HON_COST || !!meta.offeredBlessing, onClick: () => onOfferBlessing(id) },
         ));

@@ -616,6 +616,10 @@ export interface MetaSaveData {
   meta: RogueMetaData;
   /** Tien $ giu lai qua lan choi (ke hoach 2.3): 50% tien cuoi run truoc, lam tron xuong */
   cashKept: number;
+  /** H6: ky luc EXP nguoi choi — cap cao nhat tung dat + tong cap da len moi run.
+   *  CHI de hien thi (khong cho suc manh); EXP/cap trong run van reset (xem muc 6.2). */
+  playerBestLevel: number;
+  playerTotalLevels: number;
 }
 
 export interface AchievementDef {

@@ -1,5 +1,6 @@
-// Cấp độ & thuộc tính (Sinh tồn vô tận): kills, nights and rescues give experience; every level brings
-// 3 points to put into one of twelve attributes, each nudging a different part of how you play.
+// Cấp độ & thuộc tính (EXP người chơi, H6 — theo run, mọi chế độ): kills,
+// nights and rescues give experience; every level brings 3 points to put into
+// one of twelve attributes, each nudging a different part of how you play.
 // Game reads the totals through the getters; nothing here touches the world.
 
 export type Attr = 'THE' | 'BEN' | 'NHANH' | 'MANH' | 'NGAM' | 'LANH' | 'HIEM' | 'HUT' | 'GAN' | 'HOI' | 'SONG' | 'LOC';
@@ -53,8 +54,10 @@ export class Character {
   cds: Partial<Record<SkillId, number>> = {};
   attrs: Record<Attr, number> = { THE: 0, BEN: 0, NHANH: 0, MANH: 0, NGAM: 0, LANH: 0, HIEM: 0, HUT: 0, GAN: 0, HOI: 0, SONG: 0, LOC: 0 };
 
+  /** H6: duong cong EXP moi — need(L) = 150 + 75*(L-1): L1->2: 150, L5->6: 450,
+   *  tich luy toi cap 6: 1500 EXP (uoc tinh ~cap 6/run, kiem chung bang sim o H6). */
   get need() {
-    return 60 + this.level * 45;
+    return 150 + (this.level - 1) * 75;
   }
 
   /** Returns how many levels were gained */

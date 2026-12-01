@@ -274,10 +274,10 @@ must(uiSrc, /HIẾN · \$\{OFFERING_HON_COST\} HỒN/, 'nut hien phai ghi dung g
 const indexSrc = read('index.html');
 must(indexSrc, /id="rogueOffering"/, 'index.html thieu muc hien Hon');
 
-// Audit 2.9 (chon cach 1: nang cap DPS vo han dat dan): moi lan +5% dmg vinh vien.
+// Audit 2.9 + H7 3.3 (chon cach 1: nang cap DPS vo han dat dan): moi lan +8% dmg vinh vien.
 assert.equal(ENDLESS_DMG_BASE_COST, 500, 'gia ren khoi dau 500 Hon');
 assert.equal(ENDLESS_DMG_COST_STEP, 100, 'moi lan ren sau dat them 100 Hon');
-assert.equal(ENDLESS_DMG_PER_STEP, 0.05, 'moi lan ren +5% dmg');
+assert.equal(ENDLESS_DMG_PER_STEP, 0.08, 'moi lan ren +8% dmg');
 {
   const m = defaultRogueMeta();
   assert.equal(endlessDmgCost(m), 500, 'lan ren dau 500 Hon');
@@ -288,9 +288,9 @@ assert.equal(ENDLESS_DMG_PER_STEP, 0.05, 'moi lan ren +5% dmg');
   assert.equal(m.dmgBonus, 1, 'ren xong tang 1 lan');
   assert.equal(m.hon, 700, 'ren lan 1 tru 500 Hon');
   assert.equal(endlessDmgCost(m), 600, 'lan ren 2 gia 600 Hon');
-  assert.equal(endlessDmgMult(m), 1.05, 'ren 1 lan thi +5% dmg');
+  assert.equal(endlessDmgMult(m), 1.08, 'ren 1 lan thi +8% dmg');
   assert.equal(buyEndlessDmg(m), true, 'ren lan 2 duoc voi 700 Hon');
-  assert.equal(endlessDmgMult(m), 1.1, 'ren 2 lan thi +10% dmg');
+  assert.equal(endlessDmgMult(m), 1.16, 'ren 2 lan thi +16% dmg');
   assert.equal(buyEndlessDmg(m), false, 'con 100 Hon thi khong ren duoc lan 3 (gia 700)');
   assert.equal(m.dmgBonus, 2, 'ren that bai khong tang lan');
   const nm = normalizeRogueMeta({ dmgBonus: -3 });

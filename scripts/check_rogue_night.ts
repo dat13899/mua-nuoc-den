@@ -139,7 +139,7 @@ must(game, /private openNightBlessing\(\): void/, 'game thieu openNightBlessing'
 must(game, /pickBlessings\(3\)/, 'dialog phuoc phai chon 3');
 must(game, /title\.textContent = 'PHƯỚC ĐÊM'/, 'dialog phuoc thieu tieu de PHƯỚC ĐÊM');
 must(game, /this\.openNightBlessing\(\);/, 'chap toi chua mo dialog chon phuoc');
-must(game, /private applyNightBlessing\(id: NightBlessingId\): void/, 'game thieu applyNightBlessing');
+must(game, /private applyNightBlessing\(id: NightBlessingId, offered = false\): void/, 'game thieu applyNightBlessing (H7 3.6: them tham so offered)');
 must(game, /this\.blessingApplied = \{ dmg, rof, maxHp \}/, 'phuoc phai nam ca 3 delta trong 1 object blessingApplied (audit 10.6)');
 must(game, /this\.player\.modifiers\.damageMult \+= dmg/, 'phuoc chua cong sat thuong vao modifiers');
 must(game, /this\.player\.modifiers\.fireRateMult \+= rof/, 'phuoc chua cong toc ban vao modifiers');

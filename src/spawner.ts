@@ -184,8 +184,9 @@ export class WaveSpawner {
       // River nights: a bigger first horde (playtest: night 1 was too safe at the village fire)
       // Bot playtests (aim error, reaction delay): nights 1-2 cost nothing while night 3 killed, so the early
       // nights get bigger, tighter hordes and night 3 eases off a little for an even climb
-      // Audit 1.4: lam muot bac nhay dem 2 (1,5 -> 1,25); dem 1 giu 2,3, dem 3 giu 1,05.
-      const mult = this.currentWave === 1 ? 2.3 : this.currentWave === 2 ? 1.25 : 1.05;
+      // Audit 1.4: lam muot bac nhay dem 2 (1,5 -> 1,25); dem 1 giu 2,3.
+      // H7 3.2: dem 3 1,05 -> 0,85 (chi dem 3; vo tan wave 4+ giu 1,05) — pool dem 3 66 -> 54 con.
+      const mult = this.currentWave === 1 ? 2.3 : this.currentWave === 2 ? 1.25 : this.currentWave === 3 ? 0.85 : 1.05;
       this.totalZombiesInWave = Math.round(this.totalZombiesInWave * mult);
       // GĐ5: khó dần theo đêm — mỗi đêm đông hơn 25% (tuyến tính, đêm 1 hệ số 1).
       this.totalZombiesInWave = Math.round(this.totalZombiesInWave * nightCountMult(this.currentWave));
@@ -324,10 +325,11 @@ export class WaveSpawner {
       else if (roll < 0.42) type = ZombieType.RUNNER;
       else type = ZombieType.WALKER;
     } else if (this.currentWave === 3) {
-      if (roll < 0.12) type = ZombieType.TANK;
-      else if (roll < 0.24) type = ZombieType.SPITTER;
-      else if (roll < 0.36) type = ZombieType.STALKER;
-      else if (roll < 0.56) type = ZombieType.RUNNER;
+      // H7 3.2: Tank 12% -> 8% (phan giam ve Walker 44% -> 48%) de ha pool dem 3.
+      if (roll < 0.08) type = ZombieType.TANK;
+      else if (roll < 0.20) type = ZombieType.SPITTER;
+      else if (roll < 0.32) type = ZombieType.STALKER;
+      else if (roll < 0.52) type = ZombieType.RUNNER;
       else type = ZombieType.WALKER;
     } else {
       if (roll < 0.08) type = ZombieType.SUMMONER;

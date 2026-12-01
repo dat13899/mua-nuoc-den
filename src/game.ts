@@ -101,6 +101,7 @@ import {
   NIGHT_BLESSING_DEFS,
   NIGHT_BLESSING_IDS,
   blessingDpsMult,
+  boostBlessingEffects,
   NIGHT_EVENT_EFFECTS,
   pickBlessings,
   honForKill,
@@ -158,11 +159,11 @@ import { EventBus } from './events';
 import { placeNests, renderNest, type Nest } from './nests';
 
 type Vow = 'LIEU_MANG' | 'CUNG_SONG' | 'CANH_CHUNG' | 'DOT_DONG';
-// Audit 2.14: do bang sim (scripts/sim_audit_214.ts) — sau khi sua 1.1/2.3, tien van
-// thua $368-$1.977/run (sau khi tru dan + sua hao phong) vi cong trinh vinh vien
-// chi ton mot lan, go moi la nut that. Giam nhe tien roi moi con quai ha 15%:
-// nguoi moi van du tien dan/sua, nut that go (thap ngay 4-5) khong doi.
-const NIGHT_CASH_MULT = 0.85;
+// H7 3.1: audit 3 do lai bang sim_hud_h7.ts — 0.85 van thua +$332..+$2.326/run,
+// thap canh ve ngay 4 cho ca 4 kieu choi. Giam manh tien roi dem xuong 0.5
+// (moi +$177, gioi +$875/run). Thap van ngay 4 vi thap bi chan boi go/cap lang
+// chu khong phai tien — muon doi ngay thap can doi gia go, de parent quyet rieng.
+const NIGHT_CASH_MULT = 0.5;
 
 const VOWS: Record<Vow, { name: string; desc: string; tag: string; icon: string }> = {
   LIEU_MANG: { name: 'Liều Mạng', tag: 'ĐÁNH ĐỔI', desc: 'Đêm nay súng nào cũng bắn đau gấp rưỡi, nhưng máu tối đa chỉ còn một nửa tới sáng.', icon: TACTICAL_ICONS.warning },
@@ -1004,8 +1005,11 @@ export class Game {
   private folkSeen: FolkId[] = [];
   private folkFlood = 0;
   private folkRootT = 0;
-  /** Cấp độ & thuộc tính, only in endless */
+  /** H6: Cấp độ & thuộc tính — EXP theo run, MỌI chế độ (truyện + Vô tận). */
   character: Character | null = null;
+  /** H6: cache 1 lần — thanh EXP DOM (#expbar, do H1–H5 tạo) có tồn tại không;
+   *  null = chưa kiểm tra (DOM tĩnh từ index.html nên chỉ cần kiểm tra 1 lần). */
+  private hasDomExpBar: boolean | null = null;
   /** Vòi rồng: a waterspout crossing the land in a big storm (xem src/sky_events.ts). */
   spout = new Waterspout();
   /** Cầu khỉ: bamboo bridges you built across narrow water */
@@ -1185,6 +1189,10 @@ export class Game {
   private nightNumber: number = 0;
   /** Times the player has been dragged back to the village at dawn instead of dying (max 2) */
   private scars: number = 0;
+  /** H7 3.4: so lan keo ve (tra tien hay khong) trong run nay — toi da 2.
+   * Nhanh tra tien truoc day khong tang scars nen keo ve khong gioi han;
+   * gio dem ca 2 nhanh, het 2 lan thi lan nga sau la game over. */
+  private reviveCount: number = 0;
   /** Chapter 2: found the xuồng ba lá (fast across deep water) */
   private hasSkiff: boolean = false;
   /** Bè chuối: seconds of floating left on a banana raft */
@@ -1410,6 +1418,7 @@ export class Game {
   private tryUnlockAchievement(id: string) {
     const ach = this.meta.unlockAchievement(id);
     if (ach) {
+      this.gainXp(50); // H6: mở thành tích mới +50 EXP (nguồn 9).
       this.sound.playAchievement();
       this.ui.showAchievementToast(ach);
     }
@@ -1564,6 +1573,7 @@ export class Game {
     if (isNew) {
       this.meta.data.journal.push(id);
       this.meta.save();
+      this.gainXp(15); // H6: trang nhật ký mới +15 EXP (nguồn 7).
     }
     this.ui.showNoteCard(page.title, page.text, isNew, this.meta.data.journal.length, JOURNAL_PAGES.length);
   }
@@ -1671,7 +1681,7 @@ export class Game {
       // Audit 1.4: dem 1 da co boss nho (~600 mau, ra muon cuoi dem) de day nguoi choi
       // cach danh boss; dem 2 boss yeu di x0,6 thay vi dung 1850 mau day du.
       this.spawner.nightBossPending = this.endless ? this.nightNumber % 3 === 0 : this.nightNumber >= 1;
-      this.spawner.nightBossHpMult = !this.endless && this.nightNumber <= 2 ? 0.6 : 1;
+      this.spawner.nightBossHpMult = !this.endless && this.nightNumber <= 2 ? 0.6 : !this.endless && this.nightNumber === 3 ? 0.75 : 1; // H7 3.2: boss dem 3 x0,75 (2405 -> ~1804 mau)
       this.spawner.nightBossSpawnFrac = !this.endless && this.nightNumber === 1 ? 0.25 : 0.65;
       // the chapter's own boss keeps the last night; the others are folk-tale monsters
       this.spawner.nightBossVariant = !this.endless && this.nightNumber >= 3 ? delta.layout.finalBoss : 'TYRANT';
@@ -2857,7 +2867,7 @@ export class Game {
           this.meta.save();
           this.ui.showEventBanner(`🏅 Tước hiệu mới: ${newTitles.join(', ')} — trụ ${this.nightNumber} đêm vô tận!`, 7000);
         }
-        this.gainXp((50 + this.nightNumber * 15) * (1 + this.meta.data.upgrades.xpRank * 0.1));
+        this.gainXp(50 + this.nightNumber * 15);
         if (this.nightNumber > this.meta.data.endlessBest) {
           this.meta.data.endlessBest = this.nightNumber;
           this.meta.save();
@@ -3011,11 +3021,14 @@ export class Game {
 
   /** Surviving the third dawn: unlock the next chapter, or play the ending after the last. */
   private finishChapter(id: RiverMapId, chapter: number) {
+    this.gainXp(150); // H6: qua chương +150 EXP (nguồn 5).
     const next = nextChapter(id);
     this.meta.data.chapterUnlocked = Math.max(this.meta.data.chapterUnlocked, chapter + 1);
     const prevDone = this.meta.data.meta.chaptersDone;
     this.meta.data.meta.chaptersDone = Math.max(prevDone, chapter);
-    // GĐ5: hoàn thành 1 chương mới thì cấp hiểm +1 — quái toàn game +5% máu/sát thương, Hồn rơi +10%.
+    // GĐ5: hoàn thành 1 chương mới thì cấp hiểm +1 — quái toàn game +5% máu/sát thương, Hồn rơi +5%/cấp.
+    // H7 3.5: banner cu ghi +10% la sai — code dangerHonMult = 1 + 0.05 x danger (audit 2.13,
+    // dong bo mau/sat thuong quai +5%/cap); sua TEXT theo code, giu code +5%.
     const dangerUp = chapter > prevDone;
     if (dangerUp) this.meta.data.meta.danger += 1;
     this.recruitFolk(2, `Xong chương ${chapter}`);
@@ -3036,7 +3049,7 @@ export class Game {
       this.discoverPage('ending');
       this.ui.showEventBanner('🌅 Mùa nước đen đã qua. Cảm ơn bạn đã theo con sông tới tận đầu nguồn.', 9000);
     } else {
-      this.ui.showEventBanner(`☀️ Xong chương ${chapter}. Ngược dòng lên ${getMapMeta(next).name} — chương ${chapter + 1} đã mở.${dangerUp ? ` Cấp hiểm ${this.meta.data.meta.danger}: quái +5% máu/sát thương, Hồn rơi +10%.` : ''}`, 7000);
+      this.ui.showEventBanner(`☀️ Xong chương ${chapter}. Ngược dòng lên ${getMapMeta(next).name} — chương ${chapter + 1} đã mở.${dangerUp ? ` Cấp hiểm ${this.meta.data.meta.danger}: quái +5% máu/sát thương, Hồn rơi +5%/cấp.` : ''}`, 7000);
       this.selectedMap = next;
     }
     this.meta.save();
@@ -3579,7 +3592,7 @@ export class Game {
         if (this.carpCount > 0) {
           this.carpCount = 0;
           this.carpDay = -1;
-          this.deeds++;
+          this.addDeed();
           taoMsg += ' · 2 cá chép trong ao sen cũng theo về sông (+1 công đức)';
         }
         this.particles.spawnFloatingText(taoMsg, lp.x, lp.y - 50, '#ffd27a', 12);
@@ -4000,7 +4013,7 @@ export class Game {
       this.pantry.GAO += 4;
       // Vong 13 — cai thien C: cho du 2 chuyen trong ngay thi +1 cong duc
       const fullDay = this.cartTripCount >= 2;
-      if (fullDay) this.deeds++;
+      if (fullDay) this.addDeed();
       this.sound.playMoo();
       this.particles.spawnFloatingText('Trâu kéo xe chở lúa về kho: +4 lon gạo (chuyến ' + this.cartTripCount + '/2 hôm nay)' + (fullDay ? ' — chở đủ lúa cho làng, +1 công đức' : ''), rc.x, rc.y - 60, '#e8d07a', 12);
       return true;
@@ -4185,7 +4198,7 @@ export class Game {
     if (sf && Math.hypot(sf.x - this.player.x, sf.y - this.player.y) < 60) {
       this.stranded = null;
       this.player.cash += 40;
-      this.deeds++;
+      this.addDeed();
       const v = this.terrain.delta?.village;
       if (this.doors.length && v) {
         const hi = Math.floor(Math.random() * this.doors.length);
@@ -4405,7 +4418,7 @@ export class Game {
           this.player.cash -= 20;
           this.sickHouses.clear();
           this.sickDay = -1;
-          this.deeds++;
+          this.addDeed();
           this.fear = Math.max(0, this.fear - 10);
           this.sound.playAchievement();
           this.particles.spawnFloatingText('Thầy lang sắc thuốc chữa ' + n + ' nhà ốm, dân làng lại khỏe re (+1 công đức)', hl.x, hl.y - 70, '#a8d8a0', 12);
@@ -4530,7 +4543,7 @@ export class Game {
         this.player.cash -= 20;
         this.weddingGiftNight = this.nightNumber;
         this.cheerNight = this.nightNumber + 1;
-        this.deeds++;
+        this.addDeed();
         this.fear = Math.max(0, this.fear - 20);
         this.sound.playAchievement();
         const empty = this.doors.map((_, i) => i).filter((i) => !this.floodedHouses.has(i) && !this.people.some((v) => v.house === i && v.state !== 'TAKEN'));
@@ -4821,7 +4834,7 @@ export class Game {
         this.wildlife.hens.pop();
         this.player.cash -= 15;
         this.khaiHaUntil = this.nightNumber + 7;
-        this.deeds++;
+        this.addDeed();
         this.sound.playAchievement();
         this.ui.showEventBanner('🎋 Lễ khai hạ đầu năm ở đình! Cả làng vui, được phù hộ cả mùa — cả tuần này gặt gấp đôi, Người Chìm kéo lên ít hơn 10%.', 6000);
       }
@@ -4847,7 +4860,7 @@ export class Game {
         this.particles.spawnFloatingText('Hôm nay dạy rồi, mai dạy tiếp', this.player.x, this.player.y - 60, '#c8b890', 11);
       } else {
         this.teachDay = this.nightNumber;
-        this.deeds++;
+        this.addDeed();
         this.fear = Math.max(0, this.fear - 10);
         this.sound.playAchievement();
         this.particles.spawnFloatingText('Trẻ con ê a đánh vần dưới nắng chiều — cả xóm cười, +1 công đức', this.player.x, this.player.y - 60, '#ffd27a', 12);
@@ -4864,7 +4877,7 @@ export class Game {
       } else {
         this.crops.addCarried('betelSets', -1);
         this.betelGiftDay = this.nightNumber;
-        this.deeds++;
+        this.addDeed();
         this.fear = Math.max(0, this.fear - 10);
         this.sound.playAchievement();
         this.particles.spawnFloatingText('Bà Tư nhai trầu, khen bạn ngoan: +1 công đức, bớt 10 sợ', gn.x, gn.y - 60, '#ffd27a', 12);
@@ -5774,8 +5787,10 @@ export class Game {
     this.folkSeen = [];
     this.folkFlood = 0;
     this.folkRootT = 0;
-    this.character = this.endless ? new Character() : null;
+    // H6: Character tạo trong MỌI run (bỏ guard endless) — EXP theo run, reset mỗi run.
+    this.character = new Character();
     if (this.character) this.character.points += this.meta.data.upgrades.pointRank * 2;
+    this.syncExpBar();
     this.terrain.generateMap(mapId);
     // The world can change size between maps: rebuild everything that is laid out over it
     if (this.chemistry.worldWidth !== this.terrain.worldWidth || this.chemistry.worldHeight !== this.terrain.worldHeight) {
@@ -5813,6 +5828,7 @@ export class Game {
     this.nightNumber = 0;
     this.causewayAnnouncedDay = -1;
     this.scars = 0;
+    this.reviveCount = 0; // H7 3.4: reset moi run
     this.hasSkiff = false;
     this.raftT = 0;
     this.village.reset();
@@ -5876,6 +5892,7 @@ export class Game {
     this.nightOmens.event = 'NONE';
     this.nightOmens.lastEvent = 'NONE';
     this.nightBlessing = null;
+    this.nightBlessingOfferedBoost = false;
     this.blessingApplied = null;
     this.dishBuff = null;
     this.dishBuffNight = -1;
@@ -6949,14 +6966,40 @@ export class Game {
     }
   }
 
+  /** H6: 1 chỗ duy nhất cộng EXP — xpRank ("Lời Ông Bà Dạy", +10% EXP/cấp)
+   *  nhân vào MỌI nguồn ở đây; các chỗ gọi gainXp truyền số gốc, không tự nhân nữa. */
   private gainXp(n: number) {
     const c = this.character;
     if (!c) return;
-    const up = c.gain(Math.round(n));
+    const levelBefore = c.level;
+    const up = c.gain(Math.round(n * (1 + this.meta.data.upgrades.xpRank * 0.1)));
     if (up) {
+      // H6: kỷ lục EXP — chỉ 2 số để hiển thị, không cho sức mạnh.
+      this.meta.data.playerBestLevel = Math.max(this.meta.data.playerBestLevel, c.level);
+      this.meta.data.playerTotalLevels += up;
+      // H6: +10 Hồn mỗi khi chạm cấp 5, 10, 15... (gắn EXP với kinh tế Hồn).
+      for (let lv = levelBefore + 1; lv <= c.level; lv++) {
+        if (lv % 5 === 0) this.addHon(10, 'level');
+      }
+      this.meta.save();
       this.sound.playAchievement();
       this.particles.spawnFloatingText(`LÊN CẤP ${c.level}! +${up * 3} điểm · bấm B`, this.player.x, this.player.y - 70, '#ffd070', 14);
     }
+    this.syncExpBar();
+  }
+
+  /** H6: cập nhật thanh EXP DOM (#expbar, do H1–H5 tạo: <i> = fill, <span> = nhãn).
+   *  Guard null: nhánh D1 chưa merge thì phần tử chưa tồn tại — dữ liệu EXP
+   *  vẫn chạy bình thường, thanh canvas cũ ở dưới vẫn hiện. */
+  private syncExpBar() {
+    const bar = document.getElementById('expbar');
+    if (this.hasDomExpBar === null) this.hasDomExpBar = !!bar;
+    if (!bar || !this.character) return;
+    const c = this.character;
+    const fill = bar.querySelector('i');
+    if (fill) (fill as HTMLElement).style.width = `${Math.min(100, (c.xp / c.need) * 100)}%`;
+    const label = bar.querySelector('span');
+    if (label) label.textContent = `CẤP ${c.level} · EXP ${c.xp}/${c.need}`;
   }
 
   /** Each point takes effect at once */
@@ -7293,8 +7336,8 @@ export class Game {
     if (offered && (NIGHT_BLESSING_IDS as readonly string[]).includes(offered)) {
       this.meta.data.meta.offeredBlessing = null;
       this.meta.save();
-      this.applyNightBlessing(offered as NightBlessingId);
-      this.ui.showEventBanner(`🕯️ Phước đã hiến Hồn đêm trước ứng nghiệm: ${NIGHT_BLESSING_DEFS[offered as NightBlessingId].name}.`, 4500);
+      this.applyNightBlessing(offered as NightBlessingId, true);
+      this.ui.showEventBanner(`🕯️ Phước đã hiến Hồn đêm trước ứng nghiệm: ${NIGHT_BLESSING_DEFS[offered as NightBlessingId].name} — mạnh hơn 25% nhờ hiến Hồn.`, 4500);
       return;
     }
     const cards = pickBlessings(3).map((id) => {
@@ -7332,11 +7375,13 @@ export class Game {
   }
 
   /** GĐ5: áp phước đã chọn cho đêm nay (sát thương/tốc bắn cộng vào modifiers, máu tối đa đổi ngay, quái đông/thêm máu tính vào spawner). */
-  private applyNightBlessing(id: NightBlessingId): void {
+  private applyNightBlessing(id: NightBlessingId, offered = false): void {
     // Audit 10.6: phong khi goi 2 lan trong 1 dem — go phuoc cu truoc roi moi ap moi.
     if (this.blessingApplied) this.clearNightBlessing();
     this.nightBlessing = id;
-    const e = NIGHT_BLESSING_DEFS[id].effects;
+    this.nightBlessingOfferedBoost = offered;
+    const raw = NIGHT_BLESSING_DEFS[id].effects;
+    const e = offered ? boostBlessingEffects(raw) : raw; // H7 3.6: phuoc hien manh hon 25%
     const dmg = e.damageMult - 1;
     const rof = e.fireRateMult - 1;
     this.player.modifiers.damageMult += dmg;
@@ -7371,6 +7416,7 @@ export class Game {
     }
     this.spawner.blessingHpMult = 1;
     this.nightBlessing = null;
+    this.nightBlessingOfferedBoost = false;
   }
 
   private openPerkDraft() {
@@ -7554,6 +7600,7 @@ export class Game {
     const p = this.player;
     const need = 4 + this.scars * 3;
     const paid = this.fareWorth() >= need;
+    this.reviveCount++; // H7 3.4: dem ca nhanh tra tien lan khong tra
     this.narrator.say('REVIVE', true);
     p.isDead = false;
     let lost = 0;
@@ -7600,8 +7647,8 @@ export class Game {
     this.updateMusicState();
     this.ui.showNoteCard(
       paid ? `Ông lái đò nhận tiền đò — bạn ngã xuống vì ${this.lastHitBy}` : `Vết sẹo ${this.scars}/2 — bạn ngã xuống vì ${this.lastHitBy}`,
-      paid ? `Bao nhiêu việc tốt bạn làm cho xóm đủ trả tiền đò. Ông chèo bạn ngược về bến lúc rạng sáng, lành lặn như cũ${doused.length ? `, chỉ ${doused.length} đèn lồng đã tắt` : ''}.` : `Không đủ tiền đò (cần ${need} việc tốt). Dân làng kéo bạn về bến lúc rạng sáng. Mất ${lost}, 15 máu tối đa${doused.length ? ` và ${doused.length} đèn lồng đã tắt` : ''}${sacrificed ? `, ${sacrificed} bị phá tan` : ''}${extraLost ? `, mất thêm ${extraLost}` : ''}. ${
-        this.scars >= 2 ? 'Lần ngã tới sẽ không ai cứu nổi nữa.' : 'Lần ngã tới mà còn được kéo về, làng sẽ mất 1 công trình (hoặc 25% tiền nếu chưa có công trình).'
+      paid ? `Bao nhiêu việc tốt bạn làm cho xóm đủ trả tiền đò. Ông chèo bạn ngược về bến lúc rạng sáng, lành lặn như cũ${doused.length ? `, chỉ ${doused.length} đèn lồng đã tắt` : ''}.${this.reviveCount >= 2 ? ' Đây là chuyến đò cuối — lần sau ngã xuống sẽ không còn ai chèo về nữa.' : ''}` : `Không đủ tiền đò (cần ${need} việc tốt). Dân làng kéo bạn về bến lúc rạng sáng. Mất ${lost}, 15 máu tối đa${doused.length ? ` và ${doused.length} đèn lồng đã tắt` : ''}${sacrificed ? `, ${sacrificed} bị phá tan` : ''}${extraLost ? `, mất thêm ${extraLost}` : ''}. ${
+        this.scars >= 2 || this.reviveCount >= 2 ? 'Lần ngã tới sẽ không ai cứu nổi nữa.' : 'Lần ngã tới mà còn được kéo về, làng sẽ mất 1 công trình (hoặc 25% tiền nếu chưa có công trình).'
       }`,
       false,
       this.meta.data.journal.length,
@@ -7631,7 +7678,7 @@ export class Game {
       this.sound.playBell();
       this.ui.showEventBanner('🏮 Thành hoàng làng phù hộ: bạn gượng đứng dậy được. Đêm nay chỉ một lần thôi.', 4500);
     }
-    if (this.player.isDead && this.terrain.delta && this.scars < 2) {
+    if (this.player.isDead && this.terrain.delta && this.scars < 2 && this.reviveCount < 2) { // H7 3.4: toi da 2 lan keo ve/run
       if (this.ferryT <= 0) {
         this.ferryT = 6.5;
         this.input.clearAll();
@@ -9501,7 +9548,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // Cau doi Tet dan cua: dem nay Nguoi Chim ne cua nay nhu den long ma, ma khong ton dau
       this.couplets--;
       this.coupletDoors.push(di);
-      this.deeds++;
+      this.addDeed();
       this.sound.playPickup();
       this.particles.spawnFloatingText('Dán câu đối đỏ trước cửa · đêm nay Người Chìm né cửa này, dân đi ngang khen "nhà này có chữ" (+1 công đức)', door.x, door.y - 60, '#e84a3a', 12);
       return true;
@@ -12658,7 +12705,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       p.health = Math.min(p.maxHealth, p.health + 20);
       this.fear = Math.max(0, this.fear - 25);
       this.particles.spawnFloatingText('Người thật! Họ dúi cho mình ít tiền, cảm ơn rối rít (+$40)', s.x, s.y - 50, '#9fe8a8', 12);
-      this.deeds++;
+      this.addDeed();
       this.bumpRequest('STRANGER');
       if (Math.random() < 0.5) this.giveCharm('Khách lạ để lại');
       else this.giveAttachment('Khách lạ tặng');
@@ -12729,6 +12776,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return true;
   }
 
+  /** H6: 1 chỗ duy nhất cộng công đức — mọi chỗ +1 công đức đều qua đây:
+   *  tăng counter + 20 EXP (nguồn 6, mục 6.2). */
+  private addDeed() {
+    this.deeds++;
+    this.gainXp(20);
+  }
+
   /** Something a villager asked for just happened */
   private bumpRequest(k: RequestKind, n = 1) {
     for (const r of this.requests) {
@@ -12736,7 +12790,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       r.progress = Math.min(r.goal, r.progress + n);
       if (r.progress < r.goal) continue;
       r.done = true;
-      this.deeds++;
+      this.addDeed();
+      this.gainXp(25); // H6: xong 1 nhờ việc +25 EXP (nguồn 4).
       this.player.cash += r.reward.cash;
       if (r.reward.res) this.village.res[r.reward.res] += r.reward.resN ?? 1;
       this.sound.playAchievement();
@@ -16825,29 +16880,32 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
   /** GĐ5: phước/nguyền đã chọn cho đêm nay (null = chưa chọn / ban ngày). */
   private nightBlessing: NightBlessingId | null = null;
+  /** H7 3.6: phuoc dem nay den tu hien Hon (100 Hon) -> loi manh hon 25%. */
+  private nightBlessingOfferedBoost = false;
   /** GĐ5: phần đã áp khi chọn phước — 1 object duy nhất nắm cả 3 delta (audit 10.6):
    * trước đây 3 field rời (dmg/rof/maxHp), quên 1 delta khi gỡ là lệch vĩnh viễn. */
   private blessingApplied: { dmg: number; rof: number; maxHp: number } | null = null;
   /** Audit 10.6: cache hiệu quả phước đêm nay — nightBlessingEffects() trước đây
    * merge buff món ăn lại 5+ lần/khung; giờ chỉ merge khi đêm/phước/buff đổi. */
-  private blessingEffectsCache: { night: number; blessing: NightBlessingId | null; dish: Partial<BlessingEffects> | null; dishNight: number; effects: BlessingEffects } | null = null;
+  private blessingEffectsCache: { night: number; blessing: NightBlessingId | null; boost: boolean; dish: Partial<BlessingEffects> | null; dishNight: number; effects: BlessingEffects } | null = null;
   /** Audit 2.6: buff mon an dem nay (gop vao nightBlessingEffects, het dem la het). */
   private dishBuff: Partial<BlessingEffects> | null = null;
   private dishBuffNight = -1;
 
   /** Hiệu quả phước đêm nay (mặc định = không đổi khi chưa chọn) + buff món ăn đêm nay. */
   private nightBlessingEffects(): BlessingEffects {
-    const base = this.nightBlessing ? NIGHT_BLESSING_DEFS[this.nightBlessing].effects : BLESSING_EFFECTS_DEFAULT;
+    const raw = this.nightBlessing ? NIGHT_BLESSING_DEFS[this.nightBlessing].effects : BLESSING_EFFECTS_DEFAULT;
+    const base = this.nightBlessingOfferedBoost && this.nightBlessing ? boostBlessingEffects(raw) : raw; // H7 3.6
     if (!this.dishBuff || this.dishBuffNight !== this.nightNumber) return base;
     // Audit 10.6: chi merge buff mon an khi dem/phuoc/buff doi (goi 5+ lan/khung).
     const c = this.blessingEffectsCache;
-    if (c && c.night === this.nightNumber && c.blessing === this.nightBlessing && c.dish === this.dishBuff && c.dishNight === this.dishBuffNight) return c.effects;
+    if (c && c.night === this.nightNumber && c.blessing === this.nightBlessing && c.boost === this.nightBlessingOfferedBoost && c.dish === this.dishBuff && c.dishNight === this.dishBuffNight) return c.effects;
     const merged: BlessingEffects = { ...base };
     for (const [k, v] of Object.entries(this.dishBuff)) {
       const key = k as keyof BlessingEffects;
       merged[key] = (k.endsWith('Mult') ? (merged[key] as number) * (v as number) : (merged[key] as number) + (v as number)) as never;
     }
-    this.blessingEffectsCache = { night: this.nightNumber, blessing: this.nightBlessing, dish: this.dishBuff, dishNight: this.dishBuffNight, effects: merged };
+    this.blessingEffectsCache = { night: this.nightNumber, blessing: this.nightBlessing, boost: this.nightBlessingOfferedBoost, dish: this.dishBuff, dishNight: this.dishBuffNight, effects: merged };
     return merged;
   }
 
@@ -16883,14 +16941,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /**
-   * Audit 10.9: 1 cho duy nhat cong Hon — moi nguon (ha quai, qua dem an toan)
+   * Audit 10.9: 1 cho duy nhat cong Hon — moi nguon (ha quai, qua dem an toan, H6: len cap 5)
    * deu qua day: cong vao meta.hon (giu 100% qua cac lan choi), cong vao
    * honEarnedRun (hien o man game-over) va danh dau honDirty de syncAllUI luu.
    * Boss khong co duong rieng: onZombieKilled da tinh honGot theo loai quai
    * (thuong 1, manh 5, boss 20) qua honForKill roi moi goi day. _source chi de
    * doc duoc nguon o cho goi (khong doi luat).
    */
-  private addHon(n: number, _source: 'kill' | 'dawn'): void {
+  private addHon(n: number, _source: 'kill' | 'dawn' | 'level'): void {
     if (n <= 0) return;
     this.meta.data.meta.hon += n;
     this.honEarnedRun += n;
@@ -16912,7 +16970,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.sound.playZombieDie();
     // GĐ4: hạ Người Chìm rơi Hồn (thường 1, mạnh 5, boss 20), giữ 100% qua các lần chơi
     const honKind = rogueKillKind(z.type, z.affix, !!(z.folk && !z.decoy));
-    // GĐ5: Hồn rơi × cấp hiểm (+10%/cấp) × trăng máu (gấp đôi) × phước săn hồn.
+    // GĐ5: Hồn rơi × cấp hiểm (+5%/cấp, H7 3.5: banner cu ghi +10% la sai) × trăng máu (gấp đôi) × phước săn hồn.
     const honGot = honForKill(rogueHonForKill(honKind), this.meta.data.meta.danger, this.nightOmens.event === 'TRANG_MAU', this.nightBlessingEffects().honMult);
     this.addHon(honGot, 'kill');
     if (honKind !== 'normal') {
@@ -16920,11 +16978,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (this.terrain.delta && this.dayCycle.isNight && !this.treasure && z.type !== ZombieType.BOSS && Math.random() < 0.03) {
       this.mapPieces++;
+      this.gainXp(30); // H6: mảnh bản đồ +30 EXP (nguồn 8).
       this.sound.playPickup();
       this.particles.spawnFloatingText(`Nhặt được mảnh bản đồ rách (${this.mapPieces}/3)`, z.x, z.y - 40, '#f0c040', 12);
       if (this.mapPieces >= 3) this.revealTreasure();
     }
-    if (this.character) this.gainXp(Math.max(2, z.config.cashValue * 0.6) * (1 + this.meta.data.upgrades.xpRank * 0.1));
+    if (this.character) this.gainXp(Math.max(2, z.config.cashValue * 0.6));
     if (this.terrain.delta && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 80) this.player.grime.blood = Math.min(1, this.player.grime.blood + 0.04);
     this.events.emit('zombie-killed', { zombie: z, fromBarrel });
     if (this.terrain.delta && this.dayCycle.isNight) {
@@ -19912,13 +19971,18 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const capY = compactHud ? H - Math.round(o.unit * 60) : H - 188;
     // GĐ6: chế độ xây — ẩn cụm cấp/XP/kỹ năng (nằm đúng vùng ô xây, chồng lên nhau); tắt xây là hiện lại
     if (ch && !v.buildMode) {
-      // H5: man thap an thanh XP (bi hotbar che); desktop doi len tren dock.
-      if (!compactHud) {
-        o.draw((ctx, u) => {
-          const w = Math.round(u * 44);
-          const x = Math.round(this.viewWidth / 2 - w / 2);
-          hudBar(ctx, x, H - 175, w, u * 7, x, w, ch.xp / ch.need, DELTA_PALETTE.leaf, u);
-        });
+      // H6: khi thanh EXP DOM (#expbar) đã có thì ẩn thanh canvas cũ (tránh 2 thanh
+      // EXP chồng nhau); chưa có thì thanh canvas vẫn hiện.
+      if (this.hasDomExpBar === null) this.hasDomExpBar = !!document.getElementById('expbar');
+      if (!this.hasDomExpBar) {
+        // H5: man thap an thanh XP (bi hotbar che); desktop doi len tren dock.
+        if (!compactHud) {
+          o.draw((ctx, u) => {
+            const w = Math.round(u * 44);
+            const x = Math.round(this.viewWidth / 2 - w / 2);
+            hudBar(ctx, x, H - 175, w, u * 7, x, w, ch.xp / ch.need, DELTA_PALETTE.leaf, u);
+          });
+        }
       }
       const pts = ch.points + ch.skillPoints;
       o.text(pts ? `CẤP ${ch.level} · +${pts} điểm · bấm B` : `CẤP ${ch.level}`, this.viewWidth / 2, capY, pts ? (Math.floor(this.runClock * 2) % 2 ? '#ffd070' : '#f0b040') : '#e8f0c8', 6);
