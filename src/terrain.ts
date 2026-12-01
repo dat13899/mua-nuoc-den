@@ -1610,7 +1610,7 @@ export class TerrainManager {
 
     const crateImg = assets?.pixelProps.crate;
     if (GameAssets.isReady(crateImg)) {
-      // prop_crate is 18x10 native -> 36x20 world units (exact 1:1 texel!)
+      // prop_crate is 36x20 native -> 36x20 world units (1 texel = 1 world unit, x2)
       ctx.drawImage(crateImg, -18, -20, 36, 20);
     } else {
       ctx.fillStyle = '#060812';
