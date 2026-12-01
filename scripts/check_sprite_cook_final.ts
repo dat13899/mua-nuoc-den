@@ -9,8 +9,12 @@
 // wire check d878fa3) nen P5_MERGED = true, assert mua chay day du.
 // Ghi chu merge: giot dap tao splash kind 'ring' (vong 5 khung dung chung
 // cho mua + la dap nuoc, RING_FRAME_COUNT=5) — assert o checkRainP5().
-// P7/P8 (nuoc dang theo giai doan, gio+sway) do agent C lam tren nhanh rieng,
-// chua co tren master — P9 that se them assert khi merge xong.
+// P7/P8 (nuoc dang theo giai doan, gio+sway) DA merge vao master (C:
+// merge 4991858 + wire 737c98e) nen assert chay day du o day.
+// P7: 4 bac cung + ao cham hon song; P8: 1 nguon gio chung src/wind.ts.
+import { DeltaWorld } from '../src/delta_world.ts';
+import { windSway, windSwayQ, WIND_FREQ_SLOW, WIND_FREQ_FAST, WIND_FREQ_GRASS, WIND_FREQ_RIPPLE } from '../src/wind.ts';
+import { rippleAmp } from '../src/water_renderer.ts';
 // Chay: npx tsx scripts/check_sprite_cook_final.ts
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -237,8 +241,102 @@ if (P5_MERGED) {
   console.log('P6: OK (coolK/coolColor/shadowFactor, trua pixel-perfect, dem lanh xanh, troi cooledSkyAt)');
 }
 
+// ---------- P7: nuoc dang theo giai doan — 4 bac cung + ao cham hon song ----------
+// (Gon lai tu check_sprite_cook_p7.ts: giu cac moc so + hanh vi runtime chinh.)
+{
+  assert.ok(deltaSrc.includes('const TIDE_STAGES = 4;'), 'thieu TIDE_STAGES = 4');
+  assert.ok(deltaSrc.includes('const TIDE_RANGE = 0.31;'), 'thieu TIDE_RANGE = 0.31');
+  assert.ok(deltaSrc.includes('const TIDE_STAGE_CUTS = [0.08, 0.4, 0.75];'), 'thieu TIDE_STAGE_CUTS = [0.08, 0.4, 0.75]');
+  const stStart = deltaSrc.indexOf('setTime(time01: number) {');
+  assert.ok(stStart >= 0, 'khong tim thay setTime');
+  const stBody = deltaSrc.slice(stStart, deltaSrc.indexOf('const arc =', stStart));
+  assert.ok(stBody.includes('this.tide < TIDE_STAGE_CUTS[0] ? 0'), 'setTime chua tinh bac theo nguong TIDE_STAGE_CUTS');
+  assert.ok(stBody.includes('stage / (TIDE_STAGES - 1)'), 'setTime chua tinh muc bac stage/(TIDE_STAGES-1)');
+  assert.ok(stBody.includes('this.waterLine = this.stageLine;'), 'waterLine phai lay tu stageLine (luong hoa)');
+  assert.ok(!/this\.waterLine = LOW_WATER \+ this\.tide/.test(stBody), 'setTime con gan waterLine lien tuc theo tide');
+  assert.ok(stBody.includes('this.stageChanged = true;'), 'setTime chua dat stageChanged khi doi bac');
+  const rwStart = deltaSrc.indexOf('renderWater(ctx: CanvasRenderingContext2D');
+  assert.ok(rwStart >= 0, 'khong tim thay renderWater');
+  assert.ok(/stageChanged[\s\S]{0,600}rebuildWater\(40\)/.test(deltaSrc.slice(rwStart, rwStart + 2200)), 'doi bac phai rebuild 40 hang/khung, khong Infinity');
+  assert.ok(gameSrc.includes("'🌊 Nước đang lên…'"), 'thieu tin chat nuoc len khi doi bac');
+  assert.ok(gameSrc.includes("'🌊 Nước đang rút…'"), 'thieu tin chat nuoc rut khi doi bac');
+  assert.ok(gameSrc.includes('private prevTideStage = -1;'), 'thieu field prevTideStage o game.ts');
+  assert.ok(deltaSrc.includes('this.stillCatchUpAt = time + 0.5 + 0.2 * this.tideStage;'), 'thieu delay nuoc tu bat kip 0.5 + 0.2*bac');
+  assert.ok(deltaSrc.includes('grp[y * w + x] === 1 ? stillLine : line'), 'rebuildWater chua dung muc theo nhom (tu = stillLine)');
+  {
+    const w = new DeltaWorld(2400, 1800);
+    w.setTime(0.25);
+    assert.equal(w.tideStage, 0, 'buoi trua phai bac 0 (nuoc rong)');
+    assert.ok(Math.abs(w.waterLine - 0.12) < 1e-9, 'bac 0 phai o muc LOW_WATER 0.12');
+    w.setTime(0.35);
+    assert.ok(w.tideStage >= 1, '0.35 phai qua bac 1 de thuyen het lo');
+    w.setTime(0.5);
+    assert.equal(w.tideStage, 2, 'chieu toi phai bac 2');
+    w.setTime(0.75);
+    assert.equal(w.tideStage, 3, 'nua dem phai bac 3');
+    assert.ok(Math.abs(w.waterLine - 0.43) < 1e-9, 'bac 3 phai o muc lon nhat 0.43');
+    const w2 = new DeltaWorld(2400, 1800);
+    w2.setTime(0.25);
+    assert.equal(w2.stillStageLine, w2.stageLine, 'mo run: nuoc tu phai cung muc nuoc mo');
+    w2.setTime(0.42);
+    assert.equal(w2.tideStage, 1, '0.42 phai bac 1');
+    assert.equal(w2.stillStageLine, 0.12, 'nuoc tu chua bat kip ngay sau khi doi bac (con 0.12)');
+  }
+  console.log('P7: OK (4 bac cung 0.08/0.4/0.75, muc 0.12/0.223/~/0.43, doi bac rebuild 40 hang, ao cham 0.5+0.2*bac)');
+}
+
+// ---------- P8: gio — 1 nguon gio chung + tan duoc het "keo mut" + rung song cung pha ----------
+// (Gon lai tu check_sprite_cook_p8.ts: giu API + dong nhat so hoc + cac moc khoa.)
+{
+  const close = (a: number, b: number, msg: string) => assert.ok(Math.abs(a - b) < 1e-12, `${msg}: ${a} != ${b}`);
+  assert.equal(WIND_FREQ_SLOW, 0.9, 'WIND_FREQ_SLOW phai 0.9 (nhip dua cu)');
+  assert.equal(WIND_FREQ_FAST, 1.3, 'WIND_FREQ_FAST phai 1.3 (nhip dien dien cu)');
+  assert.equal(WIND_FREQ_GRASS, 1.8, 'WIND_FREQ_GRASS phai 1.8 (nhip co cu)');
+  assert.equal(WIND_FREQ_RIPPLE, 4.8, 'WIND_FREQ_RIPPLE phai 4.8 (nhip rung song cu)');
+  close(windSway(2.5, 1.7, 3, 0.9), Math.sin(2.5 * 0.9 + 1.7) * 3, 'dua phai = sin(time*0.9+seed)*3');
+  assert.equal(windSwayQ(2.5, 2.3, 2, 1.1), Math.round(Math.sin(2.5 * 1.1 + 2.3) * 2), 'chuoi swayQ phai = round(sin(time*1.1+seed)*2)');
+  close(windSway(2.5, 0.013 * 100 + 0.7 * 6, 2 + 0.3 * 8, 1.8), Math.sin(2.5 * 1.8 + 0.013 * 100 + 0.7 * 6) * (2 + 0.3 * 8), 'co phai = sin(clock*1.8+x*0.013+seed*6)*(2+wind*8)');
+  assert.equal(rippleAmp(0), 0, 'rippleAmp hang 0 phai 0 (bong sat bo dung yen)');
+  assert.equal(rippleAmp(3), 1, 'rippleAmp hang 3 phai 1');
+  assert.equal(rippleAmp(30), 2, 'rippleAmp hang 30 phai 2');
+  close(windSwayQ(2.5, 10 * 0.48, 1, 4.8), Math.round(Math.sin(10 * 0.48 + 2.5 * 4.8) * 1), 'rung song hang 10 phai = round(sin(sy*0.48+time*4.8)*1)');
+  const windSrc = read('src/wind.ts');
+  for (const fn of ['export function windPhase', 'export function windSway', 'export function windSwayQ', 'export function phaseFor', 'export function setWind', 'export function getWind', 'export function windAmp']) {
+    assert.ok(windSrc.includes(fn), `wind.ts thieu ${fn}`);
+  }
+  assert.ok(gameSrc.includes(`import { setWind } from './wind';`), 'game.ts chua import setWind');
+  assert.ok(gameSrc.includes('setWind(1, this.weather.wind); // P8'), 'game.ts chua cap nhat gio moi khung');
+  assert.ok(deltaRenderSrc.includes("import { windSwayQ } from './wind';"), 'delta_render chua import windSwayQ');
+  assert.ok(!deltaRenderSrc.includes('Math.sin(time * 0.9'), 'delta_render con sin(time*0.9) roi (dua)');
+  assert.ok(!deltaRenderSrc.includes('Math.sin(time * 1.1'), 'delta_render con sin(time*1.1) roi (chuoi)');
+  assert.ok(deltaRenderSrc.includes('const sway = windSwayQ(time, seed, 3); // P8: cu sin(time*0.9+seed)*3'), 'renderPalm chua doc windSwayQ');
+  assert.ok(deltaRenderSrc.includes('const sway = windSwayQ(time, seed, 2, 1.1); // P8: cu sin(time*1.1+seed)*2'), 'renderBanana chua doc windSwayQ');
+  const grassSrc = read('src/grass.ts');
+  assert.ok(grassSrc.includes("import { windSway, WIND_FREQ_GRASS } from './wind';"), 'grass chua import windSway/WIND_FREQ_GRASS');
+  assert.ok(!grassSrc.includes('Math.sin(clock * 1.8'), 'grass con sin(clock*1.8) roi (co tranh)');
+  const plantSrc = read('src/plant_sprites.ts');
+  assert.ok(plantSrc.includes("import { windSwayQ, WIND_FREQ_FAST } from './wind';"), 'plant_sprites chua import windSwayQ/WIND_FREQ_FAST');
+  assert.ok(!plantSrc.includes('Math.sin(time * 1.3'), 'plant_sprites con sin(time*1.3) roi (dien dien)');
+  const banyanSrc = read('src/banyan.ts');
+  assert.ok(banyanSrc.includes("import { windSway } from './wind';"), 'banyan chua import windSway');
+  assert.ok(!banyanSrc.includes('Math.sin(time'), 'banyan con sin(time) roi (re tren khong)');
+  assert.ok(waterSrc.includes("import { windSwayQ, windAmp, WIND_FREQ_RIPPLE } from './wind';"), 'water_renderer chua import windSwayQ/windAmp/WIND_FREQ_RIPPLE');
+  assert.ok(!waterSrc.includes('Math.sin(sy * 0.48 + time * 4.8'), 'water_renderer con sin(sy*0.48+time*4.8) roi (rung song)');
+  assert.ok(waterSrc.includes('windSwayQ(time, sy * 0.48, rippleAmp(sy) * windAmp(1), WIND_FREQ_RIPPLE);'), 'vong rung chinh chua doc windSwayQ + rippleAmp');
+  // Tan duoc: sway + canh chia tu mep tan + vom lech + mu uot (7.1).
+  assert.ok(deltaRenderSrc.includes('const swayQ = windSwayQ(time, seed, 2); // P8: tan nang, bien do nho'), 'renderMangrove chua tinh swayQ');
+  assert.ok(deltaRenderSrc.includes('const drawTwig = (x0: number, y0: number, x1: number, y1: number) => {'), 'renderMangrove chua co drawTwig (canh chia)');
+  assert.ok(deltaRenderSrc.includes('{ x: 46, y: 16, r: 10, rx: 11, ry: 9 }, // vom lech phai, cao hon (det ngang)'), 'thieu vom lech phai (cum tach roi)');
+  assert.ok(!deltaRenderSrc.includes('{ x: 30, y: 29, r: 8 },'), 'con cum dem day cu (noi cac vom thanh khoi)');
+  assert.ok(deltaRenderSrc.includes("if (blobMode === 'mangrove' && ny < -0.3 && inside(px + 0.5, py - 4.5).depth <= 0) idx = palette.length - 1;"), 'thieu mu uot tren dinh cum la (duoc)');
+  assert.ok(deltaRenderSrc.includes("kind === 'MANGROVE' ? windSwayQ(time, seed, 2) : 0;"), 'treeReflectionSprite MANGROVE chua lay khung sway');
+  const terrainSrc2 = read('src/terrain.ts');
+  assert.ok(terrainSrc2.includes('return renderMangrove(ctx, t.x, t.y, t.id, performance.now() / 1000); // P8: tan sway theo gio'), 'terrain chua truyen time vao renderMangrove');
+  console.log('P8: OK (1 nguon gio wind.ts, dong nhat so hoc, duoc sway + vom lech + mu uot, rung song cung pha)');
+}
+
 console.log(
   'check_sprite_cook_final: OK (P0–P4+P6 lock; P5 ' +
     (P5_MERGED ? 'lock' : 'SKIP — cho merge spritecook-p5') +
-    '; P7/P8 cho agent C merge xong)',
+    '; P7/P8 lock)',
 );
