@@ -1496,6 +1496,17 @@ export class DeltaWorld {
     // roi am dan ra ngoai.
     const DAMP_DRY = tone(WATER_RAMP[8], 70);
     const SKY = tone(WATER_RAMP[9], 200);
+    // STEP 6 — P3: muc nuoc: do rong dai WET/DAMP ti le tide01 (tinh tu
+    // waterTargetLine — muc trieu ma mask dang bake, khong phai muc hien
+    // tai). Trieu thap (tide01=0): dai hep nhu cu (nguong goc);
+    // trieu cao (tide01=1): dai rong gap ~2 lan — mat thay duoc muc nuoc
+    // bo len/xuong theo trieu. Cap 1.3 nhu tide01 cua renderWater.
+    const tide01 = Math.max(0, Math.min(1.3, (line - LOW_WATER) / 0.31));
+    const wetShineD = 0.008 + 0.01 * tide01;
+    const wetD = 0.014 + 0.014 * tide01;
+    const dampD = 0.05 + 0.05 * tide01;
+    const dampDryD = 0.09 + 0.06 * tide01;
+    const dampDryInner = 0.07 + 0.05 * tide01;
 
     // P1: dao nghich huong nang tinh 1 lan cho ca rebuild (moi o nuoc dung
     // phep nhan thay vi 4 phep chia khi do khoang cach doc tia).
@@ -1574,16 +1585,18 @@ export class DeltaWorld {
               if (b < skyP * 0.4) c = SKY;
             }
           }
-        } else if (d > -0.05) {
+        } else if (d > -dampD) {
           // Bùn ướt vừa lộ khi nước rút (đậm, có vệt bóng trời) rồi khô dần ra ngoài
-          // (nhạt): vệt bờ ướt-khô chạy theo triều, để mắt thấy được mực nước lên xuống
-          c = d > -0.008 && b > 0.6 ? WET_SHINE : d > -0.014 ? WET : DAMP;
-        } else if (d > -0.09) {
+          // (nhạt): vệt bờ ướt-khô chạy theo triều, để mắt thấy được mực nước lên xuống.
+          // Do rong dai ti le tide01 (P3 step 6): trieu cao dai rong gap ~2 lan.
+          c = d > -wetShineD && b > 0.6 ? WET_SHINE : d > -wetD ? WET : DAMP;
+        } else if (d > -dampDryD) {
           // P3: dat am phia KHO — dat ke bo (cao hon muc nuoc hien tai toi
-          // 0.09 do cao) toi con ~82% do sang. Mep ngoai dither theo Bayer
-          // (b > 0.5) de khong co vet cung. Ve 1 lan vao mask nuoc (bake
-          // theo trieu trong rebuildWater), khong tinh moi khung.
-          c = d > -0.07 || b > 0.5 ? DAMP_DRY : 0;
+          // dampDryD do cao) toi con ~82% do sang. Mep ngoai dither theo
+          // Bayer (b > 0.5) de khong co vet cung. Ve 1 lan vao mask nuoc
+          // (bake theo trieu trong rebuildWater), khong tinh moi khung.
+          // Do rong cung ti le tide01 (P3 step 6).
+          c = d > -dampDryInner || b > 0.5 ? DAMP_DRY : 0;
         }
         data[y * w + x] = c;
       }
