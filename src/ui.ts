@@ -540,7 +540,16 @@ export class UIController {
     div.dataset.kind = k;
     div.textContent = `[${time}] ${text}`;
     this.chatLogEl.appendChild(div);
-    while (this.chatLogEl.children.length > 60) this.chatLogEl.removeChild(this.chatLogEl.firstChild!);
+    // A4-HUD (A13): trim 60 tin nhung giu lai dong trang thai trong.
+    while (this.chatLogEl.children.length > 60) {
+      const first = this.chatLogEl.firstElementChild as HTMLElement | null;
+      if (!first) break;
+      if (first.classList.contains('chat-empty') && first.nextElementSibling) {
+        this.chatLogEl.removeChild(first.nextElementSibling);
+      } else {
+        this.chatLogEl.removeChild(first);
+      }
+    }
     this.lastChatAt = Date.now();
     const seen = this.chatOpen && (this.chatTab === 'all' || this.chatTab === k);
     if (!seen) {
@@ -554,9 +563,35 @@ export class UIController {
 
   private applyChatFilter(): void {
     const tab = this.chatTab;
+    let visible = 0;
     for (const child of Array.from(this.chatLogEl.children)) {
       const el = child as HTMLElement;
-      el.style.display = tab === 'all' || el.dataset.kind === tab ? '' : 'none';
+      // A4-HUD (A13): dong trang thai trong khong dem vao so tin hien.
+      if (el.classList.contains('chat-empty')) continue;
+      const show = tab === 'all' || el.dataset.kind === tab;
+      el.style.display = show ? '' : 'none';
+      if (show) visible++;
+    }
+    // A4-HUD (A13): tab khong co tin nao thi hien dong trang thai trong
+    // thay vi de log trong tron (nhat la tab THUONG dau run).
+    let empty = this.chatLogEl.querySelector('.chat-empty') as HTMLElement | null;
+    if (visible === 0) {
+      if (!empty) {
+        empty = document.createElement('div');
+        empty.className = 'chat-empty';
+        this.chatLogEl.appendChild(empty);
+      }
+      empty.textContent =
+        tab === 'all'
+          ? 'Chưa có tin nhắn nào.'
+          : tab === 'reward'
+            ? 'Chưa có tin thưởng nào.'
+            : tab === 'event'
+              ? 'Chưa có tin sự kiện nào.'
+              : 'Chưa có tin hệ thống nào.';
+      empty.style.display = '';
+    } else if (empty) {
+      empty.remove();
     }
   }
 
@@ -584,6 +619,8 @@ export class UIController {
       // Mo ra la da xem het (log hien truoc mat) — xoa so chua doc.
       this.chatUnread = { all: 0, event: 0, reward: 0, system: 0 };
       this.updateChatBadges();
+      // A4-HUD (A13): mo chat tren tab trong thi hien dong trang thai.
+      this.applyChatFilter();
       this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight;
     }
   }
@@ -615,6 +652,8 @@ export class UIController {
     this.chatLogEl.replaceChildren();
     this.chatUnread = { all: 0, event: 0, reward: 0, system: 0 };
     this.updateChatBadges();
+    // A4-HUD (A13): run moi log trong — hien dong trang thai neu tab dang trong.
+    this.applyChatFilter();
   }
 
   // Fix text chat box: banner su kien cu chi hien vai giay roi mat — gio moi

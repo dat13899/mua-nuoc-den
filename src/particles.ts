@@ -557,8 +557,9 @@ export class ParticleSystem {
   }
 
   // H8 2.1: xep hang chu noi theo cum neo (cung vung x ±240, vi du quanh
-  // nguoi choi): toi da 2 dong hien cung luc, dong thu 2 lech len 18 don
-  // vi; dong thu 3 tro di cho (moi luot 0,75s ~ dung bang tuoi tho 1/1,45
+  // nguoi choi): toi da 2 dong hien cung luc, dong thu 2 lech len 26 don
+  // vi (A4-HUD A9: 18 cu < chieu cao chu ~20 nen 2 dong van de nhau);
+  // dong thu 3 tro di cho (moi luot 0,75s ~ dung bang tuoi tho 1/1,45
   // ≈ 0,69s cua 1 dong) roi moi hien — het canh 4-5 dong chong len nhau
   // moi khi dem bat dau. Chu o cum khac (su kien o xa nguoi choi) khong bi
   // anh huong.
@@ -572,7 +573,7 @@ export class ParticleSystem {
       id: this.nextTextId++,
       text,
       x: nx,
-      y: delay === 0 ? y - Math.min(visibleInCluster, 1) * 18 : y,
+      y: delay === 0 ? y - Math.min(visibleInCluster, 1) * 26 : y,
       vy: -48,
       alpha: delay === 0 ? 1.0 : 0,
       decay: 1.45,

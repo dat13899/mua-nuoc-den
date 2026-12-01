@@ -409,6 +409,15 @@ body.narrator-showing .chat-box {
   display: none !important;
 }
 
+/* A4-HUD (A13): dong trang thai trong khi tab chat khong co tin nao. */
+.chat-empty {
+  padding: 10px 4px;
+  font-size: 0.8rem;
+  color: var(--hud-dim, #8fa3b8);
+  font-style: italic;
+  text-align: center;
+}
+
 /* A4-HUD (A2): che do xay — an cac cum DOM de len thanh blueprint (ten
    sung + banh skill de o 6-8 o 1280, nhan vung + nut M de o 7-8 o 844,
    the meo); thanh blueprint la canvas nen chi co the giai quyet bang
