@@ -22,14 +22,14 @@ assert.ok(
   'LAYER_SPEED phai la [[190,230],[240,280],[300,360]]',
 );
 assert.ok(
-  weatherSrc.includes('const LAYER_LEN: [number, number][] = [[3, 5], [5, 7], [7, 11]];'),
-  'LAYER_LEN phai la [[3,5],[5,7],[7,11]]',
+  weatherSrc.includes('const LAYER_LEN: [number, number][] = [[3, 5], [6, 9], [11, 17]];'),
+  'LAYER_LEN phai la [[3,5],[6,9],[11,17]] (Audit5 B#7: vet gan dai hon',
 );
 assert.ok(
-  weatherSrc.includes("const LAYER_COLOR = ['#8ea4b8', '#aec6d8', '#cfe0ec'];"),
-  'LAYER_COLOR phai la [#8ea4b8, #aec6d8, #cfe0ec]',
+  weatherSrc.includes("const LAYER_COLOR = ['#8ea4b8', '#b8d0e0', '#e8f2f8'];"),
+  'LAYER_COLOR phai la [#8ea4b8, #b8d0e0, #e8f2f8] (Audit5 B#7)',
 );
-assert.ok(weatherSrc.includes('const LAYER_ALPHA = [0.4, 0.48, 0.55];'), 'LAYER_ALPHA phai la [0.4, 0.48, 0.55]');
+assert.ok(weatherSrc.includes('const LAYER_ALPHA = [0.45, 0.55, 0.8];'), 'LAYER_ALPHA phai la [0.45, 0.55, 0.8] (Audit5 B#7)');
 // Ti le sinh 140:100:55 (bu cho lop gan roi nhanh, can bang on dinh ~54:32:14).
 assert.ok(weatherSrc.includes('r < 140 / 295'), 'thieu ti le sinh lop 140/295');
 assert.ok(weatherSrc.includes('r < 240 / 295'), 'thieu ti le sinh lop 240/295');
@@ -61,7 +61,7 @@ assert.ok(
 assert.ok(qualitySrc.includes('slantedRain: false'), 'QUALITY_GATES THAP phai co slantedRain: false');
 assert.ok(qualitySrc.includes('slantedRain: true'), 'QUALITY_GATES VUA/CAO phai co slantedRain: true');
 // Ve vet 2px cho lop gan.
-assert.ok(weatherSrc.includes('const wdt = layer === 2 ? 2 : 1;'), 'thieu vet 2px cho lop gan');
+assert.ok(weatherSrc.includes('const wdt = layer === 2 ? 3 : layer === 1 ? 2 : 1;'), 'thieu vet 3px cho lop gan (Audit5 B#7: cu 2px)');
 
 // --- Mua arena 3 lop (lighting.ts) ---
 assert.ok(lightingSrc.includes('layer: number;'), 'WeatherDrop thieu layer');

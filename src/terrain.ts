@@ -7,7 +7,7 @@ import { generateChapter } from './delta_gen';
 /** Size of the generated river world (twice the old arenas on each side) */
 export const RIVER_WORLD_W = 4800;
 export const RIVER_WORLD_H = 3600;
-import { renderStiltHouse, renderPalm, renderMangrove, renderBanana, renderBush, treeReflectionSprite } from './delta_render';
+import { renderStiltHouse, renderPalm, renderMangrove, renderBanana, renderBush, treeReflectionSprite, canopySprite, MANGROVE_LEAVES } from './delta_render';
 import {
   WALL_FACADE_H,
   WallProp,
@@ -1042,27 +1042,38 @@ export class TerrainManager {
     ctx.restore();
   }
 
-  renderTree34(ctx: CanvasRenderingContext2D, t: TreeProp, assets?: GameAssets) {
+  renderTree34(ctx: CanvasRenderingContext2D, t: TreeProp, _assets?: GameAssets) {
     if (t.kind === 'PALM') return renderPalm(ctx, t.x, t.y, t.id, performance.now() / 1000);
     if (t.kind === 'MANGROVE') return renderMangrove(ctx, t.x, t.y, t.id, performance.now() / 1000); // P8: tan sway theo gio
     if (t.kind === 'BANANA') return renderBanana(ctx, t.x, t.y, t.id, performance.now() / 1000);
     if (t.kind === 'BUSH') return renderBush(ctx, t.x, t.y, t.id);
+    // Audit5 B#5: cay chung ve bang code theo mau that (cay BAN — Sonneratia:
+    // than cong + tan xoe ngang), khong con PNG cay thong la kim.
     const tx = snapWorldPx(t.x);
     const ty = snapWorldPx(t.y);
-    const treeImg = assets?.pixelTree;
+    const lean = (t.id % 2 === 0 ? 1 : -1) * (6 + (t.id % 3) * 3);
     ctx.save();
     ctx.translate(tx, ty);
     ctx.fillStyle = 'rgba(6, 8, 18, 0.55)';
     ctx.fillRect(-16, -2, 32, 6);
-    if (GameAssets.isReady(treeImg)) {
-      // 48x40 native -> 48x40 world units (1 texel = 1 world unit, x2)
-      ctx.drawImage(treeImg, -24, -40, 48, 40);
-    } else {
-      ctx.fillStyle = '#38281c';
-      ctx.fillRect(-4, -14, 8, 14);
-      ctx.fillStyle = '#163b38';
-      ctx.fillRect(-14, -34, 28, 22);
+    // Than cong: than chinh lech dan ve phia tan, van doc + tho sang
+    for (let i = 0; i < 34; i += 2) {
+      const tt = i / 34;
+      const dx = Math.round(Math.sin(tt * 1.2) * lean * tt);
+      ctx.fillStyle = i % 6 === 0 ? '#5a412a' : '#7a5a3a';
+      ctx.fillRect(dx - 3, -i - 2, 6, 2);
+      ctx.fillStyle = '#9a7a50';
+      ctx.fillRect(dx - 3, -i - 2, 2, 2);
+      ctx.fillStyle = '#4a3420';
+      ctx.fillRect(dx + 2, -i - 2, 1, 2);
     }
+    // Re goc xoe + tan xoe ngang (dung chung canopySprite, palette duoc)
+    ctx.fillStyle = '#4a3420';
+    ctx.fillRect(-10, -4, 20, 4);
+    ctx.fillRect(-7, -6, 14, 2);
+    const topX = Math.round(Math.sin(1.2) * lean);
+    const crown = canopySprite(t.id % 6, 64, 40, MANGROVE_LEAVES, 2, 'round');
+    ctx.drawImage(crown, topX - 64, -34 - 80, 128, 80);
     ctx.restore();
   }
 
@@ -1083,12 +1094,11 @@ export class TerrainManager {
       ctx.restore();
       return;
     }
-    const treeImg = assets?.pixelTree;
-    if (!GameAssets.isReady(treeImg)) return;
+    // Audit5 B#5: cay chung khong con PNG — bong soi = cay code lat doc
     ctx.save();
-    ctx.translate(snapWorldPx(t.x), snapWorldPx(t.y + 4));
+    ctx.translate(0, t.y * 2 + 4);
     ctx.scale(1, -1);
-    ctx.drawImage(treeImg, -24, -40, 48, 40);
+    this.renderTree34(ctx, t, assets);
     ctx.restore();
   }
 

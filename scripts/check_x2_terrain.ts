@@ -18,7 +18,6 @@ function pngSize(p: string): [number, number] {
 // Nhung dong con ghi 1x la anh chua toi luot x2 trong pass.
 const EXPECTED: Record<string, [number, number]> = {
   'public/assets/pixel/prop_campfire.png': [192, 26],
-  'public/assets/pixel/prop_tree.png': [48, 40],
   'public/assets/pixel/prop_pylon.png': [36, 28],
   'public/assets/pixel/prop_turret.png': [36, 22],
   'public/assets/pixel/prop_barricade.png': [48, 14],
@@ -51,9 +50,15 @@ assert.ok(
   !terrain.includes('renderSupplyCrate'),
   'M9: renderSupplyCrate phai da xoa'
 );
+// Audit5 B#5: cay chung khong con PNG thong — ve bang code (than cong + tan
+// canopySprite 128x80), khong con drawImage(treeImg, -24, -40, 48, 40).
 assert.ok(
-  terrain.includes('ctx.drawImage(treeImg, -24, -40, 48, 40);'),
-  'tree: draw 48x40 world khong doi'
+  terrain.includes("const crown = canopySprite(t.id % 6, 64, 40, MANGROVE_LEAVES, 2, 'round');"),
+  'tree: cay chung phai ve bang code qua canopySprite'
+);
+assert.ok(
+  !terrain.includes('ctx.drawImage(treeImg, -24, -40, 48, 40);'),
+  'tree: khong con ve PNG cay thong 48x40'
 );
 
 console.log('check_x2_terrain: OK (tat ca 9 anh terrain da 2x — crate da xoa o M9)');

@@ -137,12 +137,12 @@ assert.ok(deltaSrc.includes('const swayQ = windSwayQ(time, seed, 2); // P8: tan 
 assert.ok(deltaSrc.includes('ctx.drawImage(sprite, bx - 64 + swayQ, by - 156, 128, 80);'), 'tan chinh chua lech theo swayQ');
 assert.ok(deltaSrc.includes('ctx.drawImage(sprite2, bx - 6 + swayQ, by - 148, 76, 48);'), 'tan phu chua lech theo swayQ');
 assert.ok(deltaSrc.includes('const drawTwig = (x0: number, y0: number, x1: number, y1: number) => {'), 'renderMangrove chua co drawTwig (canh chia)');
-assert.ok(deltaSrc.includes('drawTwig(bx - 38 * twigDir + swayQ, by - 122, bx - 56 * twigDir + swayQ, by - 146);'), 'thieu canh chia trai-len (bat dau o mep tan)');
-assert.ok(deltaSrc.includes('drawTwig(bx + 38 * twigDir + swayQ, by - 134, bx + 58 * twigDir + swayQ, by - 150);'), 'thieu canh chia phai-len (bat dau o mep tan)');
+assert.ok(deltaSrc.includes('drawTwig(bx - 38 * twigDir + swayQ, by - 122, bx - 68 * twigDir + swayQ, by - 148);'), 'thieu canh chia trai-len (Audit5 B#4: dai 68, cu 56)');
+assert.ok(deltaSrc.includes('drawTwig(bx + 38 * twigDir + swayQ, by - 134, bx + 70 * twigDir + swayQ, by - 152);'), 'thieu canh chia phai-len (Audit5 B#4: dai 70, cu 58)');
 assert.ok(deltaSrc.includes('drawTwig(bx - 2 * twigDir + swayQ, by - 148, bx + 4 * twigDir + swayQ, by - 168);'), 'thieu canh chia dinh (bat dau o mep tan)');
 // Cum tach roi: vom lech phai + cum day nho co, 2 cum dem day cu mat.
-assert.ok(deltaSrc.includes('{ x: 46, y: 16, r: 10, rx: 11, ry: 9 }, // vom lech phai, cao hon (det ngang)'), 'thieu vom lech phai (cum tach roi)');
-assert.ok(deltaSrc.includes('{ x: 34, y: 29, r: 5, rx: 11, ry: 4 }, // vay la phang che dinh than (khong phai vien bi)'), 'thieu vay la phang che dinh than');
+assert.ok(deltaSrc.includes('{ x: 52, y: 31, r: 7, rx: 9, ry: 6 }, // vom nho thap han phai (thap hon vom to)'), 'thieu vom nho phai thap (Audit5 B#4: lech manh hon P8)');
+assert.ok(deltaSrc.includes('{ x: 30, y: 31, r: 4, rx: 9, ry: 3 }, // vay la phang che dinh than'), 'thieu vay la phang che dinh than');
 assert.ok(!deltaSrc.includes('{ x: 30, y: 29, r: 8 },'), 'con cum dem day cu (noi cac vom thanh khoi)');
 assert.ok(!deltaSrc.includes('{ x: 50, y: 29, r: 7 },'), 'con cum dem day cu (noi cac vom thanh khoi)');
 // Mu uot chi cho duoc, khong doi bui/chuoi.

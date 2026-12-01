@@ -74,9 +74,10 @@ export function getRingFrameSprite(frame: number): HTMLCanvasElement {
 const REST_TIME = 0.55;
 /** P5: 3 lop mua — [toc do], [do dai], mau, alpha theo lop xa/giua/gan. */
 const LAYER_SPEED: [number, number][] = [[190, 230], [240, 280], [300, 360]];
-const LAYER_LEN: [number, number][] = [[3, 5], [5, 7], [7, 11]];
-const LAYER_COLOR = ['#8ea4b8', '#aec6d8', '#cfe0ec'];
-const LAYER_ALPHA = [0.4, 0.48, 0.55];
+// Audit5 B#7: vet lop gan DAI + SANG hon (cu 7-11px, alpha 0.55) de anh tinh thay duoc mua
+const LAYER_LEN: [number, number][] = [[3, 5], [6, 9], [11, 17]];
+const LAYER_COLOR = ['#8ea4b8', '#b8d0e0', '#e8f2f8'];
+const LAYER_ALPHA = [0.45, 0.55, 0.8];
 
 export class Weather {
   /** 0 = clear, 1 = downpour */
@@ -282,7 +283,8 @@ export class Weather {
       // rieng 0.6, khong phu thuoc cuong do mua nhu splash mua.
       // San alpha 0.2: 2 khung cuoi (cung tren/duoi) van doc duoc khi mo dan,
       // khong chim han vao nuoc toi truoc khi het 1 s.
-      ctx.globalAlpha = s.kind === 'ring' ? 0.2 + (1 - k) * 0.5 : (1 - k) * 0.55 * this.intensity + 0.1;
+      // Audit5 B#7: vong gon sang + ro hon (cu 0.2+0.5, anh tinh khong thay tren be tong)
+      ctx.globalAlpha = s.kind === 'ring' ? 0.35 + (1 - k) * 0.6 : (1 - k) * 0.55 * this.intensity + 0.1;
       if (depthAt(s.x, s.y) > 0.02) {
         // P4: vong gon 5 khung bake san — rain chay nhanh qua khung 0-2,
         // ring cham di het 5 khung (no tu 3x1 len cao 9 hang roi vo).
@@ -290,10 +292,15 @@ export class Weather {
         const spr = getRingFrameSprite(frame);
         ctx.drawImage(spr, x - spr.width, y - spr.height, spr.width * 2, spr.height * 2);
       } else if (k < 0.5) {
-        // Two droplets jumping out of the mud: 1 drawImage thay vì 3 fillRect
+        // Audit5 B#7: tren dat kho (be tong/bun) cung ve VONG GON thay duoc —
+        // truoc day chi 2 giot ban nho 10px nen anh tinh khong thay cai nao.
+        const frame = Math.min(2, Math.floor(k * 3));
+        const spr = getRingFrameSprite(frame);
+        ctx.globalAlpha = 0.55 * (1 - k);
+        ctx.drawImage(spr, x - spr.width, y - spr.height, spr.width * 2, spr.height * 2);
         const up = Math.round((1 - k * 2) * 2) * 2;
-        const spr = this.dropSprite(up);
-        ctx.drawImage(spr, x - 4, y - up - 2, 10, up + 4);
+        const drop = this.dropSprite(up);
+        ctx.drawImage(drop, x - 4, y - up - 2, 10, up + 4);
       }
     }
     // Chop phan chieu tren song: cot lap lanh duoi diem chop danh xuong,
@@ -342,8 +349,8 @@ export class Weather {
     const effWind = this.slantedRain ? this.wind : 0;
     for (let layer = 0; layer < 3; layer++) {
       ctx.globalAlpha = LAYER_ALPHA[layer] * Math.min(1, this.intensity * 1.6);
-      const wq = Math.round(effWind * 10) / 10;
-      const wdt = layer === 2 ? 2 : 1;
+      const wq = Math.round(effWind * 14) / 10; // Audit5 B#7: nghieng ro hon theo gio (x1.4)
+      const wdt = layer === 2 ? 3 : layer === 1 ? 2 : 1; // Audit5 B#7: vet gan day 3px
       for (const d of this.drops) {
         if (d.layer !== layer) continue;
         const sway = Math.sin(this.clock * 1.5 + d.phase) * d.swayAmp;

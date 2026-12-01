@@ -260,6 +260,27 @@ export interface ZombieActionResult {
   roar?: boolean;
 }
 
+/** Audit5 B#10: mau mat dem theo loai — ban dem nhan loai quai bang mau mat, khong chi thay bong den */
+export const NIGHT_EYE_COLOR: Record<ZombieType, string> = {
+  [ZombieType.WALKER]: '#eaffb0',
+  [ZombieType.RUNNER]: '#ffd27a',
+  [ZombieType.SWIMMER]: '#6ac8e0',
+  [ZombieType.GRABBER]: '#ff9a6a',
+  [ZombieType.DIVER]: '#4ad8c8',
+  [ZombieType.CLIMBER]: '#c8e060',
+  [ZombieType.CHARGER]: '#ff5a3c',
+  [ZombieType.TANK]: '#ff8a3a',
+  [ZombieType.EXPLODER]: '#ffb84d',
+  [ZombieType.SPITTER]: '#a8e040',
+  [ZombieType.STALKER]: '#c86ae0',
+  [ZombieType.SUMMONER]: '#a870f0',
+  [ZombieType.THROWER]: '#e8c860',
+  [ZombieType.BURROWER]: '#d8a860',
+  [ZombieType.WISP]: '#7ad8e8',
+  [ZombieType.BOSS]: '#ff5a3c',
+};
+
+
 export class Zombie {
   id: number;
   x: number;
@@ -1129,20 +1150,20 @@ export class Zombie {
     ctx.drawImage(haloSprite('night', 64, [[0, 'rgba(190, 225, 200, 0.22)'], [1, 'rgba(190, 225, 200, 0)']]), -haloR, -drawH * 0.45 - haloR, haloR * 2, haloR * 2);
     if (bloodMoon) {
       ctx.drawImage(haloSprite('night-blood', 64, [[0, 'rgba(255, 60, 40, 0.24)'], [1, 'rgba(255, 60, 40, 0)']]), -haloR, -drawH * 0.45 - haloR, haloR * 2, haloR * 2);
-      ctx.fillStyle = '#ff5a3c';
-    } else {
-      ctx.fillStyle = '#eaffb0';
     }
+    // Audit5 B#10: mat TO hon (6x4, cu 4x3) + ma mau theo loai; rim-light cung mau loai
+    const eyeColor = bloodMoon ? '#ff5a3c' : (NIGHT_EYE_COLOR[this.type] ?? '#eaffb0');
+    ctx.fillStyle = eyeColor;
     // Rim-light: duong sang mo tren dinh dau/vai, tach silhouette khoi nen nuoc toi
     const drawW = (pSheet?.frameW ?? 28) * (pSheet?.tints ? 1 : 2);
-    ctx.fillStyle = 'rgba(200, 235, 210, 0.5)';
+    ctx.globalAlpha = 0.5;
     ctx.fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), 2);
-    ctx.fillStyle = bloodMoon ? '#ff5a3c' : '#eaffb0';
+    ctx.globalAlpha = 1;
     for (const [ex, ey] of eyes) {
-      ctx.fillRect(ex - 1, ey, 4, 3);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(ex, ey, 2, 2);
-      ctx.fillStyle = bloodMoon ? '#ff5a3c' : '#eaffb0';
+      ctx.fillStyle = eyeColor;
+      ctx.fillRect(ex - 1, ey, 6, 4);
+      ctx.fillStyle = '#f4f4d8';
+      ctx.fillRect(ex, ey + 1, 3, 2);
     }
     ctx.restore();
   }
