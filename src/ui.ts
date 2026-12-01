@@ -158,6 +158,7 @@ export class UIController {
   private questPipEls: HTMLElement[];
   private questSideLine: HTMLElement;
   private questMenuBody: HTMLElement;
+  private questScrollHint: HTMLElement;
   private questMainToggle: HTMLElement;
   private questMainCount: HTMLElement;
   private questMainBody: HTMLElement;
@@ -293,6 +294,8 @@ export class UIController {
     this.questPipEls = Array.from(this.questPips.querySelectorAll('.quest-pip'));
     this.questSideLine = this.el('questSideLine');
     this.questMenuBody = this.el('questMenuBody');
+    this.questScrollHint = this.el('questScrollHint');
+    this.questMenuBody.addEventListener('scroll', () => this.updateQuestScrollHint(), { passive: true });
     this.questMainToggle = this.el('questMainToggle');
     this.questMainCount = this.el('questMainCount');
     this.questMainBody = this.el('questMainBody');
@@ -503,6 +506,18 @@ export class UIController {
     this.questMainBody.hidden = !this.questMainOpen;
     this.questSideToggle.setAttribute('aria-expanded', String(this.questSideOpen));
     this.questSideBody.hidden = !this.questSideOpen;
+    // Audit5-fix-ui (D#1): menu mo rong thi danh dau body de CSS an banh
+    // skill + cap ten sung (de len day panel o ca 2 co).
+    document.body.classList.toggle('quest-open', this.questMenuOpen);
+    this.updateQuestScrollHint();
+  }
+
+  /** Audit5-fix-ui (D#1): hint cuon cho body menu nhiem vu — hien khi
+   *  menu mo ma body con noi dung phia duoi (nhom PHU duoi fold). */
+  private updateQuestScrollHint(): void {
+    const b = this.questMenuBody;
+    const moreBelow = this.questMenuOpen && b.scrollHeight > b.clientHeight + 4 && b.scrollTop + b.clientHeight < b.scrollHeight - 4;
+    this.questScrollHint.hidden = !moreBelow;
   }
 
   toggleQuestMenu(): void {

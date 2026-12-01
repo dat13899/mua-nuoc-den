@@ -431,6 +431,37 @@ body.build-mode .note-card {
   display: none !important;
 }
 
+/* Audit5-fix-ui (D#1): menu nhiem vu mo rong thi an banh skill + cap ten
+   sung (cung mau body.build-mode) — neu khong o 844 panel de 194x54px
+   len cum skill, o 1280 cap de 207x40px len day panel. Cap nam trong
+   #skills nen an #skills la du; chi an khi menu MO (body.quest-open). */
+body.quest-open #skills {
+  display: none !important;
+}
+
+/* Audit5-fix-ui (D#1): hint cuon cho body menu nhiem vu — body cuon
+   trong (scrollH > clientH) ma khong co dau hieu nao, nhom PHU nam duoi
+   fold o ca 2 co. Dat tuyet doi day panel (panel la .hud-panel nen da
+   position:relative) de KHONG doi chieu cao panel: hint trong flow day
+   panel 844 xuong y427, vuot viewport 390. Nen dac de doc duoc tren
+   noi dung body cuon phia duoi; an khi cuon toi day (ui.ts). */
+.quest-scroll-hint {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 4px;
+  z-index: 2;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: rgba(8, 7, 6, 0.92);
+  color: #ffd070;
+  font-size: 0.75rem;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.quest-scroll-hint[hidden] { display: none; }
+
 /* H5: hotbar DOM — 6 o bam duoc, goc trai-duoi (mockup bottom:28px). */
 #hotbar {
   position: absolute;
