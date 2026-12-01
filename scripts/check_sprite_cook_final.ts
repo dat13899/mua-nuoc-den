@@ -5,10 +5,10 @@
 //   P2 phan chieu cay: scripts/check_water_reflection.ts (phan P2),
 //   P3 bo: check_sprite_cook_water.ts (phan P3),
 //   P6 anh sang: scripts/check_sprite_cook_light.ts.
-// P5 (mua 3 lop) CHUA merge vao master (nhanh spritecook-p5, 4 commit) nen
-// phan assert mua o day mac dinh BO QUA (P5_MERGED = false). Sau khi rebase
-// len master da merge P5, doi P5_MERGED = true roi chay lai — khong can
-// sua gi khac. Neu co P5_MERGED=false ma code mua da co mat thi in canh bao.
+// P5 (mua 3 lop) DA merge vao master (3d36c36 + fix kind 'ring' c216cfb,
+// wire check d878fa3) nen P5_MERGED = true, assert mua chay day du.
+// Ghi chu merge: giot dap tao splash kind 'ring' (vong 5 khung dung chung
+// cho mua + la dap nuoc, RING_FRAME_COUNT=5) — assert o checkRainP5().
 // P7/P8 (nuoc dang theo giai doan, gio+sway) do agent C lam tren nhanh rieng,
 // chua co tren master — P9 that se them assert khi merge xong.
 // Chay: npx tsx scripts/check_sprite_cook_final.ts
@@ -17,8 +17,8 @@ import fs from 'node:fs';
 import { coolK, coolColor, shadowFactor, darknessAt, coolKAt } from '../src/day_cycle.ts';
 import { cooledSkyAt } from '../src/river_backdrop.ts';
 
-// Bat len sau khi rebase len master da merge spritecook-p5.
-const P5_MERGED = false;
+// Bat len sau khi rebase len master da merge spritecook-p5 (d878fa3).
+const P5_MERGED = true;
 
 const root = new URL('..', import.meta.url).pathname;
 const read = (p: string) => fs.readFileSync(root + p, 'utf8');
@@ -160,6 +160,14 @@ function checkRainP5(): void {
     'thieu vong gon noi tu giot lop gan (cap 160)',
   );
   assert.ok(weatherSrc.includes('this.splashes.push({'), 'thieu push splash tai diem dap');
+  assert.ok(
+    weatherSrc.includes("kind: 'ring'"),
+    "giot dap phai tao splash kind 'ring' (vong 5 khung dung chung mua + la dap nuoc)",
+  );
+  assert.ok(
+    weatherSrc.includes("kind: 'rain' | 'ring'"),
+    "Splash phai co kind 'rain' | 'ring' (fix tich hop P5+P4 c216cfb)",
+  );
   assert.ok(weatherSrc.includes('viewH - 1, 1, 1'), 'thieu cham nghi 1px o day man');
   assert.ok(weatherSrc.includes('slantedRain = true;'), 'thieu truong slantedRain mac dinh true');
   assert.ok(weatherSrc.includes('this.slantedRain ? 3 : 2'), 'thieu cong 3 lop / 2 lop theo slantedRain');
