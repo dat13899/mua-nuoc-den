@@ -1907,7 +1907,12 @@ export class DeltaWorld {
         if (rx < vLeft - 40 || rx > vLeft + vW + 40 || ry < vTop - 30 || ry > vTop + vH + 30) continue;
         if (this.cellDepth(rx, ry) < 0.03) continue;
         const bx = Math.round(rx * 0.5) * 2;
-        const by = Math.round(ry * 0.5) * 2;
+        // P4: be luc binh nhap nho 1 px (virtual = 2 world) lech pha theo
+        // seed; bong 1 px duoi be, dung yen tren mat nuoc (khong bob theo).
+        const byBase = Math.round(ry * 0.5) * 2;
+        const by = byBase + Math.round(Math.sin(time * 0.9 + r.seed * 1.7)) * 2;
+        ctx.fillStyle = 'rgba(10, 20, 10, 0.35)';
+        ctx.fillRect(bx - 10, byBase + 6, 20, 2);
         const n = 4 + (r.seed % 4);
         for (let k = 0; k < n; k++) {
           const ox = Math.round((hash2(r.seed, k) - 0.5) * 18) * 2;

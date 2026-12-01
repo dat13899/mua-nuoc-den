@@ -575,12 +575,20 @@ export function drawTurtleNest(ctx: Ctx, x: number, y: number) {
 
 /** Bông súng nở sáng sớm trên mặt nước: lá tròn xanh, hoa hồng nhạt năm cánh, nhụy vàng */
 export function drawWaterLily(ctx: Ctx, x: number, y: number, seed: number, time: number) {
+  // P4: ca bong nhap nho 1 px (virtual = 2 world) lech pha theo seed — bob
+  // dich ca sprite (truoc day chi hoa dich trong bake, la dung yen). Bong
+  // 1 px duoi la be (day la y+6 world), ve truoc blit, khong nhap nho theo.
   const bob = Math.floor(time * 0.8 + seed) % 2;
-  const b = bake(`waterLily|${seed % 3}|${bob}`, 48, 32, 24, 24, (p) => {
+  ctx.save();
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = '#0a140a';
+  ctx.fillRect(Math.round(x * 0.5) * 2 - 12, Math.round(y * 0.5) * 2 + 6, 24, 2);
+  ctx.restore();
+  const b = bake(`waterLily|${seed % 3}`, 48, 32, 24, 24, (p) => {
     p.zoom(2);
     pad(p, 12, 10, 9, '#4a7a3a');
     // five pale pink petals around a yellow heart
-    const py = 5 + bob;
+    const py = 5;
     p.ball(12, py, 2, 2, '#f0b8c8');
     p.ball(9, py + 1, 2, 2, '#e8a0b8');
     p.ball(15, py + 1, 2, 2, '#e8a0b8');
@@ -590,7 +598,7 @@ export function drawWaterLily(ctx: Ctx, x: number, y: number, seed: number, time
     p.px(12, 6.5, '#ffd040'); p.px(11.5, 7.5, '#ffd040'); p.px(12.5, 7.5, '#ffd040'); // nhuy vang bong sung
     p.px(9.5, 6.5, '#f0c8d8'); p.px(14.5, 6.5, '#f0c8d8'); // gan canh hoa
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y - bob * 2, false, 1);
 }
 
 /** Vong 27 — cay mit: than to thang, tan rong, qua mit to xanh vang treo duoi tan */
