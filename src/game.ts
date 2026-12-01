@@ -1355,6 +1355,7 @@ export class Game {
     this.meta.data.settings = s;
     this.graphicsQuality = s.graphicsQuality;
     this.weather.flashStrength = s.graphicsQuality === 'THAP' ? 0.65 : s.graphicsQuality === 'CAO' ? 1.25 : 1;
+    this.weather.slantedRain = qualityGates(s.graphicsQuality).slantedRain;
     this.glCompositor.bloomStrength = qualityGates(s.graphicsQuality).bloom;
     this.glCompositor.fogEnabled = s.graphicsQuality !== 'THAP';
     this.meteors.spawnIntervalMult = qualityGates(s.graphicsQuality).extraSky ? 0.55 : 1;
