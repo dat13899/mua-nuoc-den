@@ -4,14 +4,14 @@
 // PROPOSED_PARAMS; V2-1 them khoa vung map (dinh nghia + placer + noi day);
 // V3 them khoa roster.
 import fs from 'node:fs';
-import { nightCountMult, nightHpMult } from '../src/rogue_night';
+import { nightCountMult, nightHpMult, dangerHpMult } from '../src/rogue_night';
 import { endlessDmgCost, endlessDmgMult } from '../src/bigupdate';
 import {
   BASELINE_PARAMS, PROPOSED_PARAMS, PROFILES, voTanPool, voTanSim,
   WAVE_TARGET_GOOD, WAVE_TARGET_GOOD_STRETCH, WAVE_TARGET_FAIR, POOL_GROWTH_MAX,
   RATIO_MIN_GOOD, RATIO_MIN_GOOD_W20, RATIO_MIN_FAIR,
 } from './sim_vo_tan';
-import { voTanMoney } from './sim_vo_tan_money';
+import { voTanMoney, LOC_PER_LEVEL } from './sim_vo_tan_money';
 import {
   SECTOR_DEFS, SECTOR_ZONE_LEVEL, SECTOR_ZONE_R, placeSectors, sectorFloodZones, pickWetPointInRect, pickPointInRect,
   type SectorRect, type SectorWorldInfo,
@@ -55,6 +55,35 @@ ok(PROPOSED_PARAMS.nightGrowthAfter10 === 0.15, `(d) nightGrowthAfter10=${PROPOS
   const avgGrowth = Math.pow(r15.pool / good[0].pool, 1 / 5) - 1;
   ok(avgGrowth <= POOL_GROWTH_MAX, `M3: pool tang tb wave10->15 +${(avgGrowth * 100).toFixed(1)}% > +${POOL_GROWTH_MAX * 100}%`);
   console.log(`check_vo_tan: OK (gioi w15 ${r15.ratio.toFixed(2)}, w20 ${r20.ratio.toFixed(2)}; kha w12 ${r12f.ratio.toFixed(2)}; pool tang lon nhat +${(maxGrowth * 100).toFixed(1)}%, tb +${(avgGrowth * 100).toFixed(1)}%)`);
+}
+
+// --- 3b. R-A#2: danger — thue mau tang dan theo wave + assert khoa danger ---
+// Truoc R-A#2: danger 10 mo tuong o wave 10 cho ca kha (0,79) lan gioi
+// (0,91) trong khi danger 0 kha khong co tuong toi wave 20, va check nay
+// co 0 dong nhac "danger". Sau ramp wave/15: gioi danger 10 het tuong toi
+// wave 20, kha danger 10 wave 12 = 0,91 (>= 0,9), wave 10 mem tu 0,79 -> 0,89
+// (van mo tuong o wave 10 cho kha — xoa han can thue mau wave 10 <= +6%,
+// tuc danger gan nhu khong co tac dung nua, nen khong ep; ghi nhan o day).
+{
+  ok(close(dangerHpMult(10, 10), 1 + 0.5 * (10 / 15), 0.001), `R-A#2 danger 10 wave 10 = ${dangerHpMult(10, 10).toFixed(3)}, muon ~1,333 (ramp 10/15)`);
+  ok(close(dangerHpMult(10, 12), 1.32, 0.001), `R-A#2 danger 10 wave 12 = ${dangerHpMult(10, 12).toFixed(3)}, muon 1,32 (ramp 0,8 x ham 0,8)`);
+  ok(close(dangerHpMult(10, 15), 1.25, 0.001), `R-A#2 danger 10 wave 15 = ${dangerHpMult(10, 15).toFixed(3)}, muon 1,25 (san 50% nhu cu)`);
+  ok(close(dangerHpMult(10, 20), 1.25, 0.001), `R-A#2 danger 10 wave 20 = ${dangerHpMult(10, 20).toFixed(3)}, muon 1,25`);
+  ok(close(dangerHpMult(2, 10), 1 + 0.1 * (10 / 15), 0.001), `R-A#2 danger 2 wave 10 = ${dangerHpMult(2, 10).toFixed(3)}, muon ~1,067 (ramp 10/15)`);
+  ok(close(dangerHpMult(10, 5), 1 + 0.5 * (5 / 15), 0.001), `R-A#2 danger 10 wave 5 = ${dangerHpMult(10, 5).toFixed(3)}, muon ~1,167 (ramp 5/15)`);
+  const good10 = voTanSim(PROFILES[1], PROPOSED_PARAMS, 20, 10);
+  const fair10 = voTanSim(PROFILES[0], PROPOSED_PARAMS, 20, 10);
+  const good5 = voTanSim(PROFILES[1], PROPOSED_PARAMS, 20, 5);
+  const fair5 = voTanSim(PROFILES[0], PROPOSED_PARAMS, 20, 5);
+  const wall = (rows: { wave: number; ratio: number }[]): number => rows.find((r) => r.ratio < 1)?.wave ?? -1;
+  const at = (rows: { wave: number; ratio: number }[], w: number): number => rows.find((r) => r.wave === w)!.ratio;
+  ok(at(good10, 15) >= 1.0, `R-A#2 gioi danger 10 wave 15 ti le ${at(good10, 15).toFixed(2)} < 1,0`);
+  ok(at(fair10, 12) >= 0.9, `R-A#2 kha danger 10 wave 12 ti le ${at(fair10, 12).toFixed(2)} < 0,9`);
+  ok(wall(good10) === -1, `R-A#2 gioi danger 10 van mo tuong o wave ${wall(good10)} (truoc: wave 10)`);
+  ok(at(fair10, 10) >= 0.85, `R-A#2 kha danger 10 wave 10 ti le ${at(fair10, 10).toFixed(2)} < 0,85 (truoc 0,79)`);
+  ok(at(fair5, 12) >= 0.9, `R-A#2 kha danger 5 wave 12 ti le ${at(fair5, 12).toFixed(2)} < 0,9`);
+  ok(wall(good5) === -1, `R-A#2 gioi danger 5 van mo tuong o wave ${wall(good5)} (truoc: wave 10)`);
+  console.log(`check_vo_tan: R-A#2 danger OK (d10 gioi wall=${wall(good10) === -1 ? 'khong co' : wall(good10)}, w15 ${at(good10, 15).toFixed(2)}; d10 kha w10 ${at(fair10, 10).toFixed(2)}, w12 ${at(fair10, 12).toFixed(2)}; d5 kha w12 ${at(fair5, 12).toFixed(2)})`);
 }
 
 // --- 4. V1: game code phai cai dung so de xuat (so that, khong chi sim noi) ---
@@ -339,8 +368,12 @@ function mulberry32(seed: number): () => number {
   // gioi dem 20 (co sink + cung mieu) = +$3.769 -> DAT muc tieu <= +$10.000.
   // Moc dem 10 moi: +$15.836, CHUA DAT muc +$10.000 — khoa tam o <= $16.000
   // (muc chat nhat dat duoc) de chong hoi quy, CHO USER CHOT LAI chu khong
-  // tu doi muc tieu thanh 10000 khi chua dat. Duong Loc 'before' (max Loc
-  // dem ~3) van vuot o dem 20 (+$12.662) — chi duong 'after' (hop ly nhat) dat.
+  // tu doi muc tieu thanh 10000 khi chua dat.
+  // R-A#5: giam Loc +6% -> +5%/cap (toi da +75%) — duong Loc 'before' dem 20
+  // tu +$12.662 ve +$9.843 (DAT); duong 'after' dem 20 +$3.709 -> +$2.382
+  // (van dat, van duong); dem 1-5 khong doi +$6.234 (LOC=0 o dem 5 duong
+  // 'after'). Bien mong (+$157) — sim co dinh hat giong nen so nay on dinh,
+  // neu doi tham so sim khac thi check se bao lai de quyet tiep.
   const base = { killRate: 1, withSinks: true, withMieuOffer: true, collectRate: 1 };
   ok(voTanMoney(3, base).sinks === 0, 'song toi dem 3 sink phai = $0');
   ok(voTanMoney(5, base).sinks === 300, 'song toi dem 5 sink phai = $300 (Ben Phu)');
@@ -361,6 +394,15 @@ function mulberry32(seed: number): () => number {
   // hon han duong 'after' o dem 20 (kiem chung Loc co trong sim).
   ok(voTanMoney(20, { ...base, locMode: 'before' }).surplus > voTanMoney(20, { ...base, locMode: 'after' }).surplus, 'Loc phai co trong sim: duong before thang du phai cao hon after');
   ok(voTanMoney(20, { ...base, locMode: 'none' }).surplus < voTanMoney(20, { ...base, locMode: 'after' }).surplus, 'Loc phai co trong sim: khong Loc thang du phai thap hon co Loc');
+  // R-A#5: khoa them duong Loc-truoc dem 20 <= +$10.000 (Loc +5%/cap) +
+  // khoa dong bo game/sim/UI o 0,05. Duong 'after' dem 20 van duong
+  // (+$2.382, truoc +$3.709) va dem 1-5 khong doi (+$6.234).
+  ok(voTanMoney(20, { ...base, locMode: 'before' }).surplus <= 10000, `R-A#5 M6: gioi dem 20 duong Loc-truoc thang du phai <= +$10.000, do ${voTanMoney(20, { ...base, locMode: 'before' }).surplus}`);
+  ok(voTanMoney(20, base).surplus > 0, `R-A#5 duong Loc-sau dem 20 khong duoc am sau khi siet Loc, do ${voTanMoney(20, base).surplus}`);
+  ok(LOC_PER_LEVEL === 0.05, `R-A#5 LOC_PER_LEVEL sim = ${LOC_PER_LEVEL}, muon 0,05`);
+  ok(gameSrc.includes('attrs.LOC * 0.05'), 'R-A#5 game.ts cashGain chua dung LOC * 0,05');
+  const charSrc = fs.readFileSync(root11 + 'src/character.ts', 'utf8');
+  ok(charSrc.includes("'+5% tiền nhặt được'"), 'R-A#5 mo ta Loc trong character.ts chua doi +5%');
 }
 
 if (fails.length) { console.error('check_vo_tan: FAIL\n- ' + fails.join('\n- ')); process.exit(1); }

@@ -12,6 +12,9 @@
 // Tang so mu len 3,25 + sink lap lai (gia dan + phi sua tang theo dem) de
 // keo dem 20 ve duoi +$10.000; moc dem 10 van vuot (xem sim_vo_tan_money.ts
 // + check_vo_tan.ts) — can user chot lai chu khong tu doi muc tieu.
+// R-A#5: giam Loc xuong +5%/cap (toi da +75%) de duong Loc-truoc dem 20
+// (+$12.662) ve duoi +$10.000 (+$9.843); duong Loc-sau dem 20 +$3.709 ->
+// +$2.382 (van dat), dem 1-5 khong doi (+$6.234, LOC=0 o dem 5).
 // Sim (scripts/sim_vo_tan_money.ts) import dung ham nay — khong tu bia so.
 // Ap dung cho ca thuong giet quai (game.ts) lan tui bac (hasPurse) va
 // thuong Vua Hoi Ma (kingBonus).

@@ -581,6 +581,8 @@ export class Game {
   private drumNight = -1;
   /** V3: Kẻ Húc — đếm ngược giới hạn tiếng rống (tránh nhiều con rống cùng lúc ồn ào). */
   private chargerRoarT: number = 0;
+  /** R-A#3: Kẻ Lặn/Chui — đếm ngược giới hạn cue lặn/trồi (tối đa 1 tiếng/1,5s cho cả bầy). */
+  private diveCueT: number = 0;
   /** Vòng 22 — cờ tướng ở đình: chiều (0.3–0.45) đánh 1 ván/ngày với ông đồ, thắng +$15 bớt 15 sợ */
   private chessDay: number = -1;
   /** Bão lớn và trú bão trong đình: ngày đã báo bão, dân đã vào đình trú chưa, bão đang ập tới không */
@@ -16672,6 +16674,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
   private updateZombies(dt: number) {
     if (this.chargerRoarT > 0) this.chargerRoarT -= dt;
+    if (this.diveCueT > 0) this.diveCueT -= dt;
     const px = this.player.x;
     const py = this.player.y;
     this.playerPosScratch.x = px;
@@ -16859,6 +16862,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (action.mudPit) {
         this.mudPits.push({ x: action.mudPit.x, y: action.mudPit.y, r: 60, life: 6 });
         if (this.mudPits.length > 12) this.mudPits.shift();
+      }
+      // R-A#3: Kẻ Lặn/Chui lặn/trồi gần người chơi (<400 world) — cue âm
+      // thanh playSplashBig có sẵn (không thêm method mới vào audio.ts),
+      // tối đa 1 tiếng/1,5s cho cả bầy (giống cơ chế chargerRoarT).
+      if (action.diveCue && this.diveCueT <= 0) {
+        this.sound.playSplashBig(0.5);
+        this.diveCueT = 1.5;
       }
       if (this.pen && fenceBlocks(this.pen, zx0, zy0, z.x, z.y, z.radius * 0.6)) {
         const pen = this.pen;
@@ -17679,7 +17689,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // x LOC 1.06... tu fix 2.14) nen pill tien hien "74.6625" — lam tron ve
     // so nguyen o nguon, tien trong game luon la so nguyen.
     // V4-M6: tien roi nhan them cashDropDecay(dem) — dem <= 5 giu nguyen, sau do giam (5/dem)^2.75.
-    const cashGain = Math.round(NIGHT_CASH_MULT * cashDropDecay(this.nightNumber) * (this.lucky ? 1.15 : 1) * (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightOmens.event === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1));
+    const cashGain = Math.round(NIGHT_CASH_MULT * cashDropDecay(this.nightNumber) * (this.lucky ? 1.15 : 1) * (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.05 : 1) * z.config.cashValue * eliteMult * (this.nightOmens.event === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1));
     this.player.cash += cashGain;
     this.bioShardsEarnedRun += z.config.bioValue * eliteMult;
 

@@ -17,7 +17,7 @@ export const ATTRS: { key: Attr; name: string; per: string; max: number }[] = [
   { key: 'GAN', name: 'Gan dạ', per: 'Nỗi sợ lên chậm 7%', max: 10 },
   { key: 'HOI', name: 'Hồi sức', per: 'Tự hồi 0.2 máu mỗi giây', max: 10 },
   { key: 'SONG', name: 'Sông nước', per: '+5% tốc lội nước, ma da nắm ngắn hơn', max: 8 },
-  { key: 'LOC', name: 'Lộc', per: '+6% tiền nhặt được', max: 15 },
+  { key: 'LOC', name: 'Lộc', per: '+5% tiền nhặt được', max: 15 },
 ];
 
 export type SkillId = 'HO_XUNG' | 'LUOT_SONG' | 'MUA_LUA' | 'DAM_DAT' | 'THUOC_NAM' | 'BUA_DINH' | 'DAN_NOI' | 'PHAN_DON' | 'NE_DON';

@@ -260,6 +260,9 @@ export interface ZombieActionResult {
   roar?: boolean;
   /** A#5: Kẻ Chui trồi lên tại chỗ, để lại hố bùn làm chậm (Game tạo hố bùn). */
   mudPit?: { x: number; y: number };
+  /** R-A#3: Kẻ Lặn/Chui lặn xuống hoặc trồi lên gần người chơi (<400 world)
+   * — Game phát cue âm thanh playSplashBig (tối đa 1 tiếng/1,5s cho cả bầy). */
+  diveCue?: boolean;
 }
 
 /** Audit5 B#10: mau mat dem theo loai — ban dem nhan loai quai bang mau mat, khong chi thay bong den */
@@ -639,6 +642,8 @@ export class Zombie {
           this.untargetable = false;
           this.emergeTimer = 0.8;
           this.v3Cooldown = 3 + Math.random() * 2;
+          // R-A#3: troi len gan nguoi choi (<400 world) -> cue am thanh.
+          if (distToPlayer < 400) result.diveCue = true;
         }
         return result;
       }
@@ -647,6 +652,8 @@ export class Zombie {
         this.submerged = true;
         this.untargetable = true;
         this.v3Timer = 2.5;
+        // R-A#3: lan xuong gan nguoi choi (<400 world) -> cue am thanh.
+        if (distToPlayer < 400) result.diveCue = true;
       }
     }
 
@@ -691,6 +698,8 @@ export class Zombie {
           this.emergeTimer = 0.8;
           this.v3Cooldown = 3 + Math.random() * 2;
           result.mudPit = { x: this.x, y: this.y };
+          // R-A#3: troi len gan nguoi choi (<400 world) -> cue am thanh.
+          if (distToPlayer < 400) result.diveCue = true;
         }
         return result;
       }
@@ -699,6 +708,8 @@ export class Zombie {
         this.submerged = true;
         this.untargetable = true;
         this.v3Timer = 2.2;
+        // R-A#3: chui xuong gan nguoi choi (<400 world) -> cue am thanh.
+        if (distToPlayer < 400) result.diveCue = true;
       }
     }
 
@@ -1027,33 +1038,58 @@ export class Zombie {
     }
 
     // V3: Kẻ Chui đang chui — chỉ thấy ụ bùn động + vệt bùn (trail).
+    // R-A#3: ụ bùn cũ 26x11 world (13x5,5px màn hình) không đọc được trên
+    // nền bùn — phóng to ~40x18 world + viền sáng + vòng cảnh báo nhấp nháy
+    // + dấu "!" phía trên. Chỉ dùng màu đã có trong file (palette lock).
     if (this.submerged && this.type === ZombieType.BURROWER) {
       const bob = Math.sin(this.animClock * 6) * 2;
+      const pulse = 0.8 + 0.2 * Math.sin(this.animClock * 6);
+      ctx.globalAlpha = pulse;
+      ctx.strokeStyle = '#ffd27a';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(Math.round(this.x - 22), Math.round(this.y - 11), 44, 22);
+      ctx.globalAlpha = 1;
       ctx.fillStyle = '#2a1c10';
-      ctx.fillRect(Math.round(this.x - 13), Math.round(this.y - 6 + bob * 0.4), 26, 11);
+      ctx.fillRect(Math.round(this.x - 20), Math.round(this.y - 9 + bob * 0.4), 40, 18);
       ctx.fillStyle = '#5a4026';
-      ctx.fillRect(Math.round(this.x - 12), Math.round(this.y - 5 + bob * 0.4), 24, 9);
+      ctx.fillRect(Math.round(this.x - 18), Math.round(this.y - 7 + bob * 0.4), 36, 14);
       ctx.fillStyle = '#8a6a3e';
-      ctx.fillRect(Math.round(this.x - 8), Math.round(this.y - 8 + bob * 0.4), 16, 6);
+      ctx.fillRect(Math.round(this.x - 12), Math.round(this.y - 11 + bob * 0.4), 24, 9);
+      ctx.strokeStyle = '#ffd27a';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(Math.round(this.x - 20), Math.round(this.y - 9 + bob * 0.4), 40, 18);
       ctx.fillStyle = '#3a2a18';
-      ctx.fillRect(Math.round(this.x - 4), Math.round(this.y - 7 + bob * 0.4), 3, 3);
-      ctx.fillRect(Math.round(this.x + 5), Math.round(this.y - 4 + bob * 0.4), 3, 3);
+      ctx.fillRect(Math.round(this.x - 6), Math.round(this.y - 10 + bob * 0.4), 4, 4);
+      ctx.fillRect(Math.round(this.x + 8), Math.round(this.y - 6 + bob * 0.4), 4, 4);
+      // Dau "!" canh bao (2 fillRect, khong dung font): thanh + cham, ve
+      // DAC (khong nhap nhay) de luc nao cung co diem sang doc duoc.
+      ctx.fillStyle = '#ffd27a';
+      ctx.fillRect(Math.round(this.x - 2), Math.round(this.y - 26 + bob * 0.4), 4, 10);
+      ctx.fillRect(Math.round(this.x - 2), Math.round(this.y - 13 + bob * 0.4), 4, 4);
       return;
     }
 
     // V3: Kẻ Lặn đang lặn — chỉ thấy bong bóng nổi lên + vòng gợn trên mặt nước.
+    // R-A#3: bong bóng cũ 3x3 world (1,5px) + gợn 28x8 alpha 0,5 không thấy
+    // được ở cỡ thật — bong bóng 6x6, gợn rộng gấp đôi + sáng hơn + thêm
+    // vòng gợn ngoài nhấp nháy.
     if (this.submerged && this.type === ZombieType.DIVER) {
       for (let i = 0; i < 3; i++) {
-        const bx = this.x - 8 + i * 8 + Math.sin(this.animClock * 2 + i * 2) * 2;
-        const by = this.y - 6 - ((this.animClock * 12 + i * 9) % 14);
+        const bx = this.x - 12 + i * 12 + Math.sin(this.animClock * 2 + i * 2) * 2;
+        const by = this.y - 8 - ((this.animClock * 12 + i * 9) % 18);
         ctx.fillStyle = 'rgba(200, 230, 240, 0.85)';
-        ctx.fillRect(Math.round(bx), Math.round(by), 3, 3);
+        ctx.fillRect(Math.round(bx), Math.round(by), 6, 6);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-        ctx.fillRect(Math.round(bx), Math.round(by), 1, 1);
+        ctx.fillRect(Math.round(bx), Math.round(by), 2, 2);
       }
-      ctx.strokeStyle = 'rgba(180, 220, 235, 0.5)';
+      ctx.strokeStyle = 'rgba(180, 220, 235, 0.85)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(Math.round(this.x - 28), Math.round(this.y - 8), 56, 16);
+      ctx.globalAlpha = 0.6 + 0.3 * Math.sin(this.animClock * 6);
+      ctx.strokeStyle = 'rgba(220, 240, 250, 0.9)';
       ctx.lineWidth = 2;
-      ctx.strokeRect(Math.round(this.x - 14), Math.round(this.y - 4), 28, 8);
+      ctx.strokeRect(Math.round(this.x - 34), Math.round(this.y - 11), 68, 22);
+      ctx.globalAlpha = 1;
       return;
     }
 

@@ -70,21 +70,26 @@ assert.equal(nightHpMult(2), 1.15, 'dem 2: mau quai +15%');
 assert.equal(nightHpMult(3), 1.3, 'dem 3: mau quai +30%');
 assert.equal(nightSpeedMult(2), 1.05, 'dem 2: toc quai +5%');
 assert.equal(nightSpeedMult(3), 1.1, 'dem 3: toc quai +10%');
-// A#1: toc ham sau wave 10 (LATE_WAVE_GROWTH=0,15): dem 20 ~1,53 thay vi 1,95.
-assert.equal(nightSpeedMult(10), 1.45, 'dem 10: toc +45%');
-assert.ok(Math.abs(nightSpeedMult(20) - 1.525) < 1e-9, `dem 20: toc phai ~1,525, do ${nightSpeedMult(20)}`);
-assert.ok(Math.abs(nightSpeedMult(30) - 1.6) < 1e-9, `dem 30: toc phai ~1,6, do ${nightSpeedMult(30)}`);
+// R-A#1: toc ham tu wave 5 (SPEED_BRAKE_START=5, tang sau do chi con 15%):
+// dem 1-5 giu nguyen, dem 8 ~1,2225, dem 10 ~1,2375, dem 20 ~1,3125,
+// dem 30 ~1,3875 (cu: ham tu wave 10 → 1,45 / 1,525 / 1,6).
+assert.equal(nightSpeedMult(10), 1.2375, 'dem 10: toc +23,75%');
+assert.ok(Math.abs(nightSpeedMult(20) - 1.3125) < 1e-9, `dem 20: toc phai ~1,3125, do ${nightSpeedMult(20)}`);
+assert.ok(Math.abs(nightSpeedMult(30) - 1.3875) < 1e-9, `dem 30: toc phai ~1,3875, do ${nightSpeedMult(30)}`);
 assert.equal(nightCountMult(0), 1, 'wave <= 0 kep ve 1');
 
 // 4. Cấp hiểm: +5% máu/sát thương, +10% Hồn mỗi cấp.
 assert.equal(dangerHpMult(0), 1, 'cap hiem 0: khong doi');
 assert.equal(dangerHpMult(2), 1.1, 'cap hiem 2: mau +10%');
-assert.equal(dangerHpMult(2, 10), 1.1, 'cap hiem 2 dem 10: van +10% (ham chi sau wave 10)');
-// A#9: sau wave 10 bonus mau danger giam 10%/wave, san 50%: danger 10 dem 15
-// 1+0,5*0,5=1,25 (thay vi 1,5); dem 20 san 1,25; khong truyen wave thi giu cu.
+// R-A#2: thue mau danger tang dan theo wave (ramp wave/15) thay vi bat ngay
+// tu dem 1: cap hiem 2 dem 10 chi +6,7% (1+0,1*10/15) thay vi +10%.
+assert.ok(Math.abs(dangerHpMult(2, 10) - (1 + 0.1 * (10 / 15))) < 1e-9, `cap hiem 2 dem 10: ~1,067 (ramp 10/15), do ${dangerHpMult(2, 10)}`);
+// A#9 + R-A#2: sau wave 10 bonus mau danger giam 10%/wave, san 50%,
+// tren nen ramp: danger 10 dem 12 = 1+0,5*0,8*0,8=1,32; dem 15
+// 1+0,5*1*0,5=1,25 (thay vi 1,5); dem 20 san 1,25; khong truyen wave thi giu cu.
 assert.equal(dangerHpMult(10, 15), 1.25, 'danger 10 dem 15: bonus mau chi con 50%');
 assert.equal(dangerHpMult(10, 20), 1.25, 'danger 10 dem 20: bonus mau san 50%');
-assert.ok(Math.abs(dangerHpMult(10, 12) - 1.4) < 1e-9, `danger 10 dem 12: 1+0,5*0,8=1,4, do ${dangerHpMult(10, 12)}`);
+assert.ok(Math.abs(dangerHpMult(10, 12) - 1.32) < 1e-9, `danger 10 dem 12: 1+0,5*0,8*0,8=1,32, do ${dangerHpMult(10, 12)}`);
 assert.equal(dangerDmgMult(3), 1.15, 'cap hiem 3: sat thuong +15%');
 assert.equal(dangerHonMult(3), 1.15, 'cap hiem 3: Hon +15% (audit 2.13: dong bo +5%/cap voi mau/dmg quai)');
 

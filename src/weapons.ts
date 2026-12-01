@@ -270,7 +270,11 @@ export class WeaponInstance {
   // Breakthrough: Active Reload, Overcharged Mag & Minigun Overheat
   activeReloadAttempted: boolean = false;
   activeReloadBonus: boolean = false;
-  heatLevel: number = 0; // 0..1 (Minigun Lv.5 HE Overheat)
+  heatLevel: number = 0; // 0..1 — nhiet Sung May: +0,055/phat, giam 0,28/s.
+  // R-A#4: KHONG phai co che chet — khi Sung May thuc tinh (Lv.5) ma
+  // heatLevel >= 0,7 thi dan thanh dan no (player.ts:486). Khong co hinh
+  // phat qua nhiet (khong khoa co, khong giam DPS): chi la cong tac mo dan
+  // no, nen dung tuong la "Overheat" de hieu lam. KHONG xoa 3 dong nay.
   shotCounter: number = 0;
 
   constructor(type: WeaponType, isUnlocked: boolean = false, initialReserve: number = 100) {
