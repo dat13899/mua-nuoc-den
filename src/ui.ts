@@ -822,7 +822,14 @@ export class UIController {
     this.setCachedText('turrets', this.turretCount, String(player.turrets));
 
     const waveNum = Math.max(1, spawner.currentWave);
-    this.setCachedText('waveTitle', this.waveTitle, this.clockLabel ?? `ĐỢT ${waveNum}`);
+    // Fix text: tieu de dong ho khong tach cum tu — doi khoang trang trong moi
+    // doan (giua cac dau " · ") thanh nbsp de "LÒ CÒ" khong tach thanh "LÒ /
+    // CÒ" (text-wrap: balance van co the ngat o dau " · ").
+    const waveTitle = (this.clockLabel ?? `ĐỢT ${waveNum}`)
+      .split(' · ')
+      .map((s) => s.replace(/ /g, '\u00A0'))
+      .join(' · ');
+    this.setCachedText('waveTitle', this.waveTitle, waveTitle);
     const remaining = activeZombiesCount + spawner.zombiesRemainingToSpawn;
     const total = Math.max(1, spawner.totalZombiesInWave);
     const wavePctStr = `${(spawner.isIntermission ? 0 : Math.min(100, (remaining / total) * 100)).toFixed(1)}%`;

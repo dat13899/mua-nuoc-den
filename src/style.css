@@ -2339,7 +2339,9 @@ body.river-hud .hud-panel.controls-panel {
 }
 body.river-hud .wave-panel { padding: 4px 12px 6px; }
 body.river-hud .wave-title { font-size: 1.25rem; color: #ffd27a; text-wrap: balance; }
-body.river-hud .wave-remaining { font-size: 1rem; color: #f4e6c2; }
+/* Fix text: 3 dong dai dong ho thong nhat 1 ho font BVP (tieu de 1.25rem /
+   gio 1rem / hint 0.92rem) thay vi tieu de BVP + gio VT323 + hint BVP. */
+body.river-hud .wave-remaining { font-size: 1rem; color: #f4e6c2; font-family: 'Be Vietnam Pro', system-ui, sans-serif; }
 body.river-hud .intermission-bar { flex-direction: column; gap: 4px; }
 body.river-hud #intermissionText { font-size: 0.92rem; font-weight: 600; color: #e8f0c8; line-height: 1.35; }
 body.river-hud .mini-btn {

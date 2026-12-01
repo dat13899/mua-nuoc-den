@@ -91,4 +91,9 @@ for (const [text, want] of cases) {
   assert.equal(classifyChatKind(text), want, `phan loai sai: "${text.slice(0, 40)}..." -> muon ${want}`);
 }
 
+// Dai dong ho: tieu de khong tach cum tu (nbsp trong moi doan) + 3 dong
+// thong nhat 1 ho font BVP.
+assert.ok(uiSrc.includes(".split(' · ')") && uiSrc.includes('\\u00A0'), 'ui.ts waveTitle phai doi khoang trang trong doan thanh nbsp (khong tach "LÒ CÒ")');
+assert.ok(css.includes("body.river-hud .wave-remaining { font-size: 1rem; color: #f4e6c2; font-family: 'Be Vietnam Pro'"), 'style.css wave-remaining river phai dung BVP (thong nhat voi tieu de + hint)');
+
 console.log('check_text_ui: OK');
