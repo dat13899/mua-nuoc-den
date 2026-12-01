@@ -386,6 +386,16 @@ body.river-hud #topcenter .wave-track {
   margin-bottom: 8px;
 }
 
+/* H5: chat xuong goc trai-duoi, tren hotbar + hang dock (H5-2).
+   Chi doi vi tri CSS; 4 tab + badge + tu cuon/collapse giu nguyen. */
+.chat-box {
+  left: 16px;
+  top: auto;
+  bottom: 160px;
+  translate: none;
+  width: 380px;
+}
+
 /* H4: quest tracker luon hien — theo mockup v5: tieu de 1 dong, muc tieu
    1 dong, pip 1 dong (moi dong 100% vi cot 280px khong du cho tieu de +
    pip cung dong). Header la nut bam mo menu CHINH/PHU cu. */
@@ -634,6 +644,20 @@ body.river-hud #topcenter .wave-track {
 
   #rightcol .loc-sub {
     display: none;
+  }
+
+  /* H5: man thap chat hep hon + log ngan hon (plan 4.6). */
+  .chat-box {
+    width: min(380px, 42vw);
+    bottom: 125px;
+  }
+
+  .chat-log {
+    max-height: 110px;
+  }
+
+  .chat-tab {
+    font-size: 15px;
   }
 
   /* H4: man thap tracker thu gon 1 dong that (plan 4.5) — an mo ta dai +
