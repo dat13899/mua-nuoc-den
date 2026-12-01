@@ -164,7 +164,7 @@ must(game, /2 \* playerSy - ps\.y/, 'game audit2 2.3: prompt lat phai doi xung q
 must(game, /measureVitalsBottom\(\)/, 'game audit2 2.4: phai co ham do day panel vitals');
 must(game, /vitalsBottomPx - Math\.round\(o\.unit \* 34\)/, 'game audit2 2.4: clusterShift phai neo theo day vitals');
 must(game, /const clusterShift = Math\.max\(0, this\.vitalsBottomPx/, 'game audit2 2.4: clusterShift phai la max(0, vitalsBottom - u*34)');
-must(html, /id="vitalsPanel"/, 'index audit2 2.4: panel vitals phai co id de do');
+must(html, /id="vitals"/, 'index audit2 2.4: panel vitals phai co id de do'); // H1: #vitalsPanel cu doi thanh #vitals (khung HUD moi)
 
 // Audit2 2.5: khoang cach dong duoi theo pixel tuyet doi — co chu co san duoi
 // 15px nen o zoom xa khoang 10u nho hon chieu cao chu, dong goi y de len CAP.

@@ -161,9 +161,11 @@ export class UIController {
   private bossHpText: HTMLElement;
   private bossFill: HTMLElement;
 
-  private scoreValue: HTMLElement;
-  private bestValue: HTMLElement;
-  private comboBadge: HTMLElement;
+
+  /** H1: thanh EXP full-width (mep duoi) — chi phan hien thi; D2 noi du
+   *  lieu that o H6. setExpBar() co gia tri mac dinh nen goi som cung an toan. */
+  private expFill: HTMLElement;
+  private expLabel: HTMLElement;
 
   private activeWeaponName: HTMLElement;
   private activeAmmoText: HTMLElement;
@@ -276,10 +278,10 @@ export class UIController {
     this.bossHpText = this.el('bossHpText');
     this.bossFill = this.el('bossFill');
 
-    this.scoreValue = this.el('scoreValue');
-    this.bestValue = this.el('bestValue');
-    this.comboBadge = this.el('comboBadge');
 
+    this.expFill = this.el('expFill');
+    this.expLabel = this.el('expLabel');
+    this.setExpBar(1, 0, 150);
     this.activeWeaponName = this.el('activeWeaponName');
     this.activeAmmoText = this.el('activeAmmoText');
     this.ultBtnLabel = this.el('ultBtnLabel');
@@ -729,9 +731,6 @@ export class UIController {
     spawner: WaveSpawner,
     activeZombiesCount: number,
     activeBoss: Zombie | null,
-    score: number,
-    highScore: number,
-    combo: number,
     bioEarnedRun: number,
     silverAmmo = 0,
     hon = 0,
@@ -905,16 +904,6 @@ export class UIController {
       this.bossPanel.setAttribute('hidden', '');
     }
 
-    this.setCachedText('score', this.scoreValue, score.toLocaleString('en-US'));
-    this.setCachedText('best', this.bestValue, `KỶ LỤC: ${Math.max(score, highScore).toLocaleString('en-US')}`);
-    if (combo > 1) {
-      this.comboBadge.removeAttribute('hidden');
-      this.comboBadge.classList.toggle('overdrive', player.isOverdrive);
-      this.setCachedText('combo', this.comboBadge, player.isOverdrive ? `CHUỖI x${combo} · MÁU NÓNG` : `CHUỖI x${combo}`);
-    } else {
-      this.comboBadge.setAttribute('hidden', '');
-    }
-
     const activeW = player.activeWeapon;
     const lvTag = activeW.isAwakened ? ` ★ ${activeW.getAwakeningName()}` : activeW.upgradeLevel > 1 ? ` LV.${activeW.upgradeLevel}` : '';
     const infTag = activeW.infusion ? (activeW.infusion === 'FIRE' ? ' 🔥' : activeW.infusion === 'SHOCK' ? ' ⚡' : ' 💥') : '';
@@ -957,6 +946,20 @@ export class UIController {
         this.setCachedText(`slot${i}`, ammoEl, label);
       }
     });
+  }
+
+  /** H1: cap nhat thanh EXP full-width. An toan khi du lieu chua co (gia
+   *  tri mac dinh C1/0/150); D2 goi lai voi du lieu that o H6. */
+  setExpBar(level = 1, xp = 0, need = 150): void {
+    const lv = Math.max(1, Math.floor(level) || 1);
+    const nd = need > 0 ? Math.floor(need) : 150;
+    const cur = Math.max(0, Math.floor(xp) || 0);
+    const pctStr = `${Math.max(0, Math.min(100, (cur / nd) * 100)).toFixed(1)}%`;
+    if (this.lastHudCache['expW'] !== pctStr) {
+      this.lastHudCache['expW'] = pctStr;
+      this.expFill.style.width = pctStr;
+    }
+    this.setCachedText('expLabel', this.expLabel, `CẤP ${lv} · EXP ${cur}/${nd}`);
   }
 
   renderMinimap(terrain: TerrainManager, player: Player, zombies: Zombie[], drops: ItemDrop[], extractionBeacon?: { x: number; y: number } | null) {

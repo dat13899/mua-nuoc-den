@@ -124,6 +124,15 @@
   white-space: nowrap;
 }
 
+#daypill .wave-title {
+  font-size: 24px;
+}
+
+#wavepill .wave-remaining {
+  font-size: 20px;
+  color: var(--hud-drip);
+}
+
 #wavepill b {
   color: var(--hud-drip);
   font-weight: normal;
@@ -261,6 +270,14 @@
     padding: 2px 12px 1px;
   }
 
+  #daypill .wave-title {
+    font-size: 20px;
+  }
+
+  #wavepill .wave-remaining {
+    font-size: 17px;
+  }
+
   #wavepill {
     font-size: 17px;
     margin-top: 4px;
@@ -272,9 +289,13 @@
     width: 200px;
   }
 
-  #rightcol .minimap-frame canvas {
-    width: 120px;
-    height: 90px;
+  #rightcol .minimap-frame {
+    display: none;
+  }
+
+  #vitals .op-identity,
+  #vitals .vital-subrow {
+    display: none;
   }
 
   #rightcol .quest-menu {

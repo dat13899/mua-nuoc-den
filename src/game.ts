@@ -1507,7 +1507,7 @@ export class Game {
 
   /** Audit2 2.4: do day duoi panel vitals DOM de neo cum nhiem vu + BUNG. */
   private measureVitalsBottom() {
-    const el = document.getElementById('vitalsPanel');
+    const el = document.getElementById('vitals'); // H1: #vitalsPanel cu da bo
     if (el) this.vitalsBottomPx = Math.ceil(el.getBoundingClientRect().bottom) + 8;
   }
 
@@ -8055,9 +8055,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.spawner,
       this.zombies.length,
       this.getActiveBoss(),
-      this.score,
-      this.meta.data.highScore,
-      this.combo,
       this.bioShardsEarnedRun,
       this.silverAmmo,
       this.meta.data.meta.hon,
