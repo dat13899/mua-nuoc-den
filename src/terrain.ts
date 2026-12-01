@@ -2330,7 +2330,7 @@ export class TerrainManager {
 
     const pixCar = assets?.pixelProps.carWreck;
     if (GameAssets.isReady(pixCar) && !c.exploded) {
-      // 32x11 native -> 64x22 world units (exact 1:1 texel!)
+      // 64x22 native -> 64x22 world units (1 texel = 1 world unit, x2)
       ctx.drawImage(pixCar, cx + Math.round((cw - 64) * 0.5), cy + ch - 22, 64, 22);
     } else {
       ctx.fillStyle = c.exploded ? '#141c2e' : '#364459';
