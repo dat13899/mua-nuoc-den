@@ -96,7 +96,7 @@ assert.ok(deltaSrc.includes('const swayQ = Math.round(Math.sin(time * 2));'), 'd
 // --- P8-3: chuoi doc wind.ts ---
 assert.ok(!deltaSrc.includes('Math.sin(time * 1.1'), 'delta_render con sin(time*1.1) roi (chuoi)');
 assert.ok(deltaSrc.includes('const sway = windSwayQ(time, seed, 2, 1.1); // P8: cu sin(time*1.1+seed)*2'), 'renderBanana chua doc windSwayQ');
-assert.ok(deltaSrc.includes("kind === 'BANANA' ? windSwayQ(time, seed, 2, 1.1) : 0;"), 'treeReflectionSprite BANANA chua doc windSwayQ');
+assert.ok(deltaSrc.includes("kind === 'BANANA' ? windSwayQ(time, seed, 2, 1.1)"), 'treeReflectionSprite BANANA chua doc windSwayQ');
 assert.ok(deltaSrc.includes('const sway = windSwayQ(time, seed, 2, 1.1); // P8: cung khung sway voi renderBanana'), 'treeUprightCanvas BANANA chua doc windSwayQ');
 assert.equal(windSwayQ(2.5, 2.3, 2, 1.1), Math.round(Math.sin(2.5 * 1.1 + 2.3) * 2), 'chuoi swayQ phai = round(sin(time*1.1+seed)*2)');
 
@@ -127,5 +127,36 @@ assert.ok(banyanSrc.includes('windSway(time, i, 10, 1.3)'), 're dem dai ra chua 
 assert.ok(banyanSrc.includes('windSway(time, i * 0.7, 6, 1.1) : windSway(time, i, 2, 0.6);'), 're chinh chua doc windSway (dem 6 / ngay 2)');
 assert.ok(banyanSrc.includes('windSway(time, i * 0.9 + 2, 4, 1.1) : windSway(time, i + 1, 2, 0.6);'), 're phu chua doc windSway (dem 4 / ngay 2)');
 close(windSway(2.5, 3, 10, 1.3), Math.sin(2.5 * 1.3 + 3) * 10, 're dem dai ra phai = sin(time*1.3+i)*10');
+
+
+// --- P8-7: tan duoc sway + silhouette het "keo mut" + mu uot (7.1) ---
+const terrainSrc = fs.readFileSync(root + 'src/terrain.ts', 'utf8');
+assert.ok(deltaSrc.includes('export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number, time: number)'), 'renderMangrove chua nhan time');
+assert.ok(deltaSrc.includes('const swayQ = windSwayQ(time, seed, 2); // P8: tan nang, bien do nho'), 'renderMangrove chua tinh swayQ (±2 world = 1 virtual px)');
+assert.ok(deltaSrc.includes('ctx.drawImage(sprite, bx - 64 + swayQ, by - 156, 128, 80);'), 'tan chinh chua lech theo swayQ');
+assert.ok(deltaSrc.includes('ctx.drawImage(sprite2, bx - 6 + swayQ, by - 148, 76, 48);'), 'tan phu chua lech theo swayQ');
+assert.ok(deltaSrc.includes('const drawTwig = (x0: number, y0: number, x1: number, y1: number) => {'), 'renderMangrove chua co drawTwig (canh chia)');
+assert.ok(deltaSrc.includes('drawTwig(bx - 38 * twigDir + swayQ, by - 122, bx - 56 * twigDir + swayQ, by - 146);'), 'thieu canh chia trai-len (bat dau o mep tan)');
+assert.ok(deltaSrc.includes('drawTwig(bx + 38 * twigDir + swayQ, by - 134, bx + 58 * twigDir + swayQ, by - 150);'), 'thieu canh chia phai-len (bat dau o mep tan)');
+assert.ok(deltaSrc.includes('drawTwig(bx - 2 * twigDir + swayQ, by - 148, bx + 4 * twigDir + swayQ, by - 168);'), 'thieu canh chia dinh (bat dau o mep tan)');
+// Cum tach roi: vom lech phai + cum day nho co, 2 cum dem day cu mat.
+assert.ok(deltaSrc.includes('{ x: 46, y: 16, r: 10, rx: 11, ry: 9 }, // vom lech phai, cao hon (det ngang)'), 'thieu vom lech phai (cum tach roi)');
+assert.ok(deltaSrc.includes('{ x: 34, y: 29, r: 5, rx: 11, ry: 4 }, // vay la phang che dinh than (khong phai vien bi)'), 'thieu vay la phang che dinh than');
+assert.ok(!deltaSrc.includes('{ x: 30, y: 29, r: 8 },'), 'con cum dem day cu (noi cac vom thanh khoi)');
+assert.ok(!deltaSrc.includes('{ x: 50, y: 29, r: 7 },'), 'con cum dem day cu (noi cac vom thanh khoi)');
+// Mu uot chi cho duoc, khong doi bui/chuoi.
+assert.ok(deltaSrc.includes("if (blobMode === 'mangrove' && ny < -0.3 && inside(px + 0.5, py - 4.5).depth <= 0) idx = palette.length - 1;"), 'thieu mu uot tren dinh cum la (duoc)');
+// Bong phan chieu lay dung khung sway (P2) + key co swayQ (3 tu the, cache co gioi han).
+assert.ok(deltaSrc.includes('const swayQ = windSwayQ(time, seed, 2); // P8: cung khung sway voi renderMangrove'), 'treeUprightCanvas MANGROVE chua tinh swayQ');
+assert.ok(deltaSrc.includes('getCachedSprite(`m${seed}|${swayQ}`, 0, 0, 180, 164, (g) => renderMangrove(g, 90, 160, seed, time))'), 'treeUprightCanvas MANGROVE chua key theo swayQ');
+assert.ok(deltaSrc.includes("kind === 'MANGROVE' ? windSwayQ(time, seed, 2) : 0;"), 'treeReflectionSprite MANGROVE chua lay khung sway');
+assert.ok(terrainSrc.includes('return renderMangrove(ctx, t.x, t.y, t.id, performance.now() / 1000); // P8: tan sway theo gio'), 'terrain chua truyen time vao renderMangrove');
+// Sway duoc luong tu hoa 5 muc -2..2 world (= -1..+1 virtual px, buoc 0.5px;
+// chi -2/0/+2 thay duoc, -1/+1 la trung gian sub-pixel) — cache upright co
+// gioi han (6 seed x 5 tu the, nho hon dua 7 tu the).
+for (let t = 0; t < 7; t += 0.11) {
+  const q = windSwayQ(t, 46, 2);
+  assert.ok(q >= -2 && q <= 2 && Number.isInteger(q), 'swayQ duoc phai trong -2..2 (5 muc luong tu)');
+}
 
 console.log('check_sprite_cook_p8: OK (1 nguon gio chung + dong nhat so hoc voi cong thuc cu)');

@@ -1657,7 +1657,7 @@ export class TerrainManager {
 
   renderTree34(ctx: CanvasRenderingContext2D, t: TreeProp, assets?: GameAssets) {
     if (t.kind === 'PALM') return renderPalm(ctx, t.x, t.y, t.id, performance.now() / 1000);
-    if (t.kind === 'MANGROVE') return renderMangrove(ctx, t.x, t.y, t.id);
+    if (t.kind === 'MANGROVE') return renderMangrove(ctx, t.x, t.y, t.id, performance.now() / 1000); // P8: tan sway theo gio
     if (t.kind === 'BANANA') return renderBanana(ctx, t.x, t.y, t.id, performance.now() / 1000);
     if (t.kind === 'BUSH') return renderBush(ctx, t.x, t.y, t.id);
     const tx = snapWorldPx(t.x);
