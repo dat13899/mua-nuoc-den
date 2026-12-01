@@ -1,6 +1,7 @@
 import { MathUtils } from './math';
 import { LightningArc, BeamEffect, Vec2 } from './types';
 import { GameAssets } from './assets';
+import { getSmokeSprite } from './atmosphere';
 import { drawPixelLine, snapWorldPx } from './palette';
 
 export interface SpriteVfx {
@@ -9,7 +10,9 @@ export interface SpriteVfx {
   size: number;
   age: number;
   duration: number;
-  kind: 'explosion' | 'cryo';
+  kind: 'explosion' | 'toxic' | 'cryo' | 'bless' | 'curse';
+  /** G3: tri hoan truoc khi hieu ung bat dau chay khung (curse cho 0,5s sau bless) */
+  delay?: number;
 }
 
 export interface Particle {
@@ -22,6 +25,8 @@ export interface Particle {
   alpha: number;
   decay: number;
   isDead: boolean;
+  /** G3 A317: hat khoi — ve bang sprite khoi mem (getSmokeSprite) thay fillRect vuong */
+  smoke?: boolean;
 }
 
 export interface ShockwaveRing {
@@ -452,7 +457,8 @@ export class ParticleSystem {
     }
   }
 
-  /** Khoi xam boc len khi ha dich (nhat la no): to, cham, lan roi tan. */
+  /** Khoi xam boc len khi ha dich (nhat la no): to, cham, lan roi tan.
+   * G3 A317: hat khoi ve bang sprite mem (smoke: true), khong con fillRect vuong. */
   spawnSmokePuff(x: number, y: number, count: number = 6) {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -467,6 +473,7 @@ export class ParticleSystem {
         alpha: 0.5,
         decay: MathUtils.randomRange(0.5, 0.9),
         isDead: false,
+        smoke: true,
       });
     }
   }
@@ -501,7 +508,9 @@ export class ParticleSystem {
   }
 
   spawnExplosion(x: number, y: number, radius: number = 150, isToxic: boolean = false) {
-    this.spriteVfx.push({ x, y, size: radius * 1.95, age: 0, duration: 0.64, kind: 'explosion' });
+    // G3 A303: sheet pixelfx explosions/small-explosion bake du 16 khung;
+    // ban doc dung sheet toxic rieng (ramp xanh #4ade80/#22c55e).
+    this.spriteVfx.push({ x, y, size: radius * 1.95, age: 0, duration: 0.64, kind: isToxic ? 'toxic' : 'explosion' });
     this.shockwaves.push({
       x,
       y,
@@ -546,6 +555,8 @@ export class ParticleSystem {
         alpha: 0.65,
         decay: MathUtils.randomRange(0.6, 1.1),
         isDead: false,
+        // G3 A303/A317: khoi no la sprite mem, khong con o vuong xam
+        smoke: true,
       });
     }
 
@@ -555,6 +566,20 @@ export class ParticleSystem {
       const a = Math.random() * Math.PI * 2;
       const d = Math.random() * radius * 0.3;
       this.addBloodDecal(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.55, radius * MathUtils.randomRange(0.12, 0.22), scorch);
+    }
+  }
+
+  /**
+   * G3 A328: hieu ung phat 1 lan khi chon phước đầu đêm — pixelfx bake.
+   * Bless (holy/heal-aoe: vong sang + dau cong xanh la) luon phat tren nguoi
+   * choi; curse (shadow/hex-sigil: an chu tim) chi phat khi mat hai cua
+   * phuoc do lam bay manh hon (them/quai nhanh/khoe hon) — 12 phuoc hien
+   * tai deu "1 loi + 1 hai" nen khong co the nguyen rieng de chon.
+   */
+  spawnBlessingFx(x: number, y: number, cursed: boolean) {
+    this.spriteVfx.push({ x, y: y + 8, size: 110, age: 0, duration: 1.7, kind: 'bless' });
+    if (cursed) {
+      this.spriteVfx.push({ x, y: y - 6, size: 96, age: 0, duration: 3.9, kind: 'curse', delay: 0.5 });
     }
   }
 
@@ -691,12 +716,24 @@ export class ParticleSystem {
 
   renderParticles(ctx: CanvasRenderingContext2D, assets?: GameAssets) {
     for (const v of this.spriteVfx) {
-      const sheet = v.kind === 'cryo' ? assets?.vfxSheets.cryo : assets?.vfxSheets.explosion;
-      const frame = Math.min(15, Math.floor((v.age / v.duration) * 16)); // 16 frames across 0.64s = 25 FPS!
+      const delay = v.delay ?? 0;
+      if (v.age < delay) continue;
+      const fxDur = Math.max(0.01, v.duration - delay);
+      const sheet =
+        v.kind === 'cryo' ? assets?.vfxSheets.cryo
+        : v.kind === 'toxic' ? assets?.vfxSheets.toxic
+        : v.kind === 'bless' ? assets?.vfxSheets.bless
+        : v.kind === 'curse' ? assets?.vfxSheets.curse
+        : assets?.vfxSheets.explosion;
+      const frame = Math.min(15, Math.floor(((v.age - delay) / fxDur) * 16)); // 16 frames
       if (sheet && GameAssets.isReady(sheet.img)) {
         ctx.save();
         ctx.translate(v.x, v.y);
-        GameAssets.drawSheetFrame(ctx, sheet, frame, v.size, v.size);
+        // G3 A328: phuoc/nguyen ve kieu cong sang ('lighter') de vong mong +
+        // dau cong doc duoc ca tren nen dat sang ban ngay, khong chi ban dem
+        if (v.kind === 'bless' || v.kind === 'curse') ctx.globalCompositeOperation = 'lighter';
+        // G3: sheet khong vuong (bless 128x68, curse 168x128) giu dung ti le khung
+        GameAssets.drawSheetFrame(ctx, sheet, frame, v.size, (v.size * sheet.frameH) / sheet.frameW);
         ctx.restore();
       }
     }
@@ -747,6 +784,15 @@ export class ParticleSystem {
     ctx.save();
     for (let i = 0; i < this.particles.length; i++) {
       const p = this.particles[i];
+      if (p.smoke) {
+        // G3 A317: khoi mem — sprite radial bake san, det ngang (3/4 view),
+        // khong con fillRect vuong xam doc thanh "khoi xam".
+        const w = Math.max(4, snapWorldPx(p.radius * 2.5));
+        const h = Math.max(4, snapWorldPx(p.radius * 0.9));
+        ctx.globalAlpha = Math.max(0, p.alpha * 0.85);
+        ctx.drawImage(getSmokeSprite(), snapWorldPx(p.x - w / 2), snapWorldPx(p.y - h / 2), w, h);
+        continue;
+      }
       const sz = Math.max(2, snapWorldPx(p.radius * 2));
       const px0 = snapWorldPx(p.x - sz * 0.5);
       const py0 = snapWorldPx(p.y - sz * 0.5);

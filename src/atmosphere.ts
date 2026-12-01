@@ -79,9 +79,10 @@ function getMistSprite(violet = false): HTMLCanvasElement {
 
 const LEAF_COLORS = ['#7ab055', '#a8c060', '#d8b050', '#c07a3a', '#e8d8a0'];
 
-/** Soft grey smoke puff, baked once and stretched (nhu mist sprite nhung xam) */
+/** Soft grey smoke puff, baked once and stretched (nhu mist sprite nhung xam).
+ * G3: export de particles.ts dung chung cho hat khoi no/bep thay fillRect vuong. */
 let smokeSprite: HTMLCanvasElement | null = null;
-function getSmokeSprite(): HTMLCanvasElement {
+export function getSmokeSprite(): HTMLCanvasElement {
   if (smokeSprite) return smokeSprite;
   const c = document.createElement('canvas');
   c.width = 64;
@@ -456,10 +457,11 @@ export class Atmosphere {
         if (blink < 0.35) continue;
         ctx.globalAlpha = night * blink;
         ctx.fillStyle = '#e8ff8a';
-        ctx.fillRect(Math.round(f.x), Math.round(f.y), 2, 2);
+        // G3 A329: dom dom to hon (2px -> 3px) + halo sang hon khi blink manh
+        ctx.fillRect(Math.round(f.x), Math.round(f.y), 3, 3);
         if (blink > 0.85) {
-          ctx.globalAlpha = night * blink * 0.35;
-          ctx.fillRect(Math.round(f.x) - 1, Math.round(f.y), 4, 2);
+          ctx.globalAlpha = night * blink * 0.5;
+          ctx.fillRect(Math.round(f.x) - 1, Math.round(f.y), 5, 3);
         }
       }
     }

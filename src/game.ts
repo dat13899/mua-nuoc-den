@@ -7654,6 +7654,10 @@ export class Game {
       this.spawner.totalZombiesInWave += add;
     }
     this.spawner.blessingHpMult = e.zombieHpMult;
+    // G3 A328: hieu ung phat 1 lan khi chon phuoc — bless luon phat, curse
+    // phat them khi mat hai cua phuoc lam bay manh hon (them/nhanh/khoe/dau hon)
+    const cursed = e.zombieCountMult > 1 || e.zombieHpMult > 1 || e.zombieSpeedMult > 1 || e.zombieDmgMult > 1;
+    this.particles.spawnBlessingFx(this.player.x, this.player.y, cursed);
     this.applyNightLightMult();
     this.ui.showEventBanner(`✨ Phước đêm: ${NIGHT_BLESSING_DEFS[id].name} — ${NIGHT_BLESSING_DEFS[id].tag}.`, 4500);
   }

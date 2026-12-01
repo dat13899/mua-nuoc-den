@@ -1024,11 +1024,12 @@ export class TerrainManager {
     ctx.translate(cx, cy);
     // Warm hearth stone shadow
     ctx.fillStyle = 'rgba(6, 8, 18, 0.62)';
-    ctx.fillRect(-14, -2, 28, 6);
+    ctx.fillRect(-20, -2, 40, 6);
     if (sheet && GameAssets.isReady(sheet.img)) {
       const frame = Math.floor((this.animTime * 10 + c.id) % sheet.cols);
-      // 32x26 native -> 32x26 world units (1 texel = 1 world unit, x2)
-      GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 32, 26, 2);
+      // G3 A301: sheet pixelfx fire/campfire 64x64 x8 khung — ve 40x40 world
+      // (lua lon hon PNG cu 32x26, lua chiem gan het sprite thay vi ~1/3)
+      GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 40, 40, 2);
     } else {
       ctx.fillStyle = '#d94a38';
       ctx.fillRect(-8, -16, 16, 14);
@@ -1045,7 +1046,12 @@ export class TerrainManager {
     ctx.save();
     ctx.translate(snapWorldPx(c.x), snapWorldPx(c.y + 4));
     ctx.scale(1, -1);
-    GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 32, 26, 2);
+    GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 40, 40, 2);
+    // G3 A312: phan chieu lua sang hon nguoi/quai (alpha chung 0,52) — ve
+    // them 1 luot 'lighter' trong buffer de bong lua dat ~0,65 hieu dung
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.25;
+    GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 40, 40, 2);
     ctx.restore();
   }
 

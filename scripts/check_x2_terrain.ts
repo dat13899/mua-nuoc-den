@@ -32,18 +32,20 @@ for (const [p, [w, h]] of Object.entries(EXPECTED)) {
   assert.deepEqual([aw, ah], [w, h], `${p}: doi ${w}x${h}, thuc te ${aw}x${ah}`);
 }
 
-// Campfire: frame sheet trong assets.ts phai khop PNG 2x (32x26/frame, 6 cot).
+// Campfire: frame sheet trong assets.ts phai khop PNG.
+// G3 A301 (doi co chu y): sheet pixelfx fire/campfire 64x64 x8 khung thay PNG
+// cu 32x26x6; ve 40x40 world (lua lon hon — lua cu chi chiem ~1/3 sprite).
 const assets = fs.readFileSync(root + 'src/assets.ts', 'utf8');
 assert.ok(
-  assets.includes("loadSheet('/assets/pixel/prop_campfire.png', 32, 26, 6, 1)"),
-  'campfire: loadSheet frame phai 32x26 (x2)'
+  assets.includes("loadSheet('/assets/sheets/fx_campfire_sheet.png', 64, 64, 8, 1)"),
+  'campfire: loadSheet frame phai 64x64 x8 (sheet pixelfx G3)'
 );
 
-// Kich thuoc world khi ve KHONG duoc doi (x2 chi them chi tiet, giu nguyen world size).
+// Kich thuoc world khi ve: 40x40 (G3, xem tren).
 const terrain = fs.readFileSync(root + 'src/terrain.ts', 'utf8');
 assert.ok(
-  terrain.includes('GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 32, 26, 2);'),
-  'campfire: draw 32x26 world khong doi'
+  terrain.includes('GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 40, 40, 2);'),
+  'campfire: draw 40x40 world (G3)'
 );
 // M9: renderSupplyCrate da xoa cung he thung tiep te arena (khong con ve crate 36x20).
 assert.ok(

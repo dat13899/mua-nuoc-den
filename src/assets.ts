@@ -30,9 +30,14 @@ export class GameAssets {
     mine: HTMLImageElement;
   };
 
+  // G3 asset sweep: pixelfx bake — explosion/toxic/cryo/bless/curse đều 16 khung
+  // (xem scripts/bake_g3.py trong assetsweep-scripts/g3).
   vfxSheets: {
     explosion: SpriteSheetMeta;
+    toxic: SpriteSheetMeta;
     cryo: SpriteSheetMeta;
+    bless: SpriteSheetMeta;
+    curse: SpriteSheetMeta;
   };
 
   pickups: {
@@ -69,7 +74,10 @@ export class GameAssets {
 
     this.vfxSheets = {
       explosion: loadSheet('/assets/sheets/fx_explosion_sheet.png', 128, 128, 8, 2),
+      toxic: loadSheet('/assets/sheets/fx_explosion_toxic_sheet.png', 128, 128, 8, 2),
       cryo: loadSheet('/assets/sheets/fx_cryo_sheet.png', 128, 128, 8, 2),
+      bless: loadSheet('/assets/sheets/fx_bless_sheet.png', 128, 68, 8, 2),
+      curse: loadSheet('/assets/sheets/fx_curse_sheet.png', 168, 128, 8, 2),
     };
 
     this.pickups = {
@@ -124,7 +132,8 @@ export class GameAssets {
       [WeaponType.ROGUE_DUAL]: loadSheet('/assets/pixel/wp_pistol_rot.png', 24, 24, 16, 1),
       [WeaponType.ROGUE_CROSSBOW]: loadSheet('/assets/pixel/wp_railgun_rot.png', 24, 24, 16, 1),
     };
-    this.pixelCampfireSheet = loadSheet('/assets/pixel/prop_campfire.png', 32, 26, 6, 1);
+    // G3: lửa trại pixelfx fire/campfire bake 8 khung 64x64 (thay PNG rời cũ 32x26x6)
+    this.pixelCampfireSheet = loadSheet('/assets/sheets/fx_campfire_sheet.png', 64, 64, 8, 1);
 
     this.pixelProps = {
       barrelFuel: loadImage('/assets/pixel/prop_barrel_fuel.png'),

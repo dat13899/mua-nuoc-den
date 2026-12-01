@@ -196,7 +196,8 @@ export class UltFx {
  */
 export function renderFlames(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, fade: number, time: number, seed: number) {
   ctx.save();
-  const count = Math.max(4, Math.round(r / 8));
+  // G3 A302: luoi lua day hon theo radius (cu r/8: radius 55 chi 5 luoi, thua)
+  const count = Math.max(5, Math.round(r / 6));
   // Sort back to front so nearer tongues overlap farther ones
   const order: number[] = [];
   for (let i = 0; i < count; i++) order.push(i);
