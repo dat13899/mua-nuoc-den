@@ -114,4 +114,7 @@ assert.ok(css.includes('body.narrator-showing .chat-box:not(.chat-open)'), 'styl
 // khong nen, tren nen ban).
 assert.ok(gameSrc.includes("ctx.fillStyle = 'rgba(8, 6, 4, 0.65)'") && gameSrc.includes("o.text(hint1, this.viewWidth - 12, hint1Y, '#e8dcc0', 6, 0.9, 'right')"), 'game.ts goi y phim phai co pill toi + alpha 0.9');
 
+// Rotate-hint tren portrait: o giua-day, tren dock (khong de len nut cham).
+assert.ok(css.includes('bottom: 96px;') && !css.includes('bottom: 150px;'), 'style.css rotate-hint portrait phai o giua-day tren dock (bottom 96px), khong o goc phai-duoi');
+
 console.log('check_text_ui: OK');

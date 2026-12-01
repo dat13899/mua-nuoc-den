@@ -84,10 +84,11 @@ assert.ok(cssSrc.includes('.touch-joy { left: 12px; bottom: 12px; }'), '1.3: joy
 assert.ok(cssSrc.includes('.touch-side { left: auto; right: 12px; top: 64px; bottom: auto; flex-direction: row; }'), '1.4: cum nut phu landscape phai len hang ngang duoi toolbar');
 assert.ok(cssSrc.includes('body.river-hud .center-stack { max-width: 340px; }'), '1.4: panel muc tieu map song khong duoc chia ra duoi cum nut phu o landscape');
 
-// Audit2 1.2: portrait — cum nut cham xuong duoi joystick, goi y xoay ngang
-// ve pill nho goc phai-duoi, the chuong thu gon + tu an sau 2,2s.
+// Audit2 1.2: portrait — cum nut cham xuong duoi joystick, the chuong thu
+// gon + tu an sau 2,2s. (Fix text: goi y xoay ngang doi tu goc phai-duoi
+// sang giua-day tren dock — vi tri cu van de len cum nut cham E/BAN.)
 assert.ok(cssSrc.includes('bottom: 80px;'), '1.2: cum nut cham portrait phai xuong duoi joystick (bottom 80px)');
-assert.ok(cssSrc.includes("translate: none;\n    width: auto;\n    max-width: 220px;"), '1.2: goi y xoay ngang phai ve pill nho goc phai-duoi (khong che HUD dau man)');
+assert.ok(cssSrc.includes("bottom: 96px;\n    translate: -50% 0;\n    width: auto;\n    max-width: min(320px, calc(100vw - 24px));"), '1.2 (Fix text): goi y xoay ngang phai o giua-day tren dock (khong de nut cham)');
 assert.ok(cssSrc.includes('.chapter-card-title { font-size: 28px; }'), '1.2: the chuong portrait phai thu gon tieu de 28px');
 assert.ok(uiSrc.includes('Math.min(durationMs, 2200)'), '1.2: the chuong portrait phai tu an sau 2,2s');
 assert.ok(cssSrc.includes('.hud-bottom { flex-wrap: nowrap; }'), '1.2: dock + gear portrait phai 1 hang (khong wrap xuong duoi roi cat o mep)');

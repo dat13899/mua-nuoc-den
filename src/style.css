@@ -3008,17 +3008,17 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
   .rotate-hint:not([hidden]) {
     display: flex;
   }
-  /* Audit2 1.2: pill nho goc phai-duoi (duoi nut BAN, tren panel gear) thay vi
-     thanh ngang o dau man che pill tien/Hon/Cap. Dat SAU rule goc de thang
-     cascade (rule goc dat left 50% + top 12px). */
+  /* Fix text: goi y xoay ngang o giua-day, ngay tren dock — truoc day o
+     goc phai-duoi (bottom 150px, right 12px), de len cum nut cham (E/BAN)
+     tren portrait. Dat SAU rule goc de thang cascade. */
   .rotate-hint {
-    left: auto;
-    right: 12px;
+    left: 50%;
+    right: auto;
     top: auto;
-    bottom: 150px;
-    translate: none;
+    bottom: 96px;
+    translate: -50% 0;
     width: auto;
-    max-width: 220px;
+    max-width: min(320px, calc(100vw - 24px));
     font-size: 0.85rem;
   }
 }
