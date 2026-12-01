@@ -466,7 +466,9 @@ export class Player {
         finalAngle,
         config,
         finalMult,
-        this.modifiers.piercingCount + overchargePierce,
+        // A#19: Súng Trường xuyên 1 mục tiêu — niche riêng so với Súng Bắn Tỉa
+        // (đạn miễn phí, DPS cao hơn) thay vì thua mọi mặt.
+        this.modifiers.piercingCount + overchargePierce + (config.type === WeaponType.RIFLE ? 1 : 0),
         isCrit,
         this.modifiers.explosionScale * (isAwakened && config.type === WeaponType.GRENADE_LAUNCHER ? 1.25 : 1.0)
       );

@@ -43,7 +43,7 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
     type: WeaponType.RIFLE,
     name: 'Súng Trường',
     shortName: 'TRƯỜNG',
-    description: 'Súng trường bắn liên thanh, gần xa gì cũng dùng được.',
+    description: 'Súng trường bắn liên thanh, gần xa gì cũng dùng được. Đạn xuyên qua 1 con rồi mới dừng.',
     cost: 270,
     ammoPackCost: 60,
     ammoPackAmount: 90,
@@ -146,7 +146,9 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
     cost: 740,
     ammoPackCost: 80,
     ammoPackAmount: 200,
-    damage: 29,
+    // A#10: sat thuong 29 -> 23: DPS ben 434 -> ~344, ngang hang sung Hon
+    // (~290-302) thay vi hon ~45%; phanh tien dan lai co y nghia.
+    damage: 23,
     fireRate: 21.0,
     magazineSize: 120,
     reloadTime: 2.3,

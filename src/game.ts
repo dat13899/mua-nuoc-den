@@ -1274,6 +1274,8 @@ export class Game {
   graphicsQuality: GraphicsQuality = 'VUA';
 
   private hitStopTimer: number = 0;
+  /** A#7: moc thoi gian hit-stop giet thuong gan nhat (gioi han 1 lan/0,12s). */
+  private lastKillStopT: number = -10;
   private playerChemTick: number = 0;
   private zombieChemTick: number = 0;
   private laserGateTick: number = 0;
@@ -8604,7 +8606,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           z.x,
           z.y - 16,
           '#f0abfc',
-          isCrit ? 15 : 13
+          isCrit ? 15 : 13,
+          'dmg'
         );
         this.hitmarkerTimer = 0.14;
         this.hitmarkerKill = z.isDead;
@@ -8621,7 +8624,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const splitDmg = Math.round(damage * 0.55);
           z2.takeDamage(splitDmg, MathUtils.angle(firstHit.x, firstHit.y, z2.x, z2.y), 180);
           this.particles.spawnBeam(firstHit.x, firstHit.y, z2.x, z2.y, '#2de2e6', 5);
-          this.particles.spawnFloatingText(`TÁCH -${splitDmg}`, z2.x, z2.y - 14, '#2de2e6', 12);
+          this.particles.spawnFloatingText(`TÁCH -${splitDmg}`, z2.x, z2.y - 14, '#2de2e6', 12, 'dmg');
           if (z2.isDead) this.onZombieKilled(z2);
           if (++prisms >= 2) break;
         }
@@ -12995,7 +12998,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private hitSerpent(dmg: number, x: number, y: number) {
     const sp = this.serpent;
     if (!sp || !sp.hit(dmg)) return;
-    this.particles.spawnFloatingText(`-${Math.round(sp.state === 'BEACHED' ? dmg * 2 : dmg)}`, x, y - 30, sp.state === 'BEACHED' ? '#ffd27a' : '#e8e0c8', 11);
+    this.particles.spawnFloatingText(`-${Math.round(sp.state === 'BEACHED' ? dmg * 2 : dmg)}`, x, y - 30, sp.state === 'BEACHED' ? '#ffd27a' : '#e8e0c8', 11, 'dmg');
     if (sp.state === 'DEAD') {
       this.sound.playBossRoar();
       this.addShake(10, 0.5);
@@ -13101,8 +13104,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const helpless = z.stunTimer > 0 || z.trapSlow > 0 || [...this.nomHeld.values()].includes(z);
       const op = p.operator.id;
       const helplessMult = (1 + this.meta.data.upgrades.meleeRank * 0.06 + (this.dinhLv >= 3 ? 0.2 : 0) + (this.sharp ? 0.3 : 0)) * (!helpless ? 1 : id === 'LIEM' ? 3 : id === 'DAO_RUA' ? 2 : 1.5);
+      // A#18: PHAN_DON hoi theo % sat thuong can chien gay ra (hang 1: 8%, hang 3: 24%)
+      // thay vi 2-6 mau phang — can chien o vo tan sau khong con la tu sat nua.
+      const meleeDmg = Math.round(m.dmg * (1 + lv * 0.15) * helplessMult * (finisher ? 2 : 1) * (op === 'PHANTOM' ? 1.5 : 1) * (z.folk?.id === 'CHAN_TINH' ? 2 : 1) * (this.character ? 1 + this.character.attrs.MANH * 0.1 : 1));
       z.takeDamage(
-        Math.round(m.dmg * (1 + lv * 0.15) * helplessMult * (finisher ? 2 : 1) * (op === 'PHANTOM' ? 1.5 : 1) * (z.folk?.id === 'CHAN_TINH' ? 2 : 1) * (this.character ? 1 + this.character.attrs.MANH * 0.1 : 1)),
+        meleeDmg,
         Math.atan2(dy, dx),
         m.knock
       );
@@ -13114,7 +13120,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.chemistry.igniteAt(z.x, z.y, 30, 2.5);
       }
       hits++;
-      if (this.character?.rank('PHAN_DON')) p.health = Math.min(p.maxHealth, p.health + this.character.rank('PHAN_DON') * 2);
+      if (this.character?.rank('PHAN_DON')) p.health = Math.min(p.maxHealth, p.health + Math.max(1, Math.round(meleeDmg * 0.08 * this.character.rank('PHAN_DON'))));
       p.grime.blood = Math.min(1, p.grime.blood + 0.08);
       if (z.isDead) {
         if (this.dare?.kind === 'MELEE' && this.dayCycle.isNight) this.dare.n++;
@@ -16250,7 +16256,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const dmg = inMud ? Math.round(pylon.damage * 1.5) : pylon.damage;
           this.particles.spawnLightningArc(pylon.x, pylon.y, z.x, z.y, '#38bdf8');
           z.takeDamage(dmg, MathUtils.angle(pylon.x, pylon.y, z.x, z.y), 140);
-          this.particles.spawnFloatingText(inMud ? `⚡${dmg} DÍNH NƯỚC!` : `⚡${dmg}`, z.x, z.y - 16, '#38bdf8', 13);
+          this.particles.spawnFloatingText(inMud ? `⚡${dmg} DÍNH NƯỚC!` : `⚡${dmg}`, z.x, z.y - 16, '#38bdf8', 13, 'dmg');
           if (z.isDead) {
             killedByPylon = true;
             this.onZombieKilled(z);
@@ -16400,7 +16406,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             this.lastHitBy = 'axit phun';
             this.sound.playPlayerHurt();
             this.addShake(4, 0.15);
-            this.particles.spawnFloatingText(`-${a.damage}`, this.player.x, this.player.y - 24, '#a3e635', 14);
+            this.particles.spawnFloatingText(`-${a.damage}`, this.player.x, this.player.y - 24, '#a3e635', 14, 'dmg');
           }
         }
         this.acidProjectiles.splice(i, 1);
@@ -16422,7 +16428,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             this.lastHitBy = 'đá ném';
             this.sound.playPlayerHurt();
             this.addShake(4, 0.15);
-            this.particles.spawnFloatingText(`-${t.damage}`, this.player.x, this.player.y - 24, '#d6a35c', 14);
+            this.particles.spawnFloatingText(`-${t.damage}`, this.player.x, this.player.y - 24, '#d6a35c', 14, 'dmg');
           }
         }
         this.particles.spawnFloatingText('bốp', t.targetX, t.targetY - 10, '#a89a7a', 10);
@@ -16772,7 +16778,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             const barDamage = this.zombieHitDamage(z.config.damage) * (z.type === ZombieType.BOSS ? 3 : z.type === ZombieType.TANK ? 1.8 : z.type === ZombieType.CHARGER && z.chargeState === 2 ? 3 : 1);
             bar.health -= barDamage;
             this.sound.playZombieHit();
-            this.particles.spawnFloatingText(`-${Math.round(barDamage)}`, bar.x + bar.width / 2, bar.y, '#fb923c', 11);
+            this.particles.spawnFloatingText(`-${Math.round(barDamage)}`, bar.x + bar.width / 2, bar.y, '#fb923c', 11, 'dmg');
             if (bar.health <= 0) {
               bar.health = 0;
               bar.isDestroyed = true;
@@ -16890,7 +16896,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
       if (MathUtils.distance(pool.x, pool.y, this.player.x, this.player.y) <= pool.radius) {
         if (this.player.takeDamage(Math.round(pool.dps * 0.35))) {
-          this.particles.spawnFloatingText(`-${Math.round(pool.dps * 0.35)} ĐỘC`, this.player.x, this.player.y - 24, '#a3e635', 11);
+          this.particles.spawnFloatingText(`-${Math.round(pool.dps * 0.35)} ĐỘC`, this.player.x, this.player.y - 24, '#a3e635', 11, 'dmg');
         }
       }
     }
@@ -17015,7 +17021,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (m) {
           b.isDead = true;
           m.hit(b.isSilver ? b.damage * 2 : b.damage);
-          this.particles.spawnFloatingText(b.isSilver ? `ĐẠN BẠC -${Math.round(b.damage * 2)}` : `-${Math.round(b.damage)}`, m.x, m.y - 60, b.isSilver ? '#e8ecf4' : '#e8e0c8', 10);
+          this.particles.spawnFloatingText(b.isSilver ? `ĐẠN BẠC -${Math.round(b.damage * 2)}` : `-${Math.round(b.damage)}`, m.x, m.y - 60, b.isSilver ? '#e8ecf4' : '#e8e0c8', 10, 'dmg');
           continue;
         }
       }
@@ -17032,7 +17038,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.hoMay && !this.hoMay.dead && this.hoMay.hitBy(b.prevX, b.prevY, b.x, b.y, MathUtils.segmentIntersectsCircle)) {
         b.isDead = true;
         this.hoMay.hit(b.damage);
-        this.particles.spawnFloatingText(`-${Math.round(b.damage)}`, this.hoMay.x, this.hoMay.y - 30, '#e8e0c8', 10);
+        this.particles.spawnFloatingText(`-${Math.round(b.damage)}`, this.hoMay.x, this.hoMay.y - 30, '#e8e0c8', 10, 'dmg');
         continue;
       }
       if (this.stranger && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, this.stranger.x, this.stranger.y, 14)) {
@@ -17134,7 +17140,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           zh.z.x,
           zh.z.y - 14,
           b.isOvercharged ? '#2de2e6' : b.isCrit ? '#fde047' : '#ffffff',
-          b.isCrit ? 14 : 12
+          b.isCrit ? 14 : 12,
+          'dmg'
         );
 
         if (zh.z.isDead) this.onZombieKilled(zh.z);
@@ -17263,7 +17270,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
       this.particles.spawnLightningArc(curr.x, curr.y, nextTarget.x, nextTarget.y, '#22d3ee');
       nextTarget.takeDamage(dmg, MathUtils.angle(curr.x, curr.y, nextTarget.x, nextTarget.y), 70);
-      this.particles.spawnFloatingText(inMud ? `⚡${dmg}!` : `⚡${dmg}`, nextTarget.x, nextTarget.y - 14, '#22d3ee', 12);
+      this.particles.spawnFloatingText(inMud ? `⚡${dmg}!` : `⚡${dmg}`, nextTarget.x, nextTarget.y - 14, '#22d3ee', 12, 'dmg');
       if (nextTarget.isDead) this.onZombieKilled(nextTarget);
 
       curr = nextTarget;
@@ -17459,6 +17466,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.glCompositor.triggerImpulse(0.6);
       const scr = this.camera.worldToScreen(z.x, z.y);
       this.glCompositor.addShockwave(scr.x, scr.y, 220, 0.9, 0.4);
+    } else {
+      // A#7: giet thuong cung co hit-stop 0,04s (Medium tier, game-feel) — bo qua
+      // khi dang co hit-stop khac, va toi da 1 lan/0,12s de sung may (21 phat/s)
+      // khong dong bang game lien tuc. Freeze van la toan cuc (chua tach
+      // time-scale rieng cho actor — qua xam lan voi vong lap hien tai).
+      if (this.hitStopTimer <= 0 && this.runClock - this.lastKillStopT > 0.12) {
+        this.hitStopTimer = 0.04;
+        this.lastKillStopT = this.runClock;
+      }
     }
 
     if (fromBarrel) {
@@ -17501,7 +17517,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
     const scoreColor = this.combo >= 5 ? '#fbbf24' : '#e2e8f0';
     const text = this.combo > 1 ? `+${points} (x${this.combo})` : `+${points}`;
-    this.particles.spawnFloatingText(text, z.x, z.y - 22, scoreColor, 13);
+    this.particles.spawnFloatingText(text, z.x, z.y - 22, scoreColor, 13, 'dmg');
 
     if (z.type === ZombieType.EXPLODER && this.isWet(z)) {
       // A soaked gas bloater only fizzles
