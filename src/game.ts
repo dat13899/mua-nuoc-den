@@ -19971,16 +19971,18 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const capY = compactHud ? H - Math.round(o.unit * 60) : H - 188;
     // GĐ6: chế độ xây — ẩn cụm cấp/XP/kỹ năng (nằm đúng vùng ô xây, chồng lên nhau); tắt xây là hiện lại
     if (ch && !v.buildMode) {
-      // H5: man thap an thanh XP (bi hotbar che); desktop doi len tren dock.
       // H6: khi thanh EXP DOM (#expbar) đã có thì ẩn thanh canvas cũ (tránh 2 thanh
       // EXP chồng nhau); chưa có thì thanh canvas vẫn hiện.
       if (this.hasDomExpBar === null) this.hasDomExpBar = !!document.getElementById('expbar');
-      if (!compactHud && !this.hasDomExpBar) {
-        o.draw((ctx, u) => {
-          const w = Math.round(u * 44);
-          const x = Math.round(this.viewWidth / 2 - w / 2);
-          hudBar(ctx, x, H - 175, w, u * 7, x, w, ch.xp / ch.need, DELTA_PALETTE.leaf, u);
-        });
+      if (!this.hasDomExpBar) {
+        // H5: man thap an thanh XP (bi hotbar che); desktop doi len tren dock.
+        if (!compactHud) {
+          o.draw((ctx, u) => {
+            const w = Math.round(u * 44);
+            const x = Math.round(this.viewWidth / 2 - w / 2);
+            hudBar(ctx, x, H - 175, w, u * 7, x, w, ch.xp / ch.need, DELTA_PALETTE.leaf, u);
+          });
+        }
       }
       const pts = ch.points + ch.skillPoints;
       o.text(pts ? `CẤP ${ch.level} · +${pts} điểm · bấm B` : `CẤP ${ch.level}`, this.viewWidth / 2, capY, pts ? (Math.floor(this.runClock * 2) % 2 ? '#ffd070' : '#f0b040') : '#e8f0c8', 6);
