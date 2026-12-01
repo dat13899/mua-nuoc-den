@@ -92,6 +92,28 @@ export const BLESSING_EFFECTS_DEFAULT: BlessingEffects = {
   dmgTakenMult: 1,
 };
 
+/** H7 3.6: phuoc duoc hien 100 Hon manh hon 25% — chi khuech dai PHAN LOI
+ * (truong nam o phia co loi so voi mac dinh), phan hai giu nguyen:
+ * - Mult loi khi >1 (damage/fireRate/vision/moveSpeed/hon): 1 + (v-1)*1.25
+ * - Mult loi khi <1 (fear/dmgTaken): 1 - (1-v)*1.25
+ * - Bonus mau toi da: v*1.25 (chi khi duong)
+ * - maxHpMult/zombie* (hai) khong doi. */
+export function boostBlessingEffects(e: BlessingEffects): BlessingEffects {
+  const up = (v: number) => (v > 1 ? 1 + (v - 1) * 1.25 : v);
+  const down = (v: number) => (v < 1 ? 1 - (1 - v) * 1.25 : v);
+  return {
+    ...e,
+    damageMult: up(e.damageMult),
+    fireRateMult: up(e.fireRateMult),
+    moveSpeedMult: up(e.moveSpeedMult),
+    visionMult: up(e.visionMult),
+    honMult: up(e.honMult),
+    fearMult: down(e.fearMult),
+    dmgTakenMult: down(e.dmgTakenMult),
+    maxHpBonus: e.maxHpBonus > 0 ? e.maxHpBonus * 1.25 : e.maxHpBonus,
+  };
+}
+
 export interface NightBlessingDef {
   id: NightBlessingId;
   name: string;

@@ -2161,7 +2161,7 @@ export class UIController {
         const dpsNote = dpsM === 1 ? '' : ` DPS ròng ${Math.round((dpsM - 1) * 100) >= 0 ? '+' : ''}${Math.round((dpsM - 1) * 100)}%.`;
         offering.appendChild(row(
           def.name,
-          chosen ? `${def.desc}${dpsNote} — đã hiến, đêm sau tự áp` : def.desc + dpsNote,
+          chosen ? `${def.desc}${dpsNote} — đã hiến, đêm sau tự áp, mạnh hơn 25%` : def.desc + dpsNote + ' Hiến: phước mạnh hơn 25% đêm đó.',
           chosen,
           chosen ? null : { label: `HIẾN · ${OFFERING_HON_COST} HỒN`, disabled: meta.hon < OFFERING_HON_COST || !!meta.offeredBlessing, onClick: () => onOfferBlessing(id) },
         ));

@@ -101,6 +101,7 @@ import {
   NIGHT_BLESSING_DEFS,
   NIGHT_BLESSING_IDS,
   blessingDpsMult,
+  boostBlessingEffects,
   NIGHT_EVENT_EFFECTS,
   pickBlessings,
   honForKill,
@@ -1188,6 +1189,10 @@ export class Game {
   private nightNumber: number = 0;
   /** Times the player has been dragged back to the village at dawn instead of dying (max 2) */
   private scars: number = 0;
+  /** H7 3.4: so lan keo ve (tra tien hay khong) trong run nay — toi da 2.
+   * Nhanh tra tien truoc day khong tang scars nen keo ve khong gioi han;
+   * gio dem ca 2 nhanh, het 2 lan thi lan nga sau la game over. */
+  private reviveCount: number = 0;
   /** Chapter 2: found the xuồng ba lá (fast across deep water) */
   private hasSkiff: boolean = false;
   /** Bè chuối: seconds of floating left on a banana raft */
@@ -5823,6 +5828,7 @@ export class Game {
     this.nightNumber = 0;
     this.causewayAnnouncedDay = -1;
     this.scars = 0;
+    this.reviveCount = 0; // H7 3.4: reset moi run
     this.hasSkiff = false;
     this.raftT = 0;
     this.village.reset();
@@ -5886,6 +5892,7 @@ export class Game {
     this.nightOmens.event = 'NONE';
     this.nightOmens.lastEvent = 'NONE';
     this.nightBlessing = null;
+    this.nightBlessingOfferedBoost = false;
     this.blessingApplied = null;
     this.dishBuff = null;
     this.dishBuffNight = -1;
@@ -7329,8 +7336,8 @@ export class Game {
     if (offered && (NIGHT_BLESSING_IDS as readonly string[]).includes(offered)) {
       this.meta.data.meta.offeredBlessing = null;
       this.meta.save();
-      this.applyNightBlessing(offered as NightBlessingId);
-      this.ui.showEventBanner(`🕯️ Phước đã hiến Hồn đêm trước ứng nghiệm: ${NIGHT_BLESSING_DEFS[offered as NightBlessingId].name}.`, 4500);
+      this.applyNightBlessing(offered as NightBlessingId, true);
+      this.ui.showEventBanner(`🕯️ Phước đã hiến Hồn đêm trước ứng nghiệm: ${NIGHT_BLESSING_DEFS[offered as NightBlessingId].name} — mạnh hơn 25% nhờ hiến Hồn.`, 4500);
       return;
     }
     const cards = pickBlessings(3).map((id) => {
@@ -7368,11 +7375,13 @@ export class Game {
   }
 
   /** GĐ5: áp phước đã chọn cho đêm nay (sát thương/tốc bắn cộng vào modifiers, máu tối đa đổi ngay, quái đông/thêm máu tính vào spawner). */
-  private applyNightBlessing(id: NightBlessingId): void {
+  private applyNightBlessing(id: NightBlessingId, offered = false): void {
     // Audit 10.6: phong khi goi 2 lan trong 1 dem — go phuoc cu truoc roi moi ap moi.
     if (this.blessingApplied) this.clearNightBlessing();
     this.nightBlessing = id;
-    const e = NIGHT_BLESSING_DEFS[id].effects;
+    this.nightBlessingOfferedBoost = offered;
+    const raw = NIGHT_BLESSING_DEFS[id].effects;
+    const e = offered ? boostBlessingEffects(raw) : raw; // H7 3.6: phuoc hien manh hon 25%
     const dmg = e.damageMult - 1;
     const rof = e.fireRateMult - 1;
     this.player.modifiers.damageMult += dmg;
@@ -7407,6 +7416,7 @@ export class Game {
     }
     this.spawner.blessingHpMult = 1;
     this.nightBlessing = null;
+    this.nightBlessingOfferedBoost = false;
   }
 
   private openPerkDraft() {
@@ -7590,6 +7600,7 @@ export class Game {
     const p = this.player;
     const need = 4 + this.scars * 3;
     const paid = this.fareWorth() >= need;
+    this.reviveCount++; // H7 3.4: dem ca nhanh tra tien lan khong tra
     this.narrator.say('REVIVE', true);
     p.isDead = false;
     let lost = 0;
@@ -7636,8 +7647,8 @@ export class Game {
     this.updateMusicState();
     this.ui.showNoteCard(
       paid ? `Ông lái đò nhận tiền đò — bạn ngã xuống vì ${this.lastHitBy}` : `Vết sẹo ${this.scars}/2 — bạn ngã xuống vì ${this.lastHitBy}`,
-      paid ? `Bao nhiêu việc tốt bạn làm cho xóm đủ trả tiền đò. Ông chèo bạn ngược về bến lúc rạng sáng, lành lặn như cũ${doused.length ? `, chỉ ${doused.length} đèn lồng đã tắt` : ''}.` : `Không đủ tiền đò (cần ${need} việc tốt). Dân làng kéo bạn về bến lúc rạng sáng. Mất ${lost}, 15 máu tối đa${doused.length ? ` và ${doused.length} đèn lồng đã tắt` : ''}${sacrificed ? `, ${sacrificed} bị phá tan` : ''}${extraLost ? `, mất thêm ${extraLost}` : ''}. ${
-        this.scars >= 2 ? 'Lần ngã tới sẽ không ai cứu nổi nữa.' : 'Lần ngã tới mà còn được kéo về, làng sẽ mất 1 công trình (hoặc 25% tiền nếu chưa có công trình).'
+      paid ? `Bao nhiêu việc tốt bạn làm cho xóm đủ trả tiền đò. Ông chèo bạn ngược về bến lúc rạng sáng, lành lặn như cũ${doused.length ? `, chỉ ${doused.length} đèn lồng đã tắt` : ''}.${this.reviveCount >= 2 ? ' Đây là chuyến đò cuối — lần sau ngã xuống sẽ không còn ai chèo về nữa.' : ''}` : `Không đủ tiền đò (cần ${need} việc tốt). Dân làng kéo bạn về bến lúc rạng sáng. Mất ${lost}, 15 máu tối đa${doused.length ? ` và ${doused.length} đèn lồng đã tắt` : ''}${sacrificed ? `, ${sacrificed} bị phá tan` : ''}${extraLost ? `, mất thêm ${extraLost}` : ''}. ${
+        this.scars >= 2 || this.reviveCount >= 2 ? 'Lần ngã tới sẽ không ai cứu nổi nữa.' : 'Lần ngã tới mà còn được kéo về, làng sẽ mất 1 công trình (hoặc 25% tiền nếu chưa có công trình).'
       }`,
       false,
       this.meta.data.journal.length,
@@ -7667,7 +7678,7 @@ export class Game {
       this.sound.playBell();
       this.ui.showEventBanner('🏮 Thành hoàng làng phù hộ: bạn gượng đứng dậy được. Đêm nay chỉ một lần thôi.', 4500);
     }
-    if (this.player.isDead && this.terrain.delta && this.scars < 2) {
+    if (this.player.isDead && this.terrain.delta && this.scars < 2 && this.reviveCount < 2) { // H7 3.4: toi da 2 lan keo ve/run
       if (this.ferryT <= 0) {
         this.ferryT = 6.5;
         this.input.clearAll();
@@ -16869,29 +16880,32 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
   /** GĐ5: phước/nguyền đã chọn cho đêm nay (null = chưa chọn / ban ngày). */
   private nightBlessing: NightBlessingId | null = null;
+  /** H7 3.6: phuoc dem nay den tu hien Hon (100 Hon) -> loi manh hon 25%. */
+  private nightBlessingOfferedBoost = false;
   /** GĐ5: phần đã áp khi chọn phước — 1 object duy nhất nắm cả 3 delta (audit 10.6):
    * trước đây 3 field rời (dmg/rof/maxHp), quên 1 delta khi gỡ là lệch vĩnh viễn. */
   private blessingApplied: { dmg: number; rof: number; maxHp: number } | null = null;
   /** Audit 10.6: cache hiệu quả phước đêm nay — nightBlessingEffects() trước đây
    * merge buff món ăn lại 5+ lần/khung; giờ chỉ merge khi đêm/phước/buff đổi. */
-  private blessingEffectsCache: { night: number; blessing: NightBlessingId | null; dish: Partial<BlessingEffects> | null; dishNight: number; effects: BlessingEffects } | null = null;
+  private blessingEffectsCache: { night: number; blessing: NightBlessingId | null; boost: boolean; dish: Partial<BlessingEffects> | null; dishNight: number; effects: BlessingEffects } | null = null;
   /** Audit 2.6: buff mon an dem nay (gop vao nightBlessingEffects, het dem la het). */
   private dishBuff: Partial<BlessingEffects> | null = null;
   private dishBuffNight = -1;
 
   /** Hiệu quả phước đêm nay (mặc định = không đổi khi chưa chọn) + buff món ăn đêm nay. */
   private nightBlessingEffects(): BlessingEffects {
-    const base = this.nightBlessing ? NIGHT_BLESSING_DEFS[this.nightBlessing].effects : BLESSING_EFFECTS_DEFAULT;
+    const raw = this.nightBlessing ? NIGHT_BLESSING_DEFS[this.nightBlessing].effects : BLESSING_EFFECTS_DEFAULT;
+    const base = this.nightBlessingOfferedBoost && this.nightBlessing ? boostBlessingEffects(raw) : raw; // H7 3.6
     if (!this.dishBuff || this.dishBuffNight !== this.nightNumber) return base;
     // Audit 10.6: chi merge buff mon an khi dem/phuoc/buff doi (goi 5+ lan/khung).
     const c = this.blessingEffectsCache;
-    if (c && c.night === this.nightNumber && c.blessing === this.nightBlessing && c.dish === this.dishBuff && c.dishNight === this.dishBuffNight) return c.effects;
+    if (c && c.night === this.nightNumber && c.blessing === this.nightBlessing && c.boost === this.nightBlessingOfferedBoost && c.dish === this.dishBuff && c.dishNight === this.dishBuffNight) return c.effects;
     const merged: BlessingEffects = { ...base };
     for (const [k, v] of Object.entries(this.dishBuff)) {
       const key = k as keyof BlessingEffects;
       merged[key] = (k.endsWith('Mult') ? (merged[key] as number) * (v as number) : (merged[key] as number) + (v as number)) as never;
     }
-    this.blessingEffectsCache = { night: this.nightNumber, blessing: this.nightBlessing, dish: this.dishBuff, dishNight: this.dishBuffNight, effects: merged };
+    this.blessingEffectsCache = { night: this.nightNumber, blessing: this.nightBlessing, boost: this.nightBlessingOfferedBoost, dish: this.dishBuff, dishNight: this.dishBuffNight, effects: merged };
     return merged;
   }
 

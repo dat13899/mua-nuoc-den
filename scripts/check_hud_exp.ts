@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Character } from '../src/character';
 import { migrateSave } from '../src/meta';
-import { dangerHonMult, dangerHpMult, dangerDmgMult } from '../src/rogue_night';
+import { dangerHonMult, dangerHpMult, dangerDmgMult, boostBlessingEffects, BLESSING_EFFECTS_DEFAULT } from '../src/rogue_night';
 
 const root = new URL('..', import.meta.url).pathname;
 const gameSrc = fs.readFileSync(root + 'src/game.ts', 'utf8');
@@ -107,4 +107,29 @@ assert.equal(dangerHonMult(4), dangerHpMult(4), 'H7 3.5: Hon dong bo +5%/cap voi
 assert.equal(dangerHonMult(4), dangerDmgMult(4), 'H7 3.5: Hon dong bo +5%/cap voi sat thuong quai');
 assert.ok(!gameSrc.includes('Hồn rơi +10%'), 'H7 3.5: banner khong duoc ghi Hon +10% nua');
 
-console.log('check_hud_exp: OK (duong cong 150+75*(L-1), 9 nguon EXP, addDeed x11, save ky luc, syncExpBar guard null, H7 3.1-3.3+3.5)');
+// --- 9. H7 3.4: toi da 2 lan keo ve/run (ca nhanh tra tien) ---
+assert.ok(gameSrc.includes('private reviveCount: number = 0;'), 'H7 3.4: thieu khai bao reviveCount');
+assert.ok(gameSrc.includes('this.reviveCount = 0; // H7 3.4'), 'H7 3.4: startNewRun phai reset reviveCount');
+assert.ok(gameSrc.includes('this.scars < 2 && this.reviveCount < 2'), 'H7 3.4: cua keo ve phai chan reviveCount < 2');
+assert.ok(gameSrc.includes('this.reviveCount++; // H7 3.4'), 'H7 3.4: reviveAtDawn phai dem lan keo ve');
+
+// --- 10. H7 3.6: phuoc hien manh hon 25% (chi phan loi) ---
+{
+  const t = (over: Partial<typeof BLESSING_EFFECTS_DEFAULT>) => boostBlessingEffects({ ...BLESSING_EFFECTS_DEFAULT, ...over });
+  assert.equal(t({ damageMult: 1.2 }).damageMult, 1.25, '3.6: damage +20% -> +25% khi hien');
+  assert.equal(t({ damageMult: 0.9 }).damageMult, 0.9, '3.6: damage -10% (hai) giu nguyen khi hien');
+  assert.equal(t({ fireRateMult: 1.2 }).fireRateMult, 1.25, '3.6: toc ban +20% -> +25% khi hien');
+  assert.equal(t({ fearMult: 0.7 }).fearMult, 0.625, '3.6: so -30% -> -37.5% khi hien');
+  assert.equal(t({ dmgTakenMult: 0.85 }).dmgTakenMult, 0.8125, '3.6: sat thuong nhan -15% -> -18.75% khi hien');
+  assert.equal(t({ maxHpBonus: 20 }).maxHpBonus, 25, '3.6: mau toi da +20 -> +25 khi hien');
+  assert.equal(t({ visionMult: 1.3 }).visionMult, 1.375, '3.6: tam nhin +30% -> +37.5% khi hien');
+  assert.equal(t({ honMult: 1.25 }).honMult, 1.3125, '3.6: Hon +25% -> +31.25% khi hien');
+  assert.equal(t({ zombieCountMult: 1.1 }).zombieCountMult, 1.1, '3.6: quai dong hon (hai) giu nguyen khi hien');
+  assert.equal(t({ zombieDmgMult: 1.1 }).zombieDmgMult, 1.1, '3.6: quai manh hon (hai) giu nguyen khi hien');
+  assert.equal(t({ maxHpMult: 0.9 }).maxHpMult, 0.9, '3.6: mau toi da -10% (hai) giu nguyen khi hien');
+}
+assert.ok(gameSrc.includes('private nightBlessingOfferedBoost = false;'), 'H7 3.6: thieu co nightBlessingOfferedBoost');
+assert.ok(gameSrc.includes('applyNightBlessing(offered as NightBlessingId, true)'), 'H7 3.6: duong hien phuoc phai truyen offered=true');
+assert.ok(gameSrc.includes('mạnh hơn 25% nhờ hiến Hồn'), 'H7 3.6: banner phuoc hien phai noi +25%');
+
+console.log('check_hud_exp: OK (duong cong 150+75*(L-1), 9 nguon EXP, addDeed x11, save ky luc, syncExpBar guard null, H7 3.1-3.6)');
