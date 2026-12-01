@@ -184,6 +184,9 @@ const SHORE_DIST_CAP = 15;
  *  (song rong ~150 cell) — cap 24 lam moi o giua song co dOpp = dSun = cap,
  *  f = 0.5 khap noi, dai sang chi con vai tram pixel (fix 4). */
 const SHORE_DIR_CAP = 120;
+/** P3: cap khoang cach toi bo da lam muot (cell WATER_RES = 4 world): dai
+ *  song liem chi chay o ring 2-3 cell, cap 8 la du. */
+const LAP_DIST_CAP = 8;
 
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
@@ -1287,6 +1290,16 @@ export class DeltaWorld {
    * nam sat bo doi dien mat troi/trang (doc tu day_cycle shadowDir).
    */
   private shoreDir: Uint8Array[] | null = null;
+  /**
+   * P3 SpriteCook: khoang cach toi bo DA LAM MUOT (max-filter 5x5 tren
+   * shoreDist, xem buildShoreFields) — dai song liem do tu truong nay, khong
+   * do tu bo tho (bai ao: khong thi moi khom co co 1 dai rieng). 0 = tren bo
+   * kho sau khi lam muot (o dat gan bo co the > 0 vi max-filter keo gia tri
+   * nuoc lan sang — vong lap phai loc them bang do sau nuoc).
+   */
+  private lapDist: Uint8Array | null = null;
+  /** P3: thoi gian bake lapDist (ms) — phan cua shoreBakeMs. */
+  lapBakeMs = 0;
   /** P1: thoi gian bake truong bo (ms) — kiem chung ngan sach sinh map (<50 ms). */
   shoreBakeMs = 0;
 
@@ -1374,7 +1387,53 @@ export class DeltaWorld {
       }
     }
     this.shoreDir = [dE, dW, dS, dN];
+    // P3: lam muot bo bang max-filter 5x5 tren shoreDist (2 luot 1D ban kinh
+    // 2: ngang roi doc) — tuong duong closing 5x5 cua bai ao tren mat na bo.
+    // Khom co/doi dat nho (<=2 cell) cham vao nuoc tao "notch" trong
+    // shoreDist (o nuoc sat khom co khoang cach tut xuong 0-1); max-filter
+    // lap day notch bang gia tri xung quanh nen dai song liem chi bam theo
+    // duong bo chinh, khong bam tung khom. Chi them 2 luot quet luoi (O(N)),
+    // khong tinh lai moi khung.
+    const tLap = performance.now();
+    const tmp = new Uint8Array(n);
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        let m = dist[row + x];
+        if (x > 0) m = Math.max(m, dist[row + x - 1]);
+        if (x > 1) m = Math.max(m, dist[row + x - 2]);
+        if (x + 1 < w) m = Math.max(m, dist[row + x + 1]);
+        if (x + 2 < w) m = Math.max(m, dist[row + x + 2]);
+        tmp[row + x] = m;
+      }
+    }
+    const lap = new Uint8Array(n);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let m = tmp[y * w + x];
+        if (y > 0) m = Math.max(m, tmp[(y - 1) * w + x]);
+        if (y > 1) m = Math.max(m, tmp[(y - 2) * w + x]);
+        if (y + 1 < h) m = Math.max(m, tmp[(y + 1) * w + x]);
+        if (y + 2 < h) m = Math.max(m, tmp[(y + 2) * w + x]);
+        lap[y * w + x] = m > LAP_DIST_CAP ? LAP_DIST_CAP : m;
+      }
+    }
+    this.lapDist = lap;
+    this.lapBakeMs = performance.now() - tLap;
     this.shoreBakeMs = performance.now() - t0;
+  }
+
+  /**
+   * P3: khoang cach toi bo da lam muot (cell) tai diem world — dung cho dai
+   * song liem o renderWater (step 4). Tra LAP_DIST_CAP khi chua bake.
+   */
+  lapDistAt(x: number, y: number): number {
+    const m = this.lapDist;
+    if (!m || !this.waterCanvas) return LAP_DIST_CAP;
+    const gw = this.waterCanvas.width;
+    const gx = Math.max(0, Math.min(gw - 1, Math.floor(x / WATER_RES)));
+    const gy = Math.max(0, Math.min(this.waterCanvas.height - 1, Math.floor(y / WATER_RES)));
+    return m[gy * gw + gx];
   }
 
   private rebuildWater(rowsBudget = Infinity) {
