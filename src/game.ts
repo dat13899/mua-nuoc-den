@@ -1202,6 +1202,8 @@ export class Game {
   private nightKills: Record<Exclude<AdaptKind, 'NONE'>, number> = { FIRE: 0, SHOCK: 0, BLAST: 0, LEAD: 0 };
   private hordeAdaptation: AdaptKind = 'NONE';
   private prevDayTime: number = 0;
+  /** P7: bac trieu o khung truoc (-1 = chua biet, khong bao o run moi). */
+  private prevTideStage = -1;
   private tideSyncTimer: number = 0;
   /** Campfires + built lanterns, fed to the lighting pass */
   private lightPoints: { x: number; y: number }[] = [];
@@ -1650,6 +1652,14 @@ export class Game {
     }
     const t = this.dayCycle.time01;
     delta.setTime(t);
+    // P7: bao 1 tin khi nuoc doi bac (len/xuong) — chi doi bac moi bao, khong
+    // spam moi khung; prevTideStage = -1 o run moi nen khong bao luc bat dau.
+    if (this.prevTideStage < 0) this.prevTideStage = delta.tideStage;
+    else if (delta.tideStage !== this.prevTideStage) {
+      const up = delta.tideStage > this.prevTideStage;
+      this.prevTideStage = delta.tideStage;
+      this.ui.showEventBanner(up ? '🌊 Nước đang lên…' : '🌊 Nước đang rút…', 3000);
+    }
     this.tideSyncTimer -= dt;
     if (this.tideSyncTimer <= 0) {
       this.tideSyncTimer = 0.5;
@@ -5423,6 +5433,7 @@ export class Game {
         this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'CHƯƠNG ' + chapter + ' · ' + getMapMeta(mapId).name.toUpperCase(), 'Ba đêm giữ làng — ngày nước ròng đi dò, đêm nước dâng giữ nhà.');
     }
     this.frogSpawnT = 0;
+    this.prevTideStage = -1; // P7: khong bao doi bac o run moi
     this.raft = null;
     this.snailsCaught = 0;
     this.khaiHaUntil = -1;

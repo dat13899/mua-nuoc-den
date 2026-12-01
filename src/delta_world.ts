@@ -187,6 +187,17 @@ const SHORE_DIR_CAP = 120;
 /** P3: cap khoang cach toi bo da lam muot (cell WATER_RES = 4 world): dai
  *  song liem chi chay o ring 2-3 cell, cap 8 la du. */
 const LAP_DIST_CAP = 8;
+/** P7: 4 bac nuoc cung — muc nuoc chi dung o 4 muc (0 = rong, 3 = lon nhat),
+ *  khong troi lien tuc theo trieu. */
+const TIDE_STAGES = 4;
+/** P7: bien do trieu dung cho chia bac — bang 0.31 cung trong setTime. */
+const TIDE_RANGE = 0.31;
+/** P7: nguong trieu chia 4 bac — KHONG deu: bac 0 la "nuoc rong" (trieu < 0.08,
+ *  cua so thuyen chim chi lo luc buoi trua, an theo check_delta_world "boat
+ *  hidden by mid-afternoon": o 0.35 trieu da 0.0955 nen phai qua bac 1).
+ *  Cac bac sau chia doan trieu len (0.4, 0.75). Muc bac van chia deu
+ *  (0, 1/3, 2/3, 1 cua bien do) — chi thoi diem chuyen bac la khong deu. */
+const TIDE_STAGE_CUTS = [0.08, 0.4, 0.75];
 
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
@@ -200,6 +211,13 @@ export class DeltaWorld {
   /** 0 = lowest ebb, 1 = highest flood of the current night */
   tide: number = 0;
   waterLine: number = LOW_WATER;
+  /** P7: bac trieu hien tai (0..TIDE_STAGES-1) — muc nuoc chi nhay theo bac. */
+  tideStage = 0;
+  /** P7: muc nuoc muc tieu cua bac hien tai (nuoc mo); nuoc tu dung muc nay. */
+  stageLine: number = LOW_WATER;
+  /** P7: dat khi bac (hoac floodBoost/surge lam doi stageLine) vua doi —
+   *  renderWater se huy rebuild dang do va bat dau rebuild moi ve muc bac moi. */
+  stageChanged = false;
   /** Night number raises the peak flood a little each night */
   floodBoost: number = 0;
   /** Extra water level from a flash flood (negative while the river drains before the wave) */
@@ -371,7 +389,17 @@ export class DeltaWorld {
   /** Tide follows the day: lowest at noon (0.25), highest at midnight (0.75). */
   setTime(time01: number) {
     this.tide = 0.5 - 0.5 * Math.cos((time01 - 0.25) * Math.PI * 2);
-    this.waterLine = LOW_WATER + this.tide * (0.31 + this.floodBoost) + this.surge;
+    // P7: 4 bac cung — bac theo nguong TIDE_STAGE_CUTS (khong deu, xem tren);
+    // muc nuoc nhay theo bac, khong troi lien tuc. floodBoost/surge van cong
+    // vao muc bac (chi doi o su kien roi rac: sang dem, lu, mo cong).
+    const stage = this.tide < TIDE_STAGE_CUTS[0] ? 0 : this.tide < TIDE_STAGE_CUTS[1] ? 1 : this.tide < TIDE_STAGE_CUTS[2] ? 2 : 3;
+    const line = LOW_WATER + (stage / (TIDE_STAGES - 1)) * (TIDE_RANGE + this.floodBoost) + this.surge;
+    if (stage !== this.tideStage || line !== this.stageLine) {
+      this.tideStage = stage;
+      this.stageLine = line;
+      this.stageChanged = true;
+    }
+    this.waterLine = this.stageLine;
     // P1: huong nang theo cung ngay/dem — giong cong thuc shadowDir trong
     // day_cycle.ts (arc 0->PI ban ngay, 0.45+sin(arc)*0.25 lech ve truoc de bong
     // van thay duoc). Dai sang nam ve phia doi dien mat troi = huong bong do.
@@ -1642,6 +1670,16 @@ export class DeltaWorld {
     // Audit 6.11: giu lai co dirty truoc khi khoi mask phia duoi an no.
     const waterWasDirty = this.waterDirty;
     if (!this.waterCanvas) this.rebuildWater();
+    // P7: doi bac — huy rebuild dang do (muc cu) va bat dau rebuild moi ve muc
+    // bac moi. Khong rebuild Infinity 1 khung: do duoc rebuild day du mat
+    // 58-292 ms o headless (>> ngan sach 8 ms/khung) nen de tang dan 40
+    // hang/khung nhu cu — mat na mo dan trong ~0.4 s, muc nuoc van dung yen
+    // o 1 bac trong nhieu gio choi truoc khi nhay bac ke tiep.
+    else if (this.stageChanged) {
+      this.stageChanged = false;
+      this.waterRebuilding = false;
+      this.rebuildWater(40);
+    }
     else if (this.waterRebuilding) this.rebuildWater(40);
     else if (this.waterDirty || this.waterSkyDirty || Math.abs(this.waterDrawnLine - this.waterLine) > 0.0025) {
       // a sluice or flood changes the mask outright: redo it at once; the tide creeping can take a few frames
