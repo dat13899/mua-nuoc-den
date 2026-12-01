@@ -74,6 +74,10 @@ export function getRingFrameSprite(frame: number): HTMLCanvasElement {
 const REST_TIME = 0.55;
 /** P5: 3 lop mua — [toc do], [do dai], mau, alpha theo lop xa/giua/gan. */
 const LAYER_SPEED: [number, number][] = [[190, 230], [240, 280], [300, 360]];
+/** R-E#2: toc do cuon giua moi lop mua (dung cho tile cuon thay vi toc do
+ * rieng tung giot 0.85-1.15 — mat bien thien nho trong lop, duoc lai
+ * 1 drawImage/lop thay vi ~340 giot). */
+const RAIN_LAYER_SPEED = [210, 260, 330];
 // Audit5 B#7: vet lop gan DAI + SANG hon (cu 7-11px, alpha 0.55) de anh tinh thay duoc mua
 const LAYER_LEN: [number, number][] = [[3, 5], [6, 9], [11, 17]];
 const LAYER_COLOR = ['#8ea4b8', '#b8d0e0', '#e8f2f8'];
@@ -108,10 +112,11 @@ export class Weather {
   private clock = 0;
   private drops: Drop[] = [];
   private splashes: Splash[] = [];
-  /** Bước 9: vệt mưa bake sẵn theo (gần/xa, độ dài, độ nghiêng của gió), vẽ bằng drawImage
-   * thay vì 2-5 fillRect rời cho mỗi giọt. */
-  private rainSprites = new Map<string, HTMLCanvasElement>();
-  /** Bước 9: giọt bắn bake sẵn theo độ nảy (vòng gợn doi sang 5 khung
+  /** R-E#2: tile mua bake san theo lop — 1 canvas/lop, cuon doc thay vi
+   * 1 drawImage/giot. Key gom (lop, viewW, viewH, do nghieng wq); bake lai
+   * khi gio doi huong/do nghieng hoac cua so doi kich thuoc. */
+  private rainTiles = new Map<string, HTMLCanvasElement>();
+  /** Giọt bắn bake sẵn theo độ nảy (vòng gợn doi sang 5 khung
    * module-level getRingFrameSprite, P4 — dung chung cho mua + la dap nuoc). */
   private dropSprites = new Map<number, HTMLCanvasElement>();
 
@@ -341,6 +346,52 @@ export class Weather {
     return spr;
   }
 
+  /**
+   * R-E#2: bake 1 tile mua cho 1 lop — canvas (viewW+160) x (2*viewH) chua
+   * vet mua ngau nhien theo dung luat lop (toc do/dai/mau/alpha, ti le sinh
+   * 140:100:55). So vet/lop = so vet o intensity 1 tren 1 man hinh, nhan
+   * theo dien tich tile. Key gom do nghieng wq (Audit5 B#7: nghieng x1.4
+   * theo gio) nen gio doi huong thi bake lai; cache toi da 12 tile.
+   */
+  private rainTile(layer: 0 | 1 | 2, viewW: number, viewH: number): HTMLCanvasElement {
+    const effWind = this.slantedRain ? this.wind : 0;
+    const wq = Math.round(effWind * 14) / 10; // Audit5 B#7: nghieng ro hon theo gio (x1.4)
+    const key = 'L' + layer + ':' + viewW + 'x' + viewH + ':' + wq;
+    const hit = this.rainTiles.get(key);
+    if (hit) return hit;
+    const TW = viewW + 160;
+    const TH = viewH * 2;
+    const tile = document.createElement('canvas');
+    tile.width = TW;
+    tile.height = TH;
+    const c = tile.getContext('2d')!;
+    const wdt = layer === 2 ? 3 : layer === 1 ? 2 : 1; // Audit5 B#7: vet gan day 3px
+    const [l0, l1] = LAYER_LEN[layer];
+    const perScreen = ([140 / 295, 100 / 295, 55 / 295][layer] as number) * 340;
+    // Chi ~3/4 giot dang roi o bat ky luc nao (con lai nghi 0.55s o day
+    // man sau khi dap — 2/3 so giot dap nghi truoc khi roi lai): tile chi
+    // bake so vet DANG ROI de mat do nhin thay dung nhu cu (~250 vet),
+    // khong day dac gap ruoi nhu bake du 340.
+    const fallT = viewH / RAIN_LAYER_SPEED[layer];
+    const fallFrac = fallT / (fallT + (2 / 3) * REST_TIME);
+    const n = Math.round(perScreen * fallFrac * (TW / viewW) * (TH / viewH));
+    c.fillStyle = LAYER_COLOR[layer];
+    // G3 A305: vet lop gan to lien thanh vet dac (buoc 1px, cao 1px);
+    // lop xa/giua giu net dut cu (buoc 2px) cho nhe.
+    const step = layer === 2 ? 1 : 2;
+    for (let i = 0; i < n; i++) {
+      const len = l0 + Math.floor(Math.random() * (l1 - l0 + 1));
+      const x = Math.floor(Math.random() * TW);
+      const y = Math.floor(Math.random() * TH);
+      for (let k = 0; k < len; k += step) {
+        c.fillRect(Math.round(x + wq * k), y + k, wdt, step);
+      }
+    }
+    if (this.rainTiles.size >= 12) this.rainTiles.clear();
+    this.rainTiles.set(key, tile);
+    return tile;
+  }
+
   /** Rain streaks, the grey wash of the storm and lightning (screen space) */
   renderScreen(ctx: CanvasRenderingContext2D, viewW: number, viewH: number) {
     if (this.intensity < 0.01 && this.flash <= 0) return;
@@ -352,40 +403,42 @@ export class Weather {
 
     // P5: 3 lop mua — xa nho/mo/cham, giua vua, gan to/sang/nhanh; gio
     // chi nghieng mua o Vua/Cao (Thap: thang + 2 lop, xem slantedRain).
+    // R-E#2: vet mua bake theo lop thanh 1 canvas cuon/lop, blit 2-4 lan
+    // (wrap doc + ngang) thay vi 1 drawImage/giot (~340 lan/khung o bao).
+    // Mo phong giot (update) giu nguyen: vong gon + cham nghi van chay tu
+    // drops[]; chi cach VE vet doi. Mat do vet co dinh o muc intensity 1,
+    // cuong do chi dieu alpha (nhu cu) — mua nhe mo hon chu khong thua giot.
     const effWind = this.slantedRain ? this.wind : 0;
-    for (let layer = 0; layer < 3; layer++) {
-      ctx.globalAlpha = LAYER_ALPHA[layer] * Math.min(1, this.intensity * 1.6);
-      const wq = Math.round(effWind * 14) / 10; // Audit5 B#7: nghieng ro hon theo gio (x1.4)
-      const wdt = layer === 2 ? 3 : layer === 1 ? 2 : 1; // Audit5 B#7: vet gan day 3px
-      for (const d of this.drops) {
-        if (d.layer !== layer) continue;
-        const sway = Math.sin(this.clock * 1.5 + d.phase) * d.swayAmp;
-        if (d.restUntil > this.clock) {
-          // Giot dang nghi o day man: cham 1px nam yen 0.55s.
-          ctx.fillStyle = LAYER_COLOR[layer];
-          ctx.fillRect(Math.round(d.x + sway), viewH - 1, 1, 1);
-          continue;
+    if (this.intensity > 0.01) {
+      const tileH = viewH * 2;
+      const tileW = viewW + 160;
+      for (let layer = 0; layer < 3; layer++) {
+        if (!this.slantedRain && layer === 1) continue;
+        const tile = this.rainTile(layer as 0 | 1 | 2, viewW, viewH);
+        ctx.globalAlpha = LAYER_ALPHA[layer] * Math.min(1, this.intensity * 1.6);
+        // Cuon xuong theo toc do lop; troi ngang theo gio (dx/dy = wind,
+        // khop do nghieng vet da bake) — wrap ca 2 chieu.
+        const scroll = (this.clock * RAIN_LAYER_SPEED[layer]) % tileH;
+        const ox = (((effWind * scroll) % tileW) + tileW) % tileW;
+        const dx = Math.round(ox - 80);
+        const dy = Math.round(scroll - tileH);
+        ctx.drawImage(tile, dx, dy);
+        if (scroll > 0) ctx.drawImage(tile, dx, Math.round(scroll));
+        if (dx > 0) {
+          ctx.drawImage(tile, Math.round(dx - tileW), dy);
+          if (scroll > 0) ctx.drawImage(tile, Math.round(dx - tileW), Math.round(scroll));
         }
-        // Bước 9: vệt mưa bake sẵn theo (lop, độ dài, độ nghiêng của gió),
-        // 1 drawImage thay cho 2-5 fillRect rời; mưa vẫn chéo theo gió.
-        const key = 'L' + layer + ':' + d.len + ':' + wq;
-        let spr = this.rainSprites.get(key);
-        if (!spr) {
-          spr = document.createElement('canvas');
-          spr.width = Math.max(2, Math.ceil(d.len * wq) + 2);
-          spr.height = d.len;
-          const sc = spr.getContext('2d')!;
-          sc.fillStyle = LAYER_COLOR[layer];
-          // G3 A305: vet lop gan to lien thanh vet dac (buoc 1px, cao 1px);
-          // lop xa/giua giu net dut cu (buoc 2px) cho nhe.
-          const step = layer === 2 ? 1 : 2;
-          for (let k = 0; k < d.len; k += step) {
-            sc.fillRect(Math.round(wq * k), k, wdt, step);
-          }
-          this.rainSprites.set(key, spr);
-        }
-        ctx.drawImage(spr, Math.round(d.x + sway), Math.round(d.y));
       }
+      // Cham nghi 1px o day man (P5): giot dap nghi 0.55s — van ve tu
+      // drops[] bang fillRect, khong ton drawImage.
+      for (const d of this.drops) {
+        if (d.restUntil <= this.clock) continue;
+        const sway = Math.sin(this.clock * 1.5 + d.phase) * d.swayAmp;
+        ctx.globalAlpha = LAYER_ALPHA[d.layer] * Math.min(1, this.intensity * 1.6);
+        ctx.fillStyle = LAYER_COLOR[d.layer];
+        ctx.fillRect(Math.round(d.x + sway), viewH - 1, 1, 1);
+      }
+      ctx.globalAlpha = 1;
     }
 
     if (this.flash > 0) {

@@ -12,6 +12,8 @@ import assert from 'node:assert/strict';
 import { DayCycle } from '../src/day_cycle';
 import { Weather } from '../src/weather';
 import { Atmosphere } from '../src/atmosphere';
+import { TallGrass } from '../src/grass';
+import type { Clump } from '../src/grass';
 import { Camera } from '../src/camera';
 import { qualityGates, leafCountFor } from '../src/graphics_quality';
 import { FpsCounter } from '../src/fps_counter';
@@ -128,6 +130,13 @@ const results: Record<string, number> = {};
   results.weatherScreen = bench('weather.renderScreen (bao)', () => w.renderScreen(ctx, 480, 270));
   results.weatherWorld = bench('weather.renderWorld (vong gon nuoc)', () => w.renderWorld(ctx, () => 0.1));
   assert.ok((w as any).drops.length > 200, 'bao phai co >200 giot mua');
+  // R-E#2: mua bake tile — renderScreen o bao chi con ~10 drawImage/khung
+  // (3 lop x 2-4 blit wrap) thay vi ~340 (1 drawImage/giot).
+  drawImageCount.n = 0;
+  for (let i = 0; i < 100; i++) w.renderScreen(ctx, 480, 270);
+  const rainDraws = drawImageCount.n / 100;
+  console.log(`  weather.renderScreen (bao): ~${rainDraws.toFixed(0)} drawImage/khung`);
+  assert.ok(rainDraws >= 2 && rainDraws <= 16, 'R-E#2: mua bao phai <=16 drawImage/khung (tile cuon, khong ve tung giot)');
 }
 // 3. Atmosphere: suong sang + la rung + dom dom, moi muc chat luong
 for (const q of ['THAP', 'VUA', 'CAO'] as const) {
@@ -139,6 +148,20 @@ for (const q of ['THAP', 'VUA', 'CAO'] as const) {
     a.renderWorld(ctx, 2000, 1000, 960, 540, 10, 1, () => 0.1);
   });
   assert.ok(qualityGates(q).bloom >= 0);
+}
+// R-E#3: co tran 240 cum/khung + suong thua gap doi (hang 36 -> 72 world,
+// puff cao 28 -> 56 de van phu kin).
+{
+  const tg = new TallGrass(2400, 1800, () => true);
+  const standing: Clump[] = [];
+  tg.collectStanding(0, 0, 1920, 1080, () => false, standing);
+  console.log(`  tall grass (co day 1920x1080): ${standing.length} cum/khung`);
+  assert.ok(standing.length >= 200 && standing.length <= 280, 'R-E#3: co day phai thin ve ~240 cum/khung');
+  const a = new Atmosphere();
+  drawImageCount.n = 0;
+  a.renderWorld(ctx, 2000, 1000, 960, 540, 10, 1, () => 0.1);
+  console.log(`  atmosphere mist (toan nuoc): ${drawImageCount.n} drawImage/khung`);
+  assert.ok(drawImageCount.n >= 60 && drawImageCount.n <= 90, 'R-E#3: suong toan nuoc phai ~80 drawImage/khung (hang 72 world, cu 136)');
 }
 // 4. Audit 6.9: cac duong dat that su — lighting, depth queue, water reflection.
 // Truoc day check chi bench day_cycle/weather/atmosphere (tong Vua 0,204ms) nen
@@ -222,10 +245,28 @@ for (const q of ['THAP', 'VUA', 'CAO'] as const) {
   // check_water_reflection) nen bench goi soft=false nhu game that.
   const wr = new WaterReflectionRenderer(720, 405);
   drawImageCount.n = 0;
-  results.waterRefl = bench('water.compositeRippledScanlines (405)', () => wr.compositeRippledScanlines(ctx, 0, 405, 1.23, false, false));
+  results.waterRefl = bench('water.compositeRippledScanlines (405)', () => wr.compositeRippledScanlines(ctx, 0, 405, 1.23, false));
   const reflDraws = drawImageCount.n / 300;
   console.log(`  water reflection 405: ~${reflDraws.toFixed(0)} drawImage/khung`);
   assert.ok(reflDraws >= 95 && reflDraws <= 110, 'phan chieu nuoc 405 phai co ~102 drawImage/khung (gop 4 hang)');
+  // R-E#1: zoom mac dinh virtH=270 — cu step=1 -> 270 luot chinh + 135 luot
+  // soft = 405 drawImage/khung, gap 4x nguong E#7 ma khong check nao soi.
+  // Sau fix (step toi thieu 2): ~135 chinh + ~68 soft = ~203, khoa <=210.
+  // Thu hep theo hang nuoc that (waterYRange) phai bot tiep: nuoc chi
+  // 100 hang trong 270 -> ~50 chinh + ~25 soft.
+  {
+    const wr270 = new WaterReflectionRenderer(480, 270);
+    drawImageCount.n = 0;
+    results.waterRefl270 = bench('water.compositeRippledScanlines (270)', () => wr270.compositeRippledScanlines(ctx, 0, 270, 1.23, true));
+    const refl270 = drawImageCount.n / 300;
+    console.log(`  water reflection 270: ~${refl270.toFixed(0)} drawImage/khung`);
+    assert.ok(refl270 >= 190 && refl270 <= 210, 'R-E#1: phan chieu nuoc 270 phai co ~203 drawImage/khung (step toi thieu 2)');
+    drawImageCount.n = 0;
+    for (let i = 0; i < 300; i++) wr270.compositeRippledScanlines(ctx, 0, 270, 1.23, true, { min: 100, max: 200 });
+    const reflNarrow = drawImageCount.n / 300;
+    console.log(`  water reflection 270 (nuoc 100 hang): ~${reflNarrow.toFixed(0)} drawImage/khung`);
+    assert.ok(reflNarrow >= 60 && reflNarrow <= 85, 'R-E#1: thu hep theo hang nuoc that phai bot drawImage (100 hang -> ~75)');
+  }
   // 4d. Audit 6.12: dem drawImage moi zombie — ket luan BO QUA gom bay.
   // Than zombie da chi 1 drawImage/con qua sheet dung chung (atlas):
   // Canvas 2D khong co drawMany/instancing; gop bay vao offscreen canvas

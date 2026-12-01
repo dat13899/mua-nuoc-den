@@ -303,9 +303,12 @@ export class Atmosphere {
       const cx0 = vLeft + vW / 2;
       const cy0 = vTop + vH / 2;
       const maxD = Math.hypot(vW, vH) / 2;
-      const y0 = Math.floor(vTop / 36) * 36;
-      for (let y = y0; y < vTop + vH + 36; y += 36) {
-        const row = Math.floor(y / 36);
+      // R-E#3: hang suong thua gap doi (36 -> 72 world), puff cao gap doi
+      // (28 -> 56) de van phu kin — so drawImage suong ~96 -> ~50 o diem
+      // ven song; khoang cach giua cac dai suong giu nguyen ti le (~22%).
+      const y0 = Math.floor(vTop / 72) * 72;
+      for (let y = y0; y < vTop + vH + 72; y += 72) {
+        const row = Math.floor(y / 72);
         const drift = (time * (6 + (row % 3) * 3)) % 400;
         for (let k = -1; k < vW / 200 + 2; k++) {
           const cx = Math.floor((vLeft - (vLeft % 200) + k * 200 + drift + (row % 4) * 57) / 2) * 2;
@@ -316,7 +319,7 @@ export class Atmosphere {
           const dist01 = Math.min(1, Math.hypot(cx - cx0, y - cy0) / maxD);
           const fade = 1 - 0.75 * dist01; // cang xa tam nhin cang loang
           ctx.globalAlpha = mist * mistBoost * (0.16 + 0.16 * breathe) * patch * fade;
-          ctx.drawImage(mistSprite, cx - len, y - 14, len * 2, 28);
+          ctx.drawImage(mistSprite, cx - len, y - 28, len * 2, 56);
         }
       }
       ctx.restore();

@@ -51,13 +51,19 @@ export class WaterReflectionRenderer {
    * Restores reflection buffer transform and blits 1px horizontal sine-wave scanlines
    * onto the main pixel scene inside the currently clipped water region.
    * soft (Vua/Cao): them luot mo lech song gap doi, bong rung nhe theo song thay vi
-   * dung yen; coarse (Thap): gop 2 hang/goi de nhe may yeu.
+   * dung yen.
    *
    * P8: pha rung doc theo pha gio chung (windSway, tan so RIPPLE 4.8) +
    * bien do tang dan theo hang (rippleAmp) — bong cay lay dung khung sway
    * dang ve (P2) nen van dung nhip voi cay; rung song chi la bien dang them
    * tren bong do. time giu nguyen runClock o caller (game.ts).
    * (Hoan thanh P2 hook cho P8: noi pha rung voi pha gio.)
+   *
+   * R-E#1: step toi thieu 2 o moi muc (cu Vua/Cao step=1 o virtH<=324 ->
+   * 405 goi/khung o zoom mac dinh, gap 4x nguong E#7; scanline 2px o zoom
+   * gan kho thay). waterYRange (hang man hinh co nuoc that, tinh tu
+   * ChemistryGrid.waterRowRange) thu hep vong lap thay vi 0..virtH — clip
+   * da cat theo o nuoc nen cac hang ngoai pham vi nay ve thua.
    */
   compositeRippledScanlines(
     targetCtx: CanvasRenderingContext2D,
@@ -65,12 +71,16 @@ export class WaterReflectionRenderer {
     maxScreenY: number,
     time: number,
     soft: boolean = false,
-    coarse: boolean = false
+    waterYRange?: { min: number; max: number } | null
   ) {
     this.bctx.restore();
     const w = this.buffer.width;
-    const yStart = Math.max(0, Math.floor(minScreenY));
-    const yEnd = Math.min(this.buffer.height, Math.ceil(maxScreenY));
+    let yStart = Math.max(0, Math.floor(minScreenY));
+    let yEnd = Math.min(this.buffer.height, Math.ceil(maxScreenY));
+    if (waterYRange) {
+      yStart = Math.max(yStart, Math.floor(waterYRange.min));
+      yEnd = Math.min(yEnd, Math.ceil(waterYRange.max));
+    }
     if (yEnd <= yStart) return;
 
     targetCtx.save();
@@ -79,11 +89,12 @@ export class WaterReflectionRenderer {
     // H8 5.1: step theo zoom hien tai (maxScreenY = virtH) — nhanh cu chi theo
     // buffer.height khong doi khi zoom (buffer chi resize khi cua so doi) nen
     // gan nhu khong bao gio chay. Zoom 405: gop 4 hang (khoa audit 6.14:
-    // ~102 goi thay vi ~203 o buffer 405, ~68 thay vi ~270 o buffer 270);
-    // zoom 324: gop 4 khi buffer cao; muc thuong giu nguyen 1 hang/goi; muc
-    // Thap luon gop 2 hang. Khong bo han pass vi bong nha san/thuyen tren
-    // nuoc van thay duoc.
-    const step = maxScreenY >= 405 ? 4 : this.buffer.height > 324 ? 4 : coarse ? 2 : 1;
+    // ~102 goi thay vi ~203 o buffer 405, ~68 thay vi ~270 o buffer 270).
+    // R-E#1: virtH<=324 cung gop 2 hang (cu step=1, 270 luot chinh + 135
+    // luot soft = 405 goi/khung o zoom mac dinh) — con ~135 chinh + ~68
+    // soft = ~203. Khong bo han pass vi bong nha san/thuyen tren nuoc van
+    // thay duoc.
+    const step = maxScreenY >= 405 ? 4 : this.buffer.height > 324 ? 4 : 2;
     for (let sy = yStart; sy < yEnd; sy += step) {
       const wave = windSwayQ(time, sy * 0.48, rippleAmp(sy) * windAmp(1), WIND_FREQ_RIPPLE); // P8: rung doc pha gio, bien do tang theo hang
       targetCtx.drawImage(this.buffer, 0, sy, w, step, wave, sy, w, step);

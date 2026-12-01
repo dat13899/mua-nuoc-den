@@ -504,6 +504,40 @@ export class ChemistryGrid {
     return true;
   }
 
+  /**
+   * R-E#1: pham vi hang the gioi (world Y) cua cac o nuoc that trong tam
+   * nhin, de caller thu hep composite phan chieu chi con nhung hang co
+   * nuoc thay vi quet du 0..virtH. Dieu kien khop han voi clip cua
+   * beginWaterReflectionClip (nuoc that, khong tinh vung mua tam).
+   * Tra null khi khong co nuoc trong tam nhin.
+   */
+  waterRowRange(
+    viewLeft: number,
+    viewTop: number,
+    viewW: number,
+    viewH: number
+  ): { minY: number; maxY: number } | null {
+    const c0 = Math.max(0, Math.floor(viewLeft / this.cellSize));
+    const c1 = Math.min(this.cols - 1, Math.floor((viewLeft + viewW) / this.cellSize));
+    const r0 = Math.max(0, Math.floor(viewTop / this.cellSize));
+    const r1 = Math.min(this.rows - 1, Math.floor((viewTop + viewH) / this.cellSize));
+    const cs = this.cellSize;
+    let rMin = -1;
+    let rMax = -1;
+    for (let r = r0; r <= r1; r++) {
+      const rowOff = r * this.cols;
+      for (let c = c0; c <= c1; c++) {
+        if (this.surface[rowOff + c] === CHEM_WATER && !this.puddle[rowOff + c]) {
+          if (rMin < 0) rMin = r;
+          rMax = r;
+          break;
+        }
+      }
+    }
+    if (rMin < 0) return null;
+    return { minY: rMin * cs, maxY: (rMax + 1) * cs };
+  }
+
   /** Draws Kingdom Two Crowns animated horizontal scanline water shimmer ripples inside clip */
   endWaterReflectionClip(
     ctx: CanvasRenderingContext2D,
