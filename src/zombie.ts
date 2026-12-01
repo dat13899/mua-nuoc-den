@@ -1249,6 +1249,18 @@ export class Zombie {
     const drawW = (pSheet?.frameW ?? 28) * (pSheet?.tints ? 1 : 2);
     ctx.globalAlpha = 0.5;
     ctx.fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), 2);
+    // G1-07: 4 loai toi mau nhat (WALKER/DIVER/RUNNER/CLIMBER) them vien sang mau
+    // loai day hon 1px o dau + 1 dai o vai, de ban dem van phan biet duoc nhau.
+    if (
+      this.type === ZombieType.WALKER ||
+      this.type === ZombieType.DIVER ||
+      this.type === ZombieType.RUNNER ||
+      this.type === ZombieType.CLIMBER
+    ) {
+      ctx.globalAlpha = 0.65;
+      ctx.fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), 3);
+      ctx.fillRect(-Math.round(drawW * 0.3), -drawH + 12, Math.round(drawW * 0.6), 2);
+    }
     ctx.globalAlpha = 1;
     for (const [ex, ey] of eyes) {
       ctx.fillStyle = eyeColor;
