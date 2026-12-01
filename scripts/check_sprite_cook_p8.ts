@@ -118,4 +118,14 @@ assert.ok(!plantSrc.includes('Math.sin(time * 1.3'), 'plant_sprites con sin(time
 assert.ok(plantSrc.includes('const sw = windSwayQ(time, x, wind * 1.5, WIND_FREQ_FAST);'), 'drawDienDien chua doc windSwayQ');
 assert.ok(plantSrc.includes('const x = Math.sin(n * 127.1) * 43758.5453;'), 'ham rnd (hash theo vi tri) phai giu nguyen');
 
+
+// --- P8-6: da (re tren khong) doc wind.ts ---
+const banyanSrc = fs.readFileSync(root + 'src/banyan.ts', 'utf8');
+assert.ok(banyanSrc.includes("import { windSway } from './wind';"), 'banyan chua import windSway');
+assert.ok(!banyanSrc.includes('Math.sin(time'), 'banyan con sin(time) roi (re tren khong)');
+assert.ok(banyanSrc.includes('windSway(time, i, 10, 1.3)'), 're dem dai ra chua doc windSway');
+assert.ok(banyanSrc.includes('windSway(time, i * 0.7, 6, 1.1) : windSway(time, i, 2, 0.6);'), 're chinh chua doc windSway (dem 6 / ngay 2)');
+assert.ok(banyanSrc.includes('windSway(time, i * 0.9 + 2, 4, 1.1) : windSway(time, i + 1, 2, 0.6);'), 're phu chua doc windSway (dem 4 / ngay 2)');
+close(windSway(2.5, 3, 10, 1.3), Math.sin(2.5 * 1.3 + 3) * 10, 're dem dai ra phai = sin(time*1.3+i)*10');
+
 console.log('check_sprite_cook_p8: OK (1 nguon gio chung + dong nhat so hoc voi cong thuc cu)');
