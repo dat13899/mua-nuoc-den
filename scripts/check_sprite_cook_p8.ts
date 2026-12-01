@@ -1,0 +1,78 @@
+// Self-check: gio P8 SpriteCook — 1 nguon gio chung (src/wind.ts).
+// - windSway(time, phase, amp, freq) = sin(time*freq + phase)*amp: tai t = 0
+//   tra ve dung gia tri cu nen doi sang doc wind.ts khong lam anh doi dot ngot.
+// - 2 nhom khong chung nhip: cay lon cham (WIND_FREQ_SLOW 0.9), co/la nhanh
+//   (FAST 1.3 / GRASS 1.8), rung song (RIPPLE 4.8); lech pha theo vi tri/seed.
+// - Game cap nhat (huong, manh) 1 lan/khung qua setWind(1, weather.wind);
+//   windAmp(amp) = amp dung nhu cu khi troi quang (strength 0.3).
+// Chay: node --import ./scripts/ts-resolve.mjs scripts/check_sprite_cook_p8.ts
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  windPhase, windSway, windSwayQ, phaseFor, wind, setWind, getWind, windAmp,
+  WIND_FREQ_SLOW, WIND_FREQ_FAST, WIND_FREQ_GRASS, WIND_FREQ_RIPPLE,
+} from '../src/wind.ts';
+
+const root = new URL('..', import.meta.url).pathname;
+const windSrc = fs.readFileSync(root + 'src/wind.ts', 'utf8');
+const gameSrc = fs.readFileSync(root + 'src/game.ts', 'utf8');
+const close = (a: number, b: number, msg: string) => assert.ok(Math.abs(a - b) < 1e-12, `${msg}: ${a} != ${b}`);
+
+// --- P8-1: wind.ts co du API + hang so tan so ---
+assert.ok(windSrc.includes('export const WIND_FREQ_SLOW = 0.9;'), 'thieu WIND_FREQ_SLOW = 0.9');
+assert.ok(windSrc.includes('export const WIND_FREQ_FAST = 1.3;'), 'thieu WIND_FREQ_FAST = 1.3');
+assert.ok(windSrc.includes('export const WIND_FREQ_GRASS = 1.8;'), 'thieu WIND_FREQ_GRASS = 1.8');
+assert.ok(windSrc.includes('export const WIND_FREQ_RIPPLE = 4.8;'), 'thieu WIND_FREQ_RIPPLE = 4.8');
+assert.equal(WIND_FREQ_SLOW, 0.9, 'WIND_FREQ_SLOW phai 0.9 (nhip dua cu)');
+assert.equal(WIND_FREQ_FAST, 1.3, 'WIND_FREQ_FAST phai 1.3 (nhip dien dien cu)');
+assert.equal(WIND_FREQ_GRASS, 1.8, 'WIND_FREQ_GRASS phai 1.8 (nhip co cu)');
+assert.equal(WIND_FREQ_RIPPLE, 4.8, 'WIND_FREQ_RIPPLE phai 4.8 (nhip rung song cu)');
+for (const fn of ['export function windPhase', 'export function windSway', 'export function windSwayQ', 'export function phaseFor', 'export function wind', 'export function setWind', 'export function getWind', 'export function windAmp']) {
+  assert.ok(windSrc.includes(fn), `wind.ts thieu ${fn}`);
+}
+
+// --- P8-1: dong nhat so hoc voi cong thuc cu (tai t = 0 va tong quat) ---
+close(windPhase(0, 1.7, 0.9), 1.7, 'windPhase t=0 phai = phase cu');
+close(windPhase(2.5, 1.7, 0.9), 2.5 * 0.9 + 1.7, 'windPhase = time*freq + phase');
+// Dua: sin(time*0.9 + seed)*3 — 7 tu the.
+close(windSway(0, 1.7, 3, 0.9), Math.sin(1.7) * 3, 'dua t=0 phai = sin(seed)*3');
+close(windSway(2.5, 1.7, 3, 0.9), Math.sin(2.5 * 0.9 + 1.7) * 3, 'dua phai = sin(time*0.9+seed)*3');
+assert.equal(windSwayQ(0, 1.7, 3, 0.9), Math.round(Math.sin(1.7) * 3), 'dua swayQ t=0 phai = round(sin(seed)*3)');
+assert.ok(Number.isInteger(windSwayQ(1.3, 0.4, 3, 0.9)), 'swayQ phai tra so nguyen (key cache)');
+// Chuoi: sin(time*1.1 + seed)*2 — 5 tu the.
+close(windSway(2.5, 2.3, 2, 1.1), Math.sin(2.5 * 1.1 + 2.3) * 2, 'chuoi phai = sin(time*1.1+seed)*2');
+// Dien dien: sin(time*1.3 + x)*wind*1.5.
+close(windSway(2.5, 0.5, 1.5, 1.3), Math.sin(2.5 * 1.3 + 0.5) * 1.5, 'dien dien phai = sin(time*1.3+x)*wind*1.5');
+// Co tranh: sin(clock*1.8 + x*0.013 + seed*6)*(2 + wind*8).
+close(windSway(2.5, 0.013 * 100 + 0.7 * 6, 2 + 0.3 * 8, 1.8), Math.sin(2.5 * 1.8 + 0.013 * 100 + 0.7 * 6) * (2 + 0.3 * 8), 'co phai = sin(clock*1.8+x*0.013+seed*6)*(2+wind*8)');
+// Da (re tren khong): sin(time*1.1 + i*0.7)*6; re duoi: sin(time*0.6 + i)*2.
+close(windSway(2.5, 3 * 0.7, 6, 1.1), Math.sin(2.5 * 1.1 + 3 * 0.7) * 6, 'da dem phai = sin(time*1.1+i*0.7)*6');
+close(windSway(2.5, 3, 2, 0.6), Math.sin(2.5 * 0.6 + 3) * 2, 'da ngay phai = sin(time*0.6+i)*2');
+// Rung song phan chieu: sin(sy*0.48 + time*4.8)*amp.
+close(windSway(2.5, 10 * 0.48, 1.6, 4.8), Math.sin(10 * 0.48 + 2.5 * 4.8) * 1.6, 'rung song phai = sin(sy*0.48+time*4.8)*amp');
+
+// --- P8-1: phaseFor + wind() + windAmp ---
+assert.equal(phaseFor(100, 200), phaseFor(100, 200), 'phaseFor phai xac dinh (khong random moi khung)');
+assert.ok(phaseFor(100, 200) >= 0 && phaseFor(100, 200) < Math.PI * 2, 'phaseFor phai trong [0, 2pi)');
+assert.ok(Math.abs(phaseFor(100, 200) - phaseFor(101, 200)) > 1e-9, 'phaseFor phai lech theo vi tri');
+{
+  const w0 = wind(0, 100, 200);
+  const w1 = wind(1, 100, 200);
+  assert.ok(w1.phase > w0.phase, 'wind().phase phai tang theo thoi gian');
+  assert.equal(w0.dir, 1, 'gio mac dinh thoi ve dong (+1, nhu mua nghieng)');
+}
+close(windAmp(3, 0.3), 3, 'windAmp troi quang (0.3) phai = amp dung nhu cu');
+assert.ok(windAmp(3, 1) > 3, 'windAmp mua/gio chuong phai manh hon troi quang');
+close(windAmp(3, 0), 3 * 0.85, 'windAmp gio lang (0) = 0.85x');
+{
+  setWind(1, 0.9);
+  assert.equal(getWind().strength, 0.9, 'setWind/getWind phai nho strength');
+  setWind(1, 0.3);
+  assert.equal(getWind().strength, 0.3, 'setWind phai tra ve troi quang sau test');
+}
+
+// --- P8-1: game.ts noi setWind 1 lan/khung ---
+assert.ok(gameSrc.includes(`import { setWind } from './wind';`), 'game.ts chua import setWind');
+assert.ok(gameSrc.includes('setWind(1, this.weather.wind); // P8'), 'game.ts chua cap nhat gio moi khung sau weather.update');
+
+console.log('check_sprite_cook_p8: OK (1 nguon gio chung + dong nhat so hoc voi cong thuc cu)');

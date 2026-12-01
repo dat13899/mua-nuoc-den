@@ -55,6 +55,7 @@ import { Atmosphere } from './atmosphere';
 import { qualityGates, leafCountFor, type GraphicsQuality } from './graphics_quality';
 import { FpsCounter } from './fps_counter';
 import { Weather } from './weather';
+import { setWind } from './wind';
 import { UltFx } from './ult_fx';
 import { renderRiverBackdrop } from './river_backdrop';
 import { TextOverlay } from './text_overlay';
@@ -8017,6 +8018,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.atmosphere.update(dt, this.camera.virtualWidth, this.camera.virtualHeight, this.camera, this.daylight() * (1 - this.weather.intensity), Math.min(1, this.dayCycle.state.darkness / 0.7), this.nightOmens.event === 'KHONG_TRANG', this.weather.wind, leafCountFor(this.graphicsQuality, 26), qualityGates(this.graphicsQuality).kitchenSmoke ? this.parallax.campfires : []);
       if (this.lighting.weatherEnabled) {
         const ev = this.weather.update(dt, this.camera, this.camera.virtualWidth, this.camera.virtualHeight);
+        setWind(1, this.weather.wind); // P8: 1 nguon gio chung — cap nhat (huong, manh) moi khung
         if (ev === 'START') this.ui.showEventBanner('Trời kéo mây giông, mưa sắp đổ xuống sông', 3200);
         else if (ev === 'BOLT') {
           this.sound.playThunder();
