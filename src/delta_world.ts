@@ -173,6 +173,14 @@ const FINE = 8; // elevation grid resolution in world units
 const PLAZA_SCALE = 0.75;
 const WATER_RES = 4; // water mask resolution in world units (2x2 virtual pixels)
 const LOW_WATER = 0.12;
+/** P1 SpriteCook: muc nuoc tham chieu CO DINH de bake truong khoang cach toi bo
+ *  (giua trieu — bo chi lech vai cell khi trieu len/xuong, mat thuong khong thay;
+ *  bake theo muc hien tai thi truong phai tinh lai moi khi trieu dich). */
+const SHORE_REF_LINE = LOW_WATER + 0.155;
+/** P1: cap khoang cach toi bo (cell WATER_RES = 4 world): >15 cell (~60 world) coi nhu giua song. */
+const SHORE_DIST_CAP = 15;
+/** P1: cap khoang cach huong (cell): du cho dai sang ven bo doi dien nang (10 cell) + du phong. */
+const SHORE_DIR_CAP = 24;
 
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
@@ -1242,6 +1250,93 @@ export class DeltaWorld {
   private waterRow = 0;
   private waterRebuilding = false;
 
+  /**
+   * P1 SpriteCook: khoang cach toi bo gan nhat (cell, Chebyshev 2-pass, cap
+   * SHORE_DIST_CAP) — bake 1 lan cung waterElev o muc tham chieu SHORE_REF_LINE.
+   * 0 = kho (chi doc o o nuoc). Dai sau key theo truong nay thay vi chi theo
+   * do sau: vien sang <3 cell, giua toi >7 cell (bai ao). Step 2 se chuyen
+   * ve private khi rebuildWater doc chung.
+   */
+  shoreDist: Uint8Array | null = null;
+  /**
+   * P1: khoang cach toi bo gan nhat theo 4 huong chinh (cell, cap SHORE_DIR_CAP),
+   * thu tu [+x dong, -x tay, +y nam, -y bac] — phuc vu dai sang troi: dai sang
+   * nam sat bo doi dien mat troi/trang (doc tu day_cycle shadowDir).
+   */
+  shoreDir: Uint8Array[] | null = null;
+  /** P1: thoi gian bake truong bo (ms) — kiem chung ngan sach sinh map (<50 ms). */
+  shoreBakeMs = 0;
+
+  /**
+   * P1: bake truong khoang cach toi bo (Chebyshev 2-pass: moi o nuoc = so cell
+   * toi o kho gan nhat) + khoang cach 4 huong (quet 1 luot moi huong). Chi chay
+   * 1 lan cung waterElev (map khong doi trong run); chi phi O(N) ~6 luot quet
+   * luoi, do bang shoreBakeMs. Khong tinh lai moi khung, khong tinh theo
+   * waterLine hien tai (xem SHORE_REF_LINE).
+   */
+  private buildShoreFields(w: number, h: number) {
+    const t0 = performance.now();
+    const elev = this.waterElev!;
+    const n = w * h;
+    const dist = new Uint8Array(n);
+    for (let i = 0; i < n; i++) dist[i] = elev[i] >= SHORE_REF_LINE ? 0 : 255;
+    // Luot xuoi: 4 o da quet (trai, tren-trai, tren, tren-phai).
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (dist[i] === 0) continue;
+        let d = dist[i];
+        if (x > 0 && dist[i - 1] < 250 && dist[i - 1] + 1 < d) d = dist[i - 1] + 1;
+        if (x > 0 && y > 0 && dist[i - w - 1] < 250 && dist[i - w - 1] + 1 < d) d = dist[i - w - 1] + 1;
+        if (y > 0 && dist[i - w] < 250 && dist[i - w] + 1 < d) d = dist[i - w] + 1;
+        if (x + 1 < w && y > 0 && dist[i - w + 1] < 250 && dist[i - w + 1] + 1 < d) d = dist[i - w + 1] + 1;
+        dist[i] = d;
+      }
+    }
+    // Luot nguoc: 4 o con lai (phai, duoi-phai, duoi, duoi-trai).
+    for (let y = h - 1; y >= 0; y--) {
+      for (let x = w - 1; x >= 0; x--) {
+        const i = y * w + x;
+        if (dist[i] === 0) continue;
+        let d = dist[i];
+        if (x + 1 < w && dist[i + 1] < 250 && dist[i + 1] + 1 < d) d = dist[i + 1] + 1;
+        if (x + 1 < w && y + 1 < h && dist[i + w + 1] < 250 && dist[i + w + 1] + 1 < d) d = dist[i + w + 1] + 1;
+        if (y + 1 < h && dist[i + w] < 250 && dist[i + w] + 1 < d) d = dist[i + w] + 1;
+        if (x > 0 && y + 1 < h && dist[i + w - 1] < 250 && dist[i + w - 1] + 1 < d) d = dist[i + w - 1] + 1;
+        dist[i] = d;
+      }
+    }
+    for (let i = 0; i < n; i++) if (dist[i] > SHORE_DIST_CAP) dist[i] = SHORE_DIST_CAP;
+    this.shoreDist = dist;
+    // Khoang cach 4 huong: moi huong quet 1 luot tu phia do ve. O kho = 0.
+    const dE = new Uint8Array(n);
+    const dW = new Uint8Array(n);
+    const dS = new Uint8Array(n);
+    const dN = new Uint8Array(n);
+    for (let y = 0; y < h; y++) {
+      for (let x = w - 1; x >= 0; x--) {
+        const i = y * w + x;
+        dE[i] = elev[i] >= SHORE_REF_LINE ? 0 : x + 1 < w ? Math.min(SHORE_DIR_CAP, dE[i + 1] + 1) : SHORE_DIR_CAP;
+      }
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        dW[i] = elev[i] >= SHORE_REF_LINE ? 0 : x > 0 ? Math.min(SHORE_DIR_CAP, dW[i - 1] + 1) : SHORE_DIR_CAP;
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      for (let y = h - 1; y >= 0; y--) {
+        const i = y * w + x;
+        dS[i] = elev[i] >= SHORE_REF_LINE ? 0 : y + 1 < h ? Math.min(SHORE_DIR_CAP, dS[i + w] + 1) : SHORE_DIR_CAP;
+      }
+      for (let y = 0; y < h; y++) {
+        const i = y * w + x;
+        dN[i] = elev[i] >= SHORE_REF_LINE ? 0 : y > 0 ? Math.min(SHORE_DIR_CAP, dN[i - w] + 1) : SHORE_DIR_CAP;
+      }
+    }
+    this.shoreDir = [dE, dW, dS, dN];
+    this.shoreBakeMs = performance.now() - t0;
+  }
+
   private rebuildWater(rowsBudget = Infinity) {
     if (!this.waterCanvas || !this.waterCtx || !this.waterImage) {
       this.waterCanvas = document.createElement('canvas');
@@ -1257,6 +1352,7 @@ export class DeltaWorld {
     if (!this.waterElev) {
       this.waterElev = new Float32Array(w * h);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) this.waterElev[y * w + x] = this.elevationAt(x * WATER_RES, y * WATER_RES);
+      this.buildShoreFields(w, h);
     }
     const elev = this.waterElev;
     const data = new Uint32Array(this.waterImage.data.buffer);
