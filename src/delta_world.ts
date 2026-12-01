@@ -5,6 +5,7 @@
 import type { MapId } from './types';
 import { CHAPTERS, hash2, valueNoise, type ChapterLayout, type PoiKind, type SurvivorRole, type Seg, type Rect } from './delta_chapters';
 import { mulberry32 } from './delta_gen';
+import { WATER_RAMP, WATER_RAMP_BLACK, WET_SHINE_HEX } from './style_ref';
 
 export type { PoiKind } from './delta_chapters';
 
@@ -1408,18 +1409,25 @@ export class DeltaWorld {
     const y1 = Math.min(h, y0 + rowsBudget);
     const line = this.waterTargetLine;
     const pack = (r: number, g: number, b: number, a: number) => ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
+    // P1: moi tone nuoc doc tu ramp trong src/style_ref.ts (khong literal rieng):
+    // WATER_RAMP[0..5] = FOAM/LAP/SHALLOW/MID/DEEP/ABYSS, [7..8] = WET/DAMP,
+    // [9] = SKY (dai sang troi); ho den dung WATER_RAMP_BLACK[0..5]. Alpha
+    // giu nguyen nhu truoc (ho den dam hon nuoc thuong 1 chut).
+    const tone = (hex: string, a: number) =>
+      pack(parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16), a);
     const black = this.layout.water === 'BLACK';
-    const FOAM = black ? pack(190, 168, 204, 230) : pack(226, 236, 214, 240);
-    const LAP = black ? pack(120, 96, 140, 190) : pack(150, 178, 150, 190);
-    const SHALLOW = black ? pack(72, 50, 86, 150) : pack(102, 136, 108, 140);
-    const MID = black ? pack(40, 24, 52, 220) : pack(54, 104, 104, 205);
-    const DEEP = black ? pack(18, 10, 26, 240) : pack(34, 74, 86, 230);
-    const ABYSS = black ? pack(8, 4, 12, 250) : pack(22, 50, 66, 242);
-    const WET = pack(36, 26, 18, 80);
-    const DAMP = pack(52, 40, 26, 45);
-    const WET_SHINE = pack(120, 110, 90, 60);
-    // P1: dai sang troi — WATER_RAMP[9] #eef4e0 (step 3 doi sang doc tu ramp).
-    const SKY = pack(238, 244, 224, 200);
+    const R = black ? WATER_RAMP_BLACK : WATER_RAMP;
+    const A = black ? [230, 190, 150, 220, 240, 250] : [240, 190, 140, 205, 230, 242];
+    const FOAM = tone(R[0], A[0]);
+    const LAP = tone(R[1], A[1]);
+    const SHALLOW = tone(R[2], A[2]);
+    const MID = tone(R[3], A[3]);
+    const DEEP = tone(R[4], A[4]);
+    const ABYSS = tone(R[5], A[5]);
+    const WET = tone(WATER_RAMP[7], 80);
+    const DAMP = tone(WATER_RAMP[8], 45);
+    const WET_SHINE = tone(WET_SHINE_HEX, 60);
+    const SKY = tone(WATER_RAMP[9], 200);
 
     // P1: dao nghich huong nang tinh 1 lan cho ca rebuild (moi o nuoc dung
     // phep nhan thay vi 4 phep chia khi do khoang cach doc tia).

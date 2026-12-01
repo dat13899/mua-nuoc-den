@@ -20,11 +20,35 @@
 export const STYLE_LIGHT = { dir: 'top-left', rimTop: 1.2, rimLeft: 1.08, shade: 0.84 } as const;
 
 /**
+ * Ramp ho den 6 mau (P1, song song WATER_RAMP[0..5]): ho den dung bang tim
+ * rieng, khong dung ramp nuoc thuong. Alpha rieng theo tung tone (xem
+ * rebuildWater, src/delta_world.ts).
+ */
+export const WATER_RAMP_BLACK = [
+  '#bea8cc', // 0 foam — bot mep tim nhat
+  '#78608c', // 1 lap — mep nuoc vot tim
+  '#483256', // 2 shallow — nuoc nong tren day tim
+  '#281834', // 3 mid — nuoc vua tim dam
+  '#120a1a', // 4 deep — nuoc sau tim den
+  '#08040c', // 5 abyss — giua ho tim den nhat
+] as const;
+
+/**
+ * Vet bong troi tren bun uot — QUYET DINH P1 (da chot): GIU, khong gop vao
+ * WATER_RAMP. Ly do: day la mau BUN (mud shine, alpha 60, chi tren dai am
+ * vua lo khi nuoc rut), khong phai tone nuoc; gop vao ramp nuoc se thanh 11
+ * mau, pha vo dinh nghia "10 mau ramp nuoc" cua bai ao. Check khoa
+ * (scripts/check_sprite_cook_water.ts) cho phep rieng mau nay trong
+ * rebuildWater, ngoai ra khong literal nuoc nao khac.
+ */
+export const WET_SHINE_HEX = '#786e5a' as const;
+
+/**
  * Ramp nuoc 10 mau (P1). 0-8 la 9 tone that (FOAM/LAP/SHALLOW/MID/DEEP/ABYSS/
  * WET/DAMP trong rebuildWater + riverShallow cua DELTA_PALETTE); 9 la dải
- * sang troi de xuat cho P1 (chua dung trong code). WET_SHINE #786e5a (vet
- * bong troi tren bun uot) chua dua vao ramp — P1 quyet giu hay gop khi lam
- * dai uot-kho.
+ * sang troi (P1 da dua vao game: pixel SKY dither gan bo doi dien nang,
+ * ban dem thanh vet trang). WET_SHINE #786e5a (vet bong troi tren bun uot)
+ * GIU NGOAI ramp — xem WET_SHINE_HEX o tren (quyet dinh P1, khong gop).
  */
 export const WATER_RAMP = [
   '#e2ecd6', // 0 foam — bot mep (FOAM)

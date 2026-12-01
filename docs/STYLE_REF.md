@@ -94,12 +94,17 @@ code; **đề xuất** = chưa dùng, chỉ đưa vào game ở phase ghi kèm.
 | 6 | `#8fbcae` | Nước nông lúc ròng | `DELTA_PALETTE.riverShallow` |
 | 7 | `#241a12` | Wet — bùn ướt vừa lộ | WET |
 | 8 | `#34281a` | Damp — bùn ẩm khô dần | DAMP |
-| 9 | `#eef4e0` | **Đề xuất (P1)** — dải sáng trời trên mặt sông | mới |
+| 9 | `#eef4e0` | **Đã dùng (P1)** — dải sáng trời trên mặt sông | P1 (`rebuildWater` SKY) |
 
 Ghi chú: thân nước hiện đã gọn (9 tone thật, dither Bayer 6 dải sâu) — P1 chỉ
 thêm dải sáng trời + trường khoảng cách tới bờ, không vẽ lại thân nước.
-`WET_SHINE` `#786e5a` (vệt bóng trời trên bùn ướt, alpha 60) chưa đưa vào ramp —
-P1 quyết giữ hay gộp khi làm dải ướt-khô.
+`WET_SHINE` `#786e5a` (vệt bóng trời trên bùn ướt, alpha 60) — **quyết định P1
+(đã chốt): GIỮ ngoài ramp**, không gộp. Lý do: đây là màu bùn (mud shine, chỉ
+trên dải ẩm vừa lộ khi nước rút), không phải tone nước; gộp vào ramp nước sẽ
+thành 11 màu, phá vỡ định nghĩa "10 màu ramp nước" của bài ao. Check khóa
+(`scripts/check_sprite_cook_water.ts`) cho phép riêng màu này trong
+`rebuildWater`, ngoài ra không literal nước nào khác. Hồ đen dùng ramp riêng
+`WATER_RAMP_BLACK` 6 màu (`#bea8cc` → `#08040c`, xem `src/style_ref.ts`).
 
 ### 3.2 Đất/bùn — `MUD_RAMP` (8 màu)
 
