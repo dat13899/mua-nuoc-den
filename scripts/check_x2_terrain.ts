@@ -18,7 +18,7 @@ function pngSize(p: string): [number, number] {
 // Nhung dong con ghi 1x la anh chua toi luot x2 trong pass.
 const EXPECTED: Record<string, [number, number]> = {
   'public/assets/pixel/prop_campfire.png': [192, 26],
-  'public/assets/pixel/prop_tree.png': [24, 20],
+  'public/assets/pixel/prop_tree.png': [48, 40],
   'public/assets/pixel/prop_crate.png': [18, 10],
   'public/assets/pixel/prop_pylon.png': [18, 14],
   'public/assets/pixel/prop_turret.png': [18, 11],
@@ -56,4 +56,4 @@ assert.ok(
   'tree: draw 48x40 world khong doi'
 );
 
-console.log('check_x2_terrain: OK (campfire 2x, cac anh khac dung kich thuoc hien tai)');
+console.log('check_x2_terrain: OK (campfire 2x, tree 2x, cac anh khac dung kich thuoc hien tai)');

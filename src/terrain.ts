@@ -1668,7 +1668,7 @@ export class TerrainManager {
     ctx.fillStyle = 'rgba(6, 8, 18, 0.55)';
     ctx.fillRect(-16, -2, 32, 6);
     if (GameAssets.isReady(treeImg)) {
-      // 24x20 native -> 48x40 world units (exact 1:1 texel)
+      // 48x40 native -> 48x40 world units (1 texel = 1 world unit, x2)
       ctx.drawImage(treeImg, -24, -40, 48, 40);
     } else {
       ctx.fillStyle = '#38281c';
