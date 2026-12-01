@@ -112,6 +112,10 @@ export class UIController {
   /** Pass HUD: chuoi su kien day du (chua gom +N), hien o man tam dung */
   clockLabelFull: string | null = null;
   clockSub: string | null = null;
+  /** H3: pill ngay/gio ngan (NGÀY n · hh:mm · thoi tiet) + pill dot ngan
+   *  (DEM n · CON X QUAI / NUOC t% / arena fallback o syncHUD). */
+  dayPill: string | null = null;
+  wavePill: string | null = null;
   /** Day/night maps: text for the rest bar (null hides it) and its button label (null hides the button) */
   restHint: string | null = null;
   restButton: string | null = null;
@@ -883,7 +887,7 @@ export class UIController {
     // Fix text: tieu de dong ho khong tach cum tu — doi khoang trang trong moi
     // doan (giua cac dau " · ") thanh nbsp de "LÒ CÒ" khong tach thanh "LÒ /
     // CÒ" (text-wrap: balance van co the ngat o dau " · ").
-    const waveTitle = (this.clockLabel ?? `ĐỢT ${waveNum}`)
+    const waveTitle = (this.dayPill ?? this.clockLabel ?? `ĐỢT ${waveNum}`)
       .split(' · ')
       .map((s) => s.replace(/ /g, '\u00A0'))
       .join(' · ');

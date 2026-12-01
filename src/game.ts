@@ -1620,6 +1620,8 @@ export class Game {
     this.sound.ambienceNight = this.dayCycle.isNight;
     if (!delta) {
       this.ui.clockLabel = null;
+      this.ui.dayPill = null;
+      this.ui.wavePill = null;
       return;
     }
     // Final chapter: the last night does not end while Mẹ Nước Đen lives
@@ -2972,6 +2974,30 @@ export class Game {
       night && remaining > 0
         ? `${hh}:${mm} · ${tod} · ${remaining} NGƯỜI CHÌM`
         : `${hh}:${mm} · ${tod} · NƯỚC ${Math.round(delta.tide * 100)}% ${rising ? '↑' : '↓'}`;
+    // H3: pill ngay/gio + pill dot ngan (mockup v5) — khong mang ca chuoi
+    // su kien nhu clockLabel. Bang nhan thoi tiet M5 (plan 4.3): mua/giong
+    // theo weather.intensity truoc, roi theo buoi; dem theo su kien trang
+    // cua dem do (KHONG_TRANG / TRANG_RAM / TRANG_MAU), khong co su kien
+    // trang thi chi 'ĐÊM'.
+    const intensity = this.weather?.intensity ?? 0;
+    const weatherLabel =
+      intensity >= 0.7 ? 'GIÔNG'
+      : intensity >= 0.35 ? 'MƯA'
+      : night
+        ? this.nightOmens.event === 'KHONG_TRANG' ? 'ĐÊM KHÔNG TRĂNG'
+        : this.nightOmens.event === 'TRANG_RAM' ? 'TRĂNG RẰM'
+        : this.nightOmens.event === 'TRANG_MAU' ? 'TRĂNG MÁU'
+        : 'ĐÊM'
+      : t < 0.15 ? 'SÁNG SỚM'
+      : t < 0.4 ? 'NẮNG NHẸ'
+      : t < 0.5 ? 'NẮNG GẮT'
+      : 'CHẬP TỐI';
+    this.ui.dayPill = night
+      ? `ĐÊM ${Math.max(1, this.nightNumber)} · ${hh}:${mm} · ${weatherLabel}`
+      : `NGÀY ${this.nightNumber + 1} · ${hh}:${mm} · ${weatherLabel}`;
+    this.ui.wavePill = night
+      ? `ĐÊM ${Math.max(1, this.nightNumber)} · CÒN ${remaining} QUÁI`
+      : `NƯỚC ${Math.round(delta.tide * 100)}% ${rising ? '↑' : '↓'}`;
   }
 
   /** Surviving the third dawn: unlock the next chapter, or play the ending after the last. */
