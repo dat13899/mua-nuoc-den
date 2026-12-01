@@ -1728,23 +1728,68 @@ export class DeltaWorld {
       ctx.globalAlpha = 1;
     }
 
-    // Bọt sóng vỗ bờ: chấm bọt trắng nhấp nháy dọc mép nước nông, chạy theo triều;
-    // chỉ xét ô đã qua cửa hash rồi mới tra mặt nạ độ sâu theo ô (cellDepth).
-    // Triều lên thì dải bọt rộng và đậm hơn (nước vỗ mạnh vào bờ).
+    // P3 SpriteCook: song liem (lapping) — dai bot dut doan chay doc bo,
+    // nho ra/thut vao theo chu ky 5 s, 2 lan/vong (thay bot cham nhap nhay
+    // cu). phase(t,n) = 2π·n·t/5: so chu ky nguyen trong 5 s, khong vet
+    // noi khi lap.
+    // Do tu bo DA LAM MUOT (lapDist, bake o buildShoreFields — max-filter
+    // 5x5): chi ve o gan bo da lam muot (lapDist 2-6) chu khong ve o bai
+    // can giua song — khong thi moi khom co co 1 dai rieng (bai ao).
+    // CHINH SO VOI CONG THUC GOC (ring = 2/3 co dinh): bo tham chieu
+    // (SHORE_REF_LINE) lech khoi mep nuoc that 3-5 cell khi trieu thap/cao
+    // (do doc bo ~0.03/cell), nen ring co dinh se kho o trieu thap va
+    // chim giua vung nuoc o trieu cao; probe dem duoc ring 3 chi co 2
+    // diem/khung (vo hinh). Thay bang dai do sau hien tai (d 0.005 -
+    // lapOuter) — bam theo mep nuoc that o moi muc trieu — va "nho ra"
+    // bang cach mo rong lapOuter 0.03 -> 0.055 khi sin(phase(t,2)) > 0.35
+    // (2 lan/vong 5 s), nhu cong thuc ring goc.
+    // Quet tung cell (buoc 4 world): dai chi rong 1-2 cell nen luoi thua
+    // 16x8 bo lot gan het dai (probe: 2/3740 diem trung ring).
+    // along = toa do doc bo (cell): truc doc khi bo gan thang dung (bo
+    // gan nhat o dong/tay), truc ngang khi bo gan nam ngang. Trieu len
+    // thi dai bot dam hon (nuoc vo manh vao bo).
     const tide01 = Math.max(0, Math.min(1.3, (this.waterLine - LOW_WATER) / 0.31));
-    const foamEdge = 0.02 + 0.012 * tide01;
+    const lapPhase1 = (Math.PI * 2 * time) / 5;
+    const lapPhase2 = (Math.PI * 4 * time) / 5;
+    const lapOuter = Math.sin(lapPhase2) > 0.35 ? 0.055 : 0.03;
     ctx.globalAlpha = 0.4 + 0.3 * tide01;
     ctx.fillStyle = black ? '#c8b8d8' : '#eef4e4';
-    const fx0 = Math.floor(vLeft / 48) * 48;
-    const fy0 = Math.floor(vTop / 16) * 16;
-    for (let y = fy0; y < vTop + vH; y += 16) {
-      for (let x = fx0; x < vLeft + vW; x += 48) {
-        const hx = hash2(x, y);
-        if (hx < 0.6) continue;
-        const depth = this.cellDepth(x, y);
-        if (depth <= 0 || depth >= foamEdge) continue;
-        if ((tick + Math.floor(hx * 11)) % 10 > 5) continue;
-        ctx.fillRect(Math.round(x * 0.5) * 2, y, hx > 0.85 ? 6 : 4, 2);
+    {
+      const lapElev = this.waterElev;
+      const lapD = this.lapDist;
+      const sDir = this.shoreDir;
+      const lapGw = this.waterCanvas.width;
+      const lapGh = this.waterCanvas.height;
+      const lineNow = this.waterLine;
+      if (lapElev && lapD) {
+        const gx0 = Math.max(0, Math.floor(vLeft / WATER_RES));
+        const gx1 = Math.min(lapGw - 1, Math.ceil((vLeft + vW) / WATER_RES));
+        const gy0 = Math.max(0, Math.floor(vTop / WATER_RES));
+        const gy1 = Math.min(lapGh - 1, Math.ceil((vTop + vH) / WATER_RES));
+        for (let gy = gy0; gy <= gy1; gy++) {
+          const row = gy * lapGw;
+          for (let gx = gx0; gx <= gx1; gx++) {
+            const gi = row + gx;
+            const d = lineNow - lapElev[gi];
+            if (d <= 0.005 || d >= lapOuter) continue;
+            const ld = lapD[gi];
+            if (ld < 2 || ld > 6) continue;
+            let along = gx;
+            if (sDir) {
+              const dEW = Math.min(sDir[0][gi], sDir[1][gi]);
+              const dNS = Math.min(sDir[2][gi], sDir[3][gi]);
+              along = dEW <= dNS ? gy : gx;
+            }
+            const dash =
+              Math.sin(along * 0.55 - lapPhase2) + 0.6 * Math.sin(along * 0.23 + 1.3 - lapPhase1);
+            if (dash <= 0.55) continue;
+            // Moi cell "on" ve 1 doan 16x3 (can giua cell): cac doan ke nhau
+            // noi thanh vet dai 16-32 world, DAY 3px de doc duoc la "dai dut
+            // doan" chu khong lan voi cham shimmer/dot dai sang (2px, cung
+            // mau trang kem) — nhin that thay dot dai P1 at het vet liem.
+            ctx.fillRect(gx * WATER_RES - 6, gy * WATER_RES - 1, 16, 3);
+          }
+        }
       }
     }
     ctx.globalAlpha = 1;

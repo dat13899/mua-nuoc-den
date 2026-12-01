@@ -59,7 +59,12 @@ assert.ok(depth.includes('ensureCableSprite'), 'cap foreground phai bake thanh s
 const delta = fs.readFileSync(root + 'src/delta_world.ts', 'utf8');
 assert.ok(delta.includes('private waterCellDepth: Float32Array | null = null;'), 'phai co mat na do sau theo o 48x16');
 assert.ok(delta.includes('const depth = this.cellDepth(gx, y);'), 'shimmer phai tra cellDepth thay vi depthAt');
-assert.ok(delta.includes('const depth = this.cellDepth(x, y);'), 'bot phai tra cellDepth thay vi depthAt');
+// P3: dai song liem thay bot cham — doc do sau truc tiep tu waterElev
+// (baked san, O(1) moi cell) thay vi cellDepth; van cam depthAt moi o.
+assert.ok(
+  delta.includes('const depth = this.cellDepth(x, y);') || delta.includes('lineNow - lapElev[gi]'),
+  'bot/song liem phai tra do sau theo o (cellDepth hoac waterElev bake san) thay vi depthAt',
+);
 assert.ok(!delta.includes('const depth = this.depthAt(gx, y);') && !delta.includes('const depth = this.depthAt(x, y);'), 'renderWater khong goi depthAt cho shimmer/bot nua');
 
 
