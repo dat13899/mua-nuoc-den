@@ -139,6 +139,9 @@ export function migrateSave(parsed: Partial<MetaSaveData>, legacyBest: number): 
           village,
           meta,
           cashKept: Math.max(0, Math.floor(parsed.cashKept ?? 0)),
+          // H6: ky luc EXP — save cu thieu field thi mac dinh (khong can tang saveVersion).
+          playerBestLevel: Math.max(1, Math.floor(parsed.playerBestLevel ?? 1)),
+          playerTotalLevels: Math.max(0, Math.floor(parsed.playerTotalLevels ?? 0)),
   };
   return { data, report };
 }
@@ -221,6 +224,8 @@ export class MetaManager {
       village: defaultVillageSave(),
       meta: defaultRogueMeta(),
       cashKept: 0,
+      playerBestLevel: 1,
+      playerTotalLevels: 0,
     };
   }
 
