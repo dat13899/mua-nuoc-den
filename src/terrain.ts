@@ -1,7 +1,7 @@
-import { DeltaWorld } from './delta_world';
+import { DeltaWorld, DELTA_MAP } from './delta_world';
 import { renderFlames } from './ult_fx';
 import { Village } from './village';
-import { CHAPTERS, ChapterLayout, isRiverMap } from './delta_chapters';
+import { CHAPTERS, ChapterLayout } from './delta_chapters';
 import { generateChapter } from './delta_gen';
 
 /** Size of the generated river world (twice the old arenas on each side) */
@@ -42,9 +42,9 @@ export const MAP_CATALOG: MapMeta[] = [
   {
     id: 'BEN_DAU_NGUON',
     name: 'Bến Đầu Nguồn',
-    subtitle: 'Mùa Nước Đen · Chương 1',
+    subtitle: 'Mùa Nước Đen · Vô Tận',
     weather: 'SPORES',
-    description: 'Ngôi làng bên sông. Ngày nước ròng đi tìm những gì bị chôn vùi, đêm nước lên thì giữ lấy làng. Trụ qua ba đêm.',
+    description: 'Một khúc sông, vô tận đêm. Ngày nước ròng đi tìm những gì bị chôn vùi, đêm nước lên thì giữ lấy làng — đêm càng sâu, Người Chìm càng đông.',
   },
 ];
 
@@ -60,7 +60,7 @@ export class TerrainManager {
 
   worldWidth: number = 2400;
   worldHeight: number = 1800;
-  currentMap: MapId = 'BEN_DAU_NGUON';
+  currentMap: MapId = DELTA_MAP;
 
   walls: WallProp[] = [];
   barrels: BarrelProp[] = [];
@@ -92,8 +92,8 @@ export class TerrainManager {
   private floorBakedWithAsset: boolean = false;
   private animTime: number = 0;
 
-  constructor(mapId: MapId = 'BEN_DAU_NGUON') {
-    this.generateMap(mapId);
+  constructor() {
+    this.generateMap();
   }
 
   invalidateFloorCache() {
@@ -101,8 +101,8 @@ export class TerrainManager {
     this.floorCache = null;
   }
 
-  generateMap(mapId: MapId = this.currentMap) {
-    this.currentMap = mapId;
+  generateMap() {
+    this.currentMap = DELTA_MAP;
     this.walls = [];
     this.barrels = [];
     this.barricades = [];
@@ -121,9 +121,9 @@ export class TerrainManager {
     this.carWrecks = [];
     this.blastDoors = [];
 
-    // River chapters are a big generated world; the old arenas keep their size
-    this.worldWidth = isRiverMap(mapId) ? RIVER_WORLD_W : 2400;
-    this.worldHeight = isRiverMap(mapId) ? RIVER_WORLD_H : 1800;
+    // Single river map: always the big generated world (4800x3600)
+    this.worldWidth = RIVER_WORLD_W;
+    this.worldHeight = RIVER_WORLD_H;
     const W = this.worldWidth;
     const H = this.worldHeight;
     const wallThick = 40;
@@ -157,19 +157,9 @@ export class TerrainManager {
     this.addWall(W - wallThick, 120, wallThick, H - 120);
 
     this.delta = null;
-    if (isRiverMap(mapId)) {
-      // The three border walls become bamboo fences (drawn by the parapet path, no facade or shadow)
-      for (const w of this.walls.slice(1, 4)) w.isParapet = true;
-      this.buildDeltaMap(generateChapter(CHAPTERS[mapId], W, H));
-    } else if (mapId === 'BIO_LAB') {
-      this.buildBioLabMap();
-    } else if (mapId === 'HIGHWAY') {
-      this.buildHighwayMap();
-    } else if (mapId === 'SUBWAY_RUINS') {
-      this.buildSubwayMap();
-    } else {
-      this.buildSector04Map();
-    }
+    // The three border walls become bamboo fences (drawn by the parapet path, no facade or shadow)
+    for (const w of this.walls.slice(1, 4)) w.isParapet = true;
+    this.buildDeltaMap(generateChapter(CHAPTERS.BEN_DAU_NGUON, W, H));
 
     this.floorBakedWithAsset = false;
     this.buildFloorCache();
@@ -184,236 +174,6 @@ export class TerrainManager {
     }
     // Fuel and nitrogen (cryo) drums: freezing the water is a route to secrets
     layout.barrels.forEach((b) => this.addBarrel(b.x, b.y, 18, b.v));
-  }
-
-  private buildSector04Map() {
-    const W = this.worldWidth;
-    const H = this.worldHeight;
-    const cx = W / 2;
-    const cy = H / 2;
-    const bunkerW = 560;
-    const bunkerH = 420;
-    const doorSize = 140;
-
-    this.addWall(cx - bunkerW / 2, cy - bunkerH / 2, (bunkerW - doorSize) / 2, 32);
-    this.addWall(cx + doorSize / 2, cy - bunkerH / 2, (bunkerW - doorSize) / 2, 32);
-    this.addWall(cx - bunkerW / 2, cy + bunkerH / 2 - 32, (bunkerW - doorSize) / 2, 32);
-    this.addWall(cx + doorSize / 2, cy + bunkerH / 2 - 32, (bunkerW - doorSize) / 2, 32);
-    this.addWall(cx - bunkerW / 2, cy - bunkerH / 2, 32, (bunkerH - doorSize) / 2);
-    this.addWall(cx - bunkerW / 2, cy + doorSize / 2, 32, (bunkerH - doorSize) / 2);
-    this.addWall(cx + bunkerW / 2 - 32, cy - bunkerH / 2, 32, (bunkerH - doorSize) / 2);
-    this.addWall(cx + bunkerW / 2 - 32, cy + doorSize / 2, 32, (bunkerH - doorSize) / 2);
-
-    this.addBarricade(cx - 195, cy - 105, 80, 26, 260);
-    this.addBarricade(cx + 115, cy - 105, 80, 26, 260);
-    this.addBarricade(cx - 195, cy + 80, 80, 26, 260);
-    this.addBarricade(cx + 115, cy + 80, 80, 26, 260);
-
-    this.addWall(260, 240, 440, 36);
-    this.addWall(260, 460, 340, 36);
-    this.addWall(420, 680, 380, 36);
-    this.addWall(260, 900, 460, 36);
-    this.addWall(260, 240, 36, 480);
-
-    for (let x = W - 740; x < W - 200; x += 180) {
-      for (let y = 280; y < 840; y += 180) {
-        this.addWall(x, y, 54, 54);
-      }
-    }
-
-    this.addWall(300, H - 560, 36, 360);
-    this.addWall(540, H - 430, 36, 290);
-    this.addWall(300, H - 560, 330, 36);
-    this.addWall(W - 660, H - 480, 420, 36);
-    this.addWall(W - 660, H - 480, 36, 300);
-    this.addBarricade(W - 420, H - 480, 110, 36, 240);
-
-    this.addMud(740, 340, 240, 180, 0.42);
-    this.addMud(W - 860, H - 440, 220, 200, 0.42);
-    this.addMud(cx - 110, 180, 220, 150, 0.45);
-    this.addMud(cx - 110, H - 340, 220, 150, 0.45);
-
-    this.addShockPylon(cx + 150, cy - 310);
-    this.addShockPylon(cx - 150, cy + 310);
-
-    const barrels: { x: number; y: number; v: 'FUEL' | 'CRYO' }[] = [
-      { x: cx - bunkerW / 2 - 85, y: cy - bunkerH / 2 - 85, v: 'FUEL' },
-      { x: cx + bunkerW / 2 + 85, y: cy - bunkerH / 2 - 85, v: 'CRYO' },
-      { x: cx - bunkerW / 2 - 85, y: cy + bunkerH / 2 + 85, v: 'CRYO' },
-      { x: cx + bunkerW / 2 + 85, y: cy + bunkerH / 2 + 85, v: 'FUEL' },
-      { x: cx - 210, y: cy - 145, v: 'FUEL' },
-      { x: cx + 210, y: cy + 145, v: 'CRYO' },
-      { x: 340, y: 375, v: 'FUEL' },
-      { x: 670, y: 580, v: 'CRYO' },
-      { x: 340, y: 800, v: 'FUEL' },
-      { x: W - 650, y: 370, v: 'FUEL' },
-      { x: W - 470, y: 550, v: 'CRYO' },
-      { x: W - 290, y: 730, v: 'FUEL' },
-      { x: W - 650, y: 730, v: 'FUEL' },
-      { x: 420, y: H - 360, v: 'CRYO' },
-      { x: 620, y: H - 280, v: 'FUEL' },
-      { x: W - 510, y: H - 310, v: 'FUEL' },
-    ];
-    barrels.forEach((b) => this.addBarrel(b.x, b.y, 18, b.v));
-
-    // Blast Doors on West & East Bunker Thresholds
-    this.addBlastDoor(cx - bunkerW / 2, cy - doorSize / 2, 32, doorSize, cx - bunkerW / 2 + 58, cy);
-    this.addBlastDoor(cx + bunkerW / 2 - 32, cy - doorSize / 2, 32, doorSize, cx + bunkerW / 2 - 58, cy);
-  }
-
-  private buildBioLabMap() {
-    const W = this.worldWidth;
-    const H = this.worldHeight;
-    const cx = W / 2;
-    const cy = H / 2;
-
-    this.addWall(cx - 240, cy - 190, 190, 32);
-    this.addWall(cx + 50, cy - 190, 190, 32);
-    this.addWall(cx - 240, cy + 158, 190, 32);
-    this.addWall(cx + 50, cy + 158, 190, 32);
-
-    for (const side of [-1, 1]) {
-      const lx = cx + side * 520;
-      this.addWall(lx - 150, cy - 260, 300, 32);
-      this.addWall(lx - 150, cy + 228, 300, 32);
-      this.addWall(lx + side * 120, cy - 260, 32, 180);
-      this.addWall(lx + side * 120, cy + 80, 32, 180);
-      this.addBarricade(lx - 45, cy - 260, 90, 32, 260);
-      this.addBarricade(lx - 45, cy + 228, 90, 32, 260);
-    }
-
-    this.addMud(cx - 320, 210, 640, 220, 0.4);
-    this.addMud(cx - 320, H - 430, 640, 220, 0.4);
-    this.addMud(260, cy - 120, 220, 240, 0.44);
-    this.addMud(W - 480, cy - 120, 220, 240, 0.44);
-
-    this.addShockPylon(cx, cy - 290);
-    this.addShockPylon(cx, cy + 290);
-    this.addShockPylon(cx - 350, cy);
-
-    const barrels: { x: number; y: number; v: 'FUEL' | 'CRYO' }[] = [
-      { x: cx - 120, y: cy - 85, v: 'CRYO' },
-      { x: cx + 120, y: cy + 85, v: 'CRYO' },
-      { x: cx - 360, y: cy - 200, v: 'FUEL' },
-      { x: cx + 360, y: cy - 200, v: 'FUEL' },
-      { x: cx - 360, y: cy + 200, v: 'FUEL' },
-      { x: cx + 360, y: cy + 200, v: 'FUEL' },
-      { x: cx - 520, y: cy, v: 'CRYO' },
-      { x: cx + 520, y: cy, v: 'CRYO' },
-      { x: cx, y: 150, v: 'FUEL' },
-      { x: cx, y: H - 150, v: 'FUEL' },
-    ];
-    barrels.forEach((b) => this.addBarrel(b.x, b.y, 18, b.v));
-
-    // Laser Gates in North & South lab corridors
-    this.addLaserGate(cx - 50, cy - 182, 100, 16, cx - 80, cy - 135);
-    this.addLaserGate(cx - 50, cy + 166, 100, 16, cx + 80, cy + 135);
-
-    // Shootable Cryo Stasis Vats in West & East lab wings
-    this.addCryoVat(cx - 520, cy - 115);
-    this.addCryoVat(cx - 520, cy + 115);
-    this.addCryoVat(cx + 520, cy - 115);
-    this.addCryoVat(cx + 520, cy + 115);
-  }
-
-  private buildHighwayMap() {
-    const W = this.worldWidth;
-    const H = this.worldHeight;
-    const cx = W / 2;
-    const cy = H / 2;
-
-    const dividerXs = [240, 640, 1080, 1480, 1880];
-    for (const dx of dividerXs) {
-      this.addWall(dx, cy - 220, 250, 34);
-      this.addWall(dx + 80, cy + 186, 250, 34);
-    }
-
-    this.addWall(cx - 420, cy - 18, 220, 36);
-    this.addWall(cx + 200, cy - 18, 220, 36);
-    this.addBarricade(cx - 120, cy - 160, 100, 26, 250);
-    this.addBarricade(cx + 20, cy + 135, 100, 26, 250);
-
-    for (let x = 350; x < W - 300; x += 420) {
-      this.addWall(x, 220, 70, 70);
-      this.addWall(x, H - 290, 70, 70);
-    }
-
-    this.addMud(480, cy - 140, 210, 120, 0.44);
-    this.addMud(W - 720, cy + 30, 210, 120, 0.44);
-    this.addMud(cx - 130, 240, 260, 140, 0.44);
-    this.addMud(cx - 130, H - 380, 260, 140, 0.44);
-
-    this.addShockPylon(cx - 320, cy);
-    this.addShockPylon(cx + 320, cy);
-
-    const barrels: { x: number; y: number; v: 'FUEL' | 'CRYO' }[] = [
-      { x: cx - 220, y: cy - 100, v: 'FUEL' },
-      { x: cx + 220, y: cy + 100, v: 'CRYO' },
-      { x: 450, y: cy, v: 'FUEL' },
-      { x: 780, y: cy - 90, v: 'CRYO' },
-      { x: 780, y: cy + 90, v: 'FUEL' },
-      { x: W - 450, y: cy, v: 'FUEL' },
-      { x: W - 780, y: cy - 90, v: 'FUEL' },
-      { x: W - 780, y: cy + 90, v: 'CRYO' },
-      { x: 580, y: 310, v: 'FUEL' },
-      { x: W - 580, y: H - 310, v: 'CRYO' },
-    ];
-    barrels.forEach((b) => this.addBarrel(b.x, b.y, 18, b.v));
-
-    // Alarm-equipped Car Wrecks along the highway lanes (sized to match 1:1 64x22 pixel car sprite)
-    this.addCarWreck(cx - 320, cy - 125, 64, 26);
-    this.addCarWreck(cx + 220, cy - 125, 64, 26);
-    this.addCarWreck(cx - 260, cy + 75, 64, 26);
-    this.addCarWreck(cx + 310, cy + 75, 64, 26);
-  }
-
-  private buildSubwayMap() {
-    const W = this.worldWidth;
-    const H = this.worldHeight;
-    const cx = W / 2;
-    const cy = H / 2;
-
-    // Bottom track abandoned Subway Train Cars creating tactical cover alleys (North track cy-285 is active express line!)
-    const cars = [
-      { x: 340, y: cy + 235, w: 460, h: 95 },
-      { x: 1020, y: cy + 235, w: 360, h: 95 },
-      { x: 1600, y: cy + 235, w: 460, h: 95 },
-    ];
-    for (const c of cars) {
-      this.walls.push({ id: this.nextId++, type: PropType.WALL, x: c.x, y: c.y, width: c.w, height: c.h, isSubwayCar: true });
-    }
-
-    // Ticket-gate concrete pillars down the central concourse (keeping spawn cx,cy clear!)
-    for (const ox of [-380, -180, 180, 380]) {
-      this.addWall(cx + ox - 25, cy - 110, 50, 50);
-      this.addWall(cx + ox - 25, cy + 60, 50, 50);
-    }
-
-    this.addBarricade(cx - 260, cy - 35, 28, 70, 260);
-    this.addBarricade(cx + 232, cy - 35, 28, 70, 260);
-
-    // Flooded electrified track puddles (Mud)
-    this.addMud(520, cy - 110, 240, 220, 0.42);
-    this.addMud(W - 760, cy - 110, 240, 220, 0.42);
-    this.addMud(cx - 140, 180, 280, 130, 0.44);
-    this.addMud(cx - 140, H - 310, 280, 130, 0.44);
-
-    // 3 Shock Pylons in flooded concourse
-    this.addShockPylon(640, cy);
-    this.addShockPylon(W - 640, cy);
-    this.addShockPylon(cx, cy - 180);
-
-    const barrels: { x: number; y: number; v: 'FUEL' | 'CRYO' }[] = [
-      { x: 890, y: cy - 200, v: 'CRYO' },
-      { x: 1490, y: cy - 200, v: 'FUEL' },
-      { x: 890, y: cy + 205, v: 'FUEL' },
-      { x: 1490, y: cy + 205, v: 'CRYO' },
-      { x: cx - 280, y: cy + 120, v: 'CRYO' },
-      { x: cx + 280, y: cy - 120, v: 'FUEL' },
-      { x: 260, y: cy, v: 'FUEL' },
-      { x: W - 260, y: cy, v: 'CRYO' },
-    ];
-    barrels.forEach((b) => this.addBarrel(b.x, b.y, 18, b.v));
   }
 
   private buildFloorCache(assets?: GameAssets) {

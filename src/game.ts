@@ -1288,7 +1288,7 @@ export class Game {
     this.ctx = context;
 
     this.meta = new MetaManager();
-    this.terrain = new TerrainManager(this.selectedMap);
+    this.terrain = new TerrainManager();
     this.flowField = new FlowField(this.terrain.worldWidth, this.terrain.worldHeight);
     this.camera = new Camera(window.innerWidth, window.innerHeight);
     this.particles = new ParticleSystem();
@@ -5750,7 +5750,8 @@ export class Game {
     this.character = new Character();
     if (this.character) this.character.points += this.meta.data.upgrades.pointRank * 2;
     this.syncExpBar();
-    this.terrain.generateMap(mapId);
+    // M2+M3: generateMap khong tham so — chi con 1 map.
+    this.terrain.generateMap();
     // The world can change size between maps: rebuild everything that is laid out over it
     if (this.chemistry.worldWidth !== this.terrain.worldWidth || this.chemistry.worldHeight !== this.terrain.worldHeight) {
       this.chemistry = new ChemistryGrid(this.terrain.worldWidth, this.terrain.worldHeight);
