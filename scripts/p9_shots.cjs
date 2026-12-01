@@ -1,11 +1,11 @@
-// P9prep — bo anh chuan (chay tren master sau merge P5: d878fa3).
+// P9 — bo anh chuan khoa hoi quy (chay tren spritecook-p9 sau rebase len master b66fb73).
 // Usage: node scripts/p9_shots.cjs <tag>   e.g. node scripts/p9_shots.cjs p5
 // Chup cung seed/map/trang thai, 2 co landscape (1280x800 + 844x390):
 //   - 5 thoi diem: binh minh / trua / chieu / chap toi / dem (thoi tiet trong)
 //   - mua to luc trua (g.weather.force(1)), desktop + landscape
 // Log grade RGB + darkness + amb + meanRGB vung sach (khong HUD) moi anh de
 // so sanh bang so voi anh tung phase (spritecook-p6-*, spritecook-p5-*).
-// Dev server: npx vite --port 5180 --host 127.0.0.1  (trong worktree nay).
+// Dev server: ./node_modules/.bin/vite --port 5183 --host 127.0.0.1 (trong worktree nay).
 // Anh luu vao ~/workspace/pilot-previews/p9prep-<tag>-*.png
 let chromium;
 try {
@@ -16,10 +16,10 @@ try {
 }
 const fs = require('fs');
 const path = require('path');
-const { PNG } = require('/home/hatch/workspace/mua-nuoc-den-p9prep/node_modules/pngjs');
+const { PNG } = require('/home/hatch/workspace/mua-nuoc-den-p9/node_modules/pngjs');
 const TAG = process.argv[2] || 'base';
 const OUT = '/home/hatch/workspace/pilot-previews';
-const URL = 'http://localhost:5180/';
+const URL = 'http://localhost:5183/';
 const EXE = '/home/hatch/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell';
 
 const TIMES = [
@@ -68,7 +68,7 @@ function meanRGB(pngPath, rect) {
   await page.waitForFunction(() => window.game, null, { timeout: 60000 });
   await page.evaluate(() => {
     const g = window.game;
-    g.startNewRun(g.selectedOperator, 'BEN_DAU_NGUON');
+    g.startNewRun(g.selectedOperator); // P9: mot-map bo tham so mapId, thu 2 la difficulty
     document.getElementById('startDialog')?.close();
   });
   await page.waitForTimeout(3000);
@@ -131,7 +131,7 @@ function meanRGB(pngPath, rect) {
       try { window.game.particles.floatingTexts.length = 0; } catch (e) {}
     });
     await page.waitForTimeout(120);
-    const p = path.join(OUT, `p9prep-${TAG}-${name}.png`);
+    const p = path.join(OUT, `p9-${name}.png`);
     await page.screenshot({ path: p });
     const mean = meanRGB(p, RECT);
     console.log('SHOT', p, 'meanRGB', JSON.stringify(mean));
