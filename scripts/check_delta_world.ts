@@ -134,3 +134,77 @@ must(gameSrc, /causewayAnnouncedDay/, 'phai co co bao duong da chim 1 lan/ngay')
 must(gameSrc, /Nước ròng — đường đá chìm ra đền giữa hồ đã lộ/, 'phai bao duong da chim khi nuoc rong CH3');
 
 console.log('chapters OK');
+
+// Plaza 75%: sân thu còn 0.75 lần tuyến tính (rộng ×0.75, cao ×0.75).
+// Đo trên 5 seed cố định ở kích thước map sông thật (4800x3600): trước ~1060-1240x800-820,
+// sau 920x620 (w/2hw 0.75, h/2hh 0.77), 47 ô grid dùng được.
+import { generateChapter } from '../src/delta_gen.ts';
+{
+  const dwSrc = read('src/delta_world.ts');
+  must(dwSrc, /const PLAZA_SCALE = 0\.75;/, 'phai co PLAZA_SCALE = 0.75');
+  must(dwSrc, /\) \* PLAZA_SCALE;/, 'placePlaza phai nhan dich moc voi PLAZA_SCALE');
+  for (const seed of [11, 42, 777, 1234, 2024]) {
+    const L = generateChapter(CHAPTERS.BEN_DAU_NGUON, 4800, 3600, seed);
+    const w = new DeltaWorld(4800, 3600, L);
+    const pz = w.plaza;
+    const res = (w as any).plazaReserve as { hw: number; hh: number };
+    const rw = pz.w / (2 * res.hw);
+    const rh = pz.h / (2 * res.hh);
+    assert.ok(rw >= 0.7 && rw <= 0.82, `seed ${seed}: plaza w/2hw ${rw.toFixed(2)} phai ~0.75`);
+    assert.ok(rh >= 0.7 && rh <= 0.82, `seed ${seed}: plaza h/2hh ${rh.toFixed(2)} phai ~0.75`);
+    assert.ok(pz.x0 <= L.village.x && L.village.x <= pz.x1 && pz.y0 <= L.village.y && L.village.y <= pz.y1, `seed ${seed}: san phai chua tam lang`);
+    let cells = 0;
+    for (let i = 0; ; i++) { if (!w.plazaCell(i)) break; cells++; }
+    assert.ok(cells >= 30, `seed ${seed}: san phai co >= 30 o grid dung duoc (co ${cells})`);
+  }
+}
+console.log('plaza 75% OK');
+
+// Plaza grid: NPC dung random trong o grid con, khong dung tam o.
+// - plazaCellSpot(i) tra diem trong o (cach tam <= CELL/2), trong san, kho.
+// - 2 o ke nhau cho diem cach nhau >= 40 (CELL 96 - 2*lech toi da 24).
+// - Goi nhieu lan cho diem khac nhau (random that).
+// - claimPlazaCell/squareSpot dung grid (khong dung vong tron/xep tam o).
+{
+  const dwSrc2 = read('src/delta_world.ts');
+  must(dwSrc2, /plazaCellSpot\(i: number\): \{ x: number; y: number \} \| null/, 'phai co plazaCellSpot');
+  const gSrc = read('src/game.ts');
+  must(gSrc, /return d\.plazaCellSpot\(bestI\) \?\? best;/, 'claimPlazaCell phai tra diem random trong o');
+  must(gSrc, /const cell = this\.claimPlazaCell\(\);\s*\n\s*if \(cell\) return cell;/, 'squareSpot phai uu tien o grid truoc');
+  for (const seed of [11, 777]) {
+    const L = generateChapter(CHAPTERS.BEN_DAU_NGUON, 4800, 3600, seed);
+    const w = new DeltaWorld(4800, 3600, L);
+    const centers = [];
+    for (let i = 0; ; i++) {
+      const c = w.plazaCell(i);
+      if (!c) break;
+      centers.push(c);
+    }
+    assert.ok(centers.length >= 30, `seed ${seed}: phai co >= 30 o (co ${centers.length})`);
+    const seen = new Set();
+    for (let i = 0; i < Math.min(8, centers.length); i++) {
+      const s = w.plazaCellSpot(i);
+      assert.ok(s, `seed ${seed}: plazaCellSpot(${i}) phai co diem`);
+      assert.ok(Math.hypot(s.x - centers[i].x, s.y - centers[i].y) <= 48, `seed ${seed}: diem phai trong o (cach tam <= 48)`);
+      assert.ok(w.inPlaza(s.x, s.y), `seed ${seed}: diem phai trong san`);
+      assert.ok(w.elevationAt(s.x, s.y) > 0.4, `seed ${seed}: diem phai kho`);
+      seen.add(s.x.toFixed(3) + ',' + s.y.toFixed(3));
+    }
+    const spots = [];
+    for (let i = 0; i < centers.length; i++) spots.push(w.plazaCellSpot(i));
+    let adjMin = Infinity;
+    for (let i = 0; i < centers.length; i++) for (let j = i + 1; j < centers.length; j++) {
+      if (Math.hypot(centers[i].x - centers[j].x, centers[i].y - centers[j].y) === 96) {
+        adjMin = Math.min(adjMin, Math.hypot(spots[i].x - spots[j].x, spots[i].y - spots[j].y));
+      }
+    }
+    assert.ok(adjMin >= 40, `seed ${seed}: 2 o ke nhau phai cach nhau >= 40 (duoc ${adjMin.toFixed(1)})`);
+    const again = new Set();
+    for (let k = 0; k < 10; k++) {
+      const s = w.plazaCellSpot(0);
+      again.add(s.x.toFixed(3) + ',' + s.y.toFixed(3));
+    }
+    assert.ok(again.size >= 2, 'plazaCellSpot phai random (goi 10 lan phai cho >= 2 diem khac nhau)');
+  }
+}
+console.log('plaza grid OK');

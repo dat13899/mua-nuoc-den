@@ -6716,6 +6716,10 @@ export class Game {
           return { x: v.x, y: v.y + 60 };
         };
         const squareSpot = (i: number) => {
+          // Uu tien o grid con (nhu claimPlazaCell): dan dung gian deu tren san;
+          // het o moi dung vong tron quanh tam lang roi kep vao trong san.
+          const cell = this.claimPlazaCell();
+          if (cell) return cell;
           const a = i * 1.7;
           const px = v.x + Math.cos(a) * v.r * 0.28;
           const py = v.y + Math.sin(a) * v.r * 0.22;
@@ -6751,7 +6755,7 @@ export class Game {
         ({ people: this.people, doors: this.doors } = placeVillagers(delta.houses, spot, delta.village));
         this.seedAndLinkFolk();
         // Audit 10.2 (lat 2): dat tre/xac ghe/cay da tach sang run_setup.ts
-        placeKids(delta.plaza, this.kids);
+        placeKids(delta, this.kids);
         placeWrecks(delta, this.wrecks);
         placeBanyans(delta, v, this.paddies, this.banyans);
       }
@@ -11852,11 +11856,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** Cap o luoi san cho dan SQUARE: moi o la o con trong xa cac o da cap nhat co the
-   *  (lay tuan tu theo hang thi dan don het mot goc san); het o thi tra null de dung diem cu. */
+   *  (lay tuan tu theo hang thi dan don het mot goc san); het o thi tra null de dung diem cu.
+   *  Tra ve diem random trong o (plazaCellSpot), khong phai tam o, de dan khong dung
+   *  thanh hang ngay ngan; plazaClaimed van giu tam o de so sanh khoang cach on dinh. */
   private claimPlazaCell(): { x: number; y: number } | null {
     const d = this.terrain.delta;
     if (!d) return null;
     let best: { x: number; y: number } | null = null;
+    let bestI = -1;
     let bestD = -1;
     for (let i = 0; ; i++) {
       const c = d.plazaCell(i);
@@ -11867,10 +11874,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (m > bestD) {
         bestD = m;
         best = c;
+        bestI = i;
       }
     }
-    if (best) this.plazaClaimed.push(best);
-    return best;
+    if (!best) return null;
+    this.plazaClaimed.push(best);
+    return d.plazaCellSpot(bestI) ?? best;
   }
 
   /** One step toward (tx, ty) that never wades into deep water: try straight, then slide
