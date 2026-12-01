@@ -100,4 +100,14 @@ assert.ok(deltaSrc.includes("kind === 'BANANA' ? windSwayQ(time, seed, 2, 1.1) :
 assert.ok(deltaSrc.includes('const sway = windSwayQ(time, seed, 2, 1.1); // P8: cung khung sway voi renderBanana'), 'treeUprightCanvas BANANA chua doc windSwayQ');
 assert.equal(windSwayQ(2.5, 2.3, 2, 1.1), Math.round(Math.sin(2.5 * 1.1 + 2.3) * 2), 'chuoi swayQ phai = round(sin(time*1.1+seed)*2)');
 
+
+// --- P8-4: co tranh doc wind.ts ---
+const grassSrc = fs.readFileSync(root + 'src/grass.ts', 'utf8');
+assert.ok(grassSrc.includes("import { windSway, WIND_FREQ_GRASS } from './wind';"), 'grass chua import windSway/WIND_FREQ_GRASS');
+assert.ok(!grassSrc.includes('Math.sin(clock * 1.8'), 'grass con sin(clock*1.8) roi (co tranh)');
+assert.ok(grassSrc.includes('windSway(clock, k.x * 0.013 + k.seed * 6, 2 + wind * 8, WIND_FREQ_GRASS) + wind * 5;'), 'drawClump chua doc windSway');
+// Sinh map (patch/seed theo vi tri, khong theo thoi gian) giu nguyen — khong phai sway.
+assert.ok(grassSrc.includes('const patch = Math.sin(x * 0.006'), 'sinh dong co (patch) phai giu nguyen');
+assert.ok(grassSrc.includes('const seed = Math.abs(Math.sin(x * 12.9898 + y * 78.233)'), 'sinh seed co phai giu nguyen');
+
 console.log('check_sprite_cook_p8: OK (1 nguon gio chung + dong nhat so hoc voi cong thuc cu)');
