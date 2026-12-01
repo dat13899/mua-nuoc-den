@@ -2908,9 +2908,10 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
 /* B10: che do xay — an hop chat (theo mau body.narrator-showing cua H9). */
 body.build-mode .chat-box { display: none !important; }
 
-/* B12: danh sach phim pause xep luoi 2 cot (chi pause, khong dung
-   .controls-list cua dialog huong dan). */
-#pauseDialog .controls-list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; }
+/* B12 + Audit5-fix-ui (D#10): danh sach phim pause xep luoi 3 cot, MOI
+   CAP PHIM 1 O — truoc day moi li nhoi 2-4 cap, chu tu chay ngat giua
+   cum tu, dong duoi lom chom. O dai (E, B) wrap trong o cua minh. */
+#pauseDialog .controls-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 18px; }
 
 /* B13: hint cuon lobby — pill co dinh tren footer (footer co dinh o man thap). */
 #startDialog .lobby-scroll-hint { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 6; }
