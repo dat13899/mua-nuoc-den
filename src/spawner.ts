@@ -270,7 +270,7 @@ export class WaveSpawner {
     // V1 (sim_vo_tan): thua so mau phu (1+0,1*(w-3)) dong bang o wave 10 (1,7).
     const hpWaveFactor = 1 + Math.min(Math.max(0, this.currentWave - 3), 7) * 0.1;
     const hpScale =
-      diffHp * hpWaveFactor * nightHpMult(this.currentWave) * dangerHpMult(this.dangerLevel) * this.blessingHpMult;
+      diffHp * hpWaveFactor * nightHpMult(this.currentWave) * dangerHpMult(this.dangerLevel, this.currentWave) * this.blessingHpMult;
 
     if (this.bossPendingForWave && this.zombiesRemainingToSpawn <= Math.floor(this.totalZombiesInWave * this.nightBossSpawnFrac)) {
       this.bossPendingForWave = false;

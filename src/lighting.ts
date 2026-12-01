@@ -50,6 +50,8 @@ export class LightingSystem {
   ambientColor: [number, number, number] = [4, 7, 14];
   shadowsEnabled: boolean = true;
   weatherEnabled: boolean = true;
+  /** A#15: giam chop sang — flash thanh tint nhe thay vi sang choang. */
+  reduceFlash: boolean = false;
 
   private bursts: FlashBurst[] = [];
   private weatherParticles: WeatherDrop[] = [];
@@ -162,7 +164,8 @@ export class LightingSystem {
   }
 
   addFlash(x: number, y: number, radius: number = 220) {
-    this.bursts.push({ x, y, radius, alpha: 1.0 });
+    // A#15 reduceFlash: burst chi la tint nhe (alpha 0,25) thay vi chop trang.
+    this.bursts.push({ x, y, radius, alpha: this.reduceFlash ? 0.25 : 1.0 });
   }
 
   update(dt: number, viewW: number = 1280, viewH: number = 800) {
@@ -180,7 +183,8 @@ export class LightingSystem {
         this.nextThunderTimer -= dt;
         if (this.nextThunderTimer <= 0) {
           this.nextThunderTimer = 12 + Math.random() * 14;
-          this.lightningFlashAlpha = 0.38;
+          // A#15 reduceFlash: set chi lam toi bot di mot chut thay vi chop sang.
+          this.lightningFlashAlpha = this.reduceFlash ? 0.08 : 0.38;
         }
       }
 

@@ -60,6 +60,8 @@ export interface ArmoryActions {
   learnSkill: (k: SkillId) => void;
   bag: () => { title: string; items: { name: string; count: string; desc: string; color?: string }[] }[];
   buyAmmo: (slotIndex: number) => void;
+  /** A#11/M6: gia 1 goi dan o dem hien tai (tang theo dem). */
+  ammoPackPrice: (slotIndex: number) => number;
   buyMedkit: () => void;
   buyArmor: () => void;
   buyTurret: () => void;
@@ -789,14 +791,19 @@ export class UIController {
 
   /** Journal page card; stays longer for new discoveries so it can actually be read. */
   showNoteCard(title: string, text: string, isNew: boolean, found: number, total: number, metaLabel?: string) {
-    this.el('noteCardMeta').textContent = metaLabel ?? (isNew ? `Sổ tay · trang mới ${found}/${total}` : 'Sổ tay · đã đọc');
+    this.el('noteCardMeta').textContent = (metaLabel ?? (isNew ? `Sổ tay · trang mới ${found}/${total}` : 'Sổ tay · đã đọc')) + ' · bấm để tắt';
     this.el('noteCardTitle').textContent = title;
     this.el('noteCardText').textContent = text;
     const card = this.el('noteCard');
     card.removeAttribute('hidden');
     this.announce(`${title}. ${text}`);
     if (this.noteTimerId !== null) window.clearTimeout(this.noteTimerId);
-    this.noteTimerId = window.setTimeout(() => card.setAttribute('hidden', ''), isNew ? 9000 : 5000);
+    // A#16: 9s -> 4,5s (the tung che 1/3 man hinh luc boss fight) + bam de tat.
+    this.noteTimerId = window.setTimeout(() => card.setAttribute('hidden', ''), isNew ? 4500 : 3500);
+    card.onclick = () => {
+      if (this.noteTimerId !== null) window.clearTimeout(this.noteTimerId);
+      card.setAttribute('hidden', '');
+    };
   }
 
   showAchievementToast(ach: AchievementDef): void {
@@ -922,6 +929,9 @@ export class UIController {
       this.fearRow.toggleAttribute('hidden', survival.fear <= 1);
       this.fearFill.classList.toggle('high', survival.fear > 65);
       this.fearLabel.classList.toggle('danger', survival.fear > 65);
+      // A#17: so hien ro khi so cao — truoc day chi co thanh khong so, An Lang
+      // vo hinh. Nhan mac dinh "SỢ" (trong HTML) giu nguyen khi so thap.
+      this.setCachedText('fearLabel', this.fearLabel, survival.fear > 65 ? `SỢ ${Math.round(survival.fear)}` : 'SỢ');
       const resolveTxt = survival.resolve === 'GAN' ? 'GAN LÌ' : survival.resolve === 'HOANG' ? 'HOẢNG LOẠN' : '';
       this.setCachedText('resolve', this.resolveLabel, resolveTxt);
       this.resolveLabel.hidden = !resolveTxt;
@@ -1559,6 +1569,9 @@ export class UIController {
     if (glFx) glFx.checked = settings.glPostFxEnabled;
     const crt = this.el('setCrt') as HTMLInputElement | null;
     if (crt) crt.checked = settings.crtEnabled;
+    // A#15: toggle giam chop sang.
+    const rf = this.el('setReduceFlash') as HTMLInputElement | null;
+    if (rf) rf.checked = settings.reduceFlash ?? false;
 
     const emit = () => {
       onChange({
@@ -1571,6 +1584,7 @@ export class UIController {
         musicVolume: musVol ? parseInt(musVol.value, 10) / 100 : (settings.musicVolume ?? 1),
         sfxVolume: sfxVol ? parseInt(sfxVol.value, 10) / 100 : (settings.sfxVolume ?? 1),
         shakeScale: parseFloat(sk.value) || 0,
+        reduceFlash: rf ? rf.checked : (settings.reduceFlash ?? false),
         viewHeight: parseInt(zm.value, 10) || 270,
         glPostFxEnabled: glFx ? glFx.checked : settings.glPostFxEnabled,
         crtEnabled: crt ? crt.checked : settings.crtEnabled,
@@ -1578,6 +1592,7 @@ export class UIController {
     };
     if (glFx) glFx.onchange = emit;
     if (crt) crt.onchange = emit;
+    if (rf) rf.onchange = emit;
 
     if (ql) ql.onchange = emit;
     sh.onchange = emit;
@@ -1761,8 +1776,10 @@ export class UIController {
       const foot = document.createElement('div');
       foot.className = 'bag-foot';
       if (!w.isUnlocked) foot.appendChild(btn(`Mua súng · $${w.base.cost}`, player.cash < w.base.cost, () => actions.buyWeapon(this.armorySlot), 'main'));
-      else if (w.base.ammoPackCost > 0)
-        foot.appendChild(btn(`Mua ${w.base.ammoPackAmount} đạn · $${w.base.ammoPackCost}`, player.cash < w.base.ammoPackCost, () => actions.buyAmmo(this.armorySlot)));
+      else if (w.base.ammoPackCost > 0) {
+        const ammoPrice = actions.ammoPackPrice(this.armorySlot);
+        foot.appendChild(btn(`Mua ${w.base.ammoPackAmount} đạn · $${ammoPrice}`, player.cash < ammoPrice, () => actions.buyAmmo(this.armorySlot)));
+      }
       det.appendChild(foot);
       wrap.appendChild(det);
       body.appendChild(wrap);

@@ -56,6 +56,8 @@ export interface FloatingText {
   delay: number;
   color: string;
   fontSize: number;
+  /** A#8: 'dmg' = so sat thuong (hien ngay, khong xep hang); 'event' = chu su kien (xep hang 0,75s). */
+  channel?: 'event' | 'dmg';
 }
 
 export interface BloodDecal {
@@ -563,10 +565,36 @@ export class ParticleSystem {
   // ≈ 0,69s cua 1 dong) roi moi hien — het canh 4-5 dong chong len nhau
   // moi khi dem bat dau. Chu o cum khac (su kien o xa nguoi choi) khong bi
   // anh huong.
-  spawnFloatingText(text: string, x: number, y: number, color: string = '#fbbf24', fontSize: number = 14) {
+  spawnFloatingText(text: string, x: number, y: number, color: string = '#fbbf24', fontSize: number = 14, channel: 'event' | 'dmg' = 'event') {
     if (this.floatingTexts.length >= 42) this.floatingTexts.shift();
     const nx = x + MathUtils.randomRange(-10, 10);
-    const cluster = this.floatingTexts.filter((t) => Math.abs(t.x - nx) < 240);
+    // A#8: kenh SO SAT THUONG tach khoi kenh chu su kien — hien ngay (khong
+    // xep hang), song ~0,6s; cum qua 8 so thi thay so cu nhat thay vi cho doi.
+    // So ban 21 phat/s vao 1 cum khong con tre ~30s nhu truoc.
+    if (channel === 'dmg') {
+      const dmgInCluster = this.floatingTexts.filter((t) => t.channel === 'dmg' && Math.abs(t.x - nx) < 240);
+      if (dmgInCluster.length >= 8) {
+        const idx = this.floatingTexts.indexOf(dmgInCluster[0]);
+        if (idx >= 0) this.floatingTexts.splice(idx, 1);
+      }
+      this.floatingTexts.push({
+        id: this.nextTextId++,
+        text,
+        x: nx,
+        y,
+        vy: -48,
+        alpha: 1.0,
+        decay: 1.67,
+        delay: 0,
+        color,
+        fontSize,
+        channel,
+      });
+      return;
+    }
+    // Chu su kien chi xep hang voi chu su kien khac — so sat thuong (kenh dmg)
+    // khong day lui chu su kien.
+    const cluster = this.floatingTexts.filter((t) => t.channel !== 'dmg' && Math.abs(t.x - nx) < 240);
     const visibleInCluster = cluster.filter((t) => t.delay <= 0 && t.alpha > 0).length;
     const delay = cluster.length >= 2 ? (cluster.length - 1) * 0.75 : 0;
     this.floatingTexts.push({
@@ -580,6 +608,7 @@ export class ParticleSystem {
       delay,
       color,
       fontSize,
+      channel,
     });
   }
 

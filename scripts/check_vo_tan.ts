@@ -331,9 +331,16 @@ function mulberry32(seed: number): () => number {
   const waveIdx = gameSrc.indexOf('startNextWave()', duskIdx);
   ok(duskIdx !== -1 && waveIdx !== -1 && waveIdx > duskIdx, 'checkSectorUnlocks phai chay truoc startNextWave');
   // M6: sink/faucet theo dung moc dem + muc tieu surplus dem 20 <= +$10.000.
-  // V4-M6: gioi dem 20 thang du +$8.107 o nhat 100% (sim moi, co purse) — giam ~19 lan
-  // so voi +$157.613 cu; user chot 2026-12-01 chap nhan muc ~+$8k, muc tieu moi
-  // dem 20 <= +$10.000 (do thuc te +$8.167 khi co cung mieu).
+  // Audit 5 (A#2/A#11): sim cu bo qua Loc (+6%/cap, max +90%) nen so dem 20
+  // +$8.107 la thieu — thang du that la +$19.960 (Loc sau DPS) / +$29.236
+  // (Loc truoc). Sau khi dua Loc vao sim (mac dinh 'after'), siet decay
+  // (5/dem)^2,75 -> ^3,25, them sink lap lai (gia dan +4%/dem tu dem 6, phi
+  // sua tho +$10/dem sau dem 5) va dua kingBonus qua decay:
+  // gioi dem 20 (co sink + cung mieu) = +$3.769 -> DAT muc tieu <= +$10.000.
+  // Moc dem 10 moi: +$15.836, CHUA DAT muc +$10.000 — khoa tam o <= $16.000
+  // (muc chat nhat dat duoc) de chong hoi quy, CHO USER CHOT LAI chu khong
+  // tu doi muc tieu thanh 10000 khi chua dat. Duong Loc 'before' (max Loc
+  // dem ~3) van vuot o dem 20 (+$12.662) — chi duong 'after' (hop ly nhat) dat.
   const base = { killRate: 1, withSinks: true, withMieuOffer: true, collectRate: 1 };
   ok(voTanMoney(3, base).sinks === 0, 'song toi dem 3 sink phai = $0');
   ok(voTanMoney(5, base).sinks === 300, 'song toi dem 5 sink phai = $300 (Ben Phu)');
@@ -346,6 +353,14 @@ function mulberry32(seed: number): () => number {
   ok(voTanMoney(20, { ...base, withSinks: false }).sinks === 0, 'tat sink thi sinks phai = $0');
   ok(voTanMoney(20, { ...base, withMieuOffer: false }).faucet === 0, 'tat cung mieu thi faucet phai = $0');
   ok(voTanMoney(20, base).surplus <= 10000, `M6: gioi dem 20 thang du phai <= +$10.000, do ${voTanMoney(20, base).surplus}`);
+  // A#11: khoa them moc dem 10 — TAM o muc dat duoc (+$15.836 -> <= $16.000),
+  // muc tieu +$10.000 CHUA DAT, cho user chot lai (xem comment M6 o tren).
+  ok(voTanMoney(10, base).surplus <= 16000, `M6 dem 10: thang du tam khoa <= +$16.000 (muc tieu +$10.000 chua dat), do ${voTanMoney(10, base).surplus}`);
+  ok(voTanMoney(5, base).surplus <= 7000, `M6: dem 1-5 khong duoc pha (thang du dem 5 ~+$6.234), do ${voTanMoney(5, base).surplus}`);
+  // A#2: Loc phai anh huong sim — duong 'before' (max Loc som) thang du cao
+  // hon han duong 'after' o dem 20 (kiem chung Loc co trong sim).
+  ok(voTanMoney(20, { ...base, locMode: 'before' }).surplus > voTanMoney(20, { ...base, locMode: 'after' }).surplus, 'Loc phai co trong sim: duong before thang du phai cao hon after');
+  ok(voTanMoney(20, { ...base, locMode: 'none' }).surplus < voTanMoney(20, { ...base, locMode: 'after' }).surplus, 'Loc phai co trong sim: khong Loc thang du phai thap hon co Loc');
 }
 
 if (fails.length) { console.error('check_vo_tan: FAIL\n- ' + fails.join('\n- ')); process.exit(1); }

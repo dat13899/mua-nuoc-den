@@ -55,6 +55,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   glPostFxEnabled: true,
   crtEnabled: false,
   shakeScale: 1.0,
+  reduceFlash: false,
   bgmEnabled: true,
   muted: false,
   volume: 0.85,
@@ -138,6 +139,7 @@ export function migrateSave(parsed: Partial<MetaSaveData>, legacyBest: number): 
             glPostFxEnabled: parsed.settings?.glPostFxEnabled ?? DEFAULT_SETTINGS.glPostFxEnabled,
             crtEnabled: parsed.settings?.crtEnabled ?? DEFAULT_SETTINGS.crtEnabled,
             shakeScale: parsed.settings?.shakeScale ?? DEFAULT_SETTINGS.shakeScale,
+            reduceFlash: parsed.settings?.reduceFlash ?? DEFAULT_SETTINGS.reduceFlash,
             bgmEnabled: parsed.settings?.bgmEnabled ?? DEFAULT_SETTINGS.bgmEnabled,
             muted: parsed.settings?.muted ?? DEFAULT_SETTINGS.muted,
             volume:

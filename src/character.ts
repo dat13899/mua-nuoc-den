@@ -37,7 +37,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
   THUOC_NAM: { name: 'Thuốc nam bí truyền', active: true, cd: 45, desc: (r) => `Hồi ${25 + r * 15}% máu trong 5 giây.` },
   BUA_DINH: { name: 'Bùa định thân', active: true, cd: 42, desc: (r) => `Dán bùa: mọi Người Chìm quanh mình đứng im ${1.5 + r} giây.` },
   DAN_NOI: { name: 'Đạn nối', active: false, cd: 0, desc: (r) => `${r * 10}% phát bắn không tốn đạn.` },
-  PHAN_DON: { name: 'Uống máu', active: false, cd: 0, desc: (r) => `Mỗi nhát cận chiến trúng hồi ${r * 2} máu.` },
+  PHAN_DON: { name: 'Uống máu', active: false, cd: 0, desc: (r) => `Mỗi nhát cận chiến trúng hồi ${r * 8}% sát thương gây ra.` },
   NE_DON: { name: 'Né đòn', active: false, cd: 0, desc: (r) => `${r * 7}% né hẳn một đòn đánh.` },
 };
 export const SKILL_ORDER = Object.keys(SKILLS) as SkillId[];
@@ -55,9 +55,16 @@ export class Character {
   attrs: Record<Attr, number> = { THE: 0, BEN: 0, NHANH: 0, MANH: 0, NGAM: 0, LANH: 0, HIEM: 0, HUT: 0, GAN: 0, HOI: 0, SONG: 0, LOC: 0 };
 
   /** H6: duong cong EXP moi — need(L) = 150 + 75*(L-1): L1->2: 150, L5->6: 450,
-   *  tich luy toi cap 6: 1500 EXP (uoc tinh ~cap 6/run, kiem chung bang sim o H6). */
+   *  tich luy toi cap 6: 1500 EXP (uoc tinh ~cap 6/run, kiem chung bang sim o H6).
+   *  A#3: tu cap 21 tro di cong them bac thang 30*k(k+1)/2 (k = L-20) — kill/dem
+   *  o vo tan tang theo cap so nhan trong khi need tuyen tinh thi cap ~55 dem 20
+   *  la max het thuoc tinh (163 diem) + ky nang (27 diem). Cap <= 20 giu nguyen
+   *  de khong doi can bang run 3 dem (H6/sim_hud_exp). need(30)=3975, need(55)=23100. */
   get need() {
-    return 150 + (this.level - 1) * 75;
+    const base = 150 + (this.level - 1) * 75;
+    if (this.level <= 20) return base;
+    const k = this.level - 20;
+    return base + 30 * (k * (k + 1)) / 2;
   }
 
   /** Returns how many levels were gained */

@@ -59,6 +59,22 @@ const MIEU_OFFER_CASH = 60;
 
 const EVENTS: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM', 'DEM_YEN'];
 
+// A#2: he so Loc (game.ts: cashGain nhan 1 + LOC*0,06, toi da +90% o LOC 15).
+// Duong cap gioi theo sim_vo_tan (cap ~28 dem 10, ~43 dem 15, ~55 dem 20):
+// L(n) ~ 1 + 2,7n; diem thuoc tinh = 3*(L-1).
+// - 'after' (mac dinh, hop ly nhat): max MANH/LANH/HIEM truoc (~50 diem) roi
+//   moi do vao LOC — LOC max (~15) o dem ~8-9.
+// - 'before': do LOC truoc — LOC max o dem ~3.
+// - 'none': khong Loc (sim M6 cu — chi de doi chieu).
+export type LocMode = 'none' | 'after' | 'before';
+export function locLevelAtNight(night: number, mode: LocMode): number {
+  if (mode === 'none') return 0;
+  const pts = 3 * (1 + 2.7 * night - 1); // = 8,1*night
+  if (mode === 'after') return Math.min(15, Math.max(0, pts - 50));
+  return Math.min(15, pts);
+}
+export const LOC_PER_LEVEL = 0.06; // game.ts: 1 + LOC*0,06
+
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -74,6 +90,8 @@ export interface MoneyOpts {
   withSinks: boolean;
   withMieuOffer: boolean; // cung mieu moi ngay tu dem 20 (+$60/ngay)
   collectRate: number; // ti le nhat tien roi (1.0 = nhat het; <1 = that hon)
+  /** A#2: duong Loc — mac dinh 'after' (max DPS truoc, LOC max dem ~8). */
+  locMode?: LocMode;
 }
 export interface MoneyResult {
   surviveNights: number;
@@ -88,9 +106,11 @@ export interface MoneyResult {
 
 export function voTanMoney(surviveNights: number, opts: MoneyOpts, iters = 400, seed = 4242): MoneyResult {
   const rnd = mulberry32(seed);
+  const locMode: LocMode = opts.locMode ?? 'after';
   let nightSum = 0;
   for (let it = 0; it < iters; it++) {
     let runCash = 0;
+    let kingCash = 0; // F#5: thuong Vua Hoi Ma cong thang, khong bi ti le nhat anh huong
     for (let night = 1; night <= surviveNights; night++) {
       const ev = EVENTS[Math.floor(rnd() * EVENTS.length)];
       const bloodMoon = ev === 'TRANG_MAU';
@@ -98,22 +118,33 @@ export function voTanMoney(surviveNights: number, opts: MoneyOpts, iters = 400, 
       const kills = n * opts.killRate;
       const eliteChance = Math.min(0.18, 0.05 + (night - 2) * 0.025);
       const eliteMult = 1 + eliteChance * ELITE_SHARE * 1.0;
+      // A#2: tien roi giet quai nhan he so Loc nhu game that (tui bac thi KHONG
+      // nhan Loc — dung game.ts: tui bac chi nhan decay).
+      const locMult = 1 + LOC_PER_LEVEL * locLevelAtNight(night, locMode);
       // V4-M6: dung cashDropDecay(dem) cua game cho ca thuong giet lan boss.
-      let cash = kills * avgCashPerKill(night) * eliteMult * (bloodMoon ? 2 : 1) * cashDropDecay(night);
-      if (night % 3 === 0) cash += BOSS_CASH * (bloodMoon ? 2 : 1) * cashDropDecay(night); // boss dem (TYRANT/OVERLORD)
-      // Tui bac: ky vong (1/15) x $29,5 moi kill, cung suy giam theo dem.
+      let cash = kills * avgCashPerKill(night) * eliteMult * (bloodMoon ? 2 : 1) * cashDropDecay(night) * locMult;
+      if (night % 3 === 0) cash += BOSS_CASH * (bloodMoon ? 2 : 1) * cashDropDecay(night) * locMult; // boss dem (TYRANT/OVERLORD)
+      // F#5: thuong Vua Hoi Ma qua decay nhu game (720 x decay, cong thang,
+      // khong x0,5, khong Loc, khong bi ti le nhat anh huong).
+      if (night % 10 === 0) kingCash += 720 * cashDropDecay(night);
+      // Tui bac: ky vong (1/15) x $29,5 moi kill, cung suy giam theo dem (khong Loc).
       const purse = kills * (1 / 15) * 29.5 * cashDropDecay(night);
       runCash += (cash * NIGHT_CASH_MULT + purse) * opts.collectRate;
     }
-    nightSum += runCash;
+    nightSum += runCash + kingCash;
   }
   const nightCash = nightSum / iters;
   const dayCash = DAY_CASH * (surviveNights + 1);
-  // Tong kill de tinh dan: dung count ky vong (khong event) cho on dinh.
-  let totalKills = 0;
-  for (let night = 1; night <= surviveNights; night++) totalKills += voTanCount(night, PROPOSED_PARAMS) * opts.killRate;
-  const ammoCost = totalKills * AMMO_PER_KILL * ROUND_COST;
-  const repairCost = REPAIR_PER_NIGHT * surviveNights;
+  // A#11: dan + sua tang theo dem (sink lap lai duoc, dung game):
+  // - dan: gia goi x (1 + 0,04*max(0, dem-5)) moi dem (ammoPackPrice).
+  // - sua: $60/dem + $10 moi dem sau dem 5 (phi sua tho + go).
+  let ammoCost = 0;
+  let repairCost = 0;
+  for (let night = 1; night <= surviveNights; night++) {
+    const kills = voTanCount(night, PROPOSED_PARAMS) * opts.killRate;
+    ammoCost += kills * AMMO_PER_KILL * ROUND_COST * (1 + 0.04 * Math.max(0, night - 5));
+    repairCost += REPAIR_PER_NIGHT + 10 * Math.max(0, night - 5);
+  }
   const sinks = opts.withSinks ? (surviveNights >= 5 ? BEN_PHU_SINK : 0) + (surviveNights >= 20 ? MIEU_SINK : 0) : 0;
   const faucet = opts.withMieuOffer && surviveNights >= 20 ? MIEU_OFFER_CASH * (surviveNights - 20 + 1) : 0;
   const surplus = nightCash + dayCash - ammoCost - repairCost - sinks + faucet;
@@ -124,7 +155,7 @@ function fmt(n: number): string {
   return (n >= 0 ? '+' : '−') + '$' + Math.abs(Math.round(n)).toLocaleString('en-US');
 }
 function main(): void {
-  console.log(`Sim tien M6 (NIGHT_CASH_MULT=${NIGHT_CASH_MULT}, dan $1,67/kill, sua $60/dem, ngay $50/ngay):`);
+  console.log(`Sim tien M6 (NIGHT_CASH_MULT=${NIGHT_CASH_MULT}, dan $1,67/kill x(1+4%/dem tu dem 6), sua $60/dem +$10/dem sau dem 5, ngay $50/ngay, decay (5/dem)^3,25, Loc mac dinh 'after'):`);
   console.log('Nguoi GIOI (giet 100%, song toi dem N) — thang du/run, nhat 100% tien roi:');
   for (const n of [3, 5, 10, 15, 20, 30]) {
     const a = voTanMoney(n, { killRate: 1, withSinks: false, withMieuOffer: false, collectRate: 1 });
@@ -149,13 +180,22 @@ function main(): void {
   // M6 danh gia o ho so chuan "nguoi gioi" (giet 100%, nhat 100%) — muc tieu
   // moi (user chot 2026-12-01): thang du dem 20 <= +$10.000. Muc cu <= +$300/run
   // bo vi khong dat duoc: rieng dem 1-5 da thang du +$6.234 nen muon $300 phai
-  // dung kinh te dau run. Do thuc te V4-M6: dem 20 +$8.107, dinh dem 10 +$14.233,
-  // dem 30 -$7.524. Cac ti le nhat thap hon in ke de thay do nhay.
+  // dung kinh te dau run. Do thuc te V4-M6 (khong Loc): dem 20 +$8.107, dinh
+  // dem 10 +$14.233, dem 30 -$7.524. Cac ti le nhat thap hon in ke de thay do nhay.
   // (Truoc V4-M6, dong nay dung nhat 50% lam dai dien; doi sang 100% vi khi
   // thang du am o ti le thap, phep thu mot phia se tu "dat" vo nghia.)
-  const s20a = voTanMoney(20, { killRate: 1, withSinks: true, withMieuOffer: false, collectRate: 1 });
-  const s20b = voTanMoney(20, { killRate: 1, withSinks: true, withMieuOffer: false, collectRate: 0.5 });
-  const s20c = voTanMoney(20, { killRate: 1, withSinks: true, withMieuOffer: false, collectRate: 0.25 });
-  console.log(`\nM6 (muc tieu thang du nguoi gioi <= +$10.000, nhat 100%): dem 20 co sink: 100% = ${fmt(s20a.surplus)} | 50% = ${fmt(s20b.surplus)} | 25% = ${fmt(s20c.surplus)} -> ${s20a.surplus <= 10000 ? 'DAT' : 'CHUA DAT'}`);
+  // A#2/A#11 (Audit 5): in ca 3 duong Loc (mac dinh 'after' — duong danh gia
+  // chinh). Decay moi (5/dem)^3,25 + dan/sua tang theo dem. Moc dem 10 moi.
+  console.log('\nA#2 — 3 duong Loc (gioi, co sink, khong cung mieu, nhat 100%):');
+  for (const mode of ['none', 'after', 'before'] as const) {
+    const cells = [5, 10, 15, 20, 30].map((n) => `dem ${n} ${fmt(voTanMoney(n, { killRate: 1, withSinks: true, withMieuOffer: false, collectRate: 1, locMode: mode }).surplus)}`).join(' | ');
+    console.log(`  Loc ${mode.padEnd(6)}: ${cells}`);
+  }
+  const base = { killRate: 1, withSinks: true, withMieuOffer: false, collectRate: 1, locMode: 'after' as const };
+  const s10 = voTanMoney(10, base);
+  const s20a = voTanMoney(20, base);
+  const s20b = voTanMoney(20, { ...base, collectRate: 0.5 });
+  const s20c = voTanMoney(20, { ...base, collectRate: 0.25 });
+  console.log(`\nM6 (muc tieu thang du nguoi gioi <= +$10.000, nhat 100%, Loc sau DPS): dem 10 = ${fmt(s10.surplus)} -> ${s10.surplus <= 10000 ? 'DAT' : 'CHUA DAT (can user chot lai)'} | dem 20 co sink: 100% = ${fmt(s20a.surplus)} | 50% = ${fmt(s20b.surplus)} | 25% = ${fmt(s20c.surplus)} -> ${s20a.surplus <= 10000 ? 'DAT' : 'CHUA DAT'}`);
 }
 main();

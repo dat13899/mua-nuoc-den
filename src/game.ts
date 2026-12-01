@@ -1130,6 +1130,8 @@ export class Game {
   private postedGuards = new Set<number>();
   /** GĐ3: HP tho da sua tich luy theo folk (du 25 HP thi tru 1 go + 1 xp) */
   private folkRepairProg = new Map<number, number>();
+  /** A#11/M6: $ phi sua tho da tieu cho cong trinh dang sua (hien luc va xong). */
+  private folkRepairCash = new Map<number, number>();
   /** Ma Nắng: the noon ghost that shows when you are close to sunstroke */
   private maNang: { x: number; y: number; t: number } | null = null;
   /** Living tall grass on the dry high ground (river maps) */
@@ -1208,6 +1210,9 @@ export class Game {
   private ghosts: { x: number; y: number; t: number; life: number }[] = [];
   /** Sleeping Người Chìm nests guarding chests out on the mud flats */
   private nests: Nest[] = [];
+  /** A#5: hố bùn Kẻ Chui để lại khi trồi lên tại chỗ — làm chậm người chơi
+   * (0,5x) trong 6s, bẫy khu vực (khác hẳn Kẻ Lặn áp sát người chơi). */
+  private mudPits: { x: number; y: number; r: number; life: number }[] = [];
   private whisperT = 0;
   /** Heartbeat clock while Út Bóng holds her breath */
   private heartbeatTimer = 0;
@@ -1267,10 +1272,14 @@ export class Game {
   private flameSoundTick: number = 0;
   private minigunSoundTick: number = 0;
   private shakeScale: number = 1.0;
+  /** A#15: giam chop sang (set/no) — xem applySettings. */
+  private reduceFlash: boolean = false;
   /** Muc chat luong do hoa hien tai (Thap/Vua/Cao, mac dinh Vua) — cac he do hoa doc qua qualityGates() */
   graphicsQuality: GraphicsQuality = 'VUA';
 
   private hitStopTimer: number = 0;
+  /** A#7: moc thoi gian hit-stop giet thuong gan nhat (gioi han 1 lan/0,12s). */
+  private lastKillStopT: number = -10;
   private playerChemTick: number = 0;
   private zombieChemTick: number = 0;
   private laserGateTick: number = 0;
@@ -1389,6 +1398,9 @@ export class Game {
     this.meteors.spawnIntervalMult = qualityGates(s.graphicsQuality).extraSky ? 0.55 : 1;
     this.lighting.shadowsEnabled = s.shadowsEnabled;
     this.lighting.weatherEnabled = s.weatherEnabled;
+    // A#15: giam chop sang — set/no chi doi mau nhe thay vi chop trang.
+    this.reduceFlash = s.reduceFlash ?? false;
+    this.lighting.reduceFlash = this.reduceFlash;
     this.glCompositor?.setEnabled(s.glPostFxEnabled);
     document.body.classList.toggle('crt-on', s.crtEnabled);
     this.sound.bgmEnabled = s.bgmEnabled;
@@ -1600,6 +1612,35 @@ export class Game {
     return false;
   }
 
+  /** A#14: con Lân Tinh này có đang nằm trong vùng sáng không — ban ngày thì
+   * sáng khắp nơi; ban đêm thì ánh sáng người chơi (230 × playerLightMult),
+   * đèn lồng, lửa trại, lọ đom đóm, đèn mang theo. */
+  private isZombieLit(z: Zombie): boolean {
+    if (!this.dayCycle.isNight) return true;
+    const d = Math.hypot(this.player.x - z.x, this.player.y - z.y);
+    if (d <= 230 * this.lighting.playerLightMult) return true;
+    if (this.isInLanternLight(z.x, z.y)) return true;
+    if (this.jarT > 0 || this.fireflyJars > 0) return true;
+    if (this.player.attachments.has('LAMP')) return true;
+    if (this.parallax.campfires.some((c) => Math.hypot(c.x - z.x, c.y - z.y) < 190)) return true;
+    return false;
+  }
+
+  /** A#6: phía trước Kẻ Leo (hướng về người chơi) có tường/nhà/rào trong
+   * ~120 world không — chỉ khi đó nó mới được vào trạng thái leo. */
+  private hasWallAhead(z: Zombie): boolean {
+    const dx = this.player.x - z.x;
+    const dy = this.player.y - z.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ax = z.x + (dx / len) * 120;
+    const ay = z.y + (dy / len) * 120;
+    for (const b of this.terrain.barricades) {
+      if (b.isDestroyed) continue;
+      if (ax > b.x - 10 && ax < b.x + b.width + 10 && ay > b.y - 10 && ay < b.y + b.height + 10) return true;
+    }
+    return false;
+  }
+
   private discoverPage(id: string) {
     const page = JOURNAL_PAGES.find((p) => p.id === id);
     if (!page) return;
@@ -1708,7 +1749,9 @@ export class Game {
       // Me Nuoc Den (OVERLORD) thay TYRANT dem do, khong cong them.
       const overlordNight = this.nightNumber % 10 === 0;
       this.spawner.nightBossPending = this.nightNumber % 3 === 0 || overlordNight;
-      this.spawner.nightBossHpMult = this.nightNumber <= 2 ? 0.6 : 1;
+      // F#10: nightBossHpMult mac dinh 1 (spawner.ts:99) — boss dau tien la
+      // dem 3 (nightBossPending chi dung khi dem %3==0) nen nhanh 0,6 dem <=2
+      // la dead code, da xoa (truoc day: nightNumber <= 2 ? 0,6 : 1).
       this.spawner.nightBossSpawnFrac = this.nightNumber === 1 ? 0.25 : 0.65;
       this.spawner.nightBossVariant = overlordNight ? 'OVERLORD' : 'TYRANT';
       this.spawner.startNextWave();
@@ -1958,7 +2001,7 @@ export class Game {
         this.ghostKingId = -1;
         this.spawner.nightBossPending = true;
         this.spawner.nightBossVariant = 'OVERLORD';
-        this.ui.showEventBanner(`👑 MẸ NƯỚC ĐEN! Đêm hội thứ ${this.nightNumber}, Mẹ Nước Đen đội vương miện trồi lên. Hạ Mẹ được gấp 5 tiền + 1 bùa hiếm!`, 6500);
+        this.ui.showEventBanner(`👑 MẸ NƯỚC ĐEN! Đêm hội thứ ${this.nightNumber}, Mẹ Nước Đen đội vương miện trồi lên. Hạ Mẹ được thưởng tiền hội + 1 bùa hiếm!`, 6500);
         this.spawner.zombiesRemainingToSpawn *= 2;
         this.spawner.totalZombiesInWave *= 2;
         this.addShake(6, 0.8);
@@ -2331,10 +2374,10 @@ export class Game {
       }
     }
     if (crossed(0.7) && this.nightNumber >= 1 && !(this.fullMoonDay === this.nightNumber && this.fullMoonLanterns > 0)) {
-      // Vua hội ma chưa hạ được thì trốn lúc bình minh, mất phần thưởng gấp 5
+      // Vua hội ma chưa hạ được thì trốn lúc bình minh, mất phần thưởng tiền hội
       if (this.ghostKingNight === this.nightNumber && this.ghostKingId !== -1) {
         this.ghostKingId = -1;
-        this.particles.spawnFloatingText('Trời sáng, vua hội ma trốn mất — mất phần thưởng gấp 5', this.player.x, this.player.y - 70, '#c8b890', 11);
+        this.particles.spawnFloatingText('Trời sáng, vua hội ma trốn mất — mất phần thưởng tiền hội', this.player.x, this.player.y - 70, '#c8b890', 11);
       }
       const n = this.nightNumber >= 2 ? 2 : 1;
       for (let i = 0; i < n; i++) {
@@ -5759,6 +5802,7 @@ export class Game {
     this.riverNet = null;
     this.fishTrap = null;
     this.mudTraps = [];
+    this.mudPits = [];
     this.salvage = [];
     this.cafe = null;
     this.coffeeT = 0;
@@ -7251,6 +7295,23 @@ export class Game {
     ];
   }
 
+  /** A#11/M6: gia dan tang theo dem (sink lap lai duoc) — +4%/dem tu dem 6
+   * (dem 10 x1,2; dem 20 x1,6; dem 1-5 giu nguyen). Sim mo hinh dung he so nay. */
+  private ammoPackPrice(slotIdx: number): number {
+    const w = this.player.weapons[slotIdx];
+    if (!w) return 0;
+    return Math.round(w.config.ammoPackCost * (1 + 0.04 * Math.max(0, this.nightNumber - 5)));
+  }
+
+  /** F#6/A#11/M6: phi sua cong trinh bang tien mat — tho sua 1 cum 25 HP ton
+   * 1 go + phi $ tang theo dem (dem <= 5: $0; dem 6-10: $1; +$1 moi 5 dem).
+   * Het tien thi tho dung doi nhu het go (khong am tien). Sim mo hinh phi
+   * nay qua chi phi sua/dem tang dan. */
+  private repairCashFee(): number {
+    if (this.nightNumber <= 5) return 0;
+    return 1 + Math.floor((this.nightNumber - 6) / 5);
+  }
+
   private openArmory() {
     if (this.state !== GameState.PLAYING) return;
     this.state = GameState.PAUSED;
@@ -7345,11 +7406,13 @@ export class Game {
         },
         buyAmmo: (slotIdx) => {
           const w = this.player.weapons[slotIdx];
-          if (!w || !w.isUnlocked || this.player.cash < w.config.ammoPackCost) return;
-          this.player.cash -= w.config.ammoPackCost;
+          const price = this.ammoPackPrice(slotIdx);
+          if (!w || !w.isUnlocked || this.player.cash < price) return;
+          this.player.cash -= price;
           w.addReserveAmmo(w.config.ammoPackAmount);
           this.sound.playReload();
         },
+        ammoPackPrice: (slotIdx) => this.ammoPackPrice(slotIdx),
         buyArmor: () => {
           if (this.player.cash < 65 || this.player.armor >= this.player.maxArmor) return;
           this.player.cash -= 65;
@@ -7950,7 +8013,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // A storm dims the day toward slate grey; a lightning flash lights everything for an instant
     const storm = this.terrain.delta ? this.weather.intensity : 0;
     const darkness = Math.min(0.85, this.dayCycle.state.darkness + storm * 0.16);
-    this.lighting.ambientDarkness = darkness * (1 - this.weather.flash * 0.75);
+    // A#15 reduceFlash: set chi lam toi bot di mot chut thay vi chop sang toan man.
+    this.lighting.ambientDarkness = darkness * (1 - this.weather.flash * (this.reduceFlash ? 0.15 : 0.75));
     const amb = this.dayCycle.state;
     const grey = storm * 0.6;
     this.lighting.ambientColor[0] = Math.round(amb.ambR + (18 - amb.ambR) * grey);
@@ -8047,6 +8111,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.player.rooted = this.maDa > 0 || this.folkRootT > 0;
     {
       const p = this.player;
+      // A#5: hố bùn Kẻ Chui — đứng trong hố thì chậm một nửa (không lún như cát lún).
+      for (let i = this.mudPits.length - 1; i >= 0; i--) {
+        this.mudPits[i].life -= dt;
+        if (this.mudPits[i].life <= 0) this.mudPits.splice(i, 1);
+      }
+      if (!p.inSkiff && this.mudPits.some((m) => Math.hypot(m.x - p.x, (m.y - p.y) * 1.4) < m.r)) {
+        p.speedMultiplier *= 0.5;
+        p.grime.mud = Math.min(1, p.grime.mud + dt * 0.3);
+      }
       const qs = !p.inSkiff && !this.buffalo.riding && this.terrain.delta && this.terrain.delta.depthAt(p.x, p.y) === 0 ? this.quicksand.find((q) => Math.hypot(q.x - p.x, (q.y - p.y) * 1.4) < q.r) : null;
       if (qs && !p.isDashing) {
         this.sinkT += dt;
@@ -8589,7 +8662,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           z.x,
           z.y - 16,
           '#f0abfc',
-          isCrit ? 15 : 13
+          isCrit ? 15 : 13,
+          'dmg'
         );
         this.hitmarkerTimer = 0.14;
         this.hitmarkerKill = z.isDead;
@@ -8606,7 +8680,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const splitDmg = Math.round(damage * 0.55);
           z2.takeDamage(splitDmg, MathUtils.angle(firstHit.x, firstHit.y, z2.x, z2.y), 180);
           this.particles.spawnBeam(firstHit.x, firstHit.y, z2.x, z2.y, '#2de2e6', 5);
-          this.particles.spawnFloatingText(`TÁCH -${splitDmg}`, z2.x, z2.y - 14, '#2de2e6', 12);
+          this.particles.spawnFloatingText(`TÁCH -${splitDmg}`, z2.x, z2.y - 14, '#2de2e6', 12, 'dmg');
           if (z2.isDead) this.onZombieKilled(z2);
           if (++prisms >= 2) break;
         }
@@ -10877,17 +10951,33 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.folkRepairProg.set(f.id, prog);
         continue;
       }
+      // A#11/M6: sua 1 cum ton them phi $ tang theo dem; het tien thi dung
+      // doi nhu het go (khong am tien).
+      const fee = this.repairCashFee();
+      if (this.player.cash < fee) {
+        this.folkRepairProg.set(f.id, prog);
+        continue;
+      }
       const chunk = Math.min(BUILDER_WOOD_PER_HP, missing, prog);
       if (chunk <= 0) continue;
       target.health += chunk;
       this.folkRepairProg.set(f.id, prog - chunk);
       v.wood -= 1;
-      this.awardFolkXp(f.id, 1);
+      if (fee > 0) {
+        this.player.cash -= fee;
+        this.folkRepairCash.set(f.id, (this.folkRepairCash.get(f.id) ?? 0) + fee);
+      }
+      // F#6: tho +1 XP/10 HP sua (cum 25 HP = 2,5 XP) thay vi +1 XP/cum
+      // (= 1 go) — truoc day len cap 3 can 18 go + 450 HP, cham hon han
+      // cac vai khac (+2 XP/sang).
+      this.awardFolkXp(f.id, chunk / 10);
       if (target.health >= target.maxHealth) {
         this.syncPersistentVillage();
         const px = body ? body.x : target.x;
         const py = body ? body.y : target.y;
-        this.particles.spawnFloatingText('Thợ vá xong công trình!', px, py - 60, '#9fe8a8', 12);
+        const spent = this.folkRepairCash.get(f.id) ?? 0;
+        this.folkRepairCash.set(f.id, 0);
+        this.particles.spawnFloatingText(spent > 0 ? `Thợ vá xong công trình! (−$${spent} phí sửa)` : 'Thợ vá xong công trình!', px, py - 60, '#9fe8a8', 12);
       }
     }
   }
@@ -10983,6 +11073,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           anyWork = true;
           cash += vendorIncome(f.level);
           this.awardFolkXp(f.id, 2);
+        } else if (f.role === 'THO') {
+          // F#6: tho sua +2 XP/sang nhu cac vai khac (truoc day chi co XP
+          // theo cum sua, len cap 3 can 18 go + 450 HP).
+          this.awardFolkXp(f.id, 2);
+        } else if (f.role === 'DAN_THUONG') {
+          // F#6: dan thuong +1 XP/sang khi o lang (truoc day khong len cap).
+          this.awardFolkXp(f.id, 1);
         }
       }
       if (cash > 0) this.player.cash += cash;
@@ -12555,7 +12652,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const z = this.getActiveBoss();
     if (z && this.ghostKingNight === this.nightNumber && this.ghostKingId === -1) {
       this.ghostKingId = z.id;
-      this.ui.showEventBanner('👑 Vua hội ma đã trồi lên giữa đêm hội! Nó đội vương miện san hô — hạ nó được gấp 5 tiền + 1 bùa hiếm.', 5000);
+      this.ui.showEventBanner('👑 Vua hội ma đã trồi lên giữa đêm hội! Nó đội vương miện san hô — hạ nó được thưởng tiền hội + 1 bùa hiếm.', 5000);
     }
     if (z && !z.folk && z.bossVariant === 'TYRANT') {
       const left = FOLK_ORDER.filter((f) => !this.folkSeen.includes(f));
@@ -12998,7 +13095,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private hitSerpent(dmg: number, x: number, y: number) {
     const sp = this.serpent;
     if (!sp || !sp.hit(dmg)) return;
-    this.particles.spawnFloatingText(`-${Math.round(sp.state === 'BEACHED' ? dmg * 2 : dmg)}`, x, y - 30, sp.state === 'BEACHED' ? '#ffd27a' : '#e8e0c8', 11);
+    this.particles.spawnFloatingText(`-${Math.round(sp.state === 'BEACHED' ? dmg * 2 : dmg)}`, x, y - 30, sp.state === 'BEACHED' ? '#ffd27a' : '#e8e0c8', 11, 'dmg');
     if (sp.state === 'DEAD') {
       this.sound.playBossRoar();
       this.addShake(10, 0.5);
@@ -13104,8 +13201,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const helpless = z.stunTimer > 0 || z.trapSlow > 0 || [...this.nomHeld.values()].includes(z);
       const op = p.operator.id;
       const helplessMult = (1 + this.meta.data.upgrades.meleeRank * 0.06 + (this.dinhLv >= 3 ? 0.2 : 0) + (this.sharp ? 0.3 : 0)) * (!helpless ? 1 : id === 'LIEM' ? 3 : id === 'DAO_RUA' ? 2 : 1.5);
+      // A#18: PHAN_DON hoi theo % sat thuong can chien gay ra (hang 1: 8%, hang 3: 24%)
+      // thay vi 2-6 mau phang — can chien o vo tan sau khong con la tu sat nua.
+      const meleeDmg = Math.round(m.dmg * (1 + lv * 0.15) * helplessMult * (finisher ? 2 : 1) * (op === 'PHANTOM' ? 1.5 : 1) * (z.folk?.id === 'CHAN_TINH' ? 2 : 1) * (this.character ? 1 + this.character.attrs.MANH * 0.1 : 1));
       z.takeDamage(
-        Math.round(m.dmg * (1 + lv * 0.15) * helplessMult * (finisher ? 2 : 1) * (op === 'PHANTOM' ? 1.5 : 1) * (z.folk?.id === 'CHAN_TINH' ? 2 : 1) * (this.character ? 1 + this.character.attrs.MANH * 0.1 : 1)),
+        meleeDmg,
         Math.atan2(dy, dx),
         m.knock
       );
@@ -13117,7 +13217,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.chemistry.igniteAt(z.x, z.y, 30, 2.5);
       }
       hits++;
-      if (this.character?.rank('PHAN_DON')) p.health = Math.min(p.maxHealth, p.health + this.character.rank('PHAN_DON') * 2);
+      if (this.character?.rank('PHAN_DON')) p.health = Math.min(p.maxHealth, p.health + Math.max(1, Math.round(meleeDmg * 0.08 * this.character.rank('PHAN_DON'))));
       p.grime.blood = Math.min(1, p.grime.blood + 0.08);
       if (z.isDead) {
         if (this.dare?.kind === 'MELEE' && this.dayCycle.isNight) this.dare.n++;
@@ -15899,8 +15999,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 90 && this.dog.state !== 'DAZED') rate *= 0.55;
     }
     if (rate > 0 && this.character) rate *= 1 - this.character.attrs.GAN * 0.07;
-    // GĐ4: Ấn Lặng đang đeo — sợ tăng chậm hơn 20% (chỉ khi sợ đang tăng)
-    if (rate > 0 && isRogueCharmEquipped(this.meta.data.meta, 'BUA_LANG')) rate *= 0.8;
+    // GĐ4: Ấn Lặng đang đeo — sợ tăng chậm hơn 30% (chỉ khi sợ đang tăng)
+    if (rate > 0 && isRogueCharmEquipped(this.meta.data.meta, 'BUA_LANG')) rate *= 0.7;
     // GĐ5: phước Lòng gan/Lòng sắt — sợ tăng chậm hơn đêm nay.
     if (rate > 0) rate *= this.nightBlessingEffects().fearMult;
     if (this.resolve === 'GAN') rate = Math.min(rate, 0) - 5;
@@ -15921,7 +16021,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (this.resolve === 'GAN' && !p.isDead) p.health = Math.min(p.maxHealth, p.health + dt * 1.5);
     // Hallucinations: drowned silhouettes at the edge of sight that are gone when you look closer
-    if (this.fear > 78 && this.starBlessNight !== this.nightNumber && this.ghosts.length < 3 && Math.random() < dt * 0.6) {
+    // A#17: An Lang mien nhiem ao giac so cao (bua yeu nhat gio co hieu qua thay duoc).
+    if (this.fear > 78 && this.starBlessNight !== this.nightNumber && !isRogueCharmEquipped(this.meta.data.meta, 'BUA_LANG') && this.ghosts.length < 3 && Math.random() < dt * 0.6) {
       const a = Math.random() * Math.PI * 2;
       this.ghosts.push({ x: p.x + Math.cos(a) * 220, y: p.y + Math.sin(a) * 150, t: 0, life: 2.5 });
     }
@@ -16209,9 +16310,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** Hand the player a charm they don't have yet */
-  private giveCharm(source: string) {
+  /** Tra ve true neu tang duoc 1 bua chua co, false neu da du bua. */
+  private giveCharm(source: string): boolean {
     const left = CHARM_ORDER.filter((c) => !this.village.charms.includes(c));
-    if (!left.length) return;
+    if (!left.length) return false;
     const id: CharmId = left[Math.floor(Math.random() * left.length)];
     this.village.charms.push(id);
     if (id === 'HAT_SEN') {
@@ -16219,6 +16321,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.player.health += 30;
     }
     this.ui.showNoteCard(`${source}: ${CHARMS[id].name}`, CHARMS[id].desc, true, this.village.charms.length, CHARM_ORDER.length, `Bùa · ${this.village.charms.length}/${CHARM_ORDER.length}`);
+    return true;
   }
 
   private tryContextInteract() {
@@ -16253,7 +16356,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const dmg = inMud ? Math.round(pylon.damage * 1.5) : pylon.damage;
           this.particles.spawnLightningArc(pylon.x, pylon.y, z.x, z.y, '#38bdf8');
           z.takeDamage(dmg, MathUtils.angle(pylon.x, pylon.y, z.x, z.y), 140);
-          this.particles.spawnFloatingText(inMud ? `⚡${dmg} DÍNH NƯỚC!` : `⚡${dmg}`, z.x, z.y - 16, '#38bdf8', 13);
+          this.particles.spawnFloatingText(inMud ? `⚡${dmg} DÍNH NƯỚC!` : `⚡${dmg}`, z.x, z.y - 16, '#38bdf8', 13, 'dmg');
           if (z.isDead) {
             killedByPylon = true;
             this.onZombieKilled(z);
@@ -16403,7 +16506,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             this.lastHitBy = 'axit phun';
             this.sound.playPlayerHurt();
             this.addShake(4, 0.15);
-            this.particles.spawnFloatingText(`-${a.damage}`, this.player.x, this.player.y - 24, '#a3e635', 14);
+            this.particles.spawnFloatingText(`-${a.damage}`, this.player.x, this.player.y - 24, '#a3e635', 14, 'dmg');
           }
         }
         this.acidProjectiles.splice(i, 1);
@@ -16425,7 +16528,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             this.lastHitBy = 'đá ném';
             this.sound.playPlayerHurt();
             this.addShake(4, 0.15);
-            this.particles.spawnFloatingText(`-${t.damage}`, this.player.x, this.player.y - 24, '#d6a35c', 14);
+            this.particles.spawnFloatingText(`-${t.damage}`, this.player.x, this.player.y - 24, '#d6a35c', 14, 'dmg');
           }
         }
         this.particles.spawnFloatingText('bốp', t.targetX, t.targetY - 10, '#a89a7a', 10);
@@ -16677,7 +16780,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const neighbors = this.zombieGrid.queryInto(z.x, z.y, 75, this.scratchNeighbors);
       const zx0 = z.x;
       const zy0 = z.y;
-      const action = z.update(dt, seekDir, neighbors, this.playerPosScratch, distToPlayer, hasLOS);
+      // A#6/A#14: Kẻ Leo chỉ leo khi có tường phía trước; Lân Tinh check vùng sáng thật.
+      const action = z.update(dt, seekDir, neighbors, this.playerPosScratch, distToPlayer, hasLOS, {
+        wallAhead: z.type === ZombieType.CLIMBER ? this.hasWallAhead(z) : undefined,
+        inLight: z.type === ZombieType.WISP ? this.isZombieLit(z) : undefined,
+      });
+      // A#5: Kẻ Chui trồi lên tại chỗ, để lại hố bùn làm chậm 6s.
+      if (action.mudPit) {
+        this.mudPits.push({ x: action.mudPit.x, y: action.mudPit.y, r: 60, life: 6 });
+        if (this.mudPits.length > 12) this.mudPits.shift();
+      }
       if (this.pen && fenceBlocks(this.pen, zx0, zy0, z.x, z.y, z.radius * 0.6)) {
         const pen = this.pen;
         const [g0, g1] = gateSpan(pen);
@@ -16766,7 +16878,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             const barDamage = this.zombieHitDamage(z.config.damage) * (z.type === ZombieType.BOSS ? 3 : z.type === ZombieType.TANK ? 1.8 : z.type === ZombieType.CHARGER && z.chargeState === 2 ? 3 : 1);
             bar.health -= barDamage;
             this.sound.playZombieHit();
-            this.particles.spawnFloatingText(`-${Math.round(barDamage)}`, bar.x + bar.width / 2, bar.y, '#fb923c', 11);
+            this.particles.spawnFloatingText(`-${Math.round(barDamage)}`, bar.x + bar.width / 2, bar.y, '#fb923c', 11, 'dmg');
             if (bar.health <= 0) {
               bar.health = 0;
               bar.isDestroyed = true;
@@ -16884,7 +16996,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
       if (MathUtils.distance(pool.x, pool.y, this.player.x, this.player.y) <= pool.radius) {
         if (this.player.takeDamage(Math.round(pool.dps * 0.35))) {
-          this.particles.spawnFloatingText(`-${Math.round(pool.dps * 0.35)} ĐỘC`, this.player.x, this.player.y - 24, '#a3e635', 11);
+          this.particles.spawnFloatingText(`-${Math.round(pool.dps * 0.35)} ĐỘC`, this.player.x, this.player.y - 24, '#a3e635', 11, 'dmg');
         }
       }
     }
@@ -17009,7 +17121,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (m) {
           b.isDead = true;
           m.hit(b.isSilver ? b.damage * 2 : b.damage);
-          this.particles.spawnFloatingText(b.isSilver ? `ĐẠN BẠC -${Math.round(b.damage * 2)}` : `-${Math.round(b.damage)}`, m.x, m.y - 60, b.isSilver ? '#e8ecf4' : '#e8e0c8', 10);
+          this.particles.spawnFloatingText(b.isSilver ? `ĐẠN BẠC -${Math.round(b.damage * 2)}` : `-${Math.round(b.damage)}`, m.x, m.y - 60, b.isSilver ? '#e8ecf4' : '#e8e0c8', 10, 'dmg');
           continue;
         }
       }
@@ -17026,7 +17138,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.hoMay && !this.hoMay.dead && this.hoMay.hitBy(b.prevX, b.prevY, b.x, b.y, MathUtils.segmentIntersectsCircle)) {
         b.isDead = true;
         this.hoMay.hit(b.damage);
-        this.particles.spawnFloatingText(`-${Math.round(b.damage)}`, this.hoMay.x, this.hoMay.y - 30, '#e8e0c8', 10);
+        this.particles.spawnFloatingText(`-${Math.round(b.damage)}`, this.hoMay.x, this.hoMay.y - 30, '#e8e0c8', 10, 'dmg');
         continue;
       }
       if (this.stranger && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, this.stranger.x, this.stranger.y, 14)) {
@@ -17128,7 +17240,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           zh.z.x,
           zh.z.y - 14,
           b.isOvercharged ? '#2de2e6' : b.isCrit ? '#fde047' : '#ffffff',
-          b.isCrit ? 14 : 12
+          b.isCrit ? 14 : 12,
+          'dmg'
         );
 
         if (zh.z.isDead) this.onZombieKilled(zh.z);
@@ -17257,7 +17370,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
       this.particles.spawnLightningArc(curr.x, curr.y, nextTarget.x, nextTarget.y, '#22d3ee');
       nextTarget.takeDamage(dmg, MathUtils.angle(curr.x, curr.y, nextTarget.x, nextTarget.y), 70);
-      this.particles.spawnFloatingText(inMud ? `⚡${dmg}!` : `⚡${dmg}`, nextTarget.x, nextTarget.y - 14, '#22d3ee', 12);
+      this.particles.spawnFloatingText(inMud ? `⚡${dmg}!` : `⚡${dmg}`, nextTarget.x, nextTarget.y - 14, '#22d3ee', 12, 'dmg');
       if (nextTarget.isDead) this.onZombieKilled(nextTarget);
 
       curr = nextTarget;
@@ -17343,7 +17456,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
    * (thuong 1, manh 5, boss 20) qua honForKill roi moi goi day. _source chi de
    * doc duoc nguon o cho goi (khong doi luat).
    */
-  private addHon(n: number, _source: 'kill' | 'dawn' | 'level'): void {
+  private addHon(n: number, _source: 'kill' | 'dawn' | 'level' | 'king'): void {
     if (n <= 0) return;
     this.meta.data.meta.hon += n;
     this.honEarnedRun += n;
@@ -17453,6 +17566,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.glCompositor.triggerImpulse(0.6);
       const scr = this.camera.worldToScreen(z.x, z.y);
       this.glCompositor.addShockwave(scr.x, scr.y, 220, 0.9, 0.4);
+    } else {
+      // A#7: giet thuong cung co hit-stop 0,04s (Medium tier, game-feel) — bo qua
+      // khi dang co hit-stop khac, va toi da 1 lan/0,12s de sung may (21 phat/s)
+      // khong dong bang game lien tuc. Freeze van la toan cuc (chua tach
+      // time-scale rieng cho actor — qua xam lan voi vong lap hien tai).
+      if (this.hitStopTimer <= 0 && this.runClock - this.lastKillStopT > 0.12) {
+        this.hitStopTimer = 0.04;
+        this.lastKillStopT = this.runClock;
+      }
     }
 
     if (fromBarrel) {
@@ -17495,7 +17617,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
     const scoreColor = this.combo >= 5 ? '#fbbf24' : '#e2e8f0';
     const text = this.combo > 1 ? `+${points} (x${this.combo})` : `+${points}`;
-    this.particles.spawnFloatingText(text, z.x, z.y - 22, scoreColor, 13);
+    this.particles.spawnFloatingText(text, z.x, z.y - 22, scoreColor, 13, 'dmg');
 
     if (z.type === ZombieType.EXPLODER && this.isWet(z)) {
       // A soaked gas bloater only fizzles
@@ -17507,11 +17629,20 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.meta.data.totalBossKills++;
       this.tryUnlockAchievement('BOSS_SLAYER');
       if (z.id === this.ghostKingId) {
-        const kingBonus = 3 * z.config.cashValue;
+        // F#5: thuong Vua Hoi Ma qua cashDropDecay nhu tien roi thuong — truoc
+        // day +$720 phang lot qua sink M6 (dem 30 van $720 trong khi boss
+        // thuong chi ~$1,7). Text ghi so thuc sau decay, khong noi "gap 5" nua.
+        const kingBonus = Math.max(1, Math.round(3 * z.config.cashValue * cashDropDecay(this.nightNumber)));
         this.player.cash += kingBonus;
         this.ghostKingId = -1;
-        this.giveCharm('Vua hội ma');
-        this.ui.showEventBanner(`👑 HẠ VUA HỘI MA! Gấp 5 tiền (+$${kingBonus}) + 1 bùa hiếm. Đêm hội tàn rồi.`, 5000);
+        const gotCharm = this.giveCharm('Vua hội ma');
+        if (!gotCharm) {
+          // F#5: het bua thi cho Hon thay the (banner hua 1 bua hiem).
+          this.addHon(30, 'king');
+          this.ui.showEventBanner(`👑 HẠ VUA HỘI MA! +$${kingBonus} tiền hội + 30 Hồn (đã đủ bùa). Đêm hội tàn rồi.`, 5000);
+        } else {
+          this.ui.showEventBanner(`👑 HẠ VUA HỘI MA! +$${kingBonus} tiền hội + 1 bùa hiếm. Đêm hội tàn rồi.`, 5000);
+        }
       } else {
         this.ui.showEventBanner(`🏆 ĐÃ HẠ TRÙM! +${cashGain} · +18 NGỌC TRAI`, 3500);
       }
@@ -18888,7 +19019,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         case 10: {
           const z = item.ref as Zombie;
           const showExec = z.canExecute() && MathUtils.distance(this.player.x, this.player.y, z.x, z.y) <= 225;
-          z.render(ctx, this.playerPosScratch, this.assets, showExec);
+          // A#13/A#14: Kẻ Rình chỉ tàng hình khi tối/sương; Lân Tinh theo vùng sáng thật.
+          z.render(ctx, this.playerPosScratch, this.assets, showExec, {
+            dark: this.dayCycle.isNight || this.nightOmens.event === 'SUONG',
+            inLight: z.type === ZombieType.WISP ? this.isZombieLit(z) : undefined,
+          });
           break;
         }
         case 11:
@@ -19792,6 +19927,19 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           ctx.fillStyle = 'rgba(120, 100, 70, 0.8)';
           ctx.fillRect(Math.round((q.x + Math.sin(q.y) * q.r * 0.5) / 2) * 2, Math.round(q.y / 2) * 2 + 4, 4, 4);
         }
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    // A#5: hố bùn Kẻ Chui — vệt bùn sẫm, mờ dần theo thời gian còn lại.
+    if (this.mudPits.length && this.terrain.delta) {
+      this.camera.applyTransform(ctx);
+      for (const m of this.mudPits) {
+        if (!this.camera.isVisible(m.x, m.y, m.r + 10)) continue;
+        const a = Math.min(0.6, 0.25 + (m.life / 6) * 0.35);
+        ctx.fillStyle = `rgba(58, 42, 24, ${a})`;
+        ctx.fillRect(Math.round(m.x - m.r), Math.round(m.y - m.r / 1.4), m.r * 2, Math.round(m.r * 2 / 1.4));
+        ctx.fillStyle = `rgba(90, 64, 38, ${a})`;
+        ctx.fillRect(Math.round(m.x - m.r * 0.6), Math.round(m.y - m.r * 0.4), Math.round(m.r * 1.2), Math.round(m.r * 0.8));
       }
       this.camera.restoreTransform(ctx);
     }

@@ -491,6 +491,8 @@ export interface GameSettings {
   /** Hieu ung man hinh cu: lop scanline mo + vien toi, mac dinh TAT */
   crtEnabled: boolean;
   shakeScale: number; // 0, 0.5, 1.0
+  /** A#15: giam chop sang (set, no) thanh tint nhe — mac dinh tat */
+  reduceFlash: boolean;
   bgmEnabled: boolean;
   muted: boolean;
   /** Am luong tong 0..1 (mac dinh 0.85 = gain cu) */
