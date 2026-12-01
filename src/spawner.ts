@@ -36,6 +36,7 @@ const VO_TAN_UNLOCK: { type: ZombieType; night: number }[] = [
   { type: ZombieType.BURROWER, night: 6 },
   { type: ZombieType.WISP, night: 7 },
   { type: ZombieType.CHARGER, night: 7 },
+  { type: ZombieType.THROWER, night: 8 },
 ];
 
 /**

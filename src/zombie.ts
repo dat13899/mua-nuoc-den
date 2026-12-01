@@ -217,6 +217,21 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
     color: '#5a3a28',
     headColor: '#3a2418',
   },
+  [ZombieType.THROWER]: {
+    type: ZombieType.THROWER,
+    name: 'Kẻ Ném',
+    description: 'Đứng xa ném đá, xác cá, bùn theo đường vòng cung. Thấy nó giơ tay lên thì di chuyển là né được.',
+    maxHealth: 68,
+    speed: 100,
+    damage: 14,
+    attackRate: 1.6,
+    radius: 15,
+    scoreValue: 60,
+    cashValue: 28,
+    bioValue: 2,
+    color: '#6a5a3a',
+    headColor: '#4a3e26',
+  },
   [ZombieType.BOSS]: {
     type: ZombieType.BOSS,
     name: 'THỦY QUÁI',
@@ -491,6 +506,16 @@ export class Zombie {
       }
     }
 
+    // V3: Kẻ Ném — ném đá/xác cá theo vòng cung; dùng chung spitCooldown, giữ khoảng cách như SPITTER.
+    if (this.type === ZombieType.THROWER) {
+      this.spitCooldown -= dt * freezeFactor;
+      if (this.spitCooldown <= 0 && distToPlayer >= 130 && distToPlayer <= 420 && hasLOS) {
+        this.spitCooldown = 3.2;
+        this.attackAnimTimer = 0.42;
+        result.throwTargets = [{ x: playerPos.x, y: playerPos.y }];
+      }
+    }
+
     // SUMMONER PACK SPAWN
     if (this.type === ZombieType.SUMMONER) {
       this.summonCooldown -= dt * freezeFactor;
@@ -674,7 +699,7 @@ export class Zombie {
     }
 
     let forwardWeight = 1.0;
-    if ((this.type === ZombieType.SPITTER || this.type === ZombieType.SUMMONER) && distToPlayer < 270 && hasLOS) {
+    if ((this.type === ZombieType.SPITTER || this.type === ZombieType.SUMMONER || this.type === ZombieType.THROWER) && distToPlayer < 270 && hasLOS) {
       forwardWeight = 0.22;
     }
 
@@ -687,7 +712,7 @@ export class Zombie {
     }
 
     const desiredAngle =
-      this.type === ZombieType.SPITTER && hasLOS
+      (this.type === ZombieType.SPITTER || this.type === ZombieType.THROWER) && hasLOS
         ? Math.atan2(playerPos.y - this.y, playerPos.x - this.x)
         : Math.atan2(moveDirY, moveDirX);
     let diff = desiredAngle - this.angle;

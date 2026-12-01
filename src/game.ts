@@ -15,6 +15,7 @@ import {
   CarWreck,
   OperatorId,
   AcidProjectile,
+  ThrownProjectile,
   GameSettings,
   AdaptKind,
   Infusion,
@@ -1229,6 +1230,9 @@ export class Game {
   bullets: Bullet[] = [];
   acidProjectiles: AcidProjectile[] = [];
   private nextAcidId: number = 1;
+  /** V3: Kẻ Ném — đá ném đang bay. */
+  thrownProjectiles: ThrownProjectile[] = [];
+  private nextThrownId: number = 1;
 
   score: number = 0;
   totalKills: number = 0;
@@ -5779,6 +5783,7 @@ export class Game {
     this.zombies = [];
     this.bullets = [];
     this.acidProjectiles = [];
+    this.thrownProjectiles = [];
     this.particles = new ParticleSystem(this.terrain.worldWidth, this.terrain.worldHeight);
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.spawner.dangerLevel = this.meta.data.meta.danger;
@@ -7775,6 +7780,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.updateOrbitalStrikes(dt);
     this.updateThrownGrenades(dt);
     this.updateAcidProjectiles(worldDt);
+    this.updateThrownProjectiles(worldDt);
 
     // where the player stood before this frame moved them (input, current, update): fences and deep water test against it
     const stepX0 = this.player.x;
@@ -15959,6 +15965,29 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
   }
 
+  // V3: Kẻ Ném — đá ném bay vòng cung, chạm đất gây sát thương trực tiếp (không để lại vũng axit).
+  private updateThrownProjectiles(dt: number) {
+    for (let i = this.thrownProjectiles.length - 1; i >= 0; i--) {
+      const t = this.thrownProjectiles[i];
+      t.elapsed += dt;
+      const k = Math.min(1, t.elapsed / t.flightTime);
+      t.x = MathUtils.lerp(t.startX, t.targetX, k);
+      t.y = MathUtils.lerp(t.startY, t.targetY, k);
+      if (k >= 1) {
+        if (MathUtils.distance(t.targetX, t.targetY, this.player.x, this.player.y) <= 26) {
+          if (this.player.takeDamage(t.damage)) {
+            this.lastHitBy = 'đá ném';
+            this.sound.playPlayerHurt();
+            this.addShake(4, 0.15);
+            this.particles.spawnFloatingText(`-${t.damage}`, this.player.x, this.player.y - 24, '#d6a35c', 14);
+          }
+        }
+        this.particles.spawnFloatingText('bốp', t.targetX, t.targetY - 10, '#a89a7a', 10);
+        this.thrownProjectiles.splice(i, 1);
+      }
+    }
+  }
+
   private updateTurrets() {
     for (const t of this.terrain.turrets) {
       if (t.fireCooldown > 0) continue;
@@ -16234,6 +16263,25 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             flightTime: Math.max(0.35, dist / 460),
             damage: this.zombieHitDamage(z.config.damage),
             poolRadius: 65,
+          });
+        }
+      }
+
+      // V3: Kẻ Ném — ném đá/xác cá theo vòng cung về phía người chơi đứng.
+      if (action.throwTargets) {
+        for (const st of action.throwTargets) {
+          const dist = MathUtils.distance(z.x, z.y, st.x, st.y);
+          this.thrownProjectiles.push({
+            id: this.nextThrownId++,
+            x: z.x,
+            y: z.y,
+            startX: z.x,
+            startY: z.y,
+            targetX: st.x,
+            targetY: st.y,
+            elapsed: 0,
+            flightTime: Math.max(0.35, dist / 460),
+            damage: this.zombieHitDamage(z.config.damage),
           });
         }
       }
@@ -18547,6 +18595,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const h = Math.round(Math.sin(t * Math.PI) * 19) * 2;
       ctx.fillStyle = '#b8e36b';
       ctx.fillRect(Math.round(a.x * 0.5) * 2 - 4, Math.round(a.y * 0.5) * 2 - h - 4, 8, 8);
+    }
+
+    // V3: Kẻ Ném — đá ném (viên nâu, bay vòng cung).
+    for (const t of this.thrownProjectiles) {
+      const k = Math.min(1, t.elapsed / t.flightTime);
+      const h = Math.round(Math.sin(k * Math.PI) * 19) * 2;
+      ctx.fillStyle = '#8a7a5a';
+      ctx.fillRect(Math.round(t.x * 0.5) * 2 - 4, Math.round(t.y * 0.5) * 2 - h - 4, 8, 8);
+      ctx.fillStyle = '#5a4a32';
+      ctx.fillRect(Math.round(t.x * 0.5) * 2 - 2, Math.round(t.y * 0.5) * 2 - h - 2, 4, 4);
     }
 
     this.wildlife.render(ctx, this.runClock);

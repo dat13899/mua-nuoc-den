@@ -628,6 +628,35 @@ function drawSummoner(g: Pix, f: number) {
   g.fx(cx - 4, foot - 9 + ((f * 2) % 5), 1, 1, DRIP);
 }
 
+/** Kẻ Ném (24x32): dáng lùn vai rộng, tay phải giơ cao cầm đá — tư thế ném rõ ngay từ xa */
+function drawThrower(g: Pix, f: number) {
+  g.zoom(2);
+  const cx = 6;
+  const foot = 15;
+  const wind = f % 3 === 0 ? 0 : f % 3 === 1 ? 1 : -1;
+  // Chân ngắn, chắc
+  g.rect(cx - 2.5, foot - 2, 2, 2, '#3a2e1e');
+  g.rect(cx + 0.5, foot - 2, 2, 2, '#3a2e1e');
+  // Thân lùn vai rộng, nâu đất
+  g.rect(cx - 3, foot - 7, 6, 5, '#6a5a3a');
+  g.rect(cx + 1.5, foot - 7, 1.5, 5, '#4a3e26');
+  g.rect(cx - 3, foot - 7, 6, 1, '#7a6a4a');
+  // Tay trái buông xuống
+  g.rect(cx - 4, foot - 6, 1, 4, '#a8b89a');
+  // Tay phải giơ cao cầm đá (đung đưa theo khung — đang lấy đà ném)
+  g.line(cx + 2, foot - 6, cx + 3.5 + wind * 0.5, foot - 11, '#a8b89a');
+  g.rect(cx + 3.5 + wind * 0.5, foot - 12, 1.5, 1.5, '#a8b89a');
+  // Viên đá trên tay — nâu, có điểm sáng
+  g.rect(cx + 3 + wind * 0.5, foot - 14, 2.5, 2.5, '#8a7a5a');
+  g.px(cx + 3.5 + wind * 0.5, foot - 13.5, '#b8a888');
+  // Đầu + tóc đen dài che một bên mặt
+  g.ellipse(cx, foot - 9.5, 2.5, 2.5, F);
+  g.rect(cx - 2.5, foot - 12, 5, 1.5, '#141016');
+  g.rect(cx - 2.5, foot - 11, 1, 4, '#141016');
+  g.fx(cx - 1, foot - 10, 1.5, 1, EYE);
+  g.fx(cx + 1, foot - 10, 1.5, 1, EYE);
+}
+
 /** Lân Tinh (24x32): đốm lửa ma hình giọt nước — xanh lam/cyan, mắt phát sáng, đuôi lửa uốn */
 function drawWisp(g: Pix, f: number) {
   g.zoom(2);
@@ -791,6 +820,7 @@ export function buildDrownedSheets(): { zombies: Record<ZombieType, SpriteSheetM
       [ZombieType.BURROWER]: crawler({ w: 26, h: 16, body: '#4a3826', roots: true }),
       [ZombieType.WISP]: makeSheet(24, 32, 6, 1, (g, f) => drawWisp(g, f)),
       [ZombieType.CHARGER]: drowned({ w: 30, h: 30, torsoW: 10, torsoH: 9, legH: 8, head: 3.5, lean: 2, stride: 2, reach: 6, cloth: '#5a3a28', bloat: 2 }),
+      [ZombieType.THROWER]: makeSheet(24, 32, 6, 1, (g, f) => drawThrower(g, f)),
       [ZombieType.TANK]: drowned({ w: 30, h: 32, torsoW: 10, torsoH: 10, legH: 8, head: 3.5, lean: 1, stride: 1, reach: 5, cloth: '#3e4a52', bloat: 3, net: true }),
       [ZombieType.EXPLODER]: drowned({ w: 24, h: 26, torsoW: 7, torsoH: 8, legH: 6, head: 2.5, lean: 1, stride: 1, reach: 4, cloth: '#4e3c2a', bloat: 2, belly: true }),
       [ZombieType.SPITTER]: crawler({ w: 26, h: 18, body: F, bile: true }),

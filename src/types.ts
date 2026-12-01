@@ -69,6 +69,8 @@ export enum ZombieType {
   WISP = 'WISP',
   /** V3: Kẻ Húc — rống 0.7s rồi húc thẳng, húc đổ cả rào mỏng; né sang bên lúc nó rống (mở đêm 7). */
   CHARGER = 'CHARGER',
+  /** V3: Kẻ Ném — ném đá, xác cá, bùn từ xa theo đường vòng cung; thấy nó giơ tay thì di chuyển là né được (mở đêm 8). */
+  THROWER = 'THROWER',
 }
 
 export type EliteAffix = 'NONE' | 'SHOCK' | 'BLAZING' | 'ARMORED' | 'VAMPIRIC';
@@ -280,6 +282,20 @@ export interface AcidProjectile {
   flightTime: number;
   damage: number;
   poolRadius: number;
+}
+
+/** V3: Kẻ Ném — đá ném bay vòng cung, gây sát thương trực tiếp khi chạm đất (không để lại vũng). */
+export interface ThrownProjectile {
+  id: number;
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  elapsed: number;
+  flightTime: number;
+  damage: number;
 }
 
 export interface AcidPool {
