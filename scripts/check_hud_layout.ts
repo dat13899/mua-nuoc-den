@@ -17,6 +17,8 @@ const HOME = process.env.HOME ?? '/home/hatch';
 const read = (p: string) => readFileSync(`${ROOT}${p}`, 'utf8');
 const html = read('index.html');
 const css = read('src/style.css');
+const hudCss = read('src/hud_style.css');
+const uiTs = read('src/ui.ts');
 const mockup = readFileSync(`${HOME}/workspace/pilot-previews/hud-mockup.html`, 'utf8');
 
 let active = 0;
@@ -135,6 +137,60 @@ check('phu de doi len khi chu noi chong dai y (H9 dodge)',
   read('src/game.ts').includes('H9 (chong lan b)')
   && read('src/game.ts').includes('this.particles.floatingTexts')
   && /y = Math\.min\(y, s\.y - ftHalf/.test(read('src/game.ts')));
+
+// ------------------------------------------------- (f) Audit5-fix-ui (D#1–D#11 + F#9)
+// D#1: quest mo rong an banh skill + cap ten sung (cap nam trong #skills).
+// Lo hong cu: check chi do luc quest THU GON nen A#3 lot lai thanh D#1.
+check('D#1 quest mo an banh skill (body.quest-open #skills display:none)',
+  /body\.quest-open\s+#skills\s*\{[^}]*display:\s*none/.test(hudCss));
+check('D#1 ui.ts danh dau body.quest-open khi menu mo',
+  uiTs.includes("document.body.classList.toggle('quest-open', this.questMenuOpen)"));
+check('D#1 hint cuon cho body menu nhiem vu (#questScrollHint)',
+  hasId('questScrollHint') && uiTs.includes('updateQuestScrollHint'));
+// D#2/D#4: hop nghi phai an khi xay / bang phim mo. Goc: rule overlay-open
+// thua specificity cua #topcenter .intermission-bar (inline-flex).
+check('D#2/D#4 hop nghi an khi overlay mo (body.overlay-open .intermission-bar !important)',
+  /body\.overlay-open\s+\.intermission-bar\s*\{[^}]*display:\s*none\s*!important/.test(css));
+check('D#2 hop nghi trong danh sach an cua body.build-mode',
+  /body\.build-mode\s+#intermissionBar/.test(hudCss));
+// D#5: the Meo an khi bat ky overlay nao mo.
+check('D#5 the Meo an khi overlay mo (body.overlay-open .note-card)',
+  /body\.overlay-open\s+\.note-card\s*\{[^}]*display:\s*none/.test(css));
+// D#3: dong O khong tran panel — rut gon chu (GIU nowrap theo audit 4.11
+// / check_gd6_ui: khong wrap hang phim) + panel width co dinh.
+check('D#3 dong O rut gon (chu O)',
+  html.includes('Đổi thứ tương tác (chữ O)'));
+check('D#3 dong R rut gon (bam lan 2: nap nhanh)',
+  html.includes('Nạp đạn (bấm lần 2: nạp nhanh)'));
+check('D#3 hang phim giu nowrap (audit 4.11 / check_gd6_ui)',
+  /\.controls-panel\s+\.controls-list\s+li\s*\{[^}]*white-space:\s*nowrap/.test(css));
+check('D#3 panel phim width co dinh (khong shrink-to-fit khi wrap)',
+  /\.controls-panel\s*\{[^}]*width:\s*min\(820px/.test(css));
+// D#6: hint cuon cho bang phim.
+check('D#6 hint cuon bang phim (#controlsScrollHint + update)',
+  hasId('controlsScrollHint') && uiTs.includes('updateControlsScrollHint'));
+// D#7: footer DONG bang dan co dinh — the flex, chi list cuon.
+check('D#7 bang dan the flex, footer co dinh (#folkDialog .modal-card)',
+  /#folkDialog\s+\.modal-card\s*\{[^}]*display:\s*flex/.test(css)
+  && /#folkDialog\s+\.folk-list\s*\{[^}]*flex:\s*1 1 auto/.test(css));
+// D#10: danh sach phim pause moi cap 1 o, luoi 3 cot.
+check('D#10 danh sach phim pause luoi 3 cot',
+  /#pauseDialog\s+\.controls-list\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*1fr\)/.test(css));
+// D#11: dong ky luc lobby co nen duc (sprite nen khong lot qua chu).
+check('D#11 dong ky luc lobby nen duc (.lobby-progress background)',
+  /\.lobby-progress\s*\{[^}]*background:\s*rgba\(8,\s*7,\s*6,\s*0\.88\)/.test(css));
+// F#9: seed hien o pause + nhap o lobby, luon vao generateMap.
+check('F#9 o nhap seed o lobby (#seedInput)',
+  hasId('seedInput'));
+check('F#9 dong seed o pause (#pauseSeedLine)',
+  hasId('pauseSeedLine'));
+check('F#9 terrain luu + dung mapSeed (generateMap(seed))',
+  read('src/terrain.ts').includes('mapSeed = 0')
+  && /generateMap\(seed/.test(read('src/terrain.ts'))
+  && read('src/terrain.ts').includes('generateChapter(CHAPTERS.BEN_DAU_NGUON, W, H, this.mapSeed)'));
+check('F#9 startNewRun nhan seed + truyen cho generateMap',
+  /startNewRun\(\s*opId[\s\S]*?seed\?: number/.test(read('src/game.ts'))
+  && read('src/game.ts').includes('this.terrain.generateMap(seed);'));
 
 // ----------------------------------------------------------------- tong ket
 if (failures.length > 0) {

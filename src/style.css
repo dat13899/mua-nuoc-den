@@ -309,8 +309,13 @@ body.crt-on #crtOverlay { display: block; }
 body.overlay-open .objective-panel { display: none; }
 /* Audit2 4.1: nut hanh dong cua dai dong ho (NGHI TOI CHIEU / VAO DOT NGAY)
    nam duoi dai dong ho, de len panel phim — an luon khi panel mo (chu cua
-   no lo mo qua nen panel 0.96 alpha). */
-body.overlay-open .intermission-bar { display: none; }
+   no lo mo qua nen panel 0.96 alpha).
+   Audit5-fix-ui (D#2/D#4): rule nay THUA specificity cua
+   `#topcenter .intermission-bar { display: inline-flex }` (hud_style.css)
+   nen hop nghi van hien khi xay/bang phim mo — them !important de thang.
+   Cung ho: the Meo (.note-card) an khi bat ky overlay nao mo (D#5). */
+body.overlay-open .intermission-bar { display: none !important; }
+body.overlay-open .note-card { display: none !important; }
 /* Fix text quest menu: KHONG an body menu khi co prompt E gan do nua.
    Quy tac cu (audit2 4.1) hop ly voi checklist tu dong, nhung menu nay do
    nguoi choi CHU DONG an mo — an di thi menu gan nhu khong bao gio mo duoc
@@ -943,6 +948,12 @@ body.river-hud .hud-toolbar {
   transform: translateX(-50%);
   z-index: 30;
   padding: 12px 16px;
+  /* Audit5-fix-ui (D#3): width co dinh thay vi chi max-width — panel
+     fixed shrink-to-fit: khi li duoc wrap (white-space:normal) thi luoi
+     1fr co min-content theo tu dai nhat, panel co lai 422px o 844 va
+     hau het hang wrap 2-3 dong (scrollH 479). Width co dinh giu 3 cot
+     ~250px, chi hang that dai moi wrap. */
+  width: min(820px, calc(100vw - 24px));
   max-width: min(820px, calc(100vw - 24px));
   /* A4-HUD (A6): man thap panel cao 295px, day y=427 vuot viewport 390
      (37px bi cat, khong cuon duoc) — gioi han theo viewport tru top 132px
@@ -964,8 +975,28 @@ body.river-hud .hud-toolbar {
   row-gap: 4px;
 }
 .controls-panel .controls-list li {
+  /* Audit5-fix-ui (D#3): GIU nowrap theo check_gd6_ui (audit 4.11: moi
+     hang phim khong gay giua chung) — KHONG wrap. Tran 42px duoc sua
+     bang cach rut gon chu: dong O -> "(chu O)", dong R -> "(bam lan 2:
+     nap nhanh)". Wrap o day pha ca check gd6_ui lan bo cuc (panel
+     shrink-to-fit co lai, hang wrap loang). */
   white-space: nowrap;
 }
+/* Audit5-fix-ui (D#6): hint cuon cho bang phim — o 844 2 hang cuoi
+   (H, Esc) duoi fold ma khong co dau hieu nao. Sticky day panel (panel
+   la scroller) nen luon thay khi con noi dung phia duoi. */
+.controls-scroll-hint {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: 3px 4px;
+  border-radius: 4px;
+  background: rgba(8, 7, 6, 0.92);
+  color: #ffd070;
+  font-size: 0.8rem;
+  text-align: center;
+}
+.controls-scroll-hint[hidden] { display: none; }
 /* Audit2 1.5: nut dong trong bang phim — tren cam ung, nut cham an khi
    panel mo nen can nut dong rieng de thoat. */
 .controls-close {
@@ -1494,6 +1525,16 @@ dialog.lobby-dialog:modal {
   text-align: left;
 }
 
+/* Audit5-fix-ui (F#9): dong seed ban do o pause. */
+.pause-seed {
+  margin: 0 0 12px;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+}
+.pause-seed[hidden] { display: none; }
+
 /* Audit 4.14: su kien hom nay thanh danh sach 2 cot, moi muc 1 dong. */
 .pause-events-title {
   font-family: var(--font-display);
@@ -1609,6 +1650,40 @@ dialog.lobby-dialog:modal {
   border-radius: 3px 10px 3px 10px;
   padding: 9px 11px 11px;
 }
+
+/* Audit5-fix-ui (F#9): o nhap seed o lobby — cung khung voi MUA NUOC. */
+.seed-group {
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px 10px 3px 10px;
+  padding: 9px 11px 11px;
+  margin: 0 0 12px;
+}
+.seed-group legend {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent-amber);
+  padding: 0 6px;
+}
+.seed-row {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+#seedInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  background: rgba(6, 7, 10, 0.65);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+}
+#seedInput:focus { border-color: var(--accent-amber); outline: none; }
 
 .selector-box.compact {
   padding: 7px 9px 9px;
@@ -2725,7 +2800,14 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
 
 /* ---- Dai tien trinh da choi o menu khoi dau (buoc 3) ---- */
 .lobby-progress {
-  display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 8px 2px 2px;
+  display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 8px 12px;
+  /* Audit5-fix-ui (D#11): nen duc — lang song ve sau nen trong suot,
+     sprite dan di ngang hien xuyen qua dong ky luc ("NGUOI CHIM DA HA 0"
+     bi dan dung len). Cam dan khong di qua vung chu doi sua logic di
+     chuyen trong game.ts — dat hon nhieu so voi loi (nhat thoi, tu het);
+     nen duc giai quyet trieu chung hien thi voi 1 rule CSS. */
+  background: rgba(8, 7, 6, 0.88);
+  border-radius: 6px;
   font-family: var(--font-ui); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.14em;
   color: var(--bone-dim);
 }
@@ -2863,15 +2945,26 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
 #settingsDialog .settings-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 #settingsDialog .modal-actions { flex: 0 0 auto; margin-top: 12px; }
 
+/* Audit5-fix-ui (D#7): bang dan — nut DONG duoi fold o 844 (y407-454,
+   viewport 390) vi the cuon ca the. Cung mau B1: the flex column, chi
+   .folk-list cuon, footer + hint + store line co dinh, nut DONG luon
+   thay duoc. */
+#folkDialog .modal-card { display: flex; flex-direction: column; overflow: hidden; }
+#folkDialog .folk-list { flex: 1 1 auto; min-height: 0; max-height: none; }
+#folkDialog .folk-scroll-hint,
+#folkDialog .folk-store,
+#folkDialog .modal-actions { flex: 0 0 auto; }
+
 /* B9: hang cuoi tab Nhan vat cuon han vao tam nhin (them dem duoi). */
 #armoryDialog .bag-body { padding-bottom: 16px; }
 
 /* B10: che do xay — an hop chat (theo mau body.narrator-showing cua H9). */
 body.build-mode .chat-box { display: none !important; }
 
-/* B12: danh sach phim pause xep luoi 2 cot (chi pause, khong dung
-   .controls-list cua dialog huong dan). */
-#pauseDialog .controls-list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; }
+/* B12 + Audit5-fix-ui (D#10): danh sach phim pause xep luoi 3 cot, MOI
+   CAP PHIM 1 O — truoc day moi li nhoi 2-4 cap, chu tu chay ngat giua
+   cum tu, dong duoi lom chom. O dai (E, B) wrap trong o cua minh. */
+#pauseDialog .controls-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 18px; }
 
 /* B13: hint cuon lobby — pill co dinh tren footer (footer co dinh o man thap). */
 #startDialog .lobby-scroll-hint { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 6; }

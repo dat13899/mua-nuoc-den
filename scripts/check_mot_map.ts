@@ -50,10 +50,14 @@ mustNot(srcAll, /finishChapter|nextChapter|chapterUnlocked|chaptersDone|gameComp
 mustNot(srcAll, /selectedMap/, 'src/ khong duoc con selectedMap');
 
 // (e) startNewRun + generateMap khong tham so map.
-must(game, /startNewRun\(\s*opId: OperatorId = this\.selectedOperator,\s*difficulty: DifficultyMode = this\.difficulty\s*\) \{/, 'startNewRun chi nhan (opId, difficulty), khong map');
-mustNot(game, /startNewRun\([^)]*map/i, 'startNewRun khong duoc co tham so map');
-must(terrain, /generateMap\(\) \{/, 'generateMap phai khong tham so');
-mustNot(terrain, /generateMap\([^)\s]/, 'generateMap khong duoc goi co doi so');
+// Audit5-fix-ui (F#9): ca hai duoc them seed TUY CHON (so user nhap o
+// lobby de choi lai dung ban do) — seed khong phai map: van chi 1 map,
+// khong chon map. Regex cu (signature khop khit 2 tham so + generateMap()
+// khong tham so) duoc noi long dung cho seed, van cam mapId.
+must(game, /startNewRun\(\s*opId: OperatorId = this\.selectedOperator,\s*difficulty: DifficultyMode = this\.difficulty,?[\s\S]*?(seed\?: number)?\s*\) \{/, 'startNewRun chi nhan (opId, difficulty) + seed tuy chon, khong map');
+mustNot(game, /startNewRun\([^)]*mapId/i, 'startNewRun khong duoc co tham so map');
+must(terrain, /generateMap\(seed: number = \(Math\.random\(\) \* 4294967296\) >>> 0\) \{/, 'generateMap nhan seed tuy chon (F#9), mac dinh ngau nhien');
+mustNot(terrain, /generateMap\([^)]*mapId/i, 'generateMap khong duoc co tham so map');
 must(game, /this\.endless = true;/, 'startNewRun phai bat endless = true (chi con vo tan)');
 must(game, /showChapterCard\('MÙA NƯỚC ĐEN · VÔ TẬN'/, 'the mo dau phai la MUA NUOC DEN · VO TAN');
 

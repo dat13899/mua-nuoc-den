@@ -362,6 +362,7 @@
                   </div>
                 </div>
               </div>
+              <div id="questScrollHint" class="quest-scroll-hint" hidden>▼ CUỘN XUỐNG</div>
             </section>
             <div id="leechLine" class="meter-note warn quest-status-line" hidden></div>
         </div>
@@ -392,7 +393,7 @@
             <li><kbd>V</kbd> Kết liễu</li>
             <li><kbd>F</kbd> Tuyệt chiêu</li>
             <li><kbd>1–8</kbd> / <kbd>Cuộn</kbd> Đổi súng</li>
-            <li><kbd>R</kbd> Nạp đạn (bấm lần 2 đúng nhịp để nạp nhanh)</li>
+            <li><kbd>R</kbd> Nạp đạn (bấm lần 2: nạp nhanh)</li>
             <li><kbd>Q</kbd> Mìn</li>
             <li><kbd>T</kbd> Dựng tháp súng (mua ở ghe hàng)</li>
             <li><kbd>E</kbd> Nhặt đồ, tương tác, vuốt chó</li>
@@ -402,7 +403,7 @@
             <li><kbd>Chuột phải</kbd> Chém dao rựa</li>
             <li><kbd>U</kbd> Ném đuốc</li>
             <li><kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> Kỹ năng</li>
-            <li><kbd>O</kbd> Đổi thứ tương tác gần (phím chữ O)</li>
+            <li><kbd>O</kbd> Đổi thứ tương tác (chữ O)</li>
             <li><kbd>Y</kbd> Gọi Mực</li>
             <li><kbd>M</kbd> Bản đồ</li>
             <li><kbd>N</kbd> Cắm cọc</li>
@@ -412,6 +413,7 @@
             <li><kbd>H</kbd> Bảng phím tắt</li>
             <li><kbd>Esc</kbd> Tạm dừng</li>
           </ul>
+          <div id="controlsScrollHint" class="controls-scroll-hint" hidden>▼ CUỘN XUỐNG ĐỂ XEM THÊM</div>
         </aside>
 
         <nav id="hotbar" class="hud-pill" aria-label="Phím tắt nhanh">
@@ -586,6 +588,12 @@
                 <input type="radio" name="difficulty" value="NIGHTMARE" />
                 <span><strong>NƯỚC ĐEN</strong><small>Đông hơn 60% · thưởng +75%</small></span>
               </label>
+            </fieldset>
+
+            <fieldset class="seed-group">
+              <legend>SEED BẢN ĐỒ</legend>
+              <label class="seed-row" for="seedInput">Nhập số để chơi lại đúng bản đồ đó — cùng seed, cùng làng.</label>
+              <input type="text" id="seedInput" inputmode="text" placeholder="Để trống = ngẫu nhiên" autocomplete="off" />
             </fieldset>
 
             <div class="modal-actions lobby-footer">
@@ -858,18 +866,35 @@
         <div class="modal-badge">TẠM NGHỈ</div>
         <h1 id="pauseTitle" class="modal-title">NGỒI NGHỈ BÊN BẾN</h1>
         <ul class="controls-list compact">
-          <li><kbd>W A S D</kbd> Di chuyển · <kbd>Space</kbd> Lướt/Đỡ · <kbd>F</kbd> Tuyệt chiêu</li>
-          <li><kbd>LMB</kbd> Bắn · <kbd>G</kbd> Lựu đạn · <kbd>V</kbd> Kết liễu</li>
-          <li><kbd>1–8</kbd> / <kbd>Cuộn</kbd> Đổi súng · <kbd>R</kbd> Nạp nhanh</li>
-          <li><kbd>Q</kbd> Mìn · <kbd>T</kbd> Dựng tháp súng · <kbd>E</kbd> Nhặt đồ, tương tác, vuốt chó</li>
-            <li><kbd>C</kbd> Xây làng · <kbd>X</kbd> Uống nước dừa · <kbd>Z</kbd> Phóng lao móc · <kbd>Chuột phải</kbd> Chém dao rựa · <kbd>U</kbd> Ném đuốc</li>
-          <li><kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> Kỹ năng · <kbd>O</kbd> Đổi thứ tương tác gần · <kbd>Y</kbd> Gọi Mực · <kbd>M</kbd> Bản đồ · <kbd>N</kbd> Cắm cọc</li>
-          <li><kbd>B</kbd> Ghe hàng rong &amp; nâng cấp súng bậc 1–5 · <kbd>H</kbd> Bảng phím tắt</li>
+          <li><kbd>W A S D</kbd> Di chuyển</li>
+          <li><kbd>Space</kbd> Lướt/Đỡ</li>
+          <li><kbd>F</kbd> Tuyệt chiêu</li>
+          <li><kbd>LMB</kbd> Bắn</li>
+          <li><kbd>G</kbd> Lựu đạn</li>
+          <li><kbd>V</kbd> Kết liễu</li>
+          <li><kbd>1–8</kbd> / <kbd>Cuộn</kbd> Đổi súng</li>
+          <li><kbd>R</kbd> Nạp nhanh</li>
+          <li><kbd>Q</kbd> Mìn</li>
+          <li><kbd>T</kbd> Dựng tháp súng</li>
+          <li><kbd>E</kbd> Nhặt đồ, tương tác, vuốt chó</li>
+          <li><kbd>C</kbd> Xây làng</li>
+          <li><kbd>X</kbd> Uống nước dừa</li>
+          <li><kbd>Z</kbd> Phóng lao móc</li>
+          <li><kbd>Chuột phải</kbd> Chém dao rựa</li>
+          <li><kbd>U</kbd> Ném đuốc</li>
+          <li><kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> Kỹ năng</li>
+          <li><kbd>O</kbd> Đổi thứ tương tác gần</li>
+          <li><kbd>Y</kbd> Gọi Mực</li>
+          <li><kbd>M</kbd> Bản đồ</li>
+          <li><kbd>N</kbd> Cắm cọc</li>
+          <li><kbd>B</kbd> Ghe hàng rong &amp; nâng cấp súng bậc 1–5</li>
+          <li><kbd>H</kbd> Bảng phím tắt</li>
         </ul>
         <div id="pauseEvents" class="pause-events" hidden>
           <div class="pause-events-title">SỰ KIỆN HÔM NAY</div>
           <ul class="pause-events-list"></ul>
         </div>
+        <div id="pauseSeedLine" class="pause-seed" hidden></div>
         <div class="modal-actions stack">
           <button type="button" id="resumeBtn" class="primary-btn">TIẾP TỤC [Esc]</button>
           <button type="button" id="pauseSettingsBtn" class="secondary-btn">CÀI ĐẶT</button>

@@ -91,7 +91,10 @@ mustNot(game, /8 món đầu/, '#24 khong con "8 mon dau"');
 must(operators, /Núp được ở bất cứ chỗ tối nào/, '#25 passive Ut Bong phai gon');
 mustNot(operators, /Núp được ở chỗ tối nào cũng được/, '#25 khong con cau thua chu');
 // #26 phim O ghi ro chu O.
-must(html, /phím chữ O/, '#26 bang phim phai ghi ro phim chu O');
+// Audit5-fix-ui (D#3): rut gon "(phím chữ O)" -> "(chữ O)" de het tran
+// 42px khoi panel (giu nowrap theo audit 4.11) — van ghi ro day la chu
+// cai O, khong phai so 0, nen y nghia C#26 giu nguyen.
+must(html, /\(chữ O\)/, '#26 bang phim phai ghi ro phim chu O');
 // #28 the do kho gon.
 must(html, /thưởng \+35%/, '#28 the MUA LU phai gon thanh +35%');
 must(html, /thưởng \+75%/, '#28 the NUOC DEN phai gon thanh +75%');
