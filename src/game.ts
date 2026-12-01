@@ -1451,11 +1451,11 @@ export class Game {
     this.ui.openStartDialog(
       this.meta,
       this.selectedOperator,
-      (opId, selectedDiff) => {
+      (opId, selectedDiff, seed) => {
         this.sound.unlock();
         this.selectedOperator = opId;
         this.difficulty = selectedDiff;
-        this.startNewRun(opId, selectedDiff);
+        this.startNewRun(opId, selectedDiff, seed);
       },
       () => {
         this.ui.openLabDialog(this.meta, () => {
@@ -5527,7 +5527,11 @@ export class Game {
 
   startNewRun(
     opId: OperatorId = this.selectedOperator,
-    difficulty: DifficultyMode = this.difficulty
+    difficulty: DifficultyMode = this.difficulty,
+    // Audit5-fix-ui (F#9): seed do user nhap o lobby — de trong thi ngau
+    // nhien (generateMap default). Chi luon seed vao day, khong doi gi
+    // khac trong startNewRun.
+    seed?: number
   ) {
     this.selectedOperator = opId;
     this.difficulty = difficulty;
@@ -5895,7 +5899,8 @@ export class Game {
     if (this.character) this.character.points += this.meta.data.upgrades.pointRank * 2;
     this.syncExpBar();
     // M2+M3: generateMap khong tham so — chi con 1 map.
-    this.terrain.generateMap();
+    // Audit5-fix-ui (F#9): luon seed (undefined = ngau nhien).
+    this.terrain.generateMap(seed);
     // The world can change size between maps: rebuild everything that is laid out over it
     if (this.chemistry.worldWidth !== this.terrain.worldWidth || this.chemistry.worldHeight !== this.terrain.worldHeight) {
       this.chemistry = new ChemistryGrid(this.terrain.worldWidth, this.terrain.worldHeight);
@@ -6996,7 +7001,9 @@ export class Game {
         // Bo run giua chung cung tinh la ket thuc run: giu 50% tien hien co.
         this.meta.keepCash(this.player.cash);
         this.openMainMenu();
-      }
+      },
+      // Audit5-fix-ui (F#9): hien seed ban do cua run nay o pause.
+      this.terrain.mapSeed
     );
   }
 

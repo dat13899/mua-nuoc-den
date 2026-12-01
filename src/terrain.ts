@@ -59,6 +59,10 @@ export class TerrainManager {
   worldWidth: number = 2400;
   worldHeight: number = 1800;
   currentMap: MapId = DELTA_MAP;
+  /** Audit5-fix-ui (F#9): seed sinh map cua run hien tai — 0 = chua sinh
+   *  run nao; game doc de hien o pause, user nhap lai o lobby de choi
+   *  dung ban do do. */
+  mapSeed = 0;
 
   walls: WallProp[] = [];
   barrels: BarrelProp[] = [];
@@ -97,7 +101,10 @@ export class TerrainManager {
     this.floorCache = null;
   }
 
-  generateMap() {
+  // Audit5-fix-ui (F#9): nhan seed tu startNewRun — de trong thi ngau
+  // nhien nhu cu (default param); seed duoc luu de hien o pause.
+  generateMap(seed: number = (Math.random() * 4294967296) >>> 0) {
+    this.mapSeed = seed >>> 0;
     this.currentMap = DELTA_MAP;
     this.walls = [];
     this.barrels = [];
@@ -153,7 +160,7 @@ export class TerrainManager {
     this.delta = null;
     // The three border walls become bamboo fences (drawn by the parapet path, no facade or shadow)
     for (const w of this.walls.slice(1, 4)) w.isParapet = true;
-    this.buildDeltaMap(generateChapter(CHAPTERS.BEN_DAU_NGUON, W, H));
+    this.buildDeltaMap(generateChapter(CHAPTERS.BEN_DAU_NGUON, W, H, this.mapSeed));
 
     this.floorBakedWithAsset = false;
     this.buildFloorCache();

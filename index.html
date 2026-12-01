@@ -590,6 +590,12 @@
               </label>
             </fieldset>
 
+            <fieldset class="seed-group">
+              <legend>SEED BẢN ĐỒ</legend>
+              <label class="seed-row" for="seedInput">Nhập số để chơi lại đúng bản đồ đó — cùng seed, cùng làng.</label>
+              <input type="text" id="seedInput" inputmode="text" placeholder="Để trống = ngẫu nhiên" autocomplete="off" />
+            </fieldset>
+
             <div class="modal-actions lobby-footer">
               <div class="btn-group">
                 <button type="button" id="openLabFromStartBtn" class="secondary-btn">GIA TRUYỀN</button>
@@ -880,6 +886,7 @@
           <div class="pause-events-title">SỰ KIỆN HÔM NAY</div>
           <ul class="pause-events-list"></ul>
         </div>
+        <div id="pauseSeedLine" class="pause-seed" hidden></div>
         <div class="modal-actions stack">
           <button type="button" id="resumeBtn" class="primary-btn">TIẾP TỤC [Esc]</button>
           <button type="button" id="pauseSettingsBtn" class="secondary-btn">CÀI ĐẶT</button>

@@ -1197,7 +1197,9 @@ export class UIController {
   openStartDialog(
     meta: MetaManager,
     selectedOperator: OperatorId,
-    onDeploy: (opId: OperatorId, difficulty: DifficultyMode) => void,
+    // Audit5-fix-ui (F#9): seed thu 3 — so user nhap o lobby, undefined
+    // thi ngau nhien.
+    onDeploy: (opId: OperatorId, difficulty: DifficultyMode, seed?: number) => void,
     onOpenLab: () => void,
     onOpenRogue: () => void,
     onOpenCodex: () => void,
@@ -1308,6 +1310,9 @@ export class UIController {
       const opEl = document.querySelector('input[name="operatorSelect"]:checked') as HTMLInputElement | null;
       const diff: DifficultyMode = (diffEl?.value as DifficultyMode) || 'STANDARD';
       const opId: OperatorId = (opEl?.value as OperatorId) || 'VANGUARD';
+      // Audit5-fix-ui (F#9): seed user nhap (de trong = ngau nhien).
+      const seedEl = document.querySelector('#seedInput') as HTMLInputElement | null;
+      const seed = this.parseSeedInput(seedEl?.value ?? '');
       // Fix text loading: dong menu TRUOC khi hien loading. Dialog mo bang
       // showModal nam o top layer, tren moi z-index, nen loading hien truoc se
       // bi menu che/dim (chu loading chong len giua man hinh). Dong truoc thi
@@ -1318,7 +1323,7 @@ export class UIController {
       this.showRunLoading('Đang dọn làng...');
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       this.focusCanvas();
-      onDeploy(opId, diff);
+      onDeploy(opId, diff, seed);
       await new Promise((r) => requestAnimationFrame(r));
       this.hideRunLoading();
     };
@@ -2162,7 +2167,22 @@ export class UIController {
     });
   }
 
-  openPauseDialog(onResume: () => void, onOpenSettings: () => void, onBackToMenu: () => void) {
+  /** Audit5-fix-ui (F#9): doi chuoi seed o lobby thanh so uint32 — rong
+   *  thi undefined (ngau nhien), chu so thi dung so do, chu thi hash
+   *  FNV-1a de chu cung cho ra 1 ban do on dinh. */
+  private parseSeedInput(raw: string): number | undefined {
+    const t = raw.trim();
+    if (!t) return undefined;
+    if (/^\d+$/.test(t)) return Number(t) >>> 0;
+    let h = 2166136261;
+    for (let i = 0; i < t.length; i++) {
+      h ^= t.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  openPauseDialog(onResume: () => void, onOpenSettings: () => void, onBackToMenu: () => void, seed?: number) {
     this.el('resumeBtn').onclick = () => this.closeDialog(this.pauseDialog, 'resume');
     this.el('pauseSettingsBtn').onclick = () => onOpenSettings();
     this.el('pauseRestartBtn').onclick = () => this.closeDialog(this.pauseDialog, 'menu');
@@ -2176,6 +2196,15 @@ export class UIController {
     };
 
     const pauseEvents = this.el('pauseEvents');
+    // Audit5-fix-ui (F#9): hien seed ban do cua run nay de user ghi lai /
+    // nhap lai o lobby.
+    const pauseSeed = this.el('pauseSeedLine');
+    if (seed !== undefined) {
+      pauseSeed.textContent = `SEED BẢN ĐỒ: ${seed}`;
+      pauseSeed.removeAttribute('hidden');
+    } else {
+      pauseSeed.setAttribute('hidden', '');
+    }
     if (this.clockLabelFull) {
       pauseEvents.removeAttribute('hidden');
       // Audit 4.14: 14 muc su kien khong con la 1 doan dac — tach thanh danh
