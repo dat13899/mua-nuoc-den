@@ -3,6 +3,7 @@
 // Pure decoration: no gameplay state, everything is derived from time and a few particles.
 
 import { Camera } from './camera';
+import { getRingFrameSprite, RING_LIFE_S } from './weather';
 
 interface Leaf {
   x: number;
@@ -12,6 +13,25 @@ interface Leaf {
   phase: number;
   color: string;
 }
+
+/** P4 SpriteCook (bai ao): la tren nuoc — roi 1.2 s tu cay ven song -> dap
+ * nuoc tao vong gon -> troi theo dong 3 s (3 px/s) co bong duoi -> chim
+ * 0.6 s. World-space (kham camera transform), khac la screen-space. */
+interface WaterLeaf {
+  sx: number; sy: number; // diem roi (tan cay)
+  tx: number; ty: number; // diem dap nuoc
+  x: number; y: number;
+  phase: 'fall' | 'drift' | 'sink';
+  t: number;
+  color: string;
+  seed: number;
+  dir: number; // huong troi (+1/-1 theo gio)
+  ringT: number; // tuoi vong gon luc dap (-1 = chua dap)
+}
+const WATER_LEAF_FALL_S = 1.2;
+const WATER_LEAF_DRIFT_S = 3;
+const WATER_LEAF_SINK_S = 0.6;
+const WATER_LEAF_MAX = 8;
 
 interface Heron {
   x: number;
@@ -82,6 +102,9 @@ function getSmokeSprite(): HTMLCanvasElement {
 
 export class Atmosphere {
   private leaves: Leaf[] = [];
+  /** La tren nuoc (world-space) — public de harness/dev doc duoc. */
+  waterLeaves: WaterLeaf[] = [];
+  private waterLeafTimer = 0;
   private herons: Heron[] = [];
   private fireflies: Firefly[] = [];
   private flockTimer = 6;
@@ -91,7 +114,7 @@ export class Atmosphere {
   private smoke: { x: number; y: number; t: number; life: number }[] = [];
   private smokeTimer = 0;
 
-  update(dt: number, viewW: number, viewH: number, camera: Camera, daylight: number, night = 0, moonless = false, wind = 0.3, leafBase = 26, smokeSources: { x: number; y: number }[] = []) {
+  update(dt: number, viewW: number, viewH: number, camera: Camera, daylight: number, night = 0, moonless = false, wind = 0.3, leafBase = 26, smokeSources: { x: number; y: number }[] = [], waterTrees: { x: number; y: number }[] = [], depthAt?: (x: number, y: number) => number) {
     this.wind = wind;
     // Leaves only by day; they drift with the wind in screen space (gio manh thi la bay ngang nhanh)
     const wanted = Math.round(leafBase * daylight);
@@ -115,6 +138,79 @@ export class Atmosphere {
         l.y = -4;
         l.x = Math.random() * viewW;
       }
+    }
+
+    // P4: la tren nuoc — chi ban ngay, chi khi fallingLeaves bat (leafBase > 0,
+    // Thap = 0) va co cay ven song trong/tam nhin. Sinh tu cay: thu 6 huong
+    // quanh goc tim nuoc (depthAt > 0.05); roi 1.2 s -> dap nuoc tao vong
+    // -> troi 3 s theo gio -> chim 0.6 s. Cap 8 la (theo cong chat luong).
+    if (daylight > 0.05 && leafBase > 0 && waterTrees.length && depthAt) {
+      const wantedWater = Math.min(WATER_LEAF_MAX, Math.max(2, Math.round(leafBase * 0.3)));
+      this.waterLeafTimer -= dt;
+      if (this.waterLeafTimer <= 0 && this.waterLeaves.length < wantedWater) {
+        this.waterLeafTimer = 0.5;
+        // Loc cay gan camera truoc: boc ngau nhien tu toan bo 100+ cay thi
+        // hau het roi ngoai tam nhin, spawn thua (do duoc: 1-2 la thay vi 8).
+        const nearTrees = waterTrees.filter(
+          (t) => Math.abs(t.x - camera.x) <= viewW * 1.4 && Math.abs(t.y - camera.y) <= viewH * 1.4,
+        );
+        if (nearTrees.length) {
+        // Cay ven song thuong cach mep nuoc 60-160 world — quet 8 huong x
+        // 4 khoang cach (40/80/120/160) tim nuoc, thay vi doan huong ngau
+        // nhien gan goc (nuoc hay nam ngoai tam 44 world).
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const tree = nearTrees[Math.floor(Math.random() * nearTrees.length)];
+          let tx = 0, ty = 0, found = false;
+          const baseAng = Math.random() * Math.PI * 2;
+          for (let k = 0; k < 8 && !found; k++) {
+            const ang = baseAng + (k * Math.PI) / 4;
+            for (const dist of [40, 80, 120, 160]) {
+              const px = tree.x + Math.cos(ang) * dist;
+              const py = tree.y + Math.sin(ang) * dist * 0.7;
+              if (depthAt(px, py) > 0.05) { tx = px; ty = py; found = true; break; }
+            }
+          }
+          if (!found) continue;
+          this.waterLeaves.push({
+            sx: tree.x, sy: tree.y - 12, tx, ty,
+            x: tree.x, y: tree.y - 12,
+            phase: 'fall', t: 0,
+            color: LEAF_COLORS[Math.floor(Math.random() * LEAF_COLORS.length)],
+            seed: Math.random() * 10,
+            dir: this.wind >= 0 ? 1 : -1,
+            ringT: -1,
+          });
+          break;
+        }
+        }
+      }
+    } else this.waterLeaves.length = 0;
+    for (let i = this.waterLeaves.length - 1; i >= 0; i--) {
+      const l = this.waterLeaves[i];
+      l.t += dt;
+      if (l.ringT >= 0) l.ringT += dt;
+      if (l.phase === 'fall') {
+        const k = Math.min(1, l.t / WATER_LEAF_FALL_S);
+        l.x = l.sx + (l.tx - l.sx) * k + Math.sin(l.t * 5 + l.seed) * 3;
+        l.y = l.sy + (l.ty - l.sy) * k;
+        if (l.t >= WATER_LEAF_FALL_S) {
+          l.phase = 'drift';
+          l.t = 0;
+          l.ringT = 0;
+        }
+      } else if (l.phase === 'drift') {
+        // Troi theo dong 3 px/s (virtual px = 6 world/s), co bong duoi.
+        l.x += l.dir * 6 * dt;
+        l.y += Math.sin(l.t * 2 + l.seed) * 0.4 * dt;
+        if (l.t >= WATER_LEAF_DRIFT_S) {
+          l.phase = 'sink';
+          l.t = 0;
+        }
+      } else {
+        l.y += 1 * dt;
+        if (l.t >= WATER_LEAF_SINK_S) this.waterLeaves.splice(i, 1);
+      }
+      if (l.ringT >= RING_LIFE_S) l.ringT = -1;
     }
 
     // Dom dom hoang bay lap loe ban dem, dem khong trang thi dong hon gap doi; ban ngay thi tan het
@@ -251,6 +347,42 @@ export class Atmosphere {
         ctx.drawImage(getSmokeSprite(), Math.round(s.x - w / 2), Math.round(s.y - 7), Math.round(w), 14);
       }
       ctx.globalAlpha = 1;
+    }
+    // P4: la tren nuoc — vong gon luc dap (sprite 5 khung dung chung voi
+    // weather) + la co bong duoi khi troi/chim, mo dan khi chim.
+    if (this.waterLeaves.length) {
+      ctx.save();
+      for (const l of this.waterLeaves) {
+        const lx = Math.round(l.x * 0.5) * 2;
+        const ly = Math.round(l.y * 0.5) * 2;
+        if (lx < vLeft - 30 || lx > vLeft + vW + 30 || ly < vTop - 20 || ly > vTop + vH + 20) continue;
+        if (l.ringT >= 0) {
+          const rk = l.ringT / RING_LIFE_S;
+          const spr = getRingFrameSprite(Math.min(4, Math.floor(rk * 5)));
+          ctx.globalAlpha = 0.2 + (1 - rk) * 0.5;
+          ctx.drawImage(spr, lx - spr.width, ly - spr.height, spr.width * 2, spr.height * 2);
+        }
+        const alpha = l.phase === 'sink' ? Math.max(0, 1 - l.t / WATER_LEAF_SINK_S) : l.phase === 'fall' ? Math.min(1, l.t / 0.4) : 1;
+        // La tren nuoc ve 4x2 world (~6x3 man hinh): la screen-space chi
+        // 1-2 px, tren nuoc toi thi chum han — la troi la nhan vat chinh cua
+        // P4 nen phai doc duoc la la khi nhin thoang qua.
+        if (l.phase !== 'fall') {
+          ctx.globalAlpha = alpha * 0.3;
+          ctx.fillStyle = '#0a140a';
+          ctx.fillRect(lx, ly + 2, 4, 1);
+        }
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = l.color;
+        const flip = Math.sin(l.t * 3 + l.seed) > 0;
+        ctx.fillRect(lx, ly, 4, 2);
+        ctx.globalAlpha = alpha * 0.45;
+        ctx.fillStyle = '#1a2a08';
+        ctx.fillRect(lx + (flip ? 1 : 2), ly, 1, 2);
+        ctx.globalAlpha = alpha * 0.5;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(lx, ly, 1, 1);
+      }
+      ctx.restore();
     }
     // Heron shadows fall well below the birds (they fly high)
     if (this.herons.length) {

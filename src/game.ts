@@ -8003,7 +8003,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.particles.update(dt);
     this.lighting.update(dt, this.camera.virtualWidth, this.camera.virtualHeight);
     if (this.terrain.delta) {
-      this.atmosphere.update(dt, this.camera.virtualWidth, this.camera.virtualHeight, this.camera, this.daylight() * (1 - this.weather.intensity), Math.min(1, this.dayCycle.state.darkness / 0.7), this.nightOmens.event === 'KHONG_TRANG', this.weather.wind, leafCountFor(this.graphicsQuality, 26), qualityGates(this.graphicsQuality).kitchenSmoke ? this.parallax.campfires : []);
+      this.atmosphere.update(dt, this.camera.virtualWidth, this.camera.virtualHeight, this.camera, this.daylight() * (1 - this.weather.intensity), Math.min(1, this.dayCycle.state.darkness / 0.7), this.nightOmens.event === 'KHONG_TRANG', this.weather.wind, leafCountFor(this.graphicsQuality, 26), qualityGates(this.graphicsQuality).kitchenSmoke ? this.parallax.campfires : [], this.terrain.delta.palms, (x, y) => this.terrain.delta?.depthAt(x, y) ?? 0);
       if (this.lighting.weatherEnabled) {
         const ev = this.weather.update(dt, this.camera, this.camera.virtualWidth, this.camera.virtualHeight);
         if (ev === 'START') this.ui.showEventBanner('Trời kéo mây giông, mưa sắp đổ xuống sông', 3200);
