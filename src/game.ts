@@ -555,6 +555,10 @@ export class Game {
   private cashAtDusk = 0;
   private baitWeek = -1;
   private calmNight = -1;
+  /** H9: dem ma nguoi choi da nghi (skipToDusk) — hint nghi ban ngay chi
+   *  hien truoc khi nghi; sau khi nghi nut het tac dung (time01 >= 0.49)
+   *  nen an luon thanh hint de khoi che giua man o 844. -1 = chua nghi. */
+  private restedNight = -1;
   private offeredNight = -1;
   /** Mõ báo động at the đình: seconds of alarm left, and the night it was rung */
   private alarmT = 0;
@@ -1578,6 +1582,7 @@ export class Game {
 
   private skipToDusk() {
     if (this.dayCycle.time01 < 0.49) {
+      this.restedNight = this.nightNumber; // H9: danh dau da nghi trong ngay
       this.dayCycle.time01 = 0.49;
       this.prevDayTime = 0.49;
       this.dayCycle.update(0);
@@ -2898,6 +2903,11 @@ export class Game {
     const remaining = this.zombies.length + this.spawner.zombiesRemainingToSpawn;
     if (night) {
       this.ui.restHint = remaining > 0 ? null : STRINGS.REST_HINT_CALM;
+      this.ui.restButton = null;
+    } else if (this.restedNight === this.nightNumber) {
+      // H9: da nghi 1 lan trong ngay — nut nghi het tac dung nen an luon
+      // thanh hint; sang hom sau (nightNumber tang o hoang hon) hien lai.
+      this.ui.restHint = null;
       this.ui.restButton = null;
     } else {
       this.ui.restHint = t > 0.15 && t < 0.35 ? STRINGS.REST_HINT_LOW_TIDE : STRINGS.REST_HINT_DAY;
@@ -5771,6 +5781,7 @@ export class Game {
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.spawner.dangerLevel = this.meta.data.meta.danger;
     this.nightNumber = 0;
+    this.restedNight = -1; // H9: reset moi run
     this.scars = 0;
     this.reviveCount = 0; // H7 3.4: reset moi run
     this.hasSkiff = false;
@@ -19860,6 +19871,26 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const sayStep = Math.round(sayLay.px * 1.1);
         const sayTextH = (sayLay.lines.length - 1) * sayStep + sayLay.px;
         y = Math.max(y, Math.ceil(csBottom + sayTextH / 2 + o.unit * 6));
+      }
+      // H9 (chong lan b): chu noi (floating text, vd "CAP 1 · +1 diem · bam B"
+      // tren dau Ba Ngoai) neo theo vi tri the gioi nen co the roi dung dai y
+      // cua phu de. Doi phu de len tren de day phu de nam gon tren chu noi —
+      // chu noi giu nguyen (la tin hieu thuong, an di se mat thong tin). Tinh
+      // moi khung vi chu noi troi len theo thoi gian; chi doi khi that su
+      // chong (khe 6px), neu khong phu de giu nguyen vi tri mac dinh.
+      {
+        const sayStepB = Math.round(sayLay.px * 1.1);
+        const sayTextHB = (sayLay.lines.length - 1) * sayStepB + sayLay.px;
+        const subPadB = o.unit * 4; // padY cua nen phu de
+        for (const t of this.particles.floatingTexts) {
+          const s = this.camera.worldToScreen(t.x, t.y);
+          const ftHalf = (Math.max(8, t.fontSize * 0.75) * o.unit) / 2 + 2;
+          const subTop = y - Math.round(o.unit * 11);
+          const subBottom = y + Math.round(o.unit * 2) + sayTextHB / 2 + subPadB;
+          if (s.y + ftHalf > subTop - 6 && s.y - ftHalf < subBottom + 6) {
+            y = Math.min(y, s.y - ftHalf - 6 - Math.round(o.unit * 2) - sayTextHB / 2 - subPadB);
+          }
+        }
       }
       o.draw((ctx, u) => {
         // Nen om theo layout that cua chu (rong dong dai nhat + pad, cao om het so dong),
