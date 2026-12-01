@@ -5385,6 +5385,12 @@ export class Game {
     this.selectedOperator = opId;
     this.selectedMap = mapId;
     this.difficulty = difficulty;
+    // H8 5.3: mapId la thi bao ngay thay vi im lang roi ve arena — id dung
+    // la BEN_DAU_NGUON/RUNG_DUOC/DAU_NGUON (song) hoac SECTOR_04/BIO_LAB/
+    // HIGHWAY/SUBWAY_RUINS (arena, chi DEV API goi duoc).
+    if (!isRiverMap(mapId) && !(['SECTOR_04', 'BIO_LAB', 'HIGHWAY', 'SUBWAY_RUINS'] as string[]).includes(mapId)) {
+      console.warn('[H8 5.3] startNewRun: mapId "' + mapId + '" khong thuoc RIVER_MAPS hay arena — roi ve che do arena.');
+    }
     this.endless = mapId === 'BEN_DAU_NGUON' && !!(document.getElementById('endlessToggle') as HTMLInputElement | null)?.checked;
     this.season = 'KHO';
     this.state = GameState.PLAYING;
@@ -5540,7 +5546,6 @@ export class Game {
     this.catPetDay = -1;
     this.herbs = 0;
     this.lotusPond = null;
-    this.lotusPond = null;
     this.nipa = [];
     this.nipaLeaves = 0;
     this.nipaRoofed = new Set();
@@ -5554,7 +5559,6 @@ export class Game {
     this.taoDoneDay = -1;
     this.kiteSpot = null;
     this.kiteReadDay = -1;
-    this.hatWeave = null;
     this.hatWeave = null;
     this.baskets = 0;
     this.firecrackers = 0;
@@ -5588,8 +5592,6 @@ export class Game {
     this.swing = null;
     this.haystacks = [];
     this.liftNets = [];
-    this.riverNet = null;
-    this.fishTrap = null;
     this.riverNet = null;
     this.fishTrap = null;
     this.mudTraps = [];
@@ -11052,7 +11054,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private renderGroundLayer(ctx: CanvasRenderingContext2D) {
     this.renderMonkeyBridges(ctx);
     if (this.riverNet && this.camera.isVisible(this.riverNet.x, this.riverNet.y, 80)) TR.drawRiverNet(ctx, this.riverNet.x, this.riverNet.y);
-    if (this.fishTrap && this.camera.isVisible(this.fishTrap.x, this.fishTrap.y, 80)) TR.drawFishTrap(ctx, this.fishTrap.x, this.fishTrap.y, true);
     if (this.fishTrap && this.camera.isVisible(this.fishTrap.x, this.fishTrap.y, 80)) TR.drawFishTrap(ctx, this.fishTrap.x, this.fishTrap.y, true);
     for (const t of this.mudTraps) if (this.camera.isVisible(t.x, t.y, 80)) TR.drawFishTrap(ctx, t.x, t.y, true);
     for (const tb of this.eelTubes) if (this.camera.isVisible(tb.x, tb.y, 80)) TR.drawEelTube(ctx, tb.x, tb.y);
