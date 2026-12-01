@@ -62,14 +62,16 @@ must(game, /this\.meta\.data\.village\.level/, 'game: syncHUD phai truyen cap la
 // B2. Cảnh báo chó Cảnh Giới: chỉ khi đã mở nâng cấp, banner HUD + chữ nổi trên đầu chó.
 must(game, /MUC_CANH_GIOI/, 'game: phai co nang cap MUC_CANH_GIOI');
 must(game, /if \(alert\) this\.ui\.showEventBanner\('🐺 Mực sủa báo: Có quái tới gần làng!', 5000\);/,
-  'game: canh gioi phai hien banner HUD khi cho sua bao');
+  'game: canh gioi phai hien thong bao khi cho sua bao (vao o chat)');
 must(game, /const near = this\.zombies\.find\(\(z\) => !z\.isDead && z\.emergeTimer <= 0 && Math\.hypot\(z\.x - v\.x, z\.y - v\.y\) < \(alert \? 700 : 450\)\);/,
   'game: canh gioi tam 700, thuong tam 450');
 
-// B3. Banner không hết hạn trong lúc chọn phước: pause/resume + nối đúng chỗ.
-must(ui, /pauseEventBanner\(\) \{\s*\n\s*this\.bannerPaused = true;/, 'ui: phai co pauseEventBanner dat co');
-must(ui, /resumeEventBanner\(\) \{\s*\n\s*this\.bannerPaused = false;/, 'ui: phai co resumeEventBanner ha co');
-must(ui, /if \(this\.bannerPaused\) return;/, 'ui: showEventBanner khong dem gio khi dang pause');
+// B3 (Fix text chat box): khong con banner het han — tin o lai trong lich su
+// chat nen dialog phuoc mo khong lam mat thong bao. pause/resume giu lai
+// dang no-op de game.ts khong doi (mo dialog phuoc van goi chung).
+must(ui, /pauseEventBanner\(\): void \{\}/, 'ui: pauseEventBanner phai ton tai (no-op, khong con timer banner)');
+must(ui, /resumeEventBanner\(\): void \{\}/, 'ui: resumeEventBanner phai ton tai (no-op)');
+must(ui, /this\.chatLog\(text\);/, 'ui: showEventBanner phai day tin vao o chat (khong het han khi chon phuoc)');
 must(game, /this\.ui\.pauseEventBanner\(\);/, 'game: mo dialog phuoc phai pause banner');
 must(game, /this\.ui\.resumeEventBanner\(\);/, 'game: chon phuoc xong phai resume banner');
 
@@ -103,7 +105,9 @@ must(css, /body\.river-hud \.hud-panel\.controls-panel\s*\{[^}]*background:\s*rg
 // Audit2 4.1: 1 quy tac lop duy nhat cho vung giua-tren — dialog/panel mo thi
 // an banner + checklist + prompt; banner chi hien khi khong co panel mo.
 must(css, /body\.overlay-open \.objective-panel\s*\{[^}]*display:\s*none/, 'CSS audit2 4.1: panel mo thi an panel muc tieu/checklist');
-must(css, /body\.overlay-open \.event-banner\s*\{[^}]*display:\s*none/, 'CSS audit2 4.1: panel mo thi an banner su kien');
+// Fix text chat box: khong con banner su kien — o chat la HUD nen van hien
+// khi dialog/panel mo (lich su khong mat).
+mustNot(css, /body\.overlay-open \.chat-box/, 'CSS: o chat khong bi an khi dialog mo');
 must(css, /body\.overlay-open \.intermission-bar\s*\{[^}]*display:\s*none/, 'CSS audit2 4.1: panel mo thi an nut hanh dong dai dong ho');
 // Fix text quest menu: KHONG con quy tac prompt-nearby an body menu nua —
 // menu do user an mo phai giu nguyen khi co prompt E gan do (xem style.css).

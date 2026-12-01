@@ -5414,6 +5414,7 @@ export class Game {
     this.fpsCounter.reset();
     this.cinemaT = 0;
     this.nightOmens.reset();
+    this.ui.clearChat();
     if (isRiverMap(mapId)) {
       const chapter = RIVER_MAPS.indexOf(mapId) + 1;
       if (this.endless)

@@ -186,7 +186,6 @@
 
       <div id="liveAnnouncer" class="visually-hidden" aria-live="polite"></div>
 
-      <div id="eventBanner" class="event-banner" hidden></div>
       <!-- Audit 7.4: goi y xoay ngang khi dung doc tren dien thoai (hien 1 lan/phien) -->
       <div id="rotateHint" class="rotate-hint" hidden>
         <span class="rotate-hint-icon" aria-hidden="true">&#8635;</span>
@@ -199,7 +198,6 @@
         <div class="chapter-card-rule" aria-hidden="true"></div>
         <p id="chapterCardSub" class="chapter-card-sub"></p>
       </div>
-      <div id="achievementToast" class="achievement-toast" hidden></div>
       <aside id="noteCard" class="note-card" hidden aria-live="polite">
         <p id="noteCardMeta" class="note-card-meta"></p>
         <h2 id="noteCardTitle" class="note-card-title"></h2>
@@ -369,6 +367,24 @@
             </div>
           </section>
         </header>
+
+        <!-- Fix text chat box: o chat thong bao ben trai — thay banner su kien
+             + toast thanh tich (chi hien vai giay roi mat). Lich su day du,
+             chia tab theo loai, cuon duoc, thu gon duoc. -->
+        <section id="chatBox" class="chat-box" aria-label="Lịch sử thông báo">
+          <button type="button" id="chatToggle" class="chat-toggle" aria-expanded="true" aria-controls="chatTabs chatLog">
+            <span>💬 TIN NHẮN</span>
+            <span id="chatUnread" class="chat-unread" hidden></span>
+            <span id="chatToggleCaret" class="chat-caret" aria-hidden="true">▾</span>
+          </button>
+          <div id="chatTabs" class="chat-tabs" role="tablist" aria-label="Loại thông báo" hidden>
+            <button type="button" class="chat-tab active" data-chat-tab="all" role="tab" aria-selected="true">TẤT CẢ <span class="chat-tab-badge" hidden></span></button>
+            <button type="button" class="chat-tab" data-chat-tab="event" role="tab" aria-selected="false">SỰ KIỆN <span class="chat-tab-badge" hidden></span></button>
+            <button type="button" class="chat-tab" data-chat-tab="reward" role="tab" aria-selected="false">THƯỞNG <span class="chat-tab-badge" hidden></span></button>
+            <button type="button" class="chat-tab" data-chat-tab="system" role="tab" aria-selected="false">HỆ THỐNG <span class="chat-tab-badge" hidden></span></button>
+          </div>
+          <div id="chatLog" class="chat-log" aria-live="polite" hidden></div>
+        </section>
 
         <aside id="controlsPanel" class="hud-panel controls-panel" hidden>
           <div class="controls-title">PHÍM TẮT</div>

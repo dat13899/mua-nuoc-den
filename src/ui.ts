@@ -27,6 +27,7 @@ import { folkPortraits, weaponIcons, buildWeaponIcons, drownedThumbs } from './s
 import { OPERATOR_CATALOG, getOperatorById } from './operators';
 import { ACHIEVEMENTS } from './achievements';
 import { TACTICAL_ICONS } from './icons';
+import { classifyChatKind, type ChatKind, type ChatTab } from './chat_kind';
 
 /** GĐ3: 1 hang trong bang dan lang. */
 export interface FolkRow {
@@ -81,19 +82,28 @@ export class UIController {
   private damageVignette: HTMLElement;
   private overdriveVignette: HTMLElement;
   private bulletTimeVignette: HTMLElement;
-  private eventBanner: HTMLElement;
   private chapterCard: HTMLElement;
   private chapterTimerId: number | null = null;
-  private achievementToast: HTMLElement;
   private liveAnnouncer: HTMLElement;
-  private eventTimerId: number | null = null;
-  private bannerPaused = false;
-  private bannerDurationMs = 3200;
+  // Fix text chat box: o chat thong bao ben trai (thay banner su kien + toast
+  // thanh tich). Mac dinh mo tren desktop khong cam ung, thu gon tren cam
+  // ung/man hep; trang thai mo/dong + tab dang chon giu nguyen trong run.
+  private chatBox: HTMLElement;
+  private chatToggle: HTMLElement;
+  private chatToggleCaret: HTMLElement;
+  private chatUnreadBadge: HTMLElement;
+  private chatTabsEl: HTMLElement;
+  private chatLogEl: HTMLElement;
+  private chatTabBtns: HTMLButtonElement[] = [];
+  private chatOpen: boolean;
+  private chatTab: ChatTab = 'all';
+  private chatUnread: Record<ChatTab, number> = { all: 0, event: 0, reward: 0, system: 0 };
+  private chatMessages: { text: string; kind: ChatKind }[] = [];
+  private lastChatAt = 0;
   // Audit2 4.1: quy tac lop duy nhat cho vung giua-tren — dialog/panel mo thi
-  // an banner su kien + panel muc tieu/checklist + prompt E.
+  // an panel muc tieu + prompt E (o chat la HUD nen van hien).
   private overlayOpen = false;
   private buildModeOpen = false;
-  private bannerHiddenByOverlay = false;
   private promptNearby = false;
   private noteTimerId: number | null = null;
   /** When set (day/night maps), replaces the WAVE title and remaining-count line */
@@ -104,7 +114,6 @@ export class UIController {
   /** Day/night maps: text for the rest bar (null hides it) and its button label (null hides the button) */
   restHint: string | null = null;
   restButton: string | null = null;
-  private toastTimerId: number | null = null;
 
   private hudOpBadge: HTMLElement;
   private armorFill: HTMLElement;
@@ -202,10 +211,21 @@ export class UIController {
     this.damageVignette = this.el('damageVignette');
     this.overdriveVignette = this.el('overdriveVignette');
     this.bulletTimeVignette = this.el('bulletTimeVignette');
-    this.eventBanner = this.el('eventBanner');
     this.chapterCard = this.el('chapterCard');
-    this.achievementToast = this.el('achievementToast');
     this.liveAnnouncer = this.el('liveAnnouncer');
+    this.chatBox = this.el('chatBox');
+    this.chatToggle = this.el('chatToggle');
+    this.chatToggleCaret = this.el('chatToggleCaret');
+    this.chatUnreadBadge = this.el('chatUnread');
+    this.chatTabsEl = this.el('chatTabs');
+    this.chatLogEl = this.el('chatLog');
+    this.chatTabBtns = Array.from(this.chatTabsEl.querySelectorAll('.chat-tab'));
+    this.chatOpen = !window.matchMedia('(pointer: coarse)').matches && window.innerWidth >= 900;
+    this.chatToggle.addEventListener('click', () => this.toggleChat());
+    for (const btn of this.chatTabBtns) {
+      btn.addEventListener('click', () => this.setChatTab(btn.dataset.chatTab as ChatTab));
+    }
+    this.applyChatState();
 
     this.hudOpBadge = this.el('hudOpBadge');
     this.armorFill = this.el('armorFill');
@@ -399,8 +419,11 @@ export class UIController {
     this.liveAnnouncer.textContent = message;
   }
 
+  /** Fix text chat box: khong con banner hien tam thoi nua — giu ngu nghia
+   *  "vua co thong bao" (trong 3s) de game.ts:1644 van chong spam tin Me
+   *  Nuoc Den khi boss cuoi chua chet. */
   isBannerShowing(): boolean {
-    return !this.eventBanner.hasAttribute('hidden');
+    return Date.now() - this.lastChatAt < 3000;
   }
 
   /** Menu nhiem vu: header hien dem tong tien do; body mo rong hien 2 nhom
@@ -471,49 +494,113 @@ export class UIController {
     this.applyQuestMenuState();
   }
 
-  showEventBanner(text: string, durationMs: number = 3200) {
-    this.eventBanner.textContent = text;
-    this.bannerDurationMs = durationMs;
-    // Audit2 4.1: banner su kien chi hien khi khong co panel nao mo — neu
-    // dang co panel mo thi giu banner an, hien lai + dem gio khi panel dong
-    // (khong mat thong tin). refreshOverlayLayer co the khoi dong timer cu
-    // (qua resumeEventBanner) nen xoa timer SAU khi goi no.
-    this.refreshOverlayLayer();
-    if (this.overlayOpen) {
-      this.bannerHiddenByOverlay = true;
-      this.eventBanner.setAttribute('hidden', '');
-      if (this.eventTimerId !== null) window.clearTimeout(this.eventTimerId);
-      this.eventTimerId = null;
-      return;
+  /** O chat thong bao: them 1 tin vao lich su (toi da 60 tin). Tin moi chi
+   *  tu cuon xuong day khi dang hien (o chat mo + tab dang chon khop loai);
+   *  neu khong thi tang so chua doc tren tab cua loai do + tab TAT CA. */
+  chatLog(text: string, kind?: ChatKind): void {
+    const k = kind ?? classifyChatKind(text);
+    this.chatMessages.push({ text, kind: k });
+    if (this.chatMessages.length > 60) this.chatMessages.shift();
+    const now = new Date();
+    const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const div = document.createElement('div');
+    div.className = `chat-msg chat-msg-${k}`;
+    div.dataset.kind = k;
+    div.textContent = `[${time}] ${text}`;
+    this.chatLogEl.appendChild(div);
+    while (this.chatLogEl.children.length > 60) this.chatLogEl.removeChild(this.chatLogEl.firstChild!);
+    this.lastChatAt = Date.now();
+    const seen = this.chatOpen && (this.chatTab === 'all' || this.chatTab === k);
+    if (!seen) {
+      this.chatUnread[k]++;
+      this.chatUnread.all++;
     }
-    this.eventBanner.removeAttribute('hidden');
-    if (this.eventTimerId !== null) window.clearTimeout(this.eventTimerId);
-    this.eventTimerId = null;
-    // GĐ6: dialog phước đang mở — giữ banner hiện, chưa đếm giờ (du phong:
-    // truong hop bannerPaused bat ma khong co dialog mo).
-    if (this.bannerPaused) return;
-    this.eventTimerId = window.setTimeout(() => {
-      this.eventBanner.setAttribute('hidden', '');
-    }, durationMs);
+    this.applyChatFilter();
+    this.updateChatBadges();
+    if (seen) this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight;
   }
 
-  /** GĐ6: tạm dừng timer banner trong lúc dialog phước mở — banner không hết hạn khi người chơi đang chọn. */
-  pauseEventBanner() {
-    this.bannerPaused = true;
-    if (this.eventTimerId !== null) {
-      window.clearTimeout(this.eventTimerId);
-      this.eventTimerId = null;
+  private applyChatFilter(): void {
+    const tab = this.chatTab;
+    for (const child of Array.from(this.chatLogEl.children)) {
+      const el = child as HTMLElement;
+      el.style.display = tab === 'all' || el.dataset.kind === tab ? '' : 'none';
     }
   }
 
-  /** GĐ6: tiếp tục đếm giờ banner sau khi dialog phước đóng. */
-  resumeEventBanner() {
-    this.bannerPaused = false;
-    if (this.eventBanner.hasAttribute('hidden') || this.eventTimerId !== null) return;
-    this.eventTimerId = window.setTimeout(() => {
-      this.eventBanner.setAttribute('hidden', '');
-    }, this.bannerDurationMs);
+  private updateChatBadges(): void {
+    const total = this.chatUnread.all;
+    this.chatUnreadBadge.hidden = total === 0;
+    this.chatUnreadBadge.textContent = total > 99 ? '99+' : String(total);
+    for (const btn of this.chatTabBtns) {
+      const tab = btn.dataset.chatTab as ChatTab;
+      const badge = btn.querySelector('.chat-tab-badge') as HTMLElement | null;
+      if (!badge) continue;
+      const n = this.chatUnread[tab];
+      badge.hidden = n === 0;
+      badge.textContent = n > 99 ? '99+' : String(n);
+    }
   }
+
+  private applyChatState(): void {
+    this.chatToggle.setAttribute('aria-expanded', String(this.chatOpen));
+    this.chatToggleCaret.textContent = this.chatOpen ? '▾' : '▸';
+    this.chatBox.classList.toggle('chat-open', this.chatOpen);
+    this.chatTabsEl.hidden = !this.chatOpen;
+    this.chatLogEl.hidden = !this.chatOpen;
+    if (this.chatOpen) {
+      // Mo ra la da xem het (log hien truoc mat) — xoa so chua doc.
+      this.chatUnread = { all: 0, event: 0, reward: 0, system: 0 };
+      this.updateChatBadges();
+      this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight;
+    }
+  }
+
+  toggleChat(): void {
+    this.chatOpen = !this.chatOpen;
+    this.applyChatState();
+  }
+
+  setChatTab(tab: ChatTab): void {
+    if (tab === this.chatTab) return;
+    this.chatTab = tab;
+    for (const btn of this.chatTabBtns) {
+      const active = btn.dataset.chatTab === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    }
+    // Chuyen sang tab la da xem tin cua tab do (tab TAT CA xem het).
+    this.chatUnread[tab] = 0;
+    if (tab === 'all') this.chatUnread = { all: 0, event: 0, reward: 0, system: 0 };
+    this.applyChatFilter();
+    this.updateChatBadges();
+    this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight;
+  }
+
+  /** Run moi: lich su chat bat dau lai tu dau (nhu banner cu). */
+  clearChat(): void {
+    this.chatMessages = [];
+    this.chatLogEl.replaceChildren();
+    this.chatUnread = { all: 0, event: 0, reward: 0, system: 0 };
+    this.updateChatBadges();
+  }
+
+  // Fix text chat box: banner su kien cu chi hien vai giay roi mat — gio moi
+  // thong bao deu vao lich su chat ben trai (giu nguyen chu ky de 153 caller
+  // + callback showBanner khong doi). durationMs khong con y nghia (tin o
+  // lai trong lich su toi da 60 tin) nhung giu tham so de khoi sua call site.
+  showEventBanner(text: string, durationMs: number = 3200): void {
+    void durationMs;
+    this.chatLog(text);
+  }
+
+  /** Fix text chat box: khong con timer banner de tam dung — tin o lai trong
+   *  lich su chat nen dialog phuoc mo khong lam mat thong bao. Giu phuong
+   *  thuc de game.ts (dialog phuoc) khong doi. */
+  pauseEventBanner(): void {}
+
+  /** Fix text chat box: xem pauseEventBanner — khong con gi de tiep tuc. */
+  resumeEventBanner(): void {}
 
   /** Audit2 1.5: overlay chan dieu khien cam ung — dialog mo hoac bang phim
    *  tat mo. Khong tinh buildMode (nguoi choi van can joystick + cham de
@@ -531,31 +618,17 @@ export class UIController {
   }
 
   /** Audit2 4.1: 1 quy tac lop duy nhat cho vung giua-tren — dialog/panel mo
-   *  thi an banner su kien + panel muc tieu/checklist (CSS body.overlay-open)
-   *  + prompt E (game kiem tra isOverlayOpen truoc khi ve); banner su kien
-   *  khong mat thong tin: banner dang hien duoc giu lai (tam dung timer kieu
-   *  GĐ6) va hien lai + dem gio tiep khi panel dong. */
+   *  thi an panel muc tieu (CSS body.overlay-open) + prompt E (game kiem tra
+   *  isOverlayOpen truoc khi ve). O chat la HUD nen van hien (lich su khong
+   *  mat khi panel mo — khac banner cu phai tam dung timer). */
   refreshOverlayLayer(): void {
     // Fix verify3 wart3: the chuong (mo dau run/binh minh/chap toi) cung la
-    // panel — tinh vao overlay-open de banner su kien + panel muc tieu an
-    // trong luc the hien, tranh chong len nhau o dau man hinh portrait.
+    // panel — tinh vao overlay-open de panel muc tieu an trong luc the hien,
+    // tranh chong len nhau o dau man hinh portrait.
     const open = this.isAnyModalOpen() || !this.controlsPanel.hasAttribute('hidden') || this.buildModeOpen || !this.chapterCard.hasAttribute('hidden');
     if (open === this.overlayOpen) return;
     this.overlayOpen = open;
     document.body.classList.toggle('overlay-open', open);
-    if (open) {
-      if (!this.eventBanner.hasAttribute('hidden')) {
-        this.bannerHiddenByOverlay = true;
-        this.eventBanner.setAttribute('hidden', '');
-      }
-      this.pauseEventBanner();
-    } else {
-      if (this.bannerHiddenByOverlay) {
-        this.bannerHiddenByOverlay = false;
-        this.eventBanner.removeAttribute('hidden');
-      }
-      this.resumeEventBanner();
-    }
   }
 
   /** Audit2 4.1: game bao khi menu xay (C) bat/tat — buildMode khong phai
@@ -627,13 +700,9 @@ export class UIController {
     this.noteTimerId = window.setTimeout(() => card.setAttribute('hidden', ''), isNew ? 9000 : 5000);
   }
 
-  showAchievementToast(ach: AchievementDef) {
-    this.achievementToast.textContent = `🏅 HUY HIỆU MỚI: ${ach.name} · +${ach.rewardShards} NGỌC TRAI`;
-    this.achievementToast.removeAttribute('hidden');
-    if (this.toastTimerId !== null) window.clearTimeout(this.toastTimerId);
-    this.toastTimerId = window.setTimeout(() => {
-      this.achievementToast.setAttribute('hidden', '');
-    }, 3800);
+  showAchievementToast(ach: AchievementDef): void {
+    // Huy hieu la phan thuong (ngoc trai) — vao tab THUONG cua o chat.
+    this.chatLog(`🏅 HUY HIỆU MỚI: ${ach.name} · +${ach.rewardShards} NGỌC TRAI`, 'reward');
   }
 
   toggleControlsHelp(): boolean {

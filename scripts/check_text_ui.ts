@@ -2,6 +2,7 @@
 // Chay: node --import ./scripts/ts-resolve.mjs scripts/check_text_ui.ts
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { classifyChatKind, CHAT_TABS } from '../src/chat_kind.ts';
 
 const root = new URL('..', import.meta.url).pathname;
 const html = fs.readFileSync(root + 'index.html', 'utf8');
@@ -42,5 +43,52 @@ assert.ok(gameSrc.includes('private sideQuests()'), 'game.ts thieu sideQuests() 
 assert.ok(!gameSrc.includes('this.requests.forEach((r, i) =>'), 'game.ts con ve nho viec bang canvas (trung lap voi menu nhiem vu)');
 assert.ok(css.includes('.quest-menu-header'), 'style.css thieu CSS menu nhiem vu');
 assert.ok(css.includes('.quest-menu-body[hidden]'), 'style.css thieu rule .quest-menu-body[hidden] (display:flex de mat [hidden], menu luon mo)');
+
+// Chat box: banner su kien + toast thanh tich cu bi xoa han; moi thong bao
+// vao lich su chat ben trai, chia tab theo loai (toi da 3 loai + TAT CA).
+assert.ok(!html.includes('id="eventBanner"'), 'index.html con #eventBanner cu (phai thay bang o chat)');
+assert.ok(!html.includes('id="achievementToast"'), 'index.html con #achievementToast cu (phai thay bang o chat)');
+assert.ok(html.includes('id="chatBox"') && html.includes('id="chatToggle"') && html.includes('id="chatLog"'), 'index.html thieu o chat (chatBox/chatToggle/chatLog)');
+for (const tab of ['all', 'event', 'reward', 'system']) {
+  assert.ok(html.includes(`data-chat-tab="${tab}"`), `index.html thieu tab chat "${tab}"`);
+}
+assert.ok(CHAT_TABS.length === 4 && CHAT_TABS[0].id === 'all', 'chat_kind.ts phai co dung 4 tab, TAT CA dung dau');
+assert.ok(uiSrc.includes('showEventBanner(text: string'), 'ui.ts phai giu chu ky showEventBanner (153 caller)');
+assert.ok(uiSrc.includes('this.chatLog(text)'), 'showEventBanner phai day tin vao o chat (chatLog)');
+assert.ok(uiSrc.includes("this.chatLog(`🏅 HUY HIỆU MỚI:"), 'showAchievementToast phai day huy hieu vao o chat (tab THUONG)');
+assert.ok(uiSrc.includes('chatLog(text: string'), 'ui.ts thieu chatLog');
+assert.ok(uiSrc.includes('setChatTab(') && uiSrc.includes('toggleChat()') && uiSrc.includes('clearChat()'), 'ui.ts thieu setChatTab/toggleChat/clearChat');
+assert.ok(uiSrc.includes('isBannerShowing()') && uiSrc.includes('this.lastChatAt'), 'isBannerShowing phai giu throttle 3s (chong spam tin Me Nuoc Den)');
+assert.ok(!uiSrc.includes('eventBanner') && !uiSrc.includes('achievementToast'), 'ui.ts con tham chieu banner/toast cu');
+assert.ok(gameSrc.includes('this.ui.clearChat()'), 'game.ts startNewRun phai xoa lich su chat (lich su theo run)');
+assert.ok(css.includes('.chat-box') && css.includes('.chat-tab') && css.includes('.chat-log'), 'style.css thieu CSS o chat');
+assert.ok(css.includes('.chat-tab-badge[hidden]'), 'style.css thieu rule .chat-tab-badge[hidden] (display:inline-block de mat [hidden], badge hien ca khi 0)');
+assert.ok(!css.includes('.event-banner') && !css.includes('.achievement-toast'), 'style.css con CSS banner/toast cu');
+// Phan loai: chay that ham classifyChatKind tren cac tin that trong game.
+const cases: [string, string][] = [
+  ['🌊 MÙA LŨ bắt đầu! Nước dâng cao, chúng kéo lên đông hơn 15%.', 'event'],
+  ['🌆 Chập tối rồi, còn 3 dân ngoài đồng chưa về nhà.', 'event'],
+  ['🎭 Đêm rằm, gánh hát bội dựng sân khấu ở sân đình!', 'event'],
+  ['🌕 BÓNG TRĂNG! Đêm trăng máu có một Người Chìm khổng lồ trồi lên.', 'event'],
+  ['🚣 Đua ghe ngo đêm rằm bắt đầu! Ghe làng với ghe xóm bên đang rẽ nước.', 'event'],
+  ['🐢 Rùa Vàng ngoi lên giữa sông! Ai tới được gần thì được ngài ban phúc.', 'event'],
+  ['☄️ Mưa sao băng! Đá trời rơi rào rào, coi vòng đỏ mà né.', 'event'],
+  ['⛈ Bão lớn ập tới! Dân làng còn ngoài đồng run lẩy bẩy.', 'event'],
+  ['🧧 Sớ cầu an dán trước cửa đình linh nghiệm: đêm nay Người Chìm kéo lên ít hơn 20%.', 'event'],
+  ['🚣 Ghe ngo làng về nhất! Thắng cược $50, cả làng vui.', 'reward'],
+  ['🏅 Tước hiệu mới: Kẻ Trụ Đêm — trụ 5 đêm vô tận!', 'reward'],
+  ['☀️ Trời hửng sáng. Bạn đã qua được đêm thứ 2. Qua đêm an toàn được +20 Hồn.', 'reward'],
+  ['💾 Đã xuất save ra file mua-nuoc-den-save.json.', 'system'],
+  ['🧠 Người Chìm đã học được: leo qua rào tre.', 'system'],
+  ['🐺 Mực sủa báo: Có quái tới gần làng!', 'system'],
+  ['🦗 Dế cơm ra bãi cỏ! Mực sủa báo — đi ngang chạm là bắt, tối ra đình đá dế thắng $10.', 'event'],
+  ['🦋 Bướm bay về bãi hoa buổi sáng! Mực sủa báo — đi ngang chạm là bắt, bán cho trẻ con $5/con.', 'event'],
+  ['🚀 🛡️ ANH TƯ GHE — Rừng Đước', 'system'],
+  ['🚤 Ghe ve chai neo ở bến! Có sắt vụn thì bán: 1 sắt lấy $18.', 'event'],
+  ['⏳ Chợp mắt một giấc, tỉnh dậy đã xế chiều.', 'system'],
+];
+for (const [text, want] of cases) {
+  assert.equal(classifyChatKind(text), want, `phan loai sai: "${text.slice(0, 40)}..." -> muon ${want}`);
+}
 
 console.log('check_text_ui: OK');
