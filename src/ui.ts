@@ -112,6 +112,13 @@ export class UIController {
   /** Pass HUD: chuoi su kien day du (chua gom +N), hien o man tam dung */
   clockLabelFull: string | null = null;
   clockSub: string | null = null;
+  /** H3: pill ngay/gio ngan (NGÀY n · hh:mm · thoi tiet) + pill dot ngan
+   *  (DEM n · CON X QUAI / NUOC t% / arena fallback o syncHUD). */
+  dayPill: string | null = null;
+  wavePill: string | null = null;
+  /** H3: ten vung + dong phu (nguon getMapMeta, game set moi khung). */
+  locName: string | null = null;
+  locSub: string | null = null;
   /** Day/night maps: text for the rest bar (null hides it) and its button label (null hides the button) */
   restHint: string | null = null;
   restButton: string | null = null;
@@ -119,8 +126,21 @@ export class UIController {
   private hudOpBadge: HTMLElement;
   private armorFill: HTMLElement;
   private armorValue: HTMLElement;
-  private hpFill: HTMLElement;
-  private hpValue: HTMLElement;
+  private heartsEl: HTMLElement;
+  private locNameEl: HTMLElement;
+  private locSubEl: HTMLElement;
+  private fearRow: HTMLElement;
+  private fearFill: HTMLElement;
+  private fearLabel: HTMLElement;
+  private resolveLabel: HTMLElement;
+  private heatRow: HTMLElement;
+  private heatFill: HTMLElement;
+  private heatLabel: HTMLElement;
+  private hungerFill: HTMLElement;
+  private hungerLabel: HTMLElement;
+  private pantryLine: HTMLElement;
+  private leechLine: HTMLElement;
+  private hiddenLine: HTMLElement;
   private dashLabel: HTMLElement;
   private ultLabel: HTMLElement;
   private cashValue: HTMLElement;
@@ -138,7 +158,10 @@ export class UIController {
   private objectivePanel: HTMLElement;
   private questMenuPanel: HTMLElement;
   private questMenuHeader: HTMLElement;
-  private questMenuCount: HTMLElement;
+  private questPips: HTMLElement;
+  private questPipCount: HTMLElement;
+  private questPipEls: HTMLElement[];
+  private questSideLine: HTMLElement;
   private questMenuBody: HTMLElement;
   private questMainToggle: HTMLElement;
   private questMainCount: HTMLElement;
@@ -161,16 +184,18 @@ export class UIController {
   private bossHpText: HTMLElement;
   private bossFill: HTMLElement;
 
-  private scoreValue: HTMLElement;
-  private bestValue: HTMLElement;
-  private comboBadge: HTMLElement;
+
+  /** H1: thanh EXP full-width (mep duoi) — chi phan hien thi; D2 noi du
+   *  lieu that o H6. setExpBar() co gia tri mac dinh nen goi som cung an toan. */
+  private expFill: HTMLElement;
+  private expLabel: HTMLElement;
 
   private activeWeaponName: HTMLElement;
   private activeAmmoText: HTMLElement;
-  private ultBtnLabel: HTMLElement;
-  private grenadeCount: HTMLElement;
-  private mineCount: HTMLElement;
-  private turretCount: HTMLElement;
+  private skillMineCount: HTMLElement;
+  private skillCharms: HTMLElement;
+  private skillDiaNames: HTMLElement[];
+  private skillDias: HTMLButtonElement[];
   private controlsPanel: HTMLElement;
 
   private weaponSlots: HTMLElement[];
@@ -195,12 +220,14 @@ export class UIController {
   settingsBtn: HTMLButtonElement;
   helpBtn: HTMLButtonElement;
   pauseBtn: HTMLButtonElement;
+  hotbarBuildBtn: HTMLButtonElement;
+  hotbarShopBtn: HTMLButtonElement;
+  hotbarFolkBtn: HTMLButtonElement;
+  hotbarRogueBtn: HTMLButtonElement;
+  hotbarControlsBtn: HTMLButtonElement;
+  hotbarPauseBtn: HTMLButtonElement;
   skipWaveBtn: HTMLButtonElement;
-  ultBtn: HTMLButtonElement;
-  grenadeBtn: HTMLButtonElement;
-  mineBtn: HTMLButtonElement;
-  turretBtn: HTMLButtonElement;
-  shopBtn: HTMLButtonElement;
+  skillMineBtn: HTMLButtonElement;
 
   private lastHudCache: Record<string, string> = {};
 
@@ -221,7 +248,12 @@ export class UIController {
     this.chatTabsEl = this.el('chatTabs');
     this.chatLogEl = this.el('chatLog');
     this.chatTabBtns = Array.from(this.chatTabsEl.querySelectorAll('.chat-tab'));
-    this.chatOpen = !window.matchMedia('(pointer: coarse)').matches && window.innerWidth >= 900;
+    this.chatOpen = window.innerWidth >= 900;
+    // H0: cong portrait (C1) — tren thiet bi chi-cam ung hien them dong can
+    // ban phim/chuot trong man chan xoay ngang.
+    if (navigator.maxTouchPoints > 0 && !window.matchMedia('(pointer: fine)').matches) {
+      document.getElementById('portraitGateTouch')?.removeAttribute('hidden');
+    }
     this.chatToggle.addEventListener('click', () => this.toggleChat());
     for (const btn of this.chatTabBtns) {
       btn.addEventListener('click', () => this.setChatTab(btn.dataset.chatTab as ChatTab));
@@ -231,8 +263,21 @@ export class UIController {
     this.hudOpBadge = this.el('hudOpBadge');
     this.armorFill = this.el('armorFill');
     this.armorValue = this.el('armorValue');
-    this.hpFill = this.el('hpFill');
-    this.hpValue = this.el('hpValue');
+    this.heartsEl = this.el('hearts');
+    this.locNameEl = this.el('locName');
+    this.locSubEl = this.el('locSub');
+    this.fearRow = this.el('fearRow');
+    this.fearFill = this.el('fearFill');
+    this.fearLabel = this.el('fearLabel');
+    this.resolveLabel = this.el('resolveLabel');
+    this.heatRow = this.el('heatRow');
+    this.heatFill = this.el('heatFill');
+    this.heatLabel = this.el('heatLabel');
+    this.hungerFill = this.el('hungerFill');
+    this.hungerLabel = this.el('hungerLabel');
+    this.pantryLine = this.el('pantryLine');
+    this.leechLine = this.el('leechLine');
+    this.hiddenLine = this.el('hiddenLine');
     this.dashLabel = this.el('dashLabel');
     this.ultLabel = this.el('ultLabel');
     this.cashValue = this.el('cashValue');
@@ -250,7 +295,10 @@ export class UIController {
     this.objectivePanel = this.el('objectivePanel');
     this.questMenuPanel = this.el('questMenuPanel');
     this.questMenuHeader = this.el('questMenuHeader');
-    this.questMenuCount = this.el('questMenuCount');
+    this.questPips = this.el('questPips');
+    this.questPipCount = this.el('questPipCount');
+    this.questPipEls = Array.from(this.questPips.querySelectorAll('.quest-pip'));
+    this.questSideLine = this.el('questSideLine');
     this.questMenuBody = this.el('questMenuBody');
     this.questMainToggle = this.el('questMainToggle');
     this.questMainCount = this.el('questMainCount');
@@ -271,16 +319,16 @@ export class UIController {
     this.bossHpText = this.el('bossHpText');
     this.bossFill = this.el('bossFill');
 
-    this.scoreValue = this.el('scoreValue');
-    this.bestValue = this.el('bestValue');
-    this.comboBadge = this.el('comboBadge');
 
+    this.expFill = this.el('expFill');
+    this.expLabel = this.el('expLabel');
+    this.setExpBar(1, 0, 150);
     this.activeWeaponName = this.el('activeWeaponName');
     this.activeAmmoText = this.el('activeAmmoText');
-    this.ultBtnLabel = this.el('ultBtnLabel');
-    this.grenadeCount = this.el('grenadeCount');
-    this.mineCount = this.el('mineCount');
-    this.turretCount = this.el('turretCount');
+    this.skillMineCount = this.el('skillMineCount');
+    this.skillCharms = this.el('skillCharms');
+    this.skillDiaNames = [0, 1, 2, 3].map((i) => this.el('skillDiaName' + i));
+    this.skillDias = Array.from(document.querySelectorAll('.dia[data-slot]')) as HTMLButtonElement[];
     this.controlsPanel = this.el('controlsPanel');
     // Audit2 1.5: nut dong trong panel — tren cam ung, nut cham (ke ca "?")
     // an khi panel mo nen can nut dong rieng de thoat.
@@ -321,16 +369,17 @@ export class UIController {
     this.settingsBtn = this.el('settingsBtn') as HTMLButtonElement;
     this.helpBtn = this.el('helpBtn') as HTMLButtonElement;
     this.pauseBtn = this.el('pauseBtn') as HTMLButtonElement;
+    this.hotbarBuildBtn = this.el('hotbarBuildBtn') as HTMLButtonElement;
+    this.hotbarShopBtn = this.el('hotbarShopBtn') as HTMLButtonElement;
+    this.hotbarFolkBtn = this.el('hotbarFolkBtn') as HTMLButtonElement;
+    this.hotbarRogueBtn = this.el('hotbarRogueBtn') as HTMLButtonElement;
+    this.hotbarControlsBtn = this.el('hotbarControlsBtn') as HTMLButtonElement;
+    this.hotbarPauseBtn = this.el('hotbarPauseBtn') as HTMLButtonElement;
     this.skipWaveBtn = this.el('skipWaveBtn') as HTMLButtonElement;
-    this.ultBtn = this.el('ultBtn') as HTMLButtonElement;
-    this.grenadeBtn = this.el('grenadeBtn') as HTMLButtonElement;
-    this.mineBtn = this.el('mineBtn') as HTMLButtonElement;
-    this.turretBtn = this.el('turretBtn') as HTMLButtonElement;
-    this.shopBtn = this.el('shopBtn') as HTMLButtonElement;
+    this.skillMineBtn = this.el('skillMineBtn') as HTMLButtonElement;
 
     this.setupDialogSafety();
     this.setupHudFocusHygiene();
-    this.bindRotateHint();
     // Audit2 4.1: bat moi lan dialog mo/dong (thuoc tinh open) hay panel phim
     // an/hien (thuoc tinh hidden) de cap nhat lop phu — khong can sua tung
     // cho mo dialog.
@@ -342,32 +391,6 @@ export class UIController {
     const node = document.getElementById(id);
     if (!node) throw new Error(`Missing DOM element #${id}`);
     return node;
-  }
-
-  /** Audit 7.4: goi y xoay ngang 1 lan moi phien khi dung doc tren thiet bi cam ung. */
-  private bindRotateHint(): void {
-    const hint = document.getElementById('rotateHint');
-    const closeBtn = document.getElementById('rotateHintClose');
-    if (!hint || !closeBtn) return;
-    const isTouch =
-      window.matchMedia('(pointer: coarse)').matches ||
-      'ontouchstart' in window ||
-      navigator.maxTouchPoints > 0;
-    try {
-      if (isTouch && !window.sessionStorage.getItem('rotateHintDismissed')) {
-        hint.hidden = false;
-      }
-    } catch {
-      if (isTouch) hint.hidden = false;
-    }
-    closeBtn.addEventListener('click', () => {
-      hint.hidden = true;
-      try {
-        window.sessionStorage.setItem('rotateHintDismissed', '1');
-      } catch {
-        // Bo qua: trinh duyet chan storage thi banner hien lai phien sau.
-      }
-    });
   }
 
   private setupDialogSafety() {
@@ -432,20 +455,24 @@ export class UIController {
    *  tuy chon sau). Chi render lai danh sach khi key thay doi (cache nhu
    *  checklist cu); trang thai mo/dong khong bi reset khi sync. */
   private renderQuestMenu(
-    main: { text: string; checklist?: { label: string; done: boolean }[] },
+    main: { text: string; checklist?: { label: string; done: boolean }[]; pips: { done: number; total: number } },
     side: { label: string; done: boolean; failed?: boolean }[]
   ): void {
     const ck = main.checklist ?? [];
     const mainDone = ck.filter((c) => c.done).length;
     const sideDone = side.filter((s) => s.done).length;
-    const total = ck.length + side.length;
-    if (total > 0) {
-      this.questMenuCount.removeAttribute('hidden');
-      this.setCachedText('questCount', this.questMenuCount, `${mainDone + sideDone}/${total}`);
-    } else {
-      this.questMenuCount.setAttribute('hidden', '');
+    // H4: pip tracker — 3 o vang theo pips (checklist hoac dem da qua).
+    const pipKey = `${main.pips.done}/${main.pips.total}`;
+    if (this.lastHudCache['questPips'] !== pipKey) {
+      this.lastHudCache['questPips'] = pipKey;
+      this.questPipEls.forEach((el, i) => el.classList.toggle('done', i < main.pips.done));
+      this.setCachedText('questPipCount', this.questPipCount, pipKey);
     }
     this.setCachedText('questMainSummary', this.questMainSummary, main.text);
+    // H4: dong PHU duoi tracker chinh.
+    const sideTxt = side.length > 0 ? `PHỤ: ${sideDone}/${side.length} việc` : '';
+    this.setCachedText('questSideLine', this.questSideLine, sideTxt);
+    this.questSideLine.toggleAttribute('hidden', !sideTxt);
     const mainKey = ck.map((c) => `${c.done ? '1' : '0'}:${c.label}`).join('|');
     if (this.lastHudCache['questMain'] !== mainKey) {
       this.lastHudCache['questMain'] = mainKey;
@@ -493,6 +520,16 @@ export class UIController {
     if (which === 'main') this.questMainOpen = !this.questMainOpen;
     else this.questSideOpen = !this.questSideOpen;
     this.applyQuestMenuState();
+  }
+
+  /** H5: icon an da deo duoi banh skill (bi dong, khong bam) — ten ngan. */
+  setSkillCharms(names: string[]): void {
+    const key = names.join('|');
+    if (this.lastHudCache['skillCharms'] === key) return;
+    this.lastHudCache['skillCharms'] = key;
+    this.skillCharms.innerHTML = names
+      .map((n) => `<span class="skill-charm">${n}</span>`)
+      .join('');
   }
 
   /** O chat thong bao: them 1 tin vao lich su (toi da 60 tin). Tin moi chi
@@ -602,13 +639,6 @@ export class UIController {
 
   /** Fix text chat box: xem pauseEventBanner — khong con gi de tiep tuc. */
   resumeEventBanner(): void {}
-
-  /** Audit2 1.5: overlay chan dieu khien cam ung — dialog mo hoac bang phim
-   *  tat mo. Khong tinh buildMode (nguoi choi van can joystick + cham de
-   *  dat cong trinh khi xay). */
-  isTouchBlockingOverlayOpen(): boolean {
-    return this.isAnyModalOpen() || !this.controlsPanel.hasAttribute('hidden');
-  }
 
   /** Audit2 4.1: co panel/dialog nao dang mo khong — dialog (dialog[open]),
    *  bang phim tat (aside, khong phai dialog) hay menu xay (game bao qua
@@ -758,15 +788,13 @@ export class UIController {
     spawner: WaveSpawner,
     activeZombiesCount: number,
     activeBoss: Zombie | null,
-    score: number,
-    highScore: number,
-    combo: number,
     bioEarnedRun: number,
     silverAmmo = 0,
     hon = 0,
     villageLevel = 1,
-    riverObjective?: { text: string; checklist?: { label: string; done: boolean }[] } | null,
-    sideQuests?: { label: string; done: boolean; failed?: boolean }[]
+    riverObjective?: { text: string; checklist?: { label: string; done: boolean }[]; pips: { done: number; total: number } } | null,
+    sideQuests?: { label: string; done: boolean; failed?: boolean }[],
+    survival?: { fear: number; heat: number; hunger: number; resolve: string; leeches: number; hidden: boolean; pantry: { CA: number; GAO: number; TRUNG: number; RAU: number } } | null
   ) {
     this.setCachedText('opBadge', this.hudOpBadge, player.operator.name);
     const portraitKey = `portrait_${player.operator.id}`;
@@ -784,13 +812,68 @@ export class UIController {
     this.setCachedText('armor', this.armorValue, `${Math.ceil(player.armor)} / ${player.maxArmor}`);
 
     const hpPct = Math.max(0, Math.min(100, (player.health / player.maxHealth) * 100));
-    const hpPctStr = `${hpPct.toFixed(1)}%`;
-    if (this.lastHudCache['hpW'] !== hpPctStr) {
-      this.lastHudCache['hpW'] = hpPctStr;
-      this.hpFill.style.width = hpPctStr;
-      this.hpFill.classList.toggle('low', hpPct <= 35);
+    // H2: tim mau DOM — 8 tim co dinh, 1 tim = 1/8 mau toi da; tim le la
+    // nua tim khi HP le (phan HP con lai trong o tim > 0 nhung chua day).
+    // So HP chinh xac khong hien nua (mockup v5 chi co tim).
+    const heartV = player.maxHealth / 8;
+    let fullHearts = 0;
+    let halfHearts = 0;
+    for (let i = 0; i < 8; i++) {
+      const slot = player.health - i * heartV;
+      if (slot >= heartV) fullHearts++;
+      else if (slot > 0) halfHearts++;
     }
-    this.setCachedText('hp', this.hpValue, `${Math.ceil(player.health)} / ${player.maxHealth}`);
+    const heartKey = `${fullHearts}/${halfHearts}`;
+    if (this.lastHudCache['hearts'] !== heartKey) {
+      this.lastHudCache['hearts'] = heartKey;
+      let heartsHtml = '';
+      for (let i = 0; i < 8; i++) {
+        heartsHtml += `<span class="heart ${i < fullHearts ? 'full' : i < fullHearts + halfHearts ? 'half' : 'empty'}">♥</span>`;
+      }
+      this.heartsEl.innerHTML = heartsHtml;
+    }
+
+    // H2: 3 chi so sinh ton DOM (SỢ/NẮNG/BỤNG) — giu logic hien/an +
+    // nguong mau cua canvas cu: SỢ chi hien khi fear > 1; NẮNG chi hien
+    // khi heat > 1 && fear <= 1; BỤNG luon hien. Nhip mau (hunger < 25,
+    // heat > 85) bang animation CSS thay vi runClock.
+    if (survival) {
+      const fearW = `${Math.max(0, Math.min(100, survival.fear)).toFixed(1)}%`;
+      if (this.lastHudCache['fearW'] !== fearW) {
+        this.lastHudCache['fearW'] = fearW;
+        this.fearFill.style.width = fearW;
+      }
+      this.fearRow.toggleAttribute('hidden', survival.fear <= 1);
+      this.fearFill.classList.toggle('high', survival.fear > 65);
+      this.fearLabel.classList.toggle('danger', survival.fear > 65);
+      const resolveTxt = survival.resolve === 'GAN' ? 'GAN LÌ' : survival.resolve === 'HOANG' ? 'HOẢNG LOẠN' : '';
+      this.setCachedText('resolve', this.resolveLabel, resolveTxt);
+      this.resolveLabel.hidden = !resolveTxt;
+      this.resolveLabel.classList.toggle('calm', survival.resolve === 'GAN');
+      const heatW = `${Math.max(0, Math.min(100, survival.heat)).toFixed(1)}%`;
+      if (this.lastHudCache['heatW'] !== heatW) {
+        this.lastHudCache['heatW'] = heatW;
+        this.heatFill.style.width = heatW;
+      }
+      this.heatRow.toggleAttribute('hidden', !(survival.heat > 1 && survival.fear <= 1));
+      this.heatFill.classList.toggle('blink', survival.heat > 85);
+      this.heatLabel.classList.toggle('danger', survival.heat > 85);
+      const hungerW = `${Math.max(0, Math.min(100, survival.hunger)).toFixed(1)}%`;
+      if (this.lastHudCache['hungerW'] !== hungerW) {
+        this.lastHudCache['hungerW'] = hungerW;
+        this.hungerFill.style.width = hungerW;
+      }
+      this.hungerFill.classList.toggle('blink', survival.hunger < 25);
+      this.hungerLabel.classList.toggle('danger', survival.hunger < 25);
+      const p = survival.pantry;
+      const pantryTxt = p.CA + p.GAO + p.TRUNG + p.RAU > 0 ? `Bếp: ${p.CA} cá · ${p.GAO} gạo · ${p.TRUNG} trứng${p.RAU ? ` · ${p.RAU} rau` : ''}` : '';
+      this.setCachedText('pantry', this.pantryLine, pantryTxt);
+      this.pantryLine.toggleAttribute('hidden', !pantryTxt);
+      const leechTxt = survival.leeches > 0 ? `🩸 Đỉa bám: ${survival.leeches} con · lên bờ hoặc hơ đuốc để gỡ` : '';
+      this.setCachedText('leech', this.leechLine, leechTxt);
+      this.leechLine.toggleAttribute('hidden', !leechTxt);
+      this.hiddenLine.toggleAttribute('hidden', !survival.hidden);
+    }
 
     if (player.hurtFlashTimer > 0) {
       this.damageVignette.style.opacity = '0.9';
@@ -817,29 +900,25 @@ export class UIController {
     this.ultLabel.classList.toggle('ready', ultReady);
     const ultTxt = ultReady ? 'TUYỆT CHIÊU' : `${Math.ceil(player.ultimateCooldownTimer)}s`;
     this.setCachedText('ult', this.ultLabel, ultTxt);
-    this.setCachedText(
-      'ultBtn',
-      this.ultBtnLabel,
-      ultReady ? player.operator.ultimateName : `${Math.ceil(player.ultimateCooldownTimer)}s`
-    );
-
     this.setCachedText('cash', this.cashValue, `${player.cash}`);
     this.setCachedText('hon', this.honValue, `${hon}`);
     this.setCachedText('villageLevel', this.villageLevelValue, `CẤP ${villageLevel}`);
     this.setCachedText('bioRun', this.bioRunValue, `${bioEarnedRun}`);
-    this.setCachedText('grenades', this.grenadeCount, String(player.grenades));
-    this.setCachedText('mines', this.mineCount, String(player.landmines));
-    this.setCachedText('turrets', this.turretCount, String(player.turrets));
+    // H5: so min hien tren o Q cua banh skill (luu/thap chi con phim).
+    this.setCachedText('mines', this.skillMineCount, String(player.landmines));
 
     const waveNum = Math.max(1, spawner.currentWave);
     // Fix text: tieu de dong ho khong tach cum tu — doi khoang trang trong moi
     // doan (giua cac dau " · ") thanh nbsp de "LÒ CÒ" khong tach thanh "LÒ /
     // CÒ" (text-wrap: balance van co the ngat o dau " · ").
-    const waveTitle = (this.clockLabel ?? `ĐỢT ${waveNum}`)
+    const waveTitle = (this.dayPill ?? this.clockLabel ?? `ĐỢT ${waveNum}`)
       .split(' · ')
       .map((s) => s.replace(/ /g, '\u00A0'))
       .join(' · ');
     this.setCachedText('waveTitle', this.waveTitle, waveTitle);
+    // H3: ten vung/chuong o goc phai-tren (duoi minimap).
+    if (this.locName) this.setCachedText('locName', this.locNameEl, this.locName);
+    if (this.locSub) this.setCachedText('locSub', this.locSubEl, this.locSub);
     const remaining = activeZombiesCount + spawner.zombiesRemainingToSpawn;
     const total = Math.max(1, spawner.totalZombiesInWave);
     const wavePctStr = `${(spawner.isIntermission ? 0 : Math.min(100, (remaining / total) * 100)).toFixed(1)}%`;
@@ -850,13 +929,14 @@ export class UIController {
     this.setCachedText(
       'waveRem',
       this.waveRemaining,
-      this.clockLabel && this.clockSub
-        ? this.clockSub
-        : spawner.extractionWindowOpen
-        ? 'RÚT HAY Ở LẠI?'
-        : spawner.isIntermission
-          ? 'CHUẨN BỊ ĐỢT MỚI'
-          : `CÒN ${remaining}`
+      this.wavePill ??
+        (this.clockLabel && this.clockSub
+          ? this.clockSub
+          : spawner.extractionWindowOpen
+            ? 'RÚT HAY Ở LẠI?'
+            : spawner.isIntermission
+              ? 'CHUẨN BỊ ĐỢT MỚI'
+              : `ĐỢT ${waveNum} · CÒN ${remaining}`)
     );
 
     const mutLabel = spawner.getMutatorLabel();
@@ -934,16 +1014,6 @@ export class UIController {
       this.bossPanel.setAttribute('hidden', '');
     }
 
-    this.setCachedText('score', this.scoreValue, score.toLocaleString('en-US'));
-    this.setCachedText('best', this.bestValue, `KỶ LỤC: ${Math.max(score, highScore).toLocaleString('en-US')}`);
-    if (combo > 1) {
-      this.comboBadge.removeAttribute('hidden');
-      this.comboBadge.classList.toggle('overdrive', player.isOverdrive);
-      this.setCachedText('combo', this.comboBadge, player.isOverdrive ? `CHUỖI x${combo} · MÁU NÓNG` : `CHUỖI x${combo}`);
-    } else {
-      this.comboBadge.setAttribute('hidden', '');
-    }
-
     const activeW = player.activeWeapon;
     const lvTag = activeW.isAwakened ? ` ★ ${activeW.getAwakeningName()}` : activeW.upgradeLevel > 1 ? ` LV.${activeW.upgradeLevel}` : '';
     const infTag = activeW.infusion ? (activeW.infusion === 'FIRE' ? ' 🔥' : activeW.infusion === 'SHOCK' ? ' ⚡' : ' 💥') : '';
@@ -985,7 +1055,35 @@ export class UIController {
         const label = w.isUnlocked ? `${w.currentAmmo}/${res}` : rogueId ? `${ROGUE_GUN_COSTS[rogueId]} HỒN` : `${w.config.cost}`;
         this.setCachedText(`slot${i}`, ammoEl, label);
       }
+      // H5: o thoi banh skill (slot 0-3) — active + ten (khoa thi hien gia
+      // nhu o dock) + mo khi khoa.
+      if (i < 4) {
+        const dia = this.skillDias[i];
+        if (dia) {
+          dia.classList.toggle('active', i === player.currentWeaponIndex);
+          dia.classList.toggle('locked', !w.isUnlocked);
+        }
+        const diaName = this.skillDiaNames[i];
+        if (diaName) {
+          const diaLabel = w.isUnlocked ? w.config.shortName : rogueId ? `${ROGUE_GUN_COSTS[rogueId]} HỒN` : `${w.config.cost}`;
+          this.setCachedText(`diaName${i}`, diaName, diaLabel);
+        }
+      }
     });
+  }
+
+  /** H1: cap nhat thanh EXP full-width. An toan khi du lieu chua co (gia
+   *  tri mac dinh C1/0/150); D2 goi lai voi du lieu that o H6. */
+  setExpBar(level = 1, xp = 0, need = 150): void {
+    const lv = Math.max(1, Math.floor(level) || 1);
+    const nd = need > 0 ? Math.floor(need) : 150;
+    const cur = Math.max(0, Math.floor(xp) || 0);
+    const pctStr = `${Math.max(0, Math.min(100, (cur / nd) * 100)).toFixed(1)}%`;
+    if (this.lastHudCache['expW'] !== pctStr) {
+      this.lastHudCache['expW'] = pctStr;
+      this.expFill.style.width = pctStr;
+    }
+    this.setCachedText('expLabel', this.expLabel, `CẤP ${lv} · EXP ${cur}/${nd}`);
   }
 
   renderMinimap(terrain: TerrainManager, player: Player, zombies: Zombie[], drops: ItemDrop[], extractionBeacon?: { x: number; y: number } | null) {
@@ -994,8 +1092,13 @@ export class UIController {
 
     const mw = this.minimapCanvas.width;
     const mh = this.minimapCanvas.height;
-    const sx = mw / terrain.worldWidth;
-    const sy = mh / terrain.worldHeight;
+    // H4: minimap tron 184x184 — ti le dong nhat + letterbox (can giua) de
+    // ban do arena chu nhat khong meo khi ve vao canvas vuong.
+    const s = Math.min(mw / terrain.worldWidth, mh / terrain.worldHeight);
+    const ox = (mw - terrain.worldWidth * s) / 2;
+    const oy = (mh - terrain.worldHeight * s) / 2;
+    const X = (x: number) => ox + x * s;
+    const Y = (y: number) => oy + y * s;
 
     ctx.clearRect(0, 0, mw, mh);
     // Audit2 3.2: minimap arena sang hon — nen toi xanh (#1c2637) thay vi gan
@@ -1006,18 +1109,18 @@ export class UIController {
 
     ctx.fillStyle = 'rgba(120, 80, 40, 0.5)';
     for (const m of terrain.mudPits) {
-      ctx.fillRect(m.x * sx, m.y * sy, m.width * sx, m.height * sy);
+      ctx.fillRect(X(m.x), Y(m.y), m.width * s, m.height * s);
     }
 
     ctx.fillStyle = '#8a9bb8';
     for (const w of terrain.walls) {
-      ctx.fillRect(w.x * sx, w.y * sy, Math.max(1.5, w.width * sx), Math.max(1.5, w.height * sy));
+      ctx.fillRect(X(w.x), Y(w.y), Math.max(1.5, w.width * s), Math.max(1.5, w.height * s));
     }
 
     ctx.fillStyle = 'rgba(255, 94, 58, 0.75)';
     for (const f of terrain.fireZones) {
       ctx.beginPath();
-      ctx.arc(f.x * sx, f.y * sy, Math.max(2, f.radius * sx), 0, Math.PI * 2);
+      ctx.arc(X(f.x), Y(f.y), Math.max(2, f.radius * s), 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1025,26 +1128,26 @@ export class UIController {
       ctx.strokeStyle = '#2de2e6';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(u.x * sx, u.y * sy, Math.max(4, u.radius * sx), 0, Math.PI * 2);
+      ctx.arc(X(u.x), Y(u.y), Math.max(4, u.radius * s), 0, Math.PI * 2);
       ctx.stroke();
     }
 
     for (const b of terrain.barrels) {
       if (!b.isExploded) {
         ctx.fillStyle = b.variant === 'CRYO' ? '#2de2e6' : '#ff5e3a';
-        ctx.fillRect(b.x * sx - 1, b.y * sy - 1, 2.5, 2.5);
+        ctx.fillRect(X(b.x) - 1, Y(b.y) - 1, 2.5, 2.5);
       }
     }
 
     ctx.fillStyle = '#2de2e6';
     for (const t of terrain.turrets) {
-      ctx.fillRect(t.x * sx - 1.5, t.y * sy - 1.5, 3, 3);
+      ctx.fillRect(X(t.x) - 1.5, Y(t.y) - 1.5, 3, 3);
     }
 
     ctx.fillStyle = '#ffb800';
     for (const c of terrain.supplyCrates) {
       ctx.beginPath();
-      ctx.arc(c.x * sx, c.y * sy, 3.6, 0, Math.PI * 2);
+      ctx.arc(X(c.x), Y(c.y), 3.6, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1052,14 +1155,14 @@ export class UIController {
       ctx.strokeStyle = '#2de2e6';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(extractionBeacon.x * sx, extractionBeacon.y * sy, 5.5, 0, Math.PI * 2);
+      ctx.arc(X(extractionBeacon.x), Y(extractionBeacon.y), 5.5, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     for (const d of drops) {
       ctx.fillStyle = d.type === DropType.MEDKIT ? '#34d399' : d.type === DropType.ARMOR ? '#2de2e6' : '#ffb800';
       ctx.beginPath();
-      ctx.arc(d.x * sx, d.y * sy, 2.2, 0, Math.PI * 2);
+      ctx.arc(X(d.x), Y(d.y), 2.2, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1068,17 +1171,17 @@ export class UIController {
       if (z.config.type === 'BOSS') {
         ctx.fillStyle = '#ffb800';
         ctx.beginPath();
-        ctx.arc(z.x * sx, z.y * sy, 4, 0, Math.PI * 2);
+        ctx.arc(X(z.x), Y(z.y), 4, 0, Math.PI * 2);
         ctx.fill();
       } else {
         ctx.fillStyle = z.affix !== 'NONE' ? '#c084fc' : '#ff3b5c';
-        ctx.fillRect(z.x * sx - 1.2, z.y * sy - 1.2, 2.5, 2.5);
+        ctx.fillRect(X(z.x) - 1.2, Y(z.y) - 1.2, 2.5, 2.5);
       }
     }
 
     if (!player.isDead) {
-      const px = player.x * sx;
-      const py = player.y * sy;
+      const px = X(player.x);
+      const py = Y(player.y);
       ctx.fillStyle = 'rgba(45, 226, 230, 0.25)';
       ctx.beginPath();
       ctx.moveTo(px, py);

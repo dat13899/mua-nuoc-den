@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import './style.css';
+import './hud_style.css'; // H1: HUD moi (mockup v5 + P0), nap sau style.css
 import { Game } from './game';
 
 type BootProgress = (pct: number, label?: string) => void;

@@ -186,12 +186,15 @@
 
       <div id="liveAnnouncer" class="visually-hidden" aria-live="polite"></div>
 
-      <!-- Audit 7.4: goi y xoay ngang khi dung doc tren dien thoai (hien 1 lan/phien) -->
-      <div id="rotateHint" class="rotate-hint" hidden>
-        <span class="rotate-hint-icon" aria-hidden="true">&#8635;</span>
-        <span>Xoay ngang &#273;i&#7879;n tho&#7841;i &#273;&#7875; ch&#417;i tho&#7843;i m&#225;i h&#417;n</span>
-        <button type="button" id="rotateHintClose" class="rotate-hint-close" aria-label="&#272;&#243;ng g&#7907;i &#253;">&#10005;</button>
-      </div>
+      <!-- H0: cong portrait (C1) — game chi man hinh ngang -->
+      <dialog id="portraitGate" class="portrait-gate" aria-live="polite">
+        <div class="portrait-gate-card">
+          <div class="portrait-gate-icon" aria-hidden="true">&#8635;</div>
+          <div class="portrait-gate-title">Xoay ngang &#273;&#7875; ch&#417;i</div>
+          <div class="portrait-gate-sub">Game ch&#7881; ch&#417;i &#7903; m&#224;n h&#236;nh ngang.</div>
+          <div id="portraitGateTouch" class="portrait-gate-sub" hidden>Game c&#7847;n b&#224;n ph&#237;m/chu&#7897;t — h&#227;y ch&#417;i tr&#234;n m&#225;y t&#237;nh.</div>
+        </div>
+      </dialog>
       <div id="chapterCard" class="chapter-card" hidden aria-live="polite">
         <div id="chapterCardKicker" class="chapter-card-kicker"></div>
         <div id="chapterCardTitle" class="chapter-card-title"></div>
@@ -206,35 +209,18 @@
 
       <!-- 2026 CHAMFERED TACTICAL HUD -->
       <div id="hudLayer" class="hud-layer">
-        <header class="hud-top">
-          <!-- Operator, Segmented Armor/HP, Dash, Ult & Currencies -->
-          <section id="vitalsPanel" class="hud-panel vitals-panel" aria-label="Tình trạng nhân vật">
-            <div class="operator-hud-row">
-              <div class="op-identity">
+        <!-- H1: khung HUD moi (mockup v5) — 4 goc + mep duoi; panel cu
+             (.vitals-panel/.wave-panel/.score-panel/.hud-top/.hud-bottom)
+             da bo. Cac id syncHUD can duoc giu nguyen ben trong vung moi. -->
+        <div id="vitals">
+<div class="op-identity">
                 <img id="hudOpPortrait" class="hud-op-portrait" src="/assets/ui/portrait_vanguard.png" alt="" width="30" height="30" />
                 <span id="hudOpBadge" class="op-badge">Anh Tư Ghe</span>
               </div>
-              <div class="currencies">
-                <span class="cash-pill" title="Tiền mua súng và đồ nghề">
-                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/></svg>
-                  <span id="cashValue">$60</span>
-                </span>
-                <span class="bio-pill" title="Ngọc trai để học nghề gia truyền">
-                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 4c0 5 10 3 10 8s-10 3-10 8M17 4c0 5-10 3-10 8s10 3 10 8"/></svg>
-                  <span id="bioRunValue">0</span>
-                </span>
-                <span class="hon-pill" title="Hồn — hạ Người Chìm để mở khóa súng, bùa, chó Mực ở màn Mở khóa">
-                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3a5 5 0 0 1 5 5c0 2-1 3-1 5l-1 4H6l-1-4c0-2-1-3-1-5a5 5 0 0 1 5-5z"/><circle cx="10" cy="8" r="0.9" fill="currentColor"/><circle cx="14" cy="8" r="0.9" fill="currentColor"/></svg>
-                  <span id="honValue">0</span>
-                </span>
-                <span class="village-pill" title="Cấp làng — xây công trình vĩnh viễn để lên cấp, mở thêm công trình mới">
-                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1v-8z"/></svg>
-                  <span id="villageLevelValue">CẤP 1</span>
-                </span>
-              </div>
+<div class="hearts-row" title="Sinh lực">
+              <span id="hearts" class="hearts" aria-label="Sinh lực"></span>
             </div>
-
-            <div class="vital-row">
+<div class="vital-row">
               <span class="vital-label armor-ico" title="Áo tơi">
                 <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.5-3 8.2-7 9.5-4-1.3-7-5-7-9.5V6l7-3z"/></svg>
               </span>
@@ -243,18 +229,24 @@
               </div>
               <span id="armorValue" class="vital-value">60 / 60</span>
             </div>
-
-            <div class="vital-row">
-              <span class="vital-label hp-ico" title="Sinh lực">
-                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 20s-7-4.5-8.5-9A4.8 4.8 0 0 1 12 6.8 4.8 4.8 0 0 1 20.5 11C19 15.5 12 20 12 20z"/></svg>
-              </span>
-              <div class="progress-track hp-track segmented">
-                <div id="hpFill" class="progress-fill hp-fill" style="width: 100%"></div>
-              </div>
-              <span id="hpValue" class="vital-value">130 / 130</span>
+<div id="meters">
+            <div class="meter-row" id="fearRow" hidden>
+              <span class="meter-label" id="fearLabel">SỢ</span>
+              <div class="meter-track"><div id="fearFill" class="meter-fill fear-fill" style="width: 0%"></div></div>
+              <span id="resolveLabel" class="meter-extra" hidden></span>
             </div>
-
-            <div class="vital-subrow">
+            <div class="meter-row" id="heatRow" hidden>
+              <span class="meter-label" id="heatLabel">NẮNG</span>
+              <div class="meter-track"><div id="heatFill" class="meter-fill heat-fill" style="width: 0%"></div></div>
+            </div>
+            <div class="meter-row" id="hungerRow">
+              <span class="meter-label" id="hungerLabel">BỤNG</span>
+              <div class="meter-track"><div id="hungerFill" class="meter-fill hunger-fill" style="width: 0%"></div></div>
+            </div>
+            <div id="pantryLine" class="meter-note" hidden></div>
+            <div id="hiddenLine" class="meter-note" hidden>ĐANG NÚP — tụi nó mất dấu</div>
+          </div>
+<div class="vital-subrow">
               <div class="dash-status">
                 <span class="badge-key">SPACE</span>
                 <span id="dashLabel" class="dash-text ready">LƯỚT SẴN</span>
@@ -264,61 +256,40 @@
                 <span id="ultLabel" class="ult-text ready">TUYỆT CHIÊU</span>
               </div>
             </div>
-          </section>
+          <div id="resources">
+<div class="currencies">
+                <span class="cash-pill" title="Tiền mua súng và đồ nghề">
+                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/></svg>
+                  <span id="cashValue">$60</span>
+                </span>
+                <span class="hon-pill" title="Hồn — hạ Người Chìm để mở khóa súng, bùa, chó Mực ở màn Mở khóa">
+                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3a5 5 0 0 1 5 5c0 2-1 3-1 5l-1 4H6l-1-4c0-2-1-3-1-5a5 5 0 0 1 5-5z"/><circle cx="10" cy="8" r="0.9" fill="currentColor"/><circle cx="14" cy="8" r="0.9" fill="currentColor"/></svg>
+                  <span id="honValue">0</span>
+                </span>
+                <span class="village-pill" title="Cấp làng — xây công trình vĩnh viễn để lên cấp, mở thêm công trình mới">
+                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1v-8z"/></svg>
+                  <span id="villageLevelValue">CẤP 1</span>
+                </span>
+                <span class="bio-pill" title="Ngọc trai để học nghề gia truyền">
+                  <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 4c0 5 10 3 10 8s-10 3-10 8M17 4c0 5-10 3-10 8s10 3 10 8"/></svg>
+                  <span id="bioRunValue">0</span>
+                </span>
+              </div>
+          </div>
+        </div>
 
-          <!-- Wave, Objective & Boss Health Bar -->
-          <div class="center-stack">
-            <section class="hud-panel wave-panel" aria-label="Thông tin đợt">
-              <div class="wave-header">
-                <span id="waveTitle" class="wave-title">NGÀY 1</span>
-                <span id="mutatorBadge" class="mutator-badge" hidden></span>
-                <span id="waveRemaining" class="wave-remaining">18 còn lại</span>
-              </div>
-              <div class="progress-track wave-track">
-                <div id="waveFill" class="progress-fill wave-fill" style="width: 100%"></div>
-              </div>
-              <div id="intermissionBar" class="intermission-bar" hidden>
+        <div id="topcenter">
+          <div id="daypill" class="hud-pill"><span id="waveTitle" class="wave-title">NGÀY 1</span> <span id="mutatorBadge" class="mutator-badge" hidden></span></div><br>
+          <div id="wavepill" class="hud-pill"><span id="waveRemaining" class="wave-remaining">18 còn lại</span></div>
+          <div class="progress-track wave-track"><div id="waveFill" class="progress-fill wave-fill" style="width: 100%"></div></div>
+<div id="intermissionBar" class="intermission-bar" hidden>
                 <span id="intermissionText">Đợt mới sau 12 giây</span>
                 <button type="button" id="skipWaveBtn" class="mini-btn accent">VÀO ĐỢT NGAY [Enter]</button>
               </div>
-            </section>
-
-            <section id="objectivePanel" class="hud-panel objective-panel" hidden>
+<section id="objectivePanel" class="hud-panel objective-panel" hidden>
               <span id="objectiveText">SÓNG ĐÀI: 0%</span>
             </section>
-
-            <section id="questMenuPanel" class="hud-panel objective-panel river-objective quest-menu" hidden>
-              <button type="button" id="questMenuHeader" class="quest-menu-header" aria-expanded="false" aria-controls="questMenuBody">
-                <span class="quest-menu-title">🎯 NHIỆM VỤ</span>
-                <span id="questMenuCount" class="quest-menu-count" hidden></span>
-                <span class="quest-menu-caret" aria-hidden="true">▸</span>
-              </button>
-              <div id="questMenuBody" class="quest-menu-body" hidden>
-                <div class="quest-group">
-                  <button type="button" id="questMainToggle" class="quest-group-header" aria-expanded="true" aria-controls="questMainBody">
-                    <span class="quest-group-title">NHIỆM VỤ CHÍNH</span>
-                    <span id="questMainCount" class="quest-group-count" hidden></span>
-                    <span class="quest-menu-caret" aria-hidden="true">▸</span>
-                  </button>
-                  <div id="questMainBody" class="quest-group-body">
-                    <div id="questMainSummary" class="quest-summary"></div>
-                    <div id="questMainList" class="quest-group-list"></div>
-                  </div>
-                </div>
-                <div class="quest-group">
-                  <button type="button" id="questSideToggle" class="quest-group-header" aria-expanded="true" aria-controls="questSideBody">
-                    <span class="quest-group-title">NHIỆM VỤ PHỤ</span>
-                    <span id="questSideCount" class="quest-group-count" hidden></span>
-                    <span class="quest-menu-caret" aria-hidden="true">▸</span>
-                  </button>
-                  <div id="questSideBody" class="quest-group-body">
-                    <div id="questSideList" class="quest-group-list"></div>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <section id="bossPanel" class="hud-panel boss-panel" aria-label="Máu trùm" hidden>
+<section id="bossPanel" class="hud-panel boss-panel" aria-label="Máu trùm" hidden>
               <div class="boss-header">
                 <span id="bossName" class="boss-name">THỦY QUÁI</span>
                 <span id="bossHpText" class="boss-hp-text">1850 / 1850</span>
@@ -327,21 +298,10 @@
                 <div id="bossFill" class="progress-fill boss-fill" style="width: 100%"></div>
               </div>
             </section>
-          </div>
+        </div>
 
-          <!-- Score, FPS Telemetry, Toolbar & Radar Minimap -->
-          <section class="hud-right" aria-label="Điểm và bản đồ nhỏ">
-            <div class="hud-panel score-panel">
-              <div class="score-line">
-                <span class="score-label">ĐIỂM</span>
-                <span id="scoreValue" class="score-number">0</span>
-              </div>
-              <div class="score-subline">
-                <span id="bestValue">KỶ LỤC: 0</span>
-                <span id="comboBadge" class="combo-badge" hidden>CHUỖI x2</span>
-              </div>
-            </div>
-            <div class="hud-toolbar">
+        <div id="rightcol">
+<div class="hud-toolbar">
               <button type="button" id="lightBtn" class="icon-btn" aria-pressed="true" title="Bật/Tắt đèn pin">
                 <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 9l8-4v14l-8-4V9zM12 7l8-3v16l-8-3"/></svg>
               </button>
@@ -361,17 +321,52 @@
                 <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
               </button>
             </div>
-            <div class="minimap-frame" aria-label="Bản đồ nhỏ">
-              <canvas id="minimapCanvas" width="160" height="120"></canvas>
-              <span class="minimap-tag">BẢN ĐỒ</span>
+<div class="minimap-frame" aria-label="Bản đồ nhỏ">
+              <canvas id="minimapCanvas" width="184" height="184"></canvas>
+              <span class="minimap-key" title="Bản đồ lớn [M]">M</span>
             </div>
-          </section>
-        </header>
+<div id="locName" class="loc-name">BẾN ĐẦU NGUỒN</div>
+            <div id="locSub" class="loc-sub">Mùa Nước Đen · Chương 1</div>
+<section id="questMenuPanel" class="hud-panel objective-panel river-objective quest-menu" hidden>
+              <button type="button" id="questMenuHeader" class="quest-menu-header" aria-expanded="false" aria-controls="questMenuBody">
+                <span class="quest-tracker-top">
+                  <span class="quest-menu-title">✦ NHIỆM VỤ <span class="quest-title-main">CHÍNH</span></span>
+                </span>
+                <span id="questMainSummary" class="quest-summary quest-tracker-text"></span>
+                <span class="quest-tracker-pips" id="questPips" aria-label="Tiến độ nhiệm vụ">
+                  <span class="quest-pip"></span><span class="quest-pip"></span><span class="quest-pip"></span>
+                  <span id="questPipCount" class="quest-pip-count">0/3</span>
+                </span>
+                <span id="questSideLine" class="quest-side-line" hidden></span>
+                <span class="quest-menu-caret" aria-hidden="true">▸</span>
+              </button>
+              <div id="questMenuBody" class="quest-menu-body" hidden>
+                <div class="quest-group">
+                  <button type="button" id="questMainToggle" class="quest-group-header" aria-expanded="true" aria-controls="questMainBody">
+                    <span class="quest-group-title">NHIỆM VỤ CHÍNH</span>
+                    <span id="questMainCount" class="quest-group-count" hidden></span>
+                    <span class="quest-menu-caret" aria-hidden="true">▸</span>
+                  </button>
+                  <div id="questMainBody" class="quest-group-body">
+                    <div id="questMainList" class="quest-group-list"></div>
+                  </div>
+                </div>
+                <div class="quest-group">
+                  <button type="button" id="questSideToggle" class="quest-group-header" aria-expanded="true" aria-controls="questSideBody">
+                    <span class="quest-group-title">NHIỆM VỤ PHỤ</span>
+                    <span id="questSideCount" class="quest-group-count" hidden></span>
+                    <span class="quest-menu-caret" aria-hidden="true">▸</span>
+                  </button>
+                  <div id="questSideBody" class="quest-group-body">
+                    <div id="questSideList" class="quest-group-list"></div>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <div id="leechLine" class="meter-note warn quest-status-line" hidden></div>
+        </div>
 
-        <!-- Fix text chat box: o chat thong bao ben trai — thay banner su kien
-             + toast thanh tich (chi hien vai giay roi mat). Lich su day du,
-             chia tab theo loai, cuon duoc, thu gon duoc. -->
-        <section id="chatBox" class="chat-box" aria-label="Lịch sử thông báo">
+<section id="chatBox" class="chat-box" aria-label="Lịch sử thông báo">
           <button type="button" id="chatToggle" class="chat-toggle" aria-expanded="true" aria-controls="chatTabs chatLog">
             <span>💬 TIN NHẮN</span>
             <span id="chatUnread" class="chat-unread" hidden></span>
@@ -386,7 +381,7 @@
           <div id="chatLog" class="chat-log" aria-live="polite" hidden></div>
         </section>
 
-        <aside id="controlsPanel" class="hud-panel controls-panel" hidden>
+<aside id="controlsPanel" class="hud-panel controls-panel" hidden>
           <div class="controls-title">PHÍM TẮT</div>
           <button type="button" id="controlsCloseBtn" class="controls-close" aria-label="Đóng bảng phím tắt">✕</button>
           <ul class="controls-list">
@@ -419,9 +414,32 @@
           </ul>
         </aside>
 
-        <footer class="hud-bottom">
-          <!-- 12-Slot Chamfered Weapon Dock (8 cổ điển + 4 mở bằng Hồn, GĐ4) -->
-          <nav class="weapon-dock" aria-label="Mười hai cây súng">
+        <nav id="hotbar" class="hud-pill" aria-label="Phím tắt nhanh">
+          <button type="button" id="hotbarBuildBtn" class="hotbar-item" title="Xây làng [C]"><span class="hud-key">C</span><span class="hotbar-label">XÂY</span></button>
+          <button type="button" id="hotbarShopBtn" class="hotbar-item" title="Ghe hàng rong [B]"><span class="hud-key">B</span><span class="hotbar-label">GHE</span></button>
+          <button type="button" id="hotbarFolkBtn" class="hotbar-item" title="Bảng dân làng [I]"><span class="hud-key">I</span><span class="hotbar-label">DÂN</span></button>
+          <button type="button" id="hotbarRogueBtn" class="hotbar-item" title="Mở khóa bằng Hồn [Shift+B]"><span class="hud-key">⇧B</span><span class="hotbar-label hotbar-label-long">MỞ KHÓA</span></button>
+          <button type="button" id="hotbarControlsBtn" class="hotbar-item" title="Bảng phím tắt [H]"><span class="hud-key">H</span><span class="hotbar-label hotbar-label-long">PHÍM</span></button>
+          <button type="button" id="hotbarPauseBtn" class="hotbar-item" title="Tạm dừng [Esc]"><span class="hud-key">Esc</span><span class="hotbar-label">MENU</span></button>
+        </nav>
+
+        <div id="skills" aria-label="Bánh kỹ năng">
+          <div class="skill-dias">
+            <button type="button" class="dia" data-slot="0" title="Đổi súng [1]"><span>1<small class="dia-name" id="skillDiaName0">LỤC</small></span></button>
+            <button type="button" class="dia" data-slot="1" title="Đổi súng [2]"><span>2<small class="dia-name" id="skillDiaName1">SĂN</small></span></button>
+            <button type="button" class="dia" data-slot="2" title="Đổi súng [3]"><span>3<small class="dia-name" id="skillDiaName2">TRƯỜNG</small></span></button>
+            <button type="button" class="dia" data-slot="3" title="Đổi súng [4]"><span>4<small class="dia-name" id="skillDiaName3">LỰU</small></span></button>
+            <button type="button" class="dia charm" id="skillMineBtn" title="Đặt Mìn cảm ứng [Q]"><span>Q<small>MÌN <span id="skillMineCount">2</span></small></span></button>
+            <div class="bigWrap">
+              <div class="cap"><span id="activeWeaponName" class="active-weapon-name">Súng Lục Cũ</span> · <span id="activeAmmoText" class="active-ammo-text">14 / ∞</span><span class="cap-fire">LMB · BẮN</span></div>
+              <div class="dia big" aria-hidden="true"><span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 9h13v3H9l-1 5H6l1-5H3z" fill="#e8e0c8"/><path d="M16 9h5v3h-5z" fill="#c8b890"/><path d="M8 14h3l-1 4H7z" fill="#8a6f4d"/></svg></span></div>
+            </div>
+          </div>
+          <div id="skillCharms" class="skill-charms" aria-label="Ấn đã đeo"></div>
+        </div>
+
+        <div id="hudBottom">
+<nav class="weapon-dock" aria-label="Mười hai cây súng">
             <button type="button" class="weapon-slot active" data-slot="0">
               <span class="slot-key">01</span>
               <img class="gun-img" src="/assets/weapons/pistol.svg" alt="" width="40" height="20" />
@@ -495,41 +513,11 @@
               <span class="slot-ammo" id="slotAmmo11">30 HỒN</span>
             </button>
           </nav>
+        </div>
 
-          <!-- Tactical Gear & Ultimate -->
-          <div class="hud-panel gear-panel">
-            <div class="ammo-readout">
-              <span id="activeWeaponName" class="active-weapon-name">Súng Lục Cũ</span>
-              <span id="activeAmmoText" class="active-ammo-text">14 / ∞</span>
-            </div>
-            <div class="gear-grid">
-              <button type="button" id="ultBtn" class="gear-btn ult" title="Kích hoạt Tuyệt chiêu [F]">
-                <span class="gear-key">F</span>
-                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
-                <span id="ultBtnLabel">ULT</span>
-              </button>
-              <button type="button" id="grenadeBtn" class="gear-btn" title="Ném Lựu đạn [G]">
-                <span class="gear-key">RMB</span>
-                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="7" y="7" width="10" height="13" rx="4"/><path d="M10 4h4v3h-4z"/></svg>
-                <span>Lựu (<span id="grenadeCount">2</span>)</span>
-              </button>
-              <button type="button" id="mineBtn" class="gear-btn" title="Đặt Mìn cảm ứng [Q]">
-                <span class="gear-key">Q</span>
-                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="13" r="5"/><circle cx="12" cy="13" r="1.8" fill="currentColor"/><path d="M12 5v3M7 8l2 2M17 8l-2 2"/></svg>
-                <span>Mìn (<span id="mineCount">2</span>)</span>
-              </button>
-              <button type="button" id="turretBtn" class="gear-btn" title="Đặt Tháp pháo [T]">
-                <span class="gear-key">T</span>
-                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="7" width="11" height="7" rx="1"/><path d="M15 9.5h6M15 12h6M9.5 14l-3.5 6M9.5 14l3.5 6"/></svg>
-                <span>Tháp (<span id="turretCount">1</span>)</span>
-              </button>
-              <button type="button" id="shopBtn" class="gear-btn accent span-2" title="Mở ghe hàng rong [B]">
-                <span class="gear-key">B</span>
-                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 9l9-5 9 5v10H3V9z"/><path d="M9 19v-5h6v5"/></svg>
-                <span>GHE HÀNG RONG</span>
-              </button>
-            </div>
-          </div>
+        <!-- H1: thanh EXP full-width — chi phan hien thi; du lieu EXP do D2
+             noi o H6 (setExpBar an toan khi chua co du lieu). -->
+        <div id="expbar" aria-label="Kinh nghiệm"><i id="expFill" style="width: 0%"></i><span id="expLabel">CẤP 1 · EXP 0/150</span></div>
         </footer>
       </div>
     </main>

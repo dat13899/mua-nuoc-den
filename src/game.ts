@@ -1,7 +1,6 @@
 import { Player } from './player';
 import { Camera } from './camera';
 import { InputManager } from './input';
-import { TouchControls } from './touch_controls';
 import { TerrainManager, getMapMeta } from './terrain';
 import { SpatialGrid } from './spatial_grid';
 import { FlowField } from './flow_field';
@@ -204,7 +203,6 @@ export class Game {
   meta: MetaManager;
   camera: Camera;
   input: InputManager;
-  touchControls: TouchControls;
   terrain: TerrainManager;
   flowField: FlowField;
   zombieGrid: SpatialGrid<Zombie>;
@@ -233,7 +231,6 @@ export class Game {
   private promptNearbyCount = 0;
   /** Audit2 2.4: day duoi panel vitals DOM (px man hinh) de neo cum nhiem vu +
    *  BUNG — do bang getBoundingClientRect, lam moi o resize + moi 60 khung. */
-  private vitalsBottomPx = 113;
   /** Materials, built traps and build mode (river chapters) */
   village = new Village();
   /** Cross-system events (see src/events.ts): Game emits, systems subscribe. */
@@ -1265,6 +1262,9 @@ export class Game {
   /** Audit 6.2: menu/pause chi ve 1 khung tinh khi dirty (state vua doi hoac resize). */
   private menuDirty = true;
   private lastLoopState: GameState | null = null;
+  /** H0: cong portrait (C1) — true khi pause hien tai do cong gay ra (de tu dong tiep tuc khi xoay ngang lai). */
+  private portraitPaused = false;
+  private portraitGateEl: HTMLDialogElement | null = null;
   private scratchNeighbors: Zombie[] = [];
   private scratchQuery: Zombie[] = [];
   private playerPosScratch = { x: 0, y: 0 };
@@ -1290,16 +1290,6 @@ export class Game {
     this.rebuildParallaxFlora();
     this.ui = new UIController(this.canvas);
     this.input = new InputManager(this.canvas, () => this.ui.isAnyModalOpen());
-    this.touchControls = new TouchControls(
-      this.canvas,
-      this.input,
-      // Audit2 1.5: an nut cham ca khi bang phim tat (aside, khong phai dialog)
-      // mo — truoc day chi an khi dialog mo nen nut cham de len panel.
-      () => this.ui.isTouchBlockingOverlayOpen(),
-      () => this.state === GameState.PLAYING,
-      // Audit 5.3: nut "?" cam ung mo bang phim tat (nhu phim H / helpBtn).
-      () => this.ui.toggleControlsHelp()
-    );
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.zombieGrid = new SpatialGrid<Zombie>(this.terrain.worldWidth, this.terrain.worldHeight, 100);
 
@@ -1512,13 +1502,6 @@ export class Game {
     this.lighting?.resize(vW, vH);
     this.waterRenderer?.resize(vW, vH);
     this.glCompositor?.resize(this.canvas.width, this.canvas.height, vW, vH);
-    this.measureVitalsBottom();
-  }
-
-  /** Audit2 2.4: do day duoi panel vitals DOM de neo cum nhiem vu + BUNG. */
-  private measureVitalsBottom() {
-    const el = document.getElementById('vitalsPanel');
-    if (el) this.vitalsBottomPx = Math.ceil(el.getBoundingClientRect().bottom) + 8;
   }
 
   private rebuildParallaxFlora() {
@@ -1638,6 +1621,11 @@ export class Game {
     this.sound.ambienceNight = this.dayCycle.isNight;
     if (!delta) {
       this.ui.clockLabel = null;
+      this.ui.dayPill = null;
+      this.ui.wavePill = null;
+      const arenaMeta = getMapMeta(this.selectedMap);
+      this.ui.locName = arenaMeta.name;
+      this.ui.locSub = arenaMeta.subtitle;
       return;
     }
     // Final chapter: the last night does not end while Mẹ Nước Đen lives
@@ -2990,6 +2978,35 @@ export class Game {
       night && remaining > 0
         ? `${hh}:${mm} · ${tod} · ${remaining} NGƯỜI CHÌM`
         : `${hh}:${mm} · ${tod} · NƯỚC ${Math.round(delta.tide * 100)}% ${rising ? '↑' : '↓'}`;
+    // H3: pill ngay/gio + pill dot ngan (mockup v5) — khong mang ca chuoi
+    // su kien nhu clockLabel. Bang nhan thoi tiet M5 (plan 4.3): mua/giong
+    // theo weather.intensity truoc, roi theo buoi; dem theo su kien trang
+    // cua dem do (KHONG_TRANG / TRANG_RAM / TRANG_MAU), khong co su kien
+    // trang thi chi 'ĐÊM'.
+    const intensity = this.weather?.intensity ?? 0;
+    const weatherLabel =
+      intensity >= 0.7 ? 'GIÔNG'
+      : intensity >= 0.35 ? 'MƯA'
+      : night
+        ? this.nightOmens.event === 'KHONG_TRANG' ? 'ĐÊM KHÔNG TRĂNG'
+        : this.nightOmens.event === 'TRANG_RAM' ? 'TRĂNG RẰM'
+        : this.nightOmens.event === 'TRANG_MAU' ? 'TRĂNG MÁU'
+        : 'ĐÊM'
+      : t < 0.15 ? 'SÁNG SỚM'
+      : t < 0.4 ? 'NẮNG NHẸ'
+      : t < 0.5 ? 'NẮNG GẮT'
+      : 'CHẬP TỐI';
+    this.ui.dayPill = night
+      ? `ĐÊM ${Math.max(1, this.nightNumber)} · ${hh}:${mm} · ${weatherLabel}`
+      : `NGÀY ${this.nightNumber + 1} · ${hh}:${mm} · ${weatherLabel}`;
+    this.ui.wavePill = night
+      ? `ĐÊM ${Math.max(1, this.nightNumber)} · CÒN ${remaining} QUÁI`
+      : `NƯỚC ${Math.round(delta.tide * 100)}% ${rising ? '↑' : '↓'}`;
+    // H3: ten vung/chuong — song lay tu layout (chuong hien tai), phu lay
+    // subtitle cua map do (vd 'Mua Nuoc Den · Chuong 1').
+    const riverMeta = getMapMeta(delta.layout.id);
+    this.ui.locName = riverMeta.name;
+    this.ui.locSub = riverMeta.subtitle;
   }
 
   /** Surviving the third dawn: unlock the next chapter, or play the ending after the last. */
@@ -5275,6 +5292,18 @@ export class Game {
   }
 
 
+  /** H5: doi sung khi bam o dock hoac o thoi banh skill. */
+  private trySwitchWeaponSlot(idx: number): void {
+    if (this.player.weapons[idx]?.isUnlocked) {
+      if (this.player.switchWeapon(idx)) this.sound.playReload();
+    } else if (this.player.weapons[idx] && rogueGunIdForWeapon(this.player.weapons[idx].config.type)) {
+      // GĐ4: ô súng roguelite chưa mở -> mở màn Mở khóa bằng Hồn (không mở armory)
+      this.openRogueDialog();
+    } else {
+      this.openArmory();
+    }
+  }
+
   private bindUIControls() {
     this.ui.lightBtn.addEventListener('click', () => {
       this.lighting.enabled = !this.lighting.enabled;
@@ -5328,24 +5357,28 @@ export class Game {
       }
     });
 
-    this.ui.ultBtn.addEventListener('click', () => {
-      if (this.state === GameState.PLAYING) this.tryUseUltimate();
-    });
+;
 
-    this.ui.grenadeBtn.addEventListener('click', () => {
-      if (this.state === GameState.PLAYING) this.tryThrowGrenade();
-    });
+    // H5: hotbar DOM — bam chuot dat co giong nhu phim (game tieu thu o
+    // update nhu phim that); chi khi dang choi.
+    this.ui.hotbarBuildBtn.addEventListener('click', () => { if (this.state === GameState.PLAYING) this.input.requestBuildToggle(); });
+    this.ui.hotbarShopBtn.addEventListener('click', () => { if (this.state === GameState.PLAYING) this.input.requestShopToggle(); });
+    this.ui.hotbarFolkBtn.addEventListener('click', () => { if (this.state === GameState.PLAYING) this.input.requestFolkToggle(); });
+    this.ui.hotbarRogueBtn.addEventListener('click', () => { if (this.state === GameState.PLAYING) this.input.requestRogueToggle(); });
+    this.ui.hotbarControlsBtn.addEventListener('click', () => { if (this.state === GameState.PLAYING) this.input.requestControlsToggle(); });
+    this.ui.hotbarPauseBtn.addEventListener('click', () => { if (this.state === GameState.PLAYING) this.input.requestPauseToggle(); });
 
-    this.ui.mineBtn.addEventListener('click', () => {
+    // H5: o thoi banh skill doi sung bang logic giong o dock.
+    document.querySelectorAll('.dia[data-slot]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.state !== GameState.PLAYING) return;
+        const slotStr = btn.getAttribute('data-slot');
+        const idx = slotStr ? parseInt(slotStr, 10) : -1;
+        if (idx >= 0) this.trySwitchWeaponSlot(idx);
+      });
+    });
+    this.ui.skillMineBtn.addEventListener('click', () => {
       if (this.state === GameState.PLAYING) this.tryPlaceLandmine();
-    });
-
-    this.ui.turretBtn.addEventListener('click', () => {
-      if (this.state === GameState.PLAYING) this.tryDeployTurret();
-    });
-
-    this.ui.shopBtn.addEventListener('click', () => {
-      if (this.state === GameState.PLAYING) this.openArmory();
     });
 
     document.querySelectorAll('.weapon-slot').forEach((btn) => {
@@ -5353,16 +5386,7 @@ export class Game {
         if (this.state !== GameState.PLAYING) return;
         const slotStr = btn.getAttribute('data-slot');
         const idx = slotStr ? parseInt(slotStr, 10) : -1;
-        if (idx >= 0) {
-          if (this.player.weapons[idx]?.isUnlocked) {
-            if (this.player.switchWeapon(idx)) this.sound.playReload();
-          } else if (this.player.weapons[idx] && rogueGunIdForWeapon(this.player.weapons[idx].config.type)) {
-            // GĐ4: ô súng roguelite chưa mở -> mở màn Mở khóa bằng Hồn (không mở armory)
-            this.openRogueDialog();
-          } else {
-            this.openArmory();
-          }
-        }
+        if (idx >= 0) this.trySwitchWeaponSlot(idx);
       });
     });
 
@@ -7395,10 +7419,6 @@ export class Game {
     const dt = Math.min(rawDt, 0.05);
     this.lastTime = currentTime;
     this.frameTick++;
-    // Audit2 2.4: do lai day panel vitals moi 60 khung (tien dai co the lam
-    // hang tien te wrap, tang chieu cao panel).
-    if (this.frameTick % 60 === 0) this.measureVitalsBottom();
-
     // Dem FPS that: EMA khoang cach khung theo performance.now() (xem fps_counter.ts).
     // Bo dem cu dem khung/0,5 s: mot khung giat 400 ms chiem tron cua so nen hien
     // 10-14 FPS du logic + ve chi ~7 ms; timestamp rAF lai la luc vsync bat dau
@@ -7438,11 +7458,35 @@ export class Game {
       this.perfRenderMs += (performance.now() - r0 - this.perfRenderMs) * 0.05;
       this.menuDirty = false;
     }
-    // Audit 7.1: an/hien dieu khien cam ung theo trang thai choi that.
-    this.touchControls.update();
     // Audit2 4.1: dong bo menu xay (C) vao lop phu — dialog/panel mo thi an
     // banner + checklist + prompt (xem ui.refreshOverlayLayer).
     this.ui.setBuildModeOpen(this.village.buildMode);
+    // H0: cong portrait (C1) — man doc: tam dung game + mo man chan (dialog,
+    // top layer, nam tren ca dialog tam dung); xoay ngang lai: dong man chan
+    // + tu dong tiep tuc (chi khi chinh cong gay ra pause). Nguoi choi tu
+    // tam dung bang Esc thi xoay ngang xong van o menu tam dung, tu bam
+    // TIEP TUC (khong tu dong).
+    const portrait = this.viewHeight > this.viewWidth;
+    if (portrait && this.state === GameState.PLAYING) {
+      this.portraitPaused = true;
+      this.openPauseMenu();
+    }
+    this.portraitGateEl ??= document.getElementById('portraitGate') as HTMLDialogElement | null;
+    const gate = this.portraitGateEl;
+    if (gate) {
+      const wantGate = portrait && (this.state === GameState.PAUSED || this.state === GameState.PLAYING);
+      if (wantGate && !gate.open) gate.showModal();
+      else if (!wantGate && gate.open) gate.close();
+    }
+    if (!portrait && this.portraitPaused) {
+      this.portraitPaused = false;
+      if (this.state === GameState.PAUSED) {
+        // Dong dialog tam dung voi returnValue 'resume' — onclose cua
+        // openPauseDialog goi onResume() (giong nut TIEP TUC).
+        const pd = document.getElementById('pauseDialog') as HTMLDialogElement | null;
+        if (pd?.open) pd.close('resume');
+      }
+    }
     requestAnimationFrame((t) => this.loop(t));
   }
 
@@ -8041,16 +8085,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.spawner,
       this.zombies.length,
       this.getActiveBoss(),
-      this.score,
-      this.meta.data.highScore,
-      this.combo,
       this.bioShardsEarnedRun,
       this.silverAmmo,
       this.meta.data.meta.hon,
       this.meta.data.village.level,
       this.riverObjective(),
-      this.sideQuests()
+      this.sideQuests(),
+      { fear: this.fear, heat: this.heat, hunger: this.hunger, resolve: this.resolve, leeches: this.leeches, hidden: this.hidden, pantry: this.pantry }
     );
+    // H5: icon an da deo duoi banh skill (bi dong).
+    this.ui.setSkillCharms(this.village.charms.map((c) => CHARMS[c].name));
   }
 
   /**
@@ -8058,7 +8102,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
    * chap toi; ban dem: giu lang toi sang. Checklist 3 viec dau game chi hien
    * ngay 1 + dem 1 (nightNumber 0 ban ngay, 1 ban dem). Arena: null -> an.
    */
-  private riverObjective(): { text: string; checklist?: { label: string; done: boolean }[] } | null {
+  private riverObjective(): { text: string; checklist?: { label: string; done: boolean }[]; pips: { done: number; total: number } } | null {
     const delta = this.terrain.delta;
     if (!delta) return null;
     const isNight = this.dayCycle.isNight;
@@ -8083,16 +8127,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const hasFence = this.meta.data.village.structures.some(
         (s) => s.kind === 'TUONG_GO' && s.build === 'RAO' && s.hp > 0
       );
-      return {
-        text,
-        checklist: [
-          { label: 'Gom 6 tre', done: this.village.res.TRE >= 6 || hasFence },
-          { label: 'Dựng 1 rào tre [C]', done: hasFence },
-          { label: 'Giữ làng tới sáng', done: false },
-        ],
-      };
+      const checklist = [
+        { label: 'Gom 6 tre', done: this.village.res.TRE >= 6 || hasFence },
+        { label: 'Dựng 1 rào tre [C]', done: hasFence },
+        { label: 'Giữ làng tới sáng', done: false },
+      ];
+      return { text, checklist, pips: { done: checklist.filter((c) => c.done).length, total: checklist.length } };
     }
-    return { text };
+    // H4: khong co checklist — pip = dem da qua / 3 dem trong chuong.
+    const nightsPassed = Math.max(0, Math.min(3, isNight ? this.nightNumber - 1 : this.nightNumber));
+    return { text, pips: { done: nightsPassed, total: 3 } };
   }
 
   /** Nhiem vu phu cho menu nhiem vu: nho viec cua dan lang + thu thach dem.
@@ -13636,20 +13680,191 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** Top-right corner map (M: big map in the middle of the screen) */
+  /** H4: noi dung minimap song (cham dinh/dan/quai/cay + khung nhin) —
+   *  dung chung cho big map (game canvas) va minimap nho (DOM canvas tron).
+   *  s = co cham, lineW = do day vien khung nhin. */
+  private drawMiniMapContent(ctx: CanvasRenderingContext2D, x0: number, y0: number, W: number, Hm: number, s: number, lineW: number) {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const sx = W / d.worldW;
+    const sy = Hm / d.worldH;
+    const dot = (x: number, y: number, c: string, r: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(Math.round(x0 + x * sx - r / 2), Math.round(y0 + y * sy - r / 2), r, r);
+    };
+    // the view rectangle
+    const cam = this.camera;
+    const tl = cam.screenToWorld(0, 0);
+    const br = cam.screenToWorld(this.viewWidth, this.viewHeight);
+    ctx.strokeStyle = 'rgba(255, 233, 176, 0.95)';
+    ctx.lineWidth = lineW;
+    ctx.strokeRect(x0 + tl.x * sx, y0 + tl.y * sy, (br.x - tl.x) * sx, (br.y - tl.y) * sy);
+    if (this.dinh) dot(this.dinh.x, this.dinh.y, '#e8c050', s + 2);
+    // Vong 17 — cai thien A: ban do hien them lao ngu phu o ben va thay lang ghe lang, khoi phai nho mo
+    if (this.fisherman) dot(this.fisherman.x, this.fisherman.y, '#a8d8f0', s);
+    if (this.healer) dot(this.healer.x, this.healer.y, '#7ac85a', s + 1);
+    if (this.stranded) dot(this.stranded.x, this.stranded.y, '#5ad0ff', s + 2);
+    if (this.turtle) dot(this.turtle.x, this.turtle.y, '#ffd040', s + 3);
+    if (this.treasure) dot(this.treasure.x, this.treasure.y, '#ffd040', s + 2);
+    if (this.blackBoat) dot(this.blackBoat.x, this.blackBoat.y, '#c8281e', s + 1);
+    if (this.ghostBoat) dot(this.ghostBoat.x, this.ghostBoat.y, '#7aff9a', s + 2);
+    if (this.hasBuffalo) dot(this.buffalo.x, this.buffalo.y, '#9a9aa2', s);
+    // Audit 11.1 — Chương 2: rừng đước che giấu Người Chìm — quái thường không
+    // hiện trên bản đồ nhỏ, trừ khi đã lại gần (<= 350). Trùm vẫn luôn hiện.
+    const mangroveHide = d.layout.chapter === 2;
+    for (const z of this.zombies) {
+      if (z.isDead) continue;
+      if (mangroveHide && z.type !== ZombieType.BOSS && Math.hypot(z.x - this.player.x, z.y - this.player.y) > 350) continue;
+      if (z.type === ZombieType.BOSS) { dot(z.x, z.y, '#1a0a08', s + 5); dot(z.x, z.y, '#ff3020', s + 3); }
+      else dot(z.x, z.y, '#ff6a50', Math.max(1, s - 1));
+    }
+    const blink = Math.floor(performance.now() / 400) % 2 === 0;
+    // Vong 18 — ban do hien cham vang cho Muc dang chi do chim (ban ngay, Muc chay toi trong 900)
+    if (!this.dayCycle.isNight && this.sunkFound < 3) {
+      const spot = this.sunkSpots.find((s2) => Math.hypot(s2.x - this.dog.x, s2.y - this.dog.y) < 900);
+      if (spot) dot(spot.x, spot.y, blink ? '#ffd040' : '#fff0a0', s + 2);
+    }
+    if (this.rainbowFoot) dot(this.rainbowFoot.x, this.rainbowFoot.y, blink ? '#ffe080' : '#ff80c0', s + 3);
+    // Vong 22 — cai thien C: ban do hien them ruong muoi, gio tam, con cat
+    if (this.saltField) dot(this.saltField.x, this.saltField.y, '#f2f0e8', s);
+    // Vong 23 — cai thien E: ban do hien them du du, bui chuoi, cay so dua, cay du, ghe thu mua rau
+    this.crops.dotOne('papaya', dot, s);
+    this.crops.dotOne('bananaBush', dot, s);
+    this.crops.dotOne('soDuaTree', dot, s);
+    if (this.swing) dot(this.swing.x, this.swing.y, '#e8b060', s);
+    if (this.produceBoat) dot(this.produceBoat.x, this.produceBoat.y, '#3a9ad8', s);
+    // Vong 24 — cai thien E: ban do hien them mia, trau cau, luong khoai, vung roi nuoc dem ram
+    this.crops.dotOne('sugarcane', dot, s);
+    this.crops.dotOne('betel', dot, s);
+    this.crops.dotOne('sweetPotato', dot, s);
+    this.crops.dotOne('turmeric', dot, s);
+    // Vong 25 — cai thien A: ban do hien them sau rieng, la dua, ot hiem, vu sua, day keo co
+    this.crops.dotOne('durian', dot, s);
+    this.crops.dotOne('pandan', dot, s);
+    this.crops.dotOne('chili', dot, s);
+    this.crops.dotOne('starApple', dot, s);
+    for (const d of this.yardGames.dots()) dot(d.x, d.y, d.color, s);
+    // Vong 26 — cai thien A: ban do hien them khe chua, ga choi, tu sac, ran nuoc, rau dang
+    this.crops.dotOne('starfruit', dot, s);
+    this.crops.dotOne('bitterHerb', dot, s);
+    // Vong 27 — cai thien A: ban do hien them mit, la gai, coc, nhan, o an quan
+    this.crops.dotOne('jackfruit', dot, s);
+    // Vong 28 — cai thien A: ban do hien them chom chom, sa, ca ngua, gac, bau
+    this.crops.dotOne('rambutan', dot, s);
+    this.crops.dotOne('pomelo', dot, s);
+    this.crops.dotOne('lemongrass', dot, s);
+    this.crops.dotOne('bambooGrove', dot, s);
+    this.crops.dotOne('sedgeBed', dot, s);
+    this.crops.dotOne('crabHerb', dot, s);
+    this.crops.dotOne('gac', dot, s);
+    this.crops.dotOne('gourd', dot, s);
+    this.crops.dotOne('pumpkin', dot, s);
+    this.crops.dotOne('ramie', dot, s);
+    this.crops.dotOne('hogPlum', dot, s);
+    this.crops.dotOne('tamarind', dot, s);
+    this.crops.dotOne('longan', dot, s);
+    // Vòng 31 — cải thiện A: bản đồ hiện thêm chấm ổi, lá lốt, tắc, chanh dây, bắn bi
+    this.crops.dotOne('guava', dot, s);
+    this.crops.dotOne('laLot', dot, s);
+    this.crops.dotOne('tac', dot, s);
+    this.crops.dotOne('passion', dot, s);
+    // Vòng 32 — cải thiện A: bản đồ hiện thêm chấm mãng cầu, mướp, thanh long, sapoche, nhảy bao bố
+    this.crops.dotOne('custardApple', dot, s);
+    this.crops.dotOne('loofah', dot, s);
+    this.crops.dotOne('dragonFruit', dot, s);
+    this.crops.dotOne('sapodilla', dot, s);
+    // Vòng 33 — cải thiện A: bản đồ hiện thêm chấm lê ki ma, bồ ngót, cây điều, lò cò, ve sầu
+    this.crops.dotOne('leKiMa', dot, s);
+    this.crops.dotOne('boNgot', dot, s);
+    this.crops.dotOne('cashew', dot, s);
+    this.critterSystem.dots(dot, blink, s, this.dayCycle.isNight);
+    // Vòng 34 — cải thiện A: bản đồ hiện thêm chấm măng cụt, đậu bắp, chùm ruột, kéo mo cau, chuồn chuồn
+    this.crops.dotOne('mangosteen', dot, s);
+    this.crops.dotOne('okra', dot, s);
+    this.crops.dotOne('starGoose', dot, s);
+    // Vòng 35 — cải thiện A: bản đồ hiện thêm chấm dọc mùng, khổ qua, đánh quay, bướm, bòn bon
+    this.crops.dotOne('docMung', dot, s);
+    this.crops.dotOne('bitterGourd', dot, s);
+    this.crops.dotOne('bonBon', dot, s);
+    // Vòng 36 — cải thiện A: bản đồ hiện thêm chấm bơ, rau má, chơi chuyền, cào cào, lồng chim cu gáy
+    this.crops.dotOne('avocado', dot, s);
+    this.crops.dotOne('pennywort', dot, s);
+    if (this.cuGay) dot(this.cuGay.x, this.cuGay.y, '#a8c8d8', s);
+    // Vòng 37 — cải thiện A: bản đồ hiện thêm chấm vải, lá giang, gừng, bọ cánh cam, bịt mắt bắt dê
+    this.crops.dotOne('lychee', dot, s);
+    this.crops.dotOne('laGiang', dot, s);
+    this.crops.dotOne('ginger', dot, s);
+    // Vòng 38 — cải thiện A: bản đồ hiện thêm chấm cam sành, húng quế, trốn tìm, bọ hung, bà bán vé số
+    this.crops.dotOne('camSanh', dot, s);
+    this.crops.dotOne('hungQue', dot, s);
+    for (const d of this.vendors.dots()) dot(d.x, d.y, d.color, s);
+    // Vòng 39 — cải thiện A: bản đồ hiện thêm chấm quýt đường, tía tô, cướp cờ, ốc sên, chú bán kem ống
+    this.crops.dotOne('quytDuong', dot, s);
+    this.crops.dotOne('tiaTo', dot, s);
+    // Vòng 40 — cải thiện A: bản đồ hiện thêm chấm mận, rau ngổ, rồng rắn lên mây, ốc gạo, bà bán xôi
+    this.crops.dotOne('man', dot, s);
+    this.crops.dotOne('rauNgo', dot, s);
+    // Vòng 41 — cải thiện A: bản đồ hiện thêm chấm trứng cá, rau răm, chơi ù, còng gió, chú bán bánh mì
+    this.crops.dotOne('trungCa', dot, s);
+    this.crops.dotOne('rauRam', dot, s);
+    // Vòng 42 — cải thiện A: bản đồ hiện thêm chấm dâu tằm, diếp cá, ném còn, bọ ngựa, chú bán hủ tiếu gõ
+    this.crops.dotOne('dauTam', dot, s);
+    this.crops.dotOne('diepCa', dot, s);
+    // Vòng 43 — cải thiện A: bản đồ hiện thêm chấm lựu, ngò gai, cà kheo, tắc kè, chú bán cà phê
+    this.crops.dotOne('luu', dot, s);
+    this.crops.dotOne('ngoGai', dot, s);
+    // Vòng 44 — cải thiện A: bản đồ hiện thêm chấm sa kê, hẹ, đá cầu, kiến vàng, bà bán cháo gà
+    this.crops.dotOne('saKe', dot, s);
+    this.crops.dotOne('he', dot, s);
+    if (this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.puppetNight === this.nightNumber) dot(this.mirrorSpot.x, this.mirrorSpot.y, blink ? '#c08aff' : '#e8d8ff', s + 1);
+    if (this.silkBasket) dot(this.silkBasket.x, this.silkBasket.y, '#f0a0c0', s);
+    if (this.catMun) dot(this.catMun.x, this.catMun.y, '#b8b0a0', s);
+    for (const spt of this.sandbarSpots) dot(spt.x, spt.y, blink ? '#ffd27a' : '#fff0a0', s + 1);
+    if (this.turtleNest) dot(this.turtleNest.x, this.turtleNest.y, '#c8a070', s + 1);
+    if (this.locusts) dot(this.locusts.x, this.locusts.y, blink ? '#e8d070' : '#6a6a2a', s + 3);
+    for (const m of this.marks) {
+      dot(m.x, m.y, '#1a0a08', s + 4);
+      dot(m.x, m.y, blink ? '#ff6a5a' : '#ffd0c0', s + 2);
+    }
+    dot(this.dog.x, this.dog.y, '#e8b060', s);
+    dot(this.player.x, this.player.y, '#1a0a08', s + 4);
+    dot(this.player.x, this.player.y, '#ffffff', s + 2);
+  }
   private renderMiniMap(o: TextOverlay) {
     const d = this.terrain.delta;
     if (!d) return;
     this.miniT -= 1 / 60;
-    o.draw((ctx, u) => {
-      const big = this.bigMap;
-      // Buoc 4 pass 4 loi nho: minimap nho 72u -> 86u (+43% dien tich), van gon trong goc phai tren
-      const W = Math.round(big ? Math.min(this.viewWidth * 0.7, u * 300) : u * 86);
+    if (!this.bigMap) {
+      // H4: minimap nho ve vao DOM canvas tron (#minimapCanvas, 184x184)
+      // thay vi game canvas — khung tron/vien vang do CSS lo; cot DOM
+      // (ten vung/quest) tu nam duoi khung, khong de len minimap nua.
+      const cv = document.getElementById('minimapCanvas') as HTMLCanvasElement | null;
+      const domCtx = cv?.getContext('2d');
+      if (!cv || !domCtx) return;
+      const W = 184;
       const Hm = Math.round((W * d.worldH) / d.worldW);
-      const x0 = big ? Math.round(this.viewWidth / 2 - W / 2) : this.viewWidth - W - Math.round(u * 6);
-      const y0 = big ? Math.round(this.viewHeight / 2 - Hm / 2) : Math.round(u * 26);
-      if (!this.miniBase || this.miniT <= 0 || (big && this.miniBase.width < W)) {
+      const oy = Math.round((184 - Hm) / 2);
+      if (!this.miniBase || this.miniT <= 0) {
         this.miniT = 5;
-        this.buildMiniBase(big ? W : Math.max(W, 200), big ? Hm : Math.max(Hm, 150));
+        this.buildMiniBase(Math.max(W, 200), Math.max(Hm, 150));
+      }
+      if (!this.miniBase) return;
+      domCtx.clearRect(0, 0, 184, 184);
+      domCtx.fillStyle = '#0e2a28';
+      domCtx.fillRect(0, 0, 184, 184);
+      domCtx.drawImage(this.miniBase, 0, oy, W, Hm);
+      this.drawMiniMapContent(domCtx, 0, oy, W, Hm, 3, 1);
+      return;
+    }
+    // Big map (M): giu nguyen tren game canvas, giua man hinh.
+    o.draw((ctx, u) => {
+      const W = Math.round(Math.min(this.viewWidth * 0.7, u * 300));
+      const Hm = Math.round((W * d.worldH) / d.worldW);
+      const x0 = Math.round(this.viewWidth / 2 - W / 2);
+      const y0 = Math.round(this.viewHeight / 2 - Hm / 2);
+      if (!this.miniBase || this.miniT <= 0 || this.miniBase.width < W) {
+        this.miniT = 5;
+        this.buildMiniBase(W, Hm);
       }
       if (!this.miniBase) return;
       ctx.save();
@@ -13661,150 +13876,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ctx.globalAlpha = 1;
       ctx.drawImage(this.miniBase, x0, y0, W, Hm);
       ctx.globalAlpha = 1;
-      const sx = W / d.worldW;
-      const sy = Hm / d.worldH;
-      const dot = (x: number, y: number, c: string, r: number) => {
-        ctx.fillStyle = c;
-        ctx.fillRect(Math.round(x0 + x * sx - r / 2), Math.round(y0 + y * sy - r / 2), r, r);
-      };
       const s = Math.max(2, Math.round(u * 1.6));
-      // the view rectangle
-      const cam = this.camera;
-      const tl = cam.screenToWorld(0, 0);
-      const br = cam.screenToWorld(this.viewWidth, this.viewHeight);
-      ctx.strokeStyle = 'rgba(255, 233, 176, 0.95)';
-      ctx.lineWidth = Math.max(1, Math.round(u / 2));
-      ctx.strokeRect(x0 + tl.x * sx, y0 + tl.y * sy, (br.x - tl.x) * sx, (br.y - tl.y) * sy);
-      if (this.dinh) dot(this.dinh.x, this.dinh.y, '#e8c050', s + 2);
-      // Vong 17 — cai thien A: ban do hien them lao ngu phu o ben va thay lang ghe lang, khoi phai nho mo
-      if (this.fisherman) dot(this.fisherman.x, this.fisherman.y, '#a8d8f0', s);
-      if (this.healer) dot(this.healer.x, this.healer.y, '#7ac85a', s + 1);
-      if (this.stranded) dot(this.stranded.x, this.stranded.y, '#5ad0ff', s + 2);
-      if (this.turtle) dot(this.turtle.x, this.turtle.y, '#ffd040', s + 3);
-      if (this.treasure) dot(this.treasure.x, this.treasure.y, '#ffd040', s + 2);
-      if (this.blackBoat) dot(this.blackBoat.x, this.blackBoat.y, '#c8281e', s + 1);
-      if (this.ghostBoat) dot(this.ghostBoat.x, this.ghostBoat.y, '#7aff9a', s + 2);
-      if (this.hasBuffalo) dot(this.buffalo.x, this.buffalo.y, '#9a9aa2', s);
-      // Audit 11.1 — Chương 2: rừng đước che giấu Người Chìm — quái thường không
-      // hiện trên bản đồ nhỏ, trừ khi đã lại gần (<= 350). Trùm vẫn luôn hiện.
-      const mangroveHide = d.layout.chapter === 2;
-      for (const z of this.zombies) {
-        if (z.isDead) continue;
-        if (mangroveHide && z.type !== ZombieType.BOSS && Math.hypot(z.x - this.player.x, z.y - this.player.y) > 350) continue;
-        if (z.type === ZombieType.BOSS) { dot(z.x, z.y, '#1a0a08', s + 5); dot(z.x, z.y, '#ff3020', s + 3); }
-        else dot(z.x, z.y, '#ff6a50', Math.max(1, s - 1));
-      }
-      const blink = Math.floor(performance.now() / 400) % 2 === 0;
-      // Vong 18 — ban do hien cham vang cho Muc dang chi do chim (ban ngay, Muc chay toi trong 900)
-      if (!this.dayCycle.isNight && this.sunkFound < 3) {
-        const spot = this.sunkSpots.find((s2) => Math.hypot(s2.x - this.dog.x, s2.y - this.dog.y) < 900);
-        if (spot) dot(spot.x, spot.y, blink ? '#ffd040' : '#fff0a0', s + 2);
-      }
-      if (this.rainbowFoot) dot(this.rainbowFoot.x, this.rainbowFoot.y, blink ? '#ffe080' : '#ff80c0', s + 3);
-      // Vong 22 — cai thien C: ban do hien them ruong muoi, gio tam, con cat
-      if (this.saltField) dot(this.saltField.x, this.saltField.y, '#f2f0e8', s);
-      // Vong 23 — cai thien E: ban do hien them du du, bui chuoi, cay so dua, cay du, ghe thu mua rau
-      this.crops.dotOne('papaya', dot, s);
-      this.crops.dotOne('bananaBush', dot, s);
-      this.crops.dotOne('soDuaTree', dot, s);
-      if (this.swing) dot(this.swing.x, this.swing.y, '#e8b060', s);
-      if (this.produceBoat) dot(this.produceBoat.x, this.produceBoat.y, '#3a9ad8', s);
-      // Vong 24 — cai thien E: ban do hien them mia, trau cau, luong khoai, vung roi nuoc dem ram
-      this.crops.dotOne('sugarcane', dot, s);
-      this.crops.dotOne('betel', dot, s);
-      this.crops.dotOne('sweetPotato', dot, s);
-      this.crops.dotOne('turmeric', dot, s);
-      // Vong 25 — cai thien A: ban do hien them sau rieng, la dua, ot hiem, vu sua, day keo co
-      this.crops.dotOne('durian', dot, s);
-      this.crops.dotOne('pandan', dot, s);
-      this.crops.dotOne('chili', dot, s);
-      this.crops.dotOne('starApple', dot, s);
-      for (const d of this.yardGames.dots()) dot(d.x, d.y, d.color, s);
-      // Vong 26 — cai thien A: ban do hien them khe chua, ga choi, tu sac, ran nuoc, rau dang
-      this.crops.dotOne('starfruit', dot, s);
-      this.crops.dotOne('bitterHerb', dot, s);
-      // Vong 27 — cai thien A: ban do hien them mit, la gai, coc, nhan, o an quan
-      this.crops.dotOne('jackfruit', dot, s);
-      // Vong 28 — cai thien A: ban do hien them chom chom, sa, ca ngua, gac, bau
-      this.crops.dotOne('rambutan', dot, s);
-      this.crops.dotOne('pomelo', dot, s);
-      this.crops.dotOne('lemongrass', dot, s);
-      this.crops.dotOne('bambooGrove', dot, s);
-      this.crops.dotOne('sedgeBed', dot, s);
-      this.crops.dotOne('crabHerb', dot, s);
-      this.crops.dotOne('gac', dot, s);
-      this.crops.dotOne('gourd', dot, s);
-      this.crops.dotOne('pumpkin', dot, s);
-      this.crops.dotOne('ramie', dot, s);
-      this.crops.dotOne('hogPlum', dot, s);
-      this.crops.dotOne('tamarind', dot, s);
-      this.crops.dotOne('longan', dot, s);
-      // Vòng 31 — cải thiện A: bản đồ hiện thêm chấm ổi, lá lốt, tắc, chanh dây, bắn bi
-      this.crops.dotOne('guava', dot, s);
-      this.crops.dotOne('laLot', dot, s);
-      this.crops.dotOne('tac', dot, s);
-      this.crops.dotOne('passion', dot, s);
-      // Vòng 32 — cải thiện A: bản đồ hiện thêm chấm mãng cầu, mướp, thanh long, sapoche, nhảy bao bố
-      this.crops.dotOne('custardApple', dot, s);
-      this.crops.dotOne('loofah', dot, s);
-      this.crops.dotOne('dragonFruit', dot, s);
-      this.crops.dotOne('sapodilla', dot, s);
-      // Vòng 33 — cải thiện A: bản đồ hiện thêm chấm lê ki ma, bồ ngót, cây điều, lò cò, ve sầu
-      this.crops.dotOne('leKiMa', dot, s);
-      this.crops.dotOne('boNgot', dot, s);
-      this.crops.dotOne('cashew', dot, s);
-      this.critterSystem.dots(dot, blink, s, this.dayCycle.isNight);
-      // Vòng 34 — cải thiện A: bản đồ hiện thêm chấm măng cụt, đậu bắp, chùm ruột, kéo mo cau, chuồn chuồn
-      this.crops.dotOne('mangosteen', dot, s);
-      this.crops.dotOne('okra', dot, s);
-      this.crops.dotOne('starGoose', dot, s);
-      // Vòng 35 — cải thiện A: bản đồ hiện thêm chấm dọc mùng, khổ qua, đánh quay, bướm, bòn bon
-      this.crops.dotOne('docMung', dot, s);
-      this.crops.dotOne('bitterGourd', dot, s);
-      this.crops.dotOne('bonBon', dot, s);
-      // Vòng 36 — cải thiện A: bản đồ hiện thêm chấm bơ, rau má, chơi chuyền, cào cào, lồng chim cu gáy
-      this.crops.dotOne('avocado', dot, s);
-      this.crops.dotOne('pennywort', dot, s);
-      if (this.cuGay) dot(this.cuGay.x, this.cuGay.y, '#a8c8d8', s);
-      // Vòng 37 — cải thiện A: bản đồ hiện thêm chấm vải, lá giang, gừng, bọ cánh cam, bịt mắt bắt dê
-      this.crops.dotOne('lychee', dot, s);
-      this.crops.dotOne('laGiang', dot, s);
-      this.crops.dotOne('ginger', dot, s);
-      // Vòng 38 — cải thiện A: bản đồ hiện thêm chấm cam sành, húng quế, trốn tìm, bọ hung, bà bán vé số
-      this.crops.dotOne('camSanh', dot, s);
-      this.crops.dotOne('hungQue', dot, s);
-      for (const d of this.vendors.dots()) dot(d.x, d.y, d.color, s);
-      // Vòng 39 — cải thiện A: bản đồ hiện thêm chấm quýt đường, tía tô, cướp cờ, ốc sên, chú bán kem ống
-      this.crops.dotOne('quytDuong', dot, s);
-      this.crops.dotOne('tiaTo', dot, s);
-      // Vòng 40 — cải thiện A: bản đồ hiện thêm chấm mận, rau ngổ, rồng rắn lên mây, ốc gạo, bà bán xôi
-      this.crops.dotOne('man', dot, s);
-      this.crops.dotOne('rauNgo', dot, s);
-      // Vòng 41 — cải thiện A: bản đồ hiện thêm chấm trứng cá, rau răm, chơi ù, còng gió, chú bán bánh mì
-      this.crops.dotOne('trungCa', dot, s);
-      this.crops.dotOne('rauRam', dot, s);
-      // Vòng 42 — cải thiện A: bản đồ hiện thêm chấm dâu tằm, diếp cá, ném còn, bọ ngựa, chú bán hủ tiếu gõ
-      this.crops.dotOne('dauTam', dot, s);
-      this.crops.dotOne('diepCa', dot, s);
-      // Vòng 43 — cải thiện A: bản đồ hiện thêm chấm lựu, ngò gai, cà kheo, tắc kè, chú bán cà phê
-      this.crops.dotOne('luu', dot, s);
-      this.crops.dotOne('ngoGai', dot, s);
-      // Vòng 44 — cải thiện A: bản đồ hiện thêm chấm sa kê, hẹ, đá cầu, kiến vàng, bà bán cháo gà
-      this.crops.dotOne('saKe', dot, s);
-      this.crops.dotOne('he', dot, s);
-      if (this.mirrorSpot && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.puppetNight === this.nightNumber) dot(this.mirrorSpot.x, this.mirrorSpot.y, blink ? '#c08aff' : '#e8d8ff', s + 1);
-      if (this.silkBasket) dot(this.silkBasket.x, this.silkBasket.y, '#f0a0c0', s);
-      if (this.catMun) dot(this.catMun.x, this.catMun.y, '#b8b0a0', s);
-      for (const spt of this.sandbarSpots) dot(spt.x, spt.y, blink ? '#ffd27a' : '#fff0a0', s + 1);
-      if (this.turtleNest) dot(this.turtleNest.x, this.turtleNest.y, '#c8a070', s + 1);
-      if (this.locusts) dot(this.locusts.x, this.locusts.y, blink ? '#e8d070' : '#6a6a2a', s + 3);
-      for (const m of this.marks) {
-        dot(m.x, m.y, '#1a0a08', s + 4);
-        dot(m.x, m.y, blink ? '#ff6a5a' : '#ffd0c0', s + 2);
-      }
-      dot(this.dog.x, this.dog.y, '#e8b060', s);
-      dot(this.player.x, this.player.y, '#1a0a08', s + 4);
-      dot(this.player.x, this.player.y, '#ffffff', s + 2);
+      this.drawMiniMapContent(ctx, x0, y0, W, Hm, s, Math.max(1, Math.round(u / 2)));
       ctx.restore();
     });
     if (this.bigMap) o.text('BẢN ĐỒ · M để đóng', this.viewWidth / 2, Math.round(this.viewHeight / 2 + (Math.min(this.viewWidth * 0.7, o.unit * 300) * d.worldH) / d.worldW / 2 + o.unit * 8), '#f0e0c0', 7);
@@ -19745,8 +19818,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.promptScreen = null;
   }
 
-  /** Mot cho duy nhat hien FPS tren man hinh: goc duoi phai cua canvas, kem ms
-    logic/ve. Map song ve qua renderVillageHud, map arena ve qua renderTextOverlay. */
+  /** Mot cho duy nhat hien FPS tren man hinh: goc TRAI-TREN cua canvas (duoi
+    vitals, tren chat), kem ms logic/ve. Truoc day o goc duoi-phai nhung banh
+    skill H5 chiem dung cho do (cap wheel de len dong FPS o 1280, FPS chay
+    sau lung o thoi o 844). Map song ve qua renderVillageHud, map arena ve
+    qua renderTextOverlay. */
   private renderFpsLine(o: TextOverlay) {
     // Audit2 2.11: chi hien FPS khi ?debug hoac build DEV; ban live mac dinh an
     // (truoc day hien ca tren ban live, lai de len dong CAP o day).
@@ -19755,26 +19831,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // (y = H-46u, o xay o H-66u..H-28u) nen de len o so 8 o goc phai.
     if (this.village.buildMode) return;
     const fps = this.currentFps;
-    o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms · khung ${this.perfFrameMs.toFixed(1)}ms`, this.viewWidth - 10, this.viewHeight - Math.round(o.unit * 46), fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'right');
+    // H5: y=78u nam duoi vitals (~43u o 1280, ~60u o 844) va tren chat
+    // (~126u o 1280, ~140u o 844) o ca 2 co; x=5u sat mep trai.
+    // (o.text nhan toa do CSS px nen phai nhan o.unit; textBaseline='middle'
+    // nen y la tam dong chu, can cach vitals >7px.)
+    o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms · khung ${this.perfFrameMs.toFixed(1)}ms`, Math.round(o.unit * 5), Math.round(o.unit * 78), fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'left');
   }
 
   /** Materials strip (bottom left) and, in build mode, the blueprint bar */
-  /** Audit 4.3b: cat ngan dong HUD trai bang '…' de duoi khong chay duoi panel
-   *  muc tieu giua man hinh (panel toi da 360px, mep trai ~ giua man - 180). */
-  private fitHudLine(o: TextOverlay, text: string, size: number): string {
-    const maxW = Math.max(200, this.viewWidth / 2 - 204);
-    if (o.layoutText(text, size).width <= maxW) return text;
-    let t = text;
-    // Fix text: dau "..." ASCII thay "…" — "…" cua VT323 chi ~1.6px cao, gan
-    // nhu vo hinh nen dong bi cat trong nhu cat ngang tu (mat hau to "(0/3)").
-    while (t.length > 4 && o.layoutText(t + '...', size).width > maxW) t = t.slice(0, -1);
-    // Audit2 2.9: cat theo ranh gioi tu — lui toi khoang trang gan nhat truoc
-    // khi gan "..." (truoc day cat cung giua tu, vd "chuẩ...").
-    const sp = t.lastIndexOf(' ');
-    if (sp > 4) t = t.slice(0, sp);
-    return t + '...';
-  }
-
+  // H2: ham cat dong HUD cu da xoa cung dong bep canvas (chi dung o do).
   private renderVillageHud(o: TextOverlay) {
     const v = this.village;
     const H = this.viewHeight;
@@ -19831,27 +19896,35 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     this.renderFpsLine(o);
     const ch = this.character;
-    // Audit2 2.5: khoang cach cac dong duoi theo pixel tuyet doi — co chu co
-    // san duoi 15px (khong nho theo u) nen o zoom xa khoang 10u nho hon chieu
-    // cao chu + outline, dong goi y de len dong CAP. lineGap = chieu cao chu
-    // that (ke outline) + 6px, dung cho ca goi y phai lan CAP.
-    const hudPx = Math.max(15, Math.round(6 * o.unit));
-    const lineGap = Math.ceil(hudPx * 1.25) + 6;
-    const capY = H - Math.round(o.unit * 52);
+    // H1-3 (P9-1b): CAP o H-52u chi cach dong FPS (H-46u) 6u nen dong
+    // "CẤP n · +x điểm · bấm B" de len chu FPS o 844x390 — doi len H-60u.
+    // H5: cum CAP/XP/ky nang neo theo day dock (hang 2, dinh o H-126px)
+    // chu khong neo theo game-unit — dock doi len hang 2 o H5-2 nen
+    // thanh XP (H-44u) + cum J/K/L (H-30u) bi dock che mat o 1280 (o 844
+    // da bi che san tu truoc). Man thap (H<=500, trung breakpoint CSS)
+    // an thanh XP + cum ky nang (da bi hotbar che), chi giu dong CAP.
+    const compactHud = H <= 500;
+    const capY = compactHud ? H - Math.round(o.unit * 60) : H - 188;
     // GĐ6: chế độ xây — ẩn cụm cấp/XP/kỹ năng (nằm đúng vùng ô xây, chồng lên nhau); tắt xây là hiện lại
     if (ch && !v.buildMode) {
-      o.draw((ctx, u) => {
-        const w = Math.round(u * 44);
-        const x = Math.round(this.viewWidth / 2 - w / 2);
-        hudBar(ctx, x, H - Math.round(u * 44), w, u * 7, x, w, ch.xp / ch.need, DELTA_PALETTE.leaf, u);
-      });
+      // H5: man thap an thanh XP (bi hotbar che); desktop doi len tren dock.
+      if (!compactHud) {
+        o.draw((ctx, u) => {
+          const w = Math.round(u * 44);
+          const x = Math.round(this.viewWidth / 2 - w / 2);
+          hudBar(ctx, x, H - 175, w, u * 7, x, w, ch.xp / ch.need, DELTA_PALETTE.leaf, u);
+        });
+      }
       const pts = ch.points + ch.skillPoints;
       o.text(pts ? `CẤP ${ch.level} · +${pts} điểm · bấm B` : `CẤP ${ch.level}`, this.viewWidth / 2, capY, pts ? (Math.floor(this.runClock * 2) % 2 ? '#ffd070' : '#f0b040') : '#e8f0c8', 6);
-      ch.slots.forEach((k, i) => {
-        const cd = ch.cds[k] ?? 0;
-        const x = this.viewWidth / 2 + (i - 1) * o.unit * 46;
-        o.text(`[${SKILL_KEYS[i]}] ${SKILLS[k].name}${cd > 0 ? ` ${Math.ceil(cd)}s` : ''}`, x, H - Math.round(o.unit * 30), cd > 0 ? '#8f8068' : '#ffe0a0', 5.5);
-      });
+      // H5: man thap an cum ky nang (bi hotbar che); desktop doi len tren dock.
+      if (!compactHud) {
+        ch.slots.forEach((k, i) => {
+          const cd = ch.cds[k] ?? 0;
+          const x = this.viewWidth / 2 + (i - 1) * o.unit * 46;
+          o.text(`[${SKILL_KEYS[i]}] ${SKILLS[k].name}${cd > 0 ? ` ${Math.ceil(cd)}s` : ''}`, x, H - 142, cd > 0 ? '#8f8068' : '#ffe0a0', 5.5);
+        });
+      }
     }
     if (this.ferryT > 0) {
       const need = 4 + this.scars * 3;
@@ -19879,45 +19952,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // layoutText de chu wrap dung be rong moi.
       let sayMaxW = this.viewWidth * 0.9;
       let sayCenterX = this.viewWidth / 2;
-      let touchVisible = false;
-      if (this.viewHeight > this.viewWidth) {
-        const tc = document.getElementById('touchControls');
-        if (tc && tc.classList.contains('touch-visible')) {
-          touchVisible = true;
-          let clearLeft = Number.POSITIVE_INFINITY;
-          for (const sel of ['.touch-act-interact', '.touch-act-reload', '.touch-act-dash', '.touch-fire']) {
-            const r = document.querySelector(sel)?.getBoundingClientRect();
-            if (r && r.width > 0) clearLeft = Math.min(clearLeft, r.left);
-          }
-          if (Number.isFinite(clearLeft)) {
-            sayMaxW = Math.max(120, clearLeft - 16);
-            sayCenterX = sayMaxW / 2 + 8;
-          }
-        }
-      }
       const sayLay = o.layoutText(full, 8, sayMaxW);
       // Audit 4.3: doi khung thoai len H-100u (truoc H-70u) — nen + chu thoai
       // de dung len 2 dong goi y phim (H-69u/H-62u) va dong CAP (H-52u).
       let y = H - Math.round(o.unit * 100);
       const ps = this.promptScreen;
       if (ps && ps.y > this.viewHeight * 0.55) y = Math.min(ps.y - Math.round(o.unit * 30), H - Math.round(o.unit * 100));
-      // Fix verify3 wart1: tren cam ung doc, khung thoai de len joystick
-      // (trai) va cum nut phai (R/LUOT) — doi khung len tren dinh cao nhat
-      // cua cum nut cham dang hien (chi do rect khi thoai dang hien).
-      if (touchVisible) {
-        let clearTop = Number.POSITIVE_INFINITY;
-        for (const sel of ['.touch-joy', '.touch-act-reload', '.touch-act-dash']) {
-          const r = document.querySelector(sel)?.getBoundingClientRect();
-          if (r && r.width > 0) clearTop = Math.min(clearTop, r.top);
-        }
-        if (Number.isFinite(clearTop)) {
-          const sayStep = Math.round(sayLay.px * 1.1);
-          const sayTextH = (sayLay.lines.length - 1) * sayStep + sayLay.px;
-          const sayBoxBottom = Math.round(o.unit * 2) + sayTextH / 2 + o.unit * 4;
-          y = Math.min(y, Math.round(clearTop) - Math.ceil(sayBoxBottom) - 8);
-          y = Math.max(y, Math.round(o.unit * 45));
-        }
-      }
       // Fix text: kep khung thoai xuong duoi day center-stack (dai dong ho +
       // menu nhiem vu) — tren portrait, viec doi len tren dinh cum nut cham
       // co the day thoai len che dai dong ho; gioi han dinh thoai >= day
@@ -19951,27 +19991,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       o.text('— Bà Ngoại —', sayCenterX, y - Math.round(o.unit * 5), '#d8b888', 5.5, say.alpha * 0.85);
       o.text(full, sayCenterX, y + Math.round(o.unit * 2), '#f8ecd0', 8, say.alpha, 'center', sayMaxW);
     }
-    // Audit2 2.4: cum nhiem vu + BUNG neo theo pixel tuyet doi (duoi panel
-    // vitals DOM) thay vi u*34 — o zoom xa u nho lai nen cum chui vao panel.
-    const clusterShift = Math.max(0, this.vitalsBottomPx - Math.round(o.unit * 34));
-    // Cum sinh ton (SO/NANG + BUNG) chung mot khung pixel (huong E, mon 3)
-    o.draw((ctx, u) => {
-      const px = Math.max(2, Math.round(u));
-      const x0 = 8;
-      const y0 = Math.round(u * 34) + clusterShift;
-      const w0 = Math.round(u * 60) + 14;
-      const h0 = Math.round(u * 24);
-      ctx.fillStyle = 'rgba(8, 7, 6, 0.5)';
-      ctx.fillRect(x0, y0, w0, h0);
-      ctx.fillStyle = '#6b4a2a';
-      ctx.fillRect(x0, y0, w0, px);
-      ctx.fillRect(x0, y0 + h0 - px, w0, px);
-      ctx.fillRect(x0, y0, px, h0);
-      ctx.fillRect(x0 + w0 - px, y0, px, h0);
-    });
+    // H2: cum sinh ton (SỢ/NẮNG/BỤNG) da sang DOM (#meters) — khong con
+    // khung canvas + neo vitalsBottomPx o day nua.
+    // H2: thanh SỢ da sang DOM (#fearRow) — chi giu vignette toi man hinh
+    // khi sợ cao (hieu ung toan man, khong phai thanh HUD).
     if (this.fear > 1) {
       const f = this.fear / 100;
-      o.draw((ctx, u) => {
+      o.draw((ctx) => {
         if (f > 0.4) {
           const g = ctx.createRadialGradient(this.viewWidth / 2, H / 2, H * 0.25, this.viewWidth / 2, H / 2, H * 0.8);
           g.addColorStop(0, 'rgba(0, 0, 0, 0)');
@@ -19979,41 +20005,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           ctx.fillStyle = g;
           ctx.fillRect(0, 0, this.viewWidth, H);
         }
-        const x = 14;
-        const y = Math.round(u * 40) + clusterShift;
-        const w = Math.round(u * 40);
-        hudBar(ctx, x, y, w + u * 14, u * 7, x + u * 12, w, f, f > 0.65 ? DELTA_PALETTE.brick : DELTA_PALETTE.drownedFlesh, u);
       });
-      o.text('SỢ', 14 + o.unit * 6, Math.round(o.unit * 43.5) + clusterShift, this.fear > 65 ? '#ff8a9a' : '#d8c8e8', 6);
-      if (this.resolve !== 'NONE') o.text(this.resolve === 'GAN' ? 'GAN LÌ' : 'HOẢNG LOẠN', 14 + o.unit * 66, Math.round(o.unit * 43.5) + clusterShift, this.resolve === 'GAN' ? '#ffd27a' : '#ff6a7a', 6);
     }
-    if (this.heat > 1 && this.fear <= 1) {
-      const f = this.heat / 100;
-      o.draw((ctx, u) => {
-        const x = 14;
-        const y = Math.round(u * 40) + clusterShift;
-        const w = Math.round(u * 40);
-        hudBar(ctx, x, y, w + u * 20, u * 7, x + u * 18, w, f, f > 0.85 ? (Math.floor(this.runClock * 4) % 2 ? DELTA_PALETTE.brick : DELTA_PALETTE.lanternSoft) : DELTA_PALETTE.lantern, u);
-      });
-      o.text('NẮNG', 14 + o.unit * 9, Math.round(o.unit * 43.5) + clusterShift, this.heat > 85 ? '#ff9a6a' : '#ffe0a0', 6);
-    }
-    {
-      const f = this.hunger / 100;
-      o.draw((ctx, u) => {
-        const x = 14;
-        const y = Math.round(u * 49) + clusterShift;
-        const w = Math.round(u * 40);
-        hudBar(ctx, x, y, w + u * 20, u * 7, x + u * 18, w, f, f < 0.25 ? (Math.floor(this.runClock * 3) % 2 ? DELTA_PALETTE.lanternSoft : DELTA_PALETTE.brick) : DELTA_PALETTE.lantern, u);
-      });
-      // Fix text quest menu: nho viec + thu thach da chuyen vao menu nhiem vu
-      // (DOM, nhom PHU) — khong ve bang canvas o day nua de khoi trung lap
-      // va khoi bi cat (fitHudLine cat mat hau to tien do "(0/3)").
-      const hideY = this.hidden ? 7 : 0;
-      o.text('BỤNG', 14 + o.unit * 9, Math.round(o.unit * 52.5) + clusterShift, this.hunger < 25 ? '#ff9a7a' : '#f0d8a8', 6);
-      if (this.leeches > 0) o.text(`🩸 Đỉa bám: ${this.leeches} con · lên bờ hoặc hơ đuốc để gỡ`, this.viewWidth / 2, Math.round(o.unit * 40), '#ff9a8a', 6);
-      const k = this.pantry;
-      if (k.CA + k.GAO + k.TRUNG + k.RAU > 0) o.text(this.fitHudLine(o, `Bếp: ${k.CA} cá · ${k.GAO} gạo · ${k.TRUNG} trứng${k.RAU ? ` · ${k.RAU} rau` : ''}`, 5.5), 14, Math.round(o.unit * (62 + hideY)) + clusterShift, '#f0d8a8', 5.5, 0.9, 'left');
-    }
+    // H2: thanh NẮNG da sang DOM (#heatRow).
+    // H2: thanh BỤNG + dong bep/dia da sang DOM (#hungerRow, #pantryLine,
+    // #leechLine); dong "ĐANG NÚP" sang DOM #hiddenLine.
     const sp = this.serpent;
     if (sp && sp.state !== 'DEAD') {
       const W = this.viewWidth;
@@ -20024,9 +20020,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         hudBar(ctx, x - u, y - u * 2, w + u * 2, u * 7, x, w, sp.hp / sp.maxHp, sp.state === 'BEACHED' ? DELTA_PALETTE.lanternSoft : DELTA_PALETTE.riverDeep, u);
       });
       o.text(sp.state === 'BEACHED' ? 'THUỒNG LUỒNG — mắc cạn, bắn lẹ!' : sp.exposed ? 'THUỒNG LUỒNG' : 'THUỒNG LUỒNG — đang lặn', this.viewWidth / 2, Math.round(o.unit * 61), '#d8e8c8', 6);
-    }
-    if (this.hidden) {
-      o.text('ĐANG NÚP — tụi nó mất dấu', 14, Math.round(o.unit * 62) + clusterShift, '#b8e0a8', 6, 1, 'left');
     }
     o.draw((ctx, u) => {
       const px = Math.max(2, Math.round(u));
@@ -20057,35 +20050,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         });
       });
       o.text(v.charms.map((c) => CHARMS[c].name).join(' · '), 14 + v.charms.length * px * 9 + 6, cy + px * 3, '#f0e0b0', 6, 1, 'left');
-    }
-    // Audit 4.3a: tren cam ung thi an dong goi y phim ban phim (de len cum
-    // nut cham joystick/BAN); nguoi choi cham dung nut tren man hinh.
-    // Audit2 2.5: goi y cach dong CAP toi thieu lineGap (px tuyet doi).
-    if (!v.buildMode && !this.input.touchMode) {
-      const hint2Y = capY - Math.max(Math.round(o.unit * 10), lineGap);
-      const hint1Y = hint2Y - Math.max(Math.round(o.unit * 7), lineGap);
-      // Audit2 2.10: neo phai le 12px (truoc day 10px, duoi "dao rua" cham mep).
-      const hint1 = 'C: xây làng · X: dừa · Z: lao · U: đuốc';
-      const hint2 = `Y: gọi Mực · M: bản đồ · N: cắm cọc · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`;
-      // Fix text: goi y phim tuong phan thap (alpha 0.55, khong nen, tren
-      // nen ban) — ve pill toi dac sau 2 dong chu + alpha 0.9.
-      const hintLay1 = o.layoutText(hint1, 6);
-      const hintLay2 = o.layoutText(hint2, 6);
-      const hintW = Math.max(hintLay1.width, hintLay2.width);
-      o.draw((ctx, u) => {
-        const padX = Math.round(u * 4);
-        const padY = Math.round(u * 2);
-        const px = hintLay1.px;
-        const top = hint1Y - px / 2 - padY;
-        const h = (hint2Y - hint1Y) + px + padY * 2;
-        const w = hintW + padX * 2;
-        ctx.fillStyle = 'rgba(8, 6, 4, 0.65)';
-        ctx.beginPath();
-        ctx.roundRect(this.viewWidth - 12 - w, top, w, h, Math.round(u * 2));
-        ctx.fill();
-      });
-      o.text(hint1, this.viewWidth - 12, hint1Y, '#e8dcc0', 6, 0.9, 'right');
-      o.text(hint2, this.viewWidth - 12, hint2Y, '#e8dcc0', 6, 0.9, 'right');
     }
     if (!v.buildMode) return;
 
@@ -20305,15 +20269,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // Audit 4.1: 4 dong thong tin cach nhau 18u (truoc 8u nen chu de nhau khi dong
     // dai bi tach 2 dong), 1 panel nen toi mo ben duoi ca cum; dong 2 bo phan gia
     // trung lap (gia da co o dong "Thieu do" va trong tung o xay ben duoi).
-    // Audit2 1.6: tren cam ung portrait, doi panel thong tin len 40u (tren
-    // joystick) de nut cham khong de len chu; dong goi y doi sang ngon ngu
-    // cham + bao so mon con lai ngoai cua so.
-    const infoLift = this.input.touchMode && this.viewWidth <= 480 ? Math.round(o.unit * 40) : 0;
+    // Audit2 1.6: dong goi y bao so mon con lai ngoai cua so.
     const buildLines: { str: string; y: number; color: string; size: number }[] = [
-      { str: `Tiền ${this.player.cash} · Gỗ ${vv.wood} · Đá ${vv.stone} · Làng cấp ${vv.level} · ◆ = giữ lại`, y: by - o.unit * 72 - infoLift, color: '#e8dcc0', size: 6 },
-      { str: `${BLUEPRINTS[k].name} (${selIdx + 1}/${n})${br2 ? ` · Tầm ${br2}` : ''} · ${persistent ? '◆ GIỮ LẠI' : 'THEO RUN'}`, y: by - o.unit * 54 - infoLift, color: afford ? '#fff3d0' : '#f8a070', size: 7.5 },
-      { str: !afford ? `Thiếu đồ: cần ${this.costText(k)}` : problem ? problem : BLUEPRINTS[k].hint, y: by - o.unit * 36 - infoLift, color: !afford || problem ? '#f8a070' : '#fff3d0', size: 7 },
-      { str: this.input.touchMode ? `Chạm ô: chọn · chạm đất: dựng${k === 'RAO' ? ' · R: xoay' : ''} · XÂY: thôi${start + cols < n ? ` · còn ${n - (start + cols)} món ▶` : ''}` : `Chuột trái: dựng · bấm vào ô: chọn · 1-8: 8 món đầu · lăn chuột: duyệt hết${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi`, y: by - o.unit * 18 - infoLift, color: '#e8dcc0', size: 6 },
+      { str: `Tiền ${this.player.cash} · Gỗ ${vv.wood} · Đá ${vv.stone} · Làng cấp ${vv.level} · ◆ = giữ lại`, y: by - o.unit * 72, color: '#e8dcc0', size: 6 },
+      { str: `${BLUEPRINTS[k].name} (${selIdx + 1}/${n})${br2 ? ` · Tầm ${br2}` : ''} · ${persistent ? '◆ GIỮ LẠI' : 'THEO RUN'}`, y: by - o.unit * 54, color: afford ? '#fff3d0' : '#f8a070', size: 7.5 },
+      { str: !afford ? `Thiếu đồ: cần ${this.costText(k)}` : problem ? problem : BLUEPRINTS[k].hint, y: by - o.unit * 36, color: !afford || problem ? '#f8a070' : '#fff3d0', size: 7 },
+      { str: `Chuột trái: dựng · bấm vào ô: chọn · 1-8: 8 món đầu · lăn chuột: duyệt hết${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi${start + cols < n ? ` · còn ${n - (start + cols)} món ▶` : ''}`, y: by - o.unit * 18, color: '#e8dcc0', size: 6 },
     ];
     {
       const pad = Math.round(o.unit * 4);

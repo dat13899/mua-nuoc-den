@@ -274,13 +274,6 @@ body.crt-on #crtOverlay { display: block; }
   .chat-box.chat-open .chat-log { max-height: 120px; }
 }
 
-/* Fix text: khi thoai Ba Ngoai dang hien, an pill chat thu gon tren
-   portrait (chi khi chat dang dong) de thoai khong bi pill che — pill la
-   DOM nam tren canvas nen thoai (canvas) khong the ve de len no. */
-@media (max-width: 600px) and (orientation: portrait) {
-  body.narrator-showing .chat-box:not(.chat-open) { visibility: hidden; }
-}
-
 /* Fix text: hint cuon cho dialog dai (codex/lab) — hang cuoi bi cat o day
    dialog ma khong co dau hieu cuon. Pill dinh day khung (sticky), chi hien
    khi con noi dung phia duoi (class show-scroll-hint do UIController set). */
@@ -304,22 +297,10 @@ body.crt-on #crtOverlay { display: block; }
 }
 .modal-card.show-scroll-hint .scroll-hint { display: block; }
 
-/* Audit2 1.6: khi dang xay tren cam ung, chi giu joystick + nut XAY (de
-   thoat buildMode); an cac nut phu (GHE/DAN/II/?, E, R, LUOT, BAN) de khoi
-   de len panel thong tin + hang o xay. */
-body.build-mode #touchControls .touch-side .touch-btn:not(.touch-act-build) { display: none; }
-body.build-mode #touchControls .touch-act-interact,
-body.build-mode #touchControls .touch-act-reload,
-body.build-mode #touchControls .touch-act-dash,
-body.build-mode #touchControls .touch-fire { display: none; }
-
 /* Audit2 4.1: 1 quy tac lop duy nhat cho vung giua-tren — dialog/panel mo thi
    an banner su kien + panel muc tieu/checklist (prompt E an bang code trong
    renderTextOverlay). */
 body.overlay-open .objective-panel { display: none; }
-/* Audit2 1.5: goi y xoay ngang cung la banner — an khi panel mo de khoi de
-   len hang cuoi cua bang phim portrait. */
-body.overlay-open .rotate-hint { display: none; }
 /* Audit2 4.1: nut hanh dong cua dai dong ho (NGHI TOI CHIEU / VAO DOT NGAY)
    nam duoi dai dong ho, de len panel phim — an luon khi panel mo (chu cua
    no lo mo qua nen panel 0.96 alpha). */
@@ -2236,11 +2217,11 @@ dialog.lobby-dialog:modal {
 }
 
 /* ===== River chapters: near-diegetic HUD. The world owns the screen; only what you need stays. ===== */
-/* Audit 4.4: map song chi an score-panel (DIEM/KY LUC, chi co o arena) va
-   minimap DOM (map song ve minimap bang canvas); toolbar van hien de nguoi
-   choi tat/mo den pin, nhac, cai dat, tro giup, tam dung duoc. */
+/* Audit 4.4: map song chi an score-panel (DIEM/KY LUC, chi co o arena);
+   minimap DOM hien ca 2 map tu H4 (song ve vao #minimapCanvas tron);
+   toolbar van hien de nguoi choi tat/mo den pin, nhac, cai dat, tro giup,
+   tam dung duoc. */
 body.river-hud .score-panel,
-body.river-hud .minimap-frame,
 body.river-hud .vital-subrow,
 body.river-hud .bio-pill,
 body.river-hud .op-badge,
@@ -2819,161 +2800,6 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
   }
 }
 
-/* Audit 7.1: dieu khien cam ung — chi hien tren thiet bi cam ung khi dang choi */
-#touchControls {
-  position: absolute;
-  inset: 0;
-  z-index: 30;
-  display: none;
-  pointer-events: none;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-#touchControls.touch-visible {
-  display: block;
-}
-
-.touch-joy {
-  position: absolute;
-  left: 18px;
-  bottom: 108px;
-  width: 124px;
-  height: 124px;
-  border-radius: 50%;
-  border: 2px solid rgba(244, 230, 194, 0.35);
-  background: rgba(10, 14, 20, 0.35);
-  pointer-events: auto;
-  touch-action: none;
-}
-.touch-joy-knob {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 56px;
-  height: 56px;
-  margin: -28px 0 0 -28px;
-  border-radius: 50%;
-  background: rgba(244, 230, 194, 0.4);
-  border: 2px solid rgba(244, 230, 194, 0.6);
-}
-
-.touch-btn {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 48px;
-  min-height: 48px;
-  border-radius: 50%;
-  border: 2px solid rgba(244, 230, 194, 0.45);
-  background: rgba(10, 14, 20, 0.55);
-  color: #f4e6c2;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.95rem;
-  letter-spacing: 0.04em;
-  pointer-events: auto;
-  touch-action: none;
-  padding: 0;
-}
-.touch-btn.touch-active {
-  background: rgba(255, 94, 58, 0.55);
-  border-color: #ff5e3a;
-}
-.touch-fire {
-  right: 16px;
-  bottom: 108px;
-  width: 84px;
-  height: 84px;
-  font-size: 1.05rem;
-  border-color: rgba(255, 94, 58, 0.7);
-  background: rgba(120, 30, 20, 0.55);
-}
-.touch-act-interact {
-  right: 112px;
-  bottom: 124px;
-  width: 60px;
-  height: 60px;
-  font-size: 1.1rem;
-}
-.touch-act-reload {
-  right: 20px;
-  bottom: 208px;
-  width: 52px;
-  height: 52px;
-}
-.touch-act-dash {
-  right: 88px;
-  bottom: 208px;
-  width: 52px;
-  height: 52px;
-  font-size: 0.8rem;
-}
-.touch-side {
-  position: absolute;
-  left: 18px;
-  bottom: 246px;
-  display: flex;
-  gap: 8px;
-  pointer-events: none;
-}
-.touch-side .touch-btn {
-  position: static;
-  width: 48px;
-  height: 48px;
-  font-size: 0.8rem;
-}
-/* Audit 5.3: nut "?" mo bang phim tat — dau hoi to hon chu cai cua cum nut. */
-/* Audit2 1.8: nhan PHIM nho duoi dau "?" (2 dong trong cung nut 48px). */
-.touch-side .touch-btn.touch-act-help {
-  font-size: 1.15rem;
-  flex-direction: column;
-  line-height: 1.05;
-  gap: 1px;
-}
-.touch-side .touch-btn.touch-act-help .touch-help-q { font-size: 1.05rem; }
-.touch-side .touch-btn.touch-act-help .touch-help-lbl {
-  font-size: 0.52rem;
-  letter-spacing: 0.08em;
-}
-
-/* Audit 7.1 (bo sung): cum nut cham tranh chong HUD duoi o portrait,
-   tranh toolbar + dock o landscape */
-/* Audit2 1.2: portrait — cum nut cham xuong DUOI joystick (khong de giua man
-   de len the chuong/khung thoai); goi y xoay ngang ve pill nho goc phai-duoi
-   (duoi nut BAN, tren panel gear) thay vi thanh ngang che pill tien/Hon/Cap
-   o dau man; the chuong thu gon. */
-@media (max-width: 480px) and (orientation: portrait) {
-  .touch-joy { bottom: 246px; }
-  .touch-fire { bottom: 246px; }
-  .touch-act-interact { bottom: 262px; }
-  .touch-act-reload { bottom: 346px; }
-  .touch-act-dash { bottom: 346px; }
-  /* Nut phu XAY/GHE/DAN/II xep 2x2 o mep trai, DUOI joystick (cum cao
-     160px = 5 nut xep 3 hang nen bottom 80px moi nam duoi day joystick y 598),
-     tren hang dock/gear — truoc day o giua man de len the chuong. */
-  .touch-side {
-    left: 18px;
-    bottom: 80px;
-    width: 104px;
-    flex-wrap: wrap;
-  }
-  /* Fix verify3 wart2: khi dang xay, cum nut phu chi con nut XAY nhung van
-     o goc trai-duoi (bottom 80px) nen de len goc trai-duoi o 1 cua hang o
-     xay — doi cum sang mep phai, ngang tam nut BAN (dang an khi xay), van
-     cham duoc de thoat buildMode. */
-  body.build-mode #touchControls .touch-side {
-    left: auto;
-    right: 12px;
-    bottom: 246px;
-    width: auto;
-  }
-  /* The chuong thu gon khi doc: tieu de nho lai, chu phu nho lai. */
-  .chapter-card { padding: 12px 16px 14px; }
-  .chapter-card-title { font-size: 28px; }
-  .chapter-card-sub { font-size: 13px; }
-}
 /* Audit2 1.1+1.3+1.4: layout HUD rieng cho man lun (cao <=500px) — o 390px
    giu layout desktop thi moi thu chen nhau: minimap DOM an han (map song da
    ve minimap bang canvas, arena khong can), vitals/diem thu gon con 1 hang,
@@ -2992,9 +2818,8 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
      rieng de panel muc tieu khong chia ra duoi cum nut phu o mep phai. */
   body.river-hud .center-stack { max-width: 340px; }
   .wave-panel { padding: 5px 10px; }
-  /* 1.1: dock + gear 1 hang o day; chi chừa cho joystick + nut BAN khi co cam ung */
+  /* 1.1: dock + gear 1 hang o day */
   .hud-bottom { flex-wrap: nowrap; gap: 8px; }
-  body.touch-on .hud-bottom { padding-left: 210px; padding-right: 104px; }
   .weapon-dock { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
   .weapon-dock::-webkit-scrollbar { display: none; }
   .weapon-slot { flex: 0 0 auto; min-width: 56px; min-block-size: 56px; }
@@ -3007,79 +2832,54 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
      An chu nhan bang font-size 0 nhung giu so luong (span con) hien. */
   .gear-panel .gear-btn > span:last-child { font-size: 0; }
   .gear-panel .gear-btn > span:last-child span { font-size: 0.7rem; }
-  /* 1.1 (bổ sung): tren cam ung thi an luon phim tat tren nut gear (F/RMB/Q/T/B
-     vo nghia khi khong co ban phim) — gear gon tu ~368px xuong ~240px,
-     dock co cho tho hon. */
-  body.touch-on .gear-panel .gear-key { display: none; }
-  /* 1.3: joystick ve goc trai-duoi han — duoi vitals, khong de len chu */
-  .touch-joy { left: 12px; bottom: 12px; }
-  .touch-fire { right: 12px; bottom: 12px; }
-  .touch-act-interact { right: 112px; bottom: 84px; }
-  .touch-act-reload { right: 12px; bottom: 148px; }
-  .touch-act-dash { right: 72px; bottom: 148px; }
-  /* 1.4: cum nut phu thanh hang ngang o mep phai, duoi toolbar, tren cum BAN */
-  .touch-side { left: auto; right: 12px; top: 64px; bottom: auto; flex-direction: row; }
+  /* The chuong thu gon tren man thap (chuyen tu block portrait H0-19): tieu de nho lai, chu phu nho lai. */
+  .chapter-card { padding: 12px 16px 14px; }
+  .chapter-card-title { font-size: 28px; }
+  .chapter-card-sub { font-size: 13px; }
 }
 
-/* Audit 7.4: goi y xoay ngang — chi hien khi dung doc tren thiet bi cam ung */
-.rotate-hint {
-  position: absolute;
-  left: 50%;
-  top: 12px;
-  translate: -50% 0;
-  z-index: 45;
-  display: none;
-  align-items: center;
-  gap: 8px;
-  width: min(360px, calc(100vw - 24px));
-  padding: 8px 10px 8px 12px;
-  border-radius: 3px 10px 3px 10px;
-  border: 1px solid rgba(255, 184, 0, 0.55);
-  background: rgba(20, 14, 8, 0.94);
+
+/* H0: cong portrait (C1) — man chan "Xoay ngang de choi" khi man doc.
+   Dung <dialog> + showModal() de man chan nam TREN dialog tam dung (top
+   layer); div thuong bi dialog tam dung che mat. Mo/dong bang JS trong
+   Game.loop theo orientation (khong dung media query cho display). */
+.portrait-gate {
+  margin: 0;
+  padding: 0;
+  border: none;
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
+  max-height: 100vh;
+  background: rgba(8, 6, 4, 0.95);
   color: #f4e6c2;
-  font-family: var(--font-display);
-  font-size: 0.95rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  pointer-events: auto;
-  /* Cho phep xuong 2 dong tren man hep — nowrap cat mat chu va nut tat */
 }
-.rotate-hint > span:not(.rotate-hint-icon) {
-  flex: 1;
-  min-width: 0;
-}
-@media (orientation: portrait) and (pointer: coarse) {
-  .rotate-hint:not([hidden]) {
-    display: flex;
-  }
-  /* Fix text: goi y xoay ngang o giua-day, ngay tren dock — truoc day o
-     goc phai-duoi (bottom 150px, right 12px), de len cum nut cham (E/BAN)
-     tren portrait. Dat SAU rule goc de thang cascade. */
-  .rotate-hint {
-    left: 50%;
-    right: auto;
-    top: auto;
-    bottom: 96px;
-    translate: -50% 0;
-    width: auto;
-    max-width: min(320px, calc(100vw - 24px));
-    font-size: 0.85rem;
-  }
-}
-.rotate-hint-icon {
-  font-size: 1.15rem;
-  color: var(--accent-amber);
-}
-.rotate-hint-close {
-  display: inline-flex;
+.portrait-gate[open] {
+  display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 32px;
-  min-height: 32px;
-  border: 1px solid rgba(244, 230, 194, 0.4);
-  border-radius: 50%;
-  background: transparent;
+}
+.portrait-gate::backdrop {
+  background: rgba(8, 6, 4, 0.95);
+}
+.portrait-gate-card {
+  text-align: center;
   color: #f4e6c2;
-  font-size: 0.8rem;
-  cursor: pointer;
+  font-family: var(--font-display);
+  padding: 24px;
+}
+.portrait-gate-icon {
+  font-size: 2.2rem;
+  color: #f2c94c;
+}
+.portrait-gate-title {
+  margin-top: 8px;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.portrait-gate-sub {
+  margin-top: 6px;
+  font-size: 0.95rem;
+  opacity: 0.85;
 }

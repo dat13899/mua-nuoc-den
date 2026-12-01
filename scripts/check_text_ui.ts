@@ -103,19 +103,18 @@ assert.ok(overlaySrc.includes('Math.round(7 * this.unit)'), 'text_overlay.ts pro
 assert.ok(overlaySrc.includes('this.cssW * 0.62'), 'text_overlay.ts prompt maxW phai 90% -> 62% man hinh');
 assert.ok(gameSrc.includes("document.querySelector('.center-stack')?.getBoundingClientRect().bottom"), 'game.ts thoai Ba Ngoai phai kep xuong duoi day center-stack');
 
-// Thoai Ba Ngoai tren portrait: hep + doi tam sang trai (tranh cum nut
-// cham phai), an pill chat thu gon khi thoai dang hien.
+// Thoai Ba Ngoai: kep xuong duoi day center-stack (khong che dai dong ho/
+// menu nhiem vu); doi tam sayCenterX. (H0: nhanh tranh cum nut cham + an
+// pill chat portrait da xoa cung code cam ung.)
 assert.ok(uiSrc.includes('setNarratorShowing'), 'ui.ts phai co setNarratorShowing (danh dau body khi thoai Ba Ngoai hien)');
-assert.ok(gameSrc.includes("'.touch-fire'"), 'game.ts thoai portrait phai do mep trai cum nut cham phai (gom .touch-fire)');
-assert.ok(gameSrc.includes('sayCenterX'), 'game.ts thoai Ba Ngoai phai doi tam sang trai (sayCenterX) tren portrait');
-assert.ok(css.includes('body.narrator-showing .chat-box:not(.chat-open)'), 'style.css phai an pill chat thu gon khi thoai Ba Ngoai hien');
+assert.ok(gameSrc.includes('sayCenterX'), 'game.ts thoai Ba Ngoai phai doi tam (sayCenterX)');
 
-// Goi y phim goc phai-duoi: pill toi dac + alpha 0.9 (truoc alpha 0.55,
-// khong nen, tren nen ban).
-assert.ok(gameSrc.includes("ctx.fillStyle = 'rgba(8, 6, 4, 0.65)'") && gameSrc.includes("o.text(hint1, this.viewWidth - 12, hint1Y, '#e8dcc0', 6, 0.9, 'right')"), 'game.ts goi y phim phai co pill toi + alpha 0.9');
+// H5: goi y phim canvas goc phai-duoi da xoa han (hotbar DOM thay the,
+// P9-1a) — khong con pill hint + alpha 0.9; hotbar phai ton tai.
+assert.ok(!gameSrc.includes("o.text(hint1,"), 'game.ts khong con goi y phim canvas (H5 xoa, hotbar thay the)');
+assert.ok(html.includes('id="hotbar"'), 'index.html phai co hotbar DOM thay goi y phim canvas');
 
-// Rotate-hint tren portrait: o giua-day, tren dock (khong de len nut cham).
-assert.ok(css.includes('bottom: 96px;') && !css.includes('bottom: 150px;'), 'style.css rotate-hint portrait phai o giua-day tren dock (bottom 96px), khong o goc phai-duoi');
+// H0: rotate-hint da xoa han cung code cam ung (cong portrait C1 thay the).
 
 // Dialog: khong con autofocus (cat tieu de khi mo), mo luon tu dau
 // (reset scrollTop), hint cuon cho codex/lab.

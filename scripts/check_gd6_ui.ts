@@ -94,7 +94,10 @@ must(game, /if \(say && !v\.buildMode\) \{/, 'game: phu de phai an khi o che do 
 // 5c. Gợi ý phím C ghi đúng chức năng hiện tại (menu Xây làng, không còn "Dựng rào...").
 must(html, /<kbd>C<\/kbd> Xây làng/, 'html: goi y phim C phai ghi Xay lang');
 mustNot(html, /Dựng rào, bẫy, đèn, bù nhìn/, 'html: khong con goi y phim C cu "Dung rao..."');
-must(game, /C: xây làng · X: dừa · Z: lao · U: đuốc/, 'game: goi y phim duoi man hinh phai ghi C: xay lang');
+// H5: goi y phim canvas da xoa (hotbar DOM thay the, P9-1a) — o C gio la
+// nut hotbar "XAY" (title "Xay lang [C]"), khong con chuoi hint canvas.
+must(html, /id="hotbarBuildBtn"[^>]*title="Xây làng \[C\]"/, 'html: hotbar o C phai ghi Xay lang');
+mustNot(game, /C: xây làng · X: dừa · Z: lao · U: đuốc/, 'game: khong con goi y phim canvas (H5 xoa, hotbar thay the)');
 
 // Audit2 2.1: bang phim tat phai co nen dac de doc duoc tren canh game sang —
 // ca rule goc (.controls-panel) va override river-hud (rule river-hud 0.72
@@ -121,23 +124,16 @@ must(game, /setBuildModeOpen\(this\.village\.buildMode\)/, 'game audit2 4.1: loo
 must(game, /setPromptNearby\(showPrompt\)/, 'game audit2 4.1: phai goi setPromptNearby khi ve prompt E');
 must(game, /!this\.ui\.isOverlayOpen\(\)/, 'game audit2 4.1: prompt E phai an khi panel mo');
 
-// Audit2 1.5: bang phim portrait 1 cot, wrap, full-width, co nut dong; nut
-// cham an khi panel mo (tru buildMode).
+// Audit2 1.5: bang phim 1 cot (man hep), wrap, full-width, co nut dong.
+// (H0: goi y xoay ngang + isTouchBlockingOverlayOpen da xoa cung code cam ung.)
 must(html, /id="controlsCloseBtn"/, 'html audit2 1.5: bang phim phai co nut dong rieng');
-must(css, /\.controls-panel \.controls-list\s*\{\s*grid-template-columns:\s*1fr/, 'CSS audit2 1.5: bang phim portrait phai 1 cot');
-must(css, /\.controls-panel \.controls-list li\s*\{\s*white-space:\s*normal/, 'CSS audit2 1.5: muc phim portrait phai wrap duoc');
-must(css, /body\.overlay-open \.rotate-hint\s*\{[^}]*display:\s*none/, 'CSS audit2 1.5: goi y xoay ngang phai an khi panel mo');
-must(ui, /isTouchBlockingOverlayOpen\(\)/, 'ui audit2 1.5: phai co isTouchBlockingOverlayOpen');
+must(css, /\.controls-panel \.controls-list\s*\{\s*grid-template-columns:\s*1fr/, 'CSS audit2 1.5: bang phim man hep phai 1 cot');
+must(css, /\.controls-panel \.controls-list li\s*\{\s*white-space:\s*normal/, 'CSS audit2 1.5: muc phim man hep phai wrap duoc');
 must(ui, /controlsCloseBtn/, 'ui audit2 1.5: phai noi nut dong bang phim');
-must(game, /isTouchBlockingOverlayOpen\(\)/, 'game audit2 1.5: nut cham phai an khi bang phim mo');
 
-// Audit2 1.6: menu xay portrait — an nut cham phu khi xay, panel thong tin
-// len tren joystick, fade + hint cuon hang o.
-must(css, /body\.build-mode #touchControls \.touch-side \.touch-btn:not\(\.touch-act-build\)\s*\{[^}]*display:\s*none/, 'CSS audit2 1.6: khi xay thi an nut cham phu, chi giu XAY');
-must(css, /body\.build-mode #touchControls \.touch-fire\s*\{[^}]*display:\s*none/, 'CSS audit2 1.6: khi xay thi an nut BAN');
+// Audit2 1.6: menu xay — fade + hint cuon hang o.
+// (H0: nhanh an nut cham + doi panel tren joystick da xoa cung code cam ung.)
 must(ui, /document\.body\.classList\.toggle\('build-mode', open\)/, 'ui audit2 1.6: phai danh dau body.build-mode khi bat/tat menu xay');
-must(game, /infoLift = this\.input\.touchMode && this\.viewWidth <= 480/, 'game audit2 1.6: panel thong tin xay phai doi len tren joystick o portrait cam ung');
-must(game, /Chạm ô: chọn · chạm đất: dựng/, 'game audit2 1.6: dong goi y xay tren cam ung phai dung ngon ngu cham');
 must(game, /còn \$\{n - \(start \+ cols\)\} món ▶/, 'game audit2 1.6: goi y xay phai bao so mon con lai ngoai cua so');
 must(game, /fade mep phai\/trai khi con mon ngoai cua so/, 'game audit2 1.6: hang o xay phai co fade mep khi con mon ngoai cua so');
 
@@ -168,15 +164,31 @@ must(game, /2 \* playerSy - ps\.y/, 'game audit2 2.3: prompt lat phai doi xung q
 // Audit2 2.4: cum nhiem vu + BUNG neo theo pixel tuyet doi (duoi panel vitals
 // DOM do bang getBoundingClientRect), khong dung u*34 — o zoom xa u nho lai
 // nen cum chui vao panel vitals.
-must(game, /measureVitalsBottom\(\)/, 'game audit2 2.4: phai co ham do day panel vitals');
-must(game, /vitalsBottomPx - Math\.round\(o\.unit \* 34\)/, 'game audit2 2.4: clusterShift phai neo theo day vitals');
-must(game, /const clusterShift = Math\.max\(0, this\.vitalsBottomPx/, 'game audit2 2.4: clusterShift phai la max(0, vitalsBottom - u*34)');
-must(html, /id="vitalsPanel"/, 'index audit2 2.4: panel vitals phai co id de do');
+// H2: cum sinh ton (SỢ/NẮNG/BỤNG) da sang DOM (#meters trong #vitals) —
+// audit2 2.4 cu (neo canvas bang measureVitalsBottom/clusterShift) khong
+// con ap dung: DOM trong flow khong can do day panel, cum khong the chui
+// vao panel nua. Khoa invariant moi thay the.
+must(html, /id="meters"/, 'index H2: cum sinh ton phai la DOM #meters');
+must(html, /id="fearRow"/, 'index H2: phai co hang SỢ DOM');
+must(html, /id="heatRow"/, 'index H2: phai co hang NẮNG DOM');
+must(html, /id="hungerRow"/, 'index H2: phai co hang BỤNG DOM');
+must(ui, /survival\?: \{ fear: number/, 'ui H2: syncHUD phai nhan du lieu survival');
+must(game, /\{ fear: this\.fear, heat: this\.heat, hunger: this\.hunger/, 'game H2: phai truyen survival vao syncHUD');
+mustNot(game, /o\.text\('SỢ'/, 'game H2: khong con ve nhan SỢ bang canvas');
+mustNot(game, /o\.text\('NẮNG'/, 'game H2: khong con ve nhan NẮNG bang canvas');
+mustNot(game, /o\.text\('BỤNG'/, 'game H2: khong con ve nhan BỤNG bang canvas');
+mustNot(game, /measureVitalsBottom/, 'game H2: khong con neo vitalsBottomPx (cum da sang DOM)');
+mustNot(game, /clusterShift/, 'game H2: khong con clusterShift (cum da sang DOM)');
+must(html, /id="vitals"/, 'index audit2 2.4: panel vitals phai co id de do'); // H1: #vitalsPanel cu doi thanh #vitals (khung HUD moi)
 
-// Audit2 2.5: khoang cach dong duoi theo pixel tuyet doi — co chu co san duoi
-// 15px nen o zoom xa khoang 10u nho hon chieu cao chu, dong goi y de len CAP.
-must(game, /const lineGap = Math\.ceil\(hudPx \* 1\.25\) \+ 6/, 'game audit2 2.5: lineGap phai tinh tu co chu that + 6px');
-must(game, /capY - Math\.max\(Math\.round\(o\.unit \* 10\), lineGap\)/, 'game audit2 2.5: goi y dong 2 phai cach CAP toi thieu lineGap');
+// Audit2 2.5 (H5): goi y phim canvas da xoa han (hotbar DOM thay the) nen
+// lineGap + neo goi y theo capY khong con — chi giu capY cho dong CAP.
+mustNot(game, /const lineGap/, 'game H5: khong con lineGap (goi y phim canvas da xoa)');
+// H5-4: capY co dieu kien — man thap van H-60u (H1-3, tranh FPS cu o
+// duoi-phai), desktop H-188 (tren thanh XP moi H-175, tren dock hang 2).
+// FPS da doi ve goc trai-tren (y=78u) o H5-3 nen CAP khong con de len FPS.
+must(game, /const capY = compactHud \? H - Math\.round\(o\.unit \* 60\) : H - 188/, 'game H5: capY H-60u o man thap (H1-3) + H-188 o desktop (tren thanh XP, tren dock hang 2)');
+must(game, /Math\.round\(o\.unit \* 78\)/, 'game H5: dong FPS o goc trai-tren (y=78u), khong con o duoi-phai');
 
 // Audit2 2.6: prompt E phai clamp mep tren (top >= 8) — truoc day top = y - h
 // co the am khi vat sat mep tren, tam bang bi cat dinh.
@@ -202,13 +214,16 @@ const countOcc = (hay: string, re: RegExp) => (hay.match(re) || []).length;
 assert.equal(countOcc(game, /PROMPT_FISH_TRAP_WAITING/g), 1, 'game audit2 5.1: prompt bay ca chi con 1 nhanh');
 assert.equal(countOcc(game, /Cái đó đang ngâm đây/g), 1, 'game audit2 5.1: handler E bay ca chi con 1 nhanh');
 
-// Audit2 2.9: fitHudLine phai cat theo ranh gioi tu, khong cat giua tu.
-must(game, /const sp = t\.lastIndexOf\(' '\);/, 'game audit2 2.9: fitHudLine phai lui toi khoang trang gan nhat');
-must(game, /if \(sp > 4\) t = t\.slice\(0, sp\);/, 'game audit2 2.9: fitHudLine phai cat o khoang trang');
+// H2: fitHudLine da xoa cung dong bep canvas (chi dung o do) — dong bep
+// gio la DOM (#pantryLine), tu xuong dong, khong can cat theo ranh gioi tu.
+must(html, /id="pantryLine"/, 'index H2: dong bep phai la DOM #pantryLine');
+must(ui, /pantryTxt/, 'ui H2: phai dong bo dong bep vao #pantryLine');
+mustNot(game, /fitHudLine/, 'game H2: khong con fitHudLine (dong bep da sang DOM)');
 
-// Audit2 2.10: goi y phim neo phai le 12px (khong cham mep phai).
-must(game, /this\.viewWidth - 12, hint1Y/, 'game audit2 2.10: goi y dong 1 phai le phai 12px');
-must(game, /this\.viewWidth - 12, hint2Y/, 'game audit2 2.10: goi y dong 2 phai le phai 12px');
+// Audit2 2.10 (H5): goi y phim canvas da xoa han (hotbar DOM thay the)
+// nen khong con neo phai 12px cua hint1/hint2.
+mustNot(game, /hint1Y/, 'game H5: khong con hint1Y (goi y phim canvas da xoa)');
+mustNot(game, /hint2Y/, 'game H5: khong con hint2Y (goi y phim canvas da xoa)');
 
 // Audit2 2.13: phim tat Shift+B mo man Mo khoa bang Hon (B thuong mo Ghe hang).
 must(input, /rogueToggleRequested/, 'input audit2 2.13: co co rogueToggleRequested');

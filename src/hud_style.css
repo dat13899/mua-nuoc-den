@@ -1,0 +1,988 @@
+/**
+ * H1 — HUD moi (mockup v5 + ramp mau P0). Nap SAU style.css (xem main.ts).
+ * Chi chua layout + mau cua cac vung HUD moi (#vitals, #resources,
+ * #topcenter, #rightcol, #expbar, #hudBottom). Style cu trong style.css
+ * van ap cho cac phan tu ben trong (vital-row, progress-track, weapon-slot,
+ * gear-btn, chat-box...) cho den khi H2–H5 thay tung khoi.
+ *
+ * Mau: theo bang map mockup v5 -> P0 (plan-hud-audit3.md, Phu luc A).
+ * P0 thang khi xung dot; mau nao khong co trong P0 thi giu mau game da dung
+ * (#b794f6 tim Hon, xam trung tinh), khong phat minh mau moi.
+ */
+:root {
+  --hud-gold: #ffd27a; /* DELTA lanternSoft — chu vang */
+  --hud-gold-strong: #ffb84d; /* DELTA lantern — vien, accent */
+  --hud-text: #ece4d2; /* DELTA khanLight */
+  --hud-dim: #d8d0b0; /* DELTA tooth */
+  --hud-panel: rgba(10, 14, 10, 0.72);
+  --hud-key-bg: #262422; /* DELTA khanDark */
+  --hud-brick: #8a3a26; /* DELTA brick — tim mau, bao cao */
+  --hud-leaf: #5f8e40; /* DELTA leaf */
+  --hud-fear: #8ea592; /* DELTA drownedFlesh — thanh SO */
+  --hud-skin: #c98e5c; /* DELTA skin — thanh BUNG */
+  --hud-river: #8fbcae; /* DELTA riverShallow — vien pill dot */
+  --hud-drip: #a8d4dc; /* DELTA drownedDrip — chu pill dot */
+  --hud-mud: #9a7550; /* DELTA mud — vien thanh EXP */
+  --hud-soul: #b794f6; /* tim Hon — mau game da dung, khong phai P0 */
+}
+
+/* Khung moi: 4 goc + mep duoi, khong con flex column cu. */
+#hudLayer {
+  display: block;
+  padding: 0;
+}
+
+.hud-pill {
+  background: var(--hud-panel);
+  border: 2px solid var(--hud-gold-strong);
+  border-radius: 6px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  color: var(--hud-text);
+  font-family: var(--font-display);
+}
+
+.hud-key {
+  display: inline-block;
+  min-width: 26px;
+  padding: 1px 6px;
+  text-align: center;
+  background: var(--hud-key-bg);
+  border: 2px solid var(--hud-gold-strong);
+  border-radius: 4px;
+  color: var(--hud-gold);
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+/* H2: tim mau DOM — 8 tim, 1 tim = 1/8 mau toi da; tim le = nua tim.
+   Tim day brick (P0); tim trong xam toi nhung van thay nho vien
+   lanternSoft; nua tim = lop ::before brick cat 50% ben trai. */
+.hearts-row {
+  display: flex;
+  align-items: center;
+}
+
+.hearts {
+  font-size: 28px;
+  line-height: 1;
+  letter-spacing: 1px;
+}
+
+.heart {
+  position: relative;
+  display: inline-block;
+  color: #3a332a;
+  text-shadow:
+    1px 0 0 var(--hud-gold),
+    -1px 0 0 var(--hud-gold),
+    0 1px 0 var(--hud-gold),
+    0 -1px 0 var(--hud-gold);
+}
+
+.heart::before {
+  content: '♥';
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--hud-brick);
+}
+
+.heart.full::before {
+  clip-path: inset(0 0 0 0);
+}
+
+.heart.half::before {
+  clip-path: inset(0 50% 0 0);
+}
+
+.heart.empty::before {
+  clip-path: inset(0 100% 0 0);
+}
+
+/* H2: 3 chi so sinh ton DOM (SỢ/NẮNG/BỤNG) — mau fill theo P0
+   (SỢ drownedFlesh/brick, NẮNG + BỤNG lantern); mau nhan giu mau
+   canvas cu (khong phai P0 nhung la mau game da dung). Nhip mau bang
+   animation CSS (canvas cu nhip theo runClock). */
+#meters {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.meter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.meter-row[hidden],
+.meter-note[hidden] {
+  display: none;
+}
+
+.meter-label {
+  flex: 0 0 34px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1.1;
+}
+
+#fearRow .meter-label {
+  color: #d8c8e8;
+}
+
+#fearRow .meter-label.danger {
+  color: #ff8a9a;
+}
+
+#heatRow .meter-label {
+  color: #ffe0a0;
+}
+
+#heatRow .meter-label.danger {
+  color: #ff9a6a;
+}
+
+#hungerRow .meter-label {
+  color: #f0d8a8;
+}
+
+#hungerRow .meter-label.danger {
+  color: #ff9a7a;
+}
+
+.meter-track {
+  flex: 1;
+  height: 8px;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid #6b4a2a;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.meter-fill {
+  height: 100%;
+}
+
+.fear-fill {
+  background: var(--hud-fear);
+}
+
+.fear-fill.high {
+  background: var(--hud-brick);
+}
+
+.heat-fill,
+.hunger-fill {
+  background: var(--hud-gold-strong);
+}
+
+@keyframes hud-meter-blink {
+  0%,
+  100% {
+    background: var(--hud-gold);
+  }
+  50% {
+    background: var(--hud-brick);
+  }
+}
+
+.meter-fill.blink {
+  animation: hud-meter-blink 0.5s steps(2, end) infinite;
+}
+
+.meter-extra {
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: #ff6a7a;
+}
+
+.meter-extra.calm {
+  color: var(--hud-gold);
+}
+
+.meter-note {
+  font-family: var(--font-display);
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--hud-dim);
+}
+
+.meter-note.warn {
+  color: #ff9a8a;
+}
+
+/* H2: giap giu thanh thanh mong duoi tim (mockup khong co giap nhung
+   thong tin giap khong duoc mat). */
+#vitals .armor-track {
+  height: 6px;
+}
+
+#vitals .armor-track .armor-fill {
+  height: 100%;
+}
+
+/* ---------- goc trai tren: vitals + pill tai nguyen ---------- */
+#vitals {
+  position: absolute;
+  left: 16px;
+  top: 14px;
+  z-index: 6;
+  font-family: var(--font-display);
+  color: var(--hud-text);
+  pointer-events: none;
+}
+
+#vitals .vital-row {
+  margin-top: 6px;
+}
+
+/* H2: pill tai nguyen hang rieng duoi 3 thanh (mockup: gap 8px,
+   margin-top 10px); ngoc trai (arena) giu sau Cap lang, nho hon. */
+#resources {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  pointer-events: none;
+}
+
+#resources .currencies {
+  gap: 8px;
+}
+
+#resources .bio-pill {
+  font-size: 0.62rem;
+  padding: 1px 5px;
+  opacity: 0.9;
+}
+
+/* H3: ten vung/chuong duoi minimap (mockup: ten 30px vang, phu 19px).
+   Ten dung lanternSoft (P0); nen pill mo de doc tren minimap canvas
+   (song) cho toi H4 doi minimap tron DOM. */
+#rightcol .loc-name {
+  margin-top: 6px;
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 1.1;
+  color: var(--hud-gold);
+  text-align: right;
+  background: var(--hud-panel);
+  border-radius: 6px;
+  padding: 2px 10px;
+}
+
+#rightcol .loc-sub {
+  margin-top: 2px;
+  font-family: var(--font-display);
+  font-size: 19px;
+  line-height: 1.2;
+  color: var(--hud-dim);
+  text-align: right;
+  background: var(--hud-panel);
+  border-radius: 6px;
+  padding: 1px 10px;
+}
+
+/* ---------- giua tren: pill ngay/gio + pill dot ---------- */
+#topcenter {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%);
+  z-index: 6;
+  text-align: center;
+  font-family: var(--font-display);
+  color: var(--hud-text);
+  pointer-events: none;
+  max-width: 46vw;
+}
+
+#daypill {
+  display: inline-block;
+  padding: 3px 18px 2px;
+  font-size: 24px;
+  letter-spacing: 2px;
+  white-space: nowrap;
+}
+
+#wavepill {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 14px 1px;
+  font-size: 20px;
+  letter-spacing: 1px;
+  border-color: var(--hud-river);
+  white-space: nowrap;
+}
+
+#daypill .wave-title {
+  font-size: 24px;
+}
+
+#wavepill .wave-remaining {
+  font-size: 20px;
+  color: var(--hud-drip);
+}
+
+#wavepill b {
+  color: var(--hud-drip);
+  font-weight: normal;
+}
+
+/* H3: thanh tien do dot chi an tren map song (plan 4.3 giu tren arena);
+   so quai con lai van hien trong pill dot. */
+body.river-hud #topcenter .wave-track {
+  display: none;
+}
+
+#topcenter .intermission-bar,
+#topcenter .objective-panel,
+#topcenter .boss-panel {
+  pointer-events: auto;
+  text-align: left;
+  margin-top: 6px;
+}
+
+/* H1-3: thanh nghi (restHint + nut) co nen pill nhu wave pill — truoc day
+   nen cua wave-panel cu che cho no, bo panel la chu troi tren nen ban do. */
+#topcenter .intermission-bar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--hud-panel);
+  border: 2px solid var(--hud-gold-strong);
+  border-radius: 6px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  padding: 4px 12px;
+}
+
+#topcenter .intermission-bar[hidden] {
+  display: none;
+}
+
+/* ---------- goc phai tren: toolbar + minimap + quest ---------- */
+#rightcol {
+  position: absolute;
+  right: 16px;
+  top: 14px;
+  width: 280px;
+  z-index: 6;
+  text-align: right;
+  pointer-events: none;
+}
+
+#rightcol .hud-toolbar,
+#rightcol .minimap-frame,
+#rightcol .quest-menu {
+  pointer-events: auto;
+}
+
+#rightcol .hud-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+/* H5: chat xuong goc trai-duoi, tren hotbar + hang dock (H5-2).
+   Chi doi vi tri CSS; 4 tab + badge + tu cuon/collapse giu nguyen. */
+.chat-box {
+  left: 16px;
+  top: auto;
+  bottom: 160px;
+  translate: none;
+  width: 380px;
+}
+
+/* H5: hotbar DOM — 6 o bam duoc, goc trai-duoi (mockup bottom:28px). */
+#hotbar {
+  position: absolute;
+  left: 16px;
+  bottom: 28px;
+  z-index: 6;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 7px 16px 6px;
+  pointer-events: auto;
+}
+
+.hotbar-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 21px;
+  letter-spacing: 1px;
+  color: var(--hud-text);
+}
+
+.hotbar-item:hover .hotbar-label {
+  color: var(--hud-gold);
+}
+
+/* H5: banh skill goc phai-duoi (mockup #skills) — 4 o thoi + o Q MIN +
+   o lon sung dang cam + icon an da deo duoi (bi dong). */
+#skills {
+  position: absolute;
+  right: 16px;
+  bottom: 28px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  pointer-events: auto;
+}
+
+.skill-dias {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.dia {
+  width: 46px;
+  height: 46px;
+  transform: rotate(45deg);
+  background: rgba(10, 14, 10, 0.78);
+  border: 2px solid #d8b050;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  padding: 0;
+  font-family: var(--font-display);
+}
+
+.dia span {
+  transform: rotate(-45deg);
+  font-size: 22px;
+  line-height: 1;
+  color: #f4ead0;
+  text-align: center;
+}
+
+.dia span small {
+  display: block;
+  font-size: 13px;
+  color: #cfc4a0;
+  letter-spacing: 1px;
+}
+
+.dia.active {
+  border-color: #f2c94c;
+  background: rgba(60, 44, 8, 0.85);
+  box-shadow: 0 0 0 2px rgba(242, 201, 76, 0.35), 0 2px 0 rgba(0, 0, 0, 0.45);
+}
+
+.dia.active span {
+  color: #f2c94c;
+}
+
+.dia.locked {
+  opacity: 0.55;
+}
+
+.dia.charm {
+  border-color: #b794f6;
+}
+
+.dia.charm span {
+  color: #d8c8ff;
+}
+
+.dia.big {
+  width: 76px;
+  height: 76px;
+  cursor: default;
+}
+
+.dia.big span svg {
+  width: 40px;
+  height: 40px;
+}
+
+.bigWrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.bigWrap .cap {
+  /* H5: cap tuyet doi (right:0, tren o lon) de khong keo rong bigWrap:
+     cap 168px rong hon o lon 76px, de trong flow thi #skills rong 448px
+     va o thoi trai nhat cham dock o arena (12 o). */
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  width: max-content;
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--hud-gold);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.bigWrap .cap .cap-fire {
+  display: block;
+  font-size: 13px;
+  color: var(--hud-dim);
+}
+
+.skill-charms {
+  display: flex;
+  gap: 4px;
+  min-height: 18px;
+}
+
+.skill-charm {
+  font-family: var(--font-display);
+  font-size: 12px;
+  color: #d8c8ff;
+  border: 1px solid #b794f6;
+  border-radius: 4px;
+  padding: 0 5px;
+  background: rgba(10, 14, 10, 0.78);
+  line-height: 1.5;
+}
+
+/* H4: quest tracker luon hien — theo mockup v5: tieu de 1 dong, muc tieu
+   1 dong, pip 1 dong (moi dong 100% vi cot 280px khong du cho tieu de +
+   pip cung dong). Header la nut bam mo menu CHINH/PHU cu. */
+.quest-menu-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  position: relative;
+  padding: 4px 6px;
+  background: var(--hud-pill-bg);
+  border: 1px solid var(--hud-gold);
+  border-radius: 6px;
+}
+
+.quest-tracker-top {
+  flex: 1 1 100%;
+  padding-right: 18px;
+}
+
+.quest-menu-header .quest-menu-title {
+  color: var(--hud-gold);
+  font-size: 21px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.quest-menu-header .quest-menu-caret {
+  position: absolute;
+  right: 6px;
+  top: 8px;
+}
+
+.quest-tracker-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.quest-pip {
+  display: inline-block;
+  width: 22px;
+  height: 12px;
+  border: 1px solid var(--hud-gold);
+  background: transparent;
+}
+
+.quest-pip.done {
+  background: var(--hud-gold);
+}
+
+.quest-pip-count {
+  font-family: var(--font-display);
+  font-size: 20px;
+  color: var(--hud-text);
+}
+
+.quest-tracker-text {
+  flex: 1 1 100%;
+  margin-top: 2px;
+  font-size: 21px;
+  line-height: 1.15;
+  color: var(--hud-text);
+}
+
+.quest-side-line {
+  flex: 1 1 100%;
+  margin-top: 2px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--hud-dim);
+}
+
+.quest-side-line[hidden] {
+  display: none;
+}
+
+/* H4-3b: header tracker cao hon truoc (186px o desktop) nen body menu mo
+   rong phai ngan lai de panel khong tram dock — gioi han theo chieu cao
+   man hinh, toi thieu 120px de van doc duoc o man thap. */
+.quest-menu-body {
+  max-height: max(120px, calc(100vh - 620px));
+}
+
+/* H4 (muc 2.2): dong "Dia bam" doi xuong duoi tracker. */
+.quest-status-line {
+  margin-top: 6px;
+  text-align: left;
+}
+
+/* H4: minimap tron 184px (mockup) — vien vang 4px + outline, phim M o
+   goc duoi-trai vong. Khung cat tron canvas (overflow hidden). */
+#rightcol .minimap-frame {
+  display: inline-block;
+  /* 192px ngoai = 184px canvas + vien 4px (box-sizing: border-box). */
+  width: 192px;
+  height: 192px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 4px solid #d8b050;
+  outline: 2px solid #241c08;
+  background: #0e2a28;
+}
+
+#minimapCanvas {
+  display: block;
+  width: 184px;
+  height: 184px;
+}
+
+.minimap-key {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  z-index: 2;
+  display: inline-block;
+  min-width: 26px;
+  padding: 1px 6px;
+  text-align: center;
+  background: var(--hud-key-bg);
+  border: 2px solid var(--hud-gold-strong);
+  border-radius: 4px;
+  color: var(--hud-gold);
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+#rightcol .quest-menu {
+  text-align: left;
+  margin-top: 10px;
+}
+
+/* ---------- mep duoi: dock sung + gear (tam giu dang cu, H5 lam lai) ---------- */
+#hudBottom {
+  position: absolute;
+  left: 16px;
+  /* H5: dock hep lai de chừa cho banh skill (356px) o goc phai-duoi. */
+  right: 380px;
+  /* H5: dock len hang 2 (tren hotbar/wheel) — mockup khong co dock nhung
+     plan giu dock 12 o; hotbar/wheel o hang duoi (bottom:28px). */
+  bottom: 81px;
+  z-index: 6;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+
+#hudBottom .weapon-dock,
+#hudBottom .gear-panel {
+  pointer-events: auto;
+}
+
+#hudBottom .weapon-dock {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------- mep duoi cung: thanh EXP full-width (H6 noi du lieu) ---------- */
+#expbar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 16px;
+  z-index: 7;
+  background: #14100c;
+  border-top: 2px solid var(--hud-mud);
+  font-family: var(--font-display);
+  pointer-events: none;
+}
+
+#expbar i {
+  display: block;
+  height: 100%;
+  background: var(--hud-gold);
+}
+
+#expbar span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 15px;
+  letter-spacing: 2px;
+  color: #fff;
+  text-shadow: 1px 1px 0 #000;
+  white-space: nowrap;
+}
+
+/* ---------- thu gon man thap 844x390 ---------- */
+@media (max-height: 500px) {
+  #vitals {
+    left: 10px;
+    top: 8px;
+  }
+
+  #vitals .progress-track {
+    width: 100px;
+  }
+
+  #resources {
+    margin-top: 6px;
+    gap: 6px;
+  }
+
+  #resources .currencies {
+    gap: 6px;
+  }
+
+  #topcenter {
+    top: 8px;
+  }
+
+  /* H3: man thap 2 pill ve 1 hang (plan 4.3), co 18px — an <br> giua 2 pill. */
+  #topcenter br {
+    display: none;
+  }
+
+  #daypill {
+    font-size: 18px;
+    padding: 2px 12px 1px;
+  }
+
+  #daypill .wave-title {
+    font-size: 18px;
+  }
+
+  #wavepill .wave-remaining {
+    font-size: 18px;
+  }
+
+  #wavepill {
+    font-size: 18px;
+    margin-top: 0;
+    margin-left: 8px;
+  }
+
+  #rightcol {
+    top: 8px;
+    right: 10px;
+    width: 200px;
+  }
+
+  #rightcol .loc-name {
+    font-size: 24px;
+  }
+
+  #rightcol .loc-sub {
+    display: none;
+  }
+
+  /* H5: man thap hotbar thu gon (plan 4.7) — an nhan dai MO KHOA/PHIM,
+     chi con phim + nhan ngan; giu tooltip. */
+  #hotbar {
+    gap: 10px;
+    padding: 5px 10px 4px;
+  }
+
+  .hotbar-item {
+    font-size: 17px;
+    gap: 4px;
+  }
+
+  .hotbar-item .hud-key {
+    font-size: 15px;
+    min-width: 20px;
+    padding: 1px 4px;
+  }
+
+  .hotbar-label-long {
+    display: none;
+  }
+
+  /* H5: man thap chat hep hon + log ngan hon (plan 4.6). */
+  .chat-box {
+    width: min(380px, 42vw);
+    bottom: 132px;
+  }
+
+  .chat-log {
+    max-height: 110px;
+  }
+
+  .chat-tab {
+    font-size: 15px;
+  }
+
+  /* H4: man thap tracker thu gon 1 dong that (plan 4.5) — an mo ta dai +
+     PHU + so dem pip; tieu de ngan lai (an chu CHINH), pip nho hon, tieu
+     de + pip cung dong (flex-wrap: top tu dong xuong 100%, pip len cung
+     dong vi con du cho). */
+  .quest-tracker-text,
+  .quest-side-line {
+    display: none;
+  }
+
+  .quest-title-main {
+    display: none;
+  }
+
+  .quest-tracker-top {
+    flex: 0 1 auto;
+    padding-right: 0;
+  }
+
+  .quest-menu-header .quest-menu-title {
+    font-size: 15px;
+  }
+
+  .quest-tracker-pips {
+    margin-top: 0;
+    margin-left: 8px;
+    gap: 4px;
+  }
+
+  .quest-pip {
+    width: 14px;
+    height: 8px;
+  }
+
+  .quest-pip-count {
+    display: none;
+  }
+
+  .quest-menu-header .quest-menu-caret {
+    top: 6px;
+  }
+
+  /* H4: man thap minimap 120px (plan 4.4) — khong an nhu cu. */
+  #rightcol .minimap-frame {
+    width: 128px;
+    height: 128px;
+  }
+
+  #minimapCanvas {
+    width: 120px;
+    height: 120px;
+  }
+
+  #vitals .op-identity,
+  #vitals .vital-subrow {
+    display: none;
+  }
+
+  #rightcol .quest-menu {
+    margin-top: 6px;
+  }
+
+  #chatBox {
+    width: min(380px, 42vw);
+  }
+
+  #hudBottom {
+    left: 10px;
+    /* H5: man thap dock cung hep lai de chừa cho banh skill (290px). */
+    right: 300px;
+    /* H5: man thap dock cung len hang 2 nhu desktop. */
+    bottom: 81px;
+  }
+
+  /* H5: man thap banh skill nho hon (plan 4.8) — o thoi 38px, o lon 60px,
+     an ten sung nho (chi so). */
+  #skills {
+    gap: 3px;
+  }
+
+  .skill-dias {
+    gap: 6px;
+  }
+
+  .dia {
+    width: 38px;
+    height: 38px;
+  }
+
+  .dia span {
+    font-size: 18px;
+  }
+
+  .dia span small {
+    display: none;
+  }
+
+  .dia.big {
+    /* H5: 60px thi dinh visual (xoay 45 do) cham day tracker (y286 o 844);
+       54px thi dinh visual cach tracker ~11px. */
+    width: 54px;
+    height: 54px;
+  }
+
+  /* H5: man thap an han cap (ten sung/dan) + hang an da deo — wheel chi
+     con hang o thoi, neu khong cap de len tracker (tracker ket thuc y286,
+     cap bat dau y234 o 844). Ten/dan van hien o o dock dang chon. */
+  .bigWrap .cap {
+    display: none;
+  }
+
+  .skill-charms {
+    display: none;
+  }
+
+  /* H5: man thap dock chi chua ~8 o (534px) nen o 09-12 bi cat trong vung
+     cuon — thu nho o de du 12 o 1 hang: min-width 38px, anh sung 30px,
+     an ten sung, chi o dang chon hien dan (8px, vua 34px). */
+  .weapon-slot {
+    min-width: 38px;
+    padding: 3px 2px;
+  }
+
+  .weapon-slot .gun-img {
+    width: 30px;
+    height: 15px;
+  }
+
+  .weapon-slot .slot-name {
+    display: none;
+  }
+
+  .weapon-slot .slot-ammo {
+    display: none;
+  }
+
+  .weapon-slot.active .slot-ammo {
+    display: block;
+    font-size: 8px;
+  }
+}
