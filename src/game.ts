@@ -1,7 +1,6 @@
 import { Player } from './player';
 import { Camera } from './camera';
 import { InputManager } from './input';
-import { TouchControls } from './touch_controls';
 import { TerrainManager, getMapMeta } from './terrain';
 import { SpatialGrid } from './spatial_grid';
 import { FlowField } from './flow_field';
@@ -204,7 +203,6 @@ export class Game {
   meta: MetaManager;
   camera: Camera;
   input: InputManager;
-  touchControls: TouchControls;
   terrain: TerrainManager;
   flowField: FlowField;
   zombieGrid: SpatialGrid<Zombie>;
@@ -1290,16 +1288,6 @@ export class Game {
     this.rebuildParallaxFlora();
     this.ui = new UIController(this.canvas);
     this.input = new InputManager(this.canvas, () => this.ui.isAnyModalOpen());
-    this.touchControls = new TouchControls(
-      this.canvas,
-      this.input,
-      // Audit2 1.5: an nut cham ca khi bang phim tat (aside, khong phai dialog)
-      // mo — truoc day chi an khi dialog mo nen nut cham de len panel.
-      () => this.ui.isTouchBlockingOverlayOpen(),
-      () => this.state === GameState.PLAYING,
-      // Audit 5.3: nut "?" cam ung mo bang phim tat (nhu phim H / helpBtn).
-      () => this.ui.toggleControlsHelp()
-    );
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.zombieGrid = new SpatialGrid<Zombie>(this.terrain.worldWidth, this.terrain.worldHeight, 100);
 
@@ -7437,8 +7425,6 @@ export class Game {
       this.perfRenderMs += (performance.now() - r0 - this.perfRenderMs) * 0.05;
       this.menuDirty = false;
     }
-    // Audit 7.1: an/hien dieu khien cam ung theo trang thai choi that.
-    this.touchControls.update();
     // Audit2 4.1: dong bo menu xay (C) vao lop phu — dialog/panel mo thi an
     // banner + checklist + prompt (xem ui.refreshOverlayLayer).
     this.ui.setBuildModeOpen(this.village.buildMode);
