@@ -372,14 +372,16 @@ export class SoundManager {
     }
   }
 
-  /** C#20: tieng mai cheo — splash nho + thump go nhe, theo nhip cheo. */
+  /** C#20: tieng mai cheo — splash nho + thump go nhe, theo nhip cheo.
+   *  R-C#4: burst/thump 0,06 -> 0,18 (lan 1: 0,12 chi len -17,80 dBFS;
+   *  muc tieu >= -15 dBFS). */
   playPaddle() {
     if (this.isMuted) return;
     this.init();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.burst(t, 0.16, 0.06, 'bandpass', 1000 + Math.random() * 500, 1.2, 400);
-    this.thump(t, 130, 70, 0.07, 0.06);
+    this.burst(t, 0.16, 0.18, 'bandpass', 1000 + Math.random() * 500, 1.2, 400);
+    this.thump(t, 130, 70, 0.07, 0.18);
   }
 
   /** C#9: goi moi frame tu game voi khoang cach toi lua gan nhat (px). Lua
@@ -838,7 +840,10 @@ export class SoundManager {
     this.burst(t, 0.18, 0.14, 'highpass', 3200, 1.5);
   }
 
-  /** C#15: vung dau sen set — burst LP tram, chan 0,3s. */
+  /** C#15: vung dau sen set — burst LP tram, chan 0,3s.
+   *  R-C#4: burst 0,16 -> 0,7 + LP mo hon 420 -> 700 Hz, quet xuong 300
+   *  (lan 1: 0,3/700 chi len -19,85; lan 2: 0,55 len -15,94 mean — van
+   *  duoi muc tieu >= -15 dBFS do bien thien noise; lan 3: 0,7). */
   playTrapOil() {
     if (this.isMuted) return;
     this.init();
@@ -846,16 +851,18 @@ export class SoundManager {
     const t = this.ctx.currentTime;
     if (t - this.lastTrapOilAt < 0.3) return;
     this.lastTrapOilAt = t;
-    this.burst(t, 0.25, 0.16, 'lowpass', 420, 1, 180);
+    this.burst(t, 0.25, 0.7, 'lowpass', 700, 1, 300);
   }
 
-  /** C#15: bu nhin bi xe — noise burst bandpass rach. */
+  /** C#15: bu nhin bi xe — noise burst bandpass rach.
+   *  R-C#4: 0,2 -> 0,65 (lan 1: 0,3 chi len -20,82; lan 2: 0,55 len
+   *  -15,34 mean — sat muc tieu >= -15 dBFS; lan 3: 0,65). */
   playTrapRip() {
     if (this.isMuted) return;
     this.init();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.burst(t, 0.22, 0.2, 'bandpass', 1400, 2.2, 500);
+    this.burst(t, 0.22, 0.65, 'bandpass', 1400, 2.2, 500);
   }
 
   /** C#11: tieng nem truoc khi Ke Nem nem — whoosh (goi tu game khi no gio tay). */
