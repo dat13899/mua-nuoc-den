@@ -1004,8 +1004,11 @@ export class Game {
   private folkSeen: FolkId[] = [];
   private folkFlood = 0;
   private folkRootT = 0;
-  /** Cấp độ & thuộc tính, only in endless */
+  /** H6: Cấp độ & thuộc tính — EXP theo run, MỌI chế độ (truyện + Vô tận). */
   character: Character | null = null;
+  /** H6: cache 1 lần — thanh EXP DOM (#expbar, do H1–H5 tạo) có tồn tại không;
+   *  null = chưa kiểm tra (DOM tĩnh từ index.html nên chỉ cần kiểm tra 1 lần). */
+  private hasDomExpBar: boolean | null = null;
   /** Vòi rồng: a waterspout crossing the land in a big storm (xem src/sky_events.ts). */
   spout = new Waterspout();
   /** Cầu khỉ: bamboo bridges you built across narrow water */
@@ -1410,6 +1413,7 @@ export class Game {
   private tryUnlockAchievement(id: string) {
     const ach = this.meta.unlockAchievement(id);
     if (ach) {
+      this.gainXp(50); // H6: mở thành tích mới +50 EXP (nguồn 9).
       this.sound.playAchievement();
       this.ui.showAchievementToast(ach);
     }
@@ -1564,6 +1568,7 @@ export class Game {
     if (isNew) {
       this.meta.data.journal.push(id);
       this.meta.save();
+      this.gainXp(15); // H6: trang nhật ký mới +15 EXP (nguồn 7).
     }
     this.ui.showNoteCard(page.title, page.text, isNew, this.meta.data.journal.length, JOURNAL_PAGES.length);
   }
@@ -2857,7 +2862,7 @@ export class Game {
           this.meta.save();
           this.ui.showEventBanner(`🏅 Tước hiệu mới: ${newTitles.join(', ')} — trụ ${this.nightNumber} đêm vô tận!`, 7000);
         }
-        this.gainXp((50 + this.nightNumber * 15) * (1 + this.meta.data.upgrades.xpRank * 0.1));
+        this.gainXp(50 + this.nightNumber * 15);
         if (this.nightNumber > this.meta.data.endlessBest) {
           this.meta.data.endlessBest = this.nightNumber;
           this.meta.save();
@@ -3011,6 +3016,7 @@ export class Game {
 
   /** Surviving the third dawn: unlock the next chapter, or play the ending after the last. */
   private finishChapter(id: RiverMapId, chapter: number) {
+    this.gainXp(150); // H6: qua chương +150 EXP (nguồn 5).
     const next = nextChapter(id);
     this.meta.data.chapterUnlocked = Math.max(this.meta.data.chapterUnlocked, chapter + 1);
     const prevDone = this.meta.data.meta.chaptersDone;
@@ -3579,7 +3585,7 @@ export class Game {
         if (this.carpCount > 0) {
           this.carpCount = 0;
           this.carpDay = -1;
-          this.deeds++;
+          this.addDeed();
           taoMsg += ' · 2 cá chép trong ao sen cũng theo về sông (+1 công đức)';
         }
         this.particles.spawnFloatingText(taoMsg, lp.x, lp.y - 50, '#ffd27a', 12);
@@ -4000,7 +4006,7 @@ export class Game {
       this.pantry.GAO += 4;
       // Vong 13 — cai thien C: cho du 2 chuyen trong ngay thi +1 cong duc
       const fullDay = this.cartTripCount >= 2;
-      if (fullDay) this.deeds++;
+      if (fullDay) this.addDeed();
       this.sound.playMoo();
       this.particles.spawnFloatingText('Trâu kéo xe chở lúa về kho: +4 lon gạo (chuyến ' + this.cartTripCount + '/2 hôm nay)' + (fullDay ? ' — chở đủ lúa cho làng, +1 công đức' : ''), rc.x, rc.y - 60, '#e8d07a', 12);
       return true;
@@ -4185,7 +4191,7 @@ export class Game {
     if (sf && Math.hypot(sf.x - this.player.x, sf.y - this.player.y) < 60) {
       this.stranded = null;
       this.player.cash += 40;
-      this.deeds++;
+      this.addDeed();
       const v = this.terrain.delta?.village;
       if (this.doors.length && v) {
         const hi = Math.floor(Math.random() * this.doors.length);
@@ -4405,7 +4411,7 @@ export class Game {
           this.player.cash -= 20;
           this.sickHouses.clear();
           this.sickDay = -1;
-          this.deeds++;
+          this.addDeed();
           this.fear = Math.max(0, this.fear - 10);
           this.sound.playAchievement();
           this.particles.spawnFloatingText('Thầy lang sắc thuốc chữa ' + n + ' nhà ốm, dân làng lại khỏe re (+1 công đức)', hl.x, hl.y - 70, '#a8d8a0', 12);
@@ -4530,7 +4536,7 @@ export class Game {
         this.player.cash -= 20;
         this.weddingGiftNight = this.nightNumber;
         this.cheerNight = this.nightNumber + 1;
-        this.deeds++;
+        this.addDeed();
         this.fear = Math.max(0, this.fear - 20);
         this.sound.playAchievement();
         const empty = this.doors.map((_, i) => i).filter((i) => !this.floodedHouses.has(i) && !this.people.some((v) => v.house === i && v.state !== 'TAKEN'));
@@ -4821,7 +4827,7 @@ export class Game {
         this.wildlife.hens.pop();
         this.player.cash -= 15;
         this.khaiHaUntil = this.nightNumber + 7;
-        this.deeds++;
+        this.addDeed();
         this.sound.playAchievement();
         this.ui.showEventBanner('🎋 Lễ khai hạ đầu năm ở đình! Cả làng vui, được phù hộ cả mùa — cả tuần này gặt gấp đôi, Người Chìm kéo lên ít hơn 10%.', 6000);
       }
@@ -4847,7 +4853,7 @@ export class Game {
         this.particles.spawnFloatingText('Hôm nay dạy rồi, mai dạy tiếp', this.player.x, this.player.y - 60, '#c8b890', 11);
       } else {
         this.teachDay = this.nightNumber;
-        this.deeds++;
+        this.addDeed();
         this.fear = Math.max(0, this.fear - 10);
         this.sound.playAchievement();
         this.particles.spawnFloatingText('Trẻ con ê a đánh vần dưới nắng chiều — cả xóm cười, +1 công đức', this.player.x, this.player.y - 60, '#ffd27a', 12);
@@ -4864,7 +4870,7 @@ export class Game {
       } else {
         this.crops.addCarried('betelSets', -1);
         this.betelGiftDay = this.nightNumber;
-        this.deeds++;
+        this.addDeed();
         this.fear = Math.max(0, this.fear - 10);
         this.sound.playAchievement();
         this.particles.spawnFloatingText('Bà Tư nhai trầu, khen bạn ngoan: +1 công đức, bớt 10 sợ', gn.x, gn.y - 60, '#ffd27a', 12);
@@ -5774,8 +5780,10 @@ export class Game {
     this.folkSeen = [];
     this.folkFlood = 0;
     this.folkRootT = 0;
-    this.character = this.endless ? new Character() : null;
+    // H6: Character tạo trong MỌI run (bỏ guard endless) — EXP theo run, reset mỗi run.
+    this.character = new Character();
     if (this.character) this.character.points += this.meta.data.upgrades.pointRank * 2;
+    this.syncExpBar();
     this.terrain.generateMap(mapId);
     // The world can change size between maps: rebuild everything that is laid out over it
     if (this.chemistry.worldWidth !== this.terrain.worldWidth || this.chemistry.worldHeight !== this.terrain.worldHeight) {
@@ -6949,14 +6957,40 @@ export class Game {
     }
   }
 
+  /** H6: 1 chỗ duy nhất cộng EXP — xpRank ("Lời Ông Bà Dạy", +10% EXP/cấp)
+   *  nhân vào MỌI nguồn ở đây; các chỗ gọi gainXp truyền số gốc, không tự nhân nữa. */
   private gainXp(n: number) {
     const c = this.character;
     if (!c) return;
-    const up = c.gain(Math.round(n));
+    const levelBefore = c.level;
+    const up = c.gain(Math.round(n * (1 + this.meta.data.upgrades.xpRank * 0.1)));
     if (up) {
+      // H6: kỷ lục EXP — chỉ 2 số để hiển thị, không cho sức mạnh.
+      this.meta.data.playerBestLevel = Math.max(this.meta.data.playerBestLevel, c.level);
+      this.meta.data.playerTotalLevels += up;
+      // H6: +10 Hồn mỗi khi chạm cấp 5, 10, 15... (gắn EXP với kinh tế Hồn).
+      for (let lv = levelBefore + 1; lv <= c.level; lv++) {
+        if (lv % 5 === 0) this.addHon(10, 'level');
+      }
+      this.meta.save();
       this.sound.playAchievement();
       this.particles.spawnFloatingText(`LÊN CẤP ${c.level}! +${up * 3} điểm · bấm B`, this.player.x, this.player.y - 70, '#ffd070', 14);
     }
+    this.syncExpBar();
+  }
+
+  /** H6: cập nhật thanh EXP DOM (#expbar, do H1–H5 tạo: <i> = fill, <span> = nhãn).
+   *  Guard null: nhánh D1 chưa merge thì phần tử chưa tồn tại — dữ liệu EXP
+   *  vẫn chạy bình thường, thanh canvas cũ ở dưới vẫn hiện. */
+  private syncExpBar() {
+    const bar = document.getElementById('expbar');
+    if (this.hasDomExpBar === null) this.hasDomExpBar = !!bar;
+    if (!bar || !this.character) return;
+    const c = this.character;
+    const fill = bar.querySelector('i');
+    if (fill) (fill as HTMLElement).style.width = `${Math.min(100, (c.xp / c.need) * 100)}%`;
+    const label = bar.querySelector('span');
+    if (label) label.textContent = `CẤP ${c.level} · EXP ${c.xp}/${c.need}`;
   }
 
   /** Each point takes effect at once */
@@ -9501,7 +9535,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // Cau doi Tet dan cua: dem nay Nguoi Chim ne cua nay nhu den long ma, ma khong ton dau
       this.couplets--;
       this.coupletDoors.push(di);
-      this.deeds++;
+      this.addDeed();
       this.sound.playPickup();
       this.particles.spawnFloatingText('Dán câu đối đỏ trước cửa · đêm nay Người Chìm né cửa này, dân đi ngang khen "nhà này có chữ" (+1 công đức)', door.x, door.y - 60, '#e84a3a', 12);
       return true;
@@ -12658,7 +12692,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       p.health = Math.min(p.maxHealth, p.health + 20);
       this.fear = Math.max(0, this.fear - 25);
       this.particles.spawnFloatingText('Người thật! Họ dúi cho mình ít tiền, cảm ơn rối rít (+$40)', s.x, s.y - 50, '#9fe8a8', 12);
-      this.deeds++;
+      this.addDeed();
       this.bumpRequest('STRANGER');
       if (Math.random() < 0.5) this.giveCharm('Khách lạ để lại');
       else this.giveAttachment('Khách lạ tặng');
@@ -12729,6 +12763,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return true;
   }
 
+  /** H6: 1 chỗ duy nhất cộng công đức — mọi chỗ +1 công đức đều qua đây:
+   *  tăng counter + 20 EXP (nguồn 6, mục 6.2). */
+  private addDeed() {
+    this.deeds++;
+    this.gainXp(20);
+  }
+
   /** Something a villager asked for just happened */
   private bumpRequest(k: RequestKind, n = 1) {
     for (const r of this.requests) {
@@ -12736,7 +12777,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       r.progress = Math.min(r.goal, r.progress + n);
       if (r.progress < r.goal) continue;
       r.done = true;
-      this.deeds++;
+      this.addDeed();
+      this.gainXp(25); // H6: xong 1 nhờ việc +25 EXP (nguồn 4).
       this.player.cash += r.reward.cash;
       if (r.reward.res) this.village.res[r.reward.res] += r.reward.resN ?? 1;
       this.sound.playAchievement();
@@ -16883,14 +16925,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /**
-   * Audit 10.9: 1 cho duy nhat cong Hon — moi nguon (ha quai, qua dem an toan)
+   * Audit 10.9: 1 cho duy nhat cong Hon — moi nguon (ha quai, qua dem an toan, H6: len cap 5)
    * deu qua day: cong vao meta.hon (giu 100% qua cac lan choi), cong vao
    * honEarnedRun (hien o man game-over) va danh dau honDirty de syncAllUI luu.
    * Boss khong co duong rieng: onZombieKilled da tinh honGot theo loai quai
    * (thuong 1, manh 5, boss 20) qua honForKill roi moi goi day. _source chi de
    * doc duoc nguon o cho goi (khong doi luat).
    */
-  private addHon(n: number, _source: 'kill' | 'dawn'): void {
+  private addHon(n: number, _source: 'kill' | 'dawn' | 'level'): void {
     if (n <= 0) return;
     this.meta.data.meta.hon += n;
     this.honEarnedRun += n;
@@ -16920,11 +16962,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (this.terrain.delta && this.dayCycle.isNight && !this.treasure && z.type !== ZombieType.BOSS && Math.random() < 0.03) {
       this.mapPieces++;
+      this.gainXp(30); // H6: mảnh bản đồ +30 EXP (nguồn 8).
       this.sound.playPickup();
       this.particles.spawnFloatingText(`Nhặt được mảnh bản đồ rách (${this.mapPieces}/3)`, z.x, z.y - 40, '#f0c040', 12);
       if (this.mapPieces >= 3) this.revealTreasure();
     }
-    if (this.character) this.gainXp(Math.max(2, z.config.cashValue * 0.6) * (1 + this.meta.data.upgrades.xpRank * 0.1));
+    if (this.character) this.gainXp(Math.max(2, z.config.cashValue * 0.6));
     if (this.terrain.delta && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 80) this.player.grime.blood = Math.min(1, this.player.grime.blood + 0.04);
     this.events.emit('zombie-killed', { zombie: z, fromBarrel });
     if (this.terrain.delta && this.dayCycle.isNight) {
@@ -19913,7 +19956,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // GĐ6: chế độ xây — ẩn cụm cấp/XP/kỹ năng (nằm đúng vùng ô xây, chồng lên nhau); tắt xây là hiện lại
     if (ch && !v.buildMode) {
       // H5: man thap an thanh XP (bi hotbar che); desktop doi len tren dock.
-      if (!compactHud) {
+      // H6: khi thanh EXP DOM (#expbar) đã có thì ẩn thanh canvas cũ (tránh 2 thanh
+      // EXP chồng nhau); chưa có thì thanh canvas vẫn hiện.
+      if (this.hasDomExpBar === null) this.hasDomExpBar = !!document.getElementById('expbar');
+      if (!compactHud && !this.hasDomExpBar) {
         o.draw((ctx, u) => {
           const w = Math.round(u * 44);
           const x = Math.round(this.viewWidth / 2 - w / 2);
