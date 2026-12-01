@@ -67,6 +67,8 @@ export enum ZombieType {
   BURROWER = 'BURROWER',
   /** V3: Lân Tinh — đốm lửa ma lơ lửng trên nước, xuyên chướng ngại thấp; gần ánh sáng thì hiện hình + yếu đi. Không nhận affix. (mở đêm 7). */
   WISP = 'WISP',
+  /** V3: Kẻ Húc — rống 0.7s rồi húc thẳng, húc đổ cả rào mỏng; né sang bên lúc nó rống (mở đêm 7). */
+  CHARGER = 'CHARGER',
 }
 
 export type EliteAffix = 'NONE' | 'SHOCK' | 'BLAZING' | 'ARMORED' | 'VAMPIRIC';

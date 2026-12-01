@@ -790,6 +790,7 @@ export function buildDrownedSheets(): { zombies: Record<ZombieType, SpriteSheetM
       [ZombieType.CLIMBER]: drowned({ w: 24, h: 32, torsoW: 5, torsoH: 6, legH: 12, head: 2.5, lean: 4, stride: 3, reach: 5, cloth: '#3a4a2a' }),
       [ZombieType.BURROWER]: crawler({ w: 26, h: 16, body: '#4a3826', roots: true }),
       [ZombieType.WISP]: makeSheet(24, 32, 6, 1, (g, f) => drawWisp(g, f)),
+      [ZombieType.CHARGER]: drowned({ w: 30, h: 30, torsoW: 10, torsoH: 9, legH: 8, head: 3.5, lean: 2, stride: 2, reach: 6, cloth: '#5a3a28', bloat: 2 }),
       [ZombieType.TANK]: drowned({ w: 30, h: 32, torsoW: 10, torsoH: 10, legH: 8, head: 3.5, lean: 1, stride: 1, reach: 5, cloth: '#3e4a52', bloat: 3, net: true }),
       [ZombieType.EXPLODER]: drowned({ w: 24, h: 26, torsoW: 7, torsoH: 8, legH: 6, head: 2.5, lean: 1, stride: 1, reach: 4, cloth: '#4e3c2a', bloat: 2, belly: true }),
       [ZombieType.SPITTER]: crawler({ w: 26, h: 18, body: F, bile: true }),

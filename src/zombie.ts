@@ -202,6 +202,21 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
     color: '#7ad8e8',
     headColor: '#bdeef7',
   },
+  [ZombieType.CHARGER]: {
+    type: ZombieType.CHARGER,
+    name: 'Kẻ Húc',
+    description: 'Vai u thịt bắp, lấy đà rống một tiếng rồi húc thẳng — húc đổ cả rào mỏng. Thấy nó rống, né sang bên là sống.',
+    maxHealth: 200,
+    speed: 130,
+    damage: 26,
+    attackRate: 1.8,
+    radius: 20,
+    scoreValue: 80,
+    cashValue: 34,
+    bioValue: 3,
+    color: '#5a3a28',
+    headColor: '#3a2418',
+  },
   [ZombieType.BOSS]: {
     type: ZombieType.BOSS,
     name: 'THỦY QUÁI',
@@ -312,6 +327,8 @@ export class Zombie {
   dmgTakenMult = 1;
   bossStateTimer: number = 3.2;
   bossChargeDir: { x: number; y: number } = { x: 1, y: 0 };
+  /** V3: Kẻ Húc — hướng húc đã ngắm lúc rống xong. */
+  chargeDir: { x: number; y: number } = { x: 1, y: 0 };
 
   trail: { x: number; y: number }[] = [];
 
@@ -597,6 +614,40 @@ export class Zombie {
       }
     }
 
+    // V3: Kẻ Húc — rống 0.7s (đứng yên, ngắm hướng) rồi húc thẳng tốc x2.2 trong 1.2s.
+    if (this.type === ZombieType.CHARGER) {
+      if (this.chargeState === 1) {
+        this.v3Timer -= dt * freezeFactor;
+        this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+        this.speedMultiplier = 1.0;
+        if (this.v3Timer <= 0) {
+          this.chargeState = 2;
+          this.v3Timer = 1.2;
+          this.chargeDir = { x: Math.cos(this.angle), y: Math.sin(this.angle) };
+        }
+        return result;
+      }
+      if (this.chargeState === 2) {
+        this.v3Timer -= dt * freezeFactor;
+        const cs = this.baseSpeed * 2.2 * this.speedMultiplier * freezeFactor;
+        this.x += this.chargeDir.x * cs * dt;
+        this.y += this.chargeDir.y * cs * dt;
+        this.walkCycle += dt * 2;
+        if (this.v3Timer <= 0) {
+          this.chargeState = 0;
+          this.v3Cooldown = 4 + Math.random() * 2;
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 450 && distToPlayer > 120 && hasLOS) {
+        this.chargeState = 1;
+        this.v3Timer = 0.7;
+        this.attackAnimTimer = 0.7;
+        result.roar = true;
+      }
+    }
+
     // Separation force
     let sepX = 0;
     let sepY = 0;
@@ -663,7 +714,8 @@ export class Zombie {
 
   applyKnockback(angle: number, force: number) {
     const resistance =
-      this.type === ZombieType.BOSS ? 0.08 : this.type === ZombieType.TANK || this.affix === 'ARMORED' ? 0.25 : 1.0;
+      this.type === ZombieType.BOSS ? 0.08
+      : this.type === ZombieType.TANK || this.affix === 'ARMORED' || (this.type === ZombieType.CHARGER && this.chargeState === 2) ? 0.25 : 1.0;
     this.knockbackX += Math.cos(angle) * force * resistance;
     this.knockbackY += Math.sin(angle) * force * resistance;
   }
@@ -884,6 +936,19 @@ export class Zombie {
       ctx.strokeStyle = '#ff7a33';
       ctx.lineWidth = 2;
       ctx.strokeRect(0, -this.radius, 340, this.radius * 2);
+      ctx.restore();
+    }
+
+    // V3: Kẻ Húc đang rống — vạch đường húc đỏ để người chơi né sang bên.
+    if (this.type === ZombieType.CHARGER && this.chargeState === 1) {
+      ctx.save();
+      ctx.rotate(this.angle);
+      const pulse = 0.4 + 0.15 * Math.sin(this.animClock * 24);
+      ctx.fillStyle = `rgba(217, 74, 56, ${pulse})`;
+      ctx.fillRect(0, -this.radius, 300, this.radius * 2);
+      ctx.strokeStyle = '#ff7a33';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(0, -this.radius, 300, this.radius * 2);
       ctx.restore();
     }
 

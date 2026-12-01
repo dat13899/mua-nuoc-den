@@ -564,6 +564,8 @@ export class Game {
   private alarmT = 0;
   /** Vong 7 — trong chau o dinh: danh chieu toi ton 2 dau, dem do Nguoi Chim cham 20% */
   private drumNight = -1;
+  /** V3: Kẻ Húc — đếm ngược giới hạn tiếng rống (tránh nhiều con rống cùng lúc ồn ào). */
+  private chargerRoarT: number = 0;
   /** Vòng 22 — cờ tướng ở đình: chiều (0.3–0.45) đánh 1 ván/ngày với ông đồ, thắng +$15 bớt 15 sợ */
   private chessDay: number = -1;
   /** Bão lớn và trú bão trong đình: ngày đã báo bão, dân đã vào đình trú chưa, bão đang ập tới không */
@@ -16021,6 +16023,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   private updateZombies(dt: number) {
+    if (this.chargerRoarT > 0) this.chargerRoarT -= dt;
     const px = this.player.x;
     const py = this.player.y;
     this.playerPosScratch.x = px;
@@ -16245,6 +16248,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
       }
 
+      // V3: Kẻ Húc — rống báo húc (âm + rung màn hình, tối đa 1 tiếng/1,5s cho cả bầy).
+      if (action.roar && this.chargerRoarT <= 0) {
+        this.sound.playBossRoar();
+        this.addShake(4, 0.3);
+        this.chargerRoarT = 1.5;
+      }
+
       if (action.summonCount && this.zombies.length < 180) {
         for (let m = 0; m < action.summonCount; m++) {
           const minion = this.spawner.spawnMinionNear(z.x, z.y);
@@ -16257,7 +16267,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (!bar.isDestroyed && !(z.type === ZombieType.CLIMBER && z.climbing) && z.type !== ZombieType.WISP && MathUtils.resolveCircleRect(z, bar)) {
           if (z.canAttack()) {
             z.onAttack();
-            const barDamage = this.zombieHitDamage(z.config.damage) * (z.type === ZombieType.BOSS ? 3 : z.type === ZombieType.TANK ? 1.8 : 1);
+            const barDamage = this.zombieHitDamage(z.config.damage) * (z.type === ZombieType.BOSS ? 3 : z.type === ZombieType.TANK ? 1.8 : z.type === ZombieType.CHARGER && z.chargeState === 2 ? 3 : 1);
             bar.health -= barDamage;
             this.sound.playZombieHit();
             this.particles.spawnFloatingText(`-${Math.round(barDamage)}`, bar.x + bar.width / 2, bar.y, '#fb923c', 11);
