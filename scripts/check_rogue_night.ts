@@ -70,10 +70,12 @@ assert.equal(nightHpMult(2), 1.15, 'dem 2: mau quai +15%');
 assert.equal(nightHpMult(3), 1.3, 'dem 3: mau quai +30%');
 assert.equal(nightSpeedMult(2), 1.05, 'dem 2: toc quai +5%');
 assert.equal(nightSpeedMult(3), 1.1, 'dem 3: toc quai +10%');
-// A#1: toc ham sau wave 10 (LATE_WAVE_GROWTH=0,15): dem 20 ~1,53 thay vi 1,95.
-assert.equal(nightSpeedMult(10), 1.45, 'dem 10: toc +45%');
-assert.ok(Math.abs(nightSpeedMult(20) - 1.525) < 1e-9, `dem 20: toc phai ~1,525, do ${nightSpeedMult(20)}`);
-assert.ok(Math.abs(nightSpeedMult(30) - 1.6) < 1e-9, `dem 30: toc phai ~1,6, do ${nightSpeedMult(30)}`);
+// R-A#1: toc ham tu wave 5 (SPEED_BRAKE_START=5, tang sau do chi con 15%):
+// dem 1-5 giu nguyen, dem 8 ~1,2225, dem 10 ~1,2375, dem 20 ~1,3125,
+// dem 30 ~1,3875 (cu: ham tu wave 10 → 1,45 / 1,525 / 1,6).
+assert.equal(nightSpeedMult(10), 1.2375, 'dem 10: toc +23,75%');
+assert.ok(Math.abs(nightSpeedMult(20) - 1.3125) < 1e-9, `dem 20: toc phai ~1,3125, do ${nightSpeedMult(20)}`);
+assert.ok(Math.abs(nightSpeedMult(30) - 1.3875) < 1e-9, `dem 30: toc phai ~1,3875, do ${nightSpeedMult(30)}`);
 assert.equal(nightCountMult(0), 1, 'wave <= 0 kep ve 1');
 
 // 4. Cấp hiểm: +5% máu/sát thương, +10% Hồn mỗi cấp.

@@ -250,15 +250,26 @@ export function nightHpMult(wave: number): number {
   return at10 + (full - at10) * LATE_WAVE_GROWTH;
 }
 
-/** Tốc quái mỗi đêm: +5%/đêm — A#1: sau wave 10 toc do tang chi con 15%
- * (giong nightCountMult/nightHpMult), khong thi Ke Chay vuot toc nguoi choi
- * (250) tu dem 8 va Ke Boi duoi nuoc ~481 o dem 20. Dem 20 he so ~1,53
- * thay vi 1,95; dem 1-10 giu nguyen. */
+/** Wave bat dau ham toc do tang cua he so toc (R-A#1): ham tu wave 5 thay
+ * vi wave 10 — dem 6-10 giu toc cu se de Ke Chay vuot toc nguoi choi
+ * (250) ngay tu dem 8 (202 x 1,35 = 273). Dem 1-5 giu nguyen. */
+export const SPEED_BRAKE_START = 5;
+
+/** Tốc quái mỗi đêm: +5%/đêm đến wave 5, sau đó chỉ còn 15% tốc tăng
+ * (R-A#1, dùng chung LATE_WAVE_GROWTH): dem 8 he so 1,2225 → Ke Chay
+ * 202 x 1,2225 = 247 < 250 (toc chay co ban nguoi choi); dem 10 he so
+ * 1,2375 → 250 (vua duoi 250); dem 20 he so 1,3125 → 265 thay vi 308 cu.
+ * Ke Chay van vuot toc co ban o dem 20, nhung cua so tha dieu keo dai tu
+ * dem 8 sang dem 11, va nguoi choi +Nhanh nhe (toi +45% → 363) van chay
+ * duoc. Ke Boi duoi nuoc dem 20: 246,5 x 1,3125 = 324 (cu 376) — van
+ * nhanh hon nguoi choi duoi nuoc, KHONG sua o day: Ke Boi la quai phuc
+ * kich duoi nuoc, cach khac che la dung de no keo len bo chu khong phai
+ * chay dua duoi nuoc. */
 export function nightSpeedMult(wave: number): number {
   const full = 1 + 0.05 * Math.max(0, wave - 1);
-  if (wave <= LATE_WAVE_START) return full;
-  const at10 = 1 + 0.05 * (LATE_WAVE_START - 1);
-  return at10 + (full - at10) * LATE_WAVE_GROWTH;
+  if (wave <= SPEED_BRAKE_START) return full;
+  const atBrake = 1 + 0.05 * (SPEED_BRAKE_START - 1);
+  return atBrake + (full - atBrake) * LATE_WAVE_GROWTH;
 }
 
 // ------------------------------------------------------------------ Cấp hiểm (meta, qua các lần chơi)

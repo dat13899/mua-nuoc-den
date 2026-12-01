@@ -27,12 +27,19 @@ const ui = read('src/ui.ts');
 const pp = { x: 500, y: 300 };
 const flow = { x: 1, y: 0 };
 
-// A#1: toc ham sau wave 10 (LATE_WAVE_GROWTH=0,15) — Ke Chay 202 base khong
-// vuot toc nguoi choi 250 tu dem 8 nua; dem 20 he so ~1,53 thay vi 1,95.
-assert.equal(nightSpeedMult(10), 1.45, 'A#1 dem 10 he so toc = 1,45');
-assert.ok(Math.abs(nightSpeedMult(20) - 1.525) < 0.001, `A#1 dem 20 he so toc ~1,525, do ${nightSpeedMult(20)}`);
-assert.ok(Math.abs(nightSpeedMult(30) - 1.6) < 0.001, `A#1 dem 30 he so toc ~1,6, do ${nightSpeedMult(30)}`);
-assert.ok(202 * nightSpeedMult(20) < 250 + 60, 'A#1 Ke Chay dem 20 (308) gan toc nguoi choi, khong vuot xa nhu cu (394)');
+// R-A#1: toc ham tu wave 5 (SPEED_BRAKE_START=5, tang sau do chi con 15%)
+// — dem 1-5 giu nguyen; Ke Chay 202 base KHONG vuot toc nguoi choi 250
+// toi dem 10 (dem 8: 247, dem 10: 250 vua duoi); dem 20 he so 1,3125 → 265
+// (cu 1,525 → 308). Comment cu ghi sai ("khong vuot tu dem 8 nua") trong
+// khi ham cu cho 273 o dem 8 — da sua ca comment lan assert.
+assert.equal(nightSpeedMult(5), 1.2, 'R-A#1 dem 1-5 giu nguyen: dem 5 he so toc = 1,2');
+assert.ok(Math.abs(nightSpeedMult(8) - 1.2225) < 0.001, `R-A#1 dem 8 he so toc ~1,2225, do ${nightSpeedMult(8)}`);
+assert.ok(Math.abs(nightSpeedMult(10) - 1.2375) < 0.001, `R-A#1 dem 10 he so toc ~1,2375, do ${nightSpeedMult(10)}`);
+assert.ok(Math.abs(nightSpeedMult(20) - 1.3125) < 0.001, `R-A#1 dem 20 he so toc ~1,3125, do ${nightSpeedMult(20)}`);
+assert.ok(Math.abs(nightSpeedMult(30) - 1.3875) < 0.001, `R-A#1 dem 30 he so toc ~1,3875, do ${nightSpeedMult(30)}`);
+assert.ok(202 * nightSpeedMult(8) < 250, `R-A#1 Ke Chay dem 8 (${(202 * nightSpeedMult(8)).toFixed(0)}) phai < toc nguoi choi 250`);
+assert.ok(202 * nightSpeedMult(10) < 250, `R-A#1 Ke Chay dem 10 (${(202 * nightSpeedMult(10)).toFixed(1)}) phai < toc nguoi choi 250`);
+assert.ok(202 * nightSpeedMult(20) < 270, `R-A#1 Ke Chay dem 20 (${(202 * nightSpeedMult(20)).toFixed(0)}) phai < 270 (cu 308)`);
 
 // A#1: lane Ke Huc = quang huc that (toc huc x 1,2s), khong phai 300 co dinh.
 {
