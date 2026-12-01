@@ -7,7 +7,7 @@ import { generateChapter } from './delta_gen';
 /** Size of the generated river world (twice the old arenas on each side) */
 export const RIVER_WORLD_W = 4800;
 export const RIVER_WORLD_H = 3600;
-import { renderStiltHouse, renderPalm, renderMangrove, renderBanana, renderBush } from './delta_render';
+import { renderStiltHouse, renderPalm, renderMangrove, renderBanana, renderBush, treeReflectionSprite } from './delta_render';
 import {
   WALL_FACADE_H,
   WallProp,
@@ -1681,6 +1681,14 @@ export class TerrainManager {
 
   renderTreeReflection(ctx: CanvasRenderingContext2D, t: TreeProp, assets?: GameAssets) {
     if (t.kind) {
+      // P2: bong soi = sprite cay da bake (lat doc + nen 0.38 + 3 tone), chi
+      // 1 drawImage/cay; cung time (performance.now) voi renderTree34 tren
+      // man hinh nen bong lay dung khung sway dang ve.
+      const refl = treeReflectionSprite(t.kind, t.id, performance.now() / 1000);
+      if (refl) {
+        ctx.drawImage(refl.c, snapWorldPx(t.x) - refl.dx, snapWorldPx(t.y) + 2, refl.w, refl.h);
+        return;
+      }
       ctx.save();
       ctx.translate(0, t.y * 2 + 4);
       ctx.scale(1, -1);

@@ -17197,10 +17197,25 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.terrain.renderCampfireReflection(rctx, c, this.assets);
       }
     }
-    for (const t of this.parallax.trees) {
-      if (this.camera.isVisible(t.x, t.y, 70)) {
-        this.terrain.renderTreeReflection(rctx, t, this.assets);
-      }
+    // P2: phan chieu cay ven song — chi cay co nuoc ngay duoi goc, toi da 8 cay
+    // gan nguoi choi nhat; Thap tat (cong softReflections), Vua/Cao bat.
+    // 'darken': cay chong nhau thi bong toi thang (bai ao).
+    if (qualityGates(this.graphicsQuality).softReflections && this.terrain.delta) {
+      const dwTrees = this.terrain.delta;
+      const TREE_REFL_MAX = 8;
+      const nearTrees = this.parallax.trees
+        .filter((t) => this.camera.isVisible(t.x, t.y, 70))
+        .map((t) => ({ t, d: Math.hypot(t.x - this.player.x, t.y - this.player.y) }))
+        .filter((e) => {
+          for (let dy = 24; dy <= 120; dy += 24) if (dwTrees.depthAt(e.t.x, e.t.y + dy) > 0) return true;
+          return false;
+        })
+        .sort((a, b) => a.d - b.d)
+        .slice(0, TREE_REFL_MAX);
+      rctx.save();
+      rctx.globalCompositeOperation = 'darken';
+      for (const { t } of nearTrees) this.terrain.renderTreeReflection(rctx, t, this.assets);
+      rctx.restore();
     }
     for (const f of this.terrain.fireZones) {
       if (this.camera.isVisible(f.x, f.y, f.radius + 40)) {

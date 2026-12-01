@@ -41,6 +41,13 @@ export class WaterReflectionRenderer {
    * onto the main pixel scene inside the currently clipped water region.
    * soft (Vua/Cao): them luot mo lech song gap doi, bong rung nhe theo song thay vi
    * dung yen; coarse (Thap): gop 2 hang/goi de nhe may yeu.
+   *
+   * P2 hook cho P8 (gio): pha rung hien dung chung sin(sy·0.48 + time·4.8) cho
+   * moi vat — chua noi voi pha sway cua tung cay (cay sway theo sin(time·0.9 +
+   * seed), bong lay dung khung sway do nen van dung nhip voi cay). P8
+   * (src/wind.ts) se cho rung doc theo pha gio chung + bien do tang dan theo
+   * hang (3 hang dau dung yen, toi hang 30 rung 1 px, xa hon 2 px — bai ao)
+   * thay vi bien do deu 1.6 nhu hien tai.
    */
   compositeRippledScanlines(
     targetCtx: CanvasRenderingContext2D,

@@ -49,17 +49,15 @@ function outlineSprite(c: HTMLCanvasElement) {
 }
 
 const spriteCache = new Map<string, HTMLCanvasElement>();
-function blitCached(
-  ctx: CanvasRenderingContext2D,
+/** Lay sprite da bake theo key (dung chung cache voi blitCached). */
+function getCachedSprite(
   key: string,
-  ax: number,
-  ay: number,
   left: number,
   up: number,
   w: number,
   h: number,
   draw: (g: CanvasRenderingContext2D) => void
-) {
+): HTMLCanvasElement {
   let c = spriteCache.get(key);
   if (!c) {
     c = document.createElement('canvas');
@@ -75,6 +73,21 @@ function blitCached(
     }
     spriteCache.set(key, c);
   }
+  return c;
+}
+
+function blitCached(
+  ctx: CanvasRenderingContext2D,
+  key: string,
+  ax: number,
+  ay: number,
+  left: number,
+  up: number,
+  w: number,
+  h: number,
+  draw: (g: CanvasRenderingContext2D) => void
+) {
+  const c = getCachedSprite(key, left, up, w, h, draw);
   ctx.drawImage(c, ax - left, ay - up, w, h);
 }
 
@@ -995,6 +1008,125 @@ function drawBanana(ctx: CanvasRenderingContext2D, seed: number, sway: number) {
     r('#6a2a4a', 6, -22, 4, 6);
     r('#8a3a5a', 6, -22, 2, 4);
   }
+}
+
+// ---- P2 (SpriteCook, bai ao): phan chieu cay tren nuoc ----
+// Bong soi = sprite dung da ve, lat doc + nen 0.38 + luong tu 3 tone theo do
+// sang. Bake 1 lan theo (kind, seed, swayQ) — cay sway thi bong sway theo vi
+// lay dung khung sway dang ve; moi khung chi 1 drawImage/cay. Bake o nua do
+// phan giai (1 px = 2 world = 1 px buffer phan chieu o zoom 270) de
+// getImageData re; cache gioi han 96 muc (8 cay x 7 tu the sway + duoc/bui).
+const TREE_REFL_SQUASH = 0.38; // top-down: nen manh hon 55% cua bai ao 3/4, chot bang mat
+const TREE_REFL_TONES = [0.45, 0.65, 0.9]; // nhan do sang goc theo tone (bong toi hon vat that, nhung van doc ra mau la)
+const treeReflCache = new Map<string, { c: HTMLCanvasElement; dx: number; w: number; h: number }>();
+const TREE_REFL_CACHE_MAX = 96;
+
+type TreeReflKind = 'PALM' | 'MANGROVE' | 'BANANA' | 'BUSH';
+
+/** Sprite dung cua cay + neo (left = px trai goc cay, up = px tren chan cay). */
+function treeUprightCanvas(
+  kind: TreeReflKind,
+  seed: number,
+  time: number
+): { c: HTMLCanvasElement; left: number; up: number } | null {
+  if (kind === 'PALM') {
+    const sway = Math.round(Math.sin(time * 0.9 + seed) * 3);
+    return { c: getCachedSprite(`p${seed}|${sway}`, 220, 360, 440, 390, (g) => drawPalm(g, 0, 0, seed, sway)), left: 220, up: 360 };
+  }
+  if (kind === 'BANANA') {
+    const sway = Math.round(Math.sin(time * 1.1 + seed) * 2);
+    return { c: getCachedSprite(`b${seed % 8}|${sway}`, 60, 96, 120, 104, (g) => drawBanana(g, seed, sway)), left: 60, up: 96 };
+  }
+  if (kind === 'MANGROVE') {
+    return { c: getCachedSprite(`m${seed}`, 0, 0, 180, 164, (g) => renderMangrove(g, 90, 160, seed)), left: 90, up: 160 };
+  }
+  if (kind === 'BUSH') {
+    return { c: getCachedSprite(`bush${seed}`, 0, 0, 64, 40, (g) => renderBush(g, 32, 38, seed)), left: 32, up: 38 };
+  }
+  return null;
+}
+
+/**
+ * Luong tu 3 tone theo do sang (bai ao): 15% pixel toi nhat -> tone 0,
+ * do sang < 110 -> tone 1, con lai tone 2. Giu nguyen hue goc, chi nhan
+ * do sang theo tone (TREE_REFL_TONES) nen bong van doc ra cay.
+ */
+function quantize3Tone(c: HTMLCanvasElement): void {
+  const g = c.getContext('2d');
+  if (!g || !c.width || !c.height) return;
+  const img = g.getImageData(0, 0, c.width, c.height);
+  const a = img.data;
+  const lumAt = (i: number) => (a[i] * 3 + a[i + 1] * 6 + a[i + 2]) >> 3;
+  const hist = new Uint32Array(256);
+  let total = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    if (a[i + 3] <= 40) continue;
+    hist[lumAt(i)]++;
+    total++;
+  }
+  if (!total) return;
+  let acc = 0;
+  let l15 = 0;
+  const cut = total * 0.15;
+  for (let l = 0; l < 256; l++) {
+    acc += hist[l];
+    if (acc >= cut) { l15 = l; break; }
+  }
+  for (let i = 0; i < a.length; i += 4) {
+    if (a[i + 3] <= 40) continue;
+    const lum = lumAt(i);
+    const f = lum <= l15 ? TREE_REFL_TONES[0] : lum < 110 ? TREE_REFL_TONES[1] : TREE_REFL_TONES[2];
+    a[i] *= f;
+    a[i + 1] *= f;
+    a[i + 2] *= f;
+  }
+  g.putImageData(img, 0, 0);
+}
+
+/**
+ * Sprite phan chieu cua 1 cay, da lat doc + nen TREE_REFL_SQUASH + 3 tone.
+ * Tra ve theo don vi world (1 px canvas = 2 world): dx = world tu mep trai
+ * canvas toi goc cay, w/h = kich thuoc world khi ve. Cache theo swayQ nen
+ * cay doi tu the sway thi bake lai 1 lan, cac khung sau chi blit.
+ */
+export function treeReflectionSprite(
+  kind: TreeReflKind,
+  seed: number,
+  time: number
+): { c: HTMLCanvasElement; dx: number; w: number; h: number } | null {
+  const swayQ = kind === 'PALM' ? Math.round(Math.sin(time * 0.9 + seed) * 3)
+    : kind === 'BANANA' ? Math.round(Math.sin(time * 1.1 + seed) * 2) : 0;
+  const key = `${kind}|${seed}|${swayQ}`;
+  const hit = treeReflCache.get(key);
+  if (hit) return hit;
+  const up = treeUprightCanvas(kind, seed, time);
+  if (!up) return null;
+  // Thu nho 1/2 (1 px = 2 world) roi luong tu 3 tone, sau do lat doc + nen.
+  const w2 = Math.max(1, Math.ceil(up.c.width / 2));
+  const h2 = Math.max(1, Math.ceil(up.up / 2));
+  const work = document.createElement('canvas');
+  work.width = w2;
+  work.height = h2;
+  const wg = work.getContext('2d');
+  if (!wg) return null;
+  wg.imageSmoothingEnabled = false;
+  wg.drawImage(up.c, 0, 0, up.c.width, up.up, 0, 0, w2, h2);
+  quantize3Tone(work);
+  const fh = Math.max(1, Math.round(h2 * TREE_REFL_SQUASH));
+  const out = document.createElement('canvas');
+  out.width = w2;
+  out.height = fh;
+  const og = out.getContext('2d');
+  if (!og) return null;
+  og.imageSmoothingEnabled = false;
+  og.drawImage(work, 0, 0, w2, h2, 0, fh, w2, -fh);
+  const res = { c: out, dx: up.left, w: w2 * 2, h: fh * 2 };
+  if (treeReflCache.size >= TREE_REFL_CACHE_MAX) {
+    const oldest = treeReflCache.keys().next();
+    if (!oldest.done) treeReflCache.delete(oldest.value);
+  }
+  treeReflCache.set(key, res);
+  return res;
 }
 
 /**
