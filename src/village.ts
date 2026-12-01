@@ -835,7 +835,7 @@ export const CHARMS: Record<CharmId, { name: string; desc: string; color: string
   CHUONG_DONG: { name: 'Chuông Đồng Miếu', desc: 'Cứ mười hai con gục, chuông tự ngân, choáng hết bầy xung quanh.', color: '#e8c04a' },
   ONG_THOI_LUA: { name: 'Ống Thổi Lửa', desc: 'Đạn bay ngang vũng dầu là châm lửa luôn.', color: '#ff8a4a' },
   HAT_SEN: { name: 'Hạt Sen Khô', desc: 'Thêm 30 máu tối đa. Mỗi sáng hồi đầy máu.', color: '#f0c0c8' },
-  LUOI_CAU: { name: 'Lưỡi Câu Ông Năm', desc: 'Người Chìm gục hay rớt lại tre, sắt, có khi cả trái dừa.', color: '#c8c8d0' },
+  LUOI_CAU: { name: 'Lưỡi Câu Ông Ba', desc: 'Người Chìm gục hay rớt lại tre, sắt, có khi cả trái dừa.', color: '#c8c8d0' },
 };
 export const CHARM_ORDER = Object.keys(CHARMS) as CharmId[];
 

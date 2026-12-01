@@ -23,7 +23,7 @@ export const FOLK_ROLE_DESCS: Record<VillagerRole, string> = {
 
 /** Ten dan lang: dinh danh theo id (on dinh qua cac lan choi). */
 const FOLK_NAMES = [
-  'Anh Sáu', 'Cô Ba', 'Bác Tám', 'Chị Tư', 'Ông Năm', 'Bà Hai', 'Chú Bảy', 'Dì Út',
+  'Anh Sáu', 'Cô Ba', 'Bác Tám', 'Chị Tư', 'Ông Ba', 'Bà Hai', 'Chú Bảy', 'Dì Út',
   'Anh Hai', 'Cô Năm', 'Bác Chín', 'Chị Sáu', 'Ông Bảy', 'Bà Tư', 'Chú Năm', 'Dì Ba',
   'Anh Tư', 'Cô Tám', 'Bác Hai', 'Chị Bảy',
 ];

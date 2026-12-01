@@ -10257,9 +10257,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       { id: 'RUONG', name: 'Mở rộng ruộng', tag: 'Ruộng gặt lại được', description: 'Cấy dặm lại mấy ô ruộng, cứu một ô bị úng. Tốn 3 tre làm bờ.', icon: TACTICAL_ICONS.bio },
       { id: 'TUAN', name: 'Lập đội tuần', tag: 'Người canh bắn nhanh gấp đôi', description: 'Thanh niên trong xóm thay phiên canh đêm. Phải góp $40 mua đạn.', icon: TACTICAL_ICONS.radar },
       { id: 'CHO_XA', name: 'Đi chợ xa', tag: '+3 vật liệu', description: 'Chèo ghe ra chợ huyện mua đồ. Đi cả buổi, về tới nơi bụng đói meo.', icon: TACTICAL_ICONS.credits },
-      ...(this.crafts.has('LO') ? [] : [{ id: 'NGHE_LO', name: 'Học nghề đan lờ', tag: 'Lờ được gấp đôi cá', description: 'Ông Năm chỉ cách đan lờ hom kín. Học phí $30, nhớ suốt đời.', icon: TACTICAL_ICONS.hand }]),
+      ...(this.crafts.has('LO') ? [] : [{ id: 'NGHE_LO', name: 'Học nghề đan lờ', tag: 'Lờ được gấp đôi cá', description: 'Ông Ba chỉ cách đan lờ hom kín. Học phí $30, nhớ suốt đời.', icon: TACTICAL_ICONS.hand }]),
       ...(this.crafts.has('GHE') ? [] : [{ id: 'NGHE_GHE', name: 'Học nghề đóng ghe', tag: 'Xuồng rẻ, khó lật', description: 'Chú Tám thợ ghe chỉ cách ghép ván. Đóng xuồng chỉ tốn 2 tre, Thuồng Luồng hết lật nổi. Học phí $30.', icon: TACTICAL_ICONS.anvil }]),
-      ...(this.crafts.has('MAM') ? [] : [{ id: 'NGHE_MAM', name: 'Học làm nước mắm', tag: 'Món nào cũng no hơn', description: 'Bà Sáu chỉ cách ủ mắm cá linh. Nấu món gì cũng đậm đà, no thêm. Học phí $30.', icon: TACTICAL_ICONS.heart }]),
+      ...(this.crafts.has('MAM') ? [] : [{ id: 'NGHE_MAM', name: 'Học làm nước mắm', tag: 'Món nào cũng no hơn', description: 'Bà Tư chỉ cách ủ mắm cá linh. Nấu món gì cũng đậm đà, no thêm. Học phí $30.', icon: TACTICAL_ICONS.heart }]),
     ];
     const cards = all.sort(() => Math.random() - 0.5).slice(0, 3);
     this.state = GameState.PAUSED;
