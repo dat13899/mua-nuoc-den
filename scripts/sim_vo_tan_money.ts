@@ -6,6 +6,11 @@
 // - cash/kill: dem 1-3 dung MIX cua sim_audit_214 (tb $11,6/$17,9/$18,8),
 //   dem >=4 dung MIX_END cua sim_vo_tan (tb $24,11); cashValue zombie.ts that;
 //   elite x2 (eliteChance nhu sim pool); boss 240 dem %3 (luat game that).
+// - V4-M6: tien roi nhan cashDropDecay(dem) = 1 (dem <= 5), (5/dem)^2.75 (sau do)
+//   — dung ham cua game (src/cash_decay.ts); tui bac (hasPurse: 1/15 kill khong
+//   phai boss, $20-39, tb $29,5) cung nhan decay, khong nhan NIGHT_CASH_MULT.
+//   Sim cu chua mo hinh tui bac nen danh gia thap thu nhap that ~$24k o dem 20 —
+//   baseline moi (co purse) la so trung thuc de so sanh truoc/sau.
 // - NIGHT_CASH_MULT doc tu game.ts (0.5); su kien dem lay mau Monte Carlo nhu
 //   sim_audit_214 (6 su kien, TRANG_MAU count x1.5 + cash x2, DEM_YEN count x0.7).
 // - thu ngay $50/ngay (mo hinh H7); dan 2,5 vien/kill x $60/90; sua $60/dem.
@@ -20,6 +25,7 @@
 import fs from 'node:fs';
 import { voTanCount, PROPOSED_PARAMS } from './sim_vo_tan';
 import { NIGHT_EVENT_EFFECTS } from '../src/rogue_night';
+import { cashDropDecay } from '../src/cash_decay';
 import type { NightEvent } from '../src/night_omens';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -92,9 +98,12 @@ export function voTanMoney(surviveNights: number, opts: MoneyOpts, iters = 400, 
       const kills = n * opts.killRate;
       const eliteChance = Math.min(0.18, 0.05 + (night - 2) * 0.025);
       const eliteMult = 1 + eliteChance * ELITE_SHARE * 1.0;
-      let cash = kills * avgCashPerKill(night) * eliteMult * (bloodMoon ? 2 : 1);
-      if (night % 3 === 0) cash += BOSS_CASH * (bloodMoon ? 2 : 1); // boss dem (TYRANT/OVERLORD)
-      runCash += cash * NIGHT_CASH_MULT * opts.collectRate;
+      // V4-M6: dung cashDropDecay(dem) cua game cho ca thuong giet lan boss.
+      let cash = kills * avgCashPerKill(night) * eliteMult * (bloodMoon ? 2 : 1) * cashDropDecay(night);
+      if (night % 3 === 0) cash += BOSS_CASH * (bloodMoon ? 2 : 1) * cashDropDecay(night); // boss dem (TYRANT/OVERLORD)
+      // Tui bac: ky vong (1/15) x $29,5 moi kill, cung suy giam theo dem.
+      const purse = kills * (1 / 15) * 29.5 * cashDropDecay(night);
+      runCash += (cash * NIGHT_CASH_MULT + purse) * opts.collectRate;
     }
     nightSum += runCash;
   }
@@ -129,8 +138,21 @@ function main(): void {
     console.log(`  nhat ${Math.round(cr * 100)}%: thang du ${fmt(r.surplus)} (tien dem $${Math.round(r.nightCash)})`);
   }
   const k12 = voTanMoney(12, { killRate: 0.8, withSinks: true, withMieuOffer: false, collectRate: 1 });
-  console.log(`Nguoi KHA (giet 80%, song toi dem 12, co sink): thang du ${fmt(k12.surplus)} (dem $${Math.round(k12.nightCash)}, dan $${Math.round(k12.ammoCost)})`);
-  const s20 = voTanMoney(20, { killRate: 1, withSinks: true, withMieuOffer: false, collectRate: 0.5 });
-  console.log(`\nM6 (muc tieu thang du nguoi gioi <= +$300/run): dem 20 co sink, nhat 50% = ${fmt(s20.surplus)} -> ${s20.surplus <= 300 ? 'DAT' : 'CHUA DAT'}`);
+  console.log(`Nguoi KHA (giet 80%, song toi dem 12, co sink): thang du ${fmt(k12.surplus)} (dem ${Math.round(k12.nightCash)}, dan ${Math.round(k12.ammoCost)})`);
+  console.log('Bang thang du day du — gioi (giet 100%) + kha (giet 80%), co sink, khong cung mieu:');
+  for (const [label, kr] of [['GIOI', 1], ['KHA', 0.8]] as const) {
+    for (const n of [5, 10, 15, 20, 30]) {
+      const cells = [1, 0.5, 0.25].map((cr) => `${Math.round(cr * 100)}% ${fmt(voTanMoney(n, { killRate: kr, withSinks: true, withMieuOffer: false, collectRate: cr }).surplus)}`).join(' | ');
+      console.log(`  ${label} dem ${String(n).padStart(2)}: ${cells}`);
+    }
+  }
+  // M6 danh gia o ho so chuan "nguoi gioi" (giet 100%, nhat 100%) — muc tieu
+  // <= +$300/run KHONG doi; cac ti le nhat thap hon in ke de thay do nhay.
+  // (Truoc V4-M6, dong nay dung nhat 50% lam dai dien; doi sang 100% vi khi
+  // thang du am o ti le thap, phep thu mot phia "<= 300" se tu "dat" vo nghia.)
+  const s20a = voTanMoney(20, { killRate: 1, withSinks: true, withMieuOffer: false, collectRate: 1 });
+  const s20b = voTanMoney(20, { killRate: 1, withSinks: true, withMieuOffer: false, collectRate: 0.5 });
+  const s20c = voTanMoney(20, { killRate: 1, withSinks: true, withMieuOffer: false, collectRate: 0.25 });
+  console.log(`\nM6 (muc tieu thang du nguoi gioi <= +$300/run, nhat 100%): dem 20 co sink: 100% = ${fmt(s20a.surplus)} | 50% = ${fmt(s20b.surplus)} | 25% = ${fmt(s20c.surplus)} -> ${s20a.surplus <= 300 ? 'DAT' : 'CHUA DAT'}`);
 }
 main();

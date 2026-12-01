@@ -1,4 +1,5 @@
 import { Player } from './player';
+import { cashDropDecay } from './cash_decay';
 import { Camera } from './camera';
 import { InputManager } from './input';
 import { TerrainManager, getMapMeta } from './terrain';
@@ -163,6 +164,8 @@ type Vow = 'LIEU_MANG' | 'CUNG_SONG' | 'CANH_CHUNG' | 'DOT_DONG';
 // H7 3.1: audit 3 do lai bang sim_hud_h7.ts — 0.85 van thua +$332..+$2.326/run,
 // thap canh ve ngay 4 cho ca 4 kieu choi. Giam manh tien roi dem xuong 0.5
 // (moi +$177, gioi +$875/run). Thap van ngay 4 vi thap bi chan boi go/cap lang
+// V4-M6: tu dem 6, NIGHT_CASH_MULT con nhan cashDropDecay(night) = (5/dem)^2.75
+// (src/cash_decay.ts) — tien roi giam theo dem, giu nguyen kinh te dem 1-5.
 // chu khong phai tien — muon doi ngay thap can doi gia go, de parent quyet rieng.
 const NIGHT_CASH_MULT = 0.5;
 
@@ -17344,14 +17347,19 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const points = z.config.scoreValue * eliteMult * this.combo;
     this.score += points;
     if (this.hasPurse(z)) {
-      const bag = 20 + Math.floor(Math.random() * 20);
-      this.player.cash += bag;
-      this.particles.spawnFloatingText(`Túi bạc của nó rơi ra: +$${bag}`, z.x, z.y - 60, '#ffe080', 12);
+      // V4-M6: tui bac cung suy giam theo dem nhu thuong giet; ve 0 thi khong roi.
+      const bag = Math.round((20 + Math.floor(Math.random() * 20)) * cashDropDecay(this.nightNumber));
+      if (bag > 0) {
+        this.player.cash += bag;
+        this.particles.spawnFloatingText(`Túi bạc của nó rơi ra: +${bag}`, z.x, z.y - 60, '#ffe080', 12);
+      }
     }
     // Fix verify3 cash: thuong tien giet quai la so thuc (NIGHT_CASH_MULT 0.85
     // x LOC 1.06... tu fix 2.14) nen pill tien hien "74.6625" — lam tron ve
     // so nguyen o nguon, tien trong game luon la so nguyen.
-    this.player.cash += Math.round(NIGHT_CASH_MULT * (this.lucky ? 1.15 : 1) * (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightOmens.event === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1));
+    // V4-M6: tien roi nhan them cashDropDecay(dem) — dem <= 5 giu nguyen, sau do giam (5/dem)^2.75.
+    const cashGain = Math.round(NIGHT_CASH_MULT * cashDropDecay(this.nightNumber) * (this.lucky ? 1.15 : 1) * (this.feastNight === this.nightNumber && this.dayCycle.isNight ? 2 : 1) * (this.character ? 1 + this.character.attrs.LOC * 0.06 : 1) * z.config.cashValue * eliteMult * (this.nightOmens.event === 'TRANG_MAU' ? 2 : 1) * (this.vow === 'CANH_CHUNG' ? 0 : 1));
+    this.player.cash += cashGain;
     this.bioShardsEarnedRun += z.config.bioValue * eliteMult;
 
     if (this.player.modifiers.lifeOnKill > 0) {
@@ -17378,7 +17386,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.giveCharm('Vua hội ma');
         this.ui.showEventBanner(`👑 HẠ VUA HỘI MA! Gấp 5 tiền (+$${kingBonus}) + 1 bùa hiếm. Đêm hội tàn rồi.`, 5000);
       } else {
-        this.ui.showEventBanner('🏆 ĐÃ HẠ TRÙM! +$240 · +18 NGỌC TRAI', 3500);
+        this.ui.showEventBanner(`🏆 ĐÃ HẠ TRÙM! +${cashGain} · +18 NGỌC TRAI`, 3500);
       }
       this.updateMusicState();
     }
