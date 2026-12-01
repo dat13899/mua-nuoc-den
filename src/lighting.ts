@@ -20,6 +20,8 @@ interface WeatherDrop {
   vy: number;
   size: number;
   alpha: number;
+  /** P5: lop mua arena 0 = xa, 1 = giua, 2 = gan (chi RAIN dung) */
+  layer: number;
 }
 
 export class LightingSystem {
@@ -108,13 +110,17 @@ export class LightingSystem {
     const w = window.innerWidth || 1280;
     const h = window.innerHeight || 800;
     if (type === 'RAIN') {
+      // P5: 3 lop mua arena — xa nho/mo/cham, giua vua, gan to/sang/nhanh.
+      const r = Math.random();
+      const layer = r < 1 / 3 ? 0 : r < 2 / 3 ? 1 : 2;
       return {
         x: Math.random() * w,
         y: Math.random() * h,
         vx: -140,
-        vy: 620 + Math.random() * 200,
-        size: 12 + Math.random() * 8,
-        alpha: 0.2 + Math.random() * 0.25,
+        vy: layer === 0 ? 620 + Math.random() * 80 : layer === 1 ? 700 + Math.random() * 90 : 790 + Math.random() * 70,
+        size: layer === 0 ? 12 + Math.random() * 2 : layer === 1 ? 14 + Math.random() * 3 : 17 + Math.random() * 3,
+        alpha: layer === 0 ? 0.2 + Math.random() * 0.1 : layer === 1 ? 0.28 + Math.random() * 0.1 : 0.35 + Math.random() * 0.1,
+        layer,
       };
     } else if (type === 'SPORES') {
       return {
@@ -124,6 +130,7 @@ export class LightingSystem {
         vy: -14 - Math.random() * 18,
         size: 1.8 + Math.random() * 2.5,
         alpha: 0.25 + Math.random() * 0.35,
+        layer: 1,
       };
     } else {
       return {
@@ -133,6 +140,7 @@ export class LightingSystem {
         vy: -22 - Math.random() * 25,
         size: 1.5 + Math.random() * 2.2,
         alpha: 0.25 + Math.random() * 0.45,
+        layer: 1,
       };
     }
   }
@@ -551,13 +559,16 @@ export class LightingSystem {
   private renderWeather(ctx: CanvasRenderingContext2D, w: number, h: number, bossActive: boolean) {
     ctx.save();
     if (this.weatherType === 'RAIN') {
-      ctx.fillStyle = 'rgba(208, 228, 247, 0.42)';
       for (let i = 0; i < this.weatherParticles.length; i++) {
         const p = this.weatherParticles[i];
+        // P5: 3 lop mua arena — xa nho/mo/cham, giua vua, gan to/sang/nhanh.
+        const len = p.layer === 2 ? 5 : p.layer === 1 ? 4 : 3;
+        const wdt = p.layer === 2 ? 2 : 1;
+        ctx.fillStyle = `rgba(208, 228, 247, ${p.alpha})`;
         const px = Math.round(p.x);
         const py = Math.round(p.y);
-        ctx.fillRect(px, py, 1, 3);
-        ctx.fillRect(px - 1, py + 3, 1, 3);
+        ctx.fillRect(px, py, wdt, len);
+        ctx.fillRect(px - 1, py + len, wdt, len);
       }
 
       if (this.lightningFlashAlpha > 0) {
