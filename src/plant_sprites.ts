@@ -96,7 +96,7 @@ export function drawRaftRau(ctx: Ctx, x: number, y: number, fresh: boolean) {
     // six bamboo poles lashed together, a cross pole at each end
     for (let k = 0; k < 6; k++) {
       const y0 = 12 + k * 2;
-      p.line(2, y0, 62, y0, k % 2 ? '#a8894a' : '#b89a58', 1);
+      p.line(2, y0, 62, y0, k % 2 ? '#a8884a' : '#b89a58', 1);
       p.px(4 + k * 9, y0, '#8a6a34');
     }
     p.line(6, 11, 6, 23, '#7a5c2e', 2);
@@ -546,7 +546,7 @@ export function drawBanTree(ctx: Ctx, x: number, y: number, grown: boolean, frui
       p.fx(18, 8, 2, 2, '#c8d878');
       p.fx(12, 12, 2, 2, '#a8b858');
     }
-    p.rect(11.5, 18.5, 0.5, 13, '#3a2816'); // van than cay ban
+    p.rect(11.5, 18.5, 0.5, 13, '#3a2716'); // van than cay ban
     p.px(13, 6.5, '#5a9a44'); // la non
     p.px(5.5, 30.5, '#9a7a4a'); p.px(20.5, 30.5, '#9a7a4a'); // re tho non
   });

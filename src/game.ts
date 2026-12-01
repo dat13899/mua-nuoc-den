@@ -14363,7 +14363,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const sx = W / d.worldW;
       const sy = Hm / d.worldH;
       const label = (x: number, y: number, text: string) => {
-        o.text(text, Math.round(x0 + x * sx), Math.round(y0 + y * sy - o.unit * 5), '#ffe9b0', 6);
+        o.text(text, Math.round(x0 + x * sx), Math.round(y0 + y * sy - o.unit * 5), '#ffe8b0', 6);
       };
       label(d.village.x, d.village.y, 'LÀNG');
       const pier = d.layout.boardwalks[0];

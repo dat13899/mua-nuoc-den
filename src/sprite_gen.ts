@@ -505,7 +505,7 @@ export function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
   g.px(ax + o.reach + 1.5, ay + 0.5, TOOTH); // mong vuot nhon
   g.px(ax + o.reach + 0.5, ay + thick - 0.5, TOOTH);
 
-  // Audit5 B#1: silhouette rieng theo loai (chi dung mau DELTA_PALETTE, khong sh(), khong #ffffff).
+  // Audit5 B#1: silhouette rieng theo loai (chi dung mau DELTA_PALETTE, khong nhan mau tu do, khong trang tinh).
   // Mau that tham chieu: SWIMMER boi ech dang thap + vay; DIVER gu + bong bong; CLIMBER tay chan dai
   // nhu vuon; GRABBER 1 tay dai han; CHARGER sung trau nuoc + vai u; RUNNER khan bay; TANK giap.
   if (o.variant === 'swimmer') {
@@ -738,8 +738,8 @@ export function drawThrower(g: Pix, f: number) {
   // Vien da TO tren tay — khoi da xam-nau co diem sang, thay ro o co choi
   g.rect(cx + 5 + wind, foot - 28, 5, 5, '#8a7a5a');
   g.rect(cx + 6 + wind, foot - 28, 3, 2, '#b8a888');
-  g.px(cx + 5 + wind, foot - 26, '#5a4a34');
-  g.px(cx + 8 + wind, foot - 24, '#5a4a34');
+  g.px(cx + 5 + wind, foot - 26, '#5a4a36');
+  g.px(cx + 8 + wind, foot - 24, '#5a4a36');
   // Vet quy dao nem: 3 cham mo dan phia tren tay (huong nem)
   g.fx(cx + 8 + wind, foot - 30 - (f % 2), 1, 1, DRIP);
   g.fx(cx + 10 + wind, foot - 32, 1, 1, DRIP);
@@ -836,8 +836,8 @@ export function drawTyrant(g: Pix, f: number) {
   g.fx(cx + 3, 6, 3, 3, '#f0e090');
   g.fx(cx - 4, 7, 1, 1, '#1a1410');
   g.fx(cx + 4, 7, 1, 1, '#1a1410');
-  g.px(cx - 4, 6, '#f4f4d8');
-  g.px(cx + 4, 6, '#f4f4d8');
+  g.px(cx - 4, 6, '#f0f0e0');
+  g.px(cx + 4, 6, '#f0f0e0');
   // Mieng rong mo theo khung, rang 2 ham
   g.rect(cx - 8, 12, 16, 2 + open, MAW);
   for (let x = cx - 8; x < cx + 8; x += 2) g.px(x, 12, TOOTH);

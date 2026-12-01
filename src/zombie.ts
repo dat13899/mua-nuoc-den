@@ -1253,7 +1253,7 @@ export class Zombie {
     for (const [ex, ey] of eyes) {
       ctx.fillStyle = eyeColor;
       ctx.fillRect(ex - 1, ey, 6, 4);
-      ctx.fillStyle = '#f4f4d8';
+      ctx.fillStyle = '#f0f0e0';
       ctx.fillRect(ex, ey + 1, 3, 2);
     }
     ctx.restore();

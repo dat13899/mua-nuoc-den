@@ -68,7 +68,7 @@ export function drawCache(ctx: Ctx, x: number, y: number, done: boolean) {
     p.zoom(2);
     // a strongbox half dug out of the mud, brass bands, lid ajar once looted
     p.ellipse(9, 8, 8, 2, '#4d3a29');
-    p.box(3, 2, 12, 6, done ? '#4a3220' : '#6b4a2a');
+    p.box(3, 2, 12, 6, done ? '#4a3220' : '#6a4a2a');
     p.rect(3, 4, 12, 1, '#c9a24a');
     p.rect(8, 3, 2, 3, '#c9a24a');
     p.px(8, 4, '#3a2818');

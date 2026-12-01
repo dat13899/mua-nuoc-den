@@ -133,7 +133,7 @@ interface HouseStyle {
 
 const HOUSE_STYLES: HouseStyle[] = [
   // 0 nhà sàn lá dừa, vách phên tre
-  { stilts: true, plinth: [], wallKind: 'weave', wall: ['#8d6640', '#a37a4c', '#7d5934'], posts: '#4a321e', roofKind: 'thatch', roof: ['#c9a462', '#b8924f', '#a8803f', '#9a7436', '#d8b56e', '#c8a15c', '#7a5a2a', '#6c4e24', '#6a4a20', '#584018', '#9a763c', '#7c5a28', '#e2c482', '#c09654'] },
+  { stilts: true, plinth: [], wallKind: 'weave', wall: ['#8d6640', '#a37a4c', '#7d5934'], posts: '#4a321e', roofKind: 'thatch', roof: ['#c8a462', '#b8924f', '#a88040', '#9a7436', '#d8b56e', '#c8a15c', '#7a5a2a', '#6c4e24', '#6a4a20', '#584018', '#9a763c', '#7c5a28', '#e2c482', '#c09654'] },
   // 1 nhà ngói vách vôi vàng, nền gạch
   { stilts: false, plinth: ['#6a3a26', '#8a4a32', '#a85a3a'], wallKind: 'plaster', wall: ['#e0c88a', '#d4b874', '#b89a5a', '#8a7246'], posts: null, roofKind: 'tile', roof: ['#b8503a', '#a8442e', '#9a3e28', '#8a3420', '#c8664a', '#b85a40', '#6a2a18', '#5e2414', '#4a1e10', '#4a1e10'] },
   // 2 nhà mái tôn, vách ván sơn xanh bạc màu
@@ -472,7 +472,7 @@ function drawPalm(ctx: CanvasRenderingContext2D, bx: number, by: number, seed: n
         const leaf = Math.max(1, Math.min(6, Math.round((len - k) / 4)));
         for (let l = 1; l <= leaf; l++) {
           r(back ? '#1e3a1e' : '#2f5a2c', fx + side * l * 2 - 2, fy + l * 2 - 2, 2, 2);
-          r(back ? '#3e6a34' : '#62a050', fx - side * l * 2 - 2, fy + l * 2 - 2, 2, 2);
+          r(back ? '#3f6a34' : '#62a050', fx - side * l * 2 - 2, fy + l * 2 - 2, 2, 2);
         }
       }
       if (tip) r(back ? '#4a7a3a' : '#9ac25a', fx - 2, fy, 2, 2);
