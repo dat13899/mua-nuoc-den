@@ -25,7 +25,7 @@ function check(name: string, cond: boolean): void {
 check('A1 chat 844 docked 200px', /\.chat-box\.chat-open \{[^}]*bottom: 132px;[^}]*height: 200px;/s.test(css));
 check('A1 khong con top:50% tren chat', !/\.chat-box\.chat-open \{[^}]*top: 50%;/s.test(css));
 // A2: che do xay an skills/rightcol/note; chat thuoc B10 (khong trung o day).
-check('A2 build-mode an skills/rightcol/note', /body\.build-mode #skills,\s*body\.build-mode #rightcol,\s*body\.build-mode \.note-card \{/.test(hud));
+check('A2 build-mode an skills/rightcol/note', /body\.build-mode #skills,\s*body\.build-mode #rightcol,\s*body\.build-mode #intermissionBar,\s*body\.build-mode \.note-card \{/.test(hud));
 check('A2 khong trung rule an chat cua B10', !/body\.build-mode \.chat-box/.test(hud));
 // A3: panel nhiem vu siet theo viewport, thang rule 38vh cu.
 check('A3 quest body cap 90px/669px', /#rightcol \.quest-menu-body \{\s*max-height: max\(90px, calc\(100vh - 669px\)\);/.test(hud));
