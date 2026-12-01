@@ -2821,3 +2821,54 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
   font-size: 0.95rem;
   opacity: 0.85;
 }
+
+/* ============================================================
+   Audit4-fix-menu (mang B — Menu + panel): cac sua loi audit 4.
+   - B1: footer LUU & DONG cai dat co dinh ngoai vung cuon.
+   - B9: hang cuoi tab Nhan vat bi cat nua o mep duoi vung cuon.
+   - B10: che do xay — an hop chat de khoi che dong hint thanh xay.
+   - B12: danh sach phim trong dialog tam dung xep luoi 2 cot.
+   - B13: hint cuon cho lobby (vung cuon la .lobby-shell).
+   - B14: man mo khoa 844 — thu gon chrome de pane sung hien duoc.
+   - B15: mo ban do lon (M) — an panel HUD de khoi de len ban do.
+   ============================================================ */
+
+/* B1: cai dat — the la flex column, vung cuon rieng, footer co dinh duoi. */
+#settingsDialog .modal-card { display: flex; flex-direction: column; overflow: hidden; }
+#settingsDialog .settings-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+#settingsDialog .modal-actions { flex: 0 0 auto; margin-top: 12px; }
+
+/* B9: hang cuoi tab Nhan vat cuon han vao tam nhin (them dem duoi). */
+#armoryDialog .bag-body { padding-bottom: 16px; }
+
+/* B10: che do xay — an hop chat (theo mau body.narrator-showing cua H9). */
+body.build-mode .chat-box { display: none !important; }
+
+/* B12: danh sach phim pause xep luoi 2 cot (chi pause, khong dung
+   .controls-list cua dialog huong dan). */
+#pauseDialog .controls-list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; }
+
+/* B13: hint cuon lobby — pill co dinh tren footer (footer co dinh o man thap). */
+#startDialog .lobby-scroll-hint { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 6; }
+#startDialog.show-lobby-scroll-hint .lobby-scroll-hint { display: block; }
+
+/* B15: ban do lon mo — an panel dot, menu nhiem vu, minimap (theo mau
+   body.overlay-open cua Audit2 4.1). */
+body.big-map-open .intermission-bar,
+body.big-map-open #questMenuPanel,
+body.big-map-open .minimap-frame { display: none !important; }
+
+/* B14: man mo khoa o man thap — thu gon chrome de pane sung hien it nhat
+   1 hang va footer nam trong the (do truoc: pane chi con 8px, footer tran
+   18px khoi the o 844x390). */
+@media (max-height: 520px) {
+  #rogueDialog .modal-card { padding: 12px 16px; }
+  #rogueDialog .modal-subtitle { display: none; }
+  #rogueDialog .modal-title { margin-bottom: 2px; }
+  #rogueDialog .rogue-summary { padding: 5px 10px; margin-bottom: 6px; }
+  #rogueDialog .rogue-hon-val { font-size: 19px; }
+  #rogueDialog .rogue-tabs { margin: 2px 0 4px; }
+  #rogueDialog .rogue-tab { padding: 5px 10px; }
+  #rogueDialog .rogue-scroll-hint { padding: 0 0 2px; }
+  #rogueDialog .rogue-card .modal-actions { padding: 4px 0 0; }
+}

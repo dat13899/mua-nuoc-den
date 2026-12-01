@@ -1963,7 +1963,8 @@ export class Game {
         (this.nightNumber >= 3
           ? `🌑 Đêm ${this.nightNumber} — nước đen dâng tới đỉnh. Dưới lòng sông, có thứ gì to lắm đang trở mình.`
           : `🌒 Đêm ${this.nightNumber} — nước đen lên. Người Chìm lần theo con nước mà bò vô bờ.`) + omen.text,
-        omen.text ? 6500 : 4200
+        omen.text ? 6500 : 4200,
+        true
       );
     }
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
@@ -8294,7 +8295,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.input.consumeDrink()) this.tryDrinkCoconut();
     if (this.input.consumeHook()) this.throwHook();
     if (this.input.consumeTorch() && this.terrain.delta) this.torches.throwTorch(this.torchCtx());
-    if (this.input.consumeMap() && this.terrain.delta) this.bigMap = !this.bigMap;
+    if (this.input.consumeMap() && this.terrain.delta) { this.bigMap = !this.bigMap; document.body.classList.toggle('big-map-open', this.bigMap); }
     if (this.input.consumeMark() && this.terrain.delta) {
       const near = this.marks.findIndex((m) => Math.hypot(m.x - this.player.x, m.y - this.player.y) < 60);
       if (near >= 0) {
