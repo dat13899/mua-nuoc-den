@@ -217,8 +217,11 @@ must(game, /if \(!import\.meta\.env\.DEV && !new URLSearchParams\(window\.locati
 // (assert must cho if (say && !v.buildMode) da co o muc 5b tren.)
 mustNot(game, /if \(v\.buildMode\) y = H - Math\.round\(o\.unit \* 132\);/, 'game audit2 2.12: bo nhanh doi thoai len H-132u (khong du, da an han)');
 
-// Audit2 4.2: checklist muc tieu co pill rieng (nen toi dac + vien vang nhat,
-// co chu 0.75rem = 3/4 tieu de wave) de khoi lan vao banner muc tieu.
+// Audit2 5.2: moi the Hoi dong lang + Ghe cho den co icon rieng (khong roi ve
+// fallback set ⚡ cua openPerkDialog).
+must(game, /icon: TACTICAL_ICONS\.shield \},\s*\{ id: 'DEN'.*icon: TACTICAL_ICONS\.light \}/s, 'game audit2 5.2: the Hoi dong lang co icon rieng (DE/DEN)');
+must(game, /icon: TACTICAL_ICONS\.heart \},\s*\{ id: 'DAN_BAC'.*icon: TACTICAL_ICONS\.grenade \}/s, 'game audit2 5.2: mon Ghe cho den co icon rieng (THUOC_TIEN/DAN_BAC)');
+mustNot(game, /icon: '' \}\)/, 'game audit2 5.2: khong con the nao gan icon rong');
 must(css, /\.river-checklist \{\s*\/\* Audit2 4\.2/, 'css audit2 4.2: checklist phai co pill rieng');
 must(css, /font-size: 0\.75rem;\s*font-weight: 600;\s*color: #d5deea;\s*background: rgba\(8, 7, 6, 0\.95\);\s*border: 1px solid rgba\(233, 220, 188, 0\.45\);/, 'css audit2 4.2: pill checklist nen toi dac + vien vang nhat, chu 0.75rem');
 must(html, /data-tab="offering" role="tab">HIẾN &amp; RÈN<\/button>/, 'html audit2 3.4: tab HIEN doi ten HIEN & REN');

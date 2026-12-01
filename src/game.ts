@@ -10271,16 +10271,18 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private offerCouncil() {
     if (!this.terrain.delta || !this.people.some((v) => v.state !== 'TAKEN')) return;
     const all = [
-      { id: 'DE', name: 'Đắp đê', tag: 'Đêm nay nước dâng ít hơn', description: 'Cả xóm ra đắp bờ bao. Đổi lại hôm nay không ai ra chợ nổi.' },
-      { id: 'DEN', name: 'Làm thêm đèn', tag: 'Thắp thêm 2 cột đèn', description: 'Chú Sáu dán lồng đèn cả buổi. Tốn 2 dầu.' },
-      { id: 'RUONG', name: 'Mở rộng ruộng', tag: 'Ruộng gặt lại được', description: 'Cấy dặm lại mấy ô ruộng, cứu một ô bị úng. Tốn 3 tre làm bờ.' },
-      { id: 'TUAN', name: 'Lập đội tuần', tag: 'Người canh bắn nhanh gấp đôi', description: 'Thanh niên trong xóm thay phiên canh đêm. Phải góp $40 mua đạn.' },
-      { id: 'CHO_XA', name: 'Đi chợ xa', tag: '+3 vật liệu', description: 'Chèo ghe ra chợ huyện mua đồ. Đi cả buổi, về tới nơi bụng đói meo.' },
-      ...(this.crafts.has('LO') ? [] : [{ id: 'NGHE_LO', name: 'Học nghề đan lờ', tag: 'Lờ được gấp đôi cá', description: 'Ông Năm chỉ cách đan lờ hom kín. Học phí $30, nhớ suốt đời.' }]),
-      ...(this.crafts.has('GHE') ? [] : [{ id: 'NGHE_GHE', name: 'Học nghề đóng ghe', tag: 'Xuồng rẻ, khó lật', description: 'Chú Tám thợ ghe chỉ cách ghép ván. Đóng xuồng chỉ tốn 2 tre, Thuồng Luồng hết lật nổi. Học phí $30.' }]),
-      ...(this.crafts.has('MAM') ? [] : [{ id: 'NGHE_MAM', name: 'Học làm nước mắm', tag: 'Món nào cũng no hơn', description: 'Bà Sáu chỉ cách ủ mắm cá linh. Nấu món gì cũng đậm đà, no thêm. Học phí $30.' }]),
+      // Audit2 5.2: moi the co icon rieng (truoc icon: '' nen tat ca roi ve
+      // fallback set ⚡ cua openPerkDialog).
+      { id: 'DE', name: 'Đắp đê', tag: 'Đêm nay nước dâng ít hơn', description: 'Cả xóm ra đắp bờ bao. Đổi lại hôm nay không ai ra chợ nổi.', icon: TACTICAL_ICONS.shield },
+      { id: 'DEN', name: 'Làm thêm đèn', tag: 'Thắp thêm 2 cột đèn', description: 'Chú Sáu dán lồng đèn cả buổi. Tốn 2 dầu.', icon: TACTICAL_ICONS.light },
+      { id: 'RUONG', name: 'Mở rộng ruộng', tag: 'Ruộng gặt lại được', description: 'Cấy dặm lại mấy ô ruộng, cứu một ô bị úng. Tốn 3 tre làm bờ.', icon: TACTICAL_ICONS.bio },
+      { id: 'TUAN', name: 'Lập đội tuần', tag: 'Người canh bắn nhanh gấp đôi', description: 'Thanh niên trong xóm thay phiên canh đêm. Phải góp $40 mua đạn.', icon: TACTICAL_ICONS.radar },
+      { id: 'CHO_XA', name: 'Đi chợ xa', tag: '+3 vật liệu', description: 'Chèo ghe ra chợ huyện mua đồ. Đi cả buổi, về tới nơi bụng đói meo.', icon: TACTICAL_ICONS.credits },
+      ...(this.crafts.has('LO') ? [] : [{ id: 'NGHE_LO', name: 'Học nghề đan lờ', tag: 'Lờ được gấp đôi cá', description: 'Ông Năm chỉ cách đan lờ hom kín. Học phí $30, nhớ suốt đời.', icon: TACTICAL_ICONS.hand }]),
+      ...(this.crafts.has('GHE') ? [] : [{ id: 'NGHE_GHE', name: 'Học nghề đóng ghe', tag: 'Xuồng rẻ, khó lật', description: 'Chú Tám thợ ghe chỉ cách ghép ván. Đóng xuồng chỉ tốn 2 tre, Thuồng Luồng hết lật nổi. Học phí $30.', icon: TACTICAL_ICONS.anvil }]),
+      ...(this.crafts.has('MAM') ? [] : [{ id: 'NGHE_MAM', name: 'Học làm nước mắm', tag: 'Món nào cũng no hơn', description: 'Bà Sáu chỉ cách ủ mắm cá linh. Nấu món gì cũng đậm đà, no thêm. Học phí $30.', icon: TACTICAL_ICONS.heart }]),
     ];
-    const cards = all.sort(() => Math.random() - 0.5).slice(0, 3).map((c) => ({ ...c, icon: '' }));
+    const cards = all.sort(() => Math.random() - 0.5).slice(0, 3);
     this.state = GameState.PAUSED;
     this.input.clearAll();
     const title = document.getElementById('perkTitle');
@@ -13445,20 +13447,22 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
   }
 
-  private static readonly BLACK_GOODS: { id: string; name: string; tag: string; description: string; cost: number }[] = [
-    { id: 'THUOC_TIEN', name: 'Thuốc tiên', tag: '+40 máu tối đa', description: 'Một vò rượu thuốc ngâm đủ thứ rễ cây lạ. Uống vô thấy người khỏe hẳn.', cost: 220 },
-    { id: 'DAN_BAC', name: 'Đạn đúc bạc', tag: '+15% sát thương súng', description: 'Hộp đạn đầu bạc, nghe nói Người Chìm sợ lắm.', cost: 200 },
-    { id: 'BUA_NGAI', name: 'Bùa ngải', tag: 'Một lá bùa', description: 'Lá bùa của ông thầy trên núi xuống. Hên xui.', cost: 130 },
-    { id: 'MIN', name: 'Mìn hẹn giờ', tag: '+5 mìn giẫm', description: 'Năm trái mìn tự chế, gói kỹ trong giấy dầu.', cost: 100 },
-    { id: 'DO_GAN', name: 'Đồ gắn súng', tag: 'Một món đồ gắn', description: 'Ống giảm thanh, lưỡi lê hay đèn pin, mở bao ra mới biết.', cost: 140 },
-    { id: 'VANG', name: 'Thỏi vàng giả', tag: '+6 sắt, +3 dầu', description: 'Không phải vàng, mà đổi được cả mớ vật liệu.', cost: 90 },
+  // Audit2 5.2: moi mon co icon rieng (truoc icon: '' nen tat ca roi ve
+  // fallback set ⚡ cua openPerkDialog).
+  private static readonly BLACK_GOODS: { id: string; name: string; tag: string; description: string; cost: number; icon: string }[] = [
+    { id: 'THUOC_TIEN', name: 'Thuốc tiên', tag: '+40 máu tối đa', description: 'Một vò rượu thuốc ngâm đủ thứ rễ cây lạ. Uống vô thấy người khỏe hẳn.', cost: 220, icon: TACTICAL_ICONS.heart },
+    { id: 'DAN_BAC', name: 'Đạn đúc bạc', tag: '+15% sát thương súng', description: 'Hộp đạn đầu bạc, nghe nói Người Chìm sợ lắm.', cost: 200, icon: TACTICAL_ICONS.grenade },
+    { id: 'BUA_NGAI', name: 'Bùa ngải', tag: 'Một lá bùa', description: 'Lá bùa của ông thầy trên núi xuống. Hên xui.', cost: 130, icon: TACTICAL_ICONS.moon },
+    { id: 'MIN', name: 'Mìn hẹn giờ', tag: '+5 mìn giẫm', description: 'Năm trái mìn tự chế, gói kỹ trong giấy dầu.', cost: 100, icon: TACTICAL_ICONS.mine },
+    { id: 'DO_GAN', name: 'Đồ gắn súng', tag: 'Một món đồ gắn', description: 'Ống giảm thanh, lưỡi lê hay đèn pin, mở bao ra mới biết.', cost: 140, icon: TACTICAL_ICONS.armory },
+    { id: 'VANG', name: 'Thỏi vàng giả', tag: '+6 sắt, +3 dầu', description: 'Không phải vàng, mà đổi được cả mớ vật liệu.', cost: 90, icon: TACTICAL_ICONS.credits },
   ];
 
   private offerBlackMarket() {
     const goods = [...Game.BLACK_GOODS].sort(() => Math.random() - 0.5).slice(0, 3);
     const cards = [
-      ...goods.map((g) => ({ id: g.id, name: `${g.name} · $${g.cost}`, tag: g.tag, description: g.description, icon: '' })),
-      { id: 'SKIP', name: 'Thôi, không mua', tag: 'Giữ tiền', description: 'Ghe chợ đen nhổ neo đi luôn.', icon: '' },
+      ...goods.map((g) => ({ id: g.id, name: `${g.name} · $${g.cost}`, tag: g.tag, description: g.description, icon: g.icon })),
+      { id: 'SKIP', name: 'Thôi, không mua', tag: 'Giữ tiền', description: 'Ghe chợ đen nhổ neo đi luôn.', icon: TACTICAL_ICONS.check },
     ];
     this.state = GameState.PAUSED;
     this.input.clearAll();
