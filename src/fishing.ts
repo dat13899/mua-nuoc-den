@@ -66,7 +66,7 @@ export interface FishingCtx {
   ui: UIController;
   giveCharm: (source: string) => void;
   addDeeds: (n: number) => void;
-  addShake: (intensity: number, duration: number) => void;
+  addShake: (intensity: number) => void;
   /** Them ca vao kho bep (pantry.CA) — cau duoc ca that, khong chi ban lay tien. */
   addFish: (n: number) => void;
   /** Goi khi dinh duoc 1 con ca (de tinh tien do nho viec FISH). */
@@ -194,7 +194,7 @@ export class FishingSystem {
         const a = Math.atan2(f.y - ctx.player.y, f.x - ctx.player.x);
         ctx.player.x += Math.cos(a) * 24;
         ctx.player.y += Math.sin(a) * 24;
-        ctx.addShake(6, 0.2);
+        ctx.addShake(6);
         ctx.particles.spawnFloatingText('Có bàn tay níu dây câu!', f.x, f.y - 30, '#ff8a7a', 14);
       }
       return;

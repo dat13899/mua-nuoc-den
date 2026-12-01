@@ -168,8 +168,8 @@ must(read('src/hud_style.css'), /\.meter-label \{[^}]*white-space: nowrap;/, 'A#
 // A#15: rung trauma summed-sines — cong don, cap 1, decay ve 0 dung yen.
 {
   const cam = new Camera(1280, 800);
-  cam.addShake(9, 0.2);
-  cam.addShake(9, 0.2);
+  cam.addShake(9);
+  cam.addShake(9);
   assert.equal(cam.trauma, 1, 'A#15 trauma cong don, cap 1');
   let maxOff = 0;
   for (let i = 0; i < 30; i++) {

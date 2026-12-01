@@ -38,7 +38,7 @@ export interface SkyCtx {
   particles: ParticleSystem;
   sound: SoundManager;
   ui: UIController;
-  addShake: (intensity: number, duration: number) => void;
+  addShake: (intensity: number) => void;
   onZombieKilled: (z: Zombie) => void;
   setLastHitBy: (s: string) => void;
 }
@@ -108,7 +108,7 @@ export class MeteorShower {
         ctx.chemistry.igniteAt(m.x, m.y, 40, 4);
         if (Math.random() < 0.6) this.skyStones.push({ x: m.x, y: m.y });
       } else ctx.wildlife.splash(m.x, m.y, true);
-      ctx.addShake(Math.hypot(p.x - m.x, p.y - m.y) < 300 ? 6 : 2, 0.3);
+      ctx.addShake(Math.hypot(p.x - m.x, p.y - m.y) < 300 ? 6 : 2);
       ctx.sound.playExplosion();
       m.t = 99;
     }
@@ -199,7 +199,7 @@ export class Waterspout {
       if (Math.random() < 0.35) {
         const side = Math.random() < 0.5 ? -1 : 1;
         this.spout = { x: p.x - side * 700, y: p.y + (Math.random() - 0.5) * 300, vx: side * 70, vy: (Math.random() - 0.5) * 30, t: 0 };
-        ctx.addShake(5, 0.6);
+        ctx.addShake(5);
         ctx.ui.showEventBanner('🌪️ Vòi rồng! Cột nước xoáy đang quét ngang qua, tránh xa ra!', 4500);
       }
     }

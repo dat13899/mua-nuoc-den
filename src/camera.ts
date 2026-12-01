@@ -79,7 +79,7 @@ export class Camera {
   }
 
   /** intensity 2..9 nhu game goi (shakeScale da nhan o game.addShake). */
-  addShake(intensity: number, _duration: number = 0.2) {
+  addShake(intensity: number) {
     this.trauma = Math.min(1, this.trauma + intensity * 0.085);
   }
 
