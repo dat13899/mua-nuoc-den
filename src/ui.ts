@@ -1061,8 +1061,13 @@ export class UIController {
 
     const mw = this.minimapCanvas.width;
     const mh = this.minimapCanvas.height;
-    const sx = mw / terrain.worldWidth;
-    const sy = mh / terrain.worldHeight;
+    // H4: minimap tron 184x184 — ti le dong nhat + letterbox (can giua) de
+    // ban do arena chu nhat khong meo khi ve vao canvas vuong.
+    const s = Math.min(mw / terrain.worldWidth, mh / terrain.worldHeight);
+    const ox = (mw - terrain.worldWidth * s) / 2;
+    const oy = (mh - terrain.worldHeight * s) / 2;
+    const X = (x: number) => ox + x * s;
+    const Y = (y: number) => oy + y * s;
 
     ctx.clearRect(0, 0, mw, mh);
     // Audit2 3.2: minimap arena sang hon — nen toi xanh (#1c2637) thay vi gan
@@ -1073,18 +1078,18 @@ export class UIController {
 
     ctx.fillStyle = 'rgba(120, 80, 40, 0.5)';
     for (const m of terrain.mudPits) {
-      ctx.fillRect(m.x * sx, m.y * sy, m.width * sx, m.height * sy);
+      ctx.fillRect(X(m.x), Y(m.y), m.width * s, m.height * s);
     }
 
     ctx.fillStyle = '#8a9bb8';
     for (const w of terrain.walls) {
-      ctx.fillRect(w.x * sx, w.y * sy, Math.max(1.5, w.width * sx), Math.max(1.5, w.height * sy));
+      ctx.fillRect(X(w.x), Y(w.y), Math.max(1.5, w.width * s), Math.max(1.5, w.height * s));
     }
 
     ctx.fillStyle = 'rgba(255, 94, 58, 0.75)';
     for (const f of terrain.fireZones) {
       ctx.beginPath();
-      ctx.arc(f.x * sx, f.y * sy, Math.max(2, f.radius * sx), 0, Math.PI * 2);
+      ctx.arc(X(f.x), Y(f.y), Math.max(2, f.radius * s), 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1092,26 +1097,26 @@ export class UIController {
       ctx.strokeStyle = '#2de2e6';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(u.x * sx, u.y * sy, Math.max(4, u.radius * sx), 0, Math.PI * 2);
+      ctx.arc(X(u.x), Y(u.y), Math.max(4, u.radius * s), 0, Math.PI * 2);
       ctx.stroke();
     }
 
     for (const b of terrain.barrels) {
       if (!b.isExploded) {
         ctx.fillStyle = b.variant === 'CRYO' ? '#2de2e6' : '#ff5e3a';
-        ctx.fillRect(b.x * sx - 1, b.y * sy - 1, 2.5, 2.5);
+        ctx.fillRect(X(b.x) - 1, Y(b.y) - 1, 2.5, 2.5);
       }
     }
 
     ctx.fillStyle = '#2de2e6';
     for (const t of terrain.turrets) {
-      ctx.fillRect(t.x * sx - 1.5, t.y * sy - 1.5, 3, 3);
+      ctx.fillRect(X(t.x) - 1.5, Y(t.y) - 1.5, 3, 3);
     }
 
     ctx.fillStyle = '#ffb800';
     for (const c of terrain.supplyCrates) {
       ctx.beginPath();
-      ctx.arc(c.x * sx, c.y * sy, 3.6, 0, Math.PI * 2);
+      ctx.arc(X(c.x), Y(c.y), 3.6, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1119,14 +1124,14 @@ export class UIController {
       ctx.strokeStyle = '#2de2e6';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(extractionBeacon.x * sx, extractionBeacon.y * sy, 5.5, 0, Math.PI * 2);
+      ctx.arc(X(extractionBeacon.x), Y(extractionBeacon.y), 5.5, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     for (const d of drops) {
       ctx.fillStyle = d.type === DropType.MEDKIT ? '#34d399' : d.type === DropType.ARMOR ? '#2de2e6' : '#ffb800';
       ctx.beginPath();
-      ctx.arc(d.x * sx, d.y * sy, 2.2, 0, Math.PI * 2);
+      ctx.arc(X(d.x), Y(d.y), 2.2, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1135,17 +1140,17 @@ export class UIController {
       if (z.config.type === 'BOSS') {
         ctx.fillStyle = '#ffb800';
         ctx.beginPath();
-        ctx.arc(z.x * sx, z.y * sy, 4, 0, Math.PI * 2);
+        ctx.arc(X(z.x), Y(z.y), 4, 0, Math.PI * 2);
         ctx.fill();
       } else {
         ctx.fillStyle = z.affix !== 'NONE' ? '#c084fc' : '#ff3b5c';
-        ctx.fillRect(z.x * sx - 1.2, z.y * sy - 1.2, 2.5, 2.5);
+        ctx.fillRect(X(z.x) - 1.2, Y(z.y) - 1.2, 2.5, 2.5);
       }
     }
 
     if (!player.isDead) {
-      const px = player.x * sx;
-      const py = player.y * sy;
+      const px = X(player.x);
+      const py = Y(player.y);
       ctx.fillStyle = 'rgba(45, 226, 230, 0.25)';
       ctx.beginPath();
       ctx.moveTo(px, py);

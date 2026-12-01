@@ -386,8 +386,42 @@ body.river-hud #topcenter .wave-track {
   margin-bottom: 8px;
 }
 
+/* H4: minimap tron 184px (mockup) — vien vang 4px + outline, phim M o
+   goc duoi-trai vong. Khung cat tron canvas (overflow hidden). */
 #rightcol .minimap-frame {
   display: inline-block;
+  /* 192px ngoai = 184px canvas + vien 4px (box-sizing: border-box). */
+  width: 192px;
+  height: 192px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 4px solid #d8b050;
+  outline: 2px solid #241c08;
+  background: #0e2a28;
+}
+
+#minimapCanvas {
+  display: block;
+  width: 184px;
+  height: 184px;
+}
+
+.minimap-key {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  z-index: 2;
+  display: inline-block;
+  min-width: 26px;
+  padding: 1px 6px;
+  text-align: center;
+  background: var(--hud-key-bg);
+  border: 2px solid var(--hud-gold-strong);
+  border-radius: 4px;
+  color: var(--hud-gold);
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1.1;
 }
 
 #rightcol .quest-menu {
@@ -512,8 +546,15 @@ body.river-hud #topcenter .wave-track {
     display: none;
   }
 
+  /* H4: man thap minimap 120px (plan 4.4) — khong an nhu cu. */
   #rightcol .minimap-frame {
-    display: none;
+    width: 128px;
+    height: 128px;
+  }
+
+  #minimapCanvas {
+    width: 120px;
+    height: 120px;
   }
 
   #vitals .op-identity,
