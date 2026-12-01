@@ -128,6 +128,13 @@ const results: Record<string, number> = {};
   results.weatherScreen = bench('weather.renderScreen (bao)', () => w.renderScreen(ctx, 480, 270));
   results.weatherWorld = bench('weather.renderWorld (vong gon nuoc)', () => w.renderWorld(ctx, () => 0.1));
   assert.ok((w as any).drops.length > 200, 'bao phai co >200 giot mua');
+  // R-E#2: mua bake tile — renderScreen o bao chi con ~10 drawImage/khung
+  // (3 lop x 2-4 blit wrap) thay vi ~340 (1 drawImage/giot).
+  drawImageCount.n = 0;
+  for (let i = 0; i < 100; i++) w.renderScreen(ctx, 480, 270);
+  const rainDraws = drawImageCount.n / 100;
+  console.log(`  weather.renderScreen (bao): ~${rainDraws.toFixed(0)} drawImage/khung`);
+  assert.ok(rainDraws >= 2 && rainDraws <= 16, 'R-E#2: mua bao phai <=16 drawImage/khung (tile cuon, khong ve tung giot)');
 }
 // 3. Atmosphere: suong sang + la rung + dom dom, moi muc chat luong
 for (const q of ['THAP', 'VUA', 'CAO'] as const) {
