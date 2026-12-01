@@ -398,6 +398,17 @@ body.river-hud #topcenter .wave-track {
   width: 300px;
 }
 
+/* H9 (chong lan a): khi phu de narrator hien thi an luon hop chat. Game da
+   bat/tat class body.narrator-showing moi khung (ui.ts setNarratorShowing)
+   nhung truoc day KHONG CO rule CSS nao dung no, nen o 844 pill chat thu
+   gon de len nua trai phu de (anh hud-merge-h8-844 / h9-overlap-a-before),
+   va o 1280 phu de dai chay duoi panel chat mo. Prompt E canvas thi H8 1.8
+   da an san khi narrator hien — chi con chat la chua duoc an. Phu de chi
+   hien ~5-7s/cau, chat hien lai ngay sau do, badge chua doc giu nguyen. */
+body.narrator-showing .chat-box {
+  display: none !important;
+}
+
 /* H5: hotbar DOM — 6 o bam duoc, goc trai-duoi (mockup bottom:28px). */
 #hotbar {
   position: absolute;

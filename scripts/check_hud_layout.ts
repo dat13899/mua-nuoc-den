@@ -115,6 +115,19 @@ check('hint nghi an sau khi nghi 1 lan/ngay (restedNight gate)',
 check('badge M minimap neo vao khung tron (position:relative)',
   /#rightcol \.minimap-frame\s*\{[^}]*position:\s*relative/.test(read('src/hud_style.css')));
 
+// ------------------------------------------------- (e) H9: chong lan phu de
+// (a) Phu de narrator vs chat: game da bat/tat body.narrator-showing moi
+// khung (ui.ts setNarratorShowing) nhung truoc H9 khong co rule CSS nao
+// dung no — o 844 pill chat thu gon de len nua trai phu de, o 1280 phu de
+// dai chay duoi panel chat mo. Khoa: CSS phai an hop chat khi class bat.
+check('chat an khi phu de narrator hien (body.narrator-showing)',
+  /body\.narrator-showing\s+\.chat-box\s*\{[^}]*display:\s*none/.test(read('src/hud_style.css')));
+// Prompt E canvas thi H8 1.8 da an san khi narrator hien (game.ts showPrompt
+// gate !narrator.current()) — khoa de khoi hoi quy:
+check('prompt E an khi phu de narrator hien (H8 1.8, showPrompt gate)',
+  read('src/game.ts').includes('!this.narrator.current()')
+  && /showPrompt = .*&& !this\.narrator\.current\(\)/.test(read('src/game.ts')));
+
 // ----------------------------------------------------------------- tong ket
 if (failures.length > 0) {
   console.error(`check_hud_layout: FAIL (${failures.length}/${active} active)`);
