@@ -168,6 +168,17 @@ export class Weather {
         // 2/3 con lai dap xuong day man, nghi 0.55s roi moi roi lai.
         d.restUntil = this.clock + REST_TIME;
         d.y = viewH - 1;
+        if (d.layer === 2 && this.splashes.length < 160) {
+          // P5: vong gon noi dung cho giot dap — renderWorld tu phan biet
+          // vong tren nuoc (depthAt > 0.02) vs giot ban tren bun.
+          const sc = camera.getVirtualScale();
+          const sway = Math.sin(this.clock * 1.5 + d.phase) * d.swayAmp;
+          this.splashes.push({
+            x: camera.x + (d.x + sway - viewW / 2) / sc,
+            y: camera.y + (viewH - 1 - viewH / 2) / sc,
+            t: 0,
+          });
+        }
       }
     }
 
