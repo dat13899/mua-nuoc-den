@@ -11,6 +11,7 @@ import {
   WAVE_TARGET_GOOD, WAVE_TARGET_GOOD_STRETCH, WAVE_TARGET_FAIR, POOL_GROWTH_MAX,
   RATIO_MIN_GOOD, RATIO_MIN_GOOD_W20, RATIO_MIN_FAIR,
 } from './sim_vo_tan';
+import { voTanMoney } from './sim_vo_tan_money';
 import {
   SECTOR_DEFS, SECTOR_ZONE_LEVEL, SECTOR_ZONE_R, placeSectors, sectorFloodZones, pickWetPointInRect, pickPointInRect,
   type SectorRect, type SectorWorldInfo,
@@ -309,6 +310,39 @@ function mulberry32(seed: number): () => number {
   ok(renderSrc.includes("case 'GROVE_SHRINE'"), 'renderPoi chua ve GROVE_SHRINE');
   ok(gameSrc.includes('c.shrine === shrine'), 'cache nightBlessingEffects chua tinh shrineBuff');
   ok(gameSrc.includes('this.shrineBuff = null'), 'startNewRun chua reset shrineBuff');
+}
+
+// --- 11. V2-5: khoa cung vung chua mo + bat bien tien M6 (cau truc, khong phai muc tieu) ---
+{
+  const root11 = new URL('..', import.meta.url).pathname;
+  const gameSrc = fs.readFileSync(root11 + 'src/game.ts', 'utf8');
+  // Khoa cung: chan BUOC VAO vung chua mo trong keepOutOfDeepWater, bat ke do sau
+  // diem cu (lim = depthAt(diem cu) cho phep loi vao neu diem tiep can da ngap
+  // do quang zone tran ra ngoai rect — probe V2-5 bat duoc 1 seed di lot).
+  ok(gameSrc.includes('const secNew = sectorAt(this.sectors, p.x, p.y);'), 'thieu khoa cung secNew trong keepOutOfDeepWater');
+  ok(gameSrc.includes("if (secNew && !sectorAt(this.sectors, x0, y0) && this.sectorZones.has(secNew.def.id))"), 'khoa cung chua chan dung buoc vao (diem cu ngoai, diem moi trong)');
+  ok(gameSrc.includes('Nước còn sâu — ${secNew.def.name} mở đêm ${secNew.def.unlockNight}'), 'khoa cung chua bao ten vung + dem mo');
+  // Xuong (hasSkiff) van duoc qua vung khoa (thiet ke §6.3): early return phai dung TRUOC secNew.
+  const skiffIdx = gameSrc.indexOf('this.hasSkiff || this.raftT > 0');
+  const secNewIdx = gameSrc.indexOf('const secNew = sectorAt(this.sectors, p.x, p.y);');
+  ok(skiffIdx !== -1 && secNewIdx !== -1 && skiffIdx < secNewIdx, 'hasSkiff phai bypass truoc khoa cung');
+  // Mo vung chay TRUOC startNextWave trong khoi chap toi (huong spawn moi ap dung ngay dem do).
+  const duskIdx = gameSrc.indexOf('checkSectorUnlocks()');
+  const waveIdx = gameSrc.indexOf('startNextWave()', duskIdx);
+  ok(duskIdx !== -1 && waveIdx !== -1 && waveIdx > duskIdx, 'checkSectorUnlocks phai chay truoc startNextWave');
+  // M6 (cau truc): sink/faucet theo dung moc dem — khong khoa muc tieu surplus
+  // (sim do duoc CHUA DAT: gioi dem 20 thang du +$157.613, de V4/parent quyet).
+  const base = { killRate: 1, withSinks: true, withMieuOffer: true, collectRate: 1 };
+  ok(voTanMoney(3, base).sinks === 0, 'song toi dem 3 sink phai = $0');
+  ok(voTanMoney(5, base).sinks === 300, 'song toi dem 5 sink phai = $300 (Ben Phu)');
+  ok(voTanMoney(12, base).sinks === 300, 'song toi dem 12 sink phai = $300');
+  ok(voTanMoney(20, base).sinks === 800, 'song toi dem 20 sink phai = $800 (Ben Phu + Mieu)');
+  ok(voTanMoney(30, base).sinks === 800, 'song toi dem 30 sink phai = $800');
+  ok(voTanMoney(19, base).faucet === 0, 'truoc dem 20 faucet mieu phai = $0');
+  ok(voTanMoney(20, base).faucet === 60, 'dem 20 faucet mieu phai = $60');
+  ok(voTanMoney(30, base).faucet === 660, 'dem 30 faucet mieu phai = $660 (11 ngay x $60)');
+  ok(voTanMoney(20, { ...base, withSinks: false }).sinks === 0, 'tat sink thi sinks phai = $0');
+  ok(voTanMoney(20, { ...base, withMieuOffer: false }).faucet === 0, 'tat cung mieu thi faucet phai = $0');
 }
 
 if (fails.length) { console.error('check_vo_tan: FAIL\n- ' + fails.join('\n- ')); process.exit(1); }

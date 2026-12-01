@@ -11156,6 +11156,21 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const p = this.player;
     this.deepWarnT = Math.max(0, this.deepWarnT - dt);
     if (!d || this.hasSkiff || this.raftT > 0 || p.isDead || this.onMonkeyBridge(p.x, p.y)) return;
+    // V2-5: khoa cung — chan BUOC VAO vung chua mo bat ke do sau diem cu.
+    // (lim = depthAt(diem cu) cho phep loi vao neu diem tiep can da ngap do
+    // quang zone tran ra ngoai rect; probe V2-5 bat duoc 1 seed di lot duoc
+    // vao Ben Phu luc khoa.) Chi chan buoc vao (diem cu ngoai, diem moi
+    // trong) de nguoi da o trong (khong the xay ra khi choi that) van di ra duoc.
+    const secNew = sectorAt(this.sectors, p.x, p.y);
+    if (secNew && !sectorAt(this.sectors, x0, y0) && this.sectorZones.has(secNew.def.id)) {
+      p.x = x0;
+      p.y = y0;
+      if (this.deepWarnT <= 0) {
+        this.deepWarnT = 6;
+        this.particles.spawnFloatingText(`Nước còn sâu — ${secNew.def.name} mở đêm ${secNew.def.unlockNight}`, p.x, p.y - 60, '#9fd0e8', 11);
+      }
+      return;
+    }
     const MAX = 0.12;
     const lim = Math.max(MAX, d.depthAt(x0, y0));
     if (d.depthAt(p.x, p.y) <= lim + 0.001) return;
