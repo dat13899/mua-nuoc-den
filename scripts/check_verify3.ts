@@ -17,4 +17,10 @@ assert.ok(gameSrc.includes("'.touch-act-dash'"), 'wart1: khung thoai phai do rec
 assert.ok(gameSrc.includes('sayBoxBottom'), 'wart1: phai tinh day khung thoai (sayBoxBottom) truoc khi doi len');
 assert.ok(gameSrc.includes("tc.classList.contains('touch-visible')"), 'wart1: chi doi khung khi dieu khien cam ung dang hien');
 
+// Wart2: khi dang xay tren cam ung doc, nut XAY doi sang mep phai (ngang tam
+// nut BAN dang an) thay vi o goc trai-duoi de len o 1 cua hang o xay.
+assert.ok(cssSrc.includes('Fix verify3 wart2'), 'style.css thieu fix verify3 wart2 (nut XAY khi dang xay)');
+assert.ok(cssSrc.includes('body.build-mode #touchControls .touch-side'), 'wart2: phai doi cum nut phu (chi con XAY) khi build-mode');
+assert.ok(cssSrc.includes('bottom: 246px'), 'wart2: cum XAY khi xay phai ngang tam nut BAN (bottom 246px)');
+
 console.log('check_verify3: OK');

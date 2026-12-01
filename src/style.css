@@ -2835,6 +2835,16 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
     width: 104px;
     flex-wrap: wrap;
   }
+  /* Fix verify3 wart2: khi dang xay, cum nut phu chi con nut XAY nhung van
+     o goc trai-duoi (bottom 80px) nen de len goc trai-duoi o 1 cua hang o
+     xay — doi cum sang mep phai, ngang tam nut BAN (dang an khi xay), van
+     cham duoc de thoat buildMode. */
+  body.build-mode #touchControls .touch-side {
+    left: auto;
+    right: 12px;
+    bottom: 246px;
+    width: auto;
+  }
   /* The chuong thu gon khi doc: tieu de nho lai, chu phu nho lai. */
   .chapter-card { padding: 12px 16px 14px; }
   .chapter-card-title { font-size: 28px; }
