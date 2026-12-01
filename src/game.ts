@@ -1876,7 +1876,7 @@ export class Game {
         this.moonShadow = mz;
         this.moonShadowLured = false;
         this.packWarn.push({ x: mz.x, y: mz.y, t: 8 });
-        this.ui.showEventBanner('🌕 BÓNG TRĂNG! Đêm trăng máu có một Người Chìm khổng lồ trồi lên — đạn thường không xuyên nổi nó, chỉ đạn bạc mới xuyên được. Gõ mõ đình mà dụ nó ra khỏi làng!', 6500);
+        this.ui.showEventBanner('🌕 BÓNG TRĂNG! Đêm trăng máu có một Người Chìm khổng lồ trồi lên — đạn không chạm được nó — gõ mõ đình dụ nó ra khỏi làng!', 6500);
       }
       if (this.stormActive) {
         this.stormActive = false;
@@ -8826,7 +8826,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.player.restoreArmor(20);
     this.player.activeWeapon.instantRefillMag(true);
     this.onZombieKilled(best);
-    this.particles.spawnFloatingText('⚔️ KẾT LIỄU! +20 ÁO TƠI · ĐẦY BĂNG', best.x, best.y - 34, '#ffb800', 14);
+    this.particles.spawnFloatingText('⚔️ KẾT LIỄU! +20 GIÁP · ĐẦY BĂNG', best.x, best.y - 34, '#ffb800', 14);
   }
 
   private shatterCryoVat(vat: { x: number; y: number; radius: number; health: number; isShattered: boolean }) {
@@ -17793,7 +17793,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.particles.spawnFloatingText('+35 MÁU', this.player.x, this.player.y - 30, '#4ade80', 15);
         } else if (drop.type === DropType.ARMOR) {
           this.player.restoreArmor(35);
-          this.particles.spawnFloatingText('+35 ÁO TƠI', this.player.x, this.player.y - 30, '#38bdf8', 15);
+          this.particles.spawnFloatingText('+35 GIÁP', this.player.x, this.player.y - 30, '#38bdf8', 15);
         } else if (drop.type === DropType.AMMO) {
           for (let w = 1; w < this.player.weapons.length; w++) {
             this.player.weapons[w].addReserveAmmo(Math.ceil(this.player.weapons[w].config.ammoPackAmount * 0.65));
