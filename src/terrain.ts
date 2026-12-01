@@ -2153,7 +2153,7 @@ export class TerrainManager {
         r('#d8b050', -4, -16, 4, 2);
       }
     } else if (GameAssets.isReady(barrelImg)) {
-      // 16x14 native -> 32x28 world units (exact 1:1 texel)
+      // 32x28 native -> 32x28 world units (1 texel = 1 world unit, x2)
       ctx.drawImage(barrelImg, -16, -28, 32, 28);
     } else {
       ctx.fillStyle = isCryo ? '#1b7394' : '#992b2b';
