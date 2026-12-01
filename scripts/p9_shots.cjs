@@ -1,5 +1,5 @@
-// P9prep — bo anh chuan baseline giua chung (master 5be587e: P0–P4+P6, chua P5/P7/P8).
-// Usage: node scripts/p9_shots.cjs <tag>   e.g. node scripts/p9_shots.cjs base
+// P9prep — bo anh chuan (chay tren master sau merge P5: d878fa3).
+// Usage: node scripts/p9_shots.cjs <tag>   e.g. node scripts/p9_shots.cjs p5
 // Chup cung seed/map/trang thai, 2 co landscape (1280x800 + 844x390):
 //   - 5 thoi diem: binh minh / trua / chieu / chap toi / dem (thoi tiet trong)
 //   - mua to luc trua (g.weather.force(1)), desktop + landscape
@@ -146,8 +146,8 @@ function meanRGB(pngPath, rect) {
     await grade(`desktop-${name}`);
     await shot(`desktop-${name}`);
   }
-  // Mua to luc trua (P5 chua merge — anh nay la baseline "mua cu" 2 lop de
-  // doi chieu sau khi P5 merge; vet mua se khac sau rebase).
+  // Mua to luc trua (P5 da merge — anh nay la mua 3 lop de doi chieu voi
+  // baseline "mua cu" 2 lop p9prep-base-*-mua-trua.png).
   await page.evaluate(() => {
     const g = window.game;
     g.dayCycle.time01 = 0.25; g.dayCycle.update(0);
