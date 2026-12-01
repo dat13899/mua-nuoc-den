@@ -179,8 +179,10 @@ const LOW_WATER = 0.12;
 const SHORE_REF_LINE = LOW_WATER + 0.155;
 /** P1: cap khoang cach toi bo (cell WATER_RES = 4 world): >15 cell (~60 world) coi nhu giua song. */
 const SHORE_DIST_CAP = 15;
-/** P1: cap khoang cach huong (cell): du cho dai sang ven bo doi dien nang (10 cell) + du phong. */
-const SHORE_DIR_CAP = 24;
+/** P1: cap khoang cach huong (cell, Uint8): phai lon hon nua be ngang song
+ *  (song rong ~150 cell) — cap 24 lam moi o giua song co dOpp = dSun = cap,
+ *  f = 0.5 khap noi, dai sang chi con vai tram pixel (fix 4). */
+const SHORE_DIR_CAP = 120;
 
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
@@ -366,6 +368,27 @@ export class DeltaWorld {
   setTime(time01: number) {
     this.tide = 0.5 - 0.5 * Math.cos((time01 - 0.25) * Math.PI * 2);
     this.waterLine = LOW_WATER + this.tide * (0.31 + this.floodBoost) + this.surge;
+    // P1: huong nang theo cung ngay/dem — giong cong thuc shadowDir trong
+    // day_cycle.ts (arc 0->PI ban ngay, 0.45+sin(arc)*0.25 lech ve truoc de bong
+    // van thay duoc). Dai sang nam ve phia doi dien mat troi = huong bong do.
+    const arc = (time01 < 0.5 ? time01 / 0.5 : (time01 - 0.5) / 0.5) * Math.PI;
+    let dx = -Math.cos(arc);
+    let dy = 0.45 + Math.sin(arc) * 0.25;
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len;
+    dy /= len;
+    const night = time01 > 0.55 && time01 < 0.95;
+    // Ngay: manh nhat luc troi dung bong (sin arc = 1); dem: vet trang yeu hon.
+    const strength = night ? 0.45 : 0.55 + 0.45 * Math.sin(arc);
+    const sector = Math.round(((Math.atan2(dy, dx) / (Math.PI * 2)) * 16 + 16) % 16);
+    const key = sector * 20 + Math.round(strength * 10) * 2 + (night ? 1 : 0);
+    if (key !== this.waterSkyKey) {
+      this.waterSkyKey = key;
+      this.skyDirX = dx;
+      this.skyDirY = dy;
+      this.skyStrength = strength;
+      this.waterSkyDirty = true;
+    }
   }
 
   // ---------------------------------------------------------------- spawning
@@ -1254,18 +1277,34 @@ export class DeltaWorld {
    * P1 SpriteCook: khoang cach toi bo gan nhat (cell, Chebyshev 2-pass, cap
    * SHORE_DIST_CAP) — bake 1 lan cung waterElev o muc tham chieu SHORE_REF_LINE.
    * 0 = kho (chi doc o o nuoc). Dai sau key theo truong nay thay vi chi theo
-   * do sau: vien sang <3 cell, giua toi >7 cell (bai ao). Step 2 se chuyen
-   * ve private khi rebuildWater doc chung.
+   * do sau: vien sang <3 cell, giua toi >7 cell (bai ao).
    */
-  shoreDist: Uint8Array | null = null;
+  private shoreDist: Uint8Array | null = null;
   /**
    * P1: khoang cach toi bo gan nhat theo 4 huong chinh (cell, cap SHORE_DIR_CAP),
    * thu tu [+x dong, -x tay, +y nam, -y bac] — phuc vu dai sang troi: dai sang
    * nam sat bo doi dien mat troi/trang (doc tu day_cycle shadowDir).
    */
-  shoreDir: Uint8Array[] | null = null;
+  private shoreDir: Uint8Array[] | null = null;
   /** P1: thoi gian bake truong bo (ms) — kiem chung ngan sach sinh map (<50 ms). */
   shoreBakeMs = 0;
+
+  /**
+   * P1: dai sang troi — huong + do manh hien tai (tinh trong setTime, cung
+   * cong thuc cung ngay/dem voi day_cycle.ts shadowDir: arc 0->PI ban ngay,
+   * mat troi dong->nam->tay; dem trang the cho). Dai sang nam ve phia doi
+   * dien mat troi = phia bong do chi toi (skyDir). Luong tu hoa thanh key:
+   * 16 huong + 10 muc manh + ngay/dem — chi rebuild khi key doi.
+   */
+  private skyDirX = 0;
+  private skyDirY = 1;
+  private skyStrength = 0;
+  private waterSkyKey = -1;
+  private waterSkyDirty = false;
+  /** Gia tri dai sang ma lan rebuild hien tai dang ve (chup o luc bat dau rebuild). */
+  private waterTargetSkyDirX = 0;
+  private waterTargetSkyDirY = 1;
+  private waterTargetSkyStrength = 0;
 
   /**
    * P1: bake truong khoang cach toi bo (Chebyshev 2-pass: moi o nuoc = so cell
@@ -1360,6 +1399,10 @@ export class DeltaWorld {
       this.waterRebuilding = true;
       this.waterRow = 0;
       this.waterTargetLine = this.waterLine;
+      this.waterTargetSkyDirX = this.skyDirX;
+      this.waterTargetSkyDirY = this.skyDirY;
+      this.waterTargetSkyStrength = this.skyStrength;
+      this.waterSkyDirty = false;
     }
     const y0 = this.waterRow;
     const y1 = Math.min(h, y0 + rowsBudget);
@@ -1375,6 +1418,13 @@ export class DeltaWorld {
     const WET = pack(36, 26, 18, 80);
     const DAMP = pack(52, 40, 26, 45);
     const WET_SHINE = pack(120, 110, 90, 60);
+    // P1: dai sang troi — WATER_RAMP[9] #eef4e0 (step 3 doi sang doc tu ramp).
+    const SKY = pack(238, 244, 224, 200);
+
+    // P1: dao nghich huong nang tinh 1 lan cho ca rebuild (moi o nuoc dung
+    // phep nhan thay vi 4 phep chia khi do khoang cach doc tia).
+    const skyInvX = 1 / Math.max(0.01, Math.abs(this.waterTargetSkyDirX));
+    const skyInvY = 1 / Math.max(0.01, Math.abs(this.waterTargetSkyDirY));
 
     const flood = this.floodZones.some((z) => z.amount > 0 && z.level > this.waterLine);
     for (let y = y0; y < y1; y++) {
@@ -1391,6 +1441,57 @@ export class DeltaWorld {
           else if (d < 0.13) c = b < (d - 0.07) / 0.06 ? DEEP : MID;
           else if (d < 0.22) c = b < (d - 0.13) / 0.09 ? ABYSS : DEEP;
           else c = ABYSS;
+          // P1 SpriteCook: dai sau key them theo khoang cach toi bo (bai ao:
+          // vien sang <3 cell, giua toi >7 cell) + dai sang troi theo huong
+          // nang. Chi ap khi nuoc du sau de thay day khong ap dao (d > 0.03);
+          // ho den (BLACK) giu bang mau rieng, khong dung.
+          const sd = this.shoreDist;
+          const sDir = this.shoreDir;
+          if (sd && sDir && !black && d > 0.03) {
+            const idx = y * w + x;
+            const sc = sd[idx];
+            if (sc <= 1) c = b < 0.5 ? LAP : SHALLOW;
+            else if (sc === 2) c = SHALLOW;
+            else if (sc === 3) c = b < 0.5 ? SHALLOW : MID;
+            else if (sc >= 8) {
+              // Giua song toi them 1 nac (MID->DEEP); giu DEEP lam vong chuyen,
+              // khong day het ve ABYSS (lan sua truoc bet giai tone).
+              if (c === MID) c = DEEP;
+            }
+            // Dai sang troi + gradient ngang song (sc >= 2: dai nam ngay duoi
+            // bo doi dien, ca o nuoc nong — nhu bai ao). f = vi tri ngang song
+            // theo huong nang: 0 = sat bo doi dien nang (sang), 1 = sat bo
+            // phia mat troi (toi), tinh tu khoang cach 2 bo doi nhau
+            // (dOpp + dSun) — song rong thi giua song f ~ 0.5, khong co dai.
+            // Khoang cach doc tia = MIN 2 thanh phan truc: tia cheo cham bo
+            // theo thanh phan gan nhat (noi suy co trong so lam tia cheo "xa
+            // bo" gap doi khi song chay doc truc — loi nay lam dai bien mat
+            // o fix truoc, probe dem duoc SKY 0.0%). Dem thanh vet trang
+            // (skyStrength thap hon, xem setTime).
+            if (sc >= 2) {
+              const sx = this.waterTargetSkyDirX;
+              const sy = this.waterTargetSkyDirY;
+              let dOpp = 250;
+              if (sx > 0.01) dOpp = Math.min(dOpp, sDir[0][idx] * skyInvX);
+              else if (sx < -0.01) dOpp = Math.min(dOpp, sDir[1][idx] * skyInvX);
+              if (sy > 0.01) dOpp = Math.min(dOpp, sDir[2][idx] * skyInvY);
+              else if (sy < -0.01) dOpp = Math.min(dOpp, sDir[3][idx] * skyInvY);
+              let dSun = 250;
+              if (sx < -0.01) dSun = Math.min(dSun, sDir[0][idx] * skyInvX);
+              else if (sx > 0.01) dSun = Math.min(dSun, sDir[1][idx] * skyInvX);
+              if (sy < -0.01) dSun = Math.min(dSun, sDir[2][idx] * skyInvY);
+              else if (sy > 0.01) dSun = Math.min(dSun, sDir[3][idx] * skyInvY);
+              const f = dOpp / Math.max(1, dOpp + dSun);
+              // Gradient rong: nuoc sau sang dan 1 nac ve phia bo doi dien
+              // (ABYSS->DEEP, dither theo f).
+              if (d > 0.07 && sc >= 4 && c === ABYSS && f < 0.5 && b < (0.5 - f) * 0.9) c = DEEP;
+              // Dai sang: pixel SKY (#eef4e0) tap trung sat bo doi dien, mo
+              // dan trong nua be ngang song (f < 0.5).
+              const band = Math.max(0, 1 - f / 0.5);
+              const skyP = this.waterTargetSkyStrength * band * band;
+              if (b < skyP * 0.4) c = SKY;
+            }
+          }
         } else if (d > -0.05) {
           // Bùn ướt vừa lộ khi nước rút (đậm, có vệt bóng trời) rồi khô dần ra ngoài
           // (nhạt): vệt bờ ướt-khô chạy theo triều, để mắt thấy được mực nước lên xuống
@@ -1454,7 +1555,7 @@ export class DeltaWorld {
     const waterWasDirty = this.waterDirty;
     if (!this.waterCanvas) this.rebuildWater();
     else if (this.waterRebuilding) this.rebuildWater(40);
-    else if (this.waterDirty || Math.abs(this.waterDrawnLine - this.waterLine) > 0.0025) {
+    else if (this.waterDirty || this.waterSkyDirty || Math.abs(this.waterDrawnLine - this.waterLine) > 0.0025) {
       // a sluice or flood changes the mask outright: redo it at once; the tide creeping can take a few frames
       const now = this.waterDirty;
       this.waterDirty = false;
