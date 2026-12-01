@@ -8072,6 +8072,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.village.buildMode = false;
         return;
       }
+      // A4-HUD (A4): Esc dong bang phim tat (H) truoc khi mo menu tam dung
+      // — truoc day Esc mo pause nhung bang phim van mo, che het man hinh.
+      if (this.ui.isControlsHelpOpen()) {
+        this.ui.toggleControlsHelp();
+        return;
+      }
       this.openPauseMenu();
       return;
     }
@@ -13753,6 +13759,22 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     dot(this.player.x, this.player.y, '#1a0a08', s + 4);
     dot(this.player.x, this.player.y, '#ffffff', s + 2);
   }
+  /** A4-HUD (A7): khung ban do lon — gioi han theo viewport tru vung HUD
+    (dock + hotbar + EXP o duoi ~150px, pill ngay/gio o tren ~56px) thay
+    vi chi theo chieu rong; truoc day o 844 day ban do + chu thich chui
+    sau hotbar, o 1280 chu thich cung bi hotbar che. */
+  private bigMapRect(unit: number): { W: number; Hm: number; x0: number; y0: number } {
+    const d = this.terrain.delta!;
+    let W = Math.round(Math.min(this.viewWidth * 0.7, unit * 300));
+    let Hm = Math.round((W * d.worldH) / d.worldW);
+    const maxHm = Math.max(120, this.viewHeight - 206);
+    if (Hm > maxHm) {
+      Hm = maxHm;
+      W = Math.round((Hm * d.worldW) / d.worldH);
+    }
+    return { W, Hm, x0: Math.round(this.viewWidth / 2 - W / 2), y0: 56 };
+  }
+
   private renderMiniMap(o: TextOverlay) {
     const d = this.terrain.delta;
     if (!d) return;
@@ -13781,10 +13803,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     // Big map (M): giu nguyen tren game canvas, giua man hinh.
     o.draw((ctx, u) => {
-      const W = Math.round(Math.min(this.viewWidth * 0.7, u * 300));
-      const Hm = Math.round((W * d.worldH) / d.worldW);
-      const x0 = Math.round(this.viewWidth / 2 - W / 2);
-      const y0 = Math.round(this.viewHeight / 2 - Hm / 2);
+      const { W, Hm, x0, y0 } = this.bigMapRect(u);
       if (!this.miniBase || this.miniT <= 0 || this.miniBase.width < W) {
         this.miniT = 5;
         this.buildMiniBase(W, Hm);
@@ -13803,13 +13822,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.drawMiniMapContent(ctx, x0, y0, W, Hm, s, Math.max(1, Math.round(u / 2)));
       ctx.restore();
     });
-    if (this.bigMap) o.text('BẢN ĐỒ · M để đóng', this.viewWidth / 2, Math.round(this.viewHeight / 2 + (Math.min(this.viewWidth * 0.7, o.unit * 300) * d.worldH) / d.worldW / 2 + o.unit * 8), '#f0e0c0', 7);
+    if (this.bigMap) {
+      const r = this.bigMapRect(o.unit);
+      o.text('BẢN ĐỒ · M để đóng', this.viewWidth / 2, Math.round(r.y0 + r.Hm - o.unit * 9), '#f0e0c0', 7);
+    }
     // Vong 19 — cai thien C: ban do lon hien ten khu vuc, khoi mo duong
     if (this.bigMap) {
-      const W = Math.round(Math.min(this.viewWidth * 0.7, o.unit * 300));
-      const Hm = Math.round((W * d.worldH) / d.worldW);
-      const x0 = Math.round(this.viewWidth / 2 - W / 2);
-      const y0 = Math.round(this.viewHeight / 2 - Hm / 2);
+      const { W, Hm, x0, y0 } = this.bigMapRect(o.unit);
       const sx = W / d.worldW;
       const sy = Hm / d.worldH;
       const label = (x: number, y: number, text: string) => {
@@ -19729,7 +19748,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // (~126u o 1280, ~140u o 844) o ca 2 co; x=5u sat mep trai.
     // (o.text nhan toa do CSS px nen phai nhan o.unit; textBaseline='middle'
     // nen y la tam dong chu, can cach vitals >7px.)
-    o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms · khung ${this.perfFrameMs.toFixed(1)}ms`, Math.round(o.unit * 5), Math.round(o.unit * 78), fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'left');
+    // A4-HUD (A11): man thap (<=500px) ve FPS o y co dinh 96 CSS px — y=78u
+    // phu thuoc zoom (o zoom 405 chi con 75px, de len hang pill $/Hon/Cap
+    // o y~65-78); vitals DOM co dinh theo CSS px nen y co dinh moi an
+    // toan moi zoom.
+    const fpsY = this.viewHeight <= 500 ? 96 : Math.round(o.unit * 78);
+    o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms · khung ${this.perfFrameMs.toFixed(1)}ms`, Math.round(o.unit * 5), fpsY, fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'left');
   }
 
   /** Materials strip (bottom left) and, in build mode, the blueprint bar */
