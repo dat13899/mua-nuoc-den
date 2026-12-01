@@ -857,6 +857,15 @@ body.quest-open #skills {
     top: 8px;
   }
 
+  /* Rescan-fix-ui (R-D#3): chat mo day o man thap che dong text dau hop
+     nghi (844: overlap 142x94, elementFromPoint tra ve chat-tab) — day
+     hop nghi sang phai 160px khoi vung chat (chat mo rong toi x=370;
+     hop moi x=388..776, van trong viewport 844). Chi man thap
+     (max-height:500px); desktop chat o trai-duoi khong cham hop nghi. */
+  body.chat-open #topcenter .intermission-bar {
+    transform: translateX(160px);
+  }
+
   /* H3: man thap 2 pill ve 1 hang (plan 4.3), co 18px — an <br> giua 2 pill. */
   #topcenter br {
     display: none;

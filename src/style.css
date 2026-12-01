@@ -316,6 +316,13 @@ body.overlay-open .objective-panel { display: none; }
    Cung ho: the Meo (.note-card) an khi bat ky overlay nao mo (D#5). */
 body.overlay-open .intermission-bar { display: none !important; }
 body.overlay-open .note-card { display: none !important; }
+/* Rescan-fix-ui (R-D#2): the Meo phut dau che o chat o 844 (overlap
+   320x126, elementFromPoint tra ve noteCardText) — chat mo KHONG phai
+   overlay nen rule overlay-open cua D#5 khong an the. An the khi chat
+   mo (display:none, khoi phai doi z-index — do thuc te z-index mau
+   thuan CSS ghi do stacking context khac nhau). Timer cua the van
+   chay nen dong chat trong 4,5s thi the hien lai phan con lai. */
+body.chat-open .note-card { display: none !important; }
 /* Fix text quest menu: KHONG an body menu khi co prompt E gan do nua.
    Quy tac cu (audit2 4.1) hop ly voi checklist tu dong, nhung menu nay do
    nguoi choi CHU DONG an mo — an di thi menu gan nhu khong bao gio mo duoc
