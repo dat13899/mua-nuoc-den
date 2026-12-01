@@ -33,7 +33,7 @@ assert.ok(keys.size >= 5, `phai co >=5 loai buff khac nhau, thay ${[...keys]}`);
 // Game noi: nau xong gan buff cho dem nay, gop vao nightBlessingEffects, reset khi run moi.
 assert.ok(game.includes('private dishBuff: Partial<BlessingEffects> | null = null;'), 'game thieu field dishBuff');
 assert.ok(game.includes('this.dishBuffNight = this.nightNumber;'), 'nau xong phai gan dishBuffNight = dem nay');
-assert.ok(game.includes('if (!this.dishBuff || this.dishBuffNight !== this.nightNumber) return base;'), 'nightBlessingEffects phai het buff khi sang dem moi');
+assert.ok(game.includes('const dish = this.dishBuff && this.dishBuffNight === this.nightNumber ? this.dishBuff : null;'), 'nightBlessingEffects phai het buff khi sang dem moi');
 assert.ok(game.includes('this.dishBuff = null;\n    this.dishBuffNight = -1;'), 'startNewRun phai reset dishBuff');
 assert.ok(game.includes('${buff.label}'), 'thong bao nau xong phai ghi buff');
 

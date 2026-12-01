@@ -627,15 +627,21 @@ export const ENDLESS_DMG_BASE_COST = 500;
 export const ENDLESS_DMG_COST_STEP = 100;
 /** Moi lan ren tang bao nhieu sat thuong (vinh vien). */
 export const ENDLESS_DMG_PER_STEP = 0.08; // H7 3.3: +5% -> +8%/lan (sim wave 10-15)
+/** V1 (sim_vo_tan): tu lan ren thu 9 tro di, moi lan ren manh hon (+10%). */
+export const ENDLESS_DMG_PER_STEP_AFTER_8 = 0.10;
+/** V1 (sim_vo_tan): tu lan ren thu 9 tro di, gia tang cham lai (+50/lan). */
+export const ENDLESS_DMG_COST_STEP_AFTER_8 = 50;
 
 /** Gia ren lan tiep theo (Hon) theo so lan da ren. */
 export function endlessDmgCost(meta: RogueMetaData): number {
-  return ENDLESS_DMG_BASE_COST + ENDLESS_DMG_COST_STEP * Math.max(0, meta.dmgBonus);
+  const n = Math.max(0, meta.dmgBonus);
+  return ENDLESS_DMG_BASE_COST + ENDLESS_DMG_COST_STEP * Math.min(n, 8) + ENDLESS_DMG_COST_STEP_AFTER_8 * Math.max(0, n - 8);
 }
 
 /** Nhan sat thuong tu so lan da ren (1 = chua ren). */
 export function endlessDmgMult(meta: RogueMetaData | undefined | null): number {
-  return 1 + ENDLESS_DMG_PER_STEP * Math.max(0, meta?.dmgBonus ?? 0);
+  const n = Math.max(0, meta?.dmgBonus ?? 0);
+  return 1 + ENDLESS_DMG_PER_STEP * Math.min(n, 8) + ENDLESS_DMG_PER_STEP_AFTER_8 * Math.max(0, n - 8);
 }
 
 /** Ren suc manh: tru Hon theo gia lan nay, tang 1 lan ren. Tra false neu thieu Hon. */

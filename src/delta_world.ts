@@ -714,7 +714,7 @@ export class DeltaWorld {
     let best: DeltaPoi | null = null;
     let bestD = range;
     for (const poi of this.pois) {
-      if ((poi.done && poi.kind !== 'SHRINE') || !this.isExposed(poi)) continue;
+      if ((poi.done && poi.kind !== 'SHRINE' && poi.kind !== 'RUINED_SHRINE') || !this.isExposed(poi)) continue;
       const d = Math.hypot(poi.x - x, poi.y - y);
       if (d < bestD) {
         bestD = d;

@@ -135,6 +135,7 @@ import { rollRequests, type VillageRequest, type RequestKind } from './requests'
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, renderMarketBoatReflection, MARKET_GOODS, type MarketBoat } from './market';
 import { placeSluices, updateSluices, renderSluice, type Sluice } from './sluice';
+import { placeSectors, sectorAt, sectorFloodZones, pickWetPointInRect, pickPointInRect, type PlacedSector, type SectorFloodZone, type SectorId, type SectorRect } from './sectors';
 import { placeTombs, renderTomb, type Tomb } from './tombs';
 import { spawnBoat, updateBoats, renderBoat, renderBoatReflection, type Boat } from './boats';
 import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
@@ -434,6 +435,10 @@ export class Game {
   private blessedNight = -1;
   /** Cống: sluice gates that flood the lowland around them when opened */
   private sluices: Sluice[] = [];
+  /** V2: 5 vung mo dan theo dem — dat luc setup run theo lang that cua seed. */
+  private sectors: PlacedSector[] = [];
+  /** Zone ngap dang khoa tung vung (go khi mo vung); vung mo = khong con trong map. */
+  private sectorZones: Map<SectorId, SectorFloodZone[]> = new Map();
   private sluiceRedrawT = 0;
   /**
    * Thử ý chí (after Darkest Dungeon's affliction/virtue check): the first time fear hits 100 in a night,
@@ -534,6 +539,9 @@ export class Game {
   private bridgeWear = 0;
   /** Vong 7 — lao ngu phu o ben: sang som ghe nghe chuyen (moi tuan 1 lan) thi hoc moi cau dac biet, cau dem dinh ca hiem gap doi ca tuan */
   private fisherman: { x: number; y: number; state: string } | null = null;
+  // V2-3: Ben Phu — xay 1 lan/run ($300 + 10 go), mo 2 sap tre/dau (re hon cho lang)
+  private benPhuBuilt = false;
+  private benPhuVendors: { x: number; y: number; vendorKind: 'TRE' | 'DAU' }[] | null = null;
   /** Vong 17 — chuong bo cau dua thu: gui thu $5 mot lan/ngay, sang sau bo cau ve mang qua tu xom ben */
   private pigeonCoop: { x: number; y: number; sentDay: number } | null = null;
   /** Gánh rong ghé sân làng (vòng 38-44): vị trí + ngày đã mua của cả 7 gánh nằm trong VendorSystem. */
@@ -1655,6 +1663,7 @@ export class Game {
     if (crossed(0.52)) {
       this.cinemaT = 2.5;
       this.nightNumber++;
+      this.checkSectorUnlocks(); // V2-1: mo vung den moc (truoc startNextWave)
       this.healer = null;
       // Vong 7 — cai thien D: tuan nao da hoc moi cau, chieu toi nao lao ngu phu cung bieu lang 1 con ca cau duoc
       if (this.baitUntil > this.nightNumber) {
@@ -4972,6 +4981,22 @@ export class Game {
       }
       return true;
     }
+    // V2-3: 2 sap Ben Phu — mua truc tiep, moi lan 1 mon (re hon cho lang: tre $10 vs $12, dau $13 vs $15)
+    if (this.benPhuVendors) {
+      for (const v of this.benPhuVendors) {
+        if (Math.hypot(v.x - this.player.x, v.y - this.player.y) >= 60) continue;
+        const price = v.vendorKind === 'TRE' ? 10 : 13;
+        if (this.player.cash < price) {
+          this.particles.spawnFloatingText('Không đủ tiền (cần $' + price + ')', v.x, v.y - 60, '#f87171', 11);
+          return true;
+        }
+        this.player.cash -= price;
+        this.village.res[v.vendorKind] += 1;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(v.vendorKind === 'TRE' ? '+1 bó tre ($10)' : '+1 can dầu ($13)', v.x, v.y - 60, '#f0c040', 12);
+        return true;
+      }
+    }
     for (const n of this.hornetNests) {
       if (n.state !== 'DOWN' || Math.hypot(n.x - this.player.x, n.y - this.player.y) > 60) continue;
       if (this.swarms.some((s) => s.nest === n)) {
@@ -5106,7 +5131,7 @@ export class Game {
       return true;
     }
     const poi = delta.findInteractable(this.player.x, this.player.y, 80);
-    if (!poi) return false;
+    if (!poi) return this.tryBenPhuBuild();
     const say = (text: string, color = '#fff4b0') => this.particles.spawnFloatingText(text, poi.x, poi.y - 44, color, 13);
 
     switch (poi.kind) {
@@ -5167,6 +5192,23 @@ export class Game {
         say('+$90');
         this.sound.playPickup();
         break;
+      case 'BIG_CACHE':
+        // V2-2: ruong den Ho Den — thuong lon hon ruong thuong gap ~3 lan
+        poi.done = true;
+        this.player.cash += 250;
+        this.spawner.rollDrop(
+          poi.x,
+          poi.y + 26,
+          {
+            shotgun: this.player.weapons[1].isUnlocked,
+            rifle: this.player.weapons[2].isUnlocked,
+            grenade: this.player.weapons[3].isUnlocked,
+          },
+          true
+        );
+        say('+$250 · Rương Hồ Đen');
+        this.sound.playPickup();
+        break;
       case 'BOAT': {
         poi.done = true;
         const tesla = this.player.weapons[5];
@@ -5192,6 +5234,52 @@ export class Game {
         say('+25 MÁU TỐI ĐA', '#ffd27a');
         this.sound.playPickup();
         break;
+      case 'RUINED_SHRINE': {
+        // V2-4: Mieu Hoang — trung tu 1 lan ($500 + 10 go, lam luc nao cung duoc),
+        // roi cung 10 Hon -> $60, 1 lan/ngay, chi ban ngay.
+        if (!poi.done) {
+          const v = this.meta.data.village;
+          if (this.player.cash < 500 || v.wood < 10) {
+            say('Trùng tu miếu cần $500 + 10 gỗ', '#f87171');
+          } else {
+            this.player.cash -= 500;
+            v.wood -= 10;
+            poi.done = true;
+            this.sound.playAchievement();
+            this.ui.showEventBanner('🏚️ Miếu Hoang đã trùng tu xong: mái ngói mới, bát nhang sạch. Sáng ra cúng 10 Hồn, Mẹ Nước Đen phù hộ $60.', 6000);
+            say('Miếu đã trùng tu!');
+          }
+        } else if (this.dayCycle.isNight) {
+          say('Đêm rồi — sáng hãy cúng miếu', '#f0c040');
+        } else if (this.mieuOfferNight === this.nightNumber) {
+          say('Hôm nay đã cúng rồi', '#f0c040');
+        } else if (this.meta.data.meta.hon < 10) {
+          say('Cúng miếu cần 10 Hồn', '#f87171');
+        } else {
+          this.meta.data.meta.hon -= 10;
+          this.player.cash += 60;
+          this.mieuOfferNight = this.nightNumber;
+          this.sound.playPickup();
+          say('+$60 · Mẹ Nước Đen chứng');
+        }
+        break;
+      }
+      case 'GROVE_SHRINE': {
+        // V2-4: mieu nho Rung Duoc — cung 5 Hon -> danh manh +10% dem nay, 1 lan/ngay.
+        if (this.groveOfferNight === this.nightNumber) {
+          say('Hôm nay đã cúng rồi', '#f0c040');
+        } else if (this.meta.data.meta.hon < 5) {
+          say('Cúng miếu nhỏ cần 5 Hồn', '#f87171');
+        } else {
+          this.meta.data.meta.hon -= 5;
+          this.shrineBuff = { damageMult: 1.1 };
+          this.shrineBuffNight = this.nightNumber;
+          this.groveOfferNight = this.nightNumber;
+          this.sound.playAchievement();
+          say('Miếu chứng: đêm nay đánh mạnh hơn 10%');
+        }
+        break;
+      }
       case 'SURVIVOR': {
         poi.done = true;
         const home =
@@ -5222,6 +5310,48 @@ export class Game {
     if (poi.page && (poi.kind !== 'BENCH' || !this.meta.data.journal.includes(poi.page))) this.discoverPage(poi.page);
     this.syncAllUI();
     return true;
+  }
+
+  /** V2-3: xay Ben Phu ($300 + 10 go) — chi khi dung trong vung Ben Phu da mo,
+   * chua xay, va khong co POI nao gan hon (POI uu tien hon, da xu ly truoc). */
+  private tryBenPhuBuild(): boolean {
+    if (this.benPhuBuilt || this.sectorZones.has('benPhu')) return false;
+    if (sectorAt(this.sectors, this.player.x, this.player.y)?.def.id !== 'benPhu') return false;
+    const v = this.meta.data.village;
+    if (this.player.cash < 300 || v.wood < 10) {
+      this.particles.spawnFloatingText('Xây Bến Phụ cần $300 + 10 gỗ', this.player.x, this.player.y - 60, '#f87171', 12);
+      return true;
+    }
+    this.player.cash -= 300;
+    v.wood -= 10;
+    this.benPhuBuilt = true;
+    this.placeBenPhuVendors();
+    this.sound.playAchievement();
+    this.ui.showEventBanner('⚓ Bến Phụ đã xây xong: 2 sạp tre ($10) + dầu ($13) mở bán — rẻ hơn chợ làng. Ghe buôn cập bến, dân làng có thêm chỗ mua hàng.', 6000);
+    return true;
+  }
+
+  /** V2-3: dat 2 sap trong rect Ben Phu — cho kho, cach nhau >=150, cach POI >=150
+   * (de E mua hang khong tranh voi E dao ruong/hai do). */
+  private placeBenPhuVendors(): void {
+    const sc = this.sectors.find((s) => s.def.id === 'benPhu');
+    const d = this.terrain.delta;
+    if (!sc || !d) return;
+    const placed: { x: number; y: number }[] = [];
+    const vendors: { x: number; y: number; vendorKind: 'TRE' | 'DAU' }[] = [];
+    for (const kind of ['TRE', 'DAU'] as const) {
+      let spot: { x: number; y: number } | null = null;
+      for (let a = 0; a < 6 && !spot; a++) {
+        const s = this.drySpotInRect(sc.rect, 150, placed);
+        if (!s) break;
+        if (d.pois.some((p) => Math.hypot(p.x - s.x, p.y - s.y) < 150)) continue;
+        spot = s;
+      }
+      if (!spot) continue;
+      placed.push(spot);
+      vendors.push({ x: spot.x, y: spot.y, vendorKind: kind });
+    }
+    this.benPhuVendors = vendors;
   }
 
   /** Elements the player can fuse right now: you need a weapon of that element in hand. */
@@ -5261,10 +5391,16 @@ export class Game {
         return 'E: ĐỌC';
       case 'CACHE':
         return 'E: ĐÀO RƯƠNG';
+      case 'BIG_CACHE':
+        return 'E: ĐÀO RƯƠNG ĐEN';
       case 'BOAT':
         return 'E: LỤC GHE';
       case 'SHRINE':
         return poi.done ? (this.dayCycle.isNight ? (!this.bellRung ? 'E: ĐÁNH CHUÔNG' : 'Chuông miếu (mỗi đêm một lần)') : this.talismanDay === this.nightNumber ? 'Mai vẽ bùa tiếp' : 'E: VẼ BÙA ($15)') : 'E: THẮP NHANG';
+      case 'RUINED_SHRINE':
+        return !poi.done ? 'E: TRÙNG TU MIẾU ($500 + 10 GỖ)' : this.dayCycle.isNight ? 'Miếu đã trùng tu (sáng cúng tiếp)' : this.mieuOfferNight === this.nightNumber ? 'Đã cúng hôm nay' : 'E: CÚNG MIẾU (10 HỒN → $60)';
+      case 'GROVE_SHRINE':
+        return this.groveOfferNight === this.nightNumber ? 'Đã cúng hôm nay' : 'E: CÚNG MIẾU NHỎ (5 HỒN → ĐÁNH MẠNH +10% ĐÊM NAY)';
       case 'SURVIVOR':
         return 'E: CỨU NGƯỜI';
       case 'LANTERN':
@@ -5601,6 +5737,8 @@ export class Game {
     this.bridgeBuilt = false;
     this.bridgeWear = 0;
     this.fisherman = null;
+    this.benPhuBuilt = false;
+    this.benPhuVendors = null;
     this.healer = null;
     this.baitUntil = -1;
     this.baitWeek = -1;
@@ -5850,6 +5988,10 @@ export class Game {
     this.blessingApplied = null;
     this.dishBuff = null;
     this.dishBuffNight = -1;
+    this.shrineBuff = null;
+    this.shrineBuffNight = -1;
+    this.mieuOfferNight = -1;
+    this.groveOfferNight = -1;
     this.hordeAdaptation = 'NONE';
     this.nightKills = { FIRE: 0, SHOCK: 0, BLAST: 0, LEAD: 0 };
     this.lastHitBy = 'không rõ';
@@ -6641,6 +6783,30 @@ export class Game {
       this.sluices = placeSluices(2, delta.worldW, delta.worldH, (x, y) => delta.elevationAt(x, y), (x, y) => delta.depthAt(x, y), (x, y) =>
         Math.hypot(x - delta.village.x, y - delta.village.y) < 300 || delta.houses.some((hs) => x > hs.x - 60 && x < hs.x + hs.w + 60 && y > hs.y - 60 && y < hs.y + hs.h + 60));
       delta.floodZones = this.sluices.map((s) => s.zone);
+      // V2-1: dat 5 vung khoa theo lang that cua seed nay + ngap nuoc khoa vung.
+      // Vung mo suy tu nightNumber (khong luu rieng) nen khong can migrate save.
+      this.sectors = placeSectors({
+        worldW: delta.worldW,
+        worldH: delta.worldH,
+        village: delta.village,
+        isDry: (x, y) => delta.elevationAt(x, y) >= 0.15,
+        rectBlocked: (r) => {
+          const cx = Math.max(r.x, Math.min(delta.village.x, r.x + r.w));
+          const cy = Math.max(r.y, Math.min(delta.village.y, r.y + r.h));
+          if (Math.hypot(cx - delta.village.x, cy - delta.village.y) < delta.village.r + 120) return true;
+          if (delta.pois.some((q) => (q.kind === 'SHRINE' || q.kind === 'GAUGE' || q.kind === 'BOAT' || q.kind === 'SKIFF' || q.kind === 'BENCH' || q.kind === 'SURVIVOR') && q.x > r.x - 80 && q.x < r.x + r.w + 80 && q.y > r.y - 80 && q.y < r.y + r.h + 80)) return true;
+          if (delta.houses.some((hs) => hs.x < r.x + r.w + 40 && hs.x + hs.w > r.x - 40 && hs.y < r.y + r.h + 40 && hs.y + hs.h > r.y - 40)) return true;
+          const b0 = delta.layout.boardwalks[0];
+          if (b0 && b0.x < r.x + r.w + 120 && b0.x + b0.w > r.x - 120 && b0.y < r.y + r.h + 120 && b0.y + b0.h > r.y - 120) return true;
+          return false;
+        },
+      });
+      this.sectorZones = new Map();
+      for (const sc of this.sectors) {
+        const zs = sectorFloodZones(sc.rect);
+        this.sectorZones.set(sc.def.id, zs);
+        delta.floodZones.push(...zs);
+      }
       {
         let px = delta.village.x + 200;
         let py = delta.village.y + 140;
@@ -6760,7 +6926,12 @@ export class Game {
       this.sound.setAmbience('RIVER');
       this.spawner.currentWave = 0;
       this.spawner.nightBossVariant = 'TYRANT';
-      this.spawner.spawnPicker = (p) => delta.pickNightSpawn(p.x, p.y);
+      this.spawner.spawnPicker = (p) => {
+        // V2-2: quai tran ra tu vung da mo thay vi chi tu song chung
+        const sec = this.pickSectorSpawnPoint(p);
+        if (sec) return sec;
+        return delta.pickNightSpawn(p.x, p.y);
+      };
       this.ui.showEventBanner(`🌅 ${getMapMeta(DELTA_MAP).name} · Ngày 1 — nước ròng thì đi dò bí mật, đêm xuống thì giữ làng.`, 5200);
     } else {
       this.dayCycle = new DayCycle();
@@ -10985,6 +11156,21 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const p = this.player;
     this.deepWarnT = Math.max(0, this.deepWarnT - dt);
     if (!d || this.hasSkiff || this.raftT > 0 || p.isDead || this.onMonkeyBridge(p.x, p.y)) return;
+    // V2-5: khoa cung — chan BUOC VAO vung chua mo bat ke do sau diem cu.
+    // (lim = depthAt(diem cu) cho phep loi vao neu diem tiep can da ngap do
+    // quang zone tran ra ngoai rect; probe V2-5 bat duoc 1 seed di lot duoc
+    // vao Ben Phu luc khoa.) Chi chan buoc vao (diem cu ngoai, diem moi
+    // trong) de nguoi da o trong (khong the xay ra khi choi that) van di ra duoc.
+    const secNew = sectorAt(this.sectors, p.x, p.y);
+    if (secNew && !sectorAt(this.sectors, x0, y0) && this.sectorZones.has(secNew.def.id)) {
+      p.x = x0;
+      p.y = y0;
+      if (this.deepWarnT <= 0) {
+        this.deepWarnT = 6;
+        this.particles.spawnFloatingText(`Nước còn sâu — ${secNew.def.name} mở đêm ${secNew.def.unlockNight}`, p.x, p.y - 60, '#9fd0e8', 11);
+      }
+      return;
+    }
     const MAX = 0.12;
     const lim = Math.max(MAX, d.depthAt(x0, y0));
     if (d.depthAt(p.x, p.y) <= lim + 0.001) return;
@@ -10996,8 +11182,107 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (this.deepWarnT <= 0) {
       this.deepWarnT = 6;
-      this.particles.spawnFloatingText('Nước sâu quá, lội không nổi. Phải tìm cầu mà qua', p.x, p.y - 60, '#9fd0e8', 11);
+      // V2-1: loi vao vung khoa thi bao ten vung + dem mo thay vi tin chung
+      const sec = sectorAt(this.sectors, p.x, p.y);
+      if (sec && this.sectorZones.has(sec.def.id)) {
+        this.particles.spawnFloatingText(`Nước còn sâu — ${sec.def.name} mở đêm ${sec.def.unlockNight}`, p.x, p.y - 60, '#9fd0e8', 11);
+      } else {
+        this.particles.spawnFloatingText('Nước sâu quá, lội không nổi. Phải tìm cầu mà qua', p.x, p.y - 60, '#9fd0e8', 11);
+      }
     }
+  }
+
+  /** V2-1: mo vung den moc — go zone ngap cua vung do + bao hieu. Goi truoc
+   * startNextWave (cung khoi crossed(0.52)) de huong spawn moi ap dung ngay dem do. */
+  private checkSectorUnlocks(): void {
+    const d = this.terrain.delta;
+    if (!d) return;
+    for (const sc of this.sectors) {
+      if (sc.def.unlockNight !== this.nightNumber) continue;
+      const zs = this.sectorZones.get(sc.def.id);
+      if (zs && zs.length) {
+        d.floodZones = d.floodZones.filter((z) => !zs.includes(z));
+        d.waterDirty = true;
+      }
+      this.sectorZones.delete(sc.def.id);
+      this.ui.showEventBanner(sc.def.blurb, 6000);
+      this.spawnSectorContents(sc); // V2-2: POI + tai nguyen cua vung
+    }
+  }
+
+  /** V2-2: sinh noi dung vung luc mo — goi sau khi go zone ngap (depthAt
+   * luc nay da la do sau that, khong con boost cua vung nay). */
+  private spawnSectorContents(sc: PlacedSector): void {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const placed: { x: number; y: number }[] = [];
+    const rect = sc.rect;
+    if (sc.def.id === 'rungDuoc') {
+      // Cum duoc: 10 cay duoc (MANGROVE) — ran gio, choi am, noi ca
+      for (let i = 0; i < 10; i++) {
+        const s = this.drySpotInRect(rect, 70, placed);
+        if (!s) break;
+        placed.push(s);
+        d.palms.push({ x: s.x, y: s.y, kind: 'MANGROVE' });
+        this.parallax.trees.push({ id: d.palms.length, x: s.x, y: s.y, kind: 'MANGROVE' });
+      }
+      // V2-4: mieu nho Rung Duoc — cung 5 Hon -> danh manh +10% dem nay
+      const g = this.drySpotInRect(rect, 120, placed);
+      if (g) d.pois.push({ id: 'rungduoc-shrine', kind: 'GROVE_SHRINE', x: g.x, y: g.y, elev: d.elevationAt(g.x, g.y), done: false });
+    } else if (sc.def.id === 'baiCan') {
+      // Bai can: 6 dua (PALM — ban duoc bang sung, 3 trai/cay) + xac ghe
+      for (let i = 0; i < 6; i++) {
+        const s = this.drySpotInRect(rect, 90, placed);
+        if (!s) break;
+        placed.push(s);
+        d.palms.push({ x: s.x, y: s.y, kind: 'PALM' });
+        this.parallax.trees.push({ id: d.palms.length, x: s.x, y: s.y, kind: 'PALM' });
+      }
+      const c = this.drySpotInRect(rect, 120, placed);
+      if (c) d.pois.push({ id: 'baican-wreck', kind: 'CACHE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
+    } else if (sc.def.id === 'hoDen') {
+      // Ho Den: ruong den lon (+$250) — thuong mo vung muon nhat
+      const c = this.drySpotInRect(rect, 120, placed);
+      if (c) d.pois.push({ id: 'hoden-cache', kind: 'BIG_CACHE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
+    } else if (sc.def.id === 'mieuHoang') {
+      // Mieu Hoang: mieu do — trung tu $500 + 10 go, roi cung 10 Hon -> $60/ngay
+      const c = this.drySpotInRect(rect, 120, placed);
+      if (c) d.pois.push({ id: 'mieuhoang-shrine', kind: 'RUINED_SHRINE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
+    }
+    // benPhu: ben + thuong nhan o V2-3.
+  }
+
+  /** Diem kho trong rect (depthAt 0, cao do >= 0.15), cach cac diem da dat. */
+  private drySpotInRect(rect: SectorRect, minGap: number, placed: { x: number; y: number }[]): { x: number; y: number } | null {
+    const d = this.terrain.delta;
+    if (!d) return null;
+    for (let i = 0; i < 40; i++) {
+      const x = rect.x + 40 + Math.random() * (rect.w - 80);
+      const y = rect.y + 40 + Math.random() * (rect.h - 80);
+      if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.15) continue;
+      if (placed.some((p) => Math.hypot(p.x - x, p.y - y) < minGap)) continue;
+      return { x, y };
+    }
+    return null;
+  }
+
+  /** V2-2: diem spawn dem trong vung da mo — quai tran ra tu vung moi mo
+   * (35% so lan spawn dem). Boss dem (chua spawn) co 50% xuat hien tu Ho Den
+   * neu Ho Den da mo. */
+  private pickSectorSpawnPoint(playerPos: { x: number; y: number }): { x: number; y: number } | null {
+    const d = this.terrain.delta;
+    if (!d || !this.dayCycle.isNight) return null;
+    const unlocked = this.sectors.filter((s) => !this.sectorZones.has(s.def.id));
+    if (!unlocked.length) return null;
+    let pool = unlocked;
+    const hoDen = unlocked.find((s) => s.def.id === 'hoDen');
+    if (hoDen && this.spawner.bossStillPending && Math.random() < 0.5) pool = [hoDen];
+    else if (Math.random() > 0.35) return null;
+    const sec = pool[Math.floor(Math.random() * pool.length)];
+    // Uu tien diem uot (quai loi tu nuoc); trieu thap khong co nuoc thi
+    // lay diem kho trong vung — huong moi van giu, khong roi ve song chung.
+    return pickWetPointInRect(sec.rect, (x, y) => d.depthAt(x, y) >= 0.05, playerPos.x, playerPos.y, 520)
+      ?? pickPointInRect(sec.rect, playerPos.x, playerPos.y, 520);
   }
 
   /** Puddles, the duck pen, footprints, rice fields, hyacinth rafts and grass stubble: flat on the ground */
@@ -13614,6 +13899,21 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ctx.fillStyle = c;
       ctx.fillRect(Math.round(x0 + x * sx - r / 2), Math.round(y0 + y * sy - r / 2), r, r);
     };
+    // V2-1: vung chua mo — to mo + khoa tren ban do nho
+    ctx.save();
+    for (const sc of this.sectors) {
+      if (!this.sectorZones.has(sc.def.id)) continue;
+      ctx.fillStyle = 'rgba(8,16,32,0.55)';
+      ctx.fillRect(x0 + sc.rect.x * sx, y0 + sc.rect.y * sy, sc.rect.w * sx, sc.rect.h * sy);
+      ctx.strokeStyle = 'rgba(160,200,240,0.8)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x0 + sc.rect.x * sx, y0 + sc.rect.y * sy, sc.rect.w * sx, sc.rect.h * sy);
+      ctx.fillStyle = '#cfe0f8';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🔒', x0 + (sc.rect.x + sc.rect.w / 2) * sx, y0 + (sc.rect.y + sc.rect.h / 2) * sy + 3);
+    }
+    ctx.restore();
     // the view rectangle
     const cam = this.camera;
     const tl = cam.screenToWorld(0, 0);
@@ -13624,6 +13924,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.dinh) dot(this.dinh.x, this.dinh.y, '#e8c050', s + 2);
     // Vong 17 — cai thien A: ban do hien them lao ngu phu o ben va thay lang ghe lang, khoi phai nho mo
     if (this.fisherman) dot(this.fisherman.x, this.fisherman.y, '#a8d8f0', s);
+    if (this.benPhuVendors) for (const v of this.benPhuVendors) dot(v.x, v.y, '#f0c040', s);
     if (this.healer) dot(this.healer.x, this.healer.y, '#7ac85a', s + 1);
     if (this.stranded) dot(this.stranded.x, this.stranded.y, '#5ad0ff', s + 2);
     if (this.turtle) dot(this.turtle.x, this.turtle.y, '#ffd040', s + 3);
@@ -16730,25 +17031,36 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private blessingApplied: { dmg: number; rof: number; maxHp: number } | null = null;
   /** Audit 10.6: cache hiệu quả phước đêm nay — nightBlessingEffects() trước đây
    * merge buff món ăn lại 5+ lần/khung; giờ chỉ merge khi đêm/phước/buff đổi. */
-  private blessingEffectsCache: { night: number; blessing: NightBlessingId | null; boost: boolean; dish: Partial<BlessingEffects> | null; dishNight: number; effects: BlessingEffects } | null = null;
+  private blessingEffectsCache: { night: number; blessing: NightBlessingId | null; boost: boolean; dish: Partial<BlessingEffects> | null; dishNight: number; shrine: Partial<BlessingEffects> | null; shrineNight: number; effects: BlessingEffects } | null = null;
   /** Audit 2.6: buff mon an dem nay (gop vao nightBlessingEffects, het dem la het). */
   private dishBuff: Partial<BlessingEffects> | null = null;
   private dishBuffNight = -1;
+  /** V2-4: phuoc nho mieu Rung Duoc (5 Hon, 1 dem) + ngay cung 2 mieu. */
+  private shrineBuff: Partial<BlessingEffects> | null = null;
+  private shrineBuffNight = -1;
+  private mieuOfferNight = -1;
+  private groveOfferNight = -1;
 
   /** Hiệu quả phước đêm nay (mặc định = không đổi khi chưa chọn) + buff món ăn đêm nay. */
   private nightBlessingEffects(): BlessingEffects {
     const raw = this.nightBlessing ? NIGHT_BLESSING_DEFS[this.nightBlessing].effects : BLESSING_EFFECTS_DEFAULT;
     const base = this.nightBlessingOfferedBoost && this.nightBlessing ? boostBlessingEffects(raw) : raw; // H7 3.6
-    if (!this.dishBuff || this.dishBuffNight !== this.nightNumber) return base;
-    // Audit 10.6: chi merge buff mon an khi dem/phuoc/buff doi (goi 5+ lan/khung).
+    // V2-4: gop them phuoc nho mieu Rung Duoc (chi dem cung) cung cach nhu buff mon an.
+    const dish = this.dishBuff && this.dishBuffNight === this.nightNumber ? this.dishBuff : null;
+    const shrine = this.shrineBuff && this.shrineBuffNight === this.nightNumber ? this.shrineBuff : null;
+    if (!dish && !shrine) return base;
+    // Audit 10.6: chi merge buff khi dem/phuoc/buff doi (goi 5+ lan/khung).
     const c = this.blessingEffectsCache;
-    if (c && c.night === this.nightNumber && c.blessing === this.nightBlessing && c.boost === this.nightBlessingOfferedBoost && c.dish === this.dishBuff && c.dishNight === this.dishBuffNight) return c.effects;
+    if (c && c.night === this.nightNumber && c.blessing === this.nightBlessing && c.boost === this.nightBlessingOfferedBoost && c.dish === dish && c.dishNight === this.dishBuffNight && c.shrine === shrine && c.shrineNight === this.shrineBuffNight) return c.effects;
     const merged: BlessingEffects = { ...base };
-    for (const [k, v] of Object.entries(this.dishBuff)) {
-      const key = k as keyof BlessingEffects;
-      merged[key] = (k.endsWith('Mult') ? (merged[key] as number) * (v as number) : (merged[key] as number) + (v as number)) as never;
+    for (const buff of [dish, shrine]) {
+      if (!buff) continue;
+      for (const [k, v] of Object.entries(buff)) {
+        const key = k as keyof BlessingEffects;
+        merged[key] = (k.endsWith('Mult') ? (merged[key] as number) * (v as number) : (merged[key] as number) + (v as number)) as never;
+      }
     }
-    this.blessingEffectsCache = { night: this.nightNumber, blessing: this.nightBlessing, boost: this.nightBlessingOfferedBoost, dish: this.dishBuff, dishNight: this.dishBuffNight, effects: merged };
+    this.blessingEffectsCache = { night: this.nightNumber, blessing: this.nightBlessing, boost: this.nightBlessingOfferedBoost, dish, dishNight: this.dishBuffNight, shrine, shrineNight: this.shrineBuffNight, effects: merged };
     return merged;
   }
 
@@ -18214,6 +18526,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.fisherman && !this.dayCycle.isNight && this.dayCycle.time01 <= 0.2 && Math.hypot(this.fisherman.x - this.player.x, this.fisherman.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.fisherman.x, this.fisherman.y - 70);
         this.promptScreen = { label: this.baitWeek === Math.floor(this.nightNumber / 7) ? `MỒI CÂU TUẦN NÀY CÒN HIỆU NGHIỆM (còn ${this.baitUntil - this.nightNumber} đêm)` : 'NGHE LÃO NGƯ PHỦ DẠY CÂU (miễn phí, mỗi tuần 1 lần)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.benPhuVendors && this.benPhuVendors.some((v) => Math.hypot(v.x - this.player.x, v.y - this.player.y) < 60)) {
+        const v = this.benPhuVendors.find((s) => Math.hypot(s.x - this.player.x, s.y - this.player.y) < 60)!;
+        const s = this.camera.worldToScreen(v.x, v.y - 70);
+        this.promptScreen = { label: v.vendorKind === 'TRE' ? 'MUA BÓ TRE $10 (ĐANG CÓ ' + this.village.res.TRE + ')' : 'MUA CAN DẦU $13 (ĐANG CÓ ' + this.village.res.DAU + ')', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.benPhuBuilt && !this.sectorZones.has('benPhu') && sectorAt(this.sectors, this.player.x, this.player.y)?.def.id === 'benPhu') {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        const afford = this.player.cash >= 300 && this.meta.data.village.wood >= 10;
+        this.promptScreen = { label: afford ? 'XÂY BẾN PHỤ ($300 + 10 GỖ)' : 'XÂY BẾN PHỤ (CẦN $300 + 10 GỖ)', x: s.x, y: s.y };
       } else if (!promptPoi && this.teller && !this.dayCycle.isNight && Math.hypot(this.teller.x - this.player.x, this.teller.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.teller.x, this.teller.y - 60);
         this.promptScreen = { label: this.tellerDay === this.nightNumber ? 'ĐÃ XEM QUẺ' : 'XEM QUẺ ($20)', x: s.x, y: s.y };
@@ -18250,6 +18570,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.lostKid && this.camera.isVisible(this.lostKid.x, this.lostKid.y, 30)) this.depthQueue.push(this.lostKid.y, 35, this.lostKid);
     if (this.wanderer && this.camera.isVisible(this.wanderer.x, this.wanderer.y, 30)) this.depthQueue.push(this.wanderer.y, 46, this.wanderer);
     if (this.fisherman && this.camera.isVisible(this.fisherman.x, this.fisherman.y, 60)) this.depthQueue.push(this.fisherman.y, 46, this.fisherman);
+    if (this.benPhuVendors) for (const v of this.benPhuVendors) if (this.camera.isVisible(v.x, v.y, 60)) this.depthQueue.push(v.y, 46, v);
     for (const c of this.crocs) if (this.camera.isVisible(c.x, c.y, 90)) this.depthQueue.push(c.y, 37, c);
     if (this.dinh) { const dm = dinhMetrics(this.dinhLv); if (this.camera.isVisible(this.dinh.x, this.dinh.y - dm.h / 2, Math.max(dm.w, dm.h) / 2 + 20)) this.depthQueue.push(this.dinh.y, 39, this.dinh); }
     if (this.well && this.camera.isVisible(this.well.x, this.well.y, 60)) this.depthQueue.push(this.well.y, 41, this.well);
@@ -18419,8 +18740,26 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           break;
         }
         case 46: {
-          const w = item.ref as { x: number; y: number; state: string };
-          drawVillager(ctx, w.x, w.y, 'FISHER', this.runClock, false);
+          const w = item.ref as { x: number; y: number; state: string; vendorKind?: 'TRE' | 'DAU' };
+          if (w.vendorKind) {
+            // V2-3: sap Ben Phu — nguoi ban dung sau quay hang
+            drawVillager(ctx, w.x, w.y, 'VENDOR', this.runClock, true);
+            ctx.fillStyle = '#6a4a24';
+            ctx.fillRect(w.x - 18, w.y - 8, 36, 8);
+            ctx.fillStyle = '#8a6a34';
+            ctx.fillRect(w.x - 18, w.y - 8, 36, 2);
+            if (w.vendorKind === 'TRE') {
+              ctx.fillStyle = '#3a7a3a';
+              ctx.fillRect(w.x - 12, w.y - 16, 8, 8);
+              ctx.fillRect(w.x + 4, w.y - 16, 8, 8);
+            } else {
+              ctx.fillStyle = '#d88a1a';
+              ctx.fillRect(w.x - 10, w.y - 18, 8, 10);
+              ctx.fillRect(w.x + 2, w.y - 18, 8, 10);
+            }
+          } else {
+            drawVillager(ctx, w.x, w.y, 'FISHER', this.runClock, false);
+          }
           if (w.state === 'LOST') {
             ctx.fillStyle = '#f0d8a0';
             ctx.font = 'bold 16px sans-serif';
