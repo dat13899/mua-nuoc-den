@@ -12,6 +12,8 @@ import assert from 'node:assert/strict';
 import { DayCycle } from '../src/day_cycle';
 import { Weather } from '../src/weather';
 import { Atmosphere } from '../src/atmosphere';
+import { TallGrass } from '../src/grass';
+import type { Clump } from '../src/grass';
 import { Camera } from '../src/camera';
 import { qualityGates, leafCountFor } from '../src/graphics_quality';
 import { FpsCounter } from '../src/fps_counter';
@@ -146,6 +148,20 @@ for (const q of ['THAP', 'VUA', 'CAO'] as const) {
     a.renderWorld(ctx, 2000, 1000, 960, 540, 10, 1, () => 0.1);
   });
   assert.ok(qualityGates(q).bloom >= 0);
+}
+// R-E#3: co tran 240 cum/khung + suong thua gap doi (hang 36 -> 72 world,
+// puff cao 28 -> 56 de van phu kin).
+{
+  const tg = new TallGrass(2400, 1800, () => true);
+  const standing: Clump[] = [];
+  tg.collectStanding(0, 0, 1920, 1080, () => false, standing);
+  console.log(`  tall grass (co day 1920x1080): ${standing.length} cum/khung`);
+  assert.ok(standing.length >= 200 && standing.length <= 280, 'R-E#3: co day phai thin ve ~240 cum/khung');
+  const a = new Atmosphere();
+  drawImageCount.n = 0;
+  a.renderWorld(ctx, 2000, 1000, 960, 540, 10, 1, () => 0.1);
+  console.log(`  atmosphere mist (toan nuoc): ${drawImageCount.n} drawImage/khung`);
+  assert.ok(drawImageCount.n >= 60 && drawImageCount.n <= 90, 'R-E#3: suong toan nuoc phai ~80 drawImage/khung (hang 72 world, cu 136)');
 }
 // 4. Audit 6.9: cac duong dat that su — lighting, depth queue, water reflection.
 // Truoc day check chi bench day_cycle/weather/atmosphere (tong Vua 0,204ms) nen

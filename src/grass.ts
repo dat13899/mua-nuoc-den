@@ -29,6 +29,9 @@ const SPR_W = 64;
 const SPR_H = 48;
 const SPR_OX = 32;
 const SPR_OY = 44;
+/** R-E#3: tran cum co dung ve/khung — ven song do that ~477-738 cum (1
+ * drawImage/cum 64x48), tran 240 bot ~1/2-2/3 so lenh ve. */
+const GRASS_DRAW_CAP = 240;
 const sprites = new Map<number, HTMLCanvasElement>();
 
 /** A clump of four blades at height hq*4 leaning lq*2 at the tip, drawn once and reused */
@@ -197,6 +200,18 @@ export class TallGrass {
     this.each(x0 - 20, y0 - 30, x1 + 20, y1 + 40, (k) => {
       if (k.cut <= 0 && k.x > x0 - 20 && k.x < x1 + 20 && k.y > y0 - 10 && k.y < y1 + 40 && !burnt(k.x, k.y)) out.push(k);
     });
+    // R-E#3: view co day thi thin deu theo hash seed on dinh cua cum (khong
+    // nhap nhay khi camera dich — cum nao bi an thi an han den khi ra khoi
+    // view), giu toi da GRASS_DRAW_CAP cum. Gameplay khong doi: coverAt/
+    // mow di duong each() rieng, khong qua day.
+    if (out.length > GRASS_DRAW_CAP) {
+      const keep = GRASS_DRAW_CAP / out.length;
+      let w = 0;
+      for (let i = 0; i < out.length; i++) {
+        if (out[i].seed < keep) out[w++] = out[i];
+      }
+      out.length = w;
+    }
   }
 
   drawClump(ctx: CanvasRenderingContext2D, k: Clump, clock: number, wind: number, movers: { x: number; y: number }[]) {
