@@ -331,7 +331,8 @@ function mulberry32(seed: number): () => number {
   const waveIdx = gameSrc.indexOf('startNextWave()', duskIdx);
   ok(duskIdx !== -1 && waveIdx !== -1 && waveIdx > duskIdx, 'checkSectorUnlocks phai chay truoc startNextWave');
   // M6 (cau truc): sink/faucet theo dung moc dem — khong khoa muc tieu surplus
-  // (sim do duoc CHUA DAT: gioi dem 20 thang du +$157.613, de V4/parent quyet).
+  // V4-M6: gioi dem 20 thang du +$8.107 o nhat 100% (sim moi, co purse) — giam ~19 lan
+  // so voi +$157.613 cu, van CHUA DAT muc <= $300; de parent hoi user buoc tiep.
   const base = { killRate: 1, withSinks: true, withMieuOffer: true, collectRate: 1 };
   ok(voTanMoney(3, base).sinks === 0, 'song toi dem 3 sink phai = $0');
   ok(voTanMoney(5, base).sinks === 300, 'song toi dem 5 sink phai = $300 (Ben Phu)');
