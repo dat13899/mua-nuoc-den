@@ -1087,25 +1087,26 @@ export class TerrainManager {
     // Tan xoe ngang, det (76x30 thay vi 64x40), day tan chong xuong dinh than
     const crown = canopySprite(t.id % 6, 76, 30, MANGROVE_LEAVES, 2, 'round');
     ctx.drawImage(crown, topX - 76, -46 - 50, 152, 60);
-    // Chum trai ban xanh duoi mep tan: qua tron xanh + dai sao tren dinh qua
-    const fruitX = [-52, -34, -16, 4, 22, 40, 54];
+    // Chum trai ban xanh duoi mep tan: qua tron xanh TO (8px) + dai sao tren
+    // dinh qua, gan sat mep duoi tan (khong treo long thong bang cuong dai).
+    const fruitX = [-38, -20, -2, 16, 34];
     for (let k = 0; k < fruitX.length; k++) {
       const fx = topX + fruitX[k] + ((t.id * 7 + k * 13) % 5) - 2;
-      const fy = -46 - ((t.id * 3 + k * 11) % 5);
-      // cuong treo qua vao tan
+      const fy = -44 - ((t.id * 3 + k * 11) % 4);
+      // cuong ngan noi qua vao tan
       ctx.fillStyle = '#4a5a2a';
-      ctx.fillRect(fx, fy - 8, 1, 3);
+      ctx.fillRect(fx, fy - 7, 1, 2);
       ctx.fillStyle = '#5a7a34';
-      ctx.fillRect(fx - 3, fy - 3, 6, 6);
+      ctx.fillRect(fx - 4, fy - 4, 8, 8);
       ctx.fillStyle = '#7a9a4a';
-      ctx.fillRect(fx - 3, fy - 3, 6, 4);
+      ctx.fillRect(fx - 4, fy - 4, 8, 6);
       ctx.fillStyle = '#a8c85e';
-      ctx.fillRect(fx - 2, fy - 3, 2, 2);
+      ctx.fillRect(fx - 3, fy - 4, 3, 2);
       // dai sao: 5 canh nho mau dam tren dinh qua
       ctx.fillStyle = '#3a5a2a';
-      ctx.fillRect(fx - 1, fy - 5, 2, 2);
-      ctx.fillRect(fx - 3, fy - 4, 2, 1);
-      ctx.fillRect(fx + 1, fy - 4, 2, 1);
+      ctx.fillRect(fx - 1, fy - 6, 2, 2);
+      ctx.fillRect(fx - 4, fy - 5, 2, 1);
+      ctx.fillRect(fx + 2, fy - 5, 2, 1);
     }
     ctx.restore();
   }

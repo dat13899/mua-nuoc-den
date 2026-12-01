@@ -1135,9 +1135,9 @@ const hexRgb = (hex: string): [number, number, number] => [
   parseInt(hex.slice(5, 7), 16),
 ];
 const TREE_REFL_TONES: [number, number, number][] = [
-  hexRgb(WATER_RAMP_BLACK[4]), // 15% pixel toi nhat
-  hexRgb(WATER_RAMP_BLACK[3]), // do sang < 110
-  hexRgb(WATER_RAMP_BLACK[2]), // con lai
+  hexRgb(WATER_RAMP_BLACK[5]), // 15% pixel toi nhat — den nhat
+  hexRgb(WATER_RAMP_BLACK[4]), // do sang < 110
+  hexRgb(WATER_RAMP_BLACK[3]), // con lai — toi nhat 3 tone de bong doc la bong, khong thanh khoi tim
 ];
 const treeReflCache = new Map<string, { c: HTMLCanvasElement; dx: number; w: number; h: number }>();
 const TREE_REFL_CACHE_MAX = 96;
