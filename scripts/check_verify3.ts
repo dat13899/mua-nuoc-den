@@ -1,0 +1,20 @@
+// Self-check: pass verify3 — kiem chung + va 3 wart nho (sau audit 2).
+// Chay: node --import ./scripts/ts-resolve.mjs scripts/check_verify3.ts
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const root = new URL('..', import.meta.url).pathname;
+const gameSrc = fs.readFileSync(root + 'src/game.ts', 'utf8');
+const uiSrc = fs.readFileSync(root + 'src/ui.ts', 'utf8');
+const cssSrc = fs.readFileSync(root + 'src/style.css', 'utf8');
+
+// Wart1: khung thoai Ba Ngoai doi len tren cum nut cham tren cam ung doc —
+// khong de len joystick (trai) va cum nut phai (R/LUOT).
+assert.ok(gameSrc.includes('// Fix verify3 wart1'), 'game.ts thieu fix verify3 wart1 (khung thoai doi len tren cum nut cham)');
+assert.ok(gameSrc.includes("'.touch-joy'"), 'wart1: khung thoai phai do rect joystick (.touch-joy) de tranh');
+assert.ok(gameSrc.includes("'.touch-act-reload'"), 'wart1: khung thoai phai do rect nut R (.touch-act-reload) de tranh');
+assert.ok(gameSrc.includes("'.touch-act-dash'"), 'wart1: khung thoai phai do rect nut LUOT (.touch-act-dash) de tranh');
+assert.ok(gameSrc.includes('sayBoxBottom'), 'wart1: phai tinh day khung thoai (sayBoxBottom) truoc khi doi len');
+assert.ok(gameSrc.includes("tc.classList.contains('touch-visible')"), 'wart1: chi doi khung khi dieu khien cam ung dang hien');
+
+console.log('check_verify3: OK');

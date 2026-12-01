@@ -19818,13 +19818,33 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // che mo chu thoai) — dong menu la hien lai neu cau thoai van con, nhu
     // da an cum cap/XP khi buildMode. Bo nhanh doi len H-132u (khong du).
     if (say && !v.buildMode) {
+      const full = `“${say.text}${say.done ? '”' : ''}`;
+      const sayLay = o.layoutText(full, 8);
       // Audit 4.3: doi khung thoai len H-100u (truoc H-70u) — nen + chu thoai
       // de dung len 2 dong goi y phim (H-69u/H-62u) va dong CAP (H-52u).
       let y = H - Math.round(o.unit * 100);
       const ps = this.promptScreen;
       if (ps && ps.y > this.viewHeight * 0.55) y = Math.min(ps.y - Math.round(o.unit * 30), H - Math.round(o.unit * 100));
-      const full = `“${say.text}${say.done ? '”' : ''}`;
-      const sayLay = o.layoutText(full, 8);
+      // Fix verify3 wart1: tren cam ung doc, khung thoai de len joystick
+      // (trai) va cum nut phai (R/LUOT) — doi khung len tren dinh cao nhat
+      // cua cum nut cham dang hien (chi do rect khi thoai dang hien).
+      if (this.viewHeight > this.viewWidth) {
+        const tc = document.getElementById('touchControls');
+        if (tc && tc.classList.contains('touch-visible')) {
+          let clearTop = Number.POSITIVE_INFINITY;
+          for (const sel of ['.touch-joy', '.touch-act-reload', '.touch-act-dash']) {
+            const r = document.querySelector(sel)?.getBoundingClientRect();
+            if (r && r.width > 0) clearTop = Math.min(clearTop, r.top);
+          }
+          if (Number.isFinite(clearTop)) {
+            const sayStep = Math.round(sayLay.px * 1.1);
+            const sayTextH = (sayLay.lines.length - 1) * sayStep + sayLay.px;
+            const sayBoxBottom = Math.round(o.unit * 2) + sayTextH / 2 + o.unit * 4;
+            y = Math.min(y, Math.round(clearTop) - Math.ceil(sayBoxBottom) - 8);
+            y = Math.max(y, Math.round(o.unit * 45));
+          }
+        }
+      }
       o.draw((ctx, u) => {
         // Nen om theo layout that cua chu (rong dong dai nhat + pad, cao om het so dong),
         // cap 90% nhu gioi han chu cua text() — truoc day cap 80% nen chu cho ra ngoai o man cao-hep/zoom xa.
