@@ -280,14 +280,21 @@ export function nightSpeedMult(wave: number): number {
  * thuong meta (nguoi choi gioi, endlessBest cao) nen phan thue mau cua no
  * khong duoc cong don mai voi leo thang vo tan; bonus Hon (dangerHonMult)
  * giu nguyen nen danger van la thuong rong o dem sau (them Hon -> them lan
- * ren vinh vien). Khong truyen wave (hoac wave <= 10): giu nguyen 1+5%/cap. */
+ * ren vinh vien). Khong truyen wave (hoac wave <= 0): giu nguyen 1+5%/cap.
+ * R-A#2: thue mau danger TANG DAN theo wave (dat day o wave 15) thay vi
+ * bat ngay +50% tu dem 1 — danger 10 mo tuong o wave 10 cho ca kha (0,79)
+ * lan gioi (0,91) trong khi danger 0 kha khong co tuong toi wave 20.
+ * Voi ramp: danger 10 wave 10 chi +33% (1,333), wave 12 +32% (1,32),
+ * wave 15 tro di san 50% nhu cu (1,25). */
 export function dangerHpMult(danger: number, wave: number = 0): number {
   const bonus = 0.05 * Math.max(0, danger);
+  if (wave <= 0) return 1 + bonus;
+  const ramp = Math.min(1, wave / 15);
   if (wave > LATE_WAVE_START) {
     const factor = Math.max(0.5, 1 - 0.1 * (wave - LATE_WAVE_START));
-    return 1 + bonus * factor;
+    return 1 + bonus * ramp * factor;
   }
-  return 1 + bonus;
+  return 1 + bonus * ramp;
 }
 
 /** Sát thương quái theo cấp hiểm: +5%/cấp. */
