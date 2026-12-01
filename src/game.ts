@@ -140,7 +140,7 @@ import { placeSluices, updateSluices, renderSluice, type Sluice } from './sluice
 import { placeSectors, sectorAt, sectorFloodZones, pickWetPointInRect, pickPointInRect, missingSectorDefs, type PlacedSector, type SectorFloodZone, type SectorId, type SectorRect } from './sectors';
 import { placeTombs, renderTomb, type Tomb } from './tombs';
 import { spawnBoat, updateBoats, renderBoat, renderBoatReflection, type Boat } from './boats';
-import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
+import { placePaddies, paddyAt, renderPaddyBaked, type Paddy } from './paddies';
 import * as VP from './village_props';
 import { PLAZA_FIGURE_DRAW, type PlazaFigureRef } from './plaza_figures';
 import { CritterSystem, type CritterCtx } from './critters';
@@ -961,6 +961,10 @@ export class Game {
   /** Bản đồ nhỏ: a shrunk picture of the land and water, refreshed every few seconds; M blows it up */
   private miniBase: HTMLCanvasElement | null = null;
   private miniT = 0;
+  /** Audit 5 E#5: cache canvas + ctx cua minimap — truoc day renderMiniMap
+    goi getElementById + getContext moi khung. Chi lookup lai khi chua co. */
+  private miniMapCv: HTMLCanvasElement | null = null;
+  private miniMapCtx: CanvasRenderingContext2D | null = null;
   private bigMap = false;
   /** Stakes the player drives in to find a spot again (N); up to 3, oldest pulled first */
   private marks: { x: number; y: number; n: number }[] = [];
@@ -1294,6 +1298,11 @@ export class Game {
   /** Vignette bake san (chi dung khi khong co WebGL — shader da co vignette) */
   private vignetteCanvas: HTMLCanvasElement | null = null;
   currentFps: number = 60;
+  /** Audit 5 E#4: bottom cua panel vitals DOM (#vitals) de dat dong FPS
+    xuong duoi panel o man thap; doc lai 30 khung/lan (panel cao them khi
+    hang SỢ/NẮNG hien). Mac dinh 116 = bottom do duoc o 844. */
+  private fpsVitalsBottom = 116;
+  private fpsVitalsTick = 0;
   /** Smoothed milliseconds spent in update and render (shown beside the FPS) */
   perfUpdateMs = 0;
   perfRenderMs = 0;
@@ -11599,7 +11608,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.pen) renderPen(ctx, this.pen, this.dayCycle.isNight);
     this.wildlife.renderPrints(ctx);
     for (const pd of this.paddies) {
-      if (this.camera.isVisible(pd.x + pd.w / 2, pd.y + pd.h / 2, Math.max(pd.w, pd.h))) renderPaddy(ctx, pd, this.runClock, this.weather.wind, this.dayCycle.isNight, this.nightNumber >= 2);
+      if (this.camera.isVisible(pd.x + pd.w / 2, pd.y + pd.h / 2, Math.max(pd.w, pd.h))) renderPaddyBaked(ctx, pd, this.runClock, this.weather.wind, this.dayCycle.isNight, this.nightNumber >= 2);
     }
     this.wildlife.renderHyacinths(ctx, this.runClock, this.camera.x, this.camera.y, this.camera.virtualWidth / this.camera.getVirtualScale() / 2, this.camera.virtualHeight / this.camera.getVirtualScale() / 2);
     if (this.tallGrass) {
@@ -14289,6 +14298,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return { W, Hm, x0: Math.round(this.viewWidth / 2 - W / 2), y0: 56 };
   }
 
+  /** Audit 5 E#5: lay ctx cua #minimapCanvas, cache tu lan dau — khong
+    getElementById/getContext moi khung nua. */
+  private getMiniMapCtx(): CanvasRenderingContext2D | null {
+    if (!this.miniMapCv) this.miniMapCv = document.getElementById('minimapCanvas') as HTMLCanvasElement | null;
+    if (!this.miniMapCv) return null;
+    if (!this.miniMapCtx) this.miniMapCtx = this.miniMapCv.getContext('2d');
+    return this.miniMapCtx;
+  }
+
   private renderMiniMap(o: TextOverlay) {
     const d = this.terrain.delta;
     if (!d) return;
@@ -14297,9 +14315,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // H4: minimap nho ve vao DOM canvas tron (#minimapCanvas, 184x184)
       // thay vi game canvas — khung tron/vien vang do CSS lo; cot DOM
       // (ten vung/quest) tu nam duoi khung, khong de len minimap nua.
-      const cv = document.getElementById('minimapCanvas') as HTMLCanvasElement | null;
-      const domCtx = cv?.getContext('2d');
-      if (!cv || !domCtx) return;
+      const domCtx = this.getMiniMapCtx();
+      if (!domCtx) return;
       const W = 184;
       const Hm = Math.round((W * d.worldH) / d.worldW);
       const oy = Math.round((184 - Hm) / 2);
@@ -20483,11 +20500,23 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // (~126u o 1280, ~140u o 844) o ca 2 co; x=5u sat mep trai.
     // (o.text nhan toa do CSS px nen phai nhan o.unit; textBaseline='middle'
     // nen y la tam dong chu, can cach vitals >7px.)
-    // A4-HUD (A11): man thap (<=500px) ve FPS o y co dinh 96 CSS px — y=78u
-    // phu thuoc zoom (o zoom 405 chi con 75px, de len hang pill $/Hon/Cap
-    // o y~65-78); vitals DOM co dinh theo CSS px nen y co dinh moi an
-    // toan moi zoom.
-    const fpsY = this.viewHeight <= 500 ? 96 : Math.round(o.unit * 78);
+    // A4-HUD (A11): man thap (<=500px) ve FPS o y co dinh — y=78u phu thuoc
+    // zoom (o zoom 405 chi con 75px, de len hang pill $/Hon/Cap o y~65-78);
+    // vitals DOM co dinh theo CSS px nen y co dinh moi an toan moi zoom.
+    // Audit 5 E#4: y=96 co dinh van nam TRONG panel vitals o 844 (panel
+    // bottom ~116, cao them khi hang SỢ/NẮNG hien) nen nua trai dong FPS bi
+    // che. Doi xuong duoi panel: doc bottom cua #vitals, cache 30 khung/lan.
+    let fpsY: number;
+    if (this.viewHeight <= 500) {
+      if (this.fpsVitalsTick-- <= 0) {
+        this.fpsVitalsTick = 30;
+        const r = document.getElementById('vitals')?.getBoundingClientRect();
+        this.fpsVitalsBottom = r ? Math.round(r.bottom) : 116;
+      }
+      fpsY = this.fpsVitalsBottom + 12;
+    } else {
+      fpsY = Math.round(o.unit * 78);
+    }
     o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms · khung ${this.perfFrameMs.toFixed(1)}ms`, Math.round(o.unit * 5), fpsY, fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'left');
   }
 

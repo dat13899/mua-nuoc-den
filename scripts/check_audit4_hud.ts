@@ -47,8 +47,9 @@ check('A9 float offset 26', /y - Math\.min\(visibleInCluster, 1\) \* 26/.test(pa
 // A10: the Meo trai-duoi vitals + keyframes khong con -50%.
 check('A10 note-card trai-duoi vitals', /\.note-card \{[^}]*left: 16px;[^}]*top: 132px;/s.test(css));
 check('A10 note-in chi truot doc', /@keyframes note-in \{\s*\/\*[\s\S]*?from \{ opacity: 0; transform: translateY\(12px\); \}/.test(css));
-// A11: dong FPS y co dinh o man thap.
-check('A11 FPS y=96 khi viewHeight<=500', /const fpsY = this\.viewHeight <= 500 \? 96 : Math\.round\(o\.unit \* 78\);/.test(game));
+// A11: dong FPS o man thap nam DUOI panel vitals (Audit 5 E#4 — y=96 cu nam
+// trong panel o 844, bottom ~116, nen nua trai bi che).
+check('A11 FPS duoi panel vitals khi viewHeight<=500', /fpsY = this\.fpsVitalsBottom \+ 12;/.test(game) && /getElementById\('vitals'\)\?\.getBoundingClientRect\(\)/.test(game));
 // A13: tab chat trong co dong trang thai + CSS + trim giu placeholder.
 check('A13 applyChatFilter co chat-empty', /className = 'chat-empty'/.test(ui) && /Chưa có tin thưởng nào\./.test(ui));
 check('A13 CSS chat-empty', /\.chat-empty \{/.test(hud));

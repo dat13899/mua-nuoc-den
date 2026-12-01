@@ -2,6 +2,8 @@
 // Node strip-only khong chay duoc enum trong src/types.ts nen phai bundle bang esbuild
 // (co san trong repo qua vite) roi chay bundle:
 //   ./node_modules/.bin/esbuild scripts/check_graphics_perf.ts --bundle --platform=node --format=esm --outfile=/tmp/gfx_perf.mjs && node /tmp/gfx_perf.mjs
+// Lenh tren da duoc wire vao `npm run check` (package.json, cuoi chuoi check)
+// nen chay check la chay luon bench nay; khong chay rieng le nua.
 // Dung stub canvas/DOM toi thieu: ctx la Proxy no-op nen so ms do duoc la chi phi logic +
 // so lenh ve (khong phai raster that tren GPU). Dung de so sanh truoc/sau va giua 3 muc
 // chat luong o cung mot may; so tuyet doi tren trinh duyet that se cao hon, muc tieu
@@ -168,6 +170,10 @@ for (const q of ['THAP', 'VUA', 'CAO'] as const) {
   const lightingDraws = drawImageCount.n / 300;
   console.log(`  lighting.render: ~${lightingDraws.toFixed(0)} drawImage/khung`);
   assert.ok(lightingDraws >= 60, 'dem 60 quai phai co >=60 drawImage anh sang/khung (moi nguon sang 1 drawImage)');
+  // Audit 5 E#7: khoa tran tren — dem 60 quai khong duoc vuot 200 drawImage/
+  // khung (so do 2026-12-01: ~168). Them nguon sang moi phai di kem tang
+  // tran co chu y, khong de hoi quy hieu nang lot qua check.
+  assert.ok(lightingDraws <= 200, 'E#7: lighting dem 60 quai phai <=200 drawImage/khung');
   // 4b. DepthQueue — 300 item, sort + duyet, kiem tra thu tu dung.
   const dq = new DepthQueue();
   let seed = 12345;
