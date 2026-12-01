@@ -55,7 +55,7 @@ for (const [tag, re] of [
   ['binh minh', /gainXp\(50 \+ this\.nightNumber \* 15\)/],
   ['dare', /gainXp\(60 \+ this\.nightNumber \* 10\)/],
   ['nho viec +25', /gainXp\(25\)/],
-  ['qua chuong +150', /gainXp\(150\)/],
+  ['moc dem +150', /gainXp\(150 \* \(1 \+ this\.meta\.data\.upgrades\.xpRank \* 0\.1\)\)/],
   ['cong duc +20', /gainXp\(20\)/],
   ['nhat ky +15', /gainXp\(15\)/],
   ['manh ban do +30', /gainXp\(30\)/],
@@ -94,7 +94,7 @@ const bigSrc = fs.readFileSync(root + 'src/bigupdate.ts', 'utf8');
 assert.ok(gameSrc.includes('const NIGHT_CASH_MULT = 0.5;'), 'H7 3.1: NIGHT_CASH_MULT phai 0.5');
 assert.ok(spawnerSrc.includes('this.currentWave === 3 ? 0.85 : 1.05'), 'H7 3.2: dai song dem 3 phai 0.85 (vo tan giu 1.05)');
 assert.ok(spawnerSrc.includes('if (roll < 0.08) type = ZombieType.TANK;'), 'H7 3.2: Tank dem 3 phai 8%');
-assert.ok(gameSrc.includes('this.nightNumber === 3 ? 0.75 : 1'), 'H7 3.2: boss dem 3 phai x0.75');
+assert.ok(gameSrc.includes('this.spawner.nightBossHpMult = this.nightNumber <= 2 ? 0.6 : 1;'), 'M6 (rebase): boss dem 3 x1.0 nhu endless tren master — x0.75 cua H7 3.2 chi ap dung truyen (!endless), khong ap dung vo tan');
 assert.ok(bigSrc.includes('export const ENDLESS_DMG_PER_STEP = 0.08;'), 'H7 3.3: ren phai +8%/lan');
 const uiSrc = fs.readFileSync(root + 'src/ui.ts', 'utf8');
 const htmlSrc = fs.readFileSync(root + 'index.html', 'utf8');

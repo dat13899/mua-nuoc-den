@@ -28,7 +28,9 @@ assert.equal(count(/this\.lotusPond = null;/g), 1, 'lotusPond chi gan null 1 lan
 assert.equal(count(/this\.hatWeave = null;/g), 1, 'hatWeave chi gan null 1 lan (H8 5.2)');
 assert.equal(count(/this\.riverNet = null;/g), 2, 'riverNet = null chi 2 cho: go luoi + startNewRun (H8 5.2)');
 assert.equal(count(/this\.fishTrap = null;/g), 2, 'fishTrap = null chi 2 cho: go bay + startNewRun (H8 5.2)');
-// H8 5.3: startNewRun phai canh bao khi mapId la.
-assert.ok(gameSrc.includes('[H8 5.3] startNewRun: mapId') && gameSrc.includes('khong thuoc RIVER_MAPS hay arena'), 'startNewRun phai console.warn khi mapId la (H8 5.3)');
+// M4 (rebase): startNewRun khong con tham so mapId — guard H8 5.3 (canh bao
+// khi mapId la) tro nen vo nghia vi khong con mapId de sai; khoa lai.
+assert.ok(!gameSrc.includes('[H8 5.3] startNewRun: mapId'), 'M4: guard mapId H8 5.3 phai da xoa (startNewRun khong con tham so mapId)');
+assert.ok(/startNewRun\(\s*\n\s*opId: OperatorId/.test(gameSrc), 'M4: startNewRun chi con (opId, difficulty), khong con mapId');
 
 console.log('run_setup OK');
