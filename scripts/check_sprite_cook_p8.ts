@@ -12,6 +12,7 @@ import {
   windPhase, windSway, windSwayQ, phaseFor, wind, setWind, getWind, windAmp,
   WIND_FREQ_SLOW, WIND_FREQ_FAST, WIND_FREQ_GRASS, WIND_FREQ_RIPPLE,
 } from '../src/wind.ts';
+import { rippleAmp } from '../src/water_renderer.ts';
 
 const root = new URL('..', import.meta.url).pathname;
 const windSrc = fs.readFileSync(root + 'src/wind.ts', 'utf8');
@@ -158,5 +159,23 @@ for (let t = 0; t < 7; t += 0.11) {
   const q = windSwayQ(t, 46, 2);
   assert.ok(q >= -2 && q <= 2 && Number.isInteger(q), 'swayQ duoc phai trong -2..2 (5 muc luong tu)');
 }
+
+
+// --- P8-8: rung song phan chieu doc pha gio chung ---
+const waterSrc = fs.readFileSync(root + 'src/water_renderer.ts', 'utf8');
+assert.ok(waterSrc.includes("import { windSwayQ, windAmp, WIND_FREQ_RIPPLE } from './wind';"), 'water_renderer chua import windSwayQ/windAmp/WIND_FREQ_RIPPLE');
+assert.ok(!waterSrc.includes('Math.sin(sy * 0.48 + time * 4.8'), 'water_renderer con sin(sy*0.48+time*4.8) roi (rung song)');
+assert.ok(waterSrc.includes('windSwayQ(time, sy * 0.48, rippleAmp(sy) * windAmp(1), WIND_FREQ_RIPPLE);'), 'vong rung chinh chua doc windSwayQ + rippleAmp');
+assert.ok(waterSrc.includes('windSwayQ(time, sy * 0.48 + 1.3, rippleAmp(sy) * 2 * windAmp(1), WIND_FREQ_RIPPLE);'), 'vong rung soft chua doc windSwayQ + rippleAmp (gap doi)');
+assert.equal(rippleAmp(0), 0, 'rippleAmp hang 0 phai 0 (bong sat bo dung yen)');
+assert.equal(rippleAmp(2), 0, 'rippleAmp hang 2 phai 0');
+assert.equal(rippleAmp(3), 1, 'rippleAmp hang 3 phai 1');
+assert.equal(rippleAmp(29), 1, 'rippleAmp hang 29 phai 1');
+assert.equal(rippleAmp(30), 2, 'rippleAmp hang 30 phai 2');
+assert.equal(rippleAmp(100), 2, 'rippleAmp hang xa phai 2');
+close(windSwayQ(2.5, 10 * 0.48, 1, 4.8), Math.round(Math.sin(10 * 0.48 + 2.5 * 4.8) * 1), 'rung song hang 10 (amp 1) phai = round(sin(sy*0.48+time*4.8)*1)');
+// Caller giu runClock (rung song thuoc the gioi game, dung khi pause);
+// bong cay khoa pha voi cay qua performance.now o renderTreeReflection (P2).
+assert.ok(gameSrc.includes('this.waterRenderer.compositeRippledScanlines(ctx, 0, virtH, this.runClock,'), 'caller rung song phai giu runClock');
 
 console.log('check_sprite_cook_p8: OK (1 nguon gio chung + dong nhat so hoc voi cong thuc cu)');
