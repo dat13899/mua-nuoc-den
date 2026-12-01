@@ -24,7 +24,7 @@ const EXPECTED: Record<string, [number, number]> = {
   'public/assets/pixel/prop_turret.png': [36, 22],
   'public/assets/pixel/prop_barricade.png': [48, 14],
   'public/assets/pixel/prop_barrel_cryo.png': [32, 28],
-  'public/assets/pixel/prop_barrel_fuel.png': [16, 14],
+  'public/assets/pixel/prop_barrel_fuel.png': [32, 28],
   'public/assets/pixel/prop_cryo_vat.png': [18, 14],
   'public/assets/pixel/prop_car_wreck.png': [32, 11],
 };
@@ -56,4 +56,4 @@ assert.ok(
   'tree: draw 48x40 world khong doi'
 );
 
-console.log('check_x2_terrain: OK (campfire 2x, tree 2x, crate 2x, pylon 2x, turret 2x, barricade 2x, barrel_cryo 2x, cac anh khac dung kich thuoc hien tai)');
+console.log('check_x2_terrain: OK (campfire 2x, tree 2x, crate 2x, pylon 2x, turret 2x, barricade 2x, barrel_cryo 2x, barrel_fuel 2x, cac anh khac dung kich thuoc hien tai)');
