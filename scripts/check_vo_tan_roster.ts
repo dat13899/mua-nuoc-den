@@ -6,6 +6,22 @@ import { ZombieType } from '../src/types';
 import { ZOMBIE_DEFINITIONS } from '../src/zombie';
 import { WaveSpawner } from '../src/spawner';
 
+// Flaky fix (2026-12-02): ti le loai moi dung 0,30, Binomial(20000, 0,30) σ=0,324%,
+// cap 0,31 o +3,09σ nen ~0,2% lan chay vuot cap du chi so game dung (da gap 1 lan
+// o wave ra lai). Seed co dinh Math.random (mulberry32) de check xac dinh hoan
+// toan; cap 30% giu nguyen, van bat duoc drift neu ai doi trong so. Chi anh
+// huong tien trinh check nay (chay rieng bang tsx), khong cham game.
+{
+  let s = 0x9e3779b9;
+  const next = () => {
+    s |= 0; s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  Math.random = next;
+}
+
 const fails: string[] = [];
 function ok(cond: boolean, msg: string): void { if (!cond) fails.push(msg); }
 
