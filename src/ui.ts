@@ -2365,8 +2365,9 @@ export class UIController {
   }
 
   /** M5: man chuc mung moc dem 30 — dialog kieu ending nhung cho choi tiep. */
-  openMilestoneDialog(title: string, text: string, onContinue: () => void) {
+  openMilestoneDialog(title: string, text: string, onContinue: () => void, badge?: string) {
     this.el('milestoneTitle').textContent = title;
+    if (badge) this.el('milestoneBadge').textContent = badge;
     this.el('milestoneStory').textContent = text;
     this.el('milestoneContinueBtn').onclick = () => {
       this.closeDialog(this.milestoneDialog, 'continue');

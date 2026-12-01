@@ -64,8 +64,8 @@ function simulateNight(wave: number, killRate: number, danger: number, rnd: () =
   n = Math.round(n * NIGHT_MULT[wave - 1]);
   n = Math.round(n * nightCountMult(wave));
   n = Math.max(1, Math.round(n * eff.countMult));
-  // Audit 1.4: dem 1 co boss nho (~600 mau) roi nhu boss thuong (20 Hon, $240).
-  const isBossNight = wave === 3 || wave === 1;
+  // M6: chi con vo tan — boss dau tien dem 3, roi nhu boss thuong (20 Hon, $240).
+  const isBossNight = wave === 3;
   let souls = survived ? NIGHT_SURVIVAL_HON : 0, cash = 0;
   for (let i = 0; i < n; i++) {
     if (rnd() > killRate) continue; // không giết được con này

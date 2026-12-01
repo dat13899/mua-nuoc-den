@@ -116,30 +116,6 @@ const LINES: Record<NarrateKey, string[]> = {
 };
 
 
-/**
- * Audit 11.2: bo cau rieng theo chuong — START/DUSK/DAWN giong het nhau o ca 3
- * chuong la vi say() chi dung LINES. Khi key co cau rieng cho chuong hien tai
- * thi dung han cau do (khong tron voi cau chung).
- */
-const CHAPTER_LINES: Record<number, Partial<Record<NarrateKey, string[]>>> = {
-  2: {
-    START: ['Rừng đước ở đây rậm rịt, cây chen cây, tối như bưng.', 'Đi trong rừng đước là phải nhớ đường về, lạc là chết.'],
-    DUSK: ['Chạng vạng trong rừng đước tối gấp đôi, lá che kín trăng.', 'Tiếng chim rừng im bặt, còn tiếng nước nhỏ giọt.'],
-    DAWN: ['Sáng ra, sương giăng giữa rừng đước như khói bếp.', 'Mấy con cò đậu trên cây đước, trắng xóa cả một góc rừng.'],
-    WADE: ['Bùn đước lún tới đầu gối, đi không khéo là kẹt luôn.', 'Gốc đước nhô lên như gai, bước hụt là té sấp mặt.'],
-    FEAR: ['Trong rừng đước, tiếng động nào cũng vọng lại gấp đôi, sợ lắm.', 'Nó nghe tiếng thở sau lưng mà quay lại không thấy ai.'],
-    KILLS: ['Nó hạ tụi nó ngay dưới gốc đước, xác chìm xuống bùn.', 'Máu loang trong nước rừng, cá lóc bu lại cả đàn.'],
-  },
-  3: {
-    START: ['Hồ Đen lặng như tờ, nước không gợn sóng, nhìn mà lạnh sống lưng.', 'Đây là đầu nguồn, nơi Nước Đen bắt đầu, ngoại nghe kể vậy.'],
-    DUSK: ['Trời tối là mặt hồ đen kịt lại, không thấy đáy đâu hết.', 'Đêm nay Mẹ Nước Đen trồi lên, ngoại cảm được.'],
-    DAWN: ['Sáng ra hồ vẫn đen, sương tan đi chút ít.', 'Nước hồ rút xuống, để lộ mấy cái xương trắng hếu.'],
-    WADE: ['Lội hồ Đen là da bỏng rát như bị tạt nước sôi, mau lên bờ đi.', 'Đường đá chìm lộ ra lúc nước ròng, canh giờ mà đi.'],
-    FEAR: ['Đứng giữa hồ Đen, sợ tới nỗi không dám thở mạnh.', 'Nó nghe tiếng ai khóc dưới mặt hồ, mà không thấy ai.'],
-    KILLS: ['Hạ tụi nó ngay trên mặt hồ, xác chìm xuống không nổi lên.', 'Máu loang trên nước đen, nhìn như mực đổ.'],
-  },
-};
-
 /** Seconds before the same kind of event can be commented on again */
 const COOLDOWN: Partial<Record<NarrateKey, number>> = { HIDE: 120, WADE: 120, FEAR: 150, LOWHP: 90, MACHETE: 150, TORCH: 200, IDLE: 240, KILLS: 160, HUNGRY: 240 };
 
@@ -147,13 +123,6 @@ export class Narrator {
   private line = '';
   private t = 0;
   private gap = 0;
-  /** Chuong hien tai (1/2/3) — say() uu tien cau rieng cua chuong nay */
-  private chapter = 1;
-
-  /** Audit 11.2: game goi moi khi bat dau run/chuong moi. */
-  setChapter(ch: number): void {
-    this.chapter = ch;
-  }
   private cool = new Map<NarrateKey, number>();
   private last = new Map<NarrateKey, number>();
   /** Index into the line of the next word to be voiced */
@@ -170,8 +139,7 @@ export class Narrator {
   say(key: NarrateKey, force = false) {
     if ((this.cool.get(key) ?? 0) > 0) return;
     if (!force && (this.line || this.gap > 0)) return;
-    const chapterPool = CHAPTER_LINES[this.chapter]?.[key];
-    const pool = chapterPool && chapterPool.length > 0 ? chapterPool : LINES[key];
+    const pool = LINES[key];
     let i = Math.floor(Math.random() * pool.length);
     if (pool.length > 1 && i === this.last.get(key)) i = (i + 1) % pool.length;
     this.last.set(key, i);

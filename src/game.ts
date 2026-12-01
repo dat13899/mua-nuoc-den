@@ -1546,7 +1546,7 @@ export class Game {
       : [];
   }
 
-  private hasSurvivor(role: 'HEALER' | 'LAMPWRIGHT' | 'FISHER'): boolean {
+  private hasSurvivor(role: 'HEALER' | 'LAMPWRIGHT'): boolean {
     return !!this.terrain.delta?.pois.some((p) => p.kind === 'SURVIVOR' && p.role === role && p.done);
   }
 
@@ -1675,13 +1675,13 @@ export class Game {
         this.leakyHouses.clear();
       }
       this.spawner.dangerLevel = this.meta.data.meta.danger;
-      // Audit 1.4: dem 1 da co boss nho (~600 mau, ra muon cuoi dem) de day nguoi choi
-      // cach danh boss; dem 2 boss yeu di x0,6 thay vi dung 1850 mau day du.
-      this.spawner.nightBossPending = this.endless ? this.nightNumber % 3 === 0 : this.nightNumber >= 1;
-      this.spawner.nightBossHpMult = !this.endless && this.nightNumber <= 2 ? 0.6 : !this.endless && this.nightNumber === 3 ? 0.75 : 1; // H7 3.2: boss dem 3 x0,75 (2405 -> ~1804 mau)
-      this.spawner.nightBossSpawnFrac = !this.endless && this.nightNumber === 1 ? 0.25 : 0.65;
-      // the chapter's own boss keeps the last night; the others are folk-tale monsters
-      this.spawner.nightBossVariant = 'TYRANT';
+      // M6: luat boss dem vo tan — TYRANT moi dem %3==0; dem moc %10==0 thi
+      // Me Nuoc Den (OVERLORD) thay TYRANT dem do, khong cong them.
+      const overlordNight = this.nightNumber % 10 === 0;
+      this.spawner.nightBossPending = this.nightNumber % 3 === 0 || overlordNight;
+      this.spawner.nightBossHpMult = this.nightNumber <= 2 ? 0.6 : 1;
+      this.spawner.nightBossSpawnFrac = this.nightNumber === 1 ? 0.25 : 0.65;
+      this.spawner.nightBossVariant = overlordNight ? 'OVERLORD' : 'TYRANT';
       this.spawner.startNextWave();
       this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'ĐÊM ' + this.nightNumber, this.nightOmens.duskCardLine());
       // Vong 9 — bep lua dem quay quan: dem xuong, ba con quay quan ben bep lua, ghe ngoi cho am long
@@ -1919,13 +1919,15 @@ export class Game {
       this.offerVow();
       this.rollDare();
       this.placeLurkers();
-      if (this.endless && this.nightNumber % 10 === 0) {
+      // M6: dem hoi ma (%10) cung la dem moc Me Nuoc Den — boss dem do la OVERLORD
+      // (thay TYRANT, khong cong them); thuong Vua Hoi Ma van tinh theo ghostKingId (theo id, khong theo bien the).
+      if (this.nightNumber % 10 === 0) {
         this.feastNight = this.nightNumber;
         this.ghostKingNight = this.nightNumber;
         this.ghostKingId = -1;
         this.spawner.nightBossPending = true;
-        this.spawner.nightBossVariant = 'TYRANT';
-        this.ui.showEventBanner(`👑 VUA HỘI MA! Đêm hội thứ ${this.nightNumber} có một vua ma đội vương miện trồi lên. Hạ nó được gấp 5 tiền + 1 bùa hiếm!`, 6500);
+        this.spawner.nightBossVariant = 'OVERLORD';
+        this.ui.showEventBanner(`👑 MẸ NƯỚC ĐEN! Đêm hội thứ ${this.nightNumber}, Mẹ Nước Đen đội vương miện trồi lên. Hạ Mẹ được gấp 5 tiền + 1 bùa hiếm!`, 6500);
         this.spawner.zombiesRemainingToSpawn *= 2;
         this.spawner.totalZombiesInWave *= 2;
         this.addShake(6, 0.8);
@@ -2847,11 +2849,6 @@ export class Game {
       this.terrain.turrets = this.terrain.turrets.filter((t) => !t.villager && !t.persistent);
       if (this.village.charms.includes('HAT_SEN')) this.player.health = this.player.maxHealth;
       if (this.nightNumber < 3) this.giveCharm('🐕 Mực đào được dưới bùn');
-      if (this.hasSurvivor('FISHER')) {
-        this.player.cash += 40;
-        this.player.activeWeapon.reserveAmmo += 30;
-        this.particles.spawnFloatingText('Ông Năm đem cá đổi được $40 và ít đạn', this.player.x, this.player.y - 56, '#7fb8a8', 13);
-      }
       if (this.hasSurvivor('HEALER')) {
         this.player.health = this.player.maxHealth;
         this.particles.spawnFloatingText('Bà Tư băng bó vết thương cho bạn', this.player.x, this.player.y - 40, '#9fe8a8', 13);
@@ -2869,6 +2866,18 @@ export class Game {
           this.meta.data.endlessBest = this.nightNumber;
           this.meta.save();
           this.particles.spawnFloatingText(`Kỷ lục mới: ${this.nightNumber} đêm`, this.player.x, this.player.y - 70, '#ffd070', 14);
+        }
+        // M6: cap hiem leo theo dem (quyet dinh §7 cau 3) — danger = floor(endlessBest/5), cap 10.
+        const newDanger = Math.min(10, Math.max(this.meta.data.meta.danger, Math.floor(this.meta.data.endlessBest / 5)));
+        if (newDanger > this.meta.data.meta.danger) {
+          this.meta.data.meta.danger = newDanger;
+          this.meta.save();
+          this.particles.spawnFloatingText(`Cấp hiểm tăng lên ${newDanger} — Người Chìm mạnh hơn`, this.player.x, this.player.y - 90, '#e08a8a', 13);
+        }
+        // M6: XP moc dem +150 o dem 5/10/20/30 (chuyen tu XP "qua chuong +150" cua thiet ke H6).
+        if ([5, 10, 20, 30].includes(this.nightNumber)) {
+          this.gainXp(150 * (1 + this.meta.data.upgrades.xpRank * 0.1));
+          this.particles.spawnFloatingText(`Mốc đêm ${this.nightNumber}: +150 XP`, this.player.x, this.player.y - 110, '#ffd070', 13);
         }
         // M5: man chuc mung moc dem 30 (quyet dinh §7 cau 1) — lan dau toi dem 30,
         // dialog kieu ending nhung cho choi tiep (khong khoa game). Chi mo khi khong
@@ -5806,7 +5815,6 @@ export class Game {
     this.wildlife.clear();
     this.particles.casingSinks = null;
     this.particles.riverBlood = false;
-    Zombie.chapterSkin = 'NONE';
     this.fear = 0;
     this.ghosts = [];
     this.coconuts = [];
@@ -6618,7 +6626,6 @@ export class Game {
         this.wildlife.splash(x, y, false);
         return true;
       };
-      Zombie.chapterSkin = 'NONE';
       this.nests = placeNests(3, seed + 99, delta.worldW, delta.worldH, delta.village, (x, y) => delta.elevationAt(x, y));
       this.paddies = placePaddies(7, delta.worldW, delta.worldH, (x, y) => delta.elevationAt(x, y), (x, y, w, h) => {
         const cx = x + w / 2;
@@ -6664,7 +6671,6 @@ export class Game {
       }
       this.requests = rollRequests((k) => this.requestAvailable(k), { chapter: 1, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
       this.narrator.reset();
-      this.narrator.setChapter(1);
       this.nightKillsTold = 0;
       this.narrator.say('START', true);
       {
@@ -7499,6 +7505,17 @@ export class Game {
     return bits.join(' ');
   }
 
+  /** M6: text man chuc mung khi lan dau ha Me Nuoc Den — cung dialog moc dem 30. */
+  private milestoneOverlordText(): string {
+    const L = this.diary.runLog;
+    const alive = this.people.filter((v) => v.state !== 'TAKEN').length;
+    const bits = ['Mẹ Nước Đen vừa gục trước làng — con sông đen lặng đi một lúc, như chưa từng nuốt ai.'];
+    if (L.bossKills > 1) bits.push('Đây là con quái đầu đàn thứ ' + L.bossKills + ' gục trước làng.');
+    else if (L.kills > 0) bits.push('Bạn đã hạ ' + L.kills + ' đứa Người Chìm dọc con sông này.');
+    bits.push('Làng còn ' + alive + ' người. Đêm ' + (this.nightNumber + 1) + ' đang tới — ráng giữ làng.');
+    return bits.join(' ');
+  }
+
   private completeExtractionVictory() {
     this.state = GameState.GAME_OVER;
     this.input.clearAll();
@@ -7956,7 +7973,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       { x: this.player.x, y: this.player.y },
       (newZombie) => {
         this.zombies.push(newZombie);
-        if (!this.endless && this.nightNumber === 1 && newZombie.type === ZombieType.BOSS) {
+        // M6: boss dau tien la dem 3 (vo tan, khong con boss dem 1 truyen).
+        if (this.nightNumber === 3 && newZombie.type === ZombieType.BOSS) {
           this.ui.showEventBanner('👹 Thủy Quái con trồi lên! Nó nhỏ hơn trùm thật — tập đánh boss đi, đừng để nó tới làng!', 6000);
         }
         if (this.terrain.delta && this.nightNumber >= 4 && newZombie.type !== ZombieType.BOSS && Math.random() < 0.04) {
@@ -16936,6 +16954,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.diary.noteKill();
       // Audit 11.3: boss dem bi ha -> nhat ky dem nay co cau bien the.
       if (z.type === ZombieType.BOSS) this.diary.noteBossKilled();
+      // M6: lan dau ha Me Nuoc Den (OVERLORD) — man chuc mung moc (quyet dinh §7 cau 1),
+      // dung co milestone30Shown: dialog chi mo 1 lan/save, dem 30 hay ha Me truoc tuy cai nao toi truoc.
+      if (z.type === ZombieType.BOSS && z.bossVariant === 'OVERLORD' && !this.meta.data.meta.milestone30Shown && !this.ui.isAnyModalOpen()) {
+        this.meta.data.meta.milestone30Shown = true;
+        this.meta.save();
+        this.state = GameState.PAUSED;
+        this.ui.openMilestoneDialog('HẠ MẸ NƯỚC ĐEN', this.milestoneOverlordText(), () => {
+          this.state = GameState.PLAYING;
+        }, 'MỐC VÔ TẬN · MẸ NƯỚC ĐEN');
+      }
       if (this.dare?.kind === 'KILLS') this.dare.n++;
       this.bumpRequest('KILLS');
       if (++this.nightKillsTold % 40 === 0) this.narrator.say('KILLS');

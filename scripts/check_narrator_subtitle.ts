@@ -204,8 +204,9 @@ for (let i = 0; i < 3; i++) {
   assert.ok(t > 2.2 && t < 2.32, `sau PAUSED cau phai go xong sau ~2,24 s update, thay ${t.toFixed(2)} s`);
 }
 
-// Audit 11.2: moi key >= 4 cau + bo cau rieng CH2/CH3 + cooldown mac dinh 90s.
-// Dem cau theo key trong tung khoi (LINES / CHAPTER_LINES) bang parser don gian.
+console.log(`narrator_subtitle OK (anh live = go chu o t=${sim.tPrefix.toFixed(2)}s, du cau o t=${sim.tDone.toFixed(2)}s, hien den t=${sim.tClear.toFixed(2)}s; tam nen bao du chu moi co man hinh/zoom)`);
+// M6 (hop nhat 1 map): bo cau rieng theo chuong — CHAPTER_LINES + setChapter da xoa,
+// narrator luon dung LINES chung. Khoa: moi key >= 4 cau, DUSK = 5, khong con cau CH2/CH3.
 function countLines(block: string): Record<string, number> {
   // Dem so chuoi '...' trong tung key (nhieu cau co the nam chung 1 dong).
   const out: Record<string, number> = {};
@@ -215,35 +216,25 @@ function countLines(block: string): Record<string, number> {
   return out;
 }
 const linesBlock112 = narratorSrc.split('const LINES')[1].split('\n};')[0]; // LINES ket thuc bang }; (khong phai ];)
-const chBlock112 = narratorSrc.split('const CHAPTER_LINES')[1].split('};')[0];
 const base112 = countLines(linesBlock112);
 assert.equal(Object.keys(base112).length, 26, `LINES phai co 26 key, duoc ${Object.keys(base112).length}`);
 for (const [k, n] of Object.entries(base112)) assert.ok(n >= 4, `key ${k} chi co ${n} cau (< 4)`);
 assert.equal(base112.DUSK, 5, 'DUSK co 3 cau cu + 2 moi = 5');
-const ch2c = countLines(chBlock112.split('  2: {')[1].split('  },')[0]);
-const ch3c = countLines(chBlock112.split('  3: {')[1].split('  },')[0]);
-for (const k of ['START', 'DUSK', 'DAWN', 'WADE', 'FEAR', 'KILLS']) {
-  assert.equal(ch2c[k], 2, `CH2 thieu 2 cau rieng cho ${k}`);
-  assert.equal(ch3c[k], 2, `CH3 thieu 2 cau rieng cho ${k}`);
-}
+assert.ok(!narratorSrc.includes('CHAPTER_LINES'), 'narrator.ts khong duoc con CHAPTER_LINES (chi 1 map)');
+assert.ok(!narratorSrc.includes('setChapter'), 'narrator.ts khong duoc con setChapter');
+assert.ok(!narratorSrc.includes('rừng đước') && !narratorSrc.includes('Hồ Đen'), 'narrator.ts khong duoc con cau rieng CH2/CH3');
+assert.ok(!gameSrc.includes('narrator.setChapter'), 'game.ts khong duoc goi narrator.setChapter');
 assert.ok(narratorSrc.includes('COOLDOWN[key] ?? 90'), 'cooldown mac dinh phai 90s (truoc 40s)');
-assert.ok(narratorSrc.includes('setChapter(ch: number)'), 'Narrator thieu setChapter');
-assert.ok(gameSrc.includes('this.narrator.setChapter(1)'), 'startNewRun phai gan chuong 1 cho narrator (chi con 1 map)');
-// Hanh vi that: cau noi ra thuoc dung pool theo chuong.
-function spoken(chapter: number, key: 'DUSK' | 'START' | 'WADE'): string {
+// Hanh vi that: cau noi ra thuoc pool LINES chung.
+function spoken(key: 'DUSK' | 'START' | 'WADE'): string {
   const n = new Narrator();
-  n.setChapter(chapter);
   n.say(key, true);
   n.update(5); // go xong cau (5/0.035 = 142 ky tu) ma chua toi luc xoa (cau > 14 ky tu thi len*0.035+4.5 > 5); current() chi tra phan da go
   const t = n.current()?.text ?? '';
-  assert.ok(t.length > 0, `chuong ${chapter} ${key} khong noi cau nao`);
+  assert.ok(t.length > 0, `${key} khong noi cau nao`);
   return t;
 }
-const ch2Dusk = ['Chạng vạng trong rừng đước tối gấp đôi, lá che kín trăng.', 'Tiếng chim rừng im bặt, còn tiếng nước nhỏ giọt.'];
-const ch3Start = ['Hồ Đen lặng như tờ, nước không gợn sóng, nhìn mà lạnh sống lưng.', 'Đây là đầu nguồn, nơi Nước Đen bắt đầu, ngoại nghe kể vậy.'];
-assert.ok(ch2Dusk.includes(spoken(2, 'DUSK')), 'CH2 DUSK phai noi cau rung duoc');
-assert.ok(ch3Start.includes(spoken(3, 'START')), 'CH3 START phai noi cau ho Den');
-const ch1Dusk = spoken(1, 'DUSK');
-assert.ok(!ch2Dusk.includes(ch1Dusk), 'CH1 DUSK khong duoc noi cau rung duoc');
+const duskPool112 = [...linesBlock112.slice(linesBlock112.indexOf('DUSK: ['), linesBlock112.indexOf('],', linesBlock112.indexOf('DUSK: ['))).matchAll(/'([^']*)'/g)].map((m) => m[1]);
+assert.ok(duskPool112.includes(spoken('DUSK')), 'DUSK phai noi cau trong pool LINES chung');
 
 console.log(`narrator_subtitle OK (anh live = go chu o t=${sim.tPrefix.toFixed(2)}s, du cau o t=${sim.tDone.toFixed(2)}s, hien den t=${sim.tClear.toFixed(2)}s; tam nen bao du chu moi co man hinh/zoom)`);

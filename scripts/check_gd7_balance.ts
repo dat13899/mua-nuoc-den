@@ -134,18 +134,24 @@ must(sim, /survived \? NIGHT_SURVIVAL_HON : 0/, 'sim phai cong Hon san khi dem s
 must(game, /this\.addHon\(NIGHT_SURVIVAL_HON, 'dawn'\);/, 'binh minh phai cong Hon san qua addHon(NIGHT_SURVIVAL_HON, dawn)');
 must(game, /Qua đêm an toàn: \+\$\{NIGHT_SURVIVAL_HON\} Hồn/, 'binh minh phai hien chu noi Hon san');
 
-// 8. Audit 1.4: boss nho cuoi dem 1 (~600 mau) + lam muot he so dem 2 (1,5 -> 1,25).
+// 8. Audit 1.4 (M6: chi con vo tan) — boss dau tien dem 3, TYRANT moi dem %3,
+// Me Nuoc Den (OVERLORD) dem moc %10 thay TYRANT; lam muot he so dem 2 (1,5 -> 1,25).
 const spawner = read('src/spawner.ts');
 must(spawner, /this\.currentWave === 2 \? 1\.25 : this\.currentWave === 3 \? 0\.85 : 1\.05/, 'he so so luong dem 2 phai la 1,25; dem 3 la 0,85 (H7 3.2)');
 must(spawner, /nightBossHpMult: number = 1;/, 'spawner thieu nightBossHpMult');
 must(spawner, /nightBossSpawnFrac: number = 0\.65;/, 'spawner thieu nightBossSpawnFrac');
 must(spawner, /bossScale = hpScale \* \(1 \+ \(bossIndex - 1\) \* 0\.45\) \* this\.nightBossHpMult;/, 'boss phai nhan nightBossHpMult');
 must(spawner, /this\.totalZombiesInWave \* this\.nightBossSpawnFrac/, 'boss xuat hien theo nightBossSpawnFrac');
-must(game, /this\.spawner\.nightBossPending = this\.endless \? this\.nightNumber % 3 === 0 : this\.nightNumber >= 1;/, 'dem 1 da co boss nho (nightBossPending tu dem 1)');
-must(game, /this\.spawner\.nightBossHpMult = !this\.endless && this\.nightNumber <= 2 \? 0\.6 : !this\.endless && this\.nightNumber === 3 \? 0\.75 : 1;/, 'boss dem 1-2 mau x0,6; dem 3 x0,75 (H7 3.2)');
-must(game, /this\.spawner\.nightBossSpawnFrac = !this\.endless && this\.nightNumber === 1 \? 0\.25 : 0\.65;/, 'boss nho dem 1 ra muon cuoi dem');
-must(game, /Thủy Quái con trồi lên!/, 'boss nho dem 1 phai co banner day cach danh boss');
+must(game, /const overlordNight = this\.nightNumber % 10 === 0;/, 'M6: dem moc Me Nuoc Den la dem %10==0');
+must(game, /this\.spawner\.nightBossPending = this\.nightNumber % 3 === 0 \|\| overlordNight;/, 'M6: boss moi dem %3==0 hoac dem moc %10');
+must(game, /this\.spawner\.nightBossVariant = overlordNight \? 'OVERLORD' : 'TYRANT';/, 'M6: dem moc boss la OVERLORD, dem thuong la TYRANT');
+must(game, /this\.spawner\.nightBossHpMult = this\.nightNumber <= 2 \? 0\.6 : 1;/, 'he so mau boss giu x0,6 dem 1-2 (du phong, boss dau tien dem 3)');
+must(game, /this\.spawner\.nightBossSpawnFrac = this\.nightNumber === 1 \? 0\.25 : 0\.65;/, 'he so xuat hien boss giu 0,25 dem 1 / 0,65 cac dem sau');
+must(game, /if \(this\.nightNumber === 3 && newZombie\.type === ZombieType\.BOSS\)/, 'banner tap danh boss phai o dem 3 (boss dau tien vo tan)');
+must(game, /Thủy Quái con trồi lên!/, 'boss dau tien phai co banner day cach danh boss');
+// Rebase: sim giu he so H7 3.2 [2.3, 1.25, 0.85] (M6 viet 1.05 theo base cu
+// truoc H7; file sim sau auto-merge van la 0.85) + isBossNight chi dem 3 (M6).
 must(sim, /const NIGHT_MULT = \[2\.3, 1\.25, 0\.85\];/, 'sim phai dung he so dem moi [2.3, 1.25, 0.85] (H7 3.2)');
-must(sim, /const isBossNight = wave === 3 \|\| wave === 1;/, 'sim phai tinh boss nho dem 1');
+must(sim, /const isBossNight = wave === 3;/, 'M6: sim chi tinh boss dem 3 (boss dau tien vo tan)');
 
 console.log('gd7_balance OK');
