@@ -18056,8 +18056,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (this.chemistry.beginWaterReflectionClip(ctx, vLeft, vTop, vW, vH)) {
       const reflGates = qualityGates(this.graphicsQuality);
+      // R-E#1: chi ghep nhung hang man hinh co nuoc that (doi world Y sang
+      // hang man hinh qua sc, mo rong 2px de trung khop clip mo rong 2 world
+      // cua beginWaterReflectionClip) — quet du 0..virtH ve thua cac hang
+      // khong co nuoc. Khong co nuoc thi waterRowRange tra null, giu 0..virtH.
+      const wRange = this.chemistry.waterRowRange(vLeft, vTop, vW, vH);
+      const waterY = wRange
+        ? { min: (wRange.minY - vTop) * sc - 2, max: (wRange.maxY - vTop) * sc + 2 }
+        : null;
       // Audit 6.4: zoom 405 thi tat luot soft (them ~102 drawImage/khung, mo khong thay ro o xa).
-      this.waterRenderer.compositeRippledScanlines(ctx, 0, virtH, this.runClock, reflGates.softReflections && virtH <= 324, !reflGates.softReflections);
+      this.waterRenderer.compositeRippledScanlines(ctx, 0, virtH, this.runClock, reflGates.softReflections && virtH <= 324, waterY);
       this.chemistry.endWaterReflectionClip(ctx, vLeft, vTop, vW, vH, this.runClock);
     }
 

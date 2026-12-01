@@ -222,10 +222,28 @@ for (const q of ['THAP', 'VUA', 'CAO'] as const) {
   // check_water_reflection) nen bench goi soft=false nhu game that.
   const wr = new WaterReflectionRenderer(720, 405);
   drawImageCount.n = 0;
-  results.waterRefl = bench('water.compositeRippledScanlines (405)', () => wr.compositeRippledScanlines(ctx, 0, 405, 1.23, false, false));
+  results.waterRefl = bench('water.compositeRippledScanlines (405)', () => wr.compositeRippledScanlines(ctx, 0, 405, 1.23, false));
   const reflDraws = drawImageCount.n / 300;
   console.log(`  water reflection 405: ~${reflDraws.toFixed(0)} drawImage/khung`);
   assert.ok(reflDraws >= 95 && reflDraws <= 110, 'phan chieu nuoc 405 phai co ~102 drawImage/khung (gop 4 hang)');
+  // R-E#1: zoom mac dinh virtH=270 — cu step=1 -> 270 luot chinh + 135 luot
+  // soft = 405 drawImage/khung, gap 4x nguong E#7 ma khong check nao soi.
+  // Sau fix (step toi thieu 2): ~135 chinh + ~68 soft = ~203, khoa <=210.
+  // Thu hep theo hang nuoc that (waterYRange) phai bot tiep: nuoc chi
+  // 100 hang trong 270 -> ~50 chinh + ~25 soft.
+  {
+    const wr270 = new WaterReflectionRenderer(480, 270);
+    drawImageCount.n = 0;
+    results.waterRefl270 = bench('water.compositeRippledScanlines (270)', () => wr270.compositeRippledScanlines(ctx, 0, 270, 1.23, true));
+    const refl270 = drawImageCount.n / 300;
+    console.log(`  water reflection 270: ~${refl270.toFixed(0)} drawImage/khung`);
+    assert.ok(refl270 >= 190 && refl270 <= 210, 'R-E#1: phan chieu nuoc 270 phai co ~203 drawImage/khung (step toi thieu 2)');
+    drawImageCount.n = 0;
+    for (let i = 0; i < 300; i++) wr270.compositeRippledScanlines(ctx, 0, 270, 1.23, true, { min: 100, max: 200 });
+    const reflNarrow = drawImageCount.n / 300;
+    console.log(`  water reflection 270 (nuoc 100 hang): ~${reflNarrow.toFixed(0)} drawImage/khung`);
+    assert.ok(reflNarrow >= 60 && reflNarrow <= 85, 'R-E#1: thu hep theo hang nuoc that phai bot drawImage (100 hang -> ~75)');
+  }
   // 4d. Audit 6.12: dem drawImage moi zombie — ket luan BO QUA gom bay.
   // Than zombie da chi 1 drawImage/con qua sheet dung chung (atlas):
   // Canvas 2D khong co drawMany/instancing; gop bay vao offscreen canvas
