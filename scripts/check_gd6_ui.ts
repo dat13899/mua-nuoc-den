@@ -217,7 +217,10 @@ must(game, /if \(!import\.meta\.env\.DEV && !new URLSearchParams\(window\.locati
 // (assert must cho if (say && !v.buildMode) da co o muc 5b tren.)
 mustNot(game, /if \(v\.buildMode\) y = H - Math\.round\(o\.unit \* 132\);/, 'game audit2 2.12: bo nhanh doi thoai len H-132u (khong du, da an han)');
 
-// Audit2 3.3: o sung Hon trong dock co vien tim #b794f6 (khong giong het sung thuong).
+// Audit2 3.4: gop tab REN vao HIEN (tab REN truoc chi co 1 hang, nua man trong).
+must(html, /data-tab="offering" role="tab">HIẾN &amp; RÈN<\/button>/, 'html audit2 3.4: tab HIEN doi ten HIEN & REN');
+mustNot(html, /data-tab="dmg"/, 'html audit2 3.4: khong con tab REN rieng');
+mustNot(html, /data-pane="dmg"/, 'html audit2 3.4: khong con pane REN rieng');
 must(ui, /slotEl\.classList\.toggle\('rogue', rogueId !== undefined\);/, 'ui audit2 3.3: slot sung Hon phai co class rogue');
 must(css, /\.weapon-slot\.rogue \{\s*border-color: rgba\(183, 148, 246, 0\.8\);/, 'css audit2 3.3: o rogue phai co vien tim');
 must(css, /body\.river-hud \.weapon-slot\.rogue \{ border: 1px solid rgba\(183, 148, 246, 0\.85\);/, 'css audit2 3.3: o rogue map song cung co vien tim');

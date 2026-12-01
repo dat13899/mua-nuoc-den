@@ -1854,7 +1854,7 @@ export class UIController {
       }
     };
     render();
-    // Audit 4.6: tab SUNG/BUA/CHO/HIEN/REN — chi hien 1 nhom 1 luc.
+    // Audit 4.6: tab SUNG/BUA/CHO/HIEN&REN — chi hien 1 nhom 1 luc.
     const tabs = Array.from(this.rogueDialog.querySelectorAll<HTMLButtonElement>('.rogue-tab'));
     const panes = Array.from(this.rogueDialog.querySelectorAll<HTMLElement>('.rogue-tabpane'));
     // Audit2 2.2: hint cuon + fade mep duoi khi tab dang mo con noi dung ben
