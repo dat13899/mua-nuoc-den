@@ -147,12 +147,15 @@ function main(): void {
     }
   }
   // M6 danh gia o ho so chuan "nguoi gioi" (giet 100%, nhat 100%) — muc tieu
-  // <= +$300/run KHONG doi; cac ti le nhat thap hon in ke de thay do nhay.
+  // moi (user chot 2026-12-01): thang du dem 20 <= +$10.000. Muc cu <= +$300/run
+  // bo vi khong dat duoc: rieng dem 1-5 da thang du +$6.234 nen muon $300 phai
+  // dung kinh te dau run. Do thuc te V4-M6: dem 20 +$8.107, dinh dem 10 +$14.233,
+  // dem 30 -$7.524. Cac ti le nhat thap hon in ke de thay do nhay.
   // (Truoc V4-M6, dong nay dung nhat 50% lam dai dien; doi sang 100% vi khi
-  // thang du am o ti le thap, phep thu mot phia "<= 300" se tu "dat" vo nghia.)
+  // thang du am o ti le thap, phep thu mot phia se tu "dat" vo nghia.)
   const s20a = voTanMoney(20, { killRate: 1, withSinks: true, withMieuOffer: false, collectRate: 1 });
   const s20b = voTanMoney(20, { killRate: 1, withSinks: true, withMieuOffer: false, collectRate: 0.5 });
   const s20c = voTanMoney(20, { killRate: 1, withSinks: true, withMieuOffer: false, collectRate: 0.25 });
-  console.log(`\nM6 (muc tieu thang du nguoi gioi <= +$300/run, nhat 100%): dem 20 co sink: 100% = ${fmt(s20a.surplus)} | 50% = ${fmt(s20b.surplus)} | 25% = ${fmt(s20c.surplus)} -> ${s20a.surplus <= 300 ? 'DAT' : 'CHUA DAT'}`);
+  console.log(`\nM6 (muc tieu thang du nguoi gioi <= +$10.000, nhat 100%): dem 20 co sink: 100% = ${fmt(s20a.surplus)} | 50% = ${fmt(s20b.surplus)} | 25% = ${fmt(s20c.surplus)} -> ${s20a.surplus <= 10000 ? 'DAT' : 'CHUA DAT'}`);
 }
 main();

@@ -312,7 +312,7 @@ function mulberry32(seed: number): () => number {
   ok(gameSrc.includes('this.shrineBuff = null'), 'startNewRun chua reset shrineBuff');
 }
 
-// --- 11. V2-5: khoa cung vung chua mo + bat bien tien M6 (cau truc, khong phai muc tieu) ---
+// --- 11. V2-5: khoa cung vung chua mo + bat bien tien M6 (cau truc + muc tieu surplus) ---
 {
   const root11 = new URL('..', import.meta.url).pathname;
   const gameSrc = fs.readFileSync(root11 + 'src/game.ts', 'utf8');
@@ -330,9 +330,10 @@ function mulberry32(seed: number): () => number {
   const duskIdx = gameSrc.indexOf('checkSectorUnlocks()');
   const waveIdx = gameSrc.indexOf('startNextWave()', duskIdx);
   ok(duskIdx !== -1 && waveIdx !== -1 && waveIdx > duskIdx, 'checkSectorUnlocks phai chay truoc startNextWave');
-  // M6 (cau truc): sink/faucet theo dung moc dem — khong khoa muc tieu surplus
+  // M6: sink/faucet theo dung moc dem + muc tieu surplus dem 20 <= +$10.000.
   // V4-M6: gioi dem 20 thang du +$8.107 o nhat 100% (sim moi, co purse) — giam ~19 lan
-  // so voi +$157.613 cu, van CHUA DAT muc <= $300; de parent hoi user buoc tiep.
+  // so voi +$157.613 cu; user chot 2026-12-01 chap nhan muc ~+$8k, muc tieu moi
+  // dem 20 <= +$10.000 (do thuc te +$8.167 khi co cung mieu).
   const base = { killRate: 1, withSinks: true, withMieuOffer: true, collectRate: 1 };
   ok(voTanMoney(3, base).sinks === 0, 'song toi dem 3 sink phai = $0');
   ok(voTanMoney(5, base).sinks === 300, 'song toi dem 5 sink phai = $300 (Ben Phu)');
@@ -344,6 +345,7 @@ function mulberry32(seed: number): () => number {
   ok(voTanMoney(30, base).faucet === 660, 'dem 30 faucet mieu phai = $660 (11 ngay x $60)');
   ok(voTanMoney(20, { ...base, withSinks: false }).sinks === 0, 'tat sink thi sinks phai = $0');
   ok(voTanMoney(20, { ...base, withMieuOffer: false }).faucet === 0, 'tat cung mieu thi faucet phai = $0');
+  ok(voTanMoney(20, base).surplus <= 10000, `M6: gioi dem 20 thang du phai <= +$10.000, do ${voTanMoney(20, base).surplus}`);
 }
 
 if (fails.length) { console.error('check_vo_tan: FAIL\n- ' + fails.join('\n- ')); process.exit(1); }
