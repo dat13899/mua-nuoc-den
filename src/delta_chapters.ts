@@ -7,7 +7,7 @@ export type RiverMapId = 'BEN_DAU_NGUON';
 export const RIVER_MAPS: RiverMapId[] = ['BEN_DAU_NGUON'];
 export const isRiverMap = (id: MapId): id is RiverMapId => (RIVER_MAPS as string[]).includes(id);
 
-export type PoiKind = 'CACHE' | 'NOTE' | 'SHRINE' | 'BOAT' | 'SURVIVOR' | 'LANTERN' | 'BENCH' | 'GAUGE' | 'SKIFF';
+export type PoiKind = 'CACHE' | 'NOTE' | 'SHRINE' | 'BOAT' | 'SURVIVOR' | 'LANTERN' | 'BENCH' | 'GAUGE' | 'SKIFF' | 'BIG_CACHE';
 export type SurvivorRole = 'HEALER' | 'LAMPWRIGHT';
 
 export interface PoiSpec {

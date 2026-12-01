@@ -82,6 +82,43 @@ export function sectorFloodZones(rect: SectorRect): SectorFloodZone[] {
   return out;
 }
 
+/** V2-2: chon diem spawn trong rect — cho co nuoc sau (quai loi tu nuoc),
+ * cach nguoi choi it nhat minDist. Tra null neu het luot thu. */
+export function pickWetPointInRect(
+  rect: SectorRect,
+  isWet: (x: number, y: number) => boolean,
+  px: number, py: number, minDist: number,
+  rand: () => number = Math.random,
+  tries = 12,
+): { x: number; y: number } | null {
+  for (let i = 0; i < tries; i++) {
+    const x = rect.x + 40 + rand() * (rect.w - 80);
+    const y = rect.y + 40 + rand() * (rect.h - 80);
+    if (!isWet(x, y)) continue;
+    if (Math.hypot(x - px, y - py) < minDist) continue;
+    return { x, y };
+  }
+  return null;
+}
+
+/** V2-2: chon diem bat ky trong rect, cach nguoi choi it nhat minDist.
+ * Dung lam fallback khi khong tim duoc diem uot (trieu thap): quai di bo
+ * ra tu vung thay vi loi tu nuoc — huong moi la cai can giu. */
+export function pickPointInRect(
+  rect: SectorRect,
+  px: number, py: number, minDist: number,
+  rand: () => number = Math.random,
+  tries = 12,
+): { x: number; y: number } | null {
+  for (let i = 0; i < tries; i++) {
+    const x = rect.x + 40 + rand() * (rect.w - 80);
+    const y = rect.y + 40 + rand() * (rect.h - 80);
+    if (Math.hypot(x - px, y - py) < minDist) continue;
+    return { x, y };
+  }
+  return null;
+}
+
 /** Vung chua diem (x,y) trong danh sach vung da dat (undefined neu khong co). */
 export function sectorAt(sectors: PlacedSector[], x: number, y: number): PlacedSector | undefined {
   for (const s of sectors) {

@@ -57,6 +57,8 @@ export class WaveSpawner {
   blessingHpMult: number = 1;
   /** Night mode: spawn the boss this night (the chapter's final night), with this variant */
   nightBossPending: boolean = false;
+  /** V2-2: boss dem nay chua spawn (de game.ts cho boss xuat hien tu Ho Den). */
+  get bossStillPending(): boolean { return this.bossPendingForWave; }
   /** He so mau boss dem (audit 1.4): dem 1-2 boss nho x0,6 (~600 mau dem 1, ~700 dem 2). */
   nightBossHpMult: number = 1;
   /** Ti le quai con lai thi boss moi xuat hien (audit 1.4): dem 1 boss nho ra muon (0,25). */

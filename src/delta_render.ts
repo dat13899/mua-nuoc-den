@@ -736,6 +736,12 @@ export function renderPoi(
       if (!poi.done) sparkle(ctx, x, y - 14, time, '#ffe08a');
       break;
     }
+    case 'BIG_CACHE': {
+      PO.drawCache(ctx, x, y, poi.done);
+      if (!poi.done) sparkle(ctx, x, y - 14, time, '#ffd040');
+      if (!poi.done) sparkle(ctx, x, y - 26, time + 1.3, '#fff2b0');
+      break;
+    }
     case 'BOAT': {
       PO.drawSunkenBoat(ctx, x, y);
       if (!poi.done) sparkle(ctx, x, y - 14, time, '#bde8ff');

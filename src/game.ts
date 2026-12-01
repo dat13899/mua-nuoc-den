@@ -135,7 +135,7 @@ import { rollRequests, type VillageRequest, type RequestKind } from './requests'
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, renderMarketBoatReflection, MARKET_GOODS, type MarketBoat } from './market';
 import { placeSluices, updateSluices, renderSluice, type Sluice } from './sluice';
-import { placeSectors, sectorAt, sectorFloodZones, type PlacedSector, type SectorFloodZone, type SectorId } from './sectors';
+import { placeSectors, sectorAt, sectorFloodZones, pickWetPointInRect, pickPointInRect, type PlacedSector, type SectorFloodZone, type SectorId, type SectorRect } from './sectors';
 import { placeTombs, renderTomb, type Tomb } from './tombs';
 import { spawnBoat, updateBoats, renderBoat, renderBoatReflection, type Boat } from './boats';
 import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
@@ -5173,6 +5173,23 @@ export class Game {
         say('+$90');
         this.sound.playPickup();
         break;
+      case 'BIG_CACHE':
+        // V2-2: ruong den Ho Den — thuong lon hon ruong thuong gap ~3 lan
+        poi.done = true;
+        this.player.cash += 250;
+        this.spawner.rollDrop(
+          poi.x,
+          poi.y + 26,
+          {
+            shotgun: this.player.weapons[1].isUnlocked,
+            rifle: this.player.weapons[2].isUnlocked,
+            grenade: this.player.weapons[3].isUnlocked,
+          },
+          true
+        );
+        say('+$250 · Rương Hồ Đen');
+        this.sound.playPickup();
+        break;
       case 'BOAT': {
         poi.done = true;
         const tesla = this.player.weapons[5];
@@ -5267,6 +5284,8 @@ export class Game {
         return 'E: ĐỌC';
       case 'CACHE':
         return 'E: ĐÀO RƯƠNG';
+      case 'BIG_CACHE':
+        return 'E: ĐÀO RƯƠNG ĐEN';
       case 'BOAT':
         return 'E: LỤC GHE';
       case 'SHRINE':
@@ -6790,7 +6809,12 @@ export class Game {
       this.sound.setAmbience('RIVER');
       this.spawner.currentWave = 0;
       this.spawner.nightBossVariant = 'TYRANT';
-      this.spawner.spawnPicker = (p) => delta.pickNightSpawn(p.x, p.y);
+      this.spawner.spawnPicker = (p) => {
+        // V2-2: quai tran ra tu vung da mo thay vi chi tu song chung
+        const sec = this.pickSectorSpawnPoint(p);
+        if (sec) return sec;
+        return delta.pickNightSpawn(p.x, p.y);
+      };
       this.ui.showEventBanner(`🌅 ${getMapMeta(DELTA_MAP).name} · Ngày 1 — nước ròng thì đi dò bí mật, đêm xuống thì giữ làng.`, 5200);
     } else {
       this.dayCycle = new DayCycle();
@@ -11050,7 +11074,76 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       this.sectorZones.delete(sc.def.id);
       this.ui.showEventBanner(sc.def.blurb, 6000);
+      this.spawnSectorContents(sc); // V2-2: POI + tai nguyen cua vung
     }
+  }
+
+  /** V2-2: sinh noi dung vung luc mo — goi sau khi go zone ngap (depthAt
+   * luc nay da la do sau that, khong con boost cua vung nay). */
+  private spawnSectorContents(sc: PlacedSector): void {
+    const d = this.terrain.delta;
+    if (!d) return;
+    const placed: { x: number; y: number }[] = [];
+    const rect = sc.rect;
+    if (sc.def.id === 'rungDuoc') {
+      // Cum duoc: 10 cay duoc (MANGROVE) — ran gio, choi am, noi ca
+      for (let i = 0; i < 10; i++) {
+        const s = this.drySpotInRect(rect, 70, placed);
+        if (!s) break;
+        placed.push(s);
+        d.palms.push({ x: s.x, y: s.y, kind: 'MANGROVE' });
+        this.parallax.trees.push({ id: d.palms.length, x: s.x, y: s.y, kind: 'MANGROVE' });
+      }
+    } else if (sc.def.id === 'baiCan') {
+      // Bai can: 6 dua (PALM — ban duoc bang sung, 3 trai/cay) + xac ghe
+      for (let i = 0; i < 6; i++) {
+        const s = this.drySpotInRect(rect, 90, placed);
+        if (!s) break;
+        placed.push(s);
+        d.palms.push({ x: s.x, y: s.y, kind: 'PALM' });
+        this.parallax.trees.push({ id: d.palms.length, x: s.x, y: s.y, kind: 'PALM' });
+      }
+      const c = this.drySpotInRect(rect, 120, placed);
+      if (c) d.pois.push({ id: 'baican-wreck', kind: 'CACHE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
+    } else if (sc.def.id === 'hoDen') {
+      // Ho Den: ruong den lon (+$250) — thuong mo vung muon nhat
+      const c = this.drySpotInRect(rect, 120, placed);
+      if (c) d.pois.push({ id: 'hoden-cache', kind: 'BIG_CACHE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
+    }
+    // benPhu: ben + thuong nhan o V2-3; mieuHoang: mieu do o V2-4.
+  }
+
+  /** Diem kho trong rect (depthAt 0, cao do >= 0.15), cach cac diem da dat. */
+  private drySpotInRect(rect: SectorRect, minGap: number, placed: { x: number; y: number }[]): { x: number; y: number } | null {
+    const d = this.terrain.delta;
+    if (!d) return null;
+    for (let i = 0; i < 40; i++) {
+      const x = rect.x + 40 + Math.random() * (rect.w - 80);
+      const y = rect.y + 40 + Math.random() * (rect.h - 80);
+      if (d.depthAt(x, y) > 0 || d.elevationAt(x, y) < 0.15) continue;
+      if (placed.some((p) => Math.hypot(p.x - x, p.y - y) < minGap)) continue;
+      return { x, y };
+    }
+    return null;
+  }
+
+  /** V2-2: diem spawn dem trong vung da mo — quai tran ra tu vung moi mo
+   * (35% so lan spawn dem). Boss dem (chua spawn) co 50% xuat hien tu Ho Den
+   * neu Ho Den da mo. */
+  private pickSectorSpawnPoint(playerPos: { x: number; y: number }): { x: number; y: number } | null {
+    const d = this.terrain.delta;
+    if (!d || !this.dayCycle.isNight) return null;
+    const unlocked = this.sectors.filter((s) => !this.sectorZones.has(s.def.id));
+    if (!unlocked.length) return null;
+    let pool = unlocked;
+    const hoDen = unlocked.find((s) => s.def.id === 'hoDen');
+    if (hoDen && this.spawner.bossStillPending && Math.random() < 0.5) pool = [hoDen];
+    else if (Math.random() > 0.35) return null;
+    const sec = pool[Math.floor(Math.random() * pool.length)];
+    // Uu tien diem uot (quai loi tu nuoc); trieu thap khong co nuoc thi
+    // lay diem kho trong vung — huong moi van giu, khong roi ve song chung.
+    return pickWetPointInRect(sec.rect, (x, y) => d.depthAt(x, y) >= 0.05, playerPos.x, playerPos.y, 520)
+      ?? pickPointInRect(sec.rect, playerPos.x, playerPos.y, 520);
   }
 
   /** Puddles, the duck pen, footprints, rice fields, hyacinth rafts and grass stubble: flat on the ground */

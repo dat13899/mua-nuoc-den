@@ -12,7 +12,7 @@ import {
   RATIO_MIN_GOOD, RATIO_MIN_GOOD_W20, RATIO_MIN_FAIR,
 } from './sim_vo_tan';
 import {
-  SECTOR_DEFS, SECTOR_ZONE_LEVEL, SECTOR_ZONE_R, placeSectors, sectorFloodZones,
+  SECTOR_DEFS, SECTOR_ZONE_LEVEL, SECTOR_ZONE_R, placeSectors, sectorFloodZones, pickWetPointInRect, pickPointInRect,
   type SectorRect, type SectorWorldInfo,
 } from '../src/sectors';
 
@@ -204,6 +204,55 @@ function mulberry32(seed: number): () => number {
   ok(gameSrc.includes('mở đêm'), 'tin chan vung khoa chua co ten vung + dem mo');
   ok(gameSrc.includes("this.sectorZones.has(sc.def.id)"), 'minimap chua ve vung khoa');
   ok(gameSrc.includes("q.kind === 'SHRINE'"), 'rectBlocked phai chi chan POI quan trong (SHRINE/GAUGE/BOAT/SKIFF/BENCH/SURVIVOR), khong chan NOTE/CACHE/LANTERN');
+}
+
+// --- 8. V2-2: diem spawn uot trong rect + noi day POI/spawn ---
+{
+  const rect: SectorRect = { x: 1000, y: 2000, w: 1200, h: 600 };
+  // Song chay ngang giua rect: uot khi y trong [2200, 2400]
+  const isWet = (x: number, y: number): boolean => y >= 2200 && y <= 2400;
+  const rnd = mulberry32(7);
+  let n = 0;
+  for (let i = 0; i < 200; i++) {
+    const p = pickWetPointInRect(rect, isWet, 1000, 1500, 520, rnd);
+    if (!p) continue;
+    n++;
+    ok(p.x >= rect.x && p.x < rect.x + rect.w && p.y >= rect.y && p.y < rect.y + rect.h, `diem spawn ra ngoai rect (${p.x},${p.y})`);
+    ok(isWet(p.x, p.y), `diem spawn (${p.x},${p.y}) khong uot`);
+    ok(Math.hypot(p.x - 1000, p.y - 1500) >= 520, `diem spawn cach nguoi choi < 520`);
+  }
+  ok(n > 100, `chi chon duoc ${n}/200 diem spawn uot (song rong 200px trong rect 600px)`);
+  ok(pickWetPointInRect(rect, () => false, 1000, 1500, 520, mulberry32(1)) === null, 'khong co nuoc ma van tra diem spawn');
+  const small: SectorRect = { x: 1400, y: 2100, w: 400, h: 400 };
+  ok(pickWetPointInRect(small, isWet, 1600, 2300, 520, mulberry32(2)) === null, 'nguoi choi giua song, moi diem uot deu < 520 ma van tra diem');
+  // Fallback diem kho: trong rect + cach nguoi choi; null khi rect qua nho so voi minDist
+  {
+    const rnd2 = mulberry32(11);
+    let m = 0;
+    for (let i = 0; i < 200; i++) {
+      const p = pickPointInRect(rect, 1000, 1500, 520, rnd2);
+      if (!p) continue;
+      m++;
+      ok(p.x >= rect.x && p.x < rect.x + rect.w && p.y >= rect.y && p.y < rect.y + rect.h, 'diem kho fallback ra ngoai rect');
+      ok(Math.hypot(p.x - 1000, p.y - 1500) >= 520, 'diem kho fallback cach nguoi choi < 520');
+    }
+    ok(m > 150, `fallback chi chon duoc ${m}/200 diem`);
+    ok(pickPointInRect(small, 1600, 2300, 520, mulberry32(3)) === null, 'rect nho hon minDist ma van tra diem');
+  }
+  const root = new URL('..', import.meta.url).pathname;
+  const gameSrc = fs.readFileSync(root + 'src/game.ts', 'utf8');
+  const spawnerSrc = fs.readFileSync(root + 'src/spawner.ts', 'utf8');
+  const chaptersSrc = fs.readFileSync(root + 'src/delta_chapters.ts', 'utf8');
+  const renderSrc = fs.readFileSync(root + 'src/delta_render.ts', 'utf8');
+  ok(gameSrc.includes('this.pickSectorSpawnPoint(p)'), 'spawnPicker chua boc huong spawn vung moi');
+  ok(gameSrc.includes('this.spawnSectorContents(sc)'), 'mo vung chua sinh POI + tai nguyen');
+  ok(gameSrc.includes("'baican-wreck'"), 'Bai Can chua co xac ghe (CACHE)');
+  ok(gameSrc.includes("'hoden-cache'"), 'Ho Den chua co ruong den (BIG_CACHE)');
+  ok(gameSrc.includes("kind: 'BIG_CACHE'"), 'game.ts chua dung kind BIG_CACHE');
+  ok(gameSrc.includes('parallax.trees.push'), 'cay moi trong vung chua them vao parallax.trees (se khong ve)');
+  ok(spawnerSrc.includes('get bossStillPending'), 'spawner.ts chua co getter bossStillPending');
+  ok(chaptersSrc.includes("'BIG_CACHE'"), 'PoiKind chua co BIG_CACHE');
+  ok(renderSrc.includes("case 'BIG_CACHE'"), 'renderPoi chua ve BIG_CACHE');
 }
 
 if (fails.length) { console.error('check_vo_tan: FAIL\n- ' + fails.join('\n- ')); process.exit(1); }
