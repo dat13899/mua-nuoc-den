@@ -496,7 +496,13 @@ export class DeltaWorld {
    *  trong o (chua le CELL/4 moi mep) de NPC khong dung dung tam o thanh hang ngay
    *  ngan. Le toi da CELL/4 nen 2 NPC o ke nhau van cach nhau it nhat CELL/2.
    *  Thu toi da 8 lan de diem van kho, khong trong nha; het luot thi tra tam o. */
-  plazaCellSpot(i: number): { x: number; y: number } | null {
+  /** Khoang cach toi thieu giua 2 diem dung tren san (7.3): bang nguong day
+   *  tach dan idle o villagers.ts (40) — cap dan gan nhat luc seed phai >= 40.
+   *  plazaCellSpot chi nhan diem tranh (avoid) khi lech jitter; diem roi ve tam
+   *  o (fallback) van an toan: tam o cach tam o khac it nhat CELL, diem da dat
+   *  lech khoi tam o cua no toi da (CELL/4)*sqrt(2) nen tam o cach diem do it
+   *  nhat CELL*(1 - sqrt(2)/4) = 41.3 o CELL=64, 62 o CELL=96. */
+  plazaCellSpot(i: number, avoid: { x: number; y: number }[] = []): { x: number; y: number } | null {
     const c = this.plazaCell(i);
     if (!c) return null;
     const CELL = this.plazaCellSize;
@@ -504,7 +510,7 @@ export class DeltaWorld {
     for (let k = 0; k < 8; k++) {
       const x = c.x + (Math.random() - 0.5) * 2 * j;
       const y = c.y + (Math.random() - 0.5) * 2 * j;
-      if (this.elevationAt(x, y) > 0.4 && !this.inHouseFootprint(x, y)) return { x, y };
+      if (this.elevationAt(x, y) > 0.4 && !this.inHouseFootprint(x, y) && avoid.every((o) => Math.hypot(o.x - x, o.y - y) >= 40)) return { x, y };
     }
     return c;
   }

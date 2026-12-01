@@ -11,7 +11,7 @@ const gameSrc = fs.readFileSync(root + 'src/game.ts', 'utf8');
 assert.ok(setupSrc.includes('export function placeKids('), 'run_setup phai export placeKids');
 assert.ok(setupSrc.includes('export function placeWrecks('), 'run_setup phai export placeWrecks');
 assert.ok(setupSrc.includes('export function placeBanyans('), 'run_setup phai export placeBanyans');
-assert.ok(gameSrc.includes('placeKids(delta, this.kids);'), 'startNewRun phai goi placeKids(delta)');
+assert.ok(gameSrc.includes('placeKids(delta, this.kids, this.plazaSpotClaimed);'), 'startNewRun phai goi placeKids(delta) (7.3: truyen diem dan da dat de tre tranh)');
 assert.ok(!setupSrc.includes('Math.min(120, plaza.w * 0.4)'), 'placeKids khong duoc chum tre quanh tam san nua');
 assert.ok(setupSrc.includes('delta.plazaCell('), 'placeKids phai dat tre theo o grid');
 assert.ok(setupSrc.includes('delta.plazaCellSpot('), 'placeKids phai random tre trong o grid con');

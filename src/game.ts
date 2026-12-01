@@ -1025,6 +1025,9 @@ export class Game {
   /** O luoi san be tong tiep theo cap cho dan SQUARE (dat luc lap lang + cuu ve) */
   /** O san da cap cho dan SQUARE (de claim o moi xa cac o da cap nhat co the) */
   private plazaClaimed: { x: number; y: number }[] = [];
+  /** Diem dung that (sau jitter) cua dan SQUARE da cap — 7.3: truyen lam avoid
+   *  cho plazaCellSpot/placeKids de cap dan gan nhat luc seed >= 40. */
+  private plazaSpotClaimed: { x: number; y: number }[] = [];
   /** Vong 17 — day tre hoc chu o san lang: chieu day 1 lan/ngay, +1 cong duc, bot 10 so */
   private teachDay = -1;
   private lostKid: { x: number; y: number; state: 'LOST' | 'FOLLOW'; name: string } | null = null;
@@ -6730,10 +6733,12 @@ export class Game {
           return squareSpot(i);
         };
         this.plazaClaimed = [];
+        this.plazaSpotClaimed = [];
         ({ people: this.people, doors: this.doors } = placeVillagers(delta.houses, spot, delta.village));
         this.seedAndLinkFolk();
         // Audit 10.2 (lat 2): dat tre/xac ghe/cay da tach sang run_setup.ts
-        placeKids(delta, this.kids);
+        // 7.3: tre tranh diem dan SQUARE da dat (khong dung chung o luoi voi dan).
+        placeKids(delta, this.kids, this.plazaSpotClaimed);
         placeWrecks(delta, this.wrecks);
         placeBanyans(delta, v, this.paddies, this.banyans);
       }
@@ -11818,7 +11823,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (!best) return null;
     this.plazaClaimed.push(best);
-    return d.plazaCellSpot(bestI) ?? best;
+    // 7.3: diem jitter phai cach moi diem dan da dat it nhat 40 (tranh cap
+    // dan dung sat nhau luc seed nhu audit 3, 4.3 do 23).
+    const spot = d.plazaCellSpot(bestI, this.plazaSpotClaimed) ?? best;
+    this.plazaSpotClaimed.push(spot);
+    return spot;
   }
 
   /** One step toward (tx, ty) that never wades into deep water: try straight, then slide
