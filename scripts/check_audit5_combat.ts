@@ -84,6 +84,47 @@ assert.ok(202 * nightSpeedMult(20) < 270, `R-A#1 Ke Chay dem 20 (${(202 * nightS
   assert.ok(!!r.mudPit && Math.abs(r.mudPit.x - 300) < 0.01, 'A#5 de lai ho bun tai cho troi');
 }
 
+// R-A#3: cue am thanh Ke Lan/Chui lan/troi gan nguoi choi (<400 world) +
+// dau hieu phong to (u bun 40x18, bong bong 6x6, gon 56x16 + vong canh bao).
+{
+  const near = { x: 400, y: 300 };
+  const far = { x: 900, y: 300 };
+  // Ke Lan lan xuong gan -> diveCue.
+  const d1 = new Zombie(20, 300, 300, ZombieType.DIVER, 1);
+  d1.v3Cooldown = 0;
+  const r1 = d1.update(0.016, flow, [], { x: 600, y: 300 }, 300, true);
+  assert.ok(d1.submerged, 'R-A#3 Ke Lan lan xuong khi cach 300');
+  assert.ok(r1.diveCue, 'R-A#3 Ke Lan lan gan -> diveCue');
+  // Ke Lan troi len gan -> diveCue; troi len xa -> khong cue.
+  const d2 = new Zombie(21, 300, 300, ZombieType.DIVER, 1);
+  d2.submerged = true; d2.untargetable = true; d2.v3Timer = 0.1;
+  const r2 = d2.update(0.2, flow, [], near, 100, true);
+  assert.ok(!d2.submerged && r2.diveCue, 'R-A#3 Ke Lan troi len gan (100) -> diveCue');
+  const d3 = new Zombie(22, 300, 300, ZombieType.DIVER, 1);
+  d3.submerged = true; d3.untargetable = true; d3.v3Timer = 0.1;
+  const r3 = d3.update(0.2, flow, [], far, 600, true);
+  assert.ok(!d3.submerged && !r3.diveCue, 'R-A#3 Ke Lan troi len xa (600) -> khong diveCue');
+  // Ke Chui chui xuong gan -> diveCue; troi len gan -> ho bun + diveCue.
+  const b1 = new Zombie(23, 300, 300, ZombieType.BURROWER, 1);
+  b1.v3Cooldown = 0;
+  const rb1 = b1.update(0.016, flow, [], { x: 600, y: 300 }, 300, true);
+  assert.ok(b1.submerged && rb1.diveCue, 'R-A#3 Ke Chui chui xuong gan -> diveCue');
+  const b2 = new Zombie(24, 300, 300, ZombieType.BURROWER, 1);
+  b2.submerged = true; b2.untargetable = true; b2.v3Timer = 2.2;
+  const rb2 = b2.update(2.3, flow, [], near, 100, true);
+  assert.ok(!b2.submerged && !!rb2.mudPit && rb2.diveCue, 'R-A#3 Ke Chui troi len gan -> ho bun + diveCue');
+  // Khoa text: dau hieu lon hon + game.ts moc cue bang playSplashBig co san.
+  const zombieSrc = read('src/zombie.ts');
+  must(zombieSrc, /diveCue\?: boolean/, 'R-A#3 ZombieActionResult thieu diveCue');
+  must(zombieSrc, /this\.x - 20\)[^;]*40, 18/, 'R-A#3 u bun phai 40x18 world (cu 26x11)');
+  must(zombieSrc, /Math\.round\(by\), 6, 6\)/, 'R-A#3 bong bong phai 6x6 world (cu 3x3)');
+  must(zombieSrc, /this\.x - 28\)[^;]*56, 16/, 'R-A#3 gon nuoc phai 56x16 world (cu 28x8)');
+  must(zombieSrc, /strokeStyle = '#ffd27a'/, 'R-A#3 vong canh bao / dau ! mau sang #ffd27a');
+  must(game, /if \(action\.diveCue && this\.diveCueT <= 0\)/, 'R-A#3 game.ts chua moc cue diveCue');
+  must(game, /this\.sound\.playSplashBig\(0\.5\)/, 'R-A#3 cue phai dung playSplashBig co san (khong method moi)');
+  must(game, /private diveCueT: number = 0/, 'R-A#3 game.ts thieu bo dem gioi han diveCueT');
+}
+
 // A#6: Ke Leo chi leo khi co tuong phia truoc.
 {
   const z1 = new Zombie(3, 300, 300, ZombieType.CLIMBER, 1);
