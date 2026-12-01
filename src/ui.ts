@@ -1304,7 +1304,7 @@ export class UIController {
 
   openCodexDialog(meta: MetaManager) {
     this.el('medalCountTab').textContent = `${meta.data.unlockedAchievements.length}/${ACHIEVEMENTS.length}`;
-    this.el('codexCareerStats').innerHTML = `<span>${TACTICAL_ICONS.skull} Đã hạ ${meta.data.totalKillsAllTime}</span><span>${TACTICAL_ICONS.trophy} Xa nhất: đợt ${meta.data.bestWave}</span>`;
+    this.el('codexCareerStats').innerHTML = `<span>${TACTICAL_ICONS.skull} Đã hạ ${meta.data.totalKillsAllTime}</span><span>${TACTICAL_ICONS.trophy} Xa nhất: ${meta.data.endlessBest} đêm</span>`;
 
     this.el('journalCountTab').textContent = `${meta.data.journal.length}/${JOURNAL_PAGES.length}`;
     const renderTab = (tab: 'medals' | 'weapons' | 'enemies' | 'journal') => {
@@ -1914,7 +1914,7 @@ export class UIController {
     const render = () => {
       const meta = getMeta();
       this.el('rogueHonValue').textContent = `${meta.hon}`;
-      this.el('rogueRecords').textContent = `ĐÊM CAO NHẤT ${meta.bestNight} · CHƯƠNG ĐÃ QUA ${meta.chaptersDone} · CẤP HIỂM ${meta.danger}${meta.titles.length ? ` · TƯỚC HIỆU: ${meta.titles.join(', ')}` : ''}`;
+      this.el('rogueRecords').textContent = `ĐÊM CAO NHẤT ${meta.bestNight} · CẤP HIỂM ${meta.danger}${meta.titles.length ? ` · TƯỚC HIỆU: ${meta.titles.join(', ')}` : ''}`;
       const guns = this.el('rogueGuns');
       guns.innerHTML = '';
       for (const id of ROGUE_GUN_IDS) {

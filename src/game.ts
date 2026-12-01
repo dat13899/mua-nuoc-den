@@ -7622,7 +7622,7 @@ export class Game {
     const waveBonus = this.spawner.currentWave * 3 + (this.endless ? this.nightNumber * 12 + (this.character?.level ?? 1) * 4 : 0);
       const diffBonus = this.difficulty === 'NIGHTMARE' ? 1.75 : this.difficulty === 'HARDCORE' ? 1.35 : 1.0;
       const totalBio = Math.round((this.bioShardsEarnedRun + waveBonus) * diffBonus);
-      const isNewRecord = this.meta.recordRunEnd(this.score, this.spawner.currentWave, this.totalKills, totalBio);
+      const isNewRecord = this.meta.recordRunEnd(this.score, this.totalKills, totalBio);
       // Giu 50% tien: run ket thuc (thang/thua) thi ghi lai cho lan choi sau.
       const cashKept = this.meta.keepCash(this.player.cash);
       if (this.meta.data.totalKillsAllTime >= 500) {

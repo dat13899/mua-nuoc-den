@@ -64,7 +64,7 @@ const DEFAULT_SETTINGS: GameSettings = {
 
 /** Audit 9.3: phien ban cau truc save hien tai. Tang len khi doi cau truc
  *  MetaSaveData, viet them nhanh migrate trong migrateSave(). */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export interface SaveMigrationReport {
   fromVersion: number;
@@ -74,6 +74,7 @@ export interface SaveMigrationReport {
   droppedCharms: number;
   droppedDogs: number;
   droppedEquipped: number;
+  droppedJournal: number;
   bioShardsClamped: boolean;
 }
 
@@ -86,6 +87,15 @@ export interface SaveMigrationReport {
 export function migrateSave(parsed: Partial<MetaSaveData>, legacyBest: number): { data: MetaSaveData; report: SaveMigrationReport } {
   const village = normalizeVillageSave(parsed.village);
   const meta = normalizeRogueMeta(parsed.meta);
+  // M10 (mot-map v3): cap hiem noi theo dem — giu so cu, khong reset; tu v3
+  // danger leo theo endlessBest (floor/5, cap 10) thay vi +1 theo chuong.
+  const fromVersion = typeof parsed.saveVersion === 'number' ? parsed.saveVersion : 1;
+  if (fromVersion < 3) {
+    meta.danger = Math.min(10, Math.max(meta.danger, Math.floor((parsed.endlessBest ?? 0) / 5)));
+  }
+  // M10: nhat ky loc bo id khong con ton tai (trang chuong 2/3 + ending).
+  const rawJournal = Array.isArray(parsed.journal) ? parsed.journal : [];
+  const journal = rawJournal.filter((id): id is string => typeof id === 'string' && id !== 'ending' && !id.startsWith('mg_') && !id.startsWith('src_'));
   const rawStructures = Array.isArray((parsed.village as { structures?: unknown[] } | undefined)?.structures)
     ? (parsed.village as { structures: unknown[] }).structures.length : 0;
   const rawFolk = Array.isArray((parsed.village as { folk?: unknown[] } | undefined)?.folk)
@@ -95,13 +105,14 @@ export function migrateSave(parsed: Partial<MetaSaveData>, legacyBest: number): 
   const rawDogs = Array.isArray(parsed.meta?.dog) ? parsed.meta.dog.length : 0;
   const rawEquipped = Array.isArray(parsed.meta?.equippedCharms) ? parsed.meta.equippedCharms.length : 0;
   const report: SaveMigrationReport = {
-    fromVersion: typeof parsed.saveVersion === 'number' ? parsed.saveVersion : 1,
+    fromVersion,
     droppedStructures: Math.max(0, rawStructures - village.structures.length),
     droppedFolk: Math.max(0, rawFolk - village.folk.length),
     droppedGuns: Math.max(0, rawGuns - meta.guns.length),
     droppedCharms: Math.max(0, rawCharms - meta.charms.length),
     droppedDogs: Math.max(0, rawDogs - meta.dog.length),
     droppedEquipped: Math.max(0, rawEquipped - meta.equippedCharms.length),
+    droppedJournal: rawJournal.length - journal.length,
     bioShardsClamped: typeof parsed.bioShards === 'number' && parsed.bioShards < 0,
   };
   const data: MetaSaveData = {
@@ -112,11 +123,8 @@ export function migrateSave(parsed: Partial<MetaSaveData>, legacyBest: number): 
           totalKillsAllTime: parsed.totalKillsAllTime ?? 0,
           totalBossKills: parsed.totalBossKills ?? 0,
           totalBarrelKills: parsed.totalBarrelKills ?? 0,
-          bestWave: parsed.bestWave ?? 0,
           unlockedAchievements: Array.isArray(parsed.unlockedAchievements) ? parsed.unlockedAchievements : [],
-          journal: Array.isArray(parsed.journal) ? parsed.journal : [],
-          chapterUnlocked: parsed.chapterUnlocked ?? 1,
-          gameCompleted: parsed.gameCompleted ?? false,
+          journal,
           endlessBest: parsed.endlessBest ?? 0,
           endlessRuns: Array.isArray(parsed.endlessRuns) ? parsed.endlessRuns.slice(0, 5) : [],
           seenTips: Array.isArray(parsed.seenTips) ? parsed.seenTips : [],
@@ -168,13 +176,15 @@ export class MetaManager {
     // Audit 9.3: bao (console) khi save cu duoc migrate hoac co muc bi loai —
     // truoc day normalize lang le loai structure/folk co kind la/id trung va
     // dat postId ve null ma nguoi choi khong he biet.
-    if (report.fromVersion < SAVE_VERSION || report.droppedStructures + report.droppedFolk + report.droppedGuns + report.droppedCharms + report.droppedDogs + report.droppedEquipped > 0 || report.bioShardsClamped) {
+    if (report.fromVersion < SAVE_VERSION || report.droppedStructures + report.droppedFolk + report.droppedGuns + report.droppedCharms + report.droppedDogs + report.droppedEquipped + report.droppedJournal > 0 || report.bioShardsClamped) {
       console.warn(
         '[save] migrate v' + report.fromVersion + ' -> v' + SAVE_VERSION +
         ': loai ' + report.droppedStructures + ' cong trinh, ' + report.droppedFolk + ' dan, ' +
         report.droppedGuns + ' sung, ' + report.droppedCharms + ' bua, ' + report.droppedDogs + ' nang cap cho, ' +
         report.droppedEquipped + ' bua dang deo (khong hop le/trung lap)' +
-        (report.bioShardsClamped ? '; bioShards am -> 0' : ''),
+        (report.bioShardsClamped ? '; bioShards am -> 0' : '') +
+        (report.droppedJournal > 0 ? '; ' + report.droppedJournal + ' trang nhat ky chuong cu' : '') +
+        (report.fromVersion < 3 ? '; danger -> ' + data.meta.danger : ''),
       );
     }
     return data;
@@ -211,11 +221,8 @@ export class MetaManager {
       totalKillsAllTime: 0,
       totalBossKills: 0,
       totalBarrelKills: 0,
-      bestWave: 0,
       unlockedAchievements: [],
       journal: [],
-      chapterUnlocked: 1,
-      gameCompleted: false,
       endlessBest: 0,
       endlessRuns: [],
       seenTips: [],
@@ -306,10 +313,9 @@ export class MetaManager {
     return def;
   }
 
-  recordRunEnd(score: number, wave: number, kills: number, earnedShards: number): boolean {
+  recordRunEnd(score: number, kills: number, earnedShards: number): boolean {
     const isNewRecord = score > this.data.highScore;
     if (isNewRecord) this.data.highScore = score;
-    if (wave > this.data.bestWave) this.data.bestWave = wave;
     this.data.totalKillsAllTime += kills;
     this.data.bioShards += earnedShards;
     this.save();
@@ -317,8 +323,7 @@ export class MetaManager {
   }
 
   /** Giu 50% tien qua lan choi (ke hoach 2.3): ghi floor(cash/2) vao save, tra ve so da giu.
-   * Chi goi khi run ket thuc that (game-over thang/thua, bo run tu menu tam dung);
-   * qua chuong trong run khong goi (tien giu nguyen trong run). */
+   * Chi goi khi run ket thuc that (game-over thua, bo run tu menu tam dung). */
   keepCash(cash: number): number {
     const kept = cashKeptFor(cash);
     this.data.cashKept = kept;

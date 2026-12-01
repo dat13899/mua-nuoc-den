@@ -32,12 +32,14 @@ const LEGACY_V1 = 'zombie_sector04_meta_v1';
 
 // --- 1. Save cu (v2, khong co village/meta) -> mac dinh, field cu van giu
 store.clear();
-store.set(KEY, JSON.stringify({ highScore: 120, bioShards: 5, chapterUnlocked: 2 }));
+store.set(KEY, JSON.stringify({ highScore: 120, bioShards: 5, chapterUnlocked: 2, gameCompleted: true, bestWave: 9 }));
 let m = new MetaManager();
 assert.deepEqual(m.data.village, defaultVillageSave(), 'save cu phai ra village mac dinh');
 assert.deepEqual(m.data.meta, defaultRogueMeta(), 'save cu phai ra meta mac dinh');
 assert.equal(m.data.highScore, 120, 'field cu van giu');
-assert.equal(m.data.chapterUnlocked, 2, 'field cu van giu');
+assert.ok(!('chapterUnlocked' in m.data), 'M10: chapterUnlocked phai bien mat sau migrate v3');
+assert.ok(!('gameCompleted' in m.data), 'M10: gameCompleted phai bien mat sau migrate v3');
+assert.ok(!('bestWave' in m.data), 'M10: bestWave phai bien mat sau migrate v3');
 
 // --- 2. Save cu dang v1 (chi co key v1) -> mac dinh
 store.clear();
@@ -66,7 +68,6 @@ m.data.meta.charms = ['BUA_SAT', 'BUA_GIO'];
 m.data.meta.equippedCharms = ['BUA_SAT'];
 m.data.meta.dog = ['MUC_CAN_MANH'];
 m.data.meta.bestNight = 5;
-m.data.meta.chaptersDone = 1;
 m.save();
 const m2 = new MetaManager();
 assert.deepEqual(m2.data.village, m.data.village, 'round-trip village phai giu nguyen');
@@ -108,7 +109,6 @@ store.set(
       equippedCharms: ['BUA_SAT', 'BUA_MAY', 'BUA_GIO', 'BUA_DA', 'BUA_LANG'],
       dog: ['MUC_CAN_MANH', 'MUC_CAN_MANH'],
       bestNight: 4,
-      chaptersDone: 7,
     },
   }),
 );
@@ -134,12 +134,11 @@ assert.equal(r.hon, 0, 'Hon am ve 0');
 assert.deepEqual(r.guns, ['SUNG_SAN'], 'sung trung + la bi loai');
 assert.deepEqual(r.dog, ['MUC_CAN_MANH'], 'nang cap cho trung bi loai');
 assert.deepEqual(r.equippedCharms, ['BUA_SAT', 'BUA_GIO', 'BUA_DA'], 'bua deo: chi bua da so huu, toi da 3');
-assert.equal(r.chaptersDone, 3, 'chuong hoan thanh kep toi da 3');
 
 
 // --- 5. Audit 9.3: save version + migrate
 const { migrateSave, SAVE_VERSION } = await import('../src/meta.ts');
-assert.equal(SAVE_VERSION, 2, 'SAVE_VERSION hien tai la 2');
+assert.equal(SAVE_VERSION, 3, 'SAVE_VERSION hien tai la 3');
 // Save cu khong co saveVersion -> coi la v1, du lieu hop le giu nguyen, dem muc loai.
 {
   const { data, report } = migrateSave({
@@ -149,9 +148,9 @@ assert.equal(SAVE_VERSION, 2, 'SAVE_VERSION hien tai la 2');
       { id: 1, kind: 'TUONG_GO', x: 0, y: 0, hp: 10, maxHp: 100, level: 1 },
       { id: 2, kind: 'TUONG_LA', x: 0, y: 0, hp: 10, maxHp: 100, level: 1 },
     ], folk: [], stored: [], nextId: 3 },
-    meta: { hon: 10, danger: 0, guns: ['SUNG_SAN', 'SUNG_SAN'], charms: [], dog: [], equippedCharms: [], bestNight: 0, chaptersDone: 0, offeredBlessing: null, titles: [], dmgBonus: 0 },
+    meta: { hon: 10, danger: 0, guns: ['SUNG_SAN', 'SUNG_SAN'], charms: [], dog: [], equippedCharms: [], bestNight: 0, offeredBlessing: null, titles: [], dmgBonus: 0 },
   } as any, 0);
-  assert.equal(data.saveVersion, 2, 'migrate phai dong dau v2');
+  assert.equal(data.saveVersion, 3, 'migrate phai dong dau v3');
   assert.equal(report.fromVersion, 1, 'save khong co saveVersion duoc coi la v1');
   assert.equal(report.droppedStructures, 2, 'migrate dem 2 cong trinh bi loai (trung id + loai la)');
   assert.equal(report.droppedGuns, 1, 'migrate dem 1 sung trung bi loai');
@@ -160,18 +159,59 @@ assert.equal(SAVE_VERSION, 2, 'SAVE_VERSION hien tai la 2');
   assert.equal(data.village.structures.length, 1, 'cong trinh hop le van giu');
   assert.equal(data.highScore, 50, 'field hop le giu nguyen');
 }
-// Save da co v2 + sach -> khong loai gi, fromVersion 2.
+// Save da co v2 + sach -> migrate len v3, khong loai gi, fromVersion 2.
 {
   const { data, report } = migrateSave({ saveVersion: 2, highScore: 10 } as any, 0);
-  assert.equal(report.fromVersion, 2, 'save v2 khong can migrate');
+  assert.equal(report.fromVersion, 2, 'save v2 migrate len v3');
   assert.equal(report.droppedStructures + report.droppedFolk + report.droppedGuns, 0, 'save sach khong loai muc nao');
-  assert.equal(data.saveVersion, 2, 'save v2 giu dau v2');
+  assert.equal(data.saveVersion, 3, 'save v2 len dau v3');
 }
-// MetaManager.load() dong dau v2 ca khi save cu khong co version.
+// MetaManager.load() dong dau v3 ca khi save cu khong co version.
 store.clear();
 store.set(KEY, JSON.stringify({ highScore: 120, bioShards: 5 }));
 m = new MetaManager();
-assert.equal(m.data.saveVersion, 2, 'load() save cu phai dong dau v2');
+assert.equal(m.data.saveVersion, 3, 'load() save cu phai dong dau v3');
 assert.equal(m.data.highScore, 120, 'save cu van giu du lieu');
+
+// --- 6. M10: migrate v2 -> v3 — save co tien trinh chuong 2/3
+{
+  const { migrateSave: migrateV3 } = await import('../src/meta.ts');
+  const { data, report } = migrateV3({
+    saveVersion: 2, highScore: 500, bioShards: 40, endlessBest: 12,
+    chapterUnlocked: 3, gameCompleted: true, bestWave: 9,
+    journal: ['stele', 'mg_arrival', 'src_gate', 'ending', 'healer'],
+    village: { level: 2, wood: 40, stone: 12, structures: [{ id: 1, kind: 'TUONG_GO', x: 100, y: 200, hp: 80, maxHp: 100, level: 1, build: 'TUONG' }], folk: [{ id: 3, role: 'CANH_GAC', level: 2, xp: 0, postId: 1 }], stored: [], nextId: 4 },
+    meta: { hon: 25, danger: 2, guns: ['SUNG_SAN'], charms: ['BUA_SAT'], equippedCharms: ['BUA_SAT'], dog: ['MUC_CAN_MANH'], bestNight: 12, chaptersDone: 3, offeredBlessing: null, titles: [], dmgBonus: 1, milestone30Shown: false },
+  } as any, 0);
+  assert.equal(report.fromVersion, 2, 'migrate v2 -> v3: fromVersion 2');
+  assert.equal(data.saveVersion, 3, 'migrate v2 -> v3: dong dau v3');
+  assert.equal(data.highScore, 500, 'migrate v2 -> v3: diem giu nguyen');
+  assert.equal(data.bioShards, 40, 'migrate v2 -> v3: ngoc giu nguyen');
+  assert.equal(data.endlessBest, 12, 'migrate v2 -> v3: ky luc dem giu nguyen');
+  assert.equal(data.village.level, 2, 'migrate v2 -> v3: cap lang giu nguyen');
+  assert.equal(data.village.structures.length, 1, 'migrate v2 -> v3: cong trinh giu nguyen');
+  assert.equal(data.village.folk.length, 1, 'migrate v2 -> v3: dan giu nguyen');
+  assert.equal(data.meta.hon, 25, 'migrate v2 -> v3: Hon giu nguyen');
+  assert.deepEqual(data.meta.guns, ['SUNG_SAN'], 'migrate v2 -> v3: mo khoa sung giu nguyen');
+  assert.equal(data.meta.danger, 2, 'migrate v2 -> v3: danger = max(2, floor(12/5)) = 2');
+  assert.ok(!('chapterUnlocked' in data), 'migrate v2 -> v3: chapterUnlocked bien mat');
+  assert.ok(!('gameCompleted' in data), 'migrate v2 -> v3: gameCompleted bien mat');
+  assert.ok(!('bestWave' in data), 'migrate v2 -> v3: bestWave bien mat');
+  assert.ok(!('chaptersDone' in data.meta), 'migrate v2 -> v3: chaptersDone bien mat');
+  assert.deepEqual(data.journal, ['stele', 'healer'], 'migrate v2 -> v3: journal chi con id ch1');
+  assert.equal(report.droppedJournal, 3, 'migrate v2 -> v3: loai 3 trang nhat ky chuong cu');
+}
+// Danger noi khi endlessBest cao hon danger cu.
+{
+  const { migrateSave: migrateV3b } = await import('../src/meta.ts');
+  const { data } = migrateV3b({ saveVersion: 2, endlessBest: 27, meta: { danger: 1 } } as any, 0);
+  assert.equal(data.meta.danger, 5, 'migrate v2 -> v3: danger = max(1, floor(27/5)) = 5');
+}
+// Danger khong vuot cap 10.
+{
+  const { migrateSave: migrateV3c } = await import('../src/meta.ts');
+  const { data } = migrateV3c({ saveVersion: 2, endlessBest: 60, meta: { danger: 0 } } as any, 0);
+  assert.equal(data.meta.danger, 10, 'migrate v2 -> v3: danger cap 10');
+}
 
 console.log('bigupdate_save OK');

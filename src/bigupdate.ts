@@ -37,7 +37,6 @@ export const VILLAGE_MAX_LEVEL = 3;
 export const FOLK_MAX_LEVEL = 3;
 export const STRUCTURE_MAX_LEVEL = 3;
 export const MAX_EQUIPPED_CHARMS = 3;
-export const MAX_CHAPTERS_DONE = 3;
 
 /** HP toi da moi loai cong trinh (ke hoach muc 2.1). Voi bay: HP = so lan dung con lai. */
 export const VILLAGE_STRUCTURE_MAX_HP: Record<VillageStructureKind, number> = {
@@ -82,7 +81,7 @@ export function defaultVillageSave(): VillageSaveData {
 
 /** Meta moi: 0 Hon, cap hiem 0, chua mo khoa gi */
 export function defaultRogueMeta(): RogueMetaData {
-  return { hon: 0, danger: 0, guns: [], charms: [], equippedCharms: [], dog: [], bestNight: 0, chaptersDone: 0, offeredBlessing: null, titles: [], dmgBonus: 0, milestone30Shown: false };
+  return { hon: 0, danger: 0, guns: [], charms: [], equippedCharms: [], dog: [], bestNight: 0, offeredBlessing: null, titles: [], dmgBonus: 0, milestone30Shown: false };
 }
 
 /** Cong trinh moi xay: day HP, cap 1 */
@@ -183,7 +182,6 @@ export function normalizeRogueMeta(raw: unknown): RogueMetaData {
     .filter((c) => d.charms.includes(c))
     .slice(0, MAX_EQUIPPED_CHARMS);
   d.bestNight = Math.max(0, intOr(raw.bestNight, 0));
-  d.chaptersDone = clampInt(intOr(raw.chaptersDone, 0), 0, MAX_CHAPTERS_DONE);
   d.offeredBlessing = typeof raw.offeredBlessing === 'string' && (NIGHT_BLESSING_IDS as readonly string[]).includes(raw.offeredBlessing) ? raw.offeredBlessing : null;
   d.titles = Array.isArray(raw.titles) ? raw.titles.filter((t): t is string => typeof t === 'string') : [];
   d.dmgBonus = Math.max(0, intOr(raw.dmgBonus, 0));

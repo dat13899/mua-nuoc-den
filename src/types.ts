@@ -548,8 +548,6 @@ export interface RogueMetaData {
   dog: RogueDogId[];
   /** Dem cao nhat da tru trong 1 lan choi */
   bestNight: number;
-  /** So chuong da hoan thanh (0..3) */
-  chaptersDone: number;
   /** Phuoc da hien Hon de chon truoc cho dem sau (id trong NIGHT_BLESSING_IDS, null = chua hien) */
   offeredBlessing: string | null;
   /** Tuoc hieu mo duoc o cac moc vo tan (dem 15/25/50) */
@@ -562,20 +560,16 @@ export interface RogueMetaData {
 
 export interface MetaSaveData {
   /** Audit 9.3: phien ban cau truc save — save cu khong co truong nay duoc
-   *  coi la v1 va migrate len v2 khi load (khong mat du lieu). */
+   *  coi la v1 va migrate len v3 khi load (khong mat du lieu). */
   saveVersion: number;
   highScore: number;
   bioShards: number;
   totalKillsAllTime: number;
   totalBossKills: number;
   totalBarrelKills: number;
-  bestWave: number;
   unlockedAchievements: string[];
   /** Journal page ids discovered on any run (Bến Đầu Nguồn) */
   journal: string[];
-  /** Highest Mùa Nước Đen chapter unlocked (1..3) and whether the story has been finished */
-  chapterUnlocked: number;
-  gameCompleted: boolean;
   /** Sinh tồn vô tận (Bến Đầu Nguồn): most nights survived */
   endlessBest: number;
   /** The five longest endless runs */
