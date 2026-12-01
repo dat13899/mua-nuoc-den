@@ -8827,7 +8827,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** Tính lại cấp làng từ tổng giá trị $ công trình vĩnh viễn (200 -> cấp 2, 900 -> cấp 3; GĐ7 đổi 300 -> 200) + $25 mỗi dân (GĐ3) */
-  private recomputeVillageLevel(): void {
+  private recomputeVillageLevel(silent = false): void {
     const v = this.meta.data.village;
     let value = 0;
     for (const s of v.structures) value += STRUCTURE_VALUE[s.kind] ?? 0;
@@ -8836,7 +8836,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (next !== v.level) {
       const up = next > v.level;
       v.level = next;
-      if (up) {
+      if (up && !silent) {
         this.particles.spawnFloatingText(`Làng lên cấp ${next}! Mở thêm công trình mới.`, this.player.x, this.player.y - 60, '#ffd27a', 14);
         this.sound.playAchievement();
       }
@@ -8876,6 +8876,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       p.folkId = v.folk[i].id;
       this.folkHomeSpot.set(v.folk[i].id, { x: p.jx, y: p.jy });
     }
+    // H8 2.4: cap lang tinh lai ngay sau khi seed/link dan (8 dan x $25 =
+    // $200 -> cap 2) thay vi cho toi luc xay/do cong trinh dau tien; silent
+    // vi day la trang thai khoi tao dung, khong phai len cap trong luc choi.
+    this.recomputeVillageLevel(true);
   }
 
   /**
