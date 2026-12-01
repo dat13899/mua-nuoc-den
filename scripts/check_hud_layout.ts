@@ -100,6 +100,21 @@ check('hop dong #expbar H6 (fill <i> + nhan <span> trong #expbar)',
 check('syncExpBar guard null (game.ts)',
   read('src/game.ts').includes("if (!bar || !this.character) return;"));
 
+// ------------------------------------------------- (d) H9: hint nghi ban ngay
+// Thanh hint nghi (intermissionBar) hien ca ngay nen o 844 no lan vung giua
+// (y 83–177, vach tren vung giua y 97.5). Nut nghi chi co tac dung 1 lan/ngay
+// (skipToDusk chi chay khi time01 < 0.49) — sau khi nghi, an luon thanh hint;
+// sang hom sau (nightNumber tang) hien lai. Khoa bang assert:
+check('hint nghi an sau khi nghi 1 lan/ngay (restedNight gate)',
+  read('src/game.ts').includes('this.restedNight === this.nightNumber')
+  && read('src/game.ts').includes('private restedNight = -1;')
+  && read('src/game.ts').includes('this.restedNight = this.nightNumber;'));
+// Badge M tren minimap phai neo vao khung tron (#rightcol .minimap-frame
+// position:relative); thieu no badge roi xuong day cot phai, de len dong
+// "PHU: 0/2 viec" cua quest tracker (mat that, anh h9-layout-1280).
+check('badge M minimap neo vao khung tron (position:relative)',
+  /#rightcol \.minimap-frame\s*\{[^}]*position:\s*relative/.test(read('src/hud_style.css')));
+
 // ----------------------------------------------------------------- tong ket
 if (failures.length > 0) {
   console.error(`check_hud_layout: FAIL (${failures.length}/${active} active)`);

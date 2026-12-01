@@ -555,6 +555,10 @@ export class Game {
   private cashAtDusk = 0;
   private baitWeek = -1;
   private calmNight = -1;
+  /** H9: dem ma nguoi choi da nghi (skipToDusk) — hint nghi ban ngay chi
+   *  hien truoc khi nghi; sau khi nghi nut het tac dung (time01 >= 0.49)
+   *  nen an luon thanh hint de khoi che giua man o 844. -1 = chua nghi. */
+  private restedNight = -1;
   private offeredNight = -1;
   /** Mõ báo động at the đình: seconds of alarm left, and the night it was rung */
   private alarmT = 0;
@@ -1575,6 +1579,7 @@ export class Game {
 
   private skipToDusk() {
     if (this.dayCycle.time01 < 0.49) {
+      this.restedNight = this.nightNumber; // H9: danh dau da nghi trong ngay
       this.dayCycle.time01 = 0.49;
       this.prevDayTime = 0.49;
       this.dayCycle.update(0);
@@ -2895,6 +2900,11 @@ export class Game {
     const remaining = this.zombies.length + this.spawner.zombiesRemainingToSpawn;
     if (night) {
       this.ui.restHint = remaining > 0 ? null : STRINGS.REST_HINT_CALM;
+      this.ui.restButton = null;
+    } else if (this.restedNight === this.nightNumber) {
+      // H9: da nghi 1 lan trong ngay — nut nghi het tac dung nen an luon
+      // thanh hint; sang hom sau (nightNumber tang o hoang hon) hien lai.
+      this.ui.restHint = null;
       this.ui.restButton = null;
     } else {
       this.ui.restHint = t > 0.15 && t < 0.35 ? STRINGS.REST_HINT_LOW_TIDE : STRINGS.REST_HINT_DAY;
@@ -5768,6 +5778,7 @@ export class Game {
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.spawner.dangerLevel = this.meta.data.meta.danger;
     this.nightNumber = 0;
+    this.restedNight = -1; // H9: reset moi run
     this.scars = 0;
     this.reviveCount = 0; // H7 3.4: reset moi run
     this.hasSkiff = false;

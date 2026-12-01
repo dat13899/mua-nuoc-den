@@ -653,6 +653,10 @@ body.river-hud #topcenter .wave-track {
    goc duoi-trai vong. Khung cat tron canvas (overflow hidden). */
 #rightcol .minimap-frame {
   display: inline-block;
+  /* H9: position:relative de badge .minimap-key (absolute) neo vao khung tron;
+     thieu no badge roi xuong day cot phai, de len dong "PHU: 0/2 viec" cua
+     quest tracker (thay bang mat that o anh h9-layout-1280). */
+  position: relative;
   /* 192px ngoai = 184px canvas + vien 4px (box-sizing: border-box). */
   width: 192px;
   height: 192px;
