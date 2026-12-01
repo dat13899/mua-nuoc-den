@@ -8,7 +8,7 @@ export const STRINGS = {
   /** Goi y nghi khi nuoc rong, bai bun lo ra. */
   REST_HINT_LOW_TIDE: 'Nước đang ròng, bãi bùn lộ ra — đi tìm đồ thôi',
   /** Goi y nghi ban ngay binh thuong. */
-  REST_HINT_DAY: 'Tranh thủ trời sáng: đi dò, cứu người, thắp đèn. 18:30 trời tối.',
+  REST_HINT_DAY: 'Tranh thủ trời sáng: đi dò, cứu người, thắp đèn. 18:00 trời tối.',
   /** Nut nghi toi chieu tren HUD. */
   REST_BUTTON: 'NGHỈ TỚI CHIỀU [Enter]',
   /** Prompt dat do bat ca (1 tre). */

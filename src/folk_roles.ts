@@ -14,9 +14,9 @@ export const FOLK_ROLE_NAMES: Record<VillagerRole, string> = {
 };
 
 export const FOLK_ROLE_DESCS: Record<VillagerRole, string> = {
-  CANH_GAC: 'Đứng tháp canh, bắn Người Chìm trong tầm 430 world',
+  CANH_GAC: 'Đứng tháp canh, bắn Người Chìm trong tầm xa',
   NONG_DAN: 'Trồng ở vườn/ruộng, mỗi sáng cho rau củ vào kho làng',
-  THO: 'Sửa công trình vĩnh viễn hỏng, 5 HP/giây, tốn gỗ',
+  THO: 'Sửa công trình vĩnh viễn hỏng, càng lên cấp sửa càng nhanh, tốn gỗ',
   BUON_BAN: 'Đứng sạp chợ, mỗi sáng bán đồ cho dân, đem tiền về',
   DAN_THUONG: 'Không giao việc, đi lại tán gẫu như cũ',
 };

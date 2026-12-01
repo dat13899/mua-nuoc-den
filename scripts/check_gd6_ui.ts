@@ -134,7 +134,7 @@ must(ui, /controlsCloseBtn/, 'ui audit2 1.5: phai noi nut dong bang phim');
 // Audit2 1.6: menu xay — fade + hint cuon hang o.
 // (H0: nhanh an nut cham + doi panel tren joystick da xoa cung code cam ung.)
 must(ui, /document\.body\.classList\.toggle\('build-mode', open\)/, 'ui audit2 1.6: phai danh dau body.build-mode khi bat/tat menu xay');
-must(game, /còn \$\{n - \(start \+ cols\)\} món ▶/, 'game audit2 1.6: goi y xay phai bao so mon con lai ngoai cua so');
+must(game, /còn \$\{n - \(start \+ cols\)\} thứ ▶/, 'game audit2 1.6: goi y xay phai bao so thu con lai ngoai cua so (A4-TEXT #24: "mon"->"thu")');
 must(game, /fade mep phai\/trai khi con mon ngoai cua so/, 'game audit2 1.6: hang o xay phai co fade mep khi con mon ngoai cua so');
 
 // Audit2 1.7: armory + dan lang mo duoc tren cam ung — nut GHE/DAN von da
