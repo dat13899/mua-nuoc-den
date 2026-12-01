@@ -27,6 +27,42 @@ export interface ItemDrop {
 
 const AFFIX_LIST: EliteAffix[] = ['SHOCK', 'BLAZING', 'ARMORED', 'VAMPIRIC'];
 
+/** V3: Vo Tan roster dot 1 — dem mo cua tung loai moi (plan-vo-tan-big-update §3.3). */
+const VO_TAN_UNLOCK: { type: ZombieType; night: number }[] = [
+  { type: ZombieType.SWIMMER, night: 4 },
+  { type: ZombieType.GRABBER, night: 5 },
+  { type: ZombieType.DIVER, night: 5 },
+  { type: ZombieType.CLIMBER, night: 6 },
+  { type: ZombieType.BURROWER, night: 6 },
+  { type: ZombieType.WISP, night: 7 },
+  { type: ZombieType.CHARGER, night: 7 },
+  { type: ZombieType.THROWER, night: 8 },
+];
+
+/**
+ * V3: chon 1 loai moi cho dem nay (neu co). Ti le moi loai: 2% o dem mo,
+ * +2%/dem sau do, toi da 8%/loai; tong loai moi toi da 30% pool dem.
+ */
+function pickVoTanType(wave: number): ZombieType | null {
+  const rates: { type: ZombieType; rate: number }[] = [];
+  let total = 0;
+  for (const e of VO_TAN_UNLOCK) {
+    if (wave < e.night) continue;
+    const rate = Math.min(0.08, 0.02 + 0.02 * (wave - e.night));
+    rates.push({ type: e.type, rate });
+    total += rate;
+  }
+  if (total <= 0) return null;
+  const newShare = Math.min(total, 0.3);
+  if (Math.random() >= newShare) return null;
+  let roll = Math.random() * total;
+  for (const r of rates) {
+    roll -= r.rate;
+    if (roll <= 0) return r.type;
+  }
+  return rates[rates.length - 1].type;
+}
+
 export class WaveSpawner {
   currentWave: number = 0;
   totalZombiesInWave: number = 0;
@@ -263,7 +299,10 @@ export class WaveSpawner {
       else if (roll < 0.52) type = ZombieType.RUNNER;
       else type = ZombieType.WALKER;
     } else {
-      if (roll < 0.08) type = ZombieType.SUMMONER;
+      const voTan = pickVoTanType(this.currentWave);
+      if (voTan) {
+        type = voTan;
+      } else if (roll < 0.08) type = ZombieType.SUMMONER;
       else if (roll < 0.20) type = ZombieType.TANK;
       else if (roll < 0.33) type = ZombieType.EXPLODER;
       else if (roll < 0.46) type = ZombieType.SPITTER;
@@ -275,7 +314,7 @@ export class WaveSpawner {
     // Elite affix chance starting Wave 2+
     let affix: EliteAffix = 'NONE';
     const eliteChance = this.currentWave >= 2 ? Math.min(0.18, 0.05 + (this.currentWave - 2) * 0.025) : 0;
-    if (Math.random() < eliteChance && (type === ZombieType.TANK || type === ZombieType.WALKER || type === ZombieType.RUNNER)) {
+    if (Math.random() < eliteChance && (type === ZombieType.TANK || type === ZombieType.WALKER || type === ZombieType.RUNNER || type === ZombieType.SWIMMER || type === ZombieType.GRABBER || type === ZombieType.DIVER || type === ZombieType.CLIMBER || type === ZombieType.BURROWER || type === ZombieType.CHARGER)) {
       affix = AFFIX_LIST[Math.floor(Math.random() * AFFIX_LIST.length)];
     }
 

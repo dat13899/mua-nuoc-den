@@ -55,6 +55,22 @@ export enum ZombieType {
   STALKER = 'STALKER',
   SUMMONER = 'SUMMONER',
   BOSS = 'BOSS',
+  /** V3: Kẻ Bơi — bơi nhanh dưới nước, lên cạn thì chậm (mở đêm 4). */
+  SWIMMER = 'SWIMMER',
+  /** V3: Ma Da — tay dài quắp người chơi lôi về phía nước (mở đêm 5). */
+  GRABBER = 'GRABBER',
+  /** V3: Kẻ Lặn — lặn mất dạng, trồi lên ngay cạnh người chơi (mở đêm 5). */
+  DIVER = 'DIVER',
+  /** V3: Kẻ Leo — trèo nhà/tháp/tường, bắn rụng khi đang leo (x2 sát thương) (mở đêm 6). */
+  CLIMBER = 'CLIMBER',
+  /** V3: Kẻ Chui — chui dưới bùn, vệt bùn báo hướng nó tới, trồi lên sau lưng (mở đêm 6). */
+  BURROWER = 'BURROWER',
+  /** V3: Lân Tinh — đốm lửa ma lơ lửng trên nước, xuyên chướng ngại thấp; gần ánh sáng thì hiện hình + yếu đi. Không nhận affix. (mở đêm 7). */
+  WISP = 'WISP',
+  /** V3: Kẻ Húc — rống 0.7s rồi húc thẳng, húc đổ cả rào mỏng; né sang bên lúc nó rống (mở đêm 7). */
+  CHARGER = 'CHARGER',
+  /** V3: Kẻ Ném — ném đá, xác cá, bùn từ xa theo đường vòng cung; thấy nó giơ tay thì di chuyển là né được (mở đêm 8). */
+  THROWER = 'THROWER',
 }
 
 export type EliteAffix = 'NONE' | 'SHOCK' | 'BLAZING' | 'ARMORED' | 'VAMPIRIC';
@@ -266,6 +282,20 @@ export interface AcidProjectile {
   flightTime: number;
   damage: number;
   poolRadius: number;
+}
+
+/** V3: Kẻ Ném — đá ném bay vòng cung, gây sát thương trực tiếp khi chạm đất (không để lại vũng). */
+export interface ThrownProjectile {
+  id: number;
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  elapsed: number;
+  flightTime: number;
+  damage: number;
 }
 
 export interface AcidPool {

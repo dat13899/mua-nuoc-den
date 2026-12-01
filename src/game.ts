@@ -15,6 +15,7 @@ import {
   CarWreck,
   OperatorId,
   AcidProjectile,
+  ThrownProjectile,
   GameSettings,
   AdaptKind,
   Infusion,
@@ -572,6 +573,8 @@ export class Game {
   private alarmT = 0;
   /** Vong 7 — trong chau o dinh: danh chieu toi ton 2 dau, dem do Nguoi Chim cham 20% */
   private drumNight = -1;
+  /** V3: Kẻ Húc — đếm ngược giới hạn tiếng rống (tránh nhiều con rống cùng lúc ồn ào). */
+  private chargerRoarT: number = 0;
   /** Vòng 22 — cờ tướng ở đình: chiều (0.3–0.45) đánh 1 ván/ngày với ông đồ, thắng +$15 bớt 15 sợ */
   private chessDay: number = -1;
   /** Bão lớn và trú bão trong đình: ngày đã báo bão, dân đã vào đình trú chưa, bão đang ập tới không */
@@ -1235,6 +1238,9 @@ export class Game {
   bullets: Bullet[] = [];
   acidProjectiles: AcidProjectile[] = [];
   private nextAcidId: number = 1;
+  /** V3: Kẻ Ném — đá ném đang bay. */
+  thrownProjectiles: ThrownProjectile[] = [];
+  private nextThrownId: number = 1;
 
   score: number = 0;
   totalKills: number = 0;
@@ -5915,6 +5921,7 @@ export class Game {
     this.zombies = [];
     this.bullets = [];
     this.acidProjectiles = [];
+    this.thrownProjectiles = [];
     this.particles = new ParticleSystem(this.terrain.worldWidth, this.terrain.worldHeight);
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.spawner.dangerLevel = this.meta.data.meta.danger;
@@ -7944,6 +7951,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.updateOrbitalStrikes(dt);
     this.updateThrownGrenades(dt);
     this.updateAcidProjectiles(worldDt);
+    this.updateThrownProjectiles(worldDt);
 
     // where the player stood before this frame moved them (input, current, update): fences and deep water test against it
     const stepX0 = this.player.x;
@@ -16258,6 +16266,29 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
   }
 
+  // V3: Kẻ Ném — đá ném bay vòng cung, chạm đất gây sát thương trực tiếp (không để lại vũng axit).
+  private updateThrownProjectiles(dt: number) {
+    for (let i = this.thrownProjectiles.length - 1; i >= 0; i--) {
+      const t = this.thrownProjectiles[i];
+      t.elapsed += dt;
+      const k = Math.min(1, t.elapsed / t.flightTime);
+      t.x = MathUtils.lerp(t.startX, t.targetX, k);
+      t.y = MathUtils.lerp(t.startY, t.targetY, k);
+      if (k >= 1) {
+        if (MathUtils.distance(t.targetX, t.targetY, this.player.x, this.player.y) <= 26) {
+          if (this.player.takeDamage(t.damage)) {
+            this.lastHitBy = 'đá ném';
+            this.sound.playPlayerHurt();
+            this.addShake(4, 0.15);
+            this.particles.spawnFloatingText(`-${t.damage}`, this.player.x, this.player.y - 24, '#d6a35c', 14);
+          }
+        }
+        this.particles.spawnFloatingText('bốp', t.targetX, t.targetY - 10, '#a89a7a', 10);
+        this.thrownProjectiles.splice(i, 1);
+      }
+    }
+  }
+
   private updateTurrets() {
     for (const t of this.terrain.turrets) {
       if (t.fireCooldown > 0) continue;
@@ -16304,7 +16335,25 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
   }
 
+  /**
+   * DEV-only: spawn 1 con thuoc loai chi dinh cach nguoi choi `dist` (dung de
+   * chup anh kiem chung sprite/AI tung loai vo-tan bang Playwright).
+   */
+  debugSpawnZombie(type: ZombieType, dist: number = 260): Zombie | null {
+    if (!import.meta.env.DEV) return null;
+    const a = Math.random() * Math.PI * 2;
+    const w = this.terrain.delta?.worldW ?? 2400;
+    const h = this.terrain.delta?.worldH ?? 1800;
+    const x = MathUtils.clamp(this.player.x + Math.cos(a) * dist, 80, w - 80);
+    const y = MathUtils.clamp(this.player.y + Math.sin(a) * dist, 200, h - 80);
+    const z = new Zombie(this.spawner.nextZombieId++, x, y, type, 1);
+    z.emergeTimer = 0;
+    this.zombies.push(z);
+    return z;
+  }
+
   private updateZombies(dt: number) {
+    if (this.chargerRoarT > 0) this.chargerRoarT -= dt;
     const px = this.player.x;
     const py = this.player.y;
     this.playerPosScratch.x = px;
@@ -16362,7 +16411,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       z.isSlippingOnIce = z.envSlippery;
       z.speedMultiplier = z.envMult;
       z.wadeDepth = z.envWade;
-      if (this.terrain.delta && z.type !== ZombieType.BOSS && z.wadeDepth > 8) z.x += this.riverCurrent(z.x, z.y) * dt;
+      if (this.terrain.delta && z.type !== ZombieType.BOSS && z.type !== ZombieType.WISP && z.wadeDepth > 8) z.x += this.riverCurrent(z.x, z.y) * dt;
       // Người Chìm are at home in the river: deep water barely slows them, unlike the player
       if (z.wadeDepth > 0) z.speedMultiplier = Math.max(z.speedMultiplier, 0.75);
       if (z.emergeTimer > 0) {
@@ -16383,7 +16432,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         z.trapSlow -= dt;
         z.speedMultiplier *= 0.3;
       }
-      if (z.wadeDepth > 0 && this.wildlife.hyacinths.length && this.wildlife.tangled(z.x, z.y)) z.speedMultiplier *= 0.5;
+      if (z.type !== ZombieType.WISP && z.wadeDepth > 0 && this.wildlife.hyacinths.length && this.wildlife.tangled(z.x, z.y)) z.speedMultiplier *= 0.5;
       // GĐ5: khó dần theo đêm + triều cường bơi nhanh (xem rogueZombieSpeedMult).
       z.speedMultiplier *= this.rogueZombieSpeedMult(z);
       if (this.dayCycle.isNight && this.riverNet && z.type !== ZombieType.BOSS && Math.hypot(z.x - this.riverNet.x, z.y - this.riverNet.y) < 70) z.speedMultiplier *= 0.4;
@@ -16519,6 +16568,42 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
       }
 
+      // V3: Kẻ Ném — ném đá/xác cá theo vòng cung về phía người chơi đứng.
+      if (action.throwTargets) {
+        for (const st of action.throwTargets) {
+          const dist = MathUtils.distance(z.x, z.y, st.x, st.y);
+          this.thrownProjectiles.push({
+            id: this.nextThrownId++,
+            x: z.x,
+            y: z.y,
+            startX: z.x,
+            startY: z.y,
+            targetX: st.x,
+            targetY: st.y,
+            elapsed: 0,
+            flightTime: Math.max(0.35, dist / 460),
+            damage: this.zombieHitDamage(z.config.damage),
+          });
+        }
+      }
+
+      // V3: Ma Da — keo nguoi choi ve phia no trong luc dang keo.
+      if (action.grabPull && !this.player.isDead) {
+        const gd = MathUtils.distance(this.player.x, this.player.y, z.x, z.y);
+        if (gd > 1 && gd < 340) {
+          const pull = action.grabPull * dt;
+          this.player.x += ((z.x - this.player.x) / gd) * pull;
+          this.player.y += ((z.y - this.player.y) / gd) * pull;
+        }
+      }
+
+      // V3: Kẻ Húc — rống báo húc (âm + rung màn hình, tối đa 1 tiếng/1,5s cho cả bầy).
+      if (action.roar && this.chargerRoarT <= 0) {
+        this.sound.playBossRoar();
+        this.addShake(4, 0.3);
+        this.chargerRoarT = 1.5;
+      }
+
       if (action.summonCount && this.zombies.length < 180) {
         for (let m = 0; m < action.summonCount; m++) {
           const minion = this.spawner.spawnMinionNear(z.x, z.y);
@@ -16528,10 +16613,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
 
       for (const bar of this.terrain.barricades) {
-        if (!bar.isDestroyed && MathUtils.resolveCircleRect(z, bar)) {
+        if (!bar.isDestroyed && !(z.type === ZombieType.CLIMBER && z.climbing) && z.type !== ZombieType.WISP && MathUtils.resolveCircleRect(z, bar)) {
           if (z.canAttack()) {
             z.onAttack();
-            const barDamage = this.zombieHitDamage(z.config.damage) * (z.type === ZombieType.BOSS ? 3 : z.type === ZombieType.TANK ? 1.8 : 1);
+            const barDamage = this.zombieHitDamage(z.config.damage) * (z.type === ZombieType.BOSS ? 3 : z.type === ZombieType.TANK ? 1.8 : z.type === ZombieType.CHARGER && z.chargeState === 2 ? 3 : 1);
             bar.health -= barDamage;
             this.sound.playZombieHit();
             this.particles.spawnFloatingText(`-${Math.round(barDamage)}`, bar.x + bar.width / 2, bar.y, '#fb923c', 11);
@@ -16546,7 +16631,17 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
       }
 
-      this.terrain.resolveCollisions(z, false);
+      // V3: Kẻ Leo dang leo vuot tuong/nha/rao (tru tuong da); Lan Tinh luot qua chuong ngai thap.
+      const climbOpts =
+        z.type === ZombieType.CLIMBER && z.climbing ? { climb: true } :
+        z.type === ZombieType.WISP ? { ghostLow: true } : undefined;
+      const hitWall = this.terrain.resolveCollisions(z, false, climbOpts);
+      // V3: Kẻ Leo gap vat can cung (tuong da, cua, xe, vat) thi tut xuong, het x2 sat thuong.
+      if (z.type === ZombieType.CLIMBER && z.climbing && hitWall) {
+        z.climbing = false;
+        z.dmgTakenMult = 1;
+        z.v3Cooldown = 5;
+      }
 
       const afterDist = MathUtils.distance(z.x, z.y, this.player.x, this.player.y);
       if (afterDist <= z.radius + this.player.radius + 7) {
@@ -18839,6 +18934,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const h = Math.round(Math.sin(t * Math.PI) * 19) * 2;
       ctx.fillStyle = '#b8e36b';
       ctx.fillRect(Math.round(a.x * 0.5) * 2 - 4, Math.round(a.y * 0.5) * 2 - h - 4, 8, 8);
+    }
+
+    // V3: Kẻ Ném — đá ném (viên nâu, bay vòng cung).
+    for (const t of this.thrownProjectiles) {
+      const k = Math.min(1, t.elapsed / t.flightTime);
+      const h = Math.round(Math.sin(k * Math.PI) * 19) * 2;
+      ctx.fillStyle = '#8a7a5a';
+      ctx.fillRect(Math.round(t.x * 0.5) * 2 - 4, Math.round(t.y * 0.5) * 2 - h - 4, 8, 8);
+      ctx.fillStyle = '#5a4a32';
+      ctx.fillRect(Math.round(t.x * 0.5) * 2 - 2, Math.round(t.y * 0.5) * 2 - h - 2, 4, 4);
     }
 
     this.wildlife.render(ctx, this.runClock);

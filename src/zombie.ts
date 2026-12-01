@@ -112,6 +112,126 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
     color: '#6b21a8',
     headColor: '#3b0764',
   },
+  [ZombieType.SWIMMER]: {
+    type: ZombieType.SWIMMER,
+    name: 'Kẻ Bơi',
+    description: 'Lặn hụp dưới nước như cá, lên bờ thì lết chậm. Dụ nó lên cạn rồi bắn.',
+    maxHealth: 60,
+    speed: 170,
+    damage: 13,
+    attackRate: 1.3,
+    radius: 15,
+    scoreValue: 35,
+    cashValue: 16,
+    bioValue: 1,
+    color: '#2a6a72',
+    headColor: '#163a40',
+  },
+  [ZombieType.GRABBER]: {
+    type: ZombieType.GRABBER,
+    name: 'Ma Da',
+    description: 'Tay dài gấp đôi thân, quắp lấy người rồi lôi về phía nước. Bắn đứt tay lúc nó vươn ra.',
+    maxHealth: 90,
+    speed: 105,
+    damage: 18,
+    attackRate: 1.0,
+    radius: 16,
+    scoreValue: 60,
+    cashValue: 28,
+    bioValue: 2,
+    color: '#7a8a6a',
+    headColor: '#4a5a3a',
+  },
+  [ZombieType.DIVER]: {
+    type: ZombieType.DIVER,
+    name: 'Kẻ Lặn',
+    description: 'Lặn mất dạng dưới nước, chỉ thấy bong bóng nổi lên — rồi trồi lên ngay cạnh người chơi.',
+    maxHealth: 70,
+    speed: 120,
+    damage: 16,
+    attackRate: 1.1,
+    radius: 15,
+    scoreValue: 50,
+    cashValue: 24,
+    bioValue: 2,
+    color: '#1e3a5a',
+    headColor: '#0f1e30',
+  },
+  [ZombieType.CLIMBER]: {
+    type: ZombieType.CLIMBER,
+    name: 'Kẻ Leo',
+    description: 'Tay chân dài, trèo nhà sàn, tháp canh, tường rào. Bắn rụng nó lúc đang leo — lúc đó nó yếu gấp đôi.',
+    maxHealth: 66,
+    speed: 150,
+    damage: 14,
+    attackRate: 1.4,
+    radius: 14,
+    scoreValue: 55,
+    cashValue: 26,
+    bioValue: 2,
+    color: '#4a5a3a',
+    headColor: '#2e3626',
+  },
+  [ZombieType.BURROWER]: {
+    type: ZombieType.BURROWER,
+    name: 'Kẻ Chui',
+    description: 'Chui dưới bùn, chỉ thấy ụ bùn động và vệt bùn — bắn nó lúc vừa trồi lên, đừng để nó vòng ra sau lưng.',
+    maxHealth: 78,
+    speed: 130,
+    damage: 15,
+    attackRate: 1.5,
+    radius: 15,
+    scoreValue: 55,
+    cashValue: 26,
+    bioValue: 2,
+    color: '#4a3826',
+    headColor: '#2e2418',
+  },
+  [ZombieType.WISP]: {
+    type: ZombieType.WISP,
+    name: 'Lân Tinh',
+    description: 'Đốm lửa ma xanh lơ lửng trên mặt nước, xuyên qua rào mỏng. Nó mờ đi khi xa — lại gần đèn pin nó hiện hình và yếu đi, lúc đó bắn mới đau.',
+    maxHealth: 45,
+    speed: 155,
+    damage: 12,
+    attackRate: 1.6,
+    radius: 12,
+    scoreValue: 60,
+    cashValue: 28,
+    bioValue: 2,
+    color: '#7ad8e8',
+    headColor: '#bdeef7',
+  },
+  [ZombieType.CHARGER]: {
+    type: ZombieType.CHARGER,
+    name: 'Kẻ Húc',
+    description: 'Vai u thịt bắp, lấy đà rống một tiếng rồi húc thẳng — húc đổ cả rào mỏng. Thấy nó rống, né sang bên là sống.',
+    maxHealth: 200,
+    speed: 130,
+    damage: 26,
+    attackRate: 1.8,
+    radius: 20,
+    scoreValue: 80,
+    cashValue: 34,
+    bioValue: 3,
+    color: '#5a3a28',
+    headColor: '#3a2418',
+  },
+  [ZombieType.THROWER]: {
+    type: ZombieType.THROWER,
+    name: 'Kẻ Ném',
+    description: 'Đứng xa ném đá, xác cá, bùn theo đường vòng cung. Thấy nó giơ tay lên thì di chuyển là né được.',
+    maxHealth: 68,
+    speed: 100,
+    damage: 14,
+    attackRate: 1.6,
+    radius: 15,
+    scoreValue: 60,
+    cashValue: 28,
+    bioValue: 2,
+    color: '#6a5a3a',
+    headColor: '#4a3e26',
+  },
   [ZombieType.BOSS]: {
     type: ZombieType.BOSS,
     name: 'THỦY QUÁI',
@@ -132,6 +252,12 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
 export interface ZombieActionResult {
   spitTargets?: { x: number; y: number }[];
   summonCount?: number;
+  /** V3: Ma Da keo nguoi choi ve phia no — toc do keo (world/s), Game ap dung. */
+  grabPull?: number;
+  /** V3: Kẻ Ném — diem roi cua da/xac ca nem (Game tao projectile rieng, khong de lai vung axit). */
+  throwTargets?: { x: number; y: number }[];
+  /** V3: Kẻ Húc bat dau rống bao truoc (Game phat am rống, gioi han tan suat). */
+  roar?: boolean;
 }
 
 export class Zombie {
@@ -186,6 +312,21 @@ export class Zombie {
   spitCooldown: number = 2.2;
   summonCooldown: number = 5.5;
 
+  /** V3: che do hanh vi rieng (Ma Da: 0 tim, 1 vươn tay, 2 keo). */
+  v3Mode: number = 0;
+  /** V3: dem nguoc che do hanh vi hien tai. */
+  v3Timer: number = 0;
+  /** V3: hoi chieu giua 2 lan dung chiêu rieng. */
+  v3Cooldown: number = 0;
+  /** V3: Kẻ Leo dang treo tren tuong/nha (x2 sat thuong khi leo). */
+  climbing: boolean = false;
+  /** V3: Kẻ Lặn / Kẻ Chui dang an duoi nuoc/bun (dan khong trung). */
+  submerged: boolean = false;
+  /** V3: Kẻ Húc: 0 binh thuong, 1 rống bao truoc, 2 dang húc. */
+  chargeState: 0 | 1 | 2 = 0;
+  /** V3: Ma Da dang keo nguoi choi. */
+  grabbing: boolean = false;
+
   bossState: 'CHASE' | 'TELEGRAPH' | 'CHARGE' = 'CHASE';
   /** A folk-tale boss (or one of the fox's false copies): Game runs its trick, it draws itself */
   folk: FolkState | null = null;
@@ -201,6 +342,8 @@ export class Zombie {
   dmgTakenMult = 1;
   bossStateTimer: number = 3.2;
   bossChargeDir: { x: number; y: number } = { x: 1, y: 0 };
+  /** V3: Kẻ Húc — hướng húc đã ngắm lúc rống xong. */
+  chargeDir: { x: number; y: number } = { x: 1, y: 0 };
 
   trail: { x: number; y: number }[] = [];
 
@@ -288,7 +431,7 @@ export class Zombie {
       this.isBurning = false;
     }
 
-    if (this.type === ZombieType.RUNNER || this.type === ZombieType.STALKER || (this.type === ZombieType.BOSS && this.bossState === 'CHARGE')) {
+    if (this.type === ZombieType.RUNNER || this.type === ZombieType.STALKER || (this.type === ZombieType.BOSS && this.bossState === 'CHARGE') || (this.type === ZombieType.BURROWER && this.submerged)) {
       this.trail.push({ x: this.x, y: this.y });
       if (this.trail.length > 6) this.trail.shift();
     } else if (this.trail.length > 0) {
@@ -296,6 +439,11 @@ export class Zombie {
     }
 
     const freezeFactor = this.freezeTimer > 0 ? 0.35 : 1.0;
+
+    // V3: Lân Tinh — gần ánh sáng (người chơi) thì hiện hình + yếu đi (nhận x1.5 sát thương).
+    if (this.type === ZombieType.WISP) {
+      this.dmgTakenMult = distToPlayer <= 230 ? 1.5 : 1;
+    }
 
     // BOSS STATE MACHINE
     if (this.type === ZombieType.BOSS) {
@@ -358,6 +506,16 @@ export class Zombie {
       }
     }
 
+    // V3: Kẻ Ném — ném đá/xác cá theo vòng cung; dùng chung spitCooldown, giữ khoảng cách như SPITTER.
+    if (this.type === ZombieType.THROWER) {
+      this.spitCooldown -= dt * freezeFactor;
+      if (this.spitCooldown <= 0 && distToPlayer >= 130 && distToPlayer <= 420 && hasLOS) {
+        this.spitCooldown = 3.2;
+        this.attackAnimTimer = 0.42;
+        result.throwTargets = [{ x: playerPos.x, y: playerPos.y }];
+      }
+    }
+
     // SUMMONER PACK SPAWN
     if (this.type === ZombieType.SUMMONER) {
       this.summonCooldown -= dt * freezeFactor;
@@ -365,6 +523,153 @@ export class Zombie {
         this.summonCooldown = 6.5;
         this.attackAnimTimer = 0.42;
         result.summonCount = 2;
+      }
+    }
+
+    // V3: Ma Da — vươn tay (0.45s, dung yen) roi keo nguoi choi ve phia no (toi da 1.5s).
+    if (this.type === ZombieType.GRABBER) {
+      if (this.v3Mode === 1) {
+        this.v3Timer -= dt * freezeFactor;
+        this.speedMultiplier = 1.0;
+        if (this.v3Timer <= 0) {
+          if (distToPlayer < 240 && hasLOS) {
+            this.v3Mode = 2;
+            this.grabbing = true;
+            this.v3Timer = 1.5;
+          } else {
+            this.v3Mode = 0;
+            this.v3Cooldown = 4;
+          }
+        }
+        return result;
+      }
+      if (this.v3Mode === 2) {
+        this.v3Timer -= dt * freezeFactor;
+        this.speedMultiplier = 1.0;
+        if (this.v3Timer <= 0 || distToPlayer > 320) {
+          this.v3Mode = 0;
+          this.grabbing = false;
+          this.v3Cooldown = 4;
+        } else {
+          result.grabPull = 130;
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 150 && hasLOS) {
+        this.v3Mode = 1;
+        this.v3Timer = 0.45;
+        this.attackAnimTimer = 0.45;
+      }
+    }
+
+    // V3: Kẻ Lặn — lặn mất dạng (đạn không trúng), bơi ngầm về phía người chơi rồi trồi lên cạnh.
+    if (this.type === ZombieType.DIVER) {
+      if (this.submerged) {
+        this.v3Timer -= dt * freezeFactor;
+        const dd = Math.hypot(playerPos.x - this.x, playerPos.y - this.y) || 1;
+        const ds = this.baseSpeed * 1.25 * this.speedMultiplier * freezeFactor;
+        this.x += ((playerPos.x - this.x) / dd) * ds * dt;
+        this.y += ((playerPos.y - this.y) / dd) * ds * dt;
+        this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+        this.walkCycle += dt * 2;
+        if (this.v3Timer <= 0 || distToPlayer < 60) {
+          this.submerged = false;
+          this.untargetable = false;
+          this.emergeTimer = 0.8;
+          this.v3Cooldown = 3 + Math.random() * 2;
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 520 && distToPlayer > 90) {
+        this.submerged = true;
+        this.untargetable = true;
+        this.v3Timer = 2.5;
+      }
+    }
+
+    // V3: Kẻ Leo — leo qua tường/nhà/rào (Game cho qua va chạm, trừ tường đá), lúc leo x2 sát thương.
+    if (this.type === ZombieType.CLIMBER) {
+      if (this.climbing) {
+        this.v3Timer -= dt * freezeFactor;
+        const cd2 = Math.hypot(playerPos.x - this.x, playerPos.y - this.y) || 1;
+        const cs = this.baseSpeed * 1.5 * this.speedMultiplier * freezeFactor;
+        this.x += ((playerPos.x - this.x) / cd2) * cs * dt;
+        this.y += ((playerPos.y - this.y) / cd2) * cs * dt;
+        this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+        this.walkCycle += dt * 2;
+        if (this.v3Timer <= 0) {
+          this.climbing = false;
+          this.dmgTakenMult = 1;
+          this.v3Cooldown = 5 + Math.random() * 3;
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 700) {
+        this.climbing = true;
+        this.v3Timer = 1.6;
+        this.dmgTakenMult = 2;
+      }
+    }
+
+    // V3: Kẻ Chui — chui dưới bùn (đạn không trúng), bò ngầm về phía người chơi, trồi lên sau lưng.
+    if (this.type === ZombieType.BURROWER) {
+      if (this.submerged) {
+        this.v3Timer -= dt * freezeFactor;
+        const bd = Math.hypot(playerPos.x - this.x, playerPos.y - this.y) || 1;
+        const bs = this.baseSpeed * 1.1 * this.speedMultiplier * freezeFactor;
+        this.x += ((playerPos.x - this.x) / bd) * bs * dt;
+        this.y += ((playerPos.y - this.y) / bd) * bs * dt;
+        this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+        if (this.v3Timer <= 0) {
+          this.submerged = false;
+          this.untargetable = false;
+          this.emergeTimer = 0.8;
+          this.v3Cooldown = 3 + Math.random() * 2;
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 520 && distToPlayer > 90) {
+        this.submerged = true;
+        this.untargetable = true;
+        this.v3Timer = 2.2;
+      }
+    }
+
+    // V3: Kẻ Húc — rống 0.7s (đứng yên, ngắm hướng) rồi húc thẳng tốc x2.2 trong 1.2s.
+    if (this.type === ZombieType.CHARGER) {
+      if (this.chargeState === 1) {
+        this.v3Timer -= dt * freezeFactor;
+        this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+        this.speedMultiplier = 1.0;
+        if (this.v3Timer <= 0) {
+          this.chargeState = 2;
+          this.v3Timer = 1.2;
+          this.chargeDir = { x: Math.cos(this.angle), y: Math.sin(this.angle) };
+        }
+        return result;
+      }
+      if (this.chargeState === 2) {
+        this.v3Timer -= dt * freezeFactor;
+        const cs = this.baseSpeed * 2.2 * this.speedMultiplier * freezeFactor;
+        this.x += this.chargeDir.x * cs * dt;
+        this.y += this.chargeDir.y * cs * dt;
+        this.walkCycle += dt * 2;
+        if (this.v3Timer <= 0) {
+          this.chargeState = 0;
+          this.v3Cooldown = 4 + Math.random() * 2;
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 450 && distToPlayer > 120 && hasLOS) {
+        this.chargeState = 1;
+        this.v3Timer = 0.7;
+        this.attackAnimTimer = 0.7;
+        result.roar = true;
       }
     }
 
@@ -394,7 +699,7 @@ export class Zombie {
     }
 
     let forwardWeight = 1.0;
-    if ((this.type === ZombieType.SPITTER || this.type === ZombieType.SUMMONER) && distToPlayer < 270 && hasLOS) {
+    if ((this.type === ZombieType.SPITTER || this.type === ZombieType.SUMMONER || this.type === ZombieType.THROWER) && distToPlayer < 270 && hasLOS) {
       forwardWeight = 0.22;
     }
 
@@ -407,7 +712,7 @@ export class Zombie {
     }
 
     const desiredAngle =
-      this.type === ZombieType.SPITTER && hasLOS
+      (this.type === ZombieType.SPITTER || this.type === ZombieType.THROWER) && hasLOS
         ? Math.atan2(playerPos.y - this.y, playerPos.x - this.x)
         : Math.atan2(moveDirY, moveDirX);
     let diff = desiredAngle - this.angle;
@@ -416,6 +721,8 @@ export class Zombie {
     this.angle += diff * Math.min(1, dt * 12);
 
     this.currentSpeed = this.baseSpeed * this.speedMultiplier * freezeFactor;
+    // V3: Kẻ Bơi — nhanh dưới nước, chậm trên cạn.
+    if (this.type === ZombieType.SWIMMER) this.currentSpeed *= this.wadeDepth > 0 ? 1.45 : 0.55;
     this.x += moveDirX * this.currentSpeed * dt;
     this.y += moveDirY * this.currentSpeed * dt;
 
@@ -432,7 +739,8 @@ export class Zombie {
 
   applyKnockback(angle: number, force: number) {
     const resistance =
-      this.type === ZombieType.BOSS ? 0.08 : this.type === ZombieType.TANK || this.affix === 'ARMORED' ? 0.25 : 1.0;
+      this.type === ZombieType.BOSS ? 0.08
+      : this.type === ZombieType.TANK || this.affix === 'ARMORED' || (this.type === ZombieType.CHARGER && this.chargeState === 2) ? 0.25 : 1.0;
     this.knockbackX += Math.cos(angle) * force * resistance;
     this.knockbackY += Math.sin(angle) * force * resistance;
   }
@@ -445,6 +753,12 @@ export class Zombie {
     const dmg = this.affix === 'ARMORED' ? Math.max(1, Math.round(amount * 0.78)) : amount;
     this.health -= dmg;
     this.hurtFlashTimer = 0.1;
+    // V3: Ma Da — ban trung luc dang vươn tay/keo thi dut tay, tha nguoi choi ra.
+    if (this.type === ZombieType.GRABBER && (this.v3Mode > 0 || this.grabbing)) {
+      this.v3Mode = 0;
+      this.grabbing = false;
+      this.v3Cooldown = 4;
+    }
 
     if (hitAngle !== undefined && knockbackForce > 0) {
       this.applyKnockback(hitAngle, knockbackForce);
@@ -536,6 +850,37 @@ export class Zombie {
       return;
     }
 
+    // V3: Kẻ Chui đang chui — chỉ thấy ụ bùn động + vệt bùn (trail).
+    if (this.submerged && this.type === ZombieType.BURROWER) {
+      const bob = Math.sin(this.animClock * 6) * 2;
+      ctx.fillStyle = '#2a1c10';
+      ctx.fillRect(Math.round(this.x - 13), Math.round(this.y - 6 + bob * 0.4), 26, 11);
+      ctx.fillStyle = '#5a4026';
+      ctx.fillRect(Math.round(this.x - 12), Math.round(this.y - 5 + bob * 0.4), 24, 9);
+      ctx.fillStyle = '#8a6a3e';
+      ctx.fillRect(Math.round(this.x - 8), Math.round(this.y - 8 + bob * 0.4), 16, 6);
+      ctx.fillStyle = '#3a2a18';
+      ctx.fillRect(Math.round(this.x - 4), Math.round(this.y - 7 + bob * 0.4), 3, 3);
+      ctx.fillRect(Math.round(this.x + 5), Math.round(this.y - 4 + bob * 0.4), 3, 3);
+      return;
+    }
+
+    // V3: Kẻ Lặn đang lặn — chỉ thấy bong bóng nổi lên + vòng gợn trên mặt nước.
+    if (this.submerged && this.type === ZombieType.DIVER) {
+      for (let i = 0; i < 3; i++) {
+        const bx = this.x - 8 + i * 8 + Math.sin(this.animClock * 2 + i * 2) * 2;
+        const by = this.y - 6 - ((this.animClock * 12 + i * 9) % 14);
+        ctx.fillStyle = 'rgba(200, 230, 240, 0.85)';
+        ctx.fillRect(Math.round(bx), Math.round(by), 3, 3);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.fillRect(Math.round(bx), Math.round(by), 1, 1);
+      }
+      ctx.strokeStyle = 'rgba(180, 220, 235, 0.5)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(Math.round(this.x - 14), Math.round(this.y - 4), 28, 8);
+      return;
+    }
+
     if (this.tendrilChain) {
       this.tendrilChain.renderRibbon(
         ctx,
@@ -565,13 +910,16 @@ export class Zombie {
     if (this.type === ZombieType.STALKER && playerPos) {
       const d = Math.hypot(playerPos.x - this.x, playerPos.y - this.y);
       stealthAlpha = d > 230 ? 0.34 : 0.95;
+    } else if (this.type === ZombieType.WISP && playerPos) {
+      const d = Math.hypot(playerPos.x - this.x, playerPos.y - this.y);
+      stealthAlpha = d > 230 ? 0.35 : 1.0;
     }
 
     if (this.trail.length > 1) {
       ctx.save();
       for (let i = 0; i < this.trail.length; i++) {
-        ctx.globalAlpha = (i / this.trail.length) * 0.32 * stealthAlpha;
-        ctx.fillStyle = this.type === ZombieType.STALKER ? '#863eb8' : '#d94a38';
+        ctx.globalAlpha = (i / this.trail.length) * (this.type === ZombieType.BURROWER ? 0.6 : 0.32) * stealthAlpha;
+        ctx.fillStyle = this.type === ZombieType.STALKER ? '#863eb8' : this.type === ZombieType.BURROWER ? '#6a4a2a' : '#d94a38';
         const trSz = Math.max(4, snapWorldPx(this.radius * 0.8));
         ctx.fillRect(snapWorldPx(this.trail[i].x - trSz * 0.5), snapWorldPx(this.trail[i].y - trSz), trSz, trSz);
       }
@@ -588,7 +936,7 @@ export class Zombie {
 
     // Ground contact pixel shadow & floor aura
     const shHalf = Math.max(10, snapWorldPx(this.radius * 0.85));
-    if (this.wadeDepth <= 0 && this.emergeTimer <= 0) drawContactShadow(ctx, shHalf);
+    if (this.wadeDepth <= 0 && this.emergeTimer <= 0 && !this.climbing && this.type !== ZombieType.WISP) drawContactShadow(ctx, shHalf);
 
     if (this.affix !== 'NONE') {
       const auraColor =
@@ -615,6 +963,24 @@ export class Zombie {
       ctx.strokeRect(0, -this.radius, 340, this.radius * 2);
       ctx.restore();
     }
+
+    // V3: Kẻ Húc đang rống — vạch đường húc đỏ để người chơi né sang bên.
+    if (this.type === ZombieType.CHARGER && this.chargeState === 1) {
+      ctx.save();
+      ctx.rotate(this.angle);
+      const pulse = 0.4 + 0.15 * Math.sin(this.animClock * 24);
+      ctx.fillStyle = `rgba(217, 74, 56, ${pulse})`;
+      ctx.fillRect(0, -this.radius, 300, this.radius * 2);
+      ctx.strokeStyle = '#ff7a33';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(0, -this.radius, 300, this.radius * 2);
+      ctx.restore();
+    }
+
+    // V3: Kẻ Leo dang leo — nhấc cả người lên khỏi mặt đất.
+    if (this.climbing) ctx.translate(0, -16);
+    // V3: Lân Tinh lơ lửng — bob nhẹ trên mặt nước.
+    if (this.type === ZombieType.WISP) ctx.translate(0, -6 + Math.sin(this.animClock * 3) * 2);
 
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     const hasSheet = Boolean(pSheet && GameAssets.isReady(pSheet.img));
@@ -666,6 +1032,22 @@ export class Zombie {
       this.renderRelic(ctx, drawH);
     }
     ctx.restore();
+    // V3: Ma Da — canh tay dai vươn ve phia nguoi choi luc dang vuon tay/keo.
+    if (this.type === ZombieType.GRABBER && this.v3Mode > 0 && playerPos) {
+      const ga = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+      const gl = this.v3Mode === 2 ? 56 : 44;
+      ctx.save();
+      ctx.translate(zx, zy);
+      ctx.rotate(ga);
+      ctx.fillStyle = '#8a9a72';
+      ctx.fillRect(0, -3, gl, 6);
+      ctx.fillStyle = '#5a6a48';
+      ctx.fillRect(gl, -5, 8, 10);
+      ctx.fillStyle = '#e8e0c8';
+      ctx.fillRect(gl + 2, -4, 2, 3);
+      ctx.fillRect(gl + 2, 1, 2, 3);
+      ctx.restore();
+    }
     // Adapted Người Chìm wear their adaptation: soaked (fire), mud-caked (shock), bark-plated (blast), silt-armoured (lead)
     if (this.adaptation !== 'NONE') {
       const col = { FIRE: '#6fb8d8', SHOCK: '#6b5338', BLAST: '#8a8a70', LEAD: '#4d3a29' }[this.adaptation];
@@ -726,8 +1108,8 @@ export class Zombie {
    * stalker keeps its stealth: no glow until it is close enough to spot anyway.
    */
   renderNightGlow(ctx: CanvasRenderingContext2D, assets: GameAssets | undefined, playerPos?: { x: number; y: number }, bloodMoon: boolean = false) {
-    if (this.isDead || this.folk || this.type === ZombieType.BOSS) return;
-    if (this.type === ZombieType.STALKER && playerPos && Math.hypot(playerPos.x - this.x, playerPos.y - this.y) > 230) return;
+    if (this.isDead || this.folk || this.submerged || this.type === ZombieType.BOSS) return;
+    if ((this.type === ZombieType.STALKER || this.type === ZombieType.WISP) && playerPos && Math.hypot(playerPos.x - this.x, playerPos.y - this.y) > 230) return;
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     const drawH = (pSheet?.frameH ?? 28) * (pSheet?.tints ? 1 : 2);
     const facingLeft = Math.cos(this.angle) < 0;
@@ -767,7 +1149,7 @@ export class Zombie {
 
   /** Draws vertically flipped 1:1 pixel reflection anchored at feet for Kingdom Two Crowns water surface */
   renderReflection(ctx: CanvasRenderingContext2D, assets?: GameAssets) {
-    if (this.isDead) return;
+    if (this.isDead || this.submerged) return;
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     if (!pSheet || !GameAssets.isReady(pSheet.img)) return;
     const facingLeft = Math.cos(this.angle) < 0;
