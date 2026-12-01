@@ -6,9 +6,10 @@ import fs from 'node:fs';
 const root = new URL('..', import.meta.url).pathname;
 const game = fs.readFileSync(root + 'src/game.ts', 'utf8');
 
-// Audit 10.9: 1 ham addHon duy nhat cong Hon (ha quai + qua dem an toan + H6: len cap 5).
+// Audit 10.9: 1 ham addHon duy nhat cong Hon (ha quai + qua dem an toan + H6: len cap 5
+// + F#5 Audit 5: thuong thay the khi het bua o Vua Hoi Ma — nguon 'king').
 assert.ok(
-  game.includes("private addHon(n: number, _source: 'kill' | 'dawn' | 'level'): void"),
+  game.includes("private addHon(n: number, _source: 'kill' | 'dawn' | 'level' | 'king'): void"),
   '10.9: game.ts thieu ham addHon(n, source)',
 );
 assert.ok(game.includes('this.addHon(honGot, \'kill\')'), '10.9: ha quai phai goi addHon(honGot, kill)');

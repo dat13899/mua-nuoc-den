@@ -146,7 +146,7 @@ must(spawner, /this\.totalZombiesInWave \* this\.nightBossSpawnFrac/, 'boss xuat
 must(game, /const overlordNight = this\.nightNumber % 10 === 0;/, 'M6: dem moc Me Nuoc Den la dem %10==0');
 must(game, /this\.spawner\.nightBossPending = this\.nightNumber % 3 === 0 \|\| overlordNight;/, 'M6: boss moi dem %3==0 hoac dem moc %10');
 must(game, /this\.spawner\.nightBossVariant = overlordNight \? 'OVERLORD' : 'TYRANT';/, 'M6: dem moc boss la OVERLORD, dem thuong la TYRANT');
-must(game, /this\.spawner\.nightBossHpMult = this\.nightNumber <= 2 \? 0\.6 : 1;/, 'he so mau boss giu x0,6 dem 1-2 (du phong, boss dau tien dem 3)');
+assert.ok(!/this\.spawner\.nightBossHpMult = this\.nightNumber <= 2 \? 0\.6 : 1;/.test(game), 'F#10 Audit 5: nhanh boss HP 0,6 dem <=2 la dead code (boss dau tien dem 3) — da xoa, mac dinh 1 o spawner');
 must(game, /this\.spawner\.nightBossSpawnFrac = this\.nightNumber === 1 \? 0\.25 : 0\.65;/, 'he so xuat hien boss giu 0,25 dem 1 / 0,65 cac dem sau');
 must(game, /if \(this\.nightNumber === 3 && newZombie\.type === ZombieType\.BOSS\)/, 'banner tap danh boss phai o dem 3 (boss dau tien vo tan)');
 must(game, /Thủy Quái con trồi lên!/, 'boss dau tien phai co banner day cach danh boss');

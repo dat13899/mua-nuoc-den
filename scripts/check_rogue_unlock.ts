@@ -169,7 +169,7 @@ assert.equal(MAX_EQUIPPED_CHARMS, 3, 'bua deo toi da phai la 3');
 must(player, /rogueCharms\.includes\('BUA_DA'\)\) this\.maxHealth \+= 30/, 'BUA_DA chua +30 mau toi da o Player');
 must(player, /rogueCharms\.includes\('BUA_GIO'\)\) this\.modifiers\.moveSpeedMult \+= 0\.15/, 'BUA_GIO chua +15% toc chay o Player');
 must(player, /rogueCharms\.includes\('BUA_SAT'\)\) this\.modifiers\.damageMult \+= 0\.2/, 'BUA_SAT chua +20% sat thuong o Player');
-must(game, /isRogueCharmEquipped\(this\.meta\.data\.meta, 'BUA_LANG'\)\) rate \*= 0\.8/, 'BUA_LANG chua giam so tang 20% o updateFear');
+must(game, /isRogueCharmEquipped\(this\.meta\.data\.meta, 'BUA_LANG'\)\) rate \*= 0\.7/, 'BUA_LANG chua giam so tang 30% o updateFear (A#17 Audit 5: 20% -> 30%)');
 must(game, /const mayBonus = isRogueCharmEquipped\(this\.meta\.data\.meta, 'BUA_MAY'\) \? 0\.15 : 0;/, 'BUA_MAY chua +15 diem phan tram roi o rollDrop (audit 2.11)');
 must(spawner, /roll > 0\.23 \* dropMult/, 'rollDrop chua nhan dropMult');
 must(lighting, /playerLightMult: number = 1/, 'Lighting chua co playerLightMult');
