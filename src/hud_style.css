@@ -152,6 +152,24 @@
   margin-top: 6px;
 }
 
+/* H1-3: thanh nghi (restHint + nut) co nen pill nhu wave pill — truoc day
+   nen cua wave-panel cu che cho no, bo panel la chu troi tren nen ban do. */
+#topcenter .intermission-bar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--hud-panel);
+  border: 2px solid var(--hud-gold-strong);
+  border-radius: 6px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  padding: 4px 12px;
+}
+
+#topcenter .intermission-bar[hidden] {
+  display: none;
+}
+
 /* ---------- goc phai tren: toolbar + minimap + quest ---------- */
 #rightcol {
   position: absolute;

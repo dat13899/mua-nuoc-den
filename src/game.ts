@@ -19848,7 +19848,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // that (ke outline) + 6px, dung cho ca goi y phai lan CAP.
     const hudPx = Math.max(15, Math.round(6 * o.unit));
     const lineGap = Math.ceil(hudPx * 1.25) + 6;
-    const capY = H - Math.round(o.unit * 52);
+    // H1-3 (P9-1b): CAP o H-52u chi cach dong FPS (H-46u) 6u nen dong
+    // "CẤP n · +x điểm · bấm B" de len chu FPS o 844x390 — doi len H-60u
+    // (cum goi y phim neo theo capY nen cung doi len theo, xa dock hon).
+    const capY = H - Math.round(o.unit * 60);
     // GĐ6: chế độ xây — ẩn cụm cấp/XP/kỹ năng (nằm đúng vùng ô xây, chồng lên nhau); tắt xây là hiện lại
     if (ch && !v.buildMode) {
       o.draw((ctx, u) => {
