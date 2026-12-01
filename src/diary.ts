@@ -83,45 +83,6 @@ function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-/**
- * Audit 11.4: ket game ghep tu runLog — khong con 1 doan giong nhau moi lan.
- * Doan goc (JOURNAL_PAGES 'ending') giu nguyen mo dau, sau do them cau bien
- * the theo nhung gi da xay ra: con/may nguoi, cuu duoc may dua nho, ha may
- * boss (khong thi tong quai ha), nha ngap may can, dan moi toi bao nhieu.
- * Ham thuan de check_diary.ts test truc tiep.
- */
-export function endingText(L: RunLog, baseText: string): string {
-  const bits = [baseText];
-  if (L.taken === 0) {
-    bits.push('Chín đêm trôi qua mà không một ai bị kéo xuống nước — cửa nào cũng còn người thắp đèn.');
-  } else {
-    bits.push(
-      'Bà Tư thắp nhang cho ' +
-        L.taken +
-        ' người không về, tên họ khắc vào phên nhà đình để con cháu sau này còn nhớ.',
-    );
-  }
-  if (L.kidsSaved > 0) {
-    bits.push(
-      L.kidsSaved === 1
-        ? 'Một đứa nhỏ đi lạc được dắt về tới nhà, giờ đã biết chèo ghe qua bến.'
-        : L.kidsSaved + ' đứa nhỏ đi lạc được dắt về tới nhà, giờ đã biết chèo ghe qua bến.',
-    );
-  }
-  if (L.bossKills > 0) {
-    bits.push('Mẹ Nước Đen không phải thứ duy nhất chìm xuống: ' + L.bossKills + ' con quái đầu đàn đã gục trước làng.');
-  } else if (L.kills > 0) {
-    bits.push('Nó hạ ' + L.kills + ' đứa Người Chìm dọc con sông này, xác nào cũng chìm mà không trồi lên nữa.');
-  }
-  if (L.flooded > 0) {
-    bits.push('Nước nổi lấy mất ' + L.flooded + ' căn nhà, dân làng dựng lại bằng tre mới, nền cao hơn cũ một gang.');
-  }
-  if (L.folkJoined > 0) {
-    bits.push('Xóm đông thêm ' + L.folkJoined + ' người mới chèo ghe tới xin ở, nhà nào cũng có thêm tiếng cười.');
-  }
-  return bits.join(' ');
-}
-
 export class Diary {
   pages: string[] = [];
   nightLog: NightLog = freshNightLog();

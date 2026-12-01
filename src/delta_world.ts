@@ -150,11 +150,6 @@ export const JOURNAL_PAGES: JournalPage[] = [
     text: 'Bà Sáu kẹt bên kia hồ từ hôm nước đen dâng. Bà bảo cá ở đây ăn mồi đen mà vẫn sống — ai câu được cá hồ Đen thì đem về làng đổi lấy tiền.',
   },
   {
-    id: 'ending',
-    title: 'Nước có nguồn',
-    text: 'Mẹ Nước Đen chìm xuống lần cuối. Sáng ra, nước hồ trong dần từ giữa ra ngoài, rồi trôi xuôi về rừng đước, về bến cũ. Ở làng, Bà Tư thắp nhang cho những người không về. Mùa nước đen đã hết.',
-  },
-  {
     id: 'healer',
     title: 'Bà Tư thầy thuốc',
     text: 'Bà Tư ở lại làng. Mỗi sáng bà sắc thuốc — sống qua một đêm là được băng bó lại.',

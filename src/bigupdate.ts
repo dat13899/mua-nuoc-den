@@ -82,7 +82,7 @@ export function defaultVillageSave(): VillageSaveData {
 
 /** Meta moi: 0 Hon, cap hiem 0, chua mo khoa gi */
 export function defaultRogueMeta(): RogueMetaData {
-  return { hon: 0, danger: 0, guns: [], charms: [], equippedCharms: [], dog: [], bestNight: 0, chaptersDone: 0, offeredBlessing: null, titles: [], dmgBonus: 0 };
+  return { hon: 0, danger: 0, guns: [], charms: [], equippedCharms: [], dog: [], bestNight: 0, chaptersDone: 0, offeredBlessing: null, titles: [], dmgBonus: 0, milestone30Shown: false };
 }
 
 /** Cong trinh moi xay: day HP, cap 1 */
@@ -187,6 +187,7 @@ export function normalizeRogueMeta(raw: unknown): RogueMetaData {
   d.offeredBlessing = typeof raw.offeredBlessing === 'string' && (NIGHT_BLESSING_IDS as readonly string[]).includes(raw.offeredBlessing) ? raw.offeredBlessing : null;
   d.titles = Array.isArray(raw.titles) ? raw.titles.filter((t): t is string => typeof t === 'string') : [];
   d.dmgBonus = Math.max(0, intOr(raw.dmgBonus, 0));
+  d.milestone30Shown = raw.milestone30Shown === true;
   return d;
 }
 

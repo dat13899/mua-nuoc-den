@@ -103,7 +103,6 @@ import { STRINGS } from '../src/strings.ts';
 assert.ok(Object.keys(STRINGS).length >= 15, '10.10: STRINGS phai co it nhat 15 chuoi, co ' + Object.keys(STRINGS).length);
 assert.equal(STRINGS.REST_BUTTON, 'NGHỈ TỚI CHIỀU [Enter]', '10.10: nut nghi sai text');
 assert.equal(STRINGS.CHAPTER_CARD_TITLE, 'MÙA NƯỚC ĐEN', '10.10: tieu de the chuong sai text');
-assert.equal(STRINGS.ENDING_TITLE, 'NƯỚC CÓ NGUỒN', '10.10: tieu de ket game sai text');
 assert.equal(STRINGS.PROMPT_FISH_TRAP_WAITING, 'CÁI ĐÓ ĐANG ĐẶT (sáng ra thu cá)', '10.10: prompt do cho sai text');
 for (const lit of [
   'Bờ sông tạm yên — ráng giữ làng tới sáng',

@@ -31,16 +31,10 @@ export const STRINGS = {
   PROMPT_CA_ONG_NEED: 'CÚNG CÁ ÔNG CẦN 2 CÁ + $10',
   /** Tieu de the chuong (hoang hon/binh minh/mo chuong). */
   CHAPTER_CARD_TITLE: 'MÙA NƯỚC ĐEN',
-  /** Nhan man ket game (qua chuong 3). */
-  ENDING_BADGE: 'MÙA NƯỚC ĐEN · HẾT',
-  /** Tieu de man ket game. */
-  ENDING_TITLE: 'NƯỚC CÓ NGUỒN',
   /** Nhan dem o man ket / man game-over co story. */
   ENDING_WAVE_LABEL: 'ĐÊM ĐÃ QUA',
   /** Nhan so quai ha o man ket / man game-over co story. */
   ENDING_KILLS_LABEL: 'NGƯỜI CHÌM ĐÃ HẠ',
-  /** Nut choi lai o man ket game. */
-  ENDING_PLAY_LABEL: 'ĐI LẠI TỪ BẾN ĐẦU NGUỒN',
 } as const;
 
 export type StringKey = keyof typeof STRINGS;

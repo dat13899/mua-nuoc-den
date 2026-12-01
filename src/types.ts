@@ -584,6 +584,8 @@ export interface RogueMetaData {
   titles: string[];
   /** So lan da ren suc manh vo tan (moi lan +5% sat thuong vinh vien) */
   dmgBonus: number;
+  /** Da hien man chuc mung moc dem 30 chua (M5 — chi 1 lan moi save) */
+  milestone30Shown: boolean;
 }
 
 export interface MetaSaveData {

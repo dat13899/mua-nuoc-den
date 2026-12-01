@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   Diary,
-  endingText,
   DIARY_BOSS_LINES,
   DIARY_FOLK_LINES,
   DIARY_CHAPTER_LINES,
@@ -118,27 +117,6 @@ assert.ok(diarySrc.includes('DIARY_EMOTION_LINES.filter((e) => !this.recentEmoti
 assert.equal(DIARY_EMOTION_LINES.length, 8, 'can >= 6 cau cam xuc de xoay vong khong lap (hien 8)');
 assert.ok(DIARY_BOSS_LINES.length >= 2 && DIARY_FOLK_LINES.length >= 2 && DIARY_CHAPTER_LINES.length >= 2, 'moi su kien can >= 2 cau bien the');
 
-// 8. Audit 11.4: ket game ghep tu runLog — 3 bien the theo nhung gi da xay ra.
-{
-  const base = 'Mẹ Nước Đen chìm xuống lần cuối.';
-  const clean = { taken: 0, flooded: 0, kidsSaved: 0, kills: 0, bossKills: 0, folkJoined: 0 };
-  const t1 = endingText(clean, base);
-  assert.ok(t1.startsWith(base), '11.4: ket phai giu doan goc mo dau');
-  assert.ok(t1.includes('không một ai bị kéo xuống nước'), '11.4: run khong mat ai phai co cau khong mat ai');
-  assert.ok(!t1.includes('Bà Tư thắp nhang'), '11.4: run khong mat ai khong duoc co cau thap nhang');
-  assert.ok(!t1.includes('đứa nhỏ'), '11.4: run khong cuu tre khong duoc co cau tre');
-  const bloody = { taken: 3, flooded: 2, kidsSaved: 2, kills: 150, bossKills: 1, folkJoined: 4 };
-  const t2 = endingText(bloody, base);
-  assert.ok(t2.includes('3 người không về'), '11.4: run mat 3 nguoi phai ke 3 nguoi');
-  assert.ok(t2.includes('2 đứa nhỏ'), '11.4: run cuu 2 tre phai ke 2 dua');
-  assert.ok(t2.includes('1 con quái đầu đàn'), '11.4: run ha 1 boss phai ke boss');
-  assert.ok(t2.includes('2 căn nhà'), '11.4: run ngap 2 nha phai ke nha ngap');
-  assert.ok(t2.includes('đông thêm 4 người mới'), '11.4: run them 4 dan phai ke dan moi');
-  assert.ok(!t2.includes('không một ai bị kéo xuống nước'), '11.4: run mat nguoi khong duoc co cau khong mat ai');
-  const noBoss = { ...clean, kills: 40 };
-  assert.ok(endingText(noBoss, base).includes('hạ 40 đứa Người Chìm'), '11.4: run khong ha boss phai ke tong quai ha');
-  assert.ok(t1 !== t2, '11.4: 2 run khac nhau phai cho 2 ket khac nhau');
-}
 // 9. Audit 11.4: writeDawnPage gom kills/bossKills/folkJoined vao runLog.
 {
   const d = new Diary();
@@ -153,4 +131,4 @@ assert.ok(DIARY_BOSS_LINES.length >= 2 && DIARY_FOLK_LINES.length >= 2 && DIARY_
   assert.equal(d.runLog.kills, 0, '11.4: reset phai xoa kills');
   assert.equal(d.runLog.folkJoined, 0, '11.4: reset phai xoa folkJoined');
 }
-console.log('diary OK (boss/chuong/dan moi co cau bien the; cam xuc Ba Ngoai xoay 8 cau, khong lap trong 3 dem; ket game ghep tu runLog 11.4)');
+console.log('diary OK (boss/chuong/dan moi co cau bien the; cam xuc Ba Ngoai xoay 8 cau, khong lap trong 3 dem; runLog gom dem 11.4)');

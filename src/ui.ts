@@ -212,6 +212,7 @@ export class UIController {
   private rogueDialog: HTMLDialogElement;
   private pauseDialog: HTMLDialogElement;
   private gameOverDialog: HTMLDialogElement;
+  private milestoneDialog: HTMLDialogElement;
   private howtoDialog: HTMLDialogElement;
 
   lightBtn: HTMLButtonElement;
@@ -361,6 +362,7 @@ export class UIController {
     this.rogueDialog = this.el('rogueDialog') as HTMLDialogElement;
     this.pauseDialog = this.el('pauseDialog') as HTMLDialogElement;
     this.gameOverDialog = this.el('gameOverDialog') as HTMLDialogElement;
+    this.milestoneDialog = this.el('milestoneDialog') as HTMLDialogElement;
     this.howtoDialog = this.el('howtoDialog') as HTMLDialogElement;
 
     this.lightBtn = this.el('lightBtn') as HTMLButtonElement;
@@ -2360,5 +2362,21 @@ export class UIController {
     };
 
     this.openDialog(this.gameOverDialog);
+  }
+
+  /** M5: man chuc mung moc dem 30 — dialog kieu ending nhung cho choi tiep. */
+  openMilestoneDialog(title: string, text: string, onContinue: () => void) {
+    this.el('milestoneTitle').textContent = title;
+    this.el('milestoneStory').textContent = text;
+    this.el('milestoneContinueBtn').onclick = () => {
+      this.closeDialog(this.milestoneDialog, 'continue');
+      this.milestoneDialog.returnValue = '';
+      onContinue();
+    };
+    this.milestoneDialog.onclose = () => {
+      this.milestoneDialog.returnValue = '';
+      if (!this.isAnyModalOpen()) this.focusCanvas();
+    };
+    this.openDialog(this.milestoneDialog);
   }
 }

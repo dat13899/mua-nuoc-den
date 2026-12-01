@@ -1199,8 +1199,6 @@ export class Game {
   private hasSkiff: boolean = false;
   /** Bè chuối: seconds of floating left on a banana raft */
   private raftT = 0;
-  /** Set by finishChapter so the end dialog tells the story instead of arena stats */
-  private pendingStory: { badge: string; title: string; text: string; waveLabel: string; killsLabel: string; playLabel: string } | null = null;
   private lastHitBy: string = 'không rõ';
   /** Kills per damage kind during the current night, and what the horde adapted to */
   private nightKills: Record<Exclude<AdaptKind, 'NONE'>, number> = { FIRE: 0, SHOCK: 0, BLAST: 0, LEAD: 0 };
@@ -2871,6 +2869,17 @@ export class Game {
           this.meta.data.endlessBest = this.nightNumber;
           this.meta.save();
           this.particles.spawnFloatingText(`Kỷ lục mới: ${this.nightNumber} đêm`, this.player.x, this.player.y - 70, '#ffd070', 14);
+        }
+        // M5: man chuc mung moc dem 30 (quyet dinh §7 cau 1) — lan dau toi dem 30,
+        // dialog kieu ending nhung cho choi tiep (khong khoa game). Chi mo khi khong
+        // co dialog nao khac dang mo; neu dang co dialog thi de den binh minh sau.
+        if (this.nightNumber >= 30 && !this.meta.data.meta.milestone30Shown && !this.ui.isAnyModalOpen()) {
+          this.meta.data.meta.milestone30Shown = true;
+          this.meta.save();
+          this.state = GameState.PAUSED;
+          this.ui.openMilestoneDialog('BA MƯƠI ĐÊM GIỮ LÀNG', this.milestone30Text(), () => {
+            this.state = GameState.PLAYING;
+          });
         }
       }
       // Audit 2.3: Hồn sàn mỗi đêm sống sót tới bình minh (tính cả đêm được dân kéo về:
@@ -5839,7 +5848,6 @@ export class Game {
     this.blessingApplied = null;
     this.dishBuff = null;
     this.dishBuffNight = -1;
-    this.pendingStory = null;
     this.hordeAdaptation = 'NONE';
     this.nightKills = { FIRE: 0, SHOCK: 0, BLAST: 0, LEAD: 0 };
     this.lastHitBy = 'không rõ';
@@ -7478,6 +7486,19 @@ export class Game {
     requestAnimationFrame((t) => this.loop(t));
   }
 
+  /** M5: text man chuc mung moc dem 30 — ghep tu runLog (thay endingText cu da xoa). */
+  private milestone30Text(): string {
+    const L = this.diary.runLog;
+    const alive = this.people.filter((v) => v.state !== 'TAKEN').length;
+    const bits = ['Ba mươi đêm giữ làng — sông vẫn đen, nhưng làng vẫn sáng đèn.'];
+    if (L.taken === 0) bits.push('Không một ai bị kéo xuống nước — cửa nào cũng còn người thắp đèn.');
+    else bits.push('Bà Tư thắp nhang cho ' + L.taken + ' người không về, tên họ khắc vào phên nhà đình để con cháu sau này còn nhớ.');
+    if (L.bossKills > 0) bits.push(L.bossKills + ' con quái đầu đàn đã gục trước làng.');
+    else if (L.kills > 0) bits.push('Bạn đã hạ ' + L.kills + ' đứa Người Chìm dọc con sông này.');
+    bits.push('Làng còn ' + alive + ' người. Đêm ' + (this.nightNumber + 1) + ' đang tới — ráng giữ làng.');
+    return bits.join(' ');
+  }
+
   private completeExtractionVictory() {
     this.state = GameState.GAME_OVER;
     this.input.clearAll();
@@ -7506,7 +7527,6 @@ export class Game {
         isVictory: true,
         alive: this.terrain.delta ? this.people.filter((v) => v.state !== 'TAKEN').length : undefined,
         deeds: this.terrain.delta ? this.deeds : undefined,
-        story: this.pendingStory ?? undefined,
       },
       () => this.startNewRun(this.selectedOperator, this.difficulty),
       () => this.ui.openLabDialog(this.meta),
@@ -7685,7 +7705,7 @@ export class Game {
 ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this.player.cash)}`,
                 waveLabel: STRINGS.ENDING_WAVE_LABEL,
                 killsLabel: STRINGS.ENDING_KILLS_LABEL,
-                playLabel: 'THỬ LẠI CHƯƠNG NÀY',
+                playLabel: 'XUỐNG GHE LẠI',
               }
             : undefined,
         },
