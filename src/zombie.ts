@@ -258,6 +258,8 @@ export interface ZombieActionResult {
   throwTargets?: { x: number; y: number }[];
   /** V3: Kẻ Húc bat dau rống bao truoc (Game phat am rống, gioi han tan suat). */
   roar?: boolean;
+  /** A#5: Kẻ Chui trồi lên tại chỗ, để lại hố bùn làm chậm (Game tạo hố bùn). */
+  mudPit?: { x: number; y: number };
 }
 
 export class Zombie {
@@ -327,7 +329,13 @@ export class Zombie {
   /** V3: Ma Da dang keo nguoi choi. */
   grabbing: boolean = false;
 
-  bossState: 'CHASE' | 'TELEGRAPH' | 'CHARGE' = 'CHASE';
+  bossState: 'CHASE' | 'TELEGRAPH' | 'CHARGE' | 'WINDUP' = 'CHASE';
+  /** A#4: 5 diem ban cua volley OVERLORD — chot luc vao WINDUP de ve tia bao truoc. */
+  bossVolleyTargets: { x: number; y: number }[] = [];
+  /** A#12: Kẻ Ném giơ tay 0,3s truoc khi nem (pose rieng, thay duoc tu xa). */
+  throwWindupT: number = 0;
+  /** A#1: do dai lane huc that (toc huc x 1,2s) — tinh luc rong, ve thay vi 300 co dinh. */
+  chargeLaneLen: number = 0;
   /** A folk-tale boss (or one of the fox's false copies): Game runs its trick, it draws itself */
   folk: FolkState | null = null;
   decoy = false;
@@ -406,7 +414,8 @@ export class Zombie {
     neighbors: Zombie[],
     playerPos: { x: number; y: number },
     distToPlayer: number,
-    hasLOS: boolean
+    hasLOS: boolean,
+    opts?: { wallAhead?: boolean; inLight?: boolean }
   ): ZombieActionResult {
     const result: ZombieActionResult = {};
     if (this.isDead) return result;
@@ -440,9 +449,11 @@ export class Zombie {
 
     const freezeFactor = this.freezeTimer > 0 ? 0.35 : 1.0;
 
-    // V3: Lân Tinh — gần ánh sáng (người chơi) thì hiện hình + yếu đi (nhận x1.5 sát thương).
+    // V3: Lân Tinh — gần ánh sáng thì hiện hình + yếu đi (nhận x1.5 sát thương).
+    // A#14: check THAT vung sang (den long/den lon/lua trai/anh sang nguoi choi),
+    // khong chi khoang cach tran — Game truyen opts.inLight.
     if (this.type === ZombieType.WISP) {
-      this.dmgTakenMult = distToPlayer <= 230 ? 1.5 : 1;
+      this.dmgTakenMult = opts?.inLight ? 1.5 : 1;
     }
 
     // BOSS STATE MACHINE
@@ -479,9 +490,21 @@ export class Zombie {
           return result;
         }
       } else {
-        // OVERLORD: 5-way acid volley + summon runners
+        // OVERLORD: 5-way acid volley + summon runners — A#4: KHONG ban ngay.
+        // Vao WINDUP 0,8s truoc (troi len + gam + 5 vet sang hoi tu ve 5 huong
+        // ban, ve o render), het windup moi ban + trieu hoi.
+        if (this.bossState === 'WINDUP') {
+          this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+          if (this.bossStateTimer <= 0) {
+            this.bossState = 'CHASE';
+            this.bossStateTimer = 4.6;
+            result.spitTargets = this.bossVolleyTargets;
+            result.summonCount = 2;
+          }
+          this.speedMultiplier = 1.0;
+          return result;
+        }
         if (this.bossStateTimer <= 0) {
-          this.bossStateTimer = 4.6;
           const baseA = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
           const targets: { x: number; y: number }[] = [];
           for (const offset of [-0.36, -0.18, 0, 0.18, 0.36]) {
@@ -490,8 +513,13 @@ export class Zombie {
               y: this.y + Math.sin(baseA + offset) * 280,
             });
           }
-          result.spitTargets = targets;
-          result.summonCount = 2;
+          this.bossVolleyTargets = targets;
+          this.bossState = 'WINDUP';
+          this.bossStateTimer = 0.8;
+          this.angle = baseA;
+          result.roar = true;
+          this.speedMultiplier = 1.0;
+          return result;
         }
       }
     }
@@ -507,12 +535,24 @@ export class Zombie {
     }
 
     // V3: Kẻ Ném — ném đá/xác cá theo vòng cung; dùng chung spitCooldown, giữ khoảng cách như SPITTER.
+    // A#12: giơ tay 0,3s rieng truoc khi nem (pose thay duoc tu xa) — khong nem ngay nhu SPITTER.
     if (this.type === ZombieType.THROWER) {
+      if (this.throwWindupT > 0) {
+        this.throwWindupT -= dt * freezeFactor;
+        this.attackAnimTimer = Math.max(this.attackAnimTimer, 0.3);
+        if (this.throwWindupT <= 0 && distToPlayer >= 130 && distToPlayer <= 420 && hasLOS) {
+          this.spitCooldown = 3.2;
+          this.attackAnimTimer = 0.42;
+          result.throwTargets = [{ x: playerPos.x, y: playerPos.y }];
+        } else if (this.throwWindupT <= 0) {
+          this.spitCooldown = 1.0;
+        }
+        return result;
+      }
       this.spitCooldown -= dt * freezeFactor;
       if (this.spitCooldown <= 0 && distToPlayer >= 130 && distToPlayer <= 420 && hasLOS) {
-        this.spitCooldown = 3.2;
-        this.attackAnimTimer = 0.42;
-        result.throwTargets = [{ x: playerPos.x, y: playerPos.y }];
+        this.throwWindupT = 0.3;
+        this.attackAnimTimer = 0.3;
       }
     }
 
@@ -607,27 +647,29 @@ export class Zombie {
         return result;
       }
       this.v3Cooldown -= dt * freezeFactor;
-      if (this.v3Cooldown <= 0 && distToPlayer < 700) {
+      // A#6: chi leo khi phia truoc (huong di chuyen) that su co tuong/nha/rao
+      // trong ~120 world — Game truyen opts.wallAhead. O san trong khong leo
+      // vo co (vua nhanh hon 50% vua chiu x2 sat thuong).
+      if (this.v3Cooldown <= 0 && distToPlayer < 700 && (opts?.wallAhead ?? true)) {
         this.climbing = true;
         this.v3Timer = 1.6;
         this.dmgTakenMult = 2;
       }
     }
 
-    // V3: Kẻ Chui — chui dưới bùn (đạn không trúng), bò ngầm về phía người chơi, trồi lên sau lưng.
+    // V3: Kẻ Chui — chui dưới bùn (đạn không trúng), trồi lên TẠI CHỖ sau 2,2s
+    // và để lại hố bùn làm chậm (bẫy khu vực). A#5: tach han khoi Ke Lan —
+    // Ke Chui khong bo ngam ve phia nguoi choi nua; cach khac che rieng:
+    // thay u bun thi tranh xa cho no troi, dung dap vao ho bun no de lai.
     if (this.type === ZombieType.BURROWER) {
       if (this.submerged) {
         this.v3Timer -= dt * freezeFactor;
-        const bd = Math.hypot(playerPos.x - this.x, playerPos.y - this.y) || 1;
-        const bs = this.baseSpeed * 1.1 * this.speedMultiplier * freezeFactor;
-        this.x += ((playerPos.x - this.x) / bd) * bs * dt;
-        this.y += ((playerPos.y - this.y) / bd) * bs * dt;
-        this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
         if (this.v3Timer <= 0) {
           this.submerged = false;
           this.untargetable = false;
           this.emergeTimer = 0.8;
           this.v3Cooldown = 3 + Math.random() * 2;
+          result.mudPit = { x: this.x, y: this.y };
         }
         return result;
       }
@@ -644,6 +686,9 @@ export class Zombie {
       if (this.chargeState === 1) {
         this.v3Timer -= dt * freezeFactor;
         this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+        // A#1: chot do dai lane theo quang huc that (toc huc x 1,2s) ngay luc
+        // rong — speedMultiplier luc nay la he so game set truoc update.
+        this.chargeLaneLen = Math.round(this.baseSpeed * 2.2 * this.speedMultiplier * 1.2);
         this.speedMultiplier = 1.0;
         if (this.v3Timer <= 0) {
           this.chargeState = 2;
@@ -834,7 +879,8 @@ export class Zombie {
     ctx: CanvasRenderingContext2D,
     playerPos?: { x: number; y: number },
     assets?: GameAssets,
-    showExecuteReticle: boolean = false
+    showExecuteReticle: boolean = false,
+    opts?: { dark?: boolean; inLight?: boolean }
   ) {
     if (this.isDead) return;
     if (this.folk) {
@@ -905,14 +951,17 @@ export class Zombie {
       ctx.restore();
     }
 
-    // Stalker stealth alpha based on proximity to player
+    // Stalker stealth alpha based on proximity to player — A#13: chi an khi
+    // troi toi/suong (opts.dark); ban ngay alpha=1 de dem bay duoc.
+    // WISP — A#14: chi an khi ngoai vung sang (opts.inLight=false); trong
+    // anh sang thi hien hinh han (alpha=1).
     let stealthAlpha = 1.0;
     if (this.type === ZombieType.STALKER && playerPos) {
       const d = Math.hypot(playerPos.x - this.x, playerPos.y - this.y);
-      stealthAlpha = d > 230 ? 0.34 : 0.95;
+      stealthAlpha = d > 230 ? ((opts?.dark ?? true) ? 0.34 : 1.0) : 0.95;
     } else if (this.type === ZombieType.WISP && playerPos) {
       const d = Math.hypot(playerPos.x - this.x, playerPos.y - this.y);
-      stealthAlpha = d > 230 ? 0.35 : 1.0;
+      stealthAlpha = opts?.inLight ? 1.0 : d > 230 ? 0.35 : 1.0;
     }
 
     if (this.trail.length > 1) {
@@ -964,16 +1013,44 @@ export class Zombie {
       ctx.restore();
     }
 
+    // A#4: OVERLORD dang WINDUP — 5 vet sang mo hoi tu ve 5 huong ban + vong
+    // tron o diem roi, de nguoi choi thay truoc 0,8s roi moi co dan axit.
+    // (render da translate ve (zx, zy) nen dung toa do tuong doi.)
+    if (this.type === ZombieType.BOSS && this.bossState === 'WINDUP' && this.bossVolleyTargets.length) {
+      const pulse = 0.3 + 0.25 * Math.sin(this.animClock * 24);
+      ctx.save();
+      for (const t of this.bossVolleyTargets) {
+        const dx = t.x - this.x;
+        const dy = t.y - this.y;
+        ctx.strokeStyle = `rgba(168, 85, 247, ${pulse})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(dx, dy);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(168, 85, 247, ${pulse})`;
+        ctx.fillRect(Math.round(dx) - 5, Math.round(dy) - 5, 10, 10);
+      }
+      ctx.strokeStyle = `rgba(216, 180, 254, ${0.5 + 0.3 * Math.sin(this.animClock * 24)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 8 + Math.sin(this.animClock * 12) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // V3: Kẻ Húc đang rống — vạch đường húc đỏ để người chơi né sang bên.
     if (this.type === ZombieType.CHARGER && this.chargeState === 1) {
       ctx.save();
       ctx.rotate(this.angle);
       const pulse = 0.4 + 0.15 * Math.sin(this.animClock * 24);
+      // A#1: lane dai theo quang huc that (toc huc x 1,2s), khong phai 300 co dinh.
+      const laneLen = this.chargeLaneLen > 0 ? this.chargeLaneLen : Math.round(this.baseSpeed * 2.2 * 1.2);
       ctx.fillStyle = `rgba(217, 74, 56, ${pulse})`;
-      ctx.fillRect(0, -this.radius, 300, this.radius * 2);
+      ctx.fillRect(0, -this.radius, laneLen, this.radius * 2);
       ctx.strokeStyle = '#ff7a33';
       ctx.lineWidth = 2;
-      ctx.strokeRect(0, -this.radius, 300, this.radius * 2);
+      ctx.strokeRect(0, -this.radius, laneLen, this.radius * 2);
       ctx.restore();
     }
 
@@ -1046,6 +1123,20 @@ export class Zombie {
       ctx.fillStyle = '#e8e0c8';
       ctx.fillRect(gl + 2, -4, 2, 3);
       ctx.fillRect(gl + 2, 1, 2, 3);
+      ctx.restore();
+    }
+    // A#12: Kẻ Ném giơ tay cầm đá lên cao trong 0,3s windup — thay duoc tu xa.
+    if (this.type === ZombieType.THROWER && this.throwWindupT > 0) {
+      const bob = Math.sin(this.animClock * 20) * 2;
+      ctx.save();
+      ctx.translate(zx, zy);
+      ctx.rotate(facingLeft ? -2.4 : -0.7);
+      ctx.fillStyle = '#8a9a72';
+      ctx.fillRect(0, -3, 30, 6);
+      ctx.fillStyle = '#5a5a52';
+      ctx.fillRect(28, -8 + bob, 10, 10);
+      ctx.fillStyle = '#c8c8bc';
+      ctx.fillRect(30, -6 + bob, 4, 4);
       ctx.restore();
     }
     // Adapted Người Chìm wear their adaptation: soaked (fire), mud-caked (shock), bark-plated (blast), silt-armoured (lead)

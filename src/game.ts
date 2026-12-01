@@ -1208,6 +1208,9 @@ export class Game {
   private ghosts: { x: number; y: number; t: number; life: number }[] = [];
   /** Sleeping Người Chìm nests guarding chests out on the mud flats */
   private nests: Nest[] = [];
+  /** A#5: hố bùn Kẻ Chui để lại khi trồi lên tại chỗ — làm chậm người chơi
+   * (0,5x) trong 6s, bẫy khu vực (khác hẳn Kẻ Lặn áp sát người chơi). */
+  private mudPits: { x: number; y: number; r: number; life: number }[] = [];
   private whisperT = 0;
   /** Heartbeat clock while Út Bóng holds her breath */
   private heartbeatTimer = 0;
@@ -1596,6 +1599,35 @@ export class Game {
       const dx = l.x - x;
       const dy = l.y - y;
       if (dx * dx + dy * dy < r * r) return true;
+    }
+    return false;
+  }
+
+  /** A#14: con Lân Tinh này có đang nằm trong vùng sáng không — ban ngày thì
+   * sáng khắp nơi; ban đêm thì ánh sáng người chơi (230 × playerLightMult),
+   * đèn lồng, lửa trại, lọ đom đóm, đèn mang theo. */
+  private isZombieLit(z: Zombie): boolean {
+    if (!this.dayCycle.isNight) return true;
+    const d = Math.hypot(this.player.x - z.x, this.player.y - z.y);
+    if (d <= 230 * this.lighting.playerLightMult) return true;
+    if (this.isInLanternLight(z.x, z.y)) return true;
+    if (this.jarT > 0 || this.fireflyJars > 0) return true;
+    if (this.player.attachments.has('LAMP')) return true;
+    if (this.parallax.campfires.some((c) => Math.hypot(c.x - z.x, c.y - z.y) < 190)) return true;
+    return false;
+  }
+
+  /** A#6: phía trước Kẻ Leo (hướng về người chơi) có tường/nhà/rào trong
+   * ~120 world không — chỉ khi đó nó mới được vào trạng thái leo. */
+  private hasWallAhead(z: Zombie): boolean {
+    const dx = this.player.x - z.x;
+    const dy = this.player.y - z.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ax = z.x + (dx / len) * 120;
+    const ay = z.y + (dy / len) * 120;
+    for (const b of this.terrain.barricades) {
+      if (b.isDestroyed) continue;
+      if (ax > b.x - 10 && ax < b.x + b.width + 10 && ay > b.y - 10 && ay < b.y + b.height + 10) return true;
     }
     return false;
   }
@@ -5755,6 +5787,7 @@ export class Game {
     this.riverNet = null;
     this.fishTrap = null;
     this.mudTraps = [];
+    this.mudPits = [];
     this.salvage = [];
     this.cafe = null;
     this.coffeeT = 0;
@@ -8020,6 +8053,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.player.rooted = this.maDa > 0 || this.folkRootT > 0;
     {
       const p = this.player;
+      // A#5: hố bùn Kẻ Chui — đứng trong hố thì chậm một nửa (không lún như cát lún).
+      for (let i = this.mudPits.length - 1; i >= 0; i--) {
+        this.mudPits[i].life -= dt;
+        if (this.mudPits[i].life <= 0) this.mudPits.splice(i, 1);
+      }
+      if (!p.inSkiff && this.mudPits.some((m) => Math.hypot(m.x - p.x, (m.y - p.y) * 1.4) < m.r)) {
+        p.speedMultiplier *= 0.5;
+        p.grime.mud = Math.min(1, p.grime.mud + dt * 0.3);
+      }
       const qs = !p.inSkiff && !this.buffalo.riding && this.terrain.delta && this.terrain.delta.depthAt(p.x, p.y) === 0 ? this.quicksand.find((q) => Math.hypot(q.x - p.x, (q.y - p.y) * 1.4) < q.r) : null;
       if (qs && !p.isDashing) {
         this.sinkT += dt;
@@ -16632,7 +16674,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const neighbors = this.zombieGrid.queryInto(z.x, z.y, 75, this.scratchNeighbors);
       const zx0 = z.x;
       const zy0 = z.y;
-      const action = z.update(dt, seekDir, neighbors, this.playerPosScratch, distToPlayer, hasLOS);
+      // A#6/A#14: Kẻ Leo chỉ leo khi có tường phía trước; Lân Tinh check vùng sáng thật.
+      const action = z.update(dt, seekDir, neighbors, this.playerPosScratch, distToPlayer, hasLOS, {
+        wallAhead: z.type === ZombieType.CLIMBER ? this.hasWallAhead(z) : undefined,
+        inLight: z.type === ZombieType.WISP ? this.isZombieLit(z) : undefined,
+      });
+      // A#5: Kẻ Chui trồi lên tại chỗ, để lại hố bùn làm chậm 6s.
+      if (action.mudPit) {
+        this.mudPits.push({ x: action.mudPit.x, y: action.mudPit.y, r: 60, life: 6 });
+        if (this.mudPits.length > 12) this.mudPits.shift();
+      }
       if (this.pen && fenceBlocks(this.pen, zx0, zy0, z.x, z.y, z.radius * 0.6)) {
         const pen = this.pen;
         const [g0, g1] = gateSpan(pen);
@@ -18843,7 +18894,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         case 10: {
           const z = item.ref as Zombie;
           const showExec = z.canExecute() && MathUtils.distance(this.player.x, this.player.y, z.x, z.y) <= 225;
-          z.render(ctx, this.playerPosScratch, this.assets, showExec);
+          // A#13/A#14: Kẻ Rình chỉ tàng hình khi tối/sương; Lân Tinh theo vùng sáng thật.
+          z.render(ctx, this.playerPosScratch, this.assets, showExec, {
+            dark: this.dayCycle.isNight || this.nightOmens.event === 'SUONG',
+            inLight: z.type === ZombieType.WISP ? this.isZombieLit(z) : undefined,
+          });
           break;
         }
         case 11:
@@ -19747,6 +19802,19 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           ctx.fillStyle = 'rgba(120, 100, 70, 0.8)';
           ctx.fillRect(Math.round((q.x + Math.sin(q.y) * q.r * 0.5) / 2) * 2, Math.round(q.y / 2) * 2 + 4, 4, 4);
         }
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    // A#5: hố bùn Kẻ Chui — vệt bùn sẫm, mờ dần theo thời gian còn lại.
+    if (this.mudPits.length && this.terrain.delta) {
+      this.camera.applyTransform(ctx);
+      for (const m of this.mudPits) {
+        if (!this.camera.isVisible(m.x, m.y, m.r + 10)) continue;
+        const a = Math.min(0.6, 0.25 + (m.life / 6) * 0.35);
+        ctx.fillStyle = `rgba(58, 42, 24, ${a})`;
+        ctx.fillRect(Math.round(m.x - m.r), Math.round(m.y - m.r / 1.4), m.r * 2, Math.round(m.r * 2 / 1.4));
+        ctx.fillStyle = `rgba(90, 64, 38, ${a})`;
+        ctx.fillRect(Math.round(m.x - m.r * 0.6), Math.round(m.y - m.r * 0.4), Math.round(m.r * 1.2), Math.round(m.r * 0.8));
       }
       this.camera.restoreTransform(ctx);
     }
