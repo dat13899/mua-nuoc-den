@@ -140,6 +140,32 @@ export const SHADOW_AMB = [
 export const RAMP_PRIORITY = ['WATER_RAMP', 'SHADOW_AMB', 'MUD_RAMP', 'LEAF_RAMP', 'ROOF_RAMP', 'SKIN_RAMP'] as const;
 
 /**
+ * Audit 5 B#11 — ramp lua + ramp cryo cho cac prop PNG (gom mau ve ramp chuan).
+ * Toan mau da co trong src/ (khong mau moi): lua dung mau den long / go chay,
+ * cryo dung mau hieu ung cyan co san trong game (#2de2e6 tia beam, #1b7394...).
+ */
+export const FIRE_RAMP = [
+  '#1a1008', // than cui chay den
+  '#7a2a20', // do sam toi
+  '#b8321e', // do lua (RED prop)
+  '#d94a38', // do cam lua
+  '#ff7a33', // cam lua
+  '#ffb84d', // vang den long (DELTA_PALETTE.lantern)
+  '#ffd27a', // vang nhat (DELTA_PALETTE.lanternSoft)
+  '#fff6c0', // loi lua trang am (thay #ffffff)
+] as const;
+
+/** Ramp cryo: thung lanh / vat lanh / cot dien — xanh bang lanh sang dan. */
+export const CRYO_RAMP = [
+  '#163242', // xanh den sau (WATER_RAMP abyss)
+  '#2a6a72', // xanh teal (ao SWIMMER)
+  '#1b7394', // xanh thep lanh
+  '#2de2e6', // cyan sang (tia beam trong game)
+  '#bdeef7', // cyan nhat (loi wisp)
+  '#e8fbff', // trang xanh lanh (mat wisp)
+] as const;
+
+/**
  * Audit 5 B#3 — bang shade co ten, thay ham sh() nhan mau tu do luc chay.
  * Moi muc: mau goc (key) -> { dark: ban toi (~x0.7), light: ban sang (~x1.25) }.
  * Gia tri dark/light la mau literal DA CO trong src/ (snap tu ket qua sh()
