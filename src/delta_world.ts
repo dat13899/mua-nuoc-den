@@ -1480,6 +1480,10 @@ export class DeltaWorld {
     const FOAM = tone(R[0], A[0]);
     const LAP = tone(R[1], A[1]);
     const SHALLOW = tone(R[2], A[2]);
+    // P3: nuoc nong tren bun — tone 7 (dem 1-based) cua WATER_RAMP =
+    // R[6] #8fbcae (riverShallow, xanh la). Ho den chi co 6 tone
+    // (R[6] undefined) nen giu SHALLOW cho ho den.
+    const RIVER_SHALLOW = black ? SHALLOW : tone(WATER_RAMP[6], A[2]);
     const MID = tone(R[3], A[3]);
     const DEEP = tone(R[4], A[4]);
     const ABYSS = tone(R[5], A[5]);
@@ -1508,7 +1512,13 @@ export class DeltaWorld {
           // Dithered depth bands: foam, lapping edge, shallow (bed shows through), mid, deep, abyss
           if (d < 0.006) c = FOAM;
           else if (d < 0.014) c = b < (0.014 - d) / 0.008 ? FOAM : LAP;
-          else if (d < 0.03) c = b < (0.03 - d) / 0.016 ? LAP : SHALLOW;
+          // P3: nuoc nong tren bun — dai nuoc nong nhat (d 0.014-0.03,
+          // ngay trong mep bot) xanh la rieng (RIVER_SHALLOW #8fbcae, tone
+          // 7 dem 1-based) thay cho SHALLOW. Key theo DO SAU hien tai
+          // (d) nen dai xanh bam theo mep nuoc that o moi muc trieu; key
+          // theo shoreDist (bo tham chieu co dinh) sai o trieu thap/cao
+          // vi bo tham chieu luc do da kho hoac da chim sau.
+          else if (d < 0.03) c = b < (0.03 - d) / 0.016 ? LAP : RIVER_SHALLOW;
           else if (d < 0.07) c = b < (d - 0.03) / 0.04 ? MID : SHALLOW;
           else if (d < 0.13) c = b < (d - 0.07) / 0.06 ? DEEP : MID;
           else if (d < 0.22) c = b < (d - 0.13) / 0.09 ? ABYSS : DEEP;
