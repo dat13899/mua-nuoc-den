@@ -1178,6 +1178,10 @@ export class Game {
   private palmNuts = new Map<number, number>();
   /** Nỗi Sợ, 0..100: rises in the dark, falls in light, by day and near Mực; high fear shakes your aim and shows things */
   fear = 0;
+  // H8 5.1: cache gradient vignette so theo kich thuoc man hinh; chi alpha
+  // thay doi theo fear nen dung globalAlpha thay vi tao gradient moi moi khung.
+  private fearVignetteGrad: CanvasGradient | null = null;
+  private fearVignetteKey = '';
   private ghosts: { x: number; y: number; t: number; life: number }[] = [];
   /** Sleeping Người Chìm nests guarding chests out on the mud flats */
   private nests: Nest[] = [];
@@ -19985,11 +19989,19 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const f = this.fear / 100;
       o.draw((ctx, u) => {
         if (f > 0.4) {
-          const g = ctx.createRadialGradient(this.viewWidth / 2, H / 2, H * 0.25, this.viewWidth / 2, H / 2, H * 0.8);
-          g.addColorStop(0, 'rgba(0, 0, 0, 0)');
-          g.addColorStop(1, `rgba(4, 6, 10, ${((f - 0.4) * 1.2).toFixed(2)})`);
-          ctx.fillStyle = g;
+          const vgKey = this.viewWidth + 'x' + H;
+          if (!this.fearVignetteGrad || this.fearVignetteKey !== vgKey) {
+            const g = ctx.createRadialGradient(this.viewWidth / 2, H / 2, H * 0.25, this.viewWidth / 2, H / 2, H * 0.8);
+            g.addColorStop(0, 'rgba(0, 0, 0, 0)');
+            g.addColorStop(1, 'rgba(4, 6, 10, 1)');
+            this.fearVignetteGrad = g;
+            this.fearVignetteKey = vgKey;
+          }
+          ctx.save();
+          ctx.globalAlpha = (f - 0.4) * 1.2;
+          ctx.fillStyle = this.fearVignetteGrad;
           ctx.fillRect(0, 0, this.viewWidth, H);
+          ctx.restore();
         }
         const x = 14;
         const y = Math.round(u * 40) + clusterShift;
