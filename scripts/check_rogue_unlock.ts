@@ -256,7 +256,7 @@ assert.deepEqual(ENDLESS_MILESTONES.map((m) => m.night), [15, 25, 50], 'moc vo t
 {
   const m = defaultRogueMeta();
   assert.deepEqual(grantEndlessMilestones(m, 14), [], 'dem 14 chua mo tuoc hieu nao');
-  assert.deepEqual(grantEndlessMilestones(m, 15), ['Người Giữ Bến'], 'dem 15 mo Nguoi Giu Ben');
+  assert.deepEqual(grantEndlessMilestones(m, 15), ['Người Canh Bến'], 'dem 15 mo Nguoi Canh Ben (A4-TEXT #22: doi ten tranh trung thanh tich WAVE_10)');
   assert.deepEqual(grantEndlessMilestones(m, 15), [], 'mo roi thi khong mo lai');
   assert.deepEqual(grantEndlessMilestones(m, 50), ['Kẻ Canh Sông Đen', 'Huyền Thoại Bến Đầu Nguồn'], 'dem 50 mo not 2 tuoc hieu con lai');
   assert.equal(m.titles.length, 3, 'du 3 tuoc hieu sau dem 50');
