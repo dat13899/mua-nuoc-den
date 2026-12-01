@@ -42,7 +42,7 @@ must(css, /body\.big-map-open \.intermission-bar,/, 'CSS phai an intermission-ba
 must(css, /body\.big-map-open #questMenuPanel,/, 'CSS phai an questMenuPanel khi big-map-open');
 must(css, /body\.big-map-open \.minimap-frame \{ display: none !important; \}/, 'CSS phai an minimap-frame khi big-map-open');
 must(css, /#armoryDialog \.bag-body \{ padding-bottom: 16px; \}/, 'CSS phai co padding-bottom cho .bag-body (loi B9)');
-must(css, /#pauseDialog \.controls-list \{ display: grid; grid-template-columns: 1fr 1fr;/, 'CSS phai xep luoi 2 cot cho danh sach phim pause (loi B12)');
+must(css, /#pauseDialog \.controls-list \{ display: grid; grid-template-columns: repeat\(3, 1fr\);/, 'CSS phai xep luoi 3 cot, moi cap phim 1 o cho danh sach phim pause (loi D#10 — thay 2 cot cua B12: 2 cot van nhoi 2-4 cap/li nen chu chay lom chom)');
 must(css, /@media \(max-height: 520px\) \{[\s\S]*#rogueDialog \.modal-subtitle \{ display: none; \}/, 'CSS phai co compact mode cho rogue o man thap (loi B14)');
 
 // (4) game.ts: toggle class big-map + tin chap toi mo chat.
