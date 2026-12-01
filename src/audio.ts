@@ -812,7 +812,7 @@ export class SoundManager {
 
   playShotgun() {
     // C#2: vol 1,0 -> 0,7 (peak truoc comp -0,11 dBFS).
-    this.gunshot({ crack: 0.6, body: 0.7, bodyF: 900, punch: 0.8, punchF: 110, tail: 0.35, tailLen: 0.7, vol: 0.7 });
+    this.gunshot({ crack: 0.6, body: 0.7, bodyF: 900, punch: 0.8, punchF: 110, tail: 0.35, tailLen: 0.7, vol: 0.45 });
   }
 
   playRifle() {
@@ -1062,9 +1062,9 @@ export class SoundManager {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     // C#2: cac lop 0,7/0,9/0,8 -> 0,5/0,55/0,5 (peak truoc comp +1,7...+4,7 dBFS).
-    this.burst(t, 0.03, 0.5, 'highpass', 2500, 0.5);
-    this.thump(t, 90, 22, 0.7, 0.55);
-    this.burst(t, 0.9, 0.5, 'lowpass', 1400, 0.7, 90);
+    this.burst(t, 0.03, 0.25, 'highpass', 2500, 0.5);
+    this.thump(t, 90, 22, 0.7, 0.3);
+    this.burst(t, 0.9, 0.25, 'lowpass', 1400, 0.7, 90);
     this.burst(t + 0.05, 1.6, 0.2, 'lowpass', 500, 0.5, 60);
     // debris pattering down
     for (let i = 0; i < 6; i++) this.burst(t + 0.25 + Math.random() * 0.5, 0.04, 0.08, 'bandpass', 1800 + Math.random() * 1500, 2);
@@ -1248,10 +1248,15 @@ export class SoundManager {
     const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     let last = 0;
+    let peak = 0;
     for (let i = 0; i < len; i++) {
       last = last * 0.96 + (Math.random() * 2 - 1) * 0.3; // brown-ish noise for the rumble
       data[i] = last;
+      if (Math.abs(last) > peak) peak = Math.abs(last);
     }
+    // C#2: bo dem sam chua chuan hoa co the vuot full-scale truoc moi gain —
+    // dua dinh ve 0,9 roi moi qua gain 0,35.
+    if (peak > 0.9) for (let i = 0; i < len; i++) data[i] *= 0.9 / peak;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     const filter = ctx.createBiquadFilter();
