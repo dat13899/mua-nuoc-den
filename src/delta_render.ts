@@ -664,8 +664,9 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
   const branchFlip = seed % 2 === 1;
   const branchDir = branchFlip ? 1 : -1;
   // Audit5 B#4: canh DAY 4px (cu 2px) chia ra ngoai silhouette thay duoc o co choi
-  // G2 A201: canh ngang NGAN hon + CONG XUONG (cu thang ngang 96px nhu
-  // ang-ten) — ve thanh doan bac thang ru xuong 10px tren ca chieu dai.
+  // G2 A201: canh ngang CONG XUONG 10px tren ca chieu dai (cu thang ngang
+  // nhu ang-ten); GIU dai 96/88 theo check_gd6_ui (Audit2 3.1: canh phai
+  // cham mep tan) — chi them do vong, khong rut ngan.
   const drawBranch = (dir: number, y: number, len: number) => {
     const steps = Math.max(1, Math.floor(len / 8));
     for (let s = 0; s <= steps; s++) {
@@ -689,8 +690,8 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
     ctx.fillStyle = MANGROVE_LEAVES[4];
     ctx.fillRect(tipX, tipY - 7, 2, 2);
   };
-  drawBranch(branchDir, by - 118, 64);
-  drawBranch(-branchDir, by - 130, 56);
+  drawBranch(branchDir, by - 118, 96);
+  drawBranch(-branchDir, by - 130, 88);
   const sprite = canopySprite(seed % 6, 64, 40, MANGROVE_LEAVES, 2, 'mangrove');
   ctx.drawImage(sprite, bx - 64 + swayQ, by - 156, 128, 80);
   // Audit2 3.1: tan doi cho cay lon (1/3 cay): tan phu nho hon, lech phai va

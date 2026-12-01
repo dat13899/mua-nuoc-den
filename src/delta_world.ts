@@ -1266,7 +1266,7 @@ export class DeltaWorld {
       }
     }
 
-    // Clutter tren san be tong (audit 3.3): la kho, vet nut dai, co dai moc ke mach, vung nuoc
+    // Clutter tren san dat nen (G2 A393, cu audit 3.3): la kho, vet nut dai, co dai moc ke mach, vung nuoc
     // nho — san khong con la mang xam tron. Ne vong tron/o choi giua san.
     {
       const pz = this.plaza;

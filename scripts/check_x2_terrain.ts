@@ -52,8 +52,9 @@ assert.ok(
 );
 // Audit5 B#5: cay chung khong con PNG thong — ve bang code (than cong + tan
 // canopySprite 128x80), khong con drawImage(treeImg, -24, -40, 48, 40).
+// G2 A206 (2026-12-02): tan ban xoe ngang 76x30 (cu 64x40) chong len than.
 assert.ok(
-  terrain.includes("const crown = canopySprite(t.id % 6, 64, 40, MANGROVE_LEAVES, 2, 'round');"),
+  terrain.includes("const crown = canopySprite(t.id % 6, 76, 30, MANGROVE_LEAVES, 2, 'round');"),
   'tree: cay chung phai ve bang code qua canopySprite'
 );
 assert.ok(
