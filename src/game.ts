@@ -1622,6 +1622,9 @@ export class Game {
       this.ui.clockLabel = null;
       this.ui.dayPill = null;
       this.ui.wavePill = null;
+      const arenaMeta = getMapMeta(this.selectedMap);
+      this.ui.locName = arenaMeta.name;
+      this.ui.locSub = arenaMeta.subtitle;
       return;
     }
     // Final chapter: the last night does not end while Mẹ Nước Đen lives
@@ -2998,6 +3001,11 @@ export class Game {
     this.ui.wavePill = night
       ? `ĐÊM ${Math.max(1, this.nightNumber)} · CÒN ${remaining} QUÁI`
       : `NƯỚC ${Math.round(delta.tide * 100)}% ${rising ? '↑' : '↓'}`;
+    // H3: ten vung/chuong — song lay tu layout (chuong hien tai), phu lay
+    // subtitle cua map do (vd 'Mua Nuoc Den · Chuong 1').
+    const riverMeta = getMapMeta(delta.layout.id);
+    this.ui.locName = riverMeta.name;
+    this.ui.locSub = riverMeta.subtitle;
   }
 
   /** Surviving the third dawn: unlock the next chapter, or play the ending after the last. */

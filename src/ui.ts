@@ -116,6 +116,9 @@ export class UIController {
    *  (DEM n · CON X QUAI / NUOC t% / arena fallback o syncHUD). */
   dayPill: string | null = null;
   wavePill: string | null = null;
+  /** H3: ten vung + dong phu (nguon getMapMeta, game set moi khung). */
+  locName: string | null = null;
+  locSub: string | null = null;
   /** Day/night maps: text for the rest bar (null hides it) and its button label (null hides the button) */
   restHint: string | null = null;
   restButton: string | null = null;
@@ -124,6 +127,8 @@ export class UIController {
   private armorFill: HTMLElement;
   private armorValue: HTMLElement;
   private heartsEl: HTMLElement;
+  private locNameEl: HTMLElement;
+  private locSubEl: HTMLElement;
   private fearRow: HTMLElement;
   private fearFill: HTMLElement;
   private fearLabel: HTMLElement;
@@ -254,6 +259,8 @@ export class UIController {
     this.armorFill = this.el('armorFill');
     this.armorValue = this.el('armorValue');
     this.heartsEl = this.el('hearts');
+    this.locNameEl = this.el('locName');
+    this.locSubEl = this.el('locSub');
     this.fearRow = this.el('fearRow');
     this.fearFill = this.el('fearFill');
     this.fearLabel = this.el('fearLabel');
@@ -892,6 +899,9 @@ export class UIController {
       .map((s) => s.replace(/ /g, '\u00A0'))
       .join(' · ');
     this.setCachedText('waveTitle', this.waveTitle, waveTitle);
+    // H3: ten vung/chuong o goc phai-tren (duoi minimap).
+    if (this.locName) this.setCachedText('locName', this.locNameEl, this.locName);
+    if (this.locSub) this.setCachedText('locSub', this.locSubEl, this.locSub);
     const remaining = activeZombiesCount + spawner.zombiesRemainingToSpawn;
     const total = Math.max(1, spawner.totalZombiesInWave);
     const wavePctStr = `${(spawner.isIntermission ? 0 : Math.min(100, (remaining / total) * 100)).toFixed(1)}%`;

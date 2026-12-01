@@ -257,6 +257,33 @@
   opacity: 0.9;
 }
 
+/* H3: ten vung/chuong duoi minimap (mockup: ten 30px vang, phu 19px).
+   Ten dung lanternSoft (P0); nen pill mo de doc tren minimap canvas
+   (song) cho toi H4 doi minimap tron DOM. */
+#rightcol .loc-name {
+  margin-top: 6px;
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 1.1;
+  color: var(--hud-gold);
+  text-align: right;
+  background: var(--hud-panel);
+  border-radius: 6px;
+  padding: 2px 10px;
+}
+
+#rightcol .loc-sub {
+  margin-top: 2px;
+  font-family: var(--font-display);
+  font-size: 19px;
+  line-height: 1.2;
+  color: var(--hud-dim);
+  text-align: right;
+  background: var(--hud-panel);
+  border-radius: 6px;
+  padding: 1px 10px;
+}
+
 /* ---------- giua tren: pill ngay/gio + pill dot ---------- */
 #topcenter {
   position: absolute;
@@ -475,6 +502,14 @@ body.river-hud #topcenter .wave-track {
     top: 8px;
     right: 10px;
     width: 200px;
+  }
+
+  #rightcol .loc-name {
+    font-size: 24px;
+  }
+
+  #rightcol .loc-sub {
+    display: none;
   }
 
   #rightcol .minimap-frame {
