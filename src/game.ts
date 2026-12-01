@@ -1263,6 +1263,9 @@ export class Game {
   /** Audit 6.2: menu/pause chi ve 1 khung tinh khi dirty (state vua doi hoac resize). */
   private menuDirty = true;
   private lastLoopState: GameState | null = null;
+  /** H0: cong portrait (C1) — true khi pause hien tai do cong gay ra (de tu dong tiep tuc khi xoay ngang lai). */
+  private portraitPaused = false;
+  private portraitGateEl: HTMLDialogElement | null = null;
   private scratchNeighbors: Zombie[] = [];
   private scratchQuery: Zombie[] = [];
   private playerPosScratch = { x: 0, y: 0 };
@@ -7428,6 +7431,32 @@ export class Game {
     // Audit2 4.1: dong bo menu xay (C) vao lop phu — dialog/panel mo thi an
     // banner + checklist + prompt (xem ui.refreshOverlayLayer).
     this.ui.setBuildModeOpen(this.village.buildMode);
+    // H0: cong portrait (C1) — man doc: tam dung game + mo man chan (dialog,
+    // top layer, nam tren ca dialog tam dung); xoay ngang lai: dong man chan
+    // + tu dong tiep tuc (chi khi chinh cong gay ra pause). Nguoi choi tu
+    // tam dung bang Esc thi xoay ngang xong van o menu tam dung, tu bam
+    // TIEP TUC (khong tu dong).
+    const portrait = this.viewHeight > this.viewWidth;
+    if (portrait && this.state === GameState.PLAYING) {
+      this.portraitPaused = true;
+      this.openPauseMenu();
+    }
+    this.portraitGateEl ??= document.getElementById('portraitGate') as HTMLDialogElement | null;
+    const gate = this.portraitGateEl;
+    if (gate) {
+      const wantGate = portrait && (this.state === GameState.PAUSED || this.state === GameState.PLAYING);
+      if (wantGate && !gate.open) gate.showModal();
+      else if (!wantGate && gate.open) gate.close();
+    }
+    if (!portrait && this.portraitPaused) {
+      this.portraitPaused = false;
+      if (this.state === GameState.PAUSED) {
+        // Dong dialog tam dung voi returnValue 'resume' — onclose cua
+        // openPauseDialog goi onResume() (giong nut TIEP TUC).
+        const pd = document.getElementById('pauseDialog') as HTMLDialogElement | null;
+        if (pd?.open) pd.close('resume');
+      }
+    }
     requestAnimationFrame((t) => this.loop(t));
   }
 

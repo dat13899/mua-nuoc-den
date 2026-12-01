@@ -222,6 +222,11 @@ export class UIController {
     this.chatLogEl = this.el('chatLog');
     this.chatTabBtns = Array.from(this.chatTabsEl.querySelectorAll('.chat-tab'));
     this.chatOpen = window.innerWidth >= 900;
+    // H0: cong portrait (C1) — tren thiet bi chi-cam ung hien them dong can
+    // ban phim/chuot trong man chan xoay ngang.
+    if (navigator.maxTouchPoints > 0 && !window.matchMedia('(pointer: fine)').matches) {
+      document.getElementById('portraitGateTouch')?.removeAttribute('hidden');
+    }
     this.chatToggle.addEventListener('click', () => this.toggleChat());
     for (const btn of this.chatTabBtns) {
       btn.addEventListener('click', () => this.setChatTab(btn.dataset.chatTab as ChatTab));
