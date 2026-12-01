@@ -55,13 +55,6 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     rewardShards: 18,
   },
   {
-    id: 'UPLINK_HACKER',
-    name: 'Bắt Được Sóng Đài',
-    icon: '📡',
-    description: 'Đứng giữ một vùng sóng đài tới khi giải mã xong.',
-    rewardShards: 12,
-  },
-  {
     id: 'CRYO_COMBO',
     name: 'Ướp Đá Cả Bầy',
     icon: '❄️',

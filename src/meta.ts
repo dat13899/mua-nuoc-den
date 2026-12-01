@@ -123,7 +123,7 @@ export function migrateSave(parsed: Partial<MetaSaveData>, legacyBest: number): 
           totalKillsAllTime: parsed.totalKillsAllTime ?? 0,
           totalBossKills: parsed.totalBossKills ?? 0,
           totalBarrelKills: parsed.totalBarrelKills ?? 0,
-          unlockedAchievements: Array.isArray(parsed.unlockedAchievements) ? parsed.unlockedAchievements : [],
+          unlockedAchievements: Array.isArray(parsed.unlockedAchievements) ? parsed.unlockedAchievements.filter((id) => ACHIEVEMENTS.some((a) => a.id === id)) : [],
           journal,
           endlessBest: parsed.endlessBest ?? 0,
           endlessRuns: Array.isArray(parsed.endlessRuns) ? parsed.endlessRuns.slice(0, 5) : [],
