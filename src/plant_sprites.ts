@@ -471,12 +471,12 @@ export function drawSoDua(ctx: Ctx, x: number, y: number, flowers: number) {
     p.ellipse(13, 6, 8, 4, '#4a9a3a');
     p.dither(5, 5, 16, 4, '#2a6a1e', 2);
     if (flowers > 0) {
-      p.fx(7, 10, 2, 2, '#ffffff');
-      p.fx(17, 12, 2, 2, '#ffffff');
+      p.fx(7, 10, 2, 2, '#fff8d0'); // G2: #ffffff -> #fff8d0 (hoa so dua)
+      p.fx(17, 12, 2, 2, '#fff8d0');
     }
     if (flowers > 1) {
       p.fx(12, 8, 2, 2, '#fff8d0');
-      p.fx(19, 8, 2, 2, '#ffffff');
+      p.fx(19, 8, 2, 2, '#fff8d0');
     }
     p.rect(12.5, 14.5, 0.5, 17, '#4a3218'); // van than so dua
     if (flowers > 0) { p.px(7.5, 10.5, '#e8e8c8'); p.px(17.5, 12.5, '#e8e8c8'); } // nhuy hoa trang
@@ -1257,7 +1257,7 @@ export function drawSedgeBed(ctx: Ctx, x: number, y: number, bundles: number) {
       p.line(tx, 32, tx + (i % 2 ? 2 : -2), 32 - th, '#4a9a5a', 2);
       p.line(tx + 1, 32, tx + 1 + (i % 2 ? 2 : -2), 32 - th + 3, '#7ac88a', 1);
     }
-    p.dither(3, 28, 34, 4, '#2a6a3a', 2);
+    p.dither(3, 28, 34, 4, '#2a6a3a', 4); // G2 S3: dither thua;
     if (bundles > 0) {
       p.rect(26, 26, 10, 4, '#c8b060');
       p.rect(26, 24, 10, 2, '#e8d080');
@@ -1344,7 +1344,7 @@ export function drawLoofah(ctx: Ctx, x: number, y: number, growing: boolean, rea
     p.ellipse(9, 16, 7, 5, '#4a8a3a');
     p.ellipse(21, 14, 7, 5, '#3a7a2a');
     p.ellipse(15, 10, 6, 4, '#5a9a4a');
-    p.dither(4, 8, 22, 6, '#2e5228', 2);
+    p.dither(4, 8, 22, 6, '#2e5228', 4); // G2 S3: dither thua;
     if (ready) {
       for (let i = 0; i < 2; i++) {
         const fx = 11 + i * 8;
@@ -1373,7 +1373,7 @@ export function drawOkra(ctx: Ctx, x: number, y: number, growing: boolean, ready
     p.ellipse(10, 20, 6, 4, '#4a8a3a');
     p.ellipse(20, 16, 6, 4, '#3a7a2a');
     p.ellipse(15, 12, 5, 4, '#5a9a4a');
-    p.dither(5, 9, 20, 5, '#2e5228', 2);
+    p.dither(5, 9, 20, 5, '#2e5228', 4); // G2 S3: dither thua;
     p.ball(18, 10, 2, 2, '#f0d050');
     p.px(17, 9, '#f8e080');
     if (ready) {
@@ -1405,7 +1405,7 @@ export function drawBitterGourd(ctx: Ctx, x: number, y: number, growing: boolean
     p.ellipse(10, 20, 6, 4, '#4a8a3a');
     p.ellipse(20, 16, 6, 4, '#3a7a2a');
     p.ellipse(15, 12, 5, 4, '#5a9a4a');
-    p.dither(5, 9, 20, 5, '#2e5228', 2);
+    p.dither(5, 9, 20, 5, '#2e5228', 4); // G2 S3: dither thua;
     p.ball(19, 10, 2, 2, '#f0d050');
     p.px(18, 9, '#f8e080');
     if (ready) {
@@ -1466,7 +1466,7 @@ export function drawSapodilla(ctx: Ctx, x: number, y: number, growing: boolean, 
     p.line(15, 38, 15, 20, '#4a3218', 3);
     p.ellipse(15, 16, 13, 7, '#2a5a1e');
     p.ellipse(15, 12, 9, 5, '#3a7a2a');
-    p.dither(4, 10, 22, 6, '#1e4a16', 2);
+    p.dither(4, 10, 22, 6, '#1e4a16', 4); // G2 S3: dither thua;
     p.px(10, 12, '#6aa84a');
     p.px(20, 10, '#6aa84a');
     p.px(15, 8, '#6aa84a');
@@ -1496,7 +1496,7 @@ export function drawBonBon(ctx: Ctx, x: number, y: number, growing: boolean, fru
     p.line(15, 38, 15, 20, '#5a3a1e', 3);
     p.ellipse(15, 16, 13, 7, '#3a7a2a');
     p.ellipse(15, 12, 9, 5, '#4a9a3a');
-    p.dither(4, 10, 22, 6, '#2a5a1e', 2);
+    p.dither(4, 10, 22, 6, '#2a5a1e', 4); // G2 S3: dither thua;
     p.px(10, 12, '#7ac85a');
     p.px(20, 10, '#7ac85a');
     p.px(15, 8, '#7ac85a');
@@ -1526,7 +1526,7 @@ export function drawMangosteen(ctx: Ctx, x: number, y: number, growing: boolean,
     p.line(15, 38, 15, 20, '#4a2a18', 3);
     p.ellipse(15, 16, 13, 7, '#2a5a1e');
     p.ellipse(15, 12, 9, 5, '#3a7a2a');
-    p.dither(4, 10, 22, 6, '#1e4a16', 2);
+    p.dither(4, 10, 22, 6, '#1e4a16', 4); // G2 S3: dither thua;
     p.px(10, 12, '#6aa84a');
     p.px(20, 10, '#6aa84a');
     p.px(15, 8, '#6aa84a');
@@ -1558,7 +1558,7 @@ export function drawLeKiMa(ctx: Ctx, x: number, y: number, growing: boolean, fru
     p.line(15, 38, 15, 20, '#4a3218', 3);
     p.ellipse(15, 16, 13, 7, '#2a5a1e');
     p.ellipse(15, 12, 9, 5, '#3a7a2a');
-    p.dither(4, 10, 22, 6, '#1e4a16', 2);
+    p.dither(4, 10, 22, 6, '#1e4a16', 4); // G2 S3: dither thua;
     p.px(10, 12, '#6aa84a');
     p.px(20, 10, '#6aa84a');
     p.px(15, 8, '#6aa84a');
@@ -1588,7 +1588,7 @@ export function drawAvocado(ctx: Ctx, x: number, y: number, growing: boolean, fr
     p.line(15, 38, 15, 20, '#5a3a1e', 3);
     p.ellipse(15, 16, 13, 7, '#2a5a1e');
     p.ellipse(15, 12, 9, 5, '#3a7a2a');
-    p.dither(4, 10, 22, 6, '#1e4a14', 2);
+    p.dither(4, 10, 22, 6, '#1e4a14', 4); // G2 S3: dither thua;
     p.px(10, 12, '#5a9a3a');
     p.px(20, 10, '#5a9a3a');
     p.px(15, 8, '#5a9a3a');
@@ -1616,7 +1616,7 @@ export function drawLychee(ctx: Ctx, x: number, y: number, growing: boolean, fru
     p.line(15, 38, 15, 20, '#5a3a1e', 3);
     p.ellipse(15, 16, 13, 7, '#3a7a24');
     p.ellipse(15, 12, 9, 5, '#4a9a34');
-    p.dither(4, 10, 22, 6, '#2a5a18', 2);
+    p.dither(4, 10, 22, 6, '#2a5a18', 4); // G2 S3: dither thua;
     p.px(10, 12, '#6ac84a');
     p.px(20, 10, '#6ac84a');
     p.px(15, 8, '#6ac84a');
@@ -1645,7 +1645,7 @@ export function drawCamSanh(ctx: Ctx, x: number, y: number, growing: boolean, fr
     p.line(15, 38, 15, 20, '#5a3a1e', 3);
     p.ellipse(15, 16, 13, 7, '#2a6a24');
     p.ellipse(15, 12, 9, 5, '#3a8a34');
-    p.dither(4, 10, 22, 6, '#1a4a18', 2);
+    p.dither(4, 10, 22, 6, '#1a4a18', 4); // G2 S3: dither thua;
     p.px(10, 12, '#5ac85a');
     p.px(20, 10, '#5ac85a');
     p.px(15, 8, '#5ac85a');
@@ -1674,7 +1674,7 @@ export function drawQuytDuong(ctx: Ctx, x: number, y: number, growing: boolean, 
     p.line(15, 38, 15, 20, '#5a3a1e', 3);
     p.ellipse(15, 16, 13, 7, '#2a7a24');
     p.ellipse(15, 12, 9, 5, '#4a9a34');
-    p.dither(4, 10, 22, 6, '#1a5a18', 2);
+    p.dither(4, 10, 22, 6, '#1a5a18', 4); // G2 S3: dither thua;
     p.px(10, 12, '#6ad85a');
     p.px(20, 10, '#6ad85a');
     p.px(15, 8, '#6ad85a');
@@ -1703,7 +1703,7 @@ export function drawMan(ctx: Ctx, x: number, y: number, growing: boolean, fruits
     p.line(15, 38, 15, 20, '#5a3a1e', 3);
     p.ellipse(15, 16, 13, 7, '#2a6a24');
     p.ellipse(15, 12, 9, 5, '#3a8a34');
-    p.dither(4, 10, 22, 6, '#1a4a18', 2);
+    p.dither(4, 10, 22, 6, '#1a4a18', 4); // G2 S3: dither thua;
     p.px(10, 12, '#5ac84a');
     p.px(20, 10, '#5ac84a');
     p.px(15, 8, '#5ac84a');
@@ -1734,7 +1734,7 @@ export function drawTrungCa(ctx: Ctx, x: number, y: number, growing: boolean, fr
     p.line(17, 32, 20, 26, '#6a4a2a', 2);
     p.ellipse(15, 14, 12, 7, '#3a8a34');
     p.ellipse(15, 10, 8, 5, '#5ac84a');
-    p.dither(5, 9, 20, 5, '#2a6a24', 2);
+    p.dither(5, 9, 20, 5, '#2a6a24', 4); // G2 S3: dither thua;
     p.px(9, 11, '#7ae85a');
     p.px(21, 9, '#7ae85a');
     p.px(15, 7, '#7ae85a');
@@ -1766,7 +1766,7 @@ export function drawDauTam(ctx: Ctx, x: number, y: number, growing: boolean, fru
     p.line(17, 32, 20, 26, '#6a4a2a', 2);
     p.ellipse(15, 14, 12, 7, '#3a8a34');
     p.ellipse(15, 10, 8, 5, '#5ac84a');
-    p.dither(5, 9, 20, 5, '#2a6a24', 2);
+    p.dither(5, 9, 20, 5, '#2a6a24', 4); // G2 S3: dither thua;
     p.px(9, 11, '#7ae85a');
     p.px(21, 9, '#7ae85a');
     p.px(15, 7, '#7ae85a');

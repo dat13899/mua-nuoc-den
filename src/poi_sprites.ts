@@ -1,7 +1,7 @@
 // Story points on the river maps as baked pixel sprites (sprite_kit): notes, buried caches, the
 // sunken boat, the skiff and the islet shrine.
 
-import { bake, blit, footShadow, sh } from './sprite_kit';
+import { bake, blit, footShadow, shade } from './sprite_kit';
 
 type Ctx = CanvasRenderingContext2D;
 const WOOD = '#5a3f28';
@@ -11,7 +11,7 @@ export function drawNotePost(ctx: Ctx, x: number, y: number, done: boolean, scar
   const b = bake(`poi|note|${done ? 1 : 0}|${scarecrow ? 1 : 0}`, 32, 44, 16, 42, (p) => {
     p.zoom(2);
     p.rect(7, 4, 2, 18, WOOD);
-    p.rect(7, 4, 1, 18, sh(WOOD, 1.25));
+    p.rect(7, 4, 1, 18, shade(WOOD, 1.25)); // G2: sh() -> shade()
     if (scarecrow) {
       p.rect(2, 7, 12, 2, WOOD);
       for (let k = 0; k < 4; k++) p.rect(8 - k * 2, 0 + k, k * 4 + 1, 1, k % 2 ? '#e8d6a0' : '#c9b27a');
@@ -89,7 +89,7 @@ export function drawSunkenBoat(ctx: Ctx, x: number, y: number) {
     p.rect(3, 3, 38, 5, '#4a3424');
     p.rect(3, 3, 38, 1, '#6a4a2a');
     for (let k = 0; k < 7; k++) p.rect(7 + k * 5, 3, 1, 5, '#6a4a2a');
-    for (let k = 0; k < 4; k++) p.rect(5 + k * 9, 6, 6, 1, sh('#4a3424', 0.8));
+    for (let k = 0; k < 4; k++) p.rect(5 + k * 9, 6, 6, 1, shade('#4a3424', 0.8)); // G2: sh() -> shade()
     p.box(38, 2, 6, 5, '#a8322a');
     p.ball(41, 4, 1.4, 1.2, '#ece4d2');
     p.px(41, 4, '#1c1612');
