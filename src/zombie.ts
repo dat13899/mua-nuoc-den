@@ -127,6 +127,21 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
     color: '#2a6a72',
     headColor: '#163a40',
   },
+  [ZombieType.GRABBER]: {
+    type: ZombieType.GRABBER,
+    name: 'Ma Da',
+    description: 'Tay dài gấp đôi thân, quắp lấy người rồi lôi về phía nước. Bắn đứt tay lúc nó vươn ra.',
+    maxHealth: 90,
+    speed: 105,
+    damage: 18,
+    attackRate: 1.0,
+    radius: 16,
+    scoreValue: 60,
+    cashValue: 28,
+    bioValue: 2,
+    color: '#7a8a6a',
+    headColor: '#4a5a3a',
+  },
   [ZombieType.BOSS]: {
     type: ZombieType.BOSS,
     name: 'THỦY QUÁI',
@@ -404,6 +419,43 @@ export class Zombie {
       }
     }
 
+    // V3: Ma Da — vươn tay (0.45s, dung yen) roi keo nguoi choi ve phia no (toi da 1.5s).
+    if (this.type === ZombieType.GRABBER) {
+      if (this.v3Mode === 1) {
+        this.v3Timer -= dt * freezeFactor;
+        this.speedMultiplier = 1.0;
+        if (this.v3Timer <= 0) {
+          if (distToPlayer < 240 && hasLOS) {
+            this.v3Mode = 2;
+            this.grabbing = true;
+            this.v3Timer = 1.5;
+          } else {
+            this.v3Mode = 0;
+            this.v3Cooldown = 4;
+          }
+        }
+        return result;
+      }
+      if (this.v3Mode === 2) {
+        this.v3Timer -= dt * freezeFactor;
+        this.speedMultiplier = 1.0;
+        if (this.v3Timer <= 0 || distToPlayer > 320) {
+          this.v3Mode = 0;
+          this.grabbing = false;
+          this.v3Cooldown = 4;
+        } else {
+          result.grabPull = 130;
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 150 && hasLOS) {
+        this.v3Mode = 1;
+        this.v3Timer = 0.45;
+        this.attackAnimTimer = 0.45;
+      }
+    }
+
     // Separation force
     let sepX = 0;
     let sepY = 0;
@@ -483,6 +535,12 @@ export class Zombie {
     const dmg = this.affix === 'ARMORED' ? Math.max(1, Math.round(amount * 0.78)) : amount;
     this.health -= dmg;
     this.hurtFlashTimer = 0.1;
+    // V3: Ma Da — ban trung luc dang vươn tay/keo thi dut tay, tha nguoi choi ra.
+    if (this.type === ZombieType.GRABBER && (this.v3Mode > 0 || this.grabbing)) {
+      this.v3Mode = 0;
+      this.grabbing = false;
+      this.v3Cooldown = 4;
+    }
 
     if (hitAngle !== undefined && knockbackForce > 0) {
       this.applyKnockback(hitAngle, knockbackForce);
@@ -704,6 +762,22 @@ export class Zombie {
       this.renderRelic(ctx, drawH);
     }
     ctx.restore();
+    // V3: Ma Da — canh tay dai vươn ve phia nguoi choi luc dang vuon tay/keo.
+    if (this.type === ZombieType.GRABBER && this.v3Mode > 0 && playerPos) {
+      const ga = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+      const gl = this.v3Mode === 2 ? 56 : 44;
+      ctx.save();
+      ctx.translate(zx, zy);
+      ctx.rotate(ga);
+      ctx.fillStyle = '#8a9a72';
+      ctx.fillRect(0, -3, gl, 6);
+      ctx.fillStyle = '#5a6a48';
+      ctx.fillRect(gl, -5, 8, 10);
+      ctx.fillStyle = '#e8e0c8';
+      ctx.fillRect(gl + 2, -4, 2, 3);
+      ctx.fillRect(gl + 2, 1, 2, 3);
+      ctx.restore();
+    }
     // Adapted Người Chìm wear their adaptation: soaked (fire), mud-caked (shock), bark-plated (blast), silt-armoured (lead)
     if (this.adaptation !== 'NONE') {
       const col = { FIRE: '#6fb8d8', SHOCK: '#6b5338', BLAST: '#8a8a70', LEAD: '#4d3a29' }[this.adaptation];

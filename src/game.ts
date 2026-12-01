@@ -16235,6 +16235,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
       }
 
+      // V3: Ma Da — keo nguoi choi ve phia no trong luc dang keo.
+      if (action.grabPull && !this.player.isDead) {
+        const gd = MathUtils.distance(this.player.x, this.player.y, z.x, z.y);
+        if (gd > 1 && gd < 340) {
+          const pull = action.grabPull * dt;
+          this.player.x += ((z.x - this.player.x) / gd) * pull;
+          this.player.y += ((z.y - this.player.y) / gd) * pull;
+        }
+      }
+
       if (action.summonCount && this.zombies.length < 180) {
         for (let m = 0; m < action.summonCount; m++) {
           const minion = this.spawner.spawnMinionNear(z.x, z.y);
