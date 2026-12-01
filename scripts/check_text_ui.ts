@@ -76,6 +76,8 @@ const cases: [string, string][] = [
   ['⛈ Bão lớn ập tới! Dân làng còn ngoài đồng run lẩy bẩy.', 'event'],
   ['🧧 Sớ cầu an dán trước cửa đình linh nghiệm: đêm nay Người Chìm kéo lên ít hơn 20%.', 'event'],
   ['🚣 Ghe ngo làng về nhất! Thắng cược $50, cả làng vui.', 'reward'],
+  ['⚓ Lục xác ghe đắm: +$120. Hũ sành còn nút sáp.', 'reward'],
+  ['⚱️ Đào trúng hũ vàng chôn! $240, 2 sắt, 2 dầu, một lá bùa.', 'reward'],
   ['🏅 Tước hiệu mới: Kẻ Trụ Đêm — trụ 5 đêm vô tận!', 'reward'],
   ['☀️ Trời hửng sáng. Bạn đã qua được đêm thứ 2. Qua đêm an toàn được +20 Hồn.', 'reward'],
   ['💾 Đã xuất save ra file mua-nuoc-den-save.json.', 'system'],
