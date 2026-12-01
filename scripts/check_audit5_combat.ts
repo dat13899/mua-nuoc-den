@@ -163,6 +163,7 @@ must(game, /BUA_LANG'\)\) rate \*= 0\.7/, 'A#17 An Lang giam so 30% (x0,7)');
 must(game, /!isRogueCharmEquipped\(this\.meta\.data\.meta, 'BUA_LANG'\) && this\.ghosts\.length/, 'A#17 An Lang mien ao giac so cao');
 must(read('src/bigupdate.ts'), /BUA_LANG: \{ name: 'Ấn Lặng', desc: 'Sợ tăng chậm hơn 30% \+ miễn ảo giác lúc sợ cao'/, 'A#17 mo ta An Lang moi');
 must(ui, /SỢ \$\{Math\.round\(survival\.fear\)\}/, 'A#17 so So hien tren HUD khi so > 65');
+must(read('src/hud_style.css'), /\.meter-label \{[^}]*white-space: nowrap;/, 'A#17 nhan So 1 dong (khong rot so xuong dong 2)');
 
 // A#15: rung trauma summed-sines — cong don, cap 1, decay ve 0 dung yen.
 {

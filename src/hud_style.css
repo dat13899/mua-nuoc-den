@@ -122,7 +122,9 @@
 }
 
 .meter-label {
-  flex: 0 0 34px;
+  /* A#17: "SỢ 100" phai vua 1 dong (cu 34px thi "SỢ 73" rot 2 dong). */
+  flex: 0 0 46px;
+  white-space: nowrap;
   font-family: var(--font-display);
   font-size: 15px;
   line-height: 1.1;
