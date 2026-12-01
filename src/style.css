@@ -976,6 +976,18 @@ kbd {
   transform: translateY(-2px);
 }
 
+/* Audit2 3.3: o sung Hon (mo bang Hon) vien tim #b794f6 de phan biet voi
+   sung thuong — truoc day icon giong het, chi khac nhan gia Hon. Dat truoc
+   .weapon-slot.active de o active van giu vien vang (dang cam), chi them
+   anh sang tim. */
+.weapon-slot.rogue {
+  border-color: rgba(183, 148, 246, 0.8);
+  box-shadow: 0 0 0 1px rgba(183, 148, 246, 0.3), 0 0 12px rgba(183, 148, 246, 0.25);
+}
+.weapon-slot.rogue.active {
+  box-shadow: 0 0 0 1px rgba(183, 148, 246, 0.45), 0 0 16px rgba(183, 148, 246, 0.35);
+}
+
 .weapon-slot.active {
   border-color: var(--accent-amber);
   background: linear-gradient(180deg var(--in-oklab), rgba(255, 184, 0, 0.18), rgba(11, 14, 20, 0.94));
@@ -2143,6 +2155,10 @@ body.river-hud .weapon-slot { min-width: 46px; min-block-size: 40px; padding: 3p
 /* Audit2 2.8: slot active van toi dac (nen nau am, khong dung amber 0.16 alpha
    trong suot) + giu gach chan vang de phan biet. */
 body.river-hud .weapon-slot.active { background: rgba(46, 34, 12, 0.95); box-shadow: inset 0 -2px 0 #e8b45a; }
+/* Audit2 3.3: o sung Hon tren map song cung co vien tim (rule river goc
+   dat border: none nen can override rieng). */
+body.river-hud .weapon-slot.rogue { border: 1px solid rgba(183, 148, 246, 0.85); box-shadow: 0 0 8px rgba(183, 148, 246, 0.35); }
+body.river-hud .weapon-slot.rogue.active { border: 1px solid rgba(183, 148, 246, 0.85); box-shadow: inset 0 -2px 0 #e8b45a, 0 0 8px rgba(183, 148, 246, 0.35); }
 body.river-hud .slot-ammo { text-shadow: 0 1px 0 rgba(0, 0, 0, 0.85); }
 body.river-hud .active-weapon-name,
 body.river-hud .active-ammo-text,

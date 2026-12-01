@@ -217,7 +217,10 @@ must(game, /if \(!import\.meta\.env\.DEV && !new URLSearchParams\(window\.locati
 // (assert must cho if (say && !v.buildMode) da co o muc 5b tren.)
 mustNot(game, /if \(v\.buildMode\) y = H - Math\.round\(o\.unit \* 132\);/, 'game audit2 2.12: bo nhanh doi thoai len H-132u (khong du, da an han)');
 
-// Audit2 2.8: slot sung map song nen toi dac de chu dan doc duoc (khong lan vao canh).
+// Audit2 3.3: o sung Hon trong dock co vien tim #b794f6 (khong giong het sung thuong).
+must(ui, /slotEl\.classList\.toggle\('rogue', rogueId !== undefined\);/, 'ui audit2 3.3: slot sung Hon phai co class rogue');
+must(css, /\.weapon-slot\.rogue \{\s*border-color: rgba\(183, 148, 246, 0\.8\);/, 'css audit2 3.3: o rogue phai co vien tim');
+must(css, /body\.river-hud \.weapon-slot\.rogue \{ border: 1px solid rgba\(183, 148, 246, 0\.85\);/, 'css audit2 3.3: o rogue map song cung co vien tim');
 must(css, /body\.river-hud \.weapon-slot \{[^}]*background: rgba\(8, 7, 6, 0\.94\);/, 'css audit2 2.8: slot sung map song phai co nen toi dac 0.94');
 must(css, /body\.river-hud \.weapon-slot\.active \{ background: rgba\(46, 34, 12, 0\.95\);/, 'css audit2 2.8: slot active map song nen nau am dac, khong amber 0.16');
 must(css, /body\.river-hud \.slot-ammo \{ text-shadow: 0 1px 0 rgba\(0, 0, 0, 0\.85\); \}/, 'css audit2 2.8: chu dan map song co text-shadow');

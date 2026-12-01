@@ -785,9 +785,13 @@ export class UIController {
     player.weapons.forEach((w, i) => {
       const slotEl = this.weaponSlots[i];
       if (!slotEl) return;
+      const rogueId = rogueGunIdForWeapon(w.config.type);
       slotEl.classList.toggle('active', i === player.currentWeaponIndex);
       slotEl.classList.toggle('locked', !w.isUnlocked);
       slotEl.classList.toggle('awakened', w.isAwakened);
+      // Audit2 3.3: o sung Hon co vien tim de phan biet voi sung thuong
+      // (truoc day icon giong het, chi khac nhan gia Hon).
+      slotEl.classList.toggle('rogue', rogueId !== undefined);
 
       const nameEl = this.slotNames[i];
       if (nameEl) {
@@ -798,7 +802,6 @@ export class UIController {
       const ammoEl = this.slotAmmos[i];
       if (ammoEl) {
         const res = w.reserveAmmo === Infinity ? '∞' : w.reserveAmmo;
-        const rogueId = rogueGunIdForWeapon(w.config.type);
         const label = w.isUnlocked ? `${w.currentAmmo}/${res}` : rogueId ? `${ROGUE_GUN_COSTS[rogueId]} HỒN` : `${w.config.cost}`;
         this.setCachedText(`slot${i}`, ammoEl, label);
       }
