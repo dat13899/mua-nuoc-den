@@ -655,9 +655,18 @@ body.prompt-nearby #riverChecklist { display: none; }
 }
 .river-objective[hidden] { display: none; }
 .river-checklist {
-  font-size: 0.68rem;
+  /* Audit2 4.2: checklist co pill rieng (nen toi dac + vien vang nhat) de
+     khoi lan vao banner muc tieu; co chu 0.75rem = 3/4 tieu de wave (1rem),
+     chu sang hon (#d5deea thay #8fa3b8 mo). */
+  display: block;
+  font-size: 0.75rem;
   font-weight: 600;
-  color: #8fa3b8;
+  color: #d5deea;
+  background: rgba(8, 7, 6, 0.95);
+  border: 1px solid rgba(233, 220, 188, 0.45);
+  border-radius: 8px;
+  padding: 4px 10px;
+  line-height: 1.5;
 }
 .river-checklist .done {
   color: var(--accent-teal);
