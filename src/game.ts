@@ -19864,45 +19864,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // layoutText de chu wrap dung be rong moi.
       let sayMaxW = this.viewWidth * 0.9;
       let sayCenterX = this.viewWidth / 2;
-      let touchVisible = false;
-      if (this.viewHeight > this.viewWidth) {
-        const tc = document.getElementById('touchControls');
-        if (tc && tc.classList.contains('touch-visible')) {
-          touchVisible = true;
-          let clearLeft = Number.POSITIVE_INFINITY;
-          for (const sel of ['.touch-act-interact', '.touch-act-reload', '.touch-act-dash', '.touch-fire']) {
-            const r = document.querySelector(sel)?.getBoundingClientRect();
-            if (r && r.width > 0) clearLeft = Math.min(clearLeft, r.left);
-          }
-          if (Number.isFinite(clearLeft)) {
-            sayMaxW = Math.max(120, clearLeft - 16);
-            sayCenterX = sayMaxW / 2 + 8;
-          }
-        }
-      }
       const sayLay = o.layoutText(full, 8, sayMaxW);
       // Audit 4.3: doi khung thoai len H-100u (truoc H-70u) — nen + chu thoai
       // de dung len 2 dong goi y phim (H-69u/H-62u) va dong CAP (H-52u).
       let y = H - Math.round(o.unit * 100);
       const ps = this.promptScreen;
       if (ps && ps.y > this.viewHeight * 0.55) y = Math.min(ps.y - Math.round(o.unit * 30), H - Math.round(o.unit * 100));
-      // Fix verify3 wart1: tren cam ung doc, khung thoai de len joystick
-      // (trai) va cum nut phai (R/LUOT) — doi khung len tren dinh cao nhat
-      // cua cum nut cham dang hien (chi do rect khi thoai dang hien).
-      if (touchVisible) {
-        let clearTop = Number.POSITIVE_INFINITY;
-        for (const sel of ['.touch-joy', '.touch-act-reload', '.touch-act-dash']) {
-          const r = document.querySelector(sel)?.getBoundingClientRect();
-          if (r && r.width > 0) clearTop = Math.min(clearTop, r.top);
-        }
-        if (Number.isFinite(clearTop)) {
-          const sayStep = Math.round(sayLay.px * 1.1);
-          const sayTextH = (sayLay.lines.length - 1) * sayStep + sayLay.px;
-          const sayBoxBottom = Math.round(o.unit * 2) + sayTextH / 2 + o.unit * 4;
-          y = Math.min(y, Math.round(clearTop) - Math.ceil(sayBoxBottom) - 8);
-          y = Math.max(y, Math.round(o.unit * 45));
-        }
-      }
       // Fix text: kep khung thoai xuong duoi day center-stack (dai dong ho +
       // menu nhiem vu) — tren portrait, viec doi len tren dinh cum nut cham
       // co the day thoai len che dai dong ho; gioi han dinh thoai >= day
@@ -20046,7 +20013,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // Audit 4.3a: tren cam ung thi an dong goi y phim ban phim (de len cum
     // nut cham joystick/BAN); nguoi choi cham dung nut tren man hinh.
     // Audit2 2.5: goi y cach dong CAP toi thieu lineGap (px tuyet doi).
-    if (!v.buildMode && !this.input.touchMode) {
+    if (!v.buildMode) {
       const hint2Y = capY - Math.max(Math.round(o.unit * 10), lineGap);
       const hint1Y = hint2Y - Math.max(Math.round(o.unit * 7), lineGap);
       // Audit2 2.10: neo phai le 12px (truoc day 10px, duoi "dao rua" cham mep).
@@ -20290,15 +20257,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // Audit 4.1: 4 dong thong tin cach nhau 18u (truoc 8u nen chu de nhau khi dong
     // dai bi tach 2 dong), 1 panel nen toi mo ben duoi ca cum; dong 2 bo phan gia
     // trung lap (gia da co o dong "Thieu do" va trong tung o xay ben duoi).
-    // Audit2 1.6: tren cam ung portrait, doi panel thong tin len 40u (tren
-    // joystick) de nut cham khong de len chu; dong goi y doi sang ngon ngu
-    // cham + bao so mon con lai ngoai cua so.
-    const infoLift = this.input.touchMode && this.viewWidth <= 480 ? Math.round(o.unit * 40) : 0;
+    // Audit2 1.6: dong goi y bao so mon con lai ngoai cua so.
     const buildLines: { str: string; y: number; color: string; size: number }[] = [
-      { str: `Tiền ${this.player.cash} · Gỗ ${vv.wood} · Đá ${vv.stone} · Làng cấp ${vv.level} · ◆ = giữ lại`, y: by - o.unit * 72 - infoLift, color: '#e8dcc0', size: 6 },
-      { str: `${BLUEPRINTS[k].name} (${selIdx + 1}/${n})${br2 ? ` · Tầm ${br2}` : ''} · ${persistent ? '◆ GIỮ LẠI' : 'THEO RUN'}`, y: by - o.unit * 54 - infoLift, color: afford ? '#fff3d0' : '#f8a070', size: 7.5 },
-      { str: !afford ? `Thiếu đồ: cần ${this.costText(k)}` : problem ? problem : BLUEPRINTS[k].hint, y: by - o.unit * 36 - infoLift, color: !afford || problem ? '#f8a070' : '#fff3d0', size: 7 },
-      { str: this.input.touchMode ? `Chạm ô: chọn · chạm đất: dựng${k === 'RAO' ? ' · R: xoay' : ''} · XÂY: thôi${start + cols < n ? ` · còn ${n - (start + cols)} món ▶` : ''}` : `Chuột trái: dựng · bấm vào ô: chọn · 1-8: 8 món đầu · lăn chuột: duyệt hết${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi`, y: by - o.unit * 18 - infoLift, color: '#e8dcc0', size: 6 },
+      { str: `Tiền ${this.player.cash} · Gỗ ${vv.wood} · Đá ${vv.stone} · Làng cấp ${vv.level} · ◆ = giữ lại`, y: by - o.unit * 72, color: '#e8dcc0', size: 6 },
+      { str: `${BLUEPRINTS[k].name} (${selIdx + 1}/${n})${br2 ? ` · Tầm ${br2}` : ''} · ${persistent ? '◆ GIỮ LẠI' : 'THEO RUN'}`, y: by - o.unit * 54, color: afford ? '#fff3d0' : '#f8a070', size: 7.5 },
+      { str: !afford ? `Thiếu đồ: cần ${this.costText(k)}` : problem ? problem : BLUEPRINTS[k].hint, y: by - o.unit * 36, color: !afford || problem ? '#f8a070' : '#fff3d0', size: 7 },
+      { str: `Chuột trái: dựng · bấm vào ô: chọn · 1-8: 8 món đầu · lăn chuột: duyệt hết${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi`, y: by - o.unit * 18, color: '#e8dcc0', size: 6 },
     ];
     {
       const pad = Math.round(o.unit * 4);

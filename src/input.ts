@@ -6,12 +6,6 @@ export class InputManager {
   hasMouseMoved: boolean = false;
   isMouseDown: boolean = false;
 
-  /** Audit 7.1: vector di chuyen tu joystick ao (analog, do dai <= 1) */
-  private touchMoveX: number = 0;
-  private touchMoveY: number = 0;
-  /** Audit 7.1: true khi da phat hien cam ung (TouchControls dat) */
-  touchMode: boolean = false;
-
   private weaponSwitchRequested: number | null = null;
   private weaponCycleRequested: number = 0;
   private reloadRequested: boolean = false;
@@ -166,8 +160,6 @@ export class InputManager {
   clearAll() {
     this.codes.clear();
     this.isMouseDown = false;
-    this.touchMoveX = 0;
-    this.touchMoveY = 0;
     this.weaponSwitchRequested = null;
     this.weaponCycleRequested = 0;
     this.reloadRequested = false;
@@ -261,10 +253,6 @@ export class InputManager {
   }
 
   getMovementVector(): { x: number; y: number } {
-    // Audit 7.1: joystick ao thang WASD — neu dang keo joystick thi dung no.
-    if (this.touchMoveX !== 0 || this.touchMoveY !== 0) {
-      return { x: this.touchMoveX, y: this.touchMoveY };
-    }
     let dx = 0;
     let dy = 0;
 
@@ -383,57 +371,4 @@ export class InputManager {
     return val;
   }
 
-  // ---- Audit 7.1: API cam ung (TouchControls goi, map thang vao cac co consume* san co) ----
-  /** Joystick ao: vector analog, tu dong clamp do dai ve 1 */
-  setTouchMove(x: number, y: number): void {
-    const len = Math.hypot(x, y);
-    if (len > 1) {
-      x /= len;
-      y /= len;
-    }
-    this.touchMoveX = x;
-    this.touchMoveY = y;
-  }
-
-  /** Keo vung phai de ngam: dat tam ngam nhu chuot da di chuyen toi do */
-  setTouchAim(x: number, y: number): void {
-    const rect = this.canvas.getBoundingClientRect();
-    this.mouseX = x - rect.left;
-    this.mouseY = y - rect.top;
-    this.hasMouseMoved = true;
-  }
-
-  /** Nut ban giu: giong chuot trai dang an xuong */
-  setTouchFiring(held: boolean): void {
-    this.isMouseDown = held;
-    if (held) this.clickRequested = true;
-  }
-
-  pressTouchInteract(): void {
-    this.interactRequested = true;
-  }
-
-  pressTouchBuildToggle(): void {
-    this.buildToggleRequested = true;
-  }
-
-  pressTouchShopToggle(): void {
-    this.shopToggleRequested = true;
-  }
-
-  pressTouchFolkToggle(): void {
-    this.folkToggleRequested = true;
-  }
-
-  pressTouchPauseToggle(): void {
-    this.pauseToggleRequested = true;
-  }
-
-  pressTouchReload(): void {
-    this.reloadRequested = true;
-  }
-
-  pressTouchDash(): void {
-    this.dashRequested = true;
-  }
 }
