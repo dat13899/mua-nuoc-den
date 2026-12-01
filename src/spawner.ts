@@ -34,6 +34,7 @@ const VO_TAN_UNLOCK: { type: ZombieType; night: number }[] = [
   { type: ZombieType.DIVER, night: 5 },
   { type: ZombieType.CLIMBER, night: 6 },
   { type: ZombieType.BURROWER, night: 6 },
+  { type: ZombieType.WISP, night: 7 },
 ];
 
 /**

@@ -302,6 +302,8 @@ export class LightingSystem {
         if (z.isDead || !camera.isVisible(z.x, z.y, 90)) continue;
         if (z.type === ZombieType.EXPLODER || z.type === ZombieType.SPITTER || z.type === ZombieType.SUMMONER) {
           this.punchRadialLight(lctx, z.x, z.y, 75, 0.48);
+        } else if (z.type === ZombieType.WISP) {
+          this.punchRadialLight(lctx, z.x, z.y, 85, 0.55);
         } else if (z.type === ZombieType.BOSS) {
           this.punchRadialLight(lctx, z.x, z.y, 150, 0.72);
         } else if (z.type !== ZombieType.STALKER || Math.hypot(player.x - z.x, player.y - z.y) <= 230) {

@@ -187,6 +187,21 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
     color: '#4a3826',
     headColor: '#2e2418',
   },
+  [ZombieType.WISP]: {
+    type: ZombieType.WISP,
+    name: 'Lân Tinh',
+    description: 'Đốm lửa ma xanh lơ lửng trên mặt nước, xuyên qua rào mỏng. Nó mờ đi khi xa — lại gần đèn pin nó hiện hình và yếu đi, lúc đó bắn mới đau.',
+    maxHealth: 45,
+    speed: 155,
+    damage: 12,
+    attackRate: 1.6,
+    radius: 12,
+    scoreValue: 60,
+    cashValue: 28,
+    bioValue: 2,
+    color: '#7ad8e8',
+    headColor: '#bdeef7',
+  },
   [ZombieType.BOSS]: {
     type: ZombieType.BOSS,
     name: 'THỦY QUÁI',
@@ -392,6 +407,11 @@ export class Zombie {
     }
 
     const freezeFactor = this.freezeTimer > 0 ? 0.35 : 1.0;
+
+    // V3: Lân Tinh — gần ánh sáng (người chơi) thì hiện hình + yếu đi (nhận x1.5 sát thương).
+    if (this.type === ZombieType.WISP) {
+      this.dmgTakenMult = distToPlayer <= 230 ? 1.5 : 1;
+    }
 
     // BOSS STATE MACHINE
     if (this.type === ZombieType.BOSS) {
@@ -813,6 +833,9 @@ export class Zombie {
     if (this.type === ZombieType.STALKER && playerPos) {
       const d = Math.hypot(playerPos.x - this.x, playerPos.y - this.y);
       stealthAlpha = d > 230 ? 0.34 : 0.95;
+    } else if (this.type === ZombieType.WISP && playerPos) {
+      const d = Math.hypot(playerPos.x - this.x, playerPos.y - this.y);
+      stealthAlpha = d > 230 ? 0.35 : 1.0;
     }
 
     if (this.trail.length > 1) {
@@ -836,7 +859,7 @@ export class Zombie {
 
     // Ground contact pixel shadow & floor aura
     const shHalf = Math.max(10, snapWorldPx(this.radius * 0.85));
-    if (this.wadeDepth <= 0 && this.emergeTimer <= 0 && !this.climbing) drawContactShadow(ctx, shHalf);
+    if (this.wadeDepth <= 0 && this.emergeTimer <= 0 && !this.climbing && this.type !== ZombieType.WISP) drawContactShadow(ctx, shHalf);
 
     if (this.affix !== 'NONE') {
       const auraColor =
@@ -866,6 +889,8 @@ export class Zombie {
 
     // V3: Kẻ Leo dang leo — nhấc cả người lên khỏi mặt đất.
     if (this.climbing) ctx.translate(0, -16);
+    // V3: Lân Tinh lơ lửng — bob nhẹ trên mặt nước.
+    if (this.type === ZombieType.WISP) ctx.translate(0, -6 + Math.sin(this.animClock * 3) * 2);
 
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     const hasSheet = Boolean(pSheet && GameAssets.isReady(pSheet.img));
@@ -994,7 +1019,7 @@ export class Zombie {
    */
   renderNightGlow(ctx: CanvasRenderingContext2D, assets: GameAssets | undefined, playerPos?: { x: number; y: number }, bloodMoon: boolean = false) {
     if (this.isDead || this.folk || this.submerged || this.type === ZombieType.BOSS) return;
-    if (this.type === ZombieType.STALKER && playerPos && Math.hypot(playerPos.x - this.x, playerPos.y - this.y) > 230) return;
+    if ((this.type === ZombieType.STALKER || this.type === ZombieType.WISP) && playerPos && Math.hypot(playerPos.x - this.x, playerPos.y - this.y) > 230) return;
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     const drawH = (pSheet?.frameH ?? 28) * (pSheet?.tints ? 1 : 2);
     const facingLeft = Math.cos(this.angle) < 0;

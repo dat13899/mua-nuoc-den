@@ -16078,7 +16078,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       z.isSlippingOnIce = z.envSlippery;
       z.speedMultiplier = z.envMult;
       z.wadeDepth = z.envWade;
-      if (this.terrain.delta && z.type !== ZombieType.BOSS && z.wadeDepth > 8) z.x += this.riverCurrent(z.x, z.y) * dt;
+      if (this.terrain.delta && z.type !== ZombieType.BOSS && z.type !== ZombieType.WISP && z.wadeDepth > 8) z.x += this.riverCurrent(z.x, z.y) * dt;
       // Người Chìm are at home in the river: deep water barely slows them, unlike the player
       if (z.wadeDepth > 0) z.speedMultiplier = Math.max(z.speedMultiplier, 0.75);
       if (z.emergeTimer > 0) {
@@ -16099,7 +16099,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         z.trapSlow -= dt;
         z.speedMultiplier *= 0.3;
       }
-      if (z.wadeDepth > 0 && this.wildlife.hyacinths.length && this.wildlife.tangled(z.x, z.y)) z.speedMultiplier *= 0.5;
+      if (z.type !== ZombieType.WISP && z.wadeDepth > 0 && this.wildlife.hyacinths.length && this.wildlife.tangled(z.x, z.y)) z.speedMultiplier *= 0.5;
       // GĐ5: khó dần theo đêm + triều cường bơi nhanh (xem rogueZombieSpeedMult).
       z.speedMultiplier *= this.rogueZombieSpeedMult(z);
       if (this.dayCycle.isNight && this.riverNet && z.type !== ZombieType.BOSS && Math.hypot(z.x - this.riverNet.x, z.y - this.riverNet.y) < 70) z.speedMultiplier *= 0.4;
@@ -16254,7 +16254,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
 
       for (const bar of this.terrain.barricades) {
-        if (!bar.isDestroyed && !(z.type === ZombieType.CLIMBER && z.climbing) && MathUtils.resolveCircleRect(z, bar)) {
+        if (!bar.isDestroyed && !(z.type === ZombieType.CLIMBER && z.climbing) && z.type !== ZombieType.WISP && MathUtils.resolveCircleRect(z, bar)) {
           if (z.canAttack()) {
             z.onAttack();
             const barDamage = this.zombieHitDamage(z.config.damage) * (z.type === ZombieType.BOSS ? 3 : z.type === ZombieType.TANK ? 1.8 : 1);
@@ -16273,7 +16273,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
 
       // V3: Kẻ Leo dang leo vuot tuong/nha/rao (tru tuong da); Lan Tinh luot qua chuong ngai thap.
-      const climbOpts = z.type === ZombieType.CLIMBER && z.climbing ? { climb: true } : undefined;
+      const climbOpts =
+        z.type === ZombieType.CLIMBER && z.climbing ? { climb: true } :
+        z.type === ZombieType.WISP ? { ghostLow: true } : undefined;
       const hitWall = this.terrain.resolveCollisions(z, false, climbOpts);
       // V3: Kẻ Leo gap vat can cung (tuong da, cua, xe, vat) thi tut xuong, het x2 sat thuong.
       if (z.type === ZombieType.CLIMBER && z.climbing && hitWall) {

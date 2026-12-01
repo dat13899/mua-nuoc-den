@@ -101,6 +101,7 @@ export class GameAssets {
       [ZombieType.DIVER]: loadSheet('/assets/pixel/zom_diver.png', 28, 28, 4, 1),
       [ZombieType.CLIMBER]: loadSheet('/assets/pixel/zom_climber.png', 28, 28, 4, 1),
       [ZombieType.BURROWER]: loadSheet('/assets/pixel/zom_burrower.png', 28, 28, 4, 1),
+      [ZombieType.WISP]: loadSheet('/assets/pixel/zom_wisp.png', 28, 28, 4, 1),
       [ZombieType.BOSS]: loadSheet('/assets/pixel/boss_tyrant.png', 38, 22, 4, 1),
     };
     this.pixelBossTyrantSheet = this.pixelZombieSheets[ZombieType.BOSS];

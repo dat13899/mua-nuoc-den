@@ -65,6 +65,8 @@ export enum ZombieType {
   CLIMBER = 'CLIMBER',
   /** V3: Kẻ Chui — chui dưới bùn, vệt bùn báo hướng nó tới, trồi lên sau lưng (mở đêm 6). */
   BURROWER = 'BURROWER',
+  /** V3: Lân Tinh — đốm lửa ma lơ lửng trên nước, xuyên chướng ngại thấp; gần ánh sáng thì hiện hình + yếu đi. Không nhận affix. (mở đêm 7). */
+  WISP = 'WISP',
 }
 
 export type EliteAffix = 'NONE' | 'SHOCK' | 'BLAZING' | 'ARMORED' | 'VAMPIRIC';
