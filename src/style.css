@@ -1523,6 +1523,16 @@ dialog.lobby-dialog:modal {
   text-align: left;
 }
 
+/* Audit5-fix-ui (F#9): dong seed ban do o pause. */
+.pause-seed {
+  margin: 0 0 12px;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+}
+.pause-seed[hidden] { display: none; }
+
 /* Audit 4.14: su kien hom nay thanh danh sach 2 cot, moi muc 1 dong. */
 .pause-events-title {
   font-family: var(--font-display);
@@ -1638,6 +1648,40 @@ dialog.lobby-dialog:modal {
   border-radius: 3px 10px 3px 10px;
   padding: 9px 11px 11px;
 }
+
+/* Audit5-fix-ui (F#9): o nhap seed o lobby — cung khung voi MUA NUOC. */
+.seed-group {
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px 10px 3px 10px;
+  padding: 9px 11px 11px;
+  margin: 0 0 12px;
+}
+.seed-group legend {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent-amber);
+  padding: 0 6px;
+}
+.seed-row {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+#seedInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  background: rgba(6, 7, 10, 0.65);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+}
+#seedInput:focus { border-color: var(--accent-amber); outline: none; }
 
 .selector-box.compact {
   padding: 7px 9px 9px;
@@ -2754,7 +2798,14 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
 
 /* ---- Dai tien trinh da choi o menu khoi dau (buoc 3) ---- */
 .lobby-progress {
-  display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 8px 2px 2px;
+  display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 8px 12px;
+  /* Audit5-fix-ui (D#11): nen duc — lang song ve sau nen trong suot,
+     sprite dan di ngang hien xuyen qua dong ky luc ("NGUOI CHIM DA HA 0"
+     bi dan dung len). Cam dan khong di qua vung chu doi sua logic di
+     chuyen trong game.ts — dat hon nhieu so voi loi (nhat thoi, tu het);
+     nen duc giai quyet trieu chung hien thi voi 1 rule CSS. */
+  background: rgba(8, 7, 6, 0.88);
+  border-radius: 6px;
   font-family: var(--font-ui); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.14em;
   color: var(--bone-dim);
 }
