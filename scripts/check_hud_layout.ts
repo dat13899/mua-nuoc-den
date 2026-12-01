@@ -192,6 +192,42 @@ check('F#9 startNewRun nhan seed + truyen cho generateMap',
   /startNewRun\(\s*opId[\s\S]*?seed\?: number/.test(read('src/game.ts'))
   && read('src/game.ts').includes('this.terrain.generateMap(seed);'));
 
+// ------------------------------------------------- (g) Rescan-fix-ui round 2 (R-D#1–R-D#5)
+// R-D#1: toggle Giam chop sang + hang Thoi tiet o dau danh sach Cai dat
+// (hang 2-3) de toggle thay duoc khong can cuon o ca 2 co — truoc day
+// toggle nam cuoi, duoi fold ca 2 co (1280: day y806).
+check('R-D#1 hang Giam chop sang ke ngay sau Thoi tiet, truoc GlPostFx',
+  html.indexOf('id="setWeather"') < html.indexOf('id="setReduceFlash"')
+  && html.indexOf('id="setReduceFlash"') < html.indexOf('id="setGlPostFx"'));
+// R-D#2: the Meo an khi chat mo — applyChatState danh dau body.chat-open
+// (chat mo khong phai overlay nen rule overlay-open cua D#5 khong an the;
+// khong doi z-index vi do thuc te mau thuan CSS ghi do stacking context).
+check('R-D#2 ui.ts danh dau body.chat-open khi chat mo',
+  uiTs.includes("document.body.classList.toggle('chat-open', this.chatOpen)"));
+check('R-D#2 the Meo an khi chat mo (body.chat-open .note-card)',
+  /body\.chat-open\s+\.note-card\s*\{[^}]*display:\s*none/.test(css));
+// R-D#3: chat mo day o man thap che dong text dau hop nghi (844:
+// overlap 142x94) — day hop nghi sang phai khi chat mo, chi man thap.
+check('R-D#3 hop nghi doi sang phai khi chat mo o man thap',
+  /body\.chat-open\s+#topcenter\s+\.intermission-bar\s*\{[^}]*transform:\s*translateX\(/.test(hudCss));
+// R-D#4: pill hint cuon chiem cho rieng — quest (hint absolute) dem
+// padding-bottom cho body; keyhelp + .scroll-hint (sticky) dem margin-top
+// cho chinh pill (padding-bottom cua vung cuon nam SAU hint trong flow
+// nen khong tach duoc dong cuoi — do van de 10px o 844).
+check('R-D#4 quest-menu-body dem padding-bottom cho pill hint',
+  /\.quest-menu-body\s*\{[^}]*padding-bottom:\s*34px/.test(css));
+check('R-D#4 controls-scroll-hint dem margin-top cho pill',
+  /\.controls-scroll-hint\s*\{[^}]*margin-top:\s*26px/.test(css));
+check('R-D#4 .scroll-hint dem margin-top cho pill',
+  /\.scroll-hint\s*\{[^}]*margin:\s*38px auto 0/.test(css));
+// R-D#5: o kim cuong sung xoay 45 do tran ~16px khoi khung #skills nen
+// right:16px cho bien thuc 0px o 1280 — tang len 32px (desktop) / 28px
+// (man thap, o lon 54px tran ~11px).
+check('R-D#5 #skills right 32px (bien thuc ~16px o 1280)',
+  /#skills\s*\{[^}]*right:\s*32px/.test(hudCss));
+check('R-D#5 #skills right 28px o man thap (bien thuc ~17px o 844)',
+  /#skills\s*\{[^}]*right:\s*28px/.test(hudCss));
+
 // ----------------------------------------------------------------- tong ket
 if (failures.length > 0) {
   console.error(`check_hud_layout: FAIL (${failures.length}/${active} active)`);
