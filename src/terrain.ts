@@ -1758,7 +1758,7 @@ export class TerrainManager {
 
     const pixPylon = assets?.pixelProps.pylon;
     if (GameAssets.isReady(pixPylon)) {
-      // 18x14 native -> 36x28 world units (exact 1:1 texel)
+      // 36x28 native -> 36x28 world units (1 texel = 1 world unit, x2)
       ctx.drawImage(pixPylon, -18, -28, 36, 28);
     } else {
       ctx.fillStyle = '#1e2b4a';
