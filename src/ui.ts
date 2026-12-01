@@ -902,13 +902,14 @@ export class UIController {
     this.setCachedText(
       'waveRem',
       this.waveRemaining,
-      this.clockLabel && this.clockSub
-        ? this.clockSub
-        : spawner.extractionWindowOpen
-        ? 'RÚT HAY Ở LẠI?'
-        : spawner.isIntermission
-          ? 'CHUẨN BỊ ĐỢT MỚI'
-          : `CÒN ${remaining}`
+      this.wavePill ??
+        (this.clockLabel && this.clockSub
+          ? this.clockSub
+          : spawner.extractionWindowOpen
+            ? 'RÚT HAY Ở LẠI?'
+            : spawner.isIntermission
+              ? 'CHUẨN BỊ ĐỢT MỚI'
+              : `ĐỢT ${waveNum} · CÒN ${remaining}`)
     );
 
     const mutLabel = spawner.getMutatorLabel();

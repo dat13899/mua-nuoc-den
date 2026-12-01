@@ -303,9 +303,9 @@
   font-weight: normal;
 }
 
-/* Thanh tien do dot cu tam an trong khung moi (H3 quyet co tra lai dang
-   thanh mong duoi pill khong); so quai con lai van hien trong pill dot. */
-#topcenter .wave-track {
+/* H3: thanh tien do dot chi an tren map song (plan 4.3 giu tren arena);
+   so quai con lai van hien trong pill dot. */
+body.river-hud #topcenter .wave-track {
   display: none;
 }
 
@@ -447,22 +447,28 @@
     top: 8px;
   }
 
+  /* H3: man thap 2 pill ve 1 hang (plan 4.3), co 18px — an <br> giua 2 pill. */
+  #topcenter br {
+    display: none;
+  }
+
   #daypill {
-    font-size: 20px;
+    font-size: 18px;
     padding: 2px 12px 1px;
   }
 
   #daypill .wave-title {
-    font-size: 20px;
+    font-size: 18px;
   }
 
   #wavepill .wave-remaining {
-    font-size: 17px;
+    font-size: 18px;
   }
 
   #wavepill {
-    font-size: 17px;
-    margin-top: 4px;
+    font-size: 18px;
+    margin-top: 0;
+    margin-left: 8px;
   }
 
   #rightcol {
