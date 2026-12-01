@@ -75,7 +75,7 @@ export const OPERATOR_CATALOG: OperatorConfig[] = [
     accentColor: '#c084fc',
     jacketColor: '#4c1d95',
     visorColor: '#e879f9',
-    passiveText: 'Nhắm trúng chỗ hiểm hơn 16%, chạy nhanh hơn 12%, lướt được hai lần liền. Núp được ở chỗ tối nào cũng được, dao rựa mạnh gấp rưỡi.',
+    passiveText: 'Nhắm trúng chỗ hiểm hơn 16%, chạy nhanh hơn 12%, lướt được hai lần liền. Núp được ở bất cứ chỗ tối nào, dao rựa mạnh gấp rưỡi.',
     ultimateName: 'NÍN THỞ',
     ultimateDesc: 'Nín một hơi, mọi thứ chậm hẳn lại trong 4,5 giây. Phát nào cũng dễ trúng chỗ hiểm.',
     ultimateCooldown: 22,

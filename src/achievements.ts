@@ -37,14 +37,14 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     id: 'WAVE_5',
     name: 'Qua Năm Con Nước',
     icon: '🎖️',
-    description: 'Trụ vững qua đợt thứ 5.',
+    description: 'Trụ vững qua đêm thứ 5.',
     rewardShards: 15,
   },
   {
     id: 'WAVE_10',
     name: 'Người Giữ Bến',
     icon: '👑',
-    description: 'Trụ vững qua đợt thứ 10.',
+    description: 'Trụ vững qua đêm thứ 10.',
     rewardShards: 35,
   },
   {
@@ -53,13 +53,6 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     icon: '⚔️',
     description: 'Hạ Thủy Quái hoặc Mẹ Nước Đen.',
     rewardShards: 18,
-  },
-  {
-    id: 'UPLINK_HACKER',
-    name: 'Bắt Được Sóng Đài',
-    icon: '📡',
-    description: 'Đứng giữ một vùng sóng đài tới khi giải mã xong.',
-    rewardShards: 12,
   },
   {
     id: 'CRYO_COMBO',

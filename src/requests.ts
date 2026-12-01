@@ -18,7 +18,7 @@ export interface VillageRequest {
 
 const TEMPLATES: Omit<VillageRequest, 'progress' | 'done'>[] = [
   { kind: 'HARVEST', who: 'Bà Tư', text: 'gặt giùm 2 ô lúa', goal: 2, reward: { cash: 30, res: 'DUA', resN: 2 } },
-  { kind: 'FISH', who: 'Ông Năm', text: 'thèm cá, dỡ lờ hay giật cần 2 lần', goal: 2, reward: { cash: 25, res: 'TRE', resN: 3 } },
+  { kind: 'FISH', who: 'Ông Ba', text: 'thèm cá, dỡ lờ hay giật cần 2 lần', goal: 2, reward: { cash: 25, res: 'TRE', resN: 3 } },
   { kind: 'TOMB', who: 'Út Hoa', text: 'thắp nhang mộ ông bà giùm', goal: 1, reward: { cash: 20, charm: true } },
   { kind: 'MARKET', who: 'Cô Ba Bông', text: 'ra chợ nổi mua giùm 2 món', goal: 2, reward: { cash: 35 } },
   { kind: 'CRATE', who: 'Chú Bảy Đờn', text: 'vớt 1 thùng hàng trôi sông', goal: 1, reward: { cash: 20, res: 'SAT', resN: 2 } },
@@ -31,7 +31,7 @@ const TEMPLATES: Omit<VillageRequest, 'progress' | 'done'>[] = [
  *  Xong ca chuoi thi chuoi lap lai o vong sau voi thuong +50%/vong. */
 const CHAIN_STEPS: Omit<VillageRequest, 'progress' | 'done' | 'chainStep'>[] = [
   { kind: 'HARVEST', who: 'Bà Tư', text: 'gặt giùm 3 ô lúa — chuỗi 1/3: chuẩn bị gạo cho chuyến ngược dòng', goal: 3, reward: { cash: 50, res: 'DUA', resN: 2 } },
-  { kind: 'FISH', who: 'Ông Năm', text: 'câu hay dỡ lờ 3 lần — chuỗi 2/3: cá khô để dành đi xa', goal: 3, reward: { cash: 80, res: 'TRE', resN: 3 } },
+  { kind: 'FISH', who: 'Ông Ba', text: 'câu hay dỡ lờ 3 lần — chuỗi 2/3: cá khô để dành đi xa', goal: 3, reward: { cash: 80, res: 'TRE', resN: 3 } },
   { kind: 'KILLS', who: 'Chú Sáu', text: 'đêm nay hạ 25 Người Chìm — chuỗi 3/3: giữ làng yên cho chuyến đi', goal: 25, reward: { cash: 150, charm: true } },
 ];
 

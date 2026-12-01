@@ -1813,7 +1813,7 @@ export class Game {
         this.moonShadow = mz;
         this.moonShadowLured = false;
         this.packWarn.push({ x: mz.x, y: mz.y, t: 8 });
-        this.ui.showEventBanner('🌕 BÓNG TRĂNG! Đêm trăng máu có một Người Chìm khổng lồ trồi lên — đạn không xuyên nổi nó. Gõ mõ đình mà dụ nó ra khỏi làng!', 6500);
+        this.ui.showEventBanner('🌕 BÓNG TRĂNG! Đêm trăng máu có một Người Chìm khổng lồ trồi lên — đạn thường không xuyên nổi nó, chỉ đạn bạc mới xuyên được. Gõ mõ đình mà dụ nó ra khỏi làng!', 6500);
       }
       if (this.stormActive) {
         this.stormActive = false;
@@ -2143,7 +2143,7 @@ export class Game {
     }
     // Vong 15 — cai thien C: sang ngay dau nam nho lam le khai ha o dinh, keo quen mat (chi lam duoc ngay dau)
     if (crossed(0.08) && this.nightNumber === 0 && this.khaiHaUntil < 0 && this.dinh) {
-      this.ui.showEventBanner('🎋 Hôm nay đầu năm! Ra đình làm lễ khai hạ (1 gà + $15) mở mùa mới — cả tuần gặt gấp đôi, Người Chìm kéo lên ít hơn. Chỉ làm được hôm nay thôi.', 6000);
+      this.ui.showEventBanner('🎋 Hôm nay đầu năm! Ra đình làm lễ khai hạ (1 gà + $15) mở mùa mới — cả tuần gặt gấp đôi, Người Chìm kéo lên ít hơn 10%. Chỉ làm được hôm nay thôi.', 6000);
     }
     if (crossed(0.5)) this.snails = [];
     if (crossed(0.15) && !this.locusts && this.nightNumber >= 2 && Math.random() < 0.3) {
@@ -6970,7 +6970,7 @@ export class Game {
     this.input.clearAll();
     this.sound.setMusicIntensity('COMBAT');
     this.ui.showEventBanner(`🚀 ${this.player.operator.icon} ${this.player.operator.name.toUpperCase()} — ${getMapMeta(DELTA_MAP).name}`, 2800);
-    this.ui.announce('Đợt 1 ập tới');
+    this.ui.announce('Đêm 1 ập tới');
     this.syncAllUI();
   }
 
@@ -7467,7 +7467,7 @@ export class Game {
       this.meta.data.meta.offeredBlessing = null;
       this.meta.save();
       this.applyNightBlessing(offered as NightBlessingId, true);
-      this.ui.showEventBanner(`🕯️ Phước đã hiến Hồn đêm trước ứng nghiệm: ${NIGHT_BLESSING_DEFS[offered as NightBlessingId].name} — mạnh hơn 25% nhờ hiến Hồn.`, 4500);
+      this.ui.showEventBanner(`🕯️ Phước đã hiến Hồn đêm trước ứng nghiệm: ${NIGHT_BLESSING_DEFS[offered as NightBlessingId].name} — phần lợi mạnh hơn 25% nhờ hiến Hồn.`, 4500);
       return;
     }
     const cards = pickBlessings(3).map((id) => {
@@ -8112,7 +8112,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
     if (this.spawner.currentWave > prevWave) {
       this.updateMusicState();
-      this.ui.showEventBanner(`⚔️ ĐỢT ${this.spawner.currentWave} ẬP TỚI!`, 2600);
+      this.ui.showEventBanner(`⚔️ ĐÊM ${this.spawner.currentWave} ẬP TỚI!`, 2600);
     }
 
     if (this.spawner.justFinishedWave) {
@@ -8154,7 +8154,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.lighting.weatherEnabled) {
         const ev = this.weather.update(dt, this.camera, this.camera.virtualWidth, this.camera.virtualHeight);
         setWind(1, this.weather.wind); // P8: 1 nguon gio chung — cap nhat (huong, manh) moi khung
-        if (ev === 'START') this.ui.showEventBanner('Trời kéo mây giông, mưa sắp đổ xuống sông', 3200);
+        if (ev === 'START') this.ui.showEventBanner('Trời kéo mây giông, mưa sắp đổ xuống sông.', 3200);
         else if (ev === 'BOLT') {
           this.sound.playThunder();
           this.addShake(3, 0.3);
@@ -8702,7 +8702,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (MathUtils.distance(vat.x, vat.y, z.x, z.y) <= 175) {
         z.applyFreeze(5.2);
         z.takeDamage(95, MathUtils.angle(vat.x, vat.y, z.x, z.y), 190);
-        this.particles.spawnFloatingText('❄️ FROZEN!', z.x, z.y - 16, '#7dd3fc', 12);
+        this.particles.spawnFloatingText('❄️ ĐÓNG BĂNG!', z.x, z.y - 16, '#7dd3fc', 12);
         if (z.isDead) this.onZombieKilled(z);
       }
     }
@@ -8891,7 +8891,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
   private persistentCostText(k: PersistentBuildKind): string {
     const c = PERSISTENT_BUILD_COSTS[k];
-    const parts = [`${this.persistentBuildCash(k)}`];
+    const parts = [`$${this.persistentBuildCash(k)}`];
     if (c.wood > 0) parts.push(`${c.wood} gỗ`);
     if (c.stone > 0) parts.push(`${c.stone} đá`);
     return parts.join(' + ');
@@ -9595,14 +9595,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (door && !this.dayCycle.isNight && !this.ghostLanternDoors.includes(di)) {
       // Den long ma o cho dem: treo truoc cua nha, mot dem duoi Nguoi Chim khoi cua do
       if (this.village.res.DAU < 1) {
-        this.particles.spawnFloatingText('Treo den long ma can 1 dau', p.x, p.y - 40, '#f87171', 12);
+        this.particles.spawnFloatingText('Treo đèn lồng ma cần 1 dầu', p.x, p.y - 40, '#f87171', 12);
         return true;
       }
       this.village.res.DAU--;
       this.ghostLanternDoors.push(di);
       this.rebuildLightPoints();
       this.sound.playPickup();
-      this.particles.spawnFloatingText('Treo den long ma truoc cua · dem nay Nguoi Chim ne cua nay', door.x, door.y - 60, '#ffb84d', 12);
+      this.particles.spawnFloatingText('Treo đèn lồng ma trước cửa · đêm nay Người Chìm né cửa này', door.x, door.y - 60, '#ffb84d', 12);
       return true;
     }
     if (door && !this.dayCycle.isNight && !this.floodedHouses.has(di) && !this.dikes.has(di)) {
@@ -10437,9 +10437,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       { id: 'RUONG', name: 'Mở rộng ruộng', tag: 'Ruộng gặt lại được', description: 'Cấy dặm lại mấy ô ruộng, cứu một ô bị úng. Tốn 3 tre làm bờ.', icon: TACTICAL_ICONS.bio },
       { id: 'TUAN', name: 'Lập đội tuần', tag: 'Người canh bắn nhanh gấp đôi', description: 'Thanh niên trong xóm thay phiên canh đêm. Phải góp $40 mua đạn.', icon: TACTICAL_ICONS.radar },
       { id: 'CHO_XA', name: 'Đi chợ xa', tag: '+3 vật liệu', description: 'Chèo ghe ra chợ huyện mua đồ. Đi cả buổi, về tới nơi bụng đói meo.', icon: TACTICAL_ICONS.credits },
-      ...(this.crafts.has('LO') ? [] : [{ id: 'NGHE_LO', name: 'Học nghề đan lờ', tag: 'Lờ được gấp đôi cá', description: 'Ông Năm chỉ cách đan lờ hom kín. Học phí $30, nhớ suốt đời.', icon: TACTICAL_ICONS.hand }]),
+      ...(this.crafts.has('LO') ? [] : [{ id: 'NGHE_LO', name: 'Học nghề đan lờ', tag: 'Lờ được gấp đôi cá', description: 'Ông Ba chỉ cách đan lờ hom kín. Học phí $30, nhớ suốt đời.', icon: TACTICAL_ICONS.hand }]),
       ...(this.crafts.has('GHE') ? [] : [{ id: 'NGHE_GHE', name: 'Học nghề đóng ghe', tag: 'Xuồng rẻ, khó lật', description: 'Chú Tám thợ ghe chỉ cách ghép ván. Đóng xuồng chỉ tốn 2 tre, Thuồng Luồng hết lật nổi. Học phí $30.', icon: TACTICAL_ICONS.anvil }]),
-      ...(this.crafts.has('MAM') ? [] : [{ id: 'NGHE_MAM', name: 'Học làm nước mắm', tag: 'Món nào cũng no hơn', description: 'Bà Sáu chỉ cách ủ mắm cá linh. Nấu món gì cũng đậm đà, no thêm. Học phí $30.', icon: TACTICAL_ICONS.heart }]),
+      ...(this.crafts.has('MAM') ? [] : [{ id: 'NGHE_MAM', name: 'Học làm nước mắm', tag: 'Món nào cũng no hơn', description: 'Bà Tư chỉ cách ủ mắm cá linh. Nấu món gì cũng đậm đà, no thêm. Học phí $30.', icon: TACTICAL_ICONS.heart }]),
     ];
     const cards = all.sort(() => Math.random() - 0.5).slice(0, 3);
     this.state = GameState.PAUSED;
@@ -17316,7 +17316,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
     if (this.combo >= 12 && !this.player.isOverdrive) {
       this.player.isOverdrive = true;
-      this.ui.showEventBanner('🔥 MÁU NÓNG LÊN ĐẦU! Bắn nhanh hơn, chạy lẹ hơn', 2500);
+      this.ui.showEventBanner('🔥 MÁU NÓNG LÊN ĐẦU! Bắn nhanh hơn, chạy lẹ hơn.', 2500);
     }
     if (this.combo >= 15) this.tryUnlockAchievement('COMBO_15');
     if (this.combo >= 30) this.tryUnlockAchievement('COMBO_30');
@@ -17467,7 +17467,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           frozenCount++;
           z.applyFreeze(5.2);
           z.takeDamage(b.damage, MathUtils.angle(b.x, b.y, z.x, z.y), 180);
-          this.particles.spawnFloatingText('❄️ FROZEN!', z.x, z.y - 16, '#7dd3fc', 12);
+          this.particles.spawnFloatingText('❄️ ĐÓNG BĂNG!', z.x, z.y - 16, '#7dd3fc', 12);
           if (z.isDead) this.onZombieKilled(z, true);
         }
       }
@@ -18127,7 +18127,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!this.dayCycle.isNight && promptDoor && !this.ghostLanternDoors.includes(promptDoorIdx)) {
         const dr = promptDoor!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
-        this.promptScreen = { label: this.village.res.DAU < 1 ? 'TREO DEN LONG MA (can 1 dau)' : 'TREO DEN LONG MA (1 dau)', x: sc.x, y: sc.y };
+        this.promptScreen = { label: this.village.res.DAU < 1 ? 'TREO ĐÈN LỒNG MA (cần 1 dầu)' : 'TREO ĐÈN LỒNG MA (1 dầu)', x: sc.x, y: sc.y };
       } else if (!this.dayCycle.isNight && promptDoor && !this.floodedHouses.has(promptDoorIdx) && !this.brickHouses.has(promptDoorIdx) && !this.dikes.has(promptDoorIdx)) {
         const dr = promptDoor!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
@@ -20651,7 +20651,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       { str: `Tiền ${this.player.cash} · Gỗ ${vv.wood} · Đá ${vv.stone} · Làng cấp ${vv.level} · ◆ = giữ lại`, y: by - o.unit * 72, color: '#e8dcc0', size: 6 },
       { str: `${BLUEPRINTS[k].name} (${selIdx + 1}/${n})${br2 ? ` · Tầm ${br2}` : ''} · ${persistent ? '◆ GIỮ LẠI' : 'THEO RUN'}`, y: by - o.unit * 54, color: afford ? '#fff3d0' : '#f8a070', size: 7.5 },
       { str: !afford ? `Thiếu đồ: cần ${this.costText(k)}` : problem ? problem : BLUEPRINTS[k].hint, y: by - o.unit * 36, color: !afford || problem ? '#f8a070' : '#fff3d0', size: 7 },
-      { str: `Chuột trái: dựng · bấm vào ô: chọn · 1-8: 8 món đầu · lăn chuột: duyệt hết${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi${start + cols < n ? ` · còn ${n - (start + cols)} món ▶` : ''}`, y: by - o.unit * 18, color: '#e8dcc0', size: 6 },
+      { str: `Chuột trái: dựng · bấm vào ô: chọn · 1-8: 8 thứ đầu · lăn chuột: duyệt hết${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi${start + cols < n ? ` · còn ${n - (start + cols)} thứ ▶` : ''}`, y: by - o.unit * 18, color: '#e8dcc0', size: 6 },
     ];
     {
       const pad = Math.round(o.unit * 4);

@@ -610,7 +610,7 @@ export function offerBlessing(meta: RogueMetaData, id: string): boolean {
 
 /** Moc vo tan: tru du 15/25/50 dem thi mo tuoc hieu tuong ung. */
 export const ENDLESS_MILESTONES: { night: number; title: string; desc: string }[] = [
-  { night: 15, title: 'Người Giữ Bến', desc: 'Trụ 15 đêm vô tận' },
+  { night: 15, title: 'Người Canh Bến', desc: 'Trụ 15 đêm vô tận' },
   { night: 25, title: 'Kẻ Canh Sông Đen', desc: 'Trụ 25 đêm vô tận' },
   { night: 50, title: 'Huyền Thoại Bến Đầu Nguồn', desc: 'Trụ 50 đêm vô tận' },
 ];
