@@ -19863,6 +19863,26 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const sayTextH = (sayLay.lines.length - 1) * sayStep + sayLay.px;
         y = Math.max(y, Math.ceil(csBottom + sayTextH / 2 + o.unit * 6));
       }
+      // H9 (chong lan b): chu noi (floating text, vd "CAP 1 · +1 diem · bam B"
+      // tren dau Ba Ngoai) neo theo vi tri the gioi nen co the roi dung dai y
+      // cua phu de. Doi phu de len tren de day phu de nam gon tren chu noi —
+      // chu noi giu nguyen (la tin hieu thuong, an di se mat thong tin). Tinh
+      // moi khung vi chu noi troi len theo thoi gian; chi doi khi that su
+      // chong (khe 6px), neu khong phu de giu nguyen vi tri mac dinh.
+      {
+        const sayStepB = Math.round(sayLay.px * 1.1);
+        const sayTextHB = (sayLay.lines.length - 1) * sayStepB + sayLay.px;
+        const subPadB = o.unit * 4; // padY cua nen phu de
+        for (const t of this.particles.floatingTexts) {
+          const s = this.camera.worldToScreen(t.x, t.y);
+          const ftHalf = (Math.max(8, t.fontSize * 0.75) * o.unit) / 2 + 2;
+          const subTop = y - Math.round(o.unit * 11);
+          const subBottom = y + Math.round(o.unit * 2) + sayTextHB / 2 + subPadB;
+          if (s.y + ftHalf > subTop - 6 && s.y - ftHalf < subBottom + 6) {
+            y = Math.min(y, s.y - ftHalf - 6 - Math.round(o.unit * 2) - sayTextHB / 2 - subPadB);
+          }
+        }
+      }
       o.draw((ctx, u) => {
         // Nen om theo layout that cua chu (rong dong dai nhat + pad, cao om het so dong),
         // cap 90% nhu gioi han chu cua text() — truoc day cap 80% nen chu cho ra ngoai o man cao-hep/zoom xa.

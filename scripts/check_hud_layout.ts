@@ -127,6 +127,14 @@ check('chat an khi phu de narrator hien (body.narrator-showing)',
 check('prompt E an khi phu de narrator hien (H8 1.8, showPrompt gate)',
   read('src/game.ts').includes('!this.narrator.current()')
   && /showPrompt = .*&& !this\.narrator\.current\(\)/.test(read('src/game.ts')));
+// (b) Chu noi vs phu de: chu noi neo theo vi tri the gioi, co the roi dung
+// dai y cua phu de — quyet DOI PHU DE LEN TREN (chu noi giu nguyen vi la
+// tin hieu thuong). Khoa: code phu de phai co vong doi dua tren
+// floatingTexts + worldToScreen.
+check('phu de doi len khi chu noi chong dai y (H9 dodge)',
+  read('src/game.ts').includes('H9 (chong lan b)')
+  && read('src/game.ts').includes('this.particles.floatingTexts')
+  && /y = Math\.min\(y, s\.y - ftHalf/.test(read('src/game.ts')));
 
 // ----------------------------------------------------------------- tong ket
 if (failures.length > 0) {
