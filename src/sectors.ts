@@ -136,6 +136,16 @@ export interface SectorWorldInfo {
   /** Rect co cham vung cam tuyet doi khong: go lang / nha / POI quan trong /
    * ben goc. NOTE/CACHE/LANTERN khong chan (loot cho trong vung khoa). */
   rectBlocked: (r: SectorRect) => boolean;
+  /** (Audit 5 F#2) Diem co di bo toi duoc tu lang khong — vd
+   * DeltaWorld.sameLand(lang, diem). Neu co, placer uu tien rect co diem
+   * kho toi duoc; neu khong co thi van dat vung roi game bac cau sau. */
+  isReachable?: (x: number, y: number) => boolean;
+}
+
+/** Cac dinh nghia vung chua duoc dat (de bao cho nguoi choi khi sinh map
+ * that bai — Audit 5 F#1: khong im lang nua). */
+export function missingSectorDefs(placed: PlacedSector[]): SectorDef[] {
+  return SECTOR_DEFS.filter((d) => !placed.some((p) => p.def.id === d.id));
 }
 
 function rectsOverlap(a: SectorRect, b: SectorRect, margin: number): boolean {
@@ -143,18 +153,23 @@ function rectsOverlap(a: SectorRect, b: SectorRect, margin: number): boolean {
 }
 
 /** Cham diem: trong bien (>=60), khong cham vung da dat, khong bi cam,
- * ti le kho dat nguong. Tra null neu loai. */
-function scoreRect(rect: SectorRect, info: SectorWorldInfo, placed: PlacedSector[], dryMin: number): number | null {
+ * ti le kho dat nguong. Khi requireReachable thi rect phai co it nhat 1
+ * diem kho di bo toi duoc tu lang (Audit 5 F#2). Tra null neu loai. */
+function scoreRect(rect: SectorRect, info: SectorWorldInfo, placed: PlacedSector[], dryMin: number, requireReachable: boolean): number | null {
   if (rect.x < 60 || rect.y < 60 || rect.x + rect.w > info.worldW - 60 || rect.y + rect.h > info.worldH - 60) return null;
   if (info.rectBlocked(rect)) return null;
   for (const p of placed) if (rectsOverlap(rect, p.rect, 80)) return null;
   let dry = 0;
   let n = 0;
+  let reachableDry = 0;
   let minVillageGap = Infinity;
   for (let y = rect.y + 60; y < rect.y + rect.h; y += 120) {
     for (let x = rect.x + 60; x < rect.x + rect.w; x += 120) {
       n++;
-      if (info.isDry(x, y)) dry++;
+      if (info.isDry(x, y)) {
+        dry++;
+        if (requireReachable && info.isReachable && info.isReachable(x, y)) reachableDry++;
+      }
       const g = Math.hypot(x - info.village.x, y - info.village.y) - info.village.r;
       if (g < minVillageGap) minVillageGap = g;
     }
@@ -162,24 +177,20 @@ function scoreRect(rect: SectorRect, info: SectorWorldInfo, placed: PlacedSector
   if (n === 0) return null;
   const dryFrac = dry / n;
   if (dryFrac < dryMin) return null;
-  // Uu tien dat kho + xa go lang.
-  return dryFrac + Math.min(1, Math.max(0, minVillageGap) / 800) * 0.5;
+  // F#2: khong nhan rect toan diem kho bi song sau ngan cach voi lang.
+  if (requireReachable && info.isReachable && reachableDry === 0) return null;
+  // Uu tien dat kho + xa go lang + nhieu diem kho toi duoc.
+  let score = dryFrac + Math.min(1, Math.max(0, minVillageGap) / 800) * 0.5;
+  if (info.isReachable && dry > 0) score += (reachableDry / dry) * 0.3;
+  return score;
 }
 
-/** Dat 1 vung: truot rect trong dai la ban cua no, thu kich co
- * 1.0 -> 0.8 -> 0.6, nguong kho giam dan; luot cuoi chap nhan kho 0%
- * (chi giu rang buoc cung) de luc nao cung co vung. */
-function placeOne(def: SectorDef, info: SectorWorldInfo, placed: PlacedSector[]): PlacedSector | null {
-  const bx0 = def.band.x0 * info.worldW;
-  const by0 = def.band.y0 * info.worldH;
-  const bx1 = def.band.x1 * info.worldW;
-  const by1 = def.band.y1 * info.worldH;
-  const scales: { s: number; dryMin: number }[] = [
-    { s: 1, dryMin: 0.45 },
-    { s: 0.8, dryMin: 0.35 },
-    { s: 0.6, dryMin: 0.3 },
-    { s: 0.6, dryMin: 0 },
-  ];
+/** Quet 1 dai (band) voi cac kich co/nguong kho cho truoc. */
+function scanBand(
+  def: SectorDef, info: SectorWorldInfo, placed: PlacedSector[],
+  bx0: number, by0: number, bx1: number, by1: number,
+  scales: { s: number; dryMin: number }[], requireReachable: boolean,
+): PlacedSector | null {
   for (const { s, dryMin } of scales) {
     const w = Math.round(def.w * s);
     const h = Math.round(def.h * s);
@@ -187,7 +198,7 @@ function placeOne(def: SectorDef, info: SectorWorldInfo, placed: PlacedSector[])
     for (let y = by0; y + h <= by1; y += 150) {
       for (let x = bx0; x + w <= bx1; x += 150) {
         const rect: SectorRect = { x: Math.round(x), y: Math.round(y), w, h };
-        const score = scoreRect(rect, info, placed, dryMin);
+        const score = scoreRect(rect, info, placed, dryMin, requireReachable);
         if (score !== null && (best === null || score > best.score)) best = { rect, score };
       }
     }
@@ -196,11 +207,46 @@ function placeOne(def: SectorDef, info: SectorWorldInfo, placed: PlacedSector[])
   return null;
 }
 
+/** Dat 1 vung: truot rect trong dai la ban cua no, thu kich co
+ * 1.0 -> 0.8 -> 0.6 -> 0.5, nguong kho giam dan nhung KHONG bao gio
+ * xuong 0 (Audit 5 F#3: dryMin >= 0,25 — rect toan nuoc mo ra trong rong).
+ * Thu tu cac luot (Audit 5 F#1/F#2):
+ *  1. dai goc, can diem kho toi duoc tu lang;
+ *  2. dai mo rong ±10% (lang nam trong band chan het thi rect tran ra ngoai
+ *     band thay vi tra null), van can toi duoc;
+ *  3. dai goc, bo dieu kien toi duoc (vung van phai ton tai — game bac cau
+ *     toi no sau o DeltaWorld.ensureWalkableToRect);
+ *  4. dai mo rong, bo dieu kien toi duoc.
+ * Chi tra null khi ca 4 luot deu khong dat duoc — luc do game phai log
+ * canh bao + bao nguoi choi (khong im lang). */
+function placeOne(def: SectorDef, info: SectorWorldInfo, placed: PlacedSector[]): PlacedSector | null {
+  const bx0 = def.band.x0 * info.worldW;
+  const by0 = def.band.y0 * info.worldH;
+  const bx1 = def.band.x1 * info.worldW;
+  const by1 = def.band.y1 * info.worldH;
+  // Dai mo rong ±10% kich thuoc map, kep trong bien 60u.
+  const ex0 = Math.max(60, bx0 - 0.1 * info.worldW);
+  const ey0 = Math.max(60, by0 - 0.1 * info.worldH);
+  const ex1 = Math.min(info.worldW - 60, bx1 + 0.1 * info.worldW);
+  const ey1 = Math.min(info.worldH - 60, by1 + 0.1 * info.worldH);
+  const scales: { s: number; dryMin: number }[] = [
+    { s: 1, dryMin: 0.45 },
+    { s: 0.8, dryMin: 0.35 },
+    { s: 0.6, dryMin: 0.3 },
+    { s: 0.5, dryMin: 0.25 },
+  ];
+  return scanBand(def, info, placed, bx0, by0, bx1, by1, scales, true)
+    ?? scanBand(def, info, placed, ex0, ey0, ex1, ey1, scales, true)
+    ?? scanBand(def, info, placed, bx0, by0, bx1, by1, scales, false)
+    ?? scanBand(def, info, placed, ex0, ey0, ex1, ey1, scales, false);
+}
+
 /** Dat ca 5 vung. Thu nhieu thu tu dat (dai hep truoc / dai rong truoc /
  * thu tu mo / nguoc lai) vi tham lam 1 thu tu co the cuop cho nhau: vi du
  * vung bac lay goc dong-bac cua dai bac thi Rung Duoc het cho dung khi lang
  * o phia dong. Lay ket qua dat duoc nhieu vung nhat, hoa thi tong dien tich
- * lon nhat (uu tien kich co day du). */
+ * lon nhat (uu tien kich co day du). Audit 5 F#1: neu van thieu vung thi
+ * log canh bao — game goi missingSectorDefs() de bao nguoi choi. */
 export function placeSectors(info: SectorWorldInfo): PlacedSector[] {
   const bandArea = (d: SectorDef) => (d.band.x1 - d.band.x0) * (d.band.y1 - d.band.y0);
   const orders: SectorDef[][] = [
@@ -224,6 +270,9 @@ export function placeSectors(info: SectorWorldInfo): PlacedSector[] {
       bestArea = area;
     }
     if (best.length === 5 && bestArea === fullArea) break;
+  }
+  if (best.length < SECTOR_DEFS.length) {
+    console.warn(`[sectors] chi dat duoc ${best.length}/5 vung, thieu: ${missingSectorDefs(best).map((d) => d.id).join(', ')}`);
   }
   return best;
 }

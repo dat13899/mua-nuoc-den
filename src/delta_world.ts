@@ -345,6 +345,130 @@ export class DeltaWorld {
     return a >= 0 && a === this.landId(bx, by);
   }
 
+  /**
+   * Audit 5 F#2: them 1 cau (boardwalk) vao layout SAU KHI DeltaWorld da
+   * dung — dung cho cau noi vung khoa bi song sau ngan cach voi lang.
+   * Nang luoi cao do duoi cau len 0.95 (giong rawElevation luc dung) +
+   * huy cache lien thong + cap nhat waterElev/truong bo neu da bake, de
+   * depthAt/landId/render nuoc dung ngay. Chi goi luc setup run (truoc
+   * khi nguoi choi di vao vung) — cau khong anh huong POI/nha da dat.
+   */
+  addBoardwalk(b: { x: number; y: number; w: number; h: number }): void {
+    this.layout.boardwalks.push({ x: b.x, y: b.y, w: b.w, h: b.h });
+    const c0 = Math.max(0, Math.floor((b.x - 4) / FINE));
+    const c1 = Math.min(this.cols - 1, Math.floor((b.x + b.w + 4) / FINE));
+    const r0 = Math.max(0, Math.floor((b.y - 4) / FINE));
+    const r1 = Math.min(this.rows - 1, Math.floor((b.y + b.h + 4) / FINE));
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const cx = c * FINE;
+        const cy = r * FINE;
+        if (cx >= b.x - 4 && cx <= b.x + b.w + 4 && cy >= b.y - 4 && cy <= b.y + b.h + 4) {
+          const i = r * this.cols + c;
+          if (this.elev[i] < 0.95) this.elev[i] = 0.95;
+        }
+      }
+    }
+    this.landComp = null;
+    // waterElev lay mau tu elevationAt luc bake dau — cap nhat cac o duoi
+    // cau roi bake lai truong bo/nhom nuoc, danh dau ve lai mask nuoc.
+    if (this.waterElev && this.waterCanvas) {
+      const w = this.waterCanvas.width;
+      const h = this.waterCanvas.height;
+      const x0 = Math.max(0, Math.floor(b.x / WATER_RES));
+      const x1 = Math.min(w - 1, Math.floor((b.x + b.w) / WATER_RES));
+      const y0 = Math.max(0, Math.floor(b.y / WATER_RES));
+      const y1 = Math.min(h - 1, Math.floor((b.y + b.h) / WATER_RES));
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) this.waterElev[y * w + x] = this.elevationAt(x * WATER_RES, y * WATER_RES);
+      }
+      this.buildShoreFields(w, h);
+      this.buildWaterGroups(w, h);
+      this.waterCellLine = -1;
+      this.waterDirty = true;
+    }
+  }
+
+  /**
+   * Audit 5 F#2: dam bao co duong bo tu lang toi rect (1 vung khoa) —
+   * kiem tra bang sameLand (dat elev >= 0 + cau, cung luat voi
+   * keepOutOfDeepWater). Neu chua toi duoc, bac 1 cau thang (ngang/doc)
+   * ngan nhat tu dat lien cua lang toi diem kho trong rect; tranh cat qua
+   * cac rect vung khac (avoidRects) de cau khong bi khoa theo vung chua mo
+   * (flood zone cua vung khac van ngap cau). Tra true neu toi duoc (san co
+   * hoac vua bac cau xong). Gap cau toi da 2400u.
+   */
+  ensureWalkableToRect(rect: { x: number; y: number; w: number; h: number }, avoidRects: { x: number; y: number; w: number; h: number }[] = []): boolean {
+    const village = this.village;
+    const villageComp = this.landId(village.x, village.y);
+    if (villageComp < 0) return false;
+    const dry: { x: number; y: number }[] = [];
+    for (let y = rect.y + 40; y < rect.y + rect.h; y += 80) {
+      for (let x = rect.x + 40; x < rect.x + rect.w; x += 80) {
+        if (this.elevationAt(x, y) >= 0.15) dry.push({ x, y });
+      }
+    }
+    if (!dry.length) return false;
+    for (const p of dry) if (this.sameLand(village.x, village.y, p.x, p.y)) return true;
+    // Tim cau thang ngan nhat: tu moi diem kho, que 4 huong tren luoi FINE
+    // toi o dat thuoc cum lang. O dat cua cum khac (ke ca cum cua chinh
+    // diem kho) KHONG chan: cau boardwalk bac qua ca dat trung gian, chi
+    // can dau kia cham cum lang — dung som o cum khac la loi khien cau
+    // khong bao gio tim thay (5 seed con lai cua audit 5).
+    const comp = this.landComp!;
+    const MAX_GAP = 2400;
+    const crossesAvoid = (x0: number, y0: number, x1: number, y1: number): boolean => {
+      for (const r of avoidRects) {
+        if (y0 === y1) {
+          if (y0 >= r.y && y0 <= r.y + r.h && Math.min(x0, x1) < r.x + r.w && Math.max(x0, x1) > r.x) return true;
+        } else if (x0 >= r.x && x0 <= r.x + r.w && Math.min(y0, y1) < r.y + r.h && Math.max(y0, y1) > r.y) return true;
+      }
+      return false;
+    };
+    let best: { x0: number; y0: number; x1: number; y1: number; horiz: boolean; gap: number } | null = null;
+    for (const p of dry) {
+      const c0 = Math.floor(p.x / FINE);
+      const r0 = Math.floor(p.y / FINE);
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        let cc = c0;
+        let rr = r0;
+        let gap = 0;
+        let hit: { c: number; r: number } | null = null;
+        while (gap < MAX_GAP) {
+          cc += dc;
+          rr += dr;
+          gap += FINE;
+          if (cc < 0 || rr < 0 || cc >= this.cols || rr >= this.rows) break;
+          const id = comp[rr * this.cols + cc];
+          if (id < 0) continue; // nuoc — cau se bac qua
+          if (id === villageComp) {
+            hit = { c: cc, r: rr };
+            break;
+          }
+          // Dat cua cum khac (cum cua diem kho / cum trung gian): cau bac
+          // qua chu khong dung lai — chi cum lang moi la dich.
+          continue;
+        }
+        if (!hit) continue;
+        const hx = hit.c * FINE + FINE / 2;
+        const hy = hit.r * FINE + FINE / 2;
+        const horiz = dr === 0;
+        if (crossesAvoid(horiz ? Math.min(p.x, hx) : p.x, horiz ? p.y : Math.min(p.y, hy), horiz ? Math.max(p.x, hx) : p.x, horiz ? p.y : Math.max(p.y, hy))) continue;
+        if (!best || gap < best.gap) best = { x0: p.x, y0: p.y, x1: hx, y1: hy, horiz, gap };
+      }
+    }
+    if (!best) return false;
+    const sn = (v: number) => Math.round(v / 2) * 2;
+    if (best.horiz) {
+      this.addBoardwalk({ x: sn(Math.min(best.x0, best.x1)), y: sn(best.y0 - 17), w: sn(Math.abs(best.x1 - best.x0)), h: 34 });
+    } else {
+      this.addBoardwalk({ x: sn(best.x0 - 22), y: sn(Math.min(best.y0, best.y1)), w: 44, h: sn(Math.abs(best.y1 - best.y0)) });
+    }
+    // Kiem lai sau khi bac cau (dat duoi cau da nang len 0.95).
+    for (const p of dry) if (this.sameLand(village.x, village.y, p.x, p.y)) return true;
+    return false;
+  }
+
   // ---------------------------------------------------------------- tide
 
   /** Tide follows the day: lowest at noon (0.25), highest at midnight (0.75). */
@@ -1565,6 +1689,9 @@ export class DeltaWorld {
     const skyInvY = 1 / Math.max(0.01, Math.abs(this.waterTargetSkyDirY));
 
     const flood = this.floodZones.some((z) => z.amount > 0 && z.level > this.waterLine);
+    // Audit 5 B#6: truong khoang cach toi bo (cell 4u) — dai bot/mep nuoc
+    // key theo truong nay thay vi chi theo do sau.
+    const lap = this.lapDist;
     for (let y = y0; y < y1; y++) {
       for (let x = 0; x < w; x++) {
         // P7-2: moi o dung muc cua nhom minh — nuoc tu (ao/vung) cham hon nuoc mo.
@@ -1639,18 +1766,30 @@ export class DeltaWorld {
               if (b < skyP * 0.4) c = SKY;
             }
           }
+          // Audit 5 B#6: dai bot/mep nuoc key theo lap[] (khoang cach toi
+          // bo da bake) thay vi chi theo do sau — do sau deu thi ca doan
+          // song chi con 1 tone (mat song phang). Luc nuoc rong (tide01
+          // thap) dai rong + sang hon: FOAM trong 3 cell (~12u) sat bo,
+          // LAP them 3 cell nua; trieu cao thi hep lai (1 + 3 cell).
+          // Chi ap cho o nuoc (d > 0), khong de len dai sang troi (SKY).
+          if (lap && !black && c !== SKY) {
+            const foamCells = tide01 < 0.5 ? 3 : 1;
+            const l = lap[y * w + x];
+            if (l <= foamCells) c = FOAM;
+            else if (l <= foamCells + 3) c = LAP;
+          }
         } else if (d > -dampD) {
           // Bùn ướt vừa lộ khi nước rút (đậm, có vệt bóng trời) rồi khô dần ra ngoài
           // (nhạt): vệt bờ ướt-khô chạy theo triều, để mắt thấy được mực nước lên xuống.
           // Do rong dai ti le tide01 (P3 step 6): trieu cao dai rong gap ~2 lan.
-          c = d > -wetShineD && b > 0.6 ? WET_SHINE : d > -wetD ? WET : DAMP;
+          // Audit 5 B#6: tone bun uot DAC theo do sau — bo vet sang caro
+          // Bayer (b > 0.6) vi doc nhu loi dither, khong nhu bun uot.
+          c = d > -wetShineD ? WET_SHINE : d > -wetD ? WET : DAMP;
         } else if (d > -dampDryD) {
           // P3: dat am phia KHO — dat ke bo (cao hon muc nuoc hien tai toi
-          // dampDryD do cao) toi con ~82% do sang. Mep ngoai dither theo
-          // Bayer (b > 0.5) de khong co vet cung. Ve 1 lan vao mask nuoc
-          // (bake theo trieu trong rebuildWater), khong tinh moi khung.
-          // Do rong cung ti le tide01 (P3 step 6).
-          c = d > -dampDryInner || b > 0.5 ? DAMP_DRY : 0;
+          // dampDryD do cao) toi con ~82% do sang. Audit 5 B#6: tone dac,
+          // bo dither Bayer o mep ngoai (b > 0.5) vi doc nhu caro.
+          c = d > -dampDryInner ? DAMP_DRY : 0;
         }
         data[y * w + x] = c;
       }
