@@ -5,6 +5,7 @@ import { DeltaPoi } from './delta_world';
 import type { WallProp } from './types';
 import * as PO from './poi_sprites';
 import { bake, blit, footShadow, haloSprite, sh } from './sprite_kit';
+import { windSwayQ } from './wind'; // P8: 1 nguon gio chung
 
 const snap = (v: number) => Math.round(v * 0.5) * 2;
 
@@ -415,7 +416,7 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
 
 /** Coconut palm swaying in the breeze (7 cached sway poses per tree). */
 export function renderPalm(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number, time: number) {
-  const sway = Math.round(Math.sin(time * 0.9 + seed) * 3);
+  const sway = windSwayQ(time, seed, 3); // P8: cu sin(time*0.9+seed)*3 — 7 tu the
   blitCached(ctx, `p${seed}|${sway}`, snap(x), snap(y), 220, 360, 440, 390, (g) => drawPalm(g, 0, 0, seed, sway));
 }
 
@@ -731,7 +732,7 @@ export function renderPoi(
     case 'LANTERN': {
       // A bamboo pole (~2.7 m) with an arm, and a round silk lantern on a cord: dark until lit
       const lit = poi.done;
-      const swing = Math.round(Math.sin(time * 1.6 + x * 0.01) * 1.2);
+      const swing = windSwayQ(time, x * 0.01, 1.2, 1.6); // P8: den long treo dung dua theo gio
       const r = (c: string, rx: number, ry: number, rw: number, rh: number) => {
         ctx.fillStyle = c;
         ctx.fillRect(rx, ry, rw, rh);
@@ -1030,7 +1031,7 @@ function treeUprightCanvas(
   time: number
 ): { c: HTMLCanvasElement; left: number; up: number } | null {
   if (kind === 'PALM') {
-    const sway = Math.round(Math.sin(time * 0.9 + seed) * 3);
+    const sway = windSwayQ(time, seed, 3); // P8: cung khung sway voi renderPalm
     return { c: getCachedSprite(`p${seed}|${sway}`, 220, 360, 440, 390, (g) => drawPalm(g, 0, 0, seed, sway)), left: 220, up: 360 };
   }
   if (kind === 'BANANA') {
@@ -1094,7 +1095,7 @@ export function treeReflectionSprite(
   seed: number,
   time: number
 ): { c: HTMLCanvasElement; dx: number; w: number; h: number } | null {
-  const swayQ = kind === 'PALM' ? Math.round(Math.sin(time * 0.9 + seed) * 3)
+  const swayQ = kind === 'PALM' ? windSwayQ(time, seed, 3) // P8: bong lay dung khung sway dang ve
     : kind === 'BANANA' ? Math.round(Math.sin(time * 1.1 + seed) * 2) : 0;
   const key = `${kind}|${seed}|${swayQ}`;
   const hit = treeReflCache.get(key);
@@ -1355,7 +1356,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
  */
 export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, fake: boolean) {
   drawVillager(ctx, x, y, 'FISHER', time, false);
-  const sw = Math.round(Math.sin(time * 2.2) * 1) * 2;
+  const sw = windSwayQ(time, 0, 1, 2.2) * 2; // P8: den long nguoi la dung dua theo gio
   // the stranger's lantern: a dark frame with a green (fake) or amber (real) flame, baked
   const b = bake(`stranger|lantern|${fake ? 1 : 0}`, 24, 32, 12, 28, (p) => {
     p.zoom(2);
@@ -1389,7 +1390,7 @@ export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number
 
 /** After the night lighting: the stranger's lantern flame, so its colour still reads in the dark */
 export function drawStrangerGlow(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, fake: boolean) {
-  const sw = Math.round(Math.sin(time * 2.2) * 1) * 2;
+  const sw = windSwayQ(time, 0, 1, 2.2) * 2; // P8: cung nhip voi den long nguoi la
   const b = bake(`stranger|glow|${fake ? 1 : 0}`, 20, 16, 10, 14, (p) => {
     p.zoom(2);
     p.fx(2, 2, 6, 5, fake ? '#7ae0a0' : '#ffcf6a');

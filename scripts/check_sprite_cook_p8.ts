@@ -75,4 +75,21 @@ close(windAmp(3, 0), 3 * 0.85, 'windAmp gio lang (0) = 0.85x');
 assert.ok(gameSrc.includes(`import { setWind } from './wind';`), 'game.ts chua import setWind');
 assert.ok(gameSrc.includes('setWind(1, this.weather.wind); // P8'), 'game.ts chua cap nhat gio moi khung sau weather.update');
 
+
+// --- P8-2: dua + den long treo doc wind.ts ---
+const deltaSrc = fs.readFileSync(root + 'src/delta_render.ts', 'utf8');
+assert.ok(deltaSrc.includes("import { windSwayQ } from './wind';"), 'delta_render chua import windSwayQ');
+assert.ok(!deltaSrc.includes('Math.sin(time * 0.9'), 'delta_render con sin(time*0.9) roi (dua)');
+assert.ok(deltaSrc.includes('const sway = windSwayQ(time, seed, 3); // P8: cu sin(time*0.9+seed)*3'), 'renderPalm chua doc windSwayQ');
+assert.ok(deltaSrc.includes("const swayQ = kind === 'PALM' ? windSwayQ(time, seed, 3)"), 'treeReflectionSprite PALM chua doc windSwayQ');
+assert.ok(deltaSrc.includes('const sway = windSwayQ(time, seed, 3); // P8: cung khung sway voi renderPalm'), 'treeUprightCanvas PALM chua doc windSwayQ');
+assert.ok(deltaSrc.includes('const swing = windSwayQ(time, x * 0.01, 1.2, 1.6);'), 'den long LANTERN chua doc windSwayQ');
+assert.ok(deltaSrc.includes('const sw = windSwayQ(time, 0, 1, 2.2) * 2;'), 'den long nguoi la chua doc windSwayQ');
+close(windSwayQ(2.5, 0.01 * 100, 1.2, 1.6), Math.round(Math.sin(2.5 * 1.6 + 0.01 * 100) * 1.2), 'den long phai = round(sin(time*1.6+x*0.01)*1.2)');
+// Con lai KHONG phai gio — giu nguyen co tinh (khong ep qua wind.ts):
+// dom dom bay (con trung, khong phai gio), dan lang lac/minh (hoat hinh nguoi),
+// chop/tat den (cong sang, khong phai sway).
+assert.ok(deltaSrc.includes('Math.sin(time * 0.7 + h * 20)'), 'dom dom phai giu sin rieng (con trung, khong phai gio)');
+assert.ok(deltaSrc.includes('const swayQ = Math.round(Math.sin(time * 2));'), 'dan lang swayQ phai giu sin rieng (hoat hinh nguoi)');
+
 console.log('check_sprite_cook_p8: OK (1 nguon gio chung + dong nhat so hoc voi cong thuc cu)');
