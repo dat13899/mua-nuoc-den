@@ -948,6 +948,12 @@ body.river-hud .hud-toolbar {
   transform: translateX(-50%);
   z-index: 30;
   padding: 12px 16px;
+  /* Audit5-fix-ui (D#3): width co dinh thay vi chi max-width — panel
+     fixed shrink-to-fit: khi li duoc wrap (white-space:normal) thi luoi
+     1fr co min-content theo tu dai nhat, panel co lai 422px o 844 va
+     hau het hang wrap 2-3 dong (scrollH 479). Width co dinh giu 3 cot
+     ~250px, chi hang that dai moi wrap. */
+  width: min(820px, calc(100vw - 24px));
   max-width: min(820px, calc(100vw - 24px));
   /* A4-HUD (A6): man thap panel cao 295px, day y=427 vuot viewport 390
      (37px bi cat, khong cuon duoc) — gioi han theo viewport tru top 132px
@@ -969,8 +975,26 @@ body.river-hud .hud-toolbar {
   row-gap: 4px;
 }
 .controls-panel .controls-list li {
-  white-space: nowrap;
+  /* Audit5-fix-ui (D#3): bo nowrap — cot 3 hep hon dong O dai nhat nen
+     chu tran 42px khoi panel ca 2 co (scrollW 861 > clientW 818); dong
+     dai gio wrap trong o. Dong O cung rut gon thanh "(chu O)". */
+  white-space: normal;
 }
+/* Audit5-fix-ui (D#6): hint cuon cho bang phim — o 844 2 hang cuoi
+   (H, Esc) duoi fold ma khong co dau hieu nao. Sticky day panel (panel
+   la scroller) nen luon thay khi con noi dung phia duoi. */
+.controls-scroll-hint {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: 3px 4px;
+  border-radius: 4px;
+  background: rgba(8, 7, 6, 0.92);
+  color: #ffd070;
+  font-size: 0.8rem;
+  text-align: center;
+}
+.controls-scroll-hint[hidden] { display: none; }
 /* Audit2 1.5: nut dong trong bang phim — tren cam ung, nut cham an khi
    panel mo nen can nut dong rieng de thoat. */
 .controls-close {

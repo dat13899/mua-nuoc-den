@@ -326,6 +326,7 @@ export class UIController {
     this.skillDiaNames = [0, 1, 2, 3].map((i) => this.el('skillDiaName' + i));
     this.skillDias = Array.from(document.querySelectorAll('.dia[data-slot]')) as HTMLButtonElement[];
     this.controlsPanel = this.el('controlsPanel');
+    this.controlsPanel.addEventListener('scroll', () => this.updateControlsScrollHint(), { passive: true });
     // Audit2 1.5: nut dong trong panel — tren cam ung, nut cham (ke ca "?")
     // an khi panel mo nen can nut dong rieng de thoat.
     this.el('controlsCloseBtn').addEventListener('click', () => {
@@ -821,7 +822,18 @@ export class UIController {
     }
     // Audit2 4.1: panel phim mo thi an banner + checklist + prompt.
     this.refreshOverlayLayer();
+    this.updateControlsScrollHint();
     return opened;
+  }
+
+  /** Audit5-fix-ui (D#6): hint cuon cho bang phim — hien khi panel mo ma
+   *  con hang phia duoi (o 844 H/Esc duoi fold), an khi cuon toi day. */
+  private updateControlsScrollHint(): void {
+    const p = this.controlsPanel;
+    const hint = this.el('controlsScrollHint');
+    const open = !p.hasAttribute('hidden');
+    const moreBelow = open && p.scrollHeight > p.clientHeight + 4 && p.scrollTop + p.clientHeight < p.scrollHeight - 4;
+    hint.hidden = !moreBelow;
   }
 
   setLightButtonState(enabled: boolean) {
