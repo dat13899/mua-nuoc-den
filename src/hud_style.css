@@ -409,6 +409,27 @@ body.narrator-showing .chat-box {
   display: none !important;
 }
 
+/* A4-HUD (A13): dong trang thai trong khi tab chat khong co tin nao. */
+.chat-empty {
+  padding: 10px 4px;
+  font-size: 0.8rem;
+  color: var(--hud-dim, #8fa3b8);
+  font-style: italic;
+  text-align: center;
+}
+
+/* A4-HUD (A2): che do xay — an cac cum DOM de len thanh blueprint (ten
+   sung + banh skill de o 6-8 o 1280, nhan vung + nut M de o 7-8 o 844,
+   the meo); thanh blueprint la canvas nen chi co the giai quyet bang
+   cach an cac cum DOM nay, class body.build-mode do ui.setBuildModeOpen
+   bat/tat. Hop chat (.chat-box) KHONG nam o day — B10 (agent menu,
+   style.css) da an no khi xay, tranh rule trung. */
+body.build-mode #skills,
+body.build-mode #rightcol,
+body.build-mode .note-card {
+  display: none !important;
+}
+
 /* H5: hotbar DOM — 6 o bam duoc, goc trai-duoi (mockup bottom:28px). */
 #hotbar {
   position: absolute;
@@ -535,10 +556,13 @@ body.narrator-showing .chat-box {
 .bigWrap .cap {
   /* H5: cap tuyet doi (right:0, tren o lon) de khong keo rong bigWrap:
      cap 168px rong hon o lon 76px, de trong flow thi #skills rong 448px
-     va o thoi trai nhat cham dock o arena (12 o). */
+     va o thoi trai nhat cham dock o arena (12 o).
+     A4-HUD (A8): z-index 2 de cap-fire khong bi dinh kim cuong cua o
+     sung lon de giua dong chu. */
   position: absolute;
   right: 0;
   bottom: 100%;
+  z-index: 2;
   width: max-content;
   font-family: var(--font-display);
   font-size: 16px;
@@ -551,6 +575,10 @@ body.narrator-showing .chat-box {
   display: block;
   font-size: 13px;
   color: var(--hud-dim);
+  /* A4-HUD (A8): nen pill mo de chu doc duoc tren dinh kim cuong. */
+  background: rgba(8, 7, 6, 0.85);
+  padding: 0 6px;
+  border-radius: 4px;
 }
 
 .skill-charms {
@@ -647,11 +675,17 @@ body.narrator-showing .chat-box {
   display: none;
 }
 
-/* H4-3b: header tracker cao hon truoc (186px o desktop) nen body menu mo
-   rong phai ngan lai de panel khong tram dock — gioi han theo chieu cao
-   man hinh, toi thieu 120px de van doc duoc o man thap. */
-.quest-menu-body {
-  max-height: max(120px, calc(100vh - 620px));
+/* H4-3b + A4-HUD (A3): header tracker cao hon truoc (186px o desktop) nen
+   body menu mo rong phai ngan lai de panel khong tram dock/cum skill —
+   gioi han theo chieu cao man hinh, toi thieu 90px de van doc duoc o
+   man thap. Selector #rightcol de thang rule 38vh cu o style.css (A3:
+   38vh cho panel 374px o 1280, day y=713 de 39px dau cum skill; o 844
+   panel 182px, day y=414 vuot viewport 390, nhom PHU duoi fold). Hang
+   so 669px = header 186 + padding 8 + vung cum skill 126 + bien 10
+   (o 1280) — voi cap nay: 1280 day panel ~664 (cach cum skill 10px),
+   844 day ~384 (cach day viewport 6px), noi dung thua cuon trong body. */
+#rightcol .quest-menu-body {
+  max-height: max(90px, calc(100vh - 669px));
 }
 
 /* H4 (muc 2.2): dong "Dia bam" doi xuong duoi tracker. */

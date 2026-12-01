@@ -1,0 +1,61 @@
+// Self-check A4-HUD — khoa 12 fix mang A (HUD) cua audit 4.
+// Run: npx tsx scripts/check_audit4_hud.ts
+// (Khong noi vao chuoi `npm run check` o package.json — parent noi luc merge.)
+// A12 KHONG co assert (can user chot bang nhan theo gio hay theo cuong do nang).
+import { readFileSync } from 'node:fs';
+
+const ROOT = new URL('..', import.meta.url).pathname;
+const read = (p: string) => readFileSync(`${ROOT}${p}`, 'utf8');
+const html = read('index.html');
+const css = read('src/style.css');
+const hud = read('src/hud_style.css');
+const game = read('src/game.ts');
+const ui = read('src/ui.ts');
+const particles = read('src/particles.ts');
+
+const failures: string[] = [];
+let n = 0;
+function check(name: string, cond: boolean): void {
+  n++;
+  if (!cond) failures.push(name);
+  else console.log(`  OK ${name}`);
+}
+
+// A1: chat man thap dock trai-duoi, cao 200px, khong can giua man hinh.
+check('A1 chat 844 docked 200px', /\.chat-box\.chat-open \{[^}]*bottom: 132px;[^}]*height: 200px;/s.test(css));
+check('A1 khong con top:50% tren chat', !/\.chat-box\.chat-open \{[^}]*top: 50%;/s.test(css));
+// A2: che do xay an skills/rightcol/note; chat thuoc B10 (khong trung o day).
+check('A2 build-mode an skills/rightcol/note', /body\.build-mode #skills,\s*body\.build-mode #rightcol,\s*body\.build-mode \.note-card \{/.test(hud));
+check('A2 khong trung rule an chat cua B10', !/body\.build-mode \.chat-box/.test(hud));
+// A3: panel nhiem vu siet theo viewport, thang rule 38vh cu.
+check('A3 quest body cap 90px/669px', /#rightcol \.quest-menu-body \{\s*max-height: max\(90px, calc\(100vh - 669px\)\);/.test(hud));
+// A4: Esc dong bang phim truoc khi mo pause.
+check('A4 Esc dong keyhelp truoc pause', /if \(this\.ui\.isControlsHelpOpen\(\)\) \{\s*this\.ui\.toggleControlsHelp\(\);\s*return;\s*\}\s*this\.openPauseMenu\(\);/s.test(game));
+// A5: pauseDialog co phan tu scroll-hint (logic refreshScrollHint cua B se bat).
+const pauseBlock = html.slice(html.indexOf('id="pauseDialog"'), html.indexOf('id="pauseDialog"') + 2500);
+check('A5 pause co scroll-hint element', pauseBlock.includes('class="scroll-hint"'));
+// A6: bang phim cuon o man thap.
+check('A6 controls-panel max-height + overflow', /\.controls-panel \{[^}]*max-height: calc\(100vh - 160px\);[^}]*overflow-y: auto;/s.test(css));
+// A7: ban do lon gioi han theo viewport, chu thich trong mep duoi.
+check('A7 bigMapRect cap theo viewHeight', /private bigMapRect\(unit: number\)[\s\S]*?Math\.max\(120, this\.viewHeight - 206\)/.test(game));
+check('A7 caption trong mep duoi ban do', /o\.text\('BẢN ĐỒ · M để đóng', this\.viewWidth \/ 2, Math\.round\(r\.y0 \+ r\.Hm - o\.unit \* 9\)/.test(game));
+// A8: cap-fire co nen pill + z-index.
+check('A8 cap z-index 2', /\.bigWrap \.cap \{[^}]*z-index: 2;/s.test(hud));
+check('A8 cap-fire nen pill mo', /\.bigWrap \.cap \.cap-fire \{[^}]*background: rgba\(8, 7, 6, 0\.85\);/s.test(hud));
+// A9: chu noi dong 2 lech 26.
+check('A9 float offset 26', /y - Math\.min\(visibleInCluster, 1\) \* 26/.test(particles));
+// A10: the Meo trai-duoi vitals + keyframes khong con -50%.
+check('A10 note-card trai-duoi vitals', /\.note-card \{[^}]*left: 16px;[^}]*top: 132px;/s.test(css));
+check('A10 note-in chi truot doc', /@keyframes note-in \{\s*\/\*[\s\S]*?from \{ opacity: 0; transform: translateY\(12px\); \}/.test(css));
+// A11: dong FPS y co dinh o man thap.
+check('A11 FPS y=96 khi viewHeight<=500', /const fpsY = this\.viewHeight <= 500 \? 96 : Math\.round\(o\.unit \* 78\);/.test(game));
+// A13: tab chat trong co dong trang thai + CSS + trim giu placeholder.
+check('A13 applyChatFilter co chat-empty', /className = 'chat-empty'/.test(ui) && /Chưa có tin thưởng nào\./.test(ui));
+check('A13 CSS chat-empty', /\.chat-empty \{/.test(hud));
+check('A13 trim giu placeholder', /trim 60 tin nhung giu lai dong trang thai trong/.test(ui));
+
+console.log(`check_audit4_hud: ${n - failures.length}/${n} OK`);
+if (failures.length > 0) {
+  console.error(`FAIL: ${failures.join(' | ')}`);
+  process.exit(1);
+}
