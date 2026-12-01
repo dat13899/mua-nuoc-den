@@ -1410,6 +1410,8 @@ export class Game {
     // A#15: giam chop sang — set/no chi doi mau nhe thay vi chop trang.
     this.reduceFlash = s.reduceFlash ?? false;
     this.lighting.reduceFlash = this.reduceFlash;
+    // A428: toggle giam chop sang phu ca flash set toan man hinh trong weather.
+    this.weather.setReduceFlash(this.reduceFlash);
     this.glCompositor?.setEnabled(s.glPostFxEnabled);
     document.body.classList.toggle('crt-on', s.crtEnabled);
     this.sound.bgmEnabled = s.bgmEnabled;
