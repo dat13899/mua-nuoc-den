@@ -105,7 +105,9 @@ must(css, /body\.river-hud \.hud-panel\.controls-panel\s*\{[^}]*background:\s*rg
 must(css, /body\.overlay-open \.objective-panel\s*\{[^}]*display:\s*none/, 'CSS audit2 4.1: panel mo thi an panel muc tieu/checklist');
 must(css, /body\.overlay-open \.event-banner\s*\{[^}]*display:\s*none/, 'CSS audit2 4.1: panel mo thi an banner su kien');
 must(css, /body\.overlay-open \.intermission-bar\s*\{[^}]*display:\s*none/, 'CSS audit2 4.1: panel mo thi an nut hanh dong dai dong ho');
-must(css, /body\.prompt-nearby #riverChecklist\s*\{[^}]*display:\s*none/, 'CSS audit2 4.1: co prompt E thi checklist thu ve 1 dong');
+// Fix text quest menu: KHONG con quy tac prompt-nearby an body menu nua —
+// menu do user an mo phai giu nguyen khi co prompt E gan do (xem style.css).
+mustNot(css, /body\.prompt-nearby \.quest-menu-body/, 'CSS: khong duoc an body menu nhiem vu khi co prompt E');
 must(ui, /isOverlayOpen\(\)/, 'ui audit2 4.1: phai co isOverlayOpen');
 must(ui, /refreshOverlayLayer\(\)/, 'ui audit2 4.1: phai co refreshOverlayLayer');
 must(ui, /setBuildModeOpen\(/, 'ui audit2 4.1: phai co setBuildModeOpen (buildMode khong phai dialog)');
@@ -225,8 +227,10 @@ must(css, /\.village-pill \{\s*border-color: rgba\(127, 184, 168, 0\.45\);\s*col
 must(game, /icon: TACTICAL_ICONS\.shield \},\s*\{ id: 'DEN'.*icon: TACTICAL_ICONS\.light \}/s, 'game audit2 5.2: the Hoi dong lang co icon rieng (DE/DEN)');
 must(game, /icon: TACTICAL_ICONS\.heart \},\s*\{ id: 'DAN_BAC'.*icon: TACTICAL_ICONS\.grenade \}/s, 'game audit2 5.2: mon Ghe cho den co icon rieng (THUOC_TIEN/DAN_BAC)');
 mustNot(game, /icon: '' \}\)/, 'game audit2 5.2: khong con the nao gan icon rong');
-must(css, /\.river-checklist \{\s*\/\* Audit2 4\.2/, 'css audit2 4.2: checklist phai co pill rieng');
-must(css, /font-size: 0\.75rem;\s*font-weight: 600;\s*color: #d5deea;\s*background: rgba\(8, 7, 6, 0\.95\);\s*border: 1px solid rgba\(233, 220, 188, 0\.45\);/, 'css audit2 4.2: pill checklist nen toi dac + vien vang nhat, chu 0.75rem');
+// Fix text quest menu: checklist cu da thanh menu nhiem vu — pill dem tien do
+// (vang) la tuong duong cua pill checklist cu (nen toi dac + vien vang nhat).
+must(css, /\.quest-menu-count, \.quest-group-count \{/, 'css audit2 4.2: dem tien do nhiem vu phai co pill rieng');
+must(css, /background: rgba\(255, 210, 122, 0\.14\);\s*border: 1px solid rgba\(255, 210, 122, 0\.4\);/, 'css audit2 4.2: pill dem nhiem vu nen vang mo + vien vang, chu vang');
 must(html, /data-tab="offering" role="tab">HIẾN &amp; RÈN<\/button>/, 'html audit2 3.4: tab HIEN doi ten HIEN & REN');
 mustNot(html, /data-tab="dmg"/, 'html audit2 3.4: khong con tab REN rieng');
 mustNot(html, /data-pane="dmg"/, 'html audit2 3.4: khong con pane REN rieng');

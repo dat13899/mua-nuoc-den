@@ -36,14 +36,15 @@ for (const phrase of ['Hồn', 'phước', 'giữ lại một nửa', '◆', 'ph
 assert.ok(howto.includes('qua đêm an toàn +20 Hồn'), 'howto phai ghi Hon san +20/ dem');
 assert.ok(howto.includes('MỞ KHÓA'), 'howto phai ghi man MO KHOA');
 
-// Audit 5.2: muc tieu thuong truc duoi dai ngay/dem o map song + checklist ngay 1.
-must(html, /id="riverObjectivePanel"/, 'index.html thieu panel muc tieu song');
-must(html, /id="riverObjectiveText"/, 'index.html thieu dong muc tieu song');
-must(html, /id="riverChecklist"/, 'index.html thieu checklist dau game');
+// Audit 5.2 (Fix text quest menu): muc tieu thuong truc duoi dai ngay/dem o map
+// song thanh menu nhiem vu an mo rong (tom tat nhom CHINH + checklist ngay 1).
+must(html, /id="questMenuPanel"/, 'index.html thieu menu nhiem vu song');
+must(html, /id="questMainSummary"/, 'index.html thieu dong muc tieu song (tom tat nhom CHINH)');
+must(html, /id="questMainList"/, 'index.html thieu danh sach nhiem vu chinh dau game');
 must(css, /\.river-objective/, 'style.css thieu style panel muc tieu song');
-must(css, /\.river-checklist/, 'style.css thieu style checklist');
+must(css, /\.quest-item/, 'style.css thieu style muc nhiem vu (checklist cu)');
 must(ui, /riverObjective\?: \{ text: string; checklist\?:/, 'syncHUD phai nhan riverObjective');
-must(ui, /this\.riverObjectivePanel\.removeAttribute\('hidden'\)/, 'syncHUD phai hien panel muc tieu song');
+must(ui, /this\.questMenuPanel\.removeAttribute\('hidden'\)/, 'syncHUD phai hien menu nhiem vu song');
 must(game, /private riverObjective\(\)/, 'game phai co ham tinh muc tieu song');
 must(game, /Ngày 1: gom tre và dầu, dựng rào trước chập tối/, 'muc tieu ngay 1 phai dung noi dung goi y');
 must(game, /Đêm \$\{n\}: giữ làng tới sáng/, 'muc tieu dem phai co dang giu lang toi sang');

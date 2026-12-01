@@ -8042,7 +8042,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.silverAmmo,
       this.meta.data.meta.hon,
       this.meta.data.village.level,
-      this.riverObjective()
+      this.riverObjective(),
+      this.sideQuests()
     );
   }
 
@@ -8086,6 +8087,23 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       };
     }
     return { text };
+  }
+
+  /** Nhiem vu phu cho menu nhiem vu: nho viec cua dan lang + thu thach dem.
+   *  Phan loai theo ban chat (khong doi luat/phan thuong): nho viec + thu
+   *  thach la tuy chon, khac voi muc tieu chuong bat buoc o riverObjective().
+   *  Nhan giu nguyen dinh dang dong canvas cu (who: text + (tien do/muc)). */
+  private sideQuests(): { label: string; done: boolean; failed?: boolean }[] {
+    const out: { label: string; done: boolean; failed?: boolean }[] = [];
+    for (const r of this.requests) {
+      out.push({ label: `${r.who}: ${r.text}${r.goal > 1 ? ` (${r.progress}/${r.goal})` : ''}`, done: r.done });
+    }
+    if (this.dare) {
+      const d = this.dare;
+      const done = !d.failed && (d.kind === 'NO_TAKEN' || d.kind === 'DRY' ? false : d.n >= d.goal);
+      out.push({ label: `Thử thách: ${this.dareText()}`, done, failed: d.failed });
+    }
+    return out;
   }
 
   private handleInput(dt: number) {
@@ -19717,12 +19735,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const maxW = Math.max(200, this.viewWidth / 2 - 204);
     if (o.layoutText(text, size).width <= maxW) return text;
     let t = text;
-    while (t.length > 4 && o.layoutText(t + '…', size).width > maxW) t = t.slice(0, -1);
+    // Fix text: dau "..." ASCII thay "…" — "…" cua VT323 chi ~1.6px cao, gan
+    // nhu vo hinh nen dong bi cat trong nhu cat ngang tu (mat hau to "(0/3)").
+    while (t.length > 4 && o.layoutText(t + '...', size).width > maxW) t = t.slice(0, -1);
     // Audit2 2.9: cat theo ranh gioi tu — lui toi khoang trang gan nhat truoc
-    // khi gan "…" (truoc day cat cung giua tu, vd "chuẩ...").
+    // khi gan "..." (truoc day cat cung giua tu, vd "chuẩ...").
     const sp = t.lastIndexOf(' ');
     if (sp > 4) t = t.slice(0, sp);
-    return t + '…';
+    return t + '...';
   }
 
   private renderVillageHud(o: TextOverlay) {
@@ -19925,20 +19945,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const w = Math.round(u * 40);
         hudBar(ctx, x, y, w + u * 20, u * 7, x + u * 18, w, f, f < 0.25 ? (Math.floor(this.runClock * 3) % 2 ? DELTA_PALETTE.lanternSoft : DELTA_PALETTE.brick) : DELTA_PALETTE.lantern, u);
       });
+      // Fix text quest menu: nho viec + thu thach da chuyen vao menu nhiem vu
+      // (DOM, nhom PHU) — khong ve bang canvas o day nua de khoi trung lap
+      // va khoi bi cat (fitHudLine cat mat hau to tien do "(0/3)").
       const hideY = this.hidden ? 7 : 0;
-      this.requests.forEach((r, i) => {
-        const line = this.fitHudLine(o, `${r.done ? '✓' : '•'} ${r.who}: ${r.text}${r.goal > 1 ? ` (${r.progress}/${r.goal})` : ''}`, 5.5);
-        o.text(line, 14, Math.round(o.unit * (62 + hideY + i * 7)) + clusterShift, r.done ? '#9fe8a8' : '#f0e0b8', 5.5, 1, 'left');
-      });
       o.text('BỤNG', 14 + o.unit * 9, Math.round(o.unit * 52.5) + clusterShift, this.hunger < 25 ? '#ff9a7a' : '#f0d8a8', 6);
       if (this.leeches > 0) o.text(`🩸 Đỉa bám: ${this.leeches} con · lên bờ hoặc hơ đuốc để gỡ`, this.viewWidth / 2, Math.round(o.unit * 40), '#ff9a8a', 6);
-      if (this.dare) {
-        const d = this.dare;
-        const done = !d.failed && (d.kind === 'NO_TAKEN' || d.kind === 'DRY' ? false : d.n >= d.goal);
-        o.text(this.fitHudLine(o, `⚑ Thử thách: ${this.dareText()}`, 5.5), 14, Math.round(o.unit * (62 + hideY + this.requests.length * 7)) + clusterShift, d.failed ? '#ff9a7a' : done ? '#9fe8a8' : '#ffe0a0', 5.5, 1, 'left');
-      }
       const k = this.pantry;
-      if (k.CA + k.GAO + k.TRUNG + k.RAU > 0) o.text(this.fitHudLine(o, `Bếp: ${k.CA} cá · ${k.GAO} gạo · ${k.TRUNG} trứng${k.RAU ? ` · ${k.RAU} rau` : ''}`, 5.5), 14, Math.round(o.unit * (62 + hideY + this.requests.length * 7 + (this.dare ? 7 : 0))) + clusterShift, '#f0d8a8', 5.5, 0.9, 'left');
+      if (k.CA + k.GAO + k.TRUNG + k.RAU > 0) o.text(this.fitHudLine(o, `Bếp: ${k.CA} cá · ${k.GAO} gạo · ${k.TRUNG} trứng${k.RAU ? ` · ${k.RAU} rau` : ''}`, 5.5), 14, Math.round(o.unit * (62 + hideY)) + clusterShift, '#f0d8a8', 5.5, 0.9, 'left');
     }
     const sp = this.serpent;
     if (sp && sp.state !== 'DEAD') {

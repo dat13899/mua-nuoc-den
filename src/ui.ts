@@ -126,9 +126,24 @@ export class UIController {
   private intermissionText: HTMLElement;
 
   private objectivePanel: HTMLElement;
-  private riverObjectivePanel: HTMLElement;
-  private riverObjectiveText: HTMLElement;
-  private riverChecklist: HTMLElement;
+  private questMenuPanel: HTMLElement;
+  private questMenuHeader: HTMLElement;
+  private questMenuCount: HTMLElement;
+  private questMenuBody: HTMLElement;
+  private questMainToggle: HTMLElement;
+  private questMainCount: HTMLElement;
+  private questMainBody: HTMLElement;
+  private questMainSummary: HTMLElement;
+  private questMainList: HTMLElement;
+  private questSideToggle: HTMLElement;
+  private questSideCount: HTMLElement;
+  private questSideBody: HTMLElement;
+  private questSideList: HTMLElement;
+  // Fix text quest menu: trang thai mo/dong giu nguyen trong luc choi — chi
+  // doi khi nguoi choi an (khong tu dong khi co thong bao moi hay sync HUD).
+  private questMenuOpen = false;
+  private questMainOpen = true;
+  private questSideOpen = true;
   private objectiveText: HTMLElement;
 
   private bossPanel: HTMLElement;
@@ -212,9 +227,22 @@ export class UIController {
     this.intermissionText = this.el('intermissionText');
 
     this.objectivePanel = this.el('objectivePanel');
-    this.riverObjectivePanel = this.el('riverObjectivePanel');
-    this.riverObjectiveText = this.el('riverObjectiveText');
-    this.riverChecklist = this.el('riverChecklist');
+    this.questMenuPanel = this.el('questMenuPanel');
+    this.questMenuHeader = this.el('questMenuHeader');
+    this.questMenuCount = this.el('questMenuCount');
+    this.questMenuBody = this.el('questMenuBody');
+    this.questMainToggle = this.el('questMainToggle');
+    this.questMainCount = this.el('questMainCount');
+    this.questMainBody = this.el('questMainBody');
+    this.questMainSummary = this.el('questMainSummary');
+    this.questMainList = this.el('questMainList');
+    this.questSideToggle = this.el('questSideToggle');
+    this.questSideCount = this.el('questSideCount');
+    this.questSideBody = this.el('questSideBody');
+    this.questSideList = this.el('questSideList');
+    this.questMenuHeader.addEventListener('click', () => this.toggleQuestMenu());
+    this.questMainToggle.addEventListener('click', () => this.toggleQuestGroup('main'));
+    this.questSideToggle.addEventListener('click', () => this.toggleQuestGroup('side'));
     this.objectiveText = this.el('objectiveText');
 
     this.bossPanel = this.el('bossPanel');
@@ -375,6 +403,74 @@ export class UIController {
     return !this.eventBanner.hasAttribute('hidden');
   }
 
+  /** Menu nhiem vu: header hien dem tong tien do; body mo rong hien 2 nhom
+   *  (CHINH = muc tieu chuong bat buoc truoc, PHU = nho viec + thu thach
+   *  tuy chon sau). Chi render lai danh sach khi key thay doi (cache nhu
+   *  checklist cu); trang thai mo/dong khong bi reset khi sync. */
+  private renderQuestMenu(
+    main: { text: string; checklist?: { label: string; done: boolean }[] },
+    side: { label: string; done: boolean; failed?: boolean }[]
+  ): void {
+    const ck = main.checklist ?? [];
+    const mainDone = ck.filter((c) => c.done).length;
+    const sideDone = side.filter((s) => s.done).length;
+    const total = ck.length + side.length;
+    if (total > 0) {
+      this.questMenuCount.removeAttribute('hidden');
+      this.setCachedText('questCount', this.questMenuCount, `${mainDone + sideDone}/${total}`);
+    } else {
+      this.questMenuCount.setAttribute('hidden', '');
+    }
+    this.setCachedText('questMainSummary', this.questMainSummary, main.text);
+    const mainKey = ck.map((c) => `${c.done ? '1' : '0'}:${c.label}`).join('|');
+    if (this.lastHudCache['questMain'] !== mainKey) {
+      this.lastHudCache['questMain'] = mainKey;
+      this.questMainList.innerHTML = ck
+        .map((c) => `<div class="quest-item${c.done ? ' done' : ''}">${c.done ? '☑' : '☐'} ${c.label}</div>`)
+        .join('');
+    }
+    if (ck.length > 0) {
+      this.questMainCount.removeAttribute('hidden');
+      this.setCachedText('questMainCount', this.questMainCount, `${mainDone}/${ck.length}`);
+    } else {
+      this.questMainCount.setAttribute('hidden', '');
+    }
+    const sideKey = side.map((s) => `${s.failed ? 'F' : s.done ? '1' : '0'}:${s.label}`).join('|');
+    if (this.lastHudCache['questSide'] !== sideKey) {
+      this.lastHudCache['questSide'] = sideKey;
+      this.questSideList.innerHTML = side.length > 0
+        ? side.map((s) => `<div class="quest-item${s.done ? ' done' : ''}${s.failed ? ' failed' : ''}">${s.done ? '☑' : s.failed ? '✗' : '•'} ${s.label}</div>`).join('')
+        : '<div class="quest-item empty">Chưa có việc phụ — sáng mai dân làng sẽ nhờ.</div>';
+    }
+    if (side.length > 0) {
+      this.questSideCount.removeAttribute('hidden');
+      this.setCachedText('questSideCount', this.questSideCount, `${sideDone}/${side.length}`);
+    } else {
+      this.questSideCount.setAttribute('hidden', '');
+    }
+    this.applyQuestMenuState();
+  }
+
+  private applyQuestMenuState(): void {
+    this.questMenuHeader.setAttribute('aria-expanded', String(this.questMenuOpen));
+    this.questMenuBody.hidden = !this.questMenuOpen;
+    this.questMainToggle.setAttribute('aria-expanded', String(this.questMainOpen));
+    this.questMainBody.hidden = !this.questMainOpen;
+    this.questSideToggle.setAttribute('aria-expanded', String(this.questSideOpen));
+    this.questSideBody.hidden = !this.questSideOpen;
+  }
+
+  toggleQuestMenu(): void {
+    this.questMenuOpen = !this.questMenuOpen;
+    this.applyQuestMenuState();
+  }
+
+  toggleQuestGroup(which: 'main' | 'side'): void {
+    if (which === 'main') this.questMainOpen = !this.questMainOpen;
+    else this.questSideOpen = !this.questSideOpen;
+    this.applyQuestMenuState();
+  }
+
   showEventBanner(text: string, durationMs: number = 3200) {
     this.eventBanner.textContent = text;
     this.bannerDurationMs = durationMs;
@@ -472,8 +568,9 @@ export class UIController {
     this.refreshOverlayLayer();
   }
 
-  /** Audit2 4.1: co prompt E gan do thi checklist thu ve 1 dong (CSS
-   *  body.prompt-nearby an #riverChecklist, chi con tieu de muc tieu). */
+  /** Audit2 4.1 (Fix text quest menu): co prompt E gan do thi chi danh dau
+   *  body (de CSS khac dung neu can); menu nhiem vu do user an mo thi KHONG
+   *  tu thu lai — trang thai mo/dong giu nguyen. */
   setPromptNearby(nearby: boolean): void {
     if (nearby === this.promptNearby) return;
     this.promptNearby = nearby;
@@ -589,7 +686,8 @@ export class UIController {
     silverAmmo = 0,
     hon = 0,
     villageLevel = 1,
-    riverObjective?: { text: string; checklist?: { label: string; done: boolean }[] } | null
+    riverObjective?: { text: string; checklist?: { label: string; done: boolean }[] } | null,
+    sideQuests?: { label: string; done: boolean; failed?: boolean }[]
   ) {
     this.setCachedText('opBadge', this.hudOpBadge, player.operator.name);
     const portraitKey = `portrait_${player.operator.id}`;
@@ -730,25 +828,14 @@ export class UIController {
       this.objectivePanel.setAttribute('hidden', '');
     }
 
-    // Audit 5.2: muc tieu thuong truc o map song (arena: null -> an).
+    // Fix text quest menu (Audit 5.2 cu): muc tieu thuong truc o map song
+    // thanh menu an mo rong (arena: null -> an). Chi cap nhat noi dung +
+    // dem tien do; trang thai mo/dong giu nguyen khi sync.
     if (riverObjective) {
-      this.riverObjectivePanel.removeAttribute('hidden');
-      this.setCachedText('riverObj', this.riverObjectiveText, `🎯 ${riverObjective.text}`);
-      const ck = riverObjective.checklist;
-      if (ck && ck.length > 0) {
-        const key = ck.map((c) => `${c.done ? '1' : '0'}:${c.label}`).join('|');
-        if (this.lastHudCache['riverCk'] !== key) {
-          this.lastHudCache['riverCk'] = key;
-          this.riverChecklist.innerHTML = ck
-            .map((c) => `<span class="${c.done ? 'done' : ''}">${c.done ? '☑' : '☐'} ${c.label}</span>`)
-            .join(' · ');
-        }
-        this.riverChecklist.removeAttribute('hidden');
-      } else {
-        this.riverChecklist.setAttribute('hidden', '');
-      }
+      this.questMenuPanel.removeAttribute('hidden');
+      this.renderQuestMenu(riverObjective, sideQuests ?? []);
     } else {
-      this.riverObjectivePanel.setAttribute('hidden', '');
+      this.questMenuPanel.setAttribute('hidden', '');
     }
 
     if (activeBoss && !activeBoss.isDead) {

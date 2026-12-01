@@ -27,4 +27,19 @@ assert.ok(closeIdx > -1 && showIdx > -1, 'deployBtn phai co ca closeDialog(start
 assert.ok(closeIdx < showIdx, 'deployBtn phai dong menu TRUOC khi hien loading (closeDialog truoc showRunLoading)');
 assert.ok(deployBlock.includes('Fix text loading'), 'deployBtn thieu comment giai thich thu tu dong menu / hien loading');
 
+// Quest menu: panel muc tieu thanh menu nhiem vu an mo rong, chia 2 nhom
+// CHINH (muc tieu chuong) truoc, PHU (nho viec + thu thach) sau; moi nhom
+// thu gon/mo rieng; trang thai mo/dong giu nguyen khi sync.
+const gameSrc = fs.readFileSync(root + 'src/game.ts', 'utf8');
+const css = fs.readFileSync(root + 'src/style.css', 'utf8');
+assert.ok(html.includes('id="questMenuPanel"'), 'index.html thieu questMenuPanel');
+assert.ok(html.includes('id="questMenuHeader"') && html.includes('id="questMainToggle"') && html.includes('id="questSideToggle"'), 'quest menu thieu header/toggle chinh/phu');
+assert.ok(html.indexOf('id="questMainToggle"') < html.indexOf('id="questSideToggle"'), 'nhom CHINH phai dung truoc nhom PHU trong quest menu');
+assert.ok(!html.includes('id="riverObjectiveText"') && !html.includes('id="riverChecklist"'), 'index.html con panel muc tieu cu (riverObjectiveText/riverChecklist)');
+assert.ok(uiSrc.includes('sideQuests'), 'ui.ts syncHud phai nhan sideQuests (nhiem vu phu)');
+assert.ok(uiSrc.includes('questMenuOpen') && uiSrc.includes('toggleQuestMenu'), 'ui.ts thieu trang thai/toggle menu nhiem vu');
+assert.ok(gameSrc.includes('private sideQuests()'), 'game.ts thieu sideQuests() (nho viec + thu thach -> nhom PHU)');
+assert.ok(!gameSrc.includes('this.requests.forEach((r, i) =>'), 'game.ts con ve nho viec bang canvas (trung lap voi menu nhiem vu)');
+assert.ok(css.includes('.quest-menu-header'), 'style.css thieu CSS menu nhiem vu');
+
 console.log('check_text_ui: OK');

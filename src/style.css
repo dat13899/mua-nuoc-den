@@ -217,8 +217,12 @@ body.overlay-open .rotate-hint { display: none; }
    nam duoi dai dong ho, de len panel phim — an luon khi panel mo (chu cua
    no lo mo qua nen panel 0.96 alpha). */
 body.overlay-open .intermission-bar { display: none; }
-/* Audit2 4.1: co prompt E gan do thi checklist thu ve 1 dong (chi con tieu de muc tieu). */
-body.prompt-nearby #riverChecklist { display: none; }
+/* Fix text quest menu: KHONG an body menu khi co prompt E gan do nua.
+   Quy tac cu (audit2 4.1) hop ly voi checklist tu dong, nhung menu nay do
+   nguoi choi CHU DONG an mo — an di thi menu gan nhu khong bao gio mo duoc
+   trong lang (prompt hien suot khi dung gan meo/sap/NPC). Trang thai do
+   user an thang auto-hide; khi dialog/panel mo thi body.overlay-open van
+   an ca panel nhu cu. */
 
 .achievement-toast {
   top: 170px;
@@ -654,24 +658,66 @@ body.prompt-nearby #riverChecklist { display: none; }
   gap: 2px;
 }
 .river-objective[hidden] { display: none; }
-.river-checklist {
-  /* Audit2 4.2: checklist co pill rieng (nen toi dac + vien vang nhat) de
-     khoi lan vao banner muc tieu; co chu 0.75rem = 3/4 tieu de wave (1rem),
-     chu sang hon (#d5deea thay #8fa3b8 mo). */
-  display: block;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #d5deea;
-  background: rgba(8, 7, 6, 0.95);
-  border: 1px solid rgba(233, 220, 188, 0.45);
+/* Fix text quest menu: menu nhiem vu an mo rong (thay panel muc tieu tinh).
+   Mac dinh thu gon chi hien tieu de + dem tien do; an mo xem chi tiet 2 nhom
+   (CHINH truoc, PHU sau). Body mo rong gioi han chieu cao + cuon duoc de
+   khong che vitals/tien/minimap. Co chu theo thang chu thong nhat (tieu de
+   0.92rem / muc 0.8rem). Nut can pointer-events:auto vi hud-layer la none. */
+.quest-menu { pointer-events: auto; }
+.quest-menu-header, .quest-group-header {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-align: left;
+}
+.quest-menu-header { font-size: 0.92rem; color: var(--accent-teal); letter-spacing: 0.05em; }
+.quest-group-header { font-size: 0.8rem; color: #ffd27a; }
+.quest-menu-title, .quest-group-title { flex: 1; }
+.quest-menu-count, .quest-group-count {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: #ffd27a;
+  background: rgba(255, 210, 122, 0.14);
+  border: 1px solid rgba(255, 210, 122, 0.4);
   border-radius: 8px;
-  padding: 4px 10px;
-  line-height: 1.5;
+  padding: 1px 7px;
 }
-.river-checklist .done {
-  color: var(--accent-teal);
-  text-decoration: line-through;
+.quest-menu-caret { transition: rotate 0.15s ease; color: #ffd27a; }
+.quest-menu-header[aria-expanded="true"] .quest-menu-caret,
+.quest-group-header[aria-expanded="true"] .quest-menu-caret { rotate: 90deg; }
+.quest-menu-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  max-height: 38vh;
+  overflow-y: auto;
 }
+.quest-group { display: flex; flex-direction: column; gap: 3px; }
+.quest-group-list { display: flex; flex-direction: column; gap: 2px; padding-left: 2px; }
+.quest-summary {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #d5deea;
+}
+.quest-item {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #e8f0c8;
+}
+.quest-item.done { color: var(--accent-teal); text-decoration: line-through; }
+.quest-item.failed { color: #ff9a8a; }
+.quest-item.empty { color: #8fa3b8; font-style: italic; }
 
 .boss-panel {
   width: 100%;
@@ -2142,7 +2188,7 @@ body.river-hud .vitals-panel { min-width: 0; width: 190px; padding: 6px 8px; gap
 body.river-hud .progress-track { height: 5px; }
 body.river-hud .vital-value { font-family: var(--font-mono); font-size: 0.95rem; }
 body.river-hud .hud-op-portrait { width: 22px; height: 22px; }
-body.river-hud .center-stack { max-width: 360px; }
+body.river-hud .center-stack { max-width: 460px; }
 body.river-hud .wave-panel {
   background: none;
   text-align: center;

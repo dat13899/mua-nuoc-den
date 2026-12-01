@@ -289,9 +289,35 @@
               <span id="objectiveText">SÓNG ĐÀI: 0%</span>
             </section>
 
-            <section id="riverObjectivePanel" class="hud-panel objective-panel river-objective" hidden>
-              <span id="riverObjectiveText"></span>
-              <span id="riverChecklist" class="river-checklist" hidden></span>
+            <section id="questMenuPanel" class="hud-panel objective-panel river-objective quest-menu" hidden>
+              <button type="button" id="questMenuHeader" class="quest-menu-header" aria-expanded="false" aria-controls="questMenuBody">
+                <span class="quest-menu-title">🎯 NHIỆM VỤ</span>
+                <span id="questMenuCount" class="quest-menu-count" hidden></span>
+                <span class="quest-menu-caret" aria-hidden="true">▸</span>
+              </button>
+              <div id="questMenuBody" class="quest-menu-body" hidden>
+                <div class="quest-group">
+                  <button type="button" id="questMainToggle" class="quest-group-header" aria-expanded="true" aria-controls="questMainBody">
+                    <span class="quest-group-title">NHIỆM VỤ CHÍNH</span>
+                    <span id="questMainCount" class="quest-group-count" hidden></span>
+                    <span class="quest-menu-caret" aria-hidden="true">▸</span>
+                  </button>
+                  <div id="questMainBody" class="quest-group-body">
+                    <div id="questMainSummary" class="quest-summary"></div>
+                    <div id="questMainList" class="quest-group-list"></div>
+                  </div>
+                </div>
+                <div class="quest-group">
+                  <button type="button" id="questSideToggle" class="quest-group-header" aria-expanded="true" aria-controls="questSideBody">
+                    <span class="quest-group-title">NHIỆM VỤ PHỤ</span>
+                    <span id="questSideCount" class="quest-group-count" hidden></span>
+                    <span class="quest-menu-caret" aria-hidden="true">▸</span>
+                  </button>
+                  <div id="questSideBody" class="quest-group-body">
+                    <div id="questSideList" class="quest-group-list"></div>
+                  </div>
+                </div>
+              </div>
             </section>
 
             <section id="bossPanel" class="hud-panel boss-panel" aria-label="Máu trùm" hidden>
