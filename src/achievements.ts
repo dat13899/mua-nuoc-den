@@ -37,14 +37,14 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     id: 'WAVE_5',
     name: 'Qua Năm Con Nước',
     icon: '🎖️',
-    description: 'Trụ vững qua đợt thứ 5.',
+    description: 'Trụ vững qua đêm thứ 5.',
     rewardShards: 15,
   },
   {
     id: 'WAVE_10',
     name: 'Người Giữ Bến',
     icon: '👑',
-    description: 'Trụ vững qua đợt thứ 10.',
+    description: 'Trụ vững qua đêm thứ 10.',
     rewardShards: 35,
   },
   {

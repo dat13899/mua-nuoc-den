@@ -6791,7 +6791,7 @@ export class Game {
     this.input.clearAll();
     this.sound.setMusicIntensity('COMBAT');
     this.ui.showEventBanner(`🚀 ${this.player.operator.icon} ${this.player.operator.name.toUpperCase()} — ${getMapMeta(DELTA_MAP).name}`, 2800);
-    this.ui.announce('Đợt 1 ập tới');
+    this.ui.announce('Đêm 1 ập tới');
     this.syncAllUI();
   }
 
@@ -7932,7 +7932,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
     if (this.spawner.currentWave > prevWave) {
       this.updateMusicState();
-      this.ui.showEventBanner(`⚔️ ĐỢT ${this.spawner.currentWave} ẬP TỚI!`, 2600);
+      this.ui.showEventBanner(`⚔️ ĐÊM ${this.spawner.currentWave} ẬP TỚI!`, 2600);
     }
 
     if (this.spawner.justFinishedWave) {
