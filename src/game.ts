@@ -8244,6 +8244,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.sound.playSplashBig(0.5);
         }
         if (newZombie.type === ZombieType.BOSS) {
+          this.sound.playBossRoar();
           // G1 P0 (b): don khoang trong quanh diem spawn boss — dot chay co cao
           // trong ban kinh ~90 (chi o nao co co that; nuoc khong anh huong),
           // de boss troi len khong bi co che ngay tu dau.
@@ -8260,7 +8261,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
               if (dx * dx + dy * dy <= 90 * 90 && ch.grass[r * ch.cols + c]) ch.scorch[r * ch.cols + c] = 160;
             }
           }
-          this.sound.playBossRoar();
           this.addShake(12, 0.5);
           this.ui.showEventBanner(`⚠️ ${newZombie.getDisplayName()} TRỒI LÊN TỪ ĐÁY SÔNG!`, 4200);
           this.updateMusicState();
