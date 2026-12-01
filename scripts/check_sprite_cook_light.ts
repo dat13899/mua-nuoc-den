@@ -2,6 +2,7 @@
 // Run: node --import ./scripts/ts-resolve.mjs scripts/check_sprite_cook_light.ts
 import assert from 'node:assert/strict';
 import { DayCycle, coolK, coolColor, shadowFactor, darknessAt, coolKAt } from '../src/day_cycle.ts';
+import { cooledSkyAt } from '../src/river_backdrop.ts';
 
 const eq = (a: readonly number[], b: readonly number[], msg: string) =>
   assert.deepEqual([...a], [...b], msg);
@@ -78,5 +79,24 @@ for (let i = 0; i <= 100; i++) {
   for (const v of [...s.grade, ...s.amb]) assert.ok(Number.isFinite(v) && v >= 0 && v <= 255);
   assert.ok(s.k >= 0 && s.k <= 1);
   assert.ok(s.dark >= 0 && s.dark <= 0.64);
+}
+// --- Backdrop dong bo: troi lam lanh theo cung k voi grade trong map ---
+{
+  // Trua k=0: troi bang dung SKY_KEYS goc.
+  const [top, bot] = cooledSkyAt(0.25);
+  eq(top, [79, 143, 216], 'troi trua: top = SKY_KEYS goc (k=0)');
+  eq(bot, [196, 226, 240], 'troi trua: horizon = SKY_KEYS goc (k=0)');
+  // Nua dem k=1: troi lanh hon (bot B-R van lon, giu lanh xanh).
+  const [nt, nb] = cooledSkyAt(0.75);
+  eq(nt, [11, 16, 41], 'troi dem: top theo cong thuc');
+  eq(nb, [29, 40, 73], 'troi dem: horizon theo cong thuc');
+  // Chap toi: horizon bot do-cam so voi SKY_KEYS goc [232,90,48].
+  const [dt, db] = cooledSkyAt(0.5);
+  eq(dt, [60, 41, 77], 'troi chap toi: top theo cong thuc');
+  eq(db, [211, 93, 59], 'troi chap toi: horizon theo cong thuc');
+  // Binh minh: horizon bot do-cam so voi SKY_KEYS goc [240,128,80].
+  const [at, ab] = cooledSkyAt(0);
+  eq(at, [73, 88, 136], 'troi binh minh: top theo cong thuc');
+  eq(ab, [215, 129, 96], 'troi binh minh: horizon theo cong thuc');
 }
 console.log('check_sprite_cook_light: OK (grade theo cong thuc, trua pixel-perfect, dem lanh xanh B-R>=60)');

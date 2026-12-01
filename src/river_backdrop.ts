@@ -3,6 +3,8 @@
 // coconut palms, a band of far river with a passing sampan, and the near bank with stilt houses.
 // Below the map's north horizon (world y = 120) and past its other edges the river simply continues.
 
+import { coolColor, coolKAt } from './day_cycle';
+
 const HORIZON_WORLD_Y = 120;
 
 type RGB = [number, number, number];
@@ -40,6 +42,18 @@ function skyAt(t: number): [RGB, RGB] {
   return [SKY_KEYS[0][1], SKY_KEYS[0][2]];
 }
 
+/**
+ * P6: mau troi sau khi lam lanh theo cung k voi grade trong map
+ * (coolKAt(t01) — dong bo SKY_KEYS voi day_cycle.ts). Trua k = 0 nen
+ * troi trua bang dung SKY_KEYS goc; hoang hon/binh minh bot do-cam,
+ * dem lanh hon (nhu grade).
+ */
+export function cooledSkyAt(t01: number): [RGB, RGB] {
+  const [top, bot] = skyAt(t01);
+  const k = coolKAt(t01);
+  return [coolColor(top, k), coolColor(bot, k)];
+}
+
 /** Deterministic 0..1 noise */
 const h1 = (n: number) => {
   const s = Math.sin(n * 127.1) * 43758.5453;
@@ -61,7 +75,8 @@ export function renderRiverBackdrop(
   extraSky: boolean = false
 ) {
   const hy = Math.round((HORIZON_WORLD_Y - camY) * scale + viewH / 2);
-  let [top, bot] = skyAt(t01);
+  // P6: troi lam lanh theo cung k voi grade trong map (truoc khi tron bao).
+  let [top, bot] = cooledSkyAt(t01);
   const stormTop = hex('#3a424e');
   const stormBot = hex('#6a7480');
   top = mix(top, stormTop, storm * 0.8);
