@@ -110,4 +110,12 @@ assert.ok(grassSrc.includes('windSway(clock, k.x * 0.013 + k.seed * 6, 2 + wind 
 assert.ok(grassSrc.includes('const patch = Math.sin(x * 0.006'), 'sinh dong co (patch) phai giu nguyen');
 assert.ok(grassSrc.includes('const seed = Math.abs(Math.sin(x * 12.9898 + y * 78.233)'), 'sinh seed co phai giu nguyen');
 
+
+// --- P8-5: dien dien doc wind.ts ---
+const plantSrc = fs.readFileSync(root + 'src/plant_sprites.ts', 'utf8');
+assert.ok(plantSrc.includes("import { windSwayQ, WIND_FREQ_FAST } from './wind';"), 'plant_sprites chua import windSwayQ/WIND_FREQ_FAST');
+assert.ok(!plantSrc.includes('Math.sin(time * 1.3'), 'plant_sprites con sin(time*1.3) roi (dien dien)');
+assert.ok(plantSrc.includes('const sw = windSwayQ(time, x, wind * 1.5, WIND_FREQ_FAST);'), 'drawDienDien chua doc windSwayQ');
+assert.ok(plantSrc.includes('const x = Math.sin(n * 127.1) * 43758.5453;'), 'ham rnd (hash theo vi tri) phai giu nguyen');
+
 console.log('check_sprite_cook_p8: OK (1 nguon gio chung + dong nhat so hoc voi cong thuc cu)');

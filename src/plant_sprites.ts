@@ -3,6 +3,7 @@
 // state; a gentle bob or sway picks one of a few cached frames.
 
 import { bake, blit, footShadow, sh, type Pix } from './sprite_kit';
+import { windSwayQ, WIND_FREQ_FAST } from './wind'; // P8: 1 nguon gio chung
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -126,7 +127,7 @@ export function drawRaftRau(ctx: Ctx, x: number, y: number, fresh: boolean) {
 
 export function drawDienDien(ctx: Ctx, x: number, y: number, seed: number, bloom: boolean, wind: number, time: number) {
   footShadow(ctx, x, y, 40, 0.28);
-  const sw = Math.round(Math.sin(time * 1.3 + x) * wind * 1.5);
+  const sw = windSwayQ(time, x, wind * 1.5, WIND_FREQ_FAST); // P8: cu sin(time*1.3+x)*wind*1.5
   const b = bake(`diendien|${seed % 3}|${bloom ? 1 : 0}|${sw}`, 60, 60, 30, 58, (p) => {
     p.zoom(2);
     // a slender woody shrub with feathery pinnate leaves
