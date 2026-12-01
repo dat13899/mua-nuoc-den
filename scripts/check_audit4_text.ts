@@ -22,6 +22,19 @@ const requests = read('src/requests.ts');
 const strings = read('src/strings.ts');
 const operators = read('src/operators.ts');
 const meta = read('src/meta.ts');
+const ui = read('src/ui.ts');
+const omens = read('src/night_omens.ts');
+const character = read('src/character.ts');
+const perks = read('src/perks.ts');
+
+// Audit 5 D#8: quet "dot" tren toan src/ KE CA ui.ts — cat comment (// va /* */)
+// truoc khi kiem, vi 1 comment giai thich can bang o game.ts van dung tu "dot".
+const stripComments = (s: string): string =>
+  s
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+const srcNoComments = stripComments(srcAll);
+const htmlNoComments = stripComments(html);
 
 // #1 den long ma co dau (3 chuoi nguoi choi thay).
 must(game, /Treo đèn lồng ma cần 1 dầu/, '#1 chu noi thieu dau phai co dau');
@@ -37,7 +50,9 @@ must(meta, /ACHIEVEMENTS\.some\(\(a\) => a\.id === id\)/, '#2 save phai loc unlo
 // #3 phim T con song: hang T mo ta dung viec, khong con "(chi dau truong)".
 must(html, /<kbd>T<\/kbd> Dựng tháp súng/, '#3 hang T phai mo ta dung viec (dat thap sung)');
 mustNot(html, /chỉ đấu trường/, '#3 khong con nhan dau truong');
-// #4 "dot" -> "dem" o cac chuoi thuoc mang C (ui.ts thuoc mang B, khong khoa o day).
+// #4 "dot" -> "dem" o cac chuoi thuoc mang C.
+// Audit 5 D#8: check cu bo qua ui.ts nen sot "Dot moi sau X giay" — nay khoa
+// ca ui.ts: khong con "dot" ngoai comment o toan src/ + index.html.
 must(ach, /Trụ vững qua đêm thứ 5\./, '#4 thanh tich WAVE_5 phai dung dem');
 must(ach, /Trụ vững qua đêm thứ 10\./, '#4 thanh tich WAVE_10 phai dung dem');
 must(game, /Đêm 1 ập tới/, '#4 announce phai dung dem');
@@ -46,8 +61,15 @@ must(html, /VÀO ĐÊM NGAY \[Enter\]/, '#4 nut nghi phai dung dem');
 must(html, /ĐÊM ĐÃ QUA/, '#4 game over phai dung dem');
 must(html, /trước khi đêm sau ập tới/, '#4 dialog ngon nghe phai dung dem');
 mustNot(ach, /qua đợt thứ/, '#4 khong con "dot" trong thanh tich');
-// #5 BONG TRANG khop co che dan bac.
-must(game, /chỉ đạn bạc mới xuyên được/, '#5 banner BONG TRANG phai noi dan bac xuyen duoc');
+// #5 BONG TRANG khop co che that (Audit 5 F#7 — HOI QUY audit 4):
+// bong trang untargetable + dmgTakenMult=0, vong dan bo qua MOI zombie
+// untargetable nen dan bac cung khong cham duoc no; cach duy nhat la go mo
+// dinh du no ra khoi lang. Banner + diem TRANG_MAU phai noi dung co che nay
+// va KHONG duoc hua "dan bac xuyen duoc".
+must(game, /đạn không chạm được nó — gõ mõ đình dụ nó ra khỏi làng/, '#5/F#7 banner BONG TRANG phai noi dan khong cham duoc + go mo du');
+must(omens, /đạn không chạm được nó — gõ mõ đình dụ nó ra khỏi làng/, '#5/F#7 diem TRANG_MAU phai noi dan khong cham duoc + go mo du');
+mustNot(game, /đạn bạc mới xuyên được/, '#5/F#7 banner khong duoc hua dan bac xuyen duoc');
+mustNot(omens, /đạn bạc mới xuyên được/, '#5/F#7 diem khong duoc hua dan bac xuyen duoc');
 // #6 mo ta vai tro dan khong ro don vi code / so cap 1.
 must(folk, /trong tầm xa/, '#6 canh gac khong duoc ghi don vi world');
 must(folk, /càng lên cấp sửa càng nhanh/, '#6 tho khong duoc ghi so cap 1 co dinh');
@@ -99,4 +121,20 @@ must(html, /\(chữ O\)/, '#26 bang phim phai ghi ro phim chu O');
 must(html, /thưởng \+35%/, '#28 the MUA LU phai gon thanh +35%');
 must(html, /thưởng \+75%/, '#28 the NUOC DEN phai gon thanh +75%');
 
-console.log('check_audit4_text: OK (khoa 30 loi mang C, tru cac chuoi ui.ts thuoc mang B)');
+// Audit 5 D#8: chuoi "Dot moi" cuoi cung trong ui.ts phai la "Dem moi".
+must(ui, /Đêm mới sau \$\{Math\.ceil\(spawner\.intermissionTimer\)\} giây/, 'D#8 ui.ts phai ghi "Dem moi sau X giay"');
+mustNot(ui, /Đợt mới sau/, 'D#8 ui.ts khong con "Dot moi sau"');
+mustNot(srcNoComments, /[Đđ]ợt|ĐỢT/, 'D#8 khong con "dot" ngoai comment trong src/');
+mustNot(htmlNoComments, /[Đđ]ợt|ĐỢT/, 'D#8 khong con "dot" ngoai comment trong index.html');
+// Audit 5 D#9: nhan chi so da la GIAP thi chu noi + mo ta thuoc tinh cung la GIAP.
+must(game, /\+20 GIÁP/, 'D#9 chu noi ket lieu phai ghi +20 GIAP');
+must(game, /\+35 GIÁP/, 'D#9 chu noi nhat giap phai ghi +35 GIAP');
+must(character, /\+10 giáp tối đa/, 'D#9 mo ta Suc ben phai ghi "+10 giap toi da"');
+mustNot(game, /ÁO TƠI/, 'D#9 game.ts khong con "AO TOI" (chu noi da doi thanh GIAP)');
+for (const f of srcFiles) {
+  if (f === 'perks.ts') continue;
+  mustNot(read('src/' + f), /ÁO TƠI/, `D#9 "AO TOI" chi duoc con o perks.ts (ten perk vat pham), khong duoc o ${f}`);
+}
+must(perks, /tag: 'ÁO TƠI'/, 'D#9 ten perk "Va Ao Toi" + tag AO TOI la ten vat pham, giu nguyen');
+
+console.log('check_audit4_text: OK (khoa 30 loi mang C + F#7/D#8/D#9 audit 5)');

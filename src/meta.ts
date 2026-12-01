@@ -34,7 +34,7 @@ function def(key: MetaUpgradeKey, name: string, icon: string, maxRank: number, b
 
 export const META_UPGRADE_DEFS: MetaUpgradeDef[] = [
   def('hpRank', 'Thuốc Nam Bồi Bổ', '❤️', 10, 12, 10, (r) => `+${r * 12} máu tối đa`),
-  def('armorRank', 'Áo Tơi Gia Truyền', '🛡️', 10, 14, 10, (r) => `+${r * 12} áo tơi`),
+  def('armorRank', 'Áo Tơi Gia Truyền', '🛡️', 10, 14, 10, (r) => `+${r * 12} giáp`),
   def('cashRank', 'Hũ Bạc Của Má', '💵', 10, 10, 10, (r) => `mang theo thêm $${r * 35}`),
   def('critRank', 'Mắt Thợ Săn', '🎯', 10, 16, 12, (r) => `+${r * 3}% chí mạng`),
   def('speedRank', 'Sức Dân Chài', '⚡', 10, 14, 11, (r) => `chạy nhanh hơn ${r * 3}%`),

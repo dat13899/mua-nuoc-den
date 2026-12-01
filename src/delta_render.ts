@@ -4,7 +4,7 @@
 import { DeltaPoi } from './delta_world';
 import type { WallProp } from './types';
 import * as PO from './poi_sprites';
-import { bake, blit, footShadow, haloSprite, sh } from './sprite_kit';
+import { bake, blit, footShadow, haloSprite, shade } from './sprite_kit';
 import { windSwayQ } from './wind'; // P8: 1 nguon gio chung
 
 const snap = (v: number) => Math.round(v * 0.5) * 2;
@@ -925,7 +925,7 @@ export function renderGauge(ctx: CanvasRenderingContext2D, x0: number, y0: numbe
     p.zoom(2);
     // a whitewashed post with 0-100 marks and a red line at 73
     p.rect(2, 0, 3, 26, '#e8e0d0');
-    p.rect(2, 0, 1, 26, '#ffffff');
+    p.rect(2, 0, 1, 26, '#f2f0e8');
     for (let i = 0; i <= 10; i++) p.rect(2, 25 - Math.round((i / 10) * 24), i % 5 === 0 ? 3 : 2, 1, '#2b1d12');
     p.rect(1, 25 - Math.round(0.73 * 24), 5, 1, '#d9443a');
     p.px(3.5, 12, '#2b1d12'); // vach phu
@@ -1286,8 +1286,8 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r(pants, 2, -12, 4, 10);
       r('#3a2a1a', -4, -2, 4, 2);
       r('#3a2a1a', 2, -2, 4, 2);
-      r(sh(pants, 1.4), -3, -11, 1, 8); // nep gap ong quan
-      r(sh(pants, 1.4), 3, -11, 1, 8);
+      r(shade(pants, 1.4), -3, -11, 1, 8); // nep gap ong quan
+      r(shade(pants, 1.4), 3, -11, 1, 8);
       r('#0a0806', -4, -1, 4, 1); // de dep
       r('#0a0806', 2, -1, 4, 1);
       r('#6a4a2a', -3, -3, 2, 1); // quai dep
@@ -1299,7 +1299,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
     r(shirtLit, -6, -24 + lift, 4, 14);
     r(shirtLit, -6 + swayQ * 2, -12 + lift, 12, 2); // gau ao bay theo gio
     r('#1a1010', 2, -22 + lift, 2, 10);
-    const shirtD = sh(shirt, 0.7);
+    const shirtD = shade(shirt, 0.7);
     // Co ao tim, cuc tren nep, tui ao co nap nhu ao nguoi choi
     r(shirtD, -2, -24 + lift, 2, 2);
     r(shirtD, 4, -24 + lift, 2, 2);
@@ -1322,13 +1322,13 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
     r(skin, -4, -32 + lift, 8, 8);
     r('#1a1008', 0, -30 + lift, 2, 2);
     r('#1a1008', -3, -30 + lift, 2, 2); // mat thu hai
-    r('#ffffff', 0, -30 + lift, 1, 1); // anh sang trong mat
+    r('#ece4d2', 0, -30 + lift, 1, 1); // anh sang trong mat
     r('#1a1008', -3, -31 + lift, 2, 1); // long may
     r('#1a1008', 0, -31 + lift, 2, 1);
-    r('#ffffff', -3, -30 + lift, 1, 1);
+    r('#ece4d2', -3, -30 + lift, 1, 1);
     r(skin, -6, -32 + lift, 2, 3); // tai
     r(skin, 4, -32 + lift, 2, 3);
-    r(sh(skin, 0.72), 3, -28 + lift, 2, 2); // mui
+    r(shade(skin, 0.72), 3, -28 + lift, 2, 2); // mui
     r('#7a2a20', 0, -26 + lift, 3, 1); // mieng
     r('#7a2a20', -1, -27 + lift, 1, 1); // khoe mieng
     r('#7a2a20', 3, -27 + lift, 1, 1);
@@ -1418,7 +1418,7 @@ export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number
     p.fx(1, 4, 4, 5, fake ? '#7ae0a0' : '#ffcf6a');
     p.rect(0, 10, 6, 1, '#14100c');
     p.rect(0, 3, 6, 1, '#3a2a18'); // vien khung den
-    p.px(3, 6, '#ffffff'); // anh lua
+    p.px(3, 6, '#fff6c0'); // anh lua
   });
   // quang den tron mem (radial gradient) thay cho 2 rect vuong: ban dem rect cu
   // de lai vien vuong mo quanh ngon den; giu nguyen mau, alpha tam 0,18 va tam den

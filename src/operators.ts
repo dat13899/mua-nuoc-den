@@ -9,7 +9,7 @@ export const OPERATOR_CATALOG: OperatorConfig[] = [
     accentColor: '#38bdf8',
     jacketColor: '#1d4ed8',
     visorColor: '#38bdf8',
-    passiveText: 'Thêm 30 máu và 60 áo tơi đỡ đòn. Áo tự vá lại giữa các đêm. Quen sông nước: lội không chậm, nước không cuốn.',
+    passiveText: 'Thêm 30 máu và 60 giáp đỡ đòn. Áo tự vá lại giữa các đêm. Quen sông nước: lội không chậm, nước không cuốn.',
     ultimateName: 'PHÁO CỨU HỘ',
     ultimateDesc: 'Bắn ba trái pháo hiệu lên trời, đạn rơi trúng ngay chỗ anh ngắm.',
     ultimateCooldown: 24,

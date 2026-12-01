@@ -138,3 +138,109 @@ export const SHADOW_AMB = [
  *   ROOF_RAMP, SKIN_RAMP — theo phase tuong ung hoac ghi no.
  */
 export const RAMP_PRIORITY = ['WATER_RAMP', 'SHADOW_AMB', 'MUD_RAMP', 'LEAF_RAMP', 'ROOF_RAMP', 'SKIN_RAMP'] as const;
+
+/**
+ * Audit 5 B#11 — ramp lua + ramp cryo cho cac prop PNG (gom mau ve ramp chuan).
+ * Toan mau da co trong src/ (khong mau moi): lua dung mau den long / go chay,
+ * cryo dung mau hieu ung cyan co san trong game (#2de2e6 tia beam, #1b7394...).
+ */
+export const FIRE_RAMP = [
+  '#1a1008', // than cui chay den
+  '#7a2a20', // do sam toi
+  '#b8321e', // do lua (RED prop)
+  '#d94a38', // do cam lua
+  '#ff7a33', // cam lua
+  '#ffb84d', // vang den long (DELTA_PALETTE.lantern)
+  '#ffd27a', // vang nhat (DELTA_PALETTE.lanternSoft)
+  '#fff6c0', // loi lua trang am (thay #ffffff)
+] as const;
+
+/** Ramp cryo: thung lanh / vat lanh / cot dien — xanh bang lanh sang dan. */
+export const CRYO_RAMP = [
+  '#163242', // xanh den sau (WATER_RAMP abyss)
+  '#2a6a72', // xanh teal (ao SWIMMER)
+  '#1b7394', // xanh thep lanh
+  '#2de2e6', // cyan sang (tia beam trong game)
+  '#bdeef7', // cyan nhat (loi wisp)
+  '#e8fbff', // trang xanh lanh (mat wisp)
+] as const;
+
+/**
+ * Audit 5 B#3 — bang shade co ten, thay ham sh() nhan mau tu do luc chay.
+ * Moi muc: mau goc (key) -> { dark: ban toi (~x0.7), light: ban sang (~x1.25) }.
+ * Gia tri dark/light la mau literal DA CO trong src/ (snap tu ket qua sh()
+ * that ve mau gan nhat, ΔRGB toi da <= 13, hau het <= 8 — xem
+ * ~/workspace/audit5fix-scripts/analyze_sh.mjs), TRU 1 mau moi duy nhat:
+ * '#39cdbc' (ban sang cua ao teal nguoi choi #2fa89a, mau gan nhat da co
+ * lech toi Δ22). Ham shade() (src/sprite_kit.ts) chi tra ve mau trong bang
+ * nay hoac mau goc — khong bao gio sinh mau moi luc chay.
+ * Quy tac: them vat lieu moi thi them 1 muc o day, khong goi sh() truc tiep.
+ */
+export const SHADE_TABLE: Record<string, { dark: string; light: string }> = {
+  // Vat lieu prop lang (village_props.ts)
+  '#6a4a28': { dark: '#4a3218', light: '#8a6236' }, // WOOD
+  '#a8944a': { dark: '#7a6a3a', light: '#c8b890' }, // BAMBOO
+  '#b8964a': { dark: '#90723e', light: '#e8c060' }, // THATCH
+  '#b8321e': { dark: '#8a2a1e', light: '#e83a2a' }, // RED
+  '#8a8478': { dark: '#5c5a52', light: '#9a8a7a' }, // STONE
+  '#3a7ac8': { dark: '#2a5a9a', light: '#3a7ac8' }, // ghe nhua xanh / vong ham moc
+  '#c83a3a': { dark: '#992b2b', light: '#c83a3a' }, // ghe nhua do
+  '#e8c040': { dark: '#a88a2a', light: '#e8c040' }, // ghe nhua vang / vong ham moc
+  '#c83a2a': { dark: '#a8321e', light: '#c83a2a' }, // vong ham moc do
+  '#e8e0d0': { dark: '#b8b2a4', light: '#e8e0d0' }, // vong ham moc kem
+  // Ao dan lang theo vai (delta_render.ts) — light la shirtLit co san
+  '#7a4a8a': { dark: '#4c3a5e', light: '#9a6aaa' }, // HEALER
+  '#8a5a2a': { dark: '#5e4420', light: '#aa7a3a' }, // LAMPWRIGHT
+  '#a84a3a': { dark: '#7a3a28', light: '#c86a52' }, // COOK
+  '#3a7a6a': { dark: '#2e4a48', light: '#5a9a86' }, // WASH
+  '#c86a1a': { dark: '#8a4a1a', light: '#e08a2a' }, // VENDOR
+  '#3a5a8a': { dark: '#2e4166', light: '#5a7aaa' }, // FISHER
+  '#2a2420': { dark: '#1e1a16', light: '#3a3630' }, // quan dan lang
+  '#d8a878': { dark: '#9a7a52', light: '#e8b890' }, // da dan lang
+  // Da operator (sprite_gen.ts)
+  '#c98e5c': { dark: '#9a7444', light: '#d8a868' },
+  '#d29a68': { dark: '#a37a4c', light: '#e0b070' },
+  '#e0ad80': { dark: '#a9845c', light: '#f0c890' },
+  '#c99468': { dark: '#9a7550', light: '#d8a878' },
+  // Ao operator
+  '#2fa89a': { dark: '#2a6a72', light: '#39cdbc' }, // VANGUARD (light la mau moi duy nhat)
+  '#86643e': { dark: '#5a4a2a', light: '#a37a4c' }, // TECHNICIAN
+  '#8e322b': { dark: '#6a2a1e', light: '#a8402e' }, // PYRO
+  '#2e2c36': { dark: '#22202a', light: '#3a3644' }, // PHANTOM
+  // Quan operator
+  '#26221e': { dark: '#1e1a16', light: '#3a3630' },
+  '#2a2620': { dark: '#1e1a16', light: '#3a3630' },
+  '#18171c': { dark: '#141218', light: '#2e2c36' },
+  // Khan/mu operator
+  '#e2cf96': { dark: '#a89868', light: '#fff6c0' }, // NON_LA
+  '#3a6a5a': { dark: '#2e4a48', light: '#4a7a72' }, // BANDANA
+  '#c9443a': { dark: '#8e322b', light: '#f05a4a' }, // TURBAN
+  '#363440': { dark: '#2a2632', light: '#45454e' }, // HOOD
+  // Ao rao Nguoi Chim (sprite_gen.ts) — dark ~x0.68, light ~x1.2
+  '#55553f': { dark: '#3a3a2a', light: '#6a6050' }, // WALKER
+  '#6a3c30': { dark: '#4a3020', light: '#7a5230' }, // RUNNER
+  '#2a6a72': { dark: '#1e4250', light: '#3a7a8a' }, // SWIMMER
+  '#7a8a6a': { dark: '#5a5a4a', light: '#8a9a72' }, // GRABBER
+  '#1e3a5a': { dark: '#1a2438', light: '#2a4a6e' }, // DIVER
+  '#3a4a2a': { dark: '#26301a', light: '#4a5a32' }, // CLIMBER
+  '#5a3a28': { dark: '#3a2a1a', light: '#6b4a2c' }, // CHARGER
+  '#3e4a52': { dark: '#2a2e34', light: '#4a5a68' }, // TANK
+  '#4e3c2a': { dark: '#33281e', light: '#5a4630' }, // EXPLODER
+  // Ao rao mat sau (sh(clothD, 0.8) — clothD la ket qua dark o tren)
+  '#3a3a2a': { dark: '#2a2a1e', light: '#3a3a2a' },
+  '#4a3020': { dark: '#3a2818', light: '#4a3020' },
+  '#1e4250': { dark: '#163242', light: '#1e4250' },
+  '#5a5a4a': { dark: '#4a463e', light: '#5a5a4a' },
+  '#1a2438': { dark: '#141c2e', light: '#1a2438' },
+  '#26301a': { dark: '#1e2418', light: '#26301a' },
+  '#3a2a1a': { dark: '#2e2012', light: '#3a2a1a' },
+  '#2a2e34': { dark: '#24242a', light: '#2a2e34' },
+  '#33281e': { dark: '#2a2018', light: '#33281e' },
+  // Thit Nguoi Chim + mat phat sang + than bo
+  '#64796a': { dark: '#4e6658', light: '#64796a' }, // FD flesh-dark
+  '#4a5c50': { dark: '#3e5248', light: '#4a5c50' }, // FDD flesh-deep
+  '#f2ffb0': { dark: '#8a9a6a', light: '#f2ffb0' }, // EYE
+  '#4a3826': { dark: '#34281a', light: '#4a3826' }, // BURROWER body
+  '#8ea592': { dark: '#64796a', light: '#8ea592' }, // SPITTER body (F)
+  '#2f4038': { dark: '#22302a', light: '#2f4038' }, // STALKER body
+} as const;

@@ -4,6 +4,7 @@
 // animation frame in the key) and `blit` draws it pixel-snapped at world scale.
 
 import { DELTA_FINISH } from './palette';
+import { SHADE_TABLE } from './style_ref';
 
 export type Col = string | number;
 
@@ -26,6 +27,24 @@ export function sh(c: Col, f: number, blue = 0): number {
   const g = Math.min(255, Math.round(((v >> 8) & 0xff) * f));
   const b = Math.min(255, Math.round(((v >> 16) & 0xff) * f + blue));
   return ((0xff << 24) | (b << 16) | (g << 8) | r) >>> 0;
+}
+
+function toHex(c: Col): string {
+  if (typeof c === 'string') return c.toLowerCase();
+  const h = (v: number): string => v.toString(16).padStart(2, '0');
+  return '#' + h(c & 0xff) + h((c >> 8) & 0xff) + h((c >> 16) & 0xff);
+}
+
+/** Audit 5 B#3 — thay sh() nhan mau tu do: shade CHI tra ve mau co ten trong
+ *  SHADE_TABLE (src/style_ref.ts) hoac mau goc, khong bao gio sinh mau moi
+ *  luc chay. f trong [0.9, 1.1] ~ mau goc; f < 0.9 lay `dark`, f > 1.1 lay
+ *  `light`. Base khong co trong bang thi tra ve mau goc (an toan, khong
+ *  sinh mau). Dung cho sprite bake (goi 1 lan luc bake, khong phai moi khung). */
+export function shade(c: Col, f: number): number {
+  if (f >= 0.9 && f <= 1.1) return val(c);
+  const e = SHADE_TABLE[toHex(c)];
+  if (!e) return val(c);
+  return val(f < 0.9 ? e.dark : e.light);
 }
 
 export class Pix {

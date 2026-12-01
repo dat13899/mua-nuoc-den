@@ -6,7 +6,7 @@
 import type { SpriteSheetMeta } from './assets';
 import { OperatorId, ZombieType } from './types';
 import { DELTA_PALETTE } from './palette';
-import { Pix, sh, val } from './sprite_kit';
+import { Pix, shade, val } from './sprite_kit';
 
 type Plot = (x: number, y: number, w: number, h: number, c: string) => void;
 
@@ -97,9 +97,9 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
   // nhan vat giu dung 52 world cao, chi them chi tiet that (mat, ao, khan, giay...).
   const cx = CX + (p.lean ?? 0);
   const skin = val(s.skin);
-  const skinD = sh(skin, 0.78);
-  const shirtD = sh(s.shirt, 0.7);
-  const shirtL = sh(s.shirt, 1.22);
+  const skinD = shade(skin, 0.78);
+  const shirtD = shade(s.shirt, 0.7);
+  const shirtL = shade(s.shirt, 1.22);
   const by = 20 + p.bob; // vai
   const hy = by - 12; // dinh dau
 
@@ -108,21 +108,21 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
     for (let i = 0; i < 12; i++) g.px(cx - 6 - (i > 6 ? p.flap : 0), hy + 8 + i, i % 2 ? HAIR : '#2e241c');
     g.px(cx - 6 - (p.flap > 0 ? 1 : 0), hy + 20, '#c9443a'); // day buoc bim do
   }
-  if (s.hat === 'HOOD') g.rect(cx - 8 - p.flap, by, 6, 12 - p.flap, sh(s.hatColor, 0.8)); // ao choang
+  if (s.hat === 'HOOD') g.rect(cx - 8 - p.flap, by, 6, 12 - p.flap, shade(s.hatColor, 0.8)); // ao choang
 
   // Quan den ong rong va chan tran di dep
   const leg = (dx: number, lift: number, back: boolean) => {
     const x = cx - 4 + dx + (back ? -2 : 2);
     const top = by + 12;
     const bot = FOOT - lift;
-    const c = back ? sh(s.pants, 0.78) : val(s.pants);
+    const c = back ? shade(s.pants, 0.78) : val(s.pants);
     g.rect(x, top, 6, bot - top, c);
-    if (!back) g.px(x + 2, top + 2, sh(s.pants, 1.6)); // nep gap ong quan
-    if (!back) g.px(x + 2, top + 6, sh(s.pants, 0.85));
-    if (!back) g.px(x + 3, top + 4, sh(s.pants, 0.8)); // nep gap goi
-    g.rect(x, bot - 4, 6, 2, back ? sh(s.pants, 1.1) : sh(s.pants, 1.9)); // gau quan xan
-    if (!back) g.px(x + 4, bot - 3, sh(s.pants, 1.4)); // soi chi so
-    g.rect(x, bot, 6, 2, back ? sh(skin, 0.62) : skinD); // ban chan
+    if (!back) g.px(x + 2, top + 2, shade(s.pants, 1.6)); // nep gap ong quan
+    if (!back) g.px(x + 2, top + 6, shade(s.pants, 0.85));
+    if (!back) g.px(x + 3, top + 4, shade(s.pants, 0.8)); // nep gap goi
+    g.rect(x, bot - 4, 6, 2, back ? shade(s.pants, 1.1) : shade(s.pants, 1.9)); // gau quan xan
+    if (!back) g.px(x + 4, bot - 3, shade(s.pants, 1.4)); // soi chi so
+    g.rect(x, bot, 6, 2, back ? shade(skin, 0.62) : skinD); // ban chan
     g.px(x + 1, bot, '#3a2a1a'); // quai dep
     g.px(x + 3, bot, '#3a2a1a'); // quai dep giua
     g.px(x + 4, bot, '#3a2a1a');
@@ -164,8 +164,8 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
   g.px(cx + 5, by + 10, shirtD);
   // Mieng va bang vai khac, moi nguoi mot cho
   const patchY = by + 2 + (s.shirt.charCodeAt(2) % 3) * 2;
-  g.rect(cx - 2, patchY, 2, 2, sh(s.pants, 1.8));
-  g.px(cx - 1, patchY, sh(s.pants, 1.5));
+  g.rect(cx - 2, patchY, 2, 2, shade(s.pants, 1.8));
+  g.px(cx - 1, patchY, shade(s.pants, 1.5));
   // That lung do gach that nut ben hong, duoi day dung dua
   g.rect(cx - 6, by + 12, 14, 2, DELTA_PALETTE.brick);
   g.px(cx - 6, by + 12, '#b0503a');
@@ -191,7 +191,7 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
   g.px(cx - 4, hy + 8, HAIR); // toc mai
   g.px(cx + 2, hy + 2, HAIR); // soi toc ru tran
   g.rect(cx - 4, hy + 4, 2, 3, skinD); // tai
-  g.px(cx - 3, hy + 5, sh(skin, 0.6)); // trong tai
+  g.px(cx - 3, hy + 5, shade(skin, 0.6)); // trong tai
   g.px(cx + 1, hy + 3, HAIR); // long may
   g.px(cx + 2, hy + 3, HAIR);
   g.px(cx + 3, hy + 3, HAIR);
@@ -200,7 +200,7 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
   if (!p.blink && !p.hurt) g.fx(cx + 2, hy + 4, 1, 1, '#f4ecd8'); // anh mat
   g.rect(cx + 6, hy + 4, 2, 2, skin); // mui
   g.px(cx + 7, hy + 6, skinD);
-  g.px(cx + 4, hy + 6, sh(skin, 1.12)); // go ma
+  g.px(cx + 4, hy + 6, shade(skin, 1.12)); // go ma
   if (p.hurt) {
     g.rect(cx + 4, hy + 6, 2, 2, '#5a1a14'); // vet bam
     g.px(cx + 2, hy + 2, '#16100c');
@@ -208,7 +208,7 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
   g.rect(cx - 2, hy + 8, 8, 2, skinD); // cam va co
   g.rect(cx + 2, hy + 8, 3, 1, p.hurt ? '#5a1a14' : '#7a2a20'); // mieng (ve sau cam de khoi bi cam che)
   g.px(cx + 7, hy + 5, '#3a2418'); // lo mui
-  g.px(cx + 3, hy + 9, sh(skin, 0.85)); // moi duoi
+  g.px(cx + 3, hy + 9, shade(skin, 0.85)); // moi duoi
 
   switch (s.hat) {
     case 'NON_LA': {
@@ -219,9 +219,9 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
           const y = hy - 6 + i * 2 + k;
           const x0 = cx - hw[i];
           const wd = hw[i] * 2 + 2;
-          g.rect(x0, y, wd, 1, sh(s.hatColor, i % 2 ? 0.93 : 1));
-          g.rect(x0, y, Math.ceil(wd * 0.35), 1, sh(s.hatColor, 1.1));
-          g.rect(x0 + wd - Math.ceil(wd * 0.3), y, Math.ceil(wd * 0.3), 1, sh(s.hatColor, 0.74));
+          g.rect(x0, y, wd, 1, shade(s.hatColor, i % 2 ? 0.93 : 1));
+          g.rect(x0, y, Math.ceil(wd * 0.35), 1, shade(s.hatColor, 1.1));
+          g.rect(x0 + wd - Math.ceil(wd * 0.3), y, Math.ceil(wd * 0.3), 1, shade(s.hatColor, 0.74));
         }
       }
       g.rect(cx - 11, hy + 3, 22, 1, '#7c6438'); // mep vanh
@@ -234,9 +234,9 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
     }
     case 'BANDANA':
       g.rect(cx - 4, hy - 2, 10, 4, s.hatColor);
-      g.px(cx - 3, hy + 1, sh(s.hatColor, 1.25)); // nep gap khan
-      g.px(cx - 6, hy, sh(s.hatColor, 0.8)); // nut that sau gay
-      g.px(cx - 8 - p.flap, hy + 2, sh(s.hatColor, 0.8)); // duoi khan
+      g.px(cx - 3, hy + 1, shade(s.hatColor, 1.25)); // nep gap khan
+      g.px(cx - 6, hy, shade(s.hatColor, 0.8)); // nut that sau gay
+      g.px(cx - 8 - p.flap, hy + 2, shade(s.hatColor, 0.8)); // duoi khan
       g.rect(cx, hy - 2, 6, 2, '#8a6a3a'); // kinh bao ho tren tran
       g.px(cx + 1, hy - 2, '#9ad0e0');
       g.px(cx + 4, hy - 2, '#9ad0e0');
@@ -244,17 +244,17 @@ function drawFolk(g: Pix, s: FolkStyle, p: Pose) {
       break;
     case 'TURBAN':
       g.rect(cx - 6, hy - 4, 14, 6, s.hatColor);
-      g.px(cx - 2, hy - 3, sh(s.hatColor, 0.72)); // nep khan
-      g.px(cx + 2, hy - 2, sh(s.hatColor, 0.72));
-      g.px(cx + 5, hy - 3, sh(s.hatColor, 0.72));
-      g.rect(cx - 4, hy - 4, 10, 2, sh(s.hatColor, 1.25));
+      g.px(cx - 2, hy - 3, shade(s.hatColor, 0.72)); // nep khan
+      g.px(cx + 2, hy - 2, shade(s.hatColor, 0.72));
+      g.px(cx + 5, hy - 3, shade(s.hatColor, 0.72));
+      g.rect(cx - 4, hy - 4, 10, 2, shade(s.hatColor, 1.25));
       g.fx(cx + 2, hy - 3, 2, 2, '#e8c040'); // hat cuom tren khan
       break;
     case 'HOOD':
       g.rect(cx - 2, hy - 4, 4, 2, s.hatColor); // chop mu
       g.rect(cx - 6, hy - 2, 14, 4, s.hatColor);
       g.rect(cx - 6, hy + 2, 6, 10, s.hatColor);
-      g.rect(cx, hy + 2, 6, 4, sh(skin, 0.62));
+      g.rect(cx, hy + 2, 6, 4, shade(skin, 0.62));
       g.rect(cx, hy + 6, 8, 4, '#22202a'); // mat na
       g.fx(cx + 2, hy + 4, 2, 2, '#b8f0c4');
       break;
@@ -378,8 +378,8 @@ export function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
   const hip = foot - o.legH + bob;
   const top = hip - o.torsoH + 1;
   const bloat = o.bloat ?? 0;
-  const clothD = sh(o.cloth, 0.68);
-  const clothL = sh(o.cloth, 1.2);
+  const clothD = shade(o.cloth, 0.68);
+  const clothL = shade(o.cloth, 1.2);
   const lw = 3 + (bloat > 2 ? 2 : 0);
 
   const leg = (back: boolean) => {
@@ -389,9 +389,9 @@ export function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
     const lx = cx - 2 + dx + (back ? -1 : 1);
     g.rect(lx, hip, lw, foot - hip - lift, back ? FDD : FD);
     const rag = Math.round(o.legH * 0.5);
-    g.rect(lx, hip, lw, rag, back ? sh(clothD, 0.8) : clothD);
+    g.rect(lx, hip, lw, rag, back ? shade(clothD, 0.8) : clothD);
     g.px(lx + ((f + (back ? 1 : 0)) % lw), hip + rag, clothD);
-    g.rect(lx, foot - 1 - lift, lw + 1, 2, back ? sh(FDD, 0.85) : FDD);
+    g.rect(lx, foot - 1 - lift, lw + 1, 2, back ? shade(FDD, 0.85) : FDD);
     if (!back) g.px(lx + 1.5, hip + 2.5, FDD); // vet nut chay doc chan
   };
   leg(true);
@@ -401,7 +401,7 @@ export function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
   const shoulderL = cx - (o.torsoW >> 1) + o.lean;
   const armLen = Math.round(o.torsoH * 0.85);
   g.rect(shoulderL - 1 + swing, top + 2, 2 + (bloat > 2 ? 1 : 0), armLen, FDD);
-  g.rect(shoulderL - 1 + swing, top + 2 + armLen, 2, 2, sh(FDD, 0.85));
+  g.rect(shoulderL - 1 + swing, top + 2 + armLen, 2, 2, shade(FDD, 0.85));
 
   leg(false);
 
@@ -429,9 +429,9 @@ export function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
   // Da rua o mat do 2x: vet nut, vảy bong va mang thit thoi lo ro tren nguc
   g.px(cx - 2.5, top + 2.5, FDD);
   g.px(cx + 1.5, top + 4.5, FDD);
-  g.rect(cx - 1.5, top + 3.5, 2, 0.5, sh(FD, 0.85));
+  g.rect(cx - 1.5, top + 3.5, 2, 0.5, shade(FD, 0.85));
   g.px(cx + 2.5, top + 1.5, FL);
-  g.px(cx - 0.5, top + 5.5, sh(FDD, 0.9));
+  g.px(cx - 0.5, top + 5.5, shade(FDD, 0.9));
   for (let i = 0; i < hemW; i++) if ((i * 3 + f) % 4 === 0) g.rect(hemX + i, top + o.torsoH, 1, 1 + (i % 2), clothD); // hanging threads
   if (o.net)
     for (const [bx, by] of [
@@ -489,8 +489,8 @@ export function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
   g.px(hcx + 0.5, crown + 1.5, HAIR_WET_L); // soi toc uot loe ra
   g.px(hcx - 1.5, crown + 5.5, WEED);
   g.fx(hcx + 1, hcy - 1, 2, 1, EYE);
-  g.fx(hcx + 3, hcy - 1, 1, 1, sh(EYE, 0.75));
-  g.fx(hcx + 0.5, hcy - 1.5, 1, 0.5, sh(EYE, 0.6)); // quang mat phat sang
+  g.fx(hcx + 3, hcy - 1, 1, 1, shade(EYE, 0.75));
+  g.fx(hcx + 0.5, hcy - 1.5, 1, 0.5, shade(EYE, 0.6)); // quang mat phat sang
   g.fx(hcx + 2.5, hcy - 0.5, 0.5, 0.5, EYE);
 
   // Front arm reaching for you, clawed fingers twitching
@@ -600,7 +600,7 @@ export function drawCrawler(g: Pix, o: { w: number; h: number; body: string; roo
     for (let i = 0; i < 3; i++) g.line(hipX - 2, hipY + i, hipX - 6 - ((i + f) % 3), foot - 2 + i, '#33281e'); // trailing roots
   // Sloping torso in rags, spine knuckles along the top
   g.line(hipX, hipY, shX, shY, o.body, 5);
-  g.line(hipX, hipY + 2, shX, shY + 2, sh(o.body, 0.72), 2);
+  g.line(hipX, hipY + 2, shX, shY + 2, shade(o.body, 0.72), 2);
   for (let i = 1; i < 6; i++) {
     const x = Math.round(hipX + ((shX - hipX) * i) / 6);
     const y = Math.round(hipY + ((shY - hipY) * i) / 6) - 3;
@@ -662,8 +662,8 @@ export function drawCrawler(g: Pix, o: { w: number; h: number; body: string; roo
     g.px(shX + 8, foot - 2, DELTA_PALETTE.mud);
   }
   g.fx(hx + 1, hy - 1, 2, 1, o.roots ? '#e8d070' : EYE);
-  g.fx(hx + 3, hy - 1, 1, 1, o.roots ? '#c8a850' : sh(EYE, 0.75));
-  g.fx(hx + 0.5, hy - 1.5, 1, 0.5, o.roots ? '#c8a850' : sh(EYE, 0.6)); // quang mat
+  g.fx(hx + 3, hy - 1, 1, 1, o.roots ? '#c8a850' : shade(EYE, 0.75));
+  g.fx(hx + 0.5, hy - 1.5, 1, 0.5, o.roots ? '#c8a850' : shade(EYE, 0.6)); // quang mat
   g.px(hx + 4.5, hy + 3.5, FDD); // mong vuot ban tay chong dat
   g.fx(hipX + 4 + ((f * 3) % 8), hipY + 4, 1, 1, DRIP);
 }
@@ -696,7 +696,7 @@ function drawSummoner(g: Pix, f: number) {
     g.rect(cx - 3 + k + (k > 3 ? sway : 0), foot - 22, 1, len, k % 2 ? '#141016' : '#221a26');
   }
   g.fx(cx + 1, foot - 19, 2, 1, EYE);
-  g.fx(cx + 0.5, foot - 19.5, 1, 0.5, sh(EYE, 0.6)); // quang mat duoi toc
+  g.fx(cx + 0.5, foot - 19.5, 1, 0.5, shade(EYE, 0.6)); // quang mat duoi toc
   g.px(cx - 3.5, foot - 20.5, '#221a26'); // soi toc phu mat
   g.line(cx + 3, foot - 15, cx + 6, foot - 19 + sway, F);
   g.rect(cx + 6, foot - 19 + sway, 2, 2, FD);
@@ -766,15 +766,15 @@ function drawWisp(g: Pix, f: number) {
   g.ellipse(cx, 7, 3.5, 5, '#2a9ab0');
   g.ellipse(cx, 7.5, 2.5, 4, '#7ad8e8');
   g.ellipse(cx, 8, 1.5, 2.5, '#bdeef7');
-  g.px(cx, 7, '#ffffff');
+  g.px(cx, 7, '#e8fbff');
   // Ngọn lửa nhọn phía trên, nghiêng theo khung
   g.rect(cx - 1 + sway, 1.5, 2, 2, '#7ad8e8');
   g.px(cx + sway, 0.5, '#bdeef7');
   // Mắt phát sáng (2 đốm trắng-cyan) + quầng sáng
   g.fx(cx - 1.5, 6, 1.5, 1.5, '#e8fbff');
   g.fx(cx + 1, 6, 1.5, 1.5, '#e8fbff');
-  g.px(cx - 1.5, 6, '#ffffff');
-  g.px(cx + 1, 6, '#ffffff');
+  g.px(cx - 1.5, 6, '#e8fbff');
+  g.px(cx + 1, 6, '#e8fbff');
   // Tia sáng lấp lánh quanh thân
   g.fx(cx - 4, 4 + ((f * 2) % 5), 1, 1, '#7ad8e8');
   g.fx(cx + 3.5, 8 - ((f * 2) % 4), 1, 1, '#bdeef7');
@@ -881,8 +881,8 @@ function drawOverlord(g: Pix, f: number) {
   g.px(39.5, 15.5, '#e8d0d0');
   g.fx(36, 10, 1, 2, EYE);
   g.fx(40, 10, 1, 2, EYE);
-  g.fx(35.5, 9.5, 0.5, 1, sh(EYE, 0.6)); // quang mat phat sang
-  g.fx(39.5, 9.5, 0.5, 1, sh(EYE, 0.6));
+  g.fx(35.5, 9.5, 0.5, 1, shade(EYE, 0.6)); // quang mat phat sang
+  g.fx(39.5, 9.5, 0.5, 1, shade(EYE, 0.6));
   g.px(38.5, 12.5, '#a8ac9c'); // song mui
   // Lilies and pads
   for (const [x, y] of [
@@ -1043,8 +1043,8 @@ export function buildWeaponIcons() {
     p(3.5, 4.5, 0.5, 2, WOOD_D); // van go
     p(10.5, 3.5, 0.5, 0.5, '#e8c040'); // oc vit dong
     p(13.5, 3, 0.5, 4, '#e8a860'); // vong cuon sang
-    p(18.5, 3, 0.5, 0.5, '#ffffff'); // tia dien
-    p(18.5, 5, 0.5, 0.5, '#ffffff');
+    p(18.5, 3, 0.5, 0.5, '#e8fbff'); // tia dien
+    p(18.5, 5, 0.5, 0.5, '#e8fbff');
   });
   weaponIcons.RAILGUN = make((p) => {
     p(1, 4, 8, 2, WOOD);
@@ -1058,7 +1058,7 @@ export function buildWeaponIcons() {
     p(4.5, 6, 0.5, 1, '#8a7a3a'); // khia day thung
     p(7.5, 6, 0.5, 1, '#8a7a3a');
     p(10.5, 6, 0.5, 1, '#8a7a3a');
-    p(17.5, 3.5, 0.5, 0.5, '#ffffff'); // mui lao sang
+    p(17.5, 3.5, 0.5, 0.5, '#e8fbff'); // mui lao sang
   });
   weaponIcons.MINIGUN = make((p) => {
     p(6, 2, 12, 1, IRON_L);
@@ -1237,7 +1237,7 @@ function drawGunFlat(g: Pix, type: string) {
       g.rect(1.5, 6, 0.5, 1.5, '#5a3f28'); // van go
       g.rect(13.5, 4, 0.5, 4, '#e8a860'); // vong cuon sang
       g.px(8.5, 8, BRASS); // oc vit pin
-      g.px(25.5, 5.5, '#ffffff'); // tia dien giua hai cuc
+      g.px(25.5, 5.5, '#e8fbff'); // tia dien giua hai cuc
       break;
     case 'RAILGUN':
       g.rect(0, 5, 8, 3, WOOD);
@@ -1255,8 +1255,8 @@ function drawGunFlat(g: Pix, type: string) {
       g.rect(5.5, 8, 0.5, 1, '#8a7a3a'); // khia day thung
       g.rect(9.5, 8, 0.5, 1, '#8a7a3a');
       g.rect(13.5, 8, 0.5, 1, '#8a7a3a');
-      g.px(21.5, 3.5, '#ffffff'); // mui lao sang
-      g.px(25.5, 5.5, '#ffffff');
+      g.px(21.5, 3.5, '#e8fbff'); // mui lao sang
+      g.px(25.5, 5.5, '#e8fbff');
       break;
     case 'ROGUE_SHOTGUN':
       // sung san cua ngan: bang go toi, nong doi ngan, dai dong

@@ -1038,7 +1038,7 @@ export class UIController {
       this.setCachedText(
         'inter',
         this.intermissionText,
-        `Đợt mới sau ${Math.ceil(spawner.intermissionTimer)} giây`
+        `Đêm mới sau ${Math.ceil(spawner.intermissionTimer)} giây`
       );
       this.setCachedText('skipBtn', this.skipWaveBtn, 'VÀO ĐÊM NGAY [Enter]');
     } else {
@@ -1818,7 +1818,7 @@ export class UIController {
         { title: 'Chim sáo trong lồng', desc: 'Treo ở sân làng: đêm có Người Chìm mò tới gần xóm là nó la "có ma, có ma" chỉ hướng', cost: 60, full: actions.hasKit('SAO'), fullLabel: 'Đang treo', onBuy: () => actions.buyKit('SAO') },
         { title: 'Giày cỏ bện', desc: 'Đôi giày cỏ bện chắc: thêm một lượt lướt né', cost: 120, full: actions.hasKit('GIAY'), fullLabel: 'Đang mang', onBuy: () => actions.buyKit('GIAY') },
         { title: 'Rượu đế', desc: 'Một xị đế nhà nấu: 90 giây gan cùng mình, hết biết sợ, mà tay run bắn kém chụm', cost: 25, full: false, fullLabel: '', onBuy: actions.buyLiquor },
-        { title: 'Áo giáp mây đan', desc: 'Áo đan bằng mây già, dày ba lớp: +60 áo tơi tối đa cho cả ván', cost: 140, full: actions.hasRattan(), fullLabel: 'Đang mặc', onBuy: actions.buyRattan },
+        { title: 'Áo giáp mây đan', desc: 'Áo đan bằng mây già, dày ba lớp: +60 giáp tối đa cho cả ván', cost: 140, full: actions.hasRattan(), fullLabel: 'Đang mặc', onBuy: actions.buyRattan },
         { title: 'Áo tơi chắn đòn', desc: `Vá thêm 50 áo (${Math.ceil(player.armor)}/${player.maxArmor})`, cost: 65, full: player.armor >= player.maxArmor, fullLabel: 'Áo còn lành', onBuy: actions.buyArmor },
         { title: 'Túi thuốc nam', desc: `Hồi ngay 55 máu (${Math.ceil(player.health)}/${player.maxHealth})`, cost: 50, full: player.health >= player.maxHealth, fullLabel: 'Còn khỏe re', onBuy: actions.buyMedkit },
         { title: 'Tháp súng tự chế [T]', desc: `Tự bắn Người Chìm (đang có ${player.turrets})`, cost: 120, full: false, fullLabel: '', onBuy: actions.buyTurret },

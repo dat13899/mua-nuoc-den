@@ -7,7 +7,7 @@ export type Attr = 'THE' | 'BEN' | 'NHANH' | 'MANH' | 'NGAM' | 'LANH' | 'HIEM' |
 
 export const ATTRS: { key: Attr; name: string; per: string; max: number }[] = [
   { key: 'THE', name: 'Thể lực', per: '+12 máu tối đa', max: 20 },
-  { key: 'BEN', name: 'Sức bền', per: '+10 áo tơi tối đa, bụng đói chậm 4%', max: 15 },
+  { key: 'BEN', name: 'Sức bền', per: '+10 giáp tối đa, bụng đói chậm 4%', max: 15 },
   { key: 'NHANH', name: 'Nhanh nhẹn', per: '+3% tốc chạy, lướt hồi nhanh 4%', max: 15 },
   { key: 'MANH', name: 'Sức mạnh', per: '+5% sát thương súng, +10% dao rựa', max: 20 },
   { key: 'NGAM', name: 'Tay ngắm', per: '−6% độ tản, nở tâm chậm hơn', max: 10 },

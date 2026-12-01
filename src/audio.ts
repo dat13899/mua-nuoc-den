@@ -265,6 +265,22 @@ export class SoundManager {
     }
   }
 
+  /** Audit 5 C#17: an owl's hoot — three low sine hoots, NOT a rooster crow.
+   *  Each hoot 0.15s, ~300-400 Hz falling slightly, spaced 0.25s apart.
+   *  Design verified with chirp (audit5-c17-owl.cx.js): pitch trace
+   *  369→290 Hz, peak -9.04 dBFS. Used when a door is about to break. */
+  playOwlHoot() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const hoots: [number, number, number][] = [[380, 320, 0], [350, 300, 0.25], [330, 290, 0.5]];
+    for (const [f0, f1, at] of hoots) {
+      this.thump(t + at, f0, f1, 0.15, 0.12, 'sine');
+      this.thump(t + at, f0 * 2, f1 * 2, 0.15, 0.02, 'sine');
+    }
+  }
+
   /** A duck's nasal quack, three times */
   playQuack() {
     if (this.isMuted) return;

@@ -1885,7 +1885,7 @@ export class Game {
         this.moonShadow = mz;
         this.moonShadowLured = false;
         this.packWarn.push({ x: mz.x, y: mz.y, t: 8 });
-        this.ui.showEventBanner('🌕 BÓNG TRĂNG! Đêm trăng máu có một Người Chìm khổng lồ trồi lên — đạn thường không xuyên nổi nó, chỉ đạn bạc mới xuyên được. Gõ mõ đình mà dụ nó ra khỏi làng!', 6500);
+        this.ui.showEventBanner('🌕 BÓNG TRĂNG! Đêm trăng máu có một Người Chìm khổng lồ trồi lên — đạn không chạm được nó — gõ mõ đình dụ nó ra khỏi làng!', 6500);
       }
       if (this.stormActive) {
         this.stormActive = false;
@@ -8835,7 +8835,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.player.restoreArmor(20);
     this.player.activeWeapon.instantRefillMag(true);
     this.onZombieKilled(best);
-    this.particles.spawnFloatingText('⚔️ KẾT LIỄU! +20 ÁO TƠI · ĐẦY BĂNG', best.x, best.y - 34, '#ffb800', 14);
+    this.particles.spawnFloatingText('⚔️ KẾT LIỄU! +20 GIÁP · ĐẦY BĂNG', best.x, best.y - 34, '#ffb800', 14);
   }
 
   private shatterCryoVat(vat: { x: number; y: number; radius: number; health: number; isShattered: boolean }) {
@@ -11730,7 +11730,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // the owl on the roof hoots three times when the door is about to give way
       if (door.hp > 3 && door.hp - dt <= 3) {
         this.packWarn.push({ x: door.x, y: door.y, t: 5 });
-        this.sound.playCrow();
+        this.sound.playOwlHoot(); // Audit 5 C#17: tieng cu, khong phai ga gay
         this.particles.spawnFloatingText('Cú kêu ba tiếng trên nóc nhà... cửa sắp bể rồi!', door.x, door.y - 110, '#ffb0a0', 12);
       }
       // a lamp or fire burning by the door makes them shy of it
@@ -17817,7 +17817,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.particles.spawnFloatingText('+35 MÁU', this.player.x, this.player.y - 30, '#4ade80', 15);
         } else if (drop.type === DropType.ARMOR) {
           this.player.restoreArmor(35);
-          this.particles.spawnFloatingText('+35 ÁO TƠI', this.player.x, this.player.y - 30, '#38bdf8', 15);
+          this.particles.spawnFloatingText('+35 GIÁP', this.player.x, this.player.y - 30, '#38bdf8', 15);
         } else if (drop.type === DropType.AMMO) {
           for (let w = 1; w < this.player.weapons.length; w++) {
             this.player.weapons[w].addReserveAmmo(Math.ceil(this.player.weapons[w].config.ammoPackAmount * 0.65));

@@ -1,8 +1,9 @@
-// Audit palette P0 SpriteCook — chay 1 lan bang tay, KHONG noi vao `npm run check`.
-// Dem hex literal (#rrggbb / #rgb / #rrggbbaa) + so 0xRRGGBB trong src/, liet ke mau
-// dung >20 lan, mau chi dung 1 lan (orphan), mau gan trung nhau (chenh toi da < 8 moi
-// kenh RGB), va phan nhom ~12 ramp theo hue/do sang de gom trong P1/P6.
-// Chay: node scripts/audit_palette.ts
+// Audit palette P0 SpriteCook — chay trong `npm run check` (noi tu Audit 5
+// pass 7, B#3). Dem hex literal (#rrggbb / #rgb / #rrggbbaa) + so 0xRRGGBB
+// trong src/, liet ke mau dung >20 lan, mau chi dung 1 lan (orphan), mau gan
+// trung nhau (chenh toi da < 8 moi kenh RGB), va phan nhom ~12 ramp theo
+// hue/do sang de gom trong P1/P6.
+// Chay: npx tsx scripts/audit_palette.ts
 // Luu y: dem ca literal trong comment/chuoi (hiem); chi quet src/ (.ts), khong quet
 // index.html/CSS. Mau 8 so bi cat alpha ve 6 so truoc khi dem.
 import fs from 'node:fs';
@@ -220,3 +221,26 @@ for (const hex of ['#ffffff', '#000000', '#fff', '#000']) {
   if (info) line(`${hex} x${info.count}`);
 }
 line('=== HET ===');
+
+// --- Audit 5 B#3: khoa ky luat mau (fail check neu vi pham) ---
+// Nguong mau rieng = so do sau pass 7 (2026-12-01): 2358, giam tu 2388 dau pass.
+// Moi pass sau chi duoc giu nguyen hoac giam, khong tang.
+const MAX_DISTINCT = 2358;
+const failures: string[] = [];
+if (distinct.length > MAX_DISTINCT) {
+  failures.push(`mau rieng ${distinct.length} > nguong ${MAX_DISTINCT} (Audit 5 B#3: moi pass khong duoc tang)`);
+}
+// 3 file da chuyen het sh() -> shade(): khong con diem goi sh() nao.
+const SH_FILES = ['src/sprite_gen.ts', 'src/delta_render.ts', 'src/village_props.ts'];
+for (const rel of SH_FILES) {
+  const t = fs.readFileSync(new URL('../' + rel, import.meta.url).pathname, 'utf8');
+  const n = (t.match(/\bsh\(/g) ?? []).length;
+  if (n > 0) failures.push(`${rel} con ${n} diem goi sh() (Audit 5 B#3: phai dung shade() theo SHADE_TABLE)`);
+  const w = (t.match(/#ffffff\b/gi) ?? []).length;
+  if (w > 0) failures.push(`${rel} con ${w} #ffffff (Audit 5 B#3: dung trang am theo ngu canh)`);
+}
+if (failures.length > 0) {
+  for (const f of failures) console.error('PALETTE LOCK FAIL: ' + f);
+  process.exit(1);
+}
+console.log(`palette lock OK: ${distinct.length} mau rieng (nguong ${MAX_DISTINCT}), 0 sh() / 0 #ffffff trong 3 file B#3`);
