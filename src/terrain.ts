@@ -2303,7 +2303,7 @@ export class TerrainManager {
 
     const pixVat = assets?.pixelProps.cryoVat;
     if (GameAssets.isReady(pixVat)) {
-      // 18x14 native -> 36x28 world units (exact 1:1 texel)
+      // 36x28 native -> 36x28 world units (1 texel = 1 world unit, x2)
       ctx.drawImage(pixVat, -18, -28, 36, 28);
     } else {
       ctx.fillStyle = '#1b7394';
