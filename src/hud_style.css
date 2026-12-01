@@ -409,6 +409,18 @@ body.narrator-showing .chat-box {
   display: none !important;
 }
 
+/* A4-HUD (A2): che do xay — an cac cum DOM de len thanh blueprint (chat
+   de o 1-2, ten sung + banh skill de o 6-8 o 1280, nhan vung + nut M de
+   o 7-8 o 844, the meo); thanh blueprint la canvas nen chi co the giai
+   quyet bang cach an cac cum DOM nay, class body.build-mode do
+   ui.setBuildModeOpen bat/tat. */
+body.build-mode .chat-box,
+body.build-mode #skills,
+body.build-mode #rightcol,
+body.build-mode .note-card {
+  display: none !important;
+}
+
 /* H5: hotbar DOM — 6 o bam duoc, goc trai-duoi (mockup bottom:28px). */
 #hotbar {
   position: absolute;

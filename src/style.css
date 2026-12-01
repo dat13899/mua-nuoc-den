@@ -264,14 +264,20 @@ body.crt-on #crtOverlay { display: block; }
   .chat-log { max-height: 150px; }
 }
 @media (max-height: 500px) {
+  /* A4-HUD (A1): man thap chat dock goc trai-duoi nhu ban lon, khong can
+     giua man hinh nua — truoc day top:50% + translate lam hop chi cao
+     63px (log chi con khe 12px) va che giua man hinh; gio cao 200px,
+     log co gian day hop va cuon trong. */
   .chat-box.chat-open {
-    left: 50%;
-    top: 50%;
-    translate: -50% -50%;
+    left: 16px;
+    top: auto;
+    bottom: 132px;
+    translate: none;
     width: min(340px, 92vw);
+    height: 200px;
     z-index: 40;
   }
-  .chat-box.chat-open .chat-log { max-height: 120px; }
+  .chat-box.chat-open .chat-log { max-height: none; flex: 1 1 auto; min-height: 0; }
 }
 
 /* Fix text: hint cuon cho dialog dai (codex/lab) — hang cuoi bi cat o day
