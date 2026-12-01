@@ -123,7 +123,6 @@ for (const lit of [
   assert.ok(!game.includes("'" + lit + "'"), '10.10: game.ts khong duoc con hard-code chuoi ' + lit);
 }
 assert.ok(game.includes('STRINGS.CHAPTER_CARD_TITLE'), '10.10: the chuong phai dung STRINGS');
-assert.ok(game.includes('STRINGS.ENDING_PLAY_LABEL'), '10.10: nut choi lai ket game phai dung STRINGS');
 
 // Audit 6.13: DepthQueue co cache thu tu da sort (khoa o muc source —
 // depth_renderer import types.ts co enum nen khong chay truc tiep qua

@@ -106,9 +106,7 @@ must(spawner, /nightCountMult\(this\.currentWave\)/, 'spawner chua nhan so quai 
 must(spawner, /nightHpMult\(this\.currentWave\)/, 'spawner chua nhan mau quai theo dem');
 must(spawner, /dangerHpMult\(this\.dangerLevel\)/, 'spawner chua nhan mau quai theo cap hiem');
 must(game, /this\.spawner\.dangerLevel = this\.meta\.data\.meta\.danger/, 'game chua set dangerLevel cho spawner');
-must(game, /const dangerUp = chapter > prevDone/, 'finishChapter chua tinh chuong moi');
-must(game, /if \(dangerUp\) this\.meta\.data\.meta\.danger \+= 1/, 'finishChapter chua tang cap hiem');
-must(game, /Cấp hiểm \$\{this\.meta\.data\.meta\.danger\}/, 'banner xong chuong chua bao cap hiem');
+// M1: finishChapter bi xoa cung 3 chuong — cap hiem se leo theo endlessBest o M6, khong con banner xong chuong.
 must(game, /honForKill\(rogueHonForKill\(honKind\), this\.meta\.data\.meta\.danger, this\.nightOmens\.event === 'TRANG_MAU', this\.nightBlessingEffects\(\)\.honMult\)/, 'Hon roi chua nhan cap hiem/trang mau/phuoc san hon');
 must(game, /private zombieHitDamage\(base: number\)/, 'game thieu zombieHitDamage');
 must(game, /this\.player\.takeDamage\(this\.zombieHitDamage\(z\.config\.damage\)\)/, 'quai can chua chiu cap hiem');

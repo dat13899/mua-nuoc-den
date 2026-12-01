@@ -1328,16 +1328,10 @@ export class UIController {
 
     const thumbByMap: Record<MapId, string> = {
       BEN_DAU_NGUON: 'linear-gradient(160deg, #6f9a4a 0 45%, #8a6a44 45% 60%, #2f6f86 60%)',
-      RUNG_DUOC: 'linear-gradient(160deg, #2f5330 0 40%, #4a3a2a 40% 52%, #2f6f86 52% 70%, #2f5330 70%)',
-      DAU_NGUON: 'radial-gradient(circle at 50% 40%, #0e0816 0 35%, #45443a 36%)',
-      SECTOR_04: "url('/assets/pixel/atlas_sector_04.png') 0 0 / auto 32px",
-      BIO_LAB: "url('/assets/pixel/atlas_bio_lab.png') 0 0 / auto 32px",
-      HIGHWAY: "url('/assets/pixel/atlas_highway.png') 0 0 / auto 32px",
-      SUBWAY_RUINS: "url('/assets/pixel/atlas_subway_ruins.png') 0 0 / auto 32px",
     };
     const mapGrid = this.el('mapCardsGrid');
     mapGrid.innerHTML = '';
-    const chapterOf: Partial<Record<MapId, number>> = { BEN_DAU_NGUON: 1, RUNG_DUOC: 2, DAU_NGUON: 3 };
+    const chapterOf: Partial<Record<MapId, number>> = { BEN_DAU_NGUON: 1 };
     for (const m of MAP_CATALOG) {
       const lbl = document.createElement('label');
       lbl.className = 'map-card-label';

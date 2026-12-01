@@ -228,7 +228,7 @@ for (const k of ['START', 'DUSK', 'DAWN', 'WADE', 'FEAR', 'KILLS']) {
 }
 assert.ok(narratorSrc.includes('COOLDOWN[key] ?? 90'), 'cooldown mac dinh phai 90s (truoc 40s)');
 assert.ok(narratorSrc.includes('setChapter(ch: number)'), 'Narrator thieu setChapter');
-assert.ok(gameSrc.includes('this.narrator.setChapter(this.terrain.delta?.layout.chapter ?? 1)'), 'startNewRun phai gan chuong cho narrator');
+assert.ok(gameSrc.includes('this.narrator.setChapter(1)'), 'startNewRun phai gan chuong 1 cho narrator (chi con 1 map)');
 // Hanh vi that: cau noi ra thuoc dung pool theo chuong.
 function spoken(chapter: number, key: 'DUSK' | 'START' | 'WADE'): string {
   const n = new Narrator();

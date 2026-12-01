@@ -46,48 +46,6 @@ export const MAP_CATALOG: MapMeta[] = [
     weather: 'SPORES',
     description: 'Ngôi làng bên sông. Ngày nước ròng đi tìm những gì bị chôn vùi, đêm nước lên thì giữ lấy làng. Trụ qua ba đêm.',
   },
-  {
-    id: 'RUNG_DUOC',
-    name: 'Rừng Đước',
-    subtitle: 'Mùa Nước Đen · Chương 2',
-    weather: 'SPORES',
-    description: 'Chợ nổi bỏ hoang giữa rừng đước. Nước lên là ngập gần hết, lạch sâu cắt đôi bờ. Tìm chiếc xuồng, cứu ông lão câu cá.',
-  },
-  {
-    id: 'DAU_NGUON',
-    name: 'Đầu Nguồn',
-    subtitle: 'Mùa Nước Đen · Chương 3 (cuối)',
-    weather: 'ASH',
-    description: 'Hồ Đen, nơi Nước Đen sinh ra. Đêm xuống, nước hồ bỏng rát da thịt. Tới đêm thứ ba, Mẹ Nước Đen trồi lên.',
-  },
-  {
-    id: 'SECTOR_04',
-    name: 'Sector 04: Bunker',
-    subtitle: '4 Cửa Ngã Tư · Tro Tàn',
-    weather: 'ASH',
-    description: 'Boongke trung tâm 4 cửa thoát, mê cung kho bãi phía Tây & bãi cột phía Đông.',
-  },
-  {
-    id: 'BIO_LAB',
-    name: 'Bio-Lab Courtyard',
-    subtitle: 'Cầu Hẹp & Đầm Lầy · Bào Tử',
-    weather: 'SPORES',
-    description: 'Hai phòng thí nghiệm đối xứng nối qua cầu trung tâm, hào bùn & cột điện.',
-  },
-  {
-    id: 'HIGHWAY',
-    name: 'Deadlock Highway',
-    subtitle: 'Xa Lộ Tử Thần · Mưa Bão',
-    weather: 'RAIN',
-    description: 'Cao tốc chia làn bê tông dài, cụm thùng dầu + bình Nitơ Cryo dày đặc.',
-  },
-  {
-    id: 'SUBWAY_RUINS',
-    name: 'Metro Station 09',
-    subtitle: 'Ga Tàu Ngầm · Tia Lửa',
-    weather: 'SPARKS',
-    description: 'Các toa tàu điện bỏ hoang, cổng soát vé hẹp, vũng nước nhiễm điện & 3 cột sét.',
-  },
 ];
 
 export function getMapMeta(id: MapId): MapMeta {
@@ -102,7 +60,7 @@ export class TerrainManager {
 
   worldWidth: number = 2400;
   worldHeight: number = 1800;
-  currentMap: MapId = 'SECTOR_04';
+  currentMap: MapId = 'BEN_DAU_NGUON';
 
   walls: WallProp[] = [];
   barrels: BarrelProp[] = [];
@@ -134,7 +92,7 @@ export class TerrainManager {
   private floorBakedWithAsset: boolean = false;
   private animTime: number = 0;
 
-  constructor(mapId: MapId = 'SECTOR_04') {
+  constructor(mapId: MapId = 'BEN_DAU_NGUON') {
     this.generateMap(mapId);
   }
 
@@ -171,7 +129,7 @@ export class TerrainManager {
     const wallThick = 40;
 
     this.subwayTrain = {
-      enabled: mapId === 'SUBWAY_RUINS',
+      enabled: false,
       active: false,
       warningTimer: 0,
       trainX: -900,
@@ -467,8 +425,6 @@ export class TerrainManager {
 
     const W = this.worldWidth;
     const H = this.worldHeight;
-    const cx = W / 2;
-    const cy = H / 2;
     const horizonY = 120;
 
     // Keep y = 0..120 strictly transparent so Layer 0 Kingdom Sky, Moon & Mountain Parallax shine through!
@@ -496,12 +452,6 @@ export class TerrainManager {
     if (!this.floorBakedWithAsset) {
       const bgPalette: Record<MapId, string> = {
         BEN_DAU_NGUON: '#4f7d3b',
-        RUNG_DUOC: '#3b6436',
-        DAU_NGUON: '#45443a',
-        SECTOR_04: '#131b33',
-        BIO_LAB: '#0d2424',
-        HIGHWAY: '#141c2e',
-        SUBWAY_RUINS: '#0c1021',
       };
       ctx.fillStyle = bgPalette[this.currentMap];
       ctx.fillRect(0, horizonY, W, H - horizonY);
@@ -514,7 +464,6 @@ export class TerrainManager {
       }
     }
 
-    if (!this.delta) this.paintArenaMarkings(ctx, W, H, cx, cy, horizonY);
 
     for (const mud of this.mudPits) {
       this.bakeMudPit(ctx, mud);
@@ -530,191 +479,6 @@ export class TerrainManager {
     }
 
     this.floorCache = canvas;
-  }
-
-  /** Grid, road stripes and map-specific floor decals for the original arena maps */
-  private paintArenaMarkings(ctx: CanvasRenderingContext2D, W: number, H: number, cx: number, cy: number, horizonY: number) {
-    // Crisp 2px tile grid accent
-    const tileSize = 64;
-    ctx.fillStyle = 'rgba(114, 140, 181, 0.06)';
-    for (let x = 0; x <= W; x += tileSize) {
-      ctx.fillRect(x, horizonY, 2, H - horizonY);
-    }
-    for (let y = horizonY; y <= H; y += tileSize) {
-      ctx.fillRect(0, y, W, 2);
-    }
-
-    if (this.currentMap === 'SECTOR_04') {
-      ctx.fillStyle = 'rgba(30, 43, 74, 0.28)';
-      ctx.fillRect(cx - 74, horizonY + 16, 148, H - horizonY - 56);
-      ctx.fillRect(40, cy - 74, W - 80, 148);
-
-      // Dashed yellow pixel road stripes
-      ctx.fillStyle = 'rgba(255, 184, 77, 0.22)';
-      for (let y = horizonY + 24; y < cy - 230; y += 36) ctx.fillRect(cx - 2, y, 4, 18);
-      for (let y = cy + 230; y < H - 56; y += 36) ctx.fillRect(cx - 2, y, 4, 18);
-      for (let x = 64; x < cx - 300; x += 36) ctx.fillRect(x, cy - 2, 18, 4);
-      for (let x = cx + 300; x < W - 64; x += 36) ctx.fillRect(x, cy - 2, 18, 4);
-
-      ctx.fillStyle = 'rgba(12, 16, 33, 0.42)';
-      ctx.fillRect(cx - 264, cy - 194, 528, 388);
-      ctx.strokeStyle = 'rgba(95, 168, 201, 0.28)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(cx - 264, cy - 194, 528, 388);
-
-      this.drawExitThreshold(ctx, cx, cy - 194, 130, 34, true);
-      this.drawExitThreshold(ctx, cx, cy + 194, 130, 34, true);
-      this.drawExitThreshold(ctx, cx - 264, cy, 34, 130, false);
-      this.drawExitThreshold(ctx, cx + 264, cy, 34, 130, false);
-
-      // Audit2 3.2: bien the san arena (vet dau, vach mon, mang sang/toi,
-      // vung nuoc phan chieu, vet banh xe, day cap) — decal phang, bake 1 lan
-      // vao floor cache nen khong anh huong collision/gameplay.
-      let s32 = 0x9e3779b9;
-      const rnd32 = () => {
-        s32 = (s32 * 1664525 + 1013904223) >>> 0;
-        return s32 / 4294967296;
-      };
-      const inCenter = (x: number, y: number) => Math.abs(x - cx) < 300 && Math.abs(y - cy) < 230;
-      // Mang sang/toi lon (10 mang, alpha thap) — pha vo su dong deu cua luoi o
-      for (let i = 0; i < 10; i++) {
-        const px = 60 + rnd32() * (W - 120);
-        const py = horizonY + 30 + rnd32() * (H - horizonY - 60);
-        const pw = 120 + rnd32() * 260;
-        const ph = 80 + rnd32() * 160;
-        ctx.fillStyle = rnd32() < 0.5 ? 'rgba(255,255,255,0.025)' : 'rgba(4,6,14,0.20)';
-        ctx.fillRect(px, py, pw, ph);
-      }
-      // Vet dau (8 vet, cum ellipse toi bong + vien xanh nhat)
-      for (let i = 0; i < 8; i++) {
-        const px = 80 + rnd32() * (W - 160);
-        const py = horizonY + 40 + rnd32() * (H - horizonY - 80);
-        if (inCenter(px, py)) continue;
-        const r = 14 + rnd32() * 26;
-        ctx.fillStyle = 'rgba(4,6,12,0.68)';
-        ctx.beginPath();
-        ctx.ellipse(px, py, r, r * (0.5 + rnd32() * 0.4), rnd32() * Math.PI, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(90,140,190,0.28)';
-        ctx.beginPath();
-        ctx.ellipse(px - r * 0.25, py - r * 0.2, r * 0.45, r * 0.22, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Vung nuoc phan chieu (4 vung, xanh nhat + vien sang tren)
-      for (let i = 0; i < 4; i++) {
-        const px = 100 + rnd32() * (W - 200);
-        const py = horizonY + 60 + rnd32() * (H - horizonY - 120);
-        if (inCenter(px, py)) continue;
-        const pw = 34 + rnd32() * 40;
-        const ph = 16 + rnd32() * 14;
-        ctx.fillStyle = 'rgba(96,148,190,0.38)';
-        ctx.fillRect(px, py, pw, ph);
-        ctx.fillStyle = 'rgba(190,225,255,0.55)';
-        ctx.fillRect(px + 2, py, pw - 4, 2);
-        ctx.fillStyle = 'rgba(10,16,30,0.35)';
-        ctx.fillRect(px, py + ph - 2, pw, 2);
-      }
-      // Vet banh xe mon (3 cung toi, di ngang san)
-      ctx.strokeStyle = 'rgba(4,6,12,0.40)';
-      ctx.lineWidth = 10;
-      for (let i = 0; i < 3; i++) {
-        const py = horizonY + 80 + rnd32() * (H - horizonY - 160);
-        ctx.beginPath();
-        ctx.moveTo(40, py);
-        ctx.bezierCurveTo(W * 0.3, py + (rnd32() - 0.5) * 60, W * 0.7, py + (rnd32() - 0.5) * 60, W - 40, py + (rnd32() - 0.5) * 40);
-        ctx.stroke();
-      }
-      // Day cap chay doc san (2 duong, toi + soi vang)
-      for (let i = 0; i < 2; i++) {
-        const py = horizonY + 100 + rnd32() * (H - horizonY - 200);
-        ctx.strokeStyle = 'rgba(8,10,18,0.6)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(60, py);
-        ctx.bezierCurveTo(W * 0.35, py + 26, W * 0.65, py - 26, W - 60, py + 10);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,184,77,0.25)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(60, py - 1);
-        ctx.bezierCurveTo(W * 0.35, py + 25, W * 0.65, py - 27, W - 60, py + 9);
-        ctx.stroke();
-      }
-      // Manh vo lon (12 manh, xen ke sang/toi, pha vo o vuong)
-      for (let i = 0; i < 12; i++) {
-        const px = 60 + rnd32() * (W - 120);
-        const py = horizonY + 30 + rnd32() * (H - horizonY - 60);
-        ctx.fillStyle = rnd32() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(4,6,14,0.3)';
-        ctx.fillRect(px, py, 18 + rnd32() * 40, 3 + rnd32() * 6);
-      }
-    } else if (this.currentMap === 'BIO_LAB') {
-      ctx.fillStyle = 'rgba(22, 59, 56, 0.24)';
-      ctx.fillRect(cx - 220, cy - 170, 440, 340);
-      ctx.strokeStyle = 'rgba(100, 196, 150, 0.28)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(cx - 220, cy - 170, 440, 340);
-    } else if (this.currentMap === 'HIGHWAY') {
-      ctx.fillStyle = 'rgba(20, 28, 46, 0.56)';
-      ctx.fillRect(40, cy - 200, W - 80, 400);
-      ctx.fillStyle = 'rgba(255, 184, 77, 0.38)';
-      for (let x = 60; x < W - 60; x += 48) {
-        ctx.fillRect(x, cy - 102, 26, 4);
-        ctx.fillRect(x, cy + 98, 26, 4);
-      }
-    } else {
-      for (const trackY of [cy - 285, cy + 285]) {
-        ctx.fillStyle = '#060812';
-        ctx.fillRect(40, trackY - 62, W - 80, 124);
-        ctx.fillStyle = '#364459';
-        ctx.fillRect(40, trackY - 28, W - 80, 4);
-        ctx.fillRect(40, trackY + 24, W - 80, 4);
-        ctx.fillStyle = 'rgba(86, 100, 128, 0.38)';
-        for (let tx = 60; tx < W - 60; tx += 36) {
-          ctx.fillRect(tx, trackY - 36, 10, 72);
-        }
-      }
-      ctx.fillStyle = 'rgba(255, 184, 77, 0.35)';
-      ctx.fillRect(40, cy - 210, W - 80, 6);
-      ctx.fillRect(40, cy + 204, W - 80, 6);
-    }
-
-    // Diegetic pixel drop-zone reticle
-    ctx.strokeStyle = 'rgba(255, 184, 77, 0.28)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(cx - 56, cy - 56, 112, 112);
-    ctx.strokeStyle = 'rgba(95, 168, 201, 0.24)';
-    ctx.strokeRect(cx - 38, cy - 38, 76, 76);
-  }
-
-  private drawExitThreshold(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, horizontal: boolean) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(45, 226, 230, 0.08)';
-    ctx.fillRect(x - w / 2, y - h / 2, w, h);
-
-    // Hazard caution chevron stripes along threshold
-    ctx.beginPath();
-    ctx.rect(x - w / 2, y - h / 2, w, h);
-    ctx.clip();
-    ctx.strokeStyle = 'rgba(255, 184, 0, 0.24)';
-    ctx.lineWidth = 6;
-    const span = Math.max(w, h) + 40;
-    for (let offset = -span; offset < span; offset += 22) {
-      ctx.beginPath();
-      ctx.moveTo(x - w / 2 + offset, y - h / 2 - 8);
-      ctx.lineTo(x - w / 2 + offset - 20, y + h / 2 + 8);
-      ctx.stroke();
-    }
-
-    // Twin floor LED guide strips
-    ctx.fillStyle = 'rgba(45, 226, 230, 0.72)';
-    if (horizontal) {
-      ctx.fillRect(x - w / 2 + 6, y - h / 2 + 2, 16, 3);
-      ctx.fillRect(x + w / 2 - 22, y - h / 2 + 2, 16, 3);
-    } else {
-      ctx.fillRect(x - w / 2 + 2, y - h / 2 + 6, 3, 16);
-      ctx.fillRect(x - w / 2 + 2, y + h / 2 - 22, 3, 16);
-    }
-    ctx.restore();
   }
 
   private bakeMudPit(ctx: CanvasRenderingContext2D, mud: MudProp) {
@@ -2019,9 +1783,9 @@ export class TerrainManager {
     }
 
     const roofY = wy - facadeH;
-    ctx.fillStyle = this.currentMap === 'BIO_LAB' ? '#071414' : '#0c1021';
+    ctx.fillStyle = '#0c1021';
     ctx.fillRect(wx, roofY, ww, wh);
-    ctx.fillStyle = this.currentMap === 'BIO_LAB' ? '#235c54' : '#364459';
+    ctx.fillStyle = '#364459';
     ctx.fillRect(wx, roofY, ww, 2);
 
     const wallTex = assets?.pixelWalls[this.currentMap];

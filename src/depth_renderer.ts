@@ -171,23 +171,9 @@ export class ParallaxAtmosphere {
       let kind: AmbientFlora['kind'] = 'GRASS';
       let color = '#163b38';
       let tipColor = '#388f79';
-      if (mapId === 'BIO_LAB') {
-        kind = rand() < 0.35 ? 'SPORE_SHROOM' : 'GRASS';
-        color = kind === 'SPORE_SHROOM' ? '#235c54' : '#0d2424';
-        tipColor = kind === 'SPORE_SHROOM' ? '#64c496' : '#388f79';
-      } else if (mapId === 'HIGHWAY') {
-        kind = rand() < 0.55 ? 'GRASS' : 'PEBBLE';
-        color = kind === 'GRASS' ? '#38281c' : '#252c3b';
-        tipColor = kind === 'GRASS' ? '#8c663e' : '#566480';
-      } else if (mapId === 'SUBWAY_RUINS') {
-        kind = rand() < 0.45 ? 'WIRE' : 'PEBBLE';
-        color = '#1e2b4a';
-        tipColor = kind === 'WIRE' ? '#2de2e6' : '#49628a';
-      } else {
-        kind = rand() < 0.5 ? 'GRASS' : rand() < 0.7 ? 'WIRE' : 'PEBBLE';
-        color = '#252c3b';
-        tipColor = kind === 'WIRE' ? '#ffb838' : '#388f79';
-      }
+      kind = rand() < 0.5 ? 'GRASS' : rand() < 0.7 ? 'WIRE' : 'PEBBLE';
+      color = '#252c3b';
+      tipColor = kind === 'WIRE' ? '#ffb838' : '#388f79';
 
       this.flora.push({ x, y, kind, phase: rand() * Math.PI * 2, color, tipColor });
     }
@@ -211,11 +197,8 @@ export class ParallaxAtmosphere {
     }
 
     // Place atmospheric pixel pine/overgrown trees along outer perimeter & park clearings
-    // Audit2 3.2: KHONG dat cay xanh o map arena cong nghiep (SECTOR_04, BIO_LAB,
-    // HIGHWAY, SUBWAY_RUINS) — 1 cay xanh lac long tren san toi trong nhu dan len.
-    const isIndustrialArena = mapId === 'SECTOR_04' || mapId === 'BIO_LAB' || mapId === 'HIGHWAY' || mapId === 'SUBWAY_RUINS';
     let tid = 1;
-    for (let i = 0; i < 90 && this.trees.length < 26 && !isIndustrialArena; i++) {
+    for (let i = 0; i < 90 && this.trees.length < 26; i++) {
       const tx = Math.round((110 + rand() * (worldW - 220)) * 0.5) * 2;
       const ty = Math.round((168 + rand() * (worldH - 240)) * 0.5) * 2;
       if (Math.hypot(tx - cx, ty - cy) < 280) continue;
@@ -234,16 +217,7 @@ export class ParallaxAtmosphere {
     g.imageSmoothingEnabled = false;
 
     // 6-band Kingdom Two Crowns Dithered Sky Gradient
-    const bands =
-      mapId === 'DAU_NGUON'
-        ? ['#0e0a12', '#1a1220', '#2a1c30', '#3c2a3a', '#5a3a42', '#2a1c30']
-        : mapId === 'BEN_DAU_NGUON' || mapId === 'RUNG_DUOC'
-        ? ['#1d2a3a', '#2c4052', '#4a6170', '#7d8a84', '#b39c7a', '#8a7a5a']
-        : mapId === 'HIGHWAY'
-        ? ['#060812', '#131b33', '#261538', '#381c1c', '#632724', '#1e2b4a']
-        : mapId === 'BIO_LAB'
-          ? ['#060812', '#071414', '#0d2424', '#163b38', '#235c54', '#0d2424']
-          : ['#060812', '#0c1021', '#131b33', '#1e2b4a', '#2e4166', '#131b33'];
+    const bands = ['#1d2a3a', '#2c4052', '#4a6170', '#7d8a84', '#b39c7a', '#8a7a5a'];
 
     const bandH = Math.ceil(viewH / bands.length);
     for (let b = 0; b < bands.length; b++) {
@@ -308,7 +282,7 @@ export class ParallaxAtmosphere {
 
   private ensurePineSprites(mapId: MapId) {
     if (this.pineSprites && this.pineMapId === mapId) return;
-    const color = mapId === 'BIO_LAB' ? '#0d2424' : '#131b33';
+    const color = '#131b33';
     const heights = [14, 22, 36];
     this.pineSprites = heights.map((h) => {
       const c = document.createElement('canvas');
@@ -367,7 +341,7 @@ export class ParallaxAtmosphere {
 
     // Slow drifting flat-bottomed pixel clouds (0.06x parallax + wind drift)
     const cloudScroll = -(camX * 0.04) + time * 3.5;
-    ctx.fillStyle = mapId === 'HIGHWAY' ? '#49628a' : '#2e4166';
+    ctx.fillStyle = '#2e4166';
     for (let i = 0; i < 6; i++) {
       const cx = Math.round(((i * 96 + cloudScroll) % (viewW + 120) + (viewW + 120)) % (viewW + 120) - 60);
       const cy = Math.round(16 + (i % 3) * 14);
@@ -379,7 +353,7 @@ export class ParallaxAtmosphere {
     // Far Layer 1: Hazy Mountain Ridges & Ruined City Skyline (0.14x parallax)
     const farX = -(camX * 0.12);
     const farY = Math.round(-(camY * 0.04));
-    ctx.fillStyle = mapId === 'BIO_LAB' ? '#163b38' : '#1e2b4a';
+    ctx.fillStyle = '#1e2b4a';
     const farStep = 36;
     const farStart = Math.floor(-farX / farStep) - 1;
     const baseH1 = Math.round(viewH * 0.42) + farY;
@@ -398,7 +372,7 @@ export class ParallaxAtmosphere {
     // cay van nam o baseH2 nhu cu.
     const midX = -(camX * 0.24);
     this.ensurePineSprites(mapId);
-    ctx.fillStyle = mapId === 'BIO_LAB' ? '#0d2424' : '#131b33';
+    ctx.fillStyle = '#131b33';
     const midStep = 22;
     const midStart = Math.floor(-midX / midStep) - 1;
     const baseH2 = Math.round(viewH * 0.48) + farY;

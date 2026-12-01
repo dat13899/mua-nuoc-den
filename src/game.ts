@@ -46,7 +46,7 @@ import { haloSprite } from './sprite_kit';
 import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
-import { nextChapter, RiverMapId, RIVER_MAPS, isRiverMap } from './delta_chapters';
+import { RIVER_MAPS, isRiverMap } from './delta_chapters';
 import { renderPoi, renderBench, renderGauge, drawStranger, palmShape, drawVillager, renderStiltHouseReflection, houseFacadeH } from './delta_render';
 import { renderNightGlows } from './render_passes';
 import { placeKids, placeWrecks, placeBanyans } from './run_setup';
@@ -175,7 +175,7 @@ const VOWS: Record<Vow, { name: string; desc: string; tag: string; icon: string 
 
 import { NightOmens, type NightEvent } from './night_omens';
 import { TACTICAL_ICONS } from './icons';
-import { Diary, endingText } from './diary';
+import { Diary } from './diary';
 import { FishingSystem, type FishingCtx } from './fishing';
 import { TorchSystem, type TorchCtx } from './torches';
 import { WALL_FACADE_H, AIM_HEIGHT } from './types';
@@ -1202,9 +1202,6 @@ export class Game {
   private hasSkiff: boolean = false;
   /** Bè chuối: seconds of floating left on a banana raft */
   private raftT = 0;
-  private blackWaterTick: number = 0;
-  /** Audit 11.1: ngay (nightNumber) da bao duong da chim CH3 — bao 1 lan/ngay. */
-  private causewayAnnouncedDay: number = -1;
   /** Set by finishChapter so the end dialog tells the story instead of arena stats */
   private pendingStory: { badge: string; title: string; text: string; waveLabel: string; killsLabel: string; playLabel: string } | null = null;
   private lastHitBy: string = 'không rõ';
@@ -1297,7 +1294,7 @@ export class Game {
     this.particles = new ParticleSystem();
     this.sound = new SoundManager();
     this.lighting = new LightingSystem();
-    this.assets = new GameAssets(() => this.terrain.invalidateFloorCache());
+    this.assets = new GameAssets();
     this.assets.useRiverFolkArt();
     this.glCompositor = new WebGL2Compositor(document.getElementById('glCanvas') as HTMLCanvasElement);
     this.chemistry = new ChemistryGrid(this.terrain.worldWidth, this.terrain.worldHeight);
@@ -1645,15 +1642,6 @@ export class Game {
       this.ui.locSub = arenaMeta.subtitle;
       return;
     }
-    // Final chapter: the last night does not end while Mẹ Nước Đen lives
-    if (!nextChapter(delta.layout.id) && this.nightNumber >= 3 && this.dayCycle.time01 > 0.93 && this.dayCycle.time01 < 0.95 && this.getActiveBoss()) {
-      if (this.dayCycle.time01 > 0.931 && !this.ui.isBannerShowing()) {
-        this.ui.showEventBanner('🌑 Còn Mẹ Nước Đen thì trời không chịu sáng. Phải hạ bà!', 3000);
-      }
-      this.dayCycle.time01 = 0.93;
-      this.prevDayTime = 0.93;
-      this.dayCycle.update(0);
-    }
     const t = this.dayCycle.time01;
     delta.setTime(t);
     // P7: bao 1 tin khi nuoc doi bac (len/xuong) — chi doi bac moi bao, khong
@@ -1699,7 +1687,7 @@ export class Game {
       this.spawner.nightBossHpMult = !this.endless && this.nightNumber <= 2 ? 0.6 : !this.endless && this.nightNumber === 3 ? 0.75 : 1; // H7 3.2: boss dem 3 x0,75 (2405 -> ~1804 mau)
       this.spawner.nightBossSpawnFrac = !this.endless && this.nightNumber === 1 ? 0.25 : 0.65;
       // the chapter's own boss keeps the last night; the others are folk-tale monsters
-      this.spawner.nightBossVariant = !this.endless && this.nightNumber >= 3 ? delta.layout.finalBoss : 'TYRANT';
+      this.spawner.nightBossVariant = 'TYRANT';
       this.spawner.startNextWave();
       this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'ĐÊM ' + this.nightNumber, this.nightOmens.duskCardLine());
       // Vong 9 — bep lua dem quay quan: dem xuong, ba con quay quan ben bep lua, ghe ngoi cho am long
@@ -2685,7 +2673,7 @@ export class Game {
             someoneAlive: this.people.some((v) => v.state !== 'TAKEN'),
             earned: this.player.cash - this.cashAtDusk,
             // Audit 11.3: chuong vua qua lan dau (finishChapter chay SAU writeDawnPage nen tinh tu state san co).
-            chapterCleared: !this.endless && this.nightNumber >= 3 && delta.layout.chapter > this.meta.data.meta.chaptersDone ? delta.layout.chapter : 0,
+            chapterCleared: 0,
           },
           () => {
             this.player.cash += 15;
@@ -2764,7 +2752,7 @@ export class Game {
       for (const pd of this.paddies) pd.harvested = false;
       this.resolve = 'NONE';
       this.wildlife.layEggs();
-      this.requests = rollRequests((k) => this.requestAvailable(k), { chapter: this.terrain.delta?.layout.chapter ?? 1, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
+      this.requests = rollRequests((k) => this.requestAvailable(k), { chapter: 1, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
       if (this.requests.length) this.particles.spawnFloatingText(`${this.requests[0].who} nhờ: ${this.requests[0].text}`, this.player.x, this.player.y - 90, '#f0d8a0', 11);
       if (this.pen) {
         const pen = this.pen;
@@ -2888,9 +2876,6 @@ export class Game {
           this.meta.save();
           this.particles.spawnFloatingText(`Kỷ lục mới: ${this.nightNumber} đêm`, this.player.x, this.player.y - 70, '#ffd070', 14);
         }
-      } else if (this.nightNumber >= 3) {
-        this.finishChapter(delta.layout.id, delta.layout.chapter);
-        return;
       }
       // Audit 2.3: Hồn sàn mỗi đêm sống sót tới bình minh (tính cả đêm được dân kéo về:
       // bình minh vẫn chạy thì vẫn tính là qua đêm).
@@ -2984,11 +2969,6 @@ export class Game {
     // Vong 22 — cai thien B: dong ho hien trang thai thuy trieu (rong/len/lon/rut)
     const td = this.terrain.delta;
     const tideLabel = !td ? '' : td.tide < 0.25 ? ' · NƯỚC RÒNG' : td.tide > 0.75 ? ' · NƯỚC LỚN' : this.dayCycle.time01 > 0.25 && this.dayCycle.time01 < 0.75 ? ' · NƯỚC ĐANG LÊN' : ' · NƯỚC ĐANG RÚT';
-    // Audit 11.1 — Chương 3: nước ròng lộ đường đá chìm ra đền giữa hồ (1 lần/ngày).
-    if (td && td.layout.chapter === 3 && !night && td.tide < 0.25 && this.causewayAnnouncedDay !== this.nightNumber) {
-      this.causewayAnnouncedDay = this.nightNumber;
-      this.ui.showEventBanner('🌊 Nước ròng — đường đá chìm ra đền giữa hồ đã lộ, đi ngay trước khi nước lên!', 6000);
-    }
     this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}${this.silkShirt ? ' · ÁO TƠ' : ''}${cricketLabel}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}${tugLabel}${jumpLabel}${marblesLabel}${sackLabel}${tuSacLabel}${oaqLabel}${loCoLabel}${moCauLabel}${spinTopLabel}${chuyenLabel}${blindGoatLabel}${hideSeekLabel}${cuopCoLabel}${rongRanLabel}${choiULabel}${nemConLabel}${caKheoLabel}${cockLabel}${horseLabel}${swimLabel}${critterLabels}${scrapLabel}${marketLabel}${vendorLabel}${produceLabel}`) + (this.endless ? ` · VÔ TẬN · ${this.season === 'KHO' ? 'KHÔ' : this.season === 'LU' ? 'LŨ' : 'BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '') + (this.village.charms.length ? ' · BÙA ×' + this.village.charms.length : '') + (this.granary && this.granary.rice > 0 ? ' · KHO ' + this.granary.rice + ' LON' : '');
     // Pass HUD: dai su kien rut gon theo clock_label.ts (toi da 3 su kien +
     // nhan trang thai rut gon, vua 2 dong trong khung 360px); danh sach day du
@@ -3032,43 +3012,6 @@ export class Game {
     const riverMeta = getMapMeta(delta.layout.id);
     this.ui.locName = riverMeta.name;
     this.ui.locSub = riverMeta.subtitle;
-  }
-
-  /** Surviving the third dawn: unlock the next chapter, or play the ending after the last. */
-  private finishChapter(id: RiverMapId, chapter: number) {
-    this.gainXp(150); // H6: qua chương +150 EXP (nguồn 5).
-    const next = nextChapter(id);
-    this.meta.data.chapterUnlocked = Math.max(this.meta.data.chapterUnlocked, chapter + 1);
-    const prevDone = this.meta.data.meta.chaptersDone;
-    this.meta.data.meta.chaptersDone = Math.max(prevDone, chapter);
-    // GĐ5: hoàn thành 1 chương mới thì cấp hiểm +1 — quái toàn game +5% máu/sát thương, Hồn rơi +5%/cấp.
-    // H7 3.5: banner cu ghi +10% la sai — code dangerHonMult = 1 + 0.05 x danger (audit 2.13,
-    // dong bo mau/sat thuong quai +5%/cap); sua TEXT theo code, giu code +5%.
-    const dangerUp = chapter > prevDone;
-    if (dangerUp) this.meta.data.meta.danger += 1;
-    this.recruitFolk(2, `Xong chương ${chapter}`);
-    const ending = JOURNAL_PAGES.find((p) => p.id === 'ending');
-    this.pendingStory = {
-      badge: next ? `CHƯƠNG ${chapter} · ĐÃ QUA` : STRINGS.ENDING_BADGE,
-      title: next ? `${getMapMeta(id).name.toUpperCase()} ĐÃ QUA` : STRINGS.ENDING_TITLE,
-      text: next
-        ? `Ba đêm đã qua, trên người thêm ${this.scars} vết sẹo. Con sông còn dài về phía bắc — ${getMapMeta(next).name} đang đợi.`
-        : endingText(this.diary.runLog, ending?.text ?? ''),
-      waveLabel: STRINGS.ENDING_WAVE_LABEL,
-      killsLabel: STRINGS.ENDING_KILLS_LABEL,
-      playLabel: next ? `CHƯƠNG ${chapter + 1}: ${getMapMeta(next).name.toUpperCase()}` : STRINGS.ENDING_PLAY_LABEL,
-    };
-    if (!next) this.selectedMap = DELTA_MAP;
-    if (!next) {
-      this.meta.data.gameCompleted = true;
-      this.discoverPage('ending');
-      this.ui.showEventBanner('🌅 Mùa nước đen đã qua. Cảm ơn bạn đã theo con sông tới tận đầu nguồn.', 9000);
-    } else {
-      this.ui.showEventBanner(`☀️ Xong chương ${chapter}. Ngược dòng lên ${getMapMeta(next).name} — chương ${chapter + 1} đã mở.${dangerUp ? ` Cấp hiểm ${this.meta.data.meta.danger}: quái +5% máu/sát thương, Hồn rơi +5%/cấp.` : ''}`, 7000);
-      this.selectedMap = next;
-    }
-    this.meta.save();
-    this.completeExtractionVictory();
   }
 
   /** E on a Bến Đầu Nguồn point of interest. Returns true if something was used. */
@@ -5242,9 +5185,7 @@ export class Game {
         const home =
           poi.role === 'HEALER'
             ? { x: delta.village.x - 150, y: delta.village.y - 20 }
-            : poi.role === 'FISHER'
-              ? { x: delta.village.x, y: delta.village.y + 90 }
-              : { x: delta.village.x + 150, y: delta.village.y - 20 };
+            : { x: delta.village.x + 150, y: delta.village.y - 20 };
         say(`${poi.name} về làng!`, '#9fe8a8');
         poi.x = home.x;
         poi.y = home.y;
@@ -5844,7 +5785,6 @@ export class Game {
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.spawner.dangerLevel = this.meta.data.meta.danger;
     this.nightNumber = 0;
-    this.causewayAnnouncedDay = -1;
     this.scars = 0;
     this.reviveCount = 0; // H7 3.4: reset moi run
     this.hasSkiff = false;
@@ -5915,7 +5855,6 @@ export class Game {
     this.dishBuff = null;
     this.dishBuffNight = -1;
     this.pendingStory = null;
-    this.blackWaterTick = 0;
     this.hordeAdaptation = 'NONE';
     this.nightKills = { FIRE: 0, SHOCK: 0, BLAST: 0, LEAD: 0 };
     this.lastHitBy = 'không rõ';
@@ -6686,7 +6625,7 @@ export class Game {
         this.wildlife.splash(x, y, false);
         return true;
       };
-      Zombie.chapterSkin = delta.layout.id === 'RUNG_DUOC' ? 'MANGROVE' : delta.layout.id === 'DAU_NGUON' ? 'BLACK' : 'NONE';
+      Zombie.chapterSkin = 'NONE';
       this.nests = placeNests(3, seed + 99, delta.worldW, delta.worldH, delta.village, (x, y) => delta.elevationAt(x, y));
       this.paddies = placePaddies(7, delta.worldW, delta.worldH, (x, y) => delta.elevationAt(x, y), (x, y, w, h) => {
         const cx = x + w / 2;
@@ -6730,9 +6669,9 @@ export class Game {
         const field = this.paddies[0] ? { x: this.paddies[0].x + this.paddies[0].w / 2, y: this.paddies[0].y + this.paddies[0].h + 50 } : { x: px + 300, y: py };
         this.ducks = placeFlock(7, field.x, field.y);
       }
-      this.requests = rollRequests((k) => this.requestAvailable(k), { chapter: this.terrain.delta?.layout.chapter ?? 1, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
+      this.requests = rollRequests((k) => this.requestAvailable(k), { chapter: 1, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
       this.narrator.reset();
-      this.narrator.setChapter(this.terrain.delta?.layout.chapter ?? 1);
+      this.narrator.setChapter(1);
       this.nightKillsTold = 0;
       this.narrator.say('START', true);
       {
@@ -6823,9 +6762,9 @@ export class Game {
       this.dog.petToday = false;
       this.spawner.isIntermission = true;
       document.body.classList.add('river-hud');
-      this.sound.setAmbience(delta.layout.water === 'BLACK' ? 'BLACK' : delta.layout.ground === 'MANGROVE' ? 'MANGROVE' : 'RIVER');
-      this.spawner.currentWave = delta.layout.waveOffset;
-      this.spawner.nightBossVariant = delta.layout.finalBoss;
+      this.sound.setAmbience('RIVER');
+      this.spawner.currentWave = 0;
+      this.spawner.nightBossVariant = 'TYRANT';
       this.spawner.spawnPicker = (p) => delta.pickNightSpawn(p.x, p.y);
       this.ui.showEventBanner(`🌅 ${getMapMeta(mapId).name} · Ngày 1 — nước ròng thì đi dò bí mật, đêm xuống thì giữ làng.`, 5200);
     } else {
@@ -7943,19 +7882,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
     }
     if (this.terrain.delta) this.updateGrime(dt, pDepth);
-    // Audit 11.1 — Chương 3: hồ Đen rút máu cả ngày lẫn đêm (đêm -7, ngày -4),
-    // nên phải đi đường đá chìm lúc nước ròng hoặc chèo ghe, không lội bừa.
-    if (this.terrain.delta?.layout.blackWaterHurts && pDepth > 0.02 && !this.player.inSkiff) {
-      this.blackWaterTick += dt;
-      if (this.blackWaterTick >= 0.5) {
-        this.blackWaterTick = 0;
-        const bwDmg = this.dayCycle.isNight ? 7 : 4;
-        if (this.player.takeDamage(bwDmg)) {
-          this.lastHitBy = 'Nước Đen';
-          this.particles.spawnFloatingText(`-${bwDmg} BỎNG NƯỚC ĐEN`, this.player.x, this.player.y - 30, '#b08ad0', 11);
-        }
-      }
-    }
     if (!this.player.inSkiff && !this.player.isDead && this.maDa <= 0 && this.player.operator.id !== 'VANGUARD') {
       const cur = this.riverCurrent(this.player.x, this.player.y);
       if (cur > 0) this.player.x += cur * dt;
@@ -8173,13 +8099,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (!delta) return null;
     const isNight = this.dayCycle.isNight;
     const n = isNight ? this.nightNumber : this.nightNumber + 1;
-    const chapter = delta.layout.chapter ?? 1;
-    const chapterNote =
-      chapter === 2
-        ? ' · rừng đước che khuất, coi chừng mai phục'
-        : chapter === 3
-          ? ' · hồ đen rút máu — đi theo đường cạn lúc nước ròng'
-          : '';
+    const chapterNote = '';
     let text: string;
     if (isNight) {
       text = `Đêm ${n}: giữ làng tới sáng, đừng để Người Chìm vào sân`;
@@ -13793,7 +13713,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.hasBuffalo) dot(this.buffalo.x, this.buffalo.y, '#9a9aa2', s);
     // Audit 11.1 — Chương 2: rừng đước che giấu Người Chìm — quái thường không
     // hiện trên bản đồ nhỏ, trừ khi đã lại gần (<= 350). Trùm vẫn luôn hiện.
-    const mangroveHide = d.layout.chapter === 2;
+    // M1: chi con 1 map — khong con chuong 2 che giau quai tren minimap.
+    const mangroveHide = false;
     for (const z of this.zombies) {
       if (z.isDead) continue;
       if (mangroveHide && z.type !== ZombieType.BOSS && Math.hypot(z.x - this.player.x, z.y - this.player.y) > 350) continue;
@@ -16937,8 +16858,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (isRogueCharmEquipped(this.meta.data.meta, 'BUA_SANG')) m *= 1.2;
     if (this.nightOmens.event === 'SUONG') m *= NIGHT_EVENT_EFFECTS.SUONG.visionMult;
     m *= this.nightBlessingEffects().visionMult;
-    // Audit 11.1 — Chương 2: tán đước che ánh trăng, tầm nhìn đêm ×0,8.
-    if (this.terrain.delta?.layout.chapter === 2 && this.dayCycle.isNight) m *= 0.8;
     this.lighting.playerLightMult = m;
   }
 
@@ -19777,7 +19696,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const dawnVeil = t < 0.12 ? (1 - t / 0.12) * (this.nightOmens.event === 'SUONG' ? 1 : 0.7) : 0;
       this.camera.applyTransform(ctx);
       this.ultFx.render(ctx, this.runClock);
-      this.atmosphere.renderWorld(ctx, vLeft, vTop, vW, vH, this.runClock, mist, (x, y) => delta.depthAt(x, y), delta.layout.ground, dawnVeil);
+      this.atmosphere.renderWorld(ctx, vLeft, vTop, vW, vH, this.runClock, mist, (x, y) => delta.depthAt(x, y), 'DELTA', dawnVeil);
       this.weather.renderWorld(ctx, (x, y) => delta.depthAt(x, y));
       this.camera.restoreTransform(ctx);
       this.atmosphere.renderScreen(ctx, virtW, virtH, this.camera, this.runClock, shaft, this.daylight() * (1 - rain), Math.min(1, this.dayCycle.state.darkness / 0.7) * (1 - rain), dawnVeil);

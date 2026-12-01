@@ -388,7 +388,7 @@ export interface BeamEffect {
   width: number;
 }
 
-export type MapId = 'BEN_DAU_NGUON' | 'RUNG_DUOC' | 'DAU_NGUON' | 'SECTOR_04' | 'BIO_LAB' | 'HIGHWAY' | 'SUBWAY_RUINS';
+export type MapId = 'BEN_DAU_NGUON';
 
 export type WeatherType = 'ASH' | 'SPORES' | 'RAIN' | 'SPARKS';
 

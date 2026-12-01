@@ -113,7 +113,7 @@ const emotionOf = (page: string): string => {
 // 7. Wiring trong game.ts (source-assert).
 assert.ok(gameSrc.includes('if (z.type === ZombieType.BOSS) this.diary.noteBossKilled();'), 'onZombieKilled phai noteBossKilled khi ha boss');
 assert.ok(gameSrc.includes('this.diary.noteFolkJoined(add);'), 'recruitFolk phai noteFolkJoined');
-assert.ok(gameSrc.includes('chapterCleared: !this.endless && this.nightNumber >= 3'), 'writeDawnPage phai truyen chapterCleared (lan dau qua chuong)');
+assert.ok(gameSrc.includes('chapterCleared: 0,'), 'writeDawnPage phai truyen chapterCleared = 0 (chi con 1 map, khong con qua chuong)');
 assert.ok(diarySrc.includes('DIARY_EMOTION_LINES.filter((e) => !this.recentEmotions.includes(e))'), 'cam xuc phai loai 3 cau gan nhat');
 assert.equal(DIARY_EMOTION_LINES.length, 8, 'can >= 6 cau cam xuc de xoay vong khong lap (hien 8)');
 assert.ok(DIARY_BOSS_LINES.length >= 2 && DIARY_FOLK_LINES.length >= 2 && DIARY_CHAPTER_LINES.length >= 2, 'moi su kien can >= 2 cau bien the');
@@ -153,6 +153,4 @@ assert.ok(DIARY_BOSS_LINES.length >= 2 && DIARY_FOLK_LINES.length >= 2 && DIARY_
   assert.equal(d.runLog.kills, 0, '11.4: reset phai xoa kills');
   assert.equal(d.runLog.folkJoined, 0, '11.4: reset phai xoa folkJoined');
 }
-assert.ok(gameSrc.includes('endingText(this.diary.runLog, ending?.text ??'), '11.4: finishChapter phai ghep ket bang endingText(runLog)');
-
 console.log('diary OK (boss/chuong/dan moi co cau bien the; cam xuc Ba Ngoai xoay 8 cau, khong lap trong 3 dem; ket game ghep tu runLog 11.4)');

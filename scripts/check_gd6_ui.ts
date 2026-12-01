@@ -202,9 +202,7 @@ must(render, /canopySprite\(seed % 6, 64, 40, MANGROVE_LEAVES, 2, 'mangrove'\)/,
 must(render, /drawBranch\(branchDir, by - 118, 78\)/, 'delta_render audit2 3.1: duoc phai co canh ngang chia ra');
 must(render, /if \(seed % 3 === 0\) \{\n    const sprite2 = canopySprite/, 'delta_render audit2 3.1: 1/3 cay phai co tan doi');
 
-// Audit2 3.2: arena — bien the san + bo cay xanh + minimap sang hon.
-must(terrain, /Audit2 3\.2: bien the san arena/, 'terrain audit2 3.2: SECTOR_04 phai co bien the san (vet dau, vung nuoc, vet banh, day cap)');
-must(depth, /Audit2 3\.2: KHONG dat cay xanh o map arena cong nghiep/, 'depth_renderer audit2 3.2: khong dat cay thong xanh o arena cong nghiep');
+// Audit2 3.2: minimap sang hon (bien the san arena + bo cay xanh da xoa cung map arena o M1).
 must(ui, /Audit2 3\.2: minimap arena sang hon/, 'ui audit2 3.2: minimap arena phai sang hon');
 // H8 4.2: audit 3 noi gia tri audit2 (#1c2637, mean ~40) chua du sang
 // (vung minimap mean 35.4) nen nang len #2e3d5c (mean ~66) — parent kiem
