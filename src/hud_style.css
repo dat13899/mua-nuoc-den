@@ -547,10 +547,13 @@ body.build-mode .note-card {
 .bigWrap .cap {
   /* H5: cap tuyet doi (right:0, tren o lon) de khong keo rong bigWrap:
      cap 168px rong hon o lon 76px, de trong flow thi #skills rong 448px
-     va o thoi trai nhat cham dock o arena (12 o). */
+     va o thoi trai nhat cham dock o arena (12 o).
+     A4-HUD (A8): z-index 2 de cap-fire khong bi dinh kim cuong cua o
+     sung lon de giua dong chu. */
   position: absolute;
   right: 0;
   bottom: 100%;
+  z-index: 2;
   width: max-content;
   font-family: var(--font-display);
   font-size: 16px;
@@ -563,6 +566,10 @@ body.build-mode .note-card {
   display: block;
   font-size: 13px;
   color: var(--hud-dim);
+  /* A4-HUD (A8): nen pill mo de chu doc duoc tren dinh kim cuong. */
+  background: rgba(8, 7, 6, 0.85);
+  padding: 0 6px;
+  border-radius: 4px;
 }
 
 .skill-charms {

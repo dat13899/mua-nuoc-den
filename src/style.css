@@ -2131,10 +2131,16 @@ dialog.lobby-dialog:modal {
 
 /* Bến Đầu Nguồn: journal page that slides in when something is discovered */
 .note-card {
+  /* A4-HUD (A10): doi sang trai-duoi vitals thay vi giua-duoi man hinh —
+     truoc day the nam giua man hinh, che phu de + chu noi 9s moi 12s
+     trong phut dau run. top:132px de duoi hang pill $/Hon/Cap (~125px
+     o 1280, ~78px o 844); o 844 the (320px) chi cham goc duoi-trai hop
+     nghi trua + mep trai phu de khi ca hai cung hien (hiem, deu tam thoi). */
   position: absolute;
-  left: 50%;
-  bottom: 96px;
-  transform: translateX(-50%);
+  left: 16px;
+  top: 132px;
+  bottom: auto;
+  transform: none;
   width: min(460px, calc(100vw - 32px));
   padding: 14px 18px 16px;
   background: #e9dcbc;
@@ -2157,8 +2163,14 @@ dialog.lobby-dialog:modal {
 .note-card-title { margin: 0 0 6px; font: 800 17px/1.25 'Be Vietnam Pro', sans-serif; }
 .note-card-text { margin: 0; font: 500 14px/1.5 'Be Vietnam Pro', sans-serif; }
 @keyframes note-in {
-  from { opacity: 0; transform: translate(-50%, 12px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+  /* A4-HUD (A10): chi truot doc — the khong con translateX(-50%) nua
+     (doi sang left:16px) nen keyframes cu de lai lech -50% chieu rong. */
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (max-height: 500px) {
+  /* A4-HUD (A10): man thap the hep lai de khong lan sang giua man hinh. */
+  .note-card { width: min(320px, calc(100vw - 32px)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .note-card { animation: none; }
