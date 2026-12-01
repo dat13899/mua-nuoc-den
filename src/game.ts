@@ -1272,6 +1272,8 @@ export class Game {
   private flameSoundTick: number = 0;
   private minigunSoundTick: number = 0;
   private shakeScale: number = 1.0;
+  /** A#15: giam chop sang (set/no) — xem applySettings. */
+  private reduceFlash: boolean = false;
   /** Muc chat luong do hoa hien tai (Thap/Vua/Cao, mac dinh Vua) — cac he do hoa doc qua qualityGates() */
   graphicsQuality: GraphicsQuality = 'VUA';
 
@@ -1396,6 +1398,9 @@ export class Game {
     this.meteors.spawnIntervalMult = qualityGates(s.graphicsQuality).extraSky ? 0.55 : 1;
     this.lighting.shadowsEnabled = s.shadowsEnabled;
     this.lighting.weatherEnabled = s.weatherEnabled;
+    // A#15: giam chop sang — set/no chi doi mau nhe thay vi chop trang.
+    this.reduceFlash = s.reduceFlash ?? false;
+    this.lighting.reduceFlash = this.reduceFlash;
     this.glCompositor?.setEnabled(s.glPostFxEnabled);
     document.body.classList.toggle('crt-on', s.crtEnabled);
     this.sound.bgmEnabled = s.bgmEnabled;
@@ -1744,7 +1749,9 @@ export class Game {
       // Me Nuoc Den (OVERLORD) thay TYRANT dem do, khong cong them.
       const overlordNight = this.nightNumber % 10 === 0;
       this.spawner.nightBossPending = this.nightNumber % 3 === 0 || overlordNight;
-      this.spawner.nightBossHpMult = this.nightNumber <= 2 ? 0.6 : 1;
+      // F#10: nightBossHpMult mac dinh 1 (spawner.ts:99) — boss dau tien la
+      // dem 3 (nightBossPending chi dung khi dem %3==0) nen nhanh 0,6 dem <=2
+      // la dead code, da xoa (truoc day: nightNumber <= 2 ? 0,6 : 1).
       this.spawner.nightBossSpawnFrac = this.nightNumber === 1 ? 0.25 : 0.65;
       this.spawner.nightBossVariant = overlordNight ? 'OVERLORD' : 'TYRANT';
       this.spawner.startNextWave();
@@ -7979,7 +7986,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // A storm dims the day toward slate grey; a lightning flash lights everything for an instant
     const storm = this.terrain.delta ? this.weather.intensity : 0;
     const darkness = Math.min(0.85, this.dayCycle.state.darkness + storm * 0.16);
-    this.lighting.ambientDarkness = darkness * (1 - this.weather.flash * 0.75);
+    // A#15 reduceFlash: set chi lam toi bot di mot chut thay vi chop sang toan man.
+    this.lighting.ambientDarkness = darkness * (1 - this.weather.flash * (this.reduceFlash ? 0.15 : 0.75));
     const amb = this.dayCycle.state;
     const grey = storm * 0.6;
     this.lighting.ambientColor[0] = Math.round(amb.ambR + (18 - amb.ambR) * grey);
@@ -10932,7 +10940,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.player.cash -= fee;
         this.folkRepairCash.set(f.id, (this.folkRepairCash.get(f.id) ?? 0) + fee);
       }
-      this.awardFolkXp(f.id, 1);
+      // F#6: tho +1 XP/10 HP sua (cum 25 HP = 2,5 XP) thay vi +1 XP/cum
+      // (= 1 go) — truoc day len cap 3 can 18 go + 450 HP, cham hon han
+      // cac vai khac (+2 XP/sang).
+      this.awardFolkXp(f.id, chunk / 10);
       if (target.health >= target.maxHealth) {
         this.syncPersistentVillage();
         const px = body ? body.x : target.x;
@@ -11035,6 +11046,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           anyWork = true;
           cash += vendorIncome(f.level);
           this.awardFolkXp(f.id, 2);
+        } else if (f.role === 'THO') {
+          // F#6: tho sua +2 XP/sang nhu cac vai khac (truoc day chi co XP
+          // theo cum sua, len cap 3 can 18 go + 450 HP).
+          this.awardFolkXp(f.id, 2);
+        } else if (f.role === 'DAN_THUONG') {
+          // F#6: dan thuong +1 XP/sang khi o lang (truoc day khong len cap).
+          this.awardFolkXp(f.id, 1);
         }
       }
       if (cash > 0) this.player.cash += cash;
@@ -15936,8 +15954,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 90 && this.dog.state !== 'DAZED') rate *= 0.55;
     }
     if (rate > 0 && this.character) rate *= 1 - this.character.attrs.GAN * 0.07;
-    // GĐ4: Ấn Lặng đang đeo — sợ tăng chậm hơn 20% (chỉ khi sợ đang tăng)
-    if (rate > 0 && isRogueCharmEquipped(this.meta.data.meta, 'BUA_LANG')) rate *= 0.8;
+    // GĐ4: Ấn Lặng đang đeo — sợ tăng chậm hơn 30% (chỉ khi sợ đang tăng)
+    if (rate > 0 && isRogueCharmEquipped(this.meta.data.meta, 'BUA_LANG')) rate *= 0.7;
     // GĐ5: phước Lòng gan/Lòng sắt — sợ tăng chậm hơn đêm nay.
     if (rate > 0) rate *= this.nightBlessingEffects().fearMult;
     if (this.resolve === 'GAN') rate = Math.min(rate, 0) - 5;
@@ -15958,7 +15976,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (this.resolve === 'GAN' && !p.isDead) p.health = Math.min(p.maxHealth, p.health + dt * 1.5);
     // Hallucinations: drowned silhouettes at the edge of sight that are gone when you look closer
-    if (this.fear > 78 && this.starBlessNight !== this.nightNumber && this.ghosts.length < 3 && Math.random() < dt * 0.6) {
+    // A#17: An Lang mien nhiem ao giac so cao (bua yeu nhat gio co hieu qua thay duoc).
+    if (this.fear > 78 && this.starBlessNight !== this.nightNumber && !isRogueCharmEquipped(this.meta.data.meta, 'BUA_LANG') && this.ghosts.length < 3 && Math.random() < dt * 0.6) {
       const a = Math.random() * Math.PI * 2;
       this.ghosts.push({ x: p.x + Math.cos(a) * 220, y: p.y + Math.sin(a) * 150, t: 0, life: 2.5 });
     }

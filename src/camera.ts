@@ -30,10 +30,12 @@ export class Camera {
   private recoilX: number = 0;
   private recoilY: number = 0;
 
-  // Screen shake
-  shakeIntensity: number = 0;
-  shakeDuration: number = 0;
-  shakeTimer: number = 0;
+  // Screen shake — trauma-based (game-feel, A#15): summed sines thay vi
+  // random tung khung (buzz nhu tinh), decay theo real-time. addShake CONG
+  // DON trauma thay vi reset, bien do = trauma^2 * 12 world, het trong
+  // ~0,67s, offset snap ve 0 khi nghi (khong rung du).
+  trauma: number = 0;
+  private shakeTime: number = 0;
   private currentShakeX: number = 0;
   private currentShakeY: number = 0;
   /**
@@ -76,12 +78,9 @@ export class Camera {
     this.targetY = y + this.lookAheadY;
   }
 
-  addShake(intensity: number, duration: number = 0.2) {
-    if (intensity >= this.shakeIntensity || this.shakeTimer <= 0) {
-      this.shakeIntensity = intensity;
-      this.shakeDuration = duration;
-      this.shakeTimer = duration;
-    }
+  /** intensity 2..9 nhu game goi (shakeScale da nhan o game.addShake). */
+  addShake(intensity: number, _duration: number = 0.2) {
+    this.trauma = Math.min(1, this.trauma + intensity * 0.085);
   }
 
   applyRecoil(angle: number, strength: number) {
@@ -99,17 +98,17 @@ export class Camera {
     this.recoilX *= recDecay;
     this.recoilY *= recDecay;
 
-    if (this.shakeTimer > 0) {
-      this.shakeTimer -= dt;
-      if (this.shakeTimer <= 0) {
-        this.shakeIntensity = 0;
+    this.shakeTime += dt;
+    if (this.trauma > 0) {
+      this.trauma = Math.max(0, this.trauma - dt * 1.5);
+      if (this.trauma <= 0) {
         this.currentShakeX = 0;
         this.currentShakeY = 0;
       } else {
-        const progress = this.shakeTimer / this.shakeDuration;
-        const currentIntensity = this.shakeIntensity * progress;
-        this.currentShakeX = (Math.random() - 0.5) * currentIntensity * 2;
-        this.currentShakeY = (Math.random() - 0.5) * currentIntensity * 2;
+        const amp = this.trauma * this.trauma * 12;
+        const t = this.shakeTime;
+        this.currentShakeX = (amp * (Math.sin(t * 47) + 0.6 * Math.sin(t * 31 + 1.7))) / 1.6;
+        this.currentShakeY = (amp * (Math.sin(t * 39 + 0.9) + 0.6 * Math.sin(t * 53 + 2.4))) / 1.6;
       }
     }
   }

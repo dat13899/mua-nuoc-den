@@ -513,7 +513,7 @@ export const ROGUE_CHARM_DEFS: Record<RogueCharmId, RogueCharmDef> = {
   BUA_SAT: { name: 'Ấn Sắt', desc: 'Sát thương +20%', cost: 75 },
   BUA_GIO: { name: 'Ấn Gió', desc: 'Tốc chạy +15%', cost: 75 },
   BUA_DA: { name: 'Ấn Đá', desc: 'Máu tối đa +30', cost: 90 },
-  BUA_LANG: { name: 'Ấn Lặng', desc: 'Sợ tăng chậm hơn 20%', cost: 60 },
+  BUA_LANG: { name: 'Ấn Lặng', desc: 'Sợ tăng chậm hơn 30% + miễn ảo giác lúc sợ cao', cost: 60 },
   // Audit 2.11: +15 diem phan tram tuyet doi (23% -> 38%) thay vi +15% tuong doi
   // (23% -> 26,5%, gan nhu khong cam nhan duoc); gia giu 105 Hon.
   BUA_MAY: { name: 'Ấn May', desc: 'Tỉ lệ rơi đồ tốt +15 điểm phần trăm', cost: 105 },

@@ -2141,7 +2141,7 @@ dialog.lobby-dialog:modal {
   top: 132px;
   bottom: auto;
   transform: none;
-  width: min(460px, calc(100vw - 32px));
+  width: min(400px, calc(100vw - 32px));
   padding: 14px 18px 16px;
   background: #e9dcbc;
   color: #3a2a18;
@@ -2149,7 +2149,9 @@ dialog.lobby-dialog:modal {
   box-shadow: 0 0 0 3px #2b1d12, 6px 6px 0 rgba(0, 0, 0, 0.45);
   font-family: 'Be Vietnam Pro', sans-serif;
   z-index: 30;
-  pointer-events: none;
+  /* A#16: bam de tat (truoc day pointer-events:none + 9s, che man hinh). */
+  pointer-events: auto;
+  cursor: pointer;
   animation: note-in 0.35s steps(4) both;
 }
 .note-card[hidden] { display: none; }
