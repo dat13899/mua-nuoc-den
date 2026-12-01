@@ -8,20 +8,8 @@ const gameSrc = fs.readFileSync(root + 'src/game.ts', 'utf8');
 const uiSrc = fs.readFileSync(root + 'src/ui.ts', 'utf8');
 const cssSrc = fs.readFileSync(root + 'src/style.css', 'utf8');
 
-// Wart1: khung thoai Ba Ngoai doi len tren cum nut cham tren cam ung doc —
-// khong de len joystick (trai) va cum nut phai (R/LUOT).
-assert.ok(gameSrc.includes('// Fix verify3 wart1'), 'game.ts thieu fix verify3 wart1 (khung thoai doi len tren cum nut cham)');
-assert.ok(gameSrc.includes("'.touch-joy'"), 'wart1: khung thoai phai do rect joystick (.touch-joy) de tranh');
-assert.ok(gameSrc.includes("'.touch-act-reload'"), 'wart1: khung thoai phai do rect nut R (.touch-act-reload) de tranh');
-assert.ok(gameSrc.includes("'.touch-act-dash'"), 'wart1: khung thoai phai do rect nut LUOT (.touch-act-dash) de tranh');
-assert.ok(gameSrc.includes('sayBoxBottom'), 'wart1: phai tinh day khung thoai (sayBoxBottom) truoc khi doi len');
-assert.ok(gameSrc.includes("tc.classList.contains('touch-visible')"), 'wart1: chi doi khung khi dieu khien cam ung dang hien');
-
-// Wart2: khi dang xay tren cam ung doc, nut XAY doi sang mep phai (ngang tam
-// nut BAN dang an) thay vi o goc trai-duoi de len o 1 cua hang o xay.
-assert.ok(cssSrc.includes('Fix verify3 wart2'), 'style.css thieu fix verify3 wart2 (nut XAY khi dang xay)');
-assert.ok(cssSrc.includes('body.build-mode #touchControls .touch-side'), 'wart2: phai doi cum nut phu (chi con XAY) khi build-mode');
-assert.ok(cssSrc.includes('bottom: 246px'), 'wart2: cum XAY khi xay phai ngang tam nut BAN (bottom 246px)');
+// H0: wart1 + wart2 da MOOT — dieu khien cam ung da xoa han (khong con
+// joystick/cum nut cham de khung thoai/panel xay phai tranh).
 
 // Wart3: the chuong tinh la overlay-open — banner su kien + panel muc tieu
 // an trong luc the hien, hien lai khi the an han (khong chong len nhau).

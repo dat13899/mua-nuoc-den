@@ -20291,7 +20291,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       { str: `Tiền ${this.player.cash} · Gỗ ${vv.wood} · Đá ${vv.stone} · Làng cấp ${vv.level} · ◆ = giữ lại`, y: by - o.unit * 72, color: '#e8dcc0', size: 6 },
       { str: `${BLUEPRINTS[k].name} (${selIdx + 1}/${n})${br2 ? ` · Tầm ${br2}` : ''} · ${persistent ? '◆ GIỮ LẠI' : 'THEO RUN'}`, y: by - o.unit * 54, color: afford ? '#fff3d0' : '#f8a070', size: 7.5 },
       { str: !afford ? `Thiếu đồ: cần ${this.costText(k)}` : problem ? problem : BLUEPRINTS[k].hint, y: by - o.unit * 36, color: !afford || problem ? '#f8a070' : '#fff3d0', size: 7 },
-      { str: `Chuột trái: dựng · bấm vào ô: chọn · 1-8: 8 món đầu · lăn chuột: duyệt hết${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi`, y: by - o.unit * 18, color: '#e8dcc0', size: 6 },
+      { str: `Chuột trái: dựng · bấm vào ô: chọn · 1-8: 8 món đầu · lăn chuột: duyệt hết${k === 'RAO' ? ' · R: xoay' : ''} · C hoặc chuột phải: thôi${start + cols < n ? ` · còn ${n - (start + cols)} món ▶` : ''}`, y: by - o.unit * 18, color: '#e8dcc0', size: 6 },
     ];
     {
       const pad = Math.round(o.unit * 4);

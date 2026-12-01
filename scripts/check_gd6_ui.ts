@@ -121,23 +121,16 @@ must(game, /setBuildModeOpen\(this\.village\.buildMode\)/, 'game audit2 4.1: loo
 must(game, /setPromptNearby\(showPrompt\)/, 'game audit2 4.1: phai goi setPromptNearby khi ve prompt E');
 must(game, /!this\.ui\.isOverlayOpen\(\)/, 'game audit2 4.1: prompt E phai an khi panel mo');
 
-// Audit2 1.5: bang phim portrait 1 cot, wrap, full-width, co nut dong; nut
-// cham an khi panel mo (tru buildMode).
+// Audit2 1.5: bang phim 1 cot (man hep), wrap, full-width, co nut dong.
+// (H0: goi y xoay ngang + isTouchBlockingOverlayOpen da xoa cung code cam ung.)
 must(html, /id="controlsCloseBtn"/, 'html audit2 1.5: bang phim phai co nut dong rieng');
-must(css, /\.controls-panel \.controls-list\s*\{\s*grid-template-columns:\s*1fr/, 'CSS audit2 1.5: bang phim portrait phai 1 cot');
-must(css, /\.controls-panel \.controls-list li\s*\{\s*white-space:\s*normal/, 'CSS audit2 1.5: muc phim portrait phai wrap duoc');
-must(css, /body\.overlay-open \.rotate-hint\s*\{[^}]*display:\s*none/, 'CSS audit2 1.5: goi y xoay ngang phai an khi panel mo');
-must(ui, /isTouchBlockingOverlayOpen\(\)/, 'ui audit2 1.5: phai co isTouchBlockingOverlayOpen');
+must(css, /\.controls-panel \.controls-list\s*\{\s*grid-template-columns:\s*1fr/, 'CSS audit2 1.5: bang phim man hep phai 1 cot');
+must(css, /\.controls-panel \.controls-list li\s*\{\s*white-space:\s*normal/, 'CSS audit2 1.5: muc phim man hep phai wrap duoc');
 must(ui, /controlsCloseBtn/, 'ui audit2 1.5: phai noi nut dong bang phim');
-must(game, /isTouchBlockingOverlayOpen\(\)/, 'game audit2 1.5: nut cham phai an khi bang phim mo');
 
-// Audit2 1.6: menu xay portrait — an nut cham phu khi xay, panel thong tin
-// len tren joystick, fade + hint cuon hang o.
-must(css, /body\.build-mode #touchControls \.touch-side \.touch-btn:not\(\.touch-act-build\)\s*\{[^}]*display:\s*none/, 'CSS audit2 1.6: khi xay thi an nut cham phu, chi giu XAY');
-must(css, /body\.build-mode #touchControls \.touch-fire\s*\{[^}]*display:\s*none/, 'CSS audit2 1.6: khi xay thi an nut BAN');
+// Audit2 1.6: menu xay — fade + hint cuon hang o.
+// (H0: nhanh an nut cham + doi panel tren joystick da xoa cung code cam ung.)
 must(ui, /document\.body\.classList\.toggle\('build-mode', open\)/, 'ui audit2 1.6: phai danh dau body.build-mode khi bat/tat menu xay');
-must(game, /infoLift = this\.input\.touchMode && this\.viewWidth <= 480/, 'game audit2 1.6: panel thong tin xay phai doi len tren joystick o portrait cam ung');
-must(game, /Chạm ô: chọn · chạm đất: dựng/, 'game audit2 1.6: dong goi y xay tren cam ung phai dung ngon ngu cham');
 must(game, /còn \$\{n - \(start \+ cols\)\} món ▶/, 'game audit2 1.6: goi y xay phai bao so mon con lai ngoai cua so');
 must(game, /fade mep phai\/trai khi con mon ngoai cua so/, 'game audit2 1.6: hang o xay phai co fade mep khi con mon ngoai cua so');
 
