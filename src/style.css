@@ -2798,6 +2798,27 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
   .howto-card .controls-list li { font-size: 0.82rem; }
 }
 
+/* Fix text: menu khoi dau man thap (landscape 844x390) — nut XUONG GHE nam
+   duoi fold, phai cuon dai moi thay. Dinh CTA o day dialog (fixed trong dialog
+   full-viewport) de bam duoc ngay khong can cuon; chen padding duoi cho shell
+   de noi dung cuoi cuon len khoi bi footer che. Sticky bottom khong du: footer
+   o cuoi pane nen sticky chi giu no khi da cuon toi, khong keo no len ngay. */
+@media (max-height: 520px) {
+  .lobby-shell { padding-bottom: 120px; }
+  .lobby-footer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    margin: 0;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(180deg, rgba(12, 10, 9, 0.92), rgba(12, 10, 9, 0.97));
+    border-top: 1px solid rgba(239, 230, 210, 0.16);
+    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.55);
+  }
+}
+
 /* Audit 7.1: dieu khien cam ung — chi hien tren thiet bi cam ung khi dang choi */
 #touchControls {
   position: absolute;
