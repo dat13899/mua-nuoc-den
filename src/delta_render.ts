@@ -962,7 +962,7 @@ export function renderBush(ctx: CanvasRenderingContext2D, x: number, y: number, 
 
 /** Banana plant: a stout green pseudo-stem, broad paddle leaves with torn edges, a hanging bunch */
 export function renderBanana(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number, time: number) {
-  const sway = Math.round(Math.sin(time * 1.1 + seed) * 2);
+  const sway = windSwayQ(time, seed, 2, 1.1); // P8: cu sin(time*1.1+seed)*2 — 5 tu the
   blitCached(ctx, `b${seed % 8}|${sway}`, snap(x), snap(y), 60, 96, 120, 104, (g) => drawBanana(g, seed, sway));
 }
 
@@ -1035,7 +1035,7 @@ function treeUprightCanvas(
     return { c: getCachedSprite(`p${seed}|${sway}`, 220, 360, 440, 390, (g) => drawPalm(g, 0, 0, seed, sway)), left: 220, up: 360 };
   }
   if (kind === 'BANANA') {
-    const sway = Math.round(Math.sin(time * 1.1 + seed) * 2);
+    const sway = windSwayQ(time, seed, 2, 1.1); // P8: cung khung sway voi renderBanana
     return { c: getCachedSprite(`b${seed % 8}|${sway}`, 60, 96, 120, 104, (g) => drawBanana(g, seed, sway)), left: 60, up: 96 };
   }
   if (kind === 'MANGROVE') {
@@ -1096,7 +1096,7 @@ export function treeReflectionSprite(
   time: number
 ): { c: HTMLCanvasElement; dx: number; w: number; h: number } | null {
   const swayQ = kind === 'PALM' ? windSwayQ(time, seed, 3) // P8: bong lay dung khung sway dang ve
-    : kind === 'BANANA' ? Math.round(Math.sin(time * 1.1 + seed) * 2) : 0;
+    : kind === 'BANANA' ? windSwayQ(time, seed, 2, 1.1) : 0; // P8: bong lay dung khung sway dang ve
   const key = `${kind}|${seed}|${swayQ}`;
   const hit = treeReflCache.get(key);
   if (hit) return hit;

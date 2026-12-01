@@ -92,4 +92,12 @@ close(windSwayQ(2.5, 0.01 * 100, 1.2, 1.6), Math.round(Math.sin(2.5 * 1.6 + 0.01
 assert.ok(deltaSrc.includes('Math.sin(time * 0.7 + h * 20)'), 'dom dom phai giu sin rieng (con trung, khong phai gio)');
 assert.ok(deltaSrc.includes('const swayQ = Math.round(Math.sin(time * 2));'), 'dan lang swayQ phai giu sin rieng (hoat hinh nguoi)');
 
+
+// --- P8-3: chuoi doc wind.ts ---
+assert.ok(!deltaSrc.includes('Math.sin(time * 1.1'), 'delta_render con sin(time*1.1) roi (chuoi)');
+assert.ok(deltaSrc.includes('const sway = windSwayQ(time, seed, 2, 1.1); // P8: cu sin(time*1.1+seed)*2'), 'renderBanana chua doc windSwayQ');
+assert.ok(deltaSrc.includes("kind === 'BANANA' ? windSwayQ(time, seed, 2, 1.1) : 0;"), 'treeReflectionSprite BANANA chua doc windSwayQ');
+assert.ok(deltaSrc.includes('const sway = windSwayQ(time, seed, 2, 1.1); // P8: cung khung sway voi renderBanana'), 'treeUprightCanvas BANANA chua doc windSwayQ');
+assert.equal(windSwayQ(2.5, 2.3, 2, 1.1), Math.round(Math.sin(2.5 * 1.1 + 2.3) * 2), 'chuoi swayQ phai = round(sin(time*1.1+seed)*2)');
+
 console.log('check_sprite_cook_p8: OK (1 nguon gio chung + dong nhat so hoc voi cong thuc cu)');
