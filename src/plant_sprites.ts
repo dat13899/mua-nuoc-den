@@ -25,6 +25,28 @@ function pad(p: Pix, cx: number, cy: number, r: number, c: string) {
   p.px(cx - r * 0.6, cy - 0.5, shade(c, 1.3)); // dom sang mep la
 }
 
+/** G2 S6: u dat gieo hat doc duoc — mound nau + vet dat + que cam.
+ *  Thay dither 8x2 tang hinh (cu chi 18x6px, 4 mau). (cx, cy) = tam u. */
+function bareMound(p: Pix, cx: number, cy: number) {
+  p.ellipse(cx, cy, 7, 3, '#6a4a2a');
+  p.ellipse(cx, cy - 1, 5, 2, '#8a6a3a');
+  p.px(cx - 4, cy - 1, '#5a3a1e');
+  p.px(cx + 2, cy, '#5a3a1e');
+  p.px(cx + 5, cy - 1, '#3a2410');
+  p.line(cx + 5, cy - 5, cx + 5, cy - 1, '#c8b890', 1); // que cam
+  p.px(cx + 5, cy - 6, '#e8d8a0');
+}
+
+/** G2 S3: dom la thua co seed — thay dither() day dac doc thanh tam caro. */
+function leafDots(p: Pix, x: number, y: number, w: number, h: number, seed: number, c1: string, c2: string, n: number) {
+  for (let k = 0; k < n; k++) {
+    const dx = x + Math.floor(rnd(seed + k * 3) * w);
+    const dy = y + Math.floor(rnd(seed + k * 7 + 50) * h);
+    p.px(dx, dy, k % 2 ? c1 : c2);
+    if (k % 3 === 0) p.px(dx + 1, dy, c1);
+  }
+}
+
 // ------------------------------------------------------------------ lotus
 
 export function drawLotus(ctx: Ctx, x: number, y: number, seed: number, ripe: boolean, time: number) {
@@ -212,13 +234,13 @@ export function drawMango(ctx: Ctx, x: number, y: number, ready: boolean, growin
     p.zoom(2);
     if (!growing) {
       // bare mound with a seed pit
-      p.dither(8, 26, 8, 2, '#8a6a3a', 2);
+      bareMound(p, 12, 26);
       return;
     }
     const h = ready ? 16 : 8;
     p.line(12, 28, 12, 28 - h, '#6a4a28', 2);
-    p.ellipse(12, 28 - h, ready ? 10 : 6, ready ? 6 : 4, '#3a7a2a');
-    p.ellipse(12, 28 - h - 2, ready ? 7 : 4, 4, '#4a9a3a');
+    p.ellipse(12, 28 - h, ready ? 13 : 8, ready ? 5 : 3, '#3a7a2a'); // G2 S4: tan xoe ngang thap
+    p.ellipse(12, 28 - h - 1, ready ? 9 : 5, 3, '#4a9a3a');
     if (ready) {
       p.fx(6, 28 - h + 2, 2, 2, '#ffd23a');
       p.fx(16, 28 - h + 4, 2, 2, '#ffd23a');
@@ -236,14 +258,14 @@ export function drawPapaya(ctx: Ctx, x: number, y: number, growing: boolean, fru
     p.zoom(2);
     if (!growing) {
       // bare mound with a seed pit
-      p.dither(8, 32, 8, 2, '#8a6a3a', 2);
+      bareMound(p, 12, 32);
       return;
     }
     // tall straight trunk, palmate leaves on top, yellow fruits under the crown
     p.line(13, 34, 13, 12, '#7a6a4a', 3);
     p.ellipse(13, 10, 11, 5, '#3a8a2a');
     p.ellipse(13, 7, 8, 4, '#4aa83a');
-    p.dither(5, 6, 16, 4, '#2a6a1e', 2);
+    p.dither(5, 6, 16, 4, '#2a6a1e', 4); // G2 S3: dither thua
     for (let i = 0; i < fruits; i++) {
       const fx = 9 + i * 4;
       p.ball(fx, 15 + (i % 2) * 2, 2, 3, '#ffb03a');
@@ -261,14 +283,15 @@ export function drawDurian(ctx: Ctx, x: number, y: number, growing: boolean, fru
     p.zoom(2);
     if (!growing) {
       // bare mound with a seed pit
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // short thick trunk, wide dark crown, big spiky yellow-green fruits hanging under it
     p.line(15, 38, 15, 20, '#5a3a22', 3);
-    p.ellipse(15, 16, 13, 7, '#2a5a1e');
-    p.ellipse(15, 12, 9, 5, '#3a7a2a');
-    p.dither(4, 10, 22, 6, '#1e4a16', 2);
+    p.ellipse(12, 15, 10, 6, '#2a5a1e'); // G2 S4: tang 2 tang la (lech trai/phai)
+    p.ellipse(18, 10, 10, 5, '#3a7a2a');
+    p.ellipse(15, 20, 8, 4, '#2a5a1e'); // tang duoi
+    p.dither(4, 10, 22, 6, '#1e4a16', 4);
     for (let i = 0; i < fruits; i++) {
       const fx = 10 + i * 10;
       const fy = 26 + (i % 2) * 3;
@@ -308,7 +331,7 @@ export function drawChili(ctx: Ctx, x: number, y: number, growing: boolean, read
     p.zoom(2);
     if (!growing) {
       // bare mound with a seed pit
-      p.dither(8, 24, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 13, 24);
       return;
     }
     // low bushy plant; ripe red pods hang when ready, green buds while growing
@@ -339,7 +362,17 @@ export function drawStarApple(ctx: Ctx, x: number, y: number, fruits: number) {
     p.line(15, 36, 15, 18, '#5a3a22', 3);
     p.ellipse(15, 14, 13, 8, '#2a6a2a');
     p.ellipse(15, 10, 9, 6, '#3a8a3a');
-    p.dither(4, 8, 22, 7, '#1e4a1e', 2);
+    p.dither(4, 8, 22, 7, '#1e4a1e', 4);
+    // G2 S4 (ru): la ru xuong duoi mep tan — soi la treo + dot la o dau soi
+    p.line(7, 16, 7, 20, '#2a6a2a', 1);
+    p.px(7, 20, '#3a8a3a');
+    p.px(6, 18, '#2a6a2a');
+    p.line(15, 18, 15, 22, '#2a6a2a', 1);
+    p.px(15, 22, '#3a8a3a');
+    p.px(14, 20, '#2a6a2a');
+    p.line(23, 16, 23, 20, '#2a6a2a', 1);
+    p.px(23, 20, '#3a8a3a');
+    p.px(22, 18, '#2a6a2a');
     for (let i = 0; i < fruits; i++) {
       const fx = 10 + i * 10;
       const fy = 24 + (i % 2) * 3;
@@ -358,7 +391,7 @@ export function drawStarfruit(ctx: Ctx, x: number, y: number, growing: boolean, 
     p.zoom(2);
     if (!growing) {
       // bare mound with a seed pit
-      p.dither(8, 30, 12, 2, '#8a6a3a', 2);
+      bareMound(p, 14, 30);
       return;
     }
     // small starfruit tree: short trunk, round canopy, star-shaped pale green fruit
@@ -366,7 +399,14 @@ export function drawStarfruit(ctx: Ctx, x: number, y: number, growing: boolean, 
     p.rect(12, 22, 1, 11, '#8a6a3a');
     p.ellipse(14, 14, 12, 9, '#2a6a1e');
     p.ellipse(14, 10, 8, 6, '#3a8a2a');
-    p.dither(4, 8, 20, 8, '#1e4a16', 2);
+    p.dither(4, 8, 20, 8, '#1e4a16', 4);
+    // G2 S4 (ru): la ru xuong duoi mep tan — soi la treo + dot la o dau soi
+    p.line(8, 16, 8, 20, '#2a6a2a', 1);
+    p.px(8, 20, '#3a8a3a');
+    p.px(7, 18, '#2a6a2a');
+    p.line(20, 16, 20, 20, '#2a6a2a', 1);
+    p.px(20, 20, '#3a8a3a');
+    p.px(19, 18, '#2a6a2a');
     if (ready) {
       const pods: [number, number][] = [[6, 18], [14, 20], [22, 18], [10, 14], [18, 14]];
       for (const [px, py] of pods) {
@@ -538,7 +578,7 @@ export function drawBanTree(ctx: Ctx, x: number, y: number, grown: boolean, frui
     p.line(11, 14, 9, 8, '#6a4a30', 2);
     p.ellipse(13, 8, 11, 6, '#2a6a24');
     p.ellipse(13, 5, 8, 4, '#3a8a30');
-    p.dither(6, 4, 14, 4, '#1e4a1a', 2);
+    p.dither(6, 4, 14, 4, '#1e4a1a', 4); // G2 S3: dither thua
     for (let i = 0; i < 4; i++) {
       const rx = 4 + i * 5 + (seed % 3);
       p.rect(rx, 30, 2, 3, '#7a5a34');
@@ -610,7 +650,7 @@ export function drawGourd(ctx: Ctx, x: number, y: number, growing: boolean, read
   const b = bake('gourd|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 64, 60, 32, 58, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(11, 26, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 16, 26);
       return;
     }
     p.line(5, 28, 9, 8, '#5a3a22', 2);
@@ -640,13 +680,13 @@ export function drawGac(ctx: Ctx, x: number, y: number, growing: boolean, ready:
   const b = bake('gac|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 64, 68, 32, 66, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(11, 30, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 16, 30);
       return;
     }
     p.line(6, 32, 10, 10, '#5a3a22', 2);
     p.line(26, 32, 22, 10, '#5a3a22', 2);
     p.line(6, 12, 26, 12, '#5a3a22', 2);
-    p.dither(5, 4, 22, 8, '#3a8a2a', 2);
+    p.dither(5, 4, 22, 8, '#3a8a2a', 4); // G2 S3: dither thua
     p.ellipse(12, 8, 6, 4, '#2a6a1e');
     p.ellipse(20, 7, 6, 4, '#2a6a1e');
     if (ready) {
@@ -679,7 +719,7 @@ export function drawLemongrass(ctx: Ctx, x: number, y: number, stalks: number) {
       const lean = (i - 3) * 2;
       p.line(bx, 25, bx + lean, 6 + (i % 3) * 3, i % 2 ? '#3a8a2a' : '#5aa83a', 2);
     }
-    p.dither(3, 6, 24, 8, '#7ac85a', 2);
+    leafDots(p, 3, 6, 24, 8, 100, '#7ac85a', '#a8e88a', 14); // G2 A233: dom la thua thay tam caro
     for (let i = 0; i < stalks; i++) {
       const sx = 9 + i * 6;
       p.box(sx, 20, 3, 5, '#e8d8a0');
@@ -698,7 +738,7 @@ export function drawRambutan(ctx: Ctx, x: number, y: number, growing: boolean, f
   const b = bake('rambutan|' + (growing ? 1 : 0) + '|' + fruits, 68, 88, 34, 86, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(12, 40, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 17, 40);
       return;
     }
     p.line(17, 42, 17, 22, '#5a3a22', 4);
@@ -706,7 +746,17 @@ export function drawRambutan(ctx: Ctx, x: number, y: number, growing: boolean, f
     p.line(17, 22, 22, 14, '#5a3a22', 2);
     p.ellipse(17, 13, 15, 9, '#2a6a1e');
     p.ellipse(17, 9, 11, 6, '#3a8a2a');
-    p.dither(4, 7, 26, 7, '#1e4a16', 2);
+    p.dither(4, 7, 26, 7, '#1e4a16', 4);
+    // G2 S4 (ru): la ru xuong duoi mep tan — soi la treo + dot la o dau soi
+    p.line(6, 20, 6, 24, '#2a6a2a', 1);
+    p.px(6, 24, '#3a8a3a');
+    p.px(5, 22, '#2a6a2a');
+    p.line(17, 22, 17, 26, '#2a6a2a', 1);
+    p.px(17, 26, '#3a8a3a');
+    p.px(16, 24, '#2a6a2a');
+    p.line(28, 20, 28, 24, '#2a6a2a', 1);
+    p.px(28, 24, '#3a8a3a');
+    p.px(27, 22, '#2a6a2a');
     for (let i = 0; i < fruits; i++) {
       const fx = 11 + i * 12;
       const fy = 28 + (i % 2) * 4;
@@ -731,16 +781,17 @@ export function drawJackfruit(ctx: Ctx, x: number, y: number, growing: boolean, 
     p.zoom(2);
     if (!growing) {
       // bare mound with a seed pit
-      p.dither(12, 40, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 17, 40);
       return;
     }
     // thick straight trunk, wide dark crown, huge bumpy jackfruits hanging under it
     p.line(17, 42, 17, 20, '#5a3a22', 4);
     p.line(17, 20, 12, 12, '#5a3a22', 2);
     p.line(17, 20, 22, 12, '#5a3a22', 2);
-    p.ellipse(17, 12, 15, 8, '#2a5a1e');
-    p.ellipse(17, 8, 11, 6, '#3a7a2a');
-    p.dither(4, 6, 26, 7, '#1e4a16', 2);
+    p.ellipse(14, 11, 11, 7, '#2a5a1e'); // G2 S4: tang 2 tang la (lech trai/phai)
+    p.ellipse(20, 7, 11, 5, '#3a7a2a');
+    p.ellipse(17, 18, 8, 4, '#2a5a1e'); // tang duoi
+    p.dither(4, 6, 26, 7, '#1e4a16', 4);
     for (let i = 0; i < fruits; i++) {
       const fx = 11 + i * 12;
       const fy = 28 + (i % 2) * 4;
@@ -785,14 +836,14 @@ export function drawHogPlum(ctx: Ctx, x: number, y: number, growing: boolean, re
     p.zoom(2);
     if (!growing) {
       // bare mound with a seed pit
-      p.dither(9, 30, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 14, 30);
       return;
     }
     // small round-crowned tree; sour green-yellow hog plums hang in clusters when ready
     p.line(14, 32, 14, 18, '#5a3a22', 3);
-    p.ellipse(14, 14, 12, 7, '#2a6a1e');
-    p.ellipse(14, 10, 8, 5, '#3a8a2a');
-    p.dither(4, 8, 20, 6, '#1e4a16', 2);
+    p.ellipse(14, 15, 14, 5, '#2a6a1e'); // G2 S4: tan xoe ngang thap
+    p.ellipse(14, 12, 10, 4, '#3a8a2a');
+    p.dither(4, 8, 20, 6, '#1e4a16', 4);
     if (ready) {
       const pods = [[8, 22], [14, 24], [20, 22], [11, 18], [17, 18]];
       for (const pr of pods) {
@@ -834,7 +885,7 @@ export function drawTamarind(ctx: Ctx, x: number, y: number, growing: boolean, r
   const b = bake('tamarind|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 60, 76, 30, 74, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 34, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 34);
       return;
     }
     p.line(15, 36, 15, 20, '#4a3020', 3);
@@ -842,7 +893,14 @@ export function drawTamarind(ctx: Ctx, x: number, y: number, growing: boolean, r
     p.line(15, 20, 21, 12, '#4a3020', 2);
     p.ellipse(15, 12, 13, 6, '#3a6a2a');
     p.ellipse(15, 8, 9, 5, '#4a8a34');
-    p.dither(4, 7, 22, 5, '#2a4a1e', 2);
+    p.dither(4, 7, 22, 5, '#2a4a1e', 4);
+    // G2 S4 (ru): la ru xuong duoi mep tan — soi la treo + dot la o dau soi
+    p.line(7, 14, 7, 18, '#2a6a2a', 1);
+    p.px(7, 18, '#3a8a3a');
+    p.px(6, 16, '#2a6a2a');
+    p.line(23, 14, 23, 18, '#2a6a2a', 1);
+    p.px(23, 18, '#3a8a3a');
+    p.px(22, 16, '#2a6a2a');
     if (ready) {
       const pods = [[8, 22], [14, 25], [21, 22], [11, 18], [18, 18]];
       for (const pr of pods) {
@@ -868,7 +926,17 @@ export function drawLongan(ctx: Ctx, x: number, y: number, fruits: number) {
     p.line(15, 36, 15, 18, '#5a3a22', 3);
     p.ellipse(15, 14, 13, 8, '#2a5a22');
     p.ellipse(15, 10, 9, 6, '#3a7a2a');
-    p.dither(4, 8, 22, 7, '#1e4a1e', 2);
+    p.dither(4, 8, 22, 7, '#1e4a1e', 4);
+    // G2 S4 (ru): la ru xuong duoi mep tan — soi la treo + dot la o dau soi
+    p.line(7, 16, 7, 20, '#2a6a2a', 1);
+    p.px(7, 20, '#3a8a3a');
+    p.px(6, 18, '#2a6a2a');
+    p.line(15, 18, 15, 22, '#2a6a2a', 1);
+    p.px(15, 22, '#3a8a3a');
+    p.px(14, 20, '#2a6a2a');
+    p.line(23, 16, 23, 20, '#2a6a2a', 1);
+    p.px(23, 20, '#3a8a3a');
+    p.px(22, 18, '#2a6a2a');
     for (let i = 0; i < fruits; i++) {
       const fx = 10 + i * 10;
       const fy = 24 + (i % 2) * 3;
@@ -887,15 +955,16 @@ export function drawPomelo(ctx: Ctx, x: number, y: number, growing: boolean, fru
   const b = bake('pomelo|' + (growing ? 1 : 0) + '|' + fruits, 72, 92, 36, 90, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(13, 42, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 18, 42);
       return;
     }
     p.line(18, 44, 18, 24, '#5a3a22', 4);
     p.line(18, 24, 13, 16, '#5a3a22', 2);
     p.line(18, 24, 23, 16, '#5a3a22', 2);
-    p.ellipse(18, 15, 16, 10, '#2a6a1e');
-    p.ellipse(18, 11, 12, 7, '#3a8a2a');
-    p.dither(4, 8, 28, 8, '#1e4a16', 2);
+    p.ellipse(15, 14, 12, 8, '#2a6a1e'); // G2 S4: tang 2 tang la (lech trai/phai)
+    p.ellipse(21, 10, 12, 6, '#3a8a2a');
+    p.ellipse(18, 20, 9, 4, '#2a6a1e'); // tang duoi
+    p.dither(4, 8, 28, 8, '#1e4a16', 4);
     for (let i = 0; i < fruits; i++) {
       const fx = 12 + i * 13;
       const fy = 30 + (i % 2) * 4;
@@ -915,15 +984,15 @@ export function drawGuava(ctx: Ctx, x: number, y: number, growing: boolean, read
   const b = bake('guava|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 72, 88, 36, 86, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(13, 40, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 18, 40);
       return;
     }
     p.line(18, 42, 18, 22, '#6a4a2a', 4);
     p.line(18, 22, 12, 14, '#6a4a2a', 2);
     p.line(18, 22, 24, 14, '#6a4a2a', 2);
-    p.ellipse(18, 13, 15, 9, '#2a6a1e');
-    p.ellipse(18, 9, 11, 6, '#4a9a3a');
-    p.dither(4, 6, 28, 8, '#1e4a16', 2);
+    p.ellipse(18, 14, 17, 7, '#2a6a1e'); // G2 S4: tan xoe ngang thap
+    p.ellipse(18, 11, 13, 5, '#4a9a3a');
+    p.dither(4, 6, 28, 8, '#1e4a16', 4);
     if (ready) {
       for (let i = 0; i < 3; i++) {
         const fx = 11 + i * 7;
@@ -943,16 +1012,16 @@ export function drawStarGooseberry(ctx: Ctx, x: number, y: number, growing: bool
   const b = bake('stargoose|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 72, 88, 36, 86, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(13, 40, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 18, 40);
       return;
     }
     // cây chùm ruột: thân nhỏ, tán tròn, chùm quả vàng nhạt treo lủng lẳng quanh thân
     p.line(18, 42, 18, 22, '#6a4a2a', 4);
     p.line(18, 22, 12, 14, '#6a4a2a', 2);
     p.line(18, 22, 24, 14, '#6a4a2a', 2);
-    p.ellipse(18, 13, 15, 9, '#2a6a1e');
-    p.ellipse(18, 9, 11, 6, '#4a9a3a');
-    p.dither(4, 6, 28, 8, '#1e4a16', 2);
+    p.ellipse(18, 14, 17, 7, '#2a6a1e'); // G2 S4: tan xoe ngang thap
+    p.ellipse(18, 11, 13, 5, '#4a9a3a');
+    p.dither(4, 6, 28, 8, '#1e4a16', 4);
     if (ready) {
       for (let i = 0; i < 3; i++) {
         const fx = 11 + i * 7;
@@ -1033,7 +1102,7 @@ export function drawDocMung(ctx: Ctx, x: number, y: number, leaves: number) {
     p.ellipse(18, 6, 5, 4, '#c8f0c8');
     p.ellipse(24, 14, 7, 5, '#8ad08a');
     p.ellipse(24, 12, 5, 4, '#a8e0a8');
-    p.dither(8, 20, 20, 6, '#5aa85a', 2);
+    p.dither(8, 20, 20, 6, '#5aa85a', 4); // G2 S3: dither thua
     if (leaves > 0) {
       p.ball(14, 4, 3, 3, '#d8f8b0');
       p.ball(22, 6, 3, 3, '#e8f8c0');
@@ -1050,7 +1119,7 @@ export function drawTac(ctx: Ctx, x: number, y: number, growing: boolean, ready:
   const b = bake('tac|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 68, 84, 34, 82, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(12, 38, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 17, 38);
       return;
     }
     p.line(17, 40, 17, 20, '#5a3a22', 3);
@@ -1058,7 +1127,17 @@ export function drawTac(ctx: Ctx, x: number, y: number, growing: boolean, ready:
     p.line(17, 20, 23, 13, '#5a3a22', 2);
     p.ellipse(17, 12, 14, 8, '#2a6a1e');
     p.ellipse(17, 9, 10, 6, '#4a9a3a');
-    p.dither(4, 6, 26, 7, '#1e4a16', 2);
+    p.dither(4, 6, 26, 7, '#1e4a16', 4);
+    // G2 S4 (ru): la ru xuong duoi mep tan — soi la treo + dot la o dau soi
+    p.line(8, 16, 8, 20, '#2a6a2a', 1);
+    p.px(8, 20, '#3a8a3a');
+    p.px(7, 18, '#2a6a2a');
+    p.line(17, 18, 17, 22, '#2a6a2a', 1);
+    p.px(17, 22, '#3a8a3a');
+    p.px(16, 20, '#2a6a2a');
+    p.line(26, 16, 26, 20, '#2a6a2a', 1);
+    p.px(26, 20, '#3a8a3a');
+    p.px(25, 18, '#2a6a2a');
     if (ready) {
       for (let i = 0; i < 3; i++) {
         const fx = 10 + i * 7;
@@ -1078,7 +1157,7 @@ export function drawPassion(ctx: Ctx, x: number, y: number, growing: boolean, re
   const b = bake('passion|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 72, 68, 36, 66, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(13, 30, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 18, 30);
       return;
     }
     p.dither(6, 28, 24, 4, '#3a5a1e', 2);
@@ -1121,7 +1200,7 @@ export function drawBambooGrove(ctx: Ctx, x: number, y: number, shoots: number) 
     }
     p.ellipse(12, 10, 8, 4, '#2a6a1e');
     p.ellipse(28, 8, 9, 4, '#3a8a2a');
-    p.dither(4, 4, 32, 8, '#1e4a16', 2);
+    p.dither(4, 4, 32, 8, '#1e4a16', 4); // G2 S3: dither thua
     for (let i = 0; i < shoots; i++) {
       const fx = 12 + i * 10;
       p.line(fx, 50, fx, 40, '#e8dcc0', 3);
@@ -1140,13 +1219,13 @@ export function drawPumpkin(ctx: Ctx, x: number, y: number, growing: boolean, re
   const b = bake('pumpkin|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 72, 72, 36, 70, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(13, 32, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 18, 32);
       return;
     }
     p.line(4, 34, 32, 34, '#3a8a2a', 2);
     p.line(8, 34, 12, 20, '#3a8a2a', 2);
     p.line(28, 34, 24, 20, '#3a8a2a', 2);
-    p.dither(4, 6, 28, 10, '#2a6a1e', 2);
+    leafDots(p, 4, 6, 28, 10, 300, '#2a6a1e', '#3a7a2a', 16); // G2 A250: dom la thua thay tam caro tren gian
     p.ellipse(12, 12, 6, 4, '#2a6a1e');
     p.ellipse(24, 10, 6, 4, '#2a6a1e');
     if (ready) {
@@ -1196,14 +1275,14 @@ export function drawCustardApple(ctx: Ctx, x: number, y: number, growing: boolea
   const b = bake(`custard|${growing ? 1 : 0}|${ready ? 1 : 0}`, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // thân mảnh, tán tròn xanh nhạt, quả mãng cầu sần treo dưới tán
     p.line(15, 38, 15, 20, '#5a3a22', 3);
-    p.ellipse(15, 15, 12, 7, '#3a6a2a');
-    p.ellipse(15, 11, 9, 5, '#4a8a3a');
-    p.dither(4, 9, 22, 6, '#2a5a20', 2);
+    p.ellipse(15, 16, 14, 5, '#3a6a2a'); // G2 S4: tan xoe ngang thap
+    p.ellipse(15, 13, 11, 4, '#4a8a3a');
+    p.dither(4, 9, 22, 6, '#2a5a20', 4);
     if (ready) {
       for (let i = 0; i < 2; i++) {
         const fx = 11 + i * 8;
@@ -1227,14 +1306,15 @@ export function drawCashew(ctx: Ctx, x: number, y: number, growing: boolean, rea
   const b = bake(`cashew|${growing ? 1 : 0}|${ready ? 1 : 0}`, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // thân nâu, tán xanh thẫm, quả điều đỏ vàng treo dưới tán, hạt điều cong phía dưới quả
     p.line(15, 38, 15, 20, '#5a3a22', 3);
-    p.ellipse(15, 15, 12, 7, '#2a5a1e');
-    p.ellipse(15, 11, 9, 5, '#3a7a2a');
-    p.dither(4, 9, 22, 6, '#1e4a16', 2);
+    p.ellipse(12, 14, 10, 6, '#2a5a1e'); // G2 S4: tang 2 tang la (lech trai/phai)
+    p.ellipse(18, 10, 9, 5, '#3a7a2a');
+    p.ellipse(15, 19, 7, 3, '#2a5a1e'); // tang duoi
+    p.dither(4, 9, 22, 6, '#1e4a16', 4);
     if (ready) {
       for (let i = 0; i < 2; i++) {
         const fx = 11 + i * 8;
@@ -1255,7 +1335,7 @@ export function drawLoofah(ctx: Ctx, x: number, y: number, growing: boolean, rea
   const b = bake(`loofah|${growing ? 1 : 0}|${ready ? 1 : 0}`, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // giàn mướp: dây leo xoắn, lá to xòe, quả mướp dài xanh treo lủng lẳng
@@ -1285,7 +1365,7 @@ export function drawOkra(ctx: Ctx, x: number, y: number, growing: boolean, ready
   const b = bake(`okra|${growing ? 1 : 0}|${ready ? 1 : 0}`, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // dây đậu bắp: thân thẳng, lá xẻ thùy, hoa vàng, quả non xanh thon dài
@@ -1316,7 +1396,7 @@ export function drawBitterGourd(ctx: Ctx, x: number, y: number, growing: boolean
   const b = bake(`bittergourd|${growing ? 1 : 0}|${ready ? 1 : 0}`, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // dây khổ qua: dây leo xoắn, lá xẻ thùy, hoa vàng, quả xanh sần sùi treo lủng lẳng
@@ -1349,7 +1429,7 @@ export function drawDragonFruit(ctx: Ctx, x: number, y: number, growing: boolean
   const b = bake(`dragon|${growing ? 1 : 0}|${fruits}`, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // trụ xương rồng xanh leo cột, cành ba cạnh vươn ra, quả thanh long hồng vảy xanh
@@ -1357,7 +1437,7 @@ export function drawDragonFruit(ctx: Ctx, x: number, y: number, growing: boolean
     p.ellipse(15, 20, 10, 4, '#3a7a2a');
     p.line(15, 24, 8, 16, '#3a7a2a', 2);
     p.line(15, 24, 22, 16, '#3a7a2a', 2);
-    p.dither(6, 12, 18, 8, '#2a5a20', 2);
+    p.dither(6, 12, 18, 8, '#2a5a20', 4); // G2 S3: dither thua
     for (let i = 0; i < fruits; i++) {
       const fx = 11 + i * 8;
       const fy = 28 + (i % 2) * 2;
@@ -1379,7 +1459,7 @@ export function drawSapodilla(ctx: Ctx, x: number, y: number, growing: boolean, 
   const b = bake(`sapodilla|${growing ? 1 : 0}|${fruits}`, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // tán dày xanh đậm, lá bóng xếp vòng, quả hồng xiêm nâu tròn treo dưới tán
@@ -1409,7 +1489,7 @@ export function drawBonBon(ctx: Ctx, x: number, y: number, growing: boolean, fru
   const b = bake(`bonbon|${growing ? 1 : 0}|${fruits}`, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // tán tròn xanh sáng, chùm bòn bon vàng nâu treo thành chùm dài
@@ -1439,7 +1519,7 @@ export function drawMangosteen(ctx: Ctx, x: number, y: number, growing: boolean,
   const b = bake(`mangosteen|${growing ? 1 : 0}|${fruits}`, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // tán dày xanh đậm, quả măng cụt vỏ tím thẫm, đài hoa xanh trên đầu quả
@@ -1471,7 +1551,7 @@ export function drawLeKiMa(ctx: Ctx, x: number, y: number, growing: boolean, fru
   const b = bake(`lekima|${growing ? 1 : 0}|${fruits}`, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // tán dày xanh đậm, quả trứng gà vàng cam hình trứng treo dưới tán
@@ -1501,7 +1581,7 @@ export function drawAvocado(ctx: Ctx, x: number, y: number, growing: boolean, fr
   const b = bake(`avocado|${growing ? 1 : 0}|${fruits}`, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // cây bơ: tán tròn xanh đậm, quả bơ hình lê xanh sẫm treo lủng lẳng
@@ -1529,7 +1609,7 @@ export function drawLychee(ctx: Ctx, x: number, y: number, growing: boolean, fru
   const b = bake(`lychee|${growing ? 1 : 0}|${fruits}`, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // cây vải: tán tròn xanh sáng, chùm quả vải đỏ hồng sần sùi treo thành chùm
@@ -1558,7 +1638,7 @@ export function drawCamSanh(ctx: Ctx, x: number, y: number, growing: boolean, fr
   const b = bake(`camsanh|${growing ? 1 : 0}|${fruits}`, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // cay cam sanh: tan tron xanh dam, qua to vo xanh san treo thanh chum
@@ -1587,7 +1667,7 @@ export function drawQuytDuong(ctx: Ctx, x: number, y: number, growing: boolean, 
   const b = bake(`quytduong|${growing ? 1 : 0}|${fruits}`, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // cay quyt duong: tan tron xanh sang, qua quyt vang cam nho treo thanh chum
@@ -1616,7 +1696,7 @@ export function drawMan(ctx: Ctx, x: number, y: number, growing: boolean, fruits
   const b = bake(`man|${growing ? 1 : 0}|${fruits}`, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // cay man An Phuoc: tan tron xanh dam, qua man do hong treo thanh chum
@@ -1645,7 +1725,7 @@ export function drawTrungCa(ctx: Ctx, x: number, y: number, growing: boolean, fr
   const b = bake('trungca|' + (growing ? 1 : 0) + '|' + fruits, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // cay trung ca: than cao gầy, tan tron xanh sang, chum qua do nho li ti
@@ -1677,7 +1757,7 @@ export function drawDauTam(ctx: Ctx, x: number, y: number, growing: boolean, fru
   const b = bake('dautam|' + (growing ? 1 : 0) + '|' + fruits, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // cay dau tam: than cao gay, tan tron xanh sang, chum dau tim den li ti
@@ -1709,16 +1789,17 @@ export function drawLuu(ctx: Ctx, x: number, y: number, growing: boolean, fruits
   const b = bake('luu|' + (growing ? 1 : 0) + '|' + fruits, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // cay luu: than cao gay, tan tron xanh sang, qua luu do to vo cung co dai hoa
     p.line(15, 38, 15, 18, '#6a4a28', 3);
     p.line(13, 30, 10, 24, '#6a4a28', 2);
     p.line(17, 32, 20, 26, '#6a4a28', 2);
-    p.ellipse(15, 14, 12, 7, '#3a8a34');
-    p.ellipse(15, 10, 8, 5, '#5ac84a');
-    p.dither(5, 9, 20, 5, '#2a6a24', 2);
+    p.ellipse(12, 13, 9, 6, '#3a8a34'); // G2 S4: tang 2 tang la (lech trai/phai)
+    p.ellipse(18, 9, 9, 5, '#5ac84a');
+    p.ellipse(15, 18, 7, 3, '#3a8a34'); // tang duoi
+    p.dither(5, 9, 20, 5, '#2a6a24', 4);
     p.px(9, 11, '#7ae85a');
     p.px(21, 9, '#7ae85a');
     p.px(15, 7, '#7ae85a');
@@ -1741,16 +1822,16 @@ export function drawSaKe(ctx: Ctx, x: number, y: number, growing: boolean, fruit
   const b = bake('sake|' + (growing ? 1 : 0) + '|' + fruits, 60, 80, 30, 78, (p) => {
     p.zoom(2);
     if (!growing) {
-      p.dither(10, 36, 10, 2, '#8a6a3a', 2);
+      bareMound(p, 15, 36);
       return;
     }
     // cay sa ke: than cao thang, tan to xanh dam, qua sa ke xanh vang to tron co gai nho
     p.line(15, 38, 15, 16, '#5a4028', 3);
     p.line(13, 30, 9, 24, '#5a4028', 2);
     p.line(17, 32, 21, 26, '#5a4028', 2);
-    p.ellipse(15, 13, 13, 8, '#2a6a24');
-    p.ellipse(15, 9, 9, 5, '#4a9a34');
-    p.dither(4, 8, 22, 6, '#1a4a18', 2);
+    p.ellipse(15, 14, 15, 6, '#2a6a24'); // G2 S4: tan xoe ngang thap
+    p.ellipse(15, 11, 11, 4, '#4a9a34');
+    p.dither(4, 8, 22, 6, '#1a4a18', 4);
     p.px(8, 10, '#7ac85a');
     p.px(22, 8, '#7ac85a');
     p.px(15, 6, '#7ac85a');
