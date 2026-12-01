@@ -496,10 +496,13 @@ body.quest-open #skills {
 }
 
 /* H5: banh skill goc phai-duoi (mockup #skills) — 4 o thoi + o Q MIN +
-   o lon sung dang cam + icon an da deo duoi (bi dong). */
+   o lon sung dang cam + icon an da deo duoi (bi dong).
+   Rescan-fix-ui (R-D#5): .dia.big xoay 45 do tran ~16px khoi khung
+   #skills (o 76px: (76*sqrt(2)-76)/2) nen right:16px cho bien thuc
+   0px o 1280 — tang len 32px de bien thuc ~16px. */
 #skills {
   position: absolute;
-  right: 16px;
+  right: 32px;
   bottom: 28px;
   z-index: 6;
   display: flex;
@@ -1033,6 +1036,10 @@ body.quest-open #skills {
     /* H9: ha theo hotbar (28px -> 18px) de day banh skill thang hang voi
        hotbar nhu desktop. */
     bottom: 18px;
+    /* Rescan-fix-ui (R-D#5): o lon 54px xoay 45 do tran ~11px khoi
+       khung nen right:16px chi con bien thuc 5px o 844 — tang len
+       28px de bien thuc ~17px (dock van du cho: do rieng o duoi). */
+    right: 28px;
   }
 
   .skill-dias {
