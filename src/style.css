@@ -2280,9 +2280,6 @@ body.river-hud .cash-pill { text-shadow: 0 2px 0 rgba(0, 0, 0, 0.8); }
 body.river-hud .vital-row { gap: 6px; }
 body.river-hud .vital-value { min-width: 0; font-size: 0.85rem; white-space: nowrap; }
 body.river-hud .vital-row .progress-track { flex: 1 1 auto; min-width: 0; }
-#mapCardsGrid .arena-card { display: none; }
-#mapCardsGrid.show-arena .arena-card { display: flex; }
-#mapCardsGrid .arena-toggle { grid-column: 1 / -1; justify-self: start; font-size: 0.7rem; padding: 4px 10px; opacity: 0.7; }
 
 /* ===== Lobby: let the living river village show through, warm wood panels instead of sci-fi glass ===== */
 dialog.lobby-dialog::backdrop { background: rgba(8, 6, 4, 0.18); backdrop-filter: none; }
@@ -2707,21 +2704,8 @@ dialog:modal { box-sizing: border-box; max-width: min(980px, 96vw); overflow-x: 
 dialog .modal-card { max-width: 100%; box-sizing: border-box; }
 .heir-grid { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
 
-/* Lobby mode switch: endless vs chapters */
-.mode-switch { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 14px; background: rgba(0, 0, 0, 0.35); margin-bottom: 4px; }
-.mode-switch button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; border-radius: 10px; border: 0; background: transparent; color: #cdbf9f; cursor: pointer; text-align: left; }
-.mode-switch button b { font-size: 0.9rem; }
-.mode-switch button small { font-size: 0.7rem; color: #8f8068; }
-.mode-switch button.on { background: linear-gradient(180deg, #f0a040, #c06a20); color: #1a1008; box-shadow: 0 0 14px rgba(240, 160, 64, 0.3); }
-.mode-switch button.on small { color: #3a2410; }
-#mapCardsGrid.endless-on .map-card-label[data-ch]:not([data-ch="1"]),
-#mapCardsGrid.endless-on .arena-toggle,
-#mapCardsGrid.endless-on .arena-card { display: none !important; }
-#mapCardsGrid.endless-on .map-card-label[data-ch="1"] { grid-column: 1 / -1; }
-.endless-toggle { display: none; }
-
-.endless-board { grid-column: 1 / -1; display: none; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 12px; background: rgba(0, 0, 0, 0.3); color: #e8dcc0; font-size: 0.78rem; }
-#mapCardsGrid.endless-on .endless-board { display: flex; }
+#mapCardsGrid .map-card-label { grid-column: 1 / -1; }
+.endless-board { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 12px; background: rgba(0, 0, 0, 0.3); color: #e8dcc0; font-size: 0.78rem; }
 .endless-board b { color: #f0b860; font-size: 0.8rem; margin-bottom: 2px; }
 .endless-board div { display: grid; grid-template-columns: 18px 64px 1fr; gap: 6px; align-items: baseline; }
 .endless-board em { font-style: normal; color: #ffd070; font-weight: 700; }
@@ -2774,8 +2758,6 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
   .lobby-footer .btn-group { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .lobby-footer .btn-group .secondary-btn { width: 100%; }
   .deploy-cta { width: 100%; justify-content: center; }
-  .mode-switch button { padding: 7px 9px; }
-  .mode-switch button b { font-size: 0.82rem; }
   .howto-card .controls-list li { font-size: 0.82rem; }
 }
 

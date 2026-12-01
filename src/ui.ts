@@ -1,5 +1,5 @@
 import { Player } from './player';
-import { TerrainManager, MAP_CATALOG } from './terrain';
+import { TerrainManager, getMapMeta } from './terrain';
 import { WaveSpawner, ItemDrop, DropType } from './spawner';
 import { Zombie, ZOMBIE_DEFINITIONS } from './zombie';
 import type { MeleeId, MeleeDef } from './melee';
@@ -10,7 +10,6 @@ import {
   PerkConfig,
   PerkId,
   DifficultyMode,
-  MapId,
   OperatorId,
   AchievementDef,
   GameSettings,
@@ -21,8 +20,7 @@ import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GU
 import { NIGHT_BLESSING_IDS, NIGHT_BLESSING_DEFS, blessingDpsMult } from './rogue_night';
 import type { RogueGunId, RogueCharmId, RogueDogId, RogueMetaData } from './types';
 import { MetaManager, META_UPGRADE_DEFS } from './meta';
-import { JOURNAL_PAGES } from './delta_world';
-import { isRiverMap } from './delta_chapters';
+import { JOURNAL_PAGES, DELTA_MAP } from './delta_world';
 import { folkPortraits, weaponIcons, buildWeaponIcons, drownedThumbs } from './sprite_gen';
 import { OPERATOR_CATALOG, getOperatorById } from './operators';
 import { ACHIEVEMENTS } from './achievements';
@@ -1250,8 +1248,7 @@ export class UIController {
   openStartDialog(
     meta: MetaManager,
     selectedOperator: OperatorId,
-    selectedMap: MapId,
-    onDeploy: (opId: OperatorId, mapId: MapId, difficulty: DifficultyMode) => void,
+    onDeploy: (opId: OperatorId, difficulty: DifficultyMode) => void,
     onOpenLab: () => void,
     onOpenRogue: () => void,
     onOpenCodex: () => void,
@@ -1264,7 +1261,7 @@ export class UIController {
       // Dai tien trinh da choi: doc ngay tu du lieu meta san co, khong can choi them
       this.el('progBestScore').textContent = meta.data.highScore.toLocaleString('en-US');
       this.el('progEndlessBest').textContent = `${meta.data.endlessBest} đêm`;
-      this.el('progChapter').textContent = meta.data.gameCompleted ? 'Đã phá đảo' : `${meta.data.chapterUnlocked}/3 chương`;
+      this.el('progChapter').textContent = `VÔ TẬN · KỶ LỤC ${meta.data.endlessBest} ĐÊM`;
       this.el('progKills').textContent = meta.data.totalKillsAllTime.toLocaleString('en-US');
     };
     refreshHeader();
@@ -1328,68 +1325,29 @@ export class UIController {
     }
     renderDossier(selectedOperator);
 
-    const thumbByMap: Record<MapId, string> = {
-      BEN_DAU_NGUON: 'linear-gradient(160deg, #6f9a4a 0 45%, #8a6a44 45% 60%, #2f6f86 60%)',
-    };
+    // M7: chi con 1 map — the duy nhat hien thi, khong chon; bang song sot luon hien.
     const mapGrid = this.el('mapCardsGrid');
     mapGrid.innerHTML = '';
-    const chapterOf: Partial<Record<MapId, number>> = { BEN_DAU_NGUON: 1 };
-    for (const m of MAP_CATALOG) {
-      const lbl = document.createElement('label');
-      lbl.className = 'map-card-label';
-      const ch = chapterOf[m.id];
-      if (ch) lbl.dataset.ch = String(ch);
-      const locked = ch !== undefined && ch > meta.data.chapterUnlocked;
-      if (locked) lbl.classList.add('locked-medal');
-      lbl.innerHTML = `
-        <div class="map-card-top">
-          <input type="radio" name="mapSelect" value="${m.id}" ${m.id === selectedMap && !locked ? 'checked' : ''} ${locked ? 'disabled' : ''} />
-          <span class="map-tile-thumb" style="background:${thumbByMap[m.id]}; image-rendering: pixelated"></span>
-          <span>${m.name}</span>
-        </div>
-        <span class="map-card-sub">${TACTICAL_ICONS.weather} ${m.subtitle}</span>
-        <span class="map-card-desc">${locked ? `${TACTICAL_ICONS.lock} Qua chương ${(ch ?? 2) - 1} rồi mới mở.` : m.description}</span>
-      `;
-      if (ch === undefined) lbl.classList.add('arena-card');
-      mapGrid.appendChild(lbl);
-    }
-    const arenaToggle = document.createElement('button');
-    arenaToggle.type = 'button';
-    arenaToggle.className = 'secondary-btn arena-toggle';
-    arenaToggle.textContent = 'Đấu trường cũ ▸';
-    arenaToggle.onclick = () => {
-      const open = mapGrid.classList.toggle('show-arena');
-      arenaToggle.textContent = open ? 'Đấu trường cũ ▾' : 'Đấu trường cũ ▸';
-    };
-    if (!isRiverMap(selectedMap)) mapGrid.classList.add('show-arena');
-    mapGrid.appendChild(arenaToggle);
-    // mode switch at the top: endless (map 1 only, with the record) or the chapters
-    const mode = document.createElement('div');
-    mode.className = 'mode-switch';
-    mode.innerHTML = `<input type="checkbox" id="endlessToggle" checked hidden />
-      <button type="button" data-mode="endless" class="on"><b>Sinh tồn vô tận</b><small>Kỷ lục ${meta.data.endlessBest} đêm</small></button>
-      <button type="button" data-mode="story"><b>Theo chương</b><small>Ba đêm mỗi khúc sông</small></button>`;
-    mapGrid.prepend(mode);
-    // the five longest endless runs, shown under the switch while endless is picked
+    const m = getMapMeta(DELTA_MAP);
+    const card = document.createElement('div');
+    card.className = 'map-card-label';
+    card.innerHTML = `
+      <div class="map-card-top">
+        <span class="map-tile-thumb" style="background:linear-gradient(160deg, #6f9a4a 0 45%, #8a6a44 45% 60%, #2f6f86 60%); image-rendering: pixelated"></span>
+        <span>${m.name}</span>
+      </div>
+      <span class="map-card-sub">${TACTICAL_ICONS.weather} ${m.subtitle}</span>
+      <span class="map-card-desc">${m.description}</span>
+    `;
+    mapGrid.appendChild(card);
+    // the five longest endless runs, always shown under the map card
     const board = document.createElement('div');
     board.className = 'endless-board';
     const runs = meta.data.endlessRuns ?? [];
     board.innerHTML = runs.length
       ? `<b>Bảng sống sót</b>` + runs.map((r, i) => `<div><span>${i + 1}.</span><em>${r.nights} đêm</em><small>${r.kills} con · cấp ${r.level} · ${r.date}</small></div>`).join('')
       : '<b>Bảng sống sót</b><small>Chưa có ván nào. Xuống ghe đi!</small>';
-    mode.after(board);
-    const box = mode.querySelector('#endlessToggle') as HTMLInputElement;
-    const setMode = (endless: boolean) => {
-      box.checked = endless;
-      mapGrid.classList.toggle('endless-on', endless);
-      mode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b.dataset.mode === 'endless') === endless));
-      if (endless) {
-        const first = mapGrid.querySelector('input[value="BEN_DAU_NGUON"]') as HTMLInputElement | null;
-        if (first) first.checked = true;
-      }
-    };
-    mode.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode === 'endless')));
-    setMode(true);
+    mapGrid.appendChild(board);
 
     this.el('openLabFromStartBtn').onclick = () => onOpenLab();
     this.el('openRogueFromStartBtn').onclick = () => onOpenRogue();
@@ -1399,10 +1357,8 @@ export class UIController {
 
     this.el('deployBtn').onclick = async () => {
       const diffEl = document.querySelector('input[name="difficulty"]:checked') as HTMLInputElement | null;
-      const mapEl = document.querySelector('input[name="mapSelect"]:checked') as HTMLInputElement | null;
       const opEl = document.querySelector('input[name="operatorSelect"]:checked') as HTMLInputElement | null;
       const diff: DifficultyMode = (diffEl?.value as DifficultyMode) || 'STANDARD';
-      const mapId: MapId = (mapEl?.value as MapId) || 'BEN_DAU_NGUON';
       const opId: OperatorId = (opEl?.value as OperatorId) || 'VANGUARD';
       // Fix text loading: dong menu TRUOC khi hien loading. Dialog mo bang
       // showModal nam o top layer, tren moi z-index, nen loading hien truoc se
@@ -1414,7 +1370,7 @@ export class UIController {
       this.showRunLoading('Đang dọn làng...');
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       this.focusCanvas();
-      onDeploy(opId, mapId, diff);
+      onDeploy(opId, diff);
       await new Promise((r) => requestAnimationFrame(r));
       this.hideRunLoading();
     };
