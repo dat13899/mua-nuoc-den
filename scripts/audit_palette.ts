@@ -239,8 +239,16 @@ for (const rel of SH_FILES) {
   const w = (t.match(/#ffffff\b/gi) ?? []).length;
   if (w > 0) failures.push(`${rel} con ${w} #ffffff (Audit 5 B#3: dung trang am theo ngu canh)`);
 }
+// R-B#5 (rescan-fix-graphics): 5 file da gom het #ffffff ve trang am #ece4d2
+// (mau da co san trong palette, tong mau rieng khong tang).
+const WARM_FILES = ['src/critter_sprites.ts', 'src/spirit_sprites.ts', 'src/folk_bosses.ts', 'src/game.ts', 'src/particles.ts'];
+for (const rel of WARM_FILES) {
+  const t = fs.readFileSync(new URL('../' + rel, import.meta.url).pathname, 'utf8');
+  const w = (t.match(/#ffffff\b/gi) ?? []).length;
+  if (w > 0) failures.push(`${rel} con ${w} #ffffff (R-B#5: dung trang am #ece4d2 theo ngu canh)`);
+}
 if (failures.length > 0) {
   for (const f of failures) console.error('PALETTE LOCK FAIL: ' + f);
   process.exit(1);
 }
-console.log(`palette lock OK: ${distinct.length} mau rieng (nguong ${MAX_DISTINCT}), 0 sh() / 0 #ffffff trong 3 file B#3`);
+console.log(`palette lock OK: ${distinct.length} mau rieng (nguong ${MAX_DISTINCT}), 0 sh() / 0 #ffffff trong 3 file B#3 + 5 file R-B#5`);

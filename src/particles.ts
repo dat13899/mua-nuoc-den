@@ -334,7 +334,7 @@ export class ParticleSystem {
       alpha: 0.95,
     });
 
-    const colors = ['#e0f2fe', '#7dd3fc', '#38bdf8', '#ffffff'];
+    const colors = ['#e0f2fe', '#7dd3fc', '#38bdf8', '#ece4d2'];
     for (let i = 0; i < 38; i++) {
       const angle = Math.random() * Math.PI * 2;
       const speed = MathUtils.randomRange(70, 340);
@@ -425,7 +425,7 @@ export class ParticleSystem {
 
   /** Tia lua vang khi dan trung dich / dap vo do kim loai: nho, sang, bay nhanh, tan trong <1 s. */
   spawnSparks(x: number, y: number, count: number = 8) {
-    const colors = ['#ffd27a', '#fff0c0', '#ffb040', '#ffffff'];
+    const colors = ['#ffd27a', '#fff0c0', '#ffb040', '#ece4d2'];
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const speed = MathUtils.randomRange(120, 420);
@@ -524,8 +524,8 @@ export class ParticleSystem {
     });
 
     const colors = isToxic
-      ? ['#4ade80', '#22c55e', '#bef264', '#ffffff']
-      : ['#f59e0b', '#ef4444', '#fde047', '#fb923c', '#ffffff'];
+      ? ['#4ade80', '#22c55e', '#bef264', '#ece4d2']
+      : ['#f59e0b', '#ef4444', '#fde047', '#fb923c', '#ece4d2'];
 
     for (let i = 0; i < 42; i++) {
       const angle = Math.random() * Math.PI * 2;
@@ -753,7 +753,7 @@ export class ParticleSystem {
       ctx.save();
       ctx.globalAlpha = Math.max(0, b.alpha);
       drawPixelLine(ctx, b.x1, b.y1, b.x2, b.y2, b.color, 4);
-      drawPixelLine(ctx, b.x1, b.y1, b.x2, b.y2, '#ffffff', 2);
+      drawPixelLine(ctx, b.x1, b.y1, b.x2, b.y2, '#ece4d2', 2);
       ctx.restore();
     }
 
@@ -787,7 +787,7 @@ export class ParticleSystem {
       }
       // loi trang o giua tia set: nhin nhu dien that, khong phai mot net mau don
       for (let i = 0; i < arc.points.length - 1; i++) {
-        drawPixelLine(ctx, arc.points[i].x, arc.points[i].y, arc.points[i + 1].x, arc.points[i + 1].y, '#ffffff', 1);
+        drawPixelLine(ctx, arc.points[i].x, arc.points[i].y, arc.points[i + 1].x, arc.points[i + 1].y, '#ece4d2', 1);
       }
       ctx.restore();
     }
@@ -813,7 +813,7 @@ export class ParticleSystem {
       // hat lon co khoi: vien sang tren trai + vien toi duoi phai (mau, khoi, bot, tia lua)
       if (sz >= 6) {
         ctx.globalAlpha = Math.max(0, p.alpha * 0.35);
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = '#ece4d2';
         ctx.fillRect(px0, py0, sz - 2, 1);
         ctx.fillRect(px0, py0, 1, sz - 2);
         ctx.globalAlpha = Math.max(0, p.alpha * 0.3);
