@@ -2892,6 +2892,16 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
 #settingsDialog .settings-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 #settingsDialog .modal-actions { flex: 0 0 auto; margin-top: 12px; }
 
+/* Audit5-fix-ui (D#7): bang dan — nut DONG duoi fold o 844 (y407-454,
+   viewport 390) vi the cuon ca the. Cung mau B1: the flex column, chi
+   .folk-list cuon, footer + hint + store line co dinh, nut DONG luon
+   thay duoc. */
+#folkDialog .modal-card { display: flex; flex-direction: column; overflow: hidden; }
+#folkDialog .folk-list { flex: 1 1 auto; min-height: 0; max-height: none; }
+#folkDialog .folk-scroll-hint,
+#folkDialog .folk-store,
+#folkDialog .modal-actions { flex: 0 0 auto; }
+
 /* B9: hang cuoi tab Nhan vat cuon han vao tam nhin (them dem duoi). */
 #armoryDialog .bag-body { padding-bottom: 16px; }
 
