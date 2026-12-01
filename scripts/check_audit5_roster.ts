@@ -46,7 +46,9 @@ const dr = read('src/delta_render.ts');
 assert.ok(dr.includes('{ x: 18, y: 27, r: 14, rx: 15, ry: 11 }'), 'B#4: vom to phai lech han trai, thap');
 assert.ok(dr.includes('{ x: 52, y: 31, r: 7, rx: 9, ry: 6 }'), 'B#4: vom nho phai thap han ben doi dien');
 assert.ok(dr.includes('drawBranch(branchDir, by - 118, 96);'), 'B#4: canh chinh phai dai 96');
-assert.ok(dr.includes('ctx.fillRect(Math.min(x0, x1), y, Math.abs(x1 - x0), 4);'), 'B#4: canh phai day 4px');
+// G2 A201 (2026-12-02): canh ve thanh doan bac thang 8px ru xuong 10px —
+// van day 4px nhu cu, chi them do vong (chuoi fillRect cu la canh thang ngang).
+assert.ok(dr.includes('ctx.fillRect(Math.min(bx0, bx0 + dir * 8), by0, 8, 4);'), 'B#4: canh phai day 4px');
 
 // --- B#8: the truyen boss hien tre 9s, khong mo ngay luc spawn ---
 const gm = read('src/game.ts');

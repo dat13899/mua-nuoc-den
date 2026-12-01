@@ -1,7 +1,7 @@
 // Story points on the river maps as baked pixel sprites (sprite_kit): notes, buried caches, the
 // sunken boat, the skiff and the islet shrine.
 
-import { bake, blit, footShadow, sh } from './sprite_kit';
+import { bake, blit, footShadow, shade } from './sprite_kit';
 
 type Ctx = CanvasRenderingContext2D;
 const WOOD = '#5a3f28';
@@ -11,13 +11,13 @@ export function drawNotePost(ctx: Ctx, x: number, y: number, done: boolean, scar
   const b = bake(`poi|note|${done ? 1 : 0}|${scarecrow ? 1 : 0}`, 32, 44, 16, 42, (p) => {
     p.zoom(2);
     p.rect(7, 4, 2, 18, WOOD);
-    p.rect(7, 4, 1, 18, sh(WOOD, 1.25));
+    p.rect(7, 4, 1, 18, shade(WOOD, 1.25)); // G2: sh() -> shade()
     if (scarecrow) {
       p.rect(2, 7, 12, 2, WOOD);
       for (let k = 0; k < 4; k++) p.rect(8 - k * 2, 0 + k, k * 4 + 1, 1, k % 2 ? '#e8d6a0' : '#c9b27a');
     }
     // a damp paper pinned with a nail, its corner curling
-    p.box(4, 9, 8, 6, done ? '#b9ad8c' : '#eee2c4');
+    p.box(4, 9, 8, 6, done ? '#b9ad8c' : '#e8dcc0');
     for (let k = 0; k < 3; k++) p.rect(5, 10 + k * 2, 5 - (k % 2) * 2, 1, '#8a7a5a');
     p.px(11, 14, '#c8bc9a');
     p.px(8, 9, '#3a3a3a');
@@ -71,12 +71,12 @@ export function drawCache(ctx: Ctx, x: number, y: number, done: boolean) {
     p.box(3, 2, 12, 6, done ? '#4a3220' : '#6a4a2a');
     p.rect(3, 4, 12, 1, '#c9a24a');
     p.rect(8, 3, 2, 3, '#c9a24a');
-    p.px(8, 4, '#3a2818');
-    if (done) p.rect(3, 0, 12, 2, '#5a3a22');
+    p.px(8, 4, '#34281a');
+    if (done) p.rect(3, 0, 12, 2, '#5a3a1e');
     p.dither(3, 6, 12, 2, '#4d3a29', 2);
     p.px(4.5, 3, '#e8c040'); // dinh dong
     p.px(13.5, 3, '#e8c040');
-    p.px(9.5, 7, '#3a2a1a'); // bun bam nap
+    p.px(9.5, 7, '#34281a'); // bun bam nap
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -85,14 +85,14 @@ export function drawSunkenBoat(ctx: Ctx, x: number, y: number) {
   const b = bake('poi|boat', 92, 24, 46, 18, (p) => {
     p.zoom(2);
     // a ghe settled in the shallows: planked hull, ribs, a red prow with painted eyes
-    p.ellipse(23, 7, 22, 4, '#2e2218');
+    p.ellipse(23, 7, 22, 4, '#34281a');
     p.rect(3, 3, 38, 5, '#4a3424');
-    p.rect(3, 3, 38, 1, '#6b4c32');
-    for (let k = 0; k < 7; k++) p.rect(7 + k * 5, 3, 1, 5, '#6b4c32');
-    for (let k = 0; k < 4; k++) p.rect(5 + k * 9, 6, 6, 1, sh('#4a3424', 0.8));
+    p.rect(3, 3, 38, 1, '#6a4a2a');
+    for (let k = 0; k < 7; k++) p.rect(7 + k * 5, 3, 1, 5, '#6a4a2a');
+    for (let k = 0; k < 4; k++) p.rect(5 + k * 9, 6, 6, 1, shade('#4a3424', 0.8)); // G2: sh() -> shade()
     p.box(38, 2, 6, 5, '#a8322a');
-    p.ball(41, 4, 1.4, 1.2, '#f2ead8');
-    p.px(41, 4, '#1a1410');
+    p.ball(41, 4, 1.4, 1.2, '#ece4d2');
+    p.px(41, 4, '#1c1612');
     p.dither(4, 7, 34, 2, '#3a5a4a', 3); // weed on the waterline
     p.px(12.5, 4, '#8a6a44'); // dinh van
     p.px(27.5, 4, '#8a6a44');
@@ -106,7 +106,7 @@ export function drawSkiffPoi(ctx: Ctx, x: number, y: number) {
   const b = bake('poi|skiff', 56, 16, 28, 12, (p) => {
     p.zoom(2);
     // a xuồng ba lá: three planks, pointed ends, a paddle laid inside
-    p.ellipse(14, 4, 13, 3, '#2e2218');
+    p.ellipse(14, 4, 13, 3, '#34281a');
     p.rect(2, 2, 24, 3, WOOD);
     p.rect(2, 2, 24, 1, '#7a5a3a');
     p.rect(4, 4, 20, 1, '#3e2c1c');
@@ -154,7 +154,7 @@ export function drawWreckBoat(ctx: Ctx, x: number, y: number, seed: number, loot
   const s = seed % 3;
   const b = bake(`poi|wreck|${s}|${looted ? 1 : 0}`, 92, 28, 46, 24, (p) => {
     p.zoom(2);
-    p.ellipse(23, 12, 22, 2, '#2e2218'); // mud shadow under the hull
+    p.ellipse(23, 12, 22, 2, '#34281a'); // mud shadow under the hull
     p.rect(3, 8, 40, 3, '#3e2e1e');
     p.rect(3, 8, 40, 1, '#5a4430');
     for (let k = 0; k < 8; k++) p.rect(5 + k * 5, 2 + Math.abs(k - 3), 2, 7 - Math.abs(k - 3) / 2, '#6a5238');
@@ -167,8 +167,8 @@ export function drawWreckBoat(ctx: Ctx, x: number, y: number, seed: number, loot
     if (!looted) {
       p.box(18, 3, 8, 5, '#7a5a2a'); // a strongbox still in the wreck
       p.rect(20, 4, 2, 1, '#e8c040');
-      p.px(7.5, 9, '#d8d0b8'); // hau them
-      p.px(26.5, 10, '#d8d0b8');
+      p.px(7.5, 9, '#d8d0b0'); // hau them
+      p.px(26.5, 10, '#d8d0b0');
       p.px(36.5, 6, '#3a5a2a'); // rong moc vo
     }
   });

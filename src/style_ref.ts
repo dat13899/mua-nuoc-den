@@ -179,6 +179,11 @@ export const CRYO_RAMP = [
 export const SHADE_TABLE: Record<string, { dark: string; light: string }> = {
   // Vat lieu prop lang (village_props.ts)
   '#6a4a28': { dark: '#4a3218', light: '#8a6236' }, // WOOD
+  '#6a4a2a': { dark: '#4a3218', light: '#8a6236' }, // WOOD sau gom near-dup G2 (giong #6a4a28)
+  '#5a3f28': { dark: '#3a2410', light: '#8a6a3a' }, // POI WOOD (G2: sh() -> shade())
+  '#4a3424': { dark: '#3a2410', light: '#6a4a2a' }, // POI (G2: sh() -> shade())
+  '#3e7a32': { dark: '#21422a', light: '#93b95a' }, // la sen dam (LEAF_RAMP)
+  '#4e8a3a': { dark: '#2f5c36', light: '#b5d67a' }, // la sen sang (LEAF_RAMP)
   '#a8944a': { dark: '#7a6a3a', light: '#c8b890' }, // BAMBOO
   '#b8964a': { dark: '#90723e', light: '#e8c060' }, // THATCH
   '#b8321e': { dark: '#8a2a1e', light: '#e83a2a' }, // RED

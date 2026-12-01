@@ -32,13 +32,16 @@ assert.ok(dayCycle.includes('grade: [255, 205, 178]'), '3.2: grade binh minh pha
   assert.ok(d.state.gradeR - d.state.gradeB <= 100, '3.2: chap toi khong duoc lech do qua 100, thuc te ' + (d.state.gradeR - d.state.gradeB));
 }
 
-// --- 3.3: san be tong het luoi o vuong ---
+// --- 3.3: san dat nen (G2 A393, 2026-12-02): bo be tong xam phang, thay bang
+// dat vang-nau (tint YARD) + vet banh xe + co dai mep san + soi + vung am.
+// CONC 4 tone / mach gian no 160 / mau mach 0x7e7b73 la cua be tong cu,
+// khong con ap dung.
 const deltaWorld = read('src/delta_world.ts');
-assert.ok(deltaWorld.includes('rgb(0x8a8578)'), '3.3: CONC phai co 4 tone (them 0x8a8578)');
-assert.ok(deltaWorld.includes('(x - this.plaza.x0) % 160 < 2'), '3.3: mach gian no phai cach 160 (cu 80)');
-assert.ok(!deltaWorld.includes("(x - this.plaza.x0) % 80 < 2"), '3.3: khong con mach 80 deu');
-assert.ok(deltaWorld.includes('rgb(0x7e7b73)'), '3.3: mach gian no phai mo 0x7e7b73 (cu 0x6a675f dam)');
-assert.ok(deltaWorld.includes('Clutter tren san be tong (audit 3.3)'), '3.3: phai co clutter phu tren san');
+assert.ok(!deltaWorld.includes('const CONC ='), '3.3 (G2): san lang khong con be tong xam CONC');
+assert.ok(deltaWorld.includes('tint(YARD[ciConc], 1.12)'), '3.3 (G2): san dat nen phai tint(YARD)');
+assert.ok(deltaWorld.includes('vet banh xe'), '3.3 (G2): san dat nen phai co vet banh xe');
+assert.ok(deltaWorld.includes('co dai mep san'), '3.3 (G2): san dat nen phai co co dai mep san');
+assert.ok(deltaWorld.includes('Clutter tren san dat nen (G2 A393'), '3.3 (G2): phai co clutter phu tren san');
 
 // --- 3.4: tan cay cum la 4-5 mau, highlight tren-trai, bong duoi-phai ---
 const deltaRender = read('src/delta_render.ts');
