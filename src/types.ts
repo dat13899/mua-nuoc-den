@@ -243,16 +243,6 @@ export interface OrbitalStrike {
   detonated: boolean;
 }
 
-export interface UplinkZone {
-  id: number;
-  x: number;
-  y: number;
-  radius: number;
-  progress: number; // 0..100
-  lifeTime: number;
-  completed: boolean;
-}
-
 export interface FireZone {
   id: number;
   x: number;
@@ -286,15 +276,6 @@ export interface AcidPool {
   duration: number;
   dps: number;
   tickTimer: number;
-}
-
-export interface SupplyCrate {
-  id: number;
-  x: number;
-  y: number;
-  radius: number;
-  lifeTime: number;
-  bobTimer: number;
 }
 
 export interface LaserGate {
@@ -362,15 +343,6 @@ export interface SubwayTrainState {
   cycleInterval: number;
 }
 
-export type WaveMutatorId = 'NONE' | 'LOW_GRAVITY_GORE' | 'ACID_STORM' | 'HYPER_ADRENALINE' | 'CRYO_BLACKOUT';
-
-export interface ExtractionBeacon {
-  x: number;
-  y: number;
-  radius: number;
-  holdProgress: number; // 0..1 (3.5s hold [E])
-  active: boolean;
-}
 
 export interface LightningArc {
   points: Vec2[];

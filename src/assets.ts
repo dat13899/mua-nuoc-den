@@ -59,7 +59,6 @@ export class GameAssets {
     cryoVat: HTMLImageElement;
     pylon: HTMLImageElement;
     turret: HTMLImageElement;
-    crate: HTMLImageElement;
     barricade: HTMLImageElement;
     carWreck: HTMLImageElement;
   };
@@ -127,7 +126,6 @@ export class GameAssets {
       cryoVat: loadImage('/assets/pixel/prop_cryo_vat.png'),
       pylon: loadImage('/assets/pixel/prop_pylon.png'),
       turret: loadImage('/assets/pixel/prop_turret.png'),
-      crate: loadImage('/assets/pixel/prop_crate.png'),
       barricade: loadImage('/assets/pixel/prop_barricade.png'),
       carWreck: loadImage('/assets/pixel/prop_car_wreck.png'),
     };

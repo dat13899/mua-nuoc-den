@@ -37,7 +37,7 @@ import { WEAPON_DEFINITIONS } from './weapons';
 import { MathUtils } from './math';
 import { GameAssets } from './assets';
 import { WebGL2Compositor } from './gl_compositor';
-import { ChemistryGrid, CHEM_WATER, CHEM_OIL, CHEM_ACID, CHEM_ICE, SteamShockEvent } from './chemistry';
+import { ChemistryGrid, CHEM_WATER, CHEM_OIL, CHEM_ACID, SteamShockEvent } from './chemistry';
 import { DepthQueue, ParallaxAtmosphere, CampfireProp, TreeProp } from './depth_renderer';
 import { WaterReflectionRenderer } from './water_renderer';
 import { drawPixelText, DELTA_PALETTE } from './palette';
@@ -459,7 +459,7 @@ export class Game {
     return {
       player: this.player,
       tombs: this.tombs,
-      village: this.terrain.delta ? { x: this.terrain.delta.village.x, y: this.terrain.delta.village.y } : null,
+      village: { x: this.terrain.delta!.village.x, y: this.terrain.delta!.village.y },
       isMoonlessNight: this.nightOmens.event === 'KHONG_TRANG',
       starBlessNight: this.starBlessNight,
       nightNumber: this.nightNumber,
@@ -1237,7 +1237,6 @@ export class Game {
 
   private hitmarkerTimer: number = 0;
   private hitmarkerKill: boolean = false;
-  private minimapTick: number = 0;
   private flameSoundTick: number = 0;
   private minigunSoundTick: number = 0;
   private shakeScale: number = 1.0;
@@ -1249,7 +1248,6 @@ export class Game {
   private zombieChemTick: number = 0;
   private laserGateTick: number = 0;
   private trainPlayerInvuln: number = 0;
-  private acidStormTick: number = 0;
   private runClock: number = 0;
 
   // Performance telemetry & zero-GC scratch buffers
@@ -1293,7 +1291,7 @@ export class Game {
     this.assets.useRiverFolkArt();
     this.glCompositor = new WebGL2Compositor(document.getElementById('glCanvas') as HTMLCanvasElement);
     this.chemistry = new ChemistryGrid(this.terrain.worldWidth, this.terrain.worldHeight);
-    this.chemistry.initBiomeSurfaces(DELTA_MAP);
+    this.chemistry.initBiomeSurfaces();
     this.rebuildParallaxFlora();
     this.ui = new UIController(this.canvas);
     this.input = new InputManager(this.canvas, () => this.ui.isAnyModalOpen());
@@ -1593,7 +1591,7 @@ export class Game {
 
   /** Soaked: wading, fresh out of the water, or caught in a downpour */
   private isWet(z: Zombie): boolean {
-    return z.wadeDepth > 0 || z.wetTimer > 0 || (!!this.terrain.delta && this.weather.intensity > 0.45) || (!!this.terrain.delta && this.chemistry.sampleAt(z.x, z.y).surface === CHEM_WATER);
+    return z.wadeDepth > 0 || z.wetTimer > 0 || this.weather.intensity > 0.45 || this.chemistry.sampleAt(z.x, z.y).surface === CHEM_WATER;
   }
 
   /** At dawn: the horde adapts to whatever killed most of it last night. */
@@ -1623,18 +1621,9 @@ export class Game {
 
   /** Tide, dusk/dawn transitions and the HUD clock for Bến Đầu Nguồn. */
   private updateDeltaCycle(dt: number) {
-    const delta = this.terrain.delta;
+    const delta = this.terrain.delta!;
     this.terrain.isNight = this.dayCycle.isNight;
     this.sound.ambienceNight = this.dayCycle.isNight;
-    if (!delta) {
-      this.ui.clockLabel = null;
-      this.ui.dayPill = null;
-      this.ui.wavePill = null;
-      const arenaMeta = getMapMeta(this.selectedMap);
-      this.ui.locName = arenaMeta.name;
-      this.ui.locSub = arenaMeta.subtitle;
-      return;
-    }
     const t = this.dayCycle.time01;
     delta.setTime(t);
     // P7: bao 1 tin khi nuoc doi bac (len/xuong) — chi doi bac moi bao, khong
@@ -3027,8 +3016,7 @@ export class Game {
 
   /** E on a Bến Đầu Nguồn point of interest. Returns true if something was used. */
   private tryDeltaInteract(): boolean {
-    const delta = this.terrain.delta;
-    if (!delta) return false;
+    const delta = this.terrain.delta!;
     if (this.onTower) {
       this.leaveTower(false);
       return true;
@@ -3132,7 +3120,7 @@ export class Game {
       return true;
     }
     const dd = this.nightNumber >= 2 && !this.dayCycle.isNight ? this.dienDien.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50) : null;
-    if (dd && this.terrain.delta && !this.terrain.delta.isWet(dd.x, dd.y)) {
+    if (dd && !delta.isWet(dd.x, dd.y)) {
       if (dd.day === this.nightNumber) this.particles.spawnFloatingText('Bông hái hết rồi, mai nở tiếp', dd.x, dd.y - 50, '#c8b890', 11);
       else {
         dd.day = this.nightNumber;
@@ -3805,7 +3793,7 @@ export class Game {
       return true;
     }
     const sv = this.salvage.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
-    if (sv && this.terrain.delta && !this.terrain.delta.isWet(sv.x, sv.y)) {
+    if (sv && !delta.isWet(sv.x, sv.y)) {
       this.salvage.splice(this.salvage.indexOf(sv), 1);
       const res = this.village.res;
       res.TRE += 2;
@@ -3819,7 +3807,7 @@ export class Game {
       return true;
     }
     const dw = this.driftwood.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
-    if (dw && this.terrain.delta && !this.terrain.delta.isWet(dw.x, dw.y)) {
+    if (dw && !delta.isWet(dw.x, dw.y)) {
       this.driftwood.splice(this.driftwood.indexOf(dw), 1);
       this.village.res.TRE += 1;
       this.sound.playPickup();
@@ -3827,7 +3815,7 @@ export class Game {
       return true;
     }
     const sunk = this.sunkSpots.find((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50);
-    if (sunk && this.terrain.delta && !this.terrain.delta.isWet(sunk.x, sunk.y) && this.sunkFound < this.sunkCap) {
+    if (sunk && !delta.isWet(sunk.x, sunk.y) && this.sunkFound < this.sunkCap) {
       this.sunkSpots.splice(this.sunkSpots.indexOf(sunk), 1);
       this.sunkFound++;
       const r = Math.random();
@@ -4077,7 +4065,7 @@ export class Game {
     }
     const lo = this.lotus.find((l) => Math.hypot(l.x - this.player.x, l.y - this.player.y) < 70);
     if (lo && !this.dayCycle.isNight) {
-      const bared = !!this.terrain.delta && this.terrain.delta.depthAt(lo.x, lo.y) === 0;
+      const bared = delta.depthAt(lo.x, lo.y) === 0;
       if (lo.day === this.nightNumber && bared && lo.rootDay !== this.nightNumber) {
         // nước ròng bared the mud: wade in and pull up a lotus root
         lo.rootDay = this.nightNumber;
@@ -5329,11 +5317,7 @@ export class Game {
       if (this.state === GameState.PLAYING && this.terrain.delta) {
         if (!this.dayCycle.isNight) this.skipToDusk();
       } else if (this.state === GameState.PLAYING && this.spawner.isIntermission) {
-        if (this.spawner.extractionWindowOpen) {
-          this.triggerOverstayProtocol();
-        } else {
-          this.spawner.skipIntermission();
-        }
+        this.spawner.skipIntermission();
       }
     });
 
@@ -5757,19 +5741,18 @@ export class Game {
       this.flowField = new FlowField(this.terrain.worldWidth, this.terrain.worldHeight);
       this.zombieGrid = new SpatialGrid<Zombie>(this.terrain.worldWidth, this.terrain.worldHeight, 100);
     }
-    this.chemistry.initBiomeSurfaces(DELTA_MAP);
+    this.chemistry.initBiomeSurfaces();
     this.rebuildParallaxFlora();
     this.glCompositor.clearEffects();
-    if (this.terrain.delta) this.lighting.clearWeather();
-    else this.lighting.initWeather(getMapMeta(DELTA_MAP).weather);
+    this.lighting.clearWeather();
     // GĐ5: tầm nhìn đêm = bùa Sáng × sương mù × phước (xem applyNightLightMult).
     this.applyNightLightMult();
     this.weather.reset();
     this.ultFx.clear();
     this.flowField.markDirty();
 
-    const startX = this.terrain.delta ? this.terrain.delta.village.x : this.terrain.worldWidth / 2;
-    const startY = this.terrain.delta ? this.terrain.delta.village.y + 40 : this.terrain.worldHeight / 2;
+    const startX = this.terrain.delta!.village.x;
+    const startY = this.terrain.delta!.village.y + 40;
     this.player = new Player(startX, startY, this.meta.data, opId);
     // GĐ4: nâng cấp chó Mực từ meta.dog (mở bằng Hồn, cộng dồn) — áp dụng mọi map
     const dogUp = this.meta.data.meta.dog;
@@ -6783,7 +6766,6 @@ export class Game {
     this.zombieChemTick = 0;
     this.laserGateTick = 0;
     this.trainPlayerInvuln = 0;
-    this.acidStormTick = 0;
     this.runClock = 0;
 
     // Audit 10.1: den run cu con sang sang run moi — dung lai lightPoints/
@@ -7513,62 +7495,15 @@ export class Game {
     return bits.join(' ');
   }
 
-  private completeExtractionVictory() {
-    this.state = GameState.GAME_OVER;
-    this.input.clearAll();
-    this.sound.setMusicIntensity('OFF');
-
-    // GĐ4: kỷ lục đêm cao nhất + Hồn đã cộng dồn trong meta.hon (recordRunEnd save luôn)
-    this.meta.data.meta.bestNight = Math.max(this.meta.data.meta.bestNight, this.nightNumber);
-    const waveBonus = this.spawner.currentWave * 5 + this.spawner.overstayTier * 15;
-    const diffBonus = this.difficulty === 'NIGHTMARE' ? 1.75 : this.difficulty === 'HARDCORE' ? 1.35 : 1.0;
-    const totalBio = Math.round((this.bioShardsEarnedRun + waveBonus) * diffBonus);
-    const isNewRecord = this.meta.recordRunEnd(this.score, this.spawner.currentWave, this.totalKills, totalBio);
-    // Giu 50% tien: run ket thuc (thang/thua) thi ghi lai cho lan choi sau.
-    const cashKept = this.meta.keepCash(this.player.cash);
-
-    this.sound.playWinSting();
-    this.syncAllUI();
-    this.ui.openGameOverDialog(
-      {
-        wave: this.terrain.delta ? this.nightNumber : this.spawner.currentWave,
-        kills: this.totalKills,
-        score: this.score,
-        bioEarned: totalBio,
-        honEarned: this.honEarnedRun,
-        cashKept,
-        isNewRecord,
-        isVictory: true,
-        alive: this.terrain.delta ? this.people.filter((v) => v.state !== 'TAKEN').length : undefined,
-        deeds: this.terrain.delta ? this.deeds : undefined,
-      },
-      () => this.startNewRun(this.selectedOperator, this.difficulty),
-      () => this.ui.openLabDialog(this.meta),
-      () => this.openRogueDialog(),
-      () => this.openMainMenu()
-    );
-  }
-
-  private triggerOverstayProtocol() {
-    const mut = this.spawner.skipExtraction();
-    this.sound.playBossRoar();
-    this.glCompositor.triggerImpulse(0.5);
-    this.updateMusicState();
-    this.ui.showEventBanner(`☣️ ${this.spawner.getMutatorLabel()} — WAVE ${this.spawner.currentWave}!`, 3600);
-    if (mut === 'CRYO_BLACKOUT') {
-      this.chemistry.paintDisc(this.player.x, this.player.y, 240, CHEM_ICE, 12);
-    }
-  }
-
   /**
    * Bến Đầu Nguồn: death is not a wipe. The villagers drag you back at dawn; you keep the world
    * and your discoveries but take a scar (-max HP) and lose half your cash. The third fall is final.
    */
   /** What you did for others this run: rescued people, lanterns lit, favours done, strangers taken in */
   private fareWorth(): number {
-    const d = this.terrain.delta;
-    const rescued = d ? d.pois.filter((p) => p.kind === 'SURVIVOR' && p.done).length : 0;
-    const lit = d ? d.builtLanterns.length : 0;
+    const d = this.terrain.delta!;
+    const rescued = d.pois.filter((p) => p.kind === 'SURVIVOR' && p.done).length;
+    const lit = d.builtLanterns.length;
     return rescued * 2 + lit + this.deeds;
   }
 
@@ -7605,10 +7540,10 @@ export class Game {
     }
     p.health = p.maxHealth;
     // The villagers burn lantern oil to find you: up to two lit lanterns go dark
-    const doused = this.terrain.delta ? this.terrain.delta.builtLanterns.slice(0, 2) : [];
+    const doused = this.terrain.delta!.builtLanterns.slice(0, 2);
     for (const l of doused) l.done = false;
     this.rebuildLightPoints();
-    const home = this.terrain.delta?.village ?? { x: p.x, y: p.y - 40 };
+    const home = this.terrain.delta!.village;
     p.x = home.x;
     p.y = home.y + 40;
     this.camera.snapTo(p.x, p.y);
@@ -7701,17 +7636,16 @@ export class Game {
 
       this.ui.openGameOverDialog(
         {
-          wave: this.terrain.delta ? this.nightNumber : this.spawner.currentWave,
+          wave: this.nightNumber,
           kills: this.totalKills,
           score: this.score,
           bioEarned: totalBio,
           honEarned: this.honEarnedRun,
           cashKept,
           isNewRecord,
-          alive: this.terrain.delta ? this.people.filter((v) => v.state !== 'TAKEN').length : undefined,
-          deeds: this.terrain.delta ? this.deeds : undefined,
-          story: this.terrain.delta
-            ? {
+          alive: this.people.filter((v) => v.state !== 'TAKEN').length,
+          deeds: this.deeds,
+          story: {
                 badge: 'MÙA NƯỚC ĐEN · CHÌM',
                 title: 'BẠN ĐÃ CHÌM XUỐNG SÔNG',
                 text: `Lần ngã thứ ba, vì ${this.lastHitBy}, không còn ai kéo bạn về. Sổ tay vẫn giữ mọi điều bạn đã biết — lần sau sẽ khác.
@@ -7720,8 +7654,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
                 waveLabel: STRINGS.ENDING_WAVE_LABEL,
                 killsLabel: STRINGS.ENDING_KILLS_LABEL,
                 playLabel: 'XUỐNG GHE LẠI',
-              }
-            : undefined,
+              },
         },
         () => this.startNewRun(this.selectedOperator, this.difficulty),
         () => this.ui.openLabDialog(this.meta),
@@ -7787,17 +7720,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.state !== GameState.PLAYING) return;
     if (this.trainPlayerInvuln > 0) this.trainPlayerInvuln = Math.max(0, this.trainPlayerInvuln - dt);
 
-    if (this.spawner.extractionWindowOpen && this.spawner.extractionBeacon) {
-      if (this.input.isInteractHeld()) {
-        if (this.spawner.holdExtractionBeacon(dt, { x: this.player.x, y: this.player.y })) {
-          this.completeExtractionVictory();
-          return;
-        }
-      } else {
-        this.spawner.holdExtractionBeacon(dt, { x: -9999, y: -9999 });
-      }
-    }
-
     this.terrain.update(dt);
     const trainEv = this.terrain.updateSubwayTrain(worldDt);
     if (trainEv === 'WARNING_STARTED') {
@@ -7832,20 +7754,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
     }
 
-    if (this.spawner.activeMutator === 'ACID_STORM') {
-      this.acidStormTick += worldDt;
-      if (this.acidStormTick >= 3.4) {
-        this.acidStormTick = 0;
-        const ax = MathUtils.clamp(this.player.x + MathUtils.randomRange(-340, 340), 120, this.terrain.worldWidth - 120);
-        const ay = MathUtils.clamp(this.player.y + MathUtils.randomRange(-280, 280), 120, this.terrain.worldHeight - 120);
-        this.chemistry.paintDisc(ax, ay, 88, CHEM_ACID, 8.5);
-      }
-    }
-
     this.updateOrbitalStrikes(dt);
     this.updateThrownGrenades(dt);
     this.updateAcidProjectiles(worldDt);
-    this.updateUplinkZones(dt);
 
     // where the player stood before this frame moved them (input, current, update): fences and deep water test against it
     const stepX0 = this.player.x;
@@ -7855,7 +7766,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const pChem = this.chemistry.sampleAt(this.player.x, this.player.y);
     this.player.slippingOnIce = pChem.slippery;
     this.player.speedMultiplier = Math.min(this.terrain.getMudSlowFactor(this.player.x, this.player.y), pChem.speedMult);
-    const pDepth = this.terrain.delta ? this.terrain.delta.depthAt(this.player.x, this.player.y) : 0;
+    const pDepth = this.terrain.delta!.depthAt(this.player.x, this.player.y);
     // With the skiff (chapter 2 find) the player paddles across deep water instead of wading
     this.player.inSkiff = (this.hasSkiff || this.raftT > 0) && pDepth > 0.04;
     this.player.raftWear = !this.hasSkiff && this.raftT > 0 ? 1 - this.raftT / 50 : -1;
@@ -7986,8 +7897,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (this.terrain.delta && this.dayCycle.isNight && !this.packWarn.some((w) => Math.hypot(w.x - newZombie.x, w.y - newZombie.y) < 450)) {
           this.packWarn.push({ x: newZombie.x, y: newZombie.y, t: 4 });
         }
-        if (this.terrain.delta) newZombie.adaptation = this.hordeAdaptation;
-        if (this.terrain.delta?.isWet(newZombie.x, newZombie.y)) {
+        newZombie.adaptation = this.hordeAdaptation;
+        if (this.terrain.delta!.isWet(newZombie.x, newZombie.y)) {
           newZombie.emergeTimer = 1.2;
           this.particles.spawnSplash(newZombie.x, newZombie.y);
           this.wildlife.splash(newZombie.x, newZombie.y, true);
@@ -8001,16 +7912,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.sound.playZombieGroan();
         }
       },
-      () => {
-        this.terrain.spawnSupplyCrate({ x: this.player.x, y: this.player.y });
-        this.sound.playPickup();
-        this.ui.showEventBanner('📦 CÓ THÙNG TIẾP TẾ — ĐI THEO MŨI TÊN VÀNG!', 3600);
-      },
-      () => {
-        this.terrain.spawnUplinkZone({ x: this.player.x, y: this.player.y });
-        this.sound.playPickup();
-        this.ui.showEventBanner('📡 CÓ SÓNG ĐÀI LẠ — ĐỨNG TRONG VÙNG XANH ĐỂ NHẬN $180 VÀ 8 NGỌC TRAI!', 4200);
-      }
     );
 
     if (this.spawner.currentWave > prevWave) {
@@ -8022,10 +7923,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.spawner.justFinishedWave = false;
       if (this.spawner.currentWave >= 5) this.tryUnlockAchievement('WAVE_5');
       if (this.spawner.currentWave >= 10) this.tryUnlockAchievement('WAVE_10');
-      if (this.spawner.extractionWindowOpen) {
-        this.ui.showEventBanner('🚁 ĐÃ HẠ TRÙM! GIỮ [E] Ở CỘT HIỆU ĐỂ RÚT, HOẶC [Enter] Ở LẠI LIỀU THÊM!', 5500);
-        return;
-      }
       this.openPerkDraft();
       return;
     }
@@ -8045,8 +7942,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (!z.isDead) this.zombieGrid.insert(z);
     }
 
-    const zombieDt = this.spawner.activeMutator === 'HYPER_ADRENALINE' ? worldDt * 1.28 : worldDt;
-    this.updateZombies(zombieDt);
+    this.updateZombies(worldDt);
     this.updateTurrets();
     this.updateLandmines();
     this.updateFireZones();
@@ -8054,7 +7950,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
     this.updateBullets(dt);
     this.updateDrops();
-    this.updateSupplyCrates();
 
     this.particles.update(dt);
     this.lighting.update(dt, this.camera.virtualWidth, this.camera.virtualHeight);
@@ -8073,15 +7968,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
 
     this.syncAllUI();
-    // Ban do nho DOM chi dung cho map arena: map song da co ban do nho ve trong
-    // canvas (renderMiniMap, co cham dinh/rua/kho bau), con #minimapCanvas tren
-    // map song von da bi body.river-hud an nen khoi ve vao canvas dang an.
-    this.minimapTick += dt;
-    const minimapInterval = this.zombies.length > 40 ? 0.1 : 0.05;
-    if (!this.terrain.delta && this.minimapTick >= minimapInterval) {
-      this.minimapTick = 0;
-      this.ui.renderMinimap(this.terrain, this.player, this.zombies, this.spawner.itemDrops, this.spawner.extractionBeacon);
-    }
   }
 
   private syncAllUI() {
@@ -8195,11 +8081,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (skipPressed && this.terrain.delta) {
       if (!this.dayCycle.isNight) this.skipToDusk();
     } else if (skipPressed && this.spawner.isIntermission) {
-      if (this.spawner.extractionWindowOpen) {
-        this.triggerOverstayProtocol();
-      } else {
-        this.spawner.skipIntermission();
-      }
+      this.spawner.skipIntermission();
     }
 
     const moveDir = this.input.getMovementVector();
@@ -8214,7 +8096,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.village.buildMode = !this.village.buildMode;
       this.sound.playReload();
     }
-    if (!this.terrain.delta) this.village.buildMode = false;
     if (this.input.consumeDrink()) this.tryDrinkCoconut();
     if (this.input.consumeHook()) this.throwHook();
     if (this.input.consumeTorch() && this.terrain.delta) this.torches.throwTorch(this.torchCtx());
@@ -9219,7 +9100,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   private tryDrinkCoconut() {
-    if (!this.terrain.delta) return;
     if (this.village.res.DUA <= 0) {
       this.particles.spawnFloatingText('Hết dừa rồi', this.player.x, this.player.y - 36, '#94a3b8', 12);
       return;
@@ -16019,26 +15899,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
   }
 
-  private updateUplinkZones(dt: number) {
-    for (let i = this.terrain.uplinkZones.length - 1; i >= 0; i--) {
-      const u = this.terrain.uplinkZones[i];
-      if (MathUtils.distance(this.player.x, this.player.y, u.x, u.y) <= u.radius) {
-        u.progress += dt * 18.5; // ~5.4 seconds to capture
-        if (u.progress >= 100) {
-          u.completed = true;
-          this.player.cash += 180;
-          this.player.turrets += 1;
-          this.bioShardsEarnedRun += 8;
-          this.sound.playPickup();
-          this.particles.spawnFloatingText('📡 GIẢI MÃ XONG! +$180 · +1 THÁP · +8 NGỌC TRAI', u.x, u.y - 25, '#22d3ee', 15);
-          this.ui.showEventBanner('📡 ĐÃ GIẢI MÃ SÓNG ĐÀI! +$180 · +8 NGỌC TRAI', 3200);
-          this.tryUnlockAchievement('UPLINK_HACKER');
-          this.terrain.uplinkZones.splice(i, 1);
-        }
-      }
-    }
-  }
-
   private updateThrownGrenades(dt: number) {
     for (let i = this.terrain.thrownGrenades.length - 1; i >= 0; i--) {
       const g = this.terrain.thrownGrenades[i];
@@ -17001,7 +16861,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       z.config.color,
       z.freezeTimer > 0,
       z.type === ZombieType.EXPLODER || z.type === ZombieType.SPITTER,
-      this.spawner.activeMutator === 'LOW_GRAVITY_GORE'
+      false
     );
     if (qualityGates(this.graphicsQuality).combatSparks) {
       const boss = z.type === ZombieType.BOSS || (z.folk && !z.decoy);
@@ -17244,23 +17104,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
   }
 
-  private updateSupplyCrates() {
-    for (let i = this.terrain.supplyCrates.length - 1; i >= 0; i--) {
-      const c = this.terrain.supplyCrates[i];
-      if (MathUtils.distance(this.player.x, this.player.y, c.x, c.y) <= this.player.radius + c.radius + 10) {
-        this.sound.playPickup();
-        this.player.cash += 120;
-        this.player.heal(45);
-        this.player.restoreArmor(30);
-        this.player.turrets += 1;
-        this.player.landmines += 1;
-        this.bioShardsEarnedRun += 6;
-        this.particles.spawnFloatingText('THÙNG TIẾP TẾ! +$120 · +30 ÁO TƠI · +1 THÁP · +6 NGỌC', c.x, c.y - 26, '#facc15', 15);
-        this.terrain.supplyCrates.splice(i, 1);
-      }
-    }
-  }
-
   private render() {
     const useGl = this.glCompositor.isActive;
     const ctx = this.glCompositor.beginSceneRender();
@@ -17284,11 +17127,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
     this.camera.applyTransform(ctx);
 
-    // Layer 1: 4-Variant 16x16 Pixel Floor, Swaying 1px Flora, Kingdom Canal Water, Extraction Beacon
+    // Layer 1: 4-Variant 16x16 Pixel Floor, Swaying 1px Flora, Kingdom Canal Water
     this.terrain.renderFloorLayer(ctx, this.assets, vLeft, vTop, vW, vH);
     this.parallax.renderAmbientFlora(ctx, vLeft, vTop, vW, vH, this.runClock);
     this.chemistry.render(ctx, vLeft, vTop, vW, vH, this.runClock);
-    this.spawner.renderExtractionBeacon(ctx, this.runClock, this.playerPosScratch);
 
     // Layer 2: Real-Time Scanline Sinusoidal Water Reflections inside CHEM_WATER
     this.playerPosScratch.x = this.player.x;
@@ -19733,11 +19575,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.weather.renderScreen(ctx, virtW, virtH);
     }
 
-    if (this.spawner.activeMutator === 'CRYO_BLACKOUT') {
-      ctx.fillStyle = 'rgba(4, 12, 26, 0.34)';
-      ctx.fillRect(0, 0, virtW, virtH);
-    }
-
     // Layer 4: Fast Foreground Silhouette Parallax Girders & Hanging Cables (1.24x)
     if (!this.terrain.delta) this.parallax.renderForegroundParallax(ctx, virtW, virtH, this.camera.x);
 
@@ -19788,7 +19625,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.camera.x,
         this.camera.y,
         this.camera.zoom,
-        DELTA_MAP,
         this.camera.subX,
         this.camera.subY
       );
@@ -20383,11 +20219,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ctx.fillRect(ax, ay, 1, 1);
     };
 
-    for (const c of this.terrain.supplyCrates) drawMarker(c.x, c.y, '#ffb84d');
-    for (const u of this.terrain.uplinkZones) drawMarker(u.x, u.y, '#5fa8c9');
-    if (this.spawner.extractionWindowOpen && this.spawner.extractionBeacon) {
-      drawMarker(this.spawner.extractionBeacon.x, this.spawner.extractionBeacon.y, '#6ba644');
-    }
     const boss = this.getActiveBoss();
     if (boss) drawMarker(boss.x, boss.y, '#d94a38');
     if (this.treasure) drawMarker(this.treasure.x, this.treasure.y, '#f0c040');

@@ -21,9 +21,7 @@ import {
   SentryTurret,
   ThrownGrenade,
   OrbitalStrike,
-  UplinkZone,
   AcidPool,
-  SupplyCrate,
   LaserGate,
   CryoStasisVat,
   CarWreck,
@@ -73,8 +71,6 @@ export class TerrainManager {
   turrets: SentryTurret[] = [];
   thrownGrenades: ThrownGrenade[] = [];
   orbitalStrikes: OrbitalStrike[] = [];
-  uplinkZones: UplinkZone[] = [];
-  supplyCrates: SupplyCrate[] = [];
 
   // Biome-specific event props
   laserGates: LaserGate[] = [];
@@ -114,8 +110,6 @@ export class TerrainManager {
     this.turrets = [];
     this.thrownGrenades = [];
     this.orbitalStrikes = [];
-    this.uplinkZones = [];
-    this.supplyCrates = [];
     this.laserGates = [];
     this.cryoVats = [];
     this.carWrecks = [];
@@ -405,41 +399,6 @@ export class TerrainManager {
     return strike;
   }
 
-  spawnUplinkZone(playerPos: { x: number; y: number }): UplinkZone {
-    let sx = this.worldWidth / 2;
-    let sy = this.worldHeight / 2;
-
-    for (let i = 0; i < 20; i++) {
-      const rx = MathUtils.randomRange(220, this.worldWidth - 220);
-      const ry = MathUtils.randomRange(220, this.worldHeight - 220);
-      if (MathUtils.distance(rx, ry, playerPos.x, playerPos.y) < 320) continue;
-      let blocked = false;
-      for (const w of this.walls) {
-        if (MathUtils.pointInRect(rx, ry, w.x - 55, w.y - 55, w.width + 110, w.height + 110)) {
-          blocked = true;
-          break;
-        }
-      }
-      if (!blocked) {
-        sx = rx;
-        sy = ry;
-        break;
-      }
-    }
-
-    const zone: UplinkZone = {
-      id: this.nextId++,
-      x: sx,
-      y: sy,
-      radius: 85,
-      progress: 0,
-      lifeTime: 40,
-      completed: false,
-    };
-    this.uplinkZones.push(zone);
-    return zone;
-  }
-
   addFireZone(x: number, y: number, radius: number = 95, duration: number = 5.5, dps: number = 48): FireZone {
     const fire: FireZone = {
       id: this.nextId++,
@@ -467,40 +426,6 @@ export class TerrainManager {
     };
     this.acidPools.push(pool);
     return pool;
-  }
-
-  spawnSupplyCrate(playerPos: { x: number; y: number }): SupplyCrate {
-    let sx = this.worldWidth / 2;
-    let sy = this.worldHeight / 2;
-
-    for (let i = 0; i < 20; i++) {
-      const rx = MathUtils.randomRange(160, this.worldWidth - 160);
-      const ry = MathUtils.randomRange(160, this.worldHeight - 160);
-      if (MathUtils.distance(rx, ry, playerPos.x, playerPos.y) < 350) continue;
-      let blocked = false;
-      for (const w of this.walls) {
-        if (MathUtils.pointInRect(rx, ry, w.x - 28, w.y - 28, w.width + 56, w.height + 56)) {
-          blocked = true;
-          break;
-        }
-      }
-      if (!blocked) {
-        sx = rx;
-        sy = ry;
-        break;
-      }
-    }
-
-    const crate: SupplyCrate = {
-      id: this.nextId++,
-      x: sx,
-      y: sy,
-      radius: 20,
-      lifeTime: 35,
-      bobTimer: 0,
-    };
-    this.supplyCrates.push(crate);
-    return crate;
   }
 
   respawnBarrels(maxToRespawn: number = 6) {
@@ -814,21 +739,6 @@ export class TerrainManager {
       if (a.duration <= 0) this.acidPools.splice(i, 1);
     }
 
-    for (let i = this.supplyCrates.length - 1; i >= 0; i--) {
-      const c = this.supplyCrates[i];
-      c.lifeTime -= dt;
-      c.bobTimer += dt * 4;
-      if (c.lifeTime <= 0) this.supplyCrates.splice(i, 1);
-    }
-
-    for (let i = this.uplinkZones.length - 1; i >= 0; i--) {
-      const u = this.uplinkZones[i];
-      u.lifeTime -= dt;
-      if (u.lifeTime <= 0 && !u.completed) {
-        this.uplinkZones.splice(i, 1);
-      }
-    }
-
     for (const g of this.laserGates) {
       if (g.activeTimer > 0) g.activeTimer = Math.max(0, g.activeTimer - dt);
       if (g.cooldown > 0) g.cooldown = Math.max(0, g.cooldown - dt);
@@ -930,13 +840,11 @@ export class TerrainManager {
     if (this.subwayTrain.enabled) {
       this.renderSubwayTrackWarning(ctx);
     }
-    for (const u of this.uplinkZones) this.renderUplinkZone(ctx, u);
     for (const a of this.acidPools) this.renderAcidPool(ctx, a);
     for (const f of this.fireZones) this.renderFireZone(ctx, f);
     for (const mine of this.landmines) {
       if (!mine.isDetonated) this.renderLandmine(ctx, mine, assets);
     }
-    for (const c of this.supplyCrates) this.renderSupplyCrate(ctx, c, assets);
   }
 
   renderPropsLayer(
@@ -987,32 +895,6 @@ export class TerrainManager {
     }
     for (const g of this.thrownGrenades) this.renderThrownGrenade(ctx, g);
     for (const s of this.orbitalStrikes) this.renderOrbitalStrike(ctx, s);
-  }
-
-  private renderUplinkZone(ctx: CanvasRenderingContext2D, u: UplinkZone) {
-    const ux = snapWorldPx(u.x);
-    const uy = snapWorldPx(u.y);
-    const r = snapWorldPx(u.radius);
-    const pulse = 0.2 + 0.08 * Math.sin(this.animTime * 5);
-
-    ctx.save();
-    ctx.translate(ux, uy);
-    ctx.fillStyle = `rgba(45, 226, 230, ${pulse.toFixed(2)})`;
-    ctx.fillRect(-r, -r, r * 2, r * 2);
-    ctx.strokeStyle = '#5fa8c9';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-r, -r, r * 2, r * 2);
-
-    if (u.progress > 0) {
-      ctx.fillStyle = '#060812';
-      ctx.fillRect(-38, -24, 76, 6);
-      ctx.fillStyle = '#6ba644';
-      ctx.fillRect(-36, -22, Math.round(72 * (u.progress / 100)), 2);
-    }
-
-    drawPixelText(ctx, `UPLINK ${Math.floor(u.progress)}%`, 0, -10, '#d0e4f7', 2, 'center', true);
-    drawPixelText(ctx, `HOLD ZONE ${Math.ceil(u.lifeTime)}S`, 0, 8, '#728cb5', 2, 'center', true);
-    ctx.restore();
   }
 
   private renderOrbitalStrike(ctx: CanvasRenderingContext2D, s: OrbitalStrike) {
@@ -1119,30 +1001,6 @@ export class TerrainManager {
 
     ctx.fillStyle = armed ? (blink ? '#d94a38' : '#7a2520') : '#ffb84d';
     ctx.fillRect(-2, -2, 4, 4);
-    ctx.restore();
-  }
-
-  private renderSupplyCrate(ctx: CanvasRenderingContext2D, c: SupplyCrate, assets?: GameAssets) {
-    const cx = snapWorldPx(c.x);
-    const cy = snapWorldPx(c.y);
-    ctx.save();
-    ctx.translate(cx, cy);
-
-    // Ground shadow
-    ctx.fillStyle = 'rgba(6, 8, 18, 0.58)';
-    ctx.fillRect(-16, -2, 32, 6);
-
-    const crateImg = assets?.pixelProps.crate;
-    if (GameAssets.isReady(crateImg)) {
-      // prop_crate is 36x20 native -> 36x20 world units (1 texel = 1 world unit, x2)
-      ctx.drawImage(crateImg, -18, -20, 36, 20);
-    } else {
-      ctx.fillStyle = '#060812';
-      ctx.fillRect(-18, -20, 36, 20);
-      ctx.fillStyle = '#d99a32';
-      ctx.fillRect(-16, -18, 32, 16);
-    }
-
     ctx.restore();
   }
 

@@ -1,4 +1,3 @@
-import { MapId } from './types';
 
 interface ActiveWave {
   screenX: number;
@@ -431,7 +430,6 @@ export class WebGL2Compositor {
     camX: number,
     camY: number,
     zoom: number,
-    mapId: MapId,
     subX = 0,
     subY = 0
   ): boolean {
@@ -466,26 +464,11 @@ export class WebGL2Compositor {
     gl.uniform1f(this.uNightLoc, this.nightAmount);
     gl.uniform1f(this.uFogLoc, this.fogEnabled ? 1 : 0);
 
-    // Biome atmospheric fog palette
-    const river = mapId === 'BEN_DAU_NGUON' || mapId === 'RUNG_DUOC' || mapId === 'DAU_NGUON';
-    gl.uniform1f(this.uVividLoc, river ? 1 : 0);
-    if (river) {
-      // Pale river mist that thickens at night
-      gl.uniform3f(this.uFogColorLoc, 0.2, 0.28, 0.3);
-      gl.uniform1f(this.uFogDensityLoc, 0.4 * (0.25 + 0.75 * this.nightAmount));
-    } else if (mapId === 'BIO_LAB') {
-      gl.uniform3f(this.uFogColorLoc, 0.06, 0.24, 0.16);
-      gl.uniform1f(this.uFogDensityLoc, 0.34 * (0.3 + 0.7 * this.nightAmount));
-    } else if (mapId === 'SUBWAY_RUINS') {
-      gl.uniform3f(this.uFogColorLoc, 0.05, 0.15, 0.25);
-      gl.uniform1f(this.uFogDensityLoc, 0.36 * (0.3 + 0.7 * this.nightAmount));
-    } else if (mapId === 'HIGHWAY') {
-      gl.uniform3f(this.uFogColorLoc, 0.22, 0.11, 0.06);
-      gl.uniform1f(this.uFogDensityLoc, 0.28 * (0.3 + 0.7 * this.nightAmount));
-    } else {
-      gl.uniform3f(this.uFogColorLoc, 0.09, 0.12, 0.18);
-      gl.uniform1f(this.uFogDensityLoc, 0.3 * (0.3 + 0.7 * this.nightAmount));
-    }
+    // Biome atmospheric fog palette (river only — the single map)
+    gl.uniform1f(this.uVividLoc, 1);
+    // Pale river mist that thickens at night
+    gl.uniform3f(this.uFogColorLoc, 0.2, 0.28, 0.3);
+    gl.uniform1f(this.uFogDensityLoc, 0.4 * (0.25 + 0.75 * this.nightAmount));
 
     this.waveData.fill(0);
     const invW = 1 / Math.max(1, viewW);

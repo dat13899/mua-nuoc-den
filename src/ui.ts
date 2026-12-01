@@ -1,6 +1,6 @@
 import { Player } from './player';
 import { TerrainManager, getMapMeta } from './terrain';
-import { WaveSpawner, ItemDrop, DropType } from './spawner';
+import { WaveSpawner } from './spawner';
 import { Zombie, ZOMBIE_DEFINITIONS } from './zombie';
 import type { MeleeId, MeleeDef } from './melee';
 import { ATTRS, SKILLS, SKILL_ORDER, SKILL_MAX, SKILL_KEYS, type Attr, type Character, type SkillId } from './character';
@@ -74,8 +74,6 @@ export interface ArmoryActions {
 
 export class UIController {
   private canvas: HTMLCanvasElement;
-  private minimapCanvas: HTMLCanvasElement;
-  private minimapCtx: CanvasRenderingContext2D | null;
 
   private damageVignette: HTMLElement;
   private overdriveVignette: HTMLElement;
@@ -147,7 +145,6 @@ export class UIController {
   private villageLevelValue: HTMLElement;
 
   private waveTitle: HTMLElement;
-  private mutatorBadge: HTMLElement;
   private waveRemaining: HTMLElement;
   private waveFill: HTMLElement;
   private intermissionBar: HTMLElement;
@@ -232,8 +229,6 @@ export class UIController {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.minimapCanvas = this.el('minimapCanvas') as HTMLCanvasElement;
-    this.minimapCtx = this.minimapCanvas.getContext('2d');
 
     this.damageVignette = this.el('damageVignette');
     this.overdriveVignette = this.el('overdriveVignette');
@@ -285,7 +280,6 @@ export class UIController {
     this.villageLevelValue = this.el('villageLevelValue');
 
     this.waveTitle = this.el('waveTitle');
-    this.mutatorBadge = this.el('mutatorBadge');
     this.waveRemaining = this.el('waveRemaining');
     this.waveFill = this.el('waveFill');
     this.intermissionBar = this.el('intermissionBar');
@@ -938,20 +932,10 @@ export class UIController {
       this.wavePill ??
         (this.clockLabel && this.clockSub
           ? this.clockSub
-          : spawner.extractionWindowOpen
-            ? 'RÚT HAY Ở LẠI?'
-            : spawner.isIntermission
-              ? 'CHUẨN BỊ ĐỢT MỚI'
-              : `ĐỢT ${waveNum} · CÒN ${remaining}`)
+          : spawner.isIntermission
+            ? 'CHUẨN BỊ ĐỢT MỚI'
+            : `ĐỢT ${waveNum} · CÒN ${remaining}`)
     );
-
-    const mutLabel = spawner.getMutatorLabel();
-    if (mutLabel) {
-      this.mutatorBadge.removeAttribute('hidden');
-      this.setCachedText('mutator', this.mutatorBadge, mutLabel);
-    } else {
-      this.mutatorBadge.setAttribute('hidden', '');
-    }
 
     if (this.clockLabel) {
       if (this.restHint) {
@@ -968,32 +952,14 @@ export class UIController {
       this.setCachedText(
         'inter',
         this.intermissionText,
-        spawner.extractionWindowOpen
-          ? 'CỘT HIỆU ĐÃ SÁNG! GIỮ [E] ĐỂ RÚT, HOẶC Ở LẠI'
-          : `Đợt mới sau ${Math.ceil(spawner.intermissionTimer)} giây`
+        `Đợt mới sau ${Math.ceil(spawner.intermissionTimer)} giây`
       );
-      this.setCachedText(
-        'skipBtn',
-        this.skipWaveBtn,
-        spawner.extractionWindowOpen ? 'OVERSTAY PROTOCOL [Enter]' : 'VÀO ĐỢT NGAY [Enter]'
-      );
+      this.setCachedText('skipBtn', this.skipWaveBtn, 'VÀO ĐỢT NGAY [Enter]');
     } else {
       this.intermissionBar.setAttribute('hidden', '');
     }
 
-    if (spawner.extractionWindowOpen && spawner.extractionBeacon) {
-      const pct = Math.floor(spawner.extractionBeacon.holdProgress * 100);
-      this.objectivePanel.removeAttribute('hidden');
-      this.setCachedText(
-        'obj',
-        this.objectiveText,
-        pct > 0 ? `EXTRACTING TO CHOPPER // ${pct}%` : 'CỘT HIỆU ĐÃ SẴN · GIỮ [E] ĐỂ RÚT, [Enter] ĐỂ Ở LẠI'
-      );
-    } else if (terrain.uplinkZones.length > 0) {
-      const u = terrain.uplinkZones[0];
-      this.objectivePanel.removeAttribute('hidden');
-      this.setCachedText('obj', this.objectiveText, `UPLINK SYNC ${Math.floor(u.progress)}% // ${Math.ceil(u.lifeTime)}s`);
-    } else if (terrain.subwayTrain.enabled && terrain.subwayTrain.warningTimer > 0) {
+    if (terrain.subwayTrain.enabled && terrain.subwayTrain.warningTimer > 0) {
       this.objectivePanel.removeAttribute('hidden');
       this.setCachedText('obj', this.objectiveText, `⚠ TÀU TỐC HÀNH (${terrain.subwayTrain.warningTimer.toFixed(1)}s) — TRÁNH RAY TRÊN!`);
     } else {
@@ -1090,122 +1056,6 @@ export class UIController {
       this.expFill.style.width = pctStr;
     }
     this.setCachedText('expLabel', this.expLabel, `CẤP ${lv} · EXP ${cur}/${nd}`);
-  }
-
-  renderMinimap(terrain: TerrainManager, player: Player, zombies: Zombie[], drops: ItemDrop[], extractionBeacon?: { x: number; y: number } | null) {
-    const ctx = this.minimapCtx;
-    if (!ctx) return;
-
-    const mw = this.minimapCanvas.width;
-    const mh = this.minimapCanvas.height;
-    // H4: minimap tron 184x184 — ti le dong nhat + letterbox (can giua) de
-    // ban do arena chu nhat khong meo khi ve vao canvas vuong.
-    const s = Math.min(mw / terrain.worldWidth, mh / terrain.worldHeight);
-    const ox = (mw - terrain.worldWidth * s) / 2;
-    const oy = (mh - terrain.worldHeight * s) / 2;
-    const X = (x: number) => ox + x * s;
-    const Y = (y: number) => oy + y * s;
-
-    ctx.clearRect(0, 0, mw, mh);
-    // Audit2 3.2: minimap arena sang hon — nen toi xanh (#1c2637) thay vi gan
-    // den (#05070b) de tuong (#8a9bb8) tuong phan doc duoc. Minimap nay chi
-    // dung cho arena (!terrain.delta) nen khong anh huong map song.
-    // H8 4.2: audit 3 do vung minimap mean 35.4, 49% pixel gan den — nen cu
-    // (#1c2637, mean ~40) van toi; nang len #2e3d5c (mean ~66), tuong van
-    // #8a9bb8 doc duoc tren nen moi.
-    ctx.fillStyle = '#2e3d5c';
-    ctx.fillRect(0, 0, mw, mh);
-
-    ctx.fillStyle = 'rgba(120, 80, 40, 0.5)';
-    for (const m of terrain.mudPits) {
-      ctx.fillRect(X(m.x), Y(m.y), m.width * s, m.height * s);
-    }
-
-    ctx.fillStyle = '#8a9bb8';
-    for (const w of terrain.walls) {
-      // H8 4.2: tuong day toi thieu 2px (goc H8 dung sx/sy cua renderMinimap
-      // cu; D1 H4 da viet lai dung ti le dong nhat s + letterbox X()/Y() nen
-      // giu mapping moi, chi lay muc 2px cua H8).
-      ctx.fillRect(X(w.x), Y(w.y), Math.max(2, w.width * s), Math.max(2, w.height * s));
-    }
-
-    ctx.fillStyle = 'rgba(255, 94, 58, 0.75)';
-    for (const f of terrain.fireZones) {
-      ctx.beginPath();
-      ctx.arc(X(f.x), Y(f.y), Math.max(2, f.radius * s), 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    for (const u of terrain.uplinkZones) {
-      ctx.strokeStyle = '#2de2e6';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(X(u.x), Y(u.y), Math.max(4, u.radius * s), 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    for (const b of terrain.barrels) {
-      if (!b.isExploded) {
-        ctx.fillStyle = b.variant === 'CRYO' ? '#2de2e6' : '#ff5e3a';
-        ctx.fillRect(X(b.x) - 1, Y(b.y) - 1, 2.5, 2.5);
-      }
-    }
-
-    ctx.fillStyle = '#2de2e6';
-    for (const t of terrain.turrets) {
-      ctx.fillRect(X(t.x) - 1.5, Y(t.y) - 1.5, 3, 3);
-    }
-
-    ctx.fillStyle = '#ffb800';
-    for (const c of terrain.supplyCrates) {
-      ctx.beginPath();
-      ctx.arc(X(c.x), Y(c.y), 3.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    if (extractionBeacon) {
-      ctx.strokeStyle = '#2de2e6';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(X(extractionBeacon.x), Y(extractionBeacon.y), 5.5, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    for (const d of drops) {
-      ctx.fillStyle = d.type === DropType.MEDKIT ? '#34d399' : d.type === DropType.ARMOR ? '#2de2e6' : '#ffb800';
-      ctx.beginPath();
-      ctx.arc(X(d.x), Y(d.y), 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    for (const z of zombies) {
-      if (z.isDead) continue;
-      if (z.config.type === 'BOSS') {
-        ctx.fillStyle = '#ffb800';
-        ctx.beginPath();
-        ctx.arc(X(z.x), Y(z.y), 4, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        ctx.fillStyle = z.affix !== 'NONE' ? '#c084fc' : '#ff3b5c';
-        ctx.fillRect(X(z.x) - 1.2, Y(z.y) - 1.2, 2.5, 2.5);
-      }
-    }
-
-    if (!player.isDead) {
-      const px = X(player.x);
-      const py = Y(player.y);
-      ctx.fillStyle = 'rgba(45, 226, 230, 0.25)';
-      ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.arc(px, py, 16, player.aimAngle - 0.45, player.aimAngle + 0.45);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = '#2de2e6';
-      ctx.beginPath();
-      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
   }
 
   /**

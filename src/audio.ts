@@ -1,6 +1,6 @@
 export type MusicIntensity = 'OFF' | 'CALM' | 'COMBAT' | 'BOSS';
-/** Region soundscape for the river chapters (null = none, arena maps) */
-export type Ambience = 'RIVER' | 'MANGROVE' | 'BLACK' | null;
+/** Region soundscape for the river (null = none) */
+export type Ambience = 'RIVER' | null;
 
 export class SoundManager {
   private ctx: AudioContext | null = null;
@@ -310,21 +310,13 @@ export class SoundManager {
       this.playBandNoise(0.45, 0.05 * this.rainLevel, 1800 + Math.random() * 1600);
       if (r < this.rainLevel * 0.5) this.playBandNoise(0.3, 0.03 * this.rainLevel, 500 + Math.random() * 300);
     }
-    if (this.ambience === 'BLACK') {
-      if (r < 0.05) this.playSynthNote(t, 55 + Math.random() * 6, 3.2, 0.03, 'sine', 200); // low drone swell
-      if (r > 0.97) this.playBandNoise(0.9, 0.018, 700 + Math.random() * 500); // whisper
-      if (night && r > 0.9 && r < 0.93) this.playGlide(t, 140, 90, 0.6, 0.02, 'triangle'); // something groaning in the lake
-      return;
-    }
     // Water lapping on the bank, always
     if (r < 0.12) this.playBandNoise(0.35 + Math.random() * 0.3, 0.014, 400 + Math.random() * 300);
     if (night) {
       if (r > 0.55) this.playCricket(t); // crickets
       if (r > 0.9) this.playGlide(t, 130, 85, 0.12, 0.05, 'square'); // ếch: "ộp"
-      if (this.ambience === 'MANGROVE' && r > 0.8 && r < 0.86) this.playGlide(t, 1400, 700, 0.08, 0.025, 'sine'); // drip
     } else {
       if (r > 0.88) this.playGlide(t, 2400 + Math.random() * 900, 3200 + Math.random() * 600, 0.09, 0.018, 'sine'); // bird chirp
-      if (this.ambience === 'MANGROVE' && r > 0.8 && r < 0.84) this.playGlide(t, 1500, 800, 0.08, 0.02, 'sine');
     }
   }
 
@@ -1004,15 +996,6 @@ export class SoundManager {
     this.lastDieAt = t;
     this.thump(t, 150, 45, 0.3, 0.16, 'sawtooth');
     this.burst(t, 0.14, 0.12, 'lowpass', 700, 1);
-  }
-
-  /** Thang (rut lui / het chuong): arpeggio truong sang, dai hon tieng nhat do. */
-  playWinSting() {
-    if (this.isMuted) return;
-    this.init();
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.thump(t + i * 0.13, f, f * 1.01, 0.3, 0.14, 'triangle'));
   }
 
   /** Thua (chet): 4 not tram xuong, khong phai tieng no. */

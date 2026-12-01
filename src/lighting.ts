@@ -280,10 +280,6 @@ export class LightingSystem {
         }
       }
 
-      for (const u of terrain.uplinkZones) {
-        if (camera.isVisible(u.x, u.y, u.radius * 1.6 + 40)) this.punchRadialLight(lctx, u.x, u.y, u.radius * 1.6, 0.72);
-      }
-
       for (const s of terrain.orbitalStrikes) {
         if (camera.isVisible(s.x, s.y, s.radius * 1.5 + 40)) this.punchRadialLight(lctx, s.x, s.y, s.radius * 1.5, 0.85);
       }
@@ -294,10 +290,6 @@ export class LightingSystem {
 
       for (const t of terrain.turrets) {
         if (camera.isVisible(t.x, t.y, 225)) this.punchRadialLight(lctx, t.x, t.y, t.muzzleFlashTimer > 0 ? 185 : 105, 0.58);
-      }
-
-      for (const c of terrain.supplyCrates) {
-        if (camera.isVisible(c.x, c.y, 165)) this.punchRadialLight(lctx, c.x, c.y, 125, 0.75);
       }
 
       for (const b of terrain.barrels) {
