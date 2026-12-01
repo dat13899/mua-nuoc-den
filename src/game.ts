@@ -20079,12 +20079,20 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // va bay/do theo run (gia tre/dau/sat/dua, mat khi het run).
     const n = BUILD_ORDER.length;
     const selIdx = BUILD_ORDER.indexOf(v.selected);
-    const sw = Math.round(o.unit * 30);
-    const sh = Math.round(o.unit * 38);
-    const cols = Math.max(4, Math.min(10, Math.floor((this.viewWidth - 32) / sw)));
+    // Fix text: gia trong o qua nho ("25 15" kho doc) + o landscape hep den
+    // muc tran gia 3 doan. Thanh xay co don vi toi thieu bu (2.8) de gia doc
+    // duoc o moi co man; o rong 38bu de hang gia xau nhat (tien 3 chu so + go
+    // + da, do that bang measureText VT323 ~0.6em/chu so) vua, khong tran.
+    const bu = Math.max(o.unit, 2.8);
+    const sw = Math.round(bu * 38);
+    const sh = Math.round(bu * 38);
+    // Fix text: o rong 38bu nen portrait chi vua 3 o (truoc 4 o nho vua het
+    // man hinh); de min 4 thi thanh tran 2 ben, mui ten truot roi khoi man
+    // hinh. Min 3 o: desktop/landscape khong doi (10/7 o), portrait vua het.
+    const cols = Math.max(3, Math.min(10, Math.floor((this.viewWidth - 32) / sw)));
     const start = Math.max(0, Math.min(n - cols, selIdx - Math.floor(cols / 2)));
     const bx = Math.round((this.viewWidth - cols * sw) / 2);
-    const by = H - Math.round(o.unit * 66);
+    const by = H - Math.round(bu * 66);
     this.buildBarSlots = [];
     for (let j = 0; j < cols; j++) {
       const i = start + j;
@@ -20095,17 +20103,17 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ctx.fillStyle = '#e8b45a';
       if (start > 0) {
         ctx.beginPath();
-        ctx.moveTo(bx - 6, by + sh / 2 - u * 3);
-        ctx.lineTo(bx - 6, by + sh / 2 + u * 3);
-        ctx.lineTo(bx - 6 - u * 3, by + sh / 2);
+        ctx.moveTo(bx - 6, by + sh / 2 - bu * 3);
+        ctx.lineTo(bx - 6, by + sh / 2 + bu * 3);
+        ctx.lineTo(bx - 6 - bu * 3, by + sh / 2);
         ctx.closePath();
         ctx.fill();
       }
       if (start + cols < n) {
         ctx.beginPath();
-        ctx.moveTo(bx + cols * sw + 6, by + sh / 2 - u * 3);
-        ctx.lineTo(bx + cols * sw + 6, by + sh / 2 + u * 3);
-        ctx.lineTo(bx + cols * sw + 6 + u * 3, by + sh / 2);
+        ctx.moveTo(bx + cols * sw + 6, by + sh / 2 - bu * 3);
+        ctx.lineTo(bx + cols * sw + 6, by + sh / 2 + bu * 3);
+        ctx.lineTo(bx + cols * sw + 6 + bu * 3, by + sh / 2);
         ctx.closePath();
         ctx.fill();
       }
@@ -20131,7 +20139,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         // Audit 4.9: icon to hon (scale u/2.7 thay u/3.4) + doi len tren (0.44
         // thay 0.52) de gia o day o khong de len icon.
         ctx.translate(x + sw / 2, by + sh * 0.44);
-        ctx.scale(u / 2.7, u / 2.7);
+        ctx.scale(bu / 2.7, bu / 2.7);
         ctx.globalAlpha = ok ? 1 : 0.4;
         if (k === 'RAO') Village.renderFence(ctx, -40, -8, 80, 16, 1);
         else if (k === 'TUONG') Village.renderMudWall(ctx, -40, -8, 80, 16, 1);
@@ -20173,13 +20181,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (this.isPersistentBuildKind(k)) {
           // Dấu công trình giữ lại: hình thoi vàng nhỏ góc trên-phải ô
           ctx.fillStyle = '#ffd24a';
-          const dxm = x + sw - u * 5;
-          const dym = by + u * 5;
+          const dxm = x + sw - bu * 5;
+          const dym = by + bu * 5;
           ctx.beginPath();
-          ctx.moveTo(dxm, dym - u * 1.6);
-          ctx.lineTo(dxm + u * 1.6, dym);
-          ctx.lineTo(dxm, dym + u * 1.6);
-          ctx.lineTo(dxm - u * 1.6, dym);
+          ctx.moveTo(dxm, dym - bu * 1.6);
+          ctx.lineTo(dxm + bu * 1.6, dym);
+          ctx.lineTo(dxm, dym + bu * 1.6);
+          ctx.lineTo(dxm - bu * 1.6, dym);
           ctx.closePath();
           ctx.fill();
         }
@@ -20190,15 +20198,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const pc = PERSISTENT_BUILD_COSTS[k];
           const cash = this.persistentBuildCash(k);
           const vv = this.meta.data.village;
-          const tw = Math.max(11, Math.round(u * 4.5));
+          const tw = Math.max(15, Math.round(bu * 5.5));
           ctx.font = `${tw}px VT323, monospace`;
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          const cy = by + sh - u * 7;
+          const cy = by + sh - bu * 7;
           const cashW = ctx.measureText(`${cash}`).width;
-          const woodW = pc.wood > 0 ? u * 3 + ctx.measureText(String(pc.wood)).width : 0;
-          const stoneW = pc.stone > 0 ? u * 3 + ctx.measureText(String(pc.stone)).width : 0;
-          const gap = u * 2;
+          const woodW = pc.wood > 0 ? bu * 3.5 + ctx.measureText(String(pc.wood)).width : 0;
+          const stoneW = pc.stone > 0 ? bu * 3.5 + ctx.measureText(String(pc.stone)).width : 0;
+          const gap = bu * 1.5;
           const segs = (pc.wood > 0 ? 1 : 0) + (pc.stone > 0 ? 1 : 0);
           const rowW = cashW + woodW + stoneW + gap * segs;
           let cx = x + sw / 2 - rowW / 2;
@@ -20207,46 +20215,49 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           cx += cashW + gap;
           if (pc.wood > 0) {
             ctx.fillStyle = '#8a6a34';
-            ctx.fillRect(cx, cy - u * 1.5, u * 2.5, u * 3);
+            ctx.fillRect(cx, cy - bu * 2, bu * 3, bu * 4);
             ctx.fillStyle = '#c8a060';
-            ctx.fillRect(cx + u * 2, cy - u * 1.5, u * 0.5, u * 3);
-            cx += u * 3;
+            ctx.fillRect(cx + bu * 2.4, cy - bu * 2, bu * 0.6, bu * 4);
+            cx += bu * 3.5;
             ctx.fillStyle = vv.wood >= pc.wood ? '#c8e0a0' : '#f8a070';
             ctx.fillText(String(pc.wood), cx, cy);
             cx += ctx.measureText(String(pc.wood)).width + gap;
           }
           if (pc.stone > 0) {
             ctx.fillStyle = '#8a8a82';
-            ctx.fillRect(cx, cy - u * 1.5, u * 2.5, u * 3);
+            ctx.fillRect(cx, cy - bu * 2, bu * 3, bu * 4);
             ctx.fillStyle = '#c8c8bc';
-            ctx.fillRect(cx, cy - u * 1.5, u * 2.5, u);
-            cx += u * 3;
+            ctx.fillRect(cx, cy - bu * 2, bu * 3, bu);
+            cx += bu * 3.5;
             ctx.fillStyle = vv.stone >= pc.stone ? '#c8e0a0' : '#f8a070';
             ctx.fillText(String(pc.stone), cx, cy);
           }
         } else {
           const cost = BLUEPRINTS[k].cost;
         const parts = RES_ORDER.filter((r) => cost[r]);
-        const ipx = Math.max(2, Math.round(u));
-        const tw = Math.max(11, Math.round(u * 4.5));
+        const ipx = Math.max(3, Math.round(bu * 1.4));
+        const tw = Math.max(15, Math.round(bu * 5.5));
         ctx.font = `${tw}px VT323, monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const rowW = parts.reduce((w) => w + 8 * ipx + tw * 0.7 + u * 2, -u * 2);
+        const cy = by + sh - bu * 7;
+        const rowW = parts.reduce((w) => w + 8 * ipx + tw * 0.7 + bu * 2, -bu * 2);
         let cx = x + sw / 2 - rowW / 2;
         for (const r of parts) {
           const need = cost[r] ?? 0;
           const have = v.res[r];
-          drawResIcon(ctx, r, cx, by + sh - u * 7, ipx);
+          // Icon + so can giua theo cy (truoc day icon keo tu cy xuong duoi,
+          // tran khoi o o landscape).
+          drawResIcon(ctx, r, cx, cy - 4 * ipx, ipx);
           ctx.fillStyle = have >= need ? '#c8e0a0' : '#f8a070';
-          ctx.fillText(String(need), cx + 8 * ipx + tw * 0.35, by + sh - u * 7 + 4 * ipx);
-          cx += 8 * ipx + tw * 0.7 + u * 2;
+          ctx.fillText(String(need), cx + 8 * ipx + tw * 0.35, cy);
+          cx += 8 * ipx + tw * 0.7 + bu * 2;
         }
         }
       }
       // Audit2 1.6: fade mep phai/trai khi con mon ngoai cua so — bao nguoi
       // choi biet hang o cuon duoc (mui ten cu qua nho, sat mep man hinh).
-      const fadeW = Math.min(sw, Math.round(u * 12));
+      const fadeW = Math.min(sw, Math.round(bu * 12));
       if (start + cols < n) {
         const g = ctx.createLinearGradient(bx + cols * sw - fadeW, 0, bx + cols * sw, 0);
         g.addColorStop(0, 'rgba(8, 7, 6, 0)');

@@ -26,11 +26,21 @@ assert.ok(!game.includes('· Cần ${this.costText(k)}'), 'dong ten cong trinh k
 assert.ok(game.includes('Thiếu đồ: cần ${this.costText(k)}'), 'dong trang thai phai giu gia de biet thieu bao nhieu');
 
 // Audit 4.9: o xay to hon, icon to hon + doi len tren, nen o toi dac.
-assert.ok(game.includes('const sw = Math.round(o.unit * 30);'), '4.9: o xay rong 30u (truoc 26u)');
-assert.ok(game.includes('const sh = Math.round(o.unit * 38);'), '4.9: o xay cao 38u (truoc 34u)');
+// Fix text: o rong 38bu (truoc 30u) + don vi toi thieu bu=2.8 de gia doc duoc
+// o moi co man, ke ca landscape (u=1.44).
+assert.ok(game.includes('const bu = Math.max(o.unit, 2.8);'), 'Fix text: thanh xay co don vi toi thieu bu 2.8');
+assert.ok(game.includes('const sw = Math.round(bu * 38);'), 'Fix text: o xay rong 38bu (truoc 30u)');
+assert.ok(game.includes('const sh = Math.round(bu * 38);'), 'Fix text: o xay cao 38bu');
 assert.ok(game.includes("ctx.fillStyle = sel ? 'rgba(242, 179, 90, 0.3)' : 'rgba(8, 7, 6, 0.85)';"), '4.9: nen o toi dac 0.85 (truoc 0.6)');
 assert.ok(game.includes('ctx.translate(x + sw / 2, by + sh * 0.44);'), '4.9: icon doi len tren (0.44 thay 0.52) de gia o day khong de len icon');
-assert.ok(game.includes('ctx.scale(u / 2.7, u / 2.7);'), '4.9: icon to hon (scale u/2.7 thay u/3.4)');
+assert.ok(game.includes('ctx.scale(bu / 2.7, bu / 2.7);'), 'Fix text: icon scale theo bu (truoc u/2.7)');
+assert.ok(game.includes('const cols = Math.max(3, Math.min(10, Math.floor((this.viewWidth - 32) / sw)));'), 'Fix text: min 3 cot (truoc 4) de portrait vua het man hinh, mui ten truot khong roi khoi man hinh');
+
+// Fix text: gia trong o toi thieu 15px (truoc 11px), icon go/da to theo bu,
+// icon bay can giua theo cy (truoc day tran khoi o o landscape).
+assert.ok(!game.includes('Math.max(11, Math.round(u * 4.5))'), 'Fix text: khong con co gia 11px cu');
+assert.ok(game.includes('Math.max(15, Math.round(bu * 5.5))'), 'Fix text: co gia toi thieu 15px, theo bu*5.5');
+assert.ok(game.includes('drawResIcon(ctx, r, cx, cy - 4 * ipx, ipx);'), 'Fix text: icon bay can giua theo cy');
 
 // Audit 4.13: an dong FPS khi mo menu xay (dong FPS de len o xay so 8).
 assert.ok(game.includes('if (this.village.buildMode) return;'), '4.13: renderFpsLine phai an FPS khi buildMode mo');
