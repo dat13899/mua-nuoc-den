@@ -619,7 +619,7 @@ export class TerrainManager {
     return 1.0;
   }
 
-  resolveCollisions(entity: { x: number; y: number; radius: number }, isPlayer: boolean = false): boolean {
+  resolveCollisions(entity: { x: number; y: number; radius: number }, isPlayer: boolean = false, opts?: { climb?: boolean; ghostLow?: boolean }): boolean {
     let collided = false;
     if (entity.y - entity.radius < 136) {
       entity.y = 136 + entity.radius;
@@ -629,7 +629,9 @@ export class TerrainManager {
     const ey = entity.y;
     const er = entity.radius + 4;
 
+    // V3: Kẻ Leo dang leo vuot qua tuong/nha (khong leo duoc tuong da — xu ly o vong barricades).
     for (let i = 0; i < this.walls.length; i++) {
+      if (opts?.climb) break;
       const wall = this.walls[i];
       if (ex + er < wall.x || ex - er > wall.x + wall.width || ey + er < wall.y || ey - er > wall.y + wall.height) {
         continue;
@@ -641,6 +643,9 @@ export class TerrainManager {
       for (let i = 0; i < this.barricades.length; i++) {
         const bar = this.barricades[i];
         if (bar.isDestroyed) continue;
+        // V3: Kẻ Leo dang leo vuot rao thuong (khong vuot tuong da); Lan Tinh luot qua chuong ngai thap.
+        if (opts?.ghostLow) continue;
+        if (opts?.climb && !bar.stone) continue;
         if (ex + er < bar.x || ex - er > bar.x + bar.width || ey + er < bar.y || ey - er > bar.y + bar.height) {
           continue;
         }

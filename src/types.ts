@@ -61,6 +61,8 @@ export enum ZombieType {
   GRABBER = 'GRABBER',
   /** V3: Kẻ Lặn — lặn mất dạng, trồi lên ngay cạnh người chơi (mở đêm 5). */
   DIVER = 'DIVER',
+  /** V3: Kẻ Leo — trèo nhà/tháp/tường, bắn rụng khi đang leo (x2 sát thương) (mở đêm 6). */
+  CLIMBER = 'CLIMBER',
 }
 
 export type EliteAffix = 'NONE' | 'SHOCK' | 'BLAZING' | 'ARMORED' | 'VAMPIRIC';

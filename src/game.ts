@@ -16254,7 +16254,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
 
       for (const bar of this.terrain.barricades) {
-        if (!bar.isDestroyed && MathUtils.resolveCircleRect(z, bar)) {
+        if (!bar.isDestroyed && !(z.type === ZombieType.CLIMBER && z.climbing) && MathUtils.resolveCircleRect(z, bar)) {
           if (z.canAttack()) {
             z.onAttack();
             const barDamage = this.zombieHitDamage(z.config.damage) * (z.type === ZombieType.BOSS ? 3 : z.type === ZombieType.TANK ? 1.8 : 1);
@@ -16272,7 +16272,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
       }
 
-      this.terrain.resolveCollisions(z, false);
+      // V3: Kẻ Leo dang leo vuot tuong/nha/rao (tru tuong da); Lan Tinh luot qua chuong ngai thap.
+      const climbOpts = z.type === ZombieType.CLIMBER && z.climbing ? { climb: true } : undefined;
+      const hitWall = this.terrain.resolveCollisions(z, false, climbOpts);
+      // V3: Kẻ Leo gap vat can cung (tuong da, cua, xe, vat) thi tut xuong, het x2 sat thuong.
+      if (z.type === ZombieType.CLIMBER && z.climbing && hitWall) {
+        z.climbing = false;
+        z.dmgTakenMult = 1;
+        z.v3Cooldown = 5;
+      }
 
       const afterDist = MathUtils.distance(z.x, z.y, this.player.x, this.player.y);
       if (afterDist <= z.radius + this.player.radius + 7) {

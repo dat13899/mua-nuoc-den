@@ -157,6 +157,21 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
     color: '#1e3a5a',
     headColor: '#0f1e30',
   },
+  [ZombieType.CLIMBER]: {
+    type: ZombieType.CLIMBER,
+    name: 'Kẻ Leo',
+    description: 'Tay chân dài, trèo nhà sàn, tháp canh, tường rào. Bắn rụng nó lúc đang leo — lúc đó nó yếu gấp đôi.',
+    maxHealth: 66,
+    speed: 150,
+    damage: 14,
+    attackRate: 1.4,
+    radius: 14,
+    scoreValue: 55,
+    cashValue: 26,
+    bioValue: 2,
+    color: '#4a5a3a',
+    headColor: '#2e3626',
+  },
   [ZombieType.BOSS]: {
     type: ZombieType.BOSS,
     name: 'THỦY QUÁI',
@@ -497,6 +512,31 @@ export class Zombie {
       }
     }
 
+    // V3: Kẻ Leo — leo qua tường/nhà/rào (Game cho qua va chạm, trừ tường đá), lúc leo x2 sát thương.
+    if (this.type === ZombieType.CLIMBER) {
+      if (this.climbing) {
+        this.v3Timer -= dt * freezeFactor;
+        const cd2 = Math.hypot(playerPos.x - this.x, playerPos.y - this.y) || 1;
+        const cs = this.baseSpeed * 1.5 * this.speedMultiplier * freezeFactor;
+        this.x += ((playerPos.x - this.x) / cd2) * cs * dt;
+        this.y += ((playerPos.y - this.y) / cd2) * cs * dt;
+        this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+        this.walkCycle += dt * 2;
+        if (this.v3Timer <= 0) {
+          this.climbing = false;
+          this.dmgTakenMult = 1;
+          this.v3Cooldown = 5 + Math.random() * 3;
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 700) {
+        this.climbing = true;
+        this.v3Timer = 1.6;
+        this.dmgTakenMult = 2;
+      }
+    }
+
     // Separation force
     let sepX = 0;
     let sepY = 0;
@@ -741,7 +781,7 @@ export class Zombie {
 
     // Ground contact pixel shadow & floor aura
     const shHalf = Math.max(10, snapWorldPx(this.radius * 0.85));
-    if (this.wadeDepth <= 0 && this.emergeTimer <= 0) drawContactShadow(ctx, shHalf);
+    if (this.wadeDepth <= 0 && this.emergeTimer <= 0 && !this.climbing) drawContactShadow(ctx, shHalf);
 
     if (this.affix !== 'NONE') {
       const auraColor =
@@ -768,6 +808,9 @@ export class Zombie {
       ctx.strokeRect(0, -this.radius, 340, this.radius * 2);
       ctx.restore();
     }
+
+    // V3: Kẻ Leo dang leo — nhấc cả người lên khỏi mặt đất.
+    if (this.climbing) ctx.translate(0, -16);
 
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     const hasSheet = Boolean(pSheet && GameAssets.isReady(pSheet.img));
