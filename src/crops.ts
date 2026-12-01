@@ -773,7 +773,7 @@ export class CropSystem {
             // Audit 2.7: qua dac biet — nhan long bot so, kho qua rung hoi mau.
             if (def.special === 'CALM') ctx.calmFear(15);
             if (def.special === 'HEAL') ctx.player.health = Math.min(ctx.player.maxHealth, ctx.player.health + 15);
-            ctx.sound.playPickup();
+            ctx.sound.playEat();  // R-C#6: eat khong dung tieng tien nua
             say(def.msgs.eat, s.fruits);
           } else if (def.carryInstead) {
             if (this.carried(def.carryInstead.counter) >= def.carryInstead.max) {
@@ -782,7 +782,7 @@ export class CropSystem {
               say(def.msgs.sellFull, s.fruits);
             } else {
               this.addCarried(def.carryInstead.counter, 1);
-              ctx.sound.playPickup();
+              ctx.sound.playHarvest();  // R-C#6: take khong dung tieng tien nua
               say(def.msgs.take, s.fruits);
             }
           } else {
@@ -804,7 +804,7 @@ export class CropSystem {
           s.fruits--;
           if (ctx.hunger < 60) {
             ctx.eat(def.eat!);
-            ctx.sound.playPickup();
+            ctx.sound.playEat();  // R-C#6: eat khong dung tieng tien nua
             say(def.msgs.eat, s.fruits);
           } else {
             ctx.player.cash += def.sell!;
@@ -821,13 +821,13 @@ export class CropSystem {
           else {
             s.plantedDay = -1;
             this.setCarried(def.carried!, Math.min(def.carryMax!, this.carried(def.carried!) + def.yield!));
-            ctx.sound.playPickup();
+            ctx.sound.playHarvest();  // R-C#6: take khong dung tieng tien nua
             say(def.msgs.take, s.fruits);
           }
         } else if (def.eat && this.carried(def.carried!) > 0 && ctx.hunger < 60) {
           this.addCarried(def.carried!, -1);
           ctx.eat(def.eat);
-          ctx.sound.playPickup();
+          ctx.sound.playEat();  // R-C#6: eat khong dung tieng tien nua
           say(def.msgs.eat, s.fruits);
         } else if (def.keep && this.carried(def.carried!) > 0) say(def.msgs.keep, s.fruits);
         else if (s.plantedDay < 0) plant();
@@ -841,7 +841,7 @@ export class CropSystem {
             else {
               s.stock = 0;
               this.setCarried(def.carried!, Math.min(def.carryMax!, this.carried(def.carried!) + def.harvest!));
-              ctx.sound.playPickup();
+              ctx.sound.playHarvest();  // R-C#6: take khong dung tieng tien nua
               say(def.msgs.take, s.fruits);
             }
           } else if (this.carried(def.carried!) >= 2 && ctx.villageRes.TRE >= 1) {
@@ -860,7 +860,7 @@ export class CropSystem {
           else {
             s.pickedDay = ctx.nightNumber;
             this.addCarried(def.carried!, def.harvest!);
-            ctx.sound.playPickup();
+            ctx.sound.playHarvest();  // R-C#6: take khong dung tieng tien nua
             say(def.msgs.take, s.fruits);
           }
           return true;
@@ -870,7 +870,7 @@ export class CropSystem {
         else if (def.eatCane && ctx.hunger < 60) {
           s.stock--;
           ctx.eat(15);
-          ctx.sound.playPickup();
+          ctx.sound.playEat();  // R-C#6: eat khong dung tieng tien nua
           say(def.msgs.eat, s.fruits);
         } else if (this.carried(def.carried!) >= def.carryMax!) say(def.msgs.full, s.fruits);
         else {
@@ -879,7 +879,7 @@ export class CropSystem {
           if (def.pair) s.stock2--;
           if (def.capTake) this.setCarried(def.carried!, Math.min(def.carryMax!, this.carried(def.carried!) + def.harvest!));
           else this.addCarried(def.carried!, def.harvest!);
-          ctx.sound.playPickup();
+          ctx.sound.playHarvest();  // R-C#6: take khong dung tieng tien nua
           say(def.msgs.take, s.fruits);
         }
         return true;
@@ -890,7 +890,7 @@ export class CropSystem {
           s.plantedDay = -1;
           ctx.eat(def.eat!);
           ctx.player.cash += def.sell!;
-          ctx.sound.playPickup();
+          ctx.sound.playHarvest();  // R-C#6: mango-take khong dung tieng tien nua
           say(def.msgs.take, s.fruits);
         } else if (s.plantedDay < 0) plant();
         else say(def.msgs.grow, s.fruits);
@@ -901,12 +901,12 @@ export class CropSystem {
         if (ready) {
           s.plantedDay = -1;
           this.addCarried(def.carried!, 3);
-          ctx.sound.playPickup();
+          ctx.sound.playHarvest();  // R-C#6: take khong dung tieng tien nua
           say(def.msgs.take, s.fruits);
         } else if (this.carried(def.carried!) > 0 && ctx.hunger < 60) {
           this.addCarried(def.carried!, -1);
           ctx.eat(def.eat!);
-          ctx.sound.playPickup();
+          ctx.sound.playEat();  // R-C#6: eat khong dung tieng tien nua
           say(def.msgs.eat, s.fruits);
         } else if (this.carried(def.carried!) > 0) say(def.msgs.full, s.fruits);
         else if (s.plantedDay < 0) plant();

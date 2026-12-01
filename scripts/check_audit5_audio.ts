@@ -26,8 +26,8 @@ must(game, /ROGUE_CROSSBOW\) \{\s*\n[\s\S]{0,200}this\.sound\.playCrossbow\(\)/,
 // C#2: ha gain goc + limiter cuoi chuoi.
 must(audio, /playShotgun\(\) \{[\s\S]{0,200}vol: 0\.45 \}/, 'playShotgun vol phai 0,45 (cu 1,0)');
 must(audio, /this\.burst\(t, 0\.03, 0\.25, 'highpass', 2500/, 'playExplosion lop crack phai 0,25 (cu 0,7)');
-must(audio, /this\.thump\(t, 90, 22, 0\.7, 0\.3\)/, 'playExplosion thump phai 0,3 (cu 0,9)');
-must(audio, /this\.burst\(t, 0\.9, 0\.25, 'lowpass', 1400/, 'playExplosion lop body phai 0,25 (cu 0,8)');
+must(audio, /this\.thump\(t, 90, 22, 0\.7, 0\.25\)/, 'playExplosion thump phai 0,25 (R-C#2: cu 0,3 — giam de stack dem <= -6 dBFS)');
+must(audio, /this\.burst\(t, 0\.9, 0\.22, 'lowpass', 1400/, 'playExplosion lop body phai 0,22 (R-C#2: cu 0,25)');
 must(audio, /gain\.gain\.exponentialRampToValueAtTime\(0\.35, t \+ 0\.04\)/, 'playThunder peak phai 0,35 (cu 0,55)');
 must(audio, /limiter\.threshold\.value = -6/, 'bus phai co limiter -6 dBFS sau compressor');
 must(audio, /limiter\.ratio\.value = 20/, 'limiter phai ratio 20');

@@ -7664,6 +7664,8 @@ export class Game {
     // phat them khi mat hai cua phuoc lam bay manh hon (them/nhanh/khoe/dau hon)
     const cursed = e.zombieCountMult > 1 || e.zombieHpMult > 1 || e.zombieSpeedMult > 1 || e.zombieDmgMult > 1;
     this.particles.spawnBlessingFx(this.player.x, this.player.y, cursed);
+    // R-C#1: sting rieng khi chon phuoc/nguyen — truoc day cam hoan toan.
+    this.sound.playBlessingSting(cursed);
     this.applyNightLightMult();
     this.ui.showEventBanner(`✨ Phước đêm: ${NIGHT_BLESSING_DEFS[id].name} — ${NIGHT_BLESSING_DEFS[id].tag}.`, 4500);
   }
@@ -10991,6 +10993,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const missing = target.maxHealth - target.health;
       if (prog < BUILDER_WOOD_PER_HP && prog < missing) {
         this.folkRepairProg.set(f.id, prog);
+        // R-C#5: tho dang sua that — go nhe theo nhip lam viec, chi khi
+        // nguoi choi o gan (<550px); chan 0,8s nam trong playFolkRepair.
+        const px = body ? body.x : target.x + target.width / 2;
+        const py = body ? body.y : target.y + target.height / 2;
+        if (Math.hypot(px - this.player.x, py - this.player.y) < 550) this.sound.playFolkRepair();
         continue;
       }
       if (v.wood < 1) {
@@ -11135,6 +11142,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (rau > 0 || cu > 0) parts.push('nông dân +' + rau + ' rau, +' + cu + ' củ vào kho');
         if (cash > 0) parts.push('buôn bán +$' + cash);
         if (khoFull) parts.push('kho làng đầy!');
+        // R-C#5: sang nong dan thu hoach ve kho — sot soat 1 tieng (playHarvest).
+        if (rau > 0 || cu > 0) this.sound.playHarvest();
         this.particles.spawnFloatingText('Sáng nay: ' + parts.join(' · '), this.player.x, this.player.y - 80, '#e8d07a', 12);
       }
     }
@@ -17760,7 +17769,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.nests.length) this.alertNests(x, y, 420);
     // A414: no la su kien Large — them hit-stop 0,06s, skip khi dang co stop.
     if (this.hitStopTimer <= 0) this.hitStopTimer = 0.06;
-    this.sound.playExplosion();
+    // R-C#6: no doc co tieng rieng (LP thap + whoosh), khong dung chung tieng no thuong.
+    if (isToxic) this.sound.playExplosionToxic();
+    else this.sound.playExplosion();
     this.addShake(13);
     this.lighting.addFlash(x, y, radius * 2.2);
     this.particles.spawnExplosion(x, y, radius, isToxic);

@@ -219,7 +219,7 @@ export class CritterSystem {
         this.critters.splice(i, 1);
         ctx.pantry.CA += 1;
         p.cash += c.keo ? 3 : c.eel ? 6 : 4;
-        ctx.sound.playPickup();
+        ctx.sound.playHarvest();  // R-C#6: bat sinh vat sot soat, khong keu tieng tien
         ctx.particles.spawnFloatingText(c.keo ? 'Chụp được con cá kèo nhảy lóc chóc +$3' : c.eel ? 'Chụp được con lươn! +$6' : 'Bắt được con ba khía +$4', c.x, c.y - 24, '#e8d07a', 11);
       }
     }
@@ -282,11 +282,11 @@ export class CritterSystem {
           this.roundLists[def.id].splice(i, 1);
           if (def.id === 'crickets') {
             this.cricketsCaught++;
-            ctx.sound.playPickup();
+            ctx.sound.playHarvest();  // R-C#6: bat sinh vat sot soat, khong keu tieng tien
             ctx.particles.spawnFloatingText((def.catchText as string).replace('{n}', String(this.cricketsCaught)), c.x, c.y - 24, def.catchColor as string, 11);
           } else {
             p.cash += def.price as number;
-            ctx.sound.playPickup();
+            ctx.sound.playHarvest();  // R-C#6: bat sinh vat sot soat, khong keu tieng tien
             ctx.particles.spawnFloatingText(def.catchText as string, c.x, c.y - 24, def.catchColor as string, 11);
           }
         }
@@ -365,7 +365,7 @@ export class CritterSystem {
     const pr = this.roundLists.prawns.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < 40);
     if (pr) {
       this.roundLists.prawns.splice(this.roundLists.prawns.indexOf(pr), 1);
-      ctx.sound.playPickup();
+      ctx.sound.playHarvest();  // R-C#6: bat sinh vat sot soat, khong keu tieng tien
       if (ctx.hunger < 60) {
         ctx.eat(20);
         ctx.particles.spawnFloatingText('Bắt được tôm càng xanh, nướng vội ăn tại chỗ: +20 bụng', pr.x, pr.y - 30, '#e8a040', 11);
@@ -382,7 +382,7 @@ export class CritterSystem {
     if (sn) {
       this.roundLists.snakes.splice(this.roundLists.snakes.indexOf(sn), 1);
       p.cash += 12;
-      ctx.sound.playPickup();
+      ctx.sound.playHarvest();  // R-C#6: bat sinh vat sot soat, khong keu tieng tien
       if (Math.random() < 0.2) {
         p.takeDamage(8);
         ctx.particles.spawnFloatingText('Bắt được rắn nước bán $12 — nhưng nó cắn một phát đau điếng: -8 máu', sn.x, sn.y - 30, '#f87171', 11);
