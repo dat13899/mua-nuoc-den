@@ -90,6 +90,12 @@ export class Weather {
   flash = 0;
   /** Do chop dem mua theo muc chat luong: Thap 0.65, Vua 1, Cao 1.25 (Game dat trong applySettings) */
   flashStrength = 1;
+  /** A428: toggle "Giam chop sang" — Game truyen xuong qua applySettings. */
+  reduceFlash = false;
+  /** A428: dat toggle giam chop sang (nhan vao alpha flash toan man hinh). */
+  setReduceFlash(v: boolean) {
+    this.reduceFlash = v;
+  }
   /** P5: Vua/Cao = 3 lop mua + nghieng theo gio; Thap = 2 lop + mua thang (Game dat trong applySettings) */
   slantedRain = true;
   private target = 0;
@@ -311,7 +317,7 @@ export class Weather {
         if (depthAt(this.boltWorldX, wy) < 0.02) continue;
         const fade = 1 - k / 26;
         const wob = Math.round(Math.sin(this.clock * 9 + k) * 4);
-        ctx.globalAlpha = this.flash * 0.55 * fade;
+        ctx.globalAlpha = this.flash * 0.55 * fade * (this.reduceFlash ? 0.2 : 1);
         ctx.fillStyle = '#dfe8ff';
         ctx.fillRect(Math.round((this.boltWorldX + wob) * 0.5) * 2 - 8, Math.round(wy * 0.5) * 2, 16, 2);
       }
@@ -385,25 +391,28 @@ export class Weather {
     if (this.flash > 0) {
       // Double-flicker: bright, dip, bright again, then fade — loe ca man hinh
       const f = this.flash > 0.82 ? 1 : this.flash > 0.7 ? 0.35 : this.flash;
+      // A428: giam chop sang thi flash toan man hinh chi con 20%.
+      const fScale = this.reduceFlash ? 0.2 : 1;
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = f * 0.5 * this.flashStrength;
+      ctx.globalAlpha = f * 0.5 * this.flashStrength * fScale;
       ctx.fillStyle = '#b8c8ff';
       ctx.fillRect(0, 0, viewW, viewH);
       // Loi trang o giua tia chop: chop danh xuong dau thi ca man hinh trang loa mot nhi
-      if (f > 0.6) {
+      // A428: giam chop sang thi bo han lop trang giua (chop manh nhat).
+      if (f > 0.6 && !this.reduceFlash) {
         ctx.globalAlpha = (f - 0.6) * 0.45 * this.flashStrength;
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, viewW, viewH);
       }
       if (this.flash > 0.45 && this.bolt.length >= 4) {
-        ctx.globalAlpha = 0.5 * this.flashStrength;
+        ctx.globalAlpha = 0.5 * this.flashStrength * fScale;
         ctx.fillStyle = '#8fa8ff';
         for (let i = 0; i + 3 < this.bolt.length; i += 2) this.segment(ctx, i, 5);
         ctx.globalAlpha = 1;
         ctx.fillStyle = '#ffffff';
         for (let i = 0; i + 3 < this.bolt.length; i += 2) this.segment(ctx, i, 2);
         // nhanh set phu: tia 1px re ra o moi khop thu 3, doi ben xen ke
-        ctx.globalAlpha = 0.5 * this.flashStrength;
+        ctx.globalAlpha = 0.5 * this.flashStrength * fScale;
         ctx.fillStyle = '#c8d8ff';
         for (let i = 2; i + 3 < this.bolt.length; i += 6) {
           const bx = this.bolt[i];

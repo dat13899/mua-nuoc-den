@@ -818,7 +818,8 @@ export class Zombie {
     amount *= this.dmgTakenMult;
     const dmg = this.affix === 'ARMORED' ? Math.max(1, Math.round(amount * 0.78)) : amount;
     this.health -= dmg;
-    this.hurtFlashTimer = 0.1;
+    // A420: cua so squash 0,1 -> 0,14s de doc duoc o 60 FPS.
+    this.hurtFlashTimer = 0.14;
     // V3: Ma Da — ban trung luc dang vươn tay/keo thi dut tay, tha nguoi choi ra.
     if (this.type === ZombieType.GRABBER && (this.v3Mode > 0 || this.grabbing)) {
       this.v3Mode = 0;
@@ -1216,7 +1217,8 @@ export class Zombie {
     if (facingLeft) ctx.scale(-1, 1);
     // Squash & stretch khi vua bi danh: lun xuong nua dau cua hit-flash roi nay len
     if (this.hurtFlashTimer > 0) {
-      if (this.hurtFlashTimer > 0.05) ctx.scale(1.14, 0.84);
+      // A420: lun manh hon (1,18/0,80), nua sau cua so nay len (0,94/1,1).
+      if (this.hurtFlashTimer > 0.07) ctx.scale(1.18, 0.8);
       else ctx.scale(0.94, 1.1);
     }
 

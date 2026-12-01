@@ -271,7 +271,7 @@ export class Game {
       addDeeds: (n) => {
         this.deeds += n;
       },
-      addShake: (i, d) => this.addShake(i, d),
+      addShake: (i) => this.addShake(i),
       addFish: (n) => {
         this.pantry.CA += n;
       },
@@ -526,7 +526,7 @@ export class Game {
       particles: this.particles,
       sound: this.sound,
       ui: this.ui,
-      addShake: (i, d) => this.addShake(i, d),
+      addShake: (i) => this.addShake(i),
       onZombieKilled: (z) => this.onZombieKilled(z),
       setLastHitBy: (hit) => {
         this.lastHitBy = hit;
@@ -1275,6 +1275,8 @@ export class Game {
   private hitmarkerKill: boolean = false;
   private flameSoundTick: number = 0;
   private minigunSoundTick: number = 0;
+  /** A405: tick rung sung may (rieng voi tick am thanh). */
+  private minigunShakeTick: number = 0;
   private shakeScale: number = 1.0;
   /** A#15: giam chop sang (set/no) — xem applySettings. */
   private reduceFlash: boolean = false;
@@ -1410,6 +1412,8 @@ export class Game {
     // A#15: giam chop sang — set/no chi doi mau nhe thay vi chop trang.
     this.reduceFlash = s.reduceFlash ?? false;
     this.lighting.reduceFlash = this.reduceFlash;
+    // A428: toggle giam chop sang phu ca flash set toan man hinh trong weather.
+    this.weather.setReduceFlash(this.reduceFlash);
     this.glCompositor?.setEnabled(s.glPostFxEnabled);
     document.body.classList.toggle('crt-on', s.crtEnabled);
     this.sound.bgmEnabled = s.bgmEnabled;
@@ -1463,9 +1467,9 @@ export class Game {
     return false;
   }
 
-  private addShake(intensity: number, duration: number) {
+  private addShake(intensity: number) {
     if (this.shakeScale > 0) {
-      this.camera.addShake(intensity * this.shakeScale, duration);
+      this.camera.addShake(intensity * this.shakeScale);
     }
   }
 
@@ -2013,7 +2017,7 @@ export class Game {
         this.ui.showEventBanner(`👑 MẸ NƯỚC ĐEN! Đêm hội thứ ${this.nightNumber}, Mẹ Nước Đen đội vương miện trồi lên. Hạ Mẹ được thưởng tiền hội + 1 bùa hiếm!`, 6500);
         this.spawner.zombiesRemainingToSpawn *= 2;
         this.spawner.totalZombiesInWave *= 2;
-        this.addShake(6, 0.8);
+        this.addShake(6);
         this.ui.showEventBanner(`👺 ĐÊM HỘI MA! Đêm thứ ${this.nightNumber}: Người Chìm kéo lên gấp đôi, mà con nào cũng đáng gấp đôi tiền. Ráng sống tới sáng!`, 6500);
       }
       // release every sky lantern set out by day
@@ -4412,7 +4416,7 @@ export class Game {
         } else {
           this.player.takeDamage(5);
           this.sound.playPlayerHurt();
-          this.addShake(3, 0.12);
+          this.addShake(3);
           this.sound.playPickup();
           this.particles.spawnFloatingText('Không có khói, ong đốt cho mấy phát (-5 máu) mà vẫn lấy được mật', wh.x, wh.y - 60, '#f0c040', 12);
         }
@@ -5211,7 +5215,7 @@ export class Game {
         z.applyKnockback(Math.atan2(z.y - this.player.y, z.x - this.player.x), 260);
         n++;
       }
-      this.addShake(5, 0.4);
+      this.addShake(5);
       this.particles.spawnFloatingText(`Đùng! Pháo nổ vang trời — ${n} Người Chìm choáng váng bật ngửa ra (còn ${this.firecrackers} pháo)`, this.player.x, this.player.y - 70, '#ffb04a', 12);
       return true;
     }
@@ -7131,7 +7135,7 @@ export class Game {
         this.cryT = 4 + r * 2;
         this.fear = 0;
         this.sound.playBossRoar();
-        this.addShake(4, 0.3);
+        this.addShake(4);
         break;
       case 'LUOT_SONG':
         p.dashCharges = p.maxDashCharges;
@@ -7154,7 +7158,7 @@ export class Game {
           z.burnFlashTimer = 3;
           if (z.isDead) this.onZombieKilled(z);
         }
-        this.addShake(5, 0.4);
+        this.addShake(5);
         this.sound.playExplosion?.();
         break;
       }
@@ -7166,7 +7170,7 @@ export class Game {
           if (z.isDead) this.onZombieKilled(z);
         }
         this.glCompositor.addShockwave?.(p.x, p.y);
-        this.addShake(9, 0.4);
+        this.addShake(9);
         this.wildlife.splash(p.x, p.y, false);
         break;
       case 'THUOC_NAM':
@@ -7743,6 +7747,9 @@ export class Game {
       this.cinemaT = Math.max(0, this.cinemaT - dt);
       if (this.hitStopTimer > 0) {
         this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+        // A415: rung van decay trong luc khung (real-time) thay vi dong bang
+        // lech tam — camera.update chi truot vi tri ve target cu + decay trauma.
+        this.camera.update(dt);
       } else {
         const t0 = performance.now();
         this.updatePlaying(dt);
@@ -7915,7 +7922,7 @@ export class Game {
       p.isDead = false;
       p.health = Math.round(p.maxHealth * 0.5);
       p.ghostT = 2.5;
-      this.addShake(6, 0.5);
+      this.addShake(6);
       this.sound.playBell();
       this.ui.showEventBanner('🏮 Thành hoàng làng phù hộ: bạn gượng đứng dậy được. Đêm nay chỉ một lần thôi.', 4500);
     }
@@ -7959,7 +7966,7 @@ export class Game {
         this.tryUnlockAchievement('SLAYER_500');
       }
 
-      this.addShake(16, 0.55);
+      this.addShake(16);
       this.sound.playLoseSting();
       this.particles.spawnBloodSpurt(this.player.x, this.player.y, 0, 32);
       this.syncAllUI();
@@ -8010,6 +8017,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.hitmarkerTimer > 0) this.hitmarkerTimer -= dt;
     if (this.flameSoundTick > 0) this.flameSoundTick -= dt;
     if (this.minigunSoundTick > 0) this.minigunSoundTick -= dt;
+    if (this.minigunShakeTick > 0) this.minigunShakeTick -= dt;
 
     if (this.comboTimer > 0) {
       this.comboTimer -= dt;
@@ -8058,7 +8066,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.ui.showEventBanner('⚠️ TÀU TỐC HÀNH SẮP LAO QUA RAY TRÊN — TRÁNH RA NGAY!', 3800);
     } else if (trainEv === 'ARRIVED') {
       this.sound.playTrainHorn();
-      this.addShake(9, 0.5);
+      this.addShake(9);
     }
     this.updateSubwayTrainCollisions();
     this.updateCarWrecks();
@@ -8265,7 +8273,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
               if (dx * dx + dy * dy <= 90 * 90 && ch.grass[r * ch.cols + c]) ch.scorch[r * ch.cols + c] = 160;
             }
           }
-          this.addShake(12, 0.5);
+          this.addShake(12);
           this.ui.showEventBanner(`⚠️ ${newZombie.getDisplayName()} TRỒI LÊN TỪ ĐÁY SÔNG!`, 4200);
           this.updateMusicState();
         } else if (Math.random() < 0.2) {
@@ -8322,7 +8330,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (ev === 'START') this.ui.showEventBanner('Trời kéo mây giông, mưa sắp đổ xuống sông.', 3200);
         else if (ev === 'BOLT') {
           this.sound.playThunder();
-          this.addShake(3, 0.3);
+          this.addShake(3);
           if (this.state === GameState.PLAYING) this.lightningStrike();
         }
       } else if (this.weather.intensity > 0) this.weather.reset();
@@ -8456,7 +8464,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.fishing.update(dt, moveDir.x !== 0 || moveDir.y !== 0, this.fishingCtx());
 
     if (this.input.consumeDash() && this.player.triggerDash(moveDir)) {
-      this.addShake(4, 0.14);
+      this.addShake(4);
     }
 
     if (this.input.consumeBuildToggle() && this.terrain.delta) {
@@ -8595,40 +8603,46 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const wType = this.player.activeWeapon.config.type;
           if (wType === WeaponType.PISTOL || wType === WeaponType.ROGUE_DUAL) {
             this.sound.playPistol();
-            this.addShake(2, 0.08);
+            this.addShake(2);
             this.particles.spawnShellCasing(this.player.x, this.player.y, this.player.aimAngle, '#facc15');
           } else if (wType === WeaponType.SHOTGUN || wType === WeaponType.ROGUE_SHOTGUN) {
             this.sound.playShotgun();
-            this.addShake(6.5, 0.16);
+            this.addShake(6.5);
             this.camera.applyRecoil(this.player.aimAngle, 9);
             this.particles.spawnShellCasing(this.player.x, this.player.y, this.player.aimAngle, '#ef4444');
           } else if (wType === WeaponType.RIFLE || wType === WeaponType.ROGUE_RIFLE) {
             this.sound.playRifle();
-            this.addShake(2.8, 0.08);
+            this.addShake(2.8);
             this.particles.spawnShellCasing(this.player.x, this.player.y, this.player.aimAngle, '#eab308');
           } else if (wType === WeaponType.GRENADE_LAUNCHER) {
             this.sound.playGrenadeThump();
-            this.addShake(8, 0.2);
+            this.addShake(8);
           } else if (wType === WeaponType.FLAMETHROWER) {
             if (this.flameSoundTick <= 0) {
               this.flameSoundTick = 0.08;
               this.sound.playFlame();
             }
-            this.addShake(1.2, 0.06);
+            this.addShake(1.2);
           } else if (wType === WeaponType.TESLA_CANNON) {
             this.sound.playTeslaZap();
-            this.addShake(4.2, 0.11);
+            this.addShake(4.2);
           } else if (wType === WeaponType.MINIGUN) {
             if (this.minigunSoundTick <= 0) {
               this.minigunSoundTick = 0.06;
               this.sound.playMinigun();
             }
+            // A405: sung may truoc day khong co rung — them rung da throttle
+            // (I=1,2 moi 0,15s, trauma duy tri ~0,2 thay vi ghim cap nhu cong 0,085/phat).
+            if (this.minigunShakeTick <= 0) {
+              this.minigunShakeTick = 0.15;
+              this.addShake(1.2);
+            }
           } else if (wType === WeaponType.ROGUE_CROSSBOW) {
             // C#1: No Lien Thanh truoc day cam — nhanh rieng trong dispatch.
             this.sound.playCrossbow();
-            this.addShake(1.6, 0.06);
+            this.addShake(1.6);
             this.particles.spawnShellCasing(this.player.x, this.player.y, this.player.aimAngle, '#a8c8a0');
-            this.addShake(3.2, 0.08);
+            this.addShake(3.2);
             this.particles.spawnShellCasing(this.player.x, this.player.y, this.player.aimAngle, '#facc15');
           }
         }
@@ -8645,7 +8659,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     isAwakened: boolean = false
   ) {
     this.sound.playRailgun();
-    this.addShake(10, 0.22);
+    this.addShake(10);
     this.camera.applyRecoil(angle, 13);
     this.lighting.addFlash(startX, startY, 260);
     this.glCompositor.triggerImpulse(0.32);
@@ -8744,7 +8758,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     } else if (op.id === 'TECHNICIAN') {
       this.ui.showEventBanner('⚡ CHẬP ẮC QUY GHE!', 2200);
       this.sound.playTeslaZap();
-      this.addShake(11, 0.3);
+      this.addShake(11);
       this.lighting.addFlash(this.player.x, this.player.y, 440);
       this.ultFx.shortBattery(this.player.x, this.player.y, 380);
       const targets = this.zombieGrid.query(this.player.x, this.player.y, 380);
@@ -8760,7 +8774,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     } else if (op.id === 'PYRO') {
       this.ui.showEventBanner('🔥 VÒNG LỬA ĐỐT ĐỒNG!', 2400);
       this.sound.playExplosion();
-      this.addShake(11, 0.3);
+      this.addShake(11);
       this.ultFx.fireRing(this.player.x, this.player.y, 170);
       for (let i = 0; i < 8; i++) {
         const a = (i * Math.PI * 2) / 8;
@@ -8846,7 +8860,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const killAngle = MathUtils.angle(this.player.x, this.player.y, best.x, best.y);
     this.player.triggerExecute(best.x, best.y);
     best.takeDamage(99999, killAngle, 580);
-    this.hitStopTimer = 0.042;
+    // A411: guard nhu giet thuong (A410) — giet kep khong reset/keo dai stop.
+    if (this.hitStopTimer <= 0) this.hitStopTimer = 0.042;
     this.sound.playGloryExecute();
     this.glCompositor.triggerImpulse(0.48);
     const scr = this.camera.worldToScreen(best.x, best.y);
@@ -8863,7 +8878,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     vat.isShattered = true;
     vat.health = 0;
     this.sound.playCryoShatter();
-    this.addShake(9, 0.25);
+    this.addShake(9);
     this.particles.spawnCryoBurst(vat.x, vat.y, 175);
     const scr = this.camera.worldToScreen(vat.x, vat.y);
     this.glCompositor.addShockwave(scr.x, scr.y, 185, 0.75, 0.36);
@@ -8915,7 +8930,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.terrain.resolveCollisions(this.player, true);
       if (this.player.takeDamage(45)) {
         this.sound.playExplosion();
-        this.addShake(15, 0.4);
+        this.addShake(15);
         this.glCompositor.triggerImpulse(0.95);
         const scr = this.camera.worldToScreen(this.player.x, this.player.y);
         this.glCompositor.addShockwave(scr.x, scr.y, 240, 1.0, 0.42);
@@ -9468,7 +9483,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (persistent && placedObj) this.registerPersistentStructure(k, placedObj, p.x, p.y);
     if (k === 'NHA_DAN' && placedObj) this.recruitFolk(2, 'Nhà dân mới dựng xong');
     this.sound.playBuildPlace();
-    this.addShake(2, 0.08);
+    this.addShake(2);
     this.particles.spawnFloatingText(`Dựng ${bp.name.toLowerCase()}`, p.x, p.y - 34, '#e8d07a', 12);
   }
 
@@ -9885,7 +9900,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (sluice) {
       sluice.open = !sluice.open;
       this.sound.playReload();
-      this.addShake(3, 0.3);
+      this.addShake(3);
       this.particles.spawnFloatingText(sluice.open ? 'Quay mở cống · nước sông ào vô ruộng' : 'Đóng cống · nước rút dần', sluice.x, sluice.y - 80, sluice.open ? '#9fd8e8' : '#c8b890', 12);
       return true;
     }
@@ -10255,7 +10270,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         z.takeDamage(z.type === ZombieType.BOSS ? 300 : 9999, Math.atan2(z.y - t.y, z.x - t.x), 400);
         if (z.isDead) this.onZombieKilled(z);
         this.particles.spawnBeam(t.x, t.y - 70, z.x, z.y - 20, '#ffe060', 10);
-        this.addShake(7, 0.4);
+        this.addShake(7);
         this.sound.playThunder();
         this.particles.spawnFloatingText('HỘ PHÁP GIÁNG ĐÒN!', t.x, t.y - 90, '#ffe060', 13);
         t.timer = 600;
@@ -10296,7 +10311,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             if (z.isDead) this.onZombieKilled(z);
           }
           for (let k = 0; k < 6; k++) setTimeout(() => this.sound.playPistol(), k * 70);
-          this.addShake(4, 0.3);
+          this.addShake(4);
           this.particles.spawnFloatingText('ĐÌ ĐÙNG!', t.x, t.y - 50, '#ff6040', 14);
         }
       } else if (t.kind === 'SUNG_BAY') {
@@ -10757,7 +10772,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.flowField.markDirty();
     this.rebuildLightPoints();
     this.sound.playExplosion();
-    this.addShake(10, 0.5);
+    this.addShake(10);
     this.ui.showEventBanner('🔥 Nửa đêm — lửa đồng bùng lên quanh làng!', 3500);
   }
 
@@ -11150,7 +11165,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const p = this.player;
     const struck = sp.update(dt, p.x, p.y, (x, y) => d.depthAt(x, y) > 0.06);
     if (struck) {
-      this.addShake(8, 0.3);
+      this.addShake(8);
       this.sound.playExplosion();
       if (Math.abs(p.x - sp.strikeX) < 40 && Math.abs(p.y - sp.strikeY) < 22 && !p.isDashing && p.takeDamage(28)) {
         this.lastHitBy = 'Thuồng Luồng';
@@ -12268,7 +12283,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (h.update(dt, p.x, p.y, (x, y) => d.depthAt(x, y) < 0.06) && !p.isDead && !p.isDashing) {
       if (p.takeDamage(22)) this.lastHitBy = 'rắn hổ mây';
       this.fear = Math.min(100, this.fear + 12);
-      this.addShake(6, 0.25);
+      this.addShake(6);
       this.particles.spawnFloatingText('-22 RẮN HỔ MÂY ĐỚP', p.x, p.y - 40, '#ff6a5a', 13);
     }
   }
@@ -12698,7 +12713,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         delta.floodBoost += 0.1;
       }
       this.sound.playBossRoar();
-      this.addShake(8, 0.8);
+      this.addShake(8);
       // Audit5 B#8: the truyen boss KHONG mo ngay luc spawn (che 1/3 man hinh, che
       // ca boss) — choi thay boss truoc, the chi hien sau 9s neu boss van song.
       const folkZombie = z;
@@ -12763,7 +12778,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             s.phase = 'GROUND';
             s.alt = 0;
             s.cd = 3.5;
-            this.addShake(6, 0.4);
+            this.addShake(6);
             this.wildlife.splash(z.x, z.y, false);
             if (Math.hypot(p.x - z.x, p.y - z.y) < 80 && !p.isDead && p.takeDamage(30)) this.lastHitBy = 'Đại Bàng Tinh';
           }
@@ -12841,7 +12856,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
               s.phase = 'UP';
               s.cd = 4;
               this.wildlife.splash(z.x, z.y, true);
-              this.addShake(5, 0.4);
+              this.addShake(5);
             }
           } else if (s.cd <= -6) {
             // you went far from any water: it drags itself onto the land
@@ -12889,7 +12904,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (s.cd <= 0 && d < 500) {
           s.cd = 9;
           this.fear = Math.min(100, this.fear + 15);
-          this.addShake(6, 0.6);
+          this.addShake(6);
           this.sound.playBossRoar();
           this.particles.spawnFloatingText('GẦMMMM!', z.x, z.y - 80, '#ff9a5a', 14);
         }
@@ -12905,7 +12920,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (s.t < s.T) continue;
       const R = s.kind === 'ROCK' ? 64 : 52;
       if (s.kind === 'ROCK') {
-        this.addShake(5, 0.35);
+        this.addShake(5);
         this.particles.spawnFloatingText('RẦM', s.x, s.y - 20, '#c8b090', 11);
       }
       if (Math.hypot(p.x - s.x, p.y - s.y) < R && !p.isDead) {
@@ -13020,7 +13035,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         f.phase = 'WAVE';
         f.t = 0;
         this.sound.playBossRoar();
-        this.addShake(10, 1.2);
+        this.addShake(10);
         this.ui.showEventBanner('🌊 LŨ VỀ! Chạy lên chỗ cao!', 3000);
       }
     } else if (f.phase === 'WAVE') {
@@ -13103,7 +13118,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       else this.giveAttachment('Khách lạ tặng');
     } else if (!shot && s.fake) {
       this.fear = Math.min(100, this.fear + 30);
-      this.addShake(8, 0.4);
+      this.addShake(8);
       this.sound.playBossRoar();
       this.particles.spawnFloatingText('Nó không phải người!', s.x, s.y - 50, '#ff6a5a', 14);
       this.narrator.say('STRANGER_FAKE_IN', true);
@@ -13134,7 +13149,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.particles.spawnFloatingText(`-${Math.round(sp.state === 'BEACHED' ? dmg * 2 : dmg)}`, x, y - 30, sp.state === 'BEACHED' ? '#ffd27a' : '#e8e0c8', 11, 'dmg');
     if (sp.state === 'DEAD') {
       this.sound.playBossRoar();
-      this.addShake(10, 0.5);
+      this.addShake(10);
     }
   }
 
@@ -13148,7 +13163,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.bellX = x;
     this.bellY = y;
     this.sound.playBell();
-    this.addShake(3, 0.4);
+    this.addShake(3);
     this.lighting.addFlash(x, y, 200);
     // Vong 17 — cai thien E: vong song lan ra cho thay tam chuong du Nguoi Chim (900)
     this.particles.spawnSplash(x, y, 900);
@@ -13268,7 +13283,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     for (const n of this.hornetNests) if (n.state === 'HANG' && Math.hypot(n.x - p.x, n.y - p.y) < m.reach + 20) this.dropNest(n);
     if (hits) {
       this.sound.playSlash(id === 'BUA' || finisher);
-      this.addShake(id === 'BUA' || finisher ? 6 : 2, id === 'BUA' ? 0.2 : 0.06);
+      this.addShake(id === 'BUA' || finisher ? 6 : 2);
       if (finisher) this.particles.spawnFloatingText('BỔ!', p.x + ca * 50, p.y - 50, '#ffe0a0', 12);
     }
   }
@@ -13319,7 +13334,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (h.phase === 'OUT' && sp && sp.exposed && sp.state !== 'BEACHED' && Math.hypot(sp.x - h.x, sp.y - h.y) < 40) {
         sp.beach(p.x, p.y);
         this.hook = null;
-        this.addShake(7, 0.3);
+        this.addShake(7);
         this.particles.spawnFloatingText('Lôi được Thuồng Luồng lên bờ! Bắn lẹ!', sp.x, sp.y - 70, '#ffd27a', 14);
         return;
       }
@@ -13462,7 +13477,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         b.buttCd = guard ? 1.6 : 0.45;
         b.goreT = 0.3;
         b.face = z.x > b.x ? 1 : -1;
-        this.addShake(3, 0.12);
+        this.addShake(3);
         this.sound.playZombieHit();
         if (guard && Math.random() < 0.3) this.sound.playMoo();
         break;
@@ -13492,7 +13507,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           if (Math.hypot(p.x - c.x, p.y - c.y) < 50 && !p.isDead) {
             if (p.takeDamage(pWet ? 20 : 25)) this.lastHitBy = 'cá sấu';
             if (pWet) this.folkRootT = Math.max(this.folkRootT, 1);
-            this.addShake(5, 0.25);
+            this.addShake(5);
             this.particles.spawnFloatingText('Cá sấu đớp!', p.x, p.y - 60, '#ff8a6a', 13);
           }
           c.state = d.depthAt(c.x, c.y) > 0.02 ? 'LURK' : 'BASK';
@@ -13716,7 +13731,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.village.res.SAT += 1;
         this.sound.playExplosion();
         this.sound.playSplashBig();
-        this.addShake(8, 0.6);
+        this.addShake(8);
         this.ui.showEventBanner('🔥 Thuyền ma vỡ toang, chìm xuống đáy sông. Vớt được $120, 2 tre, 1 sắt.', 4500);
         break;
       }
@@ -13947,7 +13962,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.village.res.SAT += 2;
     this.village.res.DAU += 2;
     this.sound.playAchievement();
-    this.addShake(3, 0.3);
+    this.addShake(3);
     let extra = '';
     if (Math.random() < 0.5) {
       this.giveCharm('Hũ vàng chôn');
@@ -14425,7 +14440,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     p.y += 30;
     if (fell) {
       if (!p.isDead) p.takeDamage(15);
-      this.addShake(6, 0.4);
+      this.addShake(6);
       this.particles.spawnFloatingText('Chòi sập! Té cái rầm', p.x, p.y - 60, '#ff9a7a', 12);
     }
   }
@@ -14665,7 +14680,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         bl.isDead = true;
         b.x = -99999;
         this.sound.playExplosion();
-        this.addShake(10, 0.7);
+        this.addShake(10);
         this.chemistry.igniteAt(bl.x, bl.y, 60, 4);
         const bx = bl.x;
         const by = bl.y;
@@ -15101,7 +15116,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             if (z.isDead) this.onZombieKilled(z);
           }
           if (bonked) {
-            this.addShake(3, 0.12);
+            this.addShake(3);
             this.particles.spawnFloatingText('CỐC!', c.x, c.y - 50, '#f8e08a', 14);
           }
         }
@@ -15359,7 +15374,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.zombies.push(z);
       this.wildlife.splash(l.x, l.y, true);
       this.sound.playSplashBig();
-      this.addShake(4, 0.25);
+      this.addShake(4);
       if (Math.hypot(p.x - l.x, p.y - l.y) < 70 && p.takeDamage(12)) this.lastHitBy = 'thủy quỷ';
       this.particles.spawnFloatingText('Thủy quỷ phóng lên!', l.x, l.y - 40, '#9fe8c8', 12);
     }
@@ -15910,7 +15925,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (this.player.takeDamage(6)) {
         this.fear = Math.min(100, this.fear + 6);
         this.sound.playPlayerHurt();
-        this.addShake(4, 0.15);
+        this.addShake(4);
         this.particles.spawnFloatingText('Rắn nước trong lục bình đớp chân! -6', px, py - 50, '#f87171', 11);
       }
     }
@@ -16054,12 +16069,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.resolve = 'GAN';
         this.fear = 0;
         this.sound.playAchievement();
-        this.addShake(4, 0.3);
+        this.addShake(4);
         this.ui.showEventBanner('🔥 GAN LÌ! Sợ tới tận cùng thì hết biết sợ. Tới sáng: bắn mạnh hơn, máu tự hồi.', 4500);
       } else {
         this.resolve = 'HOANG';
         this.sound.playWhisper();
-        this.addShake(8, 0.6);
+        this.addShake(8);
         this.ui.showEventBanner('😱 HOẢNG LOẠN! Tay run bần bật, tim đập loạn. Tới sáng: ngắm lệch, bắn yếu đi.', 4500);
       }
     }
@@ -16317,7 +16332,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.zombies.push(z);
     }
     this.sound.playBossRoar();
-    this.addShake(6, 0.3);
+    this.addShake(6);
     this.particles.spawnFloatingText(why, n.x, n.y - 60, '#ff8a7a', 14);
   }
 
@@ -16344,7 +16359,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.charmKillCount++;
       if (this.charmKillCount % 12 === 0) {
         this.sound.playAchievement();
-        this.addShake(5, 0.2);
+        this.addShake(5);
         for (const o of this.zombieGrid.queryInto(this.player.x, this.player.y, 220, this.scratchTrap)) if (!o.isDead) o.applyStun(1.6);
         const scr = this.camera.worldToScreen(this.player.x, this.player.y);
         this.glCompositor.addShockwave(scr.x, scr.y, 200, 0.6, 0.3);
@@ -16385,7 +16400,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       pylon.cooldown = pylon.maxCooldown;
       pylon.flashTimer = 0.25;
       this.sound.playTeslaZap();
-      this.addShake(9, 0.25);
+      this.addShake(9);
       this.lighting.addFlash(pylon.x, pylon.y, pylon.shockRadius * 1.6);
       this.chemistry.electrifyAt(pylon.x, pylon.y, 130, 1.8);
       const scr = this.camera.worldToScreen(pylon.x, pylon.y);
@@ -16549,7 +16564,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           if (this.player.takeDamage(a.damage)) {
             this.lastHitBy = 'axit phun';
             this.sound.playPlayerHurt();
-            this.addShake(4, 0.15);
+            this.addShake(4);
             this.particles.spawnFloatingText(`-${a.damage}`, this.player.x, this.player.y - 24, '#a3e635', 14, 'dmg');
           }
         }
@@ -16571,7 +16586,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           if (this.player.takeDamage(t.damage)) {
             this.lastHitBy = 'đá ném';
             this.sound.playPlayerHurt();
-            this.addShake(4, 0.15);
+            this.addShake(4);
             this.particles.spawnFloatingText(`-${t.damage}`, this.player.x, this.player.y - 24, '#d6a35c', 14, 'dmg');
           }
         }
@@ -16903,7 +16918,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // V3: Kẻ Húc — rống báo húc (âm + rung màn hình, tối đa 1 tiếng/1,5s cho cả bầy).
       if (action.roar && this.chargerRoarT <= 0) {
         this.sound.playBossRoar();
-        this.addShake(4, 0.3);
+        this.addShake(4);
         this.chargerRoarT = 1.5;
       }
 
@@ -16928,7 +16943,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
               bar.isDestroyed = true;
               this.flowField.markDirty();
               this.sound.playExplosion();
-              this.addShake(8, 0.25);
+              this.addShake(8);
             }
           }
         }
@@ -16958,7 +16973,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           z.applyStun(1.4);
           z.staggerTimer = 1.4;
           z.takeDamage(90, parryAngle, 440);
-          this.hitStopTimer = 0.036;
+          // A412: 0,036 -> 0,045 (ve day Medium 0,04-0,06) + guard nhu A410.
+          if (this.hitStopTimer <= 0) this.hitStopTimer = 0.045;
           this.sound.playPhaseParry();
           this.glCompositor.triggerImpulse(0.65);
           const scr = this.camera.worldToScreen(z.x, z.y);
@@ -16970,7 +16986,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           if (this.player.takeDamage(this.zombieHitDamage(z.config.damage))) {
             this.lastHitBy = z.config.name;
             this.sound.playPlayerHurt();
-            this.addShake(8, 0.2);
+            this.addShake(8);
             this.particles.spawnBloodSpurt(this.player.x, this.player.y, z.angle, 12);
             if (z.affix === 'VAMPIRIC') {
               z.health = Math.min(z.maxHealth, z.health + 25);
@@ -17606,7 +17622,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // khoanh khac ha trum phai cam duoc nhu dien anh, khong chi them so diem.
     if (z.type === ZombieType.BOSS || (z.folk && !z.decoy)) {
       this.player.bulletTimeTimer = Math.max(this.player.bulletTimeTimer, 1.0);
-      this.hitStopTimer = 0.08;
+      // A413: ha boss 0,08 -> 0,10 (ve day Large 0,10-0,15).
+      this.hitStopTimer = 0.10;
       this.glCompositor.triggerImpulse(0.6);
       const scr = this.camera.worldToScreen(z.x, z.y);
       this.glCompositor.addShockwave(scr.x, scr.y, 220, 0.9, 0.4);
@@ -17720,8 +17737,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     fromBarrel: boolean = false
   ) {
     if (this.nests.length) this.alertNests(x, y, 420);
+    // A414: no la su kien Large — them hit-stop 0,06s, skip khi dang co stop.
+    if (this.hitStopTimer <= 0) this.hitStopTimer = 0.06;
     this.sound.playExplosion();
-    this.addShake(13, 0.35);
+    this.addShake(13);
     this.lighting.addFlash(x, y, radius * 2.2);
     this.particles.spawnExplosion(x, y, radius, isToxic);
     const scr = this.camera.worldToScreen(x, y);
@@ -17757,7 +17776,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const falloff = 1 - distToPlayer / radius;
         const playerDmg = Math.floor(damage * 0.3 * falloff);
         if (playerDmg > 0 && this.player.takeDamage(playerDmg)) {
-          this.addShake(5, 0.2);
+          this.addShake(5);
           this.particles.spawnFloatingText(`-${playerDmg}`, this.player.x, this.player.y - 26, '#ef4444', 15);
         }
       }
@@ -17776,8 +17795,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     b.isExploded = true;
 
     if (b.variant === 'CRYO') {
+      // A414: vo binh cryo cung la no — hit-stop 0,06s nhu triggerExplosion.
+      if (this.hitStopTimer <= 0) this.hitStopTimer = 0.06;
       this.sound.playCryoShatter();
-      this.addShake(9, 0.28);
+      this.addShake(9);
       this.lighting.addFlash(b.x, b.y, b.explosionRadius * 1.9);
       this.particles.spawnCryoBurst(b.x, b.y, b.explosionRadius);
       const scr = this.camera.worldToScreen(b.x, b.y);
@@ -20433,7 +20454,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         ctx.drawImage(this.vignetteCanvas, 0, 0, virtW, virtH);
       }
       if (this.cinemaT > 0) {
-        const barH = Math.round(virtH * 0.07 * (this.cinemaT / 2.5));
+        // A434: bars ease-out khi vao (0,4s dau) + ease-in khi ra thay vi
+        // tuyen tinh (truoc day xuat hien cung o 7% roi co dan).
+        const p = 1 - this.cinemaT / 2.5;
+        const k = p < 0.16 ? 1 - (1 - p / 0.16) * (1 - p / 0.16) : 1 - ((p - 0.16) / 0.84) * ((p - 0.16) / 0.84);
+        const barH = Math.round(virtH * 0.07 * k);
         if (barH > 0) {
           ctx.fillStyle = '#000000';
           ctx.fillRect(0, 0, virtW, barH);
@@ -20469,7 +20494,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.state === GameState.PLAYING || this.state === GameState.GAME_OVER) {
       for (const t of this.particles.floatingTexts) {
         const s = this.camera.worldToScreen(t.x, t.y);
-        o.text(t.text, s.x, s.y, t.color, Math.max(8, t.fontSize * 0.75), Math.min(1, t.alpha * 1.4));
+        // A419: pop scale 1,3 -> 1 trong 0,1s dau (ease-out), roi giu co 1.
+        const pop = t.age < 0.1 ? 1.3 - 0.3 * (t.age / 0.1) : 1;
+        o.text(t.text, s.x, s.y, t.color, Math.max(8, t.fontSize * 0.75 * pop), Math.min(1, t.alpha * 1.4));
       }
       // Audit2 4.1: panel/dialog mo thi an prompt E; co prompt E thi
       // checklist thu ve 1 dong (ui.setPromptNearby). promptScreen bi xoa o cuoi ham.

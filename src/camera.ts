@@ -32,8 +32,9 @@ export class Camera {
 
   // Screen shake — trauma-based (game-feel, A#15): summed sines thay vi
   // random tung khung (buzz nhu tinh), decay theo real-time. addShake CONG
-  // DON trauma thay vi reset, bien do = trauma^2 * 12 world, het trong
-  // ~0,67s, offset snap ve 0 khi nghi (khong rung du).
+  // DON trauma thay vi reset, bien do = trauma^2 * 12 world, offset snap
+  // ve 0 khi nghi (khong rung du). A404: decay ti le T*(2,5 + 3T)/s + snap
+  // o 0,03, de sung tu dong giu co can bang 0,2-0,6 thay vi ghim cap 1,0.
   trauma: number = 0;
   private shakeTime: number = 0;
   private currentShakeX: number = 0;
@@ -79,7 +80,7 @@ export class Camera {
   }
 
   /** intensity 2..9 nhu game goi (shakeScale da nhan o game.addShake). */
-  addShake(intensity: number, _duration: number = 0.2) {
+  addShake(intensity: number) {
     this.trauma = Math.min(1, this.trauma + intensity * 0.085);
   }
 
@@ -100,7 +101,15 @@ export class Camera {
 
     this.shakeTime += dt;
     if (this.trauma > 0) {
-      this.trauma = Math.max(0, this.trauma - dt * 1.5);
+      // A404: decay TI LE voi trauma — dT/dt = -T*(2,5 + 3T). Decay hang so cu
+      // (1,5/s) la he bang-bang: toc do cong < 1,5/s thi rung ~0, > 1,5/s thi
+      // ghim cap 1,0, khong co muc giua. Decay ti le cho can bang T* = cong/decay:
+      // sung truong 9,8 phat/s ~0,56, phun dau 18 phat/s ~0,44, luu dan ~0,45,
+      // luc 5,2 phat/s ~0,27, sung may throttle ~0,19 — deu < 1,0 va van doc duoc.
+      // Snap ve 0 duoi 0,03 (bien do chi 0,01 world, khong thay duoc) de rung
+      // khong duoi exponential mai khong het.
+      this.trauma = Math.max(0, this.trauma - dt * this.trauma * (2.5 + 3 * this.trauma));
+      if (this.trauma < 0.03) this.trauma = 0;
       if (this.trauma <= 0) {
         this.currentShakeX = 0;
         this.currentShakeY = 0;

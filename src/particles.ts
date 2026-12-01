@@ -59,6 +59,8 @@ export interface FloatingText {
   decay: number;
   // H8 2.1: giay cho truoc khi chu hien (xep hang theo cum neo).
   delay: number;
+  /** A419: tuoi (s) ke tu khi chu hien — de pop scale 1,3->1 trong 0,1s dau. */
+  age: number;
   color: string;
   fontSize: number;
   /** A#8: 'dmg' = so sat thuong (hien ngay, khong xep hang); 'event' = chu su kien (xep hang 0,75s). */
@@ -192,6 +194,7 @@ export class ParticleSystem {
         if (t.delay <= 0) t.alpha = 1.0;
         continue;
       }
+      t.age += dt;
       t.y += t.vy * dt;
       t.alpha -= t.decay * dt;
       if (t.alpha <= 0) this.floatingTexts.splice(i, 1);
@@ -602,11 +605,18 @@ export class ParticleSystem {
         const idx = this.floatingTexts.indexOf(dmgInCluster[0]);
         if (idx >= 0) this.floatingTexts.splice(idx, 1);
       }
+      // A418: tach lane theo loai trong cung cum — diem giet (+210 (x7)) giu
+      // lane goc, so sat thuong (-32) len lane tren 26 world + stagger 12 world
+      // theo chi so trong lane, khoi de chong len nhau nhu truoc (+210 (x7)32).
+      const isScore = text.startsWith('+');
+      const sameLane = dmgInCluster.filter((t) => t.text.startsWith('+') === isScore);
+      const laneY = y - (isScore ? 0 : 26) - Math.min(sameLane.length, 2) * 12;
       this.floatingTexts.push({
         id: this.nextTextId++,
         text,
         x: nx,
-        y,
+        y: laneY,
+        age: 0,
         vy: -48,
         alpha: 1.0,
         decay: 1.67,
@@ -627,6 +637,7 @@ export class ParticleSystem {
       text,
       x: nx,
       y: delay === 0 ? y - Math.min(visibleInCluster, 1) * 26 : y,
+      age: 0,
       vy: -48,
       alpha: delay === 0 ? 1.0 : 0,
       decay: 1.45,
