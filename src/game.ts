@@ -54,6 +54,7 @@ import { Atmosphere } from './atmosphere';
 import { qualityGates, leafCountFor, type GraphicsQuality } from './graphics_quality';
 import { FpsCounter } from './fps_counter';
 import { Weather } from './weather';
+import { setWind } from './wind';
 import { UltFx } from './ult_fx';
 import { renderRiverBackdrop } from './river_backdrop';
 import { TextOverlay } from './text_overlay';
@@ -1207,6 +1208,8 @@ export class Game {
   private nightKills: Record<Exclude<AdaptKind, 'NONE'>, number> = { FIRE: 0, SHOCK: 0, BLAST: 0, LEAD: 0 };
   private hordeAdaptation: AdaptKind = 'NONE';
   private prevDayTime: number = 0;
+  /** P7: bac trieu o khung truoc (-1 = chua biet, khong bao o run moi). */
+  private prevTideStage = -1;
   private tideSyncTimer: number = 0;
   /** Campfires + built lanterns, fed to the lighting pass */
   private lightPoints: { x: number; y: number }[] = [];
@@ -1649,6 +1652,14 @@ export class Game {
     }
     const t = this.dayCycle.time01;
     delta.setTime(t);
+    // P7: bao 1 tin khi nuoc doi bac (len/xuong) — chi doi bac moi bao, khong
+    // spam moi khung; prevTideStage = -1 o run moi nen khong bao luc bat dau.
+    if (this.prevTideStage < 0) this.prevTideStage = delta.tideStage;
+    else if (delta.tideStage !== this.prevTideStage) {
+      const up = delta.tideStage > this.prevTideStage;
+      this.prevTideStage = delta.tideStage;
+      this.ui.showEventBanner(up ? '🌊 Nước đang lên…' : '🌊 Nước đang rút…', 3000);
+    }
     this.tideSyncTimer -= dt;
     if (this.tideSyncTimer <= 0) {
       this.tideSyncTimer = 0.5;
@@ -5461,6 +5472,7 @@ export class Game {
         this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'CHƯƠNG ' + chapter + ' · ' + getMapMeta(mapId).name.toUpperCase(), 'Ba đêm giữ làng — ngày nước ròng đi dò, đêm nước dâng giữ nhà.');
     }
     this.frogSpawnT = 0;
+    this.prevTideStage = -1; // P7: khong bao doi bac o run moi
     this.raft = null;
     this.snailsCaught = 0;
     this.khaiHaUntil = -1;
@@ -8098,6 +8110,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.atmosphere.update(dt, this.camera.virtualWidth, this.camera.virtualHeight, this.camera, this.daylight() * (1 - this.weather.intensity), Math.min(1, this.dayCycle.state.darkness / 0.7), this.nightOmens.event === 'KHONG_TRANG', this.weather.wind, leafCountFor(this.graphicsQuality, 26), qualityGates(this.graphicsQuality).kitchenSmoke ? this.parallax.campfires : [], this.terrain.delta.palms, (x, y) => this.terrain.delta?.depthAt(x, y) ?? 0);
       if (this.lighting.weatherEnabled) {
         const ev = this.weather.update(dt, this.camera, this.camera.virtualWidth, this.camera.virtualHeight);
+        setWind(1, this.weather.wind); // P8: 1 nguon gio chung — cap nhat (huong, manh) moi khung
         if (ev === 'START') this.ui.showEventBanner('Trời kéo mây giông, mưa sắp đổ xuống sông', 3200);
         else if (ev === 'BOLT') {
           this.sound.playThunder();

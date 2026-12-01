@@ -5,6 +5,7 @@ import { DeltaPoi } from './delta_world';
 import type { WallProp } from './types';
 import * as PO from './poi_sprites';
 import { bake, blit, footShadow, haloSprite, sh } from './sprite_kit';
+import { windSwayQ } from './wind'; // P8: 1 nguon gio chung
 
 const snap = (v: number) => Math.round(v * 0.5) * 2;
 
@@ -415,7 +416,7 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
 
 /** Coconut palm swaying in the breeze (7 cached sway poses per tree). */
 export function renderPalm(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number, time: number) {
-  const sway = Math.round(Math.sin(time * 0.9 + seed) * 3);
+  const sway = windSwayQ(time, seed, 3); // P8: cu sin(time*0.9+seed)*3 — 7 tu the
   blitCached(ctx, `p${seed}|${sway}`, snap(x), snap(y), 220, 360, 440, 390, (g) => drawPalm(g, 0, 0, seed, sway));
 }
 
@@ -505,24 +506,24 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
   c.height = h * scale;
   const g = c.getContext('2d');
   if (!g) return c;
-  const blobs: { x: number; y: number; r: number }[] = [];
+  const blobs: { x: number; y: number; r: number; rx?: number; ry?: number }[] = [];
   if (blobMode === 'mangrove') {
-    // Audit2 3.1: thuy chinh lech trai, thuy phai cao hon, thuy nho tren dinh,
-    // 2 cum dem day — tao silhouette bat doi xung co eo that. Jitter theo seed
-    // de 6 bien the khac nhau; seed le lat guong (cay nghieng phai thay vi trai).
+    // P8 (7.1): cum tach roi nhu cay duoc that — 1 vom to lech trai thap,
+    // 1 vom lech phai cao hon, 1 vom nho tren dinh, khe troi 1-4 don vi giua
+    // cac cum (khong con khoi cau lien khoi); 1 cum nho day goc than de che
+    // dinh than. Jitter theo seed; seed le lat guong nhu cu.
     const mirror = seed % 2 === 1;
     const j = (n: number) => (hash(seed * 31 + n) - 0.5) * 6;
-    const base: { x: number; y: number; r: number }[] = [
-      { x: 22, y: 24, r: 14 },
-      { x: 44, y: 17, r: 11 },
-      { x: 33, y: 9, r: 7 },
-      { x: 30, y: 29, r: 8 },
-      { x: 50, y: 29, r: 7 },
+    const base: { x: number; y: number; r: number; rx?: number; ry?: number }[] = [
+      { x: 20, y: 24, r: 13, rx: 15, ry: 12 }, // vom to lech trai, thap (det ngang)
+      { x: 46, y: 16, r: 10, rx: 11, ry: 9 }, // vom lech phai, cao hon (det ngang)
+      { x: 31, y: 7, r: 6 }, // vom nho tren dinh (tron, giu)
+      { x: 34, y: 29, r: 5, rx: 11, ry: 4 }, // vay la phang che dinh than (khong phai vien bi)
     ];
     for (let i = 0; i < base.length; i++) {
       const b = base[i];
       const bx = mirror ? w - b.x : b.x;
-      blobs.push({ x: (bx + j(i)) * scale, y: (b.y + j(i + 10)) * scale, r: (b.r + j(i + 20) * 0.4) * scale });
+      blobs.push({ x: (bx + j(i)) * scale, y: (b.y + j(i + 10)) * scale, r: (b.r + j(i + 20) * 0.4) * scale, rx: ((b.rx ?? b.r) + j(i + 20) * 0.4) * scale, ry: ((b.ry ?? b.r) + j(i + 20) * 0.4) * scale });
     }
   } else {
     const count = 6 + Math.floor(hash(seed) * 3);
@@ -541,7 +542,7 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
     let bestK = 0;
     for (let k = 0; k < blobs.length; k++) {
       const b = blobs[k];
-      const d = 1 - Math.hypot(px - b.x, py - b.y) / b.r;
+      const d = 1 - Math.hypot((px - b.x) / (b.rx ?? b.r), (py - b.y) / (b.ry ?? b.r));
       if (d > best) {
         best = d;
         bestK = k;
@@ -554,8 +555,8 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
       const { depth, k } = inside(px + 0.5, py + 0.5);
       if (depth <= 0) continue;
       const b = blobs[k];
-      const nx = (px + 0.5 - b.x) / b.r;
-      const ny = (py + 0.5 - b.y) / b.r;
+      const nx = (px + 0.5 - b.x) / (b.rx ?? b.r);
+      const ny = (py + 0.5 - b.y) / (b.ry ?? b.r);
       const light = -nx * 0.9 - ny * 1.1 + depth * 0.5 + (py / (h * scale)) * -0.5 + 0.2;
       const d = (BAYER[(py & 3) * 4 + (px & 3)] / 16 - 0.5) * 0.45;
       let idx = Math.max(0, Math.min(palette.length - 1, Math.floor((light + d + 0.6) * 2.6)));
@@ -565,6 +566,10 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
       if (hash(seed * 97 + px * 131 + py * 7919) > 0.93) idx = Math.min(palette.length - 1, idx + 1);
       // Dark rim along the bottom edge
       if (inside(px + 0.5, py + 1.5).depth <= 0) idx = 0;
+      // P8: mu uot — dai sang nhat tren dinh moi cum la (quy tac caps bai
+      // tuyet: pixel trong ~2 hang ke mep tren cua cum, o nua tren cum).
+      // Chi cho duoc ('mangrove'), khong doi bui/chuoi dung 'round'.
+      if (blobMode === 'mangrove' && ny < -0.3 && inside(px + 0.5, py - 4.5).depth <= 0) idx = palette.length - 1;
       g.fillStyle = palette[idx];
       g.fillRect(px, py, 1, 1);
     }
@@ -576,9 +581,10 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
 
 const MANGROVE_LEAVES = ['#162b1b', '#21422a', '#2f5c36', '#457a40', '#93b95a'];
 
-export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number, time: number) {
   const bx = snap(x);
   const by = snap(y);
+  const swayQ = windSwayQ(time, seed, 2); // P8: tan nang, bien do nho (±2 world = 1 virtual px; ±1 world la sub-pixel, khong thay)
   footShadow(ctx, bx, by, 90, 0.36);
   // true to scale: ~4.5 m, standing on a tangle of arching prop roots
   for (let r = -5; r <= 5; r++) {
@@ -626,13 +632,34 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
   drawBranch(branchDir, by - 118, 78);
   drawBranch(-branchDir, by - 128, 72);
   const sprite = canopySprite(seed % 6, 64, 40, MANGROVE_LEAVES, 2, 'mangrove');
-  ctx.drawImage(sprite, bx - 64, by - 156, 128, 80);
+  ctx.drawImage(sprite, bx - 64 + swayQ, by - 156, 128, 80);
   // Audit2 3.1: tan doi cho cay lon (1/3 cay): tan phu nho hon, lech phai va
   // thap hon mot chut, dung bien the khac de khong trung lap hinh dang.
   if (seed % 3 === 0) {
     const sprite2 = canopySprite((seed + 3) % 6, 64, 40, MANGROVE_LEAVES, 2, 'mangrove');
-    ctx.drawImage(sprite2, bx - 6, by - 148, 76, 48);
+    ctx.drawImage(sprite2, bx - 6 + swayQ, by - 148, 76, 48);
   }
+  // P8 (7.1): 2-3 canh chia ra ngoai tan — net 1px mau toi nhu canh duoc
+  // that (anh ref-mangrove-sunset.jpg: canh khoe, cum la o dau canh, khe
+  // troi giua cac cum). Ve SAU tan de ngon canh lo ra ngoai silhouette;
+  // doan trong tan doc nhu canh xen giua cum la. Cung lech swayQ voi tan,
+  // lat guong theo seed nhu tan.
+  const twigDir = seed % 2 === 1 ? 1 : -1;
+  const drawTwig = (x0: number, y0: number, x1: number, y1: number) => {
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    ctx.fillStyle = '#2e2012';
+    for (let s = 0; s <= steps; s++) {
+      ctx.fillRect(snap(x0 + ((x1 - x0) * s) / steps), snap(y0 + ((y1 - y0) * s) / steps), 2, 2);
+    }
+    // Cum la nho o dau canh (2-3 diem la theo palette)
+    ctx.fillStyle = MANGROVE_LEAVES[2];
+    ctx.fillRect(snap(x1) - 2, snap(y1) - 3, 4, 3);
+    ctx.fillStyle = MANGROVE_LEAVES[4];
+    ctx.fillRect(snap(x1) - 1, snap(y1) - 4, 2, 2);
+  };
+  drawTwig(bx - 38 * twigDir + swayQ, by - 122, bx - 56 * twigDir + swayQ, by - 146);
+  drawTwig(bx + 38 * twigDir + swayQ, by - 134, bx + 58 * twigDir + swayQ, by - 150);
+  drawTwig(bx - 2 * twigDir + swayQ, by - 148, bx + 4 * twigDir + swayQ, by - 168);
 }
 const sparkle = (ctx: CanvasRenderingContext2D, x: number, y: number, time: number, color = '#fff4b0') => {
   const p = Math.floor(time * 4 + x) % 4;
@@ -731,7 +758,7 @@ export function renderPoi(
     case 'LANTERN': {
       // A bamboo pole (~2.7 m) with an arm, and a round silk lantern on a cord: dark until lit
       const lit = poi.done;
-      const swing = Math.round(Math.sin(time * 1.6 + x * 0.01) * 1.2);
+      const swing = windSwayQ(time, x * 0.01, 1.2, 1.6); // P8: den long treo dung dua theo gio
       const r = (c: string, rx: number, ry: number, rw: number, rh: number) => {
         ctx.fillStyle = c;
         ctx.fillRect(rx, ry, rw, rh);
@@ -961,7 +988,7 @@ export function renderBush(ctx: CanvasRenderingContext2D, x: number, y: number, 
 
 /** Banana plant: a stout green pseudo-stem, broad paddle leaves with torn edges, a hanging bunch */
 export function renderBanana(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number, time: number) {
-  const sway = Math.round(Math.sin(time * 1.1 + seed) * 2);
+  const sway = windSwayQ(time, seed, 2, 1.1); // P8: cu sin(time*1.1+seed)*2 — 5 tu the
   blitCached(ctx, `b${seed % 8}|${sway}`, snap(x), snap(y), 60, 96, 120, 104, (g) => drawBanana(g, seed, sway));
 }
 
@@ -1030,15 +1057,16 @@ function treeUprightCanvas(
   time: number
 ): { c: HTMLCanvasElement; left: number; up: number } | null {
   if (kind === 'PALM') {
-    const sway = Math.round(Math.sin(time * 0.9 + seed) * 3);
+    const sway = windSwayQ(time, seed, 3); // P8: cung khung sway voi renderPalm
     return { c: getCachedSprite(`p${seed}|${sway}`, 220, 360, 440, 390, (g) => drawPalm(g, 0, 0, seed, sway)), left: 220, up: 360 };
   }
   if (kind === 'BANANA') {
-    const sway = Math.round(Math.sin(time * 1.1 + seed) * 2);
+    const sway = windSwayQ(time, seed, 2, 1.1); // P8: cung khung sway voi renderBanana
     return { c: getCachedSprite(`b${seed % 8}|${sway}`, 60, 96, 120, 104, (g) => drawBanana(g, seed, sway)), left: 60, up: 96 };
   }
   if (kind === 'MANGROVE') {
-    return { c: getCachedSprite(`m${seed}`, 0, 0, 180, 164, (g) => renderMangrove(g, 90, 160, seed)), left: 90, up: 160 };
+    const swayQ = windSwayQ(time, seed, 2); // P8: cung khung sway voi renderMangrove
+    return { c: getCachedSprite(`m${seed}|${swayQ}`, 0, 0, 180, 164, (g) => renderMangrove(g, 90, 160, seed, time)), left: 90, up: 160 };
   }
   if (kind === 'BUSH') {
     return { c: getCachedSprite(`bush${seed}`, 0, 0, 64, 40, (g) => renderBush(g, 32, 38, seed)), left: 32, up: 38 };
@@ -1094,8 +1122,9 @@ export function treeReflectionSprite(
   seed: number,
   time: number
 ): { c: HTMLCanvasElement; dx: number; w: number; h: number } | null {
-  const swayQ = kind === 'PALM' ? Math.round(Math.sin(time * 0.9 + seed) * 3)
-    : kind === 'BANANA' ? Math.round(Math.sin(time * 1.1 + seed) * 2) : 0;
+  const swayQ = kind === 'PALM' ? windSwayQ(time, seed, 3) // P8: bong lay dung khung sway dang ve
+    : kind === 'BANANA' ? windSwayQ(time, seed, 2, 1.1) // P8: bong lay dung khung sway dang ve
+    : kind === 'MANGROVE' ? windSwayQ(time, seed, 2) : 0; // P8: bong duoc lay dung khung sway dang ve
   const key = `${kind}|${seed}|${swayQ}`;
   const hit = treeReflCache.get(key);
   if (hit) return hit;
@@ -1355,7 +1384,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
  */
 export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, fake: boolean) {
   drawVillager(ctx, x, y, 'FISHER', time, false);
-  const sw = Math.round(Math.sin(time * 2.2) * 1) * 2;
+  const sw = windSwayQ(time, 0, 1, 2.2) * 2; // P8: den long nguoi la dung dua theo gio
   // the stranger's lantern: a dark frame with a green (fake) or amber (real) flame, baked
   const b = bake(`stranger|lantern|${fake ? 1 : 0}`, 24, 32, 12, 28, (p) => {
     p.zoom(2);
@@ -1389,7 +1418,7 @@ export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number
 
 /** After the night lighting: the stranger's lantern flame, so its colour still reads in the dark */
 export function drawStrangerGlow(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, fake: boolean) {
-  const sw = Math.round(Math.sin(time * 2.2) * 1) * 2;
+  const sw = windSwayQ(time, 0, 1, 2.2) * 2; // P8: cung nhip voi den long nguoi la
   const b = bake(`stranger|glow|${fake ? 1 : 0}`, 20, 16, 10, 14, (p) => {
     p.zoom(2);
     p.fx(2, 2, 6, 5, fake ? '#7ae0a0' : '#ffcf6a');

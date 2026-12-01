@@ -4,6 +4,17 @@
  * then blits 1px horizontal scanline strips displaced by a traveling sine ripple
  * clipped strictly to visible water surfaces.
  */
+import { windSwayQ, windAmp, WIND_FREQ_RIPPLE } from './wind'; // P8: 1 nguon gio chung
+
+/**
+ * P8: bien do rung song tang dan theo hang (bai ao) — 3 hang dau dung yen
+ * (bong sat bo), toi hang 30 rung 1 px, xa hon 2 px; thay vi bien do deu
+ * 1.6 nhu cu. Don vi: virtual px.
+ */
+export function rippleAmp(sy: number): number {
+  return sy < 3 ? 0 : sy < 30 ? 1 : 2;
+}
+
 export class WaterReflectionRenderer {
   private buffer: HTMLCanvasElement;
   private bctx: CanvasRenderingContext2D;
@@ -42,12 +53,11 @@ export class WaterReflectionRenderer {
    * soft (Vua/Cao): them luot mo lech song gap doi, bong rung nhe theo song thay vi
    * dung yen; coarse (Thap): gop 2 hang/goi de nhe may yeu.
    *
-   * P2 hook cho P8 (gio): pha rung hien dung chung sin(sy·0.48 + time·4.8) cho
-   * moi vat — chua noi voi pha sway cua tung cay (cay sway theo sin(time·0.9 +
-   * seed), bong lay dung khung sway do nen van dung nhip voi cay). P8
-   * (src/wind.ts) se cho rung doc theo pha gio chung + bien do tang dan theo
-   * hang (3 hang dau dung yen, toi hang 30 rung 1 px, xa hon 2 px — bai ao)
-   * thay vi bien do deu 1.6 nhu hien tai.
+   * P8: pha rung doc theo pha gio chung (windSway, tan so RIPPLE 4.8) +
+   * bien do tang dan theo hang (rippleAmp) — bong cay lay dung khung sway
+   * dang ve (P2) nen van dung nhip voi cay; rung song chi la bien dang them
+   * tren bong do. time giu nguyen runClock o caller (game.ts).
+   * (Hoan thanh P2 hook cho P8: noi pha rung voi pha gio.)
    */
   compositeRippledScanlines(
     targetCtx: CanvasRenderingContext2D,
@@ -73,14 +83,14 @@ export class WaterReflectionRenderer {
     // Muc 270/324 giu nguyen 1 hang/goi nhu cu; muc Thap luon gop 2 hang.
     const step = this.buffer.height > 324 ? 4 : coarse ? 2 : 1;
     for (let sy = yStart; sy < yEnd; sy += step) {
-      const wave = Math.round(Math.sin(sy * 0.48 + time * 4.8) * 1.6);
+      const wave = windSwayQ(time, sy * 0.48, rippleAmp(sy) * windAmp(1), WIND_FREQ_RIPPLE); // P8: rung doc pha gio, bien do tang theo hang
       targetCtx.drawImage(this.buffer, 0, sy, w, step, wave, sy, w, step);
     }
     if (soft) {
       // Luot mo: cung anh phan chieu, lech song gap doi + mo hon, alpha thap
       targetCtx.globalAlpha = 0.16;
       for (let sy = yStart; sy < yEnd; sy += step * 2) {
-        const wave = Math.round(Math.sin(sy * 0.48 + time * 4.8 + 1.3) * 3.2);
+        const wave = windSwayQ(time, sy * 0.48 + 1.3, rippleAmp(sy) * 2 * windAmp(1), WIND_FREQ_RIPPLE); // P8: luot mo lech song gap doi
         targetCtx.drawImage(this.buffer, 0, sy, w, step * 2, wave, sy, w, step * 2);
       }
     }

@@ -3,6 +3,7 @@
 // and grab whoever comes near, the player and the drowned alike, so it is a danger and a trap.
 
 import { canopySprite } from './delta_render';
+import { windSway } from './wind'; // P8: 1 nguon gio chung
 
 export interface Banyan {
   x: number;
@@ -50,8 +51,8 @@ export function renderBanyan(ctx: CanvasRenderingContext2D, b: Banyan, time: num
   ctx.fillStyle = night ? '#2a2018' : '#5a4630';
   for (let i = 0; i < 14; i++) {
     const rx = bx - 150 + i * 23 + ((b.seed * 7 + i * 13) % 9);
-    const len = 60 + ((i * 37 + b.seed) % 50) + (night ? 20 + Math.sin(time * 1.3 + i) * 10 : 0);
-    const sway = night ? Math.sin(time * 1.1 + i * 0.7) * 6 : Math.sin(time * 0.6 + i) * 2;
+    const len = 60 + ((i * 37 + b.seed) % 50) + (night ? 20 + windSway(time, i, 10, 1.3) : 0); // P8: re dem dai ra theo gio
+    const sway = night ? windSway(time, i * 0.7, 6, 1.1) : windSway(time, i, 2, 0.6); // P8: re dem sway manh hon ngay
     for (let k = 0; k < len; k += 4) ctx.fillRect(snap(rx + sway * (k / len)), snap(by - 130 + k), 2, 4);
   }
   // re phu manh 1px xen giua cac re chinh, ru xuong ngan hon
@@ -59,7 +60,7 @@ export function renderBanyan(ctx: CanvasRenderingContext2D, b: Banyan, time: num
   for (let i = 0; i < 7; i++) {
     const rx = bx - 138 + i * 40 + ((b.seed * 3 + i * 17) % 11);
     const len = 34 + ((i * 29 + b.seed) % 30);
-    const sway = night ? Math.sin(time * 1.1 + i * 0.9 + 2) * 4 : Math.sin(time * 0.6 + i + 1) * 2;
+    const sway = night ? windSway(time, i * 0.9 + 2, 4, 1.1) : windSway(time, i + 1, 2, 0.6); // P8: re phu cung nhip
     for (let k = 0; k < len; k += 4) ctx.fillRect(snap(rx + sway * (k / len)), snap(by - 126 + k), 1, 4);
   }
 }

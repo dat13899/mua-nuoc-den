@@ -2,6 +2,8 @@
 // whoever wades through them (the player, the dog, the drowned), the machete mows a swathe that
 // sprays clippings and grows back, fire leaves black stubble, and a standing clump is cover to hide in.
 
+import { windSway, WIND_FREQ_GRASS } from './wind'; // P8: 1 nguon gio chung
+
 export interface Clump {
   x: number;
   y: number;
@@ -213,7 +215,7 @@ export class TallGrass {
       push += (dx >= 0 ? 1 : -1) * f * 12;
       flat = Math.max(flat, f);
     }
-    const sway = Math.sin(clock * 1.8 + k.x * 0.013 + k.seed * 6) * (2 + wind * 8) + wind * 5;
+    const sway = windSway(clock, k.x * 0.013 + k.seed * 6, 2 + wind * 8, WIND_FREQ_GRASS) + wind * 5; // P8: cu sin(clock*1.8+…)*(2+wind*8)+wind*5
     const h = k.h * (1 - flat * 0.55);
     // one cached sprite per (height, lean, variant): a single drawImage per clump
     const hq = Math.max(2, Math.min(10, Math.round(h / 4)));
