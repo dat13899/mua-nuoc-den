@@ -135,6 +135,7 @@ import { rollRequests, type VillageRequest, type RequestKind } from './requests'
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, renderMarketBoatReflection, MARKET_GOODS, type MarketBoat } from './market';
 import { placeSluices, updateSluices, renderSluice, type Sluice } from './sluice';
+import { placeSectors, sectorAt, sectorFloodZones, type PlacedSector, type SectorFloodZone, type SectorId } from './sectors';
 import { placeTombs, renderTomb, type Tomb } from './tombs';
 import { spawnBoat, updateBoats, renderBoat, renderBoatReflection, type Boat } from './boats';
 import { placePaddies, paddyAt, renderPaddy, type Paddy } from './paddies';
@@ -434,6 +435,10 @@ export class Game {
   private blessedNight = -1;
   /** Cống: sluice gates that flood the lowland around them when opened */
   private sluices: Sluice[] = [];
+  /** V2: 5 vung mo dan theo dem — dat luc setup run theo lang that cua seed. */
+  private sectors: PlacedSector[] = [];
+  /** Zone ngap dang khoa tung vung (go khi mo vung); vung mo = khong con trong map. */
+  private sectorZones: Map<SectorId, SectorFloodZone[]> = new Map();
   private sluiceRedrawT = 0;
   /**
    * Thử ý chí (after Darkest Dungeon's affliction/virtue check): the first time fear hits 100 in a night,
@@ -1655,6 +1660,7 @@ export class Game {
     if (crossed(0.52)) {
       this.cinemaT = 2.5;
       this.nightNumber++;
+      this.checkSectorUnlocks(); // V2-1: mo vung den moc (truoc startNextWave)
       this.healer = null;
       // Vong 7 — cai thien D: tuan nao da hoc moi cau, chieu toi nao lao ngu phu cung bieu lang 1 con ca cau duoc
       if (this.baitUntil > this.nightNumber) {
@@ -6641,6 +6647,30 @@ export class Game {
       this.sluices = placeSluices(2, delta.worldW, delta.worldH, (x, y) => delta.elevationAt(x, y), (x, y) => delta.depthAt(x, y), (x, y) =>
         Math.hypot(x - delta.village.x, y - delta.village.y) < 300 || delta.houses.some((hs) => x > hs.x - 60 && x < hs.x + hs.w + 60 && y > hs.y - 60 && y < hs.y + hs.h + 60));
       delta.floodZones = this.sluices.map((s) => s.zone);
+      // V2-1: dat 5 vung khoa theo lang that cua seed nay + ngap nuoc khoa vung.
+      // Vung mo suy tu nightNumber (khong luu rieng) nen khong can migrate save.
+      this.sectors = placeSectors({
+        worldW: delta.worldW,
+        worldH: delta.worldH,
+        village: delta.village,
+        isDry: (x, y) => delta.elevationAt(x, y) >= 0.15,
+        rectBlocked: (r) => {
+          const cx = Math.max(r.x, Math.min(delta.village.x, r.x + r.w));
+          const cy = Math.max(r.y, Math.min(delta.village.y, r.y + r.h));
+          if (Math.hypot(cx - delta.village.x, cy - delta.village.y) < delta.village.r + 120) return true;
+          if (delta.pois.some((q) => (q.kind === 'SHRINE' || q.kind === 'GAUGE' || q.kind === 'BOAT' || q.kind === 'SKIFF' || q.kind === 'BENCH' || q.kind === 'SURVIVOR') && q.x > r.x - 80 && q.x < r.x + r.w + 80 && q.y > r.y - 80 && q.y < r.y + r.h + 80)) return true;
+          if (delta.houses.some((hs) => hs.x < r.x + r.w + 40 && hs.x + hs.w > r.x - 40 && hs.y < r.y + r.h + 40 && hs.y + hs.h > r.y - 40)) return true;
+          const b0 = delta.layout.boardwalks[0];
+          if (b0 && b0.x < r.x + r.w + 120 && b0.x + b0.w > r.x - 120 && b0.y < r.y + r.h + 120 && b0.y + b0.h > r.y - 120) return true;
+          return false;
+        },
+      });
+      this.sectorZones = new Map();
+      for (const sc of this.sectors) {
+        const zs = sectorFloodZones(sc.rect);
+        this.sectorZones.set(sc.def.id, zs);
+        delta.floodZones.push(...zs);
+      }
       {
         let px = delta.village.x + 200;
         let py = delta.village.y + 140;
@@ -10996,7 +11026,30 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (this.deepWarnT <= 0) {
       this.deepWarnT = 6;
-      this.particles.spawnFloatingText('Nước sâu quá, lội không nổi. Phải tìm cầu mà qua', p.x, p.y - 60, '#9fd0e8', 11);
+      // V2-1: loi vao vung khoa thi bao ten vung + dem mo thay vi tin chung
+      const sec = sectorAt(this.sectors, p.x, p.y);
+      if (sec && this.sectorZones.has(sec.def.id)) {
+        this.particles.spawnFloatingText(`Nước còn sâu — ${sec.def.name} mở đêm ${sec.def.unlockNight}`, p.x, p.y - 60, '#9fd0e8', 11);
+      } else {
+        this.particles.spawnFloatingText('Nước sâu quá, lội không nổi. Phải tìm cầu mà qua', p.x, p.y - 60, '#9fd0e8', 11);
+      }
+    }
+  }
+
+  /** V2-1: mo vung den moc — go zone ngap cua vung do + bao hieu. Goi truoc
+   * startNextWave (cung khoi crossed(0.52)) de huong spawn moi ap dung ngay dem do. */
+  private checkSectorUnlocks(): void {
+    const d = this.terrain.delta;
+    if (!d) return;
+    for (const sc of this.sectors) {
+      if (sc.def.unlockNight !== this.nightNumber) continue;
+      const zs = this.sectorZones.get(sc.def.id);
+      if (zs && zs.length) {
+        d.floodZones = d.floodZones.filter((z) => !zs.includes(z));
+        d.waterDirty = true;
+      }
+      this.sectorZones.delete(sc.def.id);
+      this.ui.showEventBanner(sc.def.blurb, 6000);
     }
   }
 
@@ -13614,6 +13667,21 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ctx.fillStyle = c;
       ctx.fillRect(Math.round(x0 + x * sx - r / 2), Math.round(y0 + y * sy - r / 2), r, r);
     };
+    // V2-1: vung chua mo — to mo + khoa tren ban do nho
+    ctx.save();
+    for (const sc of this.sectors) {
+      if (!this.sectorZones.has(sc.def.id)) continue;
+      ctx.fillStyle = 'rgba(8,16,32,0.55)';
+      ctx.fillRect(x0 + sc.rect.x * sx, y0 + sc.rect.y * sy, sc.rect.w * sx, sc.rect.h * sy);
+      ctx.strokeStyle = 'rgba(160,200,240,0.8)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x0 + sc.rect.x * sx, y0 + sc.rect.y * sy, sc.rect.w * sx, sc.rect.h * sy);
+      ctx.fillStyle = '#cfe0f8';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🔒', x0 + (sc.rect.x + sc.rect.w / 2) * sx, y0 + (sc.rect.y + sc.rect.h / 2) * sy + 3);
+    }
+    ctx.restore();
     // the view rectangle
     const cam = this.camera;
     const tl = cam.screenToWorld(0, 0);

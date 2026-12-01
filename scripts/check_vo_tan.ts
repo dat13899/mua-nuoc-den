@@ -1,7 +1,8 @@
 // V0: khoa muc tieu leo thang vo tan (M1-M3) + do tin cay cua sim.
 // Sim la trong tai: so cuoi cung chot bang sim_vo_tan.ts, khong chot bang tinh tay.
-// V1 se mo rong check nay: khoa hang so game code (spawner/bigupdate/rogue_night)
-// phai khop PROPOSED_PARAMS; V2/V3 them khoa vung map + roster.
+// V1 mo rong: khoa hang so game code (spawner/bigupdate/rogue_night) phai khop
+// PROPOSED_PARAMS; V2-1 them khoa vung map (dinh nghia + placer + noi day);
+// V3 them khoa roster.
 import fs from 'node:fs';
 import { nightCountMult, nightHpMult } from '../src/rogue_night';
 import { endlessDmgCost, endlessDmgMult } from '../src/bigupdate';
@@ -10,6 +11,10 @@ import {
   WAVE_TARGET_GOOD, WAVE_TARGET_GOOD_STRETCH, WAVE_TARGET_FAIR, POOL_GROWTH_MAX,
   RATIO_MIN_GOOD, RATIO_MIN_GOOD_W20, RATIO_MIN_FAIR,
 } from './sim_vo_tan';
+import {
+  SECTOR_DEFS, SECTOR_ZONE_LEVEL, SECTOR_ZONE_R, placeSectors, sectorFloodZones,
+  type SectorRect, type SectorWorldInfo,
+} from '../src/sectors';
 
 const fails: string[] = [];
 function ok(cond: boolean, msg: string): void { if (!cond) fails.push(msg); }
@@ -72,6 +77,133 @@ ok(PROPOSED_PARAMS.nightGrowthAfter10 === 0.15, `(d) nightGrowthAfter10=${PROPOS
   ok(endlessDmgCost({ dmgBonus: 9 } as never) === 1350, `gia ren lan 10 (da ren 9) = ${endlessDmgCost({ dmgBonus: 9 } as never)}, muon 1350`);
   ok(close(endlessDmgMult({ dmgBonus: 9 } as never), 1.74, 0.001), `nhan ren x9 = ${endlessDmgMult({ dmgBonus: 9 } as never)}, muon 1,74`);
   ok(close(endlessDmgMult({ dmgBonus: 12 } as never), 2.04, 0.001), `nhan ren x12 = ${endlessDmgMult({ dmgBonus: 12 } as never)}, muon 2,04`);
+}
+
+// --- 5. V2-1: dinh nghia 5 vung + luoi flood zone phu kin rect ---
+{
+  ok(SECTOR_DEFS.length === 5, `so vung=${SECTOR_DEFS.length}, muon 5`);
+  const nights = SECTOR_DEFS.map((d) => d.unlockNight);
+  ok(JSON.stringify(nights) === JSON.stringify([5, 10, 15, 20, 30]), `moc mo=${nights.join('/')}, muon 5/10/15/20/30`);
+  ok(new Set(SECTOR_DEFS.map((d) => d.id)).size === 5, 'id vung trung nhau');
+  ok(SECTOR_DEFS.every((d) => d.name.length > 0 && d.blurb.length > 0), 'vung thieu ten/blurb');
+  // Muc zone phai ngap ca go cao nhat tren map (~0.95): do sau toi thieu > 0.12.
+  ok(SECTOR_ZONE_LEVEL - 0.95 > 0.12, `zone level ${SECTOR_ZONE_LEVEL} khong du ngap go 0.95`);
+  let totalZones = 0;
+  for (const d of SECTOR_DEFS) {
+    const rect: SectorRect = { x: 0, y: 0, w: d.w, h: d.h };
+    const zones = sectorFloodZones(rect);
+    totalZones += zones.length;
+    // Diem xa tam zone nhat trong rect la goc rect: cach tam gan nhat
+    // 0.5*sqrt(sx^2+sy^2) (sx,sy <= 300) -> phai <= 0.545*r de boost day.
+    const nx = Math.max(1, Math.ceil(d.w / 300));
+    const ny = Math.max(1, Math.ceil(d.h / 300));
+    const worst = 0.5 * Math.hypot(d.w / nx, d.h / ny);
+    ok(worst <= 0.545 * SECTOR_ZONE_R, `vung ${d.id}: goc rect cach tam zone ${worst.toFixed(0)} > ${(0.545 * SECTOR_ZONE_R).toFixed(0)} (boost khong day)`);
+  }
+  ok(totalZones <= 60, `tong zone=${totalZones} > 60 (nang rebuild nuoc)`);
+}
+
+// --- 6. V2-1: placer vung ben vung qua 200 the gioi gia (lang ngau nhien) ---
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+{
+  const W = 4800;
+  const H = 3600;
+  const VR = 1056;
+  let minDry = 1;
+  let shrunk = 0;
+  let placedTotal = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const rnd = mulberry32(seed);
+    const village = {
+      x: 1296 + rnd() * (3504 - 1296),
+      y: 1476 + rnd() * (2304 - 1476),
+      r: VR,
+    };
+    const lake = { x: 600 + rnd() * 3600, y: 400 + rnd() * 2800 };
+    // Phan bo that: nha cum quanh go lang (tren go, trong r+200); POI quan
+    // trong rai rac (SHRINE/GAUGE/BOAT/BENCH/SURVIVOR...). POI nho
+    // (NOTE/CACHE/LANTERN) khong co trong the gioi gia vi chung khong chan
+    // dat vung (xem rectBlocked o game.ts + khoa §7).
+    const critPois: { x: number; y: number }[] = [];
+    for (let i = 0; i < 7; i++) {
+      let px = 0;
+      let py = 0;
+      do { px = 100 + rnd() * 4600; py = 100 + rnd() * 3400; } while (Math.hypot(px - village.x, py - village.y) < 400);
+      critPois.push({ x: px, y: py });
+    }
+    const houses: SectorRect[] = [];
+    for (let i = 0; i < 20; i++) {
+      const a = rnd() * Math.PI * 2;
+      const d = (0.45 + rnd() * 0.55) * (village.r + 200);
+      houses.push({ x: village.x + Math.cos(a) * d, y: village.y + Math.sin(a) * d, w: 120, h: 90 });
+    }
+    const isDry = (x: number, y: number): boolean => {
+      const riverY = 2200 + 150 * Math.sin(x * 0.001);
+      if (y > riverY && y < riverY + 420) return false;
+      if (Math.hypot(x - lake.x, y - lake.y) < 300) return false;
+      return true;
+    };
+    const info: SectorWorldInfo = {
+      worldW: W,
+      worldH: H,
+      village,
+      isDry,
+      rectBlocked: (r) => {
+        const cx = Math.max(r.x, Math.min(village.x, r.x + r.w));
+        const cy = Math.max(r.y, Math.min(village.y, r.y + r.h));
+        if (Math.hypot(cx - village.x, cy - village.y) < village.r + 120) return true;
+        if (critPois.some((q) => q.x > r.x - 80 && q.x < r.x + r.w + 80 && q.y > r.y - 80 && q.y < r.y + r.h + 80)) return true;
+        if (houses.some((hs) => hs.x < r.x + r.w + 40 && hs.x + hs.w > r.x - 40 && hs.y < r.y + r.h + 40 && hs.y + hs.h > r.y - 40)) return true;
+        return false;
+      },
+    };
+    const placed = placeSectors(info);
+    placedTotal += placed.length;
+    ok(placed.length === 5, `seed ${seed}: chi dat duoc ${placed.length}/5 vung`);
+    for (let i = 0; i < placed.length; i++) {
+      const r = placed[i].rect;
+      ok(r.x >= 60 && r.y >= 60 && r.x + r.w <= W - 60 && r.y + r.h <= H - 60, `seed ${seed}: vung ${placed[i].def.id} ra ngoai bien`);
+      const cx = Math.max(r.x, Math.min(village.x, r.x + r.w));
+      const cy = Math.max(r.y, Math.min(village.y, r.y + r.h));
+      ok(Math.hypot(cx - village.x, cy - village.y) >= village.r + 120, `seed ${seed}: vung ${placed[i].def.id} chong go lang`);
+      for (let j = i + 1; j < placed.length; j++) {
+        const b = placed[j].rect;
+        const overlap = r.x < b.x + b.w + 80 && r.x + r.w + 80 > b.x && r.y < b.y + b.h + 80 && r.y + r.h + 80 > b.y;
+        ok(!overlap, `seed ${seed}: vung ${placed[i].def.id} chong ${placed[j].def.id}`);
+      }
+      let dry = 0;
+      let n = 0;
+      for (let y = r.y + 60; y < r.y + r.h; y += 120) for (let x = r.x + 60; x < r.x + r.w; x += 120) { n++; if (isDry(x, y)) dry++; }
+      const dryFrac = n ? dry / n : 0;
+      if (dryFrac < minDry) minDry = dryFrac;
+      ok(dryFrac >= 0.3, `seed ${seed}: vung ${placed[i].def.id} kho chi ${(dryFrac * 100).toFixed(0)}% < 30%`);
+      if (r.w < placed[i].def.w) shrunk++;
+    }
+  }
+  ok(placedTotal === 1000, `tong vung dat 200 seed = ${placedTotal}, muon 1000`);
+  console.log(`check_vo_tan: vung dat 200 seed OK (dat ${placedTotal}/1000, kho thap nhat ${(minDry * 100).toFixed(0)}%, thu nho ${shrunk} vung)`);
+}
+
+// --- 7. V2-1: game.ts noi day vung (text lock) ---
+{
+  const root = new URL('..', import.meta.url).pathname;
+  const gameSrc = fs.readFileSync(root + 'src/game.ts', 'utf8');
+  ok(gameSrc.includes("from './sectors'"), 'game.ts chua import sectors');
+  ok(gameSrc.includes('this.sectors = placeSectors({'), 'game.ts chua dat vung luc setup run');
+  ok(gameSrc.includes('delta.floodZones.push(...zs)'), 'game.ts chua nap zone ngap cua vung');
+  ok(gameSrc.includes('this.checkSectorUnlocks();'), 'game.ts chua goi mo vung o chieu toi');
+  ok(gameSrc.includes('d.waterDirty = true;'), 'mo vung chua danh dau waterDirty (nuoc khong rut)');
+  ok(gameSrc.includes('mở đêm'), 'tin chan vung khoa chua co ten vung + dem mo');
+  ok(gameSrc.includes("this.sectorZones.has(sc.def.id)"), 'minimap chua ve vung khoa');
+  ok(gameSrc.includes("q.kind === 'SHRINE'"), 'rectBlocked phai chi chan POI quan trong (SHRINE/GAUGE/BOAT/SKIFF/BENCH/SURVIVOR), khong chan NOTE/CACHE/LANTERN');
 }
 
 if (fails.length) { console.error('check_vo_tan: FAIL\n- ' + fails.join('\n- ')); process.exit(1); }
