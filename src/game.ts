@@ -20040,8 +20040,27 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const hint2Y = capY - Math.max(Math.round(o.unit * 10), lineGap);
       const hint1Y = hint2Y - Math.max(Math.round(o.unit * 7), lineGap);
       // Audit2 2.10: neo phai le 12px (truoc day 10px, duoi "dao rua" cham mep).
-      o.text('C: xây làng · X: dừa · Z: lao · U: đuốc', this.viewWidth - 12, hint1Y, '#e8dcc0', 6, 0.55, 'right');
-      o.text(`Y: gọi Mực · M: bản đồ · N: cắm cọc · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`, this.viewWidth - 12, hint2Y, '#e8dcc0', 6, 0.55, 'right');
+      const hint1 = 'C: xây làng · X: dừa · Z: lao · U: đuốc';
+      const hint2 = `Y: gọi Mực · M: bản đồ · N: cắm cọc · chuột phải: ${MELEE[this.meleeEquip].name.toLowerCase()}`;
+      // Fix text: goi y phim tuong phan thap (alpha 0.55, khong nen, tren
+      // nen ban) — ve pill toi dac sau 2 dong chu + alpha 0.9.
+      const hintLay1 = o.layoutText(hint1, 6);
+      const hintLay2 = o.layoutText(hint2, 6);
+      const hintW = Math.max(hintLay1.width, hintLay2.width);
+      o.draw((ctx, u) => {
+        const padX = Math.round(u * 4);
+        const padY = Math.round(u * 2);
+        const px = hintLay1.px;
+        const top = hint1Y - px / 2 - padY;
+        const h = (hint2Y - hint1Y) + px + padY * 2;
+        const w = hintW + padX * 2;
+        ctx.fillStyle = 'rgba(8, 6, 4, 0.65)';
+        ctx.beginPath();
+        ctx.roundRect(this.viewWidth - 12 - w, top, w, h, Math.round(u * 2));
+        ctx.fill();
+      });
+      o.text(hint1, this.viewWidth - 12, hint1Y, '#e8dcc0', 6, 0.9, 'right');
+      o.text(hint2, this.viewWidth - 12, hint2Y, '#e8dcc0', 6, 0.9, 'right');
     }
     if (!v.buildMode) return;
 

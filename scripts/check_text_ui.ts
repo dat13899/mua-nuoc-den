@@ -110,4 +110,8 @@ assert.ok(gameSrc.includes("'.touch-fire'"), 'game.ts thoai portrait phai do mep
 assert.ok(gameSrc.includes('sayCenterX'), 'game.ts thoai Ba Ngoai phai doi tam sang trai (sayCenterX) tren portrait');
 assert.ok(css.includes('body.narrator-showing .chat-box:not(.chat-open)'), 'style.css phai an pill chat thu gon khi thoai Ba Ngoai hien');
 
+// Goi y phim goc phai-duoi: pill toi dac + alpha 0.9 (truoc alpha 0.55,
+// khong nen, tren nen ban).
+assert.ok(gameSrc.includes("ctx.fillStyle = 'rgba(8, 6, 4, 0.65)'") && gameSrc.includes("o.text(hint1, this.viewWidth - 12, hint1Y, '#e8dcc0', 6, 0.9, 'right')"), 'game.ts goi y phim phai co pill toi + alpha 0.9');
+
 console.log('check_text_ui: OK');
