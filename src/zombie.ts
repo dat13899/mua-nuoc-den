@@ -172,6 +172,21 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
     color: '#4a5a3a',
     headColor: '#2e3626',
   },
+  [ZombieType.BURROWER]: {
+    type: ZombieType.BURROWER,
+    name: 'Kẻ Chui',
+    description: 'Chui dưới bùn, chỉ thấy ụ bùn động và vệt bùn — bắn nó lúc vừa trồi lên, đừng để nó vòng ra sau lưng.',
+    maxHealth: 78,
+    speed: 130,
+    damage: 15,
+    attackRate: 1.5,
+    radius: 15,
+    scoreValue: 55,
+    cashValue: 26,
+    bioValue: 2,
+    color: '#4a3826',
+    headColor: '#2e2418',
+  },
   [ZombieType.BOSS]: {
     type: ZombieType.BOSS,
     name: 'THỦY QUÁI',
@@ -369,7 +384,7 @@ export class Zombie {
       this.isBurning = false;
     }
 
-    if (this.type === ZombieType.RUNNER || this.type === ZombieType.STALKER || (this.type === ZombieType.BOSS && this.bossState === 'CHARGE')) {
+    if (this.type === ZombieType.RUNNER || this.type === ZombieType.STALKER || (this.type === ZombieType.BOSS && this.bossState === 'CHARGE') || (this.type === ZombieType.BURROWER && this.submerged)) {
       this.trail.push({ x: this.x, y: this.y });
       if (this.trail.length > 6) this.trail.shift();
     } else if (this.trail.length > 0) {
@@ -534,6 +549,31 @@ export class Zombie {
         this.climbing = true;
         this.v3Timer = 1.6;
         this.dmgTakenMult = 2;
+      }
+    }
+
+    // V3: Kẻ Chui — chui dưới bùn (đạn không trúng), bò ngầm về phía người chơi, trồi lên sau lưng.
+    if (this.type === ZombieType.BURROWER) {
+      if (this.submerged) {
+        this.v3Timer -= dt * freezeFactor;
+        const bd = Math.hypot(playerPos.x - this.x, playerPos.y - this.y) || 1;
+        const bs = this.baseSpeed * 1.1 * this.speedMultiplier * freezeFactor;
+        this.x += ((playerPos.x - this.x) / bd) * bs * dt;
+        this.y += ((playerPos.y - this.y) / bd) * bs * dt;
+        this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+        if (this.v3Timer <= 0) {
+          this.submerged = false;
+          this.untargetable = false;
+          this.emergeTimer = 0.8;
+          this.v3Cooldown = 3 + Math.random() * 2;
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 520 && distToPlayer > 90) {
+        this.submerged = true;
+        this.untargetable = true;
+        this.v3Timer = 2.2;
       }
     }
 
@@ -713,6 +753,21 @@ export class Zombie {
       return;
     }
 
+    // V3: Kẻ Chui đang chui — chỉ thấy ụ bùn động + vệt bùn (trail).
+    if (this.submerged && this.type === ZombieType.BURROWER) {
+      const bob = Math.sin(this.animClock * 6) * 2;
+      ctx.fillStyle = '#2a1c10';
+      ctx.fillRect(Math.round(this.x - 13), Math.round(this.y - 6 + bob * 0.4), 26, 11);
+      ctx.fillStyle = '#5a4026';
+      ctx.fillRect(Math.round(this.x - 12), Math.round(this.y - 5 + bob * 0.4), 24, 9);
+      ctx.fillStyle = '#8a6a3e';
+      ctx.fillRect(Math.round(this.x - 8), Math.round(this.y - 8 + bob * 0.4), 16, 6);
+      ctx.fillStyle = '#3a2a18';
+      ctx.fillRect(Math.round(this.x - 4), Math.round(this.y - 7 + bob * 0.4), 3, 3);
+      ctx.fillRect(Math.round(this.x + 5), Math.round(this.y - 4 + bob * 0.4), 3, 3);
+      return;
+    }
+
     // V3: Kẻ Lặn đang lặn — chỉ thấy bong bóng nổi lên + vòng gợn trên mặt nước.
     if (this.submerged && this.type === ZombieType.DIVER) {
       for (let i = 0; i < 3; i++) {
@@ -763,8 +818,8 @@ export class Zombie {
     if (this.trail.length > 1) {
       ctx.save();
       for (let i = 0; i < this.trail.length; i++) {
-        ctx.globalAlpha = (i / this.trail.length) * 0.32 * stealthAlpha;
-        ctx.fillStyle = this.type === ZombieType.STALKER ? '#863eb8' : '#d94a38';
+        ctx.globalAlpha = (i / this.trail.length) * (this.type === ZombieType.BURROWER ? 0.6 : 0.32) * stealthAlpha;
+        ctx.fillStyle = this.type === ZombieType.STALKER ? '#863eb8' : this.type === ZombieType.BURROWER ? '#6a4a2a' : '#d94a38';
         const trSz = Math.max(4, snapWorldPx(this.radius * 0.8));
         ctx.fillRect(snapWorldPx(this.trail[i].x - trSz * 0.5), snapWorldPx(this.trail[i].y - trSz), trSz, trSz);
       }
