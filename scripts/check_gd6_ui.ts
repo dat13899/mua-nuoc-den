@@ -217,4 +217,10 @@ must(game, /if \(!import\.meta\.env\.DEV && !new URLSearchParams\(window\.locati
 // (assert must cho if (say && !v.buildMode) da co o muc 5b tren.)
 mustNot(game, /if \(v\.buildMode\) y = H - Math\.round\(o\.unit \* 132\);/, 'game audit2 2.12: bo nhanh doi thoai len H-132u (khong du, da an han)');
 
+// Audit2 2.8: slot sung map song nen toi dac de chu dan doc duoc (khong lan vao canh).
+must(css, /body\.river-hud \.weapon-slot \{[^}]*background: rgba\(8, 7, 6, 0\.94\);/, 'css audit2 2.8: slot sung map song phai co nen toi dac 0.94');
+must(css, /body\.river-hud \.weapon-slot\.active \{ background: rgba\(46, 34, 12, 0\.95\);/, 'css audit2 2.8: slot active map song nen nau am dac, khong amber 0.16');
+must(css, /body\.river-hud \.slot-ammo \{ text-shadow: 0 1px 0 rgba\(0, 0, 0, 0\.85\); \}/, 'css audit2 2.8: chu dan map song co text-shadow');
+mustNot(css, /body\.river-hud \.weapon-slot\.active \{ background: rgba\(255, 196, 92, 0\.16\);/, 'css audit2 2.8: khong con slot active trong suot 0.16');
+
 console.log('gd6_ui OK');
