@@ -20457,7 +20457,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.state === GameState.PLAYING || this.state === GameState.GAME_OVER) {
       for (const t of this.particles.floatingTexts) {
         const s = this.camera.worldToScreen(t.x, t.y);
-        o.text(t.text, s.x, s.y, t.color, Math.max(8, t.fontSize * 0.75), Math.min(1, t.alpha * 1.4));
+        // A419: pop scale 1,3 -> 1 trong 0,1s dau (ease-out), roi giu co 1.
+        const pop = t.age < 0.1 ? 1.3 - 0.3 * (t.age / 0.1) : 1;
+        o.text(t.text, s.x, s.y, t.color, Math.max(8, t.fontSize * 0.75 * pop), Math.min(1, t.alpha * 1.4));
       }
       // Audit2 4.1: panel/dialog mo thi an prompt E; co prompt E thi
       // checklist thu ve 1 dong (ui.setPromptNearby). promptScreen bi xoa o cuoi ham.
