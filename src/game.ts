@@ -2667,8 +2667,6 @@ export class Game {
             intactHouses: Math.max(0, totalHouses - this.floodedHouses.size),
             someoneAlive: this.people.some((v) => v.state !== 'TAKEN'),
             earned: this.player.cash - this.cashAtDusk,
-            // Audit 11.3: chuong vua qua lan dau (finishChapter chay SAU writeDawnPage nen tinh tu state san co).
-            chapterCleared: 0,
           },
           () => {
             this.player.cash += 15;
@@ -2747,7 +2745,7 @@ export class Game {
       for (const pd of this.paddies) pd.harvested = false;
       this.resolve = 'NONE';
       this.wildlife.layEggs();
-      this.requests = rollRequests((k) => this.requestAvailable(k), { chapter: 1, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
+      this.requests = rollRequests((k) => this.requestAvailable(k), { night: this.nightNumber, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
       if (this.requests.length) this.particles.spawnFloatingText(`${this.requests[0].who} nhờ: ${this.requests[0].text}`, this.player.x, this.player.y - 90, '#f0d8a0', 11);
       if (this.pen) {
         const pen = this.pen;
@@ -6668,7 +6666,7 @@ export class Game {
         const field = this.paddies[0] ? { x: this.paddies[0].x + this.paddies[0].w / 2, y: this.paddies[0].y + this.paddies[0].h + 50 } : { x: px + 300, y: py };
         this.ducks = placeFlock(7, field.x, field.y);
       }
-      this.requests = rollRequests((k) => this.requestAvailable(k), { chapter: 1, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
+      this.requests = rollRequests((k) => this.requestAvailable(k), { night: this.nightNumber, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
       this.narrator.reset();
       this.nightKillsTold = 0;
       this.narrator.say('START', true);

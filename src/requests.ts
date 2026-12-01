@@ -35,15 +35,15 @@ const CHAIN_STEPS: Omit<VillageRequest, 'progress' | 'done' | 'chainStep'>[] = [
   { kind: 'KILLS', who: 'Chú Sáu', text: 'đêm nay hạ 25 Người Chìm — chuỗi 3/3: giữ làng yên cho chuyến đi', goal: 25, reward: { cash: 150, charm: true } },
 ];
 
-/** Nhiem vu kho chi co o chuong cao: muc tieu lon hon, thuong xung dang hon. */
-const HARD_REQUESTS: { chapter: number; template: Omit<VillageRequest, 'progress' | 'done'> }[] = [
-  { chapter: 2, template: { kind: 'CRATE', who: 'Chú Bảy Đờn', text: 'vớt 3 thùng hàng trôi sông (rừng đước)', goal: 3, reward: { cash: 70, res: 'SAT', resN: 3 } } },
-  { chapter: 3, template: { kind: 'KILLS', who: 'Má Hai', text: 'đêm nay hạ 40 Người Chìm (hồ đen)', goal: 40, reward: { cash: 120, charm: true } } },
+/** M8: nhiem vu kho chi co khi dem du sau (vo tan): vot thung mo dem >=5, ha 40 mo dem >=10. */
+const HARD_REQUESTS: { minNight: number; template: Omit<VillageRequest, 'progress' | 'done'> }[] = [
+  { minNight: 5, template: { kind: 'CRATE', who: 'Chú Bảy Đờn', text: 'vớt 3 thùng hàng trôi sông', goal: 3, reward: { cash: 70, res: 'SAT', resN: 3 } } },
+  { minNight: 10, template: { kind: 'KILLS', who: 'Má Hai', text: 'đêm nay hạ 40 Người Chìm', goal: 40, reward: { cash: 120, charm: true } } },
 ];
 
 export interface RollRequestsOpts {
-  /** Chuong hien tai (1..3): mo nhiem vu kho tuong ung. */
-  chapter?: number;
+  /** Dem vua qua (so dem da tru): mo nhiem vu kho khi dem du lon. */
+  night?: number;
   /** Buoc chuoi tiep theo can giao (1..3); undefined = khong giao buoc chuoi sang nay. */
   chainStep?: number;
   /** Vong chuoi hien tai: thuong chuoi nhan 1 + 0,5*(vong-1). */
@@ -52,9 +52,9 @@ export interface RollRequestsOpts {
 
 export function rollRequests(available: (k: RequestKind) => boolean, opts: RollRequestsOpts = {}): VillageRequest[] {
   const pool = TEMPLATES.filter((t) => available(t.kind));
-  // Nhiem vu kho theo chuong: chi them khi chuong dat, van phai kha thi tren map.
+  // M8: nhiem vu kho theo dem (vo tan): vot thung mo dem >=5, ha 40 mo dem >=10.
   for (const h of HARD_REQUESTS) {
-    if ((opts.chapter ?? 1) >= h.chapter && available(h.template.kind)) pool.push(h.template);
+    if ((opts.night ?? 0) >= h.minNight && available(h.template.kind)) pool.push(h.template);
   }
   const out: VillageRequest[] = [];
   // Buoc chuoi luon duoc giao truoc (neu chua xong buoc hom truoc thi giao lai buoc do).

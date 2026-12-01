@@ -247,7 +247,6 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
     if (spec.id === 'gauge') p = { x: pierEnd.x - pierDir.dx * 30, y: pierEnd.y - pierDir.dy * 30 };
     else if (spec.id === 'note_pier') p = { x: pierEnd.x - pierDir.dx * 90, y: pierEnd.y - pierDir.dy * 90 };
     else if (k === 'BENCH') p = { x: village.x + Math.round(vr * 0.32), y: village.y - 48 };
-    else if (spec.id === 'mg_sign' || spec.id === 'src_gate') p = { x: village.x - Math.round(vr * 0.28), y: village.y + 30 };
     else if (spec.id === 'note_bottle' && holes[0]) {
       const h = holes[0];
       p = { x: Math.round(h.x + h.r * 0.75), y: Math.round(h.y + h.r * 0.2) };
@@ -275,18 +274,11 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
         return e > 0.22 && e < 0.4;
       }, 500 * S, 2000 * S, 380 * S);
       stamps.push({ x: p.x, y: p.y, r: 26, e: 0.24 });
-    } else if (k === 'SKIFF') {
-      p = spot((x, y) => {
-        const e = terrain0(x, y);
-        return e > 0.18 && e < 0.34;
-      }, 250 * S, 700 * S, 200 * S);
-      stamps.push({ x: p.x, y: p.y, r: 30, e: 0.26 });
     } else if (k === 'SURVIVOR') {
       // out past the water, on a hummock of their own
       p = spot((x, y) => chDist(x, y) > 160 * S, 800 * S, 1900 * S, 600 * S);
       rises.push({ x: p.x, y: p.y, r: 150 * S, top: 0.62 });
-    } else if (spec.id === 'src_bones' || spec.id === 'mg_nest') p = spot(dry, 1400 * S, 2600 * S, 500 * S);
-    else {
+    } else {
       // notes and the rest: dry ground, spread out
       p = spot((x, y) => dry(x, y) || terrain0(x, y) > 0.45, 450 * S, 1800 * S, 420 * S);
       if (!dry(p.x, p.y)) rises.push({ x: p.x, y: p.y, r: 90 * S, top: 0.62 });

@@ -77,7 +77,7 @@ export const JOURNAL_PAGES: JournalPage[] = [
   {
     id: 'source',
     title: 'Hộp sắt dưới cột đo nước',
-    text: 'Vạch 73. Nước chạm đúng vạch thì nắp hộp mới hở. Bên trong: cây súng bắn cá của ông Ba và tấm bản đồ vẽ tay — con sông ngược lên phía bắc, qua rừng đước, tới một vòng tròn đen ghi "Đầu Nguồn". Chương sau bắt đầu từ đó.',
+    text: 'Vạch 73. Nước chạm đúng vạch thì nắp hộp mới hở. Bên trong: cây súng bắn cá của ông Ba và tấm bản đồ vẽ tay — con sông ngược lên phía bắc, qua rừng đước, tới một vòng tròn đen ghi "Đầu Nguồn".',
   },
   {
     id: 'bench',
@@ -88,66 +88,6 @@ export const JOURNAL_PAGES: JournalPage[] = [
     id: 'adapt',
     title: 'Người Chìm biết học',
     text: 'Đêm qua đánh chúng kiểu gì, đêm nay chúng chịu được kiểu đó. Đổi cách đánh mỗi đêm — đừng để chúng quen tay.',
-  },
-  {
-    id: 'mg_arrival',
-    title: 'Bảng gỗ chợ nổi Rạch Đước',
-    text: 'Chợ nổi bỏ hoang, ghe còn neo mà không người. Rừng đước ở đây thấp hơn bến cũ — nước lên là ngập gần hết, chỉ còn mấy gò cao.',
-  },
-  {
-    id: 'mg_skiff',
-    title: 'Xuồng ba lá',
-    text: 'Chiếc xuồng nhỏ lật úp dưới bùn, chỉ lộ ra khi nước ròng. Có nó thì lạch sâu không còn cản bước — chèo nhanh như đi bộ.',
-  },
-  {
-    id: 'mg_tree',
-    title: 'Cây đước ngàn năm',
-    text: 'Rễ cây quấn cả một cái miếu nhỏ. Người xưa nói cây này giữ đất cho cả rừng. Dưới rễ có khắc: "Nước Đen sinh ra từ cái hồ không đáy ở đầu nguồn."',
-  },
-  {
-    id: 'mg_fisher',
-    title: 'Ông Năm câu cá',
-    text: 'Ông Năm kẹt trên gò bên kia lạch sâu. Về làng rồi, sáng nào ông cũng câu được ít cá đem đổi — thêm tiền và đạn mỗi bình minh.',
-  },
-  {
-    id: 'mg_nest',
-    title: 'Ổ Người Chìm',
-    text: 'Bùn ở đây lõm thành hình người nằm co, hàng chục cái. Ban ngày chúng ngủ dưới nước — càng ra xa làng, đêm xuống càng nhiều.',
-  },
-  {
-    id: 'mg_map',
-    title: 'Bản đồ thượng nguồn',
-    text: 'Ai đó vẽ tiếp con sông lên phía bắc: một cái hồ tròn đen kịt, giữa hồ có bàn thờ. Bên lề ghi: "Phải đợi nước ròng nhất, hoặc đóng băng mặt hồ."',
-  },
-  {
-    id: 'src_gate',
-    title: 'Cổng đình đổ nát',
-    text: 'Đây là nơi người ta tế sông từ trước khi có làng. Rêu đen phủ cả mái. Nước hồ không có sóng, không phản chiếu gì — kể cả trăng.',
-  },
-  {
-    id: 'src_bones',
-    title: 'Bờ bắc hồ Đen',
-    text: 'Đồ cúng mục nát xếp thành vòng. Nước Đen không phải bệnh. Nó là lời nguyền của một người mẹ mất con dưới sông, đòi cả vùng phải chìm theo.',
-  },
-  {
-    id: 'src_altar',
-    title: 'Bàn thờ giữa hồ',
-    text: 'Bát hương nguội lạnh từ lâu. Bạn thắp lại một nén. Mặt hồ khẽ rùng mình. Đêm nay, Mẹ Nước Đen sẽ tự trồi lên.',
-  },
-  {
-    id: 'src_sunken',
-    title: 'Ghe chìm dưới hồ Đen',
-    text: 'Mũi ghe nhô lên khỏi mặt hồ mỗi khi nước ròng. Trong khoang còn nguyên lưới và mấy hũ gạo — người chèo đã bỏ lại tất cả mà chạy về phía đền.',
-  },
-  {
-    id: 'src_well',
-    title: 'Giếng cổ đầu nguồn',
-    text: 'Giếng đào trước cả làng, nước trong veo dù hồ bên cạnh đen kịt. Dân làng tin nước giếng này rửa được lời nguyền — uống một ngụm là bớt sợ.',
-  },
-  {
-    id: 'src_fisher',
-    title: 'Bà Sáu câu cá',
-    text: 'Bà Sáu kẹt bên kia hồ từ hôm nước đen dâng. Bà bảo cá ở đây ăn mồi đen mà vẫn sống — ai câu được cá hồ Đen thì đem về làng đổi lấy tiền.',
   },
   {
     id: 'healer',

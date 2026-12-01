@@ -44,8 +44,6 @@ export interface DawnPageSnapshot {
   someoneAlive: boolean;
   /** Tiền kiếm thêm được trong đêm qua (tiền lúc bình minh trừ tiền lúc chập tối). */
   earned?: number;
-  /** Chuong vua qua lan dau tien o binh minh nay (0/khong co = khong phai lan dau). */
-  chapterCleared?: number;
 }
 
 function freshNightLog(): NightLog {
@@ -62,11 +60,6 @@ export const DIARY_FOLK_LINES = [
   'Có {n} người mới chèo ghe tới xin ở lại, xóm lại thêm tiếng người.',
   'Sáng ra thấy thêm {n} gương mặt lạ ở bến, toàn người chạy nạn nước đen.',
   'Xóm đón thêm {n} người mới, bà con chia nhau từng bó củi, từng nồi cháo.',
-];
-export const DIARY_CHAPTER_LINES = [
-  'Ba đêm đã qua, chương {ch} khép lại — lần đầu tiên xóm mình đi xa tới vậy.',
-  'Qua được chương {ch} rồi, con sông phía trước còn dài, mà lòng người thì nhẹ hẳn.',
-  'Chương {ch} xong, ngoại ghi lại đây để mai mốt con cháu còn nhớ xóm mình từng đi tới đâu.',
 ];
 export const DIARY_EMOTION_LINES = [
   'Ngoại ngồi bên đèn dầu, nghĩ tới mấy đứa nhỏ, lòng cứ bồn chồn không yên.',
@@ -157,7 +150,6 @@ export class Diary {
     if (L.flooded) lines.push(`Nước nổi lấy mất ${L.flooded} căn nhà.`);
     // Audit 11.3: cau bien the theo su kien dem (moi su kien 2-3 bien the, chon ngau nhien).
     if (L.bossKills > 0) lines.push(pick(DIARY_BOSS_LINES));
-    if (snap.chapterCleared) lines.push(pick(DIARY_CHAPTER_LINES).replace('{ch}', String(snap.chapterCleared)));
     if (L.folkJoined > 0) lines.push(pick(DIARY_FOLK_LINES).replace('{n}', String(L.folkJoined)));
     if (snap.festival !== 'NONE') lines.push('Hôm sau là ngày lễ, cả xóm nhóm bếp.');
     if (snap.deeds > 0) lines.push('Sổ công đức ghi thêm ' + snap.deeds + ' việc tốt, đủ thì ghé đình đổi bùa.');

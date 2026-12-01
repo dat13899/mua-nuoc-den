@@ -7,7 +7,6 @@ import {
   Diary,
   DIARY_BOSS_LINES,
   DIARY_FOLK_LINES,
-  DIARY_CHAPTER_LINES,
   DIARY_EMOTION_LINES,
   type DawnPageSnapshot,
 } from '../src/diary.ts';
@@ -57,20 +56,6 @@ const emotionOf = (page: string): string => {
   }
 }
 
-// 3. Lan dau qua chuong -> trang co cau chuong voi so chuong dung.
-{
-  for (let i = 0; i < 10; i++) {
-    const d = new Diary();
-    d.writeDawnPage(snap(3, { chapterCleared: 2 }), noop);
-    const p = d.lastPage() as string;
-    assert.ok(DIARY_CHAPTER_LINES.some((l) => p.includes(l.replace('{ch}', '2'))), `trang chuong lan ${i} thieu cau chuong 2: ${p}`);
-  }
-  // Khong phai lan dau (chapterCleared = 0) -> khong co cau chuong.
-  const d = new Diary();
-  d.writeDawnPage(snap(3, { chapterCleared: 0 }), noop);
-  assert.ok(!DIARY_CHAPTER_LINES.some((l) => (d.lastPage() as string).includes(l.replace('{ch}', '2'))), 'chapterCleared=0 ma van co cau chuong');
-}
-
 // 4. Dan moi toi -> trang co 1 trong 3 cau dan moi voi so nguoi dung.
 {
   for (let i = 0; i < 10; i++) {
@@ -112,10 +97,10 @@ const emotionOf = (page: string): string => {
 // 7. Wiring trong game.ts (source-assert).
 assert.ok(gameSrc.includes('if (z.type === ZombieType.BOSS) this.diary.noteBossKilled();'), 'onZombieKilled phai noteBossKilled khi ha boss');
 assert.ok(gameSrc.includes('this.diary.noteFolkJoined(add);'), 'recruitFolk phai noteFolkJoined');
-assert.ok(gameSrc.includes('chapterCleared: 0,'), 'writeDawnPage phai truyen chapterCleared = 0 (chi con 1 map, khong con qua chuong)');
 assert.ok(diarySrc.includes('DIARY_EMOTION_LINES.filter((e) => !this.recentEmotions.includes(e))'), 'cam xuc phai loai 3 cau gan nhat');
 assert.equal(DIARY_EMOTION_LINES.length, 8, 'can >= 6 cau cam xuc de xoay vong khong lap (hien 8)');
-assert.ok(DIARY_BOSS_LINES.length >= 2 && DIARY_FOLK_LINES.length >= 2 && DIARY_CHAPTER_LINES.length >= 2, 'moi su kien can >= 2 cau bien the');
+assert.ok(DIARY_BOSS_LINES.length >= 2 && DIARY_FOLK_LINES.length >= 2, 'moi su kien can >= 2 cau bien the');
+assert.ok(!diarySrc.includes('DIARY_CHAPTER_LINES') && !diarySrc.includes('chapterCleared'), 'M8: diary khong duoc con cau chuong');
 
 // 9. Audit 11.4: writeDawnPage gom kills/bossKills/folkJoined vao runLog.
 {
@@ -131,4 +116,4 @@ assert.ok(DIARY_BOSS_LINES.length >= 2 && DIARY_FOLK_LINES.length >= 2 && DIARY_
   assert.equal(d.runLog.kills, 0, '11.4: reset phai xoa kills');
   assert.equal(d.runLog.folkJoined, 0, '11.4: reset phai xoa folkJoined');
 }
-console.log('diary OK (boss/chuong/dan moi co cau bien the; cam xuc Ba Ngoai xoay 8 cau, khong lap trong 3 dem; runLog gom dem 11.4)');
+console.log('diary OK (boss/dan moi co cau bien the; cam xuc Ba Ngoai xoay 8 cau, khong lap trong 3 dem; runLog gom dem 11.4)');
