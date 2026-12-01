@@ -757,6 +757,18 @@ export function renderPoi(
       if (!poi.done) sparkle(ctx, x, y - 54, time, '#ffd27a');
       break;
     }
+    case 'RUINED_SHRINE': {
+      // V2-4: mieu do — chua trung tu thi nen tat, xong thi nen sang
+      PO.drawIsletShrine(ctx, x, y, poi.done);
+      if (!poi.done) sparkle(ctx, x, y - 54, time, '#ffd27a');
+      break;
+    }
+    case 'GROVE_SHRINE': {
+      // V2-4: mieu nho Rung Duoc — luc nao cung co the cung
+      PO.drawIsletShrine(ctx, x, y, true);
+      sparkle(ctx, x, y - 54, time, '#9fe8a8');
+      break;
+    }
     case 'SURVIVOR':
       drawVillager(ctx, x, y, poi.role ?? 'FISHER', time, poi.done);
       if (!poi.done) sparkle(ctx, x, y - 44, time, '#9fe8a8');

@@ -5234,6 +5234,52 @@ export class Game {
         say('+25 MÁU TỐI ĐA', '#ffd27a');
         this.sound.playPickup();
         break;
+      case 'RUINED_SHRINE': {
+        // V2-4: Mieu Hoang — trung tu 1 lan ($500 + 10 go, lam luc nao cung duoc),
+        // roi cung 10 Hon -> $60, 1 lan/ngay, chi ban ngay.
+        if (!poi.done) {
+          const v = this.meta.data.village;
+          if (this.player.cash < 500 || v.wood < 10) {
+            say('Trùng tu miếu cần $500 + 10 gỗ', '#f87171');
+          } else {
+            this.player.cash -= 500;
+            v.wood -= 10;
+            poi.done = true;
+            this.sound.playAchievement();
+            this.ui.showEventBanner('🏚️ Miếu Hoang đã trùng tu xong: mái ngói mới, bát nhang sạch. Sáng ra cúng 10 Hồn, Mẹ Nước Đen phù hộ $60.', 6000);
+            say('Miếu đã trùng tu!');
+          }
+        } else if (this.dayCycle.isNight) {
+          say('Đêm rồi — sáng hãy cúng miếu', '#f0c040');
+        } else if (this.mieuOfferNight === this.nightNumber) {
+          say('Hôm nay đã cúng rồi', '#f0c040');
+        } else if (this.meta.data.meta.hon < 10) {
+          say('Cúng miếu cần 10 Hồn', '#f87171');
+        } else {
+          this.meta.data.meta.hon -= 10;
+          this.player.cash += 60;
+          this.mieuOfferNight = this.nightNumber;
+          this.sound.playPickup();
+          say('+$60 · Mẹ Nước Đen chứng');
+        }
+        break;
+      }
+      case 'GROVE_SHRINE': {
+        // V2-4: mieu nho Rung Duoc — cung 5 Hon -> danh manh +10% dem nay, 1 lan/ngay.
+        if (this.groveOfferNight === this.nightNumber) {
+          say('Hôm nay đã cúng rồi', '#f0c040');
+        } else if (this.meta.data.meta.hon < 5) {
+          say('Cúng miếu nhỏ cần 5 Hồn', '#f87171');
+        } else {
+          this.meta.data.meta.hon -= 5;
+          this.shrineBuff = { damageMult: 1.1 };
+          this.shrineBuffNight = this.nightNumber;
+          this.groveOfferNight = this.nightNumber;
+          this.sound.playAchievement();
+          say('Miếu chứng: đêm nay đánh mạnh hơn 10%');
+        }
+        break;
+      }
       case 'SURVIVOR': {
         poi.done = true;
         const home =
@@ -5351,6 +5397,10 @@ export class Game {
         return 'E: LỤC GHE';
       case 'SHRINE':
         return poi.done ? (this.dayCycle.isNight ? (!this.bellRung ? 'E: ĐÁNH CHUÔNG' : 'Chuông miếu (mỗi đêm một lần)') : this.talismanDay === this.nightNumber ? 'Mai vẽ bùa tiếp' : 'E: VẼ BÙA ($15)') : 'E: THẮP NHANG';
+      case 'RUINED_SHRINE':
+        return !poi.done ? 'E: TRÙNG TU MIẾU ($500 + 10 GỖ)' : this.dayCycle.isNight ? 'Miếu đã trùng tu (sáng cúng tiếp)' : this.mieuOfferNight === this.nightNumber ? 'Đã cúng hôm nay' : 'E: CÚNG MIẾU (10 HỒN → $60)';
+      case 'GROVE_SHRINE':
+        return this.groveOfferNight === this.nightNumber ? 'Đã cúng hôm nay' : 'E: CÚNG MIẾU NHỎ (5 HỒN → ĐÁNH MẠNH +10% ĐÊM NAY)';
       case 'SURVIVOR':
         return 'E: CỨU NGƯỜI';
       case 'LANTERN':
@@ -5938,6 +5988,10 @@ export class Game {
     this.blessingApplied = null;
     this.dishBuff = null;
     this.dishBuffNight = -1;
+    this.shrineBuff = null;
+    this.shrineBuffNight = -1;
+    this.mieuOfferNight = -1;
+    this.groveOfferNight = -1;
     this.hordeAdaptation = 'NONE';
     this.nightKills = { FIRE: 0, SHOCK: 0, BLAST: 0, LEAD: 0 };
     this.lastHitBy = 'không rõ';
@@ -11157,6 +11211,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         d.palms.push({ x: s.x, y: s.y, kind: 'MANGROVE' });
         this.parallax.trees.push({ id: d.palms.length, x: s.x, y: s.y, kind: 'MANGROVE' });
       }
+      // V2-4: mieu nho Rung Duoc — cung 5 Hon -> danh manh +10% dem nay
+      const g = this.drySpotInRect(rect, 120, placed);
+      if (g) d.pois.push({ id: 'rungduoc-shrine', kind: 'GROVE_SHRINE', x: g.x, y: g.y, elev: d.elevationAt(g.x, g.y), done: false });
     } else if (sc.def.id === 'baiCan') {
       // Bai can: 6 dua (PALM — ban duoc bang sung, 3 trai/cay) + xac ghe
       for (let i = 0; i < 6; i++) {
@@ -11172,8 +11229,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // Ho Den: ruong den lon (+$250) — thuong mo vung muon nhat
       const c = this.drySpotInRect(rect, 120, placed);
       if (c) d.pois.push({ id: 'hoden-cache', kind: 'BIG_CACHE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
+    } else if (sc.def.id === 'mieuHoang') {
+      // Mieu Hoang: mieu do — trung tu $500 + 10 go, roi cung 10 Hon -> $60/ngay
+      const c = this.drySpotInRect(rect, 120, placed);
+      if (c) d.pois.push({ id: 'mieuhoang-shrine', kind: 'RUINED_SHRINE', x: c.x, y: c.y, elev: d.elevationAt(c.x, c.y), done: false });
     }
-    // benPhu: ben + thuong nhan o V2-3; mieuHoang: mieu do o V2-4.
+    // benPhu: ben + thuong nhan o V2-3.
   }
 
   /** Diem kho trong rect (depthAt 0, cao do >= 0.15), cach cac diem da dat. */
@@ -16955,25 +17016,36 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private blessingApplied: { dmg: number; rof: number; maxHp: number } | null = null;
   /** Audit 10.6: cache hiệu quả phước đêm nay — nightBlessingEffects() trước đây
    * merge buff món ăn lại 5+ lần/khung; giờ chỉ merge khi đêm/phước/buff đổi. */
-  private blessingEffectsCache: { night: number; blessing: NightBlessingId | null; boost: boolean; dish: Partial<BlessingEffects> | null; dishNight: number; effects: BlessingEffects } | null = null;
+  private blessingEffectsCache: { night: number; blessing: NightBlessingId | null; boost: boolean; dish: Partial<BlessingEffects> | null; dishNight: number; shrine: Partial<BlessingEffects> | null; shrineNight: number; effects: BlessingEffects } | null = null;
   /** Audit 2.6: buff mon an dem nay (gop vao nightBlessingEffects, het dem la het). */
   private dishBuff: Partial<BlessingEffects> | null = null;
   private dishBuffNight = -1;
+  /** V2-4: phuoc nho mieu Rung Duoc (5 Hon, 1 dem) + ngay cung 2 mieu. */
+  private shrineBuff: Partial<BlessingEffects> | null = null;
+  private shrineBuffNight = -1;
+  private mieuOfferNight = -1;
+  private groveOfferNight = -1;
 
   /** Hiệu quả phước đêm nay (mặc định = không đổi khi chưa chọn) + buff món ăn đêm nay. */
   private nightBlessingEffects(): BlessingEffects {
     const raw = this.nightBlessing ? NIGHT_BLESSING_DEFS[this.nightBlessing].effects : BLESSING_EFFECTS_DEFAULT;
     const base = this.nightBlessingOfferedBoost && this.nightBlessing ? boostBlessingEffects(raw) : raw; // H7 3.6
-    if (!this.dishBuff || this.dishBuffNight !== this.nightNumber) return base;
-    // Audit 10.6: chi merge buff mon an khi dem/phuoc/buff doi (goi 5+ lan/khung).
+    // V2-4: gop them phuoc nho mieu Rung Duoc (chi dem cung) cung cach nhu buff mon an.
+    const dish = this.dishBuff && this.dishBuffNight === this.nightNumber ? this.dishBuff : null;
+    const shrine = this.shrineBuff && this.shrineBuffNight === this.nightNumber ? this.shrineBuff : null;
+    if (!dish && !shrine) return base;
+    // Audit 10.6: chi merge buff khi dem/phuoc/buff doi (goi 5+ lan/khung).
     const c = this.blessingEffectsCache;
-    if (c && c.night === this.nightNumber && c.blessing === this.nightBlessing && c.boost === this.nightBlessingOfferedBoost && c.dish === this.dishBuff && c.dishNight === this.dishBuffNight) return c.effects;
+    if (c && c.night === this.nightNumber && c.blessing === this.nightBlessing && c.boost === this.nightBlessingOfferedBoost && c.dish === dish && c.dishNight === this.dishBuffNight && c.shrine === shrine && c.shrineNight === this.shrineBuffNight) return c.effects;
     const merged: BlessingEffects = { ...base };
-    for (const [k, v] of Object.entries(this.dishBuff)) {
-      const key = k as keyof BlessingEffects;
-      merged[key] = (k.endsWith('Mult') ? (merged[key] as number) * (v as number) : (merged[key] as number) + (v as number)) as never;
+    for (const buff of [dish, shrine]) {
+      if (!buff) continue;
+      for (const [k, v] of Object.entries(buff)) {
+        const key = k as keyof BlessingEffects;
+        merged[key] = (k.endsWith('Mult') ? (merged[key] as number) * (v as number) : (merged[key] as number) + (v as number)) as never;
+      }
     }
-    this.blessingEffectsCache = { night: this.nightNumber, blessing: this.nightBlessing, boost: this.nightBlessingOfferedBoost, dish: this.dishBuff, dishNight: this.dishBuffNight, effects: merged };
+    this.blessingEffectsCache = { night: this.nightNumber, blessing: this.nightBlessing, boost: this.nightBlessingOfferedBoost, dish, dishNight: this.dishBuffNight, shrine, shrineNight: this.shrineBuffNight, effects: merged };
     return merged;
   }
 

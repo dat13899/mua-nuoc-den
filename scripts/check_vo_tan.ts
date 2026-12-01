@@ -278,4 +278,37 @@ function mulberry32(seed: number): () => number {
   ok(gameSrc.includes("dot(v.x, v.y, '#f0c040', s)"), 'minimap chua ve dot sap Ben Phu');
 }
 
+// --- 10. V2-4: 2 mieu (text lock) ---
+{
+  const root10 = new URL('..', import.meta.url).pathname;
+  const gameSrc = fs.readFileSync(root10 + 'src/game.ts', 'utf8');
+  const renderSrc = fs.readFileSync(root10 + 'src/delta_render.ts', 'utf8');
+  const chaptersSrc = fs.readFileSync(root10 + 'src/delta_chapters.ts', 'utf8');
+  const worldSrc = fs.readFileSync(root10 + 'src/delta_world.ts', 'utf8');
+  ok(chaptersSrc.includes("'RUINED_SHRINE'"), 'PoiKind chua co RUINED_SHRINE');
+  ok(chaptersSrc.includes("'GROVE_SHRINE'"), 'PoiKind chua co GROVE_SHRINE');
+  ok(worldSrc.includes("poi.kind !== 'RUINED_SHRINE'"), 'findInteractable chua giu mieu da trung tu tuong tac duoc');
+  ok(gameSrc.includes('shrineBuff'), 'game.ts chua co shrineBuff');
+  ok(gameSrc.includes('shrineBuffNight'), 'game.ts chua co shrineBuffNight');
+  ok(gameSrc.includes('mieuOfferNight'), 'game.ts chua co mieuOfferNight');
+  ok(gameSrc.includes('groveOfferNight'), 'game.ts chua co groveOfferNight');
+  ok(gameSrc.includes('damageMult: 1.1'), 'phuoc mieu nho khong dung danh manh +10%');
+  ok(gameSrc.includes("'rungduoc-shrine'"), 'Rung Duoc chua co mieu nho');
+  ok(gameSrc.includes("'mieuhoang-shrine'"), 'Mieu Hoang chua co mieu do');
+  ok(gameSrc.includes('TRÙNG TU MIẾU ($500 + 10 GỖ)'), 'thieu prompt trung tu mieu');
+  ok(gameSrc.includes('CÚNG MIẾU (10 HỒN → $60)'), 'thieu prompt cung mieu Hoang');
+  ok(gameSrc.includes('CÚNG MIẾU NHỎ (5 HỒN → ĐÁNH MẠNH +10% ĐÊM NAY)'), 'thieu prompt cung mieu nho');
+  ok(gameSrc.includes('this.player.cash < 500 || v.wood < 10'), 'gia trung tu mieu khong dung $500 + 10 go');
+  ok(gameSrc.includes('this.meta.data.meta.hon -= 10'), 'cung mieu Hoang chua tru 10 Hon');
+  ok(gameSrc.includes('this.player.cash += 60'), 'cung mieu Hoang chua cong $60');
+  ok(gameSrc.includes('this.meta.data.meta.hon -= 5'), 'cung mieu nho chua tru 5 Hon');
+  ok(gameSrc.includes('this.shrineBuffNight = this.nightNumber'), 'cung mieu nho chua ghi dem phuoc');
+  ok(gameSrc.includes('this.groveOfferNight = this.nightNumber'), 'cung mieu nho chua chot 1 lan/ngay');
+  ok(gameSrc.includes('this.mieuOfferNight = this.nightNumber'), 'cung mieu Hoang chua chot 1 lan/ngay');
+  ok(renderSrc.includes("case 'RUINED_SHRINE'"), 'renderPoi chua ve RUINED_SHRINE');
+  ok(renderSrc.includes("case 'GROVE_SHRINE'"), 'renderPoi chua ve GROVE_SHRINE');
+  ok(gameSrc.includes('c.shrine === shrine'), 'cache nightBlessingEffects chua tinh shrineBuff');
+  ok(gameSrc.includes('this.shrineBuff = null'), 'startNewRun chua reset shrineBuff');
+}
+
 if (fails.length) { console.error('check_vo_tan: FAIL\n- ' + fails.join('\n- ')); process.exit(1); }
