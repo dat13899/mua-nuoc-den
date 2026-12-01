@@ -896,6 +896,114 @@ export class Zombie {
     }
   }
 
+  // A326 — overlay trang thai "song" (theo pixelfx status/burning + status/frozen):
+  // lua: luoi lua o 4 diem nong + khoi mong + tia lua, bung len moi 0,6s (tick flare);
+  // bang: duong xi bang moc tu vien ngoai + cot bang o chan + tuyet tren dau/vai
+  // + bang treo duoi cam/tay + hoi tho + run moi ~1s. Ve bang fillRect trong khong
+  // gian cuc bo cua render() (goc 0,0 = chan, y am huong len), chi dung mau da co
+  // trong file (khoa mau check_assetsweep_g1). Tint phang van giu lam nen lua/bang
+  // (pixelfx cung flash ca than moi tick) — overlay la phan "song" them vao.
+  private renderBurningOverlay(ctx: CanvasRenderingContext2D, drawW: number, drawH: number): void {
+    const t = this.animClock;
+    const top = -drawH + 8;
+    // 4 diem nong: dinh dau, 2 vai, bung (nhu pixelfx: hair/shoulder/back/sleeve)
+    const spots = [
+      { x: 0, y: top + 2, ph: 0 },
+      { x: -Math.round(drawW * 0.28), y: top + Math.round(drawH * 0.28), ph: 1.7 },
+      { x: Math.round(drawW * 0.28), y: top + Math.round(drawH * 0.28), ph: 3.1 },
+      { x: 0, y: top + Math.round(drawH * 0.55), ph: 4.4 },
+    ];
+    // Flare moi 0,6s: lua bung len roi diu (exp decay theo pha tick)
+    const tickPh = (t % 0.6) / 0.6;
+    const flare = Math.exp(-tickPh / 0.18);
+    for (const sp of spots) {
+      const flick = 0.8 + 0.2 * Math.sin(t * 13 + sp.ph * 5);
+      const h = Math.max(3, Math.round((4 + 2.5 * flare) * flick));
+      const lean = Math.round(Math.sin(t * 7 + sp.ph * 3));
+      const x = Math.round(sp.x) + lean;
+      const y = Math.round(sp.y);
+      // Luoi lua 3 lop: goc do cam -> than cam -> chop vang
+      ctx.fillStyle = '#ff8a3a';
+      ctx.fillRect(x - 1, y - h, 2, h);
+      ctx.fillStyle = '#ff5a3c';
+      ctx.fillRect(x - 1, y - 3, 3, 3);
+      ctx.fillStyle = '#ffd27a';
+      ctx.fillRect(x, y - h - 1, 1, 2);
+      // Khoi mong bay len, mo dan theo do cao
+      const rise = (t * 9 + sp.ph * 7) % 12;
+      ctx.globalAlpha = 0.35 * (1 - rise / 12);
+      ctx.fillStyle = '#8a8a70';
+      ctx.fillRect(x - 2, y - 4 - Math.round(rise), 2, 2);
+      ctx.globalAlpha = 1;
+      // Tia lua 1px bay cheo len, chi hien nua chu ky
+      const sparkPh = (t * 3 + sp.ph) % 1;
+      if (sparkPh < 0.5) {
+        ctx.fillStyle = '#ffb84d';
+        ctx.fillRect(x + 2 - Math.round(sparkPh * 4), y - 6 - Math.round(sparkPh * 10), 1, 1);
+      }
+    }
+  }
+
+  private renderFrozenOverlay(ctx: CanvasRenderingContext2D, drawW: number, drawH: number): void {
+    const t = this.animClock;
+    const top = -drawH + 8;
+    const hw = Math.round(drawW / 2);
+    // Run moi ~1s (nhu pixelfx SHIVER): lech ngang 1px trong 0,22s dau chu ky
+    const shiver = (t % 1) < 0.22 ? (Math.floor(t * 50) % 2 ? 1 : -1) : 0;
+    ctx.save();
+    ctx.translate(shiver, 0);
+    // Duong xi bang: 3 nhanh moc tu vien ngoai vao — than cheo 3px + 2 nhanh phu
+    ctx.fillStyle = '#bdeef7';
+    const ferns = [
+      { x: -hw + 3, y: top + Math.round(drawH * 0.30), dx: 1, dy: -1 },
+      { x: hw - 4, y: top + Math.round(drawH * 0.48), dx: -1, dy: -1 },
+      { x: -hw + 5, y: top + Math.round(drawH * 0.62), dx: 1, dy: 1 },
+    ];
+    for (const f of ferns) {
+      ctx.fillRect(f.x, f.y, 1, 1);
+      ctx.fillRect(f.x + f.dx, f.y + f.dy, 1, 1);
+      ctx.fillRect(f.x + f.dx * 2, f.y + f.dy * 2, 1, 1);
+      ctx.fillRect(f.x + f.dx, f.y, 1, 1);
+      ctx.fillRect(f.x, f.y + f.dy, 1, 1);
+    }
+    // Tuyet dong tren dinh dau + 2 vai
+    ctx.fillRect(-Math.round(hw * 0.45), top, Math.round(hw * 0.9), 1);
+    ctx.fillRect(-hw + 2, top + Math.round(drawH * 0.26), 6, 1);
+    ctx.fillRect(hw - 8, top + Math.round(drawH * 0.26), 6, 1);
+    // Bang treo: duoi cam + 2 tay — dai 3-4px, dai ra roi ngan lai theo chu ky
+    const icicles = [
+      { x: 0, y: top + Math.round(drawH * 0.16), ph: 0 },
+      { x: -hw + 3, y: top + Math.round(drawH * 0.42), ph: 1.3 },
+      { x: hw - 4, y: top + Math.round(drawH * 0.42), ph: 2.6 },
+    ];
+    for (const ic of icicles) {
+      const len = 3 + (Math.sin(t * 2 + ic.ph) > 0 ? 1 : 0);
+      ctx.fillStyle = '#bdeef7';
+      ctx.fillRect(ic.x, ic.y, 1, len);
+      ctx.fillStyle = '#6fb8d8';
+      ctx.fillRect(ic.x + 1, ic.y, 1, Math.max(1, len - 2));
+    }
+    // Hoi tho tu mieng giua 2 con run (pha 0,35-0,8 cua chu ky 1s)
+    const breathPh = t % 1;
+    if (breathPh > 0.35 && breathPh < 0.8) {
+      const rise = Math.round((breathPh - 0.35) * 6);
+      ctx.globalAlpha = 0.4 * (1 - (breathPh - 0.35) / 0.45);
+      ctx.fillStyle = '#bdeef7';
+      ctx.fillRect(2, top + Math.round(drawH * 0.14) - rise, 2, 1);
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    // Cot bang 2 ben chan + lop suong tren mat dat (khong run theo than)
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = '#6fb8d8';
+    ctx.fillRect(-hw - 1, -8, 2, 8);
+    ctx.fillRect(hw - 1, -8, 2, 8);
+    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = '#bdeef7';
+    ctx.fillRect(-hw, -1, drawW, 1);
+    ctx.globalAlpha = 1;
+  }
+
   render(
     ctx: CanvasRenderingContext2D,
     playerPos?: { x: number; y: number },
@@ -1121,8 +1229,13 @@ export class Zombie {
 
     // Status tints and the hit flash use the sheet's baked silhouettes, so they hug the figure
     if (hasSheet && pSheet) {
-      if (this.freezeTimer > 0) GameAssets.drawTint(ctx, pSheet, 'ice', frame, drawW, drawH, 2, 0.5);
-      else if (this.isBurning) GameAssets.drawTint(ctx, pSheet, 'fire', frame, drawW, drawH, 2, 0.35 + 0.15 * Math.sin(this.animClock * 20));
+      if (this.freezeTimer > 0) {
+        GameAssets.drawTint(ctx, pSheet, 'ice', frame, drawW, drawH, 2, 0.5);
+        this.renderFrozenOverlay(ctx, drawW, drawH);
+      } else if (this.isBurning) {
+        GameAssets.drawTint(ctx, pSheet, 'fire', frame, drawW, drawH, 2, 0.35 + 0.15 * Math.sin(this.animClock * 20));
+        this.renderBurningOverlay(ctx, drawW, drawH);
+      }
       if (this.hurtFlashTimer > 0) GameAssets.drawTint(ctx, pSheet, 'white', frame, drawW, drawH, 2, 0.85);
     }
     // What each drowned one was wearing when the river took it (hidden under hit flashes)

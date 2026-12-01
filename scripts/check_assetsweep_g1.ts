@@ -25,6 +25,18 @@ assert.ok(zb.includes('G1-07'), 'G1-07: phai co vien sang dem cho 4 loai toi mau
 assert.ok(zb.includes("this.type === ZombieType.WALKER ||"), 'G1-07: phai liet ke WALKER');
 assert.ok(zb.includes('fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), 3);'), 'G1-07: vien dau phai day 3px (cu 2px)');
 
+// --- A326: overlay chay/dong bang song (pixelfx status/burning + status/frozen) ---
+assert.ok(zb.includes('private renderBurningOverlay'), 'A326: phai co renderBurningOverlay');
+assert.ok(zb.includes('private renderFrozenOverlay'), 'A326: phai co renderFrozenOverlay');
+assert.ok(zb.includes('this.renderBurningOverlay(ctx, drawW, drawH);'), 'A326: chay phai ve overlay khi isBurning');
+assert.ok(zb.includes('this.renderFrozenOverlay(ctx, drawW, drawH);'), 'A326: dong bang phai ve overlay khi freezeTimer > 0');
+assert.ok(zb.includes("drawTint(ctx, pSheet, 'fire', frame, drawW, drawH, 2, 0.35"), 'A326: tint lua van giu lam nen flash than (pixelfx flash moi tick)');
+assert.ok(zb.includes("drawTint(ctx, pSheet, 'ice', frame, drawW, drawH, 2, 0.5)"), 'A326: tint bang van giu lam nen lanh than');
+assert.ok(zb.includes('#2de2e6'), 'A326: thanh mau cyan khi dong bang van giu (zombie.ts: HP bar)');
+for (const c of ['#ff5a3c', '#ff8a3a', '#ffd27a', '#ffb84d', '#8a8a70', '#bdeef7', '#6fb8d8']) {
+  assert.ok((BASELINE_COLORS['src/zombie.ts'] as string[]).includes(c), `A326: mau overlay ${c} phai la mau da co trong zombie.ts`);
+}
+
 // --- Ky luat mau: khong mau moi, khong #ffffff ---
 const HEX_RE = /#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
 const norm = (raw: string) => {
