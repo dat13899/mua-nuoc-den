@@ -167,7 +167,9 @@ const EXPECTED_COLORS: [string, number][] = [
   ['STALKER', colorCount((g) => drawCrawler(g, { w: 26, h: 17, body: '#2f4038', roots: true, kind: 'stalker' }, 0), 52, 34)],
   ['BURROWER', colorCount((g) => drawCrawler(g, { w: 28, h: 18, body: '#4a3826', roots: true, kind: 'burrower' }, 0), 56, 36)],
 ];
-const BASELINE_FRAME_COLORS: Record<string, number> = { WALKER: 16, RUNNER: 17, GRABBER: 16, DIVER: 14, CHARGER: 13, TANK: 17, EXPLODER: 17, STALKER: 14, BURROWER: 14 };
+const BASELINE_FRAME_COLORS: Record<string, number> = { WALKER: 16, RUNNER: 17, GRABBER: 16, DIVER: 15, CHARGER: 13, TANK: 17, EXPLODER: 17, STALKER: 14, BURROWER: 14 };
+// DIVER 14 -> 15 (sau nghiem thu mat): soc sang FL (= DELTA_PALETTE.drownedFleshLight,
+// mau ramp co san, khong phai mau moi — palette tong van 2358) de binh hoi doc ra.
 for (const [name, n] of EXPECTED_COLORS) {
   console.log(`mau/frame ${name}: ${n} (khoa ${BASELINE_FRAME_COLORS[name]})`);
   assert.strictEqual(n, BASELINE_FRAME_COLORS[name], `G1-01: ${name} doi so mau rieng ${n} != ${BASELINE_FRAME_COLORS[name]}`);

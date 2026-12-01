@@ -521,6 +521,7 @@ export function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
     // bung — ca noc that co gai; giu bung vang (tin hieu manh nhat nhom).
     g.fx(hcx - 1, hcy - 1, 2, 2, '#eaff9a');
     g.fx(hcx + 2, hcy - 1, 2, 2, '#eaff9a');
+    g.fx(hcx + 1, hcy - 1, 1, 2, FDD); // khe toi giua 2 mat (de len mat mac dinh)
     const ey = top + Math.round(o.torsoH * 0.6);
     g.line(cx - 3, ey - 3, cx - 3, ey - 6, TOOTH);
     g.line(cx + 5, ey - 2, cx + 5, ey - 5, TOOTH);
@@ -528,11 +529,14 @@ export function drawDrowned(g: Pix, o: DrownedOpts, f: number) {
     g.px(cx + 5, ey - 5, TOOTH);
   }
   if (o.variant === 'diver') {
-    // Binh hoi tren lung: than binh dung + van tren dinh + day dan toi mieng (G1-04)
+    // Binh hoi tren lung: than binh dung co soc sang doc + van tren dinh
+    // + day gap khuc dan toi mieng (G1-04) — phai doc ra binh, khong phai gu toi.
     g.ellipse(cx - 3, top + 2, 3, 4, FDD);
+    g.rect(cx - 5, top, 1, 6, FL); // soc sang doc than binh
     g.rect(cx - 4, top - 2, 2, 2, TOOTH); // van binh
     g.px(cx - 3, top - 3, TOOTH);
-    g.line(cx - 3, top - 2, hcx - 1, hcy + 1, DRIP); // day hoi
+    g.line(cx - 3, top - 2, hcx - 3, hcy - 2, DRIP); // day hoi (gap khuc)
+    g.line(hcx - 3, hcy - 2, hcx - 1, hcy + 1, DRIP);
     // Bong bong TO 2x2, 4-5 bong (cu chi 1px, khong thay o co choi)
     for (let k = 0; k < 4; k++) g.fx(hcx - 2 + k * 2, hcy - 4 - ((f + k * 2) % 4), 2, 2, DRIP);
     g.fx(hcx + 4, hcy - 6 - (f % 3), 2, 2, DRIP);
