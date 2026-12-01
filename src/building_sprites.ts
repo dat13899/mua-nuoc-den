@@ -64,12 +64,12 @@ export function drawDinhSprite(ctx: Ctx, x: number, y: number, lv: number, night
     for (let jx = -W / 2 + 12; jx < W / 2 - 8; jx += 12) s('#4a443c', jx, -14, 0.5, Hd(12)); // mach be da 1-world
     if (lv === 0) {
       // only the tall timber frame waiting for walls and a roof, up to the top beam
-      for (let k = 0; k < 4; k++) r('#6a4424', -W / 2 + 12 + k * ((W - 24) / 3), -300, 10, 286);
+      for (let k = 0; k < 4; k++) r('#6a4a2a', -W / 2 + 12 + k * ((W - 24) / 3), -300, 10, 286);
       for (let k = 0; k < 4; k++) s('#4a2a12', -W / 2 + 15 + k * ((W - 24) / 3), -298, 0.5, Hd(280)); // van go cot khung 1-world
       r('#5a3a1e', -W / 2 + 2, -300, W - 4, 14);
       r('#c8b890', -24, -286, 48, 10);
       if (nest) {
-        r('#6a4a28', -W / 2 + 14, -286, 12, 4);
+        r('#6a4a2a', -W / 2 + 14, -286, 12, 4);
         r('#4a3218', -W / 2 + 15, -285, 10, 2);
         r('#3a4a5a', -W / 2 + 15, -290, 3, 3);
         r('#3a4a5a', -W / 2 + 20, -290, 3, 3);
@@ -79,7 +79,7 @@ export function drawDinhSprite(ctx: Ctx, x: number, y: number, lv: number, night
       return;
     }
     // red columns and the dark hall inside
-    r('#2a1810', -W / 2 + 8, -14 - H, W - 16, H);
+    r('#241a12', -W / 2 + 8, -14 - H, W - 16, H);
     for (let k = 0; k <= lv + 2; k++) {
       const cx = -W / 2 + 10 + Math.round(k * ((W - 26) / (lv + 2)));
       r('#8a2a1e', cx, -14 - H, 6, H);
@@ -109,11 +109,25 @@ export function drawDinhSprite(ctx: Ctx, x: number, y: number, lv: number, night
     r('#4a3a2a', -W / 2 + 20, ridge, W - 40, 6);
     s('#8a6a4a', -W / 2 + 20, ridge, Wd(W - 40), 0.5); // diem sang song mai 1-world
     if (lv >= 5) {
-      r('#e8e0c8', -4, ridge - 10, 8, 8);
-      s('#ffffff', -2, ridge - 8, 0.5, 2); // diem sang vien ngoc 1-world
+      r('#e8dcc0', -4, ridge - 10, 8, 8);
+      s('#fff6e0', -2, ridge - 8, 0.5, 2); // diem sang vien ngoc 1-world
       for (const sx of [-1, 1]) {
-        for (let k = 0; k < 5; k++) r('#3a7a5a', sx * (10 + k * 5) - 2, ridge - 4 - (k % 2) * 3, 5, 4);
-        for (let k = 0; k < 5; k++) s('#5aaa7a', sx * (10 + k * 5), ridge - 3 - (k % 2) * 3, 0.5, 0.5); // vay rong 1-world
+        // G2: rong noc — dau huong ve vien ngoc (sung vang, mat vang, ham
+        // duoi) + than uon nho dan ve duoi co vay vang + duoi cong. Cu la
+        // 5 hinh chu nhat xanh deu nhau, doc nhu sau xanh.
+        r('#21422a', sx * 8 - 3, ridge - 8, 6, 5); // dau
+        s('#e8c050', sx * 11, ridge - 11, 0.5, 3); // sung
+        s('#f2d070', sx * 7, ridge - 7, 0.5, 0.5); // mat
+        s('#21422a', sx * 6, ridge - 4, 2, 0.5); // ham duoi
+        const seg: [number, number, number][] = [[14, 4, 4], [19, 3, 3], [24, 3, 3], [29, 2, 2]];
+        for (let i = 0; i < seg.length; i++) {
+          const [dx, w, h] = seg[i];
+          const sy = ridge - 4 - (i % 2) * 3; // than uon len/xuong xen ke
+          r('#3a7a5a', sx * dx - 2, sy, w, h);
+          s('#e8c050', sx * dx, sy - 1, 0.5, 0.5); // vay lung vang
+          s('#162b1b', sx * dx - 2, sy + h, w, 0.5); // bung toi
+        }
+        r('#3a7a5a', sx * 33 - 2, ridge - 9, 2, 4); // duoi cong len
       }
     }
     if (lv >= 2) {
@@ -132,7 +146,7 @@ export function drawDinhSprite(ctx: Ctx, x: number, y: number, lv: number, night
       r('#c8321e', 20, -34, 12, 18);
       r('#e8c050', 20, -34, 12, 2);
       r('#e8c050', 20, -18, 12, 2);
-      r('#f0e8d0', 23, -30, 6, 10);
+      r('#ece4d2', 23, -30, 6, 10);
     }
     // lanterns
     for (const lx of [-W / 2 + 14, W / 2 - 20]) {
@@ -141,12 +155,12 @@ export function drawDinhSprite(ctx: Ctx, x: number, y: number, lv: number, night
     }
     // Vong 17 — to yen duoi mai hien ben trai
     if (nest) {
-      r('#6a4a28', -W / 2 + 4, roofY + 2, 12, 4);
+      r('#6a4a2a', -W / 2 + 4, roofY + 2, 12, 4);
       r('#4a3218', -W / 2 + 5, roofY + 3, 10, 2);
       r('#3a4a5a', -W / 2 + 5, roofY - 2, 3, 3);
       r('#3a4a5a', -W / 2 + 10, roofY - 2, 3, 3);
-      r('#f0e8d0', -W / 2 + 6, roofY - 1, 1, 1);
-      r('#f0e8d0', -W / 2 + 11, roofY - 1, 1, 1);
+      r('#ece4d2', -W / 2 + 6, roofY - 1, 1, 1);
+      r('#ece4d2', -W / 2 + 11, roofY - 1, 1, 1);
       s('#c8a878', -W / 2 + 6, roofY + 3, 0.5, 1); // cong rom to yen 1-world
       s('#c8a878', -W / 2 + 9, roofY + 3, 0.5, 1);
     }
@@ -169,7 +183,7 @@ export function drawStageSprite(ctx: Ctx, x: number, y: number, sw: number) {
     const s = (c: string, rx: number, ry: number, w: number, h: number) => p.rect(X(rx), Y(ry), w, h, c);
     // platform, posts, red valance and side curtains
     r('#3a2410', -60, -24, 120, 24);
-    r('#6a4424', -58, -24, 116, 4);
+    r('#6a4a2a', -58, -24, 116, 4);
     s('#2a1808', -58, -20, Wd(112), 0.5); // mach ngang van san 1-world
     for (let fx = -52; fx < 56; fx += 12) s('#2a1808', fx, -24, 0.5, Hd(20)); // mach doc van san 1-world
     for (const lx of [-58, 54]) r('#5a3a1e', lx, -100, 4, 76);
@@ -181,13 +195,13 @@ export function drawStageSprite(ctx: Ctx, x: number, y: number, sw: number) {
     r('#c8281e', 50, -90, 10, 60);
     for (let fy = -88; fy < -32; fy += 10) { s('#8a1a12', -60, fy, Wd(8), 0.5); s('#8a1a12', 50, fy, Wd(8), 0.5); } // nep ngang rem ben 1-world
     // the two players, a red-faced general and a white-faced villain, sparring
-    for (const [px, face, robe] of [[-18 + sw, '#c8281e', '#2a6a3a'], [18 - sw, '#f0f0e8', '#3a3a8a']] as const) {
-      r('#14100c', px - 7, -62, 14, 38);
+    for (const [px, face, robe] of [[-18 + sw, '#c8281e', '#2a6a3a'], [18 - sw, '#eef4e0', '#3a3a8a']] as const) {
+      r('#1a1008', px - 7, -62, 14, 38);
       r(robe, px - 5, -58, 10, 32);
       r('#e8c050', px - 5, -46, 10, 3);
       r(face, px - 4, -70, 8, 8);
-      r('#1a0a04', px - 3, -68, 2, 2);
-      r('#1a0a04', px + 1, -68, 2, 2);
+      r('#1a1008', px - 3, -68, 2, 2);
+      r('#1a1008', px + 1, -68, 2, 2);
       r('#e8c050', px - 6, -74, 12, 4);
       s('#7a1a10', px - 2, -64, Wd(4), 0.5); // mieng dien vien 1-world
       // four banner flags on the back

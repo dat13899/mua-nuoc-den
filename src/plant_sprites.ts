@@ -57,13 +57,13 @@ export function drawLotus(ctx: Ctx, x: number, y: number, seed: number, ripe: bo
       const a = k * 2.4 + seed;
       const lx = 24 + Math.cos(a) * (4 + k * 2.2);
       const ly = 20 + Math.sin(a) * (2 + k * 1.1);
-      pad(p, lx, ly, 3.5 + rnd(seed + k) * 2, k % 2 ? '#3e7a32' : '#4e8a3a');
+      pad(p, lx, ly, 3.5 + rnd(seed + k) * 2, k % 2 ? '#3e7a32' : '#548a34');
     }
     // tall stalks: a pink bloom, a half-open bud and a seed pod (fresh green or picked brown)
     const stalks: [number, number, number][] = [[18, 4, 0], [27, 2, 1], [33, 7, 2]];
     for (const [sx, top, kind] of stalks) {
       const tx = sx + (bob ? 1 : 0) * (kind === 1 ? 1 : 0);
-      p.line(sx, 20, tx, top + 3, '#3a6a2a');
+      p.line(sx, 20, tx, top + 3, '#3a6628');
       if (kind === 0) {
         p.ball(tx, top + 1, 3, 2.4, '#e88aa8');
         p.ball(tx, top, 1.6, 1.4, '#f8c8d8');
@@ -91,7 +91,7 @@ export function drawRauMuong(ctx: Ctx, x: number, y: number, seed: number, fresh
   const b = bake(`raumuong|${seed % 4}|${fresh ? 1 : 0}`, 80, 36, 40, 28, (p) => {
     p.zoom(2);
     // runners trailing over the water, arrow-shaped leaves up on hollow stems, a few pale trumpets
-    for (let k = 0; k < 5; k++) p.line(4 + k * 7, 14, 10 + k * 6, 12 + (k % 2), '#5a8a3a');
+    for (let k = 0; k < 5; k++) p.line(4 + k * 7, 14, 10 + k * 6, 12 + (k % 2), '#5a8a3e');
     for (let k = 0; k < 14; k++) {
       const lx = 3 + Math.round(rnd(seed + k) * 33);
       const ly = 6 + Math.round(rnd(seed * 3 + k) * 7);
@@ -105,7 +105,7 @@ export function drawRauMuong(ctx: Ctx, x: number, y: number, seed: number, fresh
         p.px(lx + 2, ly - 4 - tall, '#d8b8e0');
       }
     }
-    p.rect(4, 14.5, 32, 0.5, '#3a6a2e'); // gan than bo rau muong
+    p.rect(4, 14.5, 32, 0.5, '#3e6a32'); // gan than bo rau muong
     p.px(12.5, 7.5, '#c8f0d8'); p.px(25.5, 9.5, '#c8f0d8'); // giot suong tren la
   });
   blit(ctx, b, x, y, false, 1);
@@ -162,8 +162,8 @@ export function drawDienDien(ctx: Ctx, x: number, y: number, seed: number, bloom
       const lx = 4 + Math.round(rnd(seed + k) * 22) + sw;
       const ly = 4 + Math.round(rnd(seed * 5 + k) * 16);
       // a frond: a midrib with paired leaflets
-      p.line(lx - 2, ly, lx + 2, ly - 1, '#3e6a2a');
-      p.px(lx - 1, ly - 1, '#5a8a3a');
+      p.line(lx - 2, ly, lx + 2, ly - 1, '#3a6628');
+      p.px(lx - 1, ly - 1, '#5a8a3e');
       p.px(lx + 1, ly + 1, '#4a7a32');
       p.px(lx, ly - 2, '#6a9a44');
     }
@@ -177,7 +177,7 @@ export function drawDienDien(ctx: Ctx, x: number, y: number, seed: number, bloom
         p.px(fx + 1, fy + 2, '#ffd020');
       }
     }
-    p.rect(15.5, 12.5, 0.5, 13, '#6a5230'); // van vo than dien dien
+    p.rect(15.5, 12.5, 0.5, 13, '#6a4a2a'); // van vo than dien dien
     if (bloom) { p.px(10.5, 9.5, '#fff080'); p.px(18.5, 12.5, '#fff080'); } // nhuy hoa vang
   });
   blit(ctx, b, x, y, false, 1);
@@ -200,13 +200,13 @@ export function drawHyacinth(ctx: Ctx, x: number, y: number, seed: number, size:
     }
     if (!stranded) {
       // a spike of lilac flowers with a yellow eye on the top petal
-      p.line(20, 14, 20, 4, '#2e5a24');
+      p.line(20, 14, 20, 4, '#2e5228');
       for (let k = 0; k < 4; k++) {
         p.ball(19 + (k % 2) * 2, 3 + k * 2, 1.6, 1.2, k % 2 ? '#b89ad8' : '#c8aae4');
       }
       p.fx(20, 3, 1, 1, '#f0d040');
     }
-    p.rect(18, 18.5, 0.5, 3, '#3a2a1a'); p.rect(22, 18.5, 0.5, 3, '#3a2a1a'); // re chim luc binh
+    p.rect(18, 18.5, 0.5, 3, '#34281a'); p.rect(22, 18.5, 0.5, 3, '#34281a'); // re chim luc binh
     if (!stranded) { p.px(20.5, 6.5, '#8a6ab8'); p.px(19.5, 5.5, '#e8c8f0'); } // gan canh hoa tim
   });
   blit(ctx, b, x, y + bob, false, 1);
@@ -218,13 +218,13 @@ export function drawMushroom(ctx: Ctx, x: number, y: number, seed: number) {
   const b = bake(`shroom|${seed % 3}`, 24, 24, 12, 22, (p) => {
     p.zoom(2);
     // a cluster of pale termite mushrooms: thin stems, wide flat caps
-    p.line(3, 11, 3, 5, '#e8e0c8', 1);
-    p.line(8, 11, 8, 4, '#e8e0c8', 1);
-    p.ellipse(3, 4, 3, 2, '#f0e8d8');
+    p.line(3, 11, 3, 5, '#e8dcc0', 1);
+    p.line(8, 11, 8, 4, '#e8dcc0', 1);
+    p.ellipse(3, 4, 3, 2, '#ece4d2');
     p.ellipse(8, 3, 4, 2, '#e8dcc0');
     p.dither(1, 2, 10, 2, '#c8b890', 2);
     p.px(2.5, 3.5, '#b8a878'); p.px(8.5, 2.5, '#b8a878'); // dom mu tren mu nam
-    p.rect(3, 6.5, 0.5, 4, '#d8c8a8'); p.rect(8, 5.5, 0.5, 5, '#d8c8a8'); // mang nam
+    p.rect(3, 6.5, 0.5, 4, '#d8d0b0'); p.rect(8, 5.5, 0.5, 5, '#d8d0b0'); // mang nam
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -238,7 +238,7 @@ export function drawMango(ctx: Ctx, x: number, y: number, ready: boolean, growin
       return;
     }
     const h = ready ? 16 : 8;
-    p.line(12, 28, 12, 28 - h, '#6a4a28', 2);
+    p.line(12, 28, 12, 28 - h, '#6a4a2a', 2);
     p.ellipse(12, 28 - h, ready ? 13 : 8, ready ? 5 : 3, '#3a7a2a'); // G2 S4: tan xoe ngang thap
     p.ellipse(12, 28 - h - 1, ready ? 9 : 5, 3, '#4a9a3a');
     if (ready) {
@@ -287,7 +287,7 @@ export function drawDurian(ctx: Ctx, x: number, y: number, growing: boolean, fru
       return;
     }
     // short thick trunk, wide dark crown, big spiky yellow-green fruits hanging under it
-    p.line(15, 38, 15, 20, '#5a3a22', 3);
+    p.line(15, 38, 15, 20, '#5a3a1e', 3);
     p.ellipse(12, 15, 10, 6, '#2a5a1e'); // G2 S4: tang 2 tang la (lech trai/phai)
     p.ellipse(18, 10, 10, 5, '#3a7a2a');
     p.ellipse(15, 20, 8, 4, '#2a5a1e'); // tang duoi
@@ -303,7 +303,7 @@ export function drawDurian(ctx: Ctx, x: number, y: number, growing: boolean, fru
       p.px(fx - 2, fy + 3, '#8a7a2a');
       p.px(fx + 2, fy + 3, '#8a7a2a');
     }
-    p.rect(14.5, 24.5, 0.5, 13, '#3a2412'); // van vo than sau rieng
+    p.rect(14.5, 24.5, 0.5, 13, '#3a2410'); // van vo than sau rieng
     if (fruits > 0) { p.px(10.5, 24.5, '#8a7a2a'); p.px(9.5, 28.5, '#8a7a2a'); p.px(20.5, 27.5, '#8a7a2a'); } // gai sau rieng
   });
   blit(ctx, b, x, y, false, 1);
@@ -347,7 +347,7 @@ export function drawChili(ctx: Ctx, x: number, y: number, growing: boolean, read
     } else {
       p.px(9, 20, '#7ac85a');
       p.px(17, 20, '#7ac85a');
-      p.px(13, 16, '#e8f0e0');
+      p.px(13, 16, '#eef4e0');
     }
     p.rect(8, 18.5, 10, 0.5, '#1e4a16'); // gan la ot
     if (ready) { p.px(7.5, 21.5, '#ff8060'); p.px(13.5, 23.5, '#ff8060'); p.rect(13, 19.5, 0.5, 3, '#1e4a16'); } // bong ot + cuong
@@ -359,7 +359,7 @@ export function drawStarApple(ctx: Ctx, x: number, y: number, fruits: number) {
   const b = bake(`starapple|${fruits}`, 60, 76, 30, 74, (p) => {
     p.zoom(2);
     // round-crowned tree with glossy leaves; pale purple-green fruits hang under the crown
-    p.line(15, 36, 15, 18, '#5a3a22', 3);
+    p.line(15, 36, 15, 18, '#5a3a1e', 3);
     p.ellipse(15, 14, 13, 8, '#2a6a2a');
     p.ellipse(15, 10, 9, 6, '#3a8a3a');
     p.dither(4, 8, 22, 7, '#1e4a1e', 4);
@@ -380,7 +380,7 @@ export function drawStarApple(ctx: Ctx, x: number, y: number, fruits: number) {
       p.ball(fx, fy - 1, 2, 2, '#c8a8e8');
       p.px(fx, fy - 4, '#6a4a2a');
     }
-    p.rect(14.5, 22.5, 0.5, 13, '#3a2412'); // van vo vu sua
+    p.rect(14.5, 22.5, 0.5, 13, '#3a2410'); // van vo vu sua
     if (fruits > 0) { p.px(10.5, 23.5, '#d8b8f0'); p.px(20.5, 26.5, '#d8b8f0'); } // dom vo vu sua
   });
   blit(ctx, b, x, y, false, 1);
@@ -411,12 +411,12 @@ export function drawStarfruit(ctx: Ctx, x: number, y: number, growing: boolean, 
       const pods: [number, number][] = [[6, 18], [14, 20], [22, 18], [10, 14], [18, 14]];
       for (const [px, py] of pods) {
         p.ball(px, py, 2, 3, '#c8e85a');
-        p.fx(px, py - 1, 1, 1, '#f0ffb0');
+        p.fx(px, py - 1, 1, 1, '#f2ffb0');
       }
     } else {
       p.px(9, 12, '#7ac85a');
       p.px(19, 12, '#7ac85a');
-      p.px(14, 8, '#e8f0e0');
+      p.px(14, 8, '#eef4e0');
     }
     p.px(14, 7.5, '#6ab84a'); // la non khe
     if (ready) { p.px(6.5, 17.5, '#e8ffb0'); p.px(14.5, 19.5, '#e8ffb0'); p.rect(14, 15.5, 0.5, 4, '#8a9a3a'); } // go mui khe
@@ -430,9 +430,9 @@ export function drawBitterHerb(ctx: Ctx, x: number, y: number, leaves: number) {
     // low clump of bitter herb: serrated dark leaves, pale shoots when fresh leaves are out
     const dirs: [number, number, number][] = [[-10, -12, 1], [-5, -16, 0], [0, -18, 1], [5, -16, 0], [10, -12, 1], [-7, -7, 0], [7, -7, 0]];
     for (const [dx, dy, fresh] of dirs) {
-      p.line(14, 22, 14 + dx, 22 + dy, fresh && leaves > 0 ? '#8ac85a' : '#2a5a24', 2);
+      p.line(14, 22, 14 + dx, 22 + dy, fresh && leaves > 0 ? '#8ac85a' : '#2e5228', 2);
       p.px(14 + dx, 22 + dy, fresh && leaves > 0 ? '#c8e88a' : '#1e4a1a');
-      p.px(14 + dx - 1, 22 + dy + 2, fresh && leaves > 0 ? '#7ab84a' : '#2a5a24');
+      p.px(14 + dx - 1, 22 + dy + 2, fresh && leaves > 0 ? '#7ab84a' : '#2e5228');
     }
     p.ball(14, 21, 3, 2, '#1e4a1a');
     p.dither(7, 20, 14, 2, '#3a7a30', 2);
@@ -466,7 +466,7 @@ export function drawSoDua(ctx: Ctx, x: number, y: number, flowers: number) {
   const b = bake(`sodua|${flowers}`, 52, 68, 26, 66, (p) => {
     p.zoom(2);
     // sesbania tree: slender trunk, feathery crown, white flowers
-    p.line(13, 32, 13, 12, '#6a4a28', 3);
+    p.line(13, 32, 13, 12, '#6a4a2a', 3);
     p.ellipse(13, 9, 11, 5, '#3a7a2a');
     p.ellipse(13, 6, 8, 4, '#4a9a3a');
     p.dither(5, 5, 16, 4, '#2a6a1e', 2);
@@ -516,7 +516,7 @@ export function drawTurmeric(ctx: Ctx, x: number, y: number, plantedDay: number,
   const b = bake('turmeric|' + (plantedDay < 0 ? 0 : ready ? 2 : 1), 60, 48, 30, 46, (p) => {
     p.zoom(2);
     p.dither(4, 17, 22, 4, '#7a5a34', 2);
-    p.dither(6, 19, 18, 2, '#5a4024', 2);
+    p.dither(6, 19, 18, 2, '#5a3a1e', 2);
     if (plantedDay < 0) {
       p.line(6, 17, 24, 17, '#4a3218', 1);
       return;
@@ -541,7 +541,7 @@ export function drawSweetPotato(ctx: Ctx, x: number, y: number, plantedDay: numb
     p.zoom(2);
     // sweet-potato bed: a raised earth mound with furrows; vines when growing, tubers when ready
     p.dither(4, 16, 22, 4, '#7a5a34', 2);
-    p.dither(6, 18, 18, 2, '#5a4024', 2);
+    p.dither(6, 18, 18, 2, '#5a3a1e', 2);
     if (plantedDay < 0) {
       p.line(6, 16, 24, 16, '#4a3218', 1);
       return;
@@ -567,7 +567,7 @@ export function drawBanTree(ctx: Ctx, x: number, y: number, grown: boolean, frui
     if (!grown) {
       // a young ban sapling: two shoots and a breathing root
       p.line(13, 32, 12, 22, '#4a7a2a', 2);
-      p.line(13, 32, 15, 24, '#5a8a32', 2);
+      p.line(13, 32, 15, 24, '#548a34', 2);
       p.ellipse(12, 20, 3, 2, '#6aa83e');
       p.ellipse(15, 22, 3, 2, '#5a9a34');
       p.rect(10, 31, 2, 2, '#8a6a3a');
@@ -575,7 +575,7 @@ export function drawBanTree(ctx: Ctx, x: number, y: number, grown: boolean, frui
     }
     // grown ban: leaning trunk, round canopy, breathing roots poking out of the mud
     p.line(13, 32, 11, 14, '#5a4028', 3);
-    p.line(11, 14, 9, 8, '#6a4a30', 2);
+    p.line(11, 14, 9, 8, '#6a4a2a', 2);
     p.ellipse(13, 8, 11, 6, '#2a6a24');
     p.ellipse(13, 5, 8, 4, '#3a8a30');
     p.dither(6, 4, 14, 4, '#1e4a1a', 4); // G2 S3: dither thua
@@ -588,9 +588,9 @@ export function drawBanTree(ctx: Ctx, x: number, y: number, grown: boolean, frui
       p.fx(18, 8, 2, 2, '#c8d878');
       p.fx(12, 12, 2, 2, '#a8b858');
     }
-    p.rect(11.5, 18.5, 0.5, 13, '#3a2716'); // van than cay ban
+    p.rect(11.5, 18.5, 0.5, 13, '#3a2410'); // van than cay ban
     p.px(13, 6.5, '#5a9a44'); // la non
-    p.px(5.5, 30.5, '#9a7a4a'); p.px(20.5, 30.5, '#9a7a4a'); // re tho non
+    p.px(5.5, 30.5, '#9a7550'); p.px(20.5, 30.5, '#9a7550'); // re tho non
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -601,11 +601,11 @@ export function drawTurtleNest(ctx: Ctx, x: number, y: number) {
     // a scraped mound of mud, a few eggs peeping out, flipper tracks back down to the water
     p.ball(13, 6, 9, 3, '#5a4430');
     p.dither(5, 4, 16, 4, '#6a523a', 2);
-    p.ball(11, 4, 1.6, 1.4, '#f0e8d8');
-    p.ball(14, 4, 1.6, 1.4, '#e8e0cc');
+    p.ball(11, 4, 1.6, 1.4, '#ece4d2');
+    p.ball(14, 4, 1.6, 1.4, '#ece4d2');
     for (let k = 1; k < 9; k++) {
-      p.rect(8 - (k % 2), 9 + k * 3, 3, 1, '#3a2c1e');
-      p.rect(16 + (k % 2), 10 + k * 3, 3, 1, '#3a2c1e');
+      p.rect(8 - (k % 2), 9 + k * 3, 3, 1, '#34281a');
+      p.rect(16 + (k % 2), 10 + k * 3, 3, 1, '#34281a');
       p.px(13, 9 + k * 3, '#4a3a28');
     }
     p.px(11.5, 3.5, '#c8b890'); p.px(14.5, 3.5, '#c8b890'); // vet nut vo trung
@@ -629,7 +629,7 @@ export function drawWaterLily(ctx: Ctx, x: number, y: number, seed: number, time
   ctx.restore();
   const b = bake(`waterLily|${seed % 3}`, 48, 32, 24, 24, (p) => {
     p.zoom(2);
-    pad(p, 12, 10, 9, '#4a7a3a');
+    pad(p, 12, 10, 9, '#457a40');
     // five pale pink petals around a yellow heart
     const py = 5;
     p.ball(12, py, 2, 2, '#f0b8c8');
@@ -653,9 +653,9 @@ export function drawGourd(ctx: Ctx, x: number, y: number, growing: boolean, read
       bareMound(p, 16, 26);
       return;
     }
-    p.line(5, 28, 9, 8, '#5a3a22', 2);
-    p.line(27, 28, 23, 8, '#5a3a22', 2);
-    p.line(5, 10, 27, 10, '#5a3a22', 2);
+    p.line(5, 28, 9, 8, '#5a3a1e', 2);
+    p.line(27, 28, 23, 8, '#5a3a1e', 2);
+    p.line(5, 10, 27, 10, '#5a3a1e', 2);
     p.ellipse(10, 7, 6, 4, '#2a6a1e');
     p.ellipse(20, 6, 6, 4, '#2a6a1e');
     p.ellipse(15, 9, 5, 3, '#3a8a2a');
@@ -683,9 +683,9 @@ export function drawGac(ctx: Ctx, x: number, y: number, growing: boolean, ready:
       bareMound(p, 16, 30);
       return;
     }
-    p.line(6, 32, 10, 10, '#5a3a22', 2);
-    p.line(26, 32, 22, 10, '#5a3a22', 2);
-    p.line(6, 12, 26, 12, '#5a3a22', 2);
+    p.line(6, 32, 10, 10, '#5a3a1e', 2);
+    p.line(26, 32, 22, 10, '#5a3a1e', 2);
+    p.line(6, 12, 26, 12, '#5a3a1e', 2);
     p.dither(5, 4, 22, 8, '#3a8a2a', 4); // G2 S3: dither thua
     p.ellipse(12, 8, 6, 4, '#2a6a1e');
     p.ellipse(20, 7, 6, 4, '#2a6a1e');
@@ -724,7 +724,7 @@ export function drawLemongrass(ctx: Ctx, x: number, y: number, stalks: number) {
       const sx = 9 + i * 6;
       p.box(sx, 20, 3, 5, '#e8d8a0');
       p.box(sx, 20, 3, 2, '#f0e8c0');
-      p.px(sx + 1, 23, '#c8a860');
+      p.px(sx + 1, 23, '#c8a060');
     }
     p.rect(15, 8.5, 0.5, 16, '#2a6a1e'); // gan la sa
     p.px(7.5, 9.5, '#a8e88a'); // dot la non
@@ -741,9 +741,9 @@ export function drawRambutan(ctx: Ctx, x: number, y: number, growing: boolean, f
       bareMound(p, 17, 40);
       return;
     }
-    p.line(17, 42, 17, 22, '#5a3a22', 4);
-    p.line(17, 22, 12, 14, '#5a3a22', 2);
-    p.line(17, 22, 22, 14, '#5a3a22', 2);
+    p.line(17, 42, 17, 22, '#5a3a1e', 4);
+    p.line(17, 22, 12, 14, '#5a3a1e', 2);
+    p.line(17, 22, 22, 14, '#5a3a1e', 2);
     p.ellipse(17, 13, 15, 9, '#2a6a1e');
     p.ellipse(17, 9, 11, 6, '#3a8a2a');
     p.dither(4, 7, 26, 7, '#1e4a16', 4);
@@ -770,7 +770,7 @@ export function drawRambutan(ctx: Ctx, x: number, y: number, growing: boolean, f
       p.px(fx - 4, fy + 2, '#e8705a');
       p.px(fx + 4, fy + 2, '#e8705a');
     }
-    p.rect(16.5, 26.5, 0.5, 15, '#3a2412'); // van vo chom chom
+    p.rect(16.5, 26.5, 0.5, 15, '#3a2410'); // van vo chom chom
     if (fruits > 0) { p.px(11.5, 27.5, '#f0705a'); p.px(10.5, 30.5, '#a82820'); p.px(23.5, 31.5, '#f0705a'); } // long mem qua
   });
   blit(ctx, b, x, y, false, 1);
@@ -785,9 +785,9 @@ export function drawJackfruit(ctx: Ctx, x: number, y: number, growing: boolean, 
       return;
     }
     // thick straight trunk, wide dark crown, huge bumpy jackfruits hanging under it
-    p.line(17, 42, 17, 20, '#5a3a22', 4);
-    p.line(17, 20, 12, 12, '#5a3a22', 2);
-    p.line(17, 20, 22, 12, '#5a3a22', 2);
+    p.line(17, 42, 17, 20, '#5a3a1e', 4);
+    p.line(17, 20, 12, 12, '#5a3a1e', 2);
+    p.line(17, 20, 22, 12, '#5a3a1e', 2);
     p.ellipse(14, 11, 11, 7, '#2a5a1e'); // G2 S4: tang 2 tang la (lech trai/phai)
     p.ellipse(20, 7, 11, 5, '#3a7a2a');
     p.ellipse(17, 18, 8, 4, '#2a5a1e'); // tang duoi
@@ -796,7 +796,7 @@ export function drawJackfruit(ctx: Ctx, x: number, y: number, growing: boolean, 
       const fx = 11 + i * 12;
       const fy = 28 + (i % 2) * 4;
       p.ball(fx, fy, 5, 7, '#8aa83a');
-      p.ball(fx, fy - 2, 4, 4, '#a8c85a');
+      p.ball(fx, fy - 2, 4, 4, '#a8cc5e');
       p.px(fx - 4, fy - 2, '#5a7a22');
       p.px(fx + 4, fy - 2, '#5a7a22');
       p.px(fx, fy - 5, '#5a7a22');
@@ -804,7 +804,7 @@ export function drawJackfruit(ctx: Ctx, x: number, y: number, growing: boolean, 
       p.px(fx + 3, fy + 4, '#5a7a22');
       p.px(fx, fy + 1, '#6a8a2a');
     }
-    p.rect(16.5, 26.5, 0.5, 15, '#3a2412'); // van vo mit
+    p.rect(16.5, 26.5, 0.5, 15, '#3a2410'); // van vo mit
     if (fruits > 0) { p.px(11.5, 27.5, '#c8e87a'); p.px(10.5, 30.5, '#6a8a2a'); p.px(23.5, 31.5, '#c8e87a'); } // gai mit
   });
   blit(ctx, b, x, y, false, 1);
@@ -818,11 +818,11 @@ export function drawRamie(ctx: Ctx, x: number, y: number, leaves: number) {
     const dirs = [[-12, -15, 1], [-6, -19, 0], [0, -21, 1], [6, -19, 0], [12, -15, 1], [-9, -9, 0], [9, -9, 0]];
     for (const d of dirs) {
       const dx = d[0], dy = d[1], fresh = d[2];
-      p.line(15, 24, 15 + dx, 24 + dy, fresh && leaves > 0 ? '#5a9a4a' : '#2a5a26', 2);
+      p.line(15, 24, 15 + dx, 24 + dy, fresh && leaves > 0 ? '#5a9a4a' : '#2e5228', 2);
       p.px(15 + dx, 24 + dy, fresh && leaves > 0 ? '#c8e8c8' : '#1e4a1e');
       p.px(15 + Math.floor(dx / 2), 24 + Math.floor(dy / 2), '#3a7a34');
     }
-    p.ball(15, 23, 3, 2, '#224a1e');
+    p.ball(15, 23, 3, 2, '#284a1e');
     p.dither(8, 22, 14, 2, '#4a8a3a', 2);
     p.rect(15, 5.5, 0.5, 18, '#1e4a1e'); // gan la gai
     p.px(3.5, 9.5, '#c8e8c8'); p.px(26.5, 9.5, '#c8e8c8'); // mat duoi bac
@@ -840,7 +840,7 @@ export function drawHogPlum(ctx: Ctx, x: number, y: number, growing: boolean, re
       return;
     }
     // small round-crowned tree; sour green-yellow hog plums hang in clusters when ready
-    p.line(14, 32, 14, 18, '#5a3a22', 3);
+    p.line(14, 32, 14, 18, '#5a3a1e', 3);
     p.ellipse(14, 15, 14, 5, '#2a6a1e'); // G2 S4: tan xoe ngang thap
     p.ellipse(14, 12, 10, 4, '#3a8a2a');
     p.dither(4, 8, 20, 6, '#1e4a16', 4);
@@ -853,7 +853,7 @@ export function drawHogPlum(ctx: Ctx, x: number, y: number, growing: boolean, re
     } else {
       p.px(10, 20, '#7ac85a');
       p.px(18, 20, '#7ac85a');
-      p.px(14, 14, '#e8f0e0');
+      p.px(14, 14, '#eef4e0');
     }
     p.px(14, 8.5, '#6ab84a'); // la non coc
     if (ready) { p.px(8.5, 21.5, '#d8e88a'); p.px(14.5, 23.5, '#d8e88a'); p.rect(14, 18.5, 0.5, 5, '#8a9a3a'); } // cuong chum coc
@@ -891,9 +891,9 @@ export function drawTamarind(ctx: Ctx, x: number, y: number, growing: boolean, r
     p.line(15, 36, 15, 20, '#4a3020', 3);
     p.line(15, 20, 9, 12, '#4a3020', 2);
     p.line(15, 20, 21, 12, '#4a3020', 2);
-    p.ellipse(15, 12, 13, 6, '#3a6a2a');
+    p.ellipse(15, 12, 13, 6, '#3a6628');
     p.ellipse(15, 8, 9, 5, '#4a8a34');
-    p.dither(4, 7, 22, 5, '#2a4a1e', 4);
+    p.dither(4, 7, 22, 5, '#284a1e', 4);
     // G2 S4 (ru): la ru xuong duoi mep tan — soi la treo + dot la o dau soi
     p.line(7, 14, 7, 18, '#2a6a2a', 1);
     p.px(7, 18, '#3a8a3a');
@@ -905,15 +905,15 @@ export function drawTamarind(ctx: Ctx, x: number, y: number, growing: boolean, r
       const pods = [[8, 22], [14, 25], [21, 22], [11, 18], [18, 18]];
       for (const pr of pods) {
         p.line(pr[0], pr[1] - 3, pr[0], pr[1], '#8a6a3a', 1);
-        p.ball(pr[0], pr[1], 2, 4, '#a8804a');
+        p.ball(pr[0], pr[1], 2, 4, '#a8884a');
         p.fx(pr[0], pr[1] - 2, 1, 1, '#c8a060');
       }
     } else {
       p.px(10, 20, '#7ac85a');
       p.px(20, 20, '#7ac85a');
     }
-    p.rect(14.5, 24.5, 0.5, 11, '#2a1a10'); // van vo me
-    if (ready) { p.px(8, 22.5, '#6a4a22'); p.px(14, 25.5, '#6a4a22'); p.px(21, 22.5, '#6a4a22'); } // hat trong qua me
+    p.rect(14.5, 24.5, 0.5, 11, '#241a12'); // van vo me
+    if (ready) { p.px(8, 22.5, '#6a4a2a'); p.px(14, 25.5, '#6a4a2a'); p.px(21, 22.5, '#6a4a2a'); } // hat trong qua me
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -923,8 +923,8 @@ export function drawLongan(ctx: Ctx, x: number, y: number, fruits: number) {
   const b = bake('longan|' + fruits, 60, 76, 30, 74, (p) => {
     p.zoom(2);
     // round-crowned tree with glossy leaves; small brown-yellow longan clusters hang under it
-    p.line(15, 36, 15, 18, '#5a3a22', 3);
-    p.ellipse(15, 14, 13, 8, '#2a5a22');
+    p.line(15, 36, 15, 18, '#5a3a1e', 3);
+    p.ellipse(15, 14, 13, 8, '#2e5228');
     p.ellipse(15, 10, 9, 6, '#3a7a2a');
     p.dither(4, 8, 22, 7, '#1e4a1e', 4);
     // G2 S4 (ru): la ru xuong duoi mep tan — soi la treo + dot la o dau soi
@@ -958,9 +958,9 @@ export function drawPomelo(ctx: Ctx, x: number, y: number, growing: boolean, fru
       bareMound(p, 18, 42);
       return;
     }
-    p.line(18, 44, 18, 24, '#5a3a22', 4);
-    p.line(18, 24, 13, 16, '#5a3a22', 2);
-    p.line(18, 24, 23, 16, '#5a3a22', 2);
+    p.line(18, 44, 18, 24, '#5a3a1e', 4);
+    p.line(18, 24, 13, 16, '#5a3a1e', 2);
+    p.line(18, 24, 23, 16, '#5a3a1e', 2);
     p.ellipse(15, 14, 12, 8, '#2a6a1e'); // G2 S4: tang 2 tang la (lech trai/phai)
     p.ellipse(21, 10, 12, 6, '#3a8a2a');
     p.ellipse(18, 20, 9, 4, '#2a6a1e'); // tang duoi
@@ -974,7 +974,7 @@ export function drawPomelo(ctx: Ctx, x: number, y: number, growing: boolean, fru
       p.px(fx + 5, fy - 1, '#6a8a22');
       p.px(fx, fy - 6, '#e8f8a0');
     }
-    p.rect(17.5, 30.5, 0.5, 13, '#3a2412'); // van vo buoi
+    p.rect(17.5, 30.5, 0.5, 13, '#3a2410'); // van vo buoi
     if (fruits > 0) { p.px(12.5, 29.5, '#e8f8a0'); p.px(25.5, 33.5, '#e8f8a0'); p.px(11.5, 32.5, '#6a8a22'); } // dom vo buoi
   });
   blit(ctx, b, x, y, false, 1);
@@ -997,7 +997,7 @@ export function drawGuava(ctx: Ctx, x: number, y: number, growing: boolean, read
       for (let i = 0; i < 3; i++) {
         const fx = 11 + i * 7;
         const fy = 28 + (i % 2) * 3;
-        p.ball(fx, fy, 4, 4, '#a8c85a');
+        p.ball(fx, fy, 4, 4, '#a8cc5e');
         p.ball(fx, fy - 1, 3, 3, '#d8e89a');
         p.px(fx, fy - 5, '#6a8a22');
       }
@@ -1048,7 +1048,7 @@ export function drawLaLot(ctx: Ctx, x: number, y: number, leaves: number) {
     for (let i = 0; i < xs.length; i++) {
       const lx = xs[i];
       const ly = 22 - (i % 3) * 4;
-      p.ellipse(lx, ly, 6, 4, i % 2 ? '#2a5a22' : '#3a7a2a');
+      p.ellipse(lx, ly, 6, 4, i % 2 ? '#2e5228' : '#3a7a2a');
       p.ellipse(lx, ly - 2, 4, 3, '#4a9a3a');
       p.px(lx, ly + 3, '#1e4a16');
     }
@@ -1068,7 +1068,7 @@ export function drawBoNgot(ctx: Ctx, x: number, y: number, leaves: number) {
   const b = bake('bongot|' + leaves, 72, 60, 36, 58, (p) => {
     p.zoom(2);
     // bụi bồ ngót lá tròn nhỏ xanh đậm, đọt non xanh sáng khi còn nắm hái được
-    p.dither(8, 24, 20, 4, '#2a4a1e', 2);
+    p.dither(8, 24, 20, 4, '#284a1e', 2);
     const xs = [8, 14, 20, 26, 31];
     for (let i = 0; i < xs.length; i++) {
       const lx = xs[i];
@@ -1122,9 +1122,9 @@ export function drawTac(ctx: Ctx, x: number, y: number, growing: boolean, ready:
       bareMound(p, 17, 38);
       return;
     }
-    p.line(17, 40, 17, 20, '#5a3a22', 3);
-    p.line(17, 20, 11, 13, '#5a3a22', 2);
-    p.line(17, 20, 23, 13, '#5a3a22', 2);
+    p.line(17, 40, 17, 20, '#5a3a1e', 3);
+    p.line(17, 20, 11, 13, '#5a3a1e', 2);
+    p.line(17, 20, 23, 13, '#5a3a1e', 2);
     p.ellipse(17, 12, 14, 8, '#2a6a1e');
     p.ellipse(17, 9, 10, 6, '#4a9a3a');
     p.dither(4, 6, 26, 7, '#1e4a16', 4);
@@ -1169,7 +1169,7 @@ export function drawPassion(ctx: Ctx, x: number, y: number, growing: boolean, re
     p.ellipse(28, 22, 5, 3, '#2a6a1e');
     p.ball(16, 8, 3, 3, '#c08ae8');
     p.ball(16, 8, 2, 2, '#e8d0f8');
-    p.px(16, 5, '#f0f0e8');
+    p.px(16, 5, '#eef4e0');
     if (ready) {
       for (let i = 0; i < 2; i++) {
         const fx = 12 + i * 12;
@@ -1179,7 +1179,7 @@ export function drawPassion(ctx: Ctx, x: number, y: number, growing: boolean, re
         p.px(fx, fy - 5, '#8a5a2a');
       }
     }
-    p.px(16.5, 7.5, '#f0f0e8'); p.px(15.5, 8.5, '#d8b8f0'); // tua hoa lac tien
+    p.px(16.5, 7.5, '#eef4e0'); p.px(15.5, 8.5, '#d8b8f0'); // tua hoa lac tien
     if (ready) { p.px(12.5, 27.5, '#f0d890'); p.px(24.5, 27.5, '#f0d890'); } // dom vo chanh day
   });
   blit(ctx, b, x, y, false, 1);
@@ -1279,10 +1279,10 @@ export function drawCustardApple(ctx: Ctx, x: number, y: number, growing: boolea
       return;
     }
     // thân mảnh, tán tròn xanh nhạt, quả mãng cầu sần treo dưới tán
-    p.line(15, 38, 15, 20, '#5a3a22', 3);
-    p.ellipse(15, 16, 14, 5, '#3a6a2a'); // G2 S4: tan xoe ngang thap
+    p.line(15, 38, 15, 20, '#5a3a1e', 3);
+    p.ellipse(15, 16, 14, 5, '#3a6628'); // G2 S4: tan xoe ngang thap
     p.ellipse(15, 13, 11, 4, '#4a8a3a');
-    p.dither(4, 9, 22, 6, '#2a5a20', 4);
+    p.dither(4, 9, 22, 6, '#2e5228', 4);
     if (ready) {
       for (let i = 0; i < 2; i++) {
         const fx = 11 + i * 8;
@@ -1310,7 +1310,7 @@ export function drawCashew(ctx: Ctx, x: number, y: number, growing: boolean, rea
       return;
     }
     // thân nâu, tán xanh thẫm, quả điều đỏ vàng treo dưới tán, hạt điều cong phía dưới quả
-    p.line(15, 38, 15, 20, '#5a3a22', 3);
+    p.line(15, 38, 15, 20, '#5a3a1e', 3);
     p.ellipse(12, 14, 10, 6, '#2a5a1e'); // G2 S4: tang 2 tang la (lech trai/phai)
     p.ellipse(18, 10, 9, 5, '#3a7a2a');
     p.ellipse(15, 19, 7, 3, '#2a5a1e'); // tang duoi
@@ -1322,11 +1322,11 @@ export function drawCashew(ctx: Ctx, x: number, y: number, growing: boolean, rea
         p.ball(fx, fy, 4, 4, i % 2 ? '#e8c832' : '#e8503a');
         p.ball(fx, fy - 1, 3, 3, i % 2 ? '#f0d860' : '#f07050');
         p.ball(fx, fy + 4, 2, 2, '#8a6a3a');
-        p.px(fx - 1, fy + 5, '#5a4020');
+        p.px(fx - 1, fy + 5, '#5a3a1e');
       }
     }
-    p.rect(14.5, 24.5, 0.5, 13, '#3a2412'); // van vo dieu
-    if (ready) { p.px(11.5, 25.5, '#f0d860'); p.px(19.5, 28.5, '#f07050'); p.px(11, 31.5, '#5a4020'); } // hat dieu cong
+    p.rect(14.5, 24.5, 0.5, 13, '#3a2410'); // van vo dieu
+    if (ready) { p.px(11.5, 25.5, '#f0d860'); p.px(19.5, 28.5, '#f07050'); p.px(11, 31.5, '#5a3a1e'); } // hat dieu cong
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -1339,12 +1339,12 @@ export function drawLoofah(ctx: Ctx, x: number, y: number, growing: boolean, rea
       return;
     }
     // giàn mướp: dây leo xoắn, lá to xòe, quả mướp dài xanh treo lủng lẳng
-    p.line(15, 38, 15, 22, '#3a6a2a', 2);
-    p.line(8, 30, 22, 28, '#3a6a2a', 2);
+    p.line(15, 38, 15, 22, '#3a6628', 2);
+    p.line(8, 30, 22, 28, '#3a6628', 2);
     p.ellipse(9, 16, 7, 5, '#4a8a3a');
     p.ellipse(21, 14, 7, 5, '#3a7a2a');
     p.ellipse(15, 10, 6, 4, '#5a9a4a');
-    p.dither(4, 8, 22, 6, '#2a5a20', 2);
+    p.dither(4, 8, 22, 6, '#2e5228', 2);
     if (ready) {
       for (let i = 0; i < 2; i++) {
         const fx = 11 + i * 8;
@@ -1355,7 +1355,7 @@ export function drawLoofah(ctx: Ctx, x: number, y: number, growing: boolean, rea
         p.px(fx + 1, 34, '#5a9a4a');
       }
     }
-    p.line(15, 22.5, 19, 19.5, '#2a5a20'); // tua cuon muop
+    p.line(15, 22.5, 19, 19.5, '#2e5228'); // tua cuon muop
     if (ready) { p.px(11.5, 32.5, '#a8e88a'); p.px(19.5, 32.5, '#a8e88a'); p.rect(11, 24.5, 0.5, 5, '#5a9a4a'); } // soc muop
   });
   blit(ctx, b, x, y, false, 1);
@@ -1369,11 +1369,11 @@ export function drawOkra(ctx: Ctx, x: number, y: number, growing: boolean, ready
       return;
     }
     // dây đậu bắp: thân thẳng, lá xẻ thùy, hoa vàng, quả non xanh thon dài
-    p.line(15, 38, 15, 18, '#3a6a2a', 2);
+    p.line(15, 38, 15, 18, '#3a6628', 2);
     p.ellipse(10, 20, 6, 4, '#4a8a3a');
     p.ellipse(20, 16, 6, 4, '#3a7a2a');
     p.ellipse(15, 12, 5, 4, '#5a9a4a');
-    p.dither(5, 9, 20, 5, '#2a5a20', 2);
+    p.dither(5, 9, 20, 5, '#2e5228', 2);
     p.ball(18, 10, 2, 2, '#f0d050');
     p.px(17, 9, '#f8e080');
     if (ready) {
@@ -1400,12 +1400,12 @@ export function drawBitterGourd(ctx: Ctx, x: number, y: number, growing: boolean
       return;
     }
     // dây khổ qua: dây leo xoắn, lá xẻ thùy, hoa vàng, quả xanh sần sùi treo lủng lẳng
-    p.line(15, 38, 13, 20, '#3a6a2a', 2);
-    p.line(13, 30, 20, 24, '#3a6a2a', 1);
+    p.line(15, 38, 13, 20, '#3a6628', 2);
+    p.line(13, 30, 20, 24, '#3a6628', 1);
     p.ellipse(10, 20, 6, 4, '#4a8a3a');
     p.ellipse(20, 16, 6, 4, '#3a7a2a');
     p.ellipse(15, 12, 5, 4, '#5a9a4a');
-    p.dither(5, 9, 20, 5, '#2a5a20', 2);
+    p.dither(5, 9, 20, 5, '#2e5228', 2);
     p.ball(19, 10, 2, 2, '#f0d050');
     p.px(18, 9, '#f8e080');
     if (ready) {
@@ -1437,7 +1437,7 @@ export function drawDragonFruit(ctx: Ctx, x: number, y: number, growing: boolean
     p.ellipse(15, 20, 10, 4, '#3a7a2a');
     p.line(15, 24, 8, 16, '#3a7a2a', 2);
     p.line(15, 24, 22, 16, '#3a7a2a', 2);
-    p.dither(6, 12, 18, 8, '#2a5a20', 4); // G2 S3: dither thua
+    p.dither(6, 12, 18, 8, '#2e5228', 4); // G2 S3: dither thua
     for (let i = 0; i < fruits; i++) {
       const fx = 11 + i * 8;
       const fy = 28 + (i % 2) * 2;
@@ -1474,13 +1474,13 @@ export function drawSapodilla(ctx: Ctx, x: number, y: number, growing: boolean, 
       const fx = 11 + i * 8;
       const fy = 27 + (i % 2) * 2;
       p.ball(fx, fy, 4, 4, '#8a6a3a');
-      p.ball(fx, fy - 1, 3, 3, '#a8844a');
-      p.px(fx - 2, fy - 2, '#5a4020');
-      p.px(fx + 2, fy - 2, '#5a4020');
-      p.px(fx, fy + 3, '#5a4020');
+      p.ball(fx, fy - 1, 3, 3, '#a8884a');
+      p.px(fx - 2, fy - 2, '#5a3a1e');
+      p.px(fx + 2, fy - 2, '#5a3a1e');
+      p.px(fx, fy + 3, '#5a3a1e');
     }
     p.px(15, 8.5, '#6aa84a'); // la non hong xiem
-    if (fruits > 0) { p.px(11.5, 26.5, '#a8844a'); p.px(19.5, 28.5, '#a8844a'); p.px(11, 30.5, '#5a4020'); } // dom vo
+    if (fruits > 0) { p.px(11.5, 26.5, '#a8884a'); p.px(19.5, 28.5, '#a8884a'); p.px(11, 30.5, '#5a3a1e'); } // dom vo
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -1493,7 +1493,7 @@ export function drawBonBon(ctx: Ctx, x: number, y: number, growing: boolean, fru
       return;
     }
     // tán tròn xanh sáng, chùm bòn bon vàng nâu treo thành chùm dài
-    p.line(15, 38, 15, 20, '#5a3a20', 3);
+    p.line(15, 38, 15, 20, '#5a3a1e', 3);
     p.ellipse(15, 16, 13, 7, '#3a7a2a');
     p.ellipse(15, 12, 9, 5, '#4a9a3a');
     p.dither(4, 10, 22, 6, '#2a5a1e', 2);
@@ -1585,7 +1585,7 @@ export function drawAvocado(ctx: Ctx, x: number, y: number, growing: boolean, fr
       return;
     }
     // cây bơ: tán tròn xanh đậm, quả bơ hình lê xanh sẫm treo lủng lẳng
-    p.line(15, 38, 15, 20, '#5a3a20', 3);
+    p.line(15, 38, 15, 20, '#5a3a1e', 3);
     p.ellipse(15, 16, 13, 7, '#2a5a1e');
     p.ellipse(15, 12, 9, 5, '#3a7a2a');
     p.dither(4, 10, 22, 6, '#1e4a14', 2);
@@ -1613,7 +1613,7 @@ export function drawLychee(ctx: Ctx, x: number, y: number, growing: boolean, fru
       return;
     }
     // cây vải: tán tròn xanh sáng, chùm quả vải đỏ hồng sần sùi treo thành chùm
-    p.line(15, 38, 15, 20, '#5a3a20', 3);
+    p.line(15, 38, 15, 20, '#5a3a1e', 3);
     p.ellipse(15, 16, 13, 7, '#3a7a24');
     p.ellipse(15, 12, 9, 5, '#4a9a34');
     p.dither(4, 10, 22, 6, '#2a5a18', 2);
@@ -1642,7 +1642,7 @@ export function drawCamSanh(ctx: Ctx, x: number, y: number, growing: boolean, fr
       return;
     }
     // cay cam sanh: tan tron xanh dam, qua to vo xanh san treo thanh chum
-    p.line(15, 38, 15, 20, '#5a3a20', 3);
+    p.line(15, 38, 15, 20, '#5a3a1e', 3);
     p.ellipse(15, 16, 13, 7, '#2a6a24');
     p.ellipse(15, 12, 9, 5, '#3a8a34');
     p.dither(4, 10, 22, 6, '#1a4a18', 2);
@@ -1671,7 +1671,7 @@ export function drawQuytDuong(ctx: Ctx, x: number, y: number, growing: boolean, 
       return;
     }
     // cay quyt duong: tan tron xanh sang, qua quyt vang cam nho treo thanh chum
-    p.line(15, 38, 15, 20, '#5a3a20', 3);
+    p.line(15, 38, 15, 20, '#5a3a1e', 3);
     p.ellipse(15, 16, 13, 7, '#2a7a24');
     p.ellipse(15, 12, 9, 5, '#4a9a34');
     p.dither(4, 10, 22, 6, '#1a5a18', 2);
@@ -1700,7 +1700,7 @@ export function drawMan(ctx: Ctx, x: number, y: number, growing: boolean, fruits
       return;
     }
     // cay man An Phuoc: tan tron xanh dam, qua man do hong treo thanh chum
-    p.line(15, 38, 15, 20, '#5a3a20', 3);
+    p.line(15, 38, 15, 20, '#5a3a1e', 3);
     p.ellipse(15, 16, 13, 7, '#2a6a24');
     p.ellipse(15, 12, 9, 5, '#3a8a34');
     p.dither(4, 10, 22, 6, '#1a4a18', 2);
@@ -1729,9 +1729,9 @@ export function drawTrungCa(ctx: Ctx, x: number, y: number, growing: boolean, fr
       return;
     }
     // cay trung ca: than cao gầy, tan tron xanh sang, chum qua do nho li ti
-    p.line(15, 38, 15, 18, '#6a4a28', 3);
-    p.line(13, 30, 10, 24, '#6a4a28', 2);
-    p.line(17, 32, 20, 26, '#6a4a28', 2);
+    p.line(15, 38, 15, 18, '#6a4a2a', 3);
+    p.line(13, 30, 10, 24, '#6a4a2a', 2);
+    p.line(17, 32, 20, 26, '#6a4a2a', 2);
     p.ellipse(15, 14, 12, 7, '#3a8a34');
     p.ellipse(15, 10, 8, 5, '#5ac84a');
     p.dither(5, 9, 20, 5, '#2a6a24', 2);
@@ -1761,9 +1761,9 @@ export function drawDauTam(ctx: Ctx, x: number, y: number, growing: boolean, fru
       return;
     }
     // cay dau tam: than cao gay, tan tron xanh sang, chum dau tim den li ti
-    p.line(15, 38, 15, 18, '#6a4a28', 3);
-    p.line(13, 30, 10, 24, '#6a4a28', 2);
-    p.line(17, 32, 20, 26, '#6a4a28', 2);
+    p.line(15, 38, 15, 18, '#6a4a2a', 3);
+    p.line(13, 30, 10, 24, '#6a4a2a', 2);
+    p.line(17, 32, 20, 26, '#6a4a2a', 2);
     p.ellipse(15, 14, 12, 7, '#3a8a34');
     p.ellipse(15, 10, 8, 5, '#5ac84a');
     p.dither(5, 9, 20, 5, '#2a6a24', 2);
@@ -1793,9 +1793,9 @@ export function drawLuu(ctx: Ctx, x: number, y: number, growing: boolean, fruits
       return;
     }
     // cay luu: than cao gay, tan tron xanh sang, qua luu do to vo cung co dai hoa
-    p.line(15, 38, 15, 18, '#6a4a28', 3);
-    p.line(13, 30, 10, 24, '#6a4a28', 2);
-    p.line(17, 32, 20, 26, '#6a4a28', 2);
+    p.line(15, 38, 15, 18, '#6a4a2a', 3);
+    p.line(13, 30, 10, 24, '#6a4a2a', 2);
+    p.line(17, 32, 20, 26, '#6a4a2a', 2);
     p.ellipse(12, 13, 9, 6, '#3a8a34'); // G2 S4: tang 2 tang la (lech trai/phai)
     p.ellipse(18, 9, 9, 5, '#5ac84a');
     p.ellipse(15, 18, 7, 3, '#3a8a34'); // tang duoi
@@ -1839,14 +1839,14 @@ export function drawSaKe(ctx: Ctx, x: number, y: number, growing: boolean, fruit
       const fx = 11 + i * 8;
       p.line(fx, 18, fx, 20, '#3a5a1a', 1);
       p.ball(fx, 24, 4, 4, '#7a9a3a');
-      p.px(fx - 1, 22, '#a8c85a');
+      p.px(fx - 1, 22, '#a8cc5e');
       p.px(fx + 1, 25, '#5a7a2a');
       p.px(fx, 21, '#c8d87a');
       p.px(fx - 2, 24, '#8aaa4a');
       p.px(fx + 2, 23, '#8aaa4a');
     }
     p.px(15, 6.5, '#7ac85a'); // la non sa ke
-    if (fruits > 0) { p.px(11.5, 23.5, '#a8c85a'); p.px(19.5, 23.5, '#a8c85a'); p.px(10.5, 25.5, '#5a7a2a'); } // gai sa ke
+    if (fruits > 0) { p.px(11.5, 23.5, '#a8cc5e'); p.px(19.5, 23.5, '#a8cc5e'); p.px(10.5, 25.5, '#5a7a2a'); } // gai sa ke
   });
   blit(ctx, b, x, y, false, 1);
 }
@@ -1860,8 +1860,8 @@ export function drawRauNgo(ctx: Ctx, x: number, y: number, leaves: number) {
       p.dither(6, 14, 14, 2, '#6a8a4a', 1);
       return;
     }
-    p.line(5, 15, 21, 15, '#3a6a2a', 2);
-    p.line(8, 13, 18, 16, '#3a6a2a', 1);
+    p.line(5, 15, 21, 15, '#3a6628', 2);
+    p.line(8, 13, 18, 16, '#3a6628', 1);
     for (let i = 0; i < 5; i++) {
       const lx = 7 + i * 3;
       const ly = 12 + (i % 2) * 4;
@@ -1889,7 +1889,7 @@ export function drawRauRam(ctx: Ctx, x: number, y: number, leaves: number) {
     for (let i = 0; i < 5; i++) {
       const lx = 7 + i * 3;
       const ly = 11 + (i % 2) * 4;
-      p.line(lx, ly + 2, lx, ly - 2, '#2a5a2a', 1);
+      p.line(lx, ly + 2, lx, ly - 2, '#2e5228', 1);
       p.px(lx, ly - 2, '#5ac85a');
       p.px(lx + 1, ly, '#1a4a1a');
     }
@@ -1903,7 +1903,7 @@ export function drawNgoGai(ctx: Ctx, x: number, y: number, leaves: number) {
   const b = bake(`ngogai|${leaves}`, 52, 36, 26, 34, (p) => {
     p.zoom(2);
     // bụi ngò gai: lá dài hẹp xanh đậm có răng cưa, gân trắng nổi giữa lá, mọc sát đất
-    p.dither(4, 15, 18, 2, '#3a6a2a', 2);
+    p.dither(4, 15, 18, 2, '#3a6628', 2);
     if (leaves <= 0) {
       p.dither(6, 14, 14, 2, '#5a7a3a', 1);
       return;
@@ -1911,8 +1911,8 @@ export function drawNgoGai(ctx: Ctx, x: number, y: number, leaves: number) {
     for (let i = 0; i < 5; i++) {
       const lx = 5 + i * 4;
       const lh = 8 + (i % 3) * 2;
-      p.line(lx, 16, lx, 16 - lh, '#2a5a22', 2);
-      p.line(lx, 16, lx, 16 - lh, '#e8f0d8', 1);
+      p.line(lx, 16, lx, 16 - lh, '#2e5228', 2);
+      p.line(lx, 16, lx, 16 - lh, '#e2ecd6', 1);
       p.px(lx - 1, 16 - lh + 2, '#4a8a34');
       p.px(lx + 1, 16 - lh + 4, '#4a8a34');
     }
@@ -1928,7 +1928,7 @@ export function drawHe(ctx: Ctx, x: number, y: number, leaves: number) {
   const b = bake(`he|${leaves}`, 52, 36, 26, 34, (p) => {
     p.zoom(2);
     // bụi hẹ: lá dài mảnh xanh tươi mọc thành túm đứng, đầu lá hơi rủ xuống
-    p.dither(4, 15, 18, 2, '#3a6a2a', 2);
+    p.dither(4, 15, 18, 2, '#3a6628', 2);
     if (leaves <= 0) {
       p.dither(6, 14, 14, 2, '#5a7a3a', 1);
       return;
@@ -1957,7 +1957,7 @@ export function drawDiepCa(ctx: Ctx, x: number, y: number, leaves: number) {
       p.dither(6, 14, 14, 2, '#6a8a4a', 1);
       return;
     }
-    p.line(5, 15, 21, 15, '#2a5a2a', 2);
+    p.line(5, 15, 21, 15, '#2e5228', 2);
     for (let i = 0; i < 5; i++) {
       const lx = 6 + i * 4;
       const ly = 12 - (i % 2) * 3;
@@ -2020,7 +2020,7 @@ export function drawGinger(ctx: Ctx, x: number, y: number, plantedDay: number, r
   const b = bake('ginger|' + (plantedDay < 0 ? 0 : ready ? 2 : 1), 60, 48, 30, 46, (p) => {
     p.zoom(2);
     p.dither(4, 17, 22, 4, '#7a5a34', 2);
-    p.dither(6, 19, 18, 2, '#5a4024', 2);
+    p.dither(6, 19, 18, 2, '#5a3a1e', 2);
     if (plantedDay < 0) {
       p.line(6, 17, 24, 17, '#4a3218', 1);
       return;
@@ -2079,7 +2079,7 @@ export function drawTiaTo(ctx: Ctx, x: number, y: number, leaves: number) {
     for (let i = 0; i < 5; i++) {
       const lx = 5 + i * 4;
       const ly = 12 - (i % 2) * 3;
-      p.ellipse(lx, ly, 3, 4, '#3a6a2a');
+      p.ellipse(lx, ly, 3, 4, '#3a6628');
       p.ellipse(lx, ly, 2, 3, '#5a9a4a');
       p.line(lx, ly - 3, lx, ly + 3, '#7a3a8a', 1);
       p.px(lx + 1, ly + 1, '#8a4a9a');

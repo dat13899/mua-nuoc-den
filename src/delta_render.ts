@@ -136,22 +136,23 @@ interface HouseStyle {
 
 const HOUSE_STYLES: HouseStyle[] = [
   // 0 nhà sàn lá dừa, vách phên tre
-  { stilts: true, plinth: [], wallKind: 'weave', wall: ['#8d6640', '#a37a4c', '#7d5934'], posts: '#4a321e', roofKind: 'thatch', roof: ['#c8a462', '#b8924f', '#a88040', '#9a7436', '#d8b56e', '#c8a15c', '#7a5a2a', '#6c4e24', '#6a4a20', '#584018', '#9a763c', '#7c5a28', '#e2c482', '#c09654'] },
+  { stilts: true, plinth: [], wallKind: 'weave', wall: ['#8a6a3a', '#a37a4c', '#7d5934'], posts: '#4a321e', roofKind: 'thatch', roof: ['#c8a060', '#b8924f', '#a88040', '#9a7436', '#d8b56e', '#c8a060', '#7a5a2a', '#6a4a2a', '#6a4a20', '#5a3a1e', '#9a763c', '#7c5a28', '#e2c482', '#c09654'] },
   // 1 nhà ngói vách vôi vàng, nền gạch
-  { stilts: false, plinth: ['#6a3a26', '#8a4a32', '#a85a3a'], wallKind: 'plaster', wall: ['#e0c88a', '#d4b874', '#b89a5a', '#8a7246'], posts: null, roofKind: 'tile', roof: ['#b8503a', '#a8442e', '#9a3e28', '#8a3420', '#c8664a', '#b85a40', '#6a2a18', '#5e2414', '#4a1e10', '#4a1e10'] },
+  { stilts: false, plinth: ['#6a3a26', '#8a4a32', '#a85a3a'], wallKind: 'plaster', wall: ['#e0c88a', '#d4b874', '#b89a5a', '#8a7246'], posts: null, roofKind: 'tile', roof: ['#b8503a', '#a8442e', '#9a3e28', '#8a3a26', '#c8664a', '#b85a40', '#6a2a18', '#5e2414', '#4a1e10', '#4a1e10'] },
   // 2 nhà mái tôn, vách ván sơn xanh bạc màu
-  { stilts: true, plinth: [], wallKind: 'plank', wall: ['#5a8a86', '#6e9e98', '#3e6662'], posts: '#2e4a48', roofKind: 'tin', roof: ['#a8b2b4', '#9aa4a8', '#8a9498', '#7e888c', '#c0c8ca', '#b4bcbe', '#5e686c', '#545e62', '#dfe4e4', '#dfe4e4'] },
+  { stilts: true, plinth: [], wallKind: 'plank', wall: ['#5a8a86', '#6e9e98', '#366868'], posts: '#2e4a48', roofKind: 'tin', roof: ['#a8b2b4', '#9aa4a8', '#8a9498', '#7e888c', '#c0c8ca', '#b4bcbe', '#5e686c', '#545e62', '#dfe4e4', '#dfe4e4'] },
   // 3 chòi lá vách đất
-  { stilts: false, plinth: ['#5a4430', '#6a5038', '#7a5e42'], wallKind: 'plaster', wall: ['#8a6a48', '#9a7a52', '#6e5236', '#4e3a26'], posts: '#4a3420', roofKind: 'thatch', roof: ['#8e8250', '#807446', '#74683c', '#685c34', '#a49460', '#988a56', '#4e4626', '#443c20', '#4a4020', '#3e361a', '#6a5e32', '#5a5028', '#b4a870', '#94884e'] },
-  // 4 nhà sàn gỗ, mái lá sẫm
-  { stilts: true, plinth: [], wallKind: 'plank', wall: ['#6a4428', '#7e5434', '#4a2e18'], posts: '#2e1c0e', roofKind: 'thatch', roof: ['#8a6a3a', '#7c5e32', '#6e522a', '#624824', '#9e7e48', '#90723e', '#4a3418', '#402c14', '#3e2a12', '#34240e', '#5e4420', '#4e381a', '#b09060', '#8a6e40'] },
+  { stilts: false, plinth: ['#5a4430', '#6a5038', '#7a5e42'], wallKind: 'plaster', wall: ['#8a6a48', '#9a7550', '#6e5236', '#4e3a26'], posts: '#4a3420', roofKind: 'thatch', roof: ['#8e8250', '#807446', '#74683c', '#685c34', '#a49460', '#988a56', '#4e4626', '#443c20', '#4a4020', '#3e361a', '#6a5e32', '#5a5028', '#b4a870', '#94884e'] },
+  // 4 nhà sàn gỗ, mái lá sẫm — G2: tang tuong phan vach/mai (vach giua
+  // #7e5434 -> #a37a4c sang hon, mai chinh #8a6a3a -> #6a4a2a sam hon)
+  { stilts: true, plinth: [], wallKind: 'plank', wall: ['#6a4a2a', '#a37a4c', '#4a2e18'], posts: '#2e1c0e', roofKind: 'thatch', roof: ['#6a4a2a', '#7c5e32', '#6a4a2a', '#6a4a2a', '#9e7e48', '#8a6a3a', '#4a3418', '#3a2410', '#3a2410', '#3a2410', '#5e4420', '#4e381a', '#c8a060', '#8a6a3a'] },
 ];
 
 /** Door paint: [day, top rail, shadow] */
 const DOOR_COLORS = [
   ['#7a3a2c', '#9a4a36', '#5e2c22'],
-  ['#2a5a6a', '#3a7286', '#1e4250'],
-  ['#3a6a3a', '#4e864e', '#2a4e2a'],
+  ['#2a5a6a', '#3a7286', '#224a56'],
+  ['#3f6a34', '#4e864e', '#2e5228'],
   ['#8a6a2a', '#a8843a', '#5e4a1e'],
 ];
 
@@ -180,7 +181,7 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
     for (let py = stiltTop + 2; py < stiltTop + stiltH; py += 4)
       for (let px = x - 2 + (((py - stiltTop) >> 2) & 1) * 4; px < x + w; px += 8) rect(P.plinth[1], px, py, 6, 2);
     rect(P.plinth[2], x - 2, stiltTop, w + 4, 2);
-  } else rect('#1e1710', x + 2, stiltTop, w - 4, stiltH);
+  } else rect('#1c1612', x + 2, stiltTop, w - 4, stiltH);
   for (let sx = x + 4; P.stilts && sx < x + w - 4; sx += 30) {
     rect('#4e3622', sx, stiltTop, 6, stiltH);
     rect('#7a5a3a', sx, stiltTop, 2, stiltH);
@@ -188,8 +189,8 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
     if (sx + 30 < x + w - 4) {
       // X bracing between the posts
       for (let k = 0; k < 24; k += 2) {
-        rect('#3a2818', sx + 6 + k, stiltTop + 4 + k, 2, 2);
-        rect('#3a2818', sx + 6 + k, stiltTop + 28 - k, 2, 2);
+        rect('#34281a', sx + 6 + k, stiltTop + 4 + k, 2, 2);
+        rect('#34281a', sx + 6 + k, stiltTop + 28 - k, 2, 2);
       }
     }
   }
@@ -198,7 +199,7 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
   const wallH = stiltTop - wallTop;
   rect(P.wall[0], x, wallTop, w, wallH);
   if (P.wallKind === 'weave') {
-    for (let py = wallTop + 7; py < stiltTop; py += 8) rect('#5a4020', x, py, w, 1); // day buoc ngang giu phen
+    for (let py = wallTop + 7; py < stiltTop; py += 8) rect('#5a3a1e', x, py, w, 1); // day buoc ngang giu phen
     for (let py = wallTop; py < stiltTop; py += 4) {
       for (let px = x; px < x + w; px += 4) {
         const weave = ((px - x) / 4 + (py - wallTop) / 4) & 1;
@@ -222,25 +223,25 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
     for (let px = x; px <= x + w - 4; px += Math.max(24, snap(w / 4))) rect(P.posts, px, wallTop, 4, wallH);
     rect(P.posts, x + w - 4, wallTop, 4, wallH);
   }
-  rect('#c39563', x + 4, stiltTop - 2, w - 8, 2); // floor beam highlight
-  rect('#3b2a1c', x, stiltTop - 4, w, 2);
+  rect('#c98e5c', x + 4, stiltTop - 2, w - 8, 2); // floor beam highlight
+  rect('#34281a', x, stiltTop - 4, w, 2);
 
   // --- Door with a faded curtain, ladder down to the yard
   const DW = 28;
   const DH = 60;
   const doorX = snap(x + w / 2 - DW / 2);
-  rect('#2a1c12', doorX - 4, stiltTop - DH - 4, DW + 8, DH + 4);
+  rect('#241a12', doorX - 4, stiltTop - DH - 4, DW + 8, DH + 4);
   const door = DOOR_COLORS[Math.floor(hash(id * 313) * DOOR_COLORS.length)];
   rect(night ? door[2] : door[0], doorX, stiltTop - DH, DW, DH);
   rect(night ? door[0] : door[1], doorX, stiltTop - DH, DW, 4);
   for (let k = 4; k < DW; k += 6) rect(door[2], doorX + k, stiltTop - DH + 6, 2, DH - 6);
   rect('#e8c040', doorX + DW - 6, stiltTop - DH / 2, 2, 2); // latch
-  rect('#1e120a', doorX - 1, stiltTop - DH, 1, DH); // khung cua trai 1-world
-  rect('#1e120a', doorX + DW, stiltTop - DH, 1, DH); // khung cua phai 1-world
+  rect('#1a1008', doorX - 1, stiltTop - DH, 1, DH); // khung cua trai 1-world
+  rect('#1a1008', doorX + DW, stiltTop - DH, 1, DH); // khung cua phai 1-world
   rect(door[2], doorX, stiltTop - DH / 2 - 1, DW, 1); // thanh ngang giua cua
   // Rem cua phai mau, keo lech sang mot ben (ban dem toi hon)
-  const curtain = night ? '#6a6050' : '#e8dcbe';
-  const curtainD = night ? '#4a4438' : '#c8b48c';
+  const curtain = night ? '#6a6050' : '#e8dcc0';
+  const curtainD = night ? '#4a4438' : '#c8b890';
   rect(curtain, doorX + 2, stiltTop - DH, 8, 34);
   rect(curtainD, doorX + 2, stiltTop - DH, 2, 34);
   rect(curtainD, doorX + 6, stiltTop - DH, 2, 34);
@@ -249,7 +250,7 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
     // a ladder down to the yard
     rect('#4e3622', doorX + 2, stiltTop, 4, stiltH);
     rect('#4e3622', doorX + DW - 6, stiltTop, 4, stiltH);
-    for (let k = 4; k < stiltH; k += 8) rect('#8a6440', doorX + 2, stiltTop + k, DW - 4, 2);
+    for (let k = 4; k < stiltH; k += 8) rect('#8a6a3a', doorX + 2, stiltTop + k, DW - 4, 2);
   } else {
     rect('#9a8a72', doorX - 6, stiltTop + stiltH - 4, DW + 12, 4);
     rect('#b8a88a', doorX - 6, stiltTop + stiltH - 4, DW + 12, 2);
@@ -262,13 +263,13 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
   for (let i = 0; i < nWin; i++) {
     const wx = snap(nWin === 1 ? x + 14 : x + 16 + ((w - 56) * i) / (nWin - 1));
     if (wx + 24 > doorX - 6 && wx < doorX + DW + 6) continue;
-    rect('#3a2616', wx - 2, winY - 2, 28, 22);
-    rect(night ? '#ffd27a' : '#241810', wx, winY, 24, 18);
-    rect(night ? '#e8a040' : '#3a2a1a', wx + 11, winY, 2, 18); // centre bar
-    rect(night ? '#e8a040' : '#3a2a1a', wx, winY + 8, 24, 1); // thanh ngang cua so 1-world
-    if (night) rect('#ffb44e', wx, winY + 12, 24, 6);
-    rect('#6b4a2c', wx - 4, winY - 8, 32, 4); // propped shutter
-    rect('#8a6440', wx - 4, winY - 8, 32, 2);
+    rect('#3a2410', wx - 2, winY - 2, 28, 22);
+    rect(night ? '#ffd27a' : '#241a12', wx, winY, 24, 18);
+    rect(night ? '#e8a040' : '#34281a', wx + 11, winY, 2, 18); // centre bar
+    rect(night ? '#e8a040' : '#34281a', wx, winY + 8, 24, 1); // thanh ngang cua so 1-world
+    if (night) rect('#ffb84d', wx, winY + 12, 24, 6);
+    rect('#6a4a2a', wx - 4, winY - 8, 32, 4); // propped shutter
+    rect('#8a6a3a', wx - 4, winY - 8, 32, 2);
   }
 
   // --- Clay water jar (lu) and a basket by the stilts
@@ -277,11 +278,11 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
   rect('#6e3a22', jarX - 6, baseY - 14, 12, 12);
   rect('#8a4a2c', jarX - 4, baseY - 16, 8, 14);
   rect('#a8603a', jarX - 4, baseY - 14, 2, 8);
-  rect('#2a1810', jarX - 4, baseY - 18, 8, 2);
+  rect('#241a12', jarX - 4, baseY - 18, 8, 2);
   if (id % 3 === 0) {
     const bxk = x + 10;
     rect('#7a6236', bxk, baseY - 8, 10, 6);
-    rect('#a88a4e', bxk, baseY - 8, 10, 2);
+    rect('#a8884a', bxk, baseY - 8, 10, 2);
   }
 
   // --- Hipped thatch roof: back slope, ridge, front slope, lit west hip, shaded east hip
@@ -307,8 +308,8 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
     // terracotta tiles: course lines and staggered seams
     for (let ry = roofTop + 4; ry < eaveY - 2; ry += 6) {
       const back = ry < ridgeY;
-      rect(back ? '#8a3a22' : '#6e2c18', rx + 2, ry, rw - 4, 2);
-      for (let ex = rx + 6 + (((ry - roofTop) / 6) & 1) * 4; ex < rx + rw - 4; ex += 8) rect(back ? '#7a3220' : '#5e2414', ex, ry - 4, 1, 4); // mach doc giua vien ngoi
+      rect(back ? '#8a3a26' : '#6e2c18', rx + 2, ry, rw - 4, 2);
+      for (let ex = rx + 6 + (((ry - roofTop) / 6) & 1) * 4; ex < rx + rw - 4; ex += 8) rect(back ? '#7a2a20' : '#5e2414', ex, ry - 4, 1, 4); // mach doc giua vien ngoi
       for (let ex = rx + 4 + (((ry - roofTop) / 6) & 1) * 4; ex < rx + rw - 4; ex += 8) rect(back ? '#c8603a' : '#a04a2a', ex, ry - 4, 2, 4);
     }
     for (let i = 0; i < rw / 10; i++) rect('#5a6a3a', snap(rx + 4 + hash(id * 7 + i) * (rw - 8)), snap(roofTop + 4 + hash(id * 9 + i) * (eaveY - roofTop - 8)), 4, 2);
@@ -343,9 +344,9 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
     rect(hy < ridgeY ? P.roof[12] : P.roof[13], hx, hy, 2, 2);
   }
   // Ridge cap with tied bundles
-  rect('#5a3e1c', rx + hipIn - 2, ridgeY - 4, rw - hipIn * 2 + 4, 6);
+  rect('#5a3a1e', rx + hipIn - 2, ridgeY - 4, rw - hipIn * 2 + 4, 6);
   rect('#7a5628', rx + hipIn, ridgeY - 4, rw - hipIn * 2, 2);
-  for (let bx = rx + hipIn + 4; bx < rx + rw - hipIn - 4; bx += 12) rect('#3e2a12', bx, ridgeY - 4, 2, 6);
+  for (let bx = rx + hipIn + 4; bx < rx + rw - hipIn - 4; bx += 12) rect('#3a2410', bx, ridgeY - 4, 2, 6);
   // Hip ridges
   for (let k = 0; k < hipIn; k += 2) {
     const fy = Math.round(((ridgeY - roofTop) * k) / hipIn);
@@ -367,7 +368,7 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
 
   // --- Red paper lantern hanging from the eave beside the door
   const lx = doorX + 24;
-  rect('#2a1c12', lx + 2, eaveY + 2, 2, 6);
+  rect('#241a12', lx + 2, eaveY + 2, 2, 6);
   rect(night ? '#ff6a3a' : '#a8302a', lx - 2, eaveY + 8, 10, 10);
   rect(night ? '#ffc070' : '#c8463a', lx, eaveY + 10, 6, 6);
   rect(night ? '#d84a2a' : '#7a2018', lx + 1, eaveY + 9, 1, 8); // nan den long 1-world
@@ -393,20 +394,20 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
     const px = x + Math.round(w * 0.5) - 26 + i * 40;
     rect('#8a4a2a', px, yardY - 8, 10, 8);
     rect('#a85a34', px, yardY - 8, 10, 2);
-    rect('#3a6a24', px - 2, yardY - 16, 14, 8);
+    rect('#3a6628', px - 2, yardY - 16, 14, 8);
     rect('#5a9a34', px, yardY - 18, 6, 4);
     if ((seedH + i) % 2) rect('#e84a6a', px + 6, yardY - 18, 4, 2);
   }
   // Fish drying rack (giàn phơi khô) on one side
   if (seedH % 3 !== 1) {
     const rx = x + w + 8;
-    rect('#6a4a24', rx, yardY - 26, 2, 26);
-    rect('#6a4a24', rx + 32, yardY - 26, 2, 26);
+    rect('#6a4a2a', rx, yardY - 26, 2, 26);
+    rect('#6a4a2a', rx + 32, yardY - 26, 2, 26);
     rect('#8a6a34', rx, yardY - 26, 34, 2);
     for (let i = 0; i < 5; i++) {
       rect('#c8a878', rx + 3 + i * 6, yardY - 24, 4, 8);
-      rect('#9a7a50', rx + 3 + i * 6, yardY - 18, 4, 2);
-      rect('#e8d8b8', rx + 3 + i * 6, yardY - 24, 2, 2);
+      rect('#9a7550', rx + 3 + i * 6, yardY - 18, 4, 2);
+      rect('#e8dcc0', rx + 3 + i * 6, yardY - 24, 2, 2);
     }
   }
   // Moss and sun-bleached patches on the thatch
@@ -445,8 +446,8 @@ function drawPalm(ctx: CanvasRenderingContext2D, bx: number, by: number, seed: n
     const half = t < 0.1 ? 8 : t < 0.5 ? 6 : 5;
     const ring = ((i >> 1) % 3) === 0;
     r(ring ? '#5a412a' : '#7a5a3a', tx - half, by - i - 2, half * 2, 2);
-    if (i % 6 === 0) r('#3a2818', tx - 1, by - i - 2, 1, 2); // gan doc than 1-world
-    r(ring ? '#7a5e3e' : '#9a7a50', tx - half, by - i - 2, 2, 2);
+    if (i % 6 === 0) r('#34281a', tx - 1, by - i - 2, 1, 2); // gan doc than 1-world
+    r(ring ? '#7a5e3e' : '#9a7550', tx - half, by - i - 2, 2, 2);
     r('#4a3420', tx + half - 2, by - i - 2, 2, 2);
     topX = tx;
   }
@@ -640,7 +641,7 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
   ctx.fillRect(bx - 4, by - 72, 8, 40);
   ctx.fillStyle = '#6a5238';
   ctx.fillRect(bx - 4, by - 72, 2, 40);
-  ctx.fillStyle = '#2e2012';
+  ctx.fillStyle = '#34281a';
   ctx.fillRect(bx - 1, by - 72, 1, 40); // van doc than 1-world
   ctx.fillStyle = '#7a6248';
   ctx.fillRect(bx + 2, by - 66, 1, 28); // tho sang than 1-world
@@ -674,7 +675,7 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
       ctx.fillRect(Math.min(bx0, bx0 + dir * 8), by0, 8, 4);
       ctx.fillStyle = '#6a5238';
       ctx.fillRect(Math.min(bx0, bx0 + dir * 8), by0, 8, 2);
-      ctx.fillStyle = '#2e2012';
+      ctx.fillStyle = '#34281a';
       ctx.fillRect(Math.min(bx0, bx0 + dir * 8), by0 + 3, 8, 1);
     }
     // Cum la nho o dau canh (2-3 diem la theo palette, khong phai vong tron)
@@ -706,7 +707,7 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
   const twigDir = seed % 2 === 1 ? 1 : -1;
   const drawTwig = (x0: number, y0: number, x1: number, y1: number) => {
     const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
-    ctx.fillStyle = '#2e2012';
+    ctx.fillStyle = '#34281a';
     for (let s = 0; s <= steps; s++) {
       ctx.fillRect(snap(x0 + ((x1 - x0) * s) / steps), snap(y0 + ((y1 - y0) * s) / steps), 3, 3);
     }
@@ -748,22 +749,22 @@ export function drawPrompt(ctx: CanvasRenderingContext2D, text: string, x: numbe
   const top = Math.max(4, snap(y - 12));
   ctx.fillStyle = 'rgba(12, 8, 4, 0.55)';
   ctx.fillRect(left + 2, top + 4, w, 24);
-  ctx.fillStyle = '#3a2716';
+  ctx.fillStyle = '#3a2410';
   ctx.fillRect(left, top, w, 24);
-  ctx.fillStyle = '#5a3e24';
+  ctx.fillStyle = '#5a3a1e';
   ctx.fillRect(left + 2, top + 2, w - 4, 20);
-  ctx.fillStyle = '#6e4e30';
+  ctx.fillStyle = '#6a4a2a';
   ctx.fillRect(left + 2, top + 2, w - 4, 2);
   // Key cap
-  ctx.fillStyle = '#e9dcbc';
+  ctx.fillStyle = '#e8dcc0';
   ctx.fillRect(left + 6, top + 4, 16, 16);
   ctx.fillStyle = '#b8a882';
   ctx.fillRect(left + 6, top + 18, 16, 2);
-  ctx.fillStyle = '#3a2716';
+  ctx.fillStyle = '#3a2410';
   ctx.textAlign = 'center';
   ctx.fillText('E', left + 14, top + 12);
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#1e140a';
+  ctx.fillStyle = '#1a1008';
   ctx.fillText(label, left + 28, top + 14);
   ctx.fillStyle = '#fff0c8';
   ctx.fillText(label, left + 28, top + 12);
@@ -849,13 +850,13 @@ export function renderPoi(
       r('#4a3420', x, y - 86, 26, 4);
       r('#7a5a34', x, y - 86, 26, 2);
       const lx = x + 22 + swing * 2;
-      r('#2a1c10', lx, y - 82, 2, 6);
+      r('#241a12', lx, y - 82, 2, 6);
       // the lantern body: round rows, gold caps, ribs, a tassel
       const top = y - 76;
       const rows = [10, 14, 16, 18, 18, 18, 18, 16, 14, 10];
       const silk = lit ? '#e8503a' : '#6a2a22';
       const silkDark = lit ? '#b8362a' : '#4a1c18';
-      const cap = lit ? '#f2c04a' : '#8a7038';
+      const cap = lit ? '#f2c04a' : '#8a6a3a';
       r(cap, lx - 5, top, 12, 2);
       rows.forEach((w, i) => {
         const yy = top + 2 + i * 2;
@@ -940,7 +941,7 @@ export function renderFireflies(
       if (blink < -0.2) continue;
       ctx.fillStyle = 'rgba(232, 255, 154, 0.25)';
       ctx.fillRect(x - 2, y - 2, 6, 6);
-      ctx.fillStyle = blink > 0.6 ? '#f4ffb8' : '#c8e870';
+      ctx.fillStyle = blink > 0.6 ? '#f2ffb0' : '#c8e870';
       ctx.fillRect(x, y, 2, 2);
     }
   }
@@ -951,8 +952,8 @@ export function renderBench(ctx: CanvasRenderingContext2D, x0: number, y0: numbe
   const b = bake(`bench|${night ? 1 : 0}`, 52, 28, 26, 24, (p) => {
     p.zoom(2);
     // legs, plank top with a lit edge, vise, tools and an oil lamp
-    p.rect(1, 8, 2, 3, '#3b2a1c');
-    p.rect(23, 8, 2, 3, '#3b2a1c');
+    p.rect(1, 8, 2, 3, '#34281a');
+    p.rect(23, 8, 2, 3, '#34281a');
     p.box(1, 2, 24, 6, '#8a6040');
     p.rect(1, 2, 24, 1, '#a57548');
     p.box(3, 0, 5, 3, '#5a5a5a'); // vise
@@ -976,12 +977,12 @@ export function renderGauge(ctx: CanvasRenderingContext2D, x0: number, y0: numbe
   const b = bake('gauge', 20, 56, 10, 52, (p) => {
     p.zoom(2);
     // a whitewashed post with 0-100 marks and a red line at 73
-    p.rect(2, 0, 3, 26, '#e8e0d0');
-    p.rect(2, 0, 1, 26, '#f2f0e8');
-    for (let i = 0; i <= 10; i++) p.rect(2, 25 - Math.round((i / 10) * 24), i % 5 === 0 ? 3 : 2, 1, '#2b1d12');
+    p.rect(2, 0, 3, 26, '#ece4d2');
+    p.rect(2, 0, 1, 26, '#eef4e0');
+    for (let i = 0; i <= 10; i++) p.rect(2, 25 - Math.round((i / 10) * 24), i % 5 === 0 ? 3 : 2, 1, '#241a12');
     p.rect(1, 25 - Math.round(0.73 * 24), 5, 1, '#d9443a');
-    p.px(3.5, 12, '#2b1d12'); // vach phu
-    p.px(3.5, 20, '#2b1d12');
+    p.px(3.5, 12, '#241a12'); // vach phu
+    p.px(3.5, 20, '#241a12');
     p.px(2.5, 6, '#7a8a6a'); // reu bam chan cot
   });
   blit(ctx, b, x, y, false, 1);
@@ -991,7 +992,7 @@ export function renderGauge(ctx: CanvasRenderingContext2D, x0: number, y0: numbe
   if (solved) {
     ctx.fillStyle = '#4a4a4a';
     ctx.fillRect(x - 8, y - 4, 16, 6);
-    ctx.fillStyle = '#2a2a2a';
+    ctx.fillStyle = '#262422';
     ctx.fillRect(x - 6, y - 2, 12, 2);
   }
 }
@@ -1007,7 +1008,7 @@ export function renderBananaRaft(ctx: CanvasRenderingContext2D, wear: number) {
       const y = 1 + k * 2;
       p.rect(1, y, 26, 2, '#3a4a22');
       p.rect(2, y, 24, 1, k % 2 ? '#a8b870' : '#c8d090');
-      p.rect(1, y, 1, 2, '#d8d8b0');
+      p.rect(1, y, 1, 2, '#d8d0b0');
     }
     p.rect(7, 1, 1, 8, '#8a6a34');
     p.rect(20, 1, 1, 8, '#8a6a34');
@@ -1027,9 +1028,9 @@ export function renderBananaRaft(ctx: CanvasRenderingContext2D, wear: number) {
 
 export function renderSkiffHull(ctx: CanvasRenderingContext2D, facingLeft: boolean) {
   const dir = facingLeft ? -1 : 1;
-  ctx.fillStyle = '#2e2218';
+  ctx.fillStyle = '#34281a';
   ctx.fillRect(-24, -6, 48, 10);
-  ctx.fillStyle = '#6b4c32';
+  ctx.fillStyle = '#6a4a2a';
   ctx.fillRect(-22, -8, 44, 8);
   ctx.fillStyle = '#8a6040';
   ctx.fillRect(-22, -8, 44, 2);
@@ -1085,7 +1086,7 @@ function drawBanana(ctx: CanvasRenderingContext2D, seed: number, sway: number) {
   for (let i = 0; i < 44; i += 2) {
     const w = i < 10 ? 10 : 8;
     r(i % 6 === 4 ? '#6a7a34' : '#7a9a3e', -w / 2, -i - 2, w, 2);
-    r('#9aba5a', -w / 2, -i - 2, 2, 2);
+    r('#93b95a', -w / 2, -i - 2, 2, 2);
     r('#4a6024', w / 2 - 2, -i - 2, 2, 2);
   }
   r('#8a6a3a', -6, -16, 2, 10);
@@ -1104,7 +1105,7 @@ function drawBanana(ctx: CanvasRenderingContext2D, seed: number, sway: number) {
       const wid = Math.max(2, Math.round(Math.sin(t * Math.PI) * 4) * 2);
       const torn = (k + l * 5 + seed) % 7 === 0;
       r('#24400f', lx - wid / 2 - 2, ly - 2, wid + 4, 2);
-      r(l < 2 ? '#3a6a24' : '#5a9a34', lx - wid / 2, ly, wid, torn ? 2 : 4);
+      r(l < 2 ? '#3a6628' : '#5a9a34', lx - wid / 2, ly, wid, torn ? 2 : 4);
       r('#8ac85a', lx - wid / 2, ly, wid, 2);
       r('#c8d870', lx - 1, ly, 1, 2); // gan giua 1-world
       if (!torn) r('#6aa83e', lx - wid / 2 + 2, ly + 2, 1, 1); // gan phu 1-world
@@ -1265,8 +1266,8 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
   const shirt = role === 'HEALER' ? '#7a4a8a' : role === 'LAMPWRIGHT' ? '#8a5a2a' : role === 'COOK' ? '#a84a3a' : role === 'WASH' ? '#3a7a6a' : role === 'VENDOR' ? '#c86a1a' : '#3a5a8a';
   const shirtLit = role === 'HEALER' ? '#9a6aaa' : role === 'LAMPWRIGHT' ? '#aa7a3a' : role === 'COOK' ? '#c86a52' : role === 'WASH' ? '#5a9a86' : role === 'VENDOR' ? '#e08a2a' : '#5a7aaa';
   const skin = '#d8a878';
-  const pants = '#2a2420';
-  const out = '#14100c';
+  const pants = '#262422';
+  const out = '#1a1008';
   const beat = Math.floor(time * 3) % 2;
   const waveQ = Math.floor(time * 4) % 2;
   const reachQ = Math.round(Math.sin(time * 3) * 2);
@@ -1282,10 +1283,10 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
     // Props first, behind or beside the body
     if (home && role === 'FISHER') {
       // Net stretched on a bamboo frame to the right
-      r('#6a4a24', 14, -34, 2, 34);
-      r('#6a4a24', 36, -34, 2, 34);
-      r('#6a4a24', 14, -34, 24, 2);
-      for (let yy = -30; yy < -4; yy += 4) for (let xx = 16; xx < 36; xx += 4) r('#dcd2b4', xx + ((yy / 4) % 2 ? 2 : 0), yy, 2, 2);
+      r('#6a4a2a', 14, -34, 2, 34);
+      r('#6a4a2a', 36, -34, 2, 34);
+      r('#6a4a2a', 14, -34, 24, 2);
+      for (let yy = -30; yy < -4; yy += 4) for (let xx = 16; xx < 36; xx += 4) r('#d8d0b0', xx + ((yy / 4) % 2 ? 2 : 0), yy, 2, 2);
       r('#8a7a5a', 16, -30, 2, 2); // nut luoi
       r('#8a7a5a', 28, -18, 2, 2);
       r('#8a6a34', -8, -10, 16, 4); // low stool
@@ -1296,10 +1297,10 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       // Noi gang tren bep cui truoc mat, hoi boc len theo nhip khuay
       r('#e88a2a', -4, -2, 8, 2); // lua duoi noi
       r('#c83a1a', -2, -4, 4, 2);
-      r('#1a1612', -8, -12, 16, 8); // noi gang
+      r('#1c1612', -8, -12, 16, 8); // noi gang
       r('#3a3a3a', -8, -12, 16, 2);
       r('#6a4a2a', -4, -12, 8, 2); // mon an trong noi
-      r('#e8e0c8', -2, -12, 1, 1); // hat muoi trong noi
+      r('#e8dcc0', -2, -12, 1, 1); // hat muoi trong noi
       r('#4a7a2a', 2, -12, 1, 1); // la thom
       if (beat) {
         r('#e8e8e0', -2, -22, 4, 4);
@@ -1311,7 +1312,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
     }
     if (home && role === 'WASH') {
       // Chau go + ban giat truoc mat, dong do giat ben canh, bot xa phong
-      r('#6a4a24', -12, -8, 20, 8); // chau go
+      r('#6a4a2a', -12, -8, 20, 8); // chau go
       r('#8a6a34', -12, -8, 20, 2);
       r('#7a9ab0', -10, -8, 16, 4); // nuoc trong chau
       r('#c8a878', -2, -20, 10, 12); // ban giat nghieng
@@ -1321,19 +1322,19 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r('#a8885a', -2, -10, 10, 1);
       r('#3d5488', 12, -6, 8, 6); // dong do giat
       r('#c84a3a', 14, -8, 6, 4);
-      r('#e8e0c8', 13, -6, 2, 2); // cuc xa phong
+      r('#e8dcc0', 13, -6, 2, 2); // cuc xa phong
       r('#7a4a8a', 12, -12, 6, 2); // ao phoi tren day
       if (beat) {
-        r('#f0f0e8', -6, -12, 2, 2);
-        r('#f0f0e8', 2, -14, 2, 2);
+        r('#eef4e0', -6, -12, 2, 2);
+        r('#eef4e0', 2, -14, 2, 2);
       } else {
-        r('#f0f0e8', -4, -14, 2, 2);
-        r('#f0f0e8', 4, -10, 2, 2);
+        r('#eef4e0', -4, -14, 2, 2);
+        r('#eef4e0', 4, -10, 2, 2);
       }
     }
     if (home && role === 'LAMPWRIGHT') {
-      r('#6a4a24', 18, -50, 2, 50);
-      r('#6a4a24', 6, -50, 30, 2);
+      r('#6a4a2a', 18, -50, 2, 50);
+      r('#6a4a2a', 6, -50, 30, 2);
       ['#d9443a', '#e8b040', '#d9443a'].forEach((c, i) => {
         const sw = swayQ * 2;
         r(out, 6 + i * 10 + sw, -46, 8, 12);
@@ -1341,7 +1342,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
         r('#7a2a20', 6 + i * 10 + sw, -48, 8, 2);
         r('#e8c850', 9 + i * 10 + sw, -34, 2, 2); // tua den long
         r('#8a6a34', 10 + i * 10 + sw, -48, 1, 2); // day treo den
-        r('#3a2a1a', 6, -50, 2, 2); // dinh dong khung den
+        r('#34281a', 6, -50, 2, 2); // dinh dong khung den
       });
     }
     const sitting = home && (role === 'FISHER' || role === 'HEALER' || role === 'COOK' || role === 'WASH');
@@ -1355,12 +1356,12 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r(out, -6, -12, 12, 12);
       r(pants, -4, -12, 4, 10);
       r(pants, 2, -12, 4, 10);
-      r('#3a2a1a', -4, -2, 4, 2);
-      r('#3a2a1a', 2, -2, 4, 2);
+      r('#34281a', -4, -2, 4, 2);
+      r('#34281a', 2, -2, 4, 2);
       r(shade(pants, 1.4), -3, -11, 1, 8); // nep gap ong quan
       r(shade(pants, 1.4), 3, -11, 1, 8);
-      r('#0a0806', -4, -1, 4, 1); // de dep
-      r('#0a0806', 2, -1, 4, 1);
+      r('#08040c', -4, -1, 4, 1); // de dep
+      r('#08040c', 2, -1, 4, 1);
       r('#6a4a2a', -3, -3, 2, 1); // quai dep
       r('#6a4a2a', 3, -3, 2, 1);
     }
@@ -1369,13 +1370,13 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
     r(shirt, -6, -24 + lift, 12, 14);
     r(shirtLit, -6, -24 + lift, 4, 14);
     r(shirtLit, -6 + swayQ * 2, -12 + lift, 12, 2); // gau ao bay theo gio
-    r('#1a1010', 2, -22 + lift, 2, 10);
+    r('#1c1612', 2, -22 + lift, 2, 10);
     const shirtD = shade(shirt, 0.7);
     // Co ao tim, cuc tren nep, tui ao co nap nhu ao nguoi choi
     r(shirtD, -2, -24 + lift, 2, 2);
     r(shirtD, 4, -24 + lift, 2, 2);
-    r('#e8dfc8', 2, -20 + lift, 2, 1); // cuc
-    r('#e8dfc8', 2, -16 + lift, 2, 1);
+    r('#e8dcc0', 2, -20 + lift, 2, 1); // cuc
+    r('#e8dcc0', 2, -16 + lift, 2, 1);
     r(shirtD, -4, -16 + lift, 4, 3); // tui ao
     r(shirtLit, -4, -16 + lift, 4, 1);
     r(shirtLit, -6, -24 + lift, 12, 1); // chi co ao
@@ -1384,9 +1385,9 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
     r(shirtD, -3, -22 + lift, 1, 10); // nep gap ao
     r(shirtD, 3, -22 + lift, 1, 10);
     if (role === 'COOK') {
-      r('#d8c8a8', -5, -24 + lift, 2, 8); // day deo tap de
-      r('#d8c8a8', 3, -24 + lift, 2, 8);
-      r('#d8c8a8', -6, -10 + lift, 12, 1); // cap tap de
+      r('#d8d0b0', -5, -24 + lift, 2, 8); // day deo tap de
+      r('#d8d0b0', 3, -24 + lift, 2, 8);
+      r('#d8d0b0', -6, -10 + lift, 12, 1); // cap tap de
     }
     // Head
     r(out, -6, -34 + lift, 12, 10);
@@ -1409,11 +1410,11 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r('#5a4a5a', -6, -36 + lift, 12, 2);
       r('#6a5a6a', -6, -34 + lift, 12, 1); // nep khan van
     } else if (role === 'LAMPWRIGHT') {
-      r('#2a2622', -6, -36 + lift, 12, 4);
-      r('#e8e0d0', -4, -36 + lift, 2, 2);
-      r('#e8e0d0', 2, -34 + lift, 2, 2);
+      r('#262422', -6, -36 + lift, 12, 4);
+      r('#ece4d2', -4, -36 + lift, 2, 2);
+      r('#ece4d2', 2, -34 + lift, 2, 2);
     } else {
-      r('#a88a52', -12, -34 + lift, 24, 2);
+      r('#a8884a', -12, -34 + lift, 24, 2);
       r('#c9b27a', -10, -36 + lift, 20, 2);
       r('#e8d6a0', -6, -38 + lift, 12, 2);
       r('#e8d6a0', -2, -40 + lift, 4, 2);
@@ -1433,13 +1434,13 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       // Stone mortar in front, pestle rising and falling, a puff of green when it lands
       r('#4a4a48', -6, -6, 14, 6);
       r('#7a7a72', -4, -8, 10, 2);
-      r('#3a6a2a', -2, -8, 6, 2);
+      r('#3a6628', -2, -8, 6, 2);
       const up = beat ? 12 : 0;
       r(skin, 4, -20 + lift - up / 2, 4, 4);
-      r('#8a6a42', 4, -18 - up, 2, 12);
+      r('#8a6a3a', 4, -18 - up, 2, 12);
       r('#8a8a7a', -4, -6, 2, 1); // vien coi
       r('#8a8a7a', 4, -6, 2, 1);
-      r('#6a4a28', 4, -14 - up, 2, 2); // tay cam chay
+      r('#6a4a2a', 4, -14 - up, 2, 2); // tay cam chay
       if (!beat) r('#8cc878', -6, -12, 4, 2);
     } else if (role === 'FISHER') {
       // Hands working the netting needle across the frame
@@ -1447,7 +1448,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
       r(shirt, 6, -16 + lift, 6, 4);
       r(skin, 12 + reach, -16 + lift, 4, 4);
       r('#c8b07a', 14 + reach, -18 + lift, 2, 2);
-      r('#e8e0c8', 16 + reach, -16 + lift, 4, 1); // soi chi
+      r('#e8dcc0', 16 + reach, -16 + lift, 4, 1); // soi chi
       r('#c8b07a', 12 + reach, -20 + lift, 2, 2); // kim dan luoi
       r('#8a7a5a', 22, -24, 2, 2); // nut luoi thu ba
     } else if (role === 'COOK') {
@@ -1485,10 +1486,10 @@ export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number
   const b = bake(`stranger|lantern|${fake ? 1 : 0}`, 24, 32, 12, 28, (p) => {
     p.zoom(2);
     p.rect(1, 1, 2, 8, '#5a3f28'); // handle post
-    p.rect(0, 3, 6, 7, '#14100c'); // frame
+    p.rect(0, 3, 6, 7, '#1a1008'); // frame
     p.fx(1, 4, 4, 5, fake ? '#7ae0a0' : '#ffcf6a');
-    p.rect(0, 10, 6, 1, '#14100c');
-    p.rect(0, 3, 6, 1, '#3a2a18'); // vien khung den
+    p.rect(0, 10, 6, 1, '#1a1008');
+    p.rect(0, 3, 6, 1, '#34281a'); // vien khung den
     p.px(3, 6, '#fff6c0'); // anh lua
   });
   // quang den tron mem (radial gradient) thay cho 2 rect vuong: ban dem rect cu
