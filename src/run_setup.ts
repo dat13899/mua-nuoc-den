@@ -24,16 +24,31 @@ export interface PlacedWreck {
   seed: number;
 }
 
-/** 4 dua tre choi o san lang. */
-export function placeKids(plaza: { x: number; y: number; w: number; h: number }, kids: PlacedKid[]): void {
-  for (let i = 0; i < 4; i++)
-    kids.push({
-      x: plaza.x + (Math.random() - 0.5) * Math.min(120, plaza.w * 0.4),
-      y: plaza.y + (Math.random() - 0.5) * Math.min(80, plaza.h * 0.4),
-      vx: 0,
-      vy: 0,
-      seed: Math.random() * 100,
-    });
+/** 4 dua tre choi o san lang: moi dua 1 o grid rieng, chon xa nhau nhat co the
+ *  (max-min nhu claimPlazaCell) roi random trong o — khong chum quanh tam san nua. */
+export function placeKids(delta: DeltaWorld, kids: PlacedKid[]): void {
+  const spots: { x: number; y: number }[] = [];
+  for (let i = 0; i < 4; i++) {
+    let best: { x: number; y: number } | null = null;
+    let bestJ = -1;
+    let bestD = -1;
+    for (let j = 0; ; j++) {
+      const c = delta.plazaCell(j);
+      if (!c) break;
+      if (spots.some((o) => o.x === c.x && o.y === c.y)) continue;
+      let m = Infinity;
+      for (const o of spots) m = Math.min(m, Math.hypot(c.x - o.x, c.y - o.y));
+      if (m > bestD) {
+        bestD = m;
+        best = c;
+        bestJ = j;
+      }
+    }
+    if (!best) break;
+    spots.push(best);
+    const s = delta.plazaCellSpot(bestJ) ?? best;
+    kids.push({ x: s.x, y: s.y, vx: 0, vy: 0, seed: Math.random() * 100 });
+  }
 }
 
 /** Toi da 3 xac ghe tren doi song (elevation 0.124-0.138), cach nhau 700, xa cay 220. */

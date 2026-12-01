@@ -461,6 +461,23 @@ export class DeltaWorld {
     return null;
   }
 
+  /** Diem random trong o grid con thu i: lay tam o tu plazaCell roi lech ngau nhien
+   *  trong o (chua le CELL/4 moi mep) de NPC khong dung dung tam o thanh hang ngay
+   *  ngan. Le toi da CELL/4 nen 2 NPC o ke nhau van cach nhau it nhat CELL/2.
+   *  Thu toi da 8 lan de diem van kho, khong trong nha; het luot thi tra tam o. */
+  plazaCellSpot(i: number): { x: number; y: number } | null {
+    const c = this.plazaCell(i);
+    if (!c) return null;
+    const CELL = this.plazaCellSize;
+    const j = CELL / 4;
+    for (let k = 0; k < 8; k++) {
+      const x = c.x + (Math.random() - 0.5) * 2 * j;
+      const y = c.y + (Math.random() - 0.5) * 2 * j;
+      if (this.elevationAt(x, y) > 0.4 && !this.inHouseFootprint(x, y)) return { x, y };
+    }
+    return c;
+  }
+
   /** San be tong random theo seed: rong ~840, cao ~555 (75% cua ~1120x740 truoc day; gap doi tb cu 637x341 nho giu khoang trong
    *  quanh tam lang cho san moc; nha chan thi co lai),
    *  moc tu tam lang
