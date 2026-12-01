@@ -7662,6 +7662,8 @@ export class Game {
     // phat them khi mat hai cua phuoc lam bay manh hon (them/nhanh/khoe/dau hon)
     const cursed = e.zombieCountMult > 1 || e.zombieHpMult > 1 || e.zombieSpeedMult > 1 || e.zombieDmgMult > 1;
     this.particles.spawnBlessingFx(this.player.x, this.player.y, cursed);
+    // R-C#1: sting rieng khi chon phuoc/nguyen — truoc day cam hoan toan.
+    this.sound.playBlessingSting(cursed);
     this.applyNightLightMult();
     this.ui.showEventBanner(`✨ Phước đêm: ${NIGHT_BLESSING_DEFS[id].name} — ${NIGHT_BLESSING_DEFS[id].tag}.`, 4500);
   }

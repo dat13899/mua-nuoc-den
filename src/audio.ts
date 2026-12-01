@@ -760,6 +760,26 @@ export class SoundManager {
     [783.99, 987.77, 1174.66, 1567.98].forEach((f, i) => this.thump(t + i * 0.09, f, f * 1.02, 0.16, 0.13, 'triangle'));
   }
 
+  /** R-C#1: sting chon phuoc/nguyen dem — truoc day cam hoan toan du hieu
+   *  ung hinh G3 (spawnBlessingFx) da ruc ro. Thiet ke bang chirp
+   *  (sounds/blessing.cx.js; chirp do blessing peak -5,36 / curse -6,41
+   *  dBFS, cao do C5-E5-G5-C6 / A3-F3-D3-A2 dung). Phuoc: arpeggio len +
+   *  pad; nguyen: di xuong + thump tram. Goi 1 lan moi dem tu
+   *  applyNightBlessing (ca nhanh dialog lan nhanh hien Hon). */
+  playBlessingSting(cursed: boolean) {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (!cursed) {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.thump(t + i * 0.09, f, f * 1.02, 0.16, 0.13, 'triangle'));
+      this.thump(t + 0.27, 523.25, 523.25 * 1.02, 0.6, 0.05, 'sine');
+    } else {
+      [220, 174.61, 146.83, 110].forEach((f, i) => this.thump(t + i * 0.14, f, f * 0.98, 0.3, 0.13, 'sine'));
+      this.thump(t, 110, 55, 0.5, 0.2);
+    }
+  }
+
   /** C#4: jingle len cap rieng — arpeggio di len 5 not + pad (chirp levelup -5,4 dBFS). */
   playLevelUp() {
     if (this.isMuted) return;
