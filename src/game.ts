@@ -231,7 +231,6 @@ export class Game {
   private promptNearbyCount = 0;
   /** Audit2 2.4: day duoi panel vitals DOM (px man hinh) de neo cum nhiem vu +
    *  BUNG — do bang getBoundingClientRect, lam moi o resize + moi 60 khung. */
-  private vitalsBottomPx = 113;
   /** Materials, built traps and build mode (river chapters) */
   village = new Village();
   /** Cross-system events (see src/events.ts): Game emits, systems subscribe. */
@@ -1502,13 +1501,6 @@ export class Game {
     this.lighting?.resize(vW, vH);
     this.waterRenderer?.resize(vW, vH);
     this.glCompositor?.resize(this.canvas.width, this.canvas.height, vW, vH);
-    this.measureVitalsBottom();
-  }
-
-  /** Audit2 2.4: do day duoi panel vitals DOM de neo cum nhiem vu + BUNG. */
-  private measureVitalsBottom() {
-    const el = document.getElementById('vitals'); // H1: #vitalsPanel cu da bo
-    if (el) this.vitalsBottomPx = Math.ceil(el.getBoundingClientRect().bottom) + 8;
   }
 
   private rebuildParallaxFlora() {
@@ -7385,10 +7377,6 @@ export class Game {
     const dt = Math.min(rawDt, 0.05);
     this.lastTime = currentTime;
     this.frameTick++;
-    // Audit2 2.4: do lai day panel vitals moi 60 khung (tien dai co the lam
-    // hang tien te wrap, tang chieu cao panel).
-    if (this.frameTick % 60 === 0) this.measureVitalsBottom();
-
     // Dem FPS that: EMA khoang cach khung theo performance.now() (xem fps_counter.ts).
     // Bo dem cu dem khung/0,5 s: mot khung giat 400 ms chiem tron cua so nen hien
     // 10-14 FPS du logic + ve chi ~7 ms; timestamp rAF lai la luc vsync bat dau
@@ -8060,7 +8048,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.meta.data.meta.hon,
       this.meta.data.village.level,
       this.riverObjective(),
-      this.sideQuests()
+      this.sideQuests(),
+      { fear: this.fear, heat: this.heat, hunger: this.hunger, resolve: this.resolve, leeches: this.leeches, hidden: this.hidden, pantry: this.pantry }
     );
   }
 
@@ -19770,22 +19759,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** Materials strip (bottom left) and, in build mode, the blueprint bar */
-  /** Audit 4.3b: cat ngan dong HUD trai bang '…' de duoi khong chay duoi panel
-   *  muc tieu giua man hinh (panel toi da 360px, mep trai ~ giua man - 180). */
-  private fitHudLine(o: TextOverlay, text: string, size: number): string {
-    const maxW = Math.max(200, this.viewWidth / 2 - 204);
-    if (o.layoutText(text, size).width <= maxW) return text;
-    let t = text;
-    // Fix text: dau "..." ASCII thay "…" — "…" cua VT323 chi ~1.6px cao, gan
-    // nhu vo hinh nen dong bi cat trong nhu cat ngang tu (mat hau to "(0/3)").
-    while (t.length > 4 && o.layoutText(t + '...', size).width > maxW) t = t.slice(0, -1);
-    // Audit2 2.9: cat theo ranh gioi tu — lui toi khoang trang gan nhat truoc
-    // khi gan "..." (truoc day cat cung giua tu, vd "chuẩ...").
-    const sp = t.lastIndexOf(' ');
-    if (sp > 4) t = t.slice(0, sp);
-    return t + '...';
-  }
-
+  // H2: ham cat dong HUD cu da xoa cung dong bep canvas (chi dung o do).
   private renderVillageHud(o: TextOverlay) {
     const v = this.village;
     const H = this.viewHeight;
@@ -19932,27 +19906,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       o.text('— Bà Ngoại —', sayCenterX, y - Math.round(o.unit * 5), '#d8b888', 5.5, say.alpha * 0.85);
       o.text(full, sayCenterX, y + Math.round(o.unit * 2), '#f8ecd0', 8, say.alpha, 'center', sayMaxW);
     }
-    // Audit2 2.4: cum nhiem vu + BUNG neo theo pixel tuyet doi (duoi panel
-    // vitals DOM) thay vi u*34 — o zoom xa u nho lai nen cum chui vao panel.
-    const clusterShift = Math.max(0, this.vitalsBottomPx - Math.round(o.unit * 34));
-    // Cum sinh ton (SO/NANG + BUNG) chung mot khung pixel (huong E, mon 3)
-    o.draw((ctx, u) => {
-      const px = Math.max(2, Math.round(u));
-      const x0 = 8;
-      const y0 = Math.round(u * 34) + clusterShift;
-      const w0 = Math.round(u * 60) + 14;
-      const h0 = Math.round(u * 24);
-      ctx.fillStyle = 'rgba(8, 7, 6, 0.5)';
-      ctx.fillRect(x0, y0, w0, h0);
-      ctx.fillStyle = '#6b4a2a';
-      ctx.fillRect(x0, y0, w0, px);
-      ctx.fillRect(x0, y0 + h0 - px, w0, px);
-      ctx.fillRect(x0, y0, px, h0);
-      ctx.fillRect(x0 + w0 - px, y0, px, h0);
-    });
+    // H2: cum sinh ton (SỢ/NẮNG/BỤNG) da sang DOM (#meters) — khong con
+    // khung canvas + neo vitalsBottomPx o day nua.
+    // H2: thanh SỢ da sang DOM (#fearRow) — chi giu vignette toi man hinh
+    // khi sợ cao (hieu ung toan man, khong phai thanh HUD).
     if (this.fear > 1) {
       const f = this.fear / 100;
-      o.draw((ctx, u) => {
+      o.draw((ctx) => {
         if (f > 0.4) {
           const g = ctx.createRadialGradient(this.viewWidth / 2, H / 2, H * 0.25, this.viewWidth / 2, H / 2, H * 0.8);
           g.addColorStop(0, 'rgba(0, 0, 0, 0)');
@@ -19960,41 +19920,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           ctx.fillStyle = g;
           ctx.fillRect(0, 0, this.viewWidth, H);
         }
-        const x = 14;
-        const y = Math.round(u * 40) + clusterShift;
-        const w = Math.round(u * 40);
-        hudBar(ctx, x, y, w + u * 14, u * 7, x + u * 12, w, f, f > 0.65 ? DELTA_PALETTE.brick : DELTA_PALETTE.drownedFlesh, u);
       });
-      o.text('SỢ', 14 + o.unit * 6, Math.round(o.unit * 43.5) + clusterShift, this.fear > 65 ? '#ff8a9a' : '#d8c8e8', 6);
-      if (this.resolve !== 'NONE') o.text(this.resolve === 'GAN' ? 'GAN LÌ' : 'HOẢNG LOẠN', 14 + o.unit * 66, Math.round(o.unit * 43.5) + clusterShift, this.resolve === 'GAN' ? '#ffd27a' : '#ff6a7a', 6);
     }
-    if (this.heat > 1 && this.fear <= 1) {
-      const f = this.heat / 100;
-      o.draw((ctx, u) => {
-        const x = 14;
-        const y = Math.round(u * 40) + clusterShift;
-        const w = Math.round(u * 40);
-        hudBar(ctx, x, y, w + u * 20, u * 7, x + u * 18, w, f, f > 0.85 ? (Math.floor(this.runClock * 4) % 2 ? DELTA_PALETTE.brick : DELTA_PALETTE.lanternSoft) : DELTA_PALETTE.lantern, u);
-      });
-      o.text('NẮNG', 14 + o.unit * 9, Math.round(o.unit * 43.5) + clusterShift, this.heat > 85 ? '#ff9a6a' : '#ffe0a0', 6);
-    }
-    {
-      const f = this.hunger / 100;
-      o.draw((ctx, u) => {
-        const x = 14;
-        const y = Math.round(u * 49) + clusterShift;
-        const w = Math.round(u * 40);
-        hudBar(ctx, x, y, w + u * 20, u * 7, x + u * 18, w, f, f < 0.25 ? (Math.floor(this.runClock * 3) % 2 ? DELTA_PALETTE.lanternSoft : DELTA_PALETTE.brick) : DELTA_PALETTE.lantern, u);
-      });
-      // Fix text quest menu: nho viec + thu thach da chuyen vao menu nhiem vu
-      // (DOM, nhom PHU) — khong ve bang canvas o day nua de khoi trung lap
-      // va khoi bi cat (fitHudLine cat mat hau to tien do "(0/3)").
-      const hideY = this.hidden ? 7 : 0;
-      o.text('BỤNG', 14 + o.unit * 9, Math.round(o.unit * 52.5) + clusterShift, this.hunger < 25 ? '#ff9a7a' : '#f0d8a8', 6);
-      if (this.leeches > 0) o.text(`🩸 Đỉa bám: ${this.leeches} con · lên bờ hoặc hơ đuốc để gỡ`, this.viewWidth / 2, Math.round(o.unit * 40), '#ff9a8a', 6);
-      const k = this.pantry;
-      if (k.CA + k.GAO + k.TRUNG + k.RAU > 0) o.text(this.fitHudLine(o, `Bếp: ${k.CA} cá · ${k.GAO} gạo · ${k.TRUNG} trứng${k.RAU ? ` · ${k.RAU} rau` : ''}`, 5.5), 14, Math.round(o.unit * (62 + hideY)) + clusterShift, '#f0d8a8', 5.5, 0.9, 'left');
-    }
+    // H2: thanh NẮNG da sang DOM (#heatRow).
+    // H2: thanh BỤNG + dong bep/dia da sang DOM (#hungerRow, #pantryLine,
+    // #leechLine); dong "ĐANG NÚP" sang DOM #hiddenLine.
     const sp = this.serpent;
     if (sp && sp.state !== 'DEAD') {
       const W = this.viewWidth;
@@ -20005,9 +19935,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         hudBar(ctx, x - u, y - u * 2, w + u * 2, u * 7, x, w, sp.hp / sp.maxHp, sp.state === 'BEACHED' ? DELTA_PALETTE.lanternSoft : DELTA_PALETTE.riverDeep, u);
       });
       o.text(sp.state === 'BEACHED' ? 'THUỒNG LUỒNG — mắc cạn, bắn lẹ!' : sp.exposed ? 'THUỒNG LUỒNG' : 'THUỒNG LUỒNG — đang lặn', this.viewWidth / 2, Math.round(o.unit * 61), '#d8e8c8', 6);
-    }
-    if (this.hidden) {
-      o.text('ĐANG NÚP — tụi nó mất dấu', 14, Math.round(o.unit * 62) + clusterShift, '#b8e0a8', 6, 1, 'left');
     }
     o.draw((ctx, u) => {
       const px = Math.max(2, Math.round(u));

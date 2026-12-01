@@ -161,9 +161,21 @@ must(game, /2 \* playerSy - ps\.y/, 'game audit2 2.3: prompt lat phai doi xung q
 // Audit2 2.4: cum nhiem vu + BUNG neo theo pixel tuyet doi (duoi panel vitals
 // DOM do bang getBoundingClientRect), khong dung u*34 — o zoom xa u nho lai
 // nen cum chui vao panel vitals.
-must(game, /measureVitalsBottom\(\)/, 'game audit2 2.4: phai co ham do day panel vitals');
-must(game, /vitalsBottomPx - Math\.round\(o\.unit \* 34\)/, 'game audit2 2.4: clusterShift phai neo theo day vitals');
-must(game, /const clusterShift = Math\.max\(0, this\.vitalsBottomPx/, 'game audit2 2.4: clusterShift phai la max(0, vitalsBottom - u*34)');
+// H2: cum sinh ton (SỢ/NẮNG/BỤNG) da sang DOM (#meters trong #vitals) —
+// audit2 2.4 cu (neo canvas bang measureVitalsBottom/clusterShift) khong
+// con ap dung: DOM trong flow khong can do day panel, cum khong the chui
+// vao panel nua. Khoa invariant moi thay the.
+must(html, /id="meters"/, 'index H2: cum sinh ton phai la DOM #meters');
+must(html, /id="fearRow"/, 'index H2: phai co hang SỢ DOM');
+must(html, /id="heatRow"/, 'index H2: phai co hang NẮNG DOM');
+must(html, /id="hungerRow"/, 'index H2: phai co hang BỤNG DOM');
+must(ui, /survival\?: \{ fear: number/, 'ui H2: syncHUD phai nhan du lieu survival');
+must(game, /\{ fear: this\.fear, heat: this\.heat, hunger: this\.hunger/, 'game H2: phai truyen survival vao syncHUD');
+mustNot(game, /o\.text\('SỢ'/, 'game H2: khong con ve nhan SỢ bang canvas');
+mustNot(game, /o\.text\('NẮNG'/, 'game H2: khong con ve nhan NẮNG bang canvas');
+mustNot(game, /o\.text\('BỤNG'/, 'game H2: khong con ve nhan BỤNG bang canvas');
+mustNot(game, /measureVitalsBottom/, 'game H2: khong con neo vitalsBottomPx (cum da sang DOM)');
+mustNot(game, /clusterShift/, 'game H2: khong con clusterShift (cum da sang DOM)');
 must(html, /id="vitals"/, 'index audit2 2.4: panel vitals phai co id de do'); // H1: #vitalsPanel cu doi thanh #vitals (khung HUD moi)
 
 // Audit2 2.5: khoang cach dong duoi theo pixel tuyet doi — co chu co san duoi
@@ -195,9 +207,11 @@ const countOcc = (hay: string, re: RegExp) => (hay.match(re) || []).length;
 assert.equal(countOcc(game, /PROMPT_FISH_TRAP_WAITING/g), 1, 'game audit2 5.1: prompt bay ca chi con 1 nhanh');
 assert.equal(countOcc(game, /Cái đó đang ngâm đây/g), 1, 'game audit2 5.1: handler E bay ca chi con 1 nhanh');
 
-// Audit2 2.9: fitHudLine phai cat theo ranh gioi tu, khong cat giua tu.
-must(game, /const sp = t\.lastIndexOf\(' '\);/, 'game audit2 2.9: fitHudLine phai lui toi khoang trang gan nhat');
-must(game, /if \(sp > 4\) t = t\.slice\(0, sp\);/, 'game audit2 2.9: fitHudLine phai cat o khoang trang');
+// H2: fitHudLine da xoa cung dong bep canvas (chi dung o do) — dong bep
+// gio la DOM (#pantryLine), tu xuong dong, khong can cat theo ranh gioi tu.
+must(html, /id="pantryLine"/, 'index H2: dong bep phai la DOM #pantryLine');
+must(ui, /pantryTxt/, 'ui H2: phai dong bo dong bep vao #pantryLine');
+mustNot(game, /fitHudLine/, 'game H2: khong con fitHudLine (dong bep da sang DOM)');
 
 // Audit2 2.10: goi y phim neo phai le 12px (khong cham mep phai).
 must(game, /this\.viewWidth - 12, hint1Y/, 'game audit2 2.10: goi y dong 1 phai le phai 12px');

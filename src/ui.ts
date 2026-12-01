@@ -120,6 +120,18 @@ export class UIController {
   private armorFill: HTMLElement;
   private armorValue: HTMLElement;
   private heartsEl: HTMLElement;
+  private fearRow: HTMLElement;
+  private fearFill: HTMLElement;
+  private fearLabel: HTMLElement;
+  private resolveLabel: HTMLElement;
+  private heatRow: HTMLElement;
+  private heatFill: HTMLElement;
+  private heatLabel: HTMLElement;
+  private hungerFill: HTMLElement;
+  private hungerLabel: HTMLElement;
+  private pantryLine: HTMLElement;
+  private leechLine: HTMLElement;
+  private hiddenLine: HTMLElement;
   private dashLabel: HTMLElement;
   private ultLabel: HTMLElement;
   private cashValue: HTMLElement;
@@ -238,6 +250,18 @@ export class UIController {
     this.armorFill = this.el('armorFill');
     this.armorValue = this.el('armorValue');
     this.heartsEl = this.el('hearts');
+    this.fearRow = this.el('fearRow');
+    this.fearFill = this.el('fearFill');
+    this.fearLabel = this.el('fearLabel');
+    this.resolveLabel = this.el('resolveLabel');
+    this.heatRow = this.el('heatRow');
+    this.heatFill = this.el('heatFill');
+    this.heatLabel = this.el('heatLabel');
+    this.hungerFill = this.el('hungerFill');
+    this.hungerLabel = this.el('hungerLabel');
+    this.pantryLine = this.el('pantryLine');
+    this.leechLine = this.el('leechLine');
+    this.hiddenLine = this.el('hiddenLine');
     this.dashLabel = this.el('dashLabel');
     this.ultLabel = this.el('ultLabel');
     this.cashValue = this.el('cashValue');
@@ -734,7 +758,8 @@ export class UIController {
     hon = 0,
     villageLevel = 1,
     riverObjective?: { text: string; checklist?: { label: string; done: boolean }[] } | null,
-    sideQuests?: { label: string; done: boolean; failed?: boolean }[]
+    sideQuests?: { label: string; done: boolean; failed?: boolean }[],
+    survival?: { fear: number; heat: number; hunger: number; resolve: string; leeches: number; hidden: boolean; pantry: { CA: number; GAO: number; TRUNG: number; RAU: number } } | null
   ) {
     this.setCachedText('opBadge', this.hudOpBadge, player.operator.name);
     const portraitKey = `portrait_${player.operator.id}`;
@@ -771,6 +796,48 @@ export class UIController {
         heartsHtml += `<span class="heart ${i < fullHearts ? 'full' : i < fullHearts + halfHearts ? 'half' : 'empty'}">♥</span>`;
       }
       this.heartsEl.innerHTML = heartsHtml;
+    }
+
+    // H2: 3 chi so sinh ton DOM (SỢ/NẮNG/BỤNG) — giu logic hien/an +
+    // nguong mau cua canvas cu: SỢ chi hien khi fear > 1; NẮNG chi hien
+    // khi heat > 1 && fear <= 1; BỤNG luon hien. Nhip mau (hunger < 25,
+    // heat > 85) bang animation CSS thay vi runClock.
+    if (survival) {
+      const fearW = `${Math.max(0, Math.min(100, survival.fear)).toFixed(1)}%`;
+      if (this.lastHudCache['fearW'] !== fearW) {
+        this.lastHudCache['fearW'] = fearW;
+        this.fearFill.style.width = fearW;
+      }
+      this.fearRow.toggleAttribute('hidden', survival.fear <= 1);
+      this.fearFill.classList.toggle('high', survival.fear > 65);
+      this.fearLabel.classList.toggle('danger', survival.fear > 65);
+      const resolveTxt = survival.resolve === 'GAN' ? 'GAN LÌ' : survival.resolve === 'HOANG' ? 'HOẢNG LOẠN' : '';
+      this.setCachedText('resolve', this.resolveLabel, resolveTxt);
+      this.resolveLabel.hidden = !resolveTxt;
+      this.resolveLabel.classList.toggle('calm', survival.resolve === 'GAN');
+      const heatW = `${Math.max(0, Math.min(100, survival.heat)).toFixed(1)}%`;
+      if (this.lastHudCache['heatW'] !== heatW) {
+        this.lastHudCache['heatW'] = heatW;
+        this.heatFill.style.width = heatW;
+      }
+      this.heatRow.toggleAttribute('hidden', !(survival.heat > 1 && survival.fear <= 1));
+      this.heatFill.classList.toggle('blink', survival.heat > 85);
+      this.heatLabel.classList.toggle('danger', survival.heat > 85);
+      const hungerW = `${Math.max(0, Math.min(100, survival.hunger)).toFixed(1)}%`;
+      if (this.lastHudCache['hungerW'] !== hungerW) {
+        this.lastHudCache['hungerW'] = hungerW;
+        this.hungerFill.style.width = hungerW;
+      }
+      this.hungerFill.classList.toggle('blink', survival.hunger < 25);
+      this.hungerLabel.classList.toggle('danger', survival.hunger < 25);
+      const p = survival.pantry;
+      const pantryTxt = p.CA + p.GAO + p.TRUNG + p.RAU > 0 ? `Bếp: ${p.CA} cá · ${p.GAO} gạo · ${p.TRUNG} trứng${p.RAU ? ` · ${p.RAU} rau` : ''}` : '';
+      this.setCachedText('pantry', this.pantryLine, pantryTxt);
+      this.pantryLine.toggleAttribute('hidden', !pantryTxt);
+      const leechTxt = survival.leeches > 0 ? `🩸 Đỉa bám: ${survival.leeches} con · lên bờ hoặc hơ đuốc để gỡ` : '';
+      this.setCachedText('leech', this.leechLine, leechTxt);
+      this.leechLine.toggleAttribute('hidden', !leechTxt);
+      this.hiddenLine.toggleAttribute('hidden', !survival.hidden);
     }
 
     if (player.hurtFlashTimer > 0) {
