@@ -274,13 +274,6 @@ body.crt-on #crtOverlay { display: block; }
   .chat-box.chat-open .chat-log { max-height: 120px; }
 }
 
-/* Fix text: khi thoai Ba Ngoai dang hien, an pill chat thu gon tren
-   portrait (chi khi chat dang dong) de thoai khong bi pill che — pill la
-   DOM nam tren canvas nen thoai (canvas) khong the ve de len no. */
-@media (max-width: 600px) and (orientation: portrait) {
-  body.narrator-showing .chat-box:not(.chat-open) { visibility: hidden; }
-}
-
 /* Fix text: hint cuon cho dialog dai (codex/lab) — hang cuoi bi cat o day
    dialog ma khong co dau hieu cuon. Pill dinh day khung (sticky), chi hien
    khi con noi dung phia duoi (class show-scroll-hint do UIController set). */
@@ -317,9 +310,6 @@ body.build-mode #touchControls .touch-fire { display: none; }
    an banner su kien + panel muc tieu/checklist (prompt E an bang code trong
    renderTextOverlay). */
 body.overlay-open .objective-panel { display: none; }
-/* Audit2 1.5: goi y xoay ngang cung la banner — an khi panel mo de khoi de
-   len hang cuoi cua bang phim portrait. */
-body.overlay-open .rotate-hint { display: none; }
 /* Audit2 4.1: nut hanh dong cua dai dong ho (NGHI TOI CHIEU / VAO DOT NGAY)
    nam duoi dai dong ho, de len panel phim — an luon khi panel mo (chu cua
    no lo mo qua nen panel 0.96 alpha). */
@@ -3021,65 +3011,3 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
   .touch-side { left: auto; right: 12px; top: 64px; bottom: auto; flex-direction: row; }
 }
 
-/* Audit 7.4: goi y xoay ngang — chi hien khi dung doc tren thiet bi cam ung */
-.rotate-hint {
-  position: absolute;
-  left: 50%;
-  top: 12px;
-  translate: -50% 0;
-  z-index: 45;
-  display: none;
-  align-items: center;
-  gap: 8px;
-  width: min(360px, calc(100vw - 24px));
-  padding: 8px 10px 8px 12px;
-  border-radius: 3px 10px 3px 10px;
-  border: 1px solid rgba(255, 184, 0, 0.55);
-  background: rgba(20, 14, 8, 0.94);
-  color: #f4e6c2;
-  font-family: var(--font-display);
-  font-size: 0.95rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  pointer-events: auto;
-  /* Cho phep xuong 2 dong tren man hep — nowrap cat mat chu va nut tat */
-}
-.rotate-hint > span:not(.rotate-hint-icon) {
-  flex: 1;
-  min-width: 0;
-}
-@media (orientation: portrait) and (pointer: coarse) {
-  .rotate-hint:not([hidden]) {
-    display: flex;
-  }
-  /* Fix text: goi y xoay ngang o giua-day, ngay tren dock — truoc day o
-     goc phai-duoi (bottom 150px, right 12px), de len cum nut cham (E/BAN)
-     tren portrait. Dat SAU rule goc de thang cascade. */
-  .rotate-hint {
-    left: 50%;
-    right: auto;
-    top: auto;
-    bottom: 96px;
-    translate: -50% 0;
-    width: auto;
-    max-width: min(320px, calc(100vw - 24px));
-    font-size: 0.85rem;
-  }
-}
-.rotate-hint-icon {
-  font-size: 1.15rem;
-  color: var(--accent-amber);
-}
-.rotate-hint-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 32px;
-  min-height: 32px;
-  border: 1px solid rgba(244, 230, 194, 0.4);
-  border-radius: 50%;
-  background: transparent;
-  color: #f4e6c2;
-  font-size: 0.8rem;
-  cursor: pointer;
-}

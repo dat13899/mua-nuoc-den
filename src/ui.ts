@@ -221,7 +221,7 @@ export class UIController {
     this.chatTabsEl = this.el('chatTabs');
     this.chatLogEl = this.el('chatLog');
     this.chatTabBtns = Array.from(this.chatTabsEl.querySelectorAll('.chat-tab'));
-    this.chatOpen = !window.matchMedia('(pointer: coarse)').matches && window.innerWidth >= 900;
+    this.chatOpen = window.innerWidth >= 900;
     this.chatToggle.addEventListener('click', () => this.toggleChat());
     for (const btn of this.chatTabBtns) {
       btn.addEventListener('click', () => this.setChatTab(btn.dataset.chatTab as ChatTab));
@@ -330,7 +330,6 @@ export class UIController {
 
     this.setupDialogSafety();
     this.setupHudFocusHygiene();
-    this.bindRotateHint();
     // Audit2 4.1: bat moi lan dialog mo/dong (thuoc tinh open) hay panel phim
     // an/hien (thuoc tinh hidden) de cap nhat lop phu — khong can sua tung
     // cho mo dialog.
@@ -342,32 +341,6 @@ export class UIController {
     const node = document.getElementById(id);
     if (!node) throw new Error(`Missing DOM element #${id}`);
     return node;
-  }
-
-  /** Audit 7.4: goi y xoay ngang 1 lan moi phien khi dung doc tren thiet bi cam ung. */
-  private bindRotateHint(): void {
-    const hint = document.getElementById('rotateHint');
-    const closeBtn = document.getElementById('rotateHintClose');
-    if (!hint || !closeBtn) return;
-    const isTouch =
-      window.matchMedia('(pointer: coarse)').matches ||
-      'ontouchstart' in window ||
-      navigator.maxTouchPoints > 0;
-    try {
-      if (isTouch && !window.sessionStorage.getItem('rotateHintDismissed')) {
-        hint.hidden = false;
-      }
-    } catch {
-      if (isTouch) hint.hidden = false;
-    }
-    closeBtn.addEventListener('click', () => {
-      hint.hidden = true;
-      try {
-        window.sessionStorage.setItem('rotateHintDismissed', '1');
-      } catch {
-        // Bo qua: trinh duyet chan storage thi banner hien lai phien sau.
-      }
-    });
   }
 
   private setupDialogSafety() {
@@ -602,13 +575,6 @@ export class UIController {
 
   /** Fix text chat box: xem pauseEventBanner — khong con gi de tiep tuc. */
   resumeEventBanner(): void {}
-
-  /** Audit2 1.5: overlay chan dieu khien cam ung — dialog mo hoac bang phim
-   *  tat mo. Khong tinh buildMode (nguoi choi van can joystick + cham de
-   *  dat cong trinh khi xay). */
-  isTouchBlockingOverlayOpen(): boolean {
-    return this.isAnyModalOpen() || !this.controlsPanel.hasAttribute('hidden');
-  }
 
   /** Audit2 4.1: co panel/dialog nao dang mo khong — dialog (dialog[open]),
    *  bang phim tat (aside, khong phai dialog) hay menu xay (game bao qua
