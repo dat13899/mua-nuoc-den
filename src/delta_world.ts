@@ -1486,6 +1486,11 @@ export class DeltaWorld {
     const WET = tone(WATER_RAMP[7], 80);
     const DAMP = tone(WATER_RAMP[8], 45);
     const WET_SHINE = tone(WET_SHINE_HEX, 60);
+    // P3: dat am phia KHO — lop phu DAMP (WATER_RAMP[8]) alpha 70 len nen
+    // dat: do sang con ~82-85% (tinh tren co xanh/bun). Nhe hon dai WET
+    // (alpha 80, mau #241a12 dam hon) de doc duoc 2 nac am: uot sat nuoc
+    // roi am dan ra ngoai.
+    const DAMP_DRY = tone(WATER_RAMP[8], 70);
     const SKY = tone(WATER_RAMP[9], 200);
 
     // P1: dao nghich huong nang tinh 1 lan cho ca rebuild (moi o nuoc dung
@@ -1563,6 +1568,12 @@ export class DeltaWorld {
           // Bùn ướt vừa lộ khi nước rút (đậm, có vệt bóng trời) rồi khô dần ra ngoài
           // (nhạt): vệt bờ ướt-khô chạy theo triều, để mắt thấy được mực nước lên xuống
           c = d > -0.008 && b > 0.6 ? WET_SHINE : d > -0.014 ? WET : DAMP;
+        } else if (d > -0.09) {
+          // P3: dat am phia KHO — dat ke bo (cao hon muc nuoc hien tai toi
+          // 0.09 do cao) toi con ~82% do sang. Mep ngoai dither theo Bayer
+          // (b > 0.5) de khong co vet cung. Ve 1 lan vao mask nuoc (bake
+          // theo trieu trong rebuildWater), khong tinh moi khung.
+          c = d > -0.07 || b > 0.5 ? DAMP_DRY : 0;
         }
         data[y * w + x] = c;
       }
