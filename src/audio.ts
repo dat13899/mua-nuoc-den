@@ -94,7 +94,12 @@ export class SoundManager {
     comp.ratio.value = 4;
     comp.attack.value = 0.003;
     comp.release.value = 0.22;
-    // C#2: limiter cuoi chuoi sau compressor — khong tieng don nao vuot -6 dBFS.
+    // R-C#2: limiter cuoi chuoi sau compressor — DynamicsCompressor cua
+    // Chromium dieu khien muc trung binh, KHONG phai brickwall peak limiter:
+    // do full-chain that (2026-12-02) bossRoar -2,33 / minigun x10 -1,94 /
+    // stack dem -1,93 dBFS du limiter -6 — nen gain goc cac tieng to da ha
+    // xuong de stack dem (no + shotgun + sam + roar) <= -6 dBFS; con so nay
+    // la muc dich do duoc, khong phai muc limiter khoa cung.
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -6;
     limiter.knee.value = 0;
@@ -120,8 +125,28 @@ export class SoundManager {
     verb.connect(tone);
     tone.connect(wet);
     wet.connect(comp);
+    // R-C#2: soft limiter that cuoi chuoi (WaveShaper tanh) — DynamicsCompressor
+    // o tren khong khoa duoc transient (do that: stack dem -1,93 dBFS du
+    // limiter -6; giam gain goc nua thi sung mat punch ma stack van ~-2,7
+    // vi 8 lop onset cong huong). Curve y = 0,5*tanh(2x): tuyen tinh gan nhu
+    // nguyen duoi -12 dBFS, nen nhe o -9 dBFS, tiem can 0,5 = -6,02 dBFS —
+    // KHONG mau nao vuot -6 dBFS duoc nua. Chi cat dinh transient to, am
+    // thanh nho/nhac khong doi. Oversample 2x de bot aliasing.
+    const softClip = ctx.createWaveShaper();
+    const curve = new Float32Array(2048);
+    for (let i = 0; i < curve.length; i++) {
+      const x = (i / (curve.length - 1)) * 2 - 1;
+      curve[i] = 0.5 * Math.tanh(2 * x);
+    }
+    softClip.curve = curve;
+    // R-C#2: oversample PHAI la 'none' — '2x' lam bo loc lay mau vo
+    // (ringing) vuot qua dinh curve tren transient sac (do that: minigun
+    // x10 -5,22 dBFS voi '2x', -6,71..-6,76 voi 'none'). Curve tanh mem
+    // nen aliasing khong dang ke.
+    softClip.oversample = 'none';
     comp.connect(limiter);
-    limiter.connect(ctx.destination);
+    limiter.connect(softClip);
+    softClip.connect(ctx.destination);
     this.master = master;
     const sfxBus = ctx.createGain();
     sfxBus.gain.value = this.sfxVolume;
@@ -823,7 +848,8 @@ export class SoundManager {
   }
 
   playPistol() {
-    this.gunshot({ crack: 0.5, body: 0.45, bodyF: 1500, punch: 0.4, punchF: 160, tail: 0.18, tailLen: 0.35, vol: 0.8 });
+    // R-C#3: vol 0,8 -> 0,55 — pistol luc truoc to hon shotgun (-4,39 vs -5,94 dBFS); phai dung cuoi trong 3 sung.
+    this.gunshot({ crack: 0.5, body: 0.45, bodyF: 1500, punch: 0.4, punchF: 160, tail: 0.18, tailLen: 0.35, vol: 0.55 });
   }
 
   playShotgun() {
@@ -832,11 +858,13 @@ export class SoundManager {
   }
 
   playRifle() {
-    this.gunshot({ crack: 0.65, body: 0.5, bodyF: 2000, punch: 0.45, punchF: 140, tail: 0.25, tailLen: 0.5, vol: 0.8 });
+    // R-C#3: vol 0,8 -> 0,55 — rifle la sung to nhat truoc day (-4,02 dBFS, tham chi -1,96 o lan do xau nhat), phai dung sau shotgun nhung tren pistol.
+    this.gunshot({ crack: 0.65, body: 0.5, bodyF: 2000, punch: 0.45, punchF: 140, tail: 0.25, tailLen: 0.5, vol: 0.55 });
   }
 
   playMinigun() {
-    this.gunshot({ crack: 0.4, body: 0.35, bodyF: 1800, punch: 0.25, punchF: 150, tail: 0.08, tailLen: 0.18, vol: 0.6 });
+    // R-C#2: vol 0,6 -> 0,5 (minigun x10 do full-chain -1,94 dBFS).
+    this.gunshot({ crack: 0.4, body: 0.35, bodyF: 1800, punch: 0.25, punchF: 150, tail: 0.08, tailLen: 0.18, vol: 0.5 });
   }
 
   playRailgun() {
@@ -1078,9 +1106,11 @@ export class SoundManager {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     // C#2: cac lop 0,7/0,9/0,8 -> 0,5/0,55/0,5 (peak truoc comp +1,7...+4,7 dBFS).
+    // R-C#2: thump 0,3 -> 0,25 + body 0,25 -> 0,22 — no la 1 thanh phan cua
+    // stack dem, phai xuong nua de stack <= -6 dBFS (do full-chain 2026-12-02).
     this.burst(t, 0.03, 0.25, 'highpass', 2500, 0.5);
-    this.thump(t, 90, 22, 0.7, 0.3);
-    this.burst(t, 0.9, 0.25, 'lowpass', 1400, 0.7, 90);
+    this.thump(t, 90, 22, 0.7, 0.25);
+    this.burst(t, 0.9, 0.22, 'lowpass', 1400, 0.7, 90);
     this.burst(t + 0.05, 1.6, 0.2, 'lowpass', 500, 0.5, 60);
     // debris pattering down
     for (let i = 0; i < 6; i++) this.burst(t + 0.25 + Math.random() * 0.5, 0.04, 0.08, 'bandpass', 1800 + Math.random() * 1500, 2);
@@ -1110,7 +1140,9 @@ export class SoundManager {
       f.frequency.exponentialRampToValueAtTime(300, t + 1.1);
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.32, t + 0.08);
+      // R-C#2: 0,32 -> 0,22 — roar don do full-chain -2,33 dBFS, la thanh
+      // phan to nhat cua stack dem (stack -1,93 dBFS).
+      g.gain.linearRampToValueAtTime(0.22, t + 0.08);
       g.gain.exponentialRampToValueAtTime(0.0005, t + 1.15);
       o.connect(f);
       f.connect(g);
@@ -1120,7 +1152,7 @@ export class SoundManager {
       lfo.stop(t + 1.2);
       o.stop(t + 1.2);
     }
-    this.burst(t, 1.0, 0.25, 'bandpass', 700, 0.9, 250);
+    this.burst(t, 1.0, 0.2, 'bandpass', 700, 0.9, 250);
   }
 
   playHitmarker() {
