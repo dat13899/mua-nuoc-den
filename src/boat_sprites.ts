@@ -60,7 +60,27 @@ export function drawGhostBoatSprite(ctx: Ctx, x: number, y: number, face: number
 
 export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM' | 'CAU_DOI' | 'PHAO' | 'GO' | 'DA';
 
+/** G2 A348–A359: moi loai ghe cho 1 co + 1 mau mui + 1 mau hang rieng —
+ *  12 loai phan biet duoc o co choi (cu chi khac mau hang 2-5px tren cay
+ *  beo). Co/mui/hang chi dung literal da co trong src (khoa palette 2358).
+ *  Co phai khac nhau ca 12 loai (khoa bang check_assetsweep_g2). */
+const MARKET_STYLE: Record<MarketKind, { flag: string; mui: string }> = {
+  FOOD: { flag: '#e88010', mui: '#a8884a' },
+  TRE: { flag: '#6aaa3e', mui: '#5a7a34' },
+  DAU: { flag: '#3e5a86', mui: '#2a3a5a' },
+  SAT: { flag: '#b8bcc0', mui: '#5a5a62' },
+  CHARM: { flag: '#c8a040', mui: '#8a2a1e' },
+  GEAR: { flag: '#c8c060', mui: '#6a8a32' },
+  DAN: { flag: '#e8c050', mui: '#8a6a20' },
+  HIEM: { flag: '#a83a2a', mui: '#5a2a1a' },
+  CAU_DOI: { flag: '#2a6ac8', mui: '#2a6a72' },
+  PHAO: { flag: '#f8d890', mui: '#c8281e' },
+  GO: { flag: '#8a5a2a', mui: '#6a4a28' },
+  DA: { flag: '#7a7a72', mui: '#4a4a42' },
+};
+
 export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: MarketKind, sold: boolean, sway: number) {
+  const st = MARKET_STYLE[kind];
   const b = bake(`boat|market|${kind}|${sold ? 1 : 0}|${sway}`, 96, 84, 48, 74, (p) => {
     p.zoom(2);
     // hull: dark tarred wood, a lighter gunwale, painted eyes at the bow
@@ -78,29 +98,36 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
     p.rect(41, 35, 2, 1, '#c83a2a');
     p.line(44, 30, 46, 33, '#8a6a34', 1); // day buoc mui ghe
     p.line(4, 41, 44, 41, '#7a9ab0', 1); // vet nuoc sau ghe
-    // mui: an arched woven roof over the back half
+    // mui: an arched woven roof over the back half — mau mui theo loai hang
     p.rect(6, 24, 20, 9, '#1a120a');
-    p.rect(7, 24, 18, 2, '#a8884a');
+    p.rect(7, 24, 18, 2, st.mui);
     for (let xx = 8; xx < 26; xx += 3) p.rect(xx, 26, 1, 6, '#6a4e28');
     p.line(7, 28, 25, 28, '#8a6a3a', 1); // nan mui dan cheo
     p.line(7, 31, 25, 31, '#8a6a3a', 1);
     p.line(10, 24, 10, 33, '#6a4e28', 1); // day buoc mui
     p.line(20, 24, 20, 33, '#6a4e28', 1);
-    // a potted plant on the deck
-    p.rect(31, 27, 3, 3, '#7a3a1e');
-    p.rect(30, 25, 5, 3, '#3e7a2e');
-    p.rect(31, 24, 2, 1, '#6aaa3e');
-    p.px(32, 24, '#8ac850'); // dot la non
-    p.rect(27, 29, 5, 3, '#6a4a28'); // ro trai cay tren ghe
-    p.px(28, 28, '#e8a040'); // cam
-    p.px(30, 28, '#d83a2a'); // man
-    p.px(29, 28, '#e8c820'); // chuoi
+    // thung hang to tren boong truoc mui: go hang chat day theo mau loai
+    // (cu chi co ro nho 5x3 + 3 diem trai 1px — khong doc duoc o co choi)
+    p.rect(26, 28, 11, 5, '#6a4a28');
+    p.rect(26, 28, 11, 1, '#8a6a3a');
+    p.rect(26, 28, 1, 5, '#8a6a3a');
+    p.rect(26, 32, 11, 1, '#3a2410');
+    p.rect(27, 25, 9, 3, st.flag);
+    p.rect(28, 24, 3, 1, st.flag);
+    p.rect(32, 24, 3, 1, st.flag);
+    p.px(29, 25, '#fff0a0'); // diem sang tren hang
+    p.px(34, 25, '#fff0a0');
     // cây bẹo: a tall pole at the bow with the sample hung from the top
     p.rect(35, 0, 3, 33, '#1a120a');
     p.rect(36, 0, 1, 33, '#6a4a24');
     for (let yy = 3; yy < 33; yy += 6) p.rect(35, yy, 3, 1, '#3a2410');
     p.rect(35, 5, 3, 1, '#8a6a34'); // nut day beo
     const sx = 36 + sway;
+    // G2: co lon hinh duoi en bay ve phia mui (cu khong co co) — doc duoc
+    // loai hang tu xa nho mau co; ve TRUOC mau hang de mau de len mep co.
+    p.rect(sx - 10, 1, 10, 2, st.flag);
+    p.rect(sx - 8, 3, 8, 2, st.flag);
+    p.rect(sx - 6, 5, 6, 1, st.flag);
     p.rect(sx, 2, 1, 3, '#e8d8a0');
     switch (kind) {
       case 'FOOD':
@@ -131,7 +158,7 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
         p.rect(sx - 1, 6, 3, 3, '#c8a040');
         p.rect(sx, 9, 1, 3, '#d83a2a');
         p.fx(sx, 7, 1, 1, '#fff0a0');
-        p.px(sx, 7, '#ffffff'); // loi bua
+        p.px(sx, 7, '#fff0a0'); // loi bua
         break;
       case 'GEAR':
         p.rect(sx - 1, 6, 2, 7, '#6a8a32');
@@ -157,7 +184,7 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
         p.rect(sx - 2, 6, 5, 4, '#a83a2a');
         p.rect(sx - 1, 6, 3, 1, '#e8c050');
         p.fx(sx, 7, 1, 1, '#fff0a0');
-        p.px(sx, 7, '#ffffff'); // loi bua hiem
+        p.px(sx, 7, '#fff0a0'); // loi bua hiem
         break;
       case 'PHAO':
         p.rect(sx - 2, 5, 4, 9, '#c83a2a');
@@ -165,7 +192,7 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
         p.rect(sx - 2, 8, 4, 1, '#e8c050');
         p.rect(sx - 2, 11, 4, 1, '#e8c050');
         p.fx(sx, 4, 1, 1, '#fff0a0');
-        p.px(sx, 4, '#ffffff'); // chop phao sang
+        p.px(sx, 4, '#fff0a0'); // chop phao sang
         break;
       case 'GO':
         p.rect(sx - 2, 6, 5, 2, '#6a4a28');
@@ -179,7 +206,7 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
         p.px(sx, 8, '#5a5a52'); // vet nut da
         break;
     }
-    if (sold) p.rect(sx - 3, 4, 6, 10, '#1a120a'); // sold out: the sample comes down
+    if (sold) { p.rect(sx - 3, 4, 6, 10, '#1a120a'); p.rect(27, 24, 9, 4, '#1a120a'); } // sold out: mau + hang xuong, thung trong
     // the trader in a nón lá under the mui
     p.rect(14, 25, 4, 8, '#14100c');
     p.rect(15, 27, 2, 5, '#8a4a6a');
@@ -190,7 +217,7 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
     p.line(13, 24, 19, 24, '#8a6a34', 1); // vong dan non
     p.fx(16, 25, 1, 1, '#1a1008'); // mat
     p.px(15, 25, '#1a1008'); // mat thu hai
-    p.rect(16.5, 25, 0.5, 0.5, '#ffffff'); // anh sang trong mat
+    p.rect(16.5, 25, 0.5, 0.5, '#fff0a0'); // anh sang trong mat
     p.px(15, 26, '#c89068'); // mui
     p.px(16, 26, '#7a2a20'); // mieng
     p.rect(17, 27, 2, 3, '#8a4a6a'); // tay chong ghe
