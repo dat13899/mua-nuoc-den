@@ -936,7 +936,6 @@ export class DeltaWorld {
     const SILT = [rgb(0x7a6a45), rgb(0x6c6a3c)];
     const GRASS = [rgb(0x3f6b34), rgb(0x4f7d3b), rgb(0x5d8c43), rgb(0x76a34f)];
     const YARD = [rgb(0x8c7452), rgb(0x7d6748), rgb(0x9a8360)];
-    const CONC = [rgb(0x8f8c85), rgb(0x87847c), rgb(0x98958c), rgb(0x8a8578)];
     const PATH = [rgb(0x95795a), rgb(0x806849)];
     const PATH_EDGE = rgb(0x5f4e37);
     const BANK = rgb(0x4e3a26);
@@ -1009,23 +1008,25 @@ export class DeltaWorld {
           if (speck > 0.99) col = rgb(0xc9a960); // straw
         }
 
-        // San be tong giua lang: nen xam khac han dat bun xung quanh, mach gian no
-        // moi 80 world, vet nut theo nhieu, vien toi hon. Chi ve tren dat kho (e > 0.4)
-        // nen mep san gap cho trung se tu het o do; nhanh duong ben duoi van de len tren.
+        // G2 A393: san dat nen — dat vang-nau nhe hon co xung quanh
+        // (tint YARD, khong dung be tong xam phang CONC nua), vet banh xe,
+        // co dai mep san, soi, vung am. Chi ve tren dat kho (e > 0.4).
         if (e > 0.4 && x >= this.plaza.x0 && x < this.plaza.x1 && y >= this.plaza.y0 && y < this.plaza.y1) {
           const tConc = n + (b - 0.5) * 0.4;
           let ciConc = tConc > 0.7 ? 2 : tConc < 0.25 ? 1 : 0;
           const cellConc = hash2(Math.floor((x - this.plaza.x0) / 160), Math.floor((y - this.plaza.y0) / 160));
-          if (cellConc > 0.72) ciConc = 3;
-          else if (cellConc < 0.22 && ciConc === 0) ciConc = 1;
-          col = CONC[ciConc];
-          if (speck > 0.992) col = rgb(0x7a766c); // vet ban
-          if (Math.abs(valueNoise(x / 28, y / 28) - 0.5) < 0.008) col = rgb(0x5a564e); // vet nut
-          const col160 = Math.floor((x - this.plaza.x0) / 160);
-          const jx = (x - this.plaza.x0) % 160 < 2;
-          const jy = (y - this.plaza.y0 + (col160 % 2) * 80) % 160 < 2;
-          if ((jx || jy) && hash2(vx, vy) > 0.25) col = rgb(0x7e7b73); // mach gian no mo, thua, dut doan, lech cot
-          if (x - this.plaza.x0 < 4 || this.plaza.x1 - x < 4 || y - this.plaza.y0 < 4 || this.plaza.y1 - y < 4) col = rgb(0x6f6c64); // vien san
+          if (cellConc > 0.72) ciConc = 1;
+          else if (cellConc < 0.22 && ciConc === 0) ciConc = 2;
+          col = tint(YARD[ciConc], 1.12); // dat nen quet sach, sang hon co xung quanh
+          if (speck > 0.992) col = rgb(0x7a766c); // vet ban dat
+          if (Math.abs(valueNoise(x / 28, y / 28) - 0.5) < 0.008) col = rgb(0x3a2c1e); // vet nut
+          const rut = (x - this.plaza.x0) % 160;
+          if ((rut < 3 || (rut > 78 && rut < 81)) && hash2(vx, vy) > 0.3) col = MUD[2]; // vet banh xe song song
+          const edge = Math.min(x - this.plaza.x0, this.plaza.x1 - x, y - this.plaza.y0, this.plaza.y1 - y);
+          if (edge < 8 && speck > 0.94) col = GRASS[Math.floor(speck * 4) % 4]; // co dai mep san
+          if (speck > 0.996) col = rgb(0x5c5448); // soi
+          if (valueNoise(x / 46, y / 46) > 0.9 && speck > 0.5) col = tint(YARD[0], 0.6); // vung dat am
+          if (edge < 4) col = tint(YARD[1], 0.85); // vien san toi hon
         }
 
         if (e > 0.36) {
@@ -1702,15 +1703,18 @@ export class DeltaWorld {
         let c = 0;
         if (d > 0) {
           // Dithered depth bands: foam, lapping edge, shallow (bed shows through), mid, deep, abyss
-          if (d < 0.006) c = FOAM;
-          else if (d < 0.014) c = b < (0.014 - d) / 0.008 ? FOAM : LAP;
+          // G2 A391: dai bot DAC theo do sau (khong dither Bayer) de dai bot
+          // bam theo mep nuoc that o moi muc trieu, lien tuc thay vi dut doan
+          // thanh vet roi; LAP dac o bo doc (sc <= 1) cung vay.
+          if (d < 0.008) c = FOAM;
+          else if (d < 0.02) c = LAP;
           // P3: nuoc nong tren bun — dai nuoc nong nhat (d 0.014-0.03,
           // ngay trong mep bot) xanh la rieng (RIVER_SHALLOW #8fbcae, tone
           // 7 dem 1-based) thay cho SHALLOW. Key theo DO SAU hien tai
           // (d) nen dai xanh bam theo mep nuoc that o moi muc trieu; key
           // theo shoreDist (bo tham chieu co dinh) sai o trieu thap/cao
           // vi bo tham chieu luc do da kho hoac da chim sau.
-          else if (d < 0.03) c = b < (0.03 - d) / 0.016 ? LAP : RIVER_SHALLOW;
+          else if (d < 0.03) c = RIVER_SHALLOW;
           else if (d < 0.07) c = b < (d - 0.03) / 0.04 ? MID : SHALLOW;
           else if (d < 0.13) c = b < (d - 0.07) / 0.06 ? DEEP : MID;
           else if (d < 0.22) c = b < (d - 0.13) / 0.09 ? ABYSS : DEEP;
@@ -1724,7 +1728,7 @@ export class DeltaWorld {
           if (sd && sDir && !black && d > 0.03) {
             const idx = y * w + x;
             const sc = sd[idx];
-            if (sc <= 1) c = b < 0.5 ? LAP : SHALLOW;
+            if (sc <= 1) c = LAP; // G2 A391: LAP dac thay vi dither 50/50 voi SHALLOW
             else if (sc === 2) c = SHALLOW;
             else if (sc === 3) c = b < 0.5 ? SHALLOW : MID;
             else if (sc >= 8) {
@@ -1763,7 +1767,7 @@ export class DeltaWorld {
               // dan trong nua be ngang song (f < 0.5).
               const band = Math.max(0, 1 - f / 0.5);
               const skyP = this.waterTargetSkyStrength * band * band;
-              if (b < skyP * 0.4) c = SKY;
+              if (b < skyP * 0.25) c = SKY; // G2 A391: 0.4 -> 0.25, bot cham troi tren mat nuoc
             }
           }
           // Audit 5 B#6: dai bot/mep nuoc key theo lap[] (khoang cach toi
@@ -1775,8 +1779,10 @@ export class DeltaWorld {
           if (lap && !black && c !== SKY) {
             const foamCells = tide01 < 0.5 ? 3 : 1;
             const l = lap[y * w + x];
-            if (l <= foamCells) c = FOAM;
-            else if (l <= foamCells + 3) c = LAP;
+            // G2 A391: chi ap bot theo lap[] khi nuoc thuc su nong (d < 0.06)
+            // — trieu cao lap[] van chi bo tham chieu, bot se roi giua song sau.
+            if (l <= foamCells && d < 0.06) c = FOAM;
+            else if (l <= foamCells + 3 && d < 0.06) c = LAP;
           }
         } else if (d > -dampD) {
           // Bùn ướt vừa lộ khi nước rút (đậm, có vệt bóng trời) rồi khô dần ra ngoài
