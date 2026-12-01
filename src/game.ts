@@ -1798,7 +1798,7 @@ export class Game {
         this.moonShadow = mz;
         this.moonShadowLured = false;
         this.packWarn.push({ x: mz.x, y: mz.y, t: 8 });
-        this.ui.showEventBanner('🌕 BÓNG TRĂNG! Đêm trăng máu có một Người Chìm khổng lồ trồi lên — đạn không xuyên nổi nó. Gõ mõ đình mà dụ nó ra khỏi làng!', 6500);
+        this.ui.showEventBanner('🌕 BÓNG TRĂNG! Đêm trăng máu có một Người Chìm khổng lồ trồi lên — đạn thường không xuyên nổi nó, chỉ đạn bạc mới xuyên được. Gõ mõ đình mà dụ nó ra khỏi làng!', 6500);
       }
       if (this.stormActive) {
         this.stormActive = false;
@@ -2127,7 +2127,7 @@ export class Game {
     }
     // Vong 15 — cai thien C: sang ngay dau nam nho lam le khai ha o dinh, keo quen mat (chi lam duoc ngay dau)
     if (crossed(0.08) && this.nightNumber === 0 && this.khaiHaUntil < 0 && this.dinh) {
-      this.ui.showEventBanner('🎋 Hôm nay đầu năm! Ra đình làm lễ khai hạ (1 gà + $15) mở mùa mới — cả tuần gặt gấp đôi, Người Chìm kéo lên ít hơn. Chỉ làm được hôm nay thôi.', 6000);
+      this.ui.showEventBanner('🎋 Hôm nay đầu năm! Ra đình làm lễ khai hạ (1 gà + $15) mở mùa mới — cả tuần gặt gấp đôi, Người Chìm kéo lên ít hơn 10%. Chỉ làm được hôm nay thôi.', 6000);
     }
     if (crossed(0.5)) this.snails = [];
     if (crossed(0.15) && !this.locusts && this.nightNumber >= 2 && Math.random() < 0.3) {
@@ -7288,7 +7288,7 @@ export class Game {
       this.meta.data.meta.offeredBlessing = null;
       this.meta.save();
       this.applyNightBlessing(offered as NightBlessingId, true);
-      this.ui.showEventBanner(`🕯️ Phước đã hiến Hồn đêm trước ứng nghiệm: ${NIGHT_BLESSING_DEFS[offered as NightBlessingId].name} — mạnh hơn 25% nhờ hiến Hồn.`, 4500);
+      this.ui.showEventBanner(`🕯️ Phước đã hiến Hồn đêm trước ứng nghiệm: ${NIGHT_BLESSING_DEFS[offered as NightBlessingId].name} — phần lợi mạnh hơn 25% nhờ hiến Hồn.`, 4500);
       return;
     }
     const cards = pickBlessings(3).map((id) => {
@@ -7974,7 +7974,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.lighting.weatherEnabled) {
         const ev = this.weather.update(dt, this.camera, this.camera.virtualWidth, this.camera.virtualHeight);
         setWind(1, this.weather.wind); // P8: 1 nguon gio chung — cap nhat (huong, manh) moi khung
-        if (ev === 'START') this.ui.showEventBanner('Trời kéo mây giông, mưa sắp đổ xuống sông', 3200);
+        if (ev === 'START') this.ui.showEventBanner('Trời kéo mây giông, mưa sắp đổ xuống sông.', 3200);
         else if (ev === 'BOLT') {
           this.sound.playThunder();
           this.addShake(3, 0.3);
@@ -8522,7 +8522,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (MathUtils.distance(vat.x, vat.y, z.x, z.y) <= 175) {
         z.applyFreeze(5.2);
         z.takeDamage(95, MathUtils.angle(vat.x, vat.y, z.x, z.y), 190);
-        this.particles.spawnFloatingText('❄️ FROZEN!', z.x, z.y - 16, '#7dd3fc', 12);
+        this.particles.spawnFloatingText('❄️ ĐÓNG BĂNG!', z.x, z.y - 16, '#7dd3fc', 12);
         if (z.isDead) this.onZombieKilled(z);
       }
     }
@@ -9415,14 +9415,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (door && !this.dayCycle.isNight && !this.ghostLanternDoors.includes(di)) {
       // Den long ma o cho dem: treo truoc cua nha, mot dem duoi Nguoi Chim khoi cua do
       if (this.village.res.DAU < 1) {
-        this.particles.spawnFloatingText('Treo den long ma can 1 dau', p.x, p.y - 40, '#f87171', 12);
+        this.particles.spawnFloatingText('Treo đèn lồng ma cần 1 dầu', p.x, p.y - 40, '#f87171', 12);
         return true;
       }
       this.village.res.DAU--;
       this.ghostLanternDoors.push(di);
       this.rebuildLightPoints();
       this.sound.playPickup();
-      this.particles.spawnFloatingText('Treo den long ma truoc cua · dem nay Nguoi Chim ne cua nay', door.x, door.y - 60, '#ffb84d', 12);
+      this.particles.spawnFloatingText('Treo đèn lồng ma trước cửa · đêm nay Người Chìm né cửa này', door.x, door.y - 60, '#ffb84d', 12);
       return true;
     }
     if (door && !this.dayCycle.isNight && !this.floodedHouses.has(di) && !this.dikes.has(di)) {
@@ -16908,7 +16908,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
     if (this.combo >= 12 && !this.player.isOverdrive) {
       this.player.isOverdrive = true;
-      this.ui.showEventBanner('🔥 MÁU NÓNG LÊN ĐẦU! Bắn nhanh hơn, chạy lẹ hơn', 2500);
+      this.ui.showEventBanner('🔥 MÁU NÓNG LÊN ĐẦU! Bắn nhanh hơn, chạy lẹ hơn.', 2500);
     }
     if (this.combo >= 15) this.tryUnlockAchievement('COMBO_15');
     if (this.combo >= 30) this.tryUnlockAchievement('COMBO_30');
@@ -17059,7 +17059,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           frozenCount++;
           z.applyFreeze(5.2);
           z.takeDamage(b.damage, MathUtils.angle(b.x, b.y, z.x, z.y), 180);
-          this.particles.spawnFloatingText('❄️ FROZEN!', z.x, z.y - 16, '#7dd3fc', 12);
+          this.particles.spawnFloatingText('❄️ ĐÓNG BĂNG!', z.x, z.y - 16, '#7dd3fc', 12);
           if (z.isDead) this.onZombieKilled(z, true);
         }
       }
@@ -17719,7 +17719,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!this.dayCycle.isNight && promptDoor && !this.ghostLanternDoors.includes(promptDoorIdx)) {
         const dr = promptDoor!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
-        this.promptScreen = { label: this.village.res.DAU < 1 ? 'TREO DEN LONG MA (can 1 dau)' : 'TREO DEN LONG MA (1 dau)', x: sc.x, y: sc.y };
+        this.promptScreen = { label: this.village.res.DAU < 1 ? 'TREO ĐÈN LỒNG MA (cần 1 dầu)' : 'TREO ĐÈN LỒNG MA (1 dầu)', x: sc.x, y: sc.y };
       } else if (!this.dayCycle.isNight && promptDoor && !this.floodedHouses.has(promptDoorIdx) && !this.brickHouses.has(promptDoorIdx) && !this.dikes.has(promptDoorIdx)) {
         const dr = promptDoor!;
         const sc = this.camera.worldToScreen(dr.x, dr.y - 70);
