@@ -1854,7 +1854,7 @@ export class TerrainManager {
     const pixTurret = assets?.pixelProps.turret;
     if (GameAssets.isReady(pixTurret)) {
       if (Math.cos(t.angle) < 0) ctx.scale(-1, 1);
-      // 18x11 native -> 36x22 world units (exact 1:1 texel)
+      // 36x22 native -> 36x22 world units (1 texel = 1 world unit, x2)
       ctx.drawImage(pixTurret, -18, -22, 36, 22);
     } else {
       ctx.fillStyle = '#364459';
