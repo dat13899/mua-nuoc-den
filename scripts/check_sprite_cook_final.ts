@@ -335,6 +335,57 @@ if (P5_MERGED) {
   console.log('P8: OK (1 nguon gio wind.ts, dong nhat so hoc, duoc sway + vom lech + mu uot, rung song cung pha)');
 }
 
+// ---------- 7.3 (audit 3, 4.3): cap dan gan nhat luc seed >= 40, trong san ----------
+// Goc: placeKids chon o doc lap voi dan SQUARE nen tre dung chung o voi dan,
+// jitter dua cap dan–tre xuong toi 6.6 (audit do 23). Fix: plazaCellSpot nhan
+// avoid (diem da dat), claimPlazaCell giu diem that, placeKids tranh diem dan.
+// Idle dan lang da co day tach <40 o villagers.ts; tre choi duoi bat co tinh
+// chay sat nhau luc choi nen chi khoa luc seed o day.
+{
+  const { generateChapter } = await import('../src/delta_gen.ts');
+  const { CHAPTERS } = await import('../src/delta_chapters.ts');
+  const { placeKids } = await import('../src/run_setup.ts');
+  const minPair = (pts: { x: number; y: number }[]) => {
+    let m = Infinity;
+    for (let i = 0; i < pts.length; i++)
+      for (let j = i + 1; j < pts.length; j++) m = Math.min(m, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y));
+    return m;
+  };
+  for (let seed = 0; seed < 5; seed++) {
+    const layout = generateChapter(CHAPTERS.BEN_DAU_NGUON, 2400, 1800, 1000 + seed * 7919);
+    const w = new DeltaWorld(2400, 1800, layout);
+    let cells = 0;
+    for (let i = 0; ; i++) { if (!w.plazaCell(i)) break; cells++; }
+    assert.ok(cells >= 8, `seed ${seed}: san chi co ${cells} o, khong du cho 4 dan + 4 tre`);
+    const claimed: { x: number; y: number }[] = [];
+    const folkSpots: { x: number; y: number }[] = [];
+    for (let n = 0; n < 4; n++) {
+      let best: { x: number; y: number } | null = null;
+      let bestI = -1;
+      let bestD = -1;
+      for (let i = 0; i < cells; i++) {
+        const c = w.plazaCell(i)!;
+        if (claimed.some((o) => o.x === c.x && o.y === c.y)) continue;
+        let m = Infinity;
+        for (const o of claimed) m = Math.min(m, Math.hypot(c.x - o.x, c.y - o.y));
+        if (m > bestD) { bestD = m; best = c; bestI = i; }
+      }
+      assert.ok(best, `seed ${seed}: het o khi claim dan thu ${n}`);
+      claimed.push(best);
+      folkSpots.push(w.plazaCellSpot(bestI, folkSpots) ?? best);
+    }
+    const kids: { x: number; y: number; vx: number; vy: number; seed: number }[] = [];
+    placeKids(w, kids, folkSpots);
+    assert.equal(kids.length, 4, `seed ${seed}: chi dat duoc ${kids.length}/4 tre`);
+    const all = [...folkSpots, ...kids.map((k) => ({ x: k.x, y: k.y }))];
+    const dMin = minPair(all);
+    assert.ok(dMin >= 40, `seed ${seed}: cap dan gan nhat ${dMin.toFixed(1)} < 40`);
+    const pz = (w as any).plaza;
+    assert.ok(all.every((p) => p.x >= pz.x0 && p.x <= pz.x1 && p.y >= pz.y0 && p.y <= pz.y1), `seed ${seed}: co diem dung ngoai san`);
+  }
+  console.log('7.3: OK (cap dan gan nhat >= 40 luc seed, 5 seed, 4 dan + 4 tre, trong san)');
+}
+
 console.log(
   'check_sprite_cook_final: OK (P0–P4+P6 lock; P5 ' +
     (P5_MERGED ? 'lock' : 'SKIP — cho merge spritecook-p5') +

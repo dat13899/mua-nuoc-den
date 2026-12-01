@@ -25,9 +25,12 @@ export interface PlacedWreck {
 }
 
 /** 4 dua tre choi o san lang: moi dua 1 o grid rieng, chon xa nhau nhat co the
- *  (max-min nhu claimPlazaCell) roi random trong o — khong chum quanh tam san nua. */
-export function placeKids(delta: DeltaWorld, kids: PlacedKid[]): void {
-  const spots: { x: number; y: number }[] = [];
+ *  (max-min nhu claimPlazaCell) roi random trong o — khong chum quanh tam san nua.
+ *  7.3: `avoid` la diem dung that cua dan SQUARE da dat — tre chon o xa cac diem
+ *  do (tinh ca trong max-min) va diem jitter cung tranh chung it nhat 40,
+ *  de khong con cap dan–tre dung sat nhau luc seed (audit 3, 4.3 do 23). */
+export function placeKids(delta: DeltaWorld, kids: PlacedKid[], avoid: { x: number; y: number }[] = []): void {
+  const spots: { x: number; y: number }[] = [...avoid];
   for (let i = 0; i < 4; i++) {
     let best: { x: number; y: number } | null = null;
     let bestJ = -1;
@@ -46,7 +49,7 @@ export function placeKids(delta: DeltaWorld, kids: PlacedKid[]): void {
     }
     if (!best) break;
     spots.push(best);
-    const s = delta.plazaCellSpot(bestJ) ?? best;
+    const s = delta.plazaCellSpot(bestJ, [...avoid, ...kids.map((k) => ({ x: k.x, y: k.y }))]) ?? best;
     kids.push({ x: s.x, y: s.y, vx: 0, vy: 0, seed: Math.random() * 100 });
   }
 }

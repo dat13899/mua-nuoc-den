@@ -138,9 +138,9 @@ console.log('plaza 75% OK');
 // - claimPlazaCell/squareSpot dung grid (khong dung vong tron/xep tam o).
 {
   const dwSrc2 = read('src/delta_world.ts');
-  must(dwSrc2, /plazaCellSpot\(i: number\): \{ x: number; y: number \} \| null/, 'phai co plazaCellSpot');
+  must(dwSrc2, /plazaCellSpot\(i: number, avoid: \{ x: number; y: number \}\[\] = \[\]\): \{ x: number; y: number \} \| null/, 'phai co plazaCellSpot (7.3: them tham so avoid tuy chon)');
   const gSrc = read('src/game.ts');
-  must(gSrc, /return d\.plazaCellSpot\(bestI\) \?\? best;/, 'claimPlazaCell phai tra diem random trong o');
+  must(gSrc, /plazaCellSpot\(bestI, this\.plazaSpotClaimed\) \?\? best;/, 'claimPlazaCell phai tra diem random trong o (7.3: tranh diem dan da dat)');
   must(gSrc, /const cell = this\.claimPlazaCell\(\);\s*\n\s*if \(cell\) return cell;/, 'squareSpot phai uu tien o grid truoc');
   for (const seed of [11, 777]) {
     const L = generateChapter(CHAPTERS.BEN_DAU_NGUON, 4800, 3600, seed);
