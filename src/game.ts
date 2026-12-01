@@ -13,7 +13,6 @@ import {
   WallProp,
   CryoStasisVat,
   CarWreck,
-  MapId,
   OperatorId,
   AcidProjectile,
   GameSettings,
@@ -46,7 +45,6 @@ import { haloSprite } from './sprite_kit';
 import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
-import { RIVER_MAPS, isRiverMap } from './delta_chapters';
 import { renderPoi, renderBench, renderGauge, drawStranger, palmShape, drawVillager, renderStiltHouseReflection, houseFacadeH } from './delta_render';
 import { renderNightGlows } from './render_passes';
 import { placeKids, placeWrecks, placeBanyans } from './run_setup';
@@ -198,7 +196,6 @@ export class Game {
 
   state: GameState = GameState.MENU;
   difficulty: DifficultyMode = 'STANDARD';
-  selectedMap: MapId = DELTA_MAP;
   selectedOperator: OperatorId = 'VANGUARD';
   lastTime: number = 0;
 
@@ -1298,7 +1295,7 @@ export class Game {
     this.assets.useRiverFolkArt();
     this.glCompositor = new WebGL2Compositor(document.getElementById('glCanvas') as HTMLCanvasElement);
     this.chemistry = new ChemistryGrid(this.terrain.worldWidth, this.terrain.worldHeight);
-    this.chemistry.initBiomeSurfaces(this.selectedMap);
+    this.chemistry.initBiomeSurfaces(DELTA_MAP);
     this.rebuildParallaxFlora();
     this.ui = new UIController(this.canvas);
     this.input = new InputManager(this.canvas, () => this.ui.isAnyModalOpen());
@@ -1434,13 +1431,12 @@ export class Game {
     this.ui.openStartDialog(
       this.meta,
       this.selectedOperator,
-      this.selectedMap,
-      (opId, mapId, selectedDiff) => {
+      DELTA_MAP,
+      (opId, _mapId, selectedDiff) => {
         this.sound.unlock();
         this.selectedOperator = opId;
-        this.selectedMap = mapId;
         this.difficulty = selectedDiff;
-        this.startNewRun(opId, mapId, selectedDiff);
+        this.startNewRun(opId, selectedDiff);
       },
       () => {
         this.ui.openLabDialog(this.meta, () => {
@@ -1518,7 +1514,7 @@ export class Game {
   }
 
   private rebuildParallaxFlora() {
-    this.parallax.rebuildForMap(this.selectedMap, this.terrain.worldWidth, this.terrain.worldHeight, (x, y) => {
+    this.parallax.rebuildForMap(DELTA_MAP, this.terrain.worldWidth, this.terrain.worldHeight, (x, y) => {
       for (const w of this.terrain.walls) {
         if (x >= w.x - 10 && x <= w.x + w.width + 10 && y >= w.y - 10 && y <= w.y + w.height + 10) return true;
       }
@@ -5373,19 +5369,13 @@ export class Game {
 
   startNewRun(
     opId: OperatorId = this.selectedOperator,
-    mapId: MapId = this.selectedMap,
     difficulty: DifficultyMode = this.difficulty
   ) {
     this.selectedOperator = opId;
-    this.selectedMap = mapId;
     this.difficulty = difficulty;
-    // H8 5.3: mapId la thi bao ngay thay vi im lang roi ve arena — id dung
-    // la BEN_DAU_NGUON/RUNG_DUOC/DAU_NGUON (song) hoac SECTOR_04/BIO_LAB/
-    // HIGHWAY/SUBWAY_RUINS (arena, chi DEV API goi duoc).
-    if (!isRiverMap(mapId) && !(['SECTOR_04', 'BIO_LAB', 'HIGHWAY', 'SUBWAY_RUINS'] as string[]).includes(mapId)) {
-      console.warn('[H8 5.3] startNewRun: mapId "' + mapId + '" khong thuoc RIVER_MAPS hay arena — roi ve che do arena.');
-    }
-    this.endless = mapId === 'BEN_DAU_NGUON' && !!(document.getElementById('endlessToggle') as HTMLInputElement | null)?.checked;
+    // M4: chi con 1 map vo tan — endless luon true; guard mapId cua H8 5.3
+    // tro nen vo nghia (khong con tham so mapId de sai).
+    this.endless = true;
     this.season = 'KHO';
     this.state = GameState.PLAYING;
     this.hasBuffalo = false;
@@ -5415,13 +5405,7 @@ export class Game {
     this.cinemaT = 0;
     this.nightOmens.reset();
     this.ui.clearChat();
-    if (isRiverMap(mapId)) {
-      const chapter = RIVER_MAPS.indexOf(mapId) + 1;
-      if (this.endless)
-        this.ui.showChapterCard('MÙA NƯỚC ĐEN · VÔ TẬN', 'VÔ TẬN · ' + getMapMeta(mapId).name.toUpperCase(), 'Đêm nối đêm, sông không chịu sáng — ráng giữ làng.');
-      else
-        this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'CHƯƠNG ' + chapter + ' · ' + getMapMeta(mapId).name.toUpperCase(), 'Ba đêm giữ làng — ngày nước ròng đi dò, đêm nước dâng giữ nhà.');
-    }
+    this.ui.showChapterCard('MÙA NƯỚC ĐEN · VÔ TẬN', 'VÔ TẬN · ' + getMapMeta(DELTA_MAP).name.toUpperCase(), 'Đêm nối đêm, sông không chịu sáng — ráng giữ làng.');
     this.frogSpawnT = 0;
     this.prevTideStage = -1; // P7: khong bao doi bac o run moi
     this.raft = null;
@@ -5758,11 +5742,11 @@ export class Game {
       this.flowField = new FlowField(this.terrain.worldWidth, this.terrain.worldHeight);
       this.zombieGrid = new SpatialGrid<Zombie>(this.terrain.worldWidth, this.terrain.worldHeight, 100);
     }
-    this.chemistry.initBiomeSurfaces(mapId);
+    this.chemistry.initBiomeSurfaces(DELTA_MAP);
     this.rebuildParallaxFlora();
     this.glCompositor.clearEffects();
     if (this.terrain.delta) this.lighting.clearWeather();
-    else this.lighting.initWeather(getMapMeta(mapId).weather);
+    else this.lighting.initWeather(getMapMeta(DELTA_MAP).weather);
     // GĐ5: tầm nhìn đêm = bùa Sáng × sương mù × phước (xem applyNightLightMult).
     this.applyNightLightMult();
     this.weather.reset();
@@ -6767,7 +6751,7 @@ export class Game {
       this.spawner.currentWave = 0;
       this.spawner.nightBossVariant = 'TYRANT';
       this.spawner.spawnPicker = (p) => delta.pickNightSpawn(p.x, p.y);
-      this.ui.showEventBanner(`🌅 ${getMapMeta(mapId).name} · Ngày 1 — nước ròng thì đi dò bí mật, đêm xuống thì giữ làng.`, 5200);
+      this.ui.showEventBanner(`🌅 ${getMapMeta(DELTA_MAP).name} · Ngày 1 — nước ròng thì đi dò bí mật, đêm xuống thì giữ làng.`, 5200);
     } else {
       this.dayCycle = new DayCycle();
       this.sound.setAmbience(null);
@@ -6797,7 +6781,7 @@ export class Game {
     this.rebuildLightPoints();
     this.input.clearAll();
     this.sound.setMusicIntensity('COMBAT');
-    this.ui.showEventBanner(`🚀 ${this.player.operator.icon} ${this.player.operator.name.toUpperCase()} — ${getMapMeta(mapId).name}`, 2800);
+    this.ui.showEventBanner(`🚀 ${this.player.operator.icon} ${this.player.operator.name.toUpperCase()} — ${getMapMeta(DELTA_MAP).name}`, 2800);
     this.ui.announce('Đợt 1 ập tới');
     this.syncAllUI();
   }
@@ -7524,7 +7508,7 @@ export class Game {
         deeds: this.terrain.delta ? this.deeds : undefined,
         story: this.pendingStory ?? undefined,
       },
-      () => this.startNewRun(this.selectedOperator, this.selectedMap, this.difficulty),
+      () => this.startNewRun(this.selectedOperator, this.difficulty),
       () => this.ui.openLabDialog(this.meta),
       () => this.openRogueDialog(),
       () => this.openMainMenu()
@@ -7705,7 +7689,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
               }
             : undefined,
         },
-        () => this.startNewRun(this.selectedOperator, this.selectedMap, this.difficulty),
+        () => this.startNewRun(this.selectedOperator, this.difficulty),
         () => this.ui.openLabDialog(this.meta),
         () => this.openRogueDialog(),
         () => this.openMainMenu()
@@ -17250,7 +17234,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.terrain.delta) {
       renderRiverBackdrop(ctx, virtW, virtH, this.camera.x, this.camera.y, sc, this.dayCycle.time01, this.weather.intensity, this.runClock, this.nightOmens.event === 'TRANG_MAU', qualityGates(this.graphicsQuality).extraSky);
     } else {
-      this.parallax.renderDeepBackdrop(ctx, virtW, virtH, this.camera.x, this.camera.y, this.selectedMap, this.runClock);
+      this.parallax.renderDeepBackdrop(ctx, virtW, virtH, this.camera.x, this.camera.y, DELTA_MAP, this.runClock);
     }
 
     this.camera.applyTransform(ctx);
@@ -19759,7 +19743,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.camera.x,
         this.camera.y,
         this.camera.zoom,
-        this.selectedMap,
+        DELTA_MAP,
         this.camera.subX,
         this.camera.subY
       );
