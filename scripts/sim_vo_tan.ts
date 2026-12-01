@@ -9,7 +9,7 @@
 // toi wave 12 (kha); M3 pool tang <= +12%/wave sau wave 10.
 import fs from 'node:fs';
 import { Character } from '../src/character';
-import { dangerHpMult } from '../src/rogue_night';
+import { dangerHpMult, dangerHonMult } from '../src/rogue_night';
 
 // Cong thuc GOC truoc V1 — giu nguyen trong sim de baseline on dinh, khong phu
 // thuoc vao rogue_night.ts (V1 se giam toc do tang cua 2 ham nay sau wave 10).
@@ -92,7 +92,7 @@ export function voTanHpScale(w: number, p: VoTanParams, danger = 0): number {
   // (b): dong bang thua so dau o wave hpFreezeWave (10 -> 1,7).
   // (d): sau wave 10, nightHpMult chi tang nightGrowthAfter10 lan toc do cu.
   const wEff = Math.min(Math.max(0, w - 3), Math.max(0, p.hpFreezeWave - 3));
-  return (1 + wEff * 0.1) * voTanHpMult(w, p) * dangerHpMult(danger);
+  return (1 + wEff * 0.1) * voTanHpMult(w, p) * dangerHpMult(danger, w); // A#9: ham bonus mau danger sau wave 10 nhu spawner
 }
 export function voTanPool(w: number, p: VoTanParams, danger = 0): number {
   const avgHp = MIX_END.reduce((s, [t, x]) => s + x * HP[t], 0);
@@ -135,7 +135,7 @@ export const PROFILES: Profile[] = [
   { name: 'xuat-sac', baseDps: 380, killRate: 1.0 },
 ];
 export interface SimRow { wave: number; pool: number; growth: number | null; need: number; have: number; ratio: number; level: number; forges: number; }
-export function voTanSim(profile: Profile, p: VoTanParams, maxWave = 20): SimRow[] {
+export function voTanSim(profile: Profile, p: VoTanParams, maxWave = 20, danger = 0): SimRow[] {
   const c = new Character();
   let hon = 0; let forges = 0;
   const rows: SimRow[] = [];
@@ -149,11 +149,11 @@ export function voTanSim(profile: Profile, p: VoTanParams, maxWave = 20): SimRow
     const kills = Math.round(count * profile.killRate);
     const xp = kills * 12 + (50 + w * 15) + 70 + 100;
     c.gain(xp);
-    hon += Math.round(kills * 1.8) + 20 + (w % 3 === 0 ? 20 : 0);
+    hon += Math.round((Math.round(kills * 1.8) + 20 + (w % 3 === 0 ? 20 : 0)) * dangerHonMult(danger)); // A#9: Hon that nhan dangerHonMult (honForKill)
     let cost = forgeCost(forges, p);
     while (hon >= cost) { hon -= cost; forges++; cost = forgeCost(forges, p); }
     if (w < 10) continue;
-    const pool = voTanPool(w, p);
+    const pool = voTanPool(w, p, danger);
     const need = pool / NIGHT_SECONDS;
     const have = profile.baseDps * attrMultForLevel(c.level) * forgeMult(forges, p);
     rows.push({ wave: w, pool, growth: prevPool ? pool / prevPool - 1 : null, need, have, ratio: have / need, level: c.level, forges });
@@ -168,10 +168,15 @@ function wallWave(rows: SimRow[]): number {
 function fmt(n: number): string { return n.toLocaleString('vi-VN'); }
 
 function runSim(label: string, p: VoTanParams): void {
-  console.log(`\n== ${label} ==`);
+  runSimDanger(label, p, 0);
+}
+
+/** A#9: M1-M3 o danger 0/5/10 — in gon ti le wave 12/15/20 + wave tuong dau tien. */
+function runSimDanger(label: string, p: VoTanParams, danger: number): void {
+  console.log(`\n== ${label} (danger ${danger}) ==`);
   console.log(`   (a) countStep sau w10=${p.countStepAfter10} | (b) dong bang mau o wave ${p.hpFreezeWave} | (c) ren sau lan 8 +${Math.round(p.forgeStepAfter8 * 100)}%/lan, gia +${p.forgeCostStepAfter8}/lan | (d) tang nightMult sau w10 x${p.nightGrowthAfter10}`);
   for (const prof of PROFILES) {
-    const rows = voTanSim(prof, p);
+    const rows = voTanSim(prof, p, 20, danger);
     console.log(`  -- ${prof.name} (base ${prof.baseDps} DPS, kill ${Math.round(prof.killRate * 100)}%) — tuong dau tien: wave ${wallWave(rows) === -1 ? 'khong co (toi 20)' : wallWave(rows)} --`);
     for (const r of rows) {
       const g = r.growth === null ? '—' : `+${(r.growth * 100).toFixed(0)}%`;
@@ -204,4 +209,6 @@ if (process.argv[1]?.endsWith('sim_vo_tan.ts')) {
   runSim('CHI (d) tang nightMult sau w10 x0,15', { ...BASELINE_PARAMS, nightGrowthAfter10: 0.15 });
   runSim('DE XUAT (a)+(b)+(c)+(d)', PROPOSED_PARAMS);
   if (argv.length >= 3) runSim('THU NGHIEM argv', trial);
+  // A#9: cong bo 3 moc danger cho phuong an DE XUAT (danger = floor(endlessBest/5), cap 10).
+  for (const d of [5, 10]) runSimDanger('DE XUAT (a)+(b)+(c)+(d)', PROPOSED_PARAMS, d);
 }

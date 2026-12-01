@@ -250,17 +250,33 @@ export function nightHpMult(wave: number): number {
   return at10 + (full - at10) * LATE_WAVE_GROWTH;
 }
 
-/** Tốc quái mỗi đêm: +5%/đêm. */
+/** Tốc quái mỗi đêm: +5%/đêm — A#1: sau wave 10 toc do tang chi con 15%
+ * (giong nightCountMult/nightHpMult), khong thi Ke Chay vuot toc nguoi choi
+ * (250) tu dem 8 va Ke Boi duoi nuoc ~481 o dem 20. Dem 20 he so ~1,53
+ * thay vi 1,95; dem 1-10 giu nguyen. */
 export function nightSpeedMult(wave: number): number {
-  return 1 + 0.05 * Math.max(0, wave - 1);
+  const full = 1 + 0.05 * Math.max(0, wave - 1);
+  if (wave <= LATE_WAVE_START) return full;
+  const at10 = 1 + 0.05 * (LATE_WAVE_START - 1);
+  return at10 + (full - at10) * LATE_WAVE_GROWTH;
 }
 
 // ------------------------------------------------------------------ Cấp hiểm (meta, qua các lần chơi)
 // Mỗi lần hoàn thành 1 chương (qua 3 đêm) cấp hiểm +1.
 
-/** Máu quái theo cấp hiểm: +5%/cấp. */
-export function dangerHpMult(danger: number): number {
-  return 1 + 0.05 * Math.max(0, danger);
+/** Máu quái theo cấp hiểm: +5%/cấp.
+ * A#9: sau wave 10, bonus mau cua danger giam 10%/wave, san 50% — danger la
+ * thuong meta (nguoi choi gioi, endlessBest cao) nen phan thue mau cua no
+ * khong duoc cong don mai voi leo thang vo tan; bonus Hon (dangerHonMult)
+ * giu nguyen nen danger van la thuong rong o dem sau (them Hon -> them lan
+ * ren vinh vien). Khong truyen wave (hoac wave <= 10): giu nguyen 1+5%/cap. */
+export function dangerHpMult(danger: number, wave: number = 0): number {
+  const bonus = 0.05 * Math.max(0, danger);
+  if (wave > LATE_WAVE_START) {
+    const factor = Math.max(0.5, 1 - 0.1 * (wave - LATE_WAVE_START));
+    return 1 + bonus * factor;
+  }
+  return 1 + bonus;
 }
 
 /** Sát thương quái theo cấp hiểm: +5%/cấp. */
