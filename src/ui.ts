@@ -919,7 +919,7 @@ export class UIController {
     // Fix text: tieu de dong ho khong tach cum tu — doi khoang trang trong moi
     // doan (giua cac dau " · ") thanh nbsp de "LÒ CÒ" khong tach thanh "LÒ /
     // CÒ" (text-wrap: balance van co the ngat o dau " · ").
-    const waveTitle = (this.dayPill ?? this.clockLabel ?? `ĐỢT ${waveNum}`)
+    const waveTitle = (this.dayPill ?? this.clockLabel ?? `ĐÊM ${waveNum}`)
       .split(' · ')
       .map((s) => s.replace(/ /g, '\u00A0'))
       .join(' · ');
@@ -941,8 +941,8 @@ export class UIController {
         (this.clockLabel && this.clockSub
           ? this.clockSub
           : spawner.isIntermission
-            ? 'CHUẨN BỊ ĐỢT MỚI'
-            : `ĐỢT ${waveNum} · CÒN ${remaining}`)
+            ? 'CHUẨN BỊ ĐÊM MỚI'
+            : `ĐÊM ${waveNum} · CÒN ${remaining}`)
     );
 
     if (this.clockLabel) {
@@ -962,7 +962,7 @@ export class UIController {
         this.intermissionText,
         `Đợt mới sau ${Math.ceil(spawner.intermissionTimer)} giây`
       );
-      this.setCachedText('skipBtn', this.skipWaveBtn, 'VÀO ĐỢT NGAY [Enter]');
+      this.setCachedText('skipBtn', this.skipWaveBtn, 'VÀO ĐÊM NGAY [Enter]');
     } else {
       this.intermissionBar.setAttribute('hidden', '');
     }
@@ -1144,7 +1144,6 @@ export class UIController {
       // Dai tien trinh da choi: doc ngay tu du lieu meta san co, khong can choi them
       this.el('progBestScore').textContent = meta.data.highScore.toLocaleString('en-US');
       this.el('progEndlessBest').textContent = `${meta.data.endlessBest} đêm`;
-      this.el('progChapter').textContent = `VÔ TẬN · KỶ LỤC ${meta.data.endlessBest} ĐÊM`;
       this.el('progKills').textContent = meta.data.totalKillsAllTime.toLocaleString('en-US');
     };
     refreshHeader();
@@ -1173,7 +1172,7 @@ export class UIController {
         </div>
         <div class="dossier-stats">
           ${meter('MÁU', `${hpTotal}`, (hpTotal / 210) * 100)}
-          ${meter('ÁO TƠI', `${armorTotal}`, (armorTotal / 140) * 100)}
+          ${meter('GIÁP', `${armorTotal}`, (armorTotal / 140) * 100)}
           ${meter('SỨC CHẠY', `${spdPct}%`, (spdPct / 135) * 100)}
           ${meter('ĐÒN HIỂM', `${critPct}%`, (critPct / 50) * 100)}
         </div>
@@ -2028,7 +2027,7 @@ export class UIController {
         const dpsNote = dpsM === 1 ? '' : ` DPS ròng ${Math.round((dpsM - 1) * 100) >= 0 ? '+' : ''}${Math.round((dpsM - 1) * 100)}%.`;
         offering.appendChild(row(
           def.name,
-          chosen ? `${def.desc}${dpsNote} — đã hiến, đêm sau tự áp, mạnh hơn 25%` : def.desc + dpsNote + ' Hiến: phước mạnh hơn 25% đêm đó.',
+          chosen ? `${def.desc}${dpsNote} — đã hiến, đêm sau tự áp, phần lợi mạnh hơn 25%` : def.desc + dpsNote + ' Hiến: phần lợi của phước mạnh hơn 25% đêm đó.',
           chosen,
           chosen ? null : { label: `HIẾN · ${OFFERING_HON_COST} HỒN`, disabled: meta.hon < OFFERING_HON_COST || !!meta.offeredBlessing, onClick: () => onOfferBlessing(id) },
         ));
@@ -2182,7 +2181,7 @@ export class UIController {
     } else {
       storyEl.setAttribute('hidden', '');
     }
-    this.el('finalWaveLbl').textContent = stats.story?.waveLabel ?? 'ĐỢT ĐÃ QUA';
+    this.el('finalWaveLbl').textContent = stats.story?.waveLabel ?? 'ĐÊM ĐÃ QUA';
     this.el('finalKillsLbl').textContent = stats.story?.killsLabel ?? 'NGƯỜI CHÌM ĐÃ HẠ';
     this.el('playAgainBtn').textContent = stats.story?.playLabel ?? 'ĐI LẠI TỪ ĐẦU';
 

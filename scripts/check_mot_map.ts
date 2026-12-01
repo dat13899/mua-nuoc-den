@@ -87,6 +87,6 @@ mustNot(html, /id="mapSelect"|mode-switch|endlessToggle|arena-card/, 'index.html
 mustNot(html, /name="map"/, 'index.html khong duoc con radio chon map');
 mustNot(ui, /mapSelect|thumbByMap|chapterOf/, 'ui.ts khong duoc con chon map cu');
 must(ui, /M7: chi con 1 map — the duy nhat hien thi, khong chon/, 'ui.ts phai xay 1 the map duy nhat (M7)');
-must(ui, /VÔ TẬN · KỶ LỤC \${meta\.data\.endlessBest} ĐÊM/, 'menu phai hien ky luc dem vo tan thay vi tien do chuong');
+must(ui, /progEndlessBest.*\$\{meta\.data\.endlessBest\} đêm/, 'menu phai hien ky luc dem vo tan thay vi tien do chuong (1 span progEndlessBest, da xoa span progChapter trung o audit4 C#8)');
 
 console.log('check_mot_map OK (MapId 1, catalog 1, khong map/chuong cu, JOURNAL 13, milestone + boss moc + danger theo dem)');
