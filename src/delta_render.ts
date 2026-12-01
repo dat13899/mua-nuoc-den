@@ -569,10 +569,13 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
     for (let px = 0; px < w * scale; px++) {
       const { depth, k } = inside(px + 0.5, py + 0.5);
       if (depth <= 0) continue;
-      // G2 A201: tan duoc that la cum la nho co khe ho thay troi — ghi lai
-      // vi tri lo 1px (o do sau giua cum, khong an vien) de duc sau outline.
-      // Chi mode 'mangrove'; bui/chuoi dung 'round' giu nguyen khoi dac.
-      if (blobMode === 'mangrove' && depth > 0.15 && depth < 0.65 && hash(seed * 57 + px * 17 + py * 101) > 0.96) { holes.push([px, py]); continue; }
+      // R-B#3 (rescan-fix-graphics): tan duoc la cum dom la 2-3px co khe ho
+      // thay troi, khong con ellipse dac. Lo theo KHOI 2x2 (hash tren
+      // (px>>1, py>>1)) — 10% vung giua cum la khe troi, + khia o mep
+      // (depth nong) de vien tan go ghe thay vi tron deu. Lo duc thanh
+      // cum 2x2 o buoc sau (xem cuoi ham). Chi mode 'mangrove'.
+      if (blobMode === 'mangrove' && depth > 0.1 && depth < 0.8 && hash(seed * 57 + (px >> 1) * 17 + (py >> 1) * 101) > 0.96) { holes.push([px, py]); continue; }
+      if (blobMode === 'mangrove' && depth > 0.02 && depth < 0.25 && hash(seed * 71 + (px >> 1) * 23 + (py >> 1) * 53) > 0.97) { holes.push([px, py]); continue; }
       const b = blobs[k];
       const nx = (px + 0.5 - b.x) / (b.rx ?? b.r);
       const ny = (py + 0.5 - b.y) / (b.ry ?? b.r);
@@ -583,6 +586,9 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
       if (nx < -0.35 && ny < -0.35) idx = Math.max(idx, palette.length - 2);
       if (nx > 0.45 && ny > 0.45) idx = 0;
       if (hash(seed * 97 + px * 131 + py * 7919) > 0.93) idx = Math.min(palette.length - 1, idx + 1);
+      // R-B#3: dom la 2-3px — cum 2x2 cung tone (sang hon 1 bac) doc nhu
+      // la cum thay vi dither 1px deu. Chi mode 'mangrove'.
+      if (blobMode === 'mangrove' && hash(seed * 211 + (px >> 1) * 37 + (py >> 1) * 91) > 0.93) idx = Math.min(palette.length - 1, idx + 1);
       // Dark rim along the bottom edge
       if (inside(px + 0.5, py + 1.5).depth <= 0) idx = 0;
       // P8: mu uot — dai sang nhat tren dinh moi cum la (quy tac caps bai
@@ -596,7 +602,7 @@ export function canopySprite(seed: number, w: number, h: number, palette: string
   outlineSprite(c);
   // G2 A201: duc lo thay troi (da ghi trong vong ve) — trong suot that,
   // khong bi outline to vien toi.
-  for (const [hx, hy] of holes) g.clearRect(hx, hy, 1, 1);
+  for (const [hx, hy] of holes) g.clearRect(hx, hy, 2, 2); // R-B#3: lo 2x2 (cum dom la), khong phai 1px
   canopyCache.set(key, c);
   return c;
 }
@@ -667,21 +673,27 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
   // G2 A201: canh ngang CONG XUONG 10px tren ca chieu dai (cu thang ngang
   // nhu ang-ten); GIU dai 96/88 theo check_gd6_ui (Audit2 3.1: canh phai
   // cham mep tan) — chi them do vong, khong rut ngan.
+  // R-B#3 (rescan-fix-graphics): canh CONG BAC 2 — phang o goc, ru xuong
+  // o ngon (tong vong 26px, cu chi 10px thang cheo nhu ang-ten). Buoc 2px
+  // (cu 8px) de duong cong min, khong bac thang o doan doc gan ngon.
+  // GIU dai 96/88 (check_audit5_roster B#4 + check_gd6_ui khoa) va day 4px.
+  const SAG = 26;
   const drawBranch = (dir: number, y: number, len: number) => {
-    const steps = Math.max(1, Math.floor(len / 8));
+    const steps = Math.max(1, Math.floor(len / 2));
     for (let s = 0; s <= steps; s++) {
-      const bx0 = bx + dir * (4 + (len * s) / steps);
-      const by0 = y + Math.round((10 * s) / steps);
+      const t = s / steps;
+      const bx0 = bx + dir * (4 + len * t);
+      const by0 = y + Math.round(SAG * t * t);
       ctx.fillStyle = '#3e3022';
-      ctx.fillRect(Math.min(bx0, bx0 + dir * 8), by0, 8, 4);
+      ctx.fillRect(Math.min(bx0, bx0 + dir * 3), by0, 3, 4);
       ctx.fillStyle = '#6a5238';
-      ctx.fillRect(Math.min(bx0, bx0 + dir * 8), by0, 8, 2);
+      ctx.fillRect(Math.min(bx0, bx0 + dir * 3), by0, 3, 2);
       ctx.fillStyle = '#34281a';
-      ctx.fillRect(Math.min(bx0, bx0 + dir * 8), by0 + 3, 8, 1);
+      ctx.fillRect(Math.min(bx0, bx0 + dir * 3), by0 + 3, 3, 1);
     }
     // Cum la nho o dau canh (2-3 diem la theo palette, khong phai vong tron)
     const tipX = bx + dir * (4 + len);
-    const tipY = y + 10 - 2;
+    const tipY = y + SAG - 2;
     ctx.fillStyle = MANGROVE_LEAVES[2];
     ctx.fillRect(tipX - 3, tipY - 4, 5, 4);
     ctx.fillRect(tipX - 1, tipY - 7, 4, 4);
