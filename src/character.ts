@@ -59,7 +59,7 @@ export class Character {
    *  A#3: tu cap 21 tro di cong them bac thang 30*k(k+1)/2 (k = L-20) — kill/dem
    *  o vo tan tang theo cap so nhan trong khi need tuyen tinh thi cap ~55 dem 20
    *  la max het thuoc tinh (163 diem) + ky nang (27 diem). Cap <= 20 giu nguyen
-   *  de khong doi can bang run 3 dem (H6/sim_hud_exp). need(30)=3675, need(55)=22050. */
+   *  de khong doi can bang run 3 dem (H6/sim_hud_exp). need(30)=3975, need(55)=23100. */
   get need() {
     const base = 150 + (this.level - 1) * 75;
     if (this.level <= 20) return base;
