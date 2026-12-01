@@ -1,12 +1,15 @@
-// Self-check H9prep — khung khoa layout HUD (plan-hud-audit3.md, muc H9).
+// Self-check H9 — khung khoa layout HUD (plan-hud-audit3.md, muc H9).
 // Run: npx tsx scripts/check_hud_layout.ts
 // (Khong noi vao chuoi `npm run check` o package.json — parent noi luc merge.)
 //
-// TRANG THAI H9prep (base 5be587e): H1–H5 cua D1 (nhanh hud-h0h5) va H6 cua D2
-// (nhanh hud-exp) CHUA merge vao master, nen phan (a)/(b) cua plan H9 phan lon
-// chua assert duoc. Cac muc do viet san duoi dang SKIP co ly do ro rang;
-// sau khi D1 merge + rebase, doi skip(...) thanh check(...) cho cac muc PENDING
-// (xem HUONG DAN KICH HOAT o cuoi file). Check phai exit 0 tren master hien tai.
+// TRANG THAI H9 (rebase len master b66fb73): D1 (H0–H5), D2 (H6+H7), C
+// (P7+P8), H8, mot-map DA merge het. 17 muc SKIP cua H9prep da bat thanh
+// check that o commit H9 dau tien; check phai exit 0 voi 0 skipped.
+// 2 dieu chinh so voi huong dan kich hoat goc cua H9prep (ly do trong comment
+// tung muc): (1) id waveTitle/waveFill/waveRemaining duoc H3 TAI DUNG trong 2
+// pill moi nen assert theo panel cu (#wavePanel), khong theo id; (2) D1 H5
+// GIU LAI weapon-dock co chu y (dock len hang 2) nen no khong nam trong danh
+// sach class cu phai bien mat; (3) quest tracker D1 chot id #questMenuPanel.
 import { readFileSync, existsSync } from 'node:fs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -55,17 +58,21 @@ check('minimapCanvas ton tai (tai dung)', hasId('minimapCanvas'));
 check('pill $/Hon/Cap lang giu DOM (cashValue/honValue/villageLevelValue)',
   hasId('cashValue') && hasId('honValue') && hasId('villageLevelValue'));
 
-// ------------------------------------------------- (a) PENDING — cho D1 merge
-// Wave panel cu van con tren master (H3 moi tach thanh 2 pill daypill/wavepill).
-skip('khong con #waveTitle cu', 'H3 chua merge (wave panel cu van o index.html)');
-skip('khong con #waveFill/#waveRemaining cu', 'H3 chua merge');
-skip('khong con class HUD cu (.vitals-panel/.wave-panel/.gear-panel/.weapon-dock/.score-panel)',
-  'H1 chua merge (H1 xoa/viet lai #hudLayer)');
-// H0 xoa cam ung chua merge: touch_controls.ts + CSS .touch-* van con.
-skip(`khong con src/touch_controls.ts (hien tai: ${existsSync(`${ROOT}src/touch_controls.ts`) ? 'van con' : 'da xoa'})`, 'H0 chua merge');
-skip('khong con CSS .touch-*', 'H0 chua merge');
+// ------------------------------------------------- (a) kich hoat H9
+// Panel dot cu da bo: khong con #wavePanel. Cac id waveTitle/waveFill/
+// waveRemaining duoc H3 TAI DUNG ben trong 2 pill moi (daypill/wavepill) de
+// syncHUD cu chay tiep — assert theo panel, khong theo id.
+// Class HUD cu: assert theo element (class="..."), khong theo substring —
+// comment o index.html:213 van nhac ten cac class cu de ghi chu lich su.
+check('khong con #wavePanel cu', !hasId('wavePanel'));
+check('khong con element class HUD cu (.vitals-panel/.wave-panel/.gear-panel/.score-panel)',
+  !/class="[^"]*(vitals-panel|wave-panel|gear-panel|score-panel)/.test(html));
+// weapon-dock GIU LAI co chu y (D1 H5: dock len hang 2, bam chuot duoc).
+check('weapon-dock van con (giu theo D1 H5)', hasHtml('weapon-dock'));
+check('khong con src/touch_controls.ts', !existsSync(`${ROOT}src/touch_controls.ts`));
+check('khong con CSS .touch-*', !hasCss('.touch-'));
 
-// ------------------------------------------------- (b) PENDING — cho D1 merge
+// ------------------------------------------------- (b) kich hoat H9
 // Id HUD moi theo plan 4.x + script do box cua D1 (hud-boxes.cjs).
 const NEW_IDS: Array<[string, string]> = [
   ['vitals', 'H2 (khoi vitals: tim + 3 thanh nho)'],
@@ -80,16 +87,18 @@ const NEW_IDS: Array<[string, string]> = [
   ['skills', 'H5 (banh skill)'],
 ];
 for (const [id, phase] of NEW_IDS) {
-  skip(`HUD moi co #${id}`, `${phase} chua merge — id chua co tren master`);
+  check(`HUD moi co #${id}`, hasId(id));
 }
-// Quest tracker luon hien (plan 1.9): id cuoi do D1 chot (#quest theo mockup
-// hoac #questTracker); chap nhan 1 trong 2 khi kich hoat.
-skip('quest tracker luon hien (#quest hoac #questTracker)',
-  'H4 chua merge — id cuoi cho D1 chot');
+// Quest tracker luon hien (plan 1.9): D1 chot id #questMenuPanel o H4
+// (header co pips + summary, mo menu CHINH/PHU cu).
+check('quest tracker luon hien (#questMenuPanel — id D1 chot o H4)',
+  hasId('questMenuPanel'));
 // Hop dong #expbar H6 (D2): con <i> fill + <span> nhan trong #expbar,
-// syncExpBar() guard null. Code H6 chua merge nen chi ghi nhan o day.
-skip('hop dong #expbar H6 (fill <i> + nhan <span>, syncExpBar guard null)',
-  'H6 chua merge (nhanh hud-exp)');
+// syncExpBar() guard null (game.ts: guard `if (!bar || !this.character)`).
+check('hop dong #expbar H6 (fill <i> + nhan <span> trong #expbar)',
+  hasId('expFill') && hasId('expLabel'));
+check('syncExpBar guard null (game.ts)',
+  read('src/game.ts').includes("if (!bar || !this.character) return;"));
 
 // ----------------------------------------------------------------- tong ket
 if (failures.length > 0) {
@@ -97,21 +106,13 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`  FAIL: ${f}`);
   process.exit(1);
 }
-console.log(
-  `check_hud_layout: OK (${active} active, ${skipped} skipped — pending D1/H6 merge)`,
-);
+if (skipped > 0) {
+  console.error(`check_hud_layout: FAIL — con ${skipped} skipped, H9 yeu cau 0 skipped`);
+  process.exit(1);
+}
+console.log(`check_hud_layout: OK (${active} active, 0 skipped)`);
 
-// HUONG DAN KICH HOAT (sau khi D1 merge + rebase nhanh nay):
-//  1. Doi cac skip(...) o muc (a)/(b) thanh check(...) voi dieu kien tuong ung:
-//     (a) check('khong con #waveTitle cu', !hasId('waveTitle'));
-//         check('khong con #waveFill/#waveRemaining cu',
-//           !hasId('waveFill') && !hasId('waveRemaining'));
-//         check('khong con class HUD cu',
-//           !['vitals-panel', 'wave-panel', 'gear-panel', 'weapon-dock', 'score-panel']
-//             .some((c) => hasHtml(c)));
-//         check('khong con src/touch_controls.ts', !existsSync(`${ROOT}src/touch_controls.ts`));
-//         check('khong con CSS .touch-*', !hasCss('.touch-'));
-//     (b) check(`HUD moi co #${id}`, hasId(id)) cho moi id trong NEW_IDS;
-//         check('quest tracker luon hien', hasId('quest') || hasId('questTracker'));
-//  2. Chay lai check: phai OK voi 0 skipped. Neu co muc nao van fail, nghia la
-//     D1/H6 merge thieu id — bao parent, khong tu sua code game de check pass.
+// DA KICH HOAT o H9 (commit dau tien): 17 muc SKIP cua H9prep thanh check
+// that. 3 dieu chinh so voi huong dan goc (ghi o header file): assert panel cu
+// theo #wavePanel (id wave* tai dung trong pill moi), weapon-dock giu lai
+// theo D1 H5, quest tracker id #questMenuPanel do D1 chot.
