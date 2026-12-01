@@ -192,10 +192,10 @@ export class UIController {
 
   private activeWeaponName: HTMLElement;
   private activeAmmoText: HTMLElement;
-  private ultBtnLabel: HTMLElement;
-  private grenadeCount: HTMLElement;
-  private mineCount: HTMLElement;
-  private turretCount: HTMLElement;
+  private skillMineCount: HTMLElement;
+  private skillCharms: HTMLElement;
+  private skillDiaNames: HTMLElement[];
+  private skillDias: HTMLButtonElement[];
   private controlsPanel: HTMLElement;
 
   private weaponSlots: HTMLElement[];
@@ -227,11 +227,7 @@ export class UIController {
   hotbarControlsBtn: HTMLButtonElement;
   hotbarPauseBtn: HTMLButtonElement;
   skipWaveBtn: HTMLButtonElement;
-  ultBtn: HTMLButtonElement;
-  grenadeBtn: HTMLButtonElement;
-  mineBtn: HTMLButtonElement;
-  turretBtn: HTMLButtonElement;
-  shopBtn: HTMLButtonElement;
+  skillMineBtn: HTMLButtonElement;
 
   private lastHudCache: Record<string, string> = {};
 
@@ -329,10 +325,10 @@ export class UIController {
     this.setExpBar(1, 0, 150);
     this.activeWeaponName = this.el('activeWeaponName');
     this.activeAmmoText = this.el('activeAmmoText');
-    this.ultBtnLabel = this.el('ultBtnLabel');
-    this.grenadeCount = this.el('grenadeCount');
-    this.mineCount = this.el('mineCount');
-    this.turretCount = this.el('turretCount');
+    this.skillMineCount = this.el('skillMineCount');
+    this.skillCharms = this.el('skillCharms');
+    this.skillDiaNames = [0, 1, 2, 3].map((i) => this.el('skillDiaName' + i));
+    this.skillDias = Array.from(document.querySelectorAll('.dia[data-slot]')) as HTMLButtonElement[];
     this.controlsPanel = this.el('controlsPanel');
     // Audit2 1.5: nut dong trong panel — tren cam ung, nut cham (ke ca "?")
     // an khi panel mo nen can nut dong rieng de thoat.
@@ -380,11 +376,7 @@ export class UIController {
     this.hotbarControlsBtn = this.el('hotbarControlsBtn') as HTMLButtonElement;
     this.hotbarPauseBtn = this.el('hotbarPauseBtn') as HTMLButtonElement;
     this.skipWaveBtn = this.el('skipWaveBtn') as HTMLButtonElement;
-    this.ultBtn = this.el('ultBtn') as HTMLButtonElement;
-    this.grenadeBtn = this.el('grenadeBtn') as HTMLButtonElement;
-    this.mineBtn = this.el('mineBtn') as HTMLButtonElement;
-    this.turretBtn = this.el('turretBtn') as HTMLButtonElement;
-    this.shopBtn = this.el('shopBtn') as HTMLButtonElement;
+    this.skillMineBtn = this.el('skillMineBtn') as HTMLButtonElement;
 
     this.setupDialogSafety();
     this.setupHudFocusHygiene();
@@ -528,6 +520,16 @@ export class UIController {
     if (which === 'main') this.questMainOpen = !this.questMainOpen;
     else this.questSideOpen = !this.questSideOpen;
     this.applyQuestMenuState();
+  }
+
+  /** H5: icon an da deo duoi banh skill (bi dong, khong bam) — ten ngan. */
+  setSkillCharms(names: string[]): void {
+    const key = names.join('|');
+    if (this.lastHudCache['skillCharms'] === key) return;
+    this.lastHudCache['skillCharms'] = key;
+    this.skillCharms.innerHTML = names
+      .map((n) => `<span class="skill-charm">${n}</span>`)
+      .join('');
   }
 
   /** O chat thong bao: them 1 tin vao lich su (toi da 60 tin). Tin moi chi
@@ -898,19 +900,12 @@ export class UIController {
     this.ultLabel.classList.toggle('ready', ultReady);
     const ultTxt = ultReady ? 'TUYỆT CHIÊU' : `${Math.ceil(player.ultimateCooldownTimer)}s`;
     this.setCachedText('ult', this.ultLabel, ultTxt);
-    this.setCachedText(
-      'ultBtn',
-      this.ultBtnLabel,
-      ultReady ? player.operator.ultimateName : `${Math.ceil(player.ultimateCooldownTimer)}s`
-    );
-
     this.setCachedText('cash', this.cashValue, `${player.cash}`);
     this.setCachedText('hon', this.honValue, `${hon}`);
     this.setCachedText('villageLevel', this.villageLevelValue, `CẤP ${villageLevel}`);
     this.setCachedText('bioRun', this.bioRunValue, `${bioEarnedRun}`);
-    this.setCachedText('grenades', this.grenadeCount, String(player.grenades));
-    this.setCachedText('mines', this.mineCount, String(player.landmines));
-    this.setCachedText('turrets', this.turretCount, String(player.turrets));
+    // H5: so min hien tren o Q cua banh skill (luu/thap chi con phim).
+    this.setCachedText('mines', this.skillMineCount, String(player.landmines));
 
     const waveNum = Math.max(1, spawner.currentWave);
     // Fix text: tieu de dong ho khong tach cum tu — doi khoang trang trong moi
@@ -1059,6 +1054,20 @@ export class UIController {
         const res = w.reserveAmmo === Infinity ? '∞' : w.reserveAmmo;
         const label = w.isUnlocked ? `${w.currentAmmo}/${res}` : rogueId ? `${ROGUE_GUN_COSTS[rogueId]} HỒN` : `${w.config.cost}`;
         this.setCachedText(`slot${i}`, ammoEl, label);
+      }
+      // H5: o thoi banh skill (slot 0-3) — active + ten (khoa thi hien gia
+      // nhu o dock) + mo khi khoa.
+      if (i < 4) {
+        const dia = this.skillDias[i];
+        if (dia) {
+          dia.classList.toggle('active', i === player.currentWeaponIndex);
+          dia.classList.toggle('locked', !w.isUnlocked);
+        }
+        const diaName = this.skillDiaNames[i];
+        if (diaName) {
+          const diaLabel = w.isUnlocked ? w.config.shortName : rogueId ? `${ROGUE_GUN_COSTS[rogueId]} HỒN` : `${w.config.cost}`;
+          this.setCachedText(`diaName${i}`, diaName, diaLabel);
+        }
       }
     });
   }

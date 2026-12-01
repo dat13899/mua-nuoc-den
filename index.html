@@ -423,6 +423,21 @@
           <button type="button" id="hotbarPauseBtn" class="hotbar-item" title="Tạm dừng [Esc]"><span class="hud-key">Esc</span><span class="hotbar-label">MENU</span></button>
         </nav>
 
+        <div id="skills" aria-label="Bánh kỹ năng">
+          <div class="skill-dias">
+            <button type="button" class="dia" data-slot="0" title="Đổi súng [1]"><span>1<small class="dia-name" id="skillDiaName0">LỤC</small></span></button>
+            <button type="button" class="dia" data-slot="1" title="Đổi súng [2]"><span>2<small class="dia-name" id="skillDiaName1">SĂN</small></span></button>
+            <button type="button" class="dia" data-slot="2" title="Đổi súng [3]"><span>3<small class="dia-name" id="skillDiaName2">TRƯỜNG</small></span></button>
+            <button type="button" class="dia" data-slot="3" title="Đổi súng [4]"><span>4<small class="dia-name" id="skillDiaName3">LỰU</small></span></button>
+            <button type="button" class="dia charm" id="skillMineBtn" title="Đặt Mìn cảm ứng [Q]"><span>Q<small>MÌN <span id="skillMineCount">2</span></small></span></button>
+            <div class="bigWrap">
+              <div class="cap"><span id="activeWeaponName" class="active-weapon-name">Súng Lục Cũ</span> · <span id="activeAmmoText" class="active-ammo-text">14 / ∞</span><span class="cap-fire">LMB · BẮN</span></div>
+              <div class="dia big" aria-hidden="true"><span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 9h13v3H9l-1 5H6l1-5H3z" fill="#e8e0c8"/><path d="M16 9h5v3h-5z" fill="#c8b890"/><path d="M8 14h3l-1 4H7z" fill="#8a6f4d"/></svg></span></div>
+            </div>
+          </div>
+          <div id="skillCharms" class="skill-charms" aria-label="Ấn đã đeo"></div>
+        </div>
+
         <div id="hudBottom">
 <nav class="weapon-dock" aria-label="Mười hai cây súng">
             <button type="button" class="weapon-slot active" data-slot="0">
@@ -498,39 +513,6 @@
               <span class="slot-ammo" id="slotAmmo11">30 HỒN</span>
             </button>
           </nav>
-<div class="hud-panel gear-panel">
-            <div class="ammo-readout">
-              <span id="activeWeaponName" class="active-weapon-name">Súng Lục Cũ</span>
-              <span id="activeAmmoText" class="active-ammo-text">14 / ∞</span>
-            </div>
-            <div class="gear-grid">
-              <button type="button" id="ultBtn" class="gear-btn ult" title="Kích hoạt Tuyệt chiêu [F]">
-                <span class="gear-key">F</span>
-                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
-                <span id="ultBtnLabel">ULT</span>
-              </button>
-              <button type="button" id="grenadeBtn" class="gear-btn" title="Ném Lựu đạn [G]">
-                <span class="gear-key">RMB</span>
-                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="7" y="7" width="10" height="13" rx="4"/><path d="M10 4h4v3h-4z"/></svg>
-                <span>Lựu (<span id="grenadeCount">2</span>)</span>
-              </button>
-              <button type="button" id="mineBtn" class="gear-btn" title="Đặt Mìn cảm ứng [Q]">
-                <span class="gear-key">Q</span>
-                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="13" r="5"/><circle cx="12" cy="13" r="1.8" fill="currentColor"/><path d="M12 5v3M7 8l2 2M17 8l-2 2"/></svg>
-                <span>Mìn (<span id="mineCount">2</span>)</span>
-              </button>
-              <button type="button" id="turretBtn" class="gear-btn" title="Đặt Tháp pháo [T]">
-                <span class="gear-key">T</span>
-                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="7" width="11" height="7" rx="1"/><path d="M15 9.5h6M15 12h6M9.5 14l-3.5 6M9.5 14l3.5 6"/></svg>
-                <span>Tháp (<span id="turretCount">1</span>)</span>
-              </button>
-              <button type="button" id="shopBtn" class="gear-btn accent span-2" title="Mở ghe hàng rong [B]">
-                <span class="gear-key">B</span>
-                <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 9l9-5 9 5v10H3V9z"/><path d="M9 19v-5h6v5"/></svg>
-                <span>GHE HÀNG RONG</span>
-              </button>
-            </div>
-          </div>
         </div>
 
         <!-- H1: thanh EXP full-width — chi phan hien thi; du lieu EXP do D2

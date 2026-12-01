@@ -5291,6 +5291,18 @@ export class Game {
   }
 
 
+  /** H5: doi sung khi bam o dock hoac o thoi banh skill. */
+  private trySwitchWeaponSlot(idx: number): void {
+    if (this.player.weapons[idx]?.isUnlocked) {
+      if (this.player.switchWeapon(idx)) this.sound.playReload();
+    } else if (this.player.weapons[idx] && rogueGunIdForWeapon(this.player.weapons[idx].config.type)) {
+      // GĐ4: ô súng roguelite chưa mở -> mở màn Mở khóa bằng Hồn (không mở armory)
+      this.openRogueDialog();
+    } else {
+      this.openArmory();
+    }
+  }
+
   private bindUIControls() {
     this.ui.lightBtn.addEventListener('click', () => {
       this.lighting.enabled = !this.lighting.enabled;
@@ -5344,25 +5356,7 @@ export class Game {
       }
     });
 
-    this.ui.ultBtn.addEventListener('click', () => {
-      if (this.state === GameState.PLAYING) this.tryUseUltimate();
-    });
-
-    this.ui.grenadeBtn.addEventListener('click', () => {
-      if (this.state === GameState.PLAYING) this.tryThrowGrenade();
-    });
-
-    this.ui.mineBtn.addEventListener('click', () => {
-      if (this.state === GameState.PLAYING) this.tryPlaceLandmine();
-    });
-
-    this.ui.turretBtn.addEventListener('click', () => {
-      if (this.state === GameState.PLAYING) this.tryDeployTurret();
-    });
-
-    this.ui.shopBtn.addEventListener('click', () => {
-      if (this.state === GameState.PLAYING) this.openArmory();
-    });
+;
 
     // H5: hotbar DOM — bam chuot dat co giong nhu phim (game tieu thu o
     // update nhu phim that); chi khi dang choi.
@@ -5373,21 +5367,25 @@ export class Game {
     this.ui.hotbarControlsBtn.addEventListener('click', () => { if (this.state === GameState.PLAYING) this.input.requestControlsToggle(); });
     this.ui.hotbarPauseBtn.addEventListener('click', () => { if (this.state === GameState.PLAYING) this.input.requestPauseToggle(); });
 
+    // H5: o thoi banh skill doi sung bang logic giong o dock.
+    document.querySelectorAll('.dia[data-slot]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.state !== GameState.PLAYING) return;
+        const slotStr = btn.getAttribute('data-slot');
+        const idx = slotStr ? parseInt(slotStr, 10) : -1;
+        if (idx >= 0) this.trySwitchWeaponSlot(idx);
+      });
+    });
+    this.ui.skillMineBtn.addEventListener('click', () => {
+      if (this.state === GameState.PLAYING) this.tryPlaceLandmine();
+    });
+
     document.querySelectorAll('.weapon-slot').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (this.state !== GameState.PLAYING) return;
         const slotStr = btn.getAttribute('data-slot');
         const idx = slotStr ? parseInt(slotStr, 10) : -1;
-        if (idx >= 0) {
-          if (this.player.weapons[idx]?.isUnlocked) {
-            if (this.player.switchWeapon(idx)) this.sound.playReload();
-          } else if (this.player.weapons[idx] && rogueGunIdForWeapon(this.player.weapons[idx].config.type)) {
-            // GĐ4: ô súng roguelite chưa mở -> mở màn Mở khóa bằng Hồn (không mở armory)
-            this.openRogueDialog();
-          } else {
-            this.openArmory();
-          }
-        }
+        if (idx >= 0) this.trySwitchWeaponSlot(idx);
       });
     });
 
@@ -8094,6 +8092,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.sideQuests(),
       { fear: this.fear, heat: this.heat, hunger: this.hunger, resolve: this.resolve, leeches: this.leeches, hidden: this.hidden, pantry: this.pantry }
     );
+    // H5: icon an da deo duoi banh skill (bi dong).
+    this.ui.setSkillCharms(this.village.charms.map((c) => CHARMS[c].name));
   }
 
   /**
@@ -19817,8 +19817,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.promptScreen = null;
   }
 
-  /** Mot cho duy nhat hien FPS tren man hinh: goc duoi phai cua canvas, kem ms
-    logic/ve. Map song ve qua renderVillageHud, map arena ve qua renderTextOverlay. */
+  /** Mot cho duy nhat hien FPS tren man hinh: goc TRAI-TREN cua canvas (duoi
+    vitals, tren chat), kem ms logic/ve. Truoc day o goc duoi-phai nhung banh
+    skill H5 chiem dung cho do (cap wheel de len dong FPS o 1280, FPS chay
+    sau lung o thoi o 844). Map song ve qua renderVillageHud, map arena ve
+    qua renderTextOverlay. */
   private renderFpsLine(o: TextOverlay) {
     // Audit2 2.11: chi hien FPS khi ?debug hoac build DEV; ban live mac dinh an
     // (truoc day hien ca tren ban live, lai de len dong CAP o day).
@@ -19827,7 +19830,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // (y = H-46u, o xay o H-66u..H-28u) nen de len o so 8 o goc phai.
     if (this.village.buildMode) return;
     const fps = this.currentFps;
-    o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms · khung ${this.perfFrameMs.toFixed(1)}ms`, this.viewWidth - 10, this.viewHeight - Math.round(o.unit * 46), fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'right');
+    // H5: y=78u nam duoi vitals (~43u o 1280, ~60u o 844) va tren chat
+    // (~126u o 1280, ~140u o 844) o ca 2 co; x=5u sat mep trai.
+    // (o.text nhan toa do CSS px nen phai nhan o.unit; textBaseline='middle'
+    // nen y la tam dong chu, can cach vitals >7px.)
+    o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms · khung ${this.perfFrameMs.toFixed(1)}ms`, Math.round(o.unit * 5), Math.round(o.unit * 78), fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'left');
   }
 
   /** Materials strip (bottom left) and, in build mode, the blueprint bar */
