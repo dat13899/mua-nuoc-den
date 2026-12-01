@@ -226,6 +226,7 @@ export class Weather {
             x: camera.x + (d.x + sway - viewW / 2) / sc,
             y: camera.y + (viewH - 1 - viewH / 2) / sc,
             t: 0,
+            kind: 'ring',
           });
         }
       }
