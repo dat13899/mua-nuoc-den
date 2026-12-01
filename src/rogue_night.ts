@@ -226,14 +226,28 @@ export function pickBlessings(count: number, rand: () => number = Math.random): 
 // Tuyến tính theo số đêm (wave = đêm trong run; vô tận wave cứ tăng) để không nổ
 // hàm mũ: đêm 1 hệ số 1, mỗi đêm sau cộng thêm.
 
+// V1 (sim_vo_tan): sau wave 10, toc do tang cua 2 he so dem chi con 15% —
+// neu khong, rieng 2 he so nay da tao ~+12-13% pool/wave, (a)+(b)+(c) khong du
+// de dat M1/M3 (sim toi da: gioi w15 0,91, pool +19,4%/wave). Dem 1-10 giu nguyen.
+/** Wave bat dau giam toc do leo thang (vo tan). */
+export const LATE_WAVE_START = 10;
+/** Sau wave 10, toc do tang cua he so dem chi con bao nhieu lan. */
+export const LATE_WAVE_GROWTH = 0.15;
+
 /** Số quái mỗi đêm: +25%/đêm (kế hoạch mục 3.3). */
 export function nightCountMult(wave: number): number {
-  return 1 + 0.25 * Math.max(0, wave - 1);
+  const full = 1 + 0.25 * Math.max(0, wave - 1);
+  if (wave <= LATE_WAVE_START) return full;
+  const at10 = 1 + 0.25 * (LATE_WAVE_START - 1);
+  return at10 + (full - at10) * LATE_WAVE_GROWTH;
 }
 
 /** Máu quái mỗi đêm: +15%/đêm. */
 export function nightHpMult(wave: number): number {
-  return 1 + 0.15 * Math.max(0, wave - 1);
+  const full = 1 + 0.15 * Math.max(0, wave - 1);
+  if (wave <= LATE_WAVE_START) return full;
+  const at10 = 1 + 0.15 * (LATE_WAVE_START - 1);
+  return at10 + (full - at10) * LATE_WAVE_GROWTH;
 }
 
 /** Tốc quái mỗi đêm: +5%/đêm. */

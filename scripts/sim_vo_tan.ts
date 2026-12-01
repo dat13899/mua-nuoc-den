@@ -9,7 +9,13 @@
 // toi wave 12 (kha); M3 pool tang <= +12%/wave sau wave 10.
 import fs from 'node:fs';
 import { Character } from '../src/character';
-import { nightCountMult, nightHpMult, dangerHpMult } from '../src/rogue_night';
+import { dangerHpMult } from '../src/rogue_night';
+
+// Cong thuc GOC truoc V1 — giu nguyen trong sim de baseline on dinh, khong phu
+// thuoc vao rogue_night.ts (V1 se giam toc do tang cua 2 ham nay sau wave 10).
+// Game code moi phai cho ra cung so voi voTanCountMult/voTanHpMult o duoi.
+function nightCountMult(w: number): number { return 1 + 0.25 * Math.max(0, w - 1); }
+function nightHpMult(w: number): number { return 1 + 0.15 * Math.max(0, w - 1); }
 
 const root = new URL('..', import.meta.url).pathname;
 const bigSrc = fs.readFileSync(root + 'src/bigupdate.ts', 'utf8');

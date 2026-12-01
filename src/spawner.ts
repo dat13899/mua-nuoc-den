@@ -149,7 +149,11 @@ export class WaveSpawner {
       this.totalZombiesInWave = Math.round(42 * diffMult);
       this.spawnInterval = 0.54;
     } else {
-      this.totalZombiesInWave = Math.round((46 + (this.currentWave - 3) * 20) * diffMult);
+      // V1 (sim_vo_tan): sau wave 10, so quai co so chi +5/wave thay vi +20.
+      const countBase = this.currentWave > 10
+        ? 46 + 7 * 20 + (this.currentWave - 10) * 5
+        : 46 + (this.currentWave - 3) * 20;
+      this.totalZombiesInWave = Math.round(countBase * diffMult);
       this.spawnInterval = Math.max(0.15, 0.52 - (this.currentWave - 3) * 0.05);
     }
 
@@ -225,8 +229,10 @@ export class WaveSpawner {
     const pos = this.pickSpawnPosition(playerPos);
     const diffHp = this.difficulty === 'NIGHTMARE' ? 1.4 : this.difficulty === 'HARDCORE' ? 1.22 : 1.0;
     // GĐ5: khó dần theo đêm (máu +15%/đêm, chỉ đêm sông/vô tận) × cấp hiểm (+5%/cấp) × phước Lòng sắt.
+    // V1 (sim_vo_tan): thua so mau phu (1+0,1*(w-3)) dong bang o wave 10 (1,7).
+    const hpWaveFactor = 1 + Math.min(Math.max(0, this.currentWave - 3), 7) * 0.1;
     const hpScale =
-      diffHp * (1 + Math.max(0, this.currentWave - 3) * 0.1) * nightHpMult(this.currentWave) * dangerHpMult(this.dangerLevel) * this.blessingHpMult;
+      diffHp * hpWaveFactor * nightHpMult(this.currentWave) * dangerHpMult(this.dangerLevel) * this.blessingHpMult;
 
     if (this.bossPendingForWave && this.zombiesRemainingToSpawn <= Math.floor(this.totalZombiesInWave * this.nightBossSpawnFrac)) {
       this.bossPendingForWave = false;
