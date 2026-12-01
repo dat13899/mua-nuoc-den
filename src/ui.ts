@@ -715,6 +715,12 @@ export class UIController {
     this.chatLog(`🏅 HUY HIỆU MỚI: ${ach.name} · +${ach.rewardShards} NGỌC TRAI`, 'reward');
   }
 
+  /** H8 2.3: bang phim tat (H) co dang mo khong — game dung de an thoai
+   *  Ba Ngoai trong luc panel mo (thoai khong bi panel che/de vien). */
+  isControlsHelpOpen(): boolean {
+    return !this.controlsPanel.hasAttribute('hidden');
+  }
+
   toggleControlsHelp(): boolean {
     const isHidden = this.controlsPanel.hasAttribute('hidden');
     let opened: boolean;

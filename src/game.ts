@@ -19709,7 +19709,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // Audit2 4.1: panel/dialog mo thi an prompt E; co prompt E thi
       // checklist thu ve 1 dong (ui.setPromptNearby). promptScreen bi xoa o cuoi ham.
       const ps = this.promptScreen;
-      const showPrompt = ps !== null && this.state === GameState.PLAYING && !this.ui.isOverlayOpen();
+      // H8 1.8: an prompt E trong luc thoai Ba Ngoai dang hien — khung
+      // thoai co nen mo nen de len/che mat pill E khi 2 cai cung vung y
+      // (landscape); chi an goi y hinh anh, phim E van tuong tac duoc.
+      const showPrompt = ps !== null && this.state === GameState.PLAYING && !this.ui.isOverlayOpen() && !this.narrator.current();
       this.ui.setPromptNearby(showPrompt);
       if (showPrompt && ps) {
         // Đếm vật tương tác gần nhau để hiện rõ: tên vật đang chọn + còn bao nhiêu thứ, bấm O để đổi
@@ -19874,6 +19877,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // che mo chu thoai) — dong menu la hien lai neu cau thoai van con, nhu
     // da an cum cap/XP khi buildMode. Bo nhanh doi len H-132u (khong du).
     if (say && !v.buildMode) {
+      // H8 2.3: bang phim tat (H) mo thi an thoai — alpha 0 thi ca nen + chu
+      // deu khong ve gi (moi cho ve deu dung say.alpha); giu nguyen dieu
+      // kien if tren de check_gd6_ui cu van dung. Cau thoai van chay het
+      // timer, dong panel la hien lai neu cau van con (nhu tien le buildMode).
+      if (this.ui.isControlsHelpOpen()) say.alpha = 0;
       const full = `“${say.text}${say.done ? '”' : ''}`;
       // Fix text: tren portrait cam ung, khung thoai khong duoc chay duoi
       // cum nut cham phai (E/R/LUỘT/BẮN) — gioi han be rong theo mep trai

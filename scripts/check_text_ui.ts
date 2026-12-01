@@ -104,6 +104,9 @@ const overlaySrc = fs.readFileSync(root + 'src/text_overlay.ts', 'utf8');
 assert.ok(overlaySrc.includes('Math.round(7 * this.unit)'), 'text_overlay.ts prompt phai nho 9u -> 7u');
 assert.ok(overlaySrc.includes('this.cssW * 0.62'), 'text_overlay.ts prompt maxW phai 90% -> 62% man hinh');
 assert.ok(gameSrc.includes("document.querySelector('.center-stack')?.getBoundingClientRect().bottom"), 'game.ts thoai Ba Ngoai phai kep xuong duoi day center-stack');
+assert.ok(gameSrc.includes('!this.ui.isOverlayOpen() && !this.narrator.current()'), 'game.ts phai an prompt E trong luc thoai Ba Ngoai dang hien (H8 1.8)');
+assert.ok(gameSrc.includes('this.ui.isControlsHelpOpen()'), 'game.ts phai an thoai Ba Ngoai khi bang phim tat mo (H8 2.3)');
+assert.ok(uiSrc.includes('isControlsHelpOpen()'), 'ui.ts phai co isControlsHelpOpen (H8 2.3)');
 
 // Thoai Ba Ngoai tren portrait: hep + doi tam sang trai (tranh cum nut
 // cham phai), an pill chat thu gon khi thoai dang hien.
