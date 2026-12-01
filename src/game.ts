@@ -1954,8 +1954,8 @@ export class Game {
       this.ui.showEventBanner(
         (this.nightNumber >= 3
           ? `🌑 Đêm ${this.nightNumber} — nước đen dâng tới đỉnh. Dưới lòng sông, có thứ gì to lắm đang trở mình.`
-          : `🌒 Đêm ${this.nightNumber} — nước đen lên. Người Chìm lần theo con nước mà bò vô bờ.`) + omen,
-        omen ? 6500 : 4200
+          : `🌒 Đêm ${this.nightNumber} — nước đen lên. Người Chìm lần theo con nước mà bò vô bờ.`) + omen.text,
+        omen.text ? 6500 : 4200
       );
     }
     if (crossed(0.66) && Math.random() < 0.75) this.spawnStranger();
