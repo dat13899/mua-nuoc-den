@@ -539,6 +539,9 @@ export class Game {
   private bridgeWear = 0;
   /** Vong 7 — lao ngu phu o ben: sang som ghe nghe chuyen (moi tuan 1 lan) thi hoc moi cau dac biet, cau dem dinh ca hiem gap doi ca tuan */
   private fisherman: { x: number; y: number; state: string } | null = null;
+  // V2-3: Ben Phu — xay 1 lan/run ($300 + 10 go), mo 2 sap tre/dau (re hon cho lang)
+  private benPhuBuilt = false;
+  private benPhuVendors: { x: number; y: number; vendorKind: 'TRE' | 'DAU' }[] | null = null;
   /** Vong 17 — chuong bo cau dua thu: gui thu $5 mot lan/ngay, sang sau bo cau ve mang qua tu xom ben */
   private pigeonCoop: { x: number; y: number; sentDay: number } | null = null;
   /** Gánh rong ghé sân làng (vòng 38-44): vị trí + ngày đã mua của cả 7 gánh nằm trong VendorSystem. */
@@ -4978,6 +4981,22 @@ export class Game {
       }
       return true;
     }
+    // V2-3: 2 sap Ben Phu — mua truc tiep, moi lan 1 mon (re hon cho lang: tre $10 vs $12, dau $13 vs $15)
+    if (this.benPhuVendors) {
+      for (const v of this.benPhuVendors) {
+        if (Math.hypot(v.x - this.player.x, v.y - this.player.y) >= 60) continue;
+        const price = v.vendorKind === 'TRE' ? 10 : 13;
+        if (this.player.cash < price) {
+          this.particles.spawnFloatingText('Không đủ tiền (cần $' + price + ')', v.x, v.y - 60, '#f87171', 11);
+          return true;
+        }
+        this.player.cash -= price;
+        this.village.res[v.vendorKind] += 1;
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(v.vendorKind === 'TRE' ? '+1 bó tre ($10)' : '+1 can dầu ($13)', v.x, v.y - 60, '#f0c040', 12);
+        return true;
+      }
+    }
     for (const n of this.hornetNests) {
       if (n.state !== 'DOWN' || Math.hypot(n.x - this.player.x, n.y - this.player.y) > 60) continue;
       if (this.swarms.some((s) => s.nest === n)) {
@@ -5112,7 +5131,7 @@ export class Game {
       return true;
     }
     const poi = delta.findInteractable(this.player.x, this.player.y, 80);
-    if (!poi) return false;
+    if (!poi) return this.tryBenPhuBuild();
     const say = (text: string, color = '#fff4b0') => this.particles.spawnFloatingText(text, poi.x, poi.y - 44, color, 13);
 
     switch (poi.kind) {
@@ -5245,6 +5264,48 @@ export class Game {
     if (poi.page && (poi.kind !== 'BENCH' || !this.meta.data.journal.includes(poi.page))) this.discoverPage(poi.page);
     this.syncAllUI();
     return true;
+  }
+
+  /** V2-3: xay Ben Phu ($300 + 10 go) — chi khi dung trong vung Ben Phu da mo,
+   * chua xay, va khong co POI nao gan hon (POI uu tien hon, da xu ly truoc). */
+  private tryBenPhuBuild(): boolean {
+    if (this.benPhuBuilt || this.sectorZones.has('benPhu')) return false;
+    if (sectorAt(this.sectors, this.player.x, this.player.y)?.def.id !== 'benPhu') return false;
+    const v = this.meta.data.village;
+    if (this.player.cash < 300 || v.wood < 10) {
+      this.particles.spawnFloatingText('Xây Bến Phụ cần $300 + 10 gỗ', this.player.x, this.player.y - 60, '#f87171', 12);
+      return true;
+    }
+    this.player.cash -= 300;
+    v.wood -= 10;
+    this.benPhuBuilt = true;
+    this.placeBenPhuVendors();
+    this.sound.playAchievement();
+    this.ui.showEventBanner('⚓ Bến Phụ đã xây xong: 2 sạp tre ($10) + dầu ($13) mở bán — rẻ hơn chợ làng. Ghe buôn cập bến, dân làng có thêm chỗ mua hàng.', 6000);
+    return true;
+  }
+
+  /** V2-3: dat 2 sap trong rect Ben Phu — cho kho, cach nhau >=150, cach POI >=150
+   * (de E mua hang khong tranh voi E dao ruong/hai do). */
+  private placeBenPhuVendors(): void {
+    const sc = this.sectors.find((s) => s.def.id === 'benPhu');
+    const d = this.terrain.delta;
+    if (!sc || !d) return;
+    const placed: { x: number; y: number }[] = [];
+    const vendors: { x: number; y: number; vendorKind: 'TRE' | 'DAU' }[] = [];
+    for (const kind of ['TRE', 'DAU'] as const) {
+      let spot: { x: number; y: number } | null = null;
+      for (let a = 0; a < 6 && !spot; a++) {
+        const s = this.drySpotInRect(sc.rect, 150, placed);
+        if (!s) break;
+        if (d.pois.some((p) => Math.hypot(p.x - s.x, p.y - s.y) < 150)) continue;
+        spot = s;
+      }
+      if (!spot) continue;
+      placed.push(spot);
+      vendors.push({ x: spot.x, y: spot.y, vendorKind: kind });
+    }
+    this.benPhuVendors = vendors;
   }
 
   /** Elements the player can fuse right now: you need a weapon of that element in hand. */
@@ -5626,6 +5687,8 @@ export class Game {
     this.bridgeBuilt = false;
     this.bridgeWear = 0;
     this.fisherman = null;
+    this.benPhuBuilt = false;
+    this.benPhuVendors = null;
     this.healer = null;
     this.baitUntil = -1;
     this.baitWeek = -1;
@@ -13785,6 +13848,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.dinh) dot(this.dinh.x, this.dinh.y, '#e8c050', s + 2);
     // Vong 17 — cai thien A: ban do hien them lao ngu phu o ben va thay lang ghe lang, khoi phai nho mo
     if (this.fisherman) dot(this.fisherman.x, this.fisherman.y, '#a8d8f0', s);
+    if (this.benPhuVendors) for (const v of this.benPhuVendors) dot(v.x, v.y, '#f0c040', s);
     if (this.healer) dot(this.healer.x, this.healer.y, '#7ac85a', s + 1);
     if (this.stranded) dot(this.stranded.x, this.stranded.y, '#5ad0ff', s + 2);
     if (this.turtle) dot(this.turtle.x, this.turtle.y, '#ffd040', s + 3);
@@ -18375,6 +18439,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.fisherman && !this.dayCycle.isNight && this.dayCycle.time01 <= 0.2 && Math.hypot(this.fisherman.x - this.player.x, this.fisherman.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.fisherman.x, this.fisherman.y - 70);
         this.promptScreen = { label: this.baitWeek === Math.floor(this.nightNumber / 7) ? `MỒI CÂU TUẦN NÀY CÒN HIỆU NGHIỆM (còn ${this.baitUntil - this.nightNumber} đêm)` : 'NGHE LÃO NGƯ PHỦ DẠY CÂU (miễn phí, mỗi tuần 1 lần)', x: s.x, y: s.y };
+      } else if (!promptPoi && this.benPhuVendors && this.benPhuVendors.some((v) => Math.hypot(v.x - this.player.x, v.y - this.player.y) < 60)) {
+        const v = this.benPhuVendors.find((s) => Math.hypot(s.x - this.player.x, s.y - this.player.y) < 60)!;
+        const s = this.camera.worldToScreen(v.x, v.y - 70);
+        this.promptScreen = { label: v.vendorKind === 'TRE' ? 'MUA BÓ TRE $10 (ĐANG CÓ ' + this.village.res.TRE + ')' : 'MUA CAN DẦU $13 (ĐANG CÓ ' + this.village.res.DAU + ')', x: s.x, y: s.y };
+      } else if (!promptPoi && !this.benPhuBuilt && !this.sectorZones.has('benPhu') && sectorAt(this.sectors, this.player.x, this.player.y)?.def.id === 'benPhu') {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        const afford = this.player.cash >= 300 && this.meta.data.village.wood >= 10;
+        this.promptScreen = { label: afford ? 'XÂY BẾN PHỤ ($300 + 10 GỖ)' : 'XÂY BẾN PHỤ (CẦN $300 + 10 GỖ)', x: s.x, y: s.y };
       } else if (!promptPoi && this.teller && !this.dayCycle.isNight && Math.hypot(this.teller.x - this.player.x, this.teller.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.teller.x, this.teller.y - 60);
         this.promptScreen = { label: this.tellerDay === this.nightNumber ? 'ĐÃ XEM QUẺ' : 'XEM QUẺ ($20)', x: s.x, y: s.y };
@@ -18411,6 +18483,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.lostKid && this.camera.isVisible(this.lostKid.x, this.lostKid.y, 30)) this.depthQueue.push(this.lostKid.y, 35, this.lostKid);
     if (this.wanderer && this.camera.isVisible(this.wanderer.x, this.wanderer.y, 30)) this.depthQueue.push(this.wanderer.y, 46, this.wanderer);
     if (this.fisherman && this.camera.isVisible(this.fisherman.x, this.fisherman.y, 60)) this.depthQueue.push(this.fisherman.y, 46, this.fisherman);
+    if (this.benPhuVendors) for (const v of this.benPhuVendors) if (this.camera.isVisible(v.x, v.y, 60)) this.depthQueue.push(v.y, 46, v);
     for (const c of this.crocs) if (this.camera.isVisible(c.x, c.y, 90)) this.depthQueue.push(c.y, 37, c);
     if (this.dinh) { const dm = dinhMetrics(this.dinhLv); if (this.camera.isVisible(this.dinh.x, this.dinh.y - dm.h / 2, Math.max(dm.w, dm.h) / 2 + 20)) this.depthQueue.push(this.dinh.y, 39, this.dinh); }
     if (this.well && this.camera.isVisible(this.well.x, this.well.y, 60)) this.depthQueue.push(this.well.y, 41, this.well);
@@ -18580,8 +18653,26 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           break;
         }
         case 46: {
-          const w = item.ref as { x: number; y: number; state: string };
-          drawVillager(ctx, w.x, w.y, 'FISHER', this.runClock, false);
+          const w = item.ref as { x: number; y: number; state: string; vendorKind?: 'TRE' | 'DAU' };
+          if (w.vendorKind) {
+            // V2-3: sap Ben Phu — nguoi ban dung sau quay hang
+            drawVillager(ctx, w.x, w.y, 'VENDOR', this.runClock, true);
+            ctx.fillStyle = '#6a4a24';
+            ctx.fillRect(w.x - 18, w.y - 8, 36, 8);
+            ctx.fillStyle = '#8a6a34';
+            ctx.fillRect(w.x - 18, w.y - 8, 36, 2);
+            if (w.vendorKind === 'TRE') {
+              ctx.fillStyle = '#3a7a3a';
+              ctx.fillRect(w.x - 12, w.y - 16, 8, 8);
+              ctx.fillRect(w.x + 4, w.y - 16, 8, 8);
+            } else {
+              ctx.fillStyle = '#d88a1a';
+              ctx.fillRect(w.x - 10, w.y - 18, 8, 10);
+              ctx.fillRect(w.x + 2, w.y - 18, 8, 10);
+            }
+          } else {
+            drawVillager(ctx, w.x, w.y, 'FISHER', this.runClock, false);
+          }
           if (w.state === 'LOST') {
             ctx.fillStyle = '#f0d8a0';
             ctx.font = 'bold 16px sans-serif';

@@ -255,4 +255,27 @@ function mulberry32(seed: number): () => number {
   ok(renderSrc.includes("case 'BIG_CACHE'"), 'renderPoi chua ve BIG_CACHE');
 }
 
+// --- 9. V2-3: Ben Phu xay + 2 thuong nhan (text lock) ---
+{
+  const root9 = new URL('..', import.meta.url).pathname;
+  const gameSrc = fs.readFileSync(root9 + 'src/game.ts', 'utf8');
+  const renderSrc = fs.readFileSync(root9 + 'src/delta_render.ts', 'utf8');
+  ok(gameSrc.includes('benPhuBuilt'), 'game.ts chua co co benPhuBuilt');
+  ok(gameSrc.includes('benPhuVendors'), 'game.ts chua co danh sach sap benPhuVendors');
+  ok(gameSrc.includes('tryBenPhuBuild'), 'game.ts chua co tryBenPhuBuild');
+  ok(gameSrc.includes('placeBenPhuVendors'), 'game.ts chua co placeBenPhuVendors');
+  ok(gameSrc.includes('this.player.cash < 300 || v.wood < 10'), 'gia xay Ben Phu khong dung $300 + 10 go');
+  ok(gameSrc.includes('this.player.cash -= 300'), 'xay Ben Phu chua tru $300');
+  ok(gameSrc.includes('v.wood -= 10'), 'xay Ben Phu chua tru 10 go');
+  ok(gameSrc.includes("v.vendorKind === 'TRE' ? 10 : 13"), 'gia sap khong dung tre $10 / dau $13');
+  ok(gameSrc.includes('XÂY BẾN PHỤ ($300 + 10 GỖ)'), 'thieu prompt xay Ben Phu');
+  ok(gameSrc.includes('MUA BÓ TRE $10'), 'thieu prompt mua tre Ben Phu');
+  ok(gameSrc.includes('MUA CAN DẦU $13'), 'thieu prompt mua dau Ben Phu');
+  ok(renderSrc.includes("role === 'VENDOR'"), 'drawVillager chua co role VENDOR');
+  ok(gameSrc.includes('vendorKind'), 'render case 46 chua phan biet sap VENDOR');
+  ok(gameSrc.includes('this.benPhuBuilt = false'), 'startNewRun chua reset benPhuBuilt');
+  ok(gameSrc.includes('this.benPhuVendors = null'), 'startNewRun chua reset benPhuVendors');
+  ok(gameSrc.includes("dot(v.x, v.y, '#f0c040', s)"), 'minimap chua ve dot sap Ben Phu');
+}
+
 if (fails.length) { console.error('check_vo_tan: FAIL\n- ' + fails.join('\n- ')); process.exit(1); }

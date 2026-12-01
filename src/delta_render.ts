@@ -1172,8 +1172,8 @@ export function treeReflectionSprite(
 export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number, role: string, time: number, home: boolean) {
   // Bake theo (role, home, frame) nhu dan lang ngoai dong: 1 blit thay ~40 fillRect live.
   // Cao 52 world o mat do x2: toa do ve goc 40 nhan 1.3 (1 px = 1 world).
-  const shirt = role === 'HEALER' ? '#7a4a8a' : role === 'LAMPWRIGHT' ? '#8a5a2a' : role === 'COOK' ? '#a84a3a' : role === 'WASH' ? '#3a7a6a' : '#3a5a8a';
-  const shirtLit = role === 'HEALER' ? '#9a6aaa' : role === 'LAMPWRIGHT' ? '#aa7a3a' : role === 'COOK' ? '#c86a52' : role === 'WASH' ? '#5a9a86' : '#5a7aaa';
+  const shirt = role === 'HEALER' ? '#7a4a8a' : role === 'LAMPWRIGHT' ? '#8a5a2a' : role === 'COOK' ? '#a84a3a' : role === 'WASH' ? '#3a7a6a' : role === 'VENDOR' ? '#c86a1a' : '#3a5a8a';
+  const shirtLit = role === 'HEALER' ? '#9a6aaa' : role === 'LAMPWRIGHT' ? '#aa7a3a' : role === 'COOK' ? '#c86a52' : role === 'WASH' ? '#5a9a86' : role === 'VENDOR' ? '#e08a2a' : '#5a7aaa';
   const skin = '#d8a878';
   const pants = '#2a2420';
   const out = '#14100c';
