@@ -20421,7 +20421,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         ctx.drawImage(this.vignetteCanvas, 0, 0, virtW, virtH);
       }
       if (this.cinemaT > 0) {
-        const barH = Math.round(virtH * 0.07 * (this.cinemaT / 2.5));
+        // A434: bars ease-out khi vao (0,4s dau) + ease-in khi ra thay vi
+        // tuyen tinh (truoc day xuat hien cung o 7% roi co dan).
+        const p = 1 - this.cinemaT / 2.5;
+        const k = p < 0.16 ? 1 - (1 - p / 0.16) * (1 - p / 0.16) : 1 - ((p - 0.16) / 0.84) * ((p - 0.16) / 0.84);
+        const barH = Math.round(virtH * 0.07 * k);
         if (barH > 0) {
           ctx.fillStyle = '#000000';
           ctx.fillRect(0, 0, virtW, barH);
