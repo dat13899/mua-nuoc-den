@@ -489,7 +489,9 @@ body.quest-open #skills {
 #hotbar {
   position: absolute;
   left: 16px;
-  bottom: 28px;
+  /* Round2-A: 28px -> 32px — thanh EXP cao 26px nen nang theo +4px
+     de giu khe 6px voi mep tren thanh EXP. */
+  bottom: 32px;
   z-index: 6;
   display: flex;
   gap: 14px;
@@ -524,7 +526,8 @@ body.quest-open #skills {
 #skills {
   position: absolute;
   right: 32px;
-  bottom: 28px;
+  /* Round2-A: 28px -> 32px — nhu #hotbar, giu khe 6px voi thanh EXP 26px. */
+  bottom: 32px;
   z-index: 6;
   display: flex;
   flex-direction: column;
@@ -846,13 +849,19 @@ body.quest-open #skills {
    can giua trong thanh 16px thi day muc chu xuong 2.1px duoi viewport,
    bi #gameStage (overflow:hidden) cat nua duoi chu o MOI co (loi 1).
    22px vua muc 20px cua font rong nhat, con du 1px moi ben; span
-   line-height:1 de hop chu khong day xuong nua. */
+   line-height:1 de hop chu khong day xuong nua.
+   Round2-A: 22px -> 26px — muc that (VT323, font-size-adjust) cao 20px
+   nen 22px chi con bien 0.5px duoi, bat ky lech 1px nao cua font/render
+   tren may that (DirectWrite, viewport le) cung cat chu; tren Beta that
+   1396x881 van cat nua duoi chu du headless do du cho. 26px cho bien
+   3px moi ben (muc 20px can giua), hotbar/skills nang theo +4px de giu
+   khe 6px (desktop) / 2px (man thap). */
 #expbar {
   position: absolute;
   left: 0;
   bottom: 0;
   width: 100%;
-  height: 22px;
+  height: 26px;
   z-index: 7;
   background: #14100c;
   border-top: 2px solid var(--hud-mud);
@@ -957,8 +966,9 @@ body.quest-open #skills {
     padding: 5px 10px 4px;
     /* H9: ha tu bottom 28px xuong 18px — khe voi thanh EXP con 2px (xem
        ghi chu o #hudBottom).
-       BetaUI: thanh EXP cao 22px (loi 1) nen nang len 24px de giu khe 2px. */
-    bottom: 24px;
+       BetaUI: thanh EXP cao 22px (loi 1) nen nang len 24px de giu khe 2px.
+       Round2-A: thanh EXP cao 26px nen nang len 28px de giu khe 2px. */
+    bottom: 28px;
   }
 
   .hotbar-item {
@@ -1080,8 +1090,9 @@ body.quest-open #skills {
     gap: 3px;
     /* H9: ha theo hotbar (28px -> 18px) de day banh skill thang hang voi
        hotbar nhu desktop.
-       BetaUI: thanh EXP cao 22px (loi 1) nen nang len 24px de giu khe 2px. */
-    bottom: 24px;
+       BetaUI: thanh EXP cao 22px (loi 1) nen nang len 24px de giu khe 2px.
+       Round2-A: thanh EXP cao 26px nen nang len 28px de giu khe 2px. */
+    bottom: 28px;
     /* Rescan-fix-ui (R-D#5): o lon 54px xoay 45 do tran ~11px khoi
        khung nen right:16px chi con bien thuc 5px o 844 — tang len
        28px de bien thuc ~17px (dock van du cho: do rieng o duoi). */
