@@ -41,6 +41,25 @@ assert.ok(202 * nightSpeedMult(8) < 250, `R-A#1 Ke Chay dem 8 (${(202 * nightSpe
 assert.ok(202 * nightSpeedMult(10) < 250, `R-A#1 Ke Chay dem 10 (${(202 * nightSpeedMult(10)).toFixed(1)}) phai < toc nguoi choi 250`);
 assert.ok(202 * nightSpeedMult(20) < 270, `R-A#1 Ke Chay dem 20 (${(202 * nightSpeedMult(20)).toFixed(0)}) phai < 270 (cu 308)`);
 
+// A6-C#1: tinh anh SHOCK khong duoc nhan toc cho RUNNER — SHOCK RUNNER cu
+// dem 2 = 202 x 1,2 x nightSpeedMult(2) = 254,5 > 250 (toc nguoi choi),
+// lach qua bao dam kite cua R-A#1 (chi khoa toc base). Sau fix: SHOCK
+// RUNNER baseSpeed = 202 (nhu RUNNER thuong, chi them HP tinh anh x1,75 +
+// aura cyan), toc hieu dung = 202 x nightSpeedMult — dem 2: 212,1; dem 8:
+// 246,9; dem 20: 265,1 (bang RUNNER thuong, khong vuot them). Cac loai
+// khac van giu x1,2 (CLIMBER SHOCK dem 8: 150 x 1,2 x 1,2225 = 220 < 250).
+{
+  const shockRunner = new Zombie(9001, 300, 300, ZombieType.RUNNER, 1, 'SHOCK');
+  assert.equal(shockRunner.baseSpeed, 202, 'A6-C#1 SHOCK RUNNER baseSpeed phai = 202 (khong nhan x1,2)');
+  assert.ok(shockRunner.baseSpeed * nightSpeedMult(2) < 250, `A6-C#1 SHOCK RUNNER dem 2 (${(shockRunner.baseSpeed * nightSpeedMult(2)).toFixed(1)}) phai < 250 (cu 254,5)`);
+  assert.ok(shockRunner.baseSpeed * nightSpeedMult(8) < 250, `A6-C#1 SHOCK RUNNER dem 8 (${(shockRunner.baseSpeed * nightSpeedMult(8)).toFixed(1)}) phai < 250 (cu 296,4)`);
+  assert.ok(shockRunner.baseSpeed * nightSpeedMult(20) < 270, `A6-C#1 SHOCK RUNNER dem 20 (${(shockRunner.baseSpeed * nightSpeedMult(20)).toFixed(1)}) phai < 270 (cu 318,1)`);
+  assert.ok(shockRunner.maxHealth > new Zombie(9003, 300, 300, ZombieType.RUNNER, 1, 'NONE').maxHealth, 'A6-C#1 SHOCK RUNNER van giu HP tinh anh x1,75');
+  const shockClimber = new Zombie(9002, 300, 300, ZombieType.CLIMBER, 1, 'SHOCK');
+  assert.equal(shockClimber.baseSpeed, 180, 'A6-C#1 SHOCK CLIMBER van nhan x1,2 (150 -> 180)');
+  assert.ok(shockClimber.baseSpeed * nightSpeedMult(8) < 250, `A6-C#1 SHOCK CLIMBER dem 8 (${(shockClimber.baseSpeed * nightSpeedMult(8)).toFixed(1)}) phai < 250`);
+}
+
 // A#1: lane Ke Huc = quang huc that (toc huc x 1,2s), khong phai 300 co dinh.
 {
   const z = new Zombie(7, 300, 300, ZombieType.CHARGER, 1);
