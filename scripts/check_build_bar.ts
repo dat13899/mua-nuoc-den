@@ -34,7 +34,8 @@ assert.ok(game.includes('const sh = Math.round(bu * 38);'), 'Fix text: o xay cao
 assert.ok(game.includes("ctx.fillStyle = sel ? 'rgba(242, 179, 90, 0.3)' : 'rgba(8, 7, 6, 0.85)';"), '4.9: nen o toi dac 0.85 (truoc 0.6)');
 assert.ok(game.includes('ctx.translate(x + sw / 2, by + sh * 0.44);'), '4.9: icon doi len tren (0.44 thay 0.52) de gia o day khong de len icon');
 assert.ok(game.includes('ctx.scale(bu / 2.7, bu / 2.7);'), 'Fix text: icon scale theo bu (truoc u/2.7)');
-assert.ok(game.includes('const cols = Math.max(3, Math.min(10, Math.floor((this.viewWidth - 32) / sw)));'), 'Fix text: min 3 cot (truoc 4) de portrait vua het man hinh, mui ten truot khong roi khoi man hinh');
+assert.ok(game.includes('const arrowW = Math.round(bu * 3) + 8;'), 'Betaui-palette: tru cho 2 mui ten truot (moi ben bu*3 + 8px khe) khi tinh cols');
+assert.ok(game.includes('const cols = Math.max(3, Math.min(10, Math.floor((this.viewWidth - 32 - 2 * arrowW) / sw)));'), 'Fix text: min 3 cot (truoc 4) de portrait vua het man hinh, mui ten truot khong roi khoi man hinh');
 
 // Fix text: gia trong o toi thieu 15px (truoc 11px), icon go/da to theo bu,
 // icon bay can giua theo cy (truoc day tran khoi o o landscape).

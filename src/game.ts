@@ -20894,7 +20894,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // Fix text: o rong 38bu nen portrait chi vua 3 o (truoc 4 o nho vua het
     // man hinh); de min 4 thi thanh tran 2 ben, mui ten truot roi khoi man
     // hinh. Min 3 o: desktop/landscape khong doi (10/7 o), portrait vua het.
-    const cols = Math.max(3, Math.min(10, Math.floor((this.viewWidth - 32) / sw)));
+    // Betaui-palette: tru cho 2 mui ten truot (moi ben bu*3 + 8px khe) khi
+    // tinh so o — hang o + mui ten luon vua trong [8, W-8] o moi co.
+    // Truoc day mui ten phai chi vua nho khe 6px: tip = (W+cols*sw)/2+6+bu*3,
+    // vuot mep khi bu > 3,33 (zoom Gan, H > 720) va nam sat o cuoi.
+    const arrowW = Math.round(bu * 3) + 8;
+    const cols = Math.max(3, Math.min(10, Math.floor((this.viewWidth - 32 - 2 * arrowW) / sw)));
     const start = Math.max(0, Math.min(n - cols, selIdx - Math.floor(cols / 2)));
     const bx = Math.round((this.viewWidth - cols * sw) / 2);
     const by = H - Math.round(bu * 66);

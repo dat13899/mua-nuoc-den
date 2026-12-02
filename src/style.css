@@ -2692,7 +2692,10 @@ body.river-hud .mini-btn:hover { background: #8a6238; }
 .rogue-tabpane::-webkit-scrollbar-track { background: rgba(8, 7, 6, 0.4); border-radius: 5px; }
 .rogue-tabpane::-webkit-scrollbar-thumb { background: #b794f6; border-radius: 5px; }
 /* Audit2 2.2: fade mep duoi khi con noi dung ben duoi (mau bang dan). */
-.rogue-tabpane.can-scroll { -webkit-mask-image: linear-gradient(180deg, #000 88%, transparent 100%); mask-image: linear-gradient(180deg, #000 88%, transparent 100%); }
+/* Betaui-palette: fade mep duoi chi 14px co dinh (truoc 12% pane = 30-38px
+   o man trung gian, mo nua hang cuoi + nut MO); pill "Con nua" van la dau
+   hieu cuon chinh. */
+.rogue-tabpane.can-scroll { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(180deg, #000 calc(100% - 14px), transparent 100%); }
 .rogue-scroll-hint { flex: 0 0 auto; text-align: center; color: #d9ccff; font-size: 0.85rem; font-weight: 700; padding: 2px 0 6px; }
 .rogue-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid rgba(183, 148, 246, 0.35); border-radius: 10px; background: rgba(24, 16, 40, 0.5); margin-bottom: 12px; }
 .rogue-hon-lbl { display: block; font-size: 11px; letter-spacing: 1px; color: #c9b8f0; }
@@ -2714,7 +2717,7 @@ body.river-hud .mini-btn:hover { background: #8a6238; }
 .rogue-name b { display: block; font-size: 15px; }
 .rogue-name small { color: #cbbfae; font-size: 12px; line-height: 1.35; }
 .rogue-buy { flex-shrink: 0; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(183, 148, 246, 0.6); background: rgba(90, 60, 160, 0.55); color: #f0e8ff; font-family: inherit; font-size: 13px; cursor: pointer; }
-.rogue-buy:disabled { opacity: 0.45; cursor: default; }
+.rogue-buy:disabled { opacity: 0.75; cursor: default; }
 .rogue-buy.equipped { border-color: rgba(120, 220, 160, 0.6); background: rgba(30, 90, 55, 0.5); color: #c9f0d8; }
 .rogue-badge { flex-shrink: 0; padding: 6px 12px; border-radius: 8px; background: rgba(60, 40, 110, 0.5); color: #d9ccff; font-size: 13px; }
 .folk-name { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
@@ -3039,6 +3042,26 @@ body.big-map-open .minimap-frame { display: none !important; }
    muc tieu B14 "it nhat 1 hang" chua dat. Can pane >= 103px (tieu de
    SUNG 36px + 1 hang 67px): the 86vh -> 92vh (+24px) + tia chrome ~24px
    (padding the, header, summary, tabs, tieu de muc, actions, hint). */
+/* Betaui-palette: man trung gian (521-800px cao) — thu gon chrome rogue
+   (the 90vh, an phu de, giam padding) de pane AN/CHO cao them ~85px o
+   1280x720 (251 -> ~336px: hien tron tieu de + 4 hang); hang cuoi cuon toi
+   day thi hien tron, khong con mask (can-scroll tat). */
+@media (max-height: 800px) {
+  #rogueDialog .rogue-card { max-height: 90vh; }
+  #rogueDialog .modal-card { padding: 14px 20px; }
+  #rogueDialog .modal-subtitle { display: none; }
+  #rogueDialog .modal-title { margin-bottom: 2px; }
+  #rogueDialog .modal-header-row { margin-bottom: 6px; }
+  #rogueDialog .rogue-summary { padding: 8px 12px; margin-bottom: 8px; }
+  #rogueDialog .rogue-hon-val { font-size: 22px; }
+  #rogueDialog .rogue-tabs { margin: 2px 0 4px; }
+  #rogueDialog .rogue-tab { padding: 6px 12px; }
+  #rogueDialog .rogue-sec { margin: 10px 0 6px; }
+  #rogueDialog .rogue-tabpane { padding-bottom: 22px; }
+  #rogueDialog .rogue-scroll-hint { padding: 2px 0 4px; }
+  #rogueDialog .rogue-card .modal-actions { padding: 6px 0 2px; }
+}
+
 @media (max-height: 520px) {
   #rogueDialog .rogue-card { max-height: 92vh; }
   #rogueDialog .modal-card { padding: 10px 16px; }
