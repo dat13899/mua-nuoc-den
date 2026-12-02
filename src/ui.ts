@@ -2095,11 +2095,18 @@ export class UIController {
       // Audit 4.5: chi hien mo + goi y cuon khi list that su tran khung.
       updateScrollCue();
     };
+    // Round2-C: nhu updateRogueScrollCue — mo + hint chi hien khi CON dan
+    // phia duoi (tinh theo scrollTop), tat khi cuon toi day. Truoc day chi
+    // tinh scrollable 1 lan luc mo nen hang cuoi van bi mo + pill van hien
+    // du da het 8/8 dan.
+    const updateFolkScrollCue = () => {
+      const el = this.el('folkList');
+      const moreBelow = el.scrollHeight > el.clientHeight + 4 && el.scrollTop < el.scrollHeight - el.clientHeight - 4;
+      el.classList.toggle('can-scroll', moreBelow);
+      this.el('folkScrollHint').hidden = !moreBelow;
+    };
     const updateScrollCue = () => {
       const el = this.el('folkList');
-      const scrollable = el.scrollHeight > el.clientHeight + 4;
-      el.classList.toggle('can-scroll', scrollable);
-      this.el('folkScrollHint').hidden = !scrollable;
       // BetaUI (loi 2): can chieu cao list theo so hang TRON — hang cuoi
       // nhin thay khong bi cat nua o mep duoi khi chua cuon (truoc day o
       // 720 hang 5 cat 17px, o 800 hang 6 cat 29px). Chi can khi vua
@@ -2117,8 +2124,17 @@ export class UIController {
         const n = Math.max(1, Math.floor((avail + gap) / (rowH + gap)));
         if (n >= 2) el.style.maxHeight = String(Math.ceil(n * rowH + (n - 1) * gap)) + 'px';
       }
+      updateFolkScrollCue();
     };
     render();
+    // Round2-C: cap nhat mo + hint khi nguoi choi cuon (chi gan 1 lan —
+    // list ton tai qua cac lan mo dialog; updateFolkScrollCue chi doi
+    // class/hint, khong do lai maxHeight nen khong danh nhau voi scroll).
+    const folkListEl = this.el('folkList');
+    if (!folkListEl.dataset.scrollCueBound) {
+      folkListEl.dataset.scrollCueBound = '1';
+      folkListEl.addEventListener('scroll', updateFolkScrollCue, { passive: true });
+    }
     this.el('closeFolkBtn').onclick = () => this.closeDialog(this.folkDialog, 'done');
     this.folkDialog.onclose = () => {
       this.folkDialog.returnValue = '';

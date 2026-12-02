@@ -2715,7 +2715,10 @@ body.river-hud .mini-btn:hover { background: #8a6238; }
 .folk-list::-webkit-scrollbar { width: 10px; }
 .folk-list::-webkit-scrollbar-track { background: rgba(8, 7, 6, 0.4); border-radius: 5px; }
 .folk-list::-webkit-scrollbar-thumb { background: #e8b45a; border-radius: 5px; }
-.folk-list.can-scroll { -webkit-mask-image: linear-gradient(180deg, #000 88%, transparent 100%); mask-image: linear-gradient(180deg, #000 88%, transparent 100%); }
+/* Round2-C: fade mep duoi chi 14px co dinh nhu .rogue-tabpane (truoc 12%
+   list = 30-45px, mo nua hang cuoi ca khi chua cuon toi day); mo tat
+   khi cuon toi day nho updateFolkScrollCue (ui.ts). */
+.folk-list.can-scroll { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(180deg, #000 calc(100% - 14px), transparent 100%); }
 .folk-scroll-hint { color: #ffd070; font-size: 0.8rem; margin: 6px 2px 0; text-align: center; }
 .folk-scroll-hint[hidden] { display: none; }
 .folk-row { display: flex; flex-direction: column; gap: 6px; padding: 7px 12px; border: 1px solid rgba(240, 200, 120, 0.25); border-radius: 10px; background: rgba(20, 14, 8, 0.45); }
