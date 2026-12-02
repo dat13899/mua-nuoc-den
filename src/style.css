@@ -2726,6 +2726,8 @@ body.river-hud .mini-btn:hover { background: #8a6238; }
 .folk-scroll-hint { color: #ffd070; font-size: 0.8rem; margin: 6px 2px 0; text-align: center; }
 .folk-scroll-hint[hidden] { display: none; }
 .folk-row { display: flex; flex-direction: column; gap: 6px; padding: 7px 12px; border: 1px solid rgba(240, 200, 120, 0.25); border-radius: 10px; background: rgba(20, 14, 8, 0.45); }
+.folk-head { display: flex; gap: 10px; align-items: center; }
+.folk-portrait { flex: 0 0 32px; width: 32px; height: 32px; border-radius: 8px; background-color: rgba(20, 14, 8, 0.45); background-size: 160px 32px; background-repeat: no-repeat; image-rendering: pixelated; border: 1px solid rgba(240, 200, 120, 0.35); }
 
 /* GĐ4: màn Mở khóa bằng Hồn */
 /* Audit2 2.2: card la flex column — tabpane (danh sach) cuon rieng, footer

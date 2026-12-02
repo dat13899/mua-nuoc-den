@@ -2065,6 +2065,14 @@ export class UIController {
       for (const row of data.rows) {
         const wrap = document.createElement('div');
         wrap.className = 'folk-row';
+        const head = document.createElement('div');
+        head.className = 'folk-head';
+        const pic = document.createElement('span');
+        pic.className = 'folk-portrait';
+        pic.style.backgroundImage = "url('/assets/pixel/npc_role_portraits.png')";
+        pic.style.backgroundPosition = `${-32 * VILLAGER_ROLES.indexOf(row.role)}px 0`;
+        pic.title = FOLK_ROLE_NAMES[row.role];
+        head.appendChild(pic);
         const name = document.createElement('div');
         name.className = 'folk-name';
         const b = document.createElement('b');
@@ -2073,7 +2081,8 @@ export class UIController {
         small.textContent = 'Cấp ' + row.level + ' · ' + row.xpText + (row.post ? ' · ' + row.post : '') + (row.alive ? '' : ' · ĐÃ MẤT');
         name.appendChild(b);
         name.appendChild(small);
-        wrap.appendChild(name);
+        head.appendChild(name);
+        wrap.appendChild(head);
         const roles = document.createElement('div');
         roles.className = 'folk-roles';
         for (const r of VILLAGER_ROLES) {

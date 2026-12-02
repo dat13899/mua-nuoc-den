@@ -5,6 +5,29 @@
 // turns to look at you and sometimes greets you as you pass.
 
 import { bake, blit, footShadow, sh } from './sprite_kit';
+import type { VillagerRole } from './types';
+
+// NPC v10 (ve tay): sheet dan lang 64x64 — girl (co nong dan) + 5 vai tro.
+// Load luoi, fallback ve code cu neu anh chua san sang (nhu fisher 3bd5d36).
+let girlSheetImg: HTMLImageElement | undefined;
+let rolesSheetImg: HTMLImageElement | undefined;
+function folkSheet(src: string, slot: 'girl' | 'roles'): HTMLImageElement | undefined {
+  if (typeof Image === 'undefined') return undefined;
+  let img = slot === 'girl' ? girlSheetImg : rolesSheetImg;
+  if (!img) {
+    img = new Image();
+    img.src = src;
+    if (slot === 'girl') girlSheetImg = img;
+    else rolesSheetImg = img;
+  }
+  return img.complete && img.naturalWidth > 0 ? img : undefined;
+}
+/** Thu tu hang trong npc_roles.png + npc_role_portraits.png (= VILLAGER_ROLES). */
+const FOLK_ROLE_ORDER: VillagerRole[] = ['CANH_GAC', 'NONG_DAN', 'THO', 'BUON_BAN', 'DAN_THUONG'];
+/** Cot khung trong npc_roles.png: idle0, idle1, di x4, lam viec x2, vay tay. */
+const ROLE_COLS = { idle0: 0, idle1: 1, walk0: 2, walk1: 3, walk2: 4, walk3: 5, work0: 6, work1: 7, wave0: 8 } as const;
+/** Cot khung trong npc_girl.png: idle0, idle1, di x4. */
+const GIRL_COLS = { idle0: 0, idle1: 1, walk0: 2, walk1: 3, walk2: 4, walk3: 5 } as const;
 
 export type Job = 'FARM' | 'FISH' | 'SQUARE';
 type Act = 'WALK' | 'WORK' | 'IDLE' | 'TALK' | 'WAVE' | 'FLEE';
@@ -15,6 +38,8 @@ export interface Villager {
   house: number;
   /** GĐ3: id ban ghi VillageFolk vinh vien ma dan nay dang dai dien (undefined neu khong co) */
   folkId?: number;
+  /** NPC v10: vai tro VillageFolk ma dan nay dai dien (de ve sheet girl / vai tro) */
+  folkRole?: VillagerRole;
   job: Job;
   jx: number;
   jy: number;
@@ -379,6 +404,42 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
   const L = v.look_;
   const t = time + v.seed;
   const step = v.moving ? Math.floor(v.walkT) % 4 : 0;
+  // NPC v10: dan co vai tro ve bang sheet 64x64 (cao 64, khong downscale).
+  // NONG_DAN nu (look_.woman) -> sheet girl (toc tet + don ganh); NONG_DAN nam ->
+  // sheet vai Nong dan (non + cuoc + gio ma). Lam viec: work0/work1; vay tay: wave0
+  // (girl khong co khung work/wave -> dung idle). Chay tron: khung di.
+  if (v.folkRole) {
+    const role = v.folkRole;
+    const idleCol = Math.floor(t * 0.7) % 2 === 0 ? 'idle0' : 'idle1';
+    const workCol = Math.floor(t * 1.2) % 2 === 0 ? 'work0' : 'work1';
+    let img: HTMLImageElement | undefined;
+    let sx = 0;
+    let sy = 0;
+    if (role === 'NONG_DAN' && v.look_.woman) {
+      img = folkSheet('/assets/pixel/npc_girl.png', 'girl');
+      const col = v.moving || v.act === 'FLEE' ? ('walk' + step) as keyof typeof GIRL_COLS : idleCol;
+      sx = GIRL_COLS[col] * 64;
+    } else {
+      img = folkSheet('/assets/pixel/npc_roles.png', 'roles');
+      const row = FOLK_ROLE_ORDER.indexOf(role);
+      const colName: keyof typeof ROLE_COLS =
+        v.moving || v.act === 'FLEE' ? (('walk' + step) as keyof typeof ROLE_COLS)
+        : v.act === 'WAVE' ? 'wave0'
+        : v.act === 'WORK' ? workCol
+        : idleCol;
+      sx = ROLE_COLS[colName] * 64;
+      sy = row * 64;
+    }
+    if (img) {
+      footShadow(ctx, x, y, 26, 0.4);
+      ctx.save();
+      ctx.translate(x, y);
+      if (v.face < 0) ctx.scale(-1, 1);
+      ctx.drawImage(img, sx, sy, 64, 64, -32, -64, 64, 64);
+      ctx.restore();
+      return;
+    }
+  }
   const bob = v.moving && step % 2 === 1 ? -2 : 0;
   const working = v.act === 'WORK' && !v.moving;
   const bend = working && v.job === 'FARM' ? (Math.floor(t * 0.8) % 3 === 0 ? 0 : 8) : 0;
