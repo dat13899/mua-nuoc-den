@@ -20747,8 +20747,17 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // cua cum nut phai va doi tam thoai sang trai (meo trai trong sau khi
       // pill chat bi an theo class narrator-showing). Tinh truoc khi
       // layoutText de chu wrap dung be rong moi.
-      let sayMaxW = this.viewWidth * 0.9;
-      let sayCenterX = this.viewWidth / 2;
+      // Ba Ngoai v10: chan dung ben trai khung thoai (frame portrait, col 2
+      // cua npc_grandma.png) — chi khi anh load xong; chu doi sang phai
+      // de khong bi che, tong the (chan dung + khung) van can giua man hinh.
+      const gSheet = this.assets.pixelGrandmaSheet;
+      const gImg = gSheet?.img;
+      const hasGrandma = Boolean(gImg && GameAssets.isReady(gImg));
+      const gSize = hasGrandma ? Math.round(o.unit * 22) : 0;
+      const gGap = hasGrandma ? Math.round(o.unit * 6) : 0;
+      const gShift = (gSize + gGap) / 2;
+      let sayMaxW = this.viewWidth * 0.9 - (gSize + gGap);
+      let sayCenterX = this.viewWidth / 2 + gShift;
       const sayLay = o.layoutText(full, 8, sayMaxW);
       // Audit 4.3: doi khung thoai len H-100u (truoc H-70u) — nen + chu thoai
       // de dung len 2 dong goi y phim (H-69u/H-62u) va dong CAP (H-52u).
@@ -20804,6 +20813,21 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         g.addColorStop(1, 'rgba(8, 6, 4, 0)');
         ctx.fillStyle = g;
         ctx.fillRect(bx, top, bw, bh);
+        // Chan dung Ba Ngoai v10 ben trai khung, can giua theo chieu doc khung
+        if (hasGrandma && gImg) {
+          const px0 = Math.round(bx - gGap - gSize);
+          const py0 = Math.round(ty - gSize / 2);
+          ctx.save();
+          ctx.globalAlpha = say.alpha;
+          ctx.imageSmoothingEnabled = false;
+          ctx.fillStyle = 'rgba(8, 6, 4, 0.7)';
+          ctx.fillRect(px0 - 3, py0 - 3, gSize + 6, gSize + 6);
+          ctx.strokeStyle = 'rgba(216, 184, 136, 0.85)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px0 - 3.5, py0 - 3.5, gSize + 7, gSize + 7);
+          ctx.drawImage(gImg, 128, 0, 64, 64, px0, py0, gSize, gSize);
+          ctx.restore();
+        }
       });
       o.text('— Bà Ngoại —', sayCenterX, y - Math.round(o.unit * 5), '#d8b888', 5.5, say.alpha * 0.85);
       o.text(full, sayCenterX, y + Math.round(o.unit * 2), '#f8ecd0', 8, say.alpha, 'center', sayMaxW);

@@ -86,6 +86,8 @@ export class GameAssets {
   pixelOperatorSheets: Record<OperatorId, SpriteSheetMeta>;
   /** Sprite 64x64 nhan vat chinh ve tay v10 (dau+non v8, than v9) — ghi de VANGUARD trong useRiverFolkArt */
   pixelHeroV10: SpriteSheetMeta;
+  /** Ba Ngoai v10 ve tay (sit0/sit1 + chan dung) — chi dung chan dung cho khung thoai */
+  pixelGrandmaSheet: SpriteSheetMeta;
   pixelZombieSheets: Record<ZombieType, SpriteSheetMeta>;
   pixelBossTyrantSheet: SpriteSheetMeta;
   pixelBossOverlordSheet: SpriteSheetMeta;
@@ -171,6 +173,9 @@ export class GameAssets {
 
     // Hero v10 ve tay: sheet 64x64 (8x2: row0 di x8, row1 idle x4 + dash + ban + hit) — tints + portrait build khi anh load xong
     this.pixelHeroV10 = loadSheet('/assets/pixel/hero_v10.png', 64, 64, 8, 2, () => this.finishHeroSheet());
+
+    // Ba Ngoai v10 ve tay: sheet 64x64 (3x1: sit0, sit1, portrait) — chan dung khung thoai
+    this.pixelGrandmaSheet = loadSheet('/assets/pixel/npc_grandma.png', 64, 64, 3, 1);
 
     this.pixelProps = {
       barrelFuel: loadImage('/assets/pixel/prop_barrel_fuel.png'),
