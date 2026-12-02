@@ -99,13 +99,14 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
     p.line(44, 30, 46, 33, '#8a6a34', 1); // day buoc mui ghe
     p.line(4, 41, 44, 41, '#7a9ab0', 1); // vet nuoc sau ghe
     // mui: an arched woven roof over the back half — mau mui theo loai hang
-    p.rect(6, 24, 20, 9, '#1a1008');
-    p.rect(7, 24, 18, 2, st.mui);
-    for (let xx = 8; xx < 26; xx += 3) p.rect(xx, 26, 1, 6, '#6a4a2a');
-    p.line(7, 28, 25, 28, '#8a6a3a', 1); // nan mui dan cheo
-    p.line(7, 31, 25, 31, '#8a6a3a', 1);
-    p.line(10, 24, 10, 33, '#6a4a2a', 1); // day buoc mui
-    p.line(20, 24, 20, 33, '#6a4a2a', 1);
+    // mapscale step 3: mui nang len (y24->y14) cho nguoi lai dung cao hon
+    p.rect(6, 14, 20, 10, '#1a1008');
+    p.rect(7, 14, 18, 2, st.mui);
+    for (let xx = 8; xx < 26; xx += 3) p.rect(xx, 16, 1, 7, '#6a4a2a');
+    p.line(7, 18, 25, 18, '#8a6a3a', 1); // nan mui dan cheo
+    p.line(7, 21, 25, 21, '#8a6a3a', 1);
+    p.line(10, 14, 10, 24, '#6a4a2a', 1); // day buoc mui
+    p.line(20, 14, 20, 24, '#6a4a2a', 1);
     // thung hang to tren boong truoc mui: go hang chat day theo mau loai
     // (cu chi co ro nho 5x3 + 3 diem trai 1px — khong doc duoc o co choi)
     p.rect(26, 28, 11, 5, '#6a4a2a');
@@ -207,25 +208,27 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
         break;
     }
     if (sold) { p.rect(sx - 3, 4, 6, 10, '#1a1008'); p.rect(27, 24, 9, 4, '#1a1008'); } // sold out: mau + hang xuong, thung trong
-    // the trader in a nón lá under the mui
-    p.rect(14, 25, 4, 8, '#1a1008');
-    p.rect(15, 27, 2, 5, '#8a4a6a');
-    p.line(16, 28, 16, 31, '#6a2a4a', 1); // nep gap ao
-    p.rect(15, 25, 2, 2, '#d8a878');
-    p.rect(13, 24, 6, 1, '#e2cf96');
-    p.rect(14, 23, 4, 1, '#c9b27a'); // chop non
-    p.line(13, 24, 19, 24, '#8a6a34', 1); // vong dan non
-    p.fx(16, 25, 1, 1, '#1a1008'); // mat
-    p.px(15, 25, '#1a1008'); // mat thu hai
-    p.rect(16.5, 25, 0.5, 0.5, '#fff0a0'); // anh sang trong mat
-    p.px(15, 26, '#c89068'); // mui
-    p.px(16, 26, '#7a2a20'); // mieng
-    p.rect(17, 27, 2, 3, '#8a4a6a'); // tay chong ghe
-    p.rect(13, 27, 2, 3, '#8a4a6a'); // tay kia chong ghe
-    p.px(14, 25, '#d8a878'); // tai
-    p.px(15, 27, '#e8dcc0'); // cuc ao
+    // the trader in a nón lá under the mui — mapscale step 3: ve lai to hon
+    // (20 -> ~51 world): dung truoc mui, chop non cao ngang mai mui
+    p.rect(13, 22, 6, 11, '#1a1008');
+    p.rect(14, 23, 4, 8, '#8a4a6a');
+    p.line(16, 24, 16, 30, '#6a2a4a', 1); // nep gap ao
+    p.rect(14, 17, 4, 5, '#d8a878');
+    p.rect(11, 16, 9, 1, '#e2cf96');
+    p.rect(13, 15, 5, 1, '#c9b27a'); // chop non
+    p.rect(14, 14, 3, 1, '#e8d6a0');
+    p.line(12, 16, 20, 16, '#8a6a34', 1); // vong dan non
+    p.fx(16, 18, 1, 1, '#1a1008'); // mat
+    p.px(15, 18, '#1a1008'); // mat thu hai
+    p.rect(16.5, 18, 0.5, 0.5, '#fff0a0'); // anh sang trong mat
+    p.px(15, 19, '#c89068'); // mui
+    p.px(16, 19, '#7a2a20'); // mieng
+    p.rect(18, 24, 2, 4, '#8a4a6a'); // tay chong ghe
+    p.rect(12, 24, 2, 4, '#8a4a6a'); // tay kia chong ghe
+    p.px(14, 18, '#d8a878'); // tai
+    p.px(15, 24, '#e8dcc0'); // cuc ao
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 4 / 3);
 }
 
 // ------------------------------------------------------------------ rowing xuồng ba lá
@@ -289,7 +292,7 @@ export function drawRowBoatSprite(ctx: Ctx, x: number, y: number, face: number, 
     p.px(3 + sweep, 18, '#e8f0f0'); // bot nuoc
     p.line(4, 19, 30, 19, '#7a9ab0', 1); // vet nuoc sau ghe
   });
-  blit(ctx, b, x, y, face < 0, 1);
+  blit(ctx, b, x, y, face < 0, 1.75);
 }
 
 // ------------------------------------------------------------------ racing ghe ngo
@@ -314,28 +317,29 @@ export function drawRaceBoatSprite(ctx: Ctx, x: number, y: number, ours: boolean
     p.px(63, 14, '#e8c050'); // ria mep
     p.px(62.5, 10.5, '#fff0c0'); // anh sang trong mat rong
     p.rect(63, 13.5, 2, 0.5, '#e8c050'); // ria mep thu hai
-    // four rowers dipping their oars in turn
+    // four rowers dipping their oars in turn — mapscale step 3: ve lai to hon
+    // (26 -> ~48 world): non cao toi mep tren khung, than ngoi toi y19
     for (let k = 0; k < 4; k++) {
       const rx = 12 + k * 12;
-      p.rect(rx, 8, 5, 9, '#1a1008');
-      p.rect(rx + 1, 9, 3, 5, ours ? '#e8d8a0' : '#c8d8e8');
-      p.rect(rx + 1, 6, 3, 3, '#d8a878');
-      p.rect(rx, 5, 5, 1, '#c9b27a'); // non la
-      p.rect(rx + 1, 4, 3, 1, '#e8d6a0');
-      p.fx(rx + 3, 7, 1, 1, '#1a1008'); // mat
-      p.px(rx + 1.5, 7, '#1a1008'); // mat thu hai
-      p.px(rx + 2.5, 8, '#c89068'); // mui
-      p.rect(rx + 1.5, 11, 2, 0.5, ours ? '#c8b880' : '#a8b8c8'); // nep gap ao
-      p.rect(rx + 2, 10, 3, 2, ours ? '#e8d8a0' : '#c8d8e8'); // tay cam cheo
-      p.line(rx + 2 + (sweep ? 2 : 0), 12, rx - 2 + (sweep ? 2 : 0), 20, '#8a6a34');
+      p.rect(rx, 6, 5, 13, '#1a1008');
+      p.rect(rx + 1, 7, 3, 8, ours ? '#e8d8a0' : '#c8d8e8');
+      p.rect(rx + 1, 2, 3, 4, '#d8a878');
+      p.rect(rx, 1, 5, 1, '#c9b27a'); // non la
+      p.rect(rx + 1, 0, 3, 1, '#e8d6a0');
+      p.fx(rx + 3, 3, 1, 1, '#1a1008'); // mat
+      p.px(rx + 1.5, 3, '#1a1008'); // mat thu hai
+      p.px(rx + 2.5, 4, '#c89068'); // mui
+      p.rect(rx + 1.5, 10, 2, 0.5, ours ? '#c8b880' : '#a8b8c8'); // nep gap ao
+      p.rect(rx + 2, 9, 3, 2, ours ? '#e8d8a0' : '#c8d8e8'); // tay cam cheo
+      p.line(rx + 2 + (sweep ? 2 : 0), 11, rx - 2 + (sweep ? 2 : 0), 20, '#8a6a34');
     }
     // crew flag at the stern
-    p.rect(6, 2, 1, 14, '#8a6a34');
-    p.rect(7, 2, 8, 4, ours ? '#e83a2a' : '#2a6ac8');
-    p.rect(7, 3.5, 8, 0.5, ours ? '#c82a1a' : '#1a4a8a'); // nep gap co
-    p.px(6, 1.5, '#e8c050'); // dau cot co
+    p.rect(6, 0, 1, 14, '#8a6a34');
+    p.rect(7, 0, 8, 4, ours ? '#e83a2a' : '#2a6ac8');
+    p.rect(7, 1.5, 8, 0.5, ours ? '#c82a1a' : '#1a4a8a'); // nep gap co
+    p.px(6, 0, '#e8c050'); // dau cot co
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 1.25);
 }
 
 // ------------------------------------------------------------------ black-market boat
@@ -372,7 +376,7 @@ export function drawBlackBoatSprite(ctx: Ctx, x: number, y: number, sway: number
     p.rect(41.5 + sway, 6.5, 3, 0.5, '#8a1a10'); // nan den long
     p.px(42.5 + sway, 5.5, '#fff0a0'); // anh sang den
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 1.25);
 }
 
 // ------------------------------------------------------------------ ghe don ca tai tu (vong 10)
@@ -427,11 +431,11 @@ export function drawSongBoatSprite(ctx: Ctx, x: number, y: number, sway: number,
     p.rect(6.5 + sway, 12.5, 3, 0.5, '#8a1a10'); // nan den long
     p.px(7 + sway, 11.5, '#fff0a0'); // anh sang den
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 1.25);
   // music notes drifting up off the boat, live so they float
   ctx.fillStyle = '#ffe0a0';
   for (let k = 0; k < 2; k++) {
-    const yy = y - 46 - ((time * 6 + k * 18) % 24);
+    const yy = y - 88 - ((time * 6 + k * 18) % 24); // mapscale step 3: not bay tren ghe don ca to
     const xx = x - 8 + k * 16 + Math.round(Math.sin(time * 2 + k * 2) * 3);
     ctx.fillRect(Math.round(xx / 2) * 2, Math.round(yy / 2) * 2, 2, 6);
     ctx.fillRect(Math.round(xx / 2) * 2 + 2, Math.round(yy / 2) * 2, 4, 2);

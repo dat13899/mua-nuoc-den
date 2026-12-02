@@ -50,7 +50,7 @@ export function spawnBoat(
     // Anywhere on the deep water around the view, so a boat may already be in sight or row into it
     const x = camX + (Math.random() * 2 - 1) * (halfW + 300);
     const y = camY + (Math.random() * 2 - 1) * (halfH + 200);
-    if (!deepAt(x, y) || !deepAt(x + dir * 60, y)) continue;
+    if (!deepAt(x, y) || !deepAt(x + dir * 120, y)) continue; // mapscale step 3: cho mui xuong 126
     return { x, y, dir, vendor: Math.random() < 0.35, sold: false, life: 70, seed: Math.random() * 100, wakeT: 0, wakeA: 0 };
   }
   return null;
@@ -100,7 +100,7 @@ export function renderBoat(ctx: CanvasRenderingContext2D, b: Boat, time: number)
     for (let k = 0; k < 3; k++) {
       const age = (b.wakeT * 0.45 + k / 3) % 1;
       const r = 4 + Math.round(age * 6) * 2;
-      const wx = x - f * (26 + age * 46);
+      const wx = x - f * (56 + age * 40); // mapscale step 3: vet song sau lai xuong 126
       const spr = wakeRingSprite(r);
       ctx.globalAlpha = alpha * b.wakeA * (1 - age) * 0.5;
       ctx.drawImage(spr, Math.round(wx) - r, y - 3, r * 2, 6);
@@ -108,14 +108,14 @@ export function renderBoat(ctx: CanvasRenderingContext2D, b: Boat, time: number)
     ctx.globalAlpha = alpha;
   }
   ctx.fillStyle = 'rgba(10, 16, 18, 0.35)';
-  ctx.fillRect(x - 28, y + 6, 56, 6);
+  ctx.fillRect(x - 56, y + 6, 112, 6); // mapscale step 3: bong theo xuong 126
   const sweep = Math.round(Math.sin(time * 2.4 + b.seed) * 2);
   drawRowBoatSprite(ctx, x, y, f, b.vendor, sweep);
   if (b.vendor) {
     // smoke puff from the vendor pot, drifting up
     const k = (time * 0.8 + b.seed) % 1;
     ctx.fillStyle = 'rgba(220, 216, 208, 0.5)';
-    ctx.fillRect(x + (f > 0 ? 4 : -8) + Math.round(Math.sin(k * 6) * 2) * 2, y - 14 - snap(k * 14), 4, 4);
+    ctx.fillRect(x + (f > 0 ? 4 : -8) + Math.round(Math.sin(k * 6) * 2) * 2, y - 20 - snap(k * 14), 4, 4); // mapscale step 3: khoi tren noi xuong to
   }
   ctx.globalAlpha = 1;
 }

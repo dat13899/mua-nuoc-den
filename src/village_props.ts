@@ -152,7 +152,7 @@ export function drawFigTree(ctx: Ctx, x: number, y: number, ripe: boolean, seed:
 // ------------------------------------------------------------------ Ông Địa shrine
 
 export function drawOngDia(ctx: Ctx, x: number, y: number, lucky: boolean, time: number) {
-  footShadow(ctx, x, y, 36);
+  footShadow(ctx, x, y, 26); // mapscale step 3: bong theo mieu nho
   const b = bake(`ongdia|${lucky ? 1 : 0}`, 44, 60, 22, 58, (p) => {
     p.zoom(2);
     // a tiled plinth
@@ -190,7 +190,7 @@ export function drawOngDia(ctx: Ctx, x: number, y: number, lucky: boolean, time:
     p.px(9.5, 15.5, '#e8a880'); // ma hong
     p.px(16.5, 21.5, '#8a7a2a'); // vo chuoi kho
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.65);
   if (lucky) incense(ctx, x - 7, y - 4, time);
 }
 
@@ -238,7 +238,7 @@ export function drawAltar(ctx: Ctx, x: number, y: number, set: boolean, time: nu
 // ------------------------------------------------------------------ den tho Me Nuoc Den
 
 export function drawWaterTemple(ctx: Ctx, x: number, y: number, blessed: boolean, time: number) {
-  footShadow(ctx, x, y, 52);
+  footShadow(ctx, x, y, 36); // mapscale step 3: bong theo den nho
   const b = bake(`temple|${blessed ? 1 : 0}`, 52, 68, 26, 66, (p) => {
     p.zoom(2);
     // a low stone plinth on the bank, washed dark by the river
@@ -276,7 +276,7 @@ export function drawWaterTemple(ctx: Ctx, x: number, y: number, blessed: boolean
     p.px(8.5, 8.5, '#2a4a3a'); // reu tren mai
     p.px(15.5, 30.5, '#4a4a42'); // vet phu sa
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.7);
   if (blessed) incense(ctx, x - 8, y - 6, time);
 }
 
@@ -1330,7 +1330,7 @@ export function drawPaperKite(ctx: Ctx, x: number, y: number, time: number, wind
 // ------------------------------------------------------------------ quán cà phê cóc
 
 export function drawCafe(ctx: Ctx, x: number, y: number, open: boolean, time: number) {
-  footShadow(ctx, x, y, 70, 0.26);
+  footShadow(ctx, x, y, 84, 0.26); // mapscale step 3: bong theo quan to
   const b = bake(`cafe|${open ? 1 : 0}`, 80, 72, 40, 70, (p) => {
     p.zoom(2);
     // umbrella pole and the faded red-and-cream umbrella
@@ -1380,8 +1380,8 @@ export function drawCafe(ctx: Ctx, x: number, y: number, open: boolean, time: nu
     p.px(34.5, 19.5, '#2a1808');
     p.px(2.5, 17.5, '#34281a'); // dinh bang hieu
   });
-  blit(ctx, b, x, y, false, 1);
-  if (open) smoke(ctx, x + 8, y - 34, time, 2, 0.35, 0.4);
+  blit(ctx, b, x, y, false, 1.2);
+  if (open) smoke(ctx, x + 10, y - 41, time, 2, 0.35, 0.4); // mapscale step 3: khoi tren du to
 }
 
 // ------------------------------------------------------------------ hammock

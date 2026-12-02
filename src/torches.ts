@@ -63,9 +63,9 @@ export class TorchSystem {
     this.torches = [];
   }
 
-  /** Light points for the lighting pass: landed torches, flame 14 above the stake. */
+  /** Light points for the lighting pass: landed torches, flame ~18 above the stake. */ // mapscale step 3: duoc cao hon
   landedPoints(): { x: number; y: number }[] {
-    return this.torches.filter((t) => t.landed).map((t) => ({ x: t.x, y: t.y - 14 }));
+    return this.torches.filter((t) => t.landed).map((t) => ({ x: t.x, y: t.y - 18 }));
   }
 
   /** True when any torch (flying or landed) is within r of the point. */
@@ -148,31 +148,31 @@ export class TorchSystem {
         // Audit 6.3: gradient moi duoc moi khung -> sprite bake san
         const rad = 70 * dying;
         g.globalAlpha = fl * Math.min(1, darkness * 1.6);
-        g.drawImage(haloSprite('torch', 128, [[0, 'rgba(255,170,70,0.4)'], [1, 'rgba(255,90,20,0)']]), bx - rad, by - 16 - rad, rad * 2, rad * 2);
+        g.drawImage(haloSprite('torch', 128, [[0, 'rgba(255,170,70,0.4)'], [1, 'rgba(255,90,20,0)']]), bx - rad, by - 20 - rad, rad * 2, rad * 2); // mapscale step 3: quang theo ngon lua cao
         g.globalAlpha = 1;
         g.restore();
       }
       if (t.landed) {
         // a bamboo stake leaning in the mud, oil rag on top
         g.fillStyle = '#6a4a22';
-        g.fillRect(bx, by - 12, 2, 12);
-        g.fillRect(bx - 2, by - 2, 2, 2);
+        g.fillRect(bx - 1, by - 16, 3, 16); // mapscale step 3: coc duoc 12->16
+        g.fillRect(bx - 2, by - 2, 3, 2);
         g.fillStyle = '#3a2a18';
-        g.fillRect(bx - 2, by - 16, 6, 4);
+        g.fillRect(bx - 4, by - 22, 8, 6); // mapscale step 3: gie dau 6x4->8x6
       } else {
         // tumbling end over end
         const a = t.t * 14;
         g.fillStyle = '#6a4a22';
         for (let i = -3; i <= 3; i++) g.fillRect(Math.round((bx + Math.cos(a) * i * 2) / 2) * 2, Math.round((by - 10 + Math.sin(a) * i * 2) / 2) * 2, 2, 2);
       }
-      const fy = t.landed ? by - 18 : by - 10;
-      const h = Math.max(2, Math.round(((6 + fl * 4) * dying) / 2) * 2);
+      const fy = t.landed ? by - 24 : by - 10; // mapscale step 3: lua cam cao hon
+      const h = Math.max(2, Math.round(((8 + fl * 5) * dying) / 2) * 2); // mapscale step 3: ngon lua to hon
       g.fillStyle = '#e8501a';
-      g.fillRect(bx - 2, fy - h + 2, 6, h);
+      g.fillRect(bx - 3, fy - h + 2, 8, h);
       g.fillStyle = '#ffb030';
-      g.fillRect(bx, fy - h + 4, 2, Math.max(2, h - 4));
+      g.fillRect(bx - 1, fy - h + 5, 3, Math.max(2, h - 5));
       g.fillStyle = '#fff2b0';
-      g.fillRect(bx, fy, 2, 2);
+      g.fillRect(bx - 1, fy, 3, 2);
     }
   }
 }

@@ -42,26 +42,46 @@ export function gatherMarket(
   const kinds: MarketKind[] = ['FOOD', 'TRE', 'DAU', 'SAT', 'CHARM', 'GEAR', 'CAU_DOI', 'PHAO', 'GO', 'DA'];
   // Chợ phiên buổi sáng: thêm 2 ghe hàng hiếm, chỉ bán trong buổi chợ đó, hết buổi là hết
   if (rare) kinds.push('DAN', 'HIEM');
-  let best: { x: number; y: number } | null = null;
-  let bestD = Infinity;
-  for (let i = 0; i < 4000; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = 120 + Math.random() * 1000;
-    const x = village.x + Math.cos(a) * r;
-    const y = village.y + Math.sin(a) * r * 0.8;
-    // Stay inside the playable river, clear of the border fences
-    if (x < 200 || x + (kinds.length - 1) * 90 + 60 > W - 200 || y < 300 || y > H - 180) continue;
-    let ok = true;
-    for (let k = 0; k < kinds.length && ok; k++) if (!deepAt(x + k * 90, y) || !deepAt(x + k * 90 + 40, y)) ok = false;
-    if (!ok) continue;
-    const d = Math.hypot(x + 225 - village.x, y - village.y);
-    if (d < bestD) {
-      bestD = d;
-      best = { x, y };
+  const SPACING = 140; // mapscale step 3: ghe bau dai 128, dau cach 140 (khe 12)
+  const span = (kinds.length - 1) * SPACING;
+  // Thu hang ngang truoc; song uon khong co doan thang du dai thi neo doc
+  // (ghe noi nhau doc bo song, van cach nhau 140, khong chong lan).
+  for (const vertical of [false, true]) {
+    let best: { x: number; y: number } | null = null;
+    let bestD = Infinity;
+    for (let i = 0; i < 4000; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 120 + Math.random() * 1000;
+      const x = village.x + Math.cos(a) * r;
+      const y = village.y + Math.sin(a) * r * 0.8;
+      // Stay inside the playable river, clear of the border fences
+      if (vertical) {
+        if (x < 200 || x + 64 > W - 200 || y < 300 || y + span + 64 > H - 180) continue;
+      } else if (x < 200 || x + span + 64 > W - 200 || y < 300 || y > H - 180) continue;
+      let ok = true;
+      for (let k = 0; k < kinds.length && ok; k++) {
+        const bx = vertical ? x : x + k * SPACING;
+        const by = vertical ? y + k * SPACING : y;
+        if (!deepAt(bx, by) || !deepAt(bx + 64, by)) ok = false;
+      }
+      if (!ok) continue;
+      const cx = vertical ? x : x + span / 2;
+      const cy = vertical ? y + span / 2 : y;
+      const d = Math.hypot(cx - village.x, cy - village.y);
+      if (d < bestD) {
+        bestD = d;
+        best = { x, y };
+      }
+    }
+    if (best) {
+      return kinds.map((kind, k) => ({
+        x: snap(vertical ? best!.x + (k % 2) * 14 : best!.x + k * SPACING),
+        y: snap(vertical ? best!.y + k * SPACING : best!.y + (k % 2) * 14),
+        kind, sold: false, seed: Math.random() * 100,
+      }));
     }
   }
-  if (!best) return [];
-  return kinds.map((kind, k) => ({ x: snap(best!.x + k * 90), y: snap(best!.y + (k % 2) * 14), kind, sold: false, seed: Math.random() * 100 }));
+  return [];
 }
 
 /** A ghe bầu: broad hull, an arched mui (cabin roof), a potted plant, and the cây bẹo with its sample */
@@ -69,14 +89,14 @@ export function renderMarketBoat(ctx: CanvasRenderingContext2D, b: MarketBoat, t
   const bob = Math.round(Math.sin(time * 1.6 + b.seed) * 1) * 2;
   const y = b.y + bob;
   ctx.fillStyle = 'rgba(10, 16, 18, 0.35)';
-  ctx.fillRect(b.x - 40, y + 8, 80, 6);
+  ctx.fillRect(b.x - 56, y + 8, 112, 6); // mapscale step 3: bong theo ghe bau 128
   const sway = Math.round(Math.sin(time * 1.2 + b.seed) * 1);
   drawMarketBoatSprite(ctx, b.x, y, b.kind, b.sold, sway);
   if (near && !b.sold) {
     // a glint on the sample when you are close enough to buy
     const k = Math.floor(time * 4) % 2 ? 2 : 0;
     ctx.fillStyle = '#fff0a0';
-    ctx.fillRect(b.x + 23 + sway * 2, y - 78 - k, 4, 4);
+    ctx.fillRect(b.x + 32 + sway * 2, y - 100 - k, 4, 4); // mapscale step 3: tia sang tren mau cay beo cao hon
   }
 }
 

@@ -18360,7 +18360,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const prog = (this.dayCycle.time01 - 0.52) / 0.26;
         const lead = this.raceWon ? 70 : -70;
         this.depthQueue.push(this.raceStart.y, 49, { x: this.raceStart.x + prog * 420 + lead * prog, y: this.raceStart.y, ours: true });
-        this.depthQueue.push(this.raceStart.y + 46, 49, { x: this.raceStart.x + prog * 420 - lead * prog, y: this.raceStart.y + 46, ours: false });
+        this.depthQueue.push(this.raceStart.y + 64, 49, { x: this.raceStart.x + prog * 420 - lead * prog, y: this.raceStart.y + 64, ours: false }); // mapscale step 3: lan dua 46->64 (nguoi cheo ~48)
       }
       for (const m of this.maLai) if (this.camera.isVisible(m.x, m.y, 80)) this.depthQueue.push(m.y, 28, m);
       for (const d of this.ducks) if (this.camera.isVisible(d.x, d.y, 30)) this.depthQueue.push(d.y, 29, d);

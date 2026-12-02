@@ -120,7 +120,7 @@ export function drawSkiffPoi(ctx: Ctx, x: number, y: number) {
 }
 
 export function drawIsletShrine(ctx: Ctx, x: number, y: number, lit: boolean) {
-  footShadow(ctx, x, y, 50);
+  footShadow(ctx, x, y, 38); // mapscale step 3: bong theo mieu dao nho
   const b = bake(`poi|shrine|${lit ? 1 : 0}`, 60, 52, 30, 50, (p) => {
     p.zoom(2);
     // a stone plinth, a red-lacquered shrine, a dark niche with an altar candle, curled tile roof
@@ -146,7 +146,7 @@ export function drawIsletShrine(ctx: Ctx, x: number, y: number, lit: boolean) {
     p.rect(13.5, 10, 3, 0.5, '#7a3a2a'); // khung cua tho
     p.px(6.5, 21, '#8a8074'); // vet reu be da
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 export function drawWreckBoat(ctx: Ctx, x: number, y: number, seed: number, looted: boolean) {

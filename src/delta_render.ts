@@ -1022,52 +1022,54 @@ export function renderGauge(ctx: CanvasRenderingContext2D, x0: number, y0: numbe
 /** Bè chuối: four banana trunks lashed with rope, riding low in the water */
 export function renderBananaRaft(ctx: CanvasRenderingContext2D, wear: number) {
   const worn = wear > 0.6 ? 1 : 0;
-  const b = bake(`raft|banana|${worn}`, 56, 20, 28, 10, (p) => {
+  // mapscale step 3: be chuoi 56x20 -> ~112x24 (x2 ngang, than chuoi cach nhau hon)
+  const b = bake(`raft|banana|${worn}`, 112, 24, 56, 12, (p) => {
     p.zoom(2);
     // four banana trunks lashed with rope, a trunk splaying apart once worn out
     for (let k = 0; k < 4; k++) {
-      const y = 1 + k * 2;
-      p.rect(1, y, 26, 2, '#3a4a22');
-      p.rect(2, y, 24, 1, k % 2 ? '#a8b870' : '#c8d090');
-      p.rect(1, y, 1, 2, '#d8d0b0');
+      const y = 1 + k * 3;
+      p.rect(2, y, 52, 2, '#3a4a22');
+      p.rect(3, y, 50, 1, k % 2 ? '#a8b870' : '#c8d090');
+      p.rect(2, y, 2, 2, '#d8d0b0');
     }
-    p.rect(7, 1, 1, 8, '#8a6a34');
-    p.rect(20, 1, 1, 8, '#8a6a34');
+    p.rect(14, 1, 2, 10, '#8a6a34');
+    p.rect(40, 1, 2, 10, '#8a6a34');
     if (worn) {
       // G2 A364: be cu them reu + vet nut + day buoc sot — phan biet duoc
       // voi be moi (cu chi khac 1px o goc phai).
-      p.px(4, 1, '#5a7a3a'); p.px(9, 5, '#5a7a3a'); p.px(16, 3, '#5a7a3a'); p.px(22, 7, '#5a7a3a'); // reu
-      p.px(12, 1, '#1a3016'); p.px(13, 3, '#1a3016'); p.px(12, 5, '#1a3016'); p.px(14, 7, '#1a3016'); // vet nut cheo
-      p.rect(7, 1, 1, 8, '#5a4a20'); // day buoc sot chi be cu
+      p.px(8, 1, '#5a7a3a'); p.px(18, 4, '#5a7a3a'); p.px(32, 7, '#5a7a3a'); p.px(44, 10, '#5a7a3a'); // reu
+      p.px(24, 1, '#1a3016'); p.px(26, 4, '#1a3016'); p.px(24, 7, '#1a3016'); p.px(28, 10, '#1a3016'); // vet nut cheo
+      p.rect(14, 1, 2, 10, '#5a4a20'); // day buoc sot chi be cu
     }
-    p.px(7.5, 3, '#5a4a20'); // nut day buoc
-    p.px(20.5, 6, '#5a4a20');
-    p.rect(3.5, 2, 21, 0.5, '#d8e0a0'); // xo chuoi sang
+    p.px(15, 4, '#5a4a20'); // nut day buoc
+    p.px(41, 7, '#5a4a20');
+    p.rect(7, 2, 42, 0.5, '#d8e0a0'); // xo chuoi sang
   });
   blit(ctx, b, 0, 0, false, 1);
 }
 
 export function renderSkiffHull(ctx: CanvasRenderingContext2D, facingLeft: boolean) {
   const dir = facingLeft ? -1 : 1;
+  // mapscale step 3: xuong nguoi choi 56x14 -> ~112x21 (x2 ngang, x~1.5 doc)
   ctx.fillStyle = '#34281a';
-  ctx.fillRect(-24, -6, 48, 10);
+  ctx.fillRect(-48, -9, 96, 15);
   ctx.fillStyle = '#6a4a2a';
-  ctx.fillRect(-22, -8, 44, 8);
+  ctx.fillRect(-44, -12, 88, 12);
   ctx.fillStyle = '#8a6040';
-  ctx.fillRect(-22, -8, 44, 2);
+  ctx.fillRect(-44, -12, 88, 3);
   ctx.fillStyle = '#4a3424';
-  ctx.fillRect(dir * 20 - 2, -10, 4, 4); // raised bow
+  ctx.fillRect(dir * 40 - 3, -15, 6, 5); // raised bow
   ctx.fillStyle = 'rgba(185, 214, 196, 0.6)';
-  ctx.fillRect(-28, 2, 6, 2);
-  ctx.fillRect(22, 2, 6, 2);
+  ctx.fillRect(-56, 3, 8, 3);
+  ctx.fillRect(48, 3, 8, 3);
   ctx.fillStyle = '#8a6040';
-  ctx.fillRect(-14, -6, 2, 6); // xuong ngang mui
-  ctx.fillRect(10, -6, 2, 6);
+  ctx.fillRect(-28, -9, 3, 9); // xuong ngang mui
+  ctx.fillRect(20, -9, 3, 9);
   ctx.fillStyle = '#c8a060';
-  ctx.fillRect(-22, -8, 2, 2); // dinh mui
-  ctx.fillRect(20, -8, 2, 2);
+  ctx.fillRect(-44, -12, 3, 3); // dinh mui
+  ctx.fillRect(41, -12, 3, 3);
   ctx.fillStyle = 'rgba(185, 214, 196, 0.4)';
-  ctx.fillRect(-10, 2, 20, 1); // vet nuoc than xuong
+  ctx.fillRect(-20, 3, 40, 2); // vet nuoc than xuong
 }
 
 const BUSH_LEAVES = ['#1a3016', '#284a1e', '#3a6628', '#548a34', '#a8cc5e'];
