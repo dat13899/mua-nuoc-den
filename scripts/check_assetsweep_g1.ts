@@ -27,7 +27,8 @@ assert.ok(gm.includes('ch.scorch[r * ch.cols + c] = 160'), 'G1-02: don spawn pha
 const zb = read('src/zombie.ts');
 assert.ok(zb.includes('G1-07'), 'G1-07: phai co vien sang dem cho 4 loai toi mau');
 assert.ok(zb.includes("this.type === ZombieType.WALKER ||"), 'G1-07: phai liet ke WALKER');
-assert.ok(zb.includes('fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), 4);'), 'G1-07/R-B#7: vien dau phai day 4px (cu 3px)');
+assert.ok(zb.includes('fillRect(Math.round(headCx - headBarW / 2), headTopY, Math.round(headBarW), 4);'), 'G1-07/R-B#7: vien dau phai day 4px (cu 3px), neo theo dinh dau do tu sprite v2');
+assert.ok(zb.includes('ZOMBIE_NIGHT_EYES'), 'G1-07: vi tri mat/dinh dau dem phai lay tu bang do tu sprite v2');
 
 // --- A326: overlay chay/dong bang song (pixelfx status/burning + status/frozen) ---
 assert.ok(zb.includes('private renderBurningOverlay'), 'A326: phai co renderBurningOverlay');

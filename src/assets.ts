@@ -1,5 +1,5 @@
-import { BossVariant, MapId, OperatorId, WeaponType, ZombieType } from './types';
-import { buildFolkSheets, buildDrownedSheets, buildHeldGuns, folkPortraits } from './sprite_gen';
+import { BossVariant, EliteAffix, MapId, OperatorId, WeaponType, ZombieType } from './types';
+import { buildFolkSheets, buildHeldGuns, drownedThumbs, folkPortraits } from './sprite_gen';
 
 export interface SpriteSheetMeta {
   /** PNG sheet, or a canvas drawn in code (sprite_gen.ts) */
@@ -15,6 +15,13 @@ export interface SpriteSheetMeta {
   /** Solid-colour silhouettes of the whole sheet (code-drawn sheets only) for hit flash and status tints */
   tints?: Partial<Record<'white' | 'ice' | 'fire' | 'mud' | 'blood' | 'soot', HTMLCanvasElement>>;
 }
+
+/** 9 loai duoc spawn affix tinh anh (spawner.ts:317) */
+const ZOMBIE_AFFIX_TYPES: ZombieType[] = [
+  ZombieType.WALKER, ZombieType.RUNNER, ZombieType.TANK, ZombieType.SWIMMER, ZombieType.GRABBER,
+  ZombieType.DIVER, ZombieType.CLIMBER, ZombieType.BURROWER, ZombieType.CHARGER,
+];
+const ZOMBIE_AFFIXES: EliteAffix[] = ['SHOCK', 'BLAZING', 'ARMORED', 'VAMPIRIC'];
 
 function loadImage(src: string, onLoad?: () => void): HTMLImageElement {
   const img = new Image();
@@ -93,6 +100,9 @@ export class GameAssets {
   pixelZombieSheets: Record<ZombieType, SpriteSheetMeta>;
   pixelBossTyrantSheet: SpriteSheetMeta;
   pixelBossOverlordSheet: SpriteSheetMeta;
+  /** Overlay tinh anh v2 ve tay (2 khung idle/attack), key `${type}_${affix}` — blit rieng tren base */
+  pixelAffixSheets: Partial<Record<string, SpriteSheetMeta>>;
+  private zombieTintsDone = false;
   pixelWeaponsRot: Record<WeaponType, SpriteSheetMeta>;
   pixelCampfireSheet: SpriteSheetMeta;
   pixelProps: {
@@ -133,26 +143,35 @@ export class GameAssets {
       PYRO: loadSheet('/assets/pixel/op_pyro.png', 28, 28, 12, 1),
       PHANTOM: loadSheet('/assets/pixel/op_phantom.png', 28, 28, 12, 1),
     };
+    // Zombie v2 ve tay: sheet 64x64 (5x1: idle x2, di/bo x2, tan cong x1) — ve 1:1 nhu hero v10
+    const zombieV2 = (src: string): SpriteSheetMeta => loadSheet(src, 64, 64, 5, 1, () => this.finishZombieSheets());
     this.pixelZombieSheets = {
-      [ZombieType.WALKER]: loadSheet('/assets/pixel/zom_walker.png', 28, 28, 4, 1),
-      [ZombieType.RUNNER]: loadSheet('/assets/pixel/zom_runner.png', 28, 28, 4, 1),
-      [ZombieType.TANK]: loadSheet('/assets/pixel/zom_tank.png', 34, 34, 4, 1),
-      [ZombieType.EXPLODER]: loadSheet('/assets/pixel/zom_exploder.png', 28, 28, 4, 1),
-      [ZombieType.SPITTER]: loadSheet('/assets/pixel/zom_spitter.png', 24, 19, 4, 1),
-      [ZombieType.STALKER]: loadSheet('/assets/pixel/zom_stalker.png', 24, 17, 4, 1),
-      [ZombieType.SUMMONER]: loadSheet('/assets/pixel/zom_summoner.png', 24, 18, 4, 1),
-      [ZombieType.SWIMMER]: loadSheet('/assets/pixel/zom_swimmer.png', 28, 28, 4, 1),
-      [ZombieType.GRABBER]: loadSheet('/assets/pixel/zom_grabber.png', 28, 28, 4, 1),
-      [ZombieType.DIVER]: loadSheet('/assets/pixel/zom_diver.png', 28, 28, 4, 1),
-      [ZombieType.CLIMBER]: loadSheet('/assets/pixel/zom_climber.png', 28, 28, 4, 1),
-      [ZombieType.BURROWER]: loadSheet('/assets/pixel/zom_burrower.png', 28, 28, 4, 1),
-      [ZombieType.WISP]: loadSheet('/assets/pixel/zom_wisp.png', 28, 28, 4, 1),
-      [ZombieType.CHARGER]: loadSheet('/assets/pixel/zom_charger.png', 28, 28, 4, 1),
-      [ZombieType.THROWER]: loadSheet('/assets/pixel/zom_thrower.png', 28, 28, 4, 1),
-      [ZombieType.BOSS]: loadSheet('/assets/pixel/boss_tyrant.png', 38, 22, 4, 1),
+      [ZombieType.WALKER]: zombieV2('/assets/pixel/zom_walker.png'),
+      [ZombieType.RUNNER]: zombieV2('/assets/pixel/zom_runner.png'),
+      [ZombieType.TANK]: zombieV2('/assets/pixel/zom_tank.png'),
+      [ZombieType.EXPLODER]: zombieV2('/assets/pixel/zom_exploder.png'),
+      [ZombieType.SPITTER]: zombieV2('/assets/pixel/zom_spitter.png'),
+      [ZombieType.STALKER]: zombieV2('/assets/pixel/zom_stalker.png'),
+      [ZombieType.SUMMONER]: zombieV2('/assets/pixel/zom_summoner.png'),
+      [ZombieType.SWIMMER]: zombieV2('/assets/pixel/zom_swimmer.png'),
+      [ZombieType.GRABBER]: zombieV2('/assets/pixel/zom_grabber.png'),
+      [ZombieType.DIVER]: zombieV2('/assets/pixel/zom_diver.png'),
+      [ZombieType.CLIMBER]: zombieV2('/assets/pixel/zom_climber.png'),
+      [ZombieType.BURROWER]: zombieV2('/assets/pixel/zom_burrower.png'),
+      [ZombieType.WISP]: zombieV2('/assets/pixel/zom_wisp.png'),
+      [ZombieType.CHARGER]: zombieV2('/assets/pixel/zom_charger.png'),
+      [ZombieType.THROWER]: zombieV2('/assets/pixel/zom_thrower.png'),
+      [ZombieType.BOSS]: zombieV2('/assets/pixel/boss_tyrant.png'),
     };
     this.pixelBossTyrantSheet = this.pixelZombieSheets[ZombieType.BOSS];
-    this.pixelBossOverlordSheet = loadSheet('/assets/pixel/boss_overlord.png', 38, 15, 4, 1);
+    this.pixelBossOverlordSheet = zombieV2('/assets/pixel/boss_overlord.png');
+    // Overlay affix v2 (2 khung idle/attack) — chi 9 loai duoc spawn affix
+    this.pixelAffixSheets = {};
+    for (const t of ZOMBIE_AFFIX_TYPES) {
+      for (const a of ZOMBIE_AFFIXES) {
+        this.pixelAffixSheets[`${t}_${a}`] = loadSheet(`/assets/pixel/affix_${t.toLowerCase()}_${a.toLowerCase()}.png`, 64, 64, 2, 1);
+      }
+    }
 
     this.pixelWeaponsRot = {
       [WeaponType.PISTOL]: loadSheet('/assets/pixel/wp_pistol_rot.png', 24, 24, 16, 1),
@@ -228,16 +247,38 @@ export class GameAssets {
     }
   }
 
+  /** Build tints (hit flash / dong bang / chay) + thumbnail codex cho sheet zombie v2 khi anh load xong — nhu finishHeroSheet. */
+  finishZombieSheets() {
+    if (this.zombieTintsDone) return;
+    let done = true;
+    for (const [type, sheet] of Object.entries(this.pixelZombieSheets) as [ZombieType, SpriteSheetMeta][]) {
+      if (!sheet.tints) {
+        if (GameAssets.isReady(sheet.img)) sheet.tints = buildSheetTints(sheet.img);
+        else done = false;
+      }
+      if (!drownedThumbs[type] && GameAssets.isReady(sheet.img)) {
+        const c = document.createElement('canvas');
+        c.width = 64;
+        c.height = 64;
+        c.getContext('2d')?.drawImage(sheet.img, 0, 0, 64, 64, 0, 0, 64, 64);
+        drownedThumbs[type] = c.toDataURL();
+      }
+    }
+    if (!this.pixelBossOverlordSheet.tints) {
+      if (GameAssets.isReady(this.pixelBossOverlordSheet.img)) this.pixelBossOverlordSheet.tints = buildSheetTints(this.pixelBossOverlordSheet.img);
+      else done = false;
+    }
+    this.zombieTintsDone = done;
+  }
+
   useRiverFolkArt() {
     this.pixelOperatorSheets = buildFolkSheets();
     // Hero v10 ve tay (ghi de sheet code-drawn cua VANGUARD)
     this.pixelOperatorSheets['VANGUARD'] = this.pixelHeroV10;
     this.finishHeroSheet();
     buildHeldGuns(['PISTOL', 'SHOTGUN', 'RIFLE', 'GRENADE_LAUNCHER', 'FLAMETHROWER', 'TESLA_CANNON', 'RAILGUN', 'MINIGUN', 'ROGUE_SHOTGUN', 'ROGUE_RIFLE', 'ROGUE_DUAL', 'ROGUE_CROSSBOW']);
-    const drowned = buildDrownedSheets();
-    this.pixelZombieSheets = drowned.zombies;
-    this.pixelBossTyrantSheet = drowned.zombies[ZombieType.BOSS];
-    this.pixelBossOverlordSheet = drowned.overlord;
+    // Zombie v2 ve tay: sheet PNG 64x64 da load o constructor (khong dung buildDrownedSheets ve bang code nua)
+    this.finishZombieSheets();
   }
 
   static drawSheetFrame(
@@ -314,9 +355,16 @@ export class GameAssets {
   }
 
   getPixelZombieSheet(type: ZombieType, bossVariant: BossVariant = 'TYRANT'): SpriteSheetMeta {
+    this.finishZombieSheets();
     if (type === ZombieType.BOSS) {
       return bossVariant === 'OVERLORD' ? this.pixelBossOverlordSheet : this.pixelBossTyrantSheet;
     }
     return this.pixelZombieSheets[type];
+  }
+
+  /** Overlay affix v2 cua 1 loai (undefined neu loai khong nhan affix hoac affix NONE) */
+  getPixelAffixSheet(type: ZombieType, affix: EliteAffix): SpriteSheetMeta | undefined {
+    if (affix === 'NONE') return undefined;
+    return this.pixelAffixSheets[`${type}_${affix}`];
   }
 }
