@@ -1467,7 +1467,7 @@ export class SoundManager {
     this.init();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.burst(t, 0.12, 0.3, 'bandpass', 1800 + Math.random() * 600, 1.5, 600);
+    this.burst(t, 0.12, 0.5, 'bandpass', 1800 + Math.random() * 600, 1.5, 600); // A6-C#2: 0.3 -> 0.5 de peak >= -15 dBFS (0.4-0.45 chi dat mean ~-14,4, bien mong)
     this.thump(t, 300, 140, 0.06, 0.08);
   }
 
@@ -1481,8 +1481,8 @@ export class SoundManager {
     const t = this.ctx.currentTime;
     if (t - this.lastFolkWorkAt < 0.8) return;
     this.lastFolkWorkAt = t;
-    this.burst(t, 0.05, 0.12, 'bandpass', 900, 2);
-    this.thump(t, 240, 120, 0.08, 0.12);
+    this.burst(t, 0.05, 0.24, 'bandpass', 900, 2); // A6-C#2: 0.12 -> 0.24 de peak >= -15 dBFS (0.2 chi dat mean -14,92, bien mong)
+    this.thump(t, 240, 120, 0.08, 0.22); // A6-C#2: 0.12 -> 0.22 de peak >= -15 dBFS
   }
 
   /** R-C#6: no doc rieng — burst LP thap hon + whoosh xuong + thump tram
