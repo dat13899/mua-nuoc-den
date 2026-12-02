@@ -486,13 +486,13 @@ case 'MEO':
     const W = Math.round(w / 2) * 2;
     const H = Math.max(Math.round(h / 2) * 2, 8);
     const band = hp < 0.35 ? 2 : hp < 0.7 ? 1 : 0;
-    // sprite anchored at its top-left corner (X-2, Y-32), so px = (worldX-X+2)/2, py = (worldY-Y+32)/2
-    const b = bake(`wall|mud|${W}|${H}|${band}`, W + 4, H + 34, 0, 0, (p) => {
+    // sprite anchored at its top-left corner (X-2, Y-62), so px = (worldX-X+2)/2, py = (worldY-Y+62)/2
+    const b = bake(`wall|mud|${W}|${H}|${band}`, W + 4, H + 64, 0, 0, (p) => {
       p.zoom(2);
-      p.rect(0, 0, (W + 4) / 2, (H + 34) / 2, '#2a1a0e');
-      p.rect(1, 1, W / 2, (H + 28) / 2, '#7a5a36');
+      p.rect(0, 0, (W + 4) / 2, (H + 64) / 2, '#2a1a0e');
+      p.rect(1, 1, W / 2, (H + 58) / 2, '#7a5a36');
       p.rect(1, 1, W / 2, 2, '#9a7448');
-      p.rect(1, (H + 26) / 2, W / 2, 3, '#5a3e22');
+      p.rect(1, (H + 56) / 2, W / 2, 3, '#5a3e22');
       for (let k = 6; k < W - 6; k += 30) p.px(2 + k / 2, 5 + ((k * 3) % 12) / 2, '#a88858'); // soi tron trong dat
       for (let k = 4; k < W - 4; k += 10) {
         p.rect(1 + k / 2, 4 + ((k * 7) % 14) / 2, 2, 1, '#c8b070');
@@ -506,7 +506,7 @@ case 'MEO':
     });
     ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
     ctx.fillRect(X + 2, Y + H, W, 4);
-    blit(ctx, b, X - 2, Y - 32, false, 1);
+    blit(ctx, b, X - 2, Y - 62, false, 1);
   }
 
   static renderFence(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, hp: number) {
@@ -565,15 +565,15 @@ case 'MEO':
     const W = Math.round(w / 2) * 2;
     const H = Math.max(Math.round(h / 2) * 2, 8);
     const band = hp < 0.35 ? 2 : hp < 0.7 ? 1 : 0;
-    const b = bake(`wall|stone|${W}|${H}|${band}`, W + 4, H + 34, 0, 0, (p) => {
+    const b = bake(`wall|stone|${W}|${H}|${band}`, W + 4, H + 64, 0, 0, (p) => {
       p.zoom(2);
-      p.rect(0, 0, (W + 4) / 2, (H + 34) / 2, '#17130e');
-      p.rect(1, 1, W / 2, (H + 28) / 2, '#4a463e');
+      p.rect(0, 0, (W + 4) / 2, (H + 64) / 2, '#17130e');
+      p.rect(1, 1, W / 2, (H + 58) / 2, '#4a463e');
       // từng hàng đá so le: đá xám nhạt xen đá xám đậm, mạch vữa tối
       const rows = 3;
       for (let r = 0; r < rows; r++) {
-        const y0 = 2 + Math.floor((r * (H + 26)) / rows / 2);
-        const y1 = 2 + Math.floor(((r + 1) * (H + 26)) / rows / 2);
+        const y0 = 2 + Math.floor((r * (H + 56)) / rows / 2);
+        const y1 = 2 + Math.floor(((r + 1) * (H + 56)) / rows / 2);
         const off = r % 2 ? 5 : 0;
         for (let kx = 1 + off; kx < W / 2 - 2; kx += 10) {
           const c = (kx + r * 3) % 20 < 10 ? '#8a8578' : '#6e6a60';
@@ -590,7 +590,7 @@ case 'MEO':
     });
     ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
     ctx.fillRect(X + 2, Y + H, W, 4);
-    blit(ctx, b, X - 2, Y - 32, false, 1);
+    blit(ctx, b, X - 2, Y - 62, false, 1);
   }
 
   /** Nhà dân: nhà sàn nhỏ — mái lá, vách ván, cửa + cửa sổ sáng đèn, chân cột có giằng chéo */
@@ -600,11 +600,11 @@ case 'MEO':
     const W = Math.round(w / 2) * 2;
     const H = Math.max(Math.round(h / 2) * 2, 8);
     const band = hp < 0.35 ? 2 : hp < 0.7 ? 1 : 0;
-    // canvas: rộng W+4, cao H+92; chân nhà (đáy hộp) ở đáy canvas -> blit tại Y-92
-    const b = bake(`house|village|${W}|${band}`, W + 4, H + 92, 0, 0, (p) => {
+    // canvas: rộng W+4, cao H+120; chân nhà (đáy hộp) ở đáy canvas -> blit tại Y-120
+    const b = bake(`house|village|${W}|${band}`, W + 4, H + 120, 0, 0, (p) => {
       p.zoom(2);
       const VW = (W + 4) / 2;
-      const VH = (H + 92) / 2;
+      const VH = (H + 120) / 2;
       p.rect(0, 0, VW, VH, '#2a1a0e');
       const cx = VW / 2;
       // mái lá: 3 bậc thu dần lên, rìa tối, gân rơm vàng
@@ -615,27 +615,27 @@ case 'MEO':
         p.rect(cx - w0 / 2, y0, w0, 1, '#c8a05a');
       }
       // vách ván: nâu ấm, khe tối giữa các tấm
-      p.rect(4, 17, VW - 8, 26, '#a8804a');
-      for (let kx = 8; kx < VW - 8; kx += 6) p.rect(kx, 17, 1, 26, '#6a4a2a');
+      p.rect(4, 17, VW - 8, 42, '#a8804a');
+      for (let kx = 8; kx < VW - 8; kx += 6) p.rect(kx, 17, 1, 42, '#6a4a2a');
       p.rect(4, 17, VW - 8, 2, '#c8a05a');
       // cửa + cửa sổ sáng đèn
-      p.rect(cx - 5, 29, 10, 14, '#3a2410');
-      p.rect(cx - 4, 30, 8, 12, '#5a3a1a');
-      p.rect(cx - 4, 30, 8, 2, '#ffd890');
-      p.rect(cx + 10, 22, 8, 8, '#2a1a0e');
-      p.rect(cx + 11, 23, 6, 6, '#ffd890');
-      p.rect(cx - 18, 22, 8, 8, '#2a1a0e');
-      p.rect(cx - 17, 23, 6, 6, '#c8e8f0');
+      p.rect(cx - 6, 23, 12, 36, '#3a2410');
+      p.rect(cx - 5, 24, 10, 34, '#5a3a1a');
+      p.rect(cx - 5, 24, 10, 2, '#ffd890');
+      p.rect(cx + 11, 26, 10, 10, '#2a1a0e');
+      p.rect(cx + 12, 27, 8, 8, '#ffd890');
+      p.rect(cx - 21, 26, 10, 10, '#2a1a0e');
+      p.rect(cx - 20, 27, 8, 8, '#c8e8f0');
       // chân cột + giằng chéo
       for (const sx of [6, VW - 10]) {
-        p.rect(sx, 43, 4, VH - 43, '#5a3a1a');
-        p.rect(sx, 43, 4, 2, '#7a5a34');
+        p.rect(sx, 59, 4, VH - 59, '#5a3a1a');
+        p.rect(sx, 59, 4, 2, '#7a5a34');
       }
-      p.rect(8, 52, 4, 2, '#5a3a1a');
-      p.rect(VW - 12, 52, 4, 2, '#5a3a1a');
+      p.rect(8, 68, 4, 2, '#5a3a1a');
+      p.rect(VW - 12, 68, 4, 2, '#5a3a1a');
       for (let k = 0; k < 8; k++) {
-        p.px(10 + k, 50 + Math.floor(k / 2), '#5a3a1a');
-        p.px(VW - 10 - k, 50 + Math.floor(k / 2), '#5a3a1a');
+        p.px(10 + k, 66 + Math.floor(k / 2), '#5a3a1a');
+        p.px(VW - 10 - k, 66 + Math.floor(k / 2), '#5a3a1a');
       }
       if (band > 0) {
         p.rect(cx - 12, 20, 1, 10, '#2a1a0e');
@@ -645,7 +645,7 @@ case 'MEO':
     });
     ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
     ctx.fillRect(X + 2, Y + H, W, 4);
-    blit(ctx, b, X - 2, Y - 92, false, 1);
+    blit(ctx, b, X - 2, Y - 120, false, 1);
   }
 
   /** Kho làng: chòi chứa đồ — mái tôn nghiêng, vách ván xám, cửa lớn có giằng chéo, bao tải bên cạnh */
@@ -669,11 +669,11 @@ case 'MEO':
       p.rect(4, 8, VW - 8, VH - 8, '#8a6a44');
       for (let kx = 8; kx < VW - 8; kx += 6) p.rect(kx, 8, 1, VH - 8, '#5a4424');
       // cửa lớn có giằng chéo
-      p.rect(cx - 8, VH - 22, 16, 22, '#3a2410');
-      p.rect(cx - 7, VH - 21, 14, 20, '#6a4a2a');
-      for (let k = 0; k < 12; k++) {
-        p.px(cx - 6 + k, VH - 20 + k, '#3a2410');
-        p.px(cx + 6 - k, VH - 20 + k, '#3a2410');
+      p.rect(cx - 8, VH - 32, 16, 32, '#3a2410');
+      p.rect(cx - 7, VH - 31, 14, 30, '#6a4a2a');
+      for (let k = 0; k < 14; k++) {
+        p.px(cx - 6 + k, VH - 30 + k, '#3a2410');
+        p.px(cx + 6 - k, VH - 30 + k, '#3a2410');
       }
       // bao tải + thúng bên cạnh
       p.rect(5, VH - 10, 8, 10, '#c8b070');

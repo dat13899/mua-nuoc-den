@@ -228,8 +228,8 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
   rect('#34281a', x, stiltTop - 4, w, 2);
 
   // --- Door with a faded curtain, ladder down to the yard
-  const DW = 28;
-  const DH = 60;
+  const DW = 32;
+  const DH = 80;
   const doorX = snap(x + w / 2 - DW / 2);
   rect('#241a12', doorX - 4, stiltTop - DH - 4, DW + 8, DH + 4);
   const door = DOOR_COLORS[Math.floor(hash(id * 313) * DOOR_COLORS.length)];
@@ -243,10 +243,10 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
   // Rem cua phai mau, keo lech sang mot ben (ban dem toi hon)
   const curtain = night ? '#6a6050' : '#e8dcc0';
   const curtainD = night ? '#4a4438' : '#c8b890';
-  rect(curtain, doorX + 2, stiltTop - DH, 8, 34);
-  rect(curtainD, doorX + 2, stiltTop - DH, 2, 34);
-  rect(curtainD, doorX + 6, stiltTop - DH, 2, 34);
-  rect(curtain, doorX + 2, stiltTop - DH + 32, 8, 2);
+  rect(curtain, doorX + 2, stiltTop - DH, 8, 46);
+  rect(curtainD, doorX + 2, stiltTop - DH, 2, 46);
+  rect(curtainD, doorX + 6, stiltTop - DH, 2, 46);
+  rect(curtain, doorX + 2, stiltTop - DH + 44, 8, 2);
   if (P.stilts) {
     // a ladder down to the yard
     rect('#4e3622', doorX + 2, stiltTop, 4, stiltH);
