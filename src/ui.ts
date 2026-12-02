@@ -2135,8 +2135,27 @@ export class UIController {
       folkListEl.dataset.scrollCueBound = '1';
       folkListEl.addEventListener('scroll', updateFolkScrollCue, { passive: true });
     }
+    // Round3-C: cue phai la ham LIVE cua trang thai cuon, khong phai anh
+    // chup theo su kien scroll (xem ghi chu o dau file patch). Vong rAF
+    // hoi lai moi khung khi dialog mo; ResizeObserver can lai maxHeight
+    // khi list doi co (font load xong, hang cao them...). Ca hai deu
+    // hoi tu (cung gia tri -> khong doi DOM) nen khong lap vo han.
+    let folkCueRaf = 0;
+    const folkCueTick = () => {
+      if (!this.folkDialog.open) return;
+      updateFolkScrollCue();
+      folkCueRaf = requestAnimationFrame(folkCueTick);
+    };
+    folkCueRaf = requestAnimationFrame(folkCueTick);
+    let folkListRO: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      folkListRO = new ResizeObserver(() => { if (this.folkDialog.open) updateScrollCue(); });
+      folkListRO.observe(folkListEl);
+    }
     this.el('closeFolkBtn').onclick = () => this.closeDialog(this.folkDialog, 'done');
     this.folkDialog.onclose = () => {
+      cancelAnimationFrame(folkCueRaf);
+      folkListRO?.disconnect();
       this.folkDialog.returnValue = '';
       this.focusCanvas();
       onClose();

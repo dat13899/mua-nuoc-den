@@ -2523,12 +2523,16 @@ dialog.lobby-dialog::backdrop { background: rgba(6, 5, 4, 0.72); backdrop-filter
 }
 .lobby-shell { padding: clamp(20px, 4vh, 48px) clamp(20px, 4vw, 64px); gap: 14px; }
 .lobby-topbar { align-items: flex-end; padding: 0; }
-/* Round2-B: badge phai co nen dac + cach tieu de — dau tieng Viet cua
-   tieu de lon (dau huyen/sac tren "Ù"/"Ế", line-height 0.9) tran len
-   tren khoi h1, cham thang vao dong badge, lam trang moa phan tren
-   dau "/" dau tien cua "VÔ TẬN // BẾN ĐẦU NGUỒN". Nen dac + z-index
-   che dau o vung badge, margin-bottom 8px day tieu de xuong khoi tam
-   voi cua dau. */
+/* Round3-B: khe badge->tieu de 8px -> 40px. Round2 (nen dac + z-index 2
+   + khe 8px) chi che duoc phan dau nam TRONG hop badge; chop dau "Ù"
+   (VT323 88px, ban font xau nhat: tran 37px len tren khoi h1) van lo
+   4.5px len tren mep plaque — do pixel tren anh that: vet trang dung
+   x271-291 y29-33 o 1396x881, dung cho "TẬN" + sat "//". Khe 40px dua
+   chop dau xuong 2.8px duoi day badge: dau hien TRON trong khe, khong
+   cham badge, khong bi plaque cat (khe 24px chi giau chop sau plaque,
+   tuc cat mat dau). Luu y: Range/elementFromPoint MU ve tran nay (font
+   metrics cat hop muc ve 46px) — chi do pixel moi thay; xem
+   check_betaui_round3.cjs. */
 .lobby-brand .modal-badge {
   display: inline-block;
   position: relative;
@@ -2536,7 +2540,7 @@ dialog.lobby-dialog::backdrop { background: rgba(6, 5, 4, 0.72); backdrop-filter
   background: rgba(8, 7, 6, 0.92);
   border: 1px solid rgba(239, 230, 210, 0.14);
   padding: 3px 10px;
-  margin-bottom: 8px;
+  margin-bottom: 40px;
   color: var(--ember);
   text-shadow: 0 1px 0 rgba(0, 0, 0, 0.9), 0 0 14px rgba(0, 0, 0, 0.85);
   letter-spacing: 0.32em;
