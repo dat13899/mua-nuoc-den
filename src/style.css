@@ -281,19 +281,19 @@ body.crt-on #crtOverlay { display: block; }
 }
 
 /* Fix text: hint cuon cho dialog dai (codex/lab) — hang cuoi bi cat o day
-   dialog ma khong co dau hieu cuon. Pill dinh day khung (sticky), chi hien
-   khi con noi dung phia duoi (class show-scroll-hint do UIController set). */
+   dialog ma khong co dau hieu cuon. Pill la FOOTER in-flow cua the (the
+   flex column, noi dung cuon trong .modal-scroll rieng) nen KHONG bao gio
+   de len noi dung — Audit6-fix-ui (R-D#4 hoi quy): ban sticky cu (sticky
+   bottom:8px + margin-top 38px) chi bao ve dong cuoi khi cuon day, con o
+   scrollTop=0 pill van de dong dang hien (pause 844: "H Bang phim tat"
+   226x29px; lab 1280: the "Hu Bac Cua Ma" 231x29px). Chi hien khi con
+   noi dung phia duoi (class show-scroll-hint do UIController set). */
 .scroll-hint {
-  position: sticky;
-  bottom: 8px;
+  position: static;
   z-index: 2;
   display: none;
   width: max-content;
-  /* Rescan-fix-ui (R-D#4): nhu .controls-scroll-hint — padding-bottom
-     cua vung cuon nam SAU hint nen khong tach duoc dong cuoi khoi pill
-     dinh. Margin-top day vi tri tu nhien cua pill xuong de dong cuoi
-     cuon len tren vung pill duoc trong luc hint van hien. */
-  margin: 38px auto 0;
+  margin: 8px auto 0;
   padding: 4px 12px;
   border-radius: 999px;
   background: rgba(8, 6, 4, 0.85);
@@ -306,20 +306,6 @@ body.crt-on #crtOverlay { display: block; }
   pointer-events: none;
 }
 .modal-card.show-scroll-hint .scroll-hint { display: block; }
-
-/* Rescan-fix-ui (R-D#4): pill .scroll-hint (sticky day khung) de dong
-   noi dung cuoi dang hien — lab/codex/armory/pause/gameover (pause
-   844: dong 2 cua "B Ghe hang rong..." bi che) + settings (hang
-   "Hieu ung anh sang nang cao" bi che nua o 844). Pill cao ~27px +
-   margin-top 8px: dem duoi vung cuon 36px de dong cuoi cuon len tren
-   vung pill duoc trong luc hint van hien. Lobby khong doi (hint co
-   dinh rieng, khong de noi dung); folk/rogue hint da nam trong flow. */
-#labDialog .modal-card,
-#codexDialog .modal-card,
-#armoryDialog .modal-card,
-#pauseDialog .modal-card,
-#gameOverDialog .modal-card { padding-bottom: 36px; }
-#settingsDialog .settings-scroll { padding-bottom: 36px; }
 
 /* Audit2 4.1: 1 quy tac lop duy nhat cho vung giua-tren — dialog/panel mo thi
    an banner su kien + panel muc tieu/checklist (prompt E an bang code trong
@@ -776,11 +762,9 @@ body.chat-open .note-card { display: none !important; }
   flex-direction: column;
   gap: 8px;
   margin-top: 6px;
-  /* Rescan-fix-ui (R-D#4): pill hint cuon absolute day panel de dong
-     cuoi (1280: "Ba Tu: ga..." bi che; 844: "Dung 1 rao tre (1..." bi
-     che nua). Dem duoi bang chieu cao pill (~21px + day 4px) + du
-     phong lam tron de dong cuoi cuon len tren vung pill duoc. */
-  padding-bottom: 34px;
+  /* Audit6-fix-ui (R-D#4): bo padding-bottom 34px cua round 2 — pill
+     hint khong con absolute de len body nua (gio la footer in-flow sau
+     body) nen khong can dem duoi cho dong cuoi. */
   /* Gioi han chieu cao o hud_style.css (rule #rightcol .quest-menu-body,
      A4-HUD A3) — khong dat max-height o day nua: 38vh cu de panel tram
      cum skill o 1280 va vuot viewport o 844. */
@@ -977,10 +961,13 @@ body.river-hud .hud-toolbar {
   top: 132px;
   transform: translateX(-50%);
   z-index: 30;
-  /* Rescan-fix-ui (R-D#4): pill hint cuon sticky day panel de hang cuoi
-     (844: "Y Goi Muc / M Ban do / N Cam coc" bi che nua). Dem duoi
-     bang chieu cao pill (~25px) de hang cuoi cuon len tren vung pill. */
-  padding: 12px 16px 30px;
+  /* Audit6-fix-ui (R-D#4 hoi quy): panel la flex column (mau bang dan
+     D#7 / cai dat B1) — chi .controls-list cuon, hint la footer in-flow
+     ngoai vung cuon nen KHONG de hang nao o scrollTop=0. Ban sticky cu
+     (sticky bottom:0 + margin-top 26px) chi bao ve hang cuoi khi cuon
+     day, con o mac dinh van de tron 3 hang o 844 (U/J K L/O, moi hang
+     250x24px). Dem 30px duoi cua round 2 bo (khong con pill dinh). */
+  padding: 12px 16px;
   /* Audit5-fix-ui (D#3): width co dinh thay vi chi max-width — panel
      fixed shrink-to-fit: khi li duoc wrap (white-space:normal) thi luoi
      1fr co min-content theo tu dai nhat, panel co lai 422px o 844 va
@@ -992,7 +979,9 @@ body.river-hud .hud-toolbar {
      (37px bi cat, khong cuon duoc) — gioi han theo viewport tru top 132px
      + 28px day, thua cuon trong panel. */
   max-height: calc(100vh - 160px);
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   pointer-events: auto;
   /* Audit2 2.1: nen dac + vien + bong — truoc day trong suot nen chu
      lan vao canh game sang, khong doc duoc. */
@@ -1006,6 +995,12 @@ body.river-hud .hud-toolbar {
   grid-template-columns: 1fr 1fr 1fr;
   column-gap: 18px;
   row-gap: 4px;
+  /* Audit6-fix-ui (R-D#4): list la vung cuon duy nhat cua panel (flex
+     column) — chieu cao con lai sau tieu de + hint footer; min-height:0
+     de list co lai duoc thay vi day panel vuot max-height. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
 }
 .controls-panel .controls-list li {
   /* Audit5-fix-ui (D#3): GIU nowrap theo check_gd6_ui (audit 4.11: moi
@@ -1016,18 +1011,15 @@ body.river-hud .hud-toolbar {
   white-space: nowrap;
 }
 /* Audit5-fix-ui (D#6): hint cuon cho bang phim — o 844 2 hang cuoi
-   (H, Esc) duoi fold ma khong co dau hieu nao. Sticky day panel (panel
-   la scroller) nen luon thay khi con noi dung phia duoi. */
+   (H, Esc) duoi fold ma khong co dau hieu nao. Audit6-fix-ui (R-D#4):
+   pill la footer in-flow cua panel (flex column), KHONG sticky — ban
+   sticky cu chi bao ve hang cuoi khi cuon day, o scrollTop=0 van de
+   tron 3 hang o 844. */
 .controls-scroll-hint {
-  position: sticky;
-  bottom: 0;
+  position: static;
+  flex: 0 0 auto;
   z-index: 2;
-  /* Rescan-fix-ui (R-D#4): padding-bottom cua panel nam SAU hint trong
-     flow nen khong tach duoc hang cuoi khoi pill dinh (do: pill van de
-     hang cuoi 10px o 844). Them margin-top cho chinh pill — day vi tri
-     tu nhien cua pill xuong, dong cuoi cuon len tren vung pill duoc
-     trong luc hint van hien. */
-  margin-top: 26px;
+  margin: 8px 0 0;
   padding: 3px 4px;
   border-radius: 4px;
   background: rgba(8, 7, 6, 0.92);
@@ -1036,6 +1028,11 @@ body.river-hud .hud-toolbar {
   text-align: center;
 }
 .controls-scroll-hint[hidden] { display: none; }
+/* Audit6-fix-ui (R-D#4): panel gio la display:flex nen quy tac UA
+   [hidden]{display:none} THUA — can rule rieng, neu khong panel "an"
+   van hien nguyen hinh va chan click (bay [hidden] cu, da can 2 lan:
+   .quest-menu-body va .chat-*). */
+.controls-panel[hidden] { display: none; }
 /* Audit2 1.5: nut dong trong bang phim — tren cam ung, nut cham an khi
    panel mo nen can nut dong rieng de thoat. */
 .controls-close {
@@ -2996,6 +2993,23 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
 #folkDialog .folk-store,
 #folkDialog .modal-actions { flex: 0 0 auto; }
 
+/* Audit6-fix-ui (R-D#4 hoi quy): lab/codex/armory/pause/gameover — cung
+   mau B1/D#7: the flex column, chi .modal-scroll cuon, pill .scroll-hint
+   la footer in-flow ngoai vung cuon. Ban sticky cu (sticky bottom:8px +
+   padding-bottom 36px) chi bao ve dong cuoi khi cuon day, o scrollTop=0
+   van de dong dang hien (pause 844: "H Bang phim tat" 226x29px; lab
+   1280: the "Hu Bac Cua Ma" 231x29px; codex/armory 844 tuong tu). */
+#labDialog .modal-card,
+#codexDialog .modal-card,
+#armoryDialog .modal-card,
+#pauseDialog .modal-card,
+#gameOverDialog .modal-card { display: flex; flex-direction: column; overflow: hidden; }
+#labDialog .modal-scroll,
+#codexDialog .modal-scroll,
+#armoryDialog .modal-scroll,
+#pauseDialog .modal-scroll,
+#gameOverDialog .modal-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+
 /* B9: hang cuoi tab Nhan vat cuon han vao tam nhin (them dem duoi). */
 #armoryDialog .bag-body { padding-bottom: 16px; }
 
@@ -3019,15 +3033,27 @@ body.big-map-open .minimap-frame { display: none !important; }
 
 /* B14: man mo khoa o man thap — thu gon chrome de pane sung hien it nhat
    1 hang va footer nam trong the (do truoc: pane chi con 8px, footer tran
-   18px khoi the o 844x390). */
+   18px khoi the o 844x390).
+   Audit6-fix-ui (A6-D#2): pane van chi 69px o 844 — hien ~0,4 hang dau,
+   nut MO cua sung dau bi cat boi chinh pane (rect hang cham box hint),
+   muc tieu B14 "it nhat 1 hang" chua dat. Can pane >= 103px (tieu de
+   SUNG 36px + 1 hang 67px): the 86vh -> 92vh (+24px) + tia chrome ~24px
+   (padding the, header, summary, tabs, tieu de muc, actions, hint). */
 @media (max-height: 520px) {
-  #rogueDialog .modal-card { padding: 12px 16px; }
+  #rogueDialog .rogue-card { max-height: 92vh; }
+  #rogueDialog .modal-card { padding: 10px 16px; }
   #rogueDialog .modal-subtitle { display: none; }
   #rogueDialog .modal-title { margin-bottom: 2px; }
-  #rogueDialog .rogue-summary { padding: 5px 10px; margin-bottom: 6px; }
+  #rogueDialog .modal-header-row { margin-bottom: 6px; }
+  #rogueDialog .rogue-summary { padding: 5px 10px; margin-bottom: 4px; }
   #rogueDialog .rogue-hon-val { font-size: 19px; }
-  #rogueDialog .rogue-tabs { margin: 2px 0 4px; }
+  #rogueDialog .rogue-tabs { margin: 2px 0 2px; }
   #rogueDialog .rogue-tab { padding: 5px 10px; }
-  #rogueDialog .rogue-scroll-hint { padding: 0 0 2px; }
-  #rogueDialog .rogue-card .modal-actions { padding: 4px 0 0; }
+  #rogueDialog .rogue-sec { margin: 8px 0 6px; }
+  /* A6-D#2: dem duoi pane bang chieu cao hint (~22px) de hang cuoi cuon
+     len han khi cuon toi day; chi man thap (o 1280 pane vua, them dem se
+     lam hien hint thua). */
+  #rogueDialog .rogue-tabpane { padding-bottom: 22px; }
+  #rogueDialog .rogue-scroll-hint { padding: 0; }
+  #rogueDialog .rogue-card .modal-actions { padding: 0; }
 }

@@ -210,16 +210,64 @@ check('R-D#2 the Meo an khi chat mo (body.chat-open .note-card)',
 // overlap 142x94) — day hop nghi sang phai khi chat mo, chi man thap.
 check('R-D#3 hop nghi doi sang phai khi chat mo o man thap',
   /body\.chat-open\s+#topcenter\s+\.intermission-bar\s*\{[^}]*transform:\s*translateX\(/.test(hudCss));
-// R-D#4: pill hint cuon chiem cho rieng — quest (hint absolute) dem
-// padding-bottom cho body; keyhelp + .scroll-hint (sticky) dem margin-top
-// cho chinh pill (padding-bottom cua vung cuon nam SAU hint trong flow
-// nen khong tach duoc dong cuoi — do van de 10px o 844).
-check('R-D#4 quest-menu-body dem padding-bottom cho pill hint',
-  /\.quest-menu-body\s*\{[^}]*padding-bottom:\s*34px/.test(css));
-check('R-D#4 controls-scroll-hint dem margin-top cho pill',
-  /\.controls-scroll-hint\s*\{[^}]*margin-top:\s*26px/.test(css));
-check('R-D#4 .scroll-hint dem margin-top cho pill',
-  /\.scroll-hint\s*\{[^}]*margin:\s*38px auto 0/.test(css));
+// Audit6-fix-ui (R-D#4 HOI QUY): pill hint cuon phai la FOOTER in-flow
+// ngoai vung cuon (khong absolute/sticky de len noi dung o scrollTop=0).
+// Dem padding/margin cua round 2 (padding-bottom 34px / margin-top 26px /
+// margin 38px) chi bao ve dong cuoi khi cuon day nen hoi quy lot luoi.
+// Do overlap that bang getBoundingClientRect o check_hud_layout_live.cjs
+// (wire ngay sau check nay trong `npm run check`); day khoa co che bang
+// assert tinh de ai doi lai sticky/absolute se vo check ngay.
+check('R-D#4 quest hint la footer in-flow, khong absolute (hud_style.css)',
+  /\.quest-scroll-hint\s*\{[^}]*position:\s*static/.test(hudCss)
+  && !/\.quest-scroll-hint\s*\{[^}]*position:\s*absolute/.test(hudCss));
+check('R-D#4 quest body tru chieu cao hint khoi max-height (panel khong cao them)',
+  /#rightcol\s+\.quest-menu-body\s*\{[^}]*max-height:\s*max\(65px,\s*calc\(100vh - 694px\)\)/.test(hudCss));
+check('R-D#4 keyhelp panel flex column, chi list cuon',
+  /\.controls-panel\s*\{[^}]*display:\s*flex/.test(css)
+  && /\.controls-panel\s*\{[^}]*overflow:\s*hidden/.test(css)
+  && /\.controls-panel\s+\.controls-list\s*\{[^}]*overflow-y:\s*auto/.test(css));
+check('R-D#4 keyhelp hint la footer in-flow, khong sticky',
+  /\.controls-scroll-hint\s*\{[^}]*position:\s*static/.test(css)
+  && !/\.controls-scroll-hint\s*\{[^}]*position:\s*sticky/.test(css));
+check('R-D#4 .controls-panel[hidden] display:none (display:flex de mat [hidden])',
+  /\.controls-panel\[hidden\]\s*\{[^}]*display:\s*none/.test(css));
+check('R-D#4 keyhelp ui.ts do hint tren .controls-list (vung cuon that)',
+  uiTs.includes('this.controlsList = this.controlsPanel.querySelector')
+  && uiTs.includes('const p = this.controlsList;'));
+check('R-D#4 modal-card lab/codex/armory/pause/gameover flex column + .modal-scroll cuon rieng',
+  ['labDialog', 'codexDialog', 'armoryDialog', 'pauseDialog', 'gameOverDialog'].every((d) => new RegExp(`#${d}\\s+\\.modal-card\\s*[,{][^}]*display:\\s*flex`).test(css))
+  && ['labDialog', 'codexDialog', 'armoryDialog', 'pauseDialog', 'gameOverDialog'].every((d) => new RegExp(`#${d}\\s+\\.modal-scroll\\s*[,{][^}]*overflow-y:\\s*auto`).test(css)));
+check('R-D#4 .scroll-hint la footer in-flow, khong sticky',
+  /\.scroll-hint\s*\{[^}]*position:\s*static/.test(css)
+  && !/\.scroll-hint\s*\{[^}]*position:\s*sticky/.test(css));
+check('R-D#4 HTML: 5 dialog co .modal-scroll, hint nam sau modal-actions (ngoai vung cuon)',
+  ['labDialog', 'codexDialog', 'armoryDialog', 'pauseDialog', 'gameOverDialog'].every((d) => {
+    const i = html.indexOf(`id="${d}"`);
+    const seg = html.slice(i, html.indexOf('</dialog>', i));
+    return seg.includes('class="modal-scroll"')
+      && seg.indexOf('modal-scroll') < seg.indexOf('scroll-hint')
+      && seg.indexOf('scroll-hint') > seg.lastIndexOf('modal-actions');
+  }));
+check('R-D#4 settings hint nam ngoai .settings-scroll (footer the)',
+  (() => {
+    const i = html.indexOf('id="settingsDialog"');
+    const seg = html.slice(i, html.indexOf('</dialog>', i));
+    // Hint phai dung ngay sau comment Audit6-fix-ui + mo the <div> — tuc
+    // la nam ngoai .settings-scroll (truoc day hint nam trong settings-
+    // scroll, ngay sau <p class="modal-subtitle">Save tu sao luu...).
+    return /-->\s*<div class="$/.test(seg.slice(0, seg.indexOf('scroll-hint')));
+  })());
+// A6-D#1: lobby hint chi hien khi thua HON 1 dong (~28px) — o 1280 chi
+// thua 20px ma pill de nut HUONG DAN 143x25px.
+check('A6-D#1 lobby hint an khi thua <= 1 dong (overflow > 28)',
+  uiTs.includes('const overflow = lobbyShell.scrollHeight - lobbyShell.clientHeight;')
+  && uiTs.includes('overflow > 28'));
+// A6-D#2: rogue pane du cho 1 hang day o man thap — the 92vh + tia
+// chrome B14 (pane 69px -> ~117px: tieu de SUNG 36px + 1 hang 67px).
+check('A6-D#2 rogue card 92vh o man thap (B14)',
+  /@media\s*\(max-height:\s*520px\)[\s\S]*?#rogueDialog\s+\.rogue-card\s*\{[^}]*max-height:\s*92vh/.test(css));
+check('A6-D#2 rogue tabpane dem duoi 22px (bang hint) o man thap',
+  /@media\s*\(max-height:\s*520px\)[\s\S]*?#rogueDialog\s+\.rogue-tabpane\s*\{[^}]*padding-bottom:\s*22px/.test(css));
 // R-D#5: o kim cuong sung xoay 45 do tran ~16px khoi khung #skills nen
 // right:16px cho bien thuc 0px o 1280 — tang len 32px (desktop) / 28px
 // (man thap, o lon 54px tran ~11px).

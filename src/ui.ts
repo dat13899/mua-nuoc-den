@@ -197,6 +197,7 @@ export class UIController {
   private skillDiaNames: HTMLElement[];
   private skillDias: HTMLButtonElement[];
   private controlsPanel: HTMLElement;
+  private controlsList: HTMLElement;
 
   private weaponSlots: HTMLElement[];
   private slotNames: HTMLElement[];
@@ -330,7 +331,10 @@ export class UIController {
     this.skillDiaNames = [0, 1, 2, 3].map((i) => this.el('skillDiaName' + i));
     this.skillDias = Array.from(document.querySelectorAll('.dia[data-slot]')) as HTMLButtonElement[];
     this.controlsPanel = this.el('controlsPanel');
-    this.controlsPanel.addEventListener('scroll', () => this.updateControlsScrollHint(), { passive: true });
+    // Audit6-fix-ui (R-D#4): vung cuon that la .controls-list (panel gio la
+    // flex column, overflow hidden) — lang nghe scroll tren list.
+    this.controlsList = this.controlsPanel.querySelector('.controls-list') as HTMLElement;
+    this.controlsList.addEventListener('scroll', () => this.updateControlsScrollHint(), { passive: true });
     // Audit2 1.5: nut dong trong panel — tren cam ung, nut cham (ke ca "?")
     // an khi panel mo nen can nut dong rieng de thoat.
     this.el('controlsCloseBtn').addEventListener('click', () => {
@@ -844,9 +848,11 @@ export class UIController {
   /** Audit5-fix-ui (D#6): hint cuon cho bang phim — hien khi panel mo ma
    *  con hang phia duoi (o 844 H/Esc duoi fold), an khi cuon toi day. */
   private updateControlsScrollHint(): void {
-    const p = this.controlsPanel;
+    // Audit6-fix-ui (R-D#4): do tren .controls-list (vung cuon that) thay
+    // vi panel — panel gio la flex column khong cuon nua.
+    const p = this.controlsList;
     const hint = this.el('controlsScrollHint');
-    const open = !p.hasAttribute('hidden');
+    const open = !this.controlsPanel.hasAttribute('hidden');
     const moreBelow = open && p.scrollHeight > p.clientHeight + 4 && p.scrollTop + p.clientHeight < p.scrollHeight - 4;
     hint.hidden = !moreBelow;
   }
@@ -1359,7 +1365,12 @@ export class UIController {
     if (lobbyShell) {
       lobbyShell.scrollTop = 0;
       const updateLobbyHint = () => {
-        const more = lobbyShell.scrollHeight > lobbyShell.clientHeight + 4 && lobbyShell.scrollTop + lobbyShell.clientHeight < lobbyShell.scrollHeight - 4;
+        // Audit6-fix-ui (A6-D#1): chi hien hint khi thua HON 1 dong (~28px).
+        // O 1280 lobby chi thua 20px — hint gan nhu vo nghia ma van hien va
+        // de nut HUONG DAN 143x25px (nhan mat dau thanh). O 844 thua ~900px
+        // nen hint van hien binh thuong.
+        const overflow = lobbyShell.scrollHeight - lobbyShell.clientHeight;
+        const more = overflow > 28 && lobbyShell.scrollTop + lobbyShell.clientHeight < lobbyShell.scrollHeight - 4;
         this.startDialog.classList.toggle('show-lobby-scroll-hint', more);
       };
       if (!lobbyShell.dataset.lobbyHintBound) {

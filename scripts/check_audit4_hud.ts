@@ -28,14 +28,20 @@ check('A1 khong con top:50% tren chat', !/\.chat-box\.chat-open \{[^}]*top: 50%;
 check('A2 build-mode an skills/rightcol/note', /body\.build-mode #skills,\s*body\.build-mode #rightcol,\s*body\.build-mode #intermissionBar,\s*body\.build-mode \.note-card \{/.test(hud));
 check('A2 khong trung rule an chat cua B10', !/body\.build-mode \.chat-box/.test(hud));
 // A3: panel nhiem vu siet theo viewport, thang rule 38vh cu.
-check('A3 quest body cap 90px/669px', /#rightcol \.quest-menu-body \{\s*max-height: max\(90px, calc\(100vh - 669px\)\);/.test(hud));
+// Audit6-fix-ui (R-D#4): cap tru them 25px pill hint (hint doi tu absolute
+// sang footer in-flow) — 65px/694px thay cho 90px/669px cu, tong chieu cao
+// panel giu nguyen.
+check('A3 quest body cap 65px/694px', /#rightcol \.quest-menu-body \{\s*max-height: max\(65px, calc\(100vh - 694px\)\);/.test(hud));
 // A4: Esc dong bang phim truoc khi mo pause.
 check('A4 Esc dong keyhelp truoc pause', /if \(this\.ui\.isControlsHelpOpen\(\)\) \{\s*this\.ui\.toggleControlsHelp\(\);\s*return;\s*\}\s*this\.openPauseMenu\(\);/s.test(game));
 // A5: pauseDialog co phan tu scroll-hint (logic refreshScrollHint cua B se bat).
 const pauseBlock = html.slice(html.indexOf('id="pauseDialog"'), html.indexOf('id="pauseDialog"') + 2500);
 check('A5 pause co scroll-hint element', pauseBlock.includes('class="scroll-hint"'));
 // A6: bang phim cuon o man thap.
-check('A6 controls-panel max-height + overflow', /\.controls-panel \{[^}]*max-height: calc\(100vh - 160px\);[^}]*overflow-y: auto;/s.test(css));
+// Audit6-fix-ui (R-D#4): panel gio la flex column (overflow hidden), vung
+// cuon that la .controls-list — van cuon duoc o man thap, hint la footer
+// in-flow ngoai vung cuon nen khong de hang o scrollTop=0.
+check('A6 controls-panel max-height + list cuon', /\.controls-panel \{[^}]*max-height: calc\(100vh - 160px\);[^}]*display: flex;/s.test(css) && /\.controls-panel \.controls-list \{[^}]*overflow-y: auto;/s.test(css));
 // A7: ban do lon gioi han theo viewport, chu thich trong mep duoi.
 check('A7 bigMapRect cap theo viewHeight', /private bigMapRect\(unit: number\)[\s\S]*?Math\.max\(120, this\.viewHeight - 206\)/.test(game));
 check('A7 caption trong mep duoi ban do', /o\.text\('BẢN ĐỒ · M để đóng', this\.viewWidth \/ 2, Math\.round\(r\.y0 \+ r\.Hm - o\.unit \* 9\)/.test(game));

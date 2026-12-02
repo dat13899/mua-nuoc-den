@@ -443,16 +443,15 @@ body.quest-open #skills {
 
 /* Audit5-fix-ui (D#1): hint cuon cho body menu nhiem vu — body cuon
    trong (scrollH > clientH) ma khong co dau hieu nao, nhom PHU nam duoi
-   fold o ca 2 co. Dat tuyet doi day panel (panel la .hud-panel nen da
-   position:relative) de KHONG doi chieu cao panel: hint trong flow day
-   panel 844 xuong y427, vuot viewport 390. Nen dac de doc duoc tren
-   noi dung body cuon phia duoi; an khi cuon toi day (ui.ts). */
+   fold o ca 2 co. Audit6-fix-ui (R-D#4 hoi quy): pill la FOOTER in-flow
+   cua panel (sau body), KHONG absolute — ban absolute day panel chi bao
+   ve dong cuoi khi cuon day, o scrollTop=0 van de dong dang hien
+   (1280: "Ba Tu: gat gium 3 o lua" 248x15px; 844: "Dung 1 rao tre [C]"
+   166x10px + "Giu lang toi sang" 166x9px). Chieu cao panel giu nguyen
+   nho tru 25px (hint 21px + margin 4px) khoi max-height cua body. */
 .quest-scroll-hint {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 4px;
-  z-index: 2;
+  position: static;
+  margin: 4px 8px 0;
   padding: 2px 4px;
   border-radius: 4px;
   background: rgba(8, 7, 6, 0.92);
@@ -714,15 +713,20 @@ body.quest-open #skills {
 
 /* H4-3b + A4-HUD (A3): header tracker cao hon truoc (186px o desktop) nen
    body menu mo rong phai ngan lai de panel khong tram dock/cum skill —
-   gioi han theo chieu cao man hinh, toi thieu 90px de van doc duoc o
+   gioi han theo chieu cao man hinh, toi thieu 65px de van doc duoc o
    man thap. Selector #rightcol de thang rule 38vh cu o style.css (A3:
    38vh cho panel 374px o 1280, day y=713 de 39px dau cum skill; o 844
    panel 182px, day y=414 vuot viewport 390, nhom PHU duoi fold). Hang
-   so 669px = header 186 + padding 8 + vung cum skill 126 + bien 10
-   (o 1280) — voi cap nay: 1280 day panel ~664 (cach cum skill 10px),
-   844 day ~384 (cach day viewport 6px), noi dung thua cuon trong body. */
+   so 694px = 669px cu (header 186 + padding 8 + vung cum skill 126 +
+   bien 10) + 25px pill hint (Audit6-fix-ui R-D#4, xem duoi) — voi cap
+   nay: 1280 day panel ~664 (cach cum skill 10px), 844 day ~384 (cach
+   day viewport 6px), noi dung thua cuon trong body. */
+/* Audit6-fix-ui (R-D#4): tru chieu cao pill hint (25px: hint 21px +
+   margin-top 4px) khoi max-height cua body de tong chieu cao panel giu
+   nguyen khi hint doi tu absolute sang footer in-flow (1280: 106+25=131;
+   844: 65+25=90, day panel ~384 nhu cu, khong vuot viewport 390). */
 #rightcol .quest-menu-body {
-  max-height: max(90px, calc(100vh - 669px));
+  max-height: max(65px, calc(100vh - 694px));
 }
 
 /* H4 (muc 2.2): dong "Dia bam" doi xuong duoi tracker. */
