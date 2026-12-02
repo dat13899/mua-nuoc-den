@@ -50,6 +50,13 @@ must(game, /if \(rau > 0 \|\| cu > 0\) this\.sound\.playHarvest\(\);/, 'sang non
 
 // R-C#6: tieng gat/bat rieng + no doc rieng.
 must(audio, /playHarvest\(\) \{/, 'SoundManager thieu playHarvest');
+
+// A6-C#2: 2 tieng moi round 2 len nguong cue >= -15 dBFS (do full-chain,
+// mean 3 lan chay: harvest ~-12,9 / folkRepair ~-13,2 — khoa bang gain goc
+// o day; assert peak that chay o scripts/check_audit6_audio_peaks.cjs).
+must(audio, /this\.burst\(t, 0\.12, 0\.5, 'bandpass', 1800 \+ Math\.random\(\) \* 600, 1\.5, 600\)/, 'playHarvest burst phai 0,5 (cu 0,3) de peak >= -15 dBFS');
+must(audio, /this\.burst\(t, 0\.05, 0\.24, 'bandpass', 900, 2\)/, 'playFolkRepair burst phai 0,24 (cu 0,12) de peak >= -15 dBFS');
+must(audio, /this\.thump\(t, 240, 120, 0\.08, 0\.22\)/, 'playFolkRepair thump phai 0,22 (cu 0,12) de peak >= -15 dBFS');
 must(audio, /playExplosionToxic\(\) \{/, 'SoundManager thieu playExplosionToxic');
 must(game, /if \(isToxic\) this\.sound\.playExplosionToxic\(\);\n\s*else this\.sound\.playExplosion\(\);/, 'triggerExplosion phai re nhanh no doc/thuong');
 assert.strictEqual(count(critters, /ctx\.sound\.playHarvest\(\);/g), 5, 'critters phai co dung 5 cho bat dung playHarvest');

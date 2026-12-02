@@ -2762,6 +2762,7 @@ export class Game {
           () => {
             this.player.cash += 15;
             this.eat(10);
+            this.sound.playEat();
             this.particles.spawnFloatingText('Đêm qua không mất ai, bà con bưng mâm xôi tạ ơn: +$15', this.player.x, this.player.y - 125, '#f0e0b0', 11);
           }
         );
@@ -3211,7 +3212,7 @@ export class Game {
         this.pantry.RAU += 1;
         this.heat = Math.max(0, this.heat - 20);
         this.eat(8);
-        this.sound.playPickup();
+        this.sound.playEat();
         this.particles.spawnFloatingText('Hái mấy trái bần chua lè: ăn đỡ khát, đem về nấu canh (+1 rau)', this.player.x, this.player.y - 60, '#b8d890', 11);
       }
       return true;
@@ -3220,12 +3221,13 @@ export class Game {
     const ly = !this.dayCycle.isNight && this.dayCycle.time01 < 0.25 ? this.lilies.find((q) => !q.taken && Math.hypot(q.x - this.player.x, q.y - this.player.y) < 50) : null;
     if (ly) {
       ly.taken = true;
-      this.sound.playPickup();
       if (this.hunger < 60) {
         this.eat(15);
+        this.sound.playEat();
         this.particles.spawnFloatingText('Hái bông súng ăn tại chỗ: +15 bụng', ly.x, ly.y - 50, '#f0b8c8', 11);
       } else {
         this.player.cash += 4;
+        this.sound.playPickup();
         this.particles.spawnFloatingText('Hái bông súng bán $4', ly.x, ly.y - 50, '#f0b8c8', 11);
       }
       return true;
@@ -3237,7 +3239,7 @@ export class Game {
         dd.day = this.nightNumber;
         this.eat(12);
         this.player.cash += 6;
-        this.sound.playPickup();
+        this.sound.playEat();
         this.particles.spawnFloatingText('Hái rổ bông điên điển vàng: nấu canh chua một nửa, bán một nửa (+12 bụng, +$6)', dd.x, dd.y - 50, '#ffe040', 11);
       }
       return true;
@@ -3247,7 +3249,7 @@ export class Game {
     if (bt && this.nightNumber - bt.day >= 2 && bt.fruitDay !== this.nightNumber) {
       bt.fruitDay = this.nightNumber;
       this.eat(15);
-      this.sound.playPickup();
+      this.sound.playEat();
       this.particles.spawnFloatingText('Hái trái bần chín ăn tại chỗ: +15 bụng', bt.x, bt.y - 60, '#9ac078', 11);
       return true;
     }
@@ -3434,7 +3436,7 @@ export class Game {
         this.mamSalted = false;
         if (this.hunger < 60) {
           this.eat(40);
-          this.sound.playPickup();
+          this.sound.playEat();
           this.particles.spawnFloatingText('Mở hũ mắm cá linh thơm nức: ăn với cơm nguội +40 bụng', mj.x, mj.y - 50, '#e8c090', 11);
         } else {
           this.player.cash += 45;
@@ -3524,12 +3526,13 @@ export class Game {
       const fr = this.fieldRats[i];
       if (Math.hypot(fr.x - this.player.x, fr.y - this.player.y) < 40) {
         this.fieldRats.splice(i, 1);
-        this.sound.playPickup();
         if (this.hunger < 50) {
           this.eat(20);
+          this.sound.playEat();
           this.particles.spawnFloatingText('Bắt được chuột đồng, nướng trui ăn tại chỗ: +20 bụng', fr.x, fr.y - 30, '#ffb04a', 11);
         } else {
           this.player.cash += 5;
+          this.sound.playPickup();
           this.particles.spawnFloatingText('Bắt được chuột đồng, bán $5 (chuột đồng béo, người ta mua làm thịt)', fr.x, fr.y - 30, '#e8d07a', 11);
         }
         return true;
@@ -4134,12 +4137,13 @@ export class Game {
       if (this.roInJar > 0 && this.nightNumber - this.roJarDay >= 2) {
         this.roInJar--;
         if (this.roInJar === 0) this.roJarDay = -1;
-        this.sound.playPickup();
         if (this.hunger < 50) {
           this.eat(25);
+          this.sound.playEat();
           this.particles.spawnFloatingText('Cá rô trong lu lớn rồi, nướng ăn tại chỗ: +25 bụng', rj.x, rj.y - 50, '#ffb04a', 12);
         } else {
           this.player.cash += 25;
+          this.sound.playPickup();
           this.particles.spawnFloatingText('Cá rô trong lu lớn rồi, bán được $25', rj.x, rj.y - 50, '#e8d07a', 12);
         }
         return true;
@@ -4190,7 +4194,7 @@ export class Game {
         lo.day = this.nightNumber;
         this.eat(15);
         this.fear = Math.max(0, this.fear - 20);
-        this.sound.playPickup();
+        this.sound.playEat();
         this.particles.spawnFloatingText('Bẻ mấy gương sen, bóc hạt ăn: +15 bụng, nhẹ lòng', lo.x, lo.y - 40, '#f0b0c8', 11);
       }
       return true;
@@ -4234,12 +4238,13 @@ export class Game {
     const frn = this.dayCycle.isNight && this.weather.intensity > 0.5 ? this.frogs.find((f) => Math.hypot(f.x - this.player.x, f.y - this.player.y) < 40) : null;
     if (frn) {
       frn.t = 0;
-      this.sound.playPickup();
       if (this.hunger < 60) {
         this.eat(15);
+        this.sound.playEat();
         this.particles.spawnFloatingText('Soi đèn bắt được con ếch, nướng vội ăn tại chỗ: +15 bụng', frn.x, frn.y - 30, '#ffb04a', 11);
       } else {
         this.player.cash += 6;
+        this.sound.playPickup();
         this.particles.spawnFloatingText('Soi đèn bắt được con ếch, bán $6', frn.x, frn.y - 30, '#a8d890', 11);
       }
       return true;
@@ -4510,12 +4515,12 @@ export class Game {
         this.cakesHeld--;
         if (this.cakeStale) {
           this.player.takeDamage(10);
-          this.sound.playPickup();
+          this.sound.playEat();
           this.particles.spawnFloatingText('Bánh để qua đêm thiu rồi, ăn vô đau bụng (-10 máu)', this.player.x, this.player.y - 70, '#f87171', 12);
         } else {
           this.eat(40);
           this.player.health = Math.min(this.player.maxHealth, this.player.health + 10);
-          this.sound.playPickup();
+          this.sound.playEat();
           this.particles.spawnFloatingText('Bánh bò thốt nốt nóng hổi, ngọt lịm: no bụng, +10 máu', this.player.x, this.player.y - 70, '#ffd890', 12);
         }
       } else if (this.player.cash < 5) {
@@ -4542,7 +4547,7 @@ export class Game {
         this.eat(50);
         this.player.health = Math.min(this.player.maxHealth, this.player.health + 15);
         this.fear = Math.max(0, this.fear - 20);
-        this.sound.playPickup();
+        this.sound.playEat();
         this.particles.spawnFloatingText('Chè đậu xanh nóng hổi, ngọt bùi: no bụng, +15 máu, ấm lòng bớt sợ', this.player.x, this.player.y - 70, '#b8e8a0', 12);
       }
       return true;
@@ -4559,7 +4564,7 @@ export class Game {
         this.keoBoughtNight = this.nightNumber;
         this.eat(20);
         this.fear = Math.max(0, this.fear - 10);
-        this.sound.playPickup();
+        this.sound.playEat();
         this.particles.spawnFloatingText('Kẹo kéo ngọt lịm, kéo dài cả thước: no bụng chút, bớt 10 sợ — trẻ con bu lại xem, cười khúc khích', this.player.x, this.player.y - 70, '#f0c8d8', 12);
       }
       return true;
@@ -4670,13 +4675,14 @@ export class Game {
       const nearSluice = this.sluices.some((sl) => Math.hypot(sl.x - mt.x, sl.y - mt.y) < 200);
       const n = 2 + Math.floor(Math.random() * 2) + (nearSluice ? 1 : 0);
       const sluiceNote = nearSluice ? ' (đặt gần cống, cá theo dòng vô nhiều hơn)' : '';
-      this.sound.playPickup();
       if (this.hunger < 50) {
         this.eat(20);
+        this.sound.playEat();
         this.player.cash += (n - 1) * 8;
         this.particles.spawnFloatingText('Thu bẫy được ' + n + ' cá thòi lòi: nướng ăn 1 con tại chỗ +20 bụng, còn lại bán $' + ((n - 1) * 8) + sluiceNote, mt.x, mt.y - 50, '#ffb04a', 12);
       } else {
         this.player.cash += n * 8;
+        this.sound.playPickup();
         this.particles.spawnFloatingText('Thu bẫy được ' + n + ' cá thòi lòi, bán được $' + (n * 8) + sluiceNote, mt.x, mt.y - 50, '#e8d07a', 12);
       }
       return true;
@@ -5097,7 +5103,7 @@ export class Game {
       n.state = 'TAKEN';
       this.eat(30);
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 10);
-      this.sound.playPickup();
+      this.sound.playEat();
       this.particles.spawnFloatingText('Mật ong rừng · no bụng, +10 máu', n.x, n.y - 40, '#f0c040', 12);
       return true;
     }
@@ -9504,7 +9510,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.player.health = Math.min(this.player.maxHealth, this.player.health + 25);
     this.eat(30);
     this.heat = Math.max(0, this.heat - 45);
-    this.sound.playPickup();
+    this.sound.playEat();
     this.particles.spawnFloatingText('Uống nước dừa, ăn cơm dừa · +25 máu, đỡ đói', this.player.x, this.player.y - 36, '#9fe8a8', 13);
   }
 
@@ -9725,6 +9731,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const r = Math.random();
       if (r < 0.4) {
         this.eat(20);
+        this.sound.playEat();
         this.particles.spawnFloatingText('Ghé chơi, chủ nhà dọn chén cơm với cá kho mời ăn: +20 bụng', door.x, door.y - 70, '#f0e0b0', 11);
       } else if (r < 0.7) {
         this.player.cash += 8;
@@ -9835,7 +9842,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       fb.sold = true;
       this.pantry.CA += 1;
       this.eat(25);
-      this.sound.playPickup();
+      this.sound.playEat();
       this.particles.spawnFloatingText(`Mua cá tươi buổi sáng: -$5, +1 cá vô bếp, no bụng (còn ${this.morningFish.filter((b) => !b.sold).length} ghe chưa ghé mua)`, fb.x, fb.y - 80, '#e8d07a', 12);
       this.bumpRequest('MARKET');
       return true;
@@ -9870,7 +9877,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       p.cash -= price;
       mb.sold = true;
       this.sound.playPickup();
-      if (mb.kind === 'FOOD') this.eat(45);
+      if (mb.kind === 'FOOD') { this.eat(45); this.sound.playEat(); } // A6-C#1: playPickup tren la tieng mua hang (ca TRE/DAU/SAT); FOOD an them playEat.
       else if (mb.kind === 'TRE') this.village.res.TRE += 3;
       else if (mb.kind === 'DAU') this.village.res.DAU += 2;
       else if (mb.kind === 'SAT') this.village.res.SAT += 2;
@@ -9960,7 +9967,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       vendor.sold = true;
       this.eat(40);
       p.health = Math.min(p.maxHealth, p.health + 10);
-      this.sound.playPickup();
+      this.sound.playEat();
       const dish = ['tô cháo cá nóng hổi', 'ổ bánh mì', 'gói xôi bắp', 'bịch chuối nướng'][Math.floor(Math.random() * 4)];
       this.particles.spawnFloatingText(`Mua ${dish}: -$10, no bụng`, vendor.x, vendor.y - 50, '#e8d07a', 12);
       return true;
@@ -12045,6 +12052,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     } else if (kind === 'GIO') {
       // Đám giỗ: a neighbour's death anniversary, a feast for all, and more strangers at the gate tonight
       this.eat(60);
+      this.sound.playEat();
       this.player.cash += 20;
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 20);
       this.ui.showEventBanner('🍲 Nhà bên có đám giỗ, mời cả xóm ăn. No bụng, được lì xì $20. Tối nay chắc lắm khách lạ ghé...', 5500);
@@ -12052,6 +12060,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // Tết: bánh tét from every kitchen, lì xì in red envelopes, and firecrackers that keep the drowned back at dusk
       this.pantry.GAO += 4;
       this.eat(50);
+      this.sound.playEat();
       this.player.cash += 40;
       this.blessedNight = this.nightNumber + 1;
       this.lucky = true;
@@ -12064,6 +12073,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     } else if (kind === 'TRUNG_THU') {
       // Trung Thu: mooncakes for everyone, and tonight the children carry star lanterns round the square
       this.eat(40);
+      this.sound.playEat();
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 20);
       this.blessedNight = this.nightNumber + 1;
       this.paradeNight = this.nightNumber + 1;
@@ -14591,6 +14601,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const pier = d.pois.find((p) => p.kind === 'GAUGE') ?? { x: v.x + 500, y: v.y + 200 };
     this.procession = { t: 0, x0: pier.x, y0: pier.y, x1: v.x, y1: v.y + 30 };
     this.eat(50);
+    this.sound.playEat();
     this.player.cash += 30;
     this.player.health = Math.min(this.player.maxHealth, this.player.health + 25);
     if (this.doors.length) {
@@ -15859,12 +15870,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const mu = this.mushrooms[i];
       if (!this.player.isDead && Math.hypot(mu.x - this.player.x, mu.y - this.player.y) < 40) {
         this.mushrooms.splice(i, 1);
-        this.sound.playPickup();
         if (this.hunger < 50) {
           this.eat(20);
+          this.sound.playEat();
           this.particles.spawnFloatingText('Hái nấm mối nướng ăn tại chỗ +20 bụng', mu.x, mu.y - 24, '#e8dcc0', 10);
         } else {
           this.player.cash += 8;
+          this.sound.playPickup();
           this.particles.spawnFloatingText('Lượm nấm mối bán $8', mu.x, mu.y - 24, '#e8dcc0', 10);
         }
       }
@@ -15942,7 +15954,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.particles.spawnSplash(px + 14, py, 10);
       if (Math.random() < 0.5) {
         this.eat(12);
-        this.sound.playPickup();
+        this.sound.playEat();
         this.particles.spawnFloatingText('Chụp được con rắn nước trong đám lục bình: +12 bụng', px, py - 50, '#c8e0a0', 11);
       } else if (this.player.takeDamage(6)) {
         this.fear = Math.min(100, this.fear + 6);

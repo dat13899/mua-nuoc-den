@@ -38,6 +38,19 @@ for (const fn of ['playCoin', 'playEat', 'playBuy', 'playQuestReward']) {
   assert.ok(audio.includes(fn + '() {'), 'SoundManager thieu ' + fn);
 }
 must(game, /this\.sound\.playEat\(\);/, 'an sung phai dung playEat');
+// A6-C#1: siet assert C#3 — dem, khong chi kiem tra ton tai 1 playEat
+// (1 cho dung che 20 cho sai o audit 6). Khong con diem eat() nao co
+// playPickup ke ben (+-3 dong) ma khong co playEat ke ben.
+{
+  const gl = game.split('\n');
+  let badEatPickup = 0;
+  gl.forEach((line, i) => {
+    if (!/this\.eat\(/.test(line) || /eat: \(n\) =>/.test(line)) return; // delegate wrapper, khong phai diem an
+    const win = gl.slice(Math.max(0, i - 3), i + 4).join('\n');
+    if (/playPickup\(\)/.test(win) && !/playEat\(\)/.test(win)) badEatPickup++;
+  });
+  assert.strictEqual(badEatPickup, 0, 'eat() kem playPickup ma khong kem playEat phai = 0 (A6-C#1)');
+}
 must(vendors, /ctx\.sound\.playBuy\(\);/, 'mua hang rong phai dung playBuy');
 must(vendors, /ctx\.sound\.playQuestReward\(\);/, 'trung doc dac phai dung playQuestReward');
 must(fishing, /ctx\.sound\.playQuestReward\(\);/, 'ca hiem khung lo phai dung playQuestReward');
