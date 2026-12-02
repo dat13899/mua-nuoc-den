@@ -88,6 +88,8 @@ export class GameAssets {
   pixelHeroV10: SpriteSheetMeta;
   /** Dam dong + Nguoi la v10 ve tay: sheet 64x64 chat 5x4 (mat x9, toc roi x4, tre con x2, dan quan x2, nguoi la x3) */
   pixelCrowdSheet: SpriteSheetMeta;
+  /** Ba Ngoai v10 ve tay (sit0/sit1 + chan dung) — chi dung chan dung cho khung thoai */
+  pixelGrandmaSheet: SpriteSheetMeta;
   pixelZombieSheets: Record<ZombieType, SpriteSheetMeta>;
   pixelBossTyrantSheet: SpriteSheetMeta;
   pixelBossOverlordSheet: SpriteSheetMeta;
@@ -176,6 +178,8 @@ export class GameAssets {
 
     // Dam dong + Nguoi la v10 ve tay (bake PNG tu pxl, chi blit)
     this.pixelCrowdSheet = loadSheet('/assets/pixel/npc_crowd.png', 64, 64, 5, 4);
+    // Ba Ngoai v10 ve tay: sheet 64x64 (3x1: sit0, sit1, portrait) — chan dung khung thoai
+    this.pixelGrandmaSheet = loadSheet('/assets/pixel/npc_grandma.png', 64, 64, 3, 1);
 
     this.pixelProps = {
       barrelFuel: loadImage('/assets/pixel/prop_barrel_fuel.png'),
