@@ -145,13 +145,18 @@ async function runViewport(page, vp, W, H) {
     }
   };
 
-  // LOBBY (truoc deploy): hint chi duoc hien khi thua hon 1 dong.
+  // LOBBY (truoc deploy): hint chi duoc hien khi thua hon 1 dong VA man
+  // thap (<=520px, footer co dinh o day). Betaui-menu: o 521-800px footer
+  // nam trong dong cuon nen pill fixed bottom:84px roi vao giua hang nut
+  // (720: de GIA TRUYEN 138x29 + MO KHOA 4x29) — CSS an pill o do, hang
+  // nut nua hien o mep duoi lam dau hieu cuon thay the.
   let r = await pillProbe(page, { hintSel: '.lobby-scroll-hint', containerSel: '#startDialog', rowSel: 'button' });
   if (r.error) { fail(`${vp} lobby: ${r.error}`); }
   else {
     const shell = await page.evaluate(() => { const e = document.querySelector('.lobby-shell'); return e ? e.scrollHeight - e.clientHeight : -1; });
-    if (shell <= 28 && r.hintVisible) fail(`${vp} lobby: thua chi ${shell}px (<=1 dong) ma hint van hien, de nut (A6-D#1)`);
-    if (shell > 28 && !r.hintVisible) fail(`${vp} lobby: thua ${shell}px ma hint an (mat dau hieu cuon)`);
+    const hintExpected = shell > 28 && H <= 520;
+    if (hintExpected && !r.hintVisible) fail(`${vp} lobby: thua ${shell}px ma hint an (mat dau hieu cuon)`);
+    if (!hintExpected && r.hintVisible) fail(`${vp} lobby: hint hien khi khong duoc phep (thua ${shell}px, cao ${H}px)`);
     if (r.hintVisible && r.maxOver !== '0x0') fail(`${vp} lobby: hint de nut ${r.maxOver} — ${tag('lobby', r)}`);
   }
   // LAB + CODEX tu lobby.

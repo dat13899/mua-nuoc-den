@@ -1403,6 +1403,13 @@ dialog.lobby-dialog:modal {
   }
 }
 
+/* Betaui-menu (loi 1e): man rong nhung thap — nhu 860px o tren. */
+@media (max-height: 820px) {
+  .lobby-shell {
+    justify-content: flex-start;
+  }
+}
+
 .lobby-pane {
   background: rgba(9, 12, 18, 0.76);
   backdrop-filter: blur(12px);
@@ -2489,11 +2496,15 @@ kbd { font-size: 0.85rem; }
 }
 
 /* ---- Lobby ---- */
-dialog.lobby-dialog::backdrop { background: transparent; }
+/* Betaui-menu (loi 1): menu chinh phai co nen du dac — backdrop trong suot +
+   gradient giua 0.25 + pane khong nen de lang song + mua hien xuyen qua chu
+   ("Ben Dau Nguon", "Mua Nuoc Den · Vo Tan", nhan KHUC SONG / MUA NUOC,
+   hang nut duoi). Tang backdrop len 0.72 + blur, gradient giua 0.88. */
+dialog.lobby-dialog::backdrop { background: rgba(6, 5, 4, 0.72); backdrop-filter: blur(8px); }
 .lobby-backdrop {
   background-image:
-    linear-gradient(90deg, rgba(8, 7, 6, 0.94) 0%, rgba(8, 7, 6, 0.82) 30%, rgba(8, 7, 6, 0.25) 58%, rgba(8, 7, 6, 0.55) 100%),
-    linear-gradient(0deg, rgba(8, 7, 6, 0.8) 0%, transparent 35%);
+    linear-gradient(90deg, rgba(8, 7, 6, 0.96) 0%, rgba(8, 7, 6, 0.92) 30%, rgba(8, 7, 6, 0.88) 58%, rgba(8, 7, 6, 0.92) 100%),
+    linear-gradient(0deg, rgba(8, 7, 6, 0.92) 0%, rgba(8, 7, 6, 0.75) 35%);
 }
 .lobby-shell { padding: clamp(20px, 4vh, 48px) clamp(20px, 4vw, 64px); gap: 14px; }
 .lobby-topbar { align-items: flex-end; padding: 0; }
@@ -2502,6 +2513,7 @@ dialog.lobby-dialog::backdrop { background: transparent; }
   border: none;
   padding: 0;
   color: var(--ember);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.9), 0 0 14px rgba(0, 0, 0, 0.85);
   letter-spacing: 0.32em;
   font-family: var(--font-ui);
   font-weight: 600;
@@ -2514,7 +2526,7 @@ dialog.lobby-dialog::backdrop { background: transparent; }
   color: var(--bone);
   text-shadow: 0 0 28px rgba(242, 179, 90, 0.25), 0 4px 0 rgba(0, 0, 0, 0.6);
 }
-.meta-stats-pill { background: none; border: none; gap: 18px; color: var(--bone-dim); }
+.meta-stats-pill { background: rgba(8, 7, 6, 0.72); border: 1px solid rgba(239, 230, 210, 0.12); border-radius: 999px; padding: 6px 14px; gap: 18px; color: var(--bone-dim); }
 .meta-stats-pill strong { color: var(--bone); }
 .lobby-columns { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(20px, 3vw, 56px); align-items: end; }
 @media (max-width: 900px) {
@@ -2522,11 +2534,12 @@ dialog.lobby-dialog::backdrop { background: transparent; }
 }
 .lobby-pane,
 body.river-hud .lobby-pane {
-  background: none;
-  border: none;
-  box-shadow: none;
-  padding: 0;
-  backdrop-filter: none;
+  background: rgba(10, 9, 8, 0.78);
+  border: 1px solid rgba(239, 230, 210, 0.12);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  padding: 14px 16px;
+  backdrop-filter: blur(8px);
 }
 .pane-tag,
 .lobby-pane legend {
@@ -2983,7 +2996,8 @@ dialog .modal-card { max-width: 100%; box-sizing: border-box; }
 
 /* B1: cai dat — the la flex column, vung cuon rieng, footer co dinh duoi. */
 #settingsDialog .modal-card { display: flex; flex-direction: column; overflow: hidden; }
-#settingsDialog .settings-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+#settingsDialog .settings-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scroll-snap-type: y proximity; scroll-padding-top: 12px; }
+#settingsDialog .setting-row, #settingsDialog .settings-save-row { scroll-snap-align: start; }
 #settingsDialog .modal-actions { flex: 0 0 auto; margin-top: 12px; }
 
 /* Audit5-fix-ui (D#7): bang dan — nut DONG duoi fold o 844 (y407-454,
@@ -3024,9 +3038,20 @@ body.build-mode .chat-box { display: none !important; }
    cum tu, dong duoi lom chom. O dai (E, B) wrap trong o cua minh. */
 #pauseDialog .controls-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 18px; }
 
+/* Betaui-menu (loi 2): KHONG dung flex tren li — flex lam text node thanh
+   item nguyen khoi, o o hep 844 hang B xep chong kbd/text/span thanh 4 dong
+   (91px thay vi 2 dong 43px). Giu li block (dong chay inline nhu cu); chi
+   can kbd nowrap + margin 4px de gian chip (J/K/L truoc chi cach ~4px;
+   "1–8 / Cuon" 12px) va .nowrap giu cum "1–5" nguyen (HTML). */
+#pauseDialog .controls-list kbd { white-space: nowrap; margin: 0 4px; }
+.nowrap { white-space: nowrap; }
+
 /* B13: hint cuon lobby — pill co dinh tren footer (footer co dinh o man thap). */
 #startDialog .lobby-scroll-hint { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 6; }
-#startDialog.show-lobby-scroll-hint .lobby-scroll-hint { display: block; }
+/* Betaui-menu (loi 1f): chi hien pill khi footer co dinh (<=520px). */
+@media (max-height: 520px) {
+  #startDialog.show-lobby-scroll-hint .lobby-scroll-hint { display: block; }
+}
 
 /* B15: ban do lon mo — an panel dot, menu nhiem vu, minimap (theo mau
    body.overlay-open cua Audit2 4.1). */
