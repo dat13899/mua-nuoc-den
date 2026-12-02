@@ -106,7 +106,7 @@ assert.equal(startCashFor(500, 2), 500, 'tien giu $500 > san $130: bat dau $500'
 const types = read('src/types.ts');
 must(types, /cashKept: number;/, 'MetaSaveData thieu field cashKept');
 const meta = read('src/meta.ts');
-must(meta, /cashKept: Math\.max\(0, Math\.floor\(parsed\.cashKept \?\? 0\)\)/, 'load() phai chuan hoa cashKept (thieu/am -> 0)');
+must(meta, /cashKept: Math\.max\(0, intOr\(parsed\.cashKept, 0\)\)/, 'load() phai chuan hoa cashKept (thieu/am/la -> 0, A6-F#2: intOr khu ca chuoi/NaN)');
 must(meta, /cashKept: 0,/, 'load() fallback phai co cashKept: 0');
 must(meta, /keepCash\(cash: number\): number/, 'MetaManager thieu keepCash');
 must(meta, /this\.data\.cashKept = kept;/, 'keepCash phai ghi vao data.cashKept');

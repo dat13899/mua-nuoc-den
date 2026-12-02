@@ -1,5 +1,5 @@
 import type { MetaSaveData, MetaUpgradeKey, GameSettings } from './types';
-import { cashKeptFor, defaultRogueMeta, defaultVillageSave, normalizeRogueMeta, normalizeVillageSave } from './bigupdate';
+import { cashKeptFor, clampInt, defaultRogueMeta, defaultVillageSave, intOr, normalizeRogueMeta, normalizeVillageSave } from './bigupdate';
 import { ACHIEVEMENTS } from './achievements';
 
 const STORAGE_KEY = 'zombie_sector04_meta_v2';
@@ -93,8 +93,11 @@ export function migrateSave(parsed: Partial<MetaSaveData>, legacyBest: number): 
   // M10 (mot-map v3): cap hiem noi theo dem — giu so cu, khong reset; tu v3
   // danger leo theo endlessBest (floor/5, cap 10) thay vi +1 theo chuong.
   const fromVersion = typeof parsed.saveVersion === 'number' ? parsed.saveVersion : 1;
+  // A6-F#2: endlessBest la/am/chuoi -> NaN lan vao danger (Math.max(..., NaN) = NaN).
+  // Kep truoc roi moi dung de tinh danger; intOr: khong phai so huu han -> fallback 0.
+  const endlessBest = Math.max(0, intOr(parsed.endlessBest, 0));
   if (fromVersion < 3) {
-    meta.danger = Math.min(10, Math.max(meta.danger, Math.floor((parsed.endlessBest ?? 0) / 5)));
+    meta.danger = Math.min(10, Math.max(meta.danger, Math.floor(endlessBest / 5)));
   }
   // M10: nhat ky loc bo id khong con ton tai (trang chuong 2/3 + ending).
   const rawJournal = Array.isArray(parsed.journal) ? parsed.journal : [];
@@ -120,18 +123,18 @@ export function migrateSave(parsed: Partial<MetaSaveData>, legacyBest: number): 
   };
   const data: MetaSaveData = {
           saveVersion: SAVE_VERSION,
-          highScore: Math.max(legacyBest, parsed.highScore ?? 0),
+          highScore: Math.max(legacyBest, intOr(parsed.highScore, 0)),
           // Audit 9.3: bioShards cung kep >= 0 nhu cashKept (truoc day am van giu).
-          bioShards: Math.max(0, Math.floor(parsed.bioShards ?? 0)),
-          totalKillsAllTime: parsed.totalKillsAllTime ?? 0,
-          totalBossKills: parsed.totalBossKills ?? 0,
-          totalBarrelKills: parsed.totalBarrelKills ?? 0,
+          bioShards: Math.max(0, intOr(parsed.bioShards, 0)),
+          totalKillsAllTime: Math.max(0, intOr(parsed.totalKillsAllTime, 0)),
+          totalBossKills: Math.max(0, intOr(parsed.totalBossKills, 0)),
+          totalBarrelKills: Math.max(0, intOr(parsed.totalBarrelKills, 0)),
           unlockedAchievements: Array.isArray(parsed.unlockedAchievements) ? parsed.unlockedAchievements.filter((id) => ACHIEVEMENTS.some((a) => a.id === id)) : [],
           journal,
-          endlessBest: parsed.endlessBest ?? 0,
+          endlessBest,
           endlessRuns: Array.isArray(parsed.endlessRuns) ? parsed.endlessRuns.slice(0, 5) : [],
           seenTips: Array.isArray(parsed.seenTips) ? parsed.seenTips : [],
-          upgrades: Object.fromEntries(META_UPGRADE_DEFS.map((d) => [d.key, Math.min(d.maxRank, parsed.upgrades?.[d.key] ?? 0)])) as Record<MetaUpgradeKey, number>,
+          upgrades: Object.fromEntries(META_UPGRADE_DEFS.map((d) => [d.key, clampInt(intOr(parsed.upgrades?.[d.key], 0), 0, d.maxRank)])) as Record<MetaUpgradeKey, number>,
           settings: {
             graphicsQuality: parsed.settings?.graphicsQuality ?? DEFAULT_SETTINGS.graphicsQuality,
             shadowsEnabled: parsed.settings?.shadowsEnabled ?? DEFAULT_SETTINGS.shadowsEnabled,
@@ -158,10 +161,10 @@ export function migrateSave(parsed: Partial<MetaSaveData>, legacyBest: number): 
           },
           village,
           meta,
-          cashKept: Math.max(0, Math.floor(parsed.cashKept ?? 0)),
+          cashKept: Math.max(0, intOr(parsed.cashKept, 0)),
           // H6: ky luc EXP — save cu thieu field thi mac dinh (khong can tang saveVersion).
-          playerBestLevel: Math.max(1, Math.floor(parsed.playerBestLevel ?? 1)),
-          playerTotalLevels: Math.max(0, Math.floor(parsed.playerTotalLevels ?? 0)),
+          playerBestLevel: Math.max(1, intOr(parsed.playerBestLevel, 1)),
+          playerTotalLevels: Math.max(0, intOr(parsed.playerTotalLevels, 0)),
   };
   return { data, report };
 }

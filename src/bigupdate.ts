@@ -56,11 +56,11 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-function intOr(v: unknown, fallback: number): number {
+export function intOr(v: unknown, fallback: number): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : fallback;
 }
 
-function clampInt(v: number, lo: number, hi: number): number {
+export function clampInt(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
