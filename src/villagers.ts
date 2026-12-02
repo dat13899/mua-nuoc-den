@@ -172,7 +172,7 @@ function slotOffset(slotIndex: number): { x: number; y: number } {
   return { x: Math.cos(a) * r, y: Math.sin(a) * r * 0.75 };
 }
 
-function makeLook(seed: number, job: Job): Look {
+export function makeLook(seed: number, job: Job): Look {
   const woman = rand(seed, 1) < 0.5;
   const old = rand(seed, 2) < 0.3;
   const picks = JOB_SHIRTS[job];

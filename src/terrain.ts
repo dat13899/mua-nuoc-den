@@ -36,6 +36,18 @@ import { turretStatsForPower } from './tower_stats';
 import { drawPixelText, snapWorldPx } from './palette';
 import { CampfireProp, TreeProp } from './depth_renderer';
 
+// NPC-fix C3: sheet vai dan lang (npc_roles.png) cho dan gac tren thap —
+// load luoi nhu folkSheet() o villagers.ts, fallback ve code cu neu chua san.
+let guardRolesImg: HTMLImageElement | undefined;
+function guardRolesSheet(): HTMLImageElement | undefined {
+  if (typeof Image === 'undefined') return undefined;
+  if (!guardRolesImg) {
+    guardRolesImg = new Image();
+    guardRolesImg.src = '/assets/pixel/npc_roles.png';
+  }
+  return guardRolesImg.complete && guardRolesImg.naturalWidth > 0 ? guardRolesImg : undefined;
+}
+
 export const MAP_CATALOG: MapMeta[] = [
   {
     id: 'BEN_DAU_NGUON',
@@ -1246,19 +1258,32 @@ export class TerrainManager {
       // Rescued villager on guard: a small figure with an old musket that follows its target
       const v = t.villager;
       const face = Math.cos(t.angle) < 0 ? -1 : 1;
-      const r = (c: string, x: number, y: number, w: number, h: number) => {
-        ctx.fillStyle = c;
-        ctx.fillRect(face * x - (face < 0 ? w : 0), y, w, h);
-      };
       const bob = Math.floor(this.animTime * 3 + t.id) % 2 ? 0 : 2;
-      r('#2b2620', -4, -12, 3, 12);
-      r('#2b2620', 1, -12, 3, 12);
-      r(v.shirt, -6, -26 + bob, 12, 14);
-      r('#d8a878', -4, -34 + bob, 8, 8);
-      r('#1a1410', 2, -31 + bob, 2, 2);
-      r(v.hat, -10, -36 + bob, 20, 2);
-      r(v.hat, -6, -38 + bob, 12, 2);
-      r(v.hat, -2, -40 + bob, 4, 2);
+      // NPC-fix C3: dan gac ve bang sheet vai CANH_GAC (hang 0 npc_roles.png),
+      // idle xen ke theo nhip, cao ~52 world dung tren san thap; anh chua load
+      // xong thi roi ve hinh fillRect cu (mau ao/mu tu folkGuardLook).
+      const rolesImg = guardRolesSheet();
+      if (rolesImg) {
+        const col = Math.floor(this.animTime * 0.7 + t.id) % 2;
+        ctx.save();
+        ctx.scale(face, 1);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(rolesImg, col * 64, 0, 64, 64, -26, -52 + bob, 52, 52);
+        ctx.restore();
+      } else {
+        const r = (c: string, x: number, y: number, w: number, h: number) => {
+          ctx.fillStyle = c;
+          ctx.fillRect(face * x - (face < 0 ? w : 0), y, w, h);
+        };
+        r('#2b2620', -4, -12, 3, 12);
+        r('#2b2620', 1, -12, 3, 12);
+        r(v.shirt, -6, -26 + bob, 12, 14);
+        r('#d8a878', -4, -34 + bob, 8, 8);
+        r('#1a1410', 2, -31 + bob, 2, 2);
+        r(v.hat, -10, -36 + bob, 20, 2);
+        r(v.hat, -6, -38 + bob, 12, 2);
+        r(v.hat, -2, -40 + bob, 4, 2);
+      }
       ctx.save();
       ctx.translate(0, -20 + bob);
       ctx.rotate(face > 0 ? t.angle : Math.PI - t.angle);

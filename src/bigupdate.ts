@@ -9,6 +9,7 @@ import type {
   RogueDogId,
   RogueGunId,
   RogueMetaData,
+  VillageFolk,
   VillageSaveData,
   VillageStructure,
   VillageStructureKind,
@@ -145,13 +146,17 @@ export function normalizeVillageSave(raw: unknown): VillageSaveData {
       if (id < 0 || seenIds.has(id)) continue;
       seenIds.add(id);
       const postId = intOr(f.postId, -1);
-      d.folk.push({
+      const rec: VillageFolk = {
         id,
         role: f.role as VillagerRole,
         level: clampInt(intOr(f.level, 1), 1, FOLK_MAX_LEVEL),
         xp: clampInt(intOr(f.xp, 0), 0, FOLK_MAX_XP),
         postId: postId >= 0 && d.structures.some((s) => s.id === postId) ? postId : null,
-      });
+      };
+      // NPC-fix C1: giu lookSeed neu save cu da co (khong gan key undefined —
+      // deepEqual round-trip o check_bigupdate_save phan biet co/khong key).
+      if (typeof f.lookSeed === 'number' && Number.isFinite(f.lookSeed)) rec.lookSeed = f.lookSeed;
+      d.folk.push(rec);
     }
   }
   if (Array.isArray(raw.stored)) {

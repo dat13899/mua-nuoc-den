@@ -548,6 +548,9 @@ export interface VillageFolk {
   level: number;
   /** Kinh nghiem tich luy (cap 2 can 6, cap 3 can 18); tuy chon de save cu van hop le */
   xp?: number;
+  /** Seed ngoai hinh vinh vien (npc-fix C1): dan giu dung nam/nu + mat/toc
+   * qua cac run — chay lai makeLook(seed) moi run thay vi random lai. */
+  lookSeed?: number;
   /** Id cong trinh dan dang dung chan (thap canh, vuon...), null neu chua giao viec */
   postId: number | null;
 }
