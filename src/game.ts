@@ -7547,8 +7547,6 @@ export class Game {
       if (posts.length) f.postId = posts[0].id;
       // Khong co vuon: van lam nong dan, dung o ruong (hoac tam lang).
     }
-    const body = this.folkVillager(folkId);
-    if (body) body.folkRole = f.role;
     this.moveFolkToWork(f);
     this.meta.save();
   }
@@ -9211,7 +9209,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     for (let i = 0; i < v.folk.length && i < this.people.length; i++) {
       const p = this.people[i];
       p.folkId = v.folk[i].id;
-      p.folkRole = v.folk[i].role;
       this.folkHomeSpot.set(v.folk[i].id, { x: p.jx, y: p.jy });
     }
     // H8 2.4: cap lang tinh lai ngay sau khi seed/link dan (8 dan x $25 =

@@ -1,5 +1,5 @@
 import { BossVariant, MapId, OperatorId, WeaponType, ZombieType } from './types';
-import { buildFolkSheets, buildDrownedSheets, buildHeldGuns, folkPortraits } from './sprite_gen';
+import { buildFolkSheets, buildDrownedSheets, buildHeldGuns } from './sprite_gen';
 
 export interface SpriteSheetMeta {
   /** PNG sheet, or a canvas drawn in code (sprite_gen.ts) */
@@ -8,10 +8,6 @@ export interface SpriteSheetMeta {
   frameH: number;
   cols: number;
   rows: number;
-  /** Hand mount + neck row (sheet px, goc tren-trai); mac dinh = FOLK_FRAME — hero 64 co gia tri rieng */
-  handX?: number;
-  handY?: number;
-  neckY?: number;
   /** Solid-colour silhouettes of the whole sheet (code-drawn sheets only) for hit flash and status tints */
   tints?: Partial<Record<'white' | 'ice' | 'fire' | 'mud' | 'blood' | 'soot', HTMLCanvasElement>>;
 }
@@ -25,36 +21,8 @@ function loadImage(src: string, onLoad?: () => void): HTMLImageElement {
   return img;
 }
 
-function loadSheet(src: string, frameW: number, frameH: number, cols: number, rows: number, onLoad?: () => void): SpriteSheetMeta {
-  return { img: loadImage(src, onLoad), frameW, frameH, cols, rows };
-}
-
-/** Silhouette dac mau cua ca sheet (nhu makeSheet trong sprite_gen) — cho hit flash + grime.
-    Mau dung lai literal da co trong src, khong them mau moi. */
-function buildSheetTints(img: HTMLImageElement | HTMLCanvasElement): SpriteSheetMeta['tints'] {
-  const w = (img as HTMLImageElement).naturalWidth || (img as HTMLCanvasElement).width;
-  const h = (img as HTMLImageElement).naturalHeight || (img as HTMLCanvasElement).height;
-  const tints: SpriteSheetMeta['tints'] = {};
-  for (const [k, c] of [
-    ['white', '#fff6e0'],
-    ['ice', '#8fe8f4'],
-    ['fire', '#ff8a3a'],
-    ['mud', '#5e4222'],
-    ['blood', '#3e4a26'],
-    ['soot', '#16120e'],
-  ] as const) {
-    const t = document.createElement('canvas');
-    t.width = w;
-    t.height = h;
-    const tctx = t.getContext('2d');
-    if (!tctx) continue;
-    tctx.drawImage(img, 0, 0);
-    tctx.globalCompositeOperation = 'source-in';
-    tctx.fillStyle = c;
-    tctx.fillRect(0, 0, t.width, t.height);
-    tints[k] = t;
-  }
-  return tints;
+function loadSheet(src: string, frameW: number, frameH: number, cols: number, rows: number): SpriteSheetMeta {
+  return { img: loadImage(src), frameW, frameH, cols, rows };
 }
 
 export class GameAssets {
@@ -84,8 +52,6 @@ export class GameAssets {
   pixelTiles: Partial<Record<MapId, HTMLImageElement>>;
   pixelWalls: Partial<Record<MapId, HTMLImageElement>>;
   pixelOperatorSheets: Record<OperatorId, SpriteSheetMeta>;
-  /** Sprite 64x64 nhan vat chinh (farmer-boy AI) — ghi de VANGUARD trong useRiverFolkArt */
-  pixelHeroFarmerBoy: SpriteSheetMeta;
   pixelZombieSheets: Record<ZombieType, SpriteSheetMeta>;
   pixelBossTyrantSheet: SpriteSheetMeta;
   pixelBossOverlordSheet: SpriteSheetMeta;
@@ -169,9 +135,6 @@ export class GameAssets {
     // G3: lửa trại pixelfx fire/campfire bake 8 khung 64x64 (thay PNG rời cũ 32x26x6)
     this.pixelCampfireSheet = loadSheet('/assets/sheets/fx_campfire_sheet.png', 64, 64, 8, 1);
 
-    // AI-chars-64: hero 64x64 native — tints + portrait build khi anh load xong
-    this.pixelHeroFarmerBoy = loadSheet('/assets/pixel/hero_farmer_boy.png', 64, 64, 8, 2, () => this.finishHeroSheet());
-
     this.pixelProps = {
       barrelFuel: loadImage('/assets/pixel/prop_barrel_fuel.png'),
       barrelCryo: loadImage('/assets/pixel/prop_barrel_cryo.png'),
@@ -190,39 +153,8 @@ export class GameAssets {
   }
 
   /** Replace the operator and enemy sheets with the code-drawn Mùa Nước Đen characters. */
-  /** Build tints + chan dung VANGUARD cho sheet hero 64 (goi khi anh load xong / khi dung). */
-  finishHeroSheet() {
-    const sheet = this.pixelHeroFarmerBoy;
-    if (!sheet || !GameAssets.isReady(sheet.img)) return;
-    if (!sheet.tints) {
-      sheet.tints = buildSheetTints(sheet.img);
-      // Tay cam sung (tay chap o khung ban) + hang co, do tu sprite 64: tay (47,30), co y=40
-      sheet.handX = 16;
-      sheet.handY = 30;
-      sheet.neckY = 40;
-    }
-    const pc = document.createElement('canvas');
-    pc.width = 16;
-    pc.height = 16;
-    const pctx = pc.getContext('2d');
-    if (pctx) {
-      pctx.fillStyle = '#6f9a4a';
-      pctx.fillRect(0, 0, 16, 16);
-      // Idle frame o row 1 col 0: (0,64); crop dau+vai 52x52
-      pctx.drawImage(sheet.img, 6, 64, 52, 52, 0, 1, 16, 16);
-      const url = pc.toDataURL();
-      folkPortraits['VANGUARD'] = url;
-      // HUD cache chi set src 1 lan (ui.ts) — neu HUD da ve chan dung cu thi cap nhat truc tiep
-      const hudImg = document.getElementById('hudOpPortrait') as HTMLImageElement | null;
-      if (hudImg) hudImg.src = url;
-    }
-  }
-
   useRiverFolkArt() {
     this.pixelOperatorSheets = buildFolkSheets();
-    // AI-chars-64: hero mac dinh la farmer-boy 64 (ghi de sheet code-drawn cua VANGUARD)
-    this.pixelOperatorSheets['VANGUARD'] = this.pixelHeroFarmerBoy;
-    this.finishHeroSheet();
     buildHeldGuns(['PISTOL', 'SHOTGUN', 'RIFLE', 'GRENADE_LAUNCHER', 'FLAMETHROWER', 'TESLA_CANNON', 'RAILGUN', 'MINIGUN', 'ROGUE_SHOTGUN', 'ROGUE_RIFLE', 'ROGUE_DUAL', 'ROGUE_CROSSBOW']);
     const drowned = buildDrownedSheets();
     this.pixelZombieSheets = drowned.zombies;
