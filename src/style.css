@@ -2523,10 +2523,20 @@ dialog.lobby-dialog::backdrop { background: rgba(6, 5, 4, 0.72); backdrop-filter
 }
 .lobby-shell { padding: clamp(20px, 4vh, 48px) clamp(20px, 4vw, 64px); gap: 14px; }
 .lobby-topbar { align-items: flex-end; padding: 0; }
+/* Round2-B: badge phai co nen dac + cach tieu de — dau tieng Viet cua
+   tieu de lon (dau huyen/sac tren "Ù"/"Ế", line-height 0.9) tran len
+   tren khoi h1, cham thang vao dong badge, lam trang moa phan tren
+   dau "/" dau tien cua "VÔ TẬN // BẾN ĐẦU NGUỒN". Nen dac + z-index
+   che dau o vung badge, margin-bottom 8px day tieu de xuong khoi tam
+   voi cua dau. */
 .lobby-brand .modal-badge {
-  background: none;
-  border: none;
-  padding: 0;
+  display: inline-block;
+  position: relative;
+  z-index: 2;
+  background: rgba(8, 7, 6, 0.92);
+  border: 1px solid rgba(239, 230, 210, 0.14);
+  padding: 3px 10px;
+  margin-bottom: 8px;
   color: var(--ember);
   text-shadow: 0 1px 0 rgba(0, 0, 0, 0.9), 0 0 14px rgba(0, 0, 0, 0.85);
   letter-spacing: 0.32em;
