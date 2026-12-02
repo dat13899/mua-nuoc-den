@@ -457,17 +457,22 @@ export function updateVillagers(
 
 /** A villager with their own look, walking, working at their trade, chatting or waving.
  *  Baked qua sprite_kit theo (look, nghe, dang, frame) nhu trau/cho: 1 blit thay ~40 fillRect live.
- *  Cao 52 world nhu nguoi choi: toa do ve goc 40 nhan 1.3 roi ve luoi pixel 2 world (x0.65 trong Pix). */
+ *  Cao 52 world o bake (toa do ve goc 40 nhan 1.3); mapscale step 4 scale render than
+ *  x64/52 -> ~64 world = hero, mat v10 giu 1:1, co dat lai o co ao da scale. */
 /** Ve mat v10 (crop dau 32px tu sheet) len tren than dan lang: co (khung y42) dat o co ao.
  *  Toc roi chi ve khi doi kieu so voi toc mac dinh cua mat (toc mac dinh da co trong khung mat). */
-function drawCrowdFace(ctx: CanvasRenderingContext2D, x: number, y: number, faceId: number, hairId: number, flip: boolean, lean: number, top: number) {
+/** mapscale step 4: than dan thuong bake 52 -> render ~64 world (= hero). */
+const VILLAGER_BODY_SCALE = 64 / 52;
+function drawCrowdFace(ctx: CanvasRenderingContext2D, x: number, y: number, faceId: number, hairId: number, flip: boolean, lean: number, top: number, bodyScale = 1) {
   const img = crowdImg;
   if (!img) return;
   const f = CROWD_FACES[faceId] ?? CROWD_FACES[0];
   const h = 42 - f.headTop;
-  // Co (khung y42) dat sau vao co ao 4px: cam che het vien den than, co dat tren co ao
-  const neckY = y + Math.round((-24 + top) * 1.3) + 4;
-  const dx = x - 16 + lean;
+  // Co (khung y42) dat sau vao co ao 4px: cam che het vien den than, co dat tren co ao.
+  // mapscale step 4: co ao da scale x64/52 nen offset co cung x bodyScale; lean cua dau
+  // theo lean than sau scale (lean*1.3 trong bake x bodyScale) de dau nam tren co.
+  const neckY = y + Math.round(((-24 + top) * 1.3 + 4) * bodyScale);
+  const dx = x - 16 + Math.round(lean * 1.3 * bodyScale);
   const dy = neckY - h;
   const prevSmooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
@@ -552,7 +557,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
   else if (working && v.job === 'SQUARE') pose = 'workS|' + sweepQ;
   else pose = 'idle';
   const lk = SKINS.indexOf(L.skin) + '' + SHIRTS.findIndex((s) => s[0] === L.shirt) + (L.pants === '#2a2420' ? 0 : 1) + L.hat + (L.woman ? 1 : 0) + (L.old ? 1 : 0) + L.tall + '|f' + L.faceId + 'h' + L.hairId;
-  footShadow(ctx, x, y, 22, 0.4);
+  footShadow(ctx, x, y, 27, 0.4); // mapscale step 4: bong theo than 64 (22 x 64/52)
   const b = bake('person|' + lk + '|' + v.job + '|' + pose + '|' + blink + '|' + v.look + '|f' + flutQ + '|c' + (v10face ? 1 : 0), 104, 72, 40, 68, (p) => {
     // Goc toa do Pix o mat do x2: chan o (40, 68), 1 px = 1 world; toa do goc 40 x1.3
     const OX = 40;
@@ -746,9 +751,9 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
       R('#c8a050', 6 + lean, armY + 16, 6, 3); // rom choi
     }
   });
-  blit(ctx, b, x, y, v.face < 0, 1);
+  blit(ctx, b, x, y, v.face < 0, VILLAGER_BODY_SCALE); // mapscale step 4: than bake 52 -> ~64 world
   // Mat rieng v10 (mat da 25px, mat 5px) + toc roi, dat co o co ao
-  if (v10face) drawCrowdFace(ctx, x, y, L.faceId, L.hairId, v.face < 0, lean, top);
+  if (v10face) drawCrowdFace(ctx, x, y, L.faceId, L.hairId, v.face < 0, lean, top, VILLAGER_BODY_SCALE);
 }
 
 // ------------------------------------------------------------------ kids and the militia (art pass 11)
