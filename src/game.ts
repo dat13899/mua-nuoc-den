@@ -19266,7 +19266,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
               ctx.fillRect(w.x + 2, w.y - 18, 8, 10);
             }
           } else {
-            drawVillager(ctx, w.x, w.y, 'FISHER', this.runClock, false);
+            drawVillager(ctx, w.x, w.y, 'FISHER', this.runClock, false, true, w.state === 'FOLLOW');
           }
           if (w.state === 'LOST') {
             ctx.fillStyle = '#f0d8a0';

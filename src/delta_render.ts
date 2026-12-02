@@ -844,7 +844,7 @@ export function renderPoi(
     }
     case 'SURVIVOR':
       drawVillager(ctx, x, y, poi.role ?? 'FISHER', time, poi.done);
-      if (!poi.done) sparkle(ctx, x, y - 44, time, '#9fe8a8');
+      if (!poi.done) sparkle(ctx, x, y - 70, time, '#9fe8a8');
       break;
     case 'LANTERN': {
       // A bamboo pole (~2.7 m) with an arm, and a round silk lantern on a cord: dark until lit
@@ -1272,8 +1272,29 @@ export function treeReflectionSprite(
  * A rescued villager at villager scale (2 world units per pixel). Stranded, they stand and wave;
  * back home, each keeps busy at their own trade: the healer pounds herbs in a stone mortar,
  * the fisher mends a net on its frame, the lampwright pastes paper onto lanterns on a pole.
+ * NPC v10: sheet PNG 64x64 ve tay (ngu dan + 6 NPC diem) thay ve code khi anh load xong.
  */
-export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number, role: string, time: number, home: boolean) {
+let fishermanSheetImg: HTMLImageElement | undefined;
+let poiSheetImg: HTMLImageElement | undefined;
+function fishermanSheetFrame(): HTMLImageElement | undefined {
+  if (typeof Image === 'undefined') return undefined;
+  if (!fishermanSheetImg) {
+    fishermanSheetImg = new Image();
+    fishermanSheetImg.src = '/assets/pixel/npc_fisherman.png';
+  }
+  return fishermanSheetImg.complete && fishermanSheetImg.naturalWidth > 0 ? fishermanSheetImg : undefined;
+}
+function poiSheetFrame(): HTMLImageElement | undefined {
+  if (typeof Image === 'undefined') return undefined;
+  if (!poiSheetImg) {
+    poiSheetImg = new Image();
+    poiSheetImg.src = '/assets/pixel/npc_poi.png';
+  }
+  return poiSheetImg.complete && poiSheetImg.naturalWidth > 0 ? poiSheetImg : undefined;
+}
+/** Hang cua moi vai trong npc_poi.png (4 cot: sit/idle, work0, work1, wave) */
+const POI_SHEET_ROW: Record<string, number> = { HEALER: 0, FISHER: 1, COOK: 2, WASH: 3, LAMPWRIGHT: 4, VENDOR: 5 };
+export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number, role: string, time: number, home: boolean, png = true, moving = false) {
   // Bake theo (role, home, frame) nhu dan lang ngoai dong: 1 blit thay ~40 fillRect live.
   // Cao 52 world o mat do x2: toa do ve goc 40 nhan 1.3 (1 px = 1 world).
   const shirt = role === 'HEALER' ? '#7a4a8a' : role === 'LAMPWRIGHT' ? '#8a5a2a' : role === 'COOK' ? '#a84a3a' : role === 'WASH' ? '#3a7a6a' : role === 'VENDOR' ? '#c86a1a' : '#3a5a8a';
@@ -1286,6 +1307,28 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
   const reachQ = Math.round(Math.sin(time * 3) * 2);
   const swayQ = Math.round(Math.sin(time * 2));
   const phase = !home ? 'wave|' + waveQ + '|sway|' + swayQ : role === 'HEALER' ? 'beat|' + beat + '|sway|' + swayQ : role === 'FISHER' ? 'reach|' + reachQ + '|sway|' + swayQ : role === 'COOK' ? 'stir|' + beat + '|sway|' + swayQ : role === 'WASH' ? 'scrub|' + beat + '|sway|' + swayQ : 'beat|' + beat + '|sway|' + swayQ;
+  // NPC v10: blit sheet 64x64 (1:1, chan dat o y); anh chua load xong thi roi xuong ve code cu ben duoi.
+  if (png && POI_SHEET_ROW[role] !== undefined) {
+    if (role === 'FISHER' && !home) {
+      // Ngu dan lang thang: sheet rieng — dung yen chop mat/tho (idle), theo ve lang thi di 4 khung.
+      const f = fishermanSheetFrame();
+      if (f) {
+        const col = moving ? 2 + (Math.floor(time * 6) % 4) : Math.floor(time * 1.5) % 2;
+        footShadow(ctx, x, y, 24);
+        ctx.drawImage(f, col * 64, 0, 64, 64, x - 32, y - 64, 64, 64);
+        return;
+      }
+    } else {
+      const p = poiSheetFrame();
+      if (p) {
+        // Ve lam: sit/idle, work0, work1 xoay theo nhip; chua ve thi wave.
+        const col = !home ? 3 : Math.floor(time * 3) % 3;
+        footShadow(ctx, x, y, 24);
+        ctx.drawImage(p, col * 64, POI_SHEET_ROW[role] * 64, 64, 64, x - 32, y - 64, 64, 64);
+        return;
+      }
+    }
+  }
   footShadow(ctx, x, y, 20);
   const b = bake('villager|' + role + '|' + (home ? 1 : 0) + '|' + phase, 76, 72, 18, 68, (p) => {
     const OX = 18;
@@ -1493,7 +1536,7 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
  * river water keeps dripping off it.
  */
 export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, fake: boolean) {
-  drawVillager(ctx, x, y, 'FISHER', time, false);
+  drawVillager(ctx, x, y, 'FISHER', time, false, false);
   const sw = windSwayQ(time, 0, 1, 2.2) * 2; // P8: den long nguoi la dung dua theo gio
   // the stranger's lantern: a dark frame with a green (fake) or amber (real) flame, baked
   const b = bake(`stranger|lantern|${fake ? 1 : 0}`, 24, 32, 12, 28, (p) => {
