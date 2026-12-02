@@ -30,6 +30,12 @@ assert.ok(zb.includes("this.type === ZombieType.WALKER ||"), 'G1-07: phai liet k
 assert.ok(zb.includes('fillRect(Math.round(headCx - headBarW / 2), headTopY, Math.round(headBarW), 4);'), 'G1-07/R-B#7: vien dau phai day 4px (cu 3px), neo theo dinh dau do tu sprite v2');
 assert.ok(zb.includes('ZOMBIE_NIGHT_EYES'), 'G1-07: vi tri mat/dinh dau dem phai lay tu bang do tu sprite v2');
 
+// --- Boss 2x: sheet boss 64x64 ve 128 world (boss cu 152, zombie-v2 ve 64 = chi cao ngang hero,
+// doc thanh 'hop do co mat', rau/vay 1px khong thay) ---
+assert.ok(zb.includes('const bossDrawScale = this.type === ZombieType.BOSS ? 2 : 1;'), 'Boss 2x: render phai nhan doi kich thuoc ve cho BOSS (TYRANT/OVERLORD)');
+assert.ok((zb.match(/const bossDrawScale/g) || []).length === 2, 'Boss 2x: bossDrawScale phai co o ca render chinh va renderReflection');
+assert.ok(zb.includes('* bossDrawScale;'), 'Boss 2x: drawW/drawH phai nhan bossDrawScale');
+
 // --- A326: overlay chay/dong bang song (pixelfx status/burning + status/frozen) ---
 assert.ok(zb.includes('private renderBurningOverlay'), 'A326: phai co renderBurningOverlay');
 assert.ok(zb.includes('private renderFrozenOverlay'), 'A326: phai co renderFrozenOverlay');
