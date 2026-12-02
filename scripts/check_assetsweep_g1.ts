@@ -36,6 +36,13 @@ assert.ok(zb.includes('this.renderBurningOverlay(ctx, drawW, drawH);'), 'A326: c
 assert.ok(zb.includes('this.renderFrozenOverlay(ctx, drawW, drawH);'), 'A326: dong bang phai ve overlay khi freezeTimer > 0');
 assert.ok(zb.includes("drawTint(ctx, pSheet, 'fire', frame, drawW, drawH, 2, 0.5"), 'A326/R-B#4: tint lua dam 0.5 lam nen flash than (pixelfx flash moi tick)');
 assert.ok(zb.includes("drawTint(ctx, pSheet, 'ice', frame, drawW, drawH, 2, 0.5)"), 'A326: tint bang van giu lam nen lanh than');
+// A6-G#2: overlay chay KHONG duoc ve khung chu nhat strokeRect quanh than
+// (doc thanh khung chon/UI); thay bang luoi lua bam me than (edgeFlames).
+assert.ok(zb.includes('edgeFlames'), 'A6-G#2: renderBurningOverlay phai co luoi lua bam me than (edgeFlames)');
+{
+  const burnFn = zb.slice(zb.indexOf('private renderBurningOverlay'), zb.indexOf('private renderFrozenOverlay'));
+  assert.ok(!burnFn.includes('ctx.strokeRect'), 'A6-G#2: renderBurningOverlay khong duoc chua ctx.strokeRect (khung chu nhat cam)');
+}
 assert.ok(zb.includes('#2de2e6'), 'A326: thanh mau cyan khi dong bang van giu (zombie.ts: HP bar)');
 for (const c of ['#ff5a3c', '#ff8a3a', '#ffd27a', '#ffb84d', '#8a8a70', '#bdeef7', '#6fb8d8']) {
   assert.ok((BASELINE_COLORS['src/zombie.ts'] as string[]).includes(c), `A326: mau overlay ${c} phai la mau da co trong zombie.ts`);

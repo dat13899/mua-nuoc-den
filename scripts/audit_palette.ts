@@ -241,7 +241,9 @@ for (const rel of SH_FILES) {
 }
 // R-B#5 (rescan-fix-graphics): 5 file da gom het #ffffff ve trang am #ece4d2
 // (mau da co san trong palette, tong mau rieng khong tang).
-const WARM_FILES = ['src/critter_sprites.ts', 'src/spirit_sprites.ts', 'src/folk_bosses.ts', 'src/game.ts', 'src/particles.ts'];
+// A6-G#3: noi them 3 file (trap_sprites, villagers, matroi) — 10 literal da gom
+// ve #ece4d2 / #fff6e0 theo ngu canh (muoi -> #ece4d2, anh mat / diem nong / loi lua -> #fff6e0).
+const WARM_FILES = ['src/critter_sprites.ts', 'src/spirit_sprites.ts', 'src/folk_bosses.ts', 'src/game.ts', 'src/particles.ts', 'src/trap_sprites.ts', 'src/villagers.ts', 'src/matroi.ts'];
 for (const rel of WARM_FILES) {
   const t = fs.readFileSync(new URL('../' + rel, import.meta.url).pathname, 'utf8');
   const w = (t.match(/#ffffff\b/gi) ?? []).length;
@@ -251,4 +253,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error('PALETTE LOCK FAIL: ' + f);
   process.exit(1);
 }
-console.log(`palette lock OK: ${distinct.length} mau rieng (nguong ${MAX_DISTINCT}), 0 sh() / 0 #ffffff trong 3 file B#3 + 5 file R-B#5`);
+console.log(`palette lock OK: ${distinct.length} mau rieng (nguong ${MAX_DISTINCT}), 0 sh() / 0 #ffffff trong 3 file B#3 + 8 file R-B#5/A6-G#3`);

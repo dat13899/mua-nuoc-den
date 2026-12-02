@@ -463,8 +463,8 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
     if (!blink) {
       R('#1a1008', 2 + hx + (v.look === -1 ? -2 : 0), hy + 5, 2, 2);
       if (v.look === 1) R('#1a1008', -2 + hx, hy + 5, 2, 2);
-      R('#ffffff', 2 + hx + (v.look === -1 ? -2 : 0), hy + 5, 1, 1); // anh sang trong mat
-      if (v.look === 1) R('#ffffff', -2 + hx, hy + 5, 1, 1);
+      R('#fff6e0', 2 + hx + (v.look === -1 ? -2 : 0), hy + 5, 1, 1); // anh sang trong mat
+      if (v.look === 1) R('#fff6e0', -2 + hx, hy + 5, 1, 1);
     }
     R(L.hair, -3 + hx, hy + 4, 3, 1); // long may
     R(L.hair, 1 + hx, hy + 4, 3, 1);
@@ -639,7 +639,7 @@ export function drawKidSprite(ctx: CanvasRenderingContext2D, x: number, y: numbe
     p.rect(3, 6, 2, 1, '#7a2a20'); // mieng
     p.px(3, 4, '#1a1008'); // mat
     p.px(5, 4, '#1a1008');
-    p.px(3.5, 4, '#ffffff'); // anh sang trong mat
+    p.px(3.5, 4, '#fff6e0'); // anh sang trong mat
     p.px(2, 4, '#1a1410'); // toc mai hai ben
     p.px(6, 4, '#1a1410');
     p.px(4, 9, '#fff8ec'); // cuc ao thu hai

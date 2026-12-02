@@ -513,7 +513,10 @@ export class ParticleSystem {
   spawnExplosion(x: number, y: number, radius: number = 150, isToxic: boolean = false) {
     // G3 A303: sheet pixelfx explosions/small-explosion bake du 16 khung;
     // ban doc dung sheet toxic rieng (ramp xanh #4ade80/#22c55e).
-    this.spriteVfx.push({ x, y, size: radius * 1.95, age: 0, duration: 0.64, kind: isToxic ? 'toxic' : 'explosion' });
+    // A6-G#1: no doc keo dai 1,6s (no thuong 0,64s) — bong bong + khoi xanh boc
+    // CHAM, vet loang tren dat luu lai ~1,1s (khung 5-15); sau do dia acid
+    // chemistry (CHEM_ACID 9s, game.ts) tiep tuc giu vet doc tren dat.
+    this.spriteVfx.push({ x, y, size: radius * 1.95, age: 0, duration: isToxic ? 1.6 : 0.64, kind: isToxic ? 'toxic' : 'explosion' });
     this.shockwaves.push({
       x,
       y,
