@@ -135,8 +135,43 @@ function checkSheet(file: string, fw: number, fh: number, cols: number, rows: nu
 }
 
 // A303/A304: no + cryo du 16 khung co noi dung (truoc day khung 9-15 trong hoan toan)
-checkSheet('fx_explosion_sheet.png', 128, 128, 8, 2, FIRE, 40, 'A303 no');
-checkSheet('fx_explosion_toxic_sheet.png', 128, 128, 8, 2, TOXIC, 40, 'A303 no doc');
+const explImg = checkSheet('fx_explosion_sheet.png', 128, 128, 8, 2, FIRE, 40, 'A303 no');
+const toxImg = checkSheet('fx_explosion_toxic_sheet.png', 128, 128, 8, 2, TOXIC, 40, 'A303 no doc');
+// A6-G#1: no doc KHONG duoc la recolor 1:1 cua no thuong — mask alpha moi khung
+// phai khac ro (IoU TB < 0.25, max < 0.4; truoc fix IoU = 1.000 moi khung);
+// vet loang xanh phai luu lai tren dat o khung cuoi (f12-15: >= 500 px duc vung y>=96).
+function frameMaskIoU(imgA: { w: number; h: number; data: Uint8Array }, imgB: { w: number; h: number; data: Uint8Array }, fw: number, fh: number, fi: number, cols: number): number {
+  const ax = (fi % cols) * fw; const ay = Math.floor(fi / cols) * fh;
+  let inter = 0; let union = 0;
+  for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+    const a = imgA.data[((ay + y) * imgA.w + ax + x) * 4 + 3] >= 128;
+    const b = imgB.data[((ay + y) * imgB.w + ax + x) * 4 + 3] >= 128;
+    if (a && b) inter++;
+    if (a || b) union++;
+  }
+  return union === 0 ? 1 : inter / union;
+}
+function frameBottomOpaque(img: { w: number; h: number; data: Uint8Array }, fw: number, fh: number, fi: number, cols: number, y0: number): number {
+  const fx = (fi % cols) * fw; const fy = Math.floor(fi / cols) * fh;
+  let n = 0;
+  for (let y = y0; y < fh; y++) for (let x = 0; x < fw; x++) {
+    if (img.data[((fy + y) * img.w + fx + x) * 4 + 3] >= 128) n++;
+  }
+  return n;
+}
+{
+  const ious: number[] = [];
+  for (let f = 0; f < 16; f++) ious.push(frameMaskIoU(toxImg, explImg, 128, 128, f, 8));
+  const mean = ious.reduce((s, v) => s + v, 0) / ious.length;
+  const max = Math.max(...ious);
+  assert.ok(mean < 0.25, `A6-G#1: no doc vs no thuong IoU TB ${mean.toFixed(3)} (>= 0.25) — gan nhu recolor`);
+  assert.ok(max < 0.4, `A6-G#1: no doc vs no thuong IoU max ${max.toFixed(3)} (>= 0.4) — co khung trung silhouette`);
+  for (let f = 12; f < 16; f++) {
+    const n = frameBottomOpaque(toxImg, 128, 128, f, 8, 96);
+    assert.ok(n >= 500, `A6-G#1: vet loang khung f${f} chi ${n} px duc vung dat (< 500)`);
+  }
+  console.log(`  A6-G#1: no doc vs no thuong IoU TB ${mean.toFixed(3)} / max ${max.toFixed(3)}, vet loang f12-15 >= 500 px dat`);
+}
 checkSheet('fx_cryo_sheet.png', 128, 128, 8, 2, CRYO, 40, 'A304 cryo');
 // A328: phuoc/nguyen du 16 khung
 checkSheet('fx_bless_sheet.png', 128, 68, 8, 2, BLESS, 40, 'A328 phuoc');
@@ -171,4 +206,4 @@ assert.ok(read('src/weather.ts').includes('const step = layer === 2 ? 1 : 2;'), 
 assert.ok(read('src/atmosphere.ts').includes('ctx.fillRect(Math.round(f.x), Math.round(f.y), 3, 3);'), 'dom dom chua tang len 3px');
 assert.ok(terrain.includes("ctx.globalCompositeOperation = 'lighter'"), 'phan chieu lua trai chua co luot lighter tang sang');
 
-console.log('check_assetsweep_g3 OK: no/cryo/bless/curse du 16 khung, lua trai 8 khung khac nhau, pixelfx da wire, khoi mem');
+console.log('check_assetsweep_g3 OK: no/cryo/bless/curse du 16 khung, lua trai 8 khung khac nhau, pixelfx da wire, khoi mem, no doc silhouette rieng (A6-G#1)');

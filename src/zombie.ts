@@ -917,8 +917,8 @@ export class Zombie {
   }
 
   // A326 — overlay trang thai "song" (theo pixelfx status/burning + status/frozen):
-  // lua: luoi lua 3-4px o 6 diem nong + khoi day + tia lua + vien cam nhap
-  // nhay theo tick flare 0,6s, bung len moi 0,6s (tick flare);
+  // lua: luoi lua 3-4px o 6 diem nong + khoi day + tia lua + luoi lua bam me than
+  // (A6-G#2: bo khung chu nhat strokeRect — doc thanh khung chon/UI)
   // bang: duong xi bang moc tu vien ngoai + cot bang o chan + tuyet tren dau/vai
   // + bang treo duoi cam/tay + hoi tho + run moi ~1s. Ve bang fillRect trong khong
   // gian cuc bo cua render() (goc 0,0 = chan, y am huong len), chi dung mau da co
@@ -939,14 +939,28 @@ export class Zombie {
     // Flare moi 0,6s: lua bung len roi diu (exp decay theo pha tick)
     const tickPh = (t % 0.6) / 0.6;
     const flare = Math.exp(-tickPh / 0.18);
-    // R-B#4: vien cam nhap nhay theo tick 0,6s — khung nong quanh than,
-    // mo theo flare (mo nhat dung luc lua bung, mo dan khi lua diu)
-    ctx.save();
-    ctx.globalAlpha = 0.25 + 0.55 * flare;
-    ctx.strokeStyle = '#ff8a3a';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-Math.round(drawW / 2) - 1, -drawH - 1, drawW + 2, drawH + 2);
-    ctx.restore();
+    // A6-G#2: BO strokeRect vien cam quanh than — khung chu nhat cam nhap nhay
+    // doc thanh khung chon/UI (giong reticle ket lieu), trong khi dong bang
+    // khong co khung tuong tu nen 2 trang thai lech ngon ngu hinh. Thay bang
+    // luoi lua BAM SAT contour than: 4 luoi o me trai/phai, cao theo flare,
+    // mo nhat dung luc lua bung — van doc la "dang chay" o 1x, khong tao hinh khung.
+    const hw = Math.round(drawW / 2);
+    const edgeFlames = [
+      { x: -hw - 1, y: top + Math.round(drawH * 0.32), ph: 0.9 },
+      { x: hw - 2, y: top + Math.round(drawH * 0.48), ph: 2.4 },
+      { x: -hw - 1, y: top + Math.round(drawH * 0.66), ph: 4.1 },
+      { x: hw - 2, y: top + Math.round(drawH * 0.78), ph: 5.5 },
+    ];
+    for (const ef of edgeFlames) {
+      const eflick = 0.8 + 0.2 * Math.sin(t * 13 + ef.ph * 5);
+      const eh = Math.max(4, Math.round((5 + 3 * flare) * eflick));
+      ctx.fillStyle = '#ff8a3a';
+      ctx.fillRect(ef.x, ef.y - eh, 3, eh);
+      ctx.fillStyle = '#ff5a3c';
+      ctx.fillRect(ef.x, ef.y - 4, 3, 4);
+      ctx.fillStyle = '#ffd27a';
+      ctx.fillRect(ef.x + 1, ef.y - eh - 1, 1, 3);
+    }
     for (const sp of spots) {
       const flick = 0.8 + 0.2 * Math.sin(t * 13 + sp.ph * 5);
       const h = Math.max(4, Math.round((5 + 3 * flare) * flick));

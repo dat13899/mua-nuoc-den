@@ -83,9 +83,9 @@ export class MaTroi {
       p.px(2, 2, '#8fe8d8'); // ngon lua sang trong
       p.px(1, 4, '#2a8a78'); // duoi lua mo phia duoi
       p.fx(1, 3, 1, 1, '#e0fff4');
-      p.fx(2, 3, 1, 1, '#ffffff'); // loi trang nong nhat
+      p.fx(2, 3, 1, 1, '#fff6e0'); // loi trang nong nhat
       p.px(2.5, 1.5, '#a8f0e0'); // tia lua trong
-      p.fx(1.5, 2.5, 0.5, 0.5, '#ffffff'); // tia sang loi
+      p.fx(1.5, 2.5, 0.5, 0.5, '#fff6e0'); // tia sang loi
       p.px(3.5, 0.5, '#5fd8c0'); // ngon lua tach ra
     });
     blit(ctx, fb, cx, cy + 4, false, 1);

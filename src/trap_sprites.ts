@@ -384,13 +384,13 @@ export function drawSaltLine(ctx: Ctx, x: number, y: number, n: number, rot: boo
     for (let k = 0; k < n; k++) {
       const o = -36 + k * 8;
       if (rot) {
-        p.rect(19, 2 + o / 2, 2, 1, k % 2 ? '#e8e8e0' : '#ffffff');
+        p.rect(19, 2 + o / 2, 2, 1, k % 2 ? '#e8e8e0' : '#ece4d2');
         p.rect(20, 2 + o / 2 + 1, 1, 1, '#c8c8c0');
-        p.px(19.5, 2 + o / 2 + 0.5, '#ffffff'); // hat muoi nho
+        p.px(19.5, 2 + o / 2 + 0.5, '#ece4d2'); // hat muoi nho
       } else {
-        p.rect(2 + o / 2, 1, 2, 1, k % 2 ? '#e8e8e0' : '#ffffff');
+        p.rect(2 + o / 2, 1, 2, 1, k % 2 ? '#e8e8e0' : '#ece4d2');
         p.rect(2 + o / 2 + 1, 2, 1, 1, '#c8c8c0');
-        p.px(2 + o / 2 + 0.5, 1.5, '#ffffff'); // hat muoi nho
+        p.px(2 + o / 2 + 0.5, 1.5, '#ece4d2'); // hat muoi nho
       }
     }
   });
@@ -609,7 +609,7 @@ export function drawLightningRod(ctx: Ctx, x: number, y: number, hot: boolean) {
     p.rect(5, 7, 1, 30, '#9aaa4a');
     for (let yy = -56; yy < -4; yy += 6) p.rect(4, 37 + yy / 2, 4, 1, hot ? '#ffe0a0' : '#c87a3a');
     p.rect(5, 2, 2, 5, '#3a3a42');
-    p.rect(6, 1, 1, 2, hot ? '#ffffff' : '#8a8a92');
+    p.rect(6, 1, 1, 2, hot ? '#fff6e0' : '#8a8a92');
     if (hot) p.rect(2, 0, 8, 2, 'rgba(200, 230, 255, 0.6)');
     p.px(5.5, 20, '#a87a3a'); // su cach dien
     p.px(5.5, 30, '#8a5a2a'); // vet ri day dong
