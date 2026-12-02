@@ -132,7 +132,7 @@ import { GhostBoat } from './ghostboat';
 import { renderNest as renderWaspNest, renderSwarm, type Nest as WaspNest, type Swarm } from './hornets';
 import { MELEE, MELEE_ORDER, MELEE_MAX_LV, meleeCost, renderSwing, type MeleeId } from './melee';
 import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
-import { placeVillagers, updateVillagers, drawPerson, drawPersonReflection, drawKidSprite, drawMilitiaSprite, newVillager, setCrowdSheet, type Villager, type Door, type Job } from './villagers';
+import { placeVillagers, updateVillagers, drawPerson, drawPersonReflection, drawKidSprite, drawMilitiaSprite, makeLook, newVillager, setCrowdSheet, type Villager, type Door, type Job } from './villagers';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, renderMarketBoatReflection, MARKET_GOODS, type MarketBoat } from './market';
@@ -9207,17 +9207,24 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const cap = folkCap(v.level, this.savedNhaDanCount());
       const n = Math.min(cap, this.people.length);
       for (let i = 0; i < n; i++) {
-        v.folk.push({ id: v.nextId++, role: 'DAN_THUONG', level: 1, xp: 0, postId: null });
+        v.folk.push({ id: v.nextId++, role: 'DAN_THUONG', level: 1, xp: 0, postId: null, lookSeed: Math.random() * 100 });
       }
       if (n > 0) this.meta.save();
     }
     this.folkHomeSpot.clear();
+    // NPC-fix C1: ngoai hinh dan co dinh qua cac run — seed vinh vien tren
+    // VillageFolk; chay lai makeLook moi run thay vi giu look_ random.
+    let folkSeedDirty = false;
     for (let i = 0; i < v.folk.length && i < this.people.length; i++) {
       const p = this.people[i];
-      p.folkId = v.folk[i].id;
-      p.folkRole = v.folk[i].role;
-      this.folkHomeSpot.set(v.folk[i].id, { x: p.jx, y: p.jy });
+      const f = v.folk[i];
+      p.folkId = f.id;
+      p.folkRole = f.role;
+      if (f.lookSeed === undefined) { f.lookSeed = p.seed; folkSeedDirty = true; }
+      p.look_ = makeLook(f.lookSeed, p.job);
+      this.folkHomeSpot.set(f.id, { x: p.jx, y: p.jy });
     }
+    if (folkSeedDirty) this.meta.save();
     // H8 2.4: cap lang tinh lai ngay sau khi seed/link dan (8 dan x $25 =
     // $200 -> cap 2) thay vi cho toi luc xay/do cong trinh dau tien; silent
     // vi day la trang thai khoi tao dung, khong phai len cap trong luc choi.
@@ -9234,7 +9241,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const add = Math.min(n, Math.max(0, cap - v.folk.length));
     if (add <= 0) return;
     for (let k = 0; k < add; k++) {
-      v.folk.push({ id: v.nextId++, role: 'DAN_THUONG', level: 1, xp: 0, postId: null });
+      v.folk.push({ id: v.nextId++, role: 'DAN_THUONG', level: 1, xp: 0, postId: null, lookSeed: Math.random() * 100 });
     }
     this.meta.save();
     // Audit 11.3: dan moi toi -> nhat ky dem nay co cau bien the.
@@ -18234,6 +18241,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const firesidePos = this.dayCycle.isNight && this.people.some((v) => v.state !== 'TAKEN') && lifeFire && this.camera.isVisible(lifeFire.x, lifeFire.y, 120)
       ? { x: lifeFire.x, y: lifeFire.y + 26 }
       : null;
+    // NPC-fix C2: Ba Ngoai ngoi ghe bap benh ben bep lua chung (kind 96) —
+    // ngay + dem, doi dien bep voi ba nau an (cookPos o -46, ba o +58).
+    const grandmaPos = lifeFire && this.camera.isVisible(lifeFire.x, lifeFire.y, 120)
+      ? { x: lifeFire.x + 58, y: lifeFire.y + 30 }
+      : null;
 
     // Layer 3: Zero-GC Y-Sorted Depth Queue (Walls, Props, Campfires, Trees, Zombies & Player ordered by footY)
     this.depthQueue.begin();
@@ -19113,6 +19125,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         [86, this.vendors.pos.caPhe], [87, this.vendors.pos.kemOng], [88, this.vendors.pos.xoiLady],
         [92, this.riceCart],
         [93, cookPos], [94, washPos],
+        [96, grandmaPos],
       ];
       for (const [kind, ref] of plazaSpots) if (ref && this.camera.isVisible(ref.x, ref.y, 90)) this.depthQueue.push(ref.y, kind, ref);
     this.depthQueue.sortAndIterate((item) => {
