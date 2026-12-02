@@ -122,12 +122,17 @@
 }
 
 .meter-label {
-  /* A#17: "SỢ 100" phai vua 1 dong (cu 34px thi "SỢ 73" rot 2 dong). */
-  flex: 0 0 46px;
+  /* A#17: "SỢ 100" phai vua 1 dong (cu 34px thi "SỢ 73" rot 2 dong).
+     BetaUI: 46px -> 56px — "SỢ 100" do that 49.6px o font du phong (rong
+     nhat), tran 3.6px sang thanh; 56px vua het 3 font (VT323 42.8 /
+     Be Vietnam Pro 45.8 / du phong 49.6) va cho NẮNG/BỤNG tho them. */
+  flex: 0 0 56px;
   white-space: nowrap;
   font-family: var(--font-display);
   font-size: 15px;
   line-height: 1.1;
+  /* BetaUI: vien den de nhan doc duoc tren nen panel mo. */
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.9);
 }
 
 #fearRow .meter-label {
@@ -221,6 +226,15 @@
   height: 6px;
 }
 
+/* BetaUI: so giap co vien den de doc duoc ngay ca khi dan lang di qua
+   phia sau (nen panel 0.72 van de sprite sang mau lo mo). */
+#vitals .vital-value {
+  text-shadow:
+    1px 1px 0 #000,
+    -1px 0 0 #000,
+    0 -1px 0 #000;
+}
+
 #vitals .armor-track .armor-fill {
   height: 100%;
 }
@@ -234,6 +248,14 @@
   font-family: var(--font-display);
   color: var(--hud-text);
   pointer-events: none;
+  /* BetaUI: nen panel dac (cung ngon ngu pill HUD) — truoc day cum vitals
+     trong suot nen dan lang di qua phia sau de len chu "60 / 60" va nhan
+     NẮNG/BỤNG (loi 2 + 3). Panel cung cho nhan them 10px dem trai. */
+  background: var(--hud-panel);
+  border: 2px solid var(--hud-gold-strong);
+  border-radius: 6px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  padding: 8px 10px;
 }
 
 #vitals .vital-row {
@@ -546,6 +568,9 @@ body.quest-open #skills {
   font-size: 13px;
   color: #cfc4a0;
   letter-spacing: 1px;
+  /* BetaUI: "MÌN 2" khong duoc tach dong — truoc day "2" rot xuong dong
+     2, nam dung dinh duoi kim cuong, sat o sung lon (loi 4). */
+  white-space: nowrap;
 }
 
 .dia.active {
@@ -587,6 +612,12 @@ body.quest-open #skills {
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
+  /* BetaUI: kim cuong lon 76px xoay 45 do tran visual ~15.75px moi ben,
+     o MIN 46px tran ~9.5px — khe layout 10px thi 2 kim cuong de nhau
+     ~15px, o lon che dinh phai o MIN (loi 4). margin-left 20px -> khe
+     layout 30px, khe visual ~5px. #skills rong them 20px ve ben trai,
+     mep phai (right:32px) va cap khong doi. */
+  margin-left: 20px;
 }
 
 .bigWrap .cap {
@@ -594,9 +625,11 @@ body.quest-open #skills {
      cap 168px rong hon o lon 76px, de trong flow thi #skills rong 448px
      va o thoi trai nhat cham dock o arena (12 o).
      A4-HUD (A8): z-index 2 de cap-fire khong bi dinh kim cuong cua o
-     sung lon de giua dong chu. */
+     sung lon de giua dong chu.
+     BetaUI: right 0 -> 8px — chu ∞ (ky tu cuoi) lui khoi mep phai them
+     8px (loi 4: ∞ sat mep, chi thay mot nua). */
   position: absolute;
-  right: 0;
+  right: 8px;
   bottom: 100%;
   z-index: 2;
   width: max-content;
@@ -809,12 +842,17 @@ body.quest-open #skills {
 }
 
 /* ---------- mep duoi cung: thanh EXP full-width (H6 noi du lieu) ---------- */
+/* BetaUI: 16px -> 22px — chu 15px/line-height 21.75px (font du phong)
+   can giua trong thanh 16px thi day muc chu xuong 2.1px duoi viewport,
+   bi #gameStage (overflow:hidden) cat nua duoi chu o MOI co (loi 1).
+   22px vua muc 20px cua font rong nhat, con du 1px moi ben; span
+   line-height:1 de hop chu khong day xuong nua. */
 #expbar {
   position: absolute;
   left: 0;
   bottom: 0;
   width: 100%;
-  height: 16px;
+  height: 22px;
   z-index: 7;
   background: #14100c;
   border-top: 2px solid var(--hud-mud);
@@ -834,6 +872,7 @@ body.quest-open #skills {
   top: 50%;
   transform: translate(-50%, -50%);
   font-size: 15px;
+  line-height: 1;
   letter-spacing: 2px;
   color: #fff;
   text-shadow: 1px 1px 0 #000;
@@ -917,8 +956,9 @@ body.quest-open #skills {
     gap: 10px;
     padding: 5px 10px 4px;
     /* H9: ha tu bottom 28px xuong 18px — khe voi thanh EXP con 2px (xem
-       ghi chu o #hudBottom). */
-    bottom: 18px;
+       ghi chu o #hudBottom).
+       BetaUI: thanh EXP cao 22px (loi 1) nen nang len 24px de giu khe 2px. */
+    bottom: 24px;
   }
 
   .hotbar-item {
@@ -1029,8 +1069,9 @@ body.quest-open #skills {
     /* H5: man thap dock cung len hang 2 nhu desktop. */
     /* H9: ha tu 81px xuong 57px — cum day (dock 40 + hotbar 36 + EXP 16)
        chi vua trong 97.5px duoi vach 75% (y 292.5 o 390): khe giua cac hang
-       con 2px. Chi ap dung man thap; desktop giu nguyen. */
-    bottom: 57px;
+       con 2px. Chi ap dung man thap; desktop giu nguyen.
+       BetaUI: EXP 16 -> 22px nen nang len 63px de giu nguyen cac khe. */
+    bottom: 63px;
   }
 
   /* H5: man thap banh skill nho hon (plan 4.8) — o thoi 38px, o lon 60px,
@@ -1038,8 +1079,9 @@ body.quest-open #skills {
   #skills {
     gap: 3px;
     /* H9: ha theo hotbar (28px -> 18px) de day banh skill thang hang voi
-       hotbar nhu desktop. */
-    bottom: 18px;
+       hotbar nhu desktop.
+       BetaUI: thanh EXP cao 22px (loi 1) nen nang len 24px de giu khe 2px. */
+    bottom: 24px;
     /* Rescan-fix-ui (R-D#5): o lon 54px xoay 45 do tran ~11px khoi
        khung nen right:16px chi con bien thuc 5px o 844 — tang len
        28px de bien thuc ~17px (dock van du cho: do rieng o duoi). */
@@ -1075,6 +1117,12 @@ body.quest-open #skills {
      cap bat dau y234 o 844). Ten/dan van hien o o dock dang chon. */
   .bigWrap .cap {
     display: none;
+  }
+
+  /* BetaUI: nhu desktop — kim cuong lon 54px tran visual ~11.2px, o MIN
+     38px tran ~7.9px, khe layout 6px thi de nhau ~13px (loi 4). */
+  .bigWrap {
+    margin-left: 20px;
   }
 
   .skill-charms {
