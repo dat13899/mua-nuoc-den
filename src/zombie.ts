@@ -401,7 +401,15 @@ export class Zombie {
     this.maxHealth = Math.round(this.config.maxHealth * healthScale * eliteHpMult * armorMult);
     this.health = this.maxHealth;
     this.radius = affix !== 'NONE' ? Math.round(this.config.radius * 1.15) : this.config.radius;
-    this.baseSpeed = affix === 'SHOCK' ? this.config.speed * 1.2 : this.config.speed;
+    // A6-C#1: SHOCK khong nhan toc cho RUNNER — 202 x 1,2 x nightSpeedMult(2)
+    // = 254,5 > 250 (toc chay nguoi choi), lach qua bao dam kite cua R-A#1
+    // (chi khoa toc base). Cac loai khac giu x1,2: CLIMBER SHOCK dem 8 chi
+    // 220 < 250; DIVER duoi nuoc / CHARGER trong cu huc la chu y + co
+    // telegraph. SHOCK RUNNER van giu HP tinh anh x1,75, radius x1,15 va
+    // aura cyan — van la tinh anh nguy hiem, chi khong nhanh hon nguoi choi.
+    // (Trong code hien tai SHOCK khong co hieu ung "giat dien" nao khac
+    // ngoai toc + aura, nen khong co gi khac de giu lai cho RUNNER.)
+    this.baseSpeed = affix === 'SHOCK' && type !== ZombieType.RUNNER ? this.config.speed * 1.2 : this.config.speed;
     this.currentSpeed = this.baseSpeed;
     if (type === ZombieType.SUMMONER || (type === ZombieType.BOSS && bossVariant === 'OVERLORD')) {
       this.tendrilChain = new VerletChain(5, 8.5, 0.85);
