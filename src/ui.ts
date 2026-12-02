@@ -1579,7 +1579,7 @@ export class UIController {
           content.appendChild(card);
         }
       } else {
-        // First frame of each 4-frame pixel sheet
+        // First frame of each 5-frame v2 pixel sheet (idle0)
         const spriteMap: Record<string, string> = {
           WALKER: 'zom_walker.png',
           RUNNER: 'zom_runner.png',
@@ -1588,6 +1588,14 @@ export class UIController {
           SPITTER: 'zom_spitter.png',
           STALKER: 'zom_stalker.png',
           SUMMONER: 'zom_summoner.png',
+          SWIMMER: 'zom_swimmer.png',
+          GRABBER: 'zom_grabber.png',
+          DIVER: 'zom_diver.png',
+          CLIMBER: 'zom_climber.png',
+          BURROWER: 'zom_burrower.png',
+          WISP: 'zom_wisp.png',
+          CHARGER: 'zom_charger.png',
+          THROWER: 'zom_thrower.png',
           BOSS: 'boss_tyrant.png',
         };
         for (const z of Object.values(ZOMBIE_DEFINITIONS)) {
@@ -1595,7 +1603,7 @@ export class UIController {
           card.className = 'armory-item';
           card.innerHTML = `
             <div class="armory-lead">
-              ${drownedThumbs[z.type] ? `<img class="codex-thumb sprite" src="${drownedThumbs[z.type]}" alt="" width="48" height="48" style="image-rendering: pixelated; object-fit: contain" />` : `<span class="codex-thumb sprite" style="background: url('/assets/pixel/${spriteMap[z.type] ?? 'zom_walker.png'}') 0 50% / 400% auto no-repeat content-box; image-rendering: pixelated"></span>`}
+              ${drownedThumbs[z.type] ? `<img class="codex-thumb sprite" src="${drownedThumbs[z.type]}" alt="" width="48" height="48" style="image-rendering: pixelated; object-fit: contain" />` : `<span class="codex-thumb sprite" style="background: url('/assets/pixel/${spriteMap[z.type] ?? 'zom_walker.png'}') 0 50% / 500% auto no-repeat content-box; image-rendering: pixelated"></span>`}
               <div class="armory-info">
                 <h2>${z.name}</h2>
                 <p>${z.description}<br/>Máu ${z.maxHealth} · Tốc độ ${z.speed} · Thưởng $${z.cashValue} và ${z.bioValue} ngọc</p>

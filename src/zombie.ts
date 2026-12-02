@@ -285,6 +285,28 @@ export const NIGHT_EYE_COLOR: Record<ZombieType, string> = {
   [ZombieType.BOSS]: '#ff5a3c',
 };
 
+/** Vi tri mat dem + dinh dau do tu sprite v2 (zombie-v2-scripts/eyes-v2.json, grid idle0).
+    eyes: tam 2 mat, toa do frame 64x64 (goc tren-trai); top: ymin bbox (dinh dau).
+    Boss co trong bang cho du Record, nhung renderNightGlow bo qua BOSS. */
+const ZOMBIE_NIGHT_EYES: Record<ZombieType, { eyes: [number, number][]; top: number }> = {
+  [ZombieType.WALKER]: { eyes: [[28, 17], [36, 18]], top: 7 },
+  [ZombieType.RUNNER]: { eyes: [[27, 15], [35, 16]], top: 5 },
+  [ZombieType.TANK]: { eyes: [[28, 17], [36, 18]], top: 7 },
+  [ZombieType.EXPLODER]: { eyes: [[29, 17], [36, 18]], top: 7 },
+  [ZombieType.SPITTER]: { eyes: [[18, 24], [25, 25]], top: 11 },
+  [ZombieType.STALKER]: { eyes: [[30, 17], [35, 17]], top: 5 },
+  [ZombieType.SUMMONER]: { eyes: [[30, 16], [35, 16]], top: 4 },
+  [ZombieType.SWIMMER]: { eyes: [[28, 16], [36, 17]], top: 7 },
+  [ZombieType.GRABBER]: { eyes: [[27, 15], [35, 16]], top: 5 },
+  [ZombieType.DIVER]: { eyes: [[31, 14], [35, 14]], top: 2 },
+  [ZombieType.CLIMBER]: { eyes: [[27, 15], [35, 16]], top: 6 },
+  [ZombieType.BURROWER]: { eyes: [[28, 17], [37, 17]], top: 6 },
+  [ZombieType.WISP]: { eyes: [[28, 15], [36, 15]], top: 6 },
+  [ZombieType.CHARGER]: { eyes: [[26, 19], [36, 19]], top: 2 },
+  [ZombieType.THROWER]: { eyes: [[27, 19], [37, 19]], top: 6 },
+  [ZombieType.BOSS]: { eyes: [[22, 12], [40, 12]], top: 2 },
+};
+
 
 export class Zombie {
   id: number;
@@ -1051,6 +1073,13 @@ export class Zombie {
     ctx.globalAlpha = 1;
   }
 
+  /** Khung sprite v2 (sheet 5 cot: idle x2, di/bo x2, tan cong x1). */
+  private zombieFrameIndex(): number {
+    if (this.attackAnimTimer > 0) return 4;
+    if (this.freezeTimer > 0 || this.stunTimer > 0) return Math.floor(this.animClock * 2) % 3 === 0 ? 1 : 0;
+    return 2 + (Math.floor(this.walkCycle) % 2);
+  }
+
   render(
     ctx: CanvasRenderingContext2D,
     playerPos?: { x: number; y: number },
@@ -1188,7 +1217,9 @@ export class Zombie {
     const shHalf = Math.max(10, snapWorldPx(this.radius * 0.85));
     if (this.wadeDepth <= 0 && this.emergeTimer <= 0 && !this.climbing && this.type !== ZombieType.WISP) drawContactShadow(ctx, shHalf);
 
-    if (this.affix !== 'NONE') {
+    // Affix v2: overlay blit rieng tren base (xem sau khoi tint); chi ve aura rect khi overlay chua load xong
+    const affixSheet = this.affix !== 'NONE' ? assets?.getPixelAffixSheet(this.type, this.affix) : undefined;
+    if (this.affix !== 'NONE' && !(affixSheet && GameAssets.isReady(affixSheet.img))) {
       const auraColor =
         this.affix === 'SHOCK'
           ? '#2de2e6'
@@ -1263,16 +1294,18 @@ export class Zombie {
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     const hasSheet = Boolean(pSheet && GameAssets.isReady(pSheet.img));
     // Exact 1:1 texel scale: code-drawn x2 sheet = 1 px = 1 world; PNG fallback cu (khong tints) giu *2
-    const drawW = (pSheet?.frameW ?? 28) * (pSheet?.tints ? 1 : 2);
-    const drawH = (pSheet?.frameH ?? 28) * (pSheet?.tints ? 1 : 2);
+    // Boss 2x: sheet boss 64x64 ve 128 world (boss cu ve 152, zombie-v2 ve 64 = chi cao ngang hero,
+    // doc thanh 'hop do co mat'); quai thuong giu 1:1. Hitbox (radius 34, hitbox 68) khong doi.
+    const bossDrawScale = this.type === ZombieType.BOSS ? 2 : 1;
+    const drawW = (pSheet?.frameW ?? 28) * (pSheet?.tints ? 1 : 2) * bossDrawScale;
+    const drawH = (pSheet?.frameH ?? 28) * (pSheet?.tints ? 1 : 2) * bossDrawScale;
     const lungeX =
       this.staggerTimer > 0
         ? Math.round(Math.sin(this.animClock * 40)) * 2
         : this.attackAnimTimer > 0
           ? (facingLeft ? -4 : 4)
           : 0;
-    const walkFps = Math.max(8, Math.min(16, Math.round(7 + this.currentSpeed / 18)));
-    const frame = Math.floor(this.animClock * walkFps) % (pSheet?.cols ?? 4);
+    const frame = this.zombieFrameIndex();
 
     if (showExecuteReticle) {
       const blink = Math.sin(this.animClock * 16) > 0;
@@ -1310,6 +1343,10 @@ export class Zombie {
         this.renderBurningOverlay(ctx, drawW, drawH);
       }
       if (this.hurtFlashTimer > 0) GameAssets.drawTint(ctx, pSheet, 'white', frame, drawW, drawH, 2, 0.85);
+    }
+    // Affix v2: overlay rieng blit tren base (khung idle/attack), thay aura rect — walk dung lai overlay idle
+    if (hasSheet && pSheet && affixSheet && GameAssets.isReady(affixSheet.img)) {
+      GameAssets.drawSheetFrameBottomAnchored(ctx, affixSheet, this.attackAnimTimer > 0 ? 1 : 0, drawW, drawH, 2);
     }
     // What each drowned one was wearing when the river took it (hidden under hit flashes)
     if (hasSheet && this.type !== ZombieType.BOSS && this.hurtFlashTimer <= 0) {
@@ -1411,13 +1448,16 @@ export class Zombie {
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     const drawH = (pSheet?.frameH ?? 28) * (pSheet?.tints ? 1 : 2);
     const facingLeft = Math.cos(this.angle) < 0;
-    // Eye glints in flipped local coords (+x faces the player): crawlers carry their head out front
-    const eyes: [number, number][] =
-      this.type === ZombieType.SPITTER || this.type === ZombieType.STALKER
-        ? [[16, -drawH + 10], [20, -drawH + 10]]
-        : this.type === ZombieType.SUMMONER
-          ? [[0, -drawH + 14], [4, -drawH + 14]]
-          : [[6, -drawH + 16], [10, -drawH + 16]];
+    // Mat dem + dinh dau do tu sprite v2 (bang ZOMBIE_NIGHT_EYES): tam mat + ymin bbox, toa do frame 64x64.
+    // Doi sang toa do cuc bo (goc 0,0 = chan, frame ve tu -drawH+2); +x huong ve phia nguoi choi sau flip.
+    const nightEyes = ZOMBIE_NIGHT_EYES[this.type] ?? ZOMBIE_NIGHT_EYES[ZombieType.WALKER];
+    const drawW = (pSheet?.frameW ?? 28) * (pSheet?.tints ? 1 : 2);
+    // eyes luu dang (tam-2) de dang goi cu 'fillRect(ex-1, ey, 6, 4)' van can giua dung tam mat do that
+    // (check_audit_art 3.1/B#10 assert dung chuoi goi nay).
+    const eyes: [number, number][] = nightEyes.eyes.map(([fx, fy]) => [fx - drawW / 2 - 2, -drawH + 2 + fy - 2] as [number, number]);
+    const headCx = (nightEyes.eyes[0][0] + nightEyes.eyes[1][0]) / 2 - drawW / 2;
+    const headBarW = nightEyes.eyes[1][0] - nightEyes.eyes[0][0] + 12;
+    const headTopY = -drawH + nightEyes.top;
     ctx.save();
     ctx.translate(snapWorldPx(this.x), snapWorldPx(this.y));
     if (facingLeft) ctx.scale(-1, 1);
@@ -1431,10 +1471,9 @@ export class Zombie {
     // Audit5 B#10: mat TO hon (6x4, cu 4x3) + ma mau theo loai; rim-light cung mau loai
     const eyeColor = bloodMoon ? '#ff5a3c' : (NIGHT_EYE_COLOR[this.type] ?? '#eaffb0');
     ctx.fillStyle = eyeColor;
-    // Rim-light: duong sang mo tren dinh dau/vai, tach silhouette khoi nen nuoc toi
-    const drawW = (pSheet?.frameW ?? 28) * (pSheet?.tints ? 1 : 2);
+    // Rim-light: duong sang mo tren dinh dau/vai, tach silhouette khoi nen nuoc toi — neo theo dinh dau do that
     ctx.globalAlpha = 0.5;
-    ctx.fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), 2);
+    ctx.fillRect(Math.round(headCx - headBarW / 2), headTopY, Math.round(headBarW), 2);
     // G1-07: 4 loai toi mau nhat (WALKER/DIVER/RUNNER/CLIMBER) them vien sang mau
     // loai day hon 1px o dau + 1 dai o vai, de ban dem van phan biet duoc nhau.
     // R-B#7: day them 1px nua (dau 3 -> 4px, vai 2 -> 3px) — vien cu mo qua,
@@ -1446,8 +1485,8 @@ export class Zombie {
       this.type === ZombieType.CLIMBER
     ) {
       ctx.globalAlpha = 0.65;
-      ctx.fillRect(-Math.round(drawW * 0.35), -drawH + 2, Math.round(drawW * 0.7), 4);
-      ctx.fillRect(-Math.round(drawW * 0.3), -drawH + 12, Math.round(drawW * 0.6), 3);
+      ctx.fillRect(Math.round(headCx - headBarW / 2), headTopY, Math.round(headBarW), 4);
+      ctx.fillRect(Math.round(headCx - headBarW / 2), headTopY + 12, Math.round(headBarW), 3);
     }
     ctx.globalAlpha = 1;
     for (const [ex, ey] of eyes) {
@@ -1465,10 +1504,11 @@ export class Zombie {
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     if (!pSheet || !GameAssets.isReady(pSheet.img)) return;
     const facingLeft = Math.cos(this.angle) < 0;
-    const drawW = pSheet.frameW * (pSheet.tints ? 1 : 2);
-    const drawH = pSheet.frameH * (pSheet.tints ? 1 : 2);
-    const walkFps = Math.max(8, Math.min(16, Math.round(7 + this.currentSpeed / 18)));
-    const frame = Math.floor(this.animClock * walkFps) % pSheet.cols;
+    // Boss 2x nhu render chinh: phan chieu phai cung co voi than.
+    const bossDrawScale = this.type === ZombieType.BOSS ? 2 : 1;
+    const drawW = pSheet.frameW * (pSheet.tints ? 1 : 2) * bossDrawScale;
+    const drawH = pSheet.frameH * (pSheet.tints ? 1 : 2) * bossDrawScale;
+    const frame = this.zombieFrameIndex();
 
     ctx.save();
     ctx.translate(snapWorldPx(this.x), snapWorldPx(this.y + 4));
