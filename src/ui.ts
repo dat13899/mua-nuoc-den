@@ -553,6 +553,33 @@ export class UIController {
   /** O chat thong bao: them 1 tin vao lich su (toi da 60 tin). Tin moi chi
    *  tu cuon xuong day khi dang hien (o chat mo + tab dang chon khop loai);
    *  neu khong thi tang so chua doc tren tab cua loai do + tab TAT CA. */
+  /** BetaUI (loi 1): pin log xuong day roi can lai de tin tren cung khong
+   *  bi cat nua o mep tren. scroll-snap CSS khong can duoc o day toi da
+   *  (vi tri max tu no la 1 diem snap) nen can bang tay: tim tin dau tien
+   *  nhin thay, neu dau tin nam tren mep tren vung cuon thi cuon len cho
+   *  dau tin trung mep tren (tin moi nhat co the bi cat o day toi da
+   *  (cut - 6)px — muc do chuan cua log cuon, cuon xuong 1 nac la doc du).
+   *  Can trung MEP TREN cua log (sr.top), KHONG phai mep co padding
+   *  (sr.top + 6): padding 6px > gap 3px giua cac tin nen can theo mep
+   *  padding luon lo 3px cua tin truoc thanh "tin tren cung bi cat". */
+  private pinChatLog(): void {
+    const log = this.chatLogEl;
+    log.scrollTop = log.scrollHeight;
+    const top = log.scrollTop;
+    if (top <= 0) return;
+    const sr = log.getBoundingClientRect();
+    const edge = sr.top;
+    for (const child of Array.from(log.children)) {
+      const el = child as HTMLElement;
+      if (el.classList.contains('chat-empty')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.bottom <= edge) continue;
+      if (r.top >= edge) break;
+      log.scrollTop = top - (edge - r.top);
+      break;
+    }
+  }
+
   chatLog(text: string, kind?: ChatKind): void {
     const k = kind ?? classifyChatKind(text);
     this.chatMessages.push({ text, kind: k });
@@ -582,7 +609,7 @@ export class UIController {
     }
     this.applyChatFilter();
     this.updateChatBadges();
-    if (seen) this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight;
+    if (seen) this.pinChatLog();
   }
 
   private applyChatFilter(): void {
@@ -650,7 +677,7 @@ export class UIController {
       this.updateChatBadges();
       // A4-HUD (A13): mo chat tren tab trong thi hien dong trang thai.
       this.applyChatFilter();
-      this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight;
+      this.pinChatLog();
     }
   }
 
@@ -672,7 +699,7 @@ export class UIController {
     if (tab === 'all') this.chatUnread = { all: 0, event: 0, reward: 0, system: 0 };
     this.applyChatFilter();
     this.updateChatBadges();
-    this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight;
+    this.pinChatLog();
   }
 
   /** Run moi: lich su chat bat dau lai tu dau (nhu banner cu). */
@@ -758,6 +785,12 @@ export class UIController {
     if (showing === this.narratorShowing) return;
     this.narratorShowing = showing;
     document.body.classList.toggle('narrator-showing', showing);
+    // BetaUI (loi 1): tin toi luc phu de dang che chat (display:none) thi
+    // lenh pin scrollTop = scrollHeight khong co tac dung, scrollTop ket
+    // o gia tri cu — tin moi nhat bi cat o day (do duoc: ket 92px, tin
+    // moi chi thay 3px). Phu de tat thi pin lai xuong day (snap can dong
+    // tren cung theo tin).
+    if (!showing && this.chatOpen) this.pinChatLog();
   }
 
   /** The chuyen chuong/ngay kieu truyen tranh: khung pixel, chu to, mo vao/ra nhe. */
@@ -1209,6 +1242,45 @@ export class UIController {
    *  pill "CUON XUONG" khi the HOAC bat ky vung cuon con nao ben trong con
    *  noi dung phia duoi va chua cuon toi day. Truoc day chi do .modal-card
    *  nen codex/lab/armory tran o luoi con ma hint khong bao gio hien. */
+  /** BetaUI (loi 3): can chieu cao luoi codex theo so hang the TRON — the
+   *  cuoi nhin thay khong bi cat nua o day vung cuon khi chua cuon (truoc
+   *  day o 720 hang 3 cat 58px, o 800 hang 3 cat 15px, hang 4 nam han duoi
+   *  fold). Hang cao khac nhau theo tab/noi dung nen do that tung hang
+   *  (gom theo offsetTop) thay vi gia su hang deu. Chi can khi vua >= 2
+   *  hang tron; it hon thi giu nguyen cap 54vh. */
+  private alignCodexGridToWholeRows(): void {
+    if (!this.codexDialog.open) return;
+    const grid = this.el('codexContent');
+    const cards = Array.from(grid.children) as HTMLElement[];
+    if (cards.length === 0) return;
+    // Xoa maxHeight inline truoc khi do: neu khong chieu cao doc duoc la
+    // chieu cao da bi bop cua tab truoc, chi thu hep chu khong bao gio no
+    // lai duoc (do that: o 800 luoi ket 283px thay vi 429px). Do bang rect
+    // (phan so) + ceil de het lech 1px lam tron.
+    grid.style.maxHeight = '';
+    const avail = grid.getBoundingClientRect().height;
+    if (avail <= 0) return;
+    const rows: { top: number; h: number }[] = [];
+    for (const c of cards) {
+      const r = c.getBoundingClientRect();
+      const g = rows.find((x) => Math.abs(x.top - r.top) <= 2);
+      if (g) { if (r.height > g.h) g.h = r.height; } else rows.push({ top: r.top, h: r.height });
+    }
+    rows.sort((a, b) => a.top - b.top);
+    const gap = parseFloat(getComputedStyle(grid).rowGap) || 9;
+    let sum = 0;
+    let n = 0;
+    for (const r of rows) {
+      const need = sum + (n > 0 ? gap : 0) + r.h;
+      if (need > avail) break;
+      sum = need;
+      n++;
+    }
+    // n >= 2: can theo hang tron. n < 2: de nguyen cap 54vh (maxHeight
+    // da xoa o tren) chu khong giu gia tri cu cua tab truoc.
+    if (n >= 2) grid.style.maxHeight = String(Math.ceil(sum)) + 'px';
+  }
+
   private refreshScrollHint(d: HTMLDialogElement): void {
     const card = d.querySelector<HTMLElement>('.modal-card');
     if (!card) return;
@@ -1535,6 +1607,8 @@ export class UIController {
       }
       // Fix text: doi tab doi chieu cao noi dung — cap nhat lai hint cuon.
       this.refreshScrollHint(this.codexDialog);
+      // BetaUI (loi 3): doi tab thi can lai luoi theo hang tron.
+      this.alignCodexGridToWholeRows();
     };
 
     document.querySelectorAll('.tab-btn').forEach((b) => {
@@ -1551,6 +1625,12 @@ export class UIController {
     };
 
     this.openDialog(this.codexDialog);
+    // BetaUI (loi 3): renderTab chay truoc khi dialog mo (do duoc 0) nen
+    // can lai sau khi mo — theo mau rAF cua bang dan.
+    requestAnimationFrame(() => {
+      this.alignCodexGridToWholeRows();
+      this.refreshScrollHint(this.codexDialog);
+    });
   }
 
   openSettingsDialog(settings: GameSettings, onChange: (next: GameSettings) => void, onClose?: () => void, saveIO?: { onExport: () => void; onImport: (text: string) => void }) {
@@ -2020,6 +2100,23 @@ export class UIController {
       const scrollable = el.scrollHeight > el.clientHeight + 4;
       el.classList.toggle('can-scroll', scrollable);
       this.el('folkScrollHint').hidden = !scrollable;
+      // BetaUI (loi 2): can chieu cao list theo so hang TRON — hang cuoi
+      // nhin thay khong bi cat nua o mep duoi khi chua cuon (truoc day o
+      // 720 hang 5 cat 17px, o 800 hang 6 cat 29px). Chi can khi vua
+      // >= 2 hang tron; it hon thi giu nguyen chieu cao tu nhien.
+      // Do bang rect (phan so) + ceil de het lech 1px lam tron; phai xoa
+      // maxHeight inline truoc khi do — neu khong chieu cao doc duoc la
+      // chieu cao da bi bop cua lan can truoc, chi thu hep chu khong bao
+      // gio no lai duoc (loi gap o codex khi doi tab).
+      const rows = el.querySelectorAll<HTMLElement>('.folk-row');
+      if (rows.length > 0) {
+        el.style.maxHeight = '';
+        const avail = el.getBoundingClientRect().height;
+        const rowH = rows[0].getBoundingClientRect().height;
+        const gap = parseFloat(getComputedStyle(el).rowGap) || 8;
+        const n = Math.max(1, Math.floor((avail + gap) / (rowH + gap)));
+        if (n >= 2) el.style.maxHeight = String(Math.ceil(n * rowH + (n - 1) * gap)) + 'px';
+      }
     };
     render();
     this.el('closeFolkBtn').onclick = () => this.closeDialog(this.folkDialog, 'done');
