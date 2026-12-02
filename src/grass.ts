@@ -99,7 +99,7 @@ export class TallGrass {
         const jx = x + (seed - 0.5) * 14;
         const jy = y + (((seed * 7.3) % 1) - 0.5) * 14;
         if (!isGrass(jx, jy)) continue;
-        this.buckets[Math.floor(jy / BUCKET) * this.cols + Math.floor(jx / BUCKET)].push({ x: jx, y: jy, h: 22 + seed * 12 + Math.min(1, patch + 0.2) * 8, seed, cut: 0 });
+        this.buckets[Math.floor(jy / BUCKET) * this.cols + Math.floor(jx / BUCKET)].push({ x: jx, y: jy, h: 10 + seed * 4, seed, cut: 0 }); // mapscale step 2: co 22-42 -> 10-14 (tong ~22-26)
       }
     }
     for (const b of this.buckets) b.sort((a, c) => a.y - c.y);
@@ -140,7 +140,7 @@ export class TallGrass {
   coverAt(x: number, y: number, burnt: (x: number, y: number) => boolean): boolean {
     let found = false;
     this.each(x - 20, y - 20, x + 20, y + 20, (k) => {
-      if (!found && k.cut <= 0 && k.h > 18 && Math.abs(k.x - x) < 16 && Math.abs(k.y - y) < 14 && !burnt(k.x, k.y)) found = true;
+      if (!found && k.cut <= 0 && k.h > 8 && Math.abs(k.x - x) < 16 && Math.abs(k.y - y) < 14 && !burnt(k.x, k.y)) found = true;
     });
     return found;
   }

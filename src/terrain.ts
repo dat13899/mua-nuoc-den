@@ -1083,52 +1083,52 @@ export class TerrainManager {
     ctx.save();
     ctx.translate(tx, ty);
     ctx.fillStyle = 'rgba(6, 8, 18, 0.55)';
-    ctx.fillRect(-18, -2, 36, 6);
+    ctx.fillRect(-36, -2, 72, 6);
     // Than day nghieng: than chinh lech dan ve phia tan, van doc + tho sang
-    for (let i = 0; i < 46; i += 2) {
-      const tt = i / 46;
+    for (let i = 0; i < 110; i += 2) {
+      const tt = i / 110;
       const dx = Math.round(Math.sin(tt * 1.2) * lean * tt);
       ctx.fillStyle = i % 6 === 0 ? '#5a412a' : '#7a5a3a';
-      ctx.fillRect(dx - 5, -i - 2, 10, 2);
+      ctx.fillRect(dx - 7, -i - 2, 14, 2);
       ctx.fillStyle = '#9a7a50';
-      ctx.fillRect(dx - 5, -i - 2, 2, 2);
+      ctx.fillRect(dx - 7, -i - 2, 2, 2);
       ctx.fillStyle = '#4a3420';
-      ctx.fillRect(dx + 3, -i - 2, 2, 2);
+      ctx.fillRect(dx + 5, -i - 2, 2, 2);
     }
     // Re goc xoe + re tho (pneumatophore) nho dung quanh goc
     ctx.fillStyle = '#4a3420';
-    ctx.fillRect(-12, -4, 24, 4);
-    ctx.fillRect(-9, -6, 18, 2);
+    ctx.fillRect(-24, -4, 48, 4);
+    ctx.fillRect(-18, -6, 36, 2);
     ctx.fillStyle = '#6a5238';
-    for (const rx of [-14, -8, 8, 14]) ctx.fillRect(rx, -10, 2, 8);
+    for (const rx of [-28, -16, 16, 28]) ctx.fillRect(rx, -12, 2, 10);
     const topX = Math.round(Math.sin(1.2) * lean);
     // Tan xoe ngang, det (76x30 thay vi 64x40), day tan chong xuong dinh than
     const crown = canopySprite(t.id % 6, 76, 30, MANGROVE_LEAVES, 2, 'round');
-    ctx.drawImage(crown, topX - 76, -46 - 50, 152, 60);
+    ctx.drawImage(crown, topX - 152, -192, 304, 120); // mapscale step 2: tan 152x60 -> 304x120, dinh -192
     // Chum trai ban xanh duoi mep tan: qua tron xanh TO (8px) bo goc tron +
     // dai sao o DAY qua (dau hieu nhan dang trai ban that: dai hinh sao
     // nam duoi qua), cao do lech nhau, gan sat mep duoi tan.
-    const fruitX = [-38, -20, -2, 16, 34];
+    const fruitX = [-76, -40, -4, 32, 68];
     for (let k = 0; k < fruitX.length; k++) {
       const fx = topX + fruitX[k] + ((t.id * 7 + k * 13) % 5) - 2;
-      const fy = -44 - ((t.id * 3 + k * 11) % 6);
+      const fy = -80 - ((t.id * 3 + k * 11) % 6);
       // cuong ngan noi qua vao tan
       ctx.fillStyle = '#4a5a2a';
-      ctx.fillRect(fx, fy - 6, 1, 2);
+      ctx.fillRect(fx, fy - 12, 2, 4);
       // than qua bo goc: hang tren/duoi hep hon (6px), giua day 8px
       ctx.fillStyle = '#7a9a4a';
-      ctx.fillRect(fx - 3, fy - 4, 6, 3);
+      ctx.fillRect(fx - 6, fy - 8, 12, 6);
       ctx.fillStyle = '#5a7a34';
-      ctx.fillRect(fx - 4, fy - 2, 8, 4);
+      ctx.fillRect(fx - 8, fy - 4, 16, 8);
       ctx.fillStyle = '#4a5a2a';
-      ctx.fillRect(fx - 3, fy + 2, 6, 2);
+      ctx.fillRect(fx - 6, fy + 4, 12, 4);
       ctx.fillStyle = '#a8c85e';
-      ctx.fillRect(fx - 3, fy - 3, 3, 2);
+      ctx.fillRect(fx - 6, fy - 6, 6, 4);
       // dai sao o day qua: 3 canh nho mau dam xoe duoi day qua
       ctx.fillStyle = '#3a5a2a';
-      ctx.fillRect(fx - 1, fy + 4, 2, 2);
-      ctx.fillRect(fx - 3, fy + 4, 2, 1);
-      ctx.fillRect(fx + 2, fy + 4, 2, 1);
+      ctx.fillRect(fx - 2, fy + 8, 4, 4);
+      ctx.fillRect(fx - 6, fy + 8, 4, 2);
+      ctx.fillRect(fx + 4, fy + 8, 4, 2);
     }
     ctx.restore();
   }

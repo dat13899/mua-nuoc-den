@@ -425,10 +425,10 @@ export function renderPalm(ctx: CanvasRenderingContext2D, x: number, y: number, 
   blitCached(ctx, `p${seed}|${sway}`, snap(x), snap(y), 220, 360, 440, 390, (g) => drawPalm(g, 0, 0, seed, sway));
 }
 
-/** A coconut palm's size, true to scale: 6-8.5 m tall (5-6x a villager), crown leaning off the base */
+/** A coconut palm's size, true to scale: 230-270 world tall (3.6-4.2x hero), crown leaning off the base */
 export function palmShape(seed: number): { height: number; crownDx: number } {
   const lean = hash(seed) > 0.5 ? 1 : -1;
-  const height = 190 + Math.floor(hash(seed + 1) * 5) * 20;
+  const height = 230 + Math.floor(hash(seed + 1) * 5) * 10;
   return { height, crownDx: snap(Math.sin(1.4) * 38 * lean) };
 }
 
@@ -614,7 +614,13 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
   const bx = snap(x);
   const by = snap(y);
   const swayQ = windSwayQ(time, seed, 2); // P8: tan nang, bien do nho (±2 world = 1 virtual px; ±1 world la sub-pixel, khong thay)
-  footShadow(ctx, bx, by, 90, 0.36);
+  footShadow(ctx, bx, by, 120, 0.36);
+  // mapscale step 2: duoc 168 -> ~224 (x4/3 quanh goc, giu ti le than/re/tan/canh)
+  const MS = 4 / 3;
+  ctx.save();
+  ctx.translate(bx, by);
+  ctx.scale(MS, MS);
+  ctx.translate(-bx, -by);
   // true to scale: ~4.5 m, standing on a tangle of arching prop roots
   // G2 A201: re DAY gap doi (4px thay vi 2px) + 2 re cheo dan nhau nhu
   // re duoc that (day bang than, cao ~1/3 cay), khong con quat deu mong.
@@ -734,6 +740,7 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
   drawTwig(bx - 38 * twigDir + swayQ, by - 122, bx - 68 * twigDir + swayQ, by - 148);
   drawTwig(bx + 38 * twigDir + swayQ, by - 134, bx + 70 * twigDir + swayQ, by - 152);
   drawTwig(bx - 2 * twigDir + swayQ, by - 148, bx + 4 * twigDir + swayQ, by - 168);
+  ctx.restore();
 }
 const sparkle = (ctx: CanvasRenderingContext2D, x: number, y: number, time: number, color = '#fff4b0') => {
   const p = Math.floor(time * 4 + x) % 4;
@@ -1087,7 +1094,7 @@ export function renderBush(ctx: CanvasRenderingContext2D, x: number, y: number, 
 /** Banana plant: a stout green pseudo-stem, broad paddle leaves with torn edges, a hanging bunch */
 export function renderBanana(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number, time: number) {
   const sway = windSwayQ(time, seed, 2, 1.1); // P8: cu sin(time*1.1+seed)*2 — 5 tu the
-  blitCached(ctx, `b${seed % 8}|${sway}`, snap(x), snap(y), 60, 96, 120, 104, (g) => drawBanana(g, seed, sway));
+  blitCached(ctx, `b${seed % 8}|${sway}`, snap(x), snap(y), 120, 192, 240, 208, (g) => { g.scale(2, 2); drawBanana(g, seed, sway); }); // mapscale step 2: chuoi 60 -> ~120 (x2)
 }
 
 function drawBanana(ctx: CanvasRenderingContext2D, seed: number, sway: number) {
@@ -1171,11 +1178,11 @@ function treeUprightCanvas(
   }
   if (kind === 'BANANA') {
     const sway = windSwayQ(time, seed, 2, 1.1); // P8: cung khung sway voi renderBanana
-    return { c: getCachedSprite(`b${seed % 8}|${sway}`, 60, 96, 120, 104, (g) => drawBanana(g, seed, sway)), left: 60, up: 96 };
+    return { c: getCachedSprite(`b${seed % 8}|${sway}`, 120, 192, 240, 208, (g) => { g.scale(2, 2); drawBanana(g, seed, sway); }), left: 120, up: 192 };
   }
   if (kind === 'MANGROVE') {
     const swayQ = windSwayQ(time, seed, 2); // P8: cung khung sway voi renderMangrove
-    return { c: getCachedSprite(`m${seed}|${swayQ}`, 0, 0, 180, 164, (g) => renderMangrove(g, 90, 160, seed, time)), left: 90, up: 160 };
+    return { c: getCachedSprite(`m${seed}|${swayQ}`, 0, 0, 280, 240, (g) => renderMangrove(g, 140, 234, seed, time)), left: 140, up: 234 };
   }
   if (kind === 'BUSH') {
     return { c: getCachedSprite(`bush${seed}`, 0, 0, 64, 40, (g) => renderBush(g, 32, 38, seed)), left: 32, up: 38 };
