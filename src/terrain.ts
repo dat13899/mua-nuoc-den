@@ -1083,52 +1083,52 @@ export class TerrainManager {
     ctx.save();
     ctx.translate(tx, ty);
     ctx.fillStyle = 'rgba(6, 8, 18, 0.55)';
-    ctx.fillRect(-18, -2, 36, 6);
+    ctx.fillRect(-36, -2, 72, 6);
     // Than day nghieng: than chinh lech dan ve phia tan, van doc + tho sang
-    for (let i = 0; i < 46; i += 2) {
-      const tt = i / 46;
+    for (let i = 0; i < 110; i += 2) {
+      const tt = i / 110;
       const dx = Math.round(Math.sin(tt * 1.2) * lean * tt);
       ctx.fillStyle = i % 6 === 0 ? '#5a412a' : '#7a5a3a';
-      ctx.fillRect(dx - 5, -i - 2, 10, 2);
+      ctx.fillRect(dx - 7, -i - 2, 14, 2);
       ctx.fillStyle = '#9a7a50';
-      ctx.fillRect(dx - 5, -i - 2, 2, 2);
+      ctx.fillRect(dx - 7, -i - 2, 2, 2);
       ctx.fillStyle = '#4a3420';
-      ctx.fillRect(dx + 3, -i - 2, 2, 2);
+      ctx.fillRect(dx + 5, -i - 2, 2, 2);
     }
     // Re goc xoe + re tho (pneumatophore) nho dung quanh goc
     ctx.fillStyle = '#4a3420';
-    ctx.fillRect(-12, -4, 24, 4);
-    ctx.fillRect(-9, -6, 18, 2);
+    ctx.fillRect(-24, -4, 48, 4);
+    ctx.fillRect(-18, -6, 36, 2);
     ctx.fillStyle = '#6a5238';
-    for (const rx of [-14, -8, 8, 14]) ctx.fillRect(rx, -10, 2, 8);
+    for (const rx of [-28, -16, 16, 28]) ctx.fillRect(rx, -12, 2, 10);
     const topX = Math.round(Math.sin(1.2) * lean);
     // Tan xoe ngang, det (76x30 thay vi 64x40), day tan chong xuong dinh than
     const crown = canopySprite(t.id % 6, 76, 30, MANGROVE_LEAVES, 2, 'round');
-    ctx.drawImage(crown, topX - 76, -46 - 50, 152, 60);
+    ctx.drawImage(crown, topX - 152, -192, 304, 120); // mapscale step 2: tan 152x60 -> 304x120, dinh -192
     // Chum trai ban xanh duoi mep tan: qua tron xanh TO (8px) bo goc tron +
     // dai sao o DAY qua (dau hieu nhan dang trai ban that: dai hinh sao
     // nam duoi qua), cao do lech nhau, gan sat mep duoi tan.
-    const fruitX = [-38, -20, -2, 16, 34];
+    const fruitX = [-76, -40, -4, 32, 68];
     for (let k = 0; k < fruitX.length; k++) {
       const fx = topX + fruitX[k] + ((t.id * 7 + k * 13) % 5) - 2;
-      const fy = -44 - ((t.id * 3 + k * 11) % 6);
+      const fy = -80 - ((t.id * 3 + k * 11) % 6);
       // cuong ngan noi qua vao tan
       ctx.fillStyle = '#4a5a2a';
-      ctx.fillRect(fx, fy - 6, 1, 2);
+      ctx.fillRect(fx, fy - 12, 2, 4);
       // than qua bo goc: hang tren/duoi hep hon (6px), giua day 8px
       ctx.fillStyle = '#7a9a4a';
-      ctx.fillRect(fx - 3, fy - 4, 6, 3);
+      ctx.fillRect(fx - 6, fy - 8, 12, 6);
       ctx.fillStyle = '#5a7a34';
-      ctx.fillRect(fx - 4, fy - 2, 8, 4);
+      ctx.fillRect(fx - 8, fy - 4, 16, 8);
       ctx.fillStyle = '#4a5a2a';
-      ctx.fillRect(fx - 3, fy + 2, 6, 2);
+      ctx.fillRect(fx - 6, fy + 4, 12, 4);
       ctx.fillStyle = '#a8c85e';
-      ctx.fillRect(fx - 3, fy - 3, 3, 2);
+      ctx.fillRect(fx - 6, fy - 6, 6, 4);
       // dai sao o day qua: 3 canh nho mau dam xoe duoi day qua
       ctx.fillStyle = '#3a5a2a';
-      ctx.fillRect(fx - 1, fy + 4, 2, 2);
-      ctx.fillRect(fx - 3, fy + 4, 2, 1);
-      ctx.fillRect(fx + 2, fy + 4, 2, 1);
+      ctx.fillRect(fx - 2, fy + 8, 4, 4);
+      ctx.fillRect(fx - 6, fy + 8, 4, 2);
+      ctx.fillRect(fx + 4, fy + 8, 4, 2);
     }
     ctx.restore();
   }
@@ -1257,10 +1257,21 @@ export class TerrainManager {
     if (this.delta && t.villager) {
       // Rescued villager on guard: a small figure with an old musket that follows its target
       const v = t.villager;
+      // Mapscale step 1: chan thap + san (san o -32) duoi dan gac — truoc day
+      // nhanh nay khong ve thap, dan gac dung chan cham dat.
+      const leg = (c: string, x: number, y: number, w: number, h: number) => {
+        ctx.fillStyle = c;
+        ctx.fillRect(x, y, w, h);
+      };
+      for (const [x0, x1] of [[-14, -4], [14, 4], [0, 0]] as const) {
+        for (let k = 0; k <= 28; k += 2) leg(k % 10 === 8 ? '#d8c88a' : '#9a8448', Math.round((x0 + ((x1 - x0) * k) / 28) / 2) * 2 - 2, -k - 2, 4, 2);
+      }
+      leg('#5a3a1e', -10, -32, 20, 6);
+      leg('#8a5a2e', -10, -32, 20, 2);
       const face = Math.cos(t.angle) < 0 ? -1 : 1;
       const bob = Math.floor(this.animTime * 3 + t.id) % 2 ? 0 : 2;
       // NPC-fix C3: dan gac ve bang sheet vai CANH_GAC (hang 0 npc_roles.png),
-      // idle xen ke theo nhip, cao ~52 world dung tren san thap; anh chua load
+      // idle xen ke theo nhip, cao ~52 world dung tren san thap (-32); anh chua load
       // xong thi roi ve hinh fillRect cu (mau ao/mu tu folkGuardLook).
       const rolesImg = guardRolesSheet();
       if (rolesImg) {
@@ -1268,24 +1279,24 @@ export class TerrainManager {
         ctx.save();
         ctx.scale(face, 1);
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(rolesImg, col * 64, 0, 64, 64, -26, -52 + bob, 52, 52);
+        ctx.drawImage(rolesImg, col * 64, 0, 64, 64, -26, -84 + bob, 52, 52);
         ctx.restore();
       } else {
         const r = (c: string, x: number, y: number, w: number, h: number) => {
           ctx.fillStyle = c;
           ctx.fillRect(face * x - (face < 0 ? w : 0), y, w, h);
         };
-        r('#2b2620', -4, -12, 3, 12);
-        r('#2b2620', 1, -12, 3, 12);
-        r(v.shirt, -6, -26 + bob, 12, 14);
-        r('#d8a878', -4, -34 + bob, 8, 8);
-        r('#1a1410', 2, -31 + bob, 2, 2);
-        r(v.hat, -10, -36 + bob, 20, 2);
-        r(v.hat, -6, -38 + bob, 12, 2);
-        r(v.hat, -2, -40 + bob, 4, 2);
+        r('#2b2620', -4, -44, 3, 12);
+        r('#2b2620', 1, -44, 3, 12);
+        r(v.shirt, -6, -58 + bob, 12, 14);
+        r('#d8a878', -4, -66 + bob, 8, 8);
+        r('#1a1410', 2, -63 + bob, 2, 2);
+        r(v.hat, -10, -68 + bob, 20, 2);
+        r(v.hat, -6, -70 + bob, 12, 2);
+        r(v.hat, -2, -72 + bob, 4, 2);
       }
       ctx.save();
-      ctx.translate(0, -20 + bob);
+      ctx.translate(0, -52 + bob);
       ctx.rotate(face > 0 ? t.angle : Math.PI - t.angle);
       ctx.scale(face, 1);
       ctx.fillStyle = '#8a5a30';
@@ -1307,19 +1318,19 @@ export class TerrainManager {
         ctx.fillRect(x, y, w, h);
       };
       for (const [x0, x1] of [[-14, -4], [14, 4], [0, 0]] as const) {
-        for (let k = 0; k <= 28; k += 2) r(k % 10 === 8 ? '#d8c88a' : '#9a8448', Math.round((x0 + ((x1 - x0) * k) / 28) / 2) * 2 - 2, -k - 2, 4, 2);
+        for (let k = 0; k <= 62; k += 2) r(k % 10 === 8 ? '#d8c88a' : '#9a8448', Math.round((x0 + ((x1 - x0) * k) / 62) / 2) * 2 - 2, -k - 2, 4, 2);
       }
-      r('#5a3a1e', -10, -32, 20, 6);
-      r('#8a5a2e', -10, -32, 20, 2);
+      r('#5a3a1e', -12, -68, 24, 6);
+      r('#8a5a2e', -12, -68, 24, 2);
       const fade = t.lifeTime / t.maxLifeTime;
-      r('#3a2a14', -12, -34, 4, 2);
-      r(fade > 0.25 ? '#6aa84a' : '#d8a040', -12, -38, Math.max(2, Math.round(fade * 12) * 2), 2);
+      r('#3a2a14', -12, -70, 4, 2);
+      r(fade > 0.25 ? '#6aa84a' : '#d8a040', -12, -74, Math.max(2, Math.round(fade * 12) * 2), 2);
       const ax = Math.cos(t.angle);
       const ay = Math.sin(t.angle) * 0.6;
-      for (let k = 0; k <= 22; k += 2) r(k < 8 ? '#8a5f3a' : '#3e3e46', Math.round((ax * k) / 2) * 2 - 1, Math.round((-34 + ay * k) / 2) * 2, 4, k < 8 ? 4 : 2);
+      for (let k = 0; k <= 22; k += 2) r(k < 8 ? '#8a5f3a' : '#3e3e46', Math.round((ax * k) / 2) * 2 - 1, Math.round((-68 + ay * k) / 2) * 2, 4, k < 8 ? 4 : 2);
       if (t.muzzleFlashTimer > 0) {
-        r('#ffd27a', Math.round((ax * 26) / 2) * 2 - 4, Math.round((-36 + ay * 26) / 2) * 2, 8, 8);
-        r('#fff6d0', Math.round((ax * 26) / 2) * 2 - 2, Math.round((-34 + ay * 26) / 2) * 2, 4, 4);
+        r('#ffd27a', Math.round((ax * 26) / 2) * 2 - 4, Math.round((-70 + ay * 26) / 2) * 2, 8, 8);
+        r('#fff6d0', Math.round((ax * 26) / 2) * 2 - 2, Math.round((-68 + ay * 26) / 2) * 2, 4, 4);
       }
       ctx.restore();
       return;
@@ -1514,7 +1525,7 @@ export class TerrainManager {
     const bw = snapWorldPx(bar.width);
     const bh = snapWorldPx(bar.height);
     // Đỉnh sprite để đặt thanh HP + nhãn sửa: tường/nhà/kho/giếng vẽ cao hơn hộp va chạm
-    const spriteTop = bar.house ? by - 92 : bar.shed ? by - 70 : bar.well ? by - 40 : bar.mud || bar.bamboo || bar.stone ? by - 32 : by;
+    const spriteTop = bar.house ? by - 120 : bar.shed ? by - 70 : bar.well ? by - 40 : bar.mud || bar.stone ? by - 62 : bar.bamboo ? by - 32 : by;
     if (bar.isDestroyed) {
       // vết tích mờ để người chơi tìm được chỗ mà sửa lại
       ctx.save();

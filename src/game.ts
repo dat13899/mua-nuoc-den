@@ -11713,8 +11713,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const t = d.palms[i];
       if (t.kind === 'PALM') {
         const sh = palmShape(i + 1);
-        if (Math.hypot(x - (t.x + sh.crownDx), (y - t.y) * 1.4) < 80) return true;
-      } else if (t.kind === 'MANGROVE' && Math.hypot(x - t.x, (y - t.y) * 1.4) < 70) return true;
+        if (Math.hypot(x - (t.x + sh.crownDx), (y - t.y) * 1.4) < 100) return true; // mapscale step 2: tan dua moi
+      } else if (t.kind === 'MANGROVE' && Math.hypot(x - t.x, (y - t.y) * 1.4) < 90) return true; // mapscale step 2: tan duoc moi
     }
     return d.houses.some((h) => x > h.x - 16 && x < h.x + h.w + 16 && y > h.y + h.h - 10 && y < h.y + h.h + 34);
   }
@@ -18162,7 +18162,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (fullShadow) for (const t of this.parallax.trees) {
         if (!this.camera.isVisible(t.x, t.y, 300)) continue;
         if (t.kind === 'PALM') sp.castPalm(t.x, t.y, palmShape(t.id).height, 70);
-        else sp.castBlob(t.x, t.y, t.kind === 'MANGROVE' ? 40 : 18, t.kind === 'MANGROVE' ? 140 : 40);
+        else if (t.kind === 'MANGROVE') sp.castBlob(t.x, t.y, 53, 224); // mapscale step 2: bong duoc theo cay moi
+        else if (t.kind === 'BANANA') sp.castBlob(t.x, t.y, 28, 120); // mapscale step 2: bong chuoi theo cay moi
+        else sp.castBlob(t.x, t.y, 18, 40);
       }
       for (let i = 0; i < this.zombies.length; i++) {
         const z = this.zombies[i];
@@ -18299,7 +18301,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     for (const t of this.parallax.trees) {
       // tall palms reach far above their base: keep drawing them while the crown is on screen
-      if (this.camera.isVisible(t.x, t.y, t.kind === 'PALM' ? 320 : t.kind === 'MANGROVE' ? 180 : 60)) {
+      if (this.camera.isVisible(t.x, t.y, t.kind === 'PALM' ? 330 : t.kind === 'MANGROVE' ? 230 : t.kind === 'BANANA' ? 130 : 60)) { // mapscale step 2: culling theo chieu cao cay moi
         this.depthQueue.push(t.y, 14, t);
       }
     }
@@ -18358,7 +18360,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const prog = (this.dayCycle.time01 - 0.52) / 0.26;
         const lead = this.raceWon ? 70 : -70;
         this.depthQueue.push(this.raceStart.y, 49, { x: this.raceStart.x + prog * 420 + lead * prog, y: this.raceStart.y, ours: true });
-        this.depthQueue.push(this.raceStart.y + 46, 49, { x: this.raceStart.x + prog * 420 - lead * prog, y: this.raceStart.y + 46, ours: false });
+        this.depthQueue.push(this.raceStart.y + 64, 49, { x: this.raceStart.x + prog * 420 - lead * prog, y: this.raceStart.y + 64, ours: false }); // mapscale step 3: lan dua 46->64 (nguoi cheo ~48)
       }
       for (const m of this.maLai) if (this.camera.isVisible(m.x, m.y, 80)) this.depthQueue.push(m.y, 28, m);
       for (const d of this.ducks) if (this.camera.isVisible(d.x, d.y, 30)) this.depthQueue.push(d.y, 29, d);
@@ -19088,7 +19090,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.tallGrass.collectStanding(this.camera.x - hw, this.camera.y - hh, this.camera.x + hw, this.camera.y + hh, (x, y) => this.grassBurnt(x, y), this.grassStanding);
       for (const k of this.grassStanding) this.depthQueue.push(k.y, 30, k);
     }
-    for (const b of this.banyans) if (this.camera.isVisible(b.x, b.y, 260)) this.depthQueue.push(b.y, 32, b);
+    for (const b of this.banyans) if (this.camera.isVisible(b.x, b.y, 320)) this.depthQueue.push(b.y, 32, b); // mapscale step 2: dinh da -300
     if (!this.dayCycle.isNight) for (const k of this.kids) if (this.camera.isVisible(k.x, k.y, 30)) this.depthQueue.push(k.y, 34, k);
     if (this.lostKid && this.camera.isVisible(this.lostKid.x, this.lostKid.y, 30)) this.depthQueue.push(this.lostKid.y, 35, this.lostKid);
     if (this.wanderer && this.camera.isVisible(this.wanderer.x, this.wanderer.y, 30)) this.depthQueue.push(this.wanderer.y, 46, this.wanderer);
@@ -20023,14 +20025,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.camera.applyTransform(ctx);
       const bloom = this.nightNumber >= 2;
       this.dienDien.forEach((q, i) => {
-        if (this.camera.isVisible(q.x, q.y, 50)) PS.drawDienDien(ctx, q.x, q.y, i, bloom && q.day !== this.nightNumber, this.weather.wind, this.runClock);
+        if (this.camera.isVisible(q.x, q.y, 90)) PS.drawDienDien(ctx, q.x, q.y, i, bloom && q.day !== this.nightNumber, this.weather.wind, this.runClock); // mapscale step 2: cao 84
       });
       this.camera.restoreTransform(ctx);
     }
     if (this.banTrees.length) {
       this.camera.applyTransform(ctx);
       for (const b of this.banTrees) {
-        if (this.camera.isVisible(b.x, b.y, 60)) PS.drawBanTree(ctx, b.x, b.y, this.nightNumber - b.day >= 2, this.nightNumber - b.day >= 2 && b.fruitDay !== this.nightNumber, Math.floor(b.x));
+        if (this.camera.isVisible(b.x, b.y, 200)) PS.drawBanTree(ctx, b.x, b.y, this.nightNumber - b.day >= 2, this.nightNumber - b.day >= 2 && b.fruitDay !== this.nightNumber, Math.floor(b.x)); // mapscale step 2: cao 192
       }
       this.camera.restoreTransform(ctx);
     }

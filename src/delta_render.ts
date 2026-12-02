@@ -228,8 +228,8 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
   rect('#34281a', x, stiltTop - 4, w, 2);
 
   // --- Door with a faded curtain, ladder down to the yard
-  const DW = 28;
-  const DH = 60;
+  const DW = 32;
+  const DH = 80;
   const doorX = snap(x + w / 2 - DW / 2);
   rect('#241a12', doorX - 4, stiltTop - DH - 4, DW + 8, DH + 4);
   const door = DOOR_COLORS[Math.floor(hash(id * 313) * DOOR_COLORS.length)];
@@ -243,10 +243,10 @@ function drawStiltHouse(ctx: CanvasRenderingContext2D, wall: WallProp, night: bo
   // Rem cua phai mau, keo lech sang mot ben (ban dem toi hon)
   const curtain = night ? '#6a6050' : '#e8dcc0';
   const curtainD = night ? '#4a4438' : '#c8b890';
-  rect(curtain, doorX + 2, stiltTop - DH, 8, 34);
-  rect(curtainD, doorX + 2, stiltTop - DH, 2, 34);
-  rect(curtainD, doorX + 6, stiltTop - DH, 2, 34);
-  rect(curtain, doorX + 2, stiltTop - DH + 32, 8, 2);
+  rect(curtain, doorX + 2, stiltTop - DH, 8, 46);
+  rect(curtainD, doorX + 2, stiltTop - DH, 2, 46);
+  rect(curtainD, doorX + 6, stiltTop - DH, 2, 46);
+  rect(curtain, doorX + 2, stiltTop - DH + 44, 8, 2);
   if (P.stilts) {
     // a ladder down to the yard
     rect('#4e3622', doorX + 2, stiltTop, 4, stiltH);
@@ -425,10 +425,10 @@ export function renderPalm(ctx: CanvasRenderingContext2D, x: number, y: number, 
   blitCached(ctx, `p${seed}|${sway}`, snap(x), snap(y), 220, 360, 440, 390, (g) => drawPalm(g, 0, 0, seed, sway));
 }
 
-/** A coconut palm's size, true to scale: 6-8.5 m tall (5-6x a villager), crown leaning off the base */
+/** A coconut palm's size, true to scale: 230-270 world tall (3.6-4.2x hero), crown leaning off the base */
 export function palmShape(seed: number): { height: number; crownDx: number } {
   const lean = hash(seed) > 0.5 ? 1 : -1;
-  const height = 190 + Math.floor(hash(seed + 1) * 5) * 20;
+  const height = 230 + Math.floor(hash(seed + 1) * 5) * 10;
   return { height, crownDx: snap(Math.sin(1.4) * 38 * lean) };
 }
 
@@ -614,7 +614,13 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
   const bx = snap(x);
   const by = snap(y);
   const swayQ = windSwayQ(time, seed, 2); // P8: tan nang, bien do nho (±2 world = 1 virtual px; ±1 world la sub-pixel, khong thay)
-  footShadow(ctx, bx, by, 90, 0.36);
+  footShadow(ctx, bx, by, 120, 0.36);
+  // mapscale step 2: duoc 168 -> ~224 (x4/3 quanh goc, giu ti le than/re/tan/canh)
+  const MS = 4 / 3;
+  ctx.save();
+  ctx.translate(bx, by);
+  ctx.scale(MS, MS);
+  ctx.translate(-bx, -by);
   // true to scale: ~4.5 m, standing on a tangle of arching prop roots
   // G2 A201: re DAY gap doi (4px thay vi 2px) + 2 re cheo dan nhau nhu
   // re duoc that (day bang than, cao ~1/3 cay), khong con quat deu mong.
@@ -734,6 +740,7 @@ export function renderMangrove(ctx: CanvasRenderingContext2D, x: number, y: numb
   drawTwig(bx - 38 * twigDir + swayQ, by - 122, bx - 68 * twigDir + swayQ, by - 148);
   drawTwig(bx + 38 * twigDir + swayQ, by - 134, bx + 70 * twigDir + swayQ, by - 152);
   drawTwig(bx - 2 * twigDir + swayQ, by - 148, bx + 4 * twigDir + swayQ, by - 168);
+  ctx.restore();
 }
 const sparkle = (ctx: CanvasRenderingContext2D, x: number, y: number, time: number, color = '#fff4b0') => {
   const p = Math.floor(time * 4 + x) % 4;
@@ -1015,52 +1022,54 @@ export function renderGauge(ctx: CanvasRenderingContext2D, x0: number, y0: numbe
 /** Bè chuối: four banana trunks lashed with rope, riding low in the water */
 export function renderBananaRaft(ctx: CanvasRenderingContext2D, wear: number) {
   const worn = wear > 0.6 ? 1 : 0;
-  const b = bake(`raft|banana|${worn}`, 56, 20, 28, 10, (p) => {
+  // mapscale step 3: be chuoi 56x20 -> ~112x24 (x2 ngang, than chuoi cach nhau hon)
+  const b = bake(`raft|banana|${worn}`, 112, 24, 56, 12, (p) => {
     p.zoom(2);
     // four banana trunks lashed with rope, a trunk splaying apart once worn out
     for (let k = 0; k < 4; k++) {
-      const y = 1 + k * 2;
-      p.rect(1, y, 26, 2, '#3a4a22');
-      p.rect(2, y, 24, 1, k % 2 ? '#a8b870' : '#c8d090');
-      p.rect(1, y, 1, 2, '#d8d0b0');
+      const y = 1 + k * 3;
+      p.rect(2, y, 52, 2, '#3a4a22');
+      p.rect(3, y, 50, 1, k % 2 ? '#a8b870' : '#c8d090');
+      p.rect(2, y, 2, 2, '#d8d0b0');
     }
-    p.rect(7, 1, 1, 8, '#8a6a34');
-    p.rect(20, 1, 1, 8, '#8a6a34');
+    p.rect(14, 1, 2, 10, '#8a6a34');
+    p.rect(40, 1, 2, 10, '#8a6a34');
     if (worn) {
       // G2 A364: be cu them reu + vet nut + day buoc sot — phan biet duoc
       // voi be moi (cu chi khac 1px o goc phai).
-      p.px(4, 1, '#5a7a3a'); p.px(9, 5, '#5a7a3a'); p.px(16, 3, '#5a7a3a'); p.px(22, 7, '#5a7a3a'); // reu
-      p.px(12, 1, '#1a3016'); p.px(13, 3, '#1a3016'); p.px(12, 5, '#1a3016'); p.px(14, 7, '#1a3016'); // vet nut cheo
-      p.rect(7, 1, 1, 8, '#5a4a20'); // day buoc sot chi be cu
+      p.px(8, 1, '#5a7a3a'); p.px(18, 4, '#5a7a3a'); p.px(32, 7, '#5a7a3a'); p.px(44, 10, '#5a7a3a'); // reu
+      p.px(24, 1, '#1a3016'); p.px(26, 4, '#1a3016'); p.px(24, 7, '#1a3016'); p.px(28, 10, '#1a3016'); // vet nut cheo
+      p.rect(14, 1, 2, 10, '#5a4a20'); // day buoc sot chi be cu
     }
-    p.px(7.5, 3, '#5a4a20'); // nut day buoc
-    p.px(20.5, 6, '#5a4a20');
-    p.rect(3.5, 2, 21, 0.5, '#d8e0a0'); // xo chuoi sang
+    p.px(15, 4, '#5a4a20'); // nut day buoc
+    p.px(41, 7, '#5a4a20');
+    p.rect(7, 2, 42, 0.5, '#d8e0a0'); // xo chuoi sang
   });
   blit(ctx, b, 0, 0, false, 1);
 }
 
 export function renderSkiffHull(ctx: CanvasRenderingContext2D, facingLeft: boolean) {
   const dir = facingLeft ? -1 : 1;
+  // mapscale step 3: xuong nguoi choi 56x14 -> ~112x21 (x2 ngang, x~1.5 doc)
   ctx.fillStyle = '#34281a';
-  ctx.fillRect(-24, -6, 48, 10);
+  ctx.fillRect(-48, -9, 96, 15);
   ctx.fillStyle = '#6a4a2a';
-  ctx.fillRect(-22, -8, 44, 8);
+  ctx.fillRect(-44, -12, 88, 12);
   ctx.fillStyle = '#8a6040';
-  ctx.fillRect(-22, -8, 44, 2);
+  ctx.fillRect(-44, -12, 88, 3);
   ctx.fillStyle = '#4a3424';
-  ctx.fillRect(dir * 20 - 2, -10, 4, 4); // raised bow
+  ctx.fillRect(dir * 40 - 3, -15, 6, 5); // raised bow
   ctx.fillStyle = 'rgba(185, 214, 196, 0.6)';
-  ctx.fillRect(-28, 2, 6, 2);
-  ctx.fillRect(22, 2, 6, 2);
+  ctx.fillRect(-56, 3, 8, 3);
+  ctx.fillRect(48, 3, 8, 3);
   ctx.fillStyle = '#8a6040';
-  ctx.fillRect(-14, -6, 2, 6); // xuong ngang mui
-  ctx.fillRect(10, -6, 2, 6);
+  ctx.fillRect(-28, -9, 3, 9); // xuong ngang mui
+  ctx.fillRect(20, -9, 3, 9);
   ctx.fillStyle = '#c8a060';
-  ctx.fillRect(-22, -8, 2, 2); // dinh mui
-  ctx.fillRect(20, -8, 2, 2);
+  ctx.fillRect(-44, -12, 3, 3); // dinh mui
+  ctx.fillRect(41, -12, 3, 3);
   ctx.fillStyle = 'rgba(185, 214, 196, 0.4)';
-  ctx.fillRect(-10, 2, 20, 1); // vet nuoc than xuong
+  ctx.fillRect(-20, 3, 40, 2); // vet nuoc than xuong
 }
 
 const BUSH_LEAVES = ['#1a3016', '#284a1e', '#3a6628', '#548a34', '#a8cc5e'];
@@ -1087,7 +1096,7 @@ export function renderBush(ctx: CanvasRenderingContext2D, x: number, y: number, 
 /** Banana plant: a stout green pseudo-stem, broad paddle leaves with torn edges, a hanging bunch */
 export function renderBanana(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number, time: number) {
   const sway = windSwayQ(time, seed, 2, 1.1); // P8: cu sin(time*1.1+seed)*2 — 5 tu the
-  blitCached(ctx, `b${seed % 8}|${sway}`, snap(x), snap(y), 60, 96, 120, 104, (g) => drawBanana(g, seed, sway));
+  blitCached(ctx, `b${seed % 8}|${sway}`, snap(x), snap(y), 120, 192, 240, 208, (g) => { g.scale(2, 2); drawBanana(g, seed, sway); }); // mapscale step 2: chuoi 60 -> ~120 (x2)
 }
 
 function drawBanana(ctx: CanvasRenderingContext2D, seed: number, sway: number) {
@@ -1171,11 +1180,11 @@ function treeUprightCanvas(
   }
   if (kind === 'BANANA') {
     const sway = windSwayQ(time, seed, 2, 1.1); // P8: cung khung sway voi renderBanana
-    return { c: getCachedSprite(`b${seed % 8}|${sway}`, 60, 96, 120, 104, (g) => drawBanana(g, seed, sway)), left: 60, up: 96 };
+    return { c: getCachedSprite(`b${seed % 8}|${sway}`, 120, 192, 240, 208, (g) => { g.scale(2, 2); drawBanana(g, seed, sway); }), left: 120, up: 192 };
   }
   if (kind === 'MANGROVE') {
     const swayQ = windSwayQ(time, seed, 2); // P8: cung khung sway voi renderMangrove
-    return { c: getCachedSprite(`m${seed}|${swayQ}`, 0, 0, 180, 164, (g) => renderMangrove(g, 90, 160, seed, time)), left: 90, up: 160 };
+    return { c: getCachedSprite(`m${seed}|${swayQ}`, 0, 0, 280, 240, (g) => renderMangrove(g, 140, 234, seed, time)), left: 140, up: 234 };
   }
   if (kind === 'BUSH') {
     return { c: getCachedSprite(`bush${seed}`, 0, 0, 64, 40, (g) => renderBush(g, 32, 38, seed)), left: 32, up: 38 };

@@ -50,7 +50,7 @@ assert.ok(deltaRender.includes('palette.length - 1, Math.floor'), '3.4: tone san
 assert.ok(deltaRender.includes("if (nx < -0.35 && ny < -0.35)"), '3.4: phai co highlight goc tren-trai moi cum');
 assert.ok(deltaRender.includes("if (nx > 0.45 && ny > 0.45) idx = 0;"), '3.4: phai co bong dac goc duoi-phai moi cum');
 assert.ok(deltaRender.includes("'#93b95a'"), '3.4: MANGROVE tone sang nhat phai vang-xanh #93b95a');
-assert.ok(deltaRender.includes('footShadow(ctx, bx, by, 90, 0.36);'), '3.4: cay duoc phai co bong do duoi goc');
+assert.ok(deltaRender.includes('footShadow(ctx, bx, by, 120, 0.36);'), '3.4: cay duoc phai co bong do duoi goc (mapscale step 2: rong 120 theo duoc 224)');
 const villageProps = read('src/village_props.ts');
 assert.ok(villageProps.includes("'#a8c85e'"), '3.4: FIG tone sang nhat phai vang-xanh #a8c85e');
 const banyan = read('src/banyan.ts');

@@ -97,7 +97,7 @@ export function renderPaddy(ctx: CanvasRenderingContext2D, p: Paddy, time: numbe
         continue;
       }
       const lean = Math.round(Math.sin(time * 1.6 - col * 0.05 + row * 0.02 + p.seed) * (1 + wind * 2));
-      const tall = p.harvested ? 2 : 8 + Math.floor(k * 3) * 2;
+      const tall = p.harvested ? 2 : 32 + Math.floor(k * 3) * 2; // mapscale step 2: lua 8-14 -> 32-36
       // a dark ring of water around the clump base
       r(night ? '#1a2a2e' : '#3e605a', x - 2, y, 6, 2);
       r(stem, x - 2, y - tall + 4, 2, tall - 4);
@@ -170,11 +170,11 @@ export function renderPaddyBaked(ctx: CanvasRenderingContext2D, p: Paddy, time: 
   const key = `${p.seed}|${night ? 1 : 0}|${ripe ? 1 : 0}|${p.burnt ? 1 : 0}|${p.harvested ? 1 : 0}|${windQ}`;
   let hit = PADDY_SPRITE_CACHE.get(key);
   if (!hit) {
-    // Khung bao cua renderPaddy: x tu p.x-8 den p.x+p.w+8, y tu p.y-8 den
-    // p.y+p.h+12 (bo duoi + soi); ngon lua cao nhat chi toi p.y-6.
+    // Khung bao cua renderPaddy: x tu p.x-8 den p.x+p.w+8, y tu p.y-32 den
+    // p.y+p.h+12 (bo duoi + soi); ngon lua cao nhat toi p.y-28.
     const c = document.createElement('canvas');
     c.width = p.w + 16;
-    c.height = p.h + 20;
+    c.height = p.h + 44;
     if (PADDY_SPRITE_CACHE.size >= PADDY_SPRITE_MAX) {
       let oldest = '';
       let oldestLast = Infinity;
@@ -197,11 +197,11 @@ export function renderPaddyBaked(ctx: CanvasRenderingContext2D, p: Paddy, time: 
     }
     bctx.clearRect(0, 0, hit.c.width, hit.c.height);
     bctx.save();
-    bctx.translate(-(p.x - 8), -(p.y - 8));
+    bctx.translate(-(p.x - 8), -(p.y - 32));
     renderPaddy(bctx, p, phase / 8, windQ, night, ripe);
     bctx.restore();
     hit.phase = phase;
   }
   hit.last = ++paddySpriteTick;
-  ctx.drawImage(hit.c, p.x - 8, p.y - 8);
+  ctx.drawImage(hit.c, p.x - 8, p.y - 32);
 }

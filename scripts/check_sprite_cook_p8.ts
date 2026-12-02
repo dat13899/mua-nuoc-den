@@ -149,7 +149,7 @@ assert.ok(!deltaSrc.includes('{ x: 50, y: 29, r: 7 },'), 'con cum dem day cu (no
 assert.ok(deltaSrc.includes("if (blobMode === 'mangrove' && ny < -0.3 && inside(px + 0.5, py - 4.5).depth <= 0) idx = palette.length - 1;"), 'thieu mu uot tren dinh cum la (duoc)');
 // Bong phan chieu lay dung khung sway (P2) + key co swayQ (3 tu the, cache co gioi han).
 assert.ok(deltaSrc.includes('const swayQ = windSwayQ(time, seed, 2); // P8: cung khung sway voi renderMangrove'), 'treeUprightCanvas MANGROVE chua tinh swayQ');
-assert.ok(deltaSrc.includes('getCachedSprite(`m${seed}|${swayQ}`, 0, 0, 180, 164, (g) => renderMangrove(g, 90, 160, seed, time))'), 'treeUprightCanvas MANGROVE chua key theo swayQ');
+assert.ok(deltaSrc.includes('getCachedSprite(`m${seed}|${swayQ}`, 0, 0, 280, 240, (g) => renderMangrove(g, 140, 234, seed, time))'), 'treeUprightCanvas MANGROVE chua key theo swayQ (mapscale step 2: canvas 280x240 theo duoc 224)');
 assert.ok(deltaSrc.includes("kind === 'MANGROVE' ? windSwayQ(time, seed, 2) : 0;"), 'treeReflectionSprite MANGROVE chua lay khung sway');
 assert.ok(terrainSrc.includes('return renderMangrove(ctx, t.x, t.y, t.id, performance.now() / 1000); // P8: tan sway theo gio'), 'terrain chua truyen time vao renderMangrove');
 // Sway duoc luong tu hoa 5 muc -2..2 world (= -1..+1 virtual px, buoc 0.5px;
