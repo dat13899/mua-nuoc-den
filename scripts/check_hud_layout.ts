@@ -276,6 +276,29 @@ check('R-D#5 #skills right 32px (bien thuc ~16px o 1280)',
 check('R-D#5 #skills right 28px o man thap (bien thuc ~17px o 844)',
   /#skills\s*\{[^}]*right:\s*28px/.test(hudCss));
 
+// BETAUI panels (Chrome Beta 2026-12-02, viewport >390 & <800):
+// chat pin-day + scrollbar 12px, bang dan hang 72px, codex can theo hang
+// nguyen. Do live that o scripts/check_betaui_panels_live.cjs.
+// B1: thanh cuon chat 12px vang (truoc day mac dinh mong, khong co style).
+check('BETAUI chat scrollbar 12px vang',
+  /\.chat-log::-webkit-scrollbar\s*\{\s*width:\s*12px/.test(css)
+  && /\.chat-log::-webkit-scrollbar-thumb\s*\{[^}]*background:\s*#e8b45a/.test(css)
+  && /\.chat-log\s*\{[^}]*scrollbar-color:\s*#e8b45a/.test(css));
+// B1: pinChatLog ton tai va duoc goi khi chat thay doi / mo / dong phu de.
+check('BETAUI pinChatLog ton tai + duoc goi',
+  /private pinChatLog\(\): void/.test(uiTs)
+  && (uiTs.match(/this\.pinChatLog\(\);/g) || []).length >= 3);
+// B2: hang dan 72px (padding 7px thay 10px) — 5 hang vua o 720, 6 hang o 800.
+check('BETAUI .folk-row padding 7px (hang 72px)',
+  /\.folk-row\s*\{[^}]*padding:\s*7px 12px/.test(css));
+// B3: the codex padding 7px (chi trong #codexContent, khong dong armory chung).
+check('BETAUI #codexContent .armory-item padding 7px',
+  /#codexContent\s+\.armory-item\s*\{\s*padding:\s*7px 12px/.test(css));
+// B3: alignCodexGridToWholeRows ton tai va duoc goi khi render tab + mo dialog.
+check('BETAUI alignCodexGridToWholeRows ton tai + duoc goi',
+  /private alignCodexGridToWholeRows\(\): void/.test(uiTs)
+  && (uiTs.match(/this\.alignCodexGridToWholeRows\(\);/g) || []).length >= 2);
+
 // ----------------------------------------------------------------- tong ket
 if (failures.length > 0) {
   console.error(`check_hud_layout: FAIL (${failures.length}/${active} active)`);

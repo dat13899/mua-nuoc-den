@@ -249,7 +249,17 @@ body.crt-on #crtOverlay { display: block; }
   display: flex;
   flex-direction: column;
   gap: 3px;
+  /* BetaUI (loi 1): thanh cuon hien ro, dung duoc — truoc day khong co
+     rule rieng nen dung scrollbar mac dinh rat mong. KHONG dung
+     scroll-snap: do that thay snap khong can duoc khi pin xuong day toi
+     da (vi tri max tu no la 1 diem snap, Chrome kep lai) — dong tren cung
+     van cat 29px. Can dong tren bang JS pinChatLog() trong ui.ts. */
+  scrollbar-width: auto;
+  scrollbar-color: #e8b45a rgba(8, 7, 6, 0.4);
 }
+.chat-log::-webkit-scrollbar { width: 12px; }
+.chat-log::-webkit-scrollbar-track { background: rgba(8, 7, 6, 0.4); border-radius: 6px; }
+.chat-log::-webkit-scrollbar-thumb { background: #e8b45a; border-radius: 6px; border: 2px solid rgba(8, 7, 6, 0.4); }
 .chat-msg {
   font-size: 0.8rem;
   line-height: 1.4;
@@ -2053,6 +2063,11 @@ dialog.lobby-dialog:modal {
   overflow-y: auto;
   padding-right: 4px;
 }
+/* BetaUI (loi 3): the codex ngan hon 3px — 3 hang the can 429px, vua
+   trong cap 54vh o man 800 (432px); o man 720 vua tron 2 hang, o man
+   390 vua tron 2 hang. Khong doi cap 54vh de nut DONG khong bi day
+   xuong duoi fold cua .modal-scroll. */
+#codexContent .armory-item { padding: 7px 12px; }
 
 .armory-item {
   background: rgba(12, 15, 22, 0.86);
@@ -2680,7 +2695,7 @@ body.river-hud .mini-btn:hover { background: #8a6238; }
 .folk-list.can-scroll { -webkit-mask-image: linear-gradient(180deg, #000 88%, transparent 100%); mask-image: linear-gradient(180deg, #000 88%, transparent 100%); }
 .folk-scroll-hint { color: #ffd070; font-size: 0.8rem; margin: 6px 2px 0; text-align: center; }
 .folk-scroll-hint[hidden] { display: none; }
-.folk-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid rgba(240, 200, 120, 0.25); border-radius: 10px; background: rgba(20, 14, 8, 0.45); }
+.folk-row { display: flex; flex-direction: column; gap: 6px; padding: 7px 12px; border: 1px solid rgba(240, 200, 120, 0.25); border-radius: 10px; background: rgba(20, 14, 8, 0.45); }
 
 /* GĐ4: màn Mở khóa bằng Hồn */
 /* Audit2 2.2: card la flex column — tabpane (danh sach) cuon rieng, footer
