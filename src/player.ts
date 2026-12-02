@@ -279,7 +279,7 @@ export class Player {
     const facingSign = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
     // Khăn rằn tail streams from the neck knot of the folk sprite
     const shoulderX = this.x - facingSign * 8;
-    const shoulderY = this.y + 2 - (FOLK_FRAME.h - FOLK_FRAME.neckY); // folk sheet: 1 px = 1 world unit
+    const shoulderY = this.y + this.scarfAnchorDy;
     const windX = Math.cos(this.animClock * 1.9) * 0.25 - this.velX * 0.009;
     const windY = Math.sin(this.animClock * 2.3) * 0.2 - this.velY * 0.006;
     this.verletScarf.update(shoulderX, shoulderY, this.animClock, windX, windY);
@@ -602,7 +602,7 @@ export class Player {
   }
 
   /** Status you can read off the character instead of the HUD: a little thought bubble over the hat */
-  private renderMood(ctx: CanvasRenderingContext2D) {
+  private renderMood(ctx: CanvasRenderingContext2D, sprH: number = FOLK_FRAME.h) {
     const t = performance.now() / 1000;
     const r = (c: string, x: number, y: number, w: number, h: number) => {
       ctx.fillStyle = c;
@@ -613,7 +613,7 @@ export class Player {
     if (!icon) return;
     const bob = Math.round(Math.sin(t * 3) * 1) * 2;
     const bx = 2;
-    const by = -78 + bob;
+    const by = -(sprH + 26) + bob;
     // Bubble: outline, paper, a little tail pointing at the head
     r('#1a120a', bx - 10, by - 10, 20, 18);
     r('#f4ecd8', bx - 8, by - 8, 16, 14);
@@ -658,6 +658,9 @@ export class Player {
   /** Height above the ground when up a watchtower (drawn raised) */
   perch = 0;
 
+  /** Do lech Y (world) tu chan len nut khan — set theo sheet dang dung o render() */
+  scarfAnchorDy = -32;
+
   render(ctx: CanvasRenderingContext2D, assets?: GameAssets) {
     if (this.isDead) return;
 
@@ -680,7 +683,20 @@ export class Player {
       else ctx.scale(0.95, 1.08);
     }
 
-    if (this.wadeDepth <= 0 && !this.inSkiff && !this.perch) drawContactShadow(ctx, 14, 0.5);
+    const pSheet = assets?.pixelOperatorSheets[this.operator.id];
+    const hasPixelSheet = Boolean(pSheet && GameAssets.isReady(pSheet.img));
+    const animFrame = this.sheetFrame(pSheet?.cols ?? 8);
+    // Folk sheets draw 1 world unit per sheet pixel (x2 density); the legacy PNG arena
+    // sheets still draw at 2 world units per pixel (folk sheets carry baked tints)
+    const folkScale = pSheet?.tints ? 1 : 2;
+    const sprW = (pSheet?.frameW ?? 28) * folkScale;
+    const sprH = (pSheet?.frameH ?? 28) * folkScale;
+    // Ti le gear theo chieu cao sheet (1 = folk 40x52, ~1.23 = hero 64)
+    const gs = sprH / FOLK_FRAME.h;
+    // Nut khan theo sheet (hero 64: co o hang 40 -> -22; folk 52: -32)
+    this.scarfAnchorDy = 2 - (sprH - (pSheet?.neckY ?? FOLK_FRAME.neckY));
+
+    if (this.wadeDepth <= 0 && !this.inSkiff && !this.perch) drawContactShadow(ctx, Math.round(14 * sprW / 40), 0.5);
 
     if (this.parryWindowTimer > 0 || this.parryFlashTimer > 0) {
       ctx.strokeStyle = '#2de2e6';
@@ -696,20 +712,13 @@ export class Player {
       ctx.strokeRect(-18, -8, 36, 14);
     }
 
-    const pSheet = assets?.pixelOperatorSheets[this.operator.id];
-    const hasPixelSheet = Boolean(pSheet && GameAssets.isReady(pSheet.img));
-    const animFrame = this.sheetFrame(pSheet?.cols ?? 8);
-    // Folk sheets draw 1 world unit per sheet pixel (x2 density); the legacy PNG arena
-    // sheets still draw at 2 world units per pixel (folk sheets carry baked tints)
-    const folkScale = pSheet?.tints ? 1 : 2;
-    const sprW = (pSheet?.frameW ?? 28) * folkScale;
-    const sprH = (pSheet?.frameH ?? 28) * folkScale;
-
+    // (pSheet/sprW/sprH/gs da tinh o tren, truoc bong)
     const drawWeapon = () => {
-      // The front hand of the folk sprite (FOLK_FRAME.handX/handY, sheet pixels, 1 px = 1 world unit)
-      const handX = FOLK_FRAME.handX - 1;
+      // The front hand of the sprite (sheet pixels, 1 px = 1 world unit; hero 64 co
+      // handX/handY rieng tren sheet meta, mac dinh = FOLK_FRAME)
+      const handX = (pSheet?.handX ?? FOLK_FRAME.handX) - 1;
       const mountX = facingLeft ? -handX : handX;
-      const mountY = 2 - (FOLK_FRAME.h - FOLK_FRAME.handY) - bob;
+      const mountY = 2 - ((pSheet?.frameH ?? FOLK_FRAME.h) - (pSheet?.handY ?? FOLK_FRAME.handY)) - bob;
 
       if (!this.isDashing) {
         // Khong ve tia laser dai nua: duong do xuyen man hinh doc thanh do sci-fi,
@@ -912,7 +921,7 @@ export class Player {
         for (let k = 0; k < 3; k++) {
           for (let s = 0; s <= 40; s += 2) {
             const x = -22 + k * 4 + Math.round(s * 0.4) * 2 * 0.5 * 2;
-            const y = -66 + s + sway + k * 2;
+            const y = Math.round((-66 + s + k * 2) * gs) + sway;
             ctx.fillStyle = '#24360f';
             ctx.fillRect(x - 2, y, 6, 2);
             ctx.fillStyle = s % 12 === 10 ? '#e0e0a0' : k === 1 ? '#8ab84a' : '#6a9a32';
@@ -920,15 +929,15 @@ export class Player {
           }
         }
         ctx.fillStyle = '#5a3a1e';
-        ctx.fillRect(-20, -48 + sway, 14, 2);
+        ctx.fillRect(-20, Math.round(-48 * gs) + sway, 14, 2);
       }
       if (this.gear.oil) {
         ctx.fillStyle = '#1a2438';
-        ctx.fillRect(-14, -26, 8, 10);
+        ctx.fillRect(-14, Math.round(-26 * gs), 8, 10);
         ctx.fillStyle = '#3e5a86';
-        ctx.fillRect(-14, -26, 8, 2);
+        ctx.fillRect(-14, Math.round(-26 * gs), 8, 2);
         ctx.fillStyle = '#8a4a22';
-        ctx.fillRect(-12, -22, 4, 2);
+        ctx.fillRect(-12, Math.round(-22 * gs), 4, 2);
       }
       // Each operator's signature kit, slung on the back (behind the body)
       const r = (c: string, x: number, y: number, w: number, h: number) => {
@@ -938,10 +947,10 @@ export class Player {
       const opId = this.operator.id;
       if (opId === 'VANGUARD' && !this.gear.bamboo) {
         // Anh Tư: a boat oar across the back, blade up over the shoulder
-        for (let s = 0; s <= 44; s += 2) r(s % 16 === 0 ? '#3a2410' : '#9a6a34', -20 + Math.round(s * 0.35) * 2 * 0.5 * 2, -60 + s + sway, 2, 2);
-        r('#2a1a0c', -24, -70 + sway, 8, 14);
-        r('#b8844a', -22, -68 + sway, 4, 10);
-        r('#d8a868', -22, -68 + sway, 2, 10);
+        for (let s = 0; s <= 44; s += 2) r(s % 16 === 0 ? '#3a2410' : '#9a6a34', -20 + Math.round(s * 0.35) * 2 * 0.5 * 2, Math.round((-60 + s) * gs) + sway, 2, 2);
+        r('#2a1a0c', -24, Math.round(-70 * gs) + sway, 8, Math.round(14 * gs));
+        r('#b8844a', -22, Math.round(-68 * gs) + sway, 4, Math.round(10 * gs));
+        r('#d8a868', -22, Math.round(-68 * gs) + sway, 2, Math.round(10 * gs));
       } else if (opId === 'PYRO') {
         // Cô Ba: a clay fire-pot on a cord at the hip, embers breathing inside
         const glow = Math.floor(performance.now() / 120) % 3;
@@ -970,7 +979,7 @@ export class Player {
       // Charms hang from the scarf knot on a string
       this.gear.charms.forEach((col, i) => {
         const cx = -8 + i * 6;
-        const cy = -20 + (i % 2) * 2 + (this.isMoving ? Math.round(Math.sin(this.walkCycle + i)) * 2 : 0);
+        const cy = Math.round((-20 + (i % 2) * 2) * gs) + (this.isMoving ? Math.round(Math.sin(this.walkCycle + i)) * 2 : 0);
         ctx.fillStyle = '#c8b07a';
         ctx.fillRect(cx, cy - 4, 2, 4);
         ctx.fillStyle = '#1a1008';
@@ -984,7 +993,7 @@ export class Player {
         const wet = Math.min(1, this.soakT / 3);
         ctx.globalAlpha = 0.45 * wet;
         ctx.fillStyle = '#0a1418';
-        ctx.fillRect(-8, -16, 16, 14);
+        ctx.fillRect(Math.round(-8 * gs), Math.round(-16 * gs), Math.round(16 * gs), Math.round(14 * gs));
         ctx.globalAlpha = 1;
         const t = performance.now() / 1000;
         for (let i = 0; i < 3; i++) {
@@ -1009,16 +1018,16 @@ export class Player {
         // A glass jar of fireflies on a string at the hip, blinking; dims as they tire out
         const live = Math.min(1, this.gear.jar / 20);
         ctx.fillStyle = '#1a2018';
-        ctx.fillRect(4, -24, 10, 12);
+        ctx.fillRect(4, Math.round(-24 * gs), 10, 12);
         ctx.fillStyle = 'rgba(200, 230, 220, 0.35)';
-        ctx.fillRect(6, -22, 6, 8);
+        ctx.fillRect(6, Math.round(-22 * gs), 6, 8);
         ctx.fillStyle = '#8a6a34';
-        ctx.fillRect(4, -26, 10, 2);
+        ctx.fillRect(4, Math.round(-26 * gs), 10, 2);
         const t = performance.now() / 1000;
         for (let i = 0; i < 3; i++) {
           if (Math.sin(t * (3 + i) + i * 2) < 0.2 - live) continue;
           ctx.fillStyle = '#e8ff8a';
-          ctx.fillRect(6 + ((i * 2) % 6), -20 + ((i * 3) % 6), 2, 2);
+          ctx.fillRect(6 + ((i * 2) % 6), Math.round(-20 * gs) + ((i * 3) % 6), 2, 2);
         }
       }
       if (this.hurtFlashTimer > 0 && pSheet) {
@@ -1034,8 +1043,8 @@ export class Player {
     }
 
     if (!aimingUp) drawWeapon();
-    this.renderMood(ctx);
-    if (this.wadeDepth > 0) renderWadeOverlay(ctx, 11, this.wadeDepth, performance.now() / 1000, 7);
+    this.renderMood(ctx, sprH);
+    if (this.wadeDepth > 0) renderWadeOverlay(ctx, Math.round(11 * sprW / 40), this.wadeDepth, performance.now() / 1000, 7);
     if (this.inSkiff) {
       if (this.raftWear >= 0) renderBananaRaft(ctx, this.raftWear);
       else renderSkiffHull(ctx, Math.cos(this.aimAngle) < 0);

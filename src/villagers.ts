@@ -5,6 +5,20 @@
 // turns to look at you and sometimes greets you as you pass.
 
 import { bake, blit, footShadow, sh } from './sprite_kit';
+import type { VillagerRole } from './types';
+
+// AI-chars-64: anh girl NONG_DAN (64x64 native), load luoi, fallback ve code cu neu chua san sang
+const girlFrames: Record<string, HTMLImageElement> = {};
+function girlFrame(name: string): HTMLImageElement | undefined {
+  if (typeof Image === 'undefined') return undefined;
+  let img = girlFrames[name];
+  if (!img) {
+    img = new Image();
+    img.src = `/assets/pixel/folk_girl_${name}.png`;
+    girlFrames[name] = img;
+  }
+  return img.complete && img.naturalWidth > 0 ? img : undefined;
+}
 
 export type Job = 'FARM' | 'FISH' | 'SQUARE';
 type Act = 'WALK' | 'WORK' | 'IDLE' | 'TALK' | 'WAVE' | 'FLEE';
@@ -15,6 +29,8 @@ export interface Villager {
   house: number;
   /** GĐ3: id ban ghi VillageFolk vinh vien ma dan nay dang dai dien (undefined neu khong co) */
   folkId?: number;
+  /** AI-chars-64: vai tro VillageFolk ma dan nay dai dien (de ve sprite girl NONG_DAN) */
+  folkRole?: VillagerRole;
   job: Job;
   jx: number;
   jy: number;
@@ -379,6 +395,20 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
   const L = v.look_;
   const t = time + v.seed;
   const step = v.moving ? Math.floor(v.walkT) % 4 : 0;
+  // AI-chars-64: dan NONG_DAN dung sprite girl 64 native (cao 64, khong downscale);
+  // tu the lam viec (cui trong lua) tam mat — dung khung idle/di.
+  if (v.folkRole === 'NONG_DAN') {
+    const g = girlFrame(v.moving ? 'walk' + step : 'idle');
+    if (g) {
+      footShadow(ctx, x, y, 26, 0.4);
+      ctx.save();
+      ctx.translate(x, y);
+      if (v.face < 0) ctx.scale(-1, 1);
+      ctx.drawImage(g, -32, -64, 64, 64);
+      ctx.restore();
+      return;
+    }
+  }
   const bob = v.moving && step % 2 === 1 ? -2 : 0;
   const working = v.act === 'WORK' && !v.moving;
   const bend = working && v.job === 'FARM' ? (Math.floor(t * 0.8) % 3 === 0 ? 0 : 8) : 0;
