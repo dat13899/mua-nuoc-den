@@ -5,6 +5,7 @@ import { DeltaPoi } from './delta_world';
 import type { WallProp } from './types';
 import * as PO from './poi_sprites';
 import { bake, blit, footShadow, haloSprite, shade } from './sprite_kit';
+import { crowdSheetImg, crowdSheetReady, CROWD_STRANGER } from './villagers';
 import { LEAF_RAMP, WATER_RAMP_BLACK } from './style_ref'; // G2 A202/A208: la dua + phan chieu gom ve ramp chuan
 import { windSwayQ } from './wind'; // P8: 1 nguon gio chung
 
@@ -1535,30 +1536,50 @@ export function drawVillager(ctx: CanvasRenderingContext2D, x: number, y: number
  * wearing a person's shape gives itself away to a careful eye: its lantern burns a sickly green and
  * river water keeps dripping off it.
  */
+/** Nguoi la GIA v10: khung 64 chan o y63 (da tai, mat trung, den long cam tay).
+ *  Dung yen nhung doi chan tai cho cham (idle, walk0, walk1 xen ke) nhu dang bon chon. */
+function drawCrowdStranger(ctx: CanvasRenderingContext2D, x: number, y: number, time: number) {
+  const img = crowdSheetImg();
+  if (!img) return;
+  const cyc = Math.floor(time * 1.2) % 4;
+  const f = cyc === 0 ? CROWD_STRANGER.idle : cyc === 1 ? CROWD_STRANGER.walk0 : cyc === 2 ? CROWD_STRANGER.idle : CROWD_STRANGER.walk1;
+  footShadow(ctx, x, y, 20, 0.4);
+  const prevSmooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, f.sx, f.sy, 64, 64, x - 32, y - CROWD_STRANGER.feetY, 64, 64);
+  ctx.imageSmoothingEnabled = prevSmooth;
+}
+
 export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, fake: boolean) {
-  drawVillager(ctx, x, y, 'FISHER', time, false, false);
+  // Nguoi la GIA (fake): than v10 (da tai, mat trung) thay cho dan lang FISHER cu;
+  // nguoi la THAT (fake=false) giu nguyen dan lang cu de khong lo tell:
+  // png=false de ve code cu, khong dung sheet PNG ngư dân (luat tu branch poi).
+  const v10fake = fake && crowdSheetReady();
+  if (v10fake) drawCrowdStranger(ctx, x, y, time);
+  else drawVillager(ctx, x, y, 'FISHER', time, false, false);
   const sw = windSwayQ(time, 0, 1, 2.2) * 2; // P8: den long nguoi la dung dua theo gio
   // the stranger's lantern: a dark frame with a green (fake) or amber (real) flame, baked
-  const b = bake(`stranger|lantern|${fake ? 1 : 0}`, 24, 32, 12, 28, (p) => {
-    p.zoom(2);
-    p.rect(1, 1, 2, 8, '#5a3f28'); // handle post
-    p.rect(0, 3, 6, 7, '#1a1008'); // frame
-    p.fx(1, 4, 4, 5, fake ? '#7ae0a0' : '#ffcf6a');
-    p.rect(0, 10, 6, 1, '#1a1008');
-    p.rect(0, 3, 6, 1, '#34281a'); // vien khung den
-    p.px(3, 6, '#fff6c0'); // anh lua
-  });
-  // quang den tron mem (radial gradient) thay cho 2 rect vuong: ban dem rect cu
-  // de lai vien vuong mo quanh ngon den; giu nguyen mau, alpha tam 0,18 va tam den
+  // (v10fake: khung da co den long ve san nen khong ve them; chi doi halo ve tam den khung)
   const lc = fake ? '120, 230, 170' : '255, 200, 110';
-  const cx = x - 11 + sw;
-  const cy = y - 11;
+  const cx = (v10fake ? x - 18 : x - 11) + sw;
+  const cy = v10fake ? y - 14 : y - 11;
   ctx.save();
   ctx.globalAlpha = 1;
   // Audit 6.3: 2 gradient chong nhau -> 1 sprite bake san (tam giua ~0.32 = 2 lop 0.18 chong)
   ctx.drawImage(haloSprite('stranger|' + (fake ? 1 : 0), 30, [[0, 'rgba(' + lc + ', 0.32)'], [1, 'rgba(' + lc + ', 0)']]), cx - 15, cy - 15, 30, 30);
   ctx.restore();
-  blit(ctx, b, x - 11 + sw, y - 2, false, 1);
+  if (!v10fake) {
+    const b = bake(`stranger|lantern|${fake ? 1 : 0}`, 24, 32, 12, 28, (p) => {
+      p.zoom(2);
+      p.rect(1, 1, 2, 8, '#5a3f28'); // handle post
+      p.rect(0, 3, 6, 7, '#1a1008'); // frame
+      p.fx(1, 4, 4, 5, fake ? '#7ae0a0' : '#ffcf6a');
+      p.rect(0, 10, 6, 1, '#1a1008');
+      p.rect(0, 3, 6, 1, '#34281a'); // vien khung den
+      p.px(3, 6, '#fff6c0'); // anh lua
+    });
+    blit(ctx, b, x - 11 + sw, y - 2, false, 1);
+  }
   if (fake) {
     const k = (time * 1.4) % 1;
     ctx.fillStyle = 'rgba(190, 225, 235, 0.8)';
@@ -1571,6 +1592,9 @@ export function drawStranger(ctx: CanvasRenderingContext2D, x: number, y: number
 
 /** After the night lighting: the stranger's lantern flame, so its colour still reads in the dark */
 export function drawStrangerGlow(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, fake: boolean) {
+  // v10fake: ngon lua + halo doi ve den long trong khung v10 (tam x-18, y-14) de lua xanh
+  // van doc duoc ban dem; nguoi la that giu nguyen vi tri cu.
+  const v10fake = fake && crowdSheetReady();
   const sw = windSwayQ(time, 0, 1, 2.2) * 2; // P8: cung nhip voi den long nguoi la
   const b = bake(`stranger|glow|${fake ? 1 : 0}`, 20, 16, 10, 14, (p) => {
     p.zoom(2);
@@ -1579,12 +1603,13 @@ export function drawStrangerGlow(ctx: CanvasRenderingContext2D, x: number, y: nu
   });
   // quang den tron mem (radial gradient) thay cho rect vuong, giu mau va alpha 0,3
   const lc = fake ? '122, 224, 160' : '255, 207, 106';
-  const cx = x - 11 + sw;
-  const cy = y - 11;
+  const cx = (v10fake ? x - 18 : x - 11) + sw;
+  const cy = v10fake ? y - 14 : y - 11;
   ctx.save();
   ctx.globalAlpha = 1;
   // Audit 6.3: gradient moi khung -> sprite bake san
   ctx.drawImage(haloSprite('stranger-glow|' + (fake ? 1 : 0), 18, [[0, 'rgba(' + lc + ', 0.3)'], [1, 'rgba(' + lc + ', 0)']]), cx - 9, cy - 9, 18, 18);
   ctx.restore();
-  blit(ctx, b, x - 9 + sw, y - 2, false, 1);
+  if (v10fake) blit(ctx, b, x - 13 + sw, y - 4, false, 1);
+  else blit(ctx, b, x - 9 + sw, y - 2, false, 1);
 }

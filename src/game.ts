@@ -132,7 +132,7 @@ import { GhostBoat } from './ghostboat';
 import { renderNest as renderWaspNest, renderSwarm, type Nest as WaspNest, type Swarm } from './hornets';
 import { MELEE, MELEE_ORDER, MELEE_MAX_LV, meleeCost, renderSwing, type MeleeId } from './melee';
 import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
-import { placeVillagers, updateVillagers, drawPerson, drawPersonReflection, drawKidSprite, drawMilitiaSprite, newVillager, type Villager, type Door, type Job } from './villagers';
+import { placeVillagers, updateVillagers, drawPerson, drawPersonReflection, drawKidSprite, drawMilitiaSprite, newVillager, setCrowdSheet, type Villager, type Door, type Job } from './villagers';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, renderMarketBoatReflection, MARKET_GOODS, type MarketBoat } from './market';
@@ -1338,6 +1338,8 @@ export class Game {
     this.lighting = new LightingSystem();
     this.assets = new GameAssets();
     this.assets.useRiverFolkArt();
+    // Dam dong v10: dua sheet PNG cho villagers/delta_render (chi blit, co fallback ve cu khi chua load xong)
+    setCrowdSheet(this.assets.pixelCrowdSheet.img);
     this.glCompositor = new WebGL2Compositor(document.getElementById('glCanvas') as HTMLCanvasElement);
     this.chemistry = new ChemistryGrid(this.terrain.worldWidth, this.terrain.worldHeight);
     this.chemistry.initBiomeSurfaces();
