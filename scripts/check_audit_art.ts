@@ -63,7 +63,7 @@ const palette = read('src/palette.ts');
 assert.ok(palette.includes('rgba(26, 18, 10,'), '3.5: bong tiep xuc phai nau sam hue-shifted, khong den thuan');
 assert.ok(!palette.includes('rgba(8, 12, 20,'), '3.5: khong con bong xanh den cu');
 const playerSrc = read('src/player.ts');
-assert.ok(playerSrc.includes('drawContactShadow(ctx, 14, 0.5);'), '3.5: bong chan nguoi choi phai 14/0.5 (cu 12/mac dinh)');
+assert.ok(playerSrc.includes('drawContactShadow(ctx, Math.round(14 * sprW / 40), 0.5);'), '3.5: bong chan nguoi choi phai co so 14/0.5, scale theo rong sprite (folk 40 -> 14, hero 64 -> 22)');
 const shadows = read('src/shadows.ts');
 assert.ok(!shadows.includes("fillStyle = '#000'"), '3.5: ShadowPass khong duoc dung den thuan #000');
 assert.ok(shadows.includes("fillStyle = '#1a120a'"), '3.5: ShadowPass phai dung nau sam #1a120a');
