@@ -6,6 +6,46 @@
 
 import { bake, blit, footShadow, sh } from './sprite_kit';
 
+// --- Dam dong + Nguoi la v10: sheet PNG bake san (public/assets/pixel/npc_crowd.png) ---
+// Luoi 64x64 chat 5x4; chi blit, khong ship pxl live. GameAssets load anh (assets.ts),
+// game.ts dua img vao day qua setCrowdSheet; chua load xong thi ve cu (fallback).
+//   row0: ba-gia, nam-tre, nam-tron-rau, nam-trung-nien, nu-dai
+//   row1: nu-tre, nu-trung-nien, ong-gia, nguoi-la, bui-nu-tram
+//   row2: toc-bac, toc-mai-dai, toc-ngan-nam, kid-walk, kid-lost
+//   row3: militia-stand, militia-fire, stranger-idle, stranger-walk0, stranger-walk1
+type CrowdSheetImage = HTMLImageElement | HTMLCanvasElement;
+let crowdImg: CrowdSheetImage | null = null;
+export function setCrowdSheet(img: CrowdSheetImage | null) { crowdImg = img; }
+export function crowdSheetImg(): CrowdSheetImage | null { return crowdImg; }
+export function crowdSheetReady(): boolean {
+  if (!crowdImg) return false;
+  if (crowdImg instanceof HTMLImageElement) return crowdImg.complete && crowdImg.naturalWidth > 0;
+  return crowdImg.width > 0;
+}
+/** faceId 0..7 -> goc khung mat trong sheet + hang toc tren (headTop, do tu measure.json) */
+export const CROWD_FACES = [
+  { sx: 0, sy: 0, headTop: 4 }, // 0 ba-gia
+  { sx: 64, sy: 0, headTop: 21 }, // 1 nam-tre
+  { sx: 128, sy: 0, headTop: 21 }, // 2 nam-tron-rau
+  { sx: 192, sy: 0, headTop: 22 }, // 3 nam-trung-nien
+  { sx: 256, sy: 0, headTop: 8 }, // 4 nu-dai
+  { sx: 0, sy: 64, headTop: 4 }, // 5 nu-tre
+  { sx: 64, sy: 64, headTop: 4 }, // 6 nu-trung-nien
+  { sx: 128, sy: 64, headTop: 12 }, // 7 ong-gia
+];
+/** Kieu toc mac dinh cua moi mat (toc mac dinh da ve san trong khung mat) */
+export const CROWD_FACE_HAIR = [0, 3, 3, 3, 2, 0, 0, 1];
+/** hairId 0..3 -> goc khung toc roi (bui-nu-tram, toc-bac, toc-mai-dai, toc-ngan-nam) */
+export const CROWD_HAIR = [
+  { sx: 256, sy: 64 },
+  { sx: 0, sy: 128 },
+  { sx: 64, sy: 128 },
+  { sx: 128, sy: 128 },
+];
+export const CROWD_KID = { walk: { sx: 192, sy: 128 }, lost: { sx: 256, sy: 128 }, feetY: 52 };
+export const CROWD_MILITIA = { stand: { sx: 0, sy: 192 }, fire: { sx: 64, sy: 192 }, feetY: 63 };
+export const CROWD_STRANGER = { idle: { sx: 128, sy: 192 }, walk0: { sx: 192, sy: 192 }, walk1: { sx: 256, sy: 192 }, feetY: 63 };
+
 export type Job = 'FARM' | 'FISH' | 'SQUARE';
 type Act = 'WALK' | 'WORK' | 'IDLE' | 'TALK' | 'WAVE' | 'FLEE';
 
@@ -52,6 +92,10 @@ interface Look {
   woman: boolean;
   old: boolean;
   tall: number;
+  /** Mat rieng v10 (0..7: ba-gia, nam-tre, nam-tron-rau, nam-trung-nien, nu-dai, nu-tre, nu-trung-nien, ong-gia) */
+  faceId: number;
+  /** Kieu toc roi v10 (0 bui-nu-tram, 1 toc-bac, 2 toc-mai-dai, 3 toc-ngan-nam) */
+  hairId: number;
 }
 
 export interface Door {
@@ -109,6 +153,20 @@ function makeLook(seed: number, job: Job): Look {
   const picks = JOB_SHIRTS[job];
   const sh = SHIRTS[picks[Math.floor(rand(seed, 3) * picks.length)]];
   const hats: Look['hat'][] = woman ? ['NON', 'KHAN_VAN', 'NONE', 'NON'] : ['NON', 'KHAN_RAN', 'NONE', 'NON'];
+  // Mat rieng v10 theo gioi + tuoi (mat da 25px, mat 5px); toc roi doi kieu
+  // 35% so voi toc mac dinh cua mat (nu: bui/mai-dai, nam: toc-bac/ngan)
+  let faceId: number;
+  if (woman && old) faceId = 0;
+  else if (woman) faceId = [4, 5, 6][Math.floor(rand(seed, 9) * 3)];
+  else if (old) faceId = 7;
+  else faceId = [1, 2, 3][Math.floor(rand(seed, 9) * 3)];
+  let hairId = CROWD_FACE_HAIR[faceId];
+  // Chi doi toc khi mat tre/trung nien (toc den doi toc den, toc bac doi toc bac);
+  // nguoi gia giu toc bac mac dinh (toc den chong len toc trang thanh 2 mau lech)
+  if (faceId !== 0 && faceId !== 7 && rand(seed, 10) < 0.35) {
+    const alt = woman ? [0, 2] : [1, 3];
+    hairId = alt[Math.floor(rand(seed, 11) * alt.length)];
+  }
   return {
     skin: SKINS[Math.floor(rand(seed, 4) * SKINS.length)],
     shirt: sh[0],
@@ -119,6 +177,8 @@ function makeLook(seed: number, job: Job): Look {
     woman,
     old,
     tall: rand(seed, 7) < 0.35 ? 2 : 0,
+    faceId,
+    hairId,
   };
 }
 
@@ -373,10 +433,36 @@ export function updateVillagers(
 /** A villager with their own look, walking, working at their trade, chatting or waving.
  *  Baked qua sprite_kit theo (look, nghe, dang, frame) nhu trau/cho: 1 blit thay ~40 fillRect live.
  *  Cao 52 world nhu nguoi choi: toa do ve goc 40 nhan 1.3 roi ve luoi pixel 2 world (x0.65 trong Pix). */
+/** Ve mat v10 (crop dau 32px tu sheet) len tren than dan lang: co (khung y42) dat o co ao.
+ *  Toc roi chi ve khi doi kieu so voi toc mac dinh cua mat (toc mac dinh da co trong khung mat). */
+function drawCrowdFace(ctx: CanvasRenderingContext2D, x: number, y: number, faceId: number, hairId: number, flip: boolean, lean: number, top: number) {
+  const img = crowdImg;
+  if (!img) return;
+  const f = CROWD_FACES[faceId] ?? CROWD_FACES[0];
+  const h = 42 - f.headTop;
+  // Co (khung y42) dat sau vao co ao 4px: cam che het vien den than, co dat tren co ao
+  const neckY = y + Math.round((-24 + top) * 1.3) + 4;
+  const dx = x - 16 + lean;
+  const dy = neckY - h;
+  const prevSmooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  if (flip) ctx.drawImage(img, f.sx + 16, f.sy + f.headTop, 32, h, dx + 32, dy, -32, h);
+  else ctx.drawImage(img, f.sx + 16, f.sy + f.headTop, 32, h, dx, dy, 32, h);
+  if (hairId !== CROWD_FACE_HAIR[faceId]) {
+    const hr = CROWD_HAIR[hairId] ?? CROWD_HAIR[0];
+    // Goc khung toc (sx,sy) anh xa ve (dx-16, dy-headTop) — cung goc voi khung mat
+    if (flip) ctx.drawImage(img, hr.sx, hr.sy, 64, 64, dx + 48, dy - f.headTop, -64, 64);
+    else ctx.drawImage(img, hr.sx, hr.sy, 64, 64, dx - 16, dy - f.headTop, 64, 64);
+  }
+  ctx.imageSmoothingEnabled = prevSmooth;
+}
+
 export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: number) {
   const x = Math.round(v.x / 2) * 2;
   const y = Math.round(v.y / 2) * 2;
   const L = v.look_;
+  // Mat v10 khi sheet da load xong; chua xong thi bake cu (co dau code-drawn) de khong trang
+  const v10face = crowdSheetReady();
   const t = time + v.seed;
   const step = v.moving ? Math.floor(v.walkT) % 4 : 0;
   const bob = v.moving && step % 2 === 1 ? -2 : 0;
@@ -404,9 +490,9 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
   else if (working && v.job === 'FISH') pose = 'workFi|' + tipQ;
   else if (working && v.job === 'SQUARE') pose = 'workS|' + sweepQ;
   else pose = 'idle';
-  const lk = SKINS.indexOf(L.skin) + '' + SHIRTS.findIndex((s) => s[0] === L.shirt) + (L.pants === '#2a2420' ? 0 : 1) + L.hat + (L.woman ? 1 : 0) + (L.old ? 1 : 0) + L.tall;
+  const lk = SKINS.indexOf(L.skin) + '' + SHIRTS.findIndex((s) => s[0] === L.shirt) + (L.pants === '#2a2420' ? 0 : 1) + L.hat + (L.woman ? 1 : 0) + (L.old ? 1 : 0) + L.tall + '|f' + L.faceId + 'h' + L.hairId;
   footShadow(ctx, x, y, 22, 0.4);
-  const b = bake('person|' + lk + '|' + v.job + '|' + pose + '|' + blink + '|' + v.look + '|f' + flutQ, 104, 72, 40, 68, (p) => {
+  const b = bake('person|' + lk + '|' + v.job + '|' + pose + '|' + blink + '|' + v.look + '|f' + flutQ + '|c' + (v10face ? 1 : 0), 104, 72, 40, 68, (p) => {
     // Goc toa do Pix o mat do x2: chan o (40, 68), 1 px = 1 world; toa do goc 40 x1.3
     const OX = 40;
     const OY = 68;
@@ -447,9 +533,10 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
     R(shirtD, -5 + lean, -20 + top, 1, 1); // tho vai ao ba ba
     R(shirtD, 5 + lean, -17 + top, 1, 1);
     if (L.old) R(sh(L.shirt, 0.85), -6 + lean, -14 + top, 12, 1); // nep nhan ao cu
-    // Head
+    // Head (chi ve khi chua co mat v10 — co mat v10 thi drawCrowdFace ve sau blit)
     const hx = lean + (bend ? 2 : 0);
     const hy = -34 + top;
+    if (!v10face) {
     R(out, -6 + hx, hy, 12, 10);
     R(L.skin, -4 + hx, hy + 2, 8, 8);
     // hair: a bun for the women, short for the men
@@ -514,6 +601,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
       R('#2a6a8a', -6 + hx, hy - 1, 12, 4);
       R('#4a9aba', -6 + hx, hy - 1, 12, 2);
     }
+    } // het dau cu (v10face thi bo qua, ve mat PNG sau)
     // Arms and what is in the hands
     const armY = -24 + top;
     if (flee) {
@@ -598,6 +686,8 @@ export function drawPerson(ctx: CanvasRenderingContext2D, v: Villager, time: num
     }
   });
   blit(ctx, b, x, y, v.face < 0, 1);
+  // Mat rieng v10 (mat da 25px, mat 5px) + toc roi, dat co o co ao
+  if (v10face) drawCrowdFace(ctx, x, y, L.faceId, L.hairId, v.face < 0, lean, top);
 }
 
 // ------------------------------------------------------------------ kids and the militia (art pass 11)
@@ -614,6 +704,22 @@ export function drawPersonReflection(ctx: CanvasRenderingContext2D, v: Villager,
 }
 
 export function drawKidSprite(ctx: CanvasRenderingContext2D, x: number, y: number, step: number, lost: boolean) {
+  // Tre con v10: khung 64 chan o y52 (cao ~50 world, thap hon nguoi lon ro ret), cam lo dom dom
+  if (crowdSheetReady() && crowdImg) {
+    const f = lost ? CROWD_KID.lost : CROWD_KID.walk;
+    const bob = step ? -2 : 0;
+    footShadow(ctx, x, y, 18, 0.3);
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(crowdImg, f.sx, f.sy, 64, 64, x - 32, y - CROWD_KID.feetY + bob, 64, 64);
+    ctx.imageSmoothingEnabled = prevSmooth;
+    if (lost) {
+      // Dom dom trong lo: cham sang nhap nhay o mieng lo (khung x45..49, y37..45)
+      ctx.fillStyle = '#e8ff8a';
+      ctx.fillRect(x + 14, y - 13 + step * 2, 2, 2);
+    }
+    return;
+  }
   // Tre con cao ~36 world: nhan 1.3 nhu dan lang, van nho hon nguoi lon 52
   ctx.save();
   ctx.translate(x, y);
@@ -663,6 +769,30 @@ export function drawMilitiaSprite(
   firing: boolean,
   hp: number,
 ) {
+  // Dan quan v10: mu coi + quan phuc o-liu + sung, khung 64 chan o y63 (cao ~57px)
+  if (crowdSheetReady() && crowdImg) {
+    const f = firing ? CROWD_MILITIA.fire : CROWD_MILITIA.stand;
+    footShadow(ctx, x, y, 22, 0.3);
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    if (face < 0) ctx.drawImage(crowdImg, f.sx, f.sy, 64, 64, x + 32, y - CROWD_MILITIA.feetY, -64, 64);
+    else ctx.drawImage(crowdImg, f.sx, f.sy, 64, 64, x - 32, y - CROWD_MILITIA.feetY, 64, 64);
+    ctx.imageSmoothingEnabled = prevSmooth;
+    if (firing) {
+      // Lua nong sung o dau nong (khung x53, y41) — doi theo huong quay
+      ctx.fillStyle = '#ffe080';
+      ctx.fillRect(face > 0 ? x + 21 : x - 25, y - 22, 4, 2);
+    }
+    if (hp < 100) {
+      const X = Math.round(x / 2) * 2;
+      const Y = Math.round(y / 2) * 2;
+      ctx.fillStyle = '#060606';
+      ctx.fillRect(X - 10, Y - 62, 20, 3);
+      ctx.fillStyle = '#d94a38';
+      ctx.fillRect(X - 10, Y - 62, Math.round((20 * hp) / 100 / 2) * 2, 3);
+    }
+    return;
+  }
   // Dan quan cao 52 world nhu nguoi lon: sprite goc cao 44 world nen nhan 52/44
   const S = 52 / 44;
   ctx.save();
