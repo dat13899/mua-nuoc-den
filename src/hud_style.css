@@ -888,6 +888,54 @@ body.quest-open #skills {
   white-space: nowrap;
 }
 
+/* ---------- Round2-D: man trung gian thap (<=770px, vd 1366x650, 1280x720) ----------
+   Ten sung dang cam (.bigWrap .cap, neo day qua #skills) de len dong
+   "PHU: 0/2 viec" cua panel nhiem vu phai: panel cao 511px neo dinh
+   (top 14px) trong khi cum sung neo day — o 650 muc sung bat dau y~471,
+   dong PHU o y 490-512 (de nhau 7.5px muc that). Voi font VT323 THAT
+   (font-size-adjust) panel con cao them ~56px nua: ten vung + phu de tran
+   2 dong, dong PHU roi xuong y~546 — de ca o 720. Thu gon panel phai
+   ~124px (an dong PHU -25px + minimap 192 -> 152px -40px + ten vung/phu
+   de ve 1 dong -59px) de day panel ve ~458, cach muc sung ~18px o 650.
+   Mo ta nhiem vu chinh + pip giu nguyen. Nguong 770px: o 768 panel chua
+   fix (581px) cach muc sung 8px; tu 771 tro len du cho tu nhien.
+   Dat TRUOC khoi 500px de rule man rat thap (minimap 120px, an phu de)
+   thang. */
+@media (max-height: 770px) {
+  /* An dong PHU (thong tin phu) — tien le: khoi 500px da an ca dong nay
+     + mo ta tracker o man rat thap. */
+  #rightcol .quest-side-line {
+    display: none;
+  }
+
+  /* Minimap nho lai 40px — van du doc, canvas scale theo CSS. */
+  #rightcol .minimap-frame {
+    width: 152px;
+    height: 152px;
+  }
+
+  #minimapCanvas {
+    width: 144px;
+    height: 144px;
+  }
+
+  /* Ten vung + phu de ve 1 dong (30px/19px VT323 tran 2 dong o chieu
+     rong cot 280px). nowrap + ellipsis phong ten vung dai o cot hep. */
+  #rightcol .loc-name {
+    font-size: 22px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #rightcol .loc-sub {
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 /* ---------- thu gon man thap 844x390 ---------- */
 @media (max-height: 500px) {
   #vitals {
