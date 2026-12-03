@@ -868,9 +868,11 @@ export class Player {
     ctx.save();
     ctx.translate(px, py - this.perch);
     // Squash & stretch khi vua bi danh: lun xuong nua dau cua hit-flash roi nay len
+    // Audit-scene2x 2a: ti le ve luoi 1/16 (sprite 64: 72x56 / 60x68, so nguyen,
+    // truoc 1.12/.86 va .95/1.08 cho kich thuoc dich le -> lay mau khong deu).
     if (this.hurtFlashTimer > 0) {
-      if (this.hurtFlashTimer > 0.08) ctx.scale(1.12, 0.86);
-      else ctx.scale(0.95, 1.08);
+      if (this.hurtFlashTimer > 0.08) ctx.scale(1.125, 0.875);
+      else ctx.scale(0.9375, 1.0625);
     }
 
     const pSheet = assets?.pixelOperatorSheets[this.operator.id];

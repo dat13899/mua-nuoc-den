@@ -1448,9 +1448,11 @@ export class Zombie {
     if (facingLeft) ctx.scale(-1, 1);
     // Squash & stretch khi vua bi danh: lun xuong nua dau cua hit-flash roi nay len
     if (this.hurtFlashTimer > 0) {
-      // A420: lun manh hon (1,18/0,80), nua sau cua so nay len (0,94/1,1).
-      if (this.hurtFlashTimer > 0.07) ctx.scale(1.18, 0.8);
-      else ctx.scale(0.94, 1.1);
+      // A420: lun manh hon, nua sau cua so nay len.
+      // Audit-scene2x 2a: ti le ve luoi 1/16 (sprite 64: 76x52 / 60x72, so nguyen;
+      // truoc 1.18/.8 va .94/1.1 cho kich thuoc dich le -> lay mau khong deu).
+      if (this.hurtFlashTimer > 0.07) ctx.scale(1.1875, 0.8125);
+      else ctx.scale(0.9375, 1.125);
     }
 
     if (hasSheet && pSheet) {
