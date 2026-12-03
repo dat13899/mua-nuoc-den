@@ -1085,7 +1085,9 @@ export class Player {
       if (facingLeft) ctx.scale(-1, 1);
       // Gear carried on the back reflects what you're hauling (drawn behind the body)
       const sway = this.isMoving ? Math.round(Math.sin(this.walkCycle) * 1) * 2 : 0;
-      if (this.gear.bamboo) {
+      // Hero v11 ve san tui deo trong sheet; bo tre / can dau / mai cheo ve bang fillRect
+      // cua sheet cu chi la mot vet cheo thua sau lung (trong nhu cai la xanh), nen tat.
+      if (this.gear.bamboo && !isV11Early) {
         // Three bamboo poles slung across the back, poking out over the shoulder
         for (let k = 0; k < 3; k++) {
           for (let s = 0; s <= 40; s += 2) {
@@ -1100,7 +1102,7 @@ export class Player {
         ctx.fillStyle = '#5a3a1e';
         ctx.fillRect(-20, Math.round(-48 * gs) + sway, 14, 2);
       }
-      if (this.gear.oil) {
+      if (this.gear.oil && !isV11Early) {
         ctx.fillStyle = '#1a2438';
         ctx.fillRect(-14, Math.round(-26 * gs), 8, 10);
         ctx.fillStyle = '#3e5a86';
@@ -1114,7 +1116,7 @@ export class Player {
         ctx.fillRect(x, y, w, h);
       };
       const opId = this.operator.id;
-      if (opId === 'VANGUARD' && !this.gear.bamboo) {
+      if (opId === 'VANGUARD' && !this.gear.bamboo && !isV11Early) {
         // Anh Tư: a boat oar across the back, blade up over the shoulder
         for (let s = 0; s <= 44; s += 2) r(s % 16 === 0 ? '#3a2410' : '#9a6a34', -20 + Math.round(s * 0.35) * 2 * 0.5 * 2, Math.round((-60 + s) * gs) + sway, 2, 2);
         r('#2a1a0c', -24, Math.round(-70 * gs) + sway, 8, Math.round(14 * gs));
