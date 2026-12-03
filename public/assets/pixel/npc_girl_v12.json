@@ -1,0 +1,63 @@
+{
+  "image": "npc_girl_v12.png",
+  "frameW": 64,
+  "frameH": 64,
+  "anchor": {
+    "x": 32,
+    "y": 61
+  },
+  "directions": [
+    "S",
+    "E",
+    "N"
+  ],
+  "flipForWest": true,
+  "anims": {
+    "idle_E": {
+      "row": 0,
+      "frames": 2,
+      "ms": 200,
+      "loop": true
+    },
+    "walk_E": {
+      "row": 0,
+      "frames": 6,
+      "ms": 160,
+      "loop": true
+    }
+  },
+  "points": {
+    "hand": {
+      "E": {
+        "x": 44,
+        "y": 40
+      }
+    },
+    "head": {
+      "E": {
+        "x": 32,
+        "y": 22
+      }
+    },
+    "eyes": {
+      "E": [
+        {
+          "x": 36,
+          "y": 23
+        }
+      ]
+    }
+  },
+  "hitbox": {
+    "x": 15,
+    "y": 8,
+    "w": 34,
+    "h": 55
+  },
+  "hurtbox": {
+    "x": 17,
+    "y": 10,
+    "w": 30,
+    "h": 51
+  }
+}

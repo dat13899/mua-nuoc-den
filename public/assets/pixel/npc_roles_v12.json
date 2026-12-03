@@ -1,0 +1,100 @@
+{
+  "image": "npc_roles_v12.png",
+  "frameW": 64,
+  "frameH": 64,
+  "anchor": {
+    "x": 32,
+    "y": 61
+  },
+  "directions": [
+    "S",
+    "E",
+    "N"
+  ],
+  "flipForWest": true,
+  "anims": {
+    "row_CANH_GAC": {
+      "row": 0,
+      "frames": 9,
+      "ms": 200,
+      "loop": true
+    },
+    "row_NONG_DAN": {
+      "row": 1,
+      "frames": 9,
+      "ms": 200,
+      "loop": true
+    },
+    "row_THO": {
+      "row": 2,
+      "frames": 9,
+      "ms": 200,
+      "loop": true
+    },
+    "row_BUON_BAN": {
+      "row": 3,
+      "frames": 9,
+      "ms": 200,
+      "loop": true
+    },
+    "row_DAN_THUONG": {
+      "row": 4,
+      "frames": 9,
+      "ms": 200,
+      "loop": true
+    }
+  },
+  "points": {
+    "hand": {
+      "E": {
+        "x": 44,
+        "y": 40
+      }
+    },
+    "head": {
+      "E": {
+        "x": 32,
+        "y": 22
+      }
+    },
+    "eyes": {
+      "E": [
+        {
+          "x": 36,
+          "y": 23
+        }
+      ]
+    },
+    "cols": {
+      "idle": [
+        0,
+        1
+      ],
+      "walk": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "work": [
+        6,
+        7
+      ],
+      "wave": [
+        8
+      ]
+    }
+  },
+  "hitbox": {
+    "x": 15,
+    "y": 8,
+    "w": 34,
+    "h": 55
+  },
+  "hurtbox": {
+    "x": 17,
+    "y": 10,
+    "w": 30,
+    "h": 51
+  }
+}
