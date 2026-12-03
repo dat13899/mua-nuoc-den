@@ -1,0 +1,150 @@
+{
+  "image": "npc_chu_bay_v12.png",
+  "frameW": 64,
+  "frameH": 64,
+  "anchor": {
+    "x": 32,
+    "y": 61
+  },
+  "directions": [
+    "S",
+    "E",
+    "N"
+  ],
+  "flipForWest": true,
+  "anims": {
+    "idle_S": {
+      "row": 0,
+      "frames": 2,
+      "ms": 200,
+      "loop": true
+    },
+    "walk_S": {
+      "row": 1,
+      "frames": 4,
+      "ms": 160,
+      "loop": true
+    },
+    "talk_S": {
+      "row": 2,
+      "frames": 2,
+      "ms": 300,
+      "loop": true
+    },
+    "wave_S": {
+      "row": 3,
+      "frames": 2,
+      "ms": 250,
+      "loop": true
+    },
+    "idle_E": {
+      "row": 4,
+      "frames": 2,
+      "ms": 200,
+      "loop": true
+    },
+    "walk_E": {
+      "row": 5,
+      "frames": 4,
+      "ms": 160,
+      "loop": true
+    },
+    "talk_E": {
+      "row": 6,
+      "frames": 2,
+      "ms": 300,
+      "loop": true
+    },
+    "wave_E": {
+      "row": 7,
+      "frames": 2,
+      "ms": 250,
+      "loop": true
+    },
+    "idle_N": {
+      "row": 8,
+      "frames": 2,
+      "ms": 200,
+      "loop": true
+    },
+    "walk_N": {
+      "row": 9,
+      "frames": 4,
+      "ms": 160,
+      "loop": true
+    },
+    "talk_N": {
+      "row": 10,
+      "frames": 2,
+      "ms": 300,
+      "loop": true
+    },
+    "wave_N": {
+      "row": 11,
+      "frames": 2,
+      "ms": 250,
+      "loop": true
+    }
+  },
+  "points": {
+    "hand": {
+      "S": {
+        "x": 28,
+        "y": 47
+      },
+      "E": {
+        "x": 44,
+        "y": 40
+      },
+      "N": {
+        "x": 44,
+        "y": 40
+      }
+    },
+    "head": {
+      "S": {
+        "x": 32,
+        "y": 22
+      },
+      "E": {
+        "x": 32,
+        "y": 22
+      },
+      "N": {
+        "x": 32,
+        "y": 22
+      }
+    },
+    "eyes": {
+      "S": [
+        {
+          "x": 27,
+          "y": 24
+        },
+        {
+          "x": 36,
+          "y": 24
+        }
+      ],
+      "E": [
+        {
+          "x": 36,
+          "y": 23
+        }
+      ],
+      "N": []
+    }
+  },
+  "hitbox": {
+    "x": 15,
+    "y": 8,
+    "w": 34,
+    "h": 55
+  },
+  "hurtbox": {
+    "x": 17,
+    "y": 10,
+    "w": 30,
+    "h": 51
+  }
+}
