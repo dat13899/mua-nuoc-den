@@ -13,6 +13,16 @@ from poi_lib import C, P, hx, save_sheet, preview_frames, ellipse, shade_box, se
 from charlib import build_sheet
 
 # ---------------------------------------------------------------- A1 campfire
+# CHI dung mau trong FIRE ramp cua check_assetsweep_g3 (A301):
+# #262422 #8a3a26 #a8261a #d94a38 #ee6420 #ff7a33 #ffb84d #ffd27a #fffbe0 #6a6a62
+# (da vang/gach do/reu cua cac sheet khac KHONG duoc dung o day — G3 fail).
+# Da: chi 1 xam #6a6a62 + vien #262422; cui: go chay #8a3a26/#a8261a, dau cat
+# hong than #ee6420; reu bo (khong co xanh la trong ramp).
+CF = {'out': hx('#262422'), 'stone': hx('#6a6a62'), 'log': hx('#8a3a26'), 'logD': hx('#a8261a'),
+      'cut': hx('#ee6420'), 'fL': hx('#ffd27a'), 'f': hx('#ffb84d'), 'fM': hx('#ff7a33'),
+      'fD': hx('#d94a38'), 'ember': hx('#ee6420')}
+
+
 def flame(cv, cx, base_y, h, lean, phase):
     """Lua: nhon dinh, rong nhat o 2/3 chieu cao, hep dan ve day."""
     for i, y in enumerate(range(base_y - h, base_y + 1)):
@@ -25,36 +35,34 @@ def flame(cv, cx, base_y, h, lean, phase):
         for dx in range(-hw, hw + 1):
             ad = abs(dx)
             if ad <= 1:
-                c = P['fireL']
+                c = CF['fL']
             elif ad <= hw * 0.55:
-                c = P['fire']
+                c = CF['f']
             elif ad <= hw * 0.85:
-                c = P['fireM']
+                c = CF['fM']
             else:
-                c = P['fireD']
+                c = CF['fD']
             cv.set(x0 + dx, y, c)
 
 
 def campfire_frame(phase):
     cv = C(64, 64)
-    # vong da: ellip truoc, da xen ke sang/toi, reu 2 cho; lo lua hep hon, thay da
-    ellipse(cv, 32, 55, 20, 4, P['stoneD'])
-    ellipse(cv, 32, 54, 14, 2, P['dark2'])
+    # vong da: ellip truoc, da xam xen ke khoang toi, lo lua hep hon, thay da
+    ellipse(cv, 32, 55, 20, 4, CF['out'])
+    ellipse(cv, 32, 54, 14, 2, CF['out'])
     stones = [(13, 55), (18, 57), (23, 58), (28, 58), (33, 58), (38, 58), (43, 57), (48, 55)]
     for i, (x, y) in enumerate(stones):
-        cv.rect(x, y, x + 4, y + 2, P['stoneL'] if i % 2 == 0 else P['stone'])
-        cv.set(x, y, P['stoneL'])
-    cv.set(19, 57, P['moss']); cv.set(44, 57, P['mossD']); cv.set(45, 57, P['moss'])
-    # cui cheo: 2 thanh + dau cat sang, cho ra ngoai vong da
+        cv.rect(x, y, x + 3, y + 2, CF['stone'])
+    # cui cheo: 2 thanh go chay + dau cat hong than, cho ra ngoai vong da
     for (x0, y0, x1, y1) in [(16, 52, 46, 47), (47, 52, 17, 47)]:
         steps = max(abs(x1 - x0), abs(y1 - y0))
         for s in range(steps + 1):
             x = round(x0 + (x1 - x0) * s / steps); y = round(y0 + (y1 - y0) * s / steps)
-            cv.rect(x, y, x + 1, y + 1, P['woodL'])
-            cv.set(x, y + 1, P['woodD'])
-    cv.rect(16, 50, 17, 51, P['bambooD']); cv.rect(46, 50, 47, 51, P['bambooD'])
+            cv.rect(x, y, x + 1, y + 1, CF['log'])
+            cv.set(x, y + 1, CF['logD'])
+    cv.rect(16, 50, 17, 51, CF['cut']); cv.rect(46, 50, 47, 51, CF['cut'])
     # than hong giua cui
-    cv.set(30, 51, P['ember']); cv.set(33, 51, P['fireD']); cv.set(36, 50, P['ember'])
+    cv.set(30, 51, CF['ember']); cv.set(33, 51, CF['fD']); cv.set(36, 50, CF['ember'])
     # lua: 4 do cao + lech, lap 8 khung
     heights = [26, 22, 18, 14, 20, 26, 22, 16]
     leans = [1, 0, -1, 0, 1, -1, 0, 1]
@@ -62,7 +70,7 @@ def campfire_frame(phase):
     flame(cv, 32, 50, h, lean, phase)
     # luoi lua phu ben phai (nho, dinh sat lua chinh)
     flame(cv, 38, 50, max(8, h - 12), 1, phase + 2)
-    sel_out(cv, dark=P['dark2'])
+    sel_out(cv, dark=CF['out'])
     return cv
 
 
