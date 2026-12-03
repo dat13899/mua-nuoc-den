@@ -1,4 +1,4 @@
-// V3: khoa roster dot 1 (8 loai zombie moi 9-16) — dem mo, chi so, sprite, mix spawn, affix.
+// V3: khoa roster dot 1 (8 loai zombie moi 9-16) + dot 2 (5 loai moi 17-21) — dem mo, chi so, sprite, mix spawn, affix.
 // Chay: npx tsx scripts/check_vo_tan_roster.ts
 // KHONG sua scripts/check_vo_tan.ts (agent V2 cung cham file do — parent gop luc merge).
 import fs from 'node:fs';
@@ -25,17 +25,22 @@ import { WaveSpawner } from '../src/spawner';
 const fails: string[] = [];
 function ok(cond: boolean, msg: string): void { if (!cond) fails.push(msg); }
 
-// --- 1. Enum du 16 loai (8 cu + 8 moi) ---
+// --- 1. Enum du 21 loai (8 cu + 8 moi dot 1 + 5 moi dot 2) ---
 const NEW_TYPES = [
   ZombieType.SWIMMER, ZombieType.GRABBER, ZombieType.DIVER, ZombieType.CLIMBER,
   ZombieType.BURROWER, ZombieType.WISP, ZombieType.CHARGER, ZombieType.THROWER,
+] as const;
+const NEW_TYPES2 = [
+  ZombieType.LEECHER, ZombieType.SLAMMER, ZombieType.BLINDER,
+  ZombieType.SCREAMER, ZombieType.MENDER,
 ] as const;
 const OLD_TYPES = [
   ZombieType.WALKER, ZombieType.RUNNER, ZombieType.TANK, ZombieType.EXPLODER,
   ZombieType.SPITTER, ZombieType.STALKER, ZombieType.SUMMONER, ZombieType.BOSS,
 ] as const;
-for (const t of [...OLD_TYPES, ...NEW_TYPES]) ok(t in ZOMBIE_DEFINITIONS, `thieu def ${t}`);
-ok(Object.keys(ZOMBIE_DEFINITIONS).length === 16, `so def=${Object.keys(ZOMBIE_DEFINITIONS).length}, muon 16`);
+const ALL_NEW = [...NEW_TYPES, ...NEW_TYPES2] as const;
+for (const t of [...OLD_TYPES, ...ALL_NEW]) ok(t in ZOMBIE_DEFINITIONS, `thieu def ${t}`);
+ok(Object.keys(ZOMBIE_DEFINITIONS).length === 21, `so def=${Object.keys(ZOMBIE_DEFINITIONS).length}, muon 21`);
 
 // --- 2. Chi so chot theo plan (HP/toc/dmg/ban kinh/mau) ---
 const EXPECTED: Record<string, { hp: number; speed: number; dmg: number; radius: number; color: string }> = {
@@ -47,6 +52,11 @@ const EXPECTED: Record<string, { hp: number; speed: number; dmg: number; radius:
   WISP: { hp: 45, speed: 155, dmg: 12, radius: 12, color: '#7ad8e8' },
   CHARGER: { hp: 200, speed: 130, dmg: 26, radius: 20, color: '#5a3a28' },
   THROWER: { hp: 68, speed: 100, dmg: 14, radius: 15, color: '#6a5a3a' },
+  LEECHER: { hp: 75, speed: 110, dmg: 16, radius: 15, color: '#4a5c50' },
+  SLAMMER: { hp: 220, speed: 95, dmg: 30, radius: 21, color: '#334155' },
+  BLINDER: { hp: 70, speed: 100, dmg: 14, radius: 15, color: '#9a7550' },
+  SCREAMER: { hp: 85, speed: 115, dmg: 12, radius: 16, color: '#1e3a5a' },
+  MENDER: { hp: 95, speed: 90, dmg: 10, radius: 16, color: '#4a6b53' },
 };
 for (const [key, e] of Object.entries(EXPECTED)) {
   const d = ZOMBIE_DEFINITIONS[ZombieType[key as keyof typeof ZombieType]];
@@ -69,9 +79,20 @@ for (const [key, e] of Object.entries(EXPECTED)) {
     ok(spriteSrc.includes(`[ZombieType.${t}]`), `sprite_gen.ts thieu sheet ${t}`);
     ok(assetsSrc.includes(`[ZombieType.${t}]`), `assets.ts thieu placeholder ${t}`);
   }
+  // Dot 2: sheet PNG ve tay (khong qua sprite_gen.ts) — khoa assets.ts + file
+  // PNG base + 4 sheet affix ton tai.
+  for (const t of NEW_TYPES2) {
+    ok(assetsSrc.includes(`[ZombieType.${t}]`), `assets.ts thieu placeholder ${t}`);
+    const lower = t.toLowerCase();
+    ok(fs.existsSync(root + `public/assets/pixel/zom_${lower}.png`), `thieu sheet zom_${lower}.png`);
+    for (const a of ['shock', 'blazing', 'armored', 'vampiric']) {
+      ok(fs.existsSync(root + `public/assets/pixel/affix_${lower}_${a}.png`), `thieu sheet affix_${lower}_${a}.png`);
+    }
+  }
   // Dem mo chot trong VO_TAN_UNLOCK
   const UNLOCK: Record<string, number> = {
     SWIMMER: 4, GRABBER: 5, DIVER: 5, CLIMBER: 6, BURROWER: 6, WISP: 7, CHARGER: 7, THROWER: 8,
+    LEECHER: 8, SLAMMER: 9, BLINDER: 9, SCREAMER: 10, MENDER: 10,
   };
   for (const [key, night] of Object.entries(UNLOCK)) {
     ok(spawnerSrc.includes(`{ type: ZombieType.${key}, night: ${night} }`), `VO_TAN_UNLOCK thieu ${key} dem ${night}`);
@@ -79,7 +100,9 @@ for (const [key, e] of Object.entries(EXPECTED)) {
   // WISP + THROWER khong nhan affix (WISP: khong them tang hinh; THROWER: tam xa nhu SPITTER)
   const affixLine = spawnerSrc.split('\n').find((l) => l.includes('eliteChance') && l.includes('type ==='));
   ok(!!affixLine && !affixLine.includes('WISP') && !affixLine.includes('THROWER'), 'affix van ap len WISP/THROWER');
-  // Co che dac biet co trong code
+  // Dot 2: ca 5 loai moi DEU nhan affix (plan: chi WISP/Bong Suong/Ke Gia khong nhan)
+  for (const t of NEW_TYPES2) ok(!!affixLine && affixLine.includes(t), `affix chua ap len ${t}`);
+  // Co che dac biet dot 1 co trong code
   ok(terrainSrc.includes('opts?.climb') && terrainSrc.includes('opts?.ghostLow'), 'terrain.ts thieu opts climb/ghostLow');
   ok(zombieSrc.includes('chargeState === 2') && zombieSrc.includes('result.roar = true'), 'zombie.ts thieu chu ky huc/rong');
   ok(zombieSrc.includes('result.throwTargets'), 'zombie.ts thieu throwTargets');
@@ -104,38 +127,41 @@ const N = 20000;
 const share = (counts: Map<string, { count: number; affix: number }>, t: string) => (counts.get(t)?.count ?? 0) / N;
 {
   const w3 = sampleWave(3, N);
-  for (const t of NEW_TYPES) ok(share(w3, t) === 0, `wave 3 co ${t} (${(share(w3, t) * 100).toFixed(2)}%), muon 0%`);
+  for (const t of ALL_NEW) ok(share(w3, t) === 0, `wave 3 co ${t} (${(share(w3, t) * 100).toFixed(2)}%), muon 0%`);
   const w4 = sampleWave(4, N);
   ok(share(w4, 'SWIMMER') >= 0.012 && share(w4, 'SWIMMER') <= 0.032, `wave 4 SWIMMER=${(share(w4, 'SWIMMER') * 100).toFixed(2)}%, muon ~2%`);
-  for (const t of ['GRABBER', 'DIVER', 'CLIMBER', 'BURROWER', 'WISP', 'CHARGER', 'THROWER']) ok(share(w4, t) === 0, `wave 4 co ${t}, muon 0%`);
+  for (const t of ['GRABBER', 'DIVER', 'CLIMBER', 'BURROWER', 'WISP', 'CHARGER', 'THROWER', ...NEW_TYPES2]) ok(share(w4, t) === 0, `wave 4 co ${t}, muon 0%`);
   const w5 = sampleWave(5, N);
   ok(share(w5, 'SWIMMER') >= 0.03 && share(w5, 'SWIMMER') <= 0.05, `wave 5 SWIMMER=${(share(w5, 'SWIMMER') * 100).toFixed(2)}%, muon ~4%`);
   ok(share(w5, 'GRABBER') >= 0.012 && share(w5, 'GRABBER') <= 0.032, `wave 5 GRABBER=${(share(w5, 'GRABBER') * 100).toFixed(2)}%, muon ~2%`);
   ok(share(w5, 'DIVER') >= 0.012 && share(w5, 'DIVER') <= 0.032, `wave 5 DIVER=${(share(w5, 'DIVER') * 100).toFixed(2)}%, muon ~2%`);
   const w8 = sampleWave(8, N);
   let totalNew8 = 0;
-  for (const t of NEW_TYPES) {
+  for (const t of ALL_NEW) {
     const s = share(w8, t);
     totalNew8 += s;
     ok(s <= 0.09, `wave 8 ${t}=${(s * 100).toFixed(2)}% > cap 8% (+dung sai)`);
   }
   ok(totalNew8 <= 0.31, `wave 8 tong loai moi=${(totalNew8 * 100).toFixed(1)}% > 30% (+dung sai)`);
-  // Wave 8: trong so SWIMMER/GRABBER/DIVER deu 8%, tong 46% -> SWIMMER thuc ~5,2% (= 30% * 8/46).
-  ok(share(w8, 'SWIMMER') >= 0.045 && share(w8, 'SWIMMER') <= 0.06, `wave 8 SWIMMER=${(share(w8, 'SWIMMER') * 100).toFixed(2)}%, muon ~5,2%`);
+  // Wave 8: 9 loai da mo, trong so 8+8+8+6+6+4+4+2+2=48 -> SWIMMER thuc ~5,0% (= 30% * 8/48), LEECHER ~1,25% (= 30% * 2/48).
+  ok(share(w8, 'SWIMMER') >= 0.045 && share(w8, 'SWIMMER') <= 0.06, `wave 8 SWIMMER=${(share(w8, 'SWIMMER') * 100).toFixed(2)}%, muon ~5,0%`);
+  ok(share(w8, 'LEECHER') >= 0.008 && share(w8, 'LEECHER') <= 0.018, `wave 8 LEECHER=${(share(w8, 'LEECHER') * 100).toFixed(2)}%, muon ~1,25%`);
   const w15 = sampleWave(15, N);
   let totalNew15 = 0;
-  for (const t of NEW_TYPES) {
+  for (const t of ALL_NEW) {
     const s = share(w15, t);
     totalNew15 += s;
-    // Wave 15: ca 8 loai deu dat tran trong so 8% -> chia deu tong 30% -> moi loai ~3,75%.
-    ok(s >= 0.03 && s <= 0.045, `wave 15 ${t}=${(s * 100).toFixed(2)}%, muon ~3,75%`);
+    // Wave 15: ca 13 loai deu dat tran trong so 8% -> chia deu tong 30% -> moi loai ~2,3%.
+    ok(s >= 0.018 && s <= 0.028, `wave 15 ${t}=${(s * 100).toFixed(2)}%, muon ~2,3%`);
   }
   ok(totalNew15 <= 0.31, `wave 15 tong loai moi=${(totalNew15 * 100).toFixed(1)}% > 30% (+dung sai)`);
   // WISP + THROWER khong bao gio co affix (20000 mau dem 15)
   ok((w15.get('WISP')?.affix ?? 0) === 0, `WISP co affix (${w15.get('WISP')?.affix})`);
   ok((w15.get('THROWER')?.affix ?? 0) === 0, `THROWER co affix (${w15.get('THROWER')?.affix})`);
+  // Dot 2: ca 5 loai moi CO affix o dem 15 (eliteChance dem 15 = 18%)
+  for (const t of NEW_TYPES2) ok((w15.get(t)?.affix ?? 0) > 0, `${t} khong co affix nao o dem 15`);
   console.log(`check_vo_tan_roster: mix wave8 tong moi ${(totalNew8 * 100).toFixed(1)}%, wave15 tong moi ${(totalNew15 * 100).toFixed(1)}%`);
 }
 
 if (fails.length) { console.error('check_vo_tan_roster: FAIL\n- ' + fails.join('\n- ')); process.exit(1); }
-console.log('check_vo_tan_roster: OK (16 loai, 8 loai moi dung chi so/dem mo/sprite, mix dung cap)');
+console.log('check_vo_tan_roster: OK (21 loai, 13 loai moi dung chi so/dem mo/sprite, mix dung cap)');

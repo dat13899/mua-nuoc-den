@@ -956,6 +956,15 @@ export function buildDrownedSheets(): { zombies: Record<ZombieType, SpriteSheetM
       [ZombieType.WISP]: makeSheet(24, 32, 6, 1, (g, f) => drawWisp(g, f)),
       [ZombieType.CHARGER]: drowned({ w: 30, h: 30, torsoW: 10, torsoH: 9, legH: 8, head: 3.5, lean: 2, stride: 2, reach: 6, cloth: '#5a3a28', bloat: 2, variant: 'charger' }),
       [ZombieType.THROWER]: makeSheet(40, 56, 6, 1, (g, f) => drawThrower(g, f)),
+      // Vo Tan dot 2 (17-21): placeholder ve bang code — art that la sheet PNG
+      // (assets.ts pixelZombieSheets); ham nay khong con duoc goi tu v2
+      // (assets.ts:286), chi giu du Record<ZombieType> cho trinh bien dich.
+      // Mau cloth deu la mau da co trong file (0 mau moi).
+      [ZombieType.LEECHER]: drowned({ w: 24, h: 26, torsoW: 6, torsoH: 7, legH: 7, head: 2.5, lean: 1, stride: 1, reach: 4, cloth: '#55553f', variant: 'walker' }),
+      [ZombieType.SLAMMER]: drowned({ w: 34, h: 31, torsoW: 12, torsoH: 10, legH: 7, head: 3.5, lean: 1, stride: 1, reach: 5, cloth: '#3e4a52', bloat: 2, variant: 'tank' }),
+      [ZombieType.BLINDER]: drowned({ w: 24, h: 26, torsoW: 6, torsoH: 7, legH: 7, head: 2.5, lean: 1, stride: 1, reach: 4, cloth: '#7a6a48', variant: 'walker' }),
+      [ZombieType.SCREAMER]: drowned({ w: 24, h: 26, torsoW: 6, torsoH: 7, legH: 7, head: 2.5, lean: 1, stride: 1, reach: 4, cloth: '#1e3a5a', variant: 'walker' }),
+      [ZombieType.MENDER]: drowned({ w: 24, h: 26, torsoW: 6, torsoH: 7, legH: 7, head: 2.5, lean: 1, stride: 1, reach: 4, cloth: '#4a6a22', variant: 'walker' }),
       [ZombieType.TANK]: drowned({ w: 34, h: 31, torsoW: 12, torsoH: 10, legH: 7, head: 3.5, lean: 1, stride: 1, reach: 5, cloth: '#3e4a52', bloat: 3, net: true, variant: 'tank' }),
       [ZombieType.EXPLODER]: drowned({ w: 28, h: 26, torsoW: 8, torsoH: 8, legH: 6, head: 2.5, lean: 1, stride: 1, reach: 4, cloth: '#4e3c2a', bloat: 2, belly: true, variant: 'exploder' }),
       [ZombieType.SPITTER]: crawler({ w: 26, h: 20, body: F, bile: true, kind: 'spitter' }),
