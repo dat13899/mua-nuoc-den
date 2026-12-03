@@ -272,6 +272,11 @@ export class UIController {
   private framePickSubtitle: HTMLElement;
   private armoryDialog: HTMLDialogElement;
   private folkDialog: HTMLDialogElement;
+  // NPC/POI P5: muc POI trong bang Dan gap duoc — mac dinh gap o man hinh
+  // thap (<=500px cao) de hang dan cuoi van toi duoc khi cuon toi day
+  // (muc POI 183px > cua so list 129px o 844x390 nen hang cuoi bi day
+  // ra khoi tam cuon). null = chua chon (tinh theo chieu cao luc mo).
+  private folkPoiCollapsed: boolean | null = null;
   private rogueDialog: HTMLDialogElement;
   private pauseDialog: HTMLDialogElement;
   private gameOverDialog: HTMLDialogElement;
@@ -2258,12 +2263,22 @@ export class UIController {
         list.appendChild(wrap);
       }
       // NPC/POI P3: muc POI dat duoc (Ba Tu/Chu Sau/sap) + nut DAT CHO.
+      // NPC/POI P5: tieu de la nut gap/mo — mac dinh gap o man hinh thap
+      // (xem field folkPoiCollapsed) de hang dan cuoi toi duoc o max scroll.
       if (data.poiRows?.length) {
+        if (this.folkPoiCollapsed === null) this.folkPoiCollapsed = window.innerHeight <= 500;
+        const collapsed = this.folkPoiCollapsed;
         const sec = document.createElement('div');
-        sec.className = 'folk-poi-section';
-        const h = document.createElement('div');
+        sec.className = 'folk-poi-section' + (collapsed ? ' collapsed' : '');
+        const h = document.createElement('button');
+        h.type = 'button';
         h.className = 'folk-poi-head';
-        h.textContent = 'POI TRONG SÂN';
+        h.textContent = `POI TRONG SÂN (${data.poiRows.length}) ${collapsed ? '▸' : '▾'}`;
+        h.title = collapsed ? 'Bấm để mở mục POI trong sân' : 'Bấm để gấp mục POI trong sân lại';
+        h.addEventListener('click', () => {
+          this.folkPoiCollapsed = !this.folkPoiCollapsed;
+          render();
+        });
         sec.appendChild(h);
         for (const p of data.poiRows) {
           const prow = document.createElement('div');

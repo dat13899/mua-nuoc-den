@@ -5419,6 +5419,13 @@ export class Game {
         break;
       }
       case 'SURVIVOR': {
+        // NPC/POI P5: da ve lang thi khong cuu lai — giu vi tri da dat o san;
+        // ban dem an vao nha nen E roi xuong tuong tac khac (bep/gian).
+        if (poi.done) {
+          if (this.dayCycle.isNight) return false;
+          say(`${poi.name} đã về làng rồi`, '#9fe8a8');
+          break;
+        }
         poi.done = true;
         // NPC/POI P3: cuu Ba Tu/Chu Sau xong quest U7/U8 (moi ve lang).
         this.bumpRequest('VISIT', 1, poi.role === 'HEALER' ? 'U7' : 'U8');
@@ -5524,7 +5531,7 @@ export class Game {
       case 'GROVE_SHRINE':
         return this.groveOfferNight === this.nightNumber ? 'Đã cúng hôm nay' : 'E: CÚNG MIẾU NHỎ (5 HỒN → ĐÁNH MẠNH +10% ĐÊM NAY)';
       case 'SURVIVOR':
-        return 'E: CỨU NGƯỜI';
+        return poi.done ? `${poi.name} — đã về làng` : 'E: CỨU NGƯỜI';
       case 'LANTERN':
         return `E: THẮP ĐÈN $${this.lanternCost()}`;
     }
@@ -8083,6 +8090,17 @@ export class Game {
     const d = this.terrain.delta;
     const v = this.meta.data.village;
     if (!d) return;
+    // NPC/POI P5: khoi phuc trang thai da moi ve cua Ba Tu/Chu Sau tu save.
+    // poi.done la trang thai run (map sinh lai moi run), con unlock U7/U8
+    // moi la bang chung vinh vien da moi ve — khong co dong nay, run moi
+    // nao Ba Tu/Chu Sau cung dung lai ngoai dong du unlocks da co, va
+    // applyPoiPlot o duoi (chi doi khi da cuu) bo qua luon o da dat.
+    for (const [poi, unlock] of [['HEALER', 'U7'], ['LAMPWRIGHT', 'U8']] as const) {
+      if (this.hasUnlock(unlock)) {
+        const p = d.pois.find((q) => q.kind === 'SURVIVOR' && q.role === poi);
+        if (p) p.done = true;
+      }
+    }
     const cells = this.plazaCells();
     let dirty = false;
     for (const plot of v.poiPlots ?? []) {
@@ -20507,6 +20525,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           break;
         case 15: {
           const poi = item.ref as DeltaPoi;
+          // NPC/POI P5: Ba Tu/Chu Sau da ve lang thi ban dem an vao nha (khong ve, khong hien prompt).
+          if (poi.kind === 'SURVIVOR' && poi.done && this.dayCycle.isNight) break;
           if (poi.kind === 'BENCH') renderBench(ctx, poi.x, poi.y, this.dayCycle.isNight);
           if (poi.kind === 'GAUGE') renderGauge(ctx, poi.x, poi.y, this.terrain.delta?.tide ?? 0, poi.done);
           const near = poi === promptPoi;
