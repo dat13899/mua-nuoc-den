@@ -77,18 +77,27 @@ def ellipse_outline(cv, cx, cy, rx, ry, c, thick=1):
 
 def sel_out(cv, dark=None, light=None):
     """Vien sel-out (R6): pixel co ke trong suot -> vien = dark, tru mep tren
-    dung light neu cho. Ap dung cho toan khung (moi pixel da ve)."""
+    dung light neu cho. CHI vien khi vat day >= 2px theo huong do (vat mong
+    1px nhu day thung, luoi, gay giu nguyen mau, khong bi nhuom den)."""
     dark = dark or P['dark']
     w, h = cv.w, cv.h
     src = [[cv.get(x, y) for x in range(w)] for y in range(h)]
+
+    def opaque(x, y):
+        return 0 <= x < w and 0 <= y < h and src[y][x][3] > 0
+
     for y in range(h):
         for x in range(w):
             if src[y][x][3] == 0:
                 continue
             for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
                 nx, ny = x + dx, y + dy
-                if nx < 0 or ny < 0 or nx >= w or ny >= h or src[ny][nx][3] == 0:
-                    if light is not None and dy == -1 and (ny < 0 or src[ny][nx][3] == 0):
+                if opaque(nx, ny):
+                    continue
+                # ke trong o huong (dx,dy): chi vien neu vat day >= 2px
+                # ve huong nguoc lai
+                if opaque(x - dx, y - dy) and opaque(x - 2 * dx, y - 2 * dy):
+                    if light is not None and dy == -1:
                         cv.set(x, y, light)
                     else:
                         cv.set(x, y, dark)
