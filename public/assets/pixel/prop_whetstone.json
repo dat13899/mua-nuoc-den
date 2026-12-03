@@ -1,0 +1,40 @@
+{
+  "image": "prop_whetstone.png",
+  "frameW": 32,
+  "frameH": 24,
+  "anchor": {
+    "x": 16,
+    "y": 21
+  },
+  "directions": [
+    "S",
+    "E",
+    "N"
+  ],
+  "flipForWest": true,
+  "anims": {
+    "dull": {
+      "row": 0,
+      "frames": 1,
+      "ms": 200,
+      "loop": false
+    },
+    "sharp": {
+      "row": 1,
+      "frames": 1,
+      "ms": 200,
+      "loop": false
+    }
+  },
+  "points": {
+    "hand": {},
+    "head": {},
+    "eyes": {}
+  },
+  "hitbox": {
+    "x": 2,
+    "y": 2,
+    "w": 28,
+    "h": 20
+  }
+}
