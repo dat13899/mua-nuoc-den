@@ -300,6 +300,11 @@ export class GameAssets {
       sheet.handY = 41;
       sheet.neckY = 40;
     }
+    // Audit-scene2x 3a: v11 thang chay dua chan dung — neu v11 da xong
+    // (pixelHeroV11.heroV11) thi v10 KHONG ghi de chan dung VANGUARD nua.
+    // Thu tu nao v11 cung thang: v10 truoc -> v11 ghi de sau; v11 truoc ->
+    // v10 bo qua. v11 khong bao gio load thi v10 van la fallback.
+    if (this.pixelHeroV11?.heroV11) return;
     const pc = document.createElement('canvas');
     pc.width = 16;
     pc.height = 16;
