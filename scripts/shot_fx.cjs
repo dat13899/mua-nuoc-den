@@ -1,0 +1,265 @@
+// Probe anh truoc/sau fx-pixelfx — chup hieu ung trong game that (muzzle, hit spark,
+// poof, dirt, ripples, meteor, torch, beam, collect) o 1280x720 + 844x390, ngay + dem.
+// Dung: node scripts/shot_fx.cjs --tag before|after [--root <worktree>] [--only a,b]
+//   --root mac dinh = thu muc repo chua script; --tag mac dinh = after.
+// Anh: ~/workspace/pilot-previews/fx-pixelfx/<tag>/.
+// (KHONG wire vao check:fast — probe live cham, chay rieng.)
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+const argv = process.argv.slice(2);
+const arg = (k, d) => {
+  const i = argv.indexOf(k);
+  return i >= 0 && argv[i + 1] ? argv[i + 1] : d;
+};
+const ROOT = path.resolve(arg('--root', path.resolve(__dirname, '..')));
+const TAG = arg('--tag', 'after');
+const ONLY = (arg('--only', '') || '').split(',').filter(Boolean);
+const HOME = process.env.HOME ?? '/home/hatch';
+const OUT = path.join(HOME, 'workspace', 'pilot-previews', 'fx-pixelfx', TAG);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+fs.mkdirSync(OUT, { recursive: true });
+
+let chromium;
+for (const p of [
+  '/home/hatch/workspace/.pw/node_modules/playwright-core',
+  'playwright-core',
+  '/tmp/pw-shot/node_modules/playwright-core',
+]) {
+  try { chromium = require(p).chromium; break; } catch { /* thu cho tiep */ }
+}
+if (!chromium) {
+  console.error('shot_fx: FAIL — khong tim thay playwright-core.');
+  process.exit(1);
+}
+
+const EXE = path.join(HOME, '.cache', 'ms-playwright', 'chromium_headless_shell-1255', 'chrome-headless-shell-linux64', 'chrome-headless-shell');
+
+async function startServer() {
+  for (const port of [5260, 5261, 5262]) {
+    const proc = spawn('npm', ['run', 'dev', '--', '--port', String(port), '--host', '127.0.0.1'], { cwd: ROOT, stdio: 'ignore' });
+    const base = `http://localhost:${port}/`;
+    for (let i = 0; i < 40; i++) {
+      await sleep(500);
+      try {
+        const r = await fetch(base, { signal: AbortSignal.timeout(2000) });
+        if (r.ok) return { proc, base };
+      } catch { /* chua len */ }
+    }
+    proc.kill('SIGTERM');
+  }
+  throw new Error('khong khoi dong duoc vite dev server (cong 5260-5262).');
+}
+
+async function waitFor(page, pred, timeoutMs = 20000) {
+  const t0 = Date.now();
+  for (;;) {
+    const s = await page.evaluate(() => {
+      const g = window.game;
+      if (!g) return { noGame: true };
+      return {
+        state: g.state,
+        night: g.nightNumber,
+        t: +g.dayCycle.time01.toFixed(3),
+        perkOpen: !!document.querySelector('#perkOptionsGrid')?.closest('dialog,div')?.checkVisibility?.(),
+        perkTitle: document.querySelector('#perkTitle')?.textContent ?? '',
+      };
+    });
+    if (pred(s)) return s;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`timeout cho ${JSON.stringify(s)}`);
+    await sleep(300);
+  }
+}
+
+async function clickCard(page, gridSel, idx) {
+  return page.evaluate(({ gridSel, idx }) => {
+    const btns = [...document.querySelectorAll(`${gridSel} button, ${gridSel} .card, ${gridSel} [role="button"]`)];
+    if (!btns[idx]) return false;
+    btns[idx].click();
+    return true;
+  }, { gridSel, idx });
+}
+
+async function dismissModals(page) {
+  // An het modal mo (khan/phuoc/draft) bang cach bam the dau tien, toi da 3 vong.
+  for (let i = 0; i < 3; i++) {
+    const open = await page.evaluate(() => {
+      const g = window.game;
+      if (!g) return false;
+      const grid = document.querySelector('#perkOptionsGrid') || document.querySelector('#framePickGrid');
+      if (!grid) return false;
+      const dlg = grid.closest('dialog');
+      if (dlg && !dlg.open) return false;
+      return true;
+    });
+    if (!open) return;
+    await clickCard(page, '#perkOptionsGrid', 0);
+    await clickCard(page, '#framePickGrid', 0);
+    await sleep(700);
+  }
+}
+
+// Cat anh quanh 1 diem man hinh, clamp trong viewport (844x390 nho hon clip 560x420).
+// Viewport nho (cao < 500): clip nho hon de nhan vat khong bi ti hon trong anh.
+function clampClip(scr, W, H) {
+  const cw = Math.min(H < 500 ? 360 : 560, W);
+  const ch = Math.min(H < 500 ? 260 : 420, H);
+  return {
+    x: Math.max(0, Math.min(scr.x - cw / 2, W - cw)),
+    y: Math.max(0, Math.min(scr.y - ch / 2, H - ch)),
+    width: cw,
+    height: ch,
+  };
+}
+
+// --- setup trong game (chay trong page.evaluate) ---
+const SETUPS = {
+  // Doi sung + giu tia lua dau nong hien (timer 5s) de chup.
+  muzzle: (idx) => {
+    const g = window.game;
+    const p = g.player;
+    p.weapons[idx].isUnlocked = true;
+    p.switchWeapon(idx);
+    p.aimAngle = 0;
+    p.muzzleFlashTimer = 5;
+    return { w: p.activeWeapon.config.type, x: Math.round(p.x), y: Math.round(p.y) };
+  },
+  night: () => {
+    const g = window.game;
+    g.dayCycle.time01 = 0.75;
+    return { t: g.dayCycle.time01 };
+  },
+  // Tia lua trung dan tai diem truoc mat (truoc: spawnSparks tron; sau: spawnHitSpark).
+  hitSpark: (crit) => {
+    const g = window.game;
+    const p = g.player;
+    const x = p.x + 120;
+    const y = p.y - 20;
+    if (g.particles.spawnHitSpark) g.particles.spawnHitSpark(x, y, 0, crit);
+    else g.particles.spawnSparks(x, y, crit ? 16 : 6);
+    return { x: Math.round(x), y: Math.round(y), crit };
+  },
+};
+
+// name, viewport, [setup...] (setup chay tuan tu truoc khi chup)
+// Thu tu: ngay truoc, dem sau (set dem xong khong quay lai ngay duoc).
+const SHOTS = [
+  { name: 'muzzle-pistol-day-1280', vp: '1280', setups: [['muzzle', 0]] },
+  { name: 'muzzle-shotgun-day-1280', vp: '1280', setups: [['muzzle', 1]] },
+  { name: 'muzzle-rifle-day-1280', vp: '1280', setups: [['muzzle', 2]] },
+  { name: 'muzzle-grenade-day-1280', vp: '1280', setups: [['muzzle', 3]] },
+  { name: 'hitspark-day-1280', vp: '1280', setups: [['hitSpark', false]] },
+  { name: 'crit-day-1280', vp: '1280', setups: [['hitSpark', true]] },
+  { name: 'muzzle-tesla-night-1280', vp: '1280', setups: [['night'], ['muzzle', 5]] },
+  { name: 'muzzle-railgun-night-1280', vp: '1280', setups: [['night'], ['muzzle', 6]] },
+  { name: 'muzzle-pistol-day-844', vp: '844', setups: [['muzzle', 0]] },
+  { name: 'hitspark-day-844', vp: '844', setups: [['hitSpark', false]] },
+];
+
+async function main() {
+  const server = await startServer();
+  console.log(`shot_fx [${TAG}] root=${ROOT} base=${server.base}`);
+  const browser = await chromium.launch({ executablePath: EXE, args: ['--no-sandbox'] });
+  const shots = SHOTS.filter((s) => !ONLY.length || ONLY.includes(s.name));
+  try {
+    for (const vp of ['1280', '844']) {
+      const list = shots.filter((s) => s.vp === vp);
+      if (!list.length) continue;
+      const [W, H] = vp === '1280' ? [1280, 720] : [844, 390];
+      const page = await browser.newPage({ viewport: { width: W, height: H } });
+      await page.goto(server.base, { waitUntil: 'domcontentloaded', timeout: 90000 });
+      await page.waitForSelector('#deployBtn', { timeout: 30000 });
+      // Cung seed cho truoc/sau de map + vi tri bat dau giong nhau.
+      await page.evaluate(() => {
+        const s = document.querySelector('#seedInput');
+        if (s) s.value = 'fx20261203';
+      });
+      await page.click('#deployBtn');
+      // Khan dau hom (neu co) -> chon the dau.
+      try {
+        await waitFor(page, (x) => x.perkOpen || x.state === 'PLAYING', 15000);
+        await dismissModals(page);
+      } catch { /* khong co modal */ }
+      await waitFor(page, (x) => x.state === 'PLAYING', 20000);
+      await sleep(2500); // cho the Meo dau run tu mat + map on dinh
+      // Tele ra cho trong (1500,1500 — giua map, camera khong bi kep mep tren)
+      // de hieu ung khong bi dan lang che; cho camera theo kip.
+      // Headless chi ~8 FPS, camera lerp cham: doi 8s cho chac.
+      await page.evaluate(() => { const g = window.game; g.player.x = 1500; g.player.y = 1500; });
+      await sleep(8000);
+      // An banner tip dau ngay (o 844 no chiem 1/4 man hinh, che mat nguoi choi).
+      await page.evaluate(() => {
+        for (const d of document.querySelectorAll('div')) {
+          if (d.textContent?.includes('Tranh thủ trời sáng')) { d.style.display = 'none'; break; }
+        }
+      });
+      console.log(`  viewport ${vp}: vao game`);
+      for (const shot of list) {
+        let clip = null;
+        for (const [fn, a] of shot.setups) {
+          if (fn === 'night') {
+            await page.evaluate(SETUPS.night);
+            await sleep(3500); // cho banner DEM 1 tan + modal phuoc hien (neu co)
+            await dismissModals(page);
+            await sleep(500);
+          } else if (fn === 'hitSpark') {
+            // Tinh clip TRUOC khi spawn (tia lua chi song ~0,5s, headless cham).
+            const scr = await page.evaluate(() => {
+              const g = window.game;
+              const s = g.camera.worldToScreen(g.player.x + 60, g.player.y - 10);
+              return { x: Math.round(s.x), y: Math.round(s.y) };
+            });
+            clip = clampClip(scr, W, H);
+            const r = await page.evaluate(SETUPS[fn], a);
+            console.log(`    ${shot.name}: setup ${fn} -> ${JSON.stringify(r)}`);
+            // Dong bang game (PAUSED khong mo menu khi set truc tiep) de tia lua
+            // dung o khung giua, khong tan truoc khi chup xong.
+            await sleep(250);
+            await page.evaluate(() => { const g = window.game; g.state = 'PAUSED'; });
+            shot._frozen = true;
+          } else {
+            const r = await page.evaluate(SETUPS[fn], a);
+            console.log(`    ${shot.name}: setup ${fn} -> ${JSON.stringify(r)}`);
+            if (fn === 'muzzle') {
+              // Ngam theo chuot (game tinh aimAngle tu chuot moi khung).
+              // Doc vi tri man hinh SAU CUNG, ngay truoc khi chup — camera van
+              // truot sau tele, doc som thi clip lech khoi nguoi choi.
+              const scr0 = await page.evaluate(() => {
+                const g = window.game;
+                const s = g.camera.worldToScreen(g.player.x, g.player.y);
+                return { x: Math.round(s.x), y: Math.round(s.y) };
+              });
+              await page.mouse.move(scr0.x + 220, scr0.y);
+              await sleep(400);
+              await page.evaluate(() => { const g = window.game; if (g) g.player.muzzleFlashTimer = 5; });
+              const scr = await page.evaluate(() => {
+                const g = window.game;
+                const s = g.camera.worldToScreen(g.player.x, g.player.y);
+                return { x: Math.round(s.x), y: Math.round(s.y) };
+              });
+              clip = clampClip(scr, W, H);
+            }
+          }
+        }
+        // Hit spark chi song ~0,5s: chup ngay sau setup, khong sleep them.
+        await page.screenshot({ path: path.join(OUT, `${shot.name}.png`), clip: clip ?? undefined });
+        console.log(`    -> ${shot.name}.png`);
+        if (shot._frozen) {
+          await page.evaluate(() => { const g = window.game; g.state = 'PLAYING'; });
+          shot._frozen = false;
+        }
+        // Reset timer de shot sau khong bi anh huong (muzzle giu 5s).
+        await page.evaluate(() => { const g = window.game; if (g) g.player.muzzleFlashTimer = 0; });
+        await sleep(300);
+      }
+      await page.close();
+    }
+    console.log(`shot_fx [${TAG}]: xong ${shots.length} anh -> ${OUT}`);
+  } finally {
+    await browser.close();
+    server.proc.kill('SIGTERM');
+  }
+}
+
+main().catch((e) => { console.error('shot_fx FAIL:', e.message); process.exit(1); });

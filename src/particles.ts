@@ -10,9 +10,11 @@ export interface SpriteVfx {
   size: number;
   age: number;
   duration: number;
-  kind: 'explosion' | 'toxic' | 'cryo' | 'bless' | 'curse';
+  kind: 'explosion' | 'toxic' | 'cryo' | 'bless' | 'curse' | 'hitSpark' | 'critHit';
   /** G3: tri hoan truoc khi hieu ung bat dau chay khung (curse cho 0,5s sau bless) */
   delay?: number;
+  /** G1 fx-pixelfx: huong xoay cua hieu ung (radian) — hit spark bay theo huong dan */
+  angle?: number;
 }
 
 export interface Particle {
@@ -443,6 +445,19 @@ export class ParticleSystem {
     }
   }
 
+  /** G1 fx-pixelfx: tia lua khi dan trung dich — sheet pixelfx impacts/hit-spark
+      (16 khung, 0,53s) bay theo huong dan; trung hiem dung impacts/crit-hit
+      (14 khung, 0,47s, lon hon). Thay cho spawnSparks tron khong huong o 2 diem
+      trung dan (dan thuong + beam railgun). spawnSparks giu nguyen cho tia lua
+      tron khong huong (phao, giet quai, dap do). */
+  spawnHitSpark(x: number, y: number, angle: number, isCrit: boolean = false) {
+    if (isCrit) {
+      this.spriteVfx.push({ x, y, size: 96, age: 0, duration: 0.47, kind: 'critHit', angle });
+    } else {
+      this.spriteVfx.push({ x, y, size: 52, age: 0, duration: 0.53, kind: 'hitSpark', angle });
+    }
+  }
+
   /** Bot khi noi len khi Nguoi Chim chet duoi nuoc: tron nho, xanh nhat, bay len roi vo. */
   spawnBubbles(x: number, y: number, count: number = 8) {
     for (let i = 0; i < count; i++) {
@@ -738,16 +753,28 @@ export class ParticleSystem {
         : v.kind === 'toxic' ? assets?.vfxSheets.toxic
         : v.kind === 'bless' ? assets?.vfxSheets.bless
         : v.kind === 'curse' ? assets?.vfxSheets.curse
+        : v.kind === 'hitSpark' ? assets?.vfxSheets.hitSpark
+        : v.kind === 'critHit' ? assets?.vfxSheets.critHit
         : assets?.vfxSheets.explosion;
-      const frame = Math.min(15, Math.floor(((v.age - delay) / fxDur) * 16)); // 16 frames
+      // G1 fx-pixelfx: so khung lay tu sheet (hit 16, crit 14), khong cung 16 nua
+      const total = sheet ? sheet.cols * sheet.rows : 16;
+      const frame = Math.min(total - 1, Math.floor(((v.age - delay) / fxDur) * total));
       if (sheet && GameAssets.isReady(sheet.img)) {
         ctx.save();
         ctx.translate(v.x, v.y);
         // G3 A328: phuoc/nguyen ve kieu cong sang ('lighter') de vong mong +
         // dau cong doc duoc ca tren nen dat sang ban ngay, khong chi ban dem
         if (v.kind === 'bless' || v.kind === 'curse') ctx.globalCompositeOperation = 'lighter';
-        // G3: sheet khong vuong (bless 128x68, curse 168x128) giu dung ti le khung
-        GameAssets.drawSheetFrame(ctx, sheet, frame, v.size, (v.size * sheet.frameH) / sheet.frameW);
+        // G1 fx-pixelfx: hit spark / crit xoay theo huong dan — neo theo pivot
+        // (diem trung) cua sheet chu khong xoay quanh tam khung, neu khong
+        // tia lua se lech khoi diem trung 1 doan theo goc ban.
+        if (v.angle !== undefined) {
+          ctx.rotate(v.angle);
+          GameAssets.drawSheetFramePivot(ctx, sheet, frame, 0, 0, 0, v.size);
+        } else {
+          // G3: sheet khong vuong (bless 128x68, curse 168x128) giu dung ti le khung
+          GameAssets.drawSheetFrame(ctx, sheet, frame, v.size, (v.size * sheet.frameH) / sheet.frameW);
+        }
         ctx.restore();
       }
     }

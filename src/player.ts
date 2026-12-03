@@ -981,32 +981,35 @@ export class Player {
         const dist = wType === WeaponType.PISTOL ? 16 : wType === WeaponType.MINIGUN ? 28 : 26;
         const fx = snapWorldPx(mountX + ax * dist);
         const fy = snapWorldPx(mountY + ay * dist);
-        const dot = (d: number, side: number, s: number, c: string) => {
-          ctx.fillStyle = c;
-          ctx.fillRect(snapWorldPx(fx + ax * d - ay * side) - s / 2, snapWorldPx(fy + ay * d + ax * side) - s / 2, s, s);
-        };
-        if (wType === WeaponType.SHOTGUN) {
-          // Wide fan of burning shot
-          for (let i = -2; i <= 2; i++) for (let d = 2; d <= 12; d += 4) dot(d, i * d * 0.35, 4, d < 6 ? '#fff6c0' : '#ffb04a');
-        } else if (wType === WeaponType.RIFLE || wType === WeaponType.MINIGUN) {
-          // Long star-shaped flash, flickering
-          const f = Math.floor(this.animClock * 40) % 2;
-          for (let d = 0; d <= 14 + f * 4; d += 2) dot(d, 0, d < 6 ? 6 : 4, d < 6 ? '#fff6c0' : '#ffcf6a');
-          dot(2, 6, 4, '#ffb04a');
-          dot(2, -6, 4, '#ffb04a');
-        } else if (wType === WeaponType.GRENADE_LAUNCHER) {
-          // A thump of grey smoke
-          dot(4, 0, 10, 'rgba(200, 196, 188, 0.7)');
-          dot(8, 3, 8, 'rgba(170, 166, 160, 0.6)');
-          dot(2, 0, 6, '#ffd27a');
-        } else if (wType === WeaponType.TESLA_CANNON) {
-          for (let i = 0; i < 4; i++) dot(2 + i * 3, (i % 2 ? 1 : -1) * 3, 2, '#bde8ff');
-          dot(0, 0, 6, '#ffffff');
-        } else if (wType === WeaponType.RAILGUN) {
-          dot(0, 0, 8, '#fff6c0');
-          dot(0, 6, 4, '#c9b27a');
-          dot(0, -6, 4, '#c9b27a');
+        // G1 fx-pixelfx: tia lua dau nong bake tu pixelfx theo ho sung (thay dot ve tay).
+        // Sheet neo theo pivot = dau nong, xoay theo huong ngam.
+        const muzzleSheet =
+          wType === WeaponType.PISTOL || wType === WeaponType.ROGUE_DUAL ? assets?.vfxSheets.muzzlePistol
+          : wType === WeaponType.SHOTGUN || wType === WeaponType.ROGUE_SHOTGUN ? assets?.vfxSheets.muzzleShotgun
+          : wType === WeaponType.RIFLE || wType === WeaponType.MINIGUN || wType === WeaponType.ROGUE_RIFLE ? assets?.vfxSheets.muzzleSmg
+          : wType === WeaponType.GRENADE_LAUNCHER ? assets?.vfxSheets.muzzleCannon
+          : wType === WeaponType.TESLA_CANNON || wType === WeaponType.RAILGUN ? assets?.vfxSheets.muzzleZap
+          : undefined;
+        const muzzleW =
+          wType === WeaponType.SHOTGUN || wType === WeaponType.ROGUE_SHOTGUN ? 64
+          : wType === WeaponType.GRENADE_LAUNCHER ? 68
+          : wType === WeaponType.RIFLE || wType === WeaponType.MINIGUN || wType === WeaponType.ROGUE_RIFLE ? 40
+          : wType === WeaponType.TESLA_CANNON || wType === WeaponType.RAILGUN ? 40
+          : 36;
+        const cycleFrames = wType === WeaponType.RIFLE || wType === WeaponType.MINIGUN || wType === WeaponType.ROGUE_RIFLE;
+        if (muzzleSheet) {
+          const total = muzzleSheet.cols * muzzleSheet.rows;
+          // Auto-fire: moi phat 1 khung khac nhau (nhu that); 1 phat: chay tuan tu trong 0,065s
+          const frame = cycleFrames
+            ? Math.floor(this.animClock * 40) % total
+            : Math.min(total - 1, Math.floor((1 - this.muzzleFlashTimer / 0.065) * total));
+          GameAssets.drawSheetFramePivot(ctx, muzzleSheet, frame, fx, fy, this.aimAngle, muzzleW);
         } else {
+          // Sung khong co sheet rieng (no hien tai: ROGUE_CROSSBOW): giu dot mau cu
+          const dot = (d: number, side: number, s: number, c: string) => {
+            ctx.fillStyle = c;
+            ctx.fillRect(snapWorldPx(fx + ax * d - ay * side) - s / 2, snapWorldPx(fy + ay * d + ax * side) - s / 2, s, s);
+          };
           dot(0, 0, 8, this.activeWeapon.config.color);
           dot(2, 0, 4, '#fff099');
         }

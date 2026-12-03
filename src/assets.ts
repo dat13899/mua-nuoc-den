@@ -12,6 +12,11 @@ export interface SpriteSheetMeta {
   handX?: number;
   handY?: number;
   neckY?: number;
+  /** Diem neo cua hieu ung trong khung (sheet px, goc tren-trai) — dung cho
+      drawSheetFramePivot: muzzle (dau nong), poof/dirt (chan), beam (goc trai).
+      Mac dinh = tam khung. Lay tu pixelfx pivot trong fx_manifest.json. */
+  pivotX?: number;
+  pivotY?: number;
   /** Solid-colour silhouettes of the whole sheet (code-drawn sheets only) for hit flash and status tints */
   tints?: Partial<Record<'white' | 'ice' | 'fire' | 'mud' | 'blood' | 'soot', HTMLCanvasElement>>;
 }
@@ -32,8 +37,13 @@ function loadImage(src: string, onLoad?: () => void): HTMLImageElement {
   return img;
 }
 
-function loadSheet(src: string, frameW: number, frameH: number, cols: number, rows: number, onLoad?: () => void): SpriteSheetMeta {
-  return { img: loadImage(src, onLoad), frameW, frameH, cols, rows };
+function loadSheet(src: string, frameW: number, frameH: number, cols: number, rows: number, onLoad?: () => void, pivot?: [number, number]): SpriteSheetMeta {
+  const meta: SpriteSheetMeta = { img: loadImage(src, onLoad), frameW, frameH, cols, rows };
+  if (pivot) {
+    meta.pivotX = pivot[0];
+    meta.pivotY = pivot[1];
+  }
+  return meta;
 }
 
 /** Silhouette dac mau cua ca sheet (nhu makeSheet trong sprite_gen) — cho hit flash + grime.
@@ -71,12 +81,20 @@ export class GameAssets {
 
   // G3 asset sweep: pixelfx bake — explosion/toxic/cryo/bless/curse đều 16 khung
   // (xem scripts/bake_g3.py trong assetsweep-scripts/g3).
+  // G1 fx-pixelfx: muzzle theo họ súng + hit spark / crit (bake_fx.py, fx_manifest.json).
   vfxSheets: {
     explosion: SpriteSheetMeta;
     toxic: SpriteSheetMeta;
     cryo: SpriteSheetMeta;
     bless: SpriteSheetMeta;
     curse: SpriteSheetMeta;
+    muzzlePistol: SpriteSheetMeta;
+    muzzleShotgun: SpriteSheetMeta;
+    muzzleSmg: SpriteSheetMeta;
+    muzzleCannon: SpriteSheetMeta;
+    muzzleZap: SpriteSheetMeta;
+    hitSpark: SpriteSheetMeta;
+    critHit: SpriteSheetMeta;
   };
 
   pickups: {
@@ -126,6 +144,14 @@ export class GameAssets {
       cryo: loadSheet('/assets/sheets/fx_cryo_sheet.png', 128, 128, 8, 2),
       bless: loadSheet('/assets/sheets/fx_bless_sheet.png', 128, 68, 8, 2),
       curse: loadSheet('/assets/sheets/fx_curse_sheet.png', 168, 128, 8, 2),
+      // G1 fx-pixelfx: pivot = pixelfx pivot (dau nong) tu fx_manifest.json
+      muzzlePistol: loadSheet('/assets/sheets/fx_muzzle_pistol_sheet.png', 96, 72, 2, 1, undefined, [44, 66]),
+      muzzleShotgun: loadSheet('/assets/sheets/fx_muzzle_shotgun_sheet.png', 160, 88, 3, 1, undefined, [44, 82]),
+      muzzleSmg: loadSheet('/assets/sheets/fx_muzzle_smg_sheet.png', 112, 72, 6, 1, undefined, [56, 66]),
+      muzzleCannon: loadSheet('/assets/sheets/fx_muzzle_cannon_sheet.png', 208, 116, 2, 1, undefined, [48, 102]),
+      muzzleZap: loadSheet('/assets/sheets/fx_muzzle_zap_sheet.png', 144, 112, 8, 1, undefined, [76, 56]),
+      hitSpark: loadSheet('/assets/sheets/fx_hit_spark_sheet.png', 136, 80, 8, 2, undefined, [44, 64]),
+      critHit: loadSheet('/assets/sheets/fx_crit_hit_sheet.png', 216, 136, 7, 2, undefined, [84, 106]),
     };
 
     this.pickups = {
@@ -304,6 +330,45 @@ export class GameAssets {
       drawW,
       drawH
     );
+    return true;
+  }
+
+  /** Ve 1 khung sheet neo theo pivot (sheet px) tai (x, y), xoay theo angle.
+      Dung cho hieu ung co huong: muzzle flash (pivot = dau nong), beam.
+      drawH suy tu ti le khung; pivot mac dinh = tam khung. */
+  static drawSheetFramePivot(
+    ctx: CanvasRenderingContext2D,
+    sheet: SpriteSheetMeta | undefined,
+    frameIndex: number,
+    x: number,
+    y: number,
+    angle: number,
+    drawW: number
+  ): boolean {
+    if (!sheet || !GameAssets.isReady(sheet.img)) return false;
+    const total = sheet.cols * sheet.rows;
+    const clamped = ((frameIndex % total) + total) % total;
+    const col = clamped % sheet.cols;
+    const row = Math.floor(clamped / sheet.cols);
+    const drawH = (drawW * sheet.frameH) / sheet.frameW;
+    const s = drawW / sheet.frameW;
+    const px = (sheet.pivotX ?? sheet.frameW / 2) * s;
+    const py = (sheet.pivotY ?? sheet.frameH / 2) * s;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.drawImage(
+      sheet.img,
+      col * sheet.frameW,
+      row * sheet.frameH,
+      sheet.frameW,
+      sheet.frameH,
+      -px,
+      -py,
+      drawW,
+      drawH
+    );
+    ctx.restore();
     return true;
   }
 

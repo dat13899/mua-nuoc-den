@@ -9685,7 +9685,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           }
         }
         this.particles.spawnBloodSpurt(z.x, z.y, angle, 12, z.type === ZombieType.EXPLODER || z.type === ZombieType.SPITTER);
-        if (qualityGates(this.graphicsQuality).combatSparks) this.particles.spawnSparks(z.x, z.y, 6);
+        // G1 fx-pixelfx: tia lua pixelfx thay spawnSparks tron (beam co huong ro)
+        if (qualityGates(this.graphicsQuality).combatSparks) this.particles.spawnHitSpark(z.x, z.y, angle, isCrit);
         this.particles.spawnFloatingText(
           isCrit ? `TRÚNG HIỂM -${zdmg}!` : `-${zdmg}`,
           z.x,
@@ -18677,6 +18678,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           b.isFlame ? 3 : 8,
           zh.z.type === ZombieType.EXPLODER || zh.z.type === ZombieType.SPITTER
         );
+        // G1 fx-pixelfx: tia lua pixelfx bay theo huong dan (crit = starburst lon)
+        if (qualityGates(this.graphicsQuality).combatSparks) this.particles.spawnHitSpark(zh.x, zh.y, b.angle, b.isCrit);
         this.particles.spawnFloatingText(
           b.isCrit ? `TRÚNG HIỂM -${b.damage}!` : `-${b.damage}`,
           zh.z.x,
