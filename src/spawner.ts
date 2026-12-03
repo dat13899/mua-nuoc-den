@@ -27,7 +27,9 @@ export interface ItemDrop {
 
 const AFFIX_LIST: EliteAffix[] = ['SHOCK', 'BLAZING', 'ARMORED', 'VAMPIRIC'];
 
-/** V3: Vo Tan roster dot 1 — dem mo cua tung loai moi (plan-vo-tan-big-update §3.3). */
+/** V3: Vo Tan roster dot 1 — dem mo cua tung loai moi (plan-vo-tan-big-update §3.3).
+ * Doi 2 nhom B them 5 loai (plan-vo-tan-roster-36 §4): BLOATER dem 11,
+ * SHIELDER + DRUMMER dem 12, SHELLBACK (Kẻ Giáp) dem 13, MIMIC dem 14. */
 const VO_TAN_UNLOCK: { type: ZombieType; night: number }[] = [
   { type: ZombieType.SWIMMER, night: 4 },
   { type: ZombieType.GRABBER, night: 5 },
@@ -42,6 +44,11 @@ const VO_TAN_UNLOCK: { type: ZombieType; night: number }[] = [
   { type: ZombieType.BLINDER, night: 9 },
   { type: ZombieType.SCREAMER, night: 10 },
   { type: ZombieType.MENDER, night: 10 },
+  { type: ZombieType.BLOATER, night: 11 },
+  { type: ZombieType.SHIELDER, night: 12 },
+  { type: ZombieType.DRUMMER, night: 12 },
+  { type: ZombieType.SHELLBACK, night: 13 },
+  { type: ZombieType.MIMIC, night: 14 },
 ];
 
 /**
@@ -319,7 +326,7 @@ export class WaveSpawner {
     // Elite affix chance starting Wave 2+
     let affix: EliteAffix = 'NONE';
     const eliteChance = this.currentWave >= 2 ? Math.min(0.18, 0.05 + (this.currentWave - 2) * 0.025) : 0;
-    if (Math.random() < eliteChance && (type === ZombieType.TANK || type === ZombieType.WALKER || type === ZombieType.RUNNER || type === ZombieType.SWIMMER || type === ZombieType.GRABBER || type === ZombieType.DIVER || type === ZombieType.CLIMBER || type === ZombieType.BURROWER || type === ZombieType.CHARGER || type === ZombieType.LEECHER || type === ZombieType.SLAMMER || type === ZombieType.BLINDER || type === ZombieType.SCREAMER || type === ZombieType.MENDER)) {
+    if (Math.random() < eliteChance && (type === ZombieType.TANK || type === ZombieType.WALKER || type === ZombieType.RUNNER || type === ZombieType.SWIMMER || type === ZombieType.GRABBER || type === ZombieType.DIVER || type === ZombieType.CLIMBER || type === ZombieType.BURROWER || type === ZombieType.CHARGER || type === ZombieType.LEECHER || type === ZombieType.SLAMMER || type === ZombieType.BLINDER || type === ZombieType.SCREAMER || type === ZombieType.MENDER || type === ZombieType.SHIELDER || type === ZombieType.DRUMMER || type === ZombieType.BLOATER || type === ZombieType.SHELLBACK)) {
       affix = AFFIX_LIST[Math.floor(Math.random() * AFFIX_LIST.length)];
     }
 

@@ -940,7 +940,11 @@ export function drawOverlord(g: Pix, f: number) {
 /** First-frame thumbnails of each enemy (data URLs) for the codex */
 export const drownedThumbs: Partial<Record<ZombieType, string>> = {};
 
-export function buildDrownedSheets(): { zombies: Record<ZombieType, SpriteSheetMeta>; overlord: SpriteSheetMeta } {
+export function buildDrownedSheets(): { zombies: Partial<Record<ZombieType, SpriteSheetMeta>>; overlord: SpriteSheetMeta } {
+  // Zombie v2 ve bang sheet PNG (assets.ts finishZombieSheets), ham nay
+  // khong con duoc goi — chi giu lai 16 muc ve-bang-code cu. Loai moi (dot 2)
+  // chi ton tai duoi dang sheet PNG nen record la Partial theo thiet ke
+  // (codex lay thumb tu drownedThumbs do finishZombieSheets dien tu sheet PNG).
   const drowned = (o: DrownedOpts) => makeSheet(o.w * 2, o.h * 2, 6, 1, (g, f) => drawDrowned(g, o, f));
   const crawler = (o: { w: number; h: number; body: string; roots?: boolean; bile?: boolean; kind?: 'spitter' | 'stalker' | 'burrower' }) =>
     makeSheet(o.w * 2, o.h * 2, 6, 1, (g, f) => drawCrawler(g, o, f));
