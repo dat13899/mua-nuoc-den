@@ -19231,18 +19231,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (cryoSteam.length > 0) this.sound.playThermalShock();
 
       const frozenList = this.zombieGrid.query(b.x, b.y, b.explosionRadius);
-      let frozenCount = 0;
       for (const z of frozenList) {
         if (z.isDead) continue;
         if (MathUtils.distance(b.x, b.y, z.x, z.y) <= b.explosionRadius) {
-          frozenCount++;
           z.applyFreeze(5.2);
           z.takeDamage(b.damage, MathUtils.angle(b.x, b.y, z.x, z.y), 180);
           this.particles.spawnFloatingText('❄️ ĐÓNG BĂNG!', z.x, z.y - 16, '#7dd3fc', 12);
           if (z.isDead) this.onZombieKilled(z, true);
         }
       }
-      if (frozenCount >= 5) this.tryUnlockAchievement('CRYO_COMBO');
       return;
     }
 

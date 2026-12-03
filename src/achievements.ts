@@ -55,13 +55,6 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     rewardShards: 18,
   },
   {
-    id: 'CRYO_COMBO',
-    name: 'Ướp Đá Cả Bầy',
-    icon: '❄️',
-    description: 'Làm cóng cùng lúc ít nhất 5 Người Chìm bằng bình khí lạnh.',
-    rewardShards: 12,
-  },
-  {
     id: 'TESLA_SHOCK',
     name: 'Gọi Sấm',
     icon: '⚡',
