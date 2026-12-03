@@ -282,8 +282,8 @@ export function drawRaftRau(ctx: Ctx, x: number, y: number, fresh: boolean) {
 export function drawDienDien(ctx: Ctx, x: number, y: number, seed: number, bloom: boolean, wind: number, time: number) {
   footShadow(ctx, x, y, 80, 0.28); // mapscale step 2: theo dien dien x2
   const sw = windSwayQ(time, x, wind * 1.5, WIND_FREQ_FAST); // P8: cu sin(time*1.3+x)*wind*1.5
-  const b = bake(`diendien|${seed % 3}|${bloom ? 1 : 0}|${sw}`, 60, 60, 30, 58, (p) => {
-    p.zoom(2);
+  const b = bake(`diendien|${seed % 3}|${bloom ? 1 : 0}|${sw}`, 128, 128, 64, 124, (p) => {
+    p.zoom(4.2667);
     // a slender woody shrub with feathery pinnate leaves
     p.line(15, 29, 15 + sw, 8, '#5a4428', 2);
     p.line(15, 20, 8 + sw, 12, '#5a4428');
@@ -309,8 +309,52 @@ export function drawDienDien(ctx: Ctx, x: number, y: number, seed: number, bloom
     }
     p.rect(15.5, 12.5, 0.5, 13, '#6a4a2a'); // van vo than dien dien
     if (bloom) { p.px(10.5, 9.5, '#fff080'); p.px(18.5, 12.5, '#fff080'); } // nhuy hoa vang
+    // Pha 2c: chi tiet 1 don vi — la kep mo + hoa vang min (chi dung mau da co).
+    // u = zoom moi; toa do logic cu doi sang px buffer qua B().
+    {
+      const u = 4.2667;
+      const B = (v: number) => Math.round(v * u);
+      p.zoom(1);
+      // 2 canh ben cu ve bang line 1 don vi logic -> o zoom moi thanh
+      // chuoi khoi roi rac: ve de len bang line 1 px lien tuc (rong 4 px
+      // buffer ~ co cu) de canh lien lai.
+      p.line(B(15), B(20), B(8 + sw), B(12), '#5a4428', 4);
+      p.line(B(15), B(17), B(23 + sw), B(10), '#5a4428', 4);
+      // 2 canh phu 2 px xoe tu ngon than, co la kep nho doc canh
+      p.line(B(15 + sw), B(20), B(7 + sw), B(8), '#5a4428', 2);
+      p.line(B(15 + sw), B(18), B(24 + sw), B(8), '#5a4428', 2);
+      for (let k = 0; k < 8; k++) {
+        const t = k / 7;
+        const lx = Math.round(B(15 + sw) + (B(7 + sw) - B(15 + sw)) * t);
+        const ly = Math.round(B(20) + (B(8) - B(20)) * t);
+        const rx = Math.round(B(15 + sw) + (B(24 + sw) - B(15 + sw)) * t);
+        const ry = Math.round(B(18) + (B(8) - B(18)) * t);
+        p.rect(lx, ly, 2, 1, k % 2 ? '#5a8a3e' : '#3a6628');
+        p.rect(rx, ry, 2, 1, k % 2 ? '#6a9a44' : '#4a7a32');
+      }
+      // la kep mo them quanh cac canh la cu
+      for (let k = 0; k < 16; k++) {
+        const lx = 5 + Math.round(rnd(seed + 40 + k) * 20) + sw;
+        const ly = 4 + Math.round(rnd(seed * 3 + 40 + k) * 15);
+        const c = k % 3 === 0 ? '#6a9a44' : k % 3 === 1 ? '#5a8a3e' : '#4a7a32';
+        p.rect(B(lx), B(ly), 3, 1, c);
+        p.rect(B(lx) + 1, B(ly) + 1, 2, 1, '#3a6628');
+      }
+      // ganh sang 1 px doc than
+      p.rect(B(15) + 3, B(12), 1, B(17), '#8a6a3a');
+      if (bloom) {
+        // hoa vang min them: 2x2 vang tuoi + 1 px nhuy sang tren moi chum
+        for (let k = 0; k < 8; k++) {
+          const fx = 6 + Math.round(rnd(seed * 13 + k) * 18) + sw;
+          const fy = 6 + Math.round(rnd(seed * 17 + k) * 11);
+          p.rect(B(fx), B(fy), 2, 2, '#ffd020');
+          p.rect(B(fx), B(fy), 1, 1, '#fff080');
+          p.rect(B(fx) + 1, B(fy) + 2, 1, 1, '#e8a010');
+        }
+      }
+    }
   });
-  blit(ctx, b, x, y, false, 2);
+  blit(ctx, b, x, y, false, 0.9375);
 }
 
 // ------------------------------------------------------------------ water hyacinth raft
@@ -966,8 +1010,8 @@ export function drawLemongrass(ctx: Ctx, x: number, y: number, stalks: number) {
 
 /** Vong 28 — cay chom chom: tan tron, qua do gai mem treo thanh chum duoi tan */
 export function drawRambutan(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
-  const b = bake('rambutan|' + (growing ? 1 : 0) + '|' + fruits, 68, 88, 34, 86, (p) => {
-    p.zoom(2);
+  const b = bake('rambutan|' + (growing ? 1 : 0) + '|' + fruits, 192, 256, 96, 243, (p) => {
+    p.zoom(5.6471);
     if (!growing) {
       bareMound(p, 17, 40);
       return;
@@ -1003,13 +1047,30 @@ export function drawRambutan(ctx: Ctx, x: number, y: number, growing: boolean, f
     }
     p.rect(16.5, 26.5, 0.5, 15, '#3a2410'); // van vo chom chom
     if (fruits > 0) { p.px(11.5, 27.5, '#f0705a'); p.px(10.5, 30.5, '#a82820'); p.px(23.5, 31.5, '#f0705a'); } // long mem qua
+    // Pha 2c: tan cum la 3 tong + van than + re noi + qua gai mem (chi dung mau da co)
+    treeCrown(p, 5.6471, 17, 11, 15, 8, '#1e4a16', '#3a8a2a', '#6ab84a');
+    treeTrunk(p, 5.6471, 17, 22, 42, '#3a2410', '#8a6a3a', '#4a3218');
+    treeFruits(p, 5.6471, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 12, y: 28 + (i % 2) * 4, r: 4, base: '#c83228', hi: '#e8503a', stem: '#a82820' })));
+    treeFallen(p, 5.6471, [{ x: 8, y: 43, c: '#c83228' }, { x: 26, y: 43, c: '#2a6a1e' }]);
+    if (fruits > 0) {
+      const B = (v: number) => Math.round(v * 5.6471);
+      p.zoom(1);
+      for (let i = 0; i < fruits; i++) {
+        const fx = 11 + i * 12, fy = 28 + (i % 2) * 4;
+        // gai mem chom chom: 12 soi 1 px xoe ra khoi qua
+        for (let k = 0; k < 12; k++) {
+          const a = (k / 12) * Math.PI * 2 + i;
+          p.line(B(fx) + Math.round(Math.cos(a) * 20), B(fy) + Math.round(Math.sin(a) * 20), B(fx) + Math.round(Math.cos(a) * 27), B(fy) + Math.round(Math.sin(a) * 27), k % 2 ? '#e8705a' : '#a82820', 1);
+        }
+      }
+    }
   });
-  blit(ctx, b, x, y, false, growing ? 3 : 1);
+  blit(ctx, b, x, y, false, growing ? 1.0625 : 0.3542);
 }
 
 export function drawJackfruit(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
-  const b = bake('jackfruit|' + (growing ? 1 : 0) + '|' + fruits, 68, 88, 34, 86, (p) => {
-    p.zoom(2);
+  const b = bake('jackfruit|' + (growing ? 1 : 0) + '|' + fruits, 192, 256, 96, 243, (p) => {
+    p.zoom(5.6471);
     if (!growing) {
       // bare mound with a seed pit
       bareMound(p, 17, 40);
@@ -1037,8 +1098,26 @@ export function drawJackfruit(ctx: Ctx, x: number, y: number, growing: boolean, 
     }
     p.rect(16.5, 26.5, 0.5, 15, '#3a2410'); // van vo mit
     if (fruits > 0) { p.px(11.5, 27.5, '#c8e87a'); p.px(10.5, 30.5, '#6a8a2a'); p.px(23.5, 31.5, '#c8e87a'); } // gai mit
+    // Pha 2c: tan cum la 3 tong + van than + re noi + qua to co gai (chi dung mau da co)
+    treeCrown(p, 5.6471, 17, 12, 13, 8, '#1e4a16', '#3a7a2a', '#6ab84a');
+    treeTrunk(p, 5.6471, 17, 20, 42, '#3a2410', '#8a6a3a', '#4a3218');
+    treeFruits(p, 5.6471, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 12, y: 28 + (i % 2) * 4, r: 5, ry: 7, base: '#8aa83a', hi: '#a8cc5e', stem: '#5a7a22' })));
+    treeFallen(p, 5.6471, [{ x: 8, y: 43, c: '#8aa83a' }, { x: 26, y: 43, c: '#2a5a1e' }]);
+    if (fruits > 0) {
+      const B = (v: number) => Math.round(v * 5.6471);
+      p.zoom(1);
+      for (let i = 0; i < fruits; i++) {
+        const fx = 11 + i * 12, fy = 28 + (i % 2) * 4;
+        // gai mit: cham 1 px tren mat qua (pha vo mat oval min)
+        for (let k = 0; k < 12; k++) {
+          const dx = ((i * 13 + k * 7) % 45) - 22;
+          const dy = ((i * 29 + k * 11) % 61) - 30;
+          if ((dx * dx) / (26 * 26) + (dy * dy) / (36 * 36) <= 0.8) p.rect(B(fx) + dx, B(fy) + dy, 1, 1, '#5a7a22');
+        }
+      }
+    }
   });
-  blit(ctx, b, x, y, false, growing ? 3 : 1);
+  blit(ctx, b, x, y, false, growing ? 1.0625 : 0.3542);
 }
 
 /** Vong 27 — bui la gai: la to rang cua xanh dam, mat duoi trang bac, hai goi banh it */
@@ -1113,8 +1192,8 @@ export function drawCrabHerb(ctx: Ctx, x: number, y: number, leaves: number) {
 
 /** Vong 29 — cay me: tan la mong, qua me nau dai treo thanh chum, nau canh chua ca */
 export function drawTamarind(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
-  const b = bake('tamarind|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 60, 76, 30, 74, (p) => {
-    p.zoom(2);
+  const b = bake('tamarind|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 224, 288, 112, 276, (p) => {
+    p.zoom(7.4667);
     if (!growing) {
       bareMound(p, 15, 34);
       return;
@@ -1145,14 +1224,31 @@ export function drawTamarind(ctx: Ctx, x: number, y: number, growing: boolean, r
     }
     p.rect(14.5, 24.5, 0.5, 11, '#241a12'); // van vo me
     if (ready) { p.px(8, 22.5, '#6a4a2a'); p.px(14, 25.5, '#6a4a2a'); p.px(21, 22.5, '#6a4a2a'); } // hat trong qua me
+    // Pha 2c: tan thua (cum la nho, giu dang mong) + van than + re noi +
+    // qua me dai co cuong (chi dung mau da co)
+    treeCrown(p, 7.4667, 15, 10, 11, 5, '#284a1e', '#4a8a34', '#6ab84a');
+    treeTrunk(p, 7.4667, 15, 20, 36, '#241a12', '#8a6a3a', '#4a3218');
+    if (ready) treeFruits(p, 7.4667, [[8, 22], [14, 25], [21, 22], [11, 18], [18, 18]].map(([x, y]) => ({ x, y, r: 2, ry: 4, base: '#a8884a', hi: '#c8a060', stem: '#8a6a3a' })));
+    treeFallen(p, 7.4667, [{ x: 9, y: 37, c: '#a8884a' }, { x: 21, y: 37, c: '#3a6628' }]);
+    {
+      // la kep mo them tren tan thua: soi 3 px + dot sang 1 px
+      const B = (v: number) => Math.round(v * 7.4667);
+      p.zoom(1);
+      for (let k = 0; k < 14; k++) {
+        const lx = 4 + Math.round(rnd(90 + k * 3) * 22);
+        const ly = 4 + Math.round(rnd(130 + k * 7) * 10);
+        p.rect(B(lx), B(ly), 3, 1, k % 2 ? '#4a8a34' : '#3a6628');
+        p.rect(B(lx) + 1, B(ly) + 1, 1, 1, '#6ab84a');
+      }
+    }
   });
-  blit(ctx, b, x, y, false, growing ? 3.5 : 1);
+  blit(ctx, b, x, y, false, growing ? 0.9375 : 0.2679);
 }
 
 /** Vong 27 — cay nhan: cay co san canh lang, tan tron, chum nhan nho vang nau treo duoi tan */
 export function drawLongan(ctx: Ctx, x: number, y: number, fruits: number) {
-  const b = bake('longan|' + fruits, 60, 76, 30, 74, (p) => {
-    p.zoom(2);
+  const b = bake('longan|' + fruits, 224, 288, 112, 276, (p) => {
+    p.zoom(7.4667);
     // round-crowned tree with glossy leaves; small brown-yellow longan clusters hang under it
     p.line(15, 36, 15, 18, '#5a3a1e', 3);
     p.ellipse(15, 14, 13, 8, '#2e5228');
@@ -1178,13 +1274,25 @@ export function drawLongan(ctx: Ctx, x: number, y: number, fruits: number) {
     }
     p.px(15, 8.5, '#5a9a44'); // la non nhan
     if (fruits > 0) { p.px(10.5, 23.5, '#e8c878'); p.px(20.5, 26.5, '#e8c878'); p.rect(10, 20.5, 0.5, 3, '#8a6a3a'); } // cuong chum nhan
+    // Pha 2c: tan cum la 3 tong + van than + re noi + chum nhan 3 qua (chi dung mau da co)
+    treeCrown(p, 7.4667, 15, 12, 13, 7, '#1e4a1e', '#3a7a2a', '#5a9a44');
+    treeTrunk(p, 7.4667, 15, 18, 36, '#3a2410', '#8a6a3a', '#4a3218');
+    treeFruits(p, 7.4667, Array.from({ length: fruits }, (_, i) => {
+      const fx = 10 + i * 10, fy = 24 + (i % 2) * 3;
+      return [
+        { x: fx, y: fy, r: 3, base: '#c8a050', hi: '#e8c878' },
+        { x: fx + 3, y: fy + 2, r: 2, base: '#b89040', hi: '#e8c878' },
+        { x: fx - 3, y: fy + 2, r: 2, base: '#b89040', hi: '#e8c878' },
+      ];
+    }).flat());
+    treeFallen(p, 7.4667, [{ x: 8, y: 37, c: '#c8a050' }, { x: 22, y: 37, c: '#2e5228' }]);
   });
-  blit(ctx, b, x, y, false, 3.5);
+  blit(ctx, b, x, y, false, 0.9375);
 }
 
 export function drawPomelo(ctx: Ctx, x: number, y: number, growing: boolean, fruits: number) {
-  const b = bake('pomelo|' + (growing ? 1 : 0) + '|' + fruits, 72, 92, 36, 90, (p) => {
-    p.zoom(2);
+  const b = bake('pomelo|' + (growing ? 1 : 0) + '|' + fruits, 224, 288, 112, 280, (p) => {
+    p.zoom(6.2222);
     if (!growing) {
       bareMound(p, 18, 42);
       return;
@@ -1207,13 +1315,18 @@ export function drawPomelo(ctx: Ctx, x: number, y: number, growing: boolean, fru
     }
     p.rect(17.5, 30.5, 0.5, 13, '#3a2410'); // van vo buoi
     if (fruits > 0) { p.px(12.5, 29.5, '#e8f8a0'); p.px(25.5, 33.5, '#e8f8a0'); p.px(11.5, 32.5, '#6a8a22'); } // dom vo buoi
+    // Pha 2c: tan cum la 3 tong + van than + re noi + qua buoi tron (chi dung mau da co)
+    treeCrown(p, 6.2222, 18, 13, 14, 8, '#1e4a16', '#3a8a2a', '#6ab84a');
+    treeTrunk(p, 6.2222, 18, 24, 44, '#3a2410', '#8a6a3a', '#4a3218');
+    treeFruits(p, 6.2222, Array.from({ length: fruits }, (_, i) => ({ x: 12 + i * 13, y: 30 + (i % 2) * 4, r: 5, base: '#9ab83a', hi: '#c8e86a', stem: '#6a8a22' })));
+    treeFallen(p, 6.2222, [{ x: 9, y: 45, c: '#9ab83a' }, { x: 27, y: 45, c: '#2a6a1e' }]);
   });
-  blit(ctx, b, x, y, false, growing ? 3 : 1);
+  blit(ctx, b, x, y, false, growing ? 0.9643 : 0.3214);
 }
 
 export function drawGuava(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
-  const b = bake('guava|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 72, 88, 36, 86, (p) => {
-    p.zoom(2);
+  const b = bake('guava|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 128, 160, 64, 153, (p) => {
+    p.zoom(3.5556);
     if (!growing) {
       bareMound(p, 18, 40);
       return;
@@ -1235,13 +1348,18 @@ export function drawGuava(ctx: Ctx, x: number, y: number, growing: boolean, read
     }
     p.rect(17.5, 28.5, 0.5, 13, '#4a2a1a'); // van vo oi
     if (ready) { p.px(11.5, 27.5, '#e8f8b0'); p.px(18.5, 30.5, '#e8f8b0'); p.px(25.5, 27.5, '#e8f8b0'); } // dom vo oi
+    // Pha 2c: tan cum la 3 tong + van than + re noi + qua oi (chi dung mau da co)
+    treeCrown(p, 3.5556, 18, 12, 17, 7, '#1e4a16', '#4a9a3a', '#6ab84a');
+    treeTrunk(p, 3.5556, 18, 22, 42, '#4a2a1a', '#8a6a3a', '#4a3218');
+    if (ready) treeFruits(p, 3.5556, [0, 1, 2].map((i) => ({ x: 11 + i * 7, y: 28 + (i % 2) * 3, r: 4, base: '#a8cc5e', hi: '#d8e89a', stem: '#6a8a22' })));
+    treeFallen(p, 3.5556, [{ x: 10, y: 43, c: '#a8cc5e' }, { x: 26, y: 43, c: '#2a6a1e' }]);
   });
-  blit(ctx, b, x, y, false, growing ? 1.5 : 1);
+  blit(ctx, b, x, y, false, growing ? 0.84375 : 0.5625);
 }
 
 export function drawStarGooseberry(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
-  const b = bake('stargoose|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 72, 88, 36, 86, (p) => {
-    p.zoom(2);
+  const b = bake('stargoose|' + (growing ? 1 : 0) + '|' + (ready ? 1 : 0), 128, 160, 64, 153, (p) => {
+    p.zoom(3.5556);
     if (!growing) {
       bareMound(p, 18, 40);
       return;
@@ -1267,8 +1385,25 @@ export function drawStarGooseberry(ctx: Ctx, x: number, y: number, growing: bool
     }
     p.px(18, 7.5, '#6ab84a'); // la non chum ruot
     if (ready) { p.px(11.5, 27.5, '#f0e088'); p.px(18.5, 30.5, '#f0e088'); p.rect(11, 24.5, 0.5, 3, '#8a7a3a'); } // cuong chum
+    // Pha 2c: tan cum la 3 tong + van than + re noi + chum 4 qua nho (chi dung mau da co)
+    treeCrown(p, 3.5556, 18, 12, 17, 7, '#1e4a16', '#4a9a3a', '#6ab84a');
+    treeTrunk(p, 3.5556, 18, 22, 42, '#4a2a1a', '#8a6a3a', '#4a3218');
+    if (ready) {
+      const items: { x: number; y: number; r: number; base: string; hi: string }[] = [];
+      for (let i = 0; i < 3; i++) {
+        const fx = 11 + i * 7, fy = 28 + (i % 2) * 3;
+        items.push(
+          { x: fx, y: fy, r: 2, base: '#e8d878', hi: '#f0e088' },
+          { x: fx - 2, y: fy + 2, r: 2, base: '#d8c868', hi: '#f0e088' },
+          { x: fx + 2, y: fy + 2, r: 2, base: '#d8c868', hi: '#f0e088' },
+          { x: fx, y: fy + 4, r: 2, base: '#d8c868', hi: '#e8d878' },
+        );
+      }
+      treeFruits(p, 3.5556, items);
+    }
+    treeFallen(p, 3.5556, [{ x: 10, y: 43, c: '#e8d878' }, { x: 26, y: 43, c: '#2a6a1e' }]);
   });
-  blit(ctx, b, x, y, false, growing ? 1.5 : 1);
+  blit(ctx, b, x, y, false, growing ? 0.84375 : 0.5625);
 }
 
 export function drawLaLot(ctx: Ctx, x: number, y: number, leaves: number) {
