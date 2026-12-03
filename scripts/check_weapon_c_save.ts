@@ -198,7 +198,9 @@ assert.deepEqual([[0, 1], [19, 1], [20, 2], [49, 2], [50, 3], [99, 3], [100, 4],
   assert.deepEqual(normalizeRogueMeta({ guns: ['SUNG_SAN', 'SUNG_SAN', 'SUNG_MAY'] }).unlockedFrames, ['SAN'], 'normalize: sung trung + la bi loai, chi giu SAN');
   assert.deepEqual(normalizeRogueMeta({ guns: [], unlockedFrames: ['SAN', 'SAN', 'TIA', 'KHUNG_LA'] }).unlockedFrames, ['SAN', 'TIA'], 'normalize: khung trung + la bi loai');
   assert.deepEqual(normalizeRogueMeta({ guns: ['SUNG_SAN'], unlockedFrames: [] }).unlockedFrames, ['SAN'], 'normalize: guns va frames hop nhat (khong mat khung da mo)');
-  assert.deepEqual(normalizeRogueMeta({ permanentMods: ['MOD_A', '', 'MOD_A', 42] }).permanentMods, ['MOD_A'], 'normalize: mod rong/so/trung bi loai');
+  // Huong C phase 4: normalize mod chi giu id that trong PERMANENT_MOD_DEFS
+  // (placeholder 'MOD_A'/'MOD_MO_DAU' cua phase 1 gio la id la, bi loai).
+  assert.deepEqual(normalizeRogueMeta({ permanentMods: ['MOD_AMMO_STOCK', '', 'MOD_AMMO_STOCK', 42, 'MOD_LA'] }).permanentMods, ['MOD_AMMO_STOCK'], 'normalize: mod rong/so/trung/la bi loai, chi giu id that');
   // buyRogueGun dong bo khung moi.
   {
     const meta = defaultRogueMeta();
@@ -217,11 +219,11 @@ assert.deepEqual([[0, 1], [19, 1], [20, 2], [49, 2], [50, 3], [99, 3], [100, 4],
   mm.data.meta.hon = 500;
   mm.data.meta.guns = ['SUNG_TRUONG'];
   mm.data.meta.unlockedFrames = ['TIA'];
-  mm.data.meta.permanentMods = ['MOD_MO_DAU'];
+  mm.data.meta.permanentMods = ['MOD_SHARP_BARREL'];
   mm.save();
   const mm2 = new MetaManager();
   assert.deepEqual(mm2.data.meta.unlockedFrames, ['TIA'], 'round-trip v4 giu khung');
-  assert.deepEqual(mm2.data.meta.permanentMods, ['MOD_MO_DAU'], 'round-trip v4 giu mod');
+  assert.deepEqual(mm2.data.meta.permanentMods, ['MOD_SHARP_BARREL'], 'round-trip v4 giu mod');
   assert.deepEqual(mm2.data.meta.guns, ['SUNG_TRUONG'], 'round-trip v4 giu guns cu');
   assert.equal(mm2.data.saveVersion, 4, 'round-trip v4 dong dau 4');
   void KEY;

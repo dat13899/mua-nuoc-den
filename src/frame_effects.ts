@@ -83,6 +83,10 @@ export const BRANCH_THEMES: Record<WeaponFrameId, Record<WeaponFrameBranch, stri
 export type DotElement = 'fire' | 'poison';
 
 export interface FrameCombatStats {
+  /** Cap khung (1 + so pick da chon; 5 = Thuc tinh). Dung cho isAwakened
+   *  cua WeaponInstance (thay upgradeLevel cua he nang cap 6 chi so cu,
+   *  da bo o Huong C phase 4). */
+  level: number;
   dmgMult: number;
   fireRateMult: number;
   magMult: number;
@@ -154,6 +158,7 @@ export interface FrameCombatStats {
 
 export function emptyFrameStats(): FrameCombatStats {
   return {
+    level: 1,
     dmgMult: 1,
     fireRateMult: 1,
     magMult: 1,
@@ -428,11 +433,15 @@ export function computeFrameStats(frameId: WeaponFrameId, picks: readonly string
   for (const b of ['A', 'B', 'C'] as const) {
     for (const p of def.branches[b]) byId.set(p.id, p.effects);
   }
+  let validPicks = 0;
   for (const id of picks) {
     const effects = byId.get(id);
     if (!effects) continue;
+    validPicks++;
     for (const e of effects) applyEffect(s, e);
   }
+  // Cap = 1 + so pick hop le (moi pick = 1 cap; 4 pick = Lv.5 Thuc tinh).
+  s.level = Math.min(5, 1 + validPicks);
   return s;
 }
 

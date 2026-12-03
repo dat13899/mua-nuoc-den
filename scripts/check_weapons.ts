@@ -6,10 +6,11 @@
 // Huong C phase 3 (2026-12-03): DAN 1 LOAI — cac assert gia dan rieng
 // tung sung (ammoPackCost/ammoPackAmount) DA XOA: gia do khong con dung
 // nua (shop chi ban Dan Thuong $40/100 vien, gia co dinh, xem
-// weapon_frames.ts AMMO_COMMON_*). Truong ammoPackCost/ammoPackAmount
-// trong WEAPON_DEFINITIONS van ton tai nhu field legacy (khong doc o
-// game nua) nen khong xoa field — chi xoa assert gia o day. So goc Lv.1
-// (damage/fireRate/bulletsPerShot/AoE) VAN GIU NGUYEN, assert nhu cu.
+// weapon_frames.ts AMMO_COMMON_*).
+// Huong C phase 4 (2026-12-03): truong ammoPackCost/ammoPackAmount trong
+// WEAPON_DEFINITIONS + WeaponConfig DA XOA HAN (dead code — khong doc o
+// game nua); so goc Lv.1 (damage/fireRate/bulletsPerShot/AoE) VAN GIU
+// NGUYEN, assert nhu cu.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 

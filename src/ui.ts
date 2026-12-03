@@ -2,7 +2,6 @@ import { Player } from './player';
 import { TerrainManager, getMapMeta } from './terrain';
 import { WaveSpawner } from './spawner';
 import { Zombie, ZOMBIE_DEFINITIONS } from './zombie';
-import type { MeleeId, MeleeDef } from './melee';
 import { ATTRS, SKILLS, SKILL_ORDER, SKILL_MAX, SKILL_KEYS, type Attr, type Character, type SkillId } from './character';
 import { WEAPON_DEFINITIONS } from './weapons';
 import {
@@ -17,7 +16,7 @@ import {
   VillagerRole,
 } from './types';
 import { FOLK_ROLE_NAMES, FOLK_ROLE_DESCS } from './folk_roles';
-import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST, endlessDmgCost, endlessDmgMult, ENDLESS_DMG_PER_STEP } from './bigupdate';
+import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST, endlessDmgCost, endlessDmgMult, ENDLESS_DMG_PER_STEP, PERMANENT_MOD_IDS, PERMANENT_MOD_DEFS, type PermanentModId } from './bigupdate';
 import { NIGHT_BLESSING_IDS, NIGHT_BLESSING_DEFS, blessingDpsMult } from './rogue_night';
 import type { RogueGunId, RogueCharmId, RogueDogId, RogueMetaData } from './types';
 import { MetaManager, META_UPGRADE_DEFS } from './meta';
@@ -83,10 +82,6 @@ export interface ArmoryActions {
   /** Loai bay dang khang dem nay (NONE = chua khang) — hien o kho dan. */
   hordeAdaptation: AdaptKind;
   character: Character | null;
-  melee: () => { id: MeleeId; def: MeleeDef; owned: boolean; lv: number; equipped: boolean; upCost: number; maxLv: number }[];
-  buyMelee: (id: MeleeId) => void;
-  upgradeMelee: (id: MeleeId) => void;
-  equipMelee: (id: MeleeId) => void;
   raiseAttr: (k: Attr) => void;
   learnSkill: (k: SkillId) => void;
   bag: () => { title: string; items: { name: string; count: string; desc: string; color?: string }[] }[];
@@ -1938,7 +1933,7 @@ export class UIController {
     this.openDialog(this.framePickDialog);
   }
 
-  private armoryTab: 'AMMO' | 'MELEE' | 'GEAR' | 'BAG' | 'CHAR' = 'AMMO';
+  private armoryTab: 'AMMO' | 'GEAR' | 'BAG' | 'CHAR' = 'AMMO';
 
   openArmoryDialog(player: Player, actions: ArmoryActions, onClose: () => void) {
     // Huong C phase 3: tab "Sung" cu (mua sung $ + nang cap 6 chi so) DA BO
@@ -1998,29 +1993,8 @@ export class UIController {
       body.appendChild(wrap);
     };
 
-    const renderMelee = (body: HTMLElement) => {
-      const grid = document.createElement('div');
-      grid.className = 'bag-cards melee';
-      for (const m of actions.melee()) {
-        const d = m.def;
-        const card = document.createElement('div');
-        card.className = `bag-card${m.equipped ? ' on' : ''}${m.owned ? '' : ' locked'}`;
-        const pips = Array.from({ length: m.maxLv }, (_, k) => `<i class="${k < m.lv ? 'on' : ''}"></i>`).join('');
-        card.innerHTML = `<b>${d.name}${m.equipped ? ' · đang cầm' : ''}</b><small>${d.desc}</small>
-          <div class="bag-mstats"><span>Sát thương <em>${Math.round(d.dmg * (1 + m.lv * 0.15))}</em></span><span>Tầm <em>${d.reach}</em></span><span>Tốc <em>${(1 / (d.cd * (1 - m.lv * 0.05))).toFixed(1)}/giây</em></span><span>Góc <em>${d.shape === 'THRUST' ? 'đâm thẳng' : d.shape === 'SPIN' ? 'trọn vòng' : Math.round((d.arc * 360) / Math.PI) + '°'}</em></span></div>
-          <small class="bag-trick">${d.trick}</small><div class="bag-pips">${pips}</div>`;
-        const row = document.createElement('div');
-        row.className = 'bag-foot';
-        if (!m.owned) row.appendChild(btn(`Mua $${d.cost}`, player.cash < d.cost, () => actions.buyMelee(m.id), 'main'));
-        else {
-          if (!m.equipped) row.appendChild(btn('Cầm', false, () => actions.equipMelee(m.id)));
-          row.appendChild(btn(m.lv >= m.maxLv ? 'Bén nhất rồi' : `Mài bén $${m.upCost}`, m.lv >= m.maxLv || player.cash < m.upCost, () => actions.upgradeMelee(m.id), 'up'));
-        }
-        card.appendChild(row);
-        grid.appendChild(card);
-      }
-      body.appendChild(grid);
-    };
+    // Huong C phase 4: tab Can chien DA BO — dao lay qua draft dau run
+    // (game.ts openMeleeDraft), khong ban / khong nang cap trong shop nua.
 
     const renderGear = (body: HTMLElement) => {
       const items = [
@@ -2124,7 +2098,6 @@ export class UIController {
       tabs.className = 'bag-tabs';
       for (const [id, label] of [
         ['AMMO', 'Đạn'],
-        ['MELEE', 'Cận chiến'],
         ['GEAR', 'Đồ nghề'],
         ['BAG', 'Túi đồ'],
         ['CHAR', actions.character ? `Nhân vật${actions.character.points + actions.character.skillPoints ? ` (+${actions.character.points + actions.character.skillPoints})` : ''}` : ''],
@@ -2145,7 +2118,6 @@ export class UIController {
       body.className = 'bag-body';
       if (this.armoryTab === 'AMMO') renderAmmo(body);
       else if (this.armoryTab === 'GEAR') renderGear(body);
-      else if (this.armoryTab === 'MELEE') renderMelee(body);
       else if (this.armoryTab === 'CHAR' && actions.character) renderChar(body);
       else renderBag(body);
       list.appendChild(body);
@@ -2311,6 +2283,8 @@ export class UIController {
     onBuyDog: (id: RogueDogId) => boolean,
     onOfferBlessing: (id: string) => boolean,
     onBuyDmg: () => boolean,
+    // Huong C phase 4: mua mod vinh vien mo dau bang Hon.
+    onBuyMod: (id: PermanentModId) => boolean,
     onResetVillage: () => void,
     // Audit2 2.13: callback khi dialog dong (de game mo giua run tiep tuc choi).
     onClose?: () => void,
@@ -2320,6 +2294,7 @@ export class UIController {
       desc: string,
       owned: boolean,
       action: { label: string; disabled: boolean; equipped?: boolean; onClick: () => void } | null,
+      ownedLabel: string = 'ĐÃ MỞ',
     ) => {
       const wrap = document.createElement('div');
       wrap.className = 'rogue-row' + (owned ? ' owned' : '');
@@ -2346,7 +2321,7 @@ export class UIController {
       } else {
         const badge = document.createElement('span');
         badge.className = 'rogue-badge';
-        badge.textContent = 'ĐÃ MỞ';
+        badge.textContent = ownedLabel;
         wrap.appendChild(badge);
       }
       return wrap;
@@ -2418,6 +2393,22 @@ export class UIController {
           chosen ? `${def.desc}${dpsNote} — đã hiến, đêm sau tự áp, phần lợi mạnh hơn 25%` : def.desc + dpsNote + ' Hiến: phần lợi của phước mạnh hơn 25% đêm đó.',
           chosen,
           chosen ? null : { label: `HIẾN · ${OFFERING_HON_COST} HỒN`, disabled: meta.hon < OFFERING_HON_COST || !!meta.offeredBlessing, onClick: () => onOfferBlessing(id) },
+        ));
+      }
+      // Huong C phase 4: MOD VINH VIEN o lo ren — mua 1 lan bang Hon, ap
+      // moi run tu dau (khong mua lai, khong mua trung). Hien trong tab
+      // HIEN & REN, duoi muc Ren suc manh.
+      const mods = this.el('rogueMods');
+      mods.innerHTML = '';
+      for (const id of PERMANENT_MOD_IDS) {
+        const def = PERMANENT_MOD_DEFS[id];
+        const owned = (meta.permanentMods ?? []).includes(id);
+        mods.appendChild(row(
+          def.name,
+          `${def.desc} — mua 1 lần, áp mọi run từ đầu.`,
+          owned,
+          owned ? null : { label: `MỞ · ${def.cost} HỒN`, disabled: meta.hon < def.cost, onClick: () => onBuyMod(id) },
+          'ĐÃ MUA',
         ));
       }
     };

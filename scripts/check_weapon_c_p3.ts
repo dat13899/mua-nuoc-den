@@ -122,7 +122,10 @@ const playerSrc = read('src/player.ts');
 
 // --- 6. Dan roi / cong dan: cong 1 lan vao kho chung (khong loop sung)
 {
-  assert.ok(gameSrc.includes('addCommonAmmo(AMMO_DROP_COUNT)'), 'game.ts: dan roi +100 vao kho chung');
+  // Huong C phase 4: dan roi qua bien ammoGain (100 mac dinh, 125 khi co
+  // mod Tui dan lon) thay vi goi thang addCommonAmmo(AMMO_DROP_COUNT).
+  assert.ok(gameSrc.includes('addCommonAmmo(ammoGain)'), 'game.ts: dan roi cong qua ammoGain vao kho chung');
+  assert.ok(gameSrc.includes('AMMO_DROP_COUNT * 1.25'), 'game.ts: mod Tui dan lon cho dan roi x1,25');
   assert.ok(!gameSrc.includes('ammoPackAmount * 0.65'), 'game.ts: het cong dan roi +65% goi tung sung');
   assert.ok(gameSrc.includes('addCommonAmmo(FORGE_AMMO_BATCH)'), 'game.ts: lo ren/me sao +150 vao kho chung');
   assert.ok(!gameSrc.includes('for (const w of p.weapons) w.addReserveAmmo'), 'game.ts: het loop cong dan tung sung');

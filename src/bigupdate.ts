@@ -215,10 +215,10 @@ export function normalizeRogueMeta(raw: unknown): RogueMetaData {
     seenFrames.add(f);
     return true;
   }) as RogueMetaData['unlockedFrames'];
-  // Mod vinh vien mo dau (phase sau dinh nghia danh sach): chi giu chuoi
-  // khong rong, bo trung lap; mac dinh [].
+  // Mod vinh vien mo dau (Huong C phase 4): chi giu id da biet trong
+  // PERMANENT_MOD_DEFS, bo id la + trung lap; mac dinh [].
   d.permanentMods = Array.isArray(raw.permanentMods)
-    ? [...new Set(raw.permanentMods.filter((m): m is string => typeof m === 'string' && m !== ''))]
+    ? [...new Set(raw.permanentMods.filter((m): m is string => typeof m === 'string' && (PERMANENT_MOD_IDS as readonly string[]).includes(m)))]
     : [];
   return d;
 }
@@ -717,5 +717,60 @@ export function buyRogueDog(meta: RogueMetaData, id: RogueDogId): boolean {
   if (meta.hon < cost) return false;
   meta.hon -= cost;
   meta.dog.push(id);
+  return true;
+}
+
+// ------------------------------------------------------------------ Huong C
+// phase 4: MOD VINH VIEN MO DAU — mua 1 lan bang Hon (luu
+// meta.permanentMods), ap dung MOI run tu dau (khong phai mua lai). Ban o
+// muc "Mod vinh vien" trong tab HIEN & REN cua man Mo khoa (lo ren) —
+// cung cho voi Ren suc manh. Sink Hon moi: gop phan giai quyet cau hoi
+// sim0 §5 (gia khung Hon 810 la re mat trong vo tan — Hon sau dem 6 chi
+// con de ren +8% dmg); 5 mod nay tong 770 Hon.
+export type PermanentModId =
+  | 'MOD_AMMO_STOCK'
+  | 'MOD_SHARP_BARREL'
+  | 'MOD_BIG_POUCH'
+  | 'MOD_READY_BOAT'
+  | 'MOD_FAST_HANDS';
+
+export interface PermanentModDef {
+  name: string;
+  desc: string;
+  cost: number;
+}
+
+export const PERMANENT_MOD_IDS: readonly PermanentModId[] = [
+  'MOD_AMMO_STOCK',
+  'MOD_SHARP_BARREL',
+  'MOD_BIG_POUCH',
+  'MOD_READY_BOAT',
+  'MOD_FAST_HANDS',
+];
+
+export const PERMANENT_MOD_DEFS: Record<PermanentModId, PermanentModDef> = {
+  MOD_AMMO_STOCK: { name: 'Băng đạn dự phòng', desc: 'Mỗi run bắt đầu +200 đạn thường (100 → 300)', cost: 100 },
+  MOD_SHARP_BARREL: { name: 'Nòng đã mài', desc: 'Mọi súng +5% sát thương từ đầu run', cost: 150 },
+  MOD_BIG_POUCH: { name: 'Túi đạn lớn', desc: 'Đạn rơi ngoài đồng +25% (100 → 125 viên/lần)', cost: 120 },
+  MOD_READY_BOAT: { name: 'Ghe chở sẵn', desc: 'Mỗi run bắt đầu đã có thêm Súng Trường (ngoài Lục Cũ)', cost: 250 },
+  MOD_FAST_HANDS: { name: 'Tay nạp nhanh', desc: 'Mọi súng nạp đạn nhanh 10% (tốc độ nạp ×1,1)', cost: 150 },
+};
+
+/** Da mua mod nay chua (meta co the thieu truong neu dung tay). */
+export function hasPermanentMod(meta: RogueMetaData | undefined | null, id: PermanentModId): boolean {
+  return Array.isArray(meta?.permanentMods) && meta.permanentMods.includes(id);
+}
+
+/** Mua mod vinh vien bang Hon (mua 1 lan, khong mua trung): tru Hon,
+ *  them id vao meta.permanentMods, tra true; thieu Hon / da co / id la
+ *  thi false. Pattern giong buyRogueGun. */
+export function buyPermanentMod(meta: RogueMetaData, id: PermanentModId): boolean {
+  if (!(PERMANENT_MOD_IDS as readonly string[]).includes(id)) return false;
+  if (!Array.isArray(meta.permanentMods)) meta.permanentMods = [];
+  if (meta.permanentMods.includes(id)) return false;
+  const cost = PERMANENT_MOD_DEFS[id].cost;
+  if (meta.hon < cost) return false;
+  meta.hon -= cost;
+  meta.permanentMods.push(id);
   return true;
 }

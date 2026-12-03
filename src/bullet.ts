@@ -1,4 +1,4 @@
-import { WeaponConfig, Infusion, AIM_HEIGHT } from './types';
+import { WeaponConfig, AIM_HEIGHT } from './types';
 import type { FrameCombatStats } from './frame_effects';
 import type { WeaponFrameId } from './types';
 
@@ -22,10 +22,6 @@ export class Bullet {
   isExplosive: boolean = false;
   isFlame: boolean = false;
   isTesla: boolean = false;
-  /** Workbench infusion carried by this bullet */
-  infusion: Infusion | null = null;
-  /** Đạn bạc: gấp đôi với ma, gần như vô dụng với Người Chìm thường */
-  isSilver = false;
   /** Drawn this far above its ground position (gun height; lower for turrets) */
   z: number = AIM_HEIGHT;
   isRailgun: boolean = false;

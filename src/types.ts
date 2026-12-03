@@ -28,8 +28,6 @@ export interface WeaponConfig {
   shortName: string;
   description: string;
   cost: number;
-  ammoPackCost: number;
-  ammoPackAmount: number;
   damage: number;
   fireRate: number;
   magazineSize: number;
@@ -77,9 +75,6 @@ export type EliteAffix = 'NONE' | 'SHOCK' | 'BLAZING' | 'ARMORED' | 'VAMPIRIC';
 
 /** What the Người Chìm horde has adapted against after a night (Bến Đầu Nguồn) */
 export type AdaptKind = 'NONE' | 'FIRE' | 'SHOCK' | 'BLAST' | 'LEAD';
-
-/** Element fused into a weapon at the village workbench */
-export type Infusion = 'FIRE' | 'SHOCK' | 'BLAST';
 
 export type BossVariant = 'TYRANT' | 'OVERLORD';
 

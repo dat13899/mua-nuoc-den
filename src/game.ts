@@ -98,6 +98,8 @@ import {
   offerBlessing,
   grantEndlessMilestones,
   buyEndlessDmg,
+  buyPermanentMod,
+  hasPermanentMod,
   defaultRogueMeta,
   defaultVillageSave,
   MAX_EQUIPPED_CHARMS,
@@ -136,7 +138,7 @@ import { Buffalo } from './buffalo';
 import { Croc } from './croc';
 import { GhostBoat } from './ghostboat';
 import { renderNest as renderWaspNest, renderSwarm, type Nest as WaspNest, type Swarm } from './hornets';
-import { MELEE, MELEE_ORDER, MELEE_MAX_LV, meleeCost, renderSwing, type MeleeId } from './melee';
+import { MELEE, MELEE_ORDER, renderSwing, type MeleeId } from './melee';
 import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
 import { placeVillagers, updateVillagers, drawPerson, drawPersonReflection, drawKidSprite, drawMilitiaSprite, makeLook, newVillager, setCrowdSheet, type Villager, type Door, type Job } from './villagers';
 import { rollRequests, type VillageRequest, type RequestKind } from './requests';
@@ -424,12 +426,11 @@ export class Game {
   private requestChainRound = 1;
   private macheteT = 0;
   private macheteAng = 0;
-  /** Vũ khí cận chiến: owned, carried, sharpened levels, and the mã tấu's running combo */
-  meleeOwned = new Set<MeleeId>(['DAO_RUA']);
+  /** Vũ khí cận chiến: mon duy nhat cua run (draft dau run — xem
+   *  openMeleeDraft; Huong C phase 4 bo ban + nang cap trong shop). */
   meleeEquip: MeleeId = 'DAO_RUA';
   /** Blades forged with fire at the yard forge: they set the drowned alight */
   meleeFire = false;
-  meleeLv: Record<MeleeId, number> = { DAO_RUA: 0, MA_TAU: 0, GIAO: 0, BUA: 0, LIEM: 0, GAY: 0 };
   private meleeCombo = 0;
   private meleeComboT = 0;
   /** A rainbow after a daytime storm breaks: seconds left, and whether the last frame was stormy */
@@ -1565,6 +1566,7 @@ export class Game {
       (id) => { const ok = buyRogueDog(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
       (id) => { const ok = offerBlessing(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
       () => { const ok = buyEndlessDmg(this.meta.data.meta); if (ok) this.meta.save(); return ok; },
+      (id) => { const ok = buyPermanentMod(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
       () => {
         // GĐ6: xây lại làng từ đầu — xóa village + meta, không đụng save chính của game
         this.meta.data.village = defaultVillageSave();
@@ -5441,8 +5443,9 @@ export class Game {
 
   // Huong C phase 3: DA BO ghep nguyen to o lo ren (availableInfusions /
   // nextInfusion / infusionLabel da xoa) — hieu ung nguyen to gio nam
-  // trong nhanh nang cap sung. Truong infusion tren WeaponInstance/Bullet
-  // con lai nhung khong bao gio duoc set nua (phase 4 xoa han neu muon).
+  // trong nhanh nang cap sung. Huong C phase 4: xoa han truong nguyen to
+  // tren WeaponInstance/Bullet + co che dan bac — dan bac khong con duoc
+  // duc nua, ma troi gio tan khi trung DAN THUONG.
 
   private deltaPrompt(poi: DeltaPoi): string {
     switch (poi.kind) {
@@ -5952,10 +5955,8 @@ export class Game {
     this.requests = [];
     this.requestChainStep = 1;
     this.requestChainRound = 1;
-    this.meleeOwned = new Set(['DAO_RUA']);
     this.meleeEquip = 'DAO_RUA';
     this.meleeFire = false;
-    this.meleeLv = { DAO_RUA: 0, MA_TAU: 0, GIAO: 0, BUA: 0, LIEM: 0, GAY: 0 };
     this.folkShots = [];
     this.folkSeen = [];
     this.folkFlood = 0;
@@ -7067,6 +7068,78 @@ export class Game {
     this.ui.showEventBanner(`🚀 ${this.player.operator.icon} ${this.player.operator.name.toUpperCase()} — ${getMapMeta(DELTA_MAP).name}`, 2800);
     this.ui.announce('Đêm 1 ập tới');
     this.syncAllUI();
+    // Huong C phase 4: mod vinh vien mo dau + draft dao — chi chay o run
+    // moi (startNewRun); run dang choi do / load lai khong qua day nen dao
+    // hien tai giu nguyen.
+    this.applyPermanentModsAtRunStart();
+    this.openMeleeDraft();
+  }
+
+  /** Huong C phase 4: ap mod vinh vien mo dau (meta.permanentMods) luc bat
+   *  dau run. (a) +200 dan + (d) them Sung Truong ap o day (can Game);
+   *  (b) +5% dmg + (e) nap nhanh 10% da ap trong Player constructor;
+   *  (c) dan roi +25% ap luc nhat (collectDrop). */
+  private applyPermanentModsAtRunStart(): void {
+    const meta = this.meta.data.meta;
+    if (hasPermanentMod(meta, 'MOD_AMMO_STOCK')) {
+      this.player.addCommonAmmo(200);
+    }
+    if (hasPermanentMod(meta, 'MOD_READY_BOAT')) {
+      if (this.grantWeaponFrame('TRUONG')) this.unlockWeaponForFrame('TRUONG');
+    }
+  }
+
+  /** Huong C phase 4: DRAFT DAO dau run — chon 1 trong 3 mon can chien
+   *  ngau nhien (tu 6 mon); mon da chon la can chien duy nhat cua run do
+   *  (chuot phai nhu cu). Tai dung dialog draft chung (openFramePickDialog)
+   *  nhu draft sung hoang hon. Dialog closedby="none" nen buoc phai chon
+   *  1 la moi choi tiep. */
+  private openMeleeDraft(): void {
+    if (this.state !== GameState.PLAYING) return;
+    const pool = [...MELEE_ORDER];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const drawn = pool.slice(0, 3);
+    this.state = GameState.PAUSED;
+    this.input.clearAll();
+    this.sound.setMusicIntensity('CALM');
+    const shapeText = (m: (typeof MELEE)[MeleeId]) =>
+      m.shape === 'THRUST' ? 'đâm thẳng, xuyên hàng' : m.shape === 'SPIN' ? 'quét trọn một vòng' : `chém vòng ${Math.round((m.arc * 360) / Math.PI)}°`;
+    const cards = drawn.map((id) => {
+      const m = MELEE[id];
+      const rate = (1 / m.cd).toFixed(1).replace('.', ',');
+      return {
+        id,
+        icon: '🗡️',
+        tag: 'CẬN CHIẾN · CHỌN 1 MÓN CHO CẢ RUN',
+        name: m.name,
+        description: `${m.dmg} dmg · ${rate} nhát/giây · tầm ${m.reach} · ${shapeText(m)}. ${m.desc}`,
+        foot: `Đặc biệt: ${m.trick} — Dao là đồ dự phòng, không lên cấp trong run.`,
+      };
+    });
+    this.ui.openFramePickDialog(
+      {
+        title: 'CHỌN DAO ĐI RỪNG — ĐẦU RUN',
+        badge: 'NGÀY 1',
+        subtitle: 'Chuột phải là chém dao. Chọn 1 món mang theo cả run này — không đổi, không mua thêm, không mài bén:',
+        cards,
+      },
+      (id) => {
+        this.meleeEquip = id as MeleeId;
+        this.meleeCombo = 0;
+        this.meleeComboT = 0;
+        this.sound.playQuestReward();
+        this.particles.spawnFloatingText(
+          `CẦM DAO: ${MELEE[id as MeleeId].name} (chuột phải để chém)`,
+          this.player.x, this.player.y - 36, '#fbbf24', 15,
+        );
+        this.state = GameState.PLAYING;
+        this.updateMusicState();
+        this.syncAllUI();
+      },
+    );
   }
 
   private openPauseMenu() {
@@ -7358,25 +7431,8 @@ export class Game {
           this.player.restoreArmor(60);
           this.sound.playPickup();
         },
-        melee: () => MELEE_ORDER.map((id) => ({ id, def: MELEE[id], owned: this.meleeOwned.has(id), lv: this.meleeLv[id], equipped: this.meleeEquip === id, upCost: meleeCost(id, this.meleeLv[id]), maxLv: MELEE_MAX_LV })),
-        buyMelee: (id) => {
-          const m = MELEE[id];
-          if (this.meleeOwned.has(id) || this.player.cash < m.cost) return;
-          this.player.cash -= m.cost;
-          this.meleeOwned.add(id);
-          this.meleeEquip = id;
-          this.sound.playPickup();
-        },
-        upgradeMelee: (id) => {
-          const c = meleeCost(id, this.meleeLv[id]);
-          if (!this.meleeOwned.has(id) || this.meleeLv[id] >= MELEE_MAX_LV || this.player.cash < c) return;
-          this.player.cash -= c;
-          this.meleeLv[id]++;
-          this.sound.playPickup();
-        },
-        equipMelee: (id) => {
-          if (this.meleeOwned.has(id)) this.meleeEquip = id;
-        },
+        // Huong C phase 4: shop KHONG con ban can chien (dao lay qua draft
+        // dau run — xem openMeleeDraft) va KHONG con nang cap dao.
         character: this.character,
         raiseAttr: (k) => this.raiseAttr(k),
         learnSkill: (k) => {
@@ -8783,9 +8839,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (shot.isRailgunShot) {
           this.fireRailgunBeam(shot.barrelPos.x, shot.barrelPos.y, this.player.aimAngle, shot.damage, shot.isCrit, shot.isAwakened, shot.frame, shot.frameId);
         } else if (shot.bullets.length > 0) {
-          const inf = this.player.activeWeapon.infusion;
           for (const b of shot.bullets) {
-            b.infusion = inf;
             if (this.onTower) {
               b.range *= 1.35;
               b.z += 62;
@@ -13517,8 +13571,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.macheteCd > 0 || p.isDead) return;
     const id = this.meleeEquip;
     const m = MELEE[id];
-    const lv = this.meleeLv[id];
-    this.macheteCd = m.cd * (1 - lv * 0.05);
+    this.macheteCd = m.cd;
     this.macheteT = id === 'BUA' ? 0.28 : 0.18;
     this.macheteAng = p.aimAngle;
     this.meleeCombo = this.meleeComboT > 0 ? this.meleeCombo + 1 : 1;
@@ -13548,7 +13601,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const helplessMult = (1 + this.meta.data.upgrades.meleeRank * 0.06 + (this.hallLv >= 3 ? 0.2 : 0) + (this.sharp ? 0.3 : 0)) * (!helpless ? 1 : id === 'LIEM' ? 3 : id === 'DAO_RUA' ? 2 : 1.5);
       // A#18: PHAN_DON hoi theo % sat thuong can chien gay ra (hang 1: 8%, hang 3: 24%)
       // thay vi 2-6 mau phang — can chien o vo tan sau khong con la tu sat nua.
-      const meleeDmg = Math.round(m.dmg * (1 + lv * 0.15) * helplessMult * (finisher ? 2 : 1) * (op === 'PHANTOM' ? 1.5 : 1) * (z.folk?.id === 'CHAN_TINH' ? 2 : 1) * (this.character ? 1 + this.character.attrs.MANH * 0.1 : 1));
+      const meleeDmg = Math.round(m.dmg * helplessMult * (finisher ? 2 : 1) * (op === 'PHANTOM' ? 1.5 : 1) * (z.folk?.id === 'CHAN_TINH' ? 2 : 1) * (this.character ? 1 + this.character.attrs.MANH * 0.1 : 1));
       z.takeDamage(
         meleeDmg,
         Math.atan2(dy, dx),
@@ -14016,7 +14069,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     for (const bl of this.bullets) {
       if (bl.isDead || Math.abs(bl.x - b.x) > 72 || bl.y < b.y - 60 || bl.y > b.y + 12) continue;
       bl.isDead = true;
-      b.hp -= bl.isSilver ? bl.damage * 2 : bl.damage;
+      b.hp -= bl.damage;
       b.hurt = 0.06;
       if (b.hp <= 0) {
         b.sunk = 0.01;
@@ -17580,18 +17633,20 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const m = this.maLai.find((q) => q.state !== 'DEAD' && Math.abs(q.x - midX) <= segHalfLen + 16 && Math.abs(q.y - midY) <= segHalfLen + 16 && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, q.x, q.y, 16));
         if (m) {
           b.isDead = true;
-          m.hit(b.isSilver ? b.damage * 2 : b.damage);
-          this.particles.spawnFloatingText(b.isSilver ? `ĐẠN BẠC -${Math.round(b.damage * 2)}` : `-${Math.round(b.damage)}`, m.x, m.y - 60, b.isSilver ? '#e8ecf4' : '#e8e0c8', 10, 'dmg');
+          m.hit(b.damage);
+          this.particles.spawnFloatingText(`-${Math.round(b.damage)}`, m.x, m.y - 60, '#e8e0c8', 10, 'dmg');
           continue;
         }
       }
-      // Đạn bạc xua tan ma trơi (đạn thường thì bay xuyên qua, ma trơi chỉ là lửa)
+      // Huong C phase 4: ma troi — dan bac DA BO o phase 3 (khong vien nao
+      // la dan bac nua, ma troi khong bao gio tan khi bi ban = regression).
+      // Bay gio DAN THUONG nao trung ma troi cung xua tan no.
       if (this.wisps.count) {
         const mt = this.wisps.list.find((q) => q.state !== 'GONE' && !q.guide && Math.abs(q.x - midX) <= segHalfLen + 14 && Math.abs(q.y - midY) <= segHalfLen + 14 && MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, q.x, q.y, 14));
-        if (mt && b.isSilver) {
+        if (mt) {
           b.isDead = true;
           mt.state = 'GONE';
-          this.particles.spawnFloatingText('Đạn bạc xua tan ma trơi!', mt.x, mt.y - 40, '#e8ecf4', 12);
+          this.particles.spawnFloatingText('Đạn xua tan ma trơi!', mt.x, mt.y - 40, '#e8ecf4', 12);
           continue;
         }
       }
@@ -17644,16 +17699,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
       for (const zh of zombieHits) {
         b.hitZombieIds.add(zh.z.id);
-        const hitKind: AdaptKind = b.infusion ?? (b.isFlame || b.isDragonBreath ? 'FIRE' : b.isTesla ? 'SHOCK' : b.isExplosive ? 'BLAST' : 'LEAD');
+        const hitKind: AdaptKind = b.isFlame || b.isDragonBreath ? 'FIRE' : b.isTesla ? 'SHOCK' : b.isExplosive ? 'BLAST' : 'LEAD';
         // Point-blank buckshot throws them off their feet (into the river, if that's behind them)
         const blast = this.terrain.delta && b.distanceTraveled < 110 && this.player.activeWeapon.config.type === WeaponType.SHOTGUN ? 2.6 : 1;
         const muffled = (this.terrain.delta && this.player.attachments.has('SILENCER') ? 0.9 : 1) * (this.resolve === 'GAN' ? 1.3 : this.resolve === 'HOANG' ? 0.8 : 1);
-        const silverMult = b.isSilver ? (zh.z.type === ZombieType.BOSS ? 2 : 0.5) : 1;
         // Huong C phase 2: hieu ung nhanh ap luc trung dich.
         const frame = b.frame;
         // He so uot TONG cua nhanh Set B (mac dinh x1,5 goc).
         const wetMult = b.isTesla ? (frame?.wetMult ?? 1.5) : 1.5;
-        let dmg = Math.round(b.damage * muffled * this.adaptMult(zh.z, hitKind, wetMult) * silverMult * (this.vow === 'LIEU_MANG' ? 1.5 : 1));
+        let dmg = Math.round(b.damage * muffled * this.adaptMult(zh.z, hitKind, wetMult) * (this.vow === 'LIEU_MANG' ? 1.5 : 1));
         if (frame) {
           // Ban Ca A / San C: dmg vs boss (set ghi de tich luy).
           if (zh.z.type === ZombieType.BOSS) dmg = Math.round(dmg * frame.bossDmgMult);
@@ -17702,17 +17756,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.particles.spawnLightningArc(zh.x, zh.y - 10, zh.x + (Math.random() - 0.5) * 80, zh.y + (Math.random() - 0.5) * 40, '#bde8ff');
         }
 
-        // Workbench infusions
-        if (b.infusion === 'FIRE') {
-          zh.z.isBurning = true;
-          zh.z.burnFlashTimer = 0.4;
-          this.chemistry.igniteAt(zh.x, zh.y, 30, 2.4);
-        } else if (b.infusion === 'SHOCK' && !zh.z.isDead) {
-          this.triggerTeslaChain(zh.z, Math.round(b.damage * 0.4), 2, b.frameId);
-          this.chemistry.electrifyAt(zh.x, zh.y, 40, 0.8);
-        } else if (b.infusion === 'BLAST') {
-          this.triggerExplosion(zh.x, zh.y, 55, Math.round(b.damage * 0.5), false, false, false);
-        }
         if (b.isFlame || b.isDragonBreath) {
           zh.z.isBurning = true;
           zh.z.burnFlashTimer = b.isDragonBreath ? 0.65 : 0.5;
@@ -18114,10 +18157,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (this.terrain.delta) {
       const w = this.player.activeWeapon.config.type;
-      const inf = this.player.activeWeapon.infusion;
-      const kind: Exclude<AdaptKind, 'NONE'> = inf
-        ? inf
-        : fromBarrel || w === WeaponType.GRENADE_LAUNCHER
+      const kind: Exclude<AdaptKind, 'NONE'> = fromBarrel || w === WeaponType.GRENADE_LAUNCHER
         ? 'BLAST'
         : z.isBurning || w === WeaponType.FLAMETHROWER
           ? 'FIRE'
@@ -18396,9 +18436,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.particles.spawnFloatingText('+35 GIÁP', this.player.x, this.player.y - 30, '#38bdf8', 15);
         } else if (drop.type === DropType.AMMO) {
           // Huong C phase 3: dan roi +100 vien vao kho chung (thay +65%
-          // goi tung sung).
-          this.player.addCommonAmmo(AMMO_DROP_COUNT);
-          this.particles.spawnFloatingText(`+${AMMO_DROP_COUNT} ĐẠN`, this.player.x, this.player.y - 30, '#fbbf24', 14);
+          // goi tung sung). Huong C phase 4: mod Tui dan lon +25%.
+          const ammoGain = hasPermanentMod(this.meta.data.meta, 'MOD_BIG_POUCH')
+            ? Math.round(AMMO_DROP_COUNT * 1.25)
+            : AMMO_DROP_COUNT;
+          this.player.addCommonAmmo(ammoGain);
+          this.particles.spawnFloatingText(`+${ammoGain} ĐẠN`, this.player.x, this.player.y - 30, '#fbbf24', 14);
         } else if (drop.type === DropType.CASH) {
           this.player.cash += 35;
           this.particles.spawnFloatingText('+$35', this.player.x, this.player.y - 30, '#facc15', 15);
