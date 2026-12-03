@@ -13,7 +13,7 @@ const deltaSrc = fs.readFileSync(root + 'src/delta_world.ts', 'utf8');
 
 assert.ok(gameSrc.includes('.slice(0, 8);'), 'phan chieu phai cap 8 den gan nhat (slice 0, 8)');
 assert.ok(
-  gameSrc.includes('reflGates.softReflections && virtH <= 324'),
+  gameSrc.includes('reflGates.softReflections && virtH <= 324 * SCENE_MUL'),
   'luot soft phai tat o zoom 405 (virtH > 324)',
 );
 
@@ -28,8 +28,13 @@ assert.ok(skipIdx < depthIdx, 'phai bo hang truoc khi goi depthAt');
 
 // Audit 6.14: zoom 405 (buffer cao > 324) gop 4 hang — nua do phan giai doc,
 // khong bo han pass (bong nha san/thuyen van thay duoc).
+// P15 phase 1: literal cu 'this.buffer.height > 324 ? 4 :' da loi thoi tu
+// commit Scene 2x (5ebffd2). Sau di cu step (xem water_renderer.ts): code
+// gio la '> 324 * SCENE_MUL ? 8 : 4' (buffer 810 o zoom 405, nguong 648,
+// step 8 de giu ~102 goi); check theo literal moi, y nghia khong doi:
+// van gop hang o zoom 405, ~102 drawImage/khung.
 assert.ok(
-  waterSrc.includes('this.buffer.height > 324 ? 4 :'),
+  waterSrc.includes('this.buffer.height > 324 * SCENE_MUL ? 8 :'),
   'luot chinh o zoom 405 phai gop 4 hang (nua do phan giai, ~102 drawImage thay vi ~203)',
 );
 

@@ -19534,7 +19534,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         ? { min: (wRange.minY - vTop) * sc - 2, max: (wRange.maxY - vTop) * sc + 2 }
         : null;
       // Audit 6.4: zoom 405 thi tat luot soft (them ~102 drawImage/khung, mo khong thay ro o xa).
-      this.waterRenderer.compositeRippledScanlines(ctx, 0, virtH, this.runClock, reflGates.softReflections && virtH <= 324, waterY);
+      // P15 phase 1: nguong 324 la don vi virtH truoc Scene 2x — gio virtH da
+      // nhan SCENE_MUL (540 mac dinh, 810 o zoom 405) nen phai nhan nguong
+      // theo, khong thi soft tat han o moi muc zoom.
+      this.waterRenderer.compositeRippledScanlines(ctx, 0, virtH, this.runClock, reflGates.softReflections && virtH <= 324 * SCENE_MUL, waterY);
       this.chemistry.endWaterReflectionClip(ctx, vLeft, vTop, vW, vH, this.runClock);
     }
 
