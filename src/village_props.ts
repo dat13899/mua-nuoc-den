@@ -238,7 +238,7 @@ export function drawAltar(ctx: Ctx, x: number, y: number, set: boolean, time: nu
 // ------------------------------------------------------------------ den tho Me Nuoc Den
 
 export function drawWaterTemple(ctx: Ctx, x: number, y: number, blessed: boolean, time: number) {
-  footShadow(ctx, x, y, 36); // mapscale step 3: bong theo den nho
+  footShadow(ctx, x, y, 32); // fixleft step 3: bong theo den 0.65x
   const b = bake(`temple|${blessed ? 1 : 0}`, 52, 68, 26, 66, (p) => {
     p.zoom(2);
     // a low stone plinth on the bank, washed dark by the river
@@ -276,7 +276,7 @@ export function drawWaterTemple(ctx: Ctx, x: number, y: number, blessed: boolean
     p.px(8.5, 8.5, '#2a4a3a'); // reu tren mai
     p.px(15.5, 30.5, '#4a4a42'); // vet phu sa
   });
-  blit(ctx, b, x, y, false, 0.7);
+  blit(ctx, b, x, y, false, 0.62); // fixleft step 3: 0.7 -> 0.62 (68 -> ~42, 0.65x hero)
   if (blessed) incense(ctx, x - 8, y - 6, time);
 }
 
