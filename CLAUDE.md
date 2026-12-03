@@ -78,7 +78,7 @@ npm run sim:weapon-c # weapon-frame balance sim -> scripts/sim_weapon_roguelite.
 - **Debugging.** In dev, `window.game` exposes everything. You can simulate nights by stepping `game.updatePlaying(1/60)` in a loop.
 
 ### Rendering
-- **Camera.** `Camera` renders a low-res scene `baseVirtualHeight` px tall (270 by default; 216–405 via the Tầm nhìn setting). The camera scale is fixed at 0.5: 1 virtual px = 2 world units.
+- **Camera.** `Camera` renders a low-res scene `baseVirtualHeight` px tall (540 by default; 432–810 via the Tầm nhìn setting 216–405 × 2). The camera scale is `0.5 * SCENE_MUL` (= 1): 1 virtual px = 1 world unit; `baseVirtualHeight` is the setting × `SCENE_MUL`.
   - Positions are pixel-snapped and smoothing is off.
   - The leftover sub-pixel camera offset is slid by the compositor, so the world glides.
 - **Layer order in `Game.render()`:** backdrop (`river_backdrop.ts`) → floor/flora/chemistry → water reflections → decals → Y-sorted `DepthQueue` (`depth_renderer.ts`; `plaza_figures.ts` maps kinds 50–96) → lighting (`lighting.ts`) and glows (`render_passes.renderNightGlows`) → HUD on canvas (`TextOverlay`).
@@ -102,13 +102,12 @@ npm run sim:weapon-c # weapon-frame balance sim -> scripts/sim_weapon_roguelite.
 ## Working rules
 
 ### Drawing
-- **Pixel density: the screen is the limit.** The scene canvas is only 360×270 (`camera.pixelScale` 0.5: 1 virtual px = 2 world units). A sprite drawn at 1 sprite px = 1 world unit (the "x2 density" art, e.g. `zoom(2)` + `blit(..., 1)`, and the 64×64 hero sheet) is shrunk 2:1 by nearest neighbour on its way into that canvas. That throws away 3 of every 4 pixels, so eye highlights, outlines and small patterns vanish into noise. Checked in the live game on hero_v11 (4 Dec): the art looked far worse on screen than in the PNG.
-  - **Author at what is shown.** A character is about 26–28 virtual px tall (head about half of that), i.e. 52–56 world units. Draw it on a 32×32 grid, 1 art px = 1 virtual px, with every detail at least 1 px.
-  - **Keeping the 64×64 sheet format.** Store each art pixel as a 2×2 block. The game's 2:1 downsample then returns the art exactly, so no engine change is needed (`docs/art_tests/hero_native.cjs` builds such a sheet; verified in game).
-  - **Judge by the scene canvas, not by the PNG.** Compare the PNG with a crop of `game.glCompositor.sceneCanvas` around the player.
-  - **Real extra detail needs a real resolution change:** `camera.pixelScale = 1` with `baseVirtualHeight = 540`. A live try showed other systems break (a noise blob over the player), so treat it as a project of its own.
-  - **Old `zoom(2)` code** still works but only pays off if the result is later shown 1:1.
-  - **Full guide, audit and the open decision (redraw at native size vs raise the scene to 720×540):** README.md, "Hướng dẫn đồ họa". Check any sheet with `node scripts/art_as_shown.cjs`. The audit found about 270 code bakes and nearly every PNG sheet (all zombies and NPCs) drawn at 1 px = 1 unit, i.e. decimated; only the two bosses are 1:1. Do not mass-redraw until the user picks A or B.
+- **Pixel density: 1 scene px = 1 world unit (decision B, 4 Dec 2026).** `SCENE_MUL = 2` in `camera.ts` makes the scene 960×540 (720×540 on 4:3), `pixelScale` 1. Sprites authored at 1 art px = 1 world unit (the 64×64 hero/zombie/NPC sheets, `zoom(2)` + `blit(..., 1)` bakes) now show exactly as drawn; 1080p is an exact ×2. Before this the scene was 360×270 and such art lost 3 of 4 pixels. The rule underneath is unchanged: **drawing density = display density**. If `SCENE_MUL` or `pixelScale` ever changes, recompute every size.
+  - **Characters are drawn 64×64 for real**, ~52 px tall (head 22–24), anchor (32, 61). No 32×32-doubled art (the old plan A is dropped; `docs/art_tests/hero_native.cjs` is only a reference for ASCII faces and outlines).
+  - **Quality thresholds in virtual px must be multiplied by `SCENE_MUL`** (done in atmosphere, river_backdrop, water_renderer, lighting). Low-res buffers (lighting 288×162, shadows capped at 324 rows, water reflections) are intentionally softer than sprites.
+  - **World art still at 2 units/px** (tiles, paddies, grass, trees, houses, water) looks chunkier than characters. Keep characters high-contrast so they stand out; redraw the world at 1 unit/px over time.
+  - **Odd ratios to fix:** villagers (64/52 ≈ 1.23), tower guards (52 from 64), `fx_campfire` (40 from 64), `ctx.scale` squash on hero/zombie, rotated held guns. See README 3 and 11.
+  - **Before a new character sheet goes in:** `node scripts/check_sheet.cjs <json> 52`, `node scripts/art_as_shown.cjs <png> 64 64 64`, sync `finishHeroV11Sheet` and `player.ts`, gate the old overlays, then the in-game matrix of README 14.3 (time, weather, ground, directions, animations, guns, resolutions). The user approves the screenshots before the old sheet is replaced. Full design and QA guide: README.md "Hướng dẫn đồ họa" 13–14.
   - Scale reference: a villager is about 52 units tall and a door is 28×60.
 - **Colours.** Take them from the `style_ref.ts` ramps and shade with `shade(c, f)` from `sprite_kit.ts`, which only returns `SHADE_TABLE` colours. A new material needs a new `SHADE_TABLE` entry, or `audit_palette` fails. Follow docs/STYLE_REF.md: light from the top-left, no pure black or white, dither instead of gradients.
 - **Animation.** Put the quantised frame or sway value in the bake key, never raw time. Draw smoke, flames, drips and ripples live on top of the baked sprite.

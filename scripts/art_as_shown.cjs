@@ -22,7 +22,8 @@ if (!sheetPath || !fw || !fh || !dw) {
 const FW = +fw, FH = +fh, DW = +dw, COL = +(colArg ?? 0), ROW = +(rowArg ?? 0), Z = +(zoomArg ?? 8);
 const out = outArg || path.join(path.dirname(sheetPath), 'as_shown_preview.png');
 const src = PNG.sync.read(fs.readFileSync(sheetPath));
-const ratio = DW / 2 / FW;
+const UPP = +(process.env.UPP || 1); // world units per scene pixel: 1 since SCENE_MUL=2 (was 2)
+const ratio = DW / UPP / FW;
 const px = (x, y) => {
   const i = ((ROW * FH + y) * src.width + COL * FW + x) * 4;
   return [src.data[i], src.data[i + 1], src.data[i + 2], src.data[i + 3]];
