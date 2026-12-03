@@ -1,8 +1,10 @@
 // Nhờ việc: every morning two villagers ask for a small favour that pulls you into one of the
 // village's systems (the paddies, the fish traps, the tombs, the market, the ducks, the night fight).
 // Finish one before the next dawn and they pay you back.
+import type { UnlockQuestId } from './types';
 
-export type RequestKind = 'HARVEST' | 'FISH' | 'TOMB' | 'MARKET' | 'CRATE' | 'KILLS' | 'DUCKS' | 'STRANGER';
+export type RequestKind = 'HARVEST' | 'FISH' | 'TOMB' | 'MARKET' | 'CRATE' | 'KILLS' | 'DUCKS' | 'STRANGER'
+  | 'TALK' | 'USE' | 'ASSIGN' | 'REPAIR' | 'VISIT' | 'PRAY' | 'PLACE';
 
 export interface VillageRequest {
   kind: RequestKind;
@@ -14,6 +16,67 @@ export interface VillageRequest {
   done: boolean;
   /** Buoc 1..3 cua chuoi nho viec theo ngay (undefined = nhiem vu le thuong ngay). */
   chainStep?: number;
+  /** Id buoc mo khoa U0..U10 (chi co o quest mo khoa NPC/POI — xong thi mo khoa, khong tra $/XP). */
+  unlockId?: UnlockQuestId;
+}
+
+/** Dinh nghia 1 buoc chuoi mo khoa NPC/POI (plan npc-poi-mo-dan muc 1). */
+export interface UnlockQuestDef {
+  id: UnlockQuestId;
+  /** Ten buoc (hien trong chu noi luc giao quest). */
+  title: string;
+  who: string;
+  text: string;
+  kind: RequestKind;
+  goal: number;
+  /** Dem toi thieu moi giao (1 = ngay dau run). */
+  minNight: number;
+  /** Dieu kien rieng ngoai thu tu chuoi. */
+  needs?: 'tower' | 'garden' | 'damaged' | 'cash';
+  /** Neu co: quest VISIT moi NPC nay; neu da cuu truoc khi giao thi tu xong ngay. */
+  survivor?: 'HEALER' | 'LAMPWRIGHT';
+  /** U10: xong duoc 1 bua hiem thay vi chi mo khoa. */
+  rewardCharm?: boolean;
+}
+
+/** Chuoi mo khoa NPC/POI U0..U10 — co dinh, khong random, khong lap; di het 1 lan la xong.
+ *  Thu tu trong mang = thu tu mo; U10 lay progress ban dau = so thuc the da dat. */
+export const UNLOCK_QUEST_DEFS: UnlockQuestDef[] = [
+  { id: 'U0', title: 'Nhóm bếp đầu hôm', who: 'Bà Ngoại', text: 'nghe kể chuyện bên bếp lửa 1 lần', kind: 'TALK', goal: 1, minNight: 0 },
+  { id: 'U1', title: 'Gàu nước đầu tiên', who: 'Bà Ngoại', text: 'uống nước giếng làng 1 lần', kind: 'USE', goal: 1, minNight: 1 },
+  { id: 'U2', title: 'Mài dao bén', who: 'Ông Ba', text: 'mài dao ở đá mài 1 lần', kind: 'USE', goal: 1, minNight: 1 },
+  { id: 'U3', title: 'Dựng tháp canh', who: 'Anh Sáu', text: 'giao 1 dân làm Canh gác (cần có tháp canh)', kind: 'ASSIGN', goal: 1, minNight: 1, needs: 'tower' },
+  { id: 'U4', title: 'Luống rau đầu tiên', who: 'Cô Ba', text: 'gặt 2 ô lúa', kind: 'HARVEST', goal: 2, minNight: 1, needs: 'garden' },
+  { id: 'U5', title: 'Sửa mái nhà', who: 'Bác Tám', text: 'sửa 25 HP công trình (bấm E gần rào hỏng)', kind: 'REPAIR', goal: 25, minNight: 1, needs: 'damaged' },
+  { id: 'U6', title: 'Mở sạp chợ', who: 'Chị Tư', text: 'mua 2 món ở chợ nổi', kind: 'MARKET', goal: 2, minNight: 2, needs: 'cash' },
+  { id: 'U7', title: 'Thầy lang về làng', who: 'Bà Tư', text: 'đến chỗ Bà Tư ngoài đồng, bấm E mời về làng', kind: 'VISIT', goal: 1, minNight: 3, survivor: 'HEALER' },
+  { id: 'U8', title: 'Thợ đèn về làng', who: 'Chú Sáu', text: 'đến chỗ Chú Sáu ngoài đồng, bấm E mời về làng', kind: 'VISIT', goal: 1, minNight: 3, survivor: 'LAMPWRIGHT' },
+  { id: 'U9', title: 'Khấn đền Mẹ', who: 'Bà Ngoại', text: 'khấn ở đền Mẹ (tốn 3 công đức)', kind: 'PRAY', goal: 1, minNight: 5 },
+  { id: 'U10', title: 'Sân làng đông vui', who: 'Bà Ngoại', text: 'đặt đủ 6 người/POI vào ô sân làng', kind: 'PLACE', goal: 6, minNight: 1, rewardCharm: true },
+];
+
+export interface UnlockQuestCtx {
+  night: number;
+  hasTower: boolean;
+  hasGardenOrPaddy: boolean;
+  hasDamagedStructure: boolean;
+  cash: number;
+}
+
+/** Buoc tiep theo trong chuoi (null neu xong het). */
+export function nextUnlockId(unlocks: readonly string[]): UnlockQuestId | null {
+  for (const d of UNLOCK_QUEST_DEFS) if (!unlocks.includes(d.id)) return d.id;
+  return null;
+}
+
+/** Dieu kien giao buoc mo khoa da du (thu tu chuoi do game.ts giu). */
+export function unlockQuestReady(def: UnlockQuestDef, ctx: UnlockQuestCtx): boolean {
+  if (ctx.night < def.minNight) return false;
+  if (def.needs === 'tower' && !ctx.hasTower) return false;
+  if (def.needs === 'garden' && !ctx.hasGardenOrPaddy) return false;
+  if (def.needs === 'damaged' && !ctx.hasDamagedStructure) return false;
+  if (def.needs === 'cash' && ctx.cash < 50) return false;
+  return true;
 }
 
 const TEMPLATES: Omit<VillageRequest, 'progress' | 'done'>[] = [

@@ -120,14 +120,21 @@ export class YardGameSystem {
   }
 
   /** Một ván cược: đã chơi hôm nay / ngoài cửa giờ / thiếu tiền cược / thắng / thua. */
+  /**
+   * Bam E gan mot tro choi san lang. Chi tra true khi that su choi (thang /
+   * thua) hoac thieu tien cuoc. Da choi hom nay hoac ngoai gio chi hien chu
+   * thong bao roi cho E roi xuong cac tuong tac khac (gieng / da mai / bep
+   * o san lang) — neu khong, tro dung gan gieng se nuot E ca luc ngoai gio,
+   * lam quest U1 (uong gieng) khong bao gio an duoc.
+   */
   tryInteract(ctx: YardGameCtx): boolean {
     for (const def of YARD_GAMES) {
       const g = this.games.get(def.id);
       if (!g) continue;
       if (ctx.isNight || Math.hypot(g.x - ctx.player.x, g.y - ctx.player.y) >= 50) continue;
       const note = (s: string) => ctx.particles.spawnFloatingText(s, g.x, g.y - 50, '#c8b890', 11);
-      if (g.day === ctx.nightNumber) note(def.playedMsg);
-      else if (def.window && (ctx.time01 < def.window[0] || ctx.time01 >= def.window[1])) note(def.windowMsg!);
+      if (g.day === ctx.nightNumber) { note(def.playedMsg); continue; }
+      else if (def.window && (ctx.time01 < def.window[0] || ctx.time01 >= def.window[1])) { note(def.windowMsg!); continue; }
       else if (def.bet > 0 && ctx.player.cash < def.bet) ctx.particles.spawnFloatingText(def.needMsg!, g.x, g.y - 50, '#f87171', 11);
       else {
         g.day = ctx.nightNumber;

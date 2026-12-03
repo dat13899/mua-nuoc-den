@@ -2780,6 +2780,15 @@ body.river-hud .mini-btn:hover { background: #8a6238; }
 .folk-place-btn:hover:not(:disabled) { background: rgba(80, 200, 120, 0.32); }
 .folk-place-btn:disabled { opacity: 0.4; cursor: default; }
 .folk-place-label { font-family: var(--font-mono); font-size: 11px; color: #ffe9b0; align-self: center; }
+/* NPC/POI P3: nut vai tro / POI khoa + dong goi y + muc POI trong san. */
+.folk-role-btn.locked { opacity: 0.55; border-style: dashed; }
+.folk-place-btn.locked { opacity: 0.55; border-style: dashed; }
+.folk-lock-hint { font-family: var(--font-mono); font-size: 12px; color: #f87171; margin: 6px 2px 0; }
+.folk-poi-section { margin-top: 10px; padding-top: 8px; }
+.folk-poi-head { font-family: var(--font-mono); font-size: 11px; letter-spacing: 1px; color: #ffe9b0; margin-bottom: 6px; }
+.folk-poi-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 2px; }
+.folk-poi-name { display: flex; flex-direction: column; }
+.folk-poi-name small { color: #c8b890; font-size: 11px; }
 .folk-store { color: #c9b48a; margin: 10px 2px 0; }
 .bag-btn { padding: 6px 10px; border-radius: 999px; border: 0; background: rgba(240, 160, 64, 0.2); color: #ffd090; font-weight: 700; font-family: var(--font-mono); cursor: pointer; }
 .bag-btn:hover:not(:disabled) { background: rgba(240, 160, 64, 0.38); }

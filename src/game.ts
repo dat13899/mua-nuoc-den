@@ -26,6 +26,7 @@ import {
   type VillageFolk,
   type VillagerRole,
   type PoiPlotKind,
+  type UnlockQuestId,
 } from './types';
 import { cellProblem, enumeratePlazaCells, nearestCell, nearestCellAny, placeBonusFor, type BonusAnchors, type PlazaCell } from './plaza_grid';
 import { Bullet } from './bullet';
@@ -33,7 +34,7 @@ import { WaveSpawner, DropType, type ItemDrop } from './spawner';
 import { ParticleSystem } from './particles';
 import { SoundManager } from './audio';
 import { LightingSystem } from './lighting';
-import { UIController, type FolkPanelData } from './ui';
+import { UIController, type FolkPanelData, type FolkPoiRow } from './ui';
 import { MetaManager } from './meta';
 import { pickRandomPerks, applyPerkToPlayer } from './perks';
 import {
@@ -143,7 +144,7 @@ import { renderNest as renderWaspNest, renderSwarm, type Nest as WaspNest, type 
 import { MELEE, MELEE_ORDER, renderSwing, type MeleeId } from './melee';
 import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
 import { placeVillagers, updateVillagers, drawPerson, drawPersonReflection, drawKidSprite, drawMilitiaSprite, makeLook, newVillager, setCrowdSheet, type Villager, type Door, type Job } from './villagers';
-import { rollRequests, type VillageRequest, type RequestKind } from './requests';
+import { rollRequests, UNLOCK_QUEST_DEFS, nextUnlockId, unlockQuestReady, type UnlockQuestCtx, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, renderMarketBoatReflection, MARKET_GOODS, type MarketBoat } from './market';
 import { placeSluices, updateSluices, renderSluice, type Sluice } from './sluice';
@@ -1645,8 +1646,15 @@ export class Game {
       : [];
   }
 
-  private hasSurvivor(role: 'HEALER' | 'LAMPWRIGHT'): boolean {
+  /** Da cuu (E o cho cu) — chua chac da ve lang (can xong U7/U8). */
+  private survivorRescued(role: 'HEALER' | 'LAMPWRIGHT'): boolean {
     return !!this.terrain.delta?.pois.some((p) => p.kind === 'SURVIVOR' && p.role === role && p.done);
+  }
+
+  /** NPC/POI P3: hieu ung thu dong (bang bo/den re) chi chay khi Ba Tu/Chu Sau da ve lang. */
+  private hasSurvivor(role: 'HEALER' | 'LAMPWRIGHT'): boolean {
+    if (!this.survivorRescued(role)) return false;
+    return this.hasUnlock(role === 'HEALER' ? 'U7' : 'U8');
   }
 
   private lanternCost(): number {
@@ -2859,8 +2867,13 @@ export class Game {
       for (const pd of this.paddies) pd.harvested = false;
       this.resolve = 'NONE';
       this.wildlife.layEggs();
+      // NPC/POI P3: giu lai quest mo khoa dang lam (khong reset theo ngay nhu nho viec le).
+      const activeUnlock = this.requests.find((r) => r.unlockId && !r.done);
       this.requests = rollRequests((k) => this.requestAvailable(k), { night: this.nightNumber, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
-      if (this.requests.length) this.particles.spawnFloatingText(`${this.requests[0].who} nhờ: ${this.requests[0].text}`, this.player.x, this.player.y - 90, '#f0d8a0', 11);
+      if (activeUnlock) this.requests.unshift(activeUnlock);
+      this.issueUnlockQuest();
+      const dailyFirst = this.requests.find((r) => !r.unlockId);
+      if (dailyFirst) this.particles.spawnFloatingText(`${dailyFirst.who} nhờ: ${dailyFirst.text}`, this.player.x, this.player.y - 90, '#f0d8a0', 11);
       if (this.pen) {
         const pen = this.pen;
         const safe = this.ducks.filter((d) => inPen(pen, d.x, d.y));
@@ -3907,7 +3920,14 @@ export class Game {
     }
     const ws = this.well ? { x: this.well.x - 84, y: this.well.y + 6 } : null;
     if (ws && !this.sharp && !this.dayCycle.isNight && Math.hypot(ws.x - this.player.x, ws.y - this.player.y) < 36) {
+      // NPC/POI P3: da mai khoa toi khi quest U2 mo.
+      if (!this.unlockOpen('U2')) {
+        this.particles.spawnFloatingText('Chưa mở — làm quest U2 trước đã', ws.x, ws.y - 50, '#f87171', 11);
+        return true;
+      }
       this.sharp = true;
+      // NPC/POI P3: mai dao xong quest U2.
+      this.bumpRequest('USE', 1, 'U2');
       this.sound.playReload();
       this.particles.spawnFloatingText('Mài dao xoèn xoẹt trên đá: bén ngót, chém mạnh hơn 30% tới sáng', ws.x, ws.y - 50, '#e0e8f0', 11);
       return true;
@@ -4323,6 +4343,11 @@ export class Game {
     }
     const tp = this.temple;
     if (tp && !this.dayCycle.isNight && Math.hypot(tp.x - this.player.x, tp.y - this.player.y) < 60) {
+      // NPC/POI P3: den Me khoa toi khi quest U9 mo.
+      if (!this.unlockOpen('U9')) {
+        this.particles.spawnFloatingText('Chưa mở — làm quest U9 trước đã', tp.x, tp.y - 60, '#f87171', 11);
+        return true;
+      }
       if (this.calmNight === this.nightNumber + 1) {
         this.particles.spawnFloatingText('Đã cúng rồi — đêm nay nước lặng, yên tâm mà giữ làng', tp.x, tp.y - 60, '#c8b890', 11);
       } else if (this.deeds < 3) {
@@ -4332,6 +4357,8 @@ export class Game {
         this.calmNight = this.nightNumber + 1;
         this.fear = Math.max(0, this.fear - 10);
         this.sound.playBell();
+        // NPC/POI P3: khan den Me xong quest U9.
+        this.bumpRequest('PRAY');
         this.particles.spawnFloatingText('Cúng Mẹ Nước Đen: -3 công đức, đêm nay nước lặng — chúng kéo lên ít hơn', tp.x, tp.y - 60, '#9fd8e8', 12);
       }
       return true;
@@ -4799,6 +4826,11 @@ export class Game {
       return true;
     }
     if (wl && Math.hypot(wl.x - this.player.x, wl.y - this.player.y) < 50) {
+      // NPC/POI P3: gieng khoa toi khi quest U1 mo.
+      if (!this.unlockOpen('U1')) {
+        this.particles.spawnFloatingText('Chưa mở — làm quest U1 trước đã', wl.x, wl.y - 50, '#f87171', 11);
+        return true;
+      }
       if (wl.cd > 0) {
         this.particles.spawnFloatingText(`Gàu còn ướt, chờ ${Math.ceil(wl.cd)} giây`, wl.x, wl.y - 50, '#a8d8f0', 11);
         return true;
@@ -4826,6 +4858,8 @@ export class Game {
         this.sound.playClickSplash();
         this.particles.spawnFloatingText(`Múc gàu nước giếng mát lạnh: +20 máu, hết nóng (giếng còn ${Math.ceil(wl.level * 4)}/4)`, wl.x, wl.y - 50, '#a8d8f0', 12);
       }
+      // NPC/POI P3: uong gieng xong quest U1.
+      this.bumpRequest('USE', 1, 'U1');
       return true;
     }
     const tw = this.village.traps.find((t) => t.kind === 'CHOI' && Math.hypot(t.x - this.player.x, t.y - this.player.y) < 50);
@@ -5378,6 +5412,8 @@ export class Game {
       }
       case 'SURVIVOR': {
         poi.done = true;
+        // NPC/POI P3: cuu Ba Tu/Chu Sau xong quest U7/U8 (moi ve lang).
+        this.bumpRequest('VISIT', 1, poi.role === 'HEALER' ? 'U7' : 'U8');
         const home =
           poi.role === 'HEALER'
             ? { x: delta.village.x - 150, y: delta.village.y - 20 }
@@ -6942,6 +6978,8 @@ export class Game {
         this.ducks = placeFlock(7, field.x, field.y);
       }
       this.requests = rollRequests((k) => this.requestAvailable(k), { night: this.nightNumber, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
+      // NPC/POI P3: giao quest mo khoa dau tien (U0) ngay khi vao lang.
+      this.issueUnlockQuest();
       this.narrator.reset();
       this.nightKillsTold = 0;
       this.narrator.say('START', true);
@@ -7525,6 +7563,11 @@ export class Game {
       (folkId) => {
         this.ui.closeFolkDialog();
         this.enterPlaceMode('folk', folkId);
+      },
+      // NPC/POI P3: nut DAT CHO cho POI (Ba Tu/Chu Sau/sap).
+      (poi) => {
+        this.ui.closeFolkDialog();
+        this.enterPlaceMode('poi', poi);
       }
     );
   }
@@ -7538,6 +7581,8 @@ export class Game {
     const storedCap = storedCapacity(khoCount);
     const storedNames: Record<string, string> = { RAU: 'rau', CU: 'củ' };
     const storedText = v.stored.length ? v.stored.map((it) => it.n + ' ' + (storedNames[it.id] ?? it.id.toLowerCase())).join(', ') : 'trống';
+    // NPC/POI P3: vai tro khoa (giong nhau moi hang — tinh 1 lan).
+    const locked = this.folkLockedRoles();
     return {
       countLine: 'Dân: ' + v.folk.length + '/' + cap + ' · Cấp làng ' + v.level,
       storeLine: 'Kho làng: ' + storedText + ' / ' + storedCap + ' · Gỗ ' + v.wood + ' · Đá ' + v.stone,
@@ -7558,8 +7603,12 @@ export class Game {
             const cell = this.activePlacementCell(f.id);
             return cell != null ? `Ô ${cell + 1}` : null;
           })(),
+          // NPC/POI P3: vai tro khoa (hien o khoa + goi y trong bang Dan).
+          locked: Object.keys(locked).length ? locked : undefined,
         };
       }),
+      // NPC/POI P3: POI dat duoc (Ba Tu/Chu Sau/sap) + trang thai.
+      poiRows: this.folkPoiRows(),
     };
   }
 
@@ -7571,6 +7620,11 @@ export class Game {
     const v = this.meta.data.village;
     const f = v.folk.find((x) => x.id === folkId);
     if (!f || f.role === role) return;
+    // NPC/POI P3: vai tro khoa cho toi khi quest mo (U3 mo khi giao, U4-U6 mo khi xong).
+    if (!this.roleUnlocked(role)) {
+      this.particles.spawnFloatingText(`Chưa mở — ${this.roleLockText(role)}`, this.player.x, this.player.y - 60, '#f87171', 12);
+      return;
+    }
     f.role = role;
     f.postId = null;
     if (role === 'CANH_GAC') {
@@ -7584,6 +7638,8 @@ export class Game {
         return;
       }
       f.postId = posts[0].id;
+      // NPC/POI P3: giao Canh gac xong quest U3.
+      this.bumpRequest('ASSIGN');
     } else if (role === 'NONG_DAN') {
       const posts = availableGardenPosts(v.structures, v.folk);
       if (posts.length) f.postId = posts[0].id;
@@ -7619,6 +7675,183 @@ export class Game {
     body.jy = spot.y;
     body.ox = 0;
     body.oy = 0;
+  }
+
+  // ------------------------------------------------------- NPC/POI mo dan P3: chuoi quest U0-U10
+  /** Da xong buoc mo khoa id chua. */
+  private hasUnlock(id: UnlockQuestId): boolean {
+    return (this.meta.data.village.unlocks ?? []).includes(id);
+  }
+
+  private grantUnlock(id: UnlockQuestId): void {
+    const v = this.meta.data.village;
+    v.unlocks ??= [];
+    if (!v.unlocks.includes(id)) {
+      v.unlocks.push(id);
+      this.meta.save();
+    }
+  }
+
+  /** Quest mo khoa dang lam (chua xong), undefined neu khong co. */
+  private activeUnlockQuest(): VillageRequest | undefined {
+    return this.requests.find((r) => r.unlockId && !r.done);
+  }
+
+  /** Buoc mo khoa hien tai (chua xong), null neu xong het chuoi. */
+  private currentUnlockId(): UnlockQuestId | null {
+    return nextUnlockId(this.meta.data.village.unlocks ?? []);
+  }
+
+  /** Quest mo khoa da mo (dang lam hoac da xong) — POI/vai tro dung duoc tu luc quest mo. */
+  private unlockOpen(id: UnlockQuestId): boolean {
+    return this.hasUnlock(id) || this.requests.some((r) => r.unlockId === id && !r.done);
+  }
+
+  /** Vai tro da giao duoc chua (U3 mo khi quest giao — giao vai tro la hanh dong cua quest). */
+  private roleUnlocked(role: VillagerRole): boolean {
+    if (role === 'DAN_THUONG') return true;
+    if (role === 'CANH_GAC') return this.unlockOpen('U3');
+    if (role === 'NONG_DAN') return this.hasUnlock('U4');
+    if (role === 'THO') return this.hasUnlock('U5');
+    if (role === 'BUON_BAN') return this.hasUnlock('U6');
+    return true;
+  }
+
+  private roleLockText(role: VillagerRole): string {
+    if (role === 'CANH_GAC') {
+      if (this.currentUnlockId() === 'U3' && !this.unlockCtx().hasTower) return 'Xây tháp canh [C] trước đã';
+      return 'Làm quest U3 để mở';
+    }
+    if (role === 'NONG_DAN') return 'Làm quest U4 để mở';
+    if (role === 'THO') return 'Làm quest U5 để mở';
+    if (role === 'BUON_BAN') return 'Làm quest U6 để mở';
+    return '';
+  }
+
+  /** Vai tro khoa theo hang dan (giong nhau moi hang — tinh 1 lan). */
+  private folkLockedRoles(): Partial<Record<VillagerRole, string>> {
+    const out: Partial<Record<VillagerRole, string>> = {};
+    (['CANH_GAC', 'NONG_DAN', 'THO', 'BUON_BAN'] as VillagerRole[]).forEach((role) => {
+      if (!this.roleUnlocked(role)) out[role] = this.roleLockText(role);
+    });
+    return out;
+  }
+
+  /** Hang POI dat duoc trong bang Dan (Ba Tu/Chu Sau/sap). */
+  private folkPoiRows(): FolkPoiRow[] {
+    const v = this.meta.data.village;
+    const plotLabel = (poi: PoiPlotKind): string | null => {
+      const plot = (v.poiPlots ?? []).find((p) => p.poi === poi);
+      return plot ? `Ô ${plot.cell + 1}` : null;
+    };
+    const cur = this.currentUnlockId();
+    return [
+      {
+        poi: 'HEALER',
+        name: 'Bà Tư (thầy thuốc)',
+        status: this.hasUnlock('U7') ? (plotLabel('HEALER') ? 'Đã về làng' : 'Đã mời về — chưa đặt chỗ') : 'Chưa mời về',
+        placeLabel: plotLabel('HEALER'),
+        available: this.hasUnlock('U7'),
+        hint: this.hasUnlock('U7') ? undefined : cur === 'U7' ? 'Đi cứu Bà Tư ngoài đồng (quest U7)' : 'Làm quest U7 để mời Bà Tư về',
+      },
+      {
+        poi: 'LAMPWRIGHT',
+        name: 'Chú Sáu (thợ đèn)',
+        status: this.hasUnlock('U8') ? (plotLabel('LAMPWRIGHT') ? 'Đã về làng' : 'Đã mời về — chưa đặt chỗ') : 'Chưa mời về',
+        placeLabel: plotLabel('LAMPWRIGHT'),
+        available: this.hasUnlock('U8'),
+        hint: this.hasUnlock('U8') ? undefined : cur === 'U8' ? 'Đi cứu Chú Sáu ngoài đồng (quest U8)' : 'Làm quest U8 để mời Chú Sáu về',
+      },
+      {
+        poi: 'STALL',
+        name: 'Sạp hàng',
+        status: this.hasUnlock('U6') ? (plotLabel('STALL') ? 'Đã đặt' : 'Chưa đặt') : 'Chưa mở',
+        placeLabel: plotLabel('STALL'),
+        available: this.hasUnlock('U6'),
+        hint: this.hasUnlock('U6') ? undefined : 'Làm quest U6 để mở sạp hàng',
+      },
+    ];
+  }
+
+  /** Dieu kien giao buoc mo khoa ke tiep (thap/vuon/ruong/rao hong/tien). */
+  private unlockCtx(): UnlockQuestCtx {
+    const v = this.meta.data.village;
+    return {
+      night: this.nightNumber,
+      hasTower: v.structures.some((s) => s.kind === 'THAP_CANH' && s.hp > 0),
+      hasGardenOrPaddy: v.structures.some((s) => s.kind === 'VUON_LANG' && s.hp > 0) || this.paddies.length >= 2,
+      hasDamagedStructure:
+        v.structures.some((s) => s.hp > 0 && s.hp <= s.maxHp * 0.5) ||
+        (this.terrain?.barricades ?? []).some((b) => b.health < b.maxHealth * 0.5),
+      cash: this.player.cash,
+    };
+  }
+
+  /** So thuc the khac nhau da dat vao grid (dan + POI) — tien do U10. */
+  private placedCount(): number {
+    const v = this.meta.data.village;
+    return (v.placements ?? []).length + (v.poiPlots ?? []).length;
+  }
+
+  /** Giao buoc mo khoa ke tiep (1 quest dang lam toi da; buoc tu xong thi grant ngay roi xet buoc sau). */
+  private issueUnlockQuest(): void {
+    if (this.activeUnlockQuest()) return;
+    for (;;) {
+      const id = this.currentUnlockId();
+      if (!id) return;
+      const def = UNLOCK_QUEST_DEFS.find((d) => d.id === id);
+      if (!def) return;
+      if (!unlockQuestReady(def, this.unlockCtx())) return;
+      // Da cuu survivor truoc khi giao quest -> tu xong, khong can di gap lai.
+      if (def.survivor && this.survivorRescued(def.survivor)) {
+        this.grantUnlock(id);
+        continue;
+      }
+      const progress = def.id === 'U10' ? this.placedCount() : 0;
+      const req: VillageRequest = { kind: def.kind, who: def.who, text: def.text, goal: def.goal, progress, reward: { cash: 0, charm: def.rewardCharm }, done: false, unlockId: id };
+      if (progress >= def.goal) {
+        // Da dat du truoc khi giao U10 -> xong ngay.
+        this.completeUnlockQuest(req);
+        return;
+      }
+      this.requests.unshift(req);
+      this.particles.spawnFloatingText(`🔓 Mở khóa mới: ${def.title} — ${def.who} nhờ ${def.text}`, this.player.x, this.player.y - 90, '#ffd27a', 12);
+      return;
+    }
+  }
+
+  /** Xong 1 quest mo khoa: mo khoa + thong bao (khong $/XP/viec tot nhu nho viec le). */
+  private completeUnlockQuest(r: VillageRequest): void {
+    r.done = true;
+    if (!r.unlockId) return;
+    this.grantUnlock(r.unlockId);
+    this.sound.playAchievement();
+    this.ui.showEventBanner(`🔓 Mở khóa: ${this.unlockRewardText(r.unlockId)}${r.reward.charm ? ' + 1 bùa hiếm' : ''}`, 5000);
+    if (r.reward.charm) this.giveCharm(`${r.who} tặng`);
+  }
+
+  private unlockRewardText(id: UnlockQuestId): string {
+    switch (id) {
+      case 'U0': return 'Nhóm bếp đầu hôm — bếp lửa đã quen, nghe kể biết điềm đêm';
+      case 'U1': return 'Gàu nước đầu tiên — giếng làng mở, uống hồi máu';
+      case 'U2': return 'Mài dao bén — đá mài mở, mài dao bén tới sáng';
+      case 'U3': return 'Dựng tháp canh — vai trò Canh gác mở';
+      case 'U4': return 'Luống rau đầu tiên — vai trò Nông dân mở';
+      case 'U5': return 'Sửa mái nhà — vai trò Thợ sửa mở';
+      case 'U6': return 'Mở sạp chợ — vai trò Buôn bán + sạp hàng mở';
+      case 'U7': return 'Thầy lang về làng — Bà Tư về rồi, đặt chỗ cho bà trong bảng Dân';
+      case 'U8': return 'Thợ đèn về làng — Chú Sáu về rồi, đặt chỗ cho chú trong bảng Dân';
+      case 'U9': return 'Khấn đền Mẹ — đền Mẹ mở, khấn xin nước lặng';
+      case 'U10': return 'Sân làng đông vui — mở hết ô đặt còn lại';
+    }
+  }
+
+  /** Cap nhat tien do U10 theo so thuc the da dat (goi sau moi lan dat). */
+  private refreshUnlockPlaceProgress(): void {
+    const u10 = this.requests.find((r) => r.unlockId === 'U10' && !r.done);
+    if (!u10) return;
+    u10.progress = Math.min(u10.goal, this.placedCount());
+    if (u10.progress >= u10.goal) this.completeUnlockQuest(u10);
   }
 
   // ------------------------------------------------------- NPC/POI mo dan P2: che do dat cho
@@ -7930,6 +8163,8 @@ export class Game {
       const name = poi === 'HEALER' ? 'Bà Tư' : poi === 'LAMPWRIGHT' ? 'Chú Sáu' : 'Sạp hàng';
       this.particles.spawnFloatingText(`${name} dọn về ô ${cellIdx + 1}`, this.player.x, this.player.y - 60, '#9fe8a8', 12);
     }
+    // NPC/POI P3: U10 dem so thuc the khac nhau da dat (dat lai khong tang).
+    this.refreshUnlockPlaceProgress();
     this.sound.playMinePlace();
     this.exitPlaceMode();
   }
@@ -8993,7 +9228,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private sideQuests(): { label: string; done: boolean; failed?: boolean }[] {
     const out: { label: string; done: boolean; failed?: boolean }[] = [];
     for (const r of this.requests) {
-      out.push({ label: `${r.who}: ${r.text}${r.goal > 1 ? ` (${r.progress}/${r.goal})` : ''}`, done: r.done });
+      // NPC/POI P3: quest mo khoa hien dau 🔓 de phan biet voi nho viec le.
+      const prefix = r.unlockId ? '🔓 ' : '';
+      out.push({ label: `${prefix}${r.who}: ${r.text}${r.goal > 1 ? ` (${r.progress}/${r.goal})` : ''}`, done: r.done });
     }
     if (this.dare) {
       const d = this.dare;
@@ -10291,6 +10528,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (this.atHearth() && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.45 && this.dayCycle.time01 < 0.52 && this.storyDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
       this.storyDay = this.nightNumber;
+      // NPC/POI P3: nghe ke ben bep lua xong quest U0.
+      this.bumpRequest('TALK');
       this.fear = Math.max(0, this.fear - 25);
       const omenLabel: Record<string, string> = { NONE: 'trời yên, sông lặng', SUONG: 'SƯƠNG MÙ — sương trắng xóa bờ sông', TRANG_MAU: 'TRĂNG MÁU — chúng kéo lên đông gấp bội', TRIEU_CUONG: 'TRIỀU CƯỜNG — nước tràn vô tới sân', GIONG: 'GIÔNG SÉT — sấm sét đầy trời', KHONG_TRANG: 'KHÔNG TRĂNG — tối đen như mực', TRANG_RAM: 'TRĂNG RẰM — sáng vằng vặc, núp bụi cũng không qua mắt tụi nó' };
       const story = ['Ngày xưa, bà ngoại tui kể: nước đen lên là ma trơi bay thành hàng, ai đi theo mà không cầm đèn thì về không được.', 'Ông Sáu kể hồi trẻ đi ghe đêm, nghe tiếng ai gọi tên mình dưới sông — không trả lời thì sống, trả lời thì chìm.', 'Bà Tư kể đêm trăng máu, cả làng phải đốt đuốc quanh sân, không thì Người Chìm bò vô tới cửa.'][Math.floor(Math.random() * 3)];
@@ -13892,11 +14131,18 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** Something a villager asked for just happened */
-  private bumpRequest(k: RequestKind, n = 1) {
+  private bumpRequest(k: RequestKind, n = 1, onlyUnlock?: UnlockQuestId) {
     for (const r of this.requests) {
       if (r.done || r.kind !== k) continue;
+      // NPC/POI P3: chi dem cho quest mo khoa chi dinh (U1 gieng vs U2 da mai, U7 Ba Tu vs U8 Chu Sau).
+      if (onlyUnlock && r.unlockId !== onlyUnlock) continue;
       r.progress = Math.min(r.goal, r.progress + n);
       if (r.progress < r.goal) continue;
+      // NPC/POI P3: quest mo khoa khong tra $/XP/viec tot nhu nho viec le.
+      if (r.unlockId) {
+        this.completeUnlockQuest(r);
+        continue;
+      }
       r.done = true;
       this.addDeed();
       this.gainXp(25); // H6: xong 1 nhờ việc +25 EXP (nguồn 4).
@@ -17253,6 +17499,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         );
         return;
       }
+      // NPC/POI P3: sua rao dem HP cho quest U5.
+      const restored = Math.round(bar.maxHealth - bar.health);
       this.player.cash -= cost;
       this.meta.data.village.stone -= stoneCost;
       bar.health = bar.maxHealth;
@@ -17263,6 +17511,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         stoneCost > 0 ? `ĐÃ SỬA (tốn ${stoneCost} đá)!` : 'ĐÃ SỬA RÀO!',
         bar.x + bar.width / 2, bar.y - 15, '#4ade80', 13,
       );
+      if (restored > 0) this.bumpRequest('REPAIR', restored);
       if (bar.persistent) this.syncPersistentVillage();
       else if (stoneCost > 0) this.meta.save();
     }

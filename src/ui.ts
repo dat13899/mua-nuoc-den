@@ -14,6 +14,7 @@ import {
   AchievementDef,
   GameSettings,
   VillagerRole,
+  PoiPlotKind,
 } from './types';
 import { FOLK_ROLE_NAMES, FOLK_ROLE_DESCS } from './folk_roles';
 import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST, endlessDmgCost, endlessDmgMult, ENDLESS_DMG_PER_STEP, PERMANENT_MOD_IDS, PERMANENT_MOD_DEFS, type PermanentModId } from './bigupdate';
@@ -68,6 +69,18 @@ export interface FolkRow {
   alive: boolean;
   /** NPC/POI P2: o grid dang dung, vd "Ô 12", null neu chua dat */
   placeLabel: string | null;
+  /** NPC/POI P3: vai tro khoa (role -> goi y), undefined neu mo het */
+  locked?: Partial<Record<VillagerRole, string>>;
+}
+
+/** GĐ3: 1 hang POI dat duoc trong bang dan (Ba Tu/Chu Sau/sap). */
+export interface FolkPoiRow {
+  poi: PoiPlotKind;
+  name: string;
+  status: string;
+  placeLabel: string | null;
+  available: boolean;
+  hint?: string;
 }
 
 /** GĐ3: toan bo du lieu bang dan lang (game.ts xay, ui.ts chi ve). */
@@ -75,6 +88,8 @@ export interface FolkPanelData {
   countLine: string;
   storeLine: string;
   rows: FolkRow[];
+  /** NPC/POI P3: POI dat duoc (Ba Tu/Chu Sau/sap). */
+  poiRows?: FolkPoiRow[];
 }
 
 export interface ArmoryActions {
@@ -2145,7 +2160,23 @@ export class UIController {
   }
 
   /** GĐ3: bang dan lang (phim I) — 1 hang/dan, bam nut de giao/doi vai tro. */
-  openFolkDialog(getData: () => FolkPanelData, onAssign: (folkId: number, role: VillagerRole) => void, onClose: () => void, onPlace?: (folkId: number) => void) {
+  openFolkDialog(getData: () => FolkPanelData, onAssign: (folkId: number, role: VillagerRole) => void, onClose: () => void, onPlace?: (folkId: number) => void, onPlacePoi?: (poi: PoiPlotKind) => void) {
+    // NPC/POI P3: dong goi y khi bam nut vai tro khoa / POI chua mo (tao 1 lan, nam ngoai #folkList).
+    let folkHintEl = document.getElementById('folkLockHint') as HTMLParagraphElement | null;
+    if (!folkHintEl) {
+      folkHintEl = document.createElement('p');
+      folkHintEl.id = 'folkLockHint';
+      folkHintEl.className = 'folk-lock-hint';
+      const listEl = this.el('folkList');
+      listEl.parentNode?.insertBefore(folkHintEl, listEl.nextSibling);
+    }
+    folkHintEl.hidden = true;
+    folkHintEl.textContent = '';
+    const setFolkHint = (text: string) => {
+      if (!folkHintEl) return;
+      folkHintEl.textContent = text;
+      folkHintEl.hidden = false;
+    };
     const render = () => {
       const data = getData();
       this.el('folkCountLine').textContent = data.countLine;
@@ -2178,11 +2209,17 @@ export class UIController {
         for (const r of VILLAGER_ROLES) {
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'folk-role-btn' + (row.role === r ? ' on' : '');
-          btn.textContent = FOLK_ROLE_NAMES[r];
-          btn.title = FOLK_ROLE_DESCS[r];
+          // NPC/POI P3: vai tro khoa hien o khoa; bam chi hien goi y, khong giao.
+          const lockHint = row.locked?.[r];
+          btn.className = 'folk-role-btn' + (row.role === r ? ' on' : '') + (lockHint ? ' locked' : '');
+          btn.textContent = (lockHint ? '🔒 ' : '') + FOLK_ROLE_NAMES[r];
+          btn.title = lockHint ?? FOLK_ROLE_DESCS[r];
           btn.disabled = !row.alive;
           btn.addEventListener('click', () => {
+            if (lockHint) {
+              setFolkHint(lockHint);
+              return;
+            }
             onAssign(row.id, r);
             render();
           });
@@ -2209,6 +2246,44 @@ export class UIController {
           roles.appendChild(pl);
         }
         list.appendChild(wrap);
+      }
+      // NPC/POI P3: muc POI dat duoc (Ba Tu/Chu Sau/sap) + nut DAT CHO.
+      if (data.poiRows?.length) {
+        const sec = document.createElement('div');
+        sec.className = 'folk-poi-section';
+        const h = document.createElement('div');
+        h.className = 'folk-poi-head';
+        h.textContent = 'POI TRONG SÂN';
+        sec.appendChild(h);
+        for (const p of data.poiRows) {
+          const prow = document.createElement('div');
+          prow.className = 'folk-poi-row';
+          const nm = document.createElement('div');
+          nm.className = 'folk-poi-name';
+          const b = document.createElement('b');
+          b.textContent = p.name;
+          const small = document.createElement('small');
+          small.textContent = p.status + (p.placeLabel ? ' · ' + p.placeLabel : '');
+          nm.appendChild(b);
+          nm.appendChild(small);
+          prow.appendChild(nm);
+          const pb = document.createElement('button');
+          pb.type = 'button';
+          pb.className = 'folk-place-btn' + (p.available ? '' : ' locked');
+          pb.textContent = p.available ? 'ĐẶT CHỖ' : '🔒 ĐẶT CHỖ';
+          pb.disabled = !onPlacePoi;
+          pb.title = p.available ? 'Mở chế độ đặt chỗ trong sân làng (chỉ ban ngày)' : (p.hint ?? 'Chưa mở');
+          pb.addEventListener('click', () => {
+            if (!p.available) {
+              if (p.hint) setFolkHint(p.hint);
+              return;
+            }
+            onPlacePoi?.(p.poi);
+          });
+          prow.appendChild(pb);
+          sec.appendChild(prow);
+        }
+        list.appendChild(sec);
       }
       // Audit 4.5: chi hien mo + goi y cuon khi list that su tran khung.
       updateScrollCue();

@@ -221,7 +221,11 @@ export class VendorSystem {
 
   /**
    * Bấm E gần một gánh: đã mua hôm nay / ngoài giờ / không đủ tiền / mua xong.
-   * Trả về true khi đã xử lý (Game return true luôn như các khối cũ).
+   * Chi tra true khi that su tuong tac (mua xong hoac thieu tien). Ngoai gio
+   * hoac da mua hom nay chi hien chu thong bao roi cho E roi xuong cac tuong
+   * tac khac (bep lua / gieng / da mai o san lang) — neu khong, ganh dung
+   * gan bep se nuot E ca luc ngoai gio, lam quest U0 (nghe ke ben bep, cua
+   * so 0.45-0.52, dung luc ve so het gio 0.45) khong bao gio an duoc.
    */
   tryInteract(ctx: VendorCtx): boolean {
     if (ctx.isNight) return false;
@@ -231,8 +235,8 @@ export class VendorSystem {
       if (Math.hypot(pos.x - ctx.player.x, pos.y - ctx.player.y) >= 50) continue;
       const t = ctx.time01;
       const float = (text: string, color: string) => ctx.particles.spawnFloatingText(text, pos.x, pos.y - 50, color, 11);
-      if (this.day[def.id] === ctx.nightNumber) float(def.alreadyMsg, '#c8b890');
-      else if (t < def.window[0] || t >= def.window[1]) float(def.windowMsg, '#c8b890');
+      if (this.day[def.id] === ctx.nightNumber) { float(def.alreadyMsg, '#c8b890'); continue; }
+      else if (t < def.window[0] || t >= def.window[1]) { float(def.windowMsg, '#c8b890'); continue; }
       // C#5: thieu tien — tieng loi tram.
       else if (ctx.player.cash < def.price) { ctx.sound.playUIError(); float(def.poorMsg, '#f87171'); }
       else {

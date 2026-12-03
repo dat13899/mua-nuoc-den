@@ -142,3 +142,69 @@ export function placeBonusFor(
   }
   return { radius: 0, text: null };
 }
+
+/** Dau vao tinh bonus binh minh (game.ts gom vi tri hieu dung: o da dat, sap doi voi Buon ban). */
+export interface PlacementBonusFolk {
+  id: number;
+  role: VillagerRole;
+  x: number;
+  y: number;
+}
+export interface PlacementBonusInput {
+  folk: PlacementBonusFolk[];
+  /** Vi tri Ba Tu (neu da dat vao o). */
+  healer: { x: number; y: number } | null;
+  /** Vi tri Chu Sau (neu da dat vao o). */
+  lampwright: { x: number; y: number } | null;
+}
+export interface PlacementBonusResult {
+  guardIds: number[];
+  farmerIds: number[];
+  repairIds: number[];
+  vendorIds: number[];
+  /** +1 RAU moi nong dan trong vung. */
+  extraRau: number;
+  /** +$5 moi buon ban trong vung. */
+  extraCash: number;
+  /** >=2 dan thuong quanh bep (<=100 world). */
+  deedBonus: boolean;
+  healerBonus: boolean;
+  lampBonus: boolean;
+  /** Cac dong tom tat hien chu noi sang. */
+  lines: string[];
+}
+
+/**
+ * Bonus vi tri ca lang luc binh minh (plan muc 3) — thuan, game.ts chi ap dung
+ * ket qua (cong RAU/$/viec tot, snapshot toc ban/sua/den/bang bo).
+ * Moi dan tinh theo vi tri hieu dung cua minh; DAN_THUONG chi tinh khi >=2
+ * nguoi quanh bep. Khong co tran tong (moi thuc the +rieng) — so toi da van
+ * nho so voi kinh te dem (M6) nen khong pha balance.
+ */
+export function computePlacementBonuses(input: PlacementBonusInput, a: BonusAnchors): PlacementBonusResult {
+  const r: PlacementBonusResult = {
+    guardIds: [], farmerIds: [], repairIds: [], vendorIds: [],
+    extraRau: 0, extraCash: 0, deedBonus: false, healerBonus: false, lampBonus: false, lines: [],
+  };
+  let nearFire = 0;
+  for (const f of input.folk) {
+    const b = placeBonusFor('folk', f.role, f.x, f.y, a);
+    if (!b.text) continue;
+    if (f.role === 'CANH_GAC') r.guardIds.push(f.id);
+    else if (f.role === 'NONG_DAN') { r.farmerIds.push(f.id); r.extraRau += 1; }
+    else if (f.role === 'THO') r.repairIds.push(f.id);
+    else if (f.role === 'BUON_BAN') { r.vendorIds.push(f.id); r.extraCash += 5; }
+    else if (f.role === 'DAN_THUONG') nearFire += 1;
+  }
+  if (nearFire >= 2) r.deedBonus = true;
+  if (input.healer && placeBonusFor('poi', 'HEALER', input.healer.x, input.healer.y, a).text) r.healerBonus = true;
+  if (input.lampwright && placeBonusFor('poi', 'LAMPWRIGHT', input.lampwright.x, input.lampwright.y, a).text) r.lampBonus = true;
+  if (r.guardIds.length) r.lines.push(`Gần tháp: ${r.guardIds.length} dân gác bắn nhanh +10%`);
+  if (r.extraRau) r.lines.push(`Gần ruộng: +${r.extraRau} rau`);
+  if (r.repairIds.length) r.lines.push(`Gần kho: ${r.repairIds.length} thợ sửa nhanh +1 HP/s`);
+  if (r.extraCash) r.lines.push(`Gần bến: +$${r.extraCash}`);
+  if (r.deedBonus) r.lines.push('Quây bếp: +1 việc tốt');
+  if (r.healerBonus) r.lines.push('Gần bếp: băng bó +10 HP');
+  if (r.lampBonus) r.lines.push('Gần bếp: đèn sáng +10%');
+  return r;
+}
