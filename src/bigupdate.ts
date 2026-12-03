@@ -5,10 +5,14 @@
 import { FOLK_MAX_XP } from './folk_roles';
 import { NIGHT_BLESSING_IDS } from './rogue_night';
 import type {
+  FolkPlacement,
+  PoiPlot,
+  PoiPlotKind,
   RogueCharmId,
   RogueDogId,
   RogueGunId,
   RogueMetaData,
+  UnlockQuestId,
   VillageFolk,
   VillageSaveData,
   VillageStructure,
@@ -30,6 +34,10 @@ export const VILLAGE_STRUCTURE_KINDS: VillageStructureKind[] = [
   'DEN_LONG',
 ];
 export const VILLAGER_ROLES: VillagerRole[] = ['CANH_GAC', 'NONG_DAN', 'THO', 'BUON_BAN', 'DAN_THUONG'];
+/** Id quest mo khoa NPC/POI (chuoi U0..U10) — dung thu tu nay khi grant/luu */
+export const UNLOCK_QUEST_IDS: UnlockQuestId[] = ['U0', 'U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7', 'U8', 'U9', 'U10'];
+/** POI di dong dat duoc vao o grid */
+export const POI_PLOT_KINDS: PoiPlotKind[] = ['HEALER', 'LAMPWRIGHT', 'STALL'];
 export const ROGUE_GUN_IDS: RogueGunId[] = ['SUNG_SAN', 'SUNG_TRUONG', 'LUC_DOI', 'NO_LIEN_THANH'];
 export const ROGUE_CHARM_IDS: RogueCharmId[] = ['BUA_SAT', 'BUA_GIO', 'BUA_DA', 'BUA_LANG', 'BUA_MAY', 'BUA_SANG'];
 export const ROGUE_DOG_IDS: RogueDogId[] = ['MUC_CAN_MANH', 'MUC_CHAY_NHANH', 'MUC_DANH_HOI', 'MUC_CANH_GIOI', 'MUC_GIU_NHA'];
@@ -171,6 +179,61 @@ export function normalizeVillageSave(raw: unknown): VillageSaveData {
   }
   const maxUsed = Math.max(0, ...d.structures.map((s) => s.id), ...d.folk.map((f) => f.id));
   d.nextId = Math.max(1, intOr(raw.nextId, 1), maxUsed + 1);
+  // NPC/POI mo dan — unlocks/placements/poiPlots (chi gan key khi co gia tri hop
+  // le, theo mau lookSeed: deepEqual round-trip phan biet co/khong key).
+  // Save da co tinh nang (co key unlocks, ke ca []) thi chi loc id hop le.
+  // Save cu (khong co key) thi grant theo phuong an 1: giu vai tro da mo (U3-U6
+  // theo role dan dang co) + POI bep/gieg/da mai/den tu mo (U0/U1/U2/U9) neu
+  // nguoi choi da co lich su (dan/cong trinh/cap/tai nguyen); U7/U8 (moi Ba Tu/
+  // Chu Sau) va U10 (dat du 6 thuc the) KHONG bao gio tu grant.
+  if (Array.isArray(raw.unlocks)) {
+    d.unlocks = uniqKnown(raw.unlocks, UNLOCK_QUEST_IDS);
+  } else {
+    const hasHistory = d.folk.length > 0 || d.structures.length > 0 || d.level > 1 || d.wood > 0 || d.stone > 0;
+    if (hasHistory) {
+      const granted = new Set<UnlockQuestId>(['U0', 'U1', 'U2', 'U9']);
+      for (const f of d.folk) {
+        if (f.role === 'CANH_GAC') granted.add('U3');
+        if (f.role === 'NONG_DAN') granted.add('U4');
+        if (f.role === 'THO') granted.add('U5');
+        if (f.role === 'BUON_BAN') granted.add('U6');
+      }
+      d.unlocks = UNLOCK_QUEST_IDS.filter((u) => granted.has(u));
+    }
+  }
+  if (Array.isArray(raw.placements)) {
+    const seenFolk = new Set<number>();
+    const kept: FolkPlacement[] = [];
+    for (const p of raw.placements) {
+      if (!isRecord(p)) continue;
+      const folkId = intOr(p.folkId, -1);
+      if (folkId < 0 || seenFolk.has(folkId)) continue;
+      // chi giu vi tri cua dan con ton tai trong save
+      if (!d.folk.some((f) => f.id === folkId)) continue;
+      if (typeof p.x !== 'number' || !Number.isFinite(p.x) || typeof p.y !== 'number' || !Number.isFinite(p.y)) continue;
+      const cell = intOr(p.cell, -1);
+      if (cell < 0) continue;
+      seenFolk.add(folkId);
+      kept.push({ folkId, x: p.x, y: p.y, cell });
+    }
+    if (kept.length > 0) d.placements = kept;
+  }
+  if (Array.isArray(raw.poiPlots)) {
+    const seenPoi = new Set<PoiPlotKind>();
+    const kept: PoiPlot[] = [];
+    for (const p of raw.poiPlots) {
+      if (!isRecord(p)) continue;
+      if (typeof p.poi !== 'string' || !(POI_PLOT_KINDS as readonly string[]).includes(p.poi)) continue;
+      const poi = p.poi as PoiPlotKind;
+      if (seenPoi.has(poi)) continue;
+      if (typeof p.x !== 'number' || !Number.isFinite(p.x) || typeof p.y !== 'number' || !Number.isFinite(p.y)) continue;
+      const cell = intOr(p.cell, -1);
+      if (cell < 0) continue;
+      seenPoi.add(poi);
+      kept.push({ poi, x: p.x, y: p.y, cell });
+    }
+    if (kept.length > 0) d.poiPlots = kept;
+  }
   return d;
 }
 

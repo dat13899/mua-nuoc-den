@@ -25,7 +25,7 @@ const store = new Map<string, string>();
 } as Storage;
 
 const { MetaManager } = await import('../src/meta.ts');
-const { defaultVillageSave, defaultRogueMeta } = await import('../src/bigupdate.ts');
+const { defaultVillageSave, defaultRogueMeta, normalizeVillageSave } = await import('../src/bigupdate.ts');
 
 const KEY = 'zombie_sector04_meta_v2';
 const LEGACY_V1 = 'zombie_sector04_meta_v1';
@@ -59,6 +59,9 @@ m.data.village.structures = [
   { id: 2, kind: 'THAP_CANH', x: 300, y: 400, hp: 150, maxHp: 150, level: 2, build: 'THAP' },
 ];
 m.data.village.folk = [{ id: 3, role: 'CANH_GAC', level: 2, xp: 0, postId: 2 }];
+// NPC/POI P1: village co dan CANH_GAC + cong trinh -> normalize grant U0/U1/U2/U3/U9
+// (phuong an 1); ghi luon vao ban goc de round-trip deepEqual dung.
+m.data.village.unlocks = ['U0', 'U1', 'U2', 'U3', 'U9'];
 m.data.village.stored = [{ id: 'GAO', n: 5 }];
 m.data.village.nextId = 4;
 m.data.meta.hon = 25;
@@ -294,6 +297,83 @@ assert.equal(m.data.highScore, 120, 'save cu van giu du lieu');
   assert.equal(data.village.folk.length, 2, 'A6-F#2 hoi quy: 2 dan giu nguyen');
   assert.deepEqual(data.meta.guns, ['SUNG_TRUONG', 'LUC_DOI'], 'A6-F#2 hoi quy: sung giu nguyen');
   assert.equal(data.meta.bestNight, 12, 'A6-F#2 hoi quy: bestNight 12 giu nguyen');
+}
+
+// --- 6. NPC/POI mo dan (P1): unlocks/placements/poiPlots + grant save cu phuong an 1
+{
+  // 6a. Save cu co dan CANH_GAC + NONG_DAN, chua co key unlocks -> grant U0/U1/U2/U9 + U3/U4
+  const old = normalizeVillageSave({
+    level: 2, wood: 40, stone: 0,
+    structures: [{ id: 1, kind: 'THAP_CANH', x: 100, y: 200, hp: 150, maxHp: 150, level: 1, build: 'THAP' }],
+    folk: [
+      { id: 2, role: 'CANH_GAC', level: 2, xp: 0, postId: 1 },
+      { id: 3, role: 'NONG_DAN', level: 1, xp: 0, postId: null },
+      { id: 4, role: 'DAN_THUONG', level: 1, xp: 0, postId: null },
+    ],
+    stored: [], nextId: 5,
+  });
+  assert.deepEqual(old.unlocks, ['U0', 'U1', 'U2', 'U3', 'U4', 'U9'], 'grant save cu: U0/U1/U2/U9 + U3/U4 theo role, khong U5/U6/U7/U8/U10');
+  assert.ok(!('placements' in old), 'grant save cu: khong co placements');
+  assert.ok(!('poiPlots' in old), 'grant save cu: khong co poiPlots');
+
+  // 6b. Save cu co THO + BUON_BAN -> grant them U5/U6
+  const old2 = normalizeVillageSave({
+    level: 1, wood: 0, stone: 0, structures: [],
+    folk: [
+      { id: 2, role: 'THO', level: 1, xp: 0, postId: null },
+      { id: 3, role: 'BUON_BAN', level: 1, xp: 0, postId: null },
+    ],
+    stored: [], nextId: 4,
+  });
+  assert.deepEqual(old2.unlocks, ['U0', 'U1', 'U2', 'U5', 'U6', 'U9'], 'grant save cu: THO/BUON_BAN -> U5/U6');
+
+  // 6c. Save moi tinh (lang trong, khong lich su) -> KHONG grant, phai lam quest
+  const fresh = normalizeVillageSave({ level: 1, wood: 0, stone: 0, structures: [], folk: [], stored: [], nextId: 1 });
+  assert.ok(!('unlocks' in fresh), 'save moi: khong co key unlocks (lam quest tu U0)');
+
+  // 6d. Round-trip: save moi co du 3 truong -> doc lai giong het
+  const full = normalizeVillageSave({
+    level: 2, wood: 10, stone: 0,
+    structures: [{ id: 1, kind: 'THAP_CANH', x: 100, y: 200, hp: 150, maxHp: 150, level: 1, build: 'THAP' }],
+    folk: [
+      { id: 2, role: 'CANH_GAC', level: 2, xp: 0, postId: 1 },
+      { id: 3, role: 'DAN_THUONG', level: 1, xp: 0, postId: null },
+    ],
+    stored: [], nextId: 4,
+    unlocks: ['U0', 'U3'],
+    placements: [{ folkId: 2, x: 1200, y: 760, cell: 5 }, { folkId: 3, x: 1300, y: 760, cell: 6 }],
+    poiPlots: [{ poi: 'HEALER', x: 1400, y: 760, cell: 7 }],
+  });
+  assert.deepEqual(full.unlocks, ['U0', 'U3'], 'round-trip: unlocks giu nguyen');
+  assert.deepEqual(full.placements, [{ folkId: 2, x: 1200, y: 760, cell: 5 }, { folkId: 3, x: 1300, y: 760, cell: 6 }], 'round-trip: placements giu nguyen');
+  assert.deepEqual(full.poiPlots, [{ poi: 'HEALER', x: 1400, y: 760, cell: 7 }], 'round-trip: poiPlots giu nguyen');
+  assert.deepEqual(normalizeVillageSave(full), full, 'round-trip lan 2: normalize idempotent');
+
+  // 6e. Du lieu hong -> loc sach, khong crash; unlocks [] giu key (danh dau save moi tinh nang)
+  const bad = normalizeVillageSave({
+    level: 1, wood: 0, stone: 0, structures: [],
+    folk: [{ id: 2, role: 'DAN_THUONG', level: 1, xp: 0, postId: null }],
+    stored: [], nextId: 3,
+    unlocks: ['U3', 'XX', 'U3', 5, 'U7'],
+    placements: [
+      { folkId: 2, x: 1200, y: 760, cell: 5 },
+      { folkId: 2, x: 1300, y: 760, cell: 6 },
+      { folkId: 99, x: 1300, y: 760, cell: 6 },
+      { folkId: 2, x: NaN, y: 760, cell: 6 },
+      { folkId: 2, x: 1300, y: 760, cell: -1 },
+    ],
+    poiPlots: [
+      { poi: 'HEALER', x: 1400, y: 760, cell: 7 },
+      { poi: 'HEALER', x: 1500, y: 760, cell: 8 },
+      { poi: 'BOGUS', x: 1500, y: 760, cell: 8 },
+      { poi: 'STALL', x: Infinity, y: 760, cell: 8 },
+    ],
+  });
+  assert.deepEqual(bad.unlocks, ['U3', 'U7'], 'loc unlocks: bo id la + trung lap');
+  assert.deepEqual(bad.placements, [{ folkId: 2, x: 1200, y: 760, cell: 5 }], 'loc placements: trung folkId + dan khong ton tai + NaN + cell am bi loai');
+  assert.deepEqual(bad.poiPlots, [{ poi: 'HEALER', x: 1400, y: 760, cell: 7 }], 'loc poiPlots: trung poi + poi la + x vo cuc bi loai');
+  const emptyUnlocks = normalizeVillageSave({ level: 1, wood: 0, stone: 0, structures: [], folk: [], stored: [], nextId: 1, unlocks: [] });
+  assert.deepEqual(emptyUnlocks.unlocks, [], 'unlocks [] giu key (save da co tinh nang, khong grant lai)');
 }
 
 console.log('bigupdate_save OK');

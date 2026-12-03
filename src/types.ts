@@ -553,6 +553,26 @@ export interface VillageFolk {
   postId: number | null;
 }
 
+/** Id quest mo khoa NPC/POI (chuoi U0..U10, xem plan-npc-poi-mo-dan.md muc 1) */
+export type UnlockQuestId = 'U0' | 'U1' | 'U2' | 'U3' | 'U4' | 'U5' | 'U6' | 'U7' | 'U8' | 'U9' | 'U10';
+/** POI di dong dat duoc vao o grid san lang */
+export type PoiPlotKind = 'HEALER' | 'LAMPWRIGHT' | 'STALL';
+/** Vi tri dat cua 1 dan tren grid: luu TOA DO WORLD + cell luc dat (cell chi de
+ *  hien thi/ghi nho, luc load snap lai theo x/y vi san moc theo seed moi run) */
+export interface FolkPlacement {
+  folkId: number;
+  x: number;
+  y: number;
+  cell: number;
+}
+/** Vi tri dat cua 1 POI di dong tren grid */
+export interface PoiPlot {
+  poi: PoiPlotKind;
+  x: number;
+  y: number;
+  cell: number;
+}
+
 /** Khoi luu lang: cong trinh + dan + cap lang + tai nguyen xay dung + kho do */
 export interface VillageSaveData {
   /** Cap lang 1..3 */
@@ -565,6 +585,13 @@ export interface VillageSaveData {
   stored: { id: string; n: number }[];
   /** Bo dem id dung chung cho structures + folk */
   nextId: number;
+  /** Id quest mo khoa da xong (U0..U10). Chi co tu ban co tinh nang mo dan;
+   *  save cu khong co key nay duoc grant theo phuong an 1 luc normalize. */
+  unlocks?: UnlockQuestId[];
+  /** Vi tri dat cua dan tren grid san lang (toa do world + cell luc dat) */
+  placements?: FolkPlacement[];
+  /** Vi tri dat cua POI di dong tren grid san lang */
+  poiPlots?: PoiPlot[];
 }
 
 /** 4 sung mo khoa vinh vien (ke hoach muc 3.1) */
