@@ -102,7 +102,7 @@ const gstate = (page) => page.evaluate(() => {
 
 async function waitFor(page, fn, label, tries = 20, dismiss = true) {
   for (let i = 0; i < tries; i++) {
-    if (dismiss) await dismissPerkIfOpen(page, label);
+    if (dismiss) await dismissBlockingDialog(page, label);
     if (await fn()) return true;
     await sleep(500);
   }
@@ -110,21 +110,34 @@ async function waitFor(page, fn, label, tries = 20, dismiss = true) {
   return false;
 }
 
-async function dismissPerkIfOpen(page, label) {
-  const open = await page.evaluate(() => !!document.querySelector('#perkDialog[open]'));
-  if (!open) return false;
-  console.log(`  [${label}] dialog perk dang mo — chon 1 lua chon de tiep tuc`);
-  await page.evaluate(() => { document.querySelector('.perk-option-btn')?.click(); });
+async function dismissBlockingDialog(page, label) {
+  // P5 (sau rebase vu khi C): chuoi hoang hon la phuoc -> khan -> draft sung,
+  // moi buoc la 1 dialog closedby=none tam dung game; draft dao dau run cung
+  // vay. Ca hai dialog dung chung .perk-option-btn — Escape khong dong duoc
+  // (closedby=none) nen phai bam chon 1 la. Chi xu ly 2 dialog nay (khong
+  // dong gameOver/pause de tranh bam nham).
+  const open = await page.evaluate(() => {
+    const d = document.querySelector('dialog[open]');
+    return d ? d.id : null;
+  });
+  if (!open || (open !== 'perkDialog' && open !== 'framePickDialog')) return false;
+  console.log(`  [${label}] dialog ${open} dang mo — chon 1 la de tiep tuc`);
+  await page.evaluate(() => { document.querySelector('dialog[open] .perk-option-btn')?.click(); });
   await sleep(600);
   return true;
 }
 
 async function ensurePlaying(page, label) {
-  const st = await gstate(page);
-  if (st && st.state === 'PLAYING') return true;
-  console.log(`  [${label}] game dang ${st?.state ?? '?'}, bam Escape 1 lan de tiep tuc`);
-  await page.keyboard.press('Escape');
-  await sleep(600);
+  // Bam qua dialog chan (draft/phuoc/khan/len cap) truoc, Escape chi la
+  // phuong an cuoi — dialog closedby=none khong dong bang Escape.
+  for (let i = 0; i < 6; i++) {
+    const st = await gstate(page);
+    if (st && st.state === 'PLAYING') return true;
+    if (await dismissBlockingDialog(page, label)) continue;
+    console.log(`  [${label}] game dang ${st?.state ?? '?'}, bam Escape 1 lan de tiep tuc`);
+    await page.keyboard.press('Escape');
+    await sleep(600);
+  }
   const st2 = await gstate(page);
   if (st2 && st2.state === 'PLAYING') return true;
   console.log(`  [${label}] VAN KHONG PLAYING: ${st2?.state}`);
@@ -132,7 +145,7 @@ async function ensurePlaying(page, label) {
 }
 
 async function settle(page, label) {
-  await dismissPerkIfOpen(page, label);
+  await dismissBlockingDialog(page, label);
   await ensurePlaying(page, label);
 }
 
@@ -254,11 +267,17 @@ async function runViewport(page, vp, W, H) {
   }, (await gstate(page)).folk[4].id);
   check(`[${vp}] vao che do dat luc 0.45 duoc`, entered === true);
   await page.evaluate(() => { window.game.dayCycle.time01 = 0.50; });
-  const vowA = await waitFor(page, async () => await page.evaluate(() => !!document.querySelector('#perkDialog[open]')), 'loi khan chap toi', 40, false);
-  if (vowA) {
-    await page.evaluate(() => { document.querySelector('.perk-option-btn')?.click(); });
-    await sleep(800);
+  // Chuoi hoang hon (vu khi C): phuoc -> khan -> draft sung, moi buoc la
+  // 1 dialog closedby=none tam dung game. Bam qua het chuoi roi dong ho
+  // moi chay tiep qua 0.52, che do dat moi tu thoat (kiem tra o 9377).
+  let duskDone = false;
+  for (let i = 0; i < 60; i++) {
+    await dismissBlockingDialog(page, 'chuoi hoang hon');
+    const st = await gstate(page);
+    if (st && st.state === 'PLAYING' && st.time01 >= 0.53) { duskDone = true; break; }
+    await sleep(500);
   }
+  check(`[${vp}] chuoi hoang hon chay xong (phuoc/khan/draft)`, duskDone, '');
   await sleep(1500);
   await settle(page, 'sau chap toi');
   const stA = await gstate(page);
@@ -292,7 +311,7 @@ async function runViewport(page, vp, W, H) {
   // C1. Dan ve cua nha (poll toi 120s; boi hoi mau player moi vong de khoi chet).
   let homeOk = false; let homeDetail = '';
   for (let i = 0; i < 120; i++) {
-    await dismissPerkIfOpen(page, 'doi dan ve nha');
+    await dismissBlockingDialog(page, 'doi dan ve nha');
     await page.evaluate(() => { const g = window.game; g.player.health = g.player.maxHealth; });
     const st = await gstate(page);
     if (st.state !== 'PLAYING') { await ensurePlaying(page, 'doi dan ve nha'); continue; }
