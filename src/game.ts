@@ -66,6 +66,7 @@ import { Weather } from './weather';
 import { setWind } from './wind';
 import { UltFx } from './ult_fx';
 import { renderRiverBackdrop } from './river_backdrop';
+import { TestScreen } from './test_screen';
 import { TextOverlay } from './text_overlay';
 import { shortenClockLabel } from './clock_label';
 import { Village, BLUEPRINTS, BUILD_ORDER, RES_ORDER, RES_NAME, CHARMS, CHARM_ORDER, drawResIcon, drawCharmIcon, type BuildKind, type ResNode, type Trap, type CharmId } from './village';
@@ -229,6 +230,8 @@ export class Game {
   meta: MetaManager;
   camera: Camera;
   input: InputManager;
+  /** Man test (F9 / ?test=1): dat NPC/POI/vat/zombie ra xem hien thi. */
+  testScreen: TestScreen;
   terrain: TerrainManager;
   flowField: FlowField;
   zombieGrid: SpatialGrid<Zombie>;
@@ -1395,6 +1398,13 @@ export class Game {
       error: () => this.sound.playUIError(),
     };
     this.input = new InputManager(this.canvas, () => this.ui.isAnyModalOpen());
+    // Man test (F9 / ?test=1): dat NPC/POI/vat/zombie ra xem hien thi.
+    this.testScreen = new TestScreen({
+      assets: this.assets,
+      terrain: this.terrain,
+      canvas: this.canvas,
+      input: this.input,
+    });
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.zombieGrid = new SpatialGrid<Zombie>(this.terrain.worldWidth, this.terrain.worldHeight, 100);
 
@@ -1430,6 +1440,8 @@ export class Game {
     this.bindUIControls();
     this.syncAllUI();
     this.openMainMenu();
+    // ?test=1[&spawn=id1,id2]: mo man test ngay sau khi boot (ca tren live).
+    this.testScreen.openFromUrl();
 
     this.lastTime = performance.now();
     requestAnimationFrame((t) => this.loop(t));
@@ -8674,7 +8686,10 @@ export class Game {
     this.currentFps = this.fpsCounter.fps;
     this.perfFrameMs = this.fpsCounter.frameMs;
 
-    if (this.state === GameState.PLAYING) {
+    if (this.testScreen.isOpen) {
+      // Man test: game tam dung, chi cho man test chay dong ho rieng.
+      this.testScreen.update(dt);
+    } else if (this.state === GameState.PLAYING) {
       this.glCompositor.update(dt, this.player.bulletTimeTimer > 0);
       this.cinemaT = Math.max(0, this.cinemaT - dt);
       if (this.hitStopTimer > 0) {
@@ -8702,7 +8717,7 @@ export class Game {
       if (this.state === GameState.MENU || this.state === GameState.PAUSED) this.menuDirty = true;
       this.lastLoopState = this.state;
     }
-    if (this.state === GameState.PLAYING || this.state === GameState.GAME_OVER || this.menuDirty) {
+    if (this.testScreen.isOpen || this.state === GameState.PLAYING || this.state === GameState.GAME_OVER || this.menuDirty) {
       const r0 = performance.now();
       this.render();
       this.perfRenderMs += (performance.now() - r0 - this.perfRenderMs) * 0.05;
@@ -8717,7 +8732,7 @@ export class Game {
     // tam dung bang Esc thi xoay ngang xong van o menu tam dung, tu bam
     // TIEP TUC (khong tu dong).
     const portrait = this.viewHeight > this.viewWidth;
-    if (portrait && this.state === GameState.PLAYING) {
+    if (portrait && this.state === GameState.PLAYING && !this.testScreen.isOpen) {
       this.portraitPaused = true;
       this.openPauseMenu();
     }
@@ -19265,6 +19280,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
 
+    // Man test: ve san test thay cho game (game tam dung trong luc test).
+    if (this.testScreen.isOpen) {
+      this.glCompositor.nightAmount = this.testScreen.isNight ? 1 : 0;
+      this.testScreen.renderStage(ctx, virtW, virtH, useGl);
+      this.presentScene(useGl);
+      return;
+    }
+
     // Layer 0: Kingdom Two Crowns Dithered Sky, Crescent Moon, Clouds & Multi-Plane Parallax
     if (this.terrain.delta) {
       renderRiverBackdrop(ctx, virtW, virtH, this.camera.x, this.camera.y, sc, this.dayCycle.time01, this.weather.intensity, this.runClock, this.nightOmens.event === 'TRANG_MAU', qualityGates(this.graphicsQuality).extraSky);
@@ -21825,6 +21848,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
     }
 
+    this.presentScene(useGl);
+  }
+
+  /** Present scene canvas len man hinh (GL compositor hoac fallback 2D). */
+  private presentScene(useGl: boolean): void {
     if (useGl) {
       this.glCompositor.compositeAndPresent(
         this.viewWidth,
