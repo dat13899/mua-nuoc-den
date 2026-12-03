@@ -1061,7 +1061,7 @@ export function drawLaLot(ctx: Ctx, x: number, y: number, leaves: number) {
     p.rect(8, 18.5, 0.5, 4, '#1e4a16'); p.rect(20, 16.5, 0.5, 4, '#1e4a16'); p.rect(26, 14.5, 0.5, 4, '#1e4a16'); // gan la lot
     if (leaves > 0) { p.px(12.5, 9.5, '#8ad88a'); p.px(24.5, 7.5, '#8ad88a'); } // dot non
   });
-  blit(ctx, b, x, y, false, 0.5);
+  blit(ctx, b, x, y, false, 0.4);
 }
 
 export function drawBoNgot(ctx: Ctx, x: number, y: number, leaves: number) {
@@ -1086,7 +1086,7 @@ export function drawBoNgot(ctx: Ctx, x: number, y: number, leaves: number) {
     p.rect(8, 18.5, 0.5, 4, '#143a10'); p.rect(20, 16.5, 0.5, 4, '#143a10'); // gan la bo ngot
     if (leaves > 0) { p.px(12.5, 9.5, '#7ae87a'); p.px(24.5, 7.5, '#7ae87a'); } // dot non
   });
-  blit(ctx, b, x, y, false, 0.5);
+  blit(ctx, b, x, y, false, 0.4);
 }
 
 export function drawDocMung(ctx: Ctx, x: number, y: number, leaves: number) {
@@ -1112,7 +1112,7 @@ export function drawDocMung(ctx: Ctx, x: number, y: number, leaves: number) {
     p.rect(11.5, 16.5, 0.5, 14, '#5a9a5a'); p.rect(18.5, 12.5, 0.5, 18, '#5a9a5a'); // soc doc cuong doc mung
     if (leaves > 0) { p.px(14.5, 3.5, '#f8ffd8'); p.px(22.5, 5.5, '#f8ffd8'); } // dot non
   });
-  blit(ctx, b, x, y, false, 0.5);
+  blit(ctx, b, x, y, false, 0.3125);
 }
 
 export function drawTac(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {
