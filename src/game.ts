@@ -14195,6 +14195,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const z = new Zombie(this.spawner.nextZombieId++, s.x + (i - 1) * 20, s.y + 6, k, 1);
         z.emergeTimer = 0.3;
         this.zombies.push(z);
+        // G3 fx-pixelfx: quai bung len khoi dat kho
+        this.particles.spawnDirtBurst(z.x, z.y);
       });
     } else if (shot && s.fake) {
       p.cash += 25;
@@ -14786,6 +14788,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             const z = new Zombie(this.spawner.nextZombieId++, x + (m - 0.5) * 30, y, ZombieType.WALKER, 1 + this.nightNumber * 0.1);
             z.emergeTimer = 1.2;
             this.zombies.push(z);
+            // G3 fx-pixelfx: quai troi len khoi dat kho
+            this.particles.spawnDirtBurst(z.x, z.y);
           }
           k = 99;
           break;
@@ -17480,6 +17484,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const z = new Zombie(this.spawner.nextZombieId++, n.x + Math.cos(a) * 44, n.y + Math.sin(a) * 18, i === 0 ? ZombieType.TANK : i % 3 === 0 ? ZombieType.RUNNER : ZombieType.WALKER, 1);
       z.emergeTimer = 0.6 + i * 0.1;
       this.zombies.push(z);
+      // G3 fx-pixelfx: quai troi len khoi dat kho quanh to
+      this.particles.spawnDirtBurst(z.x, z.y);
     }
     this.sound.playBossRoar();
     this.addShake(6);
@@ -18029,6 +18035,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // A#5: Kẻ Chui trồi lên tại chỗ, để lại hố bùn làm chậm 6s.
       if (action.mudPit) {
         this.mudPits.push({ x: action.mudPit.x, y: action.mudPit.y, r: 60, life: 6 });
+        // G3 fx-pixelfx: Ke Chui troi len khoi bun
+        this.particles.spawnDirtBurst(action.mudPit.x, action.mudPit.y);
         if (this.mudPits.length > 12) this.mudPits.shift();
       }
       // R-A#3: Kẻ Lặn/Chui lặn/trồi gần người chơi (<400 world) — cue âm
@@ -19027,6 +19035,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const boss = z.type === ZombieType.BOSS || (z.folk && !z.decoy);
       this.particles.spawnSparks(z.x, z.y, boss ? 16 : 6);
       this.particles.spawnSmokePuff(z.x, z.y, boss ? 10 : 3);
+      // G3 fx-pixelfx: xac quai tan bien thanh dam khoi (sheet spawn/poof).
+      this.particles.spawnPoof(z.x, z.y);
     }
     // Giet trum: slow-motion nhe 1 s (bulletTime co san) + hit-stop + song xung —
     // khoanh khac ha trum phai cam duoc nhu dien anh, khong chi them so diem.

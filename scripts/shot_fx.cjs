@@ -37,19 +37,30 @@ if (!chromium) {
 const EXE = path.join(HOME, '.cache', 'ms-playwright', 'chromium_headless_shell-1255', 'chrome-headless-shell-linux64', 'chrome-headless-shell');
 
 async function startServer() {
+  // Chong nhiem cong (bai hoc AGENTS.md 2026-12-03): vite ro ri tu agent khac co the
+  // dang giu 5260-5262. --strictPort de server minh fail nhanh neu cong bi chiem;
+  // kiem tra noi dung src/particles.ts de chac server phuc vu dung nhanh:
+  // after (fx) phai co spawnPoof, before (master) phai KHONG co.
   for (const port of [5260, 5261, 5262]) {
-    const proc = spawn('npm', ['run', 'dev', '--', '--port', String(port), '--host', '127.0.0.1'], { cwd: ROOT, stdio: 'ignore' });
+    const proc = spawn('npm', ['run', 'dev', '--', '--port', String(port), '--host', '127.0.0.1', '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
     const base = `http://localhost:${port}/`;
+    let ok = false;
     for (let i = 0; i < 40; i++) {
       await sleep(500);
       try {
         const r = await fetch(base, { signal: AbortSignal.timeout(2000) });
-        if (r.ok) return { proc, base };
+        if (!r.ok) continue;
+        const src = await (await fetch(`${base}src/particles.ts`, { signal: AbortSignal.timeout(5000) })).text();
+        const hasPoof = src.includes('spawnPoof');
+        if (hasPoof === (TAG === 'after')) { ok = true; break; }
+        console.log(`  cong ${port}: server la (spawnPoof=${hasPoof}, can ${TAG === 'after'}) — bo qua`);
+        break;
       } catch { /* chua len */ }
     }
+    if (ok) return { proc, base };
     proc.kill('SIGTERM');
   }
-  throw new Error('khong khoi dong duoc vite dev server (cong 5260-5262).');
+  throw new Error('khong khoi dong duoc vite dev server dung nhanh (cong 5260-5262).');
 }
 
 async function waitFor(page, pred, timeoutMs = 20000) {
@@ -140,6 +151,25 @@ const SETUPS = {
     else g.particles.spawnSparks(x, y, crit ? 16 : 6);
     return { x: Math.round(x), y: Math.round(y), crit };
   },
+  // G3: poof = quai chet tan bien (truoc: chi khoi + tia lua cu nhu onZombieKilled).
+  poof: () => {
+    const g = window.game;
+    const p = g.player;
+    const x = p.x + 120;
+    const y = p.y - 20;
+    if (g.particles.spawnPoof) g.particles.spawnPoof(x, y);
+    else { g.particles.spawnSmokePuff(x, y, 3); g.particles.spawnSparks(x, y, 6); }
+    return { x: Math.round(x), y: Math.round(y) };
+  },
+  // G3: dirt = quai troi len khoi dat kho (truoc: khong co hieu ung gi).
+  dirt: () => {
+    const g = window.game;
+    const p = g.player;
+    const x = p.x + 120;
+    const y = p.y - 20;
+    if (g.particles.spawnDirtBurst) g.particles.spawnDirtBurst(x, y);
+    return { x: Math.round(x), y: Math.round(y) };
+  },
 };
 
 // name, viewport, [setup...] (setup chay tuan tu truoc khi chup)
@@ -151,10 +181,17 @@ const SHOTS = [
   { name: 'muzzle-grenade-day-1280', vp: '1280', setups: [['muzzle', 3]] },
   { name: 'hitspark-day-1280', vp: '1280', setups: [['hitSpark', false]] },
   { name: 'crit-day-1280', vp: '1280', setups: [['hitSpark', true]] },
+  // G3: poof + dirt NGAY (phai truoc shot dem — night khong quay lai ngay duoc)
+  { name: 'poof-day-1280', vp: '1280', setups: [['poof']] },
+  { name: 'dirt-day-1280', vp: '1280', setups: [['dirt']] },
   { name: 'muzzle-tesla-night-1280', vp: '1280', setups: [['night'], ['muzzle', 5]] },
   { name: 'muzzle-railgun-night-1280', vp: '1280', setups: [['night'], ['muzzle', 6]] },
+  { name: 'poof-night-1280', vp: '1280', setups: [['night'], ['poof']] },
+  { name: 'dirt-night-1280', vp: '1280', setups: [['night'], ['dirt']] },
   { name: 'muzzle-pistol-day-844', vp: '844', setups: [['muzzle', 0]] },
   { name: 'hitspark-day-844', vp: '844', setups: [['hitSpark', false]] },
+  { name: 'poof-day-844', vp: '844', setups: [['poof']] },
+  { name: 'dirt-day-844', vp: '844', setups: [['dirt']] },
 ];
 
 async function main() {
@@ -203,7 +240,7 @@ async function main() {
             await sleep(3500); // cho banner DEM 1 tan + modal phuoc hien (neu co)
             await dismissModals(page);
             await sleep(500);
-          } else if (fn === 'hitSpark') {
+          } else if (fn === 'hitSpark' || fn === 'poof' || fn === 'dirt') {
             // Tinh clip TRUOC khi spawn (tia lua chi song ~0,5s, headless cham).
             const scr = await page.evaluate(() => {
               const g = window.game;
@@ -213,10 +250,17 @@ async function main() {
             clip = clampClip(scr, W, H);
             const r = await page.evaluate(SETUPS[fn], a);
             console.log(`    ${shot.name}: setup ${fn} -> ${JSON.stringify(r)}`);
-            // Dong bang game (PAUSED khong mo menu khi set truc tiep) de tia lua
-            // dung o khung giua, khong tan truoc khi chup xong.
-            await sleep(250);
-            await page.evaluate(() => { const g = window.game; g.state = 'PAUSED'; });
+            // Dong bang game (PAUSED khong mo menu khi set truc tiep) de hieu ung
+            // dung o khung giua. Dat tuoi TRUC TIEP (khong sleep cho doi — headless
+            // chi 3-8 FPS, tuoi game ~0,15-0,4x thoi gian thuc nen sleep khong on dinh):
+            // hitSpark 0,25s (khung ~7/16), poof 0,42s (khung ~5/10, dam khoi lon nhat),
+            // dirt 0,38s (khung ~4-5/9, cum dat + bui lon nhat).
+            const targetAge = fn === 'poof' ? 0.42 : fn === 'dirt' ? 0.38 : 0.25;
+            await page.evaluate((age) => {
+              const g = window.game;
+              for (const v of g.particles.spriteVfx) v.age = age;
+              g.state = 'PAUSED';
+            }, targetAge);
             shot._frozen = true;
           } else {
             const r = await page.evaluate(SETUPS[fn], a);

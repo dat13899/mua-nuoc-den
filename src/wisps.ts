@@ -123,6 +123,8 @@ export class MaTroiSystem {
           const z = new Zombie(ctx.spawner.nextZombieId++, m.x + Math.cos(a) * 70, m.y + Math.sin(a) * 50, k, 1);
           z.emergeTimer = 0.6;
           ctx.zombies.push(z);
+          // G3 fx-pixelfx: quai troi len khoi dat kho
+          ctx.particles.spawnDirtBurst(z.x, z.y);
         });
       } else {
         const cash = 50 + Math.floor(Math.random() * 60);

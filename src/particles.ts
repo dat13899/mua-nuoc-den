@@ -10,7 +10,7 @@ export interface SpriteVfx {
   size: number;
   age: number;
   duration: number;
-  kind: 'explosion' | 'toxic' | 'cryo' | 'bless' | 'curse' | 'hitSpark' | 'critHit';
+  kind: 'explosion' | 'toxic' | 'cryo' | 'bless' | 'curse' | 'hitSpark' | 'critHit' | 'poof' | 'dirt';
   /** G3: tri hoan truoc khi hieu ung bat dau chay khung (curse cho 0,5s sau bless) */
   delay?: number;
   /** G1 fx-pixelfx: huong xoay cua hieu ung (radian) — hit spark bay theo huong dan */
@@ -450,6 +450,19 @@ export class ParticleSystem {
       (14 khung, 0,47s, lon hon). Thay cho spawnSparks tron khong huong o 2 diem
       trung dan (dan thuong + beam railgun). spawnSparks giu nguyen cho tia lua
       tron khong huong (phao, giet quai, dap do). */
+  // G3 fx-pixelfx: quai chet tan bien — dam khoi xam trang boc len tu xac
+  // (sheet spawn/poof, 10 khung ~0,83s, neo chan). Ragdoll + mau + decal GIU.
+  spawnPoof(x: number, y: number): void {
+    this.spriteVfx.push({ x, y, size: 72, age: 0, duration: 0.83, kind: 'poof' });
+  }
+
+  // G3 fx-pixelfx: quai troi len khoi dat kho — dat da + khoi bung len
+  // (sheet explosions/dirt-explosion, 9 khung ~0,75s, neo chan).
+  // Chi cho dat kho; choi len khoi nuoc/giếng van dung splash nhu cu.
+  spawnDirtBurst(x: number, y: number): void {
+    this.spriteVfx.push({ x, y, size: 120, age: 0, duration: 0.75, kind: 'dirt' });
+  }
+
   spawnHitSpark(x: number, y: number, angle: number, isCrit: boolean = false) {
     if (isCrit) {
       this.spriteVfx.push({ x, y, size: 96, age: 0, duration: 0.47, kind: 'critHit', angle });
@@ -755,6 +768,8 @@ export class ParticleSystem {
         : v.kind === 'curse' ? assets?.vfxSheets.curse
         : v.kind === 'hitSpark' ? assets?.vfxSheets.hitSpark
         : v.kind === 'critHit' ? assets?.vfxSheets.critHit
+        : v.kind === 'poof' ? assets?.vfxSheets.poof
+        : v.kind === 'dirt' ? assets?.vfxSheets.dirt
         : assets?.vfxSheets.explosion;
       // G1 fx-pixelfx: so khung lay tu sheet (hit 16, crit 14), khong cung 16 nua
       const total = sheet ? sheet.cols * sheet.rows : 16;
@@ -772,8 +787,10 @@ export class ParticleSystem {
           ctx.rotate(v.angle);
           GameAssets.drawSheetFramePivot(ctx, sheet, frame, 0, 0, 0, v.size);
         } else {
-          // G3: sheet khong vuong (bless 128x68, curse 168x128) giu dung ti le khung
-          GameAssets.drawSheetFrame(ctx, sheet, frame, v.size, (v.size * sheet.frameH) / sheet.frameW);
+          // G3 fx-pixelfx: ve neo theo pivot (chan) thay vi tam khung — poof/dirt
+          // co pivot o chan (dat), sheet cu pivot mac dinh = tam khung nen giong het
+          // cach ve cu (drawSheetFrame) voi explosion/toxic/cryo/bless/curse.
+          GameAssets.drawSheetFramePivot(ctx, sheet, frame, 0, 0, 0, v.size);
         }
         ctx.restore();
       }

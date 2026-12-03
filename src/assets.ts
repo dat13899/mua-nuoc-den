@@ -95,6 +95,9 @@ export class GameAssets {
     muzzleZap: SpriteSheetMeta;
     hitSpark: SpriteSheetMeta;
     critHit: SpriteSheetMeta;
+    // G3 fx-pixelfx: poof (quai chet tan bien) + dirt (quai troi len)
+    poof: SpriteSheetMeta;
+    dirt: SpriteSheetMeta;
   };
 
   pickups: {
@@ -152,6 +155,9 @@ export class GameAssets {
       muzzleZap: loadSheet('/assets/sheets/fx_muzzle_zap_sheet.png', 144, 112, 8, 1, undefined, [76, 56]),
       hitSpark: loadSheet('/assets/sheets/fx_hit_spark_sheet.png', 136, 80, 8, 2, undefined, [44, 64]),
       critHit: loadSheet('/assets/sheets/fx_crit_hit_sheet.png', 216, 136, 7, 2, undefined, [84, 106]),
+      // G3 fx-pixelfx: poof (quai chet tan bien) + dirt (quai troi len khoi dat)
+      poof: loadSheet('/assets/sheets/fx_poof_sheet.png', 112, 92, 5, 2, undefined, [56, 80]),
+      dirt: loadSheet('/assets/sheets/fx_dirt_sheet.png', 260, 240, 3, 3, undefined, [130, 206]),
     };
 
     this.pickups = {
