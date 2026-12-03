@@ -356,11 +356,11 @@ export const NIGHT_EYE_COLOR: Record<ZombieType, string> = {
   [ZombieType.STALKER]: '#c86ae0',
   [ZombieType.SUMMONER]: '#a870f0',
   [ZombieType.THROWER]: '#e8c860',
-  [ZombieType.LEECHER]: '#c85a34',
+  [ZombieType.LEECHER]: '#ff5a3c', // dung lai mau mat do cua CHARGER/BOSS — khong them mau moi (ky luat palette)
   [ZombieType.SLAMMER]: '#ffb84d',
   [ZombieType.BLINDER]: '#8a6a3a',
   [ZombieType.SCREAMER]: '#f2ffb0',
-  [ZombieType.MENDER]: '#76d573',
+  [ZombieType.MENDER]: '#a8e040', // dung lai mau mat xanh la cua SPITTER — khong them mau moi (ky luat palette)
   [ZombieType.BURROWER]: '#d8a860',
   [ZombieType.WISP]: '#7ad8e8',
   [ZombieType.BOSS]: '#ff5a3c',
