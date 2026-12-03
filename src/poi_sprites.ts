@@ -82,8 +82,9 @@ export function drawCache(ctx: Ctx, x: number, y: number, done: boolean) {
 }
 
 export function drawSunkenBoat(ctx: Ctx, x: number, y: number) {
-  const b = bake('poi|boat', 92, 24, 46, 18, (p) => {
-    p.zoom(2);
+  const Z = 48 / 23;
+  const b = bake('poi|boat', 96, 32, 48, 19, (p) => {
+    p.zoom(Z);
     // a ghe settled in the shallows: planked hull, ribs, a red prow with painted eyes
     p.ellipse(23, 7, 22, 4, '#34281a');
     p.rect(3, 3, 38, 5, '#4a3424');
@@ -98,8 +99,19 @@ export function drawSunkenBoat(ctx: Ctx, x: number, y: number) {
     p.px(27.5, 4, '#8a6a44');
     p.px(20.5, 8, '#4a6a3a'); // rong bien
     p.px(41.5, 3, '#c8281e'); // mat ghe son do
+    // Pha 2b: van ghep + dinh tan 1 don vi, rong moc ven nuoc, hau bam,
+    // suon ghe gay nho len, gon nuoc truoc mui.
+    p.zoom(1);
+    const B = (v: number) => Math.round(v * Z);
+    for (const sx of [10, 16, 22, 28, 34]) p.rect(B(sx), B(3), 1, 5, '#6a4a2a');
+    for (const nx of [8, 18, 28, 38]) p.rect(B(nx), B(4), 1, 1, '#8a6a44');
+    for (let k = 0; k < 6; k++) p.rect(B(6 + k * 6), B(8), 1, 2, '#3a5a4a'); // rong moc ven nuoc
+    p.rect(B(12), B(8), 2, 1, '#c8c0a8'); // hau bam duoi nuoc
+    p.rect(B(30), B(8), 2, 1, '#c8c0a8');
+    p.rect(B(24), B(1), 1, 3, '#6a4a2a'); // suon ghe gay nho len
+    p.rect(B(44), B(6), 2, 1, '#c8c0a8'); // gon nuoc truoc mui
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.958);
 }
 
 export function drawSkiffPoi(ctx: Ctx, x: number, y: number) {
@@ -152,8 +164,9 @@ export function drawIsletShrine(ctx: Ctx, x: number, y: number, lit: boolean) {
 export function drawWreckBoat(ctx: Ctx, x: number, y: number, seed: number, looted: boolean) {
   // Xác ghe đắm: a half-buried hull on the river slope, ribs, broken gunwale, barnacles and weed
   const s = seed % 3;
-  const b = bake(`poi|wreck|${s}|${looted ? 1 : 0}`, 92, 28, 46, 24, (p) => {
-    p.zoom(2);
+  const Z = 48 / 23;
+  const b = bake(`poi|wreck|${s}|${looted ? 1 : 0}`, 96, 32, 48, 25, (p) => {
+    p.zoom(Z);
     p.ellipse(23, 12, 22, 2, '#34281a'); // mud shadow under the hull
     p.rect(3, 8, 40, 3, '#3e2e1e');
     p.rect(3, 8, 40, 1, '#5a4430');
@@ -171,6 +184,17 @@ export function drawWreckBoat(ctx: Ctx, x: number, y: number, seed: number, loot
       p.px(26.5, 10, '#d8d0b0');
       p.px(36.5, 6, '#3a5a2a'); // rong moc vo
     }
+    // Pha 2b: dau suon gay 1 don vi, cum hau, rong moc, vet bun, long chim.
+    p.zoom(1);
+    const B = (v: number) => Math.round(v * Z);
+    for (let k = 0; k < 8; k++) p.rect(B(6 + k * 5), B(2 + Math.abs(k - 3) * 0.5), 1, 1, '#6a5238'); // dau suon gay
+    p.rect(B(10), B(9), 2, 1, '#c8c0a8'); // cum hau
+    p.rect(B(24), B(10), 2, 1, '#c8c0a8');
+    p.rect(B(38), B(9), 1, 1, '#c8c0a8');
+    for (let k = 0; k < 5; k++) p.rect(B(8 + k * 7), B(11), 1, 2, '#3a5a2a'); // rong moc chan xac
+    p.rect(B(16), B(12), 3, 1, '#34281a'); // vet bun phu suon
+    p.rect(B(40), B(3), 2, 1, '#c8c0a8'); // long chim trang roi
+    p.rect(B(41), B(4), 1, 1, '#c8c0a8');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.958);
 }

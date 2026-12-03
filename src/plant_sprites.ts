@@ -206,7 +206,7 @@ export function drawRauMuong(ctx: Ctx, x: number, y: number, seed: number, fresh
 
 /** A bamboo raft floating on the river with rau muống runners on top */
 export function drawRaftRau(ctx: Ctx, x: number, y: number, fresh: boolean) {
-  const b = bake(`raftrau|${fresh ? 1 : 0}`, 128, 52, 64, 40, (p) => {
+  const b = bake(`raftrau|${fresh ? 1 : 0}`, 128, 64, 64, 40, (p) => {
     p.zoom(2);
     // six bamboo poles lashed together, a cross pole at each end
     for (let k = 0; k < 6; k++) {
@@ -234,6 +234,21 @@ export function drawRaftRau(ctx: Ctx, x: number, y: number, fresh: boolean) {
     p.rect(6, 17.5, 52, 0.5, '#8a6a34'); // van tre be rau
     p.px(20.5, 8.5, '#b8e8a0'); p.px(40.5, 10.5, '#b8e8a0'); // gan la non
     p.px(6.5, 11.5, '#d8b878'); p.px(58.5, 11.5, '#d8b878'); // nut lat buoc
+    // Pha 2b: mat tre 1 don vi tren tung cay, day lat buoc cheo, gan la,
+    // bong nuoc duoi be, hoa rau muong roi tren be.
+    p.zoom(1);
+    const B = (v: number) => Math.round(v * 2);
+    for (let k = 0; k < 6; k++) {
+      const y0 = 12 + k * 2;
+      for (const nx of [14, 30, 46]) p.rect(B(nx + k * 3), B(y0), 1, 1, '#8a6a34'); // mat tre
+      p.rect(B(6), B(y0), 1, 1, '#d8b878'); // nut lat buoc dau cay
+      p.rect(B(58), B(y0), 1, 1, '#d8b878');
+    }
+    for (let k = 0; k < 5; k++) p.rect(B(10 + k * 10), B(11 + (k % 2)), 1, 2, '#7a5c2e'); // day lat buoc cheo
+    for (let k = 0; k < 10; k++) p.rect(B(4 + k * 6), B(24), 2, 1, '#a8884a'); // bong nuoc duoi be
+    p.rect(B(20), B(7), 1, 1, '#f0e8f0'); // hoa rau muong roi
+    p.rect(B(21), B(7), 1, 1, '#d8b8e0');
+    p.rect(B(44), B(9), 1, 1, '#f0e8f0');
   });
   blit(ctx, b, x, y, false, 1);
 }
