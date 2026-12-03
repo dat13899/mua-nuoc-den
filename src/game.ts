@@ -7163,7 +7163,9 @@ export class Game {
         this.openMainMenu();
       },
       // Audit5-fix-ui (F#9): hien seed ban do cua run nay o pause.
-      this.terrain.mapSeed
+      this.terrain.mapSeed,
+      // Huong C phase 5: tom tat mod vinh vien dang co trong run o pause.
+      this.meta.data.meta.permanentMods
     );
   }
 
@@ -8837,7 +8839,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (shot && !noiseless) this.noiseT = 2.2;
       if (shot) {
         if (shot.isRailgunShot) {
-          this.fireRailgunBeam(shot.barrelPos.x, shot.barrelPos.y, this.player.aimAngle, shot.damage, shot.isCrit, shot.isAwakened, shot.frame, shot.frameId);
+          this.fireRailgunBeam(shot.barrelPos.x, shot.barrelPos.y, this.player.aimAngle, shot.damage, shot.isCrit, shot.frame, shot.frameId);
         } else if (shot.bullets.length > 0) {
           for (const b of shot.bullets) {
             if (this.onTower) {
@@ -8907,7 +8909,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     angle: number,
     damage: number,
     isCrit: boolean,
-    isAwakened: boolean = false,
     frame: FrameCombatStats | null = null,
     frameId: WeaponFrameId | null = null,
     isSideBeam: boolean = false
@@ -8948,11 +8949,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
 
     // Pierce EVERY zombie along the beam line!
-    let firstHit: Zombie | null = null;
     for (const z of this.zombies) {
       if (z.isDead) continue;
       if (MathUtils.segmentIntersectsCircle(startX, startY, endX, endY, z.x, z.y, z.radius + 8)) {
-        if (!firstHit) firstHit = z;
         // Huong C phase 2: Ban Ca A (dmg vs boss) + hanh quyet tren tia chinh.
         let zdmg = damage;
         if (frame) {
@@ -8997,30 +8996,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (!isSideBeam && frame?.sideBeam) {
       for (let k = 0; k < frame.sideBeam.count; k++) {
         const sideAngle = angle + (k % 2 === 0 ? 1 : -1) * 0.06 * (Math.floor(k / 2) + 1);
-        this.fireRailgunBeam(startX, startY, sideAngle, Math.round(damage * frame.sideBeam.dmgMult), false, false, null, frameId, true);
+        this.fireRailgunBeam(startX, startY, sideAngle, Math.round(damage * frame.sideBeam.dmgMult), false, null, frameId, true);
       }
     }
 
-    // Lv.5 Awakening: Void Prism refracts 2 secondary beams from first target
-    if (isAwakened && firstHit) {
-      let prisms = 0;
-      for (const z2 of this.zombies) {
-        if (z2.isDead || z2.id === firstHit.id) continue;
-        if (MathUtils.distance(firstHit.x, firstHit.y, z2.x, z2.y) <= 340) {
-          const splitDmg = Math.round(damage * 0.55);
-          z2.takeDamage(splitDmg, MathUtils.angle(firstHit.x, firstHit.y, z2.x, z2.y), 180);
-          if (frameId) {
-            z2.lastGunFrameId = frameId;
-            z2.lastGunHitAtMs = performance.now();
-          }
-          this.particles.spawnBeam(firstHit.x, firstHit.y, z2.x, z2.y, '#2de2e6', 5);
-          this.particles.spawnFloatingText(`TÁCH -${splitDmg}`, z2.x, z2.y - 14, '#2de2e6', 12, 'dmg');
-          if (z2.isDead) this.onZombieKilled(z2);
-          if (++prisms >= 2) break;
-        }
-      }
-    }
-
+    // Huong C phase 5: GO hieu ung Thuc tinh cu "Void Prism" (2 tia phu
+    // 55% tu muc tieu dau) — cong don voi Ban Ca B5 (3 tia phu 55%) thanh
+    // 5 tia, va tang mien phi cho Ban Ca A5/C5. Tia phu gio chi tu
+    // frame.sideBeam (nhanh B) o tren.
     this.particles.spawnBeam(startX, startY - AIM_HEIGHT, endX, endY - AIM_HEIGHT, isCrit ? '#fde047' : '#e879f9', isCrit ? 11 : 8);
   }
 
@@ -14944,10 +14927,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ['interact', !night, 'Bấm E', 'Đứng gần thứ gì có khung chữ thì bấm E: vuốt ve Mực, gặt lúa, múc giếng, xem quẻ, nói chuyện...'],
       ['build', this.village.res.TRE >= 3, 'Dựng làng (C)', 'Bấm C mở chế độ dựng: rào tre, tường đất, bẫy, đèn, chòi canh... Lăn chuột chọn, chuột trái đặt.'],
       ['persistent', this.meta.data.village.structures.length > 0, 'Công trình giữ lại (◆)', 'Công trình có dấu ◆ (tường đá, nhà dân, kho, giếng, tháp...) giữ lại vĩnh viễn qua các lần chơi, kể cả khi thua. Bẫy và rào tre thì theo run — hết run là mất, nhưng tháo ra được hoàn một nửa.'],
-      ['bag', p.cash >= 60, 'Túi đồ (B)', 'Bấm B mở túi đồ: mua súng, nâng chỉ số súng, đồ cận chiến, đồ nghề, xem vật liệu và nhân vật.'],
+      ['bag', p.cash >= 60, 'Túi đồ (B)', 'Bấm B mở kho đạn & đồ nghề: mua đạn thường, đồ cận chiến, đồ nghề, xem vật liệu và nhân vật. Súng mới nhận qua draft mỗi hoàng hôn, lên cấp bằng cách hạ quái bằng súng đó.'],
       ['map', true, 'Bản đồ (M)', 'Bản đồ nhỏ ở góc phải trên. Bấm M để mở bản đồ lớn.'],
       ['night', night, 'Đêm xuống', 'Người Chìm lên theo con nước. Đứng gần đèn, lửa cho đỡ sợ. Mũi tên đỏ ở mép màn hình chỉ hướng bầy mới lên bờ.'],
-      ['hon', this.meta.data.meta.hon > 0, 'Hồn để mở khóa', 'Hạ Người Chìm rơi Hồn: quái thường 1, mạnh 5, boss 20; qua đêm an toàn được thêm 20 Hồn. Hồn giữ 100% qua các lần chơi — ở menu chính bấm MỞ KHÓA để mua súng, bùa, nâng cấp chó Mực bằng Hồn.'],
+      ['hon', this.meta.data.meta.hon > 0, 'Hồn để mở khóa', 'Hạ Người Chìm rơi Hồn: quái thường 1, mạnh 5, boss 20; qua đêm an toàn được thêm 20 Hồn. Hồn giữ 100% qua các lần chơi — ở menu chính bấm MỞ KHÓA để mở khung súng, bùa, nâng cấp chó Mực bằng Hồn.'],
       ['blessing', night && this.nightNumber >= 1, 'Phước đầu đêm', 'Mỗi đêm, chập tối sẽ cho chọn 1 trong 3 phước: mỗi phước 1 lợi + 1 hại, chỉ có tác dụng đêm đó, sáng ra là hết. Đọc kỹ cả hai mặt rồi hãy chọn.'],
       ['skills', !!this.character && this.character.skillPoints > 0, 'Kỹ năng (J K L)', 'Có điểm kỹ năng: bấm B, tab Nhân vật để học. Kỹ năng chủ động bấm J, K, L.'],
       ['dog', true, 'Mực (Y)', 'Bấm Y để bảo Mực ngồi giữ một chỗ, bấm lại để gọi về. Cho Mực ăn cá cho thân, nó cắn mạnh hơn.'],
@@ -17519,7 +17502,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
       if (b.isDead) {
         if (b.isExplosive) {
-          this.triggerExplosion(b.x, b.y, b.explosiveRadius, b.damage, false, true, true, false, b.frameId);
+          // Huong C phase 5: nhu cho trung dan o tren — dan no do nhanh
+          // khong de lai vung lua nen (chong vung lua vo han). M79 (dan no
+          // goc) giu nguyen.
+          this.triggerExplosion(b.x, b.y, b.explosiveRadius, b.damage, false, !b.explosiveFromFrame, true, false, b.frameId);
           // Huong C phase 2: dan no het tam van de lua nen + no phu.
           this.maybeGroundFire(b.x, b.y, b.explosiveRadius, b.frame);
           this.scheduleSecondaryExplosions(b.x, b.y, b.explosiveRadius, b.damage, b.frame);
@@ -17699,7 +17685,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
       for (const zh of zombieHits) {
         b.hitZombieIds.add(zh.z.id);
-        const hitKind: AdaptKind = b.isFlame || b.isDragonBreath ? 'FIRE' : b.isTesla ? 'SHOCK' : b.isExplosive ? 'BLAST' : 'LEAD';
+        const hitKind: AdaptKind = b.isFlame ? 'FIRE' : b.isTesla ? 'SHOCK' : b.isExplosive ? 'BLAST' : 'LEAD';
         // Point-blank buckshot throws them off their feet (into the river, if that's behind them)
         const blast = this.terrain.delta && b.distanceTraveled < 110 && this.player.activeWeapon.config.type === WeaponType.SHOTGUN ? 2.6 : 1;
         const muffled = (this.terrain.delta && this.player.attachments.has('SILENCER') ? 0.9 : 1) * (this.resolve === 'GAN' ? 1.3 : this.resolve === 'HOANG' ? 0.8 : 1);
@@ -17756,10 +17742,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.particles.spawnLightningArc(zh.x, zh.y - 10, zh.x + (Math.random() - 0.5) * 80, zh.y + (Math.random() - 0.5) * 40, '#bde8ff');
         }
 
-        if (b.isFlame || b.isDragonBreath) {
+        if (b.isFlame) {
           zh.z.isBurning = true;
-          zh.z.burnFlashTimer = b.isDragonBreath ? 0.65 : 0.5;
-          this.chemistry.igniteAt(zh.x, zh.y, b.isDragonBreath ? 55 : 46, 3.6);
+          zh.z.burnFlashTimer = 0.5;
+          this.chemistry.igniteAt(zh.x, zh.y, 46, 3.6);
         }
         // Huong C phase 2: Phun Dau B — vung dau chay (chi dat 1 vung moi
         // 80px: phun 18 phat/s ma dat vung moi phat thi nghet fireZones).
@@ -17845,11 +17831,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
         if (zh.z.isDead) this.onZombieKilled(zh.z);
         if (b.isTesla) {
-          // Set A: so con nhay lay tu nhanh (mac dinh 3, thuc tinh cu: 5);
-          // Set A5: vong xoay set keo quai ve tam (truoc day la dac quyen
-          // cua Sung Set thuc tinh — nay nam trong triggerTeslaChain).
-          const chainN = frame?.chainTargets ?? (this.player.weapons[5].isAwakened ? 5 : 3);
-          const vortex = frame?.chainVortex ?? this.player.weapons[5].isAwakened;
+          // Set A: so con nhay lay tu nhanh (mac dinh 3). Huong C phase 5:
+          // GO fallback Thuc tinh cu (nhay 5 + vong xoay mien phi cho
+          // nhanh B5/C5) — vong xoay gio chi tu Set A5 (frame.chainVortex).
+          const chainN = frame?.chainTargets ?? 3;
+          const vortex = frame?.chainVortex ?? false;
           this.triggerTeslaChain(zh.z, Math.round(b.damage * 0.65), chainN, b.frameId, vortex, false, wetMult);
           // Set B4/B5: set lan khi danh con uot (chi nhay sang con uot).
           if (frame?.wetChain && this.isWet(zh.z)) {
@@ -17864,24 +17850,21 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (b.isExplosive) {
           b.isDead = true;
           const isMiniHe = b.explosiveRadius < 80;
-          this.triggerExplosion(zh.x, zh.y, b.explosiveRadius, b.damage, false, !isMiniHe, !isMiniHe, false, b.frameId);
+          // Huong C phase 5: dan no do NHANH (Sung May A / Set C5) khong
+          // de lai vung lua nen — moi vien dan no de lai 1 vung lua 48 dps
+          // (addFireZone khong gop vung trung nhau) nen sung may ban ~10
+          // vien/s chong ~50 vung len boss: DPS that gap doi sim o tam gan
+          // (probe chay 17: TTK 20,6s vs sim 41,8s, DPS 682/s vs 336/s).
+          // Sim chi tinh dan no la sat thuong bay (crowd), khong tinh lua
+          // nen — nhanh dan no la de diet bay, khong phai de dot boss.
+          // M79 (dan no goc, khong tu nhanh) giu nguyen vung lua.
+          this.triggerExplosion(zh.x, zh.y, b.explosiveRadius, b.damage, false, !isMiniHe && !b.explosiveFromFrame, !isMiniHe, false, b.frameId, b.explosiveFromFrame ? zh.z.id : null);
           // Huong C phase 2: M79 B lua nen + M79 A3/A4 no phu hen gio.
           this.maybeGroundFire(zh.x, zh.y, b.explosiveRadius, frame);
           this.scheduleSecondaryExplosions(zh.x, zh.y, b.explosiveRadius, b.damage, frame);
-          if (!isMiniHe && this.player.weapons[3].isAwakened && b.explosiveRadius > 140) {
-            for (let k = 0; k < 3; k++) {
-              const ca = (k * Math.PI * 2) / 3 + Math.random() * 0.4;
-              this.triggerExplosion(
-                zh.x + Math.cos(ca) * 75,
-                zh.y + Math.sin(ca) * 75,
-                82,
-                Math.round(b.damage * 0.42),
-                false,
-                true,
-                false
-              );
-            }
-          }
+          // Huong C phase 5: GO chum no phu Thuc tinh cu (3 no phu 42%
+          // khi M79 Lv.5 + R>140) — cong don voi M79 A4/A5 (no phu hen
+          // gio tu frame.secondaryExplosion) va tang mien phi cho B5/C5.
           break;
         }
 
@@ -18302,7 +18285,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     leaveFire: boolean = false,
     allowPlayerSelfDamage: boolean = true,
     fromBarrel: boolean = false,
-    frameId: WeaponFrameId | null = null
+    frameId: WeaponFrameId | null = null,
+    // Huong C phase 5: loai 1 quai khoi vu no — dung khi vu no do vien dan
+    // no tu NHANH gay ra (Sung May A / Set C5): quai do da an dmg truc
+    // tiep cua vien dan, khong an them dmg no toan phan (falloff 1,0 o
+    // tam) nua — tranh double-dip x2 len muc tieu don. M79 (dan no goc)
+    // khong truyen excludeId nen giu double-dip nhu tu truoc.
+    excludeId: number | null = null
   ) {
     if (this.nests.length) this.alertNests(x, y, 420);
     // A414: no la su kien Large — them hit-stop 0,06s, skip khi dang co stop.
@@ -18329,6 +18318,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const nearbyZombies = this.zombieGrid.query(x, y, radius + 35);
     for (const z of nearbyZombies) {
       if (z.isDead) continue;
+      if (excludeId !== null && z.id === excludeId) continue;
       const dist = MathUtils.distance(x, y, z.x, z.y);
       if (dist <= radius) {
         const falloff = Math.max(0.25, 1 - dist / radius);

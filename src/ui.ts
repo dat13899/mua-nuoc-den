@@ -2490,7 +2490,7 @@ export class UIController {
     return h >>> 0;
   }
 
-  openPauseDialog(onResume: () => void, onOpenSettings: () => void, onBackToMenu: () => void, seed?: number) {
+  openPauseDialog(onResume: () => void, onOpenSettings: () => void, onBackToMenu: () => void, seed?: number, permanentMods?: readonly string[]) {
     this.el('resumeBtn').onclick = () => this.closeDialog(this.pauseDialog, 'resume');
     this.el('pauseSettingsBtn').onclick = () => onOpenSettings();
     this.el('pauseRestartBtn').onclick = () => this.closeDialog(this.pauseDialog, 'menu');
@@ -2512,6 +2512,16 @@ export class UIController {
       pauseSeed.removeAttribute('hidden');
     } else {
       pauseSeed.setAttribute('hidden', '');
+    }
+    // Huong C phase 5: tom tat mod vinh vien dang co trong run (1 dong,
+    // dung lai class .pause-seed — khong them mau moi). An khi chua mua mod nao.
+    const pauseMods = this.el('pauseModsLine');
+    const ownedMods = (permanentMods ?? []).filter((id) => id in PERMANENT_MOD_DEFS);
+    if (ownedMods.length > 0) {
+      pauseMods.textContent = `MOD VĨNH VIỄN: ${ownedMods.map((id) => PERMANENT_MOD_DEFS[id as PermanentModId].name).join(' · ')}`;
+      pauseMods.removeAttribute('hidden');
+    } else {
+      pauseMods.setAttribute('hidden', '');
     }
     if (this.clockLabelFull) {
       pauseEvents.removeAttribute('hidden');

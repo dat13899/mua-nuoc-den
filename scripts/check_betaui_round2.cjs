@@ -98,6 +98,17 @@ async function enterVillage(page) {
     await sleep(1200);
     if (!await waitChapterGone(page)) return false;
     await sleep(1000);
+    // Weapon C (draft khi deploy, co chu y): dialog draft mo ngay sau
+    // deploy, HUD an (body overlay-open) nen do HUD se doc sai. Chon 1
+    // draft truoc khi do (nhu nguoi choi that).
+    const draftOpen = await page.evaluate(() => {
+      const d = document.querySelector('#framePickDialog');
+      return !!d && !d.hasAttribute('hidden') && getComputedStyle(d).display !== 'none';
+    });
+    if (draftOpen) {
+      await page.evaluate(() => { const d = document.querySelector('#framePickDialog'); const b = d && d.querySelector('button'); if (b) b.click(); });
+      await sleep(1200);
+    }
   }
   return true;
 }

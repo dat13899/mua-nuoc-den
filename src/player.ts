@@ -461,7 +461,6 @@ export class Player {
     barrelPos: { x: number; y: number };
     damage: number;
     isCrit: boolean;
-    isAwakened: boolean;
     isOvercharged: boolean;
     shotCounter: number;
     frame: FrameCombatStats | null;
@@ -481,7 +480,6 @@ export class Player {
     const frame = this.activeFrameStats();
     const frameId = this.activeFrameId();
     const isOvercharged = weapon.activeReloadBonus;
-    const isAwakened = weapon.isAwakened;
     const feverRate = this.isOverdrive ? 1.22 : 1.0;
     weapon.onShoot(this.modifiers.fireRateMult * feverRate * (frame?.fireRateMult ?? 1), this.modifiers.reloadSpeedMult);
     if (this.ammoSave > 0 && Math.random() < this.ammoSave && weapon.currentAmmo > 0) weapon.currentAmmo++;
@@ -522,10 +520,17 @@ export class Player {
     // Set C "tu dien": moi N phat, 1 phat x dmg (shotCounter da tang o onShoot).
     const nth = frame?.everyNthShot;
     const isNthShot = !!nth && weapon.shotCounter % nth.every === 0;
-    // Ban Ca C "tu luc": phat dau sau >= chargeSec khong ban thi x dmg.
+    // Ban Ca C "tu luc": phat ban sau khi ngam du chargeSec KE TU LUC
+    // sung san sang ban tro lai thi x dmg. Huong C phase 5: truoc day chi
+    // doi >= chargeSec ke tu phat truoc — Ban Ca ban 0,87s/phat (> 0,5s
+    // charge) nen MOI phat deu tu luc mien phi (x2 ngay tu Lv.2, x3 o
+    // Lv.5 = x3,0 DPS don, vuot tran he cu toi da +30% = 2,91). Gio phai
+    // ngam THEM chargeSec sau hoi chieu (chu ky toi uu: 1,37s/phat o x2,
+    // 1,17s/phat o x2,5/x3 sau C4) — ban lien tuc khong duoc tu luc.
     const cs = frame?.chargedShot;
     const sinceLastShotSec = (performance.now() - this.lastShotAtMs) / 1000;
-    const isChargedShot = !!cs && sinceLastShotSec >= cs.chargeSec;
+    const shotIntervalSec = 1 / Math.max(0.1, config.fireRate);
+    const isChargedShot = !!cs && sinceLastShotSec >= shotIntervalSec + cs.chargeSec;
     const totalDmgMult =
       this.modifiers.damageMult *
       overchargeMult *
@@ -546,7 +551,6 @@ export class Player {
         barrelPos: { x: barrelX, y: barrelY },
         damage: finalDmg,
         isCrit,
-        isAwakened,
         isOvercharged,
         shotCounter: weapon.shotCounter,
         frame,
@@ -565,9 +569,10 @@ export class Player {
     const burstN = Math.min(frame?.burstCount ?? 1, weapon.currentAmmo + 1);
     if (burstN > 1) weapon.currentAmmo -= burstN - 1;
     const extraShots = frame?.extraShots && Math.random() < frame.extraShots.chance ? frame.extraShots.count : 0;
-    const pelletTotal =
-      (isAwakened && config.type === WeaponType.PISTOL ? 2 : config.bulletsPerShot) *
-      (frame?.dualBarrel ? 2 : 1);
+    // Huong C phase 5: hieu ung Thuc tinh CU da go het — Luc ban doi cu
+    // (x2 vien) cong don voi nhanh B5 (3 vien/phat) thanh 4 vien, va tang
+    // mien phi cho nhanh A5/C5; chi con so nhanh (frame.extraShots).
+    const pelletTotal = config.bulletsPerShot * (frame?.dualBarrel ? 2 : 1);
     const bulletCount = pelletTotal * burstN + extraShots;
 
     for (let i = 0; i < bulletCount; i++) {
@@ -587,23 +592,28 @@ export class Player {
         // (đạn miễn phí, DPS cao hơn) thay vì thua mọi mặt.
         this.modifiers.piercingCount + overchargePierce + (config.type === WeaponType.RIFLE ? 1 : 0) + (frame?.pierce ?? 0),
         isCrit,
-        this.modifiers.explosionScale * (isAwakened && config.type === WeaponType.GRENADE_LAUNCHER ? 1.25 : 1.0)
+        this.modifiers.explosionScale
       );
       bullet.frame = frame;
       bullet.frameId = frameId;
       // Hoa Cai A: hat vang manh hon (x he so nhanh; x2 vs quai thuong ap
       // luc trung dich o game.ts vi can biet loai quai).
       bullet.knockback *= frame?.knockbackMult ?? 1;
-      // Set C5: phat tu lan thanh dan no nho.
+      // Set C5: phat tu lan thanh dan no nho (dan no do nhanh — khong
+      // double-dip len muc tieu truc tiep, xem bullet.explosiveFromFrame).
       if (isNthShot && frame?.chargedSplash) {
         bullet.isExplosive = true;
         bullet.explosiveRadius = 80;
+        bullet.explosiveFromFrame = true;
       }
-      // Sung May A: dan no (khi nong nong, hoac luon tu Lv3).
+      // Sung May A: dan no (khi nong nong, hoac luon tu Lv3). Dan no do
+      // nhanh — khong double-dip len muc tieu truc tiep (xem
+      // bullet.explosiveFromFrame); no chi gay dmg AoE cho quai xung quanh.
       const er = frame?.explosiveRounds;
       if (er && config.type === WeaponType.MINIGUN && (!er.whenHot || weapon.heatLevel >= 0.7)) {
         bullet.isExplosive = true;
         bullet.explosiveRadius = er.radius;
+        bullet.explosiveFromFrame = true;
         if (er.fire) bullet.burnOnHit = true;
       }
       bullet.isOvercharged = isOvercharged;
@@ -612,16 +622,12 @@ export class Player {
         bullet.vx = Math.cos(finalAngle) * bullet.speed;
         bullet.vy = Math.sin(finalAngle) * bullet.speed;
       }
-      if (isAwakened) {
-        if (config.type === WeaponType.SHOTGUN) {
-          bullet.isDragonBreath = true;
-        } else if (config.type === WeaponType.RIFLE) {
-          bullet.bouncesLeft = 1;
-        } else if (config.type === WeaponType.MINIGUN && weapon.heatLevel >= 0.7) {
-          bullet.isExplosive = true;
-          bullet.explosiveRadius = 58;
-        }
-      }
+      // Huong C phase 5: GO het hieu ung Thuc tinh cu o day — Hoa Cai lua
+      // xanh (DragonBreath, dot +20%), Truong nay dan (bouncesLeft=1),
+      // Sung May dan no R58 khi nong: tat ca deu cong don / tang mien phi
+      // cho nhanh Lv.5 moi (Hoa Cai B5 dot 24/s, Truong C5 xuyen, Sung May
+      // A5 dan no R100 — khoi cu con GHI DE R100 thanh R58). Hieu ung dan
+      // no cua Sung May gio chi tu frame.explosiveRounds o tren.
       bullets.push(bullet);
     }
 
@@ -632,7 +638,6 @@ export class Player {
       barrelPos: { x: barrelX, y: barrelY },
       damage: 0,
       isCrit: false,
-      isAwakened,
       isOvercharged,
       shotCounter: weapon.shotCounter,
       frame,

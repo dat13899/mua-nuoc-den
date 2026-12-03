@@ -213,6 +213,17 @@ async function runViewport(page, vp, W, H) {
     await sleep(1200);
     if (!await waitChapterGone(page)) fail(`${vp}: chapter card khong mat sau 20s`);
     await sleep(1000);
+    // Weapon C (draft khi deploy, co chu y): dialog draft mo ngay sau
+    // deploy, HUD an (body overlay-open) nen do HUD se doc sai. Chon 1
+    // draft truoc khi do (nhu nguoi choi that).
+    const draftOpen = await page.evaluate(() => {
+      const d = document.querySelector('#framePickDialog');
+      return !!d && !d.hasAttribute('hidden') && getComputedStyle(d).display !== 'none';
+    });
+    if (draftOpen) {
+      await page.evaluate(() => { const d = document.querySelector('#framePickDialog'); const b = d && d.querySelector('button'); if (b) b.click(); });
+      await sleep(1200);
+    }
   }
   const m = await measure(page, vp);
   const need = async (cond, msg, shot) => { if (!cond) { fail(`${vp}: ${msg}`); await shoot(page, `${vp}-${shot}`); } };

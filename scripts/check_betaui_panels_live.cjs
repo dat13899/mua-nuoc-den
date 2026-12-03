@@ -180,6 +180,18 @@ function clipMeasureJS() {
         if (!(await waitNarratorGone(page))) fail(`${vp}: narrator-showing khong tat sau 40s`);
         await sleep(1500);
 
+        // Weapon C (draft khi deploy, co chu y): dialog draft mo ngay sau
+        // deploy, HUD an (body overlay-open) nen #chatToggle o 844 khong bam
+        // duoc. Chon 1 draft truoc khi do panel (nhu nguoi choi that).
+        const draftOpen = await page.evaluate(() => {
+          const d = document.querySelector('#framePickDialog');
+          return !!d && !d.hasAttribute('hidden') && getComputedStyle(d).display !== 'none';
+        });
+        if (draftOpen) {
+          await page.evaluate(() => { const d = document.querySelector('#framePickDialog'); const b = d && d.querySelector('button'); if (b) b.click(); });
+          await sleep(1200);
+        }
+
         // ---- 1. CHAT (trang thai pin-day) ----
         // Chat mac dinh DONG khi rong < 900px (chatOpen = innerWidth >= 900)
         // nen o 844 phai bam #chatToggle mo ra truoc khi do.

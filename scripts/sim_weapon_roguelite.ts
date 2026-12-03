@@ -62,13 +62,44 @@ function avgHpPerKill(n: number): number {
 void AVG_BASE_HP;
 
 // ------------------------------------------------------------------ Bảng nhánh
+// NHÃN ĐÃ ĐỒNG BỘ VỚI CODE (phase 5): 7 nhãn lệch so với spec gốc đã sửa
+// theo code thật (quyết phase 2 §1a/§1b/§1c): Truong A5 'Xuyên 3' →
+// 'Xuyên 5 con' (Lv4 xuyên 4 + Lv5 +1); Set B2 '×1,5' → '×1,75' (hệ số
+// ướt TỔNG); Tia A4 'Walker yếu' → 'quái thường còn dưới 200 HP'; Nỏ B5
+// 'làm chậm' → 'làm chậm 30%'; dấu '-' → '−'. Số mô hình (st/crowd/boss)
+// KHÔNG đổi — chúng đã tính theo quyết phase 2.
 // Mỗi pick: nhân vào chỉ số gốc (dmg/rof/mag/rld) hoặc nhân hiệu dụng:
 // st = DPS đơn mục tiêu, crowd = DPS khi quái thành bầy, boss = DPS riêng vs boss,
 // critCh = cộng điểm chí mạng, critMul = nhân hệ số chí mạng.
 // Quy tắc định lượng: mỗi pick ≈ +15–25% DPS hiệu dụng; nhánh crowd/utility đổi
 // DPS đơn mục tiêu lấy DPS bầy hoặc uptime. Nhánh băng/nạp yếu về DPS bền nên
 // được bù dmg/rof ở tier sau (xem ghi chú từng nhánh).
-interface Pick { label: string; dmg?: number; rof?: number; mag?: number; rld?: number; critCh?: number; critMul?: number; st?: number; crowd?: number; boss?: number }
+// HIEU CHINH PHASE 5 (sim theo CODE THAT, khong phai uoc luong phase 0):
+// (a) Luc B / Luc Doi B: vien them KHONG ton dan — buoc B4: 2,0/1,5 = 1,33
+//     (sim cu 1,25), buoc B5: 3/2 = 1,5 (sim cu 1,3). Code: player.ts
+//     bulletCount = pelletTotal*burst + extraShots, dan chi tru 1/phat.
+// (b) M79 A: ban kinh AoE khong tang DPS don muc tieu (A2/A3 st -> 1,0);
+//     no phu trung LAI muc tieu goc (tam no phu cach diem no 70px, R x0,8):
+//     A4 +50% (st 1,5), A5 +150% tong (buoc 2,5/1,5 = 1,67).
+// (c) Sung May A: FIX CODE phase 5 — dan no do NHANH khong con DOUBLE-DIP:
+//     muc tieu trung truc tiep bi loai khoi vu no cua chinh vien dan do
+//     (bullet.explosiveFromFrame + triggerExplosion excludeId): truoc fix,
+//     muc tieu goc an dmg truc tiep + dmg no toan phan (falloff 1,0 o tam)
+//     = x2,0, lam duong MIX (A2 + tang toc/bang nhanh B) dat TB 3,23 /
+//     Max 3,44 — FLAG vuot tran. Sau fix: A2/A3/A4 st 1,0 (no chi co gia
+//     tri AoE/bay, giu nguyen crowd); A5 +lua ~+10% (st 1,1). M79 goc
+//     KHONG doi (dan no la ban chat sung, giu double-dip tu Lv.1 ca 2 he)
+//     nen TTK tuyet doi cua M79 trong sim van la CAN TREN (thap hon thuc
+//     te ~2x) — nhung ti le moi/cu van dung vi ca 2 he deu double-dip.
+// (d) Set C: trung binh cong moi-N-phat: (n-1+v)/n — C2 (4+3)/5 = 1,4;
+//     C3 (3+3)/4 = 1,5 (buoc 1,07); C4 (3+4)/4 = 1,75 (buoc 1,17);
+//     C5 (3+5)/4 = 2,0 (buoc 1,14).
+// (e) Ban Ca C: FIX CODE phase 5 — tu luc chi khi ngam THEM chargeSec sau
+//     hoi chieu (truoc: moi phat deu tu luc vi 0,87s/phat > 0,5s charge,
+//     x3,0 DPS vuot tran 2,91). So moi la chu ky toi uu: C2 2x0,87/1,37 =
+//     1,27; C3 2,5x0,87/1,37 = 1,59 (buoc 1,25); C4 2,5x0,87/1,17 = 1,86
+//     (buoc 1,17); C5 3x0,87/1,17 = 2,23 (buoc 1,20).
+interface Pick { label: string; dmg?: number; rof?: number; mag?: number; rld?: number; critCh?: number; critMul?: number; st?: number; crowd?: number; boss?: number; noJam?: boolean }
 type Branch = [Pick, Pick, Pick, Pick]; // Lv2, Lv3, Lv4, Lv5 (Lv5 = Thức tỉnh)
 const B: Record<string, { A: Branch; B: Branch; C: Branch }> = {
   LUC: {
@@ -81,14 +112,14 @@ const B: Record<string, { A: Branch; B: Branch; C: Branch }> = {
     B: [
       { label: 'Bắn đôi: 25% phát bắn ra 2 viên', st: 1.25 },
       { label: 'Bắn đôi: 50% phát bắn ra 2 viên', st: 1.2 },
-      { label: 'Bắn đôi luôn, tốc bắn -15%', st: 1.25, rof: 0.85 },
-      { label: 'THỨC TỈNH 3 viên/phát', st: 1.3 },
+      { label: 'Bắn đôi luôn, tốc bắn −15%', st: 1.33, rof: 0.85 },
+      { label: 'THỨC TỈNH 3 viên/phát', st: 1.5 },
     ],
     C: [
       { label: 'Tốc bắn +25%', rof: 1.25 },
       { label: 'Tốc bắn +25%, băng +4', rof: 1.25, mag: 1.29 },
       { label: 'Tốc bắn +20%, thay đạn nhanh 15%', rof: 1.2, rld: 0.85 },
-      { label: 'THỨC TỈNH Tốc bắn +30%, dmg +10%, không kẹt nòng', rof: 1.3, dmg: 1.1, rld: 0.85 },
+      { label: 'THỨC TỈNH Tốc bắn +30%, dmg +10%, không kẹt nòng', rof: 1.3, dmg: 1.1, noJam: true },
     ],
   },
   HOA_CAI: {
@@ -116,7 +147,7 @@ const B: Record<string, { A: Branch; B: Branch; C: Branch }> = {
       { label: 'Xuyên +1 con (2 con)', crowd: 1.35 },
       { label: 'Xuyên +1 con (3 con)', crowd: 1.25 },
       { label: 'Xuyên +1 con (4 con)', crowd: 1.2 },
-      { label: 'THỨC TỈNH Xuyên 3 + dmg xuyên không giảm', crowd: 1.25, st: 1.05 },
+      { label: 'THỨC TỈNH Xuyên 5 con, không giảm sát thương', crowd: 1.25, st: 1.05 },
     ],
     B: [
       { label: 'Chí mạng +10% (8%→18%) + dmg +10%', critCh: 0.1, dmg: 1.1 },
@@ -125,7 +156,7 @@ const B: Record<string, { A: Branch; B: Branch; C: Branch }> = {
       { label: 'THỨC TỈNH Chí mạng ×2,5 + lan 40% dmg + dmg +15%', critMul: 1.14, st: 1.1, dmg: 1.15 },
     ],
     C: [
-      { label: 'Bắn loạt 3 viên, tốc bắn -10%', st: 1.15, rof: 0.9 },
+      { label: 'Bắn loạt 3 viên, tốc bắn −10%', st: 1.15, rof: 0.9 },
       { label: 'Loạt 3 + tốc bắn +20%', st: 1.2, rof: 1.2 },
       { label: 'Loạt 3 + tốc bắn +20%', st: 1.2, rof: 1.2 },
       { label: 'THỨC TỈNH Loạt 3 viên xuyên 1 con', st: 1.25, crowd: 1.3 },
@@ -133,10 +164,10 @@ const B: Record<string, { A: Branch; B: Branch; C: Branch }> = {
   },
   M79: {
     A: [
-      { label: 'Chùm nổ: AoE +30% (220→286)', st: 1.15, crowd: 1.3 },
-      { label: 'Chùm nổ: AoE +30% nữa', st: 1.1, crowd: 1.25 },
-      { label: 'Nổ phụ 50% dmg sau 0,5s', st: 1.15, crowd: 1.25 },
-      { label: 'THỨC TỈNH Chùm 3 nổ phụ', st: 1.2, crowd: 1.3 },
+      { label: 'Chùm nổ: AoE +30% (220→286)', crowd: 1.3 },
+      { label: 'Chùm nổ: AoE +30% nữa', crowd: 1.25 },
+      { label: 'Nổ phụ 50% dmg sau 0,5s', st: 1.5, crowd: 1.25 },
+      { label: 'THỨC TỈNH Chùm 3 nổ phụ', st: 1.67, crowd: 1.3 },
     ],
     B: [
       { label: 'Lửa nền: đất cháy 3s, 12/s', st: 1.2, crowd: 1.25 },
@@ -179,16 +210,16 @@ const B: Record<string, { A: Branch; B: Branch; C: Branch }> = {
       { label: 'THỨC TỈNH Nhảy 6 + vòng xoáy sét', crowd: 1.25, st: 1.1 },
     ],
     B: [
-      { label: 'Sét ướt ×1,5 (thay ×1,5 gốc → tính trung bình)', st: 1.2, crowd: 1.15 },
+      { label: 'Sét ướt ×1,75', st: 1.2, crowd: 1.15 },
       { label: 'Sét ướt ×2', st: 1.25, crowd: 1.15 },
       { label: 'Sét lan khi đánh con ướt', st: 1.1, crowd: 1.3 },
       { label: 'THỨC TỈNH Ướt ×2,5 + giật lan', st: 1.3, crowd: 1.3 },
     ],
     C: [
-      { label: 'Tụ điện: mỗi 5 phát, 1 phát ×3 dmg', st: 1.25 },
-      { label: 'Tụ điện: mỗi 4 phát ×3', st: 1.2 },
-      { label: 'Tụ điện: phát tụ ×4', st: 1.2 },
-      { label: 'THỨC TỈNH Tụ điện: phát tụ ×5 + lan', st: 1.3, crowd: 1.2 },
+      { label: 'Tụ điện: mỗi 5 phát, 1 phát ×3 dmg', st: 1.4 },
+      { label: 'Tụ điện: mỗi 4 phát ×3', st: 1.07 },
+      { label: 'Tụ điện: phát tụ ×4', st: 1.17 },
+      { label: 'THỨC TỈNH Tụ điện: phát tụ ×5 + lan', st: 1.14, crowd: 1.2 },
     ],
   },
   BAN_CA: {
@@ -205,18 +236,18 @@ const B: Record<string, { A: Branch; B: Branch; C: Branch }> = {
       { label: 'THỨC TỈNH 3 tia phụ 55%', st: 1.25, crowd: 1.25 },
     ],
     C: [
-      { label: 'Tụ lực: ngắm 0,5s, phát ×2 dmg', st: 1.3 },
-      { label: 'Tụ lực ×2,5', st: 1.2 },
-      { label: 'Tụ lực nhanh hơn (0,3s)', st: 1.2 },
-      { label: 'THỨC TỈNH Tụ lực ×3', st: 1.35 },
+      { label: 'Tụ lực: ngắm 0,5s, phát ×2 dmg', st: 1.27 },
+      { label: 'Tụ lực ×2,5', st: 1.25 },
+      { label: 'Tụ lực nhanh hơn (0,3s)', st: 1.17 },
+      { label: 'THỨC TỈNH Tụ lực ×3', st: 1.2 },
     ],
   },
   SUNG_MAY: {
     A: [
-      { label: 'Đạn nổ R=58 khi nòng nóng', st: 1.15, crowd: 1.3 },
-      { label: 'Đạn nổ luôn (không cần nóng)', st: 1.1, crowd: 1.25 },
-      { label: 'Đạn nổ R=80', st: 1.15, crowd: 1.25 },
-      { label: 'THỨC TỈNH Đạn nổ R=100 + lửa', st: 1.2, crowd: 1.3 },
+      { label: 'Đạn nổ R=58 khi nòng nóng', crowd: 1.3 },
+      { label: 'Đạn nổ luôn (không cần nóng)', crowd: 1.25 },
+      { label: 'Đạn nổ R=80', crowd: 1.25 },
+      { label: 'THỨC TỈNH Đạn nổ R=100 + lửa', st: 1.1, crowd: 1.3 },
     ],
     B: [
       { label: 'Băng 120→240 viên', mag: 2 },
@@ -228,7 +259,7 @@ const B: Record<string, { A: Branch; B: Branch; C: Branch }> = {
       { label: 'Không nóng nòng: tốc bắn +15%, thay đạn nhanh 15%', rof: 1.15, rld: 0.85 },
       { label: 'Tốc bắn +15% nữa, thay đạn nhanh 15%', rof: 1.15, rld: 0.85 },
       { label: 'Tốc bắn +15% nữa, thay đạn nhanh 20%', rof: 1.15, rld: 0.8 },
-      { label: 'THỨC TỈNH Tốc bắn +25%, dmg +15%, không kẹt nòng', rof: 1.25, dmg: 1.15, rld: 0.75 },
+      { label: 'THỨC TỈNH Tốc bắn +25%, dmg +15%, không kẹt nòng', rof: 1.25, dmg: 1.15, noJam: true },
     ],
   },
   SAN: {
@@ -255,7 +286,7 @@ const B: Record<string, { A: Branch; B: Branch; C: Branch }> = {
     A: [
       { label: 'Hành quyết: ×2 dmg quái <30% HP', st: 1.25 },
       { label: 'Hành quyết <40% HP', st: 1.2 },
-      { label: 'Hành quyết: 1 viên hạ Walker yếu', st: 1.2 },
+      { label: 'Hành quyết: 1 viên hạ quái thường còn dưới 200 HP', st: 1.2 },
       { label: 'THỨC TỈNH Hành quyết <50% HP', st: 1.35 },
     ],
     B: [
@@ -281,8 +312,8 @@ const B: Record<string, { A: Branch; B: Branch; C: Branch }> = {
     B: [
       { label: 'Bắn đôi: 25% phát bắn ra 2 viên', st: 1.25 },
       { label: 'Bắn đôi: 50% phát bắn ra 2 viên', st: 1.2 },
-      { label: 'Bắn đôi luôn, tốc bắn -10%', st: 1.25, rof: 0.9 },
-      { label: 'THỨC TỈNH Mỗi tay bắn đôi (3 viên/phát)', st: 1.3 },
+      { label: 'Bắn đôi luôn, tốc bắn −10%', st: 1.33, rof: 0.9 },
+      { label: 'THỨC TỈNH Mỗi tay bắn đôi (3 viên/phát)', st: 1.5 },
     ],
     C: [
       { label: 'Đạn nối: 15% phát không tốn đạn', st: 1.1, crowd: 1.1 },
@@ -302,7 +333,7 @@ const B: Record<string, { A: Branch; B: Branch; C: Branch }> = {
       { label: 'Độc: 10/s trong 4s', st: 1.2, crowd: 1.15 },
       { label: 'Độc 15/s', st: 1.15, crowd: 1.15 },
       { label: 'Độc lan sang con kề', st: 1.2, crowd: 1.25 },
-      { label: 'THỨC TỈNH Độc 25/s + làm chậm', st: 1.25, crowd: 1.25 },
+      { label: 'THỨC TỈNH Độc 25/s + làm chậm 30%', st: 1.25, crowd: 1.25 },
     ],
     C: [
       { label: 'Tên xuyên +1 con', crowd: 1.35, st: 1.05 },
@@ -327,10 +358,10 @@ const GUNS = [
   { id: 'NO', key: 'ROGUE_CROSSBOW', name: 'Nỏ Vô Thanh', hon: 60, infAmmo: true },
 ] as const;
 
-interface Stats { dmg: number; rof: number; mag: number; rld: number; pellets: number; critCh: number; critMul: number; st: number; crowd: number; boss: number }
+interface Stats { dmg: number; rof: number; mag: number; rld: number; pellets: number; critCh: number; critMul: number; st: number; crowd: number; boss: number; noJam: boolean }
 function baseStats(g: (typeof GUNS)[number]): Stats {
   const w: any = (WEAPON_DEFINITIONS as any)[g.key];
-  return { dmg: w.damage, rof: w.fireRate, mag: w.magazineSize, rld: w.reloadTime, pellets: w.bulletsPerShot, critCh: CRIT_CH, critMul: CRIT_MULT, st: 1, crowd: 1, boss: 1 };
+  return { dmg: w.damage, rof: w.fireRate, mag: w.magazineSize, rld: w.reloadTime, pellets: w.bulletsPerShot, critCh: CRIT_CH, critMul: CRIT_MULT, st: 1, crowd: 1, boss: 1, noJam: false };
 }
 function applyPicks(s: Stats, picks: Pick[]): Stats {
   const r = { ...s };
@@ -338,6 +369,7 @@ function applyPicks(s: Stats, picks: Pick[]): Stats {
     r.dmg *= p.dmg ?? 1; r.rof *= p.rof ?? 1; r.mag *= p.mag ?? 1; r.rld *= p.rld ?? 1;
     r.critCh += p.critCh ?? 0; r.critMul *= p.critMul ?? 1;
     r.st *= p.st ?? 1; r.crowd *= p.crowd ?? 1; r.boss *= p.boss ?? 1;
+    r.noJam = r.noJam || !!p.noJam;
   }
   r.mag = Math.max(1, Math.round(r.mag));
   return r;
@@ -361,6 +393,35 @@ function effDps(g: (typeof GUNS)[number], path: 'A' | 'B' | 'C' | 'MIX', level: 
   return base;
 }
 function ttk(hp: number, dps: number): number { return hp / dps; }
+
+// Phase 5 — KẸT NÒNG (player.ts): mỗi phát +0,4/fireRate_gốc nhiệt,
+// nguội 0,22/s trên cạn (coolMult=1); giữ cò ~5s là kẹt 1,5s, súng nào
+// cũng kẹt trừ đường có noJam (chỉ LUC C5, SUNG_MAY C5). Trận boss dài
+// (20-40s) bị giới hạn bởi heat; trận quái thường ngắn (2-3s/bầy) chưa
+// kịp kẹt nên §1/§2a/§2b (DPS burst) KHÔNG nhân heat, chỉ TTK boss (§2c/d/e).
+// Cân bằng nhiệt bền vững: bắn tỉ lệ f thời gian: f×(0,4×m−0,22) = (1−f)×0,22
+// → f* = 0,55/m (m = hệ số tốc bắn so với gốc). Nạp đạn đã cho nguội đủ
+// (f0 ≤ f*) thì không phạt thêm.
+function heatDuty(s: Stats, baseRof: number): number {
+  if (s.noJam) return 1;
+  const m = s.rof / baseRof;
+  const fStar = 0.22 / (0.4 * m);
+  const f0 = (s.mag / s.rof) / (s.mag / s.rof + s.rld);
+  if (fStar >= f0) return 1;
+  return fStar / f0;
+}
+// DPS boss có tính kẹt nòng (trận dài). Hệ cũ cũng kẹt như hệ mới (cùng
+// code player.ts) nên phía cũ dùng heatDuty với m=1 (hệ số ×2,24/×4,59 của
+// audit §4.2 được tính như dmg — nếu trong đó có tốc bắn thì phía cũ còn
+// yếu hơn, tức so sánh này đang thiên về phía cũ, an toàn).
+function bossDps(g: (typeof GUNS)[number], path: 'A' | 'B' | 'C' | 'MIX', level: number): number {
+  const s = applyPicks(baseStats(g), picksFor(g.id, path, level));
+  return sustDps(s) * critRatio(s) * s.st * s.boss * heatDuty(s, baseStats(g).rof);
+}
+function oldBossDps(g: (typeof GUNS)[number], mult: number): number {
+  const s = baseStats(g);
+  return sustDps(s) * critRatio(s) * mult * heatDuty(s, s.rof);
+}
 
 // ------------------------------------------------------------------ §1 DPS
 log('# SIM PHASE 0 — VŨ KHÍ ROGUELITE HƯỚNG C');
@@ -427,39 +488,39 @@ for (const g of GUNS) {
   }).join('/')).join('      ');
   log(`  ${pad(g.name, 14)}${cells}`);
 }
-log('### §2c TTK vs Boss (THỦY QUÁI, HP theo công thức audit §4.1) — DPS boss, BEST');
+log('### §2c TTK vs Boss (THỦY QUÁI, HP theo công thức audit §4.1) — DPS boss, BEST (đã tính kẹt nòng, phase 5)');
 log(`  ${pad('Súng', 14)}${NIGHTS.map((n) => `   đêm ${n} Lv1/Lv3/Lv5`).join('')}`);
 for (const g of GUNS) {
   const cells = NIGHTS.map((n) => [1, 3, 5].map((lv) => {
-    const best = Math.max(...(['A', 'B', 'C', 'MIX'] as const).map((p) => effDps(g, p, lv, 'boss')));
+    const best = Math.max(...(['A', 'B', 'C', 'MIX'] as const).map((p) => bossDps(g, p, lv)));
     return ttk(bossHp(n), best).toFixed(1);
   }).join('/')).join('      ');
   log(`  ${pad(g.name, 14)}${cells}`);
 }
-log('### §2d TTK boss đêm 10, Lv5, từng đường (để thấy nhánh crowd đánh đổi bao nhiêu vs boss)');
+log('### §2d TTK boss đêm 10, Lv5, từng đường (để thấy nhánh crowd đánh đổi bao nhiêu vs boss; đã tính kẹt nòng)');
 for (const g of GUNS) {
-  const row = (['A', 'B', 'C', 'MIX'] as const).map((p) => `${p}:${ttk(bossHp(10), effDps(g, p, 5, 'boss')).toFixed(1)}s`).join('  ');
+  const row = (['A', 'B', 'C', 'MIX'] as const).map((p) => `${p}:${ttk(bossHp(10), bossDps(g, p, 5)).toFixed(1)}s`).join('  ');
   log(`  ${pad(g.name, 14)}${row}`);
 }
 log('');
-log('### §2e Đối chiếu meta: TTK boss đêm 10, Lv5 BEST, với meta +40% và với full stack');
+log('### §2e Đối chiếu meta: TTK boss đêm 10, Lv5 BEST, với meta +40% và với full stack (đã tính kẹt nòng cả 2 phía)');
 log('  Full stack mới = nhánh × meta 1,4 × Ấn Sắt 1,2 × perk Đạn Nhồi Chặt 1,22 = ×2,05.');
-log('  Hệ cũ nâng tối đa: bare ×2,24; full stack ×4,59 (audit §4.2) → boss đêm 10 ~9s.');
+log('  Hệ cũ nâng tối đa: bare ×2,24; full stack ×4,59 (audit §4.2) — số trong bảng đã tính kẹt nòng cả 2 phía (phase 5).');
 log(`  ${pad('Súng', 14)} Lv5 bare | +meta40% | +full-stack | hệ cũ max bare | hệ cũ max full`);
 for (const g of GUNS) {
-  const best = Math.max(...(['A', 'B', 'C', 'MIX'] as const).map((p) => effDps(g, p, 5, 'boss')));
-  const l1 = effDps(g, 'A', 1, 'st');
+  const best = Math.max(...(['A', 'B', 'C', 'MIX'] as const).map((p) => bossDps(g, p, 5)));
   const t = (d: number) => ttk(bossHp(10), d).toFixed(1);
-  log(`  ${pad(g.name, 14)} ${t(best)}s | ${t(best * META_DMG)}s | ${t(best * FULL_STACK)}s | ${t(l1 * OLD_MAX_BARE)}s | ${t(l1 * OLD_MAX_FULL)}s`);
+  log(`  ${pad(g.name, 14)} ${t(best)}s | ${t(best * META_DMG)}s | ${t(best * FULL_STACK)}s | ${t(oldBossDps(g, OLD_MAX_BARE))}s | ${t(oldBossDps(g, OLD_MAX_FULL))}s`);
 }
-log('  Kiểm tra §6: Lv5 + full stack mới lệch vs hệ cũ max full (~9s) quá ±30% (6,3–11,7s) thì FLAG.');
+log('  Kiểm tra §6: Lv5 + full stack mới lệch vs hệ cũ max full quá ±30% thì FLAG.');
 for (const g of GUNS) {
-  const best = Math.max(...(['A', 'B', 'C', 'MIX'] as const).map((p) => effDps(g, p, 5, 'boss')));
+  const best = Math.max(...(['A', 'B', 'C', 'MIX'] as const).map((p) => bossDps(g, p, 5)));
   const tNew = ttk(bossHp(10), best * FULL_STACK);
-  const tOld = ttk(bossHp(10), effDps(g, 'A', 1, 'st') * OLD_MAX_FULL);
+  const tOld = ttk(bossHp(10), oldBossDps(g, OLD_MAX_FULL));
   const diff = ((tNew - tOld) / tOld) * 100;
   log(`  ${pad(g.name, 14)} mới ${tNew.toFixed(1)}s vs cũ ${tOld.toFixed(1)}s (${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%) ${Math.abs(diff) > 30 ? '<< FLAG lệch >30%' : 'OK'}`);
 }
+log('  Ghi chú phase 5 — TTK trên CẠN vs dưới NƯỚC: bảng trên tính kẹt nòng trên cạn (coolMult=1). Trận boss đêm 10 thật diễn ra ở sông: người chơi lúc đứng trên cạn (ket nong nhu sim) lúc bị húc xuống nước (coolMult=4, nguội nòng ×4, nòng không bao giờ nóng, duty ~1,0 — cơ chế có ý: game bảo \'Xuống nước cho nguội\'). TTK dưới nước ≈ TTK cạn × heatDuty. Súng Máy MIX: cạn 41,8s, nước 41,8s × 0,567 = 23,7s. Probe live đo (đã gỡ phước, đã fix vùng lửa đạn nổ nhánh): trên cạn 41,9s (DPS 369/s vs sim 336/s, +10%); dưới nước 26,2s / 22,7s / 23,3s / 23,1s — khớp cả hai đầu. Tỉ lệ mới/cũ (§2e) không đổi vì hệ cũ cũng kẹt nòng như hệ mới.');
 
 // ------------------------------------------------------------------ §3 Pacing XP
 log('');
@@ -591,7 +652,19 @@ log('## §6 Verdict tự động (đọc tay lại ở báo cáo)');
     const s = applyPicks(baseStats(g), picksFor(g.id, 'MIX', 5));
     const pulls = (Math.round(countPerNight(20) * 0.6) * avgHpPerKill(20)) / (s.dmg * s.pellets * critRatio(s) * s.st) / HIT_RATE;
     const cost = Math.max(0, pulls * 0.75 - countPerNight(20) * AMMO_DROP_RATE * 100) * AMMO_PRICE;
-    if (cost / NIGHT_INCOME[20] > 0.4) { log(`  FLAG đạn đêm 20 (đã giảm nhẹ): ${g.name} tốn $${fmt(cost)} = ${(cost / NIGHT_INCOME[20] * 100).toFixed(0)}% thu nhập đêm 20`); flags++; }
+    if (cost / NIGHT_INCOME[20] > 0.4) {
+      log(`  FLAG đạn đêm 20 (đã giảm nhẹ): ${g.name} tốn $${fmt(cost)} = ${(cost / NIGHT_INCOME[20] * 100).toFixed(0)}% thu nhập đêm 20`);
+      // Phase 5, ghi chu (khong doi luat FLAG): §4 la mo hinh CAN TREN DON
+      // MUC TIEU — moi vien dan chi tinh giet 1 muc tieu, bo qua dmg AoE/
+      // xuyen/nhay len bay. Sung May MIX co he so bay 1,625 nen so thuc te
+      // ~$306 = 8% (13.294/1,625 vien, cung kich ban giam nhe); ke ca giu
+      // mo hinh don muc tieu, mod Tui dan lon (+25% dan roi, phase 4) dua
+      // ve $1.303 = 35% < 40%. FLAG nay la canh bao mo hinh, khong phai vo
+      // kinh te — chi xay ra khi one-trick Sung May MIX, solo 60% kill,
+      // khong doi sung/khong mod/khong nho thap/cho/min.
+      log('    (ghi chú phase 5: §4 là cận trên ĐƠN MỤC TIÊU — Súng Máy MIX có hệ số bầy 1,625 nên thực tế ~$306 = 8%; với mod Túi đạn lớn (+25% đạn rơi) thì ngay cả mô hình đơn mục tiêu cũng về $1.303 = 35% < 40%. Chỉ one-trick solo 60% kill, không đổi súng/không mod mới chạm ngưỡng.)');
+      flags++;
+    }
   }
   log(`  Tổng FLAG: ${flags}`);
 }

@@ -262,10 +262,11 @@ export class WeaponInstance {
   activeReloadAttempted: boolean = false;
   activeReloadBonus: boolean = false;
   heatLevel: number = 0; // 0..1 — nhiet Sung May: +0,055/phat, giam 0,28/s.
-  // R-A#4: KHONG phai co che chet — khi Sung May thuc tinh (Lv.5) ma
-  // heatLevel >= 0,7 thi dan thanh dan no (player.ts:486). Khong co hinh
-  // phat qua nhiet (khong khoa co, khong giam DPS): chi la cong tac mo dan
-  // no, nen dung tuong la "Overheat" de hieu lam. KHONG xoa 3 dong nay.
+  // R-A#4: KHONG phai co che chet — heatLevel chi la cong tac mo dan no
+  // cua Sung May nhanh A (frame.explosiveRounds, player.ts: dan no khi
+  // heatLevel >= 0,7 o A2, luon no tu A3). Huong C phase 5: hieu ung dan no
+  // Thuc tinh cu (R58 khi nong, bat ke nhanh) da go. Khong co hinh phat
+  // qua nhiet (khong khoa co, khong giam DPS). KHONG xoa 3 dong nay.
   shotCounter: number = 0;
 
   constructor(type: WeaponType, isUnlocked: boolean = false, initialReserve: number = 100) {
@@ -279,11 +280,15 @@ export class WeaponInstance {
     this.isUnlocked = isUnlocked;
   }
 
-  /** Huong C phase 4: Thuc tinh = khung dat Lv.5 (4 pick nhanh) — thay cho
-   *  he nang cap 6 chi so cu (stats da bo; truoc phase 4 isAwakened chi
-   *  dung stats nen luon false tu khi shop het ban nang cap o phase 3).
-   *  Cac hieu ung Thuc tinh cu (Luc ban doi, Set nhay 5, M79 +25% no...)
-   *  gio mo lai khi khung len Lv.5. */
+  /** Huong C phase 5: Thuc tinh = khung dat Lv.5 (4 pick nhanh) — CHI la
+   *  co danh dau cap (dung cho check + UI vong sang nong sung). Cac hieu
+   *  ung Thuc tinh cu (Luc ban doi, Hoa Cai lua xanh, Truong nay dan,
+   *  M79 +25% no + chum no phu, Set nhay 5 + vong xoay, Ban Ca Void Prism,
+   *  Sung May dan no R58) da GO HET o phase 5 vi chung cong don / tang
+   *  mien phi cho nhanh Lv.5 moi; hieu ung Thuc tinh gio CHI nam trong
+   *  pick tier 5 cua tung nhanh (frame_effects.ts). Phun Dau "Blue
+   *  Napalm" va 4 sung Hon chi co TEN Thuc tinh cu, khong co code hieu
+   *  ung nao — khong co gi de go. */
   get isAwakened(): boolean {
     return this.upgradeLevel >= 5;
   }

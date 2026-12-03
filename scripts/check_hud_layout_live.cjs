@@ -172,6 +172,18 @@ async function runViewport(page, vp, W, H) {
   if (!await waitChapterGone(page)) fail(`${vp}: chapter card khong mat sau 20s (game co the ket thuc som?)`);
   await sleep(500);
 
+  // Weapon C (draft khi deploy, co chu y): dialog draft mo ngay sau deploy,
+  // HUD an (body overlay-open) nen #questMenuHeader rect 0x0 — click doi
+  // mai cung timeout. Chon 1 draft truoc khi do panel (nhu nguoi choi that).
+  const draftOpen = await page.evaluate(() => {
+    const d = document.querySelector('#framePickDialog');
+    return !!d && !d.hasAttribute('hidden') && getComputedStyle(d).display !== 'none';
+  });
+  if (draftOpen) {
+    await page.evaluate(() => { const d = document.querySelector('#framePickDialog'); const b = d && d.querySelector('button'); if (b) b.click(); });
+    await sleep(1200);
+  }
+
   // QUEST mac dinh + cuon day (hint phai an).
   await page.click('#questMenuHeader'); await sleep(700);
   await expect('quest', await pillProbe(page, { hintSel: '#questScrollHint', containerSel: '#questMenuBody', rowSel: '.quest-item, .quest-group-header' }), 'quest');
