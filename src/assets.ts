@@ -138,9 +138,14 @@ export class GameAssets {
       30 hang x 8 cot / bang anim nhu v11 nen dung chung co `heroV11` + bang
       HERO_V11_* o player.ts; chi khac diem tay (handByDir) + chan dung. */
   pixelHeroV12: SpriteSheetMeta;
-  /** Dam dong + Nguoi la v10 ve tay: sheet 64x64 chat 5x4 (mat x9, toc roi x4, tre con x2, dan quan x2, nguoi la x3) */
+  /** Dam dong + Nguoi la v12 (redraw-chars): sheet 64x64 luoi 5x4, ve moi
+      (mat 0-7, toc roi x4, kid x2, militia x2, stranger x3) — giu nguyen
+      layout + CROWD_* o villagers.ts de drawCrowdFace dung duoc. */
   pixelCrowdSheet: SpriteSheetMeta;
-  /** Ba Ngoai v10 ve tay (sit0/sit1 + chan dung) — chi dung chan dung cho khung thoai */
+  /** Ba Ngoai v12 (redraw-chars): sheet 12 hang x 8 cot nhu 10 sheet ten
+      rieng khac; chi dung chan dung cho khung thoai — o (col 2, row 0) ve
+      rieng chan dung bust nen game.ts (drawImage(gImg, 128, 0, 64, 64, …))
+      khong can sua. */
   pixelGrandmaSheet: SpriteSheetMeta;
   pixelZombieSheets: Record<ZombieType, SpriteSheetMeta>;
   pixelBossTyrantSheet: SpriteSheetMeta;
@@ -271,10 +276,13 @@ export class GameAssets {
     // Hero v12 (redraw-chars): cung layout 8x30, thay v11 lam sheet VANGUARD; v11 GIU LAI de co duong ve.
     this.pixelHeroV12 = loadSheet('/assets/pixel/hero_v12.png', 64, 64, 8, 30, () => this.finishHeroV12Sheet());
 
-    // Dam dong + Nguoi la v10 ve tay (bake PNG tu pxl, chi blit)
-    this.pixelCrowdSheet = loadSheet('/assets/pixel/npc_crowd.png', 64, 64, 5, 4);
-    // Ba Ngoai v10 ve tay: sheet 64x64 (3x1: sit0, sit1, portrait) — chan dung khung thoai
-    this.pixelGrandmaSheet = loadSheet('/assets/pixel/npc_grandma.png', 64, 64, 3, 1);
+    // Dam dong + Nguoi la v12 (redraw-chars): ve moi, giu layout 5x4 cu.
+    this.pixelCrowdSheet = loadSheet('/assets/pixel/npc_crowd_v12.png', 64, 64, 5, 4);
+    // Ba Ngoai v12 (redraw-chars): 12 hang x 8 cot; chan dung thoai o (2, 0).
+    this.pixelGrandmaSheet = loadSheet('/assets/pixel/npc_ba_ngoai_v12.png', 64, 64, 8, 12);
+    // NPC ten rieng v12 (8 dan + Ba Tu/Chu Sau): 12 hang x 8 cot, load luoi
+    // trong villagers.ts (folkSheet) nhu npc_girl/npc_roles cu; khong load
+    // o day de tranh load doi. npc_roles/girl v12 cung doi duong dan o do.
 
     this.pixelProps = {
       barrelFuel: loadImage('/assets/pixel/prop_barrel_fuel.png'),
