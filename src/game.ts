@@ -1361,6 +1361,7 @@ export class Game {
   private portraitGateEl: HTMLDialogElement | null = null;
   private scratchNeighbors: Zombie[] = [];
   private scratchQuery: Zombie[] = [];
+  private scratchReflZombies: Zombie[] = [];
   private playerPosScratch = { x: 0, y: 0 };
 
   constructor(canvas: HTMLCanvasElement) {
@@ -19330,12 +19331,28 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.playerPosScratch.y = this.player.y;
     const rctx = this.waterRenderer.beginCapture((c) => this.camera.applyTransform(c));
     this.player.renderReflection(rctx, this.assets);
+    // Perf (lag 2026-12-03): phan chieu quai chi 16 con gan nguoi choi nhat
+    // (nhu cay cap 8, vat cap 12). Truoc day khong cap — dem 60 quai ve lai
+    // 60 sprite vao buffer moi khung (~0,19ms JS + 60 drawImage, bench
+    // renderReflection x60 vs x16); bong quai xa trong nuoc toi gan nhu
+    // khong thay nen cap 16 khong doi hinh anh.
+    const reflZ = this.scratchReflZombies;
+    reflZ.length = 0;
     for (let i = 0; i < this.zombies.length; i++) {
       const z = this.zombies[i];
-      if (!z.isDead && this.camera.isVisible(z.x, z.y, z.radius + 70)) {
-        z.renderReflection(rctx, this.assets);
-      }
+      if (!z.isDead && this.camera.isVisible(z.x, z.y, z.radius + 70)) reflZ.push(z);
     }
+    if (reflZ.length > 16) {
+      const px = this.player.x;
+      const py = this.player.y;
+      reflZ.sort((a, b) => {
+        const da = (a.x - px) * (a.x - px) + (a.y - py) * (a.y - py);
+        const db = (b.x - px) * (b.x - px) + (b.y - py) * (b.y - py);
+        return da - db;
+      });
+      reflZ.length = 16;
+    }
+    for (let i = 0; i < reflZ.length; i++) reflZ[i].renderReflection(rctx, this.assets);
     for (const c of this.parallax.campfires) {
       if (this.camera.isVisible(c.x, c.y, 60)) {
         this.terrain.renderCampfireReflection(rctx, c, this.assets);
