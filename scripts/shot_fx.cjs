@@ -170,6 +170,32 @@ const SETUPS = {
     if (g.particles.spawnDirtBurst) g.particles.spawnDirtBurst(x, y);
     return { x: Math.round(x), y: Math.round(y) };
   },
+  // G4: no thuong / no doc / cryo — truoc: sheet + 42/38 hat vuong;
+  // sau: chi sheet + khoi + shockwave + decal.
+  explosion: () => {
+    const g = window.game;
+    const p = g.player;
+    const x = p.x + 120;
+    const y = p.y - 20;
+    g.particles.spawnExplosion(x, y, 150, false);
+    return { x: Math.round(x), y: Math.round(y) };
+  },
+  toxic: () => {
+    const g = window.game;
+    const p = g.player;
+    const x = p.x + 120;
+    const y = p.y - 20;
+    g.particles.spawnExplosion(x, y, 150, true);
+    return { x: Math.round(x), y: Math.round(y) };
+  },
+  cryo: () => {
+    const g = window.game;
+    const p = g.player;
+    const x = p.x + 120;
+    const y = p.y - 20;
+    g.particles.spawnCryoBurst(x, y, 190);
+    return { x: Math.round(x), y: Math.round(y) };
+  },
 };
 
 // name, viewport, [setup...] (setup chay tuan tu truoc khi chup)
@@ -184,10 +210,16 @@ const SHOTS = [
   // G3: poof + dirt NGAY (phai truoc shot dem — night khong quay lai ngay duoc)
   { name: 'poof-day-1280', vp: '1280', setups: [['poof']] },
   { name: 'dirt-day-1280', vp: '1280', setups: [['dirt']] },
+  // G4: no thuong / no doc / cryo (ngay)
+  { name: 'explosion-day-1280', vp: '1280', setups: [['explosion']] },
+  { name: 'toxic-day-1280', vp: '1280', setups: [['toxic']] },
+  { name: 'cryo-day-1280', vp: '1280', setups: [['cryo']] },
+  { name: 'explosion-day-844', vp: '844', setups: [['explosion']] },
   { name: 'muzzle-tesla-night-1280', vp: '1280', setups: [['night'], ['muzzle', 5]] },
   { name: 'muzzle-railgun-night-1280', vp: '1280', setups: [['night'], ['muzzle', 6]] },
   { name: 'poof-night-1280', vp: '1280', setups: [['night'], ['poof']] },
   { name: 'dirt-night-1280', vp: '1280', setups: [['night'], ['dirt']] },
+  { name: 'explosion-night-1280', vp: '1280', setups: [['night'], ['explosion']] },
   { name: 'muzzle-pistol-day-844', vp: '844', setups: [['muzzle', 0]] },
   { name: 'hitspark-day-844', vp: '844', setups: [['hitSpark', false]] },
   { name: 'poof-day-844', vp: '844', setups: [['poof']] },
@@ -240,7 +272,7 @@ async function main() {
             await sleep(3500); // cho banner DEM 1 tan + modal phuoc hien (neu co)
             await dismissModals(page);
             await sleep(500);
-          } else if (fn === 'hitSpark' || fn === 'poof' || fn === 'dirt') {
+          } else if (fn === 'hitSpark' || fn === 'poof' || fn === 'dirt' || fn === 'explosion' || fn === 'toxic' || fn === 'cryo') {
             // Tinh clip TRUOC khi spawn (tia lua chi song ~0,5s, headless cham).
             const scr = await page.evaluate(() => {
               const g = window.game;
@@ -255,7 +287,10 @@ async function main() {
             // chi 3-8 FPS, tuoi game ~0,15-0,4x thoi gian thuc nen sleep khong on dinh):
             // hitSpark 0,25s (khung ~7/16), poof 0,42s (khung ~5/10, dam khoi lon nhat),
             // dirt 0,38s (khung ~4-5/9, cum dat + bui lon nhat).
-            const targetAge = fn === 'poof' ? 0.42 : fn === 'dirt' ? 0.38 : 0.25;
+            // explosion 0,2s (khung 5/16, cau lua lon nhat — de so sanh hat vuong);
+            // cryo 0,32s (giua 0,64s, khung ~8/16); toxic 0,8s (giua 1,6s).
+            const targetAge = fn === 'poof' ? 0.42 : fn === 'dirt' ? 0.38
+              : fn === 'explosion' ? 0.2 : fn === 'cryo' ? 0.32 : fn === 'toxic' ? 0.8 : 0.25;
             await page.evaluate((age) => {
               const g = window.game;
               for (const v of g.particles.spriteVfx) v.age = age;

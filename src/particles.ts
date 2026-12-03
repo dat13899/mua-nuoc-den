@@ -336,22 +336,9 @@ export class ParticleSystem {
       alpha: 0.95,
     });
 
-    const colors = ['#e0f2fe', '#7dd3fc', '#38bdf8', '#ece4d2'];
-    for (let i = 0; i < 38; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const speed = MathUtils.randomRange(70, 340);
-      this.particles.push({
-        x,
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        radius: MathUtils.randomRange(3, 8),
-        color: colors[i % colors.length],
-        alpha: 1.0,
-        decay: MathUtils.randomRange(0.8, 1.8),
-        isDead: false,
-      });
-    }
+    // G4 fx-pixelfx: bo 38 hat bang vuong tu code — sheet cryo pixelfx
+    // (16 khung) + shockwave + vet bang tren dat da du; hat vuong lam
+    // hieu ung roi rac, khong dong bo voi sheet.
     this.addBloodDecal(x, y, radius * 0.6, 'rgba(56, 189, 248, 0.25)');
   }
 
@@ -554,28 +541,9 @@ export class ParticleSystem {
       alpha: 0.95,
     });
 
-    const colors = isToxic
-      ? ['#4ade80', '#22c55e', '#bef264', '#ece4d2']
-      : ['#f59e0b', '#ef4444', '#fde047', '#fb923c', '#ece4d2'];
-
-    for (let i = 0; i < 42; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const speed = MathUtils.randomRange(80, 420);
-      const color = colors[Math.floor(Math.random() * colors.length)];
-
-      this.particles.push({
-        x,
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        radius: MathUtils.randomRange(4, 12),
-        color,
-        alpha: 1.0,
-        decay: MathUtils.randomRange(1.3, 2.6),
-        isDead: false,
-      });
-    }
-
+    // G4 fx-pixelfx: bo 42 hat lua vuong tu code — sheet pixelfx
+    // (explosion/toxic 16 khung) + khoi mem + shockwave + vet chay da du;
+    // hat vuong lam hieu ung roi rac, khong dong bo voi sheet.
     for (let i = 0; i < 18; i++) {
       const angle = Math.random() * Math.PI * 2;
       const speed = MathUtils.randomRange(25, 110);
