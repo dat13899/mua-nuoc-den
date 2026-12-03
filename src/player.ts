@@ -389,13 +389,19 @@ export class Player {
     }
 
     // Update 6-node Verlet scarf / fuel hose / telemetry cable from operator neck/shoulder in 3/4 view
-    const facingSign = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
-    // Khăn rằn tail streams from the neck knot of the folk sprite
-    const shoulderX = this.x - facingSign * 8;
-    const shoulderY = this.y + this.scarfAnchorDy;
-    const windX = Math.cos(this.animClock * 1.9) * 0.25 - this.velX * 0.009;
-    const windY = Math.sin(this.animClock * 2.3) * 0.2 - this.velY * 0.006;
-    this.verletScarf.update(shoulderX, shoulderY, this.animClock, windX, windY);
+    // Audit-scene2x 3b: VANGUARD dung sheet v11 (khan da bake trong sheet,
+    // render bo qua ribbon) nen KHONG cap nhat Verlet — cac operator khac
+    // (sheet folk) van cap nhat vi ribbon cua ho co ve. renderRibbon tu
+    // guard !initialized nen khong bao gio ve ribbon cu.
+    if (this.operator.id !== 'VANGUARD') {
+      const facingSign = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
+      // Khăn rằn tail streams from the neck knot of the folk sprite
+      const shoulderX = this.x - facingSign * 8;
+      const shoulderY = this.y + this.scarfAnchorDy;
+      const windX = Math.cos(this.animClock * 1.9) * 0.25 - this.velX * 0.009;
+      const windY = Math.sin(this.animClock * 2.3) * 0.2 - this.velY * 0.006;
+      this.verletScarf.update(shoulderX, shoulderY, this.animClock, windX, windY);
+    }
     // speedMultiplier and slippingOnIce are set by Game from the ground each frame and read by move();
     // resetting them here (after Game set them, before move ran) used to cancel every terrain slow
   }
@@ -526,7 +532,9 @@ export class Player {
       weapon.finishReload();
     }
     this.muzzleFlashTimer = 0.065;
-    this.shootAnimTimer = 0.167; // 4 frames @ 24 FPS
+    // Audit-scene2x 3c: shoot v11 = 2 khung x 60ms = 0,12s (truoc 0,167s
+    // thua ke tu v10 4 khung @ 24 FPS nen khung 2 keo dai ~47ms).
+    this.shootAnimTimer = 0.12;
     // Heat per shot scales with fire rate, so any gun held down jams after about five seconds
     this.barrelHeat = Math.min(1, this.barrelHeat + 0.4 / Math.max(1, weapon.config.fireRate));
     if (this.heatJams && this.barrelHeat >= 1 && !frame?.noJam) {
@@ -1282,7 +1290,8 @@ export class Player {
     }
     if (this.hurtFlashTimer > 0) return idx('hurt', 0);
     if (this.shootAnimTimer > 0) {
-      const el = Math.max(0, 0.167 - this.shootAnimTimer);
+      // Audit-scene2x 3c: 0,12s = 2 khung x 60ms (khop shootAnimTimer).
+      const el = Math.max(0, 0.12 - this.shootAnimTimer);
       return idx('shoot', Math.min(1, Math.floor((el * 1000) / HERO_V11_MS.shoot)));
     }
     if (this.wadeDepth > 0) {
