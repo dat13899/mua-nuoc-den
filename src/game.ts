@@ -429,6 +429,9 @@ export class Game {
   private requestChainRound = 1;
   private macheteT = 0;
   private macheteAng = 0;
+  /** Hero v11: don danh can chien cho toi khung hitFrame (khung 2, ~140ms sau
+      khi vung) moi tinh trung — truoc day danh trung ngay khi vung. */
+  private meleePending: { at: number; id: MeleeId; ang: number; finisher: boolean } | null = null;
   /** Vũ khí cận chiến: mon duy nhat cua run (draft dau run — xem
    *  openMeleeDraft; Huong C phase 4 bo ban + nang cap trong shop). */
   meleeEquip: MeleeId = 'DAO_RUA';
@@ -7198,6 +7201,7 @@ export class Game {
         this.meleeEquip = id as MeleeId;
         this.meleeCombo = 0;
         this.meleeComboT = 0;
+        this.meleePending = null;
         this.sound.playQuestReward();
         this.particles.spawnFloatingText(
           `CẦM DAO: ${MELEE[id as MeleeId].name} (chuột phải để chém)`,
@@ -9427,7 +9431,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (this.input.consumeDrink()) this.tryDrinkCoconut();
     if (this.input.consumeHook()) this.throwHook();
-    if (this.input.consumeTorch() && this.terrain.delta) this.torches.throwTorch(this.torchCtx());
+    if (this.input.consumeTorch() && this.terrain.delta) {
+      this.player.throwAnimT = 0.24; // Hero v11: anim throw 3 khung x 80ms
+      this.torches.throwTorch(this.torchCtx());
+    }
     if (this.input.consumeMap() && this.terrain.delta) { this.bigMap = !this.bigMap; document.body.classList.toggle('big-map-open', this.bigMap); }
     if (this.input.consumeMark() && this.terrain.delta) {
       const near = this.marks.findIndex((m) => Math.hypot(m.x - this.player.x, m.y - this.player.y) < 60);
@@ -9782,6 +9789,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       return;
     }
     this.player.grenades--;
+    this.player.throwAnimT = 0.24; // Hero v11: anim throw 3 khung x 80ms
     const target = this.input.hasMouseMoved
       ? this.camera.screenToWorld(this.input.mouseX, this.input.mouseY)
       : {
@@ -14307,9 +14315,27 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.meleeCombo = this.meleeComboT > 0 ? this.meleeCombo + 1 : 1;
     this.meleeComboT = m.cd + 0.5;
     const finisher = id === 'MA_TAU' && this.meleeCombo % 3 === 0;
+    // Hero v11: anim melee 4 khung x 70ms; damage cho toi khung hitFrame 2
+    // (~140ms) moi tinh — ve vet chem + tieng vung van chay ngay.
+    p.meleeAnimT = 0.28;
+    p.meleeAnimDur = 0.28;
+    this.meleePending = { at: this.runClock + 0.14, id, ang: p.aimAngle, finisher };
+    // A blade swing is quiet: no noiseT, nests sleep on
+    this.sound.playSwing(id === 'BUA' || id === 'GAY');
+  }
+
+  /** Hero v11: phan trung cua 1 cu chem — chay dung khung hitFrame 2.
+      Lay goc/combo/finisher tu luc vung (nguoi choi co the doi huong sau do).
+      Phan nay truoc day nam trong swingMachete (danh trung ngay khi vung). */
+  private applyMeleeHit(mp: { id: MeleeId; ang: number; finisher: boolean }) {
+    const p = this.player;
+    if (p.isDead) return;
+    const id = mp.id;
+    const m = MELEE[id];
+    const finisher = mp.finisher;
     let hits = 0;
-    const ca = Math.cos(p.aimAngle);
-    const sa = Math.sin(p.aimAngle);
+    const ca = Math.cos(mp.ang);
+    const sa = Math.sin(mp.ang);
     for (const z of this.zombieGrid.queryInto(p.x, p.y, m.reach + 50, this.scratchTrap)) {
       if (z.isDead || z.emergeTimer > 0) continue;
       const dx = z.x - p.x;
@@ -14321,7 +14347,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (along < 0 || along > m.reach + z.radius * 0.5 || perp > 16 + z.radius * 0.6) continue;
       } else {
         if (d > m.reach + z.radius * 0.5) continue;
-        let da = Math.atan2(dy, dx) - p.aimAngle;
+        let da = Math.atan2(dy, dx) - mp.ang;
         da = Math.atan2(Math.sin(da), Math.cos(da));
         if (Math.abs(da) > m.arc) continue;
       }
@@ -14354,9 +14380,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else this.particles.spawnBloodSpurt(z.x, z.y - 10, Math.atan2(dy, dx), 5, false);
     }
     // The same sweep mows tall grass
-    this.tallGrass?.mow(p.x, p.y, p.aimAngle, 64);
-    // A blade swing is quiet: no noiseT, nests sleep on
-    this.sound.playSwing(id === 'BUA' || id === 'GAY');
+    this.tallGrass?.mow(p.x, p.y, mp.ang, 64);
     for (const n of this.hornetNests) if (n.state === 'HANG' && Math.hypot(n.x - p.x, n.y - p.y) < m.reach + 20) this.dropNest(n);
     if (hits) {
       this.sound.playSlash(id === 'BUA' || finisher);
@@ -14377,6 +14401,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const len = Math.hypot(tx, ty) || 1;
     this.hook = { x: this.player.x, y: this.player.y, dx: tx / len, dy: ty / len, phase: 'OUT', zombie: null, drift: null, heavy: false, travelled: 0 };
     this.hookCd = 3;
+    this.player.throwAnimT = 0.24; // Hero v11: anim throw 3 khung x 80ms
     this.sound.playReload();
   }
 
@@ -14385,6 +14410,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.macheteCd = Math.max(0, this.macheteCd - dt);
     this.meleeComboT = Math.max(0, this.meleeComboT - dt);
     this.macheteT = Math.max(0, this.macheteT - dt);
+    // Hero v11: toi khung hitFrame (140ms sau khi vung) moi tinh trung
+    if (this.meleePending && this.runClock >= this.meleePending.at) {
+      const mp = this.meleePending;
+      this.meleePending = null;
+      this.applyMeleeHit(mp);
+    }
     this.bellT = Math.max(0, this.bellT - dt);
     const h = this.hook;
     if (!h) return;
@@ -17541,6 +17572,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   private tryContextInteract() {
+    this.player.interactAnimT = 0.4; // Hero v11: anim interact 2 khung x 200ms
     if (this.tryDeltaInteract()) return;
     if (this.tryVillageInteract()) return;
     const pylon = this.terrain.findNearestShockPylon(this.player.x, this.player.y, 95);

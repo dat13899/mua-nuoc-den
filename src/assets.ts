@@ -17,6 +17,11 @@ export interface SpriteSheetMeta {
       Mac dinh = tam khung. Lay tu pixelfx pivot trong fx_manifest.json. */
   pivotX?: number;
   pivotY?: number;
+  /** Hero v11 sheet (30 rows x 8 cols, S/E/N x 10 anims): resolver o player.ts
+      dung bang anim rieng thay vi layout 2 hang cu; hand theo huong. */
+  heroV11?: boolean;
+  /** Diem tay cam sung theo huong (sheet px, goc tren-trai) — tu hero_v11.json points.hand */
+  handByDir?: { S: { x: number; y: number }; E: { x: number; y: number }; N: { x: number; y: number } };
   /** Solid-colour silhouettes of the whole sheet (code-drawn sheets only) for hit flash and status tints */
   tints?: Partial<Record<'white' | 'ice' | 'fire' | 'mud' | 'blood' | 'soot', HTMLCanvasElement>>;
 }
@@ -126,6 +131,9 @@ export class GameAssets {
   pixelOperatorSheets: Record<OperatorId, SpriteSheetMeta>;
   /** Sprite 64x64 nhan vat chinh ve tay v10 (dau+non v8, than v9) — ghi de VANGUARD trong useRiverFolkArt */
   pixelHeroV10: SpriteSheetMeta;
+  /** Hero v11: sheet PNG 64x64 (30 hang x 8 cot, 10 anim x 3 huong S/E/N) —
+      thay v10 lam sheet VANGUARD; v10 GIU LAI de co duong ve. */
+  pixelHeroV11: SpriteSheetMeta;
   /** Dam dong + Nguoi la v10 ve tay: sheet 64x64 chat 5x4 (mat x9, toc roi x4, tre con x2, dan quan x2, nguoi la x3) */
   pixelCrowdSheet: SpriteSheetMeta;
   /** Ba Ngoai v10 ve tay (sit0/sit1 + chan dung) — chi dung chan dung cho khung thoai */
@@ -254,6 +262,8 @@ export class GameAssets {
 
     // Hero v10 ve tay: sheet 64x64 (8x2: row0 di x8, row1 idle x4 + dash + ban + hit) — tints + portrait build khi anh load xong
     this.pixelHeroV10 = loadSheet('/assets/pixel/hero_v10.png', 64, 64, 8, 2, () => this.finishHeroSheet());
+    // Hero v11: sheet PNG 64x64 (8x30: 10 anim x 3 huong) — tints + portrait + hand theo huong khi anh load xong
+    this.pixelHeroV11 = loadSheet('/assets/pixel/hero_v11.png', 64, 64, 8, 30, () => this.finishHeroV11Sheet());
 
     // Dam dong + Nguoi la v10 ve tay (bake PNG tu pxl, chi blit)
     this.pixelCrowdSheet = loadSheet('/assets/pixel/npc_crowd.png', 64, 64, 5, 4);
@@ -307,6 +317,37 @@ export class GameAssets {
     }
   }
 
+  /** Build tints + chan dung VANGUARD + tay cam sung theo huong cho sheet hero v11
+      (goi khi anh load xong / khi dung). So tay/hand/neck tu hero_v11.json:
+      anchor (32,61), hand S(28,47) E(44,40) N(44,40), co y~34. */
+  finishHeroV11Sheet() {
+    const sheet = this.pixelHeroV11;
+    if (!sheet || !GameAssets.isReady(sheet.img)) return;
+    if (!sheet.tints) {
+      sheet.tints = buildSheetTints(sheet.img);
+      sheet.heroV11 = true;
+      sheet.handByDir = { S: { x: 28, y: 47 }, E: { x: 44, y: 40 }, N: { x: 44, y: 40 } };
+      // Mac dinh = tay huong S (handX lech tu tam frame, nhu finishHeroSheet)
+      sheet.handX = 28 - 32;
+      sheet.handY = 47;
+      sheet.neckY = 34;
+    }
+    const pc = document.createElement('canvas');
+    pc.width = 16;
+    pc.height = 16;
+    const pctx = pc.getContext('2d');
+    if (pctx) {
+      pctx.fillStyle = '#6f9a4a';
+      pctx.fillRect(0, 0, 16, 16);
+      // Idle S frame o row 0 col 0: (0,0); crop dau+vai 52x52
+      pctx.drawImage(sheet.img, 6, 0, 52, 52, 0, 1, 16, 16);
+      const url = pc.toDataURL();
+      folkPortraits['VANGUARD'] = url;
+      const hudImg = document.getElementById('hudOpPortrait') as HTMLImageElement | null;
+      if (hudImg) hudImg.src = url;
+    }
+  }
+
   /** Build tints (hit flash / dong bang / chay) + thumbnail codex cho sheet zombie v2 khi anh load xong — nhu finishHeroSheet. */
   finishZombieSheets() {
     if (this.zombieTintsDone) return;
@@ -333,9 +374,10 @@ export class GameAssets {
 
   useRiverFolkArt() {
     this.pixelOperatorSheets = buildFolkSheets();
-    // Hero v10 ve tay (ghi de sheet code-drawn cua VANGUARD)
-    this.pixelOperatorSheets['VANGUARD'] = this.pixelHeroV10;
-    this.finishHeroSheet();
+    // Hero v11 (ghi de sheet code-drawn cua VANGUARD); v10 giu lai trong
+    // pixelHeroV10 de co duong ve (chi can doi 2 dong nay lai).
+    this.pixelOperatorSheets['VANGUARD'] = this.pixelHeroV11;
+    this.finishHeroV11Sheet();
     buildHeldGuns(['PISTOL', 'SHOTGUN', 'RIFLE', 'GRENADE_LAUNCHER', 'FLAMETHROWER', 'TESLA_CANNON', 'RAILGUN', 'MINIGUN', 'ROGUE_SHOTGUN', 'ROGUE_RIFLE', 'ROGUE_DUAL', 'ROGUE_CROSSBOW']);
     // Zombie v2 ve tay: sheet PNG 64x64 da load o constructor (khong dung buildDrownedSheets ve bang code nua)
     this.finishZombieSheets();

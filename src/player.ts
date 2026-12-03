@@ -16,6 +16,29 @@ import { VerletChain } from './kinematics';
 import { drawContactShadow, drawPixelLine, snapWorldPx } from './palette';
 import { FOLK_FRAME, heldGuns, GUN_ANGLES } from './sprite_gen';
 
+/** Hero v11 sheet (hero_v11.json): 10 anim x 3 huong S/E/N, khung 64x64, 8 cot.
+    Hang = co so + (S:0, E:5, N:10); frame tuyet doi = row*8 + col. */
+export type HeroV11Dir = 'S' | 'E' | 'N';
+const HERO_V11_ROWS: Record<string, number> = {
+  idle: 0, walk: 1, shoot: 2, hurt: 3, die: 4,
+  melee: 15, dash: 16, wade: 17, throw: 18, interact: 19,
+};
+const HERO_V11_DIR_OFF: Record<HeroV11Dir, number> = { S: 0, E: 5, N: 10 };
+const HERO_V11_FRAMES: Record<string, number> = {
+  idle: 4, walk: 8, shoot: 2, hurt: 1, die: 5,
+  melee: 4, dash: 3, wade: 6, throw: 3, interact: 2,
+};
+/** ms/khung — giong JSON (idle 180, walk 90, shoot 60, hurt 120, die 120,
+    melee 70, dash 60, wade 120, throw 80, interact 200). */
+const HERO_V11_MS: Record<string, number> = {
+  idle: 180, walk: 90, shoot: 60, hurt: 120, die: 120,
+  melee: 70, dash: 60, wade: 120, throw: 80, interact: 200,
+};
+/** Tong thoi gian 1 luot anim khong loop (ms) */
+const HERO_V11_DUR: Record<string, number> = {
+  shoot: 120, hurt: 120, die: 600, melee: 280, dash: 180, throw: 240,
+};
+
 export class Player {
   x: number = 0;
   y: number = 0;
@@ -121,6 +144,15 @@ export class Player {
   hurtFlashTimer: number = 0;
   muzzleFlashTimer: number = 0;
   shootAnimTimer: number = 0;
+  /** Hero v11: thoi gian con lai cua anim melee/throw/interact (s) — game.ts dat
+      khi vung dao / nem / tuong tac; resolver doc de chon khung. */
+  meleeAnimT: number = 0;
+  meleeAnimDur: number = 0.28;
+  throwAnimT: number = 0;
+  interactAnimT: number = 0;
+  /** Hero v11: moc thoi gian chet (performance.now, ms) — render() ve anim die
+      trong 0.6s sau khi chet roi moi an han (update() dung som khi isDead). */
+  deathAtMs: number = 0;
   animClock: number = 0;
   recoilOffset: number = 0;
   /** 0..1: rises with every shot, cools off; a hot barrel smokes and then glows red */
@@ -341,6 +373,9 @@ export class Player {
     if (this.hurtFlashTimer > 0) this.hurtFlashTimer -= dt;
     if (this.muzzleFlashTimer > 0) this.muzzleFlashTimer -= dt;
     if (this.shootAnimTimer > 0) this.shootAnimTimer = Math.max(0, this.shootAnimTimer - dt);
+    if (this.meleeAnimT > 0) this.meleeAnimT = Math.max(0, this.meleeAnimT - dt);
+    if (this.throwAnimT > 0) this.throwAnimT = Math.max(0, this.throwAnimT - dt);
+    if (this.interactAnimT > 0) this.interactAnimT = Math.max(0, this.interactAnimT - dt);
     this.animClock += dt;
     this.barrelHeat = Math.max(0, this.barrelHeat - dt * 0.22 * this.coolMult);
     // the aim settles back once you stop firing
@@ -670,18 +705,18 @@ export class Player {
   grime = { mud: 0, blood: 0, soot: 0 };
 
   /** Grime drawn as the sprite's own silhouette in mud/blood/soot colours, clipped to where it sticks */
-  private renderGrime(ctx: CanvasRenderingContext2D, sheet: SpriteSheetMeta, frame: number, w: number, h: number) {
+  private renderGrime(ctx: CanvasRenderingContext2D, sheet: SpriteSheetMeta, frame: number, w: number, h: number, footOff: number = 2) {
     const g = this.grime;
-    const top = -h + 2;
+    const top = -h + footOff;
     if (g.mud > 0.04) {
       // caked from the feet up, ragged at the line
       const line = Math.round((h * (0.12 + g.mud * 0.4)) / 2) * 2;
       ctx.save();
       ctx.beginPath();
-      ctx.rect(-w, 2 - line, w * 2, line);
-      for (let x = -w / 2; x < w / 2; x += 2) if ((x * 7) % 6 < 3) ctx.rect(x, 2 - line - 2, 2, 2);
+      ctx.rect(-w, footOff - line, w * 2, line);
+      for (let x = -w / 2; x < w / 2; x += 2) if ((x * 7) % 6 < 3) ctx.rect(x, footOff - line - 2, 2, 2);
       ctx.clip();
-      GameAssets.drawTint(ctx, sheet, 'mud', frame, w, h, 2, 0.45 + g.mud * 0.4);
+      GameAssets.drawTint(ctx, sheet, 'mud', frame, w, h, footOff, 0.45 + g.mud * 0.4);
       ctx.restore();
     }
     if (g.blood > 0.04) {
@@ -695,10 +730,10 @@ export class Player {
         ctx.rect(sx, sy, i % 3 === 0 ? 4 : 2, i % 4 === 0 ? 4 : 2);
       }
       ctx.clip();
-      GameAssets.drawTint(ctx, sheet, 'blood', frame, w, h, 2, 0.85);
+      GameAssets.drawTint(ctx, sheet, 'blood', frame, w, h, footOff, 0.85);
       ctx.restore();
     }
-    if (g.soot > 0.04) GameAssets.drawTint(ctx, sheet, 'soot', frame, w, h, 2, g.soot * 0.45);
+    if (g.soot > 0.04) GameAssets.drawTint(ctx, sheet, 'soot', frame, w, h, footOff, g.soot * 0.45);
   }
   /** Seconds the clothes stay soaked after leaving the water (darker trousers, dripping) */
   soakT = 0;
@@ -734,6 +769,7 @@ export class Player {
     if (this.health <= 0) {
       this.health = 0;
       this.isDead = true;
+      this.deathAtMs = performance.now();
     }
     return true;
   }
@@ -807,10 +843,19 @@ export class Player {
   scarfAnchorDy = -32;
 
   render(ctx: CanvasRenderingContext2D, assets?: GameAssets) {
-    if (this.isDead) return;
+    // Hero v11: chet thi ve anim die 0.6s (nam xuong, giu khung cuoi) roi moi an.
+    // render() cu return ngay nen anim die khong bao gio hien.
+    if (this.isDead) {
+      this.renderDeathAnim(ctx, assets);
+      return;
+    }
 
-    // Layer 0: the khăn rằn tail (Verlet cloth) streaming behind the neck knot
-    this.verletScarf.renderRibbon(ctx, 3, 2, '#2a2622', '#e8e0d0', 0.95);
+    const pSheetEarly = assets?.pixelOperatorSheets[this.operator.id];
+    const isV11Early = Boolean(pSheetEarly?.heroV11);
+    // Layer 0: the khăn rằn tail (Verlet cloth) streaming behind the neck knot.
+    // Hero v11 DA CO khan ran tren dau (bake trong sheet) — ve them ribbon
+    // nua se thanh 2 cai khan chong nhau, nen tat khi dung sheet v11.
+    if (!isV11Early) this.verletScarf.renderRibbon(ctx, 3, 2, '#2a2622', '#e8e0d0', 0.95);
 
     const px = snapWorldPx(this.x);
     const py = snapWorldPx(this.y);
@@ -830,7 +875,13 @@ export class Player {
 
     const pSheet = assets?.pixelOperatorSheets[this.operator.id];
     const hasPixelSheet = Boolean(pSheet && GameAssets.isReady(pSheet.img));
-    const animFrame = this.sheetFrame(pSheet?.cols ?? 8);
+    const isV11 = Boolean(pSheet?.heroV11);
+    const animFrame = isV11 ? this.sheetFrameV11() : this.sheetFrame(pSheet?.cols ?? 8);
+    // Neo chan: v10 dung footOffset 2; v11 anchor y61/64 -> day khung xuong 3
+    // de long ban chan dung dung diem neo (32,61).
+    const footOff = isV11 ? 3 : 2;
+    // Tay cam sung theo huong (v11: tu JSON points.hand; cu: handX/handY don)
+    const handPt = isV11 ? pSheet?.handByDir?.[this.heroDir()] : undefined;
     // Folk sheets draw 1 world unit per sheet pixel (x2 density); the legacy PNG arena
     // sheets still draw at 2 world units per pixel (folk sheets carry baked tints)
     const folkScale = pSheet?.tints ? 1 : 2;
@@ -861,9 +912,10 @@ export class Player {
     const drawWeapon = () => {
       // The front hand of the sprite (sheet pixels, 1 px = 1 world unit; hero 64 co
       // handX/handY rieng tren sheet meta, mac dinh = FOLK_FRAME)
-      const handX = (pSheet?.handX ?? FOLK_FRAME.handX) - 1;
+      const handX = handPt ? handPt.x - 32 : (pSheet?.handX ?? FOLK_FRAME.handX) - 1;
       const mountX = facingLeft ? -handX : handX;
-      const mountY = 2 - ((pSheet?.frameH ?? FOLK_FRAME.h) - (pSheet?.handY ?? FOLK_FRAME.handY)) - bob;
+      const handY = handPt ? handPt.y : (pSheet?.handY ?? FOLK_FRAME.handY);
+      const mountY = footOff - ((pSheet?.frameH ?? FOLK_FRAME.h) - handY) - bob;
 
       if (!this.isDashing) {
         // Khong ve tia laser dai nua: duong do xuyen man hinh doc thanh do sci-fi,
@@ -1024,7 +1076,7 @@ export class Player {
       ctx.globalAlpha = 0.45;
       ctx.translate(snapWorldPx(-this.dashDir.x * 18), snapWorldPx(-this.dashDir.y * 12));
       if (facingLeft) ctx.scale(-1, 1);
-      GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, sprW, sprH, 2);
+      GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, sprW, sprH, footOff);
       ctx.restore();
     }
 
@@ -1077,8 +1129,8 @@ export class Player {
         r('#c8b07a', -16, -34, 2, 6);
       }
       // The folk sheet is 1 world unit per pixel (x2 density); the walk frames carry their own bob
-      GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, sprW, sprH, 2);
-      if (pSheet) this.renderGrime(ctx, pSheet, animFrame, sprW, sprH);
+      GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, sprW, sprH, footOff);
+      if (pSheet) this.renderGrime(ctx, pSheet, animFrame, sprW, sprH, footOff);
       if (opId === 'TECHNICIAN') {
         // Chú Bảy: a canvas tool satchel at the hip, a wrench poking out
         r('#1a1208', -16, -26, 12, 10);
@@ -1149,7 +1201,7 @@ export class Player {
       }
       if (this.hurtFlashTimer > 0 && pSheet) {
         const blink = Math.floor(this.hurtFlashTimer * 24) % 2 === 0;
-        GameAssets.drawTint(ctx, pSheet, 'white', animFrame, sprW, sprH, 2, blink ? 0.85 : 0.25);
+        GameAssets.drawTint(ctx, pSheet, 'white', animFrame, sprW, sprH, footOff, blink ? 0.85 : 0.25);
       }
       ctx.restore();
     } else {
@@ -1176,12 +1228,13 @@ export class Player {
     const pSheet = assets?.pixelOperatorSheets[this.operator.id];
     if (!pSheet || !GameAssets.isReady(pSheet.img)) return;
     const facingLeft = Math.cos(this.aimAngle) < 0;
-    const animFrame = this.sheetFrame(pSheet.cols);
+    const isV11 = Boolean(pSheet.heroV11);
+    const animFrame = isV11 ? this.sheetFrameV11() : this.sheetFrame(pSheet.cols);
 
     ctx.save();
     ctx.translate(snapWorldPx(this.x), snapWorldPx(this.y + 4));
     ctx.scale(facingLeft ? -1 : 1, -1);
-    GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, pSheet.frameW * (pSheet.tints ? 1 : 2), pSheet.frameH * (pSheet.tints ? 1 : 2), 2);
+    GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, animFrame, pSheet.frameW * (pSheet.tints ? 1 : 2), pSheet.frameH * (pSheet.tints ? 1 : 2), isV11 ? 3 : 2);
     ctx.restore();
   }
 
@@ -1192,6 +1245,70 @@ export class Player {
     if (this.shootAnimTimer > 0 && !this.isMoving) return cols + 5;
     if (this.isMoving) return Math.floor(this.animClock * 15) % cols;
     return cols + (Math.floor(this.animClock * 3) % 4);
+  }
+
+  /** Hero v11: huong S/E/N tu aimAngle — goc ±60 do quanh truc doc thi S/N,
+      con lai E (lat guong khi quay trai = W). */
+  heroDir(): HeroV11Dir {
+    const ay = Math.sin(this.aimAngle);
+    if (ay > 0.866) return 'S';
+    if (ay < -0.866) return 'N';
+    return 'E';
+  }
+
+  /** Hero v11: khung tuyet doi (row*8+col) theo trang thai that.
+      Thu tu uu tien: dash > melee > throw > hurt > shoot > wade > interact
+      > walk > idle. Anim 1-luot tinh theo thoi gian con lai cua timer;
+      anim loop tinh theo animClock. */
+  private sheetFrameV11(): number {
+    const dir = this.heroDir();
+    const off = HERO_V11_DIR_OFF[dir];
+    const idx = (anim: string, col: number) => (HERO_V11_ROWS[anim] + off) * 8 + col;
+    if (this.isDashing) {
+      const el = Math.max(0, this.dashDuration - this.dashTimer);
+      return idx('dash', Math.min(2, Math.floor((el * 1000) / HERO_V11_MS.dash)));
+    }
+    if (this.meleeAnimT > 0) {
+      const el = Math.max(0, this.meleeAnimDur - this.meleeAnimT);
+      return idx('melee', Math.min(3, Math.floor((el * 1000) / HERO_V11_MS.melee)));
+    }
+    if (this.throwAnimT > 0) {
+      const el = Math.max(0, 0.24 - this.throwAnimT);
+      return idx('throw', Math.min(2, Math.floor((el * 1000) / HERO_V11_MS.throw)));
+    }
+    if (this.hurtFlashTimer > 0) return idx('hurt', 0);
+    if (this.shootAnimTimer > 0) {
+      const el = Math.max(0, 0.167 - this.shootAnimTimer);
+      return idx('shoot', Math.min(1, Math.floor((el * 1000) / HERO_V11_MS.shoot)));
+    }
+    if (this.wadeDepth > 0) {
+      return idx('wade', Math.floor(this.animClock * 1000 / HERO_V11_MS.wade) % HERO_V11_FRAMES.wade);
+    }
+    if (this.interactAnimT > 0) {
+      const el = Math.max(0, 0.4 - this.interactAnimT);
+      return idx('interact', Math.floor((el * 1000) / HERO_V11_MS.interact) % HERO_V11_FRAMES.interact);
+    }
+    if (this.isMoving) {
+      return idx('walk', Math.floor(this.animClock * 1000 / HERO_V11_MS.walk) % HERO_V11_FRAMES.walk);
+    }
+    return idx('idle', Math.floor(this.animClock * 1000 / HERO_V11_MS.idle) % HERO_V11_FRAMES.idle);
+  }
+
+  /** Hero v11: ve anim die trong 0.6s sau khi chet (5 khung x 120ms, giu
+      khung cuoi), khong sung/khong gear. Sau 0.6s thi an han. */
+  private renderDeathAnim(ctx: CanvasRenderingContext2D, assets?: GameAssets) {
+    const pSheet = assets?.pixelOperatorSheets[this.operator.id];
+    if (!pSheet?.heroV11 || !GameAssets.isReady(pSheet.img)) return;
+    const el = performance.now() - this.deathAtMs;
+    if (el < 0 || el > HERO_V11_DUR.die) return;
+    const dir = this.heroDir();
+    const frame = (HERO_V11_ROWS.die + HERO_V11_DIR_OFF[dir]) * 8
+      + Math.min(4, Math.floor(el / HERO_V11_MS.die));
+    ctx.save();
+    ctx.translate(snapWorldPx(this.x), snapWorldPx(this.y - this.perch));
+    if (Math.cos(this.aimAngle) < 0) ctx.scale(-1, 1);
+    GameAssets.drawSheetFrameBottomAnchored(ctx, pSheet, frame, pSheet.frameW, pSheet.frameH, 3);
+    ctx.restore();
   }
 
   /** Small hand-held gun drawn as pixel lines along the aim (villager scale), recoil pulls it back */
