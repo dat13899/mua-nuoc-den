@@ -155,6 +155,23 @@ export class Pix {
           if (n) out[y * w + x] = sh(n, DELTA_FINISH.outline, DELTA_FINISH.outlineBlue);
         }
       }
+    // Volume pass: a second, softer band behind the rim. Lit side (up-left) gets a dithered lift two
+    // steps in, shaded side (down-right) a dithered drop, so flat fills read as rounded forms.
+    const own = out.slice();
+    const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && src[y * w + x] !== 0;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const c = own[y * w + x];
+        if (!src[y * w + x]) continue;
+        const edgeTL = !solid(x - 1, y) || !solid(x, y - 1);
+        const edgeBR = !solid(x + 1, y) || !solid(x, y + 1);
+        if (edgeTL || edgeBR) continue; // the rim already handled these
+        const nearTL = !solid(x - 2, y) || !solid(x, y - 2) || !solid(x - 2, y - 2);
+        const nearBR = !solid(x + 2, y) || !solid(x, y + 2) || !solid(x + 2, y + 2);
+        const dith = (x + y) % 2 === 0;
+        if (nearTL && !nearBR && dith) out[y * w + x] = sh(c, 1.07);
+        else if (nearBR && !nearTL) out[y * w + x] = sh(c, dith ? 0.9 : 0.95);
+      }
     for (const [x, y, ww, hh, v] of this.glow)
       for (let yy = Math.max(0, y); yy < Math.min(h, y + hh); yy++)
         for (let xx = Math.max(0, x); xx < Math.min(w, x + ww); xx++) out[yy * w + xx] = v;
