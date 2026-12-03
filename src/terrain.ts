@@ -1040,9 +1040,9 @@ export class TerrainManager {
     ctx.fillRect(-20, -2, 40, 6);
     if (sheet && GameAssets.isReady(sheet.img)) {
       const frame = Math.floor((this.animTime * 10 + c.id) % sheet.cols);
-      // G3 A301: sheet pixelfx fire/campfire 64x64 x8 khung — ve 40x40 world
-      // (lua lon hon PNG cu 32x26, lua chiem gan het sprite thay vi ~1/3)
-      GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 40, 40, 2);
+      // Audit-scene2x 1c: sheet pixelfx fire/campfire 64x64 x8 khung ve 1:1
+      // (64x64 world; truoc day 40x40 le ti le 64->40).
+      GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 64, 64, 2);
     } else {
       ctx.fillStyle = '#d94a38';
       ctx.fillRect(-8, -16, 16, 14);
@@ -1059,12 +1059,12 @@ export class TerrainManager {
     ctx.save();
     ctx.translate(snapWorldPx(c.x), snapWorldPx(c.y + 4));
     ctx.scale(1, -1);
-    GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 40, 40, 2);
+    GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 64, 64, 2);
     // G3 A312: phan chieu lua sang hon nguoi/quai (alpha chung 0,52) — ve
     // them 1 luot 'lighter' trong buffer de bong lua dat ~0,65 hieu dung
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 0.25;
-    GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 40, 40, 2);
+    GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 64, 64, 2);
     ctx.restore();
   }
 
