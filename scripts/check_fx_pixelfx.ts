@@ -203,7 +203,9 @@ assert.ok(read('src/ult_fx.ts').includes('renderFlames'), 'renderFlames lua dat 
 // G7: beam railgun -> sheet, beam khac giu pixel line
 assert.ok(particles.includes('spawnSheetBeam'), 'particles.ts chua co spawnSheetBeam');
 assert.ok(game.includes('spawnSheetBeam'), 'game.ts chua goi spawnSheetBeam cho beam railgun (G7)');
-assert.ok(game.includes("spawnBeam(firstHit.x"), 'set xich cyan phai giu spawnBeam pixel line (G7)');
+// Void Prism cu (spawnBeam(firstHit.x...) da bi vu khi C P5 go co chu y —
+// khoa beam pixel line con lai: set thap (tower lightning #ffe060).
+assert.ok(game.includes("spawnBeam(t.x, t.y - 70"), 'set thap phai giu spawnBeam pixel line (G7)');
 // G8: nhat do lap lanh
 assert.ok(particles.includes('spawnCollect'), 'particles.ts chua co spawnCollect');
 assert.ok(game.includes('spawnCollect'), 'collectDrop chua goi spawnCollect (G8)');
