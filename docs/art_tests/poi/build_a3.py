@@ -131,39 +131,42 @@ def medcab_frame():
 
 # ---------------------------------------------------------------- A12 lift net
 def liftnet_frame(state):
+    """Vo be dung nhu game dung: khung chu A dung tren bo + can vo dai ra
+    mat nuoc + luoi vuong o dau can xa (x ~84-104). dir<0 thi game lat guong.
+    Khung 120x80, neo (12,70) — giong bake cu."""
     cv = C(120, 80)
     down = state == 'down'
-    # 2 cot tre cheo: gap nhau o dinh tren, xoe xuong 2 chan (ve TRUOC luoi)
-    for s in range(66):
-        lx = round(60 - 38 * s / 65); ly = round(8 + 64 * s / 65)
-        cv.set(lx, ly, P['wood']); cv.set(lx, ly + 1, P['woodD'])
-        rx = round(60 + 38 * s / 65)
-        cv.set(rx, ly, P['wood']); cv.set(rx, ly + 1, P['woodD'])
-    # luoi: mep tren ngang y=26, vong xuong giua (sau khi ha) / nong hon (khi nhac)
-    top_y = 26
-    sag = 32 if down else 18
-    bot_at = {}
-    for x in range(30, 91):
-        t = (x - 30) / 60
-        bot_at[x] = top_y + round(sag * (1 - (2 * t - 1) ** 2))
-    for y in range(top_y, top_y + sag + 1, 6):
-        xs = [x for x in range(30, 91) if bot_at[x] >= y]
-        if xs:
-            cv.hline(min(xs), max(xs), y, P['bambooD'])
-    for x in range(30, 91, 6):
-        cv.vline(x, top_y, bot_at[x], P['bambooD'])
-    for x in range(30, 91):
-        cv.set(x, bot_at[x], P['bambooDDD'])
-        if x % 12 == 0:
-            cv.set(x, bot_at[x], P['red']); cv.set(x, bot_at[x] - 1, P['redL'])
-    # xa ngang giu mep tren luoi
-    cv.hline(30, 90, top_y, P['wood'])
-    cv.hline(30, 90, top_y - 1, P['woodLL'])
+    # khung chu A: 2 cot tu chan (6,70)/(20,70) gap nhau o dinh (16,18)
+    for s in range(54):
+        lx = round(6 + 10 * s / 53); ly = round(70 - 52 * s / 53)
+        cv.set(lx, ly, P['wood']); cv.set(lx + 1, ly, P['woodD'])
+        rx = round(20 - 4 * s / 53)
+        cv.set(rx, ly, P['wood']); cv.set(rx + 1, ly, P['woodD'])
+    # thanh ngang chu A + da doi trong o goc
+    cv.hline(4, 24, 50, P['woodD'])
+    cv.rect(2, 64, 6, 68, P['stoneD']); cv.set(2, 64, P['stoneL'])
+    # can vo: tu dinh chu A ra dau xa; ha thi chuoi xuong, nhac thi ngang len
+    tip = (100, 34) if down else (100, 14)
+    for s in range(86):
+        x = round(16 + (tip[0] - 16) * s / 85); y = round(20 + (tip[1] - 20) * s / 85)
+        cv.set(x, y, P['bamboo']); cv.set(x, y + 1, P['woodD'])
+    # luoi vuong o dau can: ha thi treo duoi nuoc, nhac thi len khoi mat nuoc
+    ny0, ny1 = (36, 54) if down else (14, 32)
+    for y in range(ny0, ny1 + 1, 5):
+        cv.hline(84, 104, y, P['bambooD'])
+    for x in range(84, 105, 5):
+        cv.vline(x, ny0, ny1, P['bambooD'])
+    cv.hline(84, 104, ny1, P['bambooDDD'])
+    cv.set(86, ny1, P['red']); cv.set(100, ny1, P['red'])
+    # day buoc tu dau can xuong 2 goc tren luoi
+    for s in range(12):
+        cv.set(round(tip[0] - 16 * s / 11), round(tip[1] + (ny0 - tip[1]) * s / 11), P['creamD'])
+        cv.set(round(tip[0] + 4 * s / 11), round(tip[1] + (ny0 - tip[1]) * s / 11), P['creamD'])
     if not down:
         # ca trong luoi khi nhac len
-        for (x, y) in [(50, 40), (66, 42)]:
-            ellipse(cv, x, y, 4, 2, P['fish'])
-            cv.set(x - 3, y, P['fishD']); cv.set(x + 4, y, P['fishD'])
+        for (x, y) in [(90, ny0 + 8), (98, ny0 + 10)]:
+            ellipse(cv, x, y, 3, 2, P['fish'])
+            cv.set(x - 3, y, P['fishD']); cv.set(x + 3, y, P['fishD'])
             cv.set(x, y - 1, P['waterHi'])
     sel_out(cv, dark=P['dark'])
     return cv
@@ -188,7 +191,7 @@ if __name__ == '__main__':
     preview_frames('medcabinet', mframes, 32, 40)
 
     nframes = [liftnet_frame(s) for s in ('down', 'up')]
-    save_sheet('prop_liftnet', nframes, 120, 80, (60, 73),
+    save_sheet('prop_liftnet', nframes, 120, 80, (12, 70),
                {'down': {'row': 0, 'frames': 1, 'ms': 200, 'loop': False},
                 'up': {'row': 1, 'frames': 1, 'ms': 200, 'loop': False}})
     preview_frames('liftnet', nframes, 120, 80)
