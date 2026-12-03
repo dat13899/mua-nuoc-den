@@ -28,8 +28,10 @@ assert.ok(skipIdx < depthIdx, 'phai bo hang truoc khi goi depthAt');
 
 // Audit 6.14: zoom 405 (buffer cao > 324) gop 4 hang — nua do phan giai doc,
 // khong bo han pass (bong nha san/thuyen van thay duoc).
+// SCENE_MUL=2 (61f7dfe): nguong nhan SCENE_MUL de giu hanh vi cu (zoom 405
+// -> maxScreenY = 810, step=4).
 assert.ok(
-  waterSrc.includes('this.buffer.height > 324 ? 4 :'),
+  waterSrc.includes('this.buffer.height > 324 * SCENE_MUL ? 4 :'),
   'luot chinh o zoom 405 phai gop 4 hang (nua do phan giai, ~102 drawImage thay vi ~203)',
 );
 

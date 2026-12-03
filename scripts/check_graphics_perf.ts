@@ -240,32 +240,34 @@ for (const q of ['THAP', 'VUA', 'CAO'] as const) {
     for (let i = 1; i < seen.length; i++) assert.ok(seen[i] >= seen[i - 1], 'depth queue phai sap theo sortY tang dan');
   }
   // 4c. WaterReflectionRenderer.compositeRippledScanlines o 405 (1440x810 world):
-  // Audit 6.14: nua do phan giai doc — gop 4 hang/goi, luot chinh ~102 goi
-  // (truoc: gop 2 hang -> ~203 goi). Luot soft tat o 405 trong game (xem
+  // Audit 6.14: nua do phan giai doc — gop 4 hang/goi, luot chinh ~203 goi
+  // (SCENE_MUL=2: buffer 1440x810, maxScreenY=810, step=4 -> 810/4; cu o
+  // 720x405 la ~102). Luot soft tat o 405 trong game (xem
   // check_water_reflection) nen bench goi soft=false nhu game that.
-  const wr = new WaterReflectionRenderer(720, 405);
+  const wr = new WaterReflectionRenderer(1440, 810);
   drawImageCount.n = 0;
-  results.waterRefl = bench('water.compositeRippledScanlines (405)', () => wr.compositeRippledScanlines(ctx, 0, 405, 1.23, false));
+  results.waterRefl = bench('water.compositeRippledScanlines (405)', () => wr.compositeRippledScanlines(ctx, 0, 810, 1.23, false));
   const reflDraws = drawImageCount.n / 300;
   console.log(`  water reflection 405: ~${reflDraws.toFixed(0)} drawImage/khung`);
-  assert.ok(reflDraws >= 95 && reflDraws <= 110, 'phan chieu nuoc 405 phai co ~102 drawImage/khung (gop 4 hang)');
-  // R-E#1: zoom mac dinh virtH=270 — cu step=1 -> 270 luot chinh + 135 luot
-  // soft = 405 drawImage/khung, gap 4x nguong E#7 ma khong check nao soi.
-  // Sau fix (step toi thieu 2): ~135 chinh + ~68 soft = ~203, khoa <=210.
+  assert.ok(reflDraws >= 190 && reflDraws <= 210, 'phan chieu nuoc 405 phai co ~203 drawImage/khung (gop 4 hang)');
+  // R-E#1: zoom mac dinh virtH=270 (SCENE_MUL=2: buffer 960x540, maxScreenY=540)
+  // — cu step=1 -> 270 luot chinh + 135 luot soft = 405 drawImage/khung,
+  // gap 4x nguong E#7 ma khong check nao soi.
+  // Sau fix (step toi thieu 2): ~270 chinh + ~135 soft = ~405, khoa 390-420.
   // Thu hep theo hang nuoc that (waterYRange) phai bot tiep: nuoc chi
-  // 100 hang trong 270 -> ~50 chinh + ~25 soft.
+  // 200 hang trong 540 -> ~100 chinh + ~50 soft.
   {
-    const wr270 = new WaterReflectionRenderer(480, 270);
+    const wr270 = new WaterReflectionRenderer(960, 540);
     drawImageCount.n = 0;
-    results.waterRefl270 = bench('water.compositeRippledScanlines (270)', () => wr270.compositeRippledScanlines(ctx, 0, 270, 1.23, true));
+    results.waterRefl270 = bench('water.compositeRippledScanlines (270)', () => wr270.compositeRippledScanlines(ctx, 0, 540, 1.23, true));
     const refl270 = drawImageCount.n / 300;
     console.log(`  water reflection 270: ~${refl270.toFixed(0)} drawImage/khung`);
-    assert.ok(refl270 >= 190 && refl270 <= 210, 'R-E#1: phan chieu nuoc 270 phai co ~203 drawImage/khung (step toi thieu 2)');
+    assert.ok(refl270 >= 390 && refl270 <= 420, 'R-E#1: phan chieu nuoc 270 phai co ~405 drawImage/khung (step toi thieu 2)');
     drawImageCount.n = 0;
-    for (let i = 0; i < 300; i++) wr270.compositeRippledScanlines(ctx, 0, 270, 1.23, true, { min: 100, max: 200 });
+    for (let i = 0; i < 300; i++) wr270.compositeRippledScanlines(ctx, 0, 540, 1.23, true, { min: 200, max: 400 });
     const reflNarrow = drawImageCount.n / 300;
-    console.log(`  water reflection 270 (nuoc 100 hang): ~${reflNarrow.toFixed(0)} drawImage/khung`);
-    assert.ok(reflNarrow >= 60 && reflNarrow <= 85, 'R-E#1: thu hep theo hang nuoc that phai bot drawImage (100 hang -> ~75)');
+    console.log(`  water reflection 270 (nuoc 200 hang): ~${reflNarrow.toFixed(0)} drawImage/khung`);
+    assert.ok(reflNarrow >= 135 && reflNarrow <= 165, 'R-E#1: thu hep theo hang nuoc that phai bot drawImage (200 hang -> ~150)');
   }
   // 4d. Audit 6.12: dem drawImage moi zombie — ket luan BO QUA gom bay.
   // Than zombie da chi 1 drawImage/con qua sheet dung chung (atlas):
