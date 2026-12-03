@@ -523,8 +523,9 @@ export function drawBrickKiln(ctx: Ctx, x: number, y: number, firing: boolean, t
 
 export function drawHerbGarden(ctx: Ctx, x: number, y: number, ready: boolean, growing: boolean) {
   footShadow(ctx, x, y, 66);
-  const b = bake(`herb|${ready ? 1 : 0}|${growing ? 1 : 0}`, 68, 44, 34, 42, (p) => {
-    p.zoom(2);
+  const b = bake(`herb|${ready ? 1 : 0}|${growing ? 1 : 0}`, 96, 64, 45, 56, (p) => {
+    const Z = 8 / 3;
+    p.zoom(Z);
     // a low soil bed edged with split bamboo
     p.box(2, 14, 30, 6, '#5a3a1e');
     p.dither(3, 15, 28, 4, '#3a2410', 2);
@@ -550,8 +551,17 @@ export function drawHerbGarden(ctx: Ctx, x: number, y: number, ready: boolean, g
     p.px(6.5, 11.5, '#c8e8a8'); // suong tren la
     p.px(26.5, 12.5, '#c8e8a8');
     p.px(18.5, 18.5, '#5a3a1e'); // hat giong roi
+    // Pha 2b: soi dat, gan la non, suong tren la, hat giong roi them.
+    p.zoom(1);
+    const Bh = (v: number) => Math.round(v * Z);
+    d1(p, Z, 8, 17, 2, 1, '#7a5a3a'); // soi dat them
+    d1(p, Z, 24, 17, 2, 1, '#8a6a3a');
+    for (let k = 0; k < 4; k++) p.rect(Bh(8 + k * 5), Bh(11), 1, 1, '#6ab84a'); // gan la non them
+    d1(p, Z, 12, 10, 1, 1, '#c8e8a8'); // suong tren la them
+    d1(p, Z, 22, 12, 1, 1, '#c8e8a8');
+    d1(p, Z, 16, 18, 1, 1, '#5a3a1e'); // hat giong roi them
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 // ------------------------------------------------------------------ lotus pond (ao sen)
@@ -867,8 +877,9 @@ export function drawLotusPond(ctx: Ctx, x: number, y: number, ready: boolean, gr
 export function drawNipa(ctx: Ctx, x: number, y: number, grown: boolean, time: number) {
   footShadow(ctx, x, y, 56);
   const sway = Math.floor(time * 1.2) % 2;
-  const b = bake(`nipa|${grown ? 1 : 0}|${sway}`, 68, 44, 34, 42, (p) => {
-    p.zoom(2);
+  const Z = 8 / 3;
+  const b = bake(`nipa|${grown ? 1 : 0}|${sway}`, 96, 64, 45, 56, (p) => {
+    p.zoom(Z);
     // muddy mound at the water's edge
     p.ball(17, 19, 13, 3, '#4a3020');
     p.ball(17, 18, 11, 2.4, '#5a4630');
@@ -900,16 +911,24 @@ export function drawNipa(ctx: Ctx, x: number, y: number, grown: boolean, time: n
     p.px(14.5, 16.5, '#5a3a12');
     p.px(20.5, 19.5, '#241a12'); // vet nut bun
     p.px(10.5, 18.5, '#34281a');
+    // Pha 2b: goc la dua nuoc them, mat qua dua, vet nut bun, la non moc.
+    d1(p, Z, 17, 13, 1, 1, '#2e5228'); // goc la them
+    d1(p, Z, 12, 16, 1, 1, '#5a3a12'); // mat qua dua them
+    d1(p, Z, 14, 17, 1, 1, '#5a3a12');
+    d1(p, Z, 20, 20, 2, 1, '#241a12'); // vet nut bun them
+    d1(p, Z, 24, 19, 2, 1, '#34281a');
+    if (!grown) d1(p, Z, 17, 14, 1, 1, '#6aa84a'); // la non moc them
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 // ------------------------------------------------------------------ travelling healer (thay lang)
 export function drawHealer(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y, 40);
   const sway = Math.floor(time * 1.5) % 2;
-  const b = bake(`healer|${sway}`, 68, 60, 34, 58, (p) => {
-    p.zoom(2);
+  const Z = 8 / 3;
+  const b = bake(`healer|${sway}`, 96, 96, 45, 77, (p) => {
+    p.zoom(Z);
     // shoulder pole with two medicine baskets
     p.line(2, 10, 32, 10, '#8a6a34');
     p.box(2, 11, 8, 7, '#6a4a2a');
@@ -951,16 +970,26 @@ export function drawHealer(ctx: Ctx, x: number, y: number, time: number) {
     p.ball(21, 20, 2, 3, '#7a9a4a');
     p.px(20, 19, '#a8c878'); // anh sang tren bau thuoc
     p.line(16, 13, 16, 22, '#34281a', 1); // nep gap ao
+    // Pha 2b: nan gio thuoc them, la thuoc, soi rau, vong dan non, bau thuoc.
+    d1(p, Z, 3, 15, 6, 1, '#4a3218'); // nan gio thuoc them
+    d1(p, Z, 25, 15, 6, 1, '#4a3218');
+    d1(p, Z, 6, 12, 1, 1, '#8a6a3a'); // la thuoc them
+    d1(p, Z, 28, 12, 1, 1, '#c8a848');
+    d1(p, Z, 17, 17, 1, 2, '#c8b8a0'); // soi rau them
+    d1(p, Z, 15, 9, 2, 1, '#a8884a'); // vong dan non them
+    d1(p, Z, 19, 9, 2, 1, '#a8884a');
+    d1(p, Z, 21, 19, 1, 1, '#a8c878'); // anh sang tren bau thuoc them
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 // ------------------------------------------------------------------ cake seller (ba ban banh bo)
 export function drawCakeSeller(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y, 42);
   const sway = Math.floor(time * 1.5) % 2;
-  const b = bake(`cakeseller|${sway}`, 72, 60, 36, 58, (p) => {
-    p.zoom(2);
+  const b = bake(`cakeseller|${sway}`, 96, 96, 48, 77, (p) => {
+    const Z = 8 / 3;
+    p.zoom(Z);
     // shoulder pole with two steamer baskets
     p.line(2, 10, 34, 10, '#8a6a34');
     // left basket: stacked bamboo steamers
@@ -1009,8 +1038,17 @@ export function drawCakeSeller(ctx: Ctx, x: number, y: number, time: number) {
     p.px(15, 5, '#a8884a'); // van la non
     p.px(20, 5, '#a8884a');
     p.line(14, 8, 14, 11, '#5a4a2a', 1); // day deo non
+    // Pha 2b: nan xung hap them, cuc ao, vong dan non, quai dep.
+    d1(p, Z, 3, 13, 6, 1, '#6a4a2a'); // nan xung hap them
+    d1(p, Z, 3, 17, 6, 1, '#6a4a2a');
+    d1(p, Z, 18, 15, 1, 1, '#e8dcc0'); // cuc ao them
+    d1(p, Z, 18, 19, 1, 1, '#e8dcc0');
+    d1(p, Z, 15, 6, 2, 1, '#a8884a'); // vong dan non them
+    d1(p, Z, 19, 6, 2, 1, '#a8884a');
+    d1(p, Z, 16, 29, 1, 1, '#6a4a2a'); // quai dep them
+    d1(p, Z, 20, 29, 1, 1, '#6a4a2a');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
   // steam curling off the hot cakes, drawn live
   smoke(ctx, x - 12, y - 18, time, 2, 0.4, 0.5);
   smoke(ctx, x + 12, y - 18, time + 1, 2, 0.4, 0.5);
@@ -1020,8 +1058,9 @@ export function drawCakeSeller(ctx: Ctx, x: number, y: number, time: number) {
 export function drawCheVendor(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y, 42);
   const sway = Math.floor(time * 1.5) % 2;
-  const b = bake(`chevendor|${sway}`, 72, 60, 36, 58, (p) => {
-    p.zoom(2);
+  const b = bake(`chevendor|${sway}`, 96, 96, 48, 77, (p) => {
+    const Z = 8 / 3;
+    p.zoom(Z);
     // shoulder pole with two brass pots: green-bean che and coconut milk
     p.line(2, 10, 34, 10, '#8a6a34');
     // left pot: green-bean che, pale green with a ladle
@@ -1070,8 +1109,15 @@ export function drawCheVendor(ctx: Ctx, x: number, y: number, time: number) {
     p.px(15, 5, '#a8884a'); // van la non
     p.px(20, 5, '#a8884a');
     p.line(14, 8, 14, 11, '#5a4a2a', 1); // day deo non
+    // Pha 2b: hat dau xanh them, muong che, nap vai noi dua, vong dan non.
+    d1(p, Z, 5, 12, 1, 1, '#6a8a2a'); // hat dau xanh them
+    d1(p, Z, 8, 11, 1, 1, '#8ab84a');
+    d1(p, Z, 6, 8, 1, 2, '#8a6a34'); // muong che them
+    d1(p, Z, 27, 12, 4, 1, '#c8c8b8'); // nap vai noi dua them
+    d1(p, Z, 15, 6, 2, 1, '#a8884a'); // vong dan non them
+    d1(p, Z, 19, 6, 2, 1, '#a8884a');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
   // steam curling off the hot che, drawn live
   smoke(ctx, x - 12, y - 18, time, 2, 0.4, 0.5);
   smoke(ctx, x + 12, y - 18, time + 1, 2, 0.4, 0.5);
@@ -1162,8 +1208,9 @@ export function drawKeoVendor(ctx: Ctx, x: number, y: number, time: number) {
 // Wooden cart with two big spoked wheels, loaded with golden rice sheaves.
 export function drawRiceCart(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 70);
-  const b = bake('ricecart', 88, 52, 44, 50, (p) => {
-    p.zoom(2);
+  const Z = 24 / 11;
+  const b = bake('ricecart', 96, 64, 48, 55, (p) => {
+    p.zoom(Z);
     // bed planks
     p.box(6, 8, 32, 4, '#8a6a3a');
     p.rect(6, 8, 32, 1, '#a8884a');
@@ -1193,8 +1240,20 @@ export function drawRiceCart(ctx: Ctx, x: number, y: number) {
     p.px(40.5, 11.5, '#c8b890'); // day buoc cang xe
     p.px(8.5, 9.5, '#3a2410'); // dinh dong san xe
     p.px(35.5, 9.5, '#3a2410');
+    // Pha 2b: nan hoa xe them, van san xe, day buoc bo lua, hat lua roi.
+    d1(p, Z, 10, 15, 6, 1, '#6a4a2a'); // nan hoa xe them
+    d1(p, Z, 30, 15, 6, 1, '#6a4a2a');
+    d1(p, Z, 13, 12, 1, 6, '#6a4a2a');
+    d1(p, Z, 33, 12, 1, 6, '#6a4a2a');
+    d1(p, Z, 12, 8, 2, 1, '#6a4a2a'); // van san xe them
+    d1(p, Z, 28, 8, 2, 1, '#6a4a2a');
+    d1(p, Z, 14, 2, 1, 2, '#8a6a3a'); // day buoc bo lua
+    d1(p, Z, 28, 3, 1, 2, '#8a6a3a');
+    d1(p, Z, 16, 3, 1, 1, '#f0d868'); // hat lua roi them
+    d1(p, Z, 32, 4, 1, 1, '#f0d868');
+    d1(p, Z, 40, 12, 2, 1, '#c8b890'); // day buoc cang xe them
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.9167);
 }
 
 // ------------------------------------------------------------------ buffalo leaf roof (mai la che nang cho trau)
@@ -1295,8 +1354,9 @@ export function drawStarPriestess(ctx: Ctx, x: number, y: number, time: number) 
 export function drawScholar(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y, 44);
   const sway = Math.floor(time * 1.5) % 2;
-  const b = bake(`scholar|${sway}`, 72, 60, 36, 58, (p) => {
-    p.zoom(2);
+  const Z = 8 / 3;
+  const b = bake(`scholar|${sway}`, 96, 96, 48, 77, (p) => {
+    p.zoom(Z);
     // low writing table with red paper, inkstone and brush
     p.box(6, 20, 24, 4, '#6a4a2a');
     p.line(6, 22, 30, 22, '#4a2a14', 1); // van go ban
@@ -1331,15 +1391,25 @@ export function drawScholar(ctx: Ctx, x: number, y: number, time: number) {
     p.px(21, 6, '#ece4d2');
     p.px(16, 5, '#a89a8a'); // long may
     p.px(19, 5, '#a89a8a');
+    // Pha 2b: net muc tren giay, soi rau them, nep khan xep, van go ban.
+    d1(p, Z, 12, 18, 1, 1, '#1a2220'); // net muc tren giay them
+    d1(p, Z, 14, 17, 1, 1, '#1a2220');
+    d1(p, Z, 18, 9, 1, 2, '#c8b8a0'); // soi rau them
+    d1(p, Z, 16, 3, 2, 1, '#3a3a3a'); // nep khan xep them
+    d1(p, Z, 20, 3, 2, 1, '#3a3a3a');
+    d1(p, Z, 8, 21, 2, 1, '#4a2a14'); // van go ban them
+    d1(p, Z, 26, 21, 2, 1, '#4a2a14');
+    d1(p, Z, 24, 16, 1, 1, '#3a3a3a'); // anh sang tren nghien muc them
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 // ------------------------------------------------------------------ hat-weaving mat (chieu dan non la)
 export function drawHatWeave(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 70);
-  const b = bake('hatweave', 72, 40, 36, 38, (p) => {
-    p.zoom(2);
+  const Z = 8 / 3;
+  const b = bake('hatweave', 96, 64, 48, 51, (p) => {
+    p.zoom(Z);
     // a low woven mat with palm leaves to split and a stack of finished hats
     p.box(2, 14, 32, 4, '#a8884a');
     p.dither(3, 15, 30, 2, '#6a4a2a', 2);
@@ -1364,8 +1434,16 @@ export function drawHatWeave(ctx: Ctx, x: number, y: number) {
     p.px(24.5, 12.5, '#f0e0a8'); // vien non la
     p.px(32.5, 12.5, '#f0e0a8');
     p.px(13.5, 13.5, '#a8884a'); // day buoc non do
+    // Pha 2b: soi chieu them, la co xe, vien non la, day buoc non do.
+    d1(p, Z, 6, 17, 6, 1, '#8a6a3a'); // soi chieu them
+    d1(p, Z, 24, 17, 6, 1, '#8a6a3a');
+    d1(p, Z, 8, 11, 1, 1, '#6aaa3e'); // la co xe them
+    d1(p, Z, 24, 12, 1, 1, '#5a8a3e');
+    d1(p, Z, 25, 13, 2, 1, '#f0e0a8'); // vien non la them
+    d1(p, Z, 31, 13, 2, 1, '#f0e0a8');
+    d1(p, Z, 12, 14, 2, 1, '#a8884a'); // day buoc non do them
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 // ------------------------------------------------------------------ fireside gathering (ba con quay quan ben bep lua dem)
@@ -1524,8 +1602,9 @@ export function drawCafe(ctx: Ctx, x: number, y: number, open: boolean, time: nu
 export function drawHammock(ctx: Ctx, x: number, y: number, time: number, napped: boolean) {
   footShadow(ctx, x, y, 96, 0.26);
   const sway = Math.round(Math.sin(time * 1.4) * 1.5);
-  const b = bake(`hammock|${sway}|${napped ? 1 : 0}`, 104, 56, 52, 54, (p) => {
-    p.zoom(2);
+  const Z = 32 / 13;
+  const b = bake(`hammock|${sway}|${napped ? 1 : 0}`, 128, 96, 64, 66, (p) => {
+    p.zoom(Z);
     // two stout posts with forked tops
     for (const px of [2, 47]) {
       p.rect(px, 2, 3, 25, WOOD);
@@ -1556,15 +1635,24 @@ export function drawHammock(ctx: Ctx, x: number, y: number, time: number, napped
     p.px(48.5, 10.5, '#5a3a1e');
     p.px(6.5, 5.5, '#a89878'); // day buoc dau vong
     p.px(44.5, 5.5, '#a89878');
+    // Pha 2b: nut luoi vong them, vong than cot, day buoc dau vong, co duoi chan cot.
+    for (let k = 0; k < 6; k++) d1(p, Z, 10 + k * 6, 12, 1, 1, '#d8c8a0'); // nut luoi vong them
+    d1(p, Z, 3, 12, 2, 1, '#5a3a1e'); // vong than cot them
+    d1(p, Z, 48, 12, 2, 1, '#5a3a1e');
+    d1(p, Z, 6, 6, 2, 1, '#a89878'); // day buoc dau vong them
+    d1(p, Z, 44, 6, 2, 1, '#a89878');
+    d1(p, Z, 2, 27, 2, 1, '#5a3a1e'); // dat duoi chan cot
+    d1(p, Z, 48, 27, 2, 1, '#5a3a1e');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.8125);
 }
 
 export function drawSwing(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
   footShadow(ctx, x, y, 60, 0.26);
   const sway = Math.round(Math.sin(time * 1.8) * 3);
-  const b = bake(`swing|${sway}|${played ? 1 : 0}`, 80, 68, 40, 66, (p) => {
-    p.zoom(2);
+  const Z = 12 / 5;
+  const b = bake(`swing|${sway}|${played ? 1 : 0}`, 96, 96, 48, 79, (p) => {
+    p.zoom(Z);
     // two bamboo posts + a crossbar, ropes and a wooden seat
     for (const px of [4, 33]) {
       p.rect(px, 4, 3, 29, WOOD);
@@ -1588,15 +1676,25 @@ export function drawSwing(ctx: Ctx, x: number, y: number, time: number, played: 
     p.px(12.5, 8.5, '#a89878'); // nut day du
     p.px(26.5, 8.5, '#a89878');
     p.line(14, 21.5, 24, 21.5, '#6a3a20', 1); // van go mat ghe
+    // Pha 2b: bulong xa ngang them, nut day du, van go mat ghe, vong cot tre.
+    d1(p, Z, 6, 3, 1, 1, '#3a2410'); // bulong xa ngang them
+    d1(p, Z, 34, 3, 1, 1, '#3a2410');
+    d1(p, Z, 12, 9, 2, 1, '#a89878'); // nut day du them
+    d1(p, Z, 26, 9, 2, 1, '#a89878');
+    d1(p, Z, 14, 22, 2, 1, '#6a3a20'); // van go mat ghe them
+    d1(p, Z, 22, 22, 2, 1, '#6a3a20');
+    d1(p, Z, 4, 12, 2, 1, '#3a2410'); // vong cot tre
+    d1(p, Z, 33, 12, 2, 1, '#3a2410');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.8333);
 }
 
 export function drawTugRope(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
   footShadow(ctx, x, y, 70, 0.26);
   const sway = Math.round(Math.sin(time * 1.4) * 2);
-  const b = bake(`tugrope|${sway}|${played ? 1 : 0}`, 88, 32, 44, 30, (p) => {
-    p.zoom(2);
+  const Z = 24 / 11;
+  const b = bake(`tugrope|${sway}|${played ? 1 : 0}`, 96, 64, 48, 33, (p) => {
+    p.zoom(Z);
     // two short stakes with a thick rope between them and a red cloth tied in the middle
     for (const px of [2, 39]) {
       p.rect(px, 4, 3, 11, WOOD);
@@ -1616,8 +1714,15 @@ export function drawTugRope(ctx: Ctx, x: number, y: number, time: number, played
     p.px(3.5, 8.5, '#5a3a1e'); // vong coc go
     p.px(40.5, 8.5, '#5a3a1e');
     p.line(21, 11.5, 23, 11.5, '#f06050', 1); // mep khan do
+    // Pha 2b: xo day thung them, vong coc go, mep khan do, dau chan tren dat.
+    for (let k = 0; k < 5; k++) d1(p, Z, 8 + k * 6, 12, 1, 1, '#a89068'); // xo day thung them
+    d1(p, Z, 3, 9, 2, 1, '#5a3a1e'); // vong coc go them
+    d1(p, Z, 40, 9, 2, 1, '#5a3a1e');
+    d1(p, Z, 21, 12, 3, 1, '#f06050'); // mep khan do them
+    d1(p, Z, 10, 15, 2, 1, '#8a7a5a'); // dau chan tren dat
+    d1(p, Z, 30, 15, 2, 1, '#8a7a5a');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.9167);
 }
 
 // ------------------------------------------------------------------ graves of the taken
@@ -2158,8 +2263,9 @@ export function drawFishRack(ctx: Ctx, x: number, y: number, drying: number, _ti
 export function drawLionDance(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y + 4, 60, 0.3);
   const bob = Math.floor(time * 2) % 2;
-  const lion = bake(`lionDance|${bob}`, 68, 60, 34, 56, (p) => {
-    p.zoom(2);
+  const Z = 8 / 3;
+  const lion = bake(`lionDance|${bob}`, 96, 96, 45, 75, (p) => {
+    p.zoom(Z);
     // two dancers' legs under the cloth
     p.rect(10, 24 + bob, 3, 4, '#241a12');
     p.rect(21, 24 + (1 - bob), 3, 4, '#241a12');
@@ -2192,8 +2298,17 @@ export function drawLionDance(ctx: Ctx, x: number, y: number, time: number) {
     p.px(17, 9.5, '#ffd27a'); // mui lan
     p.px(15.5, 10.5, '#d8d0b0'); // rang nanh
     p.px(11.5, 25.5, '#c8402a'); // vien quan nguoi mua
+    // Pha 2b: cham vang tren vai lan them, rang nanh, bom lan, nep vai lan.
+    d1(p, Z, 8, 17, 1, 1, GOLD); // cham vang tren vai them
+    d1(p, Z, 20, 15, 1, 1, GOLD);
+    d1(p, Z, 14, 19, 1, 1, GOLD);
+    d1(p, Z, 16, 11, 1, 1, '#d8d0b0'); // rang nanh them
+    d1(p, Z, 18, 11, 1, 1, '#d8d0b0');
+    d1(p, Z, 12, 4, 1, 1, '#f0d070'); // bom lan them
+    d1(p, Z, 22, 4, 1, 1, '#f0d070');
+    d1(p, Z, 10, 16, 1, 4, '#8a1e12'); // nep vai lan them
   });
-  blit(ctx, lion, x, y, false, 1);
+  blit(ctx, lion, x, y, false, 0.75);
 }
 
 /** Vong 20 — cai dai phat thanh cu dat tren ghe go canh dinh: nghe du bao dem nay */
@@ -2204,8 +2319,9 @@ export function drawLionDance(ctx: Ctx, x: number, y: number, time: number) {
 export function drawCockRing(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
   footShadow(ctx, x, y, 64, 0.26);
   const peck = Math.floor(time * 2) % 2;
-  const b = bake(`cockring|${peck}|${played ? 1 : 0}`, 72, 48, 36, 46, (p) => {
-    p.zoom(2);
+  const Z = 8 / 3;
+  const b = bake(`cockring|${peck}|${played ? 1 : 0}`, 96, 64, 48, 61, (p) => {
+    p.zoom(Z);
     // chalk ring on the yard dust with a fighting rooster strutting inside
     p.ellipse(18, 19, 16, 4, '#d8c8a0');
     p.ellipse(18, 19, 14, 3, '#c8b890');
@@ -2233,15 +2349,22 @@ export function drawCockRing(ctx: Ctx, x: number, y: number, time: number, playe
     p.px(16.5, 11.5, '#8a3a18'); // canh ga choi
     p.px(10.5, 8.5, '#4a4a5a'); // duoi den bong
     p.px(17.5, 17.5, '#ece4d2'); // cua chan ga
+    // Pha 2b: bui phan trang them, canh ga choi, duoi den bong, cua chan.
+    d1(p, Z, 8, 19, 2, 1, '#e8d8b0'); // bui phan trang them
+    d1(p, Z, 28, 20, 2, 1, '#e8d8b0');
+    d1(p, Z, 16, 12, 2, 1, '#8a3a18'); // canh ga choi them
+    d1(p, Z, 10, 9, 2, 1, '#4a4a5a'); // duoi den bong them
+    d1(p, Z, 18, 18, 1, 1, '#ece4d2'); // cua chan them
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 export function drawTuSacMat(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
   footShadow(ctx, x, y, 56, 0.26);
   const sway = Math.round(Math.sin(time * 1.2) * 1);
-  const b = bake(`tusac|${sway}|${played ? 1 : 0}`, 68, 44, 34, 42, (p) => {
-    p.zoom(2);
+  const b = bake(`tusac|${sway}|${played ? 1 : 0}`, 96, 64, 45, 56, (p) => {
+    const Z = 8 / 3;
+    p.zoom(Z);
     // straw mat with four face-down tu sac cards and a small pile of coins
     p.box(2, 6, 30, 14, '#c8a060');
     p.box(3, 7, 28, 12, '#e8d07a');
@@ -2262,8 +2385,14 @@ export function drawTuSacMat(ctx: Ctx, x: number, y: number, time: number, playe
     p.px(8.5, 9.5, '#8a2a1a'); // goc bai do
     p.px(27.5, 14.5, '#fff0a0'); // anh sang tren dong xu
     p.px(16.5, 12.5, '#3a5a9a'); // hoa van lung bai
+    // Pha 2b: goc bai do them, anh sang dong xu, soi chieu, hoa van bai.
+    d1(p, Z, 9, 10, 1, 1, '#8a2a1a'); // goc bai do them
+    d1(p, Z, 27, 15, 1, 1, '#fff0a0'); // anh sang dong xu them
+    d1(p, Z, 8, 13, 4, 1, '#a8884a'); // soi chieu them
+    d1(p, Z, 22, 13, 4, 1, '#a8884a');
+    d1(p, Z, 17, 13, 1, 1, '#3a5a9a'); // hoa van bai them
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 /** Vong 28 — ban co ca ngua: ban vuong ke o mau, 4 con ngua go dung o xuat phat, xuc xac lan theo nhi */
@@ -2503,8 +2632,9 @@ export function drawRadio(ctx: Ctx, x: number, y: number) {
 export function drawJumpRope(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
   footShadow(ctx, x, y, 60, 0.26);
   const sway = Math.round(Math.sin(time * 2.2) * 3);
-  const b = bake(`jumprope|${sway}|${played ? 1 : 0}`, 72, 60, 36, 58, (p) => {
-    p.zoom(2);
+  const b = bake(`jumprope|${sway}|${played ? 1 : 0}`, 96, 96, 48, 77, (p) => {
+    const Z = 8 / 3;
+    p.zoom(Z);
     p.rect(4, 14, 3, 14, WOOD);
     p.rect(29, 14, 3, 14, WOOD);
     p.line(5, 14, 10, 6 - sway, '#e8d8a0', 2);
@@ -2520,15 +2650,22 @@ export function drawJumpRope(ctx: Ctx, x: number, y: number, time: number, playe
     p.px(30.5, 13.5, '#d87a9a');
     p.px(18.5, 4.5, '#c8b880'); // nut day giua
     p.px(12.5, 28.5, '#8a7a5a'); // vet chan tren san
+    // Pha 2b: quai cam day nhay them, nut day giua, vet chan tren san.
+    d1(p, Z, 5, 14, 2, 1, '#d87a9a'); // quai cam day nhay them
+    d1(p, Z, 30, 14, 2, 1, '#d87a9a');
+    d1(p, Z, 18, 5, 2, 1, '#c8b880'); // nut day giua them
+    d1(p, Z, 12, 29, 2, 1, '#8a7a5a'); // vet chan them
+    d1(p, Z, 22, 29, 2, 1, '#8a7a5a');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 export function drawMarbles(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
   footShadow(ctx, x, y, 60, 0.26);
   const sway = Math.round(Math.sin(time * 1.8) * 2);
-  const b = bake(`marbles|${sway}|${played ? 1 : 0}`, 72, 60, 36, 58, (p) => {
-    p.zoom(2);
+  const b = bake(`marbles|${sway}|${played ? 1 : 0}`, 96, 96, 48, 77, (p) => {
+    const Z = 8 / 3;
+    p.zoom(Z);
     p.ellipse(18, 20, 14, 6, '#8a6a3a');
     p.ellipse(18, 19, 13, 5, '#a8884a');
     const cols = ['#e83828', '#2a8ae8', '#e8c832', '#3a9a3a', '#f0a0d0'];
@@ -2547,15 +2684,21 @@ export function drawMarbles(ctx: Ctx, x: number, y: number, time: number, played
     p.px(13.5, 19.5, '#ece4d2'); // van xoay trong bi
     p.px(21.5, 20.5, '#ece4d2');
     p.px(28.5, 11.5, '#d8d8c8'); // vong bi cai
+    // Pha 2b: vien ho ban bi them, van xoay trong bi, vong bi cai.
+    d1(p, Z, 9, 17, 1, 1, '#6a4a2a'); // vien ho ban bi them
+    d1(p, Z, 14, 20, 1, 1, '#ece4d2'); // van xoay them
+    d1(p, Z, 22, 21, 1, 1, '#ece4d2');
+    d1(p, Z, 29, 12, 1, 1, '#d8d8c8'); // vong bi cai them
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 export function drawSackRace(ctx: Ctx, x: number, y: number, time: number, played: boolean) {
   footShadow(ctx, x, y, 60, 0.26);
   const sway = Math.round(Math.sin(time * 1.6) * 2);
-  const b = bake(`sackrace|${sway}|${played ? 1 : 0}`, 72, 68, 36, 66, (p) => {
-    p.zoom(2);
+  const b = bake(`sackrace|${sway}|${played ? 1 : 0}`, 96, 96, 48, 88, (p) => {
+    const Z = 8 / 3;
+    p.zoom(Z);
     // bao bố đứng giữa sân, dây thừng buộc miệng bao đưa theo gió, cờ nhỏ cắm bên
     p.ellipse(18, 26, 9, 5, '#8a6a3a');
     p.ellipse(18, 25, 8, 4, '#a8884a');
@@ -2574,8 +2717,14 @@ export function drawSackRace(ctx: Ctx, x: number, y: number, time: number, playe
     p.px(19.5, 18.5, '#6a4a2a');
     p.px(30.5, 12.5, '#6a4a2a'); // cot co dich
     p.px(10.5, 27.5, '#7a6a4a'); // soi dat san
+    // Pha 2b: mui khau bao bo them, cot co dich, soi dat san.
+    d1(p, Z, 17, 17, 1, 1, '#6a4a2a'); // mui khau them
+    d1(p, Z, 20, 19, 1, 1, '#6a4a2a');
+    d1(p, Z, 31, 13, 1, 1, '#6a4a2a'); // cot co dich them
+    d1(p, Z, 11, 28, 2, 1, '#7a6a4a'); // soi dat them
+    d1(p, Z, 24, 28, 2, 1, '#7a6a4a');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 export function drawChuyen(ctx: Ctx, x: number, y: number, time: number, played: boolean) {

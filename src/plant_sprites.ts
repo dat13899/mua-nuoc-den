@@ -818,8 +818,9 @@ export function drawBanTree(ctx: Ctx, x: number, y: number, grown: boolean, frui
 }
 
 export function drawTurtleNest(ctx: Ctx, x: number, y: number) {
-  const b = bake('turtlenest', 52, 80, 26, 18, (p) => {
-    p.zoom(2);
+  const Z = 32 / 13;
+  const b = bake('turtlenest', 64, 128, 32, 22, (p) => {
+    p.zoom(Z);
     // a scraped mound of mud, a few eggs peeping out, flipper tracks back down to the water
     p.ball(13, 6, 9, 3, '#5a4430');
     p.dither(5, 4, 16, 4, '#6a523a', 2);
@@ -832,8 +833,16 @@ export function drawTurtleNest(ctx: Ctx, x: number, y: number) {
     }
     p.px(11.5, 3.5, '#c8b890'); p.px(14.5, 3.5, '#c8b890'); // vet nut vo trung
     p.px(13, 20.5, '#4a3a28'); p.px(13, 26.5, '#4a3a28'); // dau chan rua
+    // Pha 2b: vet nut vo trung them, dau chan rua, hat cat tren go.
+    p.zoom(1);
+    const Bt = (v: number) => Math.round(v * Z);
+    p.rect(Bt(12), Bt(4), 1, 1, '#c8b890'); // vet nut vo trung them
+    p.rect(Bt(15), Bt(4), 1, 1, '#c8b890');
+    for (let k = 0; k < 4; k++) p.rect(Bt(13), Bt(22 + k * 3), 1, 1, '#4a3a28'); // dau chan rua them
+    p.rect(Bt(6), Bt(6), 1, 1, '#6a523a'); // hat cat tren go them
+    p.rect(Bt(20), Bt(7), 1, 1, '#6a523a');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.8125);
 }
 
 // ------------------------------------------------------------------ water lily (Vong 19)

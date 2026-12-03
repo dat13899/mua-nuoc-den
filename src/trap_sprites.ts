@@ -1,9 +1,15 @@
 // Resource piles and village traps as baked pixel sprites (sprite_kit), drawn at their foot point.
 
-import { bake, blit, footShadow, sh } from './sprite_kit';
+import { bake, blit, footShadow, sh, type Pix } from './sprite_kit';
 
 type Ctx = CanvasRenderingContext2D;
 const WOOD = '#6a4a28';
+
+// Pha 2b: ve chi tiet 1 don vi: zoom(1), toa do logic nhan z.
+const d1 = (p: Pix, z: number, x: number, y: number, w: number, h: number, c: string) => {
+  p.zoom(1);
+  p.rect(Math.round(x * z), Math.round(y * z), w, h, c);
+};
 
 // ------------------------------------------------------------------ resource piles
 
@@ -275,8 +281,9 @@ export function drawFirePit(ctx: Ctx, x: number, y: number, time: number) {
 
 export function drawHoPhap(ctx: Ctx, x: number, y: number, ready: boolean) {
   footShadow(ctx, x, y, 40);
-  const b = bake(`trap|hophap|${ready ? 1 : 0}`, 44, 84, 22, 82, (p) => {
-    p.zoom(2);
+  const Z = 32 / 11;
+  const b = bake(`trap|hophap|${ready ? 1 : 0}`, 64, 96, 32, 119, (p) => {
+    p.zoom(Z);
     const st = '#8a867c';
     // a carved plinth
     p.box(2, 34, 18, 7, '#5a5650');
@@ -305,16 +312,25 @@ export function drawHoPhap(ctx: Ctx, x: number, y: number, ready: boolean) {
       p.fx(9, 10, 2, 1, '#ffd040');
       p.fx(12, 10, 2, 1, '#ffd040');
     }
+    // Pha 2b: dinh tan giap them, khoa that lung, reu chan, luoi chay ma.
+    d1(p, Z, 8, 21, 1, 1, '#c8c8c0'); // dinh tan giap them
+    d1(p, Z, 13, 19, 1, 1, '#c8c8c0');
+    d1(p, Z, 11, 26, 2, 1, '#e8c040'); // khoa that lung them
+    d1(p, Z, 6, 31, 2, 1, '#5a7a4a'); // reu chan them
+    d1(p, Z, 14, 32, 2, 1, '#5a7a4a');
+    d1(p, Z, 19, 9, 1, 1, '#a8a8a0'); // luoi chay ma them
+    d1(p, Z, 9, 7, 2, 1, '#6a665e'); // mu chay them
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.6875);
 }
 
 // ------------------------------------------------------------------ remaining village traps
 
 /** A net trap (LUOI): a mesh laid flat, or thrown up over the catch */
 export function drawNet(ctx: Ctx, x: number, y: number, snapFrame: number, armed: boolean) {
-  const b = bake(`trap|luoi|${snapFrame}|${armed ? 1 : 0}`, 68, 40, 34, 36, (p) => {
-    p.zoom(2);
+  const Z = 8 / 3;
+  const b = bake(`trap|luoi|${snapFrame}|${armed ? 1 : 0}`, 96, 64, 45, 48, (p) => {
+    p.zoom(Z);
     const X = (rx: number) => Math.round(17 + rx / 2);
     const Y = (ry: number) => Math.round(18 + ry / 2);
     if (snapFrame > 0) {
@@ -330,22 +346,40 @@ export function drawNet(ctx: Ctx, x: number, y: number, snapFrame: number, armed
       p.px(X(0) + 0.5, Y(0) + 0.5, '#e8d8a0'); // nut giua luoi
       p.rect(X(-24), Y(-12), 25, 0.5, '#d8c898'); // mep luoi tren
     }
+    // Pha 2b (chi khi luoi nam phang): nut luoi them, cuc chi goc, mep luoi.
+    if (snapFrame === 0) {
+      p.zoom(1);
+      const BX = (rx: number) => Math.round(X(rx) * Z);
+      const BY = (ry: number) => Math.round(Y(ry) * Z);
+      for (const [fx, fy] of [[-18, -6], [18, -6], [-18, 6], [18, 6]] as const) p.rect(BX(fx), BY(fy), 1, 1, '#e8d8a0'); // nut luoi them
+      p.rect(BX(-26), BY(-14), 2, 1, '#e8d070'); // cuc chi goc them
+      p.rect(BX(22), BY(12), 2, 1, '#e8d070');
+      p.rect(BX(-24), BY(12), Math.round(25 * Z), 1, '#d8c898'); // mep luoi duoi
+    }
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 /** Two stakes with a cord strung between them, hung with old tin cans (LON) */
 export function drawTinCansFrame(ctx: Ctx, x: number, y: number) {
-  const b = bake('trap|lon|frame', 68, 28, 34, 26, (p) => {
-    p.zoom(2);
+  const Z = 8 / 3;
+  const b = bake('trap|lon|frame', 96, 32, 45, 35, (p) => {
+    p.zoom(Z);
     p.rect(2, 2, 2, 11, '#5a3a1e');
     p.rect(30, 2, 2, 11, '#5a3a1e');
     p.rect(3, 4, 28, 1, '#c8b890');
     p.px(2.5, 3, '#8a6a34'); // van coc
     p.px(30.5, 3, '#8a6a34');
     p.rect(3.5, 4.5, 27, 0.5, '#e8d8a0'); // day thung sang duoi
+    // Pha 2b: van coc them, day thung sang, vet ri tren coc.
+    d1(p, Z, 2, 4, 1, 1, '#8a6a34'); // van coc them
+    d1(p, Z, 30, 4, 1, 1, '#8a6a34');
+    d1(p, Z, 8, 5, 6, 1, '#e8d8a0'); // day thung sang them
+    d1(p, Z, 20, 5, 6, 1, '#e8d8a0');
+    d1(p, Z, 2, 8, 1, 2, '#c8b890'); // vet ri tren coc
+    d1(p, Z, 30, 8, 1, 2, '#c8b890');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 /** A post with a crossbar hung with bamboo tubes and shells (CHUONG_GIO) */
@@ -363,8 +397,9 @@ export function drawWindChimeFrame(ctx: Ctx, x: number, y: number) {
 
 /** Floats on a line between two poles, the mesh hanging below (LUOI_SONG) */
 export function drawRiverNet(ctx: Ctx, x: number, y: number) {
-  const b = bake('trap|luoison', 68, 32, 34, 30, (p) => {
-    p.zoom(2);
+  const Z = 8 / 3;
+  const b = bake('trap|luoison', 96, 64, 45, 40, (p) => {
+    p.zoom(Z);
     p.rect(2, 2, 2, 13, '#5a3a1e');
     p.rect(30, 2, 2, 13, '#5a3a1e');
     p.rect(3, 4, 28, 1, '#d8c8a0');
@@ -373,14 +408,22 @@ export function drawRiverNet(ctx: Ctx, x: number, y: number) {
     p.px(5.5, 3.5, '#fff0a0'); // phao sang
     p.px(25.5, 3.5, '#fff0a0');
     p.rect(3.5, 5, 27, 0.5, '#e8d8b0'); // day chi luoi
+    // Pha 2b: phao sang them, day chi luoi, vet ri tren coc.
+    d1(p, Z, 10, 4, 1, 1, '#fff0a0'); // phao sang them
+    d1(p, Z, 20, 4, 1, 1, '#fff0a0');
+    d1(p, Z, 8, 5, 4, 1, '#e8d8b0'); // day chi luoi them
+    d1(p, Z, 22, 5, 4, 1, '#e8d8b0');
+    d1(p, Z, 2, 8, 1, 2, '#d8c8a0'); // vet ri tren coc
+    d1(p, Z, 30, 8, 1, 2, '#d8c8a0');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 /** A dotted white line of coarse salt (MUOI) */
 export function drawSaltLine(ctx: Ctx, x: number, y: number, n: number, rot: boolean) {
-  const b = bake(`trap|muoi|${n}|${rot ? 1 : 0}`, 80, 8, 40, 4, (p) => {
-    p.zoom(2);
+  const Z = 12 / 5;
+  const b = bake(`trap|muoi|${n}|${rot ? 1 : 0}`, 96, 32, 48, 5, (p) => {
+    p.zoom(Z);
     for (let k = 0; k < n; k++) {
       const o = -36 + k * 8;
       if (rot) {
@@ -393,8 +436,16 @@ export function drawSaltLine(ctx: Ctx, x: number, y: number, n: number, rot: boo
         p.px(2 + o / 2 + 0.5, 1.5, '#ece4d2'); // hat muoi nho
       }
     }
+    // Pha 2b: hat muoi nho them giua cac cum.
+    p.zoom(1);
+    const Bm = (v: number) => Math.round(v * Z);
+    for (let k = 0; k < n - 1; k++) {
+      const o = -32 + k * 8;
+      if (rot) p.rect(Bm(19), Bm(2 + o / 2 + 2), 1, 1, '#ece4d2');
+      else p.rect(Bm(2 + o / 2 + 2), Bm(1), 1, 1, '#ece4d2');
+    }
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.8333);
 }
 
 /** An old rifle lashed on a forked stake (SUNG_BAY), aiming in one of 8 directions */
@@ -439,8 +490,9 @@ export function drawPitTrap(ctx: Ctx, x: number, y: number, sprung: boolean) {
 
 /** A watch shack (CHOI): four bamboo legs, a plank deck and a thatch roof */
 export function drawWatchShack(ctx: Ctx, x: number, y: number, sh: number) {
-  const b = bake('trap|choi', 72, 112, 36, 108, (p) => {
-    p.zoom(2);
+  const Z = 8 / 3;
+  const b = bake('trap|choi', 96, 128, 48, 144, (p) => {
+    p.zoom(Z);
     for (const lx of [-22, 18]) {
       p.rect(7 + lx / 2, 22, 2, 32, '#5a3a1e');
       p.rect(7 + lx / 2, 22, 1, 32, '#8a6a34');
@@ -460,8 +512,17 @@ export function drawWatchShack(ctx: Ctx, x: number, y: number, sh: number) {
     p.px(28.5, 21, '#c8a868');
     p.rect(2.5, 8, 31, 0.5, '#d8b868'); // mep rom mai
     p.px(17.5, 30, '#8a6a34'); // thang tre
+    // Pha 2b: dinh van san them, mep rom mai, bac thang tre, day buoc chan.
+    d1(p, Z, 7, 21, 1, 1, '#c8a868'); // dinh van san them
+    d1(p, Z, 28, 21, 1, 1, '#c8a868');
+    d1(p, Z, 4, 8, 6, 1, '#d8b868'); // mep rom mai them
+    d1(p, Z, 26, 8, 6, 1, '#d8b868');
+    d1(p, Z, 12, 40, 2, 1, '#6a4a24'); // bac thang tre them
+    d1(p, Z, 12, 32, 2, 1, '#6a4a24');
+    d1(p, Z, 6, 30, 1, 2, '#8a6a34'); // day buoc chan them
+    d1(p, Z, 29, 30, 1, 2, '#8a6a34');
   });
-  blit(ctx, b, x + sh, y, false, 1);
+  blit(ctx, b, x + sh, y, false, 0.75);
 }
 
 /** A wooden hive box on a stake under a little thatch roof (TO_ONG) */
@@ -558,8 +619,9 @@ export function drawDriftwood(ctx: Ctx, x: number, y: number) {
 
 /** A short bamboo monkey bridge, as a placement preview (CAU_KHI) */
 export function drawMonkeyBridge(ctx: Ctx, x: number, y: number) {
-  const b = bake('trap|caukhi', 72, 24, 36, 20, (p) => {
-    p.zoom(2);
+  const Z = 8 / 3;
+  const b = bake('trap|caukhi', 96, 32, 48, 27, (p) => {
+    p.zoom(Z);
     p.rect(1, 8, 34, 2, '#8a6a34');
     p.rect(1, 8, 34, 1, '#c8a050');
     p.rect(1, 0, 34, 1, '#6a5028');
@@ -567,14 +629,22 @@ export function drawMonkeyBridge(ctx: Ctx, x: number, y: number) {
     p.px(6.5, 8.5, '#5a4228'); // dinh van cau
     p.px(29.5, 8.5, '#5a4228');
     p.rect(10.5, 1, 14, 0.5, '#7a5a30'); // day tay tren
+    // Pha 2b: dinh van cau them, day tay tren, mat tre tren tru.
+    d1(p, Z, 7, 9, 1, 1, '#5a4228'); // dinh van cau them
+    d1(p, Z, 29, 9, 1, 1, '#5a4228');
+    d1(p, Z, 12, 1, 4, 1, '#7a5a30'); // day tay tren them
+    d1(p, Z, 20, 1, 4, 1, '#7a5a30');
+    d1(p, Z, 4, 2, 1, 1, '#6a5028'); // mat tre tren tru
+    d1(p, Z, 32, 2, 1, 1, '#6a5028');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 /** A little dug fish pond (AO_CA) */
 export function drawFishPond(ctx: Ctx, x: number, y: number) {
-  const b = bake('trap|aoca', 72, 40, 36, 36, (p) => {
-    p.zoom(2);
+  const Z = 8 / 3;
+  const b = bake('trap|aoca', 96, 64, 48, 48, (p) => {
+    p.zoom(Z);
     p.rect(1, 2, 34, 17, '#5a4430');
     p.rect(3, 4, 30, 13, '#2e4a48');
     p.rect(3, 4, 30, 2, '#3e6a64');
@@ -584,27 +654,41 @@ export function drawFishPond(ctx: Ctx, x: number, y: number) {
     p.px(22.5, 12, '#5a8a7a'); // beo tam
     p.px(28.5, 6, '#b8d8c8');
     p.rect(4.5, 16, 28, 0.5, '#6a5a40'); // bo dat
+    // Pha 2b: gon nuoc them, beo tam, anh sang tren mat nuoc, co ven bo.
+    d1(p, Z, 12, 5, 2, 1, '#b8d8c8'); // gon nuoc them
+    d1(p, Z, 26, 7, 2, 1, '#b8d8c8');
+    d1(p, Z, 20, 12, 1, 1, '#5a8a7a'); // beo tam them
+    d1(p, Z, 8, 5, 4, 1, '#8ab0a4'); // anh sang tren mat nuoc them
+    d1(p, Z, 6, 17, 2, 1, '#5a4430'); // co ven bo
+    d1(p, Z, 28, 17, 2, 1, '#5a4430');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 /** A tall bamboo pole for the kite (DIEU) */
 export function drawKitePole(ctx: Ctx, x: number, y: number) {
-  const b = bake('trap|dieu|pole', 16, 76, 8, 74, (p) => {
-    p.zoom(2);
+  const Z = 4;
+  const b = bake('trap|dieu|pole', 32, 96, 16, 148, (p) => {
+    p.zoom(Z);
     p.rect(3, 2, 2, 35, '#8a6a34');
     p.rect(3, 2, 1, 35, '#c8a050');
     p.rect(3.5, 10, 1, 1, '#5a4228'); // mat tre
     p.rect(3.5, 22, 1, 1, '#5a4228');
     p.rect(3.5, 34, 1, 1, '#5a4228');
+    // Pha 2b: mat tre them doc than, anh sang tren than.
+    d1(p, Z, 3, 6, 1, 1, '#5a4228'); // mat tre them
+    d1(p, Z, 3, 16, 1, 1, '#5a4228');
+    d1(p, Z, 3, 28, 1, 1, '#5a4228');
+    d1(p, Z, 4, 4, 1, 6, '#c8a050'); // anh sang tren than them
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.5);
 }
 
 /** A tall bamboo pole lashed with copper wire, an iron spike on top (COT_SET) */
 export function drawLightningRod(ctx: Ctx, x: number, y: number, hot: boolean) {
-  const b = bake(`trap|cotset|${hot ? 1 : 0}`, 24, 76, 12, 74, (p) => {
-    p.zoom(2);
+  const Z = 8 / 3;
+  const b = bake(`trap|cotset|${hot ? 1 : 0}`, 32, 96, 16, 99, (p) => {
+    p.zoom(Z);
     p.rect(5, 7, 2, 30, '#6a7a32');
     p.rect(5, 7, 1, 30, '#9aaa4a');
     for (let yy = -56; yy < -4; yy += 6) p.rect(4, 37 + yy / 2, 4, 1, hot ? '#ffe0a0' : '#c87a3a');
@@ -613,8 +697,13 @@ export function drawLightningRod(ctx: Ctx, x: number, y: number, hot: boolean) {
     if (hot) p.rect(2, 0, 8, 2, 'rgba(200, 230, 255, 0.6)');
     p.px(5.5, 20, '#a87a3a'); // su cach dien
     p.px(5.5, 30, '#8a5a2a'); // vet ri day dong
+    // Pha 2b: su cach dien them, vet ri day dong, vong dong them.
+    d1(p, Z, 5, 21, 1, 1, '#a87a3a'); // su cach dien them
+    d1(p, Z, 5, 31, 1, 1, '#8a5a2a'); // vet ri them
+    d1(p, Z, 4, 14, 4, 1, hot ? '#ffe0a0' : '#c87a3a'); // vong dong them
+    d1(p, Z, 4, 26, 4, 1, hot ? '#ffe0a0' : '#c87a3a');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.75);
 }
 
 /** A bamboo pole with a red paper lantern (DEN) */
