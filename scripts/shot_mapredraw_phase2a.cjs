@@ -190,30 +190,9 @@ async function startServer() {
       await ensurePlaying();
     };
 
-    // --- Nha NHA_DAN: dung 1 can ben canh lang (dat kho, trong).
-    const house = await page.evaluate(() => {
-      const g = window.game;
-      const d = g.terrain.delta;
-      const V = d.layout.village;
-      // tim cho dat kho gan lang, cach nha lang >= 120.
-      for (let r = 160; r < 700; r += 40) {
-        for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
-          const x = Math.round(V.x + Math.cos(a) * r);
-          const y = Math.round(V.y + Math.sin(a) * r * 0.8);
-          if (d.elevationAt(x, y) < 0.52 || d.elevationAt(x + 100, y) < 0.52 || d.elevationAt(x, y + 64) < 0.52) continue;
-          if (d.inHouse(x, y, 130) || d.inHouse(x + 100, y + 64, 60)) continue;
-          if (d.onPath(x + 50, y + 32, 20)) continue;
-          const bar = g.terrain.addBarricade(x, y, 100, 64, 240);
-          bar.house = true;
-          return { x, y, w: 100, h: 64 };
-        }
-      }
-      return null;
-    });
-    console.log('HOUSE', JSON.stringify(house));
-    if (!house) throw new Error('khong dat duoc nha NHA_DAN');
-
-    // --- Cay an trai: ep chin + co qua, lay vi tri.
+    // --- Cay an trai: ep chin + co qua, lay vi tri. (Lam TRUOC khi chon
+    // vi tri nha: cay spawn xong moi kiem mai thoang duoc — vu sua moc sat
+    // nha se che mai neu chon nha truoc.)
     // id that: xoai la 'mangoTree' (khong phai 'mango'); neu chua spawn thi spawn tay.
     const trees = await page.evaluate(() => {
       const g = window.game;
@@ -234,6 +213,83 @@ async function startServer() {
     });
     console.log('TREES', JSON.stringify(trees));
 
+    // --- Nha NHA_DAN: dung 1 can ben canh lang (dat kho, trong).
+    // Thu thap toi 4 vi tri ung vien; chon cai co mai thoang (khong bi tan
+    // cay che) bang cach dem pixel thatch/xanh tren dai mai (xem roofClear).
+    const house = await page.evaluate(() => {
+      const g = window.game;
+      const d = g.terrain.delta;
+      const V = d.layout.village;
+      const cands = [];
+      // tim cho dat kho gan lang, cach nha lang >= 120.
+      for (let r = 160; r < 700 && cands.length < 4; r += 40) {
+        for (let a = 0; a < Math.PI * 2 && cands.length < 4; a += Math.PI / 8) {
+          const x = Math.round(V.x + Math.cos(a) * r);
+          const y = Math.round(V.y + Math.sin(a) * r * 0.8);
+          if (d.elevationAt(x, y) < 0.52 || d.elevationAt(x + 100, y) < 0.52 || d.elevationAt(x, y + 64) < 0.52) continue;
+          if (d.inHouse(x, y, 130) || d.inHouse(x + 100, y + 64, 60)) continue;
+          if (d.onPath(x + 50, y + 32, 20)) continue;
+          if (cands.some((c) => Math.hypot(c.x - x, c.y - y) < 200)) continue;
+          cands.push({ x, y });
+        }
+      }
+      if (!cands.length) return null;
+      const bar = g.terrain.addBarricade(cands[0].x, cands[0].y, 100, 64, 240);
+      bar.house = true;
+      window.__houseBar = bar;
+      window.__houseCands = cands;
+      return { x: cands[0].x, y: cands[0].y, w: 100, h: 64, cands };
+    });
+    console.log('HOUSE', JSON.stringify(house));
+    if (!house) throw new Error('khong dat duoc nha NHA_DAN');
+
+    // Ti le pixel thatch (nau) tren dai mai: > 0.4 la mai thoang, thap hon
+    // la bi tan cay xanh che. Ve dai mai sang canvas 2D tam roi dem pixel
+    // (khong getImageData truc tiep tren WebGL canvas).
+    const roofClear = async (hx, hy, hw) => {
+      await ensurePlaying();
+      await sleep(400);
+      return page.evaluate(({ hx, hy, hw }) => {
+        const g = window.game;
+        const sc = g.glCompositor.sceneCanvas;
+        const sx = Math.round(hx - (g.camera.x - 480));
+        const sy = Math.round(hy - (g.camera.y - 270));
+        const x0 = Math.max(0, sx), x1 = Math.min(sc.width, sx + hw);
+        const y0 = Math.max(0, sy - 120), y1 = Math.min(sc.height, sy - 86);
+        if (x1 - x0 < 20 || y1 - y0 < 10) return 0;
+        const c = document.createElement('canvas');
+        c.width = x1 - x0; c.height = y1 - y0;
+        const c2 = c.getContext('2d');
+        c2.drawImage(sc, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+        const img = c2.getImageData(0, 0, c.width, c.height).data;
+        let thatch = 0, green = 0;
+        for (let i = 0; i < img.length; i += 4) {
+          const r = img[i], gg = img[i + 1];
+          if (r > gg + 12 && r > 70) thatch++;
+          else if (gg > r + 12 && gg > 60) green++;
+        }
+        const tot = thatch + green;
+        return tot === 0 ? 0 : thatch / tot;
+      }, { hx, hy, hw });
+    };
+    // Chon vi tri co mai thoang nhat (giu nguyen barricade, chi doi x/y).
+    let bestHouse = { x: house.x, y: house.y, w: 100, h: 64 };
+    let bestRatio = -1;
+    for (const c of house.cands) {
+      await page.evaluate((c) => {
+        const bar = window.__houseBar;
+        bar.x = c.x; bar.y = c.y;
+      }, c);
+      await teleport(c.x + 148, c.y + 58);
+      await setTime(0.25);
+      const ratio = await roofClear(c.x, c.y, 100);
+      console.log('ROOF', JSON.stringify(c), 'thatchRatio', ratio.toFixed(2));
+      if (ratio > bestRatio) { bestRatio = ratio; bestHouse = { x: c.x, y: c.y, w: 100, h: 64 }; }
+      if (ratio > 0.4) break;
+    }
+    console.log('HOUSE-KEEP', JSON.stringify(bestHouse), 'thatchRatio', bestRatio.toFixed(2));
+    Object.assign(house, bestHouse);
+
     // 1. Nha ngay 12:00 — nguoi dung ben dong, truoc cua.
     await teleport(house.x + house.w + 48, house.y + house.h - 6);
     await setTime(0.25);
@@ -241,10 +297,15 @@ async function startServer() {
     // 2. Nha dem 21:00 — cung khung.
     await setTime(0.70);
     await cropShot('house-night', house.x - 16, house.y - 136, house.w + 130, house.h + 200);
-    // 3. Nguoi di sau nha (trong dai mai) 12:00 — kiem Y-sort.
+    // 3. Nguoi di sau nha trong DAI MAI (y = hy-100, mai y 1366..1400 voi
+    // hy=1486) 12:00 — kiem Y-sort: phai thay nguoi TREN dai mai.
+    await setTime(0.25);
+    await teleport(house.x + house.w / 2, house.y - 100);
+    await cropShot('house-behind', house.x - 16, house.y - 136, house.w + 130, house.h + 200);
+    // 3b. Nguoi di sau nha trong DAI VACH (y = hy-60) — phai BI vach che.
     await setTime(0.25);
     await teleport(house.x + house.w / 2, house.y - 60);
-    await cropShot('house-behind', house.x - 16, house.y - 136, house.w + 130, house.h + 200);
+    await cropShot('house-behind-wall', house.x - 16, house.y - 136, house.w + 130, house.h + 200);
     // 4-7. Cay ngay 12:00 — nguoi dung ben dong, hoi chech bac de thay ngon.
     const treeWorld = { durian: [210, 280], mango: [168, 210], papaya: [104, 144], starApple: [210, 266] };
     for (const id of ['durian', 'mango', 'papaya', 'starApple']) {

@@ -57,9 +57,21 @@ function leafDots(p: Pix, x: number, y: number, w: number, h: number, seed: numb
 function treeCrown(p: Pix, u: number, cx: number, cy: number, rx: number, ry: number, dark: string, light: string, hi: string, seed = 0) {
   p.zoom(1);
   const B = (v: number) => Math.round(v * u);
-  // tan >=3 cum sang/toi: cum toi duoi-phai + cum sang tren-trai chong len ellipse cu
-  p.ellipse(B(cx + rx * 0.35), B(cy + ry * 0.35), Math.max(2, B(rx * 0.42)), Math.max(2, B(ry * 0.45)), dark);
-  p.ellipse(B(cx - rx * 0.3), B(cy - ry * 0.35), Math.max(2, B(rx * 0.38)), Math.max(2, B(ry * 0.4)), light);
+  // Tan = nhieu dom la NHO (1-3 don vi) thay cho 2 ellipse lon phang:
+  // moi dom la 1 ellipse nho o 1 trong 3 tong; tong theo vi tri (tren-trai
+  // sang, duoi-phai toi) de tan co khoi sang/toi that, khong con luoi o.
+  // Ellipse cu ben duoi chi con la nen tong giua.
+  const n = Math.max(14, Math.min(40, Math.round(rx * ry * 0.55)));
+  for (let k = 0; k < n; k++) {
+    const a = rnd(seed * 31 + k * 7 + 3) * Math.PI * 2;
+    const rr = Math.sqrt(rnd(seed * 17 + k * 13 + 5));
+    const lx = cx + Math.cos(a) * rx * rr * 0.92;
+    const ly = cy + Math.sin(a) * ry * rr * 0.92;
+    const t = ((lx - cx) / rx + (ly - cy) / ry) / 2;
+    const c = t < -0.2 ? hi : t > 0.2 ? dark : light;
+    const br = B(1.2 + rnd(seed * 7 + k * 3 + 11) * 1.8);
+    p.ellipse(B(lx), B(ly), br, Math.max(2, Math.round(br * 0.7)), c);
+  }
   // diem sang tren cum sang
   p.rect(B(cx - rx * 0.3), B(cy - ry * 0.35), 2, 2, hi);
   p.rect(B(cx - rx * 0.1), B(cy - ry * 0.5), 1, 1, hi);
@@ -84,10 +96,10 @@ export function treeTrunk(p: Pix, u: number, x: number, y0: number, y1: number, 
   p.rect(bx - 2, top + Math.floor((bot - top) * 0.4), 4, 1, dark);
   p.rect(bx - 1, top + Math.floor((bot - top) * 0.7), 3, 1, dark);
   if (rootC) {
-    // banh re o chan: rong hon than ~1.4 don vi, reu 2 ben
+    // banh re o chan: rong hon than ~1.4 don vi, cao 6 px, reu 2 ben
     const fy = B(y1 + 1);
-    const fw = B(2.2);
-    p.rect(bx - fw, fy - 4, fw * 2, 4, rootC);
+    const fw = B(2.6);
+    p.rect(bx - fw, fy - 6, fw * 2, 6, rootC);
     p.rect(bx - fw, fy - 1, fw * 2, 1, dark);
     p.rect(bx - B(1.2), fy - 6, 1, 3, dark);
     p.rect(bx + B(1.2), fy - 6, 1, 3, dark);
@@ -96,14 +108,26 @@ export function treeTrunk(p: Pix, u: number, x: number, y0: number, y1: number, 
   }
 }
 
-/** Diem sang + cuong 1 px cho tung qua. r = ban kinh logic cua qua. */
-function treeFruits(p: Pix, u: number, fruits: { x: number; y: number; r: number; hi: string; stem?: string }[]) {
+/** Diem sang + cuong 1 px + luoi trang mo duoi-phai cho tung qua. r = ban kinh logic cua qua; luoi trang dung shade(hi) nen khong them mau moi. */
+function treeFruits(p: Pix, u: number, fruits: { x: number; y: number; r: number; hi: string; stem?: string; base?: string; ry?: number }[]) {
   p.zoom(1);
   const B = (v: number) => Math.round(v * u);
   for (const f of fruits) {
     const bx = B(f.x), by = B(f.y);
+    if (f.base) {
+      // phu oval min len qua ball() tho: che shading khoi lon, giu rim toi lam vien;
+      // chop sang min o tren-trai thay cho ball sang trong cung tho
+      const ryy = f.ry ?? f.r;
+      p.ellipse(bx, by, Math.max(1, Math.round(B(f.r) * 0.92)), Math.max(1, Math.round(B(ryy) * 0.92)), f.base);
+      p.ellipse(bx - Math.round(B(f.r) * 0.3), by - Math.round(B(ryy) * 0.35), Math.max(1, Math.round(B(f.r) * 0.45)), Math.max(1, Math.round(B(ryy) * 0.45)), f.hi);
+    }
     p.rect(bx - B(f.r * 0.4), by - B(f.r * 0.4), 2, 2, f.hi);
     if (f.stem) p.rect(bx, by - B(f.r + 2), 1, B(2), f.stem);
+    // luoi trang mo duoi-phai: 3 cham 1 px (pha vo khoi shading tho cua ball())
+    const sh = shade(f.hi, 0.55);
+    p.rect(bx + B(f.r * 0.45), by + B(f.r * 0.55), 1, 1, sh);
+    p.rect(bx + B(f.r * 0.65), by + B(f.r * 0.25), 1, 1, sh);
+    p.rect(bx + B(f.r * 0.2), by + B(f.r * 0.75), 1, 1, sh);
   }
 }
 
@@ -324,8 +348,9 @@ export function drawMango(ctx: Ctx, x: number, y: number, ready: boolean, growin
       const B = (v: number) => Math.round(v * 6.4);
       p.zoom(1);
       for (const [mx, my] of [[7, 28 - h + 3], [17, 28 - h + 5], [12, 28 - h + 7]] as const) {
-        p.ellipse(B(mx), B(my), 3, 2, '#e8a83a');
-        p.rect(B(mx) - 1, B(my) - 1, 2, 1, '#ffd23a');
+        // oval to hon o glow fx (12.8 px) de che het o vuong, doc ra qua xoai
+        p.ellipse(B(mx), B(my), 8, 7, '#e8a83a');
+        p.rect(B(mx) - 3, B(my) - 3, 2, 2, '#ffd23a');
       }
       p.rect(B(9), B(29) - 1, 3, 2, '#e8a83a'); // xoai rung duoi goc
     }
@@ -356,7 +381,7 @@ export function drawPapaya(ctx: Ctx, x: number, y: number, growing: boolean, fru
     // Pha 2a: tan 3 cum + van than + re noi + qua du du rieng co diem sang + ngon la chan vit
     treeCrown(p, 3.2, 13, 9, 11, 6, '#2a6a1e', '#4aa83a', '#6ab84a');
     treeTrunk(p, 3.2, 13, 12, 34, '#5a4a30', '#c8b890', '#5a4a30');
-    treeFruits(p, 3.2, Array.from({ length: fruits }, (_, i) => ({ x: 9 + i * 4, y: 15 + (i % 2) * 2, r: 2, hi: '#ffd23a' })));
+    treeFruits(p, 3.2, Array.from({ length: fruits }, (_, i) => ({ x: 9 + i * 4, y: 15 + (i % 2) * 2, r: 2, ry: 3, base: '#ffb03a', hi: '#ffd23a' })));
     treeFallen(p, 3.2, [{ x: 7, y: 35, c: '#3a8a2a' }, { x: 19, y: 35, c: '#ffb03a' }]);
     {
       const B = (v: number) => Math.round(v * 3.2);
@@ -396,16 +421,22 @@ export function drawDurian(ctx: Ctx, x: number, y: number, growing: boolean, fru
     // Pha 2a: tan 3 cum + van than + re noi + qua co diem sang + gai 1 px xoe ra khoi qua
     treeCrown(p, 6.4, 15, 14, 13, 8, '#1e4a16', '#3a7a2a', '#6ab84a');
     treeTrunk(p, 6.4, 15, 20, 38, '#3a2410', '#8a6a3a', '#4a3218');
-    treeFruits(p, 6.4, Array.from({ length: fruits }, (_, i) => ({ x: 10 + i * 10, y: 26 + (i % 2) * 3, r: 4, hi: '#d8c25a', stem: '#8a7a2a' })));
+    treeFruits(p, 6.4, Array.from({ length: fruits }, (_, i) => ({ x: 10 + i * 10, y: 26 + (i % 2) * 3, r: 4, ry: 5, base: '#b8a03a', hi: '#d8c25a', stem: '#8a7a2a' })));
     treeFallen(p, 6.4, [{ x: 8, y: 39, c: '#b8a03a' }, { x: 22, y: 39, c: '#2a5a1e' }]);
     if (fruits > 0) {
       const B = (v: number) => Math.round(v * 6.4);
       p.zoom(1);
       for (let i = 0; i < fruits; i++) {
         const fx = 10 + i * 10, fy = 26 + (i % 2) * 3;
-        for (let k = 0; k < 8; k++) {
-          const a = (k / 8) * Math.PI * 2;
-          p.line(B(fx) + Math.round(Math.cos(a) * 22), B(fy) + Math.round(Math.sin(a) * 28), B(fx) + Math.round(Math.cos(a) * 27), B(fy) + Math.round(Math.sin(a) * 34), '#8a7a2a', 1);
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2;
+          p.line(B(fx) + Math.round(Math.cos(a) * 22), B(fy) + Math.round(Math.sin(a) * 28), B(fx) + Math.round(Math.cos(a) * 30), B(fy) + Math.round(Math.sin(a) * 38), '#8a7a2a', 1);
+        }
+        // gai tren mat qua (pha vo mat oval min): 10 cham 1 px co dinh trong ellipse qua
+        for (let k = 0; k < 10; k++) {
+          const dx = ((i * 13 + k * 7) % 33) - 16;
+          const dy = ((i * 29 + k * 11) % 41) - 20;
+          if ((dx * dx) / (22 * 22) + (dy * dy) / (27 * 27) <= 0.8) p.rect(B(fx) + dx, B(fy) + dy, 1, 1, '#8a7a2a');
         }
       }
     }
@@ -488,7 +519,7 @@ export function drawStarApple(ctx: Ctx, x: number, y: number, fruits: number) {
     // Pha 2a: tan 3 cum + van than + re noi + qua vu sua co diem sang + la roi duoi goc
     treeCrown(p, 6.4, 15, 12, 13, 8, '#1e4a1e', '#3a8a3a', '#6ab84a', 1);
     treeTrunk(p, 6.4, 15, 18, 36, '#3a2410', '#8a6a3a', '#4a3218');
-    treeFruits(p, 6.4, Array.from({ length: fruits }, (_, i) => ({ x: 10 + i * 10, y: 24 + (i % 2) * 3, r: 3, hi: '#c8a8e8', stem: '#6a4a2a' })));
+    treeFruits(p, 6.4, Array.from({ length: fruits }, (_, i) => ({ x: 10 + i * 10, y: 24 + (i % 2) * 3, r: 3, ry: 4, base: '#a88ac8', hi: '#c8a8e8', stem: '#6a4a2a' })));
     treeFallen(p, 6.4, [{ x: 8, y: 37, c: '#2a6a2a' }, { x: 22, y: 37, c: '#a88ac8' }]);
   });
   blit(ctx, b, x, y, false, 1.09375);
@@ -530,7 +561,7 @@ export function drawStarfruit(ctx: Ctx, x: number, y: number, growing: boolean, 
     // Pha 2a: tan 3 cum + van than + qua khe co diem sang + la roi duoi goc
     treeCrown(p, 4.5714, 14, 12, 12, 9, '#1e4a16', '#3a8a2a', '#6ab84a', 2);
     treeTrunk(p, 4.5714, 14, 22, 32, '#5a3a1e', '#8a6a3a');
-    treeFruits(p, 4.5714, ready ? [[6, 18], [14, 20], [22, 18], [10, 14], [18, 14]].map(([x, y]) => ({ x, y, r: 2, hi: '#f2ffb0' })) : []);
+    treeFruits(p, 4.5714, ready ? [[6, 18], [14, 20], [22, 18], [10, 14], [18, 14]].map(([x, y]) => ({ x, y, r: 2, ry: 3, base: '#c8e85a', hi: '#f2ffb0' })) : []);
     treeFallen(p, 4.5714, [{ x: 8, y: 33, c: '#2a6a1e' }, { x: 20, y: 33, c: '#c8e85a' }]);
   });
   blit(ctx, b, x, y, false, 0.4375);
@@ -572,7 +603,7 @@ export function drawBananaBush(ctx: Ctx, x: number, y: number, pickedToday: bool
     // Pha 2a: tan 3 cum + van than + nai chuoi co diem sang + la roi duoi goc
     treeCrown(p, 4, 15, 10, 12, 6, '#2a6a1e', '#4aa83a', '#7ac85a', 3);
     treeTrunk(p, 4, 15, 14, 32, '#2a5a1e', '#7ac85a');
-    treeFruits(p, 4, [{ x: 15, y: 18, r: 3, hi: '#f0e060' }]);
+    treeFruits(p, 4, [{ x: 15, y: 18, r: 3, ry: 4, base: '#e8d040', hi: '#f0e060' }]);
     treeFallen(p, 4, [{ x: 8, y: 33, c: '#3a8a2a' }, { x: 22, y: 33, c: '#e8d040' }]);
   });
   blit(ctx, b, x, y, false, 1);
@@ -1436,7 +1467,7 @@ export function drawCustardApple(ctx: Ctx, x: number, y: number, growing: boolea
     // Pha 2a: tan 3 cum + van than + re noi + qua mang cau co diem sang + la roi duoi goc
     treeCrown(p, 3.2, 15, 14, 14, 6, '#2e5228', '#4a8a3a', '#6ab84a', 2);
     treeTrunk(p, 3.2, 15, 20, 38, '#3a2410', '#8a6a3a', '#4a3218');
-    treeFruits(p, 3.2, ready ? [0, 1].map((i) => ({ x: 11 + i * 8, y: 26 + (i % 2) * 3, r: 4, hi: '#e0e8b0' })) : []);
+    treeFruits(p, 3.2, ready ? [0, 1].map((i) => ({ x: 11 + i * 8, y: 26 + (i % 2) * 3, r: 4, base: '#c8d890', hi: '#e0e8b0' })) : []);
     treeFallen(p, 3.2, [{ x: 8, y: 39, c: '#3a6628' }, { x: 22, y: 39, c: '#c8d890' }]);
   });
   blit(ctx, b, x, y, false, growing ? 1.25 : 0.625);
@@ -1470,8 +1501,8 @@ export function drawCashew(ctx: Ctx, x: number, y: number, growing: boolean, rea
     treeCrown(p, 6.4, 15, 13, 12, 8, '#1e4a16', '#3a7a2a', '#6ab84a', 1);
     treeTrunk(p, 6.4, 15, 20, 38, '#3a2410', '#8a6a3a', '#4a3218');
     treeFruits(p, 6.4, ready ? [0, 1].flatMap((i) => [
-      { x: 11 + i * 8, y: 26 + (i % 2) * 3, r: 4, hi: i % 2 ? '#f0d860' : '#f07050' },
-      { x: 11 + i * 8, y: 30 + (i % 2) * 3, r: 2, hi: i % 2 ? '#f0d860' : '#f07050' },
+      { x: 11 + i * 8, y: 26 + (i % 2) * 3, r: 4, base: i % 2 ? '#e8c832' : '#e8503a', hi: i % 2 ? '#f0d860' : '#f07050' },
+      { x: 11 + i * 8, y: 30 + (i % 2) * 3, r: 2, base: '#8a6a3a', hi: i % 2 ? '#f0d860' : '#f07050' },
     ]) : []);
     treeFallen(p, 6.4, [{ x: 8, y: 39, c: '#2a5a1e' }, { x: 22, y: 39, c: '#e8503a' }]);
   });
@@ -1618,7 +1649,7 @@ export function drawDragonFruit(ctx: Ctx, x: number, y: number, growing: boolean
     // Pha 2a: ngon xuong rong 3 cum + van tru + qua thanh long co diem sang + la roi duoi goc
     treeCrown(p, 3.2, 15, 20, 10, 4, '#2e5228', '#3a7a2a', '#6aa84a', 3);
     treeTrunk(p, 3.2, 15, 22, 38, '#2e5228', '#6aa84a');
-    treeFruits(p, 3.2, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 8, y: 28 + (i % 2) * 2, r: 4, hi: '#f0709a' })));
+    treeFruits(p, 3.2, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 8, y: 28 + (i % 2) * 2, r: 4, base: '#e84a7a', hi: '#f0709a' })));
     treeFallen(p, 3.2, [{ x: 8, y: 39, c: '#3a7a2a' }, { x: 22, y: 39, c: '#e84a7a' }]);
   });
   blit(ctx, b, x, y, false, growing ? 1.25 : 0.625);
@@ -1652,7 +1683,7 @@ export function drawSapodilla(ctx: Ctx, x: number, y: number, growing: boolean, 
     // Pha 2a: tan 3 cum + van than + re noi + qua hong xiem co diem sang + la roi duoi goc
     treeCrown(p, 6.4, 15, 14, 13, 8, '#1e4a16', '#3a7a2a', '#6aa84a', 0);
     treeTrunk(p, 6.4, 15, 20, 38, '#3a2410', '#8a6a3a', '#4a3218');
-    treeFruits(p, 6.4, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 8, y: 27 + (i % 2) * 2, r: 4, hi: '#a8884a' })));
+    treeFruits(p, 6.4, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 8, y: 27 + (i % 2) * 2, r: 4, base: '#8a6a3a', hi: '#a8884a' })));
     treeFallen(p, 6.4, [{ x: 8, y: 39, c: '#2a5a1e' }, { x: 22, y: 39, c: '#8a6a3a' }]);
   });
   blit(ctx, b, x, y, false, growing ? 1.09375 : 0.3125);
@@ -1686,7 +1717,7 @@ export function drawBonBon(ctx: Ctx, x: number, y: number, growing: boolean, fru
     // Pha 2a: tan 3 cum + van than + re noi + chum bon bon co diem sang + qua roi duoi goc
     treeCrown(p, 6.4, 15, 14, 13, 8, '#2a5a1e', '#4a9a3a', '#7ac85a', 1);
     treeTrunk(p, 6.4, 15, 20, 38, '#3a2410', '#8a6a3a', '#4a3218');
-    treeFruits(p, 6.4, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 8 - 2, y: 26, r: 2, hi: '#f0d090' })));
+    treeFruits(p, 6.4, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 8 - 2, y: 26, r: 2, base: '#d8b060', hi: '#f0d090' })));
     treeFallen(p, 6.4, [{ x: 8, y: 39, c: '#3a7a2a' }, { x: 22, y: 39, c: '#d8b060' }]);
   });
   blit(ctx, b, x, y, false, growing ? 1.09375 : 0.3125);
@@ -1722,7 +1753,7 @@ export function drawMangosteen(ctx: Ctx, x: number, y: number, growing: boolean,
     // Pha 2a: tan 3 cum + van than + re noi + qua mang cut co diem sang + la roi duoi goc
     treeCrown(p, 6.4, 15, 14, 13, 8, '#1e4a16', '#3a7a2a', '#6aa84a', 2);
     treeTrunk(p, 6.4, 15, 20, 38, '#3a2410', '#8a6a3a', '#4a3218');
-    treeFruits(p, 6.4, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 8, y: 27 + (i % 2) * 2, r: 4, hi: '#7a3a7a' })));
+    treeFruits(p, 6.4, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 8, y: 27 + (i % 2) * 2, r: 4, ry: 5, base: '#5a2a5a', hi: '#7a3a7a' })));
     treeFallen(p, 6.4, [{ x: 8, y: 39, c: '#2a5a1e' }, { x: 22, y: 39, c: '#5a2a5a' }]);
   });
   blit(ctx, b, x, y, false, growing ? 1.09375 : 0.3125);
@@ -1756,7 +1787,7 @@ export function drawLeKiMa(ctx: Ctx, x: number, y: number, growing: boolean, fru
     // Pha 2a: tan 3 cum + van than + re noi + qua le ki ma co diem sang + la roi duoi goc
     treeCrown(p, 6.4, 15, 14, 13, 8, '#1e4a16', '#3a7a2a', '#6aa84a', 3);
     treeTrunk(p, 6.4, 15, 20, 38, '#3a2410', '#8a6a3a', '#4a3218');
-    treeFruits(p, 6.4, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 8, y: 27 + (i % 2) * 2, r: 4, hi: '#f0c060' })));
+    treeFruits(p, 6.4, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 8, y: 27 + (i % 2) * 2, r: 4, ry: 5, base: '#e8a83a', hi: '#f0c060' })));
     treeFallen(p, 6.4, [{ x: 8, y: 39, c: '#2a5a1e' }, { x: 22, y: 39, c: '#e8a83a' }]);
   });
   blit(ctx, b, x, y, false, growing ? 1.09375 : 0.3125);
@@ -2029,7 +2060,7 @@ export function drawLuu(ctx: Ctx, x: number, y: number, growing: boolean, fruits
     // Pha 2a: tan 3 cum + van than + re noi + qua luu co diem sang + cuong + la roi duoi goc
     treeCrown(p, 3.2, 15, 12, 12, 8, '#2a6a24', '#5ac84a', '#7ae85a', 11);
     treeTrunk(p, 3.2, 15, 18, 38, '#3a2410', '#8a6a3a', '#4a3218');
-    treeFruits(p, 3.2, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 8, y: 23, r: 3, hi: '#e85a5a', stem: '#4a7a2a' })));
+    treeFruits(p, 3.2, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 8, y: 23, r: 3, base: '#c03a3a', hi: '#e85a5a', stem: '#4a7a2a' })));
     treeFallen(p, 3.2, [{ x: 8, y: 39, c: '#3a8a34' }, { x: 22, y: 39, c: '#c03a3a' }]);
   });
   blit(ctx, b, x, y, false, growing ? 0.9375 : 0.625);
@@ -2066,7 +2097,7 @@ export function drawSaKe(ctx: Ctx, x: number, y: number, growing: boolean, fruit
     // Pha 2a: tan 3 cum + van than + re noi + qua sa ke co diem sang + cuong + la roi duoi goc
     treeCrown(p, 6.4, 15, 13, 15, 7, '#1a4a18', '#4a9a34', '#7ac85a', 12);
     treeTrunk(p, 6.4, 15, 16, 38, '#3a2410', '#8a6a3a', '#4a3218');
-    treeFruits(p, 6.4, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 8, y: 24, r: 4, hi: '#a8cc5e', stem: '#3a5a1a' })));
+    treeFruits(p, 6.4, Array.from({ length: fruits }, (_, i) => ({ x: 11 + i * 8, y: 24, r: 4, base: '#7a9a3a', hi: '#a8cc5e', stem: '#3a5a1a' })));
     treeFallen(p, 6.4, [{ x: 8, y: 39, c: '#2a6a24' }, { x: 22, y: 39, c: '#7a9a3a' }]);
   });
   blit(ctx, b, x, y, false, growing ? 1.09375 : 0.3125);
