@@ -69,6 +69,16 @@ export enum ZombieType {
   CHARGER = 'CHARGER',
   /** V3: Kẻ Ném — ném đá, xác cá, bùn từ xa theo đường vòng cung; thấy nó giơ tay thì di chuyển là né được (mở đêm 8). */
   THROWER = 'THROWER',
+  /** Vo Tan dot 2 (17): Kẻ Hút — bám vào người chơi/dân, hút máu hồi cho chính nó; để lâu nó to ra (mở đêm 8). */
+  LEECHER = 'LEECHER',
+  /** Vo Tan dot 2 (18): Kẻ Quật — hai tay to như chày, đập đất tạo sóng xung kích lan ra (mở đêm 9). */
+  SLAMMER = 'SLAMMER',
+  /** Vo Tan dot 2 (19): Kẻ Mù — không mắt, phun bùn đen làm mờ tầm nhìn một lúc (mở đêm 9). */
+  BLINDER = 'BLINDER',
+  /** Vo Tan dot 2 (20): Kẻ Gào — gào làm choáng 1 giây và tăng tốc bầy xung quanh (mở đêm 10). */
+  SCREAMER = 'SCREAMER',
+  /** Vo Tan dot 2 (21): Kẻ Hồi — đứng sau hồi máu cho quái xung quanh; giết nó trước khi bầy khó chết (mở đêm 10). */
+  MENDER = 'MENDER',
 }
 
 export type EliteAffix = 'NONE' | 'SHOCK' | 'BLAZING' | 'ARMORED' | 'VAMPIRIC';

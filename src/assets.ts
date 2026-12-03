@@ -16,10 +16,11 @@ export interface SpriteSheetMeta {
   tints?: Partial<Record<'white' | 'ice' | 'fire' | 'mud' | 'blood' | 'soot', HTMLCanvasElement>>;
 }
 
-/** 9 loai duoc spawn affix tinh anh (spawner.ts:317) */
+/** 14 loai duoc spawn affix tinh anh (spawner.ts:317) — dot 2 them 5 loai moi, WISP/THROWER van khong nhan affix */
 const ZOMBIE_AFFIX_TYPES: ZombieType[] = [
   ZombieType.WALKER, ZombieType.RUNNER, ZombieType.TANK, ZombieType.SWIMMER, ZombieType.GRABBER,
   ZombieType.DIVER, ZombieType.CLIMBER, ZombieType.BURROWER, ZombieType.CHARGER,
+  ZombieType.LEECHER, ZombieType.SLAMMER, ZombieType.BLINDER, ZombieType.SCREAMER, ZombieType.MENDER,
 ];
 const ZOMBIE_AFFIXES: EliteAffix[] = ['SHOCK', 'BLAZING', 'ARMORED', 'VAMPIRIC'];
 
@@ -161,11 +162,16 @@ export class GameAssets {
       [ZombieType.WISP]: zombieV2('/assets/pixel/zom_wisp.png'),
       [ZombieType.CHARGER]: zombieV2('/assets/pixel/zom_charger.png'),
       [ZombieType.THROWER]: zombieV2('/assets/pixel/zom_thrower.png'),
+      [ZombieType.LEECHER]: zombieV2('/assets/pixel/zom_leecher.png'),
+      [ZombieType.SLAMMER]: zombieV2('/assets/pixel/zom_slammer.png'),
+      [ZombieType.BLINDER]: zombieV2('/assets/pixel/zom_blinder.png'),
+      [ZombieType.SCREAMER]: zombieV2('/assets/pixel/zom_screamer.png'),
+      [ZombieType.MENDER]: zombieV2('/assets/pixel/zom_mender.png'),
       [ZombieType.BOSS]: zombieV2('/assets/pixel/boss_tyrant.png'),
     };
     this.pixelBossTyrantSheet = this.pixelZombieSheets[ZombieType.BOSS];
     this.pixelBossOverlordSheet = zombieV2('/assets/pixel/boss_overlord.png');
-    // Overlay affix v2 (2 khung idle/attack) — chi 9 loai duoc spawn affix
+    // Overlay affix v2 (2 khung idle/attack) — chi 14 loai duoc spawn affix
     this.pixelAffixSheets = {};
     for (const t of ZOMBIE_AFFIX_TYPES) {
       for (const a of ZOMBIE_AFFIXES) {
