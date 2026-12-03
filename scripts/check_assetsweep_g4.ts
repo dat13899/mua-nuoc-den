@@ -137,12 +137,14 @@ must(game, /if \(this\.hitStopTimer > 0\) \{\n\s*this\.hitStopTimer = Math\.max\
   ps.floatingTexts.length = 0;
 }
 
-// A420: squash quai 0,14s, scale 1,18/0,80.
+// A420: squash quai 0,14s, scale luoi 1/16.
+// Audit-scene2x 2a: 1,18/0,8 cu cho kich thuoc dich le; ve luoi 1/16
+// 1,1875/0,8125 (sprite 64 -> 76x52) giu nguyen cam giac.
 {
   const z = new Zombie(7, 300, 300, ZombieType.CHARGER, 1);
   z.takeDamage(5, 0, 200);
   assert.equal(z.hurtFlashTimer, 0.14, 'A420 cua so squash quai 0,14s');
-  must(read('src/zombie.ts'), /ctx\.scale\(1\.18, 0\.8\)/, 'A420 squash scale 1,18/0,80');
+  must(read('src/zombie.ts'), /ctx\.scale\(1\.1875, 0\.8125\)/, 'A420 squash scale 1,1875/0,8125 (luoi 1/16)');
 }
 
 // A434: chapter card 3,5s + cinema bars ease in/out.
