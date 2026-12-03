@@ -380,8 +380,12 @@ Phát hiện quan trọng nhất của kiểm kê: **mọi thứ đã được v
 ### Hướng B: nâng độ phân giải cảnh lên 720×540 (`camera.pixelScale = 1`, `baseVirtualHeight = 540`)
 
 - Mọi thứ đã vẽ ở 1 đơn vị/điểm ảnh **hiển thị nguyên vẹn mà không phải vẽ lại**: đúng thứ "x2" đã làm.
-- Rủi ro: (1) em thử bật trong game thì có hiệu ứng vỡ (đám nhiễu đen che nhân vật) chưa tìm ra nguyên nhân; (2) những thứ vẽ ở 2 đơn vị/điểm ảnh (nền, tile, cỏ, cây, nhà) sẽ to gấp đôi so với nhân vật; (3) cần đo hiệu năng (số điểm ảnh ×4) và rà các hệ thống giả định hệ số 0,5 (HUD theo `u`, tầm nhìn 216–405, bóng đổ, ánh sáng, nước).
-- Nếu chạy được thì tiết kiệm nhiều nhất.
+- **Đã thử trong game (4/12, bằng cách đặt `pixelScale = 1`, `baseVirtualHeight = 540` rồi gọi `resizeCanvas()`):**
+  - Hero v11 (64×64, cao ~52 điểm ảnh) hiển thị **đúng như bản vẽ**, giữ mắt, khăn, túi (so sánh cắt từ `sceneCanvas` với PNG).
+  - Thời gian vẽ phía JS gần như không đổi: 2,94 ms ở 360×270 so với 2,75 ms ở 720×540 (máy này, sau khi đã bake xong). Chưa đo GPU và máy yếu.
+  - HUD vẫn đúng vị trí. Đám nhiễu đen che nhân vật thấy ở hai lần thử đầu **không tái hiện được** ở 3 vị trí khác (bãi trống, ruộng, cỏ cao); chưa rõ nguyên nhân, có thể là hiệu ứng thoáng qua.
+- Rủi ro còn lại: (1) những thứ vẽ ở 2 đơn vị/điểm ảnh (nền, tile, cỏ, cây, nhà, nước) sẽ to gấp đôi so với nhân vật, tức là **nhân vật mịn hơn thế giới** (nhìn thấy rõ ở ảnh thử: nền ruộng thô hơn nhân vật); (2) cài đặt Tầm nhìn (216/270/324/405) đang tính theo điểm ảnh cảnh, phải nhân đôi; (3) chưa rà bóng đổ, ánh sáng, nước, bóng phản chiếu ở độ phân giải mới; (4) số điểm ảnh tăng ×4, cần đo trên máy yếu và điện thoại.
+- Nếu chạy được thì tiết kiệm nhiều nhất: toàn bộ ~270 bake và ~100 sheet đã vẽ ở 1 đơn vị/điểm ảnh hiện ra nguyên vẹn.
 
 ### Đề xuất
 
