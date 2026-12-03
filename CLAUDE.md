@@ -108,6 +108,7 @@ npm run sim:weapon-c # weapon-frame balance sim -> scripts/sim_weapon_roguelite.
   - **Judge by the scene canvas, not by the PNG.** Compare the PNG with a crop of `game.glCompositor.sceneCanvas` around the player.
   - **Real extra detail needs a real resolution change:** `camera.pixelScale = 1` with `baseVirtualHeight = 540`. A live try showed other systems break (a noise blob over the player), so treat it as a project of its own.
   - **Old `zoom(2)` code** still works but only pays off if the result is later shown 1:1.
+  - **Full guide, audit and the open decision (redraw at native size vs raise the scene to 720×540):** README.md, "Hướng dẫn đồ họa". Check any sheet with `node scripts/art_as_shown.cjs`. The audit found about 270 code bakes and nearly every PNG sheet (all zombies and NPCs) drawn at 1 px = 1 unit, i.e. decimated; only the two bosses are 1:1. Do not mass-redraw until the user picks A or B.
   - Scale reference: a villager is about 52 units tall and a door is 28×60.
 - **Colours.** Take them from the `style_ref.ts` ramps and shade with `shade(c, f)` from `sprite_kit.ts`, which only returns `SHADE_TABLE` colours. A new material needs a new `SHADE_TABLE` entry, or `audit_palette` fails. Follow docs/STYLE_REF.md: light from the top-left, no pure black or white, dither instead of gradients.
 - **Animation.** Put the quantised frame or sway value in the bake key, never raw time. Draw smoke, flames, drips and ripples live on top of the baked sprite.
