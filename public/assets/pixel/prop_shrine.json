@@ -1,0 +1,40 @@
+{
+  "image": "prop_shrine.png",
+  "frameW": 64,
+  "frameH": 56,
+  "anchor": {
+    "x": 32,
+    "y": 54
+  },
+  "directions": [
+    "S",
+    "E",
+    "N"
+  ],
+  "flipForWest": true,
+  "anims": {
+    "unlit": {
+      "row": 0,
+      "frames": 1,
+      "ms": 200,
+      "loop": false
+    },
+    "lit": {
+      "row": 1,
+      "frames": 1,
+      "ms": 200,
+      "loop": false
+    }
+  },
+  "points": {
+    "hand": {},
+    "head": {},
+    "eyes": {}
+  },
+  "hitbox": {
+    "x": 2,
+    "y": 2,
+    "w": 60,
+    "h": 52
+  }
+}
