@@ -48,9 +48,9 @@ export function crowdSheetReady(): boolean {
 /** faceId 0..7 -> goc khung mat trong sheet + hang toc tren (headTop, do tu measure.json) */
 export const CROWD_FACES = [
   { sx: 0, sy: 0, headTop: 4 }, // 0 ba-gia
-  { sx: 64, sy: 0, headTop: 21 }, // 1 nam-tre
-  { sx: 128, sy: 0, headTop: 21 }, // 2 nam-tron-rau
-  { sx: 192, sy: 0, headTop: 22 }, // 3 nam-trung-nien
+  { sx: 64, sy: 0, headTop: 11 }, // 1 nam-tre
+  { sx: 128, sy: 0, headTop: 11 }, // 2 nam-tron-rau
+  { sx: 192, sy: 0, headTop: 12 }, // 3 nam-trung-nien
   { sx: 256, sy: 0, headTop: 8 }, // 4 nu-dai
   { sx: 0, sy: 64, headTop: 4 }, // 5 nu-tre
   { sx: 64, sy: 64, headTop: 4 }, // 6 nu-trung-nien
