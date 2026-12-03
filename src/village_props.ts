@@ -5,6 +5,7 @@
 
 import { bake, blit, footShadow, shade } from './sprite_kit';
 import { canopySprite } from './delta_render';
+import { treeFallen, treeTrunk } from './plant_sprites';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -115,8 +116,8 @@ const FIG_LEAVES = ['#1a3016', '#284a1e', '#3f6a34', '#5a8a3e', '#a8c85e'];
 
 export function drawFigTree(ctx: Ctx, x: number, y: number, ripe: boolean, seed: number) {
   footShadow(ctx, x, y, 90, 0.36);
-  const b = bake(`fig|${ripe ? 1 : 0}|${seed % 3}`, 60, 80, 30, 78, (p) => {
-    p.zoom(2);
+  const b = bake(`fig|${ripe ? 1 : 0}|${seed % 3}`, 96, 128, 48, 125, (p) => {
+    p.zoom(3.2);
     // a short gnarled trunk splitting into three limbs, buttress roots at the foot
     p.rect(12, 14, 6, 26, '#4a3a2a');
     p.rect(12, 14, 2, 26, '#6a5a42');
@@ -140,8 +141,11 @@ export function drawFigTree(ctx: Ctx, x: number, y: number, ripe: boolean, seed:
     p.ball(13.5, 26.5, 1, 1, '#a86a4a'); // qua sung chin do
     p.px(8.5, 38.5, '#5a7a3a'); // reu goc cay
     p.px(21.5, 38.5, '#4a6a3a');
+    // Pha 2a: van vo than sung + la/qua sung roi duoi goc (tan canopy ve rieng 1:1, giu nguyen)
+    treeTrunk(p, 3.2, 15, 14, 38, '#34281a', '#6a5a42', undefined, 2);
+    treeFallen(p, 3.2, [{ x: 8, y: 39, c: '#4a3a2a' }, { x: 22, y: 39, c: '#8a9a4a' }]);
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.625);
   // G2 A285: bake tan dung kich thuoc ve (108x60, scale 2) roi drawImage 1:1.
   // Cu: canvas 54x30 ve len 108x60 — smoothing ON (minimap/harness) noi suy
   // bilinear sinh ~265 mau gia (do 308 mau o sweep, smoothing OFF chi 43).
