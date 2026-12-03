@@ -85,7 +85,7 @@ check('4e BUON_BAN gan ben +$5', bVendor.text === 'Gần bến/chợ: +$5/ngày'
 const bStall = bonusText('poi', 'STALL', 900, 690);
 check('4f STALL gan ben +$5', bStall.text === 'Gần bến/chợ: +$5/ngày', bStall.text);
 const bHealer = bonusText('poi', 'HEALER', 510, 310);
-check('4g HEALER gan bep +10 HP', bHealer.text === 'Gần bếp: băng bó +10 HP', bHealer.text);
+check('4g HEALER gan bep +10 mau toi da (P4: bang bo sang da hoi day)', bHealer.text === 'Gần bếp: băng bó +10 máu tối đa', bHealer.text);
 const bLamp = bonusText('poi', 'LAMPWRIGHT', 510, 310);
 check('4h LAMPWRIGHT gan bep +10%', bLamp.text === 'Gần bếp: đèn sáng +10%', bLamp.text);
 const bFolk = bonusText('folk', 'DAN_THUONG', 510, 310);

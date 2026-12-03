@@ -71,6 +71,8 @@ export interface FolkRow {
   placeLabel: string | null;
   /** NPC/POI P3: vai tro khoa (role -> goi y), undefined neu mo het */
   locked?: Partial<Record<VillagerRole, string>>;
+  /** NPC/POI P4: dong bonus vi tri hien tai, null neu ngoai vung */
+  bonusText?: string | null;
 }
 
 /** GĐ3: 1 hang POI dat duoc trong bang dan (Ba Tu/Chu Sau/sap). */
@@ -81,6 +83,8 @@ export interface FolkPoiRow {
   placeLabel: string | null;
   available: boolean;
   hint?: string;
+  /** NPC/POI P4: dong bonus vi tri hien tai, null neu ngoai vung */
+  bonusText?: string | null;
 }
 
 /** GĐ3: toan bo du lieu bang dan lang (game.ts xay, ui.ts chi ve). */
@@ -2245,6 +2249,12 @@ export class UIController {
           pl.textContent = row.placeLabel;
           roles.appendChild(pl);
         }
+        if (row.bonusText) {
+          const bn = document.createElement('span');
+          bn.className = 'folk-bonus-label';
+          bn.textContent = row.bonusText;
+          roles.appendChild(bn);
+        }
         list.appendChild(wrap);
       }
       // NPC/POI P3: muc POI dat duoc (Ba Tu/Chu Sau/sap) + nut DAT CHO.
@@ -2266,6 +2276,12 @@ export class UIController {
           small.textContent = p.status + (p.placeLabel ? ' · ' + p.placeLabel : '');
           nm.appendChild(b);
           nm.appendChild(small);
+          if (p.bonusText) {
+            const bn = document.createElement('small');
+            bn.className = 'folk-bonus-label';
+            bn.textContent = p.bonusText;
+            nm.appendChild(bn);
+          }
           prow.appendChild(nm);
           const pb = document.createElement('button');
           pb.type = 'button';

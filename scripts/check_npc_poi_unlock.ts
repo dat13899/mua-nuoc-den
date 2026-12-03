@@ -143,7 +143,7 @@ check('5e tho gan kho -> sua nhanh', bonus({ folk: [{ id: 3, role: 'THO', x: 810
 check('5f buon ban gan ben -> +$5', bonus({ folk: [{ id: 4, role: 'BUON_BAN', x: 10, y: 10 }], healer: null, lampwright: null }).extraCash === 5);
 check('5g 1 dan thuong quanh bep -> chua du (can >=2)', !bonus({ folk: [{ id: 5, role: 'DAN_THUONG', x: 310, y: 310 }], healer: null, lampwright: null }).deedBonus);
 check('5h 2 dan thuong quanh bep -> +1 viec tot', bonus({ folk: [{ id: 5, role: 'DAN_THUONG', x: 310, y: 310 }, { id: 6, role: 'DAN_THUONG', x: 290, y: 290 }], healer: null, lampwright: null }).deedBonus);
-check('5i Ba Tu gan bep -> bang bo +10 HP', bonus({ folk: [], healer: { x: 310, y: 310 }, lampwright: null }).healerBonus);
+check('5i Ba Tu gan bep -> bang bo +10 max HP/ngay (P4: bang bo sang da hoi day)', bonus({ folk: [], healer: { x: 310, y: 310 }, lampwright: null }).healerBonus);
 check('5j Chu Sau gan bep -> den +10%', bonus({ folk: [], healer: null, lampwright: { x: 310, y: 310 } }).lampBonus);
 check('5k Ba Tu xa bep -> khong bonus', !bonus({ folk: [], healer: { x: 900, y: 900 }, lampwright: null }).healerBonus);
 const typical = bonus({

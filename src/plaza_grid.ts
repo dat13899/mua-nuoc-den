@@ -130,7 +130,7 @@ export function placeBonusFor(
   }
   if (kind === 'poi' && role === 'HEALER') {
     const ok = !!a.fire && Math.hypot(a.fire.x - x, a.fire.y - y) <= 150;
-    return { radius: 150, text: ok ? 'Gần bếp: băng bó +10 HP' : null };
+    return { radius: 150, text: ok ? 'Gần bếp: băng bó +10 máu tối đa' : null };
   }
   if (kind === 'poi' && role === 'LAMPWRIGHT') {
     const ok = !!a.fire && Math.hypot(a.fire.x - x, a.fire.y - y) <= 150;
@@ -174,6 +174,11 @@ export interface PlacementBonusResult {
   lines: string[];
 }
 
+/** NPC/POI P4: clamp 1 diem ve rect (dung cho neo ben — dau xa cau cach san ~600). */
+export function clampToRect(x: number, y: number, r: { x0: number; y0: number; x1: number; y1: number }): { x: number; y: number } {
+  return { x: Math.min(r.x1, Math.max(r.x0, x)), y: Math.min(r.y1, Math.max(r.y0, y)) };
+}
+
 /**
  * Bonus vi tri ca lang luc binh minh (plan muc 3) — thuan, game.ts chi ap dung
  * ket qua (cong RAU/$/viec tot, snapshot toc ban/sua/den/bang bo).
@@ -204,7 +209,7 @@ export function computePlacementBonuses(input: PlacementBonusInput, a: BonusAnch
   if (r.repairIds.length) r.lines.push(`Gần kho: ${r.repairIds.length} thợ sửa nhanh +1 HP/s`);
   if (r.extraCash) r.lines.push(`Gần bến: +$${r.extraCash}`);
   if (r.deedBonus) r.lines.push('Quây bếp: +1 việc tốt');
-  if (r.healerBonus) r.lines.push('Gần bếp: băng bó +10 HP');
+  if (r.healerBonus) r.lines.push('Gần bếp: băng bó +10 máu tối đa');
   if (r.lampBonus) r.lines.push('Gần bếp: đèn sáng +10%');
   return r;
 }

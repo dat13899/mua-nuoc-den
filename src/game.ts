@@ -28,7 +28,7 @@ import {
   type PoiPlotKind,
   type UnlockQuestId,
 } from './types';
-import { cellProblem, enumeratePlazaCells, nearestCell, nearestCellAny, placeBonusFor, type BonusAnchors, type PlazaCell } from './plaza_grid';
+import { cellProblem, clampToRect, computePlacementBonuses, enumeratePlazaCells, nearestCell, nearestCellAny, placeBonusFor, type BonusAnchors, type PlacementBonusResult, type PlazaCell } from './plaza_grid';
 import { Bullet } from './bullet';
 import { WaveSpawner, DropType, type ItemDrop } from './spawner';
 import { ParticleSystem } from './particles';
@@ -1157,6 +1157,12 @@ export class Game {
   private plazaCellCache: PlazaCell[] | null = null;
   /** Vi tri sap hang (POI STALL) da dat, null neu chua dat. */
   private stallPos: { x: number; y: number } | null = null;
+  /** NPC/POI P4: snapshot bonus vi tri tinh luc binh minh (dung ca ngay, tinh lai moi sang). */
+  private bonusGuardIds: Set<number> = new Set();
+  private bonusRepairIds: Set<number> = new Set();
+  private lampBonusActive = false;
+  /** NPC/POI P4: +10 max HP/ngay cua Ba Tu gan bep (tru lai o binh minh sau, tranh cong don). */
+  private healerBonusHp = 0;
   /** GĐ3: id dan da len thap gac dem qua — sang hom sau cong xp roi xoa */
   private postedGuards = new Set<number>();
   /** GĐ3: HP tho da sua tich luy theo folk (du 25 HP thi tru 1 go + 1 xp) */
@@ -1662,7 +1668,8 @@ export class Game {
   }
 
   private isInLanternLight(x: number, y: number): boolean {
-    const r = this.hasSurvivor('LAMPWRIGHT') ? 210 : 160;
+    // NPC/POI P4: Chu Sau gan bep luc binh minh -> den sang +10% tam (210 -> 231).
+    const r = this.hasSurvivor('LAMPWRIGHT') ? (this.lampBonusActive ? 231 : 210) : 160;
     for (const l of this.lanternLights) {
       const dx = l.x - x;
       const dy = l.y - y;
@@ -2970,7 +2977,8 @@ export class Game {
         this.vowHpTaken = 0;
       }
       this.vow = null;
-      this.terrain.turrets = this.terrain.turrets.filter((t) => !t.villager && !t.persistent);
+      // NPC/POI P4: chi xoa thap tam cua dem truoc (co dan, khong persistent) — GIU thap vinh vien de dan gac len thap dem sau. Dang cu (!villager && !persistent) xoa luon thap vinh vien nen postFolkGuards khong bao gio tim thay turret theo structId.
+      this.terrain.turrets = this.terrain.turrets.filter((t) => t.persistent || !t.villager);
       if (this.village.charms.includes('HAT_SEN')) this.player.health = this.player.maxHealth;
       if (this.nightNumber < 3) this.giveCharm('🐕 Mực đào được dưới bùn');
       if (this.hasSurvivor('HEALER')) {
@@ -6109,6 +6117,11 @@ export class Game {
     this.palmNuts.clear();
     this.vow = null;
     this.vowHpTaken = 0;
+    // NPC/POI P4: snapshot bonus vi tri tinh lai o binh minh dau tien (player moi nen healerBonusHp ve 0).
+    this.bonusGuardIds = new Set();
+    this.bonusRepairIds = new Set();
+    this.lampBonusActive = false;
+    this.healerBonusHp = 0;
     this.nightOmens.event = 'NONE';
     this.nightOmens.lastEvent = 'NONE';
     this.nightBlessing = null;
@@ -7583,6 +7596,13 @@ export class Game {
     const storedText = v.stored.length ? v.stored.map((it) => it.n + ' ' + (storedNames[it.id] ?? it.id.toLowerCase())).join(', ') : 'trống';
     // NPC/POI P3: vai tro khoa (giong nhau moi hang — tinh 1 lan).
     const locked = this.folkLockedRoles();
+    // NPC/POI P4: dem dan thuong quanh bep (bonus viec tot can >=2) — tinh 1 lan cho ca bang.
+    const anchors = this.bonusAnchors();
+    const nearFireCount = v.folk.filter((f) => {
+      if (f.role !== 'DAN_THUONG') return false;
+      const spot = this.folkBonusSpot(f.id);
+      return !!spot && !!anchors.fire && Math.hypot(anchors.fire.x - spot.x, anchors.fire.y - spot.y) <= 100;
+    }).length;
     return {
       countLine: 'Dân: ' + v.folk.length + '/' + cap + ' · Cấp làng ' + v.level,
       storeLine: 'Kho làng: ' + storedText + ' / ' + storedCap + ' · Gỗ ' + v.wood + ' · Đá ' + v.stone,
@@ -7605,6 +7625,13 @@ export class Game {
           })(),
           // NPC/POI P3: vai tro khoa (hien o khoa + goi y trong bang Dan).
           locked: Object.keys(locked).length ? locked : undefined,
+          // NPC/POI P4: dong bonus vi tri hien tai (tinh live theo o da dat / sap).
+          bonusText: (() => {
+            const spot = this.folkBonusSpot(f.id);
+            if (!spot) return null;
+            if (f.role === 'DAN_THUONG' && nearFireCount < 2) return null;
+            return placeBonusFor('folk', f.role, spot.x, spot.y, anchors).text;
+          })(),
         };
       }),
       // NPC/POI P3: POI dat duoc (Ba Tu/Chu Sau/sap) + trang thai.
@@ -7753,6 +7780,11 @@ export class Game {
         placeLabel: plotLabel('HEALER'),
         available: this.hasUnlock('U7'),
         hint: this.hasUnlock('U7') ? undefined : cur === 'U7' ? 'Đi cứu Bà Tư ngoài đồng (quest U7)' : 'Làm quest U7 để mời Bà Tư về',
+        // NPC/POI P4: dong bonus vi tri hien tai (tinh live theo o da dat).
+        bonusText: (() => {
+          const spot = this.poiBonusSpot('HEALER');
+          return spot ? placeBonusFor('poi', 'HEALER', spot.x, spot.y, this.bonusAnchors()).text : null;
+        })(),
       },
       {
         poi: 'LAMPWRIGHT',
@@ -7761,6 +7793,11 @@ export class Game {
         placeLabel: plotLabel('LAMPWRIGHT'),
         available: this.hasUnlock('U8'),
         hint: this.hasUnlock('U8') ? undefined : cur === 'U8' ? 'Đi cứu Chú Sáu ngoài đồng (quest U8)' : 'Làm quest U8 để mời Chú Sáu về',
+        // NPC/POI P4: dong bonus vi tri hien tai (tinh live theo o da dat).
+        bonusText: (() => {
+          const spot = this.poiBonusSpot('LAMPWRIGHT');
+          return spot ? placeBonusFor('poi', 'LAMPWRIGHT', spot.x, spot.y, this.bonusAnchors()).text : null;
+        })(),
       },
       {
         poi: 'STALL',
@@ -7769,8 +7806,54 @@ export class Game {
         placeLabel: plotLabel('STALL'),
         available: this.hasUnlock('U6'),
         hint: this.hasUnlock('U6') ? undefined : 'Làm quest U6 để mở sạp hàng',
+        // NPC/POI P4: dong bonus vi tri hien tai (sap dung vi tri sap neu co).
+        bonusText: this.stallPos ? placeBonusFor('poi', 'STALL', this.stallPos.x, this.stallPos.y, this.bonusAnchors()).text : null,
       },
     ];
+  }
+
+  /** NPC/POI P4: vi tri hieu dung cua 1 dan de tinh bonus — o da luu (giai cell theo san run hien tai, ke ca khi dan da doi vai tro); BUON_BAN dung sap neu co sap, khong thi o da dat. */
+  private folkBonusSpot(folkId: number): { x: number; y: number } | null {
+    const v = this.meta.data.village;
+    const f = v.folk.find((x) => x.id === folkId);
+    if (!f) return null;
+    if (f.role === 'BUON_BAN' && this.stallPos) return { x: this.stallPos.x, y: this.stallPos.y };
+    const p = (v.placements ?? []).find((x) => x.folkId === folkId);
+    if (!p) return null;
+    return this.plazaCells().find((c) => c.index === p.cell) ?? { x: p.x, y: p.y };
+  }
+
+  /** NPC/POI P4: vi tri hieu dung cua 1 POI — o da dat (giai cell theo san run hien tai). */
+  private poiBonusSpot(poi: PoiPlotKind): { x: number; y: number } | null {
+    const plot = (this.meta.data.village.poiPlots ?? []).find((x) => x.poi === poi);
+    if (!plot) return null;
+    return this.plazaCells().find((c) => c.index === plot.cell) ?? { x: plot.x, y: plot.y };
+  }
+
+  /** NPC/POI P4: tinh bonus vi tri luc binh minh + ap dung phan ngay (max HP Ba Tu), snapshot phan dem/ngay (toc ban/sua/den). Tra ve ket qua de dawnRebuild cong RAU/$/viec tot + hien chu noi. */
+  private computeDawnPlacementBonuses(): PlacementBonusResult {
+    const v = this.meta.data.village;
+    const folk = v.folk
+      .map((f) => {
+        const spot = this.folkBonusSpot(f.id);
+        return spot ? { id: f.id, role: f.role, x: spot.x, y: spot.y } : null;
+      })
+      .filter((x): x is { id: number; role: VillagerRole; x: number; y: number } => !!x);
+    const res = computePlacementBonuses({ folk, healer: this.poiBonusSpot('HEALER'), lampwright: this.poiBonusSpot('LAMPWRIGHT') }, this.bonusAnchors());
+    this.bonusGuardIds = new Set(res.guardIds);
+    this.bonusRepairIds = new Set(res.repairIds);
+    this.lampBonusActive = res.lampBonus;
+    // Ba Tu +10 HP: bang bo sang da hoi day mau nen +10 HP thuong la no-op — doi thanh +10 max HP trong ngay (lech plan da chot o P4): tru bonus hom qua truoc roi cong lai neu van gan bep.
+    if (this.healerBonusHp > 0) {
+      this.player.maxHealth -= this.healerBonusHp;
+      if (this.player.health > this.player.maxHealth) this.player.health = this.player.maxHealth;
+      this.healerBonusHp = 0;
+    }
+    if (res.healerBonus) {
+      this.player.maxHealth += 10;
+      this.healerBonusHp = 10;
+    }
+    return res;
   }
 
   /** Dieu kien giao buoc mo khoa ke tiep (thap/vuon/ruong/rao hong/tien). */
@@ -7960,11 +8043,17 @@ export class Game {
     const piers: { x: number; y: number }[] = [];
     const gates: { x: number; y: number }[] = [];
     if (d) {
-      const bw = d.layout.boardwalks[0];
-      if (bw) piers.push({ x: bw.x + bw.w / 2, y: bw.y + bw.h });
-      if (this.fisherman) piers.push({ x: this.fisherman.x, y: this.fisherman.y });
-      // Cong lang: diem dau tien tren moi duong ra khoi rect san.
       const pz = d.plaza;
+      // NPC/POI P4: dau xa cau (bw.y + bw.h) va ngu dan cach san 500-700 — neo
+      // ben o do thi bonus buon ban/sap khong bao gio toi duoc tu o nao (do
+      // that o 2 seed: o gan nhat cach 523-709). Neo ben o diem tren mep san
+      // gan ben nhat (clamp ve rect san): sap/dan gan mep nam (huong ra ben)
+      // duoc bonus; vong bonus hien o mep san chu khong phai ngoai song.
+      const clampPier = (x: number, y: number) => clampToRect(x, y, pz);
+      const bw = d.layout.boardwalks[0];
+      if (bw) piers.push(clampPier(bw.x + bw.w / 2, bw.y + bw.h));
+      if (this.fisherman) piers.push(clampPier(this.fisherman.x, this.fisherman.y));
+      // Cong lang: diem dau tien tren moi duong ra khoi rect san.
       for (const s of d.layout.paths) {
         for (let k = 1; k <= 20; k++) {
           const t = k / 20;
@@ -11681,7 +11770,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private postVillageGuards() {
     const d = this.terrain.delta;
     if (!d) return;
-    this.terrain.turrets = this.terrain.turrets.filter((t) => !t.villager && !t.persistent);
+    // NPC/POI P4: nhu filter binh minh — giu thap vinh vien (postFolkGuards se gan dan gac lai), chi xoa thap tam dem truoc.
+    this.terrain.turrets = this.terrain.turrets.filter((t) => t.persistent || !t.villager);
     const rescued = d.pois.filter((p) => p.kind === 'SURVIVOR' && p.done);
     const looks = [
       { shirt: '#6a4a8a', hat: '#e2cf96' },
@@ -11787,6 +11877,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const body = this.folkVillager(f.id);
       if (body && body.state === 'TAKEN') continue;
       const stats = guardStats(f.level);
+      // NPC/POI P4: dan gac gan thap/cung luc binh minh ban nhanh +10%.
+      if (this.bonusGuardIds.has(f.id)) stats.fireRate *= 1.1;
       const look = this.folkGuardLook(f.id);
       if (rec.build === 'THAP') {
         const t = this.terrain.turrets.find((tt) => tt.structId === f.postId);
@@ -11886,7 +11978,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         body.ox = 0;
         body.oy = 0;
       }
-      const prog = (this.folkRepairProg.get(f.id) ?? 0) + builderRepairRate(f.level) * dt;
+      // NPC/POI P4: tho gan kho/nha luc binh minh sua nhanh +1 HP/s.
+      const repairRate = builderRepairRate(f.level) + (this.bonusRepairIds.has(f.id) ? 1 : 0);
+      const prog = (this.folkRepairProg.get(f.id) ?? 0) + repairRate * dt;
       const missing = target.maxHealth - target.health;
       if (prog < BUILDER_WOOD_PER_HP && prog < missing) {
         this.folkRepairProg.set(f.id, prog);
@@ -11934,6 +12028,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
   /** Dawn: the village patches up broken bamboo fences and chips in for every structure still standing */
   private dawnRebuild() {
+    // NPC/POI P4: bonus vi tri tinh luc binh minh (dung ca ngay).
+    const placementBonus = this.computeDawnPlacementBonuses();
     // ve chai: the night's spent casings are swept up and sold to the scrap woman
     if (this.terrain.delta && this.casings >= 20) {
       const cash = Math.min(40, Math.floor(this.casings / 20) * 2);
@@ -12032,6 +12128,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.awardFolkXp(f.id, 1);
         }
       }
+      // NPC/POI P4: bonus vi tri — RAU/$ cong vao thu hoach sang, viec tot qua addDeed (+20 XP nhu moi deed khac).
+      if (placementBonus.extraRau > 0) {
+        const got = this.addToStored('RAU', placementBonus.extraRau);
+        rau += got;
+        if (got < placementBonus.extraRau) khoFull = true;
+      }
+      cash += placementBonus.extraCash;
+      if (placementBonus.deedBonus) this.addDeed();
       if (cash > 0) this.player.cash += cash;
       if (anyWork) this.meta.save();
       if (rau > 0 || cu > 0 || cash > 0) {
@@ -12042,6 +12146,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         // R-C#5: sang nong dan thu hoach ve kho — sot soat 1 tieng (playHarvest).
         if (rau > 0 || cu > 0) this.sound.playHarvest();
         this.particles.spawnFloatingText('Sáng nay: ' + parts.join(' · '), this.player.x, this.player.y - 80, '#e8d07a', 12);
+      }
+      // NPC/POI P4: chu noi bonus vi tri — hien ca khi khong co thu hoach sang (vd chi co dan gac gan thap).
+      if (placementBonus.lines.length) {
+        this.particles.spawnFloatingText('Bonus vị trí: ' + placementBonus.lines.join(' · '), this.player.x, this.player.y - 100, '#9fe8a8', 12);
       }
     }
     this.postedGuards.clear();

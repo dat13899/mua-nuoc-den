@@ -1,7 +1,7 @@
 // Self-check: he EXP moi H6 — duong cong, 9 nguon, ky luc save, thanh EXP DOM.
 // - Duong cong that: need(L) = 150 + 75*(L-1) (Character.need), tich luy 1500 EXP -> cap 6.
 // - Character tao trong moi run (bo guard endless); gainXp tap trung xpRank;
-//   9 nguon deu qua gainXp; addDeed() la cho duy nhat cong duc (11 cho goi).
+//   9 nguon deu qua gainXp; addDeed() la cho duy nhat cong duc (12 cho goi — P4 them 1: bonus quay bep binh minh).
 // - MetaSaveData co playerBestLevel/playerTotalLevels, migrateSave mac dinh.
 // - syncExpBar() guard null (#expbar do D1 tao); thanh canvas an khi co DOM.
 // Chay: node --import ./scripts/ts-resolve.mjs scripts/check_hud_exp.ts
@@ -65,7 +65,7 @@ for (const [tag, re] of [
 // --- 5. addDeed(): cho duy nhat cong duc ---
 assert.ok(gameSrc.includes('private addDeed()'), 'thieu ham addDeed()');
 assert.equal((gameSrc.match(/this\.deeds\+\+;/g) || []).length, 1, 'chi duoc 1 this.deeds++ (nam trong addDeed), con lai phai goi addDeed()');
-assert.equal((gameSrc.match(/this\.addDeed\(\);/g) || []).length, 11, 'phai co 11 cho goi addDeed()');
+assert.equal((gameSrc.match(/this\.addDeed\(\);/g) || []).length, 12, 'phai co 12 cho goi addDeed() (P4: +1 bonus quay bep binh minh)');
 assert.ok(!gameSrc.includes('this.deeds++') || gameSrc.indexOf('private addDeed()') < gameSrc.indexOf('this.deeds++;'), 'deeds++ duy nhat phai nam trong addDeed()');
 
 // --- 6. Save: 2 field ky luc + migrate mac dinh ---
@@ -132,4 +132,4 @@ assert.ok(gameSrc.includes('private nightBlessingOfferedBoost = false;'), 'H7 3.
 assert.ok(gameSrc.includes('applyNightBlessing(offered as NightBlessingId, true)'), 'H7 3.6: duong hien phuoc phai truyen offered=true');
 assert.ok(gameSrc.includes('mạnh hơn 25% nhờ hiến Hồn'), 'H7 3.6: banner phuoc hien phai noi +25%');
 
-console.log('check_hud_exp: OK (duong cong 150+75*(L-1), 9 nguon EXP, addDeed x11, save ky luc, syncExpBar guard null, H7 3.1-3.6)');
+console.log('check_hud_exp: OK (duong cong 150+75*(L-1), 9 nguon EXP, addDeed x12, save ky luc, syncExpBar guard null, H7 3.1-3.6)');
