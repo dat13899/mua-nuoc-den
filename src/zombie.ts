@@ -1601,20 +1601,25 @@ export class Zombie {
     const eyeColor = bloodMoon ? '#ff5a3c' : (NIGHT_EYE_COLOR[this.type] ?? '#eaffb0');
     ctx.fillStyle = eyeColor;
     // Rim-light: duong sang mo tren dinh dau/vai, tach silhouette khoi nen nuoc toi — neo theo dinh dau do that
-    ctx.globalAlpha = 0.5;
+    // Audit-scene2x 4b: giam alpha (0,5 -> 0,3) — 'lighter' tren nen toi
+    // lam vach trang choi nhu vet UI; giu do day de van tach dang dem.
+    ctx.globalAlpha = 0.3;
     ctx.fillRect(Math.round(headCx - headBarW / 2), headTopY, Math.round(headBarW), 2);
     // G1-07: 4 loai toi mau nhat (WALKER/DIVER/RUNNER/CLIMBER) them vien sang mau
     // loai day hon 1px o dau + 1 dai o vai, de ban dem van phan biet duoc nhau.
     // R-B#7: day them 1px nua (dau 3 -> 4px, vai 2 -> 3px) — vien cu mo qua,
     // nhin dem chi thay mat, khong phan duoc dang.
+    // Audit-scene2x 4b: GIU do day 4px/3px (check G1-07 khang dinh + can phan
+    // biet loai dem), chi giam alpha dau 0,65 -> 0,45, vai 0,65 -> 0,35.
     if (
       this.type === ZombieType.WALKER ||
       this.type === ZombieType.DIVER ||
       this.type === ZombieType.RUNNER ||
       this.type === ZombieType.CLIMBER
     ) {
-      ctx.globalAlpha = 0.65;
+      ctx.globalAlpha = 0.45;
       ctx.fillRect(Math.round(headCx - headBarW / 2), headTopY, Math.round(headBarW), 4);
+      ctx.globalAlpha = 0.35;
       ctx.fillRect(Math.round(headCx - headBarW / 2), headTopY + 12, Math.round(headBarW), 3);
     }
     ctx.globalAlpha = 1;
