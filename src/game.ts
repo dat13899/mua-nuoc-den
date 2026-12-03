@@ -8733,7 +8733,7 @@ export class Game {
     this.portraitGateEl ??= document.getElementById('portraitGate') as HTMLDialogElement | null;
     const gate = this.portraitGateEl;
     if (gate) {
-      const wantGate = portrait && (this.state === GameState.PAUSED || this.state === GameState.PLAYING);
+      const wantGate = portrait && !this.testScreen.isOpen && (this.state === GameState.PAUSED || this.state === GameState.PLAYING);
       if (wantGate && !gate.open) gate.showModal();
       else if (!wantGate && gate.open) gate.close();
     }
