@@ -1063,6 +1063,19 @@ export class TestScreen {
       ctx.fillStyle = 'rgba(8,12,32,0.55)';
       ctx.fillRect(0, 0, virtW, virtH);
     }
+    // Đêm: vẽ lại glow quái tinh anh SAU lớp tối (bước 9 fix-leftovers:
+    // Zombie.renderNightGlow vẽ lại overlay affix alpha 0.55 sau lớp tối;
+    // màn test trước đây không gọi nên 4 affix mờ và giống nhau).
+    // Có GL thì compositor lo nightAmount, nhưng glow vẽ trên canvas vẫn
+    // đi qua compositor như game thật nên gọi chung cả 2 đường.
+    if (this.isNight) {
+      ctx.setTransform(s, 0, 0, s, ox, oy);
+      for (const p of this.placed) {
+        const z = p.zombie;
+        if (!z || z.affix === 'NONE') continue;
+        z.renderNightGlow(ctx, this.assets);
+      }
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
   private ghostFor(item: TestItem, x: number, y: number): Placed {
