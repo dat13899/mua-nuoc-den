@@ -68,6 +68,15 @@ assert.ok(!tsSrc.includes('localStorage'), 'man test khong duoc dung localStorag
 // Khong hex literal moi: file khong chua '#rrggbb'.
 assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(tsSrc), 'test_screen.ts chua hex literal (dung rgba)');
 
+// 3b. Dem: glow quai tinh anh phai ve lai SAU lop toi (buoc 9 fix-leftovers:
+// Zombie.renderNightGlow ve lai overlay affix alpha 0.55; man test khong goi
+// thi 4 affix mo va giong nhau duoi lop toi rgba(8,12,32,0.55)).
+assert.ok(tsSrc.includes('renderNightGlow'), 'man test thieu goi renderNightGlow (glow tinh anh dem)');
+assert.ok(
+  tsSrc.indexOf('renderNightGlow') > tsSrc.indexOf('rgba(8,12,32,0.55)'),
+  'renderNightGlow phai goi SAU lop toi ban dem',
+);
+
 // 4. Noi vao game.ts.
 assert.ok(gameSrc.includes("import { TestScreen } from './test_screen';"), 'game.ts thieu import TestScreen');
 assert.ok(gameSrc.includes('testScreen: TestScreen;'), 'game.ts thieu field testScreen');

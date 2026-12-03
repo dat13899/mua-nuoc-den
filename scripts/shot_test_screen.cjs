@@ -50,6 +50,7 @@ async function main() {
       { name: 'testscreen-spawn-1280', url: '?test=1&spawn=npc_anh_sau_canh_gac,poi_bep_lua,obj_tre,obj_dua,zom_tank_shock', w: 1280, h: 720, setup: null },
       { name: 'testscreen-spawn-844', url: '?test=1&spawn=npc_anh_sau_canh_gac,poi_bep_lua,obj_tre,obj_dua,zom_tank_shock', w: 844, h: 390, setup: null },
       { name: 'testscreen-night-zoom2-1280', url: '?test=1&spawn=npc_co_ba_nong_dan,poi_gieng,zom_walker,zom_boss', w: 1280, h: 720, setup: 'night-zoom2' },
+      { name: 'testscreen-night-affix-1280', url: '?test=1&spawn=zom_walker_shock,zom_walker_blazing,zom_walker_armored,zom_walker_vampiric', w: 1280, h: 720, setup: 'night-zoom2' },
       { name: 'testscreen-zom-1280', url: '?test=1&spawn=zom_walker,zom_runner,zom_tank,zom_spitter,zom_wisp,zom_boss,zom_boss_overlord', w: 1280, h: 720, setup: null },
       { name: 'testscreen-poi-vat-1280', url: '?test=1&spawn=poi_gieng,poi_den_me,poi_ban_tho,obj_nha_san,obj_ghe_cho,obj_thap_trong', w: 1280, h: 720, setup: null },
     ];
