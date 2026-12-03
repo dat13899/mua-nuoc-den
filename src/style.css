@@ -2775,6 +2775,11 @@ body.river-hud .mini-btn:hover { background: #8a6238; }
 .folk-role-btn:hover:not(:disabled) { background: rgba(240, 160, 64, 0.32); }
 .folk-role-btn.on { background: linear-gradient(180deg, #f0a040, #c06a20); color: #1a1008; border-color: transparent; }
 .folk-role-btn:disabled { opacity: 0.4; cursor: default; }
+/* NPC/POI P2: nut dat cho trong bang dan lang (cung hang nut vai tro). */
+.folk-place-btn { padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(120, 220, 140, 0.45); background: rgba(80, 200, 120, 0.14); color: #9fe8a8; font-weight: 700; font-family: var(--font-mono); cursor: pointer; }
+.folk-place-btn:hover:not(:disabled) { background: rgba(80, 200, 120, 0.32); }
+.folk-place-btn:disabled { opacity: 0.4; cursor: default; }
+.folk-place-label { font-family: var(--font-mono); font-size: 11px; color: #ffe9b0; align-self: center; }
 .folk-store { color: #c9b48a; margin: 10px 2px 0; }
 .bag-btn { padding: 6px 10px; border-radius: 999px; border: 0; background: rgba(240, 160, 64, 0.2); color: #ffd090; font-weight: 700; font-family: var(--font-mono); cursor: pointer; }
 .bag-btn:hover:not(:disabled) { background: rgba(240, 160, 64, 0.38); }

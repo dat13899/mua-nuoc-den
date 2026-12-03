@@ -66,6 +66,8 @@ export interface FolkRow {
   post: string | null;
   /** false neu dan da bi bat (khong giao viec duoc nua) */
   alive: boolean;
+  /** NPC/POI P2: o grid dang dung, vd "Ô 12", null neu chua dat */
+  placeLabel: string | null;
 }
 
 /** GĐ3: toan bo du lieu bang dan lang (game.ts xay, ui.ts chi ve). */
@@ -2143,7 +2145,7 @@ export class UIController {
   }
 
   /** GĐ3: bang dan lang (phim I) — 1 hang/dan, bam nut de giao/doi vai tro. */
-  openFolkDialog(getData: () => FolkPanelData, onAssign: (folkId: number, role: VillagerRole) => void, onClose: () => void) {
+  openFolkDialog(getData: () => FolkPanelData, onAssign: (folkId: number, role: VillagerRole) => void, onClose: () => void, onPlace?: (folkId: number) => void) {
     const render = () => {
       const data = getData();
       this.el('folkCountLine').textContent = data.countLine;
@@ -2187,6 +2189,25 @@ export class UIController {
           roles.appendChild(btn);
         }
         wrap.appendChild(roles);
+        // NPC/POI P2: nut DAT CHO — dat cung hang vai tro (flex-wrap) de
+        // khong tang chieu cao hang (o 844 list chi ~110px, them 1 hang
+        // rieng se cat nut cua hang dau).
+        const placeBtn = document.createElement('button');
+        placeBtn.type = 'button';
+        placeBtn.className = 'folk-place-btn';
+        placeBtn.textContent = 'ĐẶT CHỖ';
+        placeBtn.disabled = !row.alive || !onPlace;
+        placeBtn.title = 'Mở chế độ đặt chỗ trong sân làng (chỉ ban ngày)';
+        placeBtn.addEventListener('click', () => {
+          onPlace?.(row.id);
+        });
+        roles.appendChild(placeBtn);
+        if (row.placeLabel) {
+          const pl = document.createElement('span');
+          pl.className = 'folk-place-label';
+          pl.textContent = row.placeLabel;
+          roles.appendChild(pl);
+        }
         list.appendChild(wrap);
       }
       // Audit 4.5: chi hien mo + goi y cuon khi list that su tran khung.

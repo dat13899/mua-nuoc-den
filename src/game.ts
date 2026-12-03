@@ -25,7 +25,9 @@ import {
   type VillageStructureKind,
   type VillageFolk,
   type VillagerRole,
+  type PoiPlotKind,
 } from './types';
+import { cellProblem, enumeratePlazaCells, nearestCell, nearestCellAny, placeBonusFor, type BonusAnchors, type PlazaCell } from './plaza_grid';
 import { Bullet } from './bullet';
 import { WaveSpawner, DropType, type ItemDrop } from './spawner';
 import { ParticleSystem } from './particles';
@@ -1147,6 +1149,13 @@ export class Game {
   private doors: Door[] = [];
   /** GĐ3: diem lam viec goc (jx/jy) cua moi dan da lien ket folk — tra lai khi doi ve Dan thuong */
   private folkHomeSpot = new Map<number, { x: number; y: number }>();
+  /** NPC/POI mo dan P2: che do dat cho — thuc the dang cam tren tay (null = tat).
+   *  fromCell = o cu neu nhat len tu o da dat (Esc thi tra ve o cu). */
+  private placeMode: { kind: 'folk'; folkId: number; fromCell: number | null } | { kind: 'poi'; poi: PoiPlotKind; fromCell: number | null } | null = null;
+  /** Cache o grid san lang trong run (san khong doi trong run). */
+  private plazaCellCache: PlazaCell[] | null = null;
+  /** Vi tri sap hang (POI STALL) da dat, null neu chua dat. */
+  private stallPos: { x: number; y: number } | null = null;
   /** GĐ3: id dan da len thap gac dem qua — sang hom sau cong xp roi xoa */
   private postedGuards = new Set<number>();
   /** GĐ3: HP tho da sua tich luy theo folk (du 25 HP thi tru 1 go + 1 xp) */
@@ -7498,6 +7507,7 @@ export class Game {
   /** GĐ3: mo bang dan lang (phim I) — tam dung game nhu ghe hang. */
   private openFolkPanel() {
     if (this.state !== GameState.PLAYING) return;
+    if (this.placeMode) this.exitPlaceMode();
     this.state = GameState.PAUSED;
     this.input.clearAll();
     this.sound.setMusicIntensity('CALM');
@@ -7510,6 +7520,11 @@ export class Game {
           this.updateMusicState();
         }
         this.syncAllUI();
+      },
+      // NPC/POI P2: nut DAT CHO — dong bang roi mo che do dat cho.
+      (folkId) => {
+        this.ui.closeFolkDialog();
+        this.enterPlaceMode('folk', folkId);
       }
     );
   }
@@ -7538,6 +7553,11 @@ export class Game {
           xpText: f.level >= 3 ? 'TỐI ĐA' : xp + '/' + (f.level === 1 ? FOLK_XP_LEVEL_2 : FOLK_XP_LEVEL_3) + ' xp',
           post: post ? postLabel(post) : null,
           alive: !body || body.state !== 'TAKEN',
+          // NPC/POI P2: o grid dang dung (chi dan giu o), null neu chua dat.
+          placeLabel: (() => {
+            const cell = this.activePlacementCell(f.id);
+            return cell != null ? `Ô ${cell + 1}` : null;
+          })(),
         };
       }),
     };
@@ -7580,13 +7600,17 @@ export class Game {
     const body = this.folkVillager(f.id);
     if (!body) return;
     let spot: { x: number; y: number } | null = null;
-    if (f.role === 'DAN_THUONG') {
-      spot = this.folkHomeSpot.get(f.id) ?? null;
+    if (f.role === 'DAN_THUONG' || f.role === 'THO') {
+      // NPC/POI P2: dan giu o grid lam "nha" ban ngay, ve o da dat neu co.
+      spot = this.placementSpot(f.id) ?? this.folkHomeSpot.get(f.id) ?? null;
     } else if (f.postId != null) {
       spot = this.postWorldPos(f.postId);
     } else if (f.role === 'NONG_DAN') {
       const pd = this.paddies[0];
       spot = pd ? { x: pd.x + pd.w / 2, y: pd.y + pd.h / 2 } : this.villageCenter();
+    } else if (f.role === 'BUON_BAN') {
+      // NPC/POI P2: dan buon ban dung o sap hang neu sap da dat, chua co thi tam lang.
+      spot = this.stallPos ?? this.villageCenter();
     } else {
       spot = this.villageCenter();
     }
@@ -7595,6 +7619,319 @@ export class Game {
     body.jy = spot.y;
     body.ox = 0;
     body.oy = 0;
+  }
+
+  // ------------------------------------------------------- NPC/POI mo dan P2: che do dat cho
+  /** O grid san lang (cache trong run — san khong doi trong run). */
+  private plazaCells(): PlazaCell[] {
+    if (this.plazaCellCache) return this.plazaCellCache;
+    const d = this.terrain.delta;
+    this.plazaCellCache = d ? enumeratePlazaCells((i) => d.plazaCell(i)) : [];
+    return this.plazaCellCache;
+  }
+
+  private plazaCellSize(): number {
+    const d = this.terrain.delta;
+    return d && d.plaza.w >= 480 && d.plaza.h >= 300 ? 96 : 64;
+  }
+
+  /** O dang co nguoi/POI (khong tinh thuc the dang cam tren tay). */
+  private occupiedCells(exceptFolkId?: number, exceptPoi?: PoiPlotKind): Set<number> {
+    const out = new Set<number>();
+    const v = this.meta.data.village;
+    for (const p of v.placements ?? []) {
+      if (p.folkId === exceptFolkId) continue;
+      const f = v.folk.find((x) => x.id === p.folkId);
+      if (!f) continue;
+      // Vai tro co cho lam co dinh (thap/vuon/sap) thi o tu trong (plan 2.3).
+      if (f.role === 'DAN_THUONG' || f.role === 'THO') out.add(p.cell);
+    }
+    for (const p of v.poiPlots ?? []) {
+      if (p.poi === exceptPoi) continue;
+      out.add(p.cell);
+    }
+    // O cu cua thuc the dang cam tam coi nhu trong.
+    if (this.placeMode && this.placeMode.fromCell != null) out.delete(this.placeMode.fromCell);
+    return out;
+  }
+
+  /** O hien tai cua 1 dan (da snap, dam bao trong); null neu chua dat. */
+  private activePlacementCell(folkId: number): number | null {
+    const v = this.meta.data.village;
+    const f = v.folk.find((x) => x.id === folkId);
+    if (!f || (f.role !== 'DAN_THUONG' && f.role !== 'THO')) return null;
+    const p = (v.placements ?? []).find((x) => x.folkId === folkId);
+    if (!p) return null;
+    const cells = this.plazaCells();
+    if (!cells.some((c) => c.index === p.cell)) return null;
+    const occ = this.occupiedCells(folkId);
+    if (occ.has(p.cell)) {
+      // O bi chiem mat boi thuc the khac -> snap sang o trong gan nhat, luu lai.
+      const free = cells.filter((c) => !occ.has(c.index));
+      if (!free.length) return null;
+      const near = nearestCellAny(free, p.x, p.y);
+      const nc = cells.find((c) => c.index === near);
+      if (!nc) return null;
+      p.cell = nc.index;
+      p.x = nc.x;
+      p.y = nc.y;
+      this.meta.save();
+      return p.cell;
+    }
+    return p.cell;
+  }
+
+  /** Tam o dang dung cua 1 dan (chi khi vai tro giu o), null neu khong co. */
+  private placementSpot(folkId: number): { x: number; y: number } | null {
+    const cell = this.activePlacementCell(folkId);
+    if (cell == null) return null;
+    return this.plazaCells().find((c) => c.index === cell) ?? null;
+  }
+
+  /** Thuc the nao dang chiem o cell (chi tinh o dang hoat dong), null neu trong. */
+  private occupantAt(cell: number): { kind: 'folk'; folkId: number } | { kind: 'poi'; poi: PoiPlotKind } | null {
+    const v = this.meta.data.village;
+    for (const p of v.placements ?? []) {
+      if (p.cell !== cell) continue;
+      const f = v.folk.find((x) => x.id === p.folkId);
+      if (f && (f.role === 'DAN_THUONG' || f.role === 'THO')) return { kind: 'folk', folkId: f.id };
+    }
+    for (const p of v.poiPlots ?? []) if (p.cell === cell) return { kind: 'poi', poi: p.poi };
+    return null;
+  }
+
+  private cellBlockers(): { occupied: Set<number>; anchors: { x: number; y: number }[]; anchorR: number; onPath: (x: number, y: number) => boolean } {
+    const d = this.terrain.delta;
+    const anchors = [this.well, this.altar, this.ongDia, this.militia, this.yardSpot, this.teller, this.temple, this.rainJar, this.hammock, this.swing, this.sty, this.pigeonCoop]
+      .filter((o): o is { x: number; y: number } => !!o);
+    return {
+      occupied: this.occupiedCells(),
+      anchors,
+      anchorR: 60,
+      onPath: (x: number, y: number) => !!d && d.onPath(x, y, 20),
+    };
+  }
+
+  /** Diem neo can de tinh bonus vi tri (plan muc 3). */
+  private bonusAnchors(): BonusAnchors {
+    const v = this.meta.data.village;
+    const d = this.terrain.delta;
+    const at = (kind: VillageStructureKind) =>
+      v.structures
+        .filter((s) => s.kind === kind && s.hp > 0)
+        .map((s) => this.postWorldPos(s.id))
+        .filter((p): p is { x: number; y: number } => !!p);
+    const towers = at('THAP_CANH');
+    const gardens = at('VUON_LANG');
+    const sheds = [...at('KHO'), ...at('NHA_DAN')];
+    const piers: { x: number; y: number }[] = [];
+    const gates: { x: number; y: number }[] = [];
+    if (d) {
+      const bw = d.layout.boardwalks[0];
+      if (bw) piers.push({ x: bw.x + bw.w / 2, y: bw.y + bw.h });
+      if (this.fisherman) piers.push({ x: this.fisherman.x, y: this.fisherman.y });
+      // Cong lang: diem dau tien tren moi duong ra khoi rect san.
+      const pz = d.plaza;
+      for (const s of d.layout.paths) {
+        for (let k = 1; k <= 20; k++) {
+          const t = k / 20;
+          const x = s.x0 + (s.x1 - s.x0) * t;
+          const y = s.y0 + (s.y1 - s.y0) * t;
+          if (x < pz.x0 || x > pz.x1 || y < pz.y0 || y > pz.y1) {
+            gates.push({ x, y });
+            break;
+          }
+        }
+      }
+    }
+    const fire = this.parallax.campfires[0] ?? null;
+    return {
+      towers,
+      gardens,
+      paddies: this.paddies.map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h })),
+      sheds,
+      piers,
+      fire: fire ? { x: fire.x, y: fire.y } : null,
+      gates,
+    };
+  }
+
+  /** Ap dung vi tri dat da luu khi vao run: snap ve o trong gan nhat. */
+  private applySavedPlacements(): void {
+    const d = this.terrain.delta;
+    const v = this.meta.data.village;
+    if (!d) return;
+    const cells = this.plazaCells();
+    let dirty = false;
+    for (const plot of v.poiPlots ?? []) {
+      const cell = cells.find((c) => c.index === plot.cell);
+      if (!cell) continue;
+      this.applyPoiPlot(plot.poi, cell);
+    }
+    for (const p of v.placements ?? []) {
+      const f = v.folk.find((x) => x.id === p.folkId);
+      if (!f) continue;
+      const occ = this.occupiedCells(p.folkId);
+      let target = cells.find((c) => c.index === p.cell) ?? null;
+      if (!target || occ.has(target.index)) {
+        const free = cells.filter((c) => !occ.has(c.index));
+        if (!free.length) continue;
+        const near = nearestCellAny(free, p.x, p.y);
+        target = cells.find((c) => c.index === near) ?? free[0];
+        p.cell = target.index;
+        p.x = target.x;
+        p.y = target.y;
+        dirty = true;
+      }
+      if (f.role === 'DAN_THUONG' || f.role === 'THO') {
+        this.folkHomeSpot.set(f.id, { x: target.x, y: target.y });
+        const body = this.folkVillager(f.id);
+        if (body) {
+          body.jx = target.x;
+          body.jy = target.y;
+          body.ox = 0;
+          body.oy = 0;
+        }
+      }
+    }
+    if (dirty) this.meta.save();
+  }
+
+  /** Dua 1 POI di dong ve o da dat (sap / Ba Tu / Chu Sau da cuu ve). */
+  private applyPoiPlot(poi: PoiPlotKind, cell: { x: number; y: number }): void {
+    if (poi === 'STALL') {
+      this.stallPos = { x: cell.x, y: cell.y };
+      return;
+    }
+    const d = this.terrain.delta;
+    const p = d?.pois.find((q) => q.kind === 'SURVIVOR' && q.role === poi);
+    // Chi doi khi da cuu ve lang — chua cuu thi Ba Tu/Chu Sau van o cho cu.
+    if (p && p.done) {
+      p.x = cell.x;
+      p.y = cell.y;
+    }
+  }
+
+  /** Mo che do dat cho cho 1 dan / POI (chi ban ngay — dem bat dau o time01 0.52). */
+  private enterPlaceMode(kind: 'folk' | 'poi', id: number | PoiPlotKind): void {
+    if (this.dayCycle.time01 >= 0.52) {
+      this.particles.spawnFloatingText('Chỉ đặt chỗ được ban ngày', this.player.x, this.player.y - 60, '#f87171', 12);
+      return;
+    }
+    if (this.village.buildMode) this.village.buildMode = false;
+    if (kind === 'folk') {
+      const f = this.meta.data.village.folk.find((x) => x.id === id);
+      if (!f) return;
+      const cell = this.activePlacementCell(f.id);
+      this.placeMode = { kind: 'folk', folkId: f.id, fromCell: cell };
+      this.particles.spawnFloatingText(`Đặt chỗ cho ${folkName(f.id)} — bấm vào ô trong sân`, this.player.x, this.player.y - 60, '#f0d8a0', 12);
+    } else {
+      const poi = id as PoiPlotKind;
+      const plot = (this.meta.data.village.poiPlots ?? []).find((x) => x.poi === poi);
+      this.placeMode = { kind: 'poi', poi, fromCell: plot ? plot.cell : null };
+      const name = poi === 'HEALER' ? 'Bà Tư' : poi === 'LAMPWRIGHT' ? 'Chú Sáu' : 'Sạp hàng';
+      this.particles.spawnFloatingText(`Đặt chỗ cho ${name} — bấm vào ô trong sân`, this.player.x, this.player.y - 60, '#f0d8a0', 12);
+    }
+    this.sound.playReload();
+  }
+
+  private exitPlaceMode(): void {
+    // Save khong doi khi nhat len (chi ghi khi dat xuong) nen Esc khong can khoi phuc.
+    this.placeMode = null;
+  }
+
+  /** O dang tro (chuot) trong che do dat, -1 neu khong co o nao gan. */
+  private hoveredPlaceCell(): number {
+    const bp = this.buildPoint();
+    return nearestCell(this.plazaCells(), bp.x, bp.y, this.plazaCellSize() * 0.75);
+  }
+
+  /** Click chuot trong che do dat: dat xuong / nhat len / doi cho. */
+  private handlePlaceClick(): void {
+    if (!this.placeMode) return;
+    const d = this.terrain.delta;
+    if (!d) {
+      this.exitPlaceMode();
+      return;
+    }
+    const cellIdx = this.hoveredPlaceCell();
+    if (cellIdx < 0) {
+      this.particles.spawnFloatingText('Bấm vào ô trong sân bê tông', this.player.x, this.player.y - 60, '#c8b890', 11);
+      return;
+    }
+    const cell = this.plazaCells().find((c) => c.index === cellIdx);
+    if (!cell) return;
+    if (this.occupiedCells().has(cellIdx)) {
+      // O da co nguoi: chua co o cu (cam nguoi moi) thi bao dat xuong truoc;
+      // co o cu thi doi — tra nguoi dang cam ve o cu, nhat nguoi o o nay len.
+      if (this.placeMode.fromCell == null) {
+        this.particles.spawnFloatingText('Ô này đã có người — đặt người đang cầm xuống đã', this.player.x, this.player.y - 60, '#f87171', 11);
+        return;
+      }
+      const occupant = this.occupantAt(cellIdx);
+      if (!occupant) return;
+      this.placeMode = { ...occupant, fromCell: cellIdx } as typeof this.placeMode;
+      const name =
+        occupant.kind === 'folk'
+          ? folkName(occupant.folkId)
+          : occupant.poi === 'HEALER'
+            ? 'Bà Tư'
+            : occupant.poi === 'LAMPWRIGHT'
+              ? 'Chú Sáu'
+              : 'Sạp hàng';
+      this.particles.spawnFloatingText(`Nhấc ${name} lên — bấm ô khác để đặt`, this.player.x, this.player.y - 60, '#f0d8a0', 12);
+      return;
+    }
+    const problem = cellProblem(cell, this.cellBlockers());
+    if (problem) {
+      this.particles.spawnFloatingText(problem, this.player.x, this.player.y - 60, '#f87171', 11);
+      return;
+    }
+    this.placeEntityAt(cellIdx);
+  }
+
+  /** Dat thuc the dang cam xuong o cell (ghi save + doi dan/POI toi o). */
+  private placeEntityAt(cellIdx: number): void {
+    if (!this.placeMode) return;
+    const cell = this.plazaCells().find((c) => c.index === cellIdx);
+    if (!cell) {
+      this.exitPlaceMode();
+      return;
+    }
+    const v = this.meta.data.village;
+    if (this.placeMode.kind === 'folk') {
+      const folkId = this.placeMode.folkId;
+      const f = v.folk.find((x) => x.id === folkId);
+      if (!f) {
+        this.exitPlaceMode();
+        return;
+      }
+      const list = (v.placements ??= []);
+      const ex = list.find((p) => p.folkId === folkId);
+      if (ex) {
+        ex.cell = cellIdx;
+        ex.x = cell.x;
+        ex.y = cell.y;
+      } else list.push({ folkId, x: cell.x, y: cell.y, cell: cellIdx });
+      this.meta.save();
+      this.moveFolkToWork(f);
+      this.particles.spawnFloatingText(`${folkName(folkId)} dọn về ô ${cellIdx + 1}`, this.player.x, this.player.y - 60, '#9fe8a8', 12);
+    } else {
+      const poi = this.placeMode.poi;
+      const list = (v.poiPlots ??= []);
+      const ex = list.find((p) => p.poi === poi);
+      if (ex) {
+        ex.cell = cellIdx;
+        ex.x = cell.x;
+        ex.y = cell.y;
+      } else list.push({ poi, x: cell.x, y: cell.y, cell: cellIdx });
+      this.meta.save();
+      this.applyPoiPlot(poi, cell);
+      const name = poi === 'HEALER' ? 'Bà Tư' : poi === 'LAMPWRIGHT' ? 'Chú Sáu' : 'Sạp hàng';
+      this.particles.spawnFloatingText(`${name} dọn về ô ${cellIdx + 1}`, this.player.x, this.player.y - 60, '#9fe8a8', 12);
+    }
+    this.sound.playMinePlace();
+    this.exitPlaceMode();
   }
 
   /** GĐ3: toa do the gioi cua 1 cong trinh vinh vien (tim doi tuong runtime truoc, fallback offset save). */
@@ -8669,6 +9006,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private handleInput(dt: number) {
     this.dryFireT = Math.max(0, this.dryFireT - dt);
     if (this.input.consumePauseToggle()) {
+      // NPC/POI P2: Esc thoat che do dat cho truoc, an lan 2 moi mo menu tam dung.
+      if (this.placeMode) {
+        this.exitPlaceMode();
+        return;
+      }
       // Esc thoat che do xay truoc (giong chuot phai/luu dan), an lan 2 moi mo menu tam dung.
       if (this.village.buildMode) {
         this.village.buildMode = false;
@@ -8682,6 +9024,23 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       this.openPauseMenu();
       return;
+    }
+
+    // NPC/POI P2: chieu toi tu thoat che do dat — dem bat dau o time01 0.52
+    // (crossed(0.52): nightNumber++, offerVow, song dem), khong phai isNight
+    // (>0.55) vi luc do song dem da chay. Dang cam thi nuot lenh hanh dong
+    // (E/G/Q/T/F/skill) de khong ban/chem/tuong tac nham khi bam o.
+    if (this.placeMode && this.dayCycle.time01 >= 0.52) {
+      this.exitPlaceMode();
+      this.particles.spawnFloatingText('Trời tối rồi, mai đặt tiếp', this.player.x, this.player.y - 60, '#c8b890', 11);
+    }
+    if (this.placeMode) {
+      this.input.consumeInteract();
+      this.input.consumeSkill();
+      this.input.consumeUltimate();
+      this.input.consumeGrenade();
+      this.input.consumeMine();
+      this.input.consumeTurret();
     }
 
     if (this.input.consumeShopToggle()) {
@@ -8717,6 +9076,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
 
     if (this.input.consumeBuildToggle() && this.terrain.delta) {
+      if (this.placeMode) this.exitPlaceMode();
       this.village.buildMode = !this.village.buildMode;
       this.sound.playReload();
     }
@@ -8750,7 +9110,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       else this.tryThrowGrenade();
     }
     if (this.input.consumeRightClick()) {
-      if (this.village.buildMode) this.village.buildMode = false;
+      if (this.placeMode) this.exitPlaceMode();
+      else if (this.village.buildMode) this.village.buildMode = false;
       else if (this.terrain.delta) this.swingMachete();
       else this.tryThrowGrenade();
     }
@@ -8818,6 +9179,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           }
         } else this.tryBuild();
       }
+    } else if (this.placeMode) {
+      // NPC/POI P2: click dat cho — khong ban trong che do nay.
+      if (clicked) this.handlePlaceClick();
     } else if (this.input.isMouseDown) {
       const shot = this.player.shoot();
       // Vong 19 — cai thien B: het dan hoan toan thi bao ro, khoi bam co vo ich
@@ -9455,6 +9819,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
    * - Lien ket folk[i] <-> people[i] theo thu tu de dan di toi cho lam.
    */
   private seedAndLinkFolk(): void {
+    // NPC/POI P2: the gioi moi (run moi) -> xoa cache o san + vi tri sap, ap lai sau.
+    this.plazaCellCache = null;
+    this.stallPos = null;
+    this.placeMode = null;
     const d = this.terrain.delta;
     if (!d) return;
     const v = this.meta.data.village;
@@ -9483,6 +9851,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.folkHomeSpot.set(f.id, { x: p.jx, y: p.jy });
     }
     if (folkSeedDirty) this.meta.save();
+    // NPC/POI P2: ap vi tri dat da luu (snap ve o trong gan nhat).
+    this.applySavedPlacements();
     // H8 2.4: cap lang tinh lai ngay sau khi seed/link dan (8 dan x $25 =
     // $200 -> cap 2) thay vi cho toi luc xay/do cong trinh dau tien; silent
     // vi day la trang thai khoi tao dung, khong phai len cap trong luc choi.
@@ -16393,6 +16763,117 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** Smoke from kitchen fires at dawn and dusk, and laundry lines by day */
+  // ------------------------------------------------------- NPC/POI mo dan P2: ve che do dat cho
+  /** Ve luoi o + o dang tro (xanh/do) + vong bonus + bong ma thuc the dang cam. */
+  private renderPlaceMode(ctx: CanvasRenderingContext2D): void {
+    const pm = this.placeMode;
+    if (!pm || this.state !== GameState.PLAYING) return;
+    const d = this.terrain.delta;
+    if (!d) return;
+    const cells = this.plazaCells();
+    const CELL = this.plazaCellSize();
+    const occ = this.occupiedCells();
+    for (const c of cells) {
+      // To nhe nen o de thay ro vung san dat duoc (lo giua san khong co o).
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+      ctx.fillRect(c.x - CELL / 2 + 1, c.y - CELL / 2 + 1, CELL - 2, CELL - 2);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(c.x - CELL / 2 + 1, c.y - CELL / 2 + 1, CELL - 2, CELL - 2);
+      if (occ.has(c.index)) {
+        ctx.fillStyle = 'rgba(255, 90, 90, 0.12)';
+        ctx.fillRect(c.x - CELL / 2 + 1, c.y - CELL / 2 + 1, CELL - 2, CELL - 2);
+      }
+    }
+    const hover = this.hoveredPlaceCell();
+    if (hover < 0) return;
+    const cell = cells.find((c) => c.index === hover);
+    if (!cell) return;
+    const problem = occ.has(hover) ? 'Ô này đã có người' : cellProblem(cell, this.cellBlockers());
+    ctx.fillStyle = problem ? 'rgba(255, 80, 80, 0.30)' : 'rgba(80, 255, 120, 0.25)';
+    ctx.fillRect(cell.x - CELL / 2, cell.y - CELL / 2, CELL, CELL);
+    ctx.strokeStyle = problem ? '#ff5a5a' : '#7ac85a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cell.x - CELL / 2, cell.y - CELL / 2, CELL, CELL);
+    // Vong bonus + chu mo ta tren o dang tro.
+    const role: VillagerRole | PoiPlotKind =
+      pm.kind === 'folk'
+        ? (this.meta.data.village.folk.find((f) => f.id === pm.folkId)?.role ?? 'DAN_THUONG')
+        : pm.poi;
+    const bonus = placeBonusFor(pm.kind, role, cell.x, cell.y, this.bonusAnchors());
+    if (bonus.radius > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(242, 179, 90, 0.75)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.arc(cell.x, cell.y, bonus.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const label = problem ?? bonus.text ?? 'Ô này: không có bonus';
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    const tw = ctx.measureText(label).width;
+    ctx.fillRect(cell.x - tw / 2 - 4, cell.y - CELL / 2 - 22, tw + 8, 16);
+    ctx.fillStyle = problem ? '#f87171' : '#ffe9b0';
+    ctx.fillText(label, cell.x, cell.y - CELL / 2 - 10);
+    this.renderPlaceGhost(ctx, cell.x, cell.y);
+  }
+
+  /** Bong ma thuc the dang cam tren tay (mo 55%). */
+  private renderPlaceGhost(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const pm = this.placeMode;
+    if (!pm) return;
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    if (pm.kind === 'poi') {
+      const role = pm.poi === 'STALL' ? 'VENDOR' : pm.poi;
+      drawVillager(ctx, x, y, role, this.runClock, true);
+    } else {
+      const f = this.meta.data.village.folk.find((v) => v.id === pm.folkId);
+      const body = this.folkVillager(pm.folkId);
+      const shirt = body ? body.look_.shirt : '#6a4a8a';
+      ctx.fillStyle = shirt;
+      ctx.fillRect(x - 9, y - 34, 18, 26);
+      ctx.fillStyle = '#d8a878';
+      ctx.fillRect(x - 6, y - 44, 12, 12);
+      ctx.fillStyle = '#1a1008';
+      ctx.fillRect(x - 6, y - 44, 12, 3);
+      ctx.font = '11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ece4d2';
+      if (f) ctx.fillText(folkName(f.id), x, y - 50);
+    }
+    ctx.restore();
+  }
+
+  /** Ve sap hang (POI STALL) neu da dat — mai soc + quay hang. */
+  private renderStall(ctx: CanvasRenderingContext2D): void {
+    if (!this.stallPos) return;
+    const s = this.stallPos;
+    if (!this.camera.isVisible(s.x, s.y, 80)) return;
+    ctx.fillStyle = '#4a3420';
+    ctx.fillRect(s.x - 26, s.y - 6, 4, 6);
+    ctx.fillRect(s.x + 22, s.y - 6, 4, 6);
+    ctx.fillStyle = '#8a6a34';
+    ctx.fillRect(s.x - 30, s.y - 4, 60, 6);
+    const cols = ['#c84a3a', '#e8e0c8', '#c84a3a', '#e8e0c8'];
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = cols[i];
+      ctx.fillRect(s.x - 30 + i * 15, s.y - 34, 15, 12);
+    }
+    ctx.fillStyle = '#3d6a8a';
+    ctx.fillRect(s.x - 30, s.y - 22, 60, 2);
+    ctx.fillStyle = '#4a8a3a';
+    ctx.fillRect(s.x - 20, s.y - 12, 8, 6);
+    ctx.fillStyle = '#e8c040';
+    ctx.fillRect(s.x - 4, s.y - 12, 8, 6);
+    ctx.fillStyle = '#c86a1a';
+    ctx.fillRect(s.x + 12, s.y - 12, 8, 6);
+  }
+
   private renderVillageLife(ctx: CanvasRenderingContext2D) {
     const d = this.terrain.delta;
     if (!d) return;
@@ -19859,6 +20340,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
 
     this.wildlife.render(ctx, this.runClock);
+    // NPC/POI P2: sap hang ve truoc dan lang (vat nam tren mat dat).
+    this.renderStall(ctx);
     this.renderVillageLife(ctx);
     this.fishing.renderLine(ctx, this.player, this.runClock);
     if (this.village.buildMode && this.state === GameState.PLAYING) {
@@ -19880,6 +20363,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       this.village.renderGhost(ctx, bp.x, bp.y, this.canAffordBuild(k) && this.canPlaceAt(k, bp.x, bp.y), this.runClock);
     }
+    // NPC/POI P2: luoi o + bong ma dat cho (ve tren cung, sau ghost xay).
+    this.renderPlaceMode(ctx);
     for (const b of this.bullets) b.render(ctx);
     this.particles.renderParticles(ctx, this.assets);
 
