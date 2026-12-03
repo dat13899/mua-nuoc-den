@@ -386,6 +386,8 @@ export interface BeamEffect {
   color: string;
   alpha: number;
   width: number;
+  /** G7 fx-pixelfx: ve bang sheet pixelfx arcane-beam thay cho pixel line */
+  sheet?: 'beam' | 'beamGold';
 }
 
 export type MapId = 'BEN_DAU_NGUON';

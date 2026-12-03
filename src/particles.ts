@@ -320,6 +320,14 @@ export class ParticleSystem {
     this.beams.push({ x1, y1, x2, y2, color, alpha: 1.0, width });
   }
 
+  // G7 fx-pixelfx (THU): beam railgun ve bang sheet arcane-beam (tim/vang)
+  // thay cho pixel line. Sheet keo dai theo do dai tia, cao = width*6
+  // (than tia ~1/7 chieu cao khung). Cac beam khac (set xich, laser thap,
+  // tia mong) van dung spawnBeam + pixel line nhu cu.
+  spawnSheetBeam(x1: number, y1: number, x2: number, y2: number, sheet: 'beam' | 'beamGold', width: number = 8) {
+    this.beams.push({ x1, y1, x2, y2, color: sheet === 'beamGold' ? '#fde047' : '#e879f9', alpha: 1.0, width, sheet });
+  }
+
   /** Small ring of foam where something breaks the water surface */
   spawnSplash(x: number, y: number, radius: number = 44) {
     // G5 fx-pixelfx: vong nho (r <= 120: quai troi len, bat ran, xi hoi) dung
@@ -784,8 +792,22 @@ export class ParticleSystem {
     for (const b of this.beams) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, b.alpha);
-      drawPixelLine(ctx, b.x1, b.y1, b.x2, b.y2, b.color, 4);
-      drawPixelLine(ctx, b.x1, b.y1, b.x2, b.y2, '#ece4d2', 2);
+      if (b.sheet && assets) {
+        // G7 fx-pixelfx: beam sheet — xoay theo goc ban, keo dai theo tia,
+        // qua cau impact o dau tia (x2,y2). Khung chay theo alpha (tia song
+        // ~0,22s, sheet 6 khung).
+        const sheet = b.sheet === 'beamGold' ? assets.vfxSheets.beamGold : assets.vfxSheets.beam;
+        const len = Math.hypot(b.x2 - b.x1, b.y2 - b.y1);
+        const ang = Math.atan2(b.y2 - b.y1, b.x2 - b.x1);
+        const frame = Math.min(5, Math.floor((1 - b.alpha) * 6));
+        if (!GameAssets.drawSheetFramePivotWH(ctx, sheet, frame, b.x1, b.y1, ang, len, b.width * 6)) {
+          drawPixelLine(ctx, b.x1, b.y1, b.x2, b.y2, b.color, 4);
+          drawPixelLine(ctx, b.x1, b.y1, b.x2, b.y2, '#ece4d2', 2);
+        }
+      } else {
+        drawPixelLine(ctx, b.x1, b.y1, b.x2, b.y2, b.color, 4);
+        drawPixelLine(ctx, b.x1, b.y1, b.x2, b.y2, '#ece4d2', 2);
+      }
       ctx.restore();
     }
 

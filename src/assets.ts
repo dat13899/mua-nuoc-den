@@ -104,6 +104,9 @@ export class GameAssets {
     meteorFall: SpriteSheetMeta;
     meteorImpact: SpriteSheetMeta;
     torchFlame: SpriteSheetMeta;
+    // G7 fx-pixelfx: beam railgun (tim/vang)
+    beam: SpriteSheetMeta;
+    beamGold: SpriteSheetMeta;
   };
 
   pickups: {
@@ -170,6 +173,9 @@ export class GameAssets {
       meteorFall: loadSheet('/assets/sheets/fx_meteor_fall_sheet.png', 272, 232, 3, 2, undefined, [122, 208]),
       meteorImpact: loadSheet('/assets/sheets/fx_meteor_impact_sheet.png', 272, 232, 5, 2, undefined, [122, 208]),
       torchFlame: loadSheet('/assets/sheets/fx_torch_flame_sheet.png', 40, 78, 8, 1, undefined, [18, 80]),
+      // G7 fx-pixelfx: beam railgun (arcane-beam tim/vang, pivot dau trai)
+      beam: loadSheet('/assets/sheets/fx_arcane_beam_sheet.png', 214, 70, 6, 1, undefined, [0, 52]),
+      beamGold: loadSheet('/assets/sheets/fx_arcane_beam_gold_sheet.png', 214, 70, 6, 1, undefined, [0, 52]),
     };
 
     this.pickups = {
@@ -372,6 +378,45 @@ export class GameAssets {
     const s = drawW / sheet.frameW;
     const px = (sheet.pivotX ?? sheet.frameW / 2) * s;
     const py = (sheet.pivotY ?? sheet.frameH / 2) * s;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.drawImage(
+      sheet.img,
+      col * sheet.frameW,
+      row * sheet.frameH,
+      sheet.frameW,
+      sheet.frameH,
+      -px,
+      -py,
+      drawW,
+      drawH
+    );
+    ctx.restore();
+    return true;
+  }
+
+  /** Ve 1 khung sheet neo theo pivot, keo dan rieng theo W x H (khong giu ti le).
+      Dung cho beam: keo dai theo do dai tia, cao theo do rong tia. */
+  static drawSheetFramePivotWH(
+    ctx: CanvasRenderingContext2D,
+    sheet: SpriteSheetMeta | undefined,
+    frameIndex: number,
+    x: number,
+    y: number,
+    angle: number,
+    drawW: number,
+    drawH: number
+  ): boolean {
+    if (!sheet || !GameAssets.isReady(sheet.img)) return false;
+    const total = sheet.cols * sheet.rows;
+    const clamped = ((frameIndex % total) + total) % total;
+    const col = clamped % sheet.cols;
+    const row = Math.floor(clamped / sheet.cols);
+    const sW = drawW / sheet.frameW;
+    const sH = drawH / sheet.frameH;
+    const px = (sheet.pivotX ?? sheet.frameW / 2) * sW;
+    const py = (sheet.pivotY ?? sheet.frameH / 2) * sH;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);

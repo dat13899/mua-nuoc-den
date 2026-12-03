@@ -9714,7 +9714,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // 55% tu muc tieu dau) — cong don voi Ban Ca B5 (3 tia phu 55%) thanh
     // 5 tia, va tang mien phi cho Ban Ca A5/C5. Tia phu gio chi tu
     // frame.sideBeam (nhanh B) o tren.
-    this.particles.spawnBeam(startX, startY - AIM_HEIGHT, endX, endY - AIM_HEIGHT, isCrit ? '#fde047' : '#e879f9', isCrit ? 11 : 8);
+    // G7 fx-pixelfx: beam railgun ve bang sheet arcane-beam (tim/vang)
+    this.particles.spawnSheetBeam(startX, startY - AIM_HEIGHT, endX, endY - AIM_HEIGHT, isCrit ? 'beamGold' : 'beam', isCrit ? 11 : 8);
   }
 
   private tryUseUltimate() {

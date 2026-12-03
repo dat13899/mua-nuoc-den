@@ -228,6 +228,19 @@ const SETUPS = {
     g.torches.torches.push({ x, y, sx: x, sy: y, tx: x, ty: y, t: 1, life: 30, landed: true });
     return { x: Math.round(x), y: Math.round(y) };
   },
+  // G7: beam railgun tu nguoi choi sang phai (400 world) — truoc: pixel line;
+  // sau: sheet arcane-beam (tim) / beamGold (vang, crit).
+  beam: (gold) => {
+    const g = window.game;
+    const p = g.player;
+    const x1 = p.x;
+    const y1 = p.y - 24;
+    const x2 = p.x + 400;
+    const y2 = p.y - 24;
+    if (g.particles.spawnSheetBeam) g.particles.spawnSheetBeam(x1, y1, x2, y2, gold ? 'beamGold' : 'beam', gold ? 11 : 8);
+    else g.particles.spawnBeam(x1, y1, x2, y2, gold ? '#fde047' : '#e879f9', gold ? 11 : 8);
+    return { x: Math.round(x1 + 200), y: Math.round(y1) };
+  },
 };
 
 // name, viewport, [setup...] (setup chay tuan tu truoc khi chup)
@@ -253,11 +266,17 @@ const SHOTS = [
   { name: 'meteor-fall-day-1280', vp: '1280', setups: [['meteorFall']] },
   { name: 'meteor-impact-day-1280', vp: '1280', setups: [['meteorImpact']] },
   { name: 'torch-day-1280', vp: '1280', setups: [['torch']] },
+  // G7 NGAY (truoc moi shot dem)
+  { name: 'beam-day-1280', vp: '1280', setups: [['beam', false]] },
+  { name: 'beamgold-day-1280', vp: '1280', setups: [['beam', true]] },
   { name: 'ripples-night-1280', vp: '1280', setups: [['night'], ['ripples']] },
   { name: 'ripples-day-844', vp: '844', setups: [['ripples']] },
   // G6 DEM
   { name: 'meteor-fall-night-1280', vp: '1280', setups: [['night'], ['meteorFall']] },
   { name: 'meteor-impact-night-1280', vp: '1280', setups: [['night'], ['meteorImpact']] },
+  // G7 DEM + 844
+  { name: 'beam-night-1280', vp: '1280', setups: [['night'], ['beam', false]] },
+  { name: 'beam-day-844', vp: '844', setups: [['beam', false]] },
   { name: 'meteor-impact-day-844', vp: '844', setups: [['meteorImpact']] },
   { name: 'torch-night-1280', vp: '1280', setups: [['night'], ['torch']] },
   { name: 'torch-day-844', vp: '844', setups: [['torch']] },
@@ -348,12 +367,12 @@ async function main() {
             clip = clampClip(scr, W, H);
             await page.evaluate(() => { window.game.state = 'PAUSED'; });
             shot._frozen = true;
-          } else if (fn === 'hitSpark' || fn === 'poof' || fn === 'dirt' || fn === 'explosion' || fn === 'toxic' || fn === 'cryo' || fn === 'ripples' || fn === 'meteorImpact' || fn === 'torch') {
+          } else if (fn === 'hitSpark' || fn === 'poof' || fn === 'dirt' || fn === 'explosion' || fn === 'toxic' || fn === 'cryo' || fn === 'ripples' || fn === 'meteorImpact' || fn === 'torch' || fn === 'beam') {
             // Tinh clip TRUOC khi spawn (tia lua chi song ~0,5s, headless cham).
             // Ripples spawn trong nuoc ben trai (x-200) nen clip tam vao diem spawn.
             const scr = await page.evaluate((fn2) => {
               const g = window.game;
-              const tx = fn2 === 'ripples' ? g.player.x - 200 : fn2 === 'torch' ? g.player.x - 80 : g.player.x + 60;
+              const tx = fn2 === 'ripples' ? g.player.x - 200 : fn2 === 'torch' ? g.player.x - 80 : fn2 === 'beam' ? g.player.x + 200 : g.player.x + 60;
               const ty = g.player.y - 20;
               const s = g.camera.worldToScreen(tx, ty);
               return { x: Math.round(s.x), y: Math.round(s.y) };
