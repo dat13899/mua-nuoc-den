@@ -6,7 +6,7 @@
 import type { DeltaWorld } from './delta_world';
 import { drawLotusLantern } from './drift';
 import * as TS from './trap_sprites';
-import { bake, blit } from './sprite_kit';
+import { bake, blit, type Pix } from './sprite_kit';
 
 export type Res = 'TRE' | 'DAU' | 'SAT' | 'DUA';
 export const RES_ORDER: Res[] = ['TRE', 'DAU', 'SAT', 'DUA'];
@@ -593,59 +593,200 @@ case 'MEO':
     blit(ctx, b, X - 2, Y - 62, false, 1);
   }
 
-  /** Nhà dân: nhà sàn nhỏ — mái lá, vách ván, cửa + cửa sổ sáng đèn, chân cột có giằng chéo */
-  static renderHouse(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, hp: number) {
+  /** Nhà dân: nhà sàn nhỏ — mái lá, vách ván, cửa + cửa sổ sáng đèn, chân cột có giằng chéo.
+   *  Pha 2a (mapredraw15, README 15.1): chi tiết 1 đơn vị — mái có hàng lợp
+   *  riêng, vách ≥3 loại (ván, cửa, cửa sổ, ô thoáng), cột sàn rõ, bậc thang,
+   *  đồ treo (đèn lồng), vết ẩm + rêu; 3 chi tiết kể chuyện (lá rụng trên mái,
+   *  ván thay màu khác, dây phơi đồ). Khung giữ nguyên W+4 × H+120, neo chân;
+   *  bỏ fill tối toàn khung cũ (giờ nhìn xuyên gầm sàn thấy đất). Tách 2 lớp
+   *  Y-sort (15.1.5): mái (part 'roof', key y-120) + thân (part 'base',
+   *  key y+h) — xem terrain.renderBarricade + game depth queue kind 97. */
+  static renderHouse(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, hp: number, part: 'all' | 'base' | 'roof' = 'all') {
     const X = Math.round(x / 2) * 2;
     const Y = Math.round(y / 2) * 2;
     const W = Math.round(w / 2) * 2;
     const H = Math.max(Math.round(h / 2) * 2, 8);
     const band = hp < 0.35 ? 2 : hp < 0.7 ? 1 : 0;
     // canvas: rộng W+4, cao H+120; chân nhà (đáy hộp) ở đáy canvas -> blit tại Y-120
-    const b = bake(`house|village|${W}|${band}`, W + 4, H + 120, 0, 0, (p) => {
-      p.zoom(2);
-      const VW = (W + 4) / 2;
-      const VH = (H + 120) / 2;
-      p.rect(0, 0, VW, VH, '#2a1a0e');
-      const cx = VW / 2;
-      // mái lá: 3 bậc thu dần lên, rìa tối, gân rơm vàng
-      for (let r = 0; r < 3; r++) {
-        const y0 = 2 + r * 5;
-        const w0 = VW - 4 - r * 6;
-        p.rect(cx - w0 / 2, y0, w0, 5, r === 2 ? '#6a4a24' : '#8a6a34');
-        p.rect(cx - w0 / 2, y0, w0, 1, '#c8a05a');
-      }
-      // vách ván: nâu ấm, khe tối giữa các tấm
-      p.rect(4, 17, VW - 8, 42, '#a8804a');
-      for (let kx = 8; kx < VW - 8; kx += 6) p.rect(kx, 17, 1, 42, '#6a4a2a');
-      p.rect(4, 17, VW - 8, 2, '#c8a05a');
-      // cửa + cửa sổ sáng đèn
-      p.rect(cx - 6, 23, 12, 36, '#3a2410');
-      p.rect(cx - 5, 24, 10, 34, '#5a3a1a');
-      p.rect(cx - 5, 24, 10, 2, '#ffd890');
-      p.rect(cx + 11, 26, 10, 10, '#2a1a0e');
-      p.rect(cx + 12, 27, 8, 8, '#ffd890');
-      p.rect(cx - 21, 26, 10, 10, '#2a1a0e');
-      p.rect(cx - 20, 27, 8, 8, '#c8e8f0');
-      // chân cột + giằng chéo
-      for (const sx of [6, VW - 10]) {
-        p.rect(sx, 59, 4, VH - 59, '#5a3a1a');
-        p.rect(sx, 59, 4, 2, '#7a5a34');
-      }
-      p.rect(8, 68, 4, 2, '#5a3a1a');
-      p.rect(VW - 12, 68, 4, 2, '#5a3a1a');
-      for (let k = 0; k < 8; k++) {
-        p.px(10 + k, 66 + Math.floor(k / 2), '#5a3a1a');
-        p.px(VW - 10 - k, 66 + Math.floor(k / 2), '#5a3a1a');
-      }
-      if (band > 0) {
-        p.rect(cx - 12, 20, 1, 10, '#2a1a0e');
-        p.rect(cx + 6, 26, 1, 8, '#2a1a0e');
-        if (band > 1) p.rect(cx - 2, 18, 1, 12, '#2a1a0e');
-      }
+    if (part === 'roof') {
+      const b = bake(`house|village|${W}|${band}|roof`, W + 4, H + 120, 0, 0, (p) => Village.drawHouseRoof(p, W));
+      blit(ctx, b, X - 2, Y - 120, false, 1);
+      return;
+    }
+    const b = bake(`house|village|${W}|${band}|${part}`, W + 4, H + 120, 0, 0, (p) => {
+      Village.drawHouseBase(p, W, H, band);
+      if (part === 'all') Village.drawHouseRoof(p, W);
     });
     ctx.fillStyle = 'rgba(10, 8, 4, 0.4)';
     ctx.fillRect(X + 2, Y + H, W, 4);
     blit(ctx, b, X - 2, Y - 120, false, 1);
+  }
+
+  /** Mái nhà sàn (lớp Y-sort riêng, buffer y 0..34): 3 bậc lợp + hàng lợp 1 px. */
+  private static drawHouseRoof(p: Pix, W: number) {
+    p.zoom(2);
+    const VW = (W + 4) / 2;
+    const cx = VW / 2;
+    // mái lá: 3 bậc thu dần lên, rìa tối, gân rơm vàng (khối lớn, giữ nguyên)
+    for (let r = 0; r < 3; r++) {
+      const y0 = 2 + r * 5;
+      const w0 = VW - 4 - r * 6;
+      p.rect(cx - w0 / 2, y0, w0, 5, r === 2 ? '#6a4a24' : '#8a6a34');
+      p.rect(cx - w0 / 2, y0, w0, 1, '#c8a05a');
+    }
+    // --- chi tiết 1 đơn vị (zoom 1: 1 px buffer = 1 đơn vị): hàng lợp riêng
+    p.zoom(1);
+    for (let r = 0; r < 3; r++) {
+      const x0 = 4 + 6 * r, x1 = W - 6 * r, y0 = 4 + 10 * r, y1 = 14 + 10 * r;
+      p.rect(x0, y0, x1 - x0, 1, '#d8b878'); // mép sáng trên mỗi bậc
+      p.rect(x0 + 2, y0 + 4, x1 - x0 - 4, 1, '#6a4a24'); // đường course
+      p.rect(x0 + 2, y0 + 7, x1 - x0 - 4, 1, '#5a3a1e');
+      let k = 0;
+      for (let x = x0 + 3; x < x1 - 2; x += 5, k++) { // sợi rơm dọc
+        p.rect(x, y0 + 1, 1, 3, k % 2 ? '#c8a05a' : '#8a6a34');
+        p.rect(x + 2, y0 + 5, 1, 3, k % 2 ? '#8a6a34' : '#c8a05a');
+      }
+      k = 0;
+      for (let x = x0 + 2; x < x1 - 2; x += 4, k++) { // ria mái rách ở mép dưới bậc
+        const len = k % 3 === 0 ? 1 : 2;
+        p.rect(x, y1 - len, 1, len, k % 2 ? '#7a5a2a' : '#6a4a24');
+      }
+    }
+    // sống mái: dải buộc + sợi chéo
+    p.rect(16, 24, W - 28, 2, '#5a3a1e');
+    p.rect(16, 24, W - 28, 1, '#7a5628');
+    for (const bx of [30, 50, 70]) p.rect(bx, 24, 2, 2, '#3a2410');
+    // lá rụng trên mái (kể chuyện 1/3): 4 lá rời
+    p.rect(28, 8, 2, 1, '#6a8a3a');
+    p.rect(60, 18, 2, 1, '#a8883a');
+    p.rect(44, 28, 2, 1, '#6a8a3a');
+    p.rect(76, 10, 2, 1, '#8a7a3a');
+  }
+
+  /** Thân nhà sàn (lớp Y-sort riêng, buffer y 34..H+120): vách/cửa/cửa sổ/cột/cầu thang/đồ treo. */
+  private static drawHouseBase(p: Pix, W: number, H: number, band: number) {
+    p.zoom(2);
+    const VW = (W + 4) / 2;
+    const VH = (H + 120) / 2;
+    const cx = VW / 2;
+    // vách ván: nâu ấm, khe tối giữa các tấm (khối lớn, giữ nguyên)
+    p.rect(4, 17, VW - 8, 42, '#a8804a');
+    for (let kx = 8; kx < VW - 8; kx += 6) p.rect(kx, 17, 1, 42, '#6a4a2a');
+    p.rect(4, 17, VW - 8, 2, '#c8a05a');
+    // cửa + cửa sổ sáng đèn (khối lớn, giữ nguyên)
+    p.rect(cx - 6, 23, 12, 36, '#3a2410');
+    p.rect(cx - 5, 24, 10, 34, '#5a3a1a');
+    p.rect(cx - 5, 24, 10, 2, '#ffd890');
+    p.rect(cx + 11, 26, 10, 10, '#2a1a0e');
+    p.rect(cx + 12, 27, 8, 8, '#ffd890');
+    p.rect(cx - 21, 26, 10, 10, '#2a1a0e');
+    p.rect(cx - 20, 27, 8, 8, '#c8e8f0');
+    // chân cột + giằng chéo (khối lớn, giữ nguyên)
+    for (const sx of [6, VW - 10]) {
+      p.rect(sx, 59, 4, VH - 59, '#5a3a1a');
+      p.rect(sx, 59, 4, 2, '#7a5a34');
+    }
+    p.rect(8, 68, 4, 2, '#5a3a1a');
+    p.rect(VW - 12, 68, 4, 2, '#5a3a1a');
+    for (let k = 0; k < 8; k++) {
+      p.px(10 + k, 66 + Math.floor(k / 2), '#5a3a1a');
+      p.px(VW - 10 - k, 66 + Math.floor(k / 2), '#5a3a1a');
+    }
+    if (band > 0) {
+      p.rect(cx - 12, 20, 1, 10, '#2a1a0e');
+      p.rect(cx + 6, 26, 1, 8, '#2a1a0e');
+      if (band > 1) p.rect(cx - 2, 18, 1, 12, '#2a1a0e');
+    }
+    // --- chi tiết 1 đơn vị (zoom 1: 1 px buffer = 1 đơn vị); tâm nhà theo buffer = VW
+    p.zoom(1);
+    const cxB = VW;
+    // vách: vân gỗ + đinh từng tấm (bỏ 2 tấm ở khoảng cửa)
+    for (const gx of [14, 26, 38, 74, 86]) {
+      p.rect(gx, 40, 1, 8, '#8a6a34');
+      p.rect(gx, 76, 1, 34, '#8a6a34');
+      p.rect(gx, 38, 1, 1, '#3a2410');
+      p.rect(gx, 114, 1, 1, '#3a2410');
+    }
+    // vết ẩm dưới mái: chấm thưa nhạt dần + vệt nước chảy
+    const stainDots: [number, number][] = [[12, 36], [20, 36], [28, 36], [70, 36], [78, 36], [86, 36], [92, 36], [16, 39], [24, 39], [74, 39], [82, 39], [90, 39], [20, 42], [80, 42], [86, 42], [24, 45], [84, 45]];
+    for (const [sx, sy] of stainDots) p.rect(sx, sy, 1, 1, '#6a4a2a');
+    p.rect(16, 36, 1, 6, '#5a3a20');
+    p.rect(88, 36, 1, 8, '#5a3a20');
+    p.rect(66, 36, 1, 4, '#5a3a20');
+    // ô thoáng dưới mái, trên cửa (loại chi tiết tường thứ 3)
+    p.rect(cxB - 10, 36, 20, 8, '#2a1a0e');
+    p.rect(cxB - 10, 36, 20, 1, '#8a6a34');
+    p.rect(cxB - 10, 43, 20, 1, '#8a6a34');
+    p.rect(cxB - 10, 36, 1, 8, '#8a6a34');
+    p.rect(cxB + 9, 36, 1, 8, '#8a6a34');
+    p.rect(cxB - 8, 38, 16, 1, '#6a4a2a');
+    p.rect(cxB - 8, 40, 16, 1, '#6a4a2a');
+    p.rect(cxB - 8, 42, 16, 1, '#6a4a2a');
+    // cửa: ván dọc, thanh ngang, tay nắm, bậc cửa
+    p.rect(cxB - 4, 50, 1, 66, '#3a2410');
+    p.rect(cxB + 4, 50, 1, 66, '#3a2410');
+    p.rect(cxB - 10, 82, 20, 1, '#3a2410');
+    p.rect(cxB + 8, 80, 2, 2, '#d8b878');
+    p.rect(cxB - 12, 116, 24, 2, '#7a5a34');
+    p.rect(cxB - 12, 116, 24, 1, '#c8a05a');
+    // cửa sổ: khung chữ thập + bậu + điểm sáng; cửa phải thêm rèm đỏ
+    for (const wx of [10, 74]) {
+      p.rect(wx + 10, 52, 1, 20, '#2a1a0e');
+      p.rect(wx, 62, 20, 1, '#2a1a0e');
+      p.rect(wx - 2, 72, 24, 2, '#7a5a34');
+      p.rect(wx - 2, 72, 24, 1, '#c8a05a');
+    }
+    p.rect(76, 54, 2, 16, '#c85a3a');
+    p.rect(80, 58, 4, 4, '#ffe8b0');
+    p.rect(18, 58, 2, 2, '#e8f4f8');
+    // ván thay màu khác (kể chuyện 2/3): miếng vá dưới cửa sổ phải
+    p.rect(74, 80, 12, 20, '#b8905a');
+    p.rect(74, 80, 12, 1, '#8a6a34');
+    p.rect(74, 99, 12, 1, '#8a6a34');
+    p.rect(74, 80, 1, 20, '#6a4a2a');
+    p.rect(85, 80, 1, 20, '#6a4a2a');
+    p.rect(80, 84, 1, 12, '#8a6a34');
+    p.rect(76, 82, 1, 1, '#3a2410');
+    p.rect(83, 97, 1, 1, '#3a2410');
+    // dây phơi đồ (kể chuyện 3/3): căng dưới cửa sổ phải, 2 áo
+    p.rect(cxB + 16, 78, 26, 1, '#d8c8a0');
+    p.rect(cxB + 18, 78, 4, 5, '#c85a3a');
+    p.rect(cxB + 34, 78, 4, 5, '#5a8ab8');
+    // rêu chân tường
+    for (const ax of [20, 32, 68, 80, 92]) p.rect(ax, 115, 1, 1, '#4a6a2a');
+    // cột: mép sáng/tối, dây buộc, vết nứt, rêu chân cột
+    for (const colX of [12, W - 16]) {
+      p.rect(colX, 118, 1, 66, '#8a6a44');
+      p.rect(colX + 7, 118, 1, 66, '#2e1e10');
+      p.rect(colX, 126, 8, 1, '#c8b070');
+      p.rect(colX, 128, 8, 1, '#c8b070');
+      p.rect(colX, 130, 8, 1, '#c8b070');
+      p.rect(colX + 3, 140, 1, 6, '#2e1e10');
+      p.rect(colX + 5, 160, 1, 5, '#2e1e10');
+    }
+    const moss: [number, number][] = [[12, 178], [16, 180], [20, 177], [14, 182], [84, 179], [88, 181], [92, 178], [86, 182]];
+    for (const [mx, my] of moss) p.rect(mx, my, 1, 1, '#4a6a2a');
+    // dầm ngang nối 2 cột
+    p.rect(20, 138, 64, 4, '#5a3a1a');
+    p.rect(20, 138, 64, 1, '#8a6a3a');
+    // đèn lồng treo dưới mái, giữa cửa sổ trái và cửa (đồ treo)
+    p.rect(cxB - 21, 34, 1, 8, '#2a1a0e');
+    p.rect(cxB - 24, 42, 6, 8, '#a8302a');
+    p.rect(cxB - 22, 44, 2, 4, '#ffd890');
+    p.rect(cxB - 24, 42, 6, 1, '#f2c04a');
+    p.rect(cxB - 24, 49, 6, 1, '#f2c04a');
+    p.rect(cxB - 22, 50, 2, 3, '#f2c04a');
+    // bậc thang lên nhà: từ đất lên sàn, tay vịn bên phải
+    const nSteps = 6, stepH = 11;
+    for (let i = 0; i < nSteps; i++) {
+      const sx = cxB + 14 + i * 4, sy = 118 + i * stepH;
+      p.rect(sx, sy, 6, stepH, '#6a4a2a');
+      p.rect(sx, sy, 6, 1, '#a8804a');
+      p.rect(sx, sy, 1, stepH, '#8a6a3a');
+    }
+    p.line(cxB + 20, 110, cxB + 40, 165, '#8a6a34', 1);
+    p.rect(cxB + 20, 110, 1, 8, '#6a4a2a');
+    p.rect(cxB + 40, 165, 1, 8, '#6a4a2a');
   }
 
   /** Kho làng: chòi chứa đồ — mái tôn nghiêng, vách ván xám, cửa lớn có giằng chéo, bao tải bên cạnh */

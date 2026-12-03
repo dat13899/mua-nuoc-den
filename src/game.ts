@@ -19666,6 +19666,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     for (const bar of this.terrain.barricades) {
       if (this.camera.isVisible(bar.x + bar.width * 0.5, bar.y + bar.height * 0.5, Math.max(bar.width, bar.height) * 0.6 + 20)) {
         this.depthQueue.push(bar.y + bar.height, 1, bar);
+        // Pha 2a (mapredraw15, README 15.1.5): nhà sàn tách mái thành lớp
+        // Y-sort riêng (key = đỉnh mái) để người đi vòng ra sau vẫn thấy
+        // mình trên dải mái, chỉ bị tường che khi đứng sau tường.
+        if (bar.house) this.depthQueue.push(bar.y - 120, 97, bar);
       }
     }
     for (const door of this.terrain.blastDoors) {
@@ -20544,7 +20548,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.terrain.renderWall34(ctx, item.ref as WallProp, this.assets, this.player.isDead ? undefined : this.playerPosScratch);
           break;
         case 1:
-          this.terrain.renderBarricade34(ctx, item.ref as any, this.playerPosScratch, this.assets);
+          this.terrain.renderBarricade34(ctx, item.ref as any, this.playerPosScratch, this.assets, 'base');
+          break;
+        case 97: // Pha 2a: mái nhà sàn (lớp Y-sort riêng, key = đỉnh mái)
+          this.terrain.renderBarricade34(ctx, item.ref as any, this.playerPosScratch, this.assets, 'roof');
           break;
         case 2:
           this.terrain.renderBlastDoor34(ctx, item.ref as any, this.playerPosScratch);
