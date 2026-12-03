@@ -142,7 +142,7 @@ export function treeFallen(p: Pix, u: number, items: { x: number; y: number; c: 
 
 export function drawLotus(ctx: Ctx, x: number, y: number, seed: number, ripe: boolean, time: number) {
   const bob = Math.floor(time * 0.8 + seed) % 2;
-  const b = bake(`lotus|${seed % 4}|${ripe ? 1 : 0}|${bob}`, 96, 60, 48, 44, (p) => {
+  const b = bake(`lotus|${seed % 4}|${ripe ? 1 : 0}|${bob}`, 96, 64, 48, 44, (p) => {
     p.zoom(2);
     for (let k = 0; k < 9; k++) {
       const a = k * 2.4 + seed;
@@ -172,6 +172,17 @@ export function drawLotus(ctx: Ctx, x: number, y: number, seed: number, ripe: bo
     p.px(18, 4.5, '#ffd040'); p.px(17.5, 5, '#ffd040'); // nhuy vang hoa sen
     p.px(32.5, 7, '#3a5a2a'); p.px(33.5, 7, '#3a5a2a'); // hat guong sen
     p.rect(24, 20.5, 4, 0.5, '#5a9a4a'); // gan la sen noi
+    // Pha 2b: gan la sen 1 don vi, canh hoa no, hat guong sen, gon
+    // nuoc quanh la, canh sen roi tren nuoc.
+    p.zoom(1);
+    const B = (v: number) => Math.round(v * 2);
+    for (let k = 0; k < 5; k++) p.rect(B(14 + k * 5), B(20), 2, 1, '#5a9a4a'); // gan la sen them
+    p.rect(B(18), B(3), 1, 2, '#f0a0c0'); // canh hoa no them
+    p.rect(B(18), B(6), 1, 1, '#f8c8d8');
+    p.rect(B(32), B(6), 2, 1, '#3a5a2a'); // hat guong sen them
+    p.rect(B(10), B(22), 2, 1, '#5a9a4a'); // gon nuoc quanh la
+    p.rect(B(38), B(22), 2, 1, '#5a9a4a');
+    p.rect(B(26), B(23), 1, 1, '#e88aa8'); // canh sen roi tren nuoc
   }, true);
   blit(ctx, b, x, y, false, 1);
 }
@@ -179,8 +190,9 @@ export function drawLotus(ctx: Ctx, x: number, y: number, seed: number, ripe: bo
 // ------------------------------------------------------------------ rau muống
 
 export function drawRauMuong(ctx: Ctx, x: number, y: number, seed: number, fresh: boolean) {
-  const b = bake(`raumuong|${seed % 4}|${fresh ? 1 : 0}`, 80, 36, 40, 28, (p) => {
-    p.zoom(2);
+  const Z = 12 / 5;
+  const b = bake(`raumuong|${seed % 4}|${fresh ? 1 : 0}`, 96, 64, 48, 34, (p) => {
+    p.zoom(Z);
     // runners trailing over the water, arrow-shaped leaves up on hollow stems, a few pale trumpets
     for (let k = 0; k < 5; k++) p.line(4 + k * 7, 14, 10 + k * 6, 12 + (k % 2), '#5a8a3e');
     for (let k = 0; k < 14; k++) {
@@ -198,8 +210,20 @@ export function drawRauMuong(ctx: Ctx, x: number, y: number, seed: number, fresh
     }
     p.rect(4, 14.5, 32, 0.5, '#3e6a32'); // gan than bo rau muong
     p.px(12.5, 7.5, '#c8f0d8'); p.px(25.5, 9.5, '#c8f0d8'); // giot suong tren la
+    // Pha 2b: gan than bo, giot suong tren la, hoa rau muong,
+    // la non moc, dot than bo.
+    p.zoom(1);
+    const B = (v: number) => Math.round(v * Z);
+    for (let k = 0; k < 6; k++) p.rect(B(6 + k * 5), B(14), 2, 1, '#3e6a32'); // gan than bo them
+    p.rect(B(12), B(6), 1, 1, '#c8f0d8'); // giot suong them
+    p.rect(B(26), B(8), 1, 1, '#c8f0d8');
+    p.rect(B(18), B(5), 1, 1, '#f0e8f0'); // hoa rau muong them
+    p.rect(B(30), B(6), 1, 1, '#f0e8f0');
+    p.rect(B(8), B(4), 1, 1, '#7ac85a'); // la non moc
+    p.rect(B(34), B(5), 1, 1, '#7ac85a');
+    p.rect(B(20), B(15), 2, 1, '#5a8a3e'); // dot than bo noi tren nuoc
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.8333);
 }
 
 // ------------------------------------------------------------------ bè rau muống
@@ -293,8 +317,9 @@ export function drawDienDien(ctx: Ctx, x: number, y: number, seed: number, bloom
 
 export function drawHyacinth(ctx: Ctx, x: number, y: number, seed: number, size: number, stranded: boolean, bob: number) {
   const s = Math.round(seed);
-  const b = bake(`hyacinth|${s % 6}|${size}|${stranded ? 1 : 0}`, 80, 48, 40, 36, (p) => {
-    p.zoom(2);
+  const Z = 12 / 5;
+  const b = bake(`hyacinth|${s % 6}|${size}|${stranded ? 1 : 0}`, 96, 64, 48, 43, (p) => {
+    p.zoom(Z);
     for (let i = 0; i < size * 4; i++) {
       const a = s * 7 + i * 2.4;
       const lx = 20 + Math.cos(a) * (2 + i * 1.3);
@@ -314,8 +339,23 @@ export function drawHyacinth(ctx: Ctx, x: number, y: number, seed: number, size:
     }
     p.rect(18, 18.5, 0.5, 3, '#34281a'); p.rect(22, 18.5, 0.5, 3, '#34281a'); // re chim luc binh
     if (!stranded) { p.px(20.5, 6.5, '#8a6ab8'); p.px(19.5, 5.5, '#e8c8f0'); } // gan canh hoa tim
+    // Pha 2b: gan la bong, re chim, canh hoa tim, gon nuoc, oc sen tren la.
+    p.zoom(1);
+    const B = (v: number) => Math.round(v * Z);
+    const leafHi = stranded ? '#8a7438' : '#9ad06a';
+    for (let k = 0; k < 4; k++) p.rect(B(14 + k * 4), B(14), 1, 1, leafHi); // gan la bong them
+    p.rect(B(19), B(18), 1, 2, '#34281a'); // re chim them
+    p.rect(B(22), B(18), 1, 2, '#34281a');
+    if (!stranded) {
+      p.rect(B(20), B(5), 1, 1, '#e8c8f0'); // gan canh hoa tim them
+      p.rect(B(19), B(7), 1, 1, '#b89ad8');
+      p.rect(B(21), B(7), 1, 1, '#c8aae4');
+    }
+    p.rect(B(12), B(18), 2, 1, '#4a7a2a'); // gon nuoc quanh be
+    p.rect(B(28), B(18), 2, 1, '#4a7a2a');
+    p.rect(B(16), B(12), 1, 1, stranded ? '#8a7438' : '#5a9a3a'); // oc sen tren la
   });
-  blit(ctx, b, x, y + bob, false, 1);
+  blit(ctx, b, x, y + bob, false, 0.8333);
 }
 
 // ------------------------------------------------------------------ turtle nest
@@ -1368,8 +1408,9 @@ export function drawPassion(ctx: Ctx, x: number, y: number, growing: boolean, re
 }
 
 export function drawBambooGrove(ctx: Ctx, x: number, y: number, shoots: number) {
-  const b = bake('bamboo|' + shoots, 80, 104, 40, 102, (p) => {
-    p.zoom(2);
+  const Z = 5.6;
+  const b = bake('bamboo|' + shoots, 224, 320, 112, 286, (p) => {
+    p.zoom(Z);
     const xs = [10, 16, 22, 28, 34];
     const leans = [-2, 0, 1, -1, 2];
     for (let i = 0; i < xs.length; i++) {
@@ -1393,8 +1434,23 @@ export function drawBambooGrove(ctx: Ctx, x: number, y: number, shoots: number) 
     p.px(10.5, 36.5, '#1e4a16'); p.px(22.5, 26.5, '#1e4a16'); // mat tre
     p.line(12, 10.5, 18, 8.5, '#1e4a16'); // gan la tre
     if (shoots > 0) { p.px(12.5, 38.5, '#e8dcc0'); p.px(22.5, 38.5, '#e8dcc0'); } // bao mang tre
+    // Pha 2b: mat tre 1 don vi tren tung cay, gan la, bao mang, goc
+    // tre chat, la rung duoi goc.
+    p.zoom(1);
+    const B = (v: number) => Math.round(v * Z);
+    for (let i = 0; i < xs.length; i++) {
+      for (const yy of [18, 28, 38, 46]) p.rect(B(xs[i]) - 3, B(yy), 7, 1, '#2a6a1e'); // mat tre tren than
+      p.rect(B(xs[i]) + 1, B(14), 1, 2, '#7ac85a'); // gan la tren than
+    }
+    p.rect(B(12), B(40), 2, 1, '#e8dcc0'); // bao mang tre them
+    p.rect(B(22), B(40), 2, 1, '#e8dcc0');
+    p.rect(B(8), B(50), 3, 2, '#c8b890'); // goc tre chat
+    p.rect(B(8), B(50), 3, 1, '#8a7a4a');
+    p.rect(B(30), B(50), 3, 2, '#c8b890');
+    p.rect(B(30), B(50), 3, 1, '#8a7a4a');
+    for (let k = 0; k < 5; k++) p.rect(B(6 + k * 6), B(51), 2, 1, '#3a8a2a'); // la rung duoi goc
   });
-  blit(ctx, b, x, y, false, 2.72);
+  blit(ctx, b, x, y, false, 0.9714);
 }
 
 export function drawPumpkin(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {

@@ -1920,8 +1920,9 @@ export function drawLocust(ctx: Ctx, x: number, y: number, flap: number) {
 export function drawCoconutPalm(ctx: Ctx, x: number, y: number, picked: boolean, time: number) {
   footShadow(ctx, x, y + 2, 40, 0.28);
   const sway = Math.floor(time * 0.8) % 2;
-  const palm = bake(`coconutPalm|${picked ? 1 : 0}|${sway}`, 68, 96, 34, 92, (p) => {
-    p.zoom(2);
+  const Z = 8 / 3;
+  const palm = bake(`coconutPalm|${picked ? 1 : 0}|${sway}`, 96, 128, 45, 123, (p) => {
+    p.zoom(Z);
     // leaning trunk with rings
     for (let k = 0; k < 20; k++) {
       const yy = 44 - k * 2;
@@ -1949,8 +1950,24 @@ export function drawCoconutPalm(ctx: Ctx, x: number, y: number, picked: boolean,
     p.px(14.5, 5.5, '#5aaa3a');
     p.px(8.5, 7.5, '#9a7550'); // anh sang tren qua dua
     p.px(20.5, 44.5, '#5a3a1e'); // vo dua roi duoi goc
+    // Pha 2b: tan >=3 cum (la non sang tren-trai, la gia toi duoi-phai),
+    // gan tau la 1 don vi, them 2 qua dua roi + cuong, re noi, la rung.
+    for (let k = 0; k < 7; k++) d1(p, Z, 4 + k * 2, 4, 1, 1, '#5aaa3a'); // gan tau la tren-trai
+    for (let k = 0; k < 5; k++) d1(p, Z, 20 + k * 2, 8, 1, 1, '#2e5228'); // la gia toi duoi-phai
+    if (!picked) {
+      d1(p, Z, 10, 8, 2, 2, '#9a7550'); // anh sang tren qua dua them
+      d1(p, Z, 13, 10, 1, 2, '#5a3a1e'); // cuong qua dua
+      d1(p, Z, 7, 10, 1, 1, '#6a4a2a'); // qua dua thu 4
+      d1(p, Z, 13, 12, 1, 1, '#7a5a34');
+    }
+    d1(p, Z, 14, 44, 2, 1, '#5a3a1e'); // vo dua roi them
+    d1(p, Z, 20, 45, 2, 1, '#6a4a2a');
+    d1(p, Z, 15, 46, 3, 1, '#6a4a2a'); // re noi duoi goc
+    d1(p, Z, 16, 47, 1, 1, '#5a3a1e');
+    d1(p, Z, 6, 44, 3, 1, '#3a6628'); // tau la rung duoi goc
+    d1(p, Z, 17, 36, 1, 2, '#5a3a1e'); // vet nut than them
   });
-  blit(ctx, palm, x, y, false, 1);
+  blit(ctx, palm, x, y, false, 0.75);
 }
 
 // ------------------------------------------------------------------ hen coop (Vong 18)
@@ -2050,8 +2067,9 @@ export function drawPigeonCoop(ctx: Ctx, x: number, y: number, time: number) {
 export function drawMangroveClump(ctx: Ctx, x: number, y: number, time: number) {
   footShadow(ctx, x, y + 6, 64, 0.3);
   const sway = Math.floor(time * 0.8) % 2;
-  const clump = bake(`mangroveClump|${sway}`, 72, 68, 36, 64, (p) => {
-    p.zoom(2);
+  const Z = 8 / 3;
+  const clump = bake(`mangroveClump|${sway}`, 96, 96, 48, 85, (p) => {
+    p.zoom(Z);
     // stilt roots
     for (let k = 0; k < 5; k++) {
       const rx = 4 + k * 7;
@@ -2072,8 +2090,20 @@ export function drawMangroveClump(ctx: Ctx, x: number, y: number, time: number) 
     p.px(18.5, 7.5, '#5a9a4a'); // la non sang
     p.px(17.5, 20.5, '#4a2e14'); // vo than duoc
     p.px(30.5, 31.5, '#c86a3a'); // cua con duoi re
+    // Pha 2b: tan >=3 cum (la non sang tren-trai), mat re, vo than,
+    // ca thoi loi tren re, la rung duoi goc.
+    for (let k = 0; k < 6; k++) d1(p, Z, 6 + k * 4, 6, 1, 1, '#6ab84a'); // la non sang them
+    for (let k = 0; k < 4; k++) d1(p, Z, 24 + k * 2, 12, 1, 1, '#2e5228'); // la gia toi
+    d1(p, Z, 16, 18, 1, 4, '#4a2e14'); // vo than duoc them
+    d1(p, Z, 18, 18, 1, 4, '#6a4a2a');
+    d1(p, Z, 10, 29, 2, 1, '#3a2410'); // mat re duoc them
+    d1(p, Z, 26, 29, 2, 1, '#3a2410');
+    d1(p, Z, 28, 31, 2, 2, '#c86a3a'); // ca thoi loi tren re
+    d1(p, Z, 29, 30, 1, 1, '#3a2410');
+    d1(p, Z, 8, 32, 2, 1, '#4a8a3a'); // la rung duoi goc
+    d1(p, Z, 30, 32, 2, 1, '#4a8a3a');
   });
-  blit(ctx, clump, x, y, false, 1);
+  blit(ctx, clump, x, y, false, 0.75);
 }
 
 // ------------------------------------------------------------------ fish drying rack (Vong 17)

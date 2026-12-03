@@ -146,8 +146,9 @@ export function roostSpot(p: Pen, i: number): { x: number; y: number } {
 export function renderPen(ctx: CanvasRenderingContext2D, p: Pen, night: boolean) {
   // the pen is a fixed 200x130, so the whole thing bakes once per night/gate state
   const [g0, g1] = gateSpan(p);
-  const b = bake(`pen|${night ? 1 : 0}|${p.gateOpen ? 1 : 0}`, 200, 156, 0, 156, (px) => {
-    px.zoom(2);
+  const b = bake(`pen|${night ? 1 : 0}|${p.gateOpen ? 1 : 0}`, 256, 224, 0, 200, (px) => {
+    const Z = 2.56;
+    px.zoom(Z);
     const ground = night ? '#2a2618' : '#7a6a42';
     const straw = night ? '#3a3220' : '#a8925a';
     const straw2 = night ? '#3a3220' : '#8a7848';
@@ -216,9 +217,23 @@ export function renderPen(ctx: CanvasRenderingContext2D, p: Pen, night: boolean)
       px.rect(gx1 - 2, 70, 2, 2, '#d8c890');
       px.px(gx1 - 1.5, 69.5, '#f0e0a0'); // khoen cua
       px.px(gx0 + 1.5, 70.5, '#d8c890'); // ban le cua
+      px.rect(gx1 - 2, 67, 1, 8, '#d8c890'); // ban le cua them
     }
+    // Pha 2b: rom vuong them, mat tre tren coc, soi rom mai chuong,
+    // vet bun truoc cong, long vit, hat thoc gan o.
+    px.zoom(1);
+    const B = (v: number) => Math.round(v * Z);
+    for (let i = 0; i < 10; i++) px.rect(B(8 + ((i * 29) % 84)), B(20 + ((i * 41) % 50)), 2, 1, i % 2 ? straw : straw2); // rom vuong them
+    for (let x = 0; x <= 100; x += 8) px.rect(B(x) - 1, B(6), 2, 1, postLit); // mat tre tren coc sau
+    for (let k = 0; k < 10; k++) px.rect(B(bx - 2 + k * 4), B(by + 2), 1, 2, night ? '#2e2614' : '#8a6a30'); // soi rom mai chuong them
+    px.rect(B(42), B(76), 4, 1, '#3e2c18'); // vet bun truoc cong
+    px.rect(B(56), B(76), 4, 1, '#3e2c18');
+    px.rect(B(20), B(60), 2, 1, '#d8c890'); // long vit tren nen
+    px.rect(B(70), B(40), 2, 1, '#d8c890');
+    px.rect(B(bx + 20), B(30), 1, 1, '#f0e0a0'); // hat thoc gan o
+    px.rect(B(bx + 24), B(31), 1, 1, '#f0e0a0');
   });
-  blit(ctx, b, p.x, p.y + p.h, false, 1);
+  blit(ctx, b, p.x, p.y + p.h, false, 0.78125);
 }
 
 export function renderDuck(ctx: CanvasRenderingContext2D, d: Duck, time: number, night: boolean) {
