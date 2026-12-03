@@ -2,7 +2,7 @@ import { MapId } from './types';
 
 export interface DepthRenderItem {
   sortY: number;
-  kind: number; // 0=wall, 1=barricade, 2=blastDoor, 3=carWreck, 4=barrel, 5=cryoVat, 6=pylon, 7=turret, 10=zombie, 11=player, 12=laserGate, 13=campfire, 14=tree, 97=houseRoof
+  kind: number; // 0=wall, 1=barricade, 2=blastDoor, 3=carWreck, 4=barrel, 7=turret, 10=zombie, 11=player, 12=laserGate, 13=campfire, 14=tree, 97=houseRoof (kinds 5-6 da xoa cung prop sci-fi 2026-12-03)
   ref: unknown;
 }
 

@@ -1,5 +1,5 @@
-// Self-check cho pass x2 10 PNG terrain (prop_campfire, prop_tree, crate, pylon,
-// turret, barricade, barrel_cryo, barrel_fuel, cryo_vat, car_wreck).
+// Self-check cho pass x2 6 PNG terrain (prop_campfire, prop_tree, crate,
+// barricade, barrel_fuel, car_wreck) — 4 PNG sci-fi da xoa 2026-12-03.
 // Moi anh 1 commit: lat nao xong thi doi dong tuong ung trong EXPECTED sang kich
 // thuoc 2x (check phai xanh sau moi commit).
 // Chay: node --import ./scripts/ts-resolve.mjs scripts/check_x2_terrain.ts
@@ -18,12 +18,8 @@ function pngSize(p: string): [number, number] {
 // Nhung dong con ghi 1x la anh chua toi luot x2 trong pass.
 const EXPECTED: Record<string, [number, number]> = {
   'public/assets/pixel/prop_campfire.png': [192, 26],
-  'public/assets/pixel/prop_pylon.png': [36, 28],
-  'public/assets/pixel/prop_turret.png': [36, 22],
   'public/assets/pixel/prop_barricade.png': [48, 14],
-  'public/assets/pixel/prop_barrel_cryo.png': [32, 28],
   'public/assets/pixel/prop_barrel_fuel.png': [32, 28],
-  'public/assets/pixel/prop_cryo_vat.png': [36, 28],
   'public/assets/pixel/prop_car_wreck.png': [64, 22],
 };
 

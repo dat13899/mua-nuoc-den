@@ -29,7 +29,6 @@ export class LightingSystem {
   private lightCtx: CanvasRenderingContext2D;
   private lightSprite: HTMLCanvasElement;
   private glowAmber: HTMLCanvasElement;
-  private glowCyan: HTMLCanvasElement;
   private glowCrimson: HTMLCanvasElement;
   private nearbyWalls: WallProp[] = [];
   private coneHits: number[] = [];
@@ -84,7 +83,6 @@ export class LightingSystem {
 
     this.lightSprite = bakeGlow('rgba(255, 255, 255, 1)', 'rgba(255, 255, 255, 0.45)');
     this.glowAmber = bakeGlow('rgba(255, 184, 0, 0.85)', 'rgba(255, 94, 58, 0.35)');
-    this.glowCyan = bakeGlow('rgba(45, 226, 230, 0.85)', 'rgba(14, 165, 233, 0.32)');
     this.glowCrimson = bakeGlow('rgba(255, 59, 92, 0.78)', 'rgba(185, 28, 28, 0.28)');
 
     for (let i = 0; i < 28; i++) {
@@ -288,9 +286,6 @@ export class LightingSystem {
         if (camera.isVisible(s.x, s.y, s.radius * 1.5 + 40)) this.punchRadialLight(lctx, s.x, s.y, s.radius * 1.5, 0.85);
       }
 
-      for (const p of terrain.shockPylons) {
-        if (camera.isVisible(p.x, p.y, 320)) this.punchRadialLight(lctx, p.x, p.y, p.flashTimer > 0 ? 280 : 95, p.flashTimer > 0 ? 1.0 : 0.45);
-      }
 
       for (const t of terrain.turrets) {
         if (camera.isVisible(t.x, t.y, 225)) this.punchRadialLight(lctx, t.x, t.y, t.muzzleFlashTimer > 0 ? 185 : 105, 0.58);
@@ -411,18 +406,12 @@ export class LightingSystem {
         mainCtx.drawImage(this.glowAmber, c.x - pulse, c.y - 8 - pulse, pulse * 2, pulse * 2);
       }
 
-      for (const p of terrain.shockPylons) {
-        if (!camera.isVisible(p.x, p.y, 120)) continue;
-        mainCtx.globalAlpha = p.flashTimer > 0 ? 0.55 : p.cooldown <= 0 ? 0.2 : 0.06;
-        const r = p.flashTimer > 0 ? 180 : 85;
-        mainCtx.drawImage(this.glowCyan, p.x - r, p.y - r, r * 2, r * 2);
-      }
 
       for (const b of terrain.barrels) {
         if (!b.isExploded && camera.isVisible(b.x, b.y, 70)) {
           mainCtx.globalAlpha = 0.16;
           const r = 52;
-          mainCtx.drawImage(b.variant === 'CRYO' ? this.glowCyan : this.glowAmber, b.x - r, b.y - r, r * 2, r * 2);
+          mainCtx.drawImage(this.glowAmber, b.x - r, b.y - r, r * 2, r * 2);
         }
       }
 

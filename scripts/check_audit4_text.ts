@@ -41,8 +41,9 @@ must(game, /Treo đèn lồng ma cần 1 dầu/, '#1 chu noi thieu dau phai co d
 must(game, /Treo đèn lồng ma trước cửa · đêm nay Người Chìm né cửa này/, '#1 chu noi treo xong phai co dau');
 must(game, /TREO ĐÈN LỒNG MA \(cần 1 dầu\)/, '#1 prompt E phai co dau');
 mustNot(game, /Treo den long ma|TREO DEN LONG MA/, '#1 khong con chuoi den long ma khong dau');
-// #11 FROZEN -> DONG BANG.
-must(game, /❄️ ĐÓNG BĂNG!/, '#11 phai la DONG BANG');
+// #11 FROZEN -> DONG BANG. (User 2026-12-03: xoa prop sci-fi — thung cryo +
+// be cryo da xoa han nen text DONG BANG theo do cung mat; giu mustNot FROZEN.)
+mustNot(game, /ĐÓNG BĂNG!/, '#11 khong con DONG BANG sau khi xoa thung/be cryo');
 mustNot(srcAll, /FROZEN/, '#11 khong con FROZEN');
 // #2 thanh tich chet Song Dai da xoa + save loc id la.
 mustNot(ach, /UPLINK_HACKER|Bắt Được Sóng Đài/, '#2 khong con thanh tich UPLINK_HACKER');

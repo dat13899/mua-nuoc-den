@@ -49,7 +49,7 @@ export interface ChapterLayout {
   seed?: number;
   pois: PoiSpec[];
   lanterns: [number, number][];
-  barrels: { x: number; y: number; v: 'FUEL' | 'CRYO' }[];
+  barrels: { x: number; y: number; v: 'FUEL' }[]; // user 2026-12-03: xoa thung cryo
   /** Raw ground height 0..1 (water floods below the tide line, ~0.12 at ebb, ~0.43+ at flood) */
   elevation: (x: number, y: number) => number;
   palmChance: number;
@@ -152,9 +152,6 @@ const CH1: ChapterLayout = {
     { x: 1290, y: 1060, v: 'FUEL' },
     { x: 860, y: 620, v: 'FUEL' },
     { x: 1560, y: 660, v: 'FUEL' },
-    { x: 1460, y: 1130, v: 'CRYO' },
-    { x: 1520, y: 1150, v: 'CRYO' },
-    { x: 760, y: 1180, v: 'CRYO' },
   ],
   elevation: (x, y) => {
     let e = 0.56 + (valueNoise(x / 260, y / 260) - 0.5) * 0.22 + (valueNoise(x / 90 + 40, y / 90) - 0.5) * 0.08;

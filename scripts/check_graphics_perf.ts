@@ -177,7 +177,7 @@ for (const q of ['THAP', 'VUA', 'CAO'] as const) {
     delta: null, worldWidth: 2400, worldHeight: 1800,
     walls: Array.from({ length: 40 }, (_, i) => ({ x: 2000 + (i % 8) * 90, y: 900 + Math.floor(i / 8) * 90, width: 60, height: 20 })),
     fireZones: Array.from({ length: 10 }, (_, i) => ({ x: 2100 + i * 50, y: 1000 + (i % 3) * 60, radius: 40, duration: 5 })),
-    uplinkZones: [], orbitalStrikes: [], shockPylons: [], turrets: [], supplyCrates: [],
+    uplinkZones: [], orbitalStrikes: [], turrets: [], supplyCrates: [],
     barrels: Array.from({ length: 12 }, (_, i) => ({ x: 2200 + i * 30, y: 1150, isExploded: false })),
   };
   const zombiesStub: any[] = Array.from({ length: 60 }, (_, i) => ({
