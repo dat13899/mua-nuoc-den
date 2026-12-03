@@ -102,10 +102,12 @@ npm run sim:weapon-c # weapon-frame balance sim -> scripts/sim_weapon_roguelite.
 ## Working rules
 
 ### Drawing
-- **Pixel density.** New art is "x2 density": 1 sprite px = 1 world unit.
-  - Call `p.zoom(2)` at the start of the draw, so old 2-unit coordinates keep working.
-  - Double the bake size and the anchor, and `blit(..., flip, 1)`.
-  - Add real detail rather than just enlarging.
+- **Pixel density: the screen is the limit.** The scene canvas is only 360×270 (`camera.pixelScale` 0.5: 1 virtual px = 2 world units). A sprite drawn at 1 sprite px = 1 world unit (the "x2 density" art, e.g. `zoom(2)` + `blit(..., 1)`, and the 64×64 hero sheet) is shrunk 2:1 by nearest neighbour on its way into that canvas. That throws away 3 of every 4 pixels, so eye highlights, outlines and small patterns vanish into noise. Checked in the live game on hero_v11 (28 Nov): the art looked far worse on screen than in the PNG.
+  - **Author at what is shown.** A character is about 26–28 virtual px tall (head about half of that), i.e. 52–56 world units. Draw it on a 32×32 grid, 1 art px = 1 virtual px, with every detail at least 1 px.
+  - **Keeping the 64×64 sheet format.** Store each art pixel as a 2×2 block. The game's 2:1 downsample then returns the art exactly, so no engine change is needed (`docs/art_tests/hero_native.cjs` builds such a sheet; verified in game).
+  - **Judge by the scene canvas, not by the PNG.** Compare the PNG with a crop of `game.glCompositor.sceneCanvas` around the player.
+  - **Real extra detail needs a real resolution change:** `camera.pixelScale = 1` with `baseVirtualHeight = 540`. A live try showed other systems break (a noise blob over the player), so treat it as a project of its own.
+  - **Old `zoom(2)` code** still works but only pays off if the result is later shown 1:1.
   - Scale reference: a villager is about 52 units tall and a door is 28×60.
 - **Colours.** Take them from the `style_ref.ts` ramps and shade with `shade(c, f)` from `sprite_kit.ts`, which only returns `SHADE_TABLE` colours. A new material needs a new `SHADE_TABLE` entry, or `audit_palette` fails. Follow docs/STYLE_REF.md: light from the top-left, no pure black or white, dither instead of gradients.
 - **Animation.** Put the quantised frame or sway value in the bake key, never raw time. Draw smoke, flames, drips and ripples live on top of the baked sprite.
