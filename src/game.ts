@@ -18164,6 +18164,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (t.kind === 'PALM') sp.castPalm(t.x, t.y, palmShape(t.id).height, 70);
         else if (t.kind === 'MANGROVE') sp.castBlob(t.x, t.y, 53, 224); // mapscale step 2: bong duoc theo cay moi
         else if (t.kind === 'BANANA') sp.castBlob(t.x, t.y, 28, 120); // mapscale step 2: bong chuoi theo cay moi
+        else if (t.kind === 'BAN') sp.castBlob(t.x, t.y, 48, 200); // fixleft step 5: bong ban theo tan 304x120
         else sp.castBlob(t.x, t.y, 18, 40);
       }
       for (let i = 0; i < this.zombies.length; i++) {
@@ -18301,7 +18302,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     for (const t of this.parallax.trees) {
       // tall palms reach far above their base: keep drawing them while the crown is on screen
-      if (this.camera.isVisible(t.x, t.y, t.kind === 'PALM' ? 330 : t.kind === 'MANGROVE' ? 230 : t.kind === 'BANANA' ? 130 : 60)) { // mapscale step 2: culling theo chieu cao cay moi
+      if (this.camera.isVisible(t.x, t.y, t.kind === 'PALM' ? 330 : t.kind === 'MANGROVE' ? 230 : t.kind === 'BAN' ? 200 : t.kind === 'BANANA' ? 130 : 60)) { // mapscale step 2: culling theo chieu cao cay moi
         this.depthQueue.push(t.y, 14, t);
       }
     }

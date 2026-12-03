@@ -205,7 +205,7 @@ export class DeltaWorld {
 
   readonly layout: ChapterLayout;
   pois: DeltaPoi[] = [];
-  palms: { x: number; y: number; kind: 'PALM' | 'MANGROVE' | 'BANANA' | 'BUSH' }[] = [];
+  palms: { x: number; y: number; kind: 'PALM' | 'MANGROVE' | 'BANANA' | 'BUSH' | 'BAN' }[] = [];
   /** Seeded stream for growing houses and groves: the same layout seed always grows the
    *  same village (hand-made layouts carry no seed and keep the old Math.random behaviour) */
   private seedRnd: () => number = Math.random;
@@ -877,9 +877,9 @@ export class DeltaWorld {
       const e = this.elevationAt(x, y);
       if (blocked(x, y) || this.palms.some((t) => Math.hypot(t.x - x, t.y - y) < 70)) continue;
       // Coconut palms on the banks, mangroves in the tidal mud; each seeds a small grove of its kind
-      let kind: 'PALM' | 'MANGROVE' | null = null;
+      let kind: 'PALM' | 'MANGROVE' | 'BAN' | null = null;
       if (e > 0.36 && e < 0.62 && rand() < this.layout.palmChance) kind = 'PALM';
-      else if (e > 0.2 && e < this.layout.mangroveMax) kind = 'MANGROVE';
+      else if (e > 0.2 && e < this.layout.mangroveMax) kind = rand() < 0.25 ? 'BAN' : 'MANGROVE'; // fixleft step 5: 25% duoc thanh ban (cung dai bun trieu)
       if (!kind) continue;
       this.palms.push({ x, y, kind });
       const grove = Math.floor(rand() * 4);
