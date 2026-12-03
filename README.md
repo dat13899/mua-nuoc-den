@@ -311,6 +311,10 @@ Kiểm cấu trúc sheet (kích thước, khung rỗng, alpha, đen tuyền, ch�
 | **Tích hợp mà không chụp đủ ma trận** | Lỗi lộ ra sau khi lên bản thật (súng lệch tay hướng N, lớp cũ đè, đêm chỉ còn mảng đen) | Mục 14.3: ma trận bắt buộc |
 | **Đẹp trên nền xám, chìm trong game** | Nhân vật mất ở nền bùn, nước, ban đêm | Thử trên nền thật (13.5 bước 7) |
 | **AI tự khen "đã đẹp"** | Nhiều đợt "x2 xong" mà vẫn xấu | R12: người dùng xem ảnh trong game mới là chuẩn |
+| **Zombie không mắt mà đêm vẫn có mắt phát sáng** (BLINDER) | Mâu thuẫn: ban ngày bịt mắt, ban đêm vẽ 2 mắt sáng | Tắt `NIGHT_EYE_COLOR` cho loại không mắt; mắt đêm phải khớp với mặt ban ngày |
+| **Đèn pin đêm phẳng trên nước** | Vệt sáng phẳng, không có chiều sâu | Gradient dốc dần + giảm alpha lõi (~-12%); xem ảnh trước/sau rồi quyết có siết thêm không |
+| **Thanh máu quái đêm trắng chói như vệt UI** | Nhìn như vệt giao diện, không như máu quái | Giảm alpha (không làm mỏng — check G1-07 khóa dày 4px có chủ ý) |
+| **Nhiều nhân vật có tên chung 1 sprite** (7/8 dân tên chung sprite nữ `npc_girl.png`) | Tên nam mang hình nữ trẻ, không nhận ra ai | Mỗi nhân vật có tên phải có sprite riêng (dáng + màu + đạo cụ khác nhau) |
 
 ## 10. Giao việc cho Muse AI (mẫu lời nhắc)
 
@@ -490,6 +494,10 @@ Số khung ít nên mọi khung phải có dụng ý.
 | Đối xứng tuyệt đối | Giả | Phá đối xứng: nút khăn, tóc xoã, một tay cầm đồ |
 | Chi tiết lấy từ ảnh thật nhưng không đơn giản hoá | Rối | Giữ hình dáng, bỏ chi tiết dưới 2 điểm ảnh |
 | Viền đen dày đều | Như hoạt hình rẻ tiền | Sel-out (R6) |
+| Dấu hiệu gameplay chỉ là đốm nhỏ (MENDER) | Dấu hồi máu là đốm xanh nhỏ, silhouette trùng Walker, không nhận ra để giết đầu | Dấu hiệu phải là 1 phần của silhouette (áo choàng rộng + túi thuốc to), đọc được ở 24px trong 0,3s |
+| Đạo cụ lặp lại giữa các loại (nón lá ở 4 zombie) | Các loại nhìn giống nhau, không phân biệt được | Mỗi loại 1 đạo cụ riêng, không dùng chung 1 đạo cụ cho nhiều loại |
+| Mắt đêm nhập thành 1 vạch | Hai mắt sáng dính thành 1 vạch ngang | Giữ 2 mắt tách riêng, khoảng cách đủ đọc ở cỡ nhỏ |
+| Màu da chìm trên nền (da xanh lá trên nền sậy) | Quái mất trên nền, chỉ thấy mắt | Thử trên nền thật (13.5 bước 7); kiểm tương phản với nền game, không chỉ nền xám |
 
 ## 14. Tích hợp vào game và đảm bảo không lỗi hiển thị
 
