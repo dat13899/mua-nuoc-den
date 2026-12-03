@@ -894,6 +894,14 @@ export class DeltaWorld {
         this.palms.push({ x: gx, y: gy, kind });
       }
     }
+    // User chot 2026-12-03 (QA N5 -> bat buoc): moi seed co it nhat 1 cay ban.
+    // Neu vong chinh khong sinh duoc BAN nao (P~4%) thi doi cay duoc dau tien
+    // thanh BAN — giu nguyen tong so cay, chi doi loai. Thuc te luon co duoc
+    // (~11 cay/seed) nen truong hop khong co duoc nao khong xay ra.
+    if (!this.palms.some((t) => t.kind === 'BAN')) {
+      const mg = this.palms.find((t) => t.kind === 'MANGROVE');
+      if (mg) mg.kind = 'BAN';
+    }
     // Banana plants hug the houses; bushes dot the high ground
     for (const h of this.houses) {
       for (const [x, y] of [
