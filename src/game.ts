@@ -20927,7 +20927,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (this.torches.count) {
       this.camera.applyTransform(ctx);
-      this.torches.render(ctx, this.dayCycle.state.darkness, this.runClock, (x, y, r) => this.camera.isVisible(x, y, r));
+      this.torches.render(ctx, this.dayCycle.state.darkness, this.runClock, (x, y, r) => this.camera.isVisible(x, y, r), this.assets);
       this.camera.restoreTransform(ctx);
     }
     if (this.terrain.delta) {
@@ -21768,7 +21768,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     if (this.meteors.hasVisible) {
       this.camera.applyTransform(ctx);
-      this.meteors.render(ctx, (x, y, r) => this.camera.isVisible(x, y, r));
+      this.meteors.render(ctx, (x, y, r) => this.camera.isVisible(x, y, r), this.assets);
       this.camera.restoreTransform(ctx);
     }
     if (this.rats.length || this.cat) {

@@ -10,7 +10,7 @@ export interface SpriteVfx {
   size: number;
   age: number;
   duration: number;
-  kind: 'explosion' | 'toxic' | 'cryo' | 'bless' | 'curse' | 'hitSpark' | 'critHit' | 'poof' | 'dirt' | 'ripples';
+  kind: 'explosion' | 'toxic' | 'cryo' | 'bless' | 'curse' | 'hitSpark' | 'critHit' | 'poof' | 'dirt' | 'ripples' | 'meteorImpact';
   /** G3: tri hoan truoc khi hieu ung bat dau chay khung (curse cho 0,5s sau bless) */
   delay?: number;
   /** G1 fx-pixelfx: huong xoay cua hieu ung (radian) — hit spark bay theo huong dan */
@@ -445,6 +445,13 @@ export class ParticleSystem {
       (14 khung, 0,47s, lon hon). Thay cho spawnSparks tron khong huong o 2 diem
       trung dan (dan thuong + beam railgun). spawnSparks giu nguyen cho tia lua
       tron khong huong (phao, giet quai, dap do). */
+  // G6 fx-pixelfx: sao bang cham dat — vung lua + khoi bung len
+  // (sheet fire/meteor pha impact, 10 khung ~0,83s, neo diem cham dat).
+  // Logic sat thuong/dot co/dung da GIU nguyen trong sky_events.ts.
+  spawnMeteorImpact(x: number, y: number): void {
+    this.spriteVfx.push({ x, y, size: 160, age: 0, duration: 0.83, kind: 'meteorImpact' });
+  }
+
   // G3 fx-pixelfx: quai chet tan bien — dam khoi xam trang boc len tu xac
   // (sheet spawn/poof, 10 khung ~0,83s, neo chan). Ragdoll + mau + decal GIU.
   spawnPoof(x: number, y: number): void {
@@ -747,6 +754,7 @@ export class ParticleSystem {
         : v.kind === 'poof' ? assets?.vfxSheets.poof
         : v.kind === 'dirt' ? assets?.vfxSheets.dirt
         : v.kind === 'ripples' ? assets?.vfxSheets.ripples
+        : v.kind === 'meteorImpact' ? assets?.vfxSheets.meteorImpact
         : assets?.vfxSheets.explosion;
       // G1 fx-pixelfx: so khung lay tu sheet (hit 16, crit 14), khong cung 16 nua
       const total = sheet ? sheet.cols * sheet.rows : 16;

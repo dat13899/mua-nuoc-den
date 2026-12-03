@@ -11,6 +11,7 @@
 
 import type { Player } from './player';
 import { haloSprite } from './sprite_kit';
+import { GameAssets, type GameAssets as GameAssetsT } from './assets';
 import type { Village } from './village';
 import type { DeltaWorld } from './delta_world';
 import type { ChemistryGrid } from './chemistry';
@@ -134,7 +135,7 @@ export class TorchSystem {
     if (changed) ctx.onLightsChanged();
   }
 
-  render(g: CanvasRenderingContext2D, darkness: number, runClock: number, isVisible: (x: number, y: number, r: number) => boolean): void {
+  render(g: CanvasRenderingContext2D, darkness: number, runClock: number, isVisible: (x: number, y: number, r: number) => boolean, assets?: GameAssetsT): void {
     for (const t of this.torches) {
       if (!isVisible(t.x, t.y, 80)) continue;
       const lift = t.landed ? 0 : Math.sin(Math.min(1, t.t) * Math.PI) * 90;
@@ -167,12 +168,25 @@ export class TorchSystem {
       }
       const fy = t.landed ? by - 24 : by - 10; // mapscale step 3: lua cam cao hon
       const h = Math.max(2, Math.round(((8 + fl * 5) * dying) / 2) * 2); // mapscale step 3: ngon lua to hon
-      g.fillStyle = '#e8501a';
-      g.fillRect(bx - 3, fy - h + 2, 8, h);
-      g.fillStyle = '#ffb030';
-      g.fillRect(bx - 1, fy - h + 5, 3, Math.max(2, h - 5));
-      g.fillStyle = '#fff2b0';
-      g.fillRect(bx - 1, fy, 3, 2);
+      // G6 fx-pixelfx (THU): ngon lua = sheet fire/torch (8 khung, chay theo
+      // runClock) thay cho 3 o chu nhat chong nhau; halo + coc duoc GIU.
+      // Neu khong co assets thi ve lai 3 o nhu cu.
+      const tSheet = assets?.vfxSheets.torchFlame;
+      if (tSheet && GameAssets.isReady(tSheet.img)) {
+        const frame = Math.floor(runClock * 12 + t.x) % 8;
+        const w = 12 * dying;
+        g.save();
+        g.globalAlpha = Math.min(1, 0.65 + fl * 0.35);
+        GameAssets.drawSheetFramePivot(g, tSheet, frame, bx, fy, 0, w);
+        g.restore();
+      } else {
+        g.fillStyle = '#e8501a';
+        g.fillRect(bx - 3, fy - h + 2, 8, h);
+        g.fillStyle = '#ffb030';
+        g.fillRect(bx - 1, fy - h + 5, 3, Math.max(2, h - 5));
+        g.fillStyle = '#fff2b0';
+        g.fillRect(bx - 1, fy, 3, 2);
+      }
     }
   }
 }

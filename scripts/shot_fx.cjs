@@ -207,6 +207,27 @@ const SETUPS = {
     g.particles.spawnSplash(x, y, 44);
     return { x: Math.round(x), y: Math.round(y) };
   },
+  // G6: sao bang cham dat (truoc: khong co vung lua; sau: sheet impact).
+  meteorImpact: () => {
+    const g = window.game;
+    const p = g.player;
+    const x = p.x + 120;
+    const y = p.y - 20;
+    if (g.particles.spawnMeteorImpact) g.particles.spawnMeteorImpact(x, y);
+    return { x: Math.round(x), y: Math.round(y) };
+  },
+  // G6: duoc cam (dat 1 duoc da cam truoc mat) — truoc: 3 o chu nhat;
+  // sau: sheet fire/torch 8 khung.
+  torch: () => {
+    const g = window.game;
+    const p = g.player;
+    // Dat duoc tren bai cat ven song (x-80) — tren co kho duoc de dot co
+    // gay lua dat che mat ngon lua.
+    const x = p.x - 80;
+    const y = p.y - 20;
+    g.torches.torches.push({ x, y, sx: x, sy: y, tx: x, ty: y, t: 1, life: 30, landed: true });
+    return { x: Math.round(x), y: Math.round(y) };
+  },
 };
 
 // name, viewport, [setup...] (setup chay tuan tu truoc khi chup)
@@ -228,8 +249,18 @@ const SHOTS = [
   { name: 'explosion-day-844', vp: '844', setups: [['explosion']] },
   // G5: vong gon nuoc
   { name: 'ripples-day-1280', vp: '1280', setups: [['ripples']] },
+  // G6 NGAY (phai truoc moi shot dem — night khong quay lai ngay duoc)
+  { name: 'meteor-fall-day-1280', vp: '1280', setups: [['meteorFall']] },
+  { name: 'meteor-impact-day-1280', vp: '1280', setups: [['meteorImpact']] },
+  { name: 'torch-day-1280', vp: '1280', setups: [['torch']] },
   { name: 'ripples-night-1280', vp: '1280', setups: [['night'], ['ripples']] },
   { name: 'ripples-day-844', vp: '844', setups: [['ripples']] },
+  // G6 DEM
+  { name: 'meteor-fall-night-1280', vp: '1280', setups: [['night'], ['meteorFall']] },
+  { name: 'meteor-impact-night-1280', vp: '1280', setups: [['night'], ['meteorImpact']] },
+  { name: 'meteor-impact-day-844', vp: '844', setups: [['meteorImpact']] },
+  { name: 'torch-night-1280', vp: '1280', setups: [['night'], ['torch']] },
+  { name: 'torch-day-844', vp: '844', setups: [['torch']] },
   { name: 'muzzle-tesla-night-1280', vp: '1280', setups: [['night'], ['muzzle', 5]] },
   { name: 'muzzle-railgun-night-1280', vp: '1280', setups: [['night'], ['muzzle', 6]] },
   { name: 'poof-night-1280', vp: '1280', setups: [['night'], ['poof']] },
@@ -287,12 +318,42 @@ async function main() {
             await sleep(3500); // cho banner DEM 1 tan + modal phuoc hien (neu co)
             await dismissModals(page);
             await sleep(500);
-          } else if (fn === 'hitSpark' || fn === 'poof' || fn === 'dirt' || fn === 'explosion' || fn === 'toxic' || fn === 'cryo' || fn === 'ripples') {
+          } else if (fn === 'meteorFall') {
+            // Bat dau mua sao bang, doi 1 vien xuat hien roi khoa t=0,55
+            // (giua duong roi, k=0,5), clip tam vao diem cham dat.
+            await page.evaluate(() => { window.game.meteors.startShower(26); });
+            // Cho vien sao GAN nguoi choi (r < 350) de nam trong viewport;
+            // vien xa qua thi clip bi clamp ve mep man hinh, khong thay sao.
+            let m = null;
+            for (let i = 0; i < 40; i++) {
+              await sleep(300);
+              m = await page.evaluate(() => {
+                const g = window.game;
+                const arr = g.meteors.meteors;
+                if (!arr || !arr.length) return null;
+                const p = g.player;
+                const near = arr.find((mt) => Math.hypot(mt.x - p.x, mt.y - p.y) < 350);
+                const pick = near || arr[0];
+                pick.t = 0.55;
+                return { x: pick.x, y: pick.y };
+              });
+              if (m) break;
+            }
+            if (!m) throw new Error('khong co sao bang nao roi');
+            const scr = await page.evaluate((pt) => {
+              const g = window.game;
+              const s2 = g.camera.worldToScreen(pt.x, pt.y);
+              return { x: Math.round(s2.x), y: Math.round(s2.y) };
+            }, m);
+            clip = clampClip(scr, W, H);
+            await page.evaluate(() => { window.game.state = 'PAUSED'; });
+            shot._frozen = true;
+          } else if (fn === 'hitSpark' || fn === 'poof' || fn === 'dirt' || fn === 'explosion' || fn === 'toxic' || fn === 'cryo' || fn === 'ripples' || fn === 'meteorImpact' || fn === 'torch') {
             // Tinh clip TRUOC khi spawn (tia lua chi song ~0,5s, headless cham).
             // Ripples spawn trong nuoc ben trai (x-200) nen clip tam vao diem spawn.
             const scr = await page.evaluate((fn2) => {
               const g = window.game;
-              const tx = fn2 === 'ripples' ? g.player.x - 200 : g.player.x + 60;
+              const tx = fn2 === 'ripples' ? g.player.x - 200 : fn2 === 'torch' ? g.player.x - 80 : g.player.x + 60;
               const ty = g.player.y - 20;
               const s = g.camera.worldToScreen(tx, ty);
               return { x: Math.round(s.x), y: Math.round(s.y) };
@@ -309,7 +370,7 @@ async function main() {
             // cryo 0,32s (giua 0,64s, khung ~8/16); toxic 0,8s (giua 1,6s).
             const targetAge = fn === 'poof' ? 0.42 : fn === 'dirt' ? 0.38
               : fn === 'explosion' ? 0.2 : fn === 'cryo' ? 0.32 : fn === 'toxic' ? 0.8
-              : fn === 'ripples' ? 0.25 : 0.25;
+              : fn === 'ripples' ? 0.25 : fn === 'meteorImpact' ? 0.4 : 0.25;
             await page.evaluate((age) => {
               const g = window.game;
               for (const v of g.particles.spriteVfx) v.age = age;

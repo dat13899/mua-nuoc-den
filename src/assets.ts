@@ -100,6 +100,10 @@ export class GameAssets {
     dirt: SpriteSheetMeta;
     // G5 fx-pixelfx: ripples (vong gon nuoc nho)
     ripples: SpriteSheetMeta;
+    // G6 fx-pixelfx: meteor roi + cham dat, ngon lua duoc
+    meteorFall: SpriteSheetMeta;
+    meteorImpact: SpriteSheetMeta;
+    torchFlame: SpriteSheetMeta;
   };
 
   pickups: {
@@ -162,6 +166,10 @@ export class GameAssets {
       dirt: loadSheet('/assets/sheets/fx_dirt_sheet.png', 260, 240, 3, 3, undefined, [130, 206]),
       // G5 fx-pixelfx: ripples (vong gon nuoc, 6 khung, pivot tam)
       ripples: loadSheet('/assets/sheets/fx_ripples_sheet.png', 136, 52, 6, 1, undefined, [68, 30]),
+      // G6 fx-pixelfx: meteor (fire/meteor, pivot = diem cham dat) + duoc (fire/torch)
+      meteorFall: loadSheet('/assets/sheets/fx_meteor_fall_sheet.png', 272, 232, 3, 2, undefined, [122, 208]),
+      meteorImpact: loadSheet('/assets/sheets/fx_meteor_impact_sheet.png', 272, 232, 5, 2, undefined, [122, 208]),
+      torchFlame: loadSheet('/assets/sheets/fx_torch_flame_sheet.png', 40, 78, 8, 1, undefined, [18, 80]),
     };
 
     this.pickups = {

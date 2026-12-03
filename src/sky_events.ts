@@ -21,6 +21,7 @@ import type { ChemistryGrid } from './chemistry';
 import type { Wildlife } from './wildlife';
 import type { Village } from './village';
 import type { ParticleSystem } from './particles';
+import { GameAssets, type SpriteSheetMeta } from './assets';
 import type { SoundManager } from './audio';
 import type { UIController } from './ui';
 
@@ -110,6 +111,8 @@ export class MeteorShower {
       } else ctx.wildlife.splash(m.x, m.y, true);
       ctx.addShake(Math.hypot(p.x - m.x, p.y - m.y) < 300 ? 6 : 2);
       ctx.sound.playExplosion();
+      // G6 fx-pixelfx: vung lua cham dat (sheet fire/meteor pha impact)
+      ctx.particles.spawnMeteorImpact(m.x, m.y);
       m.t = 99;
     }
     this.meteors = this.meteors.filter((m) => m.t < 99);
@@ -125,7 +128,7 @@ export class MeteorShower {
     this.skyStones = this.skyStones.filter((st) => st.x > -9000);
   }
 
-  render(g: CanvasRenderingContext2D, isVisible: (x: number, y: number, r: number) => boolean): void {
+  render(g: CanvasRenderingContext2D, isVisible: (x: number, y: number, r: number) => boolean, assets?: GameAssets): void {
     const snap = (q: number) => Math.round(q / 2) * 2;
     for (const m of this.meteors) {
       const k = Math.min(1, m.t / 1.1);
@@ -133,19 +136,28 @@ export class MeteorShower {
       g.beginPath();
       g.ellipse(m.x, m.y, 70 * (1.2 - k * 0.2), 35 * (1.2 - k * 0.2), 0, 0, Math.PI * 2);
       g.fill();
-      // the stone streaking down from the upper right with a fiery tail
-      const sx = m.x + (1 - k) * 260;
-      const sy = m.y - (1 - k) * 420;
-      for (let i = 0; i < 10; i++) {
-        g.fillStyle = i < 2 ? '#fff0c0' : i < 5 ? '#ffb040' : '#c84020';
-        g.fillRect(snap(sx + i * 6), snap(sy - i * 10), 6 - Math.floor(i / 3), 6 - Math.floor(i / 3));
+      // G6 fx-pixelfx: sao bang roi = sheet fire/meteor (6 khung) — cau lua
+      // co duoi that thay cho 10 o vuong. Sheet tu roi trong khung (dau di
+      // tu tren-phai xuong diem cham dat = pivot), ve them doan truot
+      // (1-k)*120 phai + (1-k)*180 tren de vet roi dai nhu ban cu.
+      const sheet: SpriteSheetMeta | undefined = assets?.vfxSheets.meteorFall;
+      if (sheet && GameAssets.isReady(sheet.img)) {
+        const frame = Math.min(5, Math.floor(k * 6));
+        GameAssets.drawSheetFramePivot(g, sheet, frame, m.x + (1 - k) * 120, m.y - (1 - k) * 180, 0, 160);
+      } else {
+        // fallback khi chua co assets: vet da roi bang o vuong nhu cu
+        const sx = m.x + (1 - k) * 260;
+        const sy = m.y - (1 - k) * 420;
+        for (let i = 0; i < 10; i++) {
+          g.fillStyle = i < 2 ? '#fff0c0' : i < 5 ? '#ffb040' : '#c84020';
+          g.fillRect(snap(sx + i * 6), snap(sy - i * 10), 6 - Math.floor(i / 3), 6 - Math.floor(i / 3));
+        }
+        g.fillStyle = '#ffffff';
+        g.fillRect(snap(sx) - 1, snap(sy) - 1, 4, 4);
+        g.fillStyle = '#ffd27a';
+        g.fillRect(snap(sx + 18) + 2, snap(sy - 30) - 2, 2, 2);
+        g.fillRect(snap(sx + 30) - 2, snap(sy - 50) + 2, 2, 2);
       }
-      // dau da trang nong o truoc duoi + tan lua roi lech hai ben duoi
-      g.fillStyle = '#ffffff';
-      g.fillRect(snap(sx) - 1, snap(sy) - 1, 4, 4);
-      g.fillStyle = '#ffd27a';
-      g.fillRect(snap(sx + 18) + 2, snap(sy - 30) - 2, 2, 2);
-      g.fillRect(snap(sx + 30) - 2, snap(sy - 50) + 2, 2, 2);
     }
     for (const st of this.skyStones) {
       if (!isVisible(st.x, st.y, 20)) continue;
