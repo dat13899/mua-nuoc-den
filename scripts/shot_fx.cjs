@@ -74,7 +74,11 @@ async function waitFor(page, pred, timeoutMs = 20000) {
         night: g.nightNumber,
         t: +g.dayCycle.time01.toFixed(3),
         perkOpen: !!document.querySelector('#perkOptionsGrid')?.closest('dialog,div')?.checkVisibility?.(),
+        // Huong C: draft dao dau run mo #framePickDialog (khong phai #perkDialog)
+        // — waitFor cu chi nhin perkOptionsGrid nen timeout o day.
+        frameOpen: !!document.querySelector('#framePickDialog')?.open,
         perkTitle: document.querySelector('#perkTitle')?.textContent ?? '',
+        frameTitle: document.querySelector('#framePickTitle')?.textContent ?? '',
       };
     });
     if (pred(s)) return s;
@@ -93,20 +97,22 @@ async function clickCard(page, gridSel, idx) {
 }
 
 async function dismissModals(page) {
-  // An het modal mo (khan/phuoc/draft) bang cach bam the dau tien, toi da 3 vong.
+  // An het modal mo (khan/phuoc/draft dao/draft sung) bang cach bam the dau tien,
+  // toi da 3 vong. Kiem tra RIENG tung grid: #perkOptionsGrid luon ton tai
+  // trong DOM nen khong duoc dung || — grid nao co dialog dang mo thi bam grid do.
   for (let i = 0; i < 3; i++) {
-    const open = await page.evaluate(() => {
-      const g = window.game;
-      if (!g) return false;
-      const grid = document.querySelector('#perkOptionsGrid') || document.querySelector('#framePickGrid');
-      if (!grid) return false;
-      const dlg = grid.closest('dialog');
-      if (dlg && !dlg.open) return false;
-      return true;
+    const openGrids = await page.evaluate(() => {
+      const out = [];
+      for (const sel of ['#perkOptionsGrid', '#framePickGrid']) {
+        const grid = document.querySelector(sel);
+        if (!grid) continue;
+        const dlg = grid.closest('dialog');
+        if (dlg && dlg.open && grid.querySelector('button')) out.push(sel);
+      }
+      return out;
     });
-    if (!open) return;
-    await clickCard(page, '#perkOptionsGrid', 0);
-    await clickCard(page, '#framePickGrid', 0);
+    if (!openGrids.length) return;
+    for (const sel of openGrids) await clickCard(page, sel, 0);
     await sleep(700);
   }
 }
@@ -325,7 +331,7 @@ async function main() {
       await page.click('#deployBtn');
       // Khan dau hom (neu co) -> chon the dau.
       try {
-        await waitFor(page, (x) => x.perkOpen || x.state === 'PLAYING', 15000);
+        await waitFor(page, (x) => x.perkOpen || x.frameOpen || x.state === 'PLAYING', 15000);
         await dismissModals(page);
       } catch { /* khong co modal */ }
       await waitFor(page, (x) => x.state === 'PLAYING', 20000);
