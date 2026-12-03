@@ -3,11 +3,19 @@
 // every function takes the object's foot point in world units. Live bits (smoke, flames, swaying
 // cords) are drawn on top each frame so the cache stays small.
 
-import { bake, blit, footShadow, shade } from './sprite_kit';
+import { bake, blit, footShadow, shade, type Pix } from './sprite_kit';
 import { canopySprite } from './delta_render';
 import { treeFallen, treeTrunk } from './plant_sprites';
 
 type Ctx = CanvasRenderingContext2D;
+
+/** Pha 2b (mapredraw15, README 15.1): chi tiet 1 don vi — ve o zoom(1),
+ *  toa do logic cu doi sang px buffer qua z (z = zoom moi cua ham bake).
+ *  w/h la px buffer (1-3). Chi dung mau da co trong ham ve (khong them mau moi). */
+function d1(p: Pix, z: number, x: number, y: number, w: number, h: number, c: string) {
+  p.zoom(1);
+  p.rect(Math.round(x * z), Math.round(y * z), w, h, c);
+}
 
 const WOOD = '#6a4a2a';
 const WOOD_D = '#4a3218';
@@ -157,8 +165,9 @@ export function drawFigTree(ctx: Ctx, x: number, y: number, ripe: boolean, seed:
 
 export function drawOngDia(ctx: Ctx, x: number, y: number, lucky: boolean, time: number) {
   footShadow(ctx, x, y, 26); // mapscale step 3: bong theo mieu nho
-  const b = bake(`ongdia|${lucky ? 1 : 0}`, 44, 60, 22, 58, (p) => {
-    p.zoom(2);
+  const Z = 64 / 15;
+  const b = bake(`ongdia|${lucky ? 1 : 0}`, 96, 128, 47, 124, (p) => {
+    p.zoom(Z);
     // a tiled plinth
     p.box(3, 22, 16, 7, '#8a8274');
     for (let k = 0; k < 4; k++) p.rect(4 + k * 4, 24, 1, 4, '#6a6458');
@@ -193,8 +202,20 @@ export function drawOngDia(ctx: Ctx, x: number, y: number, lucky: boolean, time:
     p.px(11, 19.5, '#a8321e'); // ron tren bung do
     p.px(9.5, 15.5, '#e8a880'); // ma hong
     p.px(16.5, 21.5, '#8a7a2a'); // vo chuoi kho
+    // Pha 2b: moi gach be tho, van tuong, hang ngoi mai, dinh vang,
+    // tro nhang, giay do tren bac, canh hoa roi.
+    for (const sx of [7, 11, 15, 19]) d1(p, Z, sx, 22, 1, 7, '#6a6458');
+    d1(p, Z, 5, 11, 1, 11, '#2a1408'); // van tuong trai
+    d1(p, Z, 17, 11, 1, 11, '#2a1408');
+    for (let k = 0; k < 8; k++) d1(p, Z, 3 + k * 2, 8, 1, 1, '#6a1e14'); // hang ngoi mai
+    d1(p, Z, 8, 10, 1, 1, '#f0d070'); // dinh vang diem tho them
+    d1(p, Z, 14, 10, 1, 1, '#f0d070');
+    d1(p, Z, 5, 21, 2, 1, '#c8c0b0'); // tro nhang tren bac them
+    d1(p, Z, 13, 22, 3, 2, '#a8402a'); // giay do tren bac
+    d1(p, Z, 14, 22, 1, 1, '#e8d070');
+    d1(p, Z, 18, 28, 1, 1, '#f0c8a0'); // canh hoa roi duoi chan mieu
   });
-  blit(ctx, b, x, y, false, 0.65);
+  blit(ctx, b, x, y, false, 0.305);
   if (lucky) incense(ctx, x - 7, y - 4, time);
 }
 
@@ -202,8 +223,9 @@ export function drawOngDia(ctx: Ctx, x: number, y: number, lucky: boolean, time:
 
 export function drawAltar(ctx: Ctx, x: number, y: number, set: boolean, time: number) {
   footShadow(ctx, x, y, 48);
-  const b = bake(`altar|${set ? 1 : 0}`, 52, 44, 26, 42, (p) => {
-    p.zoom(2);
+  const Z = 48 / 13;
+  const b = bake(`altar|${set ? 1 : 0}`, 96, 96, 48, 78, (p) => {
+    p.zoom(Z);
     // a low wooden table draped with a red cloth
     for (const lx of [3, 21]) p.rect(lx, 13, 2, 8, WOOD_D);
     p.plank(2, 10, 22, 3, WOOD, 3);
@@ -234,8 +256,18 @@ export function drawAltar(ctx: Ctx, x: number, y: number, set: boolean, time: nu
     p.px(2.5, 9.5, '#ece4d2'); // sap nen chay
     p.px(24.5, 9.5, '#ece4d2');
     p.px(6.5, 10.5, '#8a6a3a'); // dinh dong ban
+    // Pha 2b: van go mat ban, nep gap khan do, chi vang, sap nen, tro
+    // nhang, giay vang roi, hat gao vuong tren khan.
+    for (const sx of [7, 12, 17, 22]) d1(p, Z, sx, 10, 1, 3, '#4a3218');
+    d1(p, Z, 4, 14, 2, 1, '#f0d070'); // chi vang tren khan them
+    d1(p, Z, 20, 14, 2, 1, '#f0d070');
+    d1(p, Z, 2, 10, 1, 2, '#ece4d2'); // sap nen chay dai
+    d1(p, Z, 24, 10, 1, 2, '#ece4d2');
+    d1(p, Z, 12, 13, 1, 1, '#e8c040'); // hat gao vuong tren khan
+    d1(p, Z, 14, 15, 1, 1, '#e8c040');
+    d1(p, Z, 21, 17, 2, 1, '#e8c040'); // giay vang roi duoi ban
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.5417);
   if (set) incense(ctx, x + 2, y - 18, time);
 }
 
@@ -243,8 +275,9 @@ export function drawAltar(ctx: Ctx, x: number, y: number, set: boolean, time: nu
 
 export function drawWaterTemple(ctx: Ctx, x: number, y: number, blessed: boolean, time: number) {
   footShadow(ctx, x, y, 32); // fixleft step 3: bong theo den 0.65x
-  const b = bake(`temple|${blessed ? 1 : 0}`, 52, 68, 26, 66, (p) => {
-    p.zoom(2);
+  const Z = 48 / 13;
+  const b = bake(`temple|${blessed ? 1 : 0}`, 96, 128, 48, 122, (p) => {
+    p.zoom(Z);
     // a low stone plinth on the bank, washed dark by the river
     p.box(2, 27, 22, 6, '#5a5a52');
     for (let k = 0; k < 5; k++) p.rect(3 + k * 4, 29, 1, 3, '#3a3a34');
@@ -279,8 +312,21 @@ export function drawWaterTemple(ctx: Ctx, x: number, y: number, blessed: boolean
     p.px(6.5, 24.5, '#f0d070'); // dinh vang vien den
     p.px(8.5, 8.5, '#2a4a3a'); // reu tren mai
     p.px(15.5, 30.5, '#4a4a42'); // vet phu sa
+    // Pha 2b: moi da be tho, van tuong, vien vom hroc, hang ngoi mai,
+    // dinh vang, reu chan, la rung tren be.
+    for (const sx of [7, 12, 17, 22]) d1(p, Z, sx, 27, 1, 6, '#3a3a34');
+    d1(p, Z, 6, 12, 1, 12, '#163242'); // van tuong trai
+    d1(p, Z, 20, 12, 1, 12, '#163242');
+    d1(p, Z, 9, 14, 8, 1, '#3a7a8a'); // vien vom hroc tren
+    for (let k = 0; k < 8; k++) d1(p, Z, 4 + k * 2, 9, 1, 1, '#2a3a44'); // hang ngoi mai
+    d1(p, Z, 6, 25, 1, 1, '#e8c050'); // dinh vang vien den them
+    d1(p, Z, 19, 25, 1, 1, '#e8c050');
+    d1(p, Z, 3, 32, 2, 1, '#3a5a4a'); // reu chan den them
+    d1(p, Z, 21, 32, 2, 1, '#2a4a3a');
+    d1(p, Z, 4, 31, 1, 1, '#2a4a3a'); // la rung tren be tho
+    d1(p, Z, 22, 31, 1, 1, '#2a4a3a');
   });
-  blit(ctx, b, x, y, false, 0.62); // fixleft step 3: 0.7 -> 0.62 (68 -> ~42, 0.65x hero)
+  blit(ctx, b, x, y, false, 0.336); // fixleft step 3: 0.7 -> 0.62 (68 -> ~42, 0.65x hero)
   if (blessed) incense(ctx, x - 8, y - 6, time);
 }
 
@@ -289,8 +335,9 @@ export function drawWaterTemple(ctx: Ctx, x: number, y: number, blessed: boolean
 export function drawSty(ctx: Ctx, x: number, y: number, fed: number, time: number) {
   footShadow(ctx, x, y + 8, 86, 0.28);
   // the pen floor and back rails
-  const pen = bake('sty|pen', 84, 52, 42, 42, (p) => {
-    p.zoom(2);
+  const Z = 16 / 7;
+  const pen = bake('sty|pen', 96, 64, 48, 48, (p) => {
+    p.zoom(Z);
     p.rect(2, 8, 38, 14, '#6a4a2a');
     p.dither(2, 8, 38, 14, '#5e4420', 3);
     p.dither(4, 14, 10, 6, '#4a3a24', 2); // a wallow of mud
@@ -312,14 +359,22 @@ export function drawSty(ctx: Ctx, x: number, y: number, fed: number, time: numbe
     p.px(20.5, 19.5, '#c8b070'); // cong rom kho
     p.px(31.5, 16.5, '#6a7a4a'); // nuoc trong mang an
     p.px(10.5, 6.5, '#6a4a2a'); // day buoc lan can
+    // Pha 2b: vet bun + dau mong guoc trong vung lay, cong rom, nan tre
+    // mai che, day buoc lan can, rom vuong tren nen.
+    for (let k = 0; k < 4; k++) d1(p, Z, 6 + k * 8, 15, 1, 1, '#34281a'); // dau mong guoc
+    for (let k = 0; k < 5; k++) d1(p, Z, 5 + k * 7, 20, 2, 1, '#8a7a4a'); // cong rom tren nen
+    d1(p, Z, 2, 4, 14, 1, '#6a4a2a'); // nan tre mai che them
+    d1(p, Z, 30, 17, 5, 1, '#c8b070'); // rom trong mang an
+    d1(p, Z, 36, 18, 1, 1, '#34281a'); // vet bun ven mang
+    d1(p, Z, 12, 9, 1, 3, '#6a4a2a'); // day buoc coc mai che
   });
-  blit(ctx, pen, x, y, false, 1);
+  blit(ctx, pen, x, y, false, 0.875);
   // the pig: rounder with each feed, nosing about, ears and a curly tail
   const g = Math.min(3, fed);
   const f = Math.floor(time * 2) % 4;
   const nose = f === 1 || f === 2 ? 1 : 0;
-  const pig = bake(`pig|${g}|${nose}`, 44, 28, 22, 26, (p) => {
-    p.zoom(2);
+  const pig = bake(`pig|${g}|${nose}`, 64, 64, 32, 38, (p) => {
+    p.zoom(32 / 11);
     const bw = 6 + g;
     const bh = 4 + Math.ceil(g / 2);
     for (const lx of [-bw + 2, -bw + 4, bw - 4, bw - 2]) p.rect(11 + lx, 10, 2, 3, '#a86a5a');
@@ -341,11 +396,17 @@ export function drawSty(ctx: Ctx, x: number, y: number, fed: number, time: numbe
     p.px(12.5, 6.5, '#a86a5a'); // trong tai
     p.px(9.5, 12.5, '#5a3a2a'); // mong guoc
     p.px(15.5, 7.5, '#c88070'); // vet bun tren ham
+    // Pha 2b: long cung tren lung, vet bun tren ham, mong guoc.
+    const ZP = 32 / 11;
+    for (let k = 0; k < 6; k++) d1(p, ZP, 6 + k * 2, 6, 1, 1, '#d8a090'); // long cung
+    d1(p, ZP, 11 - bw + 2, 10, 2, 1, '#c88070'); // vet bun chan truoc
+    d1(p, ZP, 11 + bw - 2, 10, 2, 1, '#c88070');
+    d1(p, ZP, 11 + bw + 1, 8 - bh / 2 + nose, 1, 1, '#7a3a2a'); // lo mui them
   });
-  blit(ctx, pig, x - 8 + (Math.floor(time * 0.4) % 2 ? 6 : 0), y + 6, false, 1);
+  blit(ctx, pig, x - 8 + (Math.floor(time * 0.4) % 2 ? 6 : 0), y + 6, false, 0.6875);
   // front rail over the pig
-  const rail = bake('sty|rail', 84, 16, 42, 14, (p) => {
-    p.zoom(2);
+  const rail = bake('sty|rail', 96, 32, 48, 16, (p) => {
+    p.zoom(Z);
     p.bamboo(0, 3, 42, 2, BAMBOO, 6);
     for (let k = 0; k < 7; k++) p.bamboo(k * 7, 0, 2, 8, shade(BAMBOO, 0.92), 3);
     p.rect(18, 2, 6, 1, '#6a4a2a'); // rope lashing
@@ -353,16 +414,22 @@ export function drawSty(ctx: Ctx, x: number, y: number, fed: number, time: numbe
     p.px(35.5, 4.5, '#6a4a2a');
     p.px(21.5, 3.5, '#8a6a3a'); // day buoc giua
     p.px(28.5, 5.5, '#5a4a24');
+    // Pha 2b: mat tre tren tung coc, day buoc them, nan tre gay.
+    for (let k = 0; k < 7; k++) d1(p, Z, k * 7 + 1, 4, 1, 1, '#6a4a2a');
+    d1(p, Z, 10, 3, 2, 1, '#6a4a2a'); // day buoc them
+    d1(p, Z, 32, 3, 2, 1, '#6a4a2a');
+    d1(p, Z, 24, 2, 1, 2, '#5a4a24'); // nan tre gay
   });
-  blit(ctx, rail, x, y + 12, false, 1);
+  blit(ctx, rail, x, y + 12, false, 0.875);
 }
 
 // ------------------------------------------------------------------ charcoal kiln
 
 export function drawKiln(ctx: Ctx, x: number, y: number, loaded: boolean, time: number) {
   footShadow(ctx, x, y, 64);
-  const b = bake(`kiln|${loaded ? 1 : 0}`, 68, 60, 34, 58, (p) => {
-    p.zoom(2);
+  const Z = 48 / 17;
+  const b = bake(`kiln|${loaded ? 1 : 0}`, 96, 96, 48, 82, (p) => {
+    p.zoom(Z);
     // a squat dome of packed clay, banded where it was built up in courses
     p.ball(17, 20, 15, 10, '#7a5230');
     for (let k = 0; k < 4; k++) p.rect(4 + k, 13 + k * 3, 26 - k * 2, 1, '#6a4a2a');
@@ -390,8 +457,19 @@ export function drawKiln(ctx: Ctx, x: number, y: number, loaded: boolean, time: 
     p.px(24.5, 7.5, '#34281a'); // bo hen tren ong khoi
     p.px(3.5, 21.5, '#6a4a2a'); // day buoc bo tre
     p.px(18.5, 16.5, '#5a3a1e'); // vet nut nho
+    // Pha 2b: vet nut tren vom, lop dat set, than hong trong mieng lo,
+    // bo hen tren ong khoi, day buoc bo tre, hat dat set.
+    d1(p, Z, 10, 15, 1, 3, '#4a301a'); // vet nut them
+    d1(p, Z, 24, 16, 1, 3, '#4a301a');
+    d1(p, Z, 6, 24, 20, 1, '#5a3a1e'); // lop dat set duoi vom
+    d1(p, Z, 15, 25, 2, 1, '#c8501a'); // than hong them
+    d1(p, Z, 18, 25, 1, 1, '#c8501a');
+    d1(p, Z, 24, 7, 3, 1, '#34281a'); // bo hen tren ong khoi them
+    d1(p, Z, 2, 22, 1, 2, '#6a4a2a'); // day buoc bo tre them
+    d1(p, Z, 8, 20, 1, 1, '#8a6a3a'); // hat dat set them
+    d1(p, Z, 26, 20, 1, 1, '#8a6a3a');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.7083);
   if (loaded) smoke(ctx, x + 14, y - 46, time, 4, 0.5);
 }
 
@@ -399,8 +477,9 @@ export function drawKiln(ctx: Ctx, x: number, y: number, loaded: boolean, time: 
 
 export function drawBrickKiln(ctx: Ctx, x: number, y: number, firing: boolean, time: number) {
   footShadow(ctx, x, y, 72);
-  const b = bake(`brickkiln|${firing ? 1 : 0}`, 76, 68, 38, 66, (p) => {
-    p.zoom(2);
+  const Z = 48 / 19;
+  const b = bake(`brickkiln|${firing ? 1 : 0}`, 96, 96, 48, 83, (p) => {
+    p.zoom(Z);
     // a beehive kiln of red brick, banded where the courses were laid
     p.ball(17, 22, 15, 11, '#9a4a30');
     for (let k = 0; k < 4; k++) p.rect(4 + k, 14 + k * 3, 26 - k * 2, 1, '#c86a48');
@@ -426,8 +505,17 @@ export function drawBrickKiln(ctx: Ctx, x: number, y: number, firing: boolean, t
     p.rect(26.5, 8.5, 4, 1, '#6a3018'); // dai gach ong khoi
     p.px(6.5, 26.5, '#d89a78'); // vua trang lo ra
     p.px(30.5, 12.5, '#b05030'); // gach lo mau
+    // Pha 2b: hang gach lech mau, vua trang lo ra, manh gach vo,
+    // vet nut dong dat set, dai gach ong khoi.
+    for (let k = 0; k < 4; k++) d1(p, Z, 6 + k * 6, 18, 4, 1, '#c86a48'); // hang gach lech
+    for (let k = 0; k < 3; k++) d1(p, Z, 9 + k * 7, 22, 2, 1, '#d89a78'); // vua trang lo ra them
+    d1(p, Z, 12, 21, 2, 1, '#e8a888'); // manh gach vo them
+    d1(p, Z, 32, 29, 2, 1, '#5a3a1e'); // vet nut dong dat set them
+    d1(p, Z, 27, 6, 3, 1, '#6a3018'); // dai gach ong khoi them
+    d1(p, Z, 2, 25, 3, 1, '#b05030'); // gach vo xep ben lo
+    d1(p, Z, 3, 26, 2, 1, '#b05030');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.7917);
   if (firing) smoke(ctx, x + 16, y - 56, time, 4, 0.5);
 }
 
@@ -674,8 +762,9 @@ export function drawGranny(ctx: Ctx, x: number, y: number, time: number) {
 
 export function drawGranary(ctx: Ctx, x: number, y: number, rice: number) {
   footShadow(ctx, x, y, 44);
-  const b = bake(`granary|${Math.min(4, Math.floor(rice / 5))}`, 68, 68, 34, 66, (p) => {
-    p.zoom(2);
+  const Z = 64 / 17;
+  const b = bake(`granary|${Math.min(4, Math.floor(rice / 5))}`, 128, 128, 64, 124, (p) => {
+    p.zoom(Z);
     // stilted rice store: 4 legs, plank body, thatch roof, sacks by the door
     p.box(6, 22, 3, 10, '#4a3218');
     p.box(25, 22, 3, 10, '#4a3218');
@@ -693,15 +782,27 @@ export function drawGranary(ctx: Ctx, x: number, y: number, rice: number) {
     p.px(6.5, 28.5, '#8a6a3a'); // day buoc bao lua
     p.px(14.5, 18.5, '#241a12'); // ban le cua kho
     p.px(19.5, 18.5, '#241a12');
+    // Pha 2b: van go + dinh dong, soi rom mai, thang dua vao kho,
+    // day buoc bao lua, hat gao roi duoi cua.
+    for (const sx of [9, 15, 21, 27]) d1(p, Z, sx, 14, 1, 8, '#6a4a2a');
+    for (const nx of [6, 14, 22, 30]) d1(p, Z, nx, 15, 1, 1, '#3a2410');
+    for (let k = 0; k < 6; k++) d1(p, Z, 4 + k * 4, 9, 2, 1, '#d4b050'); // soi rom mai
+    d1(p, Z, 30, 22, 1, 10, '#4a3218'); // thang dua: thanh doc
+    d1(p, Z, 32, 22, 1, 10, '#4a3218');
+    for (let k = 0; k < 4; k++) d1(p, Z, 30, 24 + k * 3, 3, 1, '#8a6a3a'); // bac thang
+    for (let k = 0; k < sacks; k++) d1(p, Z, 6 + k * 6, 27, 2, 1, '#8a6a3a'); // day buoc bao lua
+    d1(p, Z, 15, 32, 1, 1, '#e8dcc0'); // hat gao roi duoi cua
+    d1(p, Z, 18, 32, 1, 1, '#e8dcc0');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.53125);
 }
 
 export function drawLotusPond(ctx: Ctx, x: number, y: number, ready: boolean, growing: boolean, time: number, carp = 0) {
   footShadow(ctx, x, y, 76);
   const sway = Math.floor(time * 1.2) % 2;
-  const b = bake(`lotuspond|${ready ? 1 : 0}|${growing ? 1 : 0}|${sway}|${carp}`, 80, 52, 40, 48, (p) => {
-    p.zoom(2);
+  const Z = 12 / 5;
+  const b = bake(`lotuspond|${ready ? 1 : 0}|${growing ? 1 : 0}|${sway}|${carp}`, 96, 64, 48, 58, (p) => {
+    p.zoom(Z);
     // still pond water edged with mud
     p.ball(20, 19, 19, 6, '#3a5a4a');
     p.ball(20, 18, 17, 5, '#4a7a72');
@@ -750,8 +851,16 @@ export function drawLotusPond(ctx: Ctx, x: number, y: number, ready: boolean, gr
     p.px(26.5, 17.5, '#5aaa3a');
     p.px(13.5, 5.5, '#d86a88'); // canh sen dam
     p.px(20.5, 23.5, '#34281a'); // bun ven ao
+    // Pha 2b: gon nuoc quanh la, gan la sen, bun ven ao, canh sen roi.
+    for (let k = 0; k < 5; k++) d1(p, Z, 8 + k * 6, 18, 2, 1, '#8fbcae'); // gon nuoc them
+    d1(p, Z, 10, 16, 1, 2, '#3a6628'); // gan la sen them
+    d1(p, Z, 26, 16, 1, 2, '#3a6628');
+    d1(p, Z, 4, 22, 3, 1, '#34281a'); // bun ven ao them
+    d1(p, Z, 34, 22, 3, 1, '#34281a');
+    d1(p, Z, 30, 14, 1, 1, '#e88aa8'); // canh sen roi tren nuoc
+    d1(p, Z, 16, 21, 1, 1, '#5aaa3a'); // la non moc ven ao
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.8333);
 }
 
 // ------------------------------------------------------------------ travelling healer (thay lang)// ------------------------------------------------------------------ nipa palm (dua nuoc)
@@ -1091,8 +1200,9 @@ export function drawRiceCart(ctx: Ctx, x: number, y: number) {
 // ------------------------------------------------------------------ buffalo leaf roof (mai la che nang cho trau)
 export function drawBuffaloRoof(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 110);
-  const b = bake('buffaloroof', 124, 104, 62, 100, (p) => {
-    p.zoom(2);
+  const Z = 64 / 31;
+  const b = bake('buffaloroof', 128, 128, 64, 103, (p) => {
+    p.zoom(Z);
     // four bamboo poles holding a thatched leaf roof
     p.bamboo(4, 18, 4, 30, '#8a7a3a');
     p.bamboo(57, 18, 4, 30, '#8a7a3a');
@@ -1115,8 +1225,18 @@ export function drawBuffaloRoof(ctx: Ctx, x: number, y: number) {
     p.px(58.5, 20.5, '#6a4a2a');
     p.px(24.5, 2.5, '#e8c860'); // rom song mai
     p.px(38.5, 2.5, '#a88834');
+    // Pha 2b: gan la co tren mai, mat tre tren cot, rom song mai,
+    // day buoc cot, bau kho treo duoi mai.
+    for (let k = 0; k < 8; k++) d1(p, Z, 8 + k * 6, 12, 1, 2, '#3a6628'); // gan la co them
+    for (const px of [4, 57, 10, 51]) d1(p, Z, px + 1, 20, 1, 2, '#6a4a2a'); // mat tre tren cot
+    d1(p, Z, 16, 2, 2, 1, '#e8c860'); // rom song mai them
+    d1(p, Z, 44, 2, 2, 1, '#e8c860');
+    d1(p, Z, 5, 19, 3, 1, '#6a4a2a'); // day buoc cot them
+    d1(p, Z, 57, 19, 3, 1, '#6a4a2a');
+    d1(p, Z, 31, 18, 3, 4, '#c8a444'); // bau kho treo duoi mai
+    d1(p, Z, 32, 18, 1, 1, '#a88834');
   });
-  blit(ctx, b, x, y, false, 1);
+  blit(ctx, b, x, y, false, 0.96875);
 }
 
 // ------------------------------------------------------------------ scholar (ong do viet so)
@@ -1335,8 +1455,9 @@ export function drawPaperKite(ctx: Ctx, x: number, y: number, time: number, wind
 
 export function drawCafe(ctx: Ctx, x: number, y: number, open: boolean, time: number) {
   footShadow(ctx, x, y, 84, 0.26); // mapscale step 3: bong theo quan to
-  const b = bake(`cafe|${open ? 1 : 0}`, 80, 72, 40, 70, (p) => {
-    p.zoom(2);
+  const Z = 12 / 5;
+  const b = bake(`cafe|${open ? 1 : 0}`, 96, 96, 48, 84, (p) => {
+    p.zoom(Z);
     // umbrella pole and the faded red-and-cream umbrella
     p.rect(19, 6, 2, 29, '#3a3a3a');
     if (open) {
@@ -1383,8 +1504,18 @@ export function drawCafe(ctx: Ctx, x: number, y: number, open: boolean, time: nu
     p.px(32.5, 18.5, '#2a1808'); // hat ca phe
     p.px(34.5, 19.5, '#2a1808');
     p.px(2.5, 17.5, '#34281a'); // dinh bang hieu
+    // Pha 2b: nan du ca phe, van go ban, ong hut, hat ca phe roi,
+    // vet xuoc ghe, chu tren bang hieu.
+    if (open) for (let k = 0; k < 8; k++) d1(p, Z, 6 + k * 4, 4 + (k % 2), 1, 6, k % 2 ? '#e8d8b0' : '#c84a3a'); // nan du
+    d1(p, Z, 13, 23, 14, 1, WOOD_D); // van go ban
+    d1(p, Z, 16, 19, 1, 1, '#e8f0f0'); // ong hut them
+    d1(p, Z, 31, 22, 1, 1, '#2a1808'); // hat ca phe roi duoi ban
+    d1(p, Z, 33, 22, 1, 1, '#2a1808');
+    d1(p, Z, 4, 28, 2, 1, '#2a5a9a'); // vet xuoc ghe them
+    d1(p, Z, 32, 28, 2, 1, '#8a2a1e'); // vet xuoc ghe do
+    d1(p, Z, 2, 18, 5, 1, '#6a3a1a'); // chu tren bang hieu them
   });
-  blit(ctx, b, x, y, false, 1.2);
+  blit(ctx, b, x, y, false, 1);
   if (open) smoke(ctx, x + 10, y - 41, time, 2, 0.35, 0.4); // mapscale step 3: khoi tren du to
 }
 
@@ -1661,8 +1792,9 @@ export function drawRainJar(ctx: Ctx, x: number, y: number, fill: number, myna: 
 // ------------------------------------------------------------------ vó bè (lift net)
 
 export function drawLiftNet(ctx: Ctx, x: number, y: number, dir: number, down: boolean, time: number) {
-  const b = bake(`vo|${down ? 1 : 0}`, 120, 80, 12, 70, (p) => {
-    p.zoom(2);
+  const Z = 32 / 15;
+  const b = bake(`vo|${down ? 1 : 0}`, 128, 96, 13, 75, (p) => {
+    p.zoom(Z);
     // an A-frame of poles braced on the bank, a long boom out over the water
     p.line(2, 35, 8, 10, WOOD, 2);
     p.line(12, 35, 8, 10, WOOD, 2);
@@ -1686,8 +1818,21 @@ export function drawLiftNet(ctx: Ctx, x: number, y: number, dir: number, down: b
     p.px(52.5, 15.5, '#e8d8b0');
     p.px(1.5, 17.5, '#c8b890'); // day buoc da doi trong
     p.px(25.5, 12.5, '#8a7a3a'); // khop can vo
+    // Pha 2b: day buoc khung chu A, nut luoi vo, mat luoi them, ca
+    // mac luoi khi keo len, rong moc chan cot.
+    d1(p, Z, 8, 12, 1, 2, '#5a3a1e'); // day buoc khung chu A them
+    d1(p, Z, 8, 26, 1, 2, '#5a3a1e');
+    d1(p, Z, 45, 15, 2, 1, '#e8d8b0'); // nut luoi vo them
+    d1(p, Z, 53, 15, 2, 1, '#e8d8b0');
+    for (let k = 0; k < 6; k++) d1(p, Z, 43 + k * 2, ny + 1 + ((k + 1) % 2), 1, 1, '#c8c0a0'); // mat luoi them
+    if (!down) {
+      d1(p, Z, 48, ny + 2, 3, 1, '#c8c0a0'); // ca mac luoi khi keo len
+      d1(p, Z, 51, ny + 2, 1, 1, '#8a7a3a');
+    }
+    d1(p, Z, 2, 35, 2, 1, '#8a7a3a'); // rong moc chan cot
+    d1(p, Z, 12, 35, 2, 1, '#8a7a3a');
   });
-  blit(ctx, b, x, y, dir < 0, 1);
+  blit(ctx, b, x, y, dir < 0, 0.9375);
   const X = x + dir * 98;
   if (!down) {
     // drips falling back from the raised net
@@ -1814,8 +1959,9 @@ export function drawCoconutPalm(ctx: Ctx, x: number, y: number, picked: boolean,
 export function drawHenCoop(ctx: Ctx, x: number, y: number, eggs: number, time: number) {
   footShadow(ctx, x, y + 4, 56, 0.28);
   const bob = Math.floor(time * 1.5) % 2;
-  const coop = bake(`henCoop|${eggs}|${bob}`, 64, 64, 32, 60, (p) => {
-    p.zoom(2);
+  const Z = 3;
+  const coop = bake(`henCoop|${eggs}|${bob}`, 96, 96, 48, 90, (p) => {
+    p.zoom(Z);
     // legs and floor
     p.rect(6, 22, 2, 8, WOOD_D);
     p.rect(24, 22, 2, 8, WOOD_D);
@@ -1844,8 +1990,17 @@ export function drawHenCoop(ctx: Ctx, x: number, y: number, eggs: number, time: 
     p.px(24.5, 14.5, '#ece4d2'); // anh sang tren trung
     p.px(14.5, 3.5, '#1a1008'); // mat ga mai
     p.px(10.5, 8.5, '#d4b050'); // rom tren mai chuong
+    // Pha 2b: dinh nan tre, cong rom trong o, long ga tren mai,
+    // hat thoc roi duoi chuong, rom vuong tren nen.
+    for (let k = 0; k < 5; k++) d1(p, Z, 6 + k * 4, 11, 1, 1, '#3a2410'); // dinh nan tre them
+    d1(p, Z, 23, 18, 4, 1, '#e8c870'); // cong rom trong o them
+    d1(p, Z, 11, 6, 2, 1, '#a06030'); // long ga tren mai
+    d1(p, Z, 8, 24, 1, 1, '#d8b860'); // hat thoc roi duoi chuong
+    d1(p, Z, 12, 25, 1, 1, '#d8b860');
+    d1(p, Z, 4, 30, 2, 1, '#d8b860'); // rom vuong tren nen
+    d1(p, Z, 28, 30, 2, 1, '#d8b860');
   });
-  blit(ctx, coop, x, y, false, 1);
+  blit(ctx, coop, x, y, false, 0.6667);
 }
 
 // ------------------------------------------------------------------ pigeon coop (Vong 17)
@@ -1926,8 +2081,9 @@ export function drawMangroveClump(ctx: Ctx, x: number, y: number, time: number) 
 /** Giàn phơi cá: khung tre chữ A, cá phơi khô treo lủng lẳng khi đang phơi */
 export function drawFishRack(ctx: Ctx, x: number, y: number, drying: number, _time: number) {
   footShadow(ctx, x, y + 4, 56, 0.28);
-  const rack = bake(`fishRack|${drying > 0 ? 1 : 0}`, 68, 52, 34, 48, (p) => {
-    p.zoom(2);
+  const Z = 48 / 17;
+  const rack = bake(`fishRack|${drying > 0 ? 1 : 0}`, 96, 96, 48, 68, (p) => {
+    p.zoom(Z);
     // A-frame legs and cross poles
     p.line(4, 24, 10, 4, WOOD, 2);
     p.line(30, 24, 24, 4, WOOD, 2);
@@ -1949,8 +2105,21 @@ export function drawFishRack(ctx: Ctx, x: number, y: number, drying: number, _ti
     p.px(9.5, 15.5, '#e8ecef'); // vay ca bac
     p.px(24.5, 16.5, '#e8ecef');
     p.px(17.5, 8.5, '#c8b890'); // day treo giua
+    // Pha 2b: mat tre tren sao, day buoc sao phoi, vay ca bac, muoi
+    // tren ca kho, vet nuoc duoi sao.
+    for (const sx of [2, 10, 18, 26]) d1(p, Z, sx + 1, 8, 1, 1, '#6a4a2a'); // mat tre sao tren
+    for (const sx of [2, 10, 18, 26]) d1(p, Z, sx + 1, 16, 1, 1, '#6a4a2a'); // mat tre sao duoi
+    d1(p, Z, 17, 8, 1, 2, '#c8b890'); // day treo giua them
+    if (drying > 0) {
+      d1(p, Z, 9, 14, 2, 1, '#e8ecef'); // vay ca bac them
+      d1(p, Z, 23, 14, 2, 1, '#e8ecef');
+      d1(p, Z, 10, 12, 1, 1, '#c8ccd0'); // muoi tren ca kho
+      d1(p, Z, 24, 12, 1, 1, '#c8ccd0');
+    }
+    d1(p, Z, 6, 24, 2, 1, '#6a4a2a'); // vet nuoc duoi sao
+    d1(p, Z, 26, 24, 2, 1, '#6a4a2a');
   });
-  blit(ctx, rack, x, y, false, 1);
+  blit(ctx, rack, x, y, false, 0.7083);
 }
 
 // ------------------------------------------------------------------ lion dance troupe (Vong 19)
