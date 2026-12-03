@@ -1271,15 +1271,16 @@ export class TerrainManager {
       const face = Math.cos(t.angle) < 0 ? -1 : 1;
       const bob = Math.floor(this.animTime * 3 + t.id) % 2 ? 0 : 2;
       // NPC-fix C3: dan gac ve bang sheet vai CANH_GAC (hang 0 npc_roles.png),
-      // idle xen ke theo nhip, cao ~52 world dung tren san thap (-68); anh chua load
-      // xong thi roi ve hinh fillRect cu (mau ao/mu tu folkGuardLook).
+      // idle xen ke theo nhip. Audit-scene2x 1b: ve 1:1 (khung 64 -> 64 world,
+      // truoc day 52 world le ti le); chan van dung san thap (-68).
+      // Anh chua load xong thi roi ve hinh fillRect cu (mau ao/mu tu folkGuardLook).
       const rolesImg = guardRolesSheet();
       if (rolesImg) {
         const col = Math.floor(this.animTime * 0.7 + t.id) % 2;
         ctx.save();
         ctx.scale(face, 1);
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(rolesImg, col * 64, 0, 64, 64, -26, -120 + bob, 52, 52);
+        ctx.drawImage(rolesImg, col * 64, 0, 64, 64, -32, -132 + bob, 64, 64);
         ctx.restore();
       } else {
         const r = (c: string, x: number, y: number, w: number, h: number) => {
@@ -1296,7 +1297,9 @@ export class TerrainManager {
         r(v.hat, -2, -108 + bob, 4, 2);
       }
       ctx.save();
-      ctx.translate(0, -88 + bob);
+      // Audit-scene2x 1b: vai sung theo khung 1:1 (vai o hang khung ~39:
+      // truoc -88 o ti le 52/64, nay -132+39 = -93 -> -92 chan luoi).
+      ctx.translate(0, -92 + bob);
       ctx.rotate(face > 0 ? t.angle : Math.PI - t.angle);
       ctx.scale(face, 1);
       ctx.fillStyle = '#8a5a30';
@@ -1310,7 +1313,8 @@ export class TerrainManager {
       ctx.restore();
       const fade = t.lifeTime / t.maxLifeTime;
       ctx.fillStyle = fade > 0.25 ? '#6aa84a' : '#d8a040';
-      ctx.fillRect(-12, -126, Math.max(2, Math.round(fade * 12) * 2), 2);
+      // Audit-scene2x 1b: thanh mau tren dinh khung moi (-132-6 = -138).
+      ctx.fillRect(-12, -138, Math.max(2, Math.round(fade * 12) * 2), 2);
       ctx.restore();
       return;
     }
