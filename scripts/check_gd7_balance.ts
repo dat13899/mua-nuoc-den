@@ -71,24 +71,28 @@ assert.ok(woodToTower <= 4 * (3 + 8), `go de co thap (${woodToTower}) phai vua 4
 assert.equal(PERSISTENT_BUILD_COSTS.THAP.cash, 150, 'thap giu $150 (chi giam go)');
 assert.equal(PERSISTENT_BUILD_COSTS.THAP.wood, 15, 'thap 15 go (GD7)');
 
-// 5. Giá Hồn: bùa rẻ nhất về run 1 cho người đang lên (108 Hồn/run),
-// súng rẻ nhất về run 2 (2x108=216 >= giá) nhưng không về run 1 (108 < giá).
+// 5. Giá Hồn (user chốt 2026-12-03 18:10: tăng ×2–3, tổng 1.800):
+// bùa rẻ nhất về run 1 cho người đang lên (108 Hồn/run);
+// súng rẻ nhất (150) về run 2 cho người đang lên (2x108=216 >= 150) nhưng
+// không về run 1 (108 < 150); người mới theo đường thẳng (26 Hồn/run)
+// cần ~6 run (6x26=156 >= 150); súng đắt nhất (650) về trong 3 run cho
+// người giỏi (3x314=942 >= 650).
 const cheapestGun = Math.min(...Object.values(ROGUE_GUN_COSTS));
 const cheapestCharm = Math.min(...Object.values(ROGUE_CHARM_DEFS).map((d) => d.cost));
 const cheapestDog = Math.min(...Object.values(ROGUE_DOG_DEFS).map((d) => d.cost));
-assert.equal(cheapestGun, 60, 'sung re nhat phai 60 Hon (audit 2.3: No 150 -> 60)');
+assert.equal(cheapestGun, 150, 'sung re nhat phai 150 Hon (quyet dinh 2026-12-03 18:10: No 60 -> 150)');
 assert.equal(cheapestCharm, 60, 'bua re nhat phai 60 Hon (GD7 x3)');
 assert.equal(cheapestDog, 60, 'cho re nhat phai 60 Hon (GD7 x3)');
 assert.ok(cheapestCharm <= 108, 'bua re nhat phai ve run 1 cho nguoi dang len (108 Hon/run)');
-assert.ok(cheapestGun <= 128, 'sung re nhat phai ve run 1 cho nguoi dang len (128 Hon/run, gom Hon san)');
-assert.ok(cheapestGun > 2 * 26, 'sung re nhat khong ve truoc run 3 cho nguoi moi theo duong thang (26 Hon/run x 2 = 52 < 60)');
-assert.ok(cheapestGun <= 3 * 26, 'sung re nhat phai ve trong 3 run cho nguoi moi theo duong thang (26 Hon/run x 3 = 78 >= 60)');
-assert.ok(Math.max(...Object.values(ROGUE_GUN_COSTS)) <= 314, 'sung dat nhat phai ve trong 1 run cho nguoi gioi (314 Hon/run)');
-// Thứ tự mở khóa: bùa rẻ mở trước, súng đắt mở sau.
-assert.ok(cheapestCharm <= cheapestGun, 'bua re nhat (60) khong dat hon sung re nhat (60) sau audit 2.3');
-// Audit 2.3 co tinh pha thu tu cu: sung re nhat (60) gio ngang bua re nhat (60) va
-  // re hon bua dat nhat (105) de nguoi moi mo duoc sung som.
-assert.ok(Math.max(...Object.values(ROGUE_CHARM_DEFS).map((d) => d.cost)) > cheapestGun, 'sau audit 2.3 bua dat nhat (105) dat hon sung re nhat (60)');
+assert.ok(cheapestGun > 108, 'sung re nhat khong ve run 1 cho nguoi dang len (108 Hon/run < 150)');
+assert.ok(cheapestGun <= 2 * 108, 'sung re nhat phai ve run 2 cho nguoi dang len (108 Hon/run x 2 = 216 >= 150)');
+assert.ok(cheapestGun > 5 * 26, 'sung re nhat khong ve truoc run 6 cho nguoi moi theo duong thang (26 Hon/run x 5 = 130 < 150)');
+assert.ok(cheapestGun <= 6 * 26, 'sung re nhat phai ve trong 6 run cho nguoi moi theo duong thang (26 Hon/run x 6 = 156 >= 150)');
+assert.ok(Math.max(...Object.values(ROGUE_GUN_COSTS)) <= 3 * 314, 'sung dat nhat phai ve trong 3 run cho nguoi gioi (314 Hon/run x 3 = 942 >= 650)');
+// Thứ tự mở khóa: bùa rẻ mở trước, súng đắt mở sau — từ 18:10 súng rẻ nhất
+// (150) đã đắt hơn bùa đắt nhất (105): bùa là mục tiêu sớm, súng là mục tiêu dài hạn.
+assert.ok(cheapestCharm <= cheapestGun, 'bua re nhat (60) khong dat hon sung re nhat (150)');
+assert.ok(cheapestGun > Math.max(...Object.values(ROGUE_CHARM_DEFS).map((d) => d.cost)), 'sung re nhat (150) dat hon bua dat nhat (105) — sung la muc tieu dai han (quyet dinh 2026-12-03 18:10)');
 
 // 6. Giữ 50% tiền qua lần chơi (kế hoạch 2.3, pass bổ sung sau GĐ7).
 assert.equal(cashKeptFor(1701), 850, 'giu 50% lam tron xuong: floor(1701/2)=850');

@@ -71,10 +71,10 @@ assert.deepEqual(F.ROGUE_GUN_TO_FRAME, { SUNG_SAN: 'SAN', SUNG_TRUONG: 'TIA', LU
 for (const [gun, frame] of Object.entries(F.ROGUE_GUN_TO_FRAME) as [string, string][]) {
   assert.equal((F.FRAME_TO_ROGUE_GUN as Record<string, string>)[frame], gun, `map nguoc ${frame} -> ${gun}`);
 }
-assert.equal(F.frameHonCost('SAN'), 200, 'San 200 Hon');
-assert.equal(F.frameHonCost('TIA'), 300, 'Tia 300 Hon');
-assert.equal(F.frameHonCost('LUC_DOI'), 250, 'Song Sat 250 Hon');
-assert.equal(F.frameHonCost('NO'), 60, 'No 60 Hon');
+assert.equal(F.frameHonCost('SAN'), 450, 'San 450 Hon (quyet dinh 2026-12-03 18:10)');
+assert.equal(F.frameHonCost('TIA'), 650, 'Tia 650 Hon (quyet dinh 2026-12-03 18:10)');
+assert.equal(F.frameHonCost('LUC_DOI'), 550, 'Song Sat 550 Hon (quyet dinh 2026-12-03 18:10)');
+assert.equal(F.frameHonCost('NO'), 150, 'No 150 Hon (quyet dinh 2026-12-03 18:10)');
 // Hang so dan (phase 3 dung): $40/100 vien, roi 100 vien/lan.
 assert.equal(F.AMMO_COMMON_PRICE, 40, 'dan thuong $40/goi');
 assert.equal(F.AMMO_COMMON_PACK, 100, 'dan thuong 100 vien/goi');
@@ -208,9 +208,9 @@ assert.deepEqual([[0, 1], [19, 1], [20, 2], [49, 2], [50, 3], [99, 3], [100, 4],
     assert.equal(buyRogueGun(meta, 'SUNG_SAN'), true, 'mua duoc SUNG_SAN voi 500 Hon');
     assert.deepEqual(meta.guns, ['SUNG_SAN'], 'guns them SUNG_SAN');
     assert.deepEqual(meta.unlockedFrames, ['SAN'], 'unlockedFrames dong bo SAN');
-    assert.equal(meta.hon, 300, 'tru 200 Hon');
+    assert.equal(meta.hon, 50, 'tru 450 Hon');
     assert.equal(buyRogueGun(meta, 'SUNG_SAN'), false, 'mua trung khong tru Hon');
-    assert.equal(meta.hon, 300, 'mua trung giu nguyen Hon');
+    assert.equal(meta.hon, 50, 'mua trung giu nguyen Hon');
   }
   // Round-trip v4 qua MetaManager: khung + mod giu nguyen.
   store.clear();

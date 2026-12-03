@@ -68,17 +68,18 @@ must(game, /this\.addHon\(honGot, 'kill'\)/, 'onZombieKilled chua cong Hon qua a
 
 // 2. Mua súng trừ Hồn đúng + mở 1 lần dùng mãi.
 // GĐ7: giá súng x5 so với kế hoạch gốc (sim: 1 run cho 26-314 Hồn, giá cũ về ngay run 1).
-assert.deepEqual(ROGUE_GUN_COSTS, { SUNG_SAN: 200, SUNG_TRUONG: 300, LUC_DOI: 250, NO_LIEN_THANH: 60 }, 'gia sung khong dung can bang GD7 + audit 2.3 (No 150 -> 60)');
+// User chốt 2026-12-03 18:10: tăng ×2–3, tổng 810 -> 1.800 Hồn.
+assert.deepEqual(ROGUE_GUN_COSTS, { SUNG_SAN: 450, SUNG_TRUONG: 650, LUC_DOI: 550, NO_LIEN_THANH: 150 }, 'gia sung khong dung quyet dinh 2026-12-03 18:10 (tang x2-3, tong 1800)');
 {
   const m = defaultRogueMeta();
-  m.hon = 500;
-  assert.equal(buyRogueGun(m, 'SUNG_SAN'), true, 'phai mua duoc SUNG_SAN voi 500 Hon');
-  assert.equal(m.hon, 300, 'mua SUNG_SAN 200 Hon thi con 300');
+  m.hon = 1500;
+  assert.equal(buyRogueGun(m, 'SUNG_SAN'), true, 'phai mua duoc SUNG_SAN voi 1500 Hon');
+  assert.equal(m.hon, 1050, 'mua SUNG_SAN 450 Hon thi con 1050');
   assert.ok(m.guns.includes('SUNG_SAN'), 'da mua thi guns phai co SUNG_SAN');
   assert.equal(buyRogueGun(m, 'SUNG_SAN'), false, 'mua lai sung da mo phai false');
-  assert.equal(m.hon, 300, 'mua lai khong duoc tru Hon');
-  assert.equal(buyRogueGun(m, 'SUNG_TRUONG'), true, 'phai mua duoc SUNG_TRUONG voi 300 Hon');
-  assert.equal(m.hon, 0, 'mua SUNG_TRUONG 300 Hon thi het');
+  assert.equal(m.hon, 1050, 'mua lai khong duoc tru Hon');
+  assert.equal(buyRogueGun(m, 'SUNG_TRUONG'), true, 'phai mua duoc SUNG_TRUONG voi 1050 Hon');
+  assert.equal(m.hon, 400, 'mua SUNG_TRUONG 650 Hon thi con 400');
   assert.equal(buyRogueGun(m, 'LUC_DOI'), false, 'het Hon thi khong mua duoc');
   assert.ok(!m.guns.includes('LUC_DOI'), 'chua mua thi guns khong co LUC_DOI');
 }

@@ -509,18 +509,19 @@ export function pickStructureToSacrifice(structures: VillageStructure[]): Villag
 // mở bằng Hồn, đeo tối đa 3 — ten hien thi "Ấn ..." de phan biet) KHÁC HẲN 8 bùa cũ trong village.ts (CharmId, lưu trong
 // village.charms, lượm trong lúc chơi, tối đa 4). Không gộp, không đổi tên/hiệu quả bùa cũ.
 
-/** Giá Hồn mở súng — GĐ7 cân bằng lại (gốc kế hoạch mục 3.1 x5: sim cho thấy
+/** Giá Hồn mở súng — user chốt 2026-12-03 18:10: TĂNG ×2–3 so với giá cũ,
+ * tổng 810 -> 1.800 Hồn (Nỏ 150 / Săn 450 / Song Sát 550 / Tỉa 650).
+ * Lịch sử: GĐ7 cân bằng lại (gốc kế hoạch mục 3.1 x5: sim cho thấy
  * 1 run cho 26-314 Hồn nên giá cũ 30-60 về ngay run 1; mục tiêu súng đầu tiên
- * sau ~2-3 lần chơi).
- * Audit 2.3: Nỏ Liên Thanh 150 -> 60 Hon — Hồn sàn +20/đêm không chạm được người
- * mới (chết đêm 1, 0 đêm sống sót trong sim) nên súng rẻ nhất vẫn cần 5,6 run;
- * hạ giá để người mới mở được súng đầu sau ~2-3 run (80 Hon cho tb 3,6 run,
- * 60 Hon cho ~2,8 run theo sim). */
+ * sau ~2-3 lần chơi). Audit 2.3: Nỏ Liên Thanh 150 -> 60 Hồn để người mới
+ * mở được súng đầu sau ~2-3 run. Quyết định 18:10 đảo lại: súng Hồn là
+ * mục tiêu dài hạn, mở chậm hơn — súng rẻ nhất về run 2 cho người đang lên,
+ * súng đắt nhất về trong 3 run cho người giỏi, tổng 1.800. */
 export const ROGUE_GUN_COSTS: Record<RogueGunId, number> = {
-  SUNG_SAN: 200,
-  SUNG_TRUONG: 300,
-  LUC_DOI: 250,
-  NO_LIEN_THANH: 60,
+  SUNG_SAN: 450,
+  SUNG_TRUONG: 650,
+  LUC_DOI: 550,
+  NO_LIEN_THANH: 150,
 };
 
 /** GĐ4: ánh xạ súng roguelite sang WeaponType để lấy tên/mô tả/icon từ WEAPON_DEFINITIONS.
@@ -725,8 +726,10 @@ export function buyRogueDog(meta: RogueMetaData, id: RogueDogId): boolean {
 // meta.permanentMods), ap dung MOI run tu dau (khong phai mua lai). Ban o
 // muc "Mod vinh vien" trong tab HIEN & REN cua man Mo khoa (lo ren) —
 // cung cho voi Ren suc manh. Sink Hon moi: gop phan giai quyet cau hoi
-// sim0 §5 (gia khung Hon 810 la re mat trong vo tan — Hon sau dem 6 chi
-// con de ren +8% dmg); 5 mod nay tong 770 Hon.
+// sim0 §5 (gia khung Hon cu 810 la re mat trong vo tan — Hon sau dem 6 chi
+// con de ren +8% dmg; tu 2026-12-03 18:10 gia khung la 1800 nen Hon sau
+// dem 6 van can de mo khung — mod vinh vien van la sink Hon phu); 5 mod
+// nay tong 770 Hon.
 export type PermanentModId =
   | 'MOD_AMMO_STOCK'
   | 'MOD_SHARP_BARREL'
