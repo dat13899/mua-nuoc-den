@@ -294,6 +294,22 @@ def hat_layer(cv, spec, direction, dy=0):
             cv.rect(40, y0 + 4, 44, y0 + 9, hx("#2a6a8a"))
             cv.set(41, y0 + 5, hx("#4a9aba"))
         cv.set(24, y0, P["rimWarm"])
+    elif hat == "cap":
+        # mu coi xanh la (linh gac)
+        m = set()
+        m |= cv.mask_rect(23, y0 - 1, 40, y0 + 3)
+        m |= cv.mask_rect(21, y0 + 2, 42, y0 + 4)
+        cv.fill_mask(m, hx("#4a6a3c"))
+        cv.hline(23, 40, y0 - 1, hx("#6a8a54"))
+        _selout(cv, m, hx("#2e4426"))
+        if direction == "E":
+            cv.rect(40, y0 + 3, 46, y0 + 5, hx("#4a6a3c"))
+    elif hat == "headband":
+        # bang do do ngang tran (tho)
+        cv.rect(22, y0 + 3, 41, y0 + 5, P["red"])
+        cv.set(23, y0 + 3, hx("#e86a5a"))
+        if direction == "S":
+            cv.rect(40, y0 + 5, 43, y0 + 8, P["red"])
     elif hat == "khan_trang":
         m = set()
         m |= cv.mask_rect(23, y0 - 1, 40, y0 + 3)
@@ -575,17 +591,22 @@ def prop_hand(cv, spec, direction, dy=0, hand_y=None):
             cv.rect(44, yT + 10, 49, yT + 17, P["lantern"])
             cv.rect(45, yT + 11, 48, yT + 16, P["lanternL"])
     elif prop == "basket":
-        # gio tre tay trai
+        # gio tre tay trai — mau rom sang, khac ao (keo trung mau ao nghe)
         if direction == "S":
-            cv.rect(11, yT + 12, 18, yT + 20, hx("#c8a050"))
-            cv.hline(11, 18, yT + 14, hx("#a8884a"))
-            cv.hline(11, 18, yT + 17, hx("#a8884a"))
+            cv.rect(11, yT + 12, 18, yT + 20, P["straw"])
+            cv.hline(11, 18, yT + 14, P["strawD"])
+            cv.hline(11, 18, yT + 17, P["strawD"])
+            cv.set(11, yT + 12, P["strawL"])
             cv.set(13, yT + 12, P["leafL"]); cv.set(15, yT + 12, P["leaf"])
         elif direction == "E":
-            cv.rect(20, yT + 12, 27, yT + 20, hx("#c8a050"))
-            cv.hline(20, 27, yT + 14, hx("#a8884a"))
+            cv.rect(20, yT + 12, 27, yT + 20, P["straw"])
+            cv.hline(20, 27, yT + 14, P["strawD"])
+            cv.hline(20, 27, yT + 17, P["strawD"])
+            cv.set(20, yT + 12, P["strawL"])
+            cv.set(22, yT + 12, P["leafL"]); cv.set(24, yT + 12, P["leaf"])
         else:
-            cv.rect(11, yT + 12, 18, yT + 20, hx("#c8a050"))
+            cv.rect(11, yT + 12, 18, yT + 20, P["straw"])
+            cv.hline(11, 18, yT + 14, P["strawD"])
     if spec.get("medbag"):
         # tui thuoc deo cheo: day + tui o hong trai
         if direction == "S":
