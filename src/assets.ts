@@ -98,6 +98,8 @@ export class GameAssets {
     // G3 fx-pixelfx: poof (quai chet tan bien) + dirt (quai troi len)
     poof: SpriteSheetMeta;
     dirt: SpriteSheetMeta;
+    // G5 fx-pixelfx: ripples (vong gon nuoc nho)
+    ripples: SpriteSheetMeta;
   };
 
   pickups: {
@@ -158,6 +160,8 @@ export class GameAssets {
       // G3 fx-pixelfx: poof (quai chet tan bien) + dirt (quai troi len khoi dat)
       poof: loadSheet('/assets/sheets/fx_poof_sheet.png', 112, 92, 5, 2, undefined, [56, 80]),
       dirt: loadSheet('/assets/sheets/fx_dirt_sheet.png', 260, 240, 3, 3, undefined, [130, 206]),
+      // G5 fx-pixelfx: ripples (vong gon nuoc, 6 khung, pivot tam)
+      ripples: loadSheet('/assets/sheets/fx_ripples_sheet.png', 136, 52, 6, 1, undefined, [68, 30]),
     };
 
     this.pickups = {

@@ -10,7 +10,7 @@ export interface SpriteVfx {
   size: number;
   age: number;
   duration: number;
-  kind: 'explosion' | 'toxic' | 'cryo' | 'bless' | 'curse' | 'hitSpark' | 'critHit' | 'poof' | 'dirt';
+  kind: 'explosion' | 'toxic' | 'cryo' | 'bless' | 'curse' | 'hitSpark' | 'critHit' | 'poof' | 'dirt' | 'ripples';
   /** G3: tri hoan truoc khi hieu ung bat dau chay khung (curse cho 0,5s sau bless) */
   delay?: number;
   /** G1 fx-pixelfx: huong xoay cua hieu ung (radian) — hit spark bay theo huong dan */
@@ -322,6 +322,14 @@ export class ParticleSystem {
 
   /** Small ring of foam where something breaks the water surface */
   spawnSplash(x: number, y: number, radius: number = 44) {
+    // G5 fx-pixelfx: vong nho (r <= 120: quai troi len, bat ran, xi hoi) dung
+    // sheet pixelfx water/ripples (6 khung ~0,5s, vong tron dong tam + bot).
+    // Vong lon (chuong rung 900 world) GIU vong cham tay — sheet ripples
+    // chi co 136px, keo len 1800 world se vo nat.
+    if (radius <= 120) {
+      this.spriteVfx.push({ x, y, size: radius * 2, age: 0, duration: 0.5, kind: 'ripples' });
+      return;
+    }
     this.shockwaves.push({ x, y, radius: 6, maxRadius: radius, color: '#b9d6c4', alpha: 0.9 });
   }
 
@@ -738,6 +746,7 @@ export class ParticleSystem {
         : v.kind === 'critHit' ? assets?.vfxSheets.critHit
         : v.kind === 'poof' ? assets?.vfxSheets.poof
         : v.kind === 'dirt' ? assets?.vfxSheets.dirt
+        : v.kind === 'ripples' ? assets?.vfxSheets.ripples
         : assets?.vfxSheets.explosion;
       // G1 fx-pixelfx: so khung lay tu sheet (hit 16, crit 14), khong cung 16 nua
       const total = sheet ? sheet.cols * sheet.rows : 16;

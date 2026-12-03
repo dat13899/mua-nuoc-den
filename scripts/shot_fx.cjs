@@ -196,6 +196,17 @@ const SETUPS = {
     g.particles.spawnCryoBurst(x, y, 190);
     return { x: Math.round(x), y: Math.round(y) };
   },
+  // G5: vong gon nuoc nho (r=44, quai troi len) — truoc: vong cham tay
+  // (shockwave), sau: sheet water/ripples. Spawn phia TRAI nguoi choi
+  // (x-120) vi song o ben do; ben phai la co.
+  ripples: () => {
+    const g = window.game;
+    const p = g.player;
+    const x = p.x - 200;
+    const y = p.y - 20;
+    g.particles.spawnSplash(x, y, 44);
+    return { x: Math.round(x), y: Math.round(y) };
+  },
 };
 
 // name, viewport, [setup...] (setup chay tuan tu truoc khi chup)
@@ -215,6 +226,10 @@ const SHOTS = [
   { name: 'toxic-day-1280', vp: '1280', setups: [['toxic']] },
   { name: 'cryo-day-1280', vp: '1280', setups: [['cryo']] },
   { name: 'explosion-day-844', vp: '844', setups: [['explosion']] },
+  // G5: vong gon nuoc
+  { name: 'ripples-day-1280', vp: '1280', setups: [['ripples']] },
+  { name: 'ripples-night-1280', vp: '1280', setups: [['night'], ['ripples']] },
+  { name: 'ripples-day-844', vp: '844', setups: [['ripples']] },
   { name: 'muzzle-tesla-night-1280', vp: '1280', setups: [['night'], ['muzzle', 5]] },
   { name: 'muzzle-railgun-night-1280', vp: '1280', setups: [['night'], ['muzzle', 6]] },
   { name: 'poof-night-1280', vp: '1280', setups: [['night'], ['poof']] },
@@ -272,13 +287,16 @@ async function main() {
             await sleep(3500); // cho banner DEM 1 tan + modal phuoc hien (neu co)
             await dismissModals(page);
             await sleep(500);
-          } else if (fn === 'hitSpark' || fn === 'poof' || fn === 'dirt' || fn === 'explosion' || fn === 'toxic' || fn === 'cryo') {
+          } else if (fn === 'hitSpark' || fn === 'poof' || fn === 'dirt' || fn === 'explosion' || fn === 'toxic' || fn === 'cryo' || fn === 'ripples') {
             // Tinh clip TRUOC khi spawn (tia lua chi song ~0,5s, headless cham).
-            const scr = await page.evaluate(() => {
+            // Ripples spawn trong nuoc ben trai (x-200) nen clip tam vao diem spawn.
+            const scr = await page.evaluate((fn2) => {
               const g = window.game;
-              const s = g.camera.worldToScreen(g.player.x + 60, g.player.y - 10);
+              const tx = fn2 === 'ripples' ? g.player.x - 200 : g.player.x + 60;
+              const ty = g.player.y - 20;
+              const s = g.camera.worldToScreen(tx, ty);
               return { x: Math.round(s.x), y: Math.round(s.y) };
-            });
+            }, fn);
             clip = clampClip(scr, W, H);
             const r = await page.evaluate(SETUPS[fn], a);
             console.log(`    ${shot.name}: setup ${fn} -> ${JSON.stringify(r)}`);
@@ -290,10 +308,13 @@ async function main() {
             // explosion 0,2s (khung 5/16, cau lua lon nhat — de so sanh hat vuong);
             // cryo 0,32s (giua 0,64s, khung ~8/16); toxic 0,8s (giua 1,6s).
             const targetAge = fn === 'poof' ? 0.42 : fn === 'dirt' ? 0.38
-              : fn === 'explosion' ? 0.2 : fn === 'cryo' ? 0.32 : fn === 'toxic' ? 0.8 : 0.25;
+              : fn === 'explosion' ? 0.2 : fn === 'cryo' ? 0.32 : fn === 'toxic' ? 0.8
+              : fn === 'ripples' ? 0.25 : 0.25;
             await page.evaluate((age) => {
               const g = window.game;
               for (const v of g.particles.spriteVfx) v.age = age;
+              // Vong cham tay cu (truoc): dat ban kinh giua chung de so sanh.
+              for (const w of g.particles.shockwaves) w.radius = w.maxRadius * 0.6;
               g.state = 'PAUSED';
             }, targetAge);
             shot._frozen = true;
