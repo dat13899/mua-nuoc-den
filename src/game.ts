@@ -13782,7 +13782,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.ghostKingId = z.id;
       this.ui.showEventBanner('👑 Vua hội ma đã trồi lên giữa đêm hội! Nó đội vương miện san hô — hạ nó được thưởng tiền hội + 1 bùa hiếm.', 5000);
     }
-    if (z && !z.folk && z.bossVariant === 'TYRANT') {
+    // User chot 2026-12-03 (QA boss): hoan chuyen hoa 5s — boss TYRANT moi
+    // spawn hien dung dang ca tre + thanh boss THUY QUAI trong 5s dau,
+    // het 5s moi bien thanh boss co tich nhu luat cu.
+    if (z && !z.folk && z.bossVariant === 'TYRANT' && z.age >= 5) {
       const left = FOLK_ORDER.filter((f) => !this.folkSeen.includes(f));
       const id = this.foreFolk ?? (left.length ? left : FOLK_ORDER)[Math.floor(Math.random() * (left.length || FOLK_ORDER.length))];
       this.foreFolk = null;

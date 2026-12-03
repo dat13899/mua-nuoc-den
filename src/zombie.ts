@@ -533,6 +533,8 @@ export class Zombie {
   attackCooldown: number = 0;
   walkCycle: number = Math.random() * 10;
   animClock: number = Math.random() * 10;
+  /** Tuoi (giay) ke tu luc spawn — dung de hoan chuyen hoa boss TYRANT 5s (user chot 2026-12-03). */
+  age: number = 0;
   attackAnimTimer: number = 0;
   /** Redraw-chars: thoi gian con lai cua hoat anh chet (hang die, 0,6s). */
   deathTimer: number = 0;
@@ -701,6 +703,7 @@ export class Zombie {
       this.tendrilChain.update(this.x, this.y - 20, this.animClock);
     }
     this.animClock += dt * (this.freezeTimer > 0 ? 0.55 : 1.0);
+    this.age += dt;
     if (this.stunTimer > 0) {
       this.stunTimer = Math.max(0, this.stunTimer - dt);
       return result;
