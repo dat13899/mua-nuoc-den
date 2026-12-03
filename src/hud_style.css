@@ -568,12 +568,19 @@ body.quest-open #skills {
 
 .dia span small {
   display: block;
-  font-size: 13px;
+  font-size: 11px;
   color: #cfc4a0;
   letter-spacing: 1px;
   /* BetaUI: "MÌN 2" khong duoc tach dong — truoc day "2" rot xuong dong
      2, nam dung dinh duoi kim cuong, sat o sung lon (loi 4). */
   white-space: nowrap;
+  /* Huong C phase 2: o kim cuong hien sung dang cam + 3 sung ke (ten dai
+     tuy y: BAN CA, PHUN DAU, SUNG MAY...) — ten 13px tran khoi o 46px va
+     chong len ten o ben canh. Cat gon bang ellipsis (o cach nhau ~65px). */
+  max-width: 58px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0 auto;
 }
 
 .dia.active {
@@ -651,6 +658,80 @@ body.quest-open #skills {
   background: rgba(8, 7, 6, 0.85);
   padding: 0 6px;
   border-radius: 4px;
+}
+
+/* Huong C phase 2: thanh XP cua sung dang cam (duoi ten sung, trong .cap).
+   Dung --hud-gold co san (khong them mau moi — khoa palette). */
+.bigWrap .cap .frame-xp {
+  display: block;
+  position: relative;
+  height: 11px;
+  margin-top: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 2px;
+  overflow: hidden;
+  font-family: var(--font-mono);
+}
+
+.bigWrap .cap .frame-xp i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--hud-gold);
+}
+
+.bigWrap .cap .frame-xp span {
+  position: absolute;
+  inset: 0;
+  font-size: 8px;
+  line-height: 11px;
+  text-align: center;
+  color: #ffffff;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.85);
+  font-weight: 700;
+}
+
+/* Huong C phase 2: strip XP duoi day o sung dang cam tren dock (chi o active). */
+.weapon-slot .slot-xp {
+  display: none;
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 2px;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.weapon-slot.active .slot-xp {
+  display: block;
+}
+
+.weapon-slot .slot-xp i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--hud-gold);
+}
+
+/* Huong C phase 2: huy hieu Lv goc tren-phai o sung (chi hien khi Lv>1).
+   Can thiet vi .slot-name bi body.river-hud an (Audit 4.4) nen Lv trong
+   ten o khong thay duoc o map song — huy hieu nay hien thay. */
+.weapon-slot .slot-lv {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 800;
+  color: var(--hud-gold);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+.weapon-slot .slot-lv:empty {
+  display: none;
 }
 
 .skill-charms {
@@ -1212,5 +1293,18 @@ body.quest-open #skills {
   .weapon-slot.active .slot-ammo {
     display: block;
     font-size: 8px;
+  }
+
+  /* Huong C phase 2: man thap an strip XP duoi o sung (o chi 38px, dan
+     8px da sat day o) — XP van hien o huy hieu Lv (.slot-lv) goc tren-phai. */
+  .weapon-slot .slot-xp {
+    display: none !important;
+  }
+
+  /* Huong C phase 2: o 38px, huy hieu Lv thu nho de khong cham so phim. */
+  .weapon-slot .slot-lv {
+    font-size: 8px;
+    right: 4px;
+    top: 2px;
   }
 }

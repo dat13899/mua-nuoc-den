@@ -116,7 +116,7 @@ export type FrameEffect =
   | { kind: 'armorPierce'; value: number }
   | { kind: 'noReloadBetweenShots'; shots: number }
   | { kind: 'dualBarrel' }
-  | { kind: 'oneShotWeak'; target: 'walker' };
+  | { kind: 'oneShotWeak'; target: 'walker'; hpBelow?: number };
 
 export interface FramePick {
   /** Vd 'LUC-A2', 'TRUONG-B5'. Tier 5 = Thuc tinh cua nhanh do. */
@@ -278,10 +278,9 @@ export const WEAPON_FRAMES: Record<WeaponFrameId, WeaponFrameDef> = {
       ['Xuyên +1 con (2 con)', [{ kind: 'pierce', value: 1 }]],
       ['Xuyên +1 con (3 con)', [{ kind: 'pierce', value: 1 }]],
       ['Xuyên +1 con (4 con)', [{ kind: 'pierce', value: 1 }]],
-      // LUU Y phase 2: label goc noi "xuyen 3" trong khi 3 pick truoc da +3
-      // (goc xuyen 1 + 3 = 4 con); pick nay chi them "khong giam dmg" —
-      // can user chot lai so xuyen tong truoc khi code hieu ung.
-      ['THỨC TỈNH Xuyên 3 + dmg xuyên không giảm', [{ kind: 'pierceNoFalloff' }]],
+      // Phase 2 §1a chot: Lv4 xuyen 4 con; Lv5 Thuc tinh = xuyen 5 con
+      // (them +1) + khong giam dmg khi xuyen.
+      ['THỨC TỈNH Xuyên 5 con, không giảm sát thương', [{ kind: 'pierce', value: 1 }, { kind: 'pierceNoFalloff' }]],
     ],
     B: [
       ['Chí mạng +10% (8%→18%) + dmg +10%', [{ kind: 'addCritChance', value: 0.1 }, { kind: 'multDmg', value: 1.1 }]],
@@ -344,10 +343,9 @@ export const WEAPON_FRAMES: Record<WeaponFrameId, WeaponFrameDef> = {
       ['THỨC TỈNH Nhảy 6 + vòng xoáy sét', [{ kind: 'chain', targets: 6 }, { kind: 'chainVortex' }]],
     ],
     B: [
-      // LUU Y phase 2: game goc da co set uot x1,5 (game.ts) — pick Lv2 nay
-      // trung he so goc, chi co y nghia mo duong nhanh; can quyet xem Lv2
-      // co cong them gi khong truoc khi code.
-      ['Sét ướt ×1,5', [{ kind: 'wetMult', value: 1.5 }]],
+      // Phase 2 §1b chot: cac tier la HE SO UOT TONG (thay he so goc x1,5):
+      // Lv2 x1,75 - Lv3 x2,0 - Lv5 x2,5 — moi tier deu manh hon goc.
+      ['Sét ướt ×1,75', [{ kind: 'wetMult', value: 1.75 }]],
       ['Sét ướt ×2', [{ kind: 'wetMult', value: 2 }]],
       ['Sét lan khi đánh con ướt', [{ kind: 'wetChain' }]],
       ['THỨC TỈNH Ướt ×2,5 + giật lan', [{ kind: 'wetMult', value: 2.5 }, { kind: 'wetChain' }]],
@@ -425,9 +423,9 @@ export const WEAPON_FRAMES: Record<WeaponFrameId, WeaponFrameDef> = {
     A: [
       ['Hành quyết: ×2 dmg quái <30% HP', [{ kind: 'bonusDmgBelowHp', hpBelow: 0.3, value: 2 }]],
       ['Hành quyết <40% HP', [{ kind: 'bonusDmgBelowHp', hpBelow: 0.4, value: 2 }]],
-      // "1 vien ha Walker yeu" — "yeu" chua co dinh nghia so trong spec;
-      // phase 2 chot (vd Walker con <1 phat dmg) truoc khi code.
-      ['Hành quyết: 1 viên hạ Walker yếu', [{ kind: 'oneShotWeak', target: 'walker' }]],
+      // Phase 2 §1c chot: "Walker yeu" = quai thuong (khong boss/tinh anh)
+      // con duoi 200 HP — 1 vien ha.
+      ['Hành quyết: 1 viên hạ quái thường còn dưới 200 HP', [{ kind: 'oneShotWeak', target: 'walker', hpBelow: 200 }]],
       ['THỨC TỈNH Hành quyết <50% HP', [{ kind: 'bonusDmgBelowHp', hpBelow: 0.5, value: 2 }]],
     ],
     B: [
@@ -474,8 +472,8 @@ export const WEAPON_FRAMES: Record<WeaponFrameId, WeaponFrameDef> = {
       ['Độc: 10/s trong 4s', [{ kind: 'dot', dps: 10, durationSec: 4, element: 'poison' }]],
       ['Độc 15/s', [{ kind: 'dot', dps: 15, durationSec: 4, element: 'poison' }]],
       ['Độc lan sang con kề', [{ kind: 'dotSpread', element: 'poison' }]],
-      // "lam cham" khong co % trong spec — value bo trong, phase 2 chot so.
-      ['THỨC TỈNH Độc 25/s + làm chậm', [{ kind: 'dot', dps: 25, durationSec: 4, element: 'poison' }, { kind: 'dotSlow', element: 'poison' }]],
+      // Phase 2 §1c chot: "lam cham" = lam cham 30% trong 4s (theo dot).
+      ['THỨC TỈNH Độc 25/s + làm chậm 30%', [{ kind: 'dot', dps: 25, durationSec: 4, element: 'poison' }, { kind: 'dotSlow', element: 'poison', value: 0.3 }]],
     ],
     C: [
       ['Tên xuyên +1 con', [{ kind: 'pierce', value: 1 }]],
@@ -508,6 +506,9 @@ export interface OwnedFrameState {
   level: number;
   /** Kill tich luy VOI SUNG DO (da nhan catch-up x2 khi duoi Lv.3). */
   xpKills: number;
+  /** So quai that su ha bang sung do (khong nhan catch-up — dung de hien
+   *  "da ha N con"; xpKills la XP, khong phai so kill). */
+  kills: number;
   /** Id pick da chon, theo thu tu (vd ['LUC-A2', 'LUC-B3']). */
   picks: string[];
   /** So pick da chon moi nhanh. */
@@ -519,7 +520,7 @@ export interface RunFrameState {
 }
 
 export function createOwnedFrame(frameId: WeaponFrameId): OwnedFrameState {
-  return { frameId, level: 1, xpKills: 0, picks: [], branchCount: { A: 0, B: 0, C: 0 } };
+  return { frameId, level: 1, xpKills: 0, kills: 0, picks: [], branchCount: { A: 0, B: 0, C: 0 } };
 }
 
 /** Run moi: chi co Luc Cu (spec sim0 — draft them khung moi hoang hon). */
@@ -554,7 +555,7 @@ export function addFrameKillXp(state: RunFrameState, frameId: WeaponFrameId, kil
   const gain = owned.level < CATCH_UP_BELOW_LEVEL ? kills * CATCH_UP_MULT : kills;
   return {
     ownedFrames: state.ownedFrames.map((f) =>
-      f.frameId === frameId ? { ...f, xpKills: f.xpKills + gain } : f,
+      f.frameId === frameId ? { ...f, xpKills: f.xpKills + gain, kills: f.kills + kills } : f,
     ),
   };
 }

@@ -2,6 +2,9 @@ import type { SpriteSheetMeta } from './assets';
 import { WeaponInstance } from './weapons';
 import { createInitialRunFrameState } from './weapon_frames';
 import type { RunFrameState } from './weapon_frames';
+import { computeFrameStats, WEAPON_TO_FRAME, weaponIndexForFrame } from './frame_effects';
+import type { FrameCombatStats } from './frame_effects';
+import type { WeaponFrameId } from './types';
 import { WeaponType, PlayerModifiers, PerkId, MetaSaveData, OperatorConfig, OperatorId, Vec2 } from './types';
 import { startCashFor, endlessDmgMult } from './bigupdate';
 import { getOperatorById } from './operators';
@@ -95,6 +98,11 @@ export class Player {
    *  Player moi = run moi (startNewRun tao new Player) nen reset tu nhien
    *  ve chi Luc Cu Lv.1; draft/len cap o phase 2 thao tac tren field nay. */
   runFrames: RunFrameState = createInitialRunFrameState();
+  /** Cache so khung da phan giai (key = frameId + pick da chon). */
+  private frameStatsCache = new Map<string, FrameCombatStats>();
+  /** Thoi diem phat ban gan nhat (ms) — cho Ban Ca C "tu luc" (ban sau
+   *  khi ngam >= chargeSec thi x dmg). */
+  private lastShotAtMs: number = 0;
 
   hurtFlashTimer: number = 0;
   muzzleFlashTimer: number = 0;
@@ -176,10 +184,52 @@ export class Player {
       new WeaponInstance(WeaponType.ROGUE_DUAL, rogueGuns.includes('LUC_DOI'), 48),
       new WeaponInstance(WeaponType.ROGUE_CROSSBOW, rogueGuns.includes('NO_LIEN_THANH'), Infinity),
     ];
+    // Huong C phase 2: ap so khung (Luc Cu Lv.1 = so goc) len config sung.
+    this.applyFrameStatsToWeapons();
   }
 
   get activeWeapon(): WeaponInstance {
     return this.weapons[this.currentWeaponIndex];
+  }
+
+  /** Khung cua sung dang cam (map 1:1 sung cu <-> khung). */
+  activeFrameId(): WeaponFrameId | null {
+    return WEAPON_TO_FRAME[this.activeWeapon.config.type] ?? null;
+  }
+
+  /** So khung da phan giai cua 1 khung da so huu (null = chua co khung). */
+  frameStatsFor(frameId: WeaponFrameId): FrameCombatStats | null {
+    const owned = this.runFrames.ownedFrames.find((f) => f.frameId === frameId);
+    if (!owned) return null;
+    const key = `${frameId}:${owned.picks.join(',')}`;
+    let s = this.frameStatsCache.get(key);
+    if (!s) {
+      s = computeFrameStats(frameId, owned.picks);
+      this.frameStatsCache.set(key, s);
+    }
+    return s;
+  }
+
+  /** So khung da phan giai cua sung dang cam (null = chua co khung). */
+  activeFrameStats(): FrameCombatStats | null {
+    const id = this.activeFrameId();
+    return id ? this.frameStatsFor(id) : null;
+  }
+
+  /** Gan so khung len tung WeaponInstance + tinh lai config (mag/nap/tam).
+   *  Goi moi khi runFrames doi (draft them khung / chon pick len cap). */
+  applyFrameStatsToWeapons(): void {
+    for (const w of this.weapons) {
+      const fid = WEAPON_TO_FRAME[w.config.type];
+      w.frameStats = fid ? this.frameStatsFor(fid) : null;
+      w.applyStats();
+      if (w.currentAmmo > w.config.magazineSize) w.currentAmmo = w.config.magazineSize;
+    }
+  }
+
+  /** Doi sang sung cua 1 khung (dung cho draft + phim 1-6). */
+  switchToFrame(frameId: WeaponFrameId): boolean {
+    return this.switchWeapon(weaponIndexForFrame(frameId));
   }
 
   getEffectiveDashCooldown(): number {
@@ -302,7 +352,10 @@ export class Player {
       const terrainFactor0 = this.modifiers.mudImmune ? 1.0 : this.speedMultiplier;
       const terrainFactor = this.rooted ? 0.1 : terrainFactor0;
       const feverSpeed = this.isOverdrive ? 1.14 : 1.0;
-      this.currentSpeed = this.baseSpeed * this.modifiers.moveSpeedMult * feverSpeed * terrainFactor;
+      // Luc Doi A2: chay nhanh hon 10% khi dang ban (shootAnimTimer > 0).
+      const frame = this.activeFrameStats();
+      const fireMove = this.shootAnimTimer > 0 ? (frame?.moveSpeedWhileFiring ?? 1) : 1;
+      this.currentSpeed = this.baseSpeed * this.modifiers.moveSpeedMult * feverSpeed * terrainFactor * fireMove;
       const targetVx = dir.x * this.currentSpeed;
       const targetVy = dir.y * this.currentSpeed;
       const accel = this.slippingOnIce ? Math.min(1, dt * 6.5) : 1.0;
@@ -389,6 +442,8 @@ export class Player {
     isAwakened: boolean;
     isOvercharged: boolean;
     shotCounter: number;
+    frame: FrameCombatStats | null;
+    frameId: WeaponFrameId | null;
   } | null {
     if (this.isDead || this.isDashing || this.isExecuting || this.jamTimer > 0) return null;
 
@@ -400,16 +455,26 @@ export class Player {
       return null;
     }
 
+    // Huong C phase 2: so nhanh cua khung dang cam (null = chua co pick).
+    const frame = this.activeFrameStats();
+    const frameId = this.activeFrameId();
     const isOvercharged = weapon.activeReloadBonus;
     const isAwakened = weapon.isAwakened;
     const feverRate = this.isOverdrive ? 1.22 : 1.0;
-    weapon.onShoot(this.modifiers.fireRateMult * feverRate, this.modifiers.reloadSpeedMult);
+    weapon.onShoot(this.modifiers.fireRateMult * feverRate * (frame?.fireRateMult ?? 1), this.modifiers.reloadSpeedMult);
     if (this.ammoSave > 0 && Math.random() < this.ammoSave && weapon.currentAmmo > 0) weapon.currentAmmo++;
+    // Luc Doi C: % phat khong ton dan (hoan lai vien vua tru, tru vien cuoi bang).
+    if (frame?.noAmmoChance && Math.random() < frame.noAmmoChance && weapon.currentAmmo > 0) weapon.currentAmmo++;
+    // San A3: cu 2 phat lien tiep thi phat thu 2 khong can nap — nap lai
+    // ngay khi bang vua can (onShoot vua kich hoat nap tu dong).
+    if (frame?.noReloadBetweenShots && weapon.currentAmmo === 0 && weapon.shotCounter % frame.noReloadBetweenShots === 0) {
+      weapon.finishReload();
+    }
     this.muzzleFlashTimer = 0.065;
     this.shootAnimTimer = 0.167; // 4 frames @ 24 FPS
     // Heat per shot scales with fire rate, so any gun held down jams after about five seconds
     this.barrelHeat = Math.min(1, this.barrelHeat + 0.4 / Math.max(1, weapon.config.fireRate));
-    if (this.heatJams && this.barrelHeat >= 1) {
+    if (this.heatJams && this.barrelHeat >= 1 && !frame?.noJam) {
       this.jamTimer = 1.5;
       this.barrelHeat = 0.85;
     }
@@ -432,12 +497,28 @@ export class Player {
 
     const overchargeMult = isOvercharged ? 1.35 : 1.0;
     const overchargePierce = isOvercharged ? 1 : 0;
-    const totalDmgMult = this.modifiers.damageMult * weapon.getUpgradeDamageMult() * overchargeMult;
+    // Set C "tu dien": moi N phat, 1 phat x dmg (shotCounter da tang o onShoot).
+    const nth = frame?.everyNthShot;
+    const isNthShot = !!nth && weapon.shotCounter % nth.every === 0;
+    // Ban Ca C "tu luc": phat dau sau >= chargeSec khong ban thi x dmg.
+    const cs = frame?.chargedShot;
+    const sinceLastShotSec = (performance.now() - this.lastShotAtMs) / 1000;
+    const isChargedShot = !!cs && sinceLastShotSec >= cs.chargeSec;
+    const totalDmgMult =
+      this.modifiers.damageMult *
+      weapon.getUpgradeDamageMult() *
+      overchargeMult *
+      (frame?.dmgMult ?? 1) *
+      (isNthShot ? nth!.value : 1) *
+      (isChargedShot ? cs!.value : 1);
     const bulletTimeCritBonus = this.bulletTimeTimer > 0 ? 0.4 : 0;
+    const frameCritChance = this.modifiers.critChance + (frame?.critChanceAdd ?? 0);
+    const frameCritMult = frame?.critMult ?? this.modifiers.critMult;
 
     if (config.isRailgun) {
-      const isCrit = Math.random() < this.modifiers.critChance + bulletTimeCritBonus;
-      const finalDmg = Math.round(config.damage * totalDmgMult * (isCrit ? this.modifiers.critMult : 1));
+      const isCrit = Math.random() < frameCritChance + bulletTimeCritBonus;
+      const finalDmg = Math.round(config.damage * totalDmgMult * (isCrit ? frameCritMult : 1));
+      this.lastShotAtMs = performance.now();
       return {
         bullets: [],
         isRailgunShot: true,
@@ -447,6 +528,8 @@ export class Player {
         isAwakened,
         isOvercharged,
         shotCounter: weapon.shotCounter,
+        frame,
+        frameId,
       };
     }
 
@@ -456,15 +539,22 @@ export class Player {
     const cone = pellets ? config.spread : config.spread * this.spreadMult();
     const centre = pellets ? (Math.random() - 0.5) * config.spread * 0.4 * this.spreadMult() : 0;
     this.bloom = Math.min(1.6, this.bloom + (pellets ? 0.5 : Math.max(0.12, 0.6 / Math.max(1, config.fireRate))) * this.accMult);
+    // Truong C: loat 3 vien moi lan bop co (ton 3 dan); San A5: 2 nong
+    // cung luc (x2 vien); Luc B / Luc Doi B: % phat them vien.
+    const burstN = Math.min(frame?.burstCount ?? 1, weapon.currentAmmo + 1);
+    if (burstN > 1) weapon.currentAmmo -= burstN - 1;
+    const extraShots = frame?.extraShots && Math.random() < frame.extraShots.chance ? frame.extraShots.count : 0;
     const pelletTotal =
-      isAwakened && config.type === WeaponType.PISTOL ? 2 : config.bulletsPerShot;
+      (isAwakened && config.type === WeaponType.PISTOL ? 2 : config.bulletsPerShot) *
+      (frame?.dualBarrel ? 2 : 1);
+    const bulletCount = pelletTotal * burstN + extraShots;
 
-    for (let i = 0; i < pelletTotal; i++) {
+    for (let i = 0; i < bulletCount; i++) {
       // two randoms averaged: most shots land near the middle of the cone, few at the edge
       const spreadAngle = centre + ((Math.random() + Math.random()) - 1) * cone;
       const finalAngle = this.aimAngle + spreadAngle;
-      const isCrit = Math.random() < this.modifiers.critChance + bulletTimeCritBonus;
-      const finalMult = isCrit ? totalDmgMult * this.modifiers.critMult : totalDmgMult;
+      const isCrit = Math.random() < frameCritChance + bulletTimeCritBonus;
+      const finalMult = isCrit ? totalDmgMult * frameCritMult : totalDmgMult;
 
       const bullet = new Bullet(
         barrelX,
@@ -474,10 +564,27 @@ export class Player {
         finalMult,
         // A#19: Súng Trường xuyên 1 mục tiêu — niche riêng so với Súng Bắn Tỉa
         // (đạn miễn phí, DPS cao hơn) thay vì thua mọi mặt.
-        this.modifiers.piercingCount + overchargePierce + (config.type === WeaponType.RIFLE ? 1 : 0),
+        this.modifiers.piercingCount + overchargePierce + (config.type === WeaponType.RIFLE ? 1 : 0) + (frame?.pierce ?? 0),
         isCrit,
         this.modifiers.explosionScale * (isAwakened && config.type === WeaponType.GRENADE_LAUNCHER ? 1.25 : 1.0)
       );
+      bullet.frame = frame;
+      bullet.frameId = frameId;
+      // Hoa Cai A: hat vang manh hon (x he so nhanh; x2 vs quai thuong ap
+      // luc trung dich o game.ts vi can biet loai quai).
+      bullet.knockback *= frame?.knockbackMult ?? 1;
+      // Set C5: phat tu lan thanh dan no nho.
+      if (isNthShot && frame?.chargedSplash) {
+        bullet.isExplosive = true;
+        bullet.explosiveRadius = 80;
+      }
+      // Sung May A: dan no (khi nong nong, hoac luon tu Lv3).
+      const er = frame?.explosiveRounds;
+      if (er && config.type === WeaponType.MINIGUN && (!er.whenHot || weapon.heatLevel >= 0.7)) {
+        bullet.isExplosive = true;
+        bullet.explosiveRadius = er.radius;
+        if (er.fire) bullet.burnOnHit = true;
+      }
       bullet.isOvercharged = isOvercharged;
       if (isOvercharged) {
         bullet.speed *= 1.18;
@@ -497,6 +604,7 @@ export class Player {
       bullets.push(bullet);
     }
 
+    this.lastShotAtMs = performance.now();
     return {
       bullets,
       isRailgunShot: false,
@@ -506,6 +614,8 @@ export class Player {
       isAwakened,
       isOvercharged,
       shotCounter: weapon.shotCounter,
+      frame,
+      frameId,
     };
   }
 
@@ -522,7 +632,10 @@ export class Player {
   accMult = 1;
   /** How wide the cone is right now as a multiple of the gun's spread: tight when planted and calm */
   spreadMult(): number {
-    return (0.3 + this.bloom + (this.isMoving ? 0.55 : 0) + this.aimShake) * this.accMult;
+    // Luc Doi A: khong mat chinh xac khi chay (A4: vua chay vua ban nhu dung yen).
+    const frame = this.activeFrameStats();
+    const steady = frame?.accurateWhileMoving || frame?.fullMoveFire;
+    return (0.3 + this.bloom + (this.isMoving && !steady ? 0.55 : 0) + this.aimShake) * this.accMult;
   }
 
   /** World units of the body under water (tidal maps) */

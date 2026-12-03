@@ -1,4 +1,5 @@
 import { WeaponConfig, WeaponType, Infusion } from './types';
+import type { FrameCombatStats } from './frame_effects';
 
 export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
   [WeaponType.PISTOL]: {
@@ -260,6 +261,10 @@ export class WeaponInstance {
   isUnlocked: boolean = false;
   /** Element fused in at the workbench (Bến Đầu Nguồn); every bullet carries it */
   infusion: Infusion | null = null;
+  /** Huong C phase 2: so khung roguelite da phan giai (tu runFrames) — null
+   *  = khung chua co pick nao (so goc). Player gan lai moi khi runFrames
+   *  doi (draft/pick) roi goi applyStats() de tinh lai config. */
+  frameStats: FrameCombatStats | null = null;
   readonly maxUpgradeLevel: number = 5;
 
   fireCooldown: number = 0;
@@ -336,15 +341,21 @@ export class WeaponInstance {
     return true;
   }
 
-  /** Rebuild config from the base and the stat work */
+  /** Rebuild config from the base and the stat work.
+   *  Huong C phase 2: so khung (frameStats) ap SAU so shop — mult* nhan don
+   *  tren so da co shop, set* ghi de (vd setMagazine 24 thay 6x1,5). */
   applyStats() {
     const s = this.stats;
     const b = this.base;
     const c = this.config;
-    c.magazineSize = Math.max(1, Math.round(b.magazineSize * (1 + s.MAG * 0.15)));
-    c.reloadTime = b.reloadTime * (1 - s.RLD * 0.1);
+    const f = this.frameStats;
+    c.magazineSize =
+      f?.magSet != null
+        ? f.magSet
+        : Math.max(1, Math.round(b.magazineSize * (1 + s.MAG * 0.15) * (f?.magMult ?? 1) + (f?.magAdd ?? 0)));
+    c.reloadTime = f?.reloadSet != null ? f.reloadSet : b.reloadTime * (1 - s.RLD * 0.1) * (f?.reloadMult ?? 1);
     c.spread = b.spread * (1 - s.ACC * 0.12);
-    c.range = b.range * (1 + s.RNG * 0.1);
+    c.range = f?.rangeSet != null ? f.rangeSet : b.range * (1 + s.RNG * 0.1) * (f?.rangeMult ?? 1);
     c.bulletSpeed = b.bulletSpeed * (1 + s.RNG * 0.1);
   }
 

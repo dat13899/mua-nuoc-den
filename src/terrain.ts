@@ -418,7 +418,7 @@ export class TerrainManager {
     return strike;
   }
 
-  addFireZone(x: number, y: number, radius: number = 95, duration: number = 5.5, dps: number = 48): FireZone {
+  addFireZone(x: number, y: number, radius: number = 95, duration: number = 5.5, dps: number = 48, slow: number = 0): FireZone {
     const fire: FireZone = {
       id: this.nextId++,
       x,
@@ -428,6 +428,7 @@ export class TerrainManager {
       maxDuration: duration,
       dps,
       tickTimer: 0,
+      slow: slow > 0 ? slow : undefined,
     };
     this.fireZones.push(fire);
     return fire;

@@ -26,6 +26,30 @@ import { OPERATOR_CATALOG, getOperatorById } from './operators';
 import { ACHIEVEMENTS } from './achievements';
 import { TACTICAL_ICONS } from './icons';
 import { classifyChatKind, type ChatKind, type ChatTab } from './chat_kind';
+import { findOwnedFrame } from './weapon_frames';
+import { frameXpProgress, WEAPON_TO_FRAME, weaponIndexForFrame } from './frame_effects';
+
+/** 1 la trong dialog chon khung/len cap (Huong C phase 2) — dung chung cho
+ *  ca draft hoang hon va dialog len cap sung. */
+export interface FramePickCard {
+  /** Id tra ve onPick: frameId (draft) hoac nhanh 'A'|'B'|'C' (len cap). */
+  id: string;
+  icon: string;
+  tag: string;
+  name: string;
+  description: string;
+  /** Dong phu duoi mo ta (vd "Đã mở bằng Hồn — không tốn thêm"). */
+  foot?: string;
+  /** Canh bao (vd nhanh crowd: "Mạnh vs bầy, yếu vs boss."). */
+  warn?: string;
+}
+
+export interface FramePickDialogOptions {
+  title: string;
+  badge: string;
+  subtitle: string;
+  cards: FramePickCard[];
+}
 
 /** GĐ3: 1 hang trong bang dan lang. */
 export interface FolkRow {
@@ -196,18 +220,32 @@ export class UIController {
   private skillCharms: HTMLElement;
   private skillDiaNames: HTMLElement[];
   private skillDias: HTMLButtonElement[];
+  private skillDiaNums: (Text | null)[];
   private controlsPanel: HTMLElement;
   private controlsList: HTMLElement;
 
   private weaponSlots: HTMLElement[];
   private slotNames: HTMLElement[];
   private slotAmmos: HTMLElement[];
+  private slotXps: HTMLElement[];
+  private slotKeys: HTMLElement[];
+  /** Huy hieu Lv goc tren-phai o sung (slot-name bi river-hud an). */
+  private slotLvs: HTMLElement[];
+  /** Thanh XP + chu XP cua sung dang cam (trong .cap, desktop). */
+  private frameXpFill: HTMLElement;
+  private frameXpText: HTMLElement;
 
   private startDialog: HTMLDialogElement;
   private labDialog: HTMLDialogElement;
   private codexDialog: HTMLDialogElement;
   private settingsDialog: HTMLDialogElement;
   private perkDialog: HTMLDialogElement;
+  /** Huong C phase 2: dialog dung chung cho draft hoang hon + len cap sung. */
+  private framePickDialog: HTMLDialogElement;
+  private framePickGrid: HTMLElement;
+  private framePickTitle: HTMLElement;
+  private framePickBadge: HTMLElement;
+  private framePickSubtitle: HTMLElement;
   private armoryDialog: HTMLDialogElement;
   private folkDialog: HTMLDialogElement;
   private rogueDialog: HTMLDialogElement;
@@ -330,6 +368,9 @@ export class UIController {
     this.skillCharms = this.el('skillCharms');
     this.skillDiaNames = [0, 1, 2, 3].map((i) => this.el('skillDiaName' + i));
     this.skillDias = Array.from(document.querySelectorAll('.dia[data-slot]')) as HTMLButtonElement[];
+    // Huong C phase 2: so thu tu tren o kim cuong (text node dau tien trong
+    // <span>) — doi theo phim cua sung dang hien (sung dang cam + 3 ke).
+    this.skillDiaNums = this.skillDias.map((d) => d.querySelector('span')?.firstChild as Text | null);
     this.controlsPanel = this.el('controlsPanel');
     // Audit6-fix-ui (R-D#4): vung cuon that la .controls-list (panel gio la
     // flex column, overflow hidden) — lang nghe scroll tren list.
@@ -355,12 +396,22 @@ export class UIController {
     });
     this.slotNames = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => this.el(`slotName${i}`));
     this.slotAmmos = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => this.el(`slotAmmo${i}`));
+    this.slotXps = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => this.el(`slotXp${i}`));
+    this.slotLvs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => this.el(`slotLv${i}`));
+    this.slotKeys = Array.from(document.querySelectorAll('.weapon-slot .slot-key')) as HTMLElement[];
+    this.frameXpFill = this.el('frameXpFill');
+    this.frameXpText = this.el('frameXpText');
 
     this.startDialog = this.el('startDialog') as HTMLDialogElement;
     this.labDialog = this.el('labDialog') as HTMLDialogElement;
     this.codexDialog = this.el('codexDialog') as HTMLDialogElement;
     this.settingsDialog = this.el('settingsDialog') as HTMLDialogElement;
     this.perkDialog = this.el('perkDialog') as HTMLDialogElement;
+    this.framePickDialog = this.el('framePickDialog') as HTMLDialogElement;
+    this.framePickGrid = this.el('framePickGrid');
+    this.framePickTitle = this.el('framePickTitle');
+    this.framePickBadge = this.el('framePickBadge');
+    this.framePickSubtitle = this.el('framePickSubtitle');
     this.armoryDialog = this.el('armoryDialog') as HTMLDialogElement;
     this.folkDialog = this.el('folkDialog') as HTMLDialogElement;
     this.rogueDialog = this.el('rogueDialog') as HTMLDialogElement;
@@ -1117,10 +1168,26 @@ export class UIController {
       this.bossPanel.setAttribute('hidden', '');
     }
 
+    // Huong C phase 2: HUD sung chi hien sung DA CO (theo runFrames, toi
+    // da 6 o) — cap khung (Lv) + thanh XP cua sung dang cam.
+    const owned = player.runFrames.ownedFrames;
+    const activeFrameId = WEAPON_TO_FRAME[player.activeWeapon.config.type];
+    const activeOwned = activeFrameId ? findOwnedFrame(player.runFrames, activeFrameId) : undefined;
+    const activeLv = activeOwned?.level ?? 1;
     const activeW = player.activeWeapon;
-    const lvTag = activeW.isAwakened ? ` ★ ${activeW.getAwakeningName()}` : activeW.upgradeLevel > 1 ? ` LV.${activeW.upgradeLevel}` : '';
+    const lvTag = activeLv >= 5 ? ' ★ THỨC TỈNH' : activeLv > 1 ? ` · Lv.${activeLv}` : '';
     const infTag = activeW.infusion ? (activeW.infusion === 'FIRE' ? ' 🔥' : activeW.infusion === 'SHOCK' ? ' ⚡' : ' 💥') : '';
     this.setCachedText('wName', this.activeWeaponName, `${activeW.config.name}${lvTag}${infTag}`);
+    // Thanh XP khung dang cam (trong .cap, desktop; man thap .cap an).
+    if (activeOwned) {
+      const xp = frameXpProgress(activeOwned.level, activeOwned.xpKills);
+      const pctStr = `${xp.pct.toFixed(1)}%`;
+      if (this.lastHudCache['frameXpW'] !== pctStr) {
+        this.lastHudCache['frameXpW'] = pctStr;
+        this.frameXpFill.style.width = pctStr;
+      }
+      this.setCachedText('frameXpText', this.frameXpText, xp.maxed ? 'Lv.5 · TỐI ĐA' : `Lv.${activeOwned.level} · ${xp.cur}/${xp.need} XP`);
+    }
     const reserveStr = activeW.reserveAmmo === Infinity ? '∞' : String(activeW.reserveAmmo);
     // Đạn / độ bền súng rõ hơn trên HUD: đạn còn ít hoặc nòng sắp kẹt vì nóng thì hiện cảnh báo ngay cạnh số đạn
     const totalAmmo = activeW.currentAmmo + (activeW.reserveAmmo === Infinity ? 9999 : activeW.reserveAmmo);
@@ -1135,44 +1202,88 @@ export class UIController {
         : `${activeW.currentAmmo} / ${reserveStr}${ammoWarn}${silverTag}`;
     this.setCachedText('ammo', this.activeAmmoText, ammoText);
 
-    player.weapons.forEach((w, i) => {
+    // Dock sung: o i = khung da co thu i (theo thu tu draft); an cac o
+    // thua — chi toi da 6 o, khong hien 12 o co dinh nhu cu.
+    const curPos = Math.max(0, owned.findIndex((f) => f.frameId === activeFrameId));
+    for (let i = 0; i < this.weaponSlots.length; i++) {
       const slotEl = this.weaponSlots[i];
-      if (!slotEl) return;
+      if (!slotEl) continue;
+      const ownedFrame = owned[i];
+      if (!ownedFrame) {
+        slotEl.style.display = 'none';
+        continue;
+      }
+      slotEl.style.display = '';
+      const w = player.weapons[weaponIndexForFrame(ownedFrame.frameId)];
       const rogueId = rogueGunIdForWeapon(w.config.type);
-      slotEl.classList.toggle('active', i === player.currentWeaponIndex);
-      slotEl.classList.toggle('locked', !w.isUnlocked);
-      slotEl.classList.toggle('awakened', w.isAwakened);
+      slotEl.classList.toggle('active', i === curPos);
+      slotEl.classList.toggle('locked', false);
+      slotEl.classList.toggle('awakened', ownedFrame.level >= 5);
       // Audit2 3.3: o sung Hon co vien tim de phan biet voi sung thuong
       // (truoc day icon giong het, chi khac nhan gia Hon).
       slotEl.classList.toggle('rogue', rogueId !== undefined);
 
+      const keyEl = this.slotKeys[i];
+      if (keyEl) this.setCachedText(`slotKey${i}`, keyEl, String(i + 1).padStart(2, '0'));
+      // Huy hieu Lv goc tren-phai (chi hien khi Lv>1; rong thi CSS :empty an).
+      const lvEl = this.slotLvs[i];
+      if (lvEl) this.setCachedText(`slotLv${i}`, lvEl, ownedFrame.level > 1 ? `Lv${ownedFrame.level}` : '');
+      // Icon theo khung that o vi tri nay (thu tu draft doi theo run).
+      if (this.lastHudCache[`slotIcon${i}`] !== ownedFrame.frameId) {
+        this.lastHudCache[`slotIcon${i}`] = ownedFrame.frameId;
+        const img = slotEl.querySelector('img.gun-img') as HTMLImageElement | null;
+        const url = weaponIcons[w.config.type];
+        if (img && url) img.src = url;
+      }
       const nameEl = this.slotNames[i];
       if (nameEl) {
         const short = w.config.shortName;
-        this.setCachedText(`slotName${i}`, nameEl, w.upgradeLevel > 1 ? `${short}·${w.upgradeLevel}` : short);
+        this.setCachedText(`slotName${i}`, nameEl, ownedFrame.level > 1 ? `${short}·Lv${ownedFrame.level}` : short);
       }
-
       const ammoEl = this.slotAmmos[i];
       if (ammoEl) {
         const res = w.reserveAmmo === Infinity ? '∞' : w.reserveAmmo;
-        const label = w.isUnlocked ? `${w.currentAmmo}/${res}` : rogueId ? `${ROGUE_GUN_COSTS[rogueId]} HỒN` : `${w.config.cost}`;
-        this.setCachedText(`slot${i}`, ammoEl, label);
+        this.setCachedText(`slot${i}`, ammoEl, `${w.currentAmmo}/${res}`);
       }
-      // H5: o thoi banh skill (slot 0-3) — active + ten (khoa thi hien gia
-      // nhu o dock) + mo khi khoa.
-      if (i < 4) {
-        const dia = this.skillDias[i];
-        if (dia) {
-          dia.classList.toggle('active', i === player.currentWeaponIndex);
-          dia.classList.toggle('locked', !w.isUnlocked);
-        }
-        const diaName = this.skillDiaNames[i];
-        if (diaName) {
-          const diaLabel = w.isUnlocked ? w.config.shortName : rogueId ? `${ROGUE_GUN_COSTS[rogueId]} HỒN` : `${w.config.cost}`;
-          this.setCachedText(`diaName${i}`, diaName, diaLabel);
+      const xpEl = this.slotXps[i];
+      if (xpEl) {
+        const xp = frameXpProgress(ownedFrame.level, ownedFrame.xpKills);
+        const pctStr = `${xp.pct.toFixed(1)}%`;
+        if (this.lastHudCache[`slotXpW${i}`] !== pctStr) {
+          this.lastHudCache[`slotXpW${i}`] = pctStr;
+          xpEl.style.width = pctStr;
         }
       }
-    });
+    }
+
+    // H5: o thoi banh skill — Huong C phase 2: o j = sung dang cam + 3
+    // sung ke (xoay vong theo thu tu draft); so tren o = phim 1-6 cua sung
+    // do (khong phai 1-4 co dinh nhu cu).
+    const n = owned.length;
+    for (let j = 0; j < 4; j++) {
+      const dia = this.skillDias[j];
+      if (!dia) continue;
+      const diaName = this.skillDiaNames[j];
+      if (j >= n) {
+        dia.classList.toggle('active', false);
+        dia.classList.toggle('locked', true);
+        if (diaName) this.setCachedText(`diaName${j}`, diaName, '—');
+        continue;
+      }
+      const pos = (curPos + j) % n;
+      const of = owned[pos];
+      const w = player.weapons[weaponIndexForFrame(of.frameId)];
+      dia.classList.toggle('active', j === 0);
+      dia.classList.toggle('locked', false);
+      const num = this.skillDiaNums[j];
+      if (num && num.textContent !== String(pos + 1)) num.textContent = String(pos + 1);
+      const title = `Đổi súng [${pos + 1}]`;
+      if (this.lastHudCache[`diaTitle${j}`] !== title) {
+        this.lastHudCache[`diaTitle${j}`] = title;
+        dia.title = title;
+      }
+      if (diaName) this.setCachedText(`diaName${j}`, diaName, w.config.shortName);
+    }
   }
 
   /** H1: cap nhat thanh EXP full-width. An toan khi du lieu chua co (gia
@@ -1772,6 +1883,44 @@ export class UIController {
     }
 
     this.openDialog(this.perkDialog);
+  }
+
+  /**
+   * Huong C phase 2: dialog chon 1 trong 3 la — dung chung cho draft hoang
+   * hon (onPick nhan frameId) va len cap sung (onPick nhan nhanh A/B/C).
+   * Tai dung kieu the perk (perk-grid / perk-option-btn) de khoi them CSS.
+   */
+  openFramePickDialog(opts: FramePickDialogOptions, onPick: (id: string) => void) {
+    this.setCachedText('framePickTitle', this.framePickTitle, opts.title);
+    this.setCachedText('framePickBadge', this.framePickBadge, opts.badge);
+    this.setCachedText('framePickSubtitle', this.framePickSubtitle, opts.subtitle);
+    const grid = this.framePickGrid;
+    grid.innerHTML = '';
+
+    for (const card of opts.cards) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'perk-option-btn';
+      btn.innerHTML = `
+        <div class="perk-top">
+          <span class="tac-ico teal">${card.icon || TACTICAL_ICONS.ult}</span>
+          <span class="perk-tag">${card.tag}</span>
+        </div>
+        <div class="perk-name">${card.name}</div>
+        <div class="perk-desc">${card.description}</div>
+        ${card.warn ? `<div class="perk-desc" style="color:#f87171">⚠ ${card.warn}</div>` : ''}
+        ${card.foot ? `<div class="perk-desc">${card.foot}</div>` : ''}
+      `;
+      btn.addEventListener('click', () => {
+        this.closeDialog(this.framePickDialog, 'picked');
+        this.framePickDialog.returnValue = '';
+        this.focusCanvas();
+        onPick(card.id);
+      });
+      grid.appendChild(btn);
+    }
+
+    this.openDialog(this.framePickDialog);
   }
 
   private armoryTab: 'GUN' | 'MELEE' | 'GEAR' | 'BAG' | 'CHAR' = 'GUN';

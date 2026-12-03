@@ -91,6 +91,7 @@ assert.deepEqual([[0, 1], [19, 1], [20, 2], [49, 2], [50, 3], [99, 3], [100, 4],
   const s1 = F.addFrameKillXp(s0, 'LUC', 10);
   assert.equal(s0.ownedFrames[0].xpKills, 0, 'addFrameKillXp khong sua state cu');
   assert.equal(s1.ownedFrames[0].xpKills, 20, '10 kill duoi Lv.3 = 20 XP (x2)');
+  assert.equal(s1.ownedFrames[0].kills, 10, 'kills dem dung so kill that (khong nhan x2) — phase 2: hien "da ha N con"');
   const s2 = F.addFrameKillXp(s1, 'LUC', 15);
   assert.equal(s2.ownedFrames[0].xpKills, 50, '15 kill nua = +30 XP (van x2, tong 50)');
   assert.equal(F.addFrameKillXp(s2, 'TRUONG', 10), s2, 'kill voi khung chua co tra ve state cu');

@@ -268,6 +268,9 @@ export interface FireZone {
   maxDuration: number;
   dps: number;
   tickTimer: number;
+  /** Huong C phase 2: vung dau (Phun Dau B) — quai trong vung cham lai
+   *  (ti le toc con lai 1 - slow, vd slow 0,4 = cham 40%). */
+  slow?: number;
 }
 
 export interface AcidProjectile {

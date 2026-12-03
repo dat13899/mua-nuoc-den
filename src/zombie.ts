@@ -1,5 +1,6 @@
 import { FOLK, renderFolkBoss, type FolkState } from './folk_bosses';
 import { ZombieConfig, ZombieType, EliteAffix, BossVariant, AdaptKind } from './types';
+import type { WeaponFrameId } from './types';
 import { GameAssets } from './assets';
 import { renderWadeOverlay } from './delta_render';
 import { VerletChain } from './kinematics';
@@ -336,6 +337,24 @@ export class Zombie {
   freezeTimer: number = 0;
   stunTimer: number = 0;
 
+  /** Huong C phase 2: dot tu nhanh sung (lua/doc) — cung element lay dps
+   *  manh nhat, khong cong don. Game tru dot moi khung (updateZombies). */
+  dotDps: number = 0;
+  dotTimer: number = 0;
+  dotElement: 'fire' | 'poison' | null = null;
+  dotSpread: boolean = false;
+  dotTickT: number = 0;
+  dotTextT: number = 0;
+  /** Lam cham nhe (doc No B5, vung dau): toc x slowMult trong slowTimer. */
+  slowTimer: number = 0;
+  slowMult: number = 1;
+  /** Khung sung cua nguoi choi gay sat thuong gan nhat — de tinh kill XP
+   *  khung khi quai chet (ke ca chet do dot/no sau do, trong 5s). */
+  lastGunFrameId: WeaponFrameId | null = null;
+  lastGunHitAtMs: number = 0;
+  /** Da cong kill XP khung cho cai chet nay chua (phong goi 2 lan). */
+  gunKillCredited: boolean = false;
+
   knockbackX: number = 0;
   knockbackY: number = 0;
 
@@ -460,6 +479,28 @@ export class Zombie {
 
   applyStun(duration: number) {
     this.stunTimer = Math.max(this.stunTimer, duration);
+  }
+
+  /** Huong C phase 2: gan dot — cung element chi giu dps manh nhat (khong
+   *  cong don); dot manh hon thay the, dot yeu hon chi noi thoi gian. */
+  applyDot(dps: number, durationSec: number, element: 'fire' | 'poison', spread: boolean = false) {
+    if (this.dotElement === element && dps < this.dotDps) {
+      this.dotTimer = Math.max(this.dotTimer, durationSec);
+      return;
+    }
+    this.dotDps = dps;
+    this.dotTimer = Math.max(this.dotTimer, durationSec);
+    this.dotElement = element;
+    this.dotSpread = this.dotSpread || spread;
+    this.dotTickT = Math.min(this.dotTickT, 0.25);
+  }
+
+  /** Lam cham: toc nhan mult trong durationSec (vd 0,7 = cham 30%). */
+  applySlow(mult: number, durationSec: number) {
+    if (durationSec > this.slowTimer) {
+      this.slowTimer = durationSec;
+      this.slowMult = Math.min(this.slowMult, mult);
+    }
   }
 
   update(
@@ -844,15 +885,16 @@ export class Zombie {
     return result;
   }
 
-  applyKnockback(angle: number, force: number) {
+  applyKnockback(angle: number, force: number, bypassResistance: boolean = false) {
     const resistance =
-      this.type === ZombieType.BOSS ? 0.08
+      bypassResistance ? 1.0
+      : this.type === ZombieType.BOSS ? 0.08
       : this.type === ZombieType.TANK || this.affix === 'ARMORED' || (this.type === ZombieType.CHARGER && this.chargeState === 2) ? 0.25 : 1.0;
     this.knockbackX += Math.cos(angle) * force * resistance;
     this.knockbackY += Math.sin(angle) * force * resistance;
   }
 
-  takeDamage(amount: number, hitAngle?: number, knockbackForce: number = 0): boolean {
+  takeDamage(amount: number, hitAngle?: number, knockbackForce: number = 0, knockbackBypass: boolean = false): boolean {
     if (this.isDead) return false;
 
     if (this.untargetable) return false;
@@ -869,7 +911,7 @@ export class Zombie {
     }
 
     if (hitAngle !== undefined && knockbackForce > 0) {
-      this.applyKnockback(hitAngle, knockbackForce);
+      this.applyKnockback(hitAngle, knockbackForce, knockbackBypass);
     }
 
     if (this.health <= 0) {

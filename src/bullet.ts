@@ -1,4 +1,6 @@
 import { WeaponConfig, Infusion, AIM_HEIGHT } from './types';
+import type { FrameCombatStats } from './frame_effects';
+import type { WeaponFrameId } from './types';
 
 export class Bullet {
   x: number;
@@ -31,6 +33,13 @@ export class Bullet {
   isOvercharged: boolean = false;
   isDragonBreath: boolean = false;
   bouncesLeft: number = 0;
+  /** Huong C phase 2: khung sung da ban vien nay (de tinh kill XP + hieu
+   *  ung nhanh luc trung dich). null = dan khong phai cua nguoi choi
+   *  (thap sung...) — khong tinh XP khung. */
+  frame: FrameCombatStats | null = null;
+  frameId: WeaponFrameId | null = null;
+  /** Dan no co lua (Sung May A5): trung dich thi dot chay. */
+  burnOnHit: boolean = false;
 
   pierceLeft: number = 0;
   /** Damage at the muzzle; past 55% of its range a bullet loses up to half of it */
