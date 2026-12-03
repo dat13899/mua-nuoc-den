@@ -937,16 +937,24 @@ export class DeltaWorld {
     const px = new Uint32Array(img.data.buffer);
     const rgb = (hex: number) => 0xff000000 | ((hex & 0xff) << 16) | (hex & 0xff00) | ((hex >> 16) & 0xff);
 
-    const BED = [rgb(0x2e281f), rgb(0x3a3227)];
-    const MUD = [rgb(0x5a4430), rgb(0x67503a), rgb(0x4d3a29)];
-    const SILT = [rgb(0x7a6a45), rgb(0x6c6a3c)];
-    const GRASS = [rgb(0x3f6b34), rgb(0x4f7d3b), rgb(0x5d8c43), rgb(0x76a34f)];
-    const YARD = [rgb(0x8c7452), rgb(0x7d6748), rgb(0x9a8360)];
-    const PATH = [rgb(0x95795a), rgb(0x806849)];
-    const PATH_EDGE = rgb(0x5f4e37);
-    const BANK = rgb(0x4e3a26);
-    const BANK_DARK = rgb(0x3a2b1c);
-    const BANK_ROOT = rgb(0x2a1f15);
+    // P15 phase 3: nen tram xuong — moi tong giam bao hoa 15-25% (do HSL),
+    // chi dung mau DA CO trong src/ (trung tinh audit_palette, khong mau moi).
+    // Tai su dung literal: #6a5a42 (MUD[1]/SILT[1]/PATH_EDGE), #7a6a4a
+    // (SILT[0]/YARD[1]/PATH[1]), #8a7a5a (YARD[0]/PATH[0]), #4a3a2a (MUD[2]/BANK).
+    // Ngoai le co ghi chu: BED[1] -6%, MUD[2] -10%, SILT[0] -12%, YARD[1] -9%,
+    // PATH[1] -11% (khong co mau trung tinh nao giam du 15% o cung do sang);
+    // YARD[2] -29% (vuot nhe); SILT[1] doi hue o-liu 58° -> nau 36°.
+    // Chenh sang 2 tong lien ke giu <= 8 diem (do bang script phase3).
+    const BED = [rgb(0x2b2620), rgb(0x3a3428)];
+    const MUD = [rgb(0x5a4a36), rgb(0x6a5a42), rgb(0x4a3a2a)];
+    const SILT = [rgb(0x7a6a4a), rgb(0x6a5a42)];
+    const GRASS = [rgb(0x4a6a3a), rgb(0x457a40), rgb(0x5a8a4a), rgb(0x7a9a5a)];
+    const YARD = [rgb(0x8a7a5a), rgb(0x7a6a4a), rgb(0x9a8a72)];
+    const PATH = [rgb(0x8a7a5a), rgb(0x7a6a4a)];
+    const PATH_EDGE = rgb(0x6a5a42);
+    const BANK = rgb(0x4a3a2a);
+    const BANK_DARK = rgb(0x33281e);
+    const BANK_ROOT = rgb(0x2a2018);
     /** Scale the brightness of a packed ABGR colour */
     const tint = (c: number, f: number) => {
       const r = Math.min(255, (c & 255) * f) | 0;
