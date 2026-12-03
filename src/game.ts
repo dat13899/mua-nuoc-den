@@ -3155,9 +3155,11 @@ export class Game {
         : this.nightOmens.event === 'TRANG_RAM' ? 'TRĂNG RẰM'
         : this.nightOmens.event === 'TRANG_MAU' ? 'TRĂNG MÁU'
         : 'ĐÊM'
-      : t < 0.15 ? 'SÁNG SỚM'
-      : t < 0.4 ? 'NẮNG NHẸ'
-      : t < 0.5 ? 'NẮNG GẮT'
+      // A12 (user chot 2026-12-03: theo gio) — nhan ban ngay theo hours,
+      // khong theo t: NANG GAT la 11:00-14:00 (trua), khong phai chieu muon.
+      : hours < 8 ? 'SÁNG SỚM'
+      : hours < 11 ? 'NẮNG NHẸ'
+      : hours < 14 ? 'NẮNG GẮT'
       : 'CHẬP TỐI';
     this.ui.dayPill = night
       ? `ĐÊM ${Math.max(1, this.nightNumber)} · ${hh}:${mm} · ${weatherLabel}`
