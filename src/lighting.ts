@@ -2,7 +2,7 @@ import { TerrainManager } from './terrain';
 import { Zombie } from './zombie';
 import { ZombieType, WeatherType, WallProp } from './types';
 import { Bullet } from './bullet';
-import { Camera } from './camera';
+import { Camera, SCENE_MUL } from './camera';
 import { MathUtils } from './math';
 import { snapWorldPx } from './palette';
 
@@ -504,7 +504,7 @@ export class LightingSystem {
 
     // Audit 6.5: zoom 405 khung rong ~2,25x dien tich so voi 270 nen nearbyWalls
     // tang theo — giam tia 42 -> 28 o muc nay (3 band noi suy lai tu bang tia nay).
-    const rayCount = camera.virtualHeight >= 405 ? 28 : 42;
+    const rayCount = camera.virtualHeight >= 405 * SCENE_MUL ? 28 : 42;
     const flashKey = Math.round(px / 16) + ':' + Math.round(py / 16);
     if (!this.flashGrad || this.flashGradKey !== flashKey) {
       const gx = Math.round(px / 16) * 16;

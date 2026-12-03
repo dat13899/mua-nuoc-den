@@ -1,6 +1,6 @@
 import { Player } from './player';
 import { cashDropDecay } from './cash_decay';
-import { Camera } from './camera';
+import { Camera, SCENE_MUL } from './camera';
 import { InputManager } from './input';
 import { TerrainManager, getMapMeta } from './terrain';
 import { SpatialGrid } from './spatial_grid';
@@ -1471,8 +1471,8 @@ export class Game {
     this.sound.setMusicVolume(s.musicVolume ?? 1);
     this.sound.setSfxVolume(s.sfxVolume ?? 1);
     this.shakeScale = s.shakeScale;
-    if (this.camera && this.camera.baseVirtualHeight !== s.viewHeight) {
-      this.camera.baseVirtualHeight = s.viewHeight;
+    if (this.camera && this.camera.baseVirtualHeight !== s.viewHeight * SCENE_MUL) {
+      this.camera.baseVirtualHeight = s.viewHeight * SCENE_MUL;
       this.resizeCanvas();
     }
     this.ui.setBgmButtonState(s.bgmEnabled);

@@ -1,6 +1,13 @@
 import { Vec2 } from './types';
 import { MathUtils } from './math';
 
+/**
+ * Scene resolution multiplier. 1 = old 480x270 scene (1 virtual px = 2 world units).
+ * 2 = 960x540 scene (1 virtual px = 1 world unit), so every sprite drawn at 1 art px = 1 world unit
+ * (the 64x64 hero, zombies, NPCs, the x2-density bakes) shows exactly as drawn. 1080p / 540 = 2, integer.
+ */
+export const SCENE_MUL = 2;
+
 export class Camera {
   x: number = 0;
   y: number = 0;
@@ -15,14 +22,14 @@ export class Camera {
   maxLookAhead: number = 45;
 
   // True Low-Res Pixel Art resolution (~480x270 where 1 virtual px = 2x2 world units)
-  pixelScale: number = 0.5;
-  virtualWidth: number = 480;
-  virtualHeight: number = 270;
+  pixelScale: number = 0.5 * SCENE_MUL;
+  virtualWidth: number = 480 * SCENE_MUL;
+  virtualHeight: number = 270 * SCENE_MUL;
   /**
    * Zoom without mixels: rather than scaling the art, show more or fewer virtual pixels
    * (each still exactly 2x2 world units), so the camera pulls back or leans in.
    */
-  baseVirtualHeight = 270;
+  baseVirtualHeight = 270 * SCENE_MUL;
 
   // Smooth zoom & recoil kick
   zoom: number = 1.0;
@@ -56,7 +63,7 @@ export class Camera {
     // Strict 270p Kingdom Two Crowns-grade virtual vertical height (480x270 on 16:9)
     const aspect = this.viewportWidth / this.viewportHeight;
     this.virtualHeight = this.baseVirtualHeight;
-    this.virtualWidth = Math.max(240, Math.round(this.virtualHeight * aspect));
+    this.virtualWidth = Math.max(240 * SCENE_MUL, Math.round(this.virtualHeight * aspect));
   }
 
   snapTo(x: number, y: number) {

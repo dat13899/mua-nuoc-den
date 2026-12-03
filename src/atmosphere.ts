@@ -2,7 +2,7 @@
 // slanted sun shafts at dawn/dusk and flocks of white herons (cò) with ground shadows.
 // Pure decoration: no gameplay state, everything is derived from time and a few particles.
 
-import { Camera } from './camera';
+import { Camera, SCENE_MUL } from './camera';
 import { getRingFrameSprite, RING_LIFE_S } from './weather';
 
 interface Leaf {
@@ -427,7 +427,7 @@ export class Atmosphere {
         const w = 10 + (i % 3) * 8;
         // Zoom xa (cao > 324): doan tia dai gap doi, buoc gap doi — cung do
         // phu, bot mot nua so goi; 270/324 giu nguyen.
-        const step = viewH > 324 ? 4 : 2;
+        const step = viewH > 324 * SCENE_MUL ? 4 : 2;
         for (let y = 0; y < viewH; y += step) {
           ctx.fillRect(Math.round(base + y * 0.45), y, w, step);
         }

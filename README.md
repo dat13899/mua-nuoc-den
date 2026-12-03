@@ -368,6 +368,8 @@ Các trường hợp tỉ lệ lẻ cần chú ý riêng:
 
 ## 12. Hai hướng sửa và đề xuất
 
+> **QUYẾT ĐỊNH (4/12/2026): chọn B.** Chủ dự án muốn nhân vật giữ đủ 64×64 để có chi tiết và chiều sâu. Đã bật `SCENE_MUL = 2` trong `src/camera.ts`: cảnh 960×540 trên màn 16:9 (720×540 trên 4:3), 1 điểm ảnh cảnh = 1 đơn vị thế giới, nên mọi sprite vẽ 1 điểm = 1 đơn vị (hero 64×64, zombie, NPC, các bake `zoom(2)`) hiện 1:1. Màn 1080p chia đúng ×2. Đã dò: thời gian vẽ 2,6 ms. Mục 11 vì thế đổi nghĩa: sprite vẽ ở 1 điểm = 1 đơn vị là **đúng chuẩn**; thứ cần soát lại là đồ vẽ ở 2 đơn vị/điểm (nền, tile, cỏ, nước) trông thô hơn nhân vật. Cỡ chuẩn nhân vật: vẽ 64×64 thật, cao ~52 điểm.
+
 Phát hiện quan trọng nhất của kiểm kê: **mọi thứ đã được vẽ ở 1 điểm ảnh = 1 đơn vị (khoảng 270 hàm bake và ~100 sheet), chỉ có camera là hiển thị ở 1 điểm ảnh = 2 đơn vị.** Nghĩa là toàn bộ công sức "x2" đã vẽ cho một độ phân giải mà game không có.
 
 ### Hướng A: vẽ lại theo cỡ hiển thị (360×270)

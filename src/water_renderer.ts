@@ -1,3 +1,4 @@
+import { SCENE_MUL } from './camera';
 /**
  * Kingdom Two Crowns-style Scanline Wave Water Reflection System.
  * Renders upright world objects vertically flipped into an offscreen pixel buffer,
@@ -94,7 +95,7 @@ export class WaterReflectionRenderer {
     // luot soft = 405 goi/khung o zoom mac dinh) — con ~135 chinh + ~68
     // soft = ~203. Khong bo han pass vi bong nha san/thuyen tren nuoc van
     // thay duoc.
-    const step = maxScreenY >= 405 ? 4 : this.buffer.height > 324 ? 4 : 2;
+    const step = maxScreenY >= 405 * SCENE_MUL ? 4 : this.buffer.height > 324 * SCENE_MUL ? 4 : 2;
     for (let sy = yStart; sy < yEnd; sy += step) {
       const wave = windSwayQ(time, sy * 0.48, rippleAmp(sy) * windAmp(1), WIND_FREQ_RIPPLE); // P8: rung doc pha gio, bien do tang theo hang
       targetCtx.drawImage(this.buffer, 0, sy, w, step, wave, sy, w, step);

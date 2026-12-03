@@ -1,3 +1,4 @@
+import { SCENE_MUL } from './camera';
 // Far scenery for the river chapters, drawn in screen space before the world: a sky that follows the
 // day cycle (sun or moon on an arc, stars, drifting clouds that darken in storms), a hazy far bank of
 // coconut palms, a band of far river with a passing sampan, and the near bank with stilt houses.
@@ -113,7 +114,7 @@ export function renderRiverBackdrop(
       ctx.fillStyle = css(mix(top, bot, Math.pow((b - 1) / (bands - 1), 1.4)));
       // Zoom xa (cao > 324): checker thua gap doi, moi pixel ao nho hon
       // tren man hinh nen nhin van nhu cu; 270/324 giu nguyen.
-      const ds = viewH > 324 ? 8 : 4;
+      const ds = viewH > 324 * SCENE_MUL ? 8 : 4;
       for (let x = 0; x < viewW; x += ds) ctx.fillRect(x, y0, 2, 1);
       for (let x = ds / 2; x < viewW; x += ds) ctx.fillRect(x, y0 + 1, 2, 1);
     }
