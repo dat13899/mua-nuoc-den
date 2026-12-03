@@ -1,5 +1,7 @@
 import type { SpriteSheetMeta } from './assets';
 import { WeaponInstance } from './weapons';
+import { createInitialRunFrameState } from './weapon_frames';
+import type { RunFrameState } from './weapon_frames';
 import { WeaponType, PlayerModifiers, PerkId, MetaSaveData, OperatorConfig, OperatorId, Vec2 } from './types';
 import { startCashFor, endlessDmgMult } from './bigupdate';
 import { getOperatorById } from './operators';
@@ -89,6 +91,10 @@ export class Player {
 
   weapons: WeaponInstance[] = [];
   currentWeaponIndex: number = 0;
+  /** Huong C phase 1: trang thai khung sung theo run (KHONG luu save).
+   *  Player moi = run moi (startNewRun tao new Player) nen reset tu nhien
+   *  ve chi Luc Cu Lv.1; draft/len cap o phase 2 thao tac tren field nay. */
+  runFrames: RunFrameState = createInitialRunFrameState();
 
   hurtFlashTimer: number = 0;
   muzzleFlashTimer: number = 0;

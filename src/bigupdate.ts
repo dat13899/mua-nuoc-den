@@ -82,7 +82,7 @@ export function defaultVillageSave(): VillageSaveData {
 
 /** Meta moi: 0 Hon, cap hiem 0, chua mo khoa gi */
 export function defaultRogueMeta(): RogueMetaData {
-  return { hon: 0, danger: 0, guns: [], charms: [], equippedCharms: [], dog: [], bestNight: 0, offeredBlessing: null, titles: [], dmgBonus: 0, milestone30Shown: false };
+  return { hon: 0, danger: 0, guns: [], charms: [], equippedCharms: [], dog: [], bestNight: 0, offeredBlessing: null, titles: [], dmgBonus: 0, milestone30Shown: false, unlockedFrames: [], permanentMods: [] };
 }
 
 /** Cong trinh moi xay: day HP, cap 1 */
@@ -191,6 +191,35 @@ export function normalizeRogueMeta(raw: unknown): RogueMetaData {
   d.titles = Array.isArray(raw.titles) ? raw.titles.filter((t): t is string => typeof t === 'string') : [];
   d.dmgBonus = Math.max(0, intOr(raw.dmgBonus, 0));
   d.milestone30Shown = raw.milestone30Shown === true;
+  // Huong C phase 1 (save v4): khung Hon da mo. Map 1:1 tu guns cu — phai
+  // HOP NHAT ca 2 nguon: save v3 khong co unlockedFrames (suy ra tu guns),
+  // save v4 co ca 2 (guns giu de tuong thich nguoc). Ban do 4 muc nay la
+  // ban sao cua ROGUE_GUN_TO_FRAME o weapon_frames.ts (khong import value
+  // tu do de tranh vong tron + giu bigupdate.ts load duoc o check strip-only);
+  // check_weapon_c_save.ts khang dinh 2 ban do khop nhau.
+  const ROGUE_GUN_TO_FRAME_V4: Record<string, string> = {
+    SUNG_SAN: 'SAN',
+    SUNG_TRUONG: 'TIA',
+    LUC_DOI: 'LUC_DOI',
+    NO_LIEN_THANH: 'NO',
+  };
+  const fromGuns = d.guns
+    .map((g) => ROGUE_GUN_TO_FRAME_V4[g])
+    .filter((f): f is string => typeof f === 'string');
+  const listed = Array.isArray(raw.unlockedFrames)
+    ? raw.unlockedFrames.filter((f): f is string => typeof f === 'string' && Object.values(ROGUE_GUN_TO_FRAME_V4).includes(f))
+    : [];
+  const seenFrames = new Set<string>();
+  d.unlockedFrames = [...fromGuns, ...listed].filter((f) => {
+    if (seenFrames.has(f)) return false;
+    seenFrames.add(f);
+    return true;
+  }) as RogueMetaData['unlockedFrames'];
+  // Mod vinh vien mo dau (phase sau dinh nghia danh sach): chi giu chuoi
+  // khong rong, bo trung lap; mac dinh [].
+  d.permanentMods = Array.isArray(raw.permanentMods)
+    ? [...new Set(raw.permanentMods.filter((m): m is string => typeof m === 'string' && m !== ''))]
+    : [];
   return d;
 }
 
@@ -563,13 +592,24 @@ export function isRogueCharmEquipped(meta: RogueMetaData, id: RogueCharmId): boo
   return meta.equippedCharms.includes(id);
 }
 
-/** Mua súng bằng Hồn: chưa có + đủ Hồn thì trừ và thêm vào kho, trả true; không thì false. */
+/** Mua súng bằng Hồn: chưa có + đủ Hồn thì trừ và thêm vào kho, trả true; không thì false.
+ * Huong C phase 1: dong bo them khung moi vao unlockedFrames (map 1:1). */
 export function buyRogueGun(meta: RogueMetaData, id: RogueGunId): boolean {
   if (meta.guns.includes(id)) return false;
   const cost = ROGUE_GUN_COSTS[id];
   if (meta.hon < cost) return false;
   meta.hon -= cost;
   meta.guns.push(id);
+  const frame: Record<RogueGunId, RogueMetaData['unlockedFrames'][number]> = {
+    SUNG_SAN: 'SAN',
+    SUNG_TRUONG: 'TIA',
+    LUC_DOI: 'LUC_DOI',
+    NO_LIEN_THANH: 'NO',
+  };
+  const frameId = frame[id];
+  // Phong thu: meta dung tay (khong qua default/normalize) co the thieu truong v4.
+  if (!Array.isArray(meta.unlockedFrames)) meta.unlockedFrames = [];
+  if (!meta.unlockedFrames.includes(frameId)) meta.unlockedFrames.push(frameId);
   return true;
 }
 
