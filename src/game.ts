@@ -17885,6 +17885,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     for (let i = this.zombies.length - 1; i >= 0; i--) {
       const z = this.zombies[i];
       if (z.isDead) {
+        // Redraw-chars: giu xac 0,6s de chay hang die roi moi xoa.
+        if (z.deathTimer > 0) {
+          z.deathTimer = Math.max(0, z.deathTimer - dt);
+          z.animClock += dt;
+          continue;
+        }
         const lastIdx = this.zombies.length - 1;
         if (i !== lastIdx) this.zombies[i] = this.zombies[lastIdx];
         this.zombies.pop();

@@ -215,33 +215,36 @@ export class GameAssets {
       PYRO: loadSheet('/assets/pixel/op_pyro.png', 28, 28, 12, 1),
       PHANTOM: loadSheet('/assets/pixel/op_phantom.png', 28, 28, 12, 1),
     };
-    // Zombie v2 ve tay: sheet 64x64 (5x1: idle x2, di/bo x2, tan cong x1) — ve 1:1 nhu hero v10
-    const zombieV2 = (src: string): SpriteSheetMeta => loadSheet(src, 64, 64, 5, 1, () => this.finishZombieSheets());
+    // Zombie redraw-chars: sheet 64x64, 6 cot x 8 hang (idle x2, walk x4,
+    // attack x4 hitFrame 2, hurt x1, stun x2, die x5, emerge x4, special x4).
+    // Boss redraw-chars: sheet 128x128, 8 cot x 21 hang (H3: S/E/N x 7 hang).
+    const zombieV3 = (src: string): SpriteSheetMeta => loadSheet(src, 64, 64, 6, 8, () => this.finishZombieSheets());
+    const bossV3 = (src: string): SpriteSheetMeta => loadSheet(src, 128, 128, 8, 21, () => this.finishZombieSheets());
     this.pixelZombieSheets = {
-      [ZombieType.WALKER]: zombieV2('/assets/pixel/zom_walker.png'),
-      [ZombieType.RUNNER]: zombieV2('/assets/pixel/zom_runner.png'),
-      [ZombieType.TANK]: zombieV2('/assets/pixel/zom_tank.png'),
-      [ZombieType.EXPLODER]: zombieV2('/assets/pixel/zom_exploder.png'),
-      [ZombieType.SPITTER]: zombieV2('/assets/pixel/zom_spitter.png'),
-      [ZombieType.STALKER]: zombieV2('/assets/pixel/zom_stalker.png'),
-      [ZombieType.SUMMONER]: zombieV2('/assets/pixel/zom_summoner.png'),
-      [ZombieType.SWIMMER]: zombieV2('/assets/pixel/zom_swimmer.png'),
-      [ZombieType.GRABBER]: zombieV2('/assets/pixel/zom_grabber.png'),
-      [ZombieType.DIVER]: zombieV2('/assets/pixel/zom_diver.png'),
-      [ZombieType.CLIMBER]: zombieV2('/assets/pixel/zom_climber.png'),
-      [ZombieType.BURROWER]: zombieV2('/assets/pixel/zom_burrower.png'),
-      [ZombieType.WISP]: zombieV2('/assets/pixel/zom_wisp.png'),
-      [ZombieType.CHARGER]: zombieV2('/assets/pixel/zom_charger.png'),
-      [ZombieType.THROWER]: zombieV2('/assets/pixel/zom_thrower.png'),
-      [ZombieType.LEECHER]: zombieV2('/assets/pixel/zom_leecher.png'),
-      [ZombieType.SLAMMER]: zombieV2('/assets/pixel/zom_slammer.png'),
-      [ZombieType.BLINDER]: zombieV2('/assets/pixel/zom_blinder.png'),
-      [ZombieType.SCREAMER]: zombieV2('/assets/pixel/zom_screamer.png'),
-      [ZombieType.MENDER]: zombieV2('/assets/pixel/zom_mender.png'),
-      [ZombieType.BOSS]: zombieV2('/assets/pixel/boss_tyrant.png'),
+      [ZombieType.WALKER]: zombieV3('/assets/pixel/zom_walker.png'),
+      [ZombieType.RUNNER]: zombieV3('/assets/pixel/zom_runner.png'),
+      [ZombieType.TANK]: zombieV3('/assets/pixel/zom_tank.png'),
+      [ZombieType.EXPLODER]: zombieV3('/assets/pixel/zom_exploder.png'),
+      [ZombieType.SPITTER]: zombieV3('/assets/pixel/zom_spitter.png'),
+      [ZombieType.STALKER]: zombieV3('/assets/pixel/zom_stalker.png'),
+      [ZombieType.SUMMONER]: zombieV3('/assets/pixel/zom_summoner.png'),
+      [ZombieType.SWIMMER]: zombieV3('/assets/pixel/zom_swimmer.png'),
+      [ZombieType.GRABBER]: zombieV3('/assets/pixel/zom_grabber.png'),
+      [ZombieType.DIVER]: zombieV3('/assets/pixel/zom_diver.png'),
+      [ZombieType.CLIMBER]: zombieV3('/assets/pixel/zom_climber.png'),
+      [ZombieType.BURROWER]: zombieV3('/assets/pixel/zom_burrower.png'),
+      [ZombieType.WISP]: zombieV3('/assets/pixel/zom_wisp.png'),
+      [ZombieType.CHARGER]: zombieV3('/assets/pixel/zom_charger.png'),
+      [ZombieType.THROWER]: zombieV3('/assets/pixel/zom_thrower.png'),
+      [ZombieType.LEECHER]: zombieV3('/assets/pixel/zom_leecher.png'),
+      [ZombieType.SLAMMER]: zombieV3('/assets/pixel/zom_slammer.png'),
+      [ZombieType.BLINDER]: zombieV3('/assets/pixel/zom_blinder.png'),
+      [ZombieType.SCREAMER]: zombieV3('/assets/pixel/zom_screamer.png'),
+      [ZombieType.MENDER]: zombieV3('/assets/pixel/zom_mender.png'),
+      [ZombieType.BOSS]: bossV3('/assets/pixel/boss_tyrant.png'),
     };
     this.pixelBossTyrantSheet = this.pixelZombieSheets[ZombieType.BOSS];
-    this.pixelBossOverlordSheet = zombieV2('/assets/pixel/boss_overlord.png');
+    this.pixelBossOverlordSheet = bossV3('/assets/pixel/boss_overlord.png');
     // Overlay affix v2 (2 khung idle/attack) — chi 14 loai duoc spawn affix
     this.pixelAffixSheets = {};
     for (const t of ZOMBIE_AFFIX_TYPES) {
@@ -413,7 +416,8 @@ export class GameAssets {
         const c = document.createElement('canvas');
         c.width = 64;
         c.height = 64;
-        c.getContext('2d')?.drawImage(sheet.img, 0, 0, 64, 64, 0, 0, 64, 64);
+        // Redraw-chars: thumbnail lay tron khung dau (boss 128, zombie 64)
+        c.getContext('2d')?.drawImage(sheet.img, 0, 0, sheet.frameW, sheet.frameH, 0, 0, 64, 64);
         drownedThumbs[type] = c.toDataURL();
       }
     }

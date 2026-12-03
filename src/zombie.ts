@@ -370,26 +370,28 @@ export const NIGHT_EYE_COLOR: Record<ZombieType, string> = {
     eyes: tam 2 mat, toa do frame 64x64 (goc tren-trai); top: ymin bbox (dinh dau).
     Boss co trong bang cho du Record, nhung renderNightGlow bo qua BOSS. */
 const ZOMBIE_NIGHT_EYES: Record<ZombieType, { eyes: [number, number][]; top: number }> = {
-  [ZombieType.WALKER]: { eyes: [[28, 17], [36, 18]], top: 7 },
-  [ZombieType.RUNNER]: { eyes: [[27, 15], [35, 16]], top: 5 },
-  [ZombieType.TANK]: { eyes: [[28, 17], [36, 18]], top: 7 },
-  [ZombieType.EXPLODER]: { eyes: [[29, 17], [36, 18]], top: 7 },
-  [ZombieType.SPITTER]: { eyes: [[18, 24], [25, 25]], top: 11 },
-  [ZombieType.STALKER]: { eyes: [[30, 17], [35, 17]], top: 5 },
-  [ZombieType.SUMMONER]: { eyes: [[30, 16], [35, 16]], top: 4 },
-  [ZombieType.SWIMMER]: { eyes: [[28, 16], [36, 17]], top: 7 },
-  [ZombieType.GRABBER]: { eyes: [[27, 15], [35, 16]], top: 5 },
-  [ZombieType.DIVER]: { eyes: [[31, 14], [35, 14]], top: 2 },
-  [ZombieType.CLIMBER]: { eyes: [[27, 15], [35, 16]], top: 6 },
-  [ZombieType.BURROWER]: { eyes: [[28, 17], [37, 17]], top: 6 },
-  [ZombieType.WISP]: { eyes: [[28, 15], [36, 15]], top: 6 },
-  [ZombieType.CHARGER]: { eyes: [[26, 19], [36, 19]], top: 2 },
-  [ZombieType.THROWER]: { eyes: [[27, 19], [37, 19]], top: 6 },
-  [ZombieType.LEECHER]: { eyes: [[28, 18], [36, 18]], top: 9 },
-  [ZombieType.SLAMMER]: { eyes: [[29, 18], [35, 18]], top: 10 },
-  [ZombieType.BLINDER]: { eyes: [[27, 16], [36, 18]], top: 7 },
-  [ZombieType.SCREAMER]: { eyes: [[28, 18], [36, 19]], top: 7 },
-  [ZombieType.MENDER]: { eyes: [[27, 16], [36, 18]], top: 7 },
+  [ZombieType.WALKER]: { eyes: [[32, 18], [39, 18]], top: 7 },
+  [ZombieType.RUNNER]: { eyes: [[32, 18], [39, 18]], top: 7 },
+  [ZombieType.TANK]: { eyes: [[32, 18], [39, 18]], top: 7 },
+  [ZombieType.EXPLODER]: { eyes: [[32, 18], [39, 18]], top: 7 },
+  [ZombieType.SPITTER]: { eyes: [[35, 24], [42, 24]], top: 13 },
+  [ZombieType.STALKER]: { eyes: [[32, 18], [39, 18]], top: 7 },
+  [ZombieType.SUMMONER]: { eyes: [[32, 18], [39, 18]], top: 7 },
+  [ZombieType.SWIMMER]: { eyes: [[32, 18], [39, 18]], top: 7 },
+  [ZombieType.GRABBER]: { eyes: [[32, 18], [39, 18]], top: 7 },
+  [ZombieType.DIVER]: { eyes: [[32, 18], [39, 18]], top: 7 },
+  [ZombieType.CLIMBER]: { eyes: [[32, 18], [39, 18]], top: 7 },
+  [ZombieType.BURROWER]: { eyes: [[32, 25], [39, 25]], top: 14 },
+  [ZombieType.WISP]: { eyes: [[32, 18], [39, 18]], top: 7 },
+  [ZombieType.CHARGER]: { eyes: [[34, 20], [41, 20]], top: 9 },
+  [ZombieType.THROWER]: { eyes: [[32, 18], [39, 18]], top: 7 },
+  [ZombieType.LEECHER]: { eyes: [[32, 18], [39, 18]], top: 7 },
+  [ZombieType.SLAMMER]: { eyes: [[32, 19], [39, 19]], top: 8 },
+  // BLINDER: khong co mat — ban ngay bi bit vai, ban dem TAT mat phat sang
+  // (renderNightGlows bo qua loai co eyes rong).
+  [ZombieType.BLINDER]: { eyes: [], top: 7 },
+  [ZombieType.SCREAMER]: { eyes: [[32, 18], [39, 18]], top: 7 },
+  [ZombieType.MENDER]: { eyes: [[32, 18], [39, 18]], top: 7 },
   [ZombieType.BOSS]: { eyes: [[22, 12], [40, 12]], top: 2 },
 };
 
@@ -447,6 +449,10 @@ export class Zombie {
   walkCycle: number = Math.random() * 10;
   animClock: number = Math.random() * 10;
   attackAnimTimer: number = 0;
+  /** Redraw-chars: thoi gian con lai cua hoat anh chet (hang die, 0,6s). */
+  deathTimer: number = 0;
+  /** Redraw-chars: thoi gian con lai cua don rieng (hang special). */
+  specialTimer: number = 0;
   hurtFlashTimer: number = 0;
   burnFlashTimer: number = 0;
   staggerTimer: number = 0;
@@ -599,6 +605,7 @@ export class Zombie {
   ): ZombieActionResult {
     const result: ZombieActionResult = {};
     if (this.isDead) return result;
+    if (this.specialTimer > 0) this.specialTimer = Math.max(0, this.specialTimer - dt);
 
     if (this.attackCooldown > 0) this.attackCooldown -= dt;
     if (this.attackAnimTimer > 0) this.attackAnimTimer = Math.max(0, this.attackAnimTimer - dt);
@@ -965,6 +972,34 @@ export class Zombie {
     this.knockbackX *= kbDecay;
     this.knockbackY *= kbDecay;
 
+    // Redraw-chars: don rieng (hang special) — bao truoc cho loai co co che,
+    // doc thoang qua cho loai chi co dang.
+    if (this.type === ZombieType.SPITTER && this.spitCooldown <= 0.6
+      && distToPlayer >= 130 && distToPlayer <= 420 && hasLOS) {
+      this.specialTimer = Math.max(this.specialTimer, 0.3);
+    }
+    if (this.type === ZombieType.SUMMONER && this.summonCooldown <= 0.6) {
+      this.specialTimer = Math.max(this.specialTimer, 0.3);
+    }
+    if (this.type === ZombieType.THROWER && this.throwWindupT > 0) {
+      this.specialTimer = Math.max(this.specialTimer, 0.3);
+    }
+    if (this.type === ZombieType.GRABBER && this.v3Mode > 0) {
+      this.specialTimer = Math.max(this.specialTimer, 0.3);
+    }
+    if (this.type === ZombieType.CHARGER && this.chargeState === 1) {
+      this.specialTimer = Math.max(this.specialTimer, 0.3);
+    }
+    if (this.specialTimer <= 0 && (this.type === ZombieType.WALKER
+      || this.type === ZombieType.RUNNER || this.type === ZombieType.TANK
+      || this.type === ZombieType.EXPLODER || this.type === ZombieType.STALKER
+      || this.type === ZombieType.SWIMMER || this.type === ZombieType.DIVER
+      || this.type === ZombieType.CLIMBER || this.type === ZombieType.BURROWER
+      || this.type === ZombieType.WISP || this.type === ZombieType.SCREAMER
+      || this.type === ZombieType.MENDER)) {
+      if (Math.random() < dt * 0.1) this.specialTimer = 0.6;
+    }
+
     this.walkCycle += dt * (this.currentSpeed / 18);
     this.speedMultiplier = 1.0;
     return result;
@@ -1002,6 +1037,7 @@ export class Zombie {
     if (this.health <= 0) {
       this.health = 0;
       this.isDead = true;
+      this.deathTimer = this.type === ZombieType.BOSS ? 1.0 : 0.6; // redraw-chars: giu xac de chay hang die (boss 8 khung = 1,0s)
     }
     return true;
   }
@@ -1200,11 +1236,72 @@ export class Zombie {
     ctx.globalAlpha = 1;
   }
 
-  /** Khung sprite v2 (sheet 5 cot: idle x2, di/bo x2, tan cong x1). */
+  /** Khung sprite redraw-chars (sheet 6 cot x 8 hang: idle, walk, attack,
+      hurt, stun, die, emerge, special). Boss giu layout cu 5x1. */
   private zombieFrameIndex(): number {
-    if (this.attackAnimTimer > 0) return 4;
-    if (this.freezeTimer > 0 || this.stunTimer > 0) return Math.floor(this.animClock * 2) % 3 === 0 ? 1 : 0;
-    return 2 + (Math.floor(this.walkCycle) % 2);
+    if (this.type === ZombieType.BOSS) {
+      // Boss redraw-chars: sheet 128x128, 8 cot x 21 hang, H3 (S 0-6,
+      // E 7-13, N 14-20) — huong lay theo goc nhu heroDir (hero v11).
+      const COLS = 8;
+      const ay = Math.sin(this.angle);
+      const dirOff = ay > 0.866 ? 0 : ay < -0.866 ? 14 : 7;
+      const row = (r: number) => (dirOff + r) * COLS;
+      if (this.isDead) {
+        // die: 8 khung trong 1,0s (deathTimer boss = 1,0), giu khung cuoi
+        const p = 1 - this.deathTimer / 1.0;
+        return row(5) + Math.min(7, Math.floor(p * 8));
+      }
+      if (this.bossState === 'WINDUP') {
+        // OVERLORD gam truoc khi phun: hang roar (cot 1-4)
+        const p = 1 - this.bossStateTimer / 0.8;
+        return row(4) + 1 + Math.min(3, Math.floor(p * 4));
+      }
+      if (this.bossState === 'TELEGRAPH') {
+        // TYRANT ngam huc: hang attack2, 2 khung dau (cum nguoi)
+        const p = 1 - this.bossStateTimer / 0.85;
+        return row(3) + Math.min(1, Math.floor(p * 2));
+      }
+      if (this.bossState === 'CHARGE') {
+        // TYRANT lao: hang attack2, 3 khung sau
+        const p = 1 - this.bossStateTimer / 0.55;
+        return row(3) + 2 + Math.min(2, Math.floor(p * 3));
+      }
+      if (this.attackAnimTimer > 0) {
+        // can thuong: hang attack1, hitFrame 2
+        const p = 1 - this.attackAnimTimer / 0.42;
+        return row(2) + Math.min(4, Math.floor(p * 5));
+      }
+      if (this.hurtFlashTimer > 0) return row(4);
+      if (this.freezeTimer > 0 || this.stunTimer > 0) {
+        return Math.floor(this.animClock * 2) % 2 === 0 ? row(4) : row(0);
+      }
+      if (this.currentSpeed < 12) return row(0) + (Math.floor(this.animClock * 2.5) % 4);
+      return row(1) + (Math.floor(this.walkCycle) % 6);
+    }
+    const COLS = 6;
+    if (this.isDead) {
+      // die: 5 khung trong 0,6s, giu khung cuoi
+      const p = 1 - this.deathTimer / 0.6;
+      return 5 * COLS + Math.min(4, Math.floor(p * 5));
+    }
+    if (this.specialTimer > 0) {
+      const p = 1 - this.specialTimer / 0.6;
+      return 7 * COLS + Math.min(3, Math.floor(p * 4));
+    }
+    if (this.attackAnimTimer > 0) {
+      const p = 1 - this.attackAnimTimer / 0.42;
+      return 2 * COLS + Math.min(3, Math.floor(p * 4));
+    }
+    if (this.hurtFlashTimer > 0) return 3 * COLS;
+    if (this.freezeTimer > 0 || this.stunTimer > 0) {
+      return 4 * COLS + (Math.floor(this.animClock * 2) % 2);
+    }
+    if (this.emergeTimer > 0) {
+      const p = 1 - this.emergeTimer / 0.8;
+      return 6 * COLS + Math.min(3, Math.floor(p * 4));
+    }
+    if (this.currentSpeed < 12) return Math.floor(this.animClock * 2) % 2;
+    return 1 * COLS + (Math.floor(this.walkCycle) % 4);
   }
 
   render(
@@ -1214,7 +1311,7 @@ export class Zombie {
     showExecuteReticle: boolean = false,
     opts?: { dark?: boolean; inLight?: boolean }
   ) {
-    if (this.isDead) return;
+    if (this.isDead && this.deathTimer <= 0) return;
     if (this.folk) {
       if (this.bossState === 'TELEGRAPH') {
         ctx.save();
@@ -1421,9 +1518,10 @@ export class Zombie {
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     const hasSheet = Boolean(pSheet && GameAssets.isReady(pSheet.img));
     // Exact 1:1 texel scale: code-drawn x2 sheet = 1 px = 1 world; PNG fallback cu (khong tints) giu *2
-    // Boss 2x: sheet boss 64x64 ve 128 world (boss cu ve 152, zombie-v2 ve 64 = chi cao ngang hero,
-    // doc thanh 'hop do co mat'); quai thuong giu 1:1. Hitbox (radius 34, hitbox 68) khong doi.
-    const bossDrawScale = this.type === ZombieType.BOSS ? 2 : 1;
+    // Boss redraw-chars: sheet 128x128 ve 128 world (khung 128 = 1:1, khong
+    // x2 nua); sheet boss cu 64x64 van ve 128 world. Hitbox (radius 34,
+    // hitbox 68) khong doi.
+    const bossDrawScale = this.type === ZombieType.BOSS ? ((pSheet?.frameW ?? 64) >= 128 ? 1 : 2) : 1;
     const drawW = (pSheet?.frameW ?? 28) * (pSheet?.tints ? 1 : 2) * bossDrawScale;
     const drawH = (pSheet?.frameH ?? 28) * (pSheet?.tints ? 1 : 2) * bossDrawScale;
     const lungeX =
@@ -1463,7 +1561,7 @@ export class Zombie {
     }
 
     // Status tints and the hit flash use the sheet's baked silhouettes, so they hug the figure
-    if (hasSheet && pSheet) {
+    if (hasSheet && pSheet && !this.isDead) {
       if (this.freezeTimer > 0) {
         GameAssets.drawTint(ctx, pSheet, 'ice', frame, drawW, drawH, 2, 0.5);
         this.renderFrozenOverlay(ctx, drawW, drawH);
@@ -1474,14 +1572,34 @@ export class Zombie {
       if (this.hurtFlashTimer > 0) GameAssets.drawTint(ctx, pSheet, 'white', frame, drawW, drawH, 2, 0.85);
     }
     // Affix v2: overlay rieng blit tren base (khung idle/attack), thay aura rect — walk dung lai overlay idle
-    if (hasSheet && pSheet && affixSheet && GameAssets.isReady(affixSheet.img)) {
+    if (hasSheet && pSheet && affixSheet && GameAssets.isReady(affixSheet.img) && !this.isDead) {
       GameAssets.drawSheetFrameBottomAnchored(ctx, affixSheet, this.attackAnimTimer > 0 ? 1 : 0, drawW, drawH, 2);
     }
     // What each drowned one was wearing when the river took it (hidden under hit flashes)
-    if (hasSheet && this.type !== ZombieType.BOSS && this.hurtFlashTimer <= 0) {
+    if (hasSheet && this.type !== ZombieType.BOSS && this.hurtFlashTimer <= 0 && !this.isDead) {
       this.renderRelic(ctx, drawH);
     }
     ctx.restore();
+    // Redraw-chars: vong hoi mau nhap nhay duoi chan MENDER — loai nay phai
+    // nhan ra ngay de giet dau (ao choang + tui thuoc + vong). Ke co co healer
+    // (bat ky loai nao) da co vong lon 130x70 rieng o game.ts.
+    if (this.type === ZombieType.MENDER && !this.isDead) {
+      const pulse = 0.35 + 0.2 * Math.sin(this.animClock * 6);
+      ctx.save();
+      ctx.translate(zx, zy);
+      ctx.globalAlpha = pulse;
+      ctx.strokeStyle = '#a8e040';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, -2, 26, 9, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = pulse * 0.8;
+      ctx.fillStyle = '#a8e040';
+      const crossY = -drawH - 12 + Math.round(Math.sin(this.animClock * 6) * 2);
+      ctx.fillRect(-1, crossY, 2, 6);
+      ctx.fillRect(-3, crossY + 2, 6, 2);
+      ctx.restore();
+    }
     // V3: Ma Da — canh tay dai vươn ve phia nguoi choi luc dang vuon tay/keo.
     if (this.type === ZombieType.GRABBER && this.v3Mode > 0 && playerPos) {
       const ga = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
@@ -1496,20 +1614,6 @@ export class Zombie {
       ctx.fillStyle = '#e8e0c8';
       ctx.fillRect(gl + 2, -4, 2, 3);
       ctx.fillRect(gl + 2, 1, 2, 3);
-      ctx.restore();
-    }
-    // A#12: Kẻ Ném giơ tay cầm đá lên cao trong 0,3s windup — thay duoc tu xa.
-    if (this.type === ZombieType.THROWER && this.throwWindupT > 0) {
-      const bob = Math.sin(this.animClock * 20) * 2;
-      ctx.save();
-      ctx.translate(zx, zy);
-      ctx.rotate(facingLeft ? -2.4 : -0.7);
-      ctx.fillStyle = '#8a9a72';
-      ctx.fillRect(0, -3, 30, 6);
-      ctx.fillStyle = '#5a5a52';
-      ctx.fillRect(28, -8 + bob, 10, 10);
-      ctx.fillStyle = '#c8c8bc';
-      ctx.fillRect(30, -6 + bob, 4, 4);
       ctx.restore();
     }
     // Adapted Người Chìm wear their adaptation: soaked (fire), mud-caked (shock), bark-plated (blast), silt-armoured (lead)
@@ -1550,7 +1654,7 @@ export class Zombie {
     if (sub > 0) renderWadeOverlay(ctx, drawW * 0.3, Math.min(sub, drawH - 4), this.animClock, this.id);
     ctx.restore();
 
-    if (this.type !== ZombieType.BOSS && (this.health < this.maxHealth || this.type === ZombieType.TANK || this.affix !== 'NONE')) {
+    if (!this.isDead && this.type !== ZombieType.BOSS && (this.health < this.maxHealth || this.type === ZombieType.TANK || this.affix !== 'NONE')) {
       const barW = 28;
       const barH = 4;
       const barX = zx - 14;
@@ -1581,11 +1685,13 @@ export class Zombie {
     // Doi sang toa do cuc bo (goc 0,0 = chan, frame ve tu -drawH+2); +x huong ve phia nguoi choi sau flip.
     const nightEyes = ZOMBIE_NIGHT_EYES[this.type] ?? ZOMBIE_NIGHT_EYES[ZombieType.WALKER];
     const drawW = (pSheet?.frameW ?? 28) * (pSheet?.tints ? 1 : 2);
-    // eyes luu dang (tam-2) de dang goi cu 'fillRect(ex-1, ey, 6, 4)' van can giua dung tam mat do that
-    // (check_audit_art 3.1/B#10 assert dung chuoi goi nay).
-    const eyes: [number, number][] = nightEyes.eyes.map(([fx, fy]) => [fx - drawW / 2 - 2, -drawH + 2 + fy - 2] as [number, number]);
-    const headCx = (nightEyes.eyes[0][0] + nightEyes.eyes[1][0]) / 2 - drawW / 2;
-    const headBarW = nightEyes.eyes[1][0] - nightEyes.eyes[0][0] + 12;
+    // BLINDER co eyes rong: chi ve halo, khong ve mat/vien sang.
+    const hasEyes = nightEyes.eyes.length >= 2;
+    const eyes: [number, number][] = hasEyes
+      ? nightEyes.eyes.map(([fx, fy]) => [fx - drawW / 2 - 2, -drawH + 2 + fy - 2] as [number, number])
+      : [];
+    const headCx = hasEyes ? (nightEyes.eyes[0][0] + nightEyes.eyes[1][0]) / 2 - drawW / 2 : 0;
+    const headBarW = hasEyes ? nightEyes.eyes[1][0] - nightEyes.eyes[0][0] + 12 : 0;
     const headTopY = -drawH + nightEyes.top;
     ctx.save();
     ctx.translate(snapWorldPx(this.x), snapWorldPx(this.y));
@@ -1618,7 +1724,11 @@ export class Zombie {
       ctx.fillRect(Math.round(headCx - headBarW / 2), headTopY + 12, Math.round(headBarW), 3);
     }
     ctx.globalAlpha = 1;
-    for (const [ex, ey] of eyes) {
+    // Redraw-chars: tach 2 o glow ra 3px (cu 1px) — 'lighter' + halo lam
+    // khe 1px bi lap kin, ban dem nhin thanh 1 vach (Climber). Dich tam
+    // mat: mat trai −1, mat phai +1 truoc khi ve; o ve van 6x4 loi trang.
+    const eyesSep = eyes.map(([ex, ey], i) => [i === 0 ? ex - 1 : ex + 1, ey] as [number, number]);
+    for (const [ex, ey] of eyesSep) {
       ctx.fillStyle = eyeColor;
       ctx.fillRect(ex - 1, ey, 6, 4);
       ctx.fillStyle = '#f0f0e0';
@@ -1651,8 +1761,8 @@ export class Zombie {
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     if (!pSheet || !GameAssets.isReady(pSheet.img)) return;
     const facingLeft = Math.cos(this.angle) < 0;
-    // Boss 2x nhu render chinh: phan chieu phai cung co voi than.
-    const bossDrawScale = this.type === ZombieType.BOSS ? 2 : 1;
+    // Boss redraw-chars: phan chieu cung co voi than (sheet 128 ve 128).
+    const bossDrawScale = this.type === ZombieType.BOSS ? ((pSheet?.frameW ?? 64) >= 128 ? 1 : 2) : 1;
     const drawW = pSheet.frameW * (pSheet.tints ? 1 : 2) * bossDrawScale;
     const drawH = pSheet.frameH * (pSheet.tints ? 1 : 2) * bossDrawScale;
     const frame = this.zombieFrameIndex();
