@@ -1212,7 +1212,7 @@ export function drawBambooGrove(ctx: Ctx, x: number, y: number, shoots: number) 
     p.line(12, 10.5, 18, 8.5, '#1e4a16'); // gan la tre
     if (shoots > 0) { p.px(12.5, 38.5, '#e8dcc0'); p.px(22.5, 38.5, '#e8dcc0'); } // bao mang tre
   });
-  blit(ctx, b, x, y, false, 2.5);
+  blit(ctx, b, x, y, false, 2.72);
 }
 
 export function drawPumpkin(ctx: Ctx, x: number, y: number, growing: boolean, ready: boolean) {

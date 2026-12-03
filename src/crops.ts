@@ -525,7 +525,7 @@ export const CROPS: CropDef[] = [
   { id: "bambooGrove", shape: "leaf", dot: "#c8d878",
     spawn: {"step":2.4,"offset":0.6,"rx0":170,"rxk":2.5,"ry0":125,"ryk":1.8,"kMax":300,"elev":null,"onPath":20,"taken":150,"figs":false},
     draw: (c, s, _night) => PS.drawBambooGrove(c, s.x, s.y, s.stock),
-    shadow: {"kind":"blob","w":35,"h":235,"planted":false},
+    shadow: {"kind":"blob","w":38,"h":256,"planted":false},
     stock: "shoots", harvest: 2, capTake: true, carryMax: 4, carried: "bambooShoots", code: "MANG", daily: false, eatCane: false, weave: false, pair: false,
     msgs: {"empty":{"t":"Bụi tre im lìm — mưa tạnh măng mới nhú, trời nắng thì không có măng","c":"#c8b890","s":11,"y":50},"full":{"t":"Măng đầy giỏ (4) — đem nấu canh măng chua ở bếp đi","c":"#c8b890","s":11,"y":50},"take":{"t":"Đào 2 búp măng tre non mập (đang có {n}/4 măng — 1 cá + 2 măng nấu canh măng chua)","c":"#c8d878","s":11,"y":50}},
     prompt: (s) => s.stock > 0 ? (s.n >= 4 ? 'BỤI TRE (đầy giỏ 4 măng rồi)' : 'ĐÀO MĂNG TRE (đang có ' + s.n + '/4 măng — 1 cá + 2 măng nấu canh măng chua)') : 'BỤI TRE (mưa tạnh măng mới nhú)' },
