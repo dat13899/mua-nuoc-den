@@ -84,7 +84,7 @@ must(game, /nightNumber % 3 === 0/, 'game.ts thieu luat boss dem thuong moi 3 de
 must(game, /Math\.min\(10, Math\.max\(this\.meta\.data\.meta\.danger, Math\.floor\(this\.meta\.data\.endlessBest \/ 5\)\)\)/, 'game.ts thieu cong thuc danger theo dem o binh minh');
 must(meta, /meta\.danger = Math\.min\(10, Math\.max\(meta\.danger, Math\.floor\(endlessBest \/ 5\)\)\)/, 'meta.ts thieu cong thuc danger migrate v2 -> v3');
 must(meta, /const endlessBest = Math\.max\(0, intOr\(parsed\.endlessBest, 0\)\);/, 'meta.ts phai kep endlessBest truoc khi tinh danger (A6-F#2: chuoi la khong duoc lam danger thanh NaN)');
-must(meta, /export const SAVE_VERSION = 3;/, 'SAVE_VERSION phai la 3');
+must(meta, /export const SAVE_VERSION = 4;/, 'SAVE_VERSION phai la 4');
 
 // (j) Menu chi con 1 the map hien thi (khung #mapCardsGrid M7 giu lai chi de chua
 // the duy nhat + bang song sot), khong con chon map / cong tac che do.

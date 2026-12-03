@@ -1,4 +1,6 @@
-import { WeaponConfig, Infusion, AIM_HEIGHT } from './types';
+import { WeaponConfig, AIM_HEIGHT } from './types';
+import type { FrameCombatStats } from './frame_effects';
+import type { WeaponFrameId } from './types';
 
 export class Bullet {
   x: number;
@@ -20,17 +22,27 @@ export class Bullet {
   isExplosive: boolean = false;
   isFlame: boolean = false;
   isTesla: boolean = false;
-  /** Workbench infusion carried by this bullet */
-  infusion: Infusion | null = null;
-  /** Đạn bạc: gấp đôi với ma, gần như vô dụng với Người Chìm thường */
-  isSilver = false;
   /** Drawn this far above its ground position (gun height; lower for turrets) */
   z: number = AIM_HEIGHT;
   isRailgun: boolean = false;
   isCrit: boolean = false;
   isOvercharged: boolean = false;
-  isDragonBreath: boolean = false;
-  bouncesLeft: number = 0;
+  /** Dan no do NHANH cap (Sung May A / Set C5), khong phai do cau hinh
+   *  sung goc (M79): muc tieu trung truc tiep KHONG an them dmg no cua
+   *  chinh vien dan do (game.ts loai no khoi triggerExplosion) — tranh
+   *  double-dip truc tiep + no toan phan len cung muc tieu. M79 giu
+   *  double-dip goc (no la ban chat sung). */
+  explosiveFromFrame: boolean = false;
+  bouncesLeft: number = 0; // Huong C phase 5: khong con ai set >0 (nay dan
+  // Thuc tinh cu cua Truong da go) — giu field + code nay tuong o game.ts
+  // nhu co che dan chung, hien khong kich hoat.
+  /** Huong C phase 2: khung sung da ban vien nay (de tinh kill XP + hieu
+   *  ung nhanh luc trung dich). null = dan khong phai cua nguoi choi
+   *  (thap sung...) — khong tinh XP khung. */
+  frame: FrameCombatStats | null = null;
+  frameId: WeaponFrameId | null = null;
+  /** Dan no co lua (Sung May A5): trung dich thi dot chay. */
+  burnOnHit: boolean = false;
 
   pierceLeft: number = 0;
   /** Damage at the muzzle; past 55% of its range a bullet loses up to half of it */
@@ -129,15 +141,15 @@ export class Bullet {
       const py = Math.round(this.y - sz * 0.5);
       ctx.save();
       ctx.globalAlpha = lifeRatio * 0.65;
-      ctx.fillStyle = this.isDragonBreath ? '#38bdf8' : '#ea580c';
+      ctx.fillStyle = '#ea580c';
       ctx.fillRect(px, py, sz, sz);
       ctx.globalAlpha = lifeRatio * 0.92;
-      ctx.fillStyle = this.isDragonBreath ? '#e0f2fe' : '#fde047';
+      ctx.fillStyle = '#fde047';
       const inner = Math.max(2, Math.round(sz * 0.5));
       ctx.fillRect(Math.round(this.x - inner * 0.5), Math.round(this.y - inner * 0.5), inner, inner);
       // tan lua do: 2 dom nho bay lech khoi ngon lua, nhap nhay theo quang duong bay
       const em = Math.floor(this.distanceTraveled / 6) % 4;
-      ctx.fillStyle = this.isDragonBreath ? '#7dd3fc' : '#ffd27a';
+      ctx.fillStyle = '#ffd27a';
       ctx.fillRect(Math.round(this.x - sz * 0.5) + em, Math.round(this.y - sz * 0.5) + 2, 2, 2);
       ctx.fillRect(Math.round(this.x + sz * 0.5) - 2 - em, Math.round(this.y + sz * 0.5) - 4, 2, 2);
       ctx.restore();
@@ -147,7 +159,7 @@ export class Bullet {
     if (this.trail.length > 0) {
       ctx.save();
       const tail = this.trail[0];
-      const traceColor = this.isOvercharged ? '#2de2e6' : this.isDragonBreath ? '#ff5e3a' : this.isCrit ? '#ffb800' : this.color;
+      const traceColor = this.isOvercharged ? '#2de2e6' : this.isCrit ? '#ffb800' : this.color;
       ctx.lineCap = 'butt';
 
       ctx.globalAlpha = this.isOvercharged ? 0.72 : 0.52;

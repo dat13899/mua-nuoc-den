@@ -66,8 +66,9 @@ const DEFAULT_SETTINGS: GameSettings = {
 
 
 /** Audit 9.3: phien ban cau truc save hien tai. Tang len khi doi cau truc
- *  MetaSaveData, viet them nhanh migrate trong migrateSave(). */
-export const SAVE_VERSION = 3;
+ *  MetaSaveData, viet them nhanh migrate trong migrateSave().
+ *  v4 (Huong C phase 1): RogueMetaData them unlockedFrames + permanentMods. */
+export const SAVE_VERSION = 4;
 
 export interface SaveMigrationReport {
   fromVersion: number;

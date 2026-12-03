@@ -71,8 +71,8 @@ export class InputManager {
       else if (code === 'Digit4' || code === 'Numpad4') this.weaponSwitchRequested = 3;
       else if (code === 'Digit5' || code === 'Numpad5') this.weaponSwitchRequested = 4;
       else if (code === 'Digit6' || code === 'Numpad6') this.weaponSwitchRequested = 5;
-      else if (code === 'Digit7' || code === 'Numpad7') this.weaponSwitchRequested = 6;
-      else if (code === 'Digit8' || code === 'Numpad8') this.weaponSwitchRequested = 7;
+      // Huong C phase 2: phim 1-6 doi giua cac sung DA CO (toi da 6 o);
+      // Digit7/8 cu (o sung 7-8 co dinh) da bo.
       else if (code === 'KeyR') this.reloadRequested = true;
       else if (code === 'Space') this.dashRequested = true;
       else if (code === 'KeyF') this.ultimateRequested = true;

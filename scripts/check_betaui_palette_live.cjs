@@ -230,6 +230,17 @@ async function runViewport(page, vp, W, H) {
   await page.click('#deployBtn'); await sleep(1500);
   if (!await waitChapterGone(page)) { fail(`${vp}: chapter card khong mat sau 20s`); await shoot(page, `${vp}-palette-chapter`); }
   await sleep(500);
+  // Weapon C (draft khi deploy, co chu y): dialog draft mo ngay sau deploy,
+  // phim (C) bi chan khi modal mo nen palette khong mo duoc. Chon 1 draft
+  // truoc (nhu nguoi choi that).
+  const draftOpen = await page.evaluate(() => {
+    const d = document.querySelector('#framePickDialog');
+    return !!d && !d.hasAttribute('hidden') && getComputedStyle(d).display !== 'none';
+  });
+  if (draftOpen) {
+    await page.evaluate(() => { const d = document.querySelector('#framePickDialog'); const b = d && d.querySelector('button'); if (b) b.click(); });
+    await sleep(1200);
+  }
   await page.keyboard.press('KeyC'); await sleep(800);
   const p = await probePalette(page, vp);
   if (p.slotRight >= p.W - 8) { fail(`${vp} palette: o phai het o x=${p.slotRight}, vuot gioi han ${p.W - 8}`); await shoot(page, `${vp}-palette-overflow`); }

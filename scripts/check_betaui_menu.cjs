@@ -2,8 +2,8 @@
 // HON 390 NHUNG THAP HON 800 (check cu chi khoa 1280x800 + 844x390).
 //  1. Lobby: nen phai du dac (::backdrop + pane alpha >= 0.7), badge/title
 //     khong bi cat khoi man (y >= 0), pill hint khong de nut (0px).
-//  2. Pause: cum "1–5" khong tach dong (1 rect), chip phim gian nhau
-//     (1–8/Cuon >= 16px, J/K/L >= 6px).
+//  2. Pause: cum "1–6" khong tach dong (1 rect), chip phim gian nhau
+//     (1–6/Cuon >= 16px, J/K/L >= 6px).
 //  3. Settings: pill khong de o chon Tam nhin / bat ky hang nao (0px) o
 //     scrollTop=0, khi cuon toi day VA o diem snap cua hang Tam nhin; hang
 //     Tam nhin hien tron o diem snap (snap keo hang ve dau scrollport).
@@ -123,21 +123,24 @@ async function pauseProbe(page) {
   return page.evaluate(() => {
     const out = { dialogOpen: !!document.querySelector('#pauseDialog')?.open };
     const items = [...document.querySelectorAll('#pauseDialog .controls-list li')];
-    const bRow = items.find((li) => /Ghe hàng rong/.test(li.textContent || ''));
-    if (!bRow) { out.bRow = { error: 'khong thay dong B' }; }
+    // Cum "1–6" o dong Doi sung (ke tiep cum "1–5" cu): phase 5 bo
+    // "nang cap sung bac 1–5" o dong Ghe (shop khong con nang cap bac)
+    // nen cum cu khong con ton tai; doi sang cum o doi sung (6 khung sung).
+    const bRow = items.find((li) => /Đổi súng/.test(li.textContent || ''));
+    if (!bRow) { out.bRow = { error: 'khong thay dong doi sung (cum 1–6)' }; }
     else {
       const walker = document.createTreeWalker(bRow, NodeFilter.SHOW_TEXT);
       let node = null;
-      while ((node = walker.nextNode())) { if (node.textContent.includes('1–5')) break; else node = null; }
+      while ((node = walker.nextNode())) { if (node.textContent.includes('1–6')) break; else node = null; }
       let rects = -1;
       if (node) {
         const range = document.createRange();
-        const start = node.textContent.indexOf('1–5');
+        const start = node.textContent.indexOf('1–6');
         range.setStart(node, start);
         range.setEnd(node, start + 3);
         rects = range.getClientRects().length;
       }
-      out.bRow = { rects15: rects };
+      out.bRow = { rects16: rects };
     }
     const wRow = items.find((li) => /Đổi súng/.test(li.textContent || ''));
     if (!wRow) { out.swapRow = { error: 'khong thay dong doi sung' }; }
@@ -225,14 +228,25 @@ async function settingsProbe(page, label) {
         await page.click('#deployBtn'); await sleep(1500);
         if (!await waitChapterGone(page)) fail(`${vp}: chapter card khong mat sau 20s`);
         await sleep(500);
+        // Weapon C (draft khi deploy, co chu y): dialog draft mo ngay sau
+        // deploy, phim (Esc) bi chan khi modal mo nen pause khong mo duoc.
+        // Chon 1 draft truoc (nhu nguoi choi that).
+        const draftOpen = await page.evaluate(() => {
+          const d = document.querySelector('#framePickDialog');
+          return !!d && !d.hasAttribute('hidden') && getComputedStyle(d).display !== 'none';
+        });
+        if (draftOpen) {
+          await page.evaluate(() => { const d = document.querySelector('#framePickDialog'); const b = d && d.querySelector('button'); if (b) b.click(); });
+          await sleep(1200);
+        }
         await page.keyboard.press('Escape'); await sleep(800);
         const pp = await pauseProbe(page);
         if (!pp.dialogOpen) { fail(`${vp} pause: pauseDialog khong mo`); await shoot(page, `${vp}-pause`); }
         else {
           if (pp.bRow.error) { fail(`${vp} pause: ${pp.bRow.error}`); await shoot(page, `${vp}-pause`); }
-          else if (pp.bRow.rects15 !== 1) { fail(`${vp} pause: cum "1–5" tach thanh ${pp.bRow.rects15} dong`); await shoot(page, `${vp}-pause`); }
+          else if (pp.bRow.rects16 !== 1) { fail(`${vp} pause: cum "1–6" tach thanh ${pp.bRow.rects16} dong`); await shoot(page, `${vp}-pause`); }
           if (pp.swapRow.error) { fail(`${vp} pause: ${pp.swapRow.error}`); await shoot(page, `${vp}-pause`); }
-          else if (pp.swapRow.gapPx < 16) { fail(`${vp} pause: chip 1–8/Cuon cach nhau chi ${pp.swapRow.gapPx}px (< 16)`); await shoot(page, `${vp}-pause`); }
+          else if (pp.swapRow.gapPx < 16) { fail(`${vp} pause: chip 1–6/Cuon cach nhau chi ${pp.swapRow.gapPx}px (< 16)`); await shoot(page, `${vp}-pause`); }
           if (pp.jklRow.error) { fail(`${vp} pause: ${pp.jklRow.error}`); await shoot(page, `${vp}-pause`); }
           else if (pp.jklRow.minGapPx < 6) { fail(`${vp} pause: chip J/K/L cach nhau chi ${pp.jklRow.minGapPx}px (< 6)`); await shoot(page, `${vp}-pause`); }
         }

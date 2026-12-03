@@ -148,8 +148,10 @@ export class FishingSystem {
       this.nightSpot = false;
       if (r < 0.15) ctx.giveCharm('Câu đêm ở bến dính một thứ lạ');
       else if (r < 0.3) {
-        for (const w of ctx.player.weapons) w.addReserveAmmo(Math.max(4, Math.round(w.config.magazineSize / 2)));
-        ctx.particles.spawnFloatingText('Câu dính hộp đạn cũ còn nguyên! Mỗi súng thêm nửa băng', f.x, f.y - 30, '#f0d890', 13);
+        // Huong C phase 3: dan chung — tong nua bang moi sung, cong 1 lan.
+        const fishAmmo = ctx.player.weapons.reduce((s, w) => s + Math.max(4, Math.round(w.config.magazineSize / 2)), 0);
+        ctx.player.addCommonAmmo(fishAmmo);
+        ctx.particles.spawnFloatingText(`Câu dính hộp đạn cũ còn nguyên! +${fishAmmo} đạn thường`, f.x, f.y - 30, '#f0d890', 13);
       } else if (r < 0.8) {
         ctx.player.cash += 80;
         ctx.addFish(3);

@@ -258,7 +258,7 @@
             </div>
           <div id="resources">
 <div class="currencies">
-                <span class="cash-pill" title="Tiền mua súng và đồ nghề">
+                <span class="cash-pill" title="Tiền mua đạn và đồ làng">
                   <svg class="tac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/></svg>
                   <span id="cashValue">$60</span>
                 </span>
@@ -392,7 +392,7 @@
             <li><kbd>G</kbd> Lựu đạn</li>
             <li><kbd>V</kbd> Kết liễu</li>
             <li><kbd>F</kbd> Tuyệt chiêu</li>
-            <li><kbd>1–8</kbd> / <kbd>Cuộn</kbd> Đổi súng</li>
+            <li><kbd>1–6</kbd> / <kbd>Cuộn</kbd> Đổi súng</li>
             <li><kbd>R</kbd> Nạp đạn (bấm lần 2: nạp nhanh)</li>
             <li><kbd>Q</kbd> Mìn</li>
             <li><kbd>T</kbd> Dựng tháp súng (mua ở ghe hàng)</li>
@@ -433,7 +433,7 @@
             <button type="button" class="dia" data-slot="3" title="Đổi súng [4]"><span>4<small class="dia-name" id="skillDiaName3">LỰU</small></span></button>
             <button type="button" class="dia charm" id="skillMineBtn" title="Đặt Mìn cảm ứng [Q]"><span>Q<small>MÌN <span id="skillMineCount">2</span></small></span></button>
             <div class="bigWrap">
-              <div class="cap"><span id="activeWeaponName" class="active-weapon-name">Súng Lục Cũ</span> · <span id="activeAmmoText" class="active-ammo-text">14 / ∞</span><span class="cap-fire">LMB · BẮN</span></div>
+              <div class="cap"><span id="activeWeaponName" class="active-weapon-name">Súng Lục Cũ</span> · <span id="activeAmmoText" class="active-ammo-text">14 / ∞</span><span class="cap-fire">LMB · BẮN</span><span class="frame-xp" id="frameXpWrap"><i id="frameXpFill"></i><span id="frameXpText">Lv.1 · 0/20 XP</span></span></div>
               <div class="dia big" aria-hidden="true"><span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 9h13v3H9l-1 5H6l1-5H3z" fill="#e8e0c8"/><path d="M16 9h5v3h-5z" fill="#c8b890"/><path d="M8 14h3l-1 4H7z" fill="#8a6f4d"/></svg></span></div>
             </div>
           </div>
@@ -447,73 +447,73 @@
               <img class="gun-img" src="/assets/weapons/pistol.svg" alt="" width="40" height="20" />
               <span class="slot-name" id="slotName0">LỤC</span>
               <span class="slot-ammo" id="slotAmmo0">14/∞</span>
-            </button>
+            <span class="slot-xp"><i id="slotXp0"></i></span><span class="slot-lv" id="slotLv0"></span></button>
             <button type="button" class="weapon-slot locked" data-slot="1">
               <span class="slot-key">02</span>
               <img class="gun-img" src="/assets/weapons/shotgun.svg" alt="" width="40" height="20" />
               <span class="slot-name" id="slotName1">HOA CẢI</span>
               <span class="slot-ammo" id="slotAmmo1">$150</span>
-            </button>
+            <span class="slot-xp"><i id="slotXp1"></i></span><span class="slot-lv" id="slotLv1"></span></button>
             <button type="button" class="weapon-slot locked" data-slot="2">
               <span class="slot-key">03</span>
               <img class="gun-img" src="/assets/weapons/rifle.svg" alt="" width="40" height="20" />
               <span class="slot-name" id="slotName2">TRƯỜNG</span>
               <span class="slot-ammo" id="slotAmmo2">$270</span>
-            </button>
+            <span class="slot-xp"><i id="slotXp2"></i></span><span class="slot-lv" id="slotLv2"></span></button>
             <button type="button" class="weapon-slot locked" data-slot="3">
               <span class="slot-key">04</span>
               <img class="gun-img" src="/assets/weapons/grenade_launcher.svg" alt="" width="40" height="20" />
               <span class="slot-name" id="slotName3">M79</span>
               <span class="slot-ammo" id="slotAmmo3">$400</span>
-            </button>
+            <span class="slot-xp"><i id="slotXp3"></i></span><span class="slot-lv" id="slotLv3"></span></button>
             <button type="button" class="weapon-slot locked" data-slot="4">
               <span class="slot-key">05</span>
               <img class="gun-img" src="/assets/weapons/flamethrower.svg" alt="" width="40" height="20" />
               <span class="slot-name" id="slotName4">PHUN DẦU</span>
               <span class="slot-ammo" id="slotAmmo4">$340</span>
-            </button>
+            <span class="slot-xp"><i id="slotXp4"></i></span><span class="slot-lv" id="slotLv4"></span></button>
             <button type="button" class="weapon-slot locked" data-slot="5">
               <span class="slot-key">06</span>
               <img class="gun-img" src="/assets/weapons/tesla_cannon.svg" alt="" width="40" height="20" />
               <span class="slot-name" id="slotName5">SÉT</span>
               <span class="slot-ammo" id="slotAmmo5">$480</span>
-            </button>
+            <span class="slot-xp"><i id="slotXp5"></i></span><span class="slot-lv" id="slotLv5"></span></button>
             <button type="button" class="weapon-slot locked" data-slot="6">
               <span class="slot-key">07</span>
               <img class="gun-img" src="/assets/weapons/railgun.svg" alt="" width="40" height="20" />
               <span class="slot-name" id="slotName6">BẮN CÁ</span>
               <span class="slot-ammo" id="slotAmmo6">$620</span>
-            </button>
+            <span class="slot-xp"><i id="slotXp6"></i></span><span class="slot-lv" id="slotLv6"></span></button>
             <button type="button" class="weapon-slot locked" data-slot="7">
               <span class="slot-key">08</span>
               <img class="gun-img" src="/assets/weapons/minigun.svg" alt="" width="40" height="20" />
               <span class="slot-name" id="slotName7">SÚNG MÁY</span>
               <span class="slot-ammo" id="slotAmmo7">$740</span>
-            </button>
+            <span class="slot-xp"><i id="slotXp7"></i></span><span class="slot-lv" id="slotLv7"></span></button>
             <button type="button" class="weapon-slot locked" data-slot="8">
               <span class="slot-key">09</span>
               <img class="gun-img" src="/assets/weapons/shotgun.svg" alt="" width="40" height="20" />
               <span class="slot-name" id="slotName8">SĂN</span>
               <span class="slot-ammo" id="slotAmmo8">40 HỒN</span>
-            </button>
+            <span class="slot-xp"><i id="slotXp8"></i></span><span class="slot-lv" id="slotLv8"></span></button>
             <button type="button" class="weapon-slot locked" data-slot="9">
               <span class="slot-key">10</span>
               <img class="gun-img" src="/assets/weapons/rifle.svg" alt="" width="40" height="20" />
               <span class="slot-name" id="slotName9">TỈA</span>
               <span class="slot-ammo" id="slotAmmo9">60 HỒN</span>
-            </button>
+            <span class="slot-xp"><i id="slotXp9"></i></span><span class="slot-lv" id="slotLv9"></span></button>
             <button type="button" class="weapon-slot locked" data-slot="10">
               <span class="slot-key">11</span>
               <img class="gun-img" src="/assets/weapons/pistol.svg" alt="" width="40" height="20" />
               <span class="slot-name" id="slotName10">ĐÔI</span>
               <span class="slot-ammo" id="slotAmmo10">50 HỒN</span>
-            </button>
+            <span class="slot-xp"><i id="slotXp10"></i></span><span class="slot-lv" id="slotLv10"></span></button>
             <button type="button" class="weapon-slot locked" data-slot="11">
               <span class="slot-key">12</span>
               <img class="gun-img" src="/assets/weapons/railgun.svg" alt="" width="40" height="20" />
               <span class="slot-name" id="slotName11">NỎ</span>
               <span class="slot-ammo" id="slotAmmo11">30 HỒN</span>
-            </button>
+            <span class="slot-xp"><i id="slotXp11"></i></span><span class="slot-lv" id="slotLv11"></span></button>
           </nav>
         </div>
 
@@ -789,6 +789,17 @@
       </div>
     </dialog>
 
+    <!-- HUONG C PHASE 2: DRAFT HOANG HON + LEN CAP SUNG (1 dialog dung chung,
+         noi dung + nut do game dien — xem UIController.openFramePickDialog). -->
+    <dialog id="framePickDialog" aria-labelledby="framePickTitle" closedby="none">
+      <div class="modal-card">
+        <div class="modal-badge success" id="framePickBadge">HOÀNG HÔN</div>
+        <h1 id="framePickTitle" class="modal-title">CHỌN MỘT KHẨU SÚNG</h1>
+        <p class="modal-subtitle" id="framePickSubtitle">Trời sắp tối — chọn một khẩu mang theo đêm nay:</p>
+        <div id="framePickGrid" class="perk-grid"></div>
+      </div>
+    </dialog>
+
     <!-- ARMORY SHOP -->
     <dialog id="armoryDialog" aria-labelledby="armoryTitle" closedby="closerequest">
       <div class="modal-card">
@@ -798,7 +809,7 @@
         <div class="modal-header-row">
           <div>
             <div class="modal-badge">GHE HÀNG RONG</div>
-            <h1 id="armoryTitle" class="modal-title">TÚI ĐỒ &amp; GHE HÀNG</h1>
+            <h1 id="armoryTitle" class="modal-title">KHO ĐẠN &amp; ĐỒ NGHỀ</h1>
           </div>
           <div class="armory-balance">Số dư: <strong id="armoryCash">$0</strong></div>
         </div>
@@ -870,6 +881,8 @@
                man trong tron) — hang ren van render o #rogueDmg nhu cu. -->
           <h2 class="rogue-sec">RÈN SỨC MẠNH <span id="rogueDmgNote" class="rogue-sec-note">· +8% sát thương mỗi lần, giá tăng dần</span></h2>
           <div id="rogueDmg" class="rogue-list"></div>
+          <h2 class="rogue-sec">MOD VĨNH VIỄN · LÒ RÈN <span class="rogue-sec-note">· mua 1 lần, áp mọi run từ đầu</span></h2>
+          <div id="rogueMods" class="rogue-list"></div>
         </section>
         <p id="rogueScrollHint" class="rogue-scroll-hint" hidden>↓ Còn nữa — cuộn xuống để xem hết</p>
         <div class="modal-actions end">
@@ -894,7 +907,7 @@
           <li><kbd>LMB</kbd> Bắn</li>
           <li><kbd>G</kbd> Lựu đạn</li>
           <li><kbd>V</kbd> Kết liễu</li>
-          <li><kbd>1–8</kbd> / <kbd>Cuộn</kbd> Đổi súng</li>
+          <li><kbd>1–6</kbd> / <kbd>Cuộn</kbd> Đổi súng</li>
           <li><kbd>R</kbd> Nạp nhanh</li>
           <li><kbd>Q</kbd> Mìn</li>
           <li><kbd>T</kbd> Dựng tháp súng</li>
@@ -909,7 +922,7 @@
           <li><kbd>Y</kbd> Gọi Mực</li>
           <li><kbd>M</kbd> Bản đồ</li>
           <li><kbd>N</kbd> Cắm cọc</li>
-          <li><kbd>B</kbd> Ghe hàng rong &amp; nâng cấp súng bậc <span class="nowrap">1–5</span></li>
+          <li><kbd>B</kbd> Ghe hàng rong (kho đạn &amp; đồ nghề)</li>
           <li><kbd>H</kbd> Bảng phím tắt</li>
         </ul>
         <div id="pauseEvents" class="pause-events" hidden>
@@ -917,6 +930,7 @@
           <ul class="pause-events-list"></ul>
         </div>
         <div id="pauseSeedLine" class="pause-seed" hidden></div>
+        <div id="pauseModsLine" class="pause-seed" hidden></div>
         <div class="modal-actions stack">
           <button type="button" id="resumeBtn" class="primary-btn">TIẾP TỤC [Esc]</button>
           <button type="button" id="pauseSettingsBtn" class="secondary-btn">CÀI ĐẶT</button>

@@ -28,8 +28,6 @@ export interface WeaponConfig {
   shortName: string;
   description: string;
   cost: number;
-  ammoPackCost: number;
-  ammoPackAmount: number;
   damage: number;
   fireRate: number;
   magazineSize: number;
@@ -77,9 +75,6 @@ export type EliteAffix = 'NONE' | 'SHOCK' | 'BLAZING' | 'ARMORED' | 'VAMPIRIC';
 
 /** What the Người Chìm horde has adapted against after a night (Bến Đầu Nguồn) */
 export type AdaptKind = 'NONE' | 'FIRE' | 'SHOCK' | 'BLAST' | 'LEAD';
-
-/** Element fused into a weapon at the village workbench */
-export type Infusion = 'FIRE' | 'SHOCK' | 'BLAST';
 
 export type BossVariant = 'TYRANT' | 'OVERLORD';
 
@@ -268,6 +263,9 @@ export interface FireZone {
   maxDuration: number;
   dps: number;
   tickTimer: number;
+  /** Huong C phase 2: vung dau (Phun Dau B) — quai trong vung cham lai
+   *  (ti le toc con lai 1 - slow, vd slow 0,4 = cham 40%). */
+  slow?: number;
 }
 
 export interface AcidProjectile {
@@ -571,6 +569,13 @@ export interface VillageSaveData {
 
 /** 4 sung mo khoa vinh vien (ke hoach muc 3.1) */
 export type RogueGunId = 'SUNG_SAN' | 'SUNG_TRUONG' | 'LUC_DOI' | 'NO_LIEN_THANH';
+/** Huong C phase 1: id 12 khung sung roguelite (map 1:1 voi sung cu — xem
+ *  FRAME_TO_WEAPON / ROGUE_GUN_TO_FRAME o weapon_frames.ts). */
+export type WeaponFrameId =
+  | 'LUC' | 'HOA_CAI' | 'TRUONG' | 'M79' | 'PHUN_DAU' | 'SET' | 'BAN_CA' | 'SUNG_MAY'
+  | 'SAN' | 'TIA' | 'LUC_DOI' | 'NO';
+/** 3 nhanh nang cap trong run cua moi khung (A/B/C); pick Lv.5 = Thuc tinh. */
+export type WeaponFrameBranch = 'A' | 'B' | 'C';
 /** 6 bua bi dong, deo toi da 3 cai */
 export type RogueCharmId = 'BUA_SAT' | 'BUA_GIO' | 'BUA_DA' | 'BUA_LANG' | 'BUA_MAY' | 'BUA_SANG';
 /** 5 nang cap cho Muc, cong don */
@@ -595,11 +600,18 @@ export interface RogueMetaData {
   dmgBonus: number;
   /** Da hien man chuc mung moc dem 30 chua (M5 — chi 1 lan moi save) */
   milestone30Shown: boolean;
+  /** Huong C phase 1 (save v4): khung sung Hon da mo bang Hon — map 1:1 tu
+   *  guns cu (SUNG_SAN->SAN, SUNG_TRUONG->TIA, LUC_DOI->LUC_DOI,
+   *  NO_LIEN_THANH->NO). guns cu GIU NGUYEN de save v3 van load duoc. */
+  unlockedFrames: WeaponFrameId[];
+  /** Huong C phase 1 (save v4): id mod vinh vien mo dau bang Hon (phase sau
+   *  dinh nghia danh sach mod; hien chi giu truong rong de migration on dinh). */
+  permanentMods: string[];
 }
 
 export interface MetaSaveData {
   /** Audit 9.3: phien ban cau truc save — save cu khong co truong nay duoc
-   *  coi la v1 va migrate len v3 khi load (khong mat du lieu). */
+   *  coi la v1 va migrate len v4 khi load (khong mat du lieu). */
   saveVersion: number;
   highScore: number;
   bioShards: number;

@@ -93,7 +93,7 @@ for (const id of ROGUE_GUN_IDS) {
 must(weapons, /ROGUE_SHOTGUN\]: \{[\s\S]*?bulletsPerShot: 5/, 'Sung San phai ban chum 5 vien');
 must(weapons, /ROGUE_RIFLE\]: \{[\s\S]*?damage: 450/, 'Sung Ban Tia phai damage 450 (audit 2.1)');
 must(weapons, /ROGUE_DUAL\]: \{[\s\S]*?fireRate: 9/, 'Luc Doi phai fireRate 9');
-must(weapons, /type === WeaponType\.ROGUE_CROSSBOW \? Infinity/, 'No Lien Thanh phai dan du tru vo han');
+must(weapons, /_infiniteAmmo = type === WeaponType\.PISTOL \|\| type === WeaponType\.ROGUE_CROSSBOW/, 'No Lien Thanh + Luc Cu phai dan du tru vo han (phase 3: reserveAmmo thanh getter qua _infiniteAmmo/pool chung — hanh vi giong cu, check_weapon_c_p3 kiem chung bang runtime: ca 2 tra Infinity)');
 // Audit 2.1: DPS sung roguelite (dmg x fireRate x bulletsPerShot) phai ~400-500,
 // vuot Sung Truong (38x9.8 = 372 DPS) — phan thuong meta phai dang mo bang Hon.
 {

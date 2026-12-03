@@ -7,7 +7,8 @@
 // Owns the wisp list and the guiding wisp. Spawning needs a dry point (a
 // Game helper) and the village position; settling pays out through the
 // context (cash lives on the player, charms/attachments come from Game).
-// Silver bullets can dispel a wisp — Game reaches the list for that.
+// Huong C phase 4: DAN THUONG nao trung ma troi cung xua tan no (dan bac
+// da bo o phase 3) — Game reaches the list for that.
 
 import { MaTroi } from './matroi';
 import { Zombie } from './zombie';

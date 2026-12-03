@@ -204,7 +204,9 @@ assert.ok(202 * nightSpeedMult(20) < 270, `R-A#1 Ke Chay dem 20 (${(202 * nightS
 }
 
 // R-A#4: heatLevel KHONG chet — rescan noi "khong cho nao doc" la sai:
-// player.ts:486 doc no de mo dan no cho Sung May thuc tinh (Lv.5).
+// Huong C phase 5: dan no Sung May gio chi tu frame.explosiveRounds
+// (nhanh A), cong tac nhiet heatLevel >= 0,7 van mo dan no khi whenHot
+// (A2), luon no tu A3. Hieu ung Thuc tinh cu (R58 khi nong) da go.
 // Hanh vi that: chi Sung May tich nhiet (+0,055/phat, bao hoa 1,0 sau ~1,1s
 // giu co), sung khac khong tich; nhiet giam 0,28/s khi khong ban.
 {
@@ -218,9 +220,10 @@ assert.ok(202 * nightSpeedMult(20) < 270, `R-A#1 Ke Chay dem 20 (${(202 * nightS
   for (let i = 0; i < 13; i++) rf.onShoot();
   assert.equal(rf.heatLevel, 0, 'R-A#4 sung khac khong tich nhiet');
   const playerSrc = read('src/player.ts');
-  must(playerSrc, /WeaponType\.MINIGUN && weapon\.heatLevel >= 0\.7/, 'R-A#4 player.ts chua mo dan no theo heatLevel >= 0,7');
+  must(playerSrc, /frame\?\.explosiveRounds/, 'R-A#4 dan no Sung May gio chi tu frame.explosiveRounds (huong C phase 5, khong con Thuc tinh cu)');
+  must(playerSrc, /weapon\.heatLevel >= 0\.7/, 'R-A#4 cong tac nhiet heatLevel >= 0,7 van mo dan no khi whenHot');
   must(playerSrc, /bullet\.isExplosive = true/, 'R-A#4 dan no thuc tinh chua bat isExplosive');
-  must(read('src/weapons.ts'), /heatLevel >= 0,7.*dan no \(player\.ts:486\)/, 'R-A#4 comment heatLevel phai ghi ro co che that (khong phai Overheat)');
+  must(read('src/weapons.ts'), /heatLevel >= 0,7.*dan no/, 'R-A#4 comment heatLevel phai ghi ro co che that (khong phai Overheat)');
 }
 
 // A#3: bac thang EXP sau cap 20 — cap <= 20 giu nguyen, sau do tang nhanh.
