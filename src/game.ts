@@ -9371,6 +9371,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.ui.toggleControlsHelp();
         return;
       }
+      // QA N1 (2026-12-03): Esc dong ban do lon (M) truoc khi mo menu tam
+      // dung — truoc day Esc mo pause chong len trong khi ban do van mo.
+      if (this.bigMap) {
+        this.bigMap = false;
+        document.body.classList.remove('big-map-open');
+        return;
+      }
       this.openPauseMenu();
       return;
     }

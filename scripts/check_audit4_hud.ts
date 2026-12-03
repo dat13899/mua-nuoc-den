@@ -33,7 +33,9 @@ check('A2 khong trung rule an chat cua B10', !/body\.build-mode \.chat-box/.test
 // panel giu nguyen.
 check('A3 quest body cap 65px/694px', /#rightcol \.quest-menu-body \{\s*max-height: max\(65px, calc\(100vh - 694px\)\);/.test(hud));
 // A4: Esc dong bang phim truoc khi mo pause.
-check('A4 Esc dong keyhelp truoc pause', /if \(this\.ui\.isControlsHelpOpen\(\)\) \{\s*this\.ui\.toggleControlsHelp\(\);\s*return;\s*\}\s*this\.openPauseMenu\(\);/s.test(game));
+// QA N1 (2026-12-03): thu tu Esc la keyhelp -> ban do (M) -> pause; check cu
+// chi assert keyhelp -> pause thang nen cap nhat theo thu tu moi.
+check('A4 Esc dong keyhelp/map truoc pause', /if \(this\.ui\.isControlsHelpOpen\(\)\) \{\s*this\.ui\.toggleControlsHelp\(\);\s*return;\s*\}[\s\S]*?if \(this\.bigMap\) \{\s*this\.bigMap = false;\s*document\.body\.classList\.remove\('big-map-open'\);\s*return;\s*\}[\s\S]*?this\.openPauseMenu\(\);/.test(game));
 // A5: pauseDialog co phan tu scroll-hint (logic refreshScrollHint cua B se bat).
 const pauseBlock = html.slice(html.indexOf('id="pauseDialog"'), html.indexOf('id="pauseDialog"') + 2500);
 check('A5 pause co scroll-hint element', pauseBlock.includes('class="scroll-hint"'));
