@@ -107,6 +107,8 @@ export class GameAssets {
     // G7 fx-pixelfx: beam railgun (tim/vang)
     beam: SpriteSheetMeta;
     beamGold: SpriteSheetMeta;
+    // G8 fx-pixelfx: nhat do lap lanh
+    collect: SpriteSheetMeta;
   };
 
   pickups: {
@@ -176,6 +178,8 @@ export class GameAssets {
       // G7 fx-pixelfx: beam railgun (arcane-beam tim/vang, pivot dau trai)
       beam: loadSheet('/assets/sheets/fx_arcane_beam_sheet.png', 214, 70, 6, 1, undefined, [0, 52]),
       beamGold: loadSheet('/assets/sheets/fx_arcane_beam_gold_sheet.png', 214, 70, 6, 1, undefined, [0, 52]),
+      // G8 fx-pixelfx: nhat do (pickups/collect-burst, 10 khung, pivot tam duoi)
+      collect: loadSheet('/assets/sheets/fx_collect_sheet.png', 112, 108, 5, 2, undefined, [56, 94]),
     };
 
     this.pickups = {

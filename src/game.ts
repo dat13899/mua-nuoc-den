@@ -19286,6 +19286,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   /** Nhặt một món đồ rơi: hiệu quả giống hệt khi người chơi chạm vào. */
   private collectDrop(drop: ItemDrop) {
     this.sound.playPickup();
+    // G8 fx-pixelfx: mon do bung thanh tia sang vang tai cho nhat
+    this.particles.spawnCollect(drop.x, drop.y);
         if (drop.type === DropType.MEDKIT) {
           this.player.heal(35);
           this.particles.spawnFloatingText('+35 MÁU', this.player.x, this.player.y - 30, '#4ade80', 15);

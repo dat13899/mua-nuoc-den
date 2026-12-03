@@ -241,6 +241,16 @@ const SETUPS = {
     else g.particles.spawnBeam(x1, y1, x2, y2, gold ? '#fde047' : '#e879f9', gold ? 11 : 8);
     return { x: Math.round(x1 + 200), y: Math.round(y1) };
   },
+  // G8: nhat do — truoc: chi chu noi; sau: tia sang vang collect-burst.
+  collect: () => {
+    const g = window.game;
+    const p = g.player;
+    const x = p.x + 120;
+    const y = p.y - 20;
+    if (g.particles.spawnCollect) g.particles.spawnCollect(x, y);
+    else g.particles.spawnFloatingText('+35 MÁU', x, y - 30, '#4ade80', 15);
+    return { x: Math.round(x), y: Math.round(y) };
+  },
 };
 
 // name, viewport, [setup...] (setup chay tuan tu truoc khi chup)
@@ -269,6 +279,8 @@ const SHOTS = [
   // G7 NGAY (truoc moi shot dem)
   { name: 'beam-day-1280', vp: '1280', setups: [['beam', false]] },
   { name: 'beamgold-day-1280', vp: '1280', setups: [['beam', true]] },
+  // G8 NGAY (truoc moi shot dem)
+  { name: 'collect-day-1280', vp: '1280', setups: [['collect']] },
   { name: 'ripples-night-1280', vp: '1280', setups: [['night'], ['ripples']] },
   { name: 'ripples-day-844', vp: '844', setups: [['ripples']] },
   // G6 DEM
@@ -276,6 +288,7 @@ const SHOTS = [
   { name: 'meteor-impact-night-1280', vp: '1280', setups: [['night'], ['meteorImpact']] },
   // G7 DEM + 844
   { name: 'beam-night-1280', vp: '1280', setups: [['night'], ['beam', false]] },
+  { name: 'collect-night-1280', vp: '1280', setups: [['night'], ['collect']] },
   { name: 'beam-day-844', vp: '844', setups: [['beam', false]] },
   { name: 'meteor-impact-day-844', vp: '844', setups: [['meteorImpact']] },
   { name: 'torch-night-1280', vp: '1280', setups: [['night'], ['torch']] },
@@ -367,7 +380,7 @@ async function main() {
             clip = clampClip(scr, W, H);
             await page.evaluate(() => { window.game.state = 'PAUSED'; });
             shot._frozen = true;
-          } else if (fn === 'hitSpark' || fn === 'poof' || fn === 'dirt' || fn === 'explosion' || fn === 'toxic' || fn === 'cryo' || fn === 'ripples' || fn === 'meteorImpact' || fn === 'torch' || fn === 'beam') {
+          } else if (fn === 'hitSpark' || fn === 'poof' || fn === 'dirt' || fn === 'explosion' || fn === 'toxic' || fn === 'cryo' || fn === 'ripples' || fn === 'meteorImpact' || fn === 'torch' || fn === 'beam' || fn === 'collect') {
             // Tinh clip TRUOC khi spawn (tia lua chi song ~0,5s, headless cham).
             // Ripples spawn trong nuoc ben trai (x-200) nen clip tam vao diem spawn.
             const scr = await page.evaluate((fn2) => {
@@ -385,11 +398,12 @@ async function main() {
             // chi 3-8 FPS, tuoi game ~0,15-0,4x thoi gian thuc nen sleep khong on dinh):
             // hitSpark 0,25s (khung ~7/16), poof 0,42s (khung ~5/10, dam khoi lon nhat),
             // dirt 0,38s (khung ~4-5/9, cum dat + bui lon nhat).
+            // collect 0,16s (khung ~2/10, vong sao sang nhat — khung 5+ da tan).
             // explosion 0,2s (khung 5/16, cau lua lon nhat — de so sanh hat vuong);
             // cryo 0,32s (giua 0,64s, khung ~8/16); toxic 0,8s (giua 1,6s).
             const targetAge = fn === 'poof' ? 0.42 : fn === 'dirt' ? 0.38
               : fn === 'explosion' ? 0.2 : fn === 'cryo' ? 0.32 : fn === 'toxic' ? 0.8
-              : fn === 'ripples' ? 0.25 : fn === 'meteorImpact' ? 0.4 : 0.25;
+              : fn === 'ripples' ? 0.25 : fn === 'meteorImpact' ? 0.4 : fn === 'collect' ? 0.16 : 0.25;
             await page.evaluate((age) => {
               const g = window.game;
               for (const v of g.particles.spriteVfx) v.age = age;

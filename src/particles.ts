@@ -10,7 +10,7 @@ export interface SpriteVfx {
   size: number;
   age: number;
   duration: number;
-  kind: 'explosion' | 'toxic' | 'cryo' | 'bless' | 'curse' | 'hitSpark' | 'critHit' | 'poof' | 'dirt' | 'ripples' | 'meteorImpact';
+  kind: 'explosion' | 'toxic' | 'cryo' | 'bless' | 'curse' | 'hitSpark' | 'critHit' | 'poof' | 'dirt' | 'ripples' | 'meteorImpact' | 'collect';
   /** G3: tri hoan truoc khi hieu ung bat dau chay khung (curse cho 0,5s sau bless) */
   delay?: number;
   /** G1 fx-pixelfx: huong xoay cua hieu ung (radian) — hit spark bay theo huong dan */
@@ -460,6 +460,13 @@ export class ParticleSystem {
     this.spriteVfx.push({ x, y, size: 160, age: 0, duration: 0.83, kind: 'meteorImpact' });
   }
 
+  // G8 fx-pixelfx: nhat do lap lanh — tia sang vang bung len tu vi tri mon do
+  // (sheet pickups/collect-burst, 10 khung ~0,83s, neo tam duoi).
+  // Am thanh + chu noi GIU nguyen.
+  spawnCollect(x: number, y: number): void {
+    this.spriteVfx.push({ x, y, size: 96, age: 0, duration: 0.83, kind: 'collect' });
+  }
+
   // G3 fx-pixelfx: quai chet tan bien — dam khoi xam trang boc len tu xac
   // (sheet spawn/poof, 10 khung ~0,83s, neo chan). Ragdoll + mau + decal GIU.
   spawnPoof(x: number, y: number): void {
@@ -763,6 +770,7 @@ export class ParticleSystem {
         : v.kind === 'dirt' ? assets?.vfxSheets.dirt
         : v.kind === 'ripples' ? assets?.vfxSheets.ripples
         : v.kind === 'meteorImpact' ? assets?.vfxSheets.meteorImpact
+        : v.kind === 'collect' ? assets?.vfxSheets.collect
         : assets?.vfxSheets.explosion;
       // G1 fx-pixelfx: so khung lay tu sheet (hit 16, crit 14), khong cung 16 nua
       const total = sheet ? sheet.cols * sheet.rows : 16;
@@ -773,6 +781,8 @@ export class ParticleSystem {
         // G3 A328: phuoc/nguyen ve kieu cong sang ('lighter') de vong mong +
         // dau cong doc duoc ca tren nen dat sang ban ngay, khong chi ban dem
         if (v.kind === 'bless' || v.kind === 'curse') ctx.globalCompositeOperation = 'lighter';
+        // G8: collect cung ve 'lighter' — tia sang vang mo tren co sang.
+        if (v.kind === 'collect') ctx.globalCompositeOperation = 'lighter';
         // G1 fx-pixelfx: hit spark / crit xoay theo huong dan — neo theo pivot
         // (diem trung) cua sheet chu khong xoay quanh tam khung, neu khong
         // tia lua se lech khoi diem trung 1 doan theo goc ban.
