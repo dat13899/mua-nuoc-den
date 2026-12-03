@@ -19,7 +19,6 @@ import {
   ThrownProjectile,
   GameSettings,
   AdaptKind,
-  Infusion,
   type BarricadeProp,
   type SentryTurret,
   type VillageStructure,
@@ -36,8 +35,9 @@ import { UIController, type FolkPanelData } from './ui';
 import { MetaManager } from './meta';
 import { pickRandomPerks, applyPerkToPlayer } from './perks';
 import {
-  addFrameKillXp, applyBranchPick, canLevelUp, createOwnedFrame, draftPool, drawDraft,
-  findOwnedFrame, getFrame, getPick, MAX_FRAMES_CARRIED,
+  ADAPT_KIND_LABEL, AMMO_COMMON_PACK, AMMO_COMMON_PRICE, AMMO_DROP_COUNT, FORGE_AMMO_BATCH,
+  FRAME_DROP_FULL_AMMO, FRAME_DROP_XP, addFrameKillXp, applyBranchPick, canLevelUp, createOwnedFrame, draftPool, drawDraft,
+  findOwnedFrame, frameDamageKind, getFrame, getPick, MAX_FRAMES_CARRIED,
 } from './weapon_frames';
 import { BRANCH_THEMES, CROWD_BRANCHES, frameBaseLine, WEAPON_TO_FRAME, weaponIndexForFrame } from './frame_effects';
 import type { FrameCombatStats } from './frame_effects';
@@ -1105,8 +1105,6 @@ export class Game {
   /** Lò rèn đúc đạn theo ngày: 1 sắt + 1 than mỗi mẻ, tối đa 3 mẻ mỗi ngày, đúc xong thì nòng súng nguội hẳn */
   private forgeMadeDay = -1;
   private forgeMade = 0;
-  /** Đạn bạc trong băng: mỗi viên bạc tiêu 1 viên, gấp đôi với ma lai / ma trơi / ghe ma */
-  private silverAmmo = 0;
   /** Đêm hội thả đèn trời đêm rằm: đốt ở sân làng, 1 dầu + 1 tre mỗi đèn, tối đa 3 đèn, xua ma lai và hết sợ đêm đó */
   private fullMoonLanterns = 0;
   private fullMoonDay = -1;
@@ -2018,7 +2016,10 @@ export class Game {
           gr0.rice -= fed;
         }
         const per = Math.min(5, Math.ceil(folks / 4)) + (fed > 0 ? 1 : 0);
-        for (const w of this.player.weapons) w.addReserveAmmo(per * Math.max(2, Math.round(w.config.magazineSize / 4)));
+        // Huong C phase 3: dan chung — cong 1 lan tong so dan cua moi sung
+        // (giu nguyen tong kinh te cu: moi sung duoc per * nua bang cua no).
+        const folkAmmo = this.player.weapons.reduce((s, w) => s + per * Math.max(2, Math.round(w.config.magazineSize / 4)), 0);
+        this.player.addCommonAmmo(folkAmmo);
         this.particles.spawnFloatingText(fed > 0 ? `Bà con góp đạn: ${folks} người dúi vào túi mấy băng (ăn gạo kho no bụng nên góp thêm, kho còn ${gr0 ? gr0.rice : 0} lon)` : `Bà con góp đạn: ${folks} người dúi vào túi mấy băng`, this.player.x, this.player.y - 70, '#f0d890', 12);
       }
       if (this.pen) {
@@ -5229,20 +5230,11 @@ export class Game {
 
     switch (poi.kind) {
       case 'BENCH': {
-        const next = this.nextInfusion();
-        const weapon = this.player.activeWeapon;
-        if (!next) {
-          say('Phải có ống phun dầu, súng sét hoặc M79 mới ghép được', '#f87171');
-        } else if (this.player.cash < 80) {
-          say('Thiếu tiền, cần $80', '#f87171');
-        } else if (weapon.config.type === WeaponType.FLAMETHROWER || weapon.config.type === WeaponType.TESLA_CANNON) {
-          say('Cây này ghép rồi', '#f87171');
-        } else {
-          this.player.cash -= 80;
-          weapon.infusion = next;
-          say(`${weapon.config.name} + ${this.infusionLabel(next)}`, next === 'FIRE' ? '#ffb84d' : next === 'SHOCK' ? '#bde8ff' : '#e8d6a0');
-          this.sound.playPickup();
-        }
+        // Huong C phase 3: BO ghep nguyen to o lo ren — hieu ung nguyen to
+        // gio nam trong nhanh nang cap sung (Hoa Cai B lua, Set A nhay...).
+        // Ban tho chi con de xem: khong ton tien, khong nut chet.
+        say('Bàn thợ nay chỉ để ngắm súng — muốn lửa/sét thì lên cấp súng (nhánh B Hoa Cải, nhánh A Súng Sét…)', '#c8b890');
+        this.sound.playPickup();
         break;
       }
       case 'SKIFF':
@@ -5258,12 +5250,10 @@ export class Game {
           return true;
         }
         poi.done = true;
-        const rail = this.player.weapons[6];
-        // Huong C phase 2: mo khoa qua khung (du 6 sung thi chi nhan dan).
-        if (this.grantWeaponFrame('BAN_CA')) rail.isUnlocked = true;
-        rail.reserveAmmo += 16;
+        // Huong C phase 3: GAUGE khong tang sung nua — thuong dan chung + $.
+        this.player.addCommonAmmo(300);
         this.player.cash += 150;
-        say('Nắp hộp sắt bật mở!', '#ffd27a');
+        say('Nắp hộp sắt bật mở! +300 đạn · +$150', '#ffd27a');
         this.sound.playPickup();
         break;
       }
@@ -5305,11 +5295,11 @@ export class Game {
         break;
       case 'BOAT': {
         poi.done = true;
-        const tesla = this.player.weapons[5];
-        // Huong C phase 2: mo khoa qua khung (du 6 sung thi chi nhan dan).
-        if (this.grantWeaponFrame('SET')) tesla.isUnlocked = true;
-        tesla.reserveAmmo += 36;
-        say('LẤY ĐƯỢC SÚNG SÉT!', '#bde8ff');
+        // Huong C phase 3: BOAT khong tang Sung Set nua — thuong dan chung
+        // + Hon (lay qua addHon de ghi dung 1 cho duy nhat cong Hon).
+        this.player.addCommonAmmo(200);
+        this.addHon(20, 'poi');
+        say('Lục ghe cũ: +200 đạn · +20 Hồn', '#bde8ff');
         this.sound.playTeslaZap();
         this.tryUnlockAchievement('TESLA_SHOCK');
         break;
@@ -5449,28 +5439,10 @@ export class Game {
     this.benPhuVendors = vendors;
   }
 
-  /** Elements the player can fuse right now: you need a weapon of that element in hand. */
-  private availableInfusions(): Infusion[] {
-    const w = this.player.weapons;
-    const out: Infusion[] = [];
-    if (w[4].isUnlocked) out.push('FIRE');
-    if (w[5].isUnlocked) out.push('SHOCK');
-    if (w[3].isUnlocked) out.push('BLAST');
-    return out;
-  }
-
-  /** Next infusion the bench would apply to the active weapon (cycles; null when nothing is available) */
-  private nextInfusion(): Infusion | null {
-    const opts = this.availableInfusions();
-    if (opts.length === 0) return null;
-    const cur = this.player.activeWeapon.infusion;
-    const i = cur ? opts.indexOf(cur) : -1;
-    return opts[(i + 1) % opts.length];
-  }
-
-  private infusionLabel(k: Infusion): string {
-    return k === 'FIRE' ? 'LỬA' : k === 'SHOCK' ? 'SÉT' : 'NỔ';
-  }
+  // Huong C phase 3: DA BO ghep nguyen to o lo ren (availableInfusions /
+  // nextInfusion / infusionLabel da xoa) — hieu ung nguyen to gio nam
+  // trong nhanh nang cap sung. Truong infusion tren WeaponInstance/Bullet
+  // con lai nhung khong bao gio duoc set nua (phase 4 xoa han neu muon).
 
   private deltaPrompt(poi: DeltaPoi): string {
     switch (poi.kind) {
@@ -5479,8 +5451,7 @@ export class Game {
       case 'SKIFF':
         return 'E: LẬT XUỒNG';
       case 'BENCH': {
-        const next = this.nextInfusion();
-        return next ? `E: GHÉP ${this.infusionLabel(next)} $80` : 'CHƯA CÓ SÚNG ĐỂ GHÉP';
+        return 'E: XEM BÀN THỢ';
       }
       case 'NOTE':
         return 'E: ĐỌC';
@@ -5696,7 +5667,6 @@ export class Game {
     this.ferryDamaged = false;
     this.forgeMadeDay = -1;
     this.forgeMade = 0;
-    this.silverAmmo = 0;
     this.starShards = [];
     this.starHeld = 0;
     this.mirrorSpot = null;
@@ -7324,12 +7294,10 @@ export class Game {
     ];
   }
 
-  /** A#11/M6: gia dan tang theo dem (sink lap lai duoc) — +4%/dem tu dem 6
-   * (dem 10 x1,2; dem 20 x1,6; dem 1-5 giu nguyen). Sim mo hinh dung he so nay. */
-  private ammoPackPrice(slotIdx: number): number {
-    const w = this.player.weapons[slotIdx];
-    if (!w) return 0;
-    return Math.round(w.config.ammoPackCost * (1 + 0.04 * Math.max(0, this.nightNumber - 5)));
+  /** Huong C phase 3 — DAN 1 LOAI: gia co dinh, khong leo theo dem.
+   *  A#11/M6 cu (+4%/dem tu dem 6) DA BO; sim0 chot $40/100 vien. */
+  private ammoPackPrice(): number {
+    return AMMO_COMMON_PRICE;
   }
 
   /** F#6/A#11/M6: phi sua cong trinh bang tien mat — tho sua 1 cum 25 HP ton
@@ -7350,33 +7318,12 @@ export class Game {
     this.ui.openArmoryDialog(
       this.player,
       {
-        buyWeapon: (slotIdx) => {
-          const w = this.player.weapons[slotIdx];
-          if (!w || w.isUnlocked || this.player.cash < w.config.cost) return;
-          // Huong C phase 2: mua sung la them khung vao run — du 6 sung thi
-          // khong ban (giu nhat quan voi HUD chi hien sung da co).
-          const frameId = WEAPON_TO_FRAME[w.config.type];
-          if (frameId && !this.grantWeaponFrame(frameId)) {
-            this.particles.spawnFloatingText('Đã mang đủ 6 súng — không mang thêm được!', this.player.x, this.player.y - 34, '#f87171', 13);
-            return;
-          }
-          this.player.cash -= w.config.cost;
-          w.isUnlocked = true;
-          this.player.switchWeapon(slotIdx);
-          this.sound.playPickup();
-          this.particles.spawnFloatingText(`CÓ SÚNG MỚI: ${w.config.name}`, this.player.x, this.player.y - 34, w.config.color, 15);
-          if (slotIdx >= 6) this.tryUnlockAchievement('HEAVY_ARSENAL');
-        },
-        upgradeWeapon: (slotIdx, stat) => {
-          const w = this.player.weapons[slotIdx];
-          if (!w || !w.isUnlocked) return;
-          const cost = w.statCost(stat);
-          const before = w.upgradeLevel;
-          if (this.player.cash < cost || !w.upgradeStat(stat)) return;
-          this.player.cash -= cost;
-          this.sound.playPickup();
-          if (w.upgradeLevel > before) this.particles.spawnFloatingText(`${w.config.shortName} · BẬC ${w.upgradeLevel}!`, this.player.x, this.player.y - 34, '#38bdf8', 15);
-        },
+        // Huong C phase 3: shop thu hep — KHONG con mua sung $ (sung lay
+        // qua draft hoang hon / roi ngoai dong) va KHONG con nang cap 6
+        // chi so (thay bang nhanh len cap theo run). Chi con: dan chung,
+        // can chien, min/luu/thap + do lang. Ten dialog doi thanh
+        // "KHO ĐẠN & ĐỒ NGHỀ" (index.html).
+        hordeAdaptation: this.hordeAdaptation,
         bag: () => this.bagContents(),
         hasRattan: () => this.rattan,
         hasKit: (id) => this.kit.has(id),
@@ -7440,15 +7387,15 @@ export class Game {
           if (k === 'NE_DON') this.player.dodgeChance = r * 0.07;
           this.sound.playAchievement();
         },
-        buyAmmo: (slotIdx) => {
-          const w = this.player.weapons[slotIdx];
-          const price = this.ammoPackPrice(slotIdx);
-          if (!w || !w.isUnlocked || this.player.cash < price) return;
+        buyAmmo: () => {
+          // Huong C phase 3: 1 goi dan chung $40/100 vien, gia co dinh.
+          const price = this.ammoPackPrice();
+          if (this.player.cash < price) return;
           this.player.cash -= price;
-          w.addReserveAmmo(w.config.ammoPackAmount);
+          this.player.addCommonAmmo(AMMO_COMMON_PACK);
           this.sound.playReload();
         },
-        ammoPackPrice: (slotIdx) => this.ammoPackPrice(slotIdx),
+        ammoPackPrice: () => this.ammoPackPrice(),
         buyArmor: () => {
           if (this.player.cash < 65 || this.player.armor >= this.player.maxArmor) return;
           this.player.cash -= 65;
@@ -7746,6 +7693,35 @@ export class Game {
   }
 
   // ---------------------------------------------------------- Huong C phase 2
+  /** Huong C phase 3 — nhat sung roi ngoai dong (Hoa Cai/Truong/M79):
+   *  khung chua co -> tang khung (mo khoa sung, KHONG tu doi sung); khung
+   *  da co -> +50 XP cho khung do; da du 6 sung -> +100 dan chung. */
+  private collectFrameDrop(frameId: WeaponFrameId, name: string, color: string): void {
+    const owned = findOwnedFrame(this.player.runFrames, frameId);
+    if (owned) {
+      this.player.runFrames = {
+        ownedFrames: this.player.runFrames.ownedFrames.map((f) =>
+          f.frameId === frameId ? { ...f, xpKills: f.xpKills + FRAME_DROP_XP } : f,
+        ),
+      };
+      // Du nguong len cap thi xep hang mo dialog len cap nhu kill thuong.
+      const after = findOwnedFrame(this.player.runFrames, frameId);
+      if (after && canLevelUp(after) && !this.frameLevelQueue.includes(frameId)) {
+        this.frameLevelQueue.push(frameId);
+        this.processFrameLevelQueue();
+      }
+      this.particles.spawnFloatingText(`${name}: +${FRAME_DROP_XP} XP khung (đã có khung này)`, this.player.x, this.player.y - 34, color, 13);
+      return;
+    }
+    if (this.grantWeaponFrame(frameId)) {
+      this.unlockWeaponForFrame(frameId);
+      this.particles.spawnFloatingText(`Nhặt được khung ${name}`, this.player.x, this.player.y - 34, color, 16);
+    } else {
+      this.player.addCommonAmmo(FRAME_DROP_FULL_AMMO);
+      this.particles.spawnFloatingText(`Đã mang đủ 6 súng — đổi lấy +${FRAME_DROP_FULL_AMMO} đạn`, this.player.x, this.player.y - 34, '#fbbf24', 13);
+    }
+  }
+
   /** Cap 1 khung vao run (draft / mua o ghe / nhat ngoai dong): neu da co
    *  thi chi dam bao sung mo khoa; neu da du 6 sung thi tra false (nguoi
    *  goi tu choi giao dich / khong mo khoa). */
@@ -7764,6 +7740,9 @@ export class Game {
   private unlockWeaponForFrame(frameId: WeaponFrameId): void {
     const w = this.player.weapons[weaponIndexForFrame(frameId)];
     if (w) w.isUnlocked = true;
+    // Huong C phase 3: HEAVY_ARSENAL (truoc day mo o buyWeapon khi mua
+    // sung thu 7 — shop khong ban sung nua) gio mo khi du 6 khung.
+    if (this.player.runFrames.ownedFrames.length >= MAX_FRAMES_CARRIED) this.tryUnlockAchievement('HEAVY_ARSENAL');
   }
 
   /** Hoang hon: mo draft chon 1 trong 3 khung (chi khung chua co; khung Hon
@@ -7782,11 +7761,18 @@ export class Game {
     this.state = GameState.PAUSED;
     this.input.clearAll();
     this.sound.setMusicIntensity('CALM');
+    // Huong C phase 3: thich nghi bay GIU co che khang x0,45 — chi them
+    // hien thi: la nao khong thuoc loai bi khang thi duoc to sang, la bi
+    // khang thi canh bao. Khang tinh tu dem TRUOC (hordeAdaptation da ap
+    // o binh minh — adaptHorde chay truoc khi draft mo).
+    const resisted = this.hordeAdaptation;
+    const resistLabel = resisted === 'NONE' ? null : ADAPT_KIND_LABEL[resisted];
     const cards = drawn.map((frameId) => {
       const def = getFrame(frameId);
       const branches = (['A', 'B', 'C'] as const)
         .map((b) => `${b}: ${BRANCH_THEMES[frameId][b]}`)
         .join(' · ');
+      const isResisted = resisted !== 'NONE' && frameDamageKind(frameId) === resisted;
       return {
         id: frameId,
         icon: '🔫',
@@ -7794,13 +7780,21 @@ export class Game {
         name: def.name,
         description: `${frameBaseLine(frameId)} — Lv.1. Nhánh: ${branches}.`,
         foot: def.honCost > 0 ? 'Đã mở bằng Hồn — không tốn thêm' : 'Khung làng — không tốn Hồn',
+        // La bi khang: canh bao do; la hop: goi y xanh (ui to sang vien).
+        warn: isResisted ? `Bầy đêm nay kháng ${resistLabel} ×0,45 — lá này yếu đi` : undefined,
+        good: !isResisted && resisted !== 'NONE',
       };
     });
+    const goodNames = cards.filter((c) => c.good).map((c) => c.name);
+    const adaptLine =
+      resisted === 'NONE'
+        ? ''
+        : ` Bầy đêm nay kháng ${resistLabel} ×0,45 — nên draft ${goodNames.length ? goodNames.join(' / ') : 'loại khác'} (lá viền xanh là hợp).`;
     this.ui.openFramePickDialog(
       {
         title: 'HOÀNG HÔN — CHỌN MỘT KHẨU SÚNG',
         badge: `ĐÊM ${this.nightNumber}`,
-        subtitle: 'Trời sắp tối — chọn một khẩu mang theo đêm nay (tối đa 6 súng):',
+        subtitle: `Trời sắp tối — chọn một khẩu mang theo đêm nay (tối đa 6 súng):${adaptLine}`,
         cards,
       },
       (frameId) => {
@@ -8551,7 +8545,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.zombies.length,
       this.getActiveBoss(),
       this.bioShardsEarnedRun,
-      this.silverAmmo,
       this.meta.data.meta.hon,
       this.meta.data.village.level,
       this.riverObjective(),
@@ -8793,12 +8786,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const inf = this.player.activeWeapon.infusion;
           for (const b of shot.bullets) {
             b.infusion = inf;
-            if (this.silverAmmo > 0) {
-              this.silverAmmo--;
-              b.isSilver = true;
-              b.color = '#e8ecf4';
-              if (this.silverAmmo === 0) this.particles.spawnFloatingText('Hết đạn bạc rồi, về lò rèn đúc thêm', this.player.x, this.player.y - 60, '#e8ecf4', 11);
-            }
             if (this.onTower) {
               b.range *= 1.35;
               b.z += 62;
@@ -10138,7 +10125,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.meta.save();
       }
       else if (mb.kind === 'CHARM') this.giveCharm('Mua ở chợ nổi');
-      else if (mb.kind === 'DAN') for (const w of p.weapons) w.addReserveAmmo(w.config.magazineSize);
+      else if (mb.kind === 'DAN') {
+        // Huong C phase 3: dan chung — tong bang cua moi sung, cong 1 lan.
+        const danAmmo = p.weapons.reduce((s, w) => s + w.config.magazineSize, 0);
+        p.addCommonAmmo(danAmmo);
+      }
       else if (mb.kind === 'HIEM') {
         this.village.res.SAT += 2;
         this.village.res.DAU += 2;
@@ -10193,9 +10184,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
         p.cash -= 15;
         vendor.sold = true;
-        for (const w of p.weapons) w.addReserveAmmo(Math.max(4, Math.round(w.config.magazineSize / 2)));
+        // Huong C phase 3: dan chung — tong nua bang moi sung, cong 1 lan.
+        const vendorAmmo = p.weapons.reduce((s, w) => s + Math.max(4, Math.round(w.config.magazineSize / 2)), 0);
+        p.addCommonAmmo(vendorAmmo);
         this.sound.playReload();
-        this.particles.spawnFloatingText('Ghe bán đạn lén: mỗi súng thêm nửa băng (-$15)', vendor.x, vendor.y - 50, '#e8d07a', 12);
+        this.particles.spawnFloatingText(`Ghe bán đạn lén: +${vendorAmmo} đạn thường (-$15)`, vendor.x, vendor.y - 50, '#e8d07a', 12);
         return true;
       }
       // Vong 22 — cai thien A: ghe hang rong thu ba ban dau len
@@ -14098,9 +14091,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.hallLv >= 4 && this.starHeld > 0) {
       this.starHeld--;
       if (this.starTrade % 2 === 0) {
-        for (const w of p.weapons) w.addReserveAmmo(Math.max(3, Math.round(w.config.magazineSize / 2)));
+        // Huong C phase 3: dan chung +150 vien/me (bang me lo ren).
+        this.player.addCommonAmmo(FORGE_AMMO_BATCH);
         this.sound.playReload();
-        this.particles.spawnFloatingText(`Mảnh sao hóa thành đạn: mỗi súng thêm nửa băng (còn ${this.starHeld} mảnh)`, p.x, p.y - 60, '#ffe8a0', 11);
+        this.particles.spawnFloatingText(`Mảnh sao hóa thành đạn: +${FORGE_AMMO_BATCH} đạn thường (còn ${this.starHeld} mảnh)`, p.x, p.y - 60, '#ffe8a0', 11);
       } else {
         this.giveCharm('Đổi mảnh sao ở lò rèn');
         this.particles.spawnFloatingText(`Mảnh sao hóa thành bùa hộ mệnh (còn ${this.starHeld} mảnh)`, p.x, p.y - 60, '#ffd27a', 11);
@@ -14127,23 +14121,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.forgeMadeDay = this.nightNumber;
         this.forgeMade = 0;
       }
+      // Huong C phase 3: BO duc dan bac (mau thuan dan 1 loai; sat thuong
+      // boss da co nhanh San C Dan bac). Het 3 me thi lo chi bao het luot.
       if (this.forgeMade >= 3) {
-        // Hết 3 mẻ thường: lò còn đúc được đạn bạc — 1 sắt + 1 dầu + 1 bùa = 1 băng đạn bạc
-        if (this.village.res.SAT < 1 || this.village.res.DAU < 1 || !this.village.charms.length) {
-          this.particles.spawnFloatingText('Đúc đạn bạc cần 1 sắt + 1 dầu + 1 bùa', p.x, p.y - 60, '#f87171', 11);
-          return;
-        }
-        const spent = this.village.charms.pop()!;
-        this.village.res.SAT--;
-        this.village.res.DAU--;
-        if (spent === 'HAT_SEN') {
-          this.player.maxHealth = Math.max(50, this.player.maxHealth - 30);
-          this.player.health = Math.min(this.player.health, this.player.maxHealth);
-        }
-        const mag = this.player.activeWeapon.config.magazineSize;
-        this.silverAmmo += mag;
-        this.sound.playReload();
-        this.particles.spawnFloatingText(`Lò rèn đúc đạn bạc (${mag} viên): gấp đôi với ma, bằng một nửa với Người Chìm thường`, p.x, p.y - 60, '#e8ecf4', 11);
+        this.particles.spawnFloatingText('Lò rèn hôm nay đúc đủ 3 mẻ rồi — mai đúc tiếp', p.x, p.y - 60, '#f0d890', 11);
         return;
       }
       if (this.village.res.DAU < 1) {
@@ -14154,10 +14135,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.village.res.DAU--;
       this.forgeMade++;
       this.player.barrelHeat = 0;
-      for (const w of p.weapons) w.addReserveAmmo(Math.max(3, Math.round(w.config.magazineSize / 2)));
+      // Huong C phase 3: moi me +150 dan chung (thay "moi sung them nua bang").
+      this.player.addCommonAmmo(FORGE_AMMO_BATCH);
       this.sound.playReload();
       this.particles.spawnFloatingText(
-        `Lò rèn đúc đạn (${this.forgeMade}/3 hôm nay): mỗi súng thêm nửa băng, nòng súng nguội hẳn`,
+        `Lò rèn đúc đạn (${this.forgeMade}/3 hôm nay): +${FORGE_AMMO_BATCH} đạn thường, nòng súng nguội hẳn`,
         p.x,
         p.y - 60,
         '#f0d890',
@@ -14200,7 +14182,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.hallLv >= 4 && !this.meleeFire) return 'RÈN DAO LỬA (2 sắt 1 dầu)';
     if (this.hallLv >= 4 && this.starHeld > 0) return `ĐỔI MẢNH SAO LẤY ${this.starTrade % 2 === 0 ? 'ĐẠN' : 'BÙA'} (còn ${this.starHeld} mảnh)`;
     if (this.forgeAmmoReady()) {
-      if (this.forgeMadeDay === this.nightNumber && this.forgeMade >= 3) return `ĐÚC ĐẠN BẠC (1 sắt 1 dầu 1 bùa, đang có ${this.silverAmmo} viên)`;
+      // Huong C phase 3: lo ren chi con duc dan chung — het 3 me la het
+      // luot trong ngay, khong con duc dan bac.
+      if (this.forgeMadeDay === this.nightNumber && this.forgeMade >= 3) return 'ĐÚC ĐẠN: HÔM NAY ĐỦ 3 MẺ RỒI';
       return `ĐÚC ĐẠN (1 sắt 1 than, ${this.forgeMadeDay === this.nightNumber ? this.forgeMade : 0}/3 hôm nay)`;
     }
     if (!next) return 'SÂN LÀNG (đủ 5 gian)';
@@ -18053,7 +18037,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
    * (thuong 1, manh 5, boss 20) qua honForKill roi moi goi day. _source chi de
    * doc duoc nguon o cho goi (khong doi luat).
    */
-  private addHon(n: number, _source: 'kill' | 'dawn' | 'level' | 'king'): void {
+  private addHon(n: number, _source: 'kill' | 'dawn' | 'level' | 'king' | 'poi'): void {
     if (n <= 0) return;
     this.meta.data.meta.hon += n;
     this.honEarnedRun += n;
@@ -18411,38 +18395,19 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.player.restoreArmor(35);
           this.particles.spawnFloatingText('+35 GIÁP', this.player.x, this.player.y - 30, '#38bdf8', 15);
         } else if (drop.type === DropType.AMMO) {
-          for (let w = 1; w < this.player.weapons.length; w++) {
-            this.player.weapons[w].addReserveAmmo(Math.ceil(this.player.weapons[w].config.ammoPackAmount * 0.65));
-          }
-          this.particles.spawnFloatingText('+ĐẠN', this.player.x, this.player.y - 30, '#fbbf24', 14);
+          // Huong C phase 3: dan roi +100 vien vao kho chung (thay +65%
+          // goi tung sung).
+          this.player.addCommonAmmo(AMMO_DROP_COUNT);
+          this.particles.spawnFloatingText(`+${AMMO_DROP_COUNT} ĐẠN`, this.player.x, this.player.y - 30, '#fbbf24', 14);
         } else if (drop.type === DropType.CASH) {
           this.player.cash += 35;
           this.particles.spawnFloatingText('+$35', this.player.x, this.player.y - 30, '#facc15', 15);
         } else if (drop.type === DropType.WEAPON_SHOTGUN) {
-          // Huong C phase 2: nhat sung la them khung (du 6 thi khong them).
-          if (this.grantWeaponFrame('HOA_CAI')) {
-            this.player.weapons[1].isUnlocked = true;
-            this.player.switchWeapon(1);
-            this.particles.spawnFloatingText(`CÓ SÚNG MỚI: ${WEAPON_DEFINITIONS[WeaponType.SHOTGUN].name}`, this.player.x, this.player.y - 34, '#fb923c', 16);
-          } else {
-            this.particles.spawnFloatingText('Đã mang đủ 6 súng!', this.player.x, this.player.y - 34, '#f87171', 13);
-          }
+          this.collectFrameDrop('HOA_CAI', WEAPON_DEFINITIONS[WeaponType.SHOTGUN].name, '#fb923c');
         } else if (drop.type === DropType.WEAPON_RIFLE) {
-          if (this.grantWeaponFrame('TRUONG')) {
-            this.player.weapons[2].isUnlocked = true;
-            this.player.switchWeapon(2);
-            this.particles.spawnFloatingText(`CÓ SÚNG MỚI: ${WEAPON_DEFINITIONS[WeaponType.RIFLE].name}`, this.player.x, this.player.y - 34, '#38bdf8', 16);
-          } else {
-            this.particles.spawnFloatingText('Đã mang đủ 6 súng!', this.player.x, this.player.y - 34, '#f87171', 13);
-          }
+          this.collectFrameDrop('TRUONG', WEAPON_DEFINITIONS[WeaponType.RIFLE].name, '#38bdf8');
         } else if (drop.type === DropType.WEAPON_GRENADE) {
-          if (this.grantWeaponFrame('M79')) {
-            this.player.weapons[3].isUnlocked = true;
-            this.player.switchWeapon(3);
-            this.particles.spawnFloatingText(`CÓ SÚNG MỚI: ${WEAPON_DEFINITIONS[WeaponType.GRENADE_LAUNCHER].name}`, this.player.x, this.player.y - 34, '#f87171', 16);
-          } else {
-            this.particles.spawnFloatingText('Đã mang đủ 6 súng!', this.player.x, this.player.y - 34, '#f87171', 13);
-          }
+          this.collectFrameDrop('M79', WEAPON_DEFINITIONS[WeaponType.GRENADE_LAUNCHER].name, '#f87171');
         }
   }
 

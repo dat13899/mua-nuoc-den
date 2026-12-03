@@ -2,11 +2,20 @@
 // weapons.ts dung enum value nen khong import truc tiep duoc (strip-only);
 // check nay trich so tu source va tinh lai DPS/gia dan.
 // Chay: node --import ./scripts/ts-resolve.mjs scripts/check_weapons.ts
+//
+// Huong C phase 3 (2026-12-03): DAN 1 LOAI — cac assert gia dan rieng
+// tung sung (ammoPackCost/ammoPackAmount) DA XOA: gia do khong con dung
+// nua (shop chi ban Dan Thuong $40/100 vien, gia co dinh, xem
+// weapon_frames.ts AMMO_COMMON_*). Truong ammoPackCost/ammoPackAmount
+// trong WEAPON_DEFINITIONS van ton tai nhu field legacy (khong doc o
+// game nua) nen khong xoa field — chi xoa assert gia o day. So goc Lv.1
+// (damage/fireRate/bulletsPerShot/AoE) VAN GIU NGUYEN, assert nhu cu.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const root = new URL('..', import.meta.url).pathname;
 const src = fs.readFileSync(root + 'src/weapons.ts', 'utf8');
+const frames = fs.readFileSync(root + 'src/weapon_frames.ts', 'utf8');
 
 // Cat 1 khoi dinh nghia theo shortName roi doc cac so trong khoi do.
 function block(shortName: string): string {
@@ -20,28 +29,27 @@ function num(b: string, key: string): number {
   return Number(m[1]);
 }
 const dps = (b: string) => num(b, 'damage') * num(b, 'fireRate') * (b.includes('bulletsPerShot') ? num(b, 'bulletsPerShot') : 1);
-const costPerShot = (b: string) => num(b, 'ammoPackCost') / num(b, 'ammoPackAmount');
 
 const rifle = block('TRƯỜNG');
-const shotgun = block('HOA CẢI');
 const m79 = block('M79');
 const rail = block('BẮN CÁ');
 const mini = block('SÚNG MÁY');
 
-// M79: dan $30/6 vien, AoE 220.
-assert.equal(num(m79, 'ammoPackCost'), 30, 'dan M79 phai $30/6 vien');
-assert.equal(num(m79, 'ammoPackAmount'), 6, 'dan M79 6 vien/goi');
-assert.ok(costPerShot(m79) < costPerShot(shotgun) * 3, `dan M79 $${costPerShot(m79).toFixed(1)}/vien phai re hon truoc nhieu (shotgun $${costPerShot(shotgun).toFixed(1)}/vien)`);
+// So goc Lv.1 khong doi (phase 3 chi doi dan/shop, khong doi chi so sung).
 assert.equal(num(m79, 'explosiveRadius'), 220, 'AoE M79 phai 220 (truoc 170)');
-// Railgun: dan $40/14 vien, DPS vuot Sung Truong.
-assert.equal(num(rail, 'ammoPackCost'), 40, 'dan Railgun phai $40/14 vien');
-assert.equal(num(rail, 'ammoPackAmount'), 14, 'dan Railgun 14 vien/goi');
-assert.ok(costPerShot(rail) < costPerShot(rifle) * 5, `dan Railgun $${costPerShot(rail).toFixed(1)}/vien phai re hon truoc nhieu`);
 assert.ok(dps(rail) > dps(rifle), `DPS Railgun ${dps(rail)} phai vuot Sung Truong ${dps(rifle)}`);
-// Minigun: dan $80/200 vien -> $8,4/giay bop co (truoc $12,6/giay).
-assert.equal(num(mini, 'ammoPackCost'), 80, 'dan Minigun phai $80/200 vien');
-const burnPerSec = costPerShot(mini) * num(mini, 'fireRate');
-assert.ok(burnPerSec < 10, `Minigun dot $${burnPerSec.toFixed(1)}/giay phai < $10/giay (truoc $12,6)`);
 assert.ok(dps(mini) > dps(rifle), `DPS Minigun ${dps(mini)} phai cao nhat`);
+
+// Dan 1 loai (phase 3): gia chung $40/100 vien, roi +100/lan, lo ren +150/me.
+const constNum = (name: string): number => {
+  const m = frames.match(new RegExp(`export const ${name} = ([0-9]+)`));
+  assert.ok(m, `thieu hang ${name} trong weapon_frames.ts`);
+  return Number(m[1]);
+};
+assert.equal(constNum('AMMO_COMMON_PRICE'), 40, 'dan thuong $40/goi');
+assert.equal(constNum('AMMO_COMMON_PACK'), 100, 'dan thuong 100 vien/goi');
+assert.equal(constNum('AMMO_DROP_COUNT'), 100, 'dan roi 100 vien/lan');
+assert.equal(constNum('FORGE_AMMO_BATCH'), 150, 'lo ren 1 me +150 dan chung');
+assert.equal(constNum('AMMO_COMMON_PRICE') / constNum('AMMO_COMMON_PACK'), 0.4, 'dan thuong $0,40/vien');
 
 console.log('weapons OK');

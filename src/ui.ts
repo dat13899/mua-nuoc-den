@@ -4,9 +4,10 @@ import { WaveSpawner } from './spawner';
 import { Zombie, ZOMBIE_DEFINITIONS } from './zombie';
 import type { MeleeId, MeleeDef } from './melee';
 import { ATTRS, SKILLS, SKILL_ORDER, SKILL_MAX, SKILL_KEYS, type Attr, type Character, type SkillId } from './character';
-import { WEAPON_DEFINITIONS, GUN_STATS, GUN_STAT_MAX, type GunStat, type WeaponInstance } from './weapons';
+import { WEAPON_DEFINITIONS } from './weapons';
 import {
   WeaponType,
+  AdaptKind,
   PerkConfig,
   PerkId,
   DifficultyMode,
@@ -26,7 +27,7 @@ import { OPERATOR_CATALOG, getOperatorById } from './operators';
 import { ACHIEVEMENTS } from './achievements';
 import { TACTICAL_ICONS } from './icons';
 import { classifyChatKind, type ChatKind, type ChatTab } from './chat_kind';
-import { findOwnedFrame } from './weapon_frames';
+import { findOwnedFrame, ADAPT_KIND_LABEL, AMMO_COMMON_PACK } from './weapon_frames';
 import { frameXpProgress, WEAPON_TO_FRAME, weaponIndexForFrame } from './frame_effects';
 
 /** 1 la trong dialog chon khung/len cap (Huong C phase 2) — dung chung cho
@@ -42,6 +43,9 @@ export interface FramePickCard {
   foot?: string;
   /** Canh bao (vd nhanh crowd: "Mạnh vs bầy, yếu vs boss."). */
   warn?: string;
+  /** Huong C phase 3: la draft KHONG thuoc loai bay dang khang — ui to
+   *  sang vien xanh (goi y nen chon). */
+  good?: boolean;
 }
 
 export interface FramePickDialogOptions {
@@ -73,8 +77,11 @@ export interface FolkPanelData {
 }
 
 export interface ArmoryActions {
-  buyWeapon: (slotIndex: number) => void;
-  upgradeWeapon: (slotIndex: number, stat: GunStat) => void;
+  // Huong C phase 3: shop thu hep — KHONG con mua sung $ (buyWeapon) hay
+  // nang cap 6 chi so (upgradeWeapon); sung lay qua draft/nhat roi, chi so
+  // tang qua nhanh len cap theo run. Chi con dan chung + do nghe.
+  /** Loai bay dang khang dem nay (NONE = chua khang) — hien o kho dan. */
+  hordeAdaptation: AdaptKind;
   character: Character | null;
   melee: () => { id: MeleeId; def: MeleeDef; owned: boolean; lv: number; equipped: boolean; upCost: number; maxLv: number }[];
   buyMelee: (id: MeleeId) => void;
@@ -83,9 +90,10 @@ export interface ArmoryActions {
   raiseAttr: (k: Attr) => void;
   learnSkill: (k: SkillId) => void;
   bag: () => { title: string; items: { name: string; count: string; desc: string; color?: string }[] }[];
-  buyAmmo: (slotIndex: number) => void;
-  /** A#11/M6: gia 1 goi dan o dem hien tai (tang theo dem). */
-  ammoPackPrice: (slotIndex: number) => number;
+  buyAmmo: () => void;
+  /** Huong C phase 3: gia 1 goi dan chung — co dinh $40/100 vien, khong
+   *  leo theo dem, khong phu thuoc sung. */
+  ammoPackPrice: () => number;
   buyMedkit: () => void;
   buyArmor: () => void;
   buyTurret: () => void;
@@ -968,7 +976,6 @@ export class UIController {
     activeZombiesCount: number,
     activeBoss: Zombie | null,
     bioEarnedRun: number,
-    silverAmmo = 0,
     hon = 0,
     villageLevel = 1,
     riverObjective?: { text: string; checklist?: { label: string; done: boolean }[]; pips: { done: number; total: number } } | null,
@@ -1176,8 +1183,7 @@ export class UIController {
     const activeLv = activeOwned?.level ?? 1;
     const activeW = player.activeWeapon;
     const lvTag = activeLv >= 5 ? ' ★ THỨC TỈNH' : activeLv > 1 ? ` · Lv.${activeLv}` : '';
-    const infTag = activeW.infusion ? (activeW.infusion === 'FIRE' ? ' 🔥' : activeW.infusion === 'SHOCK' ? ' ⚡' : ' 💥') : '';
-    this.setCachedText('wName', this.activeWeaponName, `${activeW.config.name}${lvTag}${infTag}`);
+    this.setCachedText('wName', this.activeWeaponName, `${activeW.config.name}${lvTag}`);
     // Thanh XP khung dang cam (trong .cap, desktop; man thap .cap an).
     if (activeOwned) {
       const xp = frameXpProgress(activeOwned.level, activeOwned.xpKills);
@@ -1190,16 +1196,17 @@ export class UIController {
     }
     const reserveStr = activeW.reserveAmmo === Infinity ? '∞' : String(activeW.reserveAmmo);
     // Đạn / độ bền súng rõ hơn trên HUD: đạn còn ít hoặc nòng sắp kẹt vì nóng thì hiện cảnh báo ngay cạnh số đạn
+    // Huong C phase 3: 1 so dan chung duy nhat (cur / kho chung); Luc Cu
+    // + No hien ∞ (dan vo han). Khong con tag dan bac (da bo duc dan bac).
     const totalAmmo = activeW.currentAmmo + (activeW.reserveAmmo === Infinity ? 9999 : activeW.reserveAmmo);
     const lowAmmo = totalAmmo <= activeW.config.magazineSize;
     const hotBarrel = player.barrelHeat >= 0.7;
     const ammoWarn = `${lowAmmo ? ' · ⚠ ĐẠN SẮP HẾT' : ''}${hotBarrel ? ' · 🔥 NÒNG NÓNG' : ''}`;
-    const silverTag = silverAmmo > 0 ? ` · ĐẠN BẠC ${silverAmmo}` : '';
     const ammoText = activeW.isReloading
       ? 'RELOADING [R]'
       : activeW.activeReloadBonus
-        ? `⚡ ${activeW.currentAmmo} / ${reserveStr}${ammoWarn}${silverTag}`
-        : `${activeW.currentAmmo} / ${reserveStr}${ammoWarn}${silverTag}`;
+        ? `⚡ ${activeW.currentAmmo} / ${reserveStr}${ammoWarn}`
+        : `${activeW.currentAmmo} / ${reserveStr}${ammoWarn}`;
     this.setCachedText('ammo', this.activeAmmoText, ammoText);
 
     // Dock sung: o i = khung da co thu i (theo thu tu draft); an cac o
@@ -1242,8 +1249,9 @@ export class UIController {
       }
       const ammoEl = this.slotAmmos[i];
       if (ammoEl) {
-        const res = w.reserveAmmo === Infinity ? '∞' : w.reserveAmmo;
-        this.setCachedText(`slot${i}`, ammoEl, `${w.currentAmmo}/${res}`);
+        // Huong C phase 3: bo o dan du tru tung sung — o chi hien so dan
+        // trong bang (dan chung hien 1 so o dong dan chinh); Luc Cu/No hien ∞.
+        this.setCachedText(`slot${i}`, ammoEl, w.reserveAmmo === Infinity ? '∞' : String(w.currentAmmo));
       }
       const xpEl = this.slotXps[i];
       if (xpEl) {
@@ -1901,6 +1909,12 @@ export class UIController {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'perk-option-btn';
+      // Huong C phase 3: la draft hop dem nay (bay khong khang loai nay)
+      // thi vien xanh + dong goi y; la bi khang da co dong warn do.
+      if (card.good) {
+        btn.style.outline = '2px solid #4ade80';
+        btn.style.outlineOffset = '2px';
+      }
       btn.innerHTML = `
         <div class="perk-top">
           <span class="tac-ico teal">${card.icon || TACTICAL_ICONS.ult}</span>
@@ -1908,6 +1922,7 @@ export class UIController {
         </div>
         <div class="perk-name">${card.name}</div>
         <div class="perk-desc">${card.description}</div>
+        ${card.good ? `<div class="perk-desc" style="color:#4ade80">✓ Hợp đêm nay — bầy không kháng loại này</div>` : ''}
         ${card.warn ? `<div class="perk-desc" style="color:#f87171">⚠ ${card.warn}</div>` : ''}
         ${card.foot ? `<div class="perk-desc">${card.foot}</div>` : ''}
       `;
@@ -1923,20 +1938,13 @@ export class UIController {
     this.openDialog(this.framePickDialog);
   }
 
-  private armoryTab: 'GUN' | 'MELEE' | 'GEAR' | 'BAG' | 'CHAR' = 'GUN';
-  private armorySlot = 0;
+  private armoryTab: 'AMMO' | 'MELEE' | 'GEAR' | 'BAG' | 'CHAR' = 'AMMO';
 
   openArmoryDialog(player: Player, actions: ArmoryActions, onClose: () => void) {
-    const slots: WeaponType[] = [
-      WeaponType.PISTOL,
-      WeaponType.SHOTGUN,
-      WeaponType.RIFLE,
-      WeaponType.GRENADE_LAUNCHER,
-      WeaponType.FLAMETHROWER,
-      WeaponType.TESLA_CANNON,
-      WeaponType.RAILGUN,
-      WeaponType.MINIGUN,
-    ];
+    // Huong C phase 3: tab "Sung" cu (mua sung $ + nang cap 6 chi so) DA BO
+    // — sung lay qua draft hoang hon / nhat roi, chi so tang qua nhanh len
+    // cap theo run. Tab nay chi con: mua Dan Thuong (1 loai duy nhat) +
+    // xem sung dang mang (chi doc) + dong goi y thich nghi bay.
     const icon = (t: WeaponType) => weaponIcons[t] ?? `/assets/weapons/${t.toLowerCase()}.svg`;
     const btn = (label: string, disabled: boolean, onClick: () => void, cls = '') => {
       const b = document.createElement('button');
@@ -1950,90 +1958,41 @@ export class UIController {
       });
       return b;
     };
-    /** The number a stat shows now, and what one more level would make it */
-    const statValue = (w: WeaponInstance, k: GunStat, lv: number): string => {
-      const b = w.base;
-      switch (k) {
-        case 'DMG':
-          return `${Math.round(b.damage * (1 + lv * 0.12))}${b.bulletsPerShot > 1 ? `×${b.bulletsPerShot}` : ''}`;
-        case 'ROF':
-          return `${(b.fireRate * (1 + lv * 0.08)).toFixed(1)}/giây`;
-        case 'MAG':
-          return `${Math.max(1, Math.round(b.magazineSize * (1 + lv * 0.15)))} viên`;
-        case 'RLD':
-          return `${(b.reloadTime * (1 - lv * 0.1)).toFixed(2)} giây`;
-        case 'ACC':
-          return `tản ${((b.spread * (1 - lv * 0.12) * 180) / Math.PI).toFixed(1)}°`;
-        case 'RNG':
-          return `${Math.round(b.range * (1 + lv * 0.1))}`;
-      }
-    };
 
-    const renderGuns = (body: HTMLElement) => {
+    const renderAmmo = (body: HTMLElement) => {
       const wrap = document.createElement('div');
       wrap.className = 'bag-guns';
-      const list = document.createElement('div');
-      list.className = 'bag-gunlist';
-      slots.forEach((t, i) => {
-        const w = player.weapons[i];
-        const row = document.createElement('button');
-        row.type = 'button';
-        row.className = `bag-gunrow${i === this.armorySlot ? ' on' : ''}${w.isUnlocked ? '' : ' locked'}`;
-        row.innerHTML = `<img src="${icon(t)}" alt="" /><span><b>${WEAPON_DEFINITIONS[t].name}</b><small>${
-          w.isUnlocked ? `Bậc ${w.upgradeLevel}${w.isAwakened ? ' ★' : ''}${player.currentWeaponIndex === i ? ' · đang cầm' : ''}` : `Chưa có · $${WEAPON_DEFINITIONS[t].cost}`
-        }</small></span>`;
-        row.addEventListener('click', () => {
-          this.armorySlot = i;
-          render();
-        });
-        list.appendChild(row);
-      });
-      wrap.appendChild(list);
-
-      const w = player.weapons[this.armorySlot];
-      const t = slots[this.armorySlot];
       const det = document.createElement('div');
       det.className = 'bag-detail';
-      const reserve = w.reserveAmmo === Infinity ? '∞' : String(w.reserveAmmo);
+      const common = player.commonAmmo;
+      const adapt = actions.hordeAdaptation;
+      const adaptLine =
+        adapt === 'NONE'
+          ? 'Bầy chưa kháng loại nào — bắn gì cũng nguyên sức.'
+          : `Bầy kháng: ${ADAPT_KIND_LABEL[adapt]} ×0,45 — súng bắn ${ADAPT_KIND_LABEL[adapt].toLowerCase()} yếu đi, nên đổi loại khác đêm nay.`;
+      const owned = player.runFrames.ownedFrames;
+      const ownedLines = owned
+        .map((of) => {
+          const w = player.weapons[weaponIndexForFrame(of.frameId)];
+          const inf = w.reserveAmmo === Infinity ? 'đạn vô hạn' : `${w.currentAmmo} trong băng`;
+          return `<div class="bag-gunrow on"><img src="${icon(w.config.type)}" alt="" /><span><b>${w.config.name}${of.level > 1 ? ` · Lv.${of.level}` : ''}</b><small>${inf}${player.currentWeaponIndex === weaponIndexForFrame(of.frameId) ? ' · đang cầm' : ''}</small></span></div>`;
+        })
+        .join('');
       det.innerHTML = `
         <div class="bag-hero">
-          <img src="${icon(t)}" alt="" />
           <div>
-            <h2>${w.base.name}</h2>
-            <p>${w.base.description}</p>
-            <p class="bag-tags">${
-              w.isUnlocked
-                ? `Bậc ${w.upgradeLevel}/5${w.isAwakened ? ` · ★ ${w.getAwakeningName()}` : ' · đủ 24 điểm là thức tỉnh'} · Đạn ${w.currentAmmo}/${w.config.magazineSize} · dự trữ ${reserve}`
-                : 'Chưa mua'
-            }</p>
+            <h2>Đạn Thường — kho chung ${common} viên</h2>
+            <p>Một loại đạn duy nhất cho mọi khẩu súng (trừ Lục Cũ và Nỏ — đạn vô hạn). Súng lấy ở hoàng hôn qua draft, hoặc nhặt ngoài đồng; lên cấp súng bằng nhánh A/B/C trong đêm.</p>
+            <p class="bag-tags">${adaptLine}</p>
           </div>
-        </div>`;
-      const stats = document.createElement('div');
-      stats.className = 'bag-stats';
-      for (const s of GUN_STATS) {
-        const lv = w.stats[s.key];
-        const row = document.createElement('div');
-        row.className = 'bag-stat';
-        const pips = Array.from({ length: GUN_STAT_MAX }, (_, k) => `<i class="${k < lv ? 'on' : ''}"></i>`).join('');
-        const max = lv >= GUN_STAT_MAX;
-        row.innerHTML = `
-          <div class="bag-stat-name"><b>${s.name}</b><small>${s.hint} · ${s.per}</small></div>
-          <div class="bag-pips">${pips}</div>
-          <div class="bag-val">${statValue(w, s.key, lv)}${max ? '' : ` <em>→ ${statValue(w, s.key, lv + 1)}</em>`}</div>`;
-        const cost = w.statCost(s.key);
-        row.appendChild(
-          btn(max ? 'TỐI ĐA' : `+ $${cost}`, !w.isUnlocked || max || player.cash < cost, () => actions.upgradeWeapon(this.armorySlot, s.key), 'up')
-        );
-        stats.appendChild(row);
-      }
-      det.appendChild(stats);
+        </div>
+        <div class="bag-gunlist">${ownedLines || '<div class="bag-empty">Chưa có súng nào ngoài Lục Cũ</div>'}</div>`;
       const foot = document.createElement('div');
       foot.className = 'bag-foot';
-      if (!w.isUnlocked) foot.appendChild(btn(`Mua súng · $${w.base.cost}`, player.cash < w.base.cost, () => actions.buyWeapon(this.armorySlot), 'main'));
-      else if (w.base.ammoPackCost > 0) {
-        const ammoPrice = actions.ammoPackPrice(this.armorySlot);
-        foot.appendChild(btn(`Mua ${w.base.ammoPackAmount} đạn · $${ammoPrice}`, player.cash < ammoPrice, () => actions.buyAmmo(this.armorySlot)));
-      }
+      const price = actions.ammoPackPrice();
+      foot.appendChild(
+        btn(`Mua ${AMMO_COMMON_PACK} đạn thường · $${price} (giá cố định)`, player.cash < price, () => actions.buyAmmo(), 'main')
+      );
       det.appendChild(foot);
       wrap.appendChild(det);
       body.appendChild(wrap);
@@ -2164,7 +2123,7 @@ export class UIController {
       const tabs = document.createElement('div');
       tabs.className = 'bag-tabs';
       for (const [id, label] of [
-        ['GUN', 'Súng'],
+        ['AMMO', 'Đạn'],
         ['MELEE', 'Cận chiến'],
         ['GEAR', 'Đồ nghề'],
         ['BAG', 'Túi đồ'],
@@ -2184,7 +2143,7 @@ export class UIController {
       list.appendChild(tabs);
       const body = document.createElement('div');
       body.className = 'bag-body';
-      if (this.armoryTab === 'GUN') renderGuns(body);
+      if (this.armoryTab === 'AMMO') renderAmmo(body);
       else if (this.armoryTab === 'GEAR') renderGear(body);
       else if (this.armoryTab === 'MELEE') renderMelee(body);
       else if (this.armoryTab === 'CHAR' && actions.character) renderChar(body);

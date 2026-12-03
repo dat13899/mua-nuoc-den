@@ -1,5 +1,6 @@
 import type { SpriteSheetMeta } from './assets';
-import { WeaponInstance } from './weapons';
+import { WeaponInstance, createSharedAmmoPool } from './weapons';
+import type { SharedAmmoPool } from './weapons';
 import { createInitialRunFrameState } from './weapon_frames';
 import type { RunFrameState } from './weapon_frames';
 import { computeFrameStats, WEAPON_TO_FRAME, weaponIndexForFrame } from './frame_effects';
@@ -94,6 +95,19 @@ export class Player {
 
   weapons: WeaponInstance[] = [];
   currentWeaponIndex: number = 0;
+  /** Huong C phase 3 — kho dan chung duy nhat cho moi sung (tru Luc Cu +
+   *  No dan vo han). Moi WeaponInstance.reserveAmmo doc/ghi qua pool nay,
+   *  nen nap dan o sung nao cung tru cung 1 kho; cong dan chi can cong 1
+   *  lan vao day (KHONG loop qua tung sung nua — loop cu cong N lan). */
+  ammoPool: SharedAmmoPool = createSharedAmmoPool();
+  /** So dan chung con lai (0 khi het — chi Luc Cu/No van ban duoc). */
+  get commonAmmo(): number {
+    return this.ammoPool.value;
+  }
+  /** Cong (am > 0) / tru (am < 0) dan chung; khong de am. */
+  addCommonAmmo(amount: number): void {
+    this.ammoPool.value = Math.max(0, this.ammoPool.value + amount);
+  }
   /** Huong C phase 1: trang thai khung sung theo run (KHONG luu save).
    *  Player moi = run moi (startNewRun tao new Player) nen reset tu nhien
    *  ve chi Luc Cu Lv.1; draft/len cap o phase 2 thao tac tren field nay. */
@@ -184,6 +198,10 @@ export class Player {
       new WeaponInstance(WeaponType.ROGUE_DUAL, rogueGuns.includes('LUC_DOI'), 48),
       new WeaponInstance(WeaponType.ROGUE_CROSSBOW, rogueGuns.includes('NO_LIEN_THANH'), Infinity),
     ];
+    // Huong C phase 3: gan kho dan chung vao moi sung (Luc Cu/No tu tra
+    // Infinity, khong cham pool). initialReserve o tren gio chi la fallback
+    // khi test don le chua gan pool.
+    for (const w of this.weapons) w.ammoPool = this.ammoPool;
     // Huong C phase 2: ap so khung (Luc Cu Lv.1 = so goc) len config sung.
     this.applyFrameStatsToWeapons();
   }

@@ -2797,6 +2797,13 @@ body.river-hud .mini-btn:hover { background: #8a6238; }
   .bag-stat { grid-template-columns: 1fr 84px; }
 }
 #armoryDialog { max-width: 96vw; overflow-x: hidden; }
+/* Huong C phase 3: cap chieu cao card kho dan — khong co max-height,
+   .modal-scroll (flex: 1 1 auto) khong bao gio co lai duoc, dialog cao
+   hon viewport thi UA can giua cat ca 2 dau (844x390: tieu de
+   "KHO DAN & DO NGHE" bi cat nua tren). Tru 24px padding cua dialog
+   (12px moi ben) de toan bo dialog <= 94vh, tieu de + nut ROI GHE
+   luon hien, noi dung cuon trong .modal-scroll. */
+#armoryDialog .modal-card { max-height: calc(94vh - 24px); }
 #armoryDialog .modal-card { max-width: 100%; box-sizing: border-box; }
 @media (max-width: 1000px) {
   .bag-guns { grid-template-columns: 200px 1fr; }

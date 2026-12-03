@@ -1,6 +1,17 @@
 import { WeaponConfig, WeaponType, Infusion } from './types';
 import type { FrameCombatStats } from './frame_effects';
 
+/** Huong C phase 3 — kho dan chung duy nhat: moi sung (tru Luc Cu + No,
+ *  dan vo han) nap/xa tu cung 1 pool nay. Pool duoc tao o Player va gan
+ *  vao moi WeaponInstance; reserveAmmo chi la cua so nhin vao pool. */
+export interface SharedAmmoPool {
+  value: number;
+}
+/** Dan chung luc bat dau run (1 goi $40/100 vien — xem AMMO_COMMON_*). */
+export function createSharedAmmoPool(initial: number = 100): SharedAmmoPool {
+  return { value: initial };
+}
+
 export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
   [WeaponType.PISTOL]: {
     type: WeaponType.PISTOL,
@@ -257,7 +268,22 @@ export class WeaponInstance {
   stats: Record<GunStat, number> = { DMG: 0, ROF: 0, MAG: 0, RLD: 0, ACC: 0, RNG: 0 };
   config: WeaponConfig;
   currentAmmo: number;
-  reserveAmmo: number;
+  /** Huong C phase 3: kho dan chung (Player tao, gan vao moi sung). Khi co
+   *  pool, reserveAmmo doc/ghi qua pool.value; khong co pool (test don le)
+   *  thi dung _reserveAmmo rieng nhu cu. Sung dan vo han (Luc Cu, No)
+   *  luon tra Infinity, khong cham pool. */
+  ammoPool: SharedAmmoPool | null = null;
+  private _reserveAmmo: number = 0;
+  private _infiniteAmmo: boolean = false;
+  get reserveAmmo(): number {
+    if (this._infiniteAmmo) return Infinity;
+    return this.ammoPool ? this.ammoPool.value : this._reserveAmmo;
+  }
+  set reserveAmmo(v: number) {
+    if (this._infiniteAmmo) return;
+    if (this.ammoPool) this.ammoPool.value = v;
+    else this._reserveAmmo = v;
+  }
   isUnlocked: boolean = false;
   /** Element fused in at the workbench (Bến Đầu Nguồn); every bullet carries it */
   infusion: Infusion | null = null;
@@ -286,7 +312,10 @@ export class WeaponInstance {
     this.base = WEAPON_DEFINITIONS[type];
     this.config = { ...this.base };
     this.currentAmmo = this.config.magazineSize;
-    this.reserveAmmo = type === WeaponType.PISTOL || type === WeaponType.ROGUE_CROSSBOW ? Infinity : initialReserve;
+    this._infiniteAmmo = type === WeaponType.PISTOL || type === WeaponType.ROGUE_CROSSBOW;
+    // initialReserve chi con y nghia khi sung chua gan pool chung (test
+    // don le); trong game Player gan pool ngay sau khi tao sung.
+    this._reserveAmmo = this._infiniteAmmo ? 0 : initialReserve;
     this.isUnlocked = isUnlocked;
   }
 

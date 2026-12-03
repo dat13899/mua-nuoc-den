@@ -23,7 +23,7 @@
 import { WEAPON_DEFINITIONS } from './weapons';
 import { ROGUE_GUN_COSTS } from './bigupdate';
 import { WeaponType } from './types';
-import type { RogueGunId, WeaponFrameBranch, WeaponFrameId } from './types';
+import type { AdaptKind, RogueGunId, WeaponFrameBranch, WeaponFrameId } from './types';
 
 /** Dan thuong duy nhat (phase 3 moi dung): $40 / 100 vien, khong leo theo dem. */
 export const AMMO_COMMON_PRICE = 40;
@@ -31,6 +31,42 @@ export const AMMO_COMMON_PRICE = 40;
 export const AMMO_COMMON_PACK = 100;
 /** Dan roi moi lan (da tang tu 65 — sim0 §4). */
 export const AMMO_DROP_COUNT = 100;
+/** Lo ren duc 1 me = +150 dan chung (phase 3: thay "moi sung them nua
+ *  bang" — tong nua bang 12 sung ~157 vien, lam tron 150). */
+export const FORGE_AMMO_BATCH = 150;
+/** Qua roi sung da co khung: +50 XP khung do (khong nhan catch-up x2). */
+export const FRAME_DROP_XP = 50;
+/** Da du 6 sung ma van nhat duoc sung roi: doi thanh +100 dan chung. */
+export const FRAME_DROP_FULL_AMMO = 100;
+
+/** Loai sat thuong "co huu" cua 1 khung — dung cho goi y draft phase 3
+ *  (bam theo cach game.ts tinh hitKind khi chua co infusion: lua = sung
+ *  phun lua, set = sung set, no = sung no, con lai = dan chi). Hoa Cai
+ *  chi co lua o nhanh B (pick sau), ban than no ban dan chi. */
+export const FRAME_DAMAGE_KIND: Record<WeaponFrameId, Exclude<AdaptKind, 'NONE'>> = {
+  LUC: 'LEAD',
+  HOA_CAI: 'LEAD',
+  TRUONG: 'LEAD',
+  M79: 'BLAST',
+  PHUN_DAU: 'FIRE',
+  SET: 'SHOCK',
+  BAN_CA: 'LEAD',
+  SUNG_MAY: 'LEAD',
+  SAN: 'LEAD',
+  TIA: 'LEAD',
+  LUC_DOI: 'LEAD',
+  NO: 'LEAD',
+};
+export function frameDamageKind(id: WeaponFrameId): Exclude<AdaptKind, 'NONE'> {
+  return FRAME_DAMAGE_KIND[id];
+}
+/** Nhan tieng Viet cho loai thich nghi (dung o draft + kho dan). */
+export const ADAPT_KIND_LABEL: Record<Exclude<AdaptKind, 'NONE'>, string> = {
+  FIRE: 'LỬA',
+  SHOCK: 'SÉT',
+  BLAST: 'NỔ',
+  LEAD: 'ĐẠN CHÌ',
+};
 
 /** Ngưỡng XP (kill tich luy voi sung do) de len Lv2..Lv5 — sim0 §3 chot. */
 export const FRAME_XP_THRESHOLDS: readonly [number, number, number, number] = [20, 50, 100, 180];
