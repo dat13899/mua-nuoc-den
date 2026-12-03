@@ -1495,6 +1495,24 @@ export class Zombie {
       ctx.fillStyle = '#f0f0e0';
       ctx.fillRect(ex, ey + 1, 3, 2);
     }
+    // Affix tinh anh: ve lai overlay SAU lop sang (cung co che 'lighter' nhu
+    // halo/rim/mat o tren). Overlay trong render() bi lop toi nhan chim:
+    // dem ambientDarkness 0.64 -> tia dien/lua/giap/suong chi con ~1/3 do
+    // sang, 4 affix nhin giong nhau o 1x. Ve lai o day (chi chay khi
+    // terrain.isNight — renderNightGlows chi goi luc dem) de affix nao
+    // cung doc duoc: SHOCK cyan, BLAZING cam, ARMORED thep trang, VAMPIRIC
+    // tim/do. Khong doi balance/luat — chi them anh sang. Alpha 0.55 mo
+    // phong tu mock offline (top20 lum 61-66 -> 175-197); chinh 0.45-0.65
+    // neu muon nhe/nang hon. Luu y: khong co lungeX/squash nhu render()
+    // nen glow co the lech 1-4px trong 0,1s luc zombie lao danh — chap nhan.
+    if (this.affix !== 'NONE') {
+      const affixSheet = assets?.getPixelAffixSheet(this.type, this.affix);
+      if (affixSheet && GameAssets.isReady(affixSheet.img)) {
+        ctx.globalAlpha = 0.55;
+        GameAssets.drawSheetFrameBottomAnchored(ctx, affixSheet, this.attackAnimTimer > 0 ? 1 : 0, drawW, drawH, 2);
+        ctx.globalAlpha = 1;
+      }
+    }
     ctx.restore();
   }
 
