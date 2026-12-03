@@ -10,14 +10,15 @@ export function drawNotePost(ctx: Ctx, x: number, y: number, done: boolean, scar
   footShadow(ctx, x, y, 18);
   const b = bake(`poi|note|${done ? 1 : 0}|${scarecrow ? 1 : 0}`, 32, 44, 16, 42, (p) => {
     p.zoom(2);
-    p.rect(7, 4, 2, 18, WOOD);
-    p.rect(7, 4, 1, 18, shade(WOOD, 1.25)); // G2: sh() -> shade()
+    // P15 pha 3: coc go +12%, giay +18% bao hoa (mau da co trong file, giu khoa G2 57)
+    p.rect(7, 4, 2, 18, '#6a4a2a');
+    p.rect(7, 4, 1, 18, shade('#6a4a2a', 1.25)); // G2: sh() -> shade()
     if (scarecrow) {
-      p.rect(2, 7, 12, 2, WOOD);
+      p.rect(2, 7, 12, 2, '#6a4a2a');
       for (let k = 0; k < 4; k++) p.rect(8 - k * 2, 0 + k, k * 4 + 1, 1, k % 2 ? '#e8d6a0' : '#c9b27a');
     }
     // a damp paper pinned with a nail, its corner curling
-    p.box(4, 9, 8, 6, done ? '#b9ad8c' : '#e8dcc0');
+    p.box(4, 9, 8, 6, done ? '#b9ad8c' : '#e8d8b0');
     for (let k = 0; k < 3; k++) p.rect(5, 10 + k * 2, 5 - (k % 2) * 2, 1, '#8a7a5a');
     p.px(11, 14, '#c8bc9a');
     p.px(8, 9, '#3a3a3a');
@@ -40,7 +41,7 @@ export function drawStele(ctx: Ctx, x: number, y: number) {
       p.rect(5, 3 + k * 3, 1, 2, '#5c5a52');
       p.rect(8, 3 + k * 3, 1, 2, '#5c5a52');
     }
-    p.dither(3, 9, 8, 5, '#5a7a4a', 4);
+    p.dither(3, 9, 8, 5, '#4a6a3a', 4); // P15 pha 3: reu +20% bao hoa, sam hon (mau da co trong file)
     p.px(4.5, 5, '#6a6a62'); // vet nut da
     p.px(9.5, 12, '#6a6a62');
     p.rect(5.5, 15, 3, 0.5, '#a8a898'); // chan bia
@@ -52,7 +53,7 @@ export function drawBottle(ctx: Ctx, x: number, y: number) {
   // Old size was 14x6 world = 7x3 virtual px. The 10x6 bake was 20x12 world.
   const b = bake('poi|bottle', 14, 6, 6, 4, (p) => {
     p.zoom(2);
-    p.ball(3, 1, 2.4, 1.2, '#4f9a8c');
+    p.ball(3, 1, 2.4, 1.2, '#4aa87a'); // P15 pha 3: thuy tinh +21% bao hoa (hue lech xanh la)
     p.rect(5, 1, 1, 1, '#3e7a6e');
     p.rect(6, 1, 1, 1, '#a87a4a');
     p.rect(1, 1, 2, 1, '#e8dcc0');
@@ -67,10 +68,11 @@ export function drawCache(ctx: Ctx, x: number, y: number, done: boolean) {
   const b = bake(`poi|cache|${done ? 1 : 0}`, 36, 20, 18, 16, (p) => {
     p.zoom(2);
     // a strongbox half dug out of the mud, brass bands, lid ajar once looted
+    // P15 pha 3: go +14%, dong +22% bao hoa
     p.ellipse(9, 8, 8, 2, '#4d3a29');
-    p.box(3, 2, 12, 6, done ? '#4a3220' : '#6a4a2a');
-    p.rect(3, 4, 12, 1, '#c9a24a');
-    p.rect(8, 3, 2, 3, '#c9a24a');
+    p.box(3, 2, 12, 6, done ? '#4a3220' : '#6a4a24');
+    p.rect(3, 4, 12, 1, '#d8a040');
+    p.rect(8, 3, 2, 3, '#d8a040');
     p.px(8, 4, '#34281a');
     if (done) p.rect(3, 0, 12, 2, '#5a3a1e');
     p.dither(3, 6, 12, 2, '#4d3a29', 2);
@@ -136,23 +138,24 @@ export function drawIsletShrine(ctx: Ctx, x: number, y: number, lit: boolean) {
   const b = bake(`poi|shrine|${lit ? 1 : 0}`, 60, 52, 30, 50, (p) => {
     p.zoom(2);
     // a stone plinth, a red-lacquered shrine, a dark niche with an altar candle, curled tile roof
+    // P15 pha 3: do son +16%, vang +18%, mai +18% bao hoa
     p.box(3, 20, 24, 5, '#7a7064');
     for (let k = 0; k < 5; k++) p.rect(4 + k * 5, 22, 1, 2, '#5a5248');
-    p.box(7, 9, 16, 11, '#a8322a');
-    p.rect(7, 9, 2, 11, '#c84a3a');
+    p.box(7, 9, 16, 11, '#a8321e');
+    p.rect(7, 9, 2, 11, '#c83a2a');
     p.rect(12, 12, 6, 8, '#5a1a16');
-    p.rect(13, 17, 4, 1, '#d9a441');
+    p.rect(13, 17, 4, 1, '#e8c040');
     if (lit) p.fx(14, 15, 2, 2, '#ffb84d');
-    else p.rect(14, 15, 2, 2, '#c97a2a');
-    p.rect(4, 5, 22, 4, '#6b2a24');
-    p.rect(5, 4, 20, 1, '#8a3a30');
+    else p.rect(14, 15, 2, 2, '#e8c040'); // P15 pha 3: nen +20% bao hoa (mau da co trong file)
+    p.rect(4, 5, 22, 4, '#7a2a20');
+    p.rect(5, 4, 20, 1, '#8a3a26');
     for (let k = 0; k < 10; k++) p.px(5 + k * 2, 7, '#4a1a16');
-    p.rect(2, 4, 2, 2, '#d9a441');
-    p.rect(26, 4, 2, 2, '#d9a441');
-    p.px(1, 3, '#d9a441');
-    p.px(28, 3, '#d9a441');
-    p.ball(15, 2, 1.4, 1.4, '#d9a441');
-    p.rect(9, 9, 12, 1, '#d9a441');
+    p.rect(2, 4, 2, 2, '#e8c040');
+    p.rect(26, 4, 2, 2, '#e8c040');
+    p.px(1, 3, '#e8c040');
+    p.px(28, 3, '#e8c040');
+    p.ball(15, 2, 1.4, 1.4, '#e8c040');
+    p.rect(9, 9, 12, 1, '#e8c040');
     p.px(10.5, 13, '#e8c040'); // nen tho them
     p.px(18.5, 13, '#e8c040');
     p.rect(13.5, 10, 3, 0.5, '#7a3a2a'); // khung cua tho

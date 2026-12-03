@@ -17259,7 +17259,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     ctx.restore();
   }
 
-  /** Ve sap hang (POI STALL) neu da dat — mai soc + quay hang. */
+  /** Ve sap hang (POI STALL) neu da dat — mai soc + quay hang. P15 pha 3: mai/do +11-18% bao hoa. */
   private renderStall(ctx: CanvasRenderingContext2D): void {
     if (!this.stallPos) return;
     const s = this.stallPos;
@@ -17267,20 +17267,20 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     ctx.fillStyle = '#4a3420';
     ctx.fillRect(s.x - 26, s.y - 6, 4, 6);
     ctx.fillRect(s.x + 22, s.y - 6, 4, 6);
-    ctx.fillStyle = '#8a6a34';
+    ctx.fillStyle = '#8a5a2a';
     ctx.fillRect(s.x - 30, s.y - 4, 60, 6);
-    const cols = ['#c84a3a', '#e8e0c8', '#c84a3a', '#e8e0c8'];
+    const cols = ['#c83a2a', '#e8e0c8', '#c83a2a', '#e8e0c8'];
     for (let i = 0; i < 4; i++) {
       ctx.fillStyle = cols[i];
       ctx.fillRect(s.x - 30 + i * 15, s.y - 34, 15, 12);
     }
-    ctx.fillStyle = '#3d6a8a';
+    ctx.fillStyle = '#3a5a9a';
     ctx.fillRect(s.x - 30, s.y - 22, 60, 2);
-    ctx.fillStyle = '#4a8a3a';
+    ctx.fillStyle = '#4a9a3a';
     ctx.fillRect(s.x - 20, s.y - 12, 8, 6);
-    ctx.fillStyle = '#e8c040';
+    ctx.fillStyle = '#f0c040';
     ctx.fillRect(s.x - 4, s.y - 12, 8, 6);
-    ctx.fillStyle = '#c86a1a';
+    ctx.fillStyle = '#d89010';
     ctx.fillRect(s.x + 12, s.y - 12, 8, 6);
   }
 

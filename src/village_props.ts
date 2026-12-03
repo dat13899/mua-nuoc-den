@@ -59,27 +59,27 @@ export function drawWell(ctx: Ctx, x: number, y: number, covered: boolean, dippi
         p.rect(bx, 27 + row * 4, 3, 3, row === 0 ? shade(STONE, 1.1) : shade(STONE, 1 - row * 0.06));
         p.px(bx + 2, 29 + row * 4, shade(STONE, 0.7));
       }
-    p.dither(5, 34, 18, 4, '#5a7a3a', 5); // moss at the foot
+    p.dither(5, 34, 18, 4, '#4a7a34', 5); // moss at the foot — P15 pha 3: +13% bao hoa (mau da co trong file, giu khoa G2 410)
     p.ellipse(14, 26, 11, 3, '#a8a090');
-    p.ellipse(14, 26, 8, 2, covered ? '#6a4a2a' : '#141c2e');
+    p.ellipse(14, 26, 8, 2, covered ? '#6a4a24' : '#141c2e');
     if (covered) {
-      for (let k = 0; k < 4; k++) p.rect(7 + k * 4, 24, 3, 4, k % 2 ? '#8a6a34' : '#6a4a2a');
+      for (let k = 0; k < 4; k++) p.rect(7 + k * 4, 24, 3, 4, k % 2 ? '#8a5a2a' : '#6a4a24');
     } else {
-      p.rect(10, 26, 6, 1, '#3a6a78');
+      p.rect(10, 26, 6, 1, '#3a7286');
       p.px(16, 26, '#8ac0d0');
     }
     // the post and the counterweighted sweep pole (cần vọt)
-    p.bamboo(26, 6, 2, 33, WOOD, 6);
+    p.bamboo(26, 6, 2, 33, '#6a4a24', 6); // P15 pha 3: go +14% bao hoa (chi gieng, khong doi WOOD chung)
     p.rect(25, 6, 4, 2, WOOD_D);
     const y0 = 2 + tip * 2;
     const y1 = 12 - tip * 0;
-    p.line(36, y0, 6, y1 + tip * 4, BAMBOO, 1);
+    p.line(36, y0, 6, y1 + tip * 4, '#b89848', 1); // P15 pha 3: tre +14%
     p.line(36, y0 + 1, 6, y1 + 1 + tip * 4, shade(BAMBOO, 0.75), 1);
     p.ball(37, y0, 2, 2, '#7a7468'); // stone counterweight
     // rope and wooden bucket hanging at the near end
     const by = y1 + tip * 4;
     p.rect(6, by, 1, 9 + tip * 3, '#3a2410');
-    p.box(3, by + 9 + tip * 3, 6, 5, WOOD);
+    p.box(3, by + 9 + tip * 3, 6, 5, '#6a4a24'); // P15 pha 3: thung go +14%
     p.rect(3, by + 11 + tip * 3, 6, 1, '#241a12');
     p.px(5.5, 27.5, '#3a5a2a'); // reu bam mach da
     p.px(20.5, 35.5, '#4a6a3a');
@@ -1790,12 +1790,12 @@ export function drawWhetstone(ctx: Ctx, x: number, y: number, sharp: boolean) {
   footShadow(ctx, x, y, 26);
   const b = bake(`whet|${sharp ? 1 : 0}`, 32, 24, 16, 22, (p) => {
     p.zoom(2);
-    p.box(2, 6, 12, 5, WOOD); // a stump block
+    p.box(2, 6, 12, 5, '#6a4a24'); // a stump block — P15 pha 3: go +14% bao hoa
     p.rect(3, 7, 10, 1, '#5a3a1e');
     p.box(3, 3, 10, 3, '#6a7074'); // the grey stone, worn hollow in the middle
     p.rect(6, 3, 4, 1, '#4a5054');
     p.rect(4, 4, 8, 1, '#8a9094');
-    p.px(1, 9, '#3a6a8a'); // a tin cup of water
+    p.px(1, 9, '#2a6a8a'); // a tin cup of water — P15 pha 3: nuoc +31% bao hoa
     p.rect(0, 8, 2, 3, '#7a7a7a');
     if (!sharp) {
       // the machete left lying on the block
@@ -1823,10 +1823,11 @@ export function drawRainJar(ctx: Ctx, x: number, y: number, fill: number, myna: 
   const b = bake(`jar|${lv}|${fish > 0 ? 1 : 0}|${ro > 0 ? 1 : 0}`, 24, 28, 12, 26, (p) => {
     p.zoom(2);
     // a big glazed brown lu with a dragon band and a wooden lid
-    p.ball(6, 9, 5, 4.5, '#6a3a1e');
-    p.ball(5, 7, 2, 2.5, '#8a5a32');
+    // P15 pha 3: men +13%, highlight +14%, dai rong +16% bao hoa
+    p.ball(6, 9, 5, 4.5, '#6a3018');
+    p.ball(5, 7, 2, 2.5, '#8a5a2a');
     p.rect(1, 8, 10, 1, '#4a2a14');
-    for (let k = 0; k < 5; k++) p.px(2 + k * 2, 8 + (k % 2), '#c8a050');
+    for (let k = 0; k < 5; k++) p.px(2 + k * 2, 8 + (k % 2), '#d4b050');
     p.rect(3, 3, 6, 2, '#5a3018');
     p.ellipse(6, 3, 3, 1, lv > 0 ? '#2a5a7a' : '#1a1008');
     if (lv > 1) p.rect(4, 3, 3, 1, '#8ac0d8');
@@ -1845,7 +1846,7 @@ export function drawRainJar(ctx: Ctx, x: number, y: number, fill: number, myna: 
     }
     // a coconut-shell dipper on a stick, resting across the mouth
     p.line(7, 2, 11, 1, '#8a6a34');
-    p.ball(11, 1, 1, 1, '#5a3a1e');
+    p.ball(11, 1, 1, 1, '#5a3018'); // P15 pha 3: gao dua +16% bao hoa
     p.px(8.5, 12.5, '#4a2a14'); // vet nut men lu
     p.px(6.5, 13.5, '#c8a060'); // men chay
     p.px(13.5, 18.5, '#5a2a14');
