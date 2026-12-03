@@ -15479,13 +15479,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const { W, Hm, x0, y0 } = this.bigMapRect(o.unit);
       const sx = W / d.worldW;
       const sy = Hm / d.worldH;
-      const label = (x: number, y: number, text: string) => {
-        o.text(text, Math.round(x0 + x * sx), Math.round(y0 + y * sy - o.unit * 5), '#ffe8b0', 6);
+      const label = (x: number, y: number, text: string, dx = 0, dy = 0) => {
+        o.text(text, Math.round(x0 + x * sx) + dx, Math.round(y0 + y * sy - o.unit * 5) + dy, '#ffe8b0', 6);
       };
       label(d.village.x, d.village.y, 'LÀNG');
       const pier = d.layout.boardwalks[0];
       if (pier) label(pier.x + pier.w / 2, pier.y + pier.h / 2, 'BẾN');
-      if (this.temple) label(this.temple.x, this.temple.y, 'ĐỀN');
+      // QA N2 (2026-12-03): nhan DEN doi len 14u khoi nhan LANG (truoc day
+      // 2 nhan chong nhau doc thanh 'DEN LANG'); BEN o duoi nen doi len an toan.
+      if (this.temple) label(this.temple.x, this.temple.y, 'ĐỀN', 0, -Math.round(o.unit * 14));
     }
   }
 
