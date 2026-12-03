@@ -155,7 +155,7 @@ import * as PS from './plant_sprites';
 import * as SP from './spirit_sprites';
 import { placeGear, updateGear, renderGear, type Gear } from './fishing_gear';
 import { drawBlackBoatSprite, drawRaceBoatSprite, drawSongBoatSprite } from './boat_sprites';
-import { dinhMetrics, drawDinhSprite, drawStageSprite } from './building_sprites';
+import { drawStageSprite } from './building_sprites';
 import { Wildlife } from './wildlife';
 import { EventBus } from './events';
 import { placeNests, renderNest, type Nest } from './nests';
@@ -409,7 +409,7 @@ export class Game {
   /** Vũ khí cận chiến: owned, carried, sharpened levels, and the mã tấu's running combo */
   meleeOwned = new Set<MeleeId>(['DAO_RUA']);
   meleeEquip: MeleeId = 'DAO_RUA';
-  /** Blades forged with fire at the đình forge: they set the drowned alight */
+  /** Blades forged with fire at the yard forge: they set the drowned alight */
   meleeFire = false;
   meleeLv: Record<MeleeId, number> = { DAO_RUA: 0, MA_TAU: 0, GIAO: 0, BUA: 0, LIEM: 0, GAY: 0 };
   private meleeCombo = 0;
@@ -544,7 +544,7 @@ export class Game {
   private bridgeBuilt = false;
   /** Vong 7 — cai thien E: cau khi muc dan sau moi mua lu, qua 2 mua thi gay, phai gop tre dung lai */
   private bridgeWear = 0;
-  /** Vong 7 — lao ngu phu o ben: sang som ghe nghe chuyen (moi tuan 1 lan) thi hoc moi cau dac biet, cau dem dinh ca hiem gap doi ca tuan */
+  /** Vong 7 — lao ngu phu o ben: sang som ghe nghe chuyen (moi tuan 1 lan) thi hoc moi cau dac biet, cau dem o san lang ca hiem gap doi ca tuan */
   private fisherman: { x: number; y: number; state: string } | null = null;
   // V2-3: Ben Phu — xay 1 lan/run ($300 + 10 go), mo 2 sap tre/dau (re hon cho lang)
   private benPhuBuilt = false;
@@ -575,17 +575,17 @@ export class Game {
    *  nen an luon thanh hint de khoi che giua man o 844. -1 = chua nghi. */
   private restedNight = -1;
   private offeredNight = -1;
-  /** Mõ báo động at the đình: seconds of alarm left, and the night it was rung */
+  /** Mõ báo động at the sân làng: seconds of alarm left, and the night it was rung */
   private alarmT = 0;
-  /** Vong 7 — trong chau o dinh: danh chieu toi ton 2 dau, dem do Nguoi Chim cham 20% */
+  /** Vong 7 — trong chau o san lang: danh chieu toi ton 2 dau, dem do Nguoi Chim cham 20% */
   private drumNight = -1;
   /** V3: Kẻ Húc — đếm ngược giới hạn tiếng rống (tránh nhiều con rống cùng lúc ồn ào). */
   private chargerRoarT: number = 0;
   /** R-A#3: Kẻ Lặn/Chui — đếm ngược giới hạn cue lặn/trồi (tối đa 1 tiếng/1,5s cho cả bầy). */
   private diveCueT: number = 0;
-  /** Vòng 22 — cờ tướng ở đình: chiều (0.3–0.45) đánh 1 ván/ngày với ông đồ, thắng +$15 bớt 15 sợ */
+  /** Vòng 22 — cờ tướng ở sân làng: chiều (0.3–0.45) đánh 1 ván/ngày với ông đồ, thắng +$15 bớt 15 sợ */
   private chessDay: number = -1;
-  /** Bão lớn và trú bão trong đình: ngày đã báo bão, dân đã vào đình trú chưa, bão đang ập tới không */
+  /** Bão lớn và trú bão trong sân làng: ngày đã báo bão, dân đã vào sân làng trú chưa, bão đang ập tới không */
   private stormDay = -1;
   private stormSheltered = false;
   private stormActive = false;
@@ -665,7 +665,7 @@ export class Game {
   private silkBasket: { x: number; y: number; fedDay: number; feedCount: number; cocoons: number } | null = null;
   /** Vòng 24 — may áo bà ba bằng tơ: 2 kén tơ may 1 áo (1 lần/ván), mặc áo thì sợ tăng chậm 15% + đi nhanh 5% */
   private silkShirt: boolean = false;
-  /** Vòng 22 — đê bao làng: góp 1 tre ở cọc đê cạnh đình, đủ 8 tre thì đê xong, chặn ngập triều cường */
+  /** Vòng 22 — đê bao làng: góp 1 tre ở cọc đê cạnh sân làng, đủ 8 tre thì đê xong, chặn ngập triều cường */
   private dikePost: { x: number; y: number } | null = null;
   private villageDike: number = 0;
   private villageDikeBuilt: boolean = false;
@@ -822,10 +822,10 @@ export class Game {
   private operaDay = 3;
   private stage: { x: number; y: number } | null = null;
   private operaT = 0;
-  /** Vong 8 — dem hat boi o san dinh: dem TRANG_RAM dung san khau, ngoi coi thi ca lang het so, dan quan dem do ban manh hon */
+  /** Vong 8 — dem hat boi o san lang: dem TRANG_RAM dung san khau, ngoi coi thi ca lang het so, dan quan dem do ban manh hon */
   private operaNight = -1;
   private operaWatchedNight = -1;
-  /** Vong 19 — mua lan dem ram: doi lan ghe san dinh dem TRANG_RAM, mung $10 thi ca lang vui */
+  /** Vong 19 — mua lan dem ram: doi lan ghe san lang dem TRANG_RAM, mung $10 thi ca lang vui */
   private lionNight = -1;
   private lionTippedNight = -1;
   /** Vòng 24 — múa rối nước ở vũng gương đêm rằm: rối gỗ múa trên mặt nước lặng, coi 1 lần/đêm bớt 15 sợ + $5 lì xì */
@@ -843,11 +843,11 @@ export class Game {
   private scrapBoat: { x: number; y: number } | null = null;
   private scrapSoldDay = -1;
   private scrapSold = 0;
-  /** Vong 11 — banh bo thot not dem: toi ba ban banh ganh ngang san dinh, mua $5 mang ve; an trong dem thi no bung +10 mau, de qua dem thi thiu, an vao dau bung -10 mau */
+  /** Vong 11 — banh bo thot not dem: toi ba ban banh ganh ngang san lang, mua $5 mang ve; an trong dem thi no bung +10 mau, de qua dem thi thiu, an vao dau bung -10 mau */
   private cakeSeller: { x: number; y: number } | null = null;
   private cakesHeld = 0;
   private cakeStale = false;
-  /** Vong 12 — ganh che dau xanh dem: toi ganh che dau xanh ghe san dinh, mua $8 mot chen an tai cho: no bung, +15 mau, che nong bot 20 so */
+  /** Vong 12 — ganh che dau xanh dem: toi ganh che dau xanh ghe san lang, mua $8 mot chen an tai cho: no bung, +15 mau, che nong bot 20 so */
   private cheVendor: { x: number; y: number } | null = null;
   /** Vong 13 — ganh keo keo dem: chieu toi ganh keo keo ghe san lang, mua $3 mot cay: no bung it, bot 10 so, tre con bu lai xem keo kẹo */
   private keoVendor: { x: number; y: number } | null = null;
@@ -878,7 +878,7 @@ export class Game {
   /** Vòng 26 — bắt rắn nước đêm: ban đêm rắn nước bò lên bờ sông gần làng, E bắt bán $12, 20% bị cắn -8 máu */
   /** Vòng 27 — cải thiện E: đêm Mực sủa báo rắn nước lần đầu bò lên bờ (1 lần/đêm) */
   private tomCang = 0;
-  /** Vong 21 — choi de: de tren bai co ban ngay, toi da 3 con dem ve da o dinh */
+  /** Vong 21 — choi de: de tren bai co ban ngay, toi da 3 con dem ve da o san lang */
   /** Vòng 33 — ve sầu buổi trưa: trưa nắng ráo ve đậu trên cây gần làng (tối đa 2 con), đi ngang chạm là bắt được, bán $6/con cho trẻ con */
   /** Vòng 34 — chuồn chuồn buổi sáng: sáng nắng ráo chuồn chuồn bay quanh bãi cỏ gần làng (tối đa 3 con), đi ngang chạm là bắt được, bán $4/con cho trẻ con */
   /** Vòng 34 — cải thiện B: Mực sủa báo chuồn chuồn bay về bãi cỏ lần đầu trong ngày (1 lần/ngày) */
@@ -990,17 +990,15 @@ export class Game {
   private crocTeethGiven = false;
   /** Thuyền ma: a ghost junk drifting down the river on some nights */
   private ghostBoat: GhostBoat | null = null;
-  /** Đình làng: the communal house, built up level by level for lasting boons */
-  /** Vong 20 — cai dai phat thanh canh dinh: nghe 1 lan/ngay, biet diem dem nay */
+  /** Vong 20 — cai dai phat thanh canh san lang: nghe 1 lan/ngay, biet diem dem nay */
   private radioSpot: { x: number; y: number } | null = null;
   private radioDay = -1;
-  private dinh: { x: number; y: number } | null = null;
-  /** Vong 17 — to yen tren dinh: yen ve lam to tu dem 2, sang som hai to ban $100 nhung mat 1 cong duc, de yen thi moi sang yen tha qua ve */
-  private swallowNest: { x: number; y: number; harvested: boolean } | null = null;
-  private dinhLv = 0;
-  /** Vong 15 — le khai ha dau nam o dinh: ngay dau nam cung 1 ga + $15, ca tuan gat gap doi, Nguoi Chim keo len it hon 10% */
+  /** Sân làng: the invisible yard anchor where the communal house used to stand — every hall boon and E interaction still happens here, with no building drawn. */
+  private yardSpot: { x: number; y: number } | null = null;
+  private hallLv = 0;
+  /** Vong 15 — le khai ha dau nam o san lang: ngay dau nam cung 1 ga + $15, ca tuan gat gap doi, Nguoi Chim keo len it hon 10% */
   private khaiHaUntil = -1;
-  private dinhSaveNight = -1;
+  private hallSaveNight = -1;
   /** Bản đồ kho báu: torn pieces dropped by the drowned; three show where to dig */
   private mapPieces = 0;
   private treasure: { x: number; y: number } | null = null;
@@ -1091,7 +1089,7 @@ export class Game {
   private forgeMade = 0;
   /** Đạn bạc trong băng: mỗi viên bạc tiêu 1 viên, gấp đôi với ma lai / ma trơi / ghe ma */
   private silverAmmo = 0;
-  /** Đêm hội thả đèn trời đêm rằm: đốt ở sân đình, 1 dầu + 1 tre mỗi đèn, tối đa 3 đèn, xua ma lai và hết sợ đêm đó */
+  /** Đêm hội thả đèn trời đêm rằm: đốt ở sân làng, 1 dầu + 1 tre mỗi đèn, tối đa 3 đèn, xua ma lai và hết sợ đêm đó */
   private fullMoonLanterns = 0;
   private fullMoonDay = -1;
   /** Tủ thuốc làng cạnh giếng: 1 rau + 1 cá chế thuốc, chữa cửa nhà và dân quân, dân gác mạnh hơn đêm đó */
@@ -1099,13 +1097,13 @@ export class Game {
   private medUsedDay = -1;
   /** Vong 5 — den long ma: cua nha duoc treo den thi dem do Nguoi Chim ne cua do */
   private ghostLanternDoors: number[] = [];
-  /** Vong 5 — bong trang: Nguoi Chim khong lo dem trang mau, khong giet duoc, chi du ra khoi lang bang mo dinh */
+  /** Vong 5 — bong trang: Nguoi Chim khong lo dem trang mau, khong giet duoc, chi du ra khoi lang bang mo lang */
   private moonShadow: Zombie | null = null;
   private moonShadowLured = false;
   /** Vong 5 — vu mua boi thu: dem ram qua thi hom sau gat gap 3 */
   /** Vong 5 — ca loc nhay len bo khi mua lon: hoi chieu giua cac dot */
   private locRainT = 0;
-  /** Vong 5 — so cong duc o dinh: da mo so thi E lan nua doi 5 cong duc lay bua */
+  /** Vong 5 — so cong duc o san lang: da mo so thi E lan nua doi 5 cong duc lay bua */
   private meritReady = false;
   /** Gian bếp: what you have brought home to cook */
   private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
@@ -1119,11 +1117,11 @@ export class Game {
   /** Lễ hội: one festival day each run (the morning after night festivalNight) */
   private festivalNight = 1;
   private festival: 'NONE' | 'RAM' | 'GIO' | 'CHO_HOA' | 'TRUNG_THU' | 'TET' = 'NONE';
-  /** Vong 12 — ong do viet so cau an dem Tet: ngay Tet ong do ngoi o dinh viet so $10, dan so truoc cua dinh thi dem do Nguoi Chim keo len it hon 20% */
+  /** Vong 12 — ong do viet so cau an dem Tet: ngay Tet ong do ngoi o san lang viet so $10, dan so o san lang thi dem do Nguoi Chim keo len it hon 20% */
   private scholar: { x: number; y: number } | null = null;
   private scrollsHeld = 0;
   private prayerNight = -1;
-  /** Vong 13 — ba do cung sao giai han dem ram: dem TRANG_RAM ba do ngoi o dinh, E cung $15 thi dem do so tang cham mot nua va khong bi ma am */
+  /** Vong 13 — ba do cung sao giai han dem ram: dem TRANG_RAM ba do ngoi o san lang, E cung $15 thi dem do so tang cham mot nua va khong bi ma am */
   private starPriestess: { x: number; y: number } | null = null;
   private starBlessNight = -1;
   private festivalKind: 'RAM' | 'GIO' | 'CHO_HOA' | 'TRUNG_THU' | 'TET' = 'RAM';
@@ -1782,7 +1780,7 @@ export class Game {
         const cut = Math.round(this.spawner.zombiesRemainingToSpawn * 0.2);
         this.spawner.zombiesRemainingToSpawn -= cut;
         this.spawner.totalZombiesInWave -= cut;
-        this.ui.showEventBanner('🧧 Sớ cầu an dán trước cửa đình linh nghiệm: đêm nay Người Chìm kéo lên ít hơn 20%.', 5000);
+        this.ui.showEventBanner('🧧 Sớ cầu an dán ở sân làng linh nghiệm: đêm nay Người Chìm kéo lên ít hơn 20%.', 5000);
       }
       // Vong 6 — den Me Nuoc Den: dem nuoc lang thi chung keo len it hon 35%
       if (this.calmNight === this.nightNumber) {
@@ -1876,11 +1874,6 @@ export class Game {
       this.cashAtDusk = this.player.cash;
       // Vong 17 — gian phoi ca kho: dem giong thi ca dang phoi uot het, uon mat
       if (this.fishRack && this.fishRack.drying > 0 && this.nightOmens.event === 'GIONG') this.fishRack.spoiled = true;
-      // Vong 17 — to yen tren dinh: yen ve lam to duoi mai dinh tu dem 2
-      if (this.nightNumber === 2 && this.dinh && !this.swallowNest) {
-        this.swallowNest = { x: this.dinh.x - 70, y: this.dinh.y + 10, harvested: false };
-        this.ui.showEventBanner('🕊️ Yến về làm tổ dưới mái đình! Sáng sớm ghé hái tổ bán được $100, nhưng phá tổ thì mất 1 công đức — để yên thì yến tha quà về mỗi sáng.', 6000);
-      }
       if (omen.fireflySpots) this.fireflySpots = omen.fireflySpots;
       if (this.nightOmens.event === 'TRANG_MAU') {
         // Bong trang: dem trang mau co mot Nguoi Chim khong lo troi len — dan khong xuyen noi no, chi go mo dinh ma du ra khoi lang
@@ -1893,11 +1886,11 @@ export class Game {
         this.moonShadow = mz;
         this.moonShadowLured = false;
         this.packWarn.push({ x: mz.x, y: mz.y, t: 8 });
-        this.ui.showEventBanner('🌕 BÓNG TRĂNG! Đêm trăng máu có một Người Chìm khổng lồ trồi lên — đạn không chạm được nó — gõ mõ đình dụ nó ra khỏi làng!', 6500);
+        this.ui.showEventBanner('🌕 BÓNG TRĂNG! Đêm trăng máu có một Người Chìm khổng lồ trồi lên — đạn không chạm được nó — gõ mõ làng dụ nó ra khỏi làng!', 6500);
       }
       if (this.stormActive) {
         this.stormActive = false;
-        this.ui.showEventBanner('⛈ Bão tan rồi, gió lặng, mưa ngớt. Dân trong đình ùa ra, ai nấy còn run.', 4000);
+        this.ui.showEventBanner('⛈ Bão tan rồi, gió lặng, mưa ngớt. Dân trong sân làng ùa ra, ai nấy còn run.', 4000);
       }
       if (this.nightOmens.event === 'TRANG_RAM') {
         // Chợ phiên đêm rằm: ghe chợ neo ở bến (đầu cầu bến), bán đồ hiếm giá gấp đôi, chỉ đêm nay
@@ -1908,7 +1901,7 @@ export class Game {
         if (this.market.length) this.ui.showEventBanner('🌕 Chợ phiên đêm rằm họp ở bến! Ghe chợ neo lại bán đồ hiếm — bùa, đồ chế súng, đạn — mà giá gấp đôi ngày thường. Hết đêm là ghe đi.', 6000);
       }
       if (this.nightOmens.event === 'TRANG_RAM') {
-        // Đêm hát bội ở sân đình: gánh hát dựng sân khấu gần đình, ra ngồi coi thì cả làng bớt sợ, dân quân đêm đó bắn mạnh hơn
+        // Đêm hát bội ở sân làng: gánh hát dựng sân khấu gần sân làng, ra ngồi coi thì cả làng bớt sợ, dân quân đêm đó bắn mạnh hơn
         this.operaNight = this.nightNumber;
         if (!this.stage) {
           const v = delta.village;
@@ -1920,12 +1913,12 @@ export class Game {
             this.stage = { x: sx, y: sy };
           }
         }
-        if (this.stage) this.ui.showEventBanner('🎭 Đêm rằm, gánh hát bội dựng sân khấu ở sân đình! Ra ngồi coi hát: cả làng bớt sợ, dân quân đêm nay bắn mạnh hơn.', 6000);
+        if (this.stage) this.ui.showEventBanner('🎭 Đêm rằm, gánh hát bội dựng sân khấu ở sân làng! Ra ngồi coi hát: cả làng bớt sợ, dân quân đêm nay bắn mạnh hơn.', 6000);
       }
       if (this.nightOmens.event === 'TRANG_RAM') {
-        // Vong 19 — mua lan dem ram: doi lan ghe san dinh, mung $10 thi ca lang vui dem do
+        // Vong 19 — mua lan dem ram: doi lan ghe san lang, mung $10 thi ca lang vui dem do
         this.lionNight = this.nightNumber;
-        if (!this.lionPos && this.dinh) {
+        if (!this.lionPos && this.yardSpot) {
           const v = delta.village;
           for (let k = 0; k < 60 && !this.lionPos; k++) {
             const a = k * 1.1 + 0.3;
@@ -1935,7 +1928,7 @@ export class Game {
             this.lionPos = { x: sx, y: sy };
           }
         }
-        if (this.lionPos) this.ui.showEventBanner('🦁 Đêm rằm, đội lân ghé sân đình múa mừng! Ra mừng $10: cả làng vui, đêm nay sợ tăng chậm một nửa.', 6000);
+        if (this.lionPos) this.ui.showEventBanner('🦁 Đêm rằm, đội lân ghé sân làng múa mừng! Ra mừng $10: cả làng vui, đêm nay sợ tăng chậm một nửa.', 6000);
       }
       // Vong 19 — ghe ve chai ve khi troi toi
       this.scrapBoat = null;
@@ -1965,10 +1958,10 @@ export class Game {
           this.ui.showEventBanner('🎭 Đêm rằm, gánh rối nước dựng sàn trên vũng nước lặng! Ra coi rối múa: bớt 15 sợ, bà con lì xì $5.', 6000);
         }
       }
-      // Vong 13 — ba do cung sao giai han dem ram: dem TRANG_RAM ba do ngoi o dinh cung sao
-      if (this.nightOmens.event === 'TRANG_RAM' && this.dinh) {
-        this.starPriestess = { x: this.dinh.x - 90, y: this.dinh.y + 60 };
-        this.ui.showEventBanner('🌕 Đêm rằm, bà đồ ngồi ở đình cúng sao giải hạn! Ghé cúng $15: đêm nay sợ tăng chậm một nửa, không bị ma ám.', 6000);
+      // Vong 13 — ba do cung sao giai han dem ram: dem TRANG_RAM ba do ngoi o san lang cung sao
+      if (this.nightOmens.event === 'TRANG_RAM' && this.yardSpot) {
+        this.starPriestess = { x: this.yardSpot.x - 90, y: this.yardSpot.y + 60 };
+        this.ui.showEventBanner('🌕 Đêm rằm, bà đồ ngồi ở sân làng cúng sao giải hạn! Ghé cúng $15: đêm nay sợ tăng chậm một nửa, không bị ma ám.', 6000);
       }
       // Vong 11 — dua ghe ngo dem ram: ghe lang dua voi ghe xom ben tren song, ket qua gieo tu luc chieu toi
       if (this.nightOmens.event === 'TRANG_RAM') {
@@ -2106,7 +2099,7 @@ export class Game {
       this.particles.spawnFloatingText('Quạ kéo về đậu kín mái nhà, kêu inh ỏi... đêm nay có điềm', this.player.x, this.player.y - 90, '#c8c0d8', 12);
       this.sound.playCaw();
     }
-    // Vong 11 — banh bo thot not dem: toi ba ban banh ganh ngang san dinh, ban toi sang
+    // Vong 11 — banh bo thot not dem: toi ba ban banh ganh ngang san lang, ban toi sang
     if (crossed(0.45) && this.terrain.delta && !this.cakeSeller) {
       const d = this.terrain.delta;
       for (let k = 0; k < 60 && !this.cakeSeller; k++) {
@@ -2116,7 +2109,7 @@ export class Game {
         if (d.depthAt(cx, cy) > 0 || d.inHouse(cx, cy, 90)) continue;
         this.cakeSeller = { x: cx, y: cy };
       }
-      if (this.cakeSeller) this.particles.spawnFloatingText('🍰 Bà bán bánh bò thốt nốt gánh ngang sân đình! Mua $5 một cái — ăn trong đêm thì ngon, để qua đêm là thiu', this.player.x, this.player.y - 90, '#ffd890', 12);
+      if (this.cakeSeller) this.particles.spawnFloatingText('🍰 Bà bán bánh bò thốt nốt gánh ngang sân làng! Mua $5 một cái — ăn trong đêm thì ngon, để qua đêm là thiu', this.player.x, this.player.y - 90, '#ffd890', 12);
     }
     // Vong 12 — ganh che dau xanh dem: toi ganh che ghe san dinh, ban toi sang
     if (crossed(0.52) && this.terrain.delta && !this.cheVendor) {
@@ -2128,9 +2121,9 @@ export class Game {
         if (d.depthAt(cx, cy) > 0 || d.inHouse(cx, cy, 90)) continue;
         this.cheVendor = { x: cx, y: cy };
       }
-      if (this.cheVendor) this.particles.spawnFloatingText('🍵 Gánh chè đậu xanh ghé sân đình! $8 một chén nóng hổi — ăn vô no bụng, +15 máu, bớt sợ', this.player.x, this.player.y - 90, '#b8e8a0', 12);
-      // Vòng 32 — cải thiện C: Mực sủa báo gánh chè đậu xanh ghé sân đình, kẻo tối gánh đi mà không để ý
-      if (this.cheVendor) this.dog.barked = 'Gâu gâu! Gánh chè đậu xanh ghé sân đình rồi — $8 một chén nóng hổi, ăn vô no bụng!';
+      if (this.cheVendor) this.particles.spawnFloatingText('🍵 Gánh chè đậu xanh ghé sân làng! $8 một chén nóng hổi — ăn vô no bụng, +15 máu, bớt sợ', this.player.x, this.player.y - 90, '#b8e8a0', 12);
+      // Vòng 32 — cải thiện C: Mực sủa báo gánh chè đậu xanh ghé sân làng, kẻo tối gánh đi mà không để ý
+      if (this.cheVendor) this.dog.barked = 'Gâu gâu! Gánh chè đậu xanh ghé sân làng rồi — $8 một chén nóng hổi, ăn vô no bụng!';
     }
     // Vong 13 — ganh keo keo dem: chieu toi ganh keo ghe san lang, tre con bu lai xem
     if (crossed(0.45) && this.terrain.delta && !this.keoVendor) {
@@ -2208,7 +2201,7 @@ export class Game {
     if (crossed(0.4) && this.stormDay === this.nightNumber && !this.stormActive) {
       this.stormActive = true;
       this.weather.force(0.95);
-      this.ui.showEventBanner(this.stormSheltered ? '⛈ Bão lớn ập tới! Dân đã vào đình trú, còn bạn thì núp trong đình cho chắc.' : '⛈ Bão lớn ập tới! Dân làng còn ngoài đồng run lẩy bẩy — mau vô đình trú, ngoài này sợ tăng nhanh lắm!', 6000);
+      this.ui.showEventBanner(this.stormSheltered ? '⛈ Bão lớn ập tới! Dân đã vào sân làng trú, còn bạn thì núp trong sân làng cho chắc.' : '⛈ Bão lớn ập tới! Dân làng còn ngoài đồng run lẩy bẩy — mau vô sân làng trú, ngoài này sợ tăng nhanh lắm!', 6000);
     }
     if (crossed(0.5)) this.weather.gust = 0;
     if (crossed(0.08)) {
@@ -2221,9 +2214,9 @@ export class Game {
         }
       }
     }
-    // Vong 15 — cai thien C: sang ngay dau nam nho lam le khai ha o dinh, keo quen mat (chi lam duoc ngay dau)
-    if (crossed(0.08) && this.nightNumber === 0 && this.khaiHaUntil < 0 && this.dinh) {
-      this.ui.showEventBanner('🎋 Hôm nay đầu năm! Ra đình làm lễ khai hạ (1 gà + $15) mở mùa mới — cả tuần gặt gấp đôi, Người Chìm kéo lên ít hơn 10%. Chỉ làm được hôm nay thôi.', 6000);
+    // Vong 15 — cai thien C: sang ngay dau nam nho lam le khai ha o san lang, keo quen mat (chi lam duoc ngay dau)
+    if (crossed(0.08) && this.nightNumber === 0 && this.khaiHaUntil < 0 && this.yardSpot) {
+      this.ui.showEventBanner('🎋 Hôm nay đầu năm! Ra sân làng làm lễ khai hạ (1 gà + $15) mở mùa mới — cả tuần gặt gấp đôi, Người Chìm kéo lên ít hơn 10%. Chỉ làm được hôm nay thôi.', 6000);
     }
     if (crossed(0.5)) this.snails = [];
     if (crossed(0.15) && !this.locusts && this.nightNumber >= 2 && Math.random() < 0.3) {
@@ -2262,7 +2255,7 @@ export class Game {
         const hi = occupied.splice(Math.floor(Math.random() * occupied.length), 1)[0];
         this.leakyHouses.add(hi);
       }
-      this.ui.showEventBanner('⛈ Bão lớn sắp kéo tới chiều nay! Gõ mõ ở đình tập hợp dân vào đình trú — ai còn ngoài đồng lúc bão tới thì sợ tăng nhanh lắm.' + (this.leakyHouses.size ? ' Mưa lớn còn làm dột ' + this.leakyHouses.size + ' mái nhà, ghé lợp tre (1 tre) trước tối.' : ''), 6500);
+      this.ui.showEventBanner('⛈ Bão lớn sắp kéo tới chiều nay! Gõ mõ ở sân làng tập hợp dân vào sân làng trú — ai còn ngoài đồng lúc bão tới thì sợ tăng nhanh lắm.' + (this.leakyHouses.size ? ' Mưa lớn còn làm dột ' + this.leakyHouses.size + ' mái nhà, ghé lợp tre (1 tre) trước tối.' : ''), 6500);
       this.narrator.say('DUSK', true);
     }
     if (crossed(0.22) && Math.random() < 0.6) {
@@ -2312,7 +2305,7 @@ export class Game {
         if (delta.depthAt(sx, sy) > 0 || delta.inHouse(sx, sy, 90)) continue;
         this.stage = { x: sx, y: sy };
       }
-      if (this.stage) this.ui.showEventBanner('🎭 Gánh hát bội về làng! Sân khấu dựng gần sân đình. Ra coi thì hết sợ, khỏe người.', 5500);
+      if (this.stage) this.ui.showEventBanner('🎭 Gánh hát bội về làng! Sân khấu dựng gần sân làng. Ra coi thì hết sợ, khỏe người.', 5500);
     }
     if (crossed(0.45)) this.stage = null;
     if (this.procession) {
@@ -2698,30 +2691,13 @@ export class Game {
         this.militia.hired = false;
         this.militia.hp = 100;
       }
-      if (this.dinhLv >= 2) this.pantry.GAO += 2;
-      if (this.dinhLv >= 4) {
+      if (this.hallLv >= 2) this.pantry.GAO += 2;
+      if (this.hallLv >= 4) {
         this.village.res.SAT += 1;
         this.village.res.TRE += 1;
       }
       if (this.terrain.delta && this.nightNumber >= 1) {
         const totalHouses = this.terrain.delta.houses.length;
-        // Vong 17 — to yen tren dinh: yen o lai thi moi sang tha qua ve cho lang
-        if (this.swallowNest && !this.swallowNest.harvested) {
-          const gr = Math.random();
-          if (gr < 0.4) {
-            this.village.res.SAT += 1;
-            this.particles.spawnFloatingText('Yến tha về 1 sắt xóm bên gửi tặng', this.player.x, this.player.y - 100, '#e8d07a', 11);
-          } else if (gr < 0.7) {
-            this.village.res.DAU += 1;
-            this.particles.spawnFloatingText('Yến tha về 1 dầu xóm bên gửi tặng', this.player.x, this.player.y - 100, '#e8d07a', 11);
-          } else if (gr < 0.9) {
-            this.player.cash += 15;
-            this.particles.spawnFloatingText('Yến tha về $15 buộc ở chân', this.player.x, this.player.y - 100, '#e8d07a', 11);
-          } else {
-            this.giveCharm('Yến tha về');
-            this.particles.spawnFloatingText('Yến tha về 1 lá bùa lạ', this.player.x, this.player.y - 100, '#ffd27a', 11);
-          }
-        }
         // Vong 18 — chuong ga de trung: hom qua cho an thi sang nay ga de 1-2 trung
         if (this.henCoop && this.henCoop.fedDay === this.nightNumber - 1) {
           this.henCoop.eggs = 1 + (Math.random() < 0.5 ? 1 : 0);
@@ -4575,14 +4551,14 @@ export class Game {
     const sc = this.scholar;
     if (sc && !this.dayCycle.isNight && Math.hypot(sc.x - this.player.x, sc.y - this.player.y) < 70) {
       if (this.scrollsHeld > 0) {
-        this.particles.spawnFloatingText('Đã có sớ cầu an rồi, ra cửa đình mà dán', this.player.x, this.player.y - 60, '#c8b890', 11);
+        this.particles.spawnFloatingText('Đã có sớ cầu an rồi, ra sân làng mà dán', this.player.x, this.player.y - 60, '#c8b890', 11);
       } else if (this.player.cash < 10) {
         this.particles.spawnFloatingText('Mua sớ cầu an cần $10', this.player.x, this.player.y - 60, '#f87171', 11);
       } else {
         this.player.cash -= 10;
         this.scrollsHeld = 1;
         this.sound.playPickup();
-        this.particles.spawnFloatingText('Ông đồ viết xong sớ cầu an ($10) — ra cửa đình dán lên, đêm nay Người Chìm kéo lên ít hơn', sc.x, sc.y - 60, '#ffd27a', 12);
+        this.particles.spawnFloatingText('Ông đồ viết xong sớ cầu an ($10) — ra sân làng dán lên, đêm nay Người Chìm kéo lên ít hơn', sc.x, sc.y - 60, '#ffd27a', 12);
       }
       return true;
     }
@@ -4842,16 +4818,16 @@ export class Game {
       else this.digTreasure();
       return true;
     }
-    // Vong 12 — ong do viet so cau an dem Tet: dan so truoc cua dinh (ban ngay, dang cam so)
-    const dm2 = this.dinh;
+    // Vong 12 — ong do viet so cau an dem Tet: dan so o san lang (ban ngay, dang cam so)
+    const dm2 = this.yardSpot;
     if (dm2 && !this.dayCycle.isNight && this.scrollsHeld > 0 && Math.hypot(dm2.x - this.player.x, dm2.y + 10 - this.player.y) < 90) {
       this.scrollsHeld--;
       this.prayerNight = this.nightNumber + 1;
       this.sound.playAchievement();
-      this.particles.spawnFloatingText('Dán sớ cầu an trước cửa đình — đêm nay Người Chìm kéo lên ít hơn 20%', dm2.x, dm2.y - 60, '#ffd27a', 12);
+      this.particles.spawnFloatingText('Dán sớ cầu an ở sân làng — đêm nay Người Chìm kéo lên ít hơn 20%', dm2.x, dm2.y - 60, '#ffd27a', 12);
       return true;
     }
-    const dm = this.dinh;
+    const dm = this.yardSpot;
     if (dm && this.dayCycle.isNight && Math.hypot(dm.x - this.player.x, dm.y + 10 - this.player.y) < 90) {
       if (this.nightOmens.event === 'TRANG_RAM' && this.fullMoonLanterns < 3) {
         this.lightFullMoonLantern();
@@ -4859,11 +4835,11 @@ export class Game {
       }
       if (this.moonShadow && !this.moonShadow.isDead && !this.moonShadowLured) this.alarmNight = -1;
       if (this.alarmNight === this.nightNumber) {
-        // So cong duc o dinh: xem viec tot da lam trong run, doi 5 cong duc lay 1 bua ho menh, 10 cong duc lay bua vang + hoi day mau
+        // So cong duc o san lang: xem viec tot da lam trong run, doi 5 cong duc lay 1 bua ho menh, 10 cong duc lay bua vang + hoi day mau
         if (this.meritReady && this.deeds >= 10) {
           this.deeds -= 10;
           this.meritReady = false;
-          this.giveCharm('Đổi công đức ở đình');
+          this.giveCharm('Đổi công đức ở sân làng');
           this.player.health = this.player.maxHealth;
           this.fear = 0;
           this.particles.spawnFloatingText('Đổi 10 công đức lấy 1 bùa vàng: hồi đầy máu, lòng yên hẳn', dm.x, dm.y - 60, '#ffd27a', 12);
@@ -4872,17 +4848,17 @@ export class Game {
         if (this.meritReady && this.deeds >= 5) {
           this.deeds -= 5;
           this.meritReady = false;
-          this.giveCharm('Đổi công đức ở đình');
+          this.giveCharm('Đổi công đức ở sân làng');
           this.particles.spawnFloatingText('Đổi 5 công đức lấy 1 bùa hộ mệnh', dm.x, dm.y - 60, '#ffd27a', 12);
           return true;
         }
         const kids = this.diary.runLog.kidsSaved + (this.diary.nightLog.kidSaved ? 1 : 0);
         const alive = this.people.filter((v) => v.state !== 'TAKEN').length;
         this.meritReady = this.deeds >= 5;
-        this.ui.showNoteCard('Sổ công đức', 'Công đức tích được: ' + this.deeds + ' (đủ 5 thì đổi lấy 1 bùa hộ mệnh, đủ 10 thì đổi lấy bùa vàng + hồi đầy máu). Đứa nhỏ dắt về: ' + kids + '. Người trong xóm còn: ' + alive + '. Đêm đã qua: ' + this.nightNumber + '.' + (this.deeds >= 10 ? ' Bấm E lần nữa ở đình để đổi bùa vàng.' : this.deeds >= 5 ? ' Bấm E lần nữa ở đình để đổi bùa.' : ''), false, this.deeds, 5, 'Công đức');
+        this.ui.showNoteCard('Sổ công đức', 'Công đức tích được: ' + this.deeds + ' (đủ 5 thì đổi lấy 1 bùa hộ mệnh, đủ 10 thì đổi lấy bùa vàng + hồi đầy máu). Đứa nhỏ dắt về: ' + kids + '. Người trong xóm còn: ' + alive + '. Đêm đã qua: ' + this.nightNumber + '.' + (this.deeds >= 10 ? ' Bấm E lần nữa ở sân làng để đổi bùa vàng.' : this.deeds >= 5 ? ' Bấm E lần nữa ở sân làng để đổi bùa.' : ''), false, this.deeds, 5, 'Công đức');
         return true;
       }
-      // Vong 21 — choi de: dem o dinh, co de thi da 1 tran, thang duoc $10 + bot 5 so, thua mat de
+      // Vong 21 — choi de: dem o san lang, co de thi da 1 tran, thang duoc $10 + bot 5 so, thua mat de
       if (this.critterSystem.cricketsCaught > 0 && this.cricketFightDay !== this.nightNumber) {
         this.cricketFightDay = this.nightNumber;
         this.critterSystem.cricketsCaught--;
@@ -4901,8 +4877,8 @@ export class Game {
       this.ringAlarm();
       return true;
     }
-    // Vong 15 — le khai ha dau nam o dinh: ngay dau nam cung 1 ga + $15 mo mua moi
-    const dk = this.dinh;
+    // Vong 15 — le khai ha dau nam o san lang: ngay dau nam cung 1 ga + $15 mo mua moi
+    const dk = this.yardSpot;
     if (dk && !this.dayCycle.isNight && this.nightNumber === 0 && this.khaiHaUntil < 0 && Math.hypot(dk.x - this.player.x, dk.y + 10 - this.player.y) < 90) {
       if (this.wildlife.hens.length < 1) {
         this.particles.spawnFloatingText('Lễ khai hạ cần 1 con gà — làng hết gà rồi', this.player.x, this.player.y - 60, '#f87171', 11);
@@ -4914,21 +4890,7 @@ export class Game {
         this.khaiHaUntil = this.nightNumber + 7;
         this.addDeed();
         this.sound.playAchievement();
-        this.ui.showEventBanner('🎋 Lễ khai hạ đầu năm ở đình! Cả làng vui, được phù hộ cả mùa — cả tuần này gặt gấp đôi, Người Chìm kéo lên ít hơn 10%.', 6000);
-      }
-      return true;
-    }
-    // Vong 17 — to yen tren dinh: sang som hai to ban $100 nhung mat 1 cong duc
-    const yn = this.swallowNest;
-    if (yn && !yn.harvested && !this.dayCycle.isNight && this.dayCycle.time01 < 0.3 && Math.hypot(yn.x - this.player.x, yn.y - this.player.y) < 70) {
-      if (this.deeds < 1) {
-        this.particles.spawnFloatingText('Hái tổ yến phải bù 1 công đức cho làng — đang có 0', this.player.x, this.player.y - 60, '#f87171', 11);
-      } else {
-        yn.harvested = true;
-        this.deeds -= 1;
-        this.player.cash += 100;
-        this.sound.playAchievement();
-        this.particles.spawnFloatingText('Hái tổ yến bán $100 — mất 1 công đức, yến bay đi mất rồi', yn.x, yn.y - 60, '#ffd27a', 12);
+        this.ui.showEventBanner('🎋 Lễ khai hạ đầu năm ở sân làng! Cả làng vui, được phù hộ cả mùa — cả tuần này gặt gấp đôi, Người Chìm kéo lên ít hơn 10%.', 6000);
       }
       return true;
     }
@@ -4962,13 +4924,13 @@ export class Game {
       }
       return true;
     }
-    const dn = this.dinh;
+    const dn = this.yardSpot;
     if (dn && !this.dayCycle.isNight && Math.hypot(dn.x - this.player.x, dn.y + 10 - this.player.y) < 90) {
       if (this.stormDay === this.nightNumber && !this.stormSheltered) {
         this.gatherStormShelter();
         return true;
       }
-      // Vong 22 — co tuong o dinh: chieu (0.3-0.45) danh 1 van/ngay, thang +$15 bot 15 so
+      // Vong 22 — co tuong o san lang: chieu (0.3-0.45) danh 1 van/ngay, thang +$15 bot 15 so
       if (this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45) {
         if (this.chessDay === this.nightNumber) {
           this.particles.spawnFloatingText('Hôm nay đánh rồi, mai đánh tiếp', dn.x, dn.y - 60, '#c8b890', 11);
@@ -4990,7 +4952,7 @@ export class Game {
         if (this.drumNight === this.nightNumber + 1) {
           this.particles.spawnFloatingText('Trống chầu đã đánh rồi — đêm nay chúng nó chậm hẳn, yên tâm', dn.x, dn.y - 60, '#c8b890', 11);
         } else if (this.village.res.DAU < 2) {
-          this.particles.spawnFloatingText('Đánh trống chầu cần 2 dầu thắp đèn đình', dn.x, dn.y - 60, '#f87171', 11);
+          this.particles.spawnFloatingText('Đánh trống chầu cần 2 dầu thắp đèn làng', dn.x, dn.y - 60, '#f87171', 11);
         } else {
           this.village.res.DAU -= 2;
           this.drumNight = this.nightNumber + 1;
@@ -5000,10 +4962,10 @@ export class Game {
         }
         return true;
       }
-      this.upgradeDinh();
+      this.upgradeHall();
       return true;
     }
-    // Vòng 22 — đê bao làng: góp 1 tre ở cọc đê cạnh đình, đủ 8 tre thì đê xong, chặn ngập triều cường
+    // Vòng 22 — đê bao làng: góp 1 tre ở cọc đê cạnh sân làng, đủ 8 tre thì đê xong, chặn ngập triều cường
     const dikeP = this.dikePost;
     if (dikeP && !this.dayCycle.isNight && Math.hypot(dikeP.x - this.player.x, dikeP.y - this.player.y) < 60) {
       if (this.villageDikeBuilt) {
@@ -5817,7 +5779,6 @@ export class Game {
     this.vendors.reset();
     this.henCoop = null;
     this.coconutPalm = null;
-    this.swallowNest = null;
     this.hammock = null;
     this.swing = null;
     this.haystacks = [];
@@ -5918,9 +5879,9 @@ export class Game {
     this.ghostBoat = null;
     this.radioSpot = null;
     this.radioDay = -1;
-    this.dinh = null;
-    this.dinhLv = 0;
-    this.dinhSaveNight = -1;
+    this.yardSpot = null;
+    this.hallLv = 0;
+    this.hallSaveNight = -1;
     this.mapPieces = 0;
     this.treasure = null;
     this.blackBoat = null;
@@ -6217,15 +6178,15 @@ export class Game {
         if (delta.depthAt(mx, my) > 0 || delta.inHouse(mx, my, 40)) continue;
         this.militia = { x: mx, y: my, postX: mx, postY: my, hired: false, hp: 100, cd: 0, face: 1, shotT: 0 };
       }
-      for (let k = 0; k < 80 && !this.dinh; k++) {
+      for (let k = 0; k < 80 && !this.yardSpot; k++) {
         const a = k * 0.62 + 1.2;
         const dx = delta.village.x + Math.cos(a) * (240 + k * 5);
         const dy = delta.village.y + Math.sin(a) * (170 + k * 4);
         if (delta.depthAt(dx, dy) > 0 || delta.depthAt(dx - 80, dy) > 0 || delta.depthAt(dx + 80, dy) > 0 || delta.inHouse(dx, dy, 110) || delta.inHouse(dx, dy - 60, 110) || delta.inPlaza(dx, dy, 100)) continue;
-        this.dinh = { x: dx, y: dy };
+        this.yardSpot = { x: dx, y: dy };
       }
-      if (this.dinh) this.radioSpot = this.drySpotNear(this.dinh.x + 130, this.dinh.y + 30, this.dinh.x, this.dinh.y);
-      if (this.dinh) this.dikePost = this.drySpotNear(this.dinh.x - 150, this.dinh.y + 40, this.dinh.x, this.dinh.y);
+      if (this.yardSpot) this.radioSpot = this.drySpotNear(this.yardSpot.x + 130, this.yardSpot.y + 30, this.yardSpot.x, this.yardSpot.y);
+      if (this.yardSpot) this.dikePost = this.drySpotNear(this.yardSpot.x - 150, this.yardSpot.y + 40, this.yardSpot.x, this.yardSpot.y);
       for (let k = 0; k < 40 && !this.teller; k++) {
         const a = k * 0.8;
         const tx = delta.village.x + Math.cos(a) * (130 + k * 4);
@@ -6299,7 +6260,7 @@ export class Game {
         const pier = delta.layout.boardwalks[0];
         if (pier) this.fisherman = { x: pier.x + pier.w / 2, y: pier.y + pier.h - 12, state: 'OLD' };
       }
-      const taken: ({ x: number; y: number } | null)[] = [this.well, this.altar, this.ongDia, this.militia, this.dinh, this.teller, this.temple, this.rainJar];
+      const taken: ({ x: number; y: number } | null)[] = [this.well, this.altar, this.ongDia, this.militia, this.yardSpot, this.teller, this.temple, this.rainJar];
       for (let k = 0; k < 300 && !this.hammock; k++) {
         const a = k * 1.7 + 4.1;
         const hx = delta.village.x + Math.cos(a) * (140 + k * 2.5);
@@ -7830,7 +7791,7 @@ export class Game {
     const alive = this.people.filter((v) => v.state !== 'TAKEN').length;
     const bits = ['Ba mươi đêm giữ làng — sông vẫn đen, nhưng làng vẫn sáng đèn.'];
     if (L.taken === 0) bits.push('Không một ai bị kéo xuống nước — cửa nào cũng còn người thắp đèn.');
-    else bits.push('Bà Tư thắp nhang cho ' + L.taken + ' người không về, tên họ khắc vào phên nhà đình để con cháu sau này còn nhớ.');
+    else bits.push('Bà Tư thắp nhang cho ' + L.taken + ' người không về, tên họ khắc vào phên nhà làng để con cháu sau này còn nhớ.');
     if (L.bossKills > 0) bits.push(L.bossKills + ' con quái đầu đàn đã gục trước làng.');
     else if (L.kills > 0) bits.push('Bạn đã hạ ' + L.kills + ' đứa Người Chìm dọc con sông này.');
     bits.push('Làng còn ' + alive + ' người. Đêm ' + (this.nightNumber + 1) + ' đang tới — ráng giữ làng.');
@@ -7932,8 +7893,8 @@ export class Game {
       this.updateTalisman(dt);
       return;
     }
-    if (this.player.isDead && this.terrain.delta && this.dinhLv >= 5 && this.dinhSaveNight !== this.nightNumber) {
-      this.dinhSaveNight = this.nightNumber;
+    if (this.player.isDead && this.terrain.delta && this.hallLv >= 5 && this.hallSaveNight !== this.nightNumber) {
+      this.hallSaveNight = this.nightNumber;
       const p = this.player;
       p.isDead = false;
       p.health = Math.round(p.maxHealth * 0.5);
@@ -9549,7 +9510,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   /** Vong 14 — ngay cung Ong Tao: ngay 7, 14, 21... cua chuyen di */
   private taoDay(): boolean { return (this.nightNumber + 1) % 7 === 0; }
 
-  /** Đêm rằm: đốt đèn trời ở sân đình, ma lai đang lảng vảng thì bay đi, cả làng hết sợ đêm đó */
+  /** Đêm rằm: đốt đèn trời ở sân làng, ma lai đang lảng vảng thì bay đi, cả làng hết sợ đêm đó */
   private lightFullMoonLantern() {
     const res = this.village.res;
     if (res.DAU < 1 || res.TRE < 1) {
@@ -9562,7 +9523,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.fullMoonDay = this.nightNumber;
     this.maLai = [];
     this.fear = 0;
-    if (this.dinh) this.skyLanterns.push({ x: this.dinh.x, y: this.dinh.y - 40, h: 30, t: 0 });
+    if (this.yardSpot) this.skyLanterns.push({ x: this.yardSpot.x, y: this.yardSpot.y - 40, h: 30, t: 0 });
     this.sound.playAchievement();
     this.ui.showEventBanner(
       `🏮 Đèn trời bay lên giữa trăng rằm (${this.fullMoonLanterns}/3). Ma lai tránh xa, cả làng thở phào nhẹ nhõm.`,
@@ -12080,9 +12041,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.lucky = true;
       this.ui.showEventBanner('🧧 Tết tới! Nhà nào cũng gói bánh tét, cho bạn 4 đòn bánh, lì xì $40. Pháo nổ đì đùng, cả ngày hên, tối nay bớt sợ.', 6000);
       // Vong 12 — ong do viet so cau an dem Tet: ngay Tet ong do ngoi o dinh viet so
-      if (this.dinh) {
-        this.scholar = { x: this.dinh.x + 90, y: this.dinh.y + 60 };
-        this.particles.spawnFloatingText('🧧 Ông đồ ngồi ở đình viết sớ cầu an! Mua sớ $10, dán trước cửa đình thì đêm nay Người Chìm kéo lên ít hơn', this.player.x, this.player.y - 110, '#ffd27a', 12);
+      if (this.yardSpot) {
+        this.scholar = { x: this.yardSpot.x + 90, y: this.yardSpot.y + 60 };
+        this.particles.spawnFloatingText('🧧 Ông đồ ngồi ở sân làng viết sớ cầu an! Mua sớ $10, dán ở sân làng thì đêm nay Người Chìm kéo lên ít hơn', this.player.x, this.player.y - 110, '#ffd27a', 12);
       }
     } else if (kind === 'TRUNG_THU') {
       // Trung Thu: mooncakes for everyone, and tonight the children carry star lanterns round the square
@@ -13297,7 +13258,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // A held or tangled drowned can't dodge the blade
       const helpless = z.stunTimer > 0 || z.trapSlow > 0 || [...this.nomHeld.values()].includes(z);
       const op = p.operator.id;
-      const helplessMult = (1 + this.meta.data.upgrades.meleeRank * 0.06 + (this.dinhLv >= 3 ? 0.2 : 0) + (this.sharp ? 0.3 : 0)) * (!helpless ? 1 : id === 'LIEM' ? 3 : id === 'DAO_RUA' ? 2 : 1.5);
+      const helplessMult = (1 + this.meta.data.upgrades.meleeRank * 0.06 + (this.hallLv >= 3 ? 0.2 : 0) + (this.sharp ? 0.3 : 0)) * (!helpless ? 1 : id === 'LIEM' ? 3 : id === 'DAO_RUA' ? 2 : 1.5);
       // A#18: PHAN_DON hoi theo % sat thuong can chien gay ra (hang 1: 8%, hang 3: 24%)
       // thay vi 2-6 mau phang — can chien o vo tan sau khong con la tu sat nua.
       const meleeDmg = Math.round(m.dmg * (1 + lv * 0.15) * helplessMult * (finisher ? 2 : 1) * (op === 'PHANTOM' ? 1.5 : 1) * (z.folk?.id === 'CHAN_TINH' ? 2 : 1) * (this.character ? 1 + this.character.attrs.MANH * 0.1 : 1));
@@ -13829,18 +13790,18 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** The communal house, level by level: drum, granary, martial hall, forge, guardian spirit */
-  private static readonly DINH_LEVELS: { name: string; desc: string; cost: { TRE?: number; DAU?: number; SAT?: number }; cash: number }[] = [
-    { name: 'Trống đình', desc: 'Súng mạnh thêm 8% (tiếng trống giục lòng)', cost: { TRE: 3 }, cash: 30 },
+  private static readonly HALL_LEVELS: { name: string; desc: string; cost: { TRE?: number; DAU?: number; SAT?: number }; cash: number }[] = [
+    { name: 'Trống làng', desc: 'Súng mạnh thêm 8% (tiếng trống giục lòng)', cost: { TRE: 3 }, cash: 30 },
     { name: 'Kho thóc', desc: 'Mỗi sáng thêm 2 gạo vô bếp', cost: { TRE: 4, DAU: 1 }, cash: 60 },
     { name: 'Võ đường', desc: 'Cận chiến mạnh thêm 20%', cost: { TRE: 5, SAT: 2 }, cash: 90 },
     { name: 'Lò rèn', desc: 'Mỗi sáng thêm 1 sắt, 1 tre', cost: { TRE: 6, SAT: 3 }, cash: 130 },
     { name: 'Thành hoàng phù hộ', desc: 'Mỗi đêm một lần, gục xuống thì gượng dậy được nửa máu', cost: { TRE: 8, SAT: 4, DAU: 2 }, cash: 200 },
   ];
 
-  private upgradeDinh() {
+  private upgradeHall() {
     const p = this.player;
     // Vong 6 — sao bang uoc: 1 manh sao doi luan phien dan / bua o lo ren (can dinh cap 4 tro len)
-    if (this.dinhLv >= 4 && this.starHeld > 0) {
+    if (this.hallLv >= 4 && this.starHeld > 0) {
       this.starHeld--;
       if (this.starTrade % 2 === 0) {
         for (const w of p.weapons) w.addReserveAmmo(Math.max(3, Math.round(w.config.magazineSize / 2)));
@@ -13854,18 +13815,18 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       return;
     }
     // with the forge built and the hall still growing, the forge comes first only if you can't afford the next hall
-    if (this.dinhLv >= 4 && !this.meleeFire) {
+    if (this.hallLv >= 4 && !this.meleeFire) {
       const res = this.village.res;
       if (res.SAT >= 2 && res.DAU >= 1) {
         res.SAT -= 2;
         res.DAU -= 1;
         this.meleeFire = true;
         this.sound.playAchievement();
-        this.ui.showEventBanner('🔥 Lò rèn đình làng tôi lửa cho lưỡi dao: từ giờ chém trúng là Người Chìm bốc cháy.', 5000);
+        this.ui.showEventBanner('🔥 Lò rèn làng tôi lửa cho lưỡi dao: từ giờ chém trúng là Người Chìm bốc cháy.', 5000);
         return;
       }
     }
-    const next = Game.DINH_LEVELS[this.dinhLv];
+    const next = Game.HALL_LEVELS[this.hallLv];
     if (this.forgeAmmoReady()) {
       // Lò rèn đúc đạn theo ngày: 1 sắt + 1 than mỗi mẻ, tối đa 3 mẻ, đúc xong nòng súng nguội hẳn
       if (this.forgeMadeDay !== this.nightNumber) {
@@ -13911,7 +13872,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       return;
     }
     if (!next) {
-      this.particles.spawnFloatingText('Đình làng đã đủ năm gian, khang trang lắm rồi', p.x, p.y - 60, '#e8dcc0', 11);
+      this.particles.spawnFloatingText('Sân làng đã đủ năm gian, khang trang lắm rồi', p.x, p.y - 60, '#e8dcc0', 11);
       return;
     }
     const res = this.village.res;
@@ -13923,61 +13884,36 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     for (const k of ['TRE', 'DAU', 'SAT'] as const) res[k] -= next.cost[k] ?? 0;
     p.cash -= next.cash;
-    this.dinhLv++;
-    if (this.dinhLv === 1) p.modifiers.damageMult += 0.08;
+    this.hallLv++;
+    if (this.hallLv === 1) p.modifiers.damageMult += 0.08;
     this.sound.playAchievement();
-    this.ui.showEventBanner(`🏯 Đình làng dựng thêm gian: ${next.name}. ${next.desc}.`, 5000);
+    this.ui.showEventBanner(`🏯 Sân làng dựng thêm gian: ${next.name}. ${next.desc}.`, 5000);
   }
 
   /** With the forge built and the fire blade done, scrap goes into bullets whenever the next hall is out of reach */
   private forgeAmmoReady(): boolean {
-    if (this.dinhLv < 4 || !this.meleeFire || this.village.res.SAT < 1) return false;
-    const next = Game.DINH_LEVELS[this.dinhLv];
+    if (this.hallLv < 4 || !this.meleeFire || this.village.res.SAT < 1) return false;
+    const next = Game.HALL_LEVELS[this.hallLv];
     if (!next) return true;
     const res = this.village.res;
     return (['TRE', 'DAU', 'SAT'] as const).some((k) => res[k] < (next.cost[k] ?? 0)) || this.player.cash < next.cash;
   }
 
-  private dinhPrompt(): string {
-    const next = Game.DINH_LEVELS[this.dinhLv];
+  private hallPrompt(): string {
+    const next = Game.HALL_LEVELS[this.hallLv];
     if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45) return this.chessDay === this.nightNumber ? 'ĐÁNH CỜ TƯỚNG (hôm nay đánh rồi)' : 'ĐÁNH CỜ TƯỚNG VỚI ÔNG ĐỒ (thắng +$15, bớt 15 sợ)';
     if (!this.dayCycle.isNight && this.dayCycle.time01 >= 0.45) return this.drumNight === this.nightNumber + 1 ? 'TRỐNG CHẦU ĐÃ ĐÁNH' : 'ĐÁNH TRỐNG CHẦU (2 dầu, Người Chìm chậm 20% đêm nay)';
-    if (this.dinhLv >= 4 && !this.meleeFire) return 'RÈN DAO LỬA (2 sắt 1 dầu)';
-    if (this.dinhLv >= 4 && this.starHeld > 0) return `ĐỔI MẢNH SAO LẤY ${this.starTrade % 2 === 0 ? 'ĐẠN' : 'BÙA'} (còn ${this.starHeld} mảnh)`;
+    if (this.hallLv >= 4 && !this.meleeFire) return 'RÈN DAO LỬA (2 sắt 1 dầu)';
+    if (this.hallLv >= 4 && this.starHeld > 0) return `ĐỔI MẢNH SAO LẤY ${this.starTrade % 2 === 0 ? 'ĐẠN' : 'BÙA'} (còn ${this.starHeld} mảnh)`;
     if (this.forgeAmmoReady()) {
       if (this.forgeMadeDay === this.nightNumber && this.forgeMade >= 3) return `ĐÚC ĐẠN BẠC (1 sắt 1 dầu 1 bùa, đang có ${this.silverAmmo} viên)`;
       return `ĐÚC ĐẠN (1 sắt 1 than, ${this.forgeMadeDay === this.nightNumber ? this.forgeMade : 0}/3 hôm nay)`;
     }
-    if (!next) return 'ĐÌNH LÀNG (đủ 5 gian)';
+    if (!next) return 'SÂN LÀNG (đủ 5 gian)';
     const need = [next.cost.TRE ? `${next.cost.TRE} tre` : '', next.cost.DAU ? `${next.cost.DAU} dầu` : '', next.cost.SAT ? `${next.cost.SAT} sắt` : '', `$${next.cash}`].filter(Boolean).join(' ');
     return `DỰNG ${next.name.toUpperCase()} (${need})`;
   }
 
-  /** The đình: a tiled roof with upturned corners and a dragon ridge, red columns; it grows with each level */
-  private drawDinh(ctx: CanvasRenderingContext2D, x: number, y: number, prayer = false) {
-    const lv = this.dinhLv;
-    drawDinhSprite(ctx, x, y, lv, this.dayCycle.isNight, prayer, !!this.swallowNest && !this.swallowNest.harvested);
-    if (lv >= 2) {
-      // shadow figures circling in the lantern window, live because they spin
-      const dm = dinhMetrics(lv);
-      const X = Math.round(x / 2) * 2;
-      const Y = Math.round(y / 2) * 2;
-      const spin = (this.runClock * 0.8) % 1;
-      const bw = Math.max(2, Math.round(4 * dm.sx));
-      const bh = Math.max(2, Math.round(8 * dm.sy));
-      const hh = Math.max(2, Math.round(4 * dm.sy));
-      const by = Math.round((dm.winY - 2 * dm.sy) / 2) * 2;
-      const hy = Math.round((dm.winY - 6 * dm.sy) / 2) * 2;
-      for (let k = 0; k < 2; k++) {
-        const ph = (spin + k * 0.5) % 1;
-        const fx = Math.round(((-10 + ph * 18) * dm.sx) / 2) * 2;
-        const hx = (k ? 1 : -1) * Math.max(2, Math.round(2 * dm.sx));
-        ctx.fillStyle = '#5a2a14';
-        ctx.fillRect(X + fx, Y + by, bw, bh);
-        ctx.fillRect(X + fx + hx, Y + hy, bw, hh);
-      }
-    }
-  }
 
   /** Three pieces put together: an X on dry ground some way off, to be dug by day */
   private revealTreasure() {
@@ -14230,7 +14166,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     ctx.strokeStyle = 'rgba(255, 233, 176, 0.95)';
     ctx.lineWidth = lineW;
     ctx.strokeRect(x0 + tl.x * sx, y0 + tl.y * sy, (br.x - tl.x) * sx, (br.y - tl.y) * sy);
-    if (this.dinh) dot(this.dinh.x, this.dinh.y, '#e8c050', s + 2);
     // Vong 17 — cai thien A: ban do hien them lao ngu phu o ben va thay lang ghe lang, khoi phai nho mo
     if (this.fisherman) dot(this.fisherman.x, this.fisherman.y, '#a8d8f0', s);
     if (this.benPhuVendors) for (const v of this.benPhuVendors) dot(v.x, v.y, '#f0c040', s);
@@ -14449,7 +14384,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       label(d.village.x, d.village.y, 'LÀNG');
       const pier = d.layout.boardwalks[0];
       if (pier) label(pier.x + pier.w / 2, pier.y + pier.h / 2, 'BẾN');
-      if (this.dinh) label(this.dinh.x, this.dinh.y, 'ĐÌNH');
       if (this.temple) label(this.temple.x, this.temple.y, 'ĐỀN');
     }
   }
@@ -14511,30 +14445,29 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     for (const d of this.doors) d.hp = Math.min(20, d.hp + 10);
     for (const t of this.terrain.turrets) t.fireRate *= 2;
     // Vong 17 — cai thien E: vong song mo dinh lan ra
-    if (this.dinh) this.particles.spawnSplash(this.dinh.x, this.dinh.y, 700);
     this.fear = Math.max(0, this.fear - 25);
     if (this.moonShadow && !this.moonShadow.isDead && !this.moonShadowLured) {
       this.moonShadowLured = true;
       this.ui.showEventBanner('🌕 Tiếng mõ dội xa — bóng trăng khổng lồ khựng lại, rồi quay lưng trôi ra khỏi làng...', 5000);
     }
     for (let i = 0; i < 3; i++) setTimeout(() => this.sound.playBell(), i * 260);
-    this.ui.showEventBanner('🥁 Cốc! Cốc! Cốc! Mõ đình báo động: nhà nhà chèn cửa, chòi gác bắn dồn dập!', 4500);
+    this.ui.showEventBanner('🥁 Cốc! Cốc! Cốc! Mõ làng báo động: nhà nhà chèn cửa, chòi gác bắn dồn dập!', 4500);
   }
 
-  /** Bão lớn: gõ mõ ở đình ban ngày thì dân làng đang ngoài đồng chạy vào đình trú bão */
+  /** Bão lớn: gõ mõ ở sân làng ban ngày thì dân làng đang ngoài đồng chạy vào sân làng trú bão */
   private gatherStormShelter() {
-    if (!this.dinh) return;
+    if (!this.yardSpot) return;
     this.stormSheltered = true;
     let n = 0;
     for (const v of this.people) {
       if (v.state !== 'OUT') continue;
-      v.x = this.dinh.x + (Math.random() - 0.5) * 120;
-      v.y = this.dinh.y + 20 + Math.random() * 40;
+      v.x = this.yardSpot.x + (Math.random() - 0.5) * 120;
+      v.y = this.yardSpot.y + 20 + Math.random() * 40;
       n++;
     }
     for (let i = 0; i < 3; i++) setTimeout(() => this.sound.playBell(), i * 260);
     this.fear = Math.max(0, this.fear - 15);
-    this.ui.showEventBanner(`🥁 Cốc! Cốc! Cốc! Mõ đình vang lên, ${n} bà con đang ngoài đồng chạy vô đình trú bão. Chiều nay bão tới thì ở trong đình là an toàn nhất.`, 5500);
+    this.ui.showEventBanner(`🥁 Cốc! Cốc! Cốc! Mõ làng vang lên, ${n} bà con đang ngoài đồng chạy vô sân làng trú bão. Chiều nay bão tới thì ở trong sân làng là an toàn nhất.`, 5500);
   }
 
   private makeOffering() {
@@ -14575,7 +14508,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   private patrolLights(): { x: number; y: number }[] {
-    const extra = this.dinh && this.dinhLv >= 2 && this.dayCycle.isNight ? [{ x: this.dinh.x, y: this.dinh.y - 20 }] : [];
+    const extra = this.yardSpot && this.hallLv >= 2 && this.dayCycle.isNight ? [{ x: this.yardSpot.x, y: this.yardSpot.y - 20 }] : [];
     return [...extra, ...this.patrolPos().map((p) => ({ x: p.x + 8, y: p.y - 34 }))];
   }
 
@@ -16076,9 +16009,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     let rate: number;
     if (!night) rate = -12;
     if (this.stormActive && !night) {
-      const inDinh = !!this.dinh && Math.hypot(this.dinh.x - p.x, this.dinh.y - p.y) < 220;
+      const inDinh = !!this.yardSpot && Math.hypot(this.yardSpot.x - p.x, this.yardSpot.y - p.y) < 220;
       rate = inDinh ? -12 : 6;
-      if (!inDinh && this.fear > 60 && Math.random() < dt * 0.2) this.particles.spawnFloatingText('Gió quật ngã cây, mưa xối xả — mau vô đình!', p.x, p.y - 70, '#c8d8e8', 11);
+      if (!inDinh && this.fear > 60 && Math.random() < dt * 0.2) this.particles.spawnFloatingText('Gió quật ngã cây, mưa xối xả — mau vô sân làng!', p.x, p.y - 70, '#c8d8e8', 11);
     }
     else if (this.atHearth() && night) rate = -12;
     else if (this.songBoat && night && Math.hypot(this.songBoat.x - p.x, this.songBoat.y - p.y) < 220) rate = -8;
@@ -16102,7 +16035,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.village.traps.some((t) => t.kind === 'CHUONG_GIO' && Math.hypot(t.x - p.x, t.y - p.y) < 220)) rate *= 0.5;
       // GĐ2 B9: giếng làng đã xây — đứng gần giếng thì lòng yên, sợ lên chậm một nửa
       if (this.terrain.barricades.some((b) => b.well && b.persistent && !b.isDestroyed && Math.hypot(b.x + b.width / 2 - p.x, b.y + b.height / 2 - p.y) < 220)) rate *= 0.5;
-      if (this.dinh && this.dinhLv >= 2 && Math.hypot(this.dinh.x - p.x, this.dinh.y - p.y) < 320) rate *= 0.5;
+      if (this.yardSpot && this.hallLv >= 2 && Math.hypot(this.yardSpot.x - p.x, this.yardSpot.y - p.y) < 320) rate *= 0.5;
       if (Math.hypot(this.dog.x - p.x, this.dog.y - p.y) < 90 && this.dog.state !== 'DAZED') rate *= 0.55;
     }
     if (rate > 0 && this.character) rate *= 1 - this.character.attrs.GAN * 0.07;
@@ -18036,17 +17969,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         for (let dy = 24; dy <= reach; dy += 48) if (dw.depthAt(x, footY + dy) > 0) return true;
         return false;
       };
-      // Dinh: cao nhat lang, soi bong xuong nuoc neu co nuoc ngay duoi san dinh
-      if (this.dinh) {
-        const dm = dinhMetrics(this.dinhLv);
-        if (this.camera.isVisible(this.dinh.x, this.dinh.y - dm.h / 2, Math.max(dm.w, dm.h) / 2 + 20) && waterBelow(this.dinh.x, this.dinh.y, 240)) {
-          refl++;
-          const dx = this.dinh.x;
-          const dy = this.dinh.y;
-          const prayer = this.prayerNight === this.nightNumber || this.prayerNight === this.nightNumber + 1;
-          flipRefl(dy, () => this.drawDinh(rctx, dx, dy, prayer));
-        }
-      }
       // Ghe: xuong ba la, ghe cho, ghe ca sang, ghe don ca, ghe ma — luc nao cung tren nuoc
       for (const b of this.boats) {
         if (refl >= REFL_MAX) break;
@@ -18205,14 +18127,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         // Vòng 42 — cải thiện D: cây trồng mới vòng 42 đổ bóng (dâu tằm 14/60, diếp cá 10/25), mức Vừa/Cao như cây vòng 41
         // Vòng 43 — cải thiện D: cây trồng mới vòng 43 đổ bóng (lựu 14/60, ngò gai 10/25), mức Vừa/Cao như cây vòng 42
         // Vòng 44 — cải thiện D: cây trồng mới vòng 44 đổ bóng (sa kê 14/60, hẹ 10/25), mức Vừa/Cao như cây vòng 43
-      }
-      // Đình là nhà cao nhất làng: đổ bóng dài theo nắng xiên (chiều cao giới hạn
-      // để bóng không nuốt cả làng lúc mặt trời sát chân trời)
-      if (this.dinh) {
-        const dm = dinhMetrics(this.dinhLv);
-        if (this.camera.isVisible(this.dinh.x, this.dinh.y - dm.h / 2, Math.max(dm.w, dm.h) / 2 + 120)) {
-          sp.castBox(this.dinh.x - dm.w / 2, this.dinh.y - 40, dm.w, 40, Math.min(dm.h, 170));
-        }
       }
       sp.end(ctx, shadowAlpha);
     }
@@ -18467,16 +18381,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: this.keoBoughtNight === this.nightNumber ? 'MUA KẸO KÉO $2 (cây thứ hai trong đêm, bà bán quen mặt giảm giá)' : 'MUA KẸO KÉO $3 (ngọt lịm, no bụng chút, bớt 10 sợ — trẻ con đang bu lại xem)', x: s.x, y: s.y };
       } else if (this.scholar && !this.dayCycle.isNight && Math.hypot(this.scholar.x - this.player.x, this.scholar.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.scholar.x, this.scholar.y - 70);
-        this.promptScreen = { label: this.scrollsHeld > 0 ? 'ĐÃ CÓ SỚ CẦU AN (ra cửa đình mà dán)' : 'MUA SỚ CẦU AN $10 (dán trước cửa đình, đêm nay Người Chìm kéo lên ít hơn)', x: s.x, y: s.y };
+        this.promptScreen = { label: this.scrollsHeld > 0 ? 'ĐÃ CÓ SỚ CẦU AN (ra sân làng mà dán)' : 'MUA SỚ CẦU AN $10 (dán ở sân làng, đêm nay Người Chìm kéo lên ít hơn)', x: s.x, y: s.y };
       } else if (this.starPriestess && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && Math.hypot(this.starPriestess.x - this.player.x, this.starPriestess.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.starPriestess.x, this.starPriestess.y - 70);
         this.promptScreen = { label: this.starBlessNight === this.nightNumber ? 'ĐÃ CÚNG SAO GIẢI HẠN (đêm nay đỡ sợ, không bị ma ám)' : this.crops.carried('flowers') >= 2 ? 'CÚNG SAO GIẢI HẠN (2 bông vạn thọ — đêm nay sợ tăng chậm một nửa, không bị ma ám)' : 'CÚNG SAO GIẢI HẠN $15 (đêm nay sợ tăng chậm một nửa, không bị ma ám)', x: s.x, y: s.y };
-      } else if (this.dinh && !this.dayCycle.isNight && this.nightNumber === 0 && this.khaiHaUntil < 0 && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
-        const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 70);
+      } else if (this.yardSpot && !this.dayCycle.isNight && this.nightNumber === 0 && this.khaiHaUntil < 0 && Math.hypot(this.yardSpot.x - this.player.x, this.yardSpot.y + 10 - this.player.y) < 90) {
+        const s = this.camera.worldToScreen(this.yardSpot.x, this.yardSpot.y - 70);
         this.promptScreen = { label: 'LỄ KHAI HẠ ĐẦU NĂM (1 gà + $15 — gặt gấp đôi, Người Chìm lên ít hơn)', x: s.x, y: s.y };
-      } else if (this.dinh && !this.dayCycle.isNight && this.scrollsHeld > 0 && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
-        const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 70);
-        this.promptScreen = { label: 'DÁN SỚ CẦU AN TRƯỚC CỬA ĐÌNH (đêm nay Người Chìm kéo lên ít hơn 20%)', x: s.x, y: s.y };
+      } else if (this.yardSpot && !this.dayCycle.isNight && this.scrollsHeld > 0 && Math.hypot(this.yardSpot.x - this.player.x, this.yardSpot.y + 10 - this.player.y) < 90) {
+        const s = this.camera.worldToScreen(this.yardSpot.x, this.yardSpot.y - 70);
+        this.promptScreen = { label: 'DÁN SỚ CẦU AN Ở SÂN LÀNG (đêm nay Người Chìm kéo lên ít hơn 20%)', x: s.x, y: s.y };
       } else if (this.terrain.delta && !this.dayCycle.isNight && this.nightNumber === this.weddingDay && this.dayCycle.time01 >= 0.12 && this.weddingGiftNight !== this.nightNumber && Math.hypot(this.terrain.delta.village.x - this.player.x, this.terrain.delta.village.y - this.player.y) < 160) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'MỪNG CƯỚI $20 (cả làng vui, đêm nay đỡ sợ, dân quân bắn mạnh hơn)', x: s.x, y: s.y };
@@ -19002,8 +18916,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.blackBoat && !this.blackBoat.bought && Math.hypot(this.blackBoat.x - this.player.x, this.blackBoat.y - this.player.y) < 190) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'GHE CHỢ ĐEN', x: s.x, y: s.y };
-      } else if (!promptPoi && this.dinh && this.dayCycle.isNight && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
-        const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 150);
+      } else if (!promptPoi && this.yardSpot && this.dayCycle.isNight && Math.hypot(this.yardSpot.x - this.player.x, this.yardSpot.y + 10 - this.player.y) < 90) {
+        const s = this.camera.worldToScreen(this.yardSpot.x, this.yardSpot.y - 150);
         this.promptScreen = {
           label:
             this.moonShadow && !this.moonShadow.isDead && !this.moonShadowLured
@@ -19022,9 +18936,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           x: s.x,
           y: s.y,
         };
-      } else if (!promptPoi && this.swallowNest && !this.swallowNest.harvested && !this.dayCycle.isNight && this.dayCycle.time01 < 0.3 && Math.hypot(this.swallowNest.x - this.player.x, this.swallowNest.y - this.player.y) < 70) {
-        const s = this.camera.worldToScreen(this.swallowNest.x, this.swallowNest.y - 60);
-        this.promptScreen = { label: this.deeds < 1 ? 'TỔ YẾN (CẦN 1 CÔNG ĐỨC MỚI HÁI ĐƯỢC)' : 'HÁI TỔ YẾN BÁN $100 (MẤT 1 CÔNG ĐỨC)', x: s.x, y: s.y };
       } else if (!promptPoi && this.kids.length >= 2 && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.45 && this.terrain.delta && Math.hypot(this.terrain.delta.village.x - this.player.x, this.terrain.delta.village.y - this.player.y) < 130) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.teachDay === this.nightNumber ? 'HÔM NAY DẠY RỒI' : 'DẠY TRẺ HỌC CHỮ (+1 CÔNG ĐỨC, BỚT 10 SỢ)', x: s.x, y: s.y };
@@ -19037,9 +18948,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.radioSpot && !this.dayCycle.isNight && Math.hypot(this.radioSpot.x - this.player.x, this.radioSpot.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.radioSpot.x, this.radioSpot.y - 60);
         this.promptScreen = { label: this.radioDay === this.nightNumber ? 'ĐÀI PHÁT THANH (HÔM NAY NGHE RỒI)' : 'NGHE ĐÀI DỰ BÁO (biết điềm đêm nay)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.dinh && !this.dayCycle.isNight && Math.hypot(this.dinh.x - this.player.x, this.dinh.y + 10 - this.player.y) < 90) {
-        const s = this.camera.worldToScreen(this.dinh.x, this.dinh.y - 150);
-        this.promptScreen = { label: this.dinhPrompt(), x: s.x, y: s.y };
+      } else if (!promptPoi && this.yardSpot && !this.dayCycle.isNight && Math.hypot(this.yardSpot.x - this.player.x, this.yardSpot.y + 10 - this.player.y) < 90) {
+        const s = this.camera.worldToScreen(this.yardSpot.x, this.yardSpot.y - 150);
+        this.promptScreen = { label: this.hallPrompt(), x: s.x, y: s.y };
       } else if (!promptPoi && this.stage && this.dayCycle.isNight && this.nightOmens.event === 'TRANG_RAM' && this.operaNight === this.nightNumber && this.operaWatchedNight !== this.nightNumber && Math.hypot(this.stage.x - this.player.x, this.stage.y + 40 - this.player.y) < 90) {
         const s = this.camera.worldToScreen(this.stage.x, this.stage.y - 110);
         this.promptScreen = { label: 'NGỒI COI HÁT BỘI ĐÊM RẰM (cả làng bớt sợ, dân quân bắn mạnh hơn)', x: s.x, y: s.y };
@@ -19098,7 +19009,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.fisherman && this.camera.isVisible(this.fisherman.x, this.fisherman.y, 60)) this.depthQueue.push(this.fisherman.y, 46, this.fisherman);
     if (this.benPhuVendors) for (const v of this.benPhuVendors) if (this.camera.isVisible(v.x, v.y, 60)) this.depthQueue.push(v.y, 46, v);
     for (const c of this.crocs) if (this.camera.isVisible(c.x, c.y, 90)) this.depthQueue.push(c.y, 37, c);
-    if (this.dinh) { const dm = dinhMetrics(this.dinhLv); if (this.camera.isVisible(this.dinh.x, this.dinh.y - dm.h / 2, Math.max(dm.w, dm.h) / 2 + 20)) this.depthQueue.push(this.dinh.y, 39, this.dinh); }
     if (this.well && this.camera.isVisible(this.well.x, this.well.y, 60)) this.depthQueue.push(this.well.y, 41, this.well);
     // Lu nuoc mua dung canh gieng, sort theo chan nhu gieng: truoc day no ve sau
     // ca depth queue nen cu nam tren mai nha khi dat trung hinh nha.
@@ -19247,11 +19157,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         case 40:
           this.drawMilitia(ctx);
           break;
-        case 39: {
-          const d = item.ref as { x: number; y: number };
-          this.drawDinh(ctx, d.x, d.y, this.prayerNight === this.nightNumber || this.prayerNight === this.nightNumber + 1);
-          break;
-        }
         case 38: {
           const t = item.ref as { x: number; y: number };
           this.drawTeller(ctx, t.x, t.y, this.runClock);
@@ -19954,9 +19859,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       VP.drawDikePost(ctx, this.dikePost.x, this.dikePost.y, this.villageDike, this.villageDikeBuilt);
       this.camera.restoreTransform(ctx);
     }
-    if (this.dinh && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.55 && this.camera.isVisible(this.dinh.x + 40, this.dinh.y + 80, 60)) {
+    if (this.yardSpot && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.3 && this.dayCycle.time01 < 0.55 && this.camera.isVisible(this.yardSpot.x + 40, this.yardSpot.y + 80, 60)) {
       this.camera.applyTransform(ctx);
-      VP.drawChessBoard(ctx, this.dinh.x + 40, this.dinh.y + 80);
+      VP.drawChessBoard(ctx, this.yardSpot.x + 40, this.yardSpot.y + 80);
       this.camera.restoreTransform(ctx);
     }
     if (this.terrain.delta && !this.dayCycle.isNight && this.nightNumber === this.weddingDay && this.dayCycle.time01 >= 0.12) {
@@ -20586,7 +20491,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           if (this.nests.some((n) => !n.looted && Math.hypot(n.x - p.x, n.y - p.y) < 46)) nearby++;
           if (this.tombs.some((t) => t.tendedDay !== this.nightNumber && Math.hypot(t.x - p.x, t.y - p.y) < 50)) nearby++;
           if (this.well && Math.hypot(this.well.x - p.x, this.well.y - p.y) < 50) nearby++;
-          if (this.dinh && Math.hypot(this.dinh.x - p.x, this.dinh.y - p.y) < 90) nearby++;
+          if (this.yardSpot && Math.hypot(this.yardSpot.x - p.x, this.yardSpot.y - p.y) < 90) nearby++;
           if (this.market.some((b) => !b.sold && Math.hypot(b.x - p.x, b.y - p.y) < 190)) nearby++;
         }
         this.promptNearbyCount = nearby;

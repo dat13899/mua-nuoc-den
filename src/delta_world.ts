@@ -52,7 +52,7 @@ export const JOURNAL_PAGES: JournalPage[] = [
   {
     id: 'pier',
     title: 'Sổ ghi chép của ông Tám',
-    text: 'Tụi nó né ánh đèn. Đèn lồng treo cao thì tụi nó bò chậm hẳn. Làng còn chỗ treo đèn quanh sân đình — có tiền mua dầu thì thắp lên.',
+    text: 'Tụi nó né ánh đèn. Đèn lồng treo cao thì tụi nó bò chậm hẳn. Làng còn chỗ treo đèn quanh sân làng — có tiền mua dầu thì thắp lên.',
   },
   {
     id: 'radio',

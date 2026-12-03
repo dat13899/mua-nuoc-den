@@ -152,7 +152,7 @@ export class Diary {
     if (L.bossKills > 0) lines.push(pick(DIARY_BOSS_LINES));
     if (L.folkJoined > 0) lines.push(pick(DIARY_FOLK_LINES).replace('{n}', String(L.folkJoined)));
     if (snap.festival !== 'NONE') lines.push('Hôm sau là ngày lễ, cả xóm nhóm bếp.');
-    if (snap.deeds > 0) lines.push('Sổ công đức ghi thêm ' + snap.deeds + ' việc tốt, đủ thì ghé đình đổi bùa.');
+    if (snap.deeds > 0) lines.push('Sổ công đức ghi thêm ' + snap.deeds + ' việc tốt, đủ thì ghé sân làng đổi bùa.');
     // Tóm tắt hậu quả đêm qua ngay trong nhật ký: dân còn/mất, nhà còn nguyên
     lines.push(`Sáng ra đếm lại: xóm còn ${snap.peopleAlive} người (mất ${L.taken} đêm qua), ${snap.intactHouses}/${snap.totalHouses} căn nhà còn nguyên.`);
     // Audit 11.3: 1 cau cam xuc ngau nhien cua Ba Ngoai, khong lap trong 3 dem lien tiep.

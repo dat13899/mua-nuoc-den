@@ -71,7 +71,7 @@ export class NightOmens {
   /** Short line for the dusk card, about the night coming. */
   duskCardLine(): string {
     switch (this.foreEvent) {
-      case 'TRANG_MAU': return 'Trăng đỏ lên rồi — đạn không chạm được nó — gõ mõ đình dụ nó ra khỏi làng.';
+      case 'TRANG_MAU': return 'Trăng đỏ lên rồi — đạn không chạm được nó — gõ mõ làng dụ nó ra khỏi làng.';
       case 'DEM_YEN': return 'Đêm yên, sông lặng — thở phào một đêm, ráng hồi sức.';
       case 'TRIEU_CUONG': return 'Nước dâng cao lắm, coi chừng lũ cuốn trôi bẫy.';
       case 'KHONG_TRANG': return 'Đêm không trăng, ma trơi dẫn đường đó — đi theo nó mà dò.';
