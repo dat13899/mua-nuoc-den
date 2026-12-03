@@ -26,9 +26,9 @@ const REWARD_RE =
 // — "ghe " tran bat ca ten nguoi choi "ANH TU GHE". "Muc sua bao —" bat tin
 // sinh vat xuat hien (de/chuon chuon/buom...); canh bao cho dung dau ":"
 // ("Muc sua bao: Co quai toi gan lang!") nen van o HE THONG. "dinh" bat cac
-// tin o dinh lang.
+// tin o san lang. "gia dinh" bat tin cuu gia dinh (truoc day trung qua "dinh").
 const EVENT_RE =
-  /mùa |chập tối|đêm xuống|đêm rằm|trăng rằm|trăng máu|bóng trăng|nửa đêm|đêm hội|vua ma|quẻ|phước|mẹ nước|bão|sương mù|triều cường|nước ròng|cồn cát|bãi vàng|bãi bồi|chợ phiên|gánh hát|gánh rối|đội lân|đờn ca|hoa đăng|đua ghe|ghe ngo|ghe chợ|ghe ve chai|ghe thu mua|ghe làng|ghe xóm|ghe đờn|ghe hát|rùa vàng|trâu|nghé|yến về|sao băng|hội ma|ma lai|rắn hổ|thầy lang|ông táo|khai hạ|cầu khỉ|đền giữa hồ|vũng nước|rối nước|cúng sao|bà đồ|lạc đường|trốn đi chơi|chiều xuống|trưa nước ròng|hôm nay|đài trong làng|mai là đêm|đình|mực sủa báo —/i;
+  /mùa |chập tối|đêm xuống|đêm rằm|trăng rằm|trăng máu|bóng trăng|nửa đêm|đêm hội|vua ma|quẻ|phước|mẹ nước|bão|sương mù|triều cường|nước ròng|cồn cát|bãi vàng|bãi bồi|chợ phiên|gánh hát|gánh rối|đội lân|đờn ca|hoa đăng|đua ghe|ghe ngo|ghe chợ|ghe ve chai|ghe thu mua|ghe làng|ghe xóm|ghe đờn|ghe hát|rùa vàng|trâu|nghé|yến về|sao băng|hội ma|ma lai|rắn hổ|thầy lang|ông táo|khai hạ|cầu khỉ|đền giữa hồ|vũng nước|rối nước|cúng sao|bà đồ|lạc đường|trốn đi chơi|chiều xuống|trưa nước ròng|hôm nay|đài trong làng|mai là đêm|sân làng|gia đình|mực sủa báo —/i;
 
 export function classifyChatKind(text: string): ChatKind {
   if (REWARD_RE.test(text)) return 'reward';

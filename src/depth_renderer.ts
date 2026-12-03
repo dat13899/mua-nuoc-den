@@ -26,7 +26,7 @@ export interface TreeProp {
   x: number;
   y: number;
   /** Delta map vegetation drawn procedurally; undefined = sprite tree */
-  kind?: 'PALM' | 'MANGROVE' | 'BANANA' | 'BUSH';
+  kind?: 'PALM' | 'MANGROVE' | 'BANANA' | 'BUSH' | 'BAN';
 }
 
 /**

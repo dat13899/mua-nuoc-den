@@ -93,9 +93,8 @@ must(dw, /bSky = BAYER4/, 'cham troi phai theo khoi 2x2');
 must(vp, /blit\(ctx, c, x \+ 15, y, false, 1\)/, 'long sao phai doi sat lu (x+15)');
 must(vp, /ong tre dan/, 'lu nuoc phai co ong tre dan noi cum');
 
-// 12. Dinh lv5: rong noc co dau + vay vang (khong con 5 hinh chu nhat deu nhau).
-must(bd, /\/\/ dau/, 'rong dinh lv5 phai co dau');
-must(bd, /vay lung vang/, 'rong dinh lv5 phai co vay lung vang');
-mustNot(bd, /for \(let k = 0; k < 5; k\+\+\) r\('#3a7a5a'/, 'rong dinh khong con 5 hinh deu nhau');
+// 12. Dinh da xoa (fixleft step 6): khong con code ve dinh trong building_sprites.
+mustNot(bd, /drawDinhSprite/, 'dinh da xoa: khong con drawDinhSprite');
+mustNot(bd, /dinhMetrics/, 'dinh da xoa: khong con dinhMetrics');
 
-console.log('check_assetsweep_g2 OK: 12 nhom khoa (sung 1:1, ban co trai, 12 ghe cho phan biet, u dat, S4, ky luat mau, key nha, recolor, san dat nen, nuoc, lu, rong dinh)');
+console.log('check_assetsweep_g2 OK: 12 nhom khoa (sung 1:1, ban co trai, 12 ghe cho phan biet, u dat, S4, ky luat mau, key nha, recolor, san dat nen, nuoc, lu, dinh da xoa)');

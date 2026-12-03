@@ -1166,7 +1166,7 @@ const TREE_REFL_TONES: [number, number, number][] = [
 const treeReflCache = new Map<string, { c: HTMLCanvasElement; dx: number; w: number; h: number }>();
 const TREE_REFL_CACHE_MAX = 96;
 
-type TreeReflKind = 'PALM' | 'MANGROVE' | 'BANANA' | 'BUSH';
+type TreeReflKind = 'PALM' | 'MANGROVE' | 'BANANA' | 'BUSH' | 'BAN';
 
 /** Sprite dung cua cay + neo (left = px trai goc cay, up = px tren chan cay). */
 function treeUprightCanvas(

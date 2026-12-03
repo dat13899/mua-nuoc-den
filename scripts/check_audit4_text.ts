@@ -63,11 +63,10 @@ must(html, /trước khi đêm sau ập tới/, '#4 dialog ngon nghe phai dung d
 mustNot(ach, /qua đợt thứ/, '#4 khong con "dot" trong thanh tich');
 // #5 BONG TRANG khop co che that (Audit 5 F#7 — HOI QUY audit 4):
 // bong trang untargetable + dmgTakenMult=0, vong dan bo qua MOI zombie
-// untargetable nen dan bac cung khong cham duoc no; cach duy nhat la go mo
-// dinh du no ra khoi lang. Banner + diem TRANG_MAU phai noi dung co che nay
+// untargetable nen dan bac cung khong cham duoc no; cach duy nhat la go mo lang du no ra khoi lang. Banner + diem TRANG_MAU phai noi dung co che nay
 // va KHONG duoc hua "dan bac xuyen duoc".
-must(game, /đạn không chạm được nó — gõ mõ đình dụ nó ra khỏi làng/, '#5/F#7 banner BONG TRANG phai noi dan khong cham duoc + go mo du');
-must(omens, /đạn không chạm được nó — gõ mõ đình dụ nó ra khỏi làng/, '#5/F#7 diem TRANG_MAU phai noi dan khong cham duoc + go mo du');
+must(game, /đạn không chạm được nó — gõ mõ làng dụ nó ra khỏi làng/, '#5/F#7 banner BONG TRANG phai noi dan khong cham duoc + go mo du');
+must(omens, /đạn không chạm được nó — gõ mõ làng dụ nó ra khỏi làng/, '#5/F#7 diem TRANG_MAU phai noi dan khong cham duoc + go mo du');
 mustNot(game, /đạn bạc mới xuyên được/, '#5/F#7 banner khong duoc hua dan bac xuyen duoc');
 mustNot(omens, /đạn bạc mới xuyên được/, '#5/F#7 diem khong duoc hua dan bac xuyen duoc');
 // #6 mo ta vai tro dan khong ro don vi code / so cap 1.
