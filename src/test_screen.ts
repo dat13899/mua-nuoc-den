@@ -304,15 +304,15 @@ function buildCatalog(): TestItem[] {
   out.push(item('poi_xich_du', 'poi', 'Xích đu', 64, 80, ['idle'], (_a, ctx, x, y, _f, t) => { VP.drawSwing(ctx, x, y, t, false); }));
   out.push(item('poi_vong', 'poi', 'Võng', 80, 40, ['idle'], (_a, ctx, x, y, _f, t) => { VP.drawHammock(ctx, x, y, t, false); }));
   // Vật thể: nhà, cây, ghe.
-  out.push(item('obj_nha_san', 'vat', 'Nhà sàn', 156, 184, ['idle'], (_a, ctx, x, y) => { Village.renderHouse(ctx, x, y, 156, 64, 1); }));
-  out.push(item('obj_kho', 'vat', 'Kho', 120, 118, ['idle'], (_a, ctx, x, y) => { Village.renderShed(ctx, x, y, 120, 48, 1); }));
+  out.push(item('obj_nha_san', 'vat', 'Nhà sàn', 160, 184, ['idle'], (_a, ctx, x, y) => { Village.renderHouse(ctx, x - 78, y, 156, 64, 1); }));
+  out.push(item('obj_kho', 'vat', 'Kho', 124, 118, ['idle'], (_a, ctx, x, y) => { Village.renderShed(ctx, x - 60, y, 120, 48, 1); }));
   out.push(item('obj_thap_trong', 'vat', 'Tháp trống', 64, 120, ['idle'], (api, ctx, x, y) => {
     api.terrain.renderTurret34(ctx, {
       id: 1, x, y, radius: 24, angle: 0, range: 200, fireRate: 1, fireCooldown: 0,
       damage: 10, lifeTime: 45, maxLifeTime: 45, muzzleFlashTimer: 0,
     }, api.assets);
   }));
-  out.push(item('obj_rao', 'vat', 'Hàng rào', 80, 16, ['idle'], (_a, ctx, x, y) => { Village.renderFence(ctx, x, y, 80, 16, 1); }));
+  out.push(item('obj_rao', 'vat', 'Hàng rào', 80, 16, ['idle'], (_a, ctx, x, y) => { Village.renderFence(ctx, x - 40, y, 80, 16, 1); }));
   out.push(item('obj_tre', 'vat', 'Tre', 120, 256, ['idle'], (_a, ctx, x, y) => { PS.drawBambooGrove(ctx, x, y, 3); }));
   out.push(item('obj_dua', 'vat', 'Dừa', 200, 230, ['idle'], (_a, ctx, x, y, _f, t) => { VP.drawCoconutPalm(ctx, x, y, false, t); }));
   out.push(item('obj_duoc', 'vat', 'Đước', 200, 224, ['idle'], (_a, ctx, x, y, _f, t) => { VP.drawMangroveClump(ctx, x, y, t); }));
@@ -455,9 +455,12 @@ export class TestScreen {
   private gridBtn!: HTMLButtonElement;
   private copyBtn!: HTMLButtonElement;
   private copyFeedback!: HTMLSpanElement;
+  private panelToggle!: HTMLButtonElement;
   private lastVirt = { w: 480, h: 270 };
   private mouseVirt: { x: number; y: number } | undefined;
   private ghostZombies = new Map<string, Zombie>();
+  /** Dialog modal nao dang mo luc bat man test (de dong tam + mo lai sau). */
+  private closedDialogs: string[] = [];
 
   constructor(deps: TestScreenDeps) {
     this.assets = deps.assets;
@@ -476,6 +479,10 @@ export class TestScreen {
     this.isOpen = true;
     this.panel.style.display = 'block';
     document.body.classList.add('test-screen-open');
+    // Dialog modal dang mo (vd menu chinh) lam ca trang inert -> nuot het
+    // click chuot. Dong tam tat ca (go onclose tam de khong chay side-effect
+    // nhu pauseDialog.onclose -> resume game), mo lai khi dong man test.
+    this.suspendDialogs();
     this.input.clearPendingRequests();
     if (spawnParam !== undefined) {
       const list = parseSpawnList(spawnParam);
@@ -491,12 +498,42 @@ export class TestScreen {
     this.open(params.get('spawn'));
     return true;
   }
+  collapsePanel(): void {
+    this.panel.style.display = 'none';
+    this.panelToggle.style.display = 'block';
+  }
+  expandPanel(): void {
+    this.panel.style.display = 'block';
+    this.panelToggle.style.display = 'none';
+  }
   close(): void {
     this.isOpen = false;
     this.panel.style.display = 'none';
+    this.panelToggle.style.display = 'none';
     document.body.classList.remove('test-screen-open');
+    this.restoreDialogs();
     this.selectedPlaced = undefined;
     this.input.clearPendingRequests();
+  }
+  private suspendDialogs(): void {
+    this.closedDialogs = [];
+    for (const d of [...document.querySelectorAll('dialog')]) {
+      if (!d.open || !d.id) continue;
+      const handler = d.onclose;
+      d.onclose = null;
+      try { d.close(); } catch { /* bo qua */ }
+      d.onclose = handler;
+      this.closedDialogs.push(d.id);
+    }
+  }
+  private restoreDialogs(): void {
+    for (const id of this.closedDialogs) {
+      const d = document.getElementById(id) as HTMLDialogElement | null;
+      if (d && !d.open) {
+        try { d.showModal(); } catch { /* bo qua */ }
+      }
+    }
+    this.closedDialogs = [];
   }
   toggle(): void {
     if (this.isOpen) this.close(); else this.open();
@@ -516,22 +553,86 @@ export class TestScreen {
   placeAtCenter(item: TestItem): void {
     this.place(item, 0, 0);
   }
-  /** Xếp các vật từ URL thành lưới ngay ngắn giữa màn hình, không chồng nhau. */
+  /** Xếp các vật từ URL thành lưới ngay ngắn giữa màn hình, không chồng nhau.
+   *  - Vật cao xếp chung hàng (sắp theo chiều cao giảm dần) để lưới gọn.
+   *  - Mỗi ô đệm 48 world; mỗi vật căn giữa theo chiều dọc ô (chân ở tâm ô + h/2).
+   *  - Chọn số cột sao cho lưới vừa khung nhìn; nếu zoom 1x không vừa thì
+   *    tự hạ xuống 0.5x. Lưới dịch sang phải nửa panel để căn giữa vùng thấy. */
   placeAuto(list: { item: TestItem; affix: EliteAffix }[]): void {
     this.placed = [];
-    const cellW = Math.max(...list.map((s) => s.item.w)) + 48;
-    const cellH = Math.max(...list.map((s) => s.item.h)) + 48;
-    const cols = Math.max(1, Math.ceil(Math.sqrt(list.length)));
-    const rows = Math.ceil(list.length / cols);
-    list.forEach((s, i) => {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const x = (col - (cols - 1) / 2) * cellW;
-      const y = (row - (rows - 1) / 2) * cellH;
-      this.place(s.item, x, y, s.affix);
-    });
+    if (list.length === 0) { this.refreshPanel(); return; }
+    const sorted = [...list].sort((a, b) => b.item.h - a.item.h || b.item.w - a.item.w);
+    for (const z of [1, 0.5]) {
+      this.zoom = z;
+      const layout = this.computeLayout(sorted, z);
+      if (layout.fits || z === 0.5) {
+        this.applyLayout(sorted, layout);
+        break;
+      }
+    }
     this.selectedPlaced = undefined;
     this.refreshPanel();
+  }
+  private computeLayout(sorted: { item: TestItem; affix: EliteAffix }[], zoom: number): {
+    cols: number; totalW: number; totalH: number; colW: number[]; rowH: number[]; fits: boolean;
+  } {
+    const s = 0.5 * zoom;
+    const rect = this.canvas.getBoundingClientRect();
+    const panelVirt = rect.width > 0 ? (264 / rect.width) * this.lastVirt.w : 0;
+    const availW = (this.lastVirt.w - panelVirt) / s;
+    const availH = this.lastVirt.h / s;
+    const pad = 48;
+    let best: { cols: number; totalW: number; totalH: number; colW: number[]; rowH: number[]; fits: boolean; overflow: number } | undefined;
+    for (let cols = 1; cols <= sorted.length; cols++) {
+      const rows = Math.ceil(sorted.length / cols);
+      const colW: number[] = [];
+      const rowH: number[] = [];
+      for (let c = 0; c < cols; c++) {
+        let w = 0;
+        for (let r = 0; r < rows; r++) {
+          const it = sorted[r * cols + c];
+          if (it) w = Math.max(w, it.item.w);
+        }
+        colW.push(w + pad);
+      }
+      for (let r = 0; r < rows; r++) {
+        let h = 0;
+        for (let c = 0; c < cols; c++) {
+          const it = sorted[r * cols + c];
+          if (it) h = Math.max(h, it.item.h);
+        }
+        rowH.push(h + pad);
+      }
+      const totalW = colW.reduce((a, b) => a + b, 0);
+      const totalH = rowH.reduce((a, b) => a + b, 0);
+      const fits = totalW <= availW && totalH <= availH;
+      const overflow = Math.max(totalW / availW, totalH / availH);
+      if (!best || (fits && !best.fits) || (fits === best.fits && overflow < best.overflow)) {
+        best = { cols, totalW, totalH, colW, rowH, fits, overflow };
+      }
+      if (fits && cols >= Math.ceil(Math.sqrt(sorted.length))) break;
+    }
+    const b = best as { cols: number; totalW: number; totalH: number; colW: number[]; rowH: number[]; fits: boolean; overflow: number };
+    return { cols: b.cols, totalW: b.totalW, totalH: b.totalH, colW: b.colW, rowH: b.rowH, fits: b.fits };
+  }
+  private applyLayout(sorted: { item: TestItem; affix: EliteAffix }[], layout: {
+    cols: number; totalW: number; totalH: number; colW: number[]; rowH: number[];
+  }): void {
+    const s = 0.5 * this.zoom;
+    const rect = this.canvas.getBoundingClientRect();
+    const panelVirt = rect.width > 0 ? (264 / rect.width) * this.lastVirt.w : 0;
+    const shiftX = (panelVirt / s) / 2;
+    const colX: number[] = [];
+    let acc = -layout.totalW / 2;
+    for (let c = 0; c < layout.cols; c++) { colX.push(acc + layout.colW[c] / 2); acc += layout.colW[c]; }
+    const rowY: number[] = [];
+    acc = -layout.totalH / 2;
+    for (let r = 0; r < layout.rowH.length; r++) { rowY.push(acc + layout.rowH[r] / 2); acc += layout.rowH[r]; }
+    sorted.forEach((entry, i) => {
+      const c = i % layout.cols;
+      const r = Math.floor(i / layout.cols);
+      this.place(entry.item, colX[c] + shiftX, rowY[r] + entry.item.h / 2, entry.affix);
+    });
   }
   clearAll(): void {
     this.placed = [];
@@ -603,6 +704,7 @@ export class TestScreen {
       case 'KeyG': e.preventDefault(); this.gridOn = !this.gridOn; this.refreshPanel(); break;
       case 'Digit1': e.preventDefault(); this.zoom = 1; this.refreshPanel(); break;
       case 'Digit2': e.preventDefault(); this.zoom = 2; this.refreshPanel(); break;
+      case 'Digit3': e.preventDefault(); this.zoom = 0.5; this.refreshPanel(); break;
       case 'Comma': case 'ArrowLeft': e.preventDefault(); this.stepFrame(-1); break;
       case 'Period': case 'ArrowRight': e.preventDefault(); this.stepFrame(1); break;
       case 'Delete': case 'Backspace':
@@ -700,11 +802,16 @@ export class TestScreen {
     const hint = document.createElement('span');
     hint.textContent = 'F9 đóng';
     hint.style.cssText = `color: ${INK_DIM}; font-size: 11px;`;
+    const collapseBtn = document.createElement('button');
+    collapseBtn.textContent = '–';
+    collapseBtn.title = 'Thu gọn panel';
+    this.styleBtn(collapseBtn);
+    collapseBtn.addEventListener('click', () => this.collapsePanel());
     const closeBtn = document.createElement('button');
     closeBtn.textContent = '✕';
     this.styleBtn(closeBtn);
     closeBtn.addEventListener('click', () => this.close());
-    header.append(title, hint, closeBtn);
+    header.append(title, hint, collapseBtn, closeBtn);
     this.panel.appendChild(header);
 
     const tabs = document.createElement('div');
@@ -767,7 +874,7 @@ export class TestScreen {
     this.nightBtn.addEventListener('click', () => this.toggleNight());
     this.zoomBtn = document.createElement('button');
     this.styleBtn(this.zoomBtn);
-    this.zoomBtn.addEventListener('click', () => { this.zoom = this.zoom === 1 ? 2 : 1; this.refreshPanel(); });
+    this.zoomBtn.addEventListener('click', () => { this.zoom = this.zoom === 1 ? 2 : this.zoom === 2 ? 0.5 : 1; this.refreshPanel(); });
     this.gridBtn = document.createElement('button');
     this.styleBtn(this.gridBtn);
     this.gridBtn.addEventListener('click', () => { this.gridOn = !this.gridOn; this.refreshPanel(); });
@@ -795,6 +902,17 @@ export class TestScreen {
     this.panel.appendChild(this.infoEl);
 
     document.body.appendChild(this.panel);
+
+    // Nut mo lai panel khi da thu gon (de xem vat khong bi panel che).
+    this.panelToggle = document.createElement('button');
+    this.panelToggle.textContent = 'MÀN TEST ▸';
+    this.panelToggle.style.cssText = [
+      'position: fixed', 'left: 8px', 'top: 8px', 'z-index: 60', 'display: none',
+      `background: ${PANEL_BG}`, `color: ${INK}`, `border: 2px solid ${BTN_BORDER}`,
+      'border-radius: 8px', 'padding: 6px 10px', 'cursor: pointer', 'font: 13px system-ui, sans-serif',
+    ].join(';');
+    this.panelToggle.addEventListener('click', () => this.expandPanel());
+    document.body.appendChild(this.panelToggle);
   }
   private styleBtn(b: HTMLButtonElement): void {
     b.style.cssText = [
@@ -853,7 +971,7 @@ export class TestScreen {
     if (isZom) this.affixSelect.value = this.affix;
     // Nút điều khiển.
     this.nightBtn.textContent = this.isNight ? 'Ngày (N)' : 'Đêm (N)';
-    this.zoomBtn.textContent = `Zoom ${this.zoom}x (1/2)`;
+    this.zoomBtn.textContent = `Zoom ${this.zoom}x (1/2/3)`;
     this.gridBtn.textContent = this.gridOn ? 'Lưới: Bật (G)' : 'Lưới: Tắt (G)';
     this.copyBtn.disabled = !this.selectedCatalog && !this.selectedPlaced;
     this.infoEl.textContent = this.infoText();
