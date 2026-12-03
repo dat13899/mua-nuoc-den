@@ -1,0 +1,380 @@
+{
+ "muzzle_pistol": {
+  "file": "fx_muzzle_pistol_sheet.png",
+  "frameW": 96,
+  "frameH": 72,
+  "cols": 2,
+  "rows": 1,
+  "frames": 2,
+  "fps": 30,
+  "pivot": [
+   44,
+   66
+  ],
+  "source": "projectiles/muzzle-pistol",
+  "srcFrames": [
+   0,
+   1
+  ]
+ },
+ "muzzle_shotgun": {
+  "file": "fx_muzzle_shotgun_sheet.png",
+  "frameW": 160,
+  "frameH": 88,
+  "cols": 3,
+  "rows": 1,
+  "frames": 3,
+  "fps": 30,
+  "pivot": [
+   44,
+   82
+  ],
+  "source": "projectiles/muzzle-shotgun",
+  "srcFrames": [
+   0,
+   1,
+   2
+  ]
+ },
+ "muzzle_smg": {
+  "file": "fx_muzzle_smg_sheet.png",
+  "frameW": 112,
+  "frameH": 72,
+  "cols": 6,
+  "rows": 1,
+  "frames": 6,
+  "fps": 30,
+  "pivot": [
+   56,
+   66
+  ],
+  "source": "projectiles/muzzle-smg",
+  "srcFrames": [
+   0,
+   6,
+   10,
+   15,
+   21,
+   25
+  ]
+ },
+ "muzzle_cannon": {
+  "file": "fx_muzzle_cannon_sheet.png",
+  "frameW": 208,
+  "frameH": 116,
+  "cols": 2,
+  "rows": 1,
+  "frames": 2,
+  "fps": 30,
+  "pivot": [
+   48,
+   102
+  ],
+  "source": "projectiles/cannonball",
+  "srcFrames": [
+   0,
+   1
+  ]
+ },
+ "muzzle_zap": {
+  "file": "fx_muzzle_zap_sheet.png",
+  "frameW": 144,
+  "frameH": 112,
+  "cols": 8,
+  "rows": 1,
+  "frames": 8,
+  "fps": 30,
+  "pivot": [
+   76,
+   56
+  ],
+  "source": "lightning/zap-hit",
+  "srcFrames": [
+   2,
+   4,
+   5,
+   7,
+   9,
+   11,
+   13,
+   16
+  ]
+ },
+ "hit_spark": {
+  "file": "fx_hit_spark_sheet.png",
+  "frameW": 136,
+  "frameH": 80,
+  "cols": 8,
+  "rows": 2,
+  "frames": 16,
+  "fps": 30,
+  "pivot": [
+   44,
+   64
+  ],
+  "source": "impacts/hit-spark",
+  "srcFrames": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15
+  ]
+ },
+ "crit_hit": {
+  "file": "fx_crit_hit_sheet.png",
+  "frameW": 216,
+  "frameH": 136,
+  "cols": 7,
+  "rows": 2,
+  "frames": 14,
+  "fps": 30,
+  "pivot": [
+   84,
+   106
+  ],
+  "source": "impacts/crit-hit",
+  "srcFrames": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13
+  ]
+ },
+ "poof": {
+  "file": "fx_poof_sheet.png",
+  "frameW": 112,
+  "frameH": 92,
+  "cols": 5,
+  "rows": 2,
+  "frames": 10,
+  "fps": 12,
+  "pivot": [
+   56,
+   80
+  ],
+  "source": "spawn/poof",
+  "srcFrames": [
+   0,
+   2,
+   5,
+   7,
+   10,
+   13,
+   16,
+   19,
+   22,
+   26
+  ]
+ },
+ "dirt": {
+  "file": "fx_dirt_sheet.png",
+  "frameW": 260,
+  "frameH": 240,
+  "cols": 3,
+  "rows": 3,
+  "frames": 9,
+  "fps": 12,
+  "pivot": [
+   130,
+   206
+  ],
+  "source": "explosions/dirt-explosion",
+  "srcFrames": [
+   0,
+   3,
+   7,
+   11,
+   14,
+   18,
+   22,
+   26,
+   29
+  ]
+ },
+ "ripples": {
+  "file": "fx_ripples_sheet.png",
+  "frameW": 136,
+  "frameH": 52,
+  "cols": 6,
+  "rows": 1,
+  "frames": 6,
+  "fps": 12,
+  "pivot": [
+   68,
+   30
+  ],
+  "source": "water/ripples",
+  "srcFrames": [
+   0,
+   4,
+   8,
+   12,
+   16,
+   20
+  ]
+ },
+ "meteor_fall": {
+  "file": "fx_meteor_fall_sheet.png",
+  "frameW": 272,
+  "frameH": 232,
+  "cols": 3,
+  "rows": 2,
+  "frames": 6,
+  "fps": 6,
+  "pivot": [
+   122,
+   208
+  ],
+  "source": "fire/meteor",
+  "srcFrames": [
+   0,
+   4,
+   8,
+   12,
+   16,
+   20
+  ]
+ },
+ "meteor_impact": {
+  "file": "fx_meteor_impact_sheet.png",
+  "frameW": 272,
+  "frameH": 232,
+  "cols": 5,
+  "rows": 2,
+  "frames": 10,
+  "fps": 12,
+  "pivot": [
+   122,
+   208
+  ],
+  "source": "fire/meteor",
+  "srcFrames": [
+   20,
+   24,
+   28,
+   32,
+   40,
+   50,
+   60,
+   70,
+   80,
+   90
+  ]
+ },
+ "torch_flame": {
+  "file": "fx_torch_flame_sheet.png",
+  "frameW": 40,
+  "frameH": 78,
+  "cols": 8,
+  "rows": 1,
+  "frames": 8,
+  "fps": 12,
+  "pivot": [
+   18,
+   80
+  ],
+  "source": "fire/torch",
+  "srcFrames": [
+   0,
+   8,
+   16,
+   24,
+   32,
+   40,
+   48,
+   56
+  ]
+ },
+ "arcane_beam": {
+  "file": "fx_arcane_beam_sheet.png",
+  "frameW": 214,
+  "frameH": 70,
+  "cols": 6,
+  "rows": 1,
+  "frames": 6,
+  "fps": 15,
+  "pivot": [
+   0,
+   52
+  ],
+  "source": "arcane/arcane-beam",
+  "srcFrames": [
+   0,
+   6,
+   12,
+   18,
+   24,
+   30
+  ]
+ },
+ "arcane_beam_gold": {
+  "file": "fx_arcane_beam_gold_sheet.png",
+  "frameW": 214,
+  "frameH": 70,
+  "cols": 6,
+  "rows": 1,
+  "frames": 6,
+  "fps": 15,
+  "pivot": [
+   0,
+   52
+  ],
+  "source": "arcane/arcane-beam",
+  "srcFrames": [
+   0,
+   6,
+   12,
+   18,
+   24,
+   30
+  ]
+ },
+ "collect": {
+  "file": "fx_collect_sheet.png",
+  "frameW": 112,
+  "frameH": 108,
+  "cols": 5,
+  "rows": 2,
+  "frames": 10,
+  "fps": 15,
+  "pivot": [
+   56,
+   94
+  ],
+  "source": "pickups/collect-burst",
+  "srcFrames": [
+   0,
+   3,
+   5,
+   8,
+   11,
+   14,
+   16,
+   19,
+   22,
+   25
+  ]
+ }
+}
