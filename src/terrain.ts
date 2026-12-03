@@ -102,6 +102,10 @@ export class TerrainManager {
   private nextId: number = 1;
   floorCache: HTMLCanvasElement | null = null;
   private floorBakedWithAsset: boolean = false;
+  /** P15 phase 1: thoi gian bake paintFloor (ms) — do truoc/sau khi len 1 don vi/diem. */
+  floorBakeMs = 0;
+  /** P15 phase 1: thoi gian buildFloorCache tron (ms, gom paintFloor + mudPit + AO). */
+  floorCacheMs = 0;
   private animTime: number = 0;
 
   constructor() {
@@ -190,6 +194,7 @@ export class TerrainManager {
   }
 
   private buildFloorCache(assets?: GameAssets) {
+    const tCache0 = performance.now();
     const canvas = document.createElement('canvas');
     canvas.width = this.worldWidth;
     canvas.height = this.worldHeight;
@@ -206,7 +211,9 @@ export class TerrainManager {
 
     const tileImg = assets?.pixelTiles[this.currentMap];
     if (this.delta) {
+      const t0 = performance.now();
       this.delta.paintFloor(ctx, horizonY);
+      this.floorBakeMs = performance.now() - t0;
       this.floorBakedWithAsset = true;
     } else if (GameAssets.isReady(tileImg)) {
       const variants = Math.max(1, Math.floor(tileImg.width / 16));
@@ -252,6 +259,8 @@ export class TerrainManager {
     }
 
     this.floorCache = canvas;
+    this.floorCacheMs = performance.now() - tCache0;
+    console.log(`[floor] paintFloor bake ${this.floorBakeMs.toFixed(0)} ms, buildFloorCache ${this.floorCacheMs.toFixed(0)} ms`);
   }
 
   private bakeMudPit(ctx: CanvasRenderingContext2D, mud: MudProp) {
