@@ -83,7 +83,7 @@ assert.ok(game.includes("this.bumpRequest('BUILD', 1, undefined, undefined, cq.b
 assert.ok(game.includes('drawBridgeOverlay(ctx, pier, dBridge.village'), 'game ve overlay cau tren boardwalk');
 assert.ok(game.includes('isMerchantNight(this.nightNumber, this.bridgeDone())'), 'thuong nhan doc trang thai cau');
 assert.ok(game.includes('isMerchantNight(this.nightNumber + 1, this.bridgeDone())'), 'bao truoc thuong nhan doc trang thai cau');
-assert.ok(game.includes('this.bridgeDone());'), 'cau ca doc trang thai cau');
+assert.ok(game.includes('this.bridgeDone(), this.morningFogAmount() > FOG_THICK);'), 'cau ca doc trang thai cau (tham so cuoi la suong)');
 assert.ok(game.includes('DỰNG KHUNG CẦU'), 'co prompt E dung khung cau');
 assert.ok(game.includes('LỢP MẶT CẦU'), 'co prompt E lop mat cau');
 assert.ok(game.includes("r.bridgeUnlockId"), 'bumpRequest xu ly bridgeUnlockId');
