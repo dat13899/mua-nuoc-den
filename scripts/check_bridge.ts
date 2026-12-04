@@ -102,6 +102,16 @@ assert.ok(game.includes("if (this.tryCampfireStory()) return;"), 'tryContextInte
 assert.ok(game.includes('if (this.tryCampfireStory()) return true;'), 'tryVillageInteract van goi chuyen bep lua');
 assert.ok(game.indexOf('tryCampfireStory()) return;') < game.indexOf('tryDeltaInteract()) return;'), 'chuyen bep lua chay truoc tryDeltaInteract');
 
+// Xay cau (C3/C4) uu tien hon POI NOTE gan dau cau: NOTE nuot E trong
+// tryDeltaInteract + render case 15 ghi de prompt thanh "DOC".
+assert.ok(game.includes('private tryBridgeBuild(): boolean'), 'game co ham tryBridgeBuild tach rieng');
+assert.ok(game.includes("if (this.tryBridgeBuild()) return;"), 'tryContextInteract goi xay cau truoc tryDeltaInteract');
+assert.ok(game.indexOf('tryBridgeBuild()) return;') < game.indexOf('tryDeltaInteract()) return;'), 'xay cau chay truoc tryDeltaInteract');
+assert.ok(game.includes('private bridgeBuildPrompt(): string | null'), 'game co ham bridgeBuildPrompt');
+assert.ok(game.includes('const promptBridge = this.bridgeBuildPrompt();'), 'chuoi prompt tinh promptBridge som');
+assert.ok(game.includes('} else if (promptBridge) {'), 'chuoi prompt co nhanh cau som');
+assert.ok(game.includes('if (!this.bridgeBuildPrompt()) {'), 'render POI khong ghi de prompt cau');
+
 // Man test: 3 muc cau ben.
 const testScreen = read('src/test_screen.ts');
 assert.ok(testScreen.includes("item('obj_cau_gay'"), 'man test co cau gay');

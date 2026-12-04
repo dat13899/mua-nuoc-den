@@ -8585,6 +8585,48 @@ export class Game {
     return Math.hypot(s.x - this.player.x, s.y - this.player.y) < 70;
   }
 
+  /** Xay cau go ra ben khi quest C3/C4 dang lam (ban ngay, dung gan dau cau).
+   *  Chi xu ly buoc xay — goi som o tryContextInteract (truoc tryDeltaInteract)
+   *  vi POI NOTE gan dau cau nuot E (probe bridge: prompt hien "DOC" thay vi
+   *  "DUNG KHUNG CAU"). Tra false khi khong phai buoc xay de POI/vat hoang
+   *  van nhan E binh thuong. */
+  private tryBridgeBuild(): boolean {
+    if (!this.nearBridgeSite() || this.dayCycle.isNight) return false;
+    const cq = this.activeBridgeQuest();
+    if (cq?.bridgeUnlockId !== 'C3' && cq?.bridgeUnlockId !== 'C4') return false;
+    const cost = cq.bridgeUnlockId === 'C3' ? BRIDGE_FRAME_COST : BRIDGE_DECK_COST;
+    const v = this.meta.data.village;
+    if (this.player.cash < cost.cash || v.wood < cost.wood) {
+      this.particles.spawnFloatingText(
+        `${cq.bridgeUnlockId === 'C3' ? 'Dựng khung cầu' : 'Lợp mặt cầu'} cần $${cost.cash} + ${cost.wood} gỗ (đang có $${this.player.cash} + ${v.wood} gỗ)`,
+        this.player.x, this.player.y - 60, '#f87171', 12);
+    } else {
+      this.player.cash -= cost.cash;
+      v.wood -= cost.wood;
+      this.meta.save();
+      this.setBridgeStage(cq.bridgeUnlockId === 'C3' ? 1 : 2);
+      this.sound.playMinePlace();
+      this.particles.spawnFloatingText(
+        cq.bridgeUnlockId === 'C3'
+          ? `Dựng xong khung cầu! (-$${cost.cash}, -${cost.wood} gỗ) — còn lợp mặt cầu nữa là xong`
+          : `Lợp xong mặt cầu! (-$${cost.cash}, -${cost.wood} gỗ) — cầu gỗ ra bến đã lành`,
+        this.player.x, this.player.y - 60, '#e8d07a', 12);
+      this.bumpRequest('BUILD', 1, undefined, undefined, cq.bridgeUnlockId);
+    }
+    return true;
+  }
+
+  /** Nhan prompt xay cau khi quest C3/C4 dang lam (ban ngay, dung gan dau cau);
+   *  null neu khong phai buoc xay. Dung o dau chuoi prompt (truoc ca POI) de
+   *  prompt hien dung viec E se lam khi dung o dau cau. */
+  private bridgeBuildPrompt(): string | null {
+    if (!this.nearBridgeSite() || this.dayCycle.isNight) return null;
+    const cq = this.activeBridgeQuest();
+    if (cq?.bridgeUnlockId === 'C3') return this.player.cash >= BRIDGE_FRAME_COST.cash && this.meta.data.village.wood >= BRIDGE_FRAME_COST.wood ? `DỰNG KHUNG CẦU ($${BRIDGE_FRAME_COST.cash} + ${BRIDGE_FRAME_COST.wood} GỖ)` : `DỰNG KHUNG CẦU (CẦN $${BRIDGE_FRAME_COST.cash} + ${BRIDGE_FRAME_COST.wood} GỖ)`;
+    if (cq?.bridgeUnlockId === 'C4') return this.player.cash >= BRIDGE_DECK_COST.cash && this.meta.data.village.wood >= BRIDGE_DECK_COST.wood ? `LỢP MẶT CẦU ($${BRIDGE_DECK_COST.cash} + ${BRIDGE_DECK_COST.wood} GỖ)` : `LỢP MẶT CẦU (CẦN $${BRIDGE_DECK_COST.cash} + ${BRIDGE_DECK_COST.wood} GỖ)`;
+    return null;
+  }
+
   /** Cap nhat tien do U10 theo so thuc the da dat (goi sau moi lan dat). */
   private refreshUnlockPlaceProgress(): void {
     const u10 = this.requests.find((r) => r.unlockId === 'U10' && !r.done);
@@ -11993,38 +12035,19 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       return true;
     }
     // IDEA-BRIDGE — xay cau go ra ben: ban ngay, dung gan dau cau (khac dau
-    // ben atPierEnd — cho dong ghe/va xuong/cho do), chi khi quest C3/C4 dang lam.
-    if (this.nearBridgeSite() && !this.dayCycle.isNight) {
-      const cq = this.activeBridgeQuest();
-      if (cq?.bridgeUnlockId === 'C3' || cq?.bridgeUnlockId === 'C4') {
-        const cost = cq.bridgeUnlockId === 'C3' ? BRIDGE_FRAME_COST : BRIDGE_DECK_COST;
-        const v = this.meta.data.village;
-        if (this.player.cash < cost.cash || v.wood < cost.wood) {
-          this.particles.spawnFloatingText(
-            `${cq.bridgeUnlockId === 'C3' ? 'Dựng khung cầu' : 'Lợp mặt cầu'} cần $${cost.cash} + ${cost.wood} gỗ (đang có $${this.player.cash} + ${v.wood} gỗ)`,
-            p.x, p.y - 60, '#f87171', 12);
-        } else {
-          this.player.cash -= cost.cash;
-          v.wood -= cost.wood;
-          this.meta.save();
-          this.setBridgeStage(cq.bridgeUnlockId === 'C3' ? 1 : 2);
-          this.sound.playMinePlace();
-          this.particles.spawnFloatingText(
-            cq.bridgeUnlockId === 'C3'
-              ? `Dựng xong khung cầu! (-$${cost.cash}, -${cost.wood} gỗ) — còn lợp mặt cầu nữa là xong`
-              : `Lợp xong mặt cầu! (-$${cost.cash}, -${cost.wood} gỗ) — cầu gỗ ra bến đã lành`,
-            p.x, p.y - 60, '#e8d07a', 12);
-          this.bumpRequest('BUILD', 1, undefined, undefined, cq.bridgeUnlockId);
-        }
-        return true;
-      }
-      if (!this.bridgeDone()) {
-        const cur = this.currentBridgeId();
-        this.particles.spawnFloatingText(
-          cur ? `Cầu gãy — làm quest ${cur} trước đã (xem bảng nhờ việc)` : 'Cầu gãy — nghe Ông Ba kể chuyện bên bếp lửa trước đã',
-          p.x, p.y - 60, '#c8b890', 12);
-        return true;
-      }
+    // ben atPierEnd — cho dong ghe/va xuong/cho do). Buoc xay C3/C4 goi som
+    // o tryContextInteract (tryBridgeBuild, truoc tryDeltaInteract) vi POI
+    // NOTE gan dau cau nuot E; o day chi con goi y/thong bao khi chua toi
+    // buoc xay hoac cau da xong (de POI thang khi chua xay).
+    if (this.tryBridgeBuild()) return true;
+    if (this.nearBridgeSite() && !this.dayCycle.isNight && !this.bridgeDone()) {
+      const cur = this.currentBridgeId();
+      this.particles.spawnFloatingText(
+        cur ? `Cầu gãy — làm quest ${cur} trước đã (xem bảng nhờ việc)` : 'Cầu gãy — nghe Ông Ba kể chuyện bên bếp lửa trước đã',
+        p.x, p.y - 60, '#c8b890', 12);
+      return true;
+    }
+    if (this.nearBridgeSite() && !this.dayCycle.isNight && this.bridgeDone()) {
       this.particles.spawnFloatingText('Cầu gỗ ra bến đã lành — đi lại chắc chân, ghe thương nhân ghé thường hơn', p.x, p.y - 60, '#c8b890', 12);
       return true;
     }
@@ -20266,6 +20289,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // prompt hien "NGHE KỂ CHUYỆN" thi E phai nghe ke. Chi kich trong khung
     // gio chieu/dem + 1 lan/dem nen khong chan tuong tac khac.
     if (this.tryCampfireStory()) return;
+    // IDEA-BRIDGE: xay cau (C3/C4) uu tien hon POI NOTE gan dau cau.
+    if (this.tryBridgeBuild()) return;
     if (this.tryDeltaInteract()) return;
     if (this.tryVillageInteract()) return;
 
@@ -22870,6 +22895,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const promptFish = !promptPoi ? this.morningFish.find((b) => !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190) : undefined;
       // P3 farm chan nuoi: chuong farm + ghe ban con giong.
       const promptFarmCoop = !promptPoi ? this.nearFarmCoop() : null;
+      // IDEA-BRIDGE — prompt xay cau (C3/C4) khong bi promptPoi chan: nguoi
+      // choi dung o dau cau de xay thi prompt phai hien viec xay, khong phai
+      // POI NOTE gan do. Dat sau nhanh farm (E uu tien farm truoc cau).
+      const promptBridge = this.bridgeBuildPrompt();
       const promptLivestock = !promptPoi ? this.nearLivestockBoat() : undefined;
       const promptNet = !promptPoi && !this.riverNet && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.35 && this.dayCycle.time01 < 0.52 ? this.fishing.castSpot(this.player, this.terrain.delta) : null;
       const racePier0 = this.terrain.delta?.layout.boardwalks[0];
@@ -22913,6 +22942,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const s = this.camera.worldToScreen(promptLivestock.x + 25, promptLivestock.y - 96);
         const nm = promptLivestock.animal === 'TRAU' ? 'NGHÉ' : promptLivestock.animal === 'GA' ? 'GÀ CON' : 'VỊT CON';
         this.promptScreen = { label: `MUA ${nm} $${ANIMAL_BUY_PRICE[promptLivestock.animal]} (CHỢ SÁNG · GHE GIỐNG)`, x: s.x, y: s.y };
+      } else if (promptBridge) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: promptBridge, x: s.x, y: s.y };
       } else if (this.fishTrap && Math.hypot(this.fishTrap.x - this.player.x, this.fishTrap.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: STRINGS.PROMPT_FISH_TRAP_WAITING, x: s.x, y: s.y };
@@ -23144,14 +23176,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const s = this.camera.worldToScreen(this.bridgeSite.x, this.bridgeSite.y - 70);
         this.promptScreen = { label: `GÓP TRE DỰNG CẦU KHỈ RA BÃI BỒI (1 tre, đã góp ${this.bridgeFund}/6)`, x: s.x, y: s.y };
       } else if (!promptPoi && this.nearBridgeSite() && !this.dayCycle.isNight) {
-        // IDEA-BRIDGE — prompt xay cau go ra ben (dau cau phia lang).
+        // IDEA-BRIDGE — prompt cau go ra ben (dau cau phia lang). Buoc xay
+        // C3/C4 da co nhanh som o dau chuoi (promptBridge); o day chi con
+        // goi y khi chua toi buoc xay + thong bao khi cau da xong.
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        const cq = this.activeBridgeQuest();
-        let label: string;
-        if (this.bridgeDone()) label = 'CẦU GỖ RA BẾN ĐÃ LÀNH';
-        else if (cq?.bridgeUnlockId === 'C3') label = this.player.cash >= BRIDGE_FRAME_COST.cash && this.meta.data.village.wood >= BRIDGE_FRAME_COST.wood ? `DỰNG KHUNG CẦU ($${BRIDGE_FRAME_COST.cash} + ${BRIDGE_FRAME_COST.wood} GỖ)` : `DỰNG KHUNG CẦU (CẦN $${BRIDGE_FRAME_COST.cash} + ${BRIDGE_FRAME_COST.wood} GỖ)`;
-        else if (cq?.bridgeUnlockId === 'C4') label = this.player.cash >= BRIDGE_DECK_COST.cash && this.meta.data.village.wood >= BRIDGE_DECK_COST.wood ? `LỢP MẶT CẦU ($${BRIDGE_DECK_COST.cash} + ${BRIDGE_DECK_COST.wood} GỖ)` : `LỢP MẶT CẦU (CẦN $${BRIDGE_DECK_COST.cash} + ${BRIDGE_DECK_COST.wood} GỖ)`;
-        else label = this.currentBridgeId() ? `CẦU GÃY — LÀM QUEST ${this.currentBridgeId()} TRƯỚC ĐÃ` : 'CẦU GÃY';
+        const label = this.bridgeDone() ? 'CẦU GỖ RA BẾN ĐÃ LÀNH' : this.currentBridgeId() ? `CẦU GÃY — LÀM QUEST ${this.currentBridgeId()} TRƯỚC ĐÃ` : 'CẦU GÃY';
         this.promptScreen = { label, x: s.x, y: s.y };
       } else if (!promptPoi && this.temple && !this.dayCycle.isNight && Math.hypot(this.temple.x - this.player.x, this.temple.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.temple.x, this.temple.y - 70);
@@ -23728,8 +23757,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const near = poi === promptPoi;
           renderPoi(ctx, poi, this.runClock, this.dayCycle.isNight, near, '');
           if (near) {
-            const s = this.camera.worldToScreen(poi.x, poi.y - 62);
-            this.promptScreen = { label: this.deltaPrompt(poi).replace(/^E:\s*/, ''), x: s.x, y: s.y };
+            // IDEA-BRIDGE: dang xay cau (C3/C4) thi prompt cau thang, khong
+            // de POI NOTE gan dau cau ghi de prompt thanh "DOC".
+            if (!this.bridgeBuildPrompt()) {
+              const s = this.camera.worldToScreen(poi.x, poi.y - 62);
+              this.promptScreen = { label: this.deltaPrompt(poi).replace(/^E:\s*/, ''), x: s.x, y: s.y };
+            }
           }
           break;
         }
