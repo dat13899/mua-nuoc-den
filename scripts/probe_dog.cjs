@@ -158,6 +158,12 @@ async function clearDuskDialogs(page) {
       if (shop.includes(name)) ok(`shop co "${name}"`);
       else fail(`shop thieu "${name}"`);
     }
+    // Mo tab CHO MUC de chup (mac dinh mo tab SUNG).
+    await page.evaluate(() => {
+      const b = document.querySelector('.rogue-tab[data-tab="dogs"]');
+      if (b) b.click();
+    });
+    await sleep(600);
     await shot(page, 'dog-1-shop');
     await page.keyboard.press('Escape');
     await sleep(800);
@@ -184,12 +190,8 @@ async function clearDuskDialogs(page) {
       () => window.game.dog.state === 'ATTACK',
       5000, 'cho chuyen sang ATTACK sau Shift+Y');
     if (attacked) ok('Shift+Y: cho chuyen sang ATTACK');
-    // Dich camera ve cho de chup dau "!" (cho chay ve phia quai).
-    await page.evaluate(() => {
-      const g = window.game;
-      g.player.x = g.dog.x + 150; g.player.y = g.dog.y + 80;
-    });
-    await sleep(400);
+    // Chup ngay luc cho vua lao di (dau "!" vang + chay nhanh) — cho chay
+    // 380 toi muc tieu 260 nen chi co ~0,7s de thay no dang lao.
     await shot(page, 'dog-2-attack');
 
     // --- Buoc 3: Can Giu — can dau giu quai 2,5s ---
@@ -242,8 +244,13 @@ async function clearDuskDialogs(page) {
       10000, 'cho bat dau FETCH dao (digsToday=1)');
     if (digging) {
       ok('Dao Boi: FETCH thanh dao (digsToday=1)');
-      // Chup nhanh luc cho vua dao (dat bung) — cho chay ve ~2-3s sau.
-      await sleep(300);
+      // Cho vua nhay toi diem dao (±260 quanh nguoi choi) — dua camera toi
+      // cho de chup dat bung (hat dat song ~1s).
+      await page.evaluate(() => {
+        const g = window.game;
+        g.player.x = g.dog.x; g.player.y = g.dog.y;
+      });
+      await sleep(150);
       await shot(page, 'dog-5-dig');
     }
     // Cho mang qua ve: doi no quay ve FOLLOW (ban ngay, ~3-5s tu 260 don vi).
