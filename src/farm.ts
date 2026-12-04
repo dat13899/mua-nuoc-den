@@ -99,6 +99,56 @@ export const FARM_MARKET_PRICES: Record<string, number> = {
   GAO: 4, RAU: 3, CU: 8, OT: 5, TRUNG_GA: 4, TRUNG_VIT: 5, CA: 10,
 };
 
+// ------------------------------------------------------------------ P4: giong ca + menu ban o sap
+/** 1 don vi giong trong kho lang (stored) = 1 lua 5 con cung loai. Mua o
+ *  ghe ca giong (cho noi, MarketKind CA_GIONG), tha xuong ao trong bang E.
+ *  Giong nam trong stored (giu qua run, co suc chua) chu khong phai pantry
+ *  (reset moi run) — mua giong chieu nay, mai tha van con. */
+export const POND_SEED_BATCH = 5;
+export const FISH_SEED_STORED_ID: Record<FarmFishId, string> = {
+  RO: 'GIONG_RO', TRA: 'GIONG_TRA', TRE: 'GIONG_TRE', LOC: 'GIONG_LOC',
+};
+/** Gia 1 lua giong (5 con) = 5 x gia giong/con (plan muc 3.2). */
+export function seedBatchPrice(fish: FarmFishId): number {
+  return POND_SEED_BATCH * FISH_DEFS[fish].seedPrice;
+}
+
+/** Hang ban o sap Buon ban (menu ban moi P4, quyet dinh 1A).
+ *  source 'stored' = kho lang (giu qua run), 'pantry' = kho bep theo run.
+ *  LUAT GIA CA (P4, lech plan muc 3.2 — ghi ro de khoi ban lai):
+ *  - Thit ca CA ban GIA PHANG $10/thit, KHONG theo gia tung loai ($6/$8/
+ *    $9/$15 o bang 3.2). Vi thu hoach do CA vao kho chung (1 key CA cho
+ *    ca 4 loai, nhu DISHES dung CA chung) nen luc ban khong biet thit cua
+ *    loai nao. Gia $10 la trung binh co trong so: ro $6/thit re hon, tra
+ *    $8 gan dung, tre $9 gan dung, loc $15 dat hon — loc loi nhat khi NAU
+ *    (1 CA nau Canh chua $40 / Ca kho $30) chu khong phai khi ban song.
+ *  - TRUNG ban $4/quả (gia trung ga). Trung vit $5 CHI ban duoc tai
+ *    chuong truoc khi vao pantry (P0.4: 1 key TRUNG chung khong chua
+ *    duoc 2 gia); trung da vao pantry thi ban $4 qua sap. */
+export interface FarmSellGood {
+  key: string;
+  label: string;
+  price: number;
+  source: 'stored' | 'pantry';
+}
+export const FARM_SELL_GOODS: FarmSellGood[] = [
+  { key: 'GAO', label: 'Gạo', price: 4, source: 'stored' },
+  { key: 'RAU', label: 'Rau muống', price: 3, source: 'stored' },
+  { key: 'CU', label: 'Khoai lang', price: 8, source: 'stored' },
+  { key: 'OT', label: 'Ớt hiểm', price: 5, source: 'stored' },
+  { key: 'CA', label: 'Thịt cá', price: 10, source: 'stored' },
+  { key: 'TRUNG', label: 'Trứng', price: 4, source: 'pantry' },
+];
+/** Du tru CA toi thieu truoc khi ban (muc 3.3 + P0.3 #5): ca loc an 1 CA/
+ *  ngay, mon ca can CA, mam cung can CA — ban het CA lam ca loc chet doi
+ *  (sim P0: 15 con chet/30 ngay khi du tru chi 1). Menu ban chi ban phan
+ *  CA tren muc du tru nay; cho ca an luon uu tien truoc khi ban. */
+export const CA_RESERVE_FOR_FEED = 6;
+/** So CA duoc phep ban = phan tren du tru (0 neu duoi du tru). */
+export function farmSellableCa(totalCa: number): number {
+  return Math.max(0, totalCa - CA_RESERVE_FOR_FEED);
+}
+
 // ------------------------------------------------------------------ bang cay (plan muc 1.2)
 // yieldKey = key kho lang (stored) / pantry nhan duoc khi thu hoach.
 export interface CropDef {
@@ -386,6 +436,20 @@ export function harvestPond(pond: FarmPond, farmDay: number): { pond: FarmPond; 
     pond: { ...pond, fish: null, count: 0, stockedDay: farmDay, fedDay: -1, scaredDay: -1 },
     meat,
   };
+}
+/** Tha 1 lua giong (5 con) xuong ao trong: tra ao da tha, null neu ao da
+ *  co ca. Ao vua tha coi nhu da cho an ngay tha (fedDay = stockedDay). */
+export function stockPond(pond: FarmPond, fish: FarmFishId, farmDay: number): FarmPond | null {
+  if (pond.fish || pond.count > 0) return null;
+  return { ...pond, fish, count: MAX_FISH_PER_POND, stockedDay: farmDay, fedDay: farmDay, scaredDay: -1 };
+}
+/** Cho ca an 1 lan: tra ao da cap nhat fedDay, null neu chua den ky an
+ *  (TRE 2 ngay/lan) hoac sang sau khi hoang (an khong tinh, muc 3.6). */
+export function feedPond(pond: FarmPond, farmDay: number): FarmPond | null {
+  if (!pond.fish || pond.count <= 0) return null;
+  if (pond.scaredDay === farmDay) return null;
+  if (!isFishFeedDue(pond, farmDay)) return null;
+  return { ...pond, fedDay: farmDay };
 }
 /** Thu trung chua thu trong chuong (trung vao pantry TRUNG). */
 export function takeCoopEggs(coop: FarmCoop): { coop: FarmCoop; eggs: number } {
