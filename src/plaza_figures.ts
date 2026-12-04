@@ -79,7 +79,7 @@ export const PLAZA_FIGURE_DRAW: Record<number, PlazaFigureDraw> = {
   57: (ctx, ref) => CS.drawEgg(ctx, ref.x, ref.y, !!ref.gold),
   58: (ctx, ref, env) => VP.drawRainJar(ctx, ref.x, ref.y, ref.fill ?? 0, env.hasSao, env.t, env.locInJar, env.roInJar),
   59: (ctx, ref, env) => drawRowBoatSprite(ctx, ref.x, ref.y, 1, true, Math.floor(env.t * 2) % 2),
-  60: (ctx, ref, env) => CS.drawCat(ctx, ref.x, ref.y, 1, false, Math.floor(env.t * 2) % 2, Math.round(Math.sin(env.t * 2))),
+  60: (ctx, ref, env) => CS.drawCat(ctx, ref.x, ref.y, ref.face ?? 1, false, Math.floor(env.t * 2) % 2, Math.round(Math.sin(env.t * 2))),
   61: plain(VP.drawCuckooCage),
   98: plain(VP.drawFiresideFolk),
   63: dayGame(VP.drawHammock),

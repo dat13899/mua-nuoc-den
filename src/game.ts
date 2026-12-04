@@ -167,7 +167,9 @@ import {
   buyRogueCharm,
   toggleRogueCharm,
   buyRogueDog,
+  buyRogueCat,
   hasRogueDog,
+  hasRogueCat,
   isRogueCharmEquipped,
   offerBlessing,
   grantEndlessMilestones,
@@ -196,7 +198,7 @@ import {
 import { folkCap, folkName, FOLK_VALUE, guardStats, guardCheerStats, applyFolkXp, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity, availableGuardPosts, availableGardenPosts, FOLK_XP_LEVEL_2, FOLK_XP_LEVEL_3 } from './folk_roles';
 import { TOWER_STATS, applyTowerStats, unmannedTowerStats } from './tower_stats';
 import { STRINGS } from './strings';
-import { Dog } from './companion';
+import { Dog, Cat } from './companion';
 import { renderDrift, type Drift } from './drift';
 import { drawPixelLine } from './palette';
 import { Serpent } from './serpent';
@@ -820,8 +822,9 @@ export class Game {
   private produceSoldDay: number = -1;
   /** Vòng 16 — kho lúa chung: gửi gạo vô kho, mỗi bình minh nhà nào ăn được gạo kho thì góp đạn nhiều hơn */
   private granary: { x: number; y: number; rice: number } | null = null;
-  /** Vòng 29 — mèo Mun canh kho lúa: mèo tam thể ngồi cạnh kho lúa, cho ăn 1 cá/ngày thì đêm nó canh kho, chuột không ăn được gạo; vuốt mèo bớt 5 sợ */
-  private catMun: { x: number; y: number } | null = null;
+  /** Vòng 29 — mèo Mun canh kho lúa: mèo tam thể ngồi cạnh kho lúa, cho ăn 1 cá/ngày thì đêm nó canh kho, chuột không ăn được gạo; vuốt mèo bớt 5 sợ.
+   * Y tuong 9 — meo la ban dong hanh thu 2 (class Cat o companion.ts): ban ngay di theo len lut, hoang hon ve kho canh; Tim Do + canh bao Bong Suong. */
+  private catMun: Cat | null = null;
   /** Vòng 36 — nuôi chim cu gáy trong lồng: cho ăn 1 gạo/ngày thì bớt 10 sợ, sáng hôm sau chim hót chào bình minh bớt thêm 5 sợ */
   private cuGay: { x: number; y: number; fedDay: number } | null = null;
   private catFedDay: number = -1;
@@ -1763,6 +1766,7 @@ export class Game {
       },
       (id) => { const ok = toggleRogueCharm(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
       (id) => { const ok = buyRogueDog(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
+      (id) => { const ok = buyRogueCat(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
       (id) => { const ok = offerBlessing(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
       () => { const ok = buyEndlessDmg(this.meta.data.meta); if (ok) this.meta.save(); return ok; },
       (id) => { const ok = buyPermanentMod(this.meta.data.meta, id); if (ok) this.meta.save(); return ok; },
@@ -3252,6 +3256,8 @@ export class Game {
       this.dog.fedToday = false;
       // Y tuong 6 — Dao Boi: qua ngay moi thi cho duoc dao lai 2 lan
       this.dog.digsToday = 0;
+      // Y tuong 9 — Tim Do: qua ngay moi thi meo duoc tim do lai 2 lan
+      if (this.catMun) this.catMun.resetDay();
       this.dawnRebuild();
       if (this.vowHpTaken > 0) {
         this.player.maxHealth += this.vowHpTaken;
@@ -3833,9 +3839,12 @@ export class Game {
         this.particles.spawnFloatingText('Mèo Mun no rồi, đêm nay nó canh kho lúa — chuột mò vô là bị vồ', cm.x, cm.y - 50, '#c8b890', 11);
       } else if (this.catPetDay !== this.nightNumber) {
         this.catPetDay = this.nightNumber;
-        this.fear = Math.max(0, this.fear - 5);
+        // Y tuong 9 — An Ui: vuot meo manh hon (-10 so + 5 mau thay vi -5 so).
+        const comfort = hasRogueCat(this.meta.data.meta, 'MEO_AN_UI');
+        this.fear = Math.max(0, this.fear - (comfort ? 10 : 5));
+        if (comfort) this.player.health = Math.min(this.player.maxHealth, this.player.health + 5);
         this.sound.playPickup();
-        this.particles.spawnFloatingText('Vuốt mèo Mun, nó kêu meo meo, lim dim mắt — bớt 5 sợ', cm.x, cm.y - 50, '#f0c060', 11);
+        this.particles.spawnFloatingText(comfort ? 'Vuốt mèo Mun, nó kêu meo meo, lim dim mắt — bớt 10 sợ + 5 máu' : 'Vuốt mèo Mun, nó kêu meo meo, lim dim mắt — bớt 5 sợ', cm.x, cm.y - 50, '#f0c060', 11);
       } else {
         this.particles.spawnFloatingText('Mèo Mun đang lim dim ngủ cạnh kho lúa', cm.x, cm.y - 50, '#c8b890', 11);
       }
@@ -7163,9 +7172,16 @@ export class Game {
         if (delta.depthAt(gx, gy) > 0 || delta.inHouse(gx, gy, 130) || delta.onPath(gx, gy, 15)) continue;
         if (taken.some((o) => o && Math.hypot(o.x - gx, o.y - gy) < 50)) continue;
         if (delta.pois.some((o) => Math.hypot(o.x - gx, o.y - gy) < 80)) continue;
-        this.catMun = { x: gx, y: gy };
+        // Y tuong 9 — meo la class Cat (co x/y nhu truoc nen taken/plaza van dung duoc).
+        this.catMun = new Cat();
+        this.catMun.placeAt(gx, gy);
       }
-      if (!this.catMun && this.granary) this.catMun = { x: this.granary.x + 50, y: this.granary.y + 30 };
+      if (!this.catMun && this.granary) {
+        this.catMun = new Cat();
+        this.catMun.placeAt(this.granary.x + 50, this.granary.y + 30);
+      }
+      // Y tuong 9 — Tim Do: meo biet no co ky nang tim do khong (dung o FIND).
+      if (this.catMun) this.catMun.findSkill = hasRogueCat(this.meta.data.meta, 'MEO_TIM_DO');
       taken.push(this.catMun);
       for (let k = 0; k < 200 && !this.cuGay; k++) {
         const a = k * 2.4 + 3.7;
@@ -13164,6 +13180,64 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.dog.barked) {
       this.sound.playBark();
       this.particles.spawnFloatingText(this.dog.barked, this.dog.x, this.dog.y - 34, '#f0d8a0', 11);
+    }
+
+    // Y tuong 9 — Meo Mun, ban dong hanh thu 2: ban ngay di theo len lut
+    // (xa hon cho, van trong tam E 60), hoang hon ve kho lua canh dem;
+    // Tim Do thi chay toi diem do an, ngoi cho ban toi nhat; dem hoac
+    // sang suong day thi canh bao Bong Suong gan (chi bao, khong hien hinh).
+    const cm = this.catMun;
+    if (cm) {
+      const cmX0 = cm.x;
+      const cmY0 = cm.y;
+      cm.update(
+        dt,
+        this.player.x,
+        this.player.y,
+        night,
+        this.morningFogAmount() > FOG_THICK,
+        (x, y) => {
+          const d = this.terrain.delta;
+          if (!d) return null;
+          for (let k = 0; k < 12; k++) {
+            const a = Math.random() * Math.PI * 2;
+            const dist = 200 + Math.random() * 150;
+            const sx = x + Math.cos(a) * dist;
+            const sy = y + Math.sin(a) * dist * 0.8;
+            if (d.depthAt(sx, sy) > 0.02) continue;
+            if (d.inHouse(sx, sy, 60)) continue;
+            return { x: sx, y: sy };
+          }
+          return null;
+        },
+        (x, y, r) => this.zombies.some((z) => !z.isDead && z.type === ZombieType.MISTLING && Math.hypot(z.x - x, z.y - y) < r),
+      );
+      if (cm.warned) {
+        this.particles.spawnFloatingText('Meo! Có bóng sương lẩn quanh!', cm.x, cm.y - 40, '#f0d8a0', 11);
+      }
+      // Meo khong boi: nuoc sau thi dung lai nhu cho (cho ve vi tri cu).
+      if (this.terrain.delta && this.terrain.delta.depthAt(cm.x, cm.y) > 0.1) {
+        cm.x = cmX0;
+        cm.y = cmY0;
+      }
+      // Nguoi choi toi diem tim do meo dang ngoi cho thi nhat qua — yeu
+      // hon dao boi cua cho ($10-18 / 5 dan / 1 dua, khong co Hon), 2 lan/ngay.
+      if (cm.waiting && Math.hypot(this.player.x - cm.x, this.player.y - cm.y) < 50) {
+        const r = Math.random();
+        if (r < 0.4) {
+          const c = 10 + Math.floor(Math.random() * 9);
+          this.player.cash += c;
+          this.particles.spawnFloatingText(`Mun tìm được cái bóp cũ · +$${c}`, cm.x, cm.y - 50, '#f0d8a0', 12);
+        } else if (r < 0.7) {
+          this.player.addCommonAmmo(5);
+          this.particles.spawnFloatingText('Mun tìm được hộp đạn cũ · +5 đạn', cm.x, cm.y - 50, '#f0d8a0', 12);
+        } else {
+          this.village.res.DUA++;
+          this.particles.spawnFloatingText('Mun tìm được trái dừa lăn trong bụi · +1 dừa', cm.x, cm.y - 50, '#f0d8a0', 12);
+        }
+        this.sound.playPickup();
+        cm.collectFind();
+      }
     }
   }
 
@@ -23747,7 +23821,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.promptScreen = { label: this.cuGay.fedDay === this.nightNumber ? 'CHIM CU GÁY (hôm nay cho ăn rồi — mai chim hót)' : 'CHO CHIM CU GÁY ĂN (1 gạo — bớt 10 sợ, mai chim hót chào bình minh)', x: s.x, y: s.y };
       } else if (!promptPoi && this.catMun && !this.dayCycle.isNight && Math.hypot(this.catMun.x - this.player.x, this.catMun.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.catMun.x, this.catMun.y - 70);
-        this.promptScreen = { label: this.catFedDay === this.nightNumber ? 'MÈO MUN (đêm nay canh kho lúa)' : this.pantry.CA >= 1 ? 'CHO MÈO MUN ĂN CÁ (1 cá — đêm nay canh kho lúa)' : this.catPetDay === this.nightNumber ? 'MÈO MUN (đang lim dim ngủ)' : 'VUỐT MÈO MUN (bớt 5 sợ)', x: s.x, y: s.y };
+        this.promptScreen = { label: this.catFedDay === this.nightNumber ? 'MÈO MUN (đêm nay canh kho lúa)' : this.pantry.CA >= 1 ? 'CHO MÈO MUN ĂN CÁ (1 cá — đêm nay canh kho lúa)' : this.catPetDay === this.nightNumber ? 'MÈO MUN (đang lim dim ngủ)' : hasRogueCat(this.meta.data.meta, 'MEO_AN_UI') ? 'VUỐT MÈO MUN (bớt 10 sợ + 5 máu)' : 'VUỐT MÈO MUN (bớt 5 sợ)', x: s.x, y: s.y };
       } else if (!promptPoi && this.granary && !this.dayCycle.isNight && Math.hypot(this.granary.x - this.player.x, this.granary.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.granary.x, this.granary.y - 70);
         this.promptScreen = { label: `GỬI KHO LÚA CHUNG (5 lon gạo, kho đang có ${this.granary.rice}/20)`, x: s.x, y: s.y };
@@ -25761,6 +25835,24 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     o.text(label, Math.round(o.unit * 5), this.dogVitalsBottom + 12, '#f0d8a0', 5, 0.9, 'left');
   }
 
+  /** Y tuong 9 — HUD chip meo Mun: trang thai + luot tim do con lai, ve
+   * tren canvas ngay duoi chip cho (cung neo bottom #vitals). Dau "?"
+   * khi meo ngoi cho o diem tim do, "!" khi vua canh bao Bong Suong. */
+  private renderCatChip(o: TextOverlay) {
+    const cm = this.catMun;
+    if (!cm) return;
+    const stateLabel: Record<string, string> = {
+      FOLLOW: 'Đi theo', GUARD: 'Canh kho', FIND: cm.waiting ? 'Tìm thấy đồ!' : 'Đang tìm đồ',
+    };
+    const finds = cm.findSkill ? ` · Tìm đồ ${Math.max(0, 2 - cm.findsToday)}/2` : '';
+    const label = `MUN · ${stateLabel[cm.state] ?? 'Đi theo'}${finds}`;
+    o.text(label, Math.round(o.unit * 5), this.dogVitalsBottom + 30, '#e8c890', 5, 0.9, 'left');
+    if (cm.waiting || cm.warnMarkT > 0) {
+      const s = this.camera.worldToScreen(cm.x, cm.y - 52);
+      o.text(cm.waiting ? '?' : '!', s.x, s.y, '#ffd24a', 6, 1, 'center');
+    }
+  }
+
   /** Materials strip (bottom left) and, in build mode, the blueprint bar */
   // H2: ham cat dong HUD cu da xoa cung dong bep canvas (chi dung o do).
   private renderVillageHud(o: TextOverlay) {
@@ -25819,6 +25911,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     this.renderFpsLine(o);
     this.renderDogChip(o);
+    this.renderCatChip(o);
     const ch = this.character;
     // H1-3 (P9-1b): CAP o H-52u chi cach dong FPS (H-46u) 6u nen dong
     // "CẤP n · +x điểm · bấm B" de len chu FPS o 844x390 — doi len H-60u.
