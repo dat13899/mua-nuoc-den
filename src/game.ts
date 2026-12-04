@@ -13178,7 +13178,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.player.health = Math.min(this.player.maxHealth, this.player.health + dish.hp);
       this.heat = Math.max(0, this.heat - dish.cool);
       this.fear = Math.max(0, this.fear - dish.calm);
-      this.sound.playAchievement();
+      this.sound.playEat();
       const buff = dishBuffFor(dish);
       if (buff) {
         this.dishBuff = buff.effects;
