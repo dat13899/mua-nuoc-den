@@ -381,8 +381,10 @@ export function normalizeFarmSave(raw: unknown): FarmSaveData {
   const d = defaultFarmSave();
   if (!isRecord(raw)) return d;
   d.unlocks = uniqKnown(raw.unlocks, FARM_UNLOCK_IDS);
-  // IDEA-MERCHANT — co mo hat bi do (luu rieng, khong qua unlocks).
-  d.biUnlocked = raw.biUnlocked === true;
+  // IDEA-MERCHANT — co mo hat bi do (luu rieng, khong qua unlocks). Chi ghi
+  // khi true de save cu khong co co nay round-trip nguyen ven (khong them
+  // field false thua).
+  if (raw.biUnlocked === true) d.biUnlocked = true;
   if (Array.isArray(raw.plots)) {
     const seenCells = new Set<number>();
     for (const p of raw.plots) {

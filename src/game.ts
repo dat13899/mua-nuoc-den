@@ -13643,7 +13643,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     ];
     this.ui.openFarmChoiceDialog(
       'GHE CHÚ TƯ THƯƠNG HỒ',
-      `Hàng hiếm chỉ bán đêm nay — sáng ra ghe đi. Đang có $${this.player.cash} · ${this.meta.data.meta.hon} Hồn (Hồn giữ 100% qua các lần chơi).`,
+      // Subtitle la ham (ui.ts): mua xong render() lai thi $/Hon cap nhat
+      // theo so that, khong cu o so luc mo menu.
+      () => `Hàng hiếm chỉ bán đêm nay — sáng ra ghe đi. Đang có $${this.player.cash} · ${this.meta.data.meta.hon} Hồn (Hồn giữ 100% qua các lần chơi).`,
       () => {
         const rows: FarmChoiceRow[] = [];
         const honNow = () => this.meta.data.meta.hon;

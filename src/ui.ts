@@ -2865,15 +2865,18 @@ export class UIController {
    *  mon o bep — P5 dung lai). Moi hang 1 nut hanh dong; bam xong render
    *  lai (so luong/gia cap nhat) nhu rogue dialog. Dong dialog thi choi
    *  tiep (game dang PAUSED luc mo thi ve PLAYING qua onClose). */
+  // IDEA-MERCHANT: subtitle cho phep la ham — menu thuong nhan hien $/Hon
+  // hien tai, mua xong render() lai phai cap nhat so (chuoi tinh se cu).
+  // Cac caller cu truyen chuoi van chay nhu truoc.
   openFarmChoiceDialog(
     title: string,
-    subtitle: string,
+    subtitle: string | (() => string),
     getRows: () => FarmChoiceRow[],
     onClose?: () => void,
   ) {
     const render = () => {
       this.el('farmTitle').textContent = title;
-      this.el('farmSubtitle').textContent = subtitle;
+      this.el('farmSubtitle').textContent = typeof subtitle === 'function' ? subtitle() : subtitle;
       const list = this.el('farmRows');
       list.innerHTML = '';
       for (const row of getRows()) {

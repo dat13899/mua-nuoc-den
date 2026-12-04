@@ -97,7 +97,9 @@ const uiSrc = fs.readFileSync(root + 'src/ui.ts', 'utf8');
 const testSrc = fs.readFileSync(root + 'src/test_screen.ts', 'utf8');
 
 // --- 1. Bang cay (plan muc 1.2) ---
-assert.deepEqual(Object.keys(CROP_DEFS), ['LUA', 'RAU', 'CU', 'OT'], 'phai co dung 4 loai cay');
+// IDEA-MERCHANT — them BI (bi do, hat giong hiem chi mua o thuong nhan):
+// 5 ngay / 2 BI / $14 / can tuoi, mo qua co biUnlocked (khong qua quest N).
+assert.deepEqual(Object.keys(CROP_DEFS), ['LUA', 'RAU', 'CU', 'OT', 'BI'], 'phai co dung 5 loai cay');
 assert.deepEqual(
   [CROP_DEFS.LUA.days, CROP_DEFS.LUA.yield, CROP_DEFS.LUA.yieldKey, CROP_DEFS.LUA.sellPrice, CROP_DEFS.LUA.needsWater],
   [3, 4, 'GAO', 4, false], 'Lua: 3 ngay / 4 GAO / $4 / khong can tuoi',
@@ -113,6 +115,10 @@ assert.deepEqual(
 assert.deepEqual(
   [CROP_DEFS.OT.days, CROP_DEFS.OT.yield, CROP_DEFS.OT.sellPrice],
   [4, 4, 5], 'Ot: 4 ngay / 4 OT / $5',
+);
+assert.deepEqual(
+  [CROP_DEFS.BI.days, CROP_DEFS.BI.yield, CROP_DEFS.BI.sellPrice, CROP_DEFS.BI.needsWater, CROP_DEFS.BI.yieldKey],
+  [5, 2, 14, true, 'BI'], 'Bi: 5 ngay / 2 BI / $14 / can tuoi (hat giong hiem, thuong nhan)',
 );
 
 // --- 2. Bang ca (plan muc 3.2) ---
@@ -811,10 +817,11 @@ function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed
   assert.ok(feedPond({ ...stocked, fedDay: 9 }, 10), 'hom sau den ky an thi cho an duoc');
   assert.equal(feedPond({ ...stocked, fedDay: 9, scaredDay: 10 }, 10), null, 'sang sau khi hoang: cho an khong tinh');
   // 11d. Menu ban: gia + nguon dung bang; CA chi ban phan tren du tru 6.
+  // IDEA-MERCHANT — them BI $14 (bi do, hat giong hiem chi mua o thuong nhan).
   assert.deepEqual(
     FARM_SELL_GOODS.map((g) => [g.key, g.price, g.source]),
-    [['GAO', 4, 'stored'], ['RAU', 3, 'stored'], ['CU', 8, 'stored'], ['OT', 5, 'stored'], ['CA', 10, 'stored'], ['TRUNG', 4, 'pantry']],
-    'menu ban sap: GAO $4 / RAU $3 / CU $8 / OT $5 / CA $10 / TRUNG $4',
+    [['GAO', 4, 'stored'], ['RAU', 3, 'stored'], ['CU', 8, 'stored'], ['OT', 5, 'stored'], ['BI', 14, 'stored'], ['CA', 10, 'stored'], ['TRUNG', 4, 'pantry']],
+    'menu ban sap: GAO $4 / RAU $3 / CU $8 / OT $5 / BI $14 / CA $10 / TRUNG $4',
   );
   assert.equal(CA_RESERVE_FOR_FEED, 6, 'du tru CA >= 6 truoc khi ban (P0.3 #5)');
   assert.equal(farmSellableCa(5), 0, 'CA duoi du tru thi khong ban con nao');
