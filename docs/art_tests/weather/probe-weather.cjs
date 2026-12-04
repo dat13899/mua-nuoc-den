@@ -158,13 +158,27 @@ async function main() {
     const wetMed = ratiosWet.length ? median(ratiosWet) : null;
     record('T2b Kẻ Bùn mưa: mult/env ~1.12', wetMed !== null && Math.abs(wetMed - 1.12) < 0.06, { median: wetMed, samples: ratiosWet });
 
-    // ---- T3: BLAZING chậm lại khi mưa ----
-    const walkId = await spawnOnLand('WALKER');
-    await ev((zid) => { const z = window.game.zombies.find((zz) => zz.id === zid); if (z) z.affix = 'BLAZING'; }, walkId);
+    // ---- T3: BLAZING chậm lại khi mưa (set danh xong moi lan spawn lai:
+    // set danh ngau nhien 65% khi khong co cot thu loi, WALKER 65 HP co
+    // the chet giua chung — spawn lai neu mat) ----
+    let walkId = await spawnOnLand('WALKER');
+    const setBlaze = (id) => ev((zid) => { const z = window.game.zombies.find((zz) => zz.id === zid); if (z) z.affix = 'BLAZING'; }, id);
+    await setBlaze(walkId);
     await sleep(1200);
     const ratiosBlaze = [];
     let blazeRaw = null;
-    for (let k = 0; k < 6; k++) { const r = await zRatio(walkId); if (r) blazeRaw = r; if (r && !r.dead && r.wade === 0 && r.freeze === 0) ratiosBlaze.push(r.ratio); await sleep(300); }
+    for (let k = 0; k < 8; k++) {
+      let r = await zRatio(walkId);
+      if (!r || r.dead) {
+        walkId = await spawnOnLand('WALKER');
+        await setBlaze(walkId);
+        await sleep(600);
+        continue;
+      }
+      blazeRaw = r;
+      if (r.wade === 0 && r.freeze === 0) ratiosBlaze.push(r.ratio);
+      await sleep(300);
+    }
     const blazeMed = ratiosBlaze.length ? median(ratiosBlaze) : null;
     record('T3 BLAZING mưa: mult/env ~0.85', blazeMed !== null && Math.abs(blazeMed - 0.85) < 0.06, { median: blazeMed, samples: ratiosBlaze, raw: blazeRaw });
 
