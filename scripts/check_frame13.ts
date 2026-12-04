@@ -39,7 +39,7 @@ assert.equal((W.WEAPON_DEFINITIONS as Record<string, { isNet: boolean }>).ROGUE_
 
 // --- 2. Man Mo khoa BO QUA khung hiem; menu ghe CO mon khung hiem ---
 assert.ok(uiSrc.includes('MERCHANT_ONLY_ROGUE_GUNS.has(id)'), 'ui.ts: man Mo khoa phai bo qua khung hiem');
-assert.ok(uiSrc.includes("import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, MERCHANT_ONLY_ROGUE_GUNS"), 'ui.ts: phai import MERCHANT_ONLY_ROGUE_GUNS');
+assert.ok(uiSrc.includes("import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_CAT_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_CAT_DEFS, ROGUE_GUN_TO_WEAPON, MERCHANT_ONLY_ROGUE_GUNS"), 'ui.ts: phai import MERCHANT_ONLY_ROGUE_GUNS');
 assert.ok(gameSrc.includes("KHUNG HIẾM · Súng Lưới"), 'game.ts: menu ghe phai co mon khung hiem');
 assert.ok(gameSrc.includes("buyRogueGun(this.meta.data.meta, 'SUNG_LUOI')"), 'game.ts: mua Luoi qua buyRogueGun (mo vinh vien)');
 assert.ok(gameSrc.includes('LUOI_HON'), 'game.ts: gia Luoi qua hang LUOI_HON');
