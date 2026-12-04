@@ -34,15 +34,15 @@ must(tr, /'#5a7a34'/, 'renderTree34 thieu mau trai ban xanh #5a7a34');
 must(tr, /'#3a5a2a'/, 'renderTree34 thieu mau dai sao #3a5a2a');
 must(tr, /canopySprite\([^)]*76, 30, MANGROVE_LEAVES, 2, 'round'\)/, 'tan ban phai rong/xoe (76x30) chong len than');
 
-// 3. A348-A359 ghe cho: 13 loai (12 cu + ghe ca giong CA_GIONG cua farm P4),
-//    13 mau co khac nhau + 13 mui khac nhau.
+// 3. A348-A359 ghe cho: 14 loai (13 cu + ghe thuong nhan THUONG_NHAN cua
+//    idea-merchant), 14 mau co khac nhau + 14 mui khac nhau.
 const styleBlock = bt.match(/const MARKET_STYLE[^=]*=\s*\{([\s\S]*?)\n\};/);
 assert.ok(styleBlock, 'khong tim thay MARKET_STYLE');
 const flags = [...styleBlock[1].matchAll(/flag: '(#[0-9a-f]{6})'/g)].map((m) => m[1]);
 const muis = [...styleBlock[1].matchAll(/mui: '(#[0-9a-f]{6})'/g)].map((m) => m[1]);
-assert.equal(flags.length, 13, `MARKET_STYLE phai co 13 loai, thay ${flags.length}`);
-assert.equal(new Set(flags).size, 13, '13 loai ghe cho phai co 13 mau co khac nhau');
-assert.equal(new Set(muis).size, 13, '13 loai ghe cho phai co 13 mui khac nhau');
+assert.equal(flags.length, 14, `MARKET_STYLE phai co 14 loai, thay ${flags.length}`);
+assert.equal(new Set(flags).size, 14, '14 loai ghe cho phai co 14 mau co khac nhau');
+assert.equal(new Set(muis).size, 14, '14 loai ghe cho phai co 14 mui khac nhau');
 
 // 4. S6 + S3: 36 u dat bareMound, khong con dither luong trong, khong con
 //    dither() fill mat do cao kieu caro (w*h >= 100 && step 2) trong plant_sprites.

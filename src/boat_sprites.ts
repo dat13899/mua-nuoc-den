@@ -108,9 +108,11 @@ const MARKET_STYLE: Record<MarketKind, { flag: string; mui: string }> = {
   // Chi dung mau da co trong file (khoa palette 110 — check_assetsweep_g2 §8):
   // co #2a6a72 (mui CAU_DOI), mui #5a3a1e (thung go GO), than ca #7a9ab0 (vet nuoc).
   CA_GIONG: { flag: '#2a6a72', mui: '#5a3a1e' },
-  // IDEA-MERCHANT — ghe thuong nhan: co vang (DAN) + mui do sam (CHARM),
-  // chi mau da co trong file, khong them mau moi.
-  THUONG_NHAN: { flag: '#e8c050', mui: '#8a2a1e' },
+  // IDEA-MERCHANT — ghe thuong nhan: co do tuoi #c83a2a + mui xanh da
+  // #7a9ab0 — 2 mau da co trong file (ve mau hang), chua loai ghe nao dung
+  // lam co/mui (check_assetsweep_g2 §3: 14 loai phai 14 mau co + 14 mui
+  // khac nhau), khong them mau moi.
+  THUONG_NHAN: { flag: '#c83a2a', mui: '#7a9ab0' },
 };
 
 export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: MarketKind, sold: boolean, sway: number) {
