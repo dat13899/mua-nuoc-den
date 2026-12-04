@@ -74,10 +74,20 @@ export const DISHES: DishDef[] = [
   { name: 'Cá nướng trui', use: { CA: 1 }, belly: 35, hp: 10, cool: 0, calm: 0 },
   { name: 'Rau muống luộc chấm mắm', use: { RAU: 1 }, belly: 15, hp: 5, cool: 20, calm: 0 },
   { name: 'Trứng luộc', use: { TRUNG: 1 }, belly: 20, hp: 5, cool: 0, calm: 0 },
+  // Farm P5 (plan-nong-trai-day-du.md muc 4.2): 4 mon farm moi — CHEN O CUOI
+  // DISHES (sau 'Trung luoc') de bep lua tu dong khong uu tien mon re nay
+  // hon mon ngon cu (P0.4). 2 mon cu (Ca kho ot hiem, Ca kho nghe) da co
+  // san o tren, chi mo qua quest N8, khong them dong. belly/cool/calm chon
+  // theo mon cu tuong duong (Chao trung nong belly 55/hp 40, Canh chua ca
+  // loc belly 100/hp 60, Rau muong luoc cool 20).
+  { name: 'Cơm gà', use: { GAO: 1, THIT_GA: 1 }, belly: 65, hp: 40, cool: 0, calm: 10 },
+  { name: 'Canh rau', use: { RAU: 2 }, belly: 40, hp: 25, cool: 20, calm: 10 },
+  { name: 'Canh chua cá đồng', use: { CA: 1, RAU: 1 }, belly: 80, hp: 50, cool: 10, calm: 15 },
+  { name: 'Cơm trứng', use: { GAO: 1, TRUNG: 2 }, belly: 55, hp: 35, cool: 0, calm: 5 },
 ];
 
 /** Tên gọi nguyên liệu cho câu "thiếu X là nấu được Y". */
-export const INGREDIENT_LABELS: Record<string, string> = { CA: 'cá', GAO: 'gạo', TRUNG: 'trứng', RAU: 'rau', DUA: 'dừa', SEN: 'gương sen', LEN: 'ốc len', TOM: 'tôm càng', LA: 'lá chuối', SD: 'bông so đũa', MIA: 'mía', DU: 'lá dứa', OT: 'ớt hiểm', KHE: 'khế chua', RD: 'rau đắng', GAI: 'lá gai', COC: 'cóc', ME: 'me', SA: 'sả', CC: 'rau càng cua', GAC: 'gấc', BAU: 'bầu', NGH: 'nghệ', MANG: 'măng tre', BI: 'bí đỏ', OI: 'ổi', MUOI: 'muối', LL: 'lá lốt', TAC: 'tắc', CD: 'chanh dây', MC: 'mãng cầu', MP: 'mướp', BN: 'bồ ngót', DM: 'dọc mùng', HD: 'hạt điều', DB: 'đậu bắp', KQ: 'khổ qua', CR: 'chùm ruột', BO: 'bơ', RM: 'rau má', LG: 'lá giang', GUN: 'gừng', HQ: 'húng quế', TT: 'tía tô', NGO: 'rau ngổ', RR: 'rau răm', DC: 'diếp cá', NG: 'ngò gai', HE: 'hẹ' };
+export const INGREDIENT_LABELS: Record<string, string> = { CA: 'cá', GAO: 'gạo', TRUNG: 'trứng', RAU: 'rau', THIT_GA: 'thịt gà', DUA: 'dừa', SEN: 'gương sen', LEN: 'ốc len', TOM: 'tôm càng', LA: 'lá chuối', SD: 'bông so đũa', MIA: 'mía', DU: 'lá dứa', OT: 'ớt hiểm', KHE: 'khế chua', RD: 'rau đắng', GAI: 'lá gai', COC: 'cóc', ME: 'me', SA: 'sả', CC: 'rau càng cua', GAC: 'gấc', BAU: 'bầu', NGH: 'nghệ', MANG: 'măng tre', BI: 'bí đỏ', OI: 'ổi', MUOI: 'muối', LL: 'lá lốt', TAC: 'tắc', CD: 'chanh dây', MC: 'mãng cầu', MP: 'mướp', BN: 'bồ ngót', DM: 'dọc mùng', HD: 'hạt điều', DB: 'đậu bắp', KQ: 'khổ qua', CR: 'chùm ruột', BO: 'bơ', RM: 'rau má', LG: 'lá giang', GUN: 'gừng', HQ: 'húng quế', TT: 'tía tô', NGO: 'rau ngổ', RR: 'rau răm', DC: 'diếp cá', NG: 'ngò gai', HE: 'hẹ' };
 
 /** Thứ tự xét món khi tìm món gần đủ nguyên liệu nhất (giữ nguyên thứ tự cũ của closestDish). */
 export const CLOSEST_ORDER: string[] = [
@@ -168,6 +178,12 @@ export function dishBuffFor(dish: DishDef): DishBuff | null {
   if (n.startsWith('Cá nướng') || n.startsWith('Lẩu') || n.startsWith('Cá hấp') || n.startsWith('Chả cá')) return { tag: '+10% tốc chạy đêm nay', label: 'Ăn nóng hổi: chạy nhanh hơn 10% đêm nay', effects: { moveSpeedMult: 1.1 } };
   if (n.startsWith('Chè') || n.startsWith('Nước') || n.startsWith('Sinh tố')) return { tag: 'chịu đòn tốt hơn đêm nay', label: 'Ăn ngọt mát người: sát thương nhận -10% đêm nay', effects: { dmgTakenMult: 0.9 } };
   if (n.startsWith('Gỏi')) return { tag: '+20% Hồn rơi đêm nay', label: 'Gỏi tươi tỉnh táo: Hồn rơi +20% đêm nay', effects: { honMult: 1.2 } };
+  // Farm P5 (plan muc 4.2): 'Com ga'/'Com trung' khong khop tien to nhom
+  // cu nao -> them nhanh rieng (Com ga +10% dmg, Com trung +20% Hon, 1 dem).
+  // Canh rau khong can nhanh rieng: 'Canh' -> khang so 30% (plan cu ghi
+  // 20% la sai, P0.4 — moi mon Canh deu 0.7).
+  if (n.startsWith('Cơm gà')) return { tag: '+10% sát thương đêm nay', label: 'Cơm gà chắc bụng: sát thương +10% đêm nay', effects: { damageMult: 1.1 } };
+  if (n.startsWith('Cơm trứng')) return { tag: '+20% Hồn rơi đêm nay', label: 'Cơm trứng bùi béo: Hồn rơi +20% đêm nay', effects: { honMult: 1.2 } };
   return null;
 }
 
