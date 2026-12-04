@@ -330,6 +330,17 @@ export class SoundManager {
     this.burst(t, 0.06, 0.08, 'lowpass', 600, 1);
   }
 
+  /** Mech 17-26: Kẻ Quật — tiếng đập đất nặng: thump trầm 90 -> 35 (0,3s)
+   * + noise lowpass như playDrum nhưng sâu hơn. */
+  playSlam() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.thump(t, 90, 35, 0.3, 0.28);
+    this.burst(t, 0.12, 0.12, 'lowpass', 400, 1);
+  }
+
   /** A crow's harsh caw */
   playCaw() {
     if (this.isMuted) return;
@@ -338,6 +349,18 @@ export class SoundManager {
     const t = this.ctx.currentTime;
     this.burst(t, 0.18, 0.08, 'bandpass', 1300, 4, 900);
     this.thump(t, 520, 380, 0.18, 0.04, 'sawtooth');
+  }
+
+  /** Mech 17-26: Kẻ Gào — tiếng gào dài, cao quét xuống, rợn hơn tiếng quạ
+   * (playCaw): sawtooth 1400 -> 500 trong 0,7s + noise bandpass 2400 -> 700. */
+  playScream() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.burst(t, 0.65, 0.09, 'bandpass', 2400, 3, 700);
+    this.thump(t, 1400, 500, 0.7, 0.06, 'sawtooth');
+    this.thump(t, 700, 260, 0.7, 0.04, 'sawtooth');
   }
 
   /** A buffalo's low moo */

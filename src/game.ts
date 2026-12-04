@@ -16,6 +16,8 @@ import {
   OperatorId,
   AcidProjectile,
   ThrownProjectile,
+  type Shockwave,
+  type MudGlob,
   GameSettings,
   AdaptKind,
   type BarricadeProp,
@@ -1293,7 +1295,22 @@ export class Game {
   private nextAcidId: number = 1;
   /** V3: Kẻ Ném — đá ném đang bay. */
   thrownProjectiles: ThrownProjectile[] = [];
+  /** Mech 17-26: Kẻ Quật — sóng xung kích đang lan ra (từ tâm đập, nở tới
+   * 260, tốc 320 u/s, sát thương 22 + hất văng khi vành chạm người chơi). */
+  shockwaves: Shockwave[] = [];
+  /** Mech 17-26: Kẻ Mù — cục bùn đang bay theo vòng cung tới điểm rơi; chạm
+   * đất thì người chơi trong 80 bị mờ mắt 2,5s. */
+  mudGlobs: MudGlob[] = [];
+  /** Mech 17-26: Kẻ Mù — thời gian còn lại người chơi bị mờ mắt (s). */
+  blindTimer: number = 0;
+  /** Mech 17-26: Kẻ Mù — hồi chiêu hiện text "MẮT DÍNH BÙN!" (chống spam). */
+  blindTextT: number = 0;
+  /** Mech 17-26: Kẻ Gào — hồi chiêu âm playScream (tránh nhiều con gào
+   * cùng lúc thành tiếng ồn). */
+  screamSoundT: number = 0;
   private nextThrownId: number = 1;
+  private nextShockwaveId: number = 1;
+  private nextMudGlobId: number = 1;
 
   score: number = 0;
   totalKills: number = 0;
@@ -6075,6 +6092,9 @@ export class Game {
     this.bullets = [];
     this.acidProjectiles = [];
     this.thrownProjectiles = [];
+    this.shockwaves = [];
+    this.mudGlobs = [];
+    this.blindTimer = 0;
     this.particles = new ParticleSystem(this.terrain.worldWidth, this.terrain.worldHeight);
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.spawner.dangerLevel = this.meta.data.meta.danger;
@@ -9045,6 +9065,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.updateThrownGrenades(dt);
     this.updateAcidProjectiles(worldDt);
     this.updateThrownProjectiles(worldDt);
+    this.updateShockwaves(worldDt);
+    this.updateMudGlobs(worldDt);
+    if (this.blindTimer > 0) this.blindTimer = Math.max(0, this.blindTimer - worldDt);
+    if (this.blindTextT > 0) this.blindTextT = Math.max(0, this.blindTextT - worldDt);
+    if (this.screamSoundT > 0) this.screamSoundT = Math.max(0, this.screamSoundT - worldDt);
 
     // where the player stood before this frame moved them (input, current, update): fences and deep water test against it
     const stepX0 = this.player.x;
@@ -9169,6 +9194,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.terrain.delta && this.hunger < 25) this.player.aimAngle += Math.sin(this.runClock * 3.1) * 0.05 * ((25 - this.hunger) / 25);
       if (this.resolve === 'HOANG') this.player.aimAngle += Math.sin(this.runClock * 17) * Math.cos(this.runClock * 5.7) * 0.16;
       if (this.fear > 65) this.player.aimAngle += Math.sin(this.runClock * 11) * Math.cos(this.runClock * 7.3) * 0.12 * ((this.fear - 65) / 35);
+      // Mech 17-26: Kẻ Mù — mờ mắt thì ngắm rung mạnh, khó bắn trúng.
+      if (this.blindTimer > 0) this.player.aimAngle += Math.sin(this.runClock * 13) * Math.cos(this.runClock * 8.1) * 0.22;
     }
 
     const prevWave = this.spawner.currentWave;
@@ -9695,7 +9722,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             zdmg = Math.round(zdmg * frame.bonusDmgBelowHp.value);
           }
         }
-        z.takeDamage(zdmg, angle, 360);
+        // Mech 17-26: đạn xuyên (railgun) đi xuyên khiên Kẻ Khiên.
+        z.takeDamage(zdmg, angle, 360, false, { bypassShield: true });
         if (frameId) {
           z.lastGunFrameId = frameId;
           z.lastGunHitAtMs = performance.now();
@@ -17749,6 +17777,58 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
   }
 
+  /** Mech 17-26: Kẻ Quật — sóng xung kích nở 30 -> 260 (320 u/s). Vành
+   * sóng (±24) chạm người chơi thì gây 22 sát thương + hất văng, chỉ 1 lần
+   * mỗi sóng. Đang trên ghe/xuồng (inSkiff) thì sóng trượt qua không trúng. */
+  private updateShockwaves(dt: number) {
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const w = this.shockwaves[i];
+      w.radius += 320 * dt;
+      if (!w.hitPlayer && !this.player.inSkiff && !this.player.isDead) {
+        const d = MathUtils.distance(w.x, w.y, this.player.x, this.player.y);
+        if (Math.abs(d - w.radius) <= 24 + this.player.radius) {
+          w.hitPlayer = true;
+          if (this.player.takeDamage(w.damage)) {
+            this.lastHitBy = 'sóng xung kích';
+            this.sound.playPlayerHurt();
+            this.addShake(8);
+            const kbA = Math.atan2(this.player.y - w.y, this.player.x - w.x);
+            this.player.velX += Math.cos(kbA) * 260;
+            this.player.velY += Math.sin(kbA) * 260;
+            this.particles.spawnFloatingText(`-${w.damage}`, this.player.x, this.player.y - 24, '#d6a35c', 14, 'dmg');
+          }
+        }
+      }
+      if (w.radius >= 260) this.shockwaves.splice(i, 1);
+    }
+  }
+
+  /** Mech 17-26: Kẻ Mù — cục bùn bay vòng cung tới điểm rơi (0,7s). Chạm
+   * đất: người chơi trong 80 thì mờ mắt 2,5s (blindTimer). Đứng xa điểm
+   * rơi thì né được hoàn toàn. */
+  private updateMudGlobs(dt: number) {
+    for (let i = this.mudGlobs.length - 1; i >= 0; i--) {
+      const m = this.mudGlobs[i];
+      m.elapsed += dt;
+      const k = Math.min(1, m.elapsed / m.flightTime);
+      m.x = MathUtils.lerp(m.startX, m.targetX, k);
+      m.y = MathUtils.lerp(m.startY, m.targetY, k);
+      if (k >= 1) {
+        const d = MathUtils.distance(m.targetX, m.targetY, this.player.x, this.player.y);
+        if (d <= 80 && !this.player.isDead) {
+          this.blindTimer = 2.5;
+          if (this.blindTextT <= 0) {
+            this.blindTextT = 1.5;
+            this.particles.spawnFloatingText('MẮT DÍNH BÙN!', this.player.x, this.player.y - 30, '#9a7550', 13);
+          }
+          this.sound.playSplashBig(0.4);
+        }
+        this.particles.spawnFloatingText('bẹp', m.targetX, m.targetY - 10, '#9a7550', 10);
+        this.mudGlobs.splice(i, 1);
+      }
+    }
+  }
+
   private updateTurrets() {
     for (const t of this.terrain.turrets) {
       if (t.fireCooldown > 0) continue;
@@ -17905,6 +17985,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         z.speedMultiplier *= z.slowMult;
       } else {
         z.slowMult = 1;
+      }
+      // Mech 17-26: Kẻ Gào — bầy được gào tăng tốc 35% trong 4s (rageTimer
+      // do SCREAMER set). speedMultiplier reset ve 1,0 cuoi Zombie.update
+      // nen buff nay phai ap o Game nhu trapSlow/slowTimer.
+      if (z.rageTimer > 0) {
+        z.rageTimer -= dt;
+        z.speedMultiplier *= 1.35;
       }
       // Huong C phase 2: dot lua/doc tru theo thoi gian (tick 0,25s; kill
       // do dot van tinh XP cho khung nho lastGunFrameId con trong 5s).
@@ -18127,6 +18214,97 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.particles.spawnFloatingText('GỌI HỒN!', z.x, z.y - 26, '#e879f9', 12);
       }
 
+      // Mech 17-26: Kẻ Hút — hút 6 HP/tick, hồi lại cho chính nó (không quá
+      // max). Hiện text đỏ "-6 HÚT MÁU" trên người chơi mỗi giây.
+      if (action.leechDrain && !this.player.isDead) {
+        if (this.player.takeDamage(action.leechDrain)) {
+          this.lastHitBy = 'kẻ hút máu';
+          this.sound.playPlayerHurt();
+          z.health = Math.min(z.config.maxHealth, z.health + action.leechDrain);
+          z.leechDrained += action.leechDrain;
+          this.particles.spawnFloatingText(`-${action.leechDrain} HÚT MÁU`, this.player.x, this.player.y - 30, '#ef4444', 13, 'dmg');
+        }
+      }
+      // Mech 17-26: Kẻ Hút hút no (40 HP) thì tự rớt ra.
+      if (action.leechSated) {
+        this.particles.spawnFloatingText('KẺ HÚT NO, RỚT RA!', this.player.x, this.player.y - 30, '#ef4444', 12);
+      }
+      // Mech 17-26: Kẻ Quật đập xuống — tạo sóng xung kích nở từ tâm đập.
+      if (action.slamWave) {
+        this.shockwaves.push({
+          id: this.nextShockwaveId++,
+          x: action.slamWave.x,
+          y: action.slamWave.y,
+          radius: 30,
+          hitPlayer: false,
+          damage: this.zombieHitDamage(22),
+        });
+        this.sound.playSlam();
+        this.addShake(6);
+        this.particles.spawnDirtBurst(action.slamWave.x, action.slamWave.y);
+      }
+      // Mech 17-26: Kẻ Mù phun bùn — cục bùn bay vòng cung tới chỗ người
+      // chơi đứng lúc phun (0,7s). Âm whoosh báo trước như Kẻ Ném.
+      if (action.blinderTargets) {
+        this.sound.playThrowWhoosh();
+        for (const st of action.blinderTargets) {
+          this.mudGlobs.push({
+            id: this.nextMudGlobId++,
+            x: z.x,
+            y: z.y,
+            startX: z.x,
+            startY: z.y,
+            targetX: st.x,
+            targetY: st.y,
+            elapsed: 0,
+            flightTime: 0.7,
+          });
+        }
+      }
+      // Mech 17-26: Kẻ Gào gào xong — choáng người chơi 1s + zombie trong
+      // 320 quanh nó được tăng tốc 35% trong 4s. Âm playScream, tối đa
+      // 1 tiếng/0,8s cho cả bầy.
+      if (action.scream) {
+        this.player.stunTimer = 1;
+        this.particles.spawnFloatingText('CHOÁNG!', this.player.x, this.player.y - 30, '#e879f9', 14);
+        if (this.screamSoundT <= 0) {
+          this.sound.playScream();
+          this.screamSoundT = 0.8;
+        }
+        this.addShake(5);
+        if (this.glCompositor) this.glCompositor.addShockwave(z.x, z.y, 0.9);
+        for (const other of this.zombies) {
+          if (other.isDead || other === z) continue;
+          if (MathUtils.distance(z.x, z.y, other.x, other.y) <= 320) other.rageTimer = 4;
+        }
+      }
+      // Mech 17-26: Kẻ Giả vừa lộ hình — cue âm + text + hạt.
+      if (z.mimicRevealFx) {
+        z.mimicRevealFx = false;
+        this.sound.playCryoShatter();
+        this.particles.spawnFloatingText('KẺ GIẢ LỘ HÌNH!', z.x, z.y - 30, '#eaffb0', 13);
+        this.particles.spawnDirtBurst(z.x, z.y);
+      }
+      // Mech 17-26: Kẻ Khiên vừa vỡ khiên — cue âm + text + tia lửa.
+      if (z.shieldBreakFx) {
+        z.shieldBreakFx = false;
+        this.sound.playCryoShatter();
+        this.particles.spawnFloatingText('VỠ KHIÊN!', z.x, z.y - 30, '#f59e0b', 13);
+        this.particles.spawnSparks(z.x, z.y, 10);
+      }
+      // Mech 17-26: Kẻ Khiên vừa chặn 1 phát đạn — tia lửa + text (throttle
+      // 0,8s trong zombie.ts, tránh spam).
+      if (z.shieldBlockFx) {
+        z.shieldBlockFx = false;
+        this.particles.spawnSparks(z.x, z.y - 10, 6);
+        this.particles.spawnFloatingText('KHÔNG XUYÊN', z.x, z.y - 30, '#f59e0b', 11);
+      }
+      // Mech 17-26: Kẻ Giáp vừa bị đánh trúng sau lưng — text 1 lần/con.
+      if (z.weakHitFx) {
+        z.weakHitFx = false;
+        this.particles.spawnFloatingText('ĐIỂM YẾU!', z.x, z.y - 30, '#ffd27a', 13);
+      }
+
       for (const bar of this.terrain.barricades) {
         if (!bar.isDestroyed && !(z.type === ZombieType.CLIMBER && z.climbing) && z.type !== ZombieType.WISP && MathUtils.resolveCircleRect(z, bar)) {
           if (z.canAttack()) {
@@ -18179,14 +18357,30 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.particles.spawnFloatingText('⚡ ĐỠ ĐÒN!', this.player.x, this.player.y - 34, '#2de2e6', 15);
           if (z.isDead) this.onZombieKilled(z);
         } else if (z.canAttack()) {
-          z.onAttack();
-          if (this.player.takeDamage(this.zombieHitDamage(z.config.damage))) {
-            this.lastHitBy = z.config.name;
+          // Mech 17-26: Kẻ Hút đang bám thì chỉ hút máu (drain ở trên),
+          // không cắn thêm.
+          if (z.type === ZombieType.LEECHER && z.v3Mode === 1) {
+            z.onAttack();
+          } else if (z.type === ZombieType.LEECHER && z.v3Mode === 0 && z.v3Cooldown <= 0) {
+            // Mech 17-26: Kẻ Hút chạm người chơi thì BÁM vào (thay cho cắn
+            // thường) — hút 6 HP/giây cho tới khi bị đánh văng hoặc hút no.
+            // Không bám lại trong 4s sau khi rớt (v3Cooldown).
+            z.onAttack();
+            z.v3Mode = 1;
+            z.leechDrained = 0;
+            z.leechTickT = 0;
+            this.particles.spawnFloatingText('KẺ HÚT BÁM VÀO!', this.player.x, this.player.y - 30, '#ef4444', 13);
             this.sound.playPlayerHurt();
-            this.addShake(8);
-            this.particles.spawnBloodSpurt(this.player.x, this.player.y, z.angle, 12);
-            if (z.affix === 'VAMPIRIC') {
-              z.health = Math.min(z.maxHealth, z.health + 25);
+          } else {
+            z.onAttack();
+            if (this.player.takeDamage(this.zombieHitDamage(z.config.damage))) {
+              this.lastHitBy = z.config.name;
+              this.sound.playPlayerHurt();
+              this.addShake(8);
+              this.particles.spawnBloodSpurt(this.player.x, this.player.y, z.angle, 12);
+              if (z.affix === 'VAMPIRIC') {
+                z.health = Math.min(z.maxHealth, z.health + 25);
+              }
             }
           }
         }
@@ -19110,6 +19304,26 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.updateMusicState();
     }
 
+    // Mech 17-26: Kẻ Phình chết thì vỡ ra 2–3 Kẻ Lết con (WALKER nhỏ, scale
+    // 0,85) ngay tại chỗ, có emergeTimer 0,5s. Tôn trọng cap 180 zombie.
+    // splitDone chống gọi 2 lần (onZombieKilled có thể bị gọi lặp).
+    if (z.type === ZombieType.BLOATER && !z.splitDone) {
+      z.splitDone = true;
+      const count = 2 + Math.floor(Math.random() * 2);
+      let spawned = 0;
+      for (let m = 0; m < count && this.zombies.length < 180; m++) {
+        const minion = this.spawner.spawnWalkerNear(z.x, z.y);
+        minion.emergeTimer = 0.5;
+        this.zombies.push(minion);
+        spawned++;
+      }
+      if (spawned > 0) {
+        this.particles.spawnSplash(z.x, z.y, 60);
+        this.particles.spawnFloatingText('VỠ RA!', z.x, z.y - 30, '#2a6a72', 13);
+        this.sound.playSplashBig(0.5);
+      }
+    }
+
     // GĐ4: Ấn May đang đeo — tỉ lệ rơi đồ tốt +15 điểm phần trăm (audit 2.11)
     const mayBonus = isRogueCharmEquipped(this.meta.data.meta, 'BUA_MAY') ? 0.15 : 0;
     this.spawner.rollDrop(
@@ -19174,7 +19388,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const falloff = Math.max(0.25, 1 - dist / radius);
         const finalDmg = Math.floor(damage * falloff * this.adaptMult(z, 'BLAST'));
         const angle = MathUtils.angle(x, y, z.x, z.y);
-        z.takeDamage(finalDmg, angle, 420 * falloff);
+        // Mech 17-26: nổ/lựu đi xuyên khiên Kẻ Khiên (bypassShield) — nổ
+        // không có "mặt trước" để chặn.
+        z.takeDamage(finalDmg, angle, 420 * falloff, false, { bypassShield: true });
         // Huong C phase 2: kill do no (dan no / no phu) tinh XP cho khung.
         if (frameId) {
           z.lastGunFrameId = frameId;
@@ -20691,6 +20907,37 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ctx.fillRect(Math.round(t.x * 0.5) * 2 - 2, Math.round(t.y * 0.5) * 2 - h - 2, 4, 4);
     }
 
+    // Mech 17-26: Kẻ Quật — sóng xung kích: 2 vành tròn nở (đỏ cam, ellipse
+    // dẹt 0,5 như vòng aura), mờ dần khi lan xa.
+    for (const w of this.shockwaves) {
+      const fade = 1 - w.radius / 260;
+      ctx.save();
+      ctx.translate(w.x, w.y);
+      ctx.globalAlpha = 0.25 + 0.55 * fade;
+      ctx.strokeStyle = '#d94a38';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, w.radius, w.radius * 0.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 0.2 + 0.3 * fade;
+      ctx.strokeStyle = '#ff7a33';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, Math.max(4, w.radius - 14), Math.max(2, (w.radius - 14) * 0.5), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Mech 17-26: Kẻ Mù — cục bùn bay vòng cung (viên nâu đậm, to hơn đá ném).
+    for (const m of this.mudGlobs) {
+      const k = Math.min(1, m.elapsed / m.flightTime);
+      const h = Math.round(Math.sin(k * Math.PI) * 19) * 2;
+      ctx.fillStyle = '#5a4028';
+      ctx.fillRect(Math.round(m.x * 0.5) * 2 - 5, Math.round(m.y * 0.5) * 2 - h - 5, 10, 10);
+      ctx.fillStyle = '#3a2a18';
+      ctx.fillRect(Math.round(m.x * 0.5) * 2 - 2, Math.round(m.y * 0.5) * 2 - h - 2, 5, 5);
+    }
+
     this.wildlife.render(ctx, this.runClock);
     // NPC/POI P2: sap hang ve truoc dan lang (vat nam tren mat dat).
     this.renderStall(ctx);
@@ -21846,6 +22093,26 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           ctx.fillRect(0, virtH - barH, virtW, barH);
         }
       }
+    }
+
+    // Mech 17-26: Kẻ Mù — overlay bùn mờ mắt: viền nâu tối + vết bùn loang
+    // ở 4 góc, mờ dần khi blindTimer sắp hết. Vẽ sau vignette, trước
+    // presentScene để phủ lên toàn bộ cảnh.
+    if (this.blindTimer > 0) {
+      const bA = Math.min(1, this.blindTimer / 0.6);
+      const grad = ctx.createRadialGradient(virtW / 2, virtH / 2, virtH * 0.18, virtW / 2, virtH / 2, virtH * 0.75);
+      grad.addColorStop(0, 'rgba(58, 42, 24, 0)');
+      grad.addColorStop(0.6, `rgba(58, 42, 24, ${0.45 * bA})`);
+      grad.addColorStop(1, `rgba(42, 28, 16, ${0.85 * bA})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, virtW, virtH);
+      ctx.fillStyle = `rgba(90, 64, 40, ${0.5 * bA})`;
+      const blobR = virtH * 0.16;
+      ctx.beginPath(); ctx.arc(virtW * 0.06, virtH * 0.08, blobR, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(virtW * 0.94, virtH * 0.1, blobR * 1.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(virtW * 0.04, virtH * 0.92, blobR * 1.1, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(virtW * 0.95, virtH * 0.9, blobR * 0.9, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(virtW * 0.5, virtH * 0.02, blobR * 0.7, 0, Math.PI * 2); ctx.fill();
     }
 
     this.presentScene(useGl);

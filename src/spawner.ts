@@ -243,6 +243,15 @@ export class WaveSpawner {
     return new Zombie(this.nextZombieId++, sx, sy, ZombieType.RUNNER, 0.85);
   }
 
+  /** Mech 17-26: Kẻ Phình vỡ ra Kẻ Lết con — như spawnMinionNear nhưng
+   * sinh WALKER (Kẻ Lết) thay vì RUNNER. */
+  spawnWalkerNear(x: number, y: number): Zombie {
+    const angle = Math.random() * Math.PI * 2;
+    const sx = MathUtils.clamp(x + Math.cos(angle) * 42, 80, this.arenaWidth - 80);
+    const sy = MathUtils.clamp(y + Math.sin(angle) * 42, 80, this.arenaHeight - 80);
+    return new Zombie(this.nextZombieId++, sx, sy, ZombieType.WALKER, 0.85);
+  }
+
   private pickSpawnPosition(playerPos: { x: number; y: number }): { x: number; y: number } {
     const custom = this.spawnPicker?.(playerPos);
     if (custom) return custom;

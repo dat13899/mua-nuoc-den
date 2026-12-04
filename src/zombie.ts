@@ -236,7 +236,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.LEECHER]: {
     type: ZombieType.LEECHER,
     name: 'Kẻ Hút',
-    description: 'Bám vào người chơi hoặc dân, hút máu hồi cho chính nó — để lâu nó to ra. Bắn rụng trước khi nó hút đầy.',
+    description: 'Bám chặt vào người chơi, hút 6 máu/giây và hồi lại cho nó; hút đủ 40 thì tự rớt (no). Đánh trúng lúc đang bám là nó văng ra ngay.',
     maxHealth: 75,
     speed: 110,
     damage: 16,
@@ -251,7 +251,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.SLAMMER]: {
     type: ZombieType.SLAMMER,
     name: 'Kẻ Quật',
-    description: 'Hai tay to như chày, đập xuống đất tạo sóng xung kích lan ra. Đứng xa, hoặc trèo lên ghe lúc sóng tới.',
+    description: 'Tới gần thì giơ tay 0,5s rồi đập xuống, sóng xung kích lan tới 260. Thấy vòng đỏ thì chạy ra xa, lội lên ghe/xuồng, hoặc lướt qua sóng lúc nó tới.',
     maxHealth: 220,
     speed: 95,
     damage: 30,
@@ -266,7 +266,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.BLINDER]: {
     type: ZombieType.BLINDER,
     name: 'Kẻ Mù',
-    description: 'Không có mắt, phun bùn đen làm mờ tầm nhìn một lúc. Giết nhanh, hoặc lùi ra khỏi đám bùn rồi bắn tiếp.',
+    description: 'Phun bùn đen từ xa (130–420); dính bùn thì mờ mắt 2,5s, ngắm lệch. Né cục bùn lúc nó bay tới, hoặc giết nhanh trước khi nó phun.',
     maxHealth: 70,
     speed: 100,
     damage: 14,
@@ -281,7 +281,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.SCREAMER]: {
     type: ZombieType.SCREAMER,
     name: 'Kẻ Gào',
-    description: 'Hít sâu rồi gào, làm choáng 1 giây và tăng tốc cả bầy xung quanh. Thấy nó hít hơi thì bắn ngắt ngay.',
+    description: 'Hít hơi 0,6s rồi gào: choáng bạn 1 giây + bầy gần đó chạy nhanh hơn 35% trong 4 giây. Bắn trúng lúc nó đang hít hơi là ngắt được.',
     maxHealth: 85,
     speed: 115,
     damage: 12,
@@ -296,7 +296,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.MENDER]: {
     type: ZombieType.MENDER,
     name: 'Kẻ Hồi',
-    description: 'Đứng sau hồi máu cho quái xung quanh. Thấy bầy khó chết thì tìm nó mà giết đầu.',
+    description: 'Đứng sau hồi 8% máu/giây cho quái trong vòng 130 (vòng xanh lá). Thấy bầy khó chết thì tìm nó mà giết đầu — nó đứng xa, ít lao lên.',
     maxHealth: 95,
     speed: 90,
     damage: 10,
@@ -311,7 +311,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.BLOATER]: {
     type: ZombieType.BLOATER,
     name: 'Kẻ Phình',
-    description: 'Bụng căng nước, chậm chạp. Chết vỡ ra 2–3 Kẻ Lết con — bắn từ xa, đừng để nó tới sát mới giết.',
+    description: 'Bụng căng nước, chậm chạp. Chết thì vỡ ra 2–3 Kẻ Lết con ngay tại chỗ — bắn từ xa, đừng để nó vỡ sát tường.',
     maxHealth: 170,
     speed: 70,
     damage: 18,
@@ -326,7 +326,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.SHIELDER]: {
     type: ZombieType.SHIELDER,
     name: 'Kẻ Khiên',
-    description: 'Khiên bùn chặn đạn thường phía trước. Vòng sang hông, hoặc dùng lựu/đạn nổ.',
+    description: 'Khiên bùn 120 máu chặn đạn thường từ phía trước. Vòng sang hông, dùng lựu/đạn nổ, hoặc đạn xuyên (railgun) — khiên vỡ thì hết chặn.',
     maxHealth: 220,
     speed: 85,
     damage: 20,
@@ -341,7 +341,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.DRUMMER]: {
     type: ZombieType.DRUMMER,
     name: 'Kẻ Trống',
-    description: 'Gõ trống bụng, bầy xung quanh chạy nhanh hơn. Giết nó trước.',
+    description: 'Gõ trống bụng, quái trong vòng 180 chạy nhanh hơn 35% (vòng cam). Nghe tiếng trống thì lần theo mà giết nó trước.',
     maxHealth: 95,
     speed: 105,
     damage: 14,
@@ -356,7 +356,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.SHELLBACK]: {
     type: ZombieType.SHELLBACK,
     name: 'Kẻ Giáp',
-    description: 'Đạn thường nảy ra phía trước. Điểm yếu là khe hở sau lưng.',
+    description: 'Mai cứng trước/sườn chỉ chịu 35% sát thương; khe hở sau lưng (đốm vàng sáng) chịu gấp đôi. Vòng ra sau mà bắn.',
     maxHealth: 280,
     speed: 88,
     damage: 24,
@@ -371,7 +371,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.MIMIC]: {
     type: ZombieType.MIMIC,
     name: 'Kẻ Giả',
-    description: 'Giả thùng tiếp tế, dân kêu cứu — tới gần mới lộ hình. Để ý thùng có khe mắt phát sáng.',
+    description: 'Giả làm thùng gỗ đứng yên — tới gần (130) hoặc bị bắn trúng mới lộ hình. Để ý thùng có 2 khe mắt phát sáng.',
     maxHealth: 85,
     speed: 110,
     damage: 18,
@@ -414,6 +414,17 @@ export interface ZombieActionResult {
   /** R-A#3: Kẻ Lặn/Chui lặn xuống hoặc trồi lên gần người chơi (<400 world)
    * — Game phát cue âm thanh playSplashBig (tối đa 1 tiếng/1,5s cho cả bầy). */
   diveCue?: boolean;
+  /** Mech 17-26 (dot 2): Kẻ Hút — HP hút được trong tick này (Game trừ vào
+   * người chơi + hồi cho chính nó). */
+  leechDrain?: number;
+  /** Mech 17-26: Kẻ Hút đã hút no (đủ 40 HP) thì tự rớt ra — Game hiện text. */
+  leechSated?: boolean;
+  /** Mech 17-26: Kẻ Quật vừa đập xuống — Game tạo sóng xung kích tại điểm này. */
+  slamWave?: { x: number; y: number };
+  /** Mech 17-26: Kẻ Mù vừa phun bùn — Game tạo cục bùn bay tới điểm này. */
+  blinderTargets?: { x: number; y: number }[];
+  /** Mech 17-26: Kẻ Gào vừa gào xong — Game choáng người chơi + tăng tốc bầy gần đó. */
+  scream?: { x: number; y: number };
 }
 
 /** Audit5 B#10: mau mat dem theo loai — ban dem nhan loai quai bang mau mat, khong chi thay bong den */
@@ -571,6 +582,33 @@ export class Zombie {
   chargeState: 0 | 1 | 2 = 0;
   /** V3: Ma Da dang keo nguoi choi. */
   grabbing: boolean = false;
+  /** Mech 17-26: Kẻ Hút — tổng HP đã hút trong lần bám này (đủ 40 thì tự rớt, no). */
+  leechDrained: number = 0;
+  /** Mech 17-26: Kẻ Hút — tích lũy để hút theo tick 1s (6 HP/tick). */
+  leechTickT: number = 0;
+  /** Mech 17-26: Kẻ Giả — còn đang giả làm thùng gỗ (true) hay đã lộ hình (false). */
+  disguised: boolean = false;
+  /** Mech 17-26: Kẻ Giả vừa lộ hình — Game phát cue (âm + text), rồi reset. */
+  mimicRevealFx: boolean = false;
+  /** Mech 17-26: Kẻ Khiên — HP khiên còn lại (0 = đã vỡ, không chặn nữa). */
+  shieldHp: number = 0;
+  /** Mech 17-26: Kẻ Khiên — HP khiên tối đa (để vẽ khiên nứt khi yếu). */
+  shieldMax: number = 0;
+  /** Mech 17-26: Kẻ Khiên vừa vỡ khiên — Game phát cue, rồi reset. */
+  shieldBreakFx: boolean = false;
+  /** Mech 17-26: Kẻ Khiên vừa chặn 1 phát đạn — Game vẽ tia lửa, rồi reset. */
+  shieldBlockFx: boolean = false;
+  /** Mech 17-26: Kẻ Khiên — hồi chiêu hiện text "KHÔNG XUYÊN" (chống spam). */
+  shieldBlockTextT: number = 0;
+  /** Mech 17-26: Kẻ Giáp — đã hiện text "ĐIỂM YẾU!" lần nào chưa (chỉ 1 lần/con). */
+  weakPointShown: boolean = false;
+  /** Mech 17-26: Kẻ Giáp vừa bị đánh trúng sau lưng — Game hiện text, rồi reset. */
+  weakHitFx: boolean = false;
+  /** Mech 17-26: Kẻ Gào — thời gian còn lại được tăng tốc (bầy gào xong). */
+  rageTimer: number = 0;
+  /** Mech 17-26: Kẻ Phình — đã vỡ ra Kẻ Lết con chưa (onZombieKilled có
+   * thể bị gọi lặp từ nhiều nguồn sát thương, chỉ vỡ 1 lần). */
+  splitDone: boolean = false;
 
   bossState: 'CHASE' | 'TELEGRAPH' | 'CHARGE' | 'WINDUP' = 'CHASE';
   /** A#4: 5 diem ban cua volley OVERLORD — chot luc vao WINDUP de ve tia bao truoc. */
@@ -630,6 +668,19 @@ export class Zombie {
     // ngoai toc + aura, nen khong co gi khac de giu lai cho RUNNER.)
     this.baseSpeed = affix === 'SHOCK' && type !== ZombieType.RUNNER ? this.config.speed * 1.2 : this.config.speed;
     this.currentSpeed = this.baseSpeed;
+    // Mech 17-26: Kẻ Hồi (MENDER) luôn có vòng hồi máu, Kẻ Trống (DRUMMER)
+    // luôn có vòng tăng tốc — dùng chung cờ healer/drummer đã có sẵn (aura ở
+    // game.ts, vòng vẽ ở game.ts + render()). Không cộng thêm HP như cờ
+    // ngẫu nhiên lúc spawn (game.ts:9186 chỉ cộng HP cho cờ ngẫu nhiên).
+    if (type === ZombieType.MENDER) this.healer = true;
+    if (type === ZombieType.DRUMMER) this.drummer = true;
+    // Mech 17-26: Kẻ Giả (MIMIC) sinh ra đã giả làm thùng gỗ.
+    if (type === ZombieType.MIMIC) this.disguised = true;
+    // Mech 17-26: Kẻ Khiên (SHIELDER) sinh ra đã có khiên bùn 120 HP.
+    if (type === ZombieType.SHIELDER) {
+      this.shieldMax = 120;
+      this.shieldHp = 120;
+    }
     if (type === ZombieType.SUMMONER || (type === ZombieType.BOSS && bossVariant === 'OVERLORD')) {
       this.tendrilChain = new VerletChain(5, 8.5, 0.85);
       this.tendrilChain.reset(x, y, Math.PI);
@@ -643,6 +694,9 @@ export class Zombie {
 
   getDisplayName(): string {
     if (this.folk) return FOLK[this.folk.id].name;
+    // Mech 17-26: Kẻ Hồi / Kẻ Trống (loại thật) hiện tên loại, không hiện tên
+    // cờ ngẫu nhiên — cờ healer/drummer của 2 loại này luôn bật từ constructor.
+    if (this.type === ZombieType.MENDER || this.type === ZombieType.DRUMMER) return this.config.name;
     if (this.healer) return 'BÀ ĐỒNG CHỮA THƯƠNG';
     if (this.drummer) return 'KẺ ĐÁNH TRỐNG';
     if (this.type === ZombieType.BOSS) {
@@ -693,6 +747,7 @@ export class Zombie {
     const result: ZombieActionResult = {};
     if (this.isDead) return result;
     if (this.specialTimer > 0) this.specialTimer = Math.max(0, this.specialTimer - dt);
+    if (this.shieldBlockTextT > 0) this.shieldBlockTextT = Math.max(0, this.shieldBlockTextT - dt);
 
     if (this.attackCooldown > 0) this.attackCooldown -= dt;
     if (this.attackAnimTimer > 0) this.attackAnimTimer = Math.max(0, this.attackAnimTimer - dt);
@@ -1001,6 +1056,114 @@ export class Zombie {
       }
     }
 
+    // Mech 17-26: Kẻ Hút — đang bám thì dính chặt vào người chơi, hút 6 HP/s
+    // (tick 1s, Game trừ máu + hồi cho chính nó); hút đủ 40 HP thì tự rớt
+    // (no). Đánh trúng lúc đang bám thì nó văng ra (xem takeDamage).
+    // Bám vào bằng đòn cận chiến ở game.ts (thay cho cắn thường).
+    if (this.type === ZombieType.LEECHER) {
+      if (this.v3Mode === 1) {
+        const offA = (this.id % 8) * (Math.PI / 4);
+        this.x = playerPos.x + Math.cos(offA) * 14;
+        this.y = playerPos.y + Math.sin(offA) * 14;
+        this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+        this.speedMultiplier = 1.0;
+        this.specialTimer = Math.max(this.specialTimer, 0.3);
+        this.leechTickT += dt * freezeFactor;
+        if (this.leechTickT >= 1) {
+          this.leechTickT = 0;
+          result.leechDrain = 6;
+        }
+        if (this.leechDrained >= 40) {
+          this.v3Mode = 0;
+          this.leechDrained = 0;
+          this.v3Cooldown = 4;
+          result.leechSated = true;
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+    }
+
+    // Mech 17-26: Kẻ Quật — tới gần (160) thì giơ tay 0,5s (đứng yên, vòng
+    // đỏ báo trước) rồi đập xuống, Game tạo sóng xung kích lan tới 260.
+    if (this.type === ZombieType.SLAMMER) {
+      if (this.v3Mode === 1) {
+        this.v3Timer -= dt * freezeFactor;
+        this.speedMultiplier = 1.0;
+        this.specialTimer = Math.max(this.specialTimer, 0.3);
+        this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+        if (this.v3Timer <= 0) {
+          this.v3Mode = 0;
+          this.v3Cooldown = 6;
+          result.slamWave = { x: this.x, y: this.y };
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 160 && hasLOS) {
+        this.v3Mode = 1;
+        this.v3Timer = 0.5;
+        this.attackAnimTimer = 0.5;
+      }
+    }
+
+    // Mech 17-26: Kẻ Mù — phun bùn từ xa (như SPITTER, tầm 130–420), cục
+    // bùn rơi trúng người chơi thì mờ mắt 2,5s (Game tạo cục bùn bay).
+    // Đêm tắt mắt đã có từ đợt redraw (eyes rỗng, renderNightGlow bỏ qua).
+    // DỪNG LẠI NGẮM khi đã vào tầm phun: forwardWeight KHÔNG giảm tốc độ
+    // thật (moveDir được normalize lại sau đó), nên giảm trực tiếp
+    // speedMultiplier — không thì nó lao vào sát trong 2s, chưa kịp phun
+    // (hồi chiêu 2,2s, tầm tối thiểu 130) đã tới sát rồi không bao giờ phun.
+    if (this.type === ZombieType.BLINDER) {
+      if (distToPlayer >= 130 && distToPlayer <= 420 && hasLOS) {
+        this.speedMultiplier *= 0.2;
+      }
+      this.spitCooldown -= dt * freezeFactor;
+      if (this.spitCooldown <= 0 && distToPlayer >= 130 && distToPlayer <= 420 && hasLOS) {
+        this.spitCooldown = 4.0;
+        this.attackAnimTimer = 0.42;
+        this.specialTimer = Math.max(this.specialTimer, 0.3);
+        result.blinderTargets = [{ x: playerPos.x, y: playerPos.y }];
+      }
+    }
+
+    // Mech 17-26: Kẻ Gào — thấy người chơi (420, có LOS) thì hít hơi 0,6s
+    // (đứng yên, pose special) rồi gào: choáng người chơi 1s + tăng tốc bầy
+    // gần đó. Bắn trúng lúc đang hít hơi thì ngắt được (xem takeDamage).
+    if (this.type === ZombieType.SCREAMER) {
+      if (this.v3Mode === 1) {
+        this.v3Timer -= dt * freezeFactor;
+        this.speedMultiplier = 1.0;
+        this.specialTimer = Math.max(this.specialTimer, 0.3);
+        this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+        if (this.v3Timer <= 0) {
+          this.v3Mode = 0;
+          this.v3Cooldown = 7;
+          result.scream = { x: this.x, y: this.y };
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 420 && hasLOS) {
+        this.v3Mode = 1;
+        this.v3Timer = 0.6;
+        this.attackAnimTimer = 0.6;
+      }
+    }
+
+    // Mech 17-26: Kẻ Giả — đang giả thùng thì đứng yên, không đi không đánh.
+    // Người chơi tới gần (130) thì lộ hình. Bị bắn trúng cũng lộ (takeDamage).
+    if (this.type === ZombieType.MIMIC && this.disguised) {
+      this.speedMultiplier = 1.0;
+      if (distToPlayer < 130) {
+        this.disguised = false;
+        this.mimicRevealFx = true;
+        this.attackAnimTimer = 0.42;
+        this.specialTimer = Math.max(this.specialTimer, 0.6);
+      }
+      return result;
+    }
+
     // Separation force
     let sepX = 0;
     let sepY = 0;
@@ -1027,7 +1190,12 @@ export class Zombie {
     }
 
     let forwardWeight = 1.0;
-    if ((this.type === ZombieType.SPITTER || this.type === ZombieType.SUMMONER || this.type === ZombieType.THROWER) && distToPlayer < 270 && hasLOS) {
+    // Mech 17-26: Kẻ Hồi đứng sau hồi máu cho bầy — giữ khoảng cách như
+    // SPITTER/SUMMONER/THROWER, đừng lao lên tuyến đầu.
+    // Mech 17-26: Kẻ Mù cũng giữ khoảng cách (phun bùn từ xa 130–420) —
+    // không thì nó lao thẳng vào người chơi trong 2s, chưa kịp phun đã tới
+    // sát (tầm phun tối thiểu 130) rồi không bao giờ phun được.
+    if ((this.type === ZombieType.SPITTER || this.type === ZombieType.SUMMONER || this.type === ZombieType.THROWER || this.type === ZombieType.MENDER || this.type === ZombieType.BLINDER) && distToPlayer < 270 && hasLOS) {
       forwardWeight = 0.22;
     }
 
@@ -1102,11 +1270,50 @@ export class Zombie {
     this.knockbackY += Math.sin(angle) * force * resistance;
   }
 
-  takeDamage(amount: number, hitAngle?: number, knockbackForce: number = 0, knockbackBypass: boolean = false): boolean {
+  takeDamage(amount: number, hitAngle?: number, knockbackForce: number = 0, knockbackBypass: boolean = false, opts?: { bypassShield?: boolean }): boolean {
     if (this.isDead) return false;
 
     if (this.untargetable) return false;
     amount *= this.dmgTakenMult;
+    // Mech 17-26: huong don — hitAngle la huong BAY cua don (dan/beam/no).
+    // Don bay cung huong zombie dang quay (diff ~ 0) = danh tu SAU LUNG;
+    // don bay nguoc huong (diff ~ PI) = danh TRUC DIEN.
+    let hitDiff: number | null = null;
+    if (hitAngle !== undefined) {
+      hitDiff = hitAngle - this.angle;
+      while (hitDiff > Math.PI) hitDiff -= Math.PI * 2;
+      while (hitDiff < -Math.PI) hitDiff += Math.PI * 2;
+    }
+    // Mech 17-26: Kẻ Khiên — khiên bùn chặn đòn có hướng từ TRƯỚC (>120°).
+    // Nổ/lựu/đạn xuyên (bypassShield) đi xuyên khiên; dot/lửa (không có
+    // hitAngle) cũng không bị chặn. Sát thương thừa tràn qua khiên vào người.
+    if (this.type === ZombieType.SHIELDER && this.shieldHp > 0 && hitDiff !== null && Math.abs(hitDiff) > (2 * Math.PI) / 3 && !opts?.bypassShield) {
+      const absorbed = Math.min(this.shieldHp, amount);
+      this.shieldHp -= absorbed;
+      amount -= absorbed;
+      if (this.shieldHp <= 0) this.shieldBreakFx = true;
+      else if (this.shieldBlockTextT <= 0) {
+        this.shieldBlockFx = true;
+        this.shieldBlockTextT = 0.8;
+      }
+      if (amount <= 0) {
+        this.hurtFlashTimer = 0.14;
+        return true;
+      }
+    }
+    // Mech 17-26: Kẻ Giáp — mai cứng trước/sườn giảm mạnh (x0,35), khe hở
+    // sau lưng (<60°) chịu gấp đôi (x2). Dot/lửa (không hitAngle) không đổi.
+    if (this.type === ZombieType.SHELLBACK && hitDiff !== null) {
+      if (Math.abs(hitDiff) < Math.PI / 3) {
+        amount *= 2;
+        if (!this.weakPointShown) {
+          this.weakPointShown = true;
+          this.weakHitFx = true;
+        }
+      } else {
+        amount *= 0.35;
+      }
+    }
     const dmg = this.affix === 'ARMORED' ? Math.max(1, Math.round(amount * 0.78)) : amount;
     this.health -= dmg;
     // A420: cua so squash 0,1 -> 0,14s de doc duoc o 60 FPS.
@@ -1116,6 +1323,25 @@ export class Zombie {
       this.v3Mode = 0;
       this.grabbing = false;
       this.v3Cooldown = 4;
+    }
+    // Mech 17-26: Kẻ Hút — đánh trúng lúc đang bám thì nó văng ra (không
+    // hút nữa, 4s sau mới bám lại được).
+    if (this.type === ZombieType.LEECHER && this.v3Mode === 1) {
+      this.v3Mode = 0;
+      this.leechDrained = 0;
+      this.leechTickT = 0;
+      this.v3Cooldown = 4;
+    }
+    // Mech 17-26: Kẻ Gào — bắn trúng lúc đang hít hơi thì ngắt tiếng gào.
+    if (this.type === ZombieType.SCREAMER && this.v3Mode === 1) {
+      this.v3Mode = 0;
+      this.v3Cooldown = 5;
+    }
+    // Mech 17-26: Kẻ Giả — bắn trúng thùng thì lộ hình (vẫn chịu sát thương).
+    if (this.type === ZombieType.MIMIC && this.disguised) {
+      this.disguised = false;
+      this.mimicRevealFx = true;
+      this.specialTimer = Math.max(this.specialTimer, 0.6);
     }
 
     if (hitAngle !== undefined && knockbackForce > 0) {
@@ -1469,6 +1695,37 @@ export class Zombie {
       return;
     }
 
+    // Mech 17-26: Kẻ Giả đang giả thùng — chỉ thấy thùng gỗ, không thấy
+    // zombie. Dấu hiệu duy nhất: 2 khe mắt phát sáng trên thân thùng (nhấp
+    // nháy nhẹ). Không vẽ thanh máu, không vẽ sprite.
+    if (this.type === ZombieType.MIMIC && this.disguised) {
+      const bob = Math.sin(this.animClock * 2) * 1;
+      const bx = Math.round(this.x);
+      const by = Math.round(this.y + bob * 0.5);
+      // Than thung: dai 30, cao 36, day 2px (chi dung mau da co trong file)
+      ctx.fillStyle = '#6a4a2a';
+      ctx.fillRect(bx - 15, by - 36, 30, 36);
+      ctx.fillStyle = '#3a2a18';
+      ctx.fillRect(bx - 15, by - 36, 2, 36);
+      ctx.fillRect(bx - 5, by - 36, 2, 36);
+      ctx.fillRect(bx + 5, by - 36, 2, 36);
+      ctx.fillRect(bx + 13, by - 36, 2, 36);
+      ctx.fillStyle = '#5a4a3a';
+      ctx.fillRect(bx - 15, by - 30, 30, 3);
+      ctx.fillRect(bx - 15, by - 12, 30, 3);
+      ctx.fillStyle = '#8a6a3e';
+      ctx.fillRect(bx - 15, by - 36, 30, 2);
+      // Khe mat phat sang — nhap nhay nhe (alpha 0,55-0,9) de tinh mat van
+      // thay duoc neu de y, nhung khong lo lieu nhu mat dem.
+      const eyeA = 0.55 + 0.35 * (0.5 + 0.5 * Math.sin(this.animClock * 3));
+      ctx.globalAlpha = eyeA;
+      ctx.fillStyle = '#eaffb0';
+      ctx.fillRect(bx - 7, by - 26, 5, 2);
+      ctx.fillRect(bx + 2, by - 26, 5, 2);
+      ctx.globalAlpha = 1;
+      return;
+    }
+
     if (this.tendrilChain) {
       this.tendrilChain.renderRibbon(
         ctx,
@@ -1598,6 +1855,28 @@ export class Zombie {
       ctx.restore();
     }
 
+    // Mech 17-26: Kẻ Quật đang giơ tay — vòng đỏ nhấp nháy dưới chân, nở dần
+    // theo tiến độ giơ tay (0,5s), báo sóng xung kích sắp tới (bán kính 260).
+    // (render đã translate về (zx, zy) nên vẽ ở tọa độ local (0,0) —
+    // KHÔNG translate thêm, không thì vòng lệch gấp đôi tọa độ.)
+    if (this.type === ZombieType.SLAMMER && this.v3Mode === 1) {
+      const p = 1 - this.v3Timer / 0.5;
+      const pulse = 0.35 + 0.25 * Math.sin(this.animClock * 24);
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.strokeStyle = '#d94a38';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, Math.round(30 + p * 30), Math.round(12 + p * 10), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = pulse * 0.5;
+      ctx.fillStyle = '#d94a38';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, Math.round(30 + p * 30), Math.round(12 + p * 10), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     // V3: Kẻ Leo dang leo — nhấc cả người lên khỏi mặt đất.
     if (this.climbing) ctx.translate(0, -16);
     // V3: Lân Tinh lơ lửng — bob nhẹ trên mặt nước.
@@ -1648,6 +1927,31 @@ export class Zombie {
       ctx.fillRect(-12, -drawH, 24, drawH);
     }
 
+    // Mech 17-26: Kẻ Khiên — khiên bùn dựng TRƯỚC mặt (local +x = hướng mặt,
+    // đã lật theo facingLeft). Đặt theo radius (mép thân) chứ không theo
+    // drawW (mép khung 64 — thân hẹp hơn nên khiên lơ lửng cách thân ~10px).
+    // Khiên yếu (<50% HP) thì vẽ vết nứt.
+    if (this.type === ZombieType.SHIELDER && this.shieldHp > 0 && !this.isDead) {
+      const shX = Math.round(this.radius) + 1;
+      const shTop = -drawH + 10;
+      const shH = drawH - 14;
+      ctx.fillStyle = '#6a5a3a';
+      ctx.fillRect(shX, shTop, 5, shH);
+      ctx.fillStyle = '#8a6a3e';
+      ctx.fillRect(shX, shTop, 5, 2);
+      ctx.fillRect(shX, shTop + shH - 2, 5, 2);
+      ctx.fillStyle = '#3a2a18';
+      ctx.fillRect(shX + 2, shTop + Math.round(shH * 0.45), 1, Math.round(shH * 0.1));
+      if (this.shieldHp < this.shieldMax * 0.5) {
+        ctx.fillStyle = '#2a1c10';
+        ctx.fillRect(shX + 1, shTop + Math.round(shH * 0.25), 3, 1);
+        ctx.fillRect(shX + 2, shTop + Math.round(shH * 0.25) + 1, 1, Math.round(shH * 0.2));
+        ctx.fillRect(shX + 1, shTop + Math.round(shH * 0.65), 3, 1);
+      }
+    }
+    // (Diem yeu Kẻ Giáp ve SAU renderRelic o duoi — relic ve sau se de len
+    // neu dat o day.)
+
     // Status tints and the hit flash use the sheet's baked silhouettes, so they hug the figure
     if (hasSheet && pSheet && !this.isDead) {
       if (this.freezeTimer > 0) {
@@ -1666,6 +1970,29 @@ export class Zombie {
     // What each drowned one was wearing when the river took it (hidden under hit flashes)
     if (hasSheet && this.type !== ZombieType.BOSS && this.hurtFlashTimer <= 0 && !this.isDead) {
       this.renderRelic(ctx, drawH);
+    }
+    // Mech 17-26: Kẻ Giáp — điểm yếu sau lưng (local -x = sau lưng): dấu
+    // sáng vàng nhấp nháy để người chơi biết đánh vào đâu. Alpha sàn 0,3
+    // (không xuống 0,1 như trước — lúc mờ nhất vẫn thấy được). Đặt ở nửa
+    // sau thân (radius*0,55) chứ không ở mép ngoài (radius+4) — ở mép thì
+    // nửa dấu ra ngoài nền tan, tương phản kém. Viền tối quanh dấu cộng để
+    // nổi trên mọi nền (giáp xám, nền tan, nước). Ve SAU renderRelic (o
+    // tren) de relic khong de len — relic phu vung giua than.
+    if (this.type === ZombieType.SHELLBACK && !this.isDead) {
+      const wp = 0.65 + 0.35 * Math.sin(this.animClock * 6);
+      ctx.save();
+      ctx.globalAlpha = wp;
+      const wx = -Math.round(this.radius * 0.55);
+      const wy = -Math.round(drawH * 0.55);
+      ctx.fillStyle = '#2a1c10';
+      ctx.fillRect(wx - 1, wy - 2, 7, 4);
+      ctx.fillRect(wx, wy - 4, 3, 8);
+      ctx.fillStyle = '#ffd27a';
+      ctx.fillRect(wx, wy - 1, 5, 2);
+      ctx.fillRect(wx + 1, wy - 3, 2, 6);
+      ctx.fillStyle = '#ff5a3c';
+      ctx.fillRect(wx + 2, wy - 1, 1, 2);
+      ctx.restore();
     }
     ctx.restore();
     // Redraw-chars: vong hoi mau nhap nhay duoi chan MENDER — loai nay phai

@@ -336,7 +336,8 @@ function buildCatalog(): TestItem[] {
   out.push(item('obj_ghe_den', 'vat', 'Ghe đen', 130, 48, ['idle'], (_a, ctx, x, y) => { BS.drawBlackBoatSprite(ctx, x, y, 0); }));
   out.push(item('obj_ghe_don_ca', 'vat', 'Ghe đờn ca', 130, 48, ['idle'], (_a, ctx, x, y, _f, t) => { BS.drawSongBoatSprite(ctx, x, y, 0, t); }));
   out.push(item('obj_ghe_ma', 'vat', 'Ghe ma', 150, 56, ['idle'], (_a, ctx, x, y) => { BS.drawGhostBoatSprite(ctx, x, y, 1, false, 0, 0); }));
-  // Zombie: 15 loại + 2 boss (affix chọn ở panel, hoặc hậu tố _shock/_blazing/… trong URL).
+  // Zombie: 25 loại + 2 boss (affix chọn ở panel, hoặc hậu tố _shock/_blazing/… trong URL).
+  // Mech 17-26: 10 loại mới có cơ chế riêng (xem docs/zombie-mechanics-17-26.md).
   const zomTypes: { id: string; label: string; type: ZombieType; variant: BossVariant }[] = [
     { id: 'walker', label: 'Walker', type: ZombieType.WALKER, variant: 'TYRANT' },
     { id: 'runner', label: 'Runner', type: ZombieType.RUNNER, variant: 'TYRANT' },
@@ -353,6 +354,16 @@ function buildCatalog(): TestItem[] {
     { id: 'wisp', label: 'Wisp', type: ZombieType.WISP, variant: 'TYRANT' },
     { id: 'charger', label: 'Charger', type: ZombieType.CHARGER, variant: 'TYRANT' },
     { id: 'thrower', label: 'Thrower', type: ZombieType.THROWER, variant: 'TYRANT' },
+    { id: 'leecher', label: 'Leecher (bám hút máu)', type: ZombieType.LEECHER, variant: 'TYRANT' },
+    { id: 'slammer', label: 'Slammer (sóng xung kích)', type: ZombieType.SLAMMER, variant: 'TYRANT' },
+    { id: 'blinder', label: 'Blinder (bùn mờ mắt)', type: ZombieType.BLINDER, variant: 'TYRANT' },
+    { id: 'screamer', label: 'Screamer (gào choáng)', type: ZombieType.SCREAMER, variant: 'TYRANT' },
+    { id: 'mender', label: 'Mender (hồi máu bầy)', type: ZombieType.MENDER, variant: 'TYRANT' },
+    { id: 'bloater', label: 'Bloater (vỡ ra Kẻ Lết)', type: ZombieType.BLOATER, variant: 'TYRANT' },
+    { id: 'shielder', label: 'Shielder (khiên trước)', type: ZombieType.SHIELDER, variant: 'TYRANT' },
+    { id: 'drummer', label: 'Drummer (tăng tốc bầy)', type: ZombieType.DRUMMER, variant: 'TYRANT' },
+    { id: 'shellback', label: 'Shellback (yếu sau lưng)', type: ZombieType.SHELLBACK, variant: 'TYRANT' },
+    { id: 'mimic', label: 'Mimic (giả thùng)', type: ZombieType.MIMIC, variant: 'TYRANT' },
     { id: 'boss', label: 'Boss Thủy Quái (TYRANT)', type: ZombieType.BOSS, variant: 'TYRANT' },
     { id: 'boss_overlord', label: 'Boss OVERLORD', type: ZombieType.BOSS, variant: 'OVERLORD' },
   ];

@@ -1,0 +1,118 @@
+[
+  {
+    "name": "LEECHER bam + hut mau",
+    "pass": true,
+    "evidence": {
+      "attached": true,
+      "hp0": 130,
+      "hp1": 118,
+      "drained": 12,
+      "leechDrained": 12,
+      "detached": true
+    }
+  },
+  {
+    "name": "SLAMMER song xung kich",
+    "pass": true,
+    "evidence": {
+      "windup": true,
+      "wave": {
+        "n": 1,
+        "r": 78,
+        "dmg": 22
+      },
+      "radiusAfter400ms": 206
+    }
+  },
+  {
+    "name": "BLINDER bun mo mat",
+    "pass": true,
+    "evidence": {
+      "glob": true,
+      "blindTimer": 2.33
+    }
+  },
+  {
+    "name": "SCREAMER gao choang + tang toc bay",
+    "pass": true,
+    "evidence": {
+      "windup": true,
+      "stunTimer": 0.97,
+      "walkerRageTimer": 3.9
+    }
+  },
+  {
+    "name": "MENDER hoi mau bay",
+    "pass": true,
+    "evidence": {
+      "walkerHpBefore": 35,
+      "walkerHpAfter": 50,
+      "menderHealerFlag": "xem code (healer=true)",
+      "menderHp": 95
+    }
+  },
+  {
+    "name": "SHIELDER chan dan truoc",
+    "pass": true,
+    "evidence": {
+      "front1": {
+        "before": 220,
+        "after": 220,
+        "shieldHp": 70
+      },
+      "front2": {
+        "before": 220,
+        "after": 220,
+        "shieldHp": 20
+      },
+      "front3": {
+        "before": 220,
+        "after": 190,
+        "shieldHp": 0
+      },
+      "backShot": {
+        "before": 190,
+        "after": 140,
+        "shieldHp": 0
+      },
+      "shieldHpEnd": 0
+    }
+  },
+  {
+    "name": "DRUMMER tang toc bay",
+    "pass": true,
+    "evidence": {
+      "speedKhongTrong": 114.5,
+      "speedCoTrong": 152.5,
+      "tiLe": 1.33
+    }
+  },
+  {
+    "name": "MIMIC gia thung roi hien hinh",
+    "pass": true,
+    "evidence": {
+      "disguisedLucDau": true,
+      "loHinhKhiLaiGan": true,
+      "loHinhKhiBiBan": true
+    }
+  },
+  {
+    "name": "BLOATER chet vo ra Ke Let con",
+    "pass": true,
+    "evidence": {
+      "walkersBefore": 0,
+      "walkersAfter": 3,
+      "sinhThem": 3
+    }
+  },
+  {
+    "name": "SHELLBACK yeu sau lung x2",
+    "pass": true,
+    "evidence": {
+      "frontDmg": 35,
+      "backDmg": 200,
+      "tiLe": 5.71,
+      "weakPointShown": true
+    }
+  }
+]

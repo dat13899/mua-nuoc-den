@@ -303,6 +303,34 @@ export interface ThrownProjectile {
   damage: number;
 }
 
+/** Mech 17-26: Kẻ Quật — sóng xung kích lan ra từ điểm đập. Vành sóng có
+ * bề dày ±24, chỉ trúng người chơi 1 lần mỗi sóng. */
+export interface Shockwave {
+  id: number;
+  x: number;
+  y: number;
+  /** Bán kính hiện tại của vành sóng (nở 30 -> 260, tốc 320 u/s). */
+  radius: number;
+  /** Đã trúng người chơi chưa (mỗi sóng chỉ trúng 1 lần). */
+  hitPlayer: boolean;
+  /** Sát thương khi vành chạm người chơi (đã scale theo độ khó đêm). */
+  damage: number;
+}
+
+/** Mech 17-26: Kẻ Mù — cục bùn bay vòng cung tới điểm rơi; chạm đất thì
+ * người chơi trong 80 bị mờ mắt 2,5s. */
+export interface MudGlob {
+  id: number;
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  elapsed: number;
+  flightTime: number;
+}
+
 export interface AcidPool {
   id: number;
   x: number;

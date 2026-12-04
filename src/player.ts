@@ -164,6 +164,9 @@ export class Player {
   /** River maps only (set by the game): a barrel that hits full heat jams for a moment */
   heatJams = false;
   jamTimer = 0;
+  /** Mech 17-26: Kẻ Gào — choáng 1s (không di chuyển/bắn/dash được).
+   * Tick ở cuối Player.update như jamTimer/ghostT. */
+  stunTimer: number = 0;
   /** Cooling speed multiplier the game sets each frame (wading, rain) */
   coolMult = 1;
   /** Held in place (ma da hands): movement crawls until it is cleared */
@@ -386,6 +389,7 @@ export class Player {
     this.bloom = Math.max(0, this.bloom - dt * (this.isMoving ? 1.4 : 2.6));
     this.jamTimer = Math.max(0, this.jamTimer - dt);
     this.ghostT = Math.max(0, this.ghostT - dt);
+    this.stunTimer = Math.max(0, this.stunTimer - dt);
     if (this.wadeDepth > 4) this.soakT = 7;
     else this.soakT = Math.max(0, this.soakT - dt);
     if (this.recoilOffset > 0) {
@@ -411,7 +415,7 @@ export class Player {
   }
 
   move(dir: { x: number; y: number }, dt: number) {
-    if (this.isDead || this.isDashing || this.isExecuting) return;
+    if (this.isDead || this.isDashing || this.isExecuting || this.stunTimer > 0) return;
 
     if (dir.x !== 0 || dir.y !== 0) {
       this.isMoving = true;
@@ -446,7 +450,7 @@ export class Player {
   }
 
   triggerDash(dir: { x: number; y: number }): boolean {
-    if (this.isDashing || this.isExecuting || this.dashCharges <= 0 || this.isDead) return false;
+    if (this.isDashing || this.isExecuting || this.dashCharges <= 0 || this.isDead || this.stunTimer > 0) return false;
 
     if (dir.x === 0 && dir.y === 0) {
       this.dashDir = { x: Math.cos(this.aimAngle), y: Math.sin(this.aimAngle) };
@@ -511,7 +515,7 @@ export class Player {
     frame: FrameCombatStats | null;
     frameId: WeaponFrameId | null;
   } | null {
-    if (this.isDead || this.isDashing || this.isExecuting || this.jamTimer > 0) return null;
+    if (this.isDead || this.isDashing || this.isExecuting || this.jamTimer > 0 || this.stunTimer > 0) return null;
 
     const weapon = this.activeWeapon;
     if (!weapon.canShoot()) {
