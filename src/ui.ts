@@ -15,6 +15,7 @@ import {
   GameSettings,
   VillagerRole,
   PoiPlotKind,
+  FarmKind,
 } from './types';
 import { FOLK_ROLE_NAMES, FOLK_ROLE_DESCS } from './folk_roles';
 import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST, endlessDmgCost, endlessDmgMult, ENDLESS_DMG_PER_STEP, PERMANENT_MOD_IDS, PERMANENT_MOD_DEFS, type PermanentModId } from './bigupdate';
@@ -77,7 +78,10 @@ export interface FolkRow {
 
 /** GĐ3: 1 hang POI dat duoc trong bang dan (Ba Tu/Chu Sau/sap). */
 export interface FolkPoiRow {
-  poi: PoiPlotKind;
+  /** POI cu (HEALER/LAMPWRIGHT/STALL); null neu hang nay la thuc the farm. */
+  poi: PoiPlotKind | null;
+  /** FARM P4: hang ao ca thi dat farmKind thay vi poi (mo placeMode 'farm'). */
+  farmKind?: FarmKind;
   name: string;
   status: string;
   placeLabel: string | null;
@@ -2193,7 +2197,7 @@ export class UIController {
   }
 
   /** GĐ3: bang dan lang (phim I) — 1 hang/dan, bam nut de giao/doi vai tro. */
-  openFolkDialog(getData: () => FolkPanelData, onAssign: (folkId: number, role: VillagerRole) => void, onClose: () => void, onPlace?: (folkId: number) => void, onPlacePoi?: (poi: PoiPlotKind) => void) {
+  openFolkDialog(getData: () => FolkPanelData, onAssign: (folkId: number, role: VillagerRole) => void, onClose: () => void, onPlace?: (folkId: number) => void, onPlacePoi?: (poi: PoiPlotKind) => void, onPlaceFarm?: (farmKind: FarmKind) => void) {
     // NPC/POI P3: dong goi y khi bam nut vai tro khoa / POI chua mo (tao 1 lan, nam ngoai #folkList).
     let folkHintEl = document.getElementById('folkLockHint') as HTMLParagraphElement | null;
     if (!folkHintEl) {
@@ -2326,14 +2330,19 @@ export class UIController {
           pb.type = 'button';
           pb.className = 'folk-place-btn' + (p.available ? '' : ' locked');
           pb.textContent = p.available ? 'ĐẶT CHỖ' : '🔒 ĐẶT CHỖ';
-          pb.disabled = !onPlacePoi;
+          pb.disabled = !onPlacePoi && !onPlaceFarm;
           pb.title = p.available ? 'Mở chế độ đặt chỗ trong sân làng (chỉ ban ngày)' : (p.hint ?? 'Chưa mở');
           pb.addEventListener('click', () => {
             if (!p.available) {
               if (p.hint) setFolkHint(p.hint);
               return;
             }
-            onPlacePoi?.(p.poi);
+            // FARM P4: hang ao ca mo placeMode 'farm' thay vi 'poi'.
+            if (p.farmKind) {
+              onPlaceFarm?.(p.farmKind);
+              return;
+            }
+            if (p.poi) onPlacePoi?.(p.poi);
           });
           prow.appendChild(pb);
           sec.appendChild(prow);
