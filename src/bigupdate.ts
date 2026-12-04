@@ -588,7 +588,7 @@ export function pickStructureToSacrifice(structures: VillageStructure[]): Villag
 }
 
 // ------------------------------------------------------------------ GĐ4: mở khóa roguelite
-// Hồn + 4 súng + 6 bùa roguelite + 5 nâng cấp chó Mực (kế hoạch mục 3.1).
+// Hồn + 4 súng + 6 bùa roguelite + 8 nâng cấp chó Mực (5 GĐ4 + 3 ý tưởng 6).
 // LƯU Ý TÁCH HỌ BÙA/ẤN: 6 ấn này (RogueCharmId, lưu trong meta.charms/equippedCharms,
 // mở bằng Hồn, đeo tối đa 3 — ten hien thi "Ấn ..." de phan biet) KHÁC HẲN 8 bùa cũ trong village.ts (CharmId, lưu trong
 // village.charms, lượm trong lúc chơi, tối đa 4). Không gộp, không đổi tên/hiệu quả bùa cũ.

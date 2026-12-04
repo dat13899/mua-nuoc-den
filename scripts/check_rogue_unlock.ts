@@ -221,17 +221,17 @@ must(lighting, /playerLightMult: number = 1/, 'Lighting chua co playerLightMult'
 must(lighting, /230 \* this\.playerLightMult/, 'BUA_SANG chua mo rong tam nhin dem (audit 3.1: ban kinh goc 185 -> 230)');
 must(game, /isRogueCharmEquipped\(this\.meta\.data\.meta, 'BUA_SANG'\)\) m \*= 1\.2/, 'BUA_SANG chua x1.2 tam nhin trong applyNightLightMult (GĐ5)');
 
-// 4. Chó Mực: mua đủ 5, cộng dồn, không mua trùng.
+// 4. Chó Mực: mua đủ 8, cộng dồn, không mua trùng (5 cũ GD7 + 3 mới ý tưởng 6).
 assert.deepEqual(
   Object.fromEntries(ROGUE_DOG_IDS.map((id) => [id, ROGUE_DOG_DEFS[id].cost])),
-  { MUC_CAN_MANH: 60, MUC_CHAY_NHANH: 60, MUC_DANH_HOI: 90, MUC_CANH_GIOI: 90, MUC_GIU_NHA: 120 },
+  { MUC_CAN_MANH: 60, MUC_CHAY_NHANH: 60, MUC_DANH_HOI: 90, MUC_CANH_GIOI: 90, MUC_GIU_NHA: 120, MUC_CAN_GIU: 90, MUC_DAO_BOI: 90, MUC_TRUY_DAU: 120 },
   'gia nang cap cho khong dung can bang GD7',
 );
 {
   const m = defaultRogueMeta();
-  m.hon = 500;
+  m.hon = 800;
   for (const id of ROGUE_DOG_IDS) assert.equal(buyRogueDog(m, id), true, `phai mua duoc ${id}`);
-  assert.equal(m.hon, 80, 'mua het 5 nang cap cho (420 Hon) thi con 80');
+  assert.equal(m.hon, 80, 'mua het 8 nang cap cho (720 Hon) thi con 80');
   assert.equal(buyRogueDog(m, 'MUC_CAN_MANH'), false, 'mua lai nang cap cho phai false');
   assert.ok(hasRogueDog(m, 'MUC_GIU_NHA'), 'da mua thi hasRogueDog phai true');
 }
@@ -272,7 +272,7 @@ must(game, /charmsOnKill/, 'hieu qua bua cu (charmsOnKill) phai con trong game.t
 mustNot(village, /BUA_SAT|BUA_GIO|BUA_DA|BUA_LANG|BUA_MAY|BUA_SANG/, 'village.ts khong duoc chua id bua roguelite');
 mustNot(village, /equippedCharms/, 'village.ts khong duoc dung equippedCharms (cua ho roguelite)');
 assert.equal(ROGUE_CHARM_IDS.length, 6, 'phai co 6 bua roguelite');
-assert.equal(ROGUE_DOG_IDS.length, 5, 'phai co 5 nang cap cho');
+assert.equal(ROGUE_DOG_IDS.length, 8, 'phai co 8 nang cap cho (5 cu + 3 moi y tuong 6)');
 
 // Audit 2.5: sink Hon lap lai duoc — hien 100 Hon chon truoc 1 phuoc dem sau.
 assert.equal(OFFERING_HON_COST, 100, 'hien Hon phai 100 Hon/lan');
