@@ -13,7 +13,7 @@ import { ZombieType } from './types';
 import type { VillagerRole, EliteAffix, BossVariant, SentryTurret } from './types';
 import type { CampfireProp } from './depth_renderer';
 import { footShadow, blit } from './sprite_kit';
-import { bakeFishCaLoc, bakeFishCaRo, bakeFishCaTra, bakeFishCaTre, bakeIconAlert, bakePond } from './farm_sprites';
+import { bakeFishCaLoc, bakeFishCaRo, bakeFishCaTra, bakeFishCaTre, bakeIconAlert, bakePond, pondFishOffset } from './farm_sprites';
 import type { FarmFishId } from './types';
 import * as VP from './village_props';
 import * as PS from './plant_sprites';
@@ -195,14 +195,13 @@ function farmPondDraw(fish: FarmFishId | null): TestItem['draw'] {
     const scared = frame >= 3;
     const bakeFish = fish === 'RO' ? bakeFishCaRo : fish === 'TRA' ? bakeFishCaTra : fish === 'TRE' ? bakeFishCaTre : bakeFishCaLoc;
     for (let i = 0; i < 5; i++) {
-      const ang = i * 2.4 + 0.7;
-      const speed = scared ? 3.2 : 0.8;
-      const amp = scared ? 12 : 4;
-      const fx = x + Math.cos(ang) * 20 + Math.sin(t * speed + i * 2.1) * amp;
-      const fy = y - 14 + Math.sin(ang) * 10 + Math.cos(t * speed * 0.7 + i * 1.3) * (amp / 2);
+      // Cung vi tri nhu trong game (pondFishOffset — tam nuoc y-38).
+      const off = pondFishOffset(i, t, scared);
+      const fx = x + off.dx;
+      const fy = y + off.dy;
       ctx.save();
       ctx.globalAlpha = scared ? 0.45 : 0.7;
-      blit(ctx, bakeFish(stage), fx, fy, Math.sin(t * speed + i * 2.1) < 0, 1);
+      blit(ctx, bakeFish(stage), fx, fy, Math.sin(t * (scared ? 3.2 : 0.8) + i * 2.1) < 0, 1);
       ctx.restore();
     }
     if (scared) blit(ctx, bakeIconAlert(), x, y - 58, false, 1);

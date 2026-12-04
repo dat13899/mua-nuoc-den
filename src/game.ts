@@ -61,7 +61,7 @@ import {
   harvestPond, isFishFeedDue, isFishReady, MAX_FARM_PONDS, pondAgeDays, pondSlotsForUnlocks,
   seedBatchPrice, stockPond, FARM_FISH_IDS,
 } from './farm';
-import { bakeFishCaLoc, bakeFishCaRo, bakeFishCaTra, bakeFishCaTre, bakeIconAlert, bakeIconFeed, bakePond } from './farm_sprites';
+import { bakeFishCaLoc, bakeFishCaRo, bakeFishCaTra, bakeFishCaTre, bakeIconAlert, bakeIconFeed, bakePond, pondFishOffset } from './farm_sprites';
 import type { FarmFishId, FarmKind, FarmPond, FarmSaveData } from './types';
 import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
@@ -12494,26 +12494,26 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const scared = this.farmScaredCells.has(pond.cell) || pond.scaredDay === day;
       const t = this.runClock;
       for (let i = 0; i < pond.count; i++) {
-        // Vi tri boi: moi con 1 goc rieng quanh tam ao, dao dong theo gio;
-        // ca hoang boi loan (bien do x3, nhanh x3) + lan sau (alpha thap).
-        const ang = i * 2.4 + pond.cell * 1.7;
-        const speed = scared ? 3.2 : stage === 0 ? 1.4 : 0.8;
-        const amp = scared ? 12 : 4;
-        const fx = pond.x + Math.cos(ang) * 20 + Math.sin(t * speed + i * 2.1) * amp;
-        const fy = pond.y - 14 + Math.sin(ang) * 10 + Math.cos(t * speed * 0.7 + i * 1.3) * (amp / 2);
+        // Vi tri boi: pondFishOffset (tam nuoc y-38) — moi con 1 goc rieng,
+        // dao dong theo gio; ca hoang boi loan (bien do x3, nhanh x3) +
+        // lan sau (alpha thap). Ca con (stage 0) boi nhanh hon chut.
+        const tt = t * (scared ? 1 : stage === 0 ? 1.75 : 1);
+        const off = pondFishOffset(i, tt, scared);
+        const fx = pond.x + off.dx;
+        const fy = pond.y + off.dy;
         ctx.save();
         ctx.globalAlpha = scared ? 0.45 : 0.7;
-        blit(ctx, bakeFish(stage), fx, fy, Math.sin(t * speed + i * 2.1) < 0, 1);
+        blit(ctx, bakeFish(stage), fx, fy, Math.sin(tt * (scared ? 3.2 : 0.8) + i * 2.1) < 0, 1);
         ctx.restore();
       }
       if (isFishReady(pond, day)) {
-        // Ao chin: gon song vang nhap nhay (nhin la biet thu duoc).
+        // Ao chin: gon song vang nhap nhay quanh mat nuoc (tam y-38).
         const pulse = 0.35 + 0.25 * Math.sin(t * 3);
         ctx.save();
         ctx.strokeStyle = `rgba(232, 208, 122, ${pulse})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.ellipse(pond.x, pond.y - 14, 34, 16, 0, 0, Math.PI * 2);
+        ctx.ellipse(pond.x, pond.y - 38, 34, 16, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       } else if (pond.scaredDay === day) {
