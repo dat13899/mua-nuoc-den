@@ -43,7 +43,7 @@ export const UNLOCK_QUEST_IDS: UnlockQuestId[] = ['U0', 'U1', 'U2', 'U3', 'U4', 
 export const BRIDGE_QUEST_IDS: BridgeQuestId[] = ['C0', 'C1', 'C2', 'C3', 'C4'];
 /** POI di dong dat duoc vao o grid */
 export const POI_PLOT_KINDS: PoiPlotKind[] = ['HEALER', 'LAMPWRIGHT', 'STALL'];
-export const ROGUE_GUN_IDS: RogueGunId[] = ['SUNG_SAN', 'SUNG_TRUONG', 'LUC_DOI', 'NO_LIEN_THANH', 'SUNG_COI', 'VOI_RONG'];
+export const ROGUE_GUN_IDS: RogueGunId[] = ['SUNG_SAN', 'SUNG_TRUONG', 'LUC_DOI', 'NO_LIEN_THANH', 'SUNG_COI', 'VOI_RONG', 'SUNG_LUOI'];
 export const ROGUE_CHARM_IDS: RogueCharmId[] = ['BUA_SAT', 'BUA_GIO', 'BUA_DA', 'BUA_LANG', 'BUA_MAY', 'BUA_SANG'];
 export const ROGUE_DOG_IDS: RogueDogId[] = ['MUC_CAN_MANH', 'MUC_CHAY_NHANH', 'MUC_DANH_HOI', 'MUC_CANH_GIOI', 'MUC_GIU_NHA', 'MUC_CAN_GIU', 'MUC_DAO_BOI', 'MUC_TRUY_DAU'];
 
@@ -277,15 +277,23 @@ export function normalizeRogueMeta(raw: unknown): RogueMetaData {
   d.milestone30Shown = raw.milestone30Shown === true;
   // Huong C phase 1 (save v4): khung Hon da mo. Map 1:1 tu guns cu — phai
   // HOP NHAT ca 2 nguon: save v3 khong co unlockedFrames (suy ra tu guns),
-  // save v4 co ca 2 (guns giu de tuong thich nguoc). Ban do 4 muc nay la
+  // save v4 co ca 2 (guns giu de tuong thich nguoc). Ban do nay la
   // ban sao cua ROGUE_GUN_TO_FRAME o weapon_frames.ts (khong import value
   // tu do de tranh vong tron + giu bigupdate.ts load duoc o check strip-only);
   // check_weapon_c_save.ts khang dinh 2 ban do khop nhau.
+  // Y tuong 7 (2026-12-05): SUA LOI THAT cua Y tuong 3 — ban do cu chi co
+  // 4 muc (thieu SUNG_COI/VOI_RONG) nen normalizeRogueMeta ROT 'COI'/'VOI'
+  // khoi unlockedFrames moi lan load save (test: guns giu SUNG_COI nhung
+  // unlockedFrames chi con ['SAN']) — nguoi choi mua Coi/Voi xong, load
+  // lai save thi draft khong bao gio moi 2 khung do nua. Them du 7 muc.
   const ROGUE_GUN_TO_FRAME_V4: Record<string, string> = {
     SUNG_SAN: 'SAN',
     SUNG_TRUONG: 'TIA',
     LUC_DOI: 'LUC_DOI',
     NO_LIEN_THANH: 'NO',
+    SUNG_COI: 'COI',
+    VOI_RONG: 'VOI',
+    SUNG_LUOI: 'LUOI',
   };
   const fromGuns = d.guns
     .map((g) => ROGUE_GUN_TO_FRAME_V4[g])
@@ -611,7 +619,19 @@ export const ROGUE_GUN_COSTS: Record<RogueGunId, number> = {
    *  Hon = 2.500 (them 700 so voi 1.800 cu). */
   SUNG_COI: 400,
   VOI_RONG: 300,
+  /** Y tuong 7 (2026-12-05): Luoi 700 — dat nhat trong 7 khung Hon
+   *  (tren Tia 650). Ly do: khung HIEM chi mua o ghe Chu Tu (khong ban
+   *  o man Mo khoa), phai cho Chu Tu ghe (2-3 dem 1 lan) + tich du Hon.
+   *  ~4-5 Dem Boss (160 Hon/dem) hoac ~17 dem thuong (40 Hon/dem) —
+   *  muc tieu dai han, khong pha vo mo khung 2.500 cu. Tong 7 khung
+   *  Hon = 3.200. */
+  SUNG_LUOI: 700,
 };
+
+/** Y tuong 7 (2026-12-05): sung HIEM chi ban o ghe Chu Tu — man Mo khoa
+ *  (ui.ts render ROGUE_GUN_IDS) BO QUA cac id nay; cach duy nhat mo la
+ *  mua o menu ghe (game.ts openMerchantMenu). */
+export const MERCHANT_ONLY_ROGUE_GUNS: ReadonlySet<RogueGunId> = new Set(['SUNG_LUOI']);
 
 /** GĐ4: ánh xạ súng roguelite sang WeaponType để lấy tên/mô tả/icon từ WEAPON_DEFINITIONS.
  * Dùng string literal + cast (không import value enum) vì types.ts có enum, Node strip-only không load được. */
@@ -622,6 +642,7 @@ export const ROGUE_GUN_TO_WEAPON: Record<RogueGunId, WeaponType> = {
   NO_LIEN_THANH: 'ROGUE_CROSSBOW' as WeaponType,
   SUNG_COI: 'ROGUE_MORTAR' as WeaponType,
   VOI_RONG: 'ROGUE_WATER_CANNON' as WeaponType,
+  SUNG_LUOI: 'ROGUE_NET_GUN' as WeaponType,
 };
 
 /** GĐ4: súng roguelite tương ứng của một WeaponType (undefined nếu là súng cổ điển). */
@@ -715,6 +736,7 @@ export function buyRogueGun(meta: RogueMetaData, id: RogueGunId): boolean {
     NO_LIEN_THANH: 'NO',
     SUNG_COI: 'COI',
     VOI_RONG: 'VOI',
+    SUNG_LUOI: 'LUOI',
   };
   const frameId = frame[id];
   // Phong thu: meta dung tay (khong qua default/normalize) co the thieu truong v4.

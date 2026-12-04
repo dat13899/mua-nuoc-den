@@ -271,6 +271,33 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
     isWater: true,
     color: '#38bdf8',
   },
+  /** Y tuong 7 (2026-12-05): khung HIEM thu 13 — LUOI (Sung Luoi).
+   *  Chi mua o ghe Chu Tu, 700 Hon (dat nhat). Dan luoi: cham dich hoac
+   *  tuong thi mo luoi giu moi quai trong R150 tai cho 2,5s (nhanh B
+   *  keo dai toi 5s). Dmg truc tiep thap co y (60x1,2 = 72 DPS dot pha,
+   *  ~53 DPS ben — thap hon ca Voi 150): gia tri la KHONG CHE bay, mo
+   *  cua cho sung khac don dmg trong luc bay bi giu (nhu combo Voi+Set).
+   *  Khong phai sung chu luc — khong dung de solo boss (can than khi
+   *  doi slot: toi da 6 khung/run). */
+  [WeaponType.ROGUE_NET_GUN]: {
+    type: WeaponType.ROGUE_NET_GUN,
+    name: 'Súng Lưới',
+    shortName: 'LƯỚI',
+    description: 'Súng lưới đan từ lưới bắt cá: bắn lưới chụp cả bầy tại chỗ 2,5 giây — quái bị giữ không nhúc nhích được. Đạn yếu, giữ bầy để súng khác dồn lửa. Chỉ Chú Tư mới có bán.',
+    cost: 0,
+    damage: 60,
+    fireRate: 1.2,
+    magazineSize: 6,
+    reloadTime: 1.8,
+    bulletSpeed: 520,
+    spread: 0.05,
+    bulletsPerShot: 1,
+    knockback: 60,
+    range: 520,
+    isNet: true,
+    netRadius: 150,
+    color: '#d6c9a8',
+  },
 };
 
 export class WeaponInstance {
@@ -361,6 +388,14 @@ export class WeaponInstance {
     c.spread = b.spread;
     c.range = f?.rangeSet != null ? f.rangeSet : b.range * (f?.rangeMult ?? 1);
     c.bulletSpeed = b.bulletSpeed;
+    // Y tuong 7: ban kinh no/luoi nhan he so nhanh (multAoeRadius). Truoc
+    // day aoeRadiusMult chi luu trong FrameCombatStats ma khong ap vao
+    // config — pick "No rong +25%" cua COI-A (Y tuong 3) chi nam tren
+    // giay, ban kinh no that khong doi. Sua o day (1 cho duy nhat tinh
+    // lai config): COI-A + LUOI-A gio rong that. He so operator PYRO
+    // (modifiers.explosionScale) nhan them luc tao dan, khong trung.
+    if (b.explosiveRadius) c.explosiveRadius = b.explosiveRadius * (f?.aoeRadiusMult ?? 1);
+    if (b.netRadius) c.netRadius = b.netRadius * (f?.aoeRadiusMult ?? 1);
   }
 
   update(dt: number) {

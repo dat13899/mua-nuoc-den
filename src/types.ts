@@ -25,6 +25,10 @@ export enum WeaponType {
    *  2.500 Hon. */
   ROGUE_MORTAR = 'ROGUE_MORTAR',
   ROGUE_WATER_CANNON = 'ROGUE_WATER_CANNON',
+  /** Y tuong 7 (2026-12-05): khung HIEM thu 13 — LUOI (sung luoi, ban
+   *  luoi giu bay tai cho). Chi mua o ghe Chu Tu (khong ban o man Mo
+   *  khoa), gia 700 Hon — dat nhat. Tong 7 khung Hon, 3.200 Hon. */
+  ROGUE_NET_GUN = 'ROGUE_NET_GUN',
 }
 
 export interface WeaponConfig {
@@ -50,6 +54,10 @@ export interface WeaponConfig {
   isLobbed?: boolean;
   /** Y tuong 3: tia nuoc — trung dich thi uot (wetTimer) thay vi chay. */
   isWater?: boolean;
+  /** Y tuong 7: dan luoi — cham dich/tuong thi mo luoi giu bay trong
+   *  ban kinh netRadius (giay giu lay tu frame.stun, mac dinh 2,5s). */
+  isNet?: boolean;
+  netRadius?: number;
   color: string;
 }
 
@@ -761,14 +769,17 @@ export interface VillageSaveData {
 }
 
 /** 4 sung mo khoa vinh vien (ke hoach muc 3.1) + 2 sung Y tuong 3
- *  (2026-12-05): SUNG_COI (400 Hon) + VOI_RONG (300 Hon), tong 2.500 Hon. */
-export type RogueGunId = 'SUNG_SAN' | 'SUNG_TRUONG' | 'LUC_DOI' | 'NO_LIEN_THANH' | 'SUNG_COI' | 'VOI_RONG';
+ *  (2026-12-05): SUNG_COI (400 Hon) + VOI_RONG (300 Hon), tong 2.500 Hon.
+ *  + 1 sung HIEM Y tuong 7 (2026-12-05): SUNG_LUOI (700 Hon, chi mua o
+ *  ghe Chu Tu) — tong 7 khung Hon, 3.200 Hon. */
+export type RogueGunId = 'SUNG_SAN' | 'SUNG_TRUONG' | 'LUC_DOI' | 'NO_LIEN_THANH' | 'SUNG_COI' | 'VOI_RONG' | 'SUNG_LUOI';
 /** Huong C phase 1: id 14 khung sung roguelite (map 1:1 voi sung cu — xem
  *  FRAME_TO_WEAPON / ROGUE_GUN_TO_FRAME o weapon_frames.ts). Y tuong 3
- *  them 2 khung Hon: COI (Sung Coi Dong) + VOI (Voi Rong) — tong 14 khung. */
+ *  them 2 khung Hon: COI (Sung Coi Dong) + VOI (Voi Rong) — tong 14 khung.
+ *  Y tuong 7 them 1 khung HIEM: LUOI (Sung Luoi) — tong 15 khung. */
 export type WeaponFrameId =
   | 'LUC' | 'HOA_CAI' | 'TRUONG' | 'M79' | 'PHUN_DAU' | 'SET' | 'BAN_CA' | 'SUNG_MAY'
-  | 'SAN' | 'TIA' | 'LUC_DOI' | 'NO' | 'COI' | 'VOI';
+  | 'SAN' | 'TIA' | 'LUC_DOI' | 'NO' | 'COI' | 'VOI' | 'LUOI';
 /** 3 nhanh nang cap trong run cua moi khung (A/B/C); pick Lv.5 = Thuc tinh. */
 export type WeaponFrameBranch = 'A' | 'B' | 'C';
 /** 6 bua bi dong, deo toi da 3 cai */

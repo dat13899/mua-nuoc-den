@@ -246,6 +246,9 @@ export class Player {
       // (bom nuoc song — WeaponInstance._infiniteAmmo da co VOI).
       new WeaponInstance(WeaponType.ROGUE_MORTAR, rogueGuns.includes('SUNG_COI'), 8),
       new WeaponInstance(WeaponType.ROGUE_WATER_CANNON, rogueGuns.includes('VOI_RONG'), Infinity),
+      // Y tuong 7 (2026-12-05): LUOI them CUOI mang (index 14) — dan
+      // thuong (6 vien/bang), kho du tru 12 vien (2 bang) nhu Sung San.
+      new WeaponInstance(WeaponType.ROGUE_NET_GUN, rogueGuns.includes('SUNG_LUOI'), 12),
     ];
     // Huong C phase 3: gan kho dan chung vao moi sung (Luc Cu/No tu tra
     // Infinity, khong cham pool). initialReserve o tren gio chi la fallback

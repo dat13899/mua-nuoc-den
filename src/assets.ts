@@ -298,6 +298,9 @@ export class GameAssets {
       // nhat voi sung phun (flamethrower) — map nay hien chua dung o dau.
       [WeaponType.ROGUE_MORTAR]: loadSheet('/assets/pixel/wp_grenade_launcher_rot.png', 24, 24, 16, 1),
       [WeaponType.ROGUE_WATER_CANNON]: loadSheet('/assets/pixel/wp_flamethrower_rot.png', 24, 24, 16, 1),
+      // Y tuong 7: luoi gan nhat voi sung truong (rifle) — map nay hien
+      // chua dung o dau; hinh sung cam tay that dung buildHeldGuns.
+      [WeaponType.ROGUE_NET_GUN]: loadSheet('/assets/pixel/wp_rifle_rot.png', 24, 24, 16, 1),
     };
     // G3: lửa trại pixelfx fire/campfire bake 8 khung 64x64 (thay PNG rời cũ 32x26x6)
     this.pixelCampfireSheet = loadSheet('/assets/sheets/fx_campfire_sheet.png', 64, 64, 8, 1);

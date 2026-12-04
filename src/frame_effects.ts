@@ -47,6 +47,8 @@ export const WEAPON_ORDER: readonly WeaponType[] = [
    *  phu thuoc thu tu nay — xem check_weapon_c_p2.ts). */
   WeaponType.ROGUE_MORTAR,
   WeaponType.ROGUE_WATER_CANNON,
+  /** Y tuong 7: LUOI o vi tri 14 (them cuoi mang, khong doi index cu). */
+  WeaponType.ROGUE_NET_GUN,
 ];
 
 /** Sung cu -> khung moi (dao cua FRAME_TO_WEAPON). */
@@ -66,7 +68,7 @@ export function weaponIndexForFrame(frameId: WeaponFrameId): number {
 /** Nhanh crowd — manh vs bay, yeu vs boss (sim0 §2, bang TTK boss dem 10:
  *  Truong A 52,9s vs C 22,7s; Set A 65,1s vs C 33,7s; No C 37,9s vs B
  *  23,3s). UI len cap ghi ro canh bao tren 3 la nay. */
-export const CROWD_BRANCHES: ReadonlySet<string> = new Set(['TRUONG-A', 'SET-A', 'NO-C', 'COI-A', 'COI-B']);
+export const CROWD_BRANCHES: ReadonlySet<string> = new Set(['TRUONG-A', 'SET-A', 'NO-C', 'COI-A', 'COI-B', 'LUOI-A', 'LUOI-B']);
 
 /** Ten nhanh ngan (theo spec sim0) de hien tom tat tren la draft. */
 export const BRANCH_THEMES: Record<WeaponFrameId, Record<WeaponFrameBranch, string>> = {
@@ -84,6 +86,7 @@ export const BRANCH_THEMES: Record<WeaponFrameId, Record<WeaponFrameBranch, stri
   NO: { A: 'Im lặng', B: 'Độc', C: 'Tên xuyên' },
   COI: { A: 'Nổ Lớn', B: 'Đạn Chùm', C: 'Nạp Nhanh' },
   VOI: { A: 'Xối Mạnh', B: 'Dòng Xoáy', C: 'Bơm Mạnh' },
+  LUOI: { A: 'Lưới Rộng', B: 'Lưới Chặt', C: 'Bắn Nhanh' },
 };
 
 export type DotElement = 'fire' | 'poison';

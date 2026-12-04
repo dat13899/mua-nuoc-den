@@ -58,6 +58,7 @@ export const FRAME_DAMAGE_KIND: Record<WeaponFrameId, Exclude<AdaptKind, 'NONE'>
   NO: 'LEAD',
   COI: 'BLAST',
   VOI: 'LEAD',
+  LUOI: 'LEAD',
 };
 export function frameDamageKind(id: WeaponFrameId): Exclude<AdaptKind, 'NONE'> {
   return FRAME_DAMAGE_KIND[id];
@@ -205,6 +206,7 @@ export const FRAME_TO_WEAPON: Record<WeaponFrameId, WeaponType> = {
   NO: WeaponType.ROGUE_CROSSBOW,
   COI: WeaponType.ROGUE_MORTAR,
   VOI: WeaponType.ROGUE_WATER_CANNON,
+  LUOI: WeaponType.ROGUE_NET_GUN,
 };
 
 /** Sung Hon cu -> khung moi (migration v3->v4). Nguoc lai: FRAME_TO_ROGUE_GUN. */
@@ -215,6 +217,7 @@ export const ROGUE_GUN_TO_FRAME: Record<RogueGunId, WeaponFrameId> = {
   NO_LIEN_THANH: 'NO',
   SUNG_COI: 'COI',
   VOI_RONG: 'VOI',
+  SUNG_LUOI: 'LUOI',
 };
 export const FRAME_TO_ROGUE_GUN: Partial<Record<WeaponFrameId, RogueGunId>> = {
   SAN: 'SUNG_SAN',
@@ -223,14 +226,15 @@ export const FRAME_TO_ROGUE_GUN: Partial<Record<WeaponFrameId, RogueGunId>> = {
   NO: 'NO_LIEN_THANH',
   COI: 'SUNG_COI',
   VOI: 'VOI_RONG',
+  LUOI: 'SUNG_LUOI',
 };
 
 export const WEAPON_FRAME_IDS: readonly WeaponFrameId[] = [
   'LUC', 'HOA_CAI', 'TRUONG', 'M79', 'PHUN_DAU', 'SET', 'BAN_CA', 'SUNG_MAY',
-  'SAN', 'TIA', 'LUC_DOI', 'NO', 'COI', 'VOI',
+  'SAN', 'TIA', 'LUC_DOI', 'NO', 'COI', 'VOI', 'LUOI',
 ];
-/** 8 khung $ luon co trong pool draft; 6 khung Hon chi khi da mo. */
-export const SOUL_FRAME_IDS: readonly WeaponFrameId[] = ['SAN', 'TIA', 'LUC_DOI', 'NO', 'COI', 'VOI'];
+/** 8 khung $ luon co trong pool draft; 7 khung Hon chi khi da mo. */
+export const SOUL_FRAME_IDS: readonly WeaponFrameId[] = ['SAN', 'TIA', 'LUC_DOI', 'NO', 'COI', 'VOI', 'LUOI'];
 export function isSoulFrame(id: WeaponFrameId): boolean {
   return (SOUL_FRAME_IDS as readonly string[]).includes(id);
 }
@@ -575,6 +579,38 @@ export const WEAPON_FRAMES: Record<WeaponFrameId, WeaponFrameDef> = {
       ['THỨC TỈNH Tốc bắn +30% + dmg +20% + không kẹt nòng', [{ kind: 'multFireRate', value: 1.3 }, { kind: 'multDmg', value: 1.2 }, { kind: 'noJam' }]],
     ],
   }, { infiniteAmmo: true }),
+  /** Y tuong 7 (2026-12-05): khung HIEM thu 13 — LUOI (Sung Luoi).
+   *  Vai tro: KHONG CHE BAY (giua bay tai cho) — khong khung nao lam
+   *  viec nay: COI/M79 no AoE (dmg, khong giu), SAN B choang 1 con ap
+   *  sat, TRAPPER la co che cua quai. Dmg truc tiep thap co y (60x1,2
+   *  = 72 DPS dot pha, ~53 DPS ben) — gia tri la mo cua cho sung khac
+   *  don dmg (nhu Voi mo combo Set). Ti le DPS Lv5/Lv1 (check p5 §3,
+   *  cong thuc code): A 1,50 / B 1,20 / C 2,32 — deu trong [0,9; 2,91].
+   *  Nhanh A dung multAoeRadius (ban kinh luoi, ap that qua applyStats
+   *  o weapons.ts); nhanh B dung stun (thoi gian giu, last-wins: 3 /
+   *  3,5 / 4 / 5s — goc 2,5s khi chua pick); nhanh C toc ban/bang/nap.
+   *  Luoi giu ca boss/trum mini (thong nhat voi cho Muc Can Giu) —
+   *  dmg luoi qua thap nen van phai doi sung khac don boss trong luc giu. */
+  LUOI: makeFrame('LUOI', {
+    A: [
+      ['Lưới rộng +25%', [{ kind: 'multAoeRadius', value: 1.25 }]],
+      ['Dmg lưới +20%', [{ kind: 'multDmg', value: 1.2 }]],
+      ['Lưới rộng +25% nữa', [{ kind: 'multAoeRadius', value: 1.25 }]],
+      ['THỨC TỈNH Lưới rộng +30% + dmg +25%', [{ kind: 'multAoeRadius', value: 1.3 }, { kind: 'multDmg', value: 1.25 }]],
+    ],
+    B: [
+      ['Lưới giữ 3s', [{ kind: 'stun', durationSec: 3 }]],
+      ['Lưới giữ 3,5s', [{ kind: 'stun', durationSec: 3.5 }]],
+      ['Lưới giữ 4s', [{ kind: 'stun', durationSec: 4 }]],
+      ['THỨC TỈNH Lưới giữ 5s + dmg +20%', [{ kind: 'stun', durationSec: 5 }, { kind: 'multDmg', value: 1.2 }]],
+    ],
+    C: [
+      ['Tốc bắn +25%', [{ kind: 'multFireRate', value: 1.25 }]],
+      ['Băng đạn 6→10', [{ kind: 'setMagazine', value: 10 }]],
+      ['Thay đạn nhanh 25% + tốc bắn +20%', [{ kind: 'multReload', value: 0.75 }, { kind: 'multFireRate', value: 1.2 }]],
+      ['THỨC TỈNH Tốc bắn +30% + dmg +15% + không kẹt nòng', [{ kind: 'multFireRate', value: 1.3 }, { kind: 'multDmg', value: 1.15 }, { kind: 'noJam' }]],
+    ],
+  }),
 };
 
 export function getFrame(id: WeaponFrameId): WeaponFrameDef {
