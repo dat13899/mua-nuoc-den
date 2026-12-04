@@ -9147,14 +9147,17 @@ export class Game {
     if (this.weather.intensity < 0.5) return;
     const day = this.farmDayNow();
     if (this.rainWateredFarmDay === day) return;
-    this.rainWateredFarmDay = day;
     const f = this.farmData();
     const plots = f.plots ?? [];
     let n = 0;
     for (const p of plots) {
       if (p.crop && CROP_DEFS[p.crop].needsWater && p.wateredDay !== day) n++;
     }
+    // Chi danh dau ngay khi that su tuoi duoc o nao — neu mua roi luc
+    // chua co o nao can tuoi (hoac tat ca da tuoi) thi khong khoa ngay,
+    // de o gieo sau trong ngay van duoc mua tuoi (probe T5 bat loi nay).
     if (n === 0) return;
+    this.rainWateredFarmDay = day;
     this.saveFarm({ ...f, plots: plots.map((p) => (p.crop && CROP_DEFS[p.crop].needsWater && p.wateredDay !== day ? { ...p, wateredDay: day } : p)) });
     this.particles.spawnFloatingText(`Mưa tưới hộ ${n} ô ruộng — hôm nay khỏi tưới`, this.player.x, this.player.y - 70, '#a8d8f0', 12);
   }
