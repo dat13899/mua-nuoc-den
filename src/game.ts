@@ -5,7 +5,7 @@ import { InputManager } from './input';
 import { TerrainManager, getMapMeta } from './terrain';
 import { SpatialGrid } from './spatial_grid';
 import { FlowField } from './flow_field';
-import { Zombie, isMiniBossType } from './zombie';
+import { Zombie, isMiniBossType, isRainSwiftType } from './zombie';
 import {
   ZombieType,
   WeaponType,
@@ -10073,6 +10073,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.sound.rainLevel = storm;
     if (this.terrain.delta && this.dayCycle.isNight) {
       if (this.nightOmens.event === 'SUONG') this.lighting.ambientDarkness = Math.min(0.9, this.lighting.ambientDarkness + 0.12);
+      // Y tuong 2 (mua): mua to ban dem toi them chut nua (tren muc
+      // +0,16 cua bao o tren) — tam nhin giam nhe, den pin van roi duoc.
+      if (storm > 0.7) this.lighting.ambientDarkness = Math.min(0.9, this.lighting.ambientDarkness + 0.05);
       if (this.nightOmens.event === 'KHONG_TRANG' && this.dayCycle.isNight) this.lighting.ambientDarkness = Math.min(0.96, this.lighting.ambientDarkness + 0.16);
       if (this.nightOmens.event === 'TRANG_RAM' && this.dayCycle.isNight) this.lighting.ambientDarkness = Math.max(0.3, this.lighting.ambientDarkness - 0.18);
       if (this.nightOmens.event === 'TRANG_MAU') {
@@ -20486,6 +20489,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (z.rageTimer > 0) {
         z.rageTimer -= dt;
         z.speedMultiplier *= 1.35;
+      }
+      // Y tuong 2 (mua): troi mua, quai nuoc lội nhanh hon (+12% o mua
+      // to), quai lua (affix BLAZING) thi uot nhe — cham lai 15% o mua to.
+      // Nguong 0,3: mua nho khong doi toc do, chi mua vua/to moi tinh.
+      // Ghi trong codex tung loai nuoc (zombie.ts RAIN_SWIFT_TYPES).
+      const rainI = this.weather.intensity;
+      if (rainI > 0.3) {
+        if (isRainSwiftType(z.type)) z.speedMultiplier *= 1 + 0.12 * rainI;
+        else if (z.affix === 'BLAZING') z.speedMultiplier *= 1 - 0.15 * rainI;
       }
       // Huong C phase 2: dot lua/doc tru theo thoi gian (tick 0,25s; kill
       // do dot van tinh XP cho khung nho lastGunFrameId con trong 5s).
