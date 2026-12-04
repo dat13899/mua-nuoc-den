@@ -13175,10 +13175,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.particles.spawnFloatingText(`Nấu ${name} để bán (+$${def.sellPrice} ở sạp) — món vào kho làng`, k.x, k.y - 60, '#e8d07a', 12);
     } else {
       this.eat(dish.belly + (this.crafts.has('MAM') ? 20 : 0));
+      this.sound.playEat();
       this.player.health = Math.min(this.player.maxHealth, this.player.health + dish.hp);
       this.heat = Math.max(0, this.heat - dish.cool);
       this.fear = Math.max(0, this.fear - dish.calm);
-      this.sound.playEat();
       const buff = dishBuffFor(dish);
       if (buff) {
         this.dishBuff = buff.effects;
