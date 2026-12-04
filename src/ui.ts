@@ -6,6 +6,8 @@ import { ATTRS, SKILLS, SKILL_ORDER, SKILL_MAX, SKILL_KEYS, type Attr, type Char
 import { WEAPON_DEFINITIONS } from './weapons';
 import {
   WeaponType,
+  WeaponConfig,
+  WeaponFrameId,
   AdaptKind,
   PerkConfig,
   PerkId,
@@ -29,7 +31,7 @@ import { ACHIEVEMENTS } from './achievements';
 import { TACTICAL_ICONS } from './icons';
 import { classifyChatKind, type ChatKind, type ChatTab } from './chat_kind';
 import { findOwnedFrame, ADAPT_KIND_LABEL, AMMO_COMMON_PACK } from './weapon_frames';
-import { frameXpProgress, WEAPON_TO_FRAME, weaponIndexForFrame } from './frame_effects';
+import { frameXpProgress, WEAPON_TO_FRAME, weaponIndexForFrame, computeFrameStats, frameBaseLine } from './frame_effects';
 
 /** 1 la trong dialog chon khung/len cap (Huong C phase 2) — dung chung cho
  *  ca draft hoang hon va dialog len cap sung. */
@@ -245,8 +247,16 @@ export class UIController {
   private heatRow: HTMLElement;
   private heatFill: HTMLElement;
   private heatLabel: HTMLElement;
+  private hungerRow: HTMLElement;
   private hungerFill: HTMLElement;
   private hungerLabel: HTMLElement;
+  /** P1-tooltip: bong bong giai thich duy nhat + phan tu dang hover. */
+  private tooltipEl: HTMLElement;
+  private tooltipTarget: HTMLElement | null = null;
+  private tooltipTimer: number | null = null;
+  private heartsRowEl: HTMLElement;
+  private armorIcoEl: HTMLElement;
+  private weaponCapEl: HTMLElement;
   private pantryLine: HTMLElement;
   private leechLine: HTMLElement;
   private hiddenLine: HTMLElement;
@@ -497,6 +507,15 @@ export class UIController {
     this.slotKeys = Array.from(document.querySelectorAll('.weapon-slot .slot-key')) as HTMLElement[];
     this.frameXpFill = this.el('frameXpFill');
     this.frameXpText = this.el('frameXpText');
+    // P1-tooltip: bong bong duy nhat + cac vung hover tinh (tim/giap/cap
+    // sung dang cam); cac vung dong (SỢ/NẮNG/BỤNG, o sung, o kim cuong,
+    // bua) gan data-tip trong syncHUD / setSkillCharms.
+    this.tooltipEl = this.el('hudTooltip');
+    this.hungerRow = this.el('hungerRow');
+    this.heartsRowEl = this.heartsEl.closest('.hearts-row') as HTMLElement;
+    this.armorIcoEl = document.querySelector('.armor-ico') as HTMLElement;
+    this.weaponCapEl = document.querySelector('#skills .cap') as HTMLElement;
+    this.bindTooltips();
 
     this.startDialog = this.el('startDialog') as HTMLDialogElement;
     this.labDialog = this.el('labDialog') as HTMLDialogElement;
@@ -688,14 +707,20 @@ export class UIController {
     this.applyQuestMenuState();
   }
 
-  /** H5: icon an da deo duoi banh skill (bi dong, khong bam) — ten ngan. */
-  setSkillCharms(names: string[]): void {
-    const key = names.join('|');
+  /** H5: icon an da deo duoi banh skill (bi dong, khong bam) — ten ngan.
+   *  P1-tooltip: moi an co data-tip ten + tac dung (lay tu CHARMS o game.ts). */
+  setSkillCharms(charms: { name: string; desc: string }[]): void {
+    const key = charms.map((c) => c.name).join('|');
     if (this.lastHudCache['skillCharms'] === key) return;
     this.lastHudCache['skillCharms'] = key;
-    this.skillCharms.innerHTML = names
-      .map((n) => `<span class="skill-charm">${n}</span>`)
-      .join('');
+    this.skillCharms.textContent = '';
+    for (const c of charms) {
+      const s = document.createElement('span');
+      s.className = 'skill-charm';
+      s.textContent = c.name;
+      s.dataset.tip = `${c.name}\n${c.desc}`;
+      this.skillCharms.appendChild(s);
+    }
   }
 
   /** O chat thong bao: them 1 tin vao lich su (toi da 60 tin). Tin moi chi
@@ -1116,6 +1141,128 @@ export class UIController {
     }
   }
 
+  /** P1-tooltip: dat data-tip co cache (nhu setCachedText) — dong 1 la
+   *  tieu de, cac dong sau la giai thich, tach nhau bang '\n'. */
+  private setTip(key: string, el: HTMLElement, tip: string) {
+    if (this.lastHudCache[key] !== tip) {
+      this.lastHudCache[key] = tip;
+      el.dataset.tip = tip;
+    }
+  }
+
+  /** P1-tooltip: lang nghe hover toan cuc (uy quyen) — bat ca phan tu
+   *  render dong (o sung, bua, vat pham kho) ma khong can gan rieng
+   *  tung cho. Hien cham 350ms nhu title goc de khong nhap nhay khi
+   *  lia chuot ngang HUD. */
+  private bindTooltips() {
+    document.addEventListener('mouseover', (e) => {
+      const t = (e.target as HTMLElement | null)?.closest?.('[data-tip]') as HTMLElement | null;
+      if (!t) return;
+      if (this.tooltipTarget === t && this.tooltipEl.classList.contains('show')) return;
+      this.showTooltip(t);
+    });
+    document.addEventListener('mouseout', (e) => {
+      const cur = this.tooltipTarget;
+      if (!cur) return;
+      const rel = e.relatedTarget as Node | null;
+      if (!rel || !cur.contains(rel)) this.hideTooltip();
+    });
+    // An khi cuon / bam / doi co man hinh — vi tri neo theo rect cu se sai.
+    // Chi an khi vung cuon CHUA phan tu dang hover (vd cuon kho lam hang
+    // sung troi khoi cho) hoac cuon ca trang; log chat tu cuon khi co tin
+    // moi khong duoc an tooltip HUD.
+    document.addEventListener(
+      'scroll',
+      (e) => {
+        const cur = this.tooltipTarget;
+        if (!cur) return;
+        const scroller = e.target as Node;
+        if (scroller === document || (scroller instanceof Node && scroller.contains(cur))) this.hideTooltip();
+      },
+      true
+    );
+    document.addEventListener('pointerdown', () => this.hideTooltip(), true);
+    window.addEventListener('resize', () => this.hideTooltip());
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') this.hideTooltip();
+    });
+  }
+
+  private showTooltip(el: HTMLElement) {
+    this.tooltipTarget = el;
+    // Dialog showModal() nam o top layer — tooltip o body se bi ve duoi
+    // dialog. Chuyen tooltip vao dialog dang mo khi hover noi dung dialog.
+    const dlg = el.closest('dialog');
+    if (dlg) {
+      if (this.tooltipEl.parentElement !== dlg) dlg.appendChild(this.tooltipEl);
+    } else if (this.tooltipEl.parentElement !== document.body) {
+      document.body.appendChild(this.tooltipEl);
+    }
+    if (this.tooltipTimer !== null) window.clearTimeout(this.tooltipTimer);
+    this.tooltipTimer = window.setTimeout(() => {
+      this.tooltipTimer = null;
+      if (this.tooltipTarget !== el) return;
+      const tip = el.dataset.tip;
+      if (!tip) return;
+      const lines = tip.split('\n');
+      this.tooltipEl.textContent = '';
+      const title = document.createElement('span');
+      title.className = 'tip-title';
+      title.textContent = lines[0] ?? '';
+      this.tooltipEl.appendChild(title);
+      for (const line of lines.slice(1)) {
+        const s = document.createElement('span');
+        s.className = 'tip-line';
+        s.textContent = line;
+        this.tooltipEl.appendChild(s);
+      }
+      this.tooltipEl.classList.add('show');
+      this.positionTooltip(el);
+    }, 350);
+  }
+
+  private hideTooltip() {
+    if (this.tooltipTimer !== null) {
+      window.clearTimeout(this.tooltipTimer);
+      this.tooltipTimer = null;
+    }
+    this.tooltipTarget = null;
+    this.tooltipEl.classList.remove('show');
+  }
+
+  /** P1-tooltip: dat bong bong duoi phan tu hover; neu khong du cho
+   *  duoi thi lat len tren; kep trai/phai trong viewport 8px. */
+  private positionTooltip(el: HTMLElement) {
+    const r = el.getBoundingClientRect();
+    const tip = this.tooltipEl;
+    const tw = tip.offsetWidth;
+    const th = tip.offsetHeight;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let top = r.bottom + 8;
+    if (top + th > vh - 8) top = r.top - 8 - th;
+    if (top < 8) top = 8;
+    let left = r.left;
+    if (left + tw > vw - 8) left = Math.max(8, r.right - tw);
+    if (left < 8) left = 8;
+    tip.style.top = `${Math.round(top)}px`;
+    tip.style.left = `${Math.round(left)}px`;
+  }
+
+  /** P1-tooltip: noi dung tooltip cho 1 khung sung — ten + cap + chi so
+   *  goc (frameBaseLine, cung dinh dang voi la draft) + sat thuong thuc
+   *  sau nhanh (chi khi nhanh doi dmg) + mo ta goc cua sung. */
+  private frameTipText(frameId: WeaponFrameId, level: number, picks: readonly string[], cfg: WeaponConfig): string {
+    const lines = [`${cfg.name} · Lv.${level}${level >= 5 ? ' · THỨC TỈNH' : ''}`, frameBaseLine(frameId)];
+    const stats = computeFrameStats(frameId, picks);
+    if (stats.dmgMult !== 1) {
+      const pellets = cfg.bulletsPerShot > 1 ? `×${cfg.bulletsPerShot}` : '';
+      lines.push(`Sát thương thực: ${Math.round(cfg.damage * stats.dmgMult)}${pellets} dmg/viên (nhánh đã chọn)`);
+    }
+    lines.push(cfg.description);
+    return lines.join('\n');
+  }
+
   syncHUD(
     player: Player,
     terrain: TerrainManager,
@@ -1130,6 +1277,12 @@ export class UIController {
     survival?: { fear: number; heat: number; hunger: number; resolve: string; leeches: number; hidden: boolean; pantry: { CA: number; GAO: number; TRUNG: number; RAU: number } } | null
   ) {
     this.setCachedText('opBadge', this.hudOpBadge, player.operator.name);
+    // P1-tooltip: muc dang hover bi an giua chung (vd SỢ tut xuong 0) thi
+    // an bong bong theo — khong doi mouseout.
+    if (this.tooltipTarget) {
+      const t = this.tooltipTarget;
+      if (!t.isConnected || t.hasAttribute('hidden') || getComputedStyle(t).display === 'none') this.hideTooltip();
+    }
     const portraitKey = `portrait_${player.operator.id}`;
     if (this.lastHudCache['opPortrait'] !== portraitKey) {
       this.lastHudCache['opPortrait'] = portraitKey;
@@ -1143,6 +1296,12 @@ export class UIController {
       this.armorFill.style.width = armorPctStr;
     }
     this.setCachedText('armor', this.armorValue, `${Math.ceil(player.armor)} / ${player.maxArmor}`);
+    // P1-tooltip: ao toi — giap hien tai + cach va lai.
+    this.setTip(
+      'tipArmor',
+      this.armorIcoEl,
+      `Áo tơi\n${Math.ceil(player.armor)} / ${player.maxArmor} giáp — hứng đòn thay cho máu.\nVá lại ở ghe hàng: Áo tơi chắn đòn $65 (vá thêm 50 giáp).`
+    );
 
     const hpPct = Math.max(0, Math.min(100, (player.health / player.maxHealth) * 100));
     // H2: tim mau DOM — 8 tim co dinh, 1 tim = 1/8 mau toi da; tim le la
@@ -1169,6 +1328,8 @@ export class UIController {
     // tim day/nua tim nhap nhay 0.75s/nhip; dat ngoai cache heartKey vi
     // hpPct qua nguong 30% chua chac doi so tim day/nua.
     this.heartsEl.classList.toggle('blink', hpPct <= 30 && !player.isDead);
+    // P1-tooltip: tim mau — so mau chinh xac (HUD chi hien tim).
+    this.setTip('tipHearts', this.heartsRowEl, `Sinh lực\n${Math.ceil(player.health)} / ${player.maxHealth} máu`);
 
     // H2: 3 chi so sinh ton DOM (SỢ/NẮNG/BỤNG) — giu logic hien/an +
     // nguong mau cua canvas cu: SỢ chi hien khi fear > 1; NẮNG chi hien
@@ -1190,6 +1351,27 @@ export class UIController {
       this.setCachedText('resolve', this.resolveLabel, resolveTxt);
       this.resolveLabel.hidden = !resolveTxt;
       this.resolveLabel.classList.toggle('calm', survival.resolve === 'GAN');
+      // P1-tooltip: SỢ — tang/giam + nguong run tay + thu y chi o 100.
+      const resolveTip =
+        survival.resolve === 'HOANG'
+          ? 'Đang HOẢNG LOẠN tới sáng: ngắm run, bắn yếu.'
+          : survival.resolve === 'GAN'
+            ? 'Đang GAN LÌ tới sáng: không còn sợ, bắn mạnh hơn, hồi máu chậm.'
+            : '';
+      this.setTip(
+        'tipFear',
+        this.fearRow,
+        [
+          'SỢ — Nỗi sợ',
+          `Đang sợ ${Math.round(survival.fear)}/100.`,
+          'Tăng trong bóng tối, giảm dưới ánh sáng và khi ở gần chó Mực.',
+          'Trên 65: tay run, ngắm lệch.',
+          'Đạt 100: thử ý chí — HOẢNG LOẠN (ngắm run, bắn yếu) hoặc GAN LÌ (hết sợ, bắn mạnh, hồi máu chậm) tới sáng.',
+          resolveTip,
+        ]
+          .filter(Boolean)
+          .join('\n')
+      );
       const heatW = `${Math.max(0, Math.min(100, survival.heat)).toFixed(1)}%`;
       if (this.lastHudCache['heatW'] !== heatW) {
         this.lastHudCache['heatW'] = heatW;
@@ -1198,6 +1380,17 @@ export class UIController {
       this.heatRow.toggleAttribute('hidden', !(survival.heat > 1 && survival.fear <= 1));
       this.heatFill.classList.toggle('blink', survival.heat > 85);
       this.heatLabel.classList.toggle('danger', survival.heat > 85);
+      // P1-tooltip: NẮNG — cach ha nhiet + nguong cham dan / say nang.
+      this.setTip(
+        'tipHeat',
+        this.heatRow,
+        [
+          'NẮNG — Say nắng',
+          `Đang nóng ${Math.round(survival.heat)}/100.`,
+          'Phơi nắng trưa thì nóng dần; vào bóng râm hoặc xuống nước để hạ nhiệt.',
+          'Trên 60: chạy chậm dần. Trên 85: say nắng, mất 2 máu mỗi giây, Ma Nắng hiện ra.',
+        ].join('\n')
+      );
       const hungerW = `${Math.max(0, Math.min(100, survival.hunger)).toFixed(1)}%`;
       if (this.lastHudCache['hungerW'] !== hungerW) {
         this.lastHudCache['hungerW'] = hungerW;
@@ -1205,6 +1398,17 @@ export class UIController {
       }
       this.hungerFill.classList.toggle('blink', survival.hunger < 25);
       this.hungerLabel.classList.toggle('danger', survival.hunger < 25);
+      // P1-tooltip: BỤNG — nguong doi / doi la + cach an no lai.
+      this.setTip(
+        'tipHunger',
+        this.hungerRow,
+        [
+          'BỤNG — Đói',
+          `Đang no ${Math.round(survival.hunger)}/100.`,
+          'Dưới 25: bụng cồn cào. Hết sạch: đói lả, mất 2 máu mỗi 2 giây.',
+          'Ăn cá, gạo, trứng, rau, dừa để no lại.',
+        ].join('\n')
+      );
       const p = survival.pantry;
       const pantryTxt = p.CA + p.GAO + p.TRUNG + p.RAU > 0 ? `Bếp: ${p.CA} cá · ${p.GAO} gạo · ${p.TRUNG} trứng${p.RAU ? ` · ${p.RAU} rau` : ''}` : '';
       this.setCachedText('pantry', this.pantryLine, pantryTxt);
@@ -1433,6 +1637,15 @@ export class UIController {
           xpEl.style.width = pctStr;
         }
       }
+      // P1-tooltip: ten + cap + sat thuong + mo ta khung.
+      this.setTip(`slotTip${i}`, slotEl, this.frameTipText(ownedFrame.frameId, ownedFrame.level, ownedFrame.picks, w.config));
+    }
+
+    // P1-tooltip: cap ten sung dang cam — cung noi dung voi o sung dang cam.
+    const activeFrame = owned[curPos];
+    if (activeFrame) {
+      const aw = player.weapons[weaponIndexForFrame(activeFrame.frameId)];
+      this.setTip('tipWeaponCap', this.weaponCapEl, this.frameTipText(activeFrame.frameId, activeFrame.level, activeFrame.picks, aw.config));
     }
 
     // H5: o thoi banh skill — Huong C phase 2: o j = sung dang cam + 3
@@ -1447,6 +1660,8 @@ export class UIController {
         dia.classList.toggle('active', false);
         dia.classList.toggle('locked', true);
         if (diaName) this.setCachedText(`diaName${j}`, diaName, '—');
+        // P1-tooltip: o kim cuong trong.
+        this.setTip(`diaTip${j}`, dia, 'Ô trống\nChưa có súng ở ô này.\nLấy thêm súng ở draft hoàng hôn (tối đa 6 khung).');
         continue;
       }
       const pos = (curPos + j) % n;
@@ -1456,11 +1671,8 @@ export class UIController {
       dia.classList.toggle('locked', false);
       const num = this.skillDiaNums[j];
       if (num && num.textContent !== String(pos + 1)) num.textContent = String(pos + 1);
-      const title = `Đổi súng [${pos + 1}]`;
-      if (this.lastHudCache[`diaTitle${j}`] !== title) {
-        this.lastHudCache[`diaTitle${j}`] = title;
-        dia.title = title;
-      }
+      // P1-tooltip: o kim cuong — ten + cap + chi so khung + phim doi sung.
+      this.setTip(`diaTip${j}`, dia, `${this.frameTipText(of.frameId, of.level, of.picks, w.config)}\nĐổi súng [${pos + 1}]`);
       if (diaName) this.setCachedText(`diaName${j}`, diaName, w.config.shortName);
     }
   }
@@ -2167,7 +2379,13 @@ export class UIController {
         .map((of) => {
           const w = player.weapons[weaponIndexForFrame(of.frameId)];
           const inf = w.reserveAmmo === Infinity ? 'đạn vô hạn' : `${w.currentAmmo} trong băng`;
-          return `<div class="bag-gunrow on"><img src="${icon(w.config.type)}" alt="" /><span><b>${w.config.name}${of.level > 1 ? ` · Lv.${of.level}` : ''}</b><small>${inf}${player.currentWeaponIndex === weaponIndexForFrame(of.frameId) ? ' · đang cầm' : ''}</small></span></div>`;
+          // P1-tooltip: ten + cap + chi so + mo ta khung (&#10; = xuong
+          // dong trong thuoc tinh HTML).
+          const tip = this.frameTipText(of.frameId, of.level, of.picks, w.config)
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/\n/g, '&#10;');
+          return `<div class="bag-gunrow on" data-tip="${tip}"><img src="${icon(w.config.type)}" alt="" /><span><b>${w.config.name}${of.level > 1 ? ` · Lv.${of.level}` : ''}</b><small>${inf}${player.currentWeaponIndex === weaponIndexForFrame(of.frameId) ? ' · đang cầm' : ''}</small></span></div>`;
         })
         .join('');
       det.innerHTML = `
@@ -2233,7 +2451,8 @@ export class UIController {
         for (const it of sec.items) {
           const c = document.createElement('div');
           c.className = 'bag-slot';
-          c.title = it.desc;
+          // P1-tooltip: ten + so luong + tac dung (thay title goc).
+          c.dataset.tip = `${it.name}${it.count !== '' && it.count != null ? ` ×${it.count}` : ''}\n${it.desc}`;
           c.innerHTML = `<i style="background:${it.color ?? '#a89070'}"></i><b>${it.name}</b><span>${it.count}</span><small>${it.desc}</small>`;
           grid.appendChild(c);
         }

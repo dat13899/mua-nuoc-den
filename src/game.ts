@@ -10390,7 +10390,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       { fear: this.fear, heat: this.heat, hunger: this.hunger, resolve: this.resolve, leeches: this.leeches, hidden: this.hidden, pantry: this.pantry }
     );
     // H5: icon an da deo duoi banh skill (bi dong).
-    this.ui.setSkillCharms(this.village.charms.map((c) => CHARMS[c].name));
+    // P1-tooltip: truyen ca ten + mo ta de ui gan data-tip cho tung an.
+    this.ui.setSkillCharms(this.village.charms.map((c) => ({ name: CHARMS[c].name, desc: CHARMS[c].desc })));
   }
 
   /**
