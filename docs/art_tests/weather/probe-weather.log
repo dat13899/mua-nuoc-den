@@ -1,0 +1,20 @@
+probe-weather start 2026-12-04T19:46:14.506Z
+server OK: phuc vu code mua (co RAIN_SWIFT_TYPES).
+weatherEnabled: true
+PASS T1 mua xay len intensity>0.9 — {"intensity":1}
+  shot: rain-day
+PASS T2a Kẻ Bùn khô: mult/env ~1.0 — {"median":1,"samples":[1,1,1,1,1]}
+PASS T2b Kẻ Bùn mưa: mult/env ~1.12 — {"median":1.12,"samples":[1.12,1.12,1.12,1.12,1.12]}
+PASS T3 BLAZING mưa: mult/env ~0.85 — {"median":0.85,"samples":[0.85,0.85,0.85,0.85,0.85,0.85,0.85,0.85],"raw":{"envMult":1,"wade":0,"curSpeed":95.2,"baseSpeed":112,"ratio":0.85,"freeze":0,"dead":false,"intensity":1}}
+PASS T4a rainSurge ~0.05 khi mưa to — {"surge":0.0404,"waterLine":0.16,"intensity":1}
+PASS T4b rainSurge ~0 khi hết mưa — {"surge":0.0039,"waterLine":0.124,"intensity":0}
+PASS T5 mưa tưới ruộng (ô RAU wateredDay=farmDay) — {"setup":{"day":0,"plots":1},"result":{"wateredDay":0,"day":0,"intensity":1}}
+  shot: rain-watered
+PASS T6 cá cắn nhanh khi mưa (wet max<=4.2, mean wet<mean dry) — {"dryMean":4.06,"wetMean":3.07,"wetMax":4.19,"dryMax":5.93}
+  shot: rain-night
+PASS T7 đêm mưa tối hơn đêm khô ~0.2 — {"wet":0.81,"dry":0.59,"diff":0.23}
+PASS T8 bão chiều kích hoạt khi qua 0.4 — {"active":true,"intensity":0.95,"t":0.4}
+  shot: storm-banner
+PASS T9 hiệu năng: fps mưa không tụt quá 25% so với khô (headless, tương đối) — {"fpsDry":32.2,"fpsWet":25.2}
+PASS T10 codex Kẻ Bùn ghi câu mưa — {"codexHasRain":true}
+probe-weather: 12/12 PASS
