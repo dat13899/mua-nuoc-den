@@ -218,6 +218,9 @@ export class WebGL2Compositor {
   bloomStrength = 0.6;
   /** Audit 6.1: false o muc Thap thi shader bo qua khoi suong FBM — Game dat trong applySettings */
   fogEnabled = true;
+  /** Y tuong 8: suong som day thi khoi suong compositor day them (0..1,
+   * Game dat moi khung tu morningFogAmount). */
+  fogBoost = 0;
   /** 0 = clear daylight, 1 = deep night; set each frame from the day cycle. */
   nightAmount: number = 1;
   private uWavesLoc: WebGLUniformLocation | null = null;
@@ -468,7 +471,7 @@ export class WebGL2Compositor {
     gl.uniform1f(this.uVividLoc, 1);
     // Pale river mist that thickens at night
     gl.uniform3f(this.uFogColorLoc, 0.2, 0.28, 0.3);
-    gl.uniform1f(this.uFogDensityLoc, 0.4 * (0.25 + 0.75 * this.nightAmount));
+    gl.uniform1f(this.uFogDensityLoc, 0.4 * (0.25 + 0.75 * this.nightAmount) + this.fogBoost * 0.35);
 
     this.waveData.fill(0);
     const invW = 1 / Math.max(1, viewW);

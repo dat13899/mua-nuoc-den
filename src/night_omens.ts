@@ -83,7 +83,8 @@ export class NightOmens {
   }
 
   /** Short line for the dawn card, about the morning coming. */
-  dawnCardLine(morningFairDay: number, nightNumber: number): string {
+  dawnCardLine(morningFairDay: number, nightNumber: number, foggy = false): string {
+    if (foggy) return 'Sáng nay sương mù dày đặc — tầm nhìn kém, Bóng Sương lẩn trong sương. Dắt Mực theo, nó ngửi được chúng từ xa hơn.';
     if (morningFairDay === nightNumber + 1) return 'Hôm nay phiên chợ sáng — ghe chở đồ hiếm về bến, hết buổi là đi.';
     const lines = [
       'Nắng lên, nước ròng — ra bãi bùn dò đồ chìm.',

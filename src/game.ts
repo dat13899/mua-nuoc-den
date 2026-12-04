@@ -132,6 +132,7 @@ import { Atmosphere } from './atmosphere';
 import { qualityGates, leafCountFor, type GraphicsQuality } from './graphics_quality';
 import { FpsCounter } from './fps_counter';
 import { Weather } from './weather';
+import { FOG_END_T, FOG_REVEAL_RANGE, FOG_SIGHT_RANGE, FOG_THICK, fogAmount, fogMistlingCount, rollMorningFog } from './morning_fog';
 import { setWind } from './wind';
 import { UltFx } from './ult_fx';
 import { renderRiverBackdrop } from './river_backdrop';
@@ -713,6 +714,12 @@ export class Game {
   private stormDay = -1;
   private stormSheltered = false;
   private stormActive = false;
+  /** Y tuong 8 (suong som): ngay co suong buoi sang (fogDay = nightNumber
+   * cua dem vua qua), da spawn Bong Suong trong suong chua, danh sach
+   * Bong Suong do suong sinh ra (de tan theo nang khi suong tan). */
+  private fogDay = -1;
+  private fogSpawned = false;
+  private fogMistlings: Zombie[] = [];
   /** Y tuong 2 (mua): farmDay da duoc mua tuoi ruong ho (1 lan/ngay) */
   private rainWateredFarmDay = -1;
   /** Đỉa trâu clinging to your legs, the roll timer, and how long you have been out of the water */
@@ -2354,6 +2361,9 @@ export class Game {
     }
     if (crossed(0.95)) {
       this.cinemaT = 2.5;
+      // Y tuong 8: quyet dinh suong sang nay TRUOC khi diem dem bi xoa
+      // thanh NONE o cuoi block binh minh (can doc SUONG luc nay).
+      this.rollMorningFogAtDawn();
       this.meteors.clearStones();
       this.lucky = false;
       // Vong 20 — ong tre bat luon: sang ra thu luon, ban $12/con
@@ -3313,8 +3323,10 @@ export class Game {
       }
       this.updateMusicState();
       this.ui.showEventBanner(`☀️ Trời hửng sáng. Bạn đã qua được đêm thứ ${this.nightNumber}, nước đang rút dần. Qua đêm an toàn được +${NIGHT_SURVIVAL_HON} Hồn.`, 3600);
-      this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'NGÀY ' + (this.nightNumber + 1), this.nightOmens.dawnCardLine(this.morningFairDay, this.nightNumber));
+      this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'NGÀY ' + (this.nightNumber + 1), this.nightOmens.dawnCardLine(this.morningFairDay, this.nightNumber, this.fogDay === this.nightNumber));
     }
+    // Y tuong 8: spawn/tan Bong Suong trong suong moi khung buoi sang.
+    this.updateMorningFog();
 
     const hours = (t * 24 + 6) % 24;
     const hh = String(Math.floor(hours)).padStart(2, '0');
@@ -3390,6 +3402,8 @@ export class Game {
     // Vòng 42 — cải thiện C: đồng hồ hiện BỌ NGỰA buổi sáng khi bọ ngựa đang đậu, như CÒNG GIÓ
     // Vòng 43 — cải thiện C: đồng hồ hiện TẮC KÈ buổi sáng khi tắc kè đang đậu, như BỌ NGỰA
     // Vong 29 — cai thien E: dong ho hien VE CHAI buoi sang khi ghe ve chai dang neo o ben, nhu TAM SONG/KEO CO
+    // Y tuong 8: dong ho hien SƯƠNG MÙ buoi sang co suong day, nhu VE CHAI/CHO NOI.
+    const fogLabel = !night && this.morningFogAmount() > FOG_THICK ? ' · SƯƠNG MÙ' : '';
     const scrapLabel = !night && this.scrapBoat ? ' · VE CHAI' : '';
     // Vòng 31 — cải thiện D: đồng hồ hiện CHỢ NỔI buổi sáng khi chợ nổi đang họp, để biết giờ ra chợ mua đồ, như VE CHAI
     const marketLabel = !night && this.market.length > 0 ? ' · CHỢ NỔI' : '';
@@ -3404,7 +3418,7 @@ export class Game {
     // Vong 22 — cai thien B: dong ho hien trang thai thuy trieu (rong/len/lon/rut)
     const td = this.terrain.delta;
     const tideLabel = !td ? '' : td.tide < 0.25 ? ' · NƯỚC RÒNG' : td.tide > 0.75 ? ' · NƯỚC LỚN' : this.dayCycle.time01 > 0.25 && this.dayCycle.time01 < 0.75 ? ' · NƯỚC ĐANG LÊN' : ' · NƯỚC ĐANG RÚT';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}${this.merchantNight === this.nightNumber ? ' · THƯƠNG NHÂN' : ''}${this.silkShirt ? ' · ÁO TƠ' : ''}${cricketLabel}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}${tugLabel}${jumpLabel}${marblesLabel}${sackLabel}${tuSacLabel}${oaqLabel}${loCoLabel}${moCauLabel}${spinTopLabel}${chuyenLabel}${blindGoatLabel}${hideSeekLabel}${cuopCoLabel}${rongRanLabel}${choiULabel}${nemConLabel}${caKheoLabel}${cockLabel}${horseLabel}${swimLabel}${critterLabels}${scrapLabel}${marketLabel}${vendorLabel}${produceLabel}`) + (this.endless ? ` · ${this.season === 'KHO' ? 'KHÔ' : this.season === 'LU' ? 'LŨ' : 'BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '') + (this.village.charms.length ? ' · BÙA ×' + this.village.charms.length : '') + (this.granary && this.granary.rice > 0 ? ' · KHO ' + this.granary.rice + ' LON' : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}${this.merchantNight === this.nightNumber ? ' · THƯƠNG NHÂN' : ''}${this.silkShirt ? ' · ÁO TƠ' : ''}${cricketLabel}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}${tugLabel}${jumpLabel}${marblesLabel}${sackLabel}${tuSacLabel}${oaqLabel}${loCoLabel}${moCauLabel}${spinTopLabel}${chuyenLabel}${blindGoatLabel}${hideSeekLabel}${cuopCoLabel}${rongRanLabel}${choiULabel}${nemConLabel}${caKheoLabel}${cockLabel}${horseLabel}${swimLabel}${critterLabels}${scrapLabel}${marketLabel}${vendorLabel}${produceLabel}${fogLabel}`) + (this.endless ? ` · ${this.season === 'KHO' ? 'KHÔ' : this.season === 'LU' ? 'LŨ' : 'BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '') + (this.village.charms.length ? ' · BÙA ×' + this.village.charms.length : '') + (this.granary && this.granary.rice > 0 ? ' · KHO ' + this.granary.rice + ' LON' : '');
     // Pass HUD: dai su kien rut gon theo clock_label.ts (toi da 3 su kien +
     // nhan trang thai rut gon, vua 2 dong trong khung 360px); danh sach day du
     // xem o man tam dung (clockLabelFull).
@@ -3434,7 +3448,8 @@ export class Game {
         : 'ĐÊM'
       // A12 (user chot 2026-12-03: theo gio) — nhan ban ngay theo hours,
       // khong theo t: NANG GAT la 11:00-14:00 (trua), khong phai chieu muon.
-      : hours < 8 ? 'SÁNG SỚM'
+      // Y tuong 8: sang som co suong day thi nhan 'SƯƠNG MÙ' thay vi 'SÁNG SỚM'.
+      : hours < 8 ? (this.morningFogAmount() > FOG_THICK ? 'SƯƠNG MÙ' : 'SÁNG SỚM')
       : hours < 11 ? 'NẮNG NHẸ'
       : hours < 14 ? 'NẮNG GẮT'
       : 'CHẬP TỐI';
@@ -6000,6 +6015,9 @@ export class Game {
     this.stormDay = -1;
     this.stormSheltered = false;
     this.stormActive = false;
+    this.fogDay = -1;
+    this.fogSpawned = false;
+    this.fogMistlings = [];
     this.rainWateredFarmDay = -1;
     this.sunkSpots = [];
     this.driftwood = [];
@@ -8708,7 +8726,7 @@ export class Game {
     }
     const spot = this.fishing.castSpot(this.player, this.terrain.delta);
     if (!spot) return false;
-    this.fishing.startCast(spot, this.atPierEnd(), this.dayCycle.isNight, this.weather.intensity, this.bridgeDone());
+    this.fishing.startCast(spot, this.atPierEnd(), this.dayCycle.isNight, this.weather.intensity, this.bridgeDone(), this.morningFogAmount() > FOG_THICK);
     this.sound.playReload();
     return true;
   }
@@ -10371,6 +10389,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.lighting.ambientColor[1] = Math.round(amb.ambG + (24 - amb.ambG) * grey);
     this.lighting.ambientColor[2] = Math.round(amb.ambB + (34 - amb.ambB) * grey);
     this.glCompositor.nightAmount = Math.min(1, darkness / 0.62);
+    // Y tuong 8: suong som day thi khoi suong compositor cung day len.
+    this.glCompositor.fogBoost = this.morningFogAmount();
     this.chemistry.rain = storm;
     this.sound.rainLevel = storm;
     // Y tuong 2 (mua): nuoc dang theo mua — truot muc nuoc them len toi
@@ -13119,8 +13139,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // Y tuong 6 — Truy Dau: Bong Suong trong 300 quanh cho bi hien hinh 3s
     // (mistRevealedT — het ne dan + alpha 1.0 nhu khi bi den pin roi),
     // cho sua bao 1 lan/10s.
+    // Y tuong 8: suong som day thi cho ngui duoc xa hon (300 -> 450).
     if (hasRogueDog(this.meta.data.meta, 'MUC_TRUY_DAU') && this.dogRevealCd <= 0) {
-      const mist = this.zombies.find((z) => !z.isDead && z.type === ZombieType.MISTLING && z.mistRevealedT <= 0 && Math.hypot(z.x - this.dog.x, z.y - this.dog.y) < 300);
+      const revealRange = this.morningFogAmount() > FOG_THICK ? FOG_REVEAL_RANGE : 300;
+      const mist = this.zombies.find((z) => !z.isDead && z.type === ZombieType.MISTLING && z.mistRevealedT <= 0 && Math.hypot(z.x - this.dog.x, z.y - this.dog.y) < revealRange);
       if (mist) {
         mist.mistRevealedT = 3;
         this.dog.barked = 'Gâu! Có bóng sương!';
@@ -20822,6 +20844,18 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /**
+   * DEV-only: bat suong som ngay hom nay (dung de chup anh kiem chung
+   * suong mu buoi sang bang Playwright). Tra ve true neu bat duoc.
+   */
+  debugForceFog(): boolean {
+    if (!import.meta.env.DEV) return false;
+    this.fogDay = this.nightNumber;
+    this.fogSpawned = false;
+    this.fogMistlings = [];
+    return true;
+  }
+
+  /**
    * DEV-only: spawn 1 con thuoc loai chi dinh cach nguoi choi `dist` (dung de
    * chup anh kiem chung sprite/AI tung loai vo-tan bang Playwright).
    */
@@ -22276,8 +22310,75 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.lighting.playerLightMult = m;
   }
 
+  /** Y tuong 8 — do day suong mu buoi sang hien tai (1 luc binh minh → 0
+   * luc ~8:30; 0 khi hom nay khong co suong). Dung chung cho hinh anh
+   * (dawnVeil/mist/compositor) + gameplay (sight/cho/cau). */
+  morningFogAmount(): number {
+    return fogAmount(this.dayCycle.time01, this.fogDay === this.nightNumber);
+  }
+
+  /** Y tuong 8 — quyet dinh suong sang nay (goi 1 lan luc binh minh):
+   * dem qua diem SUONG thi suong chac chan con dong lai; khong thi 40%. */
+  private rollMorningFogAtDawn(): void {
+    this.fogSpawned = false;
+    this.fogMistlings = [];
+    this.fogDay = rollMorningFog(this.nightOmens.event === 'SUONG') ? this.nightNumber : -1;
+    if (this.fogDay === this.nightNumber) {
+      this.ui.showEventBanner('🌫 Sáng nay sương mù dày đặc — tầm nhìn kém, Bóng Sương lẩn trong sương. Dắt Mực theo, nó ngửi được chúng từ xa hơn. Câu cá buổi sương thì cá cắn nhanh hơn.', 6500);
+      this.particles.spawnFloatingText('Sương mù dày đặc — coi chừng Bóng Sương!', this.player.x, this.player.y - 70, '#dfe8ee', 12);
+    }
+  }
+
+  /** Y tuong 8 — moi khung buoi sang co suong: spawn Bong Suong luc suong
+   * day, tan chung khi suong tan (khong tinh kill). */
+  private updateMorningFog(): void {
+    if (this.fogDay !== this.nightNumber) return;
+    const t = this.dayCycle.time01;
+    const amt = this.morningFogAmount();
+    if (!this.fogSpawned && amt > 0.5) {
+      this.fogSpawned = true;
+      const n = fogMistlingCount(this.nightNumber);
+      const delta = this.terrain.delta;
+      if (n > 0 && delta) {
+        const vg = delta.village;
+        for (let k = 0; k < n; k++) {
+          let x = vg.x;
+          let y = vg.y;
+          for (let a = 0; a < 60; a++) {
+            const ang = Math.random() * Math.PI * 2;
+            const r = 380 + Math.random() * 280;
+            const cx = Math.round((vg.x + Math.cos(ang) * r) / 2) * 2;
+            const cy = Math.round((vg.y + Math.sin(ang) * r * 0.8) / 2) * 2;
+            if (cx < 200 || cy < 300 || cx > delta.worldW - 200 || cy > delta.worldH - 200) continue;
+            if (delta.depthAt(cx, cy) > 0 || delta.inHouse(cx, cy, 60)) continue;
+            x = cx;
+            y = cy;
+            break;
+          }
+          const z = this.spawner.spawnZombieNear(x, y, ZombieType.MISTLING, 0.9);
+          this.zombies.push(z);
+          this.fogMistlings.push(z);
+        }
+        if (this.fogMistlings.length) {
+          this.particles.spawnFloatingText(`Bóng Sương lẩn trong sương mù (${this.fogMistlings.length} con)!`, this.player.x, this.player.y - 90, '#bdeef7', 12);
+        }
+      }
+    }
+    if (t >= FOG_END_T && this.fogMistlings.length) {
+      for (const z of this.fogMistlings) {
+        if (!z.isDead) {
+          z.isDead = true;
+          this.particles.spawnFloatingText('Bóng sương tan theo nắng sớm', z.x, z.y - 40, '#dfe8ee', 11);
+        }
+      }
+      this.fogMistlings = [];
+    }
+  }
+
   /** GĐ5: tầm quái nhìn thấy bạn — sương mù rút ngắn (440 → 300), spitter/boss phát hiện muộn hơn. */
   private zombieSightRange(): number {
+    // Y tuong 8: suong som day cung rut ngan tam quai nhu dem SUONG.
+    if (this.morningFogAmount() > FOG_THICK) return FOG_SIGHT_RANGE;
     return NIGHT_EVENT_EFFECTS[this.nightOmens.event].sightRange;
   }
 
@@ -25433,10 +25534,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const t = this.dayCycle.time01;
       const dark = this.dayCycle.state.darkness / 0.7;
       const rain = this.weather.intensity;
-      const mist = Math.max(dark * 0.8, t < 0.1 ? 1 - t / 0.1 : 0, rain * 0.7, this.nightOmens.event === 'SUONG' ? 1.6 : 0);
+      const fog = this.morningFogAmount();
+      // Y tuong 8: suong som day thi lop suong nen + man suong binh minh
+      // deu day len (veil toi da 1,0 — truoc day chi dem SUONG moi dat 1,0
+      // nhung diem da bi xoa thanh NONE truoc binh minh nen khong bao gio
+      // thay duoc 1,0 buoi sang).
+      const mist = Math.max(dark * 0.8, t < 0.1 ? 1 - t / 0.1 : 0, rain * 0.7, this.nightOmens.event === 'SUONG' ? 1.6 : 0, fog * 1.2);
       // Slanted sun shafts swell around sunrise and late afternoon (clouds hide them in a storm)
       const shaft = (Math.max(0, 1 - Math.abs(t - 0.05) / 0.06) + Math.max(0, 1 - Math.abs(t - 0.45) / 0.07)) * (1 - rain);
-      const dawnVeil = t < 0.12 ? (1 - t / 0.12) * (this.nightOmens.event === 'SUONG' ? 1 : 0.7) : 0;
+      const dawnVeil = t < 0.14 ? Math.max(t < 0.12 ? (1 - t / 0.12) * (this.nightOmens.event === 'SUONG' ? 1 : 0.7) : 0, fog) : 0;
       this.camera.applyTransform(ctx);
       this.ultFx.render(ctx, this.runClock);
       this.atmosphere.renderWorld(ctx, vLeft, vTop, vW, vH, this.runClock, mist, (x, y) => delta.depthAt(x, y), 'DELTA', dawnVeil);

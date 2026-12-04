@@ -408,10 +408,20 @@ export class Atmosphere {
   renderScreen(ctx: CanvasRenderingContext2D, viewW: number, viewH: number, camera: Camera, time: number, sunShaft: number, daylight: number, night = 0, veil = 0) {
     ctx.save();
     if (veil > 0.02) {
+      // Y tuong 8: suong som day (veil >= 0,9) thi phu them lop trang mo
+      // toan man + 2 dai suong nua cho thay ro suong, khong chi 3 dai mo
+      // nhu sang thuong. Mau wash dung dung RGB cua sprite suong
+      // ('206, 220, 228') — khong them mau moi vao palette.
+      if (veil >= 0.9) {
+        ctx.globalAlpha = (veil - 0.85) * 0.6;
+        ctx.fillStyle = 'rgb(206, 220, 228)';
+        ctx.fillRect(0, 0, viewW, viewH);
+      }
       // Man suong sang: 3 dai suong mo troi ngang man hinh, day nhat luc binh minh roi tan dan
-      for (let i = 0; i < 3; i++) {
+      const bands = veil >= 0.9 ? 5 : 3;
+      for (let i = 0; i < bands; i++) {
         const drift = ((time * (5 + i * 2) + i * 173) % (viewW + 320)) - 160;
-        const y = viewH * (0.25 + i * 0.22) + Math.sin(time * 0.3 + i * 2) * 6;
+        const y = viewH * (bands === 5 ? 0.15 + i * 0.16 : 0.25 + i * 0.22) + Math.sin(time * 0.3 + i * 2) * 6;
         ctx.globalAlpha = veil * (0.1 - i * 0.02);
         ctx.drawImage(getMistSprite(), Math.round(drift), Math.round(y - 14), 320, 28);
       }
