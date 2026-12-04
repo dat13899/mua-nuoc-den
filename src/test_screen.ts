@@ -399,13 +399,14 @@ function buildCatalog(): TestItem[] {
   // IDEA-BRIDGE — Cau go ra ben 3 giai doan (ve tren cau gia 200x34 + nen van go goc).
   const bridgeDraw = (stage: 0 | 1 | 2): TestItem['draw'] => (api, ctx, x, y, _f, t) => {
     const pier = { x: x - 100, y: y - 44, w: 200, h: 34 };
-    ctx.fillStyle = '#3b2a1c';
+    // Khong dung hex literal trong file nay (check_test_screen bat buoc rgba).
+    ctx.fillStyle = 'rgba(59,42,28,1)';
     ctx.fillRect(pier.x - 2, pier.y + 2, pier.w + 4, pier.h + 4);
     for (let xx = pier.x; xx < pier.x + pier.w; xx += 8) {
-      ctx.fillStyle = ((xx / 8) | 0) % 3 === 0 ? '#9a7550' : '#a9845c';
+      ctx.fillStyle = ((xx / 8) | 0) % 3 === 0 ? 'rgba(154,117,80,1)' : 'rgba(169,132,92,1)';
       ctx.fillRect(xx, pier.y, 6, pier.h);
     }
-    ctx.fillStyle = '#c9a77a';
+    ctx.fillStyle = 'rgba(201,167,122,1)';
     ctx.fillRect(pier.x, pier.y, pier.w, 2);
     drawBridgeOverlay(ctx, pier, { x: x - 100, y: y - 44 }, stage, t, api.night);
   };
