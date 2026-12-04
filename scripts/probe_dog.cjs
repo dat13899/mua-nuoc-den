@@ -158,12 +158,18 @@ async function clearDuskDialogs(page) {
       if (shop.includes(name)) ok(`shop co "${name}"`);
       else fail(`shop thieu "${name}"`);
     }
-    // Mo tab CHO MUC de chup (mac dinh mo tab SUNG).
+    // Mo tab CHO MUC de chup (mac dinh mo tab SUNG) + cuon xuong hang moi.
     await page.evaluate(() => {
       const b = document.querySelector('.rogue-tab[data-tab="dogs"]');
       if (b) b.click();
     });
     await sleep(600);
+    await page.evaluate(() => {
+      const list = document.getElementById('rogueDogs');
+      const last = list && list.lastElementChild;
+      if (last) last.scrollIntoView({ block: 'nearest' });
+    });
+    await sleep(400);
     await shot(page, 'dog-1-shop');
     await page.keyboard.press('Escape');
     await sleep(800);
