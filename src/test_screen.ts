@@ -20,6 +20,7 @@ import * as PS from './plant_sprites';
 import * as BS from './boat_sprites';
 import { renderBanyan, type Banyan } from './banyan';
 import { Village } from './village';
+import { drawBridgeOverlay } from './bridge';
 
 export type TestGroup = 'npc' | 'poi' | 'vat' | 'zom' | 'farm';
 export interface TestDrawApi {
@@ -395,6 +396,22 @@ function buildCatalog(): TestItem[] {
   out.push(item('obj_cay_sung', 'vat', 'Cây sung', 160, 180, ['idle'], (_a, ctx, x, y) => { VP.drawFigTree(ctx, x, y, true, 5); }));
   out.push(item('obj_ao_sen', 'vat', 'Ao sen', 120, 80, ['idle'], (_a, ctx, x, y, _f, t) => { VP.drawLotusPond(ctx, x, y, true, false, t); }));
   out.push(item('obj_xuong_ba_la', 'vat', 'Xuồng ba lá', 126, 40, ['idle'], (_a, ctx, x, y) => { BS.drawRowBoatSprite(ctx, x, y, 1, false, 0); }));
+  // IDEA-BRIDGE — Cau go ra ben 3 giai doan (ve tren cau gia 200x34 + nen van go goc).
+  const bridgeDraw = (stage: 0 | 1 | 2): TestItem['draw'] => (api, ctx, x, y, _f, t) => {
+    const pier = { x: x - 100, y: y - 44, w: 200, h: 34 };
+    ctx.fillStyle = '#3b2a1c';
+    ctx.fillRect(pier.x - 2, pier.y + 2, pier.w + 4, pier.h + 4);
+    for (let xx = pier.x; xx < pier.x + pier.w; xx += 8) {
+      ctx.fillStyle = ((xx / 8) | 0) % 3 === 0 ? '#9a7550' : '#a9845c';
+      ctx.fillRect(xx, pier.y, 6, pier.h);
+    }
+    ctx.fillStyle = '#c9a77a';
+    ctx.fillRect(pier.x, pier.y, pier.w, 2);
+    drawBridgeOverlay(ctx, pier, { x: x - 100, y: y - 44 }, stage, t, api.night);
+  };
+  out.push(item('obj_cau_gay', 'vat', 'Cầu bến — gãy', 220, 60, ['idle'], bridgeDraw(0)));
+  out.push(item('obj_cau_khung', 'vat', 'Cầu bến — khung', 220, 60, ['idle'], bridgeDraw(1)));
+  out.push(item('obj_cau_xong', 'vat', 'Cầu bến — xong', 220, 60, ['idle'], bridgeDraw(2)));
   out.push(item('obj_ghe_cho', 'vat', 'Ghe chợ', 130, 48, ['idle'], (_a, ctx, x, y) => { BS.drawMarketBoatSprite(ctx, x, y, 'FOOD', false, 0); }));
   // IDEA-MERCHANT — Ghe thuong nhan lang thang (co vang + tui vang tren cay beo).
   out.push(item('obj_ghe_thuong_nhan', 'vat', 'Ghe thương nhân', 130, 48, ['idle'], (_a, ctx, x, y) => { BS.drawMarketBoatSprite(ctx, x, y, 'THUONG_NHAN', false, 0); }));
