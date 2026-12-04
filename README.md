@@ -194,7 +194,7 @@ Làm theo thứ tự. Không nhảy bước.
 
 - **Đám đông** (dân làng đi lại): một hướng E, lật gương, idle ×2 + walk ×4. Mỗi **vai trò** có một món đặc trưng đọc được ở cỡ thật: nón lá (nông dân), lưới (ngư dân), đòn gánh (bán rong), gậy (người già).
 - **NPC có thoại** (Bà Ngoại, người lạ, thầy bói): 3 hướng, thêm `talk` và `wave`.
-- **Trẻ em** thấp hơn (~19 điểm ảnh), đầu to hơn.
+- **Trẻ em** thấp hơn (~38 điểm ảnh, bảng mục 3), đầu to hơn.
 - Giữ **4 dáng người** (trẻ, thanh, trung niên, già) và **kho bộ phận** (tóc, mũ, áo, vật cầm) để tổ hợp, đừng vẽ từng người từ đầu.
 - Không vẽ NPC đẹp hơn hero: hero luôn nổi nhất trong cảnh.
 
@@ -214,7 +214,7 @@ Làm theo thứ tự. Không nhảy bước.
 - **Mỗi trạng thái là một khung:** lờ (rỗng / có cá), rương (đóng / mở / trống), mộ (thường / đã thắp nhang), cống (đóng / mở), miếu (tắt / thắp), bếp (tắt / cháy).
 - **Ánh sáng là lớp riêng:** lửa, nến, đèn vẽ bằng `fx` hoặc quầng sáng sau pass ánh sáng, không bake vào màu vật.
 - **Điểm neo ở giữa đáy.** Nước che chân do game cắt bằng mặt nạ nước, đừng vẽ bản "ngập".
-- Cỡ lấy theo thế giới: thùng dầu ~24 đơn vị (12 điểm ảnh), rương ~32 (16), miếu 64–96 (32–48).
+- Cỡ lấy theo thế giới, vẽ 1 điểm = 1 đơn vị (R15): thùng dầu ~24 điểm ảnh, rương ~32, miếu 64–96. Khung vẽ tối thiểu 64×64, vật lớn thì khung lớn theo mục 15.1.
 - Chi tiết bề mặt hợp với vật: vân gỗ, thớ tre đan, vết rỉ, rêu. **Cũ và có dấu vết sử dụng** là thứ làm đồ vật "sống".
 
 ## 7. Thế nào là đạt chuẩn
@@ -267,7 +267,7 @@ node scripts/art_as_shown.cjs <sheet.png> <frameW> <frameH> <drawnWorldW> [col] 
 Ví dụ:
 
 ```powershell
-node scripts/art_as_shown.cjs public/assets/pixel/hero_v11.png 64 64 64 0 0 8 docs/art_tests/as_shown_v11.png      # FAIL 85%
+node scripts/art_as_shown.cjs public/assets/pixel/hero_v11.png 64 64 64 0 0 8 docs/art_tests/as_shown_v11.png      # PASS từ khi SCENE_MUL = 2 (trước đó FAIL 85%)
 node scripts/art_as_shown.cjs docs/art_tests/hero_native_sheet.png 64 64 64 0 0 8 docs/art_tests/as_shown_native.png # PASS
 ```
 
@@ -356,7 +356,7 @@ Kiểm kê từ code và từ PNG, **làm trước khi chọn hướng B**. Cộ
 | `fx_campfire` | 64×64 → 40 đơn vị | 3,2:1 lẻ | Xấu |
 | FX còn lại (tia nòng, tia lửa, khói, bụi, nổ, ban phước, nguyền, sao băng, lửa đuốc) | độ phân giải cao → 12–160 đơn vị | 2–6:1, thay đổi | Xấu, **nhấp nháy khi chuyển động** |
 | `boss_tyrant`, `boss_overlord` | 64×64 → 128 đơn vị | 1:1 | **Đúng** |
-| Sprite vẽ bằng code (`bake` + `zoom(2)` + `blit(..., 1)`) | ~270 hàm bake | 2:1 | Xấu (không có cái nào vẽ 1:1) |
+| Sprite vẽ bằng code (`bake` + `zoom(2)` + `blit(..., 1)`) | ~272 chỗ gọi `bake` | 1:1 sau `SCENE_MUL = 2`, nhưng chi tiết là khối 2×2 | Hiện đúng cỡ, vẫn thô hơn nhân vật; vẽ lại theo 15.1b |
 
 Chi tiết sprite vẽ bằng code (số bake x2): `village_props.ts` 83, `plant_sprites.ts` 72, `critter_sprites.ts` 36, `trap_sprites.ts` 31, `poi_sprites.ts` 8, `village.ts` 7, `boat_sprites.ts` 6, `spirit_sprites.ts` 6, `delta_render.ts` 5, `sprite_gen.ts` 8 hàm vẽ (Người Chìm, tay súng...). Con số lấy từ grep, chỉ để tham khảo.
 
@@ -595,6 +595,8 @@ Nếu sau khi lên bản thật phát hiện lỗi hiển thị: **khôi phục 
 
 Nhân vật đã được hướng dẫn ở mục 13–14. Phần này là cho **thế giới**: nền đất, nước, công trình và đồ vật trong làng. Lần phóng ảnh 4 lần quanh cái giếng (4/12/2026) cho thấy đồ vật nhỏ đã tạm ổn, còn hai thứ làm cảnh xấu là **nền đất toàn dither nâu** và **dân làng vẽ khối to**. Mục này sửa đúng hai thứ đó.
 
+> **Lưu ý về con số.** Các ngưỡng trong mục này (số vật nổi, khoảng trống 60 đơn vị, mật độ vi mô 1/400–600, mảnh nền nướng < 30 ms, nền ≤ 70 MB) là **mốc đề xuất, chưa đo trên game**. Người làm đầu tiên phải đo rồi sửa số trong bảng cho khớp thực tế, đừng coi là sự thật.
+
 ### 15.1 Quy tắc mật độ: khung tối thiểu 64, vật lớn thì khung lớn (R15)
 
 Nhân vật cao 52 đơn vị được vẽ bằng 52 điểm ảnh, nên một cái mũi, một nút áo chiếm vài điểm. Một cái nhà 124 đơn vị mà vẽ bằng 62 khối to thì mỗi cái cửa sổ chỉ còn 2–3 khối, trông thô gấp đôi người đứng cạnh. Quy tắc:
@@ -609,11 +611,28 @@ Nhân vật cao 52 đơn vị được vẽ bằng 52 điểm ảnh, nên một 
 | Lu, giỏ, cọc, bàn nhỏ | 20–48 | 64 | 3 tông + 1 điểm sáng + 1 vết bẩn hoặc mẻ |
 | Giếng, chuồng heo, lò, ban thờ | 48–90 | 96 | vật liệu có vân, 2 loại phụ kiện, rêu hoặc bẩn ở chân, dây hoặc đinh |
 | Cây ăn trái, bụi dừa nước, hàng rào dài | 80–140 | 128 | tán chia ≥ 3 cụm sáng/tối, thân có vân và rễ nổi, 5–10 lá hoặc quả rời |
-| Nhà sàn, miếu, kho lúa | 124–200 | 192–256 | mái có hàng lợp riêng, ≥ 3 loại chi tiết tường (ván, cửa, cửa sổ), cột sàn, bậc thang, đồ treo, vết ẩm và rêu |
+| Nhà sàn, miếu, kho lúa | 124–200 | 160–256 (cỡ thật + lề, làm tròn lên bội của 32) | mái có hàng lợp riêng, ≥ 3 loại chi tiết tường (ván, cửa, cửa sổ), cột sàn, bậc thang, đồ treo, vết ẩm và rêu |
 | Ghe, cầu, xác tàu | 150–300 | 192–256 | khung sườn, ván ghép, dây neo, mái chèo, bóng đổ nước, mòn và rêu |
 
 5. **Chia lớp khi vật vượt 128.** Nhà hay cầu cắt thành các phần Y-sort riêng (chân và sàn, thân, mái, vật treo) để người đi vòng ra sau được. Mỗi phần vẫn dùng chung bảng màu.
 6. **Vật lớn đừng nướng một lần cho cả ván nếu có biến thể theo trạng thái.** Nướng theo phần và tổ hợp trạng thái, đưa trạng thái đã lượng tử vào key (như `well|covered|tip`).
+
+### 15.1b Vẽ vật lớn bằng `bake` (đa số đồ trên map là bake, không phải PNG)
+
+Đồ trong làng, cây, thú, bẫy nằm trong `village_props.ts`, `plant_sprites.ts`, `critter_sprites.ts`, `trap_sprites.ts`... và dùng `bake(key, w, h, ax, ay, draw)` của `sprite_kit.ts`. Chúng không đi theo bảng sheet ở mục 4.
+
+**Cái bẫy:** nhiều hàm hiện viết `p.zoom(2)` rồi vẽ ở toạ độ "logic". `zoom(2)` nhân đôi toạ độ, nên vật vẫn hiện đúng cỡ, nhưng mỗi nét vẽ thành khối 2×2: chi tiết ở 2 đơn vị mỗi điểm ảnh, vẫn thô hơn nhân vật. Cái giếng ở `drawWell` là ví dụ: đã đủ gạch, rêu, ánh nước nhưng vẫn "khối".
+
+Cách vẽ đúng chuẩn R15:
+
+1. **Không dùng `zoom(2)`** (hoặc `zoom(1)`). Buffer `w × h` bằng cỡ thật theo đơn vị (khung tối thiểu 64×64, vật lớn thì 96/128/192/256).
+2. **Gọi `blit(ctx, b, x, y, flip, 1)`** (tham số cuối là 1: một điểm buffer = một đơn vị thế giới). Neo `(ax, ay)` tính bằng điểm buffer, là điểm chân giữa đáy.
+3. **Mọi toạ độ là số nguyên**, không `5.5`, không nửa điểm. Mỗi lệnh `px` là một điểm thật.
+4. **Đưa khung hoạt ảnh và trạng thái đã lượng tử vào `key`** (`well|covered|tip`). Không bao giờ đưa thời gian thô hay độ đung đưa chưa làm tròn vào key, vì `bakeCache` không có giới hạn và sẽ phình bộ nhớ.
+5. **`finish()` tự thêm** viền, rim sáng trên-trái, bóng dưới-phải và một dải tạo khối chấm điểm ở hai bên (`sprite_kit.ts`). Đừng vẽ lại các thứ đó bằng tay; vẽ khối chính rồi chi tiết, để `finish()` lo mép.
+6. **Bóng chân và FX không bake:** dùng `footShadow` trước khi `blit`, còn lửa, khói, đung đưa vẽ trực tiếp sau (R9).
+7. **Màu dùng `shade(c, f)`**, không dùng `sh()` ở các file nằm trong danh sách của `audit_palette`.
+8. Chạy `npm run build` (strict, biến thừa báo lỗi) và `npx tsx scripts/audit_palette.ts`.
 
 ### 15.2 Nền đất, bùn, cỏ, nước (`DeltaWorld.paintFloor`)
 
@@ -625,7 +644,7 @@ Hiện tại `paintFloor` vẽ ở 2 đơn vị mỗi điểm ảnh (`vw = W/2`)
    - *Trung* (mảng 20–60 đơn vị): vũng ẩm, vệt cỏ, vệt bánh xe và dấu chân. Dùng đường nét có chủ ý hơn là nhiễu.
    - *Vi mô* (1–3 điểm ảnh): đá, cỏ con, mảnh vỏ, lá rụng. **Rải thưa: tối đa 1 mảnh vi mô mỗi 400–600 điểm ảnh nền.** Tuyệt đối không phủ đều.
 3. **Dither chỉ dùng ở vùng chuyển tiếp** (bùn → đất khô, cỏ → đất, mép nước), rộng 3–6 điểm ảnh và theo hướng thoải của địa hình. Mảng lớn thì tô phẳng 2–3 tông gần nhau. Dither phủ khắp là nguyên nhân khiến mắt không có chỗ nghỉ và nhân vật chìm đi.
-4. **Bảng màu nền: 3–4 tông cho mỗi loại, độ bão hoà thấp hơn đồ vật 15–25%.** Giữ độ chênh sáng giữa hai tông liền kề ≤ 8%. Nhờ đó nhân vật và đồ tương tác (đã tươi hơn một bậc) tự nổi lên (R8).
+4. **Bảng màu nền: 3–4 tông cho mỗi loại, độ bão hoà thấp hơn đồ vật 15–25%.** Giữ độ chênh sáng giữa hai tông liền kề ≤ 8%. Nhờ đó nhân vật và đồ tương tác (đã tươi hơn một bậc) tự nổi lên (R8). **Màu nền hiện viết cứng trong `paintFloor` (các mảng `MUD`, `GRASS`, `YARD`, `PATH`...).** `scripts/audit_palette.ts` đếm số màu riêng trong cả `src/` và báo FAIL khi vượt trần `MAX_DISTINCT` (nay 2358, "mỗi pass không được tăng"). Vì vậy: **đổi giá trị của các tông đang có, không thêm màu mới**; chạy `npx tsx scripts/audit_palette.ts` sau mỗi lần sửa. Chỉ khi thật cần màu mới thì mới hạ bớt màu thừa chỗ khác hoặc nâng trần có ghi lý do trong commit.
 5. **Mép đất–nước phải có chuỗi:** đất khô → đất ẩm sậm hơn 1 bậc (2–3 điểm) → vệt bọt hoặc sỏi (1–2 điểm) → nước nông trong → nước sâu. Chuỗi này đọc được là bờ, cho cảm giác thủy triều.
 6. **Đường làng và lối mòn:** viền lõm nhẹ (tông tối 1 điểm ở hai bên), giữa mòn sáng hơn, lấm tấm đá. Chỗ rẽ và chỗ giao có lõm tròn. Đừng vẽ băng sọc đều.
 7. **Không lặp lại thấy được.** Nếu dùng mảnh ghép có sẵn thì mỗi loại phải có ≥ 8 biến thể và xoay vòng theo hash vị trí, không theo lưới đều.
@@ -649,13 +668,15 @@ Hiện tại `paintFloor` vẽ ở 2 đơn vị mỗi điểm ảnh (`vw = W/2`)
 
 ### 15.5 Kiểm tra cho map (bắt buộc, có ảnh)
 
+**Hiện chưa có công cụ tự động cho nền và tile** (`check_sheet.cjs` chỉ chấm sheet nhân vật). Các dòng dưới đây làm bằng tay: chụp từ `sceneCanvas`, phóng 4 lần như cách đã làm quanh giếng, rồi đo bằng mắt và console. Việc đầu tiên đáng làm là viết `scripts/check_floor.cjs` để đếm tỉ lệ điểm dither, số màu và độ chênh sáng giữa hai tông liền kề trên một mảnh nền; xem 15.7.
+
 | Hạng mục | Cách kiểm | Đạt khi |
 |---|---|---|
 | Mật độ | `check_sheet.cjs` cho từng sheet, `art_as_shown.cjs` với đúng `drawnWorldW` | tỉ lệ 1, không điểm ảnh bán trong suốt |
 | Nền không lặp | chụp 6 điểm cách xa nhau, phóng 4 lần | không thấy hoa văn lặp, không đường nối mảnh |
 | Đọc được | chụp 3 vùng (làng, ven sông, ruộng) lúc 12:00 và 21:00 | nhân vật và đồ tương tác nhận ra trong 0,3 giây khi mờ mắt |
 | Mép nước | chụp khi triều thấp, giữa, cao | chuỗi đất → ẩm → bọt → nước thấy rõ ở cả ba |
-| Dân số vật | đếm đồ tương tác trong một màn | ≤ 10 vật nổi, còn khoảng trống 60 đơn vị giữa chúng |
+| Số đồ vật | đếm đồ tương tác trong một màn | ≤ 10 vật nổi, còn khoảng trống 60 đơn vị giữa chúng |
 | Hiệu năng | `g.render()` lặp 200 lần, đo mảnh nền nướng lần đầu | ≈ 7 ms mỗi khung, mảnh 512×512 nướng < 30 ms |
 | Bộ nhớ | đếm `bakeCache` và canvas nền sau 5 phút chơi | không phình, nền ≤ 70 MB |
 | Mọi cỡ cửa sổ, 4 mức Tầm nhìn | chụp 1080p, 720p, 4:3, và cả bốn mức Tầm nhìn | không đường nối, không điểm ảnh lẻ |
@@ -678,7 +699,29 @@ Hiện tại `paintFloor` vẽ ở 2 đơn vị mỗi điểm ảnh (`vw = W/2`)
 1. Nâng `paintFloor` lên 1 đơn vị mỗi điểm ảnh, nướng theo mảnh 512×512, bỏ dither phủ khắp.
 2. Vẽ lại dân làng, lính gác theo mục 13–14 (đang lệch 64/52).
 3. Rà từng vật lớn hiện có theo bảng ngân sách 15.1, nâng khung nơi thiếu.
-4. Giảm bão hoà bảng màu nền, tăng bão hoà đồ tương tác, đo lại bằng ảnh 15.5.
+4. Giảm bão hoà bảng màu nền, tăng bão hoà đồ tương tác (chỉ đổi giá trị tông đang có, mục 15.2 điểm 4), đo lại bằng ảnh 15.5.
+5. Viết `scripts/check_floor.cjs` (đếm tỉ lệ dither, số màu, chênh sáng giữa hai tông liền kề trên một mảnh nền) và đo thật để chốt các ngưỡng ở lưu ý đầu mục.
+6. Đổi các hàm `draw*` hiện dùng `zoom(2)` sang vẽ 1 điểm = 1 đơn vị theo 15.1b, bắt đầu từ vật lớn và vật to trong làng.
+
+### 15.8 Mẫu giao việc vẽ map cho Muse AI
+
+Dán nguyên đoạn dưới đây, thay phần trong ngoặc:
+
+```text
+Vẽ [tên vật hoặc vùng nền] theo README.md mục 15 (map và vật lớn), mục 2 (quy tắc vàng) và mục 14 (tích hợp).
+
+Bắt buộc, theo thứ tự:
+0. Viết trước (≤ 8 dòng): vật hoặc vùng là gì, cỡ thật (đơn vị), tính cách một câu, 3 tông chính + 1 điểm nhấn (nền thì không điểm nhấn), 3 ảnh tham chiếu. Người dùng duyệt.
+1. Cỡ: 1 điểm ảnh = 1 đơn vị thế giới. Khung tối thiểu 64x64; vật lớn thì 96/128/192/256 theo bảng 15.1. KHÔNG vẽ khối 2x2, KHÔNG zoom(2).
+2. Silhouette đặc đặt cạnh nhân vật 52 đơn vị: nhận ra trong 0,3 giây.
+3. Vật: 3 tông mỗi vật liệu, ánh sáng trên-trái, đủ ngân sách chi tiết ở 15.1 rồi DỪNG. Nền: ba tầng chi tiết (15.2), dither chỉ ở vùng chuyển tiếp, màu trầm hơn đồ vật 15-25%.
+4. Dùng bake (15.1b) hoặc sheet PNG; không đưa thời gian thô vào key; chỉ đổi giá trị màu đang có, không thêm màu mới.
+5. Chạy: npm run build, npx tsx scripts/audit_palette.ts (không FAIL); nếu là sheet PNG thì check_sheet.cjs và art_as_shown.cjs (PASS).
+6. Chụp ảnh trong game cắt từ sceneCanvas, phóng 4 lần: ban ngày 12:00, đêm 21:00, triều thấp và cao, cạnh nhân vật và dân làng; lưu vào docs/art_tests/[tên]/.
+7. Dừng và để người dùng xem ảnh. Chưa được báo xong, chưa được nói "đẹp".
+
+Không được: bake bóng chân hay FX, phủ dither khắp nền, rải vi chi tiết đều, đổi SCENE_MUL, tự khen đã đẹp.
+```
 
 ## 16. Liên quan
 
