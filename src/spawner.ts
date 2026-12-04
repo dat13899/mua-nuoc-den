@@ -81,6 +81,38 @@ export function miniBossForNight(night: number): ZombieType | null {
 }
 
 /**
+ * IDEA-BOSS NIGHT (y tuong 5): Dem Boss — dem %5 nhung TRU %10 (dem 5,
+ * 15, 25, 35, 45...). Dem %10 da co Me Nuoc Den + Vua Nuoc Den (boss
+ * thu 2) nen khong chong len nhau. Chi vo tan (Game kiem this.endless).
+ */
+export function isBossNight(night: number): boolean {
+  return night >= 5 && night % 5 === 0 && night % 10 !== 0;
+}
+
+/**
+ * IDEA-BOSS NIGHT: hang doi 3 trum cua Dem Boss. Trum dau la trum mini
+ * moc cua dem do (miniBossForNight: dem 5 Trum Bun, 15 Ca Sau Chim, 25
+ * Ma Nu Song); 2 trum sau chon ngau nhien khac nhau trong pool 31-35
+ * con lai. Dem 35+ khong co trum moc thi ca 3 deu ngau nhien. Vua Nuoc
+ * Den (36) KHONG o day — no chi xuat hien dem %10 nhu boss thu 2.
+ */
+export function bossNightQueue(night: number): ZombieType[] {
+  const pool = [ZombieType.MUD_TYRANT, ZombieType.RIVER_WITCH, ZombieType.DROWNED_CROC, ZombieType.GIANT, ZombieType.WAILING_MAIDEN];
+  const first = miniBossForNight(night);
+  const rest = pool.filter((t) => t !== first);
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [rest[i], rest[j]] = [rest[j], rest[i]];
+  }
+  return first ? [first, rest[0], rest[1]] : [rest[0], rest[1], rest[2]];
+}
+
+/** IDEA-BOSS NIGHT: ti le quai con lai thi tung trum trong hang doi moi
+ *  xuat hien (65% / 45% / 25%) — 3 trum ra rai rac trong dem, khong do
+ *  bo cung luc ngay dau dem. */
+export const BOSS_NIGHT_QUEUE_FRACS = [0.65, 0.45, 0.25];
+
+/**
  * V3: chon 1 loai moi cho dem nay (neu co). Ti le moi loai: 2% o dem mo,
  * +2%/dem sau do, toi da 8%/loai; tong loai moi toi da 30% pool dem.
  */
@@ -124,6 +156,11 @@ export class WaveSpawner {
   /** Roster 3: trum mini dem moc (miniBossForNight) — Game set truoc
    *  startNextWave; null = boss dem thuong (TYRANT/OVERLORD). */
   miniBossType: ZombieType | null = null;
+  /** IDEA-BOSS NIGHT: hang doi trum cua Dem Boss (bossNightQueue) —
+   *  Game set truoc startNextWave; rong = dem thuong (chi 1 boss dem).
+   *  generateZombie lay tung trum trong hang doi thay vi miniBossType,
+   *  mo lai slot voi ti le ke (BOSS_NIGHT_QUEUE_FRACS). */
+  bossQueue: ZombieType[] = [];
   /** Roster 3: boss them dem %10 vo tan (BLACKWATER_KING) — Game set truoc
    *  startNextWave; null = khong co boss thu 2. */
   extraBossType: ZombieType | null = null;
@@ -354,7 +391,20 @@ export class WaveSpawner {
       // Roster 3: trum mini dem moc THAY BOSS dem do (cung slot, cung he
       // so). Vua Nuoc Den manh dan theo so lan da giet (+50% mau, +15%
       // sat thuong/lan — sat thuong qua z.kingPower, Game nhan luc can).
-      const bossType = this.miniBossType ?? ZombieType.BOSS;
+      // IDEA-BOSS NIGHT: hang doi 3 trum — lay trum ke tiep trong hang
+      // doi; con trum thi mo lai slot voi ti le ke (0,45 roi 0,25) de 3
+      // trum khong do bo cung luc. Het hang doi thi ve luat cu (trum
+      // mini moc ?? BOSS), chi 1 con.
+      let bossType: ZombieType;
+      if (this.bossQueue.length > 0) {
+        bossType = this.bossQueue.shift()!;
+        if (this.bossQueue.length > 0) {
+          this.bossPendingForWave = true;
+          this.nightBossSpawnFrac = BOSS_NIGHT_QUEUE_FRACS[BOSS_NIGHT_QUEUE_FRACS.length - this.bossQueue.length];
+        }
+      } else {
+        bossType = this.miniBossType ?? ZombieType.BOSS;
+      }
       const kingMult = bossType === ZombieType.BLACKWATER_KING ? 1 + this.kingKills * 0.5 : 1;
       const bossScale = hpScale * (1 + (bossIndex - 1) * 0.45) * this.nightBossHpMult * kingMult;
       const boss = new Zombie(this.nextZombieId++, pos.x, pos.y, bossType, bossScale, 'NONE', variant);

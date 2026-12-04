@@ -662,6 +662,13 @@ export const ROGUE_DOG_DEFS: Record<RogueDogId, RogueDogDef> = {
 /** Audit 2.3: Hồn sàn mỗi đêm sống sót tới bình minh — qua đêm dù giết ít vẫn có
  * Hồn để mở khóa (người mới giết ít không còn trắng tay nhiều run liền). */
 export const NIGHT_SURVIVAL_HON = 20;
+/** IDEA-BOSS NIGHT (y tuong 5): thuong them khi qua Dem Boss ma ha het
+ *  ca 3 trum (cong voi 20 Hon qua dem thuong + 30 Hon/trum Dem Boss).
+ *  Can bang: 1 Dem Boss cho 3×30 + 50 + 20 = 160 Hon (gap 4 lan dem
+ *  thuong 40 Hon) — dem kho gap 3 lan boss, chi 10 dem moi co 1 lan
+ *  (dem 5/15/25/35...); toi dem 35 tong cong ~640 Hon, ~26% tong gia
+ *  khung sung 2.500 Hon, khong pha vo tien trinh mo khung. */
+export const BOSS_NIGHT_CLEAR_HON = 50;
 
 /** Hồn rơi khi hạ 1 Người Chìm (kế hoạch mục 3.1): thường 1, mạnh 5, boss 20. */
 export function rogueHonForKill(kind: 'normal' | 'strong' | 'boss'): number {

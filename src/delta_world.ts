@@ -90,6 +90,11 @@ export const JOURNAL_PAGES: JournalPage[] = [
     text: 'Đêm qua đánh chúng kiểu gì, đêm nay chúng chịu được kiểu đó. Đổi cách đánh mỗi đêm — đừng để chúng quen tay.',
   },
   {
+    id: 'bossnight',
+    title: 'Đêm Boss',
+    text: 'Cứ 10 đêm lại có một Đêm Boss — đêm 5, 15, 25, 35... Ba trùm cùng kéo lên, quái thường thì lèo tèo vài con. Hạ hết cả ba tới sáng được thưởng thêm Hồn. Đêm chia hết cho 10 thì khác — đó là đêm Mẹ Nước Đen với Vua Nước Đen, không phải Đêm Boss.',
+  },
+  {
     id: 'healer',
     title: 'Bà Tư thầy thuốc',
     text: 'Bà Tư ở lại làng. Mỗi sáng bà sắc thuốc — sống qua một đêm là được băng bó lại.',

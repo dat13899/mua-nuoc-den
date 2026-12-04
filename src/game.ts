@@ -42,7 +42,7 @@ import {
 } from './types';
 import { cellProblem, clampToRect, computePlacementBonuses, enumeratePlazaCells, nearestCell, nearestCellAny, placeBonusFor, type BonusAnchors, type PlacementBonusResult, type PlazaCell } from './plaza_grid';
 import { Bullet } from './bullet';
-import { WaveSpawner, DropType, miniBossForNight, type ItemDrop } from './spawner';
+import { WaveSpawner, DropType, miniBossForNight, isBossNight, bossNightQueue, type ItemDrop } from './spawner';
 import { ParticleSystem } from './particles';
 import { SoundManager } from './audio';
 import { LightingSystem } from './lighting';
@@ -161,6 +161,7 @@ import {
   rogueHonForKill,
   rogueKillKind,
   NIGHT_SURVIVAL_HON,
+  BOSS_NIGHT_CLEAR_HON,
   buyRogueGun,
   buyRogueCharm,
   toggleRogueCharm,
@@ -721,6 +722,12 @@ export class Game {
   /** Vua hội ma: every 10th endless night the feast brings a crowned boss; killing it pays 5x cash + a rare charm */
   private ghostKingNight = -1;
   private ghostKingId = -1;
+  /** IDEA-BOSS NIGHT (y tuong 5): dem %5 (tru %10) — 3 trum cung keo
+   *  len, quai thuong leo teo. Total = so trum cua dem nay (0 = dem
+   *  thuong), killed = da ha, spawned = da troi len (de banner dem). */
+  private bossNightTotal = 0;
+  private bossNightKilled = 0;
+  private bossNightSpawned = 0;
   /** Quạ báo điềm: crows perched on the roofs in the late afternoon before an omen night */
   private crows: { x: number; y: number; s: number }[] = [];
   /** Thủy quỷ: drowned lying in wait in the bank shallows; only two eyes and a ripple show */
@@ -2000,8 +2007,36 @@ export class Game {
       this.spawner.kingKills = this.meta.data.blackwaterKingKills ?? 0;
       if (miniBoss || kingNight) this.spawner.nightBossPending = true;
       if (miniBoss) this.spawner.nightBossVariant = 'TYRANT';
+      // IDEA-BOSS NIGHT (y tuong 5): Dem Boss dem %5 (tru %10, khong
+      // chong voi Me/Vua dem %10) — 3 trum trong hang doi (trum moc dem
+      // do di dau, neu co), ra rai rac theo ti le 65/45/25% quai con
+      // lai. Ngoai le co chu dich voi luat 1 boss/dem cua dem thuong:
+      // Dem Boss sinh ra de danh boss. Reset dem moi dem.
+      const bossNight = this.endless && isBossNight(this.nightNumber);
+      this.bossNightTotal = 0;
+      this.bossNightKilled = 0;
+      this.bossNightSpawned = 0;
+      this.spawner.bossQueue = [];
+      if (bossNight) {
+        this.spawner.bossQueue = bossNightQueue(this.nightNumber);
+        this.bossNightTotal = this.spawner.bossQueue.length;
+        this.spawner.nightBossPending = true;
+        this.spawner.nightBossSpawnFrac = 0.65;
+      }
       this.spawner.startNextWave();
-      this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'ĐÊM ' + this.nightNumber, this.nightOmens.duskCardLine());
+      // IDEA-BOSS NIGHT: quai thuong dem Boss chi leo teo vai con — cat
+      // 75% dot dem, de dem thuoc ve 3 trum (giong cac cut cau an/nuoc
+      // lang o duoi, cat sau startNextWave).
+      if (bossNight) {
+        const cut = Math.round(this.spawner.zombiesRemainingToSpawn * 0.75);
+        this.spawner.zombiesRemainingToSpawn -= cut;
+        this.spawner.totalZombiesInWave -= cut;
+      }
+      if (bossNight) {
+        this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'ĐÊM BOSS ' + this.nightNumber, 'Ba trùm cùng trồi lên trong đêm nay — hạ hết chúng tới sáng được thưởng thêm Hồn.');
+      } else {
+        this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'ĐÊM ' + this.nightNumber, this.nightOmens.duskCardLine());
+      }
       // Vong 9 — bep lua dem quay quan: dem xuong, ba con quay quan ben bep lua, ghe ngoi cho am long
       // Vong 20 — cai thien B: chap toi bao con may dan ngoai dong chua ve
       const outNow = this.people.filter((v) => v.state === 'OUT').length;
@@ -2348,6 +2383,13 @@ export class Game {
     // tang o hoang hon) thuong nhan ghe ben, de nguoi choi kip chuan bi $/Hon.
     if (crossed(0.4) && isMerchantNight(this.nightNumber + 1, this.bridgeDone())) {
       this.ui.showEventBanner('🛶 Nghe nói đêm nay có thương hồ ghé bến bán hàng hiếm — đá mài khung, hạt giống bí đỏ, thuốc tiên. Chuẩn bị tiền với Hồn đi, sáng ra ghe đi mất.', 6000);
+    }
+    // IDEA-BOSS NIGHT — bao truoc buoi chieu: dem toi (nightNumber + 1)
+    // la Dem Boss (dem %5, tru %10). Mo luon trang nhat ky 'bossnight'
+    // de lich Dem Boss nam trong codex (so tay) tu lan dau.
+    if (crossed(0.4) && this.endless && isBossNight(this.nightNumber + 1)) {
+      this.discoverPage('bossnight');
+      this.ui.showEventBanner('🌑 Đêm nay là ĐÊM BOSS — 3 trùm cùng kéo lên, quái thường thì lèo tèo vài con. Chuẩn bị đạn dược, sửa tường, mua đồ đi!', 6000);
     }
     if (crossed(0.4) && (this.nightOmens.foreEvent === 'TRANG_MAU' || this.nightOmens.foreEvent === 'TRIEU_CUONG')) {
       this.crows = [];
@@ -3250,6 +3292,16 @@ export class Game {
       // bình minh vẫn chạy thì vẫn tính là qua đêm).
       this.addHon(NIGHT_SURVIVAL_HON, 'dawn');
       this.particles.spawnFloatingText(`Qua đêm an toàn: +${NIGHT_SURVIVAL_HON} Hồn`, this.player.x, this.player.y - 70, '#b794f6', 13);
+      // IDEA-BOSS NIGHT: qua Dem Boss ma ha het ca 3 trum — thuong them
+      // (xem BOSS_NIGHT_CLEAR_HON o bigupdate.ts). Truong hop trum con
+      // song toi sang: binh minh giet sach quai con lai (khong tinh
+      // kill) nen chi dem so trum da ha trong dem, khong dem song.
+      if (this.endless && isBossNight(this.nightNumber) && this.bossNightTotal > 0 && this.bossNightKilled >= this.bossNightTotal) {
+        this.addHon(BOSS_NIGHT_CLEAR_HON, 'bossnight');
+        this.particles.spawnFloatingText(`Đêm Boss đã qua: +${BOSS_NIGHT_CLEAR_HON} Hồn`, this.player.x, this.player.y - 90, '#b794f6', 14);
+        this.ui.showEventBanner(`🌑 ĐÊM BOSS ĐÃ QUA! Hạ hết ${this.bossNightTotal} trùm — thưởng thêm +${BOSS_NIGHT_CLEAR_HON} Hồn!`, 5000);
+        this.sound.playVictorySting();
+      }
       this.updateMusicState();
       this.ui.showEventBanner(`☀️ Trời hửng sáng. Bạn đã qua được đêm thứ ${this.nightNumber}, nước đang rút dần. Qua đêm an toàn được +${NIGHT_SURVIVAL_HON} Hồn.`, 3600);
       this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'NGÀY ' + (this.nightNumber + 1), this.nightOmens.dawnCardLine(this.morningFairDay, this.nightNumber));
@@ -3377,11 +3429,18 @@ export class Game {
       : hours < 11 ? 'NẮNG NHẸ'
       : hours < 14 ? 'NẮNG GẮT'
       : 'CHẬP TỐI';
+    // IDEA-BOSS NIGHT: pill dem Boss ghi ro 'DEM BOSS' + so trum con
+    // lai (gom ca trum chua troi len), thay vi dem quai thuong.
+    const bossNightHud = night && this.endless && isBossNight(this.nightNumber);
     this.ui.dayPill = night
-      ? `ĐÊM ${Math.max(1, this.nightNumber)} · ${hh}:${mm} · ${weatherLabel}`
+      ? bossNightHud
+        ? `ĐÊM BOSS ${Math.max(1, this.nightNumber)} · ${hh}:${mm}`
+        : `ĐÊM ${Math.max(1, this.nightNumber)} · ${hh}:${mm} · ${weatherLabel}`
       : `NGÀY ${this.nightNumber + 1} · ${hh}:${mm} · ${weatherLabel}`;
     this.ui.wavePill = night
-      ? `ĐÊM ${Math.max(1, this.nightNumber)} · CÒN ${remaining} QUÁI`
+      ? bossNightHud
+        ? `ĐÊM BOSS · CÒN ${Math.max(0, this.bossNightTotal - this.bossNightKilled)} BOSS`
+        : `ĐÊM ${Math.max(1, this.nightNumber)} · CÒN ${remaining} QUÁI`
       : `NƯỚC ${Math.round(delta.tide * 100)}% ${rising ? '↑' : '↓'}`;
     // H3: ten vung/chuong — song lay tu layout (chuong hien tai), phu lay
     // subtitle cua map do (vd 'Mua Nuoc Den · Chuong 1').
@@ -9972,6 +10031,17 @@ export class Game {
     return null;
   }
 
+  /** IDEA-BOSS NIGHT: trum dang song cua Dem Boss (trum mini) — de HUD
+   *  hien thanh mau trum nhu boss thuong. Chi Dem Boss; dem thuong
+   *  trum mini moc van khong co thanh mau (giu nguyen hien thi cu). */
+  private getBossNightBoss(): Zombie | null {
+    if (!this.endless || !isBossNight(this.nightNumber) || this.bossNightTotal <= 0) return null;
+    for (const z of this.zombies) {
+      if (!z.isDead && isMiniBossType(z.type)) return z;
+    }
+    return null;
+  }
+
   private loop(currentTime: number) {
     const rawDt = Math.max(0.0001, (currentTime - this.lastTime) / 1000);
     const dt = Math.min(rawDt, 0.05);
@@ -10552,6 +10622,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.addShake(12);
           this.ui.showEventBanner(`⚠️ ${newZombie.getDisplayName()} TRỒI LÊN TỪ ĐÁY SÔNG!`, 4200);
           this.updateMusicState();
+        } else if (this.bossNightTotal > 0 && isMiniBossType(newZombie.type)) {
+          // IDEA-BOSS NIGHT: trum mini Dem Boss troi len — gam + rung +
+          // banner nhu boss thuong, kem so thu tu trum (1/3, 2/3...).
+          // Chi Dem Boss (bossNightTotal > 0): trum mini dem moc dem
+          // thuong van lang nhu cu, khong doi luat dem thuong.
+          this.bossNightSpawned++;
+          this.sound.playBossRoar();
+          this.addShake(12);
+          this.ui.showEventBanner(`⚠️ ${newZombie.getDisplayName()} TRỒI LÊN! TRÙM ĐÊM BOSS ${this.bossNightSpawned}/${this.bossNightTotal}`, 4200);
+          this.updateMusicState();
         } else if (Math.random() < 0.2) {
           // C#11: ren theo loai (Ma Da uc nuoc, Lan Tinh chuong cao...).
           this.sound.playZombieGroan(newZombie.type);
@@ -10632,7 +10712,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.terrain,
       this.spawner,
       this.zombies.length,
-      this.getActiveBoss(),
+      this.getActiveBoss() ?? this.getBossNightBoss(),
       this.bioShardsEarnedRun,
       this.meta.data.meta.hon,
       this.meta.data.village.level,
@@ -22076,7 +22156,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
    * (thuong 1, manh 5, boss 20) qua honForKill roi moi goi day. _source chi de
    * doc duoc nguon o cho goi (khong doi luat).
    */
-  private addHon(n: number, _source: 'kill' | 'dawn' | 'level' | 'king' | 'poi'): void {
+  private addHon(n: number, _source: 'kill' | 'dawn' | 'level' | 'king' | 'poi' | 'bossnight'): void {
     if (n <= 0) return;
     this.meta.data.meta.hon += n;
     this.honEarnedRun += n;
@@ -22133,6 +22213,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.addHon(honGot, 'kill');
     if (honKind !== 'normal') {
       this.particles.spawnFloatingText(`+${honGot} Hồn`, z.x, z.y - 56, '#b794f6', 12);
+    }
+    // IDEA-BOSS NIGHT: ha trum Dem Boss — +10 Hon thuong them (tong
+    // ~30 Hon/trum thay vi 20), dem so trum da ha de tinh thuong qua
+    // dem o binh minh. Trum mini chi spawn qua slot boss nen dem Boss
+    // moi trum mini bi ha deu la trum trong hang doi.
+    if (this.bossNightTotal > 0 && (isMiniBossType(z.type) || z.type === ZombieType.BOSS)) {
+      this.bossNightKilled++;
+      this.addHon(10, 'bossnight');
+      this.particles.spawnFloatingText('+10 Hồn ĐÊM BOSS!', z.x, z.y - 72, '#b794f6', 13);
+      this.ui.showEventBanner(`🏆 HẠ TRÙM ĐÊM BOSS ${this.bossNightKilled}/${this.bossNightTotal}! +${honGot + 10} Hồn.`, 4500);
     }
     if (this.terrain.delta && this.dayCycle.isNight && !this.treasure && z.type !== ZombieType.BOSS && Math.random() < 0.03) {
       this.mapPieces++;
