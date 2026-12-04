@@ -19,6 +19,7 @@ import {
   coopUnlocked,
   coopUnlockQuest,
   CROP_DEFS,
+  cropStage,
   cropUnlocked,
   cropUnlockQuest,
   damageCoop,
@@ -39,6 +40,7 @@ import {
   feedPond,
   FISH_DEFS,
   FISH_SEED_STORED_ID,
+  fishStage,
   fishUnlocked,
   harvestPlot,
   harvestPond,
@@ -50,6 +52,7 @@ import {
   maxPlotsForUnlocks,
   normalizeFarmSave,
   plowPlot,
+  pondAgeDays,
   POND_SEED_BATCH,
   pondSlotsForUnlocks,
   recipesUnlocked,
@@ -72,6 +75,7 @@ import {
   collectCoopEggs,
   coopEggPrice,
   coopLosesAnimal,
+  coopSummary,
   duckAlarmShouldSound,
   farmKindToCoopKind,
   hasAdultBuffalo,
@@ -89,6 +93,8 @@ const root = new URL('..', import.meta.url).pathname;
 const sprites = fs.readFileSync(root + 'src/farm_sprites.ts', 'utf8');
 const farmSrc = fs.readFileSync(root + 'src/farm.ts', 'utf8');
 const gameSrc = fs.readFileSync(root + 'src/game.ts', 'utf8');
+const uiSrc = fs.readFileSync(root + 'src/ui.ts', 'utf8');
+const testSrc = fs.readFileSync(root + 'src/test_screen.ts', 'utf8');
 
 // --- 1. Bang cay (plan muc 1.2) ---
 assert.deepEqual(Object.keys(CROP_DEFS), ['LUA', 'RAU', 'CU', 'OT'], 'phai co dung 4 loai cay');
@@ -828,6 +834,80 @@ function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed
     `hon hop phai nau duoc mon ca (>=10 mon ca/30 ngay), thay ${JSON.stringify(mixed.dishByName)}`);
   assert.ok(mixed.perDay >= 90 && mixed.perDay <= 150, `hon hop phai $90-150/ngay (duoi nguong plan $150), thay $${mixed.perDay.toFixed(1)}`);
   assert.ok(mixed.revFish - mixed.restock > 0, 'ca ban thua sau khi nau van loi (doanh thu > tai tha giong)');
+}
+
+// --- 15. P6: tab Nong trai + icon trang thai + so mon an P5 (chi kiem, KHONG doi so) ---
+{
+  // 15a. Trang thai de tab/icon dung (thuan): chin / can tuoi / trung cho thu /
+  // ca lon / ca hoang — tinh tu cung ham game dung (isCropRipe/isFishReady/...).
+  const f15 = makeFullFarm(10);
+  f15.plots![0].plantedDay = 7; // LUA gieo ngay 7, farmDay 10 -> tuoi 3/3 = chin
+  f15.plots![2].plantedDay = 9; // RAU gieo ngay 9, tuoi 1/2, chua tuoi hom nay
+  f15.plots![2].wateredDay = 9;
+  f15.coops![0].fedDay = 10; // ga duoc cho an ngay 10 (farmDay) -> sang ngay 11 de trung
+  f15.ponds![0].stockedDay = 7; // RO tha ngay 7, farmDay 10 -> tuoi 3/3 = ca lon
+  f15.ponds![1].fedDay = 9; // TRA cho an hom qua -> hom nay den ky an (tab hien DOI)
+  assert.equal(isCropRipe(f15.plots![0], 10), true, 'LUA tuoi 3/3: chin (tab hien CHIN, icon vong vang)');
+  assert.equal(cropStage(f15.plots![0], 10), 2, 'LUA chin: stage 2 (render case 62 ve vong vang)');
+  assert.equal(isCropRipe(f15.plots![2], 10), false, 'RAU tuoi 1/2: chua chin');
+  assert.equal(CROP_DEFS['RAU'].needsWater && f15.plots![2].wateredDay !== 10, true, 'RAU chua tuoi hom nay: tab hien CAN TUOI, icon giot nuoc nhap nhay');
+  assert.equal(isFishReady(f15.ponds![0], 10), true, 'RO tuoi 3/3: ca lon (tab hien CA LON, ao co gon vang)');
+  assert.equal(fishStage(f15.ponds![0], 10), 2, 'RO lon: stage 2');
+  assert.equal(isFishFeedDue(f15.ponds![1], 10), true, 'TRA chua cho an hom nay: tab hien DOI');
+  const dawn15 = advanceFarmDay(f15);
+  assert.equal(dawn15.farm.coops![0].eggs, 6, 'ga duoc cho an hom qua: sang nay de 6 trung (tab + icon trung)');
+  assert.ok(coopSummary(dawn15.farm.coops![0], 11).includes('6 trứng'), 'coopSummary hien 6 trung cho thu');
+  assert.equal(isFishReady(dawn15.farm.ponds![0], 11), true, 'RO van lon sau binh minh (thu hoach duoc)');
+  const scared15 = advanceFarmDay(f15, { scaredCells: [f15.ponds![0].cell] });
+  assert.equal(scared15.farm.ponds![0].scaredDay, 11, 'ao bi hoang dem qua: scaredDay = hom nay (tab hien CON HOANG)');
+  assert.equal(scared15.farm.ponds![0].stockedDay, 8, 'ao hoang: mat 1 ngay lon (stockedDay +1)');
+  assert.equal(scared15.log.pondsScared, 1, 'log binh minh dem 1 ao hoang');
+  // 15b. So belly/cool/calm 4 mon moi la P5 tu chon — CHI KIEM hop ly, KHONG doi:
+  // nam trong khoang DISHES hien co (belly 15-100, hp 5-60, cool 0-70, calm 0-45),
+  // hp dung thu tu plan (Canh chua 50 nhieu nhat farm). Doi so can user quyet.
+  const dishByName = (n: string) => DISHES.find((d) => d.name === n)!;
+  const mins = { belly: Math.min(...DISHES.map((d) => d.belly)), hp: Math.min(...DISHES.map((d) => d.hp)), cool: Math.min(...DISHES.map((d) => d.cool)), calm: Math.min(...DISHES.map((d) => d.calm)) };
+  const maxs = { belly: Math.max(...DISHES.map((d) => d.belly)), hp: Math.max(...DISHES.map((d) => d.hp)), cool: Math.max(...DISHES.map((d) => d.cool)), calm: Math.max(...DISHES.map((d) => d.calm)) };
+  for (const [name, belly, hp, cool, calm] of [
+    ['Cơm gà', 65, 40, 0, 10], ['Canh rau', 40, 25, 20, 10],
+    ['Canh chua cá đồng', 80, 50, 10, 15], ['Cơm trứng', 55, 35, 0, 5],
+  ] as const) {
+    const d = dishByName(name);
+    assert.deepEqual([d.belly, d.hp, d.cool, d.calm], [belly, hp, cool, calm], `${name}: so P5 giu nguyen (belly/hp/cool/calm)`);
+    assert.ok(d.belly >= mins.belly && d.belly <= maxs.belly, `${name}: belly trong khoang DISHES`);
+    assert.ok(d.hp >= mins.hp && d.hp <= maxs.hp, `${name}: hp trong khoang DISHES`);
+    assert.ok(d.cool >= mins.cool && d.cool <= maxs.cool, `${name}: cool trong khoang DISHES`);
+    assert.ok(d.calm >= mins.calm && d.calm <= maxs.calm, `${name}: calm trong khoang DISHES`);
+  }
+  assert.equal(dishByName('Canh chua cá đồng').hp, 50, 'Canh chua ca dong +50 HP: nhieu nhat farm (plan 4.2)');
+  // 15c. Tab NONG TRAI: ui.ts co kieu du lieu + nut tab + ham ve; game.ts xay
+  // du lieu (folkFarmTab) + noi vao bang Dan; nut DAT CHO hien gia/khoa khi
+  // thieu tien/go (farmCanAfford).
+  assert.ok(uiSrc.includes('FolkFarmTabData'), 'ui.ts co kieu FolkFarmTabData (tab Nong trai)');
+  assert.ok(uiSrc.includes('FolkFarmTabLine'), 'ui.ts co kieu FolkFarmTabLine (1 dong tab farm)');
+  assert.ok(uiSrc.includes("'DÂN LÀNG'") && uiSrc.includes("'NÔNG TRẠI'"), 'ui.ts co 2 nut tab DAN LANG / NONG TRAI');
+  assert.ok(uiSrc.includes('renderFarmTab'), 'ui.ts co ham ve tab Nong trai');
+  assert.ok(uiSrc.includes('ĐẶT CHỖ — CÔNG TRÌNH FARM'), 'tab Nong trai co muc DAT CHO cong trinh farm');
+  assert.ok(gameSrc.includes('folkFarmTab()'), 'game.ts co ham xay du lieu tab Nong trai');
+  assert.ok(gameSrc.includes('farmTab: this.folkFarmTab()'), 'bang Dan noi farmTab vao FolkPanelData');
+  assert.ok(gameSrc.includes('farmCanAfford'), 'game.ts co farmCanAfford (khoa nut DAT CHO khi thieu tien/go)');
+  assert.ok(gameSrc.includes('Thiếu tiền/gỗ — cần $'), 'nut DAT CHO ghi ro thieu tien/go + so dang co');
+  assert.ok(gameSrc.includes('CHÍN — gặt được'), 'tab Nong trai hien o chin');
+  assert.ok(gameSrc.includes('CẦN TƯỚI'), 'tab Nong trai hien o can tuoi');
+  assert.ok(gameSrc.includes('CÁ LỚN — thu hoạch được'), 'tab Nong trai hien ao ca lon');
+  assert.ok(gameSrc.includes('CÒN HOẢNG'), 'tab Nong trai hien ao ca hoang');
+  assert.ok(gameSrc.includes('ĐÓI, cho ăn đi'), 'tab Nong trai hien ao doi');
+  assert.ok(gameSrc.includes('Quest farm tiếp theo'), 'tab Nong trai hien quest farm hien tai/tiep theo');
+  // 15d. Icon trang thai trong game: o chin co vong vang (stage 2), o can tuoi
+  // co giot nuoc nhap nhay ben trai (phan biet giot dac ben phai = da tuoi).
+  assert.ok(gameSrc.includes('r.stage === 2'), 'render o ruong: stage 2 (chin) ve vong vang');
+  assert.ok(gameSrc.includes('plot.x - 30, plot.y - 52'), 'render o ruong: giot nuoc can tuoi o ben trai');
+  assert.ok(gameSrc.includes('o CHIN (stage 2) them vong vang'), 'ghi chu icon o chin trong render');
+  // 15e. Man test (F9): them bep nau + 5 icon trang thai + o lua chin (135 -> 141 muc).
+  for (const id of ['farm_bep_nau', 'farm_icon_trung', 'farm_icon_bao_dong', 'farm_icon_cam', 'farm_icon_khoi', 'farm_lua_chin']) {
+    assert.ok(testSrc.includes(`'${id}'`), `man test co muc ${id}`);
+  }
+  assert.ok(testSrc.includes('bakeBepNau'), 'man test dung bakeBepNau that (khong ve tay lai)');
 }
 
 console.log('farm OK');
