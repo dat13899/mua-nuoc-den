@@ -1165,6 +1165,24 @@ export function buildWeaponIcons() {
     p(18.5, 4, 1, 1, '#e8e0c8'); // mui ten
     p(5, 6, 2, 2, WOOD_D); // tay cam
   });
+  // Y tuong 3 (2026-12-05): 2 icon khung Hon moi.
+  weaponIcons.ROGUE_MORTAR = make((p) => {
+    p(2, 3, 14, 3, '#c89a3a'); // than coi dong
+    p(2, 3, 14, 1, '#e8c040');
+    p(16, 2, 2, 5, IRON); // vong mieng nong
+    p(4, 6, 6, 2, '#8a5a30'); // de go
+    p(5, 8, 2, 1, '#8a5a30'); // chan chong
+    p(18.5, 4, 1, 1, '#1a1a1e'); // dau nong
+  });
+  weaponIcons.ROGUE_WATER_CANNON = make((p) => {
+    p(2, 4, 12, 2, IRON); // than bom
+    p(2, 4, 12, 1, IRON_L);
+    p(6, 1, 5, 3, '#bde8ff'); // binh nuoc xanh
+    p(6, 1, 5, 1, '#e8fbff');
+    p(14, 4, 5, 1, '#bde8ff'); // voi phun
+    p(19, 4, 1, 1, '#e8fbff'); // giot nuoc o dau voi
+    p(5, 6, 2, 3, '#8a5a30'); // tay cam
+  });
 }
 
 // ------------------------------------------------------------------ held guns, pre-rotated
@@ -1360,6 +1378,32 @@ function drawGunFlat(g: Pix, type: string) {
       g.rect(12, 5, 1, 2, IRON);
       g.px(6, 8, IRON);
       break;
+    case 'ROGUE_MORTAR':
+      // Y tuong 3: sung coi duc tu coi dong gia gao — ong dong day,
+      // de go, vong mieng nong sat
+      g.rect(2, 3, 20, 5, BRASS); // than coi dong
+      g.rect(2, 3, 20, 1, '#e8c040'); // anh sang tren than
+      g.rect(2, 7, 20, 1, '#8a6a1a'); // bong duoi than
+      g.rect(22, 2, 2, 7, IRON); // vong mieng nong
+      g.px(23, 2, IRON_L);
+      g.rect(4, 8, 8, 2, WOOD); // de go
+      g.rect(4, 8, 8, 1, WOOD_L);
+      g.rect(10, 10, 2, 1, WOOD); // chan chong
+      g.px(14, 4, '#1a1a1e'); // dinh tam
+      g.px(6, 5, '#e8c040'); // oc dong
+      break;
+    case 'ROGUE_WATER_CANNON':
+      // Y tuong 3: voi rong bom nuoc song — than bom sat, binh nuoc
+      // xanh, voi phun (chi dung mau da co trong file: #bde8ff/#e8fbff)
+      g.rect(2, 4, 14, 3, IRON); // than bom
+      g.rect(2, 4, 14, 1, IRON_L);
+      g.rect(6, 1, 6, 3, '#bde8ff'); // binh nuoc xanh
+      g.rect(6, 1, 6, 1, '#e8fbff');
+      g.rect(16, 4, 8, 1, '#bde8ff'); // voi phun
+      g.px(24, 4, '#e8fbff'); // giot nuoc o dau voi
+      g.rect(5, 7, 2, 3, WOOD); // tay cam
+      g.px(5, 7, WOOD_L);
+      break;
     default: // MINIGUN
       g.rect(1, 3, 9, 6, IRON);
       g.rect(1, 3, 9, 1, IRON_L);
@@ -1446,6 +1490,21 @@ function drawFolkMods(g: Pix, type: string) {
       g.px(5, 3, '#c8c060');
       g.px(5, 1, '#4a6a22');
       g.px(6.5, 2.5, '#c8c060'); // mat cuon chi
+      break;
+    case 'ROGUE_MORTAR':
+      // Y tuong 3: day thung buoc quanh coi + vach khac dem tren de go
+      g.rect(18, 3, 2, 5, ROPE);
+      g.rect(18.5, 4, 1, 0.5, '#f0e0b0');
+      g.px(5, 9, '#3a2410');
+      g.px(7, 9, '#3a2410');
+      g.px(9, 9, '#3a2410'); // khac thu tu
+      break;
+    case 'ROGUE_WATER_CANNON':
+      // Y tuong 3: khan ran xanh quat quanh binh nuoc + day thung
+      g.rect(6, 2, 6, 1, '#bde8ff');
+      g.px(6, 2, '#e8fbff');
+      g.px(11, 2, '#e8fbff');
+      g.rect(16, 5, 2, 1, ROPE);
       break;
     default:
       g.rect(8, 9, 1, 1, '#45454e');

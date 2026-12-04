@@ -294,6 +294,10 @@ export class GameAssets {
       [WeaponType.ROGUE_RIFLE]: loadSheet('/assets/pixel/wp_rifle_rot.png', 24, 24, 16, 1),
       [WeaponType.ROGUE_DUAL]: loadSheet('/assets/pixel/wp_pistol_rot.png', 24, 24, 16, 1),
       [WeaponType.ROGUE_CROSSBOW]: loadSheet('/assets/pixel/wp_railgun_rot.png', 24, 24, 16, 1),
+      // Y tuong 3: coi gan nhat voi sung no (grenade launcher), voi gan
+      // nhat voi sung phun (flamethrower) — map nay hien chua dung o dau.
+      [WeaponType.ROGUE_MORTAR]: loadSheet('/assets/pixel/wp_grenade_launcher_rot.png', 24, 24, 16, 1),
+      [WeaponType.ROGUE_WATER_CANNON]: loadSheet('/assets/pixel/wp_flamethrower_rot.png', 24, 24, 16, 1),
     };
     // G3: lửa trại pixelfx fire/campfire bake 8 khung 64x64 (thay PNG rời cũ 32x26x6)
     this.pixelCampfireSheet = loadSheet('/assets/sheets/fx_campfire_sheet.png', 64, 64, 8, 1);
@@ -493,7 +497,7 @@ export class GameAssets {
     this.finishHeroForgeSheet();
     this.finishHeroV12Sheet();
     this.finishHeroV11Sheet();
-    buildHeldGuns(['PISTOL', 'SHOTGUN', 'RIFLE', 'GRENADE_LAUNCHER', 'FLAMETHROWER', 'TESLA_CANNON', 'RAILGUN', 'MINIGUN', 'ROGUE_SHOTGUN', 'ROGUE_RIFLE', 'ROGUE_DUAL', 'ROGUE_CROSSBOW']);
+    buildHeldGuns(['PISTOL', 'SHOTGUN', 'RIFLE', 'GRENADE_LAUNCHER', 'FLAMETHROWER', 'TESLA_CANNON', 'RAILGUN', 'MINIGUN', 'ROGUE_SHOTGUN', 'ROGUE_RIFLE', 'ROGUE_DUAL', 'ROGUE_CROSSBOW', 'ROGUE_MORTAR', 'ROGUE_WATER_CANNON']);
     // Zombie v2 ve tay: sheet PNG 64x64 da load o constructor (khong dung buildDrownedSheets ve bang code nua)
     this.finishZombieSheets();
   }
