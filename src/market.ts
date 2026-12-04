@@ -4,7 +4,7 @@
 
 import { drawMarketBoatSprite } from './boat_sprites';
 
-export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM' | 'CAU_DOI' | 'PHAO' | 'GO' | 'DA';
+export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM' | 'CAU_DOI' | 'PHAO' | 'GO' | 'DA' | 'CA_GIONG';
 
 export interface MarketBoat {
   x: number;
@@ -27,6 +27,10 @@ export const MARKET_GOODS: Record<MarketKind, { name: string; price: number }> =
   PHAO: { name: 'Pháo Tết', price: 12 },
   GO: { name: 'Bó gỗ', price: 10 },
   DA: { name: 'Đá tảng', price: 12 },
+  // FARM P4 — ghe ca giong: gia hien la gia lua ro re nhat ($40); gia that
+  // theo loai (ro $40 / tra $50 / tre $60 / loc $75) hien trong menu chon
+  // loai luc mua (game.ts, ghe khong danh dau sold de mua duoc nhieu lua).
+  CA_GIONG: { name: 'Cá giống (5 con/lứa)', price: 40 },
 };
 
 const snap = (v: number) => Math.round(v / 2) * 2;
@@ -39,7 +43,7 @@ export function gatherMarket(
   H: number,
   rare = false
 ): MarketBoat[] {
-  const kinds: MarketKind[] = ['FOOD', 'TRE', 'DAU', 'SAT', 'CHARM', 'GEAR', 'CAU_DOI', 'PHAO', 'GO', 'DA'];
+  const kinds: MarketKind[] = ['FOOD', 'TRE', 'DAU', 'SAT', 'CHARM', 'GEAR', 'CAU_DOI', 'PHAO', 'GO', 'DA', 'CA_GIONG'];
   // Chợ phiên buổi sáng: thêm 2 ghe hàng hiếm, chỉ bán trong buổi chợ đó, hết buổi là hết
   if (rare) kinds.push('DAN', 'HIEM');
   const SPACING = 140; // mapscale step 3: ghe bau dai 128, dau cach 140 (khe 12)

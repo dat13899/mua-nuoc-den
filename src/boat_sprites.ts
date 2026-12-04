@@ -85,12 +85,12 @@ export function drawGhostBoatSprite(ctx: Ctx, x: number, y: number, face: number
 
 // ------------------------------------------------------------------ floating market ghe bầu
 
-export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM' | 'CAU_DOI' | 'PHAO' | 'GO' | 'DA';
+export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM' | 'CAU_DOI' | 'PHAO' | 'GO' | 'DA' | 'CA_GIONG';
 
 /** G2 A348–A359: moi loai ghe cho 1 co + 1 mau mui + 1 mau hang rieng —
- *  12 loai phan biet duoc o co choi (cu chi khac mau hang 2-5px tren cay
+ *  13 loai phan biet duoc o co choi (cu chi khac mau hang 2-5px tren cay
  *  beo). Co/mui/hang chi dung literal da co trong src (khoa palette 2358).
- *  Co phai khac nhau ca 12 loai (khoa bang check_assetsweep_g2). */
+ *  Co phai khac nhau ca 13 loai (khoa bang check_assetsweep_g2). */
 const MARKET_STYLE: Record<MarketKind, { flag: string; mui: string }> = {
   FOOD: { flag: '#e88010', mui: '#a8884a' },
   TRE: { flag: '#6aaa3e', mui: '#5a7a34' },
@@ -104,6 +104,8 @@ const MARKET_STYLE: Record<MarketKind, { flag: string; mui: string }> = {
   PHAO: { flag: '#f8d890', mui: '#c8281e' },
   GO: { flag: '#8a5a2a', mui: '#6a4a2a' },
   DA: { flag: '#7a7a72', mui: '#4a4a42' },
+  // FARM P4 — ghe ca giong: co xanh ngoc (khac 12 mau cu), mui xanh dam.
+  CA_GIONG: { flag: '#2a9a8a', mui: '#1e5a50' },
 };
 
 export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: MarketKind, sold: boolean, sway: number) {
@@ -233,6 +235,13 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
         p.rect(sx - 2, 6, 5, 6, '#7a7a72');
         p.rect(sx - 2, 6, 5, 1, '#a8a89e');
         p.px(sx, 8, '#5a5a52'); // vet nut da
+        break;
+      case 'CA_GIONG':
+        // FARM P4 — mau ca giong: con ca nho xanh bac treo tren cay beo.
+        p.rect(sx - 3, 7, 6, 3, '#9fd8e8');
+        p.rect(sx - 2, 6, 4, 1, '#2a9a8a');
+        p.rect(sx - 4, 8, 1, 1, '#2a9a8a'); // duoi ca
+        p.px(sx + 2, 8, '#1a1008'); // mat ca
         break;
     }
     if (sold) { p.rect(sx - 3, 4, 6, 10, '#1a1008'); p.rect(27, 24, 9, 4, '#1a1008'); } // sold out: mau + hang xuong, thung trong
