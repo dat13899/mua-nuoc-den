@@ -361,6 +361,9 @@ export class TerrainManager {
       lifeTime: st.lifeSeconds,
       maxLifeTime: st.lifeSeconds,
       muzzleFlashTimer: 0,
+      // Y tuong 10: thap tam luon cap 1; thap vinh vien gan cap tu save o spawnPersistentStructure.
+      towerLevel: 1,
+      drumPulse: 0,
     };
     this.turrets.push(turret);
     return turret;
@@ -694,6 +697,8 @@ export class TerrainManager {
       t.lifeTime -= dt;
       if (t.fireCooldown > 0) t.fireCooldown -= dt;
       if (t.muzzleFlashTimer > 0) t.muzzleFlashTimer -= dt;
+      // Y tuong 10: nhip trong cap 3 giam dan de ve vong lan.
+      if (t.drumPulse && t.drumPulse > 0) t.drumPulse = Math.max(0, t.drumPulse - dt * 1.4);
       if (t.lifeTime <= 0) this.turrets.splice(i, 1);
     }
 

@@ -2,7 +2,7 @@
 // Node import duoc. Game (game.ts) goi cac ham nay; moi so theo ke hoach muc 2.2,
 // tru cho ghi ro la giu thang cu cua game (thap co dan gac).
 import type { VillageFolk, VillageStructure, VillagerRole } from './types';
-import { TOWER_STATS } from './tower_stats';
+import { TOWER_STATS, towerLevelStats } from './tower_stats';
 
 /** Ten hien thi + mo ta 1 dong cua 5 vai tro (cho bang dan lang phim I). */
 export const FOLK_ROLE_NAMES: Record<VillagerRole, string> = {
@@ -66,12 +66,15 @@ export function applyFolkXp(folk: VillageFolk, amount: number): { folk: VillageF
 export const GUARD_TOWER_BASE = TOWER_STATS.guardBase;
 /** Thap khong co dan gac: tu ban nhu cu (addTurret mac dinh). */
 export const TURRET_UNMANNED_BASE = TOWER_STATS.unmanned;
-export function guardStats(level: number): { range: number; fireRate: number; damage: number } {
+export function guardStats(level: number, towerLevel: number = 1): { range: number; fireRate: number; damage: number } {
   const lv = Math.max(1, Math.min(3, level));
+  // Y tuong 10: nen thap lay theo cap thap (cap 1 = nen cu), dan gac cong
+  // them tren nen do — giao dan len thap cap cao khong bao gio lam thap yeu di.
+  const base = towerLevelStats(towerLevel);
   return {
-    range: GUARD_TOWER_BASE.range + 20 * (lv - 1),
-    fireRate: GUARD_TOWER_BASE.fireRate,
-    damage: GUARD_TOWER_BASE.damage * (1 + 0.15 * (lv - 1)),
+    range: base.range + 20 * (lv - 1),
+    fireRate: base.fireRate,
+    damage: base.damage * (1 + 0.15 * (lv - 1)),
   };
 }
 /**
@@ -79,8 +82,8 @@ export function guardStats(level: number): { range: number; fireRate: number; da
  * thuong, x1.15 toc ban tren nen guardStats(cap). Goi lai nhieu lan trong 1 dem
  * cung khong cong don (tinh lai tu nen moi lan).
  */
-export function guardCheerStats(level: number): { range: number; fireRate: number; damage: number } {
-  const base = guardStats(level);
+export function guardCheerStats(level: number, towerLevel: number = 1): { range: number; fireRate: number; damage: number } {
+  const base = guardStats(level, towerLevel);
   return { range: base.range, fireRate: base.fireRate * 1.15, damage: base.damage * 1.3 };
 }
 

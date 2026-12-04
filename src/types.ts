@@ -271,6 +271,10 @@ export interface SentryTurret {
   persistent?: boolean;
   /** Id của bản ghi VillageStructure tương ứng trong save */
   structId?: number;
+  /** Y tuong 10 — cap thap (1..3) cua thap vinh vien nay; thap tam mac dinh 1. */
+  towerLevel?: number;
+  /** Y tuong 10 — nhip trong cap 3 (1 = vua danh, giam dan ve 0 de ve vong lan). */
+  drumPulse?: number;
 }
 
 export interface ThrownGrenade {
