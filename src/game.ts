@@ -1611,6 +1611,9 @@ export class Game {
     // A#15: giam chop sang — set/no chi doi mau nhe thay vi chop trang.
     this.reduceFlash = s.reduceFlash ?? false;
     this.lighting.reduceFlash = this.reduceFlash;
+    // P0: flash do bi thuong + pulse mau thap tren HUD cung ton trong co
+    // giam chop sang (ui.setReduceFlash).
+    this.ui.setReduceFlash(this.reduceFlash);
     // A428: toggle giam chop sang phu ca flash set toan man hinh trong weather.
     this.weather.setReduceFlash(this.reduceFlash);
     this.glCompositor?.setEnabled(s.glPostFxEnabled);

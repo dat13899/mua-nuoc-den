@@ -134,7 +134,10 @@ body {
 }
 
 #damageVignette {
-  background: radial-gradient(circle at center, transparent 50%, rgba(255, 59, 92, 0.72) 100%);
+  /* P0: giua man hinh cung hoi do (truoc day trong suot 50% giua nen chi
+     thay o ria), ria do dam hon — trung don doc duoc ngay ca khi dang
+     nhin giua man hinh. */
+  background: radial-gradient(circle at center, rgba(255, 45, 70, 0.22) 0%, rgba(255, 59, 92, 0.45) 55%, rgba(255, 59, 92, 0.8) 100%);
 }
 
 #overdriveVignette {
