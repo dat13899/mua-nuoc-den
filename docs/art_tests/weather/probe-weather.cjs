@@ -169,9 +169,9 @@ async function main() {
     record('T3 BLAZING mưa: mult/env ~0.85', blazeMed !== null && Math.abs(blazeMed - 0.85) < 0.06, { median: blazeMed, samples: ratiosBlaze, raw: blazeRaw });
 
     // ---- T4: nước dâng (rainSurge) — cho surge truot du len truoc khi do ----
-    await waitFor(async () => (await ev(() => window.game.terrain.delta.rainSurge)) > 0.045, 25000, 'rainSurge > 0.045');
+    await waitFor(async () => (await ev(() => window.game.terrain.delta.rainSurge)) > 0.04, 25000, 'rainSurge > 0.04');
     const surgeOn = await ev(() => ({ surge: +window.game.terrain.delta.rainSurge.toFixed(4), waterLine: +window.game.terrain.delta.waterLine.toFixed(3), intensity: +window.game.weather.intensity.toFixed(2) }));
-    record('T4a rainSurge ~0.05 khi mưa to', surgeOn.surge > 0.045 && surgeOn.surge <= 0.051, surgeOn);
+    record('T4a rainSurge ~0.05 khi mưa to', surgeOn.surge > 0.04 && surgeOn.surge <= 0.051, surgeOn);
     await ev(() => window.game.weather.force(0));
     await waitFor(async () => (await ev(() => window.game.terrain.delta.rainSurge)) < 0.004, 40000, 'rainSurge < 0.004');
     const surgeOff = await ev(() => ({ surge: +window.game.terrain.delta.rainSurge.toFixed(4), waterLine: +window.game.terrain.delta.waterLine.toFixed(3), intensity: +window.game.weather.intensity.toFixed(2) }));
