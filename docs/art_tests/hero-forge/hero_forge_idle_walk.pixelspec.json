@@ -1,0 +1,3079 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "hero_forge",
+ "canvas": [
+  64,
+  64
+ ],
+ "anchor_px": [
+  32,
+  61
+ ],
+ "palette": {
+  "s": "#c98e5c",
+  "S": "#e8bd8a",
+  "d": "#a06a3e",
+  "D": "#7c4a28",
+  "b": "#c96a4a",
+  "h": "#1c1612",
+  "H": "#2c241e",
+  "m": "#4a3826",
+  "k": "#120e0b",
+  "i": "#46587e",
+  "I": "#5a6f9a",
+  "L": "#7d92b8",
+  "j": "#33405e",
+  "J": "#232c44",
+  "c": "#e6d6b0",
+  "C": "#f2e8cc",
+  "e": "#c9b183",
+  "E": "#a08c5e",
+  "r": "#8a3a26",
+  "R": "#b05a3c",
+  "t": "#6b2c1c",
+  "T": "#4a1e12",
+  "p": "#3a322a",
+  "q": "#2a2420",
+  "Q": "#1e1a16",
+  "g": "#7a4a26",
+  "G": "#96603a",
+  "u": "#5a3418",
+  "l": "#1c1612",
+  "y": "#4a2c14",
+  "w": "#f2e8cc",
+  "v": "#e8dcc0",
+  "n": "#7c3a30",
+  "K": "#ece4d2",
+  "W": "#ffd27a",
+  "U": "#8fbcae"
+ },
+ "outline": {
+  "mode": "selout",
+  "color": "k",
+  "map": {
+   "s": "D",
+   "S": "D",
+   "d": "D",
+   "D": "D",
+   "b": "D",
+   "h": "k",
+   "H": "k",
+   "m": "k",
+   "k": "k",
+   "i": "J",
+   "I": "J",
+   "L": "J",
+   "j": "J",
+   "J": "J",
+   "c": "E",
+   "C": "E",
+   "e": "E",
+   "E": "E",
+   "r": "T",
+   "R": "T",
+   "t": "T",
+   "T": "T",
+   "p": "Q",
+   "q": "Q",
+   "Q": "Q",
+   "g": "u",
+   "G": "u",
+   "u": "u",
+   "l": "k",
+   "y": "k",
+   "w": "k",
+   "v": "k",
+   "n": "t",
+   "K": "E",
+   "W": "J",
+   "U": "J"
+  }
+ },
+ "layers": [
+  {
+   "name": "legs",
+   "z": 0,
+   "origin": [
+    18,
+    48
+   ],
+   "rows": "legs_idle_S_0"
+  },
+  {
+   "name": "body",
+   "z": 1,
+   "origin": [
+    11,
+    34
+   ],
+   "rows": "body_idle_S_0"
+  },
+  {
+   "name": "head",
+   "z": 2,
+   "origin": [
+    6,
+    9
+   ],
+   "rows": "head_idle_S_0"
+  }
+ ],
+ "poses": {
+  "head_idle_S_0": [
+   "...................KKrrKKrrKKrrKK....",
+   "................KrWKKrrKKrrKKrrKKrrK.",
+   "...............rrWKrrKKrrKKrrKKrrKKrr",
+   "............rrrrrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrKrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrrrKrrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrRrrrKKrrKKrrKKrrKKrrKKrr",
+   ".......rrKrrrrRrrKKrrKKrrKKrrKKrrKKrr",
+   "...KKrrKKrrKrrrrrllllllllHHlllllllll.",
+   "trrKKrrKKrrrrrrrrlllllllllllllllllll.",
+   "tKKrrKKrrKrrrrrrrlsllllssssssllllsHl.",
+   "...rrKKrrKKrrKKrllssssssssssssssssll.",
+   "................llsslllsssssslllssll.",
+   "................llslllllsssslllllsll.",
+   "................llslwyylsssslwyylsll.",
+   "................llslyyylsssslyyylsll.",
+   "................llslyyvlsssslyyvlsll.",
+   "................Sssslllsssssslllsssd.",
+   "................Ssssssssssdssssssssd.",
+   "................SstssssssSdssssssSsd.",
+   "..................stssssssssssssss...",
+   "..................sssssnssssnsssss...",
+   "..................ddddddnnnndddddd...",
+   ".......................ssdddd........",
+   ".......................dddddd........"
+  ],
+  "body_idle_S_0": [
+   "........jjLuuuuIIIccccccIIIIIIIiii...........",
+   ".......jjjIuuuuuuuicccciiiiiiiiiiii..........",
+   ".......jjjIuuuuuuuuuucciiiiiiiiiiiii.........",
+   ".......jjjIjiuuuuuuuuuuuiiiiiiiiiiii.........",
+   ".......jjjIJiiiiuuuuuuuuuuiiii.iiiJii........",
+   "......jjjjIJiiiiiiiuuuuuuuuuui.iiiiJii.......",
+   "......jjjjIJiiijiiiiiiuuuuuuuuuuiiiiii.......",
+   "......jjjjIJiiijiiiiiiiiuuuuuuuuuiiiiii......",
+   "......jjjjI.iiijiiiiiriiiijuuuuuuiiiiii......",
+   "......jjjjI.iiijiiiiiiiiiijiiiuGiiiiiiiGGG...",
+   "......jjjjI.iiijiiiiiiiiiijiii.iiiiiiiJuuu...",
+   ".....jjjjjI.iiijiiiiiriiiijiii.iiiiiiJuuuu...",
+   ".....jjjjjI.iiijiiiiiiiiiijiiiiiiiiiJuuuuu...",
+   ".....jjjjjIJJJJJJJJJJJJJJJJJJissssiJuuuuuu...",
+   ".....jdddJiiiiiiiiiiiiiiiiiiiissssiJgggggg...",
+   ".....jdddJiiiiiiiiiiiiiiiiiiiissssJggggggg...",
+   ".....jdddJjjjjjjjjjjjjjjjjjjjjSsssgggggggg...",
+   "......jjjJ.....................ggGgggggggg...",
+   "...............................ggggggggggg...",
+   "...............................ggGgggggggg...",
+   "...............................uuuuuuuuuuu..."
+  ],
+  "legs_idle_S_0": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......Qpppp....Qpppp.......",
+   "......sssssss..sssssss......",
+   "......sssssss..sssssss......",
+   "......SSSSSSS..SSSSSSS......"
+  ],
+  "head_idle_S_1": [
+   "................KrWKKrrKKrrKKrrKKrrK.",
+   "...............KKWrKKrrKKrrKKrrKKrrKK",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrKrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrrrKrrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrRrrrKKrrKKrrKKrrKKrrKKrr",
+   "...rrKKrrKrrrrRrrllllllllHHlllllllll.",
+   "trrKKrrKKrrKrrrrrlllllllllllllllllll.",
+   "trrKKrrKKrrrrrrrrlsllllssssssllllsHl.",
+   "...rrKKrrKrrrrrrrlssssssssssssssssll.",
+   ".......rrKKrrKKrllsslllsssssslllssll.",
+   "................llslllllsssslllllsll.",
+   "................llslwyylsssslwyylsll.",
+   "................llslyyylsssslyyylsll.",
+   "................llslyyvlsssslyyvlsll.",
+   "................Sssslllsssssslllsssd.",
+   "................Ssssssssssdssssssssd.",
+   "................SstssssssSdssssssSsd.",
+   "..................stssssssssssssss...",
+   "..................sssssnssssnsssss...",
+   "..................ddddddnnnndddddd...",
+   ".......................ssdddd........",
+   ".......................dddddd........",
+   "....................................."
+  ],
+  "body_idle_S_1": [
+   ".......jjjIuuuuuuuicccciiiiiiiiiiii..........",
+   ".......jjjIuuuuuuuuuucciiiiiiiiiiiii.........",
+   ".......jjjIjiuuuuuuuuuuuiiiiiiiiiiii.........",
+   ".......jjjIJiiiiuuuuuuuuuuiiii.iiiJii........",
+   "......jjjjIJiiiiiiiuuuuuuuuuui.iiiiJii.......",
+   "......jjjjIJiiijiiiiiiuuuuuuuuuuiiiiii.......",
+   "......jjjjIJiiijiiiiiiiiuuuuuuuuuiiiiii......",
+   "......jjjjI.iiijiiiiiriiiijuuuuuuiiiiii......",
+   "......jjjjI.iiijiiiiiiiiiijiiiuGiiiiiiiGGG...",
+   "......jjjjI.iiijiiiiiiiiiijiii.iiiiiiiJuuu...",
+   ".....jjjjjI.iiijiiiiiriiiijiii.iiiiiiJuuuu...",
+   ".....jjjjjI.iiijiiiiiiiiiijiiiiiiiiiJuuuuu...",
+   ".....jjjjjIJJJJJJJJJJJJJJJJJJissssiJuuuuuu...",
+   ".....jdddJiiiiiiiiiiiiiiiiiiiissssiJgggggg...",
+   ".....jdddJiiiiiiiiiiiiiiiiiiiissssJggggggg...",
+   ".....jdddJjjjjjjjjjjjjjjjjjjjjSsssgggggggg...",
+   "......jjjJ.....................ggGgggggggg...",
+   "...............................ggggggggggg...",
+   "...............................ggGgggggggg...",
+   "...............................uuuuuuuuuuu...",
+   "............................................."
+  ],
+  "legs_idle_S_1": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......Qpppp....Qpppp.......",
+   "......sssssss..sssssss......",
+   "......sssssss..sssssss......",
+   "......SSSSSSS..SSSSSSS......"
+  ],
+  "head_idle_S_2": [
+   "...................KKrrKKrrKKrrKK....",
+   "................KrWKKrrKKrrKKrrKKrrK.",
+   "...............rrWKrrKKrrKKrrKKrrKKrr",
+   "............rrrrrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrKrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrrrKrrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrRrrrKKrrKKrrKKrrKKrrKKrr",
+   ".......rrKrrrrRrrKKrrKKrrKKrrKKrrKKrr",
+   ".......KKrrKrrrrrllllllllHHlllllllll.",
+   "...KKrrKKrrrrrrrrlllllllllllllllllll.",
+   "tKKrrKKrrKrrrrrrrlsllllssssssllllsHl.",
+   "tKKrrKKrrKKrrKKrllssssssssssssssssll.",
+   "...KKrrKK.......llsslllsssssslllssll.",
+   "................llslllllsssslllllsll.",
+   "................llslwyylsssslwyylsll.",
+   "................llslyyylsssslyyylsll.",
+   "................llslyyvlsssslyyvlsll.",
+   "................Sssslllsssssslllsssd.",
+   "................Ssssssssssdssssssssd.",
+   "................SstssssssSdssssssSsd.",
+   "..................stssssssssssssss...",
+   "..................sssssnssssnsssss...",
+   "..................ddddddnnnndddddd...",
+   ".......................ssdddd........",
+   ".......................dddddd........"
+  ],
+  "body_idle_S_2": [
+   "........jjLuuuuIIIccccccIIIIIIIiii...........",
+   ".......jjjIuuuuuuuicccciiiiiiiiiiii..........",
+   ".......jjjIuuuuuuuuuucciiiiiiiiiiiii.........",
+   ".......jjjIjiuuuuuuuuuuuiiiiiiiiiiii.........",
+   ".......jjjIJiiiiuuuuuuuuuuiiii.iiiJii........",
+   "......jjjjIJiiiiiiiuuuuuuuuuui.iiiiJii.......",
+   "......jjjjIJiiijiiiiiiuuuuuuuuuuiiiiii.......",
+   "......jjjjIJiiijiiiiiiiiuuuuuuuuuiiiiii......",
+   "......jjjjI.iiijiiiiiriiiijuuuuuuiiiiii......",
+   "......jjjjI.iiijiiiiiiiiiijiiiuuiiiiiiiGGGG..",
+   "......jjjjI.iiijiiiiiiiiiijiii.iiiiiiiJuuuu..",
+   ".....jjjjjI.iiijiiiiiriiiijiii.iiiiiiJuuuuu..",
+   ".....jjjjjI.iiijiiiiiiiiiijiiiiiiiiiJeuuuuu..",
+   ".....jjjjjIJJJJJJJJJJJJJJJJJJissssiJuuuuuuu..",
+   ".....jdddJiiiiiiiiiiiiiiiiiiiissssiJggggggg..",
+   ".....jdddJiiiiiiiiiiiiiiiiiiiissssJgggggggg..",
+   ".....jdddJjjjjjjjjjjjjjjjjjjjjSsssggggggggg..",
+   "......jjjJ......................ggGgggggggg..",
+   "................................ggggggggggg..",
+   "................................ggGgggggggg..",
+   "................................uuuuuuuuuuu.."
+  ],
+  "legs_idle_S_2": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......Qpppp....Qpppp.......",
+   "......sssssss..sssssss......",
+   "......sssssss..sssssss......",
+   "......SSSSSSS..SSSSSSS......"
+  ],
+  "head_idle_S_3": [
+   "...................KKrrKKrrKKrrKK....",
+   "................KrWKKrrKKrrKKrrKKrrK.",
+   "...............rrWKrrKKrrKKrrKKrrKKrr",
+   "............rrrrrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrKrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrrrKrrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrRrrrKKrrKKrrKKrrKKrrKKrr",
+   "...rrKKrrKrrrrRrrKKrrKKrrKKrrKKrrKKrr",
+   "trrKKrrKKrrKrrrrrllllllllHHlllllllll.",
+   "trrKKrrKKrrrrrrrrlllllllllllllllllll.",
+   "...rrKKrrKrrrrrrrlsllllssssssllllsHl.",
+   ".......rrKKrrKKrllssssssssssssssssll.",
+   "................llssssssssssssssssll.",
+   "................llssssssssssssssssll.",
+   "................llsslllsssssslllssll.",
+   "................llssssssssssssssssll.",
+   "................llssssssssssssssssll.",
+   "................Sssssssssssssssssssd.",
+   "................Ssssssssssdssssssssd.",
+   "................SstssssssSdssssssSsd.",
+   "..................stssssssssssssss...",
+   "..................sssssnssssnsssss...",
+   "..................ddddddnnnndddddd...",
+   ".......................ssdddd........",
+   ".......................dddddd........"
+  ],
+  "body_idle_S_3": [
+   "........jjLuuuuIIIccccccIIIIIIIiii...........",
+   ".......jjjIuuuuuuuicccciiiiiiiiiiii..........",
+   ".......jjjIuuuuuuuuuucciiiiiiiiiiiii.........",
+   ".......jjjIjiuuuuuuuuuuuiiiiiiiiiiii.........",
+   ".......jjjIJiiiiuuuuuuuuuuiiii.iiiJii........",
+   "......jjjjIJiiiiiiiuuuuuuuuuui.iiiiJii.......",
+   "......jjjjIJiiijiiiiiiuuuuuuuuuuiiiiii.......",
+   "......jjjjIJiiijiiiiiiiiuuuuuuuuuiiiiii......",
+   "......jjjjI.iiijiiiiiriiiijuuuuuuiiiiii......",
+   "......jjjjI.iiijiiiiiiiiiijiiiuGiiiiiiiGGG...",
+   "......jjjjI.iiijiiiiiiiiiijiii.iiiiiiiJuuu...",
+   ".....jjjjjI.iiijiiiiiriiiijiii.iiiiiiJuuuu...",
+   ".....jjjjjI.iiijiiiiiiiiiijiiiiiiiiiJuuuuu...",
+   ".....jjjjjIJJJJJJJJJJJJJJJJJJissssiJuuuuuu...",
+   ".....jdddJiiiiiiiiiiiiiiiiiiiissssiJgggggg...",
+   ".....jdddJiiiiiiiiiiiiiiiiiiiissssJggggggg...",
+   ".....jdddJjjjjjjjjjjjjjjjjjjjjSsssgggggggg...",
+   "......jjjJ.....................ggGgggggggg...",
+   "...............................ggggggggggg...",
+   "...............................ggGgggggggg...",
+   "...............................uuuuuuuuuuu..."
+  ],
+  "legs_idle_S_3": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......Qpppp....Qpppp.......",
+   "......sssssss..sssssss......",
+   "......sssssss..sssssss......",
+   "......SSSSSSS..SSSSSSS......"
+  ],
+  "head_walk_S_0": [
+   "...................KKrrKKrrKKrrKK....",
+   "................KrWKKrrKKrrKKrrKKrrK.",
+   "...............rrWKrrKKrrKKrrKKrrKKrr",
+   "............rrrrrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrKrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrrrKrrrKKrrKKrrKKrrKKrrKK",
+   ".......rrKrrrRrrrKKrrKKrrKKrrKKrrKKrr",
+   ".......rrKrrrrRrrKKrrKKrrKKrrKKrrKKrr",
+   "...KKrrKKrrKrrrrrllllllllHHlllllllll.",
+   "trrKKrrKKrrrrrrrrlllllllllllllllllll.",
+   "tKKrrKKrrKrrrrrrrlsllllssssssllllsHl.",
+   "...rrKKrrKKrrKKrllssssssssssssssssll.",
+   "................llsslllsssssslllssll.",
+   "................llslllllsssslllllsll.",
+   "................llslwyylsssslwyylsll.",
+   "................llslyyylsssslyyylsll.",
+   "................llslyyvlsssslyyvlsll.",
+   "................Sssslllsssssslllsssd.",
+   "................Ssssssssssdssssssssd.",
+   "................SstssssssSdssssssSsd.",
+   "..................stssssssssssssss...",
+   "..................sssssnssssnsssss...",
+   "..................ddddddnnnndddddd...",
+   ".......................ssdddd........",
+   ".......................dddddd........"
+  ],
+  "body_walk_S_0": [
+   "........jjLuuuuIIIccccccIIIIIIIiii...........",
+   ".......jjjIuuuuuuuicccciiiiiiiiiiii..........",
+   ".......jjjIuuuuuuuuuucciiiiiiiiiiiii.........",
+   "......jjjjIjiuuuuuuuuuuuiiiiiiiiiiii.........",
+   "......jjjjIJiiiiuuuuuuuuuuiiii.iiiJii........",
+   "......jjjjIJiiiiiiiuuuuuuuuuui.iiiiJii.......",
+   ".....jjjjjI.iiijiiiiiiuuuuuuuuuuiiiiii.......",
+   ".....jjjjjI.iiijiiiiiiiiuuuuuuuuuiiiiii......",
+   ".....jjjjjI.iiijiiiiiriiiijuuuuuuiiiiii......",
+   ".....jjjjJI.iiijiiiiiiiiiijiiiuGiiiiiiiGGG...",
+   "....jjjjjJI.iiijiiiiiiiiiijiii.iiiiiiiJuuu...",
+   "....jjjjjJI.iiijiiiiiriiiijiii.iiiiiiJuuuu...",
+   "....jjjjjJI.iiijiiiiiiiiiijiiiiiiiiiJuuuuu...",
+   "...jjjjjJ.IJJJJJJJJJJJJJJJJJJissssiJuuuuuu...",
+   "...jdddjJ.iiiiiiiiiiiiiiiiiiiissssiJgggggg...",
+   "...jdddjJ.iiiiiiiiiiiiiiiiiiiissssJggggggg...",
+   "...jdddJ..jjjjjjjjjjjjjjjjjjjjSsssgggggggg...",
+   "....jjjJ.......................ggGgggggggg...",
+   "...............................ggggggggggg...",
+   "...............................ggGgggggggg...",
+   "...............................uuuuuuuuuuu..."
+  ],
+  "legs_walk_S_0": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   "........ppppp..ppppp........",
+   "........ppppp..ppppp........",
+   "........ppppp.ppppp.........",
+   ".........pppppppppp.........",
+   ".........pppppppppp.........",
+   "..........pppppppp..........",
+   "..........QppQpppp..........",
+   ".........ssssssssss.........",
+   ".........ssssssssss.........",
+   ".........SSSSSSSSSS........."
+  ],
+  "head_walk_S_1": [
+   "................KrWKKrrKKrrKKrrKKrrK.",
+   "...............KKWrKKrrKKrrKKrrKKrrKK",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrKrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrrrKrrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrRrrrKKrrKKrrKKrrKKrrKKrr",
+   ".......rrKrrrrRrrllllllllHHlllllllll.",
+   "...KKrrKKrrKrrrrrlllllllllllllllllll.",
+   "trrKKrrKKrrrrrrrrlsllllssssssllllsHl.",
+   "tKKrrKKrrKrrrrrrrlssssssssssssssssll.",
+   "...rrKKrrKKrrKKrllsslllsssssslllssll.",
+   "................llslllllsssslllllsll.",
+   "................llslwyylsssslwyylsll.",
+   "................llslyyylsssslyyylsll.",
+   "................llslyyvlsssslyyvlsll.",
+   "................Sssslllsssssslllsssd.",
+   "................Ssssssssssdssssssssd.",
+   "................SstssssssSdssssssSsd.",
+   "..................stssssssssssssss...",
+   "..................sssssnssssnsssss...",
+   "..................ddddddnnnndddddd...",
+   ".......................ssdddd........",
+   ".......................dddddd........",
+   "....................................."
+  ],
+  "body_walk_S_1": [
+   ".......jjjIuuuuuuuicccciiiiiiiiiiii..........",
+   ".......jjjIuuuuuuuuuucciiiiiiiiiiii..........",
+   ".......jjjIjiuuuuuuuuuuuiiiiiiiiiii..........",
+   "......jjjjIJiiiiuuuuuuuuuuiiiiiiiiJi.........",
+   "......jjjjIJiiiiiiiuuuuuuuuuuiiiiiJi.........",
+   "......jjjjIJiiijiiiiiiuuuuuuuuuiiiJi.........",
+   "......jjjjI.iiijiiiiiiiiuuuuuuuiiiiJ.........",
+   ".....jjjjjI.iiijiiiiiriiiijuuuuiiiiJu........",
+   ".....jjjjjI.iiijiiiiiiiiiijiiiuiiiiJGGGGGGG..",
+   ".....jjjjjI.iiijiiiiiiiiiijiii.iiiiJuuuuuuu..",
+   ".....jjjjJI.iiijiiiiiriiiijiii.iiiiJiwuuuuu..",
+   "....jjjjjJI.iiijiiiiiiiiiijiii.iiiiJieuuuuu..",
+   "....jjjjjJIJJJJJJJJJJJJJJJJJJJJjisssiuuuuuu..",
+   "....jdddjJiiiiiiiiiiiiiiiiiiiiiiisssJgggggg..",
+   "....jdddJ.iiiiiiiiiiiiiiiiiiiiiUisssJgggggg..",
+   "....jdddJ.jjjjjjjjjjjjjjjjjjjjjjgiiiJgggggg..",
+   ".....jjjJ.......................ggGgggggggg..",
+   "................................ggggggggggg..",
+   "................................ggGgggggggg..",
+   "................................uuuuuuuuuuu..",
+   "............................................."
+  ],
+  "legs_walk_S_1": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   "........ppppp..ppppp........",
+   "........ppppp..ppppp........",
+   "........ppppp..ppppp........",
+   "........ppppp..ppppp........",
+   "........ppppp.ppppp.........",
+   ".........pppppQpppp.........",
+   ".........Qpppsssssss........",
+   "........ssssssssssss........",
+   "........sssssSSSSSSS........",
+   "........SSSSSSS............."
+  ],
+  "head_walk_S_2": [
+   "................KrWKKrrKKrrKKrrKKrrK.",
+   "...............KKWrKKrrKKrrKKrrKKrrKK",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrKrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrrrKrrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrRrrrKKrrKKrrKKrrKKrrKKrr",
+   "...rrKKrrKrrrrRrrllllllllHHlllllllll.",
+   "trrKKrrKKrrKrrrrrlllllllllllllllllll.",
+   "trrKKrrKKrrrrrrrrlsllllssssssllllsHl.",
+   "...rrKKrrKrrrrrrrlssssssssssssssssll.",
+   ".......rrKKrrKKrllsslllsssssslllssll.",
+   "................llslllllsssslllllsll.",
+   "................llslwyylsssslwyylsll.",
+   "................llslyyylsssslyyylsll.",
+   "................llslyyvlsssslyyvlsll.",
+   "................Sssslllsssssslllsssd.",
+   "................Ssssssssssdssssssssd.",
+   "................SstssssssSdssssssSsd.",
+   "..................stssssssssssssss...",
+   "..................sssssnssssnsssss...",
+   "..................ddddddnnnndddddd...",
+   ".......................ssdddd........",
+   ".......................dddddd........",
+   "....................................."
+  ],
+  "body_walk_S_2": [
+   ".......jjjIuuuuuuuicccciiiiiiiiiiii..........",
+   ".......jjjIuuuuuuuuuucciiiiiiiiiiii..........",
+   ".......jjjIjiuuuuuuuuuuuiiiiiiiiiii..........",
+   ".......jjjIJiiiiuuuuuuuuuuiiiiiiiiJ..........",
+   "......jjjjIJiiiiiiiuuuuuuuuuuiiiiiJ..........",
+   "......jjjjIJiiijiiiiiiuuuuuuuuiiiiJ..........",
+   "......jjjjIJiiijiiiiiiiiuuuuuuiiiiJi.........",
+   "......jjjjI.iiijiiiiiriiiijuuuiiiiJiu........",
+   "......jjjjI.iiijiiiiiiiiiijiiiuiiiJiGGGGGG...",
+   ".....jjjjjI.iiijiiiiiiiiiijiii.iiiiJuuuuuu...",
+   ".....jjjjjI.iiijiiiiiriiiijiii.iiiiJwuuuuu...",
+   ".....jjjjjI.iiijiiiiiiiiiijiii.isssJeuuuuu...",
+   ".....jdddJIJJJJJJJJJJJJJJJJJJJJisssJuuuuuu...",
+   ".....jdddJiiiiiiiiiiiiiiiiiiiiiisssJgggggg...",
+   ".....jdddJiiiiiiiiiiiiiiiiiiiiigiiiJgggggg...",
+   "......jjjJjjjjjjjjjjjjjjjjjjjjjggggggggggg...",
+   "...............................ggGgggggggg...",
+   "...............................ggggggggggg...",
+   "...............................ggGgggggggg...",
+   "...............................uuuuuuuuuuu...",
+   "............................................."
+  ],
+  "legs_walk_S_2": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....Qpppp.......",
+   ".......ppppp...sssssss......",
+   ".......Qpppp...sssssss......",
+   "......sssssss..SSSSSSS......",
+   "......sssssss...............",
+   "......SSSSSSS..............."
+  ],
+  "head_walk_S_3": [
+   "...................KKrrKKrrKKrrKK....",
+   "................KrWKKrrKKrrKKrrKKrrK.",
+   "...............rrWKrrKKrrKKrrKKrrKKrr",
+   "............rrrrrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrKrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrrrKrrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrRrrrKKrrKKrrKKrrKKrrKKrr",
+   ".......rrKrrrrRrrKKrrKKrrKKrrKKrrKKrr",
+   ".......KKrrKrrrrrllllllllHHlllllllll.",
+   "...KKrrKKrrrrrrrrlllllllllllllllllll.",
+   "tKKrrKKrrKrrrrrrrlsllllssssssllllsHl.",
+   "tKKrrKKrrKKrrKKrllssssssssssssssssll.",
+   "...KKrrKK.......llsslllsssssslllssll.",
+   "................llslllllsssslllllsll.",
+   "................llslwyylsssslwyylsll.",
+   "................llslyyylsssslyyylsll.",
+   "................llslyyvlsssslyyvlsll.",
+   "................Sssslllsssssslllsssd.",
+   "................Ssssssssssdssssssssd.",
+   "................SstssssssSdssssssSsd.",
+   "..................stssssssssssssss...",
+   "..................sssssnssssnsssss...",
+   "..................ddddddnnnndddddd...",
+   ".......................ssdddd........",
+   ".......................dddddd........"
+  ],
+  "body_walk_S_3": [
+   "........jjLuuuuIIIccccccIIIIIIIiii...........",
+   ".......jjjIuuuuuuuicccciiiiiiiiiiii..........",
+   ".......jjjIuuuuuuuuuucciiiiiiiiiiiii.........",
+   ".......jjjIjiuuuuuuuuuuuiiiiiiiiiiii.........",
+   ".......jjjIJiiiiuuuuuuuuuuiiii.iiiJii........",
+   ".......jjjIJiiiiiiiuuuuuuuuuui.iiiiJii.......",
+   ".......jjjIJiiijiiiiiiuuuuuuuuuuiiiiii.......",
+   ".......jjjIJiiijiiiiiiiiuuuuuuuuuiiiiii......",
+   "......jjjjIJiiijiiiiiriiiijuuuuuuiiiiii......",
+   "......jjjjIJiiijiiiiiiiiiijiiiGGiiiiiiiGG....",
+   "......jjjjIJiiijiiiiiiiiiijiiiuiiiiiiiJuu....",
+   "......jjjjI.iiijiiiiiriiiijiiiuiiiiiiJuuu....",
+   "......jjjjI.iiijiiiiiiiiiijiiiiiiiiiJuuuu....",
+   "......jdddIJJJJJJJJJJJJJJJJJJissssiJuuuuu....",
+   "......jdddiiiiiiiiiiiiiiiiiiiissssiJggggg....",
+   "......jdddiiiiiiiiiiiiiiiiiiiissssJgggggg....",
+   ".......jjjjjjjjjjjjjjjjjjjjjjjSsssggggggg....",
+   "..............................ggGgggggggg....",
+   "..............................ggggggggggg....",
+   "..............................ggGgggggggg....",
+   "..............................uuuuuuuuuuu...."
+  ],
+  "legs_walk_S_3": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   "......ppppp......ppppp......",
+   "......ppppp......ppppp......",
+   "......ppppp......ppppp......",
+   "......ppppp......ppppp......",
+   "......ppppp.......ppppp.....",
+   ".....ppppp........Qpppp.....",
+   ".....Qpppp.......sssssss....",
+   "....sssssss......sssssss....",
+   "....sssssss......SSSSSSS....",
+   "....SSSSSSS................."
+  ],
+  "head_walk_S_4": [
+   "...................KKrrKKrrKKrrKK....",
+   "................KrWKKrrKKrrKKrrKKrrK.",
+   "...............rrWKrrKKrrKKrrKKrrKKrr",
+   "............rrrrrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrKrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrrrKrrrKKrrKKrrKKrrKKrrKK",
+   ".......rrKrrrRrrrKKrrKKrrKKrrKKrrKKrr",
+   ".......rrKrrrrRrrKKrrKKrrKKrrKKrrKKrr",
+   "...KKrrKKrrKrrrrrllllllllHHlllllllll.",
+   "trrKKrrKKrrrrrrrrlllllllllllllllllll.",
+   "tKKrrKKrrKrrrrrrrlsllllssssssllllsHl.",
+   "...rrKKrrKKrrKKrllssssssssssssssssll.",
+   "................llsslllsssssslllssll.",
+   "................llslllllsssslllllsll.",
+   "................llslwyylsssslwyylsll.",
+   "................llslyyylsssslyyylsll.",
+   "................llslyyvlsssslyyvlsll.",
+   "................Sssslllsssssslllsssd.",
+   "................Ssssssssssdssssssssd.",
+   "................SstssssssSdssssssSsd.",
+   "..................stssssssssssssss...",
+   "..................sssssnssssnsssss...",
+   "..................ddddddnnnndddddd...",
+   ".......................ssdddd........",
+   ".......................dddddd........"
+  ],
+  "body_walk_S_4": [
+   "........jjLuuuuIIIccccccIIIIIIIiii...........",
+   ".......jjjIuuuuuuuicccciiiiiiiiiiii..........",
+   ".......jjjIuuuuuuuuuucciiiiiiiiiiiii.........",
+   ".......jjjIjiuuuuuuuuuuuiiiiiiiiiiii.........",
+   ".......jjjIJiiiiuuuuuuuuuuiiii.iiiJii........",
+   ".......jjjIJiiiiiiiuuuuuuuuuui.iiiiJii.......",
+   ".......jjjIJiiijiiiiiiuuuuuuuuuuiiiiii.......",
+   ".......jjjIJiiijiiiiiiiiuuuuuuuuuiiiiii......",
+   ".......jjjIJiiijiiiiiriiiijuuuuuuiiiiii......",
+   ".......jjjIJiiijiiiiiiiiiijiiiuGiiiiiiiGGG...",
+   ".......jjjIJiiijiiiiiiiiiijiii.iiiiiiiJuuu...",
+   ".......jjjIJiiijiiiiiriiiijiii.iiiiiiJuuuu...",
+   ".......jjjIJiiijiiiiiiiiiijiiiiiiiiiJuuuuu...",
+   ".......jjjIJJJJJJJJJJJJJJJJJJissssiJuuuuuu...",
+   ".......jddiiiiiiiiiiiiiiiiiiiissssiJgggggg...",
+   ".......jddiiiiiiiiiiiiiiiiiiiissssJggggggg...",
+   ".......jddjjjjjjjjjjjjjjjjjjjjSsssgggggggg...",
+   "........jjjJ...................ggGgggggggg...",
+   "...............................ggggggggggg...",
+   "...............................ggGgggggggg...",
+   "...............................uuuuuuuuuuu..."
+  ],
+  "legs_walk_S_4": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   "......ppppp......ppppp......",
+   "......ppppp......ppppp......",
+   "......ppppp.......ppppp.....",
+   ".....ppppp........ppppp.....",
+   ".....ppppp........ppppp.....",
+   "....ppppp..........ppppp....",
+   "....Qpppp..........Qpppp....",
+   "...sssssss........sssssss...",
+   "...sssssss........sssssss...",
+   "...SSSSSSS........SSSSSSS..."
+  ],
+  "head_walk_S_5": [
+   "................KrWKKrrKKrrKKrrKKrrK.",
+   "...............KKWrKKrrKKrrKKrrKKrrKK",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrKrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrrrKrrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrRrrrKKrrKKrrKKrrKKrrKKrr",
+   ".......rrKrrrrRrrllllllllHHlllllllll.",
+   "...KKrrKKrrKrrrrrlllllllllllllllllll.",
+   "trrKKrrKKrrrrrrrrlsllllssssssllllsHl.",
+   "tKKrrKKrrKrrrrrrrlssssssssssssssssll.",
+   "...rrKKrrKKrrKKrllsslllsssssslllssll.",
+   "................llslllllsssslllllsll.",
+   "................llslwyylsssslwyylsll.",
+   "................llslyyylsssslyyylsll.",
+   "................llslyyvlsssslyyvlsll.",
+   "................Sssslllsssssslllsssd.",
+   "................Ssssssssssdssssssssd.",
+   "................SstssssssSdssssssSsd.",
+   "..................stssssssssssssss...",
+   "..................sssssnssssnsssss...",
+   "..................ddddddnnnndddddd...",
+   ".......................ssdddd........",
+   ".......................dddddd........",
+   "....................................."
+  ],
+  "body_walk_S_5": [
+   ".......jjjIuuuuuuuicccciiiiiiiiiiii..........",
+   ".......jjjIuuuuuuuuuucciiiiiiiiiiii..........",
+   ".......jjjIjiuuuuuuuuuuuiiiiiiiiiii..........",
+   ".......jjjIJiiiiuuuuuuuuuuiiiiiiiiJ..........",
+   ".......jjjIJiiiiiiiuuuuuuuuuuiiiiiJ..........",
+   ".......jjjIJiiijiiiiiiuuuuuuuuiiiiJ..........",
+   ".......jjjIJiiijiiiiiiiiuuuuuuiiiiJ..........",
+   "......jjjjIJiiijiiiiiriiiijuuuiiiiJuu........",
+   "......jjjjIJiiijiiiiiiiiiijiiiiiiiJGGGGGGGG..",
+   "......jjjjIJiiijiiiiiiiiiijiiiiiiiJuuuuuuuu..",
+   "......jjjjI.iiijiiiiiriiiijiiiiiiiJuuwuuuuu..",
+   "......jjjjI.iiijiiiiiiiiiijiiiiiiiJuueuuuuu..",
+   "......jjjjIJJJJJJJJJJJJJJJJJJJisssJuuuuuuuu..",
+   "......jdddiiiiiiiiiiiiiiiiiiiiisssJgggggggg..",
+   "......jdddiiiiiiiiiiiiiiiiiiiiisssJgggggggg..",
+   "......jdddjjjjjjjjjjjjjjjjjjjjjiiiJgggggggg..",
+   ".......jjjJ.....................ggGgggggggg..",
+   "................................ggggggggggg..",
+   "................................ggGgggggggg..",
+   "................................uuuuuuuuuuu..",
+   "............................................."
+  ],
+  "legs_walk_S_5": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   "......ppppp.....ppppp.......",
+   "......ppppp......ppppp......",
+   "......ppppp......ppppp......",
+   "......ppppp......ppppp......",
+   ".....ppppp........ppppp.....",
+   ".....Qpppp........ppppp.....",
+   "....sssssss.......Qpppp.....",
+   "....sssssss......sssssss....",
+   "....SSSSSSS......sssssss....",
+   ".................SSSSSSS...."
+  ],
+  "head_walk_S_6": [
+   "................KrWKKrrKKrrKKrrKKrrK.",
+   "...............KKWrKKrrKKrrKKrrKKrrKK",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrKrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrrrKrrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrRrrrKKrrKKrrKKrrKKrrKKrr",
+   "...rrKKrrKrrrrRrrllllllllHHlllllllll.",
+   "trrKKrrKKrrKrrrrrlllllllllllllllllll.",
+   "trrKKrrKKrrrrrrrrlsllllssssssllllsHl.",
+   "...rrKKrrKrrrrrrrlssssssssssssssssll.",
+   ".......rrKKrrKKrllsslllsssssslllssll.",
+   "................llslllllsssslllllsll.",
+   "................llslwyylsssslwyylsll.",
+   "................llslyyylsssslyyylsll.",
+   "................llslyyvlsssslyyvlsll.",
+   "................Sssslllsssssslllsssd.",
+   "................Ssssssssssdssssssssd.",
+   "................SstssssssSdssssssSsd.",
+   "..................stssssssssssssss...",
+   "..................sssssnssssnsssss...",
+   "..................ddddddnnnndddddd...",
+   ".......................ssdddd........",
+   ".......................dddddd........",
+   "....................................."
+  ],
+  "body_walk_S_6": [
+   ".......jjjIuuuuuuuicccciiiiiiiiiiii..........",
+   ".......jjjIuuuuuuuuuucciiiiiiiiiiii..........",
+   ".......jjjIjiuuuuuuuuuuuiiiiiiiiiii..........",
+   ".......jjjIJiiiiuuuuuuuuuuiiiiiiiiJ..........",
+   "......jjjjIJiiiiiiiuuuuuuuuuuiiiiiJ..........",
+   "......jjjjIJiiijiiiiiiuuuuuuuuiiiiJ..........",
+   "......jjjjIJiiijiiiiiiiiuuuuuuiiiiJi.........",
+   "......jjjjI.iiijiiiiiriiiijuuuiiiiJiu........",
+   "......jjjjI.iiijiiiiiiiiiijiiiuiiiJiGGGGGG...",
+   ".....jjjjjI.iiijiiiiiiiiiijiii.iiiiJuuuuuu...",
+   ".....jjjjjI.iiijiiiiiriiiijiii.iiiiJwuuuuu...",
+   ".....jjjjjI.iiijiiiiiiiiiijiii.isssJeuuuuu...",
+   ".....jdddJIJJJJJJJJJJJJJJJJJJJJisssJuuuuuu...",
+   ".....jdddJiiiiiiiiiiiiiiiiiiiiiisssJgggggg...",
+   ".....jdddJiiiiiiiiiiiiiiiiiiiiigiiiJgggggg...",
+   "......jjjJjjjjjjjjjjjjjjjjjjjjjggggggggggg...",
+   "...............................ggGgggggggg...",
+   "...............................ggggggggggg...",
+   "...............................ggGgggggggg...",
+   "...............................uuuuuuuuuuu...",
+   "............................................."
+  ],
+  "legs_walk_S_6": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......Qpppp....ppppp.......",
+   "......sssssss...ppppp.......",
+   "......sssssss...Qpppp.......",
+   "......SSSSSSS..sssssss......",
+   "...............sssssss......",
+   "...............SSSSSSS......"
+  ],
+  "head_walk_S_7": [
+   "...................KKrrKKrrKKrrKK....",
+   "................KrWKKrrKKrrKKrrKKrrK.",
+   "...............rrWKrrKKrrKKrrKKrrKKrr",
+   "............rrrrrKKrrKKrrKKrrKKrrKKrr",
+   "............rrrrKrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrrrKrrrKKrrKKrrKKrrKKrrKK",
+   "..........rrrRrrrKKrrKKrrKKrrKKrrKKrr",
+   ".......rrKrrrrRrrKKrrKKrrKKrrKKrrKKrr",
+   ".......KKrrKrrrrrllllllllHHlllllllll.",
+   "...KKrrKKrrrrrrrrlllllllllllllllllll.",
+   "tKKrrKKrrKrrrrrrrlsllllssssssllllsHl.",
+   "tKKrrKKrrKKrrKKrllssssssssssssssssll.",
+   "...KKrrKK.......llsslllsssssslllssll.",
+   "................llslllllsssslllllsll.",
+   "................llslwyylsssslwyylsll.",
+   "................llslyyylsssslyyylsll.",
+   "................llslyyvlsssslyyvlsll.",
+   "................Sssslllsssssslllsssd.",
+   "................Ssssssssssdssssssssd.",
+   "................SstssssssSdssssssSsd.",
+   "..................stssssssssssssss...",
+   "..................sssssnssssnsssss...",
+   "..................ddddddnnnndddddd...",
+   ".......................ssdddd........",
+   ".......................dddddd........"
+  ],
+  "body_walk_S_7": [
+   "........jjLuuuuIIIccccccIIIIIIIiii...........",
+   ".......jjjIuuuuuuuicccciiiiiiiiiiii..........",
+   ".......jjjIuuuuuuuuuucciiiiiiiiiiiii.........",
+   ".......jjjIjiuuuuuuuuuuuiiiiiiiiiiii.........",
+   "......jjjjIJiiiiuuuuuuuuuuiiii.iiiJii........",
+   "......jjjjIJiiiiiiiuuuuuuuuuui.iiiiJii.......",
+   "......jjjjIJiiijiiiiiiuuuuuuuuuuiiiiii.......",
+   ".....jjjjjI.iiijiiiiiiiiuuuuuuuuuiiiiii......",
+   ".....jjjjjI.iiijiiiiiriiiijuuuuuuiiiiii......",
+   ".....jjjjjI.iiijiiiiiiiiiijiiiGGiiiiiiiGG....",
+   ".....jjjjJI.iiijiiiiiiiiiijiiiuiiiiiiiJuu....",
+   ".....jjjjJI.iiijiiiiiriiiijiiiuiiiiiiJuuu....",
+   "....jjjjjJI.iiijiiiiiiiiiijiiiiiiiiiJuuuu....",
+   "....jdddjJIJJJJJJJJJJJJJJJJJJissssiJuuuuu....",
+   "....jdddjJiiiiiiiiiiiiiiiiiiiissssiJggggg....",
+   "....jdddJ.iiiiiiiiiiiiiiiiiiiissssJgggggg....",
+   ".....jjjJ.jjjjjjjjjjjjjjjjjjjjSsssggggggg....",
+   "..............................ggGgggggggg....",
+   "..............................ggggggggggg....",
+   "..............................ggGgggggggg....",
+   "..............................uuuuuuuuuuu...."
+  ],
+  "legs_walk_S_7": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   "........ppppp...ppppp.......",
+   "........ppppp..ppppp........",
+   "........ppppp..ppppp........",
+   "........ppppp..ppppp........",
+   ".........pppppppppp.........",
+   ".........Qppppppppp.........",
+   "........ssssssQpppp.........",
+   "........ssssssssssss........",
+   "........SSSSSsssssss........",
+   ".............SSSSSSS........"
+  ],
+  "head_idle_E_0": [
+   "....................rKKrrKKrrKKrrK...",
+   "..................KrrKKrrKKrrKKrrKKr.",
+   ".................rrWKrrKKrrKKrrKKrrKK",
+   "............rrrr.rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.KKrrKKrrKKrrKKrrKKrr",
+   "..........rrrrrKrKKrrKKrrKKrrKKrrKKrr",
+   "..........rrrRrrrrrKKrrKKrrKKrrKKrrKK",
+   ".......rrKrrrrRrrrrKKrrKKrrKKrrKKrrKK",
+   "...KKrrKKrrKrrrrrlllllsssssssssssssss",
+   "trrKKrrKKrrrrrrrrlllllsssssssssssssss",
+   "tKKrrKKrrKrrrrrrrHlsHssssssssllllssss",
+   "...rrKKrrKKrrKKr.llsHssssssssssssssss",
+   ".................llsHssssssssslllssss",
+   ".................llsHsssssssslllllsss",
+   ".................llsHsssssssslwyylsss",
+   ".................llsHsssssssslyyylsss",
+   ".................llsHsssssssslyyvlsss",
+   ".................llssssssssssslllssss",
+   "..................Sssssssssssssssssss",
+   "..................Sssssssssssssssssss",
+   "....................ssssssssssssssn..",
+   "....................ssssssssssssss.nn",
+   "....................dddddddddddddd...",
+   ".......................sddddd........",
+   ".......................dddddd........"
+  ],
+  "body_idle_E_0": [
+   "..............IIIIIIIIIIIIIiiiu..............",
+   "..............iiiiiiiiiiiiiiiii..............",
+   "..............iiiiiiiiiiuuiiiii..............",
+   "..............jiiiiiiiuuuuiiiiii.............",
+   "..............jiiiiiiuuuuuiiiiJi.............",
+   ".............jjiiiiuuuuuuuiiiiJi.............",
+   ".............jjiiuuuuuuuiiiiiiiJ.............",
+   ".............jjuuuuuuuuiiiiiiiiJ.............",
+   ".............uuuuuuuuriiiiiiiiiJi............",
+   ".......uuuuuuuuuuuuiiiiiiiiiiiiJi............",
+   ".......uuuuuuuuuuiiiiiiiiiiiiiiJi............",
+   ".......uuuuuuuuuuiiiiriiiiiiiiiiJi...........",
+   ".......uuuuuuuuuuiiiiiiiiiiiiiiiJi...........",
+   ".......uuuuuuuuuuJJJJJJJJJJJJissss...........",
+   ".......ggggggggggiiiiiiiiiiiiissss...........",
+   ".......ggggggggggiiiiiiiiiiiiissss...........",
+   ".......ggggggggggjjjjjjjjjjjjjssss...........",
+   ".......gggggggggg............................",
+   ".......gggggggggg............................",
+   ".......gggggggggg............................",
+   ".......uuuuuuuuuu............................"
+  ],
+  "legs_idle_E_0": [
+   "............................",
+   "............................",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........Qqqqq..Qpppp........",
+   ".......dddddddsssssss.......",
+   ".......dddddddsssssss.......",
+   ".......sssssssSSSSSSS......."
+  ],
+  "head_idle_E_1": [
+   "..................KrrKKrrKKrrKKrrKKr.",
+   ".................KKWrKKrrKKrrKKrrKKrr",
+   ".................rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.KKrrKKrrKKrrKKrrKKrr",
+   "..........rrrrrKrKKrrKKrrKKrrKKrrKKrr",
+   "..........rrrRrrrrrKKrrKKrrKKrrKKrrKK",
+   "...rrKKrrKrrrrRrrlllllsssssssssssssss",
+   "trrKKrrKKrrKrrrrrlllllsssssssssssssss",
+   "trrKKrrKKrrrrrrrrHlsHssssssssllllssss",
+   "...rrKKrrKrrrrrrrllsHssssssssssssssss",
+   ".......rrKKrrKKr.llsHssssssssslllssss",
+   ".................llsHsssssssslllllsss",
+   ".................llsHsssssssslwyylsss",
+   ".................llsHsssssssslyyylsss",
+   ".................llsHsssssssslyyvlsss",
+   ".................llssssssssssslllssss",
+   "..................Sssssssssssssssssss",
+   "..................Sssssssssssssssssss",
+   "....................ssssssssssssssn..",
+   "....................ssssssssssssss.nn",
+   "....................dddddddddddddd...",
+   ".......................sddddd........",
+   ".......................dddddd........",
+   "....................................."
+  ],
+  "body_idle_E_1": [
+   "..............iiiiiiiiiiiiiiiii..............",
+   "..............iiiiiiiiiiuuiiiii..............",
+   "..............jiiiiiiiuuuuiiiiii.............",
+   "..............jiiiiiuuuuuuiiiiJi.............",
+   ".............jjiiiiuuuuuuuiiiiJi.............",
+   ".............jjiiuuuuuuuiiiiiiiJ.............",
+   ".............jjuuuuuuuiiiiiiiiiJ.............",
+   ".............uuuuuuuuriiiiiiiiiJi............",
+   ".......uuuuuuuuuuuuiiiiiiiiiiiiJi............",
+   ".......uuuuuuuuuuiiiiiiiiiiiiiiJi............",
+   ".......uuuuuuuuuuiiiiriiiiiiiiiiJi...........",
+   ".......uuuuuuuuuuiiiiiiiiiiiiiiiJi...........",
+   ".......uuuuuuuuuuJJJJJJJJJJJJissss...........",
+   ".......ggggggggggiiiiiiiiiiiiissss...........",
+   ".......ggggggggggiiiiiiiiiiiiissss...........",
+   ".......ggggggggggjjjjjjjjjjjjjssss...........",
+   ".......gggggggggg............................",
+   ".......gggggggggg............................",
+   ".......gggggggggg............................",
+   ".......uuuuuuuuuu............................",
+   "............................................."
+  ],
+  "legs_idle_E_1": [
+   "............................",
+   "............................",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........Qqqqq..Qpppp........",
+   ".......dddddddsssssss.......",
+   ".......dddddddsssssss.......",
+   ".......sssssssSSSSSSS......."
+  ],
+  "head_idle_E_2": [
+   "....................rKKrrKKrrKKrrK...",
+   "..................KrrKKrrKKrrKKrrKKr.",
+   ".................rrWKrrKKrrKKrrKKrrKK",
+   "............rrrr.rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.KKrrKKrrKKrrKKrrKKrr",
+   "..........rrrrrKrKKrrKKrrKKrrKKrrKKrr",
+   "..........rrrRrrrrrKKrrKKrrKKrrKKrrKK",
+   ".......rrKrrrrRrrrrKKrrKKrrKKrrKKrrKK",
+   ".......KKrrKrrrrrlllllsssssssssssssss",
+   "...KKrrKKrrrrrrrrlllllsssssssssssssss",
+   "tKKrrKKrrKrrrrrrrHlsHssssssssllllssss",
+   "tKKrrKKrrKKrrKKr.llsHssssssssssssssss",
+   "...KKrrKK........llsHssssssssslllssss",
+   ".................llsHsssssssslllllsss",
+   ".................llsHsssssssslwyylsss",
+   ".................llsHsssssssslyyylsss",
+   ".................llsHsssssssslyyvlsss",
+   ".................llssssssssssslllssss",
+   "..................Sssssssssssssssssss",
+   "..................Sssssssssssssssssss",
+   "....................ssssssssssssssn..",
+   "....................ssssssssssssss.nn",
+   "....................dddddddddddddd...",
+   ".......................sddddd........",
+   ".......................dddddd........"
+  ],
+  "body_idle_E_2": [
+   "..............IIIIIIIIIIIIIiiiu..............",
+   "..............iiiiiiiiiiiiiiiii..............",
+   "..............iiiiiiiiiiuuiiiii..............",
+   "..............jiiiiiiiuuuuiiiiii.............",
+   "..............jiiiiiiuuuuuiiiiJi.............",
+   ".............jjiiiiuuuuuuuiiiiJi.............",
+   ".............jjiiuuuuuuuiiiiiiiJ.............",
+   ".............jjuuuuuuuuiiiiiiiiJ.............",
+   ".............uuuuuuuuriiiiiiiiiJi............",
+   "........uuuuuuuuuuuiiiiiiiiiiiiJi............",
+   "........uuuuuuuuuuiiiiiiiiiiiiiJi............",
+   "........uuuuuuuuuuiiiriiiiiiiiiiJi...........",
+   "........uuuuuuuuuuiiiiiiiiiiiiiiJi...........",
+   "........uuuuuuuuuuJJJJJJJJJJJissss...........",
+   "........ggggggggggiiiiiiiiiiiissss...........",
+   "........ggggggggggiiiiiiiiiiiissss...........",
+   "........ggggggggggjjjjjjjjjjjjssss...........",
+   "........gggggggggg...........................",
+   "........gggggggggg...........................",
+   "........gggggggggg...........................",
+   "........uuuuuuuuuu..........................."
+  ],
+  "legs_idle_E_2": [
+   "............................",
+   "............................",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........Qqqqq..Qpppp........",
+   ".......dddddddsssssss.......",
+   ".......dddddddsssssss.......",
+   ".......sssssssSSSSSSS......."
+  ],
+  "head_idle_E_3": [
+   "....................rKKrrKKrrKKrrK...",
+   "..................KrrKKrrKKrrKKrrKKr.",
+   ".................rrWKrrKKrrKKrrKKrrKK",
+   "............rrrr.rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.KKrrKKrrKKrrKKrrKKrr",
+   "..........rrrrrKrKKrrKKrrKKrrKKrrKKrr",
+   "..........rrrRrrrrrKKrrKKrrKKrrKKrrKK",
+   "...rrKKrrKrrrrRrrrrKKrrKKrrKKrrKKrrKK",
+   "trrKKrrKKrrKrrrrrlllllsssssssssssssss",
+   "trrKKrrKKrrrrrrrrlllllsssssssssssssss",
+   "...rrKKrrKrrrrrrrHlsHssssssssllllssss",
+   ".......rrKKrrKKr.llsHssssssssssssssss",
+   ".................llsHssssssssssssssss",
+   ".................llsHssssssssssssssss",
+   ".................llsHssssssssslllssss",
+   ".................llsHssssssssssssssss",
+   ".................llsHssssssssssssssss",
+   ".................llssssssssssssssssss",
+   "..................Sssssssssssssssssss",
+   "..................Sssssssssssssssssss",
+   "....................ssssssssssssssn..",
+   "....................ssssssssssssss.nn",
+   "....................dddddddddddddd...",
+   ".......................sddddd........",
+   ".......................dddddd........"
+  ],
+  "body_idle_E_3": [
+   "..............IIIIIIIIIIIIIiiiu..............",
+   "..............iiiiiiiiiiiiiiiii..............",
+   "..............iiiiiiiiiiuuiiiii..............",
+   "..............jiiiiiiiuuuuiiiiii.............",
+   "..............jiiiiiiuuuuuiiiiJi.............",
+   ".............jjiiiiuuuuuuuiiiiJi.............",
+   ".............jjiiuuuuuuuiiiiiiiJ.............",
+   ".............jjuuuuuuuuiiiiiiiiJ.............",
+   ".............uuuuuuuuriiiiiiiiiJi............",
+   ".......uuuuuuuuuuuuiiiiiiiiiiiiJi............",
+   ".......uuuuuuuuuuiiiiiiiiiiiiiiJi............",
+   ".......uuuuuuuuuuiiiiriiiiiiiiiiJi...........",
+   ".......uuuuuuuuuuiiiiiiiiiiiiiiiJi...........",
+   ".......uuuuuuuuuuJJJJJJJJJJJJissss...........",
+   ".......ggggggggggiiiiiiiiiiiiissss...........",
+   ".......ggggggggggiiiiiiiiiiiiissss...........",
+   ".......ggggggggggjjjjjjjjjjjjjssss...........",
+   ".......gggggggggg............................",
+   ".......gggggggggg............................",
+   ".......gggggggggg............................",
+   ".......uuuuuuuuuu............................"
+  ],
+  "legs_idle_E_3": [
+   "............................",
+   "............................",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........Qqqqq..Qpppp........",
+   ".......dddddddsssssss.......",
+   ".......dddddddsssssss.......",
+   ".......sssssssSSSSSSS......."
+  ],
+  "head_walk_E_0": [
+   "....................rKKrrKKrrKKrrK...",
+   "..................KrrKKrrKKrrKKrrKKr.",
+   ".................rrWKrrKKrrKKrrKKrrKK",
+   "............rrrr.rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.KKrrKKrrKKrrKKrrKKrr",
+   "..........rrrrrKrKKrrKKrrKKrrKKrrKKrr",
+   ".......rrKrrrRrrrrrKKrrKKrrKKrrKKrrKK",
+   ".......rrKrrrrRrrrrKKrrKKrrKKrrKKrrKK",
+   "...KKrrKKrrKrrrrrlllllsssssssssssssss",
+   "trrKKrrKKrrrrrrrrlllllsssssssssssssss",
+   "tKKrrKKrrKrrrrrrrHlsHssssssssllllssss",
+   "...rrKKrrKKrrKKr.llsHssssssssssssssss",
+   ".................llsHssssssssslllssss",
+   ".................llsHsssssssslllllsss",
+   ".................llsHsssssssslwyylsss",
+   ".................llsHsssssssslyyylsss",
+   ".................llsHsssssssslyyvlsss",
+   ".................llssssssssssslllssss",
+   "..................Sssssssssssssssssss",
+   "..................Sssssssssssssssssss",
+   "....................ssssssssssssssn..",
+   "....................ssssssssssssss.nn",
+   "....................dddddddddddddd...",
+   ".......................sddddd........",
+   ".......................dddddd........"
+  ],
+  "body_walk_E_0": [
+   "..............IIIIIIIIIIIIIiiiu..............",
+   "..............iiiiiiiiiiiiiiiii..............",
+   "..............iiiiiiiiiiuuiiiii..............",
+   ".............jjiiiiiiiuuuuiiiiii.............",
+   ".............jjiiiiiiuuuuuiiiiJi.............",
+   ".............jjiiiiuuuuuuuiiiiJii............",
+   "............jjjiiuuuuuuuiiiiiiiJi............",
+   "............jjjuuuuuuuuiiiiiiiiJii...........",
+   "............juuuuuuuuriiiiiiiiiiJi...........",
+   ".......uuuuuuuuuuuuiiiiiiiiiiiiiJi...........",
+   ".......uuuuuuuuuuiiiiiiiiiiiiiiiiJi..........",
+   ".......uuuuuuuuuuiiiiriiiiiiiiiiiJi..........",
+   ".......uuuuuuuuuuiiiiiiiiiiiiiiiiJii.........",
+   ".......uuuuuuuuuuJJJJJJJJJJJJJiisssi.........",
+   ".......ggggggggggiiiiiiiiiiiiiiisssi.........",
+   ".......ggggggggggiiiiiiiiiiiiiiisssJ.........",
+   ".......ggggggggggjjjjjjjjjjjjjj.iiiJ.........",
+   ".......gggggggggg............................",
+   ".......gggggggggg............................",
+   ".......gggggggggg............................",
+   ".......uuuuuuuuuu............................"
+  ],
+  "legs_walk_E_0": [
+   "............................",
+   "............................",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   ".........qqqqqppppp.........",
+   ".........qqqqqppppp.........",
+   "..........qqqqppppp.........",
+   "..........qqqppppp..........",
+   "..........qqqppppp..........",
+   "...........qppppp...........",
+   "...........QQpppp...........",
+   "..........dsssssss..........",
+   "..........dsssssss..........",
+   "..........sSSSSSSS.........."
+  ],
+  "head_walk_E_1": [
+   "..................KrrKKrrKKrrKKrrKKr.",
+   ".................KKWrKKrrKKrrKKrrKKrr",
+   ".................rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.KKrrKKrrKKrrKKrrKKrr",
+   "..........rrrrrKrKKrrKKrrKKrrKKrrKKrr",
+   "..........rrrRrrrrrKKrrKKrrKKrrKKrrKK",
+   ".......rrKrrrrRrrlllllsssssssssssssss",
+   "...KKrrKKrrKrrrrrlllllsssssssssssssss",
+   "trrKKrrKKrrrrrrrrHlsHssssssssllllssss",
+   "tKKrrKKrrKrrrrrrrllsHssssssssssssssss",
+   "...rrKKrrKKrrKKr.llsHssssssssslllssss",
+   ".................llsHsssssssslllllsss",
+   ".................llsHsssssssslwyylsss",
+   ".................llsHsssssssslyyylsss",
+   ".................llsHsssssssslyyvlsss",
+   ".................llssssssssssslllssss",
+   "..................Sssssssssssssssssss",
+   "..................Sssssssssssssssssss",
+   "....................ssssssssssssssn..",
+   "....................ssssssssssssss.nn",
+   "....................dddddddddddddd...",
+   ".......................sddddd........",
+   ".......................dddddd........",
+   "....................................."
+  ],
+  "body_walk_E_1": [
+   "..............iiiiiiiiiiiiiiiii..............",
+   "..............iiiiiiiiiiuuiiiii..............",
+   "..............jiiiiiiiuuuuiiiiii.............",
+   ".............jjiiiiiuuuuuuiiiiJi.............",
+   ".............jjiiiiuuuuuuuiiiiJi.............",
+   ".............jjiiuuuuuuuiiiiiiiJi............",
+   ".............jjuuuuuuuiiiiiiiiiJi............",
+   "............juuuuuuuuriiiiiiiiiJi............",
+   "........uuuuuuuuuuuiiiiiiiiiiiiiJi...........",
+   "........uuuuuuuuuuiiiiiiiiiiiiiiJi...........",
+   "........uuuuuuuuuuiiiriiiiiiiiiiJi...........",
+   "........uuuuuuuuuuiiiiiiiiiiiiiiiJi..........",
+   "........uuuuuuuuuuJJJJJJJJJJJiisssi..........",
+   "........ggggggggggiiiiiiiiiiiiisssi..........",
+   "........ggggggggggiiiiiiiiiiiiisssJ..........",
+   "........ggggggggggjjjjjjjjjjjjjiiiJ..........",
+   "........gggggggggg...........................",
+   "........gggggggggg...........................",
+   "........gggggggggg...........................",
+   "........uuuuuuuuuu...........................",
+   "............................................."
+  ],
+  "legs_walk_E_1": [
+   "............................",
+   "............................",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq.ppppp.........",
+   ".........qqqqqppppp.........",
+   ".........qqqqqppppp.........",
+   ".........qqqqqppppp.........",
+   "..........qqqppppp..........",
+   "..........qqqQpppp..........",
+   "..........Qqsssssss.........",
+   ".........dddsssssss.........",
+   ".........dddSSSSSSS.........",
+   ".........sssssss............"
+  ],
+  "head_walk_E_2": [
+   "..................KrrKKrrKKrrKKrrKKr.",
+   ".................KKWrKKrrKKrrKKrrKKrr",
+   ".................rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.KKrrKKrrKKrrKKrrKKrr",
+   "..........rrrrrKrKKrrKKrrKKrrKKrrKKrr",
+   "..........rrrRrrrrrKKrrKKrrKKrrKKrrKK",
+   "...rrKKrrKrrrrRrrlllllsssssssssssssss",
+   "trrKKrrKKrrKrrrrrlllllsssssssssssssss",
+   "trrKKrrKKrrrrrrrrHlsHssssssssllllssss",
+   "...rrKKrrKrrrrrrrllsHssssssssssssssss",
+   ".......rrKKrrKKr.llsHssssssssslllssss",
+   ".................llsHsssssssslllllsss",
+   ".................llsHsssssssslwyylsss",
+   ".................llsHsssssssslyyylsss",
+   ".................llsHsssssssslyyvlsss",
+   ".................llssssssssssslllssss",
+   "..................Sssssssssssssssssss",
+   "..................Sssssssssssssssssss",
+   "....................ssssssssssssssn..",
+   "....................ssssssssssssss.nn",
+   "....................dddddddddddddd...",
+   ".......................sddddd........",
+   ".......................dddddd........",
+   "....................................."
+  ],
+  "body_walk_E_2": [
+   "..............iiiiiiiiiiiiiiiii..............",
+   "..............iiiiiiiiiiuuiiiii..............",
+   "..............jiiiiiiiuuuuiiiiii.............",
+   ".............jjiiiiiuuuuuuiiiiJi.............",
+   ".............jjiiiiuuuuuuuiiiiJi.............",
+   ".............jjiiuuuuuuuiiiiiiiJ.............",
+   ".............jjuuuuuuuiiiiiiiiiJi............",
+   ".............uuuuuuuuriiiiiiiiiJi............",
+   ".......uuuuuuuuuuuuiiiiiiiiiiiiJi............",
+   ".......uuuuuuuuuuiiiiiiiiiiiiiiiJ............",
+   ".......uuuuuuuuuuiiiiriiiiiiiiiiJi...........",
+   ".......uuuuuuuuuuiiiiiiiiiiiiisssi...........",
+   ".......uuuuuuuuuuJJJJJJJJJJJJisssi...........",
+   ".......ggggggggggiiiiiiiiiiiiisssJ...........",
+   ".......ggggggggggiiiiiiiiiiiiiiiiJ...........",
+   ".......ggggggggggjjjjjjjjjjjjjj..............",
+   ".......gggggggggg............................",
+   ".......gggggggggg............................",
+   ".......gggggggggg............................",
+   ".......uuuuuuuuuu............................",
+   "............................................."
+  ],
+  "legs_walk_E_2": [
+   "............................",
+   "............................",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..Qpppp........",
+   "........qqqqq.sssssss.......",
+   "........Qqqqq.sssssss.......",
+   ".......dddddddSSSSSSS.......",
+   ".......ddddddd..............",
+   ".......sssssss.............."
+  ],
+  "head_walk_E_3": [
+   "....................rKKrrKKrrKKrrK...",
+   "..................KrrKKrrKKrrKKrrKKr.",
+   ".................rrWKrrKKrrKKrrKKrrKK",
+   "............rrrr.rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.KKrrKKrrKKrrKKrrKKrr",
+   "..........rrrrrKrKKrrKKrrKKrrKKrrKKrr",
+   "..........rrrRrrrrrKKrrKKrrKKrrKKrrKK",
+   ".......rrKrrrrRrrrrKKrrKKrrKKrrKKrrKK",
+   ".......KKrrKrrrrrlllllsssssssssssssss",
+   "...KKrrKKrrrrrrrrlllllsssssssssssssss",
+   "tKKrrKKrrKrrrrrrrHlsHssssssssllllssss",
+   "tKKrrKKrrKKrrKKr.llsHssssssssssssssss",
+   "...KKrrKK........llsHssssssssslllssss",
+   ".................llsHsssssssslllllsss",
+   ".................llsHsssssssslwyylsss",
+   ".................llsHsssssssslyyylsss",
+   ".................llsHsssssssslyyvlsss",
+   ".................llssssssssssslllssss",
+   "..................Sssssssssssssssssss",
+   "..................Sssssssssssssssssss",
+   "....................ssssssssssssssn..",
+   "....................ssssssssssssss.nn",
+   "....................dddddddddddddd...",
+   ".......................sddddd........",
+   ".......................dddddd........"
+  ],
+  "body_walk_E_3": [
+   "..............IIIIIIIIIIIIIiiiu..............",
+   "..............iiiiiiiiiiiiiiiii..............",
+   "..............iiiiiiiiiiuuiiiii..............",
+   "..............jiiiiiiiuuuuiiiii..............",
+   "..............jiiiiiiuuuuuiiiiJi.............",
+   "..............jiiiiuuuuuuuiiiiJi.............",
+   "..............jiiuuuuuuuiiiiiiJi.............",
+   ".............jjuuuuuuuuiiiiiiiiJ.............",
+   ".............uuuuuuuuriiiiiiiiiJ.............",
+   "......uuuuuuuuuuuuuiiiiiiiiiiiiJ.............",
+   "......uuuuuuuuuuuiiiiiiiiiiiiiiJi............",
+   "......uuuuuuuuuuiiiiiriiiiiiiiiJi............",
+   "......uuuuuuuuuuiiiiiiiiiiiiisssi............",
+   "......uuuuuuuuuuJJJJJJJJJJJJisssJ............",
+   "......ggggggggggiiiiiiiiiiiiisssJ............",
+   "......ggggggggggiiiiiiiiiiiiiiiiJ............",
+   "......ggggggggggjjjjjjjjjjjjjjj..............",
+   "......gggggggggg.............................",
+   "......gggggggggg.............................",
+   "......gggggggggg.............................",
+   "......uuuuuuuuuu............................."
+  ],
+  "legs_walk_E_3": [
+   "............................",
+   "............................",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq...ppppp.......",
+   ".......qqqqq....ppppp.......",
+   ".......qqqqq....ppppp.......",
+   ".......qqqqq....ppppp.......",
+   "......qqqqq......ppppp......",
+   "......qqqqq......Qpppp......",
+   "......Qqqqq.....sssssss.....",
+   ".....ddddddd....sssssss.....",
+   ".....ddddddd....SSSSSSS.....",
+   ".....sssssss................"
+  ],
+  "head_walk_E_4": [
+   "....................rKKrrKKrrKKrrK...",
+   "..................KrrKKrrKKrrKKrrKKr.",
+   ".................rrWKrrKKrrKKrrKKrrKK",
+   "............rrrr.rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.KKrrKKrrKKrrKKrrKKrr",
+   "..........rrrrrKrKKrrKKrrKKrrKKrrKKrr",
+   ".......rrKrrrRrrrrrKKrrKKrrKKrrKKrrKK",
+   ".......rrKrrrrRrrrrKKrrKKrrKKrrKKrrKK",
+   "...KKrrKKrrKrrrrrlllllsssssssssssssss",
+   "trrKKrrKKrrrrrrrrlllllsssssssssssssss",
+   "tKKrrKKrrKrrrrrrrHlsHssssssssllllssss",
+   "...rrKKrrKKrrKKr.llsHssssssssssssssss",
+   ".................llsHssssssssslllssss",
+   ".................llsHsssssssslllllsss",
+   ".................llsHsssssssslwyylsss",
+   ".................llsHsssssssslyyylsss",
+   ".................llsHsssssssslyyvlsss",
+   ".................llssssssssssslllssss",
+   "..................Sssssssssssssssssss",
+   "..................Sssssssssssssssssss",
+   "....................ssssssssssssssn..",
+   "....................ssssssssssssss.nn",
+   "....................dddddddddddddd...",
+   ".......................sddddd........",
+   ".......................dddddd........"
+  ],
+  "body_walk_E_4": [
+   "..............IIIIIIIIIIIIIiiiu..............",
+   "..............iiiiiiiiiiiiiiiii..............",
+   "..............iiiiiiiiiiuuiiiii..............",
+   "..............jiiiiiiiuuuuiiiii..............",
+   "..............jiiiiiiuuuuuiiiiJ..............",
+   "..............jiiiiuuuuuuuiiiiJ..............",
+   "..............jiiuuuuuuuiiiiiiJ..............",
+   "..............juuuuuuuuiiiiiiiJi.............",
+   ".............uuuuuuuuriiiiiiiiJi.............",
+   ".......uuuuuuuuuuuuiiiiiiiiiiiJi.............",
+   ".......uuuuuuuuuuiiiiiiiiiiiiiiJ.............",
+   ".......uuuuuuuuuuiiiiriiiiiiiiiJ.............",
+   ".......uuuuuuuuuuiiiiiiiiiiiiiiJ.............",
+   ".......uuuuuuuuuuJJJJJJJJJJisssJ.............",
+   ".......ggggggggggiiiiiiiiiiisssJ.............",
+   ".......ggggggggggiiiiiiiiiiisssJ.............",
+   ".......ggggggggggjjjjjjjjjjjiiiJ.............",
+   ".......ggggggggggjJ..........................",
+   ".......gggggggggg............................",
+   ".......gggggggggg............................",
+   ".......uuuuuuuuuu............................"
+  ],
+  "legs_walk_E_4": [
+   "............................",
+   "............................",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   ".......qqqqq....ppppp.......",
+   ".......qqqqq....ppppp.......",
+   "......qqqqq.....ppppp.......",
+   "......qqqqq......ppppp......",
+   "......qqqqq......ppppp......",
+   ".....qqqqq........ppppp.....",
+   ".....Qqqqq........Qpppp.....",
+   "....ddddddd......sssssss....",
+   "....ddddddd......sssssss....",
+   "....sssssss......SSSSSSS...."
+  ],
+  "head_walk_E_5": [
+   "..................KrrKKrrKKrrKKrrKKr.",
+   ".................KKWrKKrrKKrrKKrrKKrr",
+   ".................rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.KKrrKKrrKKrrKKrrKKrr",
+   "..........rrrrrKrKKrrKKrrKKrrKKrrKKrr",
+   "..........rrrRrrrrrKKrrKKrrKKrrKKrrKK",
+   ".......rrKrrrrRrrlllllsssssssssssssss",
+   "...KKrrKKrrKrrrrrlllllsssssssssssssss",
+   "trrKKrrKKrrrrrrrrHlsHssssssssllllssss",
+   "tKKrrKKrrKrrrrrrrllsHssssssssssssssss",
+   "...rrKKrrKKrrKKr.llsHssssssssslllssss",
+   ".................llsHsssssssslllllsss",
+   ".................llsHsssssssslwyylsss",
+   ".................llsHsssssssslyyylsss",
+   ".................llsHsssssssslyyvlsss",
+   ".................llssssssssssslllssss",
+   "..................Sssssssssssssssssss",
+   "..................Sssssssssssssssssss",
+   "....................ssssssssssssssn..",
+   "....................ssssssssssssss.nn",
+   "....................dddddddddddddd...",
+   ".......................sddddd........",
+   ".......................dddddd........",
+   "....................................."
+  ],
+  "body_walk_E_5": [
+   "..............iiiiiiiiiiiiiiiii..............",
+   "..............iiiiiiiiiiuuiiiii..............",
+   "..............jiiiiiiiuuuuiiiii..............",
+   "..............jiiiiiuuuuuuiiiiJi.............",
+   "..............jiiiiuuuuuuuiiiiJi.............",
+   "..............jiiuuuuuuuiiiiiiJi.............",
+   "..............juuuuuuuiiiiiiiiiJ.............",
+   ".............uuuuuuuuriiiiiiiiiJ.............",
+   "........uuuuuuuuuuuiiiiiiiiiiiiJ.............",
+   "........uuuuuuuuuuiiiiiiiiiiiiiJ.............",
+   "........uuuuuuuuuuiiiriiiiiiiiiJi............",
+   "........uuuuuuuuuuiiiiiiiiiiiiiJi............",
+   "........uuuuuuuuuuJJJJJJJJJJisssi............",
+   "........ggggggggggiiiiiiiiiiisssJ............",
+   "........ggggggggggiiiiiiiiiiisssJ............",
+   "........ggggggggggjjjjjjjjjjjiiiJ............",
+   "........gggggggggg...........................",
+   "........gggggggggg...........................",
+   "........gggggggggg...........................",
+   "........uuuuuuuuuu...........................",
+   "............................................."
+  ],
+  "legs_walk_E_5": [
+   "............................",
+   "............................",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   ".......qqqqq....ppppp.......",
+   ".......qqqqq....ppppp.......",
+   ".......qqqqq....ppppp.......",
+   ".......qqqqq....ppppp.......",
+   "......qqqqq.....ppppp.......",
+   "......Qqqqq......ppppp......",
+   ".....ddddddd.....Qpppp......",
+   ".....ddddddd....sssssss.....",
+   ".....sssssss....sssssss.....",
+   "................SSSSSSS....."
+  ],
+  "head_walk_E_6": [
+   "..................KrrKKrrKKrrKKrrKKr.",
+   ".................KKWrKKrrKKrrKKrrKKrr",
+   ".................rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.KKrrKKrrKKrrKKrrKKrr",
+   "..........rrrrrKrKKrrKKrrKKrrKKrrKKrr",
+   "..........rrrRrrrrrKKrrKKrrKKrrKKrrKK",
+   "...rrKKrrKrrrrRrrlllllsssssssssssssss",
+   "trrKKrrKKrrKrrrrrlllllsssssssssssssss",
+   "trrKKrrKKrrrrrrrrHlsHssssssssllllssss",
+   "...rrKKrrKrrrrrrrllsHssssssssssssssss",
+   ".......rrKKrrKKr.llsHssssssssslllssss",
+   ".................llsHsssssssslllllsss",
+   ".................llsHsssssssslwyylsss",
+   ".................llsHsssssssslyyylsss",
+   ".................llsHsssssssslyyvlsss",
+   ".................llssssssssssslllssss",
+   "..................Sssssssssssssssssss",
+   "..................Sssssssssssssssssss",
+   "....................ssssssssssssssn..",
+   "....................ssssssssssssss.nn",
+   "....................dddddddddddddd...",
+   ".......................sddddd........",
+   ".......................dddddd........",
+   "....................................."
+  ],
+  "body_walk_E_6": [
+   "..............iiiiiiiiiiiiiiiii..............",
+   "..............iiiiiiiiiiuuiiiii..............",
+   "..............jiiiiiiiuuuuiiiiii.............",
+   ".............jjiiiiiuuuuuuiiiiJi.............",
+   ".............jjiiiiuuuuuuuiiiiJi.............",
+   ".............jjiiuuuuuuuiiiiiiiJ.............",
+   ".............jjuuuuuuuiiiiiiiiiJi............",
+   ".............uuuuuuuuriiiiiiiiiJi............",
+   ".......uuuuuuuuuuuuiiiiiiiiiiiiJi............",
+   ".......uuuuuuuuuuiiiiiiiiiiiiiiiJ............",
+   ".......uuuuuuuuuuiiiiriiiiiiiiiiJi...........",
+   ".......uuuuuuuuuuiiiiiiiiiiiiisssi...........",
+   ".......uuuuuuuuuuJJJJJJJJJJJJisssi...........",
+   ".......ggggggggggiiiiiiiiiiiiisssJ...........",
+   ".......ggggggggggiiiiiiiiiiiiiiiiJ...........",
+   ".......ggggggggggjjjjjjjjjjjjjj..............",
+   ".......gggggggggg............................",
+   ".......gggggggggg............................",
+   ".......gggggggggg............................",
+   ".......uuuuuuuuuu............................",
+   "............................................."
+  ],
+  "legs_walk_E_6": [
+   "............................",
+   "............................",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   "........Qqqqq..ppppp........",
+   ".......ddddddd.ppppp........",
+   ".......ddddddd.Qpppp........",
+   ".......ssssssssssssss.......",
+   "..............sssssss.......",
+   "..............SSSSSSS......."
+  ],
+  "head_walk_E_7": [
+   "....................rKKrrKKrrKKrrK...",
+   "..................KrrKKrrKKrrKKrrKKr.",
+   ".................rrWKrrKKrrKKrrKKrrKK",
+   "............rrrr.rrKKrrKKrrKKrrKKrrKK",
+   "............rrrr.KKrrKKrrKKrrKKrrKKrr",
+   "..........rrrrrKrKKrrKKrrKKrrKKrrKKrr",
+   "..........rrrRrrrrrKKrrKKrrKKrrKKrrKK",
+   ".......rrKrrrrRrrrrKKrrKKrrKKrrKKrrKK",
+   ".......KKrrKrrrrrlllllsssssssssssssss",
+   "...KKrrKKrrrrrrrrlllllsssssssssssssss",
+   "tKKrrKKrrKrrrrrrrHlsHssssssssllllssss",
+   "tKKrrKKrrKKrrKKr.llsHssssssssssssssss",
+   "...KKrrKK........llsHssssssssslllssss",
+   ".................llsHsssssssslllllsss",
+   ".................llsHsssssssslwyylsss",
+   ".................llsHsssssssslyyylsss",
+   ".................llsHsssssssslyyvlsss",
+   ".................llssssssssssslllssss",
+   "..................Sssssssssssssssssss",
+   "..................Sssssssssssssssssss",
+   "....................ssssssssssssssn..",
+   "....................ssssssssssssss.nn",
+   "....................dddddddddddddd...",
+   ".......................sddddd........",
+   ".......................dddddd........"
+  ],
+  "body_walk_E_7": [
+   "..............IIIIIIIIIIIIIiiiu..............",
+   "..............iiiiiiiiiiiiiiiii..............",
+   "..............iiiiiiiiiiuuiiiii..............",
+   ".............jjiiiiiiiuuuuiiiiii.............",
+   ".............jjiiiiiiuuuuuiiiiJi.............",
+   ".............jjiiiiuuuuuuuiiiiJi.............",
+   ".............jjiiuuuuuuuiiiiiiiJi............",
+   ".............jjuuuuuuuuiiiiiiiiJi............",
+   "............juuuuuuuuriiiiiiiiiJii...........",
+   "......uuuuuuuuuuuuuiiiiiiiiiiiiiJi...........",
+   "......uuuuuuuuuuuiiiiiiiiiiiiiiiJi...........",
+   "......uuuuuuuuuuiiiiiriiiiiiiiiiiJi..........",
+   "......uuuuuuuuuuiiiiiiiiiiiiiiisssi..........",
+   "......uuuuuuuuuuJJJJJJJJJJJJJJisssi..........",
+   "......ggggggggggiiiiiiiiiiiiiiisssJ..........",
+   "......ggggggggggiiiiiiiiiiiiiiiiiiJ..........",
+   "......ggggggggggjjjjjjjjjjjjjjj..............",
+   "......gggggggggg.............................",
+   "......gggggggggg.............................",
+   "......gggggggggg.............................",
+   "......uuuuuuuuuu............................."
+  ],
+  "legs_walk_E_7": [
+   "............................",
+   "............................",
+   "........qqqqq..ppppp........",
+   "........qqqqq..ppppp........",
+   ".........qqqqqppppp.........",
+   ".........qqqqqppppp.........",
+   ".........qqqqqppppp.........",
+   ".........qqqqqppppp.........",
+   "..........qqqqppppp.........",
+   "..........Qqqppppp..........",
+   ".........ddddQpppp..........",
+   ".........dddsssssss.........",
+   ".........ssssssssss.........",
+   "............SSSSSSS........."
+  ],
+  "head_idle_N_0": [
+   "...................KKrrKKrrKKrrKK....",
+   "................KrrKKrrKKrrKKrrKKrrK.",
+   "...............rrWKrrKKrrKKrrKKrrKKrr",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............rrKKrrKKrrrrrrrKrrKKrr",
+   ".......rrKKrrKKrrKKrrKKrrRrrrrKrrKKrr",
+   "...KKrrKKrrKKrrKKrrKKrrrrrrrrrrKKrrKK",
+   "trrKKrrKKrrKKrrKHHHHHHHrrrrKrrHHHHHH.",
+   "tKKrrKKrrKKrrKKrHHHmHHHrrrrrrrHmHHHH.",
+   "...rrKKrrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHHHHHHHlHHHHHHHHHH.",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   ".......................kkkkkk........",
+   ".......................kkkkkk........"
+  ],
+  "body_idle_N_0": [
+   "........jjIIIIIIIIIIIIIIIIIuuuuiii...........",
+   ".......jjjiiiiiiiiiijjiiiuuuuuiiiii..........",
+   ".......jjjiiiiiiiiiijjuuuuuuuuiiiii..........",
+   ".......jjjjjiiiiiiiiuuuuuuuuuiiiiii..........",
+   ".......jjjjJiiiiiiuuuuuuuuuiiiiiiiJ..........",
+   "......jjjjjJiiiuuuuuuuuuiiiiiiiiiiJi.........",
+   "......jjjjjJiuuuuuuuuuiiiiiiiiiiiiJi.........",
+   "......jjjjuuuuuuuuuujjiiiiiiii.iiiJi.........",
+   "......jjuuuuuuuuuiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuuuuuuiiiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuuuiiiiiiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuu.iiiiiiiijjiiiiiiii.iiiiJi........",
+   "uuuuuuuuuuu.iiiiiiiijjiiiiiiii.iiiiJi........",
+   "uuuuuuuuuuuJJJJJJJJJJJJJJJJJJJJjiiiJi........",
+   "gggggggggggiiiiiiiiijjiiiiiiiiiiissss........",
+   "gggggggggggiiiiiiiiijjiiiiiiiiiiissss........",
+   "gggggggggggjjjjjjjjjjjjjjjjjjjjjissss........",
+   "ggggggggggg......................ssss........",
+   "ggggggggggg..................................",
+   "ggggggggggg..................................",
+   "uuuuuuuuuuu.................................."
+  ],
+  "legs_idle_N_0": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......Qpppp....Qpppp.......",
+   "......sssssss..sssssss......",
+   "......sssssss..sssssss......",
+   "......SSSSSSS..SSSSSSS......"
+  ],
+  "head_idle_N_1": [
+   "................KrrKKrrKKrrKKrrKKrrK.",
+   "...............KKWrKKrrKKrrKKrrKKrrKK",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............KKrrKKrrrrrrrrrrKKrrKK",
+   "...............rrKKrrKKrrRrrrrKrrKKrr",
+   "...rrKKrrKKrrKKrrKKrrKKrrrrrrrKrrKKrr",
+   "trrKKrrKKrrKKrrKHHHHHHHrrrrKrrHHHHHH.",
+   "trrKKrrKKrrKKrrKHHHmHHHrrrrrrrHmHHHH.",
+   "...rrKKrrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   ".......rrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHHHHHHHlHHHHHHHHHH.",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   ".......................kkkkkk........",
+   ".......................kkkkkk........",
+   "....................................."
+  ],
+  "body_idle_N_1": [
+   ".......jjjiiiiiiiiiijjiiiuuuuuiiiii..........",
+   ".......jjjiiiiiiiiiijjuuuuuuuuiiiii..........",
+   ".......jjjjjiiiiiiiiuuuuuuuuuiiiiii..........",
+   ".......jjjjJiiiiiuuuuuuuuuuiiiiiiiJ..........",
+   "......jjjjjJiiiuuuuuuuuuiiiiiiiiiiJi.........",
+   "......jjjjjJiuuuuuuuuuiiiiiiiiiiiiJi.........",
+   "......jjjjuuuuuuuuuijjiiiiiiii.iiiJi.........",
+   "......jjuuuuuuuuuiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuuuuuuiiiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuuuiiiiiiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuu.iiiiiiiijjiiiiiiii.iiiiJi........",
+   "uuuuuuuuuuu.iiiiiiiijjiiiiiiii.iiiiJi........",
+   "uuuuuuuuuuuJJJJJJJJJJJJJJJJJJJJjiiiJi........",
+   "gggggggggggiiiiiiiiijjiiiiiiiiiiissss........",
+   "gggggggggggiiiiiiiiijjiiiiiiiiiiissss........",
+   "gggggggggggjjjjjjjjjjjjjjjjjjjjjissss........",
+   "ggggggggggg......................ssss........",
+   "ggggggggggg..................................",
+   "ggggggggggg..................................",
+   "uuuuuuuuuuu..................................",
+   "............................................."
+  ],
+  "legs_idle_N_1": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......Qpppp....Qpppp.......",
+   "......sssssss..sssssss......",
+   "......sssssss..sssssss......",
+   "......SSSSSSS..SSSSSSS......"
+  ],
+  "head_idle_N_2": [
+   "...................KKrrKKrrKKrrKK....",
+   "................KrrKKrrKKrrKKrrKKrrK.",
+   "...............rrWKrrKKrrKKrrKKrrKKrr",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............rrKKrrKKrrrrrrrKrrKKrr",
+   ".......rrKKrrKKrrKKrrKKrrRrrrrKrrKKrr",
+   ".......KKrrKKrrKKrrKKrrrrrrrrrrKKrrKK",
+   "...KKrrKKrrKKrrKHHHHHHHrrrrKrrHHHHHH.",
+   "tKKrrKKrrKKrrKKrHHHmHHHrrrrrrrHmHHHH.",
+   "tKKrrKKrrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   "...KKrrKK.......HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHHHHHHHlHHHHHHHHHH.",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   ".......................kkkkkk........",
+   ".......................kkkkkk........"
+  ],
+  "body_idle_N_2": [
+   "........jjIIIIIIIIIIIIIIIIIuuuuiii...........",
+   ".......jjjiiiiiiiiiijjiiiuuuuuiiiii..........",
+   ".......jjjiiiiiiiiiijjuuuuuuuuiiiii..........",
+   ".......jjjjjiiiiiiiiuuuuuuuuuiiiiii..........",
+   ".......jjjjJiiiiiiuuuuuuuuuiiiiiiiJ..........",
+   "......jjjjjJiiiuuuuuuuuuiiiiiiiiiiJi.........",
+   "......jjjjjJiuuuuuuuuuiiiiiiiiiiiiJi.........",
+   "......jjjjuuuuuuuuuujjiiiiiiii.iiiJi.........",
+   "......jjuuuuuuuuuiiijjiiiiiiii.iiiiJ.........",
+   ".uuuuuuuuuuuuuuiiiiijjiiiiiiii.iiiiJ.........",
+   ".uuuuuuuuuuuiiiiiiiijjiiiiiiii.iiiiJ.........",
+   ".uuuuuuuuuuuiiiiiiiijjiiiiiiii.iiiiJi........",
+   ".uuuuuuuuuuuiiiiiiiijjiiiiiiii.iiiiJi........",
+   ".uuuuuuuuuuuJJJJJJJJJJJJJJJJJJJjiiiJi........",
+   ".gggggggggggiiiiiiiijjiiiiiiiiiiissss........",
+   ".gggggggggggiiiiiiiijjiiiiiiiiiiissss........",
+   ".gggggggggggjjjjjjjjjjjjjjjjjjjjissss........",
+   ".ggggggggggg.....................ssss........",
+   ".ggggggggggg.................................",
+   ".ggggggggggg.................................",
+   ".uuuuuuuuuuu................................."
+  ],
+  "legs_idle_N_2": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......Qpppp....Qpppp.......",
+   "......sssssss..sssssss......",
+   "......sssssss..sssssss......",
+   "......SSSSSSS..SSSSSSS......"
+  ],
+  "head_idle_N_3": [
+   "...................KKrrKKrrKKrrKK....",
+   "................KrrKKrrKKrrKKrrKKrrK.",
+   "...............rrWKrrKKrrKKrrKKrrKKrr",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............rrKKrrKKrrrrrrrKrrKKrr",
+   "...rrKKrrKKrrKKrrKKrrKKrrRrrrrKrrKKrr",
+   "trrKKrrKKrrKKrrKKrrKKrrrrrrrrrrKKrrKK",
+   "trrKKrrKKrrKKrrKHHHHHHHrrrrKrrHHHHHH.",
+   "...rrKKrrKKrrKKrHHHmHHHrrrrrrrHmHHHH.",
+   ".......rrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHHHHHHHlHHHHHHHHHH.",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   ".......................kkkkkk........",
+   ".......................kkkkkk........"
+  ],
+  "body_idle_N_3": [
+   "........jjIIIIIIIIIIIIIIIIIuuuuiii...........",
+   ".......jjjiiiiiiiiiijjiiiuuuuuiiiii..........",
+   ".......jjjiiiiiiiiiijjuuuuuuuuiiiii..........",
+   ".......jjjjjiiiiiiiiuuuuuuuuuiiiiii..........",
+   ".......jjjjJiiiiiiuuuuuuuuuiiiiiiiJ..........",
+   "......jjjjjJiiiuuuuuuuuuiiiiiiiiiiJi.........",
+   "......jjjjjJiuuuuuuuuuiiiiiiiiiiiiJi.........",
+   "......jjjjuuuuuuuuuujjiiiiiiii.iiiJi.........",
+   "......jjuuuuuuuuuiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuuuuuuiiiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuuuiiiiiiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuu.iiiiiiiijjiiiiiiii.iiiiJi........",
+   "uuuuuuuuuuu.iiiiiiiijjiiiiiiii.iiiiJi........",
+   "uuuuuuuuuuuJJJJJJJJJJJJJJJJJJJJjiiiJi........",
+   "gggggggggggiiiiiiiiijjiiiiiiiiiiissss........",
+   "gggggggggggiiiiiiiiijjiiiiiiiiiiissss........",
+   "gggggggggggjjjjjjjjjjjjjjjjjjjjjissss........",
+   "ggggggggggg......................ssss........",
+   "ggggggggggg..................................",
+   "ggggggggggg..................................",
+   "uuuuuuuuuuu.................................."
+  ],
+  "legs_idle_N_3": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......Qpppp....Qpppp.......",
+   "......sssssss..sssssss......",
+   "......sssssss..sssssss......",
+   "......SSSSSSS..SSSSSSS......"
+  ],
+  "head_walk_N_0": [
+   "...................KKrrKKrrKKrrKK....",
+   "................KrrKKrrKKrrKKrrKKrrK.",
+   "...............rrWKrrKKrrKKrrKKrrKKrr",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   ".......rrKKrr..rrKKrrKKrrrrrrrKrrKKrr",
+   ".......rrKKrrKKrrKKrrKKrrRrrrrKrrKKrr",
+   "...KKrrKKrrKKrrKKrrKKrrrrrrrrrrKKrrKK",
+   "trrKKrrKKrrKKrrKHHHHHHHrrrrKrrHHHHHH.",
+   "tKKrrKKrrKKrrKKrHHHmHHHrrrrrrrHmHHHH.",
+   "...rrKKrrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHHHHHHHlHHHHHHHHHH.",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   ".......................kkkkkk........",
+   ".......................kkkkkk........"
+  ],
+  "body_walk_N_0": [
+   "........jjIIIIIIIIIIIIIIIIIuuuuiii...........",
+   ".......jjjiiiiiiiiiijjiiiuuuuuiiiii..........",
+   ".......jjjiiiiiiiiiijjuuuuuuuuiiiii..........",
+   "......jjjjjjiiiiiiiiuuuuuuuuuiiiiiii.........",
+   "......jjjjjJiiiiiiuuuuuuuuuiiiiiiiJi.........",
+   "......jjjjjJiiiuuuuuuuuuiiiiii.iiiJi.........",
+   ".....jjjjjJ.iuuuuuuuuuiiiiiiii.iiiiJi........",
+   ".....jjjjjuuuuuuuuuujjiiiiiiii.iiiiJi........",
+   ".....jjjuuuuuuuuuiiijjiiiiiiii.jiiiJi........",
+   "uuuuuuuuuuuuuuuiiiiijjiiiiiiii.jiiiiJ........",
+   "uuuuuuuuuuuuiiiiiiiijjiiiiiiii.jiiiiJi.......",
+   "uuuuuuuuuuu.iiiiiiiijjiiiiiiii.jiiiiJi.......",
+   "uuuuuuuuuuu.iiiiiiiijjiiiiiiii.j.iiiJi.......",
+   "uuuuuuuuuuuJJJJJJJJJJJJJJJJJJJJj.iiiiJi......",
+   "gggggggggggiiiiiiiiijjiiiiiiiiii.iisssi......",
+   "gggggggggggiiiiiiiiijjiiiiiiiiii..isssi......",
+   "gggggggggggjjjjjjjjjjjjjjjjjjjjj..isssJ......",
+   "ggggggggggg........................iiiJ......",
+   "ggggggggggg..................................",
+   "ggggggggggg..................................",
+   "uuuuuuuuuuu.................................."
+  ],
+  "legs_walk_N_0": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   "........ppppp..ppppp........",
+   "........ppppp..ppppp........",
+   "........ppppp.ppppp.........",
+   ".........pppppppppp.........",
+   ".........pppppppppp.........",
+   "..........pppppppp..........",
+   "..........QppQpppp..........",
+   ".........ssssssssss.........",
+   ".........ssssssssss.........",
+   ".........SSSSSSSSSS........."
+  ],
+  "head_walk_N_1": [
+   "................KrrKKrrKKrrKKrrKKrrK.",
+   "...............KKWrKKrrKKrrKKrrKKrrKK",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............KKrrKKrrrrrrrrrrKKrrKK",
+   "...............rrKKrrKKrrRrrrrKrrKKrr",
+   ".......rrKKrrKKrrKKrrKKrrrrrrrKrrKKrr",
+   "...KKrrKKrrKKrrKHHHHHHHrrrrKrrHHHHHH.",
+   "trrKKrrKKrrKKrrKHHHmHHHrrrrrrrHmHHHH.",
+   "tKKrrKKrrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   "...rrKKrrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHHHHHHHlHHHHHHHHHH.",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   ".......................kkkkkk........",
+   ".......................kkkkkk........",
+   "....................................."
+  ],
+  "body_walk_N_1": [
+   ".......jjjiiiiiiiiiijjiiiuuuuuiiiii..........",
+   ".......jjjiiiiiiiiiijjuuuuuuuuiiiii..........",
+   ".......jjjjjiiiiiiiiuuuuuuuuuiiiiii..........",
+   "......jjjjjJiiiiiuuuuuuuuuuiiiiiiiJi.........",
+   "......jjjjjJiiiuuuuuuuuuiiiiiiiiiiJi.........",
+   "......jjjjjJiuuuuuuuuuiiiiiiii.iiiJi.........",
+   "......jjjjuuuuuuuuuijjiiiiiiii.iiiiJ.........",
+   ".....jjjuuuuuuuuuiiijjiiiiiiii.iiiiJi........",
+   ".uuuuuuuuuuuuuuiiiiijjiiiiiiii.iiiiJi........",
+   ".uuuuuuuuuuuiiiiiiiijjiiiiiiii.jiiiJi........",
+   ".uuuuuuuuuuuiiiiiiiijjiiiiiiii.jiiiiJ........",
+   ".uuuuuuuuuuuiiiiiiiijjiiiiiiii.jiiiiJi.......",
+   ".uuuuuuuuuuuJJJJJJJJJJJJJJJJJJJjiiiiJi.......",
+   ".gggggggggggiiiiiiiijjiiiiiiiiii.isssi.......",
+   ".gggggggggggiiiiiiiijjiiiiiiiiii.isssJ.......",
+   ".gggggggggggjjjjjjjjjjjjjjjjjjjj.isssJ.......",
+   ".ggggggggggg......................iiiJ.......",
+   ".ggggggggggg.................................",
+   ".ggggggggggg.................................",
+   ".uuuuuuuuuuu.................................",
+   "............................................."
+  ],
+  "legs_walk_N_1": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   "........ppppp..ppppp........",
+   "........ppppp..ppppp........",
+   "........ppppp..ppppp........",
+   "........ppppp..ppppp........",
+   "........ppppp.ppppp.........",
+   ".........pppppQpppp.........",
+   ".........Qpppsssssss........",
+   "........ssssssssssss........",
+   "........sssssSSSSSSS........",
+   "........SSSSSSS............."
+  ],
+  "head_walk_N_2": [
+   "................KrrKKrrKKrrKKrrKKrrK.",
+   "...............KKWrKKrrKKrrKKrrKKrrKK",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............KKrrKKrrrrrrrrrrKKrrKK",
+   "...............rrKKrrKKrrRrrrrKrrKKrr",
+   "...rrKKrrKKrrKKrrKKrrKKrrrrrrrKrrKKrr",
+   "trrKKrrKKrrKKrrKHHHHHHHrrrrKrrHHHHHH.",
+   "trrKKrrKKrrKKrrKHHHmHHHrrrrrrrHmHHHH.",
+   "...rrKKrrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   ".......rrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHHHHHHHlHHHHHHHHHH.",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   ".......................kkkkkk........",
+   ".......................kkkkkk........",
+   "....................................."
+  ],
+  "body_walk_N_2": [
+   ".......jjjiiiiiiiiiijjiiiuuuuuiiiii..........",
+   ".......jjjiiiiiiiiiijjuuuuuuuuiiiii..........",
+   ".......jjjjjiiiiiiiiuuuuuuuuuiiiiii..........",
+   ".......jjjjJiiiiiuuuuuuuuuuiiiiiiiJi.........",
+   "......jjjjjJiiiuuuuuuuuuiiiiiiiiiiJi.........",
+   "......jjjjjJiuuuuuuuuuiiiiiiii.iiiJi.........",
+   "......jjjjuuuuuuuuuijjiiiiiiii.iiiiJ.........",
+   "......jjuuuuuuuuuiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuuuuuuiiiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuuuiiiiiiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuu.iiiiiiiijjiiiiiiii.iiiiJi........",
+   "uuuuuuuuuuu.iiiiiiiijjiiiiiiii.iiiiJi........",
+   "uuuuuuuuuuuJJJJJJJJJJJJJJJJJJJJjisssi........",
+   "gggggggggggiiiiiiiiijjiiiiiiiiiiisssJ........",
+   "gggggggggggiiiiiiiiijjiiiiiiiiiiisssJ........",
+   "gggggggggggjjjjjjjjjjjjjjjjjjjjj.iiiJ........",
+   "ggggggggggg..................................",
+   "ggggggggggg..................................",
+   "ggggggggggg..................................",
+   "uuuuuuuuuuu..................................",
+   "............................................."
+  ],
+  "legs_walk_N_2": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....Qpppp.......",
+   ".......ppppp...sssssss......",
+   ".......Qpppp...sssssss......",
+   "......sssssss..SSSSSSS......",
+   "......sssssss...............",
+   "......SSSSSSS..............."
+  ],
+  "head_walk_N_3": [
+   "...................KKrrKKrrKKrrKK....",
+   "................KrrKKrrKKrrKKrrKKrrK.",
+   "...............rrWKrrKKrrKKrrKKrrKKrr",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............rrKKrrKKrrrrrrrKrrKKrr",
+   ".......rrKKrrKKrrKKrrKKrrRrrrrKrrKKrr",
+   ".......KKrrKKrrKKrrKKrrrrrrrrrrKKrrKK",
+   "...KKrrKKrrKKrrKHHHHHHHrrrrKrrHHHHHH.",
+   "tKKrrKKrrKKrrKKrHHHmHHHrrrrrrrHmHHHH.",
+   "tKKrrKKrrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   "...KKrrKK.......HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHHHHHHHlHHHHHHHHHH.",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   ".......................kkkkkk........",
+   ".......................kkkkkk........"
+  ],
+  "body_walk_N_3": [
+   "........jjIIIIIIIIIIIIIIIIIuuuuiii...........",
+   ".......jjjiiiiiiiiiijjiiiuuuuuiiiii..........",
+   ".......jjjiiiiiiiiiijjuuuuuuuuiiiii..........",
+   ".......jjjjjiiiiiiiiuuuuuuuuuiiiiii..........",
+   ".......jjjjJiiiiiiuuuuuuuuuiiiiiiiJ..........",
+   ".......jjjjJiiiuuuuuuuuuiiiiiiiiiiJ..........",
+   ".......jjjjJiuuuuuuuuuiiiiiiiiiiiiJ..........",
+   ".......jjjuuuuuuuuuujjiiiiiiiiiiiiJi.........",
+   "......jjuuuuuuuuuiiijjiiiiiiiiiiiiJi.........",
+   "uuuuuuuuuuuuuuuiiiiijjiiiiiiii.iiiJi.........",
+   "uuuuuuuuuuuuiiiiiiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuJ.iiiiiiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuJ.iiiiiiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuJJJJJJJJJJJJJJJJJJJJJisssJ.........",
+   "ggggggggggiiiiiiiiiijjiiiiiiiiiisssJ.........",
+   "ggggggggggiiiiiiiiiijjiiiiiiiiiisssJ.........",
+   "ggggggggggjjjjjjjjjjjjjjjjjjjjjjiiiJ.........",
+   "gggggggggg...................................",
+   "gggggggggg...................................",
+   "gggggggggg...................................",
+   "uuuuuuuuuu..................................."
+  ],
+  "legs_walk_N_3": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   "......ppppp......ppppp......",
+   "......ppppp......ppppp......",
+   "......ppppp......ppppp......",
+   "......ppppp......ppppp......",
+   "......ppppp.......ppppp.....",
+   ".....ppppp........Qpppp.....",
+   ".....Qpppp.......sssssss....",
+   "....sssssss......sssssss....",
+   "....sssssss......SSSSSSS....",
+   "....SSSSSSS................."
+  ],
+  "head_walk_N_4": [
+   "...................KKrrKKrrKKrrKK....",
+   "................KrrKKrrKKrrKKrrKKrrK.",
+   "...............rrWKrrKKrrKKrrKKrrKKrr",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   ".......rrKKrr..rrKKrrKKrrrrrrrKrrKKrr",
+   ".......rrKKrrKKrrKKrrKKrrRrrrrKrrKKrr",
+   "...KKrrKKrrKKrrKKrrKKrrrrrrrrrrKKrrKK",
+   "trrKKrrKKrrKKrrKHHHHHHHrrrrKrrHHHHHH.",
+   "tKKrrKKrrKKrrKKrHHHmHHHrrrrrrrHmHHHH.",
+   "...rrKKrrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHHHHHHHlHHHHHHHHHH.",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   ".......................kkkkkk........",
+   ".......................kkkkkk........"
+  ],
+  "body_walk_N_4": [
+   "........jjIIIIIIIIIIIIIIIIIuuuuiii...........",
+   ".......jjjiiiiiiiiiijjiiiuuuuuiiiii..........",
+   ".......jjjiiiiiiiiiijjuuuuuuuuiiiii..........",
+   ".......jjjjjiiiiiiiiuuuuuuuuuiiiiii..........",
+   ".......jjjjJiiiiiiuuuuuuuuuiiiiiiiJ..........",
+   ".......jjjjJiiiuuuuuuuuuiiiiiiiiiiJ..........",
+   ".......jjjjJiuuuuuuuuuiiiiiiiiiiiiJ..........",
+   ".......jjjuuuuuuuuuujjiiiiiiiiiiiiJ..........",
+   ".......juuuuuuuuuiiijjiiiiiiiiiiiiJ..........",
+   "uuuuuuuuuuuuuuuiiiiijjiiiiiiiiiiiiJ..........",
+   "uuuuuuuuuuuuiiiiiiiijjiiiiiiiiiiiiJ..........",
+   "uuuuuuuuuuuJiiiiiiiijjiiiiiiiiiiiiJ..........",
+   "uuuuuuuuuuuJiiiiiiiijjiiiiiiiiiiiiJ..........",
+   "uuuuuuuuuuuJJJJJJJJJJJJJJJJJJJiiiiJ..........",
+   "gggggggggggiiiiiiiiijjiiiiiiiiisssJ..........",
+   "gggggggggggiiiiiiiiijjiiiiiiiiisssJ..........",
+   "gggggggggggjjjjjjjjjjjjjjjjjjjisssJ..........",
+   "gggggggggggJ...................iiiJ..........",
+   "ggggggggggg..................................",
+   "ggggggggggg..................................",
+   "uuuuuuuuuuu.................................."
+  ],
+  "legs_walk_N_4": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   "......ppppp......ppppp......",
+   "......ppppp......ppppp......",
+   "......ppppp.......ppppp.....",
+   ".....ppppp........ppppp.....",
+   ".....ppppp........ppppp.....",
+   "....ppppp..........ppppp....",
+   "....Qpppp..........Qpppp....",
+   "...sssssss........sssssss...",
+   "...sssssss........sssssss...",
+   "...SSSSSSS........SSSSSSS..."
+  ],
+  "head_walk_N_5": [
+   "................KrrKKrrKKrrKKrrKKrrK.",
+   "...............KKWrKKrrKKrrKKrrKKrrKK",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............KKrrKKrrrrrrrrrrKKrrKK",
+   "...............rrKKrrKKrrRrrrrKrrKKrr",
+   ".......rrKKrrKKrrKKrrKKrrrrrrrKrrKKrr",
+   "...KKrrKKrrKKrrKHHHHHHHrrrrKrrHHHHHH.",
+   "trrKKrrKKrrKKrrKHHHmHHHrrrrrrrHmHHHH.",
+   "tKKrrKKrrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   "...rrKKrrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHHHHHHHlHHHHHHHHHH.",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   ".......................kkkkkk........",
+   ".......................kkkkkk........",
+   "....................................."
+  ],
+  "body_walk_N_5": [
+   ".......jjjiiiiiiiiiijjiiiuuuuuiiiii..........",
+   ".......jjjiiiiiiiiiijjuuuuuuuuiiiii..........",
+   ".......jjjjjiiiiiiiiuuuuuuuuuiiiiii..........",
+   ".......jjjjJiiiiiuuuuuuuuuuiiiiiiiJ..........",
+   ".......jjjjJiiiuuuuuuuuuiiiiiiiiiiJ..........",
+   ".......jjjjJiuuuuuuuuuiiiiiiiiiiiiJ..........",
+   ".......jjjuuuuuuuuuijjiiiiiiiiiiiiJ..........",
+   "......jjuuuuuuuuuiiijjiiiiiiiiiiiiJi.........",
+   ".uuuuuuuuuuuuuuiiiiijjiiiiiiiiiiiiJi.........",
+   ".uuuuuuuuuuuiiiiiiiijjiiiiiiii.iiiJi.........",
+   ".uuuuuuuuuuuiiiiiiiijjiiiiiiii.iiiiJ.........",
+   ".uuuuuuuuuuuiiiiiiiijjiiiiiiii.iiiiJ.........",
+   ".uuuuuuuuuuuJJJJJJJJJJJJJJJJJJJiiiiJ.........",
+   ".gggggggggggiiiiiiiijjiiiiiiiiiisssJ.........",
+   ".gggggggggggiiiiiiiijjiiiiiiiiiisssJ.........",
+   ".gggggggggggjjjjjjjjjjjjjjjjjjjisssJ.........",
+   ".ggggggggggg....................iiiJ.........",
+   ".ggggggggggg.................................",
+   ".ggggggggggg.................................",
+   ".uuuuuuuuuuu.................................",
+   "............................................."
+  ],
+  "legs_walk_N_5": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   "......ppppp.....ppppp.......",
+   "......ppppp......ppppp......",
+   "......ppppp......ppppp......",
+   "......ppppp......ppppp......",
+   ".....ppppp........ppppp.....",
+   ".....Qpppp........ppppp.....",
+   "....sssssss.......Qpppp.....",
+   "....sssssss......sssssss....",
+   "....SSSSSSS......sssssss....",
+   ".................SSSSSSS...."
+  ],
+  "head_walk_N_6": [
+   "................KrrKKrrKKrrKKrrKKrrK.",
+   "...............KKWrKKrrKKrrKKrrKKrrKK",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............KKrrKKrrrrrrrrrrKKrrKK",
+   "...............rrKKrrKKrrRrrrrKrrKKrr",
+   "...rrKKrrKKrrKKrrKKrrKKrrrrrrrKrrKKrr",
+   "trrKKrrKKrrKKrrKHHHHHHHrrrrKrrHHHHHH.",
+   "trrKKrrKKrrKKrrKHHHmHHHrrrrrrrHmHHHH.",
+   "...rrKKrrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   ".......rrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHHHHHHHlHHHHHHHHHH.",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   ".......................kkkkkk........",
+   ".......................kkkkkk........",
+   "....................................."
+  ],
+  "body_walk_N_6": [
+   ".......jjjiiiiiiiiiijjiiiuuuuuiiiii..........",
+   ".......jjjiiiiiiiiiijjuuuuuuuuiiiii..........",
+   ".......jjjjjiiiiiiiiuuuuuuuuuiiiiii..........",
+   ".......jjjjJiiiiiuuuuuuuuuuiiiiiiiJi.........",
+   "......jjjjjJiiiuuuuuuuuuiiiiiiiiiiJi.........",
+   "......jjjjjJiuuuuuuuuuiiiiiiii.iiiJi.........",
+   "......jjjjuuuuuuuuuijjiiiiiiii.iiiiJ.........",
+   "......jjuuuuuuuuuiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuuuuuuiiiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuuuiiiiiiiijjiiiiiiii.iiiiJ.........",
+   "uuuuuuuuuuu.iiiiiiiijjiiiiiiii.iiiiJi........",
+   "uuuuuuuuuuu.iiiiiiiijjiiiiiiii.iiiiJi........",
+   "uuuuuuuuuuuJJJJJJJJJJJJJJJJJJJJjisssi........",
+   "gggggggggggiiiiiiiiijjiiiiiiiiiiisssJ........",
+   "gggggggggggiiiiiiiiijjiiiiiiiiiiisssJ........",
+   "gggggggggggjjjjjjjjjjjjjjjjjjjjj.iiiJ........",
+   "ggggggggggg..................................",
+   "ggggggggggg..................................",
+   "ggggggggggg..................................",
+   "uuuuuuuuuuu..................................",
+   "............................................."
+  ],
+  "legs_walk_N_6": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   ".......Qpppp....ppppp.......",
+   "......sssssss...ppppp.......",
+   "......sssssss...Qpppp.......",
+   "......SSSSSSS..sssssss......",
+   "...............sssssss......",
+   "...............SSSSSSS......"
+  ],
+  "head_walk_N_7": [
+   "...................KKrrKKrrKKrrKK....",
+   "................KrrKKrrKKrrKKrrKKrrK.",
+   "...............rrWKrrKKrrKKrrKKrrKKrr",
+   "...............rrKKrrKKrrKKrrKKrrKKrr",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............KKrrKKrrKKrrKKrrKKrrKK",
+   "...............rrKKrrKKrrrrrrrKrrKKrr",
+   ".......rrKKrrKKrrKKrrKKrrRrrrrKrrKKrr",
+   ".......KKrrKKrrKKrrKKrrrrrrrrrrKKrrKK",
+   "...KKrrKKrrKKrrKHHHHHHHrrrrKrrHHHHHH.",
+   "tKKrrKKrrKKrrKKrHHHmHHHrrrrrrrHmHHHH.",
+   "tKKrrKKrrKKrrKKrHHHmHHHmHlHmHHHmHHHH.",
+   "...KKrrKK.......HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHmHHHmHlHmHHHmHHHH.",
+   "................HHHHHHHHHlHHHHHHHHHH.",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   "..................HHHHHHHHHHHHHHHH...",
+   ".......................kkkkkk........",
+   ".......................kkkkkk........"
+  ],
+  "body_walk_N_7": [
+   "........jjIIIIIIIIIIIIIIIIIuuuuiii...........",
+   ".......jjjiiiiiiiiiijjiiiuuuuuiiiii..........",
+   ".......jjjiiiiiiiiiijjuuuuuuuuiiiii..........",
+   ".......jjjjjiiiiiiiiuuuuuuuuuiiiiiii.........",
+   "......jjjjjJiiiiiiuuuuuuuuuiiiiiiiJi.........",
+   "......jjjjjJiiiuuuuuuuuuiiiiii.iiiJi.........",
+   "......jjjjjJiuuuuuuuuuiiiiiiii.iiiiJ.........",
+   ".....jjjjjuuuuuuuuuujjiiiiiiii.iiiiJ.........",
+   ".....jjjuuuuuuuuuiiijjiiiiiiii.iiiiJi........",
+   "uuuuuuuuuuuuuuuiiiiijjiiiiiiii.iiiiJi........",
+   "uuuuuuuuuuuuiiiiiiiijjiiiiiiii.jiiiJi........",
+   "uuuuuuuuuu..iiiiiiiijjiiiiiiii.jiiiiJi.......",
+   "uuuuuuuuuu..iiiiiiiijjiiiiiiii.jiiiiJi.......",
+   "uuuuuuuuuu.JJJJJJJJJJJJJJJJJJJJj.isssi.......",
+   "ggggggggggiiiiiiiiiijjiiiiiiiiii.isssJ.......",
+   "ggggggggggiiiiiiiiiijjiiiiiiiiii.isssJ.......",
+   "ggggggggggjjjjjjjjjjjjjjjjjjjjjj..iiiJ.......",
+   "gggggggggg...................................",
+   "gggggggggg...................................",
+   "gggggggggg...................................",
+   "uuuuuuuuuu..................................."
+  ],
+  "legs_walk_N_7": [
+   "............................",
+   "............................",
+   ".......ppppp....ppppp.......",
+   ".......ppppp....ppppp.......",
+   "........ppppp...ppppp.......",
+   "........ppppp..ppppp........",
+   "........ppppp..ppppp........",
+   "........ppppp..ppppp........",
+   ".........pppppppppp.........",
+   ".........Qppppppppp.........",
+   "........ssssssQpppp.........",
+   "........ssssssssssss........",
+   "........SSSSSsssssss........",
+   ".............SSSSSSS........"
+  ]
+ },
+ "frames": [
+  {
+   "name": "idle_S_0",
+   "layers": {
+    "head": {
+     "rows": "head_idle_S_0"
+    },
+    "body": {
+     "rows": "body_idle_S_0"
+    },
+    "legs": {
+     "rows": "legs_idle_S_0"
+    }
+   }
+  },
+  {
+   "name": "idle_S_1",
+   "layers": {
+    "head": {
+     "rows": "head_idle_S_1"
+    },
+    "body": {
+     "rows": "body_idle_S_1"
+    },
+    "legs": {
+     "rows": "legs_idle_S_1"
+    }
+   }
+  },
+  {
+   "name": "idle_S_2",
+   "layers": {
+    "head": {
+     "rows": "head_idle_S_2"
+    },
+    "body": {
+     "rows": "body_idle_S_2"
+    },
+    "legs": {
+     "rows": "legs_idle_S_2"
+    }
+   }
+  },
+  {
+   "name": "idle_S_3",
+   "layers": {
+    "head": {
+     "rows": "head_idle_S_3"
+    },
+    "body": {
+     "rows": "body_idle_S_3"
+    },
+    "legs": {
+     "rows": "legs_idle_S_3"
+    }
+   }
+  },
+  {
+   "name": "walk_S_0",
+   "layers": {
+    "head": {
+     "rows": "head_walk_S_0"
+    },
+    "body": {
+     "rows": "body_walk_S_0"
+    },
+    "legs": {
+     "rows": "legs_walk_S_0"
+    }
+   }
+  },
+  {
+   "name": "walk_S_1",
+   "layers": {
+    "head": {
+     "rows": "head_walk_S_1"
+    },
+    "body": {
+     "rows": "body_walk_S_1"
+    },
+    "legs": {
+     "rows": "legs_walk_S_1"
+    }
+   }
+  },
+  {
+   "name": "walk_S_2",
+   "layers": {
+    "head": {
+     "rows": "head_walk_S_2"
+    },
+    "body": {
+     "rows": "body_walk_S_2"
+    },
+    "legs": {
+     "rows": "legs_walk_S_2"
+    }
+   }
+  },
+  {
+   "name": "walk_S_3",
+   "layers": {
+    "head": {
+     "rows": "head_walk_S_3"
+    },
+    "body": {
+     "rows": "body_walk_S_3"
+    },
+    "legs": {
+     "rows": "legs_walk_S_3"
+    }
+   }
+  },
+  {
+   "name": "walk_S_4",
+   "layers": {
+    "head": {
+     "rows": "head_walk_S_4"
+    },
+    "body": {
+     "rows": "body_walk_S_4"
+    },
+    "legs": {
+     "rows": "legs_walk_S_4"
+    }
+   }
+  },
+  {
+   "name": "walk_S_5",
+   "layers": {
+    "head": {
+     "rows": "head_walk_S_5"
+    },
+    "body": {
+     "rows": "body_walk_S_5"
+    },
+    "legs": {
+     "rows": "legs_walk_S_5"
+    }
+   }
+  },
+  {
+   "name": "walk_S_6",
+   "layers": {
+    "head": {
+     "rows": "head_walk_S_6"
+    },
+    "body": {
+     "rows": "body_walk_S_6"
+    },
+    "legs": {
+     "rows": "legs_walk_S_6"
+    }
+   }
+  },
+  {
+   "name": "walk_S_7",
+   "layers": {
+    "head": {
+     "rows": "head_walk_S_7"
+    },
+    "body": {
+     "rows": "body_walk_S_7"
+    },
+    "legs": {
+     "rows": "legs_walk_S_7"
+    }
+   }
+  },
+  {
+   "name": "idle_E_0",
+   "layers": {
+    "head": {
+     "rows": "head_idle_E_0"
+    },
+    "body": {
+     "rows": "body_idle_E_0"
+    },
+    "legs": {
+     "rows": "legs_idle_E_0"
+    }
+   }
+  },
+  {
+   "name": "idle_E_1",
+   "layers": {
+    "head": {
+     "rows": "head_idle_E_1"
+    },
+    "body": {
+     "rows": "body_idle_E_1"
+    },
+    "legs": {
+     "rows": "legs_idle_E_1"
+    }
+   }
+  },
+  {
+   "name": "idle_E_2",
+   "layers": {
+    "head": {
+     "rows": "head_idle_E_2"
+    },
+    "body": {
+     "rows": "body_idle_E_2"
+    },
+    "legs": {
+     "rows": "legs_idle_E_2"
+    }
+   }
+  },
+  {
+   "name": "idle_E_3",
+   "layers": {
+    "head": {
+     "rows": "head_idle_E_3"
+    },
+    "body": {
+     "rows": "body_idle_E_3"
+    },
+    "legs": {
+     "rows": "legs_idle_E_3"
+    }
+   }
+  },
+  {
+   "name": "walk_E_0",
+   "layers": {
+    "head": {
+     "rows": "head_walk_E_0"
+    },
+    "body": {
+     "rows": "body_walk_E_0"
+    },
+    "legs": {
+     "rows": "legs_walk_E_0"
+    }
+   }
+  },
+  {
+   "name": "walk_E_1",
+   "layers": {
+    "head": {
+     "rows": "head_walk_E_1"
+    },
+    "body": {
+     "rows": "body_walk_E_1"
+    },
+    "legs": {
+     "rows": "legs_walk_E_1"
+    }
+   }
+  },
+  {
+   "name": "walk_E_2",
+   "layers": {
+    "head": {
+     "rows": "head_walk_E_2"
+    },
+    "body": {
+     "rows": "body_walk_E_2"
+    },
+    "legs": {
+     "rows": "legs_walk_E_2"
+    }
+   }
+  },
+  {
+   "name": "walk_E_3",
+   "layers": {
+    "head": {
+     "rows": "head_walk_E_3"
+    },
+    "body": {
+     "rows": "body_walk_E_3"
+    },
+    "legs": {
+     "rows": "legs_walk_E_3"
+    }
+   }
+  },
+  {
+   "name": "walk_E_4",
+   "layers": {
+    "head": {
+     "rows": "head_walk_E_4"
+    },
+    "body": {
+     "rows": "body_walk_E_4"
+    },
+    "legs": {
+     "rows": "legs_walk_E_4"
+    }
+   }
+  },
+  {
+   "name": "walk_E_5",
+   "layers": {
+    "head": {
+     "rows": "head_walk_E_5"
+    },
+    "body": {
+     "rows": "body_walk_E_5"
+    },
+    "legs": {
+     "rows": "legs_walk_E_5"
+    }
+   }
+  },
+  {
+   "name": "walk_E_6",
+   "layers": {
+    "head": {
+     "rows": "head_walk_E_6"
+    },
+    "body": {
+     "rows": "body_walk_E_6"
+    },
+    "legs": {
+     "rows": "legs_walk_E_6"
+    }
+   }
+  },
+  {
+   "name": "walk_E_7",
+   "layers": {
+    "head": {
+     "rows": "head_walk_E_7"
+    },
+    "body": {
+     "rows": "body_walk_E_7"
+    },
+    "legs": {
+     "rows": "legs_walk_E_7"
+    }
+   }
+  },
+  {
+   "name": "idle_N_0",
+   "layers": {
+    "head": {
+     "rows": "head_idle_N_0"
+    },
+    "body": {
+     "rows": "body_idle_N_0"
+    },
+    "legs": {
+     "rows": "legs_idle_N_0"
+    }
+   }
+  },
+  {
+   "name": "idle_N_1",
+   "layers": {
+    "head": {
+     "rows": "head_idle_N_1"
+    },
+    "body": {
+     "rows": "body_idle_N_1"
+    },
+    "legs": {
+     "rows": "legs_idle_N_1"
+    }
+   }
+  },
+  {
+   "name": "idle_N_2",
+   "layers": {
+    "head": {
+     "rows": "head_idle_N_2"
+    },
+    "body": {
+     "rows": "body_idle_N_2"
+    },
+    "legs": {
+     "rows": "legs_idle_N_2"
+    }
+   }
+  },
+  {
+   "name": "idle_N_3",
+   "layers": {
+    "head": {
+     "rows": "head_idle_N_3"
+    },
+    "body": {
+     "rows": "body_idle_N_3"
+    },
+    "legs": {
+     "rows": "legs_idle_N_3"
+    }
+   }
+  },
+  {
+   "name": "walk_N_0",
+   "layers": {
+    "head": {
+     "rows": "head_walk_N_0"
+    },
+    "body": {
+     "rows": "body_walk_N_0"
+    },
+    "legs": {
+     "rows": "legs_walk_N_0"
+    }
+   }
+  },
+  {
+   "name": "walk_N_1",
+   "layers": {
+    "head": {
+     "rows": "head_walk_N_1"
+    },
+    "body": {
+     "rows": "body_walk_N_1"
+    },
+    "legs": {
+     "rows": "legs_walk_N_1"
+    }
+   }
+  },
+  {
+   "name": "walk_N_2",
+   "layers": {
+    "head": {
+     "rows": "head_walk_N_2"
+    },
+    "body": {
+     "rows": "body_walk_N_2"
+    },
+    "legs": {
+     "rows": "legs_walk_N_2"
+    }
+   }
+  },
+  {
+   "name": "walk_N_3",
+   "layers": {
+    "head": {
+     "rows": "head_walk_N_3"
+    },
+    "body": {
+     "rows": "body_walk_N_3"
+    },
+    "legs": {
+     "rows": "legs_walk_N_3"
+    }
+   }
+  },
+  {
+   "name": "walk_N_4",
+   "layers": {
+    "head": {
+     "rows": "head_walk_N_4"
+    },
+    "body": {
+     "rows": "body_walk_N_4"
+    },
+    "legs": {
+     "rows": "legs_walk_N_4"
+    }
+   }
+  },
+  {
+   "name": "walk_N_5",
+   "layers": {
+    "head": {
+     "rows": "head_walk_N_5"
+    },
+    "body": {
+     "rows": "body_walk_N_5"
+    },
+    "legs": {
+     "rows": "legs_walk_N_5"
+    }
+   }
+  },
+  {
+   "name": "walk_N_6",
+   "layers": {
+    "head": {
+     "rows": "head_walk_N_6"
+    },
+    "body": {
+     "rows": "body_walk_N_6"
+    },
+    "legs": {
+     "rows": "legs_walk_N_6"
+    }
+   }
+  },
+  {
+   "name": "walk_N_7",
+   "layers": {
+    "head": {
+     "rows": "head_walk_N_7"
+    },
+    "body": {
+     "rows": "body_walk_N_7"
+    },
+    "legs": {
+     "rows": "legs_walk_N_7"
+    }
+   }
+  }
+ ],
+ "clips": {
+  "idle_S": {
+   "frames": [
+    "idle_S_0",
+    "idle_S_1",
+    "idle_S_2",
+    "idle_S_3"
+   ],
+   "duration_ms": 180,
+   "loop": true
+  },
+  "walk_S": {
+   "frames": [
+    "walk_S_0",
+    "walk_S_1",
+    "walk_S_2",
+    "walk_S_3",
+    "walk_S_4",
+    "walk_S_5",
+    "walk_S_6",
+    "walk_S_7"
+   ],
+   "duration_ms": 90,
+   "loop": true
+  },
+  "idle_E": {
+   "frames": [
+    "idle_E_0",
+    "idle_E_1",
+    "idle_E_2",
+    "idle_E_3"
+   ],
+   "duration_ms": 180,
+   "loop": true
+  },
+  "walk_E": {
+   "frames": [
+    "walk_E_0",
+    "walk_E_1",
+    "walk_E_2",
+    "walk_E_3",
+    "walk_E_4",
+    "walk_E_5",
+    "walk_E_6",
+    "walk_E_7"
+   ],
+   "duration_ms": 90,
+   "loop": true
+  },
+  "idle_N": {
+   "frames": [
+    "idle_N_0",
+    "idle_N_1",
+    "idle_N_2",
+    "idle_N_3"
+   ],
+   "duration_ms": 180,
+   "loop": true
+  },
+  "walk_N": {
+   "frames": [
+    "walk_N_0",
+    "walk_N_1",
+    "walk_N_2",
+    "walk_N_3",
+    "walk_N_4",
+    "walk_N_5",
+    "walk_N_6",
+    "walk_N_7"
+   ],
+   "duration_ms": 90,
+   "loop": true
+  }
+ }
+}
