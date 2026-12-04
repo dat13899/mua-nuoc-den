@@ -4246,7 +4246,7 @@ export class Game {
         this.roInJar = 3;
         this.roJarDay = this.nightNumber;
         this.sound.playPickup();
-        this.particles.spawnFloatingText('Thả 3 cá rô vô lu nước mưa nuôi — 2 đêm sau lớn, nướng ăn +25 bụng hoặc bán $25/con', rj.x, rj.y - 50, '#a0d8ff', 12);
+        this.particles.spawnFloatingText('Thả 3 cá rô vô lu nước mưa nuôi — 2 đêm sau lớn, nướng ăn +25 bụng hoặc bán $25/con. Lu nuôi cá sống để bán, khác ao nuôi cá thịt để nấu ăn.', rj.x, rj.y - 50, '#a0d8ff', 12);
         return true;
       }
       if (rj.fill < 0.25) this.particles.spawnFloatingText('Lu cạn, đợi trời mưa xuống', rj.x, rj.y - 50, '#c8d8e8', 11);
@@ -11134,7 +11134,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (this.rainJar && this.rainJar.fill >= 0.25 && this.locInJar < 3) {
         this.locInJar++;
         this.locJarDay = this.nightNumber;
-        this.particles.spawnFloatingText('Thả cá lóc vô lu nước mưa nuôi — 3 ngày sau bán $25 một con (đang nuôi ' + this.locInJar + '/3)', lf.x, lf.y - 30, '#a0d8ff', 12);
+        this.particles.spawnFloatingText('Thả cá lóc vô lu nước mưa nuôi — 3 ngày sau bán $25 một con (đang nuôi ' + this.locInJar + '/3). Lu nuôi cá sống để bán, khác ao nuôi cá thịt để nấu ăn.', lf.x, lf.y - 30, '#a0d8ff', 12);
         this.bumpRequest('FISH');
         return true;
       }
