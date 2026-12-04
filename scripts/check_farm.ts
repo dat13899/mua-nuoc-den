@@ -932,7 +932,9 @@ function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed
   // tryVillageInteract (chi goi 1 noi).
   {
     const ctxIdx = gameSrc.indexOf('private tryContextInteract()');
-    const ctx = gameSrc.slice(ctxIdx, ctxIdx + 2000);
+    // Cua so 3200 (truoc 2000): ham dai ra vi them handler cau (bridge +
+    // pierFish) + chuyen bep lua o giua — thu tu plot->...->village van giu.
+    const ctx = gameSrc.slice(ctxIdx, ctxIdx + 3200);
     const order = ['tryFarmPlotInteract()', 'tryFarmPondInteract()', 'tryFarmKitchenInteract()', 'tryFarmStallSell()', 'tryDeltaInteract()', 'tryVillageInteract()'];
     const pos = order.map((s) => ctx.indexOf(s));
     assert.ok(pos.every((p) => p >= 0), 'tryContextInteract co du 4 handler farm + delta + village');
