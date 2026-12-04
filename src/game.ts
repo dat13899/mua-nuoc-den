@@ -1678,6 +1678,12 @@ export class Game {
       this.gainXp(50); // H6: mở thành tích mới +50 EXP (nguồn 9).
       this.sound.playAchievement();
       this.ui.showAchievementToast(ach);
+      // P1 polish: mo khoa phai "no" ra — vong sang + tia lua + flash nhe
+      // tai vi tri nguoi choi (dung san spawnBlessingFx / spawnSparks /
+      // triggerImpulse, khong he particle moi). Nhe hon len cap 1 nac.
+      this.particles.spawnBlessingFx(this.player.x, this.player.y, false);
+      this.particles.spawnSparks(this.player.x, this.player.y - 20, 10);
+      this.glCompositor.triggerImpulse(0.22);
     }
   }
 
@@ -7562,6 +7568,12 @@ export class Game {
       this.meta.save();
       // C#4: len cap co jingle rieng (playAchievement chi cho thanh tich that).
       this.sound.playLevelUp();
+      // P1 polish: len cap phai "no" ra — vong sang + tia lua + flash nhe
+      // tai vi tri nguoi choi (dung san spawnBlessingFx / spawnSparks /
+      // triggerImpulse, khong he particle moi). Impulse 0,25 = nhe, khong choi.
+      this.particles.spawnBlessingFx(this.player.x, this.player.y, false);
+      this.particles.spawnSparks(this.player.x, this.player.y - 20, 14);
+      this.glCompositor.triggerImpulse(0.25);
       this.particles.spawnFloatingText(`LÊN CẤP ${c.level}! +${up * 3} điểm · bấm B`, this.player.x, this.player.y - 70, '#ffd070', 14);
     }
     this.syncExpBar();
@@ -8326,6 +8338,9 @@ export class Game {
         return;
       }
       this.requests.unshift(req);
+      // P1 polish: quest moi co toast noi bat (them phan hoi thi giac, khong
+      // doi noi dung quest) — chu noi cu giu nguyen ben duoi.
+      this.ui.showQuestToast(def.title, `${def.who} nhờ: ${def.text}`);
       this.particles.spawnFloatingText(`🔓 Mở khóa mới: ${def.title} — ${def.who} nhờ ${def.text}`, this.player.x, this.player.y - 90, '#ffd27a', 12);
       return;
     }
@@ -8415,6 +8430,8 @@ export class Game {
       return;
     }
     this.requests.unshift(req);
+    // P1 polish: quest farm moi cung co toast nhu chuoi U.
+    this.ui.showQuestToast(def.title, `${def.who} nhờ: ${def.text}`);
     this.particles.spawnFloatingText(`🔓 Farm mới: ${def.title} — ${def.who} nhờ ${def.text}`, this.player.x, this.player.y - 90, '#ffd27a', 12);
   }
   /** Xong 1 quest farm: mo khoa + thong bao (khong $/XP/viec tot nhu nho viec le; N9 tang 1 bua hiem nhu U10). */
