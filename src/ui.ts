@@ -2372,8 +2372,8 @@ export class UIController {
         const h = document.createElement('button');
         h.type = 'button';
         h.className = 'folk-poi-head';
-        h.textContent = `NÔNG TRẠI — CHUỒNG (${data.farmRows.length}) ${collapsed ? '▸' : '▾'}`;
-        h.title = collapsed ? 'Bấm để mở mục chuồng farm' : 'Bấm để gấp mục chuồng farm lại';
+        h.textContent = `NÔNG TRẠI (${data.farmRows.length}) ${collapsed ? '▸' : '▾'}`;
+        h.title = collapsed ? 'Bấm để mở mục nông trại' : 'Bấm để gấp mục nông trại lại';
         h.addEventListener('click', () => {
           this.folkFarmCollapsed = !this.folkFarmCollapsed;
           render();
@@ -2396,7 +2396,7 @@ export class UIController {
           pb.className = 'folk-place-btn' + (p.available ? '' : ' locked');
           pb.textContent = p.available ? 'ĐẶT CHỖ' : '🔒 ĐẶT CHỖ';
           pb.disabled = !onPlaceFarm;
-          pb.title = p.available ? 'Mở chế độ đặt chuồng trong sân làng (chỉ ban ngày)' : (p.hint ?? 'Chưa mở');
+          pb.title = p.available ? 'Mở chế độ đặt đồ farm trong sân làng (chỉ ban ngày)' : (p.hint ?? 'Chưa mở');
           pb.addEventListener('click', () => {
             if (!p.available) {
               if (p.hint) setFolkHint(p.hint);

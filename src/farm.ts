@@ -226,6 +226,56 @@ export function farmDishDef(name: string): FarmDishDef | undefined {
   return FARM_DISH_DEFS.find((d) => d.name === name);
 }
 
+// ------------------------------------------------------------------ P5: mon nau de ban + quest N9
+/** Id kho lang cho mon nau san (nau de ban o bep -> vao kho -> ban o sap).
+ *  1 id/mon, khong dung chung voi nguyen lieu (CA/GAO/...) de sap biet gia. */
+export const FARM_DISH_STORED_ID: Record<string, string> = {
+  'Cơm gà': 'MON_COM_GA',
+  'Canh rau': 'MON_CANH_RAU',
+  'Canh chua cá đồng': 'MON_CANH_CHUA',
+  'Cơm trứng': 'MON_COM_TRUNG',
+  'Cá kho ớt hiểm': 'MON_CA_KHO_OT',
+  'Cá kho nghệ': 'MON_CA_KHO_NGHE',
+};
+export function farmDishStoredId(name: string): string | undefined {
+  return FARM_DISH_STORED_ID[name];
+}
+/** Quest mo khoa tung mon (de menu bep/bang Dan hien o khoa dung). */
+export function farmDishUnlockQuest(name: string): FarmUnlockId {
+  if (name === 'Canh rau' || name === 'Cơm trứng') return 'N4';
+  if (name === 'Canh chua cá đồng' || name === 'Cá kho ớt hiểm' || name === 'Cá kho nghệ') return 'N8';
+  return 'N9';
+}
+/** Quest mo khoa tung chuong (P3 thieu gate nay — chuong dung duoc ngay). */
+export function coopUnlockQuest(kind: FarmCoopKind): FarmUnlockId {
+  if (kind === 'GA') return 'N2';
+  if (kind === 'VIT') return 'N6';
+  return 'N5';
+}
+/** So mon nau de ban hom nay (dishSellDay = farmDay da nau, -1 = chua nau). */
+export function dishesCookedToSellToday(farm: FarmSaveData, farmDay: number): number {
+  return farm.dishSellDay === farmDay ? farm.dishSellCount ?? 0 : 0;
+}
+/** Hom nay con nau de ban duoc khong (tran 3 mon/ngay, plan muc 4.3). */
+export function canCookDishToSell(farm: FarmSaveData, farmDay: number): boolean {
+  return dishesCookedToSellToday(farm, farmDay) < MAX_DISHES_TO_SELL_PER_DAY;
+}
+/** Ghi 1 mon nau de ban (tang dem ngay do). */
+export function recordCookedDishToSell(farm: FarmSaveData, farmDay: number): FarmSaveData {
+  return { ...farm, dishSellDay: farmDay, dishSellCount: dishesCookedToSellToday(farm, farmDay) + 1 };
+}
+/** Tien do N9 (plan muc 5.2): 4 dieu kien trang thai — 4 o ruong + 2 chuong +
+ *  2 ao + nau du 5 mon farm (khac nhau). Tra so dieu kien da dat (0..4). */
+export function farmN9Progress(farm: FarmSaveData): number {
+  let n = 0;
+  if ((farm.plots ?? []).length >= 4) n++;
+  if ((farm.coops ?? []).length >= 2) n++;
+  if ((farm.ponds ?? []).length >= 2) n++;
+  if ((farm.cooked ?? []).length >= 5) n++;
+  return n;
+}
+export const FARM_N9_GOAL = 4;
+
 // ------------------------------------------------------------------ sprite (farm_sprites.ts, de P2/P4 dung chung ten)
 export const FARM_SPRITE_FNS = {
   crop: { LUA: 'bakeCropRice', RAU: 'bakeCropRau', CU: 'bakeCropKhoai', OT: 'bakeCropOt' } as Record<FarmCropId, string>,
@@ -293,7 +343,7 @@ export function recipesUnlocked(unlocks: readonly FarmUnlockId[]): string[] {
 
 // ------------------------------------------------------------------ save: mac dinh + chuan hoa
 export function defaultFarmSave(): FarmSaveData {
-  return { unlocks: [], plots: [], coops: [], ponds: [], kitchen: null, recipes: [], farmDay: 0 };
+  return { unlocks: [], plots: [], coops: [], ponds: [], kitchen: null, recipes: [], cooked: [], dishSellDay: -1, dishSellCount: 0, farmDay: 0 };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -394,6 +444,9 @@ export function normalizeFarmSave(raw: unknown): FarmSaveData {
     d.kitchen = null;
   }
   d.recipes = uniqKnown(raw.recipes, FARM_DISH_NAMES);
+  d.cooked = uniqKnown(raw.cooked, FARM_DISH_NAMES);
+  d.dishSellDay = Math.max(-1, intOr(raw.dishSellDay, -1));
+  d.dishSellCount = Math.max(0, intOr(raw.dishSellCount, 0));
   d.farmDay = Math.max(0, intOr(raw.farmDay, 0));
   return d;
 }
@@ -550,6 +603,9 @@ export function advanceFarmDay(farm: FarmSaveData, events: FarmNightEvents = {})
     ponds: (farm.ponds ?? []).map((p) => ({ ...p })),
     kitchen: farm.kitchen ? { ...farm.kitchen } : null,
     recipes: [...(farm.recipes ?? [])],
+    cooked: [...(farm.cooked ?? [])],
+    dishSellDay: farm.dishSellDay ?? -1,
+    dishSellCount: farm.dishSellCount ?? 0,
     farmDay: (farm.farmDay ?? 0) + 1,
   };
   const yesterday = farm.farmDay ?? 0;
@@ -690,6 +746,9 @@ export function makeFullFarm(farmDay = 0): FarmSaveData {
     ],
     kitchen: { x: 1300, y: 800, cell: 13 },
     recipes: [...FARM_DISH_NAMES],
+    cooked: [...FARM_DISH_NAMES],
+    dishSellDay: -1,
+    dishSellCount: 0,
     farmDay,
   };
 }

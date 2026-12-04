@@ -72,6 +72,9 @@ m.data.village.farm = {
   ponds: [{ x: 1000, y: 900, cell: 20, fish: 'RO', count: 5, stockedDay: 4, fedDay: 6, scaredDay: -1 }],
   kitchen: { x: 1300, y: 800, cell: 13 },
   recipes: ['Canh rau'],
+  cooked: ['Canh rau'],
+  dishSellDay: 6,
+  dishSellCount: 2,
   farmDay: 7,
 };
 m.data.meta.hon = 25;
@@ -396,6 +399,9 @@ assert.equal(m.data.highScore, 120, 'save cu van giu du lieu');
     ponds: [{ x: 1000, y: 900, cell: 20, fish: 'RO', count: 5, stockedDay: 4, fedDay: 6, scaredDay: -1 }],
     kitchen: { x: 1300, y: 800, cell: 13 },
     recipes: ['Canh rau'],
+    cooked: ['Canh rau'],
+    dishSellDay: 6,
+    dishSellCount: 2,
     farmDay: 7,
   };
   store.clear();
@@ -419,7 +425,7 @@ assert.equal(m.data.highScore, 120, 'save cu van giu du lieu');
       plots: [{ x: 1, y: 2, cell: 0, crop: 'LUA', plantedDay: 5, wateredDay: 6 }, { x: 1, y: 2, cell: 0, crop: 'OT', plantedDay: 1, wateredDay: 1 }],
       coops: [{ kind: 'GA', x: 1, y: 2, cell: 10, count: 99, fedDay: 1, meals: 0, eggs: 0, hp: 99 }],
       ponds: [{ x: 1, y: 2, cell: 20, fish: 'LOC', count: 9, stockedDay: 1, fedDay: 1, scaredDay: 1 }],
-      kitchen: null, recipes: ['Canh rau', 'Mon la'], farmDay: -4,
+      kitchen: null, recipes: ['Canh rau', 'Mon la'], cooked: ['Canh rau', 'Mon la'], dishSellDay: -4, dishSellCount: -2, farmDay: -4,
     },
   });
   assert.deepEqual(bad.farm!.unlocks, ['N0'], 'farm hong: unlocks la bi loai');
@@ -427,6 +433,9 @@ assert.equal(m.data.highScore, 120, 'save cu van giu du lieu');
   assert.equal(bad.farm!.coops![0].count, 6, 'farm hong: so ga kep ve 6');
   assert.equal(bad.farm!.ponds![0].count, 5, 'farm hong: so ca kep ve 5');
   assert.deepEqual(bad.farm!.recipes, ['Canh rau'], 'farm hong: mon la bi loai');
+  assert.deepEqual(bad.farm!.cooked, ['Canh rau'], 'farm hong: mon nau la bi loai');
+  assert.equal(bad.farm!.dishSellDay, -1, 'farm hong: dishSellDay am ve -1');
+  assert.equal(bad.farm!.dishSellCount, 0, 'farm hong: dishSellCount am ve 0');
   assert.equal(bad.farm!.farmDay, 0, 'farm hong: farmDay am ve 0');
 }
 
