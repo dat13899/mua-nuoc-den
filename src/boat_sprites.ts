@@ -85,7 +85,7 @@ export function drawGhostBoatSprite(ctx: Ctx, x: number, y: number, face: number
 
 // ------------------------------------------------------------------ floating market ghe bầu
 
-export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM' | 'CAU_DOI' | 'PHAO' | 'GO' | 'DA' | 'CA_GIONG';
+export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM' | 'CAU_DOI' | 'PHAO' | 'GO' | 'DA' | 'CA_GIONG' | 'THUONG_NHAN';
 
 /** G2 A348–A359: moi loai ghe cho 1 co + 1 mau mui + 1 mau hang rieng —
  *  13 loai phan biet duoc o co choi (cu chi khac mau hang 2-5px tren cay
