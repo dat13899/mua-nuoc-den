@@ -196,7 +196,7 @@ import {
   type NightBlessingId,
 } from './rogue_night';
 import { folkCap, folkName, FOLK_VALUE, guardStats, guardCheerStats, applyFolkXp, farmerYield, builderRepairRate, BUILDER_WOOD_PER_HP, vendorIncome, storedCapacity, availableGuardPosts, availableGardenPosts, FOLK_XP_LEVEL_2, FOLK_XP_LEVEL_3 } from './folk_roles';
-import { TOWER_STATS, applyTowerStats, unmannedTowerStats } from './tower_stats';
+import { TOWER_STATS, applyTowerStats, unmannedTowerStats, towerLevelStats, towerUpgradeCost, TOWER_DRUM_SLOW, TOWER_MAX_LEVEL } from './tower_stats';
 import { STRINGS } from './strings';
 import { Dog, Cat } from './companion';
 import { renderDrift, type Drift } from './drift';
@@ -1310,6 +1310,8 @@ export class Game {
   private healerBonusHp = 0;
   /** GĐ3: id dan da len thap gac dem qua — sang hom sau cong xp roi xoa */
   private postedGuards = new Set<number>();
+  /** Y tuong 10: moc runClock lan danh trong cap 3 gan nhat (nhip 2,5s chung ca lang). */
+  private towerDrumAt = -10;
   /** GĐ3: HP tho da sua tich luy theo folk (du 25 HP thi tru 1 go + 1 xp) */
   private folkRepairProg = new Map<number, number>();
   /** A#11/M6: $ phi sua tho da tieu cho cong trinh dang sua (hien luc va xong). */
@@ -8737,6 +8739,96 @@ export class Game {
     return null;
   }
 
+  /** Y tuong 10 — Nang cap thap trong.
+   *  Ap lai chi so thap theo cap thap hien tai (+ dan gac neu dang dung
+   *  tren thap). Dung khi khoi phuc thap tu save va khi nang cap xong. */
+  private applyTowerLevelStats(t: SentryTurret): void {
+    const lv = t.towerLevel ?? 1;
+    if (t.villager) {
+      const f = this.meta.data.village.folk.find((ff) => ff.role === 'CANH_GAC' && ff.postId != null && ff.postId === t.structId);
+      applyTowerStats(t, guardStats(f ? f.level : 1, lv));
+    } else {
+      applyTowerStats(t, unmannedTowerStats(this.player.modifiers.turretPowerMult, lv));
+    }
+  }
+
+  /** Y tuong 10 — Co thap cap 3 nao bao phu diem nay khong (trong dong cham quai). */
+  private towerDrumSlows(x: number, y: number): boolean {
+    for (const t of this.terrain.turrets) {
+      if (!t.persistent || (t.towerLevel ?? 1) < TOWER_MAX_LEVEL) continue;
+      if (Math.hypot(t.x - x, t.y - y) < t.range) return true;
+    }
+    return false;
+  }
+
+  /** Y tuong 10 — Tim thap vinh vien gan nguoi choi nhat (trong 56, ban ngay).
+   *  Tra ve thap runtime + ban ghi save, hoac null neu khong co. */
+  private nearestTowerForUpgrade(): { t: SentryTurret; rec: VillageStructure } | null {
+    if (this.dayCycle.isNight) return null;
+    const p = this.player;
+    let best: SentryTurret | null = null;
+    let bestD = 56;
+    for (const t of this.terrain.turrets) {
+      if (!t.persistent || t.structId == null) continue;
+      const d = Math.hypot(t.x - p.x, t.y - p.y);
+      if (d < bestD) { bestD = d; best = t; }
+    }
+    if (!best) return null;
+    const rec = this.meta.data.village.structures.find((s) => s.id === best.structId);
+    return rec && rec.kind === 'THAP_CANH' ? { t: best, rec } : null;
+  }
+
+  /** Y tuong 10 — Nhan prompt nang cap thap; null neu khong dung gan thap /
+   *  ban dem. Hien cap hien tai + gia cap ke (giong mau bridge: CẦN ... neu
+   *  thieu do). Dat o cuoi chuoi prompt de khop thu tu E. */
+  private towerUpgradePrompt(): string | null {
+    const near = this.nearestTowerForUpgrade();
+    if (!near) return null;
+    const lv = near.rec.level ?? 1;
+    if (lv >= TOWER_MAX_LEVEL) return 'THÁP SÚNG CẤP 3 (TỐI ĐA)';
+    const cost = towerUpgradeCost(lv)!;
+    const afford = this.player.cash >= cost.cash && this.meta.data.village.wood >= cost.wood;
+    return afford
+      ? `NÂNG CẤP THÁP LÊN CẤP ${lv + 1} ($${cost.cash} + ${cost.wood} GỖ)`
+      : `NÂNG CẤP THÁP LÊN CẤP ${lv + 1} (CẦN $${cost.cash} + ${cost.wood} GỖ)`;
+  }
+
+  /** Y tuong 10 — Bam E gan thap (ban ngay): tra $ + go de nang 1 cap.
+   *  Chi goi cuoi chuoi E (sau tryVillageInteract) de meo/cho/POI/farm/cau
+   *  uu tien hon thap — thap la cong trinh lon, dung sat moi nang cap. */
+  private tryTowerUpgrade(): boolean {
+    const near = this.nearestTowerForUpgrade();
+    if (!near) return false;
+    const { t, rec } = near;
+    const lv = rec.level ?? 1;
+    if (lv >= TOWER_MAX_LEVEL) {
+      const s = towerLevelStats(lv);
+      this.particles.spawnFloatingText(`Tháp súng cấp tối đa — ${s.range} tầm · ${s.damage} dmg · đạn xuyên 1 con · trống đồng chậm quái`, this.player.x, this.player.y - 60, '#e8d07a', 12);
+      return true;
+    }
+    const cost = towerUpgradeCost(lv)!;
+    const v = this.meta.data.village;
+    if (this.player.cash < cost.cash || v.wood < cost.wood) {
+      this.particles.spawnFloatingText(`Nâng tháp lên cấp ${lv + 1} cần $${cost.cash} + ${cost.wood} gỗ (đang có $${this.player.cash} + ${v.wood} gỗ)`, this.player.x, this.player.y - 60, '#f87171', 12);
+      return true;
+    }
+    this.player.cash -= cost.cash;
+    v.wood -= cost.wood;
+    rec.level = lv + 1;
+    t.towerLevel = lv + 1;
+    this.applyTowerLevelStats(t);
+    this.meta.save();
+    this.sound.playMinePlace();
+    const s = towerLevelStats(lv + 1);
+    this.particles.spawnFloatingText(
+      lv + 1 === TOWER_MAX_LEVEL
+        ? `Tháp súng lên cấp 3! (-$${cost.cash}, -${cost.wood} gỗ) — đạn xuyên 1 con + trống đồng chậm quái trong tầm`
+        : `Tháp súng lên cấp ${lv + 1}! (-$${cost.cash}, -${cost.wood} gỗ) — ${s.range} tầm · ${s.damage} dmg`,
+      this.player.x, this.player.y - 60, '#e8d07a', 12
+    );
+    return true;
+  }
+
   /** Cau ca o moi cho (giat can neu dang cau, khong thi quang can neu co
    *  diem cau). Tach rieng de tryPierFish dung chung logic o dau cau. */
   private tryFishingCast(): boolean {
@@ -11840,6 +11932,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (build === 'THAP') {
       const t = this.terrain.addTurret(x, y, this.player.modifiers.turretPowerMult);
       t.lifeTime = t.maxLifeTime = 9999;
+      // Y tuong 10: gan cap thap tu save + ap chi so theo cap (mac dinh 1).
+      t.towerLevel = Math.max(1, Math.min(TOWER_MAX_LEVEL, s.level || 1));
+      this.applyTowerLevelStats(t);
       return t;
     }
     // Bẫy: CHONG/PHAO/CHOI/DEN/AO_CA/TO_ONG — life theo HP đã lưu
@@ -13532,7 +13627,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     for (const t of this.terrain.turrets) {
       if (!t.persistent || !t.villager) continue;
       delete t.villager;
-      applyTowerStats(t, unmannedTowerStats(mult));
+      applyTowerStats(t, unmannedTowerStats(mult, t.towerLevel ?? 1));
     }
   }
 
@@ -13547,7 +13642,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     for (const t of this.terrain.turrets) {
       if (!t.villager) continue;
       const f = folk.find((ff) => ff.role === 'CANH_GAC' && ff.postId != null && ff.postId === t.structId);
-      const st = guardCheerStats(f ? f.level : 1);
+      const st = guardCheerStats(f ? f.level : 1, t.towerLevel ?? 1);
       applyTowerStats(t, st);
     }
   }
@@ -13573,7 +13668,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (!rec || rec.hp <= 0) continue;
       const body = this.folkVillager(f.id);
       if (body && body.state === 'TAKEN') continue;
-      const stats = guardStats(f.level);
+      // Y tuong 10: nen thap lay theo cap thap (rec.level), dan gac cong them tren nen do.
+      const stats = guardStats(f.level, rec.level ?? 1);
       // NPC/POI P4: dan gac gan thap/cung luc binh minh ban nhanh +10%.
       if (this.bonusGuardIds.has(f.id)) stats.fireRate *= 1.1;
       const look = this.folkGuardLook(f.id);
@@ -20611,6 +20707,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.tryCampfireStory()) return;
     if (this.tryDeltaInteract()) return;
     if (this.tryVillageInteract()) return;
+    // Y tuong 10 — nang cap thap o cuoi chuoi E (sau meo/cho/POI/farm/cau):
+    // thap la cong trinh lon, dung sat moi nang cap, khong chan tuong tac khac.
+    if (this.tryTowerUpgrade()) return;
 
     const laser = this.terrain.findNearestLaserSwitch(this.player.x, this.player.y, 90);
     if (laser) {
@@ -20877,9 +20976,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
   private updateTurrets() {
     for (const t of this.terrain.turrets) {
+      const candidates = this.zombieGrid.queryInto(t.x, t.y, t.range, this.scratchQuery);
+      // Y tuong 10 — trong dong cap 3: co quai song trong tam thi danh trong
+      // (nhip 2,5s chung cho ca lang) + vong lan loang ra o thap.
+      if ((t.towerLevel ?? 1) >= TOWER_MAX_LEVEL && t.persistent && candidates.some((z) => !z.isDead) && this.runClock - this.towerDrumAt >= 2.5) {
+        this.towerDrumAt = this.runClock;
+        t.drumPulse = 1;
+        this.sound.playDrum();
+      }
       if (t.fireCooldown > 0) continue;
 
-      const candidates = this.zombieGrid.queryInto(t.x, t.y, t.range, this.scratchQuery);
       let best: Zombie | null = null;
       let bestDist = t.range;
 
@@ -20913,7 +21019,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             color: '#38bdf8',
           },
           1.0,
-          0
+          // Y tuong 10: dan thap cap 3 xuyen 1 con quai (thap cap thap hon dung o con dau).
+          (t.towerLevel ?? 1) >= TOWER_MAX_LEVEL ? 1 : 0
         );
         b.z = this.terrain.delta ? 34 : 14;
         this.bullets.push(b);
@@ -21047,6 +21154,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       // Audit 2.7: mui ngai cuu lam Nguoi Chim toi gan cham lai.
       if (wards.length) for (const w of wards) if (Math.hypot(z.x - w.x, z.y - w.y) < WARD_RADIUS) { z.speedMultiplier *= WARD_SLOW; break; }
+      // Y tuong 10: trong dong cap 3 — quai trong tam thap cham lai 15%.
+      if (this.towerDrumSlows(z.x, z.y)) z.speedMultiplier *= TOWER_DRUM_SLOW;
       if (z.wadeDepth > 0) {
         z.wetTimer = 4;
         if (z.isBurning) {
@@ -23356,6 +23465,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // choi dung o dau cau de xay thi prompt phai hien viec xay, khong phai
       // POI NOTE gan do. Dat sau nhanh farm (E uu tien farm truoc cau).
       const promptBridge = this.bridgeBuildPrompt();
+      // Y tuong 10 — prompt nang cap thap (tinh truoc, dung o cuoi chuoi).
+      const promptTower = this.towerUpgradePrompt();
       // IDEA-BRIDGE — prompt cau ca o dau cau (khong bi ghe giong/GAUGE chan).
       const promptPierFish = this.pierFishPrompt();
       const promptLivestock = !promptPoi ? this.nearLivestockBoat() : undefined;
@@ -24108,6 +24219,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.dayCycle.isNight && this.jarT <= 0 && this.terrain.delta!.elevationAt(this.player.x, this.player.y) > 0.55) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: 'BẮT ĐOM ĐÓM', x: s.x, y: s.y };
+      } else if (!promptPoi && promptTower) {
+        // Y tuong 10 — prompt nang cap thap o cuoi chuoi (khop thu tu E:
+        // meo/cho/POI/farm/cau uu tien hon thap).
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: promptTower, x: s.x, y: s.y };
       }
     }
     // things lying on the ground go under everyone standing on it

@@ -1146,6 +1146,16 @@ export class TerrainManager {
     ctx.save();
     ctx.translate(tx, ty);
 
+    // Y tuong 10 — vong lan trong dong cap 3 (loang ra roi mo dan).
+    if (t.drumPulse && t.drumPulse > 0) {
+      const rr = 34 + (1 - t.drumPulse) * 26;
+      ctx.strokeStyle = `rgba(255, 210, 122, ${(t.drumPulse * 0.5).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rr, rr * 0.6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     ctx.fillStyle = 'rgba(6, 8, 18, 0.58)';
     ctx.fillRect(-16, -2, 32, 6);
 
@@ -1162,6 +1172,8 @@ export class TerrainManager {
       }
       leg('#5a3a1e', -12, -68, 24, 6);
       leg('#8a5a2e', -12, -68, 24, 2);
+      // Y tuong 10: diem nhan cap thap (co/trong/vien vang) sau san, truoc dan gac.
+      this.renderTowerLevelExtras(ctx, t);
       const face = Math.cos(t.angle) < 0 ? -1 : 1;
       const bob = Math.floor(this.animTime * 3 + t.id) % 2 ? 0 : 2;
       // NPC-fix C3: dan gac ve bang sheet vai CANH_GAC (hang 0 npc_roles.png),
@@ -1223,6 +1235,8 @@ export class TerrainManager {
       }
       r('#5a3a1e', -12, -68, 24, 6);
       r('#8a5a2e', -12, -68, 24, 2);
+      // Y tuong 10: diem nhan cap thap (co/trong/vien vang) sau san, truoc sung.
+      this.renderTowerLevelExtras(ctx, t);
       const fade = t.lifeTime / t.maxLifeTime;
       r('#3a2a14', -12, -70, 4, 2);
       r(fade > 0.25 ? '#6aa84a' : '#d8a040', -12, -74, Math.max(2, Math.round(fade * 12) * 2), 2);
@@ -1236,6 +1250,29 @@ export class TerrainManager {
       ctx.restore();
       return;
     }
+  }
+
+  /** Y tuong 10 — diem nhan cap thap (ve o ca 2 nhanh co dan/khong dan,
+   *  sau san, truoc dan gac/sung de diem nam sau nguoi/sung):
+   *  cap 2: co do tren cot ben phai; cap 3: them trong dong treo ben trai +
+   *  vien vang o mep san. Chi dung mau da co (khong them mau moi). */
+  private renderTowerLevelExtras(ctx: CanvasRenderingContext2D, t: SentryTurret): void {
+    const lv = t.towerLevel ?? 1;
+    if (lv < 2) return;
+    const r = (c: string, x: number, y: number, w: number, h: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(x, y, w, h);
+    };
+    // Co do: cot tu san (-68) len -118, la co bay sang phai.
+    r('#5a3a1e', 16, -118, 2, 50);
+    r('#c83a2a', 18, -118, 14, 8);
+    r('#c83a2a', 18, -110, 10, 2);
+    if (lv < 3) return;
+    // Trong dong treo ben trai san + vien vang mep san.
+    r('#8a5a2e', -24, -56, 12, 12);
+    r('#d8d0b0', -22, -54, 8, 8);
+    r('#8a5a2e', -24, -58, 12, 2);
+    r('#ffd27a', -12, -68, 24, 2);
   }
 
   private renderThrownGrenade(ctx: CanvasRenderingContext2D, g: ThrownGrenade) {

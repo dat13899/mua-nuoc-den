@@ -371,10 +371,23 @@ function buildCatalog(): TestItem[] {
   // Vật thể: nhà, cây, ghe.
   out.push(item('obj_nha_san', 'vat', 'Nhà sàn', 160, 184, ['idle'], (_a, ctx, x, y) => { Village.renderHouse(ctx, x - 78, y, 156, 64, 1); }));
   out.push(item('obj_kho', 'vat', 'Kho', 124, 118, ['idle'], (_a, ctx, x, y) => { Village.renderShed(ctx, x - 60, y, 120, 48, 1); }));
-  out.push(item('obj_thap_trong', 'vat', 'Tháp trống', 64, 120, ['idle'], (api, ctx, x, y) => {
+  // Y tuong 10 — Thap trong 3 cap (cap 1 nhu cu; cap 2 them co do; cap 3 them trong dong + vien vang).
+  out.push(item('obj_thap_trong_1', 'vat', 'Tháp trống cấp 1', 64, 120, ['idle'], (api, ctx, x, y) => {
     api.terrain.renderTurret34(ctx, {
       id: 1, x, y, radius: 24, angle: 0, range: 200, fireRate: 1, fireCooldown: 0,
-      damage: 10, lifeTime: 45, maxLifeTime: 45, muzzleFlashTimer: 0,
+      damage: 10, lifeTime: 45, maxLifeTime: 45, muzzleFlashTimer: 0, towerLevel: 1,
+    }, api.assets);
+  }));
+  out.push(item('obj_thap_trong_2', 'vat', 'Tháp trống cấp 2 (cờ đỏ)', 64, 120, ['idle'], (api, ctx, x, y) => {
+    api.terrain.renderTurret34(ctx, {
+      id: 2, x, y, radius: 24, angle: 0, range: 200, fireRate: 1, fireCooldown: 0,
+      damage: 10, lifeTime: 45, maxLifeTime: 45, muzzleFlashTimer: 0, towerLevel: 2,
+    }, api.assets);
+  }));
+  out.push(item('obj_thap_trong_3', 'vat', 'Tháp trống cấp 3 (cờ + trống đồng)', 64, 120, ['idle'], (api, ctx, x, y) => {
+    api.terrain.renderTurret34(ctx, {
+      id: 3, x, y, radius: 24, angle: 0, range: 200, fireRate: 1, fireCooldown: 0,
+      damage: 10, lifeTime: 45, maxLifeTime: 45, muzzleFlashTimer: 0, towerLevel: 3,
     }, api.assets);
   }));
   out.push(item('obj_rao', 'vat', 'Hàng rào', 80, 16, ['idle'], (_a, ctx, x, y) => { Village.renderFence(ctx, x - 40, y, 80, 16, 1); }));
