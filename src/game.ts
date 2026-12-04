@@ -22819,10 +22819,29 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           break;
         case 62: {
           // Farm P2: o ruong — dat trong / cay 3 giai doan / giot nuoc da tuoi.
+          // P6 farm: o CHIN (stage 2) them vong vang nhap nhay (nhu ao ca chin);
+          // o CAN TUOI (can nuoc, chua tuoi hom nay, chua chin) them giot nuoc
+          // nhap nhay ben TRAI — phan biet giot dac ben phai = da tuoi hom nay.
           const r = item.ref as { plot: FarmPlot; stage: 0 | 1 | 2; watered: boolean };
           const plot = r.plot;
           if (!plot.crop) blit(ctx, bakeFieldEmpty(), plot.x, plot.y, false, 1);
           else blit(ctx, this.farmCropBaked(plot.crop, r.stage), plot.x, plot.y, false, 1);
+          if (plot.crop && r.stage === 2) {
+            const pulse = 0.35 + 0.25 * Math.sin(this.runClock * 3);
+            ctx.save();
+            ctx.strokeStyle = `rgba(232, 208, 122, ${pulse})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(plot.x, plot.y - 20, 34, 14, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          } else if (plot.crop && CROP_DEFS[plot.crop].needsWater && !r.watered) {
+            const pulse = 0.45 + 0.35 * Math.sin(this.runClock * 3);
+            ctx.save();
+            ctx.globalAlpha = pulse;
+            blit(ctx, bakeIconWater(), plot.x - 30, plot.y - 52, false, 1);
+            ctx.restore();
+          }
           if (r.watered) blit(ctx, bakeIconWater(), plot.x + 30, plot.y - 52, false, 1);
           break;
         }
