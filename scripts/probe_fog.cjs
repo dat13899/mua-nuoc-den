@@ -211,7 +211,10 @@ async function clearDuskDialogs(page) {
     await sleep(800);
     if (moved) await shot(page, 'fog-3-mistlings'); else fail('khong tim duoc Bong Suong de chup');
 
-    // --- 3. Cho Truy Dau: hien hinh o 400 trong suong, khong hien o 400 khi het suong.
+    // --- 3. Cho Truy Dau: hien hinh o 400 trong suong (tam 450), khong
+    // hien o 400 khi het suong (tam 300). Tin hieu RIENG cua cho la
+    // dogRevealCd nhay len 10 khi sua bao — den pin/tan cong cung hien
+    // hinh Bong Suong (mistRevealedT) nen khong dung no de chung minh.
     await clearAllDialogs(page);
     await page.evaluate(() => {
       // Don sach Bong Suong suong de khoi nhieu phep thu.
@@ -229,45 +232,45 @@ async function clearDuskDialogs(page) {
       z.y = d.y + (dy / dist) * 400;
       return z.id;
     });
+    // Cho doi cho sua bao: tra ve {barked, dist} luc sua (dist = khoang
+    // cach cho-Bong Suong luc do), hoac {barked:false} khi het gio.
+    async function waitDogBark(timeoutMs) {
+      const t0 = Date.now();
+      while (Date.now() - t0 < timeoutMs) {
+        const s = await page.evaluate((id) => {
+          const g = window.game;
+          const z = g.zombies.find((q) => q.id === id);
+          return {
+            barked: g.dogRevealCd > 8,
+            dist: z && !z.isDead ? Math.round(Math.hypot(z.x - g.dog.x, z.y - g.dog.y)) : -1,
+            gone: !z || z.isDead,
+          };
+        }, testId);
+        if (s.barked) return s;
+        if (s.gone) return { barked: false, gone: true };
+        await sleep(200);
+      }
+      return { barked: false, timeout: true };
+    }
     if (testId < 0) fail('khong spawn duoc Bong Suong thu');
     else {
-      const revealed = await waitFor(page, (id) => {
-        const z = window.game.zombies.find((q) => q.id === id);
-        return !!z && z.mistRevealedT > 0;
-      }, 10000, 'cho hien hinh Bong Suong o 400 trong suong', testId);
-      if (revealed) {
-        ok('cho Truy Dau hien hinh Bong Suong o 400 trong suong (tam 450)');
+      const bark = await waitDogBark(10000);
+      if (bark.barked) {
+        ok(`cho Truy Dau sua bao Bong Suong o ${bark.dist} trong suong (tam 450)`);
         await shot(page, 'fog-6-dog-reveal');
-      }
+      } else fail('cho khong sua bao Bong Suong o 400 trong suong');
       // Doi chung: het suong thi 400 nam ngoai tam 300. Bong Suong tu di
-      // bo lai gan nen chi FAIL neu no bi hien hinh khi con ngoai 300;
-      // hien hinh sau khi da di vao trong 300 la dung.
+      // bo lai gan nen chi FAIL neu cho sua khi no con ngoai 300.
       await page.evaluate((id) => {
         const z = window.game.zombies.find((q) => q.id === id);
         if (z) { z.mistRevealedT = 0; }
         window.game.fogDay = -1;
         window.game.dogRevealCd = 0;
       }, testId);
-      let controlOk = false;
-      let controlNote = '';
-      for (let k = 0; k < 15; k++) {
-        await sleep(200);
-        const s = await page.evaluate((id) => {
-          const g = window.game;
-          const z = g.zombies.find((q) => q.id === id);
-          if (!z || z.isDead) return { gone: true };
-          return { revealed: z.mistRevealedT > 0, dist: Math.hypot(z.x - g.dog.x, z.y - g.dog.y) };
-        }, testId);
-        if (s.gone) { controlNote = 'Bong Suong thu da chet/bien mat truoc khi kiem tra'; controlOk = true; break; }
-        if (s.revealed) {
-          if (s.dist <= 300) { controlNote = `hien hinh khi da di vao ${Math.round(s.dist)} (trong tam 300) — dung`; controlOk = true; }
-          else { controlNote = `hien hinh o ${Math.round(s.dist)} (> 300) — sai`; controlOk = false; }
-          break;
-        }
-        if (k === 14) { controlNote = 'sau 3s van an ngoai 300 — dung'; controlOk = true; }
-      }
-      if (controlOk) ok(`het suong: ${controlNote}`);
-      else fail(`het suong: ${controlNote}`);
+      const bark2 = await waitDogBark(4000);
+      if (!bark2.barked) ok('het suong: cho khong sua bao Bong Suong ngoai 300 sau 4s');
+      else if (bark2.dist <= 300) ok(`het suong: cho sua khi Bong Suong da di vao ${bark2.dist} (trong tam 300) — dung`);
+      else fail(`het suong: cho sua bao o ${bark2.dist} (> 300) — sai`);
       // Bat lai suong cho cac buoc sau.
       await page.evaluate(() => { window.game.debugForceFog(); window.game.dayCycle.time01 = 0.02; });
       await sleep(1500);
