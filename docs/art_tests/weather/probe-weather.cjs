@@ -173,7 +173,7 @@ async function main() {
     const surgeOn = await ev(() => ({ surge: +window.game.terrain.delta.rainSurge.toFixed(4), waterLine: +window.game.terrain.delta.waterLine.toFixed(3), intensity: +window.game.weather.intensity.toFixed(2) }));
     record('T4a rainSurge ~0.05 khi mưa to', surgeOn.surge > 0.045 && surgeOn.surge <= 0.051, surgeOn);
     await ev(() => window.game.weather.force(0));
-    await waitFor(async () => (await ev(() => window.game.terrain.delta.rainSurge)) < 0.006, 40000, 'rainSurge < 0.006');
+    await waitFor(async () => (await ev(() => window.game.terrain.delta.rainSurge)) < 0.004, 40000, 'rainSurge < 0.004');
     const surgeOff = await ev(() => ({ surge: +window.game.terrain.delta.rainSurge.toFixed(4), waterLine: +window.game.terrain.delta.waterLine.toFixed(3), intensity: +window.game.weather.intensity.toFixed(2) }));
     record('T4b rainSurge ~0 khi hết mưa', surgeOff.surge < 0.006, surgeOff);
 
@@ -265,19 +265,15 @@ async function main() {
     const fpsWet = await measureFps(5);
     record('T9 hiệu năng: fps mưa không tụt quá 25% so với khô (headless, tương đối)', fpsWet >= fpsDry * 0.75, { fpsDry, fpsWet });
 
-    // ---- T10: codex ghi câu mưa ----
-    const t10 = await ev(() => {
-      const g = window.game;
-      const muddy = g.zombies.find((z) => z.type === 'MUDDY');
-      return muddy ? null : 'no muddy spawned';
-    });
+    // ---- T10: codex ghi câu mưa (spawn moi — quai cu co the chet truoc do) ----
+    await spawnOnLand('MUDDY');
+    await sleep(500);
     const codexHasRain = await ev(() => {
-      // Doc truc tiep tu module? Khong — kiem qua zombie da spawn: description nam trong config.
       const g = window.game;
       const z = g.zombies.find((zz) => zz.type === 'MUDDY');
       return z ? String(z.config.description ?? '').includes('mưa') : false;
     });
-    record('T10 codex Kẻ Bùn ghi câu mưa', codexHasRain === true, { codexHasRain, note: t10 });
+    record('T10 codex Kẻ Bùn ghi câu mưa', codexHasRain === true, { codexHasRain });
 
     const passed = results.filter((r) => r.pass).length;
     log(`probe-weather: ${passed}/${results.length} PASS`);
