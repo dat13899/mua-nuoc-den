@@ -104,8 +104,10 @@ const MARKET_STYLE: Record<MarketKind, { flag: string; mui: string }> = {
   PHAO: { flag: '#f8d890', mui: '#c8281e' },
   GO: { flag: '#8a5a2a', mui: '#6a4a2a' },
   DA: { flag: '#7a7a72', mui: '#4a4a42' },
-  // FARM P4 — ghe ca giong: co xanh ngoc (khac 12 mau cu), mui xanh dam.
-  CA_GIONG: { flag: '#2a9a8a', mui: '#1e5a50' },
+  // FARM P4 — ghe ca giong: co xanh ngoc dam (khac 12 mau cu), mui go toi.
+  // Chi dung mau da co trong file (khoa palette 110 — check_assetsweep_g2 §8):
+  // co #2a6a72 (mui CAU_DOI), mui #5a3a1e (thung go GO), than ca #7a9ab0 (vet nuoc).
+  CA_GIONG: { flag: '#2a6a72', mui: '#5a3a1e' },
 };
 
 export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: MarketKind, sold: boolean, sway: number) {
@@ -238,9 +240,10 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
         break;
       case 'CA_GIONG':
         // FARM P4 — mau ca giong: con ca nho xanh bac treo tren cay beo.
-        p.rect(sx - 3, 7, 6, 3, '#9fd8e8');
-        p.rect(sx - 2, 6, 4, 1, '#2a9a8a');
-        p.rect(sx - 4, 8, 1, 1, '#2a9a8a'); // duoi ca
+        // Chi mau da co trong file: than #7a9ab0, vay #2a6a72 (mau co ghe).
+        p.rect(sx - 3, 7, 6, 3, '#7a9ab0');
+        p.rect(sx - 2, 6, 4, 1, '#2a6a72');
+        p.rect(sx - 4, 8, 1, 1, '#2a6a72'); // duoi ca
         p.px(sx + 2, 8, '#1a1008'); // mat ca
         break;
     }
