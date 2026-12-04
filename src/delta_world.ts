@@ -183,6 +183,10 @@ export class DeltaWorld {
   floodBoost: number = 0;
   /** Extra water level from a flash flood (negative while the river drains before the wave) */
   surge: number = 0;
+  /** Y tuong 2 (mua): nuoc dang them khi mua to — Game truot theo
+   *  weather.intensity moi khung (toi da +0,05 o mua to = ~1/6 bien trieu
+   *  0,31). Rieng biet voi `surge` (lu dot xuat) de khong danh nhau. */
+  rainSurge: number = 0;
   /** Sluice floods: water raised locally around an open cống, falling off toward the edge of the zone */
   floodZones: { x: number; y: number; r: number; amount: number; level: number }[] = [];
   /** Force the water mask to redraw (a flood zone changed) */
@@ -478,7 +482,7 @@ export class DeltaWorld {
     // muc nuoc nhay theo bac, khong troi lien tuc. floodBoost/surge van cong
     // vao muc bac (chi doi o su kien roi rac: sang dem, lu, mo cong).
     const stage = this.tide < TIDE_STAGE_CUTS[0] ? 0 : this.tide < TIDE_STAGE_CUTS[1] ? 1 : this.tide < TIDE_STAGE_CUTS[2] ? 2 : 3;
-    const line = LOW_WATER + (stage / (TIDE_STAGES - 1)) * (TIDE_RANGE + this.floodBoost) + this.surge;
+    const line = LOW_WATER + (stage / (TIDE_STAGES - 1)) * (TIDE_RANGE + this.floodBoost) + this.surge + this.rainSurge;
     // P7-2: lan setTime dau tien (mo run/load): nuoc tu khoi dong cung muc voi
     // nuoc mo, khong lag (khong thi ao "day len" ngay sau khi vao run).
     if (this.firstSetTime) {

@@ -10071,6 +10071,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.glCompositor.nightAmount = Math.min(1, darkness / 0.62);
     this.chemistry.rain = storm;
     this.sound.rainLevel = storm;
+    // Y tuong 2 (mua): nuoc dang theo mua — truot muc nuoc them len toi
+    // +0,05 o mua to, rut ve 0 khi het mua (setTime cong rainSurge vao
+    // stageLine; mat nuoc chi ve lai khi vuot nguong 0,0025 nen khong ton
+    // ve lai lien tuc). Truot cham (~4s) de nuoc len tu tu theo con mua.
+    if (this.terrain.delta) {
+      const d = this.terrain.delta;
+      const targetSurge = storm * 0.05;
+      d.rainSurge += (targetSurge - d.rainSurge) * Math.min(1, dt * 0.25);
+      if (Math.abs(d.rainSurge - targetSurge) < 0.0005) d.rainSurge = targetSurge;
+    }
     if (this.terrain.delta && this.dayCycle.isNight) {
       if (this.nightOmens.event === 'SUONG') this.lighting.ambientDarkness = Math.min(0.9, this.lighting.ambientDarkness + 0.12);
       // Y tuong 2 (mua): mua to ban dem toi them chut nua (tren muc
