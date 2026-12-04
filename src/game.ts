@@ -13064,8 +13064,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           p.cash += c;
           this.particles.spawnFloatingText(`Mực đào được cái bóp cũ · +$${c}`, p.x, p.y - 50, '#f0d8a0', 12);
         } else if (r < 0.7) {
-          this.meta.data.meta.hon += 2;
-          this.honEarnedRun += 2;
+          // Y tuong 6 — Dao Boi: qua addHon duy nhat (luat 10.9: chi 1 cho cong meta.hon).
+          this.addHon(2, 'dig');
           this.particles.spawnFloatingText('Mực đào được viên đá lạ · +2 Hồn', p.x, p.y - 50, '#c084fc', 12);
         } else {
           this.player.addCommonAmmo(10);
@@ -22229,7 +22229,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
    * (thuong 1, manh 5, boss 20) qua honForKill roi moi goi day. _source chi de
    * doc duoc nguon o cho goi (khong doi luat).
    */
-  private addHon(n: number, _source: 'kill' | 'dawn' | 'level' | 'king' | 'poi'): void {
+  private addHon(n: number, _source: 'kill' | 'dawn' | 'level' | 'king' | 'poi' | 'dig'): void {
     if (n <= 0) return;
     this.meta.data.meta.hon += n;
     this.honEarnedRun += n;

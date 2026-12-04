@@ -8,9 +8,10 @@ const game = fs.readFileSync(root + 'src/game.ts', 'utf8');
 
 // Audit 10.9: 1 ham addHon duy nhat cong Hon (ha quai + qua dem an toan + H6: len cap 5
 // + F#5 Audit 5: thuong thay the khi het bua o Vua Hoi Ma — nguon 'king'
-// + Huong C phase 3: thuong POI BOAT +20 Hon — nguon 'poi', van qua addHon duy nhat).
+// + Huong C phase 3: thuong POI BOAT +20 Hon — nguon 'poi', van qua addHon duy nhat
+// + Y tuong 6: cho Muc dao duoc 2 Hon — nguon 'dig', van qua addHon duy nhat).
 assert.ok(
-  game.includes("private addHon(n: number, _source: 'kill' | 'dawn' | 'level' | 'king' | 'poi'): void"),
+  game.includes("private addHon(n: number, _source: 'kill' | 'dawn' | 'level' | 'king' | 'poi' | 'dig'): void"),
   '10.9: game.ts thieu ham addHon(n, source)',
 );
 assert.ok(game.includes('this.addHon(honGot, \'kill\')'), '10.9: ha quai phai goi addHon(honGot, kill)');
