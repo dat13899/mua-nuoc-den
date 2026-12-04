@@ -195,6 +195,23 @@ export function maxPlotsForUnlocks(unlocks: readonly FarmUnlockId[]): number {
   if (unlocks.includes('N0')) return 2;
   return 0;
 }
+/** Cay nao duoc gieo theo quest da xong (P2 — plan muc 5.2 chi ghi ro
+ *  LUA <- N0, RAU <- N1; CU la cay co ban nen mo cung dot RAU (N1), OT la
+ *  gia vi nau ca kho nen mo cung bep nau (N4). P5 dieu chinh neu quest
+ *  chot khac — chi sua 1 cho nay). */
+export function cropUnlocked(crop: FarmCropId, unlocks: readonly FarmUnlockId[]): boolean {
+  if (crop === 'LUA') return unlocks.includes('N0');
+  if (crop === 'RAU' || crop === 'CU') return unlocks.includes('N1');
+  return unlocks.includes('N4');
+}
+export function unlockedCrops(unlocks: readonly FarmUnlockId[]): FarmCropId[] {
+  return FARM_CROP_IDS.filter((c) => cropUnlocked(c, unlocks));
+}
+export function cropUnlockQuest(crop: FarmCropId): FarmUnlockId {
+  if (crop === 'LUA') return 'N0';
+  if (crop === 'RAU' || crop === 'CU') return 'N1';
+  return 'N4';
+}
 export function coopUnlocked(kind: FarmCoopKind, unlocks: readonly FarmUnlockId[]): boolean {
   if (kind === 'GA') return unlocks.includes('N2');
   if (kind === 'VIT') return unlocks.includes('N6');
@@ -402,6 +419,34 @@ export function damageCoop(coop: FarmCoop, dmg: number): FarmCoop {
 }
 export function isCoopBroken(coop: FarmCoop): boolean {
   return coop.hp <= 0;
+}
+
+// ------------------------------------------------------------------ nong dan cham ho (plan muc 1.3, P2)
+// Thuan: chon viec cho NONG_DAN lam moi sang — tuoi truoc, thu sau, toi
+// da FARMER_PLOTS_PER_DAY o/nong dan. Game thi hanh (tuoi/thu vao kho)
+// + cong XP. Luu y: khong tuoi o chin (phi viec), khong tuoi o lua
+// (tu lon), khong tuoi o da tuoi hom nay.
+export interface FarmerCareTask {
+  plot: FarmPlot;
+  kind: 'water' | 'harvest';
+}
+export function farmerCarePlan(plots: readonly FarmPlot[], farmDay: number, farmerCount: number): FarmerCareTask[] {
+  const budget = Math.max(0, farmerCount) * FARMER_PLOTS_PER_DAY;
+  const tasks: FarmerCareTask[] = [];
+  for (const plot of plots) {
+    if (tasks.length >= budget) break;
+    if (!plot.crop) continue;
+    if (isCropRipe(plot, farmDay)) continue;
+    if (!CROP_DEFS[plot.crop].needsWater) continue;
+    if (plot.wateredDay === farmDay) continue;
+    tasks.push({ plot, kind: 'water' });
+  }
+  for (const plot of plots) {
+    if (tasks.length >= budget) break;
+    if (!plot.crop || !isCropRipe(plot, farmDay)) continue;
+    tasks.push({ plot, kind: 'harvest' });
+  }
+  return tasks;
 }
 
 // ------------------------------------------------------------------ binh minh: lon theo ngay (tinh o dawnRebuild)
