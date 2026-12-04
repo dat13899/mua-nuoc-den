@@ -627,11 +627,11 @@ export interface PoiPlot {
 // map ve VUON_LANG se an mat tran 3 cua ao bay/thung ong + day gia tri lang).
 
 /** Id quest mo khoa farm (chuoi N0..N9, xem plan muc 5) */
-export type FarmUnlockId = 'N0' | 'N1' | 'N2' | 'N3' | 'N4' | 'N5' | 'N6' | 'N7' | 'N8' | 'N9';
+export type FarmUnlockId = 'N0' | 'N1' | 'N2' | 'N3' | 'N4' | 'N5' | 'N6' | 'N7' | 'N8' | 'N9' | 'NBI';
 /** Loai thuc the farm dat tren grid san lang (placeMode, tra tien luc xac nhan) */
 export type FarmKind = 'RUONG' | 'AO_NUOI' | 'CHUONG_GA' | 'CHUONG_VIT' | 'CHUONG_TRAU' | 'BEP_NAU';
 /** 4 loai cay farm (plan muc 1.2) */
-export type FarmCropId = 'LUA' | 'RAU' | 'CU' | 'OT';
+export type FarmCropId = 'LUA' | 'RAU' | 'CU' | 'OT' | 'BI';
 /** 4 loai ca farm (plan muc 3.2) */
 export type FarmFishId = 'RO' | 'TRA' | 'TRE' | 'LOC';
 /** 3 loai chuong farm */
@@ -711,6 +711,10 @@ export interface FarmSaveData {
    *  gieo/tha tinh theo so nay, khong theo nightNumber (neu khong cay "tre
    *  lai" khi run moi). */
   farmDay?: number;
+  /** IDEA-MERCHANT — da mua hat giong bi do o thuong nhan lang thang (mo
+   *  cay BI vinh vien, khong qua quest N). Luu rieng khoi unlocks vi
+   *  normalizeFarmSave loc unlocks theo FARM_UNLOCK_IDS (N0..N9). */
+  biUnlocked?: boolean;
 }
 
 /** Khoi luu lang: cong trinh + dan + cap lang + tai nguyen xay dung + kho do */

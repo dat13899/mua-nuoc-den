@@ -186,6 +186,44 @@ export function bakeCropOt(stage: CropStage): Baked {
   });
 }
 
+// ------------------------------------------------------------------ 4b. BI DO
+// IDEA-MERCHANT — hat giong hiem chi mua o thuong nhan: day leo bo rong +
+// 2 qua bi vang to (nhin la biet chin tu xa). Chi mau da co trong file
+// (GOLD/WOOD_D + P.leaf/P.weed/P.khanLight), 0 mau moi.
+export function bakeCropBi(stage: CropStage): Baked {
+  return bake(`farmBi|${stage}`, 64, 64, 32, 61, (p) => {
+    soil(p);
+    if (stage === 0) {
+      for (const x of [20, 44]) {
+        p.line(x, 50, x, 44, P.leaf);
+        p.ellipse(x - 4, 42, 3, 3, P.leaf);
+        p.ellipse(x + 4, 42, 3, 3, P.weed);
+      }
+    } else if (stage === 1) {
+      // Day leo bo rong + hoa vang
+      for (const [x, y, r, c] of [[14, 44, 7, P.leaf], [26, 47, 6, P.weed], [38, 44, 7, P.weed], [50, 47, 6, P.leaf]] as const)
+        p.ellipse(x, y, r, r, c);
+      p.line(14, 44, 50, 44, P.weed);
+      for (const [x, y] of [[20, 36], [32, 33], [44, 36]] as const) {
+        p.rect(x, y, 3, 3, GOLD);
+        p.px(x + 1, y + 1, P.lanternSoft);
+      }
+    } else {
+      // 2 qua bi vang to, gan doc + cuong xanh
+      for (const [x, y, r, c] of [[12, 44, 6, P.leaf], [52, 44, 6, P.weed], [32, 47, 7, P.leaf]] as const)
+        p.ellipse(x, y, r, r, c);
+      for (const [cx, cy, r] of [[22, 40, 8], [44, 40, 8]] as const) {
+        p.ellipse(cx, cy, r, r - 1, GOLD);
+        p.line(cx, cy - r + 1, cx, cy + r - 2, WOOD_D); // gan doc giua qua
+        p.line(cx - 4, cy - r + 3, cx - 4, cy + r - 3, WOOD_D);
+        p.line(cx + 4, cy - r + 3, cx + 4, cy + r - 3, WOOD_D);
+        p.px(cx - 2, cy - 4, P.lanternSoft); // anh sang tren vo bi
+        p.line(cx, cy - r - 2, cx, cy - r, P.leaf); // cuong
+      }
+    }
+  });
+}
+
 // ------------------------------------------------------------------ 5. CHUONG GA
 // Vach nan tre dung + mai rom xoe rong (mau that ref-chuong-ga.jpg), ga truoc san.
 export function bakePenGa(): Baked {

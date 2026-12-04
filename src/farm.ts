@@ -47,7 +47,7 @@ import type {
 // ------------------------------------------------------------------ id mo khoa
 export const FARM_UNLOCK_IDS: FarmUnlockId[] = ['N0', 'N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'N9'];
 export const FARM_KINDS = ['RUONG', 'AO_NUOI', 'CHUONG_GA', 'CHUONG_VIT', 'CHUONG_TRAU', 'BEP_NAU'] as const;
-export const FARM_CROP_IDS: FarmCropId[] = ['LUA', 'RAU', 'CU', 'OT'];
+export const FARM_CROP_IDS: FarmCropId[] = ['LUA', 'RAU', 'CU', 'OT', 'BI'];
 export const FARM_FISH_IDS: FarmFishId[] = ['RO', 'TRA', 'TRE', 'LOC'];
 export const FARM_COOP_KINDS: FarmCoopKind[] = ['GA', 'VIT', 'TRAU'];
 
@@ -136,6 +136,7 @@ export const FARM_SELL_GOODS: FarmSellGood[] = [
   { key: 'RAU', label: 'Rau muống', price: 3, source: 'stored' },
   { key: 'CU', label: 'Khoai lang', price: 8, source: 'stored' },
   { key: 'OT', label: 'Ớt hiểm', price: 5, source: 'stored' },
+  { key: 'BI', label: 'Bí đỏ', price: 14, source: 'stored' },
   { key: 'CA', label: 'Thịt cá', price: 10, source: 'stored' },
   { key: 'TRUNG', label: 'Trứng', price: 4, source: 'pantry' },
 ];
@@ -167,6 +168,11 @@ export const CROP_DEFS: Record<FarmCropId, CropDef> = {
   RAU: { id: 'RAU', name: 'Rau muống', days: 2, yield: 3, yieldKey: 'RAU', sellPrice: 3, needsWater: true, spriteFn: 'bakeCropRau' },
   CU: { id: 'CU', name: 'Khoai lang', days: 3, yield: 3, yieldKey: 'CU', sellPrice: 8, needsWater: true, spriteFn: 'bakeCropKhoai' },
   OT: { id: 'OT', name: 'Ớt hiểm', days: 4, yield: 4, yieldKey: 'OT', sellPrice: 5, needsWater: true, spriteFn: 'bakeCropOt' },
+  // IDEA-MERCHANT — Bi do: hat giong hiem chi mua o thuong nhan lang thang
+  // ($250, mo vinh vien qua co biUnlocked, khong qua quest N). 5 ngay, 2
+  // trai x $14 = $28/vu/o (~$5,6/ngay — ngang OT/LUA, duoi CU, khong pha
+  // kinh te vi tranh o ruong voi 4 cay cu).
+  BI: { id: 'BI', name: 'Bí đỏ', days: 5, yield: 2, yieldKey: 'BI', sellPrice: 14, needsWater: true, spriteFn: 'bakeCropBi' },
 };
 
 // ------------------------------------------------------------------ bang ca (plan muc 3.2)
@@ -302,6 +308,9 @@ export function maxPlotsForUnlocks(unlocks: readonly FarmUnlockId[]): number {
 export function cropUnlocked(crop: FarmCropId, unlocks: readonly FarmUnlockId[]): boolean {
   if (crop === 'LUA') return unlocks.includes('N0');
   if (crop === 'RAU' || crop === 'CU') return unlocks.includes('N1');
+  // IDEA-MERCHANT — BI mo qua co biUnlocked (game.ts farmUnlocksOpen tu
+  // them 'NBI' vao danh sach luc chay, khong luu vao unlocks).
+  if (crop === 'BI') return unlocks.includes('NBI');
   return unlocks.includes('N4');
 }
 export function unlockedCrops(unlocks: readonly FarmUnlockId[]): FarmCropId[] {
@@ -310,6 +319,7 @@ export function unlockedCrops(unlocks: readonly FarmUnlockId[]): FarmCropId[] {
 export function cropUnlockQuest(crop: FarmCropId): FarmUnlockId {
   if (crop === 'LUA') return 'N0';
   if (crop === 'RAU' || crop === 'CU') return 'N1';
+  if (crop === 'BI') return 'NBI';
   return 'N4';
 }
 export function coopUnlocked(kind: FarmCoopKind, unlocks: readonly FarmUnlockId[]): boolean {
@@ -371,6 +381,8 @@ export function normalizeFarmSave(raw: unknown): FarmSaveData {
   const d = defaultFarmSave();
   if (!isRecord(raw)) return d;
   d.unlocks = uniqKnown(raw.unlocks, FARM_UNLOCK_IDS);
+  // IDEA-MERCHANT — co mo hat bi do (luu rieng, khong qua unlocks).
+  d.biUnlocked = raw.biUnlocked === true;
   if (Array.isArray(raw.plots)) {
     const seenCells = new Set<number>();
     for (const p of raw.plots) {
