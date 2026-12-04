@@ -12,14 +12,15 @@ import {
 import { ZombieType } from './types';
 import type { VillagerRole, EliteAffix, BossVariant, SentryTurret } from './types';
 import type { CampfireProp } from './depth_renderer';
-import { footShadow } from './sprite_kit';
+import { footShadow, blit } from './sprite_kit';
+import { bakeCropKhoai, bakeCropOt, bakeCropRau, bakeCropRice, bakeFieldEmpty, bakeIconWater } from './farm_sprites';
 import * as VP from './village_props';
 import * as PS from './plant_sprites';
 import * as BS from './boat_sprites';
 import { renderBanyan, type Banyan } from './banyan';
 import { Village } from './village';
 
-export type TestGroup = 'npc' | 'poi' | 'vat' | 'zom';
+export type TestGroup = 'npc' | 'poi' | 'vat' | 'zom' | 'farm';
 export interface TestDrawApi {
   assets: GameAssets;
   terrain: TestTerrain;
@@ -303,6 +304,16 @@ function buildCatalog(): TestItem[] {
   out.push(item('poi_ruong_muoi', 'poi', 'Ruộng muối', 96, 48, ['idle'], (_a, ctx, x, y) => { VP.drawSaltField(ctx, x, y, 3); }));
   out.push(item('poi_xich_du', 'poi', 'Xích đu', 64, 80, ['idle'], (_a, ctx, x, y, _f, t) => { VP.drawSwing(ctx, x, y, t, false); }));
   out.push(item('poi_vong', 'poi', 'Võng', 80, 40, ['idle'], (_a, ctx, x, y, _f, t) => { VP.drawHammock(ctx, x, y, t, false); }));
+  // Farm P2 — trong trot: o ruong trong + 4 cay x 3 giai doan + giot nuoc.
+  // (P3/P4 them chuong/ao/ca vao cung nhom 'farm'.) Ve qua ham bake that.
+  const CROP_FRAMES = ['mầm', 'non', 'chín'];
+  const cropStage = (f: number): 0 | 1 | 2 => (f <= 0 ? 0 : f >= 2 ? 2 : 1);
+  out.push(item('farm_ruong_trong', 'farm', 'Ô ruộng trống', 64, 64, ['idle'], (_a, ctx, x, y) => { blit(ctx, bakeFieldEmpty(), x, y, false, 1); }));
+  out.push(item('farm_lua', 'farm', 'Lúa (3 ngày, không cần tưới)', 64, 64, CROP_FRAMES, (_a, ctx, x, y, f) => { blit(ctx, bakeCropRice(cropStage(f)), x, y, false, 1); }));
+  out.push(item('farm_rau', 'farm', 'Rau muống (2 ngày, cần tưới)', 64, 64, CROP_FRAMES, (_a, ctx, x, y, f) => { blit(ctx, bakeCropRau(cropStage(f)), x, y, false, 1); }));
+  out.push(item('farm_cu', 'farm', 'Khoai lang (3 ngày, cần tưới)', 64, 64, CROP_FRAMES, (_a, ctx, x, y, f) => { blit(ctx, bakeCropKhoai(cropStage(f)), x, y, false, 1); }));
+  out.push(item('farm_ot', 'farm', 'Ớt hiểm (4 ngày, cần tưới)', 64, 64, CROP_FRAMES, (_a, ctx, x, y, f) => { blit(ctx, bakeCropOt(cropStage(f)), x, y, false, 1); }));
+  out.push(item('farm_icon_nuoc', 'farm', 'Giọt nước (ô đã tưới)', 24, 24, ['idle'], (_a, ctx, x, y) => { blit(ctx, bakeIconWater(), x, y, false, 1); }));
   // Vật thể: nhà, cây, ghe.
   out.push(item('obj_nha_san', 'vat', 'Nhà sàn', 160, 184, ['idle'], (_a, ctx, x, y) => { Village.renderHouse(ctx, x - 78, y, 156, 64, 1); }));
   out.push(item('obj_kho', 'vat', 'Kho', 124, 118, ['idle'], (_a, ctx, x, y) => { Village.renderShed(ctx, x - 60, y, 120, 48, 1); }));
@@ -373,6 +384,7 @@ export const TEST_GROUPS: { id: TestGroup; label: string }[] = [
   { id: 'poi', label: 'POI' },
   { id: 'vat', label: 'Vật thể' },
   { id: 'zom', label: 'Zombie' },
+  { id: 'farm', label: 'Nông trại' },
 ];
 const AFFIX_BY_SUFFIX: Record<string, EliteAffix> = {
   shock: 'SHOCK', blazing: 'BLAZING', armored: 'ARMORED', vampiric: 'VAMPIRIC',

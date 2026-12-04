@@ -15,6 +15,8 @@ import {
   ANIMAL_BUY_PRICE,
   CHICKEN_MEAT_YIELD,
   CROP_DEFS,
+  cropUnlocked,
+  cropUnlockQuest,
   damageCoop,
   defaultFarmSave,
   estimateDailyIncome,
@@ -22,6 +24,7 @@ import {
   FARM_DISH_SELL_ORDER,
   FARM_MARKET_PRICES,
   FARM_SPRITE_FNS,
+  farmerCarePlan,
   FISH_DEFS,
   fishUnlocked,
   harvestPlot,
@@ -38,6 +41,7 @@ import {
   recipesUnlocked,
   takeCoopEggs,
   totalFarmBuildCost,
+  unlockedCrops,
 } from '../src/farm.ts';
 import { defaultVillageSave, normalizeVillageSave } from '../src/bigupdate.ts';
 import type { FarmPlot, FarmSaveData } from '../src/types.ts';
@@ -507,6 +511,95 @@ function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed
   assert.equal(bad.kitchen, null, 'bep cell am ve null');
   assert.deepEqual(bad.recipes, ['Canh rau'], 'loc recipes: bo mon la + trung lap');
   assert.equal(bad.farmDay, 0, 'farmDay am ve 0');
+}
+
+// --- 11. P2 trong trot: mo cay + nong dan cham ho + giam nat + cay ---
+{
+  // 11a. Cay mo theo quest: LUA <- N0, RAU/CU <- N1, OT <- N4 (P2 gia dinh, xem farm.ts).
+  assert.deepEqual(unlockedCrops([]), [], 'chua quest: khong cay nao mo');
+  assert.deepEqual(unlockedCrops(['N0']), ['LUA'], 'N0: chi mo Lua');
+  assert.deepEqual(unlockedCrops(['N0', 'N1']), ['LUA', 'RAU', 'CU'], 'N1: them Rau + Cu');
+  assert.deepEqual(unlockedCrops(['N0', 'N1', 'N4']), ['LUA', 'RAU', 'CU', 'OT'], 'N4: mo Ot');
+  assert.equal(cropUnlocked('OT', ['N0', 'N1']), false, 'Ot chua mo khi chi co N0/N1');
+  assert.equal(cropUnlockQuest('LUA'), 'N0', 'khoa Lua ghi N0');
+  assert.equal(cropUnlockQuest('OT'), 'N4', 'khoa Ot ghi N4');
+
+  // 11b. farmerCarePlan: tuoi truoc, thu sau, toi da 2 o/nong dan/ngay.
+  const mk = (cell: number, crop: FarmPlot['crop'], plantedDay: number, wateredDay: number): FarmPlot =>
+    ({ x: cell * 96, y: 700, cell, crop, plantedDay, wateredDay });
+  const day = 10;
+  const plots = [
+    mk(0, 'RAU', 10, -1), // can tuoi
+    mk(1, 'RAU', 10, 10), // da tuoi hom nay
+    mk(2, 'LUA', 10, -1), // lua tu lon, khong tuoi
+    mk(3, 'OT', 6, 9), // chin (tuoi 4/4 ngay) — chi thu, khong tuoi
+    mk(4, 'CU', 10, -1), // can tuoi
+  ];
+  const t1 = farmerCarePlan(plots, day, 1);
+  assert.deepEqual(t1.map((t) => [t.plot.cell, t.kind]), [[0, 'water'], [4, 'water']], '1 nong dan: tuoi 2 o can tuoi, khong dong vao o chin');
+  const t2 = farmerCarePlan(plots, day, 2);
+  assert.deepEqual(t2.map((t) => [t.plot.cell, t.kind]), [[0, 'water'], [4, 'water'], [3, 'harvest']], '2 nong dan: tuoi xong moi thu o chin');
+  assert.deepEqual(farmerCarePlan(plots, day, 0), [], '0 nong dan: khong viec');
+  assert.deepEqual(farmerCarePlan([], day, 3), [], 'khong co ruong: khong viec');
+
+  // 11c. Zombie giam nat: o co cay -> trong, o khac khong sao; log dem dung.
+  let f = defaultFarmSave();
+  f.plots = [mk(0, 'LUA', 0, -1), mk(1, 'RAU', 0, 0)];
+  f.farmDay = 2;
+  const tr = advanceFarmDay(f, { trampledCells: [0] });
+  assert.equal(tr.farm.plots![0].crop, null, 'o bi giam: cay mat, ve trong');
+  assert.equal(tr.farm.plots![1].crop, 'RAU', 'o khong bi giam: cay con nguyen');
+  assert.equal(tr.log.plotsTrampled, 1, 'log giam nat dem dung 1 o');
+  assert.equal(tr.farm.farmDay, 3, 'farmDay tang sau binh minh ke ca khi co giam nat');
+
+  // 11d. Trau cay (phia ruong): plowPlot -1 plantedDay = +1 tuoi = +1 giai doan.
+  // plowPlot thuan khong chan goi 2 lan — gioi han 1 o/ngay nam o game.ts (farmPlowedCells).
+  const plowed = plowPlot(mk(5, 'LUA', 5, -1));
+  assert.equal(plowed.plantedDay, 4, 'cay 1 lan: plantedDay -1 (tuoi +1)');
+  assert.equal(plowPlot(plowed).plantedDay, 3, 'plowPlot thuan goi 2 lan thi -2 (game phai chan)');
+
+  // 11e. Sim 10 ngay: 8 o (2 LUA/2 RAU/2 CU/2 OT), nguoi choi KHONG tuoi,
+  // 1 nong dan cham 2 o/ngay, thu + gieo lai ngay. Lua tu lon nen thu duoc
+  // deu; rau/cu/ot chi lon khi nong dan tuoi kip.
+  let sim = defaultFarmSave();
+  sim.unlocks = ['N0', 'N1', 'N4'];
+  const crops: FarmPlot['crop'][] = ['LUA', 'LUA', 'RAU', 'RAU', 'CU', 'CU', 'OT', 'OT'];
+  sim.plots = crops.map((crop, i) => mk(i, crop, 0, -1));
+  sim.farmDay = 0;
+  const got: Record<string, number> = {};
+  for (let d = 0; d < 10; d++) {
+    const res = advanceFarmDay(sim, {});
+    sim = res.farm;
+    // Nong dan lam truoc khi nguoi choi gieo lai (thu o chin truoc da).
+    for (const task of farmerCarePlan(sim.plots!, sim.farmDay, 1)) {
+      const p = sim.plots!.find((x) => x.cell === task.plot.cell)!;
+      if (task.kind === 'water') p.wateredDay = sim.farmDay;
+      else {
+        const h = harvestPlot(p, sim.farmDay);
+        assert.ok(h, 'o chin nong dan thu phai co san luong');
+        got[h!.key] = (got[h!.key] ?? 0) + h!.n;
+        Object.assign(p, h!.plot);
+        p.crop = crops[p.cell]; // gieo lai ngay loai cu
+        p.plantedDay = sim.farmDay;
+        p.wateredDay = -1;
+      }
+    }
+    // Nguoi choi thu not o chin con lai (khong gioi han luot/ngay).
+    for (const p of sim.plots!) {
+      if (!isCropRipe(p, sim.farmDay)) continue;
+      const h = harvestPlot(p, sim.farmDay);
+      assert.ok(h, 'o chin nguoi choi thu phai co san luong');
+      got[h!.key] = (got[h!.key] ?? 0) + h!.n;
+      Object.assign(p, h!.plot);
+      p.crop = crops[p.cell];
+      p.plantedDay = sim.farmDay;
+      p.wateredDay = -1;
+    }
+  }
+  assert.equal(sim.farmDay, 10, 'sim 10 ngay: farmDay = 10');
+  assert.ok((got.GAO ?? 0) >= 8, `lua tu lon: 10 ngay phai thu >= 8 GAO (co ${got.GAO ?? 0})`);
+  assert.ok((got.RAU ?? 0) + (got.CU ?? 0) + (got.OT ?? 0) > 0, 'nong dan tuoi kip: rau/cu/ot co thu hoach');
+  assert.ok(sim.plots!.every((p) => p.crop !== null), 'sim: gieo lai ngay nen khong o nao trong');
 }
 
 console.log('farm OK');
