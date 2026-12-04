@@ -977,6 +977,13 @@ export class Game {
   private lionPos: { x: number; y: number } | null = null;
   /** Vong 19 — cai thien A: Muc sua bao truoc khi Nguoi Chim toi gan lang ban dem (hoi sau moi sua lai) */
   private warnBarkT = 0;
+  /** Y tuong 6 — Can Giu: hoi chieu giu quai (8s) sau moi lan giu */
+  private dogHoldCd = 0;
+  /** Y tuong 6 — Truy Dau: hoi chieu sua bao Bong Suong (10s) */
+  private dogRevealCd = 0;
+  /** Y tuong 6 — HUD chip cho: bottom cua panel vitals DOM (cache 30 khung) */
+  private dogVitalsBottom = 116;
+  private dogVitalsTick = 0;
   /** Vong 19 — cai thien B: het dan hoan toan thi bao ro (hoi sau moi bao lai) */
   private dryFireT = 0;
   /** Vong 10 — ghe don ca tai tu tren song: toi ghe ghe ben, E ngoi nghe thi ca lang bot so, dan quan dem do ban chuan hon */
@@ -3233,6 +3240,8 @@ export class Game {
       }
       this.dog.petToday = false;
       this.dog.fedToday = false;
+      // Y tuong 6 — Dao Boi: qua ngay moi thi cho duoc dao lai 2 lan
+      this.dog.digsToday = 0;
       this.dawnRebuild();
       if (this.vowHpTaken > 0) {
         this.player.maxHealth += this.vowHpTaken;
@@ -5975,6 +5984,8 @@ export class Game {
     this.produceBoat = null;
     this.produceSoldDay = -1;
     this.warnBarkT = 0;
+    this.dogHoldCd = 0;
+    this.dogRevealCd = 0;
     this.dryFireT = 0;
     this.fpsCounter.reset();
     this.cinemaT = 0;
@@ -6337,6 +6348,8 @@ export class Game {
     this.dog.rogueBiteMult = dogUp.includes('MUC_CAN_MANH') ? 1.5 : 1;
     this.dog.rogueSpeedMult = dogUp.includes('MUC_CHAY_NHANH') ? 1.25 : 1;
     this.dog.guardVillage = dogUp.includes('MUC_GIU_NHA');
+    // Y tuong 6 — Dao Boi: cho biet no co ky nang dao khong (dung o FETCH)
+    this.dog.digSkill = dogUp.includes('MUC_DAO_BOI');
     this.camera.snapTo(startX, startY);
 
     this.zombies = [];
@@ -10890,6 +10903,27 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.sound.playBark();
       this.particles.spawnFloatingText(stay ? 'Mực, ngồi đây giữ chỗ!' : 'Mực, lại đây!', this.player.x, this.player.y - 50, '#f0d8a0', 12);
     }
+    // Y tuong 6: Shift+Y — sai Muc tan cong quai gan nhat (320 quanh nguoi
+    // choi). Ban ngay cho thuong khong tu ruot quai nen lenh nay la cach duy
+    // nhat sai no can ban ngay; ban dem thi doi muc tieu ve quai do.
+    if (this.input.consumeDogAttack() && this.terrain.delta && this.dog.state !== 'DAZED') {
+      let best: Zombie | null = null;
+      let bd = 320 * 320;
+      for (const z of this.zombies) {
+        if (z.isDead || z.emergeTimer > 0) continue;
+        const d = (z.x - this.player.x) ** 2 + (z.y - this.player.y) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = z;
+        }
+      }
+      if (best && this.dog.commandAttack(best)) {
+        this.sound.playBark();
+        this.particles.spawnFloatingText('Mực, cắn nó!', this.player.x, this.player.y - 50, '#f0d8a0', 12);
+      } else if (!best) {
+        this.particles.spawnFloatingText('Mực nhìn quanh, chẳng thấy gì...', this.player.x, this.player.y - 50, '#f0d8a0', 12);
+      }
+    }
     const clicked = this.input.consumeClick();
     if (this.input.consumeUltimate()) this.tryUseUltimate();
     if (this.input.consumeGrenade()) {
@@ -13017,10 +13051,27 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         hen: this.wildlife.hens.length ? this.wildlife.hens[Math.floor(Math.random() * this.wildlife.hens.length)] : null,
       }
     );
+    // Y tuong 6 — Dao Boi: cho dao thi bung dat o cho dao
+    if (this.dog.digFx) this.particles.spawnDirtBurst(this.dog.digFx.x, this.dog.digFx.y);
     if (this.dog.gift) {
       const r = Math.random();
       const p = this.player;
-      if (r < 0.4) {
+      // Y tuong 6 — Dao Boi: do dao duoc tot hon do tha ve thuong
+      // ($15-30 / 2 Hon / 10 dan — chi 2 lan/ngay nen khong pha kinh te)
+      if (this.dog.giftWasDig) {
+        if (r < 0.4) {
+          const c = 15 + Math.floor(Math.random() * 16);
+          p.cash += c;
+          this.particles.spawnFloatingText(`Mực đào được cái bóp cũ · +$${c}`, p.x, p.y - 50, '#f0d8a0', 12);
+        } else if (r < 0.7) {
+          this.meta.data.meta.hon += 2;
+          this.honEarnedRun += 2;
+          this.particles.spawnFloatingText('Mực đào được viên đá lạ · +2 Hồn', p.x, p.y - 50, '#c084fc', 12);
+        } else {
+          this.player.addCommonAmmo(10);
+          this.particles.spawnFloatingText('Mực đào được hộp đạn cũ · +10 đạn', p.x, p.y - 50, '#f0d8a0', 12);
+        }
+      } else if (r < 0.4) {
         const c = 8 + Math.floor(Math.random() * 18);
         p.cash += c;
         this.particles.spawnFloatingText(`Mực tha về cái bóp rách · +$${c}`, p.x, p.y - 50, '#f0d8a0', 12);
@@ -13045,7 +13096,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (!z.isDead) {
         const ang = Math.atan2(z.y - this.dog.y, z.x - this.dog.x);
         z.takeDamage(this.dog.biteDamage * (this.vow === 'CANH_CHUNG' ? 2 : 1), ang, 140);
-        z.applyStun(0.25);
+        // Y tuong 6 — Can Giu: lan can dau tien sau hoi chieu thi giu quai
+        // tai cho 2,5s (stun co san — quai dung yen, khong danh, nhap nhay
+        // khung bi thuong). Chi khoang che, sat thuong van nhu cu.
+        if (hasRogueDog(this.meta.data.meta, 'MUC_CAN_GIU') && this.dogHoldCd <= 0) {
+          z.applyStun(2.5);
+          this.dogHoldCd = 8;
+          this.particles.spawnFloatingText('Mực giữ chặt!', z.x, z.y - 40, '#f0d8a0', 12);
+        } else {
+          z.applyStun(0.25);
+        }
         // C#16: cho Muc can phai co tieng can (truoc day cam).
         this.sound.playDogBite();
         this.particles.spawnBloodSpurt(z.x, z.y, ang, 5, false);
@@ -13054,6 +13114,19 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     // Vong 19 — cai thien A: Muc sua bao truoc khi Nguoi Chim toi gan lang ban dem
     this.warnBarkT = Math.max(0, this.warnBarkT - dt);
+    this.dogHoldCd = Math.max(0, this.dogHoldCd - dt);
+    this.dogRevealCd = Math.max(0, this.dogRevealCd - dt);
+    // Y tuong 6 — Truy Dau: Bong Suong trong 300 quanh cho bi hien hinh 3s
+    // (mistRevealedT — het ne dan + alpha 1.0 nhu khi bi den pin roi),
+    // cho sua bao 1 lan/10s.
+    if (hasRogueDog(this.meta.data.meta, 'MUC_TRUY_DAU') && this.dogRevealCd <= 0) {
+      const mist = this.zombies.find((z) => !z.isDead && z.type === ZombieType.MISTLING && z.mistRevealedT <= 0 && Math.hypot(z.x - this.dog.x, z.y - this.dog.y) < 300);
+      if (mist) {
+        mist.mistRevealedT = 3;
+        this.dog.barked = 'Gâu! Có bóng sương!';
+        this.dogRevealCd = 10;
+      }
+    }
     if (night && this.warnBarkT <= 0 && !this.dog.barked && this.terrain.delta) {
       const v = this.terrain.delta.village;
       // GĐ4: Cảnh Giới — chó sủa báo sớm hơn (tầm 700 thay vì 450) và nhắc lại sau 15s thay vì 25s
@@ -25483,6 +25556,30 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     o.text(`${fps} FPS · logic ${this.perfUpdateMs.toFixed(1)}ms · vẽ ${this.perfRenderMs.toFixed(1)}ms · khung ${this.perfFrameMs.toFixed(1)}ms`, Math.round(o.unit * 5), fpsY, fps >= 50 ? '#9fe8a8' : fps >= 30 ? '#f0c060' : '#ff8a7a', 5, 0.85, 'left');
   }
 
+  /** Y tuong 6 — HUD chip cho Muc: trang thai lenh + sat thuong can + ky
+   * nang moi da mo, ve tren canvas duoi panel vitals DOM (doc bottom cua
+   * #vitals, cache 30 khung — giong dong FPS man thap, an toan moi zoom
+   * vi vitals DOM co dinh theo CSS px). */
+  private renderDogChip(o: TextOverlay) {
+    if (this.dogVitalsTick-- <= 0) {
+      this.dogVitalsTick = 30;
+      const r = document.getElementById('vitals')?.getBoundingClientRect();
+      this.dogVitalsBottom = r ? Math.round(r.bottom) : 116;
+    }
+    const stateLabel: Record<string, string> = {
+      FOLLOW: 'Đi theo', CHASE: 'Đang cắn!', STAY: 'Ở lại giữ chỗ', ATTACK: 'Tấn công!',
+      POINT: 'Đánh hơi', FETCH: 'Tha đồ về', PLAY: 'Đang chơi', DAZED: 'Choáng',
+    };
+    const owned = this.meta.data.meta.dog;
+    const skills = [
+      owned.includes('MUC_CAN_GIU') ? 'Giữ' : '',
+      owned.includes('MUC_DAO_BOI') ? 'Đào' : '',
+      owned.includes('MUC_TRUY_DAU') ? 'Dấu' : '',
+    ].filter(Boolean).join(' · ');
+    const label = `MỰC · ${stateLabel[this.dog.state] ?? 'Đi theo'} · Cắn ${Math.round(this.dog.biteDamage)}${skills ? ` · ${skills}` : ''}`;
+    o.text(label, Math.round(o.unit * 5), this.dogVitalsBottom + 12, '#f0d8a0', 5, 0.9, 'left');
+  }
+
   /** Materials strip (bottom left) and, in build mode, the blueprint bar */
   // H2: ham cat dong HUD cu da xoa cung dong bep canvas (chi dung o do).
   private renderVillageHud(o: TextOverlay) {
@@ -25540,6 +25637,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       });
     }
     this.renderFpsLine(o);
+    this.renderDogChip(o);
     const ch = this.character;
     // H1-3 (P9-1b): CAP o H-52u chi cach dong FPS (H-46u) 6u nen dong
     // "CẤP n · +x điểm · bấm B" de len chu FPS o 844x390 — doi len H-60u.
