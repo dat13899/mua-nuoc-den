@@ -89,6 +89,26 @@ export enum ZombieType {
   SHELLBACK = 'SHELLBACK',
   /** Đợt 2 nhóm B: Kẻ Giả — giả thùng tiếp tế/dân kêu cứu, tới gần mới lộ hình; để ý thùng có khe mắt phát sáng. Không nhận affix (mở đêm 14). */
   MIMIC = 'MIMIC',
+  /** Vo Tan dot 3 (27): Kẻ Tái — bị thương thì mọc lại thịt rất nhanh (6% máu tối đa/giây trong 4s sau khi bị đánh); dồn sát thương giết dứt trong một đợt (mở đêm 14). */
+  REGROWER = 'REGROWER',
+  /** Vo Tan dot 3 (28): Bóng Sương — nửa trong suốt, đạn thường chỉ 50% trúng; đèn pin rọi vào (hoặc lúc nó tấn công) thì hiện rõ, mất né 3s. Không nhận affix (mở đêm 15). */
+  MISTLING = 'MISTLING',
+  /** Vo Tan dot 3 (29): Kẻ Bùn — thân bùn nhão, đạn thường chỉ gây 50% sát thương; lửa ×2 (bùn khô cứng rồi vỡ). Khắc chế: súng phun lửa / đạn lửa / lựu cháy (mở đêm 16). */
+  MUDDY = 'MUDDY',
+  /** Vo Tan dot 3 (30): Kẻ Bẫy — đào hố bùn ngụy trang (tối đa 3 hố), người/dân bước vào kẹt 2 giây; hố hơi sậm màu, chó Mực đánh hơi báo trước (mở đêm 16). */
+  TRAPPER = 'TRAPPER',
+  /** Vo Tan dot 3 (31): Trùm Bùn — trùm mini, tay bùn khổng lồ quật sóng xung kích lớn (bán kính 340, 40 sát thương); xuất hiện mỗi mốc 5 đêm (đêm 5). */
+  MUD_TYRANT = 'MUD_TYRANT',
+  /** Vo Tan dot 3 (32): Bà Đồng Sông — trùm mini bay lơ lửng, gọi sương mù dày (giảm tầm nhìn) + gọi bầy nhỏ; mỗi con bầy nhỏ chết làm nó yếu đi 5% máu. Đêm 10. */
+  RIVER_WITCH = 'RIVER_WITCH',
+  /** Vo Tan dot 3 (33): Cá Sấu Chìm — trùm mini lao đớp từ dưới nước; da dày (sát thương thường ×0,6), lúc há miệng đớp (windup) thì hở bụng chịu ×2. Đêm 15. */
+  DROWNED_CROC = 'DROWNED_CROC',
+  /** Vo Tan dot 3 (34): Kẻ Khổng Lồ — trùm mini cao gấp đôi, bước chậm, mỗi bước rung màn hình, phá tường bằng tay không (×3 sát thương công trình). Đêm 20. */
+  GIANT = 'GIANT',
+  /** Vo Tan dot 3 (35): Ma Nữ Sông — trùm mini, tiếng khóc làm SỢ tăng nhanh (+14/giây trong 500), gọi Bóng Sương; lúc khóc thì đứng yên — đó là lúc áp sát an toàn nhất. Đêm 25. */
+  WAILING_MAIDEN = 'WAILING_MAIDEN',
+  /** Vo Tan dot 3 (36): Vua Nước Đen — trùm cuối vô tận, mỗi 10 đêm xuất hiện 1 lần (thêm, không thay boss đêm đó), mỗi lần mạnh hơn (+50% máu, +15% sát thương theo số lần đã giết) và đổi chiêu theo chu kỳ: dâng nước → gọi bầy → hút đèn. Giết rớt nhiều Hồn. Đêm 10/20/30… */
+  BLACKWATER_KING = 'BLACKWATER_KING',
 }
 
 export type EliteAffix = 'NONE' | 'SHOCK' | 'BLAZING' | 'ARMORED' | 'VAMPIRIC';
@@ -309,8 +329,10 @@ export interface Shockwave {
   id: number;
   x: number;
   y: number;
-  /** Bán kính hiện tại của vành sóng (nở 30 -> 260, tốc 320 u/s). */
+  /** Bán kính hiện tại của vành sóng (nở 30 -> maxRadius, tốc 320 u/s). */
   radius: number;
+  /** Bán kính tối đa của vành sóng (mặc định 260 — sóng Kẻ Quật; Trùm Bùn 340). */
+  maxRadius?: number;
   /** Đã trúng người chơi chưa (mỗi sóng chỉ trúng 1 lần). */
   hitPlayer: boolean;
   /** Sát thương khi vành chạm người chơi (đã scale theo độ khó đêm). */
@@ -788,6 +810,9 @@ export interface MetaSaveData {
    *  CHI de hien thi (khong cho suc manh); EXP/cap trong run van reset (xem muc 6.2). */
   playerBestLevel: number;
   playerTotalLevels: number;
+  /** Roster 3 (36): số lần đã giết Vua Nước Đen — mỗi lần xuất hiện sau
+   *  mạnh hơn (+50% máu, +15% sát thương). Lưu vĩnh viễn qua các run. */
+  blackwaterKingKills: number;
 }
 
 export interface AchievementDef {

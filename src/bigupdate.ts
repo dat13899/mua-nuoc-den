@@ -650,9 +650,11 @@ export function rogueHonForKill(kind: 'normal' | 'strong' | 'boss'): number {
 
 /** Phân loại quái để tính Hồn: boss = BOSS hoặc trùm dân gian; mạnh = TANK/SUMMONER hoặc có affix tinh anh.
  * Nhan string thuan (gia tri enum ZombieType/EliteAffix von la string o runtime) de check Node
- * strip-only load duoc (types.ts co enum, khong import value duoc — xem GĐ1). */
+ * strip-only load duoc (types.ts co enum, khong import value duoc — xem GĐ1).
+ * Roster 3: 6 trum mini (31-36) cung loai 'boss' (20 Hon co so). */
 export function rogueKillKind(type: string, affix: string, isFolkBoss: boolean): 'normal' | 'strong' | 'boss' {
   if (type === 'BOSS' || isFolkBoss) return 'boss';
+  if (type === 'MUD_TYRANT' || type === 'RIVER_WITCH' || type === 'DROWNED_CROC' || type === 'GIANT' || type === 'WAILING_MAIDEN' || type === 'BLACKWATER_KING') return 'boss';
   if (type === 'TANK' || type === 'SUMMONER' || affix !== 'NONE') return 'strong';
   return 'normal';
 }

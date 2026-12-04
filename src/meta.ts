@@ -166,6 +166,8 @@ export function migrateSave(parsed: Partial<MetaSaveData>, legacyBest: number): 
           // H6: ky luc EXP — save cu thieu field thi mac dinh (khong can tang saveVersion).
           playerBestLevel: Math.max(1, intOr(parsed.playerBestLevel, 1)),
           playerTotalLevels: Math.max(0, intOr(parsed.playerTotalLevels, 0)),
+          // Roster 3: so lan giet Vua Nuoc Den — save cu thieu thi 0.
+          blackwaterKingKills: Math.max(0, intOr(parsed.blackwaterKingKills, 0)),
   };
   return { data, report };
 }
@@ -249,6 +251,7 @@ export class MetaManager {
       cashKept: 0,
       playerBestLevel: 1,
       playerTotalLevels: 0,
+      blackwaterKingKills: 0,
     };
   }
 

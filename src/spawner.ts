@@ -29,7 +29,10 @@ const AFFIX_LIST: EliteAffix[] = ['SHOCK', 'BLAZING', 'ARMORED', 'VAMPIRIC'];
 
 /** V3: Vo Tan roster dot 1 — dem mo cua tung loai moi (plan-vo-tan-big-update §3.3).
  * Doi 2 nhom B them 5 loai (plan-vo-tan-roster-36 §4): BLOATER dem 11,
- * SHIELDER + DRUMMER dem 12, SHELLBACK (Kẻ Giáp) dem 13, MIMIC dem 14. */
+ * SHIELDER + DRUMMER dem 12, SHELLBACK (Kẻ Giáp) dem 13, MIMIC dem 14.
+ * Dot 3 them 4 loai (plan §2.5): REGROWER dem 14, MISTLING dem 15,
+ * MUDDY + TRAPPER dem 16. 6 trum mini (31-36) KHONG di qua pool nay —
+ * chung spawn theo luat boss dem moc (miniBossForNight, xem duoi). */
 const VO_TAN_UNLOCK: { type: ZombieType; night: number }[] = [
   { type: ZombieType.SWIMMER, night: 4 },
   { type: ZombieType.GRABBER, night: 5 },
@@ -49,7 +52,33 @@ const VO_TAN_UNLOCK: { type: ZombieType; night: number }[] = [
   { type: ZombieType.DRUMMER, night: 12 },
   { type: ZombieType.SHELLBACK, night: 13 },
   { type: ZombieType.MIMIC, night: 14 },
+  { type: ZombieType.REGROWER, night: 14 },
+  { type: ZombieType.MISTLING, night: 15 },
+  { type: ZombieType.MUDDY, night: 16 },
+  { type: ZombieType.TRAPPER, night: 16 },
 ];
+
+/**
+ * Roster 3 (31-35): trum mini xuat hien dung dem moc cua plan-vo-tan-roster-36
+ * §2.6 — dem 5 Trum Bun, 10 Ba Dong Song, 15 Ca Sau Chim, 20 Ke Khong Lo,
+ * 25 Ma Nu Song. Vua Nuoc Den (36) KHONG o day: no xuat hien moi 10 dem
+ * nhu boss THU 2 (extraBossType), khong thay boss dem do.
+ * Luat spawn (Game chon, xem updateDeltaCycle): trum mini THAY BOSS dem do
+ * (ke ca dem %3 TYRANT va dem %10 OVERLORD) — giu 1 boss/dem, khong vo
+ * pacing slot boss, folk conversion (chi ap cho type BOSS) va getActiveBoss.
+ * Dem 5/25 binh thuong khong co boss thi trum mini TRO THANH boss dem do
+ * (Game bat nightBossPending). Chi vo tan (endless); truyen giu roster cu.
+ */
+export function miniBossForNight(night: number): ZombieType | null {
+  switch (night) {
+    case 5: return ZombieType.MUD_TYRANT;
+    case 10: return ZombieType.RIVER_WITCH;
+    case 15: return ZombieType.DROWNED_CROC;
+    case 20: return ZombieType.GIANT;
+    case 25: return ZombieType.WAILING_MAIDEN;
+    default: return null;
+  }
+}
 
 /**
  * V3: chon 1 loai moi cho dem nay (neu co). Ti le moi loai: 2% o dem mo,
@@ -88,6 +117,19 @@ export class WaveSpawner {
   justFinishedWave: boolean = false;
 
   private bossPendingForWave: boolean = false;
+  /** Roster 3: boss thu 2 cua dem (Vua Nuoc Den, dem %10 vo tan) — spawn
+   *  muon hon boss dem do (khi quai con lai <= 35% thay vi 65%). */
+  private extraBossPendingForWave: boolean = false;
+
+  /** Roster 3: trum mini dem moc (miniBossForNight) — Game set truoc
+   *  startNextWave; null = boss dem thuong (TYRANT/OVERLORD). */
+  miniBossType: ZombieType | null = null;
+  /** Roster 3: boss them dem %10 vo tan (BLACKWATER_KING) — Game set truoc
+   *  startNextWave; null = khong co boss thu 2. */
+  extraBossType: ZombieType | null = null;
+  /** Roster 3: so lan da giet Vua Nuoc Den (meta.blackwaterKingKills) —
+   *  Game set truoc startNextWave; Vua manh dan theo so lan nay. */
+  kingKills: number = 0;
 
   nextZombieId: number = 1;
   nextDropId: number = 1;
@@ -186,6 +228,8 @@ export class WaveSpawner {
     this.isIntermission = false;
     this.justFinishedWave = false;
     this.bossPendingForWave = this.nightBossPending;
+    // Roster 3: boss thu 2 (Vua Nuoc Den) cung cho theo slot rieng.
+    this.extraBossPendingForWave = this.extraBossType !== null;
 
     const diffMult = this.difficulty === 'NIGHTMARE' ? 1.6 : this.difficulty === 'HARDCORE' ? 1.35 : 1.0;
 
@@ -252,6 +296,16 @@ export class WaveSpawner {
     return new Zombie(this.nextZombieId++, sx, sy, ZombieType.WALKER, 0.85);
   }
 
+  /** Roster 3: sinh 1 con bat ky loai nao sat 1 diem (bay nho do trum mini
+   *  goi: Ba Dong Song, Ma Nu Song, Vua Nuoc Den). Khong affix, khong di
+   *  qua pool dem mo — chi goi khi trum mini da spawn. */
+  spawnZombieNear(x: number, y: number, type: ZombieType, hpScale: number = 0.9): Zombie {
+    const angle = Math.random() * Math.PI * 2;
+    const sx = MathUtils.clamp(x + Math.cos(angle) * 52, 80, this.arenaWidth - 80);
+    const sy = MathUtils.clamp(y + Math.sin(angle) * 52, 80, this.arenaHeight - 80);
+    return new Zombie(this.nextZombieId++, sx, sy, type, hpScale);
+  }
+
   private pickSpawnPosition(playerPos: { x: number; y: number }): { x: number; y: number } {
     const custom = this.spawnPicker?.(playerPos);
     if (custom) return custom;
@@ -297,8 +351,27 @@ export class WaveSpawner {
       this.bossPendingForWave = false;
       const bossIndex = Math.floor(this.currentWave / 3);
       const variant: BossVariant = this.nightBossVariant;
-      const bossScale = hpScale * (1 + (bossIndex - 1) * 0.45) * this.nightBossHpMult;
-      return new Zombie(this.nextZombieId++, pos.x, pos.y, ZombieType.BOSS, bossScale, 'NONE', variant);
+      // Roster 3: trum mini dem moc THAY BOSS dem do (cung slot, cung he
+      // so). Vua Nuoc Den manh dan theo so lan da giet (+50% mau, +15%
+      // sat thuong/lan — sat thuong qua z.kingPower, Game nhan luc can).
+      const bossType = this.miniBossType ?? ZombieType.BOSS;
+      const kingMult = bossType === ZombieType.BLACKWATER_KING ? 1 + this.kingKills * 0.5 : 1;
+      const bossScale = hpScale * (1 + (bossIndex - 1) * 0.45) * this.nightBossHpMult * kingMult;
+      const boss = new Zombie(this.nextZombieId++, pos.x, pos.y, bossType, bossScale, 'NONE', variant);
+      if (bossType === ZombieType.BLACKWATER_KING) boss.kingPower = 1 + this.kingKills * 0.15;
+      return boss;
+    }
+
+    // Roster 3: boss thu 2 (Vua Nuoc Den, dem %10) — spawn muon hon, khi
+    // quai con lai <= 35%, de 2 boss khong do bo cung luc.
+    if (this.extraBossPendingForWave && this.extraBossType && this.zombiesRemainingToSpawn <= Math.floor(this.totalZombiesInWave * 0.35)) {
+      this.extraBossPendingForWave = false;
+      const bossIndex = Math.floor(this.currentWave / 3);
+      const kingMult = this.extraBossType === ZombieType.BLACKWATER_KING ? 1 + this.kingKills * 0.5 : 1;
+      const bossScale = hpScale * (1 + (bossIndex - 1) * 0.45) * this.nightBossHpMult * kingMult;
+      const boss = new Zombie(this.nextZombieId++, pos.x, pos.y, this.extraBossType, bossScale, 'NONE', 'TYRANT');
+      if (this.extraBossType === ZombieType.BLACKWATER_KING) boss.kingPower = 1 + this.kingKills * 0.15;
+      return boss;
     }
 
     let type = ZombieType.WALKER;
@@ -335,7 +408,7 @@ export class WaveSpawner {
     // Elite affix chance starting Wave 2+
     let affix: EliteAffix = 'NONE';
     const eliteChance = this.currentWave >= 2 ? Math.min(0.18, 0.05 + (this.currentWave - 2) * 0.025) : 0;
-    if (Math.random() < eliteChance && (type === ZombieType.TANK || type === ZombieType.WALKER || type === ZombieType.RUNNER || type === ZombieType.SWIMMER || type === ZombieType.GRABBER || type === ZombieType.DIVER || type === ZombieType.CLIMBER || type === ZombieType.BURROWER || type === ZombieType.CHARGER || type === ZombieType.LEECHER || type === ZombieType.SLAMMER || type === ZombieType.BLINDER || type === ZombieType.SCREAMER || type === ZombieType.MENDER || type === ZombieType.SHIELDER || type === ZombieType.DRUMMER || type === ZombieType.BLOATER || type === ZombieType.SHELLBACK)) {
+    if (Math.random() < eliteChance && (type === ZombieType.TANK || type === ZombieType.WALKER || type === ZombieType.RUNNER || type === ZombieType.SWIMMER || type === ZombieType.GRABBER || type === ZombieType.DIVER || type === ZombieType.CLIMBER || type === ZombieType.BURROWER || type === ZombieType.CHARGER || type === ZombieType.LEECHER || type === ZombieType.SLAMMER || type === ZombieType.BLINDER || type === ZombieType.SCREAMER || type === ZombieType.MENDER || type === ZombieType.SHIELDER || type === ZombieType.DRUMMER || type === ZombieType.BLOATER || type === ZombieType.SHELLBACK || type === ZombieType.REGROWER || type === ZombieType.MUDDY || type === ZombieType.TRAPPER)) {
       affix = AFFIX_LIST[Math.floor(Math.random() * AFFIX_LIST.length)];
     }
 

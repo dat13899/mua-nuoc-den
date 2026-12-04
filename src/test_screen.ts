@@ -4,7 +4,7 @@
 // Mọi màu dùng trong file này là rgba() (không hex literal) để palette
 // audit 0 màu mới; art vẽ qua đúng hàm vẽ thật của game.
 import { GameAssets } from './assets';
-import { Zombie } from './zombie';
+import { Zombie, isMiniBossType } from './zombie';
 import {
   drawPerson, makeLook, drawKidSprite, drawMilitiaSprite,
   type Villager,
@@ -398,8 +398,9 @@ function buildCatalog(): TestItem[] {
   out.push(item('obj_ghe_den', 'vat', 'Ghe đen', 130, 48, ['idle'], (_a, ctx, x, y) => { BS.drawBlackBoatSprite(ctx, x, y, 0); }));
   out.push(item('obj_ghe_don_ca', 'vat', 'Ghe đờn ca', 130, 48, ['idle'], (_a, ctx, x, y, _f, t) => { BS.drawSongBoatSprite(ctx, x, y, 0, t); }));
   out.push(item('obj_ghe_ma', 'vat', 'Ghe ma', 150, 56, ['idle'], (_a, ctx, x, y) => { BS.drawGhostBoatSprite(ctx, x, y, 1, false, 0, 0); }));
-  // Zombie: 25 loại + 2 boss (affix chọn ở panel, hoặc hậu tố _shock/_blazing/… trong URL).
+  // Zombie: 35 loại + 2 boss (affix chọn ở panel, hoặc hậu tố _shock/_blazing/… trong URL).
   // Mech 17-26: 10 loại mới có cơ chế riêng (xem docs/zombie-mechanics-17-26.md).
+  // Mech 27-36: 10 loại mới có cơ chế riêng (xem docs/zombie-mechanics-27-36.md).
   const zomTypes: { id: string; label: string; type: ZombieType; variant: BossVariant }[] = [
     { id: 'walker', label: 'Walker', type: ZombieType.WALKER, variant: 'TYRANT' },
     { id: 'runner', label: 'Runner', type: ZombieType.RUNNER, variant: 'TYRANT' },
@@ -426,11 +427,23 @@ function buildCatalog(): TestItem[] {
     { id: 'drummer', label: 'Drummer (tăng tốc bầy)', type: ZombieType.DRUMMER, variant: 'TYRANT' },
     { id: 'shellback', label: 'Shellback (yếu sau lưng)', type: ZombieType.SHELLBACK, variant: 'TYRANT' },
     { id: 'mimic', label: 'Mimic (giả thùng)', type: ZombieType.MIMIC, variant: 'TYRANT' },
+    // Roster 3 (27-30): loai thuong moi.
+    { id: 'regrower', label: 'Regrower (tái thịt)', type: ZombieType.REGROWER, variant: 'TYRANT' },
+    { id: 'mistling', label: 'Mistling (né đạn 50%)', type: ZombieType.MISTLING, variant: 'TYRANT' },
+    { id: 'muddy', label: 'Muddy (đạn 50%, sợ lửa)', type: ZombieType.MUDDY, variant: 'TYRANT' },
+    { id: 'trapper', label: 'Trapper (đào hố bẫy)', type: ZombieType.TRAPPER, variant: 'TYRANT' },
+    // Roster 3 (31-36): trum mini, sheet boss 128x128.
+    { id: 'mud_tyrant', label: 'Trùm Bùn (sóng xung kích 340)', type: ZombieType.MUD_TYRANT, variant: 'TYRANT' },
+    { id: 'river_witch', label: 'Bà Đồng Sông (sương mù + gọi bầy)', type: ZombieType.RIVER_WITCH, variant: 'TYRANT' },
+    { id: 'drowned_croc', label: 'Cá Sấu Chìm (bụng ×2 lúc đớp)', type: ZombieType.DROWNED_CROC, variant: 'TYRANT' },
+    { id: 'giant', label: 'Kẻ Khổng Lồ (rung màn hình)', type: ZombieType.GIANT, variant: 'TYRANT' },
+    { id: 'wailing_maiden', label: 'Ma Nữ Sông (khóc tăng SỢ)', type: ZombieType.WAILING_MAIDEN, variant: 'TYRANT' },
+    { id: 'blackwater_king', label: 'Vua Nước Đen (trùm cuối vô tận)', type: ZombieType.BLACKWATER_KING, variant: 'TYRANT' },
     { id: 'boss', label: 'Boss Thủy Quái (TYRANT)', type: ZombieType.BOSS, variant: 'TYRANT' },
     { id: 'boss_overlord', label: 'Boss OVERLORD', type: ZombieType.BOSS, variant: 'OVERLORD' },
   ];
   for (const z of zomTypes) {
-    const boss = z.type === ZombieType.BOSS;
+    const boss = z.type === ZombieType.BOSS || isMiniBossType(z.type);
     out.push(item(
       `zom_${z.id}`, 'zom', z.label, boss ? 128 : 64, boss ? 128 : 64,
       ZOM_FRAMES, zombieDraw(), { type: z.type, variant: z.variant },
@@ -468,8 +481,8 @@ export function parseSpawnId(raw: string): { item: TestItem; affix: EliteAffix }
     }
   }
   if (!item) return undefined;
-  // WISP/THROWER không nhận affix (luật game) — bỏ qua hậu tố.
-  if (item.group === 'zom' && item.zom && (item.zom.type === ZombieType.WISP || item.zom.type === ZombieType.THROWER)) affix = 'NONE';
+  // WISP/THROWER/MISTLING + 6 trum mini không nhận affix (luật game) — bỏ qua hậu tố.
+  if (item.group === 'zom' && item.zom && (item.zom.type === ZombieType.WISP || item.zom.type === ZombieType.THROWER || item.zom.type === ZombieType.MISTLING || isMiniBossType(item.zom.type))) affix = 'NONE';
   return { item, affix };
 }
 

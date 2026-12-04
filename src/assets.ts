@@ -26,14 +26,17 @@ export interface SpriteSheetMeta {
   tints?: Partial<Record<'white' | 'ice' | 'fire' | 'mud' | 'blood' | 'soot', HTMLCanvasElement>>;
 }
 
-/** 18 loai duoc spawn affix tinh anh (spawner.ts) — dot 2 nhom A them 5 loai,
- * nhom B them 4 loai (SHIELDER/DRUMMER/BLOATER/SHELLBACK). WISP/THROWER/MIMIC
- * khong nhan affix (MIMIC gia thung/dan keu cuu, affix se lam lo hinh). */
+/** 21 loai duoc spawn affix tinh anh (spawner.ts) — dot 2 nhom A them 5 loai,
+ * nhom B them 4 loai (SHIELDER/DRUMMER/BLOATER/SHELLBACK), dot 3 them 3 loai
+ * (REGROWER/MUDDY/TRAPPER). WISP/THROWER/MIMIC/MISTLING + 6 trum mini
+ * khong nhan affix (MIMIC gia thung/dan keu cuu, MISTLING da nua trong suot,
+ * affix se lam lo hinh / roi mat). */
 const ZOMBIE_AFFIX_TYPES: ZombieType[] = [
   ZombieType.WALKER, ZombieType.RUNNER, ZombieType.TANK, ZombieType.SWIMMER, ZombieType.GRABBER,
   ZombieType.DIVER, ZombieType.CLIMBER, ZombieType.BURROWER, ZombieType.CHARGER,
   ZombieType.LEECHER, ZombieType.SLAMMER, ZombieType.BLINDER, ZombieType.SCREAMER, ZombieType.MENDER,
   ZombieType.SHIELDER, ZombieType.DRUMMER, ZombieType.BLOATER, ZombieType.SHELLBACK,
+  ZombieType.REGROWER, ZombieType.MUDDY, ZombieType.TRAPPER,
 ];
 const ZOMBIE_AFFIXES: EliteAffix[] = ['SHOCK', 'BLAZING', 'ARMORED', 'VAMPIRIC'];
 
@@ -250,6 +253,20 @@ export class GameAssets {
       [ZombieType.DRUMMER]: zombieV2('/assets/pixel/zom_drummer.png'),
       [ZombieType.SHELLBACK]: zombieV2('/assets/pixel/zom_shellback.png'),
       [ZombieType.MIMIC]: zombieV2('/assets/pixel/zom_mimic.png'),
+      // Roster 3 (27-30): sheet V2 5 khung nhu nhom B (idle/walk/attack/die/hurt
+      // qua zombieFrameIndex() modulo tong khung).
+      [ZombieType.REGROWER]: zombieV2('/assets/pixel/zom_regrower.png'),
+      [ZombieType.MISTLING]: zombieV2('/assets/pixel/zom_mistling.png'),
+      [ZombieType.MUDDY]: zombieV2('/assets/pixel/zom_muddy.png'),
+      [ZombieType.TRAPPER]: zombieV2('/assets/pixel/zom_trapper.png'),
+      // Roster 3 (31-36): trum mini, sheet bossV3 128x128 8x21 nhu BOSS
+      // (file Vua Nuoc Den co dau gach duoi: zom_blackwater_king.png).
+      [ZombieType.MUD_TYRANT]: bossV3('/assets/pixel/zom_mudtyrant.png'),
+      [ZombieType.RIVER_WITCH]: bossV3('/assets/pixel/zom_riverwitch.png'),
+      [ZombieType.DROWNED_CROC]: bossV3('/assets/pixel/zom_drownedcroc.png'),
+      [ZombieType.GIANT]: bossV3('/assets/pixel/zom_giant.png'),
+      [ZombieType.WAILING_MAIDEN]: bossV3('/assets/pixel/zom_wailing_maiden.png'),
+      [ZombieType.BLACKWATER_KING]: bossV3('/assets/pixel/zom_blackwater_king.png'),
       [ZombieType.BOSS]: bossV3('/assets/pixel/boss_tyrant.png'),
     };
     this.pixelBossTyrantSheet = this.pixelZombieSheets[ZombieType.BOSS];
