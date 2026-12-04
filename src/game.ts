@@ -8257,7 +8257,7 @@ export class Game {
       const fk = id as FarmKind;
       const ck = farmKindToCoopKind(fk);
       if (!ck) {
-        this.particles.spawnFloatingText('Loại farm này chưa mở trong đợt này', this.player.x, this.player.y - 60, '#f87171', 12);
+        this.particles.spawnFloatingText('Loại farm này chưa mở ở đây', this.player.x, this.player.y - 60, '#f87171', 12);
         return;
       }
       const ex = this.farmCoop(ck);
@@ -8379,7 +8379,7 @@ export class Game {
       const fk = this.placeMode.farmKind;
       const ck = farmKindToCoopKind(fk);
       if (!ck) {
-        this.particles.spawnFloatingText('Loại farm này chưa mở trong đợt này', this.player.x, this.player.y - 60, '#f87171', 12);
+        this.particles.spawnFloatingText('Loại farm này chưa mở ở đây', this.player.x, this.player.y - 60, '#f87171', 12);
         this.exitPlaceMode();
         return;
       }
@@ -10740,49 +10740,50 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** E with no point of interest near: gather from a node, or pet the dog */
+  /** P3 farm: mua con giong o ghe cho noi (buoi sang, nhu ghe ca tuoi).
+   *  Goi truoc tryDeltaInteract o tryContextInteract de ghe giong uu tien E
+   *  hon luc binh/ghe cho quanh ben. */
+  private tryBuyLivestock(): boolean {
+    if (!this.terrain.delta) return false;
+    const p = this.player;
+    const lb = this.nearLivestockBoat();
+    if (!lb) return false;
+    const kind = lb.animal;
+    const coop = this.farmCoop(kind);
+    if (!coop) {
+      this.particles.spawnFloatingText(`Chưa có ${coopLabel(kind)} — dựng chuồng ở sân làng (bảng Dân, phím I) rồi hãy mua`, lb.x, lb.y - 80, '#f87171', 12);
+      return true;
+    }
+    const price = ANIMAL_BUY_PRICE[kind];
+    const bought = buyAnimal(this.farmData(), kind, p.cash);
+    if (!bought) {
+      const animalName = kind === 'TRAU' ? 'nghé' : kind === 'GA' ? 'gà con' : 'vịt con';
+      const reason =
+        p.cash < price ? `Không đủ $${price} mua ${animalName}`
+        : kind === 'TRAU' && coop.count - buffaloAdults(coop) > 0 ? 'Chuồng trâu đã có nghé rồi — đợi nó lớn thành trâu cày'
+        : `${coopLabel(kind)} đã đầy`;
+      this.particles.spawnFloatingText(reason, lb.x, lb.y - 80, '#f87171', 12);
+      return true;
+    }
+    p.cash -= bought.cost;
+    lb.sold = true;
+    this.saveFarmData(bought.farm);
+    this.sound.playPickup();
+    this.bumpRequest('MARKET');
+    this.particles.spawnFloatingText(
+      `Mua ${kind === 'TRAU' ? 'nghé' : kind === 'GA' ? 'gà con' : 'vịt con'} -$${bought.cost} — nó tự chạy về ${coopLabel(kind).toLowerCase()}`,
+      lb.x, lb.y - 80, '#e8d07a', 12,
+    );
+    return true;
+  }
+
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
     const p = this.player;
-    // P3 farm chan nuoi: chuong ga/vit/trau — bam E mo menu chon viec (dung
-    // dialog draft chung, nhu draft hoang hon vu khi C). Chuong cu henCoop/
-    // sty chay trong tryDeltaInteract TRUOC (E goi tryDeltaInteract truoc
-    // tryVillageInteract) nen khong dung nhau.
-    const fc = this.nearFarmCoop();
-    if (fc && !this.farmCoopDialogOpen) {
-      this.openFarmCoopMenu(fc);
-      return true;
-    }
-    // P3 farm chan nuoi: ghe ban con giong o cho noi (buoi sang, nhu ghe ca tuoi).
-    const lb = this.nearLivestockBoat();
-    if (lb) {
-      const kind = lb.animal;
-      const coop = this.farmCoop(kind);
-      if (!coop) {
-        this.particles.spawnFloatingText(`Chưa có ${coopLabel(kind)} — dựng chuồng ở sân làng (bảng Dân, phím I) rồi hãy mua`, lb.x, lb.y - 80, '#f87171', 12);
-        return true;
-      }
-      const price = ANIMAL_BUY_PRICE[kind];
-      const bought = buyAnimal(this.farmData(), kind, p.cash);
-      if (!bought) {
-        const animalName = kind === 'TRAU' ? 'nghé' : kind === 'GA' ? 'gà con' : 'vịt con';
-        const reason =
-          p.cash < price ? `Không đủ $${price} mua ${animalName}`
-          : kind === 'TRAU' && coop.count - buffaloAdults(coop) > 0 ? 'Chuồng trâu đã có nghé rồi — đợi nó lớn thành trâu cày'
-          : `${coopLabel(kind)} đã đầy`;
-        this.particles.spawnFloatingText(reason, lb.x, lb.y - 80, '#f87171', 12);
-        return true;
-      }
-      p.cash -= bought.cost;
-      lb.sold = true;
-      this.saveFarmData(bought.farm);
-      this.sound.playPickup();
-      this.bumpRequest('MARKET');
-      this.particles.spawnFloatingText(
-        `Mua ${kind === 'TRAU' ? 'nghé' : kind === 'GA' ? 'gà con' : 'vịt con'} -$${bought.cost} — nó tự chạy về ${coopLabel(kind).toLowerCase()}`,
-        lb.x, lb.y - 80, '#e8d07a', 12,
-      );
-      return true;
-    }
+    // P3 farm chan nuoi: chuong mo menu + ghe giong deu xu ly o
+    // tryContextInteract TRUOC tryDeltaInteract (uu tien E hon ao sen/
+    // sung/ban quanh san va luc binh/ghe cho quanh ben). Chuong cu henCoop/
+    // sty chay trong tryDeltaInteract, khong dung chuong farm.
     const pond = this.village.traps.find((t) => t.kind === 'AO_CA' && !t.fed && Math.hypot(t.x - p.x, t.y - p.y) < 56);
     if (pond && !this.dayCycle.isNight) {
       if (this.pantry.GAO < 1) {
@@ -12291,19 +12292,40 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const pier = d.layout.boardwalks[0];
     const anchor = pier ? { x: pier.x + pier.w / 2, y: pier.y + pier.h / 2 } : d.village;
     const animals: FarmCoopKind[] = ['GA', 'VIT', 'TRAU'];
+    // Quet he thong theo vong (goc 15 do x ban kinh 90..390) thay vi random
+    // thuan — random co luc chi dat duoc 1/3 ghe vi ben dong (cho/morningFish).
+    const tryPlace = (x: number, y: number): boolean => {
+      if (x < 200 || y < 300 || x > d.worldW - 200 || y > d.worldH - 180) return false;
+      if (d.depthAt(x, y) <= 0.08 || d.depthAt(x + 40, y) <= 0.08) return false;
+      if (this.livestockBoats.some((b) => Math.hypot(b.x - x, b.y - y) < 100)) return false;
+      if (this.market.some((b) => Math.hypot(b.x - x, b.y - y) < 120)) return false;
+      if (this.morningFish.some((b) => Math.hypot(b.x - x, b.y - y) < 100)) return false;
+      return true;
+    };
     for (const animal of animals) {
-      for (let k = 0; k < 200; k++) {
-        const a = Math.random() * Math.PI * 2;
-        const r = 60 + Math.random() * 260;
-        const x = Math.round((anchor.x + Math.cos(a) * r) / 2) * 2;
-        const y = Math.round((anchor.y + Math.sin(a) * r * 0.8) / 2) * 2;
-        if (x < 200 || y < 300 || x > d.worldW - 200 || y > d.worldH - 180) continue;
-        if (d.depthAt(x, y) <= 0.08 || d.depthAt(x + 40, y) <= 0.08) continue;
-        if (this.livestockBoats.some((b) => Math.hypot(b.x - x, b.y - y) < 100)) continue;
-        if (this.market.some((b) => Math.hypot(b.x - x, b.y - y) < 120)) continue;
-        if (this.morningFish.some((b) => Math.hypot(b.x - x, b.y - y) < 100)) continue;
-        this.livestockBoats.push({ x, y, animal, sold: false, seed: Math.random() * 100 });
-        break;
+      let placed = false;
+      const phase = animal === 'VIT' ? 0.13 : animal === 'TRAU' ? 0.26 : 0;
+      outer: for (const r of [90, 150, 210, 270, 330, 390]) {
+        for (let ai = 0; ai < 24; ai++) {
+          const a = (ai / 24) * Math.PI * 2 + phase;
+          const x = Math.round((anchor.x + Math.cos(a) * r) / 2) * 2;
+          const y = Math.round((anchor.y + Math.sin(a) * r * 0.8) / 2) * 2;
+          if (!tryPlace(x, y)) continue;
+          this.livestockBoats.push({ x, y, animal, sold: false, seed: Math.random() * 100 });
+          placed = true;
+          break outer;
+        }
+      }
+      if (!placed) {
+        for (let k = 0; k < 200; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 60 + Math.random() * 260;
+          const x = Math.round((anchor.x + Math.cos(a) * r) / 2) * 2;
+          const y = Math.round((anchor.y + Math.sin(a) * r * 0.8) / 2) * 2;
+          if (!tryPlace(x, y)) continue;
+          this.livestockBoats.push({ x, y, animal, sold: false, seed: Math.random() * 100 });
+          break;
+        }
       }
     }
   }
@@ -18214,6 +18236,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
   private tryContextInteract() {
     this.player.interactAnimT = 0.4; // Hero v11: anim interact 2 khung x 200ms
+    // P3 farm: chuong dat tren o san uu tien E hon vat hoang quanh san —
+    // ao sen/sung/ban nam trong 60 cua chuong se chan E vinh vien (nhanh ao
+    // sen luon tra true) neu de tryDeltaInteract chay truoc. Chuong la do
+    // nguoi choi dat nen E gan chuong phai mo menu chuong truoc.
+    const fc = this.nearFarmCoop();
+    if (fc && !this.farmCoopDialogOpen) {
+      this.openFarmCoopMenu(fc);
+      return;
+    }
+    if (this.tryBuyLivestock()) return;
     if (this.tryDeltaInteract()) return;
     if (this.tryVillageInteract()) return;
 
@@ -20382,6 +20414,21 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (promptTrap) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: STRINGS.PROMPT_FISH_TRAP_SET, x: s.x, y: s.y };
+      } else if (promptFarmCoop) {
+        // P3 farm: prompt chuong/ghe giong dung dau chuoi cho khop thu tu E
+        // (tryContextInteract uu tien chuong/ghe truoc tryDeltaInteract).
+        const s = this.camera.worldToScreen(promptFarmCoop.x, promptFarmCoop.y - 70);
+        const fd = this.farmData().farmDay ?? 0;
+        this.promptScreen = {
+          label: promptFarmCoop.hp <= 0
+            ? `${coopLabel(promptFarmCoop.kind).toUpperCase()} HỎNG — BẤM E SỬA (2 GỖ)`
+            : `${coopLabel(promptFarmCoop.kind).toUpperCase()} (${coopSummary(promptFarmCoop, fd).toUpperCase()}) — BẤM E`,
+          x: s.x, y: s.y,
+        };
+      } else if (promptLivestock) {
+        const s = this.camera.worldToScreen(promptLivestock.x + 25, promptLivestock.y - 96);
+        const nm = promptLivestock.animal === 'TRAU' ? 'NGHÉ' : promptLivestock.animal === 'GA' ? 'GÀ CON' : 'VỊT CON';
+        this.promptScreen = { label: `MUA ${nm} $${ANIMAL_BUY_PRICE[promptLivestock.animal]} (CHỢ SÁNG · GHE GIỐNG)`, x: s.x, y: s.y };
       } else if (this.fishTrap && Math.hypot(this.fishTrap.x - this.player.x, this.fishTrap.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: STRINGS.PROMPT_FISH_TRAP_WAITING, x: s.x, y: s.y };
@@ -20809,19 +20856,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && !this.dayCycle.isNight && this.graves.some((q) => Math.hypot(q.x - this.player.x, q.y - this.player.y) < 40)) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.graves.some((q) => q.day === this.nightNumber) ? 'NHANG ĐÃ THẮP' : 'THẮP NHANG ($2)', x: s.x, y: s.y };
-      } else if (promptFarmCoop) {
-        const s = this.camera.worldToScreen(promptFarmCoop.x, promptFarmCoop.y - 70);
-        const fd = this.farmData().farmDay ?? 0;
-        this.promptScreen = {
-          label: promptFarmCoop.hp <= 0
-            ? `${coopLabel(promptFarmCoop.kind).toUpperCase()} HỎNG — BẤM E SỬA (2 GỖ)`
-            : `${coopLabel(promptFarmCoop.kind).toUpperCase()} (${coopSummary(promptFarmCoop, fd).toUpperCase()}) — BẤM E`,
-          x: s.x, y: s.y,
-        };
-      } else if (promptLivestock) {
-        const s = this.camera.worldToScreen(promptLivestock.x + 25, promptLivestock.y - 96);
-        const nm = promptLivestock.animal === 'TRAU' ? 'NGHÉ' : promptLivestock.animal === 'GA' ? 'GÀ CON' : 'VỊT CON';
-        this.promptScreen = { label: `MUA ${nm} $${ANIMAL_BUY_PRICE[promptLivestock.animal]} (CHỢ SÁNG · GHE GIỐNG)`, x: s.x, y: s.y };
       } else if (!promptPoi && this.sty && !this.dayCycle.isNight && Math.hypot(this.sty.x - this.player.x, this.sty.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.sty.fed >= 3 ? 'BÁN HEO ($90)' : this.sty.day === this.nightNumber ? 'HEO ĂN RỒI' : 'CHO HEO ĂN (1 gạo/cá)', x: s.x, y: s.y };
