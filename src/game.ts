@@ -12313,7 +12313,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     const spot = this.fishing.castSpot(this.player, this.terrain.delta);
     if (spot) {
-      this.fishing.startCast(spot, this.atPierEnd(), this.dayCycle.isNight);
+      this.fishing.startCast(spot, this.atPierEnd(), this.dayCycle.isNight, this.weather.intensity);
       this.sound.playReload();
       return true;
     }

@@ -107,9 +107,12 @@ export class FishingSystem {
     return null;
   }
 
-  /** Drop the line at a spot found by castSpot. `atPier` marks a night pier cast. */
-  startCast(spot: { x: number; y: number }, atPier: boolean, isNight: boolean): void {
-    this.cast = { x: Math.round(spot.x / 2) * 2, y: Math.round(spot.y / 2) * 2, t: 0, biteAt: 2 + Math.random() * 4, bite: false, reel: false, reelHits: 0, reelT: 0 };
+  /** Drop the line at a spot found by castSpot. `atPier` marks a night pier cast.
+   *  Y tuong 2 (mua): mua to (rainLevel > 0,3) ca can nhanh hon — thoi gian
+   *  cho can x0,7 (trung binh 4s -> 2,8s). */
+  startCast(spot: { x: number; y: number }, atPier: boolean, isNight: boolean, rainLevel = 0): void {
+    const biteMul = rainLevel > 0.3 ? 0.7 : 1;
+    this.cast = { x: Math.round(spot.x / 2) * 2, y: Math.round(spot.y / 2) * 2, t: 0, biteAt: (2 + Math.random() * 4) * biteMul, bite: false, reel: false, reelHits: 0, reelT: 0 };
     this.nightSpot = isNight && atPier;
   }
 
