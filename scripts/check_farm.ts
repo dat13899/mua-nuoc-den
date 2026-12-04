@@ -44,7 +44,27 @@ import {
   unlockedCrops,
 } from '../src/farm.ts';
 import { defaultVillageSave, normalizeVillageSave } from '../src/bigupdate.ts';
-import type { FarmPlot, FarmSaveData } from '../src/types.ts';
+import {
+  buffaloAdults,
+  buffaloCalves,
+  buffaloPlowTarget,
+  butcherChicken,
+  buyAnimal,
+  collectCoopEggs,
+  coopEggPrice,
+  coopLosesAnimal,
+  duckAlarmShouldSound,
+  farmKindToCoopKind,
+  hasAdultBuffalo,
+  loseCoopAnimal,
+  markCoopFed,
+  repairCoop,
+  sellBuffalo,
+  sellChicken,
+  sellCoopEggs,
+  takeFromStored,
+} from '../src/farm_livestock.ts';
+import type { FarmCoop, FarmPlot, FarmSaveData } from '../src/types.ts';
 
 const root = new URL('..', import.meta.url).pathname;
 const sprites = fs.readFileSync(root + 'src/farm_sprites.ts', 'utf8');
@@ -600,6 +620,133 @@ function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed
   assert.ok((got.GAO ?? 0) >= 8, `lua tu lon: 10 ngay phai thu >= 8 GAO (co ${got.GAO ?? 0})`);
   assert.ok((got.RAU ?? 0) + (got.CU ?? 0) + (got.OT ?? 0) > 0, 'nong dan tuoi kip: rau/cu/ot co thu hoach');
   assert.ok(sim.plots!.every((p) => p.crop !== null), 'sim: gieo lai ngay nen khong o nao trong');
+}
+
+// --- 12. P3 chan nuoi: mua/cho an/trung/ban/lam thit/trau/cua/sua/bao dong ---
+{
+  const coop = (kind: FarmCoop['kind'], over: Partial<FarmCoop> = {}): FarmCoop => ({
+    kind, x: 1000, y: 800, cell: 10, count: 0, fedDay: -1, meals: 0, eggs: 0, hp: 30, ...over,
+  });
+  const farmWith = (coops: FarmCoop[], farmDay = 5): FarmSaveData => ({
+    unlocks: [], plots: [], coops, ponds: [], kitchen: null, recipes: [], farmDay,
+  });
+  assert.equal(farmKindToCoopKind('CHUONG_GA'), 'GA', 'CHUONG_GA -> GA');
+  assert.equal(farmKindToCoopKind('CHUONG_VIT'), 'VIT', 'CHUONG_VIT -> VIT');
+  assert.equal(farmKindToCoopKind('CHUONG_TRAU'), 'TRAU', 'CHUONG_TRAU -> TRAU');
+  assert.equal(farmKindToCoopKind('RUONG'), null, 'RUONG khong phai chuong (P2)');
+
+  // Mua giong: can chuong + cho trong + du tien; ga $15, vit $20, nghe $80.
+  assert.equal(buyAnimal(farmWith([]), 'GA', 100), null, 'chua co chuong thi khong mua duoc ga');
+  const f1 = farmWith([coop('GA', { count: 5 })]);
+  assert.equal(buyAnimal(f1, 'GA', 14), null, 'khong du $15 thi khong mua duoc ga');
+  const b1 = buyAnimal(f1, 'GA', 15)!;
+  assert.equal(b1.cost, 15, 'ga con $15');
+  assert.equal(b1.farm.coops![0].count, 6, 'mua ga: 5 -> 6 con');
+  assert.equal(buyAnimal(b1.farm, 'GA', 100), null, 'chuong ga day 6 con thi khong mua them');
+  assert.equal(buyAnimal(farmWith([coop('VIT', { count: 0 })]), 'VIT', 20)!.cost, 20, 'vit con $20');
+  assert.equal(buyAnimal(farmWith([coop('TRAU', { count: 0 })]), 'TRAU', 80)!.farm.coops![0].count, 1, 'nghe $80: 0 -> 1');
+
+  // Cho an: 1 RAU/ngay/chuong, 1 lan/ngay; chuong hong hoac trong thi khong an.
+  const f2 = farmWith([coop('GA', { count: 3 })], 5);
+  assert.equal(markCoopFed(f2, 'GA', 5)!.farm.coops![0].fedDay, 5, 'cho an ghi fedDay = farmDay');
+  assert.equal(markCoopFed(markCoopFed(f2, 'GA', 5)!.farm, 'GA', 5), null, 'cho an 2 lan/ngay thi lan 2 khong tinh');
+  assert.equal(markCoopFed(farmWith([coop('GA', { count: 0 })], 5), 'GA', 5), null, 'chuong trong thi khong cho an');
+  assert.equal(markCoopFed(farmWith([coop('GA', { count: 3, hp: 0 })], 5), 'GA', 5), null, 'chuong hong thi khong cho an');
+
+  // De trung o binh minh (farm.ts): an hom qua -> moi ga 1 trung; khong an -> 0.
+  const fed = advanceFarmDay(farmWith([coop('GA', { count: 4, fedDay: 5 }), coop('VIT', { count: 2, fedDay: 5 })], 5));
+  assert.equal(fed.farm.coops![0].eggs, 4, '4 ga an hom qua -> de 4 trung');
+  assert.equal(fed.farm.coops![1].eggs, 2, '2 vit an hom qua -> de 2 trung');
+  assert.equal(fed.log.eggsLaid, 6, 'log trung = 6');
+  const unfed = advanceFarmDay(farmWith([coop('GA', { count: 4, fedDay: 3 })], 5));
+  assert.equal(unfed.farm.coops![0].eggs, 0, 'khong cho an hom qua -> khong de');
+  const broken = advanceFarmDay(farmWith([coop('GA', { count: 4, fedDay: 5, hp: 0 })], 5));
+  assert.equal(broken.farm.coops![0].eggs, 0, 'chuong hong qua dem khong sua -> khong de hom sau');
+
+  // Ban trung tai chuong (2 gia) + thu trung vao pantry.
+  const f3 = farmWith([coop('GA', { count: 2, eggs: 5 }), coop('VIT', { count: 2, eggs: 3 })]);
+  const s3 = sellCoopEggs(f3, 'GA')!;
+  assert.deepEqual([s3.eggs, s3.cash], [5, 20], 'ban 5 trung ga tai chuong: 5 x $4 = $20');
+  assert.equal(sellCoopEggs(s3.farm, 'VIT')!.cash, 15, 'ban 3 trung vit tai chuong: 3 x $5 = $15');
+  assert.equal(coopEggPrice('GA'), 4, 'gia trung ga $4');
+  assert.equal(coopEggPrice('VIT'), 5, 'gia trung vit $5');
+  const c3 = collectCoopEggs(farmWith([coop('GA', { eggs: 4 })]), 'GA')!;
+  assert.equal(c3.eggs, 4, 'thu trung: 4 trung vao pantry');
+  assert.equal(c3.farm.coops![0].eggs, 0, 'thu xong chuong het trung');
+  assert.equal(sellCoopEggs(farmWith([coop('GA', { eggs: 0 })]), 'GA'), null, 'khong co trung thi khong ban duoc');
+
+  // Ban ga song $12 + lam thit 1 ga -> 2 THIT_GA.
+  const f4 = farmWith([coop('GA', { count: 3 })]);
+  const s4 = sellChicken(f4)!;
+  assert.deepEqual([s4.cash, s4.farm.coops![0].count], [12, 2], 'ban ga song $12/con');
+  const b4 = butcherChicken(s4.farm)!;
+  assert.deepEqual([b4.meat, b4.farm.coops![0].count], [2, 1], 'lam thit 1 ga -> 2 THIT_GA');
+  assert.equal(sellChicken(farmWith([coop('GA', { count: 0 })])), null, 'het ga thi khong ban duoc');
+  assert.equal(butcherChicken(farmWith([coop('GA', { count: 0 })])), null, 'het ga thi khong lam thit duoc');
+
+  // Trau: nghe 5 bua -> truong thanh; toi da 1 nghe + 1 trau cay; ban $120.
+  let f5 = farmWith([coop('TRAU', { count: 1, fedDay: 5, meals: 0 })], 5);
+  assert.equal(buffaloAdults(f5.coops![0]), 0, 'nghe moi mua chua phai trau cay');
+  assert.equal(buffaloCalves(f5.coops![0]), 1, '1 nghe trong chuong');
+  assert.equal(buyAnimal(f5, 'TRAU', 200), null, 'da co nghe thi khong mua them nghe');
+  for (let d = 5; d < 10; d++) {
+    const r = advanceFarmDay(f5);
+    f5 = r.farm;
+    // Nghe an moi ngay (fedDay = farmDay cu truoc khi tang o binh minh).
+    f5 = markCoopFed(f5, 'TRAU', f5.farmDay!)!.farm;
+  }
+  assert.equal(f5.coops![0].meals, 5, 'nghe an du 5 bua');
+  assert.equal(buffaloAdults(f5.coops![0]), 1, 'du 5 bua -> thanh trau cay');
+  assert.equal(hasAdultBuffalo(f5.coops![0]), true, 'co trau cay de cay ruong');
+  const b5 = buyAnimal(f5, 'TRAU', 200)!;
+  assert.deepEqual([b5.farm.coops![0].count, b5.farm.coops![0].meals], [2, 0], 'mua nghe moi khi da co trau cay: 2 trau, bua ve 0');
+  assert.deepEqual([buffaloAdults(b5.farm.coops![0]), buffaloCalves(b5.farm.coops![0])], [1, 1], '1 trau cay + 1 nghe');
+  const s5 = sellBuffalo(b5.farm)!;
+  assert.deepEqual([s5.cash, s5.farm.coops![0].count, s5.farm.coops![0].meals], [120, 1, 0], 'ban trau truong thanh $120, nghe o lai giu bua');
+  assert.equal(sellBuffalo(farmWith([coop('TRAU', { count: 1, meals: 2 })])), null, 'chi co nghe thi khong ban duoc trau');
+  assert.equal(sellBuffalo(farmWith([coop('TRAU', { count: 1, meals: 5 })]))!.cash, 120, 'ban trau cay don $120');
+
+  // Trau cay chon o: uu tien lua, bo o chin + o da cay hom nay.
+  const farmPlots: FarmSaveData = {
+    unlocks: [], plots: [
+      { x: 0, y: 0, cell: 1, crop: 'RAU', plantedDay: 4, wateredDay: 4 },
+      { x: 0, y: 0, cell: 2, crop: 'LUA', plantedDay: 4, wateredDay: -1 },
+      { x: 0, y: 0, cell: 3, crop: 'LUA', plantedDay: 0, wateredDay: -1 },
+    ],
+    coops: [coop('TRAU', { count: 1, meals: 5 })], ponds: [], kitchen: null, recipes: [], farmDay: 5,
+  };
+  assert.equal(buffaloPlowTarget(farmPlots, 5, new Set())!.cell, 2, 'trau cay uu tien o lua chua chin');
+  assert.equal(buffaloPlowTarget(farmPlots, 5, new Set([2]))!.cell, 1, 'o lua da cay hom nay thi cay o rau');
+  assert.equal(buffaloPlowTarget(farmPlots, 5, new Set([1, 2])), null, 'het o can cay thi trau nghi');
+  assert.equal(buffaloPlowTarget({ ...farmPlots, coops: [coop('TRAU', { count: 1, meals: 2 })] }, 5, new Set()), null, 'chi co nghe thi khong cay duoc');
+
+  // Chuong HP/sua: 30 HP, dap 5/don, vo thi mat ga/vit 1 con/10s, trau khong chet.
+  const f6 = farmWith([coop('GA', { count: 3, hp: 30 }), coop('TRAU', { count: 1, meals: 5, hp: 30 })]);
+  const d6 = advanceFarmDay(f6, { coopHits: [{ cell: 10, dmg: 5 }, { cell: 10, dmg: 5 }] });
+  assert.equal(d6.farm.coops![0].hp, 20, 'zombie dap 2 don x 5 HP: 30 -> 20');
+  assert.equal(coopLosesAnimal({ ...f6.coops![0], hp: 0 }), true, 'chuong ga vo -> mat ga');
+  assert.equal(coopLosesAnimal({ ...f6.coops![1], hp: 0 }), false, 'chuong trau vo -> trau khong chet');
+  const l6 = loseCoopAnimal({ ...f6, coops: [{ ...f6.coops![0], hp: 0 }] }, 'GA')!;
+  assert.equal(l6.farm.coops![0].count, 2, 'chuong vo mat 1 ga: 3 -> 2');
+  assert.equal(repairCoop(f6, 'GA'), null, 'chuong con nguyen thi khong sua');
+  const r6 = repairCoop({ ...f6, coops: [{ ...f6.coops![0], hp: 12 }] }, 'GA')!;
+  assert.equal(r6.farm.coops![0].hp, 30, 'sua chuong: HP ve 30 (ton 2 go, game tru)');
+
+  // Vit bao dong: chi keu khi duoc an hom nay + co zombie gan; vit doi khong keu.
+  const vitFed = coop('VIT', { count: 3, fedDay: 5 });
+  assert.equal(duckAlarmShouldSound(vitFed, 5, true), true, 'vit an roi + zombie gan -> keu');
+  assert.equal(duckAlarmShouldSound(vitFed, 5, false), false, 'khong co zombie gan -> khong keu');
+  assert.equal(duckAlarmShouldSound({ ...vitFed, fedDay: 4 }, 5, true), false, 'vit doi (khong an hom nay) -> khong keu');
+  assert.equal(duckAlarmShouldSound({ ...vitFed, hp: 0 }, 5, true), false, 'chuong hong -> khong keu');
+  assert.equal(duckAlarmShouldSound({ ...vitFed, count: 0 }, 5, true), false, 'het vit -> khong keu');
+
+  // Kho lang: tru RAU cho nong dan cho an ho / sua chuong.
+  const stored = [{ id: 'RAU', n: 2 }, { id: 'CU', n: 1 }];
+  assert.equal(takeFromStored(stored, 'RAU', 1), 1, 'lay 1 RAU trong kho');
+  assert.equal(stored[0].n, 1, 'kho con 1 RAU');
+  assert.equal(takeFromStored(stored, 'RAU', 5), 1, 'lay het so RAU con lai');
+  assert.equal(stored.some((x) => x.id === 'RAU'), false, 'het RAU thi mat dong kho');
+  assert.equal(takeFromStored(stored, 'RAU', 1), 0, 'kho het RAU thi lay duoc 0');
 }
 
 console.log('farm OK');

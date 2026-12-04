@@ -26,6 +26,8 @@ import {
   type VillagerRole,
   type PoiPlotKind,
   type UnlockQuestId,
+  type FarmCoop,
+  type FarmCoopKind,
   type FarmCropId,
   type FarmKind,
   type FarmPlot,
@@ -37,7 +39,7 @@ import { WaveSpawner, DropType, type ItemDrop } from './spawner';
 import { ParticleSystem } from './particles';
 import { SoundManager } from './audio';
 import { LightingSystem } from './lighting';
-import { UIController, type FolkPanelData, type FolkPoiRow } from './ui';
+import { UIController, type FolkPanelData, type FolkFarmRow, type FolkPoiRow } from './ui';
 import { MetaManager } from './meta';
 import { pickRandomPerks, applyPerkToPlayer } from './perks';
 import {
@@ -60,12 +62,15 @@ import { haloSprite, blit } from './sprite_kit';
 // Farm P2 (trong trot, plan-nong-trai-day-du.md muc 1): logic thuan o
 // farm.ts, sprite o farm_sprites.ts. P3/P4 dung chung farmData()/saveFarm()
 // + placeMode 'farm' o duoi; chi them branch moi, khong sua handler cu.
+// P3 them: ANIMAL_BUY_PRICE/COOP_*/DUCK_ALARM_RANGE (gop chung 1 import
+// farm.ts — khong import rieng lan 2).
 import {
-  advanceFarmDay, CROP_DEFS, cropStage, cropUnlocked, cropUnlockQuest, FARM_BUILD_COSTS,
+  advanceFarmDay, ANIMAL_BUY_PRICE, COOP_MAX_HP, COOP_REPAIR_WOOD, CROP_DEFS, cropStage,
+  cropUnlocked, cropUnlockQuest, DUCK_ALARM_RANGE, FARM_BUILD_COSTS,
   farmerCarePlan, FARMER_PLOTS_PER_DAY, harvestPlot, isCropRipe, maxPlotsForUnlocks,
   normalizeFarmSave, plowPlot,
 } from './farm';
-import { bakeCropKhoai, bakeCropOt, bakeCropRau, bakeCropRice, bakeFieldEmpty, bakeIconWater } from './farm_sprites';
+import { bakeCropKhoai, bakeCropOt, bakeCropRau, bakeCropRice, bakeFieldEmpty, bakeIconAlert, bakeIconEgg, bakeIconWater, bakePenGa, bakePenTrau, bakePenVit } from './farm_sprites';
 import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
@@ -160,6 +165,13 @@ import { placeVillagers, updateVillagers, drawPerson, drawPersonReflection, draw
 import { rollRequests, UNLOCK_QUEST_DEFS, nextUnlockId, unlockQuestReady, type UnlockQuestCtx, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
 import { gatherMarket, renderMarketBoat, renderMarketBoatReflection, MARKET_GOODS, type MarketBoat } from './market';
+// P3 farm chan nuoi: logic chuong (farm_livestock.ts). Logic thuan farm.ts
+// + sprite chuong da gop vao import farm/farm_sprites o tren (1 import/moi module).
+import {
+  buffaloAdults, buffaloPlowTarget, butcherChicken, buyAnimal, collectCoopEggs, coopEggPrice,
+  coopFarmKind, coopLabel, coopSummary, duckAlarmShouldSound, farmKindToCoopKind, hasAdultBuffalo,
+  loseCoopAnimal, markCoopFed, repairCoop, sellBuffalo, sellChicken, sellCoopEggs, takeFromStored,
+} from './farm_livestock';
 import { placeSluices, updateSluices, renderSluice, type Sluice } from './sluice';
 import { placeSectors, sectorAt, sectorFloodZones, pickWetPointInRect, pickPointInRect, missingSectorDefs, type PlacedSector, type SectorFloodZone, type SectorId, type SectorRect } from './sectors';
 import { placeTombs, renderTomb, type Tomb } from './tombs';
@@ -597,6 +609,17 @@ export class Game {
   private crops = new CropSystem();
   /** Vong 18 — chuong ga de trung: cho an 1 rau ban ngay, sang sau ga de 1-2 trung vo bep */
   private henCoop: { x: number; y: number; fedDay: number; eggs: number } | null = null;
+  // P3 farm chan nuoi: ghe ban con giong buoi sang (mau morningFish) + trang
+  // thai dem cua chuong (vit bao dong / chuong vo mat con / trau huc / cua vit).
+  private livestockBoats: { x: number; y: number; animal: FarmCoopKind; sold: boolean; seed: number }[] = [];
+  private farmQuackT = 0;
+  private farmCoopDialogOpen = false;
+  private farmDuckPen: Pen | null = null;
+  private farmCoopLossT = new Map<number, number>();
+  private farmBuffaloButtCd = 0;
+  private farmPlowedCells = new Set<number>();
+  private farmDuckAlarming = false;
+  private farmDuckAlarmT = 0;
   /** Vong 18 — cay dua xiem: treo 1 lan/ngay hai 2 dua vo kho (dua dung uong, cung mo, nau an) */
   private coconutPalm: { x: number; y: number; pickedDay: number } | null = null;
   /** Vong 17 — bui duoc chat cui: chat 1 lan/ngay duoc 2 tre, 20% bi gai duoc cao -5 mau */
@@ -1175,9 +1198,9 @@ export class Game {
    *  (moi zombie toi da 1 o/dem, plan muc 1.5); xoa o binh minh. */
   private farmTrampledTonight = new Set<number>();
   private farmTrampleZombieIds = new Set<number>();
-  /** Farm P2: trau cay — 1 o chi cay 1 lan/ngay (guard chay theo farmDay). */
+  /** Farm P2: trau cay — 1 o chi cay 1 lan/ngay (guard chay theo farmDay).
+   *  farmPlowedCells dung chung 1 field o tren (khoi field P3). */
   private farmPlowedDay = -1;
-  private farmPlowedCells = new Set<number>();
   /** Cache o grid san lang trong run (san khong doi trong run). */
   private plazaCellCache: PlazaCell[] | null = null;
   /** Vi tri sap hang (POI STALL) da dat, null neu chua dat. */
@@ -2516,6 +2539,12 @@ export class Game {
       const left = this.morningFish.filter((b) => !b.sold).length;
       this.morningFish = [];
       this.particles.spawnFloatingText(left ? `Ghe cá tươi buổi sáng nhổ neo đi — còn ${left} ghe chưa ghé mua` : 'Ghe cá tươi buổi sáng nhổ neo đi, hết trưa rồi', this.player.x, this.player.y - 70, '#c8b890', 11);
+    }
+    // P3 farm chan nuoi: ghe ban con giong cung nho neo luc 0.35 nhu ghe ca tuoi.
+    if (crossed(0.35) && this.livestockBoats.length) {
+      const left = this.livestockBoats.filter((b) => !b.sold).length;
+      this.livestockBoats = [];
+      if (left) this.particles.spawnFloatingText(`Ghe bán con giống nhổ neo đi — còn ${left} ghe chưa ghé mua`, this.player.x, this.player.y - 70, '#c8b890', 11);
     }
     if (crossed(0.35) && this.produceBoat) {
       this.produceBoat = null;
@@ -6157,6 +6186,12 @@ export class Game {
     this.resolve = 'NONE';
     this.market = [];
     this.morningFish = [];
+    this.livestockBoats = [];
+    this.farmDuckPen = null;
+    this.farmCoopLossT.clear();
+    this.farmPlowedCells.clear();
+    // P3 farm chan nuoi: dong bo lai Pen chuong vit tu save (chuong giu qua run).
+    this.syncFarmDuckPen();
     this.floodAt = 0.28 + Math.random() * 0.12;
     this.palmNuts.clear();
     this.vow = null;
@@ -7626,8 +7661,38 @@ export class Game {
       (poi) => {
         this.ui.closeFolkDialog();
         this.enterPlaceMode('poi', poi);
+      },
+      // P3 farm chan nuoi: nut DAT CHO cho chuong farm (ga/vit/trau).
+      (farmKind) => {
+        this.ui.closeFolkDialog();
+        this.enterPlaceMode('farm', farmKind);
       }
     );
+  }
+
+  /** P3 farm chan nuoi: hang chuong trong bang dan (phim I) — dat chuong len
+   *  grid san lang. P3 tam chua khoa theo quest (P5 khoa theo N2/N5/N6 qua
+   *  coopUnlocked khi chuoi farm xong); hien chi gioi han 1 chuong/loai. */
+  private folkFarmRows(): FolkFarmRow[] {
+    const farm = this.farmData();
+    const farmDay = farm.farmDay ?? 0;
+    const mk = (kind: FarmCoopKind, costText: string, desc: string): FolkFarmRow => {
+      const coop = (farm.coops ?? []).find((c) => c.kind === kind);
+      const fk = coopFarmKind(kind);
+      return {
+        kind: fk,
+        name: coopLabel(kind),
+        status: coop ? coopSummary(coop, farmDay) : `Chưa dựng · ${costText} · ${desc}`,
+        placeLabel: coop ? `Ô ${coop.cell + 1}` : null,
+        available: true,
+        hint: coop ? 'Đã dựng rồi — bấm ĐẶT CHỖ để dời chỗ' : undefined,
+      };
+    };
+    return [
+      mk('GA', '$40 + 6 gỗ', 'tối đa 6 gà · 1 RAU/ngày → đẻ trứng'),
+      mk('VIT', '$40 + 6 gỗ', 'tối đa 6 vịt · kêu báo động khi zombie tới gần'),
+      mk('TRAU', '$80 + 10 gỗ', 'tối đa 2 trâu · nghé 5 bữa → trâu cày'),
+    ];
   }
 
   /** GĐ3: du lieu bang dan lang (hang + dong tom tat dan so/kho lang). */
@@ -7681,6 +7746,7 @@ export class Game {
       }),
       // NPC/POI P3: POI dat duoc (Ba Tu/Chu Sau/sap) + trang thai.
       poiRows: this.folkPoiRows(),
+      farmRows: this.folkFarmRows(),
     };
   }
 
@@ -8223,27 +8289,35 @@ export class Game {
     }
   }
 
-  /** Mo che do dat cho cho 1 dan / POI (chi ban ngay — dem bat dau o time01 0.52). */
+  /** Mo che do dat cho cho 1 dan / POI / chuong farm (chi ban ngay — dem bat dau o time01 0.52). */
   private enterPlaceMode(kind: 'folk' | 'poi' | 'farm', id: number | PoiPlotKind | FarmKind): void {
     if (this.dayCycle.time01 >= 0.52) {
       this.particles.spawnFloatingText('Chỉ đặt chỗ được ban ngày', this.player.x, this.player.y - 60, '#f87171', 12);
       return;
     }
     if (this.village.buildMode) this.village.buildMode = false;
-    if (kind === 'folk') {
-      const f = this.meta.data.village.folk.find((x) => x.id === id);
-      if (!f) return;
-      const cell = this.activePlacementCell(f.id);
-      this.placeMode = { kind: 'folk', folkId: f.id, fromCell: cell };
-      this.particles.spawnFloatingText(`Đặt chỗ cho ${folkName(f.id)} — bấm vào ô trong sân`, this.player.x, this.player.y - 60, '#f0d8a0', 12);
-    } else if (kind === 'farm') {
-      // Farm P2: dat o ruong moi (P3/P4 them chuong/ao/bep bang cung mau).
-      // Nut goi that nam o tab Nong trai (P6); ham nay san sang tu P2.
-      const farmKind = id as FarmKind;
-      if (farmKind !== 'RUONG') {
-        this.particles.spawnFloatingText('Loại này mở ở giai đoạn sau — chưa dùng được', this.player.x, this.player.y - 60, '#f87171', 12);
+    if (kind === 'farm') {
+      // Farm P2+P3 (gop merge): CHUONG_* -> nhanh chuong P3; RUONG -> nhanh
+      // ruong P2 ngay duoi; loai khac (AO_NUOI/BEP_NAU, P4) chua mo.
+      const fk = id as FarmKind;
+      const ck = farmKindToCoopKind(fk);
+      if (ck) {
+        const ex = this.farmCoop(ck);
+        const cost = FARM_BUILD_COSTS[fk];
+        this.placeMode = { kind: 'farm', farmKind: fk, fromCell: ex ? ex.cell : null };
+        this.particles.spawnFloatingText(
+          ex ? `Nhấc ${coopLabel(ck)} lên — bấm ô khác để dời chỗ` : `Đặt ${coopLabel(ck)} — $${cost.cash} + ${cost.wood} gỗ, bấm vào ô trong sân`,
+          this.player.x, this.player.y - 60, '#f0d8a0', 12,
+        );
+        this.sound.playReload();
         return;
       }
+      if (fk !== 'RUONG') {
+        this.particles.spawnFloatingText('Loại farm này chưa mở ở đây', this.player.x, this.player.y - 60, '#f87171', 12);
+        return;
+      }
+      // RUONG (P2): dat o ruong moi.
+      // Nut goi that nam o tab Nong trai (P6); ham nay san sang tu P2.
       const cap = maxPlotsForUnlocks(this.farmData().unlocks ?? []);
       const have = (this.farmData().plots ?? []).length;
       if (have >= cap) {
@@ -8253,9 +8327,15 @@ export class Game {
         );
         return;
       }
-      this.placeMode = { kind: 'farm', farmKind, fromCell: null };
-      const cost = FARM_BUILD_COSTS[farmKind];
+      this.placeMode = { kind: 'farm', farmKind: fk, fromCell: null };
+      const cost = FARM_BUILD_COSTS[fk];
       this.particles.spawnFloatingText(`Đặt ô ruộng — bấm vào ô trong sân ($${cost.cash} + ${cost.wood} gỗ)`, this.player.x, this.player.y - 60, '#f0d8a0', 12);
+    } else if (kind === 'folk') {
+      const f = this.meta.data.village.folk.find((x) => x.id === id);
+      if (!f) return;
+      const cell = this.activePlacementCell(f.id);
+      this.placeMode = { kind: 'folk', folkId: f.id, fromCell: cell };
+      this.particles.spawnFloatingText(`Đặt chỗ cho ${folkName(f.id)} — bấm vào ô trong sân`, this.player.x, this.player.y - 60, '#f0d8a0', 12);
     } else {
       const poi = id as PoiPlotKind;
       const plot = (this.meta.data.village.poiPlots ?? []).find((x) => x.poi === poi);
@@ -8300,7 +8380,12 @@ export class Game {
         return;
       }
       const occupant = this.occupantAt(cellIdx);
-      if (!occupant) return;
+      if (!occupant) {
+        // P3 farm chan nuoi: o farm (chuong/ruong/ao/bep) da co do — chua
+        // nhac duoc do farm, chi dat vao o trong.
+        this.particles.spawnFloatingText('Ô này đã có đồ farm — chọn ô trống khác', this.player.x, this.player.y - 60, '#f87171', 11);
+        return;
+      }
       this.placeMode = { ...occupant, fromCell: cellIdx } as typeof this.placeMode;
       const name =
         occupant.kind === 'folk'
@@ -8355,6 +8440,76 @@ export class Game {
       this.meta.save();
       this.moveFolkToWork(f);
       this.particles.spawnFloatingText(`${folkName(folkId)} dọn về ô ${cellIdx + 1}`, this.player.x, this.player.y - 60, '#9fe8a8', 12);
+    } else if (this.placeMode.kind === 'farm') {
+      // Farm P2+P3 (gop merge): CHUONG_* -> dat chuong P3; RUONG -> dat o
+      // ruong P2; loai khac (AO_NUOI/BEP_NAU, P4) chua mo.
+      const fk = this.placeMode.farmKind;
+      const ck = farmKindToCoopKind(fk);
+      if (ck) {
+        // P3 farm chan nuoi: dat chuong farm — tra tien luc xac nhan dat
+        // (plan §0), toi da 1 chuong/loai. Doi cho (fromCell != null) thi
+        // khong ton tien lai.
+        const cost = FARM_BUILD_COSTS[fk];
+        const farm = this.farmData();
+        const ex = (farm.coops ?? []).find((c) => c.kind === ck);
+        const moving = !!ex && this.placeMode.fromCell != null;
+        if (!moving) {
+          if (ex) {
+            this.particles.spawnFloatingText(`Đã có ${coopLabel(ck)} rồi — mỗi loại chỉ 1 chuồng`, this.player.x, this.player.y - 60, '#f87171', 12);
+            this.exitPlaceMode();
+            return;
+          }
+          if (this.player.cash < cost.cash || v.wood < cost.wood) {
+            this.particles.spawnFloatingText(`Dựng ${coopLabel(ck)} cần $${cost.cash} + ${cost.wood} gỗ (đang có $${this.player.cash} + ${v.wood} gỗ)`, this.player.x, this.player.y - 60, '#f87171', 12);
+            this.exitPlaceMode();
+            return;
+          }
+          this.player.cash -= cost.cash;
+          v.wood -= cost.wood;
+        }
+        const coops = [...(farm.coops ?? [])];
+        const at = { kind: ck, x: cell.x, y: cell.y, cell: cellIdx, count: ex?.count ?? 0, fedDay: ex?.fedDay ?? -1, meals: ex?.meals ?? 0, eggs: ex?.eggs ?? 0, hp: ex?.hp ?? COOP_MAX_HP };
+        const ei = coops.findIndex((c) => c.kind === ck);
+        if (ei >= 0) coops[ei] = at;
+        else coops.push(at);
+        this.saveFarmData({ ...farm, coops });
+        this.syncFarmDuckPen();
+        this.particles.spawnFloatingText(
+          moving ? `${coopLabel(ck)} dời về ô ${cellIdx + 1}` : `Dựng ${coopLabel(ck)} ở ô ${cellIdx + 1} (-$${cost.cash}, -${cost.wood} gỗ) — mua con giống ở chợ nổi buổi sáng`,
+          this.player.x, this.player.y - 60, '#9fe8a8', 12,
+        );
+      } else if (fk === 'RUONG') {
+        // Farm P2: dat o ruong moi (tra $20 + 4 go meta, KHONG leo gia +10%)
+        // hoac doi o cu (mien phi).
+        const f = this.farmData();
+        const fromCell = this.placeMode.fromCell;
+        if (fromCell == null) {
+          const cap = maxPlotsForUnlocks(f.unlocks ?? []);
+          if ((f.plots ?? []).length >= cap) {
+            this.particles.spawnFloatingText(`Đã đặt đủ ${cap} ô ruộng — làm quest tiếp để mở thêm`, this.player.x, this.player.y - 60, '#f87171', 11);
+            this.exitPlaceMode();
+            return;
+          }
+          const cost = FARM_BUILD_COSTS.RUONG;
+          if (this.player.cash < cost.cash || v.wood < cost.wood) {
+            this.particles.spawnFloatingText(`Đặt ô ruộng cần $${cost.cash} + ${cost.wood} gỗ (đang có $${this.player.cash} + ${v.wood} gỗ)`, this.player.x, this.player.y - 60, '#f87171', 11);
+            this.exitPlaceMode();
+            return;
+          }
+          this.player.cash -= cost.cash;
+          v.wood -= cost.wood;
+          const day = f.farmDay ?? 0;
+          this.saveFarm({ ...f, plots: [...(f.plots ?? []), { x: cell.x, y: cell.y, cell: cellIdx, crop: null, plantedDay: day, wateredDay: -1 }] });
+          this.particles.spawnFloatingText(`Đặt ô ruộng ${cellIdx + 1} (-$${cost.cash}, -${cost.wood} gỗ) — đứng gần bấm E để gieo`, this.player.x, this.player.y - 60, '#9fe8a8', 12);
+        } else {
+          this.saveFarm({ ...f, plots: (f.plots ?? []).map((p) => (p.cell === fromCell ? { ...p, x: cell.x, y: cell.y, cell: cellIdx } : p)) });
+          this.particles.spawnFloatingText(`Ô ruộng dọn về ô ${cellIdx + 1}`, this.player.x, this.player.y - 60, '#9fe8a8', 12);
+        }
+      } else {
+        this.particles.spawnFloatingText('Loại farm này chưa mở ở đây', this.player.x, this.player.y - 60, '#f87171', 12);
+        this.exitPlaceMode();
+        return;
+      }
     } else if (this.placeMode.kind === 'poi') {
       const poi = this.placeMode.poi;
       const list = (v.poiPlots ??= []);
@@ -8368,39 +8523,6 @@ export class Game {
       this.applyPoiPlot(poi, cell);
       const name = poi === 'HEALER' ? 'Bà Tư' : poi === 'LAMPWRIGHT' ? 'Chú Sáu' : 'Sạp hàng';
       this.particles.spawnFloatingText(`${name} dọn về ô ${cellIdx + 1}`, this.player.x, this.player.y - 60, '#9fe8a8', 12);
-    } else if (this.placeMode.kind === 'farm') {
-      // Farm P2: dat o ruong moi (tra $20 + 4 go meta, KHONG leo gia +10%)
-      // hoac doi o cu (mien phi). P3/P4 them chuong/ao/bep vao cung branch.
-      const farmKind = this.placeMode.farmKind;
-      if (farmKind !== 'RUONG') {
-        this.particles.spawnFloatingText('Loại này mở ở giai đoạn sau — chưa dùng được', this.player.x, this.player.y - 60, '#f87171', 11);
-        this.exitPlaceMode();
-        return;
-      }
-      const f = this.farmData();
-      const fromCell = this.placeMode.fromCell;
-      if (fromCell == null) {
-        const cap = maxPlotsForUnlocks(f.unlocks ?? []);
-        if ((f.plots ?? []).length >= cap) {
-          this.particles.spawnFloatingText(`Đã đặt đủ ${cap} ô ruộng — làm quest tiếp để mở thêm`, this.player.x, this.player.y - 60, '#f87171', 11);
-          this.exitPlaceMode();
-          return;
-        }
-        const cost = FARM_BUILD_COSTS.RUONG;
-        if (this.player.cash < cost.cash || v.wood < cost.wood) {
-          this.particles.spawnFloatingText(`Đặt ô ruộng cần $${cost.cash} + ${cost.wood} gỗ (đang có $${this.player.cash} + ${v.wood} gỗ)`, this.player.x, this.player.y - 60, '#f87171', 11);
-          this.exitPlaceMode();
-          return;
-        }
-        this.player.cash -= cost.cash;
-        v.wood -= cost.wood;
-        const day = f.farmDay ?? 0;
-        this.saveFarm({ ...f, plots: [...(f.plots ?? []), { x: cell.x, y: cell.y, cell: cellIdx, crop: null, plantedDay: day, wateredDay: -1 }] });
-        this.particles.spawnFloatingText(`Đặt ô ruộng ${cellIdx + 1} (-$${cost.cash}, -${cost.wood} gỗ) — đứng gần bấm E để gieo`, this.player.x, this.player.y - 60, '#9fe8a8', 12);
-      } else {
-        this.saveFarm({ ...f, plots: (f.plots ?? []).map((p) => (p.cell === fromCell ? { ...p, x: cell.x, y: cell.y, cell: cellIdx } : p)) });
-        this.particles.spawnFloatingText(`Ô ruộng dọn về ô ${cellIdx + 1}`, this.player.x, this.player.y - 60, '#9fe8a8', 12);
-      }
     }
     // NPC/POI P3: U10 dem so thuc the khac nhau da dat (dat lai khong tang).
     this.refreshUnlockPlaceProgress();
@@ -8566,30 +8688,17 @@ export class Game {
     return true;
   }
 
-  /** Binh minh farm (goi 1 lan trong dawnRebuild, sau khoi dan lang):
-   *  advanceFarmDay (lon/troi/hoang/giam) + nong dan cham ho 2 o/nguoi.
-   *  Chi chay khi save da co key farm (save cu khong farm -> khong tao key). */
-  private dawnFarm(): void {
+  /** Binh minh farm — phan ruong (goi 1 lan trong dawnRebuild, sau khoi dan
+   *  lang): nong dan cham ho (tuoi -> thu). KHONG goi advanceFarmDay o day
+   *  — farm da duoc advance 1 lan duy nhat o dau dawnRebuild (khoi farm
+   *  P2+P3, kem bao giam nat/thieu nuoc); goi them thi farmDay +2/ngay.
+   *  Quota chung P2+P3: moi NONG_DAN toi da 2 viec/ngay; jobsUsed ghi so
+   *  viec cho an chuong (P3) da lam truoc khoi nay — chi con 2-used viec
+   *  ruong/nguoi. Chi chay khi save da co key farm. */
+  private dawnFarm(jobsUsed: Map<number, number>): void {
     const v = this.meta.data.village;
     if (!v.farm) return;
-    const before = this.farmData();
-    const { farm: after, log } = advanceFarmDay(before, { trampledCells: [...this.farmTrampledTonight] });
-    let f = after;
-    // Giam nat dem qua: o da trong ngay trong dem (updateZombies), chi can bao sang hom sau.
-    if (this.farmTrampledTonight.size > 0) {
-      this.particles.spawnFloatingText(
-        `Ruộng bị giẫm nát đêm qua — gieo lại đi (${this.farmTrampledTonight.size} ô)`,
-        this.player.x, this.player.y - 100, '#fb923c', 12,
-      );
-    }
-    if (log.plotsStalled > 0) {
-      this.particles.spawnFloatingText(
-        `Rau/củ/ớt thiếu nước nên đứng yên hôm qua (${log.plotsStalled} ô) — nhớ tưới`,
-        this.player.x, this.player.y - 120, '#94a3b8', 11,
-      );
-    }
-    this.farmTrampledTonight.clear();
-    this.farmTrampleZombieIds.clear();
+    let f = this.farmData();
     // Nong dan cham ho: moi NONG_DAN (khong bi bat) lam toi da 2 viec
     // (tuoi -> thu), +1 XP/nguoi co lam viec, hien chu noi luc binh minh.
     const farmers = v.folk.filter((folk) => {
@@ -8598,11 +8707,21 @@ export class Game {
       return !body || body.state !== 'TAKEN';
     });
     if (farmers.length > 0) {
-      const tasks = farmerCarePlan(f.plots ?? [], f.farmDay ?? 0, farmers.length);
+      // Tong viec ruong con lai = sum(2 - viec cho an chuong da lam).
+      const remaining = farmers.map((fa) => Math.max(0, FARMER_PLOTS_PER_DAY - (jobsUsed.get(fa.id) ?? 0)));
+      const budget = remaining.reduce((a, b) => a + b, 0);
+      const tasks = farmerCarePlan(f.plots ?? [], f.farmDay ?? 0, farmers.length).slice(0, budget);
       const doneBy = new Map<number, { water: number; harvest: number; crops: string[] }>();
       let idx = 0;
       for (const task of tasks) {
-        const farmer = farmers[Math.floor(idx / FARMER_PLOTS_PER_DAY) % farmers.length];
+        // Chia viec theo thu tu, uu tien nguoi con quota (moi nguoi toi da
+        // remaining[i] viec); khong cho an thi remaining = 2 nhu cu.
+        let farmer = farmers[0];
+        let acc = 0;
+        for (let i = 0; i < farmers.length; i++) {
+          if (idx < acc + remaining[i]) { farmer = farmers[i]; break; }
+          acc += remaining[i];
+        }
         const rec = doneBy.get(farmer.id) ?? { water: 0, harvest: 0, crops: [] };
         const day = f.farmDay ?? 0;
         if (task.kind === 'water') {
@@ -9483,6 +9602,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.pen && fenceBlocks(this.pen, stepX0, stepY0, this.player.x, this.player.y, 10)) {
       if (!fenceBlocks(this.pen, stepX0, stepY0, this.player.x, stepY0, 10)) this.player.y = stepY0;
       else if (!fenceBlocks(this.pen, stepX0, stepY0, stepX0, this.player.y, 10)) this.player.x = stepX0;
+      else {
+        this.player.x = stepX0;
+        this.player.y = stepY0;
+      }
+    }
+    // P3 farm chan nuoi: hang rao chuong vit farm chan nguoi choi nhu
+    // chuong vit hoang (tai dung fenceBlocks cua ducks.ts).
+    if (this.farmDuckPen && fenceBlocks(this.farmDuckPen, stepX0, stepY0, this.player.x, this.player.y, 10)) {
+      if (!fenceBlocks(this.farmDuckPen, stepX0, stepY0, this.player.x, stepY0, 10)) this.player.y = stepY0;
+      else if (!fenceBlocks(this.farmDuckPen, stepX0, stepY0, stepX0, this.player.y, 10)) this.player.x = stepX0;
       else {
         this.player.x = stepX0;
         this.player.y = stepY0;
@@ -10958,6 +11087,43 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** E with no point of interest near: gather from a node, or pet the dog */
+  /** P3 farm: mua con giong o ghe cho noi (buoi sang, nhu ghe ca tuoi).
+   *  Goi truoc tryDeltaInteract o tryContextInteract de ghe giong uu tien E
+   *  hon luc binh/ghe cho quanh ben. */
+  private tryBuyLivestock(): boolean {
+    if (!this.terrain.delta) return false;
+    const p = this.player;
+    const lb = this.nearLivestockBoat();
+    if (!lb) return false;
+    const kind = lb.animal;
+    const coop = this.farmCoop(kind);
+    if (!coop) {
+      this.particles.spawnFloatingText(`Chưa có ${coopLabel(kind)} — dựng chuồng ở sân làng (bảng Dân, phím I) rồi hãy mua`, lb.x, lb.y - 80, '#f87171', 12);
+      return true;
+    }
+    const price = ANIMAL_BUY_PRICE[kind];
+    const bought = buyAnimal(this.farmData(), kind, p.cash);
+    if (!bought) {
+      const animalName = kind === 'TRAU' ? 'nghé' : kind === 'GA' ? 'gà con' : 'vịt con';
+      const reason =
+        p.cash < price ? `Không đủ $${price} mua ${animalName}`
+        : kind === 'TRAU' && coop.count - buffaloAdults(coop) > 0 ? 'Chuồng trâu đã có nghé rồi — đợi nó lớn thành trâu cày'
+        : `${coopLabel(kind)} đã đầy`;
+      this.particles.spawnFloatingText(reason, lb.x, lb.y - 80, '#f87171', 12);
+      return true;
+    }
+    p.cash -= bought.cost;
+    lb.sold = true;
+    this.saveFarmData(bought.farm);
+    this.sound.playPickup();
+    this.bumpRequest('MARKET');
+    this.particles.spawnFloatingText(
+      `Mua ${kind === 'TRAU' ? 'nghé' : kind === 'GA' ? 'gà con' : 'vịt con'} -$${bought.cost} — nó tự chạy về ${coopLabel(kind).toLowerCase()}`,
+      lb.x, lb.y - 80, '#e8d07a', 12,
+    );
+    return true;
+  }
+
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
     // Farm P2: o ruong xu ly truoc AO_CA (P0.5 — neu khong, E gan o ruong
@@ -10966,6 +11132,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // truoc) — o ruong dat tren grid san, cach xa chuong cu.
     if (this.tryFarmPlotInteract()) return true;
     const p = this.player;
+    // P3 farm chan nuoi: chuong mo menu + ghe giong deu xu ly o
+    // tryContextInteract TRUOC tryDeltaInteract (uu tien E hon ao sen/
+    // sung/ban quanh san va luc binh/ghe cho quanh ben). Chuong cu henCoop/
+    // sty chay trong tryDeltaInteract, khong dung chuong farm.
     const pond = this.village.traps.find((t) => t.kind === 'AO_CA' && !t.fed && Math.hypot(t.x - p.x, t.y - p.y) < 56);
     if (pond && !this.dayCycle.isNight) {
       if (this.pantry.GAO < 1) {
@@ -12419,9 +12589,370 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** Dawn: the village patches up broken bamboo fences and chips in for every structure still standing */
+  // ------------------------------------------------------- P3 farm chan nuoi
+  // Du lieu farm nam trong meta.data.village.farm (giu qua run, P1). Save cu
+  // khong co key farm -> doc ra farm trong, chi ghi lai khi co thay doi that.
+  // (farmData()/saveFarm() dung chung 1 dinh nghia o khoi Farm P2 tren —
+  // ban P3 khong cache, de lai se trung method + doc lech cache.)
+  // saveFarmData = alias cua saveFarm (P3 goi ten nay) de cache + save
+  // dong bo.
+  private saveFarmData(f: FarmSaveData): void {
+    this.saveFarm(f);
+  }
+  private farmCoop(kind: FarmCoopKind): FarmCoop | undefined {
+    return (this.farmData().coops ?? []).find((c) => c.kind === kind);
+  }
+  /** Sprite chuong da bake (farm_sprites.ts) — ve 1:1, 96 world = 1 o grid. */
+  private coopSprite(kind: FarmCoopKind) {
+    return kind === 'GA' ? bakePenGa() : kind === 'VIT' ? bakePenVit() : bakePenTrau();
+  }
+  /** Chuong farm gan nguoi choi nhat (ban kinh 70) — de prompt E + E. */
+  private nearFarmCoop(): FarmCoop | null {
+    const p = this.player;
+    let best: FarmCoop | null = null;
+    let bestD = 70;
+    for (const c of this.farmData().coops ?? []) {
+      const d = Math.hypot(c.x - p.x, c.y - p.y);
+      if (d < bestD) { bestD = d; best = c; }
+    }
+    return best;
+  }
+  /** Ghe ban con giong gan nguoi choi nhat (ban kinh 190, nhu ghe ca tuoi). */
+  private nearLivestockBoat(): { x: number; y: number; animal: FarmCoopKind; sold: boolean; seed: number } | undefined {
+    const p = this.player;
+    return this.livestockBoats.find((b) => !b.sold && Math.hypot(b.x - p.x, b.y - p.y) < 190);
+  }
+  /** Dong bo Pen chuong vit farm tu chuong VIT (tai dung Pen + fenceBlocks
+   *  cua ducks.ts: nguoi choi khong di xuyen hang rao; zombie day cua). */
+  private syncFarmDuckPen(): void {
+    const vit = this.farmCoop('VIT');
+    if (!vit) { this.farmDuckPen = null; return; }
+    if (!this.farmDuckPen) {
+      this.farmDuckPen = { x: vit.x - 48, y: vit.y - 48, w: 96, h: 96, gateOpen: false, bash: 0 };
+    } else {
+      this.farmDuckPen.x = vit.x - 48;
+      this.farmDuckPen.y = vit.y - 48;
+      this.farmDuckPen.w = 96;
+      this.farmDuckPen.h = 96;
+    }
+  }
+  /** P3: ghe ban con giong neo buoi sang, nhu ghe ca tuoi (morningFish). */
+  private spawnLivestockBoats(): void {
+    this.livestockBoats = [];
+    const d = this.terrain.delta;
+    if (!d) return;
+    const pier = d.layout.boardwalks[0];
+    const anchor = pier ? { x: pier.x + pier.w / 2, y: pier.y + pier.h / 2 } : d.village;
+    const animals: FarmCoopKind[] = ['GA', 'VIT', 'TRAU'];
+    // Quet he thong theo vong (goc 15 do x ban kinh 90..390) thay vi random
+    // thuan — random co luc chi dat duoc 1/3 ghe vi ben dong (cho/morningFish).
+    const tryPlace = (x: number, y: number): boolean => {
+      if (x < 200 || y < 300 || x > d.worldW - 200 || y > d.worldH - 180) return false;
+      if (d.depthAt(x, y) <= 0.08 || d.depthAt(x + 40, y) <= 0.08) return false;
+      if (this.livestockBoats.some((b) => Math.hypot(b.x - x, b.y - y) < 100)) return false;
+      if (this.market.some((b) => Math.hypot(b.x - x, b.y - y) < 120)) return false;
+      if (this.morningFish.some((b) => Math.hypot(b.x - x, b.y - y) < 100)) return false;
+      return true;
+    };
+    for (const animal of animals) {
+      let placed = false;
+      const phase = animal === 'VIT' ? 0.13 : animal === 'TRAU' ? 0.26 : 0;
+      outer: for (const r of [90, 150, 210, 270, 330, 390]) {
+        for (let ai = 0; ai < 24; ai++) {
+          const a = (ai / 24) * Math.PI * 2 + phase;
+          const x = Math.round((anchor.x + Math.cos(a) * r) / 2) * 2;
+          const y = Math.round((anchor.y + Math.sin(a) * r * 0.8) / 2) * 2;
+          if (!tryPlace(x, y)) continue;
+          this.livestockBoats.push({ x, y, animal, sold: false, seed: Math.random() * 100 });
+          placed = true;
+          break outer;
+        }
+      }
+      if (!placed) {
+        for (let k = 0; k < 200; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 60 + Math.random() * 260;
+          const x = Math.round((anchor.x + Math.cos(a) * r) / 2) * 2;
+          const y = Math.round((anchor.y + Math.sin(a) * r * 0.8) / 2) * 2;
+          if (!tryPlace(x, y)) continue;
+          this.livestockBoats.push({ x, y, animal, sold: false, seed: Math.random() * 100 });
+          break;
+        }
+      }
+    }
+  }
+  /** P3: ve ghe ban con giong — than ghe nhu ghe cho + con giong tren mui. */
+  private renderLivestockBoat(ctx: CanvasRenderingContext2D, b: { x: number; y: number; animal: FarmCoopKind; sold: boolean; seed: number }, near: boolean): void {
+    const bob = Math.round(Math.sin(this.runClock * 1.6 + b.seed) * 1) * 2;
+    const y = b.y + bob;
+    ctx.fillStyle = 'rgba(10, 16, 18, 0.35)';
+    ctx.fillRect(b.x - 56, y + 8, 112, 6);
+    ctx.fillStyle = '#4a3018';
+    ctx.fillRect(b.x - 56, y - 8, 112, 14);
+    ctx.fillStyle = '#7a5230';
+    ctx.fillRect(b.x - 56, y - 8, 112, 2);
+    ctx.fillStyle = '#8a6a34';
+    ctx.fillRect(b.x - 2, y - 100, 3, 92);
+    const flag = b.animal === 'GA' ? '#e8d8a0' : b.animal === 'VIT' ? '#9fd8e8' : '#8a6a4a';
+    ctx.fillStyle = flag;
+    ctx.fillRect(b.x - 12, y - 100, 12, 8);
+    // Con giong ngoi tren mui: ga/vit trang, nghe nau nho.
+    if (b.animal === 'TRAU') {
+      ctx.fillStyle = '#3a2a1a';
+      ctx.fillRect(b.x - 14, y - 26, 28, 12);
+      ctx.fillStyle = '#3a2a1a';
+      ctx.fillRect(b.x - 14, y - 34, 12, 10);
+      ctx.fillStyle = '#e8d8a0';
+      ctx.fillRect(b.x - 26, y - 34, 8, 2);
+      ctx.fillRect(b.x + 2, y - 34, 8, 2);
+    } else {
+      ctx.fillStyle = '#f0ead8';
+      ctx.beginPath();
+      ctx.ellipse(b.x, y - 18, 10, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(b.x - 8, y - 26, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e88010';
+      ctx.fillRect(b.x - 13, y - 26, 4, 2);
+      if (b.animal === 'GA') {
+        ctx.fillStyle = '#c83a2a';
+        ctx.fillRect(b.x - 9, y - 32, 3, 3);
+      }
+    }
+    if (b.sold) {
+      ctx.fillStyle = 'rgba(20, 16, 8, 0.45)';
+      ctx.fillRect(b.x - 56, y - 100, 112, 108);
+    } else if (near) {
+      ctx.fillStyle = '#fff0a0';
+      ctx.fillRect(b.x + 30, y - 102, 4, 4);
+    }
+  }
+
+  /** P3 farm chan nuoi: menu chuong (E gan chuong) — dung dialog draft chung
+   *  openFramePickDialog, nhu draft hoang hon vu khi C. Tam dung game luc mo
+   *  menu; chon xong thi thuc hien viec + choi tiep. */
+  private openFarmCoopMenu(coop: FarmCoop): void {
+    if (this.state !== GameState.PLAYING || this.farmCoopDialogOpen) return;
+    const farm = this.farmData();
+    const farmDay = farm.farmDay ?? 0;
+    const kind = coop.kind;
+    const label = coopLabel(kind);
+    const fed = coop.fedDay === farmDay;
+    const broken = coop.hp <= 0;
+    const wood = this.meta.data.village.wood;
+    const cards: { id: string; icon: string; tag: string; name: string; description: string; warn?: string }[] = [];
+    if (kind === 'TRAU') {
+      const adults = buffaloAdults(coop);
+      const calves = coop.count - adults;
+      cards.push({
+        id: 'FEED', icon: '🌿', tag: 'CHO ĂN · 1 RAU/NGÀY',
+        name: calves > 0 ? `CHO NGHÉ ĂN (1 rau) — ${coop.meals}/5 bữa` : 'CHO ĂN',
+        description: calves > 0
+          ? (fed ? 'Nghé ăn rồi hôm nay — mai ăn tiếp cho đủ 5 bữa thành trâu cày.' : 'Cho nghé ăn 1 rau trong bếp — đủ 5 bữa thì thành trâu cày.')
+          : adults > 0 ? 'Trâu trưởng thành ăn cỏ tự do, không cần cho ăn nữa.' : 'Chuồng trống — mua nghé ở chợ nổi buổi sáng.',
+        warn: calves <= 0 ? 'Không có nghé để cho ăn' : fed ? 'Đã ăn hôm nay rồi' : this.pantry.RAU < 1 ? 'Hết rau trong bếp' : undefined,
+      });
+      cards.push({
+        id: 'SELL_BUFFALO', icon: '🐃', tag: 'BÁN TRÂU · $120/CON',
+        name: `BÁN TRÂU TRƯỞNG THÀNH ($120)`,
+        description: adults > 0 ? `Bán 1 trâu cày lấy $120 (mua nghé $80 + 5 ngày công). Nghé (nếu có) ở lại.` : 'Chưa có trâu trưởng thành — nghé phải ăn đủ 5 bữa mới bán được.',
+        warn: adults <= 0 ? 'Chưa có trâu trưởng thành' : undefined,
+      });
+    } else {
+      const price = coopEggPrice(kind);
+      cards.push({
+        id: 'FEED', icon: '🌿', tag: 'CHO ĂN · 1 RAU/NGÀY/CHUỒNG',
+        name: fed ? 'ĐÃ CHO ĂN HÔM NAY' : 'CHO ĂN (1 rau)',
+        description: coop.count <= 0
+          ? `Chuồng trống — mua ${kind === 'GA' ? 'gà con $15' : 'vịt con $20'} ở chợ nổi buổi sáng.`
+          : fed ? 'Đã cho ăn rồi — sáng mai mỗi con đẻ 1 trứng.' : 'Cho ăn 1 rau trong bếp — sáng mai mỗi con đẻ 1 trứng.',
+        warn: coop.count <= 0 ? 'Chuồng trống, chưa có con nào' : fed ? 'Đã ăn hôm nay rồi' : this.pantry.RAU < 1 ? 'Hết rau trong bếp' : undefined,
+      });
+      cards.push({
+        id: 'COLLECT', icon: '🥚', tag: 'THU TRỨNG · VÔ BẾP (NẤU ĂN)',
+        name: `THU TRỨNG (${coop.eggs} quả vô bếp)`,
+        description: 'Trứng vào pantry (TRUNG) để nấu ăn — trứng đã vào bếp thì chỉ nấu được, không bán lẻ.',
+        warn: coop.eggs <= 0 ? 'Chưa có trứng để thu' : undefined,
+      });
+      cards.push({
+        id: 'SELL_EGGS', icon: '💰', tag: `BÁN TRỨNG · $${price}/QUẢ TẠI CHUỒNG`,
+        name: `BÁN TRỨNG (${coop.eggs} × $${price} = $${coop.eggs * price})`,
+        description: `Bán ngay tại chuồng theo giá ${kind === 'GA' ? 'trứng gà $4' : 'trứng vịt $5'} — bán trước khi vào bếp mới giữ được 2 giá.`,
+        warn: coop.eggs <= 0 ? 'Chưa có trứng để bán' : undefined,
+      });
+      if (kind === 'GA') {
+        cards.push({
+          id: 'SELL_CHICKEN', icon: '🐔', tag: 'BÁN GÀ SỐNG · $12/CON',
+          name: 'BÁN GÀ ($12/con)',
+          description: 'Bán 1 gà sống lấy $12 tiền mặt ngay — gà đi khỏi chuồng.',
+          warn: coop.count <= 0 ? 'Hết gà rồi' : undefined,
+        });
+        cards.push({
+          id: 'BUTCHER', icon: '🔪', tag: 'LÀM THỊT · 1 GÀ → 2 THỊT GÀ',
+          name: 'LÀM THỊT (1 gà → 2 thịt gà)',
+          description: 'Thịt gà vào kho làng, chỉ nấu Cơm gà được (không bán lẻ).',
+          warn: coop.count <= 0 ? 'Hết gà rồi' : undefined,
+        });
+      }
+    }
+    if (coop.hp < COOP_MAX_HP) {
+      cards.push({
+        id: 'REPAIR', icon: '🔨', tag: 'SỬA CHUỒNG · 2 GỖ',
+        name: broken ? `SỬA CHUỒNG HỎNG (2 gỗ)` : `SỬA CHUỒNG (${coop.hp}/30 HP — 2 gỗ)`,
+        description: broken ? 'Chuồng vỡ rồi — zombie bắt mất 1 con/10 giây, sửa ngay kẻo hết gà/vịt!' : 'Vá chuồng về 30 HP.',
+        warn: wood < COOP_REPAIR_WOOD ? 'Không đủ 2 gỗ' : undefined,
+      });
+    }
+    cards.push({
+      id: 'CLOSE', icon: '✖️', tag: label.toUpperCase(),
+      name: 'ĐÓNG',
+      description: `${label}: ${coopSummary(coop, farmDay)}.`,
+    });
+    this.farmCoopDialogOpen = true;
+    this.state = GameState.PAUSED;
+    this.input.clearAll();
+    this.sound.setMusicIntensity('CALM');
+    this.ui.openFramePickDialog(
+      {
+        title: `${label.toUpperCase()} — ${coopSummary(coop, farmDay).toUpperCase()}`,
+        badge: broken ? 'CHUỒNG HỎNG' : fed ? 'ĐÃ ĂN HÔM NAY' : 'CHƯA ĂN',
+        subtitle: 'Chọn 1 việc làm với chuồng:',
+        cards,
+      },
+      (id) => {
+        this.farmCoopDialogOpen = false;
+        if (this.state === GameState.PAUSED) {
+          this.state = GameState.PLAYING;
+          this.updateMusicState();
+        }
+        const c = this.farmCoop(kind);
+        if (!c || id === 'CLOSE') return;
+        const at = { x: c.x, y: c.y - 60 };
+        const say = (msg: string, color = '#e8d07a') => this.particles.spawnFloatingText(msg, at.x, at.y, color, 11);
+        if (id === 'FEED') {
+          if (c.count <= 0 || (kind === 'TRAU' && c.count - buffaloAdults(c) <= 0)) { say('Không có con nào để cho ăn', '#f87171'); return; }
+          if (c.fedDay === (this.farmData().farmDay ?? 0)) { say('Đã cho ăn hôm nay rồi', '#c8b890'); return; }
+          if (c.hp <= 0) { say('Chuồng hỏng — sửa lại rồi hãy cho ăn', '#f87171'); return; }
+          if (this.pantry.RAU < 1) { say('Cho ăn cần 1 rau trong bếp', '#f87171'); return; }
+          const fedRes = markCoopFed(this.farmData(), kind, this.farmData().farmDay ?? 0);
+          if (!fedRes) { say('Chưa cho ăn được', '#f87171'); return; }
+          this.pantry.RAU--;
+          this.saveFarmData(fedRes.farm);
+          this.sound.playPickup();
+          // P5: quest FEED (N2/N5) dem o day khi RequestKind co FEED.
+          say(kind === 'TRAU' ? `Cho nghé ăn 1 rau (${c.meals + 1}/5 bữa thành trâu cày)` : 'Cho ăn 1 rau — sáng mai mỗi con đẻ 1 trứng', '#a8d8a0');
+        } else if (id === 'COLLECT') {
+          const got = collectCoopEggs(this.farmData(), kind);
+          if (!got) { say('Chưa có trứng để thu', '#c8b890'); return; }
+          this.pantry.TRUNG += got.eggs;
+          this.saveFarmData(got.farm);
+          this.sound.playPickup();
+          say(`Thu ${got.eggs} trứng vô bếp (đang có ${this.pantry.TRUNG} trứng)`, '#f0ead8');
+        } else if (id === 'SELL_EGGS') {
+          const sold = sellCoopEggs(this.farmData(), kind);
+          if (!sold) { say('Chưa có trứng để bán', '#c8b890'); return; }
+          this.player.cash += sold.cash;
+          this.saveFarmData(sold.farm);
+          this.sound.playPickup();
+          say(`Bán ${sold.eggs} trứng tại chuồng: +$${sold.cash}`, '#ffd27a');
+        } else if (id === 'SELL_CHICKEN') {
+          const sold = sellChicken(this.farmData());
+          if (!sold) { say('Hết gà rồi', '#f87171'); return; }
+          this.player.cash += sold.cash;
+          this.saveFarmData(sold.farm);
+          this.sound.playPickup();
+          say(`Bán 1 gà sống: +$${sold.cash}`, '#ffd27a');
+        } else if (id === 'BUTCHER') {
+          const v = this.meta.data.village;
+          const cap = storedCapacity(v.structures.filter((s) => s.kind === 'KHO' && s.hp > 0).length);
+          const used = v.stored.reduce((a, it) => a + it.n, 0);
+          if (used + 2 > cap) { say('Kho làng đầy — xây thêm Kho làng rồi hãy làm thịt', '#f87171'); return; }
+          const done = butcherChicken(this.farmData());
+          if (!done) { say('Hết gà rồi', '#f87171'); return; }
+          this.addToStored('THIT_GA', done.meat);
+          this.saveFarmData(done.farm);
+          this.sound.playPickup();
+          say(`Làm thịt 1 gà → 2 thịt gà vào kho làng (nấu Cơm gà)`, '#f0c8b0');
+        } else if (id === 'SELL_BUFFALO') {
+          const sold = sellBuffalo(this.farmData());
+          if (!sold) { say('Chưa có trâu trưởng thành để bán', '#f87171'); return; }
+          this.player.cash += sold.cash;
+          this.saveFarmData(sold.farm);
+          this.sound.playAchievement();
+          say(`Bán 1 trâu cày: +$${sold.cash}`, '#ffd27a');
+        } else if (id === 'REPAIR') {
+          if (this.meta.data.village.wood < COOP_REPAIR_WOOD) { say('Sửa chuồng cần 2 gỗ', '#f87171'); return; }
+          const fixed = repairCoop(this.farmData(), kind);
+          if (!fixed) { say('Chuồng còn nguyên, không cần sửa', '#c8b890'); return; }
+          this.meta.data.village.wood -= COOP_REPAIR_WOOD;
+          this.saveFarmData(fixed.farm);
+          this.syncFarmDuckPen();
+          if (this.farmDuckPen) { this.farmDuckPen.gateOpen = false; this.farmDuckPen.bash = 0; }
+          this.sound.playMinePlace();
+          say('Sửa chuồng xong — về lại 30 HP', '#9fe8a8');
+        }
+        this.syncAllUI();
+      },
+    );
+  }
+
   private dawnRebuild() {
     // NPC/POI P4: bonus vi tri tinh luc binh minh (dung ca ngay).
     const placementBonus = this.computeDawnPlacementBonuses();
+    // Farm P2+P3 (gop merge) — DUNG CHUNG 1 LAN GOI advanceFarmDay nay cho
+    // ca P2 (ruong) + P3 (chuong) + P4 (ao): goi 2 lan thi farmDay tang
+    // 2/ngay + de trung gap doi. dawnFarm() o cuoi ham KHONG goi
+    // advanceFarmDay nua, chi cham ruong + bao giam nat/thieu nuoc (log lay
+    // tu lan goi nay). Chuong dap dem qua da tru HP truc tiep luc dem
+    // (khong truyen coopHits o day). Chi chay khi save da co key farm
+    // (save cu khong farm -> khong tao key, theo P2).
+    if (this.meta.data.village.farm) {
+      const farm = this.farmData();
+      this.farmPlowedCells.clear();
+      const { farm: next, log } = advanceFarmDay(farm, { trampledCells: [...this.farmTrampledTonight] });
+      this.saveFarmData(next);
+      // Giam nat dem qua (P2): o da trong ngay trong dem (updateZombies),
+      // chi bao sang hom sau + xoa set.
+      if (this.farmTrampledTonight.size > 0) {
+        this.particles.spawnFloatingText(
+          `Ruộng bị giẫm nát đêm qua — gieo lại đi (${this.farmTrampledTonight.size} ô)`,
+          this.player.x, this.player.y - 100, '#fb923c', 12,
+        );
+      }
+      this.farmTrampledTonight.clear();
+      this.farmTrampleZombieIds.clear();
+      if (log.plotsStalled > 0) {
+        this.particles.spawnFloatingText(
+          `Rau/củ/ớt thiếu nước nên đứng yên hôm qua (${log.plotsStalled} ô) — nhớ tưới`,
+          this.player.x, this.player.y - 120, '#94a3b8', 11,
+        );
+      }
+      // Trau cay tu cay 1 o ruong (uu tien lua) — qua plowPlot cua farm.ts.
+      const target = buffaloPlowTarget(next, next.farmDay ?? 0, this.farmPlowedCells);
+      if (target && next.plots) {
+        const idx = next.plots.findIndex((p) => p.cell === target.cell);
+        if (idx >= 0) {
+          next.plots[idx] = plowPlot(target);
+          this.farmPlowedCells.add(target.cell);
+          this.saveFarmData(next);
+          this.particles.spawnFloatingText('Trâu cày xới 1 ô ruộng: hôm nay ô đó lớn thêm 1 giai đoạn', this.player.x, this.player.y - 90, '#e8d07a', 11);
+        }
+      }
+      if (log.eggsLaid > 0) {
+        this.particles.spawnFloatingText(`Gà/vịt farm đẻ ${log.eggsLaid} trứng — ra chuồng thu về bếp`, this.player.x, this.player.y - 110, '#f0ead8', 11);
+      }
+      if (log.buffaloMeals > 0) {
+        const meals = next.coops?.find((c) => c.kind === 'TRAU')?.meals ?? 0;
+        this.particles.spawnFloatingText(
+          meals >= 5 ? 'Nghé đủ 5 bữa, thành trâu cày rồi — sáng nào trâu cũng cày 1 ô ruộng' : `Nghé ăn thêm 1 bữa (${meals}/5 bữa thành trâu cày)`,
+          this.player.x, this.player.y - 100, '#e8d07a', 11,
+        );
+      }
+      for (const n of log.notes) this.particles.spawnFloatingText(n, this.player.x, this.player.y - 100, '#e8d07a', 11);
+      this.spawnLivestockBoats();
+      this.syncFarmDuckPen();
+    }
     // ve chai: the night's spent casings are swept up and sold to the scrap woman
     if (this.terrain.delta && this.casings >= 20) {
       const cash = Math.min(40, Math.floor(this.casings / 20) * 2);
@@ -12488,6 +13019,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (!body || body.state !== 'TAKEN') this.awardFolkXp(gid, 2);
     }
     // GĐ3: nong dan + buon ban — thu hoach buoi sang (dan bi bat thi khong).
+    // Quota chung P2+P3 (gop merge): moi NONG_DAN toi da 2 viec/ngay — cho
+    // an chuong (P3, ngay duoi) + cham ruong (P2, o dawnFarm cuoi ham) ghi
+    // chung vao map nay, khong ai lam qua 2 viec.
+    const farmerJobsUsed = new Map<number, number>();
     {
       const v = this.meta.data.village;
       let rau = 0;
@@ -12505,6 +13040,23 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             if (it.id === 'RAU') rau += got;
             else cu += got;
             if (got < it.n) khoFull = true;
+          }
+          // P3 farm chan nuoi: nong dan cho an ho 1 chuong/sang (1 trong 2
+          // viec/ngay, plan §2.5 — chung quota voi cham ruong P2: ghi 1
+          // viec vao farmerJobsUsed, dawnFarm tru tiep khi cham ruong.
+          // RAU lay trong kho lang (ke ca RAU nong dan vua hai sang nay).
+          const jobsUsed = farmerJobsUsed.get(f.id) ?? 0;
+          if (jobsUsed < FARMER_PLOTS_PER_DAY) {
+            const farm = this.farmData();
+            const hungry = (farm.coops ?? []).find((c) => c.count > 0 && c.hp > 0 && c.fedDay !== (farm.farmDay ?? 0));
+            if (hungry && takeFromStored(this.meta.data.village.stored, 'RAU', 1) === 1) {
+              const fed = markCoopFed(farm, hungry.kind, farm.farmDay ?? 0);
+              if (fed) {
+                this.saveFarmData(fed.farm);
+                farmerJobsUsed.set(f.id, jobsUsed + 1);
+                this.particles.spawnFloatingText(`${folkName(f.id)} cho ${coopLabel(hungry.kind).toLowerCase()} ăn 1 rau`, this.player.x, this.player.y - 100, '#a8d8a0', 11);
+              } else this.addToStored('RAU', 1);
+            }
           }
           this.awardFolkXp(f.id, 2);
         } else if (f.role === 'BUON_BAN') {
@@ -12544,9 +13096,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.particles.spawnFloatingText('Bonus vị trí: ' + placementBonus.lines.join(' · '), this.player.x, this.player.y - 100, '#9fe8a8', 12);
       }
     }
-    // Farm P2: binh minh farm — lon/troi/hoang/giam + nong dan cham ho.
-    // (advanceFarmDay tang farmDay; chi chay khi save da co key farm.)
-    this.dawnFarm();
+    // Farm P2: binh minh farm — phan ruong (nong dan cham ho, tru quota
+    // cho an chuong P3 da ghi vao farmerJobsUsed; KHONG advanceFarmDay
+    // o day — farm da advance 1 lan o dau dawnRebuild).
+    this.dawnFarm(farmerJobsUsed);
     this.postedGuards.clear();
     this.unmanPersistentTowers();
     // Công trình vĩnh viễn bị phá/hết lượt trong đêm thì xóa khỏi save (phá là mất)
@@ -14941,6 +15494,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.particles.spawnFloatingText('Trâu cày xới ô ruộng: vụ tới gặt gấp đôi', b.x, b.y - 90, '#e8d07a', 11);
       }
       // Farm P2: cuoi trau lang qua o ruong farm -> cay o do (+1 giai doan, 1 o/ngay).
+      // (P3 viet lai khoi nay — gop ve dung plowFarmPlot cua P2: cung guard
+      // 1 o/ngay + chan o chin, khoi trung code.)
       const plot = this.farmPlotAt(b.x, b.y);
       if (plot) this.plowFarmPlot(plot);
     }
@@ -16788,6 +17343,79 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         break;
       }
     }
+    // P3 farm chan nuoi — dem: vit bao dong + chuong vo mat con + trau huc.
+    this.farmQuackT -= dt;
+    this.farmDuckAlarmT = Math.max(0, this.farmDuckAlarmT - dt);
+    if (this.farmDuckAlarmT <= 0) this.farmDuckAlarming = false;
+    const farmVit = this.farmCoop('VIT');
+    if (this.dayCycle.isNight && this.farmQuackT <= 0 && farmVit && farmVit.count > 0) {
+      // Tai dung mau quack cua vit hoang (game.ts:16402): zombie trong vong
+      // 200 quanh chuong vit -> quac 5s/lan + packWarn + chu noi; vit doi
+      // (khong an hom nay) thi khong keu; keu khong duoi duoc zombie.
+      const near = this.zombieGrid.queryInto(farmVit.x, farmVit.y, DUCK_ALARM_RANGE, this.scratchTrap).some((q) => !q.isDead && q.emergeTimer <= 0);
+      if (duckAlarmShouldSound(farmVit, this.farmData().farmDay ?? 0, near)) {
+        this.farmQuackT = 5;
+        this.sound.playQuack();
+        this.packWarn.push({ x: farmVit.x, y: farmVit.y, t: 4 });
+        this.farmDuckAlarming = true;
+        this.farmDuckAlarmT = 5;
+        if (Math.hypot(farmVit.x - this.player.x, farmVit.y - this.player.y) < 700) {
+          this.particles.spawnFloatingText('Vịt kêu quạc quạc — có Người Chìm gần chuồng vịt!', farmVit.x, farmVit.y - 60, '#f0e8c0', 11);
+        }
+      }
+    }
+    if (this.dayCycle.isNight) {
+      // Chuong vo (HP 0) thi mat 1 con/10 giay (ga/vit mat han, trau khong chet).
+      for (const coop of this.farmData().coops ?? []) {
+        if (coop.hp > 0 || coop.count <= 0 || coop.kind === 'TRAU') { this.farmCoopLossT.delete(coop.cell); continue; }
+        const t = (this.farmCoopLossT.get(coop.cell) ?? 10) - dt;
+        if (t <= 0) {
+          const lost = loseCoopAnimal(this.farmData(), coop.kind);
+          if (lost) {
+            this.saveFarmData(lost.farm);
+            this.particles.spawnFloatingText(`Chuồng ${coopLabel(coop.kind).toLowerCase()} vỡ — zombie bắt mất 1 ${coop.kind === 'GA' ? 'gà' : 'vịt'}!`, coop.x, coop.y - 60, '#f87171', 12);
+            this.sound.playZombieHit();
+          }
+          this.farmCoopLossT.set(coop.cell, 10);
+        } else this.farmCoopLossT.set(coop.cell, t);
+      }
+      // Trau farm huc zombie gan chuong (tai dung luat trau lang goreT).
+      this.farmBuffaloButtCd -= dt;
+      const farmTrau = this.farmCoop('TRAU');
+      if (farmTrau && hasAdultBuffalo(farmTrau) && this.farmBuffaloButtCd <= 0) {
+        for (const z of this.zombieGrid.queryInto(farmTrau.x, farmTrau.y, 70, this.scratchTrap)) {
+          if (z.isDead || z.untargetable || z.emergeTimer > 0) continue;
+          const ang = Math.atan2(z.y - farmTrau.y, z.x - farmTrau.x);
+          z.takeDamage(z.type === ZombieType.BOSS ? 20 : 40, ang, 340);
+          if (!z.isDead && z.type !== ZombieType.BOSS) z.applyStun(0.8);
+          if (z.isDead) this.onZombieKilled(z);
+          this.farmBuffaloButtCd = 1.6;
+          this.addShake(3);
+          this.sound.playZombieHit();
+          if (Math.random() < 0.3) this.sound.playMoo();
+          break;
+        }
+      }
+      // Cua chuong vit: zombie day cua — 4s thi cong bi pha tung (tai dung
+      // Pen cua ducks.ts; cong mo la canh bao, HP chuong van la duong dap
+      // chinh theo plan §2.6 — sua chuong se cai lai cua).
+      const farmPen = this.farmDuckPen;
+      if (farmPen && !farmPen.gateOpen) {
+        const [g0, g1] = gateSpan(farmPen);
+        for (const z of this.zombies) {
+          if (z.isDead || z.emergeTimer > 0) continue;
+          if (z.x > g0 - 10 && z.x < g1 + 10 && Math.abs(z.y - (farmPen.y + farmPen.h)) < 30) {
+            farmPen.bash += dt;
+            if (farmPen.bash > 4) {
+              farmPen.gateOpen = true;
+              this.sound.playExplosion();
+              this.particles.spawnFloatingText('Cổng chuồng vịt bị phá tung!', farmPen.x + farmPen.w / 2, farmPen.y + farmPen.h - 44, '#f87171', 12);
+            }
+            break;
+          }
+        }
+      }
+    }
     // drummers hurry every drowned near them
     let drumming = false;
     for (const h of this.zombies) {
@@ -17580,13 +18208,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     ctx.lineWidth = 2;
     ctx.strokeRect(cell.x - CELL / 2, cell.y - CELL / 2, CELL, CELL);
     // Vong bonus + chu mo ta tren o dang tro.
-    const role: VillagerRole | PoiPlotKind =
+    // P3 farm chan nuoi: chuong farm khong co bonus vi tri — khong goi placeBonusFor.
+    const role: VillagerRole | PoiPlotKind | null =
       pm.kind === 'folk'
         ? (this.meta.data.village.folk.find((f) => f.id === pm.folkId)?.role ?? 'DAN_THUONG')
         : pm.kind === 'poi'
           ? pm.poi
           : 'DAN_THUONG';
     // Farm P2: o ruong khong co bonus vi tri (chi dan/POI co).
+    // (P3 viet lai khoi nay theo kieu role null — tuong duong, giu ban P2.)
     const bonus = pm.kind === 'farm'
       ? { radius: 0, text: null }
       : placeBonusFor(pm.kind, role, cell.x, cell.y, this.bonusAnchors());
@@ -17617,12 +18247,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (!pm) return;
     ctx.save();
     ctx.globalAlpha = 0.55;
-    if (pm.kind === 'poi') {
+    if (pm.kind === 'farm') {
+      // Farm P2+P3 (gop merge): chuong -> bong ma chuong (sprite da bake,
+      // 1:1); ruong -> bong ma o ruong trong.
+      const ck = farmKindToCoopKind(pm.farmKind);
+      if (ck) blit(ctx, this.coopSprite(ck), x, y, false, 1);
+      else blit(ctx, bakeFieldEmpty(), x, y, false, 1);
+    } else if (pm.kind === 'poi') {
       const role = pm.poi === 'STALL' ? 'VENDOR' : pm.poi;
       drawVillager(ctx, x, y, role, this.runClock, true);
-    } else if (pm.kind === 'farm') {
-      // Farm P2: bong ma o ruong trong.
-      blit(ctx, bakeFieldEmpty(), x, y, false, 1);
     } else {
       const f = this.meta.data.village.folk.find((v) => v.id === pm.folkId);
       const body = this.folkVillager(pm.folkId);
@@ -17667,6 +18300,26 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     ctx.fillRect(s.x - 4, s.y - 12, 8, 6);
     ctx.fillStyle = '#d89010';
     ctx.fillRect(s.x + 12, s.y - 12, 8, 6);
+  }
+
+  /** P3 farm chan nuoi: ve chuong farm (sprite da bake, 1:1, 96 world = 1 o)
+   *  + icon trung (co trung chua thu) / icon "!" (vit dang keu bao dong hoac
+   *  chuong hong) + thanh HP nho khi chuong bi dap. */
+  private renderFarmCoops(ctx: CanvasRenderingContext2D): void {
+    for (const coop of this.farmData().coops ?? []) {
+      if (!this.camera.isVisible(coop.x, coop.y, 80)) continue;
+      blit(ctx, this.coopSprite(coop.kind), coop.x, coop.y, false, 1);
+      if (coop.eggs > 0) blit(ctx, bakeIconEgg(), coop.x + 32, coop.y - 84, false, 1);
+      const alarming = coop.kind === 'VIT' && this.farmDuckAlarming;
+      if (coop.hp <= 0 || alarming) blit(ctx, bakeIconAlert(), coop.x - 32, coop.y - 84, false, 1);
+      if (coop.hp > 0 && coop.hp < COOP_MAX_HP) {
+        const w = 40;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.fillRect(coop.x - w / 2, coop.y - 104, w, 5);
+        ctx.fillStyle = '#e8a33d';
+        ctx.fillRect(coop.x - w / 2, coop.y - 104, (w * coop.hp) / COOP_MAX_HP, 5);
+      }
+    }
   }
 
   private renderVillageLife(ctx: CanvasRenderingContext2D) {
@@ -17958,6 +18611,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
   private tryContextInteract() {
     this.player.interactAnimT = 0.4; // Hero v11: anim interact 2 khung x 200ms
+    // P3 farm: chuong dat tren o san uu tien E hon vat hoang quanh san —
+    // ao sen/sung/ban nam trong 60 cua chuong se chan E vinh vien (nhanh ao
+    // sen luon tra true) neu de tryDeltaInteract chay truoc. Chuong la do
+    // nguoi choi dat nen E gan chuong phai mo menu chuong truoc.
+    const fc = this.nearFarmCoop();
+    if (fc && !this.farmCoopDialogOpen) {
+      this.openFarmCoopMenu(fc);
+      return;
+    }
+    if (this.tryBuyLivestock()) return;
     if (this.tryDeltaInteract()) return;
     if (this.tryVillageInteract()) return;
 
@@ -18544,6 +19207,32 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
               this.addShake(8);
             }
           }
+        }
+      }
+
+      // P3 farm chan nuoi: zombie dap chuong farm (tai dung luat pha
+      // barricades — moi zombie 5 HP/don, plan §2.6). Chuong la hinh 96x96
+      // tam o giua o grid; chi dap ban dem. HP tru truc tiep luc dem (khong
+      // doi ve binh minh); chi luu save khi chuong vo (dawnRebuild se luu
+      // lai toan bo farm).
+      if (this.dayCycle.isNight) {
+        for (const coop of this.farmData().coops ?? []) {
+          if (coop.hp <= 0) continue;
+          if (z.type === ZombieType.WISP || (z.type === ZombieType.CLIMBER && z.climbing)) continue;
+          const rect = { x: coop.x - 48, y: coop.y - 48, width: 96, height: 96 };
+          if (!MathUtils.resolveCircleRect(z, rect)) continue;
+          if (!z.canAttack()) continue;
+          z.onAttack();
+          coop.hp = Math.max(0, coop.hp - 5);
+          this.sound.playZombieHit();
+          this.particles.spawnFloatingText('-5', coop.x, coop.y - 60, '#fb923c', 11, 'dmg');
+          if (coop.hp <= 0) {
+            this.meta.save();
+            this.sound.playExplosion();
+            this.addShake(8);
+            this.particles.spawnFloatingText(`${coopLabel(coop.kind)} vỡ rồi — zombie sắp bắt gà/vịt trong chuồng!`, coop.x, coop.y - 70, '#f87171', 12);
+          }
+          break;
         }
       }
 
@@ -20088,6 +20777,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       for (const s of this.sluices) if (this.camera.isVisible(s.x, s.y, 80)) this.depthQueue.push(s.y, 26, s);
       for (const b of this.market) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 27, b);
       for (const b of this.morningFish) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 27, b);
+      for (const b of this.livestockBoats) if (this.camera.isVisible(b.x, b.y, 100)) this.depthQueue.push(b.y, 61, b);
       if (this.songBoat && this.camera.isVisible(this.songBoat.x, this.songBoat.y, 100)) this.depthQueue.push(this.songBoat.y, 48, this.songBoat);
       if (this.scrapBoat && this.camera.isVisible(this.scrapBoat.x, this.scrapBoat.y, 100)) this.depthQueue.push(this.scrapBoat.y, 59, this.scrapBoat);
       if (this.produceBoat && this.camera.isVisible(this.produceBoat.x, this.produceBoat.y, 100)) this.depthQueue.push(this.produceBoat.y, 59, this.produceBoat);
@@ -20114,6 +20804,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const promptSluice = !promptPoi ? this.sluices.find((s) => Math.hypot(s.x - this.player.x, s.y - this.player.y) < 56) : undefined;
       const promptMarket = !promptPoi ? this.market.find((b) => !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190) : undefined;
       const promptFish = !promptPoi ? this.morningFish.find((b) => !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190) : undefined;
+      // P3 farm chan nuoi: chuong farm + ghe ban con giong.
+      const promptFarmCoop = !promptPoi ? this.nearFarmCoop() : null;
+      const promptLivestock = !promptPoi ? this.nearLivestockBoat() : undefined;
       const promptNet = !promptPoi && !this.riverNet && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.35 && this.dayCycle.time01 < 0.52 ? this.fishing.castSpot(this.player, this.terrain.delta) : null;
       const racePier0 = this.terrain.delta?.layout.boardwalks[0];
       const promptRace = !promptPoi && racePier0 && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.4 && this.dayCycle.time01 < 0.52 && this.nightOmens.foreEvent === 'TRANG_RAM' && this.raceBetNight !== this.nightNumber + 1 && Math.hypot(racePier0.x + racePier0.w / 2 - this.player.x, racePier0.y + racePier0.h / 2 - this.player.y) < 130;
@@ -20131,6 +20824,21 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (promptTrap) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: STRINGS.PROMPT_FISH_TRAP_SET, x: s.x, y: s.y };
+      } else if (promptFarmCoop) {
+        // P3 farm: prompt chuong/ghe giong dung dau chuoi cho khop thu tu E
+        // (tryContextInteract uu tien chuong/ghe truoc tryDeltaInteract).
+        const s = this.camera.worldToScreen(promptFarmCoop.x, promptFarmCoop.y - 70);
+        const fd = this.farmData().farmDay ?? 0;
+        this.promptScreen = {
+          label: promptFarmCoop.hp <= 0
+            ? `${coopLabel(promptFarmCoop.kind).toUpperCase()} HỎNG — BẤM E SỬA (2 GỖ)`
+            : `${coopLabel(promptFarmCoop.kind).toUpperCase()} (${coopSummary(promptFarmCoop, fd).toUpperCase()}) — BẤM E`,
+          x: s.x, y: s.y,
+        };
+      } else if (promptLivestock) {
+        const s = this.camera.worldToScreen(promptLivestock.x + 25, promptLivestock.y - 96);
+        const nm = promptLivestock.animal === 'TRAU' ? 'NGHÉ' : promptLivestock.animal === 'GA' ? 'GÀ CON' : 'VỊT CON';
+        this.promptScreen = { label: `MUA ${nm} $${ANIMAL_BUY_PRICE[promptLivestock.animal]} (CHỢ SÁNG · GHE GIỐNG)`, x: s.x, y: s.y };
       } else if (this.fishTrap && Math.hypot(this.fishTrap.x - this.player.x, this.fishTrap.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: STRINGS.PROMPT_FISH_TRAP_WAITING, x: s.x, y: s.y };
@@ -21061,6 +21769,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           renderMarketBoat(ctx, b, this.runClock, !b.sold && Math.hypot(b.x - this.player.x, b.y - this.player.y) < 190);
           break;
         }
+        case 61: {
+          // P3 farm chan nuoi: ghe ban con giong (loai rieng, khong phai MarketBoat).
+          const lb2 = item.ref as { x: number; y: number; animal: FarmCoopKind; sold: boolean; seed: number };
+          this.renderLivestockBoat(ctx, lb2, !lb2.sold && Math.hypot(lb2.x - this.player.x, lb2.y - this.player.y) < 190);
+          break;
+        }
         case 26: {
           const s = item.ref as Sluice;
           renderSluice(ctx, s, this.runClock, Math.hypot(s.x - this.player.x, s.y - this.player.y) < 56);
@@ -21123,6 +21837,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.wildlife.render(ctx, this.runClock);
     // NPC/POI P2: sap hang ve truoc dan lang (vat nam tren mat dat).
     this.renderStall(ctx);
+    // P3 farm chan nuoi: chuong farm (sprite da bake, 1:1) + icon trang thai.
+    this.renderFarmCoops(ctx);
     this.renderVillageLife(ctx);
     this.fishing.renderLine(ctx, this.player, this.runClock);
     if (this.village.buildMode && this.state === GameState.PLAYING) {
