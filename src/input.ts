@@ -29,6 +29,8 @@ export class InputManager {
   private hookRequested: boolean = false;
   private torchRequested: boolean = false;
   private dogRequested: boolean = false;
+  /** Y tuong 6: Shift+Y — sai Muc tan cong quai gan nhat */
+  private dogAttackRequested: boolean = false;
   private mapRequested = false;
   private markRequested = false;
   private promptCycleRequested = false;
@@ -92,7 +94,13 @@ export class InputManager {
       else if (code === 'KeyX') this.drinkRequested = true;
       else if (code === 'KeyZ') this.hookRequested = true;
       else if (code === 'KeyU') this.torchRequested = true;
-      else if (code === 'KeyY') this.dogRequested = true;
+      else if (code === 'KeyY') {
+        // Y tuong 6: Y = goi Muc o lai/ve day; Shift+Y = sai Muc tan cong.
+        // Ca 26 phim chu deu co chuc nang (Q=min, J/K/L=ky nang...) nen
+        // lenh cho khong them phim tran moi, dung chung phim cho Y.
+        if (e.shiftKey) this.dogAttackRequested = true;
+        else this.dogRequested = true;
+      }
       else if (code === 'KeyM') this.mapRequested = true;
       else if (code === 'KeyO') this.promptCycleRequested = true;
       else if (code === 'KeyN') this.markRequested = true;
@@ -180,6 +188,7 @@ export class InputManager {
     this.hookRequested = false;
     this.torchRequested = false;
     this.dogRequested = false;
+    this.dogAttackRequested = false;
     this.clickRequested = false;
   }
 
@@ -208,6 +217,7 @@ export class InputManager {
     this.hookRequested = false;
     this.torchRequested = false;
     this.dogRequested = false;
+    this.dogAttackRequested = false;
     this.mapRequested = false;
     this.markRequested = false;
     this.promptCycleRequested = false;
@@ -264,6 +274,13 @@ export class InputManager {
   consumeDog(): boolean {
     const v = this.dogRequested;
     this.dogRequested = false;
+    return v;
+  }
+
+  /** Shift+Y: sai Muc tan cong quai gan nhat */
+  consumeDogAttack(): boolean {
+    const v = this.dogAttackRequested;
+    this.dogAttackRequested = false;
     return v;
   }
 
