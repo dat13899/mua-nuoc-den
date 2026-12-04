@@ -2787,6 +2787,16 @@ body.river-hud .mini-btn:hover { background: #8a6238; }
 .folk-role-btn.locked { opacity: 0.55; border-style: dashed; }
 .folk-place-btn.locked { opacity: 0.55; border-style: dashed; }
 .folk-lock-hint { font-family: var(--font-mono); font-size: 12px; color: #f87171; margin: 6px 2px 0; }
+/* P6 farm: tab DAN LANG / NONG TRAI trong bang Dan (kieu nut tron nhu .rogue-tab). */
+.folk-tabs { display: flex; gap: 6px; margin: 2px 0 8px; }
+.folk-tab { padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(240, 200, 120, 0.35); background: rgba(240, 160, 64, 0.12); color: #ffd090; font-weight: 700; font-family: var(--font-mono); font-size: 0.85rem; cursor: pointer; }
+.folk-tab:hover { background: rgba(240, 160, 64, 0.32); }
+.folk-tab.on { background: linear-gradient(180deg, #f0a040, #c06a20); color: #1a1008; border-color: transparent; }
+/* P6 farm: dong tom tat + quest trong tab NONG TRAI; dong canh bao dam hon. */
+.folk-farm-summary { color: #ffe9b0; margin: 2px 2px 6px; font-size: 0.85rem; }
+.folk-farm-quest { color: #c9b48a; margin: 2px 2px 4px; font-size: 0.85rem; }
+.folk-farm-line.warn b { color: #ffd070; }
+.folk-farm-line.warn small { color: #ffb070; }
 .folk-poi-section { margin-top: 10px; padding-top: 8px; }
 .folk-poi-head { font-family: var(--font-mono); font-size: 11px; letter-spacing: 1px; color: #ffe9b0; margin-bottom: 6px; }
 /* NPC/POI P5: tieu de muc POI la nut gap/mo (mac dinh gap o man hinh thap). */

@@ -13,7 +13,7 @@ import { ZombieType } from './types';
 import type { VillagerRole, EliteAffix, BossVariant, SentryTurret } from './types';
 import type { CampfireProp } from './depth_renderer';
 import { blit, footShadow } from './sprite_kit';
-import { bakeCropKhoai, bakeCropOt, bakeCropRau, bakeCropRice, bakeFieldEmpty, bakeIconAlert, bakeIconWater, bakePenGa, bakePenTrau, bakePenVit, bakeFishCaLoc, bakeFishCaRo, bakeFishCaTra, bakeFishCaTre, bakePond, pondFishOffset } from './farm_sprites';
+import { bakeBepNau, bakeCropKhoai, bakeCropOt, bakeCropRau, bakeCropRice, bakeFieldEmpty, bakeIconAlert, bakeIconEgg, bakeIconFeed, bakeIconSmoke, bakeIconWater, bakePenGa, bakePenTrau, bakePenVit, bakeFishCaLoc, bakeFishCaRo, bakeFishCaTra, bakeFishCaTre, bakePond, pondFishOffset } from './farm_sprites';
 import type { FarmFishId } from './types';
 import * as VP from './village_props';
 import * as PS from './plant_sprites';
@@ -357,6 +357,14 @@ function buildCatalog(): TestItem[] {
   out.push(item('farm_cu', 'farm', 'Khoai lang (3 ngày, cần tưới)', 64, 64, CROP_FRAMES, (_a, ctx, x, y, f) => { blit(ctx, bakeCropKhoai(cropStage(f)), x, y, false, 1); }));
   out.push(item('farm_ot', 'farm', 'Ớt hiểm (4 ngày, cần tưới)', 64, 64, CROP_FRAMES, (_a, ctx, x, y, f) => { blit(ctx, bakeCropOt(cropStage(f)), x, y, false, 1); }));
   out.push(item('farm_icon_nuoc', 'farm', 'Giọt nước (ô đã tưới)', 24, 24, ['idle'], (_a, ctx, x, y) => { blit(ctx, bakeIconWater(), x, y, false, 1); }));
+  // P6 farm: bep nau + 4 icon trang thai con lai (trung/bao dong/cho an/khoi)
+  // + o lua chin (giai doan 2, co vong vang nhap nhay trong game).
+  out.push(item('farm_bep_nau', 'farm', 'Bếp nấu (farm)', 96, 96, ['idle'], (_a, ctx, x, y) => { blit(ctx, bakeBepNau(), x, y, false, 1); }));
+  out.push(item('farm_icon_trung', 'farm', 'Trứng (chuồng có trứng chờ thu)', 24, 24, ['idle'], (_a, ctx, x, y) => { blit(ctx, bakeIconEgg(), x, y, false, 1); }));
+  out.push(item('farm_icon_bao_dong', 'farm', 'Báo động ! (vịt kêu / chuồng hỏng / ao hoảng)', 24, 24, ['idle'], (_a, ctx, x, y) => { blit(ctx, bakeIconAlert(), x, y, false, 1); }));
+  out.push(item('farm_icon_cam', 'farm', 'Hạt cám (ao đói, cần cho ăn)', 24, 24, ['idle'], (_a, ctx, x, y) => { blit(ctx, bakeIconFeed(), x, y, false, 1); }));
+  out.push(item('farm_icon_khoi', 'farm', 'Khói bếp (có món nấu được)', 24, 24, ['idle'], (_a, ctx, x, y) => { blit(ctx, bakeIconSmoke(), x, y, false, 1); }));
+  out.push(item('farm_lua_chin', 'farm', 'Lúa chín (giai đoạn 2 — gặt được)', 64, 64, ['idle'], (_a, ctx, x, y) => { blit(ctx, bakeCropRice(2), x, y, false, 1); }));
   // Vật thể: nhà, cây, ghe.
   out.push(item('obj_nha_san', 'vat', 'Nhà sàn', 160, 184, ['idle'], (_a, ctx, x, y) => { Village.renderHouse(ctx, x - 78, y, 156, 64, 1); }));
   out.push(item('obj_kho', 'vat', 'Kho', 124, 118, ['idle'], (_a, ctx, x, y) => { Village.renderShed(ctx, x - 60, y, 120, 48, 1); }));
