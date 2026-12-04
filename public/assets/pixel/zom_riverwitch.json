@@ -1,0 +1,229 @@
+{
+  "image": "zom_riverwitch.png",
+  "frameW": 128,
+  "frameH": 128,
+  "anchor": {
+    "x": 64,
+    "y": 122
+  },
+  "directions": [
+    "S",
+    "E",
+    "N"
+  ],
+  "flipForWest": true,
+  "anims": {
+    "idle_S": {
+      "row": 0,
+      "frames": 4,
+      "ms": 200,
+      "loop": true
+    },
+    "walk_S": {
+      "row": 1,
+      "frames": 6,
+      "ms": 130,
+      "loop": true
+    },
+    "attack1_S": {
+      "row": 2,
+      "frames": 5,
+      "ms": 100,
+      "loop": false,
+      "hitFrame": 2
+    },
+    "attack2_S": {
+      "row": 3,
+      "frames": 5,
+      "ms": 100,
+      "loop": false,
+      "hitFrame": 2
+    },
+    "hurt_S": {
+      "row": 4,
+      "frames": 1,
+      "ms": 120,
+      "loop": false,
+      "startCol": 0
+    },
+    "roar_S": {
+      "row": 4,
+      "frames": 4,
+      "ms": 120,
+      "loop": false,
+      "startCol": 1
+    },
+    "die_S": {
+      "row": 5,
+      "frames": 8,
+      "ms": 125,
+      "loop": false,
+      "holdLast": true
+    },
+    "phase_S": {
+      "row": 6,
+      "frames": 6,
+      "ms": 120,
+      "loop": false
+    },
+    "idle_E": {
+      "row": 7,
+      "frames": 4,
+      "ms": 200,
+      "loop": true
+    },
+    "walk_E": {
+      "row": 8,
+      "frames": 6,
+      "ms": 130,
+      "loop": true
+    },
+    "attack1_E": {
+      "row": 9,
+      "frames": 5,
+      "ms": 100,
+      "loop": false,
+      "hitFrame": 2
+    },
+    "attack2_E": {
+      "row": 10,
+      "frames": 5,
+      "ms": 100,
+      "loop": false,
+      "hitFrame": 2
+    },
+    "hurt_E": {
+      "row": 11,
+      "frames": 1,
+      "ms": 120,
+      "loop": false,
+      "startCol": 0
+    },
+    "roar_E": {
+      "row": 11,
+      "frames": 4,
+      "ms": 120,
+      "loop": false,
+      "startCol": 1
+    },
+    "die_E": {
+      "row": 12,
+      "frames": 8,
+      "ms": 125,
+      "loop": false,
+      "holdLast": true
+    },
+    "phase_E": {
+      "row": 13,
+      "frames": 6,
+      "ms": 120,
+      "loop": false
+    },
+    "idle_N": {
+      "row": 14,
+      "frames": 4,
+      "ms": 200,
+      "loop": true
+    },
+    "walk_N": {
+      "row": 15,
+      "frames": 6,
+      "ms": 130,
+      "loop": true
+    },
+    "attack1_N": {
+      "row": 16,
+      "frames": 5,
+      "ms": 100,
+      "loop": false,
+      "hitFrame": 2
+    },
+    "attack2_N": {
+      "row": 17,
+      "frames": 5,
+      "ms": 100,
+      "loop": false,
+      "hitFrame": 2
+    },
+    "hurt_N": {
+      "row": 18,
+      "frames": 1,
+      "ms": 120,
+      "loop": false,
+      "startCol": 0
+    },
+    "roar_N": {
+      "row": 18,
+      "frames": 4,
+      "ms": 120,
+      "loop": false,
+      "startCol": 1
+    },
+    "die_N": {
+      "row": 19,
+      "frames": 8,
+      "ms": 125,
+      "loop": false,
+      "holdLast": true
+    },
+    "phase_N": {
+      "row": 20,
+      "frames": 6,
+      "ms": 120,
+      "loop": false
+    }
+  },
+  "points": {
+    "head": {
+      "S": {
+        "x": 64,
+        "y": 34
+      },
+      "E": {
+        "x": 76,
+        "y": 34
+      },
+      "N": {
+        "x": 64,
+        "y": 30
+      }
+    },
+    "eyes": {
+      "S": [
+        {
+          "x": 59,
+          "y": 32
+        },
+        {
+          "x": 69,
+          "y": 32
+        }
+      ],
+      "E": [
+        {
+          "x": 79,
+          "y": 32
+        }
+      ],
+      "N": []
+    }
+  },
+  "hitbox": {
+    "x": 26,
+    "y": 9,
+    "w": 78,
+    "h": 113
+  },
+  "hurtbox": {
+    "x": 30,
+    "y": 13,
+    "w": 70,
+    "h": 109
+  },
+  "hover": {
+    "hemY": 105,
+    "anchorY": 122,
+    "hoverOffsetPx": 17,
+    "note": "Ba Dong Song bay lo lung: gau ao o y~105, cach neo 17px; suong mu duoi ao cham dat y~122. Code agent: giu anchor (64,122), khong ha thap sprite."
+  }
+}
