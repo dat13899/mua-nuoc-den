@@ -8241,7 +8241,7 @@ export class Game {
       // Nut goi that nam o tab Nong trai (P6); ham nay san sang tu P2.
       const farmKind = id as FarmKind;
       if (farmKind !== 'RUONG') {
-        this.particles.spawnFloatingText('Loại này chưa mở ở đợt P2', this.player.x, this.player.y - 60, '#f87171', 12);
+        this.particles.spawnFloatingText('Loại này mở ở giai đoạn sau — chưa dùng được', this.player.x, this.player.y - 60, '#f87171', 12);
         return;
       }
       const cap = maxPlotsForUnlocks(this.farmData().unlocks ?? []);
@@ -8373,7 +8373,7 @@ export class Game {
       // hoac doi o cu (mien phi). P3/P4 them chuong/ao/bep vao cung branch.
       const farmKind = this.placeMode.farmKind;
       if (farmKind !== 'RUONG') {
-        this.particles.spawnFloatingText('Loại này chưa mở ở đợt P2', this.player.x, this.player.y - 60, '#f87171', 11);
+        this.particles.spawnFloatingText('Loại này mở ở giai đoạn sau — chưa dùng được', this.player.x, this.player.y - 60, '#f87171', 11);
         this.exitPlaceMode();
         return;
       }
