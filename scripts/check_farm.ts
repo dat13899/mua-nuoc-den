@@ -14,19 +14,27 @@ import {
   advanceFarmDay,
   ANIMAL_BUY_PRICE,
   CA_RESERVE_FOR_FEED,
+  canCookDishToSell,
   CHICKEN_MEAT_YIELD,
+  coopUnlocked,
+  coopUnlockQuest,
   CROP_DEFS,
   cropUnlocked,
   cropUnlockQuest,
   damageCoop,
   defaultFarmSave,
+  dishesCookedToSellToday,
   estimateDailyIncome,
   FARM_DISH_DEFS,
   FARM_DISH_SELL_ORDER,
+  FARM_DISH_STORED_ID,
   FARM_MARKET_PRICES,
+  FARM_N9_GOAL,
   FARM_SELL_GOODS,
   FARM_SPRITE_FNS,
   farmerCarePlan,
+  farmDishUnlockQuest,
+  farmN9Progress,
   farmSellableCa,
   feedPond,
   FISH_DEFS,
@@ -45,13 +53,16 @@ import {
   POND_SEED_BATCH,
   pondSlotsForUnlocks,
   recipesUnlocked,
+  recordCookedDishToSell,
   seedBatchPrice,
   stockPond,
   takeCoopEggs,
   totalFarmBuildCost,
   unlockedCrops,
 } from '../src/farm.ts';
-import { defaultVillageSave, normalizeVillageSave } from '../src/bigupdate.ts';
+import { defaultVillageSave, normalizeVillageSave, PERSISTENT_BUILD_COSTS, STRUCTURE_MIN_LEVEL } from '../src/bigupdate.ts';
+import { DISHES, dishBuffFor, INGREDIENT_LABELS } from '../src/cooking.ts';
+import { FARM_QUEST_DEFS, farmQuestReady, nextFarmId } from '../src/requests.ts';
 import {
   buffaloAdults,
   buffaloCalves,
@@ -77,6 +88,7 @@ import type { FarmCoop, FarmPlot, FarmSaveData } from '../src/types.ts';
 const root = new URL('..', import.meta.url).pathname;
 const sprites = fs.readFileSync(root + 'src/farm_sprites.ts', 'utf8');
 const farmSrc = fs.readFileSync(root + 'src/farm.ts', 'utf8');
+const gameSrc = fs.readFileSync(root + 'src/game.ts', 'utf8');
 
 // --- 1. Bang cay (plan muc 1.2) ---
 assert.deepEqual(Object.keys(CROP_DEFS), ['LUA', 'RAU', 'CU', 'OT'], 'phai co dung 4 loai cay');
@@ -513,6 +525,9 @@ function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed
     ponds: [{ x: 1000, y: 900, cell: 20, fish: 'RO', count: 5, stockedDay: 4, fedDay: 6, scaredDay: -1 }],
     kitchen: { x: 1300, y: 800, cell: 13 },
     recipes: ['Canh rau'],
+    cooked: ['Canh rau'],
+    dishSellDay: 6,
+    dishSellCount: 2,
     farmDay: 7,
   };
   const v = normalizeVillageSave({ level: 1, wood: 0, stone: 0, structures: [], folk: [], stored: [], nextId: 1, farm: full });
@@ -521,7 +536,7 @@ function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed
   // Save cu khong co key farm -> khong co key farm (farm trong, khong grant).
   const old = normalizeVillageSave(defaultVillageSave());
   assert.ok(!('farm' in old), 'save cu khong co farm: khong them key farm');
-  assert.deepEqual(defaultFarmSave(), { unlocks: [], plots: [], coops: [], ponds: [], kitchen: null, recipes: [], farmDay: 0 }, 'farm mac dinh la farm trong');
+  assert.deepEqual(defaultFarmSave(), { unlocks: [], plots: [], coops: [], ponds: [], kitchen: null, recipes: [], cooked: [], dishSellDay: -1, dishSellCount: 0, farmDay: 0 }, 'farm mac dinh la farm trong');
   // Du lieu hong -> loc sach, khong crash.
   const bad = normalizeFarmSave({
     unlocks: ['N0', 'XX', 'N0', 'N9'],
@@ -816,3 +831,110 @@ function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed
 }
 
 console.log('farm OK');
+
+// --- 14. P5: nau an + quest N0-N9 + ban mon an ---
+{
+  // 14a. DISHES: 54 mon cu + 4 mon farm moi O CUOI (khong cuop uu tien bep lua tu dong).
+  assert.equal(DISHES.length, 58, 'DISHES phai co 58 mon (54 cu + 4 farm moi)');
+  assert.deepEqual(
+    DISHES.slice(-4).map((d) => d.name),
+    ['Cơm gà', 'Canh rau', 'Canh chua cá đồng', 'Cơm trứng'],
+    '4 mon farm moi nam O CUOI DISHES',
+  );
+  const dishByName2 = (n: string) => DISHES.find((d) => d.name === n)!;
+  assert.deepEqual(dishByName2('Cơm gà').use, { GAO: 1, THIT_GA: 1 }, 'Com ga DISHES: 1 GAO + 1 THIT_GA');
+  assert.equal(dishByName2('Cơm gà').hp, 40, 'Com ga +40 HP (plan 4.2)');
+  assert.deepEqual(dishByName2('Canh rau').use, { RAU: 2 }, 'Canh rau DISHES: 2 RAU');
+  assert.equal(dishByName2('Canh rau').hp, 25, 'Canh rau +25 HP');
+  assert.deepEqual(dishByName2('Canh chua cá đồng').use, { CA: 1, RAU: 1 }, 'Canh chua ca dong DISHES: 1 CA + 1 RAU');
+  assert.equal(dishByName2('Canh chua cá đồng').hp, 50, 'Canh chua ca dong +50 HP (nhieu nhat farm)');
+  assert.deepEqual(dishByName2('Cơm trứng').use, { GAO: 1, TRUNG: 2 }, 'Com trung DISHES: 1 GAO + 2 TRUNG');
+  assert.equal(dishByName2('Cơm trứng').hp, 35, 'Com trung +35 HP');
+  assert.equal(DISHES.filter((d) => d.name === 'Cá kho ớt hiểm').length, 1, 'Ca kho ot hiem chi co 1 dong (mon cu, khong them trung)');
+  assert.equal(DISHES.filter((d) => d.name === 'Cá kho nghệ').length, 1, 'Ca kho nghe chi co 1 dong (mon cu, khong them trung)');
+  // 14b. dishBuffFor: Com ga +10% dmg, Com trung +20% Hon, Canh rau/Canh chua khang so 30%.
+  assert.deepEqual(dishBuffFor(dishByName2('Cơm gà'))!.effects, { damageMult: 1.1 }, 'Com ga buff +10% dmg (P5 sua dishBuffFor)');
+  assert.deepEqual(dishBuffFor(dishByName2('Cơm trứng'))!.effects, { honMult: 1.2 }, 'Com trung buff +20% Hon (P5 sua dishBuffFor)');
+  assert.deepEqual(dishBuffFor(dishByName2('Canh rau'))!.effects, { fearMult: 0.7 }, 'Canh rau khang so 30% (nhu moi mon Canh)');
+  assert.deepEqual(dishBuffFor(dishByName2('Canh chua cá đồng'))!.effects, { fearMult: 0.7 }, 'Canh chua ca dong khang so 30%');
+  assert.deepEqual(dishBuffFor(dishByName2('Cá kho ớt hiểm'))!.effects, { damageMult: 1.1 }, 'Ca kho ot hiem +10% dmg (tien to Ca kho co san)');
+  assert.equal(INGREDIENT_LABELS['THIT_GA'], 'thịt gà', 'nhan THIT_GA trong INGREDIENT_LABELS');
+  // 14c. THIT_GA noi vao game.ts: literal pantry + ingredientHave + takeIngredients.
+  assert.ok(gameSrc.includes('private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0, THIT_GA: 0 }'), 'pantry literal co THIT_GA');
+  assert.ok(gameSrc.includes('THIT_GA: k.THIT_GA'), 'ingredientHave doc THIT_GA');
+  assert.ok(gameSrc.includes("'CA' | 'GAO' | 'TRUNG' | 'RAU' | 'THIT_GA'"), 'takeIngredients tru THIT_GA tu pantry');
+  // Luong lam thit -> nau: 1 ga -> 2 THIT_GA (kho lang) + 1 GAO -> du nau Com ga.
+  const fButcher = { unlocks: [], plots: [], coops: [{ kind: 'GA', x: 0, y: 0, cell: 10, count: 2, fedDay: -1, meals: 0, eggs: 0, hp: 30 } as FarmCoop], ponds: [], kitchen: null, recipes: [], farmDay: 0 } as FarmSaveData;
+  const butchered = butcherChicken(fButcher)!;
+  assert.equal(butchered.meat, 2, 'lam thit 1 ga -> 2 THIT_GA');
+  const storedThit = butchered.meat;
+  const pantryGao = 1;
+  const comGa = FARM_DISH_DEFS.find((d) => d.name === 'Cơm gà')!;
+  assert.ok(storedThit >= (comGa.use['THIT_GA'] ?? 0) && pantryGao >= (comGa.use['GAO'] ?? 0), 'lam thit xong du nguyen lieu nau Com ga (2 THIT_GA kho + 1 GAO bep)');
+  // 14d. Chuoi quest N0-N9: dung 10 buoc, dung kind/goal/dem mo.
+  assert.deepEqual(FARM_QUEST_DEFS.map((d) => d.id), ['N0', 'N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'N9'], 'chuoi farm co dung 10 buoc N0-N9 theo thu tu');
+  assert.deepEqual(FARM_QUEST_DEFS.map((d) => d.kind), ['SOW', 'HARVEST', 'FEED', 'STOCK', 'COOK', 'FEED', 'USE', 'STOCK', 'STOCK', 'PLACE'], 'kind quest N0-N9 (4 loai moi SOW/FEED/COOK/STOCK + tai dung HARVEST/USE/PLACE)');
+  assert.deepEqual(FARM_QUEST_DEFS.map((d) => d.goal), [1, 1, 1, 1, 1, 5, 1, 1, 2, 4], 'goal N0-N9 (N5 5 bua, N8 2 muc tieu, N9 4 dieu kien)');
+  assert.deepEqual(FARM_QUEST_DEFS.map((d) => d.minNight), [0, 1, 2, 2, 3, 4, 5, 5, 7, 1], 'dem mo N0-N9 (N0 ngay 1, N8 dem 7)');
+  assert.equal(FARM_QUEST_DEFS.find((d) => d.id === 'N9')!.rewardCharm, true, 'N9 thuong 1 bua hiem (nhu U10)');
+  assert.equal(nextFarmId([]), 'N0', 'chua lam gi: buoc tiep la N0');
+  assert.equal(nextFarmId(['N0', 'N1', 'N2']), 'N3', 'xong N0-N2: buoc tiep la N3');
+  assert.equal(nextFarmId(['N0', 'N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'N9']), null, 'xong het: khong con buoc farm');
+  const n5 = FARM_QUEST_DEFS.find((d) => d.id === 'N5')!;
+  assert.equal(farmQuestReady(n5, 4, 79), false, 'N5 can $80 mua nghe: $79 chua giao duoc');
+  assert.equal(farmQuestReady(n5, 4, 80), true, 'N5: du $80 thi giao duoc');
+  assert.equal(farmQuestReady(n5, 3, 200), false, 'N5: dem 3 chua giao duoc (can dem >= 4)');
+  // 14e. Gate mo ngay khi nhan quest (truyen unlocks da mo = da xong + dang lam):
+  // N2 dang lam -> chuong ga mo; N5 dang lam -> chuong trau mo; N6 dang lam -> chuong vit mo.
+  assert.equal(coopUnlocked('GA', ['N2']), true, 'N2 mo: chuong ga mo');
+  assert.equal(coopUnlocked('GA', ['N1']), false, 'chua co N2: chuong ga khoa');
+  assert.equal(coopUnlocked('VIT', ['N6']), true, 'N6 mo: chuong vit mo');
+  assert.equal(coopUnlocked('TRAU', ['N5']), true, 'N5 mo: chuong trau mo');
+  assert.equal(coopUnlockQuest('GA'), 'N2', 'khoa chuong ga ghi N2');
+  assert.equal(coopUnlockQuest('VIT'), 'N6', 'khoa chuong vit ghi N6');
+  assert.equal(coopUnlockQuest('TRAU'), 'N5', 'khoa chuong trau ghi N5');
+  assert.equal(farmDishUnlockQuest('Canh rau'), 'N4', 'khoa Canh rau ghi N4');
+  assert.equal(farmDishUnlockQuest('Canh chua cá đồng'), 'N8', 'khoa Canh chua ca dong ghi N8');
+  assert.equal(farmDishUnlockQuest('Cơm gà'), 'N9', 'khoa Com ga ghi N9 (mon mo cuoi)');
+  // 14f. N9: 4 dieu kien trang thai (4 o + 2 chuong + 2 ao + nau du 5 mon).
+  assert.equal(FARM_N9_GOAL, 4, 'N9 goal = 4 dieu kien');
+  const full = makeFullFarm(0);
+  assert.equal(farmN9Progress(full), 4, 'farm du: N9 du 4/4 dieu kien');
+  assert.equal(farmN9Progress({ ...full, plots: full.plots!.slice(0, 3) }), 3, 'chi 3 o ruong: N9 3/4');
+  assert.equal(farmN9Progress({ ...full, cooked: ['Canh rau', 'Cơm trứng'] }), 3, 'moi nau 2 mon: N9 3/4');
+  assert.equal(farmN9Progress(defaultFarmSave()), 0, 'farm trong: N9 0/4');
+  // 14g. Nau de ban: toi da 3 mon/ngay, dem theo farmDay.
+  {
+    let f = defaultFarmSave();
+    assert.equal(canCookDishToSell(f, 10), true, 'chua nau mon nao ngay 10: nau de ban duoc');
+    f = recordCookedDishToSell(f, 10);
+    f = recordCookedDishToSell(f, 10);
+    f = recordCookedDishToSell(f, 10);
+    assert.equal(dishesCookedToSellToday(f, 10), 3, 'nau 3 mon ngay 10: dem = 3');
+    assert.equal(canCookDishToSell(f, 10), false, 'du 3 mon ngay 10: khong nau de ban them duoc');
+    assert.equal(canCookDishToSell(f, 11), true, 'sang ngay 11: dem ve 0, nau de ban lai duoc');
+    const afterDawn = advanceFarmDay(f);
+    assert.equal(afterDawn.farm.dishSellDay, 10, 'advanceFarmDay giu lai dem nau de ban hom qua');
+    assert.deepEqual(afterDawn.farm.cooked, f.cooked, 'advanceFarmDay giu lai danh sach mon da nau');
+  }
+  // 14h. Mon nau de ban: 6 id kho rieng, khong dung id nguyen lieu.
+  assert.equal(new Set(Object.values(FARM_DISH_STORED_ID)).size, 6, '6 mon co 6 id kho rieng');
+  assert.ok(Object.values(FARM_DISH_STORED_ID).every((id) => id.startsWith('MON_')), 'id mon nau bat dau MON_');
+  assert.ok(!Object.values(FARM_DISH_STORED_ID).some((id) => ['CA', 'GAO', 'TRUNG', 'RAU', 'CU', 'OT', 'THIT_GA'].includes(id)), 'id mon nau khong dung id nguyen lieu');
+  assert.deepEqual(
+    FARM_DISH_DEFS.map((d) => d.sellPrice),
+    [40, 30, 30, 15, 30, 25],
+    'gia ban mon theo plan 4.2 (Canh chua $40, Com trung $30, Ca kho $30, Canh rau $15, Ca kho nghe $30, Com ga $25)',
+  );
+  // 14i. Kho lang bat buoc (plan 9.1a P0.3b): KHO $60 + 10 go, can lang cap 3.
+  assert.deepEqual([PERSISTENT_BUILD_COSTS['KHO'].cash, PERSISTENT_BUILD_COSTS['KHO'].wood], [60, 10], 'Kho lang $60 + 10 go');
+  assert.equal(STRUCTURE_MIN_LEVEL['KHO'], 3, 'Kho lang can lang cap 3');
+  // 14j. Bep nau + §3.8: game.ts co handler bep + mo ta ao/lu day du so lieu.
+  assert.ok(gameSrc.includes('tryFarmKitchenInteract'), 'game.ts co handler E bep nau');
+  assert.ok(gameSrc.includes('openFarmKitchenMenu'), 'game.ts co menu bep nau');
+  assert.ok(gameSrc.includes('cookFarmDish'), 'game.ts co ham nau mon farm');
+  assert.ok(gameSrc.includes("lóc ao: 6 ngày → 2 thịt/con"), 'mo ta ao ghi ro loc ao 6 ngay -> 2 thit/con');
+  assert.ok(gameSrc.includes("lóc lu: 3 ngày → $25/con"), 'mo ta lu ghi ro loc lu 3 ngay -> $25/con');
+  assert.ok(gameSrc.includes('rô lu: 2 đêm → nướng +25 bụng hoặc bán $25/con'), 'mo ta lu ghi ro ro lu 2 dem -> nuong +25 bung hoac ban $25');
+  assert.ok(gameSrc.includes('mưa lớn cá nhảy ra ngoài'), 'mo ta lu ghi ro mua lon ca nhay ra ngoai');
+}
