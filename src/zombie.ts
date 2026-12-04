@@ -17,6 +17,17 @@ export function isMiniBossType(type: ZombieType): boolean {
   return MINI_BOSS_TYPES.includes(type);
 }
 
+/** Y tuong 2 (mua): quai nuoc — troi mua lội nhanh hơn (xem Game, cho
+ *  speedMultiplier). Quai lua (affix BLAZING) thi cham lai khi mua. */
+export const RAIN_SWIFT_TYPES: ZombieType[] = [
+  ZombieType.REGROWER, ZombieType.MISTLING, ZombieType.MUDDY,
+  ZombieType.MUD_TYRANT, ZombieType.RIVER_WITCH, ZombieType.DROWNED_CROC,
+  ZombieType.BLACKWATER_KING,
+];
+export function isRainSwiftType(type: ZombieType): boolean {
+  return RAIN_SWIFT_TYPES.includes(type);
+}
+
 export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.WALKER]: {
     type: ZombieType.WALKER,
@@ -396,7 +407,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.REGROWER]: {
     type: ZombieType.REGROWER,
     name: 'Kẻ Tái',
-    description: 'Bị thương thì mọc lại thịt rất nhanh: hồi 6% máu tối đa/giây trong 4 giây sau khi bị đánh (thịt mọc xanh lá). Đánh nhấp nhả là nó hồi đầy — dồn sát thương giết dứt điểm luôn.',
+    description: 'Bị thương thì mọc lại thịt rất nhanh: hồi 6% máu tối đa/giây trong 4 giây sau khi bị đánh (thịt mọc xanh lá). Đánh nhấp nhả là nó hồi đầy — dồn sát thương giết dứt điểm luôn. Trời mưa nó lội nhanh hơn.',
     maxHealth: 150,
     speed: 105,
     damage: 18,
@@ -411,7 +422,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.MISTLING]: {
     type: ZombieType.MISTLING,
     name: 'Bóng Sương',
-    description: 'Nửa trong suốt trong sương và đêm — đạn thường chỉ 50% trúng (nó né qua). Đèn pin/đèn lồng rọi vào, hoặc lúc nó tấn công, thì nó hiện rõ và mất né trong 3 giây. Rọi đèn rồi bắn.',
+    description: 'Nửa trong suốt trong sương và đêm — đạn thường chỉ 50% trúng (nó né qua). Đèn pin/đèn lồng rọi vào, hoặc lúc nó tấn công, thì nó hiện rõ và mất né trong 3 giây. Rọi đèn rồi bắn. Trời mưa nó lướt nhanh hơn.',
     maxHealth: 70,
     speed: 150,
     damage: 14,
@@ -426,7 +437,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.MUDDY]: {
     type: ZombieType.MUDDY,
     name: 'Kẻ Bùn',
-    description: 'Thân bùn nhão, đạn thường xuyên qua chỉ gây 50% sát thương. Sợ lửa — lửa làm bùn khô cứng rồi vỡ vụn, chịu gấp đôi sát thương lửa. Dùng súng phun lửa, đạn lửa hoặc lựu cháy.',
+    description: 'Thân bùn nhão, đạn thường xuyên qua chỉ gây 50% sát thương. Sợ lửa — lửa làm bùn khô cứng rồi vỡ vụn, chịu gấp đôi sát thương lửa. Dùng súng phun lửa, đạn lửa hoặc lựu cháy. Trời mưa, bùn trơn, nó lội nhanh hơn.',
     maxHealth: 240,
     speed: 85,
     damage: 20,
@@ -456,7 +467,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.MUD_TYRANT]: {
     type: ZombieType.MUD_TYRANT,
     name: 'TRÙM BÙN',
-    description: 'Trùm mini mỗi mốc 5 đêm. Tay bùn khổng lồ giơ lên 0,8 giây (vòng đỏ nở dưới chân) rồi quật xuống, sóng xung kích lan tới 340, 40 sát thương. Thấy vòng đỏ thì chạy ra xa hoặc lội lên ghe/xuồng.',
+    description: 'Trùm mini mỗi mốc 5 đêm. Tay bùn khổng lồ giơ lên 0,8 giây (vòng đỏ nở dưới chân) rồi quật xuống, sóng xung kích lan tới 340, 40 sát thương. Thấy vòng đỏ thì chạy ra xa hoặc lội lên ghe/xuồng. Trời mưa nó lội nhanh hơn.',
     maxHealth: 950,
     speed: 80,
     damage: 38,
@@ -471,7 +482,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.RIVER_WITCH]: {
     type: ZombieType.RIVER_WITCH,
     name: 'BÀ ĐỒNG SÔNG',
-    description: 'Trùm mini đêm 10, bay lơ lửng trên nước. Nó gọi sương mù dày (tầm nhìn đêm giảm gần một nửa) và gọi bầy nhỏ liên tục; mỗi con bầy nhỏ chết làm nó yếu đi 5% máu. Giết bầy nhỏ trước rồi mới đánh nó.',
+    description: 'Trùm mini đêm 10, bay lơ lửng trên nước. Nó gọi sương mù dày (tầm nhìn đêm giảm gần một nửa) và gọi bầy nhỏ liên tục; mỗi con bầy nhỏ chết làm nó yếu đi 5% máu. Giết bầy nhỏ trước rồi mới đánh nó. Trời mưa nó trôi nhanh hơn.',
     maxHealth: 1100,
     speed: 95,
     damage: 30,
@@ -486,7 +497,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.DROWNED_CROC]: {
     type: ZombieType.DROWNED_CROC,
     name: 'CÁ SẤU CHÌM',
-    description: 'Trùm mini đêm 15. Lao đớp từ dưới nước; da dày, sát thương thường chỉ còn 60%. Lúc nó há miệng đớp (giơ đầu 0,7 giây, bụng vàng sáng) thì hở bụng chịu gấp đôi — bắn vào bụng lúc đó.',
+    description: 'Trùm mini đêm 15. Lao đớp từ dưới nước; da dày, sát thương thường chỉ còn 60%. Lúc nó há miệng đớp (giơ đầu 0,7 giây, bụng vàng sáng) thì hở bụng chịu gấp đôi — bắn vào bụng lúc đó. Trời mưa nó bơi nhanh hơn.',
     maxHealth: 1300,
     speed: 120,
     damage: 40,
@@ -531,7 +542,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.BLACKWATER_KING]: {
     type: ZombieType.BLACKWATER_KING,
     name: 'VUA NƯỚC ĐEN',
-    description: 'Trùm cuối vô tận, mỗi 10 đêm xuất hiện 1 lần (thêm, không thay boss đêm đó), mỗi lần mạnh hơn (+50% máu, +15% sát thương theo số lần đã giết). Đổi chiêu theo chu kỳ 8 giây: dâng nước (mực nước lên, bạn chậm lại) → gọi đủ loại bầy → hút đèn (đèn pin/đèn lồng tắt 6 giây). Giết rớt nhiều Hồn.',
+    description: 'Trùm cuối vô tận, mỗi 10 đêm xuất hiện 1 lần (thêm, không thay boss đêm đó), mỗi lần mạnh hơn (+50% máu, +15% sát thương theo số lần đã giết). Đổi chiêu theo chu kỳ 8 giây: dâng nước (mực nước lên, bạn chậm lại) → gọi đủ loại bầy → hút đèn (đèn pin/đèn lồng tắt 6 giây). Giết rớt nhiều Hồn. Trời mưa nó lội nhanh hơn.',
     maxHealth: 2600,
     speed: 85,
     damage: 48,
