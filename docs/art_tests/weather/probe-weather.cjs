@@ -220,6 +220,12 @@ async function main() {
     await spawnOnLand('MUDDY');
     await spawnOnLand('DROWNED_CROC', 300);
     await sleep(1500);
+    // Tat dialog phuoc dem truoc khi chup (nhay toi dem mo dialog cho
+    // phuoc — neu khong tat thi anh chi thay dialog).
+    await keepAlive();
+    await sleep(800);
+    await keepAlive();
+    await sleep(500);
     await shotPage('rain-night');
     const sampleDark = async () => {
       const xs = [];
