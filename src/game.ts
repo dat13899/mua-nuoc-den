@@ -1210,7 +1210,7 @@ export class Game {
   /** Vong 5 — so cong duc o san lang: da mo so thi E lan nua doi 5 cong duc lay bua */
   private meritReady = false;
   /** Gian bếp: what you have brought home to cook */
-  private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
+  private pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0, THIT_GA: 0 };
   /** Rau muống patches in the shallows: pick a bunch once a day each */
   private rauMuong: { x: number; y: number; day: number }[] = [];
   /** Vong 15 — be rau muong noi tren song: be tre troi gan lang, hai rau moi sang; ca tu duoi be nen cau gan be de dinh hon */
@@ -6105,7 +6105,7 @@ export class Game {
     this.banyans = [];
     this.ferryT = 0;
     this.deeds = 0;
-    this.pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0 };
+    this.pantry = { CA: 0, GAO: 0, TRUNG: 0, RAU: 0, THIT_GA: 0 };
     this.rauMuong = [];
     this.storks = [];
     this.people = [];
@@ -14648,7 +14648,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   /** Bảng nguyên liệu đang có, để bếp tra món (một chỗ duy nhất đọc các field kho). */
   private ingredientHave(): Record<string, number> {
     const k = this.pantry;
-    return { CA: k.CA, GAO: k.GAO, TRUNG: k.TRUNG, RAU: k.RAU, DUA: this.village.res.DUA, SEN: this.lotusPods, LEN: this.ocLen, TOM: this.tomCang, MUOI: this.salt, ...this.crops.have() };
+    return { CA: k.CA, GAO: k.GAO, TRUNG: k.TRUNG, RAU: k.RAU, THIT_GA: k.THIT_GA, DUA: this.village.res.DUA, SEN: this.lotusPods, LEN: this.ocLen, TOM: this.tomCang, MUOI: this.salt, ...this.crops.have() };
   }
 
   /** Trừ nguyên liệu theo món vừa nấu (một chỗ duy nhất ghi các field kho). */
@@ -14660,7 +14660,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       else if (key === 'LEN') this.ocLen -= n!;
       else if (key === 'TOM') this.tomCang -= n!;
       else if (key === 'MUOI') this.salt -= n!;
-      else this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 'RAU'] -= n!;
+      else this.pantry[key as 'CA' | 'GAO' | 'TRUNG' | 'RAU' | 'THIT_GA'] -= n!;
     }
   }
 
