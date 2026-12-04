@@ -3297,7 +3297,7 @@ export class Game {
       // song toi sang: binh minh giet sach quai con lai (khong tinh
       // kill) nen chi dem so trum da ha trong dem, khong dem song.
       if (this.endless && isBossNight(this.nightNumber) && this.bossNightTotal > 0 && this.bossNightKilled >= this.bossNightTotal) {
-        this.addHon(BOSS_NIGHT_CLEAR_HON, 'bossnight');
+        this.addHon(BOSS_NIGHT_CLEAR_HON, 'dawn');
         this.particles.spawnFloatingText(`Đêm Boss đã qua: +${BOSS_NIGHT_CLEAR_HON} Hồn`, this.player.x, this.player.y - 90, '#b794f6', 14);
         this.ui.showEventBanner(`🌑 ĐÊM BOSS ĐÃ QUA! Hạ hết ${this.bossNightTotal} trùm — thưởng thêm +${BOSS_NIGHT_CLEAR_HON} Hồn!`, 5000);
         this.sound.playVictorySting();
@@ -22156,7 +22156,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
    * (thuong 1, manh 5, boss 20) qua honForKill roi moi goi day. _source chi de
    * doc duoc nguon o cho goi (khong doi luat).
    */
-  private addHon(n: number, _source: 'kill' | 'dawn' | 'level' | 'king' | 'poi' | 'bossnight'): void {
+  private addHon(n: number, _source: 'kill' | 'dawn' | 'level' | 'king' | 'poi'): void {
     if (n <= 0) return;
     this.meta.data.meta.hon += n;
     this.honEarnedRun += n;
@@ -22220,7 +22220,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // moi trum mini bi ha deu la trum trong hang doi.
     if (this.bossNightTotal > 0 && (isMiniBossType(z.type) || z.type === ZombieType.BOSS)) {
       this.bossNightKilled++;
-      this.addHon(10, 'bossnight');
+      this.addHon(10, 'kill');
       this.particles.spawnFloatingText('+10 Hồn ĐÊM BOSS!', z.x, z.y - 72, '#b794f6', 13);
       this.ui.showEventBanner(`🏆 HẠ TRÙM ĐÊM BOSS ${this.bossNightKilled}/${this.bossNightTotal}! +${honGot + 10} Hồn.`, 4500);
     }

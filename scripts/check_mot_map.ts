@@ -61,11 +61,12 @@ mustNot(terrain, /generateMap\([^)]*mapId/i, 'generateMap khong duoc co tham so 
 must(game, /this\.endless = true;/, 'startNewRun phai bat endless = true (chi con vo tan)');
 must(game, /showChapterCard\('MÙA NƯỚC ĐEN · VÔ TẬN'/, 'the mo dau phai la MUA NUOC DEN · VO TAN');
 
-// (f) JOURNAL_PAGES = 13 trang (11 ch1 + healer + lampwright; plan ghi 14 la dem thua 1).
+// (f) JOURNAL_PAGES = 14 trang (11 ch1 + healer + lampwright + bossnight;
+// plan ghi 14 la dem thua 1 — gio dung 14 vi them trang Dem Boss, y tuong 5).
 {
   const m = deltaWorld.match(/export const JOURNAL_PAGES: JournalPage\[\] = \[([\s\S]*?)\n\];/);
   assert.ok(m, 'delta_world.ts thieu JOURNAL_PAGES');
-  assert.equal(count(m[1], /id: '/g), 13, 'JOURNAL_PAGES phai co 13 trang');
+  assert.equal(count(m[1], /id: '/g), 14, 'JOURNAL_PAGES phai co 14 trang');
   mustNot(m[1], /id: 'mg_|id: 'src_|id: 'ending'/, 'JOURNAL_PAGES khong duoc con trang chuong 2/3/ending');
 }
 
