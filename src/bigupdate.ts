@@ -39,7 +39,7 @@ export const VILLAGER_ROLES: VillagerRole[] = ['CANH_GAC', 'NONG_DAN', 'THO', 'B
 export const UNLOCK_QUEST_IDS: UnlockQuestId[] = ['U0', 'U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7', 'U8', 'U9', 'U10'];
 /** POI di dong dat duoc vao o grid */
 export const POI_PLOT_KINDS: PoiPlotKind[] = ['HEALER', 'LAMPWRIGHT', 'STALL'];
-export const ROGUE_GUN_IDS: RogueGunId[] = ['SUNG_SAN', 'SUNG_TRUONG', 'LUC_DOI', 'NO_LIEN_THANH'];
+export const ROGUE_GUN_IDS: RogueGunId[] = ['SUNG_SAN', 'SUNG_TRUONG', 'LUC_DOI', 'NO_LIEN_THANH', 'SUNG_COI', 'VOI_RONG'];
 export const ROGUE_CHARM_IDS: RogueCharmId[] = ['BUA_SAT', 'BUA_GIO', 'BUA_DA', 'BUA_LANG', 'BUA_MAY', 'BUA_SANG'];
 export const ROGUE_DOG_IDS: RogueDogId[] = ['MUC_CAN_MANH', 'MUC_CHAY_NHANH', 'MUC_DANH_HOI', 'MUC_CANH_GIOI', 'MUC_GIU_NHA'];
 
@@ -593,6 +593,11 @@ export const ROGUE_GUN_COSTS: Record<RogueGunId, number> = {
   SUNG_TRUONG: 650,
   LUC_DOI: 550,
   NO_LIEN_THANH: 150,
+  /** Y tuong 3 (2026-12-05): Coi 400 (giua No 150 va San 450 — manh bay,
+   *  yeu don muc tieu) + Voi 300 (ho tro re, mo combo Set). Tong 6 khung
+   *  Hon = 2.500 (them 700 so voi 1.800 cu). */
+  SUNG_COI: 400,
+  VOI_RONG: 300,
 };
 
 /** GĐ4: ánh xạ súng roguelite sang WeaponType để lấy tên/mô tả/icon từ WEAPON_DEFINITIONS.
@@ -602,6 +607,8 @@ export const ROGUE_GUN_TO_WEAPON: Record<RogueGunId, WeaponType> = {
   SUNG_TRUONG: 'ROGUE_RIFLE' as WeaponType,
   LUC_DOI: 'ROGUE_DUAL' as WeaponType,
   NO_LIEN_THANH: 'ROGUE_CROSSBOW' as WeaponType,
+  SUNG_COI: 'ROGUE_MORTAR' as WeaponType,
+  VOI_RONG: 'ROGUE_WATER_CANNON' as WeaponType,
 };
 
 /** GĐ4: súng roguelite tương ứng của một WeaponType (undefined nếu là súng cổ điển). */
@@ -679,6 +686,8 @@ export function buyRogueGun(meta: RogueMetaData, id: RogueGunId): boolean {
     SUNG_TRUONG: 'TIA',
     LUC_DOI: 'LUC_DOI',
     NO_LIEN_THANH: 'NO',
+    SUNG_COI: 'COI',
+    VOI_RONG: 'VOI',
   };
   const frameId = frame[id];
   // Phong thu: meta dung tay (khong qua default/normalize) co the thieu truong v4.

@@ -224,6 +224,53 @@ export const WEAPON_DEFINITIONS: Record<WeaponType, WeaponConfig> = {
     range: 900,
     color: '#a78bfa',
   },
+  /** Y tuong 3 (2026-12-05): 2 khung Hon moi (400 + 300 = tong 2.500 Hon).
+   *  COI — Sung Coi Dong: dan no vong cung, cham nhung no to (R320, 420 dmg,
+   *  0,55/s = 231 DPS don muc tieu, tam gan; manh that khi danh bay 3+ con:
+   *  ~405 DPS ben). Khac M79 (ban thang, no ngay): dan coi bay cham 300,
+   *  phai dan truoc muc tieu, no cham hon. Khong vuot he cu: DPS don thap
+   *  hon Sung Truong 372, chi manh khi bay dong.
+   *  VOI — Voi Rong: phun nuoc lam uot (wetTimer 6s) + hat vang manh, dmg
+   *  thap co y (15x10 = 150 DPS). Gia tri la mo combo voi Sung Set (quai
+   *  uot an set x1,5-2,5) + chan cho. Dan vo han (bom nuoc song — nhu Luc
+   *  Cu + No), neu khong 10 phat/s se dot sach kho dan chung. */
+  [WeaponType.ROGUE_MORTAR]: {
+    type: WeaponType.ROGUE_MORTAR,
+    name: 'Súng Cối Đồng',
+    shortName: 'CỐI',
+    description: 'Súng cối đúc từ cối đồng giã gạo: bắn đạn nổ bay vòng cung, rơi xuống nổ trùm cả một khoảng rộng. Chậm mà chắc — phải đón đầu bầy.',
+    cost: 0,
+    damage: 420,
+    fireRate: 0.55,
+    magazineSize: 2,
+    reloadTime: 2.6,
+    bulletSpeed: 300,
+    spread: 0.03,
+    bulletsPerShot: 1,
+    knockback: 500,
+    range: 900,
+    explosiveRadius: 320,
+    isLobbed: true,
+    color: '#f97316',
+  },
+  [WeaponType.ROGUE_WATER_CANNON]: {
+    type: WeaponType.ROGUE_WATER_CANNON,
+    name: 'Vòi Rồng',
+    shortName: 'VÒI RỒNG',
+    description: 'Vòi rồng bơm nước sông: phun tia nước mạnh hất văng quái, làm ướt sũng — con nào ướt thì ăn sét mạnh gấp rưỡi. Không tốn đạn thường.',
+    cost: 0,
+    damage: 15,
+    fireRate: 10,
+    magazineSize: 60,
+    reloadTime: 1.5,
+    bulletSpeed: 600,
+    spread: 0.18,
+    bulletsPerShot: 1,
+    knockback: 220,
+    range: 380,
+    isWater: true,
+    color: '#38bdf8',
+  },
 };
 
 export class WeaponInstance {
@@ -273,7 +320,7 @@ export class WeaponInstance {
     this.base = WEAPON_DEFINITIONS[type];
     this.config = { ...this.base };
     this.currentAmmo = this.config.magazineSize;
-    this._infiniteAmmo = type === WeaponType.PISTOL || type === WeaponType.ROGUE_CROSSBOW;
+    this._infiniteAmmo = type === WeaponType.PISTOL || type === WeaponType.ROGUE_CROSSBOW || type === WeaponType.ROGUE_WATER_CANNON;
     // initialReserve chi con y nghia khi sung chua gan pool chung (test
     // don le); trong game Player gan pool ngay sau khi tao sung.
     this._reserveAmmo = this._infiniteAmmo ? 0 : initialReserve;

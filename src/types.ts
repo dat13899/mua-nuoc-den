@@ -20,6 +20,11 @@ export enum WeaponType {
   ROGUE_RIFLE = 'ROGUE_RIFLE',
   ROGUE_DUAL = 'ROGUE_DUAL',
   ROGUE_CROSSBOW = 'ROGUE_CROSSBOW',
+  /** Y tuong 3 (2026-12-05): 2 khung Hon moi — COI (sung coi, dan no
+   *  vong cung) + VOI (voi rong, phun nuoc lam uot). Tong 6 khung Hon,
+   *  2.500 Hon. */
+  ROGUE_MORTAR = 'ROGUE_MORTAR',
+  ROGUE_WATER_CANNON = 'ROGUE_WATER_CANNON',
 }
 
 export interface WeaponConfig {
@@ -41,6 +46,10 @@ export interface WeaponConfig {
   isFlame?: boolean;
   isTesla?: boolean;
   isRailgun?: boolean;
+  /** Y tuong 3: dan coi bay vong cung (z len roi xuong theo quang duong). */
+  isLobbed?: boolean;
+  /** Y tuong 3: tia nuoc — trung dich thi uot (wetTimer) thay vi chay. */
+  isWater?: boolean;
   color: string;
 }
 
@@ -742,13 +751,15 @@ export interface VillageSaveData {
   farm?: FarmSaveData;
 }
 
-/** 4 sung mo khoa vinh vien (ke hoach muc 3.1) */
-export type RogueGunId = 'SUNG_SAN' | 'SUNG_TRUONG' | 'LUC_DOI' | 'NO_LIEN_THANH';
+/** 4 sung mo khoa vinh vien (ke hoach muc 3.1) + 2 sung Y tuong 3
+ *  (2026-12-05): SUNG_COI (400 Hon) + VOI_RONG (300 Hon), tong 2.500 Hon. */
+export type RogueGunId = 'SUNG_SAN' | 'SUNG_TRUONG' | 'LUC_DOI' | 'NO_LIEN_THANH' | 'SUNG_COI' | 'VOI_RONG';
 /** Huong C phase 1: id 12 khung sung roguelite (map 1:1 voi sung cu — xem
- *  FRAME_TO_WEAPON / ROGUE_GUN_TO_FRAME o weapon_frames.ts). */
+ *  FRAME_TO_WEAPON / ROGUE_GUN_TO_FRAME o weapon_frames.ts). Y tuong 3
+ *  them 2 khung Hon: COI (Sung Coi Dong) + VOI (Voi Rong) — tong 14 khung. */
 export type WeaponFrameId =
   | 'LUC' | 'HOA_CAI' | 'TRUONG' | 'M79' | 'PHUN_DAU' | 'SET' | 'BAN_CA' | 'SUNG_MAY'
-  | 'SAN' | 'TIA' | 'LUC_DOI' | 'NO';
+  | 'SAN' | 'TIA' | 'LUC_DOI' | 'NO' | 'COI' | 'VOI';
 /** 3 nhanh nang cap trong run cua moi khung (A/B/C); pick Lv.5 = Thuc tinh. */
 export type WeaponFrameBranch = 'A' | 'B' | 'C';
 /** 6 bua bi dong, deo toi da 3 cai */
