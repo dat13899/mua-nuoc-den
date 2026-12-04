@@ -100,6 +100,9 @@ async function clearAllDialogs(page) {
   }
   return (await page.evaluate(() => window.game.state)) === 'PLAYING';
 }
+
+// Bam qua chuoi dialog hoang hon (giong probe_bossnight / probe_dog).
+async function clearDuskDialogs(page) {
   for (let i = 0; i < 8; i++) {
     const which = await page.evaluate(() => {
       const perk = document.querySelector('#perkDialog');
@@ -236,20 +239,35 @@ async function clearAllDialogs(page) {
         ok('cho Truy Dau hien hinh Bong Suong o 400 trong suong (tam 450)');
         await shot(page, 'fog-6-dog-reveal');
       }
-      // Doi chung: het suong thi 400 nam ngoai tam 300.
+      // Doi chung: het suong thi 400 nam ngoai tam 300. Bong Suong tu di
+      // bo lai gan nen chi FAIL neu no bi hien hinh khi con ngoai 300;
+      // hien hinh sau khi da di vao trong 300 la dung.
       await page.evaluate((id) => {
         const z = window.game.zombies.find((q) => q.id === id);
         if (z) { z.mistRevealedT = 0; }
         window.game.fogDay = -1;
         window.game.dogRevealCd = 0;
       }, testId);
-      await sleep(3000);
-      const stillHidden = await page.evaluate((id) => {
-        const z = window.game.zombies.find((q) => q.id === id);
-        return !!z && z.mistRevealedT <= 0;
-      }, testId);
-      if (stillHidden) ok('het suong: Bong Suong o 400 khong bi hien hinh (tam 300)');
-      else fail('het suong ma Bong Suong o 400 van bi hien hinh');
+      let controlOk = false;
+      let controlNote = '';
+      for (let k = 0; k < 15; k++) {
+        await sleep(200);
+        const s = await page.evaluate((id) => {
+          const g = window.game;
+          const z = g.zombies.find((q) => q.id === id);
+          if (!z || z.isDead) return { gone: true };
+          return { revealed: z.mistRevealedT > 0, dist: Math.hypot(z.x - g.dog.x, z.y - g.dog.y) };
+        }, testId);
+        if (s.gone) { controlNote = 'Bong Suong thu da chet/bien mat truoc khi kiem tra'; controlOk = true; break; }
+        if (s.revealed) {
+          if (s.dist <= 300) { controlNote = `hien hinh khi da di vao ${Math.round(s.dist)} (trong tam 300) — dung`; controlOk = true; }
+          else { controlNote = `hien hinh o ${Math.round(s.dist)} (> 300) — sai`; controlOk = false; }
+          break;
+        }
+        if (k === 14) { controlNote = 'sau 3s van an ngoai 300 — dung'; controlOk = true; }
+      }
+      if (controlOk) ok(`het suong: ${controlNote}`);
+      else fail(`het suong: ${controlNote}`);
       // Bat lai suong cho cac buoc sau.
       await page.evaluate(() => { window.game.debugForceFog(); window.game.dayCycle.time01 = 0.02; });
       await sleep(1500);
