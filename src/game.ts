@@ -21609,7 +21609,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           // Sim chi tinh dan no la sat thuong bay (crowd), khong tinh lua
           // nen — nhanh dan no la de diet bay, khong phai de dot boss.
           // M79 (dan no goc, khong tu nhanh) giu nguyen vung lua.
-          this.triggerExplosion(zh.x, zh.y, b.explosiveRadius, b.damage, false, !isMiniHe && !b.explosiveFromFrame, !isMiniHe, false, b.frameId, b.explosiveFromFrame ? zh.z.id : null);
+          // Y tuong 3: dan coi KHONG de lai lua (no thuan blast, khong
+          // phai dan chay) — vung lua + ignite R208 cua no ben mai nha
+          // trong lang (nha chay phai xach nuoc dap trong 35s), ban vao
+          // bay ngay canh nha la ben nha lien tuc, pha dung vai tro sung
+          // AoE. M79 giu lua nhu cu (dia lua R143 nho hon).
+          this.triggerExplosion(zh.x, zh.y, b.explosiveRadius, b.damage, false, !isMiniHe && !b.explosiveFromFrame && !b.isLobbed, !isMiniHe, false, b.frameId, b.explosiveFromFrame ? zh.z.id : null);
           // Huong C phase 2: M79 B lua nen + M79 A3/A4 no phu hen gio.
           this.maybeGroundFire(zh.x, zh.y, b.explosiveRadius, frame);
           this.scheduleSecondaryExplosions(zh.x, zh.y, b.explosiveRadius, b.damage, frame);
@@ -21656,7 +21661,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
         if (b.isExplosive) {
           const isMiniHe = b.explosiveRadius < 80;
-          this.triggerExplosion(solidHitX, solidHitY, b.explosiveRadius, b.damage, false, !isMiniHe, !isMiniHe, false, b.frameId);
+          // Y tuong 3: dan coi dap tuong cung khong de lai lua (ly do
+          // nhu tren — tranh ben mai nha khi ban trong lang).
+          this.triggerExplosion(solidHitX, solidHitY, b.explosiveRadius, b.damage, false, !isMiniHe && !b.isLobbed, !isMiniHe, false, b.frameId);
           // Huong C phase 2: dan no dap tuong van de lua nen + no phu.
           this.maybeGroundFire(solidHitX, solidHitY, b.explosiveRadius, b.frame);
           this.scheduleSecondaryExplosions(solidHitX, solidHitY, b.explosiveRadius, b.damage, b.frame);

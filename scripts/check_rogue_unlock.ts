@@ -125,6 +125,12 @@ must(weapons, /_infiniteAmmo = type === WeaponType\.PISTOL \|\| type === WeaponT
   assert.ok(coiSustAoe3 >= 380 && coiSustAoe3 <= 460, `Sung Coi DPS ben vs 3 con ${coiSustAoe3.toFixed(0)} phai trong 380-460 (ngang 4 sung cu, chi manh khi bay dong)`);
   must(weapons, /ROGUE_MORTAR\]: [\s\S]*?isLobbed: true/, 'Sung Coi phai dan vong cung (isLobbed)');
   must(weapons, /ROGUE_MORTAR\]: [\s\S]*?explosiveRadius: 320/, 'Sung Coi phai no R320');
+  // Y tuong 3: dan coi KHONG de lai lua (no thuan) — tranh ben mai nha
+  // khi ban trong lang (vung lua + ignite R208 ben mai, nha chay 35s
+  // phai xach nuoc dap). Ca 2 cho goi triggerExplosion phai tru dan vong
+  // cung khoi leaveFire; M79 giu lua nhu cu.
+  must(game, /triggerExplosion\(zh\.x, zh\.y, b\.explosiveRadius, b\.damage, false, !isMiniHe && !b\.explosiveFromFrame && !b\.isLobbed/, 'dan coi trung quai phai khong de lai lua (leaveFire tru isLobbed)');
+  must(game, /triggerExplosion\(solidHitX, solidHitY, b\.explosiveRadius, b\.damage, false, !isMiniHe && !b\.isLobbed/, 'dan coi dap tuong phai khong de lai lua (leaveFire tru isLobbed)');
   // Voi: tia nuoc lam uot, DPS truc tiep 150 (120-180) — gia tri la uot + hat vang.
   const voiDps = dpsOf('ROGUE_WATER_CANNON');
   assert.ok(voiDps >= 120 && voiDps <= 180, `Voi Rong DPS ${voiDps} phai trong 120-180 (sung ho tro, thap co y)`);
