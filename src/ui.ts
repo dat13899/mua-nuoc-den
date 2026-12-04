@@ -1102,7 +1102,19 @@ export class UIController {
       if (!rel || !cur.contains(rel)) this.hideTooltip();
     });
     // An khi cuon / bam / doi co man hinh — vi tri neo theo rect cu se sai.
-    document.addEventListener('scroll', () => this.hideTooltip(), true);
+    // Chi an khi vung cuon CHUA phan tu dang hover (vd cuon kho lam hang
+    // sung troi khoi cho) hoac cuon ca trang; log chat tu cuon khi co tin
+    // moi khong duoc an tooltip HUD.
+    document.addEventListener(
+      'scroll',
+      (e) => {
+        const cur = this.tooltipTarget;
+        if (!cur) return;
+        const scroller = e.target as Node;
+        if (scroller === document || (scroller instanceof Node && scroller.contains(cur))) this.hideTooltip();
+      },
+      true
+    );
     document.addEventListener('pointerdown', () => this.hideTooltip(), true);
     window.addEventListener('resize', () => this.hideTooltip());
     document.addEventListener('keydown', (e) => {

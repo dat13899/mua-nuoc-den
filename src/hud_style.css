@@ -1347,3 +1347,13 @@ body.quest-open #skills {
 .tooltip .tip-line {
   display: block;
 }
+
+/* P1-tooltip: panel vitals de pointer-events:none de ban xuyen qua —
+   cac vung hover tooltip trong panel phai bat lai pointer-events thi
+   mouseover moi toi duoc. Vung chet click nho (tim/thanh/icon giap)
+   o goc trai-tren, khong anh huong ban sung. */
+#vitals .hearts-row,
+#vitals .armor-ico,
+#vitals .meter-row {
+  pointer-events: auto;
+}
