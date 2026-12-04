@@ -8561,7 +8561,7 @@ export class Game {
   }
   private bridgeRewardText(id: BridgeQuestId): string {
     switch (id) {
-      case 'C0': return 'Cầu gãy ra bến — Ông Ba kể cầu gãy từ đợt nước đen dâng';
+      case 'C0': return 'Cầu gãy ra bến — Ông Ba kể cầu gãy từ trận nước đen dâng';
       case 'C1': return 'Gom gỗ làm cầu — đủ 20 gỗ trong kho làng rồi';
       case 'C2': return 'Nhờ thợ sửa — đã có Thợ sửa lo phần khung cầu';
       case 'C3': return 'Dựng khung cầu — khung cầu đã đứng, còn lợp mặt cầu';
