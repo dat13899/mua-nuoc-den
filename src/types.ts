@@ -79,6 +79,16 @@ export enum ZombieType {
   SCREAMER = 'SCREAMER',
   /** Vo Tan dot 2 (21): Kẻ Hồi — đứng sau hồi máu cho quái xung quanh; giết nó trước khi bầy khó chết (mở đêm 10). */
   MENDER = 'MENDER',
+  /** Đợt 2 nhóm B: Kẻ Phình — bụng căng nước, chậm chạp; chết vỡ ra 2–3 Kẻ Lết con. Bắn từ xa, đừng để nó tới sát mới giết (mở đêm 11). */
+  BLOATER = 'BLOATER',
+  /** Đợt 2 nhóm B: Kẻ Khiên — khiên bùn chặn đạn thường phía trước; vòng sang hông, hoặc dùng lựu/đạn nổ (mở đêm 12). */
+  SHIELDER = 'SHIELDER',
+  /** Đợt 2 nhóm B: Kẻ Trống — gõ bụng, bầy xung quanh chạy nhanh hơn; giết nó trước (mở đêm 12). */
+  DRUMMER = 'DRUMMER',
+  /** Đợt 2 nhóm B: Kẻ Giáp — đạn thường nảy ra phía trước; điểm yếu là khe hở sau lưng. Key SHELLBACK (ARMORED trùng key affix) (mở đêm 13). */
+  SHELLBACK = 'SHELLBACK',
+  /** Đợt 2 nhóm B: Kẻ Giả — giả thùng tiếp tế/dân kêu cứu, tới gần mới lộ hình; để ý thùng có khe mắt phát sáng. Không nhận affix (mở đêm 14). */
+  MIMIC = 'MIMIC',
 }
 
 export type EliteAffix = 'NONE' | 'SHOCK' | 'BLAZING' | 'ARMORED' | 'VAMPIRIC';

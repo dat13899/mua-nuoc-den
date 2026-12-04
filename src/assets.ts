@@ -26,11 +26,14 @@ export interface SpriteSheetMeta {
   tints?: Partial<Record<'white' | 'ice' | 'fire' | 'mud' | 'blood' | 'soot', HTMLCanvasElement>>;
 }
 
-/** 14 loai duoc spawn affix tinh anh (spawner.ts:317) — dot 2 them 5 loai moi, WISP/THROWER van khong nhan affix */
+/** 18 loai duoc spawn affix tinh anh (spawner.ts) — dot 2 nhom A them 5 loai,
+ * nhom B them 4 loai (SHIELDER/DRUMMER/BLOATER/SHELLBACK). WISP/THROWER/MIMIC
+ * khong nhan affix (MIMIC gia thung/dan keu cuu, affix se lam lo hinh). */
 const ZOMBIE_AFFIX_TYPES: ZombieType[] = [
   ZombieType.WALKER, ZombieType.RUNNER, ZombieType.TANK, ZombieType.SWIMMER, ZombieType.GRABBER,
   ZombieType.DIVER, ZombieType.CLIMBER, ZombieType.BURROWER, ZombieType.CHARGER,
   ZombieType.LEECHER, ZombieType.SLAMMER, ZombieType.BLINDER, ZombieType.SCREAMER, ZombieType.MENDER,
+  ZombieType.SHIELDER, ZombieType.DRUMMER, ZombieType.BLOATER, ZombieType.SHELLBACK,
 ];
 const ZOMBIE_AFFIXES: EliteAffix[] = ['SHOCK', 'BLAZING', 'ARMORED', 'VAMPIRIC'];
 
@@ -223,6 +226,7 @@ export class GameAssets {
     // attack x4 hitFrame 2, hurt x1, stun x2, die x5, emerge x4, special x4).
     // Boss redraw-chars: sheet 128x128, 8 cot x 21 hang (H3: S/E/N x 7 hang).
     const zombieV3 = (src: string): SpriteSheetMeta => loadSheet(src, 64, 64, 6, 8, () => this.finishZombieSheets());
+    const zombieV2 = (src: string): SpriteSheetMeta => loadSheet(src, 64, 64, 5, 1, () => this.finishZombieSheets());
     const bossV3 = (src: string): SpriteSheetMeta => loadSheet(src, 128, 128, 8, 21, () => this.finishZombieSheets());
     this.pixelZombieSheets = {
       [ZombieType.WALKER]: zombieV3('/assets/pixel/zom_walker.png'),
@@ -245,6 +249,11 @@ export class GameAssets {
       [ZombieType.BLINDER]: zombieV3('/assets/pixel/zom_blinder.png'),
       [ZombieType.SCREAMER]: zombieV3('/assets/pixel/zom_screamer.png'),
       [ZombieType.MENDER]: zombieV3('/assets/pixel/zom_mender.png'),
+      [ZombieType.BLOATER]: zombieV2('/assets/pixel/zom_bloater.png'),
+      [ZombieType.SHIELDER]: zombieV2('/assets/pixel/zom_shielder.png'),
+      [ZombieType.DRUMMER]: zombieV2('/assets/pixel/zom_drummer.png'),
+      [ZombieType.SHELLBACK]: zombieV2('/assets/pixel/zom_shellback.png'),
+      [ZombieType.MIMIC]: zombieV2('/assets/pixel/zom_mimic.png'),
       [ZombieType.BOSS]: bossV3('/assets/pixel/boss_tyrant.png'),
     };
     this.pixelBossTyrantSheet = this.pixelZombieSheets[ZombieType.BOSS];

@@ -1741,6 +1741,11 @@ export class UIController {
           BLINDER: 'zom_blinder.png',
           SCREAMER: 'zom_screamer.png',
           MENDER: 'zom_mender.png',
+          BLOATER: 'zom_bloater.png',
+          SHIELDER: 'zom_shielder.png',
+          DRUMMER: 'zom_drummer.png',
+          SHELLBACK: 'zom_shellback.png',
+          MIMIC: 'zom_mimic.png',
           BOSS: 'boss_tyrant.png',
         };
         for (const z of Object.values(ZOMBIE_DEFINITIONS)) {
