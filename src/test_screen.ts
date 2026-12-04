@@ -13,7 +13,7 @@ import { ZombieType } from './types';
 import type { VillagerRole, EliteAffix, BossVariant, SentryTurret } from './types';
 import type { CampfireProp } from './depth_renderer';
 import { blit, footShadow } from './sprite_kit';
-import { bakeBepNau, bakeCropKhoai, bakeCropOt, bakeCropRau, bakeCropRice, bakeFieldEmpty, bakeIconAlert, bakeIconEgg, bakeIconFeed, bakeIconSmoke, bakeIconWater, bakePenGa, bakePenTrau, bakePenVit, bakeFishCaLoc, bakeFishCaRo, bakeFishCaTra, bakeFishCaTre, bakePond, pondFishOffset } from './farm_sprites';
+import { bakeBepNau, bakeCropBi, bakeCropKhoai, bakeCropOt, bakeCropRau, bakeCropRice, bakeFieldEmpty, bakeIconAlert, bakeIconEgg, bakeIconFeed, bakeIconSmoke, bakeIconWater, bakePenGa, bakePenTrau, bakePenVit, bakeFishCaLoc, bakeFishCaRo, bakeFishCaTra, bakeFishCaTre, bakePond, pondFishOffset } from './farm_sprites';
 import type { FarmFishId } from './types';
 import * as VP from './village_props';
 import * as PS from './plant_sprites';
@@ -356,6 +356,8 @@ function buildCatalog(): TestItem[] {
   out.push(item('farm_rau', 'farm', 'Rau muống (2 ngày, cần tưới)', 64, 64, CROP_FRAMES, (_a, ctx, x, y, f) => { blit(ctx, bakeCropRau(cropStage(f)), x, y, false, 1); }));
   out.push(item('farm_cu', 'farm', 'Khoai lang (3 ngày, cần tưới)', 64, 64, CROP_FRAMES, (_a, ctx, x, y, f) => { blit(ctx, bakeCropKhoai(cropStage(f)), x, y, false, 1); }));
   out.push(item('farm_ot', 'farm', 'Ớt hiểm (4 ngày, cần tưới)', 64, 64, CROP_FRAMES, (_a, ctx, x, y, f) => { blit(ctx, bakeCropOt(cropStage(f)), x, y, false, 1); }));
+  // IDEA-MERCHANT — Bi do (5 ngay, can tuoi): hat giong hiem chi mua o thuong nhan lang thang.
+  out.push(item('farm_bi', 'farm', 'Bí đỏ (5 ngày, cần tưới — hạt giống hiếm)', 64, 64, CROP_FRAMES, (_a, ctx, x, y, f) => { blit(ctx, bakeCropBi(cropStage(f)), x, y, false, 1); }));
   out.push(item('farm_icon_nuoc', 'farm', 'Giọt nước (ô đã tưới)', 24, 24, ['idle'], (_a, ctx, x, y) => { blit(ctx, bakeIconWater(), x, y, false, 1); }));
   // P6 farm: bep nau + 4 icon trang thai con lai (trung/bao dong/cho an/khoi)
   // + o lua chin (giai doan 2, co vong vang nhap nhay trong game).
@@ -394,6 +396,8 @@ function buildCatalog(): TestItem[] {
   out.push(item('obj_ao_sen', 'vat', 'Ao sen', 120, 80, ['idle'], (_a, ctx, x, y, _f, t) => { VP.drawLotusPond(ctx, x, y, true, false, t); }));
   out.push(item('obj_xuong_ba_la', 'vat', 'Xuồng ba lá', 126, 40, ['idle'], (_a, ctx, x, y) => { BS.drawRowBoatSprite(ctx, x, y, 1, false, 0); }));
   out.push(item('obj_ghe_cho', 'vat', 'Ghe chợ', 130, 48, ['idle'], (_a, ctx, x, y) => { BS.drawMarketBoatSprite(ctx, x, y, 'FOOD', false, 0); }));
+  // IDEA-MERCHANT — Ghe thuong nhan lang thang (co vang + tui vang tren cay beo).
+  out.push(item('obj_ghe_thuong_nhan', 'vat', 'Ghe thương nhân', 130, 48, ['idle'], (_a, ctx, x, y) => { BS.drawMarketBoatSprite(ctx, x, y, 'THUONG_NHAN', false, 0); }));
   out.push(item('obj_ghe_ngo', 'vat', 'Ghe đua', 160, 48, ['idle'], (_a, ctx, x, y) => { BS.drawRaceBoatSprite(ctx, x, y, true, 0); }));
   out.push(item('obj_ghe_den', 'vat', 'Ghe đen', 130, 48, ['idle'], (_a, ctx, x, y) => { BS.drawBlackBoatSprite(ctx, x, y, 0); }));
   out.push(item('obj_ghe_don_ca', 'vat', 'Ghe đờn ca', 130, 48, ['idle'], (_a, ctx, x, y, _f, t) => { BS.drawSongBoatSprite(ctx, x, y, 0, t); }));
