@@ -330,6 +330,7 @@ body.overlay-open .objective-panel { display: none; }
    Cung ho: the Meo (.note-card) an khi bat ky overlay nao mo (D#5). */
 body.overlay-open .intermission-bar { display: none !important; }
 body.overlay-open .note-card { display: none !important; }
+body.overlay-open .quest-toast { display: none !important; }
 /* Rescan-fix-ui (R-D#2): the Meo phut dau che o chat o 844 (overlap
    320x126, elementFromPoint tra ve noteCardText) — chat mo KHONG phai
    overlay nen rule overlay-open cua D#5 khong an the. An the khi chat
@@ -2309,6 +2310,63 @@ dialog.lobby-dialog:modal {
 }
 @media (prefers-reduced-motion: reduce) {
   .note-card { animation: none; }
+}
+
+/* P1 polish: toast nhiem vu moi — the vang giua-tren, duoi dai dong ho,
+   tren the chuong (top 24%); bam de tat, tu tat sau 4,5s. */
+.quest-toast {
+  position: absolute;
+  left: 50%;
+  top: 84px;
+  translate: -50% 0;
+  width: min(460px, calc(100vw - 32px));
+  padding: 12px 18px 14px;
+  text-align: center;
+  background: #241a10;
+  color: #f4e6c2;
+  border: 3px solid #8a6238;
+  box-shadow: 0 0 0 3px #2b1d12, 0 0 0 5px rgba(255, 184, 77, 0.45), 6px 6px 0 rgba(0, 0, 0, 0.45);
+  font-family: 'Be Vietnam Pro', sans-serif;
+  z-index: 30;
+  pointer-events: auto;
+  cursor: pointer;
+  animation: quest-toast-in 0.3s steps(4) both;
+}
+.quest-toast[hidden] { display: none; }
+.quest-toast-meta {
+  margin: 0 0 4px;
+  font: 700 11px/1.2 'JetBrains Mono', monospace;
+  letter-spacing: 0.22em;
+  color: #ffd27a;
+  text-transform: uppercase;
+}
+.quest-toast-title { margin: 0 0 4px; font: 800 19px/1.25 'Be Vietnam Pro', sans-serif; color: #fff3d0; }
+.quest-toast-text { margin: 0; font: 500 14px/1.5 'Be Vietnam Pro', sans-serif; color: #f0e0b8; }
+@keyframes quest-toast-in {
+  from { opacity: 0; translate: -50% -12px; }
+  to { opacity: 1; translate: -50% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-toast { animation: none; }
+}
+
+/* P1 polish: fade menu→game — lop den phu man hinh, mo ra 0,4s khi vao
+   game; khong bao gio chan input (pointer-events:none); z-index 8000 nam
+   duoi the loading (9000) de chu loading van thay duoc tren nen den. */
+.state-fade {
+  position: fixed;
+  inset: 0;
+  z-index: 8000;
+  background: #0a0705;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+.state-fade[hidden] { display: none; }
+.state-fade.on { opacity: 1; }
+.state-fade.no-anim { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .state-fade { transition: none; }
 }
 .journal-page { background: #e9dcbc; color: #3a2a18; }
 .journal-page h2 { color: #3a2a18; }

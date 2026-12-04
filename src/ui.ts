@@ -208,6 +208,8 @@ export class UIController {
   private promptNearby = false;
   private narratorShowing = false;
   private noteTimerId: number | null = null;
+  private questToastTimerId: number | null = null;
+  private stateFadeTimerId: number | null = null;
   /** When set (day/night maps), replaces the WAVE title and remaining-count line */
   clockLabel: string | null = null;
   /** Pass HUD: chuoi su kien day du (chua gom +N), hien o man tam dung */
@@ -941,10 +943,15 @@ export class UIController {
     const t = el.querySelector('.run-loading-label');
     if (t) t.textContent = label;
     el.removeAttribute('hidden');
+    // P1 polish: fade menu→game — den len ngay (the loading z-index cao
+    // hon nen van thay chu loading tren nen den), mo ra o hideRunLoading.
+    this.showStateFade();
   }
 
   hideRunLoading() {
     this.el('runLoading').setAttribute('hidden', '');
+    // P1 polish: mo fade ra de lo game (0,4s, khong chan input).
+    this.hideStateFade();
   }
 
   // A434: the chuong dem 4,5 -> 3,5s (che giua man hinh dung luc combat dem bat dau).
@@ -992,6 +999,52 @@ export class UIController {
   showAchievementToast(ach: AchievementDef): void {
     // Huy hieu la phan thuong (ngoc trai) — vao tab THUONG cua o chat.
     this.chatLog(`🏅 HUY HIỆU MỚI: ${ach.name} · +${ach.rewardShards} NGỌC TRAI`, 'reward');
+  }
+
+  /** P1 polish: toast nhiem vu moi — the vang noi giua-tren, tu tat sau
+   *  4,5s, bam de tat (mau showNoteCard). Chi them phan hoi thi giac,
+   *  khong doi noi dung quest. */
+  showQuestToast(title: string, text: string): void {
+    this.el('questToastMeta').textContent = 'Nhiệm vụ mới · bấm để tắt';
+    this.el('questToastTitle').textContent = title;
+    this.el('questToastText').textContent = text;
+    const card = this.el('questToast');
+    card.removeAttribute('hidden');
+    this.announce(`Nhiệm vụ mới: ${title}. ${text}`);
+    if (this.questToastTimerId !== null) window.clearTimeout(this.questToastTimerId);
+    this.questToastTimerId = window.setTimeout(() => card.setAttribute('hidden', ''), 4500);
+    card.onclick = () => {
+      if (this.questToastTimerId !== null) window.clearTimeout(this.questToastTimerId);
+      card.setAttribute('hidden', '');
+    };
+  }
+
+  /** P1 polish: fade menu→game — lop den phu man hinh. showRunLoading goi
+   *  showStateFade (den len ngay lap tuc, truoc khi sinh map dong bo —
+   *  khong the animate mo vao vi gen map chan main thread), hideRunLoading
+   *  goi hideStateFade (mo ra 0,4s). Lop khong bao gio chan input
+   *  (pointer-events:none). Ton trong prefers-reduced-motion. */
+  showStateFade(): void {
+    const el = this.el('stateFade');
+    if (this.stateFadeTimerId !== null) window.clearTimeout(this.stateFadeTimerId);
+    el.classList.add('no-anim');
+    el.classList.add('on');
+    el.removeAttribute('hidden');
+    void el.offsetWidth; // reflow de class no-anim co hieu luc truoc khi go
+    el.classList.remove('no-anim');
+  }
+
+  hideStateFade(): void {
+    const el = this.el('stateFade');
+    if (el.hasAttribute('hidden')) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      el.classList.remove('on');
+      el.setAttribute('hidden', '');
+      return;
+    }
+    el.classList.remove('on');
+    if (this.stateFadeTimerId !== null) window.clearTimeout(this.stateFadeTimerId);
+    this.stateFadeTimerId = window.setTimeout(() => el.setAttribute('hidden', ''), 450);
   }
 
   /** H8 2.3: bang phim tat (H) co dang mo khong — game dung de an thoai
