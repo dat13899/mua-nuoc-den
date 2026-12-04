@@ -342,6 +342,63 @@ const B: Record<string, { A: Branch; B: Branch; C: Branch }> = {
       { label: 'THỨC TỈNH Tên xuyên 3 + tên phụ', crowd: 1.25, st: 1.1 },
     ],
   },
+  // Y tuong 3 (2026-12-05): 2 khung Hon moi. Nhan label PHAI KHOP Y HET
+  // code (weapon_frames.ts) — check_weapon_c_p5 §4 so 168/168 nhan.
+  // COI — Sung Coi Dong (420 dmg, 0,55/s, AoE R320, dan vong cung):
+  // A: AoE rong dan (crowd 1,25/1,25/1,3) + dmg 1,2/1,25 -> st 1,5,
+  // crowd 2,03, TB 1,68. Quy uoc sim (nhu M79-A): dmg cua nhanh mo hinh
+  // bang `st` (khong dung `dmg` — `dmg` nhan ca 3 chieu nen crowd thanh
+  // 1,5 x 2,03 = 3,05 FLAG spike gia).
+  // B: them qua dan (st 1,25/1,2/1,33, rof 0,9 o B4)
+  // -> st 1,88, crowd 2,25, TB 2,0. C: nap nhanh/bang/toc ban -> st 1,86,
+  // TB 1,86. MIX: st 1,2, crowd 2,25, TB 1,55 (du tren nguong 1,5).
+  COI: {
+    A: [
+      { label: 'Nổ rộng +25%', crowd: 1.25 },
+      { label: 'Dmg nổ +20%', st: 1.2 },
+      { label: 'Nổ rộng +25% nữa', crowd: 1.25 },
+      { label: 'THỨC TỈNH Nổ rộng +30% + dmg +25%', crowd: 1.3, st: 1.25 },
+    ],
+    B: [
+      { label: '25% phát bắn thêm 1 quả đạn', st: 1.25, crowd: 1.25 },
+      { label: '50% phát bắn thêm 1 quả đạn', st: 1.2, crowd: 1.2 },
+      { label: 'Luôn 2 quả, tốc bắn −10%', st: 1.33, crowd: 1.33, rof: 0.9 },
+      { label: 'THỨC TỈNH Luôn 2 quả + nổ rộng +20%', crowd: 1.2 },
+    ],
+    C: [
+      { label: 'Thay đạn nhanh 25%', rld: 0.75 },
+      { label: 'Băng đạn 2→3', mag: 1.5 },
+      { label: 'Tốc bắn +20%', rof: 1.2 },
+      { label: 'THỨC TỈNH Băng 4 + thay đạn nhanh + dmg +15%', mag: 1.33, rld: 0.85, dmg: 1.15 },
+    ],
+  },
+  // VOI — Voi Rong (15 dmg, 10/s, tia nuoc lam uot 6s, hat vang, dan
+  // vo han): gia tri la uot + hat vang (mo combo Set x1,5-2,5), KHONG
+  // phai DPS truc tiep — sim mo hinh uot/hat vang theo mau Hoa Cai A
+  // (st nho + crowd lon hon): A st 1,33 / crowd 1,98 / TB 1,55; B xuyen
+  // 4->9 con (crowd 1,25/1,2/1,17/1,29 + dmg 1,2 o B5) -> st 1,2 /
+  // crowd 2,26 / TB 1,55; C bom manh (rof/dmg/mag) -> st 2,45 / TB 2,45;
+  // MIX st 1,39 / crowd 2,04 / TB 1,61. Deu pass (TB >= 1,5, Max <= 2,8).
+  VOI: {
+    A: [
+      { label: 'Ướt lâu hơn: 10s', st: 1.05, crowd: 1.1 },
+      { label: 'Hất văng +50%', st: 1.05, crowd: 1.2 },
+      { label: 'Ướt 12s + hất văng cả quái đang chạy', st: 1.1, crowd: 1.2 },
+      { label: 'THỨC TỈNH Ướt 15s + hất văng cả Tank', st: 1.1, crowd: 1.25 },
+    ],
+    B: [
+      { label: 'Tia nước xuyên +1 con', crowd: 1.25 },
+      { label: 'Tia nước xuyên +1 con nữa', crowd: 1.2 },
+      { label: 'Tia nước xuyên +1 con nữa', crowd: 1.17 },
+      { label: 'THỨC TỈNH Xuyên +2 + dmg +20%', crowd: 1.29, st: 1.2 },
+    ],
+    C: [
+      { label: 'Tốc bắn +25%', rof: 1.25 },
+      { label: 'Dmg +25%', dmg: 1.25 },
+      { label: 'Băng đạn 60→100', mag: 1.67 },
+      { label: 'THỨC TỈNH Tốc bắn +30% + dmg +20% + không kẹt nòng', rof: 1.3, dmg: 1.2, noJam: true },
+    ],
+  },
 };
 const GUNS = [
   { id: 'LUC', key: 'PISTOL', name: 'Lục Cũ', hon: 0, infAmmo: true },
@@ -352,10 +409,16 @@ const GUNS = [
   { id: 'SET', key: 'TESLA_CANNON', name: 'Súng Sét', hon: 0, infAmmo: false },
   { id: 'BAN_CA', key: 'RAILGUN', name: 'Bắn Cá', hon: 0, infAmmo: false },
   { id: 'SUNG_MAY', key: 'MINIGUN', name: 'Súng Máy', hon: 0, infAmmo: false },
-  { id: 'SAN', key: 'ROGUE_SHOTGUN', name: 'Săn Đêm', hon: 200, infAmmo: false },
-  { id: 'TIA', key: 'ROGUE_RIFLE', name: 'Mắt Đại Bàng', hon: 300, infAmmo: false },
-  { id: 'LUC_DOI', key: 'ROGUE_DUAL', name: 'Song Sát', hon: 250, infAmmo: false },
-  { id: 'NO', key: 'ROGUE_CROSSBOW', name: 'Nỏ Vô Thanh', hon: 60, infAmmo: true },
+  { id: 'SAN', key: 'ROGUE_SHOTGUN', name: 'Săn Đêm', hon: 450, infAmmo: false },
+  { id: 'TIA', key: 'ROGUE_RIFLE', name: 'Mắt Đại Bàng', hon: 650, infAmmo: false },
+  { id: 'LUC_DOI', key: 'ROGUE_DUAL', name: 'Song Sát', hon: 550, infAmmo: false },
+  { id: 'NO', key: 'ROGUE_CROSSBOW', name: 'Nỏ Vô Thanh', hon: 150, infAmmo: true },
+  // Y tuong 3 (2026-12-05): gia Hon da sua ve gia that (quyet 2026-12-03
+  // 18:10: 450/650/550/150 — sim cu ghi sai 200/300/250/60) + 2 khung moi.
+  // VOI: bossExempt — sung ho tro (uot + hat vang), so TTK boss voi he cu
+  // la vo nghia (tinh tay: +34% lech — khong phai yeu, ma vai tro khac).
+  { id: 'COI', key: 'ROGUE_MORTAR', name: 'Súng Cối Đồng', hon: 400, infAmmo: false },
+  { id: 'VOI', key: 'ROGUE_WATER_CANNON', name: 'Vòi Rồng', hon: 300, infAmmo: true, bossExempt: true },
 ] as const;
 
 interface Stats { dmg: number; rof: number; mag: number; rld: number; pellets: number; critCh: number; critMul: number; st: number; crowd: number; boss: number; noJam: boolean }
@@ -514,6 +577,10 @@ for (const g of GUNS) {
 }
 log('  Kiểm tra §6: Lv5 + full stack mới lệch vs hệ cũ max full quá ±30% thì FLAG.');
 for (const g of GUNS) {
+  // Y tuong 3: Voi Rong la sung ho tro (uot + hat vang) — so TTK boss
+  // voi he cu la vo nghia (tinh tay lech +34%, khong phai yeu ma vai tro
+  // khac: gia tri cua Voi la mo combo Set, khong phai DPS boss truc tiep).
+  if ((g as { bossExempt?: boolean }).bossExempt) { log(`  ${pad(g.name, 14)} bỏ qua so TTK boss (súng hỗ trợ — ướt + hất văng, không phải DPS boss)`); continue; }
   const best = Math.max(...(['A', 'B', 'C', 'MIX'] as const).map((p) => bossDps(g, p, 5)));
   const tNew = ttk(bossHp(10), best * FULL_STACK);
   const tOld = ttk(bossHp(10), oldBossDps(g, OLD_MAX_FULL));
@@ -591,9 +658,9 @@ for (const n of [1, 5, 10, 20]) {
 // ------------------------------------------------------------------ §5 Hồn + draft
 log('');
 log('## §5 Kinh tế Hồn + draft pool');
-log('  Tổng mở hết 4 khung Hồn = 200+300+250+60 = 810 Hồn (giữ giá cũ, bigupdate.ts:490-496).');
+log('  Tổng mở hết 6 khung Hồn = 150+300+400+450+550+650 = 2.500 Hồn (quyết 2026-12-03 18:10: 1.800 + Y tuong 3 2026-12-05: +COI 400 +VOI 300).');
 log('  --- (a) Theo run 3 đêm kiểu GĐ7 (mới 26 / khá 299 / giỏi 374 Hồn/run) ---');
-const costs = [['Nỏ Vô Thanh', 60], ['Săn Đêm', 200], ['Song Sát', 250], ['Mắt Đại Bàng', 300]] as const;
+const costs = [['Nỏ Vô Thanh', 150], ['Vòi Rồng', 300], ['Súng Cối Đồng', 400], ['Săn Đêm', 450], ['Song Sát', 550], ['Mắt Đại Bàng', 650]] as const;
 for (const [name, c] of costs) {
   const cum = costs.slice(0, costs.findIndex(([n]) => n === name) + 1).reduce((a, [, x]) => a + x, 0);
   log(`  ${pad(name, 14)} ${c} Hồn (tích lũy ${cum}): mới ${(cum / HON_PER_RUN.moi).toFixed(1)} run | khá ${(cum / HON_PER_RUN.kha).toFixed(1)} run | giỏi ${(cum / HON_PER_RUN.gioi).toFixed(1)} run`);
@@ -604,11 +671,11 @@ log('  --- (b) Theo run VÔ TẬN (sống tới đêm N, Hồn/kill tb ~1,3 + 20
   for (let n = 1; n <= 10; n++) {
     cumKills += countPerNight(n);
     cumHon += countPerNight(n) * 1.3 + 20;
-    if ([1, 2, 3, 5, 6, 8, 10].includes(n)) log(`  Sống tới đêm ${n}: tích lũy ~${fmt(cumHon)} Hồn (${fmt(cumKills)} kill) — ${cumHon >= 810 ? 'ĐỦ MỞ HẾT 4 KHUNG' : cumHon >= 60 ? 'đủ Nỏ (60)' : 'chưa đủ Nỏ'}`);
+    if ([1, 2, 3, 5, 6, 8, 10].includes(n)) log(`  Sống tới đêm ${n}: tích lũy ~${fmt(cumHon)} Hồn (${fmt(cumKills)} kill) — ${cumHon >= 2500 ? 'ĐỦ MỞ HẾT 6 KHUNG' : cumHon >= 150 ? 'đủ Nỏ (150)' : 'chưa đủ Nỏ'}`);
   }
 }
 log('  --- (c) Draft loãng? 1 lá draft = 3 khung khác nhau trong pool ---');
-for (const pool of [8, 12]) {
+for (const pool of [8, 14]) {
   const p = 3 / pool;
   const seen3 = 1 - Math.pow(1 - p, 3);
   const seen5 = 1 - Math.pow(1 - p, 5);
@@ -622,7 +689,7 @@ log('## §7 SPEC NHÁNH CHỐT CHO PHASE 1 (đọc từ bảng BRANCHES trong sc
 log('  Ngưỡng XP chốt: Lv2 20 / Lv3 50 / Lv4 100 / Lv5 180 kill tích lũy với súng đó.');
 log('  Kill XP ×2 cho súng dưới Lv3 (tới 50 kill) — catch-up cho súng draft muộn.');
 log('  Đạn Thường $40/100 viên, không leo theo đêm. Đạn rơi: +100 viên/lần (ĐÃ TĂNG từ 65).');
-log('  Draft: mỗi hoàng hôn 3 lá, chỉ mời khung chưa có; pool 8 khung $ + 4 khung Hồn (khi đã mở).');
+log('  Draft: mỗi hoàng hôn 3 lá, chỉ mời khung chưa có; pool 8 khung $ + 6 khung Hồn (khi đã mở).');
 for (const g of GUNS) {
   log(`  ### ${g.name}${g.hon ? ` (mở bằng ${g.hon} Hồn)` : ' (khung $ cơ bản)'}${g.infAmmo ? ' — đạn vô hạn' : ''}`);
   for (const b of ['A', 'B', 'C'] as const) {

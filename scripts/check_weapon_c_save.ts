@@ -1,6 +1,6 @@
 // Self-check Huong C phase 1 — data model khung sung + save migration v3->v4.
-// - 12 khung map 1:1 voi sung cu, Lv.1 lay tu WEAPON_DEFINITIONS (khong hardcode).
-// - 144 pick (12 khung x 3 nhanh x 4 tier), id duy nhat, Lv.5 = Thuc tinh.
+// - 14 khung map 1:1 voi sung cu, Lv.1 lay tu WEAPON_DEFINITIONS (khong hardcode).
+// - 168 pick (14 khung x 3 nhanh x 4 tier), id duy nhat, Lv.5 = Thuc tinh.
 // - XP 20/50/100/180, catch-up x2 duoi Lv.3, draftPool khoa khung Hon chua mo.
 // - Save v3 mau (2 sung Hon + an + cho + 500 Hon) migrate -> v4 dung.
 // Chay: npx tsx scripts/check_weapon_c_save.ts
@@ -33,9 +33,9 @@ const { migrateSave, SAVE_VERSION, MetaManager } = await import('../src/meta.ts'
 
 const root = new URL('..', import.meta.url).pathname;
 
-// --- 1. Model: 12 khung, Lv.1 lay tu dinh nghia goc, gia Hon goc, dan vo han
+// --- 1. Model: 14 khung, Lv.1 lay tu dinh nghia goc, gia Hon goc, dan vo han
 assert.equal(SAVE_VERSION, 4, 'SAVE_VERSION phai la 4 (phase 1)');
-assert.equal(Object.keys(F.WEAPON_FRAMES).length, 12, 'phai co 12 khung');
+assert.equal(Object.keys(F.WEAPON_FRAMES).length, 14, 'phai co 14 khung');
 assert.deepEqual([...F.WEAPON_FRAME_IDS].sort(), Object.keys(F.WEAPON_FRAMES).sort(), 'WEAPON_FRAME_IDS phai khop WEAPON_FRAMES');
 let pickCount = 0;
 const seenPickIds = new Set<string>();
@@ -45,7 +45,7 @@ for (const id of F.WEAPON_FRAME_IDS) {
   assert.ok(base, `khung ${id} phai map duoc sang WEAPON_DEFINITIONS`);
   assert.equal(frame.name, base.name, `ten khung ${id} phai lay tu dinh nghia goc`);
   assert.equal(frame.honCost, F.isSoulFrame(id) ? ROGUE_GUN_COSTS[F.FRAME_TO_ROGUE_GUN[id]!] : 0, `gia Hon khung ${id} phai khop ROGUE_GUN_COSTS (sung $ = 0)`);
-  assert.equal(frame.infiniteAmmo, id === 'LUC' || id === 'NO', `dan vo han chi Luc Cu + No (${id})`);
+  assert.equal(frame.infiniteAmmo, id === 'LUC' || id === 'NO' || id === 'VOI', `dan vo han chi Luc Cu + No + Voi (bom nuoc song) (${id})`);
   for (const b of ['A', 'B', 'C'] as const) {
     const picks = frame.branches[b];
     assert.equal(picks.length, 4, `khung ${id} nhanh ${b} phai co 4 pick (Lv2-Lv5)`);
@@ -61,13 +61,13 @@ for (const id of F.WEAPON_FRAME_IDS) {
     });
   }
 }
-assert.equal(pickCount, 144, 'tong pick phai la 144 (12 khung x 3 nhanh x 4 tier)');
+assert.equal(pickCount, 168, 'tong pick phai la 168 (14 khung x 3 nhanh x 4 tier)');
 // Lv.1 that su dung so goc: doi chieu vai so neo (khong copy ca bang vao check).
 assert.equal(F.getFrame('LUC').name, 'Súng Lục Cũ', 'ten Luc Cu tu goc');
 assert.equal((WEAPON_DEFINITIONS as Record<string, { damage: number }>).PISTOL.damage, 32, 'neo: Luc Cu 32 dmg (weapons.ts)');
 assert.equal((WEAPON_DEFINITIONS as Record<string, { damage: number }>).ROGUE_CROSSBOW.damage, 115, 'neo: No 115 dmg (weapons.ts)');
 // Map Hon 2 chieu khop nhau + khop gia goc.
-assert.deepEqual(F.ROGUE_GUN_TO_FRAME, { SUNG_SAN: 'SAN', SUNG_TRUONG: 'TIA', LUC_DOI: 'LUC_DOI', NO_LIEN_THANH: 'NO' }, 'map sung Hon cu -> khung moi');
+assert.deepEqual(F.ROGUE_GUN_TO_FRAME, { SUNG_SAN: 'SAN', SUNG_TRUONG: 'TIA', LUC_DOI: 'LUC_DOI', NO_LIEN_THANH: 'NO', SUNG_COI: 'COI', VOI_RONG: 'VOI' }, 'map sung Hon cu -> khung moi');
 for (const [gun, frame] of Object.entries(F.ROGUE_GUN_TO_FRAME) as [string, string][]) {
   assert.equal((F.FRAME_TO_ROGUE_GUN as Record<string, string>)[frame], gun, `map nguoc ${frame} -> ${gun}`);
 }
@@ -75,6 +75,8 @@ assert.equal(F.frameHonCost('SAN'), 450, 'San 450 Hon (quyet dinh 2026-12-03 18:
 assert.equal(F.frameHonCost('TIA'), 650, 'Tia 650 Hon (quyet dinh 2026-12-03 18:10)');
 assert.equal(F.frameHonCost('LUC_DOI'), 550, 'Song Sat 550 Hon (quyet dinh 2026-12-03 18:10)');
 assert.equal(F.frameHonCost('NO'), 150, 'No 150 Hon (quyet dinh 2026-12-03 18:10)');
+assert.equal(F.frameHonCost('COI'), 400, 'Coi 400 Hon (Y tuong 3 2026-12-05)');
+assert.equal(F.frameHonCost('VOI'), 300, 'Voi 300 Hon (Y tuong 3 2026-12-05)');
 // Hang so dan (phase 3 dung): $40/100 vien, roi 100 vien/lan.
 assert.equal(F.AMMO_COMMON_PRICE, 40, 'dan thuong $40/goi');
 assert.equal(F.AMMO_COMMON_PACK, 100, 'dan thuong 100 vien/goi');
@@ -131,8 +133,9 @@ assert.deepEqual([[0, 1], [19, 1], [20, 2], [49, 2], [50, 3], [99, 3], [100, 4],
 {
   assert.deepEqual(F.draftPool([], ['LUC']), ['HOA_CAI', 'TRUONG', 'M79', 'PHUN_DAU', 'SET', 'BAN_CA', 'SUNG_MAY'], 'chua mo khung Hon nao: pool chi 7 khung $ chua co');
   assert.deepEqual(F.draftPool(['SAN', 'NO'], ['LUC']), ['HOA_CAI', 'TRUONG', 'M79', 'PHUN_DAU', 'SET', 'BAN_CA', 'SUNG_MAY', 'SAN', 'NO'], 'da mo SAN + NO: pool them 2 khung Hon do');
-  assert.deepEqual(F.draftPool(['SAN', 'TIA', 'LUC_DOI', 'NO'], ['LUC']), ['HOA_CAI', 'TRUONG', 'M79', 'PHUN_DAU', 'SET', 'BAN_CA', 'SUNG_MAY', 'SAN', 'TIA', 'LUC_DOI', 'NO'], 'mo het 4 khung Hon: pool 11 khung');
-  assert.deepEqual(F.draftPool(['SAN', 'TIA', 'LUC_DOI', 'NO'], [...F.WEAPON_FRAME_IDS]), [], 'da co het 12 khung: pool rong');
+  assert.deepEqual(F.draftPool(['SAN', 'TIA', 'LUC_DOI', 'NO'], ['LUC']), ['HOA_CAI', 'TRUONG', 'M79', 'PHUN_DAU', 'SET', 'BAN_CA', 'SUNG_MAY', 'SAN', 'TIA', 'LUC_DOI', 'NO'], 'mo het 4 khung Hon cu: pool 11 khung');
+  assert.deepEqual(F.draftPool(['SAN', 'TIA', 'LUC_DOI', 'NO', 'COI', 'VOI'], ['LUC']), ['HOA_CAI', 'TRUONG', 'M79', 'PHUN_DAU', 'SET', 'BAN_CA', 'SUNG_MAY', 'SAN', 'TIA', 'LUC_DOI', 'NO', 'COI', 'VOI'], 'mo het 6 khung Hon: pool 13 khung');
+  assert.deepEqual(F.draftPool(['SAN', 'TIA', 'LUC_DOI', 'NO', 'COI', 'VOI'], [...F.WEAPON_FRAME_IDS]), [], 'da co het 14 khung: pool rong');
   assert.deepEqual(F.draftPool(['SAN'], ['LUC', 'SAN']), ['HOA_CAI', 'TRUONG', 'M79', 'PHUN_DAU', 'SET', 'BAN_CA', 'SUNG_MAY'], 'khung Hon da co khong vao pool lai');
   // drawDraft: 3 la khac nhau, nam trong pool; rng giong nhau -> ket qua giong nhau.
   const pool = F.draftPool(['SAN', 'NO'], ['LUC']);

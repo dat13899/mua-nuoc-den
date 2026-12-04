@@ -69,6 +69,11 @@ const read = (p: string) => fs.readFileSync(root + p, 'utf8');
   assert.equal(E.computeFrameStats('SET', ['SET-B2', 'SET-B3']).wetMult, 2, 'wetMult last-wins 2,0');
   assert.equal(E.computeFrameStats('SET', ['SET-B2', 'SET-B3', 'SET-B5']).wetMult, 2.5, 'wetMult last-wins 2,5');
   assert.equal(E.computeFrameStats('SET', ['SET-B2', 'SET-B3', 'SET-B5']).wetChain, true, 'Set B5 wetChain');
+  // Y tuong 3: wetDuration last-wins (Voi A: 10 -> 12 -> 15s), mac dinh null.
+  assert.equal(E.computeFrameStats('VOI', []).wetDurationSec, null, 'Voi chua pick: wetDurationSec null (mac dinh 6s o game)');
+  assert.equal(E.computeFrameStats('VOI', ['VOI-A2']).wetDurationSec, 10, 'Voi A2 uot 10s');
+  assert.equal(E.computeFrameStats('VOI', ['VOI-A2', 'VOI-A4']).wetDurationSec, 12, 'Voi A4 uot 12s (last-wins)');
+  assert.equal(E.computeFrameStats('VOI', ['VOI-A2', 'VOI-A4', 'VOI-A5']).wetDurationSec, 15, 'Voi A5 uot 15s (Thuc tinh)');
   // pierce cong don: Truong A 4 tier moi tier +1 = 4 (cong xuyen goc 1 o player).
   const s3 = E.computeFrameStats('TRUONG', ['TRUONG-A2', 'TRUONG-A3', 'TRUONG-A4', 'TRUONG-A5']);
   assert.equal(s3.pierce, 4, 'Truong A du 4 tier pierce +4 (tong 5 voi xuyen goc 1)');
@@ -88,11 +93,13 @@ const read = (p: string) => fs.readFileSync(root + p, 'utf8');
   assert.deepEqual(E.frameXpProgress(1, 10), { cur: 10, need: 20, pct: 50, maxed: false }, 'Lv.1 10 kill: 10/20 = 50%');
   assert.deepEqual(E.frameXpProgress(2, 20), { cur: 0, need: 30, pct: 0, maxed: false }, 'Lv.2 20 kill: 0/30 (nguong ke 50)');
   assert.deepEqual(E.frameXpProgress(5, 180), { cur: 180, need: 180, pct: 100, maxed: true }, 'Lv.5: TOI DA');
-  assert.deepEqual([...E.CROWD_BRANCHES].sort(), ['NO-C', 'SET-A', 'TRUONG-A'], 'crowd-branch theo sim0 §2: Truong A, Set A, No C');
-  assert.equal(E.WEAPON_ORDER.length, 12, 'WEAPON_ORDER du 12 sung');
+  assert.deepEqual([...E.CROWD_BRANCHES].sort(), ['COI-A', 'COI-B', 'NO-C', 'SET-A', 'TRUONG-A'], 'crowd-branch theo sim0 §2: Truong A, Set A, No C + Y tuong 3: Coi A/B (AoE/chum)');
+  assert.equal(E.WEAPON_ORDER.length, 14, 'WEAPON_ORDER du 14 sung');
   assert.equal(E.WEAPON_TO_FRAME['PISTOL'], 'LUC', 'map PISTOL -> LUC');
   assert.equal(E.WEAPON_TO_FRAME['ROGUE_CROSSBOW'], 'NO', 'map NO_LIEN_THANH -> NO');
-  assert.equal(E.weaponIndexForFrame('NO'), 11, 'NO o vi tri 11 (sung Hon cuoi)');
+  assert.equal(E.weaponIndexForFrame('NO'), 11, 'NO o vi tri 11 (sung Hon cuoi cu — giu nguyen khi them sung moi CUOI mang)');
+  assert.equal(E.weaponIndexForFrame('COI'), 12, 'COI o vi tri 12 (them cuoi mang)');
+  assert.equal(E.weaponIndexForFrame('VOI'), 13, 'VOI o vi tri 13 (them cuoi mang)');
   assert.ok(E.frameBaseLine('LUC').includes('dmg'), 'frameBaseLine co chi so dmg');
   assert.equal(F.MAX_FRAMES_CARRIED, 6, 'MAX 6 sung mang theo');
 }

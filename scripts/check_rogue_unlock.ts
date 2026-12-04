@@ -69,7 +69,8 @@ must(game, /this\.addHon\(honGot, 'kill'\)/, 'onZombieKilled chua cong Hon qua a
 // 2. Mua súng trừ Hồn đúng + mở 1 lần dùng mãi.
 // GĐ7: giá súng x5 so với kế hoạch gốc (sim: 1 run cho 26-314 Hồn, giá cũ về ngay run 1).
 // User chốt 2026-12-03 18:10: tăng ×2–3, tổng 810 -> 1.800 Hồn.
-assert.deepEqual(ROGUE_GUN_COSTS, { SUNG_SAN: 450, SUNG_TRUONG: 650, LUC_DOI: 550, NO_LIEN_THANH: 150 }, 'gia sung khong dung quyet dinh 2026-12-03 18:10 (tang x2-3, tong 1800)');
+// Y tuong 3 (2026-12-05): +SUNG_COI 400 +VOI_RONG 300, tong 2.500 Hon.
+assert.deepEqual(ROGUE_GUN_COSTS, { SUNG_SAN: 450, SUNG_TRUONG: 650, LUC_DOI: 550, NO_LIEN_THANH: 150, SUNG_COI: 400, VOI_RONG: 300 }, 'gia sung khong dung quyet dinh 2026-12-03 18:10 (tang x2-3, tong 1800) + Y tuong 3 2026-12-05 (+COI 400 +VOI 300, tong 2500)');
 {
   const m = defaultRogueMeta();
   m.hon = 1500;
@@ -83,8 +84,8 @@ assert.deepEqual(ROGUE_GUN_COSTS, { SUNG_SAN: 450, SUNG_TRUONG: 650, LUC_DOI: 55
   assert.equal(buyRogueGun(m, 'LUC_DOI'), false, 'het Hon thi khong mua duoc');
   assert.ok(!m.guns.includes('LUC_DOI'), 'chua mua thi guns khong co LUC_DOI');
 }
-// Map súng roguelite -> WeaponType: đủ 4, khác nhau, khứ hồi đúng.
-assert.equal(ROGUE_GUN_IDS.length, 4, 'phai co 4 sung roguelite');
+// Map súng roguelite -> WeaponType: đủ 6, khác nhau, khứ hồi đúng.
+assert.equal(ROGUE_GUN_IDS.length, 6, 'phai co 6 sung roguelite');
 for (const id of ROGUE_GUN_IDS) {
   const wt = ROGUE_GUN_TO_WEAPON[id];
   assert.ok(/^ROGUE_/.test(wt), `sung ${id} phai map sang WeaponType ROGUE_*`);
@@ -94,7 +95,42 @@ for (const id of ROGUE_GUN_IDS) {
 must(weapons, /ROGUE_SHOTGUN\]: \{[\s\S]*?bulletsPerShot: 5/, 'Sung San phai ban chum 5 vien');
 must(weapons, /ROGUE_RIFLE\]: \{[\s\S]*?damage: 450/, 'Sung Ban Tia phai damage 450 (audit 2.1)');
 must(weapons, /ROGUE_DUAL\]: \{[\s\S]*?fireRate: 9/, 'Luc Doi phai fireRate 9');
-must(weapons, /_infiniteAmmo = type === WeaponType\.PISTOL \|\| type === WeaponType\.ROGUE_CROSSBOW/, 'No Lien Thanh + Luc Cu phai dan du tru vo han (phase 3: reserveAmmo thanh getter qua _infiniteAmmo/pool chung — hanh vi giong cu, check_weapon_c_p3 kiem chung bang runtime: ca 2 tra Infinity)');
+must(weapons, /_infiniteAmmo = type === WeaponType\.PISTOL \|\| type === WeaponType\.ROGUE_CROSSBOW \|\| type === WeaponType\.ROGUE_WATER_CANNON/, 'No Lien Thanh + Luc Cu + Voi Rong phai dan du tru vo han (phase 3: reserveAmmo thanh getter qua _infiniteAmmo/pool chung — hanh vi giong cu, check_weapon_c_p3 kiem chung bang runtime: ca 3 tra Infinity; Voi bom nuoc song nen vo han)');
+// Y tuong 3 (2026-12-05): 2 sung Hon moi co luat DPS RIENG theo vai tro
+// (khong ap 400-500 cua 4 sung cu): Coi cham nhung no to — DPS don thap
+// (231) nhung DPS ben vs bay 3 con ~404 (trong 380-460); Voi la sung ho
+// tro (uot + hat vang, mo combo Set) — DPS truc tiep thap co y (150).
+{
+  const dpsOf = (key: string): number => {
+    const block = weapons.split(`[WeaponType.${key}]`)[1].split('},')[0];
+    const num = (re: RegExp, name: string): number => {
+      const m = block.match(re);
+      assert.ok(m, `${key} thieu ${name}`);
+      return parseFloat(m[1]);
+    };
+    return num(/damage: ([\d.]+)/, 'damage') * num(/fireRate: ([\d.]+)/, 'fireRate') * num(/bulletsPerShot: (\d+)/, 'bulletsPerShot');
+  };
+  const blockOf = (key: string): string => weapons.split(`[WeaponType.${key}]`)[1].split('},')[0];
+  const numOf = (block: string, re: RegExp, name: string): number => {
+    const m = block.match(re);
+    assert.ok(m, `thieu ${name}`);
+    return parseFloat(m[1]);
+  };
+  // Coi: dan no vong cung R320, DPS don 231 (200-260), DPS ben vs 3 con ~404.
+  const coiDps = dpsOf('ROGUE_MORTAR');
+  assert.ok(coiDps >= 200 && coiDps <= 260, `Sung Coi DPS don ${coiDps} phai trong 200-260 (cham nhung no to)`);
+  const coiBlock = blockOf('ROGUE_MORTAR');
+  const coiFireTime = numOf(coiBlock, /magazineSize: (\d+)/, 'magazineSize') / numOf(coiBlock, /fireRate: ([\d.]+)/, 'fireRate');
+  const coiSustAoe3 = coiDps * (coiFireTime / (coiFireTime + numOf(coiBlock, /reloadTime: ([\d.]+)/, 'reloadTime'))) * 3;
+  assert.ok(coiSustAoe3 >= 380 && coiSustAoe3 <= 460, `Sung Coi DPS ben vs 3 con ${coiSustAoe3.toFixed(0)} phai trong 380-460 (ngang 4 sung cu, chi manh khi bay dong)`);
+  must(weapons, /ROGUE_MORTAR\]: [\s\S]*?isLobbed: true/, 'Sung Coi phai dan vong cung (isLobbed)');
+  must(weapons, /ROGUE_MORTAR\]: [\s\S]*?explosiveRadius: 320/, 'Sung Coi phai no R320');
+  // Voi: tia nuoc lam uot, DPS truc tiep 150 (120-180) — gia tri la uot + hat vang.
+  const voiDps = dpsOf('ROGUE_WATER_CANNON');
+  assert.ok(voiDps >= 120 && voiDps <= 180, `Voi Rong DPS ${voiDps} phai trong 120-180 (sung ho tro, thap co y)`);
+  must(weapons, /ROGUE_WATER_CANNON\]: [\s\S]*?isWater: true/, 'Voi Rong phai dan nuoc (isWater)');
+  assert.ok(voiDps < 400, `Voi Rong DPS ${voiDps} phai thap hon 4 sung cu (khong ap dao vai tro DPS)`);
+}
 // Audit 2.1: DPS sung roguelite (dmg x fireRate x bulletsPerShot) phai ~400-500,
 // vuot Sung Truong (38x9.8 = 372 DPS) — phan thuong meta phai dang mo bang Hon.
 {
@@ -123,6 +159,8 @@ must(weapons, /_infiniteAmmo = type === WeaponType\.PISTOL \|\| type === WeaponT
 }
 must(player, /rogueGuns\.includes\('SUNG_SAN'\)/, 'Player chua mo SUNG_SAN tu meta.meta.guns');
 must(player, /rogueGuns\.includes\('NO_LIEN_THANH'\)/, 'Player chua mo NO_LIEN_THANH tu meta.meta.guns');
+must(player, /rogueGuns\.includes\('SUNG_COI'\)/, 'Player chua mo SUNG_COI tu meta.meta.guns (Y tuong 3)');
+must(player, /rogueGuns\.includes\('VOI_RONG'\)/, 'Player chua mo VOI_RONG tu meta.meta.guns (Y tuong 3)');
 must(html, /data-slot="8"/, 'HUD thieu o sung 8');
 must(html, /data-slot="11"/, 'HUD thieu o sung 11');
 must(ui, /'ROGUE_SHOTGUN', 'ROGUE_RIFLE', 'ROGUE_DUAL', 'ROGUE_CROSSBOW'/, 'slotOrder chua co 4 sung moi');

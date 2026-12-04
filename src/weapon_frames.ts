@@ -2,7 +2,7 @@
 // thuan, KHONG doi logic ban/shop/draft — phase 2/3 moi noi vao game).
 // Nguon so: src/weapons.ts (chi so Lv.1 lay TRUC TIEP tu WEAPON_DEFINITIONS,
 // khong hardcode lai) + spec chot o ~/workspace/weapon-roguelite-sim0.md
-// (nguong XP, bang nhanh A/B/C x tier Lv2-Lv5 — 144 pick).
+// (nguong XP, bang nhanh A/B/C x tier Lv2-Lv5 — 168 pick).
 //
 // QUY UOC ID: frame id la id MOI ngan gon (giong sim phase 0: LUC, HOA_CAI,
 // ... SAN, TIA, LUC_DOI, NO, COI, VOI), map 1:1 voi id sung cu qua FRAME_TO_WEAPON
@@ -97,7 +97,7 @@ export function levelForXpKills(xpKills: number): number {
 }
 
 // ------------------------------------------------------------------ Effect
-// Moi pick = 1..n effect. Union nay phai bieu dien du 144 pick trong spec;
+// Moi pick = 1..n effect. Union nay phai bieu dien du 168 pick trong spec;
 // them kind moi o day (kem label tieng Viet) thay vi nhet so vao label.
 export type FrameEffect =
   | { kind: 'multDmg'; value: number; stealthOnly?: boolean }

@@ -47,9 +47,11 @@ const playerSrc = read('src/player.ts');
   assert.equal(p.commonAmmo, 50, 'commonAmmo doc qua pool');
   p.addCommonAmmo(100);
   assert.equal(p.weapons[1].reserveAmmo, 150, 'addCommonAmmo(+100) cong vao pool');
-  // Luc Cu + No: dan vo han, khong cham pool.
+  // Luc Cu + No + Voi: dan vo han, khong cham pool.
   assert.equal(p.weapons[0].reserveAmmo, Infinity, 'Luc Cu dan vo han');
   assert.equal(p.weapons[11].reserveAmmo, Infinity, 'No dan vo han');
+  assert.equal(p.weapons[13].reserveAmmo, Infinity, 'Voi Rong dan vo han (bom nuoc song)');
+  assert.equal(p.weapons[12].reserveAmmo, 150, 'Coi dung kho dan chung (150 sau khi cong 100)');
   p.weapons[0].reserveAmmo = 5;
   assert.equal(p.commonAmmo, 150, 'ghi reserve vao Luc Cu khong doi kho chung');
   // Nap dan tru kho chung: Truong bang 30, nap day tru 30.

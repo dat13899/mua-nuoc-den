@@ -754,7 +754,7 @@ export interface VillageSaveData {
 /** 4 sung mo khoa vinh vien (ke hoach muc 3.1) + 2 sung Y tuong 3
  *  (2026-12-05): SUNG_COI (400 Hon) + VOI_RONG (300 Hon), tong 2.500 Hon. */
 export type RogueGunId = 'SUNG_SAN' | 'SUNG_TRUONG' | 'LUC_DOI' | 'NO_LIEN_THANH' | 'SUNG_COI' | 'VOI_RONG';
-/** Huong C phase 1: id 12 khung sung roguelite (map 1:1 voi sung cu — xem
+/** Huong C phase 1: id 14 khung sung roguelite (map 1:1 voi sung cu — xem
  *  FRAME_TO_WEAPON / ROGUE_GUN_TO_FRAME o weapon_frames.ts). Y tuong 3
  *  them 2 khung Hon: COI (Sung Coi Dong) + VOI (Voi Rong) — tong 14 khung. */
 export type WeaponFrameId =
