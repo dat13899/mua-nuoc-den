@@ -14,7 +14,7 @@ export interface DogTarget {
   isDead: boolean;
 }
 
-type DogState = 'FOLLOW' | 'CHASE' | 'POINT' | 'DAZED' | 'STAY' | 'PLAY' | 'FETCH';
+type DogState = 'FOLLOW' | 'CHASE' | 'POINT' | 'DAZED' | 'STAY' | 'PLAY' | 'FETCH' | 'ATTACK';
 type Idle = 'NONE' | 'SIT' | 'LIE' | 'SCRATCH' | 'SNIFF' | 'YAWN' | 'SHAKE';
 
 export class Dog {
@@ -34,6 +34,20 @@ export class Dog {
   private dazed = 0;
   target: DogTarget | null = null;
   pointAt: { x: number; y: number } | null = null;
+  /** Y tuong 6: muc tieu lenh tan cong (Shift+Y) — cho lao toi can */
+  attackTarget: DogTarget | null = null;
+  /** Y tuong 6: hoi chieu lenh tan cong (chong spam phim) */
+  attackCd = 0;
+  /** Y tuong 6 — Dao Boi: mo bang Hon (Game gan o dau run) */
+  digSkill = false;
+  /** Y tuong 6 — Dao Boi: so lan dao hom nay (toi da 2, reset luc binh minh) */
+  digsToday = 0;
+  /** Chuyen FETCH hien tai co phai dao boi khong */
+  private digFetch = false;
+  /** Game doc de bung dat o cho cho dao (giong barked/bit/gift) */
+  digFx: { x: number; y: number } | null = null;
+  /** Mon qua vua tha ve co phai do dao duoc khong */
+  giftWasDig = false;
   /** Set when the dog barks this frame (Game plays the sound / floating text) */
   barked: string | null = null;
   /** Bite landed this frame */
@@ -72,6 +86,7 @@ export class Dog {
     this.vx = this.vy = 0;
     this.state = 'FOLLOW';
     this.target = null;
+    this.attackTarget = null;
     this.pointAt = null;
     this.dazed = 0;
   }
@@ -80,6 +95,19 @@ export class Dog {
     this.state = 'DAZED';
     this.dazed = seconds;
     this.target = null;
+    this.attackTarget = null;
+  }
+
+  /** Y tuong 6: Shift+Y — sai cho tan cong 1 quai cu the (ca ngay lan dem).
+   * Huy lenh o lai (STAY) neu dang giu cho. */
+  commandAttack(target: DogTarget): boolean {
+    if (this.state === 'DAZED' || this.attackCd > 0) return false;
+    this.state = 'ATTACK';
+    this.attackTarget = target;
+    this.target = target;
+    this.pointAt = null;
+    this.attackCd = 1.5;
+    return true;
   }
 
   /** Y: stay here and guard, or come back */
@@ -92,6 +120,7 @@ export class Dog {
     this.stayX = this.x;
     this.stayY = this.y;
     this.target = null;
+    this.attackTarget = null;
     this.pointAt = null;
     return true;
   }
@@ -114,8 +143,11 @@ export class Dog {
     this.barked = null;
     this.bit = null;
     this.gift = false;
+    this.digFx = null;
+    this.giftWasDig = false;
     this.biteCd = Math.max(0, this.biteCd - dt);
     this.barkCd = Math.max(0, this.barkCd - dt);
+    this.attackCd = Math.max(0, this.attackCd - dt);
     this.hearts = Math.max(0, this.hearts - dt);
     this.panting = extra.hot && !night;
     if (extra.wading) this.wetT = 1;
@@ -134,6 +166,15 @@ export class Dog {
     }
 
     const guarding = this.state === 'STAY';
+    // Y tuong 6: lenh tan cong het hieu luc khi muc tieu chet hoac chay
+    // qua xa nguoi choi (>420) — cho quay ve FOLLOW, dem tu dong bat lai
+    if (this.state === 'ATTACK') {
+      if (!this.attackTarget || this.attackTarget.isDead || Math.hypot(this.attackTarget.x - px, this.attackTarget.y - py) > 420) {
+        this.state = 'FOLLOW';
+        this.attackTarget = null;
+        this.target = null;
+      }
+    }
     // GĐ4: Giữ Nhà — ban đêm nhà của chó là làng, không phải chỗ người chơi đứng
     const villageGuard = this.guardVillage && night;
     const homeX = guarding ? this.stayX : villageGuard ? this.villageX : px;
@@ -143,7 +184,22 @@ export class Dog {
       ty = this.stayY;
     }
 
-    if (night) {
+    // Y tuong 6: ATTACK — lao thang toi muc tieu lenh (ca ngay lan dem;
+    // ban ngay cho thuong khong tu ruot quai, lenh nay la cach duy nhat
+    // sai no can ban ngay). Can trung thi quay ve FOLLOW nhu thuong.
+    if (this.state === 'ATTACK' && this.attackTarget) {
+      this.target = this.attackTarget;
+      tx = this.attackTarget.x;
+      ty = this.attackTarget.y;
+      speed = 380;
+      if (Math.hypot(tx - this.x, ty - this.y) < 26 && this.biteCd <= 0) {
+        this.bit = this.attackTarget;
+        this.biteCd = Math.max(0.4, 0.7 - this.bond * 0.025);
+        this.state = 'FOLLOW';
+        this.attackTarget = null;
+        this.target = null;
+      }
+    } else if (night) {
       this.pointAt = null;
       if (this.target && (this.target.isDead || Math.hypot(this.target.x - homeX, this.target.y - homeY) > 320)) this.target = null;
       if (!this.target) {
@@ -205,6 +261,8 @@ export class Dog {
         // trotting back with something in its mouth
         if (Math.hypot(px - this.x, py - this.y) < 40) {
           this.gift = true;
+          this.giftWasDig = this.digFetch;
+          this.digFetch = false;
           this.state = 'FOLLOW';
           this.hearts = 1;
         }
@@ -222,6 +280,15 @@ export class Dog {
         this.state = 'FETCH';
         this.x = px + (Math.random() < 0.5 ? -1 : 1) * 260;
         this.y = py + (Math.random() - 0.5) * 120;
+        // Y tuong 6 — Dao Boi: 2 chuyen FETCH dau tien moi ngay thanh dao
+        // (Game thay digFx thi bung dat + cho do tot hon luc tha ve).
+        if (this.digSkill && this.digsToday < 2) {
+          this.digFetch = true;
+          this.digsToday++;
+          this.digFx = { x: this.x, y: this.y };
+        } else {
+          this.digFetch = false;
+        }
       } else if (this.sniffCd <= 0) {
         this.sniffCd = 4;
         const n = findNode(this.x, this.y);
@@ -412,6 +479,11 @@ export class Dog {
       r('#e84a5a', 10, hy2, 4, 4);
       r('#e84a5a', 6, hy2 + 4, 6, 2);
       r('#e84a5a', 8, hy2 + 6, 2, 2);
+    }
+    // Y tuong 6: dau "!" vang tren dau khi dang lao di tan cong theo lenh
+    if (this.state === 'ATTACK') {
+      r('#ffd24a', 2, -52, 3, 9);
+      r('#ffd24a', 2, -41, 3, 3);
     }
     ctx.restore();
   }
