@@ -95,7 +95,12 @@ export class WaterReflectionRenderer {
     // luot soft = 405 goi/khung o zoom mac dinh) — con ~135 chinh + ~68
     // soft = ~203. Khong bo han pass vi bong nha san/thuyen tren nuoc van
     // thay duoc.
-    const step = maxScreenY >= 405 * SCENE_MUL ? 4 : this.buffer.height > 324 * SCENE_MUL ? 4 : 2;
+    // P15 phase 1: Scene 2x (SCENE_MUL=2) nhan doi so hang (405->810) nen
+    // step cung phai nhan doi (4->8, 2->4) de giu nguyen so goi ve va do
+    // rong tuong doi cua dai scanline nhu truoc 2x (xem river_backdrop.ts
+    // ds 8/4 — cung kieu di cu). Chi nhan nguong ma khong nhan step thi
+    // zoom 405 ve ~203 goi thay vi ~102 (khoa audit 6.14).
+    const step = maxScreenY >= 405 * SCENE_MUL ? 8 : this.buffer.height > 324 * SCENE_MUL ? 8 : 4;
     for (let sy = yStart; sy < yEnd; sy += step) {
       const wave = windSwayQ(time, sy * 0.48, rippleAmp(sy) * windAmp(1), WIND_FREQ_RIPPLE); // P8: rung doc pha gio, bien do tang theo hang
       targetCtx.drawImage(this.buffer, 0, sy, w, step, wave, sy, w, step);

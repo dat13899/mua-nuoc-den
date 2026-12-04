@@ -747,8 +747,9 @@ export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: st
   const dark = hurt ? '#ece4d2' : '#26301a';
   const belly = hurt ? '#ece4d2' : '#c8c090';
   if (state === 'DEAD') {
-    const b = bake('croc|dead', 84, 12, 42, 8, (p) => {
-      p.zoom(2);
+    const Z = 16 / 7;
+    const b = bake('croc|dead', 96, 32, 48, 9, (p) => {
+      p.zoom(Z);
       p.rect(1, 2, 40, 4, '#3a3a2a');
       p.rect(6, 0, 25, 2, '#c8c0a0');
       p.px(20.5, 1.5, '#8a8078'); // vay bung
@@ -757,14 +758,22 @@ export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: st
       p.px(15.5, 3.5, '#5a5a4a'); // vay lung
       p.px(28.5, 0.5, '#e8e0c8'); // vet sang bung
       p.px(38.5, 3.5, '#3a3a2a'); // duoi
+      // Pha 2b: vay bung them, gai lung, vet bun duoi than.
+      p.zoom(1);
+      const Bd = (v: number) => Math.round(v * Z);
+      for (let k = 0; k < 6; k++) p.rect(Bd(8 + k * 5), Bd(1), 1, 1, '#8a8078'); // vay bung them
+      p.rect(Bd(12), Bd(0), 2, 1, '#5a5a4a'); // gai lung them
+      p.rect(Bd(24), Bd(0), 2, 1, '#5a5a4a');
+      p.rect(Bd(34), Bd(4), 3, 1, '#5a5a4a'); // vet bun duoi than
     });
-    blit(ctx, b, x, y, face < 0, 1);
+    blit(ctx, b, x, y, face < 0, 0.875);
     return;
   }
   if (state === 'LURK') {
     // only the eyes, snout and a ripple on the water
-    const b = bake('croc|lurk', 72, 12, 36, 8, (p) => {
-      p.zoom(2);
+    const Z = 8 / 3;
+    const b = bake('croc|lurk', 96, 32, 48, 11, (p) => {
+      p.zoom(Z);
       p.rect(12, 0, 4, 3, '#3a4a2a');
       p.rect(20, 0, 4, 3, '#3a4a2a');
       p.fx(13, 0, 1, 1, '#e8c030');
@@ -777,13 +786,23 @@ export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: st
       p.px(14.5, 1.5, '#3a4a2a'); // mi mat
       p.px(32.5, 3.5, '#5a6a3a'); // gon nuoc
       p.px(25.5, 2.5, '#2a3a22'); // song nuoc
+      // Pha 2b: gon nuoc them, song nuoc, lo mui, mi mat.
+      p.zoom(1);
+      const Bl = (v: number) => Math.round(v * Z);
+      p.rect(Bl(28), Bl(2), 2, 1, '#5a6a3a'); // gon nuoc them
+      p.rect(Bl(38), Bl(3), 2, 1, '#5a6a3a');
+      p.rect(Bl(16), Bl(3), 2, 1, '#2a3a22'); // song nuoc them
+      p.rect(Bl(33), Bl(2), 1, 1, '#1a1a10'); // lo mui them
+      p.rect(Bl(12), Bl(1), 2, 1, '#3a4a2a'); // mi mat them
+      p.rect(Bl(20), Bl(1), 2, 1, '#3a4a2a');
     });
-    blit(ctx, b, x, y, face < 0, 1);
+    blit(ctx, b, x, y, face < 0, 0.75);
     return;
   }
   // BASK / LUNGE: armoured body, scutes, splayed legs, long snout with teeth
-  const b = bake(`croc|${state}|${open}|${tail}|${hurt ? 1 : 0}`, 144, 28, 72, 24, (p) => {
-    p.zoom(2);
+  const Z = 20 / 9;
+  const b = bake(`croc|${state}|${open}|${tail}|${hurt ? 1 : 0}`, 160, 32, 80, 27, (p) => {
+    p.zoom(Z);
     // tail tapering back, ridged
     for (let k = 0; k < 8; k++) {
       const tx = 2 + k * 3;
@@ -817,8 +836,18 @@ export function drawCroc(ctx: Ctx, x: number, y: number, face: number, state: st
     p.px(40.5, 10.5, '#c8c090'); // vay bung
     p.px(18.5, 11.5, '#f0ead8'); // mong chan
     p.px(58.5, 6.5, '#4a5a32'); // nep mom
+    // Pha 2b: gai duoi them, vay bung, mong chan, rang duoi, vet bun chan.
+    p.zoom(1);
+    const Bc = (v: number) => Math.round(v * Z);
+    for (let k = 0; k < 8; k++) p.rect(Bc(3 + k * 3), Bc(6 + (k > 3 ? tail : 0)), 1, 1, '#4a5a32'); // gai duoi them
+    for (let k = 0; k < 5; k++) p.rect(Bc(22 + k * 4), Bc(12), 1, 1, '#c8c090'); // vay bung them
+    p.rect(Bc(19), Bc(11), 1, 1, '#f0ead8'); // mong chan them
+    p.rect(Bc(37), Bc(11), 1, 1, '#f0ead8');
+    if (open) p.rect(Bc(52), Bc(12), 2, 1, '#f0ead8'); // rang duoi khi ha mom
+    p.rect(Bc(20), Bc(13), 2, 1, '#26301a'); // vet bun chan truoc
+    p.rect(Bc(38), Bc(13), 2, 1, '#26301a'); // vet bun chan sau
   });
-  blit(ctx, b, x, y, face < 0, 1);
+  blit(ctx, b, x, y, face < 0, 0.9);
 }
 
 // ------------------------------------------------------------------ water buffalo
@@ -831,8 +860,9 @@ export function drawBuffaloSprite(ctx: Ctx, x: number, y: number, face: number, 
   // Eye-checked scale (not the old size): shoulder ~0.85x a 52-world person, length ~1.4x.
   // The old drawing was ~1.6-1.8x person tall, so world coords are scaled by 0.73 here.
   const S = 0.73;
-  const b = bake(`buf|${step}|${headQ}|${twQ}|${kid ? 1 : 0}|${peck ? 1 : 0}`, 112, 104, 56, 100, (p) => {
-    p.zoom(2);
+  const Z = 16 / 7;
+  const b = bake(`buf|${step}|${headQ}|${twQ}|${kid ? 1 : 0}|${peck ? 1 : 0}`, 128, 128, 64, 114, (p) => {
+    p.zoom(Z);
     const X = (rx: number) => Math.round(28 + (rx * S) / 2);
     const Y = (ry: number) => Math.round(50 + (ry * S) / 2);
     const Wd = (w: number) => Math.max(1, Math.round((w * S) / 2));
@@ -910,8 +940,23 @@ export function drawBuffaloSprite(ctx: Ctx, x: number, y: number, face: number, 
     p.px(X(50) + 0.5, Y(hy + 20) + 0.5, '#8a6a3a'); // khoen mui
     p.px(X(30) + 0.5, Y(hy - 4) + 0.5, '#c8b890'); // chop sung
     if (kid) r('#d8d8d0', -30, -64, 4, 2); // canh co gap
+    // Pha 2b: van sung, suon, long duoi, mong sang, bun chan, ruoi tren lung.
+    p.zoom(1);
+    const BX = (rx: number) => Math.round(X(rx) * Z);
+    const BY = (ry: number) => Math.round(Y(ry) * Z);
+    for (const rx of [30, 38, 46]) p.rect(BX(rx), BY(hy - 1), 1, 2, '#a89878'); // van sung them
+    p.rect(BX(-20), BY(-46), 1, Math.round(12 * Z), D); // suon them
+    p.rect(BX(20), BY(-46), 1, Math.round(12 * Z), D);
+    p.rect(BX(-45), BY(-32 + tw), 1, 3, '#1a1a1a'); // long duoi them
+    p.rect(BX(-46), BY(-30 + tw), 1, 2, '#1a1a1a');
+    for (const [lx, d] of [[-30, leg], [-18, -leg], [16, leg], [28, -leg]] as const) {
+      p.rect(BX(lx + 2), BY(-3 + d), 1, 1, '#7a7a82'); // mong sang
+      p.rect(BX(lx), BY(-8 + d), 2, 1, '#5a4a3a'); // bun chan
+    }
+    p.rect(BX(-10), BY(-56), 1, 1, '#1a1a1a'); // ruoi tren lung
+    p.rect(BX(-9), BY(-57), 1, 1, '#e8e8e0'); // canh ruoi
   });
-  blit(ctx, b, x, y, face < 0, 1);
+  blit(ctx, b, x, y, face < 0, 0.875);
 }
 
 // ------------------------------------------------------------------ companion dog (body only; head stays live)

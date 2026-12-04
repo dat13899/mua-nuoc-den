@@ -17259,7 +17259,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     ctx.restore();
   }
 
-  /** Ve sap hang (POI STALL) neu da dat — mai soc + quay hang. */
+  /** Ve sap hang (POI STALL) neu da dat — mai soc + quay hang. P15 pha 3: mai/do +11-18% bao hoa. */
   private renderStall(ctx: CanvasRenderingContext2D): void {
     if (!this.stallPos) return;
     const s = this.stallPos;
@@ -17270,20 +17270,20 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     ctx.fillStyle = '#4a3420';
     ctx.fillRect(s.x - 26, s.y - 6, 4, 6);
     ctx.fillRect(s.x + 22, s.y - 6, 4, 6);
-    ctx.fillStyle = '#8a6a34';
+    ctx.fillStyle = '#8a5a2a';
     ctx.fillRect(s.x - 30, s.y - 4, 60, 6);
-    const cols = ['#c84a3a', '#e8e0c8', '#c84a3a', '#e8e0c8'];
+    const cols = ['#c83a2a', '#e8e0c8', '#c83a2a', '#e8e0c8'];
     for (let i = 0; i < 4; i++) {
       ctx.fillStyle = cols[i];
       ctx.fillRect(s.x - 30 + i * 15, s.y - 34, 15, 12);
     }
-    ctx.fillStyle = '#3d6a8a';
+    ctx.fillStyle = '#3a5a9a';
     ctx.fillRect(s.x - 30, s.y - 22, 60, 2);
-    ctx.fillStyle = '#4a8a3a';
+    ctx.fillStyle = '#4a9a3a';
     ctx.fillRect(s.x - 20, s.y - 12, 8, 6);
-    ctx.fillStyle = '#e8c040';
+    ctx.fillStyle = '#f0c040';
     ctx.fillRect(s.x - 4, s.y - 12, 8, 6);
-    ctx.fillStyle = '#c86a1a';
+    ctx.fillStyle = '#d89010';
     ctx.fillRect(s.x + 12, s.y - 12, 8, 6);
   }
 
@@ -19543,7 +19543,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         ? { min: (wRange.minY - vTop) * sc - 2, max: (wRange.maxY - vTop) * sc + 2 }
         : null;
       // Audit 6.4: zoom 405 thi tat luot soft (them ~102 drawImage/khung, mo khong thay ro o xa).
-      this.waterRenderer.compositeRippledScanlines(ctx, 0, virtH, this.runClock, reflGates.softReflections && virtH <= 324, waterY);
+      // P15 phase 1: nguong 324 la don vi virtH truoc Scene 2x — gio virtH da
+      // nhan SCENE_MUL (540 mac dinh, 810 o zoom 405) nen phai nhan nguong
+      // theo, khong thi soft tat han o moi muc zoom.
+      this.waterRenderer.compositeRippledScanlines(ctx, 0, virtH, this.runClock, reflGates.softReflections && virtH <= 324 * SCENE_MUL, waterY);
       this.chemistry.endWaterReflectionClip(ctx, vLeft, vTop, vW, vH, this.runClock);
     }
 
@@ -19672,6 +19675,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     for (const bar of this.terrain.barricades) {
       if (this.camera.isVisible(bar.x + bar.width * 0.5, bar.y + bar.height * 0.5, Math.max(bar.width, bar.height) * 0.6 + 20)) {
         this.depthQueue.push(bar.y + bar.height, 1, bar);
+        // Pha 2a (mapredraw15, README 15.1.5): nhà sàn tách mái thành lớp
+        // Y-sort riêng (key = đỉnh mái) để người đi vòng ra sau vẫn thấy
+        // mình trên dải mái, chỉ bị tường che khi đứng sau tường.
+        if (bar.house) this.depthQueue.push(bar.y - 120, 97, bar);
       }
     }
     for (const door of this.terrain.blastDoors) {
@@ -20550,7 +20557,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.terrain.renderWall34(ctx, item.ref as WallProp, this.assets, this.player.isDead ? undefined : this.playerPosScratch);
           break;
         case 1:
-          this.terrain.renderBarricade34(ctx, item.ref as any, this.playerPosScratch, this.assets);
+          this.terrain.renderBarricade34(ctx, item.ref as any, this.playerPosScratch, this.assets, 'base');
+          break;
+        case 97: // Pha 2a: mái nhà sàn (lớp Y-sort riêng, key = đỉnh mái)
+          this.terrain.renderBarricade34(ctx, item.ref as any, this.playerPosScratch, this.assets, 'roof');
           break;
         case 2:
           this.terrain.renderBlastDoor34(ctx, item.ref as any, this.playerPosScratch);

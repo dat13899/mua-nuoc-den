@@ -53,8 +53,9 @@ export function updateSluices(sluices: Sluice[], dt: number): boolean {
 
 export function renderSluice(ctx: CanvasRenderingContext2D, s: Sluice, time: number, near: boolean) {
   const turn = s.open ? Math.floor(time * 3) % 4 : 0;
-  const b = bake(`sluice|${s.open ? 1 : 0}|${turn}`, 56, 72, 28, 66, (p) => {
-    p.zoom(2);
+  const Z = 24 / 7;
+  const b = bake(`sluice|${s.open ? 1 : 0}|${turn}`, 96, 128, 48, 113, (p) => {
+    p.zoom(Z);
     // two heavy posts and a crossbeam with a wooden wheel
     p.rect(3, 8, 4, 25, '#2a1c0e');
     p.rect(4, 8, 2, 24, '#6a4a28');
@@ -75,13 +76,32 @@ export function renderSluice(ctx: CanvasRenderingContext2D, s: Sluice, time: num
       p.px(9.5, 17 + i * 4 - lift, '#5a3a20'); // dinh cua cong
       p.px(17.5, 17 + i * 4 - lift, '#5a3a20');
     }
+    // Pha 2b: van go cot 1 don vi, moi ghep + dinh cua cong, nan banh xe,
+    // vet nuoc tren cot, day thung treo o banh xe, reu chan cong.
+    p.zoom(1);
+    const B = (v: number) => Math.round(v * Z);
+    for (const px of [3, 21]) {
+      p.rect(B(px + 1), B(10), 1, 22, '#6a4a28'); // van go cot
+      p.rect(B(px + 2), B(30), 1, 2, '#2a1c0e'); // vet nuoc chan cot
+      p.rect(B(px), B(32), 2, 1, '#6a4a28'); // reu chan cong
+    }
+    for (let i = 0; i < 4; i++) {
+      const gy = 15 + i * 4 - lift;
+      p.rect(B(8), B(gy + 2), 12, 1, '#5a3a20'); // moi ghep cua cong
+      p.rect(B(13), B(gy + 1), 1, 1, '#3a2410'); // dinh cua cong them
+    }
+    p.rect(B(3), B(7), 22, 1, '#8a6236'); // van go xa ngang
+    p.rect(B(12), B(1), 1, 4, '#c89a58'); // nan banh xe them
+    p.rect(B(16), B(1), 1, 4, '#c89a58');
+    p.rect(B(11), B(0), 1, 2, '#3a2410'); // day thung treo banh xe
+    p.rect(B(11), B(2), 2, 1, '#3a2410');
   });
   ctx.fillStyle = 'rgba(10, 14, 8, 0.35)';
   ctx.fillRect(s.x - 26, s.y - 2, 52, 6);
   // Sheet prop_sluice 56x72 neo (28,68): hang 0 dong, 1 mo.
   // (banh xe quay theo 'turn' o bake cu — sheet ve lai tinh.)
   if (!drawPropSheet(ctx, 'prop_sluice', 56, 72, 28, 68, s.open ? 1 : 0, s.x, s.y)) {
-    blit(ctx, b, s.x, s.y, false, 1);
+    blit(ctx, b, s.x, s.y, false, 7 / 12);
   }
   if (s.open) {
     // water roaring under the raised gate

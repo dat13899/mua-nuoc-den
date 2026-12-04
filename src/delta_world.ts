@@ -916,31 +916,45 @@ export class DeltaWorld {
   // ---------------------------------------------------------------- floor art
 
   /** Paints the static ground (riverbed, mud flats, grass, village yard, paths, boardwalks) into ctx. */
+  /** Paints the static ground (riverbed, mud flats, grass, village yard, paths, boardwalks) into ctx.
+   * P15 phase 1: 1 don vi/diem (vw = W, vh = H) — khong con canvas nho upscale 2x.
+   * - Khong dither Bayer tren mang lon: chi giu o vien duong (dai chuyen tiep 16-19).
+   * - 3 tang chi tiet: vi mo = nhieu tan thap chu ky ~320 (lech sang +-3%);
+   *   trung = vet am/vet banh xe/dau chan theo nhieu /24 (mang 20-60 don vi);
+   *   vi mo = soi/co con/vo/la thua (speck + stamp, ~1/440 diem nen).
+   * - Chuoi mep nuoc 5 bac theo khoang cach that toi duong dong muc e=0.33
+   *   (uoc luong qua gradient do cao): dat am 0-3 don vi phia nuoc, soi/bot 0-2 don vi phia kho.
+   * - Toc do: do cao + nhieu duoc noi suy song tuyen tang dan theo hang quet
+   *   (khong goi elevationAt/valueNoise theo diem); hillshade lay tu gradient
+   *   giai tich cua truong do cao (eDx, eGy), mep bo uoc luong bang gradient.
+   */
   paintFloor(ctx: CanvasRenderingContext2D, horizonY: number) {
     const W = this.worldW;
     const H = this.worldH;
-    const vw = Math.ceil(W / 2);
-    const vh = Math.ceil(H / 2);
-    // Paint at virtual-pixel resolution, then upscale 2x (keeps 1 texel = 1 screen pixel)
-    const small = document.createElement('canvas');
-    small.width = vw;
-    small.height = vh;
-    const sctx = small.getContext('2d');
-    if (!sctx) return;
-    const img = sctx.createImageData(vw, vh);
+    const vw = W;
+    const vh = H;
+    const img = ctx.createImageData(vw, vh);
     const px = new Uint32Array(img.data.buffer);
     const rgb = (hex: number) => 0xff000000 | ((hex & 0xff) << 16) | (hex & 0xff00) | ((hex >> 16) & 0xff);
 
-    const BED = [rgb(0x2e281f), rgb(0x3a3227)];
-    const MUD = [rgb(0x5a4430), rgb(0x67503a), rgb(0x4d3a29)];
-    const SILT = [rgb(0x7a6a45), rgb(0x6c6a3c)];
-    const GRASS = [rgb(0x3f6b34), rgb(0x4f7d3b), rgb(0x5d8c43), rgb(0x76a34f)];
-    const YARD = [rgb(0x8c7452), rgb(0x7d6748), rgb(0x9a8360)];
-    const PATH = [rgb(0x95795a), rgb(0x806849)];
-    const PATH_EDGE = rgb(0x5f4e37);
-    const BANK = rgb(0x4e3a26);
-    const BANK_DARK = rgb(0x3a2b1c);
-    const BANK_ROOT = rgb(0x2a1f15);
+    // P15 phase 3: nen tram xuong — moi tong giam bao hoa 15-25% (do HSL),
+    // chi dung mau DA CO trong src/ (trung tinh audit_palette, khong mau moi).
+    // Tai su dung literal: #6a5a42 (MUD[1]/SILT[1]/PATH_EDGE), #7a6a4a
+    // (SILT[0]/YARD[1]/PATH[1]), #8a7a5a (YARD[0]/PATH[0]), #4a3a2a (MUD[2]/BANK).
+    // Ngoai le co ghi chu: BED[1] -6%, MUD[2] -10%, SILT[0] -12%, YARD[1] -9%,
+    // PATH[1] -11% (khong co mau trung tinh nao giam du 15% o cung do sang);
+    // YARD[2] -29% (vuot nhe); SILT[1] doi hue o-liu 58° -> nau 36°.
+    // Chenh sang 2 tong lien ke giu <= 8 diem (do bang script phase3).
+    const BED = [rgb(0x2b2620), rgb(0x3a3428)];
+    const MUD = [rgb(0x5a4a36), rgb(0x6a5a42), rgb(0x4a3a2a)];
+    const SILT = [rgb(0x7a6a4a), rgb(0x6a5a42)];
+    const GRASS = [rgb(0x4a6a3a), rgb(0x457a40), rgb(0x5a8a4a), rgb(0x7a9a5a)];
+    const YARD = [rgb(0x8a7a5a), rgb(0x7a6a4a), rgb(0x9a8a72)];
+    const PATH = [rgb(0x8a7a5a), rgb(0x7a6a4a)];
+    const PATH_EDGE = rgb(0x6a5a42);
+    const BANK = rgb(0x4a3a2a);
+    const BANK_DARK = rgb(0x33281e);
+    const BANK_ROOT = rgb(0x2a2018);
     /** Scale the brightness of a packed ABGR colour */
     const tint = (c: number, f: number) => {
       const r = Math.min(255, (c & 255) * f) | 0;
@@ -949,113 +963,310 @@ export class DeltaWorld {
       return (0xff000000 | (bl << 16) | (g << 8) | r) >>> 0;
     };
 
-    // Distance to the nearest path, precomputed per virtual pixel (only near each segment), so painting
-    // stays one lookup per pixel however many roads and footpaths the village grew
+    // --- Luoi nhieu valueNoise lay mau truoc: noi suy tuyen tinh tang dan
+    // trong vong lap chinh thay vi goi valueNoise (4x hash2) theo diem.
+    // Luoi luu gia tri valueNoise tai diem luoi nguyen (noi suy tuyen tinh
+    // giua cac diem luoi — lien tuc, chi doi do doc o moi luoi, khong thay
+    // bang mat thuong o muc chon 2-4 tong).
+    const noiseGrid = (sx: number, sy: number) => {
+      const gw = Math.ceil(W / sx) + 2;
+      const gh = Math.ceil(H / sy) + 2;
+      const g = new Float32Array(gw * gh);
+      for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) g[j * gw + i] = valueNoise(i, j);
+      return { g, gw, gh };
+    };
+    const n24 = noiseGrid(24, 24);
+    const n320 = noiseGrid(320, 320);
+    const n28 = noiseGrid(28, 28);
+    const n60 = noiseGrid(60, 30);
+    // Scanner lazy cho nhieu phu (chi goi trong nhanh bun): bu theo khoang
+    // cach x tu lan goi truoc, doc theo hang (x chi tang).
+    const lazyScan = (grid: { g: Float32Array; gw: number; gh: number }, cx: number, cy: number) => {
+      const s = { r: -1, ty: 0, x: -1, cellEnd: -1, top: 0, bot: 0, tStep: 0, bStep: 0, val: 0 };
+      return {
+        row(y: number) {
+          const fy = y / cy;
+          s.r = Math.max(0, Math.min(grid.gh - 2, Math.floor(fy)));
+          s.ty = Math.max(0, Math.min(1, fy - s.r));
+          s.x = -1;
+          s.cellEnd = -1;
+        },
+        at(x: number) {
+          if (x > s.cellEnd) {
+            const c = Math.max(0, Math.min(grid.gw - 2, Math.floor(x / cx)));
+            const i = s.r * grid.gw + c;
+            const a = grid.g[i];
+            const b = grid.g[i + 1];
+            const d = grid.g[i + grid.gw];
+            const e = grid.g[i + grid.gw + 1];
+            s.tStep = (b - a) / cx;
+            s.bStep = (e - d) / cx;
+            const off = x - c * cx;
+            s.top = a + s.tStep * off;
+            s.bot = d + s.bStep * off;
+            s.cellEnd = (c + 1) * cx - 1;
+          } else {
+            const adv = x - s.x;
+            s.top += s.tStep * adv;
+            s.bot += s.bStep * adv;
+          }
+          s.x = x;
+          s.val = s.top + (s.bot - s.top) * s.ty;
+          return s.val;
+        },
+      };
+    };
+    const s28 = lazyScan(n28, 28, 28);
+    const s60 = lazyScan(n60, 60, 30);
+
+    // Distance to the nearest path, precomputed per pixel (only near each segment), so painting
+    // stays one lookup per pixel however many roads and footpaths the village grew.
+    // P15: luu Uint8 theo buoc 0.5 don vi (cap 255 = xa) thay vi Float32 — du
+    // chinh xac cho cac nguong duong (4/16/19) va vet banh xe, nhe hon 4x.
     const REACH = 40;
-    const pathD = new Float32Array(vw * vh).fill(1e9);
+    const pathD = new Uint8Array(vw * vh).fill(255);
     for (const s of this.layout.paths) {
       const dx = s.x1 - s.x0;
       const dy = s.y1 - s.y0;
       const l2 = dx * dx + dy * dy || 1;
-      const x0 = Math.max(0, Math.floor((Math.min(s.x0, s.x1) - REACH) / 2));
-      const x1 = Math.min(vw - 1, Math.ceil((Math.max(s.x0, s.x1) + REACH) / 2));
-      const y0 = Math.max(0, Math.floor((Math.min(s.y0, s.y1) - REACH) / 2));
-      const y1 = Math.min(vh - 1, Math.ceil((Math.max(s.y0, s.y1) + REACH) / 2));
+      const x0 = Math.max(0, Math.floor(Math.min(s.x0, s.x1) - REACH));
+      const x1 = Math.min(vw - 1, Math.ceil(Math.max(s.x0, s.x1) + REACH));
+      const y0 = Math.max(0, Math.floor(Math.min(s.y0, s.y1) - REACH));
+      const y1 = Math.min(vh - 1, Math.ceil(Math.max(s.y0, s.y1) + REACH));
       for (let py = y0; py <= y1; py++)
-        for (let px2 = x0; px2 <= x1; px2++) {
-          const x = px2 * 2;
-          const y = py * 2;
-          const t = Math.max(0, Math.min(1, ((x - s.x0) * dx + (y - s.y0) * dy) / l2));
-          const d = Math.hypot(x - (s.x0 + dx * t), y - (s.y0 + dy * t));
-          const i = py * vw + px2;
-          if (d < pathD[i]) pathD[i] = d;
+        for (let qx = x0; qx <= x1; qx++) {
+          const t = Math.max(0, Math.min(1, ((qx - s.x0) * dx + (py - s.y0) * dy) / l2));
+          const d = Math.hypot(qx - (s.x0 + dx * t), py - (s.y0 + dy * t));
+          if (d >= REACH) continue;
+          const q = (d * 2) | 0;
+          const i = py * vw + qx;
+          if (q < pathD[i]) pathD[i] = q;
         }
     }
     const segDist = (x: number, y: number) => {
-      const vx = Math.floor(x / 2);
-      const vy = Math.floor(y / 2);
-      return vx >= 0 && vy >= 0 && vx < vw && vy < vh ? pathD[vy * vw + vx] : 1e9;
+      const vx = Math.floor(x);
+      const vy = Math.floor(y);
+      return vx >= 0 && vy >= 0 && vx < vw && vy < vh ? pathD[vy * vw + vx] * 0.5 : 1e9;
     };
 
-    for (let vy = Math.floor(horizonY / 2); vy < vh; vy++) {
-      for (let vx = 0; vx < vw; vx++) {
-        const x = vx * 2;
-        const y = vy * 2;
-        const e = this.elevationAt(x, y);
-        const n = valueNoise(x / 24, y / 24);
-        const b = BAYER4[(vy & 3) * 4 + (vx & 3)];
-        const speck = hash2(vx, vy);
+    const elev = this.elev;
+    const cols = this.cols;
+    const rows = this.rows;
+    const FINE = 8;
+    const invF = 1 / FINE;
+    for (let y = horizonY; y < vh; y++) {
+      // --- Do cao: noi suy song tuyen tang dan trong cell 8x8 (khop y het
+      // elevationAt, chi sai so tich luy float ~1e-12). eDx = de/dx (hang so
+      // trong cell), eGy = 12*de/dy (tang dan theo x) — hillshade + mep bo
+      // dung truc tiep 2 gia tri nay, khong can lay mau lech +-6 nua.
+      const fy = y / FINE;
+      const er = Math.max(0, Math.min(rows - 2, Math.floor(fy)));
+      const ety = Math.max(0, Math.min(1, fy - er));
+      const eRow = er * cols;
+      let eCellEnd = -1;
+      let eTop = 0;
+      let eBot = 0;
+      let eTStep = 0;
+      let eBStep = 0;
+      let eDx = 0;
+      let eGx = 0;
+      let eGy = 0;
+      let eGyStep = 0;
+      // --- Nhieu /24 (trung: mang 20-60 don vi, chon tong) ---
+      const ny = y / 24;
+      const nr = Math.max(0, Math.min(n24.gh - 2, Math.floor(ny)));
+      const nty = Math.max(0, Math.min(1, ny - nr));
+      const nRow = nr * n24.gw;
+      let nCellEnd = -1;
+      let nTop = 0;
+      let nBot = 0;
+      let nTStep = 0;
+      let nBStep = 0;
+      // --- Nhieu vi mo /320 (chu ky 200-400 don vi, lech sang +-3%) ---
+      const my = y / 320;
+      const mr = Math.max(0, Math.min(n320.gh - 2, Math.floor(my)));
+      const mty = Math.max(0, Math.min(1, my - mr));
+      const mRow = mr * n320.gw;
+      let mCellEnd = -1;
+      let mTop = 0;
+      let mBot = 0;
+      let mTStep = 0;
+      let mBStep = 0;
+      s28.row(y);
+      s60.row(y);
+      const rowBase = y * vw;
+      for (let x = 0; x < vw; x++) {
+        if (x > eCellEnd) {
+          const c = x >> 3; // FINE = 8
+          const i = eRow + c;
+          const a = elev[i];
+          const b = elev[i + 1];
+          const d = elev[i + cols];
+          const e2 = elev[i + cols + 1];
+          eTStep = (b - a) * invF;
+          eBStep = (e2 - d) * invF;
+          const off = x - (c << 3);
+          eTop = a + eTStep * off;
+          eBot = d + eBStep * off;
+          eCellEnd = ((c + 1) << 3) - 1;
+          eDx = eTStep + (eBStep - eTStep) * ety;
+          eGx = eDx * 12;
+          eGy = (eBot - eTop) * invF * 12;
+          eGyStep = (eBStep - eTStep) * invF * 12;
+        } else {
+          eTop += eTStep;
+          eBot += eBStep;
+          eGy += eGyStep;
+        }
+        if (x > nCellEnd) {
+          const c = Math.floor(x / 24);
+          const i = nRow + c;
+          const a = n24.g[i];
+          const b = n24.g[i + 1];
+          const d = n24.g[i + n24.gw];
+          const e2 = n24.g[i + n24.gw + 1];
+          nTStep = (b - a) / 24;
+          nBStep = (e2 - d) / 24;
+          const off = x - c * 24;
+          nTop = a + nTStep * off;
+          nBot = d + nBStep * off;
+          nCellEnd = (c + 1) * 24 - 1;
+        } else {
+          nTop += nTStep;
+          nBot += nBStep;
+        }
+        if (x > mCellEnd) {
+          const c = Math.floor(x / 320);
+          const i = mRow + c;
+          const a = n320.g[i];
+          const b = n320.g[i + 1];
+          const d = n320.g[i + n320.gw];
+          const e2 = n320.g[i + n320.gw + 1];
+          mTStep = (b - a) / 320;
+          mBStep = (e2 - d) / 320;
+          const off = x - c * 320;
+          mTop = a + mTStep * off;
+          mBot = d + mBStep * off;
+          mCellEnd = (c + 1) * 320 - 1;
+        } else {
+          mTop += mTStep;
+          mBot += mBStep;
+        }
+        const e = eTop + (eBot - eTop) * ety;
+        const n = nTop + (nBot - nTop) * nty;
+        const macro = mTop + (mBot - mTop) * mty;
+        const speck = hash2(x, y);
         let col: number;
 
         if (e < 0.11) {
-          col = BED[n + b * 0.3 > 0.7 ? 1 : 0];
-          if (speck > 0.985) col = rgb(0x5c5448); // pebbles
+          col = BED[n > 0.7 ? 1 : 0];
+          if (speck > 0.9962) col = rgb(0x5c5448); // pebbles (thua: 1/440 diem nen)
         } else if (e < 0.33) {
           col = MUD[n > 0.62 ? 1 : n < 0.3 ? 2 : 0];
-          // Tide ripple marks on the flats
-          if (((vy + Math.floor(valueNoise(x / 60, y / 30) * 6)) % 5 === 0) && n > 0.35) col = MUD[2];
-          if (speck > 0.993) col = rgb(0xa89676); // shells
-          // Vet nut bun khi nuoc rut: duong toi mong uon theo nhieu tren bai bun
-          if (Math.abs(valueNoise(x / 28, y / 28) - 0.5) < 0.012) col = rgb(0x3a2c1e);
+          // Tide ripple marks on the flats (khoang 12 don vi, theo nhieu /60x30)
+          if (((y + Math.floor(s60.at(x) * 6)) % 12 === 0) && n > 0.45) col = MUD[2];
+          if (speck > 0.9982) col = rgb(0xa89676); // shells
+          // Vet nut bun khi nuoc rut: chi tren bai bun gan nuoc (e < 0.27),
+          // mong hon — khong de thanh vet "giun" khap mat dat lang.
+          if (e < 0.27 && Math.abs(s28.at(x) - 0.5) < 0.005) col = rgb(0x3a2c1e);
+          // Vung am trung (mang 20-60): loang toi theo nhieu /24
+          if (n > 0.82) col = MUD[2];
         } else if (e < 0.4) {
-          col = SILT[(e - 0.33) / 0.07 + (b - 0.5) * 0.6 > 0.5 ? 1 : 0];
+          col = SILT[(e - 0.33) / 0.07 > 0.5 ? 1 : 0];
         } else if (e < 0.74) {
           const t = n * 0.75 + (e - 0.4) * 0.6;
-          col = GRASS[Math.min(3, Math.max(0, Math.floor(t * 3.2 + (b - 0.5) * 0.9)))];
-          if (speck > 0.975) col = GRASS[3]; // tufts
+          col = GRASS[Math.min(3, Math.max(0, Math.floor(t * 3.2)))];
+          if (speck > 0.9937) col = GRASS[3]; // tufts
+          if (n > 0.85) col = GRASS[0]; // vung co ram (mang 20-60)
         } else {
-          col = YARD[n + (b - 0.5) * 0.4 > 0.64 ? 2 : n + (b - 0.5) * 0.3 < 0.24 ? 1 : 0];
-          if (speck > 0.99) col = rgb(0xc9a960); // straw
+          col = YARD[n > 0.64 ? 2 : n < 0.24 ? 1 : 0];
+          if (speck > 0.9975) col = rgb(0xc9a960); // straw
+        }
+
+        // Chuoi mep nuoc 5 bac (15.2.5): dat kho -> dat am sam hon 1 bac
+        // (0-3 don vi phia nuoc cua duong dong muc e=0.33) -> vet bot/soi
+        // (0-2 don vi phia kho) -> nuoc nong trong -> nuoc sau (nuoc do
+        // renderWater ve). Khoang cach tinh qua gradient do cao nen dung
+        // chieu rong that du doc doc dung yen hay thoai.
+        if (e > 0.25 && e < 0.42) {
+          const eDy = eGy / 12;
+          const gmag = Math.sqrt(eDx * eDx + eDy * eDy);
+          if (gmag > 0.0004) {
+            const dist = (0.33 - e) / gmag;
+            if (dist >= 0 && dist < 3) col = MUD[2];
+            else if (dist < 0 && dist > -2 && speck > 0.996) col = rgb(0xa89676);
+          }
         }
 
         // G2 A393: san dat nen — dat vang-nau nhe hon co xung quanh
         // (tint YARD, khong dung be tong xam phang CONC nua), vet banh xe,
         // co dai mep san, soi, vung am. Chi ve tren dat kho (e > 0.4).
         if (e > 0.4 && x >= this.plaza.x0 && x < this.plaza.x1 && y >= this.plaza.y0 && y < this.plaza.y1) {
-          const tConc = n + (b - 0.5) * 0.4;
+          const tConc = n;
           let ciConc = tConc > 0.7 ? 2 : tConc < 0.25 ? 1 : 0;
           const cellConc = hash2(Math.floor((x - this.plaza.x0) / 160), Math.floor((y - this.plaza.y0) / 160));
           if (cellConc > 0.72) ciConc = 1;
           else if (cellConc < 0.22 && ciConc === 0) ciConc = 2;
           col = tint(YARD[ciConc], 1.12); // dat nen quet sach, sang hon co xung quanh
-          if (speck > 0.992) col = rgb(0x7a766c); // vet ban dat
-          if (Math.abs(valueNoise(x / 28, y / 28) - 0.5) < 0.008) col = rgb(0x3a2c1e); // vet nut
+          if (speck > 0.998) col = rgb(0x7a766c); // vet ban dat
+          // (P15: bo vet nut contour o day — san da co vet nut stamp thua
+          // (CL_CRACK); contour /28 phu khap san thanh mang "giun".)
           const rut = (x - this.plaza.x0) % 160;
-          if ((rut < 3 || (rut > 78 && rut < 81)) && hash2(vx, vy) > 0.3) col = MUD[2]; // vet banh xe song song
+          if ((rut < 3 || (rut > 78 && rut < 81)) && hash2(x, y) > 0.3) col = MUD[2]; // vet banh xe song song
           const edge = Math.min(x - this.plaza.x0, this.plaza.x1 - x, y - this.plaza.y0, this.plaza.y1 - y);
-          if (edge < 8 && speck > 0.94) col = GRASS[Math.floor(speck * 4) % 4]; // co dai mep san
-          if (speck > 0.996) col = rgb(0x5c5448); // soi
+          if (edge < 8 && speck > 0.985) col = GRASS[Math.floor(speck * 4) % 4]; // co dai mep san
+          if (speck > 0.999) col = rgb(0x5c5448); // soi
           if (valueNoise(x / 46, y / 46) > 0.9 && speck > 0.5) col = tint(YARD[0], 0.6); // vung dat am
           if (edge < 4) col = tint(YARD[1], 0.85); // vien san toi hon
         }
 
+        // Duong lang (15.2.6): giua mon sang hon, vet banh xe 2 ben cach tim
+        // 5.5 don vi, vien lom toi 1 diem o hai ben — khong bang soc deu.
+        // Dither Bayer CHI giu o dai vien chuyen tiep 16-19 (3 don vi).
         if (e > 0.36) {
           const d = segDist(x, y);
-          if (d < 16) col = PATH[n + b * 0.3 > 0.6 ? 1 : 0];
-          else if (d < 19 && b > 0.4) col = PATH_EDGE;
+          if (d < 4) col = tint(PATH[0], 1.08);
+          else if (d < 16) {
+            col = PATH[n > 0.6 ? 1 : 0];
+            if (Math.abs(d - 5.5) < 1) col = tint(PATH[1], 0.8);
+          } else if (d < 19 && BAYER4[(y & 3) * 4 + (x & 3)] > 0.4) col = PATH_EDGE;
         }
 
-        // Hillshade (light from the north-west) in three dithered steps: gives the ground relief
-        const gx = this.elevationAt(x + 6, y) - this.elevationAt(x - 6, y);
-        const gy = this.elevationAt(x, y + 6) - this.elevationAt(x, y - 6);
-        const lit = (-gx * 0.6 - gy) * 30 + (b - 0.5) * 0.5;
-        if (lit > 0.45) col = tint(col, 1.12);
-        else if (lit < -1.1) col = tint(col, 0.7);
-        else if (lit < -0.4) col = tint(col, 0.85);
+        // Hillshade (light from the north-west) in three steps: gives the ground relief.
+        // Gradient giai tich (eGx = 12*de/dx, eGy = 12*de/dy) thay cho lay mau
+        // lech +-6; khong con so hang dither. Anh sang vi mo (macro +-3%) nhan
+        // chung 1 lan tint duy nhat voi hillshade.
+        const lit = (-eGx * 0.6 - eGy) * 30;
+        let hillF = 1;
+        if (lit > 0.45) hillF = 1.12;
+        else if (lit < -1.1) hillF = 0.7;
+        else if (lit < -0.4) hillF = 0.85;
+        const f = (0.97 + macro * 0.06) * hillF;
+        if (f !== 1) {
+          const rr = (col & 255) * f;
+          const gg = ((col >>> 8) & 255) * f;
+          const bb = ((col >>> 16) & 255) * f;
+          col = (0xff000000 | ((bb > 255 ? 255 : bb | 0) << 16) | ((gg > 255 ? 255 : gg | 0) << 8) | (rr > 255 ? 255 : rr | 0)) >>> 0;
+        }
 
-        // Earth bank faces where land drops toward the camera (the 3/4 riverbank lip)
+        // Earth bank faces where land drops toward the camera (the 3/4 riverbank lip).
+        // Do cao lech uoc luong qua gradient (eGy = 12*de/dy): e(y+12) ~ e+eGy,
+        // e(y-4) ~ e-eGy/3, e(y+2) ~ e+eGy/6 — khong goi elevationAt theo diem.
         if (e > 0.36 && e < 0.8) {
-          const below = this.elevationAt(x, y + 12);
+          const below = e + eGy;
           if (below < 0.36) {
-            const lip = this.elevationAt(x, y - 4) >= 0.36 && this.elevationAt(x, y + 2) < 0.36 ? 0 : 1;
-            col = lip === 0 ? GRASS[3] : (vy + vx * 3) % 7 === 0 ? BANK_ROOT : below < 0.3 ? BANK_DARK : BANK;
+            const lip = e - eGy / 3 >= 0.36 && e + eGy / 6 < 0.36 ? 0 : 1;
+            col = lip === 0 ? GRASS[3] : (x + y * 3) % 14 === 0 ? BANK_ROOT : below < 0.3 ? BANK_DARK : BANK;
           }
         }
-        px[vy * vw + vx] = col;
+        px[rowBase + x] = col;
       }
     }
 
-    // Hand-placed-looking detail stamps (deterministic): grass tufts, reeds, stones, flowers
+    // Hand-placed-looking detail stamps (deterministic): grass tufts, reeds, stones, flowers.
+    // P15: so luong giu nguyen theo dien tich the gioi (vw*vh/440 ~ 1/440
+    // diem nen, trong nguong vi mo 1/400-600); hinh ve bang px (= don vi the
+    // gioi) nen chi tiet nho gap doi truoc (khi 1 px ao = 2 don vi).
     let seed = 8020; // single map (was CH1: 7919 + 1*101)
     const rnd = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -1103,15 +1314,15 @@ export class DeltaWorld {
     const STONE = [rgb(0x5d5a52), rgb(0x8a857a), rgb(0x3b3832)];
     const FLOWERS = [rgb(0xe8d46a), rgb(0xe07a96), rgb(0xf2efe0), rgb(0xb98ad8)];
     // sparse enough that the ground reads as clean grass with details, not as noise
-    const stamps = Math.floor((vw * vh) / 110);
+    const stamps = Math.floor((vw * vh) / 440);
     for (let i = 0; i < stamps; i++) {
       const vx = Math.floor(rnd() * vw);
       const vy = Math.floor(rnd() * vh);
       const kind = rnd();
-      const x = vx * 2;
-      const y = vy * 2;
+      const x = vx;
+      const y = vy;
       const e = this.elevationAt(x, y);
-      if (vy * 2 < horizonY) continue;
+      if (vy < horizonY) continue;
       if (e >= 0.74 || segDist(x, y) < 18) {
         // Swept village yard and paths: straw, pebbles, leaf litter, chicken tracks
         if (kind > 0.97 && segDist(x, y) < 18) {
@@ -1176,7 +1387,7 @@ export class DeltaWorld {
           const stalks = 3 + Math.floor(rnd() * 4);
           for (let k = 0; k < stalks; k++) {
             const sx = vx + k * 2 - stalks;
-            const hgt = 4 + Math.floor(rnd() * 5);
+            const hgt = 6 + Math.floor(rnd() * 7);
             for (let h = 0; h < hgt; h++) put(sx + (h > hgt - 3 && k % 2 ? 1 : 0), vy - h, h === hgt - 1 ? REED[2] : REED[h & 1]);
           }
         } else if (kind < 0.62) {
@@ -1208,8 +1419,8 @@ export class DeltaWorld {
         const d = Math.sqrt(rnd()) * R;
         const x = V.x + Math.cos(a) * d;
         const y = V.y + Math.sin(a) * d * 0.8;
-        const vx = Math.floor(x / 2);
-        const vy = Math.floor(y / 2);
+        const vx = Math.floor(x);
+        const vy = Math.floor(y);
         if (vx < 2 || vy < 2 || vx >= vw - 2 || vy >= vh - 2) continue;
         if (y < horizonY) continue;
         if (this.elevationAt(x, y) < 0.45) continue;
@@ -1279,8 +1490,8 @@ export class DeltaWorld {
       for (let i = 0; i < 170; i++) {
         const x = pz.x0 + rnd() * pz.w;
         const y = pz.y0 + rnd() * pz.h;
-        const vx = Math.floor(x / 2);
-        const vy = Math.floor(y / 2);
+        const vx = Math.floor(x);
+        const vy = Math.floor(y);
         if (vx < 2 || vy < 2 || vx >= vw - 2 || vy >= vh - 2) continue;
         if (Math.hypot(x - pz.x, y - pz.y) < m.circleR + 10) continue;
         if (Math.hypot(x - m.oaq.x, y - m.oaq.y) < 60) continue;
@@ -1313,11 +1524,22 @@ export class DeltaWorld {
       }
     }
 
-    sctx.putImageData(img, 0, 0);
+    // Lom tron cho re/giao duong (15.2.6): vet toi mo o dau mut moi doan
+    // duong — cho re/giao co dau mon tron thay vi cat soc.
+    for (const s of this.layout.paths) {
+      for (const [ex, ey] of [[s.x0, s.y0], [s.x1, s.y1]] as const) {
+        const cx = Math.round(ex);
+        const cy = Math.round(ey);
+        for (let dy = -5; dy <= 5; dy++)
+          for (let dx = -5; dx <= 5; dx++) {
+            if (dx * dx + dy * dy > 25) continue;
+            if (this.elevationAt(cx + dx, cy + dy) < 0.4) continue;
+            put(cx + dx, cy + dy, rgb(0x6a5236));
+          }
+      }
+    }
 
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(small, 0, 0, vw * 2, vh * 2);
+    ctx.putImageData(img, 0, 0);
 
     // Vach ke tro choi tren san be tong: ban o an quan, o lo co, vong tron giua san
     {
@@ -1388,7 +1610,6 @@ export class DeltaWorld {
         ctx.fillRect(bw.x, bw.y, bw.w, 2);
       }
     }
-    ctx.restore();
   }
 
   // ---------------------------------------------------------------- water

@@ -1028,9 +1028,10 @@ export function renderGauge(ctx: CanvasRenderingContext2D, x0: number, y0: numbe
 /** Bè chuối: four banana trunks lashed with rope, riding low in the water */
 export function renderBananaRaft(ctx: CanvasRenderingContext2D, wear: number) {
   const worn = wear > 0.6 ? 1 : 0;
+  const Z = 16 / 7;
   // mapscale step 3: be chuoi 56x20 -> ~112x24 (x2 ngang, than chuoi cach nhau hon)
-  const b = bake(`raft|banana|${worn}`, 112, 24, 56, 12, (p) => {
-    p.zoom(2);
+  const b = bake(`raft|banana|${worn}`, 128, 32, 64, 14, (p) => {
+    p.zoom(Z);
     // four banana trunks lashed with rope, a trunk splaying apart once worn out
     for (let k = 0; k < 4; k++) {
       const y = 1 + k * 3;
@@ -1050,8 +1051,21 @@ export function renderBananaRaft(ctx: CanvasRenderingContext2D, wear: number) {
     p.px(15, 4, '#5a4a20'); // nut day buoc
     p.px(41, 7, '#5a4a20');
     p.rect(7, 2, 42, 0.5, '#d8e0a0'); // xo chuoi sang
+    // Pha 2b: vong than chuoi 1 don vi, day buoc cheo, la non moc o dau
+    // than, vet nuoc duoi be.
+    p.zoom(1);
+    const B = (v: number) => Math.round(v * Z);
+    for (let k = 0; k < 4; k++) {
+      const y = 1 + k * 3;
+      for (const nx of [10, 24, 36, 48]) p.rect(B(nx), B(y), 1, 2, '#3a4a22'); // vong than
+      p.rect(B(6), B(y + 1), 1, 1, '#d8d0b0'); // dau than sang
+    }
+    for (let k = 0; k < 4; k++) p.rect(B(14 + k), B(1 + k * 2), 1, 1, '#5a4a20'); // day buoc cheo
+    p.rect(B(52), B(1), 1, 2, '#a8b870'); // la non moc dau than
+    p.rect(B(53), B(1), 1, 1, '#c8d090');
+    for (let k = 0; k < 10; k++) p.rect(B(6 + k * 5), B(11), 2, 1, '#8a6a34'); // vet nuoc duoi be
   });
-  blit(ctx, b, 0, 0, false, 1);
+  blit(ctx, b, 0, 0, false, 0.875);
 }
 
 export function renderSkiffHull(ctx: CanvasRenderingContext2D, facingLeft: boolean) {

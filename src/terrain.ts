@@ -102,6 +102,10 @@ export class TerrainManager {
   private nextId: number = 1;
   floorCache: HTMLCanvasElement | null = null;
   private floorBakedWithAsset: boolean = false;
+  /** P15 phase 1: thoi gian bake paintFloor (ms) — do truoc/sau khi len 1 don vi/diem. */
+  floorBakeMs = 0;
+  /** P15 phase 1: thoi gian buildFloorCache tron (ms, gom paintFloor + mudPit + AO). */
+  floorCacheMs = 0;
   private animTime: number = 0;
 
   constructor() {
@@ -190,6 +194,7 @@ export class TerrainManager {
   }
 
   private buildFloorCache(assets?: GameAssets) {
+    const tCache0 = performance.now();
     const canvas = document.createElement('canvas');
     canvas.width = this.worldWidth;
     canvas.height = this.worldHeight;
@@ -206,7 +211,9 @@ export class TerrainManager {
 
     const tileImg = assets?.pixelTiles[this.currentMap];
     if (this.delta) {
+      const t0 = performance.now();
       this.delta.paintFloor(ctx, horizonY);
+      this.floorBakeMs = performance.now() - t0;
       this.floorBakedWithAsset = true;
     } else if (GameAssets.isReady(tileImg)) {
       const variants = Math.max(1, Math.floor(tileImg.width / 16));
@@ -252,6 +259,8 @@ export class TerrainManager {
     }
 
     this.floorCache = canvas;
+    this.floorCacheMs = performance.now() - tCache0;
+    console.log(`[floor] paintFloor bake ${this.floorBakeMs.toFixed(0)} ms, buildFloorCache ${this.floorCacheMs.toFixed(0)} ms`);
   }
 
   private bakeMudPit(ctx: CanvasRenderingContext2D, mud: MudProp) {
@@ -1163,8 +1172,8 @@ export class TerrainManager {
     this.renderWall25D(ctx, wall, assets, fadeFor);
   }
 
-  renderBarricade34(ctx: CanvasRenderingContext2D, bar: BarricadeProp, playerPos?: { x: number; y: number }, assets?: GameAssets) {
-    this.renderBarricade(ctx, bar, playerPos, assets);
+  renderBarricade34(ctx: CanvasRenderingContext2D, bar: BarricadeProp, playerPos?: { x: number; y: number }, assets?: GameAssets, part: 'all' | 'base' | 'roof' = 'all') {
+    this.renderBarricade(ctx, bar, playerPos, assets, part);
   }
 
   renderBlastDoor34(ctx: CanvasRenderingContext2D, door: BlastDoor, playerPos?: { x: number; y: number }) {
@@ -1526,22 +1535,26 @@ export class TerrainManager {
     ctx.restore();
   }
 
-  private renderBarricade(ctx: CanvasRenderingContext2D, bar: BarricadeProp, playerPos?: { x: number; y: number }, assets?: GameAssets) {
+  private renderBarricade(ctx: CanvasRenderingContext2D, bar: BarricadeProp, playerPos?: { x: number; y: number }, assets?: GameAssets, part: 'all' | 'base' | 'roof' = 'all') {
     const bx = snapWorldPx(bar.x);
     const by = snapWorldPx(bar.y);
     const bw = snapWorldPx(bar.width);
     const bh = snapWorldPx(bar.height);
     // Đỉnh sprite để đặt thanh HP + nhãn sửa: tường/nhà/kho/giếng vẽ cao hơn hộp va chạm
     const spriteTop = bar.house ? by - 120 : bar.shed ? by - 70 : bar.well ? by - 40 : bar.mud || bar.stone ? by - 62 : bar.bamboo ? by - 32 : by;
+    // Pha 2a: nhà tách 2 lớp Y-sort (mái kind 97 + thân kind 1); lớp mái không
+    // vẽ gì thêm ngoài mái (không vết tích, không thanh HP/nhãn sửa).
     if (bar.isDestroyed) {
       // vết tích mờ để người chơi tìm được chỗ mà sửa lại
-      ctx.save();
-      ctx.fillStyle = 'rgba(115, 79, 44, 0.28)';
-      ctx.fillRect(bx, by, bw, bh);
-      ctx.strokeStyle = 'rgba(255, 184, 77, 0.35)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(bx, by, bw, bh);
-      ctx.restore();
+      if (part !== 'roof') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(115, 79, 44, 0.28)';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = 'rgba(255, 184, 77, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.restore();
+      }
     } else if (bar.mud) {
       Village.renderMudWall(ctx, bar.x, bar.y, bar.width, bar.height, bar.health / bar.maxHealth);
     } else if (bar.bamboo) {
@@ -1549,7 +1562,7 @@ export class TerrainManager {
     } else if (bar.stone) {
       Village.renderStoneWall(ctx, bar.x, bar.y, bar.width, bar.height, bar.health / bar.maxHealth);
     } else if (bar.house) {
-      Village.renderHouse(ctx, bar.x, bar.y, bar.width, bar.height, bar.health / bar.maxHealth);
+      Village.renderHouse(ctx, bar.x, bar.y, bar.width, bar.height, bar.health / bar.maxHealth, part);
     } else if (bar.shed) {
       Village.renderShed(ctx, bar.x, bar.y, bar.width, bar.height, bar.health / bar.maxHealth);
     } else if (bar.well) {
@@ -1570,7 +1583,8 @@ export class TerrainManager {
       ctx.restore();
     }
     // Thanh HP + nhãn sửa cho mọi rào/tường bị hư (trước đây chỉ rào thường mới có)
-    if (!bar.isDestroyed && bar.health < bar.maxHealth) {
+    // Pha 2a: chỉ vẽ 1 lần ở lớp thân (kind 1), không vẽ lại ở lớp mái (kind 97).
+    if (part !== 'roof' && !bar.isDestroyed && bar.health < bar.maxHealth) {
       const hpRatio = bar.health / bar.maxHealth;
       ctx.save();
       ctx.fillStyle = '#060812';
@@ -1579,7 +1593,7 @@ export class TerrainManager {
       ctx.fillRect(bx, spriteTop - 8, Math.round(bw * hpRatio * 0.5) * 2, 4);
       ctx.restore();
     }
-    if (playerPos && (bar.isDestroyed || bar.health < bar.maxHealth)) {
+    if (part !== 'roof' && playerPos && (bar.isDestroyed || bar.health < bar.maxHealth)) {
       const cx = snapWorldPx(bx + bw / 2);
       const cy = snapWorldPx(by + bh / 2);
       if (MathUtils.distance(playerPos.x, playerPos.y, cx, cy) <= 95) {
