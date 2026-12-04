@@ -26,6 +26,10 @@ import {
   type VillagerRole,
   type PoiPlotKind,
   type UnlockQuestId,
+  type FarmCropId,
+  type FarmKind,
+  type FarmPlot,
+  type FarmSaveData,
 } from './types';
 import { cellProblem, clampToRect, computePlacementBonuses, enumeratePlazaCells, nearestCell, nearestCellAny, placeBonusFor, type BonusAnchors, type PlacementBonusResult, type PlazaCell } from './plaza_grid';
 import { Bullet } from './bullet';
@@ -52,7 +56,16 @@ import { ChemistryGrid, CHEM_WATER, CHEM_OIL, CHEM_ACID, SteamShockEvent } from 
 import { DepthQueue, ParallaxAtmosphere, CampfireProp, TreeProp } from './depth_renderer';
 import { WaterReflectionRenderer } from './water_renderer';
 import { drawPixelText, DELTA_PALETTE } from './palette';
-import { haloSprite } from './sprite_kit';
+import { haloSprite, blit } from './sprite_kit';
+// Farm P2 (trong trot, plan-nong-trai-day-du.md muc 1): logic thuan o
+// farm.ts, sprite o farm_sprites.ts. P3/P4 dung chung farmData()/saveFarm()
+// + placeMode 'farm' o duoi; chi them branch moi, khong sua handler cu.
+import {
+  advanceFarmDay, CROP_DEFS, cropStage, cropUnlocked, cropUnlockQuest, FARM_BUILD_COSTS,
+  farmerCarePlan, FARMER_PLOTS_PER_DAY, harvestPlot, isCropRipe, maxPlotsForUnlocks,
+  normalizeFarmSave, plowPlot,
+} from './farm';
+import { bakeCropKhoai, bakeCropOt, bakeCropRau, bakeCropRice, bakeFieldEmpty, bakeIconWater } from './farm_sprites';
 import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
@@ -1157,7 +1170,14 @@ export class Game {
   private folkHomeSpot = new Map<number, { x: number; y: number }>();
   /** NPC/POI mo dan P2: che do dat cho — thuc the dang cam tren tay (null = tat).
    *  fromCell = o cu neu nhat len tu o da dat (Esc thi tra ve o cu). */
-  private placeMode: { kind: 'folk'; folkId: number; fromCell: number | null } | { kind: 'poi'; poi: PoiPlotKind; fromCell: number | null } | null = null;
+  private placeMode: { kind: 'folk'; folkId: number; fromCell: number | null } | { kind: 'poi'; poi: PoiPlotKind; fromCell: number | null } | { kind: 'farm'; farmKind: FarmKind; fromCell: number | null } | null = null;
+  /** Farm P2: o ruong bi zombie giam dem nay (cell) + id zombie da giam
+   *  (moi zombie toi da 1 o/dem, plan muc 1.5); xoa o binh minh. */
+  private farmTrampledTonight = new Set<number>();
+  private farmTrampleZombieIds = new Set<number>();
+  /** Farm P2: trau cay — 1 o chi cay 1 lan/ngay (guard chay theo farmDay). */
+  private farmPlowedDay = -1;
+  private farmPlowedCells = new Set<number>();
   /** Cache o grid san lang trong run (san khong doi trong run). */
   private plazaCellCache: PlazaCell[] | null = null;
   /** Vi tri sap hang (POI STALL) da dat, null neu chua dat. */
@@ -7991,6 +8011,12 @@ export class Game {
       if (p.poi === exceptPoi) continue;
       out.add(p.cell);
     }
+    // Farm P2: moi thuc the farm (ruong/chuong/ao/bep) deu chiem 1 o grid.
+    const farm = this.farmData();
+    for (const p of farm.plots ?? []) out.add(p.cell);
+    for (const c of farm.coops ?? []) out.add(c.cell);
+    for (const p of farm.ponds ?? []) out.add(p.cell);
+    if (farm.kitchen) out.add(farm.kitchen.cell);
     // O cu cua thuc the dang cam tam coi nhu trong.
     if (this.placeMode && this.placeMode.fromCell != null) out.delete(this.placeMode.fromCell);
     return out;
@@ -8030,7 +8056,7 @@ export class Game {
   }
 
   /** Thuc the nao dang chiem o cell (chi tinh o dang hoat dong), null neu trong. */
-  private occupantAt(cell: number): { kind: 'folk'; folkId: number } | { kind: 'poi'; poi: PoiPlotKind } | null {
+  private occupantAt(cell: number): { kind: 'folk'; folkId: number } | { kind: 'poi'; poi: PoiPlotKind } | { kind: 'farm'; farmKind: FarmKind; cell: number } | null {
     const v = this.meta.data.village;
     for (const p of v.placements ?? []) {
       if (p.cell !== cell) continue;
@@ -8038,6 +8064,12 @@ export class Game {
       if (f && (f.role === 'DAN_THUONG' || f.role === 'THO')) return { kind: 'folk', folkId: f.id };
     }
     for (const p of v.poiPlots ?? []) if (p.cell === cell) return { kind: 'poi', poi: p.poi };
+    // Farm P2: o ruong (P3/P4: chuong/ao/bep cung tra ve day de doi cho duoc).
+    const farm = this.farmData();
+    for (const p of farm.plots ?? []) if (p.cell === cell) return { kind: 'farm', farmKind: 'RUONG', cell: p.cell };
+    for (const c of farm.coops ?? []) if (c.cell === cell) return { kind: 'farm', farmKind: c.kind === 'GA' ? 'CHUONG_GA' : c.kind === 'VIT' ? 'CHUONG_VIT' : 'CHUONG_TRAU', cell: c.cell };
+    for (const p of farm.ponds ?? []) if (p.cell === cell) return { kind: 'farm', farmKind: 'AO_NUOI', cell: p.cell };
+    if (farm.kitchen && farm.kitchen.cell === cell) return { kind: 'farm', farmKind: 'BEP_NAU', cell: farm.kitchen.cell };
     return null;
   }
 
@@ -8126,6 +8158,27 @@ export class Game {
       if (!cell) continue;
       this.applyPoiPlot(plot.poi, cell);
     }
+    // Farm P2: snap o ruong ve o trong gan nhat (o cu mat/khong hop le).
+    // farmData() la ban copy (normalize) nen doi xong phai saveFarm().
+    {
+      const farm = this.farmData();
+      let farmDirty = false;
+      for (const plot of farm.plots ?? []) {
+        const cell = cells.find((c) => c.index === plot.cell);
+        const taken = this.occupiedCells();
+        taken.delete(plot.cell); // o cua chinh no tam coi nhu trong
+        if (cell && !taken.has(plot.cell)) continue;
+        const free = cells.filter((c) => !taken.has(c.index));
+        if (!free.length) continue;
+        const near = nearestCellAny(free, plot.x, plot.y);
+        const nc = cells.find((c) => c.index === near) ?? free[0];
+        plot.cell = nc.index;
+        plot.x = nc.x;
+        plot.y = nc.y;
+        farmDirty = true;
+      }
+      if (farmDirty) this.saveFarm(farm);
+    }
     for (const p of v.placements ?? []) {
       const f = v.folk.find((x) => x.id === p.folkId);
       if (!f) continue;
@@ -8171,7 +8224,7 @@ export class Game {
   }
 
   /** Mo che do dat cho cho 1 dan / POI (chi ban ngay — dem bat dau o time01 0.52). */
-  private enterPlaceMode(kind: 'folk' | 'poi', id: number | PoiPlotKind): void {
+  private enterPlaceMode(kind: 'folk' | 'poi' | 'farm', id: number | PoiPlotKind | FarmKind): void {
     if (this.dayCycle.time01 >= 0.52) {
       this.particles.spawnFloatingText('Chỉ đặt chỗ được ban ngày', this.player.x, this.player.y - 60, '#f87171', 12);
       return;
@@ -8183,6 +8236,26 @@ export class Game {
       const cell = this.activePlacementCell(f.id);
       this.placeMode = { kind: 'folk', folkId: f.id, fromCell: cell };
       this.particles.spawnFloatingText(`Đặt chỗ cho ${folkName(f.id)} — bấm vào ô trong sân`, this.player.x, this.player.y - 60, '#f0d8a0', 12);
+    } else if (kind === 'farm') {
+      // Farm P2: dat o ruong moi (P3/P4 them chuong/ao/bep bang cung mau).
+      // Nut goi that nam o tab Nong trai (P6); ham nay san sang tu P2.
+      const farmKind = id as FarmKind;
+      if (farmKind !== 'RUONG') {
+        this.particles.spawnFloatingText('Loại này chưa mở ở đợt P2', this.player.x, this.player.y - 60, '#f87171', 12);
+        return;
+      }
+      const cap = maxPlotsForUnlocks(this.farmData().unlocks ?? []);
+      const have = (this.farmData().plots ?? []).length;
+      if (have >= cap) {
+        this.particles.spawnFloatingText(
+          cap === 0 ? 'Chưa mở ô ruộng — làm quest N0 để mở' : `Đã đặt đủ ${cap} ô ruộng — làm quest tiếp để mở thêm`,
+          this.player.x, this.player.y - 60, '#f87171', 12,
+        );
+        return;
+      }
+      this.placeMode = { kind: 'farm', farmKind, fromCell: null };
+      const cost = FARM_BUILD_COSTS[farmKind];
+      this.particles.spawnFloatingText(`Đặt ô ruộng — bấm vào ô trong sân ($${cost.cash} + ${cost.wood} gỗ)`, this.player.x, this.player.y - 60, '#f0d8a0', 12);
     } else {
       const poi = id as PoiPlotKind;
       const plot = (this.meta.data.village.poiPlots ?? []).find((x) => x.poi === poi);
@@ -8232,11 +8305,19 @@ export class Game {
       const name =
         occupant.kind === 'folk'
           ? folkName(occupant.folkId)
-          : occupant.poi === 'HEALER'
-            ? 'Bà Tư'
-            : occupant.poi === 'LAMPWRIGHT'
-              ? 'Chú Sáu'
-              : 'Sạp hàng';
+          : occupant.kind === 'farm'
+            ? occupant.farmKind === 'RUONG'
+              ? 'Ô ruộng'
+              : occupant.farmKind === 'AO_NUOI'
+                ? 'Ao cá'
+                : occupant.farmKind === 'BEP_NAU'
+                  ? 'Bếp nấu'
+                  : 'Chuồng'
+            : occupant.poi === 'HEALER'
+              ? 'Bà Tư'
+              : occupant.poi === 'LAMPWRIGHT'
+                ? 'Chú Sáu'
+                : 'Sạp hàng';
       this.particles.spawnFloatingText(`Nhấc ${name} lên — bấm ô khác để đặt`, this.player.x, this.player.y - 60, '#f0d8a0', 12);
       return;
     }
@@ -8274,7 +8355,7 @@ export class Game {
       this.meta.save();
       this.moveFolkToWork(f);
       this.particles.spawnFloatingText(`${folkName(folkId)} dọn về ô ${cellIdx + 1}`, this.player.x, this.player.y - 60, '#9fe8a8', 12);
-    } else {
+    } else if (this.placeMode.kind === 'poi') {
       const poi = this.placeMode.poi;
       const list = (v.poiPlots ??= []);
       const ex = list.find((p) => p.poi === poi);
@@ -8287,11 +8368,294 @@ export class Game {
       this.applyPoiPlot(poi, cell);
       const name = poi === 'HEALER' ? 'Bà Tư' : poi === 'LAMPWRIGHT' ? 'Chú Sáu' : 'Sạp hàng';
       this.particles.spawnFloatingText(`${name} dọn về ô ${cellIdx + 1}`, this.player.x, this.player.y - 60, '#9fe8a8', 12);
+    } else if (this.placeMode.kind === 'farm') {
+      // Farm P2: dat o ruong moi (tra $20 + 4 go meta, KHONG leo gia +10%)
+      // hoac doi o cu (mien phi). P3/P4 them chuong/ao/bep vao cung branch.
+      const farmKind = this.placeMode.farmKind;
+      if (farmKind !== 'RUONG') {
+        this.particles.spawnFloatingText('Loại này chưa mở ở đợt P2', this.player.x, this.player.y - 60, '#f87171', 11);
+        this.exitPlaceMode();
+        return;
+      }
+      const f = this.farmData();
+      const fromCell = this.placeMode.fromCell;
+      if (fromCell == null) {
+        const cap = maxPlotsForUnlocks(f.unlocks ?? []);
+        if ((f.plots ?? []).length >= cap) {
+          this.particles.spawnFloatingText(`Đã đặt đủ ${cap} ô ruộng — làm quest tiếp để mở thêm`, this.player.x, this.player.y - 60, '#f87171', 11);
+          this.exitPlaceMode();
+          return;
+        }
+        const cost = FARM_BUILD_COSTS.RUONG;
+        if (this.player.cash < cost.cash || v.wood < cost.wood) {
+          this.particles.spawnFloatingText(`Đặt ô ruộng cần $${cost.cash} + ${cost.wood} gỗ (đang có $${this.player.cash} + ${v.wood} gỗ)`, this.player.x, this.player.y - 60, '#f87171', 11);
+          this.exitPlaceMode();
+          return;
+        }
+        this.player.cash -= cost.cash;
+        v.wood -= cost.wood;
+        const day = f.farmDay ?? 0;
+        this.saveFarm({ ...f, plots: [...(f.plots ?? []), { x: cell.x, y: cell.y, cell: cellIdx, crop: null, plantedDay: day, wateredDay: -1 }] });
+        this.particles.spawnFloatingText(`Đặt ô ruộng ${cellIdx + 1} (-$${cost.cash}, -${cost.wood} gỗ) — đứng gần bấm E để gieo`, this.player.x, this.player.y - 60, '#9fe8a8', 12);
+      } else {
+        this.saveFarm({ ...f, plots: (f.plots ?? []).map((p) => (p.cell === fromCell ? { ...p, x: cell.x, y: cell.y, cell: cellIdx } : p)) });
+        this.particles.spawnFloatingText(`Ô ruộng dọn về ô ${cellIdx + 1}`, this.player.x, this.player.y - 60, '#9fe8a8', 12);
+      }
     }
     // NPC/POI P3: U10 dem so thuc the khac nhau da dat (dat lai khong tang).
     this.refreshUnlockPlaceProgress();
     this.sound.playMinePlace();
     this.exitPlaceMode();
+  }
+
+  // ================================================================ Farm P2 — trong trot
+  // (plan-nong-trai-day-du.md muc 1). Tat ca doc/ghi farm qua farmData() /
+  // saveFarm() — KHONG doc truc tiep meta.data.village.farm (thieu key o
+  // save cu, thieu truong o save hong). farmData() cache ban normalize;
+  // moi thay doi phai qua saveFarm() de cache + save dong bo (P3-P5 theo).
+  private farmCache: FarmSaveData | null = null;
+  private farmData(): FarmSaveData {
+    if (!this.farmCache) this.farmCache = normalizeFarmSave(this.meta.data.village.farm);
+    return this.farmCache;
+  }
+  private saveFarm(f: FarmSaveData): void {
+    this.farmCache = f;
+    this.meta.data.village.farm = f;
+    this.meta.save();
+  }
+  private farmDayNow(): number {
+    return this.farmData().farmDay ?? 0;
+  }
+  /** Sprite cay theo loai + giai doan (farm_sprites.ts, 64x64, neo chan). */
+  private farmCropBaked(crop: FarmCropId, stage: 0 | 1 | 2) {
+    if (crop === 'LUA') return bakeCropRice(stage);
+    if (crop === 'RAU') return bakeCropRau(stage);
+    if (crop === 'CU') return bakeCropKhoai(stage);
+    return bakeCropOt(stage);
+  }
+  /** O ruong gan nhat trong tam E (80 world), null neu khong co. */
+  private nearFarmPlot(range = 80): FarmPlot | null {
+    const p = this.player;
+    let best: FarmPlot | null = null;
+    let bestD = range;
+    for (const plot of this.farmData().plots ?? []) {
+      const d = Math.hypot(plot.x - p.x, plot.y - p.y);
+      if (d < bestD) { bestD = d; best = plot; }
+    }
+    return best;
+  }
+  /** O ruong chua cay nao (dung cho trau cay P3 + debug). */
+  private farmPlotAt(x: number, y: number): FarmPlot | null {
+    for (const plot of this.farmData().plots ?? []) {
+      if (Math.abs(plot.x - x) < 48 && Math.abs(plot.y - y) < 48) return plot;
+    }
+    return null;
+  }
+  /** Nhan prompt E cho o ruong (chi ban ngay — dem la luc chien dau). */
+  private farmPlotPrompt(plot: FarmPlot): string {
+    const f = this.farmData();
+    const day = f.farmDay ?? 0;
+    if (!plot.crop) return 'GIEO HẠT (chọn cây trồng vào ô ruộng)';
+    const def = CROP_DEFS[plot.crop];
+    if (isCropRipe(plot, day)) {
+      return plot.crop === 'LUA' ? 'LÚA CHÍN — bấm E gặt (4 lon gạo vào kho)'
+        : plot.crop === 'RAU' ? 'RAU CHÍN — bấm E hái (3 bó rau vào kho)'
+        : plot.crop === 'CU' ? 'KHOAI CHÍN — bấm E đào (3 củ vào kho)'
+        : 'ỚT CHÍN — bấm E hái (4 trái ớt vào kho)';
+    }
+    const age = day - plot.plantedDay;
+    const needWater = def.needsWater && plot.wateredDay !== day;
+    return `${def.name} đang lớn ngày ${Math.max(0, age)}/${def.days}${needWater ? ' — CẦN TƯỚI (bấm E lấy nước giếng)' : ' — đã tưới hôm nay'}`;
+  }
+
+  /** E tren o ruong: gieo (menu chon cay) / tuoi / thu hoach. Tra ve true
+   *  neu da xu ly (chan handler khac trong tryVillageInteract). */
+  private tryFarmPlotInteract(): boolean {
+    if (this.dayCycle.isNight) return false;
+    const plot = this.nearFarmPlot();
+    if (!plot) return false;
+    const f = this.farmData();
+    const day = f.farmDay ?? 0;
+    if (!plot.crop) {
+      this.openSowMenu(plot);
+      return true;
+    }
+    if (isCropRipe(plot, day)) {
+      const h = harvestPlot(plot, day);
+      if (!h) return true;
+      const got = this.addToStored(h.key, h.n);
+      if (got <= 0) {
+        this.particles.spawnFloatingText('Kho làng đầy — xây thêm Kho làng rồi hẵng gặt', this.player.x, this.player.y - 40, '#f87171', 12);
+        return true;
+      }
+      const label = h.key === 'GAO' ? 'gạo' : h.key === 'RAU' ? 'rau' : h.key === 'CU' ? 'củ' : 'ớt';
+      const next = f.plots!.map((p) => (p.cell === plot.cell ? h.plot : p));
+      this.saveFarm({ ...f, plots: next });
+      this.sound.playHarvest();
+      this.particles.spawnFloatingText(`Thu hoạch +${got} ${label} vào kho làng`, plot.x, plot.y - 60, '#e8d07a', 12);
+      return true;
+    }
+    const def = CROP_DEFS[plot.crop];
+    if (!def.needsWater) {
+      this.particles.spawnFloatingText(`${def.name} ưa nước, tự lớn mỗi ngày — không cần tưới`, plot.x, plot.y - 50, '#c8d090', 11);
+      return true;
+    }
+    if (plot.wateredDay === day) {
+      this.particles.spawnFloatingText(`${def.name} đã tưới hôm nay rồi — mai lớn tiếp`, plot.x, plot.y - 50, '#c8d090', 11);
+      return true;
+    }
+    const next = f.plots!.map((p) => (p.cell === plot.cell ? { ...p, wateredDay: day } : p));
+    this.saveFarm({ ...f, plots: next });
+    this.sound.playClickSplash();
+    this.particles.spawnFloatingText(`Tưới nước cho ${def.name} (lấy nước giếng làng)`, plot.x, plot.y - 60, '#9fd0e8', 11);
+    return true;
+  }
+
+  /** Menu chon 1 trong 4 cay gieo (tai dung dialog draft vuong C — khong them UI moi).
+   *  Cay chua mo van hien, kem canh bao quest, bam vao chi bao khoa. */
+  private openSowMenu(plot: FarmPlot): void {
+    const f = this.farmData();
+    const unlocks = f.unlocks ?? [];
+    const cards = (['LUA', 'RAU', 'CU', 'OT'] as FarmCropId[]).map((crop) => {
+      const def = CROP_DEFS[crop];
+      const open = cropUnlocked(crop, unlocks);
+      const yieldLabel = def.yieldKey === 'GAO' ? '4 lon gạo' : def.yieldKey === 'RAU' ? '3 bó rau' : def.yieldKey === 'CU' ? '3 củ' : '4 trái ớt';
+      return {
+        id: crop,
+        icon: crop === 'LUA' ? '🌾' : crop === 'RAU' ? '🥬' : crop === 'CU' ? '🍠' : '🌶️',
+        tag: `${def.days} ngày · ${def.needsWater ? 'cần tưới 1 lần/ngày' : 'không cần tưới'}`,
+        name: def.name,
+        description: `Chín sau ${def.days} ngày, thu ${yieldLabel} vào kho làng. Gieo miễn phí (giống để từ vụ trước).`,
+        warn: open ? undefined : `Chưa mở — làm quest ${cropUnlockQuest(crop)} để mở`,
+      };
+    });
+    this.ui.openFramePickDialog(
+      { title: 'GIEO HẠT VÀO Ô RUỘNG', badge: `Ô ${plot.cell + 1}`, subtitle: 'Chọn 1 loại cây gieo — gieo xong nhớ tưới (trừ lúa), cây lớn theo ngày, chín thì bấm E thu hoạch.', cards },
+      (id) => {
+        const crop = id as FarmCropId;
+        if (!cropUnlocked(crop, this.farmData().unlocks ?? [])) {
+          this.particles.spawnFloatingText(`Chưa mở ${CROP_DEFS[crop].name} — làm quest ${cropUnlockQuest(crop)} để mở`, this.player.x, this.player.y - 40, '#f87171', 12);
+          return;
+        }
+        const cur = this.farmData();
+        const target = cur.plots!.find((p) => p.cell === plot.cell);
+        if (!target || target.crop) return; // o da co cay (doi luc mo menu)
+        const day = cur.farmDay ?? 0;
+        this.saveFarm({ ...cur, plots: cur.plots!.map((p) => (p.cell === plot.cell ? { ...p, crop, plantedDay: day, wateredDay: -1 } : p)) });
+        this.sound.playPickup();
+        this.particles.spawnFloatingText(`Gieo ${CROP_DEFS[crop].name} vào ô ruộng${CROP_DEFS[crop].needsWater ? ' — nhớ tưới hôm nay' : ' — lúa tự lớn, khỏi tưới'}`, plot.x, plot.y - 60, '#9fe8a8', 12);
+      },
+    );
+  }
+
+  /** Trau cay 1 o (P3 goi): o co cay chua chin thi +1 giai doan lon ngay
+   *  (plantedDay -1, dung plowPlot cua farm.ts); 1 o chi cay 1 lan/ngay.
+   *  Tra ve true neu cay duoc. */
+  private plowFarmPlot(plot: FarmPlot): boolean {
+    const day = this.farmDayNow();
+    if (!plot.crop || isCropRipe(plot, day)) return false;
+    if (this.farmPlowedDay !== day) {
+      this.farmPlowedDay = day;
+      this.farmPlowedCells.clear();
+    }
+    if (this.farmPlowedCells.has(plot.cell)) return false;
+    this.farmPlowedCells.add(plot.cell);
+    const f = this.farmData();
+    this.saveFarm({ ...f, plots: f.plots!.map((p) => (p.cell === plot.cell ? plowPlot(p) : p)) });
+    this.particles.spawnFloatingText(`Trâu cày ô ruộng — ${CROP_DEFS[plot.crop].name} lớn thêm 1 giai đoạn`, plot.x, plot.y - 60, '#e8c890', 11);
+    return true;
+  }
+
+  /** Binh minh farm (goi 1 lan trong dawnRebuild, sau khoi dan lang):
+   *  advanceFarmDay (lon/troi/hoang/giam) + nong dan cham ho 2 o/nguoi.
+   *  Chi chay khi save da co key farm (save cu khong farm -> khong tao key). */
+  private dawnFarm(): void {
+    const v = this.meta.data.village;
+    if (!v.farm) return;
+    const before = this.farmData();
+    const { farm: after, log } = advanceFarmDay(before, { trampledCells: [...this.farmTrampledTonight] });
+    let f = after;
+    // Giam nat dem qua: o da trong ngay trong dem (updateZombies), chi can bao sang hom sau.
+    if (this.farmTrampledTonight.size > 0) {
+      this.particles.spawnFloatingText(
+        `Ruộng bị giẫm nát đêm qua — gieo lại đi (${this.farmTrampledTonight.size} ô)`,
+        this.player.x, this.player.y - 100, '#fb923c', 12,
+      );
+    }
+    if (log.plotsStalled > 0) {
+      this.particles.spawnFloatingText(
+        `Rau/củ/ớt thiếu nước nên đứng yên hôm qua (${log.plotsStalled} ô) — nhớ tưới`,
+        this.player.x, this.player.y - 120, '#94a3b8', 11,
+      );
+    }
+    this.farmTrampledTonight.clear();
+    this.farmTrampleZombieIds.clear();
+    // Nong dan cham ho: moi NONG_DAN (khong bi bat) lam toi da 2 viec
+    // (tuoi -> thu), +1 XP/nguoi co lam viec, hien chu noi luc binh minh.
+    const farmers = v.folk.filter((folk) => {
+      if (folk.role !== 'NONG_DAN') return false;
+      const body = this.folkVillager(folk.id);
+      return !body || body.state !== 'TAKEN';
+    });
+    if (farmers.length > 0) {
+      const tasks = farmerCarePlan(f.plots ?? [], f.farmDay ?? 0, farmers.length);
+      const doneBy = new Map<number, { water: number; harvest: number; crops: string[] }>();
+      let idx = 0;
+      for (const task of tasks) {
+        const farmer = farmers[Math.floor(idx / FARMER_PLOTS_PER_DAY) % farmers.length];
+        const rec = doneBy.get(farmer.id) ?? { water: 0, harvest: 0, crops: [] };
+        const day = f.farmDay ?? 0;
+        if (task.kind === 'water') {
+          f = { ...f, plots: f.plots!.map((p) => (p.cell === task.plot.cell ? { ...p, wateredDay: day } : p)) };
+          rec.water++;
+        } else {
+          const h = harvestPlot(task.plot, day);
+          if (!h) { idx++; continue; }
+          const got = this.addToStored(h.key, h.n);
+          if (got <= 0) { idx++; continue; } // kho day: de o chin lai cho nguoi choi
+          f = { ...f, plots: f.plots!.map((p) => (p.cell === task.plot.cell ? h.plot : p)) };
+          rec.harvest++;
+          rec.crops.push(CROP_DEFS[task.plot.crop!].name);
+        }
+        doneBy.set(farmer.id, rec);
+        idx++;
+      }
+      let line = 0;
+      for (const farmer of farmers) {
+        const rec = doneBy.get(farmer.id);
+        if (!rec || (rec.water === 0 && rec.harvest === 0)) continue;
+        this.awardFolkXp(farmer.id, 1);
+        const parts: string[] = [];
+        if (rec.water > 0) parts.push(`tưới ${rec.water} luống`);
+        if (rec.harvest > 0) parts.push(`thu ${rec.harvest} ô ${rec.crops.join(', ')}`);
+        this.particles.spawnFloatingText(`${folkName(farmer.id)} ${parts.join(', ')}`, this.player.x, this.player.y - 80 - line * 20, '#9fe8a8', 11);
+        line++;
+      }
+    }
+    this.saveFarm(f);
+  }
+
+  /** Farm P2 DEBUG (?farmtest=1): cap N0+N1 + dat san 3 o ruong mau de
+   *  kiem chung vong gieo -> tuoi -> lon -> thu truoc khi P5 co quest
+   *  (P6 xoa khi UI dat ruong xong). Chi chay khi URL co farmtest=1,
+   *  khong ton $/go, khong chay tren save that cua nguoi choi. */
+  private seedFarmTestPlots(): void {
+    if (typeof location === 'undefined' || !new URLSearchParams(location.search).has('farmtest')) return;
+    let f = this.farmData();
+    if (!f.unlocks!.includes('N0')) f = { ...f, unlocks: [...(f.unlocks ?? []), 'N0'] };
+    if (!f.unlocks!.includes('N1')) f = { ...f, unlocks: [...(f.unlocks ?? []), 'N1'] };
+    if ((f.farmDay ?? 0) < 3) f = { ...f, farmDay: 3 };
+    if ((f.plots ?? []).length > 0) { this.saveFarm(f); return; }
+    const free = this.plazaCells().filter((c) => !this.occupiedCells().has(c.index));
+    if (free.length < 3) { this.saveFarm(f); return; }
+    const day = f.farmDay ?? 0;
+    const plots: FarmPlot[] = [
+      { x: free[0].x, y: free[0].y, cell: free[0].index, crop: 'LUA', plantedDay: 0, wateredDay: -1 }, // chin san (3/3) — E gặt ngay
+      { x: free[1].x, y: free[1].y, cell: free[1].index, crop: 'RAU', plantedDay: day - 1, wateredDay: day - 1 }, // non (1/2), da tuoi hom qua
+      { x: free[2].x, y: free[2].y, cell: free[2].index, crop: null, plantedDay: day, wateredDay: -1 }, // trong — E mo menu gieo
+    ];
+    this.saveFarm({ ...f, plots });
+    this.particles.spawnFloatingText('Farm test: đã đặt sẵn 3 ô ruộng mẫu (1 lúa chín, 1 rau non, 1 ô trống)', this.player.x, this.player.y - 80, '#9fe8a8', 12);
   }
 
   /** GĐ3: toa do the gioi cua 1 cong trinh vinh vien (tim doi tuong runtime truoc, fallback offset save). */
@@ -10200,6 +10564,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (folkSeedDirty) this.meta.save();
     // NPC/POI P2: ap vi tri dat da luu (snap ve o trong gan nhat).
     this.applySavedPlacements();
+    // Farm P2 DEBUG: ?farmtest=1 dat san 3 o ruong mau (xem seedFarmTestPlots).
+    this.seedFarmTestPlots();
     // H8 2.4: cap lang tinh lai ngay sau khi seed/link dan (8 dan x $25 =
     // $200 -> cap 2) thay vi cho toi luc xay/do cong trinh dau tien; silent
     // vi day la trang thai khoi tao dung, khong phai len cap trong luc choi.
@@ -10594,6 +10960,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   /** E with no point of interest near: gather from a node, or pet the dog */
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
+    // Farm P2: o ruong xu ly truoc AO_CA (P0.5 — neu khong, E gan o ruong
+    // ma gan ao bay se cho ca bay an thay vi gieo/tuoi/thu). henCoop/sty
+    // van thang khi dung trong 60 world cua chung (tryDeltaInteract chay
+    // truoc) — o ruong dat tren grid san, cach xa chuong cu.
+    if (this.tryFarmPlotInteract()) return true;
     const p = this.player;
     const pond = this.village.traps.find((t) => t.kind === 'AO_CA' && !t.fed && Math.hypot(t.x - p.x, t.y - p.y) < 56);
     if (pond && !this.dayCycle.isNight) {
@@ -12173,6 +12544,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.particles.spawnFloatingText('Bonus vị trí: ' + placementBonus.lines.join(' · '), this.player.x, this.player.y - 100, '#9fe8a8', 12);
       }
     }
+    // Farm P2: binh minh farm — lon/troi/hoang/giam + nong dan cham ho.
+    // (advanceFarmDay tang farmDay; chi chay khi save da co key farm.)
+    this.dawnFarm();
     this.postedGuards.clear();
     this.unmanPersistentTowers();
     // Công trình vĩnh viễn bị phá/hết lượt trong đêm thì xóa khỏi save (phá là mất)
@@ -14566,6 +14940,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         pd.plowed = true;
         this.particles.spawnFloatingText('Trâu cày xới ô ruộng: vụ tới gặt gấp đôi', b.x, b.y - 90, '#e8d07a', 11);
       }
+      // Farm P2: cuoi trau lang qua o ruong farm -> cay o do (+1 giai doan, 1 o/ngay).
+      const plot = this.farmPlotAt(b.x, b.y);
+      if (plot) this.plowFarmPlot(plot);
     }
     // gore: ridden at speed, or tied up at night
     const guard = !b.riding && this.dayCycle.isNight;
@@ -17206,8 +17583,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const role: VillagerRole | PoiPlotKind =
       pm.kind === 'folk'
         ? (this.meta.data.village.folk.find((f) => f.id === pm.folkId)?.role ?? 'DAN_THUONG')
-        : pm.poi;
-    const bonus = placeBonusFor(pm.kind, role, cell.x, cell.y, this.bonusAnchors());
+        : pm.kind === 'poi'
+          ? pm.poi
+          : 'DAN_THUONG';
+    // Farm P2: o ruong khong co bonus vi tri (chi dan/POI co).
+    const bonus = pm.kind === 'farm'
+      ? { radius: 0, text: null }
+      : placeBonusFor(pm.kind, role, cell.x, cell.y, this.bonusAnchors());
     if (bonus.radius > 0) {
       ctx.save();
       ctx.strokeStyle = 'rgba(242, 179, 90, 0.75)';
@@ -17218,7 +17600,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       ctx.stroke();
       ctx.restore();
     }
-    const label = problem ?? bonus.text ?? 'Ô này: không có bonus';
+    const label = problem ?? bonus.text ?? (pm.kind === 'farm' ? 'Ô ruộng: gieo lúa/rau/củ/ớt' : 'Ô này: không có bonus');
     ctx.font = '12px monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
@@ -17238,6 +17620,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (pm.kind === 'poi') {
       const role = pm.poi === 'STALL' ? 'VENDOR' : pm.poi;
       drawVillager(ctx, x, y, role, this.runClock, true);
+    } else if (pm.kind === 'farm') {
+      // Farm P2: bong ma o ruong trong.
+      blit(ctx, bakeFieldEmpty(), x, y, false, 1);
     } else {
       const f = this.meta.data.village.folk.find((v) => v.id === pm.folkId);
       const body = this.folkVillager(pm.folkId);
@@ -18038,6 +18423,22 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         // G3 fx-pixelfx: Ke Chui troi len khoi bun
         this.particles.spawnDirtBurst(action.mudPit.x, action.mudPit.y);
         if (this.mudPits.length > 12) this.mudPits.shift();
+      }
+      // Farm P2: zombie di qua o ruong co cay thi giam nat (o ve trong,
+      // mat vu) — toi da 1 o/zombie/dem; boss + Lan Tinh (bay tren dat)
+      // khong giam. Bao sang hom sau o dawnFarm (chu noi + so o).
+      if (this.dayCycle.isNight && z.type !== ZombieType.BOSS && z.type !== ZombieType.WISP && !this.farmTrampleZombieIds.has(z.id)) {
+        const f = this.farmData();
+        if ((f.plots ?? []).length > 0) {
+          const plot = this.farmPlotAt(z.x, z.y);
+          if (plot && plot.crop) {
+            this.farmTrampleZombieIds.add(z.id);
+            this.farmTrampledTonight.add(plot.cell);
+            const day = f.farmDay ?? 0;
+            this.saveFarm({ ...f, plots: f.plots!.map((p) => (p.cell === plot.cell ? { ...p, crop: null, plantedDay: day, wateredDay: -1 } : p)) });
+            this.particles.spawnFloatingText('Ruộng bị giẫm nát!', plot.x, plot.y - 60, '#fb923c', 12);
+          }
+        }
       }
       // R-A#3: Kẻ Lặn/Chui lặn/trồi gần người chơi (<400 world) — cue âm
       // thanh playSplashBig có sẵn (không thêm method mới vào audio.ts),
@@ -19655,6 +20056,20 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (!promptPoi) promptNode = this.village.nearestNode(this.player.x, this.player.y, 52, (n) => this.nodeUsable(n));
       for (const n of this.village.nodes) if (this.camera.isVisible(n.x, n.y, 60)) this.depthQueue.push(n.y, 16, n);
       for (const t of this.village.traps) if (this.camera.isVisible(t.x, t.y, 60)) this.depthQueue.push(t.kind === 'DEN' ? t.y : t.y - 20, 17, t);
+      // Farm P2: o ruong (kind 62) — sprite cay theo giai doan + giot nuoc
+      // khi da tuoi hom nay. Stage tinh san o day (farmData() co cache).
+      {
+        const farm = this.farmData();
+        const farmDay = farm.farmDay ?? 0;
+        for (const plot of farm.plots ?? []) {
+          if (!this.camera.isVisible(plot.x, plot.y, 80)) continue;
+          this.depthQueue.push(plot.y, 62, {
+            plot,
+            stage: cropStage(plot, farmDay),
+            watered: !!plot.crop && CROP_DEFS[plot.crop].needsWater && plot.wateredDay === farmDay,
+          });
+        }
+      }
       this.depthQueue.push(this.dog.y, 18, this.dog);
       for (const d of this.drifts) if (this.camera.isVisible(d.x, d.y, 40)) this.depthQueue.push(d.y, 19, d);
       for (const n of this.nests) if (this.camera.isVisible(n.x, n.y, 80)) this.depthQueue.push(n.y, 20, n);
@@ -19690,6 +20105,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       for (const e of this.wildlife.eggs) if (this.camera.isVisible(e.x, e.y, 20)) this.depthQueue.push(e.y, 57, e);
       const cast = !promptPoi && !promptNode ? (this.fishing.isFishing ? null : this.fishing.castSpot(this.player, this.terrain.delta)) : null;
       const promptPaddy = !promptPoi && !this.dayCycle.isNight ? paddyAt(this.paddies, this.player.x, this.player.y) : null;
+      // Farm P2: prompt o ruong (chi ban ngay, nhu henCoop/sty).
+      const promptFarm = !promptPoi && !this.dayCycle.isNight ? this.nearFarmPlot() : null;
       const promptGear = !promptPoi ? this.gear.find((x) => Math.hypot(x.x - this.player.x, x.y - this.player.y) < 44) : undefined;
       const promptNest = !promptPoi && !promptGear ? this.nests.find((n) => !n.looted && Math.hypot(n.x - this.player.x, n.y - this.player.y) < 46) : undefined;
       const promptTomb = !promptPoi && !this.dayCycle.isNight ? this.tombs.find((t) => t.tendedDay !== this.nightNumber && Math.hypot(t.x - this.player.x, t.y - this.player.y) < 50) : undefined;
@@ -19708,7 +20125,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const promptDoorIdx = promptDoor ? this.doors.indexOf(promptDoor) : -1;
       const promptWreck = this.nearWreck();
       const anyoneAlive = this.people.some((v) => v.state !== 'TAKEN');
-      if (promptTrap) {
+      if (promptFarm) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: this.farmPlotPrompt(promptFarm), x: s.x, y: s.y };
+      } else if (promptTrap) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: STRINGS.PROMPT_FISH_TRAP_SET, x: s.x, y: s.y };
       } else if (this.fishTrap && Math.hypot(this.fishTrap.x - this.player.x, this.fishTrap.y - this.player.y) < 70) {
@@ -20520,6 +20940,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         case 17:
           this.village.renderTrap(ctx, item.ref as Trap, this.runClock, this.dayCycle.isNight);
           break;
+        case 62: {
+          // Farm P2: o ruong — dat trong / cay 3 giai doan / giot nuoc da tuoi.
+          const r = item.ref as { plot: FarmPlot; stage: 0 | 1 | 2; watered: boolean };
+          const plot = r.plot;
+          if (!plot.crop) blit(ctx, bakeFieldEmpty(), plot.x, plot.y, false, 1);
+          else blit(ctx, this.farmCropBaked(plot.crop, r.stage), plot.x, plot.y, false, 1);
+          if (r.watered) blit(ctx, bakeIconWater(), plot.x + 30, plot.y - 52, false, 1);
+          break;
+        }
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
           break;
