@@ -8627,6 +8627,46 @@ export class Game {
     return null;
   }
 
+  /** Cau ca o moi cho (giat can neu dang cau, khong thi quang can neu co
+   *  diem cau). Tach rieng de tryPierFish dung chung logic o dau cau. */
+  private tryFishingCast(): boolean {
+    if (this.fishing.isFishing) {
+      this.fishing.reelIn(this.fishingCtx());
+      return true;
+    }
+    const spot = this.fishing.castSpot(this.player, this.terrain.delta);
+    if (!spot) return false;
+    this.fishing.startCast(spot, this.atPierEnd(), this.dayCycle.isNight, this.weather.intensity, this.bridgeDone());
+    this.sound.playReload();
+    return true;
+  }
+
+  /** Cau ca o dau cau (atPierEnd) co the lam duoc khong: da co xuong + co
+   *  diem cau (hoac dang cau) + khong phai luot do (ban ngay thi do uu tien
+   *  hon cau). Giu nguyen cua game goc: chua co xuong thi E dong xuong truoc. */
+  private pierFishReady(): boolean {
+    if (!this.hasSkiff || !this.atPierEnd()) return false;
+    if (this.fishing.isFishing) return true;
+    if (!this.dayCycle.isNight && (this.ferryDamaged || (this.ferryTripDay !== this.nightNumber && !this.ferryTrip))) return false;
+    return !!this.fishing.castSpot(this.player, this.terrain.delta);
+  }
+
+  /** Nhan prompt cau ca o dau cau; null neu khong cau duoc o day. */
+  private pierFishPrompt(): string | null {
+    if (!this.pierFishReady()) return null;
+    if (this.fishing.isFishing) return this.fishing.reeling ? 'GIỮ CẦN! Bấm E khi kim vào vùng xanh' : this.fishing.bite ? 'GIẬT CẦN!' : 'THU CẦN';
+    return this.dayCycle.isNight ? 'CÂU CÁ ĐÊM Ở BẾN' : 'THẢ CÂU';
+  }
+
+  /** Cau ca o dau cau. Chi goi som o tryContextInteract (truoc
+   *  tryBuyLivestock + tryDeltaInteract) — ghe giong neo gan ben (trong 190)
+   *  + POI GAUGE o dau cau nuot E, khong thi khong bao gio cau duoc o ben
+   *  (loi that game goc; loi ich cau xong cua cau phu thuoc vao day). */
+  private tryPierFish(): boolean {
+    if (!this.pierFishReady()) return false;
+    return this.tryFishingCast();
+  }
+
   /** Cap nhat tien do U10 theo so thuc the da dat (goi sau moi lan dat). */
   private refreshUnlockPlaceProgress(): void {
     const u10 = this.requests.find((r) => r.unlockId === 'U10' && !r.done);
@@ -12501,16 +12541,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.particles.spawnFloatingText(`Tháo ${bp.name.toLowerCase()}, lấy lại nửa đồ`, near.x, near.y - 40, '#e8d07a', 12);
       return true;
     }
-    if (this.fishing.isFishing) {
-      this.fishing.reelIn(this.fishingCtx());
-      return true;
-    }
-    const spot = this.fishing.castSpot(this.player, this.terrain.delta);
-    if (spot) {
-      this.fishing.startCast(spot, this.atPierEnd(), this.dayCycle.isNight, this.weather.intensity, this.bridgeDone());
-      this.sound.playReload();
-      return true;
-    }
+    // Cau ca o moi cho (giat can neu dang cau, khong thi quang can) — logic
+    // o tryFishingCast (tryPierFish dung chung o dau cau).
+    if (this.tryFishingCast()) return true;
     // Night by a mangrove: pry a chip of glowing rotten wood off the roots
     if (this.dayCycle.isNight && this.foxT <= 0 && this.terrain.delta.palms.some((t) => t.kind === 'MANGROVE' && Math.abs(t.x - p.x) < 40 && Math.abs(t.y - p.y) < 30)) {
       this.foxT = 60;
@@ -20279,6 +20312,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // cau neu de tryBuyLivestock chay truoc (probe bridge). Chi kich khi
     // dung o dau cau + ban ngay + dang lam C3/C4 nen khong chan chuong farm.
     if (this.tryBridgeBuild()) return;
+    // IDEA-BRIDGE: cau ca o dau cau uu tien hon ghe giong + POI GAUGE —
+    // khong thi khong bao gio cau duoc o ben (ghe trong 190 + GAUGE cach
+    // dau cau 40). Chi kich khi da co xuong + co diem cau + khong phai luot do.
+    if (this.tryPierFish()) return;
     if (this.tryBuyLivestock()) return;
     // P6 farm: o ruong/ao/bep/sap uu tien E hon vat hoang quanh san — nhu
     // chuong farm o tren. Hang rong sang ($4), mo ($2), sung/ban/be... nam
@@ -22902,6 +22939,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // choi dung o dau cau de xay thi prompt phai hien viec xay, khong phai
       // POI NOTE gan do. Dat sau nhanh farm (E uu tien farm truoc cau).
       const promptBridge = this.bridgeBuildPrompt();
+      // IDEA-BRIDGE — prompt cau ca o dau cau (khong bi ghe giong/GAUGE chan).
+      const promptPierFish = this.pierFishPrompt();
       const promptLivestock = !promptPoi ? this.nearLivestockBoat() : undefined;
       const promptNet = !promptPoi && !this.riverNet && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.35 && this.dayCycle.time01 < 0.52 ? this.fishing.castSpot(this.player, this.terrain.delta) : null;
       const racePier0 = this.terrain.delta?.layout.boardwalks[0];
@@ -22946,6 +22985,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         // ben) — khop thu tu E (xay cau truoc mua gia suc).
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: promptBridge, x: s.x, y: s.y };
+      } else if (promptPierFish) {
+        // IDEA-BRIDGE: prompt cau ca o dau cau thang prompt ghe giong/GAUGE
+        // — khop thu tu E (cau o ben truoc mua gia suc).
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: promptPierFish, x: s.x, y: s.y };
       } else if (promptLivestock) {
         const s = this.camera.worldToScreen(promptLivestock.x + 25, promptLivestock.y - 96);
         const nm = promptLivestock.animal === 'TRAU' ? 'NGHÉ' : promptLivestock.animal === 'GA' ? 'GÀ CON' : 'VỊT CON';
@@ -23762,9 +23806,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           const near = poi === promptPoi;
           renderPoi(ctx, poi, this.runClock, this.dayCycle.isNight, near, '');
           if (near) {
-            // IDEA-BRIDGE: dang xay cau (C3/C4) thi prompt cau thang, khong
-            // de POI NOTE gan dau cau ghi de prompt thanh "DOC".
-            if (!this.bridgeBuildPrompt()) {
+            // IDEA-BRIDGE: dang xay cau (C3/C4) hoac cau ca o dau cau thi
+            // prompt do thang, khong de POI NOTE/GAUGE gan dau cau ghi de
+            // prompt thanh "DOC"/"XEM VACH NUOC".
+            if (!this.bridgeBuildPrompt() && !this.pierFishPrompt()) {
               const s = this.camera.worldToScreen(poi.x, poi.y - 62);
               this.promptScreen = { label: this.deltaPrompt(poi).replace(/^E:\s*/, ''), x: s.x, y: s.y };
             }

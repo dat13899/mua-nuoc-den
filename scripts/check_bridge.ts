@@ -114,7 +114,23 @@ assert.ok(game.includes('private bridgeBuildPrompt(): string | null'), 'game co 
 assert.ok(game.includes('const promptBridge = this.bridgeBuildPrompt();'), 'chuoi prompt tinh promptBridge som');
 assert.ok(game.includes('} else if (promptBridge) {'), 'chuoi prompt co nhanh cau som');
 assert.ok(game.indexOf('} else if (promptBridge) {') < game.indexOf('} else if (promptLivestock) {'), 'prompt cau thang prompt ghe giong');
-assert.ok(game.includes('if (!this.bridgeBuildPrompt()) {'), 'render POI khong ghi de prompt cau');
+assert.ok(game.includes('if (!this.bridgeBuildPrompt() && !this.pierFishPrompt()) {'), 'render POI khong ghi de prompt cau/ca ben');
+
+// Cau ca o dau cau (loi ich cau xong) phai toi duoc bang E: ghe giong neo
+// gan ben (trong 190) + POI GAUGE o dau cau (cach 40) nuot E trong game
+// goc — tach tryPierFish goi som o dau cau (co xuong + co diem cau +
+// khong phai luot do).
+assert.ok(game.includes('private tryFishingCast(): boolean'), 'game co ham tryFishingCast tach rieng');
+assert.ok(game.includes('private pierFishReady(): boolean'), 'game co ham pierFishReady');
+assert.ok(game.includes('private pierFishPrompt(): string | null'), 'game co ham pierFishPrompt');
+assert.ok(game.includes('private tryPierFish(): boolean'), 'game co ham tryPierFish tach rieng');
+assert.ok(game.includes("if (this.tryPierFish()) return;"), 'tryContextInteract goi cau ben som');
+assert.ok(game.indexOf('tryPierFish()) return;') < game.indexOf('tryBuyLivestock()) return;'), 'cau ben chay truoc mua gia suc');
+assert.ok(game.indexOf('tryPierFish()) return;') < game.indexOf('tryDeltaInteract()) return;'), 'cau ben chay truoc tryDeltaInteract');
+assert.ok(game.includes('if (this.tryFishingCast()) return true;'), 'tryVillageInteract dung tryFishingCast chung');
+assert.ok(game.includes('const promptPierFish = this.pierFishPrompt();'), 'chuoi prompt tinh promptPierFish som');
+assert.ok(game.includes('} else if (promptPierFish) {'), 'chuoi prompt co nhanh cau ben som');
+assert.ok(game.indexOf('} else if (promptPierFish) {') < game.indexOf('} else if (promptLivestock) {'), 'prompt cau ben thang prompt ghe giong');
 
 // Man test: 3 muc cau ben.
 const testScreen = read('src/test_screen.ts');
