@@ -600,6 +600,97 @@ export interface PoiPlot {
   cell: number;
 }
 
+// ------------------------------------------------------------------ nong trai day du (plan-nong-trai-day-du.md)
+// Farm la he vinh vien rieng, KHONG them vao VillageStructureKind (P0.6:
+// map ve VUON_LANG se an mat tran 3 cua ao bay/thung ong + day gia tri lang).
+
+/** Id quest mo khoa farm (chuoi N0..N9, xem plan muc 5) */
+export type FarmUnlockId = 'N0' | 'N1' | 'N2' | 'N3' | 'N4' | 'N5' | 'N6' | 'N7' | 'N8' | 'N9';
+/** Loai thuc the farm dat tren grid san lang (placeMode, tra tien luc xac nhan) */
+export type FarmKind = 'RUONG' | 'AO_NUOI' | 'CHUONG_GA' | 'CHUONG_VIT' | 'CHUONG_TRAU' | 'BEP_NAU';
+/** 4 loai cay farm (plan muc 1.2) */
+export type FarmCropId = 'LUA' | 'RAU' | 'CU' | 'OT';
+/** 4 loai ca farm (plan muc 3.2) */
+export type FarmFishId = 'RO' | 'TRA' | 'TRE' | 'LOC';
+/** 3 loai chuong farm */
+export type FarmCoopKind = 'GA' | 'VIT' | 'TRAU';
+
+/** Key kho bep (pantry, src/game.ts:1134) — farm them duy nhat THIT_GA
+ *  (lam thit 1 ga -> 2 THIT_GA, nau Com ga). Runtime literal trong game.ts +
+ *  ingredientHave()/takeIngredients() + INGREDIENT_LABELS (cooking.ts) se
+ *  duoc noi o P5; day la type chuan de P2-P5 dung chung. */
+export type PantryKey = 'CA' | 'GAO' | 'TRUNG' | 'RAU' | 'THIT_GA';
+export type Pantry = Record<PantryKey, number>;
+
+/** 1 o ruong farm: vi tri (x, y world + cell luc dat) + cay dang trong.
+ *  Ngay tinh theo farmDay (tong so dem da choi, khong reset theo run) —
+ *  plantedDay/wateredDay = -1 nghia la chua gieo / chua bao gio tuoi. */
+export interface FarmPlot {
+  x: number;
+  y: number;
+  cell: number;
+  crop: FarmCropId | null;
+  plantedDay: number;
+  wateredDay: number;
+}
+/** 1 chuong farm: so con + ngay cho an gan nhat + (trau) so bua da an +
+ *  trung chua thu + HP chuong. fedDay = -1 nghia la chua bao gio cho an. */
+export interface FarmCoop {
+  kind: FarmCoopKind;
+  x: number;
+  y: number;
+  cell: number;
+  count: number;
+  fedDay: number;
+  meals: number;
+  eggs: number;
+  hp: number;
+}
+/** 1 ao farm: loai ca + so con + ngay tha + ngay cho an gan nhat + ngay bi
+ *  hoang gan nhat. fedDay/scaredDay = -1 nghia la chua bao gio. */
+export interface FarmPond {
+  x: number;
+  y: number;
+  cell: number;
+  fish: FarmFishId | null;
+  count: number;
+  stockedDay: number;
+  fedDay: number;
+  scaredDay: number;
+}
+/** Bep nau farm (chi 1 bep): vi tri tren grid. */
+export interface FarmKitchen {
+  x: number;
+  y: number;
+  cell: number;
+}
+
+/** Trang trai (giu qua cac lan choi, nhu structures/folk). */
+export interface FarmSaveData {
+  /** Id quest farm da xong (N0..N9) — thieu = chua lam gi. */
+  unlocks?: FarmUnlockId[];
+  /** O ruong: vi tri + cay dang trong + ngay gieo + da tuoi hom nay. */
+  plots?: FarmPlot[];
+  /** Chuong: loai + vi tri + so con + ngay cho an gan nhat + (trau) so bua da an + trung chua thu. */
+  coops?: FarmCoop[];
+  /** Ao: vi tri + loai ca + so con + ngay tha + ngay cho an gan nhat + so ngay bi hoang. */
+  ponds?: FarmPond[];
+  /** Bep nau: vi tri (chi 1 bep). */
+  kitchen?: FarmKitchen | null;
+  /** Cong thuc da mo (ten mon trong DISHES) — thieu = chi mon mac dinh. */
+  recipes?: string[];
+  /** Mon farm da nau (ten mon trong DISHES) — P5: N9 dem so mon khac nhau da nau. */
+  cooked?: string[];
+  /** Ngay farmDay da nau mon de ban gan nhat + so mon da nau ngay do
+   *  (tran 3 mon/ngay, plan muc 4.3). */
+  dishSellDay?: number;
+  dishSellCount?: number;
+  /** Tong so dem da choi (tang o moi dawnRebuild, khong reset theo run) — ngay
+   *  gieo/tha tinh theo so nay, khong theo nightNumber (neu khong cay "tre
+   *  lai" khi run moi). */
+  farmDay?: number;
+}
+
 /** Khoi luu lang: cong trinh + dan + cap lang + tai nguyen xay dung + kho do */
 export interface VillageSaveData {
   /** Cap lang 1..3 */
@@ -619,6 +710,10 @@ export interface VillageSaveData {
   placements?: FolkPlacement[];
   /** Vi tri dat cua POI di dong tren grid san lang */
   poiPlots?: PoiPlot[];
+  /** Trang trai (plan-nong-trai-day-du.md muc 7.2): giu qua cac lan choi nhu
+   *  structures/folk. Save cu khong co key nay -> farm trong (khong grant
+   *  tu dong); chi co tu ban co farm. */
+  farm?: FarmSaveData;
 }
 
 /** 4 sung mo khoa vinh vien (ke hoach muc 3.1) */

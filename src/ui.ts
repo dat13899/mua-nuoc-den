@@ -15,6 +15,7 @@ import {
   GameSettings,
   VillagerRole,
   PoiPlotKind,
+  FarmKind,
 } from './types';
 import { FOLK_ROLE_NAMES, FOLK_ROLE_DESCS } from './folk_roles';
 import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST, endlessDmgCost, endlessDmgMult, ENDLESS_DMG_PER_STEP, PERMANENT_MOD_IDS, PERMANENT_MOD_DEFS, type PermanentModId } from './bigupdate';
@@ -77,7 +78,10 @@ export interface FolkRow {
 
 /** GĐ3: 1 hang POI dat duoc trong bang dan (Ba Tu/Chu Sau/sap). */
 export interface FolkPoiRow {
-  poi: PoiPlotKind;
+  /** POI cu (HEALER/LAMPWRIGHT/STALL); null neu hang nay la thuc the farm. */
+  poi: PoiPlotKind | null;
+  /** FARM P4: hang ao ca thi dat farmKind thay vi poi (mo placeMode 'farm'). */
+  farmKind?: FarmKind;
   name: string;
   status: string;
   placeLabel: string | null;
@@ -87,6 +91,40 @@ export interface FolkPoiRow {
   bonusText?: string | null;
 }
 
+/** P3 farm chan nuoi: 1 hang chuong dat duoc trong bang dan (ga/vit/trau). */
+export interface FolkFarmRow {
+  kind: FarmKind;
+  name: string;
+  status: string;
+  placeLabel: string | null;
+  available: boolean;
+  hint?: string;
+}
+
+/** P6 farm: 1 dong trong tab NONG TRAI cua bang Dan (ruong/chuong/ao/bep/mon). */
+export interface FolkFarmTabLine {
+  title: string;
+  detail: string;
+  /** Canh bao (can tuoi / chin / doi / hong) — hien dam hon. */
+  warn?: boolean;
+  /** Chua mo — hien o khoa. */
+  locked?: boolean;
+}
+
+/** P6 farm: du lieu tab NONG TRAI (game.ts xay, ui.ts chi ve). placeRows la
+ *  cac hang DAT CHO (gia + khoa nhu muc NONG TRAI cu o tab Dan). */
+export interface FolkFarmTabData {
+  summary: string;
+  questLine: string;
+  storeLine: string;
+  plots: FolkFarmTabLine[];
+  coops: FolkFarmTabLine[];
+  ponds: FolkFarmTabLine[];
+  kitchen: FolkFarmTabLine;
+  recipes: FolkFarmTabLine[];
+  placeRows: FolkFarmRow[];
+}
+
 /** GĐ3: toan bo du lieu bang dan lang (game.ts xay, ui.ts chi ve). */
 export interface FolkPanelData {
   countLine: string;
@@ -94,6 +132,21 @@ export interface FolkPanelData {
   rows: FolkRow[];
   /** NPC/POI P3: POI dat duoc (Ba Tu/Chu Sau/sap). */
   poiRows?: FolkPoiRow[];
+  /** P3 farm chan nuoi: chuong dat duoc (ga/vit/trau). */
+  farmRows?: FolkFarmRow[];
+  /** P6 farm: du lieu tab NONG TRAI (undefined = farm chua co gi de hien). */
+  farmTab?: FolkFarmTabData;
+}
+
+/** FARM P4: 1 hang trong menu chon chung cua farm (tha giong / ban o sap).
+ *  Dung lai kieu hang .rogue-row cua dialog mo khoa — game truyen getRows
+ *  de render lai so luong sau moi lan bam (nhu rogue dialog). */
+export interface FarmChoiceRow {
+  name: string;
+  desc: string;
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
 }
 
 export interface ArmoryActions {
@@ -277,7 +330,13 @@ export class UIController {
   // (muc POI 183px > cua so list 129px o 844x390 nen hang cuoi bi day
   // ra khoi tam cuon). null = chua chon (tinh theo chieu cao luc mo).
   private folkPoiCollapsed: boolean | null = null;
+  /** P3 farm chan nuoi: muc chuong trong bang dan co dang gap khong. */
+  private folkFarmCollapsed: boolean | null = null;
+  /** P6 farm: tab dang chon trong bang Dan ('folk' = dan lang, 'farm' = nong trai). */
+  private folkTab: 'folk' | 'farm' = 'folk';
   private rogueDialog: HTMLDialogElement;
+  /** FARM P4: dialog menu chon chung (tha giong / ban o sap). */
+  private farmDialog: HTMLDialogElement;
   private pauseDialog: HTMLDialogElement;
   private gameOverDialog: HTMLDialogElement;
   private milestoneDialog: HTMLDialogElement;
@@ -444,6 +503,7 @@ export class UIController {
     this.armoryDialog = this.el('armoryDialog') as HTMLDialogElement;
     this.folkDialog = this.el('folkDialog') as HTMLDialogElement;
     this.rogueDialog = this.el('rogueDialog') as HTMLDialogElement;
+    this.farmDialog = this.el('farmDialog') as HTMLDialogElement;
     this.pauseDialog = this.el('pauseDialog') as HTMLDialogElement;
     this.gameOverDialog = this.el('gameOverDialog') as HTMLDialogElement;
     this.milestoneDialog = this.el('milestoneDialog') as HTMLDialogElement;
@@ -489,7 +549,7 @@ export class UIController {
         const r = dialog.getBoundingClientRect();
         return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
       };
-      for (const dlg of [this.armoryDialog, this.folkDialog, this.rogueDialog, this.labDialog, this.codexDialog, this.settingsDialog]) {
+      for (const dlg of [this.armoryDialog, this.folkDialog, this.rogueDialog, this.farmDialog, this.labDialog, this.codexDialog, this.settingsDialog]) {
         let pressedOutside = false;
         dlg.addEventListener('pointerdown', (e) => {
           pressedOutside = isOutside(e, dlg);
@@ -2179,7 +2239,7 @@ export class UIController {
   }
 
   /** GĐ3: bang dan lang (phim I) — 1 hang/dan, bam nut de giao/doi vai tro. */
-  openFolkDialog(getData: () => FolkPanelData, onAssign: (folkId: number, role: VillagerRole) => void, onClose: () => void, onPlace?: (folkId: number) => void, onPlacePoi?: (poi: PoiPlotKind) => void) {
+  openFolkDialog(getData: () => FolkPanelData, onAssign: (folkId: number, role: VillagerRole) => void, onClose: () => void, onPlace?: (folkId: number) => void, onPlacePoi?: (poi: PoiPlotKind) => void, onPlaceFarm?: (kind: FarmKind) => void) {
     // NPC/POI P3: dong goi y khi bam nut vai tro khoa / POI chua mo (tao 1 lan, nam ngoai #folkList).
     let folkHintEl = document.getElementById('folkLockHint') as HTMLParagraphElement | null;
     if (!folkHintEl) {
@@ -2196,12 +2256,38 @@ export class UIController {
       folkHintEl.textContent = text;
       folkHintEl.hidden = false;
     };
+    // P6 farm: thanh tab DAN LANG / NONG TRAI (tao 1 lan, nam truoc #folkList).
+    this.folkTab = 'folk';
+    const listEl0 = this.el('folkList');
+    let folkTabsEl = document.getElementById('folkTabs') as HTMLDivElement | null;
+    if (!folkTabsEl) {
+      folkTabsEl = document.createElement('div');
+      folkTabsEl.id = 'folkTabs';
+      folkTabsEl.className = 'folk-tabs';
+      listEl0.parentNode?.insertBefore(folkTabsEl, listEl0);
+    }
+    const subtitleEl = document.querySelector('#folkDialog .modal-subtitle') as HTMLParagraphElement | null;
     const render = () => {
       const data = getData();
-      this.el('folkCountLine').textContent = data.countLine;
-      this.el('folkStoreLine').textContent = data.storeLine;
+      // P6 farm: doi nhan tab + phu de + dong kho theo tab dang chon.
+      const tabBtns = folkTabsEl!.querySelectorAll<HTMLButtonElement>('.folk-tab');
+      tabBtns.forEach((b) => b.classList.toggle('on', b.dataset.tab === this.folkTab));
+      if (subtitleEl) {
+        subtitleEl.textContent = this.folkTab === 'farm'
+          ? 'Toàn cảnh nông trại — ruộng, chuồng, ao cá, bếp nấu, kho làng và quest farm đang làm.'
+          : 'Bấm chọn vai trò cho từng dân — dân đi tới chỗ làm ngay. Vai trò và cấp giữ lại qua các lần chơi.';
+      }
+      this.el('folkStoreLine').textContent = this.folkTab === 'farm' && data.farmTab ? data.farmTab.storeLine : data.storeLine;
       const list = this.el('folkList');
       list.innerHTML = '';
+      // P6 farm: tab NONG TRAI — ve toan canh farm roi ve som (khong ve hang dan).
+      if (this.folkTab === 'farm' && data.farmTab) {
+        renderFarmTab(list, data.farmTab);
+        updateScrollCue();
+        return;
+      }
+      this.el('folkCountLine').textContent = data.countLine;
+      this.el('folkStoreLine').textContent = data.storeLine;
       for (const row of data.rows) {
         const wrap = document.createElement('div');
         wrap.className = 'folk-row';
@@ -2312,14 +2398,65 @@ export class UIController {
           pb.type = 'button';
           pb.className = 'folk-place-btn' + (p.available ? '' : ' locked');
           pb.textContent = p.available ? 'ĐẶT CHỖ' : '🔒 ĐẶT CHỖ';
-          pb.disabled = !onPlacePoi;
+          pb.disabled = !onPlacePoi && !onPlaceFarm;
           pb.title = p.available ? 'Mở chế độ đặt chỗ trong sân làng (chỉ ban ngày)' : (p.hint ?? 'Chưa mở');
           pb.addEventListener('click', () => {
             if (!p.available) {
               if (p.hint) setFolkHint(p.hint);
               return;
             }
-            onPlacePoi?.(p.poi);
+            // FARM P4: hang ao ca mo placeMode 'farm' thay vi 'poi'.
+            if (p.farmKind) {
+              onPlaceFarm?.(p.farmKind);
+              return;
+            }
+            if (p.poi) onPlacePoi?.(p.poi);
+          });
+          prow.appendChild(pb);
+          sec.appendChild(prow);
+        }
+        list.appendChild(sec);
+      }
+      // P3 farm chan nuoi: muc chuong (ga/vit/trau) — cung mau hang POI.
+      if (data.farmRows?.length) {
+        if (this.folkFarmCollapsed === null) this.folkFarmCollapsed = window.innerHeight <= 500;
+        const collapsed = this.folkFarmCollapsed;
+        const sec = document.createElement('div');
+        sec.className = 'folk-poi-section' + (collapsed ? ' collapsed' : '');
+        const h = document.createElement('button');
+        h.type = 'button';
+        h.className = 'folk-poi-head';
+        h.textContent = `NÔNG TRẠI (${data.farmRows.length}) ${collapsed ? '▸' : '▾'}`;
+        h.title = collapsed ? 'Bấm để mở mục nông trại' : 'Bấm để gấp mục nông trại lại';
+        h.addEventListener('click', () => {
+          this.folkFarmCollapsed = !this.folkFarmCollapsed;
+          render();
+        });
+        sec.appendChild(h);
+        for (const p of data.farmRows) {
+          const prow = document.createElement('div');
+          prow.className = 'folk-poi-row';
+          const nm = document.createElement('div');
+          nm.className = 'folk-poi-name';
+          const b = document.createElement('b');
+          b.textContent = p.name;
+          const small = document.createElement('small');
+          small.textContent = p.status + (p.placeLabel ? ' · ' + p.placeLabel : '');
+          nm.appendChild(b);
+          nm.appendChild(small);
+          prow.appendChild(nm);
+          const pb = document.createElement('button');
+          pb.type = 'button';
+          pb.className = 'folk-place-btn' + (p.available ? '' : ' locked');
+          pb.textContent = p.available ? 'ĐẶT CHỖ' : '🔒 ĐẶT CHỖ';
+          pb.disabled = !onPlaceFarm;
+          pb.title = p.available ? 'Mở chế độ đặt đồ farm trong sân làng (chỉ ban ngày)' : (p.hint ?? 'Chưa mở');
+          pb.addEventListener('click', () => {
+            if (!p.available) {
+              if (p.hint) setFolkHint(p.hint);
+              return;
+            }
+            onPlaceFarm?.(p.kind);
           });
           prow.appendChild(pb);
           sec.appendChild(prow);
@@ -2360,6 +2497,107 @@ export class UIController {
       }
       updateFolkScrollCue();
     };
+    // P6 farm: 2 nut tab (tao 1 lan, dung lai qua cac lan mo dialog).
+    const tabsEl = folkTabsEl!;
+    if (!tabsEl.querySelector('.folk-tab')) {
+      for (const [tab, label] of [['folk', 'DÂN LÀNG'], ['farm', 'NÔNG TRẠI']] as const) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'folk-tab';
+        b.dataset.tab = tab;
+        b.textContent = label;
+        b.addEventListener('click', () => {
+          this.folkTab = tab;
+          folkHintEl.hidden = true;
+          render();
+        });
+        tabsEl.appendChild(b);
+      }
+    }
+    // P6 farm: ve tab NONG TRAI vao #folkList (tai dung kieu hang .folk-poi-row).
+    function renderFarmTab(list: HTMLElement, tab: FolkFarmTabData): void {
+      const sec = (title: string): HTMLElement => {
+        const s = document.createElement('div');
+        s.className = 'folk-poi-section';
+        const h = document.createElement('div');
+        h.className = 'folk-poi-head';
+        h.textContent = title;
+        s.appendChild(h);
+        list.appendChild(s);
+        return s;
+      };
+      const line = (parent: HTMLElement, l: FolkFarmTabLine): void => {
+        const row = document.createElement('div');
+        row.className = 'folk-poi-row folk-farm-line' + (l.warn ? ' warn' : '');
+        const nm = document.createElement('div');
+        nm.className = 'folk-poi-name';
+        const b = document.createElement('b');
+        b.textContent = (l.locked ? '🔒 ' : '') + l.title;
+        const small = document.createElement('small');
+        small.textContent = l.detail;
+        nm.appendChild(b);
+        nm.appendChild(small);
+        row.appendChild(nm);
+        parent.appendChild(row);
+      };
+      const linesOrEmpty = (parent: HTMLElement, lines: FolkFarmTabLine[], emptyText: string): void => {
+        if (!lines.length) {
+          const row = document.createElement('div');
+          row.className = 'folk-poi-row';
+          const nm = document.createElement('div');
+          nm.className = 'folk-poi-name';
+          const small = document.createElement('small');
+          small.textContent = emptyText;
+          nm.appendChild(small);
+          row.appendChild(nm);
+          parent.appendChild(row);
+          return;
+        }
+        for (const l of lines) line(parent, l);
+      };
+      const sum = document.createElement('p');
+      sum.className = 'folk-farm-summary';
+      sum.textContent = tab.summary;
+      list.appendChild(sum);
+      const q = document.createElement('p');
+      q.className = 'folk-farm-quest';
+      q.textContent = '🔓 ' + tab.questLine;
+      list.appendChild(q);
+      linesOrEmpty(sec(`RUỘNG (${tab.plots.length} ô)`), tab.plots, 'Chưa đặt ô ruộng nào — vào mục ĐẶT CHỖ bên dưới để đặt ô đầu tiên.');
+      linesOrEmpty(sec('CHUỒNG'), tab.coops, 'Chưa dựng chuồng nào.');
+      linesOrEmpty(sec('AO CÁ'), tab.ponds, 'Chưa đào ao nào.');
+      line(sec('BẾP NẤU'), tab.kitchen);
+      linesOrEmpty(sec('CÔNG THỨC NẤU ĂN'), tab.recipes, 'Chưa mở món nào — làm quest N4 để mở bếp nấu.');
+      const placeSec = sec('ĐẶT CHỖ — CÔNG TRÌNH FARM');
+      for (const p of tab.placeRows) {
+        const row = document.createElement('div');
+        row.className = 'folk-poi-row';
+        const nm = document.createElement('div');
+        nm.className = 'folk-poi-name';
+        const b = document.createElement('b');
+        b.textContent = p.name;
+        const small = document.createElement('small');
+        small.textContent = p.status + (p.placeLabel ? ' · ' + p.placeLabel : '');
+        nm.appendChild(b);
+        nm.appendChild(small);
+        row.appendChild(nm);
+        const pb = document.createElement('button');
+        pb.type = 'button';
+        pb.className = 'folk-place-btn' + (p.available ? '' : ' locked');
+        pb.textContent = p.available ? 'ĐẶT CHỖ' : '🔒 ĐẶT CHỖ';
+        pb.disabled = !onPlaceFarm;
+        pb.title = p.available ? 'Mở chế độ đặt đồ farm trong sân làng (chỉ ban ngày)' : (p.hint ?? 'Chưa mở');
+        pb.addEventListener('click', () => {
+          if (!p.available) {
+            if (p.hint) setFolkHint(p.hint);
+            return;
+          }
+          onPlaceFarm?.(p.kind);
+        });
+        row.appendChild(pb);
+        placeSec.appendChild(row);
+      }
+    }
     render();
     // Round2-C: cap nhat mo + hint khi nguoi choi cuon (chi gan 1 lan —
     // list ton tai qua cac lan mo dialog; updateFolkScrollCue chi doi
@@ -2610,6 +2848,61 @@ export class UIController {
       updateRogueScrollCue();
       requestAnimationFrame(updateRogueScrollCue);
     });
+  }
+
+  /** FARM P4: menu chon chung cho farm (tha giong o ao / ban o sap / chon
+   *  mon o bep — P5 dung lai). Moi hang 1 nut hanh dong; bam xong render
+   *  lai (so luong/gia cap nhat) nhu rogue dialog. Dong dialog thi choi
+   *  tiep (game dang PAUSED luc mo thi ve PLAYING qua onClose). */
+  openFarmChoiceDialog(
+    title: string,
+    subtitle: string,
+    getRows: () => FarmChoiceRow[],
+    onClose?: () => void,
+  ) {
+    const render = () => {
+      this.el('farmTitle').textContent = title;
+      this.el('farmSubtitle').textContent = subtitle;
+      const list = this.el('farmRows');
+      list.innerHTML = '';
+      for (const row of getRows()) {
+        const wrap = document.createElement('div');
+        wrap.className = 'rogue-row';
+        const nm = document.createElement('div');
+        nm.className = 'rogue-name';
+        const b = document.createElement('b');
+        b.textContent = row.name;
+        const small = document.createElement('small');
+        small.textContent = row.desc;
+        nm.appendChild(b);
+        nm.appendChild(small);
+        wrap.appendChild(nm);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'rogue-buy';
+        btn.textContent = row.label;
+        btn.disabled = row.disabled;
+        btn.addEventListener('click', () => {
+          row.onClick();
+          render();
+        });
+        wrap.appendChild(btn);
+        list.appendChild(wrap);
+      }
+    };
+    render();
+    this.el('closeFarmBtn').onclick = () => this.closeDialog(this.farmDialog, 'done');
+    this.farmDialog.onclose = () => {
+      this.farmDialog.returnValue = '';
+      this.focusCanvas();
+      onClose?.();
+    };
+    this.openDialog(this.farmDialog);
+  }
+
+  /** FARM P4: dong menu farm (vd khi het ngay / vao che do dat). */
+  closeFarmDialog(): void {
+    if (this.farmDialog.open) this.closeDialog(this.farmDialog, 'done');
   }
 
   /** Audit5-fix-ui (F#9): doi chuoi seed o lobby thanh so uint32 — rong

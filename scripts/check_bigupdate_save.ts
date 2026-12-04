@@ -64,6 +64,19 @@ m.data.village.folk = [{ id: 3, role: 'CANH_GAC', level: 2, xp: 0, postId: 2 }];
 m.data.village.unlocks = ['U0', 'U1', 'U2', 'U3', 'U9'];
 m.data.village.stored = [{ id: 'GAO', n: 5 }];
 m.data.village.nextId = 4;
+// Farm P1: village co farm day du -> round-trip giu nguyen (normalize idempotent).
+m.data.village.farm = {
+  unlocks: ['N0', 'N1', 'N2'],
+  plots: [{ x: 1000, y: 700, cell: 0, crop: 'LUA', plantedDay: 5, wateredDay: 6 }],
+  coops: [{ kind: 'GA', x: 1000, y: 800, cell: 10, count: 4, fedDay: 6, meals: 0, eggs: 3, hp: 25 }],
+  ponds: [{ x: 1000, y: 900, cell: 20, fish: 'RO', count: 5, stockedDay: 4, fedDay: 6, scaredDay: -1 }],
+  kitchen: { x: 1300, y: 800, cell: 13 },
+  recipes: ['Canh rau'],
+  cooked: ['Canh rau'],
+  dishSellDay: 6,
+  dishSellCount: 2,
+  farmDay: 7,
+};
 m.data.meta.hon = 25;
 m.data.meta.danger = 1;
 m.data.meta.guns = ['SUNG_SAN'];
@@ -374,6 +387,56 @@ assert.equal(m.data.highScore, 120, 'save cu van giu du lieu');
   assert.deepEqual(bad.poiPlots, [{ poi: 'HEALER', x: 1400, y: 760, cell: 7 }], 'loc poiPlots: trung poi + poi la + x vo cuc bi loai');
   const emptyUnlocks = normalizeVillageSave({ level: 1, wood: 0, stone: 0, structures: [], folk: [], stored: [], nextId: 1, unlocks: [] });
   assert.deepEqual(emptyUnlocks.unlocks, [], 'unlocks [] giu key (save da co tinh nang, khong grant lai)');
+}
+
+// --- 8. Farm P1: save cu khong farm -> khong co key; save co farm -> round-trip; du lieu hong -> loc sach
+{
+  // 8a. MetaManager round-trip: farm day du giu nguyen qua save/load.
+  const fullFarm = {
+    unlocks: ['N0', 'N1', 'N2'],
+    plots: [{ x: 1000, y: 700, cell: 0, crop: 'LUA', plantedDay: 5, wateredDay: 6 }],
+    coops: [{ kind: 'GA', x: 1000, y: 800, cell: 10, count: 4, fedDay: 6, meals: 0, eggs: 3, hp: 25 }],
+    ponds: [{ x: 1000, y: 900, cell: 20, fish: 'RO', count: 5, stockedDay: 4, fedDay: 6, scaredDay: -1 }],
+    kitchen: { x: 1300, y: 800, cell: 13 },
+    recipes: ['Canh rau'],
+    cooked: ['Canh rau'],
+    dishSellDay: 6,
+    dishSellCount: 2,
+    farmDay: 7,
+  };
+  store.clear();
+  const mm = new MetaManager();
+  (mm.data.village as unknown as { farm: unknown }).farm = fullFarm;
+  mm.save();
+  const mm2 = new MetaManager();
+  assert.deepEqual(mm2.data.village.farm, fullFarm, 'farm round-trip qua MetaManager phai giu nguyen');
+  assert.deepEqual(normalizeVillageSave(mm2.data.village).farm, fullFarm, 'farm normalize idempotent sau load');
+  // 8b. Save cu (village khong co key farm) -> load ra khong co key farm (farm trong, khong grant).
+  store.clear();
+  store.set(KEY, JSON.stringify({ village: { level: 2, wood: 10, stone: 0, structures: [], folk: [], stored: [], nextId: 1 } }));
+  const mm3 = new MetaManager();
+  assert.ok(!('farm' in mm3.data.village), 'save cu khong farm: load khong them key farm');
+  assert.deepEqual(normalizeVillageSave({ level: 1, wood: 0, stone: 0, structures: [], folk: [], stored: [], nextId: 1 }).farm, undefined, 'normalize village khong farm: farm undefined');
+  // 8c. Farm hong -> loc sach, khong crash (chi tiet day du o check_farm.ts muc 10).
+  const bad = normalizeVillageSave({
+    level: 1, wood: 0, stone: 0, structures: [], folk: [], stored: [], nextId: 1,
+    farm: {
+      unlocks: ['N0', 'XX', 'N0'],
+      plots: [{ x: 1, y: 2, cell: 0, crop: 'LUA', plantedDay: 5, wateredDay: 6 }, { x: 1, y: 2, cell: 0, crop: 'OT', plantedDay: 1, wateredDay: 1 }],
+      coops: [{ kind: 'GA', x: 1, y: 2, cell: 10, count: 99, fedDay: 1, meals: 0, eggs: 0, hp: 99 }],
+      ponds: [{ x: 1, y: 2, cell: 20, fish: 'LOC', count: 9, stockedDay: 1, fedDay: 1, scaredDay: 1 }],
+      kitchen: null, recipes: ['Canh rau', 'Mon la'], cooked: ['Canh rau', 'Mon la'], dishSellDay: -4, dishSellCount: -2, farmDay: -4,
+    },
+  });
+  assert.deepEqual(bad.farm!.unlocks, ['N0'], 'farm hong: unlocks la bi loai');
+  assert.equal(bad.farm!.plots!.length, 1, 'farm hong: trung cell bi loai');
+  assert.equal(bad.farm!.coops![0].count, 6, 'farm hong: so ga kep ve 6');
+  assert.equal(bad.farm!.ponds![0].count, 5, 'farm hong: so ca kep ve 5');
+  assert.deepEqual(bad.farm!.recipes, ['Canh rau'], 'farm hong: mon la bi loai');
+  assert.deepEqual(bad.farm!.cooked, ['Canh rau'], 'farm hong: mon nau la bi loai');
+  assert.equal(bad.farm!.dishSellDay, -1, 'farm hong: dishSellDay am ve -1');
+  assert.equal(bad.farm!.dishSellCount, 0, 'farm hong: dishSellCount am ve 0');
+  assert.equal(bad.farm!.farmDay, 0, 'farm hong: farmDay am ve 0');
 }
 
 console.log('bigupdate_save OK');

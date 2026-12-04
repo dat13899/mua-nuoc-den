@@ -1,10 +1,12 @@
 // Nhờ việc: every morning two villagers ask for a small favour that pulls you into one of the
 // village's systems (the paddies, the fish traps, the tombs, the market, the ducks, the night fight).
 // Finish one before the next dawn and they pay you back.
-import type { UnlockQuestId } from './types';
+import type { FarmUnlockId, UnlockQuestId } from './types';
 
 export type RequestKind = 'HARVEST' | 'FISH' | 'TOMB' | 'MARKET' | 'CRATE' | 'KILLS' | 'DUCKS' | 'STRANGER'
-  | 'TALK' | 'USE' | 'ASSIGN' | 'REPAIR' | 'VISIT' | 'PRAY' | 'PLACE';
+  | 'TALK' | 'USE' | 'ASSIGN' | 'REPAIR' | 'VISIT' | 'PRAY' | 'PLACE'
+  // Farm P5 (plan-nong-trai-day-du.md muc 5): 4 loai quest moi cho chuoi N0-N9.
+  | 'SOW' | 'FEED' | 'COOK' | 'STOCK';
 
 export interface VillageRequest {
   kind: RequestKind;
@@ -18,6 +20,8 @@ export interface VillageRequest {
   chainStep?: number;
   /** Id buoc mo khoa U0..U10 (chi co o quest mo khoa NPC/POI — xong thi mo khoa, khong tra $/XP). */
   unlockId?: UnlockQuestId;
+  /** Id buoc farm N0..N9 (chi co o quest farm — nhu unlockId cua U0..U10). */
+  farmUnlockId?: FarmUnlockId;
 }
 
 /** Dinh nghia 1 buoc chuoi mo khoa NPC/POI (plan npc-poi-mo-dan muc 1). */
@@ -76,6 +80,57 @@ export function unlockQuestReady(def: UnlockQuestDef, ctx: UnlockQuestCtx): bool
   if (def.needs === 'garden' && !ctx.hasGardenOrPaddy) return false;
   if (def.needs === 'damaged' && !ctx.hasDamagedStructure) return false;
   if (def.needs === 'cash' && ctx.cash < 50) return false;
+  return true;
+}
+
+// ------------------------------------------------------------------ Farm P5: chuoi quest N0-N9
+// (plan-nong-trai-day-du.md muc 5.2, ban v2). Co dinh, khong random, khong
+// lap — di het 1 lan la xong; thu tu trong mang = thu tu mo. NGUYEN TAC
+// QUAN TRONG (muc 5.1): thu duoc "mo khoa" mo NGAY KHI NHAN quest (de nguoi
+// choi lam duoc muc tieu — vd N2 giao thi da xay duoc chuong ga + mua duoc
+// ga con; N3 giao thi da dao duoc ao + mua duoc ca ro giong). Game giu viec
+// nay qua farmUnlockOpen() (game.ts), khong phai qua bang nay.
+
+/** Dinh nghia 1 buoc chuoi farm N0..N9 (nhu UnlockQuestDef cua U0..U10). */
+export interface FarmQuestDef {
+  id: FarmUnlockId;
+  /** Ten buoc (hien trong chu noi luc giao quest). */
+  title: string;
+  who: string;
+  text: string;
+  kind: RequestKind;
+  goal: number;
+  /** Dem toi thieu moi giao (0 = ngay dau run). */
+  minNight: number;
+  /** Dieu kien rieng ngoai thu tu chuoi. */
+  needs?: 'cash80';
+  /** N9: xong duoc 1 bua hiem thay vi chi mo khoa (nhu U10). */
+  rewardCharm?: boolean;
+}
+
+export const FARM_QUEST_DEFS: FarmQuestDef[] = [
+  { id: 'N0', title: 'Ruộng lúa đầu tiên', who: 'Cô Ba', text: 'đặt 1 ô ruộng rồi gieo lúa vào đó', kind: 'SOW', goal: 1, minNight: 0 },
+  { id: 'N1', title: 'Rau lên luống', who: 'Cô Ba', text: 'thu hoạch 1 ô rau', kind: 'HARVEST', goal: 1, minNight: 1 },
+  { id: 'N2', title: 'Chuồng gà đầu tiên', who: 'Bà Hai', text: 'dựng chuồng gà, mua 1 gà con ở chợ rồi cho ăn 1 lần', kind: 'FEED', goal: 1, minNight: 2 },
+  { id: 'N3', title: 'Ao cá đầu tiên', who: 'Ông Ba', text: 'đào ao, mua 1 lứa cá rô giống ở chợ rồi thả xuống ao', kind: 'STOCK', goal: 1, minNight: 2 },
+  { id: 'N4', title: 'Bếp nấu', who: 'Bà Ngoại', text: 'dựng bếp nấu rồi nấu 1 món ăn', kind: 'COOK', goal: 1, minNight: 3 },
+  { id: 'N5', title: 'Trâu cày', who: 'Chú Bảy', text: 'dựng chuồng trâu, mua 1 nghé rồi cho ăn đủ 5 bữa (cần $80 mua nghé — bán cá/trứng ở sạp trước)', kind: 'FEED', goal: 5, minNight: 4, needs: 'cash80' },
+  { id: 'N6', title: 'Vịt báo động', who: 'Thằng Tèo', text: 'để vịt kêu báo động 1 lần khi Người Chìm tới gần (3 đêm yên thì tự xong)', kind: 'USE', goal: 1, minNight: 5 },
+  { id: 'N7', title: 'Thêm loài cá', who: 'Ông Ba', text: 'đào ao 2, mua 1 lứa cá tra giống ở chợ rồi thả xuống ao', kind: 'STOCK', goal: 1, minNight: 5 },
+  { id: 'N8', title: 'Cá lóc đồng', who: 'Ông Ba', text: 'thả 5 cá lóc xuống ao 3 rồi nấu 1 món Cá kho ớt hiểm', kind: 'STOCK', goal: 2, minNight: 7 },
+  { id: 'N9', title: 'Trang trại đủ đầy', who: 'Bà Ngoại', text: 'có 4 ô ruộng + 2 chuồng + 2 ao + nấu đủ 5 món farm', kind: 'PLACE', goal: 4, minNight: 1, rewardCharm: true },
+];
+
+/** Buoc farm tiep theo trong chuoi (null neu xong het). */
+export function nextFarmId(unlocks: readonly string[]): FarmUnlockId | null {
+  for (const d of FARM_QUEST_DEFS) if (!unlocks.includes(d.id)) return d.id;
+  return null;
+}
+
+/** Dieu kien giao buoc farm da du (dem + tien mua nghe $80 o N5). */
+export function farmQuestReady(def: FarmQuestDef, night: number, cash: number): boolean {
+  if (night < def.minNight) return false;
+  if (def.needs === 'cash80' && cash < 80) return false;
   return true;
 }
 

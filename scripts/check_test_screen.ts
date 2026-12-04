@@ -1,5 +1,5 @@
 // Self-check: man test (F9 / ?test=1[&spawn=id1,id2]).
-// - Catalog that (import truc tiep): du 4 nhom, id duy nhat + dung scheme,
+// - Catalog that (import truc tiep): du 5 nhom (them farm P2), id duy nhat + dung scheme,
 //   NPC 8 ten x 5 vai, zombie 15 loai + 2 boss, parseSpawnId dung.
 // - game.ts noi F9/?test/?spawn, dung update khi mo, render stage rieng.
 // - input.ts co clearPendingRequests (phim trong man test khong ro ra game).
@@ -15,16 +15,21 @@ const tsSrc = fs.readFileSync(root + 'src/test_screen.ts', 'utf8');
 const gameSrc = fs.readFileSync(root + 'src/game.ts', 'utf8');
 const inputSrc = fs.readFileSync(root + 'src/input.ts', 'utf8');
 
-// 1. Catalog that: >= 100 muc, 4 nhom, id duy nhat, dung scheme.
+// 1. Catalog that: >= 100 muc, 5 nhom, id duy nhat, dung scheme.
 assert.ok(TEST_CATALOG.length >= 100, `catalog phai >= 100 muc (co ${TEST_CATALOG.length})`);
 const ids = TEST_CATALOG.map((i) => i.id);
 assert.strictEqual(new Set(ids).size, ids.length, 'id catalog trung nhau');
 for (const id of ids) {
-  assert.ok(/^(npc|poi|obj|zom)_[a-z0-9_]+$/.test(id), `id sai scheme: ${id}`);
+  assert.ok(/^(npc|poi|obj|zom|farm)_[a-z0-9_]+$/.test(id), `id sai scheme: ${id}`);
 }
-for (const g of ['npc', 'poi', 'vat', 'zom'] as const) {
+for (const g of ['npc', 'poi', 'vat', 'zom', 'farm'] as const) {
   assert.ok(TEST_CATALOG.some((i) => i.group === g), `thieu nhom ${g}`);
 }
+// Farm P2: o trong + 4 cay + giot nuoc (ve qua ham bake that).
+for (const id of ['farm_ruong_trong', 'farm_lua', 'farm_rau', 'farm_cu', 'farm_ot', 'farm_icon_nuoc']) {
+  assert.ok(ids.includes(id), `thieu ${id}`);
+}
+assert.ok((TEST_CATALOG.find((i) => i.id === 'farm_lua')?.frames.length ?? 0) === 3, 'farm_lua phai co 3 frame giai doan');
 // NPC: 8 ten x 5 vai = 40.
 const names = ['anh_sau', 'co_ba', 'bac_tam', 'chi_tu', 'ong_ba', 'ba_hai', 'chu_bay', 'di_ut'];
 const roles = ['canh_gac', 'nong_dan', 'tho', 'buon_ban', 'dan_thuong'];

@@ -3,6 +3,7 @@
 // MetaManager.load() goi normalize* de save cu (thieu 2 khoi) ve mac dinh
 // va save hong (loai la, so am, trung lap) ve gia tri hop le.
 import { FOLK_MAX_XP } from './folk_roles';
+import { normalizeFarmSave } from './farm';
 import { NIGHT_BLESSING_IDS } from './rogue_night';
 import type {
   FolkPlacement,
@@ -233,6 +234,13 @@ export function normalizeVillageSave(raw: unknown): VillageSaveData {
       kept.push({ poi, x: p.x, y: p.y, cell });
     }
     if (kept.length > 0) d.poiPlots = kept;
+  }
+  // Nong trai (plan-nong-trai-day-du.md muc 7.2) — chi gan key khi save da
+  // co farm (theo mau placements/poiPlots). Save cu khong co key -> khong
+  // co key farm (farm trong, khong grant tu dong); save co farm thi
+  // chuan hoa tung truong (id la / trung cell / so am bi loc).
+  if (isRecord(raw.farm)) {
+    d.farm = normalizeFarmSave(raw.farm);
   }
   return d;
 }
