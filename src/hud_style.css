@@ -1308,3 +1308,42 @@ body.quest-open #skills {
     top: 2px;
   }
 }
+
+/* P1-tooltip: bong bong giai thich khi hover icon HUD / vat pham.
+   1 the #hudTooltip duy nhat (ui.ts dieu khien), noi dung lay tu
+   thuoc tinh data-tip cua phan tu duoc hover: dong 1 = tieu de (in dam
+   vang), cac dong sau = giai thich. position:fixed + pointer-events:none
+   de khong che HUD hay chan click; vi tri tinh theo rect cua phan tu
+   hover, tu lat len tren khi sat mep duoi, kep trong viewport. */
+.tooltip {
+  position: fixed;
+  z-index: 9999;
+  max-width: 300px;
+  padding: 8px 11px;
+  background: rgba(20, 16, 8, 0.96);
+  border: 1px solid var(--hud-gold-strong);
+  border-radius: 6px;
+  color: var(--hud-text);
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1.35;
+  letter-spacing: 0.3px;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.6);
+}
+.tooltip.show {
+  opacity: 1;
+  visibility: visible;
+}
+.tooltip .tip-title {
+  display: block;
+  color: var(--hud-gold);
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+.tooltip .tip-line {
+  display: block;
+}
