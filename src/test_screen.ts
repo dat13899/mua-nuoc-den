@@ -13,7 +13,8 @@ import { ZombieType } from './types';
 import type { VillagerRole, EliteAffix, BossVariant, SentryTurret } from './types';
 import type { CampfireProp } from './depth_renderer';
 import { blit, footShadow } from './sprite_kit';
-import { bakeCropKhoai, bakeCropOt, bakeCropRau, bakeCropRice, bakeFieldEmpty, bakeIconWater, bakePenGa, bakePenTrau, bakePenVit } from './farm_sprites';
+import { bakeCropKhoai, bakeCropOt, bakeCropRau, bakeCropRice, bakeFieldEmpty, bakeIconAlert, bakeIconWater, bakePenGa, bakePenTrau, bakePenVit, bakeFishCaLoc, bakeFishCaRo, bakeFishCaTra, bakeFishCaTre, bakePond, pondFishOffset } from './farm_sprites';
+import type { FarmFishId } from './types';
 import * as VP from './village_props';
 import * as PS from './plant_sprites';
 import * as BS from './boat_sprites';
@@ -181,6 +182,32 @@ function girlDraw(): TestItem['draw'] {
   };
 }
 
+// ------------------------------------------------------------------ FARM P4: ao ca
+// Ve dung ham bake that cua game (bakePond + bakeFish*): ho ao 96x96 neo
+// chan (48,90), 5 bong ca alpha 0.7 boi quanh tam ao. Frame 0/1/2 = 3 giai
+// doan lon, frame 3 = ca hoang (boi loan + lan sau + icon "!").
+function farmPondDraw(fish: FarmFishId | null): TestItem['draw'] {
+  return (_api, ctx, x, y, frame, t) => {
+    if (typeof document === 'undefined') return;
+    blit(ctx, bakePond(), x, y, false, 1);
+    if (!fish) return;
+    const stage = Math.min(2, frame) as 0 | 1 | 2;
+    const scared = frame >= 3;
+    const bakeFish = fish === 'RO' ? bakeFishCaRo : fish === 'TRA' ? bakeFishCaTra : fish === 'TRE' ? bakeFishCaTre : bakeFishCaLoc;
+    for (let i = 0; i < 5; i++) {
+      // Cung vi tri nhu trong game (pondFishOffset — tam nuoc y-38).
+      const off = pondFishOffset(i, t, scared);
+      const fx = x + off.dx;
+      const fy = y + off.dy;
+      ctx.save();
+      ctx.globalAlpha = scared ? 0.45 : 0.7;
+      blit(ctx, bakeFish(stage), fx, fy, Math.sin(t * (scared ? 3.2 : 0.8) + i * 2.1) < 0, 1);
+      ctx.restore();
+    }
+    if (scared) blit(ctx, bakeIconAlert(), x, y - 58, false, 1);
+  };
+}
+
 // --------------------------------------------------------------------- Hero
 function heroDraw(): TestItem['draw'] {
   return (api, ctx, x, y, frame) => {
@@ -289,6 +316,18 @@ function buildCatalog(): TestItem[] {
   }));
   out.push(item('poi_gieng', 'poi', 'Giếng', 64, 80, ['idle'], (_a, ctx, x, y) => { VP.drawWell(ctx, x, y, false, false); }));
   out.push(item('poi_lu_nuoc', 'poi', 'Lu nước', 48, 64, ['idle'], (_a, ctx, x, y) => { VP.drawRainJar(ctx, x, y, 1, false, 0); }));
+  // FARM P4 — ao ca nuoi (AO_NUOI): ho ao + 4 loai x 3 giai doan + hoang.
+  // Khac lu ca (poi_lu_nuoc o tren): ao nuoi thit de nau, lu nuoi song de ban.
+  out.push(item('poi_ao_ca_trong', 'poi', 'Ao cá (trống)', 96, 96, ['trống'], farmPondDraw(null)));
+  const FARM_FISH: { id: string; label: string; fish: FarmFishId }[] = [
+    { id: 'ro', label: 'Cá rô', fish: 'RO' },
+    { id: 'tra', label: 'Cá tra', fish: 'TRA' },
+    { id: 'tre', label: 'Cá trê', fish: 'TRE' },
+    { id: 'loc', label: 'Cá lóc', fish: 'LOC' },
+  ];
+  for (const f of FARM_FISH) {
+    out.push(item(`poi_ao_ca_${f.id}`, 'poi', `Ao cá — ${f.label}`, 96, 96, ['cá con', 'cá vừa', 'cá lớn', 'hoảng'], farmPondDraw(f.fish)));
+  }
   out.push(item('poi_da_mai', 'poi', 'Đá mài', 48, 32, ['idle'], (_a, ctx, x, y) => { VP.drawWhetstone(ctx, x, y, true); }));
   out.push(item('poi_den_me', 'poi', 'Đền Mẹ', 64, 80, ['idle'], (_a, ctx, x, y, _f, t) => { VP.drawWaterTemple(ctx, x, y, false, t); }));
   out.push(item('poi_ban_tho', 'poi', 'Bàn thờ', 48, 64, ['idle'], (_a, ctx, x, y, _f, t) => { VP.drawAltar(ctx, x, y, true, t); }));

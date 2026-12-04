@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import {
   advanceFarmDay,
   ANIMAL_BUY_PRICE,
+  CA_RESERVE_FOR_FEED,
   CHICKEN_MEAT_YIELD,
   CROP_DEFS,
   cropUnlocked,
@@ -23,9 +24,13 @@ import {
   FARM_DISH_DEFS,
   FARM_DISH_SELL_ORDER,
   FARM_MARKET_PRICES,
+  FARM_SELL_GOODS,
   FARM_SPRITE_FNS,
   farmerCarePlan,
+  farmSellableCa,
+  feedPond,
   FISH_DEFS,
+  FISH_SEED_STORED_ID,
   fishUnlocked,
   harvestPlot,
   harvestPond,
@@ -37,8 +42,11 @@ import {
   maxPlotsForUnlocks,
   normalizeFarmSave,
   plowPlot,
+  POND_SEED_BATCH,
   pondSlotsForUnlocks,
   recipesUnlocked,
+  seedBatchPrice,
+  stockPond,
   takeCoopEggs,
   totalFarmBuildCost,
   unlockedCrops,
@@ -279,8 +287,8 @@ function mulberry32(a: number) {
   };
 }
 interface SimInv { GAO: number; RAU: number; CU: number; OT: number; CA: number; TRUNG_GA: number; TRUNG_VIT: number }
-function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed?: number }) {
-  const { zombieP, scareP, days = 30, seed = 7 } = opts;
+function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed?: number; fishSell?: 'species' | 'ca10'; reserveCA?: number }) {
+  const { zombieP, scareP, days = 30, seed = 7, fishSell = 'species', reserveCA = 1 } = opts;
   const rnd = mulberry32(seed);
   const PLOT_MIX = ['LUA', 'LUA', 'RAU', 'RAU', 'CU', 'CU', 'OT', 'OT'] as const;
   const POND_MIX = ['RO', 'TRA', 'LOC'] as const;
@@ -293,8 +301,8 @@ function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed
   // nghe 0 bua -> trau cay tu ngay 6.
   farm.coops = farm.coops!.map((c) => (c.kind === 'TRAU' ? { ...c, meals: 0, fedDay: -1 } : { ...c, fedDay: -1 }));
   farm.ponds = farm.ponds!.map((p, i) => ({ ...p, fish: POND_MIX[i] }));
-  const stats = { harvests: 0, eggsGa: 0, eggsVit: 0, fishHarvests: 0, dishes: 0, plotsLost: 0, scares: 0, fishDied: 0, revenue: 0, restock: 0, revCrop: 0, revEgg: 0, revFish: 0, revDish: 0, dishByName: {} as Record<string, number>, harvestByCrop: {} as Record<string, number> };
-  const reserve = { RAU: 2, GAO: 1, CA: 1 };
+  const stats = { harvests: 0, eggsGa: 0, eggsVit: 0, fishHarvests: 0, fishMeat: 0, dishes: 0, plotsLost: 0, scares: 0, fishDied: 0, revenue: 0, restock: 0, revCrop: 0, revEgg: 0, revFish: 0, revDish: 0, dishByName: {} as Record<string, number>, harvestByCrop: {} as Record<string, number> };
+  const reserve = { RAU: 2, GAO: 1, CA: reserveCA };
   let pendingTrample: number[] = [];
   let pendingScare: number[] = [];
   const canUse = (use: Partial<Record<string, number>>) => Object.entries(use).every(([k, n]) => {
@@ -382,8 +390,15 @@ function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed
       const species = pond.fish!;
       const count = pond.count;
       const h = harvestPond(pond, farm.farmDay!)!;
-      const rev = count * FISH_DEFS[species].pricePerFish;
-      cash += rev; stats.revenue += rev; stats.revFish += rev;
+      if (fishSell === 'ca10') {
+        // P4 (game that): thit ca ve kho chung CA, nau mon truoc (mon an
+        // CA theo FARM_DISH_SELL_ORDER), thua moi ban $10/thit o buoi chieu.
+        inv.CA += h.meat;
+        stats.fishMeat += h.meat;
+      } else {
+        const rev = count * FISH_DEFS[species].pricePerFish;
+        cash += rev; stats.revenue += rev; stats.revFish += rev;
+      }
       stats.fishHarvests += count;
       const restockCost = 5 * FISH_DEFS[species].seedPrice;
       cash -= restockCost; stats.restock += restockCost;
@@ -437,7 +452,14 @@ function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed
       if (inv[k] > 0) { cash += inv[k] * FARM_MARKET_PRICES[k]; stats.revenue += inv[k] * FARM_MARKET_PRICES[k]; stats.revEgg += inv[k] * FARM_MARKET_PRICES[k]; inv[k] = 0; }
     }
     const sellCA = Math.max(0, inv.CA - (reserve.CA ?? 0));
-    if (sellCA > 0) { cash += sellCA * FARM_MARKET_PRICES.CA; stats.revenue += sellCA * FARM_MARKET_PRICES.CA; inv.CA -= sellCA; }
+    if (sellCA > 0) {
+      const revCA = sellCA * FARM_MARKET_PRICES.CA;
+      cash += revCA; stats.revenue += revCA;
+      // Ca10: thit ca ban qua CA — doanh thu CA tinh vao ca (bao gom toi da
+      // $10/ngay ca AO_CA bay, khong dang ke so voi thit ao farm).
+      if (fishSell === 'ca10') stats.revFish += revCA;
+      inv.CA -= sellCA;
+    }
     // --- DEM: zombie giam 1 o ngau nhien; ca hoang moi ao ---
     pendingTrample = [];
     if (rnd() < zombieP) {
@@ -747,6 +769,50 @@ function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed
   assert.equal(takeFromStored(stored, 'RAU', 5), 1, 'lay het so RAU con lai');
   assert.equal(stored.some((x) => x.id === 'RAU'), false, 'het RAU thi mat dong kho');
   assert.equal(takeFromStored(stored, 'RAU', 1), 0, 'kho het RAU thi lay duoc 0');
+}
+
+// --- 13. P4: ao ca — giong / tha / cho an / ban sap / chinh sach hon hop ---
+{
+  // 11a. Giong: 1 lua = 5 con, id kho rieng tung loai, gia lua = 5 x gia/con.
+  assert.equal(POND_SEED_BATCH, 5, '1 lua giong = 5 con');
+  assert.deepEqual(
+    [seedBatchPrice('RO'), seedBatchPrice('TRA'), seedBatchPrice('TRE'), seedBatchPrice('LOC')],
+    [40, 50, 60, 75], 'gia lua giong: ro $40 / tra $50 / tre $60 / loc $75',
+  );
+  assert.equal(new Set(Object.values(FISH_SEED_STORED_ID)).size, 4, '4 loai ca co 4 id giong kho rieng');
+  // 11b. Tha giong vao ao trong (thuan): ao da co ca thi khong tha de len.
+  const empty = { x: 0, y: 0, cell: 20, fish: null, count: 0, stockedDay: 0, fedDay: -1, scaredDay: -1 };
+  const stocked = stockPond(empty, 'TRA', 10)!;
+  assert.deepEqual([stocked.fish, stocked.count, stocked.stockedDay, stocked.fedDay], ['TRA', 5, 10, 10], 'tha 5 ca tra, coi nhu da an ngay tha');
+  assert.equal(stockPond(stocked, 'RO', 10), null, 'ao da co ca thi khong tha lua moi de len');
+  // 11c. Cho an (thuan): chua den ky / sang sau hoang thi khong tinh.
+  assert.equal(feedPond({ ...stocked, fedDay: 10 }, 10), null, 'vua tha (fedDay = hom nay) thi chua den ky an');
+  assert.ok(feedPond({ ...stocked, fedDay: 9 }, 10), 'hom sau den ky an thi cho an duoc');
+  assert.equal(feedPond({ ...stocked, fedDay: 9, scaredDay: 10 }, 10), null, 'sang sau khi hoang: cho an khong tinh');
+  // 11d. Menu ban: gia + nguon dung bang; CA chi ban phan tren du tru 6.
+  assert.deepEqual(
+    FARM_SELL_GOODS.map((g) => [g.key, g.price, g.source]),
+    [['GAO', 4, 'stored'], ['RAU', 3, 'stored'], ['CU', 8, 'stored'], ['OT', 5, 'stored'], ['CA', 10, 'stored'], ['TRUNG', 4, 'pantry']],
+    'menu ban sap: GAO $4 / RAU $3 / CU $8 / OT $5 / CA $10 / TRUNG $4',
+  );
+  assert.equal(CA_RESERVE_FOR_FEED, 6, 'du tru CA >= 6 truoc khi ban (P0.3 #5)');
+  assert.equal(farmSellableCa(5), 0, 'CA duoi du tru thi khong ban con nao');
+  assert.equal(farmSellableCa(20), 14, 'CA 20 thi ban duoc 14 (giu lai 6 cho ca an)');
+  // 11e. Sim chinh sach hon hop (P4): thit ca ve kho CA ($10/thit), mon an
+  // CA truoc (toi da 3 mon/ngay), thua moi ban, du tru CA 6. So voi A2
+  // (ban song theo loai): hon hop phai giu duoc ca song (chet doi ~0 nho
+  // CA doi dao) + nau duoc mon ca + thu nhap van trong nguong plan $150/ngay.
+  const mixed = runFarmSim({ zombieP: 0.10, scareP: 0.10, fishSell: 'ca10', reserveCA: CA_RESERVE_FOR_FEED });
+  const a2ref = runFarmSim({ zombieP: 0.10, scareP: 0.10 });
+  console.log(`  sim P4 hon hop (CA $10, du tru 6): $${mixed.perDay.toFixed(1)}/ngay (ca ${mixed.fishHarvests} con -> ${mixed.fishMeat} thit, mon ${mixed.dishes}, chet doi ${mixed.fishDied})`);
+  console.log(`  sim P4 hon hop breakdown: ruong $${mixed.revCrop.toFixed(0)} | trung $${mixed.revEgg.toFixed(0)} | ca $${mixed.revFish.toFixed(0)} - tai tha $${mixed.restock.toFixed(0)} | mon $${mixed.revDish.toFixed(0)} | ton kho $${mixed.invValue.toFixed(0)}`);
+  console.log(`  sim P4 hon hop mon: ${JSON.stringify(mixed.dishByName)} | A2 doi chieu: $${a2ref.perDay.toFixed(1)}/ngay, chet doi ${a2ref.fishDied}`);
+  assert.ok(mixed.fishMeat > 100, `ao farm 30 ngay phai cho >100 thit CA, thay ${mixed.fishMeat}`);
+  assert.ok(mixed.fishDied <= 2, `du tru CA 6 + thit ve kho: ca chet doi phai <= 2 con/30 ngay, thay ${mixed.fishDied}`);
+  assert.ok((mixed.dishByName['Canh chua cá đồng'] ?? 0) + (mixed.dishByName['Cá kho ớt hiểm'] ?? 0) >= 10,
+    `hon hop phai nau duoc mon ca (>=10 mon ca/30 ngay), thay ${JSON.stringify(mixed.dishByName)}`);
+  assert.ok(mixed.perDay >= 90 && mixed.perDay <= 150, `hon hop phai $90-150/ngay (duoi nguong plan $150), thay $${mixed.perDay.toFixed(1)}`);
+  assert.ok(mixed.revFish - mixed.restock > 0, 'ca ban thua sau khi nau van loi (doanh thu > tai tha giong)');
 }
 
 console.log('farm OK');

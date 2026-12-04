@@ -78,7 +78,10 @@ export interface FolkRow {
 
 /** GĐ3: 1 hang POI dat duoc trong bang dan (Ba Tu/Chu Sau/sap). */
 export interface FolkPoiRow {
-  poi: PoiPlotKind;
+  /** POI cu (HEALER/LAMPWRIGHT/STALL); null neu hang nay la thuc the farm. */
+  poi: PoiPlotKind | null;
+  /** FARM P4: hang ao ca thi dat farmKind thay vi poi (mo placeMode 'farm'). */
+  farmKind?: FarmKind;
   name: string;
   status: string;
   placeLabel: string | null;
@@ -107,6 +110,17 @@ export interface FolkPanelData {
   poiRows?: FolkPoiRow[];
   /** P3 farm chan nuoi: chuong dat duoc (ga/vit/trau). */
   farmRows?: FolkFarmRow[];
+}
+
+/** FARM P4: 1 hang trong menu chon chung cua farm (tha giong / ban o sap).
+ *  Dung lai kieu hang .rogue-row cua dialog mo khoa — game truyen getRows
+ *  de render lai so luong sau moi lan bam (nhu rogue dialog). */
+export interface FarmChoiceRow {
+  name: string;
+  desc: string;
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
 }
 
 export interface ArmoryActions {
@@ -293,6 +307,8 @@ export class UIController {
   /** P3 farm chan nuoi: muc chuong trong bang dan co dang gap khong. */
   private folkFarmCollapsed: boolean | null = null;
   private rogueDialog: HTMLDialogElement;
+  /** FARM P4: dialog menu chon chung (tha giong / ban o sap). */
+  private farmDialog: HTMLDialogElement;
   private pauseDialog: HTMLDialogElement;
   private gameOverDialog: HTMLDialogElement;
   private milestoneDialog: HTMLDialogElement;
@@ -459,6 +475,7 @@ export class UIController {
     this.armoryDialog = this.el('armoryDialog') as HTMLDialogElement;
     this.folkDialog = this.el('folkDialog') as HTMLDialogElement;
     this.rogueDialog = this.el('rogueDialog') as HTMLDialogElement;
+    this.farmDialog = this.el('farmDialog') as HTMLDialogElement;
     this.pauseDialog = this.el('pauseDialog') as HTMLDialogElement;
     this.gameOverDialog = this.el('gameOverDialog') as HTMLDialogElement;
     this.milestoneDialog = this.el('milestoneDialog') as HTMLDialogElement;
@@ -504,7 +521,7 @@ export class UIController {
         const r = dialog.getBoundingClientRect();
         return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
       };
-      for (const dlg of [this.armoryDialog, this.folkDialog, this.rogueDialog, this.labDialog, this.codexDialog, this.settingsDialog]) {
+      for (const dlg of [this.armoryDialog, this.folkDialog, this.rogueDialog, this.farmDialog, this.labDialog, this.codexDialog, this.settingsDialog]) {
         let pressedOutside = false;
         dlg.addEventListener('pointerdown', (e) => {
           pressedOutside = isOutside(e, dlg);
@@ -2327,14 +2344,19 @@ export class UIController {
           pb.type = 'button';
           pb.className = 'folk-place-btn' + (p.available ? '' : ' locked');
           pb.textContent = p.available ? 'ĐẶT CHỖ' : '🔒 ĐẶT CHỖ';
-          pb.disabled = !onPlacePoi;
+          pb.disabled = !onPlacePoi && !onPlaceFarm;
           pb.title = p.available ? 'Mở chế độ đặt chỗ trong sân làng (chỉ ban ngày)' : (p.hint ?? 'Chưa mở');
           pb.addEventListener('click', () => {
             if (!p.available) {
               if (p.hint) setFolkHint(p.hint);
               return;
             }
-            onPlacePoi?.(p.poi);
+            // FARM P4: hang ao ca mo placeMode 'farm' thay vi 'poi'.
+            if (p.farmKind) {
+              onPlaceFarm?.(p.farmKind);
+              return;
+            }
+            if (p.poi) onPlacePoi?.(p.poi);
           });
           prow.appendChild(pb);
           sec.appendChild(prow);
@@ -2671,6 +2693,61 @@ export class UIController {
       updateRogueScrollCue();
       requestAnimationFrame(updateRogueScrollCue);
     });
+  }
+
+  /** FARM P4: menu chon chung cho farm (tha giong o ao / ban o sap / chon
+   *  mon o bep — P5 dung lai). Moi hang 1 nut hanh dong; bam xong render
+   *  lai (so luong/gia cap nhat) nhu rogue dialog. Dong dialog thi choi
+   *  tiep (game dang PAUSED luc mo thi ve PLAYING qua onClose). */
+  openFarmChoiceDialog(
+    title: string,
+    subtitle: string,
+    getRows: () => FarmChoiceRow[],
+    onClose?: () => void,
+  ) {
+    const render = () => {
+      this.el('farmTitle').textContent = title;
+      this.el('farmSubtitle').textContent = subtitle;
+      const list = this.el('farmRows');
+      list.innerHTML = '';
+      for (const row of getRows()) {
+        const wrap = document.createElement('div');
+        wrap.className = 'rogue-row';
+        const nm = document.createElement('div');
+        nm.className = 'rogue-name';
+        const b = document.createElement('b');
+        b.textContent = row.name;
+        const small = document.createElement('small');
+        small.textContent = row.desc;
+        nm.appendChild(b);
+        nm.appendChild(small);
+        wrap.appendChild(nm);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'rogue-buy';
+        btn.textContent = row.label;
+        btn.disabled = row.disabled;
+        btn.addEventListener('click', () => {
+          row.onClick();
+          render();
+        });
+        wrap.appendChild(btn);
+        list.appendChild(wrap);
+      }
+    };
+    render();
+    this.el('closeFarmBtn').onclick = () => this.closeDialog(this.farmDialog, 'done');
+    this.farmDialog.onclose = () => {
+      this.farmDialog.returnValue = '';
+      this.focusCanvas();
+      onClose?.();
+    };
+    this.openDialog(this.farmDialog);
+  }
+
+  /** FARM P4: dong menu farm (vd khi het ngay / vao che do dat). */
+  closeFarmDialog(): void {
+    if (this.farmDialog.open) this.closeDialog(this.farmDialog, 'done');
   }
 
   /** Audit5-fix-ui (F#9): doi chuoi seed o lobby thanh so uint32 — rong

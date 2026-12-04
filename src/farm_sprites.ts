@@ -333,6 +333,23 @@ export function bakePond(): Baked {
   });
 }
 
+/** Vi tri bong ca thu i trong ao (offset so voi chan ao — neo bakePond
+ *  (48,90), tam nuoc o y-38, nuoc rong x±38, cao y-59..y-17).
+ *  Ca boi quanh tam nuoc, KHONG xuong day ao (y-14 cu nam duoi nuoc,
+ *  trong nhu ca chet dat bo — sua 2026-12-04 sau khi nhin anh test). */
+export function pondFishOffset(i: number, t: number, scared: boolean): { dx: number; dy: number } {
+  const ang = i * (Math.PI * 2 / 5) + 0.7;
+  const speed = scared ? 3.2 : 0.8;
+  const amp = scared ? 12 : 4;
+  // Xen ke 2 vong (ngoai 20x10 / trong 11x5.5) de 5 con khong chum 1 cuc
+  // o tam ao — dan ca phai doc duoc tung con.
+  const ring = i % 2 === 0 ? 1 : 0.55;
+  return {
+    dx: Math.cos(ang) * 20 * ring + Math.sin(t * speed + i * 2.1) * amp * 0.4,
+    dy: -38 + Math.sin(ang) * 10 * ring + Math.cos(t * speed * 0.7 + i * 1.3) * (amp / 2),
+  };
+}
+
 // ------------------------------------------------------------------ 9. CA
 // Bong ca duoi nuoc, nhin ngang, dau phai. Loai nhan ra bang mau:
 // ro xam xanh, tra trang bac, tre vang nau, loc xanh den.

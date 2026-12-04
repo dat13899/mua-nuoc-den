@@ -892,6 +892,24 @@
       </div>
     </dialog>
 
+    <!-- FARM DIALOG (P4) — menu chon chung cho farm: tha giong / ban o sap.
+         Dung lai kieu hang .rogue-row/.rogue-list cua dialog mo khoa. -->
+    <dialog id="farmDialog" aria-labelledby="farmTitle" closedby="any">
+      <div class="modal-card rogue-card">
+        <div class="modal-header-row">
+          <div>
+            <div class="modal-badge">NÔNG TRẠI</div>
+            <h1 id="farmTitle" class="modal-title">AO CÁ</h1>
+          </div>
+        </div>
+        <p id="farmSubtitle" class="modal-subtitle"></p>
+        <div id="farmRows" class="rogue-list"></div>
+        <div class="modal-actions end">
+          <button type="button" id="closeFarmBtn" class="primary-btn">ĐÓNG [Esc]</button>
+        </div>
+      </div>
+    </dialog>
+
     <!-- PAUSE DIALOG -->
     <dialog id="pauseDialog" aria-labelledby="pauseTitle">
       <div class="modal-card pause-card">
