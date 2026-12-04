@@ -78,7 +78,15 @@ assert.ok(game.includes('private renderCatChip'), 'game co ham ve HUD chip meo')
 assert.ok(game.includes('this.renderCatChip(o);'), 'renderVillageHud ve chip meo duoi chip cho');
 assert.ok(game.includes('this.catMun.resetDay();'), 'binh minh reset so lan tim do');
 assert.ok(plaza.includes('ref.face ?? 1'), 'plaza figure meo ve dung huong mat');
-assert.ok(companion.includes("this.state = 'GUARD'"), 'meo ve kho canh dem (GUARD)');
+assert.ok(game.includes("state === 'GUARD'") || companion.includes("this.state = 'GUARD'"), 'meo ve kho canh dem (GUARD)');
+// Y tuong 9 — E uu tien: meo het viec hom nay (da cho an + da vuot) thi
+// KHONG nuot E nua — E roi xuong cho Muc (tryVillageInteract chay sau
+// tryDeltaInteract). Truoc day meo ngoi yen o kho nen khong sao; gio meo
+// di theo nguoi choi ca ngay, neu van nuot E thi cho khong bao gio duoc
+// vuot nua. Prompt cung chi hien meo khi con viec.
+assert.ok(!game.includes('Mèo Mun no rồi'), 'meo het viec khong nuot E (bo text no roi)');
+assert.ok(!game.includes('Mèo Mun đang lim dim ngủ cạnh kho lúa'), 'meo het viec khong nuot E (bo text lim dim)');
+assert.ok(game.includes('|| this.catPetDay !== this.nightNumber))'), 'prompt meo chi hien khi con viec (cho an hoac vuot)');
 
 // 5. Shop: muc MEO MUN trong tab CHO MUC, co nut mua bang Hon.
 assert.ok(html.includes('<h2 class="rogue-sec">MÈO MUN</h2>'), 'dialog mo khoa co muc MEO MUN');

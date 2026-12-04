@@ -3835,9 +3835,9 @@ export class Game {
         this.catFedDay = this.nightNumber;
         this.sound.playPickup();
         this.particles.spawnFloatingText('Cho mèo Mun ăn 1 con cá — nó no nê, đêm nay canh kho lúa cho, chuột đừng hòng mò vô', cm.x, cm.y - 50, '#f0c060', 11);
-      } else if (this.catFedDay === this.nightNumber) {
-        this.particles.spawnFloatingText('Mèo Mun no rồi, đêm nay nó canh kho lúa — chuột mò vô là bị vồ', cm.x, cm.y - 50, '#c8b890', 11);
-      } else if (this.catPetDay !== this.nightNumber) {
+        return true;
+      }
+      if (this.catPetDay !== this.nightNumber) {
         this.catPetDay = this.nightNumber;
         // Y tuong 9 — An Ui: vuot meo manh hon (-10 so + 5 mau thay vi -5 so).
         const comfort = hasRogueCat(this.meta.data.meta, 'MEO_AN_UI');
@@ -3845,10 +3845,14 @@ export class Game {
         if (comfort) this.player.health = Math.min(this.player.maxHealth, this.player.health + 5);
         this.sound.playPickup();
         this.particles.spawnFloatingText(comfort ? 'Vuốt mèo Mun, nó kêu meo meo, lim dim mắt — bớt 10 sợ + 5 máu' : 'Vuốt mèo Mun, nó kêu meo meo, lim dim mắt — bớt 5 sợ', cm.x, cm.y - 50, '#f0c060', 11);
-      } else {
-        this.particles.spawnFloatingText('Mèo Mun đang lim dim ngủ cạnh kho lúa', cm.x, cm.y - 50, '#c8b890', 11);
+        return true;
       }
-      return true;
+      // Y tuong 9 — meo het viec hom nay (da cho an + da vuot) thi KHONG
+      // nuot E: E roi xuong cho Muc (tryVillageInteract chay sau
+      // tryDeltaInteract) thay vi hien "dang lim dim ngu" roi chan Muc
+      // vinh vien — meo di theo nguoi choi ca ngay nen neu nuot E mai thi
+      // cho khong bao gio duoc vuot nua. Prompt cung chi hien meo khi
+      // con viec (xem promptScreen o duoi).
     }
     // Vòng 36 — nuôi chim cu gáy trong lồng: cho ăn 1 gạo/ngày thì bớt 10 sợ, sáng hôm sau chim hót chào bình minh bớt thêm 5 sợ
     const cug = this.cuGay;
@@ -23819,9 +23823,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.cuGay && !this.dayCycle.isNight && Math.hypot(this.cuGay.x - this.player.x, this.cuGay.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.cuGay.x, this.cuGay.y - 70);
         this.promptScreen = { label: this.cuGay.fedDay === this.nightNumber ? 'CHIM CU GÁY (hôm nay cho ăn rồi — mai chim hót)' : 'CHO CHIM CU GÁY ĂN (1 gạo — bớt 10 sợ, mai chim hót chào bình minh)', x: s.x, y: s.y };
-      } else if (!promptPoi && this.catMun && !this.dayCycle.isNight && Math.hypot(this.catMun.x - this.player.x, this.catMun.y - this.player.y) < 60) {
+      } else if (!promptPoi && this.catMun && !this.dayCycle.isNight && Math.hypot(this.catMun.x - this.player.x, this.catMun.y - this.player.y) < 60 && ((this.catFedDay !== this.nightNumber && this.pantry.CA >= 1) || this.catPetDay !== this.nightNumber)) {
+        // Y tuong 9 — prompt meo chi hien khi con viec (cho an hoac vuot);
+        // het viec thi roi xuong prompt cho Muc (E se vuot cho, khong bi
+        // meo chan) — giong handler o tryDeltaInteract.
         const s = this.camera.worldToScreen(this.catMun.x, this.catMun.y - 70);
-        this.promptScreen = { label: this.catFedDay === this.nightNumber ? 'MÈO MUN (đêm nay canh kho lúa)' : this.pantry.CA >= 1 ? 'CHO MÈO MUN ĂN CÁ (1 cá — đêm nay canh kho lúa)' : this.catPetDay === this.nightNumber ? 'MÈO MUN (đang lim dim ngủ)' : hasRogueCat(this.meta.data.meta, 'MEO_AN_UI') ? 'VUỐT MÈO MUN (bớt 10 sợ + 5 máu)' : 'VUỐT MÈO MUN (bớt 5 sợ)', x: s.x, y: s.y };
+        this.promptScreen = { label: this.catFedDay !== this.nightNumber && this.pantry.CA >= 1 ? 'CHO MÈO MUN ĂN CÁ (1 cá — đêm nay canh kho lúa)' : hasRogueCat(this.meta.data.meta, 'MEO_AN_UI') ? 'VUỐT MÈO MUN (bớt 10 sợ + 5 máu)' : 'VUỐT MÈO MUN (bớt 5 sợ)', x: s.x, y: s.y };
       } else if (!promptPoi && this.granary && !this.dayCycle.isNight && Math.hypot(this.granary.x - this.player.x, this.granary.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.granary.x, this.granary.y - 70);
         this.promptScreen = { label: `GỬI KHO LÚA CHUNG (5 lon gạo, kho đang có ${this.granary.rice}/20)`, x: s.x, y: s.y };
