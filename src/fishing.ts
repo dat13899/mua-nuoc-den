@@ -78,6 +78,8 @@ export class FishingSystem {
   cast: FishingCast | null = null;
   /** Điểm câu cá đêm ở bến: câu ở đầu bến ban đêm thì cá hiếm hơn, thỉnh thoảng dính đồ lạ. */
   private nightSpot = false;
+  /** IDEA-BRIDGE — cau go ra ben xong: cau o ben can nhanh hon + de dinh do la hon. */
+  private bridgeSpot = false;
 
   get isFishing(): boolean {
     return this.cast !== null;
@@ -94,6 +96,7 @@ export class FishingSystem {
   reset(): void {
     this.cast = null;
     this.nightSpot = false;
+    this.bridgeSpot = false;
   }
 
   castSpot(player: Player, delta: DeltaWorld | null): { x: number; y: number } | null {
@@ -109,11 +112,13 @@ export class FishingSystem {
 
   /** Drop the line at a spot found by castSpot. `atPier` marks a night pier cast.
    *  Y tuong 2 (mua): mua to (rainLevel > 0,3) ca can nhanh hon — thoi gian
-   *  cho can x0,7 (trung binh 4s -> 2,8s). */
-  startCast(spot: { x: number; y: number }, atPier: boolean, isNight: boolean, rainLevel = 0): void {
-    const biteMul = rainLevel > 0.3 ? 0.7 : 1;
+   *  cho can x0,7 (trung binh 4s -> 2,8s). IDEA-BRIDGE: cau xong thi cau o
+   *  ben can nhanh them x0,7 nua (ke ca ban ngay). */
+  startCast(spot: { x: number; y: number }, atPier: boolean, isNight: boolean, rainLevel = 0, bridgeDone = false): void {
+    const biteMul = (rainLevel > 0.3 ? 0.7 : 1) * (bridgeDone && atPier ? 0.7 : 1);
     this.cast = { x: Math.round(spot.x / 2) * 2, y: Math.round(spot.y / 2) * 2, t: 0, biteAt: (2 + Math.random() * 4) * biteMul, bite: false, reel: false, reelHits: 0, reelT: 0 };
     this.nightSpot = isNight && atPier;
+    this.bridgeSpot = bridgeDone && atPier;
   }
 
   reelIn(ctx: FishingCtx): void {
@@ -147,9 +152,12 @@ export class FishingSystem {
     const r = Math.random();
     ctx.sound.playPickup();
     if (this.nightSpot && ctx.isNight) {
-      // Điểm câu đêm ở bến: cá hiếm đáng tiền hơn, thỉnh thoảng dính đồ lạ
+      // Điểm câu đêm ở bến: cá hiếm đáng tiền hơn, thỉnh thoảng dính đồ lạ.
+      // IDEA-BRIDGE: cầu xong thì dễ dính đồ lạ hơn (15% -> 25%).
+      const charmChance = this.bridgeSpot ? 0.25 : 0.15;
       this.nightSpot = false;
-      if (r < 0.15) ctx.giveCharm('Câu đêm ở bến dính một thứ lạ');
+      this.bridgeSpot = false;
+      if (r < charmChance) ctx.giveCharm('Câu đêm ở bến dính một thứ lạ');
       else if (r < 0.3) {
         // Huong C phase 3: dan chung — tong nua bang moi sung, cong 1 lan.
         const fishAmmo = ctx.player.weapons.reduce((s, w) => s + Math.max(4, Math.round(w.config.magazineSize / 2)), 0);
@@ -233,6 +241,7 @@ export class FishingSystem {
     if (moving || ctx.player.isDead) {
       this.cast = null;
       this.nightSpot = false;
+      this.bridgeSpot = false;
       return;
     }
     f.t += dt;

@@ -38,6 +38,7 @@ import {
   type FarmPond,
   type FarmSaveData,
   type FarmUnlockId,
+  type BridgeQuestId,
 } from './types';
 import { cellProblem, clampToRect, computePlacementBonuses, enumeratePlazaCells, nearestCell, nearestCellAny, placeBonusFor, type BonusAnchors, type PlacementBonusResult, type PlazaCell } from './plaza_grid';
 import { Bullet } from './bullet';
@@ -212,7 +213,8 @@ import { renderNest as renderWaspNest, renderSwarm, type Nest as WaspNest, type 
 import { MELEE, MELEE_ORDER, renderSwing, type MeleeId } from './melee';
 import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
 import { placeVillagers, updateVillagers, drawPerson, drawPersonReflection, drawKidSprite, drawMilitiaSprite, makeLook, newVillager, setCrowdSheet, type Villager, type Door, type Job } from './villagers';
-import { rollRequests, UNLOCK_QUEST_DEFS, nextUnlockId, unlockQuestReady, FARM_QUEST_DEFS, nextFarmId, farmQuestReady, type UnlockQuestCtx, type VillageRequest, type RequestKind } from './requests';
+import { rollRequests, UNLOCK_QUEST_DEFS, nextUnlockId, unlockQuestReady, FARM_QUEST_DEFS, nextFarmId, farmQuestReady, BRIDGE_QUEST_DEFS, nextBridgeId, bridgeQuestReady, type UnlockQuestCtx, type VillageRequest, type RequestKind } from './requests';
+import { BRIDGE_DECK_COST, BRIDGE_FRAME_COST, bridgePierStart, drawBridgeOverlay, type BridgeStage } from './bridge';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
 import { gatherMarket, gatherMerchantBoat, isMerchantNight, renderMarketBoat, renderMarketBoatReflection, MARKET_GOODS, type MarketBoat } from './market';
 // P3 farm chan nuoi: logic chuong (farm_livestock.ts). Logic thuan farm.ts
@@ -2132,7 +2134,7 @@ export class Game {
       // IDEA-MERCHANT — thuong nhan lang thang: dem chia het cho 3, ghe
       // rieng neo gan ben (khong chen vao hang ghe cho ram), ban hang hiem
       // chi dem nay, sang ra ghe di (dawnRebuild thay market bang cho sang).
-      if (isMerchantNight(this.nightNumber)) {
+      if (isMerchantNight(this.nightNumber, this.bridgeDone())) {
         const pier = delta.layout.boardwalks[0];
         const anchor = pier ? { x: pier.x + pier.w / 2, y: pier.y + pier.h / 2 } : delta.village;
         const boat = gatherMerchantBoat(anchor, (x, y) => delta.depthAt(x, y) > 0.08, delta.worldW, delta.worldH, this.market);
@@ -2344,7 +2346,7 @@ export class Game {
     }
     // IDEA-MERCHANT — bao truoc buoi chieu: dem nay (nightNumber + 1, chua
     // tang o hoang hon) thuong nhan ghe ben, de nguoi choi kip chuan bi $/Hon.
-    if (crossed(0.4) && isMerchantNight(this.nightNumber + 1)) {
+    if (crossed(0.4) && isMerchantNight(this.nightNumber + 1, this.bridgeDone())) {
       this.ui.showEventBanner('🛶 Nghe nói đêm nay có thương hồ ghé bến bán hàng hiếm — đá mài khung, hạt giống bí đỏ, thuốc tiên. Chuẩn bị tiền với Hồn đi, sáng ra ghe đi mất.', 6000);
     }
     if (crossed(0.4) && (this.nightOmens.foreEvent === 'TRANG_MAU' || this.nightOmens.foreEvent === 'TRIEU_CUONG')) {
@@ -3085,12 +3087,17 @@ export class Game {
       const activeUnlock = this.requests.find((r) => r.unlockId && !r.done);
       // Farm P5: giu lai quest farm dang lam nhu quest U (khong reset theo ngay).
       const activeFarm = this.requests.find((r) => r.farmUnlockId && !r.done);
+      // IDEA-BRIDGE: giu lai quest cau dang lam nhu quest U/N.
+      const activeBridge = this.requests.find((r) => r.bridgeUnlockId && !r.done);
       this.requests = rollRequests((k) => this.requestAvailable(k), { night: this.nightNumber, chainStep: this.requestChainStep, chainRound: this.requestChainRound });
       if (activeFarm) this.requests.unshift(activeFarm);
+      if (activeBridge) this.requests.unshift(activeBridge);
       if (activeUnlock) this.requests.unshift(activeUnlock);
       this.issueUnlockQuest();
       this.issueFarmQuest();
-      const dailyFirst = this.requests.find((r) => !r.unlockId && !r.farmUnlockId);
+      this.issueBridgeQuest();
+      this.refreshBridgeWoodProgress();
+      const dailyFirst = this.requests.find((r) => !r.unlockId && !r.farmUnlockId && !r.bridgeUnlockId);
       if (dailyFirst) this.particles.spawnFloatingText(`${dailyFirst.who} nhờ: ${dailyFirst.text}`, this.player.x, this.player.y - 90, '#f0d8a0', 11);
       if (this.pen) {
         const pen = this.pen;
@@ -3114,7 +3121,7 @@ export class Game {
       }
       if (this.nightMarketNight === this.nightNumber && this.market.length) this.ui.showEventBanner('🌕 Ghe chợ phiên rằm rời bến khi trời hửng sáng. Hẹn trăng rằm sau.', 4000);
       // IDEA-MERCHANT — thuong nhan roi di luc sang (truoc khi cho sang thay market).
-      if (this.merchantNight === this.nightNumber && this.market.some((b) => b.kind === 'THUONG_NHAN')) this.ui.showEventBanner('🛶 Thương hồ Chú Tư nhổ neo đi khi trời hửng sáng. Hẹn đêm chia hết cho 3 sau.', 4000);
+      if (this.merchantNight === this.nightNumber && this.market.some((b) => b.kind === 'THUONG_NHAN')) this.ui.showEventBanner(`🛶 Thương hồ Chú Tư nhổ neo đi khi trời hửng sáng. Hẹn ${this.bridgeDone() ? '2 đêm' : 'đêm chia hết cho 3'} sau.`, 4000);
       // Chợ phiên buổi sáng: cứ ngày chẵn (ngày 2, 4, 6...) chợ nổi có thêm 2 ghe hàng hiếm, hết buổi sáng là hết
       const fairDay = (this.nightNumber + 1) % 2 === 0;
       // Vong 6 — cho noi buoi sang: 2 ghe ca tuoi neo gan dau cau ben, ban ca tuoi $5
@@ -4071,6 +4078,8 @@ export class Game {
         this.village.res.TRE += 2;
         this.meta.data.village.wood += 1;
         this.meta.save();
+        // IDEA-BRIDGE: go tang thi cap nhat tien do C1.
+        this.refreshBridgeWoodProgress();
         this.sound.playPickup();
         if (Math.random() < 0.2) {
           this.player.takeDamage(5);
@@ -7235,6 +7244,8 @@ export class Game {
       this.issueUnlockQuest();
       // Farm P5: giao quest farm dau tien (N0) ngay khi vao lang (nhu U0).
       this.issueFarmQuest();
+      // IDEA-BRIDGE: giao quest cau dau tien (C0) ngay khi vao lang (nhu U0/N0) — C0 minNight 1 nen doi toi binh minh dau.
+      this.issueBridgeQuest();
       this.narrator.reset();
       this.nightKillsTold = 0;
       this.narrator.say('START', true);
@@ -8095,6 +8106,9 @@ export class Game {
       f.postId = posts[0].id;
       // NPC/POI P3: giao Canh gac xong quest U3.
       this.bumpRequest('ASSIGN');
+    } else if (role === 'THO') {
+      // IDEA-BRIDGE: giao Tho sua xong quest C2 (can mo vai tro qua U5 truoc).
+      this.bumpRequest('ASSIGN', 1, undefined, undefined, 'C2');
     } else if (role === 'NONG_DAN') {
       const posts = availableGardenPosts(v.structures, v.folk);
       if (posts.length) f.postId = posts[0].id;
@@ -8473,6 +8487,102 @@ export class Game {
       // chi de switch du exhaustive theo FarmUnlockId.
       case 'NBI': return 'Hạt giống bí đỏ — trồng được BÍ ĐỎ (mua ở thương nhân lang thang)';
     }
+  }
+
+  // ------------------------------------------------------- IDEA-BRIDGE: chuoi quest C0-C4
+  // Xay lai cau go ra ben (boardwalk[0]). Giong chuoi U0-U10 (P3) va N0-N9
+  // (P5) nhung luu id da xong vao village.bridgeUnlocks + giai doan cau vao
+  // village.bridgeStage (giu qua run, nhu structures/folk).
+  private grantBridgeUnlock(id: BridgeQuestId): void {
+    const v = this.meta.data.village;
+    v.bridgeUnlocks ??= [];
+    if (!v.bridgeUnlocks.includes(id)) {
+      v.bridgeUnlocks.push(id);
+      this.meta.save();
+    }
+  }
+  /** Quest cau dang lam (chua xong), undefined neu khong co. */
+  private activeBridgeQuest(): VillageRequest | undefined {
+    return this.requests.find((r) => r.bridgeUnlockId && !r.done);
+  }
+  /** Buoc cau hien tai (chua xong), null neu xong het chuoi. */
+  private currentBridgeId(): BridgeQuestId | null {
+    return nextBridgeId(this.meta.data.village.bridgeUnlocks ?? []);
+  }
+  /** Giai doan cau hien tai: 0 = gay, 1 = khung, 2 = xong. */
+  private bridgeStage(): BridgeStage {
+    return this.meta.data.village.bridgeStage ?? 0;
+  }
+  private setBridgeStage(stage: BridgeStage): void {
+    this.meta.data.village.bridgeStage = stage;
+    this.meta.save();
+  }
+  /** Cau da xay xong chua (mo loi ich: thuong nhan ghe thuong hon + cau dem o ben tot hon). */
+  private bridgeDone(): boolean {
+    return this.bridgeStage() === 2;
+  }
+  /** Tien do C1 theo go hien co trong kho lang. */
+  private bridgeWoodNow(): number {
+    return this.meta.data.village.wood;
+  }
+  /** Cap nhat tien do C1 (goi sau moi lan go thay doi + luc binh minh — nhu refreshUnlockPlaceProgress cho U10). */
+  private refreshBridgeWoodProgress(): void {
+    const c1 = this.requests.find((r) => r.bridgeUnlockId === 'C1' && !r.done);
+    if (!c1) return;
+    c1.progress = Math.min(c1.goal, this.bridgeWoodNow());
+    if (c1.progress >= c1.goal) this.completeBridgeQuest(c1);
+  }
+  /** Giao buoc cau ke tiep (1 quest dang lam toi da; buoc tu xong thi grant ngay roi xet buoc sau). */
+  private issueBridgeQuest(): void {
+    if (this.activeBridgeQuest()) return;
+    const id = this.currentBridgeId();
+    if (!id) return;
+    const def = BRIDGE_QUEST_DEFS.find((d) => d.id === id);
+    if (!def) return;
+    if (!bridgeQuestReady(def, this.nightNumber, this.roleUnlocked('THO'))) return;
+    const progress = def.id === 'C1' ? this.bridgeWoodNow() : 0;
+    const req: VillageRequest = { kind: def.kind, who: def.who, text: def.text, goal: def.goal, progress, reward: { cash: 0, charm: id === 'C4' }, done: false, bridgeUnlockId: id };
+    if (progress >= def.goal) {
+      // Da du go truoc khi giao C1 -> xong ngay (nhu U10/N9).
+      this.completeBridgeQuest(req);
+      return;
+    }
+    this.requests.unshift(req);
+    this.particles.spawnFloatingText(`🌉 Cầu ra bến: ${def.title} — ${def.who} nhờ ${def.text}`, this.player.x, this.player.y - 90, '#ffd27a', 12);
+  }
+  /** Xong 1 quest cau: mo khoa + thong bao (khong $/XP/viec tot nhu nho viec le; C4 tang 1 bua hiem nhu U10/N9). */
+  private completeBridgeQuest(r: VillageRequest): void {
+    r.done = true;
+    if (!r.bridgeUnlockId) return;
+    this.grantBridgeUnlock(r.bridgeUnlockId);
+    this.sound.playAchievement();
+    this.ui.showEventBanner(`🌉 Cầu ra bến: ${this.bridgeRewardText(r.bridgeUnlockId)}${r.reward.charm ? ' + 1 bùa hiếm' : ''}`, 5000);
+    if (r.reward.charm) this.giveCharm(`${r.who} tặng`);
+  }
+  private bridgeRewardText(id: BridgeQuestId): string {
+    switch (id) {
+      case 'C0': return 'Cầu gãy ra bến — Ông Ba kể cầu gãy từ đợt nước đen dâng';
+      case 'C1': return 'Gom gỗ làm cầu — đủ 20 gỗ trong kho làng rồi';
+      case 'C2': return 'Nhờ thợ sửa — đã có Thợ sửa lo phần khung cầu';
+      case 'C3': return 'Dựng khung cầu — khung cầu đã đứng, còn lợp mặt cầu';
+      case 'C4': return 'Lợp mặt cầu — cầu gỗ ra bến đã lành! Chú Tư ghé 2 đêm 1 lần, câu đêm ở bến cắn nhanh hơn + dễ dính đồ lạ';
+    }
+  }
+  /** Cau go ra ben (boardwalk[0]) + dau cau phia lang (cho dat bien bao + diem E xay). */
+  private bridgePier(): { x: number; y: number; w: number; h: number } | null {
+    return this.terrain.delta?.layout.boardwalks[0] ?? null;
+  }
+  private bridgeSitePos(): { x: number; y: number } | null {
+    const pier = this.bridgePier();
+    if (!pier) return null;
+    const v = this.terrain.delta!.village;
+    return bridgePierStart(pier, v);
+  }
+  /** Dung gan dau cau (trong 70) — cho prompt + E xay cau. */
+  private nearBridgeSite(): boolean {
+    const s = this.bridgeSitePos();
+    if (!s) return false;
+    return Math.hypot(s.x - this.player.x, s.y - this.player.y) < 70;
   }
 
   /** Cap nhat tien do U10 theo so thuc the da dat (goi sau moi lan dat). */
@@ -11828,6 +11938,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.storyDay = this.nightNumber;
       // NPC/POI P3: nghe ke ben bep lua xong quest U0.
       this.bumpRequest('TALK');
+      // IDEA-BRIDGE: nghe ke ben bep lua xong quest C0 (Ong Ba ke chuyen cau gay) — rieng id, khong cong nham vao U0.
+      this.bumpRequest('TALK', 1, undefined, undefined, 'C0');
       this.fear = Math.max(0, this.fear - 25);
       const omenLabel: Record<string, string> = { NONE: 'trời yên, sông lặng', SUONG: 'SƯƠNG MÙ — sương trắng xóa bờ sông', TRANG_MAU: 'TRĂNG MÁU — chúng kéo lên đông gấp bội', TRIEU_CUONG: 'TRIỀU CƯỜNG — nước tràn vô tới sân', GIONG: 'GIÔNG SÉT — sấm sét đầy trời', KHONG_TRANG: 'KHÔNG TRĂNG — tối đen như mực', TRANG_RAM: 'TRĂNG RẰM — sáng vằng vặc, núp bụi cũng không qua mắt tụi nó' };
       const story = ['Ngày xưa, bà ngoại tui kể: nước đen lên là ma trơi bay thành hàng, ai đi theo mà không cầm đèn thì về không được.', 'Ông Sáu kể hồi trẻ đi ghe đêm, nghe tiếng ai gọi tên mình dưới sông — không trả lời thì sống, trả lời thì chìm.', 'Bà Tư kể đêm trăng máu, cả làng phải đốt đuốc quanh sân, không thì Người Chìm bò vô tới cửa.'][Math.floor(Math.random() * 3)];
@@ -11846,6 +11958,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.village.res.TRE += 2;
         this.meta.data.village.wood += 1;
         this.meta.save();
+        // IDEA-BRIDGE: go tang thi cap nhat tien do C1.
+        this.refreshBridgeWoodProgress();
         this.sound.playPickup();
         this.particles.spawnFloatingText('Chặt mấy sợi rễ đa: +2 tre + 1 gỗ (khấn xin ông đa trước)', p.x, p.y - 40, '#e8d07a', 11);
       }
@@ -11860,6 +11974,42 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.raftT = 50;
       this.sound.playMinePlace();
       this.particles.spawnFloatingText('Đốn mấy thân chuối kết bè: thả trôi qua sông được chừng một lát', p.x, p.y - 50, '#c8d090', 12);
+      return true;
+    }
+    // IDEA-BRIDGE — xay cau go ra ben: ban ngay, dung gan dau cau (khac dau
+    // ben atPierEnd — cho dong ghe/va xuong/cho do), chi khi quest C3/C4 dang lam.
+    if (this.nearBridgeSite() && !this.dayCycle.isNight) {
+      const cq = this.activeBridgeQuest();
+      if (cq?.bridgeUnlockId === 'C3' || cq?.bridgeUnlockId === 'C4') {
+        const cost = cq.bridgeUnlockId === 'C3' ? BRIDGE_FRAME_COST : BRIDGE_DECK_COST;
+        const v = this.meta.data.village;
+        if (this.player.cash < cost.cash || v.wood < cost.wood) {
+          this.particles.spawnFloatingText(
+            `${cq.bridgeUnlockId === 'C3' ? 'Dựng khung cầu' : 'Lợp mặt cầu'} cần $${cost.cash} + ${cost.wood} gỗ (đang có $${this.player.cash} + ${v.wood} gỗ)`,
+            p.x, p.y - 60, '#f87171', 12);
+        } else {
+          this.player.cash -= cost.cash;
+          v.wood -= cost.wood;
+          this.meta.save();
+          this.setBridgeStage(cq.bridgeUnlockId === 'C3' ? 1 : 2);
+          this.sound.playMinePlace();
+          this.particles.spawnFloatingText(
+            cq.bridgeUnlockId === 'C3'
+              ? `Dựng xong khung cầu! (-$${cost.cash}, -${cost.wood} gỗ) — còn lợp mặt cầu nữa là xong`
+              : `Lợp xong mặt cầu! (-$${cost.cash}, -${cost.wood} gỗ) — cầu gỗ ra bến đã lành`,
+            p.x, p.y - 60, '#e8d07a', 12);
+          this.bumpRequest('BUILD', 1, undefined, undefined, cq.bridgeUnlockId);
+        }
+        return true;
+      }
+      if (!this.bridgeDone()) {
+        const cur = this.currentBridgeId();
+        this.particles.spawnFloatingText(
+          cur ? `Cầu gãy — làm quest ${cur} trước đã (xem bảng nhờ việc)` : 'Cầu gãy — nghe Ông Ba kể chuyện bên bếp lửa trước đã',
+          p.x, p.y - 60, '#c8b890', 12);
+        return true;
+      }
+      this.particles.spawnFloatingText('Cầu gỗ ra bến đã lành — đi lại chắc chân, ghe thương nhân ghé thường hơn', p.x, p.y - 60, '#c8b890', 12);
       return true;
     }
     // Vong 19 — va xuong ben do: xuong bi niu thung thi sang sau E va 1 tre moi cho do duoc
@@ -12075,6 +12225,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         // GĐ7: bó gỗ +5 -> +8 (gỗ là nút thắt: tháp cần 15 gỗ + lên cấp 2)
         this.meta.data.village.wood += 8;
         this.meta.save();
+        // IDEA-BRIDGE: go tang thi cap nhat tien do C1.
+        this.refreshBridgeWoodProgress();
       } else if (mb.kind === 'DA') {
         this.meta.data.village.stone += 5;
         this.meta.save();
@@ -12316,7 +12468,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     const spot = this.fishing.castSpot(this.player, this.terrain.delta);
     if (spot) {
-      this.fishing.startCast(spot, this.atPierEnd(), this.dayCycle.isNight, this.weather.intensity);
+      this.fishing.startCast(spot, this.atPierEnd(), this.dayCycle.isNight, this.weather.intensity, this.bridgeDone());
       this.sound.playReload();
       return true;
     }
@@ -14957,6 +15109,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
     }
     this.renderMonkeyBridges(ctx);
+    // IDEA-BRIDGE — ve trang thai cau go ra ben len boardwalk[0] (gay/khung/xong).
+    const dBridge = this.terrain.delta;
+    if (dBridge && dBridge.layout.boardwalks[0]) {
+      const pier = dBridge.layout.boardwalks[0];
+      if (this.camera.isVisible(pier.x + pier.w / 2, pier.y + pier.h / 2, Math.max(pier.w, pier.h))) {
+        drawBridgeOverlay(ctx, pier, dBridge.village, this.bridgeStage(), this.runClock, this.dayCycle.isNight);
+      }
+    }
     if (this.riverNet && this.camera.isVisible(this.riverNet.x, this.riverNet.y, 80)) TR.drawRiverNet(ctx, this.riverNet.x, this.riverNet.y);
     if (this.fishTrap && this.camera.isVisible(this.fishTrap.x, this.fishTrap.y, 80)) TR.drawFishTrap(ctx, this.fishTrap.x, this.fishTrap.y, true);
     for (const t of this.mudTraps) if (this.camera.isVisible(t.x, t.y, 80)) TR.drawFishTrap(ctx, t.x, t.y, true);
@@ -16618,7 +16778,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** Something a villager asked for just happened */
-  private bumpRequest(k: RequestKind, n = 1, onlyUnlock?: UnlockQuestId, onlyFarm?: FarmUnlockId) {
+  private bumpRequest(k: RequestKind, n = 1, onlyUnlock?: UnlockQuestId, onlyFarm?: FarmUnlockId, onlyBridge?: BridgeQuestId) {
     for (const r of this.requests) {
       if (r.done) continue;
       // Farm P5: quest farm chi dem khi goi dung id (onlyFarm) — dem theo
@@ -16627,6 +16787,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // farmUnlockId, khong theo kind (N8 co 2 muc tieu STOCK + COOK).
       if (r.farmUnlockId) {
         if (!onlyFarm || r.farmUnlockId !== onlyFarm) continue;
+      } else if (r.bridgeUnlockId) {
+        // IDEA-BRIDGE: quest cau chi dem khi goi dung id (onlyBridge) — dem
+        // theo kind tho se cong nham (vd TALK o bep lua cong ca U0 lan C0).
+        if (!onlyBridge || r.bridgeUnlockId !== onlyBridge) continue;
       } else {
         if (r.kind !== k) continue;
         // NPC/POI P3: chi dem cho quest mo khoa chi dinh (U1 gieng vs U2 da mai, U7 Ba Tu vs U8 Chu Sau).
@@ -16637,6 +16801,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // Farm P5: quest farm khong tra $/XP/viec tot nhu nho viec le.
       if (r.farmUnlockId) {
         this.completeFarmQuest(r);
+        continue;
+      }
+      // IDEA-BRIDGE: quest cau khong tra $/XP/viec tot nhu nho viec le.
+      if (r.bridgeUnlockId) {
+        this.completeBridgeQuest(r);
         continue;
       }
       // NPC/POI P3: quest mo khoa khong tra $/XP/viec tot nhu nho viec le.
@@ -22954,6 +23123,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       } else if (!promptPoi && this.bridgeSite && !this.bridgeBuilt && !this.dayCycle.isNight && Math.hypot(this.bridgeSite.x - this.player.x, this.bridgeSite.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.bridgeSite.x, this.bridgeSite.y - 70);
         this.promptScreen = { label: `GÓP TRE DỰNG CẦU KHỈ RA BÃI BỒI (1 tre, đã góp ${this.bridgeFund}/6)`, x: s.x, y: s.y };
+      } else if (!promptPoi && this.nearBridgeSite() && !this.dayCycle.isNight) {
+        // IDEA-BRIDGE — prompt xay cau go ra ben (dau cau phia lang).
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        const cq = this.activeBridgeQuest();
+        let label: string;
+        if (this.bridgeDone()) label = 'CẦU GỖ RA BẾN ĐÃ LÀNH';
+        else if (cq?.bridgeUnlockId === 'C3') label = this.player.cash >= BRIDGE_FRAME_COST.cash && this.meta.data.village.wood >= BRIDGE_FRAME_COST.wood ? `DỰNG KHUNG CẦU ($${BRIDGE_FRAME_COST.cash} + ${BRIDGE_FRAME_COST.wood} GỖ)` : `DỰNG KHUNG CẦU (CẦN $${BRIDGE_FRAME_COST.cash} + ${BRIDGE_FRAME_COST.wood} GỖ)`;
+        else if (cq?.bridgeUnlockId === 'C4') label = this.player.cash >= BRIDGE_DECK_COST.cash && this.meta.data.village.wood >= BRIDGE_DECK_COST.wood ? `LỢP MẶT CẦU ($${BRIDGE_DECK_COST.cash} + ${BRIDGE_DECK_COST.wood} GỖ)` : `LỢP MẶT CẦU (CẦN $${BRIDGE_DECK_COST.cash} + ${BRIDGE_DECK_COST.wood} GỖ)`;
+        else label = this.currentBridgeId() ? `CẦU GÃY — LÀM QUEST ${this.currentBridgeId()} TRƯỚC ĐÃ` : 'CẦU GÃY';
+        this.promptScreen = { label, x: s.x, y: s.y };
       } else if (!promptPoi && this.temple && !this.dayCycle.isNight && Math.hypot(this.temple.x - this.player.x, this.temple.y - this.player.y) < 60) {
         const s = this.camera.worldToScreen(this.temple.x, this.temple.y - 70);
         this.promptScreen = { label: this.calmNight === this.nightNumber + 1 ? 'ĐÃ CÚNG MẸ NƯỚC ĐEN' : `CÚNG MẸ NƯỚC ĐEN — XIN NƯỚC LẶNG (3 CÔNG ĐỨC, ĐANG CÓ ${this.deeds})`, x: s.x, y: s.y };

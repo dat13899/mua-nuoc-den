@@ -1,12 +1,15 @@
 // Nhờ việc: every morning two villagers ask for a small favour that pulls you into one of the
 // village's systems (the paddies, the fish traps, the tombs, the market, the ducks, the night fight).
 // Finish one before the next dawn and they pay you back.
-import type { FarmUnlockId, UnlockQuestId } from './types';
+import type { BridgeQuestId, FarmUnlockId, UnlockQuestId } from './types';
+import { BRIDGE_WOOD_GOAL } from './bridge';
 
 export type RequestKind = 'HARVEST' | 'FISH' | 'TOMB' | 'MARKET' | 'CRATE' | 'KILLS' | 'DUCKS' | 'STRANGER'
   | 'TALK' | 'USE' | 'ASSIGN' | 'REPAIR' | 'VISIT' | 'PRAY' | 'PLACE'
   // Farm P5 (plan-nong-trai-day-du.md muc 5): 4 loai quest moi cho chuoi N0-N9.
-  | 'SOW' | 'FEED' | 'COOK' | 'STOCK';
+  | 'SOW' | 'FEED' | 'COOK' | 'STOCK'
+  // IDEA-BRIDGE: 2 loai quest moi cho chuoi C0-C4 (gom go + xay cau).
+  | 'GATHER' | 'BUILD';
 
 export interface VillageRequest {
   kind: RequestKind;
@@ -22,6 +25,8 @@ export interface VillageRequest {
   unlockId?: UnlockQuestId;
   /** Id buoc farm N0..N9 (chi co o quest farm — nhu unlockId cua U0..U10). */
   farmUnlockId?: FarmUnlockId;
+  /** Id buoc cau C0..C4 (chi co o quest cau — nhu farmUnlockId cua N0..N9). */
+  bridgeUnlockId?: BridgeQuestId;
 }
 
 /** Dinh nghia 1 buoc chuoi mo khoa NPC/POI (plan npc-poi-mo-dan muc 1). */
@@ -131,6 +136,52 @@ export function nextFarmId(unlocks: readonly string[]): FarmUnlockId | null {
 export function farmQuestReady(def: FarmQuestDef, night: number, cash: number): boolean {
   if (night < def.minNight) return false;
   if (def.needs === 'cash80' && cash < 80) return false;
+  return true;
+}
+
+// ------------------------------------------------------------------ IDEA-BRIDGE: chuoi quest C0-C4
+// Xay lai cau go ra ben (cau go bac tu lang ra ben song, gay tu dot nuoc den
+// dang). Co dinh, khong random, khong lap — di het 1 lan la xong; thu tu
+// trong mang = thu tu mo. Giong chuoi U0-U10 (P3) va N0-N9 (P5) nhung luu id
+// da xong vao village.bridgeUnlocks + giai doan cau vao bridgeStage (giu qua
+// run, nhu structures/folk). Khac cau khi (cau tre ra bai boi, gop 6 tre,
+// tam, 2 mua lu thi gay — game.ts bridgeSite): cau go ra ben la cau chinh,
+// vinh vien, ton $ + go, xong mo loi ich that (thuong nhan ghe thuong hon,
+// cau dem o ben can nhanh hon).
+
+/** Dinh nghia 1 buoc chuoi cau C0..C4 (nhu FarmQuestDef cua N0..N9). */
+export interface BridgeQuestDef {
+  id: BridgeQuestId;
+  /** Ten buoc (hien trong chu noi luc giao quest). */
+  title: string;
+  who: string;
+  text: string;
+  kind: RequestKind;
+  goal: number;
+  /** Dem toi thieu moi giao (1 = dem thu 2 cua run). */
+  minNight: number;
+  /** Dieu kien rieng ngoai thu tu chuoi. */
+  needs?: 'tho';
+}
+
+export const BRIDGE_QUEST_DEFS: BridgeQuestDef[] = [
+  { id: 'C0', title: 'Cầu gãy ra bến', who: 'Ông Ba', text: 'nghe Ông Ba kể chuyện cầu gãy bên bếp lửa 1 lần', kind: 'TALK', goal: 1, minNight: 1 },
+  { id: 'C1', title: 'Gom gỗ làm cầu', who: 'Ông Ba', text: 'gom đủ 20 gỗ trong kho làng (chặt đước, chặt rễ đa, mua bó gỗ ở chợ nổi)', kind: 'GATHER', goal: BRIDGE_WOOD_GOAL, minNight: 1 },
+  { id: 'C2', title: 'Nhờ thợ sửa', who: 'Ông Ba', text: 'giao 1 dân làm Thợ sửa (cần mở vai trò Thợ sửa qua quest U5)', kind: 'ASSIGN', goal: 1, minNight: 2, needs: 'tho' },
+  { id: 'C3', title: 'Dựng khung cầu', who: 'Ông Ba', text: 'ra đầu cầu gãy, bấm E dựng khung cầu ($60 + 12 gỗ)', kind: 'BUILD', goal: 1, minNight: 2 },
+  { id: 'C4', title: 'Lợp mặt cầu', who: 'Ông Ba', text: 'ra đầu cầu gãy, bấm E lợp mặt cầu ($40 + 8 gỗ)', kind: 'BUILD', goal: 1, minNight: 2 },
+];
+
+/** Buoc cau tiep theo trong chuoi (null neu xong het). */
+export function nextBridgeId(unlocks: readonly string[]): BridgeQuestId | null {
+  for (const d of BRIDGE_QUEST_DEFS) if (!unlocks.includes(d.id)) return d.id;
+  return null;
+}
+
+/** Dieu kien giao buoc cau da du (dem + vai tro Tho sua mo o C2). */
+export function bridgeQuestReady(def: BridgeQuestDef, night: number, hasThoRole: boolean): boolean {
+  if (night < def.minNight) return false;
+  if (def.needs === 'tho' && !hasThoRole) return false;
   return true;
 }
 

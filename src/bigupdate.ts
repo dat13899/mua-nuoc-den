@@ -6,6 +6,7 @@ import { FOLK_MAX_XP } from './folk_roles';
 import { normalizeFarmSave } from './farm';
 import { NIGHT_BLESSING_IDS } from './rogue_night';
 import type {
+  BridgeQuestId,
   FolkPlacement,
   PoiPlot,
   PoiPlotKind,
@@ -37,6 +38,9 @@ export const VILLAGE_STRUCTURE_KINDS: VillageStructureKind[] = [
 export const VILLAGER_ROLES: VillagerRole[] = ['CANH_GAC', 'NONG_DAN', 'THO', 'BUON_BAN', 'DAN_THUONG'];
 /** Id quest mo khoa NPC/POI (chuoi U0..U10) — dung thu tu nay khi grant/luu */
 export const UNLOCK_QUEST_IDS: UnlockQuestId[] = ['U0', 'U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7', 'U8', 'U9', 'U10'];
+
+/** Id quest xay cau go ra ben (chuoi C0..C4, idea-bridge). */
+export const BRIDGE_QUEST_IDS: BridgeQuestId[] = ['C0', 'C1', 'C2', 'C3', 'C4'];
 /** POI di dong dat duoc vao o grid */
 export const POI_PLOT_KINDS: PoiPlotKind[] = ['HEALER', 'LAMPWRIGHT', 'STALL'];
 export const ROGUE_GUN_IDS: RogueGunId[] = ['SUNG_SAN', 'SUNG_TRUONG', 'LUC_DOI', 'NO_LIEN_THANH', 'SUNG_COI', 'VOI_RONG'];
@@ -201,6 +205,15 @@ export function normalizeVillageSave(raw: unknown): VillageSaveData {
       }
       d.unlocks = UNLOCK_QUEST_IDS.filter((u) => granted.has(u));
     }
+  }
+  // IDEA-BRIDGE — quest cau C0..C4 + giai doan cau: chi gan key khi save da
+  // co (theo mau unlocks). Save cu khong co key -> cau gay (stage 0), chuoi
+  // chua lam gi, KHONG grant tu dong.
+  if (Array.isArray(raw.bridgeUnlocks)) {
+    d.bridgeUnlocks = uniqKnown(raw.bridgeUnlocks, BRIDGE_QUEST_IDS);
+  }
+  if (typeof raw.bridgeStage === 'number' && Number.isFinite(raw.bridgeStage)) {
+    d.bridgeStage = clampInt(Math.floor(raw.bridgeStage), 0, 2) as 0 | 1 | 2;
   }
   if (Array.isArray(raw.placements)) {
     const seenFolk = new Set<number>();

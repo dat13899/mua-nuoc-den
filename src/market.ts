@@ -10,8 +10,13 @@ export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DA
  *  thuong — 1 ghe duy nhat, mo menu mua hang hiem (game.ts openMerchantMenu),
  *  khong ban le 1 mon nhu cac ghe khac (MARKET_GOODS chi la nhan hien). */
 export const MERCHANT_NIGHT_EVERY = 3;
-/** Dem thuong nhan ghe ben: dem 3, 6, 9... (nightNumber la so dem, dem 1 = 1). */
-export function isMerchantNight(nightNumber: number): boolean {
+/** IDEA-BRIDGE — cau go ra ben xong thi ghe thuong nhan di lai de hon:
+ *  ghe 2 dem 1 lan thay vi 3 dem 1 lan. */
+export const MERCHANT_NIGHT_EVERY_BRIDGE = 2;
+/** Dem thuong nhan ghe ben: dem 3, 6, 9... (nightNumber la so dem, dem 1 = 1).
+ *  Cau xong (bridgeDone): dem 2, 4, 6... */
+export function isMerchantNight(nightNumber: number, bridgeDone = false): boolean {
+  if (bridgeDone) return nightNumber >= MERCHANT_NIGHT_EVERY_BRIDGE && nightNumber % MERCHANT_NIGHT_EVERY_BRIDGE === 0;
   return nightNumber >= MERCHANT_NIGHT_EVERY && nightNumber % MERCHANT_NIGHT_EVERY === 0;
 }
 

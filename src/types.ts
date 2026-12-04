@@ -637,6 +637,10 @@ export interface PoiPlot {
 
 /** Id quest mo khoa farm (chuoi N0..N9, xem plan muc 5) */
 export type FarmUnlockId = 'N0' | 'N1' | 'N2' | 'N3' | 'N4' | 'N5' | 'N6' | 'N7' | 'N8' | 'N9' | 'NBI';
+
+/** Id quest xay cau go ra ben (chuoi C0..C4, idea-bridge): C0 nghe ke,
+ *  C1 gom go, C2 nho tho sua, C3 dung khung cau, C4 lop mat cau. */
+export type BridgeQuestId = 'C0' | 'C1' | 'C2' | 'C3' | 'C4';
 /** Loai thuc the farm dat tren grid san lang (placeMode, tra tien luc xac nhan) */
 export type FarmKind = 'RUONG' | 'AO_NUOI' | 'CHUONG_GA' | 'CHUONG_VIT' | 'CHUONG_TRAU' | 'BEP_NAU';
 /** 4 loai cay farm (plan muc 1.2) */
@@ -745,6 +749,11 @@ export interface VillageSaveData {
   placements?: FolkPlacement[];
   /** Vi tri dat cua POI di dong tren grid san lang */
   poiPlots?: PoiPlot[];
+  /** IDEA-BRIDGE — id quest cau da xong (C0..C4) + giai doan cau go ra ben
+   *  (0 = gay, 1 = khung, 2 = xong). Save cu khong co key -> cau gay, chuoi
+   *  chua lam gi (khong grant tu dong nhu U0/U1/U2/U9). */
+  bridgeUnlocks?: BridgeQuestId[];
+  bridgeStage?: 0 | 1 | 2;
   /** Trang trai (plan-nong-trai-day-du.md muc 7.2): giu qua cac lan choi nhu
    *  structures/folk. Save cu khong co key nay -> farm trong (khong grant
    *  tu dong); chi co tu ban co farm. */
