@@ -99,6 +99,7 @@ async function clearDuskDialogs(page) {
       return '';
     });
     if (!which) break;
+    console.log(`  dusk dialog: ${which} (luot ${i + 1})`);
     await page.evaluate((w) => {
       const b = w === 'perk'
         ? document.querySelector('#perkDialog .perk-option-btn')
@@ -127,10 +128,25 @@ async function clearDuskDialogs(page) {
     await sleep(1200);
     await waitChapterGone(page);
     await sleep(800);
+    // Draft dau run (neu co) — bam qua nhu probe_dog, keo game dung sau dialog.
+    const draftOpen = await page.evaluate(() => {
+      const d = document.querySelector('#framePickDialog');
+      return !!d && !d.hasAttribute('hidden') && getComputedStyle(d).display !== 'none';
+    });
+    if (draftOpen) {
+      await page.evaluate(() => { const d = document.querySelector('#framePickDialog'); const b = d && d.querySelector('button'); if (b) b.click(); });
+      await sleep(1200);
+      await waitChapterGone(page);
+    }
 
-    // --- 1. Di toi hoang hon, qua dialog, dat dem SUONG + dem 2, roi toi binh minh.
+    // --- 1. Di toi hoang hon, CHO hoang hon tu chay (crossed 0.52) roi moi
+    // qua dialog — dung sleep co dinh se lam nhay gio kich crossed(0.52)
+    // muon (nhu lan probe truoc: hoang hon chay sau khi da dat SUONG, ghi
+    // de thanh KHONG_TRANG + mo dialog phuoc lam game dung).
     await page.evaluate(() => { window.game.dayCycle.time01 = 0.515; });
-    await sleep(2500);
+    const dusk = await waitFor(page, () => window.game.nightNumber >= 1, 30000, 'hoang hon (nightNumber>=1)');
+    if (!dusk) throw new Error('khong toi hoang hon');
+    await sleep(600);
     await clearDuskDialogs(page);
     await waitChapterGone(page);
     const nightN = await page.evaluate(() => {
