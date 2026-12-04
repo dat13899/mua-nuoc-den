@@ -468,8 +468,16 @@ export class LightingSystem {
       lctx.rotate(aimAngle);
       if (!this.flashGradFlat) {
         this.flashGradFlat = lctx.createRadialGradient(0, 0, 20, 0, 0, coneLen);
+        // Audit-scene2x 4a: gradient doc DAN theo khoang cach (truoc phang
+        // 0,86 den 0,65 roi moi tat -> vet sang doc phang tren nuoc dem).
+        // Ban dau thu (0,3->0,88; 0,6->0,5) qua nhe: trong khung hinh chi
+        // toi r~0,35 nen vet gan nhu khong doi. Doc manh hon: r=0,25
+        // (195px, tam quai truoc mat) con 0,55; r=0,4 con 0,25; gan hero
+        // (r<0,12) van 0,9-1,0 de soi ro hero + quai gan.
         this.flashGradFlat.addColorStop(0, 'rgba(255, 255, 255, 1)');
-        this.flashGradFlat.addColorStop(0.65, 'rgba(255, 255, 255, 0.86)');
+        this.flashGradFlat.addColorStop(0.12, 'rgba(255, 255, 255, 0.9)');
+        this.flashGradFlat.addColorStop(0.25, 'rgba(255, 255, 255, 0.55)');
+        this.flashGradFlat.addColorStop(0.4, 'rgba(255, 255, 255, 0.25)');
         this.flashGradFlat.addColorStop(1, 'rgba(255, 255, 255, 0)');
       }
       const coneGrad = this.flashGradFlat;
@@ -485,9 +493,11 @@ export class LightingSystem {
         lctx.fill();
         lctx.restore();
       };
-      band(halfAngle, 0.55);
-      band(halfAngle * 0.7, 0.45);
-      band(halfAngle * 0.4, 0.4);
+      // Audit-scene2x 4a: giam alpha 3 band (0,55/0,45/0,4 -> 0,45/0,35/0,3)
+      // de loi chum (noi 3 band chong nhau) khong choi gat nuoc xa.
+      band(halfAngle, 0.45);
+      band(halfAngle * 0.7, 0.35);
+      band(halfAngle * 0.4, 0.3);
       lctx.restore();
       return;
     }
@@ -510,8 +520,11 @@ export class LightingSystem {
       const gx = Math.round(px / 16) * 16;
       const gy = Math.round(py / 16) * 16;
       this.flashGrad = lctx.createRadialGradient(gx, gy, 20, gx, gy, coneLen);
+      // Audit-scene2x 4a: nhu flashGradFlat — doc dan theo khoang cach.
       this.flashGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-      this.flashGrad.addColorStop(0.68, 'rgba(255, 255, 255, 0.88)');
+      this.flashGrad.addColorStop(0.12, 'rgba(255, 255, 255, 0.9)');
+      this.flashGrad.addColorStop(0.25, 'rgba(255, 255, 255, 0.55)');
+      this.flashGrad.addColorStop(0.4, 'rgba(255, 255, 255, 0.25)');
       this.flashGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
       this.flashGradKey = flashKey;
     }
@@ -565,9 +578,11 @@ export class LightingSystem {
       lctx.fill();
       lctx.restore();
     };
-    band(halfAngle, 0.55);
-    band(halfAngle * 0.7, 0.45);
-    band(halfAngle * 0.4, 0.4);
+    // Audit-scene2x 4a: giam alpha 3 band nhu duong flat (0,55/0,45/0,4 ->
+    // 0,45/0,35/0,3) de loi chum khong choi gat nuoc xa.
+    band(halfAngle, 0.45);
+    band(halfAngle * 0.7, 0.35);
+    band(halfAngle * 0.4, 0.3);
     lctx.restore();
   }
 

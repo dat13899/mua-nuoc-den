@@ -194,7 +194,8 @@ assert.ok(assets.includes("loadSheet('/assets/sheets/fx_campfire_sheet.png', 64,
 assert.ok(particles.includes('vfxSheets.toxic') && particles.includes('vfxSheets.bless') && particles.includes('vfxSheets.curse'), 'renderParticles chua blit sheet toxic/bless/curse');
 assert.ok(particles.includes("if (v.kind === 'bless' || v.kind === 'curse') ctx.globalCompositeOperation = 'lighter'"), 'bless/curse phai ve kieu lighter de doc tren nen sang');
 assert.ok(game.includes('this.particles.spawnBlessingFx(this.player.x, this.player.y, cursed)'), 'game.ts chua wire spawnBlessingFx khi chon phuoc (applyNightBlessing)');
-assert.ok(terrain.includes('drawSheetFrameBottomAnchored(ctx, sheet, frame, 40, 40, 2)'), 'renderCampfire34 chua ve lua trai 40x40 moi');
+// Audit-scene2x 1c: 40x40 cu la ti le le (sheet 64 -> 40); ve 1:1 64x64.
+assert.ok(terrain.includes('drawSheetFrameBottomAnchored(ctx, sheet, frame, 64, 64, 2)'), 'renderCampfire34 chua ve lua trai 64x64 1:1 (audit-scene2x 1c)');
 
 // A317: khoi mem thay fillRect vuong — hat khoi danh dau smoke, render bang sprite
 assert.ok(particles.includes("import { getSmokeSprite } from './atmosphere'"), 'particles.ts chua import getSmokeSprite');

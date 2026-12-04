@@ -1,4 +1,4 @@
-import { Vec2 } from './types';
+import type { Vec2 } from './types';
 import { MathUtils } from './math';
 
 /**

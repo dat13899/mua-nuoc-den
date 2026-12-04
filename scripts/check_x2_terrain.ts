@@ -41,11 +41,13 @@ assert.ok(
   'campfire: loadSheet frame phai 64x64 x8 (sheet pixelfx G3)'
 );
 
-// Kich thuoc world khi ve: 40x40 (G3, xem tren).
+// Kich thuoc world khi ve: 64x64 (1:1, G3 sheet 64x64).
+// Audit-scene2x 1c (README 12.3): 40x40 cu la ti le le 64->40; ve 1:1
+// 64x64 — anh truoc/sau xac nhan lua vua tam, doc ro hon, khong at nguoi.
 const terrain = fs.readFileSync(root + 'src/terrain.ts', 'utf8');
 assert.ok(
-  terrain.includes('GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 40, 40, 2);'),
-  'campfire: draw 40x40 world (G3)'
+  terrain.includes('GameAssets.drawSheetFrameBottomAnchored(ctx, sheet, frame, 64, 64, 2);'),
+  'campfire: draw 64x64 world 1:1 (audit-scene2x 1c)'
 );
 // M9: renderSupplyCrate da xoa cung he thung tiep te arena (khong con ve crate 36x20).
 assert.ok(
