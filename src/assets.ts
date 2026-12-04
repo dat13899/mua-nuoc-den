@@ -164,10 +164,6 @@ export class GameAssets {
   pixelCampfireSheet: SpriteSheetMeta;
   pixelProps: {
     barrelFuel: HTMLImageElement;
-    barrelCryo: HTMLImageElement;
-    cryoVat: HTMLImageElement;
-    pylon: HTMLImageElement;
-    turret: HTMLImageElement;
     barricade: HTMLImageElement;
     carWreck: HTMLImageElement;
   };
@@ -304,10 +300,6 @@ export class GameAssets {
 
     this.pixelProps = {
       barrelFuel: loadImage('/assets/pixel/prop_barrel_fuel.png'),
-      barrelCryo: loadImage('/assets/pixel/prop_barrel_cryo.png'),
-      cryoVat: loadImage('/assets/pixel/prop_cryo_vat.png'),
-      pylon: loadImage('/assets/pixel/prop_pylon.png'),
-      turret: loadImage('/assets/pixel/prop_turret.png'),
       barricade: loadImage('/assets/pixel/prop_barricade.png'),
       carWreck: loadImage('/assets/pixel/prop_car_wreck.png'),
     };

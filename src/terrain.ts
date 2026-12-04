@@ -17,13 +17,11 @@ import {
   PropType,
   Landmine,
   FireZone,
-  ShockPylon,
   SentryTurret,
   ThrownGrenade,
   OrbitalStrike,
   AcidPool,
   LaserGate,
-  CryoStasisVat,
   CarWreck,
   BlastDoor,
   SubwayTrainState,
@@ -80,7 +78,6 @@ export class TerrainManager {
   barrels: BarrelProp[] = [];
   barricades: BarricadeProp[] = [];
   mudPits: MudProp[] = [];
-  shockPylons: ShockPylon[] = [];
   landmines: Landmine[] = [];
   fireZones: FireZone[] = [];
   acidPools: AcidPool[] = [];
@@ -90,7 +87,6 @@ export class TerrainManager {
 
   // Biome-specific event props
   laserGates: LaserGate[] = [];
-  cryoVats: CryoStasisVat[] = [];
   carWrecks: CarWreck[] = [];
   blastDoors: BlastDoor[] = [];
   subwayTrain: SubwayTrainState = {
@@ -126,7 +122,6 @@ export class TerrainManager {
     this.barrels = [];
     this.barricades = [];
     this.mudPits = [];
-    this.shockPylons = [];
     this.landmines = [];
     this.fireZones = [];
     this.acidPools = [];
@@ -134,7 +129,6 @@ export class TerrainManager {
     this.thrownGrenades = [];
     this.orbitalStrikes = [];
     this.laserGates = [];
-    this.cryoVats = [];
     this.carWrecks = [];
     this.blastDoors = [];
 
@@ -189,8 +183,8 @@ export class TerrainManager {
       wall.isStiltHouse = true;
       wall.houseStyle = h.style ?? 0;
     }
-    // Fuel and nitrogen (cryo) drums: freezing the water is a route to secrets
-    layout.barrels.forEach((b) => this.addBarrel(b.x, b.y, 18, b.v));
+    // Fuel drums by the houses
+    layout.barrels.forEach((b) => this.addBarrel(b.x, b.y, 18));
   }
 
   private buildFloorCache(assets?: GameAssets) {
@@ -291,11 +285,11 @@ export class TerrainManager {
     return wall;
   }
 
-  addBarrel(x: number, y: number, radius: number = 18, variant: 'FUEL' | 'CRYO' = 'FUEL'): BarrelProp {
+  addBarrel(x: number, y: number, radius: number = 18): BarrelProp { // user 2026-12-03: xoa thung cryo — chi con thung dau FUEL
     const barrel: BarrelProp = {
       id: this.nextId++,
       type: PropType.BARREL,
-      variant,
+      variant: 'FUEL',
       x,
       y,
       spawnX: x,
@@ -305,7 +299,7 @@ export class TerrainManager {
       maxHealth: 40,
       isExploded: false,
       explosionRadius: 195,
-      damage: variant === 'CRYO' ? 95 : 320,
+      damage: 320,
     };
     this.barrels.push(barrel);
     return barrel;
@@ -333,22 +327,6 @@ export class TerrainManager {
     return mud;
   }
 
-  addShockPylon(x: number, y: number): ShockPylon {
-    const pylon: ShockPylon = {
-      id: this.nextId++,
-      x,
-      y,
-      radius: 20,
-      shockRadius: 270,
-      damage: 220,
-      cost: 25,
-      cooldown: 0,
-      maxCooldown: 14,
-      flashTimer: 0,
-    };
-    this.shockPylons.push(pylon);
-    return pylon;
-  }
 
   addLandmine(x: number, y: number): Landmine {
     const mine: Landmine = {
@@ -537,19 +515,6 @@ export class TerrainManager {
     return gate;
   }
 
-  addCryoVat(x: number, y: number): CryoStasisVat {
-    const vat: CryoStasisVat = {
-      id: this.nextId++,
-      x,
-      y,
-      radius: 24,
-      health: 80,
-      maxHealth: 80,
-      isShattered: false,
-    };
-    this.cryoVats.push(vat);
-    return vat;
-  }
 
   addCarWreck(x: number, y: number, width: number = 96, height: number = 52): CarWreck {
     const car: CarWreck = {
@@ -586,18 +551,6 @@ export class TerrainManager {
     return door;
   }
 
-  findNearestShockPylon(x: number, y: number, maxRange: number = 95): ShockPylon | null {
-    let nearest: ShockPylon | null = null;
-    let bestDist = maxRange;
-    for (const p of this.shockPylons) {
-      const d = MathUtils.distance(x, y, p.x, p.y);
-      if (d <= bestDist) {
-        bestDist = d;
-        nearest = p;
-      }
-    }
-    return nearest;
-  }
 
   findNearestLaserSwitch(x: number, y: number, maxRange: number = 90): LaserGate | null {
     let nearest: LaserGate | null = null;
@@ -698,12 +651,6 @@ export class TerrainManager {
       if (MathUtils.resolveCircleRect(entity, car)) collided = true;
     }
 
-    for (let i = 0; i < this.cryoVats.length; i++) {
-      const vat = this.cryoVats[i];
-      if (vat.isShattered) continue;
-      if (Math.abs(ex - vat.x) > er + vat.radius || Math.abs(ey - vat.y) > er + vat.radius) continue;
-      if (MathUtils.resolveCircleStaticCircle(entity, vat)) collided = true;
-    }
 
     for (let i = 0; i < this.barrels.length; i++) {
       const barrel = this.barrels[i];
@@ -712,11 +659,6 @@ export class TerrainManager {
       if (MathUtils.resolveCircleStaticCircle(entity, barrel)) collided = true;
     }
 
-    for (let i = 0; i < this.shockPylons.length; i++) {
-      const pylon = this.shockPylons[i];
-      if (Math.abs(ex - pylon.x) > er + pylon.radius || Math.abs(ey - pylon.y) > er + pylon.radius) continue;
-      if (MathUtils.resolveCircleStaticCircle(entity, pylon)) collided = true;
-    }
 
     return collided;
   }
@@ -746,10 +688,6 @@ export class TerrainManager {
       mine.pulseTimer += dt * 6;
     }
 
-    for (const p of this.shockPylons) {
-      if (p.cooldown > 0) p.cooldown = Math.max(0, p.cooldown - dt);
-      if (p.flashTimer > 0) p.flashTimer -= dt;
-    }
 
     for (let i = this.turrets.length - 1; i >= 0; i--) {
       const t = this.turrets[i];
@@ -897,20 +835,10 @@ export class TerrainManager {
         this.renderBarrel(ctx, barrel, assets);
       }
     }
-    for (const pylon of this.shockPylons) {
-      if (!isVisible || isVisible(pylon.x, pylon.y, pylon.shockRadius + 20)) {
-        this.renderShockPylon(ctx, pylon, playerPos, assets);
-      }
-    }
-    for (const turret of this.turrets) this.renderTurret(ctx, turret, assets);
+    for (const turret of this.turrets) this.renderTurret(ctx, turret);
     for (const wall of this.walls) {
       if (!isVisible || isVisible(wall.x + wall.width * 0.5, wall.y + wall.height * 0.5, Math.max(wall.width, wall.height) * 0.6 + 24)) {
         this.renderWall25D(ctx, wall, assets);
-      }
-    }
-    for (const vat of this.cryoVats) {
-      if (!isVisible || isVisible(vat.x, vat.y, vat.radius + 20)) {
-        this.renderCryoVat(ctx, vat);
       }
     }
     for (const car of this.carWrecks) {
@@ -1188,16 +1116,10 @@ export class TerrainManager {
     this.renderBarrel(ctx, b, assets);
   }
 
-  renderCryoVat34(ctx: CanvasRenderingContext2D, v: CryoStasisVat, assets?: GameAssets) {
-    this.renderCryoVat(ctx, v, assets);
-  }
 
-  renderShockPylon34(ctx: CanvasRenderingContext2D, p: ShockPylon, playerPos?: { x: number; y: number }, assets?: GameAssets) {
-    this.renderShockPylon(ctx, p, playerPos, assets);
-  }
 
-  renderTurret34(ctx: CanvasRenderingContext2D, t: SentryTurret, assets?: GameAssets) {
-    this.renderTurret(ctx, t, assets);
+  renderTurret34(ctx: CanvasRenderingContext2D, t: SentryTurret) {
+    this.renderTurret(ctx, t);
   }
 
   renderLaserGate34(ctx: CanvasRenderingContext2D, g: LaserGate, playerPos?: { x: number; y: number }) {
@@ -1212,50 +1134,8 @@ export class TerrainManager {
     for (const s of this.orbitalStrikes) this.renderOrbitalStrike(ctx, s);
   }
 
-  private renderShockPylon(ctx: CanvasRenderingContext2D, p: ShockPylon, playerPos?: { x: number; y: number }, assets?: GameAssets) {
-    const ready = p.cooldown <= 0;
-    const px = snapWorldPx(p.x);
-    const py = snapWorldPx(p.y);
-    ctx.save();
-    ctx.translate(px, py);
 
-    const sr = snapWorldPx(p.shockRadius);
-    ctx.strokeStyle = ready ? 'rgba(95, 168, 201, 0.25)' : 'rgba(86, 100, 128, 0.14)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-sr, -Math.round(sr * 0.55), sr * 2, Math.round(sr * 1.1));
-
-    ctx.fillStyle = 'rgba(6, 8, 18, 0.62)';
-    ctx.fillRect(-16, -2, 32, 8);
-
-    const pixPylon = assets?.pixelProps.pylon;
-    if (GameAssets.isReady(pixPylon)) {
-      // 36x28 native -> 36x28 world units (1 texel = 1 world unit, x2)
-      ctx.drawImage(pixPylon, -18, -28, 36, 28);
-    } else {
-      ctx.fillStyle = '#1e2b4a';
-      ctx.fillRect(-12, -28, 24, 28);
-    }
-
-    const pulse = ready ? 0.75 + 0.25 * Math.sin(this.animTime * 8 + p.id) : 0.25;
-    ctx.fillStyle = p.flashTimer > 0 ? '#ffffff' : `rgba(95, 168, 201, ${pulse})`;
-    ctx.fillRect(-4, -26, 8, 4);
-    ctx.restore();
-
-    if (playerPos && MathUtils.distance(playerPos.x, playerPos.y, p.x, p.y) <= 95) {
-      drawPixelText(
-        ctx,
-        ready ? `[E] SHOCK $${p.cost}` : `CD ${Math.ceil(p.cooldown)}S`,
-        px,
-        py - 46,
-        ready ? '#5fa8c9' : '#728cb5',
-        2,
-        'center',
-        true
-      );
-    }
-  }
-
-  private renderTurret(ctx: CanvasRenderingContext2D, t: SentryTurret, assets?: GameAssets) {
+  private renderTurret(ctx: CanvasRenderingContext2D, t: SentryTurret) {
     const tx = snapWorldPx(t.x);
     const ty = snapWorldPx(t.y);
     ctx.save();
@@ -1351,28 +1231,6 @@ export class TerrainManager {
       ctx.restore();
       return;
     }
-
-    const pixTurret = assets?.pixelProps.turret;
-    if (GameAssets.isReady(pixTurret)) {
-      if (Math.cos(t.angle) < 0) ctx.scale(-1, 1);
-      // 36x22 native -> 36x22 world units (1 texel = 1 world unit, x2)
-      ctx.drawImage(pixTurret, -18, -22, 36, 22);
-    } else {
-      ctx.fillStyle = '#364459';
-      ctx.fillRect(-12, -22, 24, 22);
-    }
-
-    if (t.muzzleFlashTimer > 0) {
-      ctx.fillStyle = '#fff099';
-      ctx.fillRect(14, -18, 6, 6);
-    }
-    ctx.restore();
-
-    const ratio = t.lifeTime / t.maxLifeTime;
-    ctx.fillStyle = '#060812';
-    ctx.fillRect(tx - 16, ty - 30, 32, 4);
-    ctx.fillStyle = '#5fa8c9';
-    ctx.fillRect(tx - 16, ty - 30, Math.round(16 * ratio) * 2, 4);
   }
 
   private renderThrownGrenade(ctx: CanvasRenderingContext2D, g: ThrownGrenade) {
@@ -1612,12 +1470,11 @@ export class TerrainManager {
   }
 
   private renderBarrel(ctx: CanvasRenderingContext2D, b: BarrelProp, assets?: GameAssets) {
-    const isCryo = b.variant === 'CRYO';
     const bx = snapWorldPx(b.x);
     const by = snapWorldPx(b.y);
     if (b.isExploded) {
       ctx.save();
-      ctx.fillStyle = isCryo ? 'rgba(95, 168, 201, 0.25)' : 'rgba(6, 8, 18, 0.65)';
+      ctx.fillStyle = 'rgba(6, 8, 18, 0.65)';
       ctx.fillRect(bx - 16, by - 8, 32, 14);
       ctx.restore();
       return;
@@ -1628,48 +1485,41 @@ export class TerrainManager {
     ctx.fillStyle = 'rgba(6, 8, 18, 0.56)';
     ctx.fillRect(-14, -2, 28, 6);
 
-    const barrelImg = isCryo ? assets?.pixelProps.barrelCryo : assets?.pixelProps.barrelFuel;
+    // User 2026-12-03: xoa prop sci-fi — chi con thung dau FUEL (thung cryo
+    // da xoa han); ban ve code thung dau ri cho map delta, PNG chi cho map
+    // khac delta (hien khong con map nao khac).
+    const barrelImg = assets?.pixelProps.barrelFuel;
     if (this.delta) {
-      // River chapters: a rusted oil drum, or a dented old gas cylinder
+      // River chapters: a rusted oil drum
       const r = (c: string, x: number, y: number, w: number, h: number) => {
         ctx.fillStyle = c;
         ctx.fillRect(x, y, w, h);
       };
-      if (isCryo) {
-        r('#2c3a40', -10, -30, 20, 30);
-        r('#4f6a72', -8, -30, 14, 30);
-        r('#7d9aa0', -6, -28, 2, 24);
-        r('#22302a', -10, -16, 20, 2);
-        r('#3a2a20', -4, -36, 8, 6);
-        r('#8a7a5a', -2, -38, 4, 2);
-        r('#c8b48a', -6, -24, 6, 4); // faded label
-      } else {
-        r('#2a1e14', -14, -28, 28, 28);
-        r('#5a3c22', -12, -28, 24, 28);
-        r('#7a5030', -10, -28, 4, 28);
-        r('#9a6a3c', -8, -26, 2, 20);
-        r('#3a2616', -14, -20, 28, 2);
-        r('#3a2616', -14, -8, 28, 2);
-        r('#8a3a1e', 4, -18, 4, 8); // rust bloom
-        r('#a8481e', 6, -16, 2, 4);
-        r('#4a3220', -12, -30, 24, 4);
-        r('#6e4c30', -10, -30, 18, 2);
-        r('#1a120c', 2, -30, 4, 2); // bung
-        r('#d8b050', -6, -16, 2, 6); // hand-painted mark
-        r('#d8b050', -4, -16, 4, 2);
-      }
+      r('#2a1e14', -14, -28, 28, 28);
+      r('#5a3c22', -12, -28, 24, 28);
+      r('#7a5030', -10, -28, 4, 28);
+      r('#9a6a3c', -8, -26, 2, 20);
+      r('#3a2616', -14, -20, 28, 2);
+      r('#3a2616', -14, -8, 28, 2);
+      r('#8a3a1e', 4, -18, 4, 8); // rust bloom
+      r('#a8481e', 6, -16, 2, 4);
+      r('#4a3220', -12, -30, 24, 4);
+      r('#6e4c30', -10, -30, 18, 2);
+      r('#1a120c', 2, -30, 4, 2); // bung
+      r('#d8b050', -6, -16, 2, 6); // hand-painted mark
+      r('#d8b050', -4, -16, 4, 2);
     } else if (GameAssets.isReady(barrelImg)) {
       // 32x28 native -> 32x28 world units (1 texel = 1 world unit, x2)
       ctx.drawImage(barrelImg, -16, -28, 32, 28);
     } else {
-      ctx.fillStyle = isCryo ? '#1b7394' : '#992b2b';
+      ctx.fillStyle = '#992b2b';
       ctx.fillRect(-14, -26, 28, 26);
     }
 
     if (b.health < b.maxHealth) {
       ctx.fillStyle = '#060812';
       ctx.fillRect(-14, -34, 28, 4);
-      ctx.fillStyle = isCryo ? '#5fa8c9' : '#d94a38';
+      ctx.fillStyle = '#d94a38';
       ctx.fillRect(-14, -34, Math.round(14 * (b.health / b.maxHealth)) * 2, 4);
     }
     ctx.restore();
@@ -1792,38 +1642,6 @@ export class TerrainManager {
     ctx.restore();
   }
 
-  private renderCryoVat(ctx: CanvasRenderingContext2D, v: CryoStasisVat, assets?: GameAssets) {
-    const vx = snapWorldPx(v.x);
-    const vy = snapWorldPx(v.y);
-    ctx.save();
-    ctx.translate(vx, vy);
-    if (v.isShattered) {
-      ctx.fillStyle = 'rgba(95, 168, 201, 0.22)';
-      ctx.fillRect(-18, -10, 36, 18);
-      ctx.restore();
-      return;
-    }
-
-    ctx.fillStyle = 'rgba(6, 8, 18, 0.55)';
-    ctx.fillRect(-16, -2, 32, 6);
-
-    const pixVat = assets?.pixelProps.cryoVat;
-    if (GameAssets.isReady(pixVat)) {
-      // 36x28 native -> 36x28 world units (1 texel = 1 world unit, x2)
-      ctx.drawImage(pixVat, -18, -28, 36, 28);
-    } else {
-      ctx.fillStyle = '#1b7394';
-      ctx.fillRect(-16, -26, 32, 26);
-    }
-
-    if (v.health < v.maxHealth) {
-      ctx.fillStyle = '#060812';
-      ctx.fillRect(-16, -34, 32, 4);
-      ctx.fillStyle = '#5fa8c9';
-      ctx.fillRect(-16, -34, Math.round(16 * (v.health / v.maxHealth)) * 2, 4);
-    }
-    ctx.restore();
-  }
 
   private renderCarWreck(ctx: CanvasRenderingContext2D, c: CarWreck, playerPos?: { x: number; y: number }, assets?: GameAssets) {
     const cx = snapWorldPx(c.x);

@@ -620,7 +620,7 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
   // the last stretch into the square itself
   if (!paths.length) paths.push({ x0: village.x, y0: village.y, x1: village.x + 1, y1: village.y });
 
-  // ---- lanterns round the square, fuel by the houses, cryo drums by the water ------------------
+  // ---- lanterns round the square, fuel drums by the houses ------------------
   // A lantern or drum never stands in the middle of a road or on a bridge, and fuel drums
   // never sit where the flood reaches them (the old ring put them in the mud at high tide)
   const nearPath = (x: number, y: number, m: number) => {
@@ -657,13 +657,6 @@ export function generateChapter(base: ChapterLayout, W: number, H: number, seed:
     // fuel drums on dry ground by the houses, never in the mud or on a road
     const p = spot((x, y) => elevation(x, y) > 0.55, vr * 0.7, vr * 1.15, 120 * S, 800, (x, y) => !nearPath(x, y, 30) && !onBoardwalk(x, y, 30));
     barrels.push({ x: p.x, y: p.y, v: 'FUEL' });
-  }
-  for (let i = 0; i < 3; i++) {
-    const p = spot((x, y) => {
-      const e = elevation(x, y);
-      return e > 0.46 && e < 0.56;
-    }, 300 * S, 1000 * S, 120 * S, 800, (x, y) => !nearPath(x, y, 30) && !onBoardwalk(x, y, 30));
-    barrels.push({ x: p.x, y: p.y, v: 'CRYO' });
   }
 
   return {

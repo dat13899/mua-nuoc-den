@@ -12,7 +12,6 @@ import {
   DifficultyMode,
   BarrelProp,
   WallProp,
-  CryoStasisVat,
   CarWreck,
   OperatorId,
   AcidProjectile,
@@ -3155,9 +3154,11 @@ export class Game {
         : this.nightOmens.event === 'TRANG_RAM' ? 'TRĂNG RẰM'
         : this.nightOmens.event === 'TRANG_MAU' ? 'TRĂNG MÁU'
         : 'ĐÊM'
-      : t < 0.15 ? 'SÁNG SỚM'
-      : t < 0.4 ? 'NẮNG NHẸ'
-      : t < 0.5 ? 'NẮNG GẮT'
+      // A12 (user chot 2026-12-03: theo gio) — nhan ban ngay theo hours,
+      // khong theo t: NANG GAT la 11:00-14:00 (trua), khong phai chieu muon.
+      : hours < 8 ? 'SÁNG SỚM'
+      : hours < 11 ? 'NẮNG NHẸ'
+      : hours < 14 ? 'NẮNG GẮT'
       : 'CHẬP TỐI';
     this.ui.dayPill = night
       ? `ĐÊM ${Math.max(1, this.nightNumber)} · ${hh}:${mm} · ${weatherLabel}`
@@ -9371,6 +9372,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.ui.toggleControlsHelp();
         return;
       }
+      // QA N1 (2026-12-03): Esc dong ban do lon (M) truoc khi mo menu tam
+      // dung — truoc day Esc mo pause chong len trong khi ban do van mo.
+      if (this.bigMap) {
+        this.bigMap = false;
+        document.body.classList.remove('big-map-open');
+        return;
+      }
       this.openPauseMenu();
       return;
     }
@@ -9651,16 +9659,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
     }
 
-    // Trigger barrels & cryo vats along beam
+    // Trigger barrels along beam
     for (const b of this.terrain.barrels) {
       if (!b.isExploded && MathUtils.segmentIntersectsCircle(startX, startY, endX, endY, b.x, b.y, b.radius + 8)) {
         b.health = 0;
         this.detonateBarrel(b);
-      }
-    }
-    for (const v of this.terrain.cryoVats) {
-      if (!v.isShattered && MathUtils.segmentIntersectsCircle(startX, startY, endX, endY, v.x, v.y, v.radius + 8)) {
-        this.shatterCryoVat(v);
       }
     }
 
@@ -9866,32 +9869,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.particles.spawnFloatingText('⚔️ KẾT LIỄU! +20 GIÁP · ĐẦY BĂNG', best.x, best.y - 34, '#ffb800', 14);
   }
 
-  private shatterCryoVat(vat: { x: number; y: number; radius: number; health: number; isShattered: boolean }) {
-    if (vat.isShattered) return;
-    vat.isShattered = true;
-    vat.health = 0;
-    this.sound.playCryoShatter();
-    this.addShake(9);
-    this.particles.spawnCryoBurst(vat.x, vat.y, 175);
-    const scr = this.camera.worldToScreen(vat.x, vat.y);
-    this.glCompositor.addShockwave(scr.x, scr.y, 185, 0.75, 0.36);
-
-    this.chemistry.paintDisc(vat.x, vat.y, 150, CHEM_WATER, 15);
-    const steam: SteamShockEvent[] = [];
-    this.chemistry.freezeAt(vat.x, vat.y, 160, steam);
-    if (steam.length > 0) this.sound.playThermalShock();
-
-    const nearby = this.zombieGrid.query(vat.x, vat.y, 175);
-    for (const z of nearby) {
-      if (z.isDead) continue;
-      if (MathUtils.distance(vat.x, vat.y, z.x, z.y) <= 175) {
-        z.applyFreeze(5.2);
-        z.takeDamage(95, MathUtils.angle(vat.x, vat.y, z.x, z.y), 190);
-        this.particles.spawnFloatingText('❄️ ĐÓNG BĂNG!', z.x, z.y - 16, '#7dd3fc', 12);
-        if (z.isDead) this.onZombieKilled(z);
-      }
-    }
-  }
 
   private updateSubwayTrainCollisions() {
     const tr = this.terrain.subwayTrain;
@@ -13775,7 +13752,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.ghostKingId = z.id;
       this.ui.showEventBanner('👑 Vua hội ma đã trồi lên giữa đêm hội! Nó đội vương miện san hô — hạ nó được thưởng tiền hội + 1 bùa hiếm.', 5000);
     }
-    if (z && !z.folk && z.bossVariant === 'TYRANT') {
+    // User chot 2026-12-03 (QA boss): hoan chuyen hoa 5s — boss TYRANT moi
+    // spawn hien dung dang ca tre + thanh boss THUY QUAI trong 5s dau,
+    // het 5s moi bien thanh boss co tich nhu luat cu.
+    if (z && !z.folk && z.bossVariant === 'TYRANT' && z.age >= 5) {
       const left = FOLK_ORDER.filter((f) => !this.folkSeen.includes(f));
       const id = this.foreFolk ?? (left.length ? left : FOLK_ORDER)[Math.floor(Math.random() * (left.length || FOLK_ORDER.length))];
       this.foreFolk = null;
@@ -15472,13 +15452,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const { W, Hm, x0, y0 } = this.bigMapRect(o.unit);
       const sx = W / d.worldW;
       const sy = Hm / d.worldH;
-      const label = (x: number, y: number, text: string) => {
-        o.text(text, Math.round(x0 + x * sx), Math.round(y0 + y * sy - o.unit * 5), '#ffe8b0', 6);
+      const label = (x: number, y: number, text: string, dx = 0, dy = 0) => {
+        o.text(text, Math.round(x0 + x * sx) + dx, Math.round(y0 + y * sy - o.unit * 5) + dy, '#ffe8b0', 6);
       };
       label(d.village.x, d.village.y, 'LÀNG');
       const pier = d.layout.boardwalks[0];
       if (pier) label(pier.x + pier.w / 2, pier.y + pier.h / 2, 'BẾN');
-      if (this.temple) label(this.temple.x, this.temple.y, 'ĐỀN');
+      // QA N2 (2026-12-03): nhan DEN doi len 14u khoi nhan LANG (truoc day
+      // 2 nhan chong nhau doc thanh 'DEN LANG'); BEN o duoi nen doi len an toan.
+      if (this.temple) label(this.temple.x, this.temple.y, 'ĐỀN', 0, -Math.round(o.unit * 14));
     }
   }
 
@@ -17578,45 +17560,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.player.interactAnimT = 0.4; // Hero v11: anim interact 2 khung x 200ms
     if (this.tryDeltaInteract()) return;
     if (this.tryVillageInteract()) return;
-    const pylon = this.terrain.findNearestShockPylon(this.player.x, this.player.y, 95);
-    if (pylon) {
-      if (pylon.cooldown > 0) {
-        this.particles.spawnFloatingText(`Đang sạc (${Math.ceil(pylon.cooldown)}s)`, pylon.x, pylon.y - 26, '#94a3b8', 12);
-        return;
-      }
-      if (this.player.cash < pylon.cost) {
-        this.particles.spawnFloatingText(`Cần $${pylon.cost}!`, pylon.x, pylon.y - 26, '#f87171', 12);
-        return;
-      }
-      this.player.cash -= pylon.cost;
-      pylon.cooldown = pylon.maxCooldown;
-      pylon.flashTimer = 0.25;
-      this.sound.playTeslaZap();
-      this.addShake(9);
-      this.lighting.addFlash(pylon.x, pylon.y, pylon.shockRadius * 1.6);
-      this.chemistry.electrifyAt(pylon.x, pylon.y, 130, 1.8);
-      const scr = this.camera.worldToScreen(pylon.x, pylon.y);
-      this.glCompositor.addShockwave(scr.x, scr.y, 240, 0.8, 0.36);
-
-      const shocked = this.zombieGrid.query(pylon.x, pylon.y, pylon.shockRadius);
-      let killedByPylon = false;
-      for (const z of shocked) {
-        if (z.isDead) continue;
-        if (MathUtils.distance(pylon.x, pylon.y, z.x, z.y) <= pylon.shockRadius) {
-          const inMud = this.terrain.getMudSlowFactor(z.x, z.y) < 1.0;
-          const dmg = inMud ? Math.round(pylon.damage * 1.5) : pylon.damage;
-          this.particles.spawnLightningArc(pylon.x, pylon.y, z.x, z.y, '#38bdf8');
-          z.takeDamage(dmg, MathUtils.angle(pylon.x, pylon.y, z.x, z.y), 140);
-          this.particles.spawnFloatingText(inMud ? `⚡${dmg} DÍNH NƯỚC!` : `⚡${dmg}`, z.x, z.y - 16, '#38bdf8', 13, 'dmg');
-          if (z.isDead) {
-            killedByPylon = true;
-            this.onZombieKilled(z);
-          }
-        }
-      }
-      if (killedByPylon) this.tryUnlockAchievement('TESLA_SHOCK');
-      return;
-    }
 
     const laser = this.terrain.findNearestLaserSwitch(this.player.x, this.player.y, 90);
     if (laser) {
@@ -18424,7 +18367,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
       // Audit 6.6: bbox doan dan — loc truoc, khoi goi segmentIntersects* cho
       // vat o xa doan dan (truoc day moi vien dan quet het walls/barricades/
-      // carWrecks/barrels/cryoVats + 3 lan .find).
+      // carWrecks/barrels + 3 lan .find).
       const segMinX = Math.min(b.prevX, b.x);
       const segMaxX = Math.max(b.prevX, b.x);
       const segMinY = Math.min(b.prevY, b.y);
@@ -18436,7 +18379,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       let solidHitX = b.x;
       let solidHitY = b.y;
       let hitWall: WallProp | null = null;
-      let hitCryoVat: CryoStasisVat | null = null;
       let hitCarWreck: CarWreck | null = null;
 
       for (const wall of this.terrain.walls) {
@@ -18490,21 +18432,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         }
       }
 
-      for (const vat of this.terrain.cryoVats) {
-        if (vat.isShattered) continue;
-        const vr = vat.radius + b.radius;
-        if (vat.x + vr < segMinX || vat.x - vr > segMaxX || vat.y + vr < segMinY || vat.y - vr > segMaxY) continue;
-        const hit = MathUtils.segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, vat.x, vat.y, vr);
-        if (hit && hit.t < minSolidT) {
-          minSolidT = hit.t;
-          solidHitX = hit.x;
-          solidHitY = hit.y;
-          hitCryoVat = vat;
-          hitBarrel = null;
-          hitWall = null;
-          hitCarWreck = null;
-        }
-      }
 
       if (this.village.charms.includes('ONG_THOI_LUA') && !b.isFlame && this.chemistry.sampleAt(b.x, b.y).surface === CHEM_OIL) {
         this.chemistry.igniteAt(b.x, b.y, 40, 4);
@@ -18806,10 +18733,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           hitBarrel.health -= b.damage;
           this.sound.playZombieHit();
           if (hitBarrel.health <= 0) this.detonateBarrel(hitBarrel);
-        } else if (hitCryoVat) {
-          hitCryoVat.health -= b.damage;
-          this.sound.playZombieHit();
-          if (hitCryoVat.health <= 0) this.shatterCryoVat(hitCryoVat);
         } else if (hitCarWreck && !hitCarWreck.triggered && !hitCarWreck.exploded) {
           hitCarWreck.triggered = true;
           hitCarWreck.alarmTimer = hitCarWreck.maxAlarmTime;
@@ -19271,33 +19194,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (b.isExploded) return;
     b.isExploded = true;
 
-    if (b.variant === 'CRYO') {
-      // A414: vo binh cryo cung la no — hit-stop 0,06s nhu triggerExplosion.
-      if (this.hitStopTimer <= 0) this.hitStopTimer = 0.06;
-      this.sound.playCryoShatter();
-      this.addShake(9);
-      this.lighting.addFlash(b.x, b.y, b.explosionRadius * 1.9);
-      this.particles.spawnCryoBurst(b.x, b.y, b.explosionRadius);
-      const scr = this.camera.worldToScreen(b.x, b.y);
-      this.glCompositor.addShockwave(scr.x, scr.y, b.explosionRadius * 1.15, 0.85, 0.36);
-
-      this.chemistry.paintDisc(b.x, b.y, b.explosionRadius * 0.72, CHEM_WATER, 14);
-      const cryoSteam: SteamShockEvent[] = [];
-      this.chemistry.freezeAt(b.x, b.y, b.explosionRadius * 0.85, cryoSteam);
-      if (cryoSteam.length > 0) this.sound.playThermalShock();
-
-      const frozenList = this.zombieGrid.query(b.x, b.y, b.explosionRadius);
-      for (const z of frozenList) {
-        if (z.isDead) continue;
-        if (MathUtils.distance(b.x, b.y, z.x, z.y) <= b.explosionRadius) {
-          z.applyFreeze(5.2);
-          z.takeDamage(b.damage, MathUtils.angle(b.x, b.y, z.x, z.y), 180);
-          this.particles.spawnFloatingText('❄️ ĐÓNG BĂNG!', z.x, z.y - 16, '#7dd3fc', 12);
-          if (z.isDead) this.onZombieKilled(z, true);
-        }
-      }
-      return;
-    }
 
     this.triggerExplosion(b.x, b.y, b.explosionRadius, b.damage, false, true, true, true);
   }
@@ -19441,12 +19337,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         rctx.fillRect(Math.round(f.x - f.radius * 0.45), Math.round(f.y), Math.round(f.radius * 0.9), Math.round(f.radius * 0.45));
       }
     }
-    for (const p of this.terrain.shockPylons) {
-      if (this.camera.isVisible(p.x, p.y, 60)) {
-        rctx.fillStyle = '#5fa8c9';
-        rctx.fillRect(Math.round(p.x - 10), Math.round(p.y), 20, 24);
-      }
-    }
     // Phan chieu mo cho nha san, ghe, dinh, trau, dan lang: chi vat dung gan
     // mat nuoc (co nuoc ngay duoi chan, trong tam soi cua bong), toi da 12
     // vat/khung, uu tien dinh, ghe roi nha gan nguoi choi nhat. Alpha 0.55
@@ -19579,9 +19469,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (fullShadow) for (const b of this.terrain.barrels) {
         if (!b.isExploded && this.camera.isVisible(b.x, b.y, 80)) sp.castBlob(b.x, b.y, b.radius, 30);
       }
-      if (fullShadow) for (const v of this.terrain.cryoVats) {
-        if (!v.isShattered && this.camera.isVisible(v.x, v.y, 90)) sp.castBlob(v.x, v.y, v.radius, 44);
-      }
       if (fullShadow) for (const t of this.parallax.trees) {
         if (!this.camera.isVisible(t.x, t.y, 300)) continue;
         if (t.kind === 'PALM') sp.castPalm(t.x, t.y, palmShape(t.id).height, 70);
@@ -19694,16 +19581,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     for (const b of this.terrain.barrels) {
       if (this.camera.isVisible(b.x, b.y, b.radius + 30)) {
         this.depthQueue.push(b.y + 4, 4, b);
-      }
-    }
-    for (const v of this.terrain.cryoVats) {
-      if (this.camera.isVisible(v.x, v.y, v.radius + 30)) {
-        this.depthQueue.push(v.y + 4, 5, v);
-      }
-    }
-    for (const p of this.terrain.shockPylons) {
-      if (this.camera.isVisible(p.x, p.y, p.shockRadius + 20)) {
-        this.depthQueue.push(p.y + 4, 6, p);
       }
     }
     for (const t of this.terrain.turrets) {
@@ -20571,14 +20448,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         case 4:
           this.terrain.renderBarrel34(ctx, item.ref as BarrelProp, this.assets);
           break;
-        case 5:
-          this.terrain.renderCryoVat34(ctx, item.ref as CryoStasisVat, this.assets);
-          break;
-        case 6:
-          this.terrain.renderShockPylon34(ctx, item.ref as any, this.playerPosScratch, this.assets);
-          break;
         case 7:
-          this.terrain.renderTurret34(ctx, item.ref as any, this.assets);
+          this.terrain.renderTurret34(ctx, item.ref as any);
           break;
         case 10: {
           const z = item.ref as Zombie;

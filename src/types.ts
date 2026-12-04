@@ -149,7 +149,7 @@ export interface WallProp {
 export interface BarrelProp {
   id: number;
   type: PropType.BARREL;
-  variant: 'FUEL' | 'CRYO';
+  variant: 'FUEL'; // user 2026-12-03: xoa thung cryo
   x: number;
   y: number;
   spawnX: number;
@@ -200,19 +200,6 @@ export interface MudProp {
   width: number;
   height: number;
   slowFactor: number;
-}
-
-export interface ShockPylon {
-  id: number;
-  x: number;
-  y: number;
-  radius: number;
-  shockRadius: number;
-  damage: number;
-  cost: number;
-  cooldown: number;
-  maxCooldown: number;
-  flashTimer: number;
 }
 
 export interface Landmine {
@@ -338,16 +325,6 @@ export interface LaserGate {
   maxActiveTime: number;
   cooldown: number;
   maxCooldown: number;
-}
-
-export interface CryoStasisVat {
-  id: number;
-  x: number;
-  y: number;
-  radius: number;
-  health: number;
-  maxHealth: number;
-  isShattered: boolean;
 }
 
 export interface CarWreck {

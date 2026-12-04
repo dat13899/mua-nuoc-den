@@ -533,6 +533,8 @@ export class Zombie {
   attackCooldown: number = 0;
   walkCycle: number = Math.random() * 10;
   animClock: number = Math.random() * 10;
+  /** Tuoi (giay) ke tu luc spawn — dung de hoan chuyen hoa boss TYRANT 5s (user chot 2026-12-03). */
+  age: number = 0;
   attackAnimTimer: number = 0;
   /** Redraw-chars: thoi gian con lai cua hoat anh chet (hang die, 0,6s). */
   deathTimer: number = 0;
@@ -701,6 +703,7 @@ export class Zombie {
       this.tendrilChain.update(this.x, this.y - 20, this.animClock);
     }
     this.animClock += dt * (this.freezeTimer > 0 ? 0.55 : 1.0);
+    this.age += dt;
     if (this.stunTimer > 0) {
       this.stunTimer = Math.max(0, this.stunTimer - dt);
       return result;
@@ -1830,14 +1833,15 @@ export class Zombie {
     // sang, 4 affix nhin giong nhau o 1x. Ve lai o day (chi chay khi
     // terrain.isNight — renderNightGlows chi goi luc dem) de affix nao
     // cung doc duoc: SHOCK cyan, BLAZING cam, ARMORED thep trang, VAMPIRIC
-    // tim/do. Khong doi balance/luat — chi them anh sang. Alpha 0.55 mo
-    // phong tu mock offline (top20 lum 61-66 -> 175-197); chinh 0.45-0.65
-    // neu muon nhe/nang hon. Luu y: khong co lungeX/squash nhu render()
+    // tim/do. Khong doi balance/luat — chi them anh sang. Alpha 0.65
+    // (QA N4 2026-12-03: tang tu 0.55 vi ARMORED doc kem nhat dem; truoc day
+    // mock offline top20 lum 61-66 -> 175-197); chinh 0.45-0.75 neu muon
+    // nhe/nang hon. Luu y: khong co lungeX/squash nhu render()
     // nen glow co the lech 1-4px trong 0,1s luc zombie lao danh — chap nhan.
     if (this.affix !== 'NONE') {
       const affixSheet = assets?.getPixelAffixSheet(this.type, this.affix);
       if (affixSheet && GameAssets.isReady(affixSheet.img)) {
-        ctx.globalAlpha = 0.55;
+        ctx.globalAlpha = 0.65;
         GameAssets.drawSheetFrameBottomAnchored(ctx, affixSheet, this.attackAnimTimer > 0 ? 1 : 0, drawW, drawH, 2);
         ctx.globalAlpha = 1;
       }
