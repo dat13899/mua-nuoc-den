@@ -22730,8 +22730,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     // Ganh rong, tro choi san lang, ba nau an/giat do, dan quay bep lua: truoc day ve sau
     // depth queue nen dung trung hinh nha thi hien tren mai nha. Dua het vao queue,
-    // sort theo chan nhu dan lang/dinh/lu nuoc mua (kind 62-94, chua dung o dau).
-    if (firesidePos) this.depthQueue.push(firesidePos.y, 62, firesidePos);
+    // sort theo chan nhu dan lang/dinh/lu nuoc mua (kind 63-94 plaza + 96-98;
+    // kind 62 la o ruong farm tu P2 — bep lua dem doi sang 98 vi case 62 da ve
+    // o ruong, de chung kind la crash render moi dem).
+    if (firesidePos) this.depthQueue.push(firesidePos.y, 98, firesidePos);
     // Tro choi san lang + ganh rong + ba nau an/giat do: kind + vi tri gom trong mot
       // bang (them tro/ganh moi chi can them mot dong) — ve o PLAZA_FIGURE_DRAW
       const plazaSpots: [number, { x: number; y: number; day?: number } | null][] = [

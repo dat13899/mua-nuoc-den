@@ -81,7 +81,7 @@ export const PLAZA_FIGURE_DRAW: Record<number, PlazaFigureDraw> = {
   59: (ctx, ref, env) => drawRowBoatSprite(ctx, ref.x, ref.y, 1, true, Math.floor(env.t * 2) % 2),
   60: (ctx, ref, env) => CS.drawCat(ctx, ref.x, ref.y, 1, false, Math.floor(env.t * 2) % 2, Math.round(Math.sin(env.t * 2))),
   61: plain(VP.drawCuckooCage),
-  62: plain(VP.drawFiresideFolk),
+  98: plain(VP.drawFiresideFolk),
   63: dayGame(VP.drawHammock),
   64: dayGame(VP.drawSwing),
   65: dayGame(VP.drawTugRope),

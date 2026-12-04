@@ -908,6 +908,16 @@ function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed
     assert.ok(testSrc.includes(`'${id}'`), `man test co muc ${id}`);
   }
   assert.ok(testSrc.includes('bakeBepNau'), 'man test dung bakeBepNau that (khong ve tay lai)');
+
+  // 15f. Hoi quy kind 62 (P6 probe: crash render dem): case 62 chi ve o ruong
+  // (ref co .plot), bep lua dem phai o kind khac — 98 — ca cho push lan map ve.
+  // De chung kind la throw .crop moi khung dem -> loop chet (rAF o cuoi loop).
+  assert.ok(gameSrc.includes('case 62:') && gameSrc.includes('const plot = r.plot;'), 'case 62 ve o ruong (ref.plot)');
+  assert.ok(gameSrc.includes('this.depthQueue.push(firesidePos.y, 98, firesidePos)'), 'bep lua dem push kind 98, khong phai 62');
+  assert.ok(!gameSrc.includes('this.depthQueue.push(firesidePos.y, 62,'), 'khong con push bep lua kind 62');
+  const plazaSrc = fs.readFileSync(new URL('../src/plaza_figures.ts', import.meta.url), 'utf8');
+  assert.ok(plazaSrc.includes('98: plain(VP.drawFiresideFolk)'), 'map ve co 98 -> drawFiresideFolk');
+  assert.ok(!plazaSrc.includes('62: plain(VP.drawFiresideFolk)'), 'map ve khong con 62 -> drawFiresideFolk');
 }
 
 console.log('farm OK');
