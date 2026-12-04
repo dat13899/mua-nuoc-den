@@ -5,7 +5,7 @@ import { InputManager } from './input';
 import { TerrainManager, getMapMeta } from './terrain';
 import { SpatialGrid } from './spatial_grid';
 import { FlowField } from './flow_field';
-import { Zombie } from './zombie';
+import { Zombie, isMiniBossType } from './zombie';
 import {
   ZombieType,
   WeaponType,
@@ -41,7 +41,7 @@ import {
 } from './types';
 import { cellProblem, clampToRect, computePlacementBonuses, enumeratePlazaCells, nearestCell, nearestCellAny, placeBonusFor, type BonusAnchors, type PlacementBonusResult, type PlazaCell } from './plaza_grid';
 import { Bullet } from './bullet';
-import { WaveSpawner, DropType, type ItemDrop } from './spawner';
+import { WaveSpawner, DropType, miniBossForNight, type ItemDrop } from './spawner';
 import { ParticleSystem } from './particles';
 import { SoundManager } from './audio';
 import { LightingSystem } from './lighting';
@@ -1408,6 +1408,22 @@ export class Game {
   /** Mech 17-26: Kẻ Mù — cục bùn đang bay theo vòng cung tới điểm rơi; chạm
    * đất thì người chơi trong 80 bị mờ mắt 2,5s. */
   mudGlobs: MudGlob[] = [];
+  /** Mech 27-36: Kẻ Bẫy — hố bùn ngụy trang đang chờ (tối đa 3, sống 20s);
+   * người/dân bước vào bị kẹt 2 giây. Khác mudPits (Kẻ Chui, chỉ làm chậm). */
+  trapperPits: { x: number; y: number; r: number; life: number }[] = [];
+  /** Mech 27-36: Kẻ Bẫy — hồi chiêu chó Mực sủa báo hố bẫy (8s). */
+  private trapperBarkT: number = 0;
+  /** Mech 27-36: Vua Nước Đen — thời gian còn lại đèn bị hút tắt (s). */
+  lightsOutT: number = 0;
+  /** Mech 27-36: Vua Nước Đen — có đang ở pha dâng nước không (đã cộng
+   * +0,12 floodBoost vào delta thì true, để trừ ra khi pha hết/chết). */
+  private kingFloodOn: boolean = false;
+  /** Mech 27-36: Bà Đồng Sông — có đang gọi sương mù không (áp ở
+   * applyNightLightMult, ×0,55); đổi trạng thái thì gọi lại hàm đó. */
+  private witchFogOn: boolean = false;
+  /** Mech 27-36: Kẻ Khổng Lồ — tổng số bước đã rung màn hình trong run
+   * (để probe đếm, không dùng cho gameplay). */
+  giantSteps: number = 0;
   /** Mech 17-26: Kẻ Mù — thời gian còn lại người chơi bị mờ mắt (s). */
   blindTimer: number = 0;
   /** Mech 17-26: Kẻ Mù — hồi chiêu hiện text "MẮT DÍNH BÙN!" (chống spam). */
@@ -1819,11 +1835,15 @@ export class Game {
 
   /** A#14: con Lân Tinh này có đang nằm trong vùng sáng không — ban ngày thì
    * sáng khắp nơi; ban đêm thì ánh sáng người chơi (230 × playerLightMult),
-   * đèn lồng, lửa trại, lọ đom đóm, đèn mang theo. */
+   * đèn lồng, lửa trại, lọ đom đóm, đèn mang theo.
+   * Roster 3: dùng chung cho Bóng Sương (MISTLING). Vua Nước Đen hút đèn
+   * thì đèn lồng/lửa trại/lọ đom đóm KHÔNG tính là sáng nữa (chỉ còn ánh
+   * sáng người chơi đã bị rút ngắn qua playerLightMult). */
   private isZombieLit(z: Zombie): boolean {
     if (!this.dayCycle.isNight) return true;
     const d = Math.hypot(this.player.x - z.x, this.player.y - z.y);
     if (d <= 230 * this.lighting.playerLightMult) return true;
+    if (this.lightsOutT > 0) return false;
     if (this.isInLanternLight(z.x, z.y)) return true;
     if (this.jarT > 0 || this.fireflyJars > 0) return true;
     if (this.player.attachments.has('LAMP')) return true;
@@ -1960,6 +1980,19 @@ export class Game {
       // la dead code, da xoa (truoc day: nightNumber <= 2 ? 0,6 : 1).
       this.spawner.nightBossSpawnFrac = this.nightNumber === 1 ? 0.25 : 0.65;
       this.spawner.nightBossVariant = overlordNight ? 'OVERLORD' : 'TYRANT';
+      // Roster 3 (31-36): trum mini dem moc THAY BOSS dem do (chi vo tan,
+      // xem miniBossForNight trong spawner.ts); Vua Nuoc Den xuat hien
+      // THEM dem %10 (boss thu 2, slot rieng 35% con lai). Dem 10/20:
+      // trum mini thay OVERLORD, Vua them; dem 30/40: OVERLORD giu, Vua
+      // them. Dem 5/25 khong co boss thuong thi trum mini tro thanh boss
+      // dem do (bat nightBossPending). Truyen giu luat cu.
+      const miniBoss = this.endless ? miniBossForNight(this.nightNumber) : null;
+      const kingNight = this.endless && this.nightNumber % 10 === 0;
+      this.spawner.miniBossType = miniBoss;
+      this.spawner.extraBossType = kingNight ? ZombieType.BLACKWATER_KING : null;
+      this.spawner.kingKills = this.meta.data.blackwaterKingKills ?? 0;
+      if (miniBoss || kingNight) this.spawner.nightBossPending = true;
+      if (miniBoss) this.spawner.nightBossVariant = 'TYRANT';
       this.spawner.startNextWave();
       this.ui.showChapterCard(STRINGS.CHAPTER_CARD_TITLE, 'ĐÊM ' + this.nightNumber, this.nightOmens.duskCardLine());
       // Vong 9 — bep lua dem quay quan: dem xuong, ba con quay quan ben bep lua, ghe ngoi cho am long
@@ -2208,7 +2241,10 @@ export class Game {
         this.ghostKingNight = this.nightNumber;
         this.ghostKingId = -1;
         this.spawner.nightBossPending = true;
-        this.spawner.nightBossVariant = 'OVERLORD';
+        // Roster 3: dem %10 co trum mini moc (10 Ba Dong Song, 20 Ke Khong
+        // Lo) thi trum mini lam boss dem do, khong phai OVERLORD; Vua Nuoc
+        // Den van them (extraBossType da set luc chap toi).
+        if (!this.spawner.miniBossType) this.spawner.nightBossVariant = 'OVERLORD';
         this.ui.showEventBanner(`👑 MẸ NƯỚC ĐEN! Đêm hội thứ ${this.nightNumber}, Mẹ Nước Đen đội vương miện trồi lên. Hạ Mẹ được thưởng tiền hội + 1 bùa hiếm!`, 6500);
         this.spawner.zombiesRemainingToSpawn *= 2;
         this.spawner.totalZombiesInWave *= 2;
@@ -6215,6 +6251,13 @@ export class Game {
     this.shockwaves = [];
     this.mudGlobs = [];
     this.blindTimer = 0;
+    // Roster 3: reset trang thai trum mini moi run.
+    this.trapperPits = [];
+    this.trapperBarkT = 0;
+    this.lightsOutT = 0;
+    this.kingFloodOn = false;
+    this.witchFogOn = false;
+    this.giantSteps = 0;
     this.particles = new ParticleSystem(this.terrain.worldWidth, this.terrain.worldHeight);
     this.spawner = new WaveSpawner(this.terrain.worldWidth, this.terrain.worldHeight, this.difficulty);
     this.spawner.dangerLevel = this.meta.data.meta.danger;
@@ -9657,7 +9700,7 @@ export class Game {
     if (this.spawner.isIntermission) {
       // C#22: dem lang truoc wave co theme dem rieng, khong phai CALM ngay.
       this.sound.setMusicIntensity(this.dayCycle.isNight ? 'NIGHT' : 'CALM');
-    } else if (this.getActiveBoss() !== null) {
+    } else if (this.getActiveBoss() !== null || this.zombies.some((z) => !z.isDead && isMiniBossType(z.type))) {
       this.sound.setMusicIntensity('BOSS');
     } else {
       this.sound.setMusicIntensity('COMBAT');
@@ -19991,7 +20034,45 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           }
         }
       }
-      if (w.radius >= 260) this.shockwaves.splice(i, 1);
+      if (w.radius >= (w.maxRadius ?? 260)) this.shockwaves.splice(i, 1);
+    }
+  }
+
+  /** Roster 3 (30): hố bẫy Kẻ Bẫy — sống 20s; người chơi/dân bước vào bị
+   * kẹt 2 giây (stunTimer/trapT), hố biến mất sau khi bẫy được 1 người.
+   * Chó Mực đánh hơi: trong 220 của hố thì sủa báo trước (8s/lần). */
+  private updateTrapperPits(dt: number) {
+    for (let i = this.trapperPits.length - 1; i >= 0; i--) {
+      const pit = this.trapperPits[i];
+      pit.life -= dt;
+      if (pit.life <= 0) {
+        this.trapperPits.splice(i, 1);
+        continue;
+      }
+      let consumed = false;
+      const p = this.player;
+      if (!p.isDead && !p.inSkiff && p.stunTimer <= 0 && Math.hypot(p.x - pit.x, (p.y - pit.y) * 1.4) < pit.r) {
+        p.stunTimer = 2;
+        consumed = true;
+        this.sound.playSplashBig(0.5);
+        this.particles.spawnFloatingText('KẸT HỐ BÙN! 2 GIÂY', p.x, p.y - 30, '#d8a860', 13);
+      }
+      if (!consumed) {
+        for (const v of this.people) {
+          if (v.state === 'TAKEN' || (v.trapT ?? 0) > 0) continue;
+          if (Math.hypot(v.x - pit.x, (v.y - pit.y) * 1.4) < pit.r) {
+            v.trapT = 2;
+            consumed = true;
+            this.particles.spawnFloatingText('Dân làng kẹt hố bùn!', v.x, v.y - 50, '#d8a860', 11);
+            break;
+          }
+        }
+      }
+      if (!consumed && this.trapperBarkT <= 0 && Math.hypot(this.dog.x - pit.x, this.dog.y - pit.y) < 220) {
+        this.dog.barked = 'Gâu gâu! Có hố bẫy bùn ngụy trang! Đừng bước vào chỗ đất sậm màu!';
+        this.trapperBarkT = 8;
+      }
+      if (consumed) this.trapperPits.splice(i, 1);
     }
   }
 
@@ -20087,6 +20168,25 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   private updateZombies(dt: number) {
     if (this.chargerRoarT > 0) this.chargerRoarT -= dt;
     if (this.diveCueT > 0) this.diveCueT -= dt;
+    // Roster 3: Vua hut den — het 6s thi tra lai anh sang (goi lai mult).
+    if (this.lightsOutT > 0) {
+      this.lightsOutT -= dt;
+      if (this.lightsOutT <= 0) {
+        this.lightsOutT = 0;
+        this.applyNightLightMult();
+        this.ui.showEventBanner('💡 Đèn sáng lại rồi!', 2500);
+      }
+    }
+    if (this.trapperBarkT > 0) this.trapperBarkT -= dt;
+    this.updateTrapperPits(dt);
+    // Roster 3: Ba Dong Song con song thi suong mu day (×0,55); chet thi
+    // tra lai tam nhin. Chi goi applyNightLightMult khi doi trang thai.
+    const witchAlive = this.zombies.some((z) => !z.isDead && z.type === ZombieType.RIVER_WITCH);
+    if (witchAlive !== this.witchFogOn) {
+      this.witchFogOn = witchAlive;
+      this.applyNightLightMult();
+      if (witchAlive) this.ui.showEventBanner('🌫️ Bà Đồng Sông gọi sương mù dày — tầm nhìn giảm mạnh!', 4000);
+    }
     const px = this.player.x;
     const py = this.player.y;
     this.playerPosScratch.x = px;
@@ -20109,6 +20209,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.zombieChemTick += dt;
     const doChemTick = this.zombieChemTick >= 0.25;
     if (doChemTick) this.zombieChemTick = 0;
+    // Roster 3: Vua Nước Đen — có Vua nào đang ở pha dâng nước trong
+    // khung này không (áp/trừ floodBoost sau vòng lặp).
+    let kingFloodThisFrame = false;
     // Audit 2.7: cay ngai cuu dang trong tru ma — quai toi gan cham lai 25%.
     const wards = this.crops.wardSpots();
 
@@ -20193,7 +20296,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (z.dotTickT <= 0) {
           z.dotTickT = 0.25;
           const dotDmg = Math.max(1, Math.round(z.dotDps * 0.25));
-          z.takeDamage(dotDmg);
+          // Roster 3: Kẻ Bùn chịu lửa ×2 — dot lửa đi qua element 'fire'.
+          z.takeDamage(dotDmg, undefined, 0, false, { element: z.dotElement === 'fire' ? 'fire' : 'physical' });
           if (z.dotElement === 'fire') {
             z.isBurning = true;
             z.burnFlashTimer = 0.3;
@@ -20216,7 +20320,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (z.envChemFire) {
           z.isBurning = true;
           z.burnFlashTimer = 0.35;
-          z.takeDamage(Math.round(14 * this.adaptMult(z, 'FIRE')));
+          // Roster 3: Kẻ Bùn chịu lửa ×2 — lửa hóa học đi qua element 'fire'.
+          z.takeDamage(Math.round(14 * this.adaptMult(z, 'FIRE')), undefined, 0, false, { element: 'fire' });
           if (z.isDead) {
             this.onZombieKilled(z);
             continue;
@@ -20306,10 +20411,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const neighbors = this.zombieGrid.queryInto(z.x, z.y, 75, this.scratchNeighbors);
       const zx0 = z.x;
       const zy0 = z.y;
-      // A#6/A#14: Kẻ Leo chỉ leo khi có tường phía trước; Lân Tinh check vùng sáng thật.
+      // A#6/A#14: Kẻ Leo chỉ leo khi có tường phía trước; Lân Tinh + Bóng
+      // Sương check vùng sáng thật (đèn pin rọi vào thì hiện hình + yếu đi).
       const action = z.update(dt, seekDir, neighbors, this.playerPosScratch, distToPlayer, hasLOS, {
         wallAhead: z.type === ZombieType.CLIMBER ? this.hasWallAhead(z) : undefined,
-        inLight: z.type === ZombieType.WISP ? this.isZombieLit(z) : undefined,
+        inLight: (z.type === ZombieType.WISP || z.type === ZombieType.MISTLING) ? this.isZombieLit(z) : undefined,
       });
       // A#5: Kẻ Chui trồi lên tại chỗ, để lại hố bùn làm chậm 6s.
       if (action.mudPit) {
@@ -20512,12 +20618,95 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         z.weakHitFx = false;
         this.particles.spawnFloatingText('ĐIỂM YẾU!', z.x, z.y - 30, '#ffd27a', 13);
       }
+      // Mech 27-36: Kẻ Tái vừa hồi 1 tick thịt mọc (6% máu tối đa).
+      if (action.regrowHeal) {
+        this.particles.spawnFloatingText(`+${action.regrowHeal} THỊT MỌC`, z.x, z.y - 30, '#a8e040', 11);
+      }
+      // Mech 27-36: Kẻ Bẫy vừa đào hố bùn ngụy trang — tối đa 3 hố cùng
+      // lúc, hố sống 20s. Quá 3 thì lần đào này không thành hố.
+      if (action.trapperPit) {
+        if (this.trapperPits.length < 3) {
+          this.trapperPits.push({ x: action.trapperPit.x, y: action.trapperPit.y, r: 42, life: 20 });
+          this.particles.spawnDirtBurst(action.trapperPit.x, action.trapperPit.y);
+        }
+      }
+      // Mech 27-36: Trùm Bùn quật xuống — sóng xung kích lớn (nở tới 340,
+      // 40 sát thương, tốc 320 u/s như Kẻ Quật).
+      if (action.miniSlamWave) {
+        this.shockwaves.push({
+          id: this.nextShockwaveId++,
+          x: action.miniSlamWave.x,
+          y: action.miniSlamWave.y,
+          radius: 30,
+          maxRadius: 340,
+          hitPlayer: false,
+          damage: this.zombieHitDamage(40),
+        });
+        this.sound.playSlam();
+        this.addShake(10);
+        this.particles.spawnDirtBurst(action.miniSlamWave.x, action.miniSlamWave.y);
+      }
+      // Mech 27-36: Kẻ Khổng Lồ vừa bước — rung màn hình + tiếng bước nặng.
+      if (action.giantStep) {
+        this.giantSteps++;
+        this.addShake(3);
+        this.sound.playStep(false, 0.6);
+      }
+      // Mech 27-36: Ma Nữ Sông vừa bắt đầu khóc — text + âm + rung nhẹ.
+      if (action.maidenWailStart) {
+        this.particles.spawnFloatingText('TIẾNG KHÓC MA NỮ!', z.x, z.y - 40, '#e8e0f0', 14);
+        if (this.screamSoundT <= 0) {
+          this.sound.playScream();
+          this.screamSoundT = 0.8;
+        }
+        this.addShake(4);
+      }
+      // Mech 27-36: Ma Nữ Sông đang khóc — SỢ tăng +14/giây trong vòng
+      // 500 (khi nó khóc thì đứng yên, đó là lúc áp sát an toàn nhất).
+      if (action.maidenWail && !this.player.isDead) {
+        this.fear = Math.min(100, this.fear + 14 * dt);
+      }
+      // Mech 27-36: Vua Nước Đen đang ở pha dâng nước — giữ floodBoost
+      // +0,12 trong pha (xem cuối vòng lặp: trừ ra khi không còn Vua nào
+      // ở pha này). Nước lên làm người chơi chậm lại theo độ sâu.
+      if (action.kingFlood) kingFloodThisFrame = true;
+      // Mech 27-36: Vua Nước Đen vừa vào pha hút đèn — tắt đèn 6 giây.
+      if (action.kingLightsOut) {
+        this.lightsOutT = 6;
+        this.applyNightLightMult();
+        this.sound.playBossRoar();
+        this.addShake(6);
+        this.ui.showEventBanner('👑 VUA NƯỚC ĐEN HÚT ĐÈN! Đèn pin/đèn lồng tắt 6 giây!', 5000);
+      }
+      // Mech 27-36: trùm mini gọi bầy nhỏ — sinh từng con, gán summonedBy
+      // (chết thì con gọi yếu đi, xem onZombieKilled). Giới hạn: tối đa
+      // 6 con còn sống/trùm gọi, tối đa 180 zombie toàn trận.
+      if (action.summonMinions) {
+        const aliveMinions = this.zombies.filter((o) => !o.isDead && o.summonedBy === z).length;
+        let toSpawn = 0;
+        for (const s of action.summonMinions) toSpawn += s.count;
+        toSpawn = Math.max(0, Math.min(toSpawn, 6 - aliveMinions));
+        let spawned = 0;
+        for (const s of action.summonMinions) {
+          for (let m = 0; m < s.count && spawned < toSpawn && this.zombies.length < 180; m++) {
+            const minion = this.spawner.spawnZombieNear(z.x, z.y, s.type, 0.9);
+            minion.summonedBy = z;
+            this.zombies.push(minion);
+            spawned++;
+          }
+        }
+        if (spawned > 0) {
+          this.particles.spawnFloatingText('GỌI BẦY!', z.x, z.y - 30, '#e879f9', 12);
+        }
+      }
 
       for (const bar of this.terrain.barricades) {
         if (!bar.isDestroyed && !(z.type === ZombieType.CLIMBER && z.climbing) && z.type !== ZombieType.WISP && MathUtils.resolveCircleRect(z, bar)) {
           if (z.canAttack()) {
             z.onAttack();
-            const barDamage = this.zombieHitDamage(z.config.damage) * (z.type === ZombieType.BOSS ? 3 : z.type === ZombieType.TANK ? 1.8 : z.type === ZombieType.CHARGER && z.chargeState === 2 ? 3 : 1);
+            // Roster 3: Kẻ Khổng Lồ phá tường bằng tay không (×3 như BOSS);
+            // Vua Nước Đen mạnh dần theo số lần đã giết (kingPower).
+            const barDamage = this.zombieHitDamage(z.config.damage * z.kingPower) * (z.type === ZombieType.BOSS || z.type === ZombieType.GIANT ? 3 : z.type === ZombieType.TANK ? 1.8 : z.type === ZombieType.CHARGER && z.chargeState === 2 ? 3 : 1);
             bar.health -= barDamage;
             this.sound.playZombieHit();
             this.particles.spawnFloatingText(`-${Math.round(barDamage)}`, bar.x + bar.width / 2, bar.y, '#fb923c', 11, 'dmg');
@@ -20607,7 +20796,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             this.sound.playPlayerHurt();
           } else {
             z.onAttack();
-            if (this.player.takeDamage(this.zombieHitDamage(z.config.damage))) {
+            // Roster 3: Vua Nước Đen mạnh dần theo số lần đã giết (kingPower).
+            if (this.player.takeDamage(this.zombieHitDamage(z.config.damage * z.kingPower))) {
               this.lastHitBy = z.config.name;
               this.sound.playPlayerHurt();
               this.addShake(8);
@@ -20618,6 +20808,20 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             }
           }
         }
+      }
+    }
+
+    // Roster 3: Vua Nước Đen dâng nước — cộng +0,12 floodBoost khi có Vua
+    // ở pha này, trừ ra khi pha hết (hoặc Vua chết, xem onZombieKilled).
+    // floodBoost là mực nước đêm (delta.depthAt) nên nước lên làm người
+    // chơi chậm lại theo độ sâu, đúng như mô tả "dâng nước".
+    if (this.terrain.delta) {
+      if (kingFloodThisFrame && !this.kingFloodOn) {
+        this.terrain.delta.floodBoost += 0.12;
+        this.kingFloodOn = true;
+      } else if (!kingFloodThisFrame && this.kingFloodOn) {
+        this.terrain.delta.floodBoost = Math.max(0, this.terrain.delta.floodBoost - 0.12);
+        this.kingFloodOn = false;
       }
     }
   }
@@ -20669,7 +20873,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           z.burnFlashTimer = 0.3;
           // Huong C phase 2: vung dau (Phun Dau B) lam cham quai trong vung.
           if (fire.slow) z.applySlow(1 - fire.slow, 0.4);
-          z.takeDamage(dmg);
+          // Roster 3: Kẻ Bùn chịu lửa ×2 — vùng lửa đi qua element 'fire'.
+          z.takeDamage(dmg, undefined, 0, false, { element: 'fire' });
           if (z.isDead) this.onZombieKilled(z);
         }
       }
@@ -20963,6 +21168,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
       for (const zh of zombieHits) {
         b.hitZombieIds.add(zh.z.id);
+        // Mech 27-36: Bóng Sương chưa hiện rõ thì đạn thường né 50% —
+        // viên đạn bay xuyên qua, không mất máu, không hiệu ứng trúng.
+        if (zh.z.shouldDodgeBullet()) {
+          this.particles.spawnFloatingText('NÉ!', zh.z.x, zh.z.y - 30, '#bdeef7', 11);
+          continue;
+        }
         const hitKind: AdaptKind = b.isFlame ? 'FIRE' : b.isTesla ? 'SHOCK' : b.isExplosive ? 'BLAST' : 'LEAD';
         // Point-blank buckshot throws them off their feet (into the river, if that's behind them)
         const blast = this.terrain.delta && b.distanceTraveled < 110 && this.player.activeWeapon.config.type === WeaponType.SHOTGUN ? 2.6 : 1;
@@ -20990,7 +21201,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         // tinh hat vang ca Tank (bo qua khang hat vang).
         const kbBypass = !!frame && ((frame.knockbackAppliesTo.has('tank') && zh.z.type === ZombieType.TANK) || (frame.knockbackAppliesTo.has('runner') && zh.z.type === ZombieType.RUNNER));
         const kbVsNormal = frame && zh.z.type !== ZombieType.BOSS && zh.z.affix === 'NONE' ? frame.knockbackVsNormalMult : 1;
-        zh.z.takeDamage(dmg, b.angle, b.knockback * blast * kbVsNormal, kbBypass);
+        zh.z.takeDamage(dmg, b.angle, b.knockback * blast * kbVsNormal, kbBypass, { element: b.isFlame ? 'fire' : 'physical' });
         // Gan khung cho cai chet nay (ke ca chet do dot/no sau do, trong 5s).
         if (b.frameId) {
           zh.z.lastGunFrameId = b.frameId;
@@ -21302,12 +21513,17 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return merged;
   }
 
-  /** GĐ5: nhân tầm nhìn đêm = bùa Sáng (×1.2) × sương mù (×0.7) × phước Mắt tinh/Mắt sáng (B4). */
+  /** GĐ5: nhân tầm nhìn đêm = bùa Sáng (×1.2) × sương mù (×0.7) × phước Mắt tinh/Mắt sáng (B4).
+   * Roster 3: Bà Đồng Sông còn sống thì sương mù dày thêm (×0,55); Vua
+   * Nước Đen hút đèn thì đèn pin/đèn lồng mờ đi (×0,25). Chỉ gọi khi
+   * trạng thái đổi (xem updateZombies) hoặc đêm/phước đổi. */
   private applyNightLightMult(): void {
     let m = 1;
     if (isRogueCharmEquipped(this.meta.data.meta, 'BUA_SANG')) m *= 1.2;
     if (this.nightOmens.event === 'SUONG') m *= NIGHT_EVENT_EFFECTS.SUONG.visionMult;
     m *= this.nightBlessingEffects().visionMult;
+    if (this.witchFogOn) m *= 0.55;
+    if (this.lightsOutT > 0) m *= 0.25;
     this.lighting.playerLightMult = m;
   }
 
@@ -21356,6 +21572,30 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.folkFlood = 0;
       }
       this.folkShots = [];
+    }
+    // Roster 3: bầy nhỏ do Bà Đồng Sông gọi chết thì nó yếu đi 5% máu tối
+    // đa (giết bầy trước rồi mới đánh nó). Cẩn thận: takeDamage có thể
+    // giết nó luôn thì gọi onZombieKilled(w) ngay (không thì mất thưởng).
+    if (z.summonedBy && !z.summonedBy.isDead && z.summonedBy.type === ZombieType.RIVER_WITCH) {
+      const w = z.summonedBy;
+      w.takeDamage(w.maxHealth * 0.05);
+      this.particles.spawnFloatingText('BÀ ĐỒNG YẾU ĐI!', w.x, w.y - 40, '#a870f0', 12);
+      if (w.isDead) this.onZombieKilled(w);
+    }
+    // Roster 3: giết Vua Nước Đen — đếm số lần đã giết (meta, lưu vĩnh
+    // viễn; lần sau nó mạnh hơn +50% máu / +15% sát thương), thưởng thêm
+    // 80 Hồn (cộng với 20 Hồn boss cơ số), trả lại mực nước nếu đang ở
+    // pha dâng nước.
+    if (z.type === ZombieType.BLACKWATER_KING) {
+      this.meta.data.blackwaterKingKills = (this.meta.data.blackwaterKingKills ?? 0) + 1;
+      this.meta.save();
+      this.addHon(80, 'kill');
+      this.particles.spawnFloatingText('+80 Hồn VUA NƯỚC ĐEN!', z.x, z.y - 56, '#b794f6', 14);
+      if (this.kingFloodOn && this.terrain.delta) {
+        this.terrain.delta.floodBoost = Math.max(0, this.terrain.delta.floodBoost - 0.12);
+        this.kingFloodOn = false;
+      }
+      this.ui.showEventBanner(`👑 VUA NƯỚC ĐEN ĐÃ GỤC! Lần thứ ${this.meta.data.blackwaterKingKills} — lần sau nó còn mạnh hơn nữa…`, 6000);
     }
     this.totalKills++;
     // Huong C phase 2: kill bang sung cua nguoi choi (ke ca chet do dot/no
@@ -21448,7 +21688,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
     // Giet trum: slow-motion nhe 1 s (bulletTime co san) + hit-stop + song xung —
     // khoanh khac ha trum phai cam duoc nhu dien anh, khong chi them so diem.
-    if (z.type === ZombieType.BOSS || (z.folk && !z.decoy)) {
+    // Roster 3: 6 trum mini cung duoc slow-motion nhu boss dem.
+    if (z.type === ZombieType.BOSS || isMiniBossType(z.type) || (z.folk && !z.decoy)) {
       this.player.bulletTimeTimer = Math.max(this.player.bulletTimeTimer, 1.0);
       // A413: ha boss 0,08 -> 0,10 (ve day Large 0,10-0,15).
       this.hitStopTimer = 0.10;
@@ -23989,6 +24230,30 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         ctx.fillRect(Math.round(m.x - m.r), Math.round(m.y - m.r / 1.4), m.r * 2, Math.round(m.r * 2 / 1.4));
         ctx.fillStyle = `rgba(90, 64, 38, ${a})`;
         ctx.fillRect(Math.round(m.x - m.r * 0.6), Math.round(m.y - m.r * 0.4), Math.round(m.r * 1.2), Math.round(m.r * 0.8));
+      }
+      this.camera.restoreTransform(ctx);
+    }
+    // Roster 3: hố bẫy Kẻ Bẫy — mảng bùn SẬM màu hơn hố bùn Kẻ Chui (để
+    // phân biệt: hố bẫy có viền vàng nhạt nhấp nháy + dấu "!" vì nó bẫy
+    // người, không chỉ làm chậm như hố Kẻ Chui).
+    if (this.trapperPits.length && this.terrain.delta) {
+      this.camera.applyTransform(ctx);
+      for (const m of this.trapperPits) {
+        if (!this.camera.isVisible(m.x, m.y, m.r + 10)) continue;
+        const a = Math.min(0.75, 0.4 + (m.life / 20) * 0.35);
+        ctx.fillStyle = `rgba(38, 26, 14, ${a})`;
+        ctx.fillRect(Math.round(m.x - m.r), Math.round(m.y - m.r / 1.4), m.r * 2, Math.round(m.r * 2 / 1.4));
+        ctx.fillStyle = `rgba(58, 42, 24, ${a})`;
+        ctx.fillRect(Math.round(m.x - m.r * 0.6), Math.round(m.y - m.r * 0.4), Math.round(m.r * 1.2), Math.round(m.r * 0.8));
+        const blink = 0.5 + 0.4 * Math.sin(this.runClock * 6);
+        ctx.globalAlpha = blink;
+        ctx.strokeStyle = '#ffd27a';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(Math.round(m.x - m.r), Math.round(m.y - m.r / 1.4), m.r * 2, Math.round(m.r * 2 / 1.4));
+        ctx.fillStyle = '#ffd27a';
+        ctx.fillRect(Math.round(m.x - 2), Math.round(m.y - m.r - 14), 4, 9);
+        ctx.fillRect(Math.round(m.x - 2), Math.round(m.y - m.r - 3), 4, 4);
+        ctx.globalAlpha = 1;
       }
       this.camera.restoreTransform(ctx);
     }

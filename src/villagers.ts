@@ -121,6 +121,8 @@ export interface Villager {
   greetT: number;
   speed: number;
   look_: Look;
+  /** Roster 3: Kẻ Bẫy — giây còn lại bị kẹt trong hố bùn (không di chuyển). */
+  trapT?: number;
 }
 
 interface Look {
@@ -298,6 +300,13 @@ export function updateVillagers(
   };
   for (const v of people) {
     if (v.state === 'TAKEN') continue;
+    // Roster 3: Kẻ Bẫy — đang kẹt hố bùn thì đứng yên 2s (không đi, không
+    // làm việc), hết thì đi tiếp. Đếm ngược ở đây để kẹt cả ban ngày.
+    if ((v.trapT ?? 0) > 0) {
+      v.trapT = Math.max(0, (v.trapT ?? 0) - dt);
+      v.moving = false;
+      continue;
+    }
     const door = doors[v.house];
     if (v.state === 'HOME') {
       if (working) {
