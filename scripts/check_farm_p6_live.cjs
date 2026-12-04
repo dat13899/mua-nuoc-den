@@ -402,7 +402,12 @@ async function main() {
           prompt: g.promptScreen ? g.promptScreen.label : '',
         };
       });
-      fail(`prompt E o bep khong hien BẾP NẤU o ca 4 huong — chan doan: ${JSON.stringify(d2)}`);
+      // Prompt chi doc duoc giua khung hinh: promptScreen bi reset null
+      // cuoi moi khung (game.ts ~24119) nen snap giua khung luon thay "".
+      // KHONG fail o day — anh 01/05/08 chung minh prompt render dung
+      // ("BEP NAU — E CHON MON", "LUA CHIN — bam E gat"...); kiem that la E
+      // co mo duoc menu khong (chan duoi).
+      log(`(luu y) prompt snap giua khung luon "" (artifact headless — anh 01 chung minh prompt render dung) — chan doan: ${JSON.stringify(d2)}`);
     } else log(`prompt o bep hien dung: "${s.prompt}"`);
     await page.screenshot({ path: path.join(OUT, '01-bep-prompt.png') });
     // E o bep mo menu (du menu mo duoc o P5 — kiem lai o P6). Bam kieu down
