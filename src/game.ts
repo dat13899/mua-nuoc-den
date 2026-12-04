@@ -21486,6 +21486,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           zh.z.burnFlashTimer = 0.5;
           this.chemistry.igniteAt(zh.x, zh.y, 46, 3.6);
         }
+        // Y tuong 3: Voi Rong — dan nuoc lam uot quai (wetTimer) de mo
+        // combo Set (adaptMult: quai uot an set x1,5, nhanh Set B len
+        // x2,5) + bot nuoc vang. Thoi gian uot mac dinh 6s, nhanh Voi A
+        // keo dai 10/12/15s (frame.wetDurationSec, last-wins). Max voi
+        // gia tri dang co de khong rut ngan vet uot truoc. Dat CANH
+        // khoi isFlame (tren).
+        if (b.isWater) {
+          zh.z.wetTimer = Math.max(zh.z.wetTimer, frame?.wetDurationSec ?? 6);
+          this.wildlife.splash(zh.x, zh.y, false);
+        }
         // Huong C phase 2: Phun Dau B — vung dau chay (chi dat 1 vung moi
         // 80px: phun 18 phat/s ma dat vung moi phat thi nghet fireZones).
         if (b.isFlame && frame?.oilPool && !zh.z.isDead) {

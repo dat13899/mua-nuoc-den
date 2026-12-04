@@ -22,6 +22,10 @@ export class Bullet {
   isExplosive: boolean = false;
   isFlame: boolean = false;
   isTesla: boolean = false;
+  /** Y tuong 3: dan nuoc (Voi Rong) — trung dich thi uot, xuyen 4 con. */
+  isWater: boolean = false;
+  /** Y tuong 3: dan coi bay vong cung (z len roi xuong theo quang duong). */
+  isLobbed: boolean = false;
   /** Drawn this far above its ground position (gun height; lower for turrets) */
   z: number = AIM_HEIGHT;
   isRailgun: boolean = false;
@@ -78,10 +82,16 @@ export class Bullet {
     this.isFlame = !!config.isFlame;
     this.isTesla = !!config.isTesla;
     this.isRailgun = !!config.isRailgun;
+    this.isWater = !!config.isWater;
+    this.isLobbed = !!config.isLobbed;
 
     if (this.isFlame) {
       this.pierceLeft = 4;
       this.radius = 12;
+    } else if (this.isWater) {
+      // Tia nuoc xuyen 4 con nhu lua (cong them pierce tu nhanh Voi B).
+      this.pierceLeft = 4 + pierceCount;
+      this.radius = 10;
     } else if (config.explosiveRadius && config.explosiveRadius > 0) {
       this.isExplosive = true;
       this.explosiveRadius = config.explosiveRadius * explosionScale;
@@ -111,14 +121,22 @@ export class Bullet {
     this.y += this.vy * dt;
     this.distanceTraveled += stepDist;
 
-    if (this.isFlame) {
+    if (this.isFlame || this.isWater) {
       this.radius = 10 + (this.distanceTraveled / this.range) * 18;
+    }
+
+    if (this.isLobbed) {
+      // Dan coi bay vong cung: z len toi +60 giua quang duong roi ha
+      // xuong muc AIM_HEIGHT luc cham dat (chi anh huong ve, va cham
+      // van theo x/y nhu dan thuong).
+      const p = Math.min(1, this.distanceTraveled / this.range);
+      this.z = AIM_HEIGHT + Math.sin(p * Math.PI) * 60;
     }
 
     if (this.distanceTraveled >= this.range) {
       this.isDead = true;
     }
-    if (!this.isExplosive && !this.isFlame) {
+    if (!this.isExplosive && !this.isFlame && !this.isWater) {
       const k = (this.distanceTraveled / this.range - 0.55) / 0.45;
       if (k > 0) this.damage = Math.max(1, Math.round(this.baseDamage * (1 - 0.5 * Math.min(1, k))));
     }
@@ -150,6 +168,30 @@ export class Bullet {
       // tan lua do: 2 dom nho bay lech khoi ngon lua, nhap nhay theo quang duong bay
       const em = Math.floor(this.distanceTraveled / 6) % 4;
       ctx.fillStyle = '#ffd27a';
+      ctx.fillRect(Math.round(this.x - sz * 0.5) + em, Math.round(this.y - sz * 0.5) + 2, 2, 2);
+      ctx.fillRect(Math.round(this.x + sz * 0.5) - 2 - em, Math.round(this.y + sz * 0.5) - 4, 2, 2);
+      ctx.restore();
+      return;
+    }
+
+    if (this.isWater) {
+      // Tia nuoc: khoi xanh loang dan nhu lua nhung mau nuoc (xanh dam
+      // ngoai, xanh nhat trong, bot trang vang). Cung kich thuoc voi lua.
+      const lifeRatio = 1 - Math.min(1, this.distanceTraveled / this.range);
+      const sz = Math.max(4, Math.round(this.radius * 1.4));
+      const px = Math.round(this.x - sz * 0.5);
+      const py = Math.round(this.y - sz * 0.5);
+      ctx.save();
+      ctx.globalAlpha = lifeRatio * 0.7;
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(px, py, sz, sz);
+      ctx.globalAlpha = lifeRatio * 0.95;
+      ctx.fillStyle = '#7dd3fc';
+      const inner = Math.max(2, Math.round(sz * 0.55));
+      ctx.fillRect(Math.round(this.x - inner * 0.5), Math.round(this.y - inner * 0.5), inner, inner);
+      // bot nuoc vang: 2 dom trang bay lech khoi tia nuoc
+      const em = Math.floor(this.distanceTraveled / 6) % 4;
+      ctx.fillStyle = '#e0f2fe';
       ctx.fillRect(Math.round(this.x - sz * 0.5) + em, Math.round(this.y - sz * 0.5) + 2, 2, 2);
       ctx.fillRect(Math.round(this.x + sz * 0.5) - 2 - em, Math.round(this.y + sz * 0.5) - 4, 2, 2);
       ctx.restore();
