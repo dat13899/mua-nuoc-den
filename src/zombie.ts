@@ -585,6 +585,26 @@ export interface ZombieActionResult {
   blinderTargets?: { x: number; y: number }[];
   /** Mech 17-26: Kẻ Gào vừa gào xong — Game choáng người chơi + tăng tốc bầy gần đó. */
   scream?: { x: number; y: number };
+  /** Mech 27-36: Kẻ Tái vừa hồi 1 tick thịt mọc (6% máu tối đa) — Game hiện text. */
+  regrowHeal?: number;
+  /** Mech 27-36: Kẻ Bẫy vừa đào 1 hố bùn ngụy trang tại chỗ — Game tạo hố bẫy. */
+  trapperPit?: { x: number; y: number };
+  /** Mech 27-36: Trùm Bùn vừa quật xuống — Game tạo sóng xung kích lớn (340). */
+  miniSlamWave?: { x: number; y: number };
+  /** Mech 27-36: Kẻ Khổng Lồ vừa bước 1 bước — Game rung màn hình. */
+  giantStep?: boolean;
+  /** Mech 27-36: Ma Nữ Sông đang khóc trong khung này — Game tăng SỢ. */
+  maidenWail?: boolean;
+  /** Mech 27-36: Ma Nữ Sông vừa bắt đầu khóc — Game hiện text + âm (1 lần/khóc). */
+  maidenWailStart?: boolean;
+  /** Mech 27-36: Vua Nước Đen đang ở pha dâng nước trong khung này —
+   *  Game giữ mực nước cao thêm (+0,12 floodBoost) tới khi pha hết. */
+  kingFlood?: boolean;
+  /** Mech 27-36: Vua Nước Đen vừa vào pha hút đèn — Game tắt đèn 6 giây. */
+  kingLightsOut?: boolean;
+  /** Mech 27-36: trùm mini vừa gọi bầy nhỏ — Game sinh từng con, gan
+   *  summonedBy = con goi (Ba Dong Song / Ma Nu Song / Vua Nuoc Den). */
+  summonMinions?: { type: ZombieType; count: number }[];
 }
 
 /** Audit5 B#10: mau mat dem theo loai — ban dem nhan loai quai bang mau mat, khong chi thay bong den */
@@ -794,6 +814,28 @@ export class Zombie {
   /** Mech 17-26: Kẻ Phình — đã vỡ ra Kẻ Lết con chưa (onZombieKilled có
    * thể bị gọi lặp từ nhiều nguồn sát thương, chỉ vỡ 1 lần). */
   splitDone: boolean = false;
+  /** Mech 27-36: Kẻ Tái — thời gian còn lại của đợt hồi thịt (4s sau khi
+   * bị đánh, 6% máu tối đa/giây); 0 = không hồi. */
+  regrowTimer: number = 0;
+  /** Mech 27-36: Kẻ Tái — tích lũy để hồi theo tick 1s. */
+  regrowTickT: number = 0;
+  /** Mech 27-36: Bóng Sương — thời gian còn hiện rõ (đèn pin rọi / lúc
+   * tấn công); >0 thì đạn trúng bình thường, hết thì né 50%. */
+  mistRevealedT: number = 0;
+  /** Mech 27-36: Vua Nước Đen — hệ số sát thương theo số lần đã giết
+   *  (1 + 0,15 × kingKills, spawner set lúc sinh; các loại khác = 1). */
+  kingPower: number = 1;
+  /** Mech 27-36: Vua Nước Đen — thời gian còn lại của pose đổi pha
+   *  (hang phase 6 khung); >0 thì zombieFrameIndex() vẽ hang phase. */
+  kingPhaseT: number = 0;
+  /** Mech 27-36: tổng thời gian windup hiện tại (để zombieFrameIndex()
+   *  tính tiến độ pose roar/attack2 cho trùm mini). */
+  v3TimerMax: number = 0;
+  /** Mech 27-36: Kẻ Khổng Lồ — đếm ngược tới bước chân tiếp theo (0,9s). */
+  giantStepT: number = 0;
+  /** Mech 27-36: con nào đã gọi con này ra (Ba Dong Song / Ma Nu Song /
+   *  Vua Nuoc Den) — chết thì con gọi yếu đi (xem onZombieKilled). */
+  summonedBy: Zombie | null = null;
 
   bossState: 'CHASE' | 'TELEGRAPH' | 'CHARGE' | 'WINDUP' = 'CHASE';
   /** A#4: 5 diem ban cua volley OVERLORD — chot luc vao WINDUP de ve tia bao truoc. */
@@ -866,6 +908,9 @@ export class Zombie {
       this.shieldMax = 120;
       this.shieldHp = 120;
     }
+    // Mech 27-36: Vua Nước Đen sinh ra đã ở pha dâng nước, đủ 8s mới đổi
+    // pha (không thì update() đầu tiên đổi pha ngay vì v3Timer = 0).
+    if (type === ZombieType.BLACKWATER_KING) this.v3Timer = 8;
     if (type === ZombieType.SUMMONER || (type === ZombieType.BOSS && bossVariant === 'OVERLORD')) {
       this.tendrilChain = new VerletChain(5, 8.5, 0.85);
       this.tendrilChain.reset(x, y, Math.PI);
@@ -1349,6 +1394,166 @@ export class Zombie {
       return result;
     }
 
+    // Mech 27-36: Kẻ Tái — sau khi bị đánh, hồi 6% máu tối đa/giây trong
+    // 4s (tick 1s, Game hiện text "+X THỊT MỌC"). Không tự hồi nếu không
+    // bị đánh — đánh nhấp nhả là nó hồi đầy.
+    if (this.type === ZombieType.REGROWER && this.regrowTimer > 0) {
+      this.regrowTimer -= dt * freezeFactor;
+      this.regrowTickT += dt * freezeFactor;
+      if (this.regrowTickT >= 1) {
+        this.regrowTickT = 0;
+        const heal = Math.round(this.maxHealth * 0.06);
+        this.health = Math.min(this.maxHealth, this.health + heal);
+        result.regrowHeal = heal;
+      }
+    }
+
+    // Mech 27-36: Bóng Sương — đèn pin rọi vào thì hiện rõ 3s; lúc tấn
+    // công (attackAnimTimer > 0) cũng hiện rõ 3s. Hết thì đạn thường né
+    // 50% (xem shouldDodgeBullet — Game gọi lúc đạn trúng).
+    if (this.type === ZombieType.MISTLING) {
+      if (opts?.inLight) this.mistRevealedT = 3;
+      if (this.attackAnimTimer > 0) this.mistRevealedT = 3;
+      if (this.mistRevealedT > 0) this.mistRevealedT = Math.max(0, this.mistRevealedT - dt);
+    }
+
+    // Mech 27-36: Kẻ Bẫy — cứ 7s đào 1 hố bùn ngụy trang tại chỗ (Game
+    // giữ tối đa 3 hố cùng lúc, hố sống 20s). Đào xong giơ xẻng 0,42s.
+    if (this.type === ZombieType.TRAPPER) {
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 550) {
+        this.v3Cooldown = 7;
+        this.attackAnimTimer = 0.42;
+        this.specialTimer = Math.max(this.specialTimer, 0.6);
+        result.trapperPit = { x: this.x, y: this.y };
+      }
+    }
+
+    // Mech 27-36: Trùm Bùn — tới gần (220, có LOS) thì giơ tay bùn 0,8s
+    // (đứng yên, vòng đỏ báo trước) rồi quật xuống, Game tạo sóng xung
+    // kích lớn (bán kính 340, 40 sát thương). Hồi chiêu 8s.
+    if (this.type === ZombieType.MUD_TYRANT) {
+      if (this.v3Mode === 1) {
+        this.v3Timer -= dt * freezeFactor;
+        this.speedMultiplier = 1.0;
+        this.specialTimer = Math.max(this.specialTimer, 0.3);
+        this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+        if (this.v3Timer <= 0) {
+          this.v3Mode = 0;
+          this.v3Cooldown = 8;
+          result.miniSlamWave = { x: this.x, y: this.y };
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 220 && hasLOS) {
+        this.v3Mode = 1;
+        this.v3Timer = 0.8;
+        this.v3TimerMax = 0.8;
+        this.attackAnimTimer = 0.8;
+      }
+    }
+
+    // Mech 27-36: Bà Đồng Sông — bay lơ lửng, giữ khoảng cách như ranged,
+    // cứ 9s gọi 2 Kẻ Lết con (Game giới hạn tối đa 6 con còn sống/trùm).
+    // Sương mù dày do Game áp (tầm nhìn đêm ×0,55 khi nó còn sống).
+    if (this.type === ZombieType.RIVER_WITCH) {
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0) {
+        this.v3Cooldown = 9;
+        this.attackAnimTimer = 0.42;
+        this.specialTimer = Math.max(this.specialTimer, 0.6);
+        result.summonMinions = [{ type: ZombieType.WALKER, count: 2 }];
+      }
+    }
+
+    // Mech 27-36: Cá Sấu Chìm — thấy người chơi (120–420, có LOS) thì há
+    // miệng 0,7s (đứng yên, bụng vàng sáng = điểm yếu ×2) rồi lao đớp tốc
+    // ×3,2 trong 0,8s. Hồi chiêu 6s.
+    if (this.type === ZombieType.DROWNED_CROC) {
+      if (this.v3Mode === 1) {
+        this.v3Timer -= dt * freezeFactor;
+        this.speedMultiplier = 1.0;
+        this.specialTimer = Math.max(this.specialTimer, 0.3);
+        this.angle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+        if (this.v3Timer <= 0) {
+          this.v3Mode = 2;
+          this.v3Timer = 0.8;
+          this.v3TimerMax = 0.8;
+          this.chargeDir = { x: Math.cos(this.angle), y: Math.sin(this.angle) };
+        }
+        return result;
+      }
+      if (this.v3Mode === 2) {
+        this.v3Timer -= dt * freezeFactor;
+        const cs = this.baseSpeed * 3.2 * this.speedMultiplier * freezeFactor;
+        this.x += this.chargeDir.x * cs * dt;
+        this.y += this.chargeDir.y * cs * dt;
+        this.walkCycle += dt * 2;
+        if (this.v3Timer <= 0) {
+          this.v3Mode = 0;
+          this.v3Cooldown = 6;
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 420 && distToPlayer > 120 && hasLOS) {
+        this.v3Mode = 1;
+        this.v3Timer = 0.7;
+        this.v3TimerMax = 0.7;
+        this.attackAnimTimer = 0.7;
+      }
+    }
+
+    // Mech 27-36: Ma Nữ Sông — thấy người chơi (500) thì khóc 2,5s (đứng
+    // yên — lúc áp sát an toàn nhất) rồi gọi 2 Bóng Sương; trong lúc khóc
+    // SỢ tăng +14/giây (Game áp). Hồi chiêu 10s.
+    if (this.type === ZombieType.WAILING_MAIDEN) {
+      if (this.v3Mode === 1) {
+        this.v3Timer -= dt * freezeFactor;
+        this.speedMultiplier = 1.0;
+        this.specialTimer = Math.max(this.specialTimer, 0.3);
+        result.maidenWail = true;
+        if (this.v3Timer <= 0) {
+          this.v3Mode = 0;
+          this.v3Cooldown = 10;
+        }
+        return result;
+      }
+      this.v3Cooldown -= dt * freezeFactor;
+      if (this.v3Cooldown <= 0 && distToPlayer < 500 && hasLOS) {
+        this.v3Mode = 1;
+        this.v3Timer = 2.5;
+        this.v3TimerMax = 2.5;
+        this.attackAnimTimer = 2.5;
+        result.maidenWailStart = true;
+        result.summonMinions = [{ type: ZombieType.MISTLING, count: 2 }];
+      }
+    }
+
+    // Mech 27-36: Vua Nước Đen — đổi chiêu theo chu kỳ 8s/pha: 0 dâng nước
+    // (Game giữ floodBoost +0,12 trong pha) → 1 gọi bầy (2 Kẻ Lết + 1 Kẻ
+    // Phun) → 2 hút đèn (Game tắt đèn 6s). Đổi pha thì pose phase 0,6s.
+    if (this.type === ZombieType.BLACKWATER_KING) {
+      if (this.kingPhaseT > 0) this.kingPhaseT = Math.max(0, this.kingPhaseT - dt);
+      this.v3Timer -= dt * freezeFactor;
+      if (this.v3Mode === 0) result.kingFlood = true;
+      if (this.v3Timer <= 0) {
+        this.v3Mode = (this.v3Mode + 1) % 3;
+        this.v3Timer = 8;
+        this.kingPhaseT = 0.6;
+        this.attackAnimTimer = 0.6;
+        if (this.v3Mode === 1) {
+          result.summonMinions = [
+            { type: ZombieType.WALKER, count: 2 },
+            { type: ZombieType.SPITTER, count: 1 },
+          ];
+        } else if (this.v3Mode === 2) {
+          result.kingLightsOut = true;
+        }
+      }
+    }
+
     // Separation force
     let sepX = 0;
     let sepY = 0;
@@ -1380,7 +1585,10 @@ export class Zombie {
     // Mech 17-26: Kẻ Mù cũng giữ khoảng cách (phun bùn từ xa 130–420) —
     // không thì nó lao thẳng vào người chơi trong 2s, chưa kịp phun đã tới
     // sát (tầm phun tối thiểu 130) rồi không bao giờ phun được.
-    if ((this.type === ZombieType.SPITTER || this.type === ZombieType.SUMMONER || this.type === ZombieType.THROWER || this.type === ZombieType.MENDER || this.type === ZombieType.BLINDER) && distToPlayer < 270 && hasLOS) {
+    // Mech 27-36: Bà Đồng Sông + Ma Nữ Sông cũng giữ khoảng cách (gọi bầy /
+    // khóc từ xa) — xem BLINDER, forwardWeight KHÔNG giảm tốc độ thật nên
+    // 2 trùm này vẫn tới gần được nếu người chơi đuổi theo.
+    if ((this.type === ZombieType.SPITTER || this.type === ZombieType.SUMMONER || this.type === ZombieType.THROWER || this.type === ZombieType.MENDER || this.type === ZombieType.BLINDER || this.type === ZombieType.RIVER_WITCH || this.type === ZombieType.WAILING_MAIDEN) && distToPlayer < 270 && hasLOS) {
       forwardWeight = 0.22;
     }
 
@@ -1437,8 +1645,21 @@ export class Zombie {
       || this.type === ZombieType.SWIMMER || this.type === ZombieType.DIVER
       || this.type === ZombieType.CLIMBER || this.type === ZombieType.BURROWER
       || this.type === ZombieType.WISP || this.type === ZombieType.SCREAMER
+      || this.type === ZombieType.REGROWER || this.type === ZombieType.MISTLING
+      || this.type === ZombieType.MUDDY || this.type === ZombieType.TRAPPER
       || this.type === ZombieType.MENDER)) {
       if (Math.random() < dt * 0.1) this.specialTimer = 0.6;
+    }
+
+    // Mech 27-36: Kẻ Khổng Lồ — mỗi bước (0,9s lúc đang di chuyển) rung
+    // màn hình (Game addShake). currentSpeed là tốc khung trước, đủ chính
+    // xác cho nhịp bước.
+    if (this.type === ZombieType.GIANT) {
+      this.giantStepT -= dt;
+      if (this.giantStepT <= 0 && this.currentSpeed >= 12) {
+        this.giantStepT = 0.9;
+        result.giantStep = true;
+      }
     }
 
     this.walkCycle += dt * (this.currentSpeed / 18);
@@ -1450,16 +1671,39 @@ export class Zombie {
     const resistance =
       bypassResistance ? 1.0
       : this.type === ZombieType.BOSS ? 0.08
+      // Mech 27-36: trùm mini nặng, khó hất văng (Kẻ Khổng Lồ như TANK);
+      // Bà Đồng / Ma Nữ nhẹ hơn một chút.
+      : isMiniBossType(this.type) ? (this.type === ZombieType.RIVER_WITCH || this.type === ZombieType.WAILING_MAIDEN ? 0.5 : 0.25)
       : this.type === ZombieType.TANK || this.affix === 'ARMORED' || (this.type === ZombieType.CHARGER && this.chargeState === 2) ? 0.25 : 1.0;
     this.knockbackX += Math.cos(angle) * force * resistance;
     this.knockbackY += Math.sin(angle) * force * resistance;
   }
 
-  takeDamage(amount: number, hitAngle?: number, knockbackForce: number = 0, knockbackBypass: boolean = false, opts?: { bypassShield?: boolean }): boolean {
+  /** Mech 27-36: Bóng Sương — đạn thường có 50% né qua khi nó chưa hiện
+   * rõ (mistRevealedT = 0). Chỉ Game gọi, lúc đạn trúng (không áp cho
+   * cận chiến / nổ / dot). */
+  shouldDodgeBullet(): boolean {
+    if (this.type !== ZombieType.MISTLING || this.isDead) return false;
+    if (this.mistRevealedT > 0) return false;
+    return Math.random() < 0.5;
+  }
+
+  takeDamage(amount: number, hitAngle?: number, knockbackForce: number = 0, knockbackBypass: boolean = false, opts?: { bypassShield?: boolean; element?: 'fire' | 'physical' }): boolean {
     if (this.isDead) return false;
 
     if (this.untargetable) return false;
     amount *= this.dmgTakenMult;
+    // Mech 27-36: Kẻ Bùn — thân bùn nhão hấp thụ đạn thường (×0,5), lửa
+    // làm bùn khô cứng rồi vỡ (×2). Không có element = đạn thường.
+    if (this.type === ZombieType.MUDDY) {
+      amount *= opts?.element === 'fire' ? 2 : 0.5;
+    }
+    // Mech 27-36: Cá Sấu Chìm — da dày, sát thương thường ×0,6; lúc há
+    // miệng đớp (v3Mode 1, bụng hở) thì chịu ×2. Dot/lửa cũng theo luật
+    // này (không có hướng riêng).
+    if (this.type === ZombieType.DROWNED_CROC) {
+      amount *= this.v3Mode === 1 ? 2 : 0.6;
+    }
     // Mech 17-26: huong don — hitAngle la huong BAY cua don (dan/beam/no).
     // Don bay cung huong zombie dang quay (diff ~ 0) = danh tu SAU LUNG;
     // don bay nguoc huong (diff ~ PI) = danh TRUC DIEN.
@@ -1503,6 +1747,12 @@ export class Zombie {
     this.health -= dmg;
     // A420: cua so squash 0,1 -> 0,14s de doc duoc o 60 FPS.
     this.hurtFlashTimer = 0.14;
+    // Mech 27-36: Kẻ Tái — bị thương mà còn sống thì bắt đầu hồi thịt:
+    // 6% máu tối đa/giây trong 4s (xem update()).
+    if (this.type === ZombieType.REGROWER && this.health > 0) {
+      this.regrowTimer = 4;
+      this.regrowTickT = 0;
+    }
     // V3: Ma Da — ban trung luc dang vươn tay/keo thi dut tay, tha nguoi choi ra.
     if (this.type === ZombieType.GRABBER && (this.v3Mode > 0 || this.grabbing)) {
       this.v3Mode = 0;
@@ -1536,7 +1786,7 @@ export class Zombie {
     if (this.health <= 0) {
       this.health = 0;
       this.isDead = true;
-      this.deathTimer = this.type === ZombieType.BOSS ? 1.0 : 0.6; // redraw-chars: giu xac de chay hang die (boss 8 khung = 1,0s)
+      this.deathTimer = this.type === ZombieType.BOSS || isMiniBossType(this.type) ? 1.0 : 0.6; // redraw-chars: giu xac de chay hang die (boss 8 khung = 1,0s)
     }
     return true;
   }
@@ -1738,9 +1988,10 @@ export class Zombie {
   /** Khung sprite redraw-chars (sheet 6 cot x 8 hang: idle, walk, attack,
       hurt, stun, die, emerge, special). Boss giu layout cu 5x1. */
   private zombieFrameIndex(): number {
-    if (this.type === ZombieType.BOSS) {
+    if (this.type === ZombieType.BOSS || isMiniBossType(this.type)) {
       // Boss redraw-chars: sheet 128x128, 8 cot x 21 hang, H3 (S 0-6,
       // E 7-13, N 14-20) — huong lay theo goc nhu heroDir (hero v11).
+      // Roster 3: 6 trum mini dung chung layout nay (bossV3).
       const COLS = 8;
       const ay = Math.sin(this.angle);
       const dirOff = ay > 0.866 ? 0 : ay < -0.866 ? 14 : 7;
@@ -1749,6 +2000,34 @@ export class Zombie {
         // die: 8 khung trong 1,0s (deathTimer boss = 1,0), giu khung cuoi
         const p = 1 - this.deathTimer / 1.0;
         return row(5) + Math.min(7, Math.floor(p * 8));
+      }
+      // Mech 27-36: trum mini — pose rieng theo v3Mode (truoc bossState,
+      // vi trum mini khong dung bossState machine cua BOSS).
+      if (isMiniBossType(this.type)) {
+        // Vua doi pha: hang phase (6 khung, 0,6s).
+        if (this.kingPhaseT > 0) {
+          const p = 1 - this.kingPhaseT / 0.6;
+          return row(6) + Math.min(5, Math.floor(p * 6));
+        }
+        // Windup (Trum Bun giơ tay / Ca Sau ha mieng / Ma Nu khoc): hang
+        // roar, 4 khung chay theo animClock de thay duoc luc bao truoc.
+        if (this.v3Mode === 1) return row(4) + 1 + (Math.floor(this.animClock * 8) % 4);
+        // Ca Sau lao dop: hang attack2, 3 khung sau.
+        if (this.v3Mode === 2) {
+          const p = this.v3TimerMax > 0 ? 1 - this.v3Timer / this.v3TimerMax : 0;
+          return row(3) + 2 + Math.min(2, Math.floor(p * 3));
+        }
+        if (this.attackAnimTimer > 0) {
+          // can thuong / goi bay: hang attack1
+          const p = 1 - this.attackAnimTimer / 0.42;
+          return row(2) + Math.min(4, Math.floor(p * 5));
+        }
+        if (this.hurtFlashTimer > 0) return row(4);
+        if (this.freezeTimer > 0 || this.stunTimer > 0) {
+          return Math.floor(this.animClock * 2) % 2 === 0 ? row(4) : row(0);
+        }
+        if (this.currentSpeed < 12) return row(0) + (Math.floor(this.animClock * 2.5) % 4);
+        return row(1) + (Math.floor(this.walkCycle) % 6);
       }
       if (this.bossState === 'WINDUP') {
         // OVERLORD gam truoc khi phun: hang roar (cot 1-4)
@@ -1939,6 +2218,8 @@ export class Zombie {
     // troi toi/suong (opts.dark); ban ngay alpha=1 de dem bay duoc.
     // WISP — A#14: chi an khi ngoai vung sang (opts.inLight=false); trong
     // anh sang thi hien hinh han (alpha=1).
+    // Mech 27-36: MISTLING — nua trong suot khi chua hien ro (0,55), hien
+    // hinh han (1,0) trong 3s sau khi bi den pin roi / luc tan cong.
     let stealthAlpha = 1.0;
     if (this.type === ZombieType.STALKER && playerPos) {
       const d = Math.hypot(playerPos.x - this.x, playerPos.y - this.y);
@@ -1946,6 +2227,8 @@ export class Zombie {
     } else if (this.type === ZombieType.WISP && playerPos) {
       const d = Math.hypot(playerPos.x - this.x, playerPos.y - this.y);
       stealthAlpha = opts?.inLight ? 1.0 : d > 230 ? 0.35 : 1.0;
+    } else if (this.type === ZombieType.MISTLING) {
+      stealthAlpha = this.mistRevealedT > 0 ? 1.0 : 0.55;
     }
 
     if (this.trail.length > 1) {
@@ -2062,18 +2345,46 @@ export class Zombie {
       ctx.restore();
     }
 
+    // Mech 27-36: Trùm Bùn đang giơ tay — vòng đỏ NHẤP NHÁY dưới chân, nở
+    // dần theo tiến độ giơ tay (0,8s), báo sóng xung kích lớn sắp tới
+    // (bán kính 340, gấp rưỡi Kẻ Quật — vòng vẽ to gấp đôi để đọc được).
+    if (this.type === ZombieType.MUD_TYRANT && this.v3Mode === 1) {
+      const p = this.v3TimerMax > 0 ? 1 - this.v3Timer / this.v3TimerMax : 0;
+      const pulse = 0.35 + 0.25 * Math.sin(this.animClock * 24);
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.strokeStyle = '#d94a38';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, Math.round(50 + p * 55), Math.round(20 + p * 22), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = pulse * 0.5;
+      ctx.fillStyle = '#d94a38';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, Math.round(50 + p * 55), Math.round(20 + p * 22), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     // V3: Kẻ Leo dang leo — nhấc cả người lên khỏi mặt đất.
     if (this.climbing) ctx.translate(0, -16);
     // V3: Lân Tinh lơ lửng — bob nhẹ trên mặt nước.
     if (this.type === ZombieType.WISP) ctx.translate(0, -6 + Math.sin(this.animClock * 3) * 2);
+    // Mech 27-36: Bà Đồng Sông bay lơ lửng — gấu áo ở y~105, cách neo 17px
+    // (hover trong JSON, giữ anchor (64,122), sương dưới áo chạm đất y~122
+    // trong art); chỉ bob nhẹ ±2 để thấy nó lơ lửng, không hạ thấp sprite.
+    if (this.type === ZombieType.RIVER_WITCH) ctx.translate(0, -5 + Math.sin(this.animClock * 2.5) * 2);
+    // Mech 27-36: Ma Nữ Sông không chân thật, tua váy sương chạm neo y121
+    // (hoverOffset 10 trong JSON notes); bob nhẹ ±2 như Bà Đồng.
+    if (this.type === ZombieType.WAILING_MAIDEN) ctx.translate(0, -3 + Math.sin(this.animClock * 2.5) * 2);
 
     const pSheet = assets?.getPixelZombieSheet(this.type, this.bossVariant);
     const hasSheet = Boolean(pSheet && GameAssets.isReady(pSheet.img));
     // Exact 1:1 texel scale: code-drawn x2 sheet = 1 px = 1 world; PNG fallback cu (khong tints) giu *2
     // Boss redraw-chars: sheet 128x128 ve 128 world (khung 128 = 1:1, khong
     // x2 nua); sheet boss cu 64x64 van ve 128 world. Hitbox (radius 34,
-    // hitbox 68) khong doi.
-    const bossDrawScale = this.type === ZombieType.BOSS ? ((pSheet?.frameW ?? 64) >= 128 ? 1 : 2) : 1;
+    // hitbox 68) khong doi. Roster 3: 6 trum mini cung sheet 128.
+    const bossDrawScale = (this.type === ZombieType.BOSS || isMiniBossType(this.type)) ? ((pSheet?.frameW ?? 64) >= 128 ? 1 : 2) : 1;
     const drawW = (pSheet?.frameW ?? 28) * (pSheet?.tints ? 1 : 2) * bossDrawScale;
     const drawH = (pSheet?.frameH ?? 28) * (pSheet?.tints ? 1 : 2) * bossDrawScale;
     const lungeX =
@@ -2179,6 +2490,44 @@ export class Zombie {
       ctx.fillRect(wx + 2, wy - 1, 1, 2);
       ctx.restore();
     }
+    // Mech 27-36: Kẻ Tái đang hồi thịt — dấu thập xanh lá nhấp nháy trên
+    // ngực + thịt non mọc (2 đốm xanh nhạt ở vai) để người chơi thấy nó
+    // đang hồi và phải dồn sát thương. Vẽ SAU renderRelic như điểm yếu
+    // Kẻ Giáp (relic đè lên vùng giữa thân).
+    if (this.type === ZombieType.REGROWER && this.regrowTimer > 0 && !this.isDead) {
+      const rp = 0.6 + 0.4 * Math.sin(this.animClock * 8);
+      ctx.save();
+      ctx.globalAlpha = rp;
+      const rx = 0;
+      const ry = -Math.round(drawH * 0.5);
+      ctx.fillStyle = '#2a1c10';
+      ctx.fillRect(rx - 2, ry - 1, 4, 8);
+      ctx.fillRect(rx - 4, ry + 1, 8, 4);
+      ctx.fillStyle = '#a8e040';
+      ctx.fillRect(rx - 1, ry, 2, 6);
+      ctx.fillRect(rx - 3, ry + 2, 6, 2);
+      ctx.fillStyle = '#d8f0a0';
+      ctx.fillRect(-Math.round(this.radius * 0.5), -Math.round(drawH * 0.3), 3, 3);
+      ctx.fillRect(Math.round(this.radius * 0.4), -Math.round(drawH * 0.62), 3, 3);
+      ctx.restore();
+    }
+    // Mech 27-36: Cá Sấu Chìm há miệng đớp — bụng hở (điểm yếu ×2): đốm
+    // vàng nhấp nháy ở bụng dưới để người chơi biết bắn vào đâu, chỉ hiện
+    // trong lúc windup (v3Mode 1). Vẽ SAU renderRelic như điểm yếu Kẻ Giáp.
+    if (this.type === ZombieType.DROWNED_CROC && this.v3Mode === 1 && !this.isDead) {
+      const bp = 0.65 + 0.35 * Math.sin(this.animClock * 10);
+      ctx.save();
+      ctx.globalAlpha = bp;
+      const bx = 0;
+      const by = -Math.round(drawH * 0.28);
+      ctx.fillStyle = '#2a1c10';
+      ctx.fillRect(bx - 9, by - 5, 18, 10);
+      ctx.fillStyle = '#ffd27a';
+      ctx.fillRect(bx - 7, by - 3, 14, 6);
+      ctx.fillStyle = '#ff5a3c';
+      ctx.fillRect(bx - 2, by - 3, 4, 6);
+      ctx.restore();
+    }
     ctx.restore();
     // Redraw-chars: vong hoi mau nhap nhay duoi chan MENDER — loai nay phai
     // nhan ra ngay de giet dau (ao choang + tui thuoc + vong). Ke co co healer
@@ -2198,6 +2547,25 @@ export class Zombie {
       const crossY = -drawH - 12 + Math.round(Math.sin(this.animClock * 6) * 2);
       ctx.fillRect(-1, crossY, 2, 6);
       ctx.fillRect(-3, crossY + 2, 6, 2);
+      ctx.restore();
+    }
+    // Mech 27-36: Ma Nữ Sông đang khóc — 2 vòng sóng âm nở ra từ người nó
+    // (bán kính tới 500 = tầm SỢ tăng), nhấp nháy theo nhịp khóc.
+    if (this.type === ZombieType.WAILING_MAIDEN && this.v3Mode === 1 && !this.isDead) {
+      const wp = 0.4 + 0.3 * Math.sin(this.animClock * 10);
+      ctx.save();
+      ctx.translate(zx, zy);
+      ctx.globalAlpha = wp;
+      ctx.strokeStyle = '#e8e0f0';
+      ctx.lineWidth = 2;
+      const wr = 30 + ((this.animClock * 60) % 60);
+      ctx.beginPath();
+      ctx.ellipse(0, -2, wr, Math.round(wr * 0.4), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = wp * 0.6;
+      ctx.beginPath();
+      ctx.ellipse(0, -2, Math.max(12, wr - 30), Math.max(5, Math.round((wr - 30) * 0.4)), 0, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
     // V3: Ma Da — canh tay dai vươn ve phia nguoi choi luc dang vuon tay/keo.
@@ -2255,9 +2623,10 @@ export class Zombie {
     ctx.restore();
 
     if (!this.isDead && this.type !== ZombieType.BOSS && (this.health < this.maxHealth || this.type === ZombieType.TANK || this.affix !== 'NONE')) {
-      const barW = 28;
+      // Roster 3: trùm mini thanh máu rộng 64 (sprite 128) thay vì 28.
+      const barW = isMiniBossType(this.type) ? 64 : 28;
       const barH = 4;
-      const barX = zx - 14;
+      const barX = zx - Math.round(barW / 2);
       const barY = zy - drawH - 6;
       const hpPct = Math.max(0, this.health / this.maxHealth);
 
@@ -2286,12 +2655,15 @@ export class Zombie {
     const nightEyes = ZOMBIE_NIGHT_EYES[this.type] ?? ZOMBIE_NIGHT_EYES[ZombieType.WALKER];
     const drawW = (pSheet?.frameW ?? 28) * (pSheet?.tints ? 1 : 2);
     // BLINDER co eyes rong: chi ve halo, khong ve mat/vien sang.
-    const hasEyes = nightEyes.eyes.length >= 2;
+    // Roster 3: WAILING_MAIDEN chi co 1 mat S — chap nhan >=1 mat (truoc
+    // day >=2); headCx/headBarW tinh tu min/max mat (2 mat thi giong cu).
+    const hasEyes = nightEyes.eyes.length >= 1;
     const eyes: [number, number][] = hasEyes
       ? nightEyes.eyes.map(([fx, fy]) => [fx - drawW / 2 - 2, -drawH + 2 + fy - 2] as [number, number])
       : [];
-    const headCx = hasEyes ? (nightEyes.eyes[0][0] + nightEyes.eyes[1][0]) / 2 - drawW / 2 : 0;
-    const headBarW = hasEyes ? nightEyes.eyes[1][0] - nightEyes.eyes[0][0] + 12 : 0;
+    const eyeXs = nightEyes.eyes.map(([fx]) => fx);
+    const headCx = hasEyes ? (Math.min(...eyeXs) + Math.max(...eyeXs)) / 2 - drawW / 2 : 0;
+    const headBarW = hasEyes ? Math.max(...eyeXs) - Math.min(...eyeXs) + 12 : 0;
     const headTopY = -drawH + nightEyes.top;
     ctx.save();
     ctx.translate(snapWorldPx(this.x), snapWorldPx(this.y));
@@ -2368,7 +2740,8 @@ export class Zombie {
     if (!pSheet || !GameAssets.isReady(pSheet.img)) return;
     const facingLeft = Math.cos(this.angle) < 0;
     // Boss redraw-chars: phan chieu cung co voi than (sheet 128 ve 128).
-    const bossDrawScale = this.type === ZombieType.BOSS ? ((pSheet?.frameW ?? 64) >= 128 ? 1 : 2) : 1;
+    // Roster 3: 6 trum mini cung sheet 128.
+    const bossDrawScale = (this.type === ZombieType.BOSS || isMiniBossType(this.type)) ? ((pSheet?.frameW ?? 64) >= 128 ? 1 : 2) : 1;
     const drawW = pSheet.frameW * (pSheet.tints ? 1 : 2) * bossDrawScale;
     const drawH = pSheet.frameH * (pSheet.tints ? 1 : 2) * bossDrawScale;
     const frame = this.zombieFrameIndex();
