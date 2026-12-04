@@ -134,9 +134,18 @@ export class GameAssets {
   /** Hero v11: sheet PNG 64x64 (30 hang x 8 cot, 10 anim x 3 huong S/E/N) —
       thay v10 lam sheet VANGUARD; v10 GIU LAI de co duong ve. */
   pixelHeroV11: SpriteSheetMeta;
-  /** Dam dong + Nguoi la v10 ve tay: sheet 64x64 chat 5x4 (mat x9, toc roi x4, tre con x2, dan quan x2, nguoi la x3) */
+  /** Hero v12 (redraw-chars): sheet moi ve theo README muc 13, CUNG layout
+      30 hang x 8 cot / bang anim nhu v11 nen dung chung co `heroV11` + bang
+      HERO_V11_* o player.ts; chi khac diem tay (handByDir) + chan dung. */
+  pixelHeroV12: SpriteSheetMeta;
+  /** Dam dong + Nguoi la v12 (redraw-chars): sheet 64x64 luoi 5x4, ve moi
+      (mat 0-7, toc roi x4, kid x2, militia x2, stranger x3) — giu nguyen
+      layout + CROWD_* o villagers.ts de drawCrowdFace dung duoc. */
   pixelCrowdSheet: SpriteSheetMeta;
-  /** Ba Ngoai v10 ve tay (sit0/sit1 + chan dung) — chi dung chan dung cho khung thoai */
+  /** Ba Ngoai v12 (redraw-chars): sheet 12 hang x 8 cot nhu 10 sheet ten
+      rieng khac; chi dung chan dung cho khung thoai — o (col 2, row 0) ve
+      rieng chan dung bust nen game.ts (drawImage(gImg, 128, 0, 64, 64, …))
+      khong can sua. */
   pixelGrandmaSheet: SpriteSheetMeta;
   pixelZombieSheets: Record<ZombieType, SpriteSheetMeta>;
   pixelBossTyrantSheet: SpriteSheetMeta;
@@ -206,33 +215,36 @@ export class GameAssets {
       PYRO: loadSheet('/assets/pixel/op_pyro.png', 28, 28, 12, 1),
       PHANTOM: loadSheet('/assets/pixel/op_phantom.png', 28, 28, 12, 1),
     };
-    // Zombie v2 ve tay: sheet 64x64 (5x1: idle x2, di/bo x2, tan cong x1) — ve 1:1 nhu hero v10
-    const zombieV2 = (src: string): SpriteSheetMeta => loadSheet(src, 64, 64, 5, 1, () => this.finishZombieSheets());
+    // Zombie redraw-chars: sheet 64x64, 6 cot x 8 hang (idle x2, walk x4,
+    // attack x4 hitFrame 2, hurt x1, stun x2, die x5, emerge x4, special x4).
+    // Boss redraw-chars: sheet 128x128, 8 cot x 21 hang (H3: S/E/N x 7 hang).
+    const zombieV3 = (src: string): SpriteSheetMeta => loadSheet(src, 64, 64, 6, 8, () => this.finishZombieSheets());
+    const bossV3 = (src: string): SpriteSheetMeta => loadSheet(src, 128, 128, 8, 21, () => this.finishZombieSheets());
     this.pixelZombieSheets = {
-      [ZombieType.WALKER]: zombieV2('/assets/pixel/zom_walker.png'),
-      [ZombieType.RUNNER]: zombieV2('/assets/pixel/zom_runner.png'),
-      [ZombieType.TANK]: zombieV2('/assets/pixel/zom_tank.png'),
-      [ZombieType.EXPLODER]: zombieV2('/assets/pixel/zom_exploder.png'),
-      [ZombieType.SPITTER]: zombieV2('/assets/pixel/zom_spitter.png'),
-      [ZombieType.STALKER]: zombieV2('/assets/pixel/zom_stalker.png'),
-      [ZombieType.SUMMONER]: zombieV2('/assets/pixel/zom_summoner.png'),
-      [ZombieType.SWIMMER]: zombieV2('/assets/pixel/zom_swimmer.png'),
-      [ZombieType.GRABBER]: zombieV2('/assets/pixel/zom_grabber.png'),
-      [ZombieType.DIVER]: zombieV2('/assets/pixel/zom_diver.png'),
-      [ZombieType.CLIMBER]: zombieV2('/assets/pixel/zom_climber.png'),
-      [ZombieType.BURROWER]: zombieV2('/assets/pixel/zom_burrower.png'),
-      [ZombieType.WISP]: zombieV2('/assets/pixel/zom_wisp.png'),
-      [ZombieType.CHARGER]: zombieV2('/assets/pixel/zom_charger.png'),
-      [ZombieType.THROWER]: zombieV2('/assets/pixel/zom_thrower.png'),
-      [ZombieType.LEECHER]: zombieV2('/assets/pixel/zom_leecher.png'),
-      [ZombieType.SLAMMER]: zombieV2('/assets/pixel/zom_slammer.png'),
-      [ZombieType.BLINDER]: zombieV2('/assets/pixel/zom_blinder.png'),
-      [ZombieType.SCREAMER]: zombieV2('/assets/pixel/zom_screamer.png'),
-      [ZombieType.MENDER]: zombieV2('/assets/pixel/zom_mender.png'),
-      [ZombieType.BOSS]: zombieV2('/assets/pixel/boss_tyrant.png'),
+      [ZombieType.WALKER]: zombieV3('/assets/pixel/zom_walker.png'),
+      [ZombieType.RUNNER]: zombieV3('/assets/pixel/zom_runner.png'),
+      [ZombieType.TANK]: zombieV3('/assets/pixel/zom_tank.png'),
+      [ZombieType.EXPLODER]: zombieV3('/assets/pixel/zom_exploder.png'),
+      [ZombieType.SPITTER]: zombieV3('/assets/pixel/zom_spitter.png'),
+      [ZombieType.STALKER]: zombieV3('/assets/pixel/zom_stalker.png'),
+      [ZombieType.SUMMONER]: zombieV3('/assets/pixel/zom_summoner.png'),
+      [ZombieType.SWIMMER]: zombieV3('/assets/pixel/zom_swimmer.png'),
+      [ZombieType.GRABBER]: zombieV3('/assets/pixel/zom_grabber.png'),
+      [ZombieType.DIVER]: zombieV3('/assets/pixel/zom_diver.png'),
+      [ZombieType.CLIMBER]: zombieV3('/assets/pixel/zom_climber.png'),
+      [ZombieType.BURROWER]: zombieV3('/assets/pixel/zom_burrower.png'),
+      [ZombieType.WISP]: zombieV3('/assets/pixel/zom_wisp.png'),
+      [ZombieType.CHARGER]: zombieV3('/assets/pixel/zom_charger.png'),
+      [ZombieType.THROWER]: zombieV3('/assets/pixel/zom_thrower.png'),
+      [ZombieType.LEECHER]: zombieV3('/assets/pixel/zom_leecher.png'),
+      [ZombieType.SLAMMER]: zombieV3('/assets/pixel/zom_slammer.png'),
+      [ZombieType.BLINDER]: zombieV3('/assets/pixel/zom_blinder.png'),
+      [ZombieType.SCREAMER]: zombieV3('/assets/pixel/zom_screamer.png'),
+      [ZombieType.MENDER]: zombieV3('/assets/pixel/zom_mender.png'),
+      [ZombieType.BOSS]: bossV3('/assets/pixel/boss_tyrant.png'),
     };
     this.pixelBossTyrantSheet = this.pixelZombieSheets[ZombieType.BOSS];
-    this.pixelBossOverlordSheet = zombieV2('/assets/pixel/boss_overlord.png');
+    this.pixelBossOverlordSheet = bossV3('/assets/pixel/boss_overlord.png');
     // Overlay affix v2 (2 khung idle/attack) — chi 14 loai duoc spawn affix
     this.pixelAffixSheets = {};
     for (const t of ZOMBIE_AFFIX_TYPES) {
@@ -264,11 +276,16 @@ export class GameAssets {
     this.pixelHeroV10 = loadSheet('/assets/pixel/hero_v10.png', 64, 64, 8, 2, () => this.finishHeroSheet());
     // Hero v11: sheet PNG 64x64 (8x30: 10 anim x 3 huong) — tints + portrait + hand theo huong khi anh load xong
     this.pixelHeroV11 = loadSheet('/assets/pixel/hero_v11.png', 64, 64, 8, 30, () => this.finishHeroV11Sheet());
+    // Hero v12 (redraw-chars): cung layout 8x30, thay v11 lam sheet VANGUARD; v11 GIU LAI de co duong ve.
+    this.pixelHeroV12 = loadSheet('/assets/pixel/hero_v12.png', 64, 64, 8, 30, () => this.finishHeroV12Sheet());
 
-    // Dam dong + Nguoi la v10 ve tay (bake PNG tu pxl, chi blit)
-    this.pixelCrowdSheet = loadSheet('/assets/pixel/npc_crowd.png', 64, 64, 5, 4);
-    // Ba Ngoai v10 ve tay: sheet 64x64 (3x1: sit0, sit1, portrait) — chan dung khung thoai
-    this.pixelGrandmaSheet = loadSheet('/assets/pixel/npc_grandma.png', 64, 64, 3, 1);
+    // Dam dong + Nguoi la v12 (redraw-chars): ve moi, giu layout 5x4 cu.
+    this.pixelCrowdSheet = loadSheet('/assets/pixel/npc_crowd_v12.png', 64, 64, 5, 4);
+    // Ba Ngoai v12 (redraw-chars): 12 hang x 8 cot; chan dung thoai o (2, 0).
+    this.pixelGrandmaSheet = loadSheet('/assets/pixel/npc_ba_ngoai_v12.png', 64, 64, 8, 12);
+    // NPC ten rieng v12 (8 dan + Ba Tu/Chu Sau): 12 hang x 8 cot, load luoi
+    // trong villagers.ts (folkSheet) nhu npc_girl/npc_roles cu; khong load
+    // o day de tranh load doi. npc_roles/girl v12 cung doi duong dan o do.
 
     this.pixelProps = {
       barrelFuel: loadImage('/assets/pixel/prop_barrel_fuel.png'),
@@ -300,11 +317,11 @@ export class GameAssets {
       sheet.handY = 41;
       sheet.neckY = 40;
     }
-    // Audit-scene2x 3a: v11 thang chay dua chan dung — neu v11 da xong
-    // (pixelHeroV11.heroV11) thi v10 KHONG ghi de chan dung VANGUARD nua.
-    // Thu tu nao v11 cung thang: v10 truoc -> v11 ghi de sau; v11 truoc ->
-    // v10 bo qua. v11 khong bao gio load thi v10 van la fallback.
-    if (this.pixelHeroV11?.heroV11) return;
+    // Audit-scene2x 3a: v11 thang chay dua chan dung — neu v11/v12 da xong
+    // (pixelHeroV11.heroV11 / pixelHeroV12.heroV11) thi v10 KHONG ghi de chan dung VANGUARD nua.
+    // Thu tu nao v12 cung thang: v10 truoc -> v12 ghi de sau; v12 truoc ->
+    // v10 bo qua. v12 khong bao gio load thi v11 van la fallback, roi moi den v10.
+    if (this.pixelHeroV11?.heroV11 || this.pixelHeroV12?.heroV11) return;
     const pc = document.createElement('canvas');
     pc.width = 16;
     pc.height = 16;
@@ -337,6 +354,39 @@ export class GameAssets {
       sheet.handY = 47;
       sheet.neckY = 34;
     }
+    // Neu v12 da xong thi KHONG ghi de chan dung (v12 thang chay dua).
+    if (this.pixelHeroV12?.heroV11) return;
+    const pc = document.createElement('canvas');
+    pc.width = 16;
+    pc.height = 16;
+    const pctx = pc.getContext('2d');
+    if (pctx) {
+      pctx.fillStyle = '#6f9a4a';
+      pctx.fillRect(0, 0, 16, 16);
+      // Idle S frame o row 0 col 0: (0,0); crop dau+vai 52x52
+      pctx.drawImage(sheet.img, 6, 0, 52, 52, 0, 1, 16, 16);
+      const url = pc.toDataURL();
+      folkPortraits['VANGUARD'] = url;
+      const hudImg = document.getElementById('hudOpPortrait') as HTMLImageElement | null;
+      if (hudImg) hudImg.src = url;
+    }
+  }
+
+  /** Build tints + chan dung VANGUARD + tay cam sung theo huong cho sheet hero v12
+      (goi khi anh load xong / khi dung). Cung layout 30 hang nhu v11 nen dat co
+      `heroV11` de player.ts dung chung bang anim; so tay tu hero_v12.json:
+      anchor (32,61), hand S(32,48) E(45,41) N(38,40), co y~34. */
+  finishHeroV12Sheet() {
+    const sheet = this.pixelHeroV12;
+    if (!sheet || !GameAssets.isReady(sheet.img)) return;
+    if (!sheet.tints) {
+      sheet.tints = buildSheetTints(sheet.img);
+      sheet.heroV11 = true;
+      sheet.handByDir = { S: { x: 32, y: 48 }, E: { x: 45, y: 41 }, N: { x: 38, y: 40 } };
+      sheet.handX = 32 - 32;
+      sheet.handY = 48;
+      sheet.neckY = 34;
+    }
     const pc = document.createElement('canvas');
     pc.width = 16;
     pc.height = 16;
@@ -366,7 +416,8 @@ export class GameAssets {
         const c = document.createElement('canvas');
         c.width = 64;
         c.height = 64;
-        c.getContext('2d')?.drawImage(sheet.img, 0, 0, 64, 64, 0, 0, 64, 64);
+        // Redraw-chars: thumbnail lay tron khung dau (boss 128, zombie 64)
+        c.getContext('2d')?.drawImage(sheet.img, 0, 0, sheet.frameW, sheet.frameH, 0, 0, 64, 64);
         drownedThumbs[type] = c.toDataURL();
       }
     }
@@ -379,9 +430,10 @@ export class GameAssets {
 
   useRiverFolkArt() {
     this.pixelOperatorSheets = buildFolkSheets();
-    // Hero v11 (ghi de sheet code-drawn cua VANGUARD); v10 giu lai trong
-    // pixelHeroV10 de co duong ve (chi can doi 2 dong nay lai).
-    this.pixelOperatorSheets['VANGUARD'] = this.pixelHeroV11;
+    // Hero v12 (ghi de sheet code-drawn cua VANGUARD); v11 giu lai trong
+    // pixelHeroV11 de co duong ve (chi can doi 2 dong nay lai).
+    this.pixelOperatorSheets['VANGUARD'] = this.pixelHeroV12;
+    this.finishHeroV12Sheet();
     this.finishHeroV11Sheet();
     buildHeldGuns(['PISTOL', 'SHOTGUN', 'RIFLE', 'GRENADE_LAUNCHER', 'FLAMETHROWER', 'TESLA_CANNON', 'RAILGUN', 'MINIGUN', 'ROGUE_SHOTGUN', 'ROGUE_RIFLE', 'ROGUE_DUAL', 'ROGUE_CROSSBOW']);
     // Zombie v2 ve tay: sheet PNG 64x64 da load o constructor (khong dung buildDrownedSheets ve bang code nua)

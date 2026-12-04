@@ -5,6 +5,7 @@
 
 import { bake, blit, footShadow, shade } from './sprite_kit';
 import { canopySprite } from './delta_render';
+import { drawPropSheet } from './poi_sprites';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -38,6 +39,9 @@ function incense(ctx: Ctx, x: number, y: number, time: number) {
 
 export function drawWell(ctx: Ctx, x: number, y: number, covered: boolean, dipping: boolean) {
   footShadow(ctx, x, y, 44);
+  // Sheet prop_well 80x80 neo (40,75): hang 0 mo, 1 day, 2 muc nuoc.
+  // (bake cu neo (28,78) nen vong gieng lech phai 12 — sheet ve lai can giua.)
+  if (drawPropSheet(ctx, 'prop_well', 80, 80, 40, 75, covered ? 1 : dipping ? 2 : 0, x, y)) return;
   const tip = dipping ? 1 : 0;
   const b = bake(`well|${covered ? 1 : 0}|${tip}`, 80, 80, 28, 78, (p) => {
     p.zoom(2);
@@ -86,6 +90,8 @@ export function drawWell(ctx: Ctx, x: number, y: number, covered: boolean, dippi
 /** Tủ thuốc làng: a small wooden medicine cabinet by the well, herb jars and a red cross */
 export function drawMedCabinet(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 36);
+  // Sheet prop_medcabinet 32x40 neo (16,38).
+  if (drawPropSheet(ctx, 'prop_medcabinet', 32, 40, 16, 38, 0, x, y)) return;
   const b = bake('medcab', 36, 44, 18, 42, (p) => {
     p.zoom(2);
     p.box(2, 2, 14, 19, WOOD);
@@ -1489,6 +1495,9 @@ export function drawTugRope(ctx: Ctx, x: number, y: number, time: number, played
 
 export function drawGrave(ctx: Ctx, x: number, y: number, lit: boolean, seed: number, time: number) {
   footShadow(ctx, x, y, 22, 0.3);
+  // Sheet prop_grave 28x36 neo (14,33): hang 0 thuong, 1 da thap nhang
+  // (nhang + khoi co san trong khung lit nen bo incense() live khi dung sheet).
+  if (drawPropSheet(ctx, 'prop_grave', 28, 36, 14, 33, lit ? 1 : 0, x, y)) return;
   const b = bake(`grave|${seed % 3}`, 28, 36, 14, 34, (p) => {
     p.zoom(2);
     // a low mound of fresh earth with a wooden marker and a cloth tied round it
@@ -1548,6 +1557,8 @@ export function drawHaystack(ctx: Ctx, x: number, y: number, seed: number) {
 
 export function drawWhetstone(ctx: Ctx, x: number, y: number, sharp: boolean) {
   footShadow(ctx, x, y, 26);
+  // Sheet prop_whetstone 32x24 neo (16,21): hang 0 cu, 1 sac.
+  if (drawPropSheet(ctx, 'prop_whetstone', 32, 24, 16, 21, sharp ? 1 : 0, x, y)) return;
   const b = bake(`whet|${sharp ? 1 : 0}`, 32, 24, 16, 22, (p) => {
     p.zoom(2);
     p.box(2, 6, 12, 5, WOOD); // a stump block
@@ -1580,6 +1591,10 @@ export function drawRainJar(ctx: Ctx, x: number, y: number, fill: number, myna: 
   // con chong len mai nha.
   footShadow(ctx, x, y, 20);
   const lv = Math.round(fill * 3);
+  // Sheet prop_rainjar 24x28 neo (12,26): hang 0 rong, 1 nua, 2 day, 3 co ca.
+  // Long sao ve rieng ben duoi (giu nguyen) nen chi thay phan lu bang sheet.
+  const jarRow = fish > 0 || ro > 0 ? 3 : lv > 2 ? 2 : lv;
+  if (!drawPropSheet(ctx, 'prop_rainjar', 24, 28, 12, 26, jarRow, x, y)) {
   const b = bake(`jar|${lv}|${fish > 0 ? 1 : 0}|${ro > 0 ? 1 : 0}`, 24, 28, 12, 26, (p) => {
     p.zoom(2);
     // a big glazed brown lu with a dragon band and a wooden lid
@@ -1614,6 +1629,7 @@ export function drawRainJar(ctx: Ctx, x: number, y: number, fill: number, myna: 
     p.px(5.5, 3.5, '#6a9aaa'); // vong nuoc tren mieng lu
   });
   blit(ctx, b, x, y, false, 1);
+  } // het fallback bake lu
   if (!myna) return;
   const hop = Math.floor(time * 2) % 4 === 0 ? 1 : 0;
   // G2 A327: gom lu + long sao thanh 1 cum (cu long cach lu 24 world, giua
@@ -1683,7 +1699,11 @@ export function drawLiftNet(ctx: Ctx, x: number, y: number, dir: number, down: b
     p.px(1.5, 17.5, '#c8b890'); // day buoc da doi trong
     p.px(25.5, 12.5, '#8a7a3a'); // khop can vo
   });
-  blit(ctx, b, x, y, dir < 0, 1);
+  // Sheet prop_liftnet 120x80 neo (12,70) — cung hinh hoc bake cu
+  // (khung chu A + can vo + luoi o dau can xa), dir<0 lat guong.
+  if (!drawPropSheet(ctx, 'prop_liftnet', 120, 80, 12, 70, down ? 0 : 1, x, y, dir < 0)) {
+    blit(ctx, b, x, y, dir < 0, 1);
+  }
   const X = x + dir * 98;
   if (!down) {
     // drips falling back from the raised net

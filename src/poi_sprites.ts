@@ -1,13 +1,53 @@
-// Story points on the river maps as baked pixel sprites (sprite_kit): notes, buried caches, the
+// Story points on the river maps as pixel sprites: notes, buried caches, the
 // sunken boat, the skiff and the islet shrine.
+//
+// Redraw (2026-12-04, README muc 13/14): moi POI co sheet PNG rieng
+// public/assets/pixel/prop_<ten>.png (1 cot, 1 hang = 1 trang thai), ve 1:1.
+// Ham ve uu tien blit sheet; neu anh chua load xong thi roi xuong ve bake cu
+// ben duoi (giong pattern npc_poi.png o delta_render.ts).
 
 import { bake, blit, footShadow, shade } from './sprite_kit';
 
 type Ctx = CanvasRenderingContext2D;
 const WOOD = '#5a3f28';
 
+// ---- sheet POI ve lai (lazy load, cache theo ten) -------------------------
+const POI_IMG_CACHE = new Map<string, HTMLImageElement>();
+function poiImg(name: string): HTMLImageElement | undefined {
+  if (typeof Image === 'undefined') return undefined;
+  let img = POI_IMG_CACHE.get(name);
+  if (!img) {
+    img = new Image();
+    img.src = `/assets/pixel/${name}.png`;
+    POI_IMG_CACHE.set(name, img);
+  }
+  return img.complete && img.naturalWidth > 0 ? img : undefined;
+}
+
+/** Ve 1 khung cua sheet POI (1 cot, 1 hang = 1 trang thai), ti le 1:1,
+    neo (ax, ay) dat o (x, y). Tra ve false neu anh chua load xong. */
+export function drawPropSheet(
+  ctx: Ctx, name: string, fw: number, fh: number, ax: number, ay: number,
+  row: number, x: number, y: number, flip = false,
+): boolean {
+  const img = poiImg(name);
+  if (!img) return false;
+  if (flip) {
+    ctx.save();
+    ctx.translate(x, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(img, 0, row * fh, fw, fh, -ax, y - ay, fw, fh);
+    ctx.restore();
+  } else {
+    ctx.drawImage(img, 0, row * fh, fw, fh, x - ax, y - ay, fw, fh);
+  }
+  return true;
+}
+
 export function drawNotePost(ctx: Ctx, x: number, y: number, done: boolean, scarecrow: boolean) {
   footShadow(ctx, x, y, 18);
+  // Sheet prop_notepost 32x44 neo (16,42): hang 0 chua doc, 1 da doc, 2 bu nhin.
+  if (drawPropSheet(ctx, 'prop_notepost', 32, 44, 16, 42, scarecrow ? 2 : done ? 1 : 0, x, y)) return;
   const b = bake(`poi|note|${done ? 1 : 0}|${scarecrow ? 1 : 0}`, 32, 44, 16, 42, (p) => {
     p.zoom(2);
     p.rect(7, 4, 2, 18, WOOD);
@@ -30,6 +70,8 @@ export function drawNotePost(ctx: Ctx, x: number, y: number, done: boolean, scar
 
 export function drawStele(ctx: Ctx, x: number, y: number) {
   footShadow(ctx, x, y, 24);
+  // Sheet prop_stele 28x36 neo (14,34).
+  if (drawPropSheet(ctx, 'prop_stele', 28, 36, 14, 34, 0, x, y)) return;
   const b = bake('poi|stele', 28, 36, 14, 34, (p) => {
     p.zoom(2);
     p.box(1, 14, 12, 4, '#5c5a52');
@@ -49,6 +91,8 @@ export function drawStele(ctx: Ctx, x: number, y: number) {
 }
 
 export function drawBottle(ctx: Ctx, x: number, y: number) {
+  // Sheet prop_bottle 16x8 neo (8,6).
+  if (drawPropSheet(ctx, 'prop_bottle', 16, 8, 8, 6, 0, x, y)) return;
   // Old size was 14x6 world = 7x3 virtual px. The 10x6 bake was 20x12 world.
   const b = bake('poi|bottle', 14, 6, 6, 4, (p) => {
     p.zoom(2);
@@ -64,6 +108,9 @@ export function drawBottle(ctx: Ctx, x: number, y: number) {
 }
 
 export function drawCache(ctx: Ctx, x: number, y: number, done: boolean) {
+  // Sheet prop_cache 36x20 neo (18,18): hang 0 dong, 1 mo (co tien), 2 trong (da vot).
+  // done = da vot -> hang trong.
+  if (drawPropSheet(ctx, 'prop_cache', 36, 20, 18, 18, done ? 2 : 0, x, y)) return;
   const b = bake(`poi|cache|${done ? 1 : 0}`, 36, 20, 18, 16, (p) => {
     p.zoom(2);
     // a strongbox half dug out of the mud, brass bands, lid ajar once looted
@@ -82,6 +129,8 @@ export function drawCache(ctx: Ctx, x: number, y: number, done: boolean) {
 }
 
 export function drawSunkenBoat(ctx: Ctx, x: number, y: number) {
+  // Sheet prop_sunkenboat 92x24 neo (46,20).
+  if (drawPropSheet(ctx, 'prop_sunkenboat', 92, 24, 46, 20, 0, x, y)) return;
   const b = bake('poi|boat', 92, 24, 46, 18, (p) => {
     p.zoom(2);
     // a ghe settled in the shallows: planked hull, ribs, a red prow with painted eyes
@@ -103,6 +152,8 @@ export function drawSunkenBoat(ctx: Ctx, x: number, y: number) {
 }
 
 export function drawSkiffPoi(ctx: Ctx, x: number, y: number) {
+  // Sheet prop_skiff 56x16 neo (28,12).
+  if (drawPropSheet(ctx, 'prop_skiff', 56, 16, 28, 12, 0, x, y)) return;
   const b = bake('poi|skiff', 56, 16, 28, 12, (p) => {
     p.zoom(2);
     // a xuồng ba lá: three planks, pointed ends, a paddle laid inside
@@ -121,6 +172,9 @@ export function drawSkiffPoi(ctx: Ctx, x: number, y: number) {
 
 export function drawIsletShrine(ctx: Ctx, x: number, y: number, lit: boolean) {
   footShadow(ctx, x, y, 38); // mapscale step 3: bong theo mieu dao nho
+  // Sheet prop_shrine 64x56 neo (32,54), ve 1:1 (bake cu ve 0.75).
+  // Hang 0 tat, 1 thap (nen trong kham + 2 dom sang).
+  if (drawPropSheet(ctx, 'prop_shrine', 64, 56, 32, 54, lit ? 1 : 0, x, y)) return;
   const b = bake(`poi|shrine|${lit ? 1 : 0}`, 60, 52, 30, 50, (p) => {
     p.zoom(2);
     // a stone plinth, a red-lacquered shrine, a dark niche with an altar candle, curled tile roof
@@ -150,6 +204,9 @@ export function drawIsletShrine(ctx: Ctx, x: number, y: number, lit: boolean) {
 }
 
 export function drawWreckBoat(ctx: Ctx, x: number, y: number, seed: number, looted: boolean) {
+  // Sheet prop_wreckboat 92x28 neo (46,26): hang 0 con ruong, 1 da vot.
+  // (seed chi doi vi tri hau/ruong o bake cu, sheet ve lai dung 1 dang.)
+  if (drawPropSheet(ctx, 'prop_wreckboat', 92, 28, 46, 26, looted ? 1 : 0, x, y)) return;
   // Xác ghe đắm: a half-buried hull on the river slope, ribs, broken gunwale, barnacles and weed
   const s = seed % 3;
   const b = bake(`poi|wreck|${s}|${looted ? 1 : 0}`, 92, 28, 46, 24, (p) => {

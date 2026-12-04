@@ -17,7 +17,9 @@ import { drawContactShadow, drawPixelLine, snapWorldPx } from './palette';
 import { FOLK_FRAME, heldGuns, GUN_ANGLES } from './sprite_gen';
 
 /** Hero v11 sheet (hero_v11.json): 10 anim x 3 huong S/E/N, khung 64x64, 8 cot.
-    Hang = co so + (S:0, E:5, N:10); frame tuyet doi = row*8 + col. */
+    Hang = co so + (S:0, E:5, N:10); frame tuyet doi = row*8 + col.
+    Hero v12 (hero_v12.json, redraw-chars) DUNG CHUNG bang nay — cung layout
+    hang/khung/ms, chi khac diem tay (handByDir trong assets.ts). */
 export type HeroV11Dir = 'S' | 'E' | 'N';
 const HERO_V11_ROWS: Record<string, number> = {
   idle: 0, walk: 1, shoot: 2, hurt: 3, die: 4,

@@ -1,0 +1,46 @@
+{
+  "image": "prop_fishtrap.png",
+  "frameW": 40,
+  "frameH": 40,
+  "anchor": {
+    "x": 20,
+    "y": 36
+  },
+  "directions": [
+    "S",
+    "E",
+    "N"
+  ],
+  "flipForWest": true,
+  "anims": {
+    "down": {
+      "row": 0,
+      "frames": 1,
+      "ms": 200,
+      "loop": false
+    },
+    "fish": {
+      "row": 1,
+      "frames": 1,
+      "ms": 200,
+      "loop": false
+    },
+    "up": {
+      "row": 2,
+      "frames": 1,
+      "ms": 200,
+      "loop": false
+    }
+  },
+  "points": {
+    "hand": {},
+    "head": {},
+    "eyes": {}
+  },
+  "hitbox": {
+    "x": 2,
+    "y": 2,
+    "w": 36,
+    "h": 36
+  }
+}

@@ -1,6 +1,7 @@
 // Resource piles and village traps as baked pixel sprites (sprite_kit), drawn at their foot point.
 
 import { bake, blit, footShadow, sh } from './sprite_kit';
+import { drawPropSheet } from './poi_sprites';
 
 type Ctx = CanvasRenderingContext2D;
 const WOOD = '#6a4a28';
@@ -500,6 +501,9 @@ export function drawAlarmCord(ctx: Ctx, x: number, y: number, tripped: boolean) 
 
 /** A bell-shaped bamboo nơm (NOM), propped up or sprung */
 export function drawFishTrap(ctx: Ctx, x: number, y: number, down: boolean) {
+  // Sheet prop_fishtrap 40x40 neo (20,36): hang 0 ha xuong, 1 co ca, 2 nhac len.
+  // Game hien chi ve trang thai ha (down=true) — hang 1/2 de san cho sau.
+  if (drawPropSheet(ctx, 'prop_fishtrap', 40, 40, 20, 36, down ? 0 : 2, x, y)) return;
   const b = bake(`trap|nom|${down ? 1 : 0}`, 40, 40, 20, 36, (p) => {
     p.zoom(2);
     const lift = down ? 0 : 5;

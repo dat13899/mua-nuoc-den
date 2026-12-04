@@ -1,0 +1,264 @@
+{
+  "image": "hero_v12.png",
+  "frameW": 64,
+  "frameH": 64,
+  "anchor": {
+    "x": 32,
+    "y": 61
+  },
+  "directions": [
+    "S",
+    "E",
+    "N"
+  ],
+  "flipForWest": true,
+  "anims": {
+    "idle_S": {
+      "row": 0,
+      "frames": 4,
+      "ms": 180,
+      "loop": true
+    },
+    "walk_S": {
+      "row": 1,
+      "frames": 8,
+      "ms": 90,
+      "loop": true
+    },
+    "shoot_S": {
+      "row": 2,
+      "frames": 2,
+      "ms": 60,
+      "loop": false
+    },
+    "hurt_S": {
+      "row": 3,
+      "frames": 1,
+      "ms": 120,
+      "loop": false
+    },
+    "die_S": {
+      "row": 4,
+      "frames": 5,
+      "ms": 120,
+      "loop": false,
+      "holdLast": true
+    },
+    "melee_S": {
+      "row": 15,
+      "frames": 4,
+      "ms": 70,
+      "loop": false,
+      "hitFrame": 2
+    },
+    "dash_S": {
+      "row": 16,
+      "frames": 3,
+      "ms": 60,
+      "loop": false
+    },
+    "wade_S": {
+      "row": 17,
+      "frames": 6,
+      "ms": 120,
+      "loop": true
+    },
+    "throw_S": {
+      "row": 18,
+      "frames": 3,
+      "ms": 80,
+      "loop": false
+    },
+    "interact_S": {
+      "row": 19,
+      "frames": 2,
+      "ms": 200,
+      "loop": true
+    },
+    "idle_E": {
+      "row": 5,
+      "frames": 4,
+      "ms": 180,
+      "loop": true
+    },
+    "walk_E": {
+      "row": 6,
+      "frames": 8,
+      "ms": 90,
+      "loop": true
+    },
+    "shoot_E": {
+      "row": 7,
+      "frames": 2,
+      "ms": 60,
+      "loop": false
+    },
+    "hurt_E": {
+      "row": 8,
+      "frames": 1,
+      "ms": 120,
+      "loop": false
+    },
+    "die_E": {
+      "row": 9,
+      "frames": 5,
+      "ms": 120,
+      "loop": false,
+      "holdLast": true
+    },
+    "melee_E": {
+      "row": 20,
+      "frames": 4,
+      "ms": 70,
+      "loop": false,
+      "hitFrame": 2
+    },
+    "dash_E": {
+      "row": 21,
+      "frames": 3,
+      "ms": 60,
+      "loop": false
+    },
+    "wade_E": {
+      "row": 22,
+      "frames": 6,
+      "ms": 120,
+      "loop": true
+    },
+    "throw_E": {
+      "row": 23,
+      "frames": 3,
+      "ms": 80,
+      "loop": false
+    },
+    "interact_E": {
+      "row": 24,
+      "frames": 2,
+      "ms": 200,
+      "loop": true
+    },
+    "idle_N": {
+      "row": 10,
+      "frames": 4,
+      "ms": 180,
+      "loop": true
+    },
+    "walk_N": {
+      "row": 11,
+      "frames": 8,
+      "ms": 90,
+      "loop": true
+    },
+    "shoot_N": {
+      "row": 12,
+      "frames": 2,
+      "ms": 60,
+      "loop": false
+    },
+    "hurt_N": {
+      "row": 13,
+      "frames": 1,
+      "ms": 120,
+      "loop": false
+    },
+    "die_N": {
+      "row": 14,
+      "frames": 5,
+      "ms": 120,
+      "loop": false,
+      "holdLast": true
+    },
+    "melee_N": {
+      "row": 25,
+      "frames": 4,
+      "ms": 70,
+      "loop": false,
+      "hitFrame": 2
+    },
+    "dash_N": {
+      "row": 26,
+      "frames": 3,
+      "ms": 60,
+      "loop": false
+    },
+    "wade_N": {
+      "row": 27,
+      "frames": 6,
+      "ms": 120,
+      "loop": true
+    },
+    "throw_N": {
+      "row": 28,
+      "frames": 3,
+      "ms": 80,
+      "loop": false
+    },
+    "interact_N": {
+      "row": 29,
+      "frames": 2,
+      "ms": 200,
+      "loop": true
+    }
+  },
+  "points": {
+    "hand": {
+      "S": {
+        "x": 32,
+        "y": 48
+      },
+      "E": {
+        "x": 45,
+        "y": 41
+      },
+      "N": {
+        "x": 38,
+        "y": 40
+      }
+    },
+    "head": {
+      "S": {
+        "x": 32,
+        "y": 22
+      },
+      "E": {
+        "x": 32,
+        "y": 22
+      },
+      "N": {
+        "x": 32,
+        "y": 22
+      }
+    },
+    "eyes": {
+      "S": [
+        {
+          "x": 27,
+          "y": 24
+        },
+        {
+          "x": 36,
+          "y": 24
+        }
+      ],
+      "E": [
+        {
+          "x": 37,
+          "y": 24
+        }
+      ],
+      "N": []
+    }
+  },
+  "hitbox": {
+    "x": 15,
+    "y": 8,
+    "w": 34,
+    "h": 55
+  },
+  "hurtbox": {
+    "x": 17,
+    "y": 10,
+    "w": 30,
+    "h": 51
+  }
+}

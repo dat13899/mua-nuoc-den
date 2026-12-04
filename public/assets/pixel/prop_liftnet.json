@@ -1,0 +1,40 @@
+{
+  "image": "prop_liftnet.png",
+  "frameW": 120,
+  "frameH": 80,
+  "anchor": {
+    "x": 12,
+    "y": 70
+  },
+  "directions": [
+    "S",
+    "E",
+    "N"
+  ],
+  "flipForWest": true,
+  "anims": {
+    "down": {
+      "row": 0,
+      "frames": 1,
+      "ms": 200,
+      "loop": false
+    },
+    "up": {
+      "row": 1,
+      "frames": 1,
+      "ms": 200,
+      "loop": false
+    }
+  },
+  "points": {
+    "hand": {},
+    "head": {},
+    "eyes": {}
+  },
+  "hitbox": {
+    "x": 2,
+    "y": 2,
+    "w": 116,
+    "h": 76
+  }
+}

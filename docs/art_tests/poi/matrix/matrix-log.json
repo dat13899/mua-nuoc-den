@@ -1,0 +1,311 @@
+{
+  "at": "2026-12-03T20:36:20.398Z",
+  "spots": {
+    "village": {
+      "x": 1314,
+      "y": 1506
+    },
+    "well": {
+      "x": 1226,
+      "y": 1567
+    },
+    "sluice": {
+      "x": 2826,
+      "y": 3144
+    },
+    "liftnet": {
+      "x": 104,
+      "y": 1894,
+      "dir": -1
+    },
+    "pois": [
+      {
+        "kind": "NOTE",
+        "id": "note_stele",
+        "x": 3300,
+        "y": 886,
+        "done": false
+      },
+      {
+        "kind": "NOTE",
+        "id": "note_bottle",
+        "x": 4474,
+        "y": 1550,
+        "done": false
+      },
+      {
+        "kind": "NOTE",
+        "id": "note_scarecrow",
+        "x": 2324,
+        "y": 818,
+        "done": false
+      },
+      {
+        "kind": "NOTE",
+        "id": "note_pier",
+        "x": 1314,
+        "y": 2326,
+        "done": false
+      },
+      {
+        "kind": "NOTE",
+        "id": "note_radio",
+        "x": 1720,
+        "y": 3272,
+        "done": false
+      },
+      {
+        "kind": "CACHE",
+        "id": "cache_west",
+        "x": 940,
+        "y": 3118,
+        "done": false
+      },
+      {
+        "kind": "CACHE",
+        "id": "cache_east",
+        "x": 3372,
+        "y": 2966,
+        "done": false
+      },
+      {
+        "kind": "CACHE",
+        "id": "cache_canal",
+        "x": 4202,
+        "y": 3282,
+        "done": false
+      },
+      {
+        "kind": "BOAT",
+        "id": "boat",
+        "x": 3400,
+        "y": 2030,
+        "done": false
+      },
+      {
+        "kind": "SHRINE",
+        "id": "shrine",
+        "x": 2336,
+        "y": 2326,
+        "done": false
+      },
+      {
+        "kind": "SURVIVOR",
+        "id": "survivor_healer",
+        "x": 4534,
+        "y": 994,
+        "done": false
+      },
+      {
+        "kind": "SURVIVOR",
+        "id": "survivor_lamp",
+        "x": 542,
+        "y": 592,
+        "done": false
+      },
+      {
+        "kind": "BENCH",
+        "id": "bench",
+        "x": 1652,
+        "y": 1458,
+        "done": false
+      },
+      {
+        "kind": "GAUGE",
+        "id": "gauge",
+        "x": 1314,
+        "y": 2386,
+        "done": false
+      },
+      {
+        "kind": "LANTERN",
+        "id": "lantern_0",
+        "x": 714,
+        "y": 1182,
+        "done": false
+      },
+      {
+        "kind": "LANTERN",
+        "id": "lantern_1",
+        "x": 1250,
+        "y": 798,
+        "done": false
+      },
+      {
+        "kind": "LANTERN",
+        "id": "lantern_2",
+        "x": 1882,
+        "y": 1192,
+        "done": false
+      },
+      {
+        "kind": "LANTERN",
+        "id": "lantern_3",
+        "x": 1866,
+        "y": 1892,
+        "done": false
+      },
+      {
+        "kind": "LANTERN",
+        "id": "lantern_4",
+        "x": 1192,
+        "y": 2056,
+        "done": false
+      },
+      {
+        "kind": "LANTERN",
+        "id": "lantern_5",
+        "x": 666,
+        "y": 1804,
+        "done": false
+      }
+    ],
+    "kinds": [
+      "NOTE",
+      "CACHE",
+      "BOAT",
+      "SHRINE",
+      "SURVIVOR",
+      "BENCH",
+      "GAUGE",
+      "LANTERN"
+    ]
+  },
+  "log": [
+    {
+      "name": "vao game PLAYING",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "18 sheet prop_*.png load duoc",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "shot 01-village-day",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "shot 02-village-night",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "shot 03-village-rain",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "shot 04-well-covered",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "shot 05-well-dipping",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "shot 06-sluice-open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "shot 07-poi-note",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "07-poi-stele",
+      "ok": false,
+      "detail": "khong co trong run nay"
+    },
+    {
+      "name": "07-poi-bottle",
+      "ok": false,
+      "detail": "khong co trong run nay"
+    },
+    {
+      "name": "shot 07-poi-cache",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "07-poi-big_cache",
+      "ok": false,
+      "detail": "khong co trong run nay"
+    },
+    {
+      "name": "shot 07-poi-boat",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "07-poi-skiff",
+      "ok": false,
+      "detail": "khong co trong run nay"
+    },
+    {
+      "name": "shot 07-poi-shrine",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "07-poi-wreck",
+      "ok": false,
+      "detail": "khong co trong run nay"
+    },
+    {
+      "name": "shot 07-poi-lantern",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "07-poi-ruined_shrine",
+      "ok": false,
+      "detail": "khong co trong run nay"
+    },
+    {
+      "name": "shot 08-note-read",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "shot 08-note-scarecrow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "shot 08-cache-looted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "shot 08-shrine-night-lit",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "shot 08-lantern-lit",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "shot 08-liftnet",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "vao game PLAYING (844x390)",
+      "ok": false,
+      "detail": ""
+    },
+    {
+      "name": "shot 09-village-844x390",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

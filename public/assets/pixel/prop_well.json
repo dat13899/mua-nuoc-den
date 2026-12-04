@@ -1,0 +1,46 @@
+{
+  "image": "prop_well.png",
+  "frameW": 80,
+  "frameH": 80,
+  "anchor": {
+    "x": 40,
+    "y": 75
+  },
+  "directions": [
+    "S",
+    "E",
+    "N"
+  ],
+  "flipForWest": true,
+  "anims": {
+    "open": {
+      "row": 0,
+      "frames": 1,
+      "ms": 200,
+      "loop": false
+    },
+    "covered": {
+      "row": 1,
+      "frames": 1,
+      "ms": 200,
+      "loop": false
+    },
+    "dipping": {
+      "row": 2,
+      "frames": 1,
+      "ms": 200,
+      "loop": false
+    }
+  },
+  "points": {
+    "hand": {},
+    "head": {},
+    "eyes": {}
+  },
+  "hitbox": {
+    "x": 2,
+    "y": 2,
+    "w": 76,
+    "h": 76
+  }
+}

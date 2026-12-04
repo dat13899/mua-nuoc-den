@@ -17264,6 +17264,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (!this.stallPos) return;
     const s = this.stallPos;
     if (!this.camera.isVisible(s.x, s.y, 80)) return;
+    // Sheet prop_stall 64x40 neo (32,38): hang 0 co hang, 1 trong.
+    // (game chua theo doi sap het hang nen luon ve hang co hang.)
+    if (PO.drawPropSheet(ctx, 'prop_stall', 64, 40, 32, 38, 0, s.x, s.y)) return;
     ctx.fillStyle = '#4a3420';
     ctx.fillRect(s.x - 26, s.y - 6, 4, 6);
     ctx.fillRect(s.x + 22, s.y - 6, 4, 6);
@@ -17882,6 +17885,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     for (let i = this.zombies.length - 1; i >= 0; i--) {
       const z = this.zombies[i];
       if (z.isDead) {
+        // Redraw-chars: giu xac 0,6s de chay hang die roi moi xoa.
+        if (z.deathTimer > 0) {
+          z.deathTimer = Math.max(0, z.deathTimer - dt);
+          z.animClock += dt;
+          continue;
+        }
         const lastIdx = this.zombies.length - 1;
         if (i !== lastIdx) this.zombies[i] = this.zombies[lastIdx];
         this.zombies.pop();

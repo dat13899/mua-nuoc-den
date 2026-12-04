@@ -11,6 +11,7 @@ export interface Sluice {
 }
 
 import { bake, blit } from './sprite_kit';
+import { drawPropSheet } from './poi_sprites';
 
 const snap = (v: number) => Math.round(v / 2) * 2;
 
@@ -77,7 +78,11 @@ export function renderSluice(ctx: CanvasRenderingContext2D, s: Sluice, time: num
   });
   ctx.fillStyle = 'rgba(10, 14, 8, 0.35)';
   ctx.fillRect(s.x - 26, s.y - 2, 52, 6);
-  blit(ctx, b, s.x, s.y, false, 1);
+  // Sheet prop_sluice 56x72 neo (28,68): hang 0 dong, 1 mo.
+  // (banh xe quay theo 'turn' o bake cu — sheet ve lai tinh.)
+  if (!drawPropSheet(ctx, 'prop_sluice', 56, 72, 28, 68, s.open ? 1 : 0, s.x, s.y)) {
+    blit(ctx, b, s.x, s.y, false, 1);
+  }
   if (s.open) {
     // water roaring under the raised gate
     for (let i = 0; i < 5; i++) {
