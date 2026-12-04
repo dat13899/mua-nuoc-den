@@ -88,8 +88,18 @@ async function shot(page, name) {
   console.log(`  shot: ${p}`);
 }
 
-// Bam qua chuoi dialog hoang hon (giong probe_bossnight / probe_dog).
-async function clearDuskDialogs(page) {
+// Bam qua dialog mo (phuoc/khan/draft) + cho game ve PLAYING. Sau binh
+// minh nguoi choi hay len cap nen game mo dialog chon perk (openPerkDraft,
+// chung #perkDialog) va tam dung — phai bam qua thi gio moi chay tiep.
+async function clearAllDialogs(page) {
+  for (let i = 0; i < 10; i++) {
+    const st = await page.evaluate(() => window.game.state);
+    if (st === 'PLAYING') return true;
+    await clearDuskDialogs(page);
+    await sleep(500);
+  }
+  return (await page.evaluate(() => window.game.state)) === 'PLAYING';
+}
   for (let i = 0; i < 8; i++) {
     const which = await page.evaluate(() => {
       const perk = document.querySelector('#perkDialog');
@@ -160,6 +170,8 @@ async function clearDuskDialogs(page) {
     if (dawned) ok(`binh minh roll suong: fogDay=${await page.evaluate(() => window.game.fogDay)}`);
     await shot(page, 'fog-1-dawn-card');
     await waitChapterGone(page);
+    // Len cap luc binh minh mo dialog chon perk -> bam qua de game chay tiep.
+    if (!await clearAllDialogs(page)) fail('game khong ve PLAYING sau binh minh (dialog ket?)');
     await waitFor(page, () => window.game.dayCycle.time01 < 0.05, 20000, 'qua binh minh (t<0.05)');
     await sleep(500);
 
@@ -175,11 +187,12 @@ async function clearDuskDialogs(page) {
 
     // --- 2. Suong day luc 5h: do day, Bong Suong, sight 300.
     await page.evaluate(() => { window.game.dayCycle.time01 = 0.02; });
-    await sleep(2000);
-    const amt = await page.evaluate(() => window.game.morningFogAmount());
-    if (amt > 0.9) ok(`fogAmount luc 5h = ${amt.toFixed(2)}`); else fail(`fogAmount luc 5h thap: ${amt}`);
+    const fogThick = await waitFor(page, () => window.game.morningFogAmount() > 0.9, 5000, 'suong day luc 5h');
+    if (fogThick) ok(`fogAmount luc 5h = ${(await page.evaluate(() => window.game.morningFogAmount())).toFixed(2)}`);
+    else fail(`fogAmount luc 5h thap: ${await page.evaluate(() => window.game.morningFogAmount())}`);
+    const mistsSpawned = await waitFor(page, () => window.game.zombies.filter((z) => !z.isDead && z.type === 'MISTLING').length >= 2, 10000, 'Bong Suong phuc kich');
     const mists = await page.evaluate(() => window.game.zombies.filter((z) => !z.isDead && z.type === 'MISTLING').length);
-    if (mists >= 2) ok(`Bong Suong phuc kich: ${mists} con`); else fail(`Bong Suong it hon 2: ${mists}`);
+    if (mistsSpawned) ok(`Bong Suong phuc kich: ${mists} con`); else fail(`Bong Suong it hon 2: ${mists}`);
     const sight = await page.evaluate(() => window.game.zombieSightRange());
     if (sight === 300) ok('tam quai trong suong = 300'); else fail(`tam quai trong suong = ${sight}, muon 300`);
     await shot(page, 'fog-2-thick');
@@ -196,6 +209,7 @@ async function clearDuskDialogs(page) {
     if (moved) await shot(page, 'fog-3-mistlings'); else fail('khong tim duoc Bong Suong de chup');
 
     // --- 3. Cho Truy Dau: hien hinh o 400 trong suong, khong hien o 400 khi het suong.
+    await clearAllDialogs(page);
     await page.evaluate(() => {
       // Don sach Bong Suong suong de khoi nhieu phep thu.
       for (const z of window.game.zombies) if (z.type === 'MISTLING') z.isDead = true;
@@ -217,7 +231,7 @@ async function clearDuskDialogs(page) {
       const revealed = await waitFor(page, (id) => {
         const z = window.game.zombies.find((q) => q.id === id);
         return !!z && z.mistRevealedT > 0;
-      }, 5000, 'cho hien hinh Bong Suong o 400 trong suong', testId);
+      }, 10000, 'cho hien hinh Bong Suong o 400 trong suong', testId);
       if (revealed) {
         ok('cho Truy Dau hien hinh Bong Suong o 400 trong suong (tam 450)');
         await shot(page, 'fog-6-dog-reveal');
@@ -264,8 +278,7 @@ async function clearDuskDialogs(page) {
     if (amtMid > 0.05 && amtMid < 0.4) ok(`suong dang tan luc 7h30: ${amtMid.toFixed(2)}`); else fail(`suong luc 7h30 bat thuong: ${amtMid}`);
     await shot(page, 'fog-4-lifting');
     await page.evaluate(() => { window.game.dayCycle.time01 = 0.15; });
-    await sleep(2000);
-    const dissolved = await page.evaluate(() => window.game.fogMistlings.length === 0);
+    const dissolved = await waitFor(page, () => window.game.fogMistlings.length === 0, 10000, 'Bong Suong tan theo nang');
     const amtEnd = await page.evaluate(() => window.game.morningFogAmount());
     if (dissolved) ok('Bong Suong suong da tan theo nang'); else fail('Bong Suong suong chua tan');
     if (amtEnd === 0) ok('fogAmount = 0 sau 8:30'); else fail(`fogAmount sau 8:30 = ${amtEnd}`);
