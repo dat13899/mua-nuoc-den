@@ -399,6 +399,38 @@ const B: Record<string, { A: Branch; B: Branch; C: Branch }> = {
       { label: 'THỨC TỈNH Tốc bắn +30% + dmg +20% + không kẹt nòng', rof: 1.3, dmg: 1.2, noJam: true },
     ],
   },
+  // Y tuong 7 (2026-12-05): khung HIEM thu 13 — LUOI (Sung Luoi, 60 dmg,
+  // 1,2/s, bang 6, luoi R150 giu bay 2,5s). Nhan label PHAI KHOP Y HET
+  // code (weapon_frames.ts) — check_weapon_c_p5 §4 so 180/180 nhan.
+  // Vai tro KHONG CHE BAY (nhu Voi la ho tro): gia tri la giu bay de
+  // sung khac don dmg, KHONG phai DPS truc tiep — mo hinh theo mau Voi
+  // (st nho + crowd lon hon). A: luoi rong dan (crowd) + dmg 1,2/1,25
+  // -> st 1,5, crowd 2,03, TB 1,68. B: giu lau dan (crowd 1,25/1,15/
+  // 1,25 + 1,2 o B5) + dmg 1,2 o B5 -> st 1,2, crowd 2,16, TB 1,52.
+  // C: toc ban/bang/nap (rof/mag/rld/dmg nhu code) -> st 2,32, TB 2,32.
+  // MIX (A-B-A-B): st 1,2, crowd 2,16, TB 1,52. Deu pass (TB >= 1,5,
+  // Max <= 2,8). bossExempt: so TTK boss voi he cu la vo nghia (tinh
+  // tay lech lon, khong phai yeu ma vai tro khac — nhu Voi).
+  LUOI: {
+    A: [
+      { label: 'Lưới rộng +25%', crowd: 1.25 },
+      { label: 'Dmg lưới +20%', st: 1.2 },
+      { label: 'Lưới rộng +25% nữa', crowd: 1.25 },
+      { label: 'THỨC TỈNH Lưới rộng +30% + dmg +25%', crowd: 1.3, st: 1.25 },
+    ],
+    B: [
+      { label: 'Lưới giữ 3s', crowd: 1.25 },
+      { label: 'Lưới giữ 3,5s', crowd: 1.15 },
+      { label: 'Lưới giữ 4s', crowd: 1.25 },
+      { label: 'THỨC TỈNH Lưới giữ 5s + dmg +20%', crowd: 1.2, st: 1.2 },
+    ],
+    C: [
+      { label: 'Tốc bắn +25%', rof: 1.25 },
+      { label: 'Băng đạn 6→10', mag: 1.67 },
+      { label: 'Thay đạn nhanh 25% + tốc bắn +20%', rld: 0.75, rof: 1.2 },
+      { label: 'THỨC TỈNH Tốc bắn +30% + dmg +15% + không kẹt nòng', rof: 1.3, dmg: 1.15, noJam: true },
+    ],
+  },
 };
 const GUNS = [
   { id: 'LUC', key: 'PISTOL', name: 'Lục Cũ', hon: 0, infAmmo: true },
@@ -419,6 +451,9 @@ const GUNS = [
   // la vo nghia (tinh tay: +34% lech — khong phai yeu, ma vai tro khac).
   { id: 'COI', key: 'ROGUE_MORTAR', name: 'Súng Cối Đồng', hon: 400, infAmmo: false },
   { id: 'VOI', key: 'ROGUE_WATER_CANNON', name: 'Vòi Rồng', hon: 300, infAmmo: true, bossExempt: true },
+  // Y tuong 7 (2026-12-05): khung HIEM thu 13 — chi mua o ghe Chu Tu,
+  // 700 Hon (dat nhat). bossExempt nhu Voi (sung ho tro/khong che).
+  { id: 'LUOI', key: 'ROGUE_NET_GUN', name: 'Súng Lưới', hon: 700, infAmmo: false, bossExempt: true },
 ] as const;
 
 interface Stats { dmg: number; rof: number; mag: number; rld: number; pellets: number; critCh: number; critMul: number; st: number; crowd: number; boss: number; noJam: boolean }
@@ -580,7 +615,10 @@ for (const g of GUNS) {
   // Y tuong 3: Voi Rong la sung ho tro (uot + hat vang) — so TTK boss
   // voi he cu la vo nghia (tinh tay lech +34%, khong phai yeu ma vai tro
   // khac: gia tri cua Voi la mo combo Set, khong phai DPS boss truc tiep).
-  if ((g as { bossExempt?: boolean }).bossExempt) { log(`  ${pad(g.name, 14)} bỏ qua so TTK boss (súng hỗ trợ — ướt + hất văng, không phải DPS boss)`); continue; }
+  // Y tuong 7: Luoi cung bossExempt (sung ho tro/khong che bay) — dong
+  // chu bo qua nay dung chung cho ca Voi (uot + hat vang) va Luoi
+  // (giu bay), khong phai DPS boss truc tiep.
+  if ((g as { bossExempt?: boolean }).bossExempt) { log(`  ${pad(g.name, 14)} bỏ qua so TTK boss (súng hỗ trợ — không phải DPS boss trực tiếp)`); continue; }
   const best = Math.max(...(['A', 'B', 'C', 'MIX'] as const).map((p) => bossDps(g, p, 5)));
   const tNew = ttk(bossHp(10), best * FULL_STACK);
   const tOld = ttk(bossHp(10), oldBossDps(g, OLD_MAX_FULL));
@@ -658,9 +696,9 @@ for (const n of [1, 5, 10, 20]) {
 // ------------------------------------------------------------------ §5 Hồn + draft
 log('');
 log('## §5 Kinh tế Hồn + draft pool');
-log('  Tổng mở hết 6 khung Hồn = 150+300+400+450+550+650 = 2.500 Hồn (quyết 2026-12-03 18:10: 1.800 + Y tuong 3 2026-12-05: +COI 400 +VOI 300).');
+log('  Tổng mở hết 7 khung Hồn = 150+300+400+450+550+650+700 = 3.200 Hồn (quyết 2026-12-03 18:10: 1.800 + Y tuong 3 2026-12-05: +COI 400 +VOI 300 + Y tuong 7 2026-12-05: +LUOI 700).');
 log('  --- (a) Theo run 3 đêm kiểu GĐ7 (mới 26 / khá 299 / giỏi 374 Hồn/run) ---');
-const costs = [['Nỏ Vô Thanh', 150], ['Vòi Rồng', 300], ['Súng Cối Đồng', 400], ['Săn Đêm', 450], ['Song Sát', 550], ['Mắt Đại Bàng', 650]] as const;
+const costs = [['Nỏ Vô Thanh', 150], ['Vòi Rồng', 300], ['Súng Cối Đồng', 400], ['Săn Đêm', 450], ['Song Sát', 550], ['Mắt Đại Bàng', 650], ['Súng Lưới', 700]] as const;
 for (const [name, c] of costs) {
   const cum = costs.slice(0, costs.findIndex(([n]) => n === name) + 1).reduce((a, [, x]) => a + x, 0);
   log(`  ${pad(name, 14)} ${c} Hồn (tích lũy ${cum}): mới ${(cum / HON_PER_RUN.moi).toFixed(1)} run | khá ${(cum / HON_PER_RUN.kha).toFixed(1)} run | giỏi ${(cum / HON_PER_RUN.gioi).toFixed(1)} run`);
@@ -671,11 +709,11 @@ log('  --- (b) Theo run VÔ TẬN (sống tới đêm N, Hồn/kill tb ~1,3 + 20
   for (let n = 1; n <= 10; n++) {
     cumKills += countPerNight(n);
     cumHon += countPerNight(n) * 1.3 + 20;
-    if ([1, 2, 3, 5, 6, 8, 10].includes(n)) log(`  Sống tới đêm ${n}: tích lũy ~${fmt(cumHon)} Hồn (${fmt(cumKills)} kill) — ${cumHon >= 2500 ? 'ĐỦ MỞ HẾT 6 KHUNG' : cumHon >= 150 ? 'đủ Nỏ (150)' : 'chưa đủ Nỏ'}`);
+    if ([1, 2, 3, 5, 6, 8, 10].includes(n)) log(`  Sống tới đêm ${n}: tích lũy ~${fmt(cumHon)} Hồn (${fmt(cumKills)} kill) — ${cumHon >= 3200 ? 'ĐỦ MỞ HẾT 7 KHUNG' : cumHon >= 150 ? 'đủ Nỏ (150)' : 'chưa đủ Nỏ'}`);
   }
 }
 log('  --- (c) Draft loãng? 1 lá draft = 3 khung khác nhau trong pool ---');
-for (const pool of [8, 14]) {
+for (const pool of [8, 15]) {
   const p = 3 / pool;
   const seen3 = 1 - Math.pow(1 - p, 3);
   const seen5 = 1 - Math.pow(1 - p, 5);
@@ -689,7 +727,7 @@ log('## §7 SPEC NHÁNH CHỐT CHO PHASE 1 (đọc từ bảng BRANCHES trong sc
 log('  Ngưỡng XP chốt: Lv2 20 / Lv3 50 / Lv4 100 / Lv5 180 kill tích lũy với súng đó.');
 log('  Kill XP ×2 cho súng dưới Lv3 (tới 50 kill) — catch-up cho súng draft muộn.');
 log('  Đạn Thường $40/100 viên, không leo theo đêm. Đạn rơi: +100 viên/lần (ĐÃ TĂNG từ 65).');
-log('  Draft: mỗi hoàng hôn 3 lá, chỉ mời khung chưa có; pool 8 khung $ + 6 khung Hồn (khi đã mở).');
+log('  Draft: mỗi hoàng hôn 3 lá, chỉ mời khung chưa có; pool 8 khung $ + 7 khung Hồn (khi đã mở).');
 for (const g of GUNS) {
   log(`  ### ${g.name}${g.hon ? ` (mở bằng ${g.hon} Hồn)` : ' (khung $ cơ bản)'}${g.infAmmo ? ' — đạn vô hạn' : ''}`);
   for (const b of ['A', 'B', 'C'] as const) {

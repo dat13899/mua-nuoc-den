@@ -70,7 +70,9 @@ must(game, /this\.addHon\(honGot, 'kill'\)/, 'onZombieKilled chua cong Hon qua a
 // GĐ7: giá súng x5 so với kế hoạch gốc (sim: 1 run cho 26-314 Hồn, giá cũ về ngay run 1).
 // User chốt 2026-12-03 18:10: tăng ×2–3, tổng 810 -> 1.800 Hồn.
 // Y tuong 3 (2026-12-05): +SUNG_COI 400 +VOI_RONG 300, tong 2.500 Hon.
-assert.deepEqual(ROGUE_GUN_COSTS, { SUNG_SAN: 450, SUNG_TRUONG: 650, LUC_DOI: 550, NO_LIEN_THANH: 150, SUNG_COI: 400, VOI_RONG: 300 }, 'gia sung khong dung quyet dinh 2026-12-03 18:10 (tang x2-3, tong 1800) + Y tuong 3 2026-12-05 (+COI 400 +VOI 300, tong 2500)');
+// Y tuong 7 (2026-12-05): +SUNG_LUOI 700 (khung HIEM chi mua o ghe Chu
+// Tu, dat nhat), tong 3.200 Hon.
+assert.deepEqual(ROGUE_GUN_COSTS, { SUNG_SAN: 450, SUNG_TRUONG: 650, LUC_DOI: 550, NO_LIEN_THANH: 150, SUNG_COI: 400, VOI_RONG: 300, SUNG_LUOI: 700 }, 'gia sung khong dung quyet dinh 2026-12-03 18:10 (tang x2-3, tong 1800) + Y tuong 3 2026-12-05 (+COI 400 +VOI 300, tong 2500) + Y tuong 7 2026-12-05 (+LUOI 700, tong 3200)');
 {
   const m = defaultRogueMeta();
   m.hon = 1500;
@@ -84,8 +86,8 @@ assert.deepEqual(ROGUE_GUN_COSTS, { SUNG_SAN: 450, SUNG_TRUONG: 650, LUC_DOI: 55
   assert.equal(buyRogueGun(m, 'LUC_DOI'), false, 'het Hon thi khong mua duoc');
   assert.ok(!m.guns.includes('LUC_DOI'), 'chua mua thi guns khong co LUC_DOI');
 }
-// Map súng roguelite -> WeaponType: đủ 6, khác nhau, khứ hồi đúng.
-assert.equal(ROGUE_GUN_IDS.length, 6, 'phai co 6 sung roguelite');
+// Map súng roguelite -> WeaponType: đủ 7, khác nhau, khứ hồi đúng.
+assert.equal(ROGUE_GUN_IDS.length, 7, 'phai co 7 sung roguelite');
 for (const id of ROGUE_GUN_IDS) {
   const wt = ROGUE_GUN_TO_WEAPON[id];
   assert.ok(/^ROGUE_/.test(wt), `sung ${id} phai map sang WeaponType ROGUE_*`);
@@ -167,6 +169,7 @@ must(player, /rogueGuns\.includes\('SUNG_SAN'\)/, 'Player chua mo SUNG_SAN tu me
 must(player, /rogueGuns\.includes\('NO_LIEN_THANH'\)/, 'Player chua mo NO_LIEN_THANH tu meta.meta.guns');
 must(player, /rogueGuns\.includes\('SUNG_COI'\)/, 'Player chua mo SUNG_COI tu meta.meta.guns (Y tuong 3)');
 must(player, /rogueGuns\.includes\('VOI_RONG'\)/, 'Player chua mo VOI_RONG tu meta.meta.guns (Y tuong 3)');
+must(player, /rogueGuns\.includes\('SUNG_LUOI'\)/, 'Player chua mo SUNG_LUOI tu meta.meta.guns (Y tuong 7)');
 must(html, /data-slot="8"/, 'HUD thieu o sung 8');
 must(html, /data-slot="11"/, 'HUD thieu o sung 11');
 must(ui, /'ROGUE_SHOTGUN', 'ROGUE_RIFLE', 'ROGUE_DUAL', 'ROGUE_CROSSBOW'/, 'slotOrder chua co 4 sung moi');

@@ -76,6 +76,11 @@
    B   Lv2 đơn 120 (×1.00) / bầy 150 (×1.25) | Lv3 đơn 120 (×1.00) / bầy 180 (×1.50) | Lv4 đơn 120 (×1.00) / bầy 211 (×1.75) | Lv5 đơn 144 (×1.20) / bầy 272 (×2.26)
    C   Lv2 đơn 143 (×1.19) / bầy 143 (×1.19) | Lv3 đơn 179 (×1.49) / bầy 179 (×1.49) | Lv4 đơn 197 (×1.64) / bầy 197 (×1.64) | Lv5 đơn 294 (×2.45) / bầy 294 (×2.45)
   MIX  Lv2 đơn 126 (×1.05) / bầy 132 (×1.10) | Lv3 đơn 126 (×1.05) / bầy 158 (×1.32) | Lv4 đơn 139 (×1.16) / bầy 190 (×1.58) | Lv5 đơn 166 (×1.39) / bầy 245 (×2.04)
+### Súng Lưới — Lv1 đơn 53 (bầy 53)
+   A   Lv2 đơn 53 (×1.00) / bầy 66 (×1.25) | Lv3 đơn 64 (×1.20) / bầy 66 (×1.25) | Lv4 đơn 64 (×1.20) / bầy 83 (×1.56) | Lv5 đơn 79 (×1.50) / bầy 108 (×2.03)
+   B   Lv2 đơn 53 (×1.00) / bầy 66 (×1.25) | Lv3 đơn 53 (×1.00) / bầy 76 (×1.44) | Lv4 đơn 53 (×1.00) / bầy 95 (×1.80) | Lv5 đơn 64 (×1.20) / bầy 114 (×2.16)
+   C   Lv2 đơn 62 (×1.17) / bầy 62 (×1.17) | Lv3 đơn 71 (×1.34) / bầy 71 (×1.34) | Lv4 đơn 87 (×1.64) / bầy 87 (×1.64) | Lv5 đơn 123 (×2.32) / bầy 123 (×2.32)
+  MIX  Lv2 đơn 53 (×1.00) / bầy 66 (×1.25) | Lv3 đơn 53 (×1.00) / bầy 76 (×1.44) | Lv4 đơn 53 (×1.00) / bầy 95 (×1.80) | Lv5 đơn 64 (×1.20) / bầy 114 (×2.16)
 
 Nhận xét §1: mỗi đường có 3 hướng đo (đơn / bầy / boss). "TB" = trung bình 3 hướng — thước đo
 đường đó có phải bẫy không (đường hỗn hợp không spike nhưng đều). "Max" = hướng mạnh nhất.
@@ -94,6 +99,7 @@ FLAG nếu TB <1,50 (yếu toàn diện) hoặc Max >2,80 (spike vượt xa hệ
   Nỏ Vô Thanh    A:TB2.02/Max2.04 B:TB2.07/Max2.07 C:TB1.69/Max2.53 MIX:TB1.98/Max1.98  OK
   Súng Cối Đồng  A:TB1.68/Max2.03 B:TB2.00/Max2.25 C:TB1.86/Max1.86 MIX:TB1.55/Max2.25  OK
   Vòi Rồng       A:TB1.55/Max1.98 B:TB1.55/Max2.26 C:TB2.45/Max2.45 MIX:TB1.61/Max2.04  OK
+  Súng Lưới      A:TB1.68/Max2.03 B:TB1.52/Max2.16 C:TB2.32/Max2.32 MIX:TB1.52/Max2.16  OK
 
 ## §2 TTK (giây) — KHÔNG perk/meta/Ấn, chỉ chí mạng mặc định. Đường BEST = max(A,B,C,MIX) từng ô.
 ### §2a TTK vs Người Chìm (Walker) — DPS đơn, BEST
@@ -112,6 +118,7 @@ FLAG nếu TB <1,50 (yếu toàn diện) hoặc Max >2,80 (spike vượt xa hệ
   Nỏ Vô Thanh   0.22/0.16/0.11      0.43/0.31/0.21      0.89/0.65/0.43      0.98/0.71/0.47
   Súng Cối Đồng 0.48/0.32/0.26      0.93/0.62/0.49      1.93/1.29/1.03      2.11/1.41/1.13
   Vòi Rồng      0.54/0.36/0.22      1.04/0.70/0.42      2.16/1.45/0.88      2.37/1.59/0.97
+  Súng Lưới     1.23/0.92/0.53      2.36/1.76/1.02      4.90/3.66/2.12      5.37/4.02/2.32
 ### §2b TTK vs Xác Phình (Tank) — DPS đơn, BEST
   Súng             đêm 1 Lv1/Lv3/Lv5   đêm 5 Lv1/Lv3/Lv5   đêm 10 Lv1/Lv3/Lv5   đêm 20 Lv1/Lv3/Lv5
   Lục Cũ        2.9/2.0/1.1      5.6/3.7/2.1      11.7/7.8/4.3      12.8/8.5/4.7
@@ -128,6 +135,7 @@ FLAG nếu TB <1,50 (yếu toàn diện) hoặc Max >2,80 (spike vượt xa hệ
   Nỏ Vô Thanh   1.2/0.9/0.6      2.4/1.7/1.1      4.9/3.6/2.4      5.4/3.9/2.6
   Súng Cối Đồng 2.7/1.8/1.4      5.1/3.4/2.7      10.7/7.1/5.7      11.7/7.8/6.2
   Vòi Rồng      3.0/2.0/1.2      5.8/3.9/2.4      12.0/8.1/4.9      13.1/8.8/5.4
+  Súng Lưới     6.8/5.1/2.9      13.1/9.8/5.6      27.2/20.3/11.7      29.8/22.2/12.8
 ### §2c TTK vs Boss (THỦY QUÁI, HP theo công thức audit §4.1) — DPS boss, BEST (đã tính kẹt nòng, phase 5)
   Súng             đêm 1 Lv1/Lv3/Lv5   đêm 5 Lv1/Lv3/Lv5   đêm 10 Lv1/Lv3/Lv5   đêm 20 Lv1/Lv3/Lv5
   Lục Cũ        11.1/7.4/3.6      38.8/25.9/12.5      153.4/102.3/49.4      287.6/191.7/92.5
@@ -144,6 +152,7 @@ FLAG nếu TB <1,50 (yếu toàn diện) hoặc Max >2,80 (spike vượt xa hệ
   Nỏ Vô Thanh   4.6/3.3/2.2      16.0/11.6/7.8      63.4/46.0/30.6      118.9/86.2/57.4
   Súng Cối Đồng 8.0/5.3/4.0      28.0/18.6/14.1      110.5/73.7/55.6      207.2/138.1/104.3
   Vòi Rồng      12.3/9.9/3.5      43.1/34.4/12.1      170.2/136.2/47.8      319.0/255.2/89.5
+  Súng Lưới     25.7/21.4/8.3      89.7/74.7/28.9      354.6/295.5/114.4      664.6/553.9/214.5
 ### §2d TTK boss đêm 10, Lv5, từng đường (để thấy nhánh crowd đánh đổi bao nhiêu vs boss; đã tính kẹt nòng)
   Lục Cũ        A:65.9s  B:51.3s  C:49.4s  MIX:56.8s
   Hoa Cải       A:72.9s  B:47.0s  C:70.5s  MIX:58.6s
@@ -159,6 +168,7 @@ FLAG nếu TB <1,50 (yếu toàn diện) hoặc Max >2,80 (spike vượt xa hệ
   Nỏ Vô Thanh   A:31.1s  B:30.6s  C:49.8s  MIX:32.1s
   Súng Cối Đồng A:73.7s  B:55.6s  C:96.1s  MIX:92.1s
   Vòi Rồng      A:127.6s  B:141.8s  C:47.8s  MIX:122.8s
+  Súng Lưới     A:236.4s  B:295.5s  C:114.4s  MIX:295.5s
 
 ### §2e Đối chiếu meta: TTK boss đêm 10, Lv5 BEST, với meta +40% và với full stack (đã tính kẹt nòng cả 2 phía)
   Full stack mới = nhánh × meta 1,4 × Ấn Sắt 1,2 × perk Đạn Nhồi Chặt 1,22 = ×2,05.
@@ -178,6 +188,7 @@ FLAG nếu TB <1,50 (yếu toàn diện) hoặc Max >2,80 (spike vượt xa hệ
   Nỏ Vô Thanh    30.6s | 21.9s | 15.0s | 28.3s | 13.8s
   Súng Cối Đồng  55.6s | 39.7s | 27.1s | 49.3s | 24.1s
   Vòi Rồng       47.8s | 34.1s | 23.3s | 76.0s | 37.1s
+  Súng Lưới      114.4s | 81.7s | 55.8s | 158.3s | 77.3s
   Kiểm tra §6: Lv5 + full stack mới lệch vs hệ cũ max full quá ±30% thì FLAG.
   Lục Cũ         mới 24.1s vs cũ 33.4s (-28%) OK
   Hoa Cải        mới 22.9s vs cũ 21.2s (+8%) OK
@@ -192,7 +203,8 @@ FLAG nếu TB <1,50 (yếu toàn diện) hoặc Max >2,80 (spike vượt xa hệ
   Song Sát       mới 9.3s vs cũ 12.4s (-25%) OK
   Nỏ Vô Thanh    mới 15.0s vs cũ 13.8s (+8%) OK
   Súng Cối Đồng  mới 27.1s vs cũ 24.1s (+13%) OK
-  Vòi Rồng       bỏ qua so TTK boss (súng hỗ trợ — ướt + hất văng, không phải DPS boss)
+  Vòi Rồng       bỏ qua so TTK boss (súng hỗ trợ — không phải DPS boss trực tiếp)
+  Súng Lưới      bỏ qua so TTK boss (súng hỗ trợ — không phải DPS boss trực tiếp)
   Ghi chú phase 5 — TTK trên CẠN vs dưới NƯỚC: bảng trên tính kẹt nòng trên cạn (coolMult=1). Trận boss đêm 10 thật diễn ra ở sông: người chơi lúc đứng trên cạn (ket nong nhu sim) lúc bị húc xuống nước (coolMult=4, nguội nòng ×4, nòng không bao giờ nóng, duty ~1,0 — cơ chế có ý: game bảo 'Xuống nước cho nguội'). TTK dưới nước ≈ TTK cạn × heatDuty. Súng Máy MIX: cạn 41,8s, nước 41,8s × 0,567 = 23,7s. Probe live đo (đã gỡ phước, đã fix vùng lửa đạn nổ nhánh): trên cạn 41,9s (DPS 369/s vs sim 336/s, +10%); dưới nước 26,2s / 22,7s / 23,3s / 23,1s — khớp cả hai đầu. Tỉ lệ mới/cũ (§2e) không đổi vì hệ cũ cũng kẹt nòng như hệ mới.
 
 ## §3 Pacing XP súng (kill tích lũy với súng đó)
@@ -235,6 +247,7 @@ FLAG nếu TB <1,50 (yếu toàn diện) hoặc Max >2,80 (spike vượt xa hệ
   Nỏ Vô Thanh    đạn VÔ HẠN — 0$ (phao cứu sinh khi hết tiền)
   Súng Cối Đồng  Lv1: cần 5 viên (0.3 phút bóp cò), rơi 159, thiếu 0 → mua $0 | giảm nhẹ: $0
   Vòi Rồng       đạn VÔ HẠN — 0$ (phao cứu sinh khi hết tiền)
+  Súng Lưới      Lv1: cần 37 viên (0.7 phút bóp cò), rơi 159, thiếu 0 → mua $0 | giảm nhẹ: $0
   --- Đêm 5: 181 quái, súng chính 109 kill, HP tb/kill 220, đạn rơi ~704 viên (65/lần) / ~1,082 viên (100/lần) ---
   Lục Cũ         đạn VÔ HẠN — 0$ (phao cứu sinh khi hết tiền)
   Hoa Cải        Lv5: cần 118 viên (1.8 phút bóp cò), rơi 704, thiếu 0 → mua $0 | giảm nhẹ: $0
@@ -250,6 +263,7 @@ FLAG nếu TB <1,50 (yếu toàn diện) hoặc Max >2,80 (spike vượt xa hệ
   Nỏ Vô Thanh    đạn VÔ HẠN — 0$ (phao cứu sinh khi hết tiền)
   Súng Cối Đồng  Lv5: cần 68 viên (3.5 phút bóp cò), rơi 704, thiếu 0 → mua $0 | giảm nhẹ: $0
   Vòi Rồng       đạn VÔ HẠN — 0$ (phao cứu sinh khi hết tiền)
+  Súng Lưới      Lv5: cần 477 viên (9.0 phút bóp cò), rơi 704, thiếu 0 → mua $0 | giảm nhẹ: $0
   --- Đêm 10: 635 quái, súng chính 381 kill, HP tb/kill 458, đạn rơi ~2,468 viên (65/lần) / ~3,797 viên (100/lần) ---
   Lục Cũ         đạn VÔ HẠN — 0$ (phao cứu sinh khi hết tiền)
   Hoa Cải        Lv5: cần 859 viên (13.4 phút bóp cò), rơi 2,468, thiếu 0 → mua $0 = 0.0% thu nhập đêm 10 | giảm nhẹ: $0 = 0.0%
@@ -265,6 +279,7 @@ FLAG nếu TB <1,50 (yếu toàn diện) hoặc Max >2,80 (spike vượt xa hệ
   Nỏ Vô Thanh    đạn VÔ HẠN — 0$ (phao cứu sinh khi hết tiền)
   Súng Cối Đồng  Lv5: cần 495 viên (25.7 phút bóp cò), rơi 2,468, thiếu 0 → mua $0 = 0.0% thu nhập đêm 10 | giảm nhẹ: $0 = 0.0%
   Vòi Rồng       đạn VÔ HẠN — 0$ (phao cứu sinh khi hết tiền)
+  Súng Lưới      Lv5: cần 3,466 viên (65.5 phút bóp cò), rơi 2,468, thiếu 998 → mua $399 = 2.5% thu nhập đêm 10 | giảm nhẹ: $0 = 0.0%
   --- Đêm 20: 898 quái, súng chính 539 kill, HP tb/kill 502, đạn rơi ~3,491 viên (65/lần) / ~5,370 viên (100/lần) ---
   Lục Cũ         đạn VÔ HẠN — 0$ (phao cứu sinh khi hết tiền)
   Hoa Cải        Lv5: cần 1,331 viên (20.7 phút bóp cò), rơi 3,491, thiếu 0 → mua $0 = 0.0% thu nhập đêm 20 | giảm nhẹ: $0 = 0.0%
@@ -280,9 +295,10 @@ FLAG nếu TB <1,50 (yếu toàn diện) hoặc Max >2,80 (spike vượt xa hệ
   Nỏ Vô Thanh    đạn VÔ HẠN — 0$ (phao cứu sinh khi hết tiền)
   Súng Cối Đồng  Lv5: cần 767 viên (39.9 phút bóp cò), rơi 3,491, thiếu 0 → mua $0 = 0.0% thu nhập đêm 20 | giảm nhẹ: $0 = 0.0%
   Vòi Rồng       đạn VÔ HẠN — 0$ (phao cứu sinh khi hết tiền)
+  Súng Lưới      Lv5: cần 5,372 viên (101.5 phút bóp cò), rơi 3,491, thiếu 1,881 → mua $753 = 20.3% thu nhập đêm 20 | giảm nhẹ: $0 = 0.0%
 
 ## §5 Kinh tế Hồn + draft pool
-  Tổng mở hết 6 khung Hồn = 150+300+400+450+550+650 = 2.500 Hồn (quyết 2026-12-03 18:10: 1.800 + Y tuong 3 2026-12-05: +COI 400 +VOI 300).
+  Tổng mở hết 7 khung Hồn = 150+300+400+450+550+650+700 = 3.200 Hồn (quyết 2026-12-03 18:10: 1.800 + Y tuong 3 2026-12-05: +COI 400 +VOI 300 + Y tuong 7 2026-12-05: +LUOI 700).
   --- (a) Theo run 3 đêm kiểu GĐ7 (mới 26 / khá 299 / giỏi 374 Hồn/run) ---
   Nỏ Vô Thanh    150 Hồn (tích lũy 150): mới 5.8 run | khá 0.5 run | giỏi 0.4 run
   Vòi Rồng       300 Hồn (tích lũy 450): mới 17.3 run | khá 1.5 run | giỏi 1.2 run
@@ -290,6 +306,7 @@ FLAG nếu TB <1,50 (yếu toàn diện) hoặc Max >2,80 (spike vượt xa hệ
   Săn Đêm        450 Hồn (tích lũy 1300): mới 50.0 run | khá 4.3 run | giỏi 3.5 run
   Song Sát       550 Hồn (tích lũy 1850): mới 71.2 run | khá 6.2 run | giỏi 4.9 run
   Mắt Đại Bàng   650 Hồn (tích lũy 2500): mới 96.2 run | khá 8.4 run | giỏi 6.7 run
+  Súng Lưới      700 Hồn (tích lũy 3200): mới 123.1 run | khá 10.7 run | giỏi 8.6 run
   --- (b) Theo run VÔ TẬN (sống tới đêm N, Hồn/kill tb ~1,3 + 20 Hồn/đêm sống sót) ---
   Sống tới đêm 1: tích lũy ~73 Hồn (41 kill) — chưa đủ Nỏ
   Sống tới đêm 2: tích lũy ~154 Hồn (88 kill) — đủ Nỏ (150)
@@ -297,17 +314,17 @@ FLAG nếu TB <1,50 (yếu toàn diện) hoặc Max >2,80 (spike vượt xa hệ
   Sống tới đêm 5: tích lũy ~677 Hồn (444 kill) — đủ Nỏ (150)
   Sống tới đêm 6: tích lũy ~1,022 Hồn (694 kill) — đủ Nỏ (150)
   Sống tới đêm 8: tích lũy ~2,041 Hồn (1,447 kill) — đủ Nỏ (150)
-  Sống tới đêm 10: tích lũy ~3,587 Hồn (2,605 kill) — ĐỦ MỞ HẾT 6 KHUNG
+  Sống tới đêm 10: tích lũy ~3,587 Hồn (2,605 kill) — ĐỦ MỞ HẾT 7 KHUNG
   --- (c) Draft loãng? 1 lá draft = 3 khung khác nhau trong pool ---
   Pool 8 khung: P(1 khung cụ thể trong 1 draft) = 37.5% | thấy trong 3 draft đầu = 76% | trong 5 draft = 90% | số draft kỳ vọng để gặp = 2.7
-  Pool 14 khung: P(1 khung cụ thể trong 1 draft) = 21.4% | thấy trong 3 draft đầu = 51% | trong 5 draft = 70% | số draft kỳ vọng để gặp = 4.7
+  Pool 15 khung: P(1 khung cụ thể trong 1 draft) = 20.0% | thấy trong 3 draft đầu = 49% | trong 5 draft = 67% | số draft kỳ vọng để gặp = 5.0
   Lưu ý: draft chỉ mời khung CHƯA có (giả định) — nếu mời cả khung đã có thì loãng hơn nữa.
 
 ## §7 SPEC NHÁNH CHỐT CHO PHASE 1 (đọc từ bảng BRANCHES trong script này)
   Ngưỡng XP chốt: Lv2 20 / Lv3 50 / Lv4 100 / Lv5 180 kill tích lũy với súng đó.
   Kill XP ×2 cho súng dưới Lv3 (tới 50 kill) — catch-up cho súng draft muộn.
   Đạn Thường $40/100 viên, không leo theo đêm. Đạn rơi: +100 viên/lần (ĐÃ TĂNG từ 65).
-  Draft: mỗi hoàng hôn 3 lá, chỉ mời khung chưa có; pool 8 khung $ + 6 khung Hồn (khi đã mở).
+  Draft: mỗi hoàng hôn 3 lá, chỉ mời khung chưa có; pool 8 khung $ + 7 khung Hồn (khi đã mở).
   ### Lục Cũ (khung $ cơ bản) — đạn vô hạn
     Nhánh A: Lv2: Kết liễu: +50% dmg quái <50% HP | Lv3: Kết liễu <15% HP chết ngay | Lv4: Kết liễu: +50% dmg quái <50% HP (cộng dồn) | Lv5: THỨC TỈNH Hành quyết: quái <25% HP chết ngay
     Nhánh B: Lv2: Bắn đôi: 25% phát bắn ra 2 viên | Lv3: Bắn đôi: 50% phát bắn ra 2 viên | Lv4: Bắn đôi luôn, tốc bắn −15% | Lv5: THỨC TỈNH 3 viên/phát
@@ -364,6 +381,10 @@ FLAG nếu TB <1,50 (yếu toàn diện) hoặc Max >2,80 (spike vượt xa hệ
     Nhánh A: Lv2: Ướt lâu hơn: 10s | Lv3: Hất văng +50% | Lv4: Ướt 12s + hất văng cả quái đang chạy | Lv5: THỨC TỈNH Ướt 15s + hất văng cả Tank
     Nhánh B: Lv2: Tia nước xuyên +1 con | Lv3: Tia nước xuyên +1 con nữa | Lv4: Tia nước xuyên +1 con nữa | Lv5: THỨC TỈNH Xuyên +2 + dmg +20%
     Nhánh C: Lv2: Tốc bắn +25% | Lv3: Dmg +25% | Lv4: Băng đạn 60→100 | Lv5: THỨC TỈNH Tốc bắn +30% + dmg +20% + không kẹt nòng
+  ### Súng Lưới (mở bằng 700 Hồn)
+    Nhánh A: Lv2: Lưới rộng +25% | Lv3: Dmg lưới +20% | Lv4: Lưới rộng +25% nữa | Lv5: THỨC TỈNH Lưới rộng +30% + dmg +25%
+    Nhánh B: Lv2: Lưới giữ 3s | Lv3: Lưới giữ 3,5s | Lv4: Lưới giữ 4s | Lv5: THỨC TỈNH Lưới giữ 5s + dmg +20%
+    Nhánh C: Lv2: Tốc bắn +25% | Lv3: Băng đạn 6→10 | Lv4: Thay đạn nhanh 25% + tốc bắn +20% | Lv5: THỨC TỈNH Tốc bắn +30% + dmg +15% + không kẹt nòng
 
 ## §6 Verdict tự động (đọc tay lại ở báo cáo)
   FLAG đạn đêm 20 (đã giảm nhẹ): Súng Máy tốn $1,840 = 50% thu nhập đêm 20

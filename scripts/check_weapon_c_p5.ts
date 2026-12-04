@@ -7,11 +7,11 @@
 //    cho nhanh A/C, hoac GHI DE lam yeu (Sung May A5: R100 -> R58).
 //    Phun Dau "Blue Napalm" + 4 sung Hon chi co TEN cu, khong co code.
 // 2. DPS don muc tieu tinh TU CODE (computeFrameStats + chi so goc):
-//    moi duong pick thuan A/B/C (42 duong) khong yeu hon Lv.1 (ty le
+//    moi duong pick thuan A/B/C (45 duong) khong yeu hon Lv.1 (ty le
 //    >= 0,9 — dot/crowd/utility khong nam trong cong thuc nay, sim
 //    mo hinh rieng) va khong vuot he cu toi da +30% (<= 2,91 = 2,24 x 1,3).
 //    Sim thiet ke (npm run sim:weapon-c) van giu verdict 0 FLAG.
-// 3. Sim dong bo nhan voi code (168/168 nhan giong nhau).
+// 3. Sim dong bo nhan voi code (180/180 nhan giong nhau).
 // 4. Mod vinh vien hien tom tat 1 dong o man tam dung.
 // Chay: npx tsx scripts/check_weapon_c_p5.ts
 import assert from 'node:assert/strict';
@@ -100,9 +100,15 @@ const framesSrc = read('src/weapon_frames.ts');
   assert.equal(pure('VOI', 'A').wetDurationSec, 15, 'Voi A5: uot 15s');
   assert.equal(pure('VOI', 'B').pierce, 5, 'Voi B5: xuyen +5 (1+1+1+2)');
   assert.equal(pure('VOI', 'C').noJam, true, 'Voi C5: khong ket nong');
+  // Y tuong 7 — Luoi: A rong luoi (aoeRadiusMult tich luy 1,25^2 x 1,3),
+  // B giu lau (stun last-wins 5s o B5 + dmg 1,2), C toc ban/bang/nap.
+  assert.equal(pure('LUOI', 'A').aoeRadiusMult, 1.25 * 1.25 * 1.3, 'Luoi A5: luoi rong x2,03');
+  assert.equal(pure('LUOI', 'B').stun?.durationSec, 5, 'Luoi B5: giu 5s');
+  assert.equal(pure('LUOI', 'B').dmgMult, 1.2, 'Luoi B5: dmg x1,2');
+  assert.equal(pure('LUOI', 'C').noJam, true, 'Luoi C5: khong ket nong');
 }
 
-// --- 3. DPS don muc tieu tu CODE: 42 duong thuan, trong [0,9 ; 2,91] ---
+// --- 3. DPS don muc tieu tu CODE: 45 duong thuan, trong [0,9 ; 2,91] ---
 // Cong thuc DPS ben = (bang x dmg/vien x so vien trung binh) / (thoi gian
 // ban het bang + nap). Dot cong thang (uptime 100%). Xuyen/nhay/AoE/hieu
 // ung crowd & utility KHONG tinh o day — sim mo hinh rieng (TB/Max).
@@ -149,16 +155,16 @@ const framesSrc = read('src/weapon_frames.ts');
       if (ratio > worstRatio) { worstRatio = ratio; worst = `${id}-${b}`; }
     }
   }
-  console.log(`  DPS don muc tieu Lv.5/Lv.1 (42 duong, tu code): ${rows.join(' | ')}`);
+  console.log(`  DPS don muc tieu Lv.5/Lv.1 (45 duong, tu code): ${rows.join(' | ')}`);
   console.log(`  Cao nhat: ${worst} x${worstRatio.toFixed(2)} (nguong <= 2,91)`);
 }
 
-// --- 4. Sim dong bo nhan voi code (168/168) ---
+// --- 4. Sim dong bo nhan voi code (180/180) ---
 {
   const simLabels = [...simSrc.matchAll(/label: '([^']+)'/g)].map((m) => m[1]);
   const codeLabels = [...framesSrc.matchAll(/\['([^']+)', \[/g)].map((m) => m[1]);
-  assert.equal(simLabels.length, 168, 'sim phai co 168 nhan pick');
-  assert.equal(codeLabels.length, 168, 'code phai co 168 nhan pick');
+  assert.equal(simLabels.length, 180, 'sim phai co 180 nhan pick');
+  assert.equal(codeLabels.length, 180, 'code phai co 180 nhan pick');
   const simOnly = simLabels.filter((l) => !codeLabels.includes(l));
   const codeOnly = codeLabels.filter((l) => !simLabels.includes(l));
   assert.deepEqual(simOnly, [], `nhan chi co o sim: ${simOnly.join(' / ')}`);

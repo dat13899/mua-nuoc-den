@@ -33,9 +33,9 @@ const { migrateSave, SAVE_VERSION, MetaManager } = await import('../src/meta.ts'
 
 const root = new URL('..', import.meta.url).pathname;
 
-// --- 1. Model: 14 khung, Lv.1 lay tu dinh nghia goc, gia Hon goc, dan vo han
+// --- 1. Model: 15 khung, Lv.1 lay tu dinh nghia goc, gia Hon goc, dan vo han
 assert.equal(SAVE_VERSION, 4, 'SAVE_VERSION phai la 4 (phase 1)');
-assert.equal(Object.keys(F.WEAPON_FRAMES).length, 14, 'phai co 14 khung');
+assert.equal(Object.keys(F.WEAPON_FRAMES).length, 15, 'phai co 15 khung');
 assert.deepEqual([...F.WEAPON_FRAME_IDS].sort(), Object.keys(F.WEAPON_FRAMES).sort(), 'WEAPON_FRAME_IDS phai khop WEAPON_FRAMES');
 let pickCount = 0;
 const seenPickIds = new Set<string>();
@@ -61,13 +61,13 @@ for (const id of F.WEAPON_FRAME_IDS) {
     });
   }
 }
-assert.equal(pickCount, 168, 'tong pick phai la 168 (14 khung x 3 nhanh x 4 tier)');
+assert.equal(pickCount, 180, 'tong pick phai la 180 (15 khung x 3 nhanh x 4 tier)');
 // Lv.1 that su dung so goc: doi chieu vai so neo (khong copy ca bang vao check).
 assert.equal(F.getFrame('LUC').name, 'Súng Lục Cũ', 'ten Luc Cu tu goc');
 assert.equal((WEAPON_DEFINITIONS as Record<string, { damage: number }>).PISTOL.damage, 32, 'neo: Luc Cu 32 dmg (weapons.ts)');
 assert.equal((WEAPON_DEFINITIONS as Record<string, { damage: number }>).ROGUE_CROSSBOW.damage, 115, 'neo: No 115 dmg (weapons.ts)');
 // Map Hon 2 chieu khop nhau + khop gia goc.
-assert.deepEqual(F.ROGUE_GUN_TO_FRAME, { SUNG_SAN: 'SAN', SUNG_TRUONG: 'TIA', LUC_DOI: 'LUC_DOI', NO_LIEN_THANH: 'NO', SUNG_COI: 'COI', VOI_RONG: 'VOI' }, 'map sung Hon cu -> khung moi');
+assert.deepEqual(F.ROGUE_GUN_TO_FRAME, { SUNG_SAN: 'SAN', SUNG_TRUONG: 'TIA', LUC_DOI: 'LUC_DOI', NO_LIEN_THANH: 'NO', SUNG_COI: 'COI', VOI_RONG: 'VOI', SUNG_LUOI: 'LUOI' }, 'map sung Hon cu -> khung moi');
 for (const [gun, frame] of Object.entries(F.ROGUE_GUN_TO_FRAME) as [string, string][]) {
   assert.equal((F.FRAME_TO_ROGUE_GUN as Record<string, string>)[frame], gun, `map nguoc ${frame} -> ${gun}`);
 }
@@ -77,6 +77,7 @@ assert.equal(F.frameHonCost('LUC_DOI'), 550, 'Song Sat 550 Hon (quyet dinh 2026-
 assert.equal(F.frameHonCost('NO'), 150, 'No 150 Hon (quyet dinh 2026-12-03 18:10)');
 assert.equal(F.frameHonCost('COI'), 400, 'Coi 400 Hon (Y tuong 3 2026-12-05)');
 assert.equal(F.frameHonCost('VOI'), 300, 'Voi 300 Hon (Y tuong 3 2026-12-05)');
+assert.equal(F.frameHonCost('LUOI'), 700, 'Luoi 700 Hon (Y tuong 7 2026-12-05, khung hiem dat nhat)');
 // Hang so dan (phase 3 dung): $40/100 vien, roi 100 vien/lan.
 assert.equal(F.AMMO_COMMON_PRICE, 40, 'dan thuong $40/goi');
 assert.equal(F.AMMO_COMMON_PACK, 100, 'dan thuong 100 vien/goi');

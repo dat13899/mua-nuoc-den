@@ -93,13 +93,14 @@ const read = (p: string) => fs.readFileSync(root + p, 'utf8');
   assert.deepEqual(E.frameXpProgress(1, 10), { cur: 10, need: 20, pct: 50, maxed: false }, 'Lv.1 10 kill: 10/20 = 50%');
   assert.deepEqual(E.frameXpProgress(2, 20), { cur: 0, need: 30, pct: 0, maxed: false }, 'Lv.2 20 kill: 0/30 (nguong ke 50)');
   assert.deepEqual(E.frameXpProgress(5, 180), { cur: 180, need: 180, pct: 100, maxed: true }, 'Lv.5: TOI DA');
-  assert.deepEqual([...E.CROWD_BRANCHES].sort(), ['COI-A', 'COI-B', 'NO-C', 'SET-A', 'TRUONG-A'], 'crowd-branch theo sim0 §2: Truong A, Set A, No C + Y tuong 3: Coi A/B (AoE/chum)');
-  assert.equal(E.WEAPON_ORDER.length, 14, 'WEAPON_ORDER du 14 sung');
+  assert.deepEqual([...E.CROWD_BRANCHES].sort(), ['COI-A', 'COI-B', 'LUOI-A', 'LUOI-B', 'NO-C', 'SET-A', 'TRUONG-A'], 'crowd-branch theo sim0 §2: Truong A, Set A, No C + Y tuong 3: Coi A/B (AoE/chum) + Y tuong 7: Luoi A/B (giu bay)');
+  assert.equal(E.WEAPON_ORDER.length, 15, 'WEAPON_ORDER du 15 sung');
   assert.equal(E.WEAPON_TO_FRAME['PISTOL'], 'LUC', 'map PISTOL -> LUC');
   assert.equal(E.WEAPON_TO_FRAME['ROGUE_CROSSBOW'], 'NO', 'map NO_LIEN_THANH -> NO');
   assert.equal(E.weaponIndexForFrame('NO'), 11, 'NO o vi tri 11 (sung Hon cuoi cu — giu nguyen khi them sung moi CUOI mang)');
   assert.equal(E.weaponIndexForFrame('COI'), 12, 'COI o vi tri 12 (them cuoi mang)');
   assert.equal(E.weaponIndexForFrame('VOI'), 13, 'VOI o vi tri 13 (them cuoi mang)');
+  assert.equal(E.weaponIndexForFrame('LUOI'), 14, 'LUOI o vi tri 14 (them cuoi mang)');
   assert.ok(E.frameBaseLine('LUC').includes('dmg'), 'frameBaseLine co chi so dmg');
   assert.equal(F.MAX_FRAMES_CARRIED, 6, 'MAX 6 sung mang theo');
 }
