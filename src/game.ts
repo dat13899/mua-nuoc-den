@@ -710,6 +710,8 @@ export class Game {
   private stormDay = -1;
   private stormSheltered = false;
   private stormActive = false;
+  /** Y tuong 2 (mua): farmDay da duoc mua tuoi ruong ho (1 lan/ngay) */
+  private rainWateredFarmDay = -1;
   /** Đỉa trâu clinging to your legs, the roll timer, and how long you have been out of the water */
   private leeches = 0;
   /** Đêm Hội Ma: every tenth endless night the horde comes twice over and pays twice */
@@ -5919,6 +5921,7 @@ export class Game {
     this.stormDay = -1;
     this.stormSheltered = false;
     this.stormActive = false;
+    this.rainWateredFarmDay = -1;
     this.sunkSpots = [];
     this.driftwood = [];
     this.sunkDay = -1;
@@ -9134,6 +9137,27 @@ export class Game {
   private farmDayNow(): number {
     return this.farmData().farmDay ?? 0;
   }
+  /** Y tuong 2 (mua): mua to tuoi ruong ho — goi moi khung khi mua dang
+   *  do (intensity > 0,5), chi lam 1 lan moi farmDay: tat ca o dang trong
+   *  cay can nuoc (needsWater) chua tuoi hom nay duoc danh wateredDay =
+   *  farmDay, y nhu nong dan tuoi tay (xem farmerCarePlan). Lua tu lon
+   *  nen khong can. Mua dem van tinh (farmDay chi tang o binh minh).
+   *  Khong cho tien — chi tiet kiem cong tuoi/quota nong dan. */
+  private waterPlotsByRain(): void {
+    if (this.weather.intensity < 0.5) return;
+    const day = this.farmDayNow();
+    if (this.rainWateredFarmDay === day) return;
+    this.rainWateredFarmDay = day;
+    const f = this.farmData();
+    const plots = f.plots ?? [];
+    let n = 0;
+    for (const p of plots) {
+      if (p.crop && CROP_DEFS[p.crop].needsWater && p.wateredDay !== day) n++;
+    }
+    if (n === 0) return;
+    this.saveFarm({ ...f, plots: plots.map((p) => (p.crop && CROP_DEFS[p.crop].needsWater && p.wateredDay !== day ? { ...p, wateredDay: day } : p)) });
+    this.particles.spawnFloatingText(`Mưa tưới hộ ${n} ô ruộng — hôm nay khỏi tưới`, this.player.x, this.player.y - 70, '#a8d8f0', 12);
+  }
   /** Sprite cay theo loai + giai doan (farm_sprites.ts, 64x64, neo chan). */
   private farmCropBaked(crop: FarmCropId, stage: 0 | 1 | 2) {
     if (crop === 'LUA') return bakeCropRice(stage);
@@ -10393,6 +10417,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.addShake(3);
           if (this.state === GameState.PLAYING) this.lightningStrike();
         }
+        // Y tuong 2 (mua): mua to tuoi ruong ho (1 lan/farmDay).
+        this.waterPlotsByRain();
       } else if (this.weather.intensity > 0) this.weather.reset();
     }
 
