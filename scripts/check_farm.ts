@@ -1,0 +1,512 @@
+// Self-check P1 farm — du lieu + save he thong Nong trai (plan-nong-trai-day-du.md).
+// - Bang cay/ca/cong thuc/gia xay + mo khoa theo quest N0-N9.
+// - Logic binh minh thuan (advanceFarmDay): tuoi/an/trung/ca hoang/doi/giam.
+// - Sim 30 ngay tai dung mo hinh P0 (~/workspace/farm-p0-sim/sim_farm_30d.mjs:
+//   farm du, RNG seed 7, zombie 10%/dem, hoang 10%/ao/dem) nhung chay bang
+//   chinh engine farm.ts (advanceFarmDay/harvestPlot/harvestPond) thay vi
+//   mo hinh tuoi rieng cua P0 — de P2-P4 dung cung 1 luat lon.
+// - Save round-trip qua normalizeVillageSave (save cu khong farm -> load
+//   duoc + khong co key farm; save co farm -> giu nguyen).
+// Chay: node --import ./scripts/ts-resolve.mjs scripts/check_farm.ts
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  advanceFarmDay,
+  ANIMAL_BUY_PRICE,
+  CHICKEN_MEAT_YIELD,
+  CROP_DEFS,
+  damageCoop,
+  defaultFarmSave,
+  estimateDailyIncome,
+  FARM_DISH_DEFS,
+  FARM_DISH_SELL_ORDER,
+  FARM_MARKET_PRICES,
+  FARM_SPRITE_FNS,
+  FISH_DEFS,
+  fishUnlocked,
+  harvestPlot,
+  harvestPond,
+  isCropRipe,
+  isFishFeedDue,
+  isFishReady,
+  kitchenUnlocked,
+  makeFullFarm,
+  maxPlotsForUnlocks,
+  normalizeFarmSave,
+  plowPlot,
+  pondSlotsForUnlocks,
+  recipesUnlocked,
+  takeCoopEggs,
+  totalFarmBuildCost,
+} from '../src/farm.ts';
+import { defaultVillageSave, normalizeVillageSave } from '../src/bigupdate.ts';
+import type { FarmPlot, FarmSaveData } from '../src/types.ts';
+
+const root = new URL('..', import.meta.url).pathname;
+const sprites = fs.readFileSync(root + 'src/farm_sprites.ts', 'utf8');
+const farmSrc = fs.readFileSync(root + 'src/farm.ts', 'utf8');
+
+// --- 1. Bang cay (plan muc 1.2) ---
+assert.deepEqual(Object.keys(CROP_DEFS), ['LUA', 'RAU', 'CU', 'OT'], 'phai co dung 4 loai cay');
+assert.deepEqual(
+  [CROP_DEFS.LUA.days, CROP_DEFS.LUA.yield, CROP_DEFS.LUA.yieldKey, CROP_DEFS.LUA.sellPrice, CROP_DEFS.LUA.needsWater],
+  [3, 4, 'GAO', 4, false], 'Lua: 3 ngay / 4 GAO / $4 / khong can tuoi',
+);
+assert.deepEqual(
+  [CROP_DEFS.RAU.days, CROP_DEFS.RAU.yield, CROP_DEFS.RAU.sellPrice, CROP_DEFS.RAU.needsWater],
+  [2, 3, 3, true], 'Rau: 2 ngay / 3 RAU / $3 / can tuoi',
+);
+assert.deepEqual(
+  [CROP_DEFS.CU.days, CROP_DEFS.CU.yield, CROP_DEFS.CU.sellPrice],
+  [3, 3, 8], 'Cu: 3 ngay / 3 CU / $8 (theo sweetPotato.sell, P0.4 — khong phai $4)',
+);
+assert.deepEqual(
+  [CROP_DEFS.OT.days, CROP_DEFS.OT.yield, CROP_DEFS.OT.sellPrice],
+  [4, 4, 5], 'Ot: 4 ngay / 4 OT / $5',
+);
+
+// --- 2. Bang ca (plan muc 3.2) ---
+assert.deepEqual(Object.keys(FISH_DEFS), ['RO', 'TRA', 'TRE', 'LOC'], 'phai co dung 4 loai ca');
+assert.deepEqual(
+  [FISH_DEFS.RO.days, FISH_DEFS.RO.feedKey, FISH_DEFS.RO.feedEvery, FISH_DEFS.RO.meatPerFish, FISH_DEFS.RO.pricePerFish, FISH_DEFS.RO.seedPrice],
+  [3, 'RAU', 1, 2, 12, 8], 'Ro: 3 ngay / 1 RAU / 2 CA / $12 / giong $8',
+);
+assert.deepEqual(
+  [FISH_DEFS.TRA.days, FISH_DEFS.TRA.feedKey, FISH_DEFS.TRA.meatPerFish, FISH_DEFS.TRA.pricePerFish, FISH_DEFS.TRA.seedPrice],
+  [4, 'GAO', 3, 24, 10], 'Tra: 4 ngay / 1 GAO / 3 CA / $24 / giong $10',
+);
+assert.deepEqual(
+  [FISH_DEFS.TRE.days, FISH_DEFS.TRE.feedKey, FISH_DEFS.TRE.feedEvery, FISH_DEFS.TRE.meatPerFish, FISH_DEFS.TRE.pricePerFish, FISH_DEFS.TRE.seedPrice],
+  [5, 'RAU', 2, 3, 27, 12], 'Tre: 5 ngay / 1 RAU 2 ngay/lan / 3 CA / $27 / giong $12',
+);
+assert.deepEqual(
+  [FISH_DEFS.LOC.days, FISH_DEFS.LOC.feedKey, FISH_DEFS.LOC.meatPerFish, FISH_DEFS.LOC.pricePerFish, FISH_DEFS.LOC.seedPrice],
+  [6, 'CA', 2, 30, 15], 'Loc: 6 ngay / 1 CA / 2 CA / $30 / giong $15',
+);
+
+// --- 3. Cong thuc farm (plan muc 4.2): 4 mon moi + 2 mon cu mo qua quest ---
+assert.equal(FARM_DISH_DEFS.length, 6, 'phai co 6 mon farm dung duoc');
+assert.equal(FARM_DISH_DEFS.filter((d) => d.isNew).length, 4, '4 mon moi them vao DISHES o P5');
+assert.equal(FARM_DISH_DEFS.filter((d) => !d.isNew).length, 2, '2 mon cu mo qua quest, khong them dong');
+const dishByName = (n: string) => FARM_DISH_DEFS.find((d) => d.name === n)!;
+assert.deepEqual(dishByName('Cơm gà').use, { GAO: 1, THIT_GA: 1 }, 'Com ga dung THIT_GA (key moi duy nhat)');
+assert.equal(dishByName('Cơm gà').sellPrice, 25, 'Com ga $25 (da ha tu $35, P0.3 #6)');
+assert.deepEqual(dishByName('Canh rau').use, { RAU: 2 }, 'Canh rau: 2 RAU');
+assert.equal(dishByName('Canh rau').buff, 'fear30', 'Canh rau khang so 30% (khong co muc 20%)');
+assert.deepEqual(dishByName('Canh chua cá đồng').use, { CA: 1, RAU: 1 }, 'Canh chua ca dong: 1 CA + 1 RAU');
+assert.deepEqual(dishByName('Cơm trứng').use, { GAO: 1, TRUNG: 2 }, 'Com trung: 1 GAO + 2 TRUNG');
+assert.ok(!FARM_DISH_DEFS.some((d) => d.name === 'Cá kho ớt hiểm' && d.isNew), 'Ca kho ot hiem la mon cu, khong them moi');
+assert.deepEqual(FARM_DISH_SELL_ORDER, ['Canh chua cá đồng', 'Cơm trứng', 'Cá kho ớt hiểm', 'Canh rau'], 'thu tu nau de ban theo margin (nhu sim P0)');
+
+// --- 4. Gia xay + tran (plan muc 9.1a + quyet dinh 11.1 #4/#5) ---
+assert.deepEqual(totalFarmBuildCost(), { cash: 500, wood: 84 }, 'tong farm du: $500 + 84 go');
+assert.ok(farmSrc.includes("KHÔNG leo gia +10%/cai") || farmSrc.includes('KHONG leo gia'), 'ghi ro khong leo gia farm');
+
+// --- 5. Mo khoa theo quest N0-N9 (plan muc 5.2) ---
+assert.equal(maxPlotsForUnlocks([]), 0, 'chua lam N0: 0 o ruong');
+assert.equal(maxPlotsForUnlocks(['N0']), 2, 'N0: 2 o');
+assert.equal(maxPlotsForUnlocks(['N0', 'N1']), 4, 'N1: 4 o');
+assert.equal(maxPlotsForUnlocks(['N0', 'N1', 'N4']), 6, 'N4: 6 o');
+assert.equal(maxPlotsForUnlocks(['N0', 'N1', 'N4', 'N9']), 8, 'N9: 8 o');
+assert.equal(pondSlotsForUnlocks([]), 0, 'chua lam N3: 0 ao');
+assert.equal(pondSlotsForUnlocks(['N3']), 1, 'N3: 1 ao');
+assert.equal(pondSlotsForUnlocks(['N3', 'N7']), 2, 'N7: 2 ao');
+assert.equal(pondSlotsForUnlocks(['N3', 'N7', 'N8']), 3, 'N8: 3 ao');
+assert.ok(fishUnlocked('RO', ['N3']) && !fishUnlocked('TRA', ['N3']), 'N3 chi mo ca ro');
+assert.ok(fishUnlocked('TRA', ['N7']) && fishUnlocked('TRE', ['N7']) && !fishUnlocked('LOC', ['N7']), 'N7 mo tra + tre, chua mo loc');
+assert.ok(fishUnlocked('LOC', ['N8']), 'N8 mo ca loc');
+assert.ok(kitchenUnlocked(['N4']) && !kitchenUnlocked(['N3']), 'bep nau mo o N4');
+assert.deepEqual(recipesUnlocked(['N4']), ['Canh rau', 'Cơm trứng'], 'N4 mo 2 mon re nhat');
+assert.deepEqual(
+  recipesUnlocked(['N4', 'N8', 'N9']),
+  ['Canh rau', 'Cơm trứng', 'Canh chua cá đồng', 'Cá kho ớt hiểm', 'Cá kho nghệ', 'Cơm gà'],
+  'N9 mo du 6 mon farm',
+);
+
+// --- 6. Ten sprite khop farm_sprites.ts (P1 chua dung art, chi can khop ten) ---
+for (const def of Object.values(CROP_DEFS)) {
+  assert.ok(sprites.includes(`export function ${def.spriteFn}`), `thieu ham bake cay ${def.spriteFn}`);
+}
+for (const def of Object.values(FISH_DEFS)) {
+  assert.ok(sprites.includes(`export function ${def.spriteFn}`), `thieu ham bake ca ${def.spriteFn}`);
+}
+for (const fn of Object.values(FARM_SPRITE_FNS.coop)) {
+  assert.ok(sprites.includes(`export function ${fn}`), `thieu ham bake chuong ${fn}`);
+}
+for (const fn of [FARM_SPRITE_FNS.pond, FARM_SPRITE_FNS.kitchen, FARM_SPRITE_FNS.fieldEmpty]) {
+  assert.ok(sprites.includes(`export function ${fn}`), `thieu ham bake ${fn}`);
+}
+// AO_CA vs AO_NUOI: ghi ro diem khac trong farm.ts de P4 khong nham.
+assert.ok(farmSrc.includes('AO_CA GIU HO AO qua run, MAT CA qua run'), 'farm.ts phai ghi ket qua do AO_CA');
+assert.ok(farmSrc.includes('restorePersistentStructures'), 'ghi ro co che khoi phuc AO_CA');
+
+// --- 7. Logic binh minh (advanceFarmDay) ---
+{
+  // 7a. Lua tu lon, rau khong tuoi thi dung yen.
+  const farm = defaultFarmSave();
+  farm.plots = [
+    { x: 0, y: 0, cell: 0, crop: 'LUA', plantedDay: 0, wateredDay: -1 },
+    { x: 0, y: 0, cell: 1, crop: 'RAU', plantedDay: 0, wateredDay: -1 },
+    { x: 0, y: 0, cell: 2, crop: 'RAU', plantedDay: 0, wateredDay: 0 },
+  ];
+  const { farm: f1 } = advanceFarmDay(farm);
+  assert.equal(f1.farmDay, 1, 'farmDay tang 1 moi binh minh');
+  assert.equal(f1.plots![0].plantedDay, 0, 'lua khong can tuoi van lon');
+  assert.equal(f1.plots![1].plantedDay, 1, 'rau khong tuoi hom qua: plantedDay +1 (dung yen)');
+  assert.equal(f1.plots![2].plantedDay, 0, 'rau da tuoi hom qua thi lon');
+  assert.ok(isCropRipe({ ...f1.plots![0], plantedDay: -2 } as FarmPlot, 1), 'lua gieo ngay -2 thi chin ngay 1 (3 ngay)');
+  const h = harvestPlot(f1.plots![0], 1);
+  assert.equal(h, null, 'lua 1 ngay tuoi chua gat duoc');
+  const h2 = harvestPlot({ ...f1.plots![0], plantedDay: -2 }, 1);
+  assert.deepEqual([h2!.key, h2!.n], ['GAO', 4], 'gat lua chin duoc 4 GAO');
+  assert.equal(h2!.plot.crop, null, 'gat xong o tro ve trong');
+}
+// 7b. Ga/vit de trung khi duoc cho an hom qua; chuong hong thi khong de.
+{
+  const farm = defaultFarmSave();
+  farm.coops = [
+    { kind: 'GA', x: 0, y: 0, cell: 10, count: 6, fedDay: 0, meals: 0, eggs: 0, hp: 30 },
+    { kind: 'VIT', x: 0, y: 0, cell: 11, count: 6, fedDay: -1, meals: 0, eggs: 0, hp: 30 },
+    { kind: 'TRAU', x: 0, y: 0, cell: 12, count: 1, fedDay: 0, meals: 2, eggs: 0, hp: 0 },
+  ];
+  const { farm: f1, log } = advanceFarmDay(farm);
+  assert.equal(log.eggsLaid, 6, '6 ga duoc an thi de 6 trung');
+  assert.equal(f1.coops![0].eggs, 6, 'trung chua thu nam trong chuong');
+  assert.equal(f1.coops![1].eggs, 0, 'vit doi thi khong de');
+  assert.equal(f1.coops![2].meals, 2, 'chuong trau hong (HP 0) thi nghe khong lon them bua');
+  const taken = takeCoopEggs(f1.coops![0]);
+  assert.equal(taken.eggs, 6, 'thu trung lay 6 trung');
+  assert.equal(taken.coop.eggs, 0, 'thu xong chuong het trung');
+}
+// 7c. Nghe an du 5 bua -> trau cay; trau cay +1 giai doan/o.
+{
+  const farm = defaultFarmSave();
+  farm.coops = [{ kind: 'TRAU', x: 0, y: 0, cell: 12, count: 1, fedDay: 0, meals: 4, eggs: 0, hp: 30 }];
+  const { farm: f1 } = advanceFarmDay(farm);
+  assert.equal(f1.coops![0].meals, 5, 'nghe an bua thu 5 -> du 5 bua, thanh trau cay');
+  const plot: FarmPlot = { x: 0, y: 0, cell: 0, crop: 'LUA', plantedDay: 0, wateredDay: -1 };
+  assert.equal(plowPlot(plot).plantedDay, -1, 'cay ruong: plantedDay -1 (lon them 1 giai doan)');
+}
+// 7d. Zombie giam ruong: mat vu, o trong; chuong bi dap mat HP.
+{
+  const farm = defaultFarmSave();
+  farm.plots = [{ x: 0, y: 0, cell: 0, crop: 'LUA', plantedDay: 0, wateredDay: -1 }];
+  farm.coops = [{ kind: 'GA', x: 0, y: 0, cell: 10, count: 6, fedDay: 0, meals: 0, eggs: 0, hp: 30 }];
+  const { farm: f1, log } = advanceFarmDay(farm, { trampledCells: [0], coopHits: [{ cell: 10, dmg: 5 }] });
+  assert.equal(log.plotsTrampled, 1, '1 o bi giam');
+  assert.equal(f1.plots![0].crop, null, 'o bi giam tro ve trong');
+  assert.equal(f1.coops![0].hp, 25, 'chuong bi dap 5 HP/don');
+  assert.equal(damageCoop(f1.coops![0], 25).hp, 0, 'dap du 30 HP thi chuong vo');
+}
+// 7e. Ca: cho an thi lon, bo 2 chu ky thi chet 1 con; hoang mat ngay lon + sang sau an khong tinh.
+{
+  const farm = defaultFarmSave();
+  farm.farmDay = 10;
+  farm.ponds = [
+    { x: 0, y: 0, cell: 20, fish: 'RO', count: 5, stockedDay: 10, fedDay: 10, scaredDay: -1 },
+    { x: 0, y: 0, cell: 21, fish: 'TRE', count: 5, stockedDay: 10, fedDay: 8, scaredDay: -1 },
+  ];
+  // Binh minh ngay 11: ao ro duoc an hom qua (fedDay 10) -> lon; ao tre
+  // an lan cuoi ngay 8 (TRE an 2 ngay/lan, den ngay 10 la bo 1 chu ky) -> chua chet.
+  const { farm: f1, log } = advanceFarmDay(farm);
+  assert.equal(f1.farmDay, 11, 'farmDay 10 -> 11');
+  assert.equal(f1.ponds![0].stockedDay, 10, 'ca ro duoc an thi lon (stockedDay giu nguyen)');
+  assert.equal(f1.ponds![1].stockedDay, 11, 'ca tre bo 1 chu ky an (an lan cuoi ngay 8, den ngay 10 moi den ky) thi khong lon');
+  assert.equal(log.fishDied, 0, 'chua con nao chet doi');
+  assert.equal(log.pondsStalled, 1, '1 ao khong lon (tre doi)');
+  // Them 2 ngay khong cho an ca 2 ao (fedDay van 8/10): sang ngay 13 ca 2 ao
+  // deu bo 2 chu ky -> moi ao chet 1 con.
+  const f2 = advanceFarmDay({ ...f1, ponds: f1.ponds!.map((p) => (p.cell === 21 ? { ...p } : p)) }).farm;
+  const { farm: f3, log: log3 } = advanceFarmDay(f2);
+  assert.equal(log3.fishDied, 2, 'bo 2 chu ky an -> moi ao chet 1 con');
+  assert.equal(f3.ponds![1].count, 4, 'ao tre con 4 con');
+  assert.equal(f3.ponds![0].count, 4, 'ao ro cung chet 1 con vi bo an tu ngay 10');
+  // Ca hoang: dem qua zombie toi gan ao ro.
+  const { farm: f4, log: log4 } = advanceFarmDay(f3, { scaredCells: [20] });
+  assert.equal(log4.pondsScared, 1, '1 ao hoang');
+  assert.equal(f4.ponds![0].scaredDay, f4.farmDay, 'scaredDay = sang hom sau');
+  assert.equal(f4.ponds![0].stockedDay, f3.ponds![0].stockedDay + 1, 'ao hoang mat 1 ngay lon');
+  // Sang sau khi hoang, cho an cung khong tinh: cho an ngay hom nay (fedDay = farmDay),
+  // binh minh mai van khong lon.
+  const fedToday = { ...f4, ponds: f4.ponds!.map((p) => (p.cell === 20 ? { ...p, fedDay: f4.farmDay! } : p)) };
+  const { farm: f5 } = advanceFarmDay(fedToday);
+  assert.equal(f5.ponds![0].stockedDay, f4.ponds![0].stockedDay + 1, 'an vao sang sau khi hoang khong tinh -> mat them 1 ngay');
+  assert.ok(isFishReady({ x: 0, y: 0, cell: 0, fish: 'RO', count: 5, stockedDay: 0, fedDay: 0, scaredDay: -1 }, 3), 'ca ro du 3 ngay thi thu duoc');
+  const hp = harvestPond({ x: 0, y: 0, cell: 0, fish: 'RO', count: 5, stockedDay: 0, fedDay: 0, scaredDay: -1 }, 3);
+  assert.equal(hp!.meat, 10, 'thu ao ro: 5 con x 2 thit = 10 CA');
+  assert.equal(hp!.pond.fish, null, 'thu xong ao trong');
+}
+
+// --- 8. Thu nhap uoc tinh farm du (dieu kien ly tuong, chua cong mon nau) ---
+{
+  const est = estimateDailyIncome(makeFullFarm(0));
+  // Ruong: 2 lua 2*16/3 + 2 rau 2*9/2 + 2 cu 2*24/3 + 2 ot 2*20/4 = 45,7
+  // Trung: 6*4 + 6*5 = 54. Ca (tru giong): ro 5*4/3 + tra 5*14/4 + loc 5*15/6 = 36,7
+  assert.ok(Math.abs(est.totalPerDay - 136.3) < 0.5, `farm du uoc tinh ~$136,3/ngay (chua mon nau), thay $${est.totalPerDay.toFixed(1)}`);
+}
+
+// --- 9. Sim 30 ngay (tai dung mo hinh P0, chay bang engine farm.ts) ---
+function mulberry32(a: number) {
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+interface SimInv { GAO: number; RAU: number; CU: number; OT: number; CA: number; TRUNG_GA: number; TRUNG_VIT: number }
+function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed?: number }) {
+  const { zombieP, scareP, days = 30, seed = 7 } = opts;
+  const rnd = mulberry32(seed);
+  const PLOT_MIX = ['LUA', 'LUA', 'RAU', 'RAU', 'CU', 'CU', 'OT', 'OT'] as const;
+  const POND_MIX = ['RO', 'TRA', 'LOC'] as const;
+  const inv: SimInv = { GAO: 0, RAU: 0, CU: 0, OT: 0, CA: 0, TRUNG_GA: 0, TRUNG_VIT: 0 };
+  // Von giong ban dau (P0): 6 ga $15 + 6 vit $20 + nghe $80 + 5 con/lua x 3 ao.
+  let cash = -(6 * ANIMAL_BUY_PRICE.GA + 6 * ANIMAL_BUY_PRICE.VIT + ANIMAL_BUY_PRICE.TRAU);
+  for (const s of POND_MIX) cash -= 5 * FISH_DEFS[s].seedPrice;
+  let farm = makeFullFarm(0);
+  // Giong P0: chuong bat dau CHUA cho an (trung dau tien sang ngay 2),
+  // nghe 0 bua -> trau cay tu ngay 6.
+  farm.coops = farm.coops!.map((c) => (c.kind === 'TRAU' ? { ...c, meals: 0, fedDay: -1 } : { ...c, fedDay: -1 }));
+  farm.ponds = farm.ponds!.map((p, i) => ({ ...p, fish: POND_MIX[i] }));
+  const stats = { harvests: 0, eggsGa: 0, eggsVit: 0, fishHarvests: 0, dishes: 0, plotsLost: 0, scares: 0, fishDied: 0, revenue: 0, restock: 0, revCrop: 0, revEgg: 0, revFish: 0, revDish: 0, dishByName: {} as Record<string, number>, harvestByCrop: {} as Record<string, number> };
+  const reserve = { RAU: 2, GAO: 1, CA: 1 };
+  let pendingTrample: number[] = [];
+  let pendingScare: number[] = [];
+  const canUse = (use: Partial<Record<string, number>>) => Object.entries(use).every(([k, n]) => {
+    if (k === 'TRUNG') return inv.TRUNG_GA + inv.TRUNG_VIT >= n!;
+    return (inv[k as keyof SimInv] ?? 0) >= n!;
+  });
+  const takeUse = (use: Partial<Record<string, number>>) => {
+    for (const [k, n] of Object.entries(use)) {
+      if (k === 'TRUNG') {
+        let left = n!;
+        const fromGa = Math.min(inv.TRUNG_GA, left); inv.TRUNG_GA -= fromGa; left -= fromGa;
+        inv.TRUNG_VIT -= left;
+      } else inv[k as keyof SimInv] -= n!;
+    }
+  };
+
+  for (let day = 1; day <= days; day++) {
+    // --- SANG: binh minh (engine farm.ts) ---
+    const step = advanceFarmDay(farm, { trampledCells: pendingTrample, scaredCells: pendingScare });
+    farm = step.farm;
+    stats.plotsLost += step.log.plotsTrampled;
+    stats.scares += step.log.pondsScared;
+    stats.fishDied += step.log.fishDied;
+    // CA ngoai farm: ao bay AO_CA cho 1 CA/sang neu khong cho an (3 CA neu
+    // cho an 1 GAO, game.ts:2831). Lay muc toi thieu +1 CA/ngay — khong co
+    // no thi ca loc (an CA) khong bao gio duoc an trong sim kin (kenh plan
+    // ban ca song theo con, khong doi thanh CA). P4 sim chinh sach hon hop
+    // (1 ao de nau, 2 ao de ban) + cau ca that.
+    inv.CA += 1;
+    // --- SANG: thu hoach + gieo lai cung loai; thu trung ---
+    for (let i = 0; i < farm.plots!.length; i++) {
+      const plot = farm.plots![i];
+      if (!plot.crop && i < PLOT_MIX.length) {
+        farm.plots![i] = { ...plot, crop: PLOT_MIX[i], plantedDay: farm.farmDay!, wateredDay: -1 };
+      }
+      const cur = farm.plots![i];
+      if (isCropRipe(cur, farm.farmDay!)) {
+        const h = harvestPlot(cur, farm.farmDay!)!;
+        inv[h.key as keyof SimInv] += h.n;
+        stats.harvests++;
+        stats.harvestByCrop[cur.crop!] = (stats.harvestByCrop[cur.crop!] ?? 0) + 1;
+        farm.plots![i] = { ...h.plot, crop: PLOT_MIX[i], plantedDay: farm.farmDay!, wateredDay: -1 };
+      }
+    }
+    // Trau cay: +1 giai doan cho o lua kem tuoi nhat (tu ngay trau truong thanh).
+    const trau = farm.coops!.find((c) => c.kind === 'TRAU');
+    if (trau && trau.meals >= 5) {
+      const cand = farm.plots!
+        .map((p, i) => ({ p, i }))
+        .filter(({ p }) => p.crop === 'LUA' && farm.farmDay! - p.plantedDay > 0)
+        .sort((a, b) => (farm.farmDay! - b.p.plantedDay) - (farm.farmDay! - a.p.plantedDay))[0];
+      if (cand) {
+        const plowed = plowPlot(cand.p);
+        farm.plots![cand.i] = plowed;
+        if (isCropRipe(plowed, farm.farmDay!)) {
+          const h = harvestPlot(plowed, farm.farmDay!)!;
+          inv.GAO += h.n;
+          stats.harvests++;
+          farm.plots![cand.i] = { ...h.plot, crop: 'LUA', plantedDay: farm.farmDay!, wateredDay: -1 };
+        }
+      }
+    }
+    for (const coop of farm.coops!) {
+      if (coop.kind !== 'GA' && coop.kind !== 'VIT') continue;
+      if (coop.eggs > 0) {
+        const taken = takeCoopEggs(coop);
+        farm.coops = farm.coops!.map((c) => (c.cell === coop.cell ? taken.coop : c));
+        if (coop.kind === 'GA') { inv.TRUNG_GA += taken.eggs; stats.eggsGa += taken.eggs; }
+        else { inv.TRUNG_VIT += taken.eggs; stats.eggsVit += taken.eggs; }
+      }
+    }
+    // --- SANG: thu ca (ban theo loai o kenh plan) + tha lua moi ---
+    // Ao chet het ca thi tha lua moi ngay (mua giong lai) — nguoi choi
+    // that khong de ao trong mai.
+    for (let i = 0; i < farm.ponds!.length; i++) {
+      const pond = farm.ponds![i];
+      if (!pond.fish || pond.count <= 0) {
+        const species = POND_MIX[i];
+        const cost = 5 * FISH_DEFS[species].seedPrice;
+        cash -= cost; stats.restock += cost;
+        farm.ponds![i] = { ...pond, fish: species, count: 5, stockedDay: farm.farmDay!, fedDay: farm.farmDay!, scaredDay: -1 };
+        continue;
+      }
+      if (!isFishReady(pond, farm.farmDay!)) continue;
+      const species = pond.fish!;
+      const count = pond.count;
+      const h = harvestPond(pond, farm.farmDay!)!;
+      const rev = count * FISH_DEFS[species].pricePerFish;
+      cash += rev; stats.revenue += rev; stats.revFish += rev;
+      stats.fishHarvests += count;
+      const restockCost = 5 * FISH_DEFS[species].seedPrice;
+      cash -= restockCost; stats.restock += restockCost;
+      farm.ponds = farm.ponds!.map((p) => (p.cell === pond.cell
+        ? { ...h.pond, fish: species, count: 5, stockedDay: farm.farmDay!, fedDay: farm.farmDay! } : p));
+    }
+    // --- NGAY: tuoi het ruong; cho an ga/vit/nghe/ca ---
+    for (let i = 0; i < farm.plots!.length; i++) {
+      if (farm.plots![i].crop) farm.plots![i] = { ...farm.plots![i], wateredDay: farm.farmDay! };
+    }
+    const feedCoop = (kind: 'GA' | 'VIT' | 'TRAU') => {
+      if (inv.RAU < 1) return;
+      const coop = farm.coops!.find((c) => c.kind === kind);
+      if (!coop) return;
+      if (kind === 'TRAU' && coop.meals >= 5) return;
+      inv.RAU -= 1;
+      farm.coops = farm.coops!.map((c) => (c.kind === kind ? { ...c, fedDay: farm.farmDay! } : c));
+    };
+    feedCoop('GA');
+    feedCoop('VIT');
+    feedCoop('TRAU');
+    for (const pond of farm.ponds!) {
+      if (!pond.fish || pond.count <= 0) continue;
+      if (pond.scaredDay === farm.farmDay!) continue; // sang sau khi hoang: cho an khong tinh, khong ton thuc an
+      if (!isFishFeedDue(pond, farm.farmDay!)) continue;
+      const def = FISH_DEFS[pond.fish];
+      if ((inv[def.feedKey as keyof SimInv] ?? 0) >= def.feedAmount) {
+        inv[def.feedKey as keyof SimInv] -= def.feedAmount;
+        farm.ponds = farm.ponds!.map((p) => (p.cell === pond.cell ? { ...p, fedDay: farm.farmDay! } : p));
+      }
+    }
+    // --- CHIEU: nau toi da 3 mon de ban (kenh plan) ---
+    let cooked = 0;
+    for (const name of FARM_DISH_SELL_ORDER) {
+      const d = FARM_DISH_DEFS.find((x) => x.name === name)!;
+      while (cooked < 3 && canUse(d.use)) {
+        takeUse(d.use);
+        cash += d.sellPrice; stats.revenue += d.sellPrice; stats.revDish += d.sellPrice;
+        stats.dishes++; cooked++;
+        stats.dishByName[name] = (stats.dishByName[name] ?? 0) + 1;
+      }
+      if (cooked >= 3) break;
+    }
+    // --- CHIEU: ban thua (kenh plan, gia sap) ---
+    for (const k of ['GAO', 'RAU', 'CU', 'OT'] as const) {
+      const keep = reserve[k as keyof typeof reserve] ?? 0;
+      const sell = Math.max(0, inv[k] - keep);
+      if (sell > 0) { cash += sell * FARM_MARKET_PRICES[k]; stats.revenue += sell * FARM_MARKET_PRICES[k]; stats.revCrop += sell * FARM_MARKET_PRICES[k]; inv[k] -= sell; }
+    }
+    for (const k of ['TRUNG_GA', 'TRUNG_VIT'] as const) {
+      if (inv[k] > 0) { cash += inv[k] * FARM_MARKET_PRICES[k]; stats.revenue += inv[k] * FARM_MARKET_PRICES[k]; stats.revEgg += inv[k] * FARM_MARKET_PRICES[k]; inv[k] = 0; }
+    }
+    const sellCA = Math.max(0, inv.CA - (reserve.CA ?? 0));
+    if (sellCA > 0) { cash += sellCA * FARM_MARKET_PRICES.CA; stats.revenue += sellCA * FARM_MARKET_PRICES.CA; inv.CA -= sellCA; }
+    // --- DEM: zombie giam 1 o ngau nhien; ca hoang moi ao ---
+    pendingTrample = [];
+    if (rnd() < zombieP) {
+      const planted = farm.plots!.map((p, i) => (p.crop ? i : -1)).filter((i) => i >= 0);
+      if (planted.length) pendingTrample = [farm.plots![planted[Math.floor(rnd() * planted.length)]].cell];
+    }
+    pendingScare = [];
+    for (const pond of farm.ponds!) {
+      if (pond.fish && pond.count > 0 && rnd() < scareP) pendingScare.push(pond.cell);
+    }
+  }
+  let invValue = 0;
+  for (const [k, v] of Object.entries(inv)) invValue += v * (FARM_MARKET_PRICES[k] ?? 0);
+  return { ...stats, cash, inv, invValue, perDay: (cash + invValue) / days };
+}
+{
+  const a2 = runFarmSim({ zombieP: 0.10, scareP: 0.10 });
+  const a1 = runFarmSim({ zombieP: 0, scareP: 0 });
+  console.log(`  sim A2 (zombie 10%): $${a2.perDay.toFixed(1)}/ngay (thu ${a2.harvests} vu, trung ${a2.eggsGa + a2.eggsVit}, ca ${a2.fishHarvests}, mon ${a2.dishes}, giam ${a2.plotsLost} o, hoang ${a2.scares}, chet doi ${a2.fishDied})`);
+  console.log(`  sim A2 breakdown: ruong $${a2.revCrop.toFixed(0)} | trung $${a2.revEgg.toFixed(0)} | ca $${a2.revFish.toFixed(0)} - tai tha $${a2.restock.toFixed(0)} | mon $${a2.revDish.toFixed(0)} | ton kho $${a2.invValue.toFixed(0)}`);
+  console.log(`  sim A2 mon: ${JSON.stringify(a2.dishByName)} | vu theo cay: ${JSON.stringify(a2.harvestByCrop)}`);
+  console.log(`  sim A1 (zombie 0%): $${a1.perDay.toFixed(1)}/ngay`);
+  // So voi log P0 (A2 $100,8/ngay, A1 $106,3/ngay) — chenh lech GIAI THICH DUOC,
+  // khong phai bug: sim P0 don gian hoa 3 cho so voi chu plan, sim nay chay
+  // bang engine farm.ts nen theo dung chu plan:
+  //  (1) CU $8/cu theo plan + sweetPotato.sell (P0 sim dung $4 sai) -> +~$8/ngay;
+  //  (2) P0: ao chet het ca thi bo khong (khong tha lai), sim nay tha lua moi
+  //      nhu nguoi choi that + CA tu AO_CA (+1 CA/sang) nuoi duoc ca loc
+  //      -> ca rong +~$200/30 ngay, mon +~$700/30 ngay (nhieu Com trung hon);
+  //  (3) P0: ca lon khong can an; engine: khong an thi khong lon (muc 3.3)
+  //      -> trung ban tho thap hon P0 ($584 vs $996) vi nhieu trung bi nau
+  //      thanh Com trung + thieu RAU lam vit doi vai ngay.
+  //  Ket luan: ~$121/ngay van DUOI nguong $150/ngay cua plan muc 8.3
+  //  (qua nguong moi giam gia), ~7-8% thu nhap dinh dem 10 (M6) — P4 sim
+  //  lai chinh sach hon hop (1 ao de nau, 2 ao de ban) de chot.
+  assert.ok(a2.perDay >= 110 && a2.perDay <= 135, `A2 phai ~$121/ngay (mo hinh dung chu plan), thay $${a2.perDay.toFixed(1)}`);
+  assert.ok(a1.perDay >= 125 && a1.perDay <= 150, `A1 phai ~$136/ngay, thay $${a1.perDay.toFixed(1)}`);
+  assert.ok(a1.perDay > a2.perDay, 'khong zombie phai loi hon co zombie');
+  assert.ok(a2.revCrop > 600, `ruong 30 ngay phai >$600, thay $${a2.revCrop.toFixed(0)}`);
+  assert.ok(a2.revEgg > 500, `trung 30 ngay phai >$500, thay $${a2.revEgg.toFixed(0)}`);
+  assert.ok(a2.revFish - a2.restock > 600, `ca rong 30 ngay phai >$600, thay $${(a2.revFish - a2.restock).toFixed(0)}`);
+  assert.ok(a2.revDish > 1500, `mon ban 30 ngay phai >$1500, thay $${a2.revDish.toFixed(0)}`);
+}
+
+// --- 10. Save round-trip: farm day du + save cu khong farm + du lieu hong ---
+{
+  const full: FarmSaveData = {
+    unlocks: ['N0', 'N1', 'N2'],
+    plots: [{ x: 1000, y: 700, cell: 0, crop: 'LUA', plantedDay: 5, wateredDay: 6 }],
+    coops: [{ kind: 'GA', x: 1000, y: 800, cell: 10, count: 4, fedDay: 6, meals: 0, eggs: 3, hp: 25 }],
+    ponds: [{ x: 1000, y: 900, cell: 20, fish: 'RO', count: 5, stockedDay: 4, fedDay: 6, scaredDay: -1 }],
+    kitchen: { x: 1300, y: 800, cell: 13 },
+    recipes: ['Canh rau'],
+    farmDay: 7,
+  };
+  const v = normalizeVillageSave({ level: 1, wood: 0, stone: 0, structures: [], folk: [], stored: [], nextId: 1, farm: full });
+  assert.deepEqual(v.farm, full, 'round-trip: farm giu nguyen qua normalize');
+  assert.deepEqual(normalizeVillageSave(v).farm, full, 'round-trip lan 2: normalize idempotent');
+  // Save cu khong co key farm -> khong co key farm (farm trong, khong grant).
+  const old = normalizeVillageSave(defaultVillageSave());
+  assert.ok(!('farm' in old), 'save cu khong co farm: khong them key farm');
+  assert.deepEqual(defaultFarmSave(), { unlocks: [], plots: [], coops: [], ponds: [], kitchen: null, recipes: [], farmDay: 0 }, 'farm mac dinh la farm trong');
+  // Du lieu hong -> loc sach, khong crash.
+  const bad = normalizeFarmSave({
+    unlocks: ['N0', 'XX', 'N0', 'N9'],
+    plots: [
+      { x: 1, y: 2, cell: 0, crop: 'LUA', plantedDay: 5, wateredDay: 6 },
+      { x: 1, y: 2, cell: 0, crop: 'OT', plantedDay: 1, wateredDay: 1 },
+      { x: NaN, y: 2, cell: 1, crop: 'RAU', plantedDay: 1, wateredDay: 1 },
+      { x: 1, y: 2, cell: 2, crop: 'BOGUS', plantedDay: -3, wateredDay: 1 },
+    ],
+    coops: [
+      { kind: 'GA', x: 1, y: 2, cell: 10, count: 99, fedDay: 1, meals: 0, eggs: -2, hp: 99 },
+      { kind: 'GA', x: 1, y: 2, cell: 11, count: 1, fedDay: 1, meals: 0, eggs: 0, hp: 30 },
+      { kind: 'BOGUS', x: 1, y: 2, cell: 12, count: 1, fedDay: 1, meals: 0, eggs: 0, hp: 30 },
+    ],
+    ponds: [{ x: 1, y: 2, cell: 20, fish: 'LOC', count: 9, stockedDay: 1, fedDay: 1, scaredDay: 1 }],
+    kitchen: { x: 1, y: 2, cell: -1 },
+    recipes: ['Canh rau', 'Mon la', 'Canh rau'],
+    farmDay: -4,
+  });
+  assert.deepEqual(bad.unlocks, ['N0', 'N9'], 'loc unlocks farm: bo id la + trung lap');
+  assert.equal(bad.plots!.length, 2, 'loc plots: trung cell + NaN bi loai, cay la ve null');
+  assert.equal(bad.plots![1].crop, null, 'cay la ve null (o trong)');
+  assert.equal(bad.plots![1].plantedDay, 0, 'plantedDay am kep ve 0');
+  assert.equal(bad.coops!.length, 1, 'loc coops: trung loai + loai la bi loai');
+  assert.equal(bad.coops![0].count, 6, 'so ga kep ve toi da 6');
+  assert.equal(bad.coops![0].eggs, 0, 'trung am ve 0');
+  assert.equal(bad.coops![0].hp, 30, 'HP chuong kep ve toi da 30');
+  assert.equal(bad.ponds![0].count, 5, 'so ca kep ve toi da 5');
+  assert.equal(bad.kitchen, null, 'bep cell am ve null');
+  assert.deepEqual(bad.recipes, ['Canh rau'], 'loc recipes: bo mon la + trung lap');
+  assert.equal(bad.farmDay, 0, 'farmDay am ve 0');
+}
+
+console.log('farm OK');
