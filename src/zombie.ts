@@ -396,7 +396,7 @@ export const ZOMBIE_DEFINITIONS: Record<ZombieType, ZombieConfig> = {
   [ZombieType.REGROWER]: {
     type: ZombieType.REGROWER,
     name: 'Kẻ Tái',
-    description: 'Bị thương thì mọc lại thịt rất nhanh: hồi 6% máu tối đa/giây trong 4 giây sau khi bị đánh (thịt mọc xanh lá). Đánh nhấp nhả là nó hồi đầy — dồn sát thương giết dứt trong một đợt.',
+    description: 'Bị thương thì mọc lại thịt rất nhanh: hồi 6% máu tối đa/giây trong 4 giây sau khi bị đánh (thịt mọc xanh lá). Đánh nhấp nhả là nó hồi đầy — dồn sát thương giết dứt điểm luôn.',
     maxHealth: 150,
     speed: 105,
     damage: 18,
@@ -2506,7 +2506,7 @@ export class Zombie {
       ctx.fillStyle = '#a8e040';
       ctx.fillRect(rx - 1, ry, 2, 6);
       ctx.fillRect(rx - 3, ry + 2, 6, 2);
-      ctx.fillStyle = '#d8f0a0';
+      ctx.fillStyle = '#eaffb0';
       ctx.fillRect(-Math.round(this.radius * 0.5), -Math.round(drawH * 0.3), 3, 3);
       ctx.fillRect(Math.round(this.radius * 0.4), -Math.round(drawH * 0.62), 3, 3);
       ctx.restore();
@@ -2556,7 +2556,7 @@ export class Zombie {
       ctx.save();
       ctx.translate(zx, zy);
       ctx.globalAlpha = wp;
-      ctx.strokeStyle = '#e8e0f0';
+      ctx.strokeStyle = '#e8e0c8';
       ctx.lineWidth = 2;
       const wr = 30 + ((this.animClock * 60) % 60);
       ctx.beginPath();

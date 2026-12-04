@@ -145,7 +145,7 @@ const spawner = read('src/spawner.ts');
 must(spawner, /this\.currentWave === 2 \? 1\.25 : this\.currentWave === 3 \? 0\.85 : 1\.05/, 'he so so luong dem 2 phai la 1,25; dem 3 la 0,85 (H7 3.2)');
 must(spawner, /nightBossHpMult: number = 1;/, 'spawner thieu nightBossHpMult');
 must(spawner, /nightBossSpawnFrac: number = 0\.65;/, 'spawner thieu nightBossSpawnFrac');
-must(spawner, /bossScale = hpScale \* \(1 \+ \(bossIndex - 1\) \* 0\.45\) \* this\.nightBossHpMult;/, 'boss phai nhan nightBossHpMult');
+must(spawner, /bossScale = hpScale \* \(1 \+ \(bossIndex - 1\) \* 0\.45\) \* this\.nightBossHpMult( \* kingMult)?;/, 'boss phai nhan nightBossHpMult');
 must(spawner, /this\.totalZombiesInWave \* this\.nightBossSpawnFrac/, 'boss xuat hien theo nightBossSpawnFrac');
 must(game, /const overlordNight = this\.nightNumber % 10 === 0;/, 'M6: dem moc Me Nuoc Den la dem %10==0');
 must(game, /this\.spawner\.nightBossPending = this\.nightNumber % 3 === 0 \|\| overlordNight;/, 'M6: boss moi dem %3==0 hoac dem moc %10');

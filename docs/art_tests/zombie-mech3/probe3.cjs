@@ -55,17 +55,17 @@ async function main() {
     if (!ok) { log('no game'); return; }
     await page.evaluate(() => { window.game.startNewRun('VANGUARD', 'NORMAL'); });
     await sleep(4000);
-    // Resume dung cach (dong dialog tam dung bang returnValue 'resume') roi
-    // moi set PLAYING. Probe chay ban ngay (co che khong phu thuoc dem);
-    // reset ve sang (0,15) moi test.
-    const ensurePlaying = () => page.evaluate(() => {
+    // Probe chay ban ngay (co che khong phu thuoc dem);
+    // reset ve sang (0,15) moi test — tru khi probeNight (test den pin dem).
+    let probeNight = false;
+    const ensurePlaying = () => page.evaluate((night) => {
       const g = window.game; if (!g) return;
       document.querySelectorAll('dialog[open]').forEach((d) => { d.returnValue = 'resume'; d.close(); });
       document.querySelectorAll('#chapterCard,.dialog,#dialogBox,#introCard').forEach((el) => { el.style.display = 'none'; });
       g.state = 'PLAYING';
-      g.dayCycle.time01 = 0.15; g.dayCycle.prevDayTime = 0.15;
+      if (!night) { g.dayCycle.time01 = 0.15; g.dayCycle.prevDayTime = 0.15; }
       g.dog.x = g.player.x + 1000; g.dog.y = g.player.y + 1000; // tach cho Muc ra khoi vung test
-    });
+    }, probeNight);
     await ensurePlaying();
     await sleep(2000);
     await ensurePlaying();
@@ -73,6 +73,7 @@ async function main() {
 
     const ev = (fn, arg) => page.evaluate(fn, arg);
     const clearAll = async () => {
+      probeNight = false;
       await ensurePlaying();
       await ev(() => {
         const g = window.game;
@@ -116,6 +117,8 @@ async function main() {
             document.querySelectorAll('dialog[open]').forEach((d) => { d.returnValue = 'resume'; d.close(); });
             g.state = 'PLAYING';
           }
+          // Giu nguoi choi song trong luc doi (trum danh 40-48/hit).
+          if (g.player && !g.player.isDead) g.player.health = 9999;
           g.dog.x = g.player.x + 1000; g.dog.y = g.player.y + 1000;
         }).catch(() => {});
         await sleep(150);
@@ -181,11 +184,16 @@ async function main() {
       { hpSauKhiBiDanh: rg0?.hp, hpSau2_5s: rg1?.hp, tang: rg1 && rg0 ? rg1.hp - rg0.hp : null, regrowTimer: rg1?.regrowTimer });
 
     // ============ 2. MISTLING — ne dan 50%, hien ro thi het ne ============
+    // Chu y: probe chay ban ngay — ban ngay isZombieLit luon dung nen
+    // update() set mistRevealedT = 3 moi khung. Vi vay phan "chua hien" phai
+    // dat mistRevealedT = 0 trong cung tick lay mau (update khong chen vao
+    // duoc giua cac lan goi shouldDodgeBullet trong 1 evaluate).
     await clearAll();
     let miid = await spawn(TYPE.MISTLING, 200);
     const dodgeRate = await ev((id) => {
       const g = window.game; const z = g.zombies.find((zz) => zz.id === id);
       if (!z) return null;
+      z.mistRevealedT = 0;
       let dodged = 0; const N = 40;
       for (let i = 0; i < N; i++) if (z.shouldDodgeBullet()) dodged++;
       return { dodged, N };
@@ -204,10 +212,12 @@ async function main() {
 
     // ============ 3. MUDDY — dan thuong x0,5, lua x2 ============
     await clearAll();
+    // Dung 40 dmg (khong 100): MUDDY con 240 HP, lua x2 = 80 — 100 lua thi
+    // chet luon (190 HP con lai), so do bi kep ve 0.
     let muid = await spawn(TYPE.MUDDY, 200);
-    const muPhys = await damageZombie(muid, 100, 0, 'physical');
-    const muFire = await damageZombie(muid, 100, 0, 'fire');
-    record('MUDDY dan thuong x0,5 / lua x2', !!muPhys && muPhys.before - muPhys.after === 50 && !!muFire && muFire.before - muFire.after === 200,
+    const muPhys = await damageZombie(muid, 40, 0, 'physical');
+    const muFire = await damageZombie(muid, 40, 0, 'fire');
+    record('MUDDY dan thuong x0,5 / lua x2', !!muPhys && muPhys.before - muPhys.after === 20 && !!muFire && muFire.before - muFire.after === 80,
       { satThuongVatLy: muPhys ? muPhys.before - muPhys.after : null, satThuongLua: muFire ? muFire.before - muFire.after : null });
 
     // ============ 4. TRAPPER — dao ho, nguoi buoc vao ket 2s ============
@@ -229,7 +239,10 @@ async function main() {
         if (barked) break;
         await sleep(200);
       }
-      await cropAt('trapper-pit', pit.x, pit.y);
+      // Cho camera bat kip nguoi choi vua dich chuyen (cropAt tinh theo
+      // player hien tai) roi moi chup ho.
+      await sleep(1500);
+      await cropAt('trapper-pit', pit.x, pit.y, 200);
     }
     // Nguoi choi buoc vao ho -> ket 2s.
     let trapped = null;
@@ -275,7 +288,7 @@ async function main() {
     const witchSummoned = await waitFor(async () => ev((id) => {
       const n = window.game.zombies.filter((z) => !z.isDead && z.summonedBy && z.summonedBy.id === id).length;
       return n >= 2 ? n : 0;
-    }, 12000, 'ba dong goi bay'), rwid);
+    }, rwid), 12000, 'ba dong goi bay');
     // Giet 1 con bay nho -> Ba Dong yeu 5% mau (1100*0,05 = 55).
     let witchWeak = null;
     if (witchSummoned) {
@@ -317,10 +330,15 @@ async function main() {
     const gSteps0 = await ev(() => window.game.giantSteps);
     await sleep(3000);
     const gSteps1 = await ev(() => window.game.giantSteps);
-    const gState = await zState(giid);
-    if (gState) await cropAt('giant-walk', gState.x, gState.y);
+    // Keo Khong Lo ve sat nguoi choi truoc khi chup (spawn 400 co the o
+    // ria map — crop truoc bi lech, chi thay nen den tren dinh map).
+    // Chup full-page thay vi cropAt: lang dong, de bi nha che khuat 1 phan
+    // trong crop hep; full-page van thay ro Khong Lo (debug-giant.cjs).
+    await placeWithLOS(giid, 200);
+    await sleep(500);
+    await shotPage('giant-walk');
     record('GIANT buoc rung man hinh', gSteps1 - gSteps0 >= 2,
-      { buocTruoc: gSteps0, buocSau3s: gSteps1, buocThem: gSteps1 - gSteps0, giantSpeed: gState ? 'toc co so 55' : null });
+      { buocTruoc: gSteps0, buocSau3s: gSteps1, buocThem: gSteps1 - gSteps0, giantSpeed: 'toc co so 55' });
 
     // ============ 9. WAILING MAIDEN — khoc tang SO + goi Bong Suong ============
     await clearAll();
@@ -330,14 +348,16 @@ async function main() {
     let fearDelta = null;
     let mistSummoned = 0;
     if (wmWail) {
-      await cropAt('maiden-wail', wmWail.x, wmWail.y);
+      // Doc f0 NGAY khi phat hien khoc (truoc cropAt ~1s): ban ngay SO giam
+      // -8/s, khoc +14/s -> rong +6/s, 2s ~ +12. Nguong 10 la dung so nay.
       const f0 = await ev(() => window.game.fear);
+      await cropAt('maiden-wail', wmWail.x, wmWail.y);
       await sleep(2000);
       const f1 = await ev(() => window.game.fear);
       fearDelta = +(f1 - f0).toFixed(1);
       mistSummoned = await countType(TYPE.MISTLING);
     }
-    record('WAILING MAIDEN khoc tang SO + goi Bong Suong', !!wmWail && fearDelta !== null && fearDelta >= 20 && mistSummoned >= 1,
+    record('WAILING MAIDEN khoc tang SO + goi Bong Suong', !!wmWail && fearDelta !== null && fearDelta >= 10 && mistSummoned >= 1,
       { khoc: !!wmWail, soTangTrong2s: fearDelta, bongSuongDuocGoi: mistSummoned });
 
     // ============ 10. BLACKWATER KING — chu ky 3 pha + giet dem so lan ============
@@ -351,10 +371,14 @@ async function main() {
     const kingSummoned = await waitFor(async () => ev((id) => {
       const n = window.game.zombies.filter((z) => !z.isDead && z.summonedBy && z.summonedBy.id === id).length;
       return n >= 3 ? n : 0;
-    }, 12000, 'vua goi bay'), kingId);
+    }, kingId), 12000, 'vua goi bay');
     // Pha 2 (hut den): doi them 8s -> lightsOutT > 0.
     const lightsOut = await waitFor(async () => ev(() => window.game.lightsOutT > 0 ? +window.game.lightsOutT.toFixed(1) : 0), 12000, 'vua hut den');
     // Giet Vua -> dem so lan tang.
+    const kingAlive = await ev((id) => {
+      const g = window.game; const z = g.zombies.find((zz) => zz.id === id);
+      return z ? { conSong: !z.isDead, state: g.state, nguoiChet: g.player.isDead } : null;
+    }, kingId);
     const killsBefore = await ev(() => window.game.meta.data.blackwaterKingKills ?? 0);
     await ev((id) => {
       const g = window.game; const z = g.zombies.find((zz) => zz.id === id);
@@ -363,7 +387,7 @@ async function main() {
     await sleep(300);
     const killsAfter = await ev(() => window.game.meta.data.blackwaterKingKills ?? 0);
     record('BLACKWATER KING chu ky 3 pha + dem so lan giet', !!king0 && king0.kingPower === 1 && floodDuring >= 0.11 && floodDuring <= 0.13 && !!kingSummoned && !!lightsOut && killsAfter === killsBefore + 1,
-      { kingPowerLucDau: king0?.kingPower, floodBoostKhiDangNuoc: floodDuring, bayDuocGoi: kingSummoned, lightsOutT: lightsOut, killsTruoc: killsBefore, killsSau: killsAfter });
+      { kingPowerLucDau: king0?.kingPower, floodBoostKhiDangNuoc: floodDuring, bayDuocGoi: kingSummoned, lightsOutT: lightsOut, vuaTruocKhiGiet: kingAlive, killsTruoc: killsBefore, killsSau: killsAfter });
 
     // ============ 11. Anh bang chung: lineup 10 loai trong game ============
     await clearAll();
@@ -382,8 +406,50 @@ async function main() {
       const g = window.game;
       g.player.x += 0; // giu camera
     });
-    const aliveCount = await ev(() => window.game.zombies.filter((z) => !z.isDead).length);
-    record('Lineup 10 loai trong game', aliveCount === 10, { song: aliveCount });
+    // Dem theo id da spawn (Ma Nu trong hang co the goi them 2 Bong Suong
+    // trong 1,2s cho anh — khong dem bay no goi).
+    const aliveNew = await ev((ids) => window.game.zombies.filter((z) => ids.includes(z.id) && !z.isDead).length, lineup);
+    record('Lineup 10 loai trong game', aliveNew === 10, { songConSong10LoaiMoi: aliveNew });
+
+    // ============ 12. MISTLING dem — den pin roi vao thi hien ro ============
+    // Dat CUOI probe: chuyen sang dem kich hoat chon phuoc dem (the PHUOC
+    // DEM) — khong chup anh sau buoc nay nen khong anh huong anh bang chung.
+    await clearAll();
+    let mi2 = await spawn(TYPE.MISTLING, 200);
+    probeNight = true;
+    await ev(() => { window.game.dayCycle.time01 = 0.8; });
+    await ensurePlaying();
+    const mistLight = await (async () => {
+      for (let i = 0; i < 8; i++) {
+        await ev((id) => {
+          const g = window.game; const z = g.zombies.find((zz) => zz.id === id);
+          if (!z) return;
+          const px = g.player.x, py = g.player.y;
+          z.x = px + 400; z.y = py; g.player.health = 9999;
+        }, mi2);
+        await sleep(500);
+      }
+      const far = await ev((id) => {
+        const g = window.game; const z = g.zombies.find((zz) => zz.id === id);
+        if (!z) return null;
+        return { lit: g.isZombieLit(z), rev: +z.mistRevealedT.toFixed(2) };
+      }, mi2);
+      await ev((id) => {
+        const g = window.game; const z = g.zombies.find((zz) => zz.id === id);
+        if (!z) return;
+        g.player.x = z.x - 100; g.player.y = z.y; g.player.health = 9999;
+      }, mi2);
+      await sleep(1000);
+      const near = await ev((id) => {
+        const g = window.game; const z = g.zombies.find((zz) => zz.id === id);
+        if (!z) return null;
+        return { lit: g.isZombieLit(z), rev: +z.mistRevealedT.toFixed(2) };
+      }, mi2);
+      return { far, near };
+    })();
+    probeNight = false;
+    record('MISTLING dem: den pin roi vao thi hien ro', !!mistLight.far && mistLight.far.lit === false && mistLight.far.rev <= 0.1 && !!mistLight.near && mistLight.near.lit === true && mistLight.near.rev > 0,
+      { dem400xa: mistLight.far, dem100gan: mistLight.near });
 
     const passed = results.filter((r) => r.pass).length;
     log(`\nTONG: ${passed}/${results.length} PASS`);

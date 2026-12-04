@@ -124,8 +124,8 @@ must(game, /this\.spawner\.dangerLevel = this\.meta\.data\.meta\.danger/, 'game 
 // M1: finishChapter bi xoa cung 3 chuong — cap hiem se leo theo endlessBest o M6, khong con banner xong chuong.
 must(game, /honForKill\(rogueHonForKill\(honKind\), this\.meta\.data\.meta\.danger, this\.nightOmens\.event === 'TRANG_MAU', this\.nightBlessingEffects\(\)\.honMult\)/, 'Hon roi chua nhan cap hiem/trang mau/phuoc san hon');
 must(game, /private zombieHitDamage\(base: number\)/, 'game thieu zombieHitDamage');
-must(game, /this\.player\.takeDamage\(this\.zombieHitDamage\(z\.config\.damage\)\)/, 'quai can chua chiu cap hiem');
-must(game, /const barDamage = this\.zombieHitDamage\(z\.config\.damage\)/, 'quai pha tuong chua chiu cap hiem');
+must(game, /this\.player\.takeDamage\(this\.zombieHitDamage\(z\.config\.damage( \* z\.kingPower)?\)\)/, 'quai can chua chiu cap hiem');
+must(game, /const barDamage = this\.zombieHitDamage\(z\.config\.damage( \* z\.kingPower)?\)/, 'quai pha tuong chua chiu cap hiem');
 must(game, /damage: this\.zombieHitDamage\(z\.config\.damage\)/, 'dan axit chua chiu cap hiem');
 must(game, /private rogueZombieSpeedMult\(z: Zombie\)/, 'game thieu rogueZombieSpeedMult');
 must(game, /z\.speedMultiplier \*= this\.rogueZombieSpeedMult\(z\)/, 'toc quai chua nhan theo dem/trieu cuong');

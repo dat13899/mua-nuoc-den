@@ -20654,7 +20654,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       // Mech 27-36: Ma Nữ Sông vừa bắt đầu khóc — text + âm + rung nhẹ.
       if (action.maidenWailStart) {
-        this.particles.spawnFloatingText('TIẾNG KHÓC MA NỮ!', z.x, z.y - 40, '#e8e0f0', 14);
+        this.particles.spawnFloatingText('TIẾNG KHÓC MA NỮ!', z.x, z.y - 40, '#e8e0c8', 14);
         if (this.screamSoundT <= 0) {
           this.sound.playScream();
           this.screamSoundT = 0.8;

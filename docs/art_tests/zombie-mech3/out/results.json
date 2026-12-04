@@ -1,0 +1,157 @@
+[
+  {
+    "name": "Luat spawn trum mini",
+    "pass": true,
+    "evidence": {
+      "mapping": {
+        "3": null,
+        "5": "MUD_TYRANT",
+        "6": null,
+        "9": null,
+        "10": "RIVER_WITCH",
+        "12": null,
+        "15": "DROWNED_CROC",
+        "20": "GIANT",
+        "25": "WAILING_MAIDEN",
+        "30": null,
+        "40": null
+      },
+      "kingExtraNights": "10/20/30/40 (them, khong thay boss dem do)"
+    }
+  },
+  {
+    "name": "REGROWER hoi thit 6%/s trong 4s",
+    "pass": true,
+    "evidence": {
+      "hpSauKhiBiDanh": 100,
+      "hpSau2_5s": 118,
+      "tang": 18,
+      "regrowTimer": 1.7
+    }
+  },
+  {
+    "name": "MISTLING ne dan 50%, hien ro het ne",
+    "pass": true,
+    "evidence": {
+      "chuaHien": {
+        "dodged": 21,
+        "N": 40
+      },
+      "hienRo": {
+        "dodged": 0,
+        "N": 20
+      }
+    }
+  },
+  {
+    "name": "MUDDY dan thuong x0,5 / lua x2",
+    "pass": true,
+    "evidence": {
+      "satThuongVatLy": 20,
+      "satThuongLua": 80
+    }
+  },
+  {
+    "name": "TRAPPER dao ho + ket 2s + cho sua bao",
+    "pass": true,
+    "evidence": {
+      "pit": {
+        "n": 1,
+        "x": 3563,
+        "y": 1787
+      },
+      "choSuaBao_trapperBarkT": 8,
+      "stunTimerKhiKet": 2
+    }
+  },
+  {
+    "name": "MUD TYRANT song xung kich 340/40",
+    "pass": true,
+    "evidence": {
+      "windup": true,
+      "wave": {
+        "maxRadius": 340,
+        "dmg": 40,
+        "r": 78
+      },
+      "radiusAfter400ms": 201
+    }
+  },
+  {
+    "name": "RIVER WITCH suong mu + goi bay + yeu di",
+    "pass": true,
+    "evidence": {
+      "playerLightMultTruoc": 1,
+      "playerLightMultSau": 0.55,
+      "tiLe": 0.55,
+      "bayNhoDuocGoi": 2,
+      "mauBaDongGiamKhiBayChet": 55
+    }
+  },
+  {
+    "name": "DROWNED CROC bung x2 luc ha mieng / da x0,6",
+    "pass": true,
+    "evidence": {
+      "windup": true,
+      "satThuongBung": 200,
+      "satThuongDaDay": 60
+    }
+  },
+  {
+    "name": "GIANT buoc rung man hinh",
+    "pass": true,
+    "evidence": {
+      "buocTruoc": 1,
+      "buocSau3s": 4,
+      "buocThem": 3,
+      "giantSpeed": "toc co so 55"
+    }
+  },
+  {
+    "name": "WAILING MAIDEN khoc tang SO + goi Bong Suong",
+    "pass": true,
+    "evidence": {
+      "khoc": true,
+      "soTangTrong2s": 34.4,
+      "bongSuongDuocGoi": 2
+    }
+  },
+  {
+    "name": "BLACKWATER KING chu ky 3 pha + dem so lan giet",
+    "pass": true,
+    "evidence": {
+      "kingPowerLucDau": 1,
+      "floodBoostKhiDangNuoc": 0.12,
+      "bayDuocGoi": 3,
+      "lightsOutT": 5.9,
+      "vuaTruocKhiGiet": {
+        "conSong": true,
+        "state": "PLAYING",
+        "nguoiChet": false
+      },
+      "killsTruoc": 0,
+      "killsSau": 1
+    }
+  },
+  {
+    "name": "Lineup 10 loai trong game",
+    "pass": true,
+    "evidence": {
+      "songConSong10LoaiMoi": 10
+    }
+  },
+  {
+    "name": "MISTLING dem: den pin roi vao thi hien ro",
+    "pass": true,
+    "evidence": {
+      "dem400xa": {
+        "lit": false,
+        "rev": 0
+      },
+      "dem100gan": {
+        "lit": true,
+        "rev": 2.97
+      }
+    }
+  }
+]

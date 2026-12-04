@@ -13,7 +13,7 @@ Probe: `docs/art_tests/zombie-mech3/probe3.cjs` (11 test, log
   chỉ hồi khi vừa bị đánh — không tự hồi nếu không bị đánh.
 - **Dấu hiệu:** dấu thập xanh lá nhấp nháy trên ngực + 2 đốm thịt non ở vai
   lúc đang hồi; text `+X THỊT MỌC` mỗi giây.
-- **Khắc chế:** dồn sát thương giết dứt trong một đợt; đánh nhấp nhả là nó
+- **Khắc chế:** dồn sát thương giết dứt điểm luôn; đánh nhấp nhả là nó
   hồi đầy.
 - **Code:** `regrowTimer`/`regrowTickT` (set 4s trong `takeDamage` khi còn
   sống); hồi trong `Zombie.update()` → `ZombieActionResult.regrowHeal`,

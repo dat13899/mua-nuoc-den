@@ -1806,6 +1806,17 @@ export class UIController {
           DRUMMER: 'zom_drummer.png',
           SHELLBACK: 'zom_shellback.png',
           MIMIC: 'zom_mimic.png',
+          // Roster 3 (27-36): khong co thi codex roi ve zom_walker.png.
+          REGROWER: 'zom_regrower.png',
+          MISTLING: 'zom_mistling.png',
+          MUDDY: 'zom_muddy.png',
+          TRAPPER: 'zom_trapper.png',
+          MUD_TYRANT: 'zom_mudtyrant.png',
+          RIVER_WITCH: 'zom_riverwitch.png',
+          DROWNED_CROC: 'zom_drownedcroc.png',
+          GIANT: 'zom_giant.png',
+          WAILING_MAIDEN: 'zom_wailing_maiden.png',
+          BLACKWATER_KING: 'zom_blackwater_king.png',
           BOSS: 'boss_tyrant.png',
         };
         for (const z of Object.values(ZOMBIE_DEFINITIONS)) {
