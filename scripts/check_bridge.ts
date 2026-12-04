@@ -94,6 +94,14 @@ assert.ok(fishing.includes('bridgeDone'), 'fishing nhan co cau xong');
 assert.ok(fishing.includes('bridgeDone && atPier ? 0.7 : 1'), 'cau o ben can nhanh x0.7 khi cau xong');
 assert.ok(fishing.includes('this.bridgeSpot ? 0.25 : 0.15'), 'cau dem o ben dinh do la 15% -> 25% khi cau xong');
 
+// Chuyen bep lua (U0/C0) uu tien hon vat hoang: meo Mun cach bep lua 40
+// nuot E trong tryDeltaInteract (probe bridge) — tach tryCampfireStory
+// goi som truoc tryDeltaInteract o tryContextInteract.
+assert.ok(game.includes('private tryCampfireStory(): boolean'), 'game co ham tryCampfireStory tach rieng');
+assert.ok(game.includes("if (this.tryCampfireStory()) return;"), 'tryContextInteract goi chuyen bep lua truoc tryDeltaInteract');
+assert.ok(game.includes('if (this.tryCampfireStory()) return true;'), 'tryVillageInteract van goi chuyen bep lua');
+assert.ok(game.indexOf('tryCampfireStory()) return;') < game.indexOf('tryDeltaInteract()) return;'), 'chuyen bep lua chay truoc tryDeltaInteract');
+
 // Man test: 3 muc cau ben.
 const testScreen = read('src/test_screen.ts');
 assert.ok(testScreen.includes("item('obj_cau_gay'"), 'man test co cau gay');

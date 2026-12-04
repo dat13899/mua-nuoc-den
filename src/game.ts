@@ -11887,6 +11887,54 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return true;
   }
 
+  /** Nghe ke ben bep lua (dem: chuyen ma + biet diem dem mai; chieu:
+   *  0.45-0.52: chuyen + biet diem dem nay, xong quest U0/C0). Tach rieng
+   *  khoi tryVillageInteract de tryContextInteract goi som, truoc
+   *  tryDeltaInteract — khong thi meo Mun/cay hoang quanh san nuot E
+   *  (probe bridge: meo cach bep lua 40, E vuot meo thay vi nghe ke). */
+  private tryCampfireStory(): boolean {
+    // Dem: ngoi quanh bep lua nghe chuyen ma, biet diem dem mai.
+    if (this.atHearth() && this.dayCycle.isNight && this.firesideDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
+      this.firesideDay = this.nightNumber;
+      this.fear = Math.max(0, this.fear - 20);
+      this.sound.playPickup();
+      // Nghe chuyen ma xong biet diem dem mai: gieo som diem cua dem sau, de sang mai crossed(0.4) khong gieo de len
+      if (!this.nightOmens.foreEvent) {
+        const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM', 'DEM_YEN'];
+        if (this.lighting.weatherEnabled) pool.push('GIONG');
+        const pick = pool.filter((e) => e !== this.nightOmens.lastEvent);
+        this.nightOmens.foreEvent = pick[Math.floor(Math.random() * pick.length)];
+      }
+      const stories = [
+        'Bà Tư kể: hồi đó có con ma da dưới bến, cứ đêm rằm là nó ngồi chải tóc trên cầu, ai đi ngang mà chào nó là nó cười theo về tới nhà.',
+        'Ông Sáu kể: cây đa đầu làng có ông thần giữ, đêm nào nghe tiếng ru con dưới gốc đa thì đừng có lại gần, cứ đi thẳng về nhà mà ngủ.',
+        'Cô Hai kể: có con ma trơi lạc đường, nó cứ đi theo ánh đèn dầu, nhà nào quên tắt đèn là sáng ra thấy dấu chân ướt trước cửa.',
+      ];
+      const omenLabel: Record<string, string> = { NONE: 'trời yên, sông lặng', SUONG: 'SƯƠNG MÙ — sương trắng xóa bờ sông', TRANG_MAU: 'TRĂNG MÁU — chúng kéo lên đông gấp bội', TRIEU_CUONG: 'TRIỀU CƯỜNG — nước tràn vô tới sân', GIONG: 'GIÔNG SÉT — sấm sét đầy trời', KHONG_TRANG: 'KHÔNG TRĂNG — tối đen như mực', TRANG_RAM: 'TRĂNG RẰM — sáng vằng vặc, núp bụi cũng không qua mắt tụi nó' };
+      const story = stories[Math.floor(Math.random() * stories.length)];
+      this.ui.showNoteCard('Chuyện ma bên bếp lửa', story + '\n\nĐêm mai: ' + (omenLabel[this.nightOmens.foreEvent ?? 'NONE'] ?? 'trời yên, sông lặng') + '.', true, 1, 1, 'Nghe kể');
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + 10);
+      this.particles.spawnFloatingText('Ngồi quây quần bên bếp lửa nghe chuyện ma: bớt 20 sợ, +10 máu, biết điềm đêm mai', this.player.x, this.player.y - 70, '#ffb04a', 12);
+      return true;
+    }
+    // Chieu: ngoi nghe chuyen ben bep lua, biet truoc diem dem nay.
+    if (this.atHearth() && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.45 && this.dayCycle.time01 < 0.52 && this.storyDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
+      this.storyDay = this.nightNumber;
+      // NPC/POI P3: nghe ke ben bep lua xong quest U0.
+      this.bumpRequest('TALK');
+      // IDEA-BRIDGE: nghe ke ben bep lua xong quest C0 (Ong Ba ke chuyen cau gay) — rieng id, khong cong nham vao U0.
+      this.bumpRequest('TALK', 1, undefined, undefined, 'C0');
+      this.fear = Math.max(0, this.fear - 25);
+      const omenLabel: Record<string, string> = { NONE: 'trời yên, sông lặng', SUONG: 'SƯƠNG MÙ — sương trắng xóa bờ sông', TRANG_MAU: 'TRĂNG MÁU — chúng kéo lên đông gấp bội', TRIEU_CUONG: 'TRIỀU CƯỜNG — nước tràn vô tới sân', GIONG: 'GIÔNG SÉT — sấm sét đầy trời', KHONG_TRANG: 'KHÔNG TRĂNG — tối đen như mực', TRANG_RAM: 'TRĂNG RẰM — sáng vằng vặc, núp bụi cũng không qua mắt tụi nó' };
+      const story = ['Ngày xưa, bà ngoại tui kể: nước đen lên là ma trơi bay thành hàng, ai đi theo mà không cầm đèn thì về không được.', 'Ông Sáu kể hồi trẻ đi ghe đêm, nghe tiếng ai gọi tên mình dưới sông — không trả lời thì sống, trả lời thì chìm.', 'Bà Tư kể đêm trăng máu, cả làng phải đốt đuốc quanh sân, không thì Người Chìm bò vô tới cửa.'][Math.floor(Math.random() * 3)];
+      const folkLine = this.foreFolk ? `\n\nCòn có thứ trong truyện sắp trồi lên đêm nay, ráng nhớ lời ông thầy bói dặn.` : '';
+      this.ui.showNoteCard('Chuyện bên bếp lửa', `${story}\n\nĐêm nay: ${omenLabel[this.nightOmens.foreEvent ?? 'NONE'] ?? 'trời yên, sông lặng'}.${folkLine}`, true, 1, 1, 'Nghe kể');
+      this.particles.spawnFloatingText('Ngồi nghe chuyện bên bếp lửa: bớt sợ, biết trước điềm đêm nay', this.player.x, this.player.y - 60, '#ffd27a', 12);
+      return true;
+    }
+    return false;
+  }
+
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
     // Farm P2-P6: o ruong/ao/bep/sap da xu ly TRUOC tryDeltaInteract o
@@ -11911,43 +11959,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       return true;
     }
     // Dân kể chuyện bên bếp lửa: chiều tối (0.45–0.52) ngồi nghe một lúc thì bớt sợ và biết trước điềm đêm
-    if (this.atHearth() && this.dayCycle.isNight && this.firesideDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
-      this.firesideDay = this.nightNumber;
-      this.fear = Math.max(0, this.fear - 20);
-      this.sound.playPickup();
-      // Nghe chuyen ma xong biet diem dem mai: gieo som diem cua dem sau, de sang mai crossed(0.4) khong gieo de len
-      if (!this.nightOmens.foreEvent) {
-        const pool: NightEvent[] = ['SUONG', 'TRANG_MAU', 'TRIEU_CUONG', 'KHONG_TRANG', 'TRANG_RAM', 'DEM_YEN'];
-        if (this.lighting.weatherEnabled) pool.push('GIONG');
-        const pick = pool.filter((e) => e !== this.nightOmens.lastEvent);
-        this.nightOmens.foreEvent = pick[Math.floor(Math.random() * pick.length)];
-      }
-      const stories = [
-        'Bà Tư kể: hồi đó có con ma da dưới bến, cứ đêm rằm là nó ngồi chải tóc trên cầu, ai đi ngang mà chào nó là nó cười theo về tới nhà.',
-        'Ông Sáu kể: cây đa đầu làng có ông thần giữ, đêm nào nghe tiếng ru con dưới gốc đa thì đừng có lại gần, cứ đi thẳng về nhà mà ngủ.',
-        'Cô Hai kể: có con ma trơi lạc đường, nó cứ đi theo ánh đèn dầu, nhà nào quên tắt đèn là sáng ra thấy dấu chân ướt trước cửa.',
-      ];
-      const omenLabel: Record<string, string> = { NONE: 'trời yên, sông lặng', SUONG: 'SƯƠNG MÙ — sương trắng xóa bờ sông', TRANG_MAU: 'TRĂNG MÁU — chúng kéo lên đông gấp bội', TRIEU_CUONG: 'TRIỀU CƯỜNG — nước tràn vô tới sân', GIONG: 'GIÔNG SÉT — sấm sét đầy trời', KHONG_TRANG: 'KHÔNG TRĂNG — tối đen như mực', TRANG_RAM: 'TRĂNG RẰM — sáng vằng vặc, núp bụi cũng không qua mắt tụi nó' };
-      const story = stories[Math.floor(Math.random() * stories.length)];
-      this.ui.showNoteCard('Chuyện ma bên bếp lửa', story + '\n\nĐêm mai: ' + (omenLabel[this.nightOmens.foreEvent ?? 'NONE'] ?? 'trời yên, sông lặng') + '.', true, 1, 1, 'Nghe kể');
-      this.player.health = Math.min(this.player.maxHealth, this.player.health + 10);
-      this.particles.spawnFloatingText('Ngồi quây quần bên bếp lửa nghe chuyện ma: bớt 20 sợ, +10 máu, biết điềm đêm mai', this.player.x, this.player.y - 70, '#ffb04a', 12);
-      return true;
-    }
-    if (this.atHearth() && !this.dayCycle.isNight && this.dayCycle.time01 >= 0.45 && this.dayCycle.time01 < 0.52 && this.storyDay !== this.nightNumber && this.people.some((v) => v.state !== 'TAKEN')) {
-      this.storyDay = this.nightNumber;
-      // NPC/POI P3: nghe ke ben bep lua xong quest U0.
-      this.bumpRequest('TALK');
-      // IDEA-BRIDGE: nghe ke ben bep lua xong quest C0 (Ong Ba ke chuyen cau gay) — rieng id, khong cong nham vao U0.
-      this.bumpRequest('TALK', 1, undefined, undefined, 'C0');
-      this.fear = Math.max(0, this.fear - 25);
-      const omenLabel: Record<string, string> = { NONE: 'trời yên, sông lặng', SUONG: 'SƯƠNG MÙ — sương trắng xóa bờ sông', TRANG_MAU: 'TRĂNG MÁU — chúng kéo lên đông gấp bội', TRIEU_CUONG: 'TRIỀU CƯỜNG — nước tràn vô tới sân', GIONG: 'GIÔNG SÉT — sấm sét đầy trời', KHONG_TRANG: 'KHÔNG TRĂNG — tối đen như mực', TRANG_RAM: 'TRĂNG RẰM — sáng vằng vặc, núp bụi cũng không qua mắt tụi nó' };
-      const story = ['Ngày xưa, bà ngoại tui kể: nước đen lên là ma trơi bay thành hàng, ai đi theo mà không cầm đèn thì về không được.', 'Ông Sáu kể hồi trẻ đi ghe đêm, nghe tiếng ai gọi tên mình dưới sông — không trả lời thì sống, trả lời thì chìm.', 'Bà Tư kể đêm trăng máu, cả làng phải đốt đuốc quanh sân, không thì Người Chìm bò vô tới cửa.'][Math.floor(Math.random() * 3)];
-      const folkLine = this.foreFolk ? `\n\nCòn có thứ trong truyện sắp trồi lên đêm nay, ráng nhớ lời ông thầy bói dặn.` : '';
-      this.ui.showNoteCard('Chuyện bên bếp lửa', `${story}\n\nĐêm nay: ${omenLabel[this.nightOmens.foreEvent ?? 'NONE'] ?? 'trời yên, sông lặng'}.${folkLine}`, true, 1, 1, 'Nghe kể');
-      this.particles.spawnFloatingText('Ngồi nghe chuyện bên bếp lửa: bớt sợ, biết trước điềm đêm nay', p.x, p.y - 60, '#ffd27a', 12);
-      return true;
-    }
+    // IDEA-BRIDGE: chuyen bep lua duoc goi som o tryContextInteract (truoc
+    // tryDeltaInteract) vi meo Mun/cay hoang quanh san nuot E — prompt hien
+    // "NGHE KỂ CHUYỆN" thi E phai nghe ke, khong phai vuot meo. O day giu lai
+    // de goi qua tryVillageInteract van chay.
+    if (this.tryCampfireStory()) return true;
     if (this.atHearth() && (this.bestDish() || this.hunger < 60)) return this.cook();
     const tree = this.banyans.find((b) => Math.hypot(b.x - p.x, (b.y - p.y) * 1.3) < BANYAN_REACH + 20);
     if (tree && !this.dayCycle.isNight) {
@@ -20246,6 +20262,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.tryFarmPondInteract()) return;
     if (this.tryFarmKitchenInteract()) return;
     if (this.tryFarmStallSell()) return;
+    // IDEA-BRIDGE: chuyen bep lua uu tien hon vat hoang (meo Mun/cay) —
+    // prompt hien "NGHE KỂ CHUYỆN" thi E phai nghe ke. Chi kich trong khung
+    // gio chieu/dem + 1 lan/dem nen khong chan tuong tac khac.
+    if (this.tryCampfireStory()) return;
     if (this.tryDeltaInteract()) return;
     if (this.tryVillageInteract()) return;
 
