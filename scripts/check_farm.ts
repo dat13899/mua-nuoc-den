@@ -918,6 +918,24 @@ function runFarmSim(opts: { zombieP: number; scareP: number; days?: number; seed
   const plazaSrc = fs.readFileSync(new URL('../src/plaza_figures.ts', import.meta.url), 'utf8');
   assert.ok(plazaSrc.includes('98: plain(VP.drawFiresideFolk)'), 'map ve co 98 -> drawFiresideFolk');
   assert.ok(!plazaSrc.includes('62: plain(VP.drawFiresideFolk)'), 'map ve khong con 62 -> drawFiresideFolk');
+
+  // 15g. Hoi quy uu tien E (P6 probe: E o sap mua do an sang $4 thay vi mo
+  // menu sap; E o bep/plot doi luc bi mo/fig/be nuot): 4 handler farm phai
+  // chay TRUOC tryDeltaInteract o tryContextInteract, khong con o
+  // tryVillageInteract (chi goi 1 noi).
+  {
+    const ctxIdx = gameSrc.indexOf('private tryContextInteract()');
+    const ctx = gameSrc.slice(ctxIdx, ctxIdx + 2000);
+    const order = ['tryFarmPlotInteract()', 'tryFarmPondInteract()', 'tryFarmKitchenInteract()', 'tryFarmStallSell()', 'tryDeltaInteract()', 'tryVillageInteract()'];
+    const pos = order.map((s) => ctx.indexOf(s));
+    assert.ok(pos.every((p) => p >= 0), 'tryContextInteract co du 4 handler farm + delta + village');
+    assert.ok(pos.every((p, i) => i === 0 || p > pos[i - 1]), 'thu tu E: plot -> ao -> bep -> sap -> delta -> village');
+    const vilIdx = gameSrc.indexOf('private tryVillageInteract()');
+    const vil = gameSrc.slice(vilIdx, vilIdx + 2500);
+    for (const s of ['tryFarmPlotInteract()', 'tryFarmPondInteract()', 'tryFarmKitchenInteract()', 'tryFarmStallSell()']) {
+      assert.ok(!vil.includes(s), `tryVillageInteract khong goi lai ${s}`);
+    }
+  }
 }
 
 console.log('farm OK');

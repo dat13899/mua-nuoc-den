@@ -11627,24 +11627,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
 
   private tryVillageInteract(): boolean {
     if (!this.terrain.delta) return false;
-    // Farm P2: o ruong xu ly truoc AO_CA (P0.5 — neu khong, E gan o ruong
-    // ma gan ao bay se cho ca bay an thay vi gieo/tuoi/thu). henCoop/sty
-    // van thang khi dung trong 60 world cua chung (tryDeltaInteract chay
-    // truoc) — o ruong dat tren grid san, cach xa chuong cu.
-    if (this.tryFarmPlotInteract()) return true;
+    // Farm P2-P6: o ruong/ao/bep/sap da xu ly TRUOC tryDeltaInteract o
+    // tryContextInteract (uu tien E hon vat hoang quanh san) — khong goi
+    // lai o day. Thu tu cu (o ruong truoc AO_CA...) van giu nho thu tu goi.
     const p = this.player;
-    // P3 farm chan nuoi: chuong mo menu + ghe giong deu xu ly o
-    // tryContextInteract TRUOC tryDeltaInteract (uu tien E hon ao sen/
-    // sung/ban quanh san va luc binh/ghe cho quanh ben). Chuong cu henCoop/
-    // sty chay trong tryDeltaInteract, khong dung chuong farm.
-    // FARM P4 — ao nuoi (AO_NUOI) + sap ban: dat TRUOC handler AO_CA (bay
-    // ao cu, dong duoi) — neu khong E gan ao farm se cho ca bay an thay vi
-    // cho ca farm an (P0.5). Ao farm dat tren grid san, bay AO_CA dat ngoai
-    // dong nen 2 vung E khong chong nhau.
-    if (this.tryFarmPondInteract()) return true;
-    // FARM P5 — bep nau: mo menu chon mon (sau ao, truoc sap va AO_CA cu).
-    if (this.tryFarmKitchenInteract()) return true;
-    if (this.tryFarmStallSell()) return true;
     const pond = this.village.traps.find((t) => t.kind === 'AO_CA' && !t.fed && Math.hypot(t.x - p.x, t.y - p.y) < 56);
     if (pond && !this.dayCycle.isNight) {
       if (this.pantry.GAO < 1) {
@@ -19769,6 +19755,16 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       return;
     }
     if (this.tryBuyLivestock()) return;
+    // P6 farm: o ruong/ao/bep/sap uu tien E hon vat hoang quanh san — nhu
+    // chuong farm o tren. Hang rong sang ($4), mo ($2), sung/ban/be... nam
+    // trong tam E cua o ruong/sap se chan E vinh vien neu de tryDeltaInteract
+    // chay truoc (probe P6: E o sap mua do an sang thay vi mo menu sap).
+    // Thu tu trong nhom farm giu nhu cu: o ruong -> ao -> bep -> sap (sap
+    // sau bep de E gan bep khong mo nham sap; ao truoc AO_CA cu).
+    if (this.tryFarmPlotInteract()) return;
+    if (this.tryFarmPondInteract()) return;
+    if (this.tryFarmKitchenInteract()) return;
+    if (this.tryFarmStallSell()) return;
     if (this.tryDeltaInteract()) return;
     if (this.tryVillageInteract()) return;
 
