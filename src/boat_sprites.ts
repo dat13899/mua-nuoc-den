@@ -108,6 +108,9 @@ const MARKET_STYLE: Record<MarketKind, { flag: string; mui: string }> = {
   // Chi dung mau da co trong file (khoa palette 110 — check_assetsweep_g2 §8):
   // co #2a6a72 (mui CAU_DOI), mui #5a3a1e (thung go GO), than ca #7a9ab0 (vet nuoc).
   CA_GIONG: { flag: '#2a6a72', mui: '#5a3a1e' },
+  // IDEA-MERCHANT — ghe thuong nhan: co vang (DAN) + mui do sam (CHARM),
+  // chi mau da co trong file, khong them mau moi.
+  THUONG_NHAN: { flag: '#e8c050', mui: '#8a2a1e' },
 };
 
 export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: MarketKind, sold: boolean, sway: number) {
@@ -245,6 +248,17 @@ export function drawMarketBoatSprite(ctx: Ctx, x: number, y: number, kind: Marke
         p.rect(sx - 2, 6, 4, 1, '#2a6a72');
         p.rect(sx - 4, 8, 1, 1, '#2a6a72'); // duoi ca
         p.px(sx + 2, 8, '#1a1008'); // mat ca
+        break;
+      case 'THUONG_NHAN':
+        // IDEA-MERCHANT — mau thuong ho: tui vang treo tren cay beo (nhin la
+        // biet ghe ban hang hiem, khac 13 mau cu). Chi mau da co: vang
+        // #e8c050 (co DAN), day #6a4a2a (thung go), nut #1a1008.
+        p.rect(sx - 3, 6, 6, 5, '#e8c050');
+        p.rect(sx - 3, 6, 6, 1, '#f8e890');
+        p.rect(sx - 1, 4, 2, 2, '#6a4a2a'); // nut that tui
+        p.px(sx - 2, 8, '#1a1008');
+        p.px(sx + 1, 9, '#1a1008'); // dong xu tren tui
+        p.px(sx, 7, '#fff0a0'); // anh sang tren vang
         break;
     }
     if (sold) { p.rect(sx - 3, 4, 6, 10, '#1a1008'); p.rect(27, 24, 9, 4, '#1a1008'); } // sold out: mau + hang xuong, thung trong

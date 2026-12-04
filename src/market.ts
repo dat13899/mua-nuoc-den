@@ -4,7 +4,16 @@
 
 import { drawMarketBoatSprite } from './boat_sprites';
 
-export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM' | 'CAU_DOI' | 'PHAO' | 'GO' | 'DA' | 'CA_GIONG';
+export type MarketKind = 'FOOD' | 'TRE' | 'DAU' | 'SAT' | 'CHARM' | 'GEAR' | 'DAN' | 'HIEM' | 'CAU_DOI' | 'PHAO' | 'GO' | 'DA' | 'CA_GIONG' | 'THUONG_NHAN';
+
+/** Thuong nhan lang thang (idea-merchant): ghe rieng, khong phai ghe cho
+ *  thuong — 1 ghe duy nhat, mo menu mua hang hiem (game.ts openMerchantMenu),
+ *  khong ban le 1 mon nhu cac ghe khac (MARKET_GOODS chi la nhan hien). */
+export const MERCHANT_NIGHT_EVERY = 3;
+/** Dem thuong nhan ghe ben: dem 3, 6, 9... (nightNumber la so dem, dem 1 = 1). */
+export function isMerchantNight(nightNumber: number): boolean {
+  return nightNumber >= MERCHANT_NIGHT_EVERY && nightNumber % MERCHANT_NIGHT_EVERY === 0;
+}
 
 export interface MarketBoat {
   x: number;
@@ -31,6 +40,9 @@ export const MARKET_GOODS: Record<MarketKind, { name: string; price: number }> =
   // theo loai (ro $40 / tra $50 / tre $60 / loc $75) hien trong menu chon
   // loai luc mua (game.ts, ghe khong danh dau sold de mua duoc nhieu lua).
   CA_GIONG: { name: 'Cá giống (5 con/lứa)', price: 40 },
+  // IDEA-MERCHANT — ghe thuong nhan: khong ban le 1 mon; bam E mo menu
+  // hang hiem (gia trong menu), price 0 chi de prompt khong vo.
+  THUONG_NHAN: { name: 'Hàng thương hồ', price: 0 },
 };
 
 const snap = (v: number) => Math.round(v / 2) * 2;
@@ -86,6 +98,30 @@ export function gatherMarket(
     }
   }
   return [];
+}
+
+/** IDEA-MERCHANT — neo 1 ghe thuong nhan rieng gan ben (khong chen vao
+ *  hang ghe cho): tim nuoc sau gan anchor, cach cac ghe cho san co >= 120,
+ *  trong pham vi song choi duoc. Tra null neu khong tim duoc cho (khi do
+ *  thuong nhan khong ghe dem do, khong bao loi). */
+export function gatherMerchantBoat(
+  anchor: { x: number; y: number },
+  deepAt: (x: number, y: number) => boolean,
+  W: number,
+  H: number,
+  avoid: readonly MarketBoat[],
+): MarketBoat | null {
+  for (let k = 0; k < 800; k++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 60 + Math.random() * 340;
+    const x = snap(anchor.x + Math.cos(a) * r);
+    const y = snap(anchor.y + Math.sin(a) * r * 0.8);
+    if (x < 200 || x + 64 > W - 200 || y < 300 || y > H - 180) continue;
+    if (!deepAt(x, y) || !deepAt(x + 64, y)) continue;
+    if (avoid.some((b) => Math.hypot(b.x - x, b.y - y) < 120)) continue;
+    return { x, y, kind: 'THUONG_NHAN', sold: false, seed: Math.random() * 100 };
+  }
+  return null;
 }
 
 /** A ghe bầu: broad hull, an arched mui (cabin roof), a potted plant, and the cây bẹo with its sample */
