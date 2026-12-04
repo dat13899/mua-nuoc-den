@@ -45,7 +45,7 @@ export const BRIDGE_QUEST_IDS: BridgeQuestId[] = ['C0', 'C1', 'C2', 'C3', 'C4'];
 export const POI_PLOT_KINDS: PoiPlotKind[] = ['HEALER', 'LAMPWRIGHT', 'STALL'];
 export const ROGUE_GUN_IDS: RogueGunId[] = ['SUNG_SAN', 'SUNG_TRUONG', 'LUC_DOI', 'NO_LIEN_THANH', 'SUNG_COI', 'VOI_RONG'];
 export const ROGUE_CHARM_IDS: RogueCharmId[] = ['BUA_SAT', 'BUA_GIO', 'BUA_DA', 'BUA_LANG', 'BUA_MAY', 'BUA_SANG'];
-export const ROGUE_DOG_IDS: RogueDogId[] = ['MUC_CAN_MANH', 'MUC_CHAY_NHANH', 'MUC_DANH_HOI', 'MUC_CANH_GIOI', 'MUC_GIU_NHA'];
+export const ROGUE_DOG_IDS: RogueDogId[] = ['MUC_CAN_MANH', 'MUC_CHAY_NHANH', 'MUC_DANH_HOI', 'MUC_CANH_GIOI', 'MUC_GIU_NHA', 'MUC_CAN_GIU', 'MUC_DAO_BOI', 'MUC_TRUY_DAU'];
 
 export const VILLAGE_MAX_LEVEL = 3;
 export const FOLK_MAX_LEVEL = 3;
@@ -657,6 +657,13 @@ export const ROGUE_DOG_DEFS: Record<RogueDogId, RogueDogDef> = {
   MUC_DANH_HOI: { name: 'Mực Đánh Hơi', desc: 'Chó tự nhặt đồ rơi quanh bạn, mang về', cost: 90 },
   MUC_CANH_GIOI: { name: 'Mực Cảnh Giới', desc: 'Chó sủa báo trước khi quái tới gần', cost: 90 },
   MUC_GIU_NHA: { name: 'Mực Giữ Nhà', desc: 'Ban đêm chó ở lại làng, cắn quái tới gần tường', cost: 120 },
+  // Y tuong 6 — Mo rong cho Muc (3 ky nang moi, tong cho Muc 420 -> 720 Hon):
+  // Can Giu 90 + Dao Boi 90 + Truy Dau 120 = 300 Hon moi (~2 Dem Boss 160 Hon,
+  // hoac ~7-8 dem thuong 40 Hon — tien trinh giua game, khong pha vo tich
+  // Hon mo khung sung 2.500 Hon).
+  MUC_CAN_GIU: { name: 'Mực Cắn Giữ', desc: 'Chó cắn giữ 1 quái tại chỗ 2,5s (hồi 8s)', cost: 90 },
+  MUC_DAO_BOI: { name: 'Mực Đào Bới', desc: 'Ban ngày chó đào được đồ tốt hơn, 2 lần/ngày', cost: 90 },
+  MUC_TRUY_DAU: { name: 'Mực Truy Dấu', desc: 'Chó đánh hơi Bóng Sương: hiện hình, hết né đạn', cost: 120 },
 };
 
 /** Audit 2.3: Hồn sàn mỗi đêm sống sót tới bình minh — qua đêm dù giết ít vẫn có

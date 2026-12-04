@@ -773,8 +773,8 @@ export type WeaponFrameId =
 export type WeaponFrameBranch = 'A' | 'B' | 'C';
 /** 6 bua bi dong, deo toi da 3 cai */
 export type RogueCharmId = 'BUA_SAT' | 'BUA_GIO' | 'BUA_DA' | 'BUA_LANG' | 'BUA_MAY' | 'BUA_SANG';
-/** 5 nang cap cho Muc, cong don */
-export type RogueDogId = 'MUC_CAN_MANH' | 'MUC_CHAY_NHANH' | 'MUC_DANH_HOI' | 'MUC_CANH_GIOI' | 'MUC_GIU_NHA';
+/** 8 nang cap cho Muc, cong don (5 cu + 3 moi y tuong 6: Can Giu, Dao Boi, Truy Dau) */
+export type RogueDogId = 'MUC_CAN_MANH' | 'MUC_CHAY_NHANH' | 'MUC_DANH_HOI' | 'MUC_CANH_GIOI' | 'MUC_GIU_NHA' | 'MUC_CAN_GIU' | 'MUC_DAO_BOI' | 'MUC_TRUY_DAU';
 
 /** Khoi luu roguelite Dem Sinh Tu: Hon + mo khoa + cap hiem + ky luc */
 export interface RogueMetaData {
