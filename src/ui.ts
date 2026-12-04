@@ -15,6 +15,7 @@ import {
   GameSettings,
   VillagerRole,
   PoiPlotKind,
+  FarmKind,
 } from './types';
 import { FOLK_ROLE_NAMES, FOLK_ROLE_DESCS } from './folk_roles';
 import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST, endlessDmgCost, endlessDmgMult, ENDLESS_DMG_PER_STEP, PERMANENT_MOD_IDS, PERMANENT_MOD_DEFS, type PermanentModId } from './bigupdate';
@@ -87,6 +88,16 @@ export interface FolkPoiRow {
   bonusText?: string | null;
 }
 
+/** P3 farm chan nuoi: 1 hang chuong dat duoc trong bang dan (ga/vit/trau). */
+export interface FolkFarmRow {
+  kind: FarmKind;
+  name: string;
+  status: string;
+  placeLabel: string | null;
+  available: boolean;
+  hint?: string;
+}
+
 /** GĐ3: toan bo du lieu bang dan lang (game.ts xay, ui.ts chi ve). */
 export interface FolkPanelData {
   countLine: string;
@@ -94,6 +105,8 @@ export interface FolkPanelData {
   rows: FolkRow[];
   /** NPC/POI P3: POI dat duoc (Ba Tu/Chu Sau/sap). */
   poiRows?: FolkPoiRow[];
+  /** P3 farm chan nuoi: chuong dat duoc (ga/vit/trau). */
+  farmRows?: FolkFarmRow[];
 }
 
 export interface ArmoryActions {
@@ -277,6 +290,8 @@ export class UIController {
   // (muc POI 183px > cua so list 129px o 844x390 nen hang cuoi bi day
   // ra khoi tam cuon). null = chua chon (tinh theo chieu cao luc mo).
   private folkPoiCollapsed: boolean | null = null;
+  /** P3 farm chan nuoi: muc chuong trong bang dan co dang gap khong. */
+  private folkFarmCollapsed: boolean | null = null;
   private rogueDialog: HTMLDialogElement;
   private pauseDialog: HTMLDialogElement;
   private gameOverDialog: HTMLDialogElement;
@@ -2179,7 +2194,7 @@ export class UIController {
   }
 
   /** GĐ3: bang dan lang (phim I) — 1 hang/dan, bam nut de giao/doi vai tro. */
-  openFolkDialog(getData: () => FolkPanelData, onAssign: (folkId: number, role: VillagerRole) => void, onClose: () => void, onPlace?: (folkId: number) => void, onPlacePoi?: (poi: PoiPlotKind) => void) {
+  openFolkDialog(getData: () => FolkPanelData, onAssign: (folkId: number, role: VillagerRole) => void, onClose: () => void, onPlace?: (folkId: number) => void, onPlacePoi?: (poi: PoiPlotKind) => void, onPlaceFarm?: (kind: FarmKind) => void) {
     // NPC/POI P3: dong goi y khi bam nut vai tro khoa / POI chua mo (tao 1 lan, nam ngoai #folkList).
     let folkHintEl = document.getElementById('folkLockHint') as HTMLParagraphElement | null;
     if (!folkHintEl) {
@@ -2320,6 +2335,52 @@ export class UIController {
               return;
             }
             onPlacePoi?.(p.poi);
+          });
+          prow.appendChild(pb);
+          sec.appendChild(prow);
+        }
+        list.appendChild(sec);
+      }
+      // P3 farm chan nuoi: muc chuong (ga/vit/trau) — cung mau hang POI.
+      if (data.farmRows?.length) {
+        if (this.folkFarmCollapsed === null) this.folkFarmCollapsed = window.innerHeight <= 500;
+        const collapsed = this.folkFarmCollapsed;
+        const sec = document.createElement('div');
+        sec.className = 'folk-poi-section' + (collapsed ? ' collapsed' : '');
+        const h = document.createElement('button');
+        h.type = 'button';
+        h.className = 'folk-poi-head';
+        h.textContent = `NÔNG TRẠI — CHUỒNG (${data.farmRows.length}) ${collapsed ? '▸' : '▾'}`;
+        h.title = collapsed ? 'Bấm để mở mục chuồng farm' : 'Bấm để gấp mục chuồng farm lại';
+        h.addEventListener('click', () => {
+          this.folkFarmCollapsed = !this.folkFarmCollapsed;
+          render();
+        });
+        sec.appendChild(h);
+        for (const p of data.farmRows) {
+          const prow = document.createElement('div');
+          prow.className = 'folk-poi-row';
+          const nm = document.createElement('div');
+          nm.className = 'folk-poi-name';
+          const b = document.createElement('b');
+          b.textContent = p.name;
+          const small = document.createElement('small');
+          small.textContent = p.status + (p.placeLabel ? ' · ' + p.placeLabel : '');
+          nm.appendChild(b);
+          nm.appendChild(small);
+          prow.appendChild(nm);
+          const pb = document.createElement('button');
+          pb.type = 'button';
+          pb.className = 'folk-place-btn' + (p.available ? '' : ' locked');
+          pb.textContent = p.available ? 'ĐẶT CHỖ' : '🔒 ĐẶT CHỖ';
+          pb.disabled = !onPlaceFarm;
+          pb.title = p.available ? 'Mở chế độ đặt chuồng trong sân làng (chỉ ban ngày)' : (p.hint ?? 'Chưa mở');
+          pb.addEventListener('click', () => {
+            if (!p.available) {
+              if (p.hint) setFolkHint(p.hint);
+              return;
+            }
+            onPlaceFarm?.(p.kind);
           });
           prow.appendChild(pb);
           sec.appendChild(prow);

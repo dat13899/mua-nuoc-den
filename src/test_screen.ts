@@ -12,7 +12,8 @@ import {
 import { ZombieType } from './types';
 import type { VillagerRole, EliteAffix, BossVariant, SentryTurret } from './types';
 import type { CampfireProp } from './depth_renderer';
-import { footShadow } from './sprite_kit';
+import { blit, footShadow } from './sprite_kit';
+import { bakePenGa, bakePenVit, bakePenTrau } from './farm_sprites';
 import * as VP from './village_props';
 import * as PS from './plant_sprites';
 import * as BS from './boat_sprites';
@@ -298,6 +299,10 @@ function buildCatalog(): TestItem[] {
   out.push(item('poi_giat', 'poi', 'Giặt giũ', 64, 64, POI_FRAMES, poiRowDraw('WASH')));
   out.push(item('poi_tho_den', 'poi', 'Thợ đèn (tại chỗ)', 64, 64, POI_FRAMES, poiRowDraw('LAMPWRIGHT')));
   out.push(item('poi_buon_ban', 'poi', 'Buôn bán (tại sạp)', 64, 64, POI_FRAMES, poiRowDraw('VENDOR')));
+  // P3 farm chan nuoi: 3 chuong farm (sprite da bake, 96x96 = 1 o grid).
+  out.push(item('poi_chuong_ga', 'poi', 'Chuồng gà (farm)', 96, 96, ['idle'], (_a, ctx, x, y) => { blit(ctx, bakePenGa(), x, y, false, 1); }));
+  out.push(item('poi_chuong_vit', 'poi', 'Chuồng vịt (farm)', 96, 96, ['idle'], (_a, ctx, x, y) => { blit(ctx, bakePenVit(), x, y, false, 1); }));
+  out.push(item('poi_chuong_trau', 'poi', 'Chuồng trâu (farm)', 96, 96, ['idle'], (_a, ctx, x, y) => { blit(ctx, bakePenTrau(), x, y, false, 1); }));
   out.push(item('poi_lo_gom', 'poi', 'Lò gốm', 64, 64, ['idle'], (_a, ctx, x, y, _f, t) => { VP.drawKiln(ctx, x, y, true, t); }));
   out.push(item('poi_vuon_thuoc', 'poi', 'Vườn thuốc', 64, 48, ['idle'], (_a, ctx, x, y) => { VP.drawHerbGarden(ctx, x, y, true, false); }));
   out.push(item('poi_ruong_muoi', 'poi', 'Ruộng muối', 96, 48, ['idle'], (_a, ctx, x, y) => { VP.drawSaltField(ctx, x, y, 3); }));
