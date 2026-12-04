@@ -183,6 +183,38 @@ export class InputManager {
     this.clickRequested = false;
   }
 
+  /** Man test: phim bam trong luc test (G/N/Esc...) khong ro ra gameplay khi dong. */
+  clearPendingRequests(): void {
+    this.isMouseDown = false;
+    this.weaponSwitchRequested = null;
+    this.weaponCycleRequested = 0;
+    this.reloadRequested = false;
+    this.dashRequested = false;
+    this.ultimateRequested = false;
+    this.mineRequested = false;
+    this.turretRequested = false;
+    this.grenadeRequested = false;
+    this.rightClickRequested = false;
+    this.interactRequested = false;
+    this.executeRequested = false;
+    this.shopToggleRequested = false;
+    this.rogueToggleRequested = false;
+    this.pauseToggleRequested = false;
+    this.skipIntermissionRequested = false;
+    this.controlsToggleRequested = false;
+    this.buildToggleRequested = false;
+    this.folkToggleRequested = false;
+    this.drinkRequested = false;
+    this.hookRequested = false;
+    this.torchRequested = false;
+    this.dogRequested = false;
+    this.mapRequested = false;
+    this.markRequested = false;
+    this.promptCycleRequested = false;
+    this.skillRequested = -1;
+    this.clickRequested = false;
+  }
+
   /** H5: hotbar DOM bam chuot — dat co giong nhu phim da bam. */
   requestBuildToggle(): void { this.buildToggleRequested = true; }
   requestShopToggle(): void { this.shopToggleRequested = true; }
