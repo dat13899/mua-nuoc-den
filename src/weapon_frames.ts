@@ -5,8 +5,8 @@
 // (nguong XP, bang nhanh A/B/C x tier Lv2-Lv5 — 144 pick).
 //
 // QUY UOC ID: frame id la id MOI ngan gon (giong sim phase 0: LUC, HOA_CAI,
-// ... SAN, TIA, LUC_DOI, NO), map 1:1 voi id sung cu qua FRAME_TO_WEAPON
-// (8 sung $: WeaponType) va ROGUE_GUN_TO_FRAME (4 sung Hon: RogueGunId).
+// ... SAN, TIA, LUC_DOI, NO, COI, VOI), map 1:1 voi id sung cu qua FRAME_TO_WEAPON
+// (8 sung $: WeaponType) va ROGUE_GUN_TO_FRAME (6 sung Hon: RogueGunId).
 // Luu save chi luu id khung (unlockedFrames) + id pick (picks) — khong luu so.
 //
 // NGU NGHIA EFFECT (phase 2 implement theo dung luat nay):
@@ -56,6 +56,8 @@ export const FRAME_DAMAGE_KIND: Record<WeaponFrameId, Exclude<AdaptKind, 'NONE'>
   TIA: 'LEAD',
   LUC_DOI: 'LEAD',
   NO: 'LEAD',
+  COI: 'BLAST',
+  VOI: 'LEAD',
 };
 export function frameDamageKind(id: WeaponFrameId): Exclude<AdaptKind, 'NONE'> {
   return FRAME_DAMAGE_KIND[id];
@@ -132,6 +134,9 @@ export type FrameEffect =
   | { kind: 'chainVortex' }
   | { kind: 'wetMult'; value: number }
   | { kind: 'wetChain' }
+  /** Y tuong 3: Voi Rong — dan nuoc lam uot lau hon (giay, last-wins;
+   *  mac dinh 6s khi khong co pick nay). */
+  | { kind: 'wetDuration'; seconds: number }
   | { kind: 'everyNthShot'; every?: number; value?: number }
   | { kind: 'chargedSplash' }
   | { kind: 'chargedShot'; chargeSec?: number; value?: number }
@@ -198,6 +203,8 @@ export const FRAME_TO_WEAPON: Record<WeaponFrameId, WeaponType> = {
   TIA: WeaponType.ROGUE_RIFLE,
   LUC_DOI: WeaponType.ROGUE_DUAL,
   NO: WeaponType.ROGUE_CROSSBOW,
+  COI: WeaponType.ROGUE_MORTAR,
+  VOI: WeaponType.ROGUE_WATER_CANNON,
 };
 
 /** Sung Hon cu -> khung moi (migration v3->v4). Nguoc lai: FRAME_TO_ROGUE_GUN. */
@@ -206,20 +213,24 @@ export const ROGUE_GUN_TO_FRAME: Record<RogueGunId, WeaponFrameId> = {
   SUNG_TRUONG: 'TIA',
   LUC_DOI: 'LUC_DOI',
   NO_LIEN_THANH: 'NO',
+  SUNG_COI: 'COI',
+  VOI_RONG: 'VOI',
 };
 export const FRAME_TO_ROGUE_GUN: Partial<Record<WeaponFrameId, RogueGunId>> = {
   SAN: 'SUNG_SAN',
   TIA: 'SUNG_TRUONG',
   LUC_DOI: 'LUC_DOI',
   NO: 'NO_LIEN_THANH',
+  COI: 'SUNG_COI',
+  VOI: 'VOI_RONG',
 };
 
 export const WEAPON_FRAME_IDS: readonly WeaponFrameId[] = [
   'LUC', 'HOA_CAI', 'TRUONG', 'M79', 'PHUN_DAU', 'SET', 'BAN_CA', 'SUNG_MAY',
-  'SAN', 'TIA', 'LUC_DOI', 'NO',
+  'SAN', 'TIA', 'LUC_DOI', 'NO', 'COI', 'VOI',
 ];
-/** 8 khung $ luon co trong pool draft; 4 khung Hon chi khi da mo. */
-export const SOUL_FRAME_IDS: readonly WeaponFrameId[] = ['SAN', 'TIA', 'LUC_DOI', 'NO'];
+/** 8 khung $ luon co trong pool draft; 6 khung Hon chi khi da mo. */
+export const SOUL_FRAME_IDS: readonly WeaponFrameId[] = ['SAN', 'TIA', 'LUC_DOI', 'NO', 'COI', 'VOI'];
 export function isSoulFrame(id: WeaponFrameId): boolean {
   return (SOUL_FRAME_IDS as readonly string[]).includes(id);
 }
@@ -265,7 +276,7 @@ function makeFrame(
   };
 }
 
-// ------------------------------------------------------------------ 12 khung
+// ------------------------------------------------------------------ 14 khung
 // Label tieng Viet sao y spec sim0. Chi so Lv.1 KHONG ghi o day — lay tu
 // WEAPON_DEFINITIONS qua makeFrame (doi so goc o weapons.ts tu dong doi Lv.1).
 export const WEAPON_FRAMES: Record<WeaponFrameId, WeaponFrameDef> = {
@@ -516,6 +527,52 @@ export const WEAPON_FRAMES: Record<WeaponFrameId, WeaponFrameDef> = {
       ['Tên xuyên +1 con nữa', [{ kind: 'pierce', value: 1 }]],
       ['Tên xuyên không giảm dmg', [{ kind: 'pierceNoFalloff' }]],
       ['THỨC TỈNH Tên xuyên 3 + tên phụ', [{ kind: 'pierce', value: 1 }, { kind: 'extraShots', chance: 1, count: 1 }]],
+    ],
+  }, { infiniteAmmo: true }),
+  /** Y tuong 3 (2026-12-05): 2 khung Hon moi. COI — Sung Coi Dong: dan no
+   *  vong cung, cham nhung no to (R320). Ti le DPS Lv5/Lv1 (p5 §3):
+   *  A 1,50 / B 1,88 / C 1,97 — deu trong [0,9; 2,91]. VOI — Voi Rong:
+   *  phun nuoc lam uot, dmg thap co y (150 DPS don): A 1,00 / B 1,20 /
+   *  C 2,45. Gia tri cua Voi la uot + hat vang (mo combo Set x1,5-2,5),
+   *  khong phai DPS truc tiep. */
+  COI: makeFrame('COI', {
+    A: [
+      ['Nổ rộng +25%', [{ kind: 'multAoeRadius', value: 1.25 }]],
+      ['Dmg nổ +20%', [{ kind: 'multDmg', value: 1.2 }]],
+      ['Nổ rộng +25% nữa', [{ kind: 'multAoeRadius', value: 1.25 }]],
+      ['THỨC TỈNH Nổ rộng +30% + dmg +25%', [{ kind: 'multAoeRadius', value: 1.3 }, { kind: 'multDmg', value: 1.25 }]],
+    ],
+    B: [
+      ['25% phát bắn thêm 1 quả đạn', [{ kind: 'extraShots', chance: 0.25, count: 1 }]],
+      ['50% phát bắn thêm 1 quả đạn', [{ kind: 'extraShots', chance: 0.5, count: 1 }]],
+      ['Luôn 2 quả, tốc bắn −10%', [{ kind: 'extraShots', chance: 1, count: 1 }, { kind: 'multFireRate', value: 0.9 }]],
+      ['THỨC TỈNH Luôn 2 quả + nổ rộng +20%', [{ kind: 'extraShots', chance: 1, count: 1 }, { kind: 'multAoeRadius', value: 1.2 }]],
+    ],
+    C: [
+      ['Thay đạn nhanh 25%', [{ kind: 'multReload', value: 0.75 }]],
+      ['Băng đạn 2→3', [{ kind: 'addMagazine', value: 1 }]],
+      ['Tốc bắn +20%', [{ kind: 'multFireRate', value: 1.2 }]],
+      ['THỨC TỈNH Băng 4 + thay đạn nhanh + dmg +15%', [{ kind: 'setMagazine', value: 4 }, { kind: 'multReload', value: 0.85 }, { kind: 'multDmg', value: 1.15 }]],
+    ],
+  }),
+  VOI: makeFrame('VOI', {
+    A: [
+      ['Ướt lâu hơn: 10s', [{ kind: 'wetDuration', seconds: 10 }]],
+      ['Hất văng +50%', [{ kind: 'knockback', value: 1.5 }]],
+      ['Ướt 12s + hất văng cả quái đang chạy', [{ kind: 'wetDuration', seconds: 12 }, { kind: 'knockbackAppliesTo', target: 'runner' }]],
+      ['THỨC TỈNH Ướt 15s + hất văng cả Tank', [{ kind: 'wetDuration', seconds: 15 }, { kind: 'knockbackAppliesTo', target: 'tank' }]],
+    ],
+    B: [
+      ['Tia nước xuyên +1 con', [{ kind: 'pierce', value: 1 }]],
+      ['Tia nước xuyên +1 con nữa', [{ kind: 'pierce', value: 1 }]],
+      ['Tia nước xuyên +1 con nữa', [{ kind: 'pierce', value: 1 }]],
+      ['THỨC TỈNH Xuyên +2 + dmg +20%', [{ kind: 'pierce', value: 2 }, { kind: 'multDmg', value: 1.2 }]],
+    ],
+    C: [
+      ['Tốc bắn +25%', [{ kind: 'multFireRate', value: 1.25 }]],
+      ['Dmg +25%', [{ kind: 'multDmg', value: 1.25 }]],
+      ['Băng đạn 60→100', [{ kind: 'setMagazine', value: 100 }]],
+      ['THỨC TỈNH Tốc bắn +30% + dmg +20% + không kẹt nòng', [{ kind: 'multFireRate', value: 1.3 }, { kind: 'multDmg', value: 1.2 }, { kind: 'noJam' }]],
     ],
   }, { infiniteAmmo: true }),
 };

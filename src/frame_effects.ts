@@ -43,6 +43,10 @@ export const WEAPON_ORDER: readonly WeaponType[] = [
   WeaponType.ROGUE_RIFLE,
   WeaponType.ROGUE_DUAL,
   WeaponType.ROGUE_CROSSBOW,
+  /** Y tuong 3: them CUOI mang de NO giu index 11 (nhieu check + save
+   *  phu thuoc thu tu nay — xem check_weapon_c_p2.ts). */
+  WeaponType.ROGUE_MORTAR,
+  WeaponType.ROGUE_WATER_CANNON,
 ];
 
 /** Sung cu -> khung moi (dao cua FRAME_TO_WEAPON). */
@@ -62,7 +66,7 @@ export function weaponIndexForFrame(frameId: WeaponFrameId): number {
 /** Nhanh crowd — manh vs bay, yeu vs boss (sim0 §2, bang TTK boss dem 10:
  *  Truong A 52,9s vs C 22,7s; Set A 65,1s vs C 33,7s; No C 37,9s vs B
  *  23,3s). UI len cap ghi ro canh bao tren 3 la nay. */
-export const CROWD_BRANCHES: ReadonlySet<string> = new Set(['TRUONG-A', 'SET-A', 'NO-C']);
+export const CROWD_BRANCHES: ReadonlySet<string> = new Set(['TRUONG-A', 'SET-A', 'NO-C', 'COI-A', 'COI-B']);
 
 /** Ten nhanh ngan (theo spec sim0) de hien tom tat tren la draft. */
 export const BRANCH_THEMES: Record<WeaponFrameId, Record<WeaponFrameBranch, string>> = {
@@ -78,6 +82,8 @@ export const BRANCH_THEMES: Record<WeaponFrameId, Record<WeaponFrameBranch, stri
   TIA: { A: 'Hành quyết', B: 'Xuyên 2', C: 'Ngắm xa' },
   LUC_DOI: { A: 'Chạy bắn', B: 'Bắn đôi', C: 'Đạn nối' },
   NO: { A: 'Im lặng', B: 'Độc', C: 'Tên xuyên' },
+  COI: { A: 'Nổ Lớn', B: 'Đạn Chùm', C: 'Nạp Nhanh' },
+  VOI: { A: 'Xối Mạnh', B: 'Dòng Xoáy', C: 'Bơm Mạnh' },
 };
 
 export type DotElement = 'fire' | 'poison';
@@ -127,6 +133,9 @@ export interface FrameCombatStats {
   /** He so uot TONG (thay x1,5 goc). null = chua pick -> x1,5. */
   wetMult: number | null;
   wetChain: boolean;
+  /** Thoi gian uot (giay) khi dan nuoc trung dich — Voi Rong A.
+   *  null = mac dinh 6s. Last-wins nhu extraShots. */
+  wetDurationSec: number | null;
   everyNthShot: { every: number; value: number } | null;
   chargedSplash: boolean;
   chargedShot: { chargeSec: number; value: number } | null;
@@ -192,6 +201,7 @@ export function emptyFrameStats(): FrameCombatStats {
     chainVortex: false,
     wetMult: null,
     wetChain: false,
+    wetDurationSec: null,
     everyNthShot: null,
     chargedSplash: false,
     chargedShot: null,
@@ -342,6 +352,9 @@ function applyEffect(s: FrameCombatStats, e: FrameEffect): void {
       break;
     case 'wetChain':
       s.wetChain = true;
+      break;
+    case 'wetDuration':
+      s.wetDurationSec = e.seconds;
       break;
     case 'everyNthShot':
       s.everyNthShot = {
