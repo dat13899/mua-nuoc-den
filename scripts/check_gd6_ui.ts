@@ -38,7 +38,8 @@ must(css, /\.controls-panel \.controls-list li\s*\{[^}]*white-space:\s*nowrap/, 
   const panelBlock = html.slice(html.indexOf('id="controlsPanel"'), html.indexOf('</aside>', html.indexOf('id="controlsPanel"')));
   const rows = (panelBlock.match(/<li>/g) || []).length;
   // Audit2 2.13: them 1 hang Shift+B mo khoa -> 26 hang.
-  assert.equal(rows, 26, `4.11: bang phim tat phai co 26 hang (moi phim 1 hang), duoc ${rows}`);
+  // Y tuong 6: them 1 hang Shift+Y sai Muc tan cong -> 27 hang.
+  assert.equal(rows, 27, `4.11: bang phim tat phai co 27 hang (moi phim 1 hang), duoc ${rows}`);
   assert.ok(!panelBlock.includes(' · <kbd>'), '4.11: khong duoc gop nhieu phim vao 1 hang bang dau ·');
 }
 
