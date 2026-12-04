@@ -51,7 +51,7 @@ import { pickRandomPerks, applyPerkToPlayer } from './perks';
 import {
   ADAPT_KIND_LABEL, AMMO_COMMON_PACK, AMMO_COMMON_PRICE, AMMO_DROP_COUNT, FORGE_AMMO_BATCH,
   FRAME_DROP_FULL_AMMO, FRAME_DROP_XP, addFrameKillXp, applyBranchPick, canLevelUp, createOwnedFrame, draftPool, drawDraft,
-  findOwnedFrame, frameDamageKind, getFrame, getPick, MAX_FRAMES_CARRIED,
+  findOwnedFrame, frameDamageKind, getFrame, getPick, MAX_FRAMES_CARRIED, xpForLevel,
 } from './weapon_frames';
 import { BRANCH_THEMES, CROWD_BRANCHES, frameBaseLine, WEAPON_TO_FRAME, weaponIndexForFrame } from './frame_effects';
 import type { FrameCombatStats } from './frame_effects';
@@ -120,7 +120,7 @@ import {
   FARM_FISH_IDS,
   type FarmDawnLog,
 } from './farm';
-import { bakeBepNau, bakeCropKhoai, bakeCropOt, bakeCropRau, bakeCropRice, bakeFieldEmpty, bakeIconAlert, bakeIconEgg, bakeIconSmoke, bakeIconWater, bakePenGa, bakePenTrau, bakePenVit, bakeFishCaLoc, bakeFishCaRo, bakeFishCaTra, bakeFishCaTre, bakeIconFeed, bakePond, pondFishOffset } from './farm_sprites';
+import { bakeBepNau, bakeCropBi, bakeCropKhoai, bakeCropOt, bakeCropRau, bakeCropRice, bakeFieldEmpty, bakeIconAlert, bakeIconEgg, bakeIconSmoke, bakeIconWater, bakePenGa, bakePenTrau, bakePenVit, bakeFishCaLoc, bakeFishCaRo, bakeFishCaTra, bakeFishCaTre, bakeIconFeed, bakePond, pondFishOffset } from './farm_sprites';
 import { DayCycle } from './day_cycle';
 import { ShadowPass } from './shadows';
 import { DELTA_MAP, JOURNAL_PAGES, DeltaPoi } from './delta_world';
@@ -214,7 +214,7 @@ import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
 import { placeVillagers, updateVillagers, drawPerson, drawPersonReflection, drawKidSprite, drawMilitiaSprite, makeLook, newVillager, setCrowdSheet, type Villager, type Door, type Job } from './villagers';
 import { rollRequests, UNLOCK_QUEST_DEFS, nextUnlockId, unlockQuestReady, FARM_QUEST_DEFS, nextFarmId, farmQuestReady, type UnlockQuestCtx, type VillageRequest, type RequestKind } from './requests';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
-import { gatherMarket, renderMarketBoat, renderMarketBoatReflection, MARKET_GOODS, type MarketBoat } from './market';
+import { gatherMarket, gatherMerchantBoat, isMerchantNight, renderMarketBoat, renderMarketBoatReflection, MARKET_GOODS, type MarketBoat } from './market';
 // P3 farm chan nuoi: logic chuong (farm_livestock.ts). Logic thuan farm.ts
 // + sprite chuong da gop vao import farm/farm_sprites o tren (1 import/moi module).
 import {
@@ -558,6 +558,9 @@ export class Game {
   private morningFish: MarketBoat[] = [];
   /** Chợ phiên đêm rằm ở bến: đêm TRANG_RAM ghe chợ neo ở bến bán đồ hiếm giá gấp đôi, hết đêm là đi */
   private nightMarketNight = -1;
+  /** IDEA-MERCHANT — dem thuong nhan lang thang ghe ben gan nhat (dem %3);
+   *  -1 = dem nay khong co. Ghe roi di luc sang (dawnRebuild thay market). */
+  private merchantNight = -1;
   /** Chợ phiên buổi sáng: ngày (nightNumber + 1) chẵn thì chợ nổi buổi sáng có thêm 2 ghe hàng hiếm */
   private morningFairDay = -1;
   /** Ma lai: flying heads that hunt after midnight */
@@ -2124,6 +2127,19 @@ export class Game {
         this.nightMarketNight = this.nightNumber;
         if (this.market.length) this.ui.showEventBanner('🌕 Chợ phiên đêm rằm họp ở bến! Ghe chợ neo lại bán đồ hiếm — bùa, đồ chế súng, đạn — mà giá gấp đôi ngày thường. Hết đêm là ghe đi.', 6000);
       }
+      // IDEA-MERCHANT — thuong nhan lang thang: dem chia het cho 3, ghe
+      // rieng neo gan ben (khong chen vao hang ghe cho ram), ban hang hiem
+      // chi dem nay, sang ra ghe di (dawnRebuild thay market bang cho sang).
+      if (isMerchantNight(this.nightNumber)) {
+        const pier = delta.layout.boardwalks[0];
+        const anchor = pier ? { x: pier.x + pier.w / 2, y: pier.y + pier.h / 2 } : delta.village;
+        const boat = gatherMerchantBoat(anchor, (x, y) => delta.depthAt(x, y) > 0.08, delta.worldW, delta.worldH, this.market);
+        if (boat) {
+          this.market.push(boat);
+          this.merchantNight = this.nightNumber;
+          this.ui.showEventBanner('🛶 Thương hồ Chú Tư ghé bến! Ghe neo lại bán hàng hiếm — đá mài khung, hạt giống bí đỏ, thuốc tiên, đồ chế chọn sẵn — chỉ đêm nay, sáng ra ghe đi.', 6000);
+        }
+      }
       if (this.nightOmens.event === 'TRANG_RAM') {
         // Đêm hát bội ở sân làng: gánh hát dựng sân khấu gần sân làng, ra ngồi coi thì cả làng bớt sợ, dân quân đêm đó bắn mạnh hơn
         this.operaNight = this.nightNumber;
@@ -2323,6 +2339,11 @@ export class Game {
     // Vong 11 — cai thien A: dem ram co dua ghe ngo thi bao tu luc gieo diem, de kip ra ben dat cuoc truoc toi
     if (crossed(0.4) && this.nightOmens.foreEvent === 'TRANG_RAM') {
       this.ui.showEventBanner('🌕 Đêm nay trăng rằm, làng mình đua ghe ngo với xóm bên! Chiều tối ghé bến đặt cược $20 — ghe làng thắng thì được $50.', 6000);
+    }
+    // IDEA-MERCHANT — bao truoc buoi chieu: dem nay (nightNumber + 1, chua
+    // tang o hoang hon) thuong nhan ghe ben, de nguoi choi kip chuan bi $/Hon.
+    if (crossed(0.4) && isMerchantNight(this.nightNumber + 1)) {
+      this.ui.showEventBanner('🛶 Nghe nói đêm nay có thương hồ ghé bến bán hàng hiếm — đá mài khung, hạt giống bí đỏ, thuốc tiên. Chuẩn bị tiền với Hồn đi, sáng ra ghe đi mất.', 6000);
     }
     if (crossed(0.4) && (this.nightOmens.foreEvent === 'TRANG_MAU' || this.nightOmens.foreEvent === 'TRIEU_CUONG')) {
       this.crows = [];
@@ -3090,6 +3111,8 @@ export class Game {
         this.pearlFed = 0;
       }
       if (this.nightMarketNight === this.nightNumber && this.market.length) this.ui.showEventBanner('🌕 Ghe chợ phiên rằm rời bến khi trời hửng sáng. Hẹn trăng rằm sau.', 4000);
+      // IDEA-MERCHANT — thuong nhan roi di luc sang (truoc khi cho sang thay market).
+      if (this.merchantNight === this.nightNumber && this.market.some((b) => b.kind === 'THUONG_NHAN')) this.ui.showEventBanner('🛶 Thương hồ Chú Tư nhổ neo đi khi trời hửng sáng. Hẹn đêm chia hết cho 3 sau.', 4000);
       // Chợ phiên buổi sáng: cứ ngày chẵn (ngày 2, 4, 6...) chợ nổi có thêm 2 ghe hàng hiếm, hết buổi sáng là hết
       const fairDay = (this.nightNumber + 1) % 2 === 0;
       // Vong 6 — cho noi buoi sang: 2 ghe ca tuoi neo gan dau cau ben, ban ca tuoi $5
@@ -3311,7 +3334,7 @@ export class Game {
     // Vong 22 — cai thien B: dong ho hien trang thai thuy trieu (rong/len/lon/rut)
     const td = this.terrain.delta;
     const tideLabel = !td ? '' : td.tide < 0.25 ? ' · NƯỚC RÒNG' : td.tide > 0.75 ? ' · NƯỚC LỚN' : this.dayCycle.time01 > 0.25 && this.dayCycle.time01 < 0.75 ? ' · NƯỚC ĐANG LÊN' : ' · NƯỚC ĐANG RÚT';
-    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}${this.silkShirt ? ' · ÁO TƠ' : ''}${cricketLabel}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}${tugLabel}${jumpLabel}${marblesLabel}${sackLabel}${tuSacLabel}${oaqLabel}${loCoLabel}${moCauLabel}${spinTopLabel}${chuyenLabel}${blindGoatLabel}${hideSeekLabel}${cuopCoLabel}${rongRanLabel}${choiULabel}${nemConLabel}${caKheoLabel}${cockLabel}${horseLabel}${swimLabel}${critterLabels}${scrapLabel}${marketLabel}${vendorLabel}${produceLabel}`) + (this.endless ? ` · ${this.season === 'KHO' ? 'KHÔ' : this.season === 'LU' ? 'LŨ' : 'BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '') + (this.village.charms.length ? ' · BÙA ×' + this.village.charms.length : '') + (this.granary && this.granary.rice > 0 ? ' · KHO ' + this.granary.rice + ' LON' : '');
+    this.ui.clockLabel = (night ? `ĐÊM ${Math.max(1, this.nightNumber)}${omenLabel}${calmLabel}${drumLabel}${this.operaNight === this.nightNumber ? ' · HÁT BỘI' : ''}${this.lionNight === this.nightNumber ? ' · MÚA LÂN · RỐI NƯỚC' : ''}${this.songBoat ? ' · ĐỜN CA' : ''}${this.raceBetNight === this.nightNumber ? ' · ĐUA GHE NGO' : ''}${this.cheVendor ? ' · GÁNH CHÈ' : ''}${this.keoVendor ? ' · KẸO KÉO' : ''}${this.starBlessNight === this.nightNumber ? ' · CÚNG SAO' : ''}${khaiLabel}${this.taoBlessNight === this.nightNumber ? ' · ÔNG TÁO PHÙ HỘ' : ''}${this.caOngNight === this.nightNumber ? ' · CÁ ÔNG' : ''}${this.feastNight === this.nightNumber ? (this.ghostKingNight === this.nightNumber ? ' · HỘI MA · VUA HỘI MA' : ' · HỘI MA') : ''}${this.firecrackers > 0 ? ` · PHÁO ×${this.firecrackers}` : ''}${this.merchantNight === this.nightNumber ? ' · THƯƠNG NHÂN' : ''}${this.silkShirt ? ' · ÁO TƠ' : ''}${cricketLabel}` : `NGÀY ${this.nightNumber + 1}${this.nightNumber === this.weddingDay ? ' · ĐÁM CƯỚI' : ''}${this.endless && (this.nightNumber + 1) % 10 === 0 ? ' · HỘI MA MAI' : ''}${feastLabel}${khaiLabel}${this.raceBetNight === this.nightNumber + 1 ? ' · ĐUA GHE NGO' : ''}${this.nightNumber % 7 === 2 ? ' · THẦY LANG GHÉ' : ''}${(this.nightNumber + 1) % 7 === 0 ? ' · ÔNG TÁO' : ''}${this.villageDikeBuilt ? ' · ĐÊ BAO' : this.villageDike > 0 ? ` · ĐÊ BAO ${this.villageDike}/8` : ''}${tugLabel}${jumpLabel}${marblesLabel}${sackLabel}${tuSacLabel}${oaqLabel}${loCoLabel}${moCauLabel}${spinTopLabel}${chuyenLabel}${blindGoatLabel}${hideSeekLabel}${cuopCoLabel}${rongRanLabel}${choiULabel}${nemConLabel}${caKheoLabel}${cockLabel}${horseLabel}${swimLabel}${critterLabels}${scrapLabel}${marketLabel}${vendorLabel}${produceLabel}`) + (this.endless ? ` · ${this.season === 'KHO' ? 'KHÔ' : this.season === 'LU' ? 'LŨ' : 'BÃO'} · ĐỔI MÙA SAU ${seasonLeft} ĐÊM` : '') + tideLabel + (this.sickHouses.size ? ` · ỐM ×${this.sickHouses.size}` : '') + (this.sandbarSpots.length > 0 ? ' · CỒN CÁT' : '') + (this.village.charms.length ? ' · BÙA ×' + this.village.charms.length : '') + (this.granary && this.granary.rice > 0 ? ' · KHO ' + this.granary.rice + ' LON' : '');
     // Pass HUD: dai su kien rut gon theo clock_label.ts (toi da 3 su kien +
     // nhan trang thai rut gon, vua 2 dong trong khung 360px); danh sach day du
     // xem o man tam dung (clockLabelFull).
@@ -5914,6 +5937,7 @@ export class Game {
     this.sickDay = -1;
     this.waterDay = -1;
     this.nightMarketNight = -1;
+    this.merchantNight = -1;
     this.morningFairDay = -1;
     this.ferryTrip = null;
     this.ferryTripDay = -1;
@@ -8384,6 +8408,10 @@ export class Game {
    *  farm.unlocks tho (chi co buoc da xong). */
   private farmUnlocksOpen(): FarmUnlockId[] {
     const out = [...(this.farmData().unlocks ?? [])];
+    // IDEA-MERCHANT — hat bi do mo qua co biUnlocked (khong qua quest N):
+    // them 'NBI' luc chay de cropUnlocked('BI') thay, khong luu vao unlocks
+    // (normalizeFarmSave loc unlocks theo FARM_UNLOCK_IDS).
+    if (this.farmData().biUnlocked && !out.includes('NBI')) out.push('NBI');
     const a = this.activeFarmQuest();
     if (a?.farmUnlockId && !out.includes(a.farmUnlockId)) out.push(a.farmUnlockId);
     return out;
@@ -8438,6 +8466,9 @@ export class Game {
       case 'N7': return 'Thêm loài cá — đào được ao 2 + nuôi cá tra, cá trê';
       case 'N8': return 'Cá lóc đồng — đào được ao 3 + nuôi cá lóc + mở Cá kho ớt hiểm, Cá kho nghệ, Canh chua cá đồng';
       case 'N9': return 'Trang trại đủ đầy — mở thêm 2 ô ruộng (tổng 8) + công thức Cơm gà';
+      // IDEA-MERCHANT — NBI khong phai quest (mo qua mua hat o thuong nhan),
+      // chi de switch du exhaustive theo FarmUnlockId.
+      case 'NBI': return 'Hạt giống bí đỏ — trồng được BÍ ĐỎ (mua ở thương nhân lang thang)';
     }
   }
 
@@ -9108,6 +9139,8 @@ export class Game {
     if (crop === 'LUA') return bakeCropRice(stage);
     if (crop === 'RAU') return bakeCropRau(stage);
     if (crop === 'CU') return bakeCropKhoai(stage);
+    // IDEA-MERCHANT — BI (bi do, hat giong hiem chi mua o thuong nhan).
+    if (crop === 'BI') return bakeCropBi(stage);
     return bakeCropOt(stage);
   }
   /** O ruong gan nhat trong tam E (80 world), null neu khong co. */
@@ -9190,21 +9223,23 @@ export class Game {
     return true;
   }
 
-  /** Menu chon 1 trong 4 cay gieo (tai dung dialog draft vuong C — khong them UI moi).
+  /** Menu chon 1 trong 5 cay gieo (tai dung dialog draft vuong C — khong them UI moi).
    *  Cay chua mo van hien, kem canh bao quest, bam vao chi bao khoa. */
   private openSowMenu(plot: FarmPlot): void {
     const unlocks = this.farmUnlocksOpen();
-    const cards = (['LUA', 'RAU', 'CU', 'OT'] as FarmCropId[]).map((crop) => {
+    const cards = (['LUA', 'RAU', 'CU', 'OT', 'BI'] as FarmCropId[]).map((crop) => {
       const def = CROP_DEFS[crop];
       const open = cropUnlocked(crop, unlocks);
-      const yieldLabel = def.yieldKey === 'GAO' ? '4 lon gạo' : def.yieldKey === 'RAU' ? '3 bó rau' : def.yieldKey === 'CU' ? '3 củ' : '4 trái ớt';
+      const yieldLabel = def.yieldKey === 'GAO' ? '4 lon gạo' : def.yieldKey === 'RAU' ? '3 bó rau' : def.yieldKey === 'CU' ? '3 củ' : def.yieldKey === 'BI' ? '2 trái bí' : '4 trái ớt';
+      // IDEA-MERCHANT — BI khong mo qua quest N ma qua mua hat o thuong nhan.
+      const lockWarn = crop === 'BI' ? 'Chưa mở — mua hạt giống ở thương nhân lang thang (đêm chia hết cho 3)' : `Chưa mở — làm quest ${cropUnlockQuest(crop)} để mở`;
       return {
         id: crop,
-        icon: crop === 'LUA' ? '🌾' : crop === 'RAU' ? '🥬' : crop === 'CU' ? '🍠' : '🌶️',
+        icon: crop === 'LUA' ? '🌾' : crop === 'RAU' ? '🥬' : crop === 'CU' ? '🍠' : crop === 'BI' ? '🎃' : '🌶️',
         tag: `${def.days} ngày · ${def.needsWater ? 'cần tưới 1 lần/ngày' : 'không cần tưới'}`,
         name: def.name,
         description: `Chín sau ${def.days} ngày, thu ${yieldLabel} vào kho làng. Gieo miễn phí (giống để từ vụ trước).`,
-        warn: open ? undefined : `Chưa mở — làm quest ${cropUnlockQuest(crop)} để mở`,
+        warn: open ? undefined : lockWarn,
       };
     });
     this.ui.openFramePickDialog(
@@ -9212,7 +9247,11 @@ export class Game {
       (id) => {
         const crop = id as FarmCropId;
         if (!cropUnlocked(crop, this.farmUnlocksOpen())) {
-          this.particles.spawnFloatingText(`Chưa mở ${CROP_DEFS[crop].name} — làm quest ${cropUnlockQuest(crop)} để mở`, this.player.x, this.player.y - 40, '#f87171', 12);
+          // IDEA-MERCHANT — BI mo qua mua hat o thuong nhan, khong phai quest.
+          const msg = crop === 'BI'
+            ? `Chưa mở ${CROP_DEFS[crop].name} — mua hạt giống ở thương nhân lang thang (đêm chia hết cho 3)`
+            : `Chưa mở ${CROP_DEFS[crop].name} — làm quest ${cropUnlockQuest(crop)} để mở`;
+          this.particles.spawnFloatingText(msg, this.player.x, this.player.y - 40, '#f87171', 12);
           return;
         }
         const cur = this.farmData();
@@ -11965,6 +12004,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         this.openFarmSeedMenu(mb);
         return true;
       }
+      // IDEA-MERCHANT — ghe thuong nhan: mo menu hang hiem, khong ban le.
+      if (mb.kind === 'THUONG_NHAN') {
+        this.openMerchantMenu(mb);
+        return true;
+      }
       const price = this.nightMarketNight === this.nightNumber ? good.price * 2 : this.festival === 'CHO_HOA' ? Math.ceil(good.price / 2) : good.price;
       if (p.cash < price) {
         this.particles.spawnFloatingText(`Không đủ $${price}`, mb.x, mb.y - 80, '#f87171', 12);
@@ -13574,6 +13618,159 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         if (this.state === GameState.PAUSED) {
           this.state = GameState.PLAYING;
           this.updateMusicState();
+        }
+      },
+    );
+  }
+
+  /** IDEA-MERCHANT — menu hang hiem cua thuong nhan lang thang (tai dung
+   *  openFarmChoiceDialog nhu ghe ca giong, khong them UI moi).
+   *  Gia chot (xem bao cao can bang): da mai 100 Hon / hat bi $250 (1 lan,
+   *  vinh vien) / do che chon san $150 / thuoc tien $80 / hop dan $55 /
+   *  phao dai x3 $30. Khong tao tien: tat ca chi TIEU $/Hon, khong ban
+   *  lai; thu nhap farm ~$141/ngay nen $250-$550 can de danh 2-4 ngay. */
+  private openMerchantMenu(mb: MarketBoat): void {
+    if (this.state !== GameState.PLAYING) return;
+    this.state = GameState.PAUSED;
+    this.input.clearAll();
+    this.sound.setMusicIntensity('CALM');
+    const WHETSTONE_HON = 100;
+    // Do che (mirror giveAttachment — chi 3 mon nay ton tai trong game).
+    const attachments: { id: 'SILENCER' | 'BAYONET' | 'LAMP'; name: string }[] = [
+      { id: 'SILENCER', name: 'Ống tre giảm thanh (bắn không đánh động)' },
+      { id: 'BAYONET', name: 'Lưỡi lê (lướt qua là đâm)' },
+      { id: 'LAMP', name: 'Đèn pin buộc nòng (đỡ sợ ban đêm)' },
+    ];
+    this.ui.openFarmChoiceDialog(
+      'GHE CHÚ TƯ THƯƠNG HỒ',
+      `Hàng hiếm chỉ bán đêm nay — sáng ra ghe đi. Đang có $${this.player.cash} · ${this.meta.data.meta.hon} Hồn (Hồn giữ 100% qua các lần chơi).`,
+      () => {
+        const rows: FarmChoiceRow[] = [];
+        const honNow = () => this.meta.data.meta.hon;
+        // Da mai khung: +50 XP cho 1 khung da co (duoi Lv.5) — catch-up x2
+        // duoi Lv.3 nen chi cong 25 kill, tu Lv.3 cong 50 kill (addFrameKillXp
+        // tu nhan doi). Du nguong thi xep hang len cap nhu ha quai thuong.
+        for (const owned of this.player.runFrames.ownedFrames) {
+          if (owned.level >= 5) continue;
+          const def = getFrame(owned.frameId);
+          const need = xpForLevel(owned.level + 1);
+          const lacking = honNow() < WHETSTONE_HON;
+          rows.push({
+            name: `Đá mài khung ${def.name} — Lv.${owned.level} (${owned.xpKills}/${need} XP)`,
+            desc: lacking ? `Cần ${WHETSTONE_HON} Hồn (đang có ${honNow()})` : '+50 XP khung — đủ ngưỡng thì chọn nhánh lên cấp như thường',
+            label: `MÀI · ${WHETSTONE_HON} HỒN`,
+            disabled: lacking,
+            onClick: () => {
+              if (this.meta.data.meta.hon < WHETSTONE_HON) return;
+              this.meta.data.meta.hon -= WHETSTONE_HON;
+              const kills = owned.level < 3 ? 25 : 50;
+              this.player.runFrames = addFrameKillXp(this.player.runFrames, owned.frameId, kills);
+              const after = findOwnedFrame(this.player.runFrames, owned.frameId);
+              if (after && canLevelUp(after) && !this.frameLevelQueue.includes(owned.frameId)) {
+                this.frameLevelQueue.push(owned.frameId);
+              }
+              this.meta.save();
+              this.sound.playPickup();
+              this.particles.spawnFloatingText(`Mài khung ${def.name}: -${WHETSTONE_HON} Hồn, +50 XP (đang ${after?.xpKills ?? 0}/${xpForLevel((after?.level ?? 1) + 1)} XP)`, mb.x, mb.y - 80, '#e8d07a', 12);
+              this.bumpRequest('MARKET');
+            },
+          } as FarmChoiceRow);
+        }
+        // Hat giong bi do: $250, 1 lan, mo vinh vien cay BI (5 ngay, 2 trai
+        // x $14 — ngang OT/LUA, tranh o ruong voi 4 cay cu nen khong pha
+        // kinh te). Luu co biUnlocked rieng (khong qua quest N).
+        const biBought = !!this.farmData().biUnlocked;
+        rows.push({
+          name: 'Hạt giống bí đỏ',
+          desc: biBought ? 'Đã mua — gieo ở ô ruộng (5 ngày, 2 trái bí × $14)' : 'Mở vĩnh viễn cây BÍ ĐỎ để gieo (5 ngày, 2 trái × $14 — ngang ớt/lúa, không phá kinh tế)',
+          label: biBought ? 'ĐÃ MUA' : 'MUA · $250',
+          disabled: biBought || this.player.cash < 250,
+          onClick: () => {
+            if (this.player.cash < 250 || this.farmData().biUnlocked) return;
+            this.player.cash -= 250;
+            const f = this.farmData();
+            this.saveFarm({ ...f, biUnlocked: true });
+            this.sound.playPickup();
+            this.particles.spawnFloatingText('Mua hạt giống bí đỏ: -$250 — từ mai gieo được BÍ ĐỎ ở ô ruộng', mb.x, mb.y - 80, '#e8d07a', 12);
+            this.bumpRequest('MARKET');
+          },
+        } as FarmChoiceRow);
+        // Do che chon san: $150 chon dung mon can (ghe GEAR $70 chi cho
+        // ngau nhien) — chi hien mon chua co.
+        for (const a of attachments) {
+          if (this.player.attachments.has(a.id)) continue;
+          rows.push({
+            name: `Đồ chế: ${a.name}`,
+            desc: 'Chọn đúng món cần (ghe đồ chế thường chỉ cho ngẫu nhiên)',
+            label: 'MUA · $150',
+            disabled: this.player.cash < 150,
+            onClick: () => {
+              if (this.player.cash < 150 || this.player.attachments.has(a.id)) return;
+              this.player.cash -= 150;
+              this.player.attachments.add(a.id);
+              this.sound.playAchievement();
+              this.particles.spawnFloatingText(`Mua đồ chế: ${a.name} — đã buộc lên nòng`, mb.x, mb.y - 80, '#e8d07a', 12);
+              this.bumpRequest('MARKET');
+            },
+          } as FarmChoiceRow);
+        }
+        // Thuoc tien: hoi day mau + xoa het so (thay lang $30 chi hoi mau).
+        const fullHp = this.player.health >= this.player.maxHealth;
+        const noFear = this.fear <= 0;
+        rows.push({
+          name: 'Thuốc tiên',
+          desc: fullHp && noFear ? 'Máu đã đầy, không còn sợ — chưa cần' : 'Hồi đầy máu + xua hết sợ (thầy lang $30 chỉ hồi máu)',
+          label: 'MUA · $80',
+          disabled: (fullHp && noFear) || this.player.cash < 80,
+          onClick: () => {
+            if (this.player.cash < 80) return;
+            this.player.cash -= 80;
+            this.player.health = this.player.maxHealth;
+            this.fear = 0;
+            this.sound.playAchievement();
+            this.particles.spawnFloatingText('Uống thuốc tiên: hồi đầy máu, lòng yên hẳn', mb.x, mb.y - 80, '#a8d8a0', 12);
+            this.bumpRequest('MARKET');
+          },
+        } as FarmChoiceRow);
+        // Hop dan dong: +150 dan chung $55 (lo ren +150; $40/100 le =
+        // $0,40/vien, goi nay $0,37/vien — giam nhe vi mua buon dem).
+        rows.push({
+          name: 'Hộp đạn đồng (+150 viên)',
+          desc: 'Đạn chung cho mọi súng (lẻ $40/100 viên — mua gói rẻ hơn chút)',
+          label: 'MUA · $55',
+          disabled: this.player.cash < 55,
+          onClick: () => {
+            if (this.player.cash < 55) return;
+            this.player.cash -= 55;
+            this.player.addCommonAmmo(FORGE_AMMO_BATCH);
+            this.sound.playPickup();
+            this.particles.spawnFloatingText(`Mua hộp đạn đồng: -$55, +${FORGE_AMMO_BATCH} đạn thường`, mb.x, mb.y - 80, '#e8d07a', 12);
+            this.bumpRequest('MARKET');
+          },
+        } as FarmChoiceRow);
+        // Phao dai x3: $30 (ghe PHAO $12/qua; goi 3 re hon chut), tran 5.
+        rows.push({
+          name: 'Pháo đại ×3',
+          desc: this.firecrackers > 2 ? `Đang có ${this.firecrackers} pháo (tối đa 5)` : 'Đốt pháo xua Người Chìm trong 500 (ghe pháo $12/quả lẻ)',
+          label: 'MUA · $30',
+          disabled: this.firecrackers > 2 || this.player.cash < 30,
+          onClick: () => {
+            if (this.player.cash < 30 || this.firecrackers > 2) return;
+            this.player.cash -= 30;
+            this.firecrackers += 3;
+            this.sound.playPickup();
+            this.particles.spawnFloatingText(`Mua pháo đại ×3: -$30 (đang có ${this.firecrackers} pháo)`, mb.x, mb.y - 80, '#e8d07a', 12);
+            this.bumpRequest('MARKET');
+          },
+        } as FarmChoiceRow);
+        return rows;
+      },
+      () => {
+        if (this.state === GameState.PAUSED) {
+          this.state = GameState.PLAYING;
+          this.updateMusicState();
+          // Da mai co the day khung du nguong len cap: mo dialog chon nhanh.
+          this.processFrameLevelQueue();
         }
       },
     );
@@ -22555,7 +22752,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         const p2 = this.nightMarketNight === this.nightNumber ? g2.price * 2 : this.festival === 'CHO_HOA' ? Math.ceil(g2.price / 2) : g2.price;
         const fairTag = this.nightMarketNight === this.nightNumber ? ' (PHIÊN RẰM)' : this.festival === 'CHO_HOA' ? ' (GIẢM NỬA)' : this.morningFairDay === this.nightNumber + 1 && (promptMarket.kind === 'DAN' || promptMarket.kind === 'HIEM') ? ' (PHIÊN SÁNG)' : '';
         // FARM P4 — ghe ca giong: gia theo loai, chon trong menu (ro $40/tra $50/tre $60/loc $75, ap he so cho).
-        const marketLabel = promptMarket.kind === 'CA_GIONG'
+        // IDEA-MERCHANT — ghe thuong nhan: mo menu hang hiem, khong ban le.
+        const marketLabel = promptMarket.kind === 'THUONG_NHAN'
+          ? 'THƯƠNG HỒ CHÚ TƯ — E MỞ CHỢ ĐÊM (hàng hiếm, chỉ đêm nay)'
+          : promptMarket.kind === 'CA_GIONG'
           ? `MUA CÁ GIỐNG — CHỌN LOÀI (RÔ $40 · TRA $50 · TRÊ $60 · LÓC $75${fairTag})`
           : this.baskets > 0 ? 'BÁN GIỎ TRE (' + this.baskets + ' giỏ, $' + (this.nightMarketNight === this.nightNumber ? 18 : 12) + '/giỏ)' : `MUA ${g2.name.toUpperCase()} $${p2}${fairTag}`;
         this.promptScreen = { label: marketLabel, x: s.x, y: s.y };
