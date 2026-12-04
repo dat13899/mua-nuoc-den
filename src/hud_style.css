@@ -99,6 +99,25 @@
   clip-path: inset(0 100% 0 0);
 }
 
+/* P0: mau thap (<=30%) — tim day/nua tim nhap nhay 0.75s/nhip, dong bo
+   tieng tim dap; tim trong khong nhap. steps(2, end) cho nhip dut khoat
+   nhu .meter-fill.blink (heat/hunger). Pha mo chi xuong 0.45 (khong mo
+   han) de so tim con lai van doc duoc luc nao cung vay. */
+@keyframes hud-heart-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.hearts.blink .heart.full::before,
+.hearts.blink .heart.half::before {
+  animation: hud-heart-blink 0.75s steps(2, end) infinite;
+}
+
 /* H2: 3 chi so sinh ton DOM (SỢ/NẮNG/BỤNG) — mau fill theo P0
    (SỢ drownedFlesh/brick, NẮNG + BỤNG lantern); mau nhan giu mau
    canvas cu (khong phai P0 nhung la mau game da dung). Nhip mau bang

@@ -183,6 +183,12 @@ export class UIController {
   private damageVignette: HTMLElement;
   private overdriveVignette: HTMLElement;
   private bulletTimeVignette: HTMLElement;
+  // P0: giam chop sang (set tu game.applySettings) + moc giu flash do khi
+  // bi thuong. hurtFlashTimer cua player chi 0.16s (pose nhan vat) nen UI
+  // giu flash rieng ~0.28s ke tu lan trung don cuoi de mat thuong nhin
+  // thay; opacity nhay len ngay (khong fade-in) roi mo dan.
+  private reduceFlash = false;
+  private hurtFlashUntil = 0;
   private chapterCard: HTMLElement;
   private chapterTimerId: number | null = null;
   private liveAnnouncer: HTMLElement;
@@ -1043,6 +1049,13 @@ export class UIController {
     this.muteBtn.innerHTML = isMuted ? TACTICAL_ICONS.soundOff : TACTICAL_ICONS.sound;
   }
 
+  // P0: game.applySettings goi moi khi doi cai dat — flash do khi bi thuong
+  // mo hon (khong tat han de van biet minh vua trung don), pulse mau thap
+  // chi giu mo nhe khong nhap.
+  setReduceFlash(b: boolean) {
+    this.reduceFlash = b;
+  }
+
   private setCachedText(key: string, el: HTMLElement, text: string) {
     if (this.lastHudCache[key] !== text) {
       this.lastHudCache[key] = text;
@@ -1099,6 +1112,10 @@ export class UIController {
       }
       this.heartsEl.innerHTML = heartsHtml;
     }
+    // P0: mau thap (<=30%, cung nguong tieng tim dap + pulse vignette) thi
+    // tim day/nua tim nhap nhay 0.75s/nhip; dat ngoai cache heartKey vi
+    // hpPct qua nguong 30% chua chac doi so tim day/nua.
+    this.heartsEl.classList.toggle('blink', hpPct <= 30 && !player.isDead);
 
     // H2: 3 chi so sinh ton DOM (SỢ/NẮNG/BỤNG) — giu logic hien/an +
     // nguong mau cua canvas cu: SỢ chi hien khi fear > 1; NẮNG chi hien
@@ -1145,11 +1162,31 @@ export class UIController {
       this.hiddenLine.toggleAttribute('hidden', !survival.hidden);
     }
 
-    if (player.hurtFlashTimer > 0) {
-      this.damageVignette.style.opacity = '0.9';
-    } else if (hpPct <= 32 && !player.isDead) {
-      this.damageVignette.style.opacity = '0.45';
+    // P0: flash do khi bi thuong + pulse do khi mau thap (<=30%, cung
+    // nguong tieng tim dap o game.ts). Thu tu uu tien: flash bi thuong >
+    // pulse mau thap > tat. Flash uu tien trung don moi nhat: hurtFlashTimer
+    // chi 0.16s nen giu them 280ms, opacity nhay len ngay roi mo dan (truoc
+    // day transition 0.16s ease-out lam flash chua kip len da tat — goc anh
+    // chi do hon nen ~1 diem). Pulse 0.75s/nhip, dong bo nhip tim dap.
+    // reduceFlash: flash mo hon, pulse chi giu mo nhe khong nhap.
+    const nowMs = performance.now();
+    if (player.hurtFlashTimer > 0) this.hurtFlashUntil = nowMs + 280;
+    if (!player.isDead && this.hurtFlashUntil > nowMs) {
+      const k = (this.hurtFlashUntil - nowMs) / 280; // 1 -> 0
+      const peak = this.reduceFlash ? 0.4 : 0.95;
+      this.damageVignette.style.transition = 'none';
+      this.damageVignette.style.opacity = String(peak * (0.35 + 0.65 * k));
+    } else if (hpPct <= 30 && !player.isDead) {
+      if (this.reduceFlash) {
+        this.damageVignette.style.transition = 'opacity 0.3s ease-out';
+        this.damageVignette.style.opacity = '0.18';
+      } else {
+        const pulse = 0.5 + 0.5 * Math.sin((nowMs / 750) * Math.PI * 2);
+        this.damageVignette.style.transition = 'opacity 0.12s linear';
+        this.damageVignette.style.opacity = String(0.28 + 0.22 * pulse);
+      }
     } else {
+      this.damageVignette.style.transition = 'opacity 0.3s ease-out';
       this.damageVignette.style.opacity = '0';
     }
 
