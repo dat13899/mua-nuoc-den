@@ -651,6 +651,12 @@ export interface FarmSaveData {
   kitchen?: FarmKitchen | null;
   /** Cong thuc da mo (ten mon trong DISHES) — thieu = chi mon mac dinh. */
   recipes?: string[];
+  /** Mon farm da nau (ten mon trong DISHES) — P5: N9 dem so mon khac nhau da nau. */
+  cooked?: string[];
+  /** Ngay farmDay da nau mon de ban gan nhat + so mon da nau ngay do
+   *  (tran 3 mon/ngay, plan muc 4.3). */
+  dishSellDay?: number;
+  dishSellCount?: number;
   /** Tong so dem da choi (tang o moi dawnRebuild, khong reset theo run) — ngay
    *  gieo/tha tinh theo so nay, khong theo nightNumber (neu khong cay "tre
    *  lai" khi run moi). */
