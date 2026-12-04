@@ -88,7 +88,6 @@ import {
   CA_RESERVE_FOR_FEED,
   FARM_DISH_DEFS,
   FARM_DISH_STORED_ID,
-  FARM_N9_GOAL,
   FARM_SELL_GOODS,
   MAX_DISHES_TO_SELL_PER_DAY,
   canCookDishToSell,
@@ -96,7 +95,6 @@ import {
   coopUnlockQuest,
   dishesCookedToSellToday,
   farmDishDef,
-  farmDishStoredId,
   farmDishUnlockQuest,
   farmN9Progress,
   farmSellableCa,
@@ -7750,22 +7748,47 @@ export class Game {
   private folkFarmRows(): FolkFarmRow[] {
     const farm = this.farmData();
     const farmDay = farm.farmDay ?? 0;
+    const open = this.farmUnlocksOpen();
     const mk = (kind: FarmCoopKind, costText: string, desc: string): FolkFarmRow => {
       const coop = (farm.coops ?? []).find((c) => c.kind === kind);
       const fk = coopFarmKind(kind);
+      // Farm P5: chuong khoa theo quest (P3 de available: true — dung duoc ngay).
+      const q = coopUnlockQuest(kind);
+      const unlocked = coopUnlocked(kind, open);
       return {
         kind: fk,
         name: coopLabel(kind),
-        status: coop ? coopSummary(coop, farmDay) : `Chưa dựng · ${costText} · ${desc}`,
+        status: coop ? coopSummary(coop, farmDay) : unlocked ? `Chưa dựng · ${costText} · ${desc}` : `Chưa mở · ${costText}`,
         placeLabel: coop ? `Ô ${coop.cell + 1}` : null,
-        available: true,
-        hint: coop ? 'Đã dựng rồi — bấm ĐẶT CHỖ để dời chỗ' : undefined,
+        available: unlocked,
+        hint: coop ? 'Đã dựng rồi — bấm ĐẶT CHỖ để dời chỗ' : unlocked ? undefined : `Làm quest ${q} để mở`,
       };
     };
+    // Farm P5: them hang ruong + bep nau (loi vao dat cho — truoc day chi co
+    // 3 chuong; ruong/bep khong co nut dat nao trong bang Dan).
+    const cap = maxPlotsForUnlocks(open);
+    const plots = farm.plots ?? [];
+    const kitchen = farm.kitchen;
     return [
+      {
+        kind: 'RUONG',
+        name: 'Ô ruộng',
+        status: cap === 0 ? 'Chưa mở · $20 + 4 gỗ/ô' : `Đã đặt ${plots.length}/${cap} ô · $20 + 4 gỗ/ô · gieo lúa/rau/củ/ớt`,
+        placeLabel: null,
+        available: plots.length < cap,
+        hint: cap === 0 ? 'Làm quest N0 để mở ô ruộng' : plots.length >= cap ? 'Đã đặt đủ ô đã mở — làm quest tiếp để mở thêm' : undefined,
+      },
       mk('GA', '$40 + 6 gỗ', 'tối đa 6 gà · 1 RAU/ngày → đẻ trứng'),
       mk('VIT', '$40 + 6 gỗ', 'tối đa 6 vịt · kêu báo động khi zombie tới gần'),
       mk('TRAU', '$80 + 10 gỗ', 'tối đa 2 trâu · nghé 5 bữa → trâu cày'),
+      {
+        kind: 'BEP_NAU',
+        name: 'Bếp nấu',
+        status: kitchen ? `Đã dựng · Ô ${kitchen.cell + 1} · bấm E gần bếp để chọn món` : kitchenUnlocked(open) ? 'Chưa dựng · $30 + 6 gỗ · chọn món nấu (ăn ngay hoặc nấu để bán)' : 'Chưa mở · $30 + 6 gỗ',
+        placeLabel: kitchen ? `Ô ${kitchen.cell + 1}` : null,
+        available: kitchenUnlocked(open),
+        hint: kitchen ? 'Đã dựng rồi — bấm ĐẶT CHỖ để dời chỗ' : kitchenUnlocked(open) ? undefined : 'Làm quest N4 để mở bếp nấu',
+      },
     ];
   }
 
@@ -8146,7 +8169,7 @@ export class Game {
   }
   private grantFarmUnlock(id: FarmUnlockId): void {
     const f = this.farmData();
-    if ((f.unlocks ?? []).includes(id)) return;
+    if (this.hasFarmUnlock(id)) return;
     this.saveFarmData({ ...f, unlocks: [...(f.unlocks ?? []), id] });
   }
   /** Quest farm dang lam (chua xong), undefined neu khong co. */
@@ -8552,6 +8575,24 @@ export class Game {
         this.sound.playReload();
         return;
       }
+      // FARM P5 — bep nau: mo theo N4 (kitchenUnlocked), toi da 1 bep.
+      if (fk === 'BEP_NAU') {
+        const farm = this.farmState();
+        if (farm.kitchen) {
+          this.placeMode = { kind: 'farm', farmKind: fk, fromCell: farm.kitchen.cell };
+          this.particles.spawnFloatingText('Nhấc Bếp nấu lên — bấm ô khác để dời chỗ', this.player.x, this.player.y - 60, '#f0d8a0', 12);
+          this.sound.playReload();
+          return;
+        }
+        if (!kitchenUnlocked(this.farmUnlocksOpen())) {
+          this.particles.spawnFloatingText('Chưa mở bếp nấu — làm quest N4 để mở', this.player.x, this.player.y - 60, '#f87171', 12);
+          return;
+        }
+        this.placeMode = { kind: 'farm', farmKind: fk, fromCell: null };
+        this.particles.spawnFloatingText('Đặt bếp nấu — $30 + 6 gỗ, bấm vào ô trong sân', this.player.x, this.player.y - 60, '#f0d8a0', 12);
+        this.sound.playReload();
+        return;
+      }
       if (fk !== 'RUONG') {
         this.particles.spawnFloatingText('Loại farm này chưa mở ở đây', this.player.x, this.player.y - 60, '#f87171', 12);
         return;
@@ -8721,8 +8762,8 @@ export class Game {
       this.moveFolkToWork(f);
       this.particles.spawnFloatingText(`${folkName(folkId)} dọn về ô ${cellIdx + 1}`, this.player.x, this.player.y - 60, '#9fe8a8', 12);
     } else if (this.placeMode.kind === 'farm') {
-      // Farm P2+P3 (gop merge): CHUONG_* -> dat chuong P3; RUONG -> dat o
-      // ruong P2; loai khac (BEP_NAU, P5) chua mo (AO_NUOI xu ly o nhanh tren).
+      // Farm P2+P3 (gop merge) + P5: CHUONG_* -> dat chuong P3; BEP_NAU ->
+      // dat bep P5; RUONG -> dat o ruong P2 (AO_NUOI xu ly o nhanh tren).
       const fk = this.placeMode.farmKind;
       const ck = farmKindToCoopKind(fk);
       if (ck) {
@@ -8761,6 +8802,36 @@ export class Game {
         this.syncFarmDuckPen();
         this.particles.spawnFloatingText(
           moving ? `${coopLabel(ck)} dời về ô ${cellIdx + 1}` : `Dựng ${coopLabel(ck)} ở ô ${cellIdx + 1} (-$${cost.cash}, -${cost.wood} gỗ) — mua con giống ở chợ nổi buổi sáng`,
+          this.player.x, this.player.y - 60, '#9fe8a8', 12,
+        );
+      } else if (fk === 'BEP_NAU') {
+        // Farm P5: dat bep nau — tra tien luc xac nhan ($30 + 6 go, KHONG
+        // leo gia +10%), toi da 1 bep. Doi cho (fromCell != null) mien phi.
+        const cost = FARM_BUILD_COSTS.BEP_NAU;
+        const farm = this.farmData();
+        const moving = !!farm.kitchen && this.placeMode.fromCell != null;
+        if (!moving) {
+          if (farm.kitchen) {
+            this.particles.spawnFloatingText('Đã có bếp nấu rồi — chỉ 1 bếp', this.player.x, this.player.y - 60, '#f87171', 12);
+            this.exitPlaceMode();
+            return;
+          }
+          if (!kitchenUnlocked(this.farmUnlocksOpen())) {
+            this.particles.spawnFloatingText('Chưa mở bếp nấu — làm quest N4 để mở', this.player.x, this.player.y - 60, '#f87171', 12);
+            this.exitPlaceMode();
+            return;
+          }
+          if (this.player.cash < cost.cash || v.wood < cost.wood) {
+            this.particles.spawnFloatingText(`Dựng bếp nấu cần $${cost.cash} + ${cost.wood} gỗ (đang có $${this.player.cash} + ${v.wood} gỗ)`, this.player.x, this.player.y - 60, '#f87171', 12);
+            this.exitPlaceMode();
+            return;
+          }
+          this.player.cash -= cost.cash;
+          v.wood -= cost.wood;
+        }
+        this.saveFarmData({ ...farm, kitchen: { x: cell.x, y: cell.y, cell: cellIdx } });
+        this.particles.spawnFloatingText(
+          moving ? `Bếp nấu dời về ô ${cellIdx + 1}` : `Dựng bếp nấu ở ô ${cellIdx + 1} (-$${cost.cash}, -${cost.wood} gỗ) — đứng gần bấm E để chọn món`,
           this.player.x, this.player.y - 60, '#9fe8a8', 12,
         );
       } else if (fk === 'RUONG') {
@@ -11435,6 +11506,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // cho ca farm an (P0.5). Ao farm dat tren grid san, bay AO_CA dat ngoai
     // dong nen 2 vung E khong chong nhau.
     if (this.tryFarmPondInteract()) return true;
+    // FARM P5 — bep nau: mo menu chon mon (sau ao, truoc sap va AO_CA cu).
+    if (this.tryFarmKitchenInteract()) return true;
     if (this.tryFarmStallSell()) return true;
     const pond = this.village.traps.find((t) => t.kind === 'AO_CA' && !t.fed && Math.hypot(t.x - p.x, t.y - p.y) < 56);
     if (pond && !this.dayCycle.isNight) {
@@ -12951,7 +13024,176 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     return true;
   }
 
-  /** Menu tha giong (ao trong): chi loai da mo + dang co giong trong kho.
+
+  // ================================================================ FARM P5
+  // Bep nau (BEP_NAU) + nau an (plan muc 4). Bep dat tren grid placeMode
+  // nhu ruong/chuong/ao (type FarmKind da co, KHONG them vao
+  // VillageStructureKind); sprite bakeBepNau co san tu commit 7f77876.
+  /** Bep nau gan nguoi choi nhat (ban kinh 80, nhu o ruong). */
+  private nearestFarmKitchen(): FarmKitchen | null {
+    const k = this.farmData().kitchen;
+    if (!k) return null;
+    return Math.hypot(k.x - this.player.x, k.y - this.player.y) < 80 ? k : null;
+  }
+  /** Nhon prompt E cho bep nau. */
+  private farmKitchenPrompt(): string {
+    const n = recipesUnlocked(this.farmUnlocksOpen()).filter((name) => {
+      const d = farmDishDef(name);
+      return !!d && this.farmCookCan(d);
+    }).length;
+    return n > 0 ? `BẾP NẤU — E CHỌN MÓN (nấu được ${n} món)` : 'BẾP NẤU — E CHỌN MÓN (đang thiếu nguyên liệu)';
+  }
+  /** E gan bep nau: mo menu chon mon. Tra false neu khong co bep gan. */
+  private tryFarmKitchenInteract(): boolean {
+    const k = this.nearestFarmKitchen();
+    if (!k) return false;
+    this.openFarmKitchenMenu(k);
+    return true;
+  }
+  /** Nguyen lieu nau bep farm: kho lang + pantry + cay hai gop (plan 7.3 —
+   *  tru kho truoc, thieu moi tru pantry, cuoi cung moi lay cay hai). */
+  private farmCookHave(key: string): number {
+    return this.farmStoredCount(key) + ((this.pantry as Record<string, number>)[key] ?? 0) + (this.crops.have()[key] ?? 0);
+  }
+  private farmCookCan(dish: { use: Partial<Record<string, number>> }): boolean {
+    return Object.entries(dish.use).every(([k, n]) => this.farmCookHave(k) >= (n ?? 0));
+  }
+  /** Tru nguyen lieu nau bep (goi sau farmCookCan — nguyen tu). */
+  private farmCookTake(use: Partial<Record<string, number>>): void {
+    for (const [key, n] of Object.entries(use)) {
+      let left = n!;
+      const fromStored = Math.min(this.farmStoredCount(key), left);
+      if (fromStored > 0) { this.takeFromStored(key, fromStored); left -= fromStored; }
+      const pan = (this.pantry as Record<string, number>)[key] ?? 0;
+      const fromPantry = Math.min(pan, left);
+      if (fromPantry > 0) { (this.pantry as Record<string, number>)[key] -= fromPantry; left -= fromPantry; }
+      if (left > 0) this.crops.take(key, left);
+    }
+  }
+  /** Chuoi nguyen lieu hien cho menu bep (vd "1 gạo + 1 thịt gà"). */
+  private farmCookUseText(use: Partial<Record<string, number>>): string {
+    return Object.entries(use).map(([k, n]) => `${n} ${INGREDIENT_LABELS[k] ?? k.toLowerCase()}`).join(' + ');
+  }
+  /** Mon nao nau duoc hien tai (de khoi bep hien khoi — plan 6.2). */
+  private farmKitchenCanCook(): boolean {
+    return recipesUnlocked(this.farmUnlocksOpen()).some((name) => {
+      const d = farmDishDef(name);
+      return !!d && this.farmCookCan(d);
+    });
+  }
+  /** Menu bep nau: moi mon mo co 2 hang — NAU AN (an ngay, buff dem) va
+   *  NAU DE BAN (vao kho, ban o sap, toi da 3 mon/ngay). Mon chua mo hien
+   *  khoa + quest mo. Tai dung openFarmChoiceDialog (P4), khong doi
+   *  ten/signature. */
+  private openFarmKitchenMenu(k: FarmKitchen): void {
+    if (this.state !== GameState.PLAYING) return;
+    this.state = GameState.PAUSED;
+    this.input.clearAll();
+    this.sound.setMusicIntensity('CALM');
+    this.ui.openFarmChoiceDialog(
+      'BẾP NẤU',
+      'Chọn món để nấu — nấu ăn ngay (hồi máu + buff đêm nay) hoặc nấu để bán (tối đa 3 món/ngày, món vào kho làng rồi bán ở sạp Buôn bán). Nguyên liệu lấy từ kho làng + bếp gộp.',
+      () => {
+        const rows: FarmChoiceRow[] = [];
+        const open = recipesUnlocked(this.farmUnlocksOpen());
+        const soldToday = dishesCookedToSellToday(this.farmData(), this.farmDayNow());
+        for (const d of FARM_DISH_DEFS) {
+          const locked = !open.includes(d.name);
+          const quest = farmDishUnlockQuest(d.name);
+          const can = !locked && this.farmCookCan(d);
+          const buff = dishBuffFor({ name: d.name } as DishDef);
+          const useText = this.farmCookUseText(d.use);
+          if (locked) {
+            rows.push({
+              name: `🔒 ${d.name} — +${d.hp} máu · ${buff ? buff.tag : 'không buff'}`,
+              desc: `Chưa mở — làm quest ${quest} để mở (cần ${useText})`,
+              label: 'KHÓA',
+              disabled: true,
+              onClick: () => {},
+            });
+            continue;
+          }
+          rows.push({
+            name: `🍲 ${d.name} — +${d.hp} máu · ${buff ? buff.tag : 'không buff'}`,
+            desc: `Cần ${useText} — ${can ? 'đủ nguyên liệu' : 'thiếu nguyên liệu'} · bán được $${d.sellPrice}`,
+            label: 'NẤU ĂN',
+            disabled: !can,
+            onClick: () => this.cookFarmDish(d.name, 'eat', k),
+          });
+          rows.push({
+            name: `💰 ${d.name} — nấu để bán $${d.sellPrice} ở sạp`,
+            desc: soldToday >= MAX_DISHES_TO_SELL_PER_DAY
+              ? `Hôm nay nấu để bán đủ ${MAX_DISHES_TO_SELL_PER_DAY} món rồi — mai nấu tiếp`
+              : `Cần ${useText} — nấu xong món vào kho làng (${soldToday}/${MAX_DISHES_TO_SELL_PER_DAY} món hôm nay)`,
+            label: 'NẤU ĐỂ BÁN',
+            disabled: !can || soldToday >= MAX_DISHES_TO_SELL_PER_DAY,
+            onClick: () => this.cookFarmDish(d.name, 'sell', k),
+          });
+        }
+        return rows;
+      },
+      () => {
+        if (this.state === GameState.PAUSED) {
+          this.state = GameState.PLAYING;
+          this.updateMusicState();
+        }
+      },
+    );
+  }
+  /** Nau 1 mon farm o bep (an ngay hoac de ban). */
+  private cookFarmDish(name: string, mode: 'eat' | 'sell', k: FarmKitchen): void {
+    const def = farmDishDef(name);
+    const dish = DISHES.find((d) => d.name === name);
+    if (!def || !dish) return;
+    if (!recipesUnlocked(this.farmUnlocksOpen()).includes(name)) return;
+    if (!this.farmCookCan(def)) {
+      this.particles.spawnFloatingText(`Thiếu nguyên liệu nấu ${name} (cần ${this.farmCookUseText(def.use)})`, k.x, k.y - 60, '#f87171', 12);
+      return;
+    }
+    if (mode === 'sell') {
+      if (!canCookDishToSell(this.farmData(), this.farmDayNow())) {
+        this.particles.spawnFloatingText(`Hôm nay nấu để bán đủ ${MAX_DISHES_TO_SELL_PER_DAY} món rồi — mai nấu tiếp`, k.x, k.y - 60, '#f87171', 12);
+        return;
+      }
+      // Kho day thi KHONG nau (nguyen lieu da tru se mat mon).
+      const v = this.meta.data.village;
+      const cap = storedCapacity(v.structures.filter((s) => s.kind === 'KHO' && s.hp > 0).length);
+      const used = v.stored.reduce((a, it) => a + it.n, 0);
+      if (used >= cap) {
+        this.particles.spawnFloatingText('Kho làng đầy — xây thêm Kho làng rồi hãy nấu để bán', k.x, k.y - 60, '#f87171', 12);
+        return;
+      }
+    }
+    this.farmCookTake(def.use);
+    // Ghi mon da nau (N9 dem so mon khac nhau) + dem nau de ban hom nay.
+    const f = this.farmData();
+    const cooked = (f.cooked ?? []).includes(name) ? [...(f.cooked ?? [])] : [...(f.cooked ?? []), name];
+    this.saveFarmData(mode === 'sell' ? recordCookedDishToSell({ ...f, cooked }, this.farmDayNow()) : { ...f, cooked });
+    if (mode === 'sell') {
+      this.addToStored(FARM_DISH_STORED_ID[name]!, 1);
+      this.sound.playPickup();
+      this.particles.spawnFloatingText(`Nấu ${name} để bán (+$${def.sellPrice} ở sạp) — món vào kho làng`, k.x, k.y - 60, '#e8d07a', 12);
+    } else {
+      this.eat(dish.belly + (this.crafts.has('MAM') ? 20 : 0));
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + dish.hp);
+      this.heat = Math.max(0, this.heat - dish.cool);
+      this.fear = Math.max(0, this.fear - dish.calm);
+      this.sound.playAchievement();
+      const buff = dishBuffFor(dish);
+      if (buff) {
+        this.dishBuff = buff.effects;
+        this.dishBuffNight = this.nightNumber;
+      }
+      this.particles.spawnFloatingText(`🍲 ${dish.name}: no bụng${dish.hp ? `, +${dish.hp} máu` : ''}${dish.cool ? ', mát người' : ''}${dish.calm ? ', yên dạ' : ''}${buff ? ` — ${buff.label}` : ''}`, k.x, k.y - 60, '#ffe0a0', 12);
+    }
+    this.meta.save();
+    // Farm P5: quest COOK — N4 nau mon bat ky, N8 nau Ca kho ot hiem.
+    this.bumpRequest('COOK', 1, undefined, 'N4');
+    if (name === 'Cá kho ớt hiểm') this.bumpRequest('COOK', 1, undefined, 'N8');
+    this.refreshFarmQuestN9Progress();
+  }
+
+  /** Menu tha giong (ao trong): chi loai da mo + dang co giong trong kho.  /** Menu tha giong (ao trong): chi loai da mo + dang co giong trong kho.
    *  Giong mua o ghe ca giong (cho noi) — khong bat tu song (plan 3.2). */
   private openFarmStockMenu(pond: FarmPond): void {
     if (this.state !== GameState.PLAYING) return;
@@ -12960,7 +13202,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.sound.setMusicIntensity('CALM');
     this.ui.openFarmChoiceDialog(
       'THẢ CÁ GIỐNG',
-      'Ao nuôi cá thịt — thu thịt cá để nấu ăn. Khác lu cá: lu nuôi cá sống để bán lấy tiền mặt. Mỗi lứa 5 con, lớn cùng nhau, thu cùng lúc.',
+      'Ao nuôi cá thịt — thu thịt cá để nấu ăn (lóc ao: 6 ngày → 2 thịt/con, nấu Canh chua cá đồng $40). Khác lu cá: lu nuôi cá sống để bán lấy tiền mặt (lóc lu: 3 ngày → $25/con, tối đa 3 con; rô lu: 2 đêm → nướng +25 bụng hoặc bán $25/con, mưa lớn cá nhảy ra ngoài). Mỗi lứa 5 con, lớn cùng nhau, thu cùng lúc.',
       () => {
         return FARM_FISH_IDS.map((fish) => {
           const def = FISH_DEFS[fish];
@@ -13025,7 +13267,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.sound.setMusicIntensity('CALM');
     this.ui.openFarmChoiceDialog(
       'SẠP BUÔN BÁN',
-      'Bán nông sản lấy tiền mặt. Thịt cá giữ lại ít nhất 6 con cho cá lóc ăn + nấu món (dự trữ CA ≥ 6). Tiền buôn bán $10×cấp/sáng của dân Buôn bán vẫn trả riêng.',
+      'Bán nông sản lấy tiền mặt. Thịt cá giữ lại ít nhất 6 con cho cá lóc ăn + nấu món (dự trữ CA ≥ 6). Món ăn nấu ở bếp nấu cũng bán được ở đây. Tiền buôn bán $10×cấp/sáng của dân Buôn bán vẫn trả riêng.',
       () => {
         const rows: FarmChoiceRow[] = [];
         for (const good of FARM_SELL_GOODS) {
@@ -13053,6 +13295,24 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
                 `Bán ${sellable} ${good.label.toLowerCase()} ở sạp: +$${sellable * good.price}`,
                 this.player.x, this.player.y - 60, '#e8d07a', 12,
               );
+            },
+          });
+        }
+        // Farm P5: ban mon an da nau de ban (nau o bep -> vao kho, gia theo plan muc 4.2).
+        for (const d of FARM_DISH_DEFS) {
+          const id = FARM_DISH_STORED_ID[d.name]!;
+          const have = this.farmStoredCount(id);
+          rows.push({
+            name: `${d.name} — đang có ${have} món · $${d.sellPrice}/món`,
+            desc: have > 0 ? `Bán hết ${have} được $${have * d.sellPrice}` : 'Chưa nấu món này để bán (nấu ở bếp nấu, chọn NẤU ĐỂ BÁN)',
+            label: have > 0 ? `BÁN HẾT · +$${have * d.sellPrice}` : 'HẾT HÀNG',
+            disabled: have <= 0,
+            onClick: () => {
+              if (!this.takeFromStored(id, have)) return;
+              this.player.cash += have * d.sellPrice;
+              this.meta.save();
+              this.sound.playPickup();
+              this.particles.spawnFloatingText(`Bán ${have} ${d.name} ở sạp: +$${have * d.sellPrice}`, this.player.x, this.player.y - 60, '#e8d07a', 12);
             },
           });
         }
@@ -19003,6 +19263,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const ck = farmKindToCoopKind(pm.farmKind);
       if (ck) blit(ctx, this.coopSprite(ck), x, y, false, 1);
       else if (pm.farmKind === 'AO_NUOI') blit(ctx, bakePond(), x, y, false, 1);
+      else if (pm.farmKind === 'BEP_NAU') blit(ctx, bakeBepNau(), x, y, false, 1);
       else blit(ctx, bakeFieldEmpty(), x, y, false, 1);
     } else if (pm.kind === 'poi') {
       const role = pm.poi === 'STALL' ? 'VENDOR' : pm.poi;
@@ -21512,6 +21773,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       // FARM P4 — ao nuoi: ve cung depth queue nhu bay (layer 117 rieng).
       for (const pond of this.farmState().ponds ?? []) if (this.camera.isVisible(pond.x, pond.y, 80)) this.depthQueue.push(pond.y - 20, 117, pond);
+      // FARM P5 — bep nau: ve cung depth queue (layer 118 rieng).
+      {
+        const kitchen = this.farmState().kitchen;
+        if (kitchen && this.camera.isVisible(kitchen.x, kitchen.y, 80)) this.depthQueue.push(kitchen.y, 118, kitchen);
+      }
       this.depthQueue.push(this.dog.y, 18, this.dog);
       for (const d of this.drifts) if (this.camera.isVisible(d.x, d.y, 40)) this.depthQueue.push(d.y, 19, d);
       for (const n of this.nests) if (this.camera.isVisible(n.x, n.y, 80)) this.depthQueue.push(n.y, 20, n);
@@ -21573,12 +21839,17 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       const anyoneAlive = this.people.some((v) => v.state !== 'TAKEN');
       // FARM P4 — prompt ao farm / sap ban (E gan ao la cua ao).
       const promptFarmPond = !promptPoi ? this.farmPromptLabel() : null;
+      // FARM P5 — prompt bep nau (E gan bep la cua bep).
+      const promptFarmKitchen = !promptPoi ? this.nearestFarmKitchen() : null;
       if (promptFarm) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: this.farmPlotPrompt(promptFarm), x: s.x, y: s.y };
       } else if (promptFarmPond) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: promptFarmPond, x: s.x, y: s.y };
+      } else if (promptFarmKitchen) {
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: this.farmKitchenPrompt(), x: s.x, y: s.y };
       } else if (promptTrap) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: STRINGS.PROMPT_FISH_TRAP_SET, x: s.x, y: s.y };
@@ -22423,6 +22694,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           // FARM P4 — ao nuoi (AO_NUOI): ho ao + bong ca theo giai doan.
           this.renderFarmPond(ctx, item.ref as FarmPond);
           break;
+        case 118: {
+          // FARM P5 — bep nau (bakeBepNau) + khoi khi co mon nau duoc
+          // (plan 6.2: nhin khoi la biet co nau duoc khong).
+          const k = item.ref as FarmKitchen;
+          blit(ctx, bakeBepNau(), k.x, k.y, false, 1);
+          if (this.farmKitchenCanCook()) blit(ctx, bakeIconSmoke(), k.x + 16, k.y - 84, false, 1);
+          break;
+        }
         case 19:
           renderDrift(ctx, item.ref as Drift, this.runClock);
           break;
