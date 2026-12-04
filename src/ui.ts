@@ -18,9 +18,9 @@ import {
   FarmKind,
 } from './types';
 import { FOLK_ROLE_NAMES, FOLK_ROLE_DESCS } from './folk_roles';
-import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, MERCHANT_ONLY_ROGUE_GUNS, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST, endlessDmgCost, endlessDmgMult, ENDLESS_DMG_PER_STEP, PERMANENT_MOD_IDS, PERMANENT_MOD_DEFS, type PermanentModId } from './bigupdate';
+import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_CAT_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_CAT_DEFS, ROGUE_GUN_TO_WEAPON, MERCHANT_ONLY_ROGUE_GUNS, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST, endlessDmgCost, endlessDmgMult, ENDLESS_DMG_PER_STEP, PERMANENT_MOD_IDS, PERMANENT_MOD_DEFS, type PermanentModId } from './bigupdate';
 import { NIGHT_BLESSING_IDS, NIGHT_BLESSING_DEFS, blessingDpsMult } from './rogue_night';
-import type { RogueGunId, RogueCharmId, RogueDogId, RogueMetaData } from './types';
+import type { RogueGunId, RogueCharmId, RogueDogId, RogueCatId, RogueMetaData } from './types';
 import { MetaManager, META_UPGRADE_DEFS } from './meta';
 import { JOURNAL_PAGES, DELTA_MAP } from './delta_world';
 import { folkPortraits, weaponIcons, buildWeaponIcons, drownedThumbs } from './sprite_gen';
@@ -2667,6 +2667,8 @@ export class UIController {
     onBuyCharm: (id: RogueCharmId) => boolean,
     onToggleCharm: (id: RogueCharmId) => boolean,
     onBuyDog: (id: RogueDogId) => boolean,
+    // Y tuong 9 — mua nang cap meo Mun bang Hon (cung tab CHO MUC).
+    onBuyCat: (id: RogueCatId) => boolean,
     onOfferBlessing: (id: string) => boolean,
     onBuyDmg: () => boolean,
     // Huong C phase 4: mua mod vinh vien mo dau bang Hon.
@@ -2756,6 +2758,20 @@ export class UIController {
           def.desc,
           owned,
           owned ? null : { label: `MỞ · ${def.cost} HỒN`, disabled: meta.hon < def.cost, onClick: () => onBuyDog(id) },
+        ));
+      }
+      // Y tuong 9 — MÈO MUN: 2 nang cap Hon, cung tab CHO MUC (meo la ban
+      // dong hanh thu 2, khong tach tab rieng).
+      const cats = this.el('rogueCats');
+      cats.innerHTML = '';
+      for (const id of ROGUE_CAT_IDS) {
+        const def = ROGUE_CAT_DEFS[id];
+        const owned = meta.cat.includes(id);
+        cats.appendChild(row(
+          def.name,
+          def.desc,
+          owned,
+          owned ? null : { label: `MỞ · ${def.cost} HỒN`, disabled: meta.hon < def.cost, onClick: () => onBuyCat(id) },
         ));
       }
       // H7 3.3: ren suc manh vo tan — moi lan +8% sat thuong vinh vien (lay tu hang so).

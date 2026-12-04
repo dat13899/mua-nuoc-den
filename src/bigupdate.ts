@@ -11,6 +11,7 @@ import type {
   PoiPlot,
   PoiPlotKind,
   RogueCharmId,
+  RogueCatId,
   RogueDogId,
   RogueGunId,
   RogueMetaData,
@@ -95,7 +96,7 @@ export function defaultVillageSave(): VillageSaveData {
 
 /** Meta moi: 0 Hon, cap hiem 0, chua mo khoa gi */
 export function defaultRogueMeta(): RogueMetaData {
-  return { hon: 0, danger: 0, guns: [], charms: [], equippedCharms: [], dog: [], bestNight: 0, offeredBlessing: null, titles: [], dmgBonus: 0, milestone30Shown: false, unlockedFrames: [], permanentMods: [] };
+  return { hon: 0, danger: 0, guns: [], charms: [], equippedCharms: [], dog: [], cat: [], bestNight: 0, offeredBlessing: null, titles: [], dmgBonus: 0, milestone30Shown: false, unlockedFrames: [], permanentMods: [] };
 }
 
 /** Cong trinh moi xay: day HP, cap 1 */
@@ -267,6 +268,7 @@ export function normalizeRogueMeta(raw: unknown): RogueMetaData {
   d.guns = uniqKnown(raw.guns, ROGUE_GUN_IDS);
   d.charms = uniqKnown(raw.charms, ROGUE_CHARM_IDS);
   d.dog = uniqKnown(raw.dog, ROGUE_DOG_IDS);
+  d.cat = uniqKnown(raw.cat, ROGUE_CAT_IDS);
   d.equippedCharms = uniqKnown(raw.equippedCharms, ROGUE_CHARM_IDS)
     .filter((c) => d.charms.includes(c))
     .slice(0, MAX_EQUIPPED_CHARMS);
@@ -716,6 +718,35 @@ export function rogueKillKind(type: string, affix: string, isFolkBoss: boolean):
 
 export function hasRogueDog(meta: RogueMetaData, id: RogueDogId): boolean {
   return meta.dog.includes(id);
+}
+
+export interface RogueCatDef {
+  name: string;
+  desc: string;
+  cost: number;
+}
+/** Y tuong 9 — 2 nang cap meo Mun (tong 150 Hon, nho hon cho 720 Hon vi
+ * meo chi ho tro: khong can, khong giu quai. Tim Do 90 (2 lan/ngay, qua
+ * yeu hon Dao Boi cua cho: $10-18 / 5 dan / 1 dua, khong co Hon); An Ui
+ * 60 (vuot meo manh hon: -10 so + 5 mau thay vi -5 so). */
+export const ROGUE_CAT_IDS: RogueCatId[] = ['MEO_TIM_DO', 'MEO_AN_UI'];
+export const ROGUE_CAT_DEFS: Record<RogueCatId, RogueCatDef> = {
+  MEO_TIM_DO: { name: 'Mun Tìm Đồ', desc: 'Ban ngày mèo tìm đồ ẩn 2 lần/ngày, ngồi chờ bạn tới nhặt', cost: 90 },
+  MEO_AN_UI: { name: 'Mun An Ủi', desc: 'Vuốt mèo bớt 10 sợ + hồi 5 máu (thay vì bớt 5 sợ)', cost: 60 },
+};
+
+export function hasRogueCat(meta: RogueMetaData, id: RogueCatId): boolean {
+  return meta.cat.includes(id);
+}
+
+/** Mua nâng cấp mèo bằng Hồn (cộng dồn, mua 1 lần) — giong buyRogueDog. */
+export function buyRogueCat(meta: RogueMetaData, id: RogueCatId): boolean {
+  if (meta.cat.includes(id)) return false;
+  const cost = ROGUE_CAT_DEFS[id].cost;
+  if (meta.hon < cost) return false;
+  meta.hon -= cost;
+  meta.cat.push(id);
+  return true;
 }
 export function isRogueCharmEquipped(meta: RogueMetaData, id: RogueCharmId): boolean {
   return meta.equippedCharms.includes(id);

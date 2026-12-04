@@ -77,6 +77,8 @@ export interface SaveMigrationReport {
   droppedGuns: number;
   droppedCharms: number;
   droppedDogs: number;
+  /** Y tuong 9 — nang cap meo bi loai khi migrate (nhu droppedDogs) */
+  droppedCats: number;
   droppedEquipped: number;
   droppedJournal: number;
   bioShardsClamped: boolean;
@@ -110,6 +112,7 @@ export function migrateSave(parsed: Partial<MetaSaveData>, legacyBest: number): 
   const rawGuns = Array.isArray(parsed.meta?.guns) ? parsed.meta.guns.length : 0;
   const rawCharms = Array.isArray(parsed.meta?.charms) ? parsed.meta.charms.length : 0;
   const rawDogs = Array.isArray(parsed.meta?.dog) ? parsed.meta.dog.length : 0;
+  const rawCats = Array.isArray(parsed.meta?.cat) ? parsed.meta.cat.length : 0;
   const rawEquipped = Array.isArray(parsed.meta?.equippedCharms) ? parsed.meta.equippedCharms.length : 0;
   const report: SaveMigrationReport = {
     fromVersion,
@@ -118,6 +121,7 @@ export function migrateSave(parsed: Partial<MetaSaveData>, legacyBest: number): 
     droppedGuns: Math.max(0, rawGuns - meta.guns.length),
     droppedCharms: Math.max(0, rawCharms - meta.charms.length),
     droppedDogs: Math.max(0, rawDogs - meta.dog.length),
+    droppedCats: Math.max(0, rawCats - meta.cat.length),
     droppedEquipped: Math.max(0, rawEquipped - meta.equippedCharms.length),
     droppedJournal: rawJournal.length - journal.length,
     bioShardsClamped: typeof parsed.bioShards === 'number' && parsed.bioShards < 0,
@@ -194,11 +198,11 @@ export class MetaManager {
     // Audit 9.3: bao (console) khi save cu duoc migrate hoac co muc bi loai —
     // truoc day normalize lang le loai structure/folk co kind la/id trung va
     // dat postId ve null ma nguoi choi khong he biet.
-    if (report.fromVersion < SAVE_VERSION || report.droppedStructures + report.droppedFolk + report.droppedGuns + report.droppedCharms + report.droppedDogs + report.droppedEquipped + report.droppedJournal > 0 || report.bioShardsClamped) {
+    if (report.fromVersion < SAVE_VERSION || report.droppedStructures + report.droppedFolk + report.droppedGuns + report.droppedCharms + report.droppedDogs + report.droppedCats + report.droppedEquipped + report.droppedJournal > 0 || report.bioShardsClamped) {
       console.warn(
         '[save] migrate v' + report.fromVersion + ' -> v' + SAVE_VERSION +
         ': loai ' + report.droppedStructures + ' cong trinh, ' + report.droppedFolk + ' dan, ' +
-        report.droppedGuns + ' sung, ' + report.droppedCharms + ' bua, ' + report.droppedDogs + ' nang cap cho, ' +
+        report.droppedGuns + ' sung, ' + report.droppedCharms + ' bua, ' + report.droppedDogs + ' nang cap cho, ' + report.droppedCats + ' nang cap meo, ' +
         report.droppedEquipped + ' bua dang deo (khong hop le/trung lap)' +
         (report.bioShardsClamped ? '; bioShards am -> 0' : '') +
         (report.droppedJournal > 0 ? '; ' + report.droppedJournal + ' trang nhat ky chuong cu' : '') +
