@@ -26,6 +26,10 @@ export class Bullet {
   isWater: boolean = false;
   /** Y tuong 3: dan coi bay vong cung (z len roi xuong theo quang duong). */
   isLobbed: boolean = false;
+  /** Y tuong 7: dan luoi (Sung Luoi) — cham dich/tuong thi mo luoi giu
+   *  bay trong ban kinh netRadius (game.ts triggerNetBurst). */
+  isNet: boolean = false;
+  netRadius: number = 0;
   /** Drawn this far above its ground position (gun height; lower for turrets) */
   z: number = AIM_HEIGHT;
   isRailgun: boolean = false;
@@ -84,6 +88,8 @@ export class Bullet {
     this.isRailgun = !!config.isRailgun;
     this.isWater = !!config.isWater;
     this.isLobbed = !!config.isLobbed;
+    this.isNet = !!config.isNet;
+    this.netRadius = config.netRadius ?? 0;
 
     if (this.isFlame) {
       this.pierceLeft = 4;
@@ -194,6 +200,31 @@ export class Bullet {
       ctx.fillStyle = '#e0f2fe';
       ctx.fillRect(Math.round(this.x - sz * 0.5) + em, Math.round(this.y - sz * 0.5) + 2, 2, 2);
       ctx.fillRect(Math.round(this.x + sz * 0.5) - 2 - em, Math.round(this.y + sz * 0.5) - 4, 2, 2);
+      ctx.restore();
+      return;
+    }
+
+    if (this.isNet) {
+      // Dan luoi (Y tuong 7): cum luoi tron dang bay — vong day thung
+      // mau be + mat luoi caro, nhan giua la cuc chi (de phan biet voi
+      // dan thuong o tam xa).
+      const r = 7;
+      const cx = Math.round(this.x);
+      const cy = Math.round(this.y);
+      ctx.save();
+      ctx.strokeStyle = '#d6c9a8';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
+      ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
+      ctx.moveTo(cx - 5, cy - 5); ctx.lineTo(cx + 5, cy + 5);
+      ctx.moveTo(cx - 5, cy + 5); ctx.lineTo(cx + 5, cy - 5);
+      ctx.stroke();
+      ctx.fillStyle = '#8a7a52';
+      ctx.fillRect(cx - 2, cy - 2, 4, 4);
       ctx.restore();
       return;
     }

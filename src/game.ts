@@ -14068,6 +14068,31 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       () => {
         const rows: FarmChoiceRow[] = [];
         const honNow = () => this.meta.data.meta.hon;
+        // Y tuong 7 — KHUNG HIEM thu 13: Sung Luoi, CHI BAN O GHE CHU TU
+        // (khong ban o man Mo khoa — ui.ts bo qua MERCHANT_ONLY_ROGUE_GUNS).
+        // 700 Hon, dat nhat trong 7 khung Hon (tren Tia 650). Mua xong mo
+        // vinh vien (buyRogueGun dong bo unlockedFrames) — tu hoang hon
+        // sau, draft co the moi khung nay nhu cac khung Hon khac. Ly do
+        // khong cho vao pool draft TRUOC khi mo: "hiem" la o cho mua —
+        // draft chi moi khung DA MO, nen khong mo thi khong bao gio gap.
+        const LUOI_HON = 700;
+        const luoiOwned = this.meta.data.meta.guns.includes('SUNG_LUOI');
+        rows.push({
+          name: '★ KHUNG HIẾM · Súng Lưới — chỉ ở ghe Chú Tư',
+          desc: luoiOwned
+            ? 'Đã mua — từ hoàng hôn sau, khung này có thể ra ở draft như các khung Hồn khác'
+            : 'Bắn lưới chụp cả bầy tại chỗ 2,5s (dmg thấp, giữ bầy để súng khác dồn lửa). Mua là cách DUY NHẤT có — không bán ở màn Mở khóa, phải chờ ghe ghé + tích đủ Hồn',
+          label: luoiOwned ? 'ĐÃ MUA' : `MUA · ${LUOI_HON} HỒN`,
+          disabled: luoiOwned || honNow() < LUOI_HON,
+          onClick: () => {
+            if (this.meta.data.meta.hon < LUOI_HON || this.meta.data.meta.guns.includes('SUNG_LUOI')) return;
+            if (!buyRogueGun(this.meta.data.meta, 'SUNG_LUOI')) return;
+            this.meta.save();
+            this.sound.playAchievement();
+            this.particles.spawnFloatingText(`Mua khung hiếm Súng Lưới: -${LUOI_HON} Hồn — từ hoàng hôn sau có thể draft được`, mb.x, mb.y - 80, '#e8d07a', 12);
+            this.bumpRequest('MARKET');
+          },
+        } as FarmChoiceRow);
         // Da mai khung: +50 XP cho 1 khung da co (duoi Lv.5) — catch-up x2
         // duoi Lv.3 nen chi cong 25 kill, tu Lv.3 cong 50 kill (addFrameKillXp
         // tu nhan doi). Du nguong thi xep hang len cap nhu ha quai thuong.
@@ -22005,6 +22030,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           }
         }
 
+        // Y tuong 7 — Sung Luoi: luoi chup mo ra o diem cham quai dau
+        // tien (giua bay trong ban kinh luoi, dan chet ngay khong xuyen).
+        if (b.isNet) {
+          this.triggerNetBurst(zh.x, zh.y, b.netRadius, b.frameId, frame);
+          b.isDead = true;
+        }
+
         if (b.isExplosive) {
           b.isDead = true;
           const isMiniHe = b.explosiveRadius < 80;
@@ -22074,6 +22106,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           // Huong C phase 2: dan no dap tuong van de lua nen + no phu.
           this.maybeGroundFire(solidHitX, solidHitY, b.explosiveRadius, b.frame);
           this.scheduleSecondaryExplosions(solidHitX, solidHitY, b.explosiveRadius, b.damage, b.frame);
+        } else if (b.isNet) {
+          // Y tuong 7 — Sung Luoi: dan luoi dap tuong/dat cung mo luoi
+          // (giu bay quanh diem cham, khong can trung quai truc tiep).
+          this.triggerNetBurst(solidHitX, solidHitY, b.netRadius, b.frameId, b.frame);
         } else if (!b.isFlame) {
           for (let s = 0; s < 5; s++) {
             this.particles.particles.push({
@@ -22092,6 +22128,45 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
 
       if (b.isDead) this.bullets.splice(i, 1);
+    }
+  }
+
+  /** Y tuong 7 — Sung Luoi: luoi chup mo ra o diem cham (quai hoac
+   *  tuong): moi Nguoi Chim trong ban kinh luoi bi giu tai cho
+   *  (applyStun — tai dung co che choang co san, nhu cho Muc Can Giu)
+   *  trong thoi gian giu cua khung (mac dinh 2,5s, nhanh B keo dai toi
+   *  5s). Boss/trum mini cung bi giu (thong nhat voi Can Giu) — dmg
+   *  truc tiep cua luoi rat thap nen van phai doi sung khac don dmg
+   *  trong luc giu. Hinh luoi: vong day thung quanh diem no + chu noi. */
+  private triggerNetBurst(x: number, y: number, radius: number, frameId: WeaponFrameId | null, frame: FrameCombatStats | null): void {
+    const dur = frame?.stun?.durationSec ?? 2.5;
+    let caught = 0;
+    for (const z of this.zombieGrid.query(x, y, radius)) {
+      if (z.isDead) continue;
+      z.applyStun(dur);
+      if (frameId) {
+        z.lastGunFrameId = frameId;
+        z.lastGunHitAtMs = performance.now();
+      }
+      caught++;
+    }
+    // Vong day thung: 10 hat tren vong tron ban kinh luoi (tan sau 1,2s).
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      this.particles.particles.push({
+        x: x + Math.cos(a) * radius * 0.85,
+        y: y + Math.sin(a) * radius * 0.85,
+        vx: 0,
+        vy: 0,
+        radius: 1.8,
+        color: '#d6c9a8',
+        alpha: 0.9,
+        decay: 1.2,
+        isDead: false,
+      });
+    }
+    if (caught > 0) {
+      this.particles.spawnFloatingText(`LƯỚI CHỤP ×${caught}!`, x, y - 30, '#d6c9a8', 13);
     }
   }
 

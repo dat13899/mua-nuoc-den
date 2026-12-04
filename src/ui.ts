@@ -18,7 +18,7 @@ import {
   FarmKind,
 } from './types';
 import { FOLK_ROLE_NAMES, FOLK_ROLE_DESCS } from './folk_roles';
-import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST, endlessDmgCost, endlessDmgMult, ENDLESS_DMG_PER_STEP, PERMANENT_MOD_IDS, PERMANENT_MOD_DEFS, type PermanentModId } from './bigupdate';
+import { VILLAGER_ROLES, ROGUE_GUN_IDS, ROGUE_CHARM_IDS, ROGUE_DOG_IDS, ROGUE_GUN_COSTS, ROGUE_CHARM_DEFS, ROGUE_DOG_DEFS, ROGUE_GUN_TO_WEAPON, MERCHANT_ONLY_ROGUE_GUNS, rogueGunIdForWeapon, MAX_EQUIPPED_CHARMS, OFFERING_HON_COST, endlessDmgCost, endlessDmgMult, ENDLESS_DMG_PER_STEP, PERMANENT_MOD_IDS, PERMANENT_MOD_DEFS, type PermanentModId } from './bigupdate';
 import { NIGHT_BLESSING_IDS, NIGHT_BLESSING_DEFS, blessingDpsMult } from './rogue_night';
 import type { RogueGunId, RogueCharmId, RogueDogId, RogueMetaData } from './types';
 import { MetaManager, META_UPGRADE_DEFS } from './meta';
@@ -2719,6 +2719,9 @@ export class UIController {
       const guns = this.el('rogueGuns');
       guns.innerHTML = '';
       for (const id of ROGUE_GUN_IDS) {
+        // Y tuong 7: khung HIEM chi ban o ghe Chu Tu — khong hien o man
+        // Mo khoa (nguoi choi chi gap o menu ghe, dem thuong nhan ghe).
+        if (MERCHANT_ONLY_ROGUE_GUNS.has(id)) continue;
         const def = WEAPON_DEFINITIONS[ROGUE_GUN_TO_WEAPON[id]];
         const owned = meta.guns.includes(id);
         guns.appendChild(row(

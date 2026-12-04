@@ -1183,6 +1183,19 @@ export function buildWeaponIcons() {
     p(19, 4, 1, 1, '#e8fbff'); // giot nuoc o dau voi
     p(5, 6, 2, 3, '#8a5a30'); // tay cam
   });
+  // Y tuong 7 (2026-12-05): icon khung HIEM Sung Luoi — nong luoi cuon
+  // (day thung mau be) + cuon luoi tren lung sung.
+  weaponIcons.ROGUE_NET_GUN = make((p) => {
+    p(2, 4, 12, 2, IRON); // than sung
+    p(2, 4, 12, 1, IRON_L);
+    p(6, 1, 6, 3, '#d6c9a8'); // cuon luoi tren than
+    p(6, 1, 6, 1, '#f0e8c8');
+    p(7, 2, 1, 1, '#8a7a52'); // mat luoi
+    p(10, 2, 1, 1, '#8a7a52');
+    p(14, 4, 5, 1, '#d6c9a8'); // nong luoi
+    p(19, 4, 1, 1, '#f0e8c8'); // dau luoi
+    p(5, 6, 2, 3, '#8a5a30'); // tay cam
+  });
 }
 
 // ------------------------------------------------------------------ held guns, pre-rotated
@@ -1404,6 +1417,20 @@ function drawGunFlat(g: Pix, type: string) {
       g.rect(5, 7, 2, 3, WOOD); // tay cam
       g.px(5, 7, WOOD_L);
       break;
+    case 'ROGUE_NET_GUN':
+      // Y tuong 7: sung luoi — than sat, cuon luoi mau be tren than,
+      // nong luoi (ong dan luoi) + day thung quan quanh nong
+      g.rect(2, 4, 14, 3, IRON); // than sung
+      g.rect(2, 4, 14, 1, IRON_L);
+      g.rect(6, 1, 6, 3, '#d6c9a8'); // cuon luoi
+      g.rect(6, 1, 6, 1, '#f0e8c8');
+      g.px(7, 2, '#8a7a52'); // mat luoi
+      g.px(10, 2, '#8a7a52');
+      g.rect(16, 4, 8, 1, '#d6c9a8'); // nong luoi
+      g.px(24, 4, '#f0e8c8'); // dau luoi
+      g.rect(5, 7, 2, 3, WOOD); // tay cam
+      g.px(5, 7, WOOD_L);
+      break;
     default: // MINIGUN
       g.rect(1, 3, 9, 6, IRON);
       g.rect(1, 3, 9, 1, IRON_L);
@@ -1504,6 +1531,13 @@ function drawFolkMods(g: Pix, type: string) {
       g.rect(6, 2, 6, 1, '#bde8ff');
       g.px(6, 2, '#e8fbff');
       g.px(11, 2, '#e8fbff');
+      g.rect(16, 5, 2, 1, ROPE);
+      break;
+    case 'ROGUE_NET_GUN':
+      // Y tuong 7: day luoi mau be quat quanh cuon luoi tren than
+      g.rect(6, 2, 6, 1, '#d6c9a8');
+      g.px(6, 2, '#f0e8c8');
+      g.px(11, 2, '#f0e8c8');
       g.rect(16, 5, 2, 1, ROPE);
       break;
     default:
