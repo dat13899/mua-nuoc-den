@@ -8586,10 +8586,10 @@ export class Game {
   }
 
   /** Xay cau go ra ben khi quest C3/C4 dang lam (ban ngay, dung gan dau cau).
-   *  Chi xu ly buoc xay — goi som o tryContextInteract (truoc tryDeltaInteract)
-   *  vi POI NOTE gan dau cau nuot E (probe bridge: prompt hien "DOC" thay vi
-   *  "DUNG KHUNG CAU"). Tra false khi khong phai buoc xay de POI/vat hoang
-   *  van nhan E binh thuong. */
+   *  Chi xu ly buoc xay — goi som o tryContextInteract (sau chuong farm,
+   *  truoc tryBuyLivestock + tryDeltaInteract) vi ghe giong neo gan ben va
+   *  POI NOTE gan dau cau deu nuot E (probe bridge). Tra false khi khong
+   *  phai buoc xay de POI/vat hoang/ghe van nhan E binh thuong. */
   private tryBridgeBuild(): boolean {
     if (!this.nearBridgeSite() || this.dayCycle.isNight) return false;
     const cq = this.activeBridgeQuest();
@@ -20274,6 +20274,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.openFarmCoopMenu(fc);
       return;
     }
+    // IDEA-BRIDGE: xay cau (C3/C4) uu tien hon ghe giong neo gan ben —
+    // ghe GA/VIT neo trong 190 cua dau cau nen E mua gia suc thay vi xay
+    // cau neu de tryBuyLivestock chay truoc (probe bridge). Chi kich khi
+    // dung o dau cau + ban ngay + dang lam C3/C4 nen khong chan chuong farm.
+    if (this.tryBridgeBuild()) return;
     if (this.tryBuyLivestock()) return;
     // P6 farm: o ruong/ao/bep/sap uu tien E hon vat hoang quanh san — nhu
     // chuong farm o tren. Hang rong sang ($4), mo ($2), sung/ban/be... nam
@@ -20289,8 +20294,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // prompt hien "NGHE KỂ CHUYỆN" thi E phai nghe ke. Chi kich trong khung
     // gio chieu/dem + 1 lan/dem nen khong chan tuong tac khac.
     if (this.tryCampfireStory()) return;
-    // IDEA-BRIDGE: xay cau (C3/C4) uu tien hon POI NOTE gan dau cau.
-    if (this.tryBridgeBuild()) return;
     if (this.tryDeltaInteract()) return;
     if (this.tryVillageInteract()) return;
 
@@ -22938,13 +22941,15 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
             : `${coopLabel(promptFarmCoop.kind).toUpperCase()} (${coopSummary(promptFarmCoop, fd).toUpperCase()}) — BẤM E`,
           x: s.x, y: s.y,
         };
+      } else if (promptBridge) {
+        // IDEA-BRIDGE: prompt xay cau thang prompt ghe giong (ghe neo gan
+        // ben) — khop thu tu E (xay cau truoc mua gia suc).
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: promptBridge, x: s.x, y: s.y };
       } else if (promptLivestock) {
         const s = this.camera.worldToScreen(promptLivestock.x + 25, promptLivestock.y - 96);
         const nm = promptLivestock.animal === 'TRAU' ? 'NGHÉ' : promptLivestock.animal === 'GA' ? 'GÀ CON' : 'VỊT CON';
         this.promptScreen = { label: `MUA ${nm} $${ANIMAL_BUY_PRICE[promptLivestock.animal]} (CHỢ SÁNG · GHE GIỐNG)`, x: s.x, y: s.y };
-      } else if (promptBridge) {
-        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
-        this.promptScreen = { label: promptBridge, x: s.x, y: s.y };
       } else if (this.fishTrap && Math.hypot(this.fishTrap.x - this.player.x, this.fishTrap.y - this.player.y) < 70) {
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: STRINGS.PROMPT_FISH_TRAP_WAITING, x: s.x, y: s.y };
