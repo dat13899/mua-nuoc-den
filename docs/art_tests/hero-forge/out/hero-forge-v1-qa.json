@@ -1,0 +1,1062 @@
+{
+  "status": "warn",
+  "method": "pixel_qa.py: every input PNG is loaded as 8-bit RGBA and measured with codeart_core.qa_pixels (alpha census, exact palette lookup, 4-neighbour outline gaps and L-corners against codeart_core.QA_PIXEL_GATES); optional codeart_core.detect_grid, an anchor bounds check and forge_core.seam_report on the frame loop; each check is valued at the worst frame",
+  "notProven": [
+    "Readability, silhouette and appeal at game scale; look at the review sheet.",
+    "Motion quality, timing and spacing; the onion row and loop seam only flag symptoms.",
+    "That the frames share a registered root; the anchor is only checked to lie inside each canvas.",
+    "Outline continuity and L-corners: no --outline colour was given."
+  ],
+  "checks": [
+    {
+      "id": "partial_alpha",
+      "status": "pass",
+      "value": 0,
+      "threshold": 0
+    },
+    {
+      "id": "off_palette",
+      "status": "pass",
+      "value": 0,
+      "threshold": 0
+    },
+    {
+      "id": "outline_gaps",
+      "status": "skipped",
+      "value": null,
+      "threshold": 0
+    },
+    {
+      "id": "l_corners",
+      "status": "skipped",
+      "value": null,
+      "threshold": 10
+    },
+    {
+      "id": "anchor",
+      "status": "pass",
+      "value": [
+        32.0,
+        61.0
+      ],
+      "threshold": "inside [0, width] x [0, height]"
+    },
+    {
+      "id": "same_size",
+      "status": "pass",
+      "value": [
+        [
+          64,
+          64
+        ]
+      ],
+      "threshold": "one canvas size"
+    },
+    {
+      "id": "loop_seam",
+      "status": "warn",
+      "value": 3.746,
+      "threshold": 2.0,
+      "detail": {
+        "seam": 20.6862,
+        "adjacent_median": 5.5229
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "path": "hero-forge-v1/base/frames/idle_E_0.png",
+      "sha256": "60a724702392f5be6937dd1c088d15c046abfcd817e752906cd26325d1c82938",
+      "bytes": 1056
+    },
+    {
+      "path": "hero-forge-v1/base/frames/idle_E_1.png",
+      "sha256": "e29813e1487f9bb17825b3700d87f639737828a60e05ae65e0b3faa3d78727af",
+      "bytes": 992
+    },
+    {
+      "path": "hero-forge-v1/base/frames/idle_E_2.png",
+      "sha256": "b8e5072ce4c7bef747a5fae31b3d28a5e2023fbe81f6c8d0cba979695657c233",
+      "bytes": 1053
+    },
+    {
+      "path": "hero-forge-v1/base/frames/idle_E_3.png",
+      "sha256": "867f357a646b24c6e7630ff7af086db554d1ef63b67560188d97ad0e22023496",
+      "bytes": 1000
+    },
+    {
+      "path": "hero-forge-v1/base/frames/idle_N_0.png",
+      "sha256": "4c8a8baa30456a2469c0a137a8417650f117bec4b0d50107389fb5ed6306b3fd",
+      "bytes": 989
+    },
+    {
+      "path": "hero-forge-v1/base/frames/idle_N_1.png",
+      "sha256": "1d86b7cb279071eb531b0ce449bbea0a623f5bb6a95113ff7b01c4043fcb925f",
+      "bytes": 932
+    },
+    {
+      "path": "hero-forge-v1/base/frames/idle_N_2.png",
+      "sha256": "1402dbb6e985379fe372317edf662e353ca1aad3f6035508b5945b5255e07d19",
+      "bytes": 982
+    },
+    {
+      "path": "hero-forge-v1/base/frames/idle_N_3.png",
+      "sha256": "6e9047a5771cd70adbdbbb5bae535fbb19daa30495ac23dedddf917cc7257f21",
+      "bytes": 984
+    },
+    {
+      "path": "hero-forge-v1/base/frames/idle_S_0.png",
+      "sha256": "a8a9f1807b754667657906b30e4050d7d1ae67c9e1f45af22937880d71d5bbb6",
+      "bytes": 1285
+    },
+    {
+      "path": "hero-forge-v1/base/frames/idle_S_1.png",
+      "sha256": "f0e433d3729b1d0042ef9a4bda58b797be3b65f44356f6bdd6bb524adea218e8",
+      "bytes": 1232
+    },
+    {
+      "path": "hero-forge-v1/base/frames/idle_S_2.png",
+      "sha256": "5d5326abae0f0f979d5f7b26b2b7e34128b1a5d899fdb61f86b9bdca3b1492d8",
+      "bytes": 1289
+    },
+    {
+      "path": "hero-forge-v1/base/frames/idle_S_3.png",
+      "sha256": "3621873ad4f83f85a0efb6cbd166ff9be17641bbe31b9357e2a1326f6e816fd1",
+      "bytes": 1237
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_E_0.png",
+      "sha256": "8252ee36ba288eb4d1e9c30a811810cd4a3f973fbcc7f2ecc3bcf47e8b8bd5a1",
+      "bytes": 1102
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_E_1.png",
+      "sha256": "8d11d199039b0ddd701e3a309d44f340c654c47acae3502837461774f2726864",
+      "bytes": 1062
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_E_2.png",
+      "sha256": "d2c4a45fc18cc3a15397d6c88c8afcdba0a7d50edfb1397422f94c3a205c9327",
+      "bytes": 1018
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_E_3.png",
+      "sha256": "f2208d035c1f66a77bfb504f42948f400c2c6f69d5fb8c0ee8add66816fdeeaf",
+      "bytes": 1115
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_E_4.png",
+      "sha256": "82495d5fed22ac47a7e489db75f7f73cc50dc6bf43c1c2fc0d204704ab946529",
+      "bytes": 1105
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_E_5.png",
+      "sha256": "b419b6016525107e6df4c3e9111facba05a44623423166c5511a39a4a6a6e470",
+      "bytes": 1047
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_E_6.png",
+      "sha256": "82f1dce77f4010e8222b902f642a0a4a87ef2c8eaac533ee2084291e3ceeeb25",
+      "bytes": 1027
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_E_7.png",
+      "sha256": "310b1565ccf2a05690a2b8460cfb12c2b545ee115ae31bbd5b887c2a1e503a3c",
+      "bytes": 1103
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_N_0.png",
+      "sha256": "c7884f14b3ad94810ec471d058eecfcf637c5d5303105e49785423fa6d599836",
+      "bytes": 1020
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_N_1.png",
+      "sha256": "e2e8caa27cf1b451b9f1996ced5485981613f855d6201eada5c4938d9785ccb0",
+      "bytes": 975
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_N_2.png",
+      "sha256": "b5dd6a218571590067abe0469fb0e69b51e99378767bfce3dda54d3ced3d0f5a",
+      "bytes": 931
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_N_3.png",
+      "sha256": "663e639fc171e0fc8b19ed0207704e069cc10769f046404770bb2d465c0b1467",
+      "bytes": 997
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_N_4.png",
+      "sha256": "d64da72bdb967094e75df3de2040815db00fdba914c4e85b46fd156a04b291a6",
+      "bytes": 1005
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_N_5.png",
+      "sha256": "48aa81fbf2555dfe65948557ff250e0cfbef7c91195bb7782f85547387485d24",
+      "bytes": 960
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_N_6.png",
+      "sha256": "a79d4ba043012678267b606e906c89d064913964e9a935fbc6d2b6ad95ad7176",
+      "bytes": 934
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_N_7.png",
+      "sha256": "4470e1eac73c5a36016366f589446eb3fe8b7aa9d7c5b73f77c64698038bc328",
+      "bytes": 1044
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_S_0.png",
+      "sha256": "518212f89d62462c38fca099f039ecc27db042de2b075937161210b617d9faef",
+      "bytes": 1302
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_S_1.png",
+      "sha256": "435c46e9ab49eec3a2e24db0e352beea054d7b9b84b42558513e687f30723581",
+      "bytes": 1279
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_S_2.png",
+      "sha256": "6ad7e3a150857fdeb4d20779571efac20e6319f1f630564d95a9170a4d73585e",
+      "bytes": 1203
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_S_3.png",
+      "sha256": "ba7ce28113c0fd6f736b6b335c531ffd16fd9666c9874dcac252f79d3701b024",
+      "bytes": 1306
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_S_4.png",
+      "sha256": "c8412dcadf46d3933b225816279693b5411dafc91f4784e802849835009d703a",
+      "bytes": 1299
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_S_5.png",
+      "sha256": "e489d0fb173f5e8c74cf7ab7aa092155e7da9bef17dce3e7bdfd017531422ccd",
+      "bytes": 1228
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_S_6.png",
+      "sha256": "76e9ed60ec5970e86fd73795d8f95f92eeac3db1fba6a4febd18bdc380ccef27",
+      "bytes": 1208
+    },
+    {
+      "path": "hero-forge-v1/base/frames/walk_S_7.png",
+      "sha256": "fdb559983f1044650ac3d07edfaf1dffddc6bdaac3d99e291bcec4f519847403",
+      "bytes": 1332
+    },
+    {
+      "path": "../hero_forge_idle_walk.pixelspec.json",
+      "sha256": "9bdd0c422fc1b9d4433619d80e995d9f0b33518a43760aab24c4a9b9bc0f7ada",
+      "bytes": 109217
+    }
+  ],
+  "outputs": [
+    {
+      "path": "hero-forge-v1-review.png",
+      "sha256": "1450f468c6ab401dbaa592768cc77cc1a0baf133835657ddc7ca893247f50f72",
+      "bytes": 331391
+    }
+  ],
+  "tool": {
+    "name": "pixel_qa.py",
+    "version": "0.6.0"
+  },
+  "frames": [
+    {
+      "file": "hero-forge-v1/base/frames/idle_E_0.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1292,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 27,
+      "orphans": 32,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        46,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/idle_E_1.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1281,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 26,
+      "orphans": 28,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        46,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/idle_E_2.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1281,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 27,
+      "orphans": 31,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        46,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/idle_E_3.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1292,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 24,
+      "orphans": 29,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        46,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/idle_N_0.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1505,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 22,
+      "orphans": 18,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        49,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/idle_N_1.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1488,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 21,
+      "orphans": 15,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        49,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/idle_N_2.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1498,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 22,
+      "orphans": 18,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        49,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/idle_N_3.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1505,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 22,
+      "orphans": 17,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        49,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/idle_S_0.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1528,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 29,
+      "orphans": 52,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        54,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/idle_S_1.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1511,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 28,
+      "orphans": 51,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        54,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/idle_S_2.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1541,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 30,
+      "orphans": 52,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        55,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/idle_S_3.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1528,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 26,
+      "orphans": 47,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        54,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_E_0.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1274,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 27,
+      "orphans": 34,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        48,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_E_1.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1242,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 26,
+      "orphans": 33,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        47,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_E_2.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1266,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 26,
+      "orphans": 28,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        46,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_E_3.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1290,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 27,
+      "orphans": 34,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        45,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_E_4.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1271,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 27,
+      "orphans": 34,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        44,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_E_5.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1249,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 26,
+      "orphans": 29,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        45,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_E_6.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1266,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 26,
+      "orphans": 28,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        46,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_E_7.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1284,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 27,
+      "orphans": 37,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        47,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_N_0.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1499,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 22,
+      "orphans": 22,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        51,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_N_1.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1464,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 21,
+      "orphans": 19,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        50,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_N_2.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1469,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 21,
+      "orphans": 16,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        49,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_N_3.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1480,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 22,
+      "orphans": 21,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        48,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_N_4.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1489,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 22,
+      "orphans": 19,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        47,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_N_5.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1456,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 21,
+      "orphans": 18,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        48,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_N_6.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1469,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 21,
+      "orphans": 16,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        49,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_N_7.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1486,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 22,
+      "orphans": 19,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        50,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_S_0.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1515,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 29,
+      "orphans": 56,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        54,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_S_1.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1497,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 30,
+      "orphans": 46,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        55,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_S_2.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1479,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 29,
+      "orphans": 44,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        54,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_S_3.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1495,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 29,
+      "orphans": 55,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        53,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_S_4.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1510,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 29,
+      "orphans": 55,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        54,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_S_5.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1491,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 29,
+      "orphans": 43,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        55,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_S_6.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1479,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 29,
+      "orphans": 44,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        54,
+        63
+      ],
+      "ground_gap_px": -2.0
+    },
+    {
+      "file": "hero-forge-v1/base/frames/walk_S_7.png",
+      "size": [
+        64,
+        64
+      ],
+      "source_mode": "RGBA",
+      "visible": 1500,
+      "partial_alpha": 0,
+      "off_palette": 0,
+      "colors": 29,
+      "orphans": 54,
+      "l_corners": null,
+      "outline_gaps": null,
+      "bbox": [
+        5,
+        8,
+        53,
+        63
+      ],
+      "ground_gap_px": -2.0
+    }
+  ],
+  "palette": {
+    "file": "../hero_forge_idle_walk.pixelspec.json",
+    "variant": null
+  }
+}

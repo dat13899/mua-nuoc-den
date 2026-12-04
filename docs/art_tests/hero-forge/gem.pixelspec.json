@@ -1,0 +1,10 @@
+{
+  "schema": "codeart2d.pixelspec.v1",
+  "name": "gem",
+  "canvas": [12, 12],
+  "anchor_px": [6, 11],
+  "palette": {"k": "#1a1c2c", "a": "#d04040", "h": "#ffb0a0"},
+  "variants": {"ruby": {}, "sapphire": {"a": "#3050c0", "h": "#a0c0ff"}},
+  "outline": {"mode": "solid", "color": "k"},
+  "layers": [{"name": "body", "origin": [4, 6], "rows": [".aa.", "ahaa", "aaaa", ".aa."]}]
+}

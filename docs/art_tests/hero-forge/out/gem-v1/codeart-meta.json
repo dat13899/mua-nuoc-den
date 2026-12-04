@@ -1,0 +1,168 @@
+{
+  "schema": "codeart2d.codeart_meta.v1",
+  "art_source": "code",
+  "placeholder": false,
+  "disclosure": "code-drawn, no image model",
+  "generator": "render_pixelspec.py",
+  "spec_sha256": "74be4325f35f1751f85c7107f7821db68110b075ba7217a311f764bb2d459bf9",
+  "renderer": {
+    "name": "codeart_core.render_pixelspec",
+    "version": "1.1"
+  },
+  "palette": {
+    "colors": {
+      "k": "#1a1c2c",
+      "a": "#d04040",
+      "h": "#ffb0a0"
+    },
+    "variants": {
+      "ruby": {},
+      "sapphire": {
+        "a": "#3050c0",
+        "h": "#a0c0ff"
+      }
+    }
+  },
+  "outputs": [
+    {
+      "path": "ruby/frames/gem.png",
+      "sha256": "a4cae4b20952221a09533599020a461b2d0e77516cf661a4766723bf5d69d0d3",
+      "bytes": 152
+    },
+    {
+      "path": "sapphire/frames/gem.png",
+      "sha256": "e7036c6628fb2ea6fcc377f4b55a5ac07b2f5f72a485ca7a6139a625c4ec6618",
+      "bytes": 146
+    },
+    {
+      "path": "preview-x8.png",
+      "sha256": "360cbdad8ddf741f6fee722f060e565b812d9798174df0d28a2100e249f77c7f",
+      "bytes": 441
+    }
+  ],
+  "qa": {
+    "status": "pass",
+    "method": "render_pixelspec.py: every published frame PNG is read back and measured with codeart_core.qa_pixels against the resolved palette of its variant (alpha census, exact palette lookup and, with an outline, 4-neighbour outline gaps and L-corners); each check is the worst frame against its gate in codeart_core.QA_PIXEL_GATES",
+    "notProven": [
+      "Readability, silhouette and appeal at game scale; check them on a review sheet (pixel_qa.py --review).",
+      "Motion, timing and spacing between frames; numbers do not judge animation quality.",
+      "That the art matches the brief and the intent of the spec."
+    ],
+    "checks": [
+      {
+        "id": "partial_alpha",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "off_palette",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "outline_gaps",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "l_corners",
+        "status": "pass",
+        "value": 0,
+        "threshold": 10
+      }
+    ],
+    "inputs": [
+      {
+        "path": "../../gem.pixelspec.json",
+        "sha256": "74be4325f35f1751f85c7107f7821db68110b075ba7217a311f764bb2d459bf9",
+        "bytes": 379
+      }
+    ],
+    "outputs": [
+      {
+        "path": "ruby/frames/gem.png",
+        "sha256": "a4cae4b20952221a09533599020a461b2d0e77516cf661a4766723bf5d69d0d3",
+        "bytes": 152
+      },
+      {
+        "path": "sapphire/frames/gem.png",
+        "sha256": "e7036c6628fb2ea6fcc377f4b55a5ac07b2f5f72a485ca7a6139a625c4ec6618",
+        "bytes": 146
+      }
+    ],
+    "tool": {
+      "name": "render_pixelspec.py",
+      "version": "0.6.0"
+    },
+    "frames": [
+      {
+        "file": "ruby/frames/gem.png",
+        "variant": "ruby",
+        "frame": "gem",
+        "visible": 24,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 3,
+        "orphans": 5,
+        "l_corners": 0,
+        "outline_gaps": 0,
+        "bbox": [
+          3,
+          5,
+          9,
+          11
+        ]
+      },
+      {
+        "file": "sapphire/frames/gem.png",
+        "variant": "sapphire",
+        "frame": "gem",
+        "visible": 24,
+        "partial_alpha": 0,
+        "off_palette": 0,
+        "colors": 3,
+        "orphans": 5,
+        "l_corners": 0,
+        "outline_gaps": 0,
+        "bbox": [
+          3,
+          5,
+          9,
+          11
+        ]
+      }
+    ]
+  },
+  "pixelspec": {
+    "name": "gem",
+    "schema": "codeart2d.pixelspec.v1",
+    "canvas": [
+      12,
+      12
+    ],
+    "anchor_px": [
+      6,
+      11
+    ],
+    "outline": "solid",
+    "variants": {
+      "ruby": "ruby",
+      "sapphire": "sapphire"
+    },
+    "frames": [
+      {
+        "index": null,
+        "name": null,
+        "file": "frames/gem.png"
+      }
+    ],
+    "preview": {
+      "file": "preview-x8.png",
+      "scale": 8,
+      "layout": "rows are variants, columns are distinct frames"
+    }
+  }
+}

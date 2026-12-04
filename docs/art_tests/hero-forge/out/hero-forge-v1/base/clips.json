@@ -1,0 +1,231 @@
+{
+  "schema": "generate2dsprite.animation_clips.v2",
+  "frames": [
+    {
+      "name": "idle_S_0",
+      "file": "frames/idle_S_0.png"
+    },
+    {
+      "name": "idle_S_1",
+      "file": "frames/idle_S_1.png"
+    },
+    {
+      "name": "idle_S_2",
+      "file": "frames/idle_S_2.png"
+    },
+    {
+      "name": "idle_S_3",
+      "file": "frames/idle_S_3.png"
+    },
+    {
+      "name": "walk_S_0",
+      "file": "frames/walk_S_0.png"
+    },
+    {
+      "name": "walk_S_1",
+      "file": "frames/walk_S_1.png"
+    },
+    {
+      "name": "walk_S_2",
+      "file": "frames/walk_S_2.png"
+    },
+    {
+      "name": "walk_S_3",
+      "file": "frames/walk_S_3.png"
+    },
+    {
+      "name": "walk_S_4",
+      "file": "frames/walk_S_4.png"
+    },
+    {
+      "name": "walk_S_5",
+      "file": "frames/walk_S_5.png"
+    },
+    {
+      "name": "walk_S_6",
+      "file": "frames/walk_S_6.png"
+    },
+    {
+      "name": "walk_S_7",
+      "file": "frames/walk_S_7.png"
+    },
+    {
+      "name": "idle_E_0",
+      "file": "frames/idle_E_0.png"
+    },
+    {
+      "name": "idle_E_1",
+      "file": "frames/idle_E_1.png"
+    },
+    {
+      "name": "idle_E_2",
+      "file": "frames/idle_E_2.png"
+    },
+    {
+      "name": "idle_E_3",
+      "file": "frames/idle_E_3.png"
+    },
+    {
+      "name": "walk_E_0",
+      "file": "frames/walk_E_0.png"
+    },
+    {
+      "name": "walk_E_1",
+      "file": "frames/walk_E_1.png"
+    },
+    {
+      "name": "walk_E_2",
+      "file": "frames/walk_E_2.png"
+    },
+    {
+      "name": "walk_E_3",
+      "file": "frames/walk_E_3.png"
+    },
+    {
+      "name": "walk_E_4",
+      "file": "frames/walk_E_4.png"
+    },
+    {
+      "name": "walk_E_5",
+      "file": "frames/walk_E_5.png"
+    },
+    {
+      "name": "walk_E_6",
+      "file": "frames/walk_E_6.png"
+    },
+    {
+      "name": "walk_E_7",
+      "file": "frames/walk_E_7.png"
+    },
+    {
+      "name": "idle_N_0",
+      "file": "frames/idle_N_0.png"
+    },
+    {
+      "name": "idle_N_1",
+      "file": "frames/idle_N_1.png"
+    },
+    {
+      "name": "idle_N_2",
+      "file": "frames/idle_N_2.png"
+    },
+    {
+      "name": "idle_N_3",
+      "file": "frames/idle_N_3.png"
+    },
+    {
+      "name": "walk_N_0",
+      "file": "frames/walk_N_0.png"
+    },
+    {
+      "name": "walk_N_1",
+      "file": "frames/walk_N_1.png"
+    },
+    {
+      "name": "walk_N_2",
+      "file": "frames/walk_N_2.png"
+    },
+    {
+      "name": "walk_N_3",
+      "file": "frames/walk_N_3.png"
+    },
+    {
+      "name": "walk_N_4",
+      "file": "frames/walk_N_4.png"
+    },
+    {
+      "name": "walk_N_5",
+      "file": "frames/walk_N_5.png"
+    },
+    {
+      "name": "walk_N_6",
+      "file": "frames/walk_N_6.png"
+    },
+    {
+      "name": "walk_N_7",
+      "file": "frames/walk_N_7.png"
+    }
+  ],
+  "anchor_px": [
+    32,
+    61
+  ],
+  "clips": {
+    "idle_S": {
+      "frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "duration_ms": 180,
+      "loop": true
+    },
+    "walk_S": {
+      "frames": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "duration_ms": 90,
+      "loop": true
+    },
+    "idle_E": {
+      "frames": [
+        12,
+        13,
+        14,
+        15
+      ],
+      "duration_ms": 180,
+      "loop": true
+    },
+    "walk_E": {
+      "frames": [
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "duration_ms": 90,
+      "loop": true
+    },
+    "idle_N": {
+      "frames": [
+        24,
+        25,
+        26,
+        27
+      ],
+      "duration_ms": 180,
+      "loop": true
+    },
+    "walk_N": {
+      "frames": [
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35
+      ],
+      "duration_ms": 90,
+      "loop": true
+    }
+  },
+  "art_source": "code",
+  "placeholder": false,
+  "pixel_art": true,
+  "sampling": "nearest"
+}
