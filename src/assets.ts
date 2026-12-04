@@ -138,6 +138,10 @@ export class GameAssets {
       30 hang x 8 cot / bang anim nhu v11 nen dung chung co `heroV11` + bang
       HERO_V11_* o player.ts; chi khac diem tay (handByDir) + chan dung. */
   pixelHeroV12: SpriteSheetMeta;
+  /** Hero forge (agent-sprite-forge PixelSpec): CUNG layout 30 hang x 8 cot /
+      bang anim nhu v11/v12 nen dung chung co `heroV11` + bang HERO_V11_* o
+      player.ts; diem tay giong he v12 (handByDir S(32,48) E(45,41) N(38,40)). */
+  pixelHeroForge: SpriteSheetMeta;
   /** Dam dong + Nguoi la v12 (redraw-chars): sheet 64x64 luoi 5x4, ve moi
       (mat 0-7, toc roi x4, kid x2, militia x2, stranger x3) — giu nguyen
       layout + CROWD_* o villagers.ts de drawCrowdFace dung duoc. */
@@ -278,6 +282,8 @@ export class GameAssets {
     this.pixelHeroV11 = loadSheet('/assets/pixel/hero_v11.png', 64, 64, 8, 30, () => this.finishHeroV11Sheet());
     // Hero v12 (redraw-chars): cung layout 8x30, thay v11 lam sheet VANGUARD; v11 GIU LAI de co duong ve.
     this.pixelHeroV12 = loadSheet('/assets/pixel/hero_v12.png', 64, 64, 8, 30, () => this.finishHeroV12Sheet());
+    // Hero forge (agent-sprite-forge PixelSpec): cung layout 8x30, thay v12 lam sheet VANGUARD; v12 GIU LAI de co duong ve.
+    this.pixelHeroForge = loadSheet('/assets/pixel/hero_forge.png', 64, 64, 8, 30, () => this.finishHeroForgeSheet());
 
     // Dam dong + Nguoi la v12 (redraw-chars): ve moi, giu layout 5x4 cu.
     this.pixelCrowdSheet = loadSheet('/assets/pixel/npc_crowd_v12.png', 64, 64, 5, 4);
@@ -317,11 +323,11 @@ export class GameAssets {
       sheet.handY = 41;
       sheet.neckY = 40;
     }
-    // Audit-scene2x 3a: v11 thang chay dua chan dung — neu v11/v12 da xong
-    // (pixelHeroV11.heroV11 / pixelHeroV12.heroV11) thi v10 KHONG ghi de chan dung VANGUARD nua.
-    // Thu tu nao v12 cung thang: v10 truoc -> v12 ghi de sau; v12 truoc ->
-    // v10 bo qua. v12 khong bao gio load thi v11 van la fallback, roi moi den v10.
-    if (this.pixelHeroV11?.heroV11 || this.pixelHeroV12?.heroV11) return;
+    // Audit-scene2x 3a: v11 thang chay dua chan dung — neu v11/v12/forge da xong
+    // (pixelHeroV11.heroV11 / pixelHeroV12.heroV11 / pixelHeroForge.heroV11) thi v10 KHONG ghi de chan dung VANGUARD nua.
+    // Thu tu nao forge cung thang: v10 truoc -> forge ghi de sau; forge truoc ->
+    // v10 bo qua. forge khong bao gio load thi v12 van la fallback, roi moi den v11/v10.
+    if (this.pixelHeroV11?.heroV11 || this.pixelHeroV12?.heroV11 || this.pixelHeroForge?.heroV11) return;
     const pc = document.createElement('canvas');
     pc.width = 16;
     pc.height = 16;
@@ -354,8 +360,8 @@ export class GameAssets {
       sheet.handY = 47;
       sheet.neckY = 34;
     }
-    // Neu v12 da xong thi KHONG ghi de chan dung (v12 thang chay dua).
-    if (this.pixelHeroV12?.heroV11) return;
+    // Neu v12/forge da xong thi KHONG ghi de chan dung (v12/forge thang chay dua).
+    if (this.pixelHeroV12?.heroV11 || this.pixelHeroForge?.heroV11) return;
     const pc = document.createElement('canvas');
     pc.width = 16;
     pc.height = 16;
@@ -378,6 +384,39 @@ export class GameAssets {
       anchor (32,61), hand S(32,48) E(45,41) N(38,40), co y~34. */
   finishHeroV12Sheet() {
     const sheet = this.pixelHeroV12;
+    if (!sheet || !GameAssets.isReady(sheet.img)) return;
+    if (!sheet.tints) {
+      sheet.tints = buildSheetTints(sheet.img);
+      sheet.heroV11 = true;
+      sheet.handByDir = { S: { x: 32, y: 48 }, E: { x: 45, y: 41 }, N: { x: 38, y: 40 } };
+      sheet.handX = 32 - 32;
+      sheet.handY = 48;
+      sheet.neckY = 34;
+    }
+    // Neu forge da xong thi KHONG ghi de chan dung (forge thang chay dua).
+    if (this.pixelHeroForge?.heroV11) return;
+    const pc = document.createElement('canvas');
+    pc.width = 16;
+    pc.height = 16;
+    const pctx = pc.getContext('2d');
+    if (pctx) {
+      pctx.fillStyle = '#6f9a4a';
+      pctx.fillRect(0, 0, 16, 16);
+      // Idle S frame o row 0 col 0: (0,0); crop dau+vai 52x52
+      pctx.drawImage(sheet.img, 6, 0, 52, 52, 0, 1, 16, 16);
+      const url = pc.toDataURL();
+      folkPortraits['VANGUARD'] = url;
+      const hudImg = document.getElementById('hudOpPortrait') as HTMLImageElement | null;
+      if (hudImg) hudImg.src = url;
+    }
+  }
+
+  /** Build tints + chan dung VANGUARD + tay cam sung theo huong cho sheet hero forge
+      (goi khi anh load xong / khi dung). Cung layout 30 hang nhu v11/v12 nen dat co
+      `heroV11` de player.ts dung chung bang anim; so tay tu hero_forge.json:
+      anchor (32,61), hand S(32,48) E(45,41) N(38,40) — giong he v12, co y~34. */
+  finishHeroForgeSheet() {
+    const sheet = this.pixelHeroForge;
     if (!sheet || !GameAssets.isReady(sheet.img)) return;
     if (!sheet.tints) {
       sheet.tints = buildSheetTints(sheet.img);
@@ -430,9 +469,10 @@ export class GameAssets {
 
   useRiverFolkArt() {
     this.pixelOperatorSheets = buildFolkSheets();
-    // Hero v12 (ghi de sheet code-drawn cua VANGUARD); v11 giu lai trong
-    // pixelHeroV11 de co duong ve (chi can doi 2 dong nay lai).
-    this.pixelOperatorSheets['VANGUARD'] = this.pixelHeroV12;
+    // Hero forge (ghi de sheet v12 cua VANGUARD); v12 giu lai trong
+    // pixelHeroV12 de co duong ve (chi can doi 2 dong nay lai).
+    this.pixelOperatorSheets['VANGUARD'] = this.pixelHeroForge;
+    this.finishHeroForgeSheet();
     this.finishHeroV12Sheet();
     this.finishHeroV11Sheet();
     buildHeldGuns(['PISTOL', 'SHOTGUN', 'RIFLE', 'GRENADE_LAUNCHER', 'FLAMETHROWER', 'TESLA_CANNON', 'RAILGUN', 'MINIGUN', 'ROGUE_SHOTGUN', 'ROGUE_RIFLE', 'ROGUE_DUAL', 'ROGUE_CROSSBOW']);
