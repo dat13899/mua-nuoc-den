@@ -4088,7 +4088,8 @@ export class Game {
     if (hc && !this.dayCycle.isNight && Math.hypot(hc.x - this.player.x, hc.y - this.player.y) < 60) {
       if (hc.eggs > 0) {
         this.pantry.TRUNG += hc.eggs;
-        this.sound.playPickup();
+        // Polish P1: thu trung chuong ga co SFX rieng (khong dung chung playPickup).
+        this.sound.playEggPickup();
         this.particles.spawnFloatingText(`Thu ${hc.eggs} trứng gà vô bếp (đang có ${this.pantry.TRUNG} trứng — nấu ăn được rồi)`, hc.x, hc.y - 60, '#f0ead8', 11);
         hc.eggs = 0;
       } else if (hc.fedDay === this.nightNumber) {
@@ -4414,7 +4415,8 @@ export class Game {
       const n = 3 + Math.floor(Math.random() * 3);
       this.pantry.TRUNG += n;
       this.player.grime.mud = Math.min(1, this.player.grime.mud + 0.2);
-      this.sound.playPickup();
+      // Polish P1: boi trung rua cung la nhat trung (SFX rieng).
+      this.sound.playEggPickup();
       this.particles.spawnFloatingText(`Bới được ${n} trứng rùa dưới bùn, đem về bếp`, tn.x, tn.y - 40, '#f0e0b0', 11);
       return true;
     }
@@ -14017,7 +14019,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           if (!got) { say('Chưa có trứng để thu', '#c8b890'); return; }
           this.pantry.TRUNG += got.eggs;
           this.saveFarmData(got.farm);
-          this.sound.playPickup();
+          // Polish P1: thu trung chuong co SFX rieng (khong dung chung playPickup).
+          this.sound.playEggPickup();
           say(`Thu ${got.eggs} trứng vô bếp (đang có ${this.pantry.TRUNG} trứng)`, '#f0ead8');
         } else if (id === 'SELL_EGGS') {
           const sold = sellCoopEggs(this.farmData(), kind);
@@ -15307,7 +15310,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     p.health = Math.min(p.maxHealth, p.health + dish.hp);
     this.heat = Math.max(0, this.heat - dish.cool);
     this.fear = Math.max(0, this.fear - dish.calm);
-    this.sound.playAchievement();
+    // Polish P1: nau an co SFX xeo rieng + khoi boc o bep (truoc day dung
+    // chung playAchievement — chi thanh tich that moi dung sting do).
+    this.sound.playCookSizzle();
+    this.particles.spawnSmokePuff(p.x, p.y - 30);
     // Audit 2.6: mon co buff nhom thi ap cho dem nay (mon sau cung nhom ghi de mon truoc).
     const buff = dishBuffFor(dish);
     if (buff) {
@@ -18754,7 +18760,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.particles.spawnFloatingText('Trứng vàng! Bán được $50', eggs[i].x, eggs[i].y - 24, '#ffd24a', 12);
         } else {
           this.pantry.TRUNG += 1;
-          this.sound.playPickup();
+          // Polish P1: luom trung hoang co SFX rieng (trung vang van giu
+          // playPickup vi do la tien $50).
+          this.sound.playEggPickup();
           this.particles.spawnFloatingText('Lượm một trứng, cất vô bếp', eggs[i].x, eggs[i].y - 24, '#f0e8d8', 11);
         }
         eggs.splice(i, 1);
