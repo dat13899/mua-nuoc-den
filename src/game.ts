@@ -8841,7 +8841,10 @@ export class Game {
     if (!m || this.activeMissingQuest()) return;
     const id = (['M0', 'M1', 'M2', 'M3'] as MissingQuestId[])[m.step];
     const def = MISSING_QUEST_DEFS.find((d) => d.id === id);
-    if (!def || !missingQuestReady(def, this.nightNumber)) return;
+    // KHONG kiem minNight o day: dieu kien dem thuoc ve luc BAT DAU su kien
+    // (maybeStartMissing, dem >= 2) — su kien da chay thi cac buoc phai giao
+    // duoc ngay ca khi dem hien tai < 2 (vd debugStartMissing o dem 0).
+    if (!def) return;
     const goal = id === 'M2' ? missingAmbushCount(m.night) : def.goal;
     // M2: quai vay da chet truoc khi giao (nguoi choi danh truoc) thi dem
     // san — nhu C1 du go truoc khi giao.
@@ -8933,7 +8936,7 @@ export class Game {
   private maybeStartMissing(force = false): void {
     if (this.missing) return;
     if (!force) {
-      if (this.nightNumber < 2) return;
+      if (!missingQuestReady(MISSING_QUEST_DEFS[0], this.nightNumber)) return;
       if (this.nightNumber < this.missingCooldownUntil) return;
       if (this.endless && isBossNight(this.nightNumber + 1)) return;
       if (Math.random() > MISSING_CHANCE) return;
