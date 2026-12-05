@@ -8,6 +8,7 @@
 // game never bricks on a bad save (see save.ts).
 
 import Phaser from 'phaser';
+import { UI_FONT } from '../ui';
 import { DIFFICULTY_IDS, difficultyById, type DifficultyId } from '../difficulty';
 import { discardBadSave, readSave, saveSummary } from '../save';
 import { loadAudioSettings, saveAudioSettings, type AudioSettings } from '../audio';
@@ -100,7 +101,7 @@ export class MenuScene extends Phaser.Scene {
     ): Phaser.GameObjects.Text =>
       this.add
         .text(x, y, text, {
-          fontFamily: 'monospace',
+          fontFamily: UI_FONT,
           fontSize: style.fontSize ?? '14px',
           color: style.color ?? '#ffffff',
           backgroundColor: style.backgroundColor,

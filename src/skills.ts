@@ -399,7 +399,7 @@ export interface Trait {
 export const TRAITS: Trait[] = [
   // good (Zomboid costs)
   { id: 'strong', name: 'Khỏe mạnh', desc: '+4 kg sức mang, +10% sát thương cận chiến', cost: -6, kind: 'good' },
-  { id: 'athletic', name: 'Thể thao', desc: 'Chạy nhanh hơn 5%, mệt chậm hơn 20%, hồi mệt nhanh hơn 20%', cost: -10, kind: 'good' },
+  { id: 'athletic', name: 'Thể thao', desc: 'Chạy nhanh 5%, mệt chậm 20%, hồi mệt nhanh 20%', cost: -10, kind: 'good' },
   { id: 'fastLearner', name: 'Học nhanh', desc: '+30% kinh nghiệm mọi kỹ năng', cost: -6, kind: 'good' },
   { id: 'brave', name: 'Dũng cảm', desc: 'Hoảng sợ chậm hơn, sát thương ít giảm khi hoảng', cost: -4, kind: 'good' },
   { id: 'handy', name: 'Khéo tay', desc: 'Chế tạo / đóng ván nhanh hơn 15%, +1 Nghề mộc', cost: -4, kind: 'good' },

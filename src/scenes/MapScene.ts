@@ -246,6 +246,32 @@ import {
   type SaveData,
 } from '../save';
 import { roofColorFor, roadJointRadii, scatterTrees, TREE_CELL, wallColorFor, type TreeSpot } from '../render';
+// UI polish: every UI text uses the system sans stack (Vietnamese
+// diacritics render attached) — see src/ui.ts.
+import {
+  DEFAULT_ZOOM,
+  HEALTH_PANEL_W,
+  HINT_BG,
+  HINT_FONT_PX,
+  HUD_BG,
+  HUD_FONT_PX,
+  HUD_X,
+  HUD_Y,
+  INV_PANEL_W,
+  PANEL_ROW_H,
+  PLAYER_DRAW_SCALE,
+  SKILLS_BAR_H,
+  SKILLS_BAR_W,
+  SKILLS_FONT_PX,
+  SKILLS_PANEL_W,
+  SKILLS_ROW_H,
+  STATS_BAR_H,
+  STATS_BAR_W,
+  STATS_FONT_PX,
+  STATS_PANEL_W,
+  STATS_ROW_H,
+  UI_FONT,
+} from '../ui';
 
 // --- palette (muted pixel-art, Zomboid-ish) -------------------------------
 const C = {
@@ -442,6 +468,9 @@ export class MapScene extends Phaser.Scene {
   private map!: GameMap;
   private gfx!: Phaser.GameObjects.Graphics;
   private hud!: Phaser.GameObjects.Text;
+  // UI polish: bottom hint bar (controls) + debug overlay (F9 — off by default)
+  private hintText!: Phaser.GameObjects.Text;
+  private debugHud = false;
   private statsGfx!: Phaser.GameObjects.Graphics;
   private statsLabels: Phaser.GameObjects.Text[] = [];
   private statsValues: Phaser.GameObjects.Text[] = [];
@@ -453,7 +482,7 @@ export class MapScene extends Phaser.Scene {
   private player = { x: 0, y: 0, moving: false, running: false, walkPhase: 0, facing: 1 };
   // attack facing in world coords (unit vector); updated from movement
   private faceDir = { x: 1, y: 0 };
-  private zoom = 0.65; // default: city-readable (GĐ10: was 0.55 — the player was hard to see); wheel to zoom
+  private zoom = DEFAULT_ZOOM; // UI polish: was 0.65 (GĐ10: 0.55) — the player was hard to see; wheel to zoom
   // --- GĐ1: survival stats / clock / combat ---
   private health: number = SURVIVAL.maxHealth;
   private hunger: number = SURVIVAL.maxHunger;
@@ -624,7 +653,7 @@ export class MapScene extends Phaser.Scene {
     const data = this.cache.json.get('map') as GameMap | null;
     if (!data || !data.buildings) {
       this.add
-        .text(20, 20, 'Khong tai duoc maps/hoang-cau.json', { fontSize: '20px', color: '#ff5555' })
+        .text(20, 20, 'Không tải được maps/hoang-cau.json', { fontFamily: UI_FONT, fontSize: '20px', color: '#ff5555' })
         .setScrollFactor(0);
       return;
     }
@@ -874,8 +903,13 @@ export class MapScene extends Phaser.Scene {
     const kb = this.input.keyboard;
     if (kb) {
       this.keys = kb.addKeys(
-        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M',
+        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9',
       ) as Record<string, Phaser.Input.Keyboard.Key>;
+      // UI polish: F9 toggles the debug overlay (FPS / position / map counts)
+      kb.on('keydown-F9', () => {
+        this.debugHud = !this.debugHud;
+        this.showNotice(this.debugHud ? 'Hiện thông tin debug (F9 để ẩn)' : 'Đã ẩn thông tin debug');
+      });
     }
     this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown[], _dx: number, dy: number) => {
       // GĐ2: wheel scrolls the inventory panel while it is open
@@ -888,14 +922,29 @@ export class MapScene extends Phaser.Scene {
       cam.setZoom(this.zoom);
     });
 
+    // UI polish: near-opaque backing (the map must not bleed through),
+    // 15px sans with proper diacritics, anchored to the true corner.
     this.hud = this.add
-      .text(10, 10, '', {
-        fontFamily: 'monospace',
-        fontSize: '14px',
+      .text(HUD_X, HUD_Y, '', {
+        fontFamily: UI_FONT,
+        fontSize: `${HUD_FONT_PX}px`,
         color: '#ffffff',
-        backgroundColor: 'rgba(0,0,0,0.55)',
-        padding: { x: 8, y: 6 },
+        backgroundColor: HUD_BG,
+        padding: { x: 10, y: 8 },
       })
+      .setScrollFactor(0)
+      .setDepth(1000);
+    // UI polish: bottom hint bar (controls) — the 5 shortcut lines used
+    // to live inside the top-left HUD and made it a giant block.
+    this.hintText = this.add
+      .text(0, 0, '', {
+        fontFamily: UI_FONT,
+        fontSize: `${HINT_FONT_PX}px`,
+        color: '#ffffff',
+        backgroundColor: HINT_BG,
+        padding: { x: 12, y: 7 },
+      })
+      .setOrigin(0.5, 1)
       .setScrollFactor(0)
       .setDepth(1000);
     // GĐ2: survival bars drawn as rectangles (GĐ1 used █/░ text, which
@@ -908,31 +957,30 @@ export class MapScene extends Phaser.Scene {
     for (const name of statNames) {
       this.statsLabels.push(
         this.add
-          .text(0, 0, name, { fontFamily: 'monospace', fontSize: '13px', color: '#ffffff' })
+          .text(0, 0, name, { fontFamily: UI_FONT, fontSize: `${STATS_FONT_PX}px`, color: '#ffffff' })
           .setScrollFactor(0)
           .setDepth(1001),
       );
       this.statsValues.push(
         this.add
-          .text(0, 0, '', { fontFamily: 'monospace', fontSize: '13px', color: '#ffffff' })
+          .text(0, 0, '', { fontFamily: UI_FONT, fontSize: `${STATS_FONT_PX}px`, color: '#ffffff' })
           .setScrollFactor(0)
           .setDepth(1001),
       );
     }
     this.statsInfo = this.add
       .text(0, 0, '', {
-        fontFamily: 'monospace',
-        fontSize: '13px',
+        fontFamily: UI_FONT,
+        fontSize: `${STATS_FONT_PX}px`,
         color: '#ffffff',
-        align: 'right',
+        align: 'left',
       })
-      .setOrigin(1, 0)
       .setScrollFactor(0)
       .setDepth(1001);
     // GĐ2: transient notice line (e.g. "Túi đã đầy", "Katana đã hỏng!")
     this.noticeText = this.add
       .text(0, 0, '', {
-        fontFamily: 'monospace',
+        fontFamily: UI_FONT,
         fontSize: '15px',
         color: '#ffd75e',
         backgroundColor: 'rgba(0,0,0,0.6)',
@@ -946,7 +994,7 @@ export class MapScene extends Phaser.Scene {
     this.timedGfx = this.add.graphics().setScrollFactor(0).setDepth(1501);
     this.timedText = this.add
       .text(0, 0, '', {
-        fontFamily: 'monospace',
+        fontFamily: UI_FONT,
         fontSize: '15px',
         color: '#ffffff',
         backgroundColor: 'rgba(0,0,0,0.65)',
@@ -959,7 +1007,7 @@ export class MapScene extends Phaser.Scene {
     // GĐ4: sleep overlay text (the dark overlay is built on sleep start)
     this.sleepText = this.add
       .text(0, 0, '', {
-        fontFamily: 'monospace',
+        fontFamily: UI_FONT,
         fontSize: '18px',
         color: '#ffffff',
         align: 'center',
@@ -2238,8 +2286,8 @@ export class MapScene extends Phaser.Scene {
     if (k.W.isDown || k.UP.isDown) dy -= 1;
     if (k.S.isDown || k.DOWN.isDown) dy += 1;
     if (k.ZERO.isDown) {
-      this.zoom = 0.65;
-      this.cameras.main.setZoom(0.65);
+      this.zoom = DEFAULT_ZOOM;
+      this.cameras.main.setZoom(DEFAULT_ZOOM);
     }
     const len = Math.hypot(dx, dy);
     this.player.moving = len > 0;
@@ -3022,7 +3070,7 @@ export class MapScene extends Phaser.Scene {
     void panel;
     this.add
       .text(w / 2, h / 2 - 70, 'BẠN ĐÃ CHẾT', {
-        fontFamily: 'monospace',
+        fontFamily: UI_FONT,
         fontSize: '42px',
         color: '#ff4444',
       })
@@ -3042,14 +3090,14 @@ export class MapScene extends Phaser.Scene {
           // GĐ6: the Knox infection is a named cause of death
           ...(this.deathCause ? [`Nguyên nhân: ${this.deathCause}`] : []),
         ].join('\n'),
-        { fontFamily: 'monospace', fontSize: '18px', color: '#ffffff', align: 'center' },
+        { fontFamily: UI_FONT, fontSize: '18px', color: '#ffffff', align: 'center' },
       )
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(2001);
     const btn = this.add
       .text(w / 2, h / 2 + 90, '▶  Chơi lại  (R)', {
-        fontFamily: 'monospace',
+        fontFamily: UI_FONT,
         fontSize: '24px',
         color: '#ffffff',
         backgroundColor: '#8a3a26',
@@ -3063,7 +3111,7 @@ export class MapScene extends Phaser.Scene {
     // GĐ7: "Nhân vật mới" — back to the creation screen
     const newCharBtn = this.add
       .text(w / 2, h / 2 + 150, '✦  Nhân vật mới  (N)', {
-        fontFamily: 'monospace',
+        fontFamily: UI_FONT,
         fontSize: '20px',
         color: '#ffffff',
         backgroundColor: '#2a5a8a',
@@ -3213,13 +3261,13 @@ export class MapScene extends Phaser.Scene {
     c.add(this.add.rectangle(0, 0, w, h, 0x0a0a0a, 0.6).setOrigin(0, 0));
     c.add(
       this.add
-        .text(w / 2, h / 2 - 60, 'TẠM DỪNG', { fontFamily: 'monospace', fontSize: '36px', color: '#ffffff' })
+        .text(w / 2, h / 2 - 60, 'TẠM DỪNG', { fontFamily: UI_FONT, fontSize: '36px', color: '#ffffff' })
         .setOrigin(0.5)
         .setScrollFactor(0),
     );
     const quitBtn = this.add
       .text(w / 2, h / 2 + 10, 'Lưu & về menu  (Q)', {
-        fontFamily: 'monospace',
+        fontFamily: UI_FONT,
         fontSize: '20px',
         color: '#ffffff',
         backgroundColor: '#4a6a8a',
@@ -3232,7 +3280,7 @@ export class MapScene extends Phaser.Scene {
     c.add(quitBtn);
     const resumeBtn = this.add
       .text(w / 2, h / 2 + 70, 'Tiếp tục chơi  (Esc)', {
-        fontFamily: 'monospace',
+        fontFamily: UI_FONT,
         fontSize: '20px',
         color: '#ffffff',
         backgroundColor: '#555555',
@@ -4317,7 +4365,7 @@ export class MapScene extends Phaser.Scene {
     if (this.openContainer) {
       const it = this.getInterior(this.openContainer.building);
       const f = it.furniture.find((x) => x.id === this.openContainer!.furn);
-      return f?.container ? CONTAINER_NAME[f.container] : 'Container';
+      return f?.container ? CONTAINER_NAME[f.container] : 'Tủ chứa đồ';
     }
     if (this.openCrate !== null) return 'Thùng gỗ';
     if (this.openCar !== null) {
@@ -4514,7 +4562,10 @@ export class MapScene extends Phaser.Scene {
   /** (Re)build the whole inventory panel from current state. */
   private buildPanel(): void {
     if (this.panel) this.panel.destroy();
-    const W = 620;
+    // UI polish: 720px wide (was 620), 26px rows, 14px text — the old
+    // 13px monospace rows crammed name + weight + durability + status
+    // into 280px columns and clipped.
+    const W = INV_PANEL_W;
     const H = 440;
     const px = Math.round((this.scale.width - W) / 2);
     const py = Math.round((this.scale.height - H) / 2);
@@ -4529,7 +4580,7 @@ export class MapScene extends Phaser.Scene {
     ): Phaser.GameObjects.Text =>
       this.add
         .text(x, y, text, {
-          fontFamily: 'monospace',
+          fontFamily: UI_FONT,
           fontSize: style.fontSize ?? '14px',
           color: style.color ?? '#ffffff',
           backgroundColor: style.backgroundColor,
@@ -4554,19 +4605,19 @@ export class MapScene extends Phaser.Scene {
     // GĐ4: the open container's items (furniture container or built crate)
     const contItems = this.containerItems();
     // columns
-    const ROW_H = 22;
-    const VISIBLE = 13;
+    const ROW_H = PANEL_ROW_H;
+    const VISIBLE = 12;
     const rowsY = 66;
-    const colW = 280;
+    const colW = 330;
     const leftX = 16;
-    const rightX = 330;
+    const rightX = 380;
     const drawRows = (
       x0: number,
       title: string,
       rows: string[],
       panel: 'inv' | 'cont',
     ): void => {
-      c.add(mkText(x0, 40, title, { fontSize: '14px', color: '#9ac8e0' }));
+      c.add(mkText(x0, 40, title, { fontSize: '15px', color: '#9ac8e0' }));
       const start =
         this.selPanel === panel ? Math.max(0, Math.min(this.scrollOffset, Math.max(0, rows.length - VISIBLE))) : 0;
       const shown = rows.slice(start, start + VISIBLE);
@@ -4576,7 +4627,7 @@ export class MapScene extends Phaser.Scene {
         if (this.selPanel === panel && idx === this.selIndex) {
           c.add(this.add.rectangle(x0 - 4, y - 2, colW + 8, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
         }
-        const t = mkText(x0, y, row, { fontSize: '13px' });
+        const t = mkText(x0, y, row, { fontSize: '14px' });
         t.setInteractive({ useHandCursor: true });
         t.on('pointerdown', () => {
           this.selPanel = panel;
@@ -4588,12 +4639,12 @@ export class MapScene extends Phaser.Scene {
         c.add(t);
       });
       if (rows.length === 0) {
-        c.add(mkText(x0, rowsY, '(Trống)', { fontSize: '13px', color: '#888888' }));
+        c.add(mkText(x0, rowsY, '(Trống)', { fontSize: '14px', color: '#aaaaaa' }));
       } else if (rows.length - start > VISIBLE) {
         c.add(
           mkText(x0, rowsY + VISIBLE * ROW_H, `... ${rows.length - start - VISIBLE} món nữa (lăn chuột)`, {
-            fontSize: '12px',
-            color: '#888888',
+            fontSize: '14px',
+            color: '#aaaaaa',
           }),
         );
       }
@@ -4602,13 +4653,13 @@ export class MapScene extends Phaser.Scene {
     if (contItems) {
       drawRows(rightX, this.containerTitle(), contItems.map((item) => this.itemLabel(item)), 'cont');
     } else {
-      c.add(mkText(rightX, 40, 'Container', { fontSize: '14px', color: '#9ac8e0' }));
-      c.add(mkText(rightX, rowsY, '(Mở bằng phím E khi đứng\ngần tủ / kệ trong nhà)', { fontSize: '13px', color: '#888888' }));
+      c.add(mkText(rightX, 40, 'Tủ chứa đồ', { fontSize: '15px', color: '#9ac8e0' }));
+      c.add(mkText(rightX, rowsY, '(Mở bằng phím E khi đứng\ngần tủ / kệ trong nhà)', { fontSize: '14px', color: '#aaaaaa' }));
     }
     // action buttons for the selected inventory row
     const btnY = rowsY + VISIBLE * ROW_H + 8;
     const mkBtn = (x: number, label: string, cb: () => void): void => {
-      const b = mkText(x, btnY, label, { fontSize: '13px', backgroundColor: '#4a6a8a' });
+      const b = mkText(x, btnY, label, { fontSize: '14px', backgroundColor: '#4a6a8a' });
       b.setInteractive({ useHandCursor: true });
       b.on('pointerdown', cb);
       c.add(b);
@@ -4635,8 +4686,8 @@ export class MapScene extends Phaser.Scene {
     }
     c.add(
       mkText(16, H - 26, 'Chuột: chọn  |  Lăn chuột: cuộn  |  U dùng, Q trang bị, X bỏ, Enter lấy/cất', {
-        fontSize: '12px',
-        color: '#aaaaaa',
+        fontSize: '14px',
+        color: '#cccccc',
       }),
     );
   }
@@ -4737,8 +4788,14 @@ export class MapScene extends Phaser.Scene {
   /** (Re)build the health panel from current state. */
   private buildHealthPanel(): void {
     if (this.healthPanel) this.healthPanel.destroy();
-    const W = 620;
-    const H = 440;
+    const W = HEALTH_PANEL_W;
+    // UI polish: height fits the content (was a fixed 440 — with no
+    // wounds most of the panel was dead black space). 14px text.
+    const statuses = statusLines(this.medical, this.clockMin);
+    const wounds = this.medical.wounds;
+    const statusH = Math.max(1, statuses.length) * 24;
+    const woundH = Math.max(1, wounds.length) * PANEL_ROW_H;
+    const H = 204 + statusH + woundH;
     const px = Math.round((this.scale.width - W) / 2);
     const py = Math.round((this.scale.height - H) / 2);
     this.healthPanelRect = { x: px, y: py, w: W, h: H };
@@ -4752,7 +4809,7 @@ export class MapScene extends Phaser.Scene {
     ): Phaser.GameObjects.Text =>
       this.add
         .text(x, y, text, {
-          fontFamily: 'monospace',
+          fontFamily: UI_FONT,
           fontSize: style.fontSize ?? '14px',
           color: style.color ?? '#ffffff',
           backgroundColor: style.backgroundColor,
@@ -4772,33 +4829,31 @@ export class MapScene extends Phaser.Scene {
     closeBtn.on('pointerdown', () => this.closeHealth());
     c.add(closeBtn);
     // status lines (Knox infection / bleeding / pain / poisoning)
-    const statuses = statusLines(this.medical, this.clockMin);
     let y = 44;
     if (statuses.length === 0) {
-      c.add(mkText(16, y, 'Khỏe mạnh — không có vết thương.', { fontSize: '13px', color: '#7ad07a' }));
-      y += 22;
+      c.add(mkText(16, y, 'Khỏe mạnh — không có vết thương.', { fontSize: '14px', color: '#7ad07a' }));
+      y += 24;
     } else {
       for (const line of statuses) {
         const bad = line.startsWith('NHIỄM') || line.includes('chảy máu') || line.includes('nguy kịch');
-        c.add(mkText(16, y, line, { fontSize: '13px', color: bad ? '#ff6a5a' : '#ffd75e' }));
-        y += 22;
+        c.add(mkText(16, y, line, { fontSize: '14px', color: bad ? '#ff6a5a' : '#ffd75e' }));
+        y += 24;
       }
     }
     // wound rows (click to select)
     y += 6;
     c.add(mkText(16, y, 'Vết thương:', { fontSize: '14px', color: '#9ac8e0' }));
     y += 24;
-    const ROW_H = 22;
-    const wounds = this.medical.wounds;
+    const ROW_H = PANEL_ROW_H;
     if (wounds.length === 0) {
-      c.add(mkText(16, y, '(Không có vết thương)', { fontSize: '13px', color: '#888888' }));
-      y += 24;
+      c.add(mkText(16, y, '(Không có vết thương)', { fontSize: '14px', color: '#aaaaaa' }));
+      y += ROW_H;
     } else {
       wounds.forEach((w, i) => {
         if (i === this.healthSel) {
           c.add(this.add.rectangle(12, y - 2, W - 24, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
         }
-        const t = mkText(16, y, woundLabel(w), { fontSize: '13px' });
+        const t = mkText(16, y, woundLabel(w), { fontSize: '14px' });
         t.setInteractive({ useHandCursor: true });
         t.on('pointerdown', () => {
           this.healthSel = i;
@@ -4811,7 +4866,7 @@ export class MapScene extends Phaser.Scene {
     // treatment buttons for the selected wound + medicines
     const btnY = y + 10;
     const mkBtn = (x: number, label: string, cb: () => void): void => {
-      const b = mkText(x, btnY, label, { fontSize: '13px', backgroundColor: '#4a6a8a' });
+      const b = mkText(x, btnY, label, { fontSize: '14px', backgroundColor: '#4a6a8a' });
       b.setInteractive({ useHandCursor: true });
       b.on('pointerdown', cb);
       c.add(b);
@@ -4842,7 +4897,7 @@ export class MapScene extends Phaser.Scene {
     }
     const btnY2 = btnY + 30;
     const mkBtn2 = (x: number, label: string, cb: () => void): void => {
-      const b = mkText(x, btnY2, label, { fontSize: '13px', backgroundColor: '#6a4a8a' });
+      const b = mkText(x, btnY2, label, { fontSize: '14px', backgroundColor: '#6a4a8a' });
       b.setInteractive({ useHandCursor: true });
       b.on('pointerdown', cb);
       c.add(b);
@@ -4853,12 +4908,10 @@ export class MapScene extends Phaser.Scene {
     mkBtn2(232, `Kháng sinh [T] (${countOfDef(this.inventory, 'antibiotics')})`, () =>
       this.useHealthMedicine('antibiotics'),
     );
-    c.add(
-      mkText(16, H - 26, 'Chuột: chọn vết thương  |  U băng, L khử trùng, K khâu, R gỡ băng, Y nẹp, P giảm đau, T kháng sinh', {
-        fontSize: '12px',
-        color: '#aaaaaa',
-      }),
-    );
+    // UI polish: footer split in two lines — the old single line was
+    // ~105 chars and ran past the panel's right edge.
+    c.add(mkText(16, H - 46, 'Chuột: chọn vết thương  |  U băng, L khử trùng, K khâu, R gỡ băng, Y nẹp', { fontSize: '14px', color: '#cccccc' }));
+    c.add(mkText(16, H - 24, 'P giảm đau, T kháng sinh', { fontSize: '14px', color: '#cccccc' }));
     // keep the wound count in sync for the per-tick refresh check
     this.healthWoundCount = wounds.length;
   }
@@ -4884,19 +4937,28 @@ export class MapScene extends Phaser.Scene {
     const c = this.add.container(0, 0);
     c.setScrollFactor(0);
     c.setDepth(200);
-    const W = 420;
-    const H = 30 + 12 * 27 + 20 + 16; // GĐ9: 11 skills (was 10)
+    // UI polish: 780px wide (was 420 — the description column
+    // overflowed onto the grass and clipped), 14px text, wrapped
+    // descriptions that can never leave the panel, 14px XP bars.
+    const W = SKILLS_PANEL_W;
+    const H = 44 + 11 * SKILLS_ROW_H + 52;
     const x0 = Math.max(8, (this.scale.width - W) / 2);
     const y0 = Math.max(8, (this.scale.height - H) / 2);
     c.add(this.add.rectangle(x0, y0, W, H, 0x14181d, 0.97).setOrigin(0));
     c.add(this.add.rectangle(x0, y0, W, H).setStrokeStyle(1, 0x888888).setOrigin(0));
-    c.add(this.add.text(x0 + 12, y0 + 8, 'Kỹ năng [K]', { fontSize: '15px', color: '#ffffff' }));
-    c.add(
-      this.add.text(x0 + W - 12, y0 + 8, 'X', { fontSize: '14px', color: '#cccccc' })
-        .setOrigin(1, 0)
-        .setInteractive({ useHandCursor: true })
-        .on('pointerdown', () => this.closeSkills()),
-    );
+    c.add(this.add.text(x0 + 16, y0 + 10, 'Kỹ năng [K]', { fontFamily: UI_FONT, fontSize: '16px', color: '#ffffff' }));
+    const closeBtn = this.add
+      .text(x0 + W - 16, y0 + 10, 'Đóng [K]', {
+        fontFamily: UI_FONT,
+        fontSize: `${SKILLS_FONT_PX}px`,
+        color: '#ffffff',
+        backgroundColor: '#8a3a26',
+        padding: { x: 8, y: 4 },
+      })
+      .setOrigin(1, 0)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => this.closeSkills());
+    c.add(closeBtn);
     const skillIds: SkillId[] = [
       'strength',
       'fitness',
@@ -4925,29 +4987,51 @@ export class MapScene extends Phaser.Scene {
     };
     skillIds.forEach((id, i) => {
       const st = this.character.skills[id];
-      const y = y0 + 34 + i * 27;
-      c.add(this.add.text(x0 + 12, y, `${SKILL_NAME[id]}`, { fontSize: '13px', color: '#e8e8e8' }));
+      const y = y0 + 44 + i * SKILLS_ROW_H;
       c.add(
-        this.add.text(x0 + 108, y, `Cấp ${st.level}`, {
-          fontSize: '13px',
-          color: st.level > 0 ? '#8ad4ff' : '#888888',
+        this.add.text(x0 + 16, y, `${SKILL_NAME[id]}`, {
+          fontFamily: UI_FONT,
+          fontSize: '15px',
+          color: '#e8e8e8',
         }),
       );
-      const barX = x0 + 172;
-      c.add(this.add.rectangle(barX, y + 6, 100, 9, 0x333333).setOrigin(0, 0.5));
+      c.add(
+        this.add.text(x0 + 160, y, `Cấp ${st.level}`, {
+          fontFamily: UI_FONT,
+          fontSize: `${SKILLS_FONT_PX}px`,
+          color: st.level > 0 ? '#8ad4ff' : '#aaaaaa',
+        }),
+      );
+      const barX = x0 + 220;
+      c.add(this.add.rectangle(barX, y + 8, SKILLS_BAR_W, SKILLS_BAR_H, 0x333333).setOrigin(0, 0.5));
       if (st.level >= MAX_SKILL_LEVEL) {
-        c.add(this.add.rectangle(barX, y + 6, 100, 9, 0x2a6a3a).setOrigin(0, 0.5));
-        c.add(this.add.text(barX + 106, y, 'TỐI ĐA', { fontSize: '12px', color: '#7ad47a' }));
+        c.add(this.add.rectangle(barX, y + 8, SKILLS_BAR_W, SKILLS_BAR_H, 0x2a6a3a).setOrigin(0, 0.5));
+        c.add(
+          this.add.text(barX + SKILLS_BAR_W + 10, y, 'TỐI ĐA', {
+            fontFamily: UI_FONT,
+            fontSize: `${SKILLS_FONT_PX}px`,
+            color: '#7ad47a',
+          }),
+        );
       } else {
         const pct = Math.min(1, st.xp / xpForNext(st.level));
-        c.add(this.add.rectangle(barX, y + 6, 100 * pct, 9, 0x4a8ac2).setOrigin(0, 0.5));
-        c.add(this.add.text(barX + 106, y, effects[id](st.level), { fontSize: '12px', color: '#aaaaaa' }));
+        c.add(this.add.rectangle(barX, y + 8, SKILLS_BAR_W * pct, SKILLS_BAR_H, 0x4a8ac2).setOrigin(0, 0.5));
+        c.add(
+          this.add.text(barX + SKILLS_BAR_W + 10, y, effects[id](st.level), {
+            fontFamily: UI_FONT,
+            fontSize: `${SKILLS_FONT_PX}px`,
+            color: '#cccccc',
+            wordWrap: { width: W - (SKILLS_BAR_W + 10) - 220 - 16 },
+          }),
+        );
       }
     });
     c.add(
-      this.add.text(x0 + 12, y0 + H - 22, 'Lên cấp bằng cách làm việc: đánh, chạy, lén lút, chế tạo, nấu, chữa thương, trồng, câu cá, sửa xe', {
-        fontSize: '12px',
-        color: '#888888',
+      this.add.text(x0 + 16, y0 + H - 44, 'Lên cấp bằng cách làm việc: đánh, chạy, lén lút, chế tạo, nấu, chữa thương, trồng trọt, câu cá, sửa xe.', {
+        fontFamily: UI_FONT,
+        fontSize: `${SKILLS_FONT_PX}px`,
+        color: '#aaaaaa',
+        wordWrap: { width: W - 32 },
       }),
     );
     this.skillsPanel = c;
@@ -5002,7 +5086,7 @@ export class MapScene extends Phaser.Scene {
     ): Phaser.GameObjects.Text =>
       this.add
         .text(x, y, text, {
-          fontFamily: 'monospace',
+          fontFamily: UI_FONT,
           fontSize: style.fontSize ?? '14px',
           color: style.color ?? '#ffffff',
           backgroundColor: style.backgroundColor,
@@ -5037,11 +5121,11 @@ export class MapScene extends Phaser.Scene {
         c.add(t);
         c.add(
           mkText(190, y + 4, this.recipeLine(r), {
-            fontSize: '13px',
+            fontSize: '14px',
             color: chk.ok ? '#c8e0a8' : '#c08a8a',
           }),
         );
-        c.add(mkText(520, y + 4, `${r.timeSec}s`, { fontSize: '13px', color: '#aaaaaa' }));
+        c.add(mkText(520, y + 4, `${r.timeSec}s`, { fontSize: '14px', color: '#aaaaaa' }));
         y += ROW_H;
       }
     };
@@ -5062,11 +5146,11 @@ export class MapScene extends Phaser.Scene {
       btn.on('pointerdown', () => this.craftSelected());
       c.add(btn);
       if (!chk.ok) {
-        c.add(mkText(150, btnY, `Thiếu: ${chk.missing.join(', ')}`, { fontSize: '13px', color: '#e08a8a' }));
+        c.add(mkText(150, btnY, `Thiếu: ${chk.missing.join(', ')}`, { fontSize: '14px', color: '#e08a8a' }));
       } else if (sel.buildKind) {
         c.add(
           mkText(150, btnY, 'Đóng panel rồi đặt vị trí trước mặt, Enter để xây', {
-            fontSize: '13px',
+            fontSize: '14px',
             color: '#aaaaaa',
           }),
         );
@@ -5074,7 +5158,7 @@ export class MapScene extends Phaser.Scene {
     }
     c.add(
       mkText(16, H - 26, 'Chuột: chọn công thức  |  Enter: chế tạo/xây  |  Esc: đóng', {
-        fontSize: '12px',
+        fontSize: '14px',
         color: '#aaaaaa',
       }),
     );
@@ -5808,7 +5892,7 @@ export class MapScene extends Phaser.Scene {
     ): Phaser.GameObjects.Text =>
       this.add
         .text(x, y, text, {
-          fontFamily: 'monospace',
+          fontFamily: UI_FONT,
           fontSize: style.fontSize ?? '14px',
           color: style.color ?? '#ffffff',
           backgroundColor: style.backgroundColor,
@@ -5841,13 +5925,13 @@ export class MapScene extends Phaser.Scene {
       c.add(t);
       c.add(
         mkText(190, y + 4, this.recipeLine(r), {
-          fontSize: '13px',
+          fontSize: '14px',
           color: chk.ok ? '#c8e0a8' : '#c08a8a',
         }),
       );
       const out = r.result ? ITEM_DEFS[r.result.id].name : '';
-      c.add(mkText(430, y + 4, `→ ${out}`, { fontSize: '13px', color: '#c8e0a8' }));
-      c.add(mkText(560, y + 4, `${r.timeSec}s`, { fontSize: '13px', color: '#aaaaaa' }));
+      c.add(mkText(430, y + 4, `→ ${out}`, { fontSize: '14px', color: '#c8e0a8' }));
+      c.add(mkText(560, y + 4, `${r.timeSec}s`, { fontSize: '14px', color: '#aaaaaa' }));
       y += ROW_H;
     }
     const sel = COOK_RECIPES[this.cookSel];
@@ -5874,20 +5958,20 @@ export class MapScene extends Phaser.Scene {
       btn.on('pointerdown', () => this.cookSelected());
       c.add(btn);
       if (!chk.ok) {
-        c.add(mkText(150, btnY, `Thiếu: ${chk.missing.join(', ')}`, { fontSize: '13px', color: '#e08a8a' }));
+        c.add(mkText(150, btnY, `Thiếu: ${chk.missing.join(', ')}`, { fontSize: '14px', color: '#e08a8a' }));
       } else if (!stoveWorks) {
-        c.add(mkText(150, btnY, 'Bếp mất điện!', { fontSize: '13px', color: '#e08a8a' }));
+        c.add(mkText(150, btnY, 'Bếp mất điện!', { fontSize: '14px', color: '#e08a8a' }));
       }
     }
     c.add(
       mkText(16, H - 44, stoveLine, {
-        fontSize: '12px',
+        fontSize: '14px',
         color: stoveWorks ? '#c8e0a8' : '#e08a8a',
       }),
     );
     c.add(
       mkText(16, H - 26, 'Chuột: chọn món  |  Enter: nấu  |  Esc: đóng  |  Đồ nấu chín no hơn đồ sống', {
-        fontSize: '12px',
+        fontSize: '14px',
         color: '#aaaaaa',
       }),
     );
@@ -6007,7 +6091,7 @@ export class MapScene extends Phaser.Scene {
     ): Phaser.GameObjects.Text =>
       this.add
         .text(x, y, text, {
-          fontFamily: 'monospace',
+          fontFamily: UI_FONT,
           fontSize: style.fontSize ?? '14px',
           color: style.color ?? '#ffffff',
           backgroundColor: style.backgroundColor,
@@ -6032,11 +6116,11 @@ export class MapScene extends Phaser.Scene {
     }
     if (p.dead) stateLines.push('Cây đã chết vì khô — dọn đi rồi trồng lại.');
     stateLines.forEach((line, i) => {
-      c.add(mkText(16, 44 + i * 20, line, { fontSize: '13px', color: '#c8e0a8' }));
+      c.add(mkText(16, 44 + i * 22, line, { fontSize: '14px', color: '#c8e0a8' }));
     });
     // actions
     const ROW_H = 30;
-    let y = 44 + stateLines.length * 20 + 14;
+    let y = 44 + stateLines.length * 22 + 14;
     c.add(mkText(16, y, 'Hành động', { fontSize: '14px', color: '#9ac8e0' }));
     y += 24;
     this.plotActions.forEach((a, idx) => {
@@ -6057,7 +6141,7 @@ export class MapScene extends Phaser.Scene {
     });
     c.add(
       mkText(16, H - 26, 'Chuột / Enter: chọn  |  Esc: đóng  |  Tưới 1 đơn vị = +50 nước', {
-        fontSize: '12px',
+        fontSize: '14px',
         color: '#aaaaaa',
       }),
     );
@@ -7316,40 +7400,45 @@ export class MapScene extends Phaser.Scene {
     const sy = Math.round(p.y);
     const f = this.player.facing;
     const swing = this.player.moving ? Math.sin(this.player.walkPhase) * 2 : 0;
-    const bob = this.player.moving ? Math.abs(Math.sin(this.player.walkPhase)) * 1 : 0;
+    const bob = this.player.moving ? Math.abs(Math.sin(this.player.walkPhase)) * PLAYER_DRAW_SCALE : 0;
+    // UI polish: the ninja is drawn 1.3x world scale (was 1.0, ~28 world
+    // px tall -> ~18 screen px at the old 0.65 zoom, nearly invisible).
+    // At 1.3x + 0.75 zoom it is ~27 screen px tall and clearly readable,
+    // while zombies stay at world scale so the hero stands out.
+    const S = PLAYER_DRAW_SCALE;
     // GĐ10: a pale ring on the ground under the player (the GĐ0
     // complaint: the ninja was hard to spot at the default zoom).
     // Drawn under the shadow, sized in world metres so it scales
     // with the zoom.
-    const ringR = 0.55 * PX_PER_M;
-    g.lineStyle(1.5, 0xf0e8d0, 0.85);
+    const ringR = 0.6 * PX_PER_M;
+    g.lineStyle(2, 0xf0e8d0, 0.9);
     g.strokeEllipse(sx, sy - 1, ringR * 2, ringR * 2 * 0.577);
     // shadow
     g.fillStyle(C.shadow, 0.25);
-    g.fillEllipse(sx, sy - 1, 13, 4);
+    g.fillEllipse(sx, sy - 1, 13 * S, 4 * S);
     // legs (alternate while walking)
     g.fillStyle(0x2e2e38, 1);
-    g.fillRect(sx - 4 + swing * 0.5, sy - 9, 3, 8);
-    g.fillRect(sx + 1 - swing * 0.5, sy - 9, 3, 8);
+    g.fillRect(sx - 4 * S + swing * 0.5, sy - 9 * S, 3 * S, 8 * S);
+    g.fillRect(sx + 1 * S - swing * 0.5, sy - 9 * S, 3 * S, 8 * S);
     // body (GĐ7: shirt colour from the character's appearance)
     g.fillStyle(this.shirtColor, 1);
-    g.fillRect(sx - 5, sy - 19 - bob, 10, 11);
+    g.fillRect(sx - 5 * S, sy - 19 * S - bob, 10 * S, 11 * S);
     // red sash
     g.fillStyle(this.accentColor, 1);
-    g.fillRect(sx - 5, sy - 12 - bob, 10, 2);
+    g.fillRect(sx - 5 * S, sy - 12 * S - bob, 10 * S, 2 * S);
     // head (hood)
     g.fillStyle(0x2e2e38, 1);
-    g.fillRect(sx - 5, sy - 28 - bob, 10, 9);
+    g.fillRect(sx - 5 * S, sy - 28 * S - bob, 10 * S, 9 * S);
     // face
     g.fillStyle(0xe0a878, 1);
-    g.fillRect(sx - 3 + f, sy - 25 - bob, 6, 4);
+    g.fillRect(sx - 3 * S + f, sy - 25 * S - bob, 6 * S, 4 * S);
     // red headband + tail (trails behind)
     g.fillStyle(this.accentColor, 1);
-    g.fillRect(sx - 5, sy - 28 - bob, 10, 2);
-    g.fillRect(sx - 5 - f * 3, sy - 27 - bob, 3, 2);
+    g.fillRect(sx - 5 * S, sy - 28 * S - bob, 10 * S, 2 * S);
+    g.fillRect(sx - 5 * S - f * 3, sy - 27 * S - bob, 3 * S, 2 * S);
     // katana at the hip
     g.fillStyle(0x1a1a22, 1);
-    g.fillRect(sx + f * 5, sy - 15 - bob, 2, 8);
+    g.fillRect(sx + f * 5 * S, sy - 15 * S - bob, 2 * S, 8 * S);
   }
 
   // --- GĐ1: zombie / pickup / slash drawing ----------------------------------
@@ -7538,11 +7627,11 @@ export class MapScene extends Phaser.Scene {
     const a = Math.max(0.15, this.swingT / SURVIVAL.swingTime);
     g.lineStyle(3, 0xffffff, 0.9 * a);
     g.beginPath();
-    g.arc(sx, sy, 22, ang - 1.1, ang + 1.1);
+    g.arc(sx, sy, 28, ang - 1.1, ang + 1.1);
     g.strokePath();
     g.lineStyle(1, 0xd8e2f0, 0.7 * a);
     g.beginPath();
-    g.arc(sx, sy, 16, ang - 0.9, ang + 0.9);
+    g.arc(sx, sy, 21, ang - 0.9, ang + 0.9);
     g.strokePath();
   }
 
@@ -7550,19 +7639,14 @@ export class MapScene extends Phaser.Scene {
   private updateHud(): void {
     if (!this.hud || !this.map) return;
     const { lat, lon } = this.toLatLon(this.player.x, this.player.y);
-    const fps = Math.round(this.game.loop.actualFps);
     this.streetName = this.findStreet();
+    // UI polish: gameplay info only, with diacritics. Debug data
+    // (FPS / coordinates / map counts) is behind F9; the shortcut
+    // lines moved to the bottom hint bar.
     const lines = [
-      `Ho Hoang Cau, Ha Noi  |  1:1 (1m = 1m)  |  FPS ${fps}`,
+      `Hồ Hoàng Cầu, Hà Nội`,
       `${clockLabel(this.clockMin)}`,
-      `Vi tri: ${lat.toFixed(5)}, ${lon.toFixed(5)}  (x ${this.player.x.toFixed(0)}m, y ${this.player.y.toFixed(0)}m)`,
-      `Duong: ${this.streetName || '—'}`,
-      `Nha: ${this.map.meta.counts.buildings}  Duong: ${this.map.meta.counts.roads}  Ho: ${this.map.meta.counts.water}  POI: ${this.map.meta.counts.pois}`,
-      `WASD: di chuyen  |  Shift: chay  |  J / click: chem  |  1: an  2: uong`,
-      `E: mo cua / luc do / nhat do / ngu (giuong) / nau an (bep) / cau ca / hai luom  |  I: tui do  |  C: che tao  |  H: suc khoe  |  K: ky nang`,
-      `B: chan cua  N: go van  |  F: pha do  |  G: dao luong (can cuoc)  |  V: dao giun (can xeng tay)  |  M: len lut`,
-      `Lan chuot: zoom  |  0: reset zoom`,
-      `Radio: chon radio trong tui do + Enter de bat/tat  |  Ti vi: E gan ti vi de xem  |  May phat: dung tu tui do de dat`,
+      `Đường: ${this.streetName || '—'}`,
     ];
     // GĐ8: weather / temperature / wetness / power / water / radio
     const { day } = clockParts(this.clockMin);
@@ -7573,10 +7657,10 @@ export class MapScene extends Phaser.Scene {
     const { dayOfMonth, month } = dateOfDay(day);
     const body = bodyStatus(this.bodyTemp);
     lines.push(
-      `Ngay ${dayOfMonth}/${month} (${SEASON_NAME[season]})  |  Thoi tiet: ${WEATHER_NAME[weather]} ${Math.round(ambient)}°C  |  Uot ${Math.round(this.wetness)}%  |  Than nhiet ${this.bodyTemp.toFixed(1)}°C${body.label ? ` (${body.label})` : ''}`,
+      `Ngày ${dayOfMonth}/${month} (${SEASON_NAME[season]})  |  Thời tiết: ${WEATHER_NAME[weather]} ${Math.round(ambient)}°C  |  Ướt ${Math.round(this.wetness)}%  |  Thân nhiệt ${this.bodyTemp.toFixed(1)}°C${body.label ? ` (${body.label})` : ''}`,
     );
     lines.push(
-      `Dien: ${this.isPowerOnNow() ? 'CO' : 'MAT'}  |  Nuoc: ${this.isWaterOnNow() ? 'CO' : 'MAT'}${this.radioOn ? `  |  Radio: BAT — ${this.broadcast || 'dang phat'}` : ''}`,
+      `Điện: ${this.isPowerOnNow() ? 'CÓ' : 'MẤT'}  |  Nước: ${this.isWaterOnNow() ? 'CÓ' : 'MẤT'}${this.radioOn ? `  |  Radio: BẬT — ${this.broadcast || 'đang phát'}` : ''}`,
     );
     // GĐ9: driving status + keys (the car replaces the on-foot key hints)
     if (this.driving) {
@@ -7598,40 +7682,49 @@ export class MapScene extends Phaser.Scene {
       const n = this.doorPlanks(this.nearestBarricade.bIdx);
       lines.push(n > 0 ? `> N: Gỡ ván (${n} ván)` : '> B: Chắn cửa (cần búa + ván + đinh)');
     }
-    if (this.placing) lines.push(`> Dang dat: ${this.placing.buildKind === 'wall' ? 'tuong go' : this.placing.buildKind === 'floor' ? 'san go' : this.placing.buildKind === 'crate' ? 'thung go' : this.placing.buildKind === 'collector' ? 'thung hung nuoc mua' : 'may phat dien'} — Enter: xay, Esc: huy`);
+    if (this.placing) lines.push(`> Đang đặt: ${this.placing.buildKind === 'wall' ? 'tường gỗ' : this.placing.buildKind === 'floor' ? 'sàn gỗ' : this.placing.buildKind === 'crate' ? 'thùng gỗ' : this.placing.buildKind === 'collector' ? 'thùng hứng nước mưa' : 'máy phát điện'} — Enter: xây, Esc: hủy`);
     if (this.timed) lines.push(`> ${this.timed.label}...`);
-    if (this.currentBuilding >= 0) lines.push('Dang o trong nha');
+    if (this.currentBuilding >= 0) lines.push('Đang ở trong nhà');
     // GĐ7: sneak + panic status
-    if (this.sneaking) lines.push('Dang len lut — di chuyen cham, kho bi phat hien');
-    if (this.panic >= PANIC.showAt) lines.push(`HOANG SO (${Math.round(this.panic)}) — sat thuong giam`);
-    else if (this.panic >= 1) lines.push(`Hoang so: ${Math.round(this.panic)}`);
+    if (this.sneaking) lines.push('Đang lén lút — di chuyển chậm, khó bị phát hiện');
+    if (this.panic >= PANIC.showAt) lines.push(`HOẢNG SỢ (${Math.round(this.panic)}) — sát thương giảm`);
+    else if (this.panic >= 1) lines.push(`Hoảng sợ: ${Math.round(this.panic)}`);
+    // UI polish: debug overlay (F9, off by default) — FPS, coordinates,
+    // map counts. Never shown by default.
+    if (this.debugHud) {
+      const fps = Math.round(this.game.loop.actualFps);
+      lines.push(
+        `FPS ${fps}  |  1:1 (1m = 1m)`,
+        `Vị trí: ${lat.toFixed(5)}, ${lon.toFixed(5)}  (x ${this.player.x.toFixed(0)}m, y ${this.player.y.toFixed(0)}m)`,
+        `Nhà: ${this.map.meta.counts.buildings}  Đường: ${this.map.meta.counts.roads}  Hồ: ${this.map.meta.counts.water}  POI: ${this.map.meta.counts.pois}`,
+      );
+    }
+    // Anchor to the true corner every frame (guards against any drift).
+    this.hud.setPosition(HUD_X, HUD_Y);
     this.hud.setText(lines.join('\n'));
-    // GĐ2: survival bars as drawn rectangles (top-right panel)
-    const px = this.scale.width - 240;
+    // UI polish: bottom hint bar (controls on foot / while driving).
+    this.hintText.setPosition(this.scale.width / 2, this.scale.height - 8);
+    this.hintText.setText(
+      this.driving
+        ? 'W ga · S phanh/lùi · A/D lái · E xuống xe · L đèn pha · F đổ xăng · I túi đồ'
+        : 'WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · C chế tạo · H sức khỏe · K kỹ năng · M lén lút · Lăn chuột zoom',
+    );
+    // GĐ2: survival bars as drawn rectangles (top-right panel).
+    // UI polish: 360px wide, left-aligned, taller bars (200x16), and
+    // the panel height is computed from the ACTUAL info lines — the
+    // old code hard-coded 9 lines and the last one clipped, and the
+    // right-aligned long lines overflowed the left edge.
+    const panelW = STATS_PANEL_W;
+    const px = this.scale.width - panelW - 10;
     const py = 10;
-    const barX = px + 56;
-    const barW = 118;
+    const barX = px + 64;
+    const barW = STATS_BAR_W;
     const stats: [string, number, number, number][] = [
       ['Máu', this.health, SURVIVAL.maxHealth, 0xe04a3a],
       ['Đói', this.hunger, SURVIVAL.maxHunger, 0xe08a2a],
       ['Khát', this.thirst, SURVIVAL.maxThirst, 0x3a8ad0],
       ['Mệt', this.fatigue, SURVIVAL.maxFatigue, 0x8a7ad0],
     ];
-    const infoLines = 9; // GĐ5: added the seeds/plots line; GĐ6: wounds + status; GĐ7: occupation + best skill
-    const g = this.statsGfx;
-    g.clear();
-    g.fillStyle(0x000000, 0.55);
-    g.fillRect(px, py, 230, 12 + stats.length * 22 + infoLines * 19 + 8);
-    stats.forEach(([_label, value, max, color], i) => {
-      const y = py + 12 + i * 22;
-      this.statsLabels[i].setPosition(px + 8, y);
-      this.statsValues[i].setPosition(px + 180, y);
-      this.statsValues[i].setText(String(Math.round(value)));
-      g.fillStyle(0x222222, 0.9);
-      g.fillRect(barX, y + 2, barW, 12);
-      g.fillStyle(color, 1);
-      g.fillRect(barX, y + 2, Math.round(barW * barFrac(value, max)), 12);
-    });
     const foodN = this.inventory.countOf('food');
     const waterN = this.inventory.countOf('drink');
     const plankN = countOfDef(this.inventory, 'plank');
@@ -7661,20 +7754,35 @@ export class MapScene extends Phaser.Scene {
     const gasN = countOfDef(this.inventory, 'gasoline');
     const carPartsN = countOfDef(this.inventory, 'car_parts');
     const spareN = countOfDef(this.inventory, 'spare_tire');
-    this.statsInfo.setPosition(this.scale.width - 10, py + 12 + stats.length * 22);
-    this.statsInfo.setText(
-      [
-        `${this.character.occupation.name}  •  ${SKILL_NAME[best.id]} cấp ${best.level}`,
-        `Đồ ăn: ${foodN}   Nước: ${waterN}`,
-        `Ván: ${plankN}   Đinh: ${nailN}   Phụ tùng: ${carPartsN}   Lốp dự: ${spareN}`,
-        `Túi: ${w.toFixed(1)}/${cap.toFixed(1)} kg${w / cap >= 0.9 ? '  (NẶNG)' : ''}   Xăng: ${gasN} can`,
-        `Zombie giết: ${this.kills}`,
-        `Zombie còn: ${aliveN}/${POP.cap}`,
-        `Hạt: ${seedN}   Luống: ${this.plots.size}`,
-        woundLine,
-        medLine,
-      ].join('\n'),
-    );
+    const info = [
+      `${this.character.occupation.name}  •  ${SKILL_NAME[best.id]} cấp ${best.level}`,
+      `Đồ ăn: ${foodN}   Nước: ${waterN}`,
+      `Ván: ${plankN}   Đinh: ${nailN}   Phụ tùng: ${carPartsN}   Lốp dự: ${spareN}`,
+      `Túi: ${w.toFixed(1)}/${cap.toFixed(1)} kg${w / cap >= 0.9 ? '  (NẶNG)' : ''}   Xăng: ${gasN} can`,
+      `Zombie giết: ${this.kills}`,
+      `Zombie còn: ${aliveN}/${POP.cap}`,
+      `Hạt: ${seedN}   Luống: ${this.plots.size}`,
+      woundLine,
+      medLine,
+    ];
+    const infoLineH = 20;
+    const panelH = 12 + stats.length * STATS_ROW_H + 8 + info.length * infoLineH + 12;
+    const g = this.statsGfx;
+    g.clear();
+    g.fillStyle(0x000000, 0.92);
+    g.fillRect(px, py, panelW, panelH);
+    stats.forEach(([_label, value, max, color], i) => {
+      const y = py + 12 + i * STATS_ROW_H;
+      this.statsLabels[i].setPosition(px + 12, y + 2);
+      this.statsValues[i].setPosition(barX + barW + 10, y + 2);
+      this.statsValues[i].setText(String(Math.round(value)));
+      g.fillStyle(0x222222, 0.9);
+      g.fillRect(barX, y + 2, barW, STATS_BAR_H);
+      g.fillStyle(color, 1);
+      g.fillRect(barX, y + 2, Math.round(barW * barFrac(value, max)), STATS_BAR_H);
+    });
+    this.statsInfo.setPosition(px + 12, py + 12 + stats.length * STATS_ROW_H + 8);
+    this.statsInfo.setText(info.join('\n'));
     // GĐ4: while sleeping, the overlay shows the clock (updates here)
     if (this.sleeping) {
       this.sleepText.setText(

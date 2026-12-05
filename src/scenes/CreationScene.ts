@@ -8,6 +8,7 @@
 // scene.restart); "Nhân vật mới" comes back here.
 
 import Phaser from 'phaser';
+import { UI_FONT } from '../ui';
 import {
   ACCENT_COLORS,
   OCCUPATIONS,
@@ -105,14 +106,15 @@ export class CreationScene extends Phaser.Scene {
       x: number,
       y: number,
       text: string,
-      style: { fontSize?: string; color?: string; backgroundColor?: string },
+      style: { fontSize?: string; color?: string; backgroundColor?: string; wordWrap?: { width: number } },
     ): Phaser.GameObjects.Text =>
       this.add
         .text(x, y, text, {
-          fontFamily: 'monospace',
+          fontFamily: UI_FONT,
           fontSize: style.fontSize ?? '14px',
           color: style.color ?? '#ffffff',
           backgroundColor: style.backgroundColor,
+          wordWrap: style.wordWrap,
           padding: { x: 6, y: 3 },
         })
         .setScrollFactor(0);
@@ -139,8 +141,8 @@ export class CreationScene extends Phaser.Scene {
     c.add(mkText(30, 18, 'TẠO NHÂN VẬT — Ngày tận thế ở Hà Nội', { fontSize: '24px', color: '#ffd75e' }));
     c.add(
       mkText(30, 52, 'Chọn nghề, cân bằng đặc điểm (điểm phải >= 0 mới bắt đầu được), rồi ra đường sống sót.', {
-        fontSize: '13px',
-        color: '#aaaaaa',
+        fontSize: '14px',
+        color: '#cccccc',
       }),
     );
 
@@ -151,7 +153,7 @@ export class CreationScene extends Phaser.Scene {
     // --- left: occupations -------------------------------------------------
     c.add(mkText(colX[0], topY, 'NGHỀ NGHIỆP', { fontSize: '16px', color: '#9ac8e0' }));
     let y = topY + 30;
-    const ROW_H = 52;
+    const ROW_H = 58; // UI polish: was 52 — the 14px description wraps to 2 lines
     OCCUPATIONS.forEach((o: Occupation, idx: number) => {
       if (idx === this.occIdx) {
         c.add(this.add.rectangle(colX[0] - 6, y - 4, colW + 12, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
@@ -166,7 +168,13 @@ export class CreationScene extends Phaser.Scene {
         this.buildUi();
       });
       c.add(t);
-      c.add(mkText(colX[0], y + 20, `${o.desc}  [${skills}]`, { fontSize: '12px', color: '#bbbbbb' }));
+      c.add(
+        mkText(colX[0], y + 20, `${o.desc}  [${skills}]`, {
+          fontSize: '14px',
+          color: '#cccccc',
+          wordWrap: { width: colW - 10 },
+        }),
+      );
       y += ROW_H;
     });
 
@@ -181,12 +189,12 @@ export class CreationScene extends Phaser.Scene {
     );
     const drawTraits = (title: string, list: Trait[], y0: number): number => {
       let yy = y0;
-      c.add(mkText(colX[1], yy, title, { fontSize: '13px', color: '#9ac8e0' }));
+      c.add(mkText(colX[1], yy, title, { fontSize: '14px', color: '#9ac8e0' }));
       yy += 22;
       for (const t of list) {
         const on = this.traitIds.includes(t.id);
         if (on) {
-          c.add(this.add.rectangle(colX[1] - 6, yy - 4, colW + 12, 40, 0x3a5a7a, 0.9).setOrigin(0, 0));
+          c.add(this.add.rectangle(colX[1] - 6, yy - 4, colW + 12, 46, 0x3a5a7a, 0.9).setOrigin(0, 0));
         }
         const cost = t.cost > 0 ? `+${t.cost}` : `${t.cost}`;
         const row = mkText(colX[1], yy, `${on ? '[x] ' : '[ ] '}${t.name} (${cost})`, {
@@ -199,8 +207,14 @@ export class CreationScene extends Phaser.Scene {
           this.buildUi();
         });
         c.add(row);
-        c.add(mkText(colX[1] + 16, yy + 18, t.desc, { fontSize: '11px', color: '#bbbbbb' }));
-        yy += 42;
+        c.add(
+          mkText(colX[1] + 16, yy + 20, t.desc, {
+            fontSize: '14px',
+            color: '#cccccc',
+            wordWrap: { width: colW - 16 },
+          }),
+        );
+        yy += 46;
       }
       return yy;
     };
@@ -210,13 +224,16 @@ export class CreationScene extends Phaser.Scene {
     drawTraits('Xấu (cho điểm)', TRAITS.filter((t) => t.kind === 'bad'), ty);
 
     // --- right: appearance + preview + buttons -------------------------------
+    // UI polish: swatches 84px apart (was 64 — the 11px labels
+    // "Xanh dương" and "Đỏ đậm" touched into one word); labels 13px,
+    // centred under each swatch.
     c.add(mkText(colX[2], topY, 'NGOẠI HÌNH', { fontSize: '16px', color: '#9ac8e0' }));
     let ay = topY + 30;
     c.add(mkText(colX[2], ay, 'Áo:', { fontSize: '14px' }));
     ay += 24;
     SHIRT_COLORS.forEach((s, idx: number) => {
       const sw = this.add
-        .rectangle(colX[2] + idx * 64, ay, 52, 26, s.color, 1)
+        .rectangle(colX[2] + idx * 84, ay, 52, 26, s.color, 1)
         .setOrigin(0, 0)
         .setStrokeStyle(idx === this.shirtIdx ? 3 : 1, idx === this.shirtIdx ? 0xffd75e : 0x888888)
         .setInteractive({ useHandCursor: true });
@@ -225,14 +242,16 @@ export class CreationScene extends Phaser.Scene {
         this.buildUi();
       });
       c.add(sw);
-      c.add(mkText(colX[2] + idx * 64, ay + 30, s.name, { fontSize: '11px', color: '#bbbbbb' }));
+      const lbl = mkText(colX[2] + idx * 84 + 26, ay + 30, s.name, { fontSize: '13px', color: '#cccccc' });
+      lbl.setOrigin(0.5, 0);
+      c.add(lbl);
     });
     ay += 56;
     c.add(mkText(colX[2], ay, 'Khăn / thắt lưng:', { fontSize: '14px' }));
     ay += 24;
     ACCENT_COLORS.forEach((s, idx: number) => {
       const sw = this.add
-        .rectangle(colX[2] + idx * 64, ay, 52, 26, s.color, 1)
+        .rectangle(colX[2] + idx * 84, ay, 52, 26, s.color, 1)
         .setOrigin(0, 0)
         .setStrokeStyle(idx === this.accentIdx ? 3 : 1, idx === this.accentIdx ? 0xffd75e : 0x888888)
         .setInteractive({ useHandCursor: true });
@@ -241,43 +260,53 @@ export class CreationScene extends Phaser.Scene {
         this.buildUi();
       });
       c.add(sw);
-      c.add(mkText(colX[2] + idx * 64, ay + 30, s.name, { fontSize: '11px', color: '#bbbbbb' }));
+      const lbl = mkText(colX[2] + idx * 84 + 26, ay + 30, s.name, { fontSize: '13px', color: '#cccccc' });
+      lbl.setOrigin(0.5, 0);
+      c.add(lbl);
     });
     // preview: the ninja in the chosen colours (same shapes as MapScene.drawPlayer)
+    // UI polish: 2x bigger (was ~56px tall, almost no detail visible).
     ay += 64;
     c.add(mkText(colX[2], ay, 'Nhân vật của bạn:', { fontSize: '14px' }));
     const px = colX[2] + 60;
-    const py = ay + 90;
+    const py = ay + 150;
+    const PS = 2;
     const g = this.add.graphics();
     const shirt = SHIRT_COLORS[this.shirtIdx].color;
     const accent = ACCENT_COLORS[this.accentIdx].color;
     g.fillStyle(0x000000, 0.25);
-    g.fillEllipse(px, py - 1, 26, 8);
+    g.fillEllipse(px, py - 2, 26 * PS, 8 * PS);
     g.fillStyle(0x2e2e38, 1); // legs + hood
-    g.fillRect(px - 8, py - 18, 6, 16);
-    g.fillRect(px + 2, py - 18, 6, 16);
+    g.fillRect(px - 8 * PS, py - 18 * PS, 6 * PS, 16 * PS);
+    g.fillRect(px + 2 * PS, py - 18 * PS, 6 * PS, 16 * PS);
     g.fillStyle(shirt, 1); // body
-    g.fillRect(px - 10, py - 38, 20, 22);
+    g.fillRect(px - 10 * PS, py - 38 * PS, 20 * PS, 22 * PS);
     g.fillStyle(accent, 1); // sash
-    g.fillRect(px - 10, py - 24, 20, 4);
+    g.fillRect(px - 10 * PS, py - 24 * PS, 20 * PS, 4 * PS);
     g.fillStyle(0x2e2e38, 1); // head
-    g.fillRect(px - 10, py - 56, 20, 18);
+    g.fillRect(px - 10 * PS, py - 56 * PS, 20 * PS, 18 * PS);
     g.fillStyle(0xe0a878, 1); // face
-    g.fillRect(px - 6, py - 50, 12, 8);
+    g.fillRect(px - 6 * PS, py - 50 * PS, 12 * PS, 8 * PS);
     g.fillStyle(accent, 1); // headband + tail
-    g.fillRect(px - 10, py - 56, 20, 4);
-    g.fillRect(px - 16, py - 54, 6, 4);
+    g.fillRect(px - 10 * PS, py - 56 * PS, 20 * PS, 4 * PS);
+    g.fillRect(px - 16 * PS, py - 54 * PS, 6 * PS, 4 * PS);
     g.fillStyle(0x1a1a22, 1); // katana at the hip
-    g.fillRect(px + 10, py - 30, 4, 16);
+    g.fillRect(px + 10 * PS, py - 30 * PS, 4 * PS, 16 * PS);
     c.add(g);
     const occ = OCCUPATIONS[this.occIdx];
     const skillSummary = Object.entries(occ.skills)
       .map(([id, lv]) => `${SKILL_NAME[id as keyof typeof SKILL_NAME]} ${lv}`)
       .join(', ');
     c.add(mkText(colX[2], py + 16, `Nghề: ${occ.name}`, { fontSize: '14px', color: '#ffd75e' }));
-    c.add(mkText(colX[2], py + 38, `Kỹ năng đầu: ${skillSummary}`, { fontSize: '12px', color: '#bbbbbb' }));
+    c.add(mkText(colX[2], py + 38, `Kỹ năng đầu: ${skillSummary}`, { fontSize: '14px', color: '#cccccc' }));
     const traitNames = this.traitIds.map((id) => traitById(id)?.name ?? id).join(', ') || 'không có';
-    c.add(mkText(colX[2], py + 58, `Đặc điểm: ${traitNames}`, { fontSize: '12px', color: '#bbbbbb' }));
+    c.add(
+      mkText(colX[2], py + 58, `Đặc điểm: ${traitNames}`, {
+        fontSize: '14px',
+        color: '#cccccc',
+        wordWrap: { width: colW },
+      }),
+    );
 
     // buttons
     const by = H - 70;
