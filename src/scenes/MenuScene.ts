@@ -12,6 +12,7 @@ import { UI_FONT } from '../ui';
 import { DIFFICULTY_IDS, difficultyById, type DifficultyId } from '../difficulty';
 import { discardBadSave, readSave, saveSummary } from '../save';
 import { loadAudioSettings, saveAudioSettings, type AudioSettings } from '../audio';
+import { loadTouchSettings, saveTouchSettings, type TouchSettings } from '../touch';
 
 const CONTROLS: [string, string][] = [
   ['WASD / Mũi tên', 'Di chuyển'],
@@ -35,6 +36,7 @@ const CONTROLS: [string, string][] = [
 export class MenuScene extends Phaser.Scene {
   private difficulty: DifficultyId = 'normal';
   private settings: AudioSettings = loadAudioSettings();
+  private touchSettings: TouchSettings = loadTouchSettings();
   private showHelp = false;
   private showSettings = false;
   private badSaveDiscarded = false;
@@ -47,6 +49,7 @@ export class MenuScene extends Phaser.Scene {
   create(): void {
     this.badSaveDiscarded = discardBadSave();
     this.settings = loadAudioSettings();
+    this.touchSettings = loadTouchSettings();
     this.buildUi();
     const kb = this.input.keyboard;
     if (kb) {
@@ -93,6 +96,11 @@ export class MenuScene extends Phaser.Scene {
     const H = this.scale.height;
     const c = this.add.container(0, 0).setScrollFactor(0).setDepth(10);
     this.ui = c;
+    // Mobile: màn hình thấp (điện thoại ngang) thì gọn lại để nút không
+    // tràn; màn hẹp thì panel Help/Settings căn giữa thay vì đặt cạnh
+    // cột menu (cạnh phải không còn chỗ).
+    const compact = H < 500;
+    const narrow = W < 1100;
     const mkText = (
       x: number,
       y: number,
@@ -121,6 +129,8 @@ export class MenuScene extends Phaser.Scene {
         color: enabled ? '#ffffff' : '#aaaaaa',
       });
       b.setInteractive({ useHandCursor: true });
+      // Mobile: nút chính cao >= 44px để bấm bằng ngón tay.
+      b.setPadding(16, 12);
       if (enabled) b.on('pointerdown', cb);
       c.add(b);
       return b;
@@ -128,23 +138,25 @@ export class MenuScene extends Phaser.Scene {
 
     c.add(this.add.rectangle(0, 0, W, H, 0x14161a, 1).setOrigin(0, 0));
     const cx = Math.floor(W / 2);
-    c.add(mkText(cx, 40, 'SỐNG SÓT Ở HÀ NỘI', { fontSize: '36px', color: '#ffd75e' }).setOrigin(0.5, 0));
-    c.add(
-      mkText(cx, 90, 'Sinh tồn zombie kiểu Project Zomboid — bản đồ thật Hồ Hoàng Cầu, Hà Nội', {
-        fontSize: '16px',
-        color: '#cccccc',
-      }).setOrigin(0.5, 0),
-    );
+    const titleY = compact ? 16 : 40;
+    const subY = compact ? 52 : 90;
+    c.add(mkText(cx, titleY, 'SỐNG SÓT Ở HÀ NỘI', { fontSize: compact ? '30px' : '36px', color: '#ffd75e' }).setOrigin(0.5, 0));
+    const subtitle = mkText(cx, subY, 'Sinh tồn zombie kiểu Project Zomboid — bản đồ thật Hồ Hoàng Cầu, Hà Nội', {
+      fontSize: '16px',
+      color: '#cccccc',
+    }).setOrigin(0.5, 0);
+    if (W < 760) subtitle.setWordWrapWidth(W - 40);
+    c.add(subtitle);
     if (this.badSaveDiscarded) {
       c.add(
-        mkText(cx, 118, 'Lưu cũ không tương thích với bản này nên đã xóa — chơi mới nhé.', {
+        mkText(cx, compact ? 76 : 118, 'Lưu cũ không tương thích với bản này nên đã xóa — chơi mới nhé.', {
           fontSize: '14px',
           color: '#ff8888',
         }).setOrigin(0.5, 0),
       );
     }
 
-    let y = 160;
+    let y = compact ? 96 : 160;
     const save = readSave();
     if (save) {
       mkBtn(cx - 200, y, `▶  Tiếp tục — ${saveSummary(save)}`, () => this.continueGame());
@@ -164,6 +176,8 @@ export class MenuScene extends Phaser.Scene {
         backgroundColor: sel ? '#3a5a7a' : '#3d3d3d',
       });
       b.setInteractive({ useHandCursor: true });
+      // Mobile: ô độ khó cao ~44px (16px + padding dọc 13*2).
+      b.setPadding(8, 13);
       b.on('pointerdown', () => {
         this.difficulty = id;
         this.buildUi();
@@ -172,7 +186,9 @@ export class MenuScene extends Phaser.Scene {
       dx += 110;
     }
     y += 30;
-    c.add(mkText(cx - 200, y, difficultyById(this.difficulty).desc, { fontSize: '14px', color: '#dddddd' }));
+    const desc = mkText(cx - 200, y, difficultyById(this.difficulty).desc, { fontSize: '14px', color: '#dddddd' });
+    if (W < 760) desc.setWordWrapWidth(W - 40);
+    c.add(desc);
     y += 40;
     mkBtn(cx - 200, y, '▶  Chơi mới  [Enter]', () => this.startNewGame());
     y += 52;
@@ -188,24 +204,50 @@ export class MenuScene extends Phaser.Scene {
       this.buildUi();
     });
 
+    // Mobile: panel che mất nút menu bên dưới nên cần nút đóng riêng
+    // (chỉ khi panel căn giữa trên màn hẹp; desktop panel nằm cạnh menu).
+    const closeBtn = (px: number, py: number): void => {
+      if (!narrow) return;
+      const x = mkText(px, py, '✕ Đóng', { fontSize: '16px', backgroundColor: '#4a6a8a' });
+      x.setInteractive({ useHandCursor: true });
+      x.setPadding(10, 10);
+      x.on('pointerdown', () => {
+        this.showHelp = false;
+        this.showSettings = false;
+        this.buildUi();
+      });
+      c.add(x);
+    };
+
     if (this.showHelp) {
-      const hy = 160;
-      const hx = cx + 250;
-      c.add(this.add.rectangle(hx - 10, hy - 10, 360, CONTROLS.length * 26 + 40, 0x222222, 0.95).setOrigin(0, 0));
+      // Mobile: màn thấp thì bảng 2 cột cho gọn chiều cao.
+      const twoCol = compact && W >= 760;
+      const panelW = twoCol ? 700 : 360;
+      const hx = narrow ? Math.floor((W - panelW) / 2) : cx + 250;
+      const hy = compact ? 96 : 160;
+      const rows = twoCol ? Math.ceil(CONTROLS.length / 2) : CONTROLS.length;
+      const panelH = rows * 26 + 40;
+      c.add(this.add.rectangle(hx - 10, hy - 10, panelW, panelH, 0x222222, 0.95).setOrigin(0, 0));
       c.add(mkText(hx, hy, 'ĐIỀU KHIỂN', { fontSize: '16px', color: '#9ac8e0' }));
+      closeBtn(hx + panelW - 70, hy - 4);
       CONTROLS.forEach(([k, v], i) => {
-        c.add(mkText(hx, hy + 28 + i * 26, `${k} — ${v}`, { fontSize: '14px', color: '#dddddd' }));
+        const col = twoCol ? Math.floor(i / rows) : 0;
+        const row = twoCol ? i % rows : i;
+        c.add(mkText(hx + col * 350, hy + 28 + row * 26, `${k} — ${v}`, { fontSize: '14px', color: '#dddddd' }));
       });
     }
 
     if (this.showSettings) {
-      const sy = 160;
-      const sx = cx + 250;
-      c.add(this.add.rectangle(sx - 10, sy - 10, 360, 190, 0x222222, 0.95).setOrigin(0, 0));
+      const panelW = 360;
+      const sx = narrow ? Math.floor((W - panelW) / 2) : cx + 250;
+      const sy = compact ? 96 : 160;
+      c.add(this.add.rectangle(sx - 10, sy - 10, panelW, 284, 0x222222, 0.95).setOrigin(0, 0));
       c.add(mkText(sx, sy, 'CÀI ĐẶT', { fontSize: '16px', color: '#9ac8e0' }));
+      closeBtn(sx + panelW - 70, sy - 4);
       c.add(mkText(sx, sy + 30, `Âm lượng: ${Math.round(this.settings.volume * 100)}%`, { fontSize: '14px' }));
       const minus = mkText(sx + 200, sy + 30, '[-]', { fontSize: '14px', backgroundColor: '#4a6a8a' });
       minus.setInteractive({ useHandCursor: true });
+      minus.setPadding(8, 8);
       minus.on('pointerdown', () => {
         this.settings.volume = Math.max(0, Math.round((this.settings.volume - 0.1) * 10) / 10);
         this.persistSettings();
@@ -214,6 +256,7 @@ export class MenuScene extends Phaser.Scene {
       c.add(minus);
       const plus = mkText(sx + 240, sy + 30, '[+]', { fontSize: '14px', backgroundColor: '#4a6a8a' });
       plus.setInteractive({ useHandCursor: true });
+      plus.setPadding(8, 8);
       plus.on('pointerdown', () => {
         this.settings.volume = Math.min(1, Math.round((this.settings.volume + 0.1) * 10) / 10);
         this.persistSettings();
@@ -225,6 +268,7 @@ export class MenuScene extends Phaser.Scene {
         backgroundColor: '#4a6a8a',
       });
       mute.setInteractive({ useHandCursor: true });
+      mute.setPadding(10, 8);
       mute.on('pointerdown', () => {
         this.settings.muted = !this.settings.muted;
         this.persistSettings();
@@ -236,20 +280,54 @@ export class MenuScene extends Phaser.Scene {
         backgroundColor: '#4a6a8a',
       });
       shake.setInteractive({ useHandCursor: true });
+      shake.setPadding(10, 8);
       shake.on('pointerdown', () => {
         this.settings.shake = !this.settings.shake;
         this.persistSettings();
         this.buildUi();
       });
       c.add(shake);
-      c.add(mkText(sx, sy + 126, 'Âm lượng / tắt tiếng áp dụng ngay khi vào game.', { fontSize: '14px', color: '#aaaaaa' }));
+      // Mobile: 3 hàng cài đặt cảm ứng (bấm để đổi giá trị, lưu ngay).
+      const touchRow = (ry: number, label: string, cb: () => void): void => {
+        const t = mkText(sx, ry, label, { fontSize: '14px', backgroundColor: '#4a6a8a' });
+        t.setInteractive({ useHandCursor: true });
+        t.setPadding(10, 8);
+        t.on('pointerdown', () => {
+          cb();
+          saveTouchSettings(this.touchSettings);
+          this.buildUi();
+        });
+        c.add(t);
+      };
+      const modeLabel =
+        this.touchSettings.mode === 'auto' ? 'Tự động' : this.touchSettings.mode === 'on' ? 'Bật' : 'Tắt';
+      touchRow(sy + 126, `Điều khiển cảm ứng: ${modeLabel}`, () => {
+        this.touchSettings.mode =
+          this.touchSettings.mode === 'auto' ? 'on' : this.touchSettings.mode === 'on' ? 'off' : 'auto';
+      });
+      const sizeLabel =
+        this.touchSettings.size === 'S' ? 'Nhỏ (S)' : this.touchSettings.size === 'L' ? 'Lớn (L)' : 'Vừa (M)';
+      touchRow(sy + 158, `Cỡ nút cảm ứng: ${sizeLabel}`, () => {
+        this.touchSettings.size =
+          this.touchSettings.size === 'M' ? 'L' : this.touchSettings.size === 'L' ? 'S' : 'M';
+      });
+      touchRow(sy + 190, `Tay trái (đổi bên nút): ${this.touchSettings.leftHanded ? 'BẬT' : 'TẮT'}`, () => {
+        this.touchSettings.leftHanded = !this.touchSettings.leftHanded;
+      });
+      c.add(mkText(sx, sy + 222, 'Âm lượng / tắt tiếng áp dụng ngay khi vào game.', { fontSize: '14px', color: '#aaaaaa' }));
     }
 
-    c.add(
-      mkText(cx, H - 30, 'Chết là hết — lưu tự động mỗi giờ trong game; chết thì mất luôn bản lưu.', {
-        fontSize: '16px',
-        color: '#aaaaaa',
-      }).setOrigin(0.5, 0),
-    );
+    const footer = mkText(cx, H - 30, 'Chết là hết — lưu tự động mỗi giờ trong game; chết thì mất luôn bản lưu.', {
+      fontSize: '16px',
+      color: '#aaaaaa',
+    }).setOrigin(0.5, 0);
+    if (W < 760) {
+      // Màn hẹp: wrap 2 dòng, neo đáy thay vì tràn 2 bên.
+      footer.setWordWrapWidth(W - 40);
+      footer.setFontSize(14);
+      footer.setOrigin(0.5, 1);
+      footer.setPosition(cx, H - 8);
+    }
+    c.add(footer);
   }
 }

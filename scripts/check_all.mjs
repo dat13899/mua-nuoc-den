@@ -27,5 +27,12 @@ if (ui.status !== 0) {
   failed = true;
   console.log(`!! check_ui.mjs FAILED (exit ${ui.status})`);
 }
+// Mobile touch controls check (not a numbered phase)
+console.log('\n=== check_mobile.mjs ===');
+const mobile = spawnSync(process.execPath, ['scripts/check_mobile.mjs'], { stdio: 'inherit' });
+if (mobile.status !== 0) {
+  failed = true;
+  console.log(`!! check_mobile.mjs FAILED (exit ${mobile.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

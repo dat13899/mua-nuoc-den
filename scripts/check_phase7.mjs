@@ -393,7 +393,9 @@ check('MapScene has the skills panel (K): openSkills / closeSkills / buildSkills
   mapScene.includes('openSkills') && mapScene.includes('closeSkills') &&
   mapScene.includes('buildSkillsPanel') && mapScene.includes('skillsPanel'), '');
 check('MapScene wires sneak (M key, sneaking flag, sneakDetectionMult, lightfootedHearMult)',
-  mapScene.includes('this.keys.M') && mapScene.includes('this.sneaking') &&
+  // Mobile refactor: the M key is now read via the shared keyJustDown('M')
+  // helper (keyboard + touch feed one VirtualInput) instead of raw JustDown.
+  (mapScene.includes('this.keys.M') || mapScene.includes("keyJustDown('M')")) && mapScene.includes('this.sneaking') &&
   mapScene.includes('sneakDetectionMult') && mapScene.includes('lightfootedHearMult'), '');
 check('MapScene wires XP gains (gainSkillXp on hits, kills, running, sneaking, crafting, cooking, treatment, farming, fishing)',
   mapScene.includes('gainSkillXp') &&

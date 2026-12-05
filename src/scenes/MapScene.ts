@@ -272,6 +272,21 @@ import {
   STATS_ROW_H,
   UI_FONT,
 } from '../ui';
+// Mobile (M0–M4): touch controls — bàn phím + cảm ứng cùng ghi vào một
+// VirtualInput (src/touch.ts); MapScene chỉ đọc VirtualInput nên không có
+// 2 đường logic riêng.
+import {
+  TOUCH_ACTION_KEY,
+  TOUCH_STATS_INFO_INDEXES,
+  TouchOverlay,
+  VirtualInput,
+  loadTouchSettings,
+  pinchZoom,
+  shouldShowTouchControls,
+  type TouchActionId,
+  type TouchContext,
+  type TouchSettings,
+} from '../touch';
 
 // --- palette (muted pixel-art, Zomboid-ish) -------------------------------
 const C = {
@@ -527,6 +542,15 @@ export class MapScene extends Phaser.Scene {
   private pointerDownX = 0;
   private pointerDownY = 0;
   private pointerDownButton = false;
+  // --- Mobile (M0–M4): touch controls share one VirtualInput with the
+  // keyboard (see src/touch.ts); touchOverlay draws the joystick/buttons.
+  private vinput = new VirtualInput();
+  private touchSettings: TouchSettings = loadTouchSettings();
+  private touchOverlay: TouchOverlay | null = null;
+  private touchControlsOn = false;
+  private mapPointers = new Map<number, { x: number; y: number }>();
+  private pinchPrevDist = 0;
+  private activePillAction: TouchActionId | null = null;
   // --- GĐ4: crafting / carpentry / safehouse ---
   private barricades = new Map<number, BarricadeState>();
   private built: Built[] = [];
@@ -863,6 +887,26 @@ export class MapScene extends Phaser.Scene {
       }
       if (this.anyPanelOpen() && this.pointerOnPanel(pointer.x, pointer.y)) return;
       if (!pointer.leftButtonDown() && !pointer.wasTouch) return;
+      // Mobile: tap lên nút/joystick cảm ứng không phải là drag/đánh;
+      // tap lên pill ngữ cảnh thì bấm phím PC tương ứng của nó.
+      if (this.touchControlsOn && this.touchOverlay?.isVisible()) {
+        const pill = this.touchOverlay.hitPillAction(pointer.x, pointer.y);
+        if (pill) {
+          this.vinput.pressKey(TOUCH_ACTION_KEY[pill]);
+          this.activePillAction = pill;
+          return;
+        }
+        if (this.touchOverlay.hitTest(pointer.x, pointer.y)) return;
+      }
+      // Mobile: ngón thứ 2 hủy drag và bắt đầu pinch zoom.
+      this.mapPointers.set(pointer.id, { x: pointer.x, y: pointer.y });
+      if (this.mapPointers.size === 2) {
+        this.dragging = false;
+        this.pointerDownButton = false;
+        const pts = [...this.mapPointers.values()];
+        this.pinchPrevDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        return;
+      }
       this.dragging = true;
       this.freeCam = true;
       this.dragStart.x = pointer.x;
@@ -876,12 +920,32 @@ export class MapScene extends Phaser.Scene {
       this.pointerDownButton = true;
     });
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      // Mobile: pinch 2 ngón zoom (như lăn chuột); ngón trên joystick
+      // không vào mapPointers nên không pinch nhầm với joystick.
+      if (this.mapPointers.has(pointer.id)) {
+        this.mapPointers.set(pointer.id, { x: pointer.x, y: pointer.y });
+        if (this.mapPointers.size === 2) {
+          const pts = [...this.mapPointers.values()];
+          const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          this.zoom = pinchZoom(this.pinchPrevDist, d, this.zoom);
+          this.cameras.main.setZoom(this.zoom);
+          this.pinchPrevDist = d;
+          return;
+        }
+      }
       if (!this.dragging) return;
       const z = this.cameras.main.zoom;
       this.camTarget.x = this.dragCamStart.x - (pointer.x - this.dragStart.x) / z;
       this.camTarget.y = this.dragCamStart.y - (pointer.y - this.dragStart.y) / z;
     });
     const endDrag = (pointer: Phaser.Input.Pointer): void => {
+      // Mobile: nhả phím của pill ngữ cảnh (nếu vừa bấm) + dọn pinch.
+      if (this.activePillAction) {
+        this.vinput.releaseKey(TOUCH_ACTION_KEY[this.activePillAction]);
+        this.activePillAction = null;
+      }
+      this.mapPointers.delete(pointer.id);
+      if (this.mapPointers.size < 2) this.pinchPrevDist = 0;
       // quick tap without dragging = attack (mouse left-click or touch tap)
       // GĐ2: taps on the inventory panel never attack
       // GĐ5: same for the cooking / plot panels
@@ -1066,6 +1130,21 @@ export class MapScene extends Phaser.Scene {
       this.applySaveData(this.loadedSave);
       this.showNotice(`Đã tải bản lưu — ${saveSummary(this.loadedSave)}`);
     }
+    // Mobile (M0–M4): touch overlay — hiện trên thiết bị cảm ứng, hoặc
+    // khi ép bật trong Cài đặt (MenuScene). Ẩn mặc định trên desktop.
+    this.touchSettings = loadTouchSettings();
+    this.touchControlsOn = shouldShowTouchControls(
+      this.touchSettings,
+      this.sys.game.device.input.touch || 'ontouchstart' in window,
+    );
+    this.touchOverlay = new TouchOverlay(this, {
+      vinput: this.vinput,
+      settings: () => this.touchSettings,
+      getContext: () => this.getTouchContext(),
+      toWorld: (sx, sy) => this.screenToUiPoint(sx, sy),
+      worldScale: () => 1 / (this.cameras.main.zoom || 1),
+    });
+    this.touchOverlay.create();
     this.updateHud();
   }
 
@@ -1311,10 +1390,13 @@ export class MapScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (!this.map || !this.keys) return;
     const dt = Math.min(delta / 1000, 0.05);
+    // Mobile: overlay cảm ứng cập nhật mỗi frame, kể cả khi pause (để tự
+    // ẩn khi pause/game over/ngủ — updateHud chỉ chạy mỗi 150ms).
+    this.touchOverlay?.update();
     // GĐ10: paused — the world freezes; Esc resumes (the pause panel
     // is a display-list overlay, so it stays visible while frozen)
     if (this.paused) {
-      if (Phaser.Input.Keyboard.JustDown(this.keys.ESC)) this.resumeGame();
+      if (this.keyJustDown('ESC')) this.resumeGame();
       return;
     }
     if (!this.gameOver) {
@@ -1323,7 +1405,9 @@ export class MapScene extends Phaser.Scene {
         // any key wakes the player (pointerdown wakes too, see create).
         // JustDown only fires on a fresh press (no key-repeat), so the E
         // press that started the sleep cannot wake the player again.
-        const anyKey = Object.values(this.keys).some((k) => Phaser.Input.Keyboard.JustDown(k));
+        const anyKey =
+          this.vinput.anyJustPressed() ||
+          Object.values(this.keys).some((k) => Phaser.Input.Keyboard.JustDown(k));
         if (anyKey) {
           this.wakeUp('Đã dậy');
         } else {
@@ -1914,10 +1998,10 @@ export class MapScene extends Phaser.Scene {
   // GĐ4: C = crafting panel; B = barricade a door; N = remove a plank;
   // F = dismantle furniture; Enter/Esc in placement mode = place/cancel.
   private handleUseKeys(): void {
-    if (this.keys.J.isDown) this.attack();
-    if (Phaser.Input.Keyboard.JustDown(this.keys.ONE)) this.quickUse('food');
-    if (Phaser.Input.Keyboard.JustDown(this.keys.TWO)) this.quickUse('drink');
-    if (Phaser.Input.Keyboard.JustDown(this.keys.E)) {
+    if (this.keyDown('J')) this.attack();
+    if (this.keyJustDown('ONE')) this.quickUse('food');
+    if (this.keyJustDown('TWO')) this.quickUse('drink');
+    if (this.keyJustDown('E')) {
       if (this.invOpen) this.closeInventory();
       else if (this.craftOpen) this.closeCraft();
       else if (this.cookOpen) this.closeCook();
@@ -1927,8 +2011,8 @@ export class MapScene extends Phaser.Scene {
       else this.interact();
     }
     if (
-      Phaser.Input.Keyboard.JustDown(this.keys.I) ||
-      Phaser.Input.Keyboard.JustDown(this.keys.TAB)
+      this.keyJustDown('I') ||
+      this.keyJustDown('TAB')
     ) {
       if (this.invOpen) this.closeInventory();
       else {
@@ -1940,7 +2024,7 @@ export class MapScene extends Phaser.Scene {
         this.openInventory();
       }
     }
-    if (Phaser.Input.Keyboard.JustDown(this.keys.C)) {
+    if (this.keyJustDown('C')) {
       if (this.craftOpen) this.closeCraft();
       else {
         if (this.invOpen) this.closeInventory();
@@ -1953,7 +2037,7 @@ export class MapScene extends Phaser.Scene {
     }
     // GĐ6: H = health panel (body / wounds / treatments); the game does
     // NOT pause while it is open — same as the inventory (Zomboid)
-    if (Phaser.Input.Keyboard.JustDown(this.keys.H)) {
+    if (this.keyJustDown('H')) {
       if (this.healthOpen) this.closeHealth();
       else {
         if (this.invOpen) this.closeInventory();
@@ -1966,7 +2050,7 @@ export class MapScene extends Phaser.Scene {
     }
     // GĐ7: K = skills panel. When the health panel is open, K still
     // stitches a wound (the health panel owns K there).
-    if (Phaser.Input.Keyboard.JustDown(this.keys.K)) {
+    if (this.keyJustDown('K')) {
       if (this.skillsOpen) this.closeSkills();
       else if (
         !this.healthOpen &&
@@ -1980,18 +2064,18 @@ export class MapScene extends Phaser.Scene {
     }
     // GĐ7: M = toggle sneak (slower, harder to spot; cannot run while
     // sneaking — Shift does nothing until you stand back up)
-    if (Phaser.Input.Keyboard.JustDown(this.keys.M)) {
+    if (this.keyJustDown('M')) {
       this.sneaking = !this.sneaking;
       this.showNotice(
         this.sneaking ? 'Đang lén lút (chậm hơn, khó bị phát hiện)' : 'Hết lén lút',
       );
     }
-    if (Phaser.Input.Keyboard.JustDown(this.keys.B)) this.tryBarricade();
-    if (Phaser.Input.Keyboard.JustDown(this.keys.N)) this.tryUnbarricade();
+    if (this.keyJustDown('B')) this.tryBarricade();
+    if (this.keyJustDown('N')) this.tryUnbarricade();
     // GĐ9: F dismantles furniture indoors — outdoors it siphons fuel
     // from the nearest car (only when no panel is open; indoors with
     // nothing to dismantle it keeps the old dismantle notice)
-    if (Phaser.Input.Keyboard.JustDown(this.keys.F)) {
+    if (this.keyJustDown('F')) {
       if (this.nearestDismantle) this.tryDismantle();
       else if (!this.anyPanelOpen() && this.currentBuilding < 0) this.trySiphon();
       else if (!this.anyPanelOpen()) this.tryDismantle();
@@ -1999,31 +2083,31 @@ export class MapScene extends Phaser.Scene {
     // GĐ9: car actions on foot (only when no panel is open):
     // T = open the trunk, R = repair, L = hotwire a locked car
     if (!this.anyPanelOpen() && !this.placing) {
-      if (Phaser.Input.Keyboard.JustDown(this.keys.T)) this.tryOpenTrunk();
-      if (Phaser.Input.Keyboard.JustDown(this.keys.R)) this.tryRepair();
-      if (Phaser.Input.Keyboard.JustDown(this.keys.L)) this.tryHotwire();
+      if (this.keyJustDown('T')) this.tryOpenTrunk();
+      if (this.keyJustDown('R')) this.tryRepair();
+      if (this.keyJustDown('L')) this.tryHotwire();
     }
     // GĐ5: G = dig a farm plot (needs a hoe, on grass); V = dig for worms
     // (needs a trowel, on grass)
-    if (Phaser.Input.Keyboard.JustDown(this.keys.G)) this.tryDigPlot();
-    if (Phaser.Input.Keyboard.JustDown(this.keys.V)) this.tryDigWorms();
+    if (this.keyJustDown('G')) this.tryDigPlot();
+    if (this.keyJustDown('V')) this.tryDigWorms();
     // GĐ4: placement mode — Enter places the ghost tile, Esc cancels
     if (this.placing) {
-      if (Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.tryPlaceBuild();
-      if (Phaser.Input.Keyboard.JustDown(this.keys.ESC)) {
+      if (this.keyJustDown('ENTER')) this.tryPlaceBuild();
+      if (this.keyJustDown('ESC')) {
         this.placing = null;
         this.showNotice('Đã hủy xây dựng');
       }
     }
-    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.invOpen) this.closeInventory();
-    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.craftOpen) this.closeCraft();
-    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.cookOpen) this.closeCook();
-    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.plotOpen) this.closePlot();
-    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.healthOpen) this.closeHealth();
-    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.skillsOpen) this.closeSkills();
+    if (this.keyJustDown('ESC') && this.invOpen) this.closeInventory();
+    if (this.keyJustDown('ESC') && this.craftOpen) this.closeCraft();
+    if (this.keyJustDown('ESC') && this.cookOpen) this.closeCook();
+    if (this.keyJustDown('ESC') && this.plotOpen) this.closePlot();
+    if (this.keyJustDown('ESC') && this.healthOpen) this.closeHealth();
+    if (this.keyJustDown('ESC') && this.skillsOpen) this.closeSkills();
     // GĐ10: Esc with nothing open pauses the game (Save & quit to menu)
     if (
-      Phaser.Input.Keyboard.JustDown(this.keys.ESC) &&
+      this.keyJustDown('ESC') &&
       !this.invOpen &&
       !this.craftOpen &&
       !this.cookOpen &&
@@ -2035,30 +2119,30 @@ export class MapScene extends Phaser.Scene {
       this.togglePause();
     }
     if (this.invOpen) {
-      if (Phaser.Input.Keyboard.JustDown(this.keys.U)) this.useSelected();
-      if (Phaser.Input.Keyboard.JustDown(this.keys.Q)) this.equipSelected();
-      if (Phaser.Input.Keyboard.JustDown(this.keys.X)) this.dropSelected();
-      if (Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.transferSelected();
+      if (this.keyJustDown('U')) this.useSelected();
+      if (this.keyJustDown('Q')) this.equipSelected();
+      if (this.keyJustDown('X')) this.dropSelected();
+      if (this.keyJustDown('ENTER')) this.transferSelected();
     }
     // GĐ6: health panel actions — U bandage, L disinfect, K stitch,
     // R remove bandage, Y splint a fracture, P painkillers, T antibiotics
     if (this.healthOpen) {
-      if (Phaser.Input.Keyboard.JustDown(this.keys.U)) this.treatSelected('bandage');
-      if (Phaser.Input.Keyboard.JustDown(this.keys.L)) this.treatSelected('disinfect');
-      if (Phaser.Input.Keyboard.JustDown(this.keys.K)) this.treatSelected('stitch');
-      if (Phaser.Input.Keyboard.JustDown(this.keys.R)) this.treatSelected('removeBandage');
-      if (Phaser.Input.Keyboard.JustDown(this.keys.Y)) this.treatSelected('splint');
-      if (Phaser.Input.Keyboard.JustDown(this.keys.P)) this.useHealthMedicine('painkillers');
-      if (Phaser.Input.Keyboard.JustDown(this.keys.T)) this.useHealthMedicine('antibiotics');
+      if (this.keyJustDown('U')) this.treatSelected('bandage');
+      if (this.keyJustDown('L')) this.treatSelected('disinfect');
+      if (this.keyJustDown('K')) this.treatSelected('stitch');
+      if (this.keyJustDown('R')) this.treatSelected('removeBandage');
+      if (this.keyJustDown('Y')) this.treatSelected('splint');
+      if (this.keyJustDown('P')) this.useHealthMedicine('painkillers');
+      if (this.keyJustDown('T')) this.useHealthMedicine('antibiotics');
     }
     if (this.craftOpen) {
-      if (Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.craftSelected();
+      if (this.keyJustDown('ENTER')) this.craftSelected();
     }
     if (this.cookOpen) {
-      if (Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.cookSelected();
+      if (this.keyJustDown('ENTER')) this.cookSelected();
     }
     if (this.plotOpen) {
-      if (Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.plotSelected();
+      if (this.keyJustDown('ENTER')) this.plotSelected();
     }
   }
 
@@ -2277,15 +2361,83 @@ export class MapScene extends Phaser.Scene {
     this.camTarget.y = Phaser.Math.Clamp(this.camTarget.y, sy0 - hh, sy1 + hh);
   }
 
-  private movePlayer(dt: number): void {
-    const k = this.keys;
+  // --- Mobile (M0): shared input — keyboard + touch write into one VirtualInput
+  /** Phím đang giữ không (bàn phím vật lý OR phím ảo cảm ứng). */
+  private keyDown(code: string): boolean {
+    const k = this.keys[code];
+    return this.vinput.isHeld(code) || (k ? k.isDown : false);
+  }
+
+  /** Nhấn cạnh: true đúng 1 lần cho mỗi lần nhấn. Bàn phím dùng JustDown
+   *  của Phaser, cảm ứng dùng VirtualInput consume-on-read (hết hạn sau
+   *  500ms nếu không ai đọc) — semantics giống nhau nên 1 đường code dùng chung. */
+  private keyJustDown(code: string): boolean {
+    const k = this.keys[code];
+    return this.vinput.justPressed(code) || (k ? Phaser.Input.Keyboard.JustDown(k) : false);
+  }
+
+  /** Vector di chuyển: joystick analog nếu đang đẩy, không thì WASD/mũi tên
+   *  rời rạc (chuẩn hóa chéo như code cũ). */
+  private moveVector(): { x: number; y: number } {
+    if (this.vinput.joystickActive) return this.vinput.joystickVector();
     let dx = 0;
     let dy = 0;
-    if (k.A.isDown || k.LEFT.isDown) dx -= 1;
-    if (k.D.isDown || k.RIGHT.isDown) dx += 1;
-    if (k.W.isDown || k.UP.isDown) dy -= 1;
-    if (k.S.isDown || k.DOWN.isDown) dy += 1;
-    if (k.ZERO.isDown) {
+    if (this.keyDown('A') || this.keyDown('LEFT')) dx -= 1;
+    if (this.keyDown('D') || this.keyDown('RIGHT')) dx += 1;
+    if (this.keyDown('W') || this.keyDown('UP')) dy -= 1;
+    if (this.keyDown('S') || this.keyDown('DOWN')) dy += 1;
+    const len = Math.hypot(dx, dy);
+    return len > 0 ? { x: dx / len, y: dy / len } : { x: 0, y: 0 };
+  }
+
+  /** Đổi tọa độ màn hình -> tọa độ world cho UI scrollFactor(0).
+   *  Camera zoom biến đổi quanh tâm viewport: object scrollFactor(0) ở P
+   *  render tại screen = zoom*(P - center) + center, nên P = center +
+   *  (S - center)/zoom. getWorldPoint() KHÔNG dùng được ở đây vì nó cộng
+   *  thêm scroll (đúng cho object trong world, sai cho UI neo góc).
+   *  Dùng cho overlay cảm ứng (và fix neo HUD — xem updateHud). */
+  private screenToUiPoint(sx: number, sy: number): { x: number; y: number } {
+    const cam = this.cameras.main;
+    const z = cam.zoom || 1;
+    return {
+      x: (sx - cam.width / 2) / z + cam.width / 2,
+      y: (sy - cam.height / 2) / z + cam.height / 2,
+    };
+  }
+
+  /** Trạng thái game cho overlay cảm ứng (nút ngữ cảnh + nhãn TƯƠNG TÁC). */
+  private getTouchContext(): TouchContext {
+    const carIdx = this.nearestCarIdx();
+    const car = carIdx !== null ? this.cars[carIdx] : null;
+    const ghost = this.ghostTile();
+    return {
+      driving: this.driving !== null,
+      paused: this.paused,
+      gameOver: this.gameOver,
+      sleeping: this.sleeping,
+      panelOpen: this.anyPanelOpen(),
+      placing: this.placing !== null,
+      sneaking: this.sneaking,
+      interactKind: this.nearestInteract?.kind ?? null,
+      interactLabel: this.nearestInteract?.label ?? null,
+      doorPlanks: this.nearestBarricade ? this.nearestBarricade.planks : null,
+      canDigPlot:
+        hasTool(this.inventory, 'hoe') && canDigAt(ghost.x, ghost.y, this.plotWorld()).ok,
+      canDigWorms:
+        hasTool(this.inventory, 'trowel') && this.isGrassSpot(this.player.x, this.player.y),
+      canDismantle: this.nearestDismantle !== null,
+      nearCar: carIdx !== null,
+      nearCarLockedNoKey: car !== null && car.locked && !car.hasKey,
+    };
+  }
+
+  private movePlayer(dt: number): void {
+    // Mobile: joystick analog giữ nguyên độ lớn (nghiêng nhẹ = đi chậm),
+    // bàn phím cho vector đã chuẩn hóa (độ lớn 1 khi di chuyển).
+    const v = this.moveVector();
+    const dx = v.x;
+    const dy = v.y;
+    if (this.keyJustDown('ZERO')) {
       this.zoom = DEFAULT_ZOOM;
       this.cameras.main.setZoom(DEFAULT_ZOOM);
     }
@@ -2296,18 +2448,18 @@ export class MapScene extends Phaser.Scene {
     // GĐ1: Shift = run (6.5 m/s, louder); no fatigue left = slow (x0.6)
     // GĐ2: cannot run at >=90% load; heavy loads slow the walk (Zomboid)
     // GĐ7: cannot run while sneaking; Sprinting + traits speed the run
+    // Mobile: nút CHẠY là toggle (vinput.runToggle) thay cho giữ Shift.
     this.player.running =
       this.player.moving &&
-      k.SHIFT.isDown &&
+      (this.keyDown('SHIFT') || this.vinput.runToggle) &&
       !this.sneaking &&
       this.fatigue > 0 &&
       this.inventory.canRun();
     if (!this.player.moving) return;
-    dx /= len;
-    dy /= len;
+    // facing dùng hướng chuẩn hóa (không phụ thuộc độ nghiêng joystick)
     if (dx !== 0) this.player.facing = dx > 0 ? 1 : -1;
-    this.faceDir.x = dx;
-    this.faceDir.y = dy;
+    this.faceDir.x = dx / len;
+    this.faceDir.y = dy / len;
     this.player.walkPhase += dt * (this.player.running ? 15 : 11);
     let speed =
       this.player.running
@@ -2448,11 +2600,11 @@ export class MapScene extends Phaser.Scene {
       this.wreckCar(car);
       return;
     }
-    const k = this.keys;
+    const v = this.moveVector();
     const input: DriveInput = {
-      throttle: k.W.isDown || k.UP.isDown,
-      brake: k.S.isDown || k.DOWN.isDown,
-      steer: (k.A.isDown || k.LEFT.isDown ? -1 : 0) + (k.D.isDown || k.RIGHT.isDown ? 1 : 0),
+      throttle: v.y < -0.3,
+      brake: v.y > 0.3,
+      steer: v.x,
     };
     // first throttle press tries to start the engine
     if (input.throttle && !car.started && !this.tryStartEngine(car)) {
@@ -2610,24 +2762,24 @@ export class MapScene extends Phaser.Scene {
   /** Keys while driving: E exit, L headlights, F refuel at a pump,
    * I/Tab inventory, Esc close. No attacking or looting from the seat. */
   private handleCarKeys(): void {
-    if (Phaser.Input.Keyboard.JustDown(this.keys.E)) this.exitCar(false);
-    if (Phaser.Input.Keyboard.JustDown(this.keys.L) && this.driving) {
+    if (this.keyJustDown('E')) this.exitCar(false);
+    if (this.keyJustDown('L') && this.driving) {
       this.driving.lights = !this.driving.lights;
       this.showNotice(this.driving.lights ? 'Đã bật đèn pha' : 'Đã tắt đèn pha');
     }
     // GĐ10: Q honks the horn while driving (Zomboid's horn)
-    if (Phaser.Input.Keyboard.JustDown(this.keys.Q) && this.driving) this.sfx.horn();
-    if (Phaser.Input.Keyboard.JustDown(this.keys.F)) this.tryRefuel();
+    if (this.keyJustDown('Q') && this.driving) this.sfx.horn();
+    if (this.keyJustDown('F')) this.tryRefuel();
     if (
-      Phaser.Input.Keyboard.JustDown(this.keys.I) ||
-      Phaser.Input.Keyboard.JustDown(this.keys.TAB)
+      this.keyJustDown('I') ||
+      this.keyJustDown('TAB')
     ) {
       if (this.invOpen) this.closeInventory();
       else this.openInventory();
     }
-    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.invOpen) this.closeInventory();
+    if (this.keyJustDown('ESC') && this.invOpen) this.closeInventory();
     // GĐ10: Esc while driving (no panel open) pauses the game
-    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && !this.invOpen) this.togglePause();
+    if (this.keyJustDown('ESC') && !this.invOpen) this.togglePause();
   }
 
   /** E on foot next to a car: get in (key / glovebox / hotwired only). */
@@ -7703,6 +7855,9 @@ export class MapScene extends Phaser.Scene {
     this.hud.setPosition(HUD_X, HUD_Y);
     this.hud.setText(lines.join('\n'));
     // UI polish: bottom hint bar (controls on foot / while driving).
+    // Mobile: ẩn khi bật touch (nó liệt kê phím PC, vô dụng trên cảm ứng;
+    // nút cảm ứng đã thay thế các phím đó).
+    this.hintText.setVisible(!this.touchControlsOn);
     this.hintText.setPosition(this.scale.width / 2, this.scale.height - 8);
     this.hintText.setText(
       this.driving
@@ -7754,7 +7909,7 @@ export class MapScene extends Phaser.Scene {
     const gasN = countOfDef(this.inventory, 'gasoline');
     const carPartsN = countOfDef(this.inventory, 'car_parts');
     const spareN = countOfDef(this.inventory, 'spare_tire');
-    const info = [
+    const infoFull = [
       `${this.character.occupation.name}  •  ${SKILL_NAME[best.id]} cấp ${best.level}`,
       `Đồ ăn: ${foodN}   Nước: ${waterN}`,
       `Ván: ${plankN} Đinh: ${nailN} Phụ tùng: ${carPartsN} Lốp dự: ${spareN}`,
@@ -7765,6 +7920,12 @@ export class MapScene extends Phaser.Scene {
       woundLine,
       medLine,
     ];
+    // Mobile: stats gọn — chỉ giữ 3 dòng (túi kg, zombie còn, vết thương)
+    // để cụm nút phải không chồng bảng; chỉ số phải khớp
+    // TOUCH_STATS_INFO_INDEXES trong src/touch.ts.
+    const info = this.touchControlsOn
+      ? TOUCH_STATS_INFO_INDEXES.map((i) => infoFull[i])
+      : infoFull;
     const infoLineH = 20;
     const panelH = 12 + stats.length * STATS_ROW_H + 8 + info.length * infoLineH + 12;
     const g = this.statsGfx;

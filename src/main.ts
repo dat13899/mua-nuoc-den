@@ -19,6 +19,10 @@ const config: Phaser.Types.Core.GameConfig = {
     width: '100%',
     height: '100%',
   },
+  // Mobile: 3 con trỏ cùng lúc (joystick + 1 nút + pinch 2 ngón) — mặc
+  // định Phaser chỉ theo dõi 1 con trỏ nên pinch sẽ không bao giờ thấy
+  // ngón thứ 2 (xem node_modules/phaser/src/core/Config.js).
+  input: { activePointers: 3 },
   scene: [MenuScene, CreationScene, MapScene],
 };
 
