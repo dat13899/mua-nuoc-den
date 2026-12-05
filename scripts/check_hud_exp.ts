@@ -65,7 +65,7 @@ for (const [tag, re] of [
 // --- 5. addDeed(): cho duy nhat cong duc ---
 assert.ok(gameSrc.includes('private addDeed()'), 'thieu ham addDeed()');
 assert.equal((gameSrc.match(/this\.deeds\+\+;/g) || []).length, 1, 'chi duoc 1 this.deeds++ (nam trong addDeed), con lai phai goi addDeed()');
-assert.equal((gameSrc.match(/this\.addDeed\(\);/g) || []).length, 12, 'phai co 12 cho goi addDeed() (P4: +1 bonus quay bep binh minh)');
+assert.equal((gameSrc.match(/this\.addDeed\(\);/g) || []).length, 13, 'phai co 13 cho goi addDeed() (P4: +1 bonus quay bep binh minh; Y tuong 11: +1 cuu nguoi mat tich, loop 2 lan = +2 viec tot)');
 assert.ok(!gameSrc.includes('this.deeds++') || gameSrc.indexOf('private addDeed()') < gameSrc.indexOf('this.deeds++;'), 'deeds++ duy nhat phai nam trong addDeed()');
 
 // --- 6. Save: 2 field ky luc + migrate mac dinh ---

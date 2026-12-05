@@ -8879,7 +8879,8 @@ export class Game {
       case 'M3': return '';
     }
   }
-  /** Thuong hoan thanh chuoi: $60 + 20 Hon + 25 EXP + 2 viec tot + dan +6 XP
+  /** Thuong hoan thanh chuoi: $60 + 20 Hon + 25 EXP truc tiep + 2 viec tot
+   *  (moi viec tot qua addDeed +20 EXP nua, tong 65 EXP) + dan +6 XP
    *  (len cap 2 neu dang cap 1 — nhu thuong "than thiet" tang cap dan). */
   private finishMissingRescue(): void {
     const m = this.missing;
